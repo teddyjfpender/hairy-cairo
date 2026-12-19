@@ -2,21 +2,21 @@
 
 The [coverage report](mathematical-operations-coverage.json) records the
 versioned rules, witnesses and remaining gaps for the pinned
-[Cairo 2.22.0 catalog](../../libfuncs/index.json). **116 of the 288 generic Sierra IDs**
+[Cairo 2.22.0 catalog](../../libfuncs/index.json). **119 of the 288 generic Sierra IDs**
 have at least one specialization with an exact Sierra result, conditional
 CASM soundness and a constructive execution proof for the standalone CASM
 fragment. Each ID appears once across the four disjoint groups below.
 
 | Evidence in this version | IDs |
 | --- | ---: |
-| Exact result, conditional CASM soundness and a standalone VM witness | 116 |
+| Exact result, conditional CASM soundness and a standalone VM witness | 119 |
 | Exact result and conditional CASM soundness, VM existence open | 0 |
-| Local families without this mathematical bridge | 169 |
+| Local families without this mathematical bridge | 166 |
 | Whole-program calls outside this operation model | 3 |
 
 An ID counts once even when several widths use one implementation.
 Coverage of one declaration leaves other specializations open. The
-172 IDs outside these rules can have other proofs, including existing
+169 IDs outside these rules can have other proofs, including existing
 CASM refinement theorems. The catalog determines the denominator only.
 The version and counts above apply to the pinned 2.22.0 catalog. A corpus
 case from a different release does not establish coverage of that release.
@@ -63,14 +63,19 @@ individual changed invocations before changing these two pins.
 
 | Profile | Reference invocations covered across 100 programs | Native invocations covered across four paired programs |
 | --- | ---: | ---: |
-| 2.19.6 | 9,046 of 25,086 | 55 of 92 |
-| 2.22.0 | 9,048 of 24,915 | 55 of 92 |
+| 2.19.6 | 10,175 of 25,086 | 60 of 92 |
+| 2.22.0 | 10,166 of 24,915 | 60 of 92 |
 
 An invocation counts once per static Sierra statement. Returns are
 excluded. The denominator includes control flow, storage operations and
 calls. The numerator measures standalone proofs. A whole-program theorem
 can settle an obligation such as a deferred word decomposition while
 leaving the producer outside this count.
+
+In each reference profile, `legacy_constants` has evidence at every
+invocation. Its two literals, product construction and stack store all
+qualify. These standalone frames still need a proof of composition and a
+source-level argument for the two extern declarations.
 
 ## Single-cell movement
 
@@ -313,6 +318,28 @@ cell independently at twelve widths and check same-width type substitution.
 Of the store sites, 5,523 of 7,931 qualify on 2.19.6 and 5,520 of 7,870
 on 2.22.0.
 
+## Ordered products
+
+[Struct.lean](../../spec/HairyCairoSpec/Math/Struct.lean) defines
+`hc-math/struct/v1`. The input of `struct_construct` must contain the
+declared field IDs and widths in order. `struct_deconstruct` cuts the
+aggregate back into those fields. The two directions determine each
+other, including empty fields. A missing or extra cell invalidates the
+product. The [checker](../../checker/HairyCairoChecker/Math/Struct.lean)
+checks nominal identity, nested permissions, and flat member domains.
+It refuses a layout that would erase an unproved relation between cells.
+
+[MathStruct.lean](../../spec/HairyCairoSpec/Refine/MathStruct.lean)
+proves reference order and exact results for every admissible exit and
+constructs a zero-step stack execution with no writes or register changes.
+The [controls](../../tools/check_struct_math.lean) include reordered fields,
+forged permissions, missing empty results and malformed products.
+Construction and deconstruction cover 853 and 276 sites on 2.19.6, then
+850 and 268 on 2.22.0. The `struct_snapshot_deconstruct` specialization
+requires a copyable product whose fields act as their own snapshots.
+All six pinned invocations per release involve arrays and remain open.
+The positive snapshot witness is a constructed example.
+
 ## What the checker establishes
 
 [The checker](../../checker/HairyCairoChecker/Math/Integer.lean) takes
@@ -453,6 +480,7 @@ make lean
 (cd checker && lake env lean -DwarningAsError=true --run ../tools/check_bounded_math.lean)
 (cd checker && lake env lean -DwarningAsError=true --run ../tools/check_bounded_arithmetic.lean)
 (cd checker && lake env lean -DwarningAsError=true --run ../tools/check_store_math.lean)
+(cd checker && lake env lean -DwarningAsError=true --run ../tools/check_struct_math.lean)
 (cd checker && lake env lean -DwarningAsError=true --run ../tools/check_operation_coverage.lean)
 (cd checker && lake env lean -DwarningAsError=true --run ../tools/check_signed.lean ../conformance/corpus)
 (cd checker && lake env lean -DwarningAsError=true --run ../tools/check_math.lean)
@@ -501,7 +529,7 @@ require review together.
 [The mutation controls](../../tools/check_math_mutations.py) use Lean's
 dependency parser to require only the default prelude in the math layer.
 An injected Sierra import must fail that comparison. The controls compile
-the unmodified files and submit 150 changes to Lean over standard
+the unmodified files and submit 170 changes to Lean over standard
 input and require a failed proof at each named obligation. These include
 a relaxed carry threshold, division by zero, a nonunique residue, reversed
 equality branches, a widened range-check bound, an incorrect VM witness,

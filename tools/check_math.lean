@@ -2,6 +2,7 @@ import HairyCairoChecker.Math.BoundedArithmetic
 import HairyCairoChecker.Math.Movement
 import HairyCairoChecker.Math.Bounded
 import HairyCairoChecker.Math.Store
+import HairyCairoChecker.Math.Struct
 import HairyCairoChecker.Source.Guarantees
 import HairyCairoChecker.Math.Boolean
 import HairyCairoChecker.Math.Literal
@@ -593,6 +594,55 @@ private def active := Lean.Json.mkObj [
 
 end MovementRows
 
+namespace StructRows
+
+open HairyCairoSpec.Math.Struct (Op)
+
+private def tag : Lean.Json := Lean.Json.mkObj [
+  ("UserType", Lean.Json.mkObj [("id", Lean.toJson [7])])]
+
+private def typeId (id : Nat) : Lean.Json :=
+  Lean.Json.mkObj [("Type", Lean.Json.mkObj [("id", Lean.toJson id)])]
+
+private def sampleProgram : V1.Sierra :=
+  { types := [(4, ⟨"u8", []⟩), (8, ⟨"Struct", [tag,typeId 4]⟩)]
+    libfuncs := [], stmts := #[], funcs := []
+    sizes := [(4, ⟨1,true⟩), (8, ⟨1,true⟩)] }
+
+private def sampleDecl (op : Op) : V1.Decl := ⟨Struct.name op, [typeId 8]⟩
+
+private def sample (op : Op) : Struct.Signature :=
+  ⟨op, 8, 7, [⟨4, scalar (.word 8), true⟩]⟩
+
+private theorem ready (op : Op) : Struct.Declared sampleProgram (sampleDecl op) (sample op) := by
+  cases op <;> decide +kernel
+
+private def structVersion := HairyCairoSpec.Math.Struct.version
+
+private def Proved (op : Op) : Prop :=
+  (∃ p d k, d.generic = Struct.name op ∧ Struct.Declared p d k ∧ k.op = op) ∧
+    ∀ p d k, Struct.Declared p d k → k.op = op → d.generic = Struct.name op ∧
+      (∃ ms, Struct.Domain k ms) ∧ ∀ ctx ms, Struct.Domain k ms →
+        p.implFor d ctx = some k.impl ∧
+        Struct.check structVersion p d (HairyCairoSpec.Math.Struct.input k.op k.layout ms)
+          (HairyCairoSpec.Math.Struct.answer k.op k.layout ms) ∧
+        MathStruct.Realized k.op k.layout ms
+
+private def evidence (op : Op) : {k // Proved k} :=
+  ⟨op, ⟨sampleProgram, sampleDecl op, sample op, rfl, ready op, rfl⟩,
+    fun _ _ k hd same => ⟨hd.2.1.trans (congrArg Struct.name same), Struct.inhabited k,
+      fun ctx _ valid => Struct.complete ctx hd valid⟩⟩
+
+#guard structVersion == "hc-math/struct/v1"
+
+private def group := Lean.Json.mkObj [
+  ("rules", Lean.toJson structVersion),
+  ("inventory", Lean.toJson ["struct_construct","struct_deconstruct","struct_snapshot_deconstruct"]),
+  ("witnesses", Lean.toJson ([Op.pack,.unpack,.snapshot].map fun op =>
+    Struct.name (evidence op).val))]
+
+end StructRows
+
 namespace StoreRows
 
 private def sampleProgram : V1.Sierra :=
@@ -875,7 +925,7 @@ private def exportInventory : IO Unit := do
     ("witnesses", Lean.toJson (scalars.map fun k => k.val.name))]
   IO.println (Lean.Json.mkObj [
     ("groups", Lean.toJson [group version, group signedVersion, group fieldVersion, constants, BooleanRows.group,
-      BoundedRows.group, ArithmeticRows.group, MovementRows.active, StoreRows.group]),
+      BoundedRows.group, ArithmeticRows.group, MovementRows.active, StoreRows.group, StructRows.group]),
     ("single_cell", MovementRows.group),
     ("settled", BoundedRows.combined),
     ("families", Lean.toJson (V1.families.map Prod.fst)),

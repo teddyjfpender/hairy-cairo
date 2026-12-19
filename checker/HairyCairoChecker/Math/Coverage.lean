@@ -4,6 +4,7 @@ import HairyCairoChecker.Math.BoundedArithmetic
 import HairyCairoChecker.Math.Literal
 import HairyCairoChecker.Math.Movement
 import HairyCairoChecker.Math.Store
+import HairyCairoChecker.Math.Struct
 
 /-! # Mathematical coverage of concrete Sierra invocations
 
@@ -30,6 +31,17 @@ inductive Evidence (program : V1.Sierra) (decl : V1.Decl) (context : ImplCtx) : 
       (total : ∀ xs, Integer.Domain k xs → Integer.Placed k xs →
         ∃ a, Integer.check k.rules program decl context xs a ∧ Integer.Realized k xs a) :
       Evidence program decl context k.rules
+  /-- Exact assembly and disassembly of nominal products. -/
+  | product (k : Struct.Signature) (selected : Struct.Declared program decl k)
+      (inhabited : ∃ ms, Struct.Domain k ms)
+      (total : ∀ xs : List (HairyCairoSpec.Math.Struct.Packet Felt),
+        xs.map Prod.fst = k.inputIds → TypedFlow.Typed k.arguments (xs.map Prod.snd) →
+        ∃ ms, Struct.Domain k ms ∧ xs = HairyCairoSpec.Math.Struct.input k.op k.layout ms ∧
+          program.implFor decl context = some k.impl ∧
+          Struct.check HairyCairoSpec.Math.Struct.version program decl xs
+            (HairyCairoSpec.Math.Struct.answer k.op k.layout ms) ∧
+          MathStruct.Realized k.op k.layout ms) :
+      Evidence program decl context HairyCairoSpec.Math.Struct.version
   /-- Stack materialization for the exact ordinary input domain. -/
   | store (k : Store.Signature) (selected : Store.Declared program decl k)
       (inhabited : ∃ x, k.ty.Valid x)
@@ -111,6 +123,14 @@ private def integer (p : V1.Sierra) (d : V1.Decl) (ctx : ImplCtx) :
     else none
   | none => none
 
+private def product (p : V1.Sierra) (d : V1.Decl) (ctx : ImplCtx) :
+    Option {v // Evidence p d ctx v} :=
+  match h : Struct.resolve p d with
+  | none => none
+  | some k =>
+    let hd := Struct.resolve_iff.mp h
+    some ⟨_, .product k hd (Struct.inhabited k) (fun _ ids typed => Struct.total ctx hd ids typed)⟩
+
 private def store (p : V1.Sierra) (d : V1.Decl) (ctx : ImplCtx) :
     Option {v // Evidence p d ctx v} :=
   match h : Store.resolve p d with
@@ -173,7 +193,7 @@ private def movement (p : V1.Sierra) (d : V1.Decl) (ctx : ImplCtx) :
 rule for unknown specializations or an alias of a supported builder. -/
 def classify (p : V1.Sierra) (d : V1.Decl) (ctx : ImplCtx) :
     Option {v // Evidence p d ctx v} :=
-  store p d ctx <|> movement p d ctx <|> integer p d ctx <|> literal p d ctx <|> boolean p d ctx <|> bounded p d ctx <|> arithmetic p d ctx
+  product p d ctx <|> store p d ctx <|> movement p d ctx <|> integer p d ctx <|> literal p d ctx <|> boolean p d ctx <|> bounded p d ctx <|> arithmetic p d ctx
 
 /-- Keep the original position and libfunc ID, including unsupported invocations. -/
 inductive Row where

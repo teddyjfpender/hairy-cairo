@@ -19,7 +19,13 @@ RULES = {"hc-math/uint/v1": ("u", 44), "hc-math/sint/v1": ("i", 34),
          "hc-math/felt252/v1": ("felt252_", 9), "hc-math/literal/v1": ("", 14),
          "hc-math/bool/v1": ("bool_", 5), "hc-math/bounded/v1": ("bounded_int_", 3),
          "hc-math/bounded-arithmetic/v2": ("bounded_int_", 3),
-         "hc-math/move/v1": ("", 3), "hc-math/store/v1": ("store_temp", 1)}
+         "hc-math/move/v1": ("", 3), "hc-math/store/v1": ("store_temp", 1),
+         "hc-math/struct/v1": ("struct_", 3)}
+STRUCTS = {
+    "struct_construct": "Ordinary flat member domains, exact ordered IDs and cell widths",
+    "struct_deconstruct": "Ordinary flat member domains, exact ordered IDs and cell widths",
+    "struct_snapshot_deconstruct": "Only copyable products with own-type snapshots for every field",
+}
 MACHINES = [f"{sign}{width}" for sign in ("u", "i") for width in (8, 16, 32, 64, 128)]
 ARITHMETIC = {
     name: "Each operand is BoundedInt or a listed machine integer, with legal tight BoundedInt output"
@@ -69,6 +75,8 @@ def report(catalog, lean):
             raise ValueError("machine operand evidence attributed to the wrong family")
         if rules == "hc-math/move/v1" and rows != MOVES - {"store_temp"}:
             raise ValueError("movement specialization inventory changed")
+        if rules == "hc-math/struct/v1" and rows != set(STRUCTS):
+            raise ValueError("struct specialization inventory changed")
         if rules == "hc-math/store/v1" and rows != {"store_temp"}:
             raise ValueError("store specialization inventory changed")
         if rules == "hc-math/bounded/v1" and rows != set(BOUNDED):
@@ -109,6 +117,7 @@ def report(catalog, lean):
         "bounded_specializations": {**BOUNDED, **ARITHMETIC},
         "bounded_arithmetic_machine_operands": MACHINES,
         "single_cell_witnesses": cell,
+        "struct_specializations": STRUCTS,
         "store_specialization": "store_temp<T> for the ordinary automatic domain with checked layout and permissions",
         "deferred_compositions_outside_standalone_count": [lean["settled"]],
         "totals": {
@@ -143,12 +152,21 @@ def negative_controls(catalog, lean, snapshot):
                  "move_missing", "move_alias", "move_stale", "single_cell_lost", "single_cell_extra", "single_cell_stale",
                  "arithmetic_alias", "arithmetic_missing", "arithmetic_stale", "arithmetic_swap",
                  "machine_missing", "machine_alias", "machine_wrong_family", "machine_extra",
+                 "struct_alias", "struct_lost", "struct_stale",
                  "store_alias", "store_lost", "store_stale",
                  "bounded_stale", "deferred_claim", "fewer_verifiers", "wrong_verifier", "wrong_producer"):
         altered = deepcopy(lean)
         index = deepcopy(catalog)
-        unsigned, signed, field, literal, boolean, bounded, arithmetic, movement, store = altered["groups"]
-        if kind == "store_lost":
+        unsigned, signed, field, literal, boolean, bounded, arithmetic, movement, store, struct = altered["groups"]
+        if kind == "struct_lost":
+            struct["witnesses"].remove("struct_deconstruct")
+        elif kind == "struct_alias":
+            for key in ("inventory", "witnesses"):
+                struct[key].remove("struct_snapshot_deconstruct")
+                struct[key].append("struct_boxed_deconstruct")
+        elif kind == "struct_stale":
+            struct["rules"] = "hc-math/struct/v0"
+        elif kind == "store_lost":
             store["witnesses"].remove("store_temp")
         elif kind == "store_alias":
             for key in ("inventory", "witnesses"):

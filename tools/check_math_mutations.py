@@ -1,10 +1,12 @@
 #!/usr/bin/env python3
-"""Run the integer, field and Boolean specification mutation controls without modifying the checkout.
+"""Run mathematical specification mutation controls without modifying the checkout.
 
-Build HairyCairoChecker.Math.Integer before running. An unrelated Lean failure
+Build the checker first. An unrelated Lean failure
 (e.g. a stale import, a syntax error, or a timeout) cannot kill a mutant.
 """
 
+from concurrent.futures import ThreadPoolExecutor
+import os
 from pathlib import Path
 import re
 import subprocess
@@ -32,11 +34,38 @@ MOVEMENT_CHECK = CHECK.with_name("Movement.lean")
 STORE = MATH.with_name("Store.lean")
 STORE_BRIDGE = BRIDGE.with_name("MathStore.lean")
 STORE_CHECK = CHECK.with_name("Store.lean")
+STRUCT = MATH.with_name("Struct.lean")
+STRUCT_BRIDGE = BRIDGE.with_name("MathStruct.lean")
+STRUCT_CHECK = CHECK.with_name("Struct.lean")
 LOCAL = Path("spec/HairyCairoSpec/Refine/LocalWitness.lean")
 PROOFS = LOCAL.parent / "Libfuncs"
 
 # Each row names the obligation whose proof must fail, and the single edit.
 MUTATIONS = [
+    (STRUCT, "cut_iff", "head.length = w then", "head.length ≤ w then"),
+    (STRUCT, "cut_iff", "return (id, head) ::", "return (id + 1, head) ::"),
+    (STRUCT, "cut_iff", "| [], _ :: _ => none", "| [], _ :: _ => some []"),
+    (STRUCT, "run_iff", "if Legal op s then", "if True then"),
+    (STRUCT, "run_iff", "if id = s.id then", "if id ≤ s.id then"),
+    (STRUCT, "run_iff", "args.map stamp = s.fields then", "args.map stamp = s.fields.reverse then"),
+    (STRUCT, "run_iff", "(s.id, args.flatMap Prod.snd)", "(s.id, (args.flatMap Prod.snd).reverse)"),
+    (STRUCT, "run_iff", "fun ms => ⟨0, ms, [], 0, 0⟩", "fun ms => ⟨0, ms, [], 1, 0⟩"),
+    (STRUCT_BRIDGE, "relation", "then [vs.flatten] else vs", "then [vs.flatten] else vs.reverse"),
+    (STRUCT_BRIDGE, "preserves", "0, 0, outs⟩], 0, none⟩", "0, 0, outs⟩], 1, none⟩"),
+    (STRUCT_BRIDGE, "built", "empty (if op = .pack then [r]", "empty (if op = .pack then [r.reverse]"),
+    (STRUCT_BRIDGE, "ready", "(0 :: xs)[i]?", "(0 :: xs)[i+1]?"),
+    (STRUCT_CHECK, "identity", "return (tag, ids)", "return (tag + 1, ids)"),
+    (STRUCT_CHECK, "identity", 'members d "Struct" == some ids', 'members d "Struct" == some ids.reverse'),
+    (STRUCT_CHECK, "snapshot_permission", "some [true, copy, copy, t.cells.isEmpty]",
+     "some [true, copy, false, t.cells.isEmpty]"),
+    (STRUCT_CHECK, "sized", "p.sizes.lookup n = some ⟨t.cells.length, true⟩",
+     "p.sizes.lookup n = some ⟨t.cells.length+1, true⟩"),
+    (STRUCT_CHECK, "nominal", "then [k.id] else k.fields.map Member.id",
+     "then [k.id] else (k.fields.map Member.id).reverse"),
+    (STRUCT_CHECK, "binding", "rules = version ∧ predict", "True ∧ predict"),
+    (STRUCT_CHECK, "binding", "if Typed k.arguments (xs.map Prod.snd)",
+     "if Typed k.arguments (xs.map Prod.snd).reverse"),
+    (STRUCT_CHECK, "typed_execution", "r.outputs = [k.results])", "r.outputs = [k.results.reverse])"),
     (STORE, "run_iff", "Legal s ∧ id = s.id ∧", "Legal s ∧ id = id ∧"),
     (STORE, "run_iff", "xs.length = s.width then", "xs.length ≤ s.width then"),
     (STORE, "run_iff", "some ⟨0, [(id,xs)]", "some ⟨1, [(id,xs)]"),
@@ -247,24 +276,29 @@ def include_bridge(source, bridge, name):
 
 
 def main():
+    jobs = int(os.environ.get("HC_CHECK_JOBS", "1"))
+    if jobs < 1:
+        raise ValueError("HC_CHECK_JOBS must be positive")
     files = {path: (ROOT / path).read_text() for path in dict.fromkeys(m[0] for m in MUTATIONS)}
     # Lean parses the imports. The empty module has only the default prelude.
     prelude = dependencies("")
-    for path in (MATH, SIGNED, FIELD, BOOLEAN, BOUNDED, ARITH, MOVEMENT, STORE):
+    for path in (MATH, SIGNED, FIELD, BOOLEAN, BOUNDED, ARITH, MOVEMENT, STORE, STRUCT):
         if not prelude or dependencies(files[path]) != prelude:
             raise ValueError(f"{path} gained a dependency, review its independence")
     for source, bridge in ((SIGNED, SIGNED_BRIDGE), (FIELD, FIELD_BRIDGE), (BOOLEAN, BOOLEAN_BRIDGE),
                            (BOUNDED, BOUNDED_BRIDGE), (ARITH, ARITH_BRIDGE), (MOVEMENT, MOVEMENT_CHECK),
-                           (STORE, STORE_BRIDGE)):
+                           (STORE, STORE_BRIDGE), (STRUCT, STRUCT_BRIDGE)):
         files[source] = include_bridge(files[source], files[bridge], "Math." + source.stem)
     if dependencies("import HairyCairoSpec.Sierra.Libfuncs.Uint\n" + files[MATH]) == prelude:
         raise ValueError("dependency check missed an injected primitive relation")
-    for path, text in files.items():
+    def check_baseline(item):
+        path, text = item
         baseline = compile_lean(path, text)
         if baseline.returncode:
             raise ValueError(f"baseline failure in {path}\n{baseline.stdout[:1400]}")
 
-    for path, obligation, before, after in MUTATIONS:
+    def reject(trial):
+        path, obligation, before, after = trial
         source = files[path]
         if source.count(before) != 1:
             raise ValueError(f"expected one anchor for {path} {obligation} {before!r}")
@@ -282,7 +316,14 @@ def main():
         failed = [obligation_at(changed, int(line)) for line, _ in errors]
         if obligation not in failed:
             raise ValueError(f"expected failure of {path} {obligation}, got {failed}\n{run.stdout[:1400]}")
-        print(f"  rejected {after!r} in {path.stem}.{obligation}")
+        return f"  rejected {after!r} in {path.stem}.{obligation}"
+
+    # Each process reads the same immutable baseline on stdin. Consume both
+    # iterators completely so a worker failure always fails the gate.
+    with ThreadPoolExecutor(max_workers=jobs) as pool:
+        list(pool.map(check_baseline, files.items()))
+        for result in pool.map(reject, MUTATIONS):
+            print(result)
     print(f"Rejected {len(MUTATIONS)} mathematical mutations at their named proof obligations.")
 
 
