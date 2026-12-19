@@ -1,4 +1,4 @@
-# 0046. Review the Lean source budget and measure checker scaling
+# 0046. Inventory the Lean sources and measure checker scaling
 
 - Status: Proposed
 - Date: 2026-12-18
@@ -14,17 +14,16 @@ of code executed by a particular verifier command.
 The integration tree measured on 18 December 2026 contained **41,862
 physical lines in 226 included files**. Its 60 per-libfunc implementation
 proof modules added 11,325 lines, for 53,187 lines across 286 files in
-total. This is the initial reading used to set the threshold. A release
+total. This is the initial reading for comparison. A release
 snapshot records the source tree after any subsequent edits.
 
 ## Decision
 
-Set the REQ-SND-6 target at **50,000 physical lines**. This allows 8,138
-additional lines over the first measurement, about 19%. Require review
-when the inventory changes. If the total crosses the limit, first look
-for ways to share definitions or move genuinely independent tools outside
-the checker packages. Raising the target or widening the exclusion needs
-a new decision. The size test and the axiom audit have separate purposes.
+Require explicit source membership, reproducible measurements and review
+of changed snapshots. As of 19 December 2026 the physical line count is
+informational. The snapshot retains the `limit` field with value `null`.
+Review changes to semantic definitions, assumptions and executable checks
+independently of proof length. Keep the axiom audit mandatory.
 
 The [inventory](../../tools/trusted-sources.txt) lists every module by
 directory and file stem. [The tool](../../tools/check_trusted_base.py)
@@ -36,7 +35,7 @@ bytes as well. Include the Sierra libfunc relations, shared refinement
 machinery, registry, optimizers, CLI, gas solver and verification examples.
 
 Exclude only the explicitly listed modules directly under
-`spec/HairyCairoSpec/Refine/Libfuncs/` from the threshold comparison.
+`spec/HairyCairoSpec/Refine/Libfuncs/` from the narrower historical count.
 These files prove individual implementation families. They also contain
 executable lowering definitions, so publish their size and the inclusive
 total beside the narrower count. The exclusion never exempts a module

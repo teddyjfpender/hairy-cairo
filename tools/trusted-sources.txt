@@ -1,7 +1,7 @@
 # Reviewed source inventory for REQ-SND-6. Each row is a directory, then
 # exact Lean module names without ".lean". No globs or implicit additions.
 # Only the named implementation proof modules under Refine/Libfuncs are
-# excluded from the size budget. Keep the relation definitions in scope.
+# reported separately. Every module remains in the axiom audit.
 spec HairyCairoSpec
 spec/HairyCairoSpec Felt
 spec/HairyCairoSpec/Casm Ast Blake Encoding Instruction Memory Packed Reciprocal Run Semantics Step

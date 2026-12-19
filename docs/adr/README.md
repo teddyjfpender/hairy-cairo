@@ -49,7 +49,7 @@ except to mark them superseded.
 | [0043](0043-metered-products.md) | Check a smaller unsigned product under the original gas schedule | Accepted |
 | [0044](0044-metered-division.md) | Check biased singleton division under the original gas schedule | Accepted |
 | [0045](0045-repriced-sierra.md) | Review changed Sierra programs and rederive entry costs | Accepted |
-| [0046](0046-lean-trust-budget.md) | Review the Lean source budget and measure checker scaling | Proposed |
+| [0046](0046-lean-trust-budget.md) | Inventory the Lean sources and measure checker scaling | Proposed |
 | [0047](0047-placed-lir.md) | Check the lowered blocks used for native Sierra emission | Proposed |
 | [0048](0048-offline-project-builds.md) | Resolve and replay offline Scarb library builds | Proposed |
 | [0049](0049-source-assurance.md) | Require semantic preservation for a source-level claim | Proposed |
