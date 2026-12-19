@@ -965,9 +965,10 @@ private theorem carryConstruct (add : Bool) (brs : List BranchImpl)
         (.step (by decide) (carryCheck add x y d w)
           (.step (by decide) (carryJump add x y d w) (.done _))))), by decide⟩
 
-/-- All widths use the same subtraction code. A borrow uses a 2^128 bias in
-the checked cell. The output reference itself accounts for the word width. -/
-theorem sub_constructed (L : Nat) {x y : Felt} (hx : x.val < 2^128) (hy : y.val < 2^128) :
+/-- A subtraction trace needs a range check on either the raw difference
+or the difference biased by 2^128. No unsigned interpretation is assumed. -/
+theorem sub_checked_constructed (L : Nat) {x y : Felt}
+    (range : (x - y).val < 2^128 ∨ (x - y + Felt.ofInt (2^128)).val < 2^128) :
     ∃ c, uintOverflowingSubImpl L 1000 binary = some c ∧
       Constructed c binary [[pointer], [x], [y]] := by
   refine ⟨_, rfl, carryConstruct false _ ?_ x y (x - y) ?_ ?_⟩
@@ -978,17 +979,27 @@ theorem sub_constructed (L : Nat) {x y : Felt} (hx : x.val < 2^128) (hy : y.val 
     apply Fin.ext
     rw [Felt.val_add, Felt.val_sub, Nat.mod_add_mod, Nat.add_right_comm,
       Nat.sub_add_cancel (Nat.le_of_lt y.isLt), Nat.add_mod_left, Nat.mod_eq_of_lt x.isLt]
-  · by_cases h : y.val ≤ x.val
-    · left
-      rw [Felt.val_sub, show PRIME - y.val + x.val = PRIME + (x.val - y.val) from by
-        have := y.isLt; omega, Nat.add_mod_left, Nat.mod_eq_of_lt (by have := x.isLt; omega)]
-      omega
-    · refine .inr ⟨x - y + Felt.ofInt (2^128), ?_, rfl⟩
-      rw [Felt.val_add, Felt.val_sub, val_two128, Nat.mod_add_mod,
-        show PRIME - y.val + x.val + 2^128 = PRIME + (2^128 + x.val - y.val) from by
-          have := y.isLt; omega,
-        Nat.add_mod_left, Nat.mod_eq_of_lt (Nat.lt_trans (by omega) (by decide : 2^128 < PRIME))]
-      omega
+  · rcases range with ok | wrapped
+    · exact .inl ok
+    · exact .inr ⟨_, wrapped, rfl⟩
+
+/-- All widths use the same subtraction code. A borrow uses a 2^128 bias in
+the checked cell. The output reference itself accounts for the word width. -/
+theorem sub_constructed (L : Nat) {x y : Felt} (hx : x.val < 2^128) (hy : y.val < 2^128) :
+    ∃ c, uintOverflowingSubImpl L 1000 binary = some c ∧
+      Constructed c binary [[pointer], [x], [y]] := by
+  apply sub_checked_constructed
+  by_cases h : y.val ≤ x.val
+  · left
+    rw [Felt.val_sub, show PRIME - y.val + x.val = PRIME + (x.val - y.val) from by
+      have := y.isLt; omega, Nat.add_mod_left, Nat.mod_eq_of_lt (by have := x.isLt; omega)]
+    omega
+  · right
+    rw [Felt.val_add, Felt.val_sub, val_two128, Nat.mod_add_mod,
+      show PRIME - y.val + x.val + 2^128 = PRIME + (2^128 + x.val - y.val) from by
+        have := y.isLt; omega,
+      Nat.add_mod_left, Nat.mod_eq_of_lt (Nat.lt_trans (by omega) (by decide : 2^128 < PRIME))]
+    omega
 
 private theorem sumRange {L : Nat} (hL : L ≤ 2^128) {x y : Felt} (hx : x.val < L) (hy : y.val < L) :
     (x + y).val < L ∨ ∃ w : Felt, w.val < 2^128 ∧ w + Felt.ofInt L = x + y := by

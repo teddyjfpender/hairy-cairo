@@ -55,7 +55,9 @@ MUTATIONS = [
     (CHECK, "resolve_sound", "d.args.isEmpty &&", "true &&"),
     (CHECK, "check_iff", "if rules = version then", "if rules ≠ version then"),
     (CHECK, "resolve_of_mem", '"u128s_from_felt252"', '"u128_from_felt252"'),
-    (CHECK, "subtract_step", "if i = 12 then x - y", "if i = 12 then x + y"),
+    (PROOFS / "Signed.lean", "intDiff_eq_sub", "else .binOp .add (tmp 1) (.imm L)",
+     "else .binOp .add (tmp 1) (.imm (L + 1))"),
+    (PROOFS / "Scalar.lean", "subtract_step", "if i = 12 then x - y", "if i = 12 then x + y"),
     (LOCAL, "construct", "v ∈ checks, v.val < 2 ^ 128", "v ∈ checks, v.val ≤ 2 ^ 128"),
     (PROOFS / "Uint.lean", "carryConstruct", "construct [x, y, 1, d, 0]", "construct [x, y, 0, d, 0]"),
     (PROOFS / "Uint.lean", "biasRange", "bias (L : Nat) := Felt.ofInt (2^128 - (L : Int))",
@@ -67,6 +69,8 @@ MUTATIONS = [
     (PROOFS / "Sqrt.lean", "sqrt_constructed", "let n := x.val.sqrt", "let n := x.val.sqrt + 1"),
     (PROOFS / "FromFelt.lean", "uint128sFromFelt_constructed", "construct [x, 0, 1] [x]",
      "construct [x, 0, 0] [x]"),
+    (PROOFS / "Overflow.lean", "signedOverflow_constructed", "[x, y, d, 0, 1, w]", "[x, y, d, 0, 0, w]"),
+    (PROOFS / "Interval.lean", "signedWords_eq", "(tail.take 3).set 1 bias", "(tail.take 3).set 1 (bias + 1)"),
     (PROOFS / "Interval.lean", "narrowWords_eq", "(base.set 3 len)", "(base.set 3 (len + 1))"),
 ]
 

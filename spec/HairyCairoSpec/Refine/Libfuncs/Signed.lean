@@ -104,6 +104,28 @@ theorem intDiffImpl_sound {L : Nat} {T : Int} {ins : List RefExpr} {c : Compiled
       simp [negativeDiff, RefExpr.eval, CellExpr.eval, hw]
     · simp [negativeDiff, h128, RefExpr.eval, CellExpr.eval, hd, DerefOrImm.eval]
 
+open LocalWitness
+
+-- The standalone signed comparison and unsigned subtraction emit exactly
+-- the same instructions, branches and width-dependent output references.
+private theorem intDiff_eq_sub {L : Nat} (hL : L ≤ 2^128) :
+    intDiffImpl L 1000 binary = uintOverflowingSubImpl L 1000 binary := by
+  simp only [binary, intDiffImpl, hL, ite_eq_left, uintOverflowingSubImpl, RefExpr.asDeref,
+    RefExpr.asBuffer, Option.bind_eq_bind, Option.bind_some, Choice.build]
+  simp only [Choice.code, Choice.pre, Choice.bad, Choice.good, Choice.test, Choice.go, Choice.j, Choice.d]
+  by_cases eq : L = 2^128 <;> simp only [negativeDiff, subOverflowOut, eq, ite_true, ite_false] <;> rfl
+
+/-- Signed comparison has a standalone execution for every pair admitted
+by the Sierra difference relation, including negative field representatives. -/
+theorem intDiff_constructed {L : Nat} (hL : L ≤ 2^128) {x y : Felt} (near : Near L x y) :
+    ∃ c, intDiffImpl L 1000 binary = some c ∧
+      Constructed c binary [[pointer], [x], [y]] := by
+  rw [intDiff_eq_sub hL]
+  apply sub_checked_constructed
+  unfold Near at near
+  rw [Felt.val_add, asInt_sub, val_two128, PRIME_eq]
+  omega
+
 /-- The range constructor computes end - start with the result below the flag. -/
 def intRangeTryNewImpl (T : Int) (ins : List RefExpr) : Option Compiled :=
   match ins with

@@ -235,36 +235,80 @@ theorem narrowIntervalImpl_sound {shift len : Nat} {T : Int} {ins : List RefExpr
       exact complement hs (by omega)
         (splitTwo_bound e hp (read_diff checks.1 hx rfl) checks.2 nz)
 
-/-! ## Standalone unsigned narrowing from a field element -/
+/-! ## Standalone signed and unsigned narrowing from a field element -/
 
 open LocalWitness
 
-private def narrowCompiled (len : Nat) : Compiled :=
-  let g := narrowInterval ⟨.fp, 0⟩ 0 ⟨.fp, 1⟩ 0 len
+private def narrowCompiled (len : Nat) (shift : Nat := 0) : Compiled :=
+  let g := narrowInterval ⟨.fp, 0⟩ 0 ⟨.fp, 1⟩ shift len
   ⟨g.code 1000, [g.success, g.failure 1000], 3, some (⟨.fp, 0⟩, 0)⟩
 
-private theorem narrowBuild {len : Nat} (hlen : len ≤ 2^64) :
-    narrowIntervalImpl 0 len 1000 unary = some (narrowCompiled len) := by
-  change (if 0 ≤ len ∧ len ≤ 2^128 ∧ (0 = 0 → len < 2^128) then
-    (narrowInterval ⟨.fp, 0⟩ 0 ⟨.fp, 1⟩ 0 len).build 1000 (some (⟨.fp, 0⟩, 0)) 3
+private theorem narrowSize (len shift : Nat) :
+    (narrowCompiled len shift).size = if shift = 0 then 22 else if len = 2^128 then 21 else 24 := by
+  unfold narrowCompiled Compiled.size
+  rw [Guarded.size]
+  simp only [Guarded.good, narrowInterval, narrowChecks]
+  split
+  · rfl
+  split <;> rfl
+
+private theorem narrowBuild {len shift : Nat}
+    (limits : shift ≤ len ∧ len ≤ 2^128 ∧ (shift = 0 → len < 2^128)) :
+    narrowIntervalImpl shift len 1000 unary = some (narrowCompiled len shift) := by
+  change (if shift ≤ len ∧ len ≤ 2^128 ∧ (shift = 0 → len < 2^128) then
+    (narrowInterval ⟨.fp, 0⟩ 0 ⟨.fp, 1⟩ shift len).build 1000 (some (⟨.fp, 0⟩, 0)) 3
     else none) = _
-  rw [ite_eq_left (by omega)]
-  let g := narrowInterval ⟨.fp, 0⟩ 0 ⟨.fp, 1⟩ 0 len
+  rw [ite_eq_left limits]
+  let g := narrowInterval ⟨.fp, 0⟩ 0 ⟨.fp, 1⟩ shift len
   have valid : (g.code 1000).all Instr.valid = true := by
     simp only [Guarded.code, List.all_cons, List.all_append, Bool.and_eq_true]
-    refine ⟨by rfl, ?_, by rfl, by rfl, by rfl, by rfl, by rfl⟩
-    simp only [g, Guarded.first, narrowInterval, splitTwo, Checks.emit, diff, times, plus, atPtr,
-      Check.emit, List.all_cons, List.all_nil, Instr.valid, Instr.rawOffsets,
-      adjust, DerefOrImm.shift, ResOperand.desc]
-    decide
+    refine ⟨by rfl, ?_, by rfl, by rfl, by rfl, by rfl, ?_⟩
+    · simp only [g, Guarded.first, narrowInterval, splitTwo, Checks.emit, diff, times, plus, atPtr,
+        Check.emit, List.all_cons, List.all_nil, Instr.valid, Instr.rawOffsets,
+        adjust, DerefOrImm.shift, ResOperand.desc]
+      decide
+    · simp only [g, Guarded.good, narrowInterval, narrowChecks]
+      split
+      · rfl
+      split <;> rfl
   have short : decide (codeSize (g.code 1000) < 2^32) = true := by
-    have sz : codeSize (g.code 1000) = 22 := by rfl
-    rw [sz]; decide
+    change decide ((narrowCompiled len shift).size < 2^32) = true
+    rw [narrowSize]; split <;> first | rfl | split <;> rfl
   have join : g.middle.joins g.d = true := by rfl
   unfold Guarded.build
   simp only [g] at valid short join
   rw [valid, short, join]
   rfl
+
+private theorem narrowLayout (len shift : Nat) :
+    let c := narrowCompiled len shift
+    (18 ≤ c.size ∧ c.size ≤ 24) ∧ (wordsOf c.code).length ≤ 24 ∧
+    ∀ b ∈ c.branches, ¬ InRange start.pc c.size (b.exit.pc start.pc c.size) := by
+  intro c
+  have bounds : 18 ≤ c.size ∧ c.size ≤ 24 := by
+    rw [show c.size = _ from narrowSize len shift]
+    split <;> first | decide | split <;> decide
+  refine ⟨bounds, ?_, ?_⟩
+  · have count (code : List Instr) : (wordsOf code).length = codeSize code := by
+      induction code with
+      | nil => rfl
+      | cons i is ih => simp [wordsOf, codeSize_cons, Instr.words_length, ← ih]
+    rw [count]
+    exact bounds.2
+  intro b hb
+  cases hb with
+  | head => exact fun h => Nat.lt_irrefl _ h.2
+  | tail _ ht =>
+    cases ht with
+    | head =>
+      let a := narrowInterval ⟨.fp, 0⟩ 0 ⟨.fp, 1⟩ shift len
+      change ¬ InRange 0 c.size ((Exit.jump a.j (1000 - a.j)).pc 0 c.size)
+      have j : a.j = 14 := by rfl
+      rw [j]
+      change ¬ InRange 0 c.size 1000
+      unfold InRange
+      omega
+    | tail _ he => cases he
 
 -- The immediate words are the interval width, the two split parameters
 -- and the bias for the successful range check. All other words are fixed.
@@ -296,32 +340,169 @@ private def narrowWord (pc : Fin 22) : Felt :=
 private def narrowInstr (i : Fin 14) : Instruction :=
   ((narrowCompiled 256).code[i.val]'i.isLt).repr.1
 
+-- Both encodings share the failure block. Its first immediate is the upper
+-- endpoint of the interval, while the split parameters use its full length.
+private theorem narrowRejected (x : Felt) {len bias : Nat}
+    (hlen : len ≤ 2^64 ∨ len = 2^128)
+    (reject : len - bias ≤ x.val ∧ x.val - (len - bias) < PRIME - len)
+    (front : (wordsOf (narrowCompiled len bias).code).take 18 =
+      ((narrowWords len).set 3 (len - bias : Nat)).take 18) :
+    Constructed (narrowCompiled len bias) unary [[pointer], [x]] := by
+  let c := narrowCompiled len bias
+  obtain ⟨size, limit, outside⟩ := narrowLayout len bias
+  have short := Nat.le_trans limit (by decide : 24 ≤ 64)
+  have hole := List.getElem?_eq_none (Nat.le_trans limit (by decide : 24 ≤ 63))
+  have pc0 : start.pc + c.size = c.size := Nat.zero_add _
+  have inside : ∀ pc, pc < 18 → InRange start.pc c.size pc :=
+    fun _ h => ⟨Nat.zero_le _, by rw [pc0]; exact Nat.lt_of_lt_of_le h size.1⟩
+  have escaped : ¬ InRange start.pc c.size 1000 := by
+    intro h
+    have lt := h.2
+    rw [pc0] at lt
+    exact Nat.not_lt_of_le (Nat.le_trans size.2 (by decide)) lt
+  have hp := two_pow_251_lt_PRIME
+  let M := 2^128 - 2
+  let v := Felt.ofNat' (x.val - (len - bias))
+  let width := Felt.ofInt (len - bias : Nat)
+  let Q := (PRIME - len) / M
+  let q := Felt.ofInt Q
+  let shift := Felt.ofInt (2^128 - ((PRIME - len) % M : Nat) : Int)
+  let stop := Felt.ofInt (2^128 - 1)
+  have hx := x.isLt
+  -- The full-width quotient is top128 - 1. In both cases the permitted
+  -- remainder covers a complete quotient block and the final short tail.
+  have room : 0 < Q ∧ Q ≤ (PRIME - len) % M ∧ (PRIME - len) % M < 2^128 := by
+    rcases hlen with small | rfl
+    · have hdiv : (PRIME - len) / M = top128 := by
+        apply Nat.div_eq_of_lt_le <;> simp only [M, PRIME_eq, top128] <;> omega
+      unfold Q
+      rw [Nat.mod_eq_sub_mul_div, hdiv]
+      simp only [M, PRIME_eq, top128]
+      omega
+    · decide
+  have hv : v.val = x.val - (len - bias) :=
+    Nat.mod_eq_of_lt (by omega : x.val - (len - bias) < PRIME)
+  have subtract : v + width = x := by
+    have hw : width.val = len - bias := by
+      unfold width
+      rw [Felt.ofInt_natCast, Felt.val_ofNat', Nat.mod_eq_of_lt (by omega)]
+    apply Fin.ext
+    rw [Felt.val_add_of_lt (by omega)]
+    omega
+  obtain ⟨a, b, ha, hb, decomposition⟩ : ∃ a b : Nat,
+      a ≤ M ∧ b < (PRIME - len) % M ∧ a * Q + b = v.val := by
+    by_cases last : M * Q ≤ v.val
+    · refine ⟨M, v.val - M * Q, Nat.le_refl _, ?_, by omega⟩
+      have limit := Nat.div_add_mod (PRIME - len) M
+      omega
+    · refine ⟨v.val / Q, v.val % Q,
+        Nat.le_of_lt ((Nat.div_lt_iff_lt_mul room.1).mpr (Nat.lt_of_not_ge last)),
+        Nat.lt_of_lt_of_le (Nat.mod_lt _ room.1) room.2.1, ?_⟩
+      rw [Nat.mul_comm, Nat.div_add_mod]
+  let z := Felt.ofNat' a
+  let y := Felt.ofNat' b
+  let guard := z - stop
+  have hz : z.val = a := Nat.mod_eq_of_lt (by unfold M at ha; omega : a < PRIME)
+  have hy : y.val = b := Nat.mod_eq_of_lt (by omega : b < PRIME)
+  have hq : q.val = Q := by
+    unfold q
+    rw [Felt.ofInt_natCast, Felt.val_ofNat', Nat.mod_eq_of_lt (by omega)]
+  have hzy : z.val < 2^128 - 1 ∧ y.val < 2^128 := by
+    unfold M at ha
+    omega
+  have part : z * q + y = v := by
+    apply Fin.ext
+    rw [Felt.val_add, Felt.val_mul, hz, hq, hy,
+      Nat.mod_eq_of_lt (by omega : a * Q < PRIME), decomposition, Nat.mod_eq_of_lt v.isLt]
+  have shifted : (y + shift).val < 2^128 := by
+    have hs : shift.val = 2^128 - (PRIME - len) % M := by
+      unfold shift
+      rw [Felt.val_ofInt_of_nonneg (by omega) (by omega)]
+      omega
+    rw [Felt.val_add_of_lt (by omega)]
+    omega
+  have guardEq : guard + stop = z := by
+    apply Fin.ext
+    unfold guard
+    rw [Felt.val_add, Felt.val_sub, Nat.mod_add_mod, Nat.add_right_comm,
+      Nat.sub_add_cancel (Nat.le_of_lt stop.isLt), Nat.add_mod_left, Nat.mod_eq_of_lt z.isLt]
+  have nz : guard ≠ 0 := by
+    intro e
+    rw [e, Fin.zero_add] at guardEq
+    have hs : stop.val = 2^128 - 1 := by unfold stop; decide
+    rw [guardEq] at hs
+    omega
+  refine construct [x, 0, 0, v, z, y, z * q, y + shift, guard] [y, y + shift, z]
+    short outside rfl rfl ?_ ?_
+  · intro cell mem
+    simp only [List.mem_cons, List.not_mem_nil, or_false] at mem
+    rcases mem with rfl | rfl | rfl <;> omega
+  delta image
+  rw [← List.take_append_drop 18 (wordsOf (narrowCompiled len bias).code), front] at hole ⊢
+  refine ⟨⟨1000, 74, 64⟩, 10, ?_, escaped⟩
+  refine .step (t := ⟨2, 68, 64⟩) (inside _ (by decide)) ?_ ?_
+  · refine Step.mk (w := narrowWord 0) (i := narrowInstr 0)
+      (o := ⟨0, 0, Felt.ofInt 18, none⟩) (dstA := 67) (op0A := 63) (op1A := 1)
+      rfl rfl trivial ?_ ?_ rfl (by rw [hole]; rfl) ?_ rfl rfl trivial rfl rfl rfl
+    all_goals rfl
+  refine .step (t := ⟨4, 69, 64⟩) (inside _ (by decide)) ?_ ?_
+  · refine Step.mk (w := narrowWord 2) (i := narrowInstr 1)
+      (o := ⟨x, v, width, some (v + width)⟩) (dstA := 65) (op0A := 68) (op1A := 3)
+      rfl rfl trivial ?_ ?_ rfl rfl ?_ rfl rfl (congrArg some subtract) rfl rfl rfl
+    all_goals rfl
+  refine .step (t := ⟨6, 70, 64⟩) (inside _ (by decide)) ?_ ?_
+  · refine Step.mk (w := narrowWord 4) (i := narrowInstr 2)
+      (o := ⟨z * q, z, q, some (z * q)⟩) (dstA := 71) (op0A := 69) (op1A := 5)
+      rfl rfl trivial ?_ ?_ rfl rfl ?_ rfl rfl rfl rfl rfl rfl
+    all_goals rfl
+  refine .step (t := ⟨7, 71, 64⟩) (inside _ (by decide)) ?_ ?_
+  · refine Step.mk (w := narrowWord 6) (i := narrowInstr 3)
+      (o := ⟨v, z * q, y, some (z * q + y)⟩) (dstA := 68) (op0A := 71) (op1A := 70)
+      rfl rfl trivial ?_ ?_ rfl rfl ?_ rfl rfl (congrArg some part) rfl rfl rfl
+    all_goals rfl
+  refine .step (t := ⟨8, 72, 64⟩) (inside _ (by decide)) ?_ ?_
+  · refine Step.mk (w := narrowWord 7) (i := narrowInstr 4)
+      (o := ⟨y, pointer, y, some y⟩) (dstA := 70) (op0A := 64) (op1A := 128)
+      rfl rfl trivial ?_ ?_ rfl rfl ?_ rfl rfl rfl rfl rfl rfl
+    all_goals rfl
+  refine .step (t := ⟨10, 73, 64⟩) (inside _ (by decide)) ?_ ?_
+  · refine Step.mk (w := narrowWord 8) (i := narrowInstr 5)
+      (o := ⟨y + shift, y, shift, some (y + shift)⟩) (dstA := 72) (op0A := 70) (op1A := 9)
+      rfl rfl trivial ?_ ?_ rfl rfl ?_ rfl rfl rfl rfl rfl rfl
+    all_goals rfl
+  refine .step (t := ⟨11, 74, 64⟩) (inside _ (by decide)) ?_ ?_
+  · refine Step.mk (w := narrowWord 10) (i := narrowInstr 6)
+      (o := ⟨y + shift, pointer, y + shift, some (y + shift)⟩) (dstA := 72) (op0A := 64) (op1A := 129)
+      rfl rfl trivial ?_ ?_ rfl rfl ?_ rfl rfl rfl rfl rfl rfl
+    all_goals rfl
+  refine .step (t := ⟨12, 74, 64⟩) (inside _ (by decide)) ?_ ?_
+  · refine Step.mk (w := narrowWord 11) (i := narrowInstr 7)
+      (o := ⟨z, pointer, z, some z⟩) (dstA := 69) (op0A := 64) (op1A := 130)
+      rfl rfl trivial ?_ ?_ rfl rfl ?_ rfl rfl rfl rfl rfl rfl
+    all_goals rfl
+  refine .step (t := ⟨14, 74, 64⟩) (inside _ (by decide)) ?_ ?_
+  · refine Step.mk (w := narrowWord 12) (i := narrowInstr 8)
+      (o := ⟨z, guard, stop, some (guard + stop)⟩) (dstA := 69) (op0A := 73) (op1A := 13)
+      rfl rfl trivial ?_ ?_ rfl rfl ?_ rfl rfl (congrArg some guardEq) rfl rfl rfl
+    all_goals rfl
+  refine .step (t := ⟨1000, 74, 64⟩) (inside _ (by decide)) ?_ ?_
+  · refine Step.mk (w := narrowWord 14) (i := narrowInstr 9)
+      (o := ⟨guard, 0, Felt.ofInt 986, none⟩) (dstA := 73) (op0A := 63) (op1A := 15)
+      rfl rfl trivial ?_ ?_ rfl (by rw [hole]; rfl) ?_ rfl rfl trivial
+        (by change some (if guard = 0 then 16 else 1000) = some 1000; rw [ite_eq_right nz]) rfl rfl
+    all_goals rfl
+  exact .done _
+
 /-- An actual execution for every felt at all four smaller unsigned widths.
 Both exits use the same code. The success path requires two range cells. -/
 theorem narrowFromFelt_constructed (x : Felt) {len : Nat} (hlen : len ≤ 2^64) :
     ∃ c, narrowIntervalImpl 0 len 1000 unary = some c ∧ Constructed c unary [[pointer], [x]] := by
   let c := narrowCompiled len
-  refine ⟨c, narrowBuild hlen, ?_⟩
+  refine ⟨c, narrowBuild (by omega), ?_⟩
   have size : c.size = 22 := by rfl
   have hcode : wordsOf c.code = narrowWords len := narrowWords_eq len
-  have outside : ∀ b ∈ c.branches, ¬ InRange start.pc c.size (b.exit.pc start.pc c.size) := by
-    intro b hb
-    rw [size]
-    cases hb with
-    | head => exact (by decide : ¬ InRange 0 22 22)
-    | tail _ ht =>
-      cases ht with
-      | head =>
-        let a := narrowInterval ⟨.fp, 0⟩ 0 ⟨.fp, 1⟩ 0 len
-        change ¬ InRange 0 22 ((Exit.jump a.j (1000 - a.j)).pc 0 22)
-        have j : a.j = 14 := by rfl
-        rw [j]
-        decide
-      | tail _ he => cases he
-  have short : (wordsOf c.code).length ≤ 64 := by
-    rw [hcode]
-    simp only [narrowWords, List.length_set]
-    decide
+  obtain ⟨_, limit, outside⟩ := narrowLayout len 0
+  have short := Nat.le_trans limit (by decide : 24 ≤ 64)
   have hp := two_pow_251_lt_PRIME
   by_cases small : x.val < len
   · let k := Felt.ofInt (2^128 - (len : Int))
@@ -360,137 +541,113 @@ theorem narrowFromFelt_constructed (x : Felt) {len : Nat} (hlen : len ≤ 2^64) 
         rfl rfl trivial ?_ ?_ rfl rfl ?_ rfl rfl rfl rfl rfl rfl
       all_goals rfl
     exact .done _
-  -- Use the largest first component when the ordinary quotient reaches
-  -- the permitted value. The remainder range then covers the entire tail.
-  let M := 2^128 - 2
-  let v := Felt.ofNat' (x.val - len)
-  let width := Felt.ofInt len
-  let q := Felt.ofInt ((PRIME - len) / M : Nat)
-  let shift := Felt.ofInt (2^128 - ((PRIME - len) % M : Nat) : Int)
-  let stop := Felt.ofInt (2^128 - 1)
+  exact narrowRejected (bias := 0) x (.inl hlen) (by have := x.isLt; omega) (by rw [hcode]; rfl)
+
+-- The signed success block adds the lower bias before the first check.
+-- At the full 128-bit width this completes the fragment. Smaller widths
+-- also check x + (2^128 - upper) against the next range-check cell.
+private def signedWords (len bias : Nat) : List Int :=
+  let tail := (wordsOf (narrowCompiled 256 128).code).drop 18
+  let first := (tail.take 3).set 1 bias
+  let second := (tail.drop 3).set 1 (2^128 - (len - bias : Nat) : Int)
+  ((narrowWords len).set 3 (len - bias : Nat)).take 18 ++
+    (first ++ if len = 2^128 then [] else second)
+
+private theorem signedWords_eq {len bias : Nat} (hb : bias ≠ 0) :
+    wordsOf (narrowCompiled len bias).code = signedWords len bias := by
+  let g := narrowInterval ⟨.fp, 0⟩ 0 ⟨.fp, 1⟩ bias len
+  change wordsOf (g.code 1000) = _
+  have j : g.j = 14 := by rfl
+  have ap : g.ap = 7 := by rfl
+  unfold Guarded.code Guarded.test Guarded.go
+  rw [j, ap]
+  simp only [g, Guarded.first, Guarded.last, Guarded.good, narrowInterval, narrowChecks, ite_eq_right hb,
+    splitTwo, Middle.code, Checks.emit, diff, times, plus, atPtr, Check.emit,
+    adjust, DerefOrImm.shift, List.nil_append, List.cons_append, signedWords]
+  split <;> simp only [wordsOf, List.flatMap_cons, List.flatMap_nil, Instr.words,
+    Instr.repr, ResOperand.desc, DerefOrImm.toRes, List.nil_append, List.cons_append, unsafePanicInstr,
+    Checks.emit, Check.emit, adjust, DerefOrImm.shift] <;> rfl
+
+private def signedWord (pc : Fin 24) : Felt :=
+  Felt.ofInt ((wordsOf (narrowCompiled 256 128).code)[pc.val]'pc.isLt)
+
+private def signedInstr (i : Fin 15) : Instruction :=
+  ((narrowCompiled 256 128).code[i.val]'i.isLt).repr.1
+
+/-- Executions at every field operand for i8, i16, i32, i64 and i128
+narrowing. Use shift = 2^(bits-1) and len = 2^bits. -/
+theorem signedFromFelt_constructed (x : Felt) {shift len : Nat}
+    (bounds : 0 < shift ∧ shift ≤ len ∧ (len ≤ 2^64 ∨ len = 2^128)) :
+    ∃ c, narrowIntervalImpl shift len 1000 unary = some c ∧ Constructed c unary [[pointer], [x]] := by
+  let c := narrowCompiled len shift
+  refine ⟨c, narrowBuild (by omega), ?_⟩
+  have hp := two_pow_251_lt_PRIME
   have hx := x.isLt
-  have hdiv : (PRIME - len) / M = top128 := by
-    apply Nat.div_eq_of_lt_le <;> simp only [M, PRIME_eq, top128] <;> omega
-  have hrem : (PRIME - len) % M = 2 * top128 + 1 - len := by
-    rw [Nat.mod_eq_sub_mul_div, hdiv]
-    simp only [M, PRIME_eq, top128]
-    omega
-  have room : top128 ≤ (PRIME - len) % M ∧ (PRIME - len) % M < 2^128 := by
-    rw [hrem]
-    unfold top128
-    omega
-  have hv : v.val = x.val - len := Nat.mod_eq_of_lt (by omega : x.val - len < PRIME)
-  have subtract : v + width = x := by
-    have hw : width.val = len := by
-      unfold width
-      rw [Felt.ofInt_natCast, Felt.val_ofNat', Nat.mod_eq_of_lt (by omega)]
-    apply Fin.ext
-    rw [Felt.val_add_of_lt (by omega)]
-    omega
-  obtain ⟨a, b, ha, hb, decomposition⟩ : ∃ a b : Nat,
-      a ≤ M ∧ b < (PRIME - len) % M ∧ a * top128 + b = v.val := by
-    by_cases last : M * top128 ≤ v.val
-    · refine ⟨M, v.val - M * top128, Nat.le_refl _, ?_, by omega⟩
-      have limit := Nat.div_add_mod (PRIME - len) M
-      rw [hdiv] at limit
+  have hb := Nat.ne_of_gt bounds.1
+  have hcode : wordsOf c.code = signedWords len shift := signedWords_eq hb
+  let a := x + Felt.ofInt shift
+  by_cases small : a.val < len
+  case neg =>
+    refine narrowRejected x bounds.2.2 ?_ ?_
+    · unfold a at small
+      rw [Felt.val_add, Felt.val_ofInt_of_nonneg (by omega) (by omega)] at small
+      simp only [PRIME_eq] at small hx ⊢
       omega
-    · have pos : 0 < top128 := by decide
-      refine ⟨v.val / top128, v.val % top128,
-        Nat.le_of_lt ((Nat.div_lt_iff_lt_mul pos).mpr (Nat.lt_of_not_ge last)),
-        Nat.lt_of_lt_of_le (Nat.mod_lt _ pos) room.1, ?_⟩
-      rw [Nat.mul_comm, Nat.div_add_mod]
-  let z := Felt.ofNat' a
-  let y := Felt.ofNat' b
-  let guard := z - stop
-  have hz : z.val = a := Nat.mod_eq_of_lt (by unfold M at ha; omega : a < PRIME)
-  have hy : y.val = b := Nat.mod_eq_of_lt (by omega : b < PRIME)
-  have hq : q.val = top128 := by
-    unfold q
-    rw [hdiv]
-    decide
-  have hzy : z.val < 2^128 - 1 ∧ y.val < 2^128 := by
-    unfold M at ha
+    · rw [hcode]; rfl
+  have size : c.size = if len = 2^128 then 21 else 24 := by
+    rw [show c.size = _ from narrowSize len shift, ite_eq_right hb]
+  obtain ⟨_, limit, outside⟩ := narrowLayout len shift
+  have hole := List.getElem?_eq_none (Nat.le_trans limit (by decide : 24 ≤ 63))
+  let k := Felt.ofInt (2^128 - (len - shift : Nat) : Int)
+  let b := x + k
+  have fits : b.val < 2^128 := by
+    unfold a at small
+    unfold b k
+    rw [Felt.val_add, Felt.val_ofInt_of_nonneg (by omega) (by omega)] at small ⊢
+    simp only [PRIME_eq] at small hx ⊢
     omega
-  have part : z * q + y = v := by
-    apply Fin.ext
-    rw [Felt.val_add, Felt.val_mul, hz, hq, hy,
-      Nat.mod_eq_of_lt (by omega : a * top128 < PRIME), decomposition, Nat.mod_eq_of_lt v.isLt]
-  have shifted : (y + shift).val < 2^128 := by
-    have hs : shift.val = 2^128 - (PRIME - len) % M := by
-      unfold shift
-      rw [Felt.val_ofInt_of_nonneg (by omega) (by omega)]
-      omega
-    rw [Felt.val_add_of_lt (by omega)]
-    omega
-  have guardEq : guard + stop = z := by
-    apply Fin.ext
-    unfold guard
-    rw [Felt.val_add, Felt.val_sub, Nat.mod_add_mod, Nat.add_right_comm,
-      Nat.sub_add_cancel (Nat.le_of_lt stop.isLt), Nat.add_mod_left, Nat.mod_eq_of_lt z.isLt]
-  have nz : guard ≠ 0 := by
-    intro e
-    rw [e, Fin.zero_add] at guardEq
-    have hs : stop.val = 2^128 - 1 := by unfold stop; decide
-    rw [guardEq] at hs
-    omega
-  refine construct [x, 0, 0, v, z, y, z * q, y + shift, guard] [y, y + shift, z]
-    short outside rfl rfl ?_ ?_
-  · intro cell mem
-    simp only [List.mem_cons, List.not_mem_nil, or_false] at mem
-    rcases mem with rfl | rfl | rfl <;> omega
+  let extra := if len = 2^128 then [] else [b]
+  refine construct ([x, 0, 1, a] ++ extra) (a :: extra)
+    (Nat.le_trans limit (by decide)) outside rfl rfl ?_ ?_
+  · intro v hv
+    unfold extra at hv
+    split at hv <;> simp only [List.mem_cons, List.not_mem_nil, or_false] at hv
+    · subst v; omega
+    rcases hv with rfl | rfl <;> omega
   delta image
-  rw [size, hcode]
-  refine ⟨⟨1000, 74, 64⟩, 10, ?_, (by decide : ¬ InRange 0 22 1000)⟩
-  refine .step (t := ⟨2, 68, 64⟩) (by decide) ?_ ?_
+  rw [hcode] at hole ⊢
+  rw [size]
+  refine ⟨⟨if len = 2^128 then 21 else 24, if len = 2^128 then 69 else 70, 64⟩,
+    (if len = 2^128 then 0 else 2) + 3, ?_, by split <;> decide⟩
+  refine .step (t := ⟨18, 68, 64⟩) (by split <;> decide) ?_ ?_
   · refine Step.mk (w := narrowWord 0) (i := narrowInstr 0)
-      (o := ⟨0, 0, Felt.ofInt 18, none⟩) (dstA := 67) (op0A := 63) (op1A := 1)
-      rfl rfl trivial ?_ ?_ rfl rfl ?_ rfl rfl trivial rfl rfl rfl
+      (o := ⟨1, 0, Felt.ofInt 18, none⟩) (dstA := 67) (op0A := 63) (op1A := 1)
+      rfl rfl trivial ?_ ?_ rfl (by rw [hole]; rfl) ?_ rfl rfl trivial rfl rfl rfl
     all_goals rfl
-  refine .step (t := ⟨4, 69, 64⟩) (by decide) ?_ ?_
-  · refine Step.mk (w := narrowWord 2) (i := narrowInstr 1)
-      (o := ⟨x, v, width, some (v + width)⟩) (dstA := 65) (op0A := 68) (op1A := 3)
-      rfl rfl trivial ?_ ?_ rfl rfl ?_ rfl rfl (congrArg some subtract) rfl rfl rfl
-    all_goals rfl
-  refine .step (t := ⟨6, 70, 64⟩) (by decide) ?_ ?_
-  · refine Step.mk (w := narrowWord 4) (i := narrowInstr 2)
-      (o := ⟨z * q, z, q, some (z * q)⟩) (dstA := 71) (op0A := 69) (op1A := 5)
+  refine .step (t := ⟨20, 69, 64⟩) (by split <;> decide) ?_ ?_
+  · refine Step.mk (w := signedWord 18) (i := signedInstr 11)
+      (o := ⟨a, x, Felt.ofInt shift, some a⟩) (dstA := 68) (op0A := 65) (op1A := 19)
       rfl rfl trivial ?_ ?_ rfl rfl ?_ rfl rfl rfl rfl rfl rfl
     all_goals rfl
-  refine .step (t := ⟨7, 71, 64⟩) (by decide) ?_ ?_
-  · refine Step.mk (w := narrowWord 6) (i := narrowInstr 3)
-      (o := ⟨v, z * q, y, some (z * q + y)⟩) (dstA := 68) (op0A := 71) (op1A := 70)
-      rfl rfl trivial ?_ ?_ rfl rfl ?_ rfl rfl (congrArg some part) rfl rfl rfl
-    all_goals rfl
-  refine .step (t := ⟨8, 72, 64⟩) (by decide) ?_ ?_
-  · refine Step.mk (w := narrowWord 7) (i := narrowInstr 4)
-      (o := ⟨y, pointer, y, some y⟩) (dstA := 70) (op0A := 64) (op1A := 128)
+  refine .step (t := ⟨21, 69, 64⟩) (by split <;> decide) ?_ ?_
+  · refine Step.mk (w := signedWord 20) (i := signedInstr 12)
+      (o := ⟨a, pointer, a, some a⟩) (dstA := 68) (op0A := 64) (op1A := 128)
       rfl rfl trivial ?_ ?_ rfl rfl ?_ rfl rfl rfl rfl rfl rfl
     all_goals rfl
-  refine .step (t := ⟨10, 73, 64⟩) (by decide) ?_ ?_
-  · refine Step.mk (w := narrowWord 8) (i := narrowInstr 5)
-      (o := ⟨y + shift, y, shift, some (y + shift)⟩) (dstA := 72) (op0A := 70) (op1A := 9)
+  unfold signedWords extra
+  by_cases full : len = 2^128
+  · simp only [ite_eq_left full]
+    exact .done _
+  simp only [ite_eq_right full]
+  refine .step (t := ⟨23, 70, 64⟩) (by decide) ?_ ?_
+  · refine Step.mk (w := signedWord 21) (i := signedInstr 13)
+      (o := ⟨b, x, k, some b⟩) (dstA := 69) (op0A := 65) (op1A := 22)
       rfl rfl trivial ?_ ?_ rfl rfl ?_ rfl rfl rfl rfl rfl rfl
     all_goals rfl
-  refine .step (t := ⟨11, 74, 64⟩) (by decide) ?_ ?_
-  · refine Step.mk (w := narrowWord 10) (i := narrowInstr 6)
-      (o := ⟨y + shift, pointer, y + shift, some (y + shift)⟩) (dstA := 72) (op0A := 64) (op1A := 129)
+  refine .step (t := ⟨24, 70, 64⟩) (by decide) ?_ ?_
+  · refine Step.mk (w := signedWord 23) (i := signedInstr 14)
+      (o := ⟨b, pointer, b, some b⟩) (dstA := 69) (op0A := 64) (op1A := 129)
       rfl rfl trivial ?_ ?_ rfl rfl ?_ rfl rfl rfl rfl rfl rfl
-    all_goals rfl
-  refine .step (t := ⟨12, 74, 64⟩) (by decide) ?_ ?_
-  · refine Step.mk (w := narrowWord 11) (i := narrowInstr 7)
-      (o := ⟨z, pointer, z, some z⟩) (dstA := 69) (op0A := 64) (op1A := 130)
-      rfl rfl trivial ?_ ?_ rfl rfl ?_ rfl rfl rfl rfl rfl rfl
-    all_goals rfl
-  refine .step (t := ⟨14, 74, 64⟩) (by decide) ?_ ?_
-  · refine Step.mk (w := narrowWord 12) (i := narrowInstr 8)
-      (o := ⟨z, guard, stop, some (guard + stop)⟩) (dstA := 69) (op0A := 73) (op1A := 13)
-      rfl rfl trivial ?_ ?_ rfl rfl ?_ rfl rfl (congrArg some guardEq) rfl rfl rfl
-    all_goals rfl
-  refine .step (t := ⟨1000, 74, 64⟩) (by decide) ?_ ?_
-  · refine Step.mk (w := narrowWord 14) (i := narrowInstr 9)
-      (o := ⟨guard, 0, Felt.ofInt 986, none⟩) (dstA := 73) (op0A := 63) (op1A := 15)
-      rfl rfl trivial ?_ ?_ rfl rfl ?_ rfl rfl trivial
-        (by change some (if guard = 0 then 16 else 1000) = some 1000; rw [ite_eq_right nz]) rfl rfl
     all_goals rfl
   exact .done _
 

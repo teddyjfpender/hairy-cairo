@@ -33,9 +33,15 @@ def image (code : List Instr) (cells checks : List Felt) : Memory := fun i =>
 
 /-- A terminating machine run together with the non-semantic premises
 of the implementation theorem. Admission of the data is proved separately. -/
-def Constructed (c : Compiled) (rs : List RefExpr) (xs : List Sierra.Value) : Prop :=
-  ∃ mem t n, RunIn mem (InRange start.pc c.size) n start t ∧ ¬ InRange start.pc c.size t.pc ∧
-    ∀ sem : LibfuncSem, sem.pre xs → c.Setting sem rs mem start xs
+def ConstructedAt (s : Registers) (c : Compiled) (rs : List RefExpr) (xs : List Sierra.Value) : Prop :=
+  ∃ mem t n, RunIn mem (InRange s.pc c.size) n s t ∧ ¬ InRange s.pc c.size t.pc ∧
+    ∀ sem : LibfuncSem, sem.pre xs → c.Setting sem rs mem s xs
+
+/-- Frame for a primitive with a range-check input. -/
+abbrev Constructed := ConstructedAt start
+
+/-- Frame for a primitive with two scalar inputs at most and no range checks. -/
+def plain : Registers := ⟨0, 12, 10⟩
 
 theorem construct {c : Compiled} {rs : List RefExpr} {xs : List Sierra.Value}
     (cells checks : List Felt)

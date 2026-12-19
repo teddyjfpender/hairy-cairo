@@ -2,6 +2,7 @@ import HairyCairoSpec.Refine.ThreeWay
 import HairyCairoSpec.Refine.Libfuncs.Index
 import HairyCairoSpec.Refine.Libfuncs.Sqrt
 import HairyCairoSpec.Sierra.Libfuncs.Overflow
+import HairyCairoSpec.Refine.LocalWitness
 
 /-! # Overflow checks at signed integer widths
 
@@ -213,5 +214,230 @@ theorem downcastBothImpl_sound {lo hi T : Int} {ins : List RefExpr} {c : Compile
     have ge := range_shift (d := -hi) typed (by omega) (by omega) rcBound
     exact ⟨[[p + Felt.ofInt k + 1]], by simp [evalRefs, rcNext_eval hp],
       p + Felt.ofInt k, x, rfl, Or.inr ⟨rfl, Or.inr (by omega), rfl⟩⟩
+
+/-! ## A concrete three-way execution for each signed input pair -/
+
+open LocalWitness
+
+-- The shape exposes the two flag offsets and the optional second range
+-- check. The equality below checks all of it against the actual builder.
+private def signedBody (sub full : Bool) (h : Int) : List Instr :=
+  let rc : CellRef := ⟨.fp, 0⟩
+  [(signedAssert sub ⟨.fp, 1⟩ ⟨.fp, 2⟩).emit 0,
+   ⟨.jnz (.imm 14) (tmp 0), true⟩, ⟨.jnz (.imm 7) (tmp 0), true⟩,
+   (plus (tmp 3) (tmp 0) (.imm (2^128 + h))).emit 3, (atPtr (tmp 3) rc 0).emit 4,
+   ThreeWay.go 8 1000,
+   (diff (tmp 3) (tmp 0) (.imm h)).emit 3, (atPtr (tmp 3) rc 0).emit 4,
+   ThreeWay.go 13 2000,
+   (plus (tmp 2) (tmp 0) (.imm h)).emit 2, (atPtr (tmp 2) rc 0).emit 3] ++
+  if full then [] else
+    [(plus (tmp 3) (tmp 0) (.imm (2^128 - h))).emit 3, (atPtr (tmp 3) rc 1).emit 4]
+
+private theorem signedAssemble {a : ThreeWay} {sub full : Bool} {h : Int} {uses : Nat}
+    (shape : a.code 1000 2000 = signedBody sub full h) (j : a.j = 8) (k : a.k = 13) :
+    ∃ c, a.build 1000 2000 (some (⟨.fp, 0⟩, 0)) uses = some c ∧
+      c.code = signedBody sub full h ∧ c.rcBase = some (⟨.fp, 0⟩, 0) ∧
+      ∀ b ∈ c.branches, ¬ InRange start.pc c.size (b.exit.pc start.pc c.size) := by
+  have valid : (a.code 1000 2000).all Instr.valid = true := by
+    rw [shape]
+    cases sub <;> cases full <;> rfl
+  have size : codeSize (a.code 1000 2000) = if full then 18 else 21 := by
+    rw [shape]
+    cases sub <;> cases full <;> rfl
+  unfold ThreeWay.build
+  rw [ite_eq_left (by rw [valid, size]; cases full <;> decide)]
+  refine ⟨_, rfl, shape, rfl, ?_⟩
+  intro b hb
+  simp only [List.mem_cons, List.not_mem_nil, or_false] at hb
+  simp only [Compiled.size, size, start]
+  rcases hb with rfl | rfl | rfl
+  · simp [ThreeWay.success, Exit.pc, InRange]
+  · simp only [ThreeWay.below, j]
+    cases full <;> decide
+  · simp only [ThreeWay.above, k]
+    cases full <;> decide
+
+private theorem signedBuild (sub : Bool) {h : Int} (pos : 0 < h) (fit : h ≤ 2^127) :
+    ∃ c, signedOverflowImpl sub h 1000 2000 binary = some c ∧
+      c.code = signedBody sub (decide (h = 2^127)) h ∧ c.rcBase = some (⟨.fp, 0⟩, 0) ∧
+      ∀ b ∈ c.branches, ¬ InRange start.pc c.size (b.exit.pc start.pc c.size) := by
+  simp only [signedOverflowImpl, binary, RefExpr.asBuffer, RefExpr.asDeref,
+    Option.bind_eq_bind, Option.bind_some, pos, fit, and_self, ite_true]
+  cases sub <;> by_cases full : h = 2^127 <;>
+    simp only [signedOk, full, ite_true, ite_false, decide_true, decide_false] <;>
+    exact signedAssemble rfl rfl rfl
+
+-- Only the first header depends on subtraction. The fetch and operand
+-- premises still read the entire actual image at the symbolic width.
+private def signedWord (pc : Fin 21) : Felt :=
+  Felt.ofInt ((wordsOf (signedBody false false 128))[pc.val]'pc.isLt)
+
+private def signedInstr (i : Fin 13) : Instruction :=
+  ((signedBody false false 128)[i.val]'i.isLt).repr.1
+
+private def signedImage (sub full : Bool) (h : Int) (x y d f a b : Felt) (rc : List Felt) :=
+  image (signedBody sub full h) [x, y, d, f, a, b] rc
+
+private abbrev signedInside (full : Bool) := InRange 0 (if full then 18 else 21)
+
+private theorem signedStart {sub full : Bool} {h : Int} {x y d f a b : Felt} {rc : List Felt}
+    (eq : if sub then d + y = x else x + y = d) {n : Nat} {t : Registers}
+    (tail : RunIn (signedImage sub full h x y d f a b rc) (signedInside full) n
+      ⟨if f = 0 then 3 else 15, 69, 64⟩ t) :
+    RunIn (signedImage sub full h x y d f a b rc) (signedInside full) (n + 2) start t := by
+  refine .step (t := ⟨1, 68, 64⟩) (by cases full <;> decide) ?_
+    (.step (by cases full <;> decide) ?_ tail)
+  · cases sub
+    · refine Step.mk (w := signedWord 0) (i := signedInstr 0)
+        (o := ⟨d, x, y, some (x + y)⟩) (dstA := 67) (op0A := 65) (op1A := 66)
+        rfl rfl trivial ?_ ?_ rfl rfl ?_ rfl rfl (congrArg some eq) rfl rfl rfl
+      all_goals rfl
+    · refine Step.mk (w := Felt.ofInt (wordsOf (signedBody true false 128))[0])
+        (i := (signedBody true false 128)[0].repr.1)
+        (o := ⟨x, d, y, some (d + y)⟩) (dstA := 65) (op0A := 67) (op1A := 66)
+        rfl rfl trivial ?_ ?_ rfl rfl ?_ rfl rfl (congrArg some eq) rfl rfl rfl
+      all_goals rfl
+  · cases sub <;> cases full <;>
+      refine Step.mk (w := signedWord 1) (i := signedInstr 1)
+        (o := ⟨f, 0, Felt.ofNat' 14, none⟩) (dstA := 68) (op0A := 63) (op1A := 2)
+        rfl rfl trivial ?_ ?_ rfl rfl ?_ rfl rfl trivial rfl rfl rfl
+    all_goals rfl
+
+-- Both overflow arms take the second test, write their range-check value
+-- to AP+3 and exit through the corresponding external jump.
+private theorem signedExit (sub full high : Bool) (h : Int) (x y d w : Felt)
+    (eq : if sub then d + y = x else x + y = d)
+    (adjust : if high then w + Felt.ofInt h = d else d + Felt.ofInt (2^128 + h) = w) :
+    ∃ t n, RunIn (signedImage sub full h x y d 0 (if high then 1 else 0) w [w])
+      (signedInside full) n start t ∧ ¬ signedInside full t.pc := by
+  let pc := if high then 10 else 5
+  let target := if high then 2000 else 1000
+  let jump := Felt.ofNat' (if high then 1987 else 992)
+  refine ⟨⟨target, 71, 64⟩, 6, signedStart eq ?_, by cases full <;> cases high <;> decide⟩
+  refine .step (t := ⟨pc, 70, 64⟩) (by cases full <;> decide) ?_
+    (.step (t := ⟨pc+2, 71, 64⟩) (by cases full <;> cases high <;> decide) ?_
+      (.step (t := ⟨pc+3, 71, 64⟩) (by cases full <;> cases high <;> decide) ?_
+        (.step (by cases full <;> cases high <;> decide) ?_ (.done _))))
+  · cases high <;> cases full <;> cases sub <;>
+      refine Step.mk (w := signedWord 3) (i := signedInstr 2)
+        (o := ⟨_, 0, Felt.ofNat' 7, none⟩) (dstA := 69) (op0A := 63) (op1A := 4)
+        rfl rfl trivial ?_ ?_ rfl rfl ?_ rfl rfl trivial rfl rfl rfl
+    all_goals rfl
+  · cases high
+    · cases sub <;>
+        refine Step.mk (w := signedWord 5) (i := signedInstr 3)
+          (o := ⟨w, d, Felt.ofInt (2^128+h), some (d + Felt.ofInt (2^128+h))⟩)
+          (dstA := 70) (op0A := 67) (op1A := 6)
+          rfl rfl trivial ?_ ?_ rfl rfl ?_ rfl rfl (congrArg some adjust) rfl rfl rfl
+      all_goals rfl
+    · cases sub <;>
+        refine Step.mk (w := signedWord 10) (i := signedInstr 6)
+          (o := ⟨d, w, Felt.ofInt h, some (w + Felt.ofInt h)⟩) (dstA := 67) (op0A := 70) (op1A := 11)
+          rfl rfl trivial ?_ ?_ rfl rfl ?_ rfl rfl (congrArg some adjust) rfl rfl rfl
+      all_goals rfl
+  · cases high <;> cases sub <;>
+      refine Step.mk (w := signedWord 7) (i := signedInstr 4)
+        (o := ⟨w, pointer, w, some w⟩) (dstA := 70) (op0A := 64) (op1A := 128)
+        rfl rfl trivial ?_ ?_ rfl rfl ?_ rfl rfl rfl rfl rfl rfl
+    all_goals rfl
+  · cases high <;> cases full <;> cases sub <;>
+      refine Step.mk (w := signedWord 8) (i := signedInstr 5)
+        (o := ⟨0, 0, jump, some jump⟩) (dstA := 63) (op0A := 63) (op1A := pc+4)
+        rfl rfl trivial ?_ ?_ rfl rfl ?_ rfl rfl trivial ?_ rfl rfl
+    all_goals decide
+
+private theorem signedOrdinary (sub full : Bool) (h : Int) (x y d a b : Felt)
+    (eq : if sub then d + y = x else x + y = d)
+    (lo : d + Felt.ofInt h = a) (hi : d + Felt.ofInt (2^128 - h) = b) :
+    ∃ t n, RunIn (signedImage sub full h x y d 1 a b (a :: if full then [] else [b]))
+      (signedInside full) n start t ∧ ¬ signedInside full t.pc := by
+  have tail : ∃ t n, RunIn (signedImage sub full h x y d 1 a b (a :: if full then [] else [b]))
+      (signedInside full) n ⟨18, 70, 64⟩ t ∧ ¬ signedInside full t.pc := by
+    cases full
+    · refine ⟨⟨21, 71, 64⟩, 2, .step (t := ⟨20, 71, 64⟩) (by decide) ?_
+        (.step (by decide) ?_ (.done _)), by decide⟩
+      · cases sub <;>
+          refine Step.mk (w := signedWord 18) (i := signedInstr 11)
+            (o := ⟨b, d, Felt.ofInt (2^128-h), some (d + Felt.ofInt (2^128-h))⟩)
+            (dstA := 70) (op0A := 67) (op1A := 19)
+            rfl rfl trivial ?_ ?_ rfl rfl ?_ rfl rfl (congrArg some hi) rfl rfl rfl
+        all_goals rfl
+      · cases sub <;>
+          refine Step.mk (w := signedWord 20) (i := signedInstr 12)
+            (o := ⟨b, pointer, b, some b⟩) (dstA := 70) (op0A := 64) (op1A := 129)
+            rfl rfl trivial ?_ ?_ rfl rfl ?_ rfl rfl rfl rfl rfl rfl
+        all_goals rfl
+    · exact ⟨⟨18, 70, 64⟩, 0, .done _, by decide⟩
+  obtain ⟨t, n, rest, out⟩ := tail
+  refine ⟨t, n + 4, signedStart eq (.step (t := ⟨17, 70, 64⟩) (by cases full <;> decide) ?_
+    (.step (by cases full <;> decide) ?_ rest)), out⟩
+  · cases sub <;>
+      refine Step.mk (w := signedWord 15) (i := signedInstr 9)
+        (o := ⟨a, d, Felt.ofInt h, some (d + Felt.ofInt h)⟩) (dstA := 69) (op0A := 67) (op1A := 16)
+        rfl rfl trivial ?_ ?_ rfl rfl ?_ rfl rfl (congrArg some lo) rfl rfl rfl
+    all_goals rfl
+  · cases sub <;>
+      refine Step.mk (w := signedWord 17) (i := signedInstr 10)
+        (o := ⟨a, pointer, a, some a⟩) (dstA := 69) (op0A := 64) (op1A := 128)
+        rfl rfl trivial ?_ ?_ rfl rfl ?_ rfl rfl rfl rfl rfl rfl
+    all_goals rfl
+
+private theorem signedCell {v : Int} (lo : 0 ≤ v) (hi : v < 2^128) :
+    (Felt.ofInt v).val < 2^128 := by
+  rw [Felt.val_ofInt_of_nonneg lo (Int.lt_trans hi (by decide : (2 : Int)^128 < PRIME))]
+  omega
+
+/-- For every signed operand pair the actual compiled operation admits an
+execution, with a single range cell on either external arm or at full width
+and two on narrow fallthrough. All branch selectors are concrete witnesses. -/
+theorem signedOverflow_constructed (sub : Bool) {h : Int} (pos : 0 < h) (fit : h ≤ 2^127)
+    {x y : Felt} (hx : -h ≤ asInt x ∧ asInt x < h) (hy : -h ≤ asInt y ∧ asInt y < h) :
+    ∃ c, signedOverflowImpl sub h 1000 2000 binary = some c ∧
+      Constructed c binary [[pointer], [x], [y]] := by
+  obtain ⟨c, built, shape, rc, outside⟩ := signedBuild sub pos fit
+  refine ⟨c, built, ?_⟩
+  let full := decide (h = 2^127)
+  change c.code = signedBody sub full h at shape
+  have size : c.size = if full then 18 else 21 := by
+    rw [Compiled.size, shape]
+    cases sub <;> cases full <;> rfl
+  have short : (wordsOf c.code).length ≤ 64 := by
+    rw [shape]
+    cases sub <;> cases full <;>
+      first | exact (by decide : 18 ≤ 64) | exact (by decide : 21 ≤ 64)
+  let z := signedOp sub x y
+  let d := Felt.ofInt z
+  have first : if sub then d + y = x else x + y = d := by
+    cases sub
+    · change x + y = Felt.ofInt (asInt x + asInt y)
+      rw [← encode_add, ofInt_asInt, ofInt_asInt]
+    · change Felt.ofInt (asInt x - asInt y) + y = x
+      conv => lhs; arg 2; rw [← ofInt_asInt y]
+      rw [encode_add, Int.sub_add_cancel, ofInt_asInt]
+  have span : -(2^128) ≤ z ∧ z < 2^128 := by
+    unfold z signedOp
+    split <;> omega
+  by_cases low : z < -h
+  · let w := Felt.ofInt (z + (2^128 + h))
+    have bound : w.val < 2^128 := signedCell (by omega) (by omega)
+    refine construct [x, y, d, 0, 0, w] [w] short outside rfl rc (by simpa using bound) ?_
+    rw [shape, size]
+    exact signedExit sub full false h x y d w first (encode_add _ _)
+  by_cases high : h ≤ z
+  · let w := Felt.ofInt (z - h)
+    have bound : w.val < 2^128 := signedCell (by omega) (by omega)
+    refine construct [x, y, d, 0, 1, w] [w] short outside rfl rc (by simpa using bound) ?_
+    rw [shape, size]
+    apply signedExit sub full true h x y d w first
+    change Felt.ofInt (z - h) + Felt.ofInt h = Felt.ofInt z
+    rw [encode_add, Int.sub_add_cancel]
+  let a := Felt.ofInt (z + h)
+  let b := Felt.ofInt (z + (2^128 - h))
+  have ha : a.val < 2^128 := signedCell (by omega) (by omega)
+  have hb : b.val < 2^128 := signedCell (by omega) (by omega)
+  refine construct [x, y, d, 1, a, b] (a :: if full then [] else [b]) short outside rfl rc ?_ ?_
+  · cases full <;> simp [ha, hb]
+  rw [shape, size]
+  exact signedOrdinary sub full h x y d a b first (encode_add _ _) (encode_add _ _)
 
 end HairyCairoSpec.Refine

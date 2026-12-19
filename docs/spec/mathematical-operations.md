@@ -150,7 +150,9 @@ widths 8, 16, 32, 64 and 128. A wide product is available through 64 bits.
 The checker also uses the existing exact equality bridge at each signed
 width. The operands must share a signed domain. An unsigned operand with
 the same layout cannot substitute for either signed operand. The signed
-rules are separate from the unsigned standalone execution inventory above.
+standalone trace constructions now cover overflow, differences, checked
+casts and the shared scalar builders. The catalog inventory above counts
+only rows bound to the mathematical checker by a proof of execution.
 
 ## The two standalone layouts
 
@@ -226,7 +228,7 @@ require review together.
 [The mutation controls](../../tools/check_math_mutations.py) use Lean's
 dependency parser to require only the default prelude in the math layer.
 An injected Sierra import must fail that comparison. The controls compile
-the unmodified files and submit 44 changes to Lean over standard
+the unmodified files and submit 47 changes to Lean over standard
 input and require a failed proof at each named obligation. These include
 a relaxed carry threshold, division by zero, a nonunique residue, reversed
 equality branches, a widened range-check bound, an incorrect VM witness,

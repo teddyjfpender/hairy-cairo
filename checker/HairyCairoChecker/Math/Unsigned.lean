@@ -341,50 +341,6 @@ theorem builds (registered : k ∈ inventory) : ∃ c, k.impl.build 1000 (frameI
 
 /-! ## Constructive local execution witnesses -/
 
-private def entry : Registers := ⟨0, 12, 10⟩
-
-/-- Disjoint code, inputs and one temporary. Cells outside this layout hold zero. -/
-private def frame (code : List Instr) (x y : Felt) : Memory := fun i =>
-  some (if i = 10 then x else if i = 11 then y else if i = 12 then x - y
-    else Felt.ofInt ((wordsOf code)[i]?.getD 0))
-
-private theorem frame_loaded {code : List Instr} {x y : Felt} (short : (wordsOf code).length ≤ 10) :
-    Loaded (frame code x y) entry.pc (wordsOf code) := by
-  intro i hi
-  simp [frame, entry, show i ≠ 10 by omega, show i ≠ 11 by omega, show i ≠ 12 by omega,
-    List.getElem?_eq_getElem hi]
-
-private def equalityCode := eqCode ⟨.fp, 0⟩ (.deref ⟨.fp, 1⟩) 1000
-
-private theorem sub_plus (x y : Felt) : x - y + y = x := by
-  apply Fin.ext
-  rw [Felt.val_add, Felt.val_sub, Nat.mod_add_mod, Nat.add_right_comm,
-    Nat.sub_add_cancel (Nat.le_of_lt y.isLt), Nat.add_mod_left, Nat.mod_eq_of_lt x.isLt]
-
-private theorem subtract_step (x y : Felt) :
-    Step (frame equalityCode x y) entry ⟨1, 13, 10⟩ := by
-  refine Step.mk (w := Felt.ofInt (wordsOf equalityCode)[0])
-    (i := equalityCode[0].repr.1) (o := ⟨x, x - y, y, some (x - y + y)⟩)
-    (dstA := 10) (op0A := 12) (op1A := 11) rfl rfl trivial ?_ ?_ rfl rfl ?_ rfl rfl
-    (congrArg some (sub_plus x y)) rfl rfl rfl
-  all_goals rfl
-
-private theorem compare_step (x y : Felt) :
-    Step (frame equalityCode x y) ⟨1, 13, 10⟩ ⟨if x - y = 0 then 3 else 5, 13, 10⟩ := by
-  refine Step.mk (w := Felt.ofInt (wordsOf equalityCode)[1])
-    (i := equalityCode[1].repr.1) (o := ⟨x - y, 0, Felt.ofNat' 4, none⟩)
-    (dstA := 12) (op0A := 9) (op1A := 2) rfl rfl trivial ?_ ?_ rfl rfl ?_ rfl rfl
-    trivial rfl rfl rfl
-  all_goals rfl
-
-private theorem jump_step (x y : Felt) :
-    Step (frame equalityCode x y) ⟨3, 13, 10⟩ ⟨1000, 13, 10⟩ := by
-  refine Step.mk (w := Felt.ofInt (wordsOf equalityCode)[3])
-    (i := equalityCode[2].repr.1) (o := ⟨0, 0, Felt.ofNat' 997, some (Felt.ofNat' 997)⟩)
-    (dstA := 9) (op0A := 9) (op1A := 4) rfl rfl trivial ?_ ?_ rfl rfl ?_ rfl rfl
-    trivial rfl rfl rfl
-  all_goals rfl
-
 /-- The physical layout is independent of both the answers and the data. -/
 def usesRange (k : Primitive) : Bool :=
   match k.op with
@@ -399,93 +355,23 @@ def Placed (k : Primitive) (xs : List Value) : Prop :=
 /-- Existence of a complete local VM execution at the concrete frame layout.
 The memory, target registers and step count work for every runtime limit. -/
 def Realized (k : Primitive) (inputs : List Value) (answer : Answer) : Prop :=
-  let s := if usesRange k then LocalWitness.start else entry
+  let s := if usesRange k then LocalWitness.start else LocalWitness.plain
   ∃ c mem t n, k.impl.build 1000 (frameInputs k) = some c ∧
     RunIn mem (InRange s.pc c.size) n s t ∧ ¬ InRange s.pc c.size t.pc ∧
     ∀ limit, c.Setting (k.impl.sem ⟨mem, limit⟩) (frameInputs k) mem s inputs ∧
       c.Outcome (k.impl.sem ⟨mem, limit⟩) mem s t n inputs answer.branch answer.outputs
 
-private theorem ranged (prediction : predict k xs = some a) (used : usesRange k = true)
+private theorem realize (prediction : predict k xs = some a)
     (built : ∃ c, k.impl.build 1000 (frameInputs k) = some c ∧
-      LocalWitness.Constructed c (frameInputs k) xs) : Realized k xs a := by
+      LocalWitness.ConstructedAt (if usesRange k then LocalWitness.start else LocalWitness.plain)
+        c (frameInputs k) xs) : Realized k xs a := by
   obtain ⟨c, build, mem, t, n, run, exited, ready⟩ := built
   obtain ⟨e, _, _⟩ := Option.map_eq_some_iff.mp prediction
-  simp only [Realized, used, ↓reduceIte]
   refine ⟨c, mem, t, n, build, run, exited, fun limit => ?_⟩
   have setting := ready _ (e.correct ⟨mem, limit⟩).typed
   exact ⟨setting, casm prediction build setting run exited⟩
 
-private theorem realize {k : Primitive} {xs : List Value} {a : Answer} {c : Compiled}
-    (x y : Felt) (plain : usesRange k = false) (prediction : predict k xs = some a)
-    (build : k.impl.build 1000 (frameInputs k) = some c)
-    (short : (wordsOf c.code).length ≤ 10)
-    (outside : ∀ br ∈ c.branches, ¬ InRange entry.pc c.size (br.exit.pc entry.pc c.size))
-    (inputs : evalRefs (frame c.code x y) entry (frameInputs k) = some xs)
-    (rc : c.rcBase = none)
-    (trace : ∃ t n, RunIn (frame c.code x y) (InRange entry.pc c.size) n entry t ∧
-        ¬ InRange entry.pc c.size t.pc) : Realized k xs a := by
-  obtain ⟨t, n, run, exited⟩ := trace
-  simp only [Realized, plain, Bool.false_eq_true, ↓reduceIte]
-  refine ⟨c, frame c.code x y, t, n, build, run, exited, fun limit => ?_⟩
-  let R : RunContext := ⟨frame c.code x y, limit⟩
-  have typed : (k.impl.sem R).pre xs := by
-    obtain ⟨e, _, _⟩ := Option.map_eq_some_iff.mp prediction
-    exact (e.correct R).typed
-  have setting : c.Setting (k.impl.sem R) (frameInputs k) R.heap entry xs :=
-    ⟨frame_loaded short, by decide, by decide, outside, inputs, typed, by simp [RcHyp, rc], fun _ => rfl⟩
-  exact ⟨setting, casm prediction build setting run exited⟩
-
-/-- Equality has a witness for every pair of values in range, including
-both the equal and unequal paths through the actual assembled code. -/
-theorem equality_realized {w : Width} {x y : Felt} (hx : x.val < w.bound) (hy : y.val < w.bound) :
-    Realized ⟨w, .eq⟩ [[x], [y]] (equal x y) := by
-  refine realize x y rfl (by simp [predict, evaluate, hx, hy]) rfl ?_ ?_ rfl rfl ?_
-  · decide
-  · decide
-  · have compare := compare_step x y
-    by_cases h : x - y = 0
-    · rw [ite_eq_left h] at compare
-      exact ⟨⟨1000, 13, 10⟩, 3, .step (by decide) (subtract_step x y)
-        (.step (by decide) compare (.step (by decide) (jump_step x y) (.done _))), by decide⟩
-    · rw [ite_eq_right h] at compare
-      exact ⟨⟨5, 13, 10⟩, 2, .step (by decide) (subtract_step x y)
-        (.step (by decide) compare (.done _)), by decide⟩
-
-private def zeroCode : List Instr := [⟨.jnz (.imm 1000) ⟨.fp, 0⟩, false⟩]
-
-private theorem zero_step (x : Felt) :
-    Step (frame zeroCode x 0) entry ⟨if x = 0 then 2 else 1000, 12, 10⟩ := by
-  refine Step.mk (w := Felt.ofInt (wordsOf zeroCode)[0])
-    (i := zeroCode[0].repr.1) (o := ⟨x, 0, Felt.ofNat' 1000, none⟩)
-    (dstA := 10) (op0A := 9) (op1A := 1) rfl rfl trivial ?_ ?_ rfl rfl ?_ rfl rfl
-    trivial rfl rfl rfl
-  all_goals rfl
-
-theorem zero_realized {w : Width} {x : Felt} (hx : x.val < w.bound) :
-    Realized ⟨w, .zero⟩ [[x]] (isZero x) := by
-  refine realize x 0 rfl (by simp [predict, evaluate, hx]) rfl ?_ ?_ rfl rfl ?_
-  · decide
-  · decide
-  · refine ⟨_, 1, .step (by decide) (zero_step x) (.done _), ?_⟩
-    split <;> decide
-
-/-- Widening multiplication is a deferred reference. Its local realization
-executes zero instructions and reads the exact value from the output refs. -/
-theorem product_realized {w : Width} {x y : Felt} (hw : w ≠ .u128)
-    (hx : x.val < w.bound) (hy : y.val < w.bound) :
-    Realized ⟨w, .mul⟩ [[x], [y]] (product x y) := by
-  have prediction : predict ⟨w, .mul⟩ [[x], [y]] = some (product x y) := by
-    simp [predict, evaluate, hw, hx, hy]
-  cases w <;> first
-    | contradiction
-    | exact realize x y rfl prediction rfl (by decide) (by decide) rfl rfl
-        ⟨entry, 0, .done _, by decide⟩
-
-/-- Widening to a field cell is also a deferred reference. -/
-theorem toField_realized {w : Width} {x : Felt} (hx : x.val < w.bound) :
-    Realized ⟨w, .toField⟩ [[x]] ⟨0, [[Felt.ofNat' x.val]]⟩ := by
-  cases w <;> exact realize x 0 rfl (by simp [predict, evaluate, hx]) rfl (by decide) (by decide)
-    rfl rfl ⟨entry, 0, .done _, by decide⟩
+open ScalarWitness
 
 /-- Every accepted answer at the designated standalone layout can be executed.
 Placement into an enclosing program is a separate obligation. -/
@@ -503,7 +389,7 @@ theorem check_realized {program : V1.Sierra} {d : V1.Decl} {ctx : V1.ImplCtx}
   · rename_i w p x y hx hy
     have hp : p = LocalWitness.pointer := by simpa using placed rfl
     subst p
-    apply ranged pred rfl
+    apply realize pred
     have small := addSmall_constructed w.small hx hy
     cases w
     case u128 => exact add128_constructed hx hy
@@ -511,22 +397,20 @@ theorem check_realized {program : V1.Sierra} {d : V1.Decl} {ctx : V1.ImplCtx}
   · rename_i w p x y hx hy
     have hp : p = LocalWitness.pointer := by simpa using placed rfl
     subst p
-    apply ranged pred rfl
+    apply realize pred
     have run := sub_constructed w.bound (Nat.lt_of_lt_of_le hx w.small) (Nat.lt_of_lt_of_le hy w.small)
     cases w <;> exact run
-  · rename_i hx hy
-    simp [predict, evaluate, hx, hy] at pred
-    exact pred ▸ equality_realized hx hy
-  · rename_i hx
-    simp [predict, evaluate, hx] at pred
-    exact pred ▸ zero_realized hx
-  · rename_i hw hx hy
-    simp [predict, evaluate, hw, hx, hy] at pred
-    exact pred ▸ product_realized hw hx hy
+  · rename_i x y _ _
+    exact realize pred (equality_constructed x y)
+  · rename_i x _
+    exact realize pred (zero_constructed x)
+  · rename_i w x y hw _ _
+    apply realize pred
+    cases w <;> first | contradiction | exact wide_constructed x y
   · rename_i w p x y hx hy pos
     have hp : p = LocalWitness.pointer := by simpa using placed rfl
     subst p
-    apply ranged pred rfl
+    apply realize pred
     cases w
     case u128 => exact uint128Divmod_constructed hx hy pos
     all_goals
@@ -535,14 +419,13 @@ theorem check_realized {program : V1.Sierra} {d : V1.Decl} {ctx : V1.ImplCtx}
   · rename_i w p x hx
     have hp : p = LocalWitness.pointer := by simpa using placed rfl
     subst p
-    exact ranged pred rfl (sqrt_constructed (Nat.lt_of_lt_of_le hx w.small))
-  · rename_i hx
-    simp [predict, evaluate, hx] at pred
-    exact pred ▸ toField_realized hx
+    exact realize pred (sqrt_constructed (Nat.lt_of_lt_of_le hx w.small))
+  · rename_i x _
+    exact realize pred (passthrough_constructed x)
   · rename_i w p x
     have hp : p = LocalWitness.pointer := by simpa using placed rfl
     subst p
-    apply ranged pred rfl
+    apply realize pred
     by_cases h : w = .u128
     · subst w
       exact uint128sFromFelt_constructed x
@@ -595,8 +478,7 @@ theorem equality_natural (program : V1.Sierra) (ctx : V1.ImplCtx)
   · unfold check
     rw [decide_eq_true_iff]
     simp [expected, resolved, predict, evaluate, ex, ey, hx, hy, equal]
-  · have witness := equality_realized (w := w) (x := Felt.ofNat' x) (y := Felt.ofNat' y)
-      (by rwa [ex]) (by rwa [ey])
-    simpa [equal, ex, ey] using witness
+  · refine realize ?_ (equality_constructed _ _)
+    simp [predict, evaluate, ex, ey, hx, hy, equal]
 
 end HairyCairoChecker.Math.Unsigned
