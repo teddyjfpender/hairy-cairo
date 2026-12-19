@@ -183,7 +183,8 @@ private def signatures (path : String) : IO Unit := do
     | throw (IO.userError s!"could not parse {path}")
   let mut failures : Array Lean.Json := #[]
   for f in p.funcs do
-    let bad := ((f.params.map (·.2)) ++ f.rets).filter fun n => (Automatic.domain p n).isNone
+    let inputs := (f.params.map (·.2)).filter fun n => (Automatic.domain p n).isNone
+    let bad := inputs ++ f.rets.filter fun n => (Automatic.resultDomain p n).isNone
     let accepted := (Automatic.inputDomains p f).isSome && (Automatic.outputDomains p f).isSome
     unless accepted == bad.isEmpty do throw (IO.userError s!"signature mismatch {path}")
     if !bad.isEmpty then

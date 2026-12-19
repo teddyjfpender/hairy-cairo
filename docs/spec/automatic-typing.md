@@ -173,6 +173,16 @@ guarantee.
   selector. The empty constructor writes zero padding. The empty match arm
   ignores any in-domain filler. All cells must admit zero and be ordinary
   data, excluding linear resources and nonzero domains even inside structs.
+- A function may also return an enum proved to take its first, data arm.
+  The payload must be a supported struct without linear resources. The
+  other arm must be the pinned tuple of the zero-sized panic marker and
+  `Array<felt252>`. The enum, tuple and array are storable and droppable,
+  non-copyable and nonempty. The [success rule](../../spec/HairyCairoSpec/Refine/AutomaticOption.lean)
+  checks a zero selector followed by enough zero cells to right-align
+  the data in a slot of at least two cells. Only a checked constructor,
+  temporary store or proved callee return can supply this result. No
+  panic constructor, array value or direct or nested parameter of this
+  result type is admitted. The guarantee here concerns the structural ABI.
 - Boolean negation, conjunction, disjunction, exclusive OR and conversion to
   the field. These use the pinned nominal `core::bool` user type id and the
   checked zero or one tag. Debug strings never establish that identity.
@@ -360,13 +370,13 @@ complete receipt hashes.
 
 | Cairo profile | Typed | Conditional only | Partial | Unsupported backend | Functions in typed programs |
 | --- | ---: | ---: | ---: | ---: | ---: |
-| 2.19.6 | 10 | 90 | 0 | 0 | 27 of 650 |
-| 2.22.0 | 10 | 90 | 0 | 0 | 27 of 650 |
+| 2.19.6 | 11 | 89 | 0 | 0 | 29 of 650 |
+| 2.22.0 | 11 | 89 | 0 | 0 | 29 of 650 |
 
 Both profiles admit `ap_revocation`, `boolean_ops`, `bounded_nonzero`,
-`conversions`, `gas_balance`, `i128_ops`, `int_consts`, `legacy_constants`, `sint_ops` and
+`conversions`, `felt_arith`, `gas_balance`, `i128_ops`, `int_consts`, `legacy_constants`, `sint_ops` and
 `sn_addresses`. The regression gate pins both manifests, all 100 complete
-backend checks, these ten specific all-functions proofs, and the program,
+backend checks, these eleven specific all-functions proofs, and the program,
 function and statement counts. A gain elsewhere cannot cancel a lost proof.
 The [negative controls](../../tools/test_automatic_coverage.py) exercise
 this rule. Conditional means the ordinary complete backend receipt succeeded
@@ -383,13 +393,19 @@ for each release. They check singleton and maximal positive intervals and
 require 21 refusals, including unreduced out-of-range literals, duplicate
 declarations and mismatched wrappers and conversions.
 
-For 87 of the 90 typed refusals the first diagnostic was an unsupported
-parameter or result type. The remaining three stopped at
-`bounded_int_trim_max`, `trace` or
-`unsafe_panic`. A first diagnostic need not list every gap in a program.
-An independent pass over **all** function declarations using the checker's
-actual domain decoder found 601 unsupported signatures across 88 programs
-per profile. The 64-bit `GasBuiltin` domain removes the three former
+The [success controls](../../tools/check_success.lean) exercise payloads of
+zero, one, two, three and five cells. Both releases replay five open
+`felt_arith` inputs and the closed caller. They reject altered selectors,
+padding, declaration flags, layouts and unsupported input domains.
+
+In each profile, 53 of the 89 typed refusals stopped first at a parameter
+or result type and four more at a callee return. The remaining 32 stopped
+first at a missing rule or unsupported arguments. A separate pass over
+**all** function declarations using the actual domain decoder found 491
+unsupported signatures on 2.19.6 and 490 on 2.22.0, across 87 programs in
+each. Only `debug_branch` and `unreachable_branch` have fully supported
+signatures and still fail typing. They require `trace` and `unsafe_panic`,
+respectively. The 64-bit `GasBuiltin` domain removes the three former
 gas-only signature gaps. `boxed_enum_gas` still has a boxed parameter
 at entry 0. The diagnostic keeps every parameter and all gas obligations intact.
 

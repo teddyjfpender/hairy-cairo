@@ -59,7 +59,7 @@ private def routes {P : Nat → Option PStmt} (go : Nat → Visit P) (i : Nat) (
 def inputDomains (p : Sierra) (f : SFunc) := (f.params.map (·.2)).mapM (domain p)
 
 /-- Semantic result domains in declaration order. -/
-def outputDomains (p : Sierra) (f : SFunc) := f.rets.mapM (domain p)
+def outputDomains (p : Sierra) (f : SFunc) := f.rets.mapM (resultDomain p)
 
 private def visit (p : Sierra) (md : Meta) :
     Nat → Nat → Visit (strictMeaning p md)

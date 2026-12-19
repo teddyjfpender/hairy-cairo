@@ -32,7 +32,8 @@ MANIFESTS = {
     "2.22.0": ("549cbdf591a506c14cd8c1600dfa512515fd58fea62594b948eda281512ed025", 26441),
 }
 TYPED_FLOOR = {"ap_revocation": (2, 14), "boolean_ops": (2, 28), "bounded_nonzero": (2, 9),
-               "conversions": (2, 81), "gas_balance": (1, 6), "i128_ops": (3, 177), "int_consts": (4, 62),
+               "conversions": (2, 81), "felt_arith": (2, 28), "gas_balance": (1, 6),
+               "i128_ops": (3, 177), "int_consts": (4, 62),
                "legacy_constants": (1, 5), "sint_ops": (6, 589), "sn_addresses": (4, 63)}
 
 
@@ -221,13 +222,16 @@ def profile(checker, version, base, oracle, jobs):
             return measure(checker, oracle, version, base, Path(directory), case)
         with ThreadPoolExecutor(max_workers=jobs) as workers:
             rows = list(workers.map(probe, cases))
-        bounded = subprocess.run([os.getenv("LAKE", "lake"), "env", "lean", "-DwarningAsError=true",
-                                  "--run", "../tools/check_bounded.lean", base / "bounded_nonzero",
-                                  Path(directory) / "bounded_nonzero" / "cert.json"],
-                                 cwd=ROOT / "checker", text=True, capture_output=True, timeout=120)
-        ensure(bounded.returncode == 0 and "21 refusals passed." in bounded.stdout,
-               f"{version}: bounded integer controls failed: {bounded.stdout[:300]} {bounded.stderr[:300]}")
-        print(bounded.stdout.strip(), flush=True)
+        for case, script, marker in (
+                ("bounded_nonzero", "check_bounded.lean", "21 refusals passed."),
+                ("felt_arith", "check_success.lean", "checked success returns, replay and declaration properties")):
+            control = subprocess.run([os.getenv("LAKE", "lake"), "env", "lean", "-DwarningAsError=true",
+                                      "--run", "../tools/" + script, base / case,
+                                      Path(directory) / case / "cert.json"],
+                                     cwd=ROOT / "checker", text=True, capture_output=True, timeout=120)
+            ensure(control.returncode == 0 and marker in control.stdout,
+                   f"{version}: {case} controls failed: {control.stdout[:300]} {control.stderr[:300]}")
+            print(control.stdout.strip(), flush=True)
 
     check_floor(version, cases, rows)
     buckets = {status: sum(r["status"] == status for r in rows) for status in CLASSES}

@@ -144,7 +144,37 @@ private def constTarget (p : Sierra) : Nat → Nat → Option Nat
     return ty
 
 private def unrestricted (t : Ty) : Bool :=
-  !t.cells.contains .rc && !t.cells.contains .gas
+  !t.cells.contains .rc && !t.cells.contains .gas && !t.cells.contains .zero
+
+private def userId (d : Decl) : Option (List Nat) := do
+  let u ← ((← d.args.head?).getObjVal? "UserType").toOption
+  (u.getObjValAs? (List Nat) "id").toOption
+
+-- Structural result ABI, without inferring a source-language name. Require
+-- the concrete Tuple and core::panics::Panic marker IDs in both profiles.
+private def successLayout (p : Sierra) (n : Nat) : Option (Ty × Nat × Nat) := do
+  let [ok, err] ← members (← p.types.lookup n) "Enum" | none
+  let _ ← members (← p.types.lookup ok) "Struct"
+  let t ← decode p 63 4095 ok
+  guard (unrestricted t && p.typeSize n == some (1 + max 2 t.cells.length))
+  let tuple ← p.types.lookup err
+  let [panic, array] ← members tuple "Struct" | none
+  guard (userId tuple == some
+    [1380714691,777545161,640624565,3564344830,2506258596,2515665124,462026948,49159723])
+  let marker ← p.types.lookup panic
+  guard (userId marker == some
+    [2208749170,1797821712,129214108,2539384922,764199911,1378060934,2080739472,23743629])
+  guard (members marker "Struct" == some [] && p.typeSize panic == some 0)
+  let a ← p.types.lookup array
+  let field ← uniqueScalar p "felt252" typeArg []
+  guard (a.generic == "Array" && unaryId a == some field)
+  guard (p.typeSize array == some 2 && p.typeSize err == some 2)
+  return (t, err, array)
+
+/-- Only function results and their stores can use the success postcondition.
+Ordinary domains, including nested parameters and copy operations, are unchanged. -/
+def resultDomain (p : Sierra) (n : Nat) : Option Ty :=
+  domain p n <|> (successLayout p n).map fun (t, _, _) => successTy n t
 
 private def canonical : TypedFlow.Cell → Int → Bool
   | .word bits, k => 0 ≤ k && k < 2 ^ bits
@@ -153,7 +183,7 @@ private def canonical : TypedFlow.Cell → Int → Bool
   | .divisor bits _, k => 0 < k && k < 2 ^ bits
   | .positive lo hi _ _, k => lo ≤ k && k ≤ hi
   | .bit, k => k == 0 || k == 1
-  | .rc, _ | .gas, _ => false
+  | .rc, _ | .gas, _ | .zero, _ => false
   | .field, _ => true
   | .nonzero, k => Felt.ofInt k != 0
 
@@ -170,15 +200,18 @@ private def constType (p : Sierra) (d : Decl) (values : List Int) : Option Ty :=
   guard (raw == values)
   return t
 
-/-- Infer storage, drop, copy and size from the semantic domain alone.
+/-- Infer storage, drop, copy and size from semantic domains and result layouts.
 Linear tokens stay linear inside aggregates. Const is a type-level value. -/
 def properties (p : Sierra) (n : Nat) : Option (List Bool) := do
   let d ← p.types.lookup n
   if d.generic == "Const" then
     discard <| constant p n
     return [false,false,false,false]
-  let t ← domain p n
-  return [true, unrestricted t, unrestricted t, t.cells.isEmpty]
+  if let some t := domain p n then return [true, unrestricted t, unrestricted t, t.cells.isEmpty]
+  -- These declarations describe the ABI without admitting any array values.
+  guard (p.funcs.any fun f => f.rets.any fun r =>
+    (successLayout p r).any fun (_, err, array) => n == r || n == err || n == array)
+  return [true, true, false, false]
 
 /-- Null type info allows inference, never an exemption from inference. -/
 def propertiesMatch (p : Sierra) (n : Nat) : Bool :=
@@ -222,9 +255,7 @@ private def zeroRule (d : Decl) : Option (Rule (fun _ => Sierra.felt252IsZero)) 
 private def booleanId (p : Sierra) (d : Decl) (name : String) : Option Nat := do
   guard (d.generic == name && d.args.isEmpty)
   let key := [813480306,3301943960,3129481326,2959812592,2420049613,1538456759,1268401617,52989273]
-  let (n, _) ← p.types.find? fun (_, t) => t.generic == "Enum" &&
-    (t.args.head?.bind (fun a => (a.getObjVal? "UserType").toOption)
-      |>.bind (fun u => (u.getObjValAs? (List Nat) "id").toOption)) == some key
+  let (n, _) ← p.types.find? fun (_, t) => t.generic == "Enum" && userId t == some key
   let _ ← units p n
   let _ ← domain p n
   return n
@@ -269,7 +300,7 @@ def ruleFor (p : Sierra) (d : Decl) : (op : Impl) → Option (Rule op.sem)
     return forward (← domain p (← unaryId d))
   | .storeTemp => do
     guard (d.generic == "store_temp")
-    return forward (← domain p (← unaryId d))
+    return forward (← resultDomain p (← unaryId d))
   | .jump => do
     guard (d.generic == "jump" && d.args.isEmpty)
     return skip
@@ -356,7 +387,12 @@ def ruleFor (p : Sierra) (d : Decl) : (op : Impl) → Option (Rule op.sem)
   | .enumInit k pad => do
     let [a, i] := d.args | none
     guard (d.generic == "enum_init" && valueArg i == some k)
-    (← enumType p (← typeArg a)).initRule k pad
+    let n ← typeArg a
+    if let some o := enumType p n then return ← o.initRule k pad
+    let (t, _, _) ← successLayout p n
+    if h : k = 0 ∧ pad = 2 - t.cells.length then
+      return (by rw [h.1, h.2]; exact initSuccess n t)
+    else none
   | .enumMatch n l r => do
     guard (d.generic == "enum_match" || d.generic == "enum_snapshot_match")
     (← enumType p (← unaryId d)).matchRule n l r

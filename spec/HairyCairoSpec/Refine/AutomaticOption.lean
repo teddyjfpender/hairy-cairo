@@ -90,4 +90,38 @@ def matchRule (o : Optional) (width left right : Nat) :
   else none
 
 end Optional
+
+/-- A result known to take the data arm. The other arm occupies two cells.
+This postcondition is never used to determine the function input domain. -/
+def successTy (id : Nat) (t : Ty) : Ty :=
+  ⟨some id, .zero :: (List.replicate (2 - t.cells.length) .zero ++ t.cells)⟩
+
+private theorem padded {n : Nat} {cs : List Cell} {v : Value} :
+    Good (List.replicate n .zero ++ cs) v ↔
+      ∃ xs, v = List.replicate n 0 ++ xs ∧ Good cs xs := by
+  induction n generalizing v with
+  | zero => simp
+  | succ n ih =>
+    simp only [List.replicate_succ, List.cons_append]
+    constructor
+    · rintro (_ | ⟨hz, ht⟩)
+      obtain ⟨xs, eq, h⟩ := ih.mp ht
+      exact ⟨xs, by rw [List.cons.injEq]; exact ⟨hz, eq⟩, h⟩
+    · rintro ⟨xs, rfl, h⟩
+      exact .cons rfl (ih.mpr ⟨xs, rfl, h⟩)
+
+theorem success_iff {id : Nat} {t : Ty} {v : Value} :
+    Good (successTy id t).cells v ↔
+      ∃ xs, v = 0 :: (List.replicate (2 - t.cells.length) 0 ++ xs) ∧ Good t.cells xs := by
+  simpa only [successTy, List.replicate_succ, List.cons_append] using
+    (padded (n := 2 - t.cells.length + 1) (cs := t.cells) (v := v))
+
+/-- Only the actual selector-zero constructor can establish this result. -/
+def initSuccess (id : Nat) (t : Ty) : Rule (fun _ => enumInit 0 (2 - t.cells.length)) :=
+  single _ [t] [successTy id t]
+    (fun vs => [0 :: (List.replicate (2 - t.cells.length) 0 ++ vs.headD [])])
+    (enumInit_det _ _) fun _ h => by
+      obtain ⟨v, rfl, hv⟩ := one h
+      exact ⟨.cons (success_iff.mpr ⟨v, rfl, hv⟩) .nil, ⟨v, rfl⟩, rfl, v, rfl, rfl⟩
+
 end HairyCairoSpec.Refine.TypedFlow

@@ -135,6 +135,8 @@ inductive Cell where
   | rc
   /-- Linear, read-only GasBuiltin under the 64-bit available_gas profile. -/
   | gas
+  /-- A zero selector or padding cell in a verified success result. -/
+  | zero
   /-- Discriminant for two nullary alternatives. -/
   | bit
   deriving DecidableEq, Repr
@@ -163,6 +165,7 @@ def Cell.ok : Cell → Felt → Prop
   | .address _, x => x.val < 2 ^ 251
   | .divisor bits _, x => 0 < x.val ∧ x.val < 2 ^ bits
   | .positive lo hi _ _, x => lo ≤ (x.val : Int) ∧ (x.val : Int) ≤ hi
+  | .zero, x => x = 0
   | .bit, x => x = 0 ∨ x = 1
 
 instance (c : Cell) (x : Felt) : Decidable (c.ok x) := by
@@ -242,6 +245,7 @@ theorem Typed.inhabited (ts : List Ty) : ∃ vs, Typed ts vs := by
     cases c with
     | field | rc => exact ⟨0, trivial⟩
     | gas => exact ⟨0, Nat.two_pow_pos 64⟩
+    | zero => exact ⟨0, rfl⟩
     | bit => exact ⟨0, Or.inl rfl⟩
     | nonzero => exact ⟨1, by decide⟩
     | word n => exact ⟨0, Nat.two_pow_pos n⟩

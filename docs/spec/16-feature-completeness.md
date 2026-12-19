@@ -442,8 +442,8 @@ for that step. Keep tested improvements and proved bounds distinct.
 ### LN-5 · Publish assumptions, audit size and measure scaling
 
 **19 December 2026 update.** [Automatic typing](automatic-typing.md) now
-accepts 10 of the 100 complete backend programs in each pinned metered
-profile, covering 27 of 650 functions. The other 90 programs remain
+accepts 11 of the 100 complete backend programs in each pinned metered
+profile, covering 29 of 650 functions. The other 89 programs remain
 conditional. [Source assurance](18-independent-assurance.md)
 also covers closed unmetered comparisons and the five exact open
 overflowing addition templates on both compiler pipelines.
