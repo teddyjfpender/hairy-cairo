@@ -8,7 +8,8 @@
     "hc-math/literal/v1": 14,
     "hc-math/bool/v1": 5,
     "hc-math/bounded/v1": 3,
-    "hc-math/bounded-arithmetic/v2": 3
+    "hc-math/bounded-arithmetic/v2": 3,
+    "hc-math/move/v1": 4
   },
   "unit": "distinct generic Sierra IDs with a proved standalone specialization",
   "scope": "standalone operation proofs on admitted declarations only, no whole-program verdict",
@@ -32,6 +33,7 @@
     "i64",
     "i128"
   ],
+  "movement_specializations": "single cell with a registered typed rule and matching properties",
   "deferred_compositions_outside_standalone_count": [
     {
       "consumer": "bounded_int_guarantee_verify",
@@ -44,9 +46,9 @@
     "pinned": 288,
     "local_families": 285,
     "whole_program_calls": 3,
-    "exact_sierra_and_conditional_casm": 112,
-    "also_constructive_local_execution": 112,
-    "without_this_mathematical_bridge": 176
+    "exact_sierra_and_conditional_casm": 116,
+    "also_constructive_local_execution": 116,
+    "without_this_mathematical_bridge": 172
   },
   "disjoint_groups": {
     "bridge_and_local_witness": [
@@ -64,6 +66,8 @@
       "bytes31_const",
       "class_hash_const",
       "contract_address_const",
+      "drop",
+      "dup",
       "felt252_add",
       "felt252_add_const",
       "felt252_const",
@@ -113,6 +117,8 @@
       "i8_to_felt252",
       "i8_try_from_felt252",
       "i8_wide_mul",
+      "rename",
+      "store_temp",
       "u128_const",
       "u128_eq",
       "u128_is_zero",
@@ -205,8 +211,6 @@
       "deploy_syscall",
       "disable_ap_tracking",
       "downcast",
-      "drop",
-      "dup",
       "ec_neg",
       "ec_neg_nz",
       "ec_point_from_x_nz",
@@ -275,7 +279,6 @@
       "qm31_sub",
       "qm31_unpack",
       "redeposit_gas",
-      "rename",
       "replace_class_syscall",
       "revoke_ap_tracking",
       "secp256k1_add_syscall",
@@ -307,7 +310,6 @@
       "storage_read_syscall",
       "storage_write_syscall",
       "store_local",
-      "store_temp",
       "struct_boxed_deconstruct",
       "struct_construct",
       "struct_deconstruct",

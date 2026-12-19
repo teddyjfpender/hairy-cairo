@@ -1,11 +1,12 @@
-# Independent integer, field and Boolean operations
+# Independent Sierra operation specifications
 
 The rules `hc-math/uint/v1`, [`hc-math/sint/v1`](#signed-integers),
 [`hc-math/felt252/v1`](#field-arithmetic), `hc-math/literal/v1`,
-[`hc-math/bool/v1`](#boolean-operations), [`hc-math/bounded/v1`](#bounded-integers)
-and [`hc-math/bounded-arithmetic/v2`](#interval-arithmetic) cover **112 of the 288 generic Sierra IDs** in the pinned
+[`hc-math/bool/v1`](#boolean-operations), [`hc-math/bounded/v1`](#bounded-integers),
+[`hc-math/bounded-arithmetic/v2`](#interval-arithmetic) and
+[`hc-math/move/v1`](#single-cell-movement) cover **116 of the 288 generic Sierra IDs** in the pinned
 [Cairo 2.22.0 catalog](../../libfuncs/index.json). The 44 unsigned, 34 signed,
-nine field, 14 scalar literal, five Boolean and six bounded IDs each
+nine field, 14 scalar literal, five Boolean, six bounded and four movement IDs each
 have at least one specialization with an exact Sierra result, conditional
 CASM soundness and a constructive execution proof for the standalone CASM fragment. The
 [coverage report](mathematical-operations-coverage.json) lists each ID
@@ -13,14 +14,14 @@ once across four disjoint groups.
 
 | Evidence in this version | IDs |
 | --- | ---: |
-| Exact result, conditional CASM soundness and a standalone VM witness | 112 |
+| Exact result, conditional CASM soundness and a standalone VM witness | 116 |
 | Exact result and conditional CASM soundness, VM existence open | 0 |
-| Local families without this mathematical bridge | 173 |
+| Local families without this mathematical bridge | 169 |
 | Whole-program calls outside this operation model | 3 |
 
 An ID counts once even when several widths use one implementation.
 Coverage of one declaration leaves other specializations open. The
-176 IDs outside these rules can have other proofs, including existing
+172 IDs outside these rules can have other proofs, including existing
 CASM refinement theorems. The catalog determines the denominator only.
 The version and counts above apply to the pinned 2.22.0 catalog. A corpus
 case from a different release does not establish coverage of that release.
@@ -67,14 +68,32 @@ individual changed invocations before changing these two pins.
 
 | Profile | Reference invocations covered across 100 programs | Native invocations covered across four paired programs |
 | --- | ---: | ---: |
-| 2.19.6 | 918 of 25,086 | 19 of 92 |
-| 2.22.0 | 918 of 24,915 | 19 of 92 |
+| 2.19.6 | 8,727 of 25,086 | 52 of 92 |
+| 2.22.0 | 8,737 of 24,915 | 52 of 92 |
 
 An invocation counts once per static Sierra statement. Returns are
 excluded. The denominator includes control flow, storage operations and
 calls. The numerator measures standalone proofs. A whole-program theorem
 can settle an obligation such as a deferred word decomposition while
 leaving the producer outside this count.
+
+## Single-cell movement
+
+[The specification](../../spec/HairyCairoSpec/Math/Movement.lean) has no
+imports. It defines the output sequence for an arbitrary input value.
+[The bridge](../../checker/HairyCairoChecker/Math/Movement.lean) instantiates
+it with a single field cell and proves the Sierra relation exact, the
+executable evaluator equal to the specification and every exiting CASM
+run correct under the builder's setting. For every residue there is a
+standalone run with input at FP. Only `store_temp` writes at AP and
+advances it. The three reference operations take zero steps.
+
+The classifier checks a unique type ID, one cell, inferred properties,
+a typed rule and the selected implementation. Copy and discard require
+the permissions of that type. Multi-cell values, aliases such as
+`snapshot_take` and operations lacking a typed rule remain outside this
+family. The proof concerns the cell representation. The program checker
+still has to establish the semantic type at the use site.
 
 ## Unsigned arithmetic laws
 
