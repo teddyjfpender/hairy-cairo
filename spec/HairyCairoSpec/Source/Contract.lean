@@ -1,0 +1,115 @@
+/-!
+# Preservation across a checked translation
+
+The consumer fixes the program types, operational meanings, input domain and observations.
+An input includes the entire invocation context. An observation includes the whole visible
+trace. A language panic or exhaustion of program gas is an observation. A stuck honest
+execution is represented separately. See docs/spec/17-source-assurance.md.
+-/
+
+namespace HairyCairoSpec.Source
+
+/-- Meaning of one representation under a fixed policy. All accepting executions count,
+including those using arbitrary witnesses. Honest executions additionally expose failure. -/
+structure Semantics (Program Input Observation : Type) where
+  /-- Static admissibility, including the language version and defined entry points. -/
+  admissible : Program → Prop
+  /-- Observations permitted by the semantics, including any accepting target witness. -/
+  possible : Program → Input → Observation → Prop
+  /-- A maximal honest execution. A stuck execution gives `none`. -/
+  honest : Program → Input → Option Observation → Prop
+  /-- Every honest success is a possible observation. -/
+  honest_possible : ∀ {p i o}, honest p i (some o) → possible p i o
+
+variable {A B C I O : Type}
+
+/-- A program has an honest execution at every admitted input and no honest execution
+gets stuck. `I` is fixed externally and must represent the entire declared domain. -/
+structure Defined (s : Semantics A I O) (a : A) : Prop where
+  /-- An empty domain cannot discharge all obligations by contradiction. -/
+  inhabited : Nonempty I
+  /-- The program is legal in the selected profile. -/
+  legal : s.admissible a
+  /-- There is a real execution to account for at each input. -/
+  total : ∀ i, ∃ o, s.honest a i (some o)
+  /-- No honest path is stuck, even if another path gives an answer. -/
+  safe : ∀ i, ¬ s.honest a i none
+
+/-- Exact observational preservation for an explicitly admitted source and target.
+The same input and observation occur on both sides. Neither the compiler nor its
+certificate gets to select an input subset or project away a visible effect. -/
+structure Preserves (s : Semantics A I O) (t : Semantics B I O) (a : A) (b : B) : Prop where
+  /-- Source admission and progress have separate proofs. -/
+  source : Defined s a
+  /-- The emitted program is legal. -/
+  legal : t.admissible b
+  /-- Honest target executions cannot get stuck. -/
+  safe : ∀ i, ¬ t.honest b i none
+  /-- Soundness for every possible target observation. -/
+  reflect : ∀ i o, t.possible b i o → s.possible a i o
+  /-- Every permitted source result is achievable by honest execution. -/
+  realize : ∀ i o, s.possible a i o → t.honest b i (some o)
+
+variable {s : Semantics A I O} {t : Semantics B I O} {u : Semantics C I O}
+  {a : A} {b : B} {c : C}
+
+/-- Progress transfers to the target. Refusing every execution cannot satisfy the contract. -/
+theorem Preserves.target (h : Preserves s t a b) : Defined t b := by
+  refine ⟨h.source.inhabited, h.legal, ?_, h.safe⟩
+  intro i
+  obtain ⟨o, run⟩ := h.source.total i
+  exact ⟨o, h.realize i o (s.honest_possible run)⟩
+
+/-- Composition uses the very same intermediate program and semantics. -/
+theorem Preserves.trans (left : Preserves s t a b) (right : Preserves t u b c) :
+    Preserves s u a c := by
+  refine ⟨left.source, right.legal, right.safe, ?_, ?_⟩
+  · exact fun i o run => left.reflect i o (right.reflect i o run)
+  · exact fun i o run => right.realize i o (t.honest_possible (left.realize i o run))
+
+/-- A permitted observation is preserved in both directions. -/
+theorem Preserves.possible_iff (h : Preserves s t a b) (i : I) (o : O) :
+    t.possible b i o ↔ s.possible a i o :=
+  ⟨h.reflect i o, fun run => t.honest_possible (h.realize i o run)⟩
+
+/-- For a deterministic source, even different target witness choices agree on the
+entire observation. The witnesses themselves need not coincide. -/
+theorem Preserves.unique (h : Preserves s t a b) (i : I)
+    (det : ∀ x y, s.possible a i x → s.possible a i y → x = y)
+    {x y : O} (hx : t.possible b i x) (hy : t.possible b i y) : x = y :=
+  det x y (h.reflect i x hx) (h.reflect i y hy)
+
+/-- A pure, context-independent literal, for a language of closed expressions with
+no further observable effects. Whole-program cost and effect preservation are separate. -/
+def literal (I O : Type) : Semantics O I O where
+  admissible _ := True
+  possible value _ observed := observed = value
+  honest value _ result := result = some value
+  honest_possible h := Option.some.inj h
+
+/-- A constant replacement is valid exactly when it is legal, safe and represents
+every possible evaluation in every context. This applies to any source semantics. -/
+theorem fold_iff {value : O} :
+    Preserves s (literal I O) a value ↔
+      Defined s a ∧ ∀ i o, s.possible a i o → o = value := by
+  constructor
+  · intro h
+    exact ⟨h.source, fun i o run => Option.some.inj (h.realize i o run)⟩
+  · rintro ⟨defined, same⟩
+    refine ⟨defined, trivial, fun _ => nofun, ?_, ?_⟩
+    · intro i o h
+      obtain ⟨actual, run⟩ := defined.total i
+      have step := s.honest_possible run
+      have eq : o = actual := Eq.trans h (same i actual step).symm
+      exact eq.symm ▸ step
+    · exact fun i o run => congrArg some (same i o run)
+
+/-- A source with different observations, even at different inputs, cannot be folded. -/
+theorem no_fold_of_difference {i j : I} {x y : O} (hx : s.possible a i x)
+    (hy : s.possible a j y) (different : x ≠ y) (value : O) :
+    ¬ Preserves s (literal I O) a value := by
+  intro h
+  have same := (fold_iff.mp h).2
+  exact different ((same i x hx).trans (same j y hy).symm)
+
+end HairyCairoSpec.Source

@@ -13,12 +13,12 @@ hairy-cairo is a certifying compiler for Cairo. It compiles
 Cairo source → Core → Lowered IR (LIR) → Sierra → CASM
 ```
 
-and every stage it implements emits a certificate. `hc-check`, a small Lean program,
-checks the certificate against a Lean specification (`spec/`, package `HairyCairoSpec`)
-of both sides of the stage. A compiler bug can make `hc-check` reject; it cannot make
-`hc-check` accept a wrong program, unless the spec or the checker is wrong. That is the
-whole point: the trusted base moves from two large compilers to one small spec and one
-small checker.
+For a certified stage, `hc-check` checks evidence against a Lean specification
+(`spec/`, package `HairyCairoSpec`) of its endpoints. A verdict applies only to
+the artifacts, semantics and hypotheses of that stage. A correct lowering can
+preserve a mistake made earlier. [Chapter 17](docs/spec/17-source-assurance.md)
+defines the stronger source claim and the missing proofs. No current command
+certifies the full path from Cairo files to execution.
 
 Two implementations exist and are kept honest by each other, not by hand-syncing:
 
@@ -50,9 +50,9 @@ Each goal is measurable; the requirement IDs are in [REQUIREMENTS.md](REQUIREMEN
 
 - **A fully verified compiler.** We do not prove the compilers correct. We prove the
   checker sound with respect to the spec (ADR 0001).
-- **Certifying the front end before M6.** Cairo's surface semantics (traits, generics,
-  macros, plugins) has no formal definition we can check against. Until one exists, the
-  front end is validated by differential testing against upstream, not by certificates.
+- **Certifying the full front end before M6.** Isolated formal fragments and
+  differential tests can improve assurance earlier. The whole-source designation
+  remains unavailable until the obligations in chapter 17 are met.
 - **Changing on-chain Starknet behaviour.** Starknet contracts are declared as Sierra
   and compiled to CASM by the official compiler (NEEDS-VERIFICATION, see
   [01-compat](docs/spec/01-compat.md)). Our Sierra→CASM improvements apply off-chain
@@ -92,6 +92,7 @@ Honest expectations, so nobody is surprised later.
 | [14-risks](docs/spec/14-risks.md) | Risk register with owners, triggers and mitigations. |
 | [15-front-end](docs/spec/15-front-end.md) | Front-end pipeline, IRs (Syntax, Core, Lowered), module boundaries and fidelity ladder. |
 | [16-feature-completeness](docs/spec/16-feature-completeness.md) | Remaining work, dependencies and acceptance criteria for Haskell, Rust and Lean, with a reproducible baseline. |
+| [17-source-assurance](docs/spec/17-source-assurance.md) | Source legality, semantic preservation, constant evaluation, executable Lean controls and conditions for a source-level claim. |
 
 Decisions with lasting consequences are recorded as ADRs in [docs/adr/](docs/adr/).
 

@@ -51,6 +51,11 @@ requirement open.
 | REQ-SND-8 | LIR→Sierra acceptance implies backward simulation of LIR by Sierra. | Proof | M4 | — |
 | REQ-SND-9 | Interval (representation) claims in LIR are certified (INV-LIR-5). | Proof, Forgery | M4 | — |
 | REQ-SND-10 | CASM produced by an uncertified path (`--unsafe-research`) cannot be emitted with a certificate and is labelled as such in every output. | Lint, Review | M3 | — |
+| REQ-SND-11 | Independently validate the source closure, language profile, static legality, method selection and complete input domain before claiming source correctness. | Proof, Review | M6 | Open. [Source obligations](docs/spec/17-source-assurance.md#174-obligations-at-each-boundary). |
+| REQ-SND-12 | Every certified constant or rewrite has independent authorization and exact contextual semantics. A valid guessed result cannot legalize an unsupported operation. | Proof, Check, Diff | M6 | Partial. [Closed equality](docs/spec/17-source-assurance.md#175-constant-evaluation), `make test-lean test-source`. |
+| REQ-SND-13 | Every source-certified translation preserves all observations in both directions, with honest progress, safety and typed entry evidence. | Proof | M6 | Partial. [General contract](spec/HairyCairoSpec/Source/Contract.lean). Concrete pass proofs remain open. |
+| REQ-SND-14 | Compose checks across identical artifacts under the verifier's policy. Bind decoding and execution to the published bytes and discharge all assumptions. | Proof, Check | M6 | Partial. [Validator composition](checker/HairyCairoChecker/Source/Validator.lean). End-to-end replay remains open. |
+| REQ-SND-15 | Withhold source certification on missing evidence, unsupported semantics, mismatches and failed checks. Require independent review and permanent versioned regressions. | Check, Review, Diff | M6 | Open. [Release policy](docs/spec/17-source-assurance.md#176-what-the-harness-must-enforce). No source receipt exists. |
 
 ## Fidelity
 

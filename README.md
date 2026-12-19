@@ -6,6 +6,9 @@ CASM backends in Rust and Haskell, and a Lean certificate checker. The
 which results agree with Cairo 2.19.6, and which claims the checker can prove.
 The [feature completeness plan](docs/spec/16-feature-completeness.md) lists
 the remaining work and acceptance tests for Haskell, Rust and Lean.
+The [source assurance specification](docs/spec/17-source-assurance.md) defines
+what a proof from Cairo source would require. A complete backend receipt starts
+at Sierra. Run `make test-source` for the focused constant-evaluation regression.
 
 The native front end parses source, resolves declarations, checks types and
 ownership, lowers to control flow and emits Sierra. Rust's `hc compile-cairo`

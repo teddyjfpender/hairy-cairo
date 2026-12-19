@@ -43,6 +43,7 @@ import HairyCairo.Front.Typecheck.Range qualified as Range
 import HairyCairo.Front.Typecheck.Storage qualified as Storage
 import HairyCairo.Front.Typecheck.Traits qualified as Traits
 import HairyCairo.Front.Types
+import HairyCairo.Sierra.Target (CairoTarget (..))
 
 checkFunction :: Index -> Program -> QualName -> [GenericArgC] -> Either FrontError FnDecl
 checkFunction table prog q args = fst <$> checkInstance table prog q args
@@ -101,6 +102,17 @@ validateGenericBodies table prog = forM_ (Map.toList (items table)) $ \case
       unless (null (typeParamNames params)) $ case check of
         Left err | unsupported err -> pure ()
         _ -> check
+  -- Module constants must satisfy the profile's static rules even if no
+  -- reachable function reads them. Impl members have a separate generic scope.
+  (q, Definition ns (S.ItemConst sp attrs _ _ ann raw) _)
+      | indexTarget table == Cairo222, take 1 ns /= ["core"], itemScope q == ns ->
+    withinSource table ns $ runTC $ do
+      let env = (initial table) {scope = ns, declarations = progTypes prog, expanding = [q],
+                                 activeFeatures = enabledFeatures table ns attrs}
+      _ <- constantInitializer env sp ann raw
+      resolveDeferred
+      defaultNumbers
+      checkObligations prog env
   (q, Definition ns item _) | take 1 ns /= ["core"], Map.member q (progTypes prog) ->
     withinSource table ns $ runTC $ do
       let env = (initial table) {declarations = progTypes prog, scope = ns}
@@ -117,7 +129,8 @@ checkBody prog base fn body = do
         _ -> blockSite
   ret <- maybe (pure unit) (parseType base) (S.fnReturn fn)
   unless (length (nub ids) == length ids) (semError sp "duplicate parameter")
-  (env', ps) <- foldM addArg (base {returnType = ret, declaredNopanic = S.fnNoPanic fn}, []) (S.fnParams fn)
+  let bodyEnv = base {returnType = ret, declaredNopanic = S.fnNoPanic fn, inConstant = S.fnConst fn}
+  (env', ps) <- foldM addArg (bodyEnv, []) (S.fnParams fn)
   e <- block env' body
   unify resultSite (exprTy e) ret
   nested <- localFunctions
@@ -127,10 +140,7 @@ checkBody prog base fn body = do
   resolveDeferred
   defaultNumbers
   mapM_ (Ownership.validateCaptures env' prog called) nested
-  obs <- obligations
-  forM_ obs $ \(Obligation s trait ts) -> do
-    _ <- Traits.selectImpl prog env' s trait ts
-    pure ()
+  checkObligations prog env'
   pure (ps, ret, e)
   where
     addArg (env, ps) (S.Param s mods i ann) = do
@@ -138,6 +148,20 @@ checkBody prog base fn body = do
       let ref = S.ModRef `elem` mods
       (env', v) <- bindFresh env (S.identText i) t (ref || S.ModMut `elem` mods)
       pure (env', ps <> [Param v t ref])
+
+checkObligations :: Program -> Env -> TC ()
+checkObligations prog env = obligations >>= mapM_ (\case
+  Obligation s trait ts -> do
+    _ <- Traits.selectImpl prog env s trait ts
+    pure ()
+  ConstEquality s args -> Operator.checkConstantEquality env s args)
+
+constantInitializer :: Env -> Span -> S.Expr Span -> S.Expr Span -> TC (Ty, Expr)
+constantInitializer env sp ann raw = do
+  t <- parseType env ann
+  value <- expression env {inConstant = True} raw
+  unify sp (exprTy value) t
+  pure (t, value)
 
 inlinePolicy :: [S.Attribute Span] -> S.FunctionDecl Span -> TC InlinePolicy
 inlinePolicy attrs fn = case [a | a <- attrs, S.pathIdents (S.attrPath a) == ["inline"]] of
@@ -308,9 +332,7 @@ block e (S.Block sp statements) = go e statements
       S.SItem s item -> case item of
         S.ItemUse _ _ _ _ path -> go env {opened = Map.fromList [(n,q) | (Just n,q) <- importPaths path] <> opened env} rest
         S.ItemConst _ _ _ i ann value -> do
-          t <- parseType env ann
-          val <- expression env value
-          unify s (exprTy val) t
+          (t, val) <- constantInitializer env s ann value
           (env', v) <- bindFresh env (S.identText i) t False
           letExpr s (PBind v) val <$> go env' rest
         S.ItemTypeAlias _ _ _ i Nothing ty -> do
@@ -459,10 +481,7 @@ ident env path = do
       Just (Definition ns (S.ItemConst _ _ _ _ ann raw) _) -> do
         when (q `elem` expanding env) (semError sp "recursive constant")
         let env' = env {scope = ns, expanding = q : expanding env, locals = mempty, generics = mempty}
-        t <- parseType env' ann
-        val <- expression env' raw
-        unify sp (exprTy val) t
-        pure val
+        snd <$> constantInitializer env' sp ann raw
       _ | lastName (QualName (itemScope q)) == "stark_curve", n == "GEN_X" ->
             number sp felt 0x1ef15c18599971b7beced415a40f0c7deacfd9b0d1819e03d723d8bc943cfca
         | lastName (QualName (itemScope q)) == "stark_curve", n == "GEN_Y" ->
@@ -609,6 +628,9 @@ apply env sp q (Definition ns item _) path raw method args = do
   (resolved, concrete) <- if extern then pure (localEnv, map snd gs)
     else Traits.complete (Traits.programFor env) local q item
   t <- maybe (pure unit) (parseType resolved) (S.fnReturn fn)
+  -- Direct calls, including a method named through its impl, do not go
+  -- through the operator dispatcher. Check the declaration at this edge.
+  when (checkConstants env && take 1 ns /= ["core"] && not (S.fnConst fn)) (nonConstant sp)
   let callee = if extern then CallExtern (QualName [lastName q]) else CallFn q
       feltOp = lookup (lastName q) [("felt252_add","add"), ("felt252_sub","sub"), ("felt252_mul","mul")]
       byValue (S.Param _ mods _ _) = S.ModRef `notElem` mods

@@ -55,10 +55,10 @@ SCRATCH    := build/conform
 CERTS      := $(SCRATCH)/certs
 
 .PHONY: help setup check-corelib lean audit-axioms hs rs lint lint-rs lint-hs lint-structure test test-rs \
-        test-hs test-lean conform bench check ci readiness proof-gaps package libfuncs pin-corpus forge clean runners fuzz-o2
+        test-hs test-lean test-source conform bench check ci readiness proof-gaps package libfuncs pin-corpus forge clean runners fuzz-o2
 
 help:
-	@echo "targets: setup lean audit-axioms hs rs lint test conform bench check ci readiness package libfuncs pin-corpus forge clean runners fuzz-o2"
+	@echo "targets: setup lean audit-axioms hs rs lint test test-source conform bench check ci readiness package libfuncs pin-corpus forge clean runners fuzz-o2"
 
 ## setup: warm the caches for the offline gate. Resolve all three Rust workspaces
 ## under the same rs/rust-toolchain.toml, including the independent VM runners.
@@ -84,7 +84,7 @@ lean:
 
 ## audit-axioms: every theorem in spec/ and checker/ uses only propext, Classical.choice, Quot.sound
 audit-axioms: lean
-	cd checker && $(LAKE) env lean ../tools/axiom_audit.lean
+	cd checker && $(LAKE) env lean -DwarningAsError=true ../tools/axiom_audit.lean
 
 ## hs: build every Haskell package (-Wall -Werror lives in each .cabal)
 hs:
@@ -112,7 +112,7 @@ lint-hs: hs
 	else echo "ormolu not installed; skipped"; fi
 
 ## test: every test-suite
-test: test-rs test-hs test-lean
+test: test-rs test-hs test-lean test-source
 
 # The registry tests execute the release oracle. A parallel build must finish
 # replacing it first, or the tests can compare against stale certificates.
@@ -124,9 +124,22 @@ test-hs: hs rs lean check-corelib
 	cd hs && $(HS_ENV) HC_CHECK=$(abspath $(HC_CHECK)) $(CABAL) test --offline all
 
 test-lean: lean
+	cd checker && $(LAKE) env lean -DwarningAsError=true ../tools/check_source_contract.lean
 	cd checker && lake env lean --run ../tools/check_vm_operations.lean
 	$(PYTHON) tools/run_checker_tests.py $(HC_CHECK)
 	$(PYTHON) $(FORGERIES)/review/forge.py --check $(HC_CHECK)
+
+# The reference version determines the historical observation, never the native value.
+# A dual-profile build supplies HC_LEGACY and uses HC_ORACLE for the newer pin.
+SOURCE_ORACLE_219 ?= $(or $(HC_LEGACY),$(HC_ORACLE))
+SOURCE_ORACLE_222 ?= $(if $(HC_LEGACY),$(HC_ORACLE))
+test-source: hs rs lean check-corelib
+	cd checker && $(LAKE) env lean -DwarningAsError=true --run ../tools/check_source_contract.lean \
+	  2.19.6 "$(abspath $(SOURCE_ORACLE_219))" "$(abspath $(HC_HS))" "$(abspath $(HC))"
+ifneq ($(strip $(SOURCE_ORACLE_222)),)
+	cd checker && $(LAKE) env lean -DwarningAsError=true --run ../tools/check_source_contract.lean \
+	  2.22.0 "$(abspath $(SOURCE_ORACLE_222))" "$(abspath $(HC_HS))" "$(abspath $(HC))"
+endif
 
 ## conform: oracle byte-equality; the checker's type sizes against upstream's; differential (each implementation's CASM against the oracle's,
 ## its v1 certificate against the oracle's byte for byte, and through hc-check); M0 envelopes;

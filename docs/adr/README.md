@@ -41,3 +41,4 @@ except to mark them superseded.
 | [0034](0034-returned-word-guarantees.md) | Check word guarantees returned to BLAKE callers | Accepted |
 | [0035](0035-cheatcode.md) | Bind a Starknet test host request and response pointers | Accepted |
 | [0036](0036-singleton-matches.md) | Check singleton matches, positive casts and discarded product limbs | Accepted |
+| [0049](0049-source-assurance.md) | Require semantic preservation for a source-level claim | Proposed |

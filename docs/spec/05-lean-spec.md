@@ -44,6 +44,7 @@ typing and lowering are outside this theorem.
 | `Refine/{Runner,ReturnCall}.lean` | Check the return instruction and restore the caller’s frame for a runtime table fetch. |
 | `Gas/Cost.lean` | Branch gas equations and the `walletCovers_sound` theorem for a supplied local cost table. |
 | `Core/Syntax.lean`, `Cost/Model.lean` and `Opt/*.lean` | Core syntax, resource accounting and separate optimization lemmas. |
+| `Source/Contract.lean`, `Source/Equality.lean` | [Preservation contract and a closed comparison model](17-source-assurance.md). Source resolution is still an input to this fragment. |
 
 The VM never evaluates a comparison or arithmetic hint. Its memory may
 contain any candidate witness. For deterministic operations the code must
@@ -87,6 +88,7 @@ The following modules implement the executable checks.
 | `SierraCasm/Kernel.lean` | Check the whole annotation, its entry conditions and all deferred pairings. Prove `check_sound_local` and `check_sound`. |
 | `SierraCasm/Closed.lean` | Reject partial certificates in strict mode and prove typed and Core refinements under the corresponding Lean witnesses. |
 | `Gas/Solve.lean` | Solve the gas equations from verifier-supplied costs. |
+| `Source/Validator.lean`, `Source/Equality.lean` | Compose checked translations and external readers. Check resolved comparison folds in the [closed fragment](17-source-assurance.md#175-constant-evaluation). |
 | `Opt/*.lean` | Check separate optimization certificates. |
 
 The [executable](../../checker/Main.lean) accepts the v1 inputs via
@@ -165,9 +167,10 @@ actually used. No consistency premise is needed for the squash input.
   anything a theorem depends on, `unsafe` definitions.
 - Allowed axioms in `#print axioms check_sound`: `propext`, `Classical.choice`,
   `Quot.sound`. `make audit-axioms` (`tools/axiom_audit.lean`, part of `make check`)
-  collects the axioms of every theorem and definition in `HairyCairoSpec` and
-  `HairyCairoChecker`, rejects `opaque` constants (other than `deriving Repr` printers), and
-  fails on anything else.
+  compares the loaded project modules with the Lean sources under `spec/`
+  and `checker/`, including the `Main` CLI. Missing modules fail the audit.
+  It collects the axioms of every theorem and definition and rejects any
+  other axiom or `opaque` constant apart from `deriving Repr` printers.
 - The reviewed allowlist of exceptions lives in `tools/lean-allowlist.txt` and is empty
   at M0. Adding an entry requires an ADR.
 - `decide` is allowed; `simp` and `omega` are allowed; long-running `decide` on large

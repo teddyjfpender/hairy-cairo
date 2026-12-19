@@ -7,6 +7,8 @@ dates: the exit criteria are the contract. Requirement ids refer to
 For the remaining work across these milestones, see the
 [implementation plan](16-feature-completeness.md) and its
 [measured baseline](../milestones/completeness-baseline.md).
+The [source assurance contract](17-source-assurance.md) governs the scope of
+certification independently of the feature and performance milestones.
 
 ## M0 Scaffold
 
@@ -105,3 +107,6 @@ Exit criteria:
 - Language-server compatibility: diagnostics surfaced through the existing Cairo
   language server protocol (scope TBD in an ADR).
 - Compile time within 2x of upstream on the benchmark set (measured, not claimed).
+- State the highest verified stage for each release. A source-level claim requires
+  [REQ-SND-11 through REQ-SND-15](17-source-assurance.md#178-implementation-order-and-exit-criteria).
+  Withhold that claim while any corresponding proof or premise remains open.

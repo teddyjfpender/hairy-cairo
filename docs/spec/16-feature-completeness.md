@@ -476,6 +476,11 @@ optimizer or performance work above. Attach the X-1 inventory and each
 task's evidence to the release. Report any open condition by ID and limit
 the claim accordingly.
 
+Feature completeness and source correctness have distinct exit criteria.
+Apply [the source assurance contract](17-source-assurance.md) before making
+any source-level claim. Record an upstream discrepancy separately from a
+semantic failure. Never require an incorrect historical result for correctness.
+
 A **third compiler written in Lean** would be a separate project. It
 would need its own source front end, Sierra generation, AP and gas
 solvers for production, CASM emission, certificate generation and driver.

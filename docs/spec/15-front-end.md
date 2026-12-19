@@ -15,6 +15,12 @@ on the newer target. Differential tests compare each version with its own oracle
 The front end itself is **not certified**. Unsupported constructs should produce
 a diagnostic (`FE-SYN-n`, `FE-SEM-n` or `FE-LOW-n`).
 
+On 2.22.0 the frontend checks direct user calls in constant contexts
+against the selected declaration. Forwarded equality has an additional
+check after inference. It inspects nested arguments even if evaluation
+would skip them. [Chapter 17](17-source-assurance.md#175-constant-evaluation)
+describes the scope, versioned regression and outstanding proof obligations.
+
 ## 15.1 Pipeline
 
 ```

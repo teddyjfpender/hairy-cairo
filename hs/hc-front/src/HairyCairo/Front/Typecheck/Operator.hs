@@ -2,13 +2,13 @@
 -- traits share witness selection. An implementation is chosen from source
 -- types before erasing scopes and introducing Sierra primitives.
 module HairyCairo.Front.Typecheck.Operator
-  ( unary, binary, indexValue, explicit
+  ( unary, binary, indexValue, explicit, checkConstantEquality
   ) where
 
 import Control.Monad (forM_, unless, when)
 import Data.List (find)
 import Data.Map.Strict qualified as Map
-import Data.Maybe (fromMaybe)
+import Data.Maybe (fromMaybe, maybeToList)
 import HairyCairo.Front.Core
 import HairyCairo.Front.Diagnostic
 import HairyCairo.Front.Resolve
@@ -142,6 +142,9 @@ invoke env sp style op args = case (O.kind op, args) of
             -- The snapshot blanket implementation forwards equality to the
             -- underlying type. Its default ne negates that eq, even if the
             -- underlying type supplies a separate ne override.
+            -- Preserve the outer permission check even when the underlying
+            -- implementation itself declares a const method.
+            when (checkConstants env) (requireConstEquality sp [GType carrier])
             let strip e = case exprKind e of
                   ESnapshot x' -> x'
                   _ -> Expr carrier sp (EDesnap e)
@@ -172,6 +175,14 @@ invoke env sp style op args = case (O.kind op, args) of
           pure (if delayed then [Named "ByteArray"] else declared)
         _ -> pure declared
       selected <- lookupImpl types
+      when (checkConstants env) $ case selected of
+        Just (GImpl (QualName ns) _)
+          | Just (Definition _ (S.ItemFunction _ _ _ fn _) _) <-
+              Map.lookup (QualName (ns <> [O.method op])) (items (index env))
+          , S.fnConst fn -> pure ()
+        _ | O.kind op == Equality -> requireConstEquality sp (map GType types <> maybeToList selected)
+        Just (GImpl (QualName ns) _) | take 1 ns /= ["core"] -> nonConstant sp
+        _ -> pure ()
       case selected of
         Just impl -> concrete env sp op impl output inputs
         Nothing | types == [Named "ByteArray"], O.kind op == Equality ->
@@ -197,6 +208,36 @@ invoke env sp style op args = case (O.kind op, args) of
           Nothing -> missing sp op types
     unresolved TyVar {} = True
     unresolved _ = False
+
+-- A core wrapper can forward a comparison to a user method. Check the
+-- resolved type arguments before specializing or short-circuiting a branch.
+-- See cairo-lang-semantic/src/items/constant.rs and cairo#10394.
+checkConstantEquality :: Env -> Span -> [GenericArgC] -> TC ()
+checkConstantEquality env sp args = unless (all argument args) (nonConstant sp)
+  where
+    allowed = \case
+      TyCon q params -> (core q || builtinType q params) && all argument params
+      TyTuple fields -> all allowed fields
+      TySnapshot item -> allowed item
+      TyFixedArray item _ -> allowed item
+      TyClosure {} -> False
+      TyVar {} -> False
+    -- Some canonical constructors are introduced by typeApplication directly.
+    -- An unknown name cannot acquire permission from an absent declaration.
+    builtinType q@(QualName [n]) params = Map.notMember q (declarations env) && case (n,params) of
+      ("BoundedInt",[GConst (ConstInt _),GConst (ConstInt _)]) -> True
+      ("EthAddress",[]) -> True
+      (_, [GType _]) | n `elem` ["Range","RangeInclusive","RangeIterator"] -> True
+      _ -> intrinsicArity n == Just (length params) && all isType params
+    builtinType _ _ = False
+    isType (GType _) = True
+    isType _ = False
+    argument = \case
+      GType t -> allowed t
+      GConst _ -> True
+      GImpl q params -> core q && all argument params
+      GImplVar {} -> False
+    core q = take 1 (itemScope q) == ["core"]
 
 concrete :: Env -> Span -> Op -> GenericArgC -> Ty -> [Expr] -> TC Expr
 concrete env sp op (GImpl (QualName ns) gs) output args = do

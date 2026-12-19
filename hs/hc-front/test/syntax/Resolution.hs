@@ -1,6 +1,6 @@
 -- | Resolution tests use synthetic packages, with no installed compiler or
 -- corelib required. The differential suite separately checks the pinned tree.
-module Resolution (resolution, project, workspace, featureSelection, traits, sourceDiagnostics, patterns, operators, ownership, closures, iterators) where
+module Resolution (resolution, project, workspace, featureSelection, traits, sourceDiagnostics, patterns, operators, constantEquality, ownership, closures, iterators) where
 
 import Data.Bifunctor (first)
 import Data.Either (isLeft, isRight)
@@ -9,6 +9,7 @@ import Data.Map.Strict qualified as Map
 import Data.Maybe (isJust)
 import Data.Text (Text)
 import Data.Set qualified as Set
+import HairyCairo.Front qualified as Front
 import HairyCairo.Front.Core (Program (..), QualName (..))
 import HairyCairo.Front.Mono (monomorphise)
 import HairyCairo.Front.Expand (expand, expandWith)
@@ -20,6 +21,7 @@ import HairyCairo.Front.Syntax (Span (..))
 import HairyCairo.Front.Syntax.Crate
 import System.Directory (canonicalizePath, createDirectory, createDirectoryIfMissing)
 import System.FilePath ((</>))
+import Test.QuickCheck (Property, conjoin, counterexample, property)
 
 collected :: Text -> Bool -> Text -> Either String Index
 collected edition metered input = do
@@ -266,6 +268,51 @@ operators = and
       >>= first show . monomorphise
     accepts = isRight . check
     rejects diagnostic = either (diagnostic `isInfixOf`) (const False) . check
+
+-- The static check must see through aggregate forwarding, including methods
+-- that would never run for the particular operands in the initializer.
+constantEquality :: Property
+constantEquality = conjoin
+  [ conjoin [ accepts target (definition <> "fn main()->bool{" <> comparison <> "}")
+            | target <- [Front.Cairo219, Front.Cairo222] ]
+  , accepts Front.Cairo219 (definition <> constant comparison)
+  , accepts Front.Cairo222 (constant "7 == 7")
+  , accepts Front.Cairo222 (constant "(7,5) == (7,4)")
+  , accepts Front.Cairo222 (constant "@(1_u8, Some(2_u16)) == @(1_u8, Some(2_u16))")
+  , accepts Front.Cairo222 ("const " <> call <> constant "same(7,7)")
+  , accepts Front.Cairo222 (declaredConst <> constant "E::eq(@V{x:1}, @V{x:2})")
+  , accepts Front.Cairo222 (declaredConst <> constant "PartialEq::eq(@V{x:1}, @V{x:2})")
+  , expectError (declaredConst <> constant comparison)
+  , expectError (call <> constant "same(7,7)")
+  , expectError (call <> "const fn outer()->bool{same(7,7)}" <> constant "outer()")
+  , refuses ("const fn compare()->bool{" <> comparison <> "} fn main()->bool{compare()}")
+  , refuses ("fn main()->bool{const C:bool=" <> comparison <> "; C}")
+  , refuses ("const UNUSED:bool=" <> comparison <> "; fn main()->u8{3}")
+  , conjoin [refuses (constant expr) | expr <-
+      [ comparison, "PartialEq::eq(@V{x:1}, @V{x:2})", "E::eq(@V{x:1}, @V{x:2})"
+      , "(V{x:1},) == (V{x:2},)", "Some(V{x:1}) != Some(V{x:2})"
+      , "@(Some(V{x:1}), 1_u8) == @(Some(V{x:2}), 1_u8)"
+      , "(0_u8,V{x:1}) == (1_u8,V{x:2})"
+      , "Option::<V>::None == Option::<V>::None" ]]
+  ]
+  where
+    header = "#[derive(Copy,Drop)] struct V{x:u8} impl E of PartialEq<V>{"
+    method = "fn eq(lhs:@V,rhs:@V)->bool{lhs.x==rhs.x}}"
+    definition = header <> method
+    declaredConst = header <> "const " <> method
+    call = "fn same(x:u8,y:u8)->bool{x==y}"
+    comparison = "@V{x:1} == @V{x:2}"
+    constant expr = "const C:bool=" <> expr <> "; fn main()->bool{C}"
+    accepts target input = counterexample (show (target, input)) $
+      case Front.compileSourceFor target input True of
+        Right _ -> property True
+        Left err -> counterexample (Front.renderFrontError err) False
+    refuses body = expectError (definition <> body)
+    expectError input = counterexample (show input) $
+      case Front.compileSourceFor Front.Cairo222 input True of
+        Left err@(Front.FrontError code _ _) ->
+          counterexample (show err) (code == "FE-SEM-1" && "E2127:" `isInfixOf` Front.renderFrontError err)
+        Right _ -> counterexample "accepted an ineligible constant" False
 
 ownership :: Bool
 ownership = and

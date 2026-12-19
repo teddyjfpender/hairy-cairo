@@ -1,21 +1,20 @@
 /-
 Axiom audit for the trusted base (rule DEP-5, docs/spec/05-lean-spec.md §5.4).
 
-Collects the axioms of every theorem *and every definition* declared in `HairyCairoSpec` and
-`HairyCairoChecker` and fails if any is outside the allowed set. Definitions matter because the
-checker's executable glue is definitions, not theorems: an `opaque` or `implemented_by` stand-in,
-or a definition built on `sorryAx` or `Lean.ofReduceBool`, would otherwise go unnoticed (review
-finding M1-9). The count of theorems says nothing about the glue being proved; that is
-REQ-SND-1 (`check_sound`), which is open. Run from `checker/` (whose environment
-contains both packages):
+Collects the axioms of every theorem and definition in the spec, checker and CLI.
+Check the import closure against the source tree before counting. An unimported
+file can otherwise be silently omitted. Definitions include the executable glue
+where an opaque stand-in or a dependency on Lean.ofReduceBool would also matter.
+An axiom audit by itself establishes no program semantics. Run from checker/.
 
-  cd checker && lake env lean ../tools/axiom_audit.lean
+  cd checker && lake env lean -DwarningAsError=true ../tools/axiom_audit.lean
 
-This file is a tool, not part of either package: it imports `Lean` to walk the
-environment, which the packages themselves may not.
+The audit tool lives outside both packages. It imports `Lean` to inspect the
+environment, which the packages themselves may not do.
 -/
 import HairyCairoSpec
 import HairyCairoChecker
+import Main
 import Lean
 
 open Lean Elab Command
@@ -24,7 +23,32 @@ open Lean Elab Command
 def allowedAxioms : List Name := [``propext, ``Classical.choice, ``Quot.sound]
 
 /-- Module prefixes whose theorems are audited. -/
-def auditedRoots : List Name := [`HairyCairoSpec, `HairyCairoChecker]
+def auditedRoots : List Name := [`HairyCairoSpec, `HairyCairoChecker, `Main]
+
+/-- Enumerate source modules independently of imports. Only the two package
+build directories are excluded. A symlink cannot introduce a second source tree. -/
+def sourceModules : IO (Std.HashSet String) := do
+  let mut pending : List (System.FilePath × String) := [("../spec", ""), ("../checker", "")]
+  let mut modules : Std.HashSet String := {}
+  repeat
+    let (dir, ns) :: rest := pending | break
+    pending := rest
+    unless (← dir.symlinkMetadata).type == .dir do
+      throw (IO.userError s!"expected source directory {dir}")
+    for file in ← dir.readDir do
+      if ns.isEmpty && file.fileName == ".lake" then continue
+      let path := file.path
+      match (← path.symlinkMetadata).type with
+      | .symlink => throw (IO.userError s!"unexpected symlink {path}")
+      | .dir => pending := (path, ns ++ file.fileName ++ ".") :: pending
+      | .file =>
+        if path.extension == some "lean" then
+          let some stem := path.fileStem | throw (IO.userError s!"invalid module path {path}")
+          let name := ns ++ stem
+          if modules.contains name then throw (IO.userError s!"duplicate module {name}")
+          modules := modules.insert name
+      | .other => throw (IO.userError s!"unexpected file type {path}")
+  return modules
 
 /-- A printer `deriving Repr` generated (`instReprFoo.repr`, …). -/
 def derivedRepr (n : Name) : Bool :=
@@ -33,6 +57,13 @@ def derivedRepr (n : Name) : Bool :=
 run_cmd do
   let env ← getEnv
   let audited := fun (n : Name) => auditedRoots.any (·.isPrefixOf n)
+  let sources ← liftIO sourceModules
+  let mut unseen := sources
+  for mod in env.header.moduleNames do
+    unless audited mod do continue
+    unless sources.contains mod.toString do throwError "missing source for audited module {mod}"
+    unseen := unseen.erase mod.toString
+  unless unseen.isEmpty do throwError "missing from axiom audit: {unseen.toList}"
   let mut count : Nat := 0
   let mut defs : Nat := 0
   let mut bad : Array String := #[]
@@ -57,3 +88,4 @@ run_cmd do
   unless bad.isEmpty do
     throwError "axiom audit failed:\n{String.intercalate "\n" bad.toList}"
   logInfo m!"axiom audit: {count} theorem(s) and {defs} definition(s), axioms within {allowedAxioms}"
+  logInfo m!"source coverage: all {sources.size} modules loaded, including the checker CLI"

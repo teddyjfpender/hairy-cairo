@@ -18,7 +18,7 @@ import HairyCairo.Front.Syntax.Crate
 import HairyCairo.Front.Syntax.Dump
 import HairyCairo.Front.Syntax.Literal
 import HairyCairo.Front.Syntax.Token
-import Resolution (closures, featureSelection, iterators, operators, ownership, patterns, project, resolution, sourceDiagnostics, traits, workspace)
+import Resolution (closures, constantEquality, featureSelection, iterators, operators, ownership, patterns, project, resolution, sourceDiagnostics, traits, workspace)
 import Scarb (developmentGraph, manifestFields, metadataGraph, packageVersions)
 import System.Directory (createDirectory, getTemporaryDirectory, removeDirectoryRecursive, removeFile)
 import System.FilePath ((</>))
@@ -51,6 +51,7 @@ main = runTests
   , unit "lexical bindings, private fields and struct updates" sourceDiagnostics
   , unit "nested patterns, exhaustiveness and control flow" patterns
   , unit "operator signatures, generic obligations and indexing" operators
+  , unit "constant equality checks the resolved method under the target profile" constantEquality
   , unit "generic ownership, implicit ref returns and metered loops" ownership
   , unit "closure captures, local control flow and lazy methods" closures
   , unit "iterator ownership, lazy adapters, aggregation and inference" iterators

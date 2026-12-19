@@ -6,8 +6,9 @@ module HairyCairo.Front.Typecheck.Infer
   , initial, runTC, freshType, newVar, walk, unify, close, defaultNumbers
   , deferType, deferredReason, resolveDeferred, stringLiteral, stringHole
   , number, numericHole, require, obligations, withSpan, parseType, genericArgs, argExpr
+  , checkConstants, nonConstant, requireConstEquality
   , constInteger, literal, lookupName, paramsOf, bindGenerics
-  , resolveTypes, typeParamNames, ctor, unifyList, typeApplication, syntax
+  , resolveTypes, typeParamNames, ctor, intrinsicArity, unifyList, typeApplication, syntax
   , argumentNames, parentImpl, projectedBindings
   , setClosureOwner, registerClosure, localFunctions
   ) where
@@ -33,6 +34,7 @@ import HairyCairo.Front.Syntax (Span)
 import HairyCairo.Front.Syntax qualified as S
 import HairyCairo.Front.Syntax.Literal (decodeNumber, decodeString)
 import HairyCairo.Front.Types
+import HairyCairo.Sierra.Target (CairoTarget (..))
 
 data Binding = Binding VarId Ty Bool
 
@@ -61,12 +63,15 @@ data Env = Env
   , boundTraits :: Set.Set QualName
   , functionBounds :: [Function.Bound]
   , activeFeatures :: Set.Set Text
+  , inConstant :: Bool
   }
 
 initial :: Index -> Env
-initial table = Env table mempty (root table) mempty mempty mempty unit False Nothing mempty [] [] mempty [] Set.empty
+initial table = Env table mempty (root table) mempty mempty mempty unit False Nothing mempty [] [] mempty [] Set.empty False
 
-data Obligation = Obligation Span Text [Ty]
+data Obligation
+  = Obligation Span Text [Ty]
+  | ConstEquality Span [GenericArgC]
 
 data Infer = Infer
   { counter :: !Int
@@ -225,8 +230,21 @@ defaultNumbers = do
 require :: Span -> Text -> [Ty] -> TC ()
 require sp n ts = modify' (\s -> s {pending = Obligation sp n ts : pending s})
 
+checkConstants :: Env -> Bool
+checkConstants env = inConstant env && indexTarget (index env) == Cairo222
+
+nonConstant :: Span -> TC a
+nonConstant sp = semError sp "E2127: This expression is not supported as constant."
+
+-- Hold on to the original receiver and witness until inference has closed
+-- every type. An unresolved numeric literal is never evidence of eligibility.
+requireConstEquality :: Span -> [GenericArgC] -> TC ()
+requireConstEquality sp args = modify' (\s -> s {pending = ConstEquality sp args : pending s})
+
 obligations :: TC [Obligation]
-obligations = gets pending >>= traverse (\(Obligation s n ts) -> Obligation s n <$> traverse (close s) ts)
+obligations = gets pending >>= traverse (\case
+  Obligation s n ts -> Obligation s n <$> traverse (close s) ts
+  ConstEquality s args -> ConstEquality s <$> mapArgsM (close s) args)
 
 lookupName :: Env -> S.Path Span -> TC QualName
 lookupName env path = case S.pathIdents path of
@@ -500,24 +518,32 @@ storageType q
       | itemScope q `elem` [storage,storage <> [sub]] = Just (QualName (storage <> [sub,n]),arity)
       | otherwise = Nothing
 
-ctor :: Span -> Text -> [Ty] -> TC Ty
-ctor sp n ts = do
-  let primitive =
+-- Unqualified type constructors that the frontend supplies in place of
+-- corelib declarations. Constant eligibility uses this same vocabulary.
+intrinsicArity :: Text -> Maybe Int
+intrinsicArity n
+  | Just _ <- integerWidth (Named n) = Just 0
+  | n `elem` primitive = Just 0
+  | n `elem` unary = Just 1
+  | n == "Result" = Just 2
+  | otherwise = Nothing
+  where
+    primitive =
         [ "felt252", "bool", "never", "bytes31", "ByteArray", "EcPoint", "EcState", "RangeCheck"
         , "GasBuiltin", "RangeCheck96", "Bitwise", "Pedersen", "Poseidon", "GasReserve", "System"
         , "StorageBaseAddress", "StorageAddress", "ContractAddress", "ClassHash", "SegmentArena"
         , "Formatter", "Error", "u384", "CircuitModulus", "qm31", "Sha256StateHandle", "Sha512StateHandle", "Secp256k1Point", "Secp256r1Point"
         ]
-      unary = ["CircuitElement","Array", "Span", "Box", "NonZero", "Option", "Nullable", "Felt252Dict", "Felt252DictEntry", "SquashedFelt252Dict", "FromNullableResult", "IsZeroResult"]
-      arity k = unless (length ts == k) (semError sp ("incorrect type arguments for " <> n))
+    unary = ["CircuitElement","Array", "Span", "Box", "NonZero", "Option", "Nullable", "Felt252Dict", "Felt252DictEntry", "SquashedFelt252Dict", "FromNullableResult", "IsZeroResult"]
+
+ctor :: Span -> Text -> [Ty] -> TC Ty
+ctor sp n ts = do
+  let arity k = unless (length ts == k) (semError sp ("incorrect type arguments for " <> n))
   case n of
     "usize" -> arity 0 >> pure usize
     "m31" -> arity 0 >> pure m31
     "u96" -> arity 0 >> pure u96
-    _ | Just _ <- integerWidth (Named n) -> arity 0 >> pure (Named n)
-      | n `elem` primitive -> arity 0 >> pure (Named n)
-      | n `elem` unary -> arity 1 >> pure (TyCon (QualName [n]) (map GType ts))
-      | n == "Result" -> arity 2 >> pure (TyCon (QualName [n]) (map GType ts))
+    _ | Just k <- intrinsicArity n -> arity k >> pure (TyCon (QualName [n]) (map GType ts))
       | otherwise -> outside sp ("unresolved type " <> n)
 
 resolveTypes :: Index -> TC Program

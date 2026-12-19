@@ -5,6 +5,8 @@ import HairyCairoChecker.Certificate
 import HairyCairoChecker.Check
 import HairyCairoChecker.Registry
 import HairyCairoChecker.SierraCasm
+import HairyCairoChecker.Source.Validator
+import HairyCairoChecker.Source.Equality
 import HairyCairoChecker.Sha256
 import HairyCairoChecker.Opt.Canon
 import HairyCairoChecker.Opt.Sim
