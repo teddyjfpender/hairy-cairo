@@ -1,16 +1,11 @@
-# Independent Sierra operation specifications
+# Independent mathematical operation proofs
 
-The rules `hc-math/uint/v1`, [`hc-math/sint/v1`](#signed-integers),
-[`hc-math/felt252/v1`](#field-arithmetic), `hc-math/literal/v1`,
-[`hc-math/bool/v1`](#boolean-operations), [`hc-math/bounded/v1`](#bounded-integers),
-[`hc-math/bounded-arithmetic/v2`](#interval-arithmetic) and
-[`hc-math/move/v1`](#single-cell-movement) cover **116 of the 288 generic Sierra IDs** in the pinned
-[Cairo 2.22.0 catalog](../../libfuncs/index.json). The 44 unsigned, 34 signed,
-nine field, 14 scalar literal, five Boolean, six bounded and four movement IDs each
+The [coverage report](mathematical-operations-coverage.json) records the
+versioned rules, witnesses and remaining gaps for the pinned
+[Cairo 2.22.0 catalog](../../libfuncs/index.json). **116 of the 288 generic Sierra IDs**
 have at least one specialization with an exact Sierra result, conditional
-CASM soundness and a constructive execution proof for the standalone CASM fragment. The
-[coverage report](mathematical-operations-coverage.json) lists each ID
-once across four disjoint groups.
+CASM soundness and a constructive execution proof for the standalone CASM
+fragment. Each ID appears once across the four disjoint groups below.
 
 | Evidence in this version | IDs |
 | --- | ---: |
@@ -68,8 +63,8 @@ individual changed invocations before changing these two pins.
 
 | Profile | Reference invocations covered across 100 programs | Native invocations covered across four paired programs |
 | --- | ---: | ---: |
-| 2.19.6 | 8,727 of 25,086 | 52 of 92 |
-| 2.22.0 | 8,737 of 24,915 | 52 of 92 |
+| 2.19.6 | 9,046 of 25,086 | 55 of 92 |
+| 2.22.0 | 9,048 of 24,915 | 55 of 92 |
 
 An invocation counts once per static Sierra statement. Returns are
 excluded. The denominator includes control flow, storage operations and
@@ -88,12 +83,17 @@ run correct under the builder's setting. For every residue there is a
 standalone run with input at FP. Only `store_temp` writes at AP and
 advances it. The three reference operations take zero steps.
 
-The classifier checks a unique type ID, one cell, inferred properties,
+The `hc-math/move/v1` classifier checks a unique type ID, one cell, inferred properties,
 a typed rule and the selected implementation. Copy and discard require
 the permissions of that type. Multi-cell values, aliases such as
 `snapshot_take` and operations lacking a typed rule remain outside this
 family. The proof concerns the cell representation. The program checker
 still has to establish the semantic type at the use site.
+
+The [single-cell inventory](../../tools/check_math.lean) checks all four
+FP-relative witnesses separately. Every store invocation must satisfy the
+[typed storage rule](#stack-materialization), even when it has width one.
+The two proofs for those stores count once.
 
 ## Unsigned arithmetic laws
 
@@ -290,6 +290,29 @@ releases contain 71 declarations with two interval operands and 12 with
 a fixed-width operand. They occur at 75 additions, 13 subtractions and
 22 multiplications per release.
 
+## Stack materialization
+
+[Store.lean](../../spec/HairyCairoSpec/Math/Store.lean) defines
+`hc-math/store/v1` over an arbitrary cell type. A legal `store_temp<T>`
+consumes one value and returns one value of the same nominal type.
+It writes every input cell in order at the entry allocation pointer,
+advances that pointer by the width and takes one step per cell.
+The [resolver](../../checker/HairyCairoChecker/Math/Store.lean) checks
+the automatic value domain, nested permissions, size and declaration
+uniqueness. Unresolved types, ambiguous declarations and inputs outside
+the admitted domain receive no evidence.
+
+[MathStore.lean](../../spec/HairyCairoSpec/Refine/MathStore.lean) proves
+the final registers, cells and result of every exiting execution under
+the builder premises, including deferred input expressions. For existence,
+it constructs a standalone stack frame and executes the encoded stores
+for every admitted input, including width zero. The signed instruction
+offset can reach −32,768. Sierra layouts are bounded at 32,767 cells.
+[The tests](../../tools/check_store_math.lean) change each destination
+cell independently at twelve widths and check same-width type substitution.
+Of the store sites, 5,523 of 7,931 qualify on 2.19.6 and 5,520 of 7,870
+on 2.22.0.
+
 ## What the checker establishes
 
 [The checker](../../checker/HairyCairoChecker/Math/Integer.lean) takes
@@ -429,6 +452,7 @@ make lean
 (cd checker && lake env lean -DwarningAsError=true --run ../tools/check_boolean_math.lean)
 (cd checker && lake env lean -DwarningAsError=true --run ../tools/check_bounded_math.lean)
 (cd checker && lake env lean -DwarningAsError=true --run ../tools/check_bounded_arithmetic.lean)
+(cd checker && lake env lean -DwarningAsError=true --run ../tools/check_store_math.lean)
 (cd checker && lake env lean -DwarningAsError=true --run ../tools/check_operation_coverage.lean)
 (cd checker && lake env lean -DwarningAsError=true --run ../tools/check_signed.lean ../conformance/corpus)
 (cd checker && lake env lean -DwarningAsError=true --run ../tools/check_math.lean)
@@ -477,7 +501,7 @@ require review together.
 [The mutation controls](../../tools/check_math_mutations.py) use Lean's
 dependency parser to require only the default prelude in the math layer.
 An injected Sierra import must fail that comparison. The controls compile
-the unmodified files and submit 130 changes to Lean over standard
+the unmodified files and submit 150 changes to Lean over standard
 input and require a failed proof at each named obligation. These include
 a relaxed carry threshold, division by zero, a nonunique residue, reversed
 equality branches, a widened range-check bound, an incorrect VM witness,

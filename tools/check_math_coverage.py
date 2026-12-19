@@ -19,7 +19,7 @@ RULES = {"hc-math/uint/v1": ("u", 44), "hc-math/sint/v1": ("i", 34),
          "hc-math/felt252/v1": ("felt252_", 9), "hc-math/literal/v1": ("", 14),
          "hc-math/bool/v1": ("bool_", 5), "hc-math/bounded/v1": ("bounded_int_", 3),
          "hc-math/bounded-arithmetic/v2": ("bounded_int_", 3),
-         "hc-math/move/v1": ("", 4)}
+         "hc-math/move/v1": ("", 3), "hc-math/store/v1": ("store_temp", 1)}
 MACHINES = [f"{sign}{width}" for sign in ("u", "i") for width in (8, 16, 32, 64, 128)]
 ARITHMETIC = {
     name: "Each operand is BoundedInt or a listed machine integer, with legal tight BoundedInt output"
@@ -67,8 +67,10 @@ def report(catalog, lean):
                 raise ValueError("interval arithmetic inventory or machine operands changed")
         elif "machine_operands" in group:
             raise ValueError("machine operand evidence attributed to the wrong family")
-        if rules == "hc-math/move/v1" and rows != MOVES:
+        if rules == "hc-math/move/v1" and rows != MOVES - {"store_temp"}:
             raise ValueError("movement specialization inventory changed")
+        if rules == "hc-math/store/v1" and rows != {"store_temp"}:
+            raise ValueError("store specialization inventory changed")
         if rules == "hc-math/bounded/v1" and rows != set(BOUNDED):
             raise ValueError("bounded specialization inventory changed")
         if rules == "hc-math/bool/v1" and rows != BOOLEANS:
@@ -80,6 +82,12 @@ def report(catalog, lean):
         counts[rules] = len(rows)
         inventory.update(rows)
         witnesses.update(proofs)
+    # The FP-relative construction supplements the typed store proof.
+    # One canonical rule per ID determines the count and every site label.
+    cell = lean.get("single_cell", {})
+    if (cell.get("rules") != "hc-math/move/v1" or names("single-cell IDs", cell.get("inventory")) != MOVES
+            or names("single-cell witnesses", cell.get("witnesses")) != MOVES or not MOVES <= witnesses):
+        raise ValueError("single-cell movement evidence changed")
     if len(ids) != catalog["count"] or len(ids) != 288:
         raise ValueError("catalog cardinality changed")
     if families & calls or families | calls != ids:
@@ -100,7 +108,8 @@ def report(catalog, lean):
         "scope": "standalone operation proofs on admitted declarations only, no whole-program verdict",
         "bounded_specializations": {**BOUNDED, **ARITHMETIC},
         "bounded_arithmetic_machine_operands": MACHINES,
-        "movement_specializations": "single cell with a registered typed rule and matching properties",
+        "single_cell_witnesses": cell,
+        "store_specialization": "store_temp<T> for the ordinary automatic domain with checked layout and permissions",
         "deferred_compositions_outside_standalone_count": [lean["settled"]],
         "totals": {
             "pinned": len(ids),
@@ -131,14 +140,22 @@ def negative_controls(catalog, lean, snapshot):
                  "field_lost", "field_alias", "field_version", "zero_alias", "immediate_lost",
                  "immediate_alias", "immediate_duplicate", "literal_missing", "literal_alias",
                  "boolean_missing", "boolean_alias", "boolean_stale", "bounded_alias", "bounded_missing",
-                 "move_missing", "move_alias", "move_stale",
+                 "move_missing", "move_alias", "move_stale", "single_cell_lost", "single_cell_extra", "single_cell_stale",
                  "arithmetic_alias", "arithmetic_missing", "arithmetic_stale", "arithmetic_swap",
                  "machine_missing", "machine_alias", "machine_wrong_family", "machine_extra",
+                 "store_alias", "store_lost", "store_stale",
                  "bounded_stale", "deferred_claim", "fewer_verifiers", "wrong_verifier", "wrong_producer"):
         altered = deepcopy(lean)
         index = deepcopy(catalog)
-        unsigned, signed, field, literal, boolean, bounded, arithmetic, movement = altered["groups"]
-        if kind == "machine_missing":
+        unsigned, signed, field, literal, boolean, bounded, arithmetic, movement, store = altered["groups"]
+        if kind == "store_lost":
+            store["witnesses"].remove("store_temp")
+        elif kind == "store_alias":
+            for key in ("inventory", "witnesses"):
+                store[key] = ["store_local"]
+        elif kind == "store_stale":
+            store["rules"] = "hc-math/store/v0"
+        elif kind == "machine_missing":
             arithmetic["machine_operands"].remove("u128")
         elif kind == "machine_alias":
             arithmetic["machine_operands"][3] = "i64"
@@ -158,7 +175,13 @@ def negative_controls(catalog, lean, snapshot):
             for key in ("inventory", "witnesses"):
                 arithmetic[key][0], bounded[key][0] = bounded[key][0], arithmetic[key][0]
         elif kind == "move_missing":
-            movement["witnesses"].remove("store_temp")
+            movement["witnesses"].remove("drop")
+        elif kind == "single_cell_lost":
+            altered["single_cell"]["witnesses"].remove("store_temp")
+        elif kind == "single_cell_extra":
+            altered["single_cell"]["inventory"].append("snapshot_take")
+        elif kind == "single_cell_stale":
+            altered["single_cell"]["rules"] = "hc-math/move/v0"
         elif kind == "move_alias":
             for key in ("inventory", "witnesses"):
                 rows = movement[key]

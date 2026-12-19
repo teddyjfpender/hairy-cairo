@@ -1,6 +1,7 @@
 import HairyCairoChecker.Math.BoundedArithmetic
 import HairyCairoChecker.Math.Movement
 import HairyCairoChecker.Math.Bounded
+import HairyCairoChecker.Math.Store
 import HairyCairoChecker.Source.Guarantees
 import HairyCairoChecker.Math.Boolean
 import HairyCairoChecker.Math.Literal
@@ -583,7 +584,44 @@ private def group := Lean.Json.mkObj [
   ("inventory", Lean.toJson (Movement.inventory.map Movement.name)),
   ("witnesses", Lean.toJson (evidence.map fun row => Movement.name row.val))]
 
+-- The independent FP-relative witness remains live for all four IDs.
+-- The complete typed rule owns every store classification.
+private def active := Lean.Json.mkObj [
+  ("rules", Lean.toJson HairyCairoSpec.Math.Movement.version),
+  ("inventory", Lean.toJson ((Movement.inventory.filter (· != .store)).map Movement.name)),
+  ("witnesses", Lean.toJson ((evidence.filter fun row => row.val != .store).map fun row => Movement.name row.val))]
+
 end MovementRows
+
+namespace StoreRows
+
+private def sampleProgram : V1.Sierra :=
+  { types := [(4, ⟨"RangeCheck", []⟩)], libfuncs := [], stmts := #[], funcs := []
+    sizes := [(4, ⟨1, true⟩)], declared := [(4, [true, false, false, false])] }
+
+private def sampleDecl : V1.Decl :=
+  ⟨"store_temp", [Lean.Json.mkObj [("Type", Lean.Json.mkObj [("id", .num 4)])]]⟩
+
+private def storeVersion := HairyCairoSpec.Math.Store.version
+
+private def Proved (name : String) : Prop :=
+  (∃ p d k, d.generic = name ∧ Store.Declared p d k) ∧
+  ∀ p d k, Store.Declared p d k → d.generic = name ∧ (∃ x, k.ty.Valid x) ∧
+    ∀ ctx x, k.ty.Valid x → p.implFor d ctx = some .storeTemp ∧
+      Store.check storeVersion p d [(k.id,x)] (MathStore.answer k.id x) ∧ MathStore.Realized k.id x
+
+private def evidence : {name // Proved name} :=
+  ⟨"store_temp", ⟨sampleProgram, sampleDecl, ⟨4, scalar .rc⟩, rfl, by decide +kernel⟩,
+    fun _ _ k hd => ⟨hd.1, Store.inhabited k, fun ctx _ valid => Store.complete ctx hd valid⟩⟩
+
+#guard storeVersion == "hc-math/store/v1"
+
+private def group := Lean.Json.mkObj [
+  ("rules", Lean.toJson storeVersion),
+  ("inventory", Lean.toJson ["store_temp"]),
+  ("witnesses", Lean.toJson [evidence.val])]
+
+end StoreRows
 
 namespace BooleanRows
 
@@ -837,7 +875,8 @@ private def exportInventory : IO Unit := do
     ("witnesses", Lean.toJson (scalars.map fun k => k.val.name))]
   IO.println (Lean.Json.mkObj [
     ("groups", Lean.toJson [group version, group signedVersion, group fieldVersion, constants, BooleanRows.group,
-      BoundedRows.group, ArithmeticRows.group, MovementRows.group]),
+      BoundedRows.group, ArithmeticRows.group, MovementRows.active, StoreRows.group]),
+    ("single_cell", MovementRows.group),
     ("settled", BoundedRows.combined),
     ("families", Lean.toJson (V1.families.map Prod.fst)),
     ("calls", Lean.toJson calls)]).compress

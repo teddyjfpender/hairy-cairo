@@ -62,7 +62,7 @@ def main : IO Unit := do
   let scalar : List (Nat × V1.Decl) := [(7, ⟨"felt252", []⟩)]
   for name in ["store_temp", "drop", "dup", "rename"] do
     let d : V1.Decl := ⟨name, [typeId 7]⟩
-    check d (some "hc-math/move/v1") scalar
+    check d (some (if name == "store_temp" then "hc-math/store/v1" else "hc-math/move/v1")) scalar
     check d
     check d none (scalar ++ scalar)
     check d none [(7, ⟨"Array", [typeId 9]⟩), (9, ⟨"felt252", []⟩)]

@@ -31,4 +31,5 @@ import HairyCairoChecker.Math.Coverage
 import HairyCairoChecker.Math.Integer
 import HairyCairoChecker.Math.Literal
 import HairyCairoChecker.Math.Movement
+import HairyCairoChecker.Math.Store
 import HairyCairoChecker.Opt.Concrete

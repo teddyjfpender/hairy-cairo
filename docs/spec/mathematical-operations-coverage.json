@@ -9,7 +9,8 @@
     "hc-math/bool/v1": 5,
     "hc-math/bounded/v1": 3,
     "hc-math/bounded-arithmetic/v2": 3,
-    "hc-math/move/v1": 4
+    "hc-math/move/v1": 3,
+    "hc-math/store/v1": 1
   },
   "unit": "distinct generic Sierra IDs with a proved standalone specialization",
   "scope": "standalone operation proofs on admitted declarations only, no whole-program verdict",
@@ -33,7 +34,22 @@
     "i64",
     "i128"
   ],
-  "movement_specializations": "single cell with a registered typed rule and matching properties",
+  "single_cell_witnesses": {
+    "inventory": [
+      "store_temp",
+      "dup",
+      "drop",
+      "rename"
+    ],
+    "rules": "hc-math/move/v1",
+    "witnesses": [
+      "store_temp",
+      "dup",
+      "drop",
+      "rename"
+    ]
+  },
+  "store_specialization": "store_temp<T> for the ordinary automatic domain with checked layout and permissions",
   "deferred_compositions_outside_standalone_count": [
     {
       "consumer": "bounded_int_guarantee_verify",

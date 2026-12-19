@@ -29,11 +29,30 @@ BOUNDED_BRIDGE = BRIDGE.with_name("MathBounded.lean")
 BOUNDED_CHECK = CHECK.with_name("Bounded.lean")
 MOVEMENT = MATH.with_name("Movement.lean")
 MOVEMENT_CHECK = CHECK.with_name("Movement.lean")
+STORE = MATH.with_name("Store.lean")
+STORE_BRIDGE = BRIDGE.with_name("MathStore.lean")
+STORE_CHECK = CHECK.with_name("Store.lean")
 LOCAL = Path("spec/HairyCairoSpec/Refine/LocalWitness.lean")
 PROOFS = LOCAL.parent / "Libfuncs"
 
 # Each row names the obligation whose proof must fail, and the single edit.
 MUTATIONS = [
+    (STORE, "run_iff", "Legal s ∧ id = s.id ∧", "Legal s ∧ id = id ∧"),
+    (STORE, "run_iff", "xs.length = s.width then", "xs.length ≤ s.width then"),
+    (STORE, "run_iff", "some ⟨0, [(id,xs)]", "some ⟨1, [(id,xs)]"),
+    (STORE, "run_iff", "some ⟨0, [(id,xs)], xs, xs.length", "some ⟨0, [(id,xs)], xs.reverse, xs.length"),
+    (STORE, "run_iff", "some ⟨0, [(id,xs)], xs, xs.length, xs.length⟩",
+     "some ⟨0, [(id,xs)], xs, xs.length, xs.length + 1⟩"),
+    (STORE_BRIDGE, "shifted", "(.deref ⟨.ap, -(n : Int)⟩)", "(.deref ⟨.ap, 1 - (n : Int)⟩)"),
+    (STORE_BRIDGE, "built", "⟨List.replicate w (instruction w),", "⟨List.replicate (w-1) (instruction w),"),
+    (STORE_BRIDGE, "source", "xs[a - (n + 1)]?", "xs[a - (n + 2)]?"),
+    (STORE_BRIDGE, "destination", "xs[a - (n + 1 + n)]?", "xs[a - (n + 2 + n)]?"),
+    (STORE_BRIDGE, "step", "n + 1 + n + j, n + 1⟩", "n + 1 + n + 2*j, n + 1⟩"),
+    (STORE_CHECK, "binding", "x.1 = k.id ∧ k.ty.Valid", "x.1 = k.id + 1 ∧ k.ty.Valid"),
+    (STORE_CHECK, "permissions", "some [true, _, _, z]", "some [false, _, _, z]"),
+    (STORE_CHECK, "typed_execution", "r.outputs = [[k.ty]])", "r.outputs = [[k.ty,k.ty]])"),
+    (STORE_CHECK, "binding", "rules = version ∧ predict", "True ∧ predict"),
+    (STORE_CHECK, "selected", 'd.generic = "store_temp" ∧', 'd.generic = "rename" ∧'),
     (ARITH, "unsigned_membership", "else ⟨0, ((2 ^ bits : Nat) : Int) - 1⟩",
      "else ⟨0, ((2 ^ bits : Nat) : Int)⟩"),
     (ARITH, "signed_membership", "⟨-half, half - 1⟩", "⟨1-half, half - 1⟩"),
@@ -231,11 +250,12 @@ def main():
     files = {path: (ROOT / path).read_text() for path in dict.fromkeys(m[0] for m in MUTATIONS)}
     # Lean parses the imports. The empty module has only the default prelude.
     prelude = dependencies("")
-    for path in (MATH, SIGNED, FIELD, BOOLEAN, BOUNDED, ARITH, MOVEMENT):
+    for path in (MATH, SIGNED, FIELD, BOOLEAN, BOUNDED, ARITH, MOVEMENT, STORE):
         if not prelude or dependencies(files[path]) != prelude:
             raise ValueError(f"{path} gained a dependency, review its independence")
     for source, bridge in ((SIGNED, SIGNED_BRIDGE), (FIELD, FIELD_BRIDGE), (BOOLEAN, BOOLEAN_BRIDGE),
-                           (BOUNDED, BOUNDED_BRIDGE), (ARITH, ARITH_BRIDGE), (MOVEMENT, MOVEMENT_CHECK)):
+                           (BOUNDED, BOUNDED_BRIDGE), (ARITH, ARITH_BRIDGE), (MOVEMENT, MOVEMENT_CHECK),
+                           (STORE, STORE_BRIDGE)):
         files[source] = include_bridge(files[source], files[bridge], "Math." + source.stem)
     if dependencies("import HairyCairoSpec.Sierra.Libfuncs.Uint\n" + files[MATH]) == prelude:
         raise ValueError("dependency check missed an injected primitive relation")
@@ -263,8 +283,7 @@ def main():
         if obligation not in failed:
             raise ValueError(f"expected failure of {path} {obligation}, got {failed}\n{run.stdout[:1400]}")
         print(f"  rejected {after!r} in {path.stem}.{obligation}")
-    print(f"hc-math/uint/v1, hc-math/sint/v1, hc-math/felt252/v1, hc-math/bool/v1, hc-math/bounded/v1 "
-          f"hc-math/bounded-arithmetic/v2 and hc-math/move/v1 rejected {len(MUTATIONS)} mutations at their named proof obligations.")
+    print(f"Rejected {len(MUTATIONS)} mathematical mutations at their named proof obligations.")
 
 
 if __name__ == "__main__":

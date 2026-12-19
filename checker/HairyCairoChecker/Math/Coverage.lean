@@ -1,8 +1,9 @@
-import HairyCairoChecker.Math.Movement
 import HairyCairoChecker.Math.Boolean
 import HairyCairoChecker.Math.Bounded
 import HairyCairoChecker.Math.BoundedArithmetic
 import HairyCairoChecker.Math.Literal
+import HairyCairoChecker.Math.Movement
+import HairyCairoChecker.Math.Store
 
 /-! # Mathematical coverage of concrete Sierra invocations
 
@@ -29,6 +30,14 @@ inductive Evidence (program : V1.Sierra) (decl : V1.Decl) (context : ImplCtx) : 
       (total : ∀ xs, Integer.Domain k xs → Integer.Placed k xs →
         ∃ a, Integer.check k.rules program decl context xs a ∧ Integer.Realized k xs a) :
       Evidence program decl context k.rules
+  /-- Stack materialization for the exact ordinary input domain. -/
+  | store (k : Store.Signature) (selected : Store.Declared program decl k)
+      (inhabited : ∃ x, k.ty.Valid x)
+      (total : ∀ x, k.ty.Valid x →
+        program.implFor decl context = some .storeTemp ∧
+        Store.check HairyCairoSpec.Math.Store.version program decl [(k.id,x)] (MathStore.answer k.id x) ∧
+        MathStore.Realized k.id x) :
+      Evidence program decl context HairyCairoSpec.Math.Store.version
   /-- A literal is a zero-argument, zero-step deferred reference. -/
   | literal (n : Int) (checked : Literal.predict program context decl [] = some (Literal.answer n))
       (execution : ∃ c mem, (Impl.const n).build 1000 [] = some c ∧
@@ -102,6 +111,14 @@ private def integer (p : V1.Sierra) (d : V1.Decl) (ctx : ImplCtx) :
     else none
   | none => none
 
+private def store (p : V1.Sierra) (d : V1.Decl) (ctx : ImplCtx) :
+    Option {v // Evidence p d ctx v} :=
+  match h : Store.resolve p d with
+  | none => none
+  | some k =>
+    let hd := Store.resolve_iff.mp h
+    some ⟨_, .store k hd (Store.inhabited k) (fun _ valid => Store.complete ctx hd valid)⟩
+
 private def literal (p : V1.Sierra) (d : V1.Decl) (ctx : ImplCtx) :
     Option {v // Evidence p d ctx v} :=
   match h : Literal.predict p ctx d [] with
@@ -144,6 +161,8 @@ private def arithmetic (p : V1.Sierra) (d : V1.Decl) (ctx : ImplCtx) :
 private def movement (p : V1.Sierra) (d : V1.Decl) (ctx : ImplCtx) :
     Option {v // Evidence p d ctx v} := do
   let k ← Movement.inventory.find? fun k => d.generic == Movement.name k
+  -- Stores always require complete typed layout and byte-write evidence.
+  guard (k != .store)
   if h : d.generic = Movement.name k ∧ Movement.declared p d k = true ∧
       p.implFor d ctx = some (Movement.impl k) then
     return ⟨_, .move k h.1 h.2.1 h.2.2 fun x => ⟨Movement.realized k x,
@@ -154,7 +173,7 @@ private def movement (p : V1.Sierra) (d : V1.Decl) (ctx : ImplCtx) :
 rule for unknown specializations or an alias of a supported builder. -/
 def classify (p : V1.Sierra) (d : V1.Decl) (ctx : ImplCtx) :
     Option {v // Evidence p d ctx v} :=
-  movement p d ctx <|> integer p d ctx <|> literal p d ctx <|> boolean p d ctx <|> bounded p d ctx <|> arithmetic p d ctx
+  store p d ctx <|> movement p d ctx <|> integer p d ctx <|> literal p d ctx <|> boolean p d ctx <|> bounded p d ctx <|> arithmetic p d ctx
 
 /-- Keep the original position and libfunc ID, including unsupported invocations. -/
 inductive Row where
