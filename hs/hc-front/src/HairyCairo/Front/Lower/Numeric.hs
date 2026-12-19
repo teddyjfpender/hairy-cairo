@@ -3,7 +3,7 @@
 -- conversions use exact integers and the signed interval of their target.
 module HairyCairo.Front.Lower.Numeric
   ( numeric, unitStep, literalDivisor, literalTry, jumpTable, equal, zeroCase, cast, convert, divmodValue, verify, mul128
-  , multiplicationHelpers
+  , literalNonZeroFelt, multiplicationHelpers
   ) where
 
 import Control.Monad (foldM, unless, zipWithM)
@@ -23,6 +23,14 @@ u128 = uint 128
 u256 = uint 256
 u512 = uint 512
 guarantee = Named "U128MulGuarantee"
+
+-- Only a literal with a nonzero field residue can bypass TryInto and
+-- unwrap. A multiple of the modulus must retain the ordinary failure path.
+literalNonZeroFelt :: Ty -> Expr -> Maybe Integer
+literalNonZeroFelt target (Expr src _ (ELit n))
+  | src == felt, target == nonzero felt, residue /= 0 = Just residue
+  where residue = n `mod` primeP
+literalNonZeroFelt _ _ = Nothing
 
 -- The outer Maybe says whether this operation folds, and the inner Maybe
 -- is the result of TryInto. Only single-cell checked conversions whose

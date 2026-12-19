@@ -8,6 +8,7 @@ import Data.Text qualified as T
 import HairyCairo.Front (CairoTarget (..), compileSource, compileSourceFor, defaultCairoTarget, parseCairoFor)
 import HairyCairo.Sierra.Program (Program (..), fnId, functionName, ldLong, longGeneric)
 import HairyCairo.Sierra.Program qualified as S
+import HairyCairo.Sierra.Registry (primeP)
 import LowerLint qualified
 import TestKit (Test, runTests, unit)
 
@@ -124,9 +125,35 @@ recursiveWithdrawal arms automatic =
     Right p -> "withdraw_gas_all" `elem` operations p
                && ("withdraw_gas" `elem` operations p) == automatic
 
+-- Only the checked, nonzero literal case may remove the branch and helpers.
+fieldDivisors :: CairoTarget -> Bool -> Bool
+fieldDivisors target metered =
+  all checked [("1_felt252",1), ("7_felt252",7), ("(-1_felt252)",primeP - 1),
+               (number (primeP - 1),primeP - 1)]
+  && all dynamic ["0_felt252","x"]
+  && all (isLeft . compile . number) [primeP,primeP + 7]
+  where
+    number n = T.pack (show n) <> "_felt252"
+    compile divisor = compileSourceFor target
+      ("fn main(x:felt252)->felt252 { felt252_div(x," <> divisor <> ".try_into().unwrap()) }") metered
+    constants p =
+      [n | d <- progTypes p, S.LongId "Const" [S.ArgType t,S.ArgType inner] <- [S.tdLong d],
+           z <- progTypes p, S.tdId z == t, S.LongId "NonZero" [S.ArgType f] <- [S.tdLong z],
+           c <- progTypes p, S.tdId c == inner, S.LongId "Const" [S.ArgType g,S.ArgValue n] <- [S.tdLong c],
+           f == g, field <- progTypes p, S.tdId field == f, S.tdLong field == S.LongId "felt252" []]
+    checked (divisor, expected) = case compile divisor of
+      Right p -> constants p == [expected] && "felt252_div" `elem` operations p
+              && all (`notElem` operations p) ["felt252_is_zero","array_new"]
+      Left _ -> False
+    dynamic divisor = case compile divisor of
+      Right p -> null (constants p) && all (`elem` operations p) ["felt252_is_zero","array_new","felt252_div"]
+      Left _ -> False
+
 main :: IO ()
 main = runTests $ CoreLint.tests <> LowerLint.tests <>
   [ emits "field arithmetic" "fn main(a: felt252) -> felt252 { a + 7 }" ["felt252_add"]
+  , unit "NonZero field literals preserve the zero and runtime panic paths"
+      (and [fieldDivisors target metered | target <- [Cairo219,Cairo222], metered <- [True,False]])
   , emits "recursive loops withdraw gas" countdown ["withdraw_gas", "function_call"]
   , unit "Cairo 2.19.6 loop debug spans include function-relative UTF-8 trivia" (case compileSourceFor Cairo219
       ("// α proof\n/// Counts a loop.\n#[inline(never)]\nfn main(mut n: u32) -> u32 {\n"

@@ -83,6 +83,8 @@ open HairyCairoChecker.Source.Translation
 # A guard name identifies the independent executable obligation. Other rows
 # name the theorem that must fail when only this definition changes.
 MUTANTS = [
+    (MIX, "literal_normal", "if r = 0 then none", "if raw = 0 then none"),
+    (MIX, "literal_normal", "else some (Felt.ofNat' r)", "else some (Felt.ofNat' (r + 1))"),
     (MIX, "eval_eq", "(residue .mul a b) a) b", "(residue .mul a b) b) b"),
     (MIX, "eval_eq", "(divide c 7).map fun d", "(divide c 8).map fun d"),
     (MIX, "eval_eq", "(residue .mul d 7) c) d", "(residue .mul d 7) d) c"),
@@ -135,7 +137,7 @@ MUTANTS = [
 ]
 
 PROOFS = {"overflow", "epilogue", "first", "ordinary", "completeFrame", "image_eq", "path", "ret",
-          "eval_eq", "caller_inputs", "quotient_iff", "unit", "meaning_eq", "body", "trace",
+          "eval_eq", "caller_inputs", "literal_normal", "quotient_iff", "unit", "meaning_eq", "body", "trace",
           "Comparison.core_correct", "Expr.fold_correct", "Expr.simulation",
           "Policy.sound", "Policy.strict_iff"}
 

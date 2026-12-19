@@ -17,7 +17,7 @@ import HairyCairo.Front.Core.Traversal qualified as Traversal
 import HairyCairo.Front.Diagnostic
 import HairyCairo.Front.Lower.IR
 import HairyCairo.Front.Lower.Inline (inlineCalls, variables)
-import HairyCairo.Front.Lower.Numeric (literalTry)
+import HairyCairo.Front.Lower.Numeric (literalNonZeroFelt, literalTry)
 import HairyCairo.Front.Lower.Ownership (substituteValues)
 import HairyCairo.Front.Mono (calls, descendants, mapChildren)
 import HairyCairo.Front.Types
@@ -68,9 +68,6 @@ arithmetic (Expr t sp (EIntrinsic op _ [Expr a _ (ELit x),Expr b _ (ELit y)]))
         "bounded_int_mul" -> x*y
         "bounded_int_sub" -> x-y
         _ -> x+y))
-arithmetic (Expr t sp (EIntrinsic "unwrap" _
-    [Expr _ _ (EIntrinsic "try_into" _ [Expr src _ (ELit n)])]))
-  | src == felt, t == nonzero felt, n `mod` primeP /= 0 = Expr t sp (ELit (n `mod` primeP))
 arithmetic (Expr t sp (EIntrinsic "felt252_div" _ [a,Expr divisor _ (ELit n)]))
   | t == felt, divisor == nonzero felt, n `mod` primeP == 1 = a
   | t == felt, divisor == nonzero felt, n `mod` primeP /= 0
@@ -84,6 +81,7 @@ arithmetic (Expr t sp (EIntrinsic "felt252_div" _ [a,Expr divisor _ (ELit n)]))
           y = inverse primeP (n `mod` primeP) 0 1
       in Expr t sp (ELit ((x*y) `mod` primeP))
 arithmetic (Expr t sp (EIntrinsic "unwrap" _ [Expr _ _ (EIntrinsic "try_into" _ [a])]))
+  | Just n <- literalNonZeroFelt t a = Expr t sp (ELit n)
   | scalar t, Just (Just n) <- literalTry t a = Expr t sp (ELit n)
 arithmetic (Expr t sp (EIntrinsic "upcast" _ [Expr src _ (ELit n)]))
   | nameOf src == "BoundedInt", Just (lo,hi) <- integerRange src, Just (lo',hi') <- integerRange t

@@ -15,6 +15,40 @@ namespace CompiledField
 open HairyCairoSpec HairyCairoSpec.Casm HairyCairoSpec.Refine
 open HairyCairoChecker HairyCairoChecker.V1
 
+/-- Mathematical rule for eliminating the zero test on a typed field literal. -/
+def literal (raw : Int) : Option Felt :=
+  let r := (raw % (PRIME : Int)).toNat
+  if r = 0 then none else some (Felt.ofNat' r)
+
+private theorem literal_normal (raw : Int) :
+    literal raw = if (Felt.ofInt raw).val = 0 then none else some (Felt.ofInt raw) := by
+  have rep (x : Felt) : Felt.ofNat' x.val = x :=
+    Fin.ext ((Felt.val_ofNat' _).trans (Nat.mod_eq_of_lt x.isLt))
+  simp only [literal, ← Felt.val_ofInt, rep]
+
+/-- Exactly the value carried by the nonzero arm can replace the pair of operations. -/
+theorem literal_iff (raw : Int) (y : Felt) :
+    literal raw = some y ↔ Sierra.felt252IsZero.rel 1 [[Felt.ofInt raw]] [[y]] := by
+  rw [literal_normal, (MathUnsigned.zero_exact (x := Felt.ofInt raw)).iff]
+  simp only [MathUnsigned.isZero, Math.Unsigned.equalNat_iff]
+  split <;> simp [eq_comm]
+
+/-- The zero arm stays reachable on every multiple of the field modulus. -/
+theorem literal_none (raw : Int) :
+    literal raw = none ↔ Sierra.felt252IsZero.rel 0 [[Felt.ofInt raw]] [] := by
+  rw [literal_normal, (MathUnsigned.zero_exact (x := Felt.ofInt raw)).iff]
+  simp only [MathUnsigned.isZero, Math.Unsigned.equalNat_iff]
+  split <;> simp
+
+theorem literal_division {raw : Int} {y : Felt} (x : Felt) (h : literal raw = some y) :
+    MathUnsigned.Exact Sierra.felt252Div [[x],[y]] ⟨0, [[MathField.quotient x y]]⟩ := by
+  rw [literal_normal] at h
+  split at h
+  · contradiction
+  · rename_i nz
+    cases h
+    exact MathField.division_exact _ _ (fun eq => nz (congrArg Fin.val eq))
+
 /-- Canonical quotient required by the multiplication equation.
 Adding one modulus keeps subtraction in the naturals. -/
 def Law (a b q : Nat) : Prop :=

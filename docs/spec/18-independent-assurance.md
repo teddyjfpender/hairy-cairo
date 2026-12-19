@@ -216,6 +216,16 @@ using a fixed reciprocal and proves that it is the **only** canonical
 solution of `7 * q = c (mod p)`. It then proves that the full source
 expression produces this value.
 
+When lowering `try_into().unwrap()` to `NonZero<felt252>`, the
+[native frontend](../../hs/hc-front/src/HairyCairo/Front/Lower/Numeric.hs)
+can construct a nested constant directly for a typed literal with a
+nonzero residue. Zero and dynamic operands retain the zero test and its
+failure path. `literal_iff` and `literal_none` characterize both branches
+of the mathematical rule for every integer. `literal_division` proves
+the exact division outcome when the literal qualifies. The Haskell
+implementation is covered by boundary tests and translation validation
+on this file. These theorems do not verify the Haskell implementation.
+
 The [binding check](../../tools/FieldControls.lean) requires the original
 bytes, release, both functions, nominal return types, all 21 signed words
 and complete typed evidence for the same parsed artifacts.
@@ -238,8 +248,8 @@ for each pin. The `felt_arith` row in `build/conform/metered-coverage.json`
 records the seven input digests and the ten concrete replays. The suite
 also requires 202 refusals per profile, including changes to the original
 source, each machine word, nominal identifiers and execution frames.
-Seventeen additional mutations change definitions in the source model
-and machine proof. Each must break its named proof obligation.
+Nineteen additional mutations change definitions in the literal rule,
+source model and machine proof. Each must break its named proof obligation.
 
 The [external VM test](cairo-vm-lean.md#plain-executions) feeds
 `cairo-vm-lean` only program words, an entry and a step limit. It checks

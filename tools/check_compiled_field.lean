@@ -35,7 +35,8 @@ private def metered (version : Upstream) (s m k : Json) (digest : String) :
 
 -- Recheck transitive axiom dependencies on every fresh elaboration of the harness.
 run_cmd do
-  for decl in [``CompiledField.quotient_iff, ``CompiledField.eval_eq, ``CompiledField.meaning_eq,
+  for decl in [``CompiledField.literal_iff, ``CompiledField.literal_none, ``CompiledField.literal_division,
+      ``CompiledField.quotient_iff, ``CompiledField.eval_eq, ``CompiledField.meaning_eq,
       ``CompiledField.Layout.execute, ``CompiledField.verify, ``CompiledField.Verified.execution,
       ``CompiledField.Verified.total, ``CompiledField.Verified.all_runs, ``FieldControls.bind,
       ``FieldControls.Bound.sierra, ``FieldControls.Bound.preserves, ``FieldControls.Bound.compatible,

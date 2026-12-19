@@ -287,6 +287,7 @@ expression (Expr ty sp kind) = at sp $ case kind of
   EIntrinsic "unwrap" _ [value] | shortOption value ->
     consumeOption False value pure (panic "Option::unwrap failed.")
   EIntrinsic "unwrap" _ [Expr _ _ (EIntrinsic "try_into" _ [x])]
+    | Just n <- literalNonZeroFelt ty x -> literalValue ty n
     | Just answer <- literalTry ty x -> maybe (panic "Option::unwrap failed.") (literalValue ty) answer
   EIntrinsic "try_into" _ [x] | App "Option" dst <- ty, Just answer <- literalTry dst x ->
     case answer of
