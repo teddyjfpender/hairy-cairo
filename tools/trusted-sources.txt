@@ -40,7 +40,7 @@ checker/HairyCairoChecker/Opt Sim So Superopt Traces Unroll ZeroRange
 checker/HairyCairoChecker/Opt/Fold Check Code Eval Ledger Lift Merge Plan SecondOrder Sort
 checker/HairyCairoChecker/Opt/Product Check Flow Transport Window
 checker/HairyCairoChecker/SierraCasm Automatic AutomaticOutcome AutomaticByte AutomaticRegistry AutomaticRun OutcomeRun
-checker/HairyCairoChecker/SierraCasm Casm Cert Closed Executable Glue Guarantees Json Kernel Messages Shape Sierra Simulation
+checker/HairyCairoChecker/SierraCasm Casm Cert Closed Executable Glue Guarantees Json Kernel Messages Obligations Shape Sierra Simulation
 checker/HairyCairoChecker/Source AddTranslation CallerLaw CompiledAdd CompiledField CompiledSplit Constants Equality FieldTranslation FiniteLayouts FiniteTranslation GuaranteeFrames Guarantees Metered ProgramProof SplitLaw Translation Validator
 
 # Excluded from the headline size only. These modules remain in the axiom

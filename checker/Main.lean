@@ -277,7 +277,7 @@ private def checkExactSource (version source sierra casm cert : String)
       let bits ← Source.AddTranslation.width bytes
       let openAdd := fun (p : V1.Sierra) (a : Source.AddTranslation.Verified v bits bytes p c t) => do
         unless t.complete && a.r.kernel && a.r.uncertified.isEmpty &&
-            a.r.scopes == [("range_check", 1)] do
+            a.r.uses == [(a.f.entry, V1.ProofScope.range_check)] do
           throw "OBL-SRC-SCOPE: incomplete proof or unexpected addition proof scopes"
         return render p a.r [("format", .str "hc-check/source-open/v1"), ("bits", .num bits),
           ("program", .str "overflowing_add"), ("function_id", .num a.f.id),
@@ -456,10 +456,11 @@ def checkV1 (sierra casm cert : System.FilePath) (meta? : Option System.FilePath
       let backend := receiptJson sdigest cbytes tbytes metaFile costFile r compact arithmetic
       if analysis == .operations then
         let rows := Math.Coverage.rows p c t md
-        return (Json.mkObj [("format", .str "hc-check/operation-coverage/v1"),
+        return (Json.mkObj [("format", .str "hc-check/operation-coverage/v2"),
           ("upstream", .str t.upstream.marker), ("backend", backend), ("production", .bool false),
           ("scope", .str "standalone-specializations"), ("statements", .num p.stmts.size),
           ("every_invocation", .bool (rows.all Math.Coverage.Row.covered)),
+          ("obligations", .arr (r.uses.map fun (i,o) => Json.arr #[.num i,.str o.label]).toArray),
           ("rows", .arr (rows.map Math.Coverage.Row.json).toArray)]).compress
       if analysis == .byteBitwise then
         return (Json.mkObj [("format", .str "hc-check/sierra-casm-byte-bitwise/v1"),

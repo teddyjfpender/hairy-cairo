@@ -27,6 +27,7 @@ inductive Kind where
   | guarantees
   /-- Closed tuple of signed and unsigned literals. -/
   | constants
+  deriving DecidableEq
 
 /-- Verifier-owned label for diagnostics and receipts. -/
 def Kind.name : Kind → String
@@ -44,10 +45,26 @@ def Kind.text (v : Upstream) : Kind → ByteArray
   | .guarantees => GuaranteeSource.text (v == .cairo222)
   | .constants => Constants.text v
 
-/-- Only the split has deferred words, discharged by exactly four verifiers. -/
-def Kind.scopes : Kind → List (String × Nat)
-  | .guarantees => [("deferred", 1), ("range_check", 4)]
-  | _ => []
+/-- The split law and the two nested caller runs cover these physical
+sites. Each other registered program requires no extra implementation scope. -/
+def Kind.required : Kind → ScopeUses
+  | .guarantees => [(10,.deferred), (11,.range_check), (12,.range_check),
+                     (13,.range_check), (14,.range_check)]
+  | .field | .boolean | .bounded | .constants => []
+
+/-- The aggregate is a consequence of the exact site policy. -/
+def Kind.scopes (k : Kind) : List (String × Nat) := ScopeUses.summary k.required
+
+/-- A matching total never substitutes for a different statement.
+Use a separate expression for the four consecutive consumers. -/
+theorem Kind.scopes_exact (k : Kind) (r : Report) (h : r.uses = k.required) :
+    r.scopes = k.scopes ∧
+      (if k = .guarantees then
+        r.uses = (10,.deferred) :: (List.range 4).map (fun n => (11+n, .range_check)) ∧
+        r.scopes = [("deferred", 1), ("range_check", 4)]
+      else r.uses = []) := by
+  rw [Report.scopes, h]
+  cases k <;> exact ⟨rfl,by decide +kernel⟩
 
 /-- Reject any program outside the supported files, including partial matches. -/
 def select (v : Upstream) (bytes : ByteArray) : Except String {k : Kind // bytes = k.text v} :=
@@ -162,7 +179,7 @@ structure Checked (version : Upstream) (raw : ByteArray) (program : V1.Sierra) (
   binding : Binding version raw program code receipt metadata kind
   /-- No partial acceptance and no external scope outside the selected proof. -/
   complete : let r := report kind binding
-    receipt.complete ∧ r.kernel ∧ r.uncertified = [] ∧ r.scopes = kind.scopes
+    receipt.complete ∧ r.kernel ∧ r.uncertified = [] ∧ r.uses = kind.required
 
 /-- Common proof of source definedness, nominal ABI and an actual execution
 with exactly the expected result for every admissible source input. -/
@@ -172,6 +189,92 @@ theorem evidence (b : Checked v bytes p c t md) :
   cases b with
   | mk k _ _ h _ =>
     cases k <;> exact h.evidence
+
+/-- Recover complete backend acceptance from an actual source execution.
+Inhabitation prevents vacuous success with no checked entry. -/
+theorem Checked.accepted (b : Checked v bytes p c t md) :
+    checkComplete p c t md = .ok (report b.kind b.binding) := by
+  have e := evidence b
+  obtain ⟨i⟩ := e.defined.inhabited
+  obtain ⟨_, run⟩ := e.execution i
+  exact Automatic.complete run.accepted
+
+/-- A source certificate fixes the exact indexed list reconstructed by the
+kernel. Quantity alone cannot authorize a restriction on any other row. -/
+theorem Checked.obligations (b : Checked v bytes p c t md) :
+    let r := report b.kind b.binding
+    obligationsFor p c t md r.envs = b.kind.required ∧ r.scopes = b.kind.scopes := by
+  obtain ⟨ok,full⟩ := checkComplete_ok b.accepted
+  have sites := b.complete.2.2.2
+  exact ⟨(check_obligations ok full).symm.trans sites, (Kind.scopes_exact _ _ sites).1⟩
+
+/-- Every compiled fragment with a positive range use occurs at exactly
+one of the range sites authorized by the source proof, and conversely. -/
+theorem Checked.range_sites (b : Checked v bytes p c t md) (i : Nat) :
+    let r := report b.kind b.binding
+    (i, ProofScope.range_check) ∈ b.kind.required ↔ i < p.stmts.size ∧
+      ∃ comp, compAt p c t md r.envs i = some comp ∧ 0 < comp.rcUses := by
+  obtain ⟨ok,full⟩ := checkComplete_ok b.accepted
+  simpa only [b.complete.2.2.2] using check_range_site ok full i
+
+/-- Any static premise of a selected registry operation is authorized at
+that very statement by the selected source policy. -/
+theorem Checked.static_site (b : Checked v bytes p c t md)
+    {i : Nat} {op : Impl} {args : List Nat} {bs : List SBranch} {scope : ProofScope}
+    (selected : instAt p c t md i = some (op, args, bs))
+    (classified : ProofScope.classify op = some scope) :
+    (i, scope) ∈ b.kind.required := by
+  obtain ⟨ok,full⟩ := checkComplete_ok b.accepted
+  rw [← b.complete.2.2.2]
+  exact check_static_site ok full selected classified
+
+/-- All static assumptions admitted by these exact sources are limited to
+one deferred split. New policies must prove a new bound explicitly. -/
+theorem Checked.static_limit (b : Checked v bytes p c t md)
+    {i : Nat} {op : Impl} {args : List Nat} {bs : List SBranch} {scope : ProofScope}
+    (selected : instAt p c t md i = some (op, args, bs))
+    (classified : ProofScope.classify op = some scope) :
+    b.kind = .guarantees ∧ i = 10 ∧ scope = .deferred := by
+  have site := b.static_site selected classified
+  have notRange : scope ≠ .range_check := fun eq => (ProofScope.static_only op).1 (eq ▸ classified)
+  cases h : b.kind <;> simp [h, Kind.required, notRange] at site ⊢
+  exact site
+
+/-- Neither an exported four-word verification nor a runtime-supplied RET
+can occur at a selected implementation in these accepted source proofs.
+The local four-consumer sequence is required at every word producer. -/
+theorem Checked.local_requirements (b : Checked v bytes p c t md)
+    {i : Nat} {op : Impl} {args : List Nat} {bs : List SBranch}
+    (selected : instAt p c t md i = some (op, args, bs)) :
+    (op = .wordWitness → pairedAt p md i = true) ∧
+    op.helper.any (·.kind == .runtime) = false := by
+  have hi : i < p.stmts.size := by
+    by_cases good : i < p.stmts.size
+    · exact good
+    · simp [instAt, Array.getElem?_eq_none (Nat.le_of_not_lt good)] at selected
+  have limited (s : ProofScope)
+      (occurs : s ∈ obligationsAt p c t md (report b.kind b.binding).envs i) :
+      s = .deferred ∨ s = .range_check := by
+    have site : (i,s) ∈ b.kind.required := by
+      rw [← b.obligations.1, obligationsFor, ScopeUses.mem_collect]
+      exact ⟨hi, occurs⟩
+    cases h : b.kind <;> simp [h,Kind.required] at site
+    rcases site with h | h | h | h | h
+    · exact .inl h.2
+    all_goals exact .inr h.2
+  constructor
+  · intro word
+    cases h : pairedAt p md i with
+    | true => rfl
+    | false =>
+      have bad := limited .external_boxed_guarantee (by
+        simp [obligationsAt,selected,word,h])
+      contradiction
+  · cases h : op.helper.any (·.kind == .runtime) with
+    | false => rfl
+    | true =>
+      have bad := limited .runtime_return (by simp [obligationsAt,selected,h])
+      contradiction
 
 private theorem distinctCalls (x y : GuaranteeSource.Call)
     (h : (GuaranteeProof.args x).flatten = (GuaranteeProof.args y).flatten) : x = y := by
@@ -326,7 +429,7 @@ def check (version : Upstream) (raw : ByteArray) (program : V1.Sierra) (code : V
   let binding ← (build version raw program code receipt metadata pin k).mapError
     fun msg => s!"OBL-SRC-TRANSLATION: {msg}"
   let r := report k binding
-  let ⟨scope⟩ ← verify (receipt.complete ∧ r.kernel ∧ r.uncertified = [] ∧ r.scopes = k.scopes)
+  let ⟨scope⟩ ← verify (receipt.complete ∧ r.kernel ∧ r.uncertified = [] ∧ r.uses = k.required)
     "OBL-SRC-SCOPE: incomplete kernel proof or unexpected proof scopes"
   return ⟨parsed, metadata, solved, k, source, selected, binding, scope⟩
 

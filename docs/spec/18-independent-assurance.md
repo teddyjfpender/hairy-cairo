@@ -187,6 +187,35 @@ proof remains a gap even if a report lists two matching source hashes.
 These consistency checks depend on the fresh build and replay. A copied
 report by itself cannot certify a submission.
 
+## Scope of a source proof
+
+For each complete backend acceptance the kernel independently reconstructs
+the ordered [obligations at each Sierra statement](mathematical-operations.md#statement-level-proof-obligations).
+The proof for a metered source file carries the exact permitted list.
+[`Checked.obligations`](../../checker/HairyCairoChecker/Source/Metered.lean)
+derives the match with the reconstructed list through a genuine checked
+execution. Source input inhabitation is essential to this step.
+`Checked.static_site` covers every registered static requirement and
+`Checked.range_sites` gives both directions for range uses.
+`Checked.static_limit` restricts static premises to the split at statement
+10. `Checked.local_requirements` excludes runtime-supplied return sites
+and exported word checks in all five programs.
+
+The split in `bounded_guarantees` requires deferred validation at statement
+10 and range checks at statements 11 through 14 on both routes. The
+producer, four consumer declarations, exact variable flow and the
+correctness of both calls are separate obligations. The other four
+metered source policies require the empty list. The open addition gate
+requires its sole range check at the selected function entry.
+
+When adding a primitive, review its mathematical definition, registry
+classification, dynamic resource uses, and assumptions about the incoming
+state. A new source policy must declare the exact sites it discharges,
+provide the corresponding proofs, exercise both installed pipelines and
+reject a changed statement index even if the totals are unchanged.
+A raw array descriptor law alone does not justify a fresh allocation or
+an exclusive append. Those obligations remain visible in preflight.
+
 ## Source language and proof
 
 The [reader](../../spec/HairyCairoSpec/Source/Reader.lean) consumes the whole

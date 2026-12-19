@@ -2,6 +2,7 @@ import Std.Data.HashMap
 import Std.Data.HashSet
 import HairyCairoChecker.SierraCasm.Sierra
 import HairyCairoChecker.SierraCasm.Shape
+import HairyCairoChecker.SierraCasm.Obligations
 import HairyCairoChecker.SierraCasm.Cert
 
 /-! # Checking a `sierra-casm` certificate: the glue between proved statements
@@ -217,36 +218,27 @@ structure Report where
   envs : Array (Option Env) := #[]
   /-- Whether the soundness kernel (`Kernel.lean`) re-checked the certificate. -/
   kernel : Bool := false
-  /-- Counts of proof scopes derived from the actual checked implementations. -/
-  scopes : List (String × Nat) := []
+  /-- Exact sites in reverse visitation order, preserving multiple uses at one PC. -/
+  reversedUses : ScopeUses := []
 
-/-- An additional assumption or a restriction on what the refinement establishes.
-Names match the optional proof_scope in the per-ID metadata. -/
-def proofScope : Impl → Option String
-  | .mulWitness | .wordWitness | .doubleDiv | .quadDiv | .inverse => some "deferred"
-  | .enumMatchZero => some "external_empty_enum"
-  | .syscallFrame _ => some "external_system"
-  | .diagnostic _ => some "external_debug"
-  | .cheatcode _ => some "external_cheatcode"
-  | .dictNew => some "external_arena"
-  | .dictSquash => some "external_squash"
-  | .dictGet | .dictFinalize => some "external_dictionary"
-  | .builtin _ | .byteReverse | .ecAddMul => some "external_air"
-  | .ecInit => some "external_random"
-  | .u96Verify | .u96All _ => some "external_rc96"
-  | .u96Single | .u96Peel _ => some "comparison_token"
-  | .circuitEval _ | .circuitFailure => some "external_circuit"
-  | .arrayNew | .intoBox _ | .blake _ => some "allocation"
-  | .withdrawGas _ | .withdrawGasAll _ _ | .redepositGas _ | .unspentGas _ => some "gas_metadata"
-  | .getBuiltinCosts _ => some "runtime_table"
-  | .pricedWithdrawal _ _ _ | .pricedRefund _ _ _ _ => some "gas_metadata"
-  | _ => none
+/-- Attach an obligation at the current Sierra statement, regardless of
+whether its PC is shared with other statements. -/
+def Report.record (r : Report) (i : Nat) (scope : ProofScope) : Report :=
+  { r with reversedUses := (i,scope) :: r.reversedUses }
 
-/-- Increment the named count, keeping the order of first use. -/
-def countScope (name : String) : List (String × Nat) → List (String × Nat)
-  | [] => [(name, 1)]
-  | (key, n) :: xs =>
-    if name = key then (key, n + 1) :: xs else (key, n) :: countScope name xs
+/-- Statement order used by signed-off program policies. -/
+def Report.uses (r : Report) : ScopeUses := r.reversedUses.reverse
+
+/-- Aggregate receipt retained for clients of the original backend. -/
+def Report.scopes (r : Report) : List (String × Nat) := ScopeUses.summary r.uses
+
+theorem Report.record_uses (r : Report) (i : Nat) (scope : ProofScope) :
+    (r.record i scope).uses = r.uses ++ [(i,scope)] := by
+  simp [Report.uses, Report.record]
+
+theorem Report.scope_count (r : Report) (s : ProofScope) :
+    (r.scopes.lookup s.label).getD 0 = (r.uses.map Prod.snd).count s :=
+  ScopeUses.exact r.uses s
 
 /-- A `function_call` to check once every function's ap change is known. -/
 structure PendingCall where
@@ -882,7 +874,7 @@ def checkGlue (p : Sierra) (c : Casm) (cert : Cert) (md : Meta := {}) : Except S
             -- kernel, which verifies transport and every receiving call.
             unless cert.complete && impl == .wordWitness && !pairedAt p md i do
               throw s!"OBL-GLUE-HINT: statement {i} requires its exact sequence of guarantee checks"
-            report := { report with scopes := countScope "external_boxed_guarantee" report.scopes }
+            report := report.record i .external_boxed_guarantee
           unless cs.impl == impl.certName do
             throw s!"statement {i}: impl `{cs.impl}`, expected `{impl.certName}`"
           let jumpTo := sbranches.findSome? (·.target)
@@ -944,11 +936,11 @@ def checkGlue (p : Sierra) (c : Casm) (cert : Cert) (md : Meta := {}) : Except S
             unless site.placed cert.codeSize cs.pc programWords do
               throw s!"OBL-GLUE-INSTANCE: statement {i} calls an invalid return site"
             if site.kind == .runtime then
-              report := { report with scopes := countScope "runtime_return" report.scopes }
-          if let some scope := proofScope impl then
-            report := { report with scopes := countScope scope report.scopes }
+              report := report.record i .runtime_return
+          if let some scope := ProofScope.classify impl then
+            report := report.record i scope
           if comp.rcUses > 0 then
-            report := { report with scopes := countScope "range_check" report.scopes }
+            report := report.record i .range_check
       -- Layout: fallthrough is adjacent; certified code fills the statement.
       unless next == cs.pc + size do
         throw s!"OBL-GLUE-BRANCH: statement {i}: next statement does not start at {cs.pc + size}"

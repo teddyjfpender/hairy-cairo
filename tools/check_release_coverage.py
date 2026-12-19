@@ -29,6 +29,22 @@ def word_gaps(version, name, route, report, paired):
             for i in producers]
 
 
+def premise_gaps(version, name, route, report, paired):
+    """Only an exact paired source policy can account for its indexed premises."""
+    covered = auto.SOURCE_OBLIGATIONS.get(name) if paired else None
+    by_scope = {}
+    if covered is None or json.dumps(covered) != json.dumps(report["obligations"]):
+        for index, scope in report["obligations"]:
+            by_scope.setdefault(scope, []).append(index)
+    # A descriptor equation alone cannot establish that the physical write
+    # is fresh, nonwrapping, exclusive or in the same composed execution.
+    for i, site in enumerate(report["rows"]):
+        if site is not None and site[1] in ("array_new", "array_append"):
+            by_scope.setdefault("array ownership", []).append(i)
+    return [f"{version}/{name}/{route}: unproved {scope} at statements {','.join(map(str, indices))}"
+            for scope, indices in by_scope.items()]
+
+
 def operation_gaps(version, base, row, raw, rules, paired):
     """Require the same builder and declaration at each reference and native statement."""
     name = row["case"]
@@ -46,6 +62,7 @@ def operation_gaps(version, base, row, raw, rules, paired):
             auto.ensure(reports[route]["backend"]["casm_sha256"] == auto.digest(base / name / "program.casm.json"),
                         "operation report for wrong reference CASM")
         issues.extend(word_gaps(version, name, route, reports[route], paired))
+        issues.extend(premise_gaps(version, name, route, reports[route], paired))
         if missing:
             issues.append(f"{version}/{name}/{route}: {sum(missing.values())} uncovered invocations "
                           f"across {len(missing)} operation IDs")
@@ -64,6 +81,7 @@ def gaps(coverage, catalog, evidence, checker, rules):
         rows = profile["cases"]
         auto.check_floor(version, cases, rows)
         auto.check_operation_scope(version, rows, paired=True)
+        auto.check_scope_sites(version, rows)
         for row in rows:
             name = row["case"]
             raw = (base / name / "program.sierra.json").read_bytes()

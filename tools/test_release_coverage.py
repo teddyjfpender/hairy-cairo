@@ -32,9 +32,9 @@ class Qualification(unittest.TestCase):
             receipts = dict(reference=gate.auto.expected_metered(version, case, hashes, False),
                             native=gate.auto.expected_metered(version, case, native, True))
             operations = {
-                route: dict(format="hc-check/operation-coverage/v1", scope="standalone-specializations",
+                route: dict(format="hc-check/operation-coverage/v2", scope="standalone-specializations",
                             upstream="cairo-lang-" + version, production=False, statements=28,
-                            every_invocation=True, backend=deepcopy(receipt["backend"]),
+                            every_invocation=True, obligations=[], backend=deepcopy(receipt["backend"]),
                             rows=[[7, "bool_xor_impl", "hc-math/bool/v1"] for _ in range(27)] + [None])
                 for route, receipt in receipts.items()}
             row = dict(case=case, functions=2, statements=28, status="typed", signature_refusals=[],
@@ -48,6 +48,7 @@ class Qualification(unittest.TestCase):
     def gaps(self):
         with patch.object(gate.auto, "pinned", return_value=["boolean_ops"]), \
              patch.object(gate.auto, "check_floor"), \
+             patch.object(gate.auto, "check_scope_sites"), \
              patch.object(gate.auto, "check_operation_scope"), \
              patch.object(gate.auto, "digest", side_effect=lambda f:
                           sha256(self.program).hexdigest() if f.name == "program.sierra.json" else "f" * 64), \
@@ -107,6 +108,42 @@ class Qualification(unittest.TestCase):
             report["rows"][2] = site
             self.assertEqual(len(gate.word_gaps("2.22.0", "bounded_guarantees", route, report, True)), 2)
 
+    def test_only_paired_indexed_obligations_can_be_discharged(self):
+        report = {"rows": [None]*15, "obligations": deepcopy(gate.auto.SOURCE_OBLIGATIONS["bounded_guarantees"])}
+        for route in ["reference", "native"]:
+            def problems(paired, name="bounded_guarantees"):
+                return gate.premise_gaps("2.22.0", name, route, report, paired)
+            self.assertEqual(problems(True), [])
+            self.assertEqual(len(problems(False)), 2)
+            self.assertEqual(len(problems(True, "unknown")), 2)
+            report["obligations"][-1][0] -= 1
+            self.assertEqual(len(problems(True)), 2)
+            report["obligations"][-1][0] += 1
+            for operation in ("array_new", "array_append"):
+                report["rows"][0] = [0, operation, "hc-math/array/v1"]
+                self.assertEqual(problems(True), [
+                    f"2.22.0/bounded_guarantees/{route}: unproved array ownership at statements 0"])
+            report["rows"][0] = None
+
+    def test_no_implicit_source_policy_or_old_receipt(self):
+        self.report["checker_sha256"] = "f" * 64
+        cases = self.report["profiles"]["2.22.0"]["cases"]
+        original = cases[0]
+        for route in ("reference", "native"):
+            for edit in ("stale", "unexpected", "missing"):
+                cases[0] = deepcopy(original)
+                proof = cases[0]["operations"][route]
+                if edit == "stale":
+                    proof["format"] = "hc-check/operation-coverage/v1"
+                elif edit == "unexpected":
+                    proof["obligations"] = [[0, "external_system"]]
+                else:
+                    del proof["obligations"]
+                issues = self.gaps()
+                self.assertIn("invalid operation", issues[-1])
+                if edit != "stale":
+                    self.assertIn("missing paired source proof", issues[0])
+
     def test_each_specialization_is_required(self):
         self.report["checker_sha256"] = "f" * 64
         cases = self.report["profiles"]["2.22.0"]["cases"]
@@ -150,8 +187,10 @@ class Qualification(unittest.TestCase):
                     elif edit == "scope":
                         proof["scope"] = "whole-program"
                     issues = self.gaps()
-                    self.assertEqual(len(issues), 1)
-                    self.assertIn("uncovered invocations" if edit == "unsupported" else "invalid operation", issues[0])
+                    self.assertEqual(len(issues), 2 if edit == "missing" else 1)
+                    if edit == "missing":
+                        self.assertIn("missing paired source proof", issues[0])
+                    self.assertIn("uncovered invocations" if edit == "unsupported" else "invalid operation", issues[-1])
         cases[0] = dict(original, native_sierra=self.program.decode() + " ")
         self.assertIn("invalid operation", self.gaps()[0])
 

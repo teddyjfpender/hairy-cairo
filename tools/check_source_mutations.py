@@ -29,6 +29,8 @@ PRICE = BASE / "Gas/Path.lean"
 TRANSLATION = Path("checker/HairyCairoChecker/Source/Translation.lean")
 CONSTANTS = TRANSLATION.with_name("Constants.lean")
 METERED = TRANSLATION.with_name("Metered.lean")
+OBLIGATIONS = Path("checker/HairyCairoChecker/SierraCasm/Obligations.lean")
+OBL_KERNEL = OBLIGATIONS.with_name("Kernel.lean")
 SPLIT = TRANSLATION.with_name("CompiledSplit.lean")
 LAW = TRANSLATION.with_name("SplitLaw.lean")
 CALLER = TRANSLATION.with_name("CallerLaw.lean")
@@ -76,6 +78,8 @@ open HairyCairoSpec.Source.Addition
 """,
     MACHINE: "",
     METERED: "",
+    OBLIGATIONS: "",
+    OBL_KERNEL: "",
     CONSTANTS: "",
     MIX: "",
     SPLIT: "",
@@ -132,6 +136,26 @@ open HairyCairoChecker.Source.Translation
 # A guard name identifies the independent executable obligation. Other rows
 # name the theorem that must fail when only this definition changes.
 MUTANTS = [
+    (METERED, "Kind.scopes_exact", "[(10,.deferred), (11,.range_check)", "[(9,.deferred), (11,.range_check)"),
+    (METERED, "Kind.scopes_exact", "(11,.range_check), (12,.range_check)",
+     "(12,.range_check), (11,.range_check)"),
+    (METERED, "Kind.scopes_exact", "(13,.range_check), (14,.range_check)",
+     "(13,.range_check), (13,.range_check)"),
+    (METERED, "Kind.scopes_exact", "| .field | .boolean | .bounded | .constants => []",
+     "| .field | .boolean | .bounded | .constants => [(0,.external_system)]"),
+    (OBLIGATIONS, "ProofScope.label_injective", '| .range_check => "range_check"',
+     '| .range_check => "deferred"'),
+    (OBLIGATIONS, "countScope_at", "(key, n + 1) :: xs", "(key, n + 2) :: xs"),
+    (OBLIGATIONS, "ScopeUses.exact", "countScope row.2.label acc) []", "countScope row.2.label acc) [(\"deferred\",1)]"),
+    (OBLIGATIONS, "ScopeUses.collect_at", "(atSite i).map (i, ·)", "(atSite i).map (i+1, ·)"),
+    (OBLIGATIONS, "ScopeUses.collect_at", "pair.1 == i", "pair.1 == i+1"),
+    (OBLIGATIONS, "ProofScope.static_only", "| .enumMatchZero => some .external_empty_enum",
+     "| .enumMatchZero => some .range_check"),
+    (OBL_KERNEL, "obligationsAt.range_iff", "fun comp => 0 < comp.rcUses", "fun comp => 1 < comp.rcUses"),
+    (OBL_KERNEL, "obligationsAt.static", "(ProofScope.classify op).toList", "([] : List ProofScope)"),
+    (OBL_KERNEL, "check_linked", "unless decide (r.uses = obligationsFor p c cert md r.envs) do",
+     "unless decide (r.uses.length = (obligationsFor p c cert md r.envs).length) do"),
+    (OBL_KERNEL, "check_return_shape", 'st.impl == "return" && st.branches.isEmpty', 'st.impl == "return"'),
     (CONSTANTS, "canonical", "Felt.ofNat' (PRIME - 11)", "Felt.ofNat' 11"),
     (CONSTANTS, "canonical", "Felt.ofNat' 0x89abcdef", "Felt.ofNat' 0x89abcdee"),
     (METERED, "policy_source", "| .constants => Constants.model version",
@@ -345,6 +369,9 @@ MUTANTS = [
 PROOFS = {"trimEndpoint", "trimMax16", "trimMin16", "decrement16", "positiveTo16", "belowMaxTo16",
           "FailurePath.dropSaved", "ResultMatch.success", "ResultMatch.failure", "FailurePath.wrap", "Flow.matchResult",
           "canonical", "Family.success", "Family.multiple", "allocate", "Wrap.total",
+          "Kind.scopes_exact", "ProofScope.label_injective", "countScope_at", "ScopeUses.exact",
+          "ScopeUses.collect_at", "ProofScope.static_only", "obligationsAt.range_iff", "obligationsAt.static",
+          "check_linked", "check_return_shape",
           "policy_source", "policy_abi", "distinct", "Kind.specification_iff",
           "boundedAddition", "trimMaximum", "incrementCarry", "pair_eq", "quad_eq", "token_valid",
           "lift_unique", "pin_at", "three_of_cells", "total_records",

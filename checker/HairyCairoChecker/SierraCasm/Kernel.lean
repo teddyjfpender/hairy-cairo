@@ -434,6 +434,48 @@ def Sierra.callFree (p : Sierra) (md : Meta) : Bool :=
   (List.range p.stmts.size).all fun i =>
     (sourceAt p md i).all (fun (impl, _, _) => impl.helper.isNone && impl.account.isNone)
 
+/-- Required hypotheses from exactly the registry implementation and code
+used by the kernel. Calls have their own continuation checks. Exported words
+are identified by absence of the local verifier sequence, independent of
+any certificate claim. A range obligation depends on the compiled fragment. -/
+def obligationsAt (p : Sierra) (c : Casm) (cert : Cert) (md : Meta)
+    (envs : Array (Option Env)) (i : Nat) : List ProofScope :=
+  let fixed := match instAt p c cert md i with
+    | none => []
+    | some (op, _, _) =>
+      (if op == .wordWitness && !pairedAt p md i then [ProofScope.external_boxed_guarantee] else []) ++
+      (if op.helper.any (·.kind == .runtime) then [ProofScope.runtime_return] else []) ++
+      (ProofScope.classify op).toList
+  fixed ++ if (compAt p c cert md envs i).any (fun comp => 0 < comp.rcUses)
+            then [.range_check] else []
+
+/-- Independent reconstruction from the kernel's annotation. -/
+def obligationsFor (p : Sierra) (c : Casm) (cert : Cert) (md : Meta)
+    (envs : Array (Option Env)) : ScopeUses :=
+  ScopeUses.collect p.stmts.size (obligationsAt p c cert md envs)
+
+/-- The range tag is equivalent to a positive use by the actual code fragment. -/
+theorem obligationsAt.range_iff {p : Sierra} {c : Casm} {cert : Cert} {md : Meta}
+    {envs : Array (Option Env)} {i : Nat} :
+    .range_check ∈ obligationsAt p c cert md envs i ↔
+      ∃ comp, compAt p c cert md envs i = some comp ∧ 0 < comp.rcUses := by
+  unfold obligationsAt
+  cases instAt p c cert md i with
+  | none => cases compAt p c cert md envs i <;> simp
+  | some triple =>
+    obtain ⟨op, args, bs⟩ := triple
+    have h := (ProofScope.static_only op).1
+    simp only [List.mem_append, Option.mem_toList, h, or_false]
+    split <;> split <;> cases compAt p c cert md envs i <;> simp
+
+/-- Every static requirement occurs at its own invocation. -/
+theorem obligationsAt.static {p : Sierra} {c : Casm} {cert : Cert} {md : Meta}
+    {i : Nat} {op : Impl} {args : List Nat} {bs : List SBranch} {scope : ProofScope}
+    (envs : Array (Option Env)) (selected : instAt p c cert md i = some (op, args, bs))
+    (classified : ProofScope.classify op = some scope) :
+    scope ∈ obligationsAt p c cert md envs i := by
+  simp [obligationsAt, selected, classified]
+
 /-- **The checker.** The glue checks, then the entry table, then, for a `complete` certificate,
 the soundness kernel with calls and deferred checks (`kernelC`, `check_sound`), and also the
 call-free kernel (`kernel`, `check_sound_callFree`) for call-free programs. -/
@@ -451,6 +493,8 @@ def check (p : Sierra) (c : Casm) (cert : Cert) (md : Meta := {}) : Except Strin
       throw "OBL-SOUND: the soundness kernel rejects the annotation the glue accepted"
     unless kernelC p c cert md r.envs do
       throw "OBL-SOUND: the soundness kernel (calls) rejects the annotation the glue accepted"
+    unless decide (r.uses = obligationsFor p c cert md r.envs) do
+      throw "OBL-SOUND: proof obligations disagree with the kernel annotation"
     pure { r with kernel := true }
   else pure r
 
@@ -557,29 +601,77 @@ theorem kernel_valid {p : Sierra} {c : Casm} {cert : Cert} {md : Meta} {envs : A
 
 /-! ## Entries -/
 
-theorem check_complete {p : Sierra} {c : Casm} {cert : Cert} {md : Meta} {r : Report}
+private theorem check_linked {p : Sierra} {c : Casm} {cert : Cert} {md : Meta} {r : Report}
     (h : check p c cert md = .ok r) (hcomplete : cert.complete = true) :
-    ∃ r', checkGlue p c cert md = .ok r' ∧ r.envs = r'.envs ∧ entriesOkB p cert true = true ∧
+    (∃ r', checkGlue p c cert md = .ok r' ∧ r.envs = r'.envs ∧ entriesOkB p cert true = true ∧
       ((p.callFree md) = true → kernel p c cert md r'.envs = true) ∧
-      kernelC p c cert md r'.envs = true := by
+      kernelC p c cert md r'.envs = true) ∧
+    r.uses = obligationsFor p c cert md r.envs := by
   unfold check at h
   cases hg : checkGlue p c cert md with
   | error e => rw [hg] at h; cases h
   | ok r' =>
     rw [hg] at h
-    refine ⟨r', rfl, ?_⟩
     by_cases he : entriesOkB p cert false = true
     · by_cases he' : entriesOkB p cert true = true
       · by_cases hk : (!(p.callFree md) || kernel p c cert md r'.envs) = true
         · by_cases hkc : kernelC p c cert md r'.envs = true
-          · simp [hcomplete, he, he', hk, hkc, bind, Except.bind, pure, Except.pure] at h
-            subst h
-            refine ⟨rfl, he', ?_, hkc⟩
-            intro hf; simpa [hf] using hk
+          · by_cases linked : r'.uses = obligationsFor p c cert md r'.envs
+            · simp [hcomplete, he, he', hk, hkc, linked, bind, Except.bind, pure, Except.pure] at h
+              subst h
+              refine ⟨⟨r', rfl, rfl, he', ?_, hkc⟩, linked⟩
+              intro hf
+              simpa [hf] using hk
+            · simp [hcomplete, he, he', hk, hkc, linked, bind, Except.bind] at h
           · simp [hcomplete, he, he', hk, hkc, bind, Except.bind] at h
         · simp [hcomplete, he, he', hk, bind, Except.bind] at h
       · simp [hcomplete, he, he', bind, Except.bind] at h
     · simp [he, bind, Except.bind] at h
+
+theorem check_complete {p : Sierra} {c : Casm} {cert : Cert} {md : Meta} {r : Report}
+    (h : check p c cert md = .ok r) (hcomplete : cert.complete = true) :
+    ∃ r', checkGlue p c cert md = .ok r' ∧ r.envs = r'.envs ∧ entriesOkB p cert true = true ∧
+      ((p.callFree md) = true → kernel p c cert md r'.envs = true) ∧
+      kernelC p c cert md r'.envs = true :=
+  (check_linked h hcomplete).1
+
+/-- The kernel reconstructs the exact list including statement indices.
+Dropping, duplicating or moving any occurrence changes the checked equality. -/
+theorem check_obligations {p : Sierra} {c : Casm} {cert : Cert} {md : Meta} {r : Report}
+    (h : check p c cert md = .ok r) (full : cert.complete = true) :
+    r.uses = obligationsFor p c cert md r.envs :=
+  (check_linked h full).2
+
+/-- Read back exactly the original site's obligations, including their order.
+No use exists for a statement outside the program. -/
+theorem check_obligations_at {p : Sierra} {c : Casm} {cert : Cert} {md : Meta} {r : Report}
+    (h : check p c cert md = .ok r) (full : cert.complete = true) (i : Nat) :
+    r.uses.forStatement i =
+      if i < p.stmts.size then obligationsAt p c cert md r.envs i else [] := by
+  rw [check_obligations h full]
+  exact ScopeUses.collect_at _ _ _
+
+/-- Equivalence with the range premise of the simulation at each compiled site. -/
+theorem check_range_site {p : Sierra} {c : Casm} {cert : Cert} {md : Meta} {r : Report}
+    (h : check p c cert md = .ok r) (full : cert.complete = true) (i : Nat) :
+    (i, .range_check) ∈ r.uses ↔ i < p.stmts.size ∧
+      ∃ comp, compAt p c cert md r.envs i = some comp ∧ 0 < comp.rcUses := by
+  rw [check_obligations h full, obligationsFor, ScopeUses.mem_collect,
+    obligationsAt.range_iff]
+
+/-- No selected implementation can lose its registered static premise. -/
+theorem check_static_site {p : Sierra} {c : Casm} {cert : Cert} {md : Meta} {r : Report}
+    {i : Nat} {op : Impl} {args : List Nat} {bs : List SBranch} {scope : ProofScope}
+    (h : check p c cert md = .ok r) (full : cert.complete = true)
+    (selected : instAt p c cert md i = some (op, args, bs))
+    (classified : ProofScope.classify op = some scope) :
+    (i, scope) ∈ r.uses := by
+  have hi : i < p.stmts.size := by
+    by_cases good : i < p.stmts.size
+    · exact good
+    · simp [instAt, Array.getElem?_eq_none (Nat.le_of_not_lt good)] at selected
+  rw [check_obligations h full, obligationsFor, ScopeUses.mem_collect]
+  exact ⟨hi, obligationsAt.static r.envs selected classified⟩
 
 theorem check_kernel {p : Sierra} {c : Casm} {cert : Cert} {md : Meta} {r : Report}
     (h : check p c cert md = .ok r) (hcomplete : cert.complete = true) (hfree : (p.callFree md) = true) :

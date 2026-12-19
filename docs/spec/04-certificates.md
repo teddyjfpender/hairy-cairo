@@ -55,7 +55,7 @@ to the certificate; the programs are still separate inputs, never embedded or ha
 | `pc` | First word of the statement. | Statement `i + 1` starts where statement `i`'s code ends (fallthrough adjacency, OBL-GLUE-BRANCH). |
 | `impl` | Implementation name from the selected claim table, a call or return, or `uncertified`. | Every claimed implementation must match the checker’s independent derivation. |
 | `align` | `branch_align` amount. | Any amount is proved sound; byte equality pins it. |
-| `branches[j]` | `ap_change` (number or `"unknown"`) and `refs_out` (one reference per result). | For certified statements, must equal the builder's output. Calls use the derived stack layout and AP checks below. A partial `uncertified` statement carries no semantic claim. |
+| `branches[j]` | `ap_change` (number or `"unknown"`) and `refs_out` (one reference per result). | For certified statements, must equal the builder's output. Calls use the derived stack layout and AP checks below. Every return has an empty branch list, including in partial certificates. A partial `uncertified` statement carries no semantic claim. |
 | `hints[k]` | `pc` and `constrained_by: {"lemma": "<Lean name>"}` (§4.4). | See OBL-GLUE-HINT below. |
 
 A `RefExpr` is a list of cells: `{"deref": {"reg": "ap"|"fp", "off": n}}`,

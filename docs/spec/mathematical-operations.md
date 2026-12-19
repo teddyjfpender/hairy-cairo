@@ -83,6 +83,43 @@ all qualify. A separate [source proof](18-independent-assurance.md#constant-pair
 checks the actual layout and full tuple through RET. The semantics of
 the external declarations are fixed by the verifier for this file.
 
+## Statement-level proof obligations
+
+The `hc-check/operation-coverage/v2` diagnostic includes an ordered list
+of `[statement, label]` pairs under `obligations`. A statement may need
+several premises. For example, the runtime return, gas computation and
+range check on a single invocation have different meanings. Statements
+at the same PC retain their distinct Sierra indices.
+
+[Obligations.lean](../../checker/HairyCairoChecker/SierraCasm/Obligations.lean)
+classifies every registry constructor explicitly. Adding a constructor
+requires choosing its static scope. The kernel separately checks for
+exported word guarantees, runtime returns and positive range usage in the
+built code. [`check_obligations_at`](../../checker/HairyCairoChecker/SierraCasm/Kernel.lean)
+recovers each statement's ordered list from any successful complete check.
+`check_range_site` proves the range tag is present exactly where the
+compiled fragment uses range checks. `check_static_site` retains the
+registered requirement at every selected implementation. The v1 backend
+receipt still exposes counts. `Report.scope_count` proves each count
+from the ordered list.
+
+The measurement gate checks the list against those counts and the actual
+Sierra statements. `REFERENCE_OBLIGATIONS` separately binds the release,
+case, Sierra digest and every obligation in order. Per-source lists govern
+both producer routes. Equal totals after moving a use, leaving an old
+unindexed report, or silently adding a new premise all fail the gate.
+
+| Reference corpus | Obligations | Statements with obligations | Statements with multiple obligations |
+| --- | ---: | ---: | ---: |
+| 2.19.6 | 1,829 | 1,645 | 171 |
+| 2.22.0 | 1,798 | 1,614 | 171 |
+
+These counts describe proof requirements. The [release preflight](../../tools/check_release_coverage.py)
+reports every premise outside a checked paired policy and separately lists
+array operations without compositional ownership evidence. In particular,
+a complete backend receipt may still require a host transition or a
+fresh allocation.
+
 ## Local allocation and reservation
 
 The [frame specification](../../spec/HairyCairoSpec/Math/Frame.lean)

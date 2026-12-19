@@ -1,4 +1,5 @@
 import HairyCairoChecker.Math.Coverage
+import HairyCairoChecker.Source.Metered
 
 /-! The classifier is tested independently of the backend. These small
 programs exercise declaration identity and report positions only. -/
@@ -137,7 +138,24 @@ private def alignment : IO Unit := do
   require (test ⟨"branch_align", [typeId 7]⟩ 0 [[]] [] == none) "generic arguments"
   require (test ⟨"branch_align_extra", []⟩ 0 [[]] [] == none) "unknown alias"
 
+private def scopeControls : IO Unit := do
+  let empty : V1.Report := {certified := 0, glue := 0, uncertified := [], hints := 0}
+  let uses := (((empty.record 7 .runtime_return).record 7 .gas_metadata).record 7 .range_check).record 9 .range_check
+  require (uses.uses.forStatement 7 == [.runtime_return, .gas_metadata, .range_check] &&
+    uses.uses.forStatement 8 == [] && uses.uses.forStatement 9 == [.range_check]) "collapsed simultaneous premises"
+  require (uses.scopes == [("runtime_return", 1), ("gas_metadata", 1), ("range_check", 2)]) "scope totals"
+  let approved := Source.Metered.Kind.guarantees.required
+  let atSite := fun i => approved.forStatement i
+  require (V1.ScopeUses.collect 15 atSite == approved) "lost producer or last consumer"
+  for (j,k) in [(9,14), (11,13), (13,14)] do
+    let moved : V1.ScopeUses := approved.map fun (i,s) => (if i == k then j else i, s)
+    require (moved.summary == approved.summary && moved != approved) "same totals at different statements"
+  require (V1.ProofScope.classify .wordWitness == some .deferred &&
+    V1.ProofScope.classify .arrayNew == some .allocation &&
+    V1.ProofScope.classify .arrayAppend == none) "incorrect static requirements"
+
 def main : IO Unit := do
+  scopeControls
   conversions
   alignment
   scalarConstants

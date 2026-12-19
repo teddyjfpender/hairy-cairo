@@ -93,6 +93,60 @@ class TestAutomaticCoverage(TestCase):
         with self.assertRaisesRegex(ValueError, "operation coverage"):
             coverage.check_constant_operations(dict(rows=rows, every_invocation=False))
 
+    def test_obligations_require_exact_order_and_multiplicity(self):
+        sites = [[7, "withdraw_gas_all", None], None, [12, "array_new", None]]
+        good = [[0, "runtime_return"], [0, "gas_metadata"], [0, "range_check"], [2, "allocation"]]
+        counts = {label: 1 for _, label in good}
+        coverage.inspect_obligations(sites, good, counts)
+        for changed in (None, {}, [None], [[True, "allocation"]], [[0.0, "allocation"]],
+                        [[1, "allocation"]], [[-1, "allocation"]], [[3, "allocation"]], [[0, "unknown"]],
+                        [[0, []]], [[0, "range_check", 1]], good[::-1], good[:2] + good[1:],
+                        good[:1] + [[0, "deferred"]] + good[1:], good[1:], good[:-1]):
+            with self.subTest(changed=changed), self.assertRaises(ValueError):
+                coverage.inspect_obligations(sites, changed, counts)
+        for n in (True, 1.0, 0, 2, -1):
+            with self.subTest(count=n), self.assertRaises(ValueError):
+                coverage.inspect_obligations(sites, good, dict(counts, range_check=n))
+
+    def test_scope_sites_are_bound_to_each_program(self):
+        assignments = [("left", "a"*64, [[1, "range_check"]]), ("right", "b"*64, [[4, "range_check"]])]
+        rows = [dict(case=name, operations={"reference": {
+            "backend": {"sierra_sha256": digest}, "obligations": uses}}) for name, digest, uses in assignments]
+        encoded = json.dumps([self.version, assignments], separators=(",", ":")).encode()
+        pin = coverage.sha256(encoded).hexdigest()
+        with patch.object(coverage, "REFERENCE_OBLIGATIONS", {self.version: pin, "2.22.0": pin}):
+            coverage.check_scope_sites(self.version, rows[::-1])
+            with self.assertRaisesRegex(ValueError, "indexed proof obligations"):
+                coverage.check_scope_sites("2.22.0", rows)
+            for edit in ("site", "case", "digest", "swap"):
+                mutated = deepcopy(rows)
+                a, b = [r["operations"]["reference"] for r in mutated]
+                if edit == "site":
+                    a["obligations"][0][0] += 1
+                elif edit == "case":
+                    mutated[1]["case"] = "other"
+                elif edit == "digest":
+                    b["backend"]["sierra_sha256"] = "c"*64
+                else:
+                    a["obligations"], b["obligations"] = b["obligations"], a["obligations"]
+                with self.subTest(edit=edit), self.assertRaisesRegex(ValueError, "indexed proof obligations"):
+                    coverage.check_scope_sites(self.version, mutated)
+
+    def test_source_policy_is_an_exact_list(self):
+        name = "bounded_guarantees"
+        uses = [[10, "deferred"], [11, "range_check"], [12, "range_check"],
+                [13, "range_check"], [14, "range_check"]]
+        coverage.check_source_sites(name, {"obligations": uses})
+        for i in range(5):
+            for delta in (-1, 1):
+                wrong = deepcopy(uses)
+                wrong[i][0] += delta
+                with self.assertRaisesRegex(ValueError, "source proof obligations"):
+                    coverage.check_source_sites(name, {"obligations": wrong})
+        for case, changed in [(name, []), (name, uses[::-1]), ("unknown", []), ("felt_arith", uses)]:
+            with self.assertRaisesRegex(ValueError, "source proof obligations"):
+                coverage.check_source_sites(case, {"obligations": changed})
+
     def test_specializations_cannot_trade_coverage(self):
         # The generic ID and all summary counts stay the same.
         first = [81, "bounded_int_guarantee_verify", "hc-math/bounded/v1"]

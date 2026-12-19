@@ -251,6 +251,63 @@ def operation_rules():
     return {name: group["rules"] for group in inventory["groups"] for name in group["witnesses"]}
 
 
+# Every static obligation comes from a single registry implementation.
+# The other slots arise independently from transport, the runtime and the
+# actual fragment. Distinct obligations can share one Sierra statement.
+STATIC_SCOPES = {
+    "deferred", "external_empty_enum", "external_system", "external_debug", "external_cheatcode",
+    "external_arena", "external_squash", "external_dictionary", "external_air", "external_random",
+    "external_rc96", "comparison_token", "external_circuit", "allocation", "gas_metadata", "runtime_table",
+}
+SCOPE_ORDER = {"external_boxed_guarantee": 0, "runtime_return": 1,
+               **dict.fromkeys(STATIC_SCOPES, 2), "range_check": 3}
+REFERENCE_OBLIGATIONS = {
+    "2.19.6": "2682fd2be0e10cd2cb82a3d2428f257f3e02cd954ae57ad98d303c56b0cd9097",
+    "2.22.0": "cbc4b71c535c2d94607ed535440adacaf5e2ab3dedd42bfa88ef1fcbe1542730",
+}
+SOURCE_OBLIGATIONS = {
+    "legacy_constants": [], "felt_arith": [], "boolean_ops": [], "bounded_nonzero": [],
+    "bounded_guarantees": [[10, "deferred"], *[[i, "range_check"] for i in range(11, 15)]],
+}
+
+
+def inspect_obligations(sites, uses, counts):
+    """Check exact statement order, scope vocabulary, multiplicity and backend totals."""
+    ensure(isinstance(uses, list), "missing indexed proof obligations")
+    last = (-1, -1)
+    observed = Counter()
+    for item in uses:
+        ensure(isinstance(item, list) and len(item) == 2 and type(item[0]) is int
+               and isinstance(item[1], str) and item[1] in SCOPE_ORDER, "invalid proof obligation")
+        i, label = item
+        ensure(0 <= i < len(sites) and sites[i] is not None, "proof obligation outside an invocation")
+        key = i, SCOPE_ORDER[label]
+        ensure(last < key, f"duplicate or misplaced proof obligation at {i}")
+        last = key
+        observed[label] += 1
+    ensure(isinstance(counts, dict) and all(type(n) is int and n > 0 for n in counts.values())
+           and counts == dict(observed), "backend proof counts disagree with indexed obligations")
+
+
+def check_scope_sites(version, rows):
+    """Pin every use with the release, case, and exact Sierra specialization."""
+    assignments = []
+    for row in rows:
+        reference = row["operations"]["reference"]
+        assignments.append((row["case"], reference["backend"]["sierra_sha256"], reference["obligations"]))
+    encoded = json.dumps([version, sorted(assignments)], separators=(",", ":")).encode()
+    actual = sha256(encoded).hexdigest()
+    ensure(actual == REFERENCE_OBLIGATIONS[version],
+           f"{version}: indexed proof obligations changed ({actual}), review each affected statement")
+
+
+def check_source_sites(case, report):
+    """No future source proof can inherit an implicit policy."""
+    ensure(isinstance(report, dict) and case in SOURCE_OBLIGATIONS
+           and json.dumps(report.get("obligations")) == json.dumps(SOURCE_OBLIGATIONS[case]),
+           f"{case}: incorrect source proof obligations")
+
+
 def inspect_operations(version, raw, report, rules, backend=None):
     """Read statements independently and retain every unresolved concrete use."""
     program = json.loads(raw)
@@ -259,8 +316,8 @@ def inspect_operations(version, raw, report, rules, backend=None):
     names = {d["id"]["id"]: d["long_id"]["generic_id"] for d in decls}
     ensure(len(names) == len(decls), "duplicate libfunc ID")
     ensure(isinstance(report, dict) and set(report) == {
-        "format", "upstream", "production", "scope", "statements", "backend", "rows", "every_invocation"
-    } and report["format"] == "hc-check/operation-coverage/v1" and report["production"] is False
+        "format", "upstream", "production", "scope", "statements", "backend", "rows", "every_invocation", "obligations"
+    } and report["format"] == "hc-check/operation-coverage/v2" and report["production"] is False
            and report["scope"] == "standalone-specializations" and report["upstream"] == "cairo-lang-" + version,
            "invalid operation coverage scope")
     proof = report["backend"]
@@ -291,6 +348,7 @@ def inspect_operations(version, raw, report, rules, backend=None):
             ensure(item[2] == rules.get(name), f"unsupported mathematical rule at {i} for {name}")
             counts[item[2]] += 1
     ensure(report["every_invocation"] is (not missing), "operation completeness differs from rows")
+    inspect_obligations(sites, report["obligations"], proof["proof_scopes"])
     return counts, missing
 
 
@@ -517,6 +575,8 @@ def verify_source_evidence(version, base, row, paired):
     if paired:
         native = bindings(report.get("native"), {"lir", "lir_certificate"})
         receipts["native"] = expected_metered(version, case, native, True)
+    for route in receipts:
+        check_source_sites(case, row["operations"].get(route, {}))
     if case == "bounded_guarantees":
         for route in receipts:
             sierra = row["native_sierra"] if route == "native" else (base / case / "program.sierra.json").read_bytes()
@@ -814,6 +874,8 @@ def profile(checker, version, base, oracle, jobs, native=None):
     print(scalar.stdout.strip(), flush=True)
     check_floor(version, cases, rows)
     check_operation_scope(version, rows, paired=native is not None)
+    check_scope_sites(version, rows)
+    ensure(SOURCE_OBLIGATIONS.keys() == SOURCE_PROOFS.keys(), "source obligation policies changed")
     ensure({r["case"] for r in rows if "source_proof" in r or "source_receipts" in r} == set(SOURCE_PROOFS),
            f"{version}: missing or unexpected source proof")
     for row in rows:
