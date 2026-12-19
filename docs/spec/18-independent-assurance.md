@@ -591,10 +591,12 @@ constructs a distinguishing budget whenever the new price is lower.
 Structural replay of general repriced Sierra still has the limits in
 [ADR 0045](../adr/0045-repriced-sierra.md).
 
-The [matched-budget replay](gas-model.md#observed-compatibility) identifies
-one current disagreement on the 2.22.0 corpus. With 60,070 gas, the reference
-`serde_roundtrip` succeeds while the native translation panics. This rules
-out strict metered compatibility, even though both ordinary results agree.
+The [matched-budget replay](gas-model.md#observed-compatibility) checks
+174 budgets across all 55 measured 2.22.0 corpus programs. Both translations
+of `serde_roundtrip` now succeed at 60,070 gas and panic at 60,069. The
+test computes the expected serialization checksum from the order fields
+and retains the former failure budgets. The gate requires agreement on
+these probes. Other inputs and budgets remain open.
 
 The mandatory mutation tests edit copies of actual Lean definitions and
 remove or change evidence. Require the expected failed theorem or named
