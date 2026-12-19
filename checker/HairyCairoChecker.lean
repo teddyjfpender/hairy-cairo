@@ -4,6 +4,7 @@ HairyCairoChecker: validates certificates against HairyCairoSpec.
 import HairyCairoChecker.SierraCasm
 import HairyCairoChecker.TokenMachine
 import HairyCairoChecker.TokenDecimals
+import HairyCairoChecker.SierraCasm.ChargedNetworkRun
 import HairyCairoChecker.SierraCasm.ChargedNetwork
 import HairyCairoChecker.SierraCasm.Funded
 import HairyCairoChecker.SierraCasm.ChargedRun
@@ -20,6 +21,8 @@ import HairyCairoChecker.SierraCasm.SignedMix
 import HairyCairoChecker.SierraCasm.Simulation
 import HairyCairoChecker.LirSierra.Motion
 import HairyCairoChecker.LirSierra.Ranges
+import HairyCairoChecker.Source.AddressReturn
+import HairyCairoChecker.Source.Addresses
 import HairyCairoChecker.Source.ConversionLaw
 import HairyCairoChecker.Source.Conversions
 import HairyCairoChecker.Source.AddTranslation
@@ -45,6 +48,7 @@ import HairyCairoChecker.Opt.SierraNarrow
 import HairyCairoChecker.Opt.SierraShare
 import HairyCairoChecker.Opt.SierraTail
 import HairyCairoChecker.Gas.Solve
+import HairyCairoChecker.Math.Composite
 import HairyCairoChecker.Math.Downcast
 import HairyCairoChecker.Math.Address
 import HairyCairoChecker.Math.Align

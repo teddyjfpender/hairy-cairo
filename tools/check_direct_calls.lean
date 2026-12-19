@@ -70,12 +70,21 @@ private def test {v : Upstream} {raw : ByteArray} {p : V1.Sierra} {c : V1.Casm}
   let broken := {p with stmts := p.stmts.modify (site+1) fun _ => .ret []}
   require (!(Automatic.check broken c cert md).isOk) "counterfeit continuation"
   if child.params.any (plainType p ·.2 "RangeCheck") then
-    let [[a],[x]] := args | throw (IO.userError "expected split arguments")
+    let [[a],[x]] := args | throw (IO.userError "expected checked scalar arguments")
     let [e] :: payload := outs | throw (IO.userError "expected range pointer")
     if checked.kind = .conversions then
       require (a.val == 147 && e.val == 150 && payload.map List.length == [7] &&
         fails site child [[a+3],[x]] ([[e+3]] ++ payload) &&
         fails site child args [[e]]) "detached cast span or omitted result"
+    else if checked.kind = .addresses then
+      require (e.val == a.val + 3 && payload.map List.length == [1] &&
+        fails site child [[a+3],[x]] ([[e+3]] ++ payload) &&
+        fails site child [[118],[x]] ([[121]] ++ payload) &&
+        fails site child args [[e]]) "address span or missing source payload"
+      let selector := w.entry.ap + 4
+      let wrong := if memory[selector]! == 0 then (1 : Felt) else 0
+      require (!(part c cert (memory.setIfInBounds selector wrong) steps).isOk)
+        "incorrect checked selector"
     else
       require (payload.isEmpty && e.val == a.val+8 && fails site child [[a+8],[x]] [[e+8]] &&
         fails site child [[82],[x]] [[90]]) "detached or unshifted RC pointer"
@@ -126,6 +135,15 @@ private def controls {v : Upstream} {raw : ByteArray} {p : V1.Sierra} {c : V1.Ca
     let x := HairyCairoSpec.Source.Conversions.sample
     test checked parent 44 0 [[147],[Felt.ofNat' x.val]]
       [[150],(HairyCairoSpec.Source.Conversions.narrow x).cells.map Felt.ofNat']
+  | .addresses =>
+    let parent : checked.kind.Input :=
+      hk.symm ▸ (show Metered.Kind.addresses.Input from HairyCairoSpec.Source.Addresses.Input.caller)
+    test checked parent 33 0 [[179],[0x123]] [[182],[0x123]]
+    test checked parent 37 0 [[182],[Felt.ofInt (-1)]] [[185],[1]]
+    test checked parent 41 0 [[185],[Felt.ofNat' (2^251)]] [[188],[1]]
+    test checked parent 45 1 [[188],[0x456]] [[191],[0x456]]
+    test checked parent 49 1 [[191],[Felt.ofInt (-5)]] [[194],[2]]
+    test checked parent 50 2 [] [[0xabc+0xdef]]
   | .constants | .gas => require (!p.libfuncs.any (·.2.generic == "function_call")) "unexpected call"
 
 private def program (sourceDir dir work : System.FilePath) (native : Bool) : IO Unit := do
@@ -159,7 +177,7 @@ def main (args : List String) : IO Unit := do
   let [base,root,mode] := args | throw (IO.userError "expected artifact and certificate roots, mode")
   require (mode == "--paired" || mode == "--reference") "proof route"
   for n in ["felt_arith","bounded_guarantees","boolean_ops","bounded_nonzero","legacy_constants",
-            "ap_revocation","int_consts","gas_balance","conversions"] do
+            "ap_revocation","int_consts","gas_balance","conversions","sn_addresses"] do
     let dir := System.FilePath.mk base / n
     let work := System.FilePath.mk root / n
     program dir dir work false

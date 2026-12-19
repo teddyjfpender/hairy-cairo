@@ -20,6 +20,7 @@ import HairyCairoChecker.Math.StoreResult
 import HairyCairoChecker.Math.StoreCursor
 import HairyCairoChecker.Math.Struct
 import HairyCairoChecker.Math.Structural
+import HairyCairoChecker.Math.Composite
 
 /-! # Mathematical coverage of concrete Sierra invocations
 
@@ -190,6 +191,11 @@ inductive Evidence (program : V1.Sierra) (decl : V1.Decl) (context : ImplCtx) : 
         MathCast.Preserved s.rule z (MathCast.cells s.rule.source z) (MathCast.answer s.rule z) ∧
         MathCast.Realized s.rule z) :
       Evidence program decl context HairyCairoSpec.Math.Cast.version
+  /-- Physical representation only, with checked nominal producer slots.
+  The claim makes no assertion of heap ownership. -/
+  | packet {site : Option Site} (b : LocalStore.Bound program site) (g : Composite.Graph program)
+      (q : Composite.Instance) (h : Composite.Evidence (Composite.scope g b) decl context q) :
+      Evidence program decl context (Composite.version q.rule)
   /-- A scalar type-level Const and its exact one-cell payload. -/
   | scalarConstant (s : ScalarConstant.Signature) (selected : ScalarConstant.Declared program decl s)
       (dispatch : program.implFor decl context = some (.const s.raw))
@@ -412,12 +418,28 @@ private def gasRead (p : V1.Sierra) (d : V1.Decl) (ctx : ImplCtx)
   let q ← GasRead.resolve p d ctx b
   return ⟨_, .gasObservation b q.val (GasRead.complete q.property)⟩
 
+private def packet (p : V1.Sierra) (d : V1.Decl) (ctx : ImplCtx)
+    {site : Option Site} (receipt : Option (LocalStore.Bound p site)) (g : Composite.Graph p) :
+    Option {v // Evidence p d ctx v} := do
+  let b ← receipt
+  let q ← Composite.resolve p d ctx b g
+  return ⟨_, .packet b g q.val (Composite.complete q.property)⟩
+
+private def independent (p : V1.Sierra) (d : V1.Decl) (ctx : ImplCtx) :
+    Option {v // Evidence p d ctx v} :=
+  if h : Align.Admitted d ctx then some ⟨_, .align (Align.complete p h)⟩ else
+  fieldArray p d ctx <|> product p d ctx <|> store p d ctx <|> structural p d ctx <|> enumeration p d ctx <|>
+    integer p d ctx <|> literal p d ctx <|> boolean p d ctx <|> rawWord p d ctx <|>
+    bounded p d ctx <|>
+    arithmetic p d ctx <|> conversion p d ctx <|> scalarConstant p d ctx <|> pairConstant p d ctx
+
 /-- Select by exact declaration and statement context, with no default
 rule for unknown specializations or an alias of a supported builder. -/
 def classify (p : V1.Sierra) (d : V1.Decl) (ctx : ImplCtx)
     (position : Option Jump.Edge := none) (site : Option Site := none)
     (receipt : Option (LocalStore.Bound p site) := none)
-    (funded : Option (Redeposit.Bound p site) := none) :
+    (funded : Option (Redeposit.Bound p site) := none)
+    (g : Composite.Graph p := Composite.graph p) :
     Option {v // Evidence p d ctx v} :=
   if d.generic = "jump" then jump p d ctx position else
   if let some op := Tracking.ofName d.generic then tracking p d ctx site op else
@@ -428,11 +450,7 @@ def classify (p : V1.Sierra) (d : V1.Decl) (ctx : ImplCtx)
   if d.generic = "get_available_gas" ∨ d.generic = "get_unspent_gas" then gasRead p d ctx funded else
   if d.generic = "downcast" then narrowing p d ctx receipt else
   if (Address.family d.generic).isSome then address p d ctx receipt else
-  if h : Align.Admitted d ctx then some ⟨_, .align (Align.complete p h)⟩ else
-  fieldArray p d ctx <|> product p d ctx <|> store p d ctx <|> structural p d ctx <|> enumeration p d ctx <|>
-    integer p d ctx <|> literal p d ctx <|> boolean p d ctx <|> rawWord p d ctx <|>
-    bounded p d ctx <|>
-    arithmetic p d ctx <|> conversion p d ctx <|> scalarConstant p d ctx <|> pairConstant p d ctx
+  independent p d ctx <|> packet p d ctx receipt g
 
 /-- Keep the original position and libfunc ID, including unsupported invocations. -/
 inductive Row where
@@ -445,7 +463,7 @@ inductive Row where
 
 private def atIndex (p : V1.Sierra) (c : V1.Casm) (t : Cert) (m : Meta)
     (receipt : Option (LocalStore.Checked p c t m)) (pricing : Option (Redeposit.Pricing p m))
-    (i : Nat) : Row :=
+    (i : Nat) (g : Composite.Graph p := Composite.graph p) : Row :=
   match p.stmts[i]? with
   | some (.ret _) => .returned
   | some (.invoke lf args brs) =>
@@ -456,16 +474,18 @@ private def atIndex (p : V1.Sierra) (c : V1.Casm) (t : Cert) (m : Meta)
           (some ⟨c, t, i, args, brs⟩)
           (receipt.map fun h => ⟨⟨c, t, i, args, brs⟩, rfl, m, h⟩)
           (receipt.bind fun h => pricing.map fun paid =>
-            ⟨⟨⟨c,t,i,args,brs⟩, rfl, m, h⟩,paid⟩)).map Subtype.val)
+            ⟨⟨⟨c,t,i,args,brs⟩, rfl, m, h⟩,paid⟩) g).map Subtype.val)
   | none => .invalid
 
 /-- Report every statement, including untaken branches. Without a
-complete kernel receipt local stores, cursor stores, gas reads and refunds are ineligible.
+complete kernel receipt local stores, cursor stores, gas reads, refunds
+and the expanded packet proofs are ineligible.
 Gas reads and refunds also require a solver receipt. -/
 def rows (p : V1.Sierra) (c : V1.Casm) (t : Cert) (m : Meta)
     (receipt : Option (LocalStore.Checked p c t m) := none)
     (pricing : Option (Redeposit.Pricing p m) := none) : List Row :=
-  (List.range p.stmts.size).map (atIndex p c t m receipt pricing)
+  let g := Composite.graph p
+  (List.range p.stmts.size).map fun i => atIndex p c t m receipt pricing i g
 
 variable {p : V1.Sierra} {c : V1.Casm} {t : Cert} {m : Meta} {i : Nat}
 variable {receipt : Option (LocalStore.Checked p c t m)} {pricing : Option (Redeposit.Pricing p m)}
@@ -777,6 +797,44 @@ theorem address_at {lf : Nat} {args : List Nat} {brs : List SBranch} {rules : St
     obtain ⟨q, _, eq⟩ := Option.bind_eq_some_iff.mp hv
     cases eq
     exact ⟨rfl, checked, rfl, q.down⟩
+
+/-- Recover a packet proof at the reported position when no existing
+ordinary declaration rule applies. Cursor stores have their own theorem. -/
+theorem packet_at {lf : Nat} {args : List Nat} {brs : List SBranch} {rules : String}
+    (inv : p.stmts[i]? = some (.invoke lf args brs)) (decl : p.libfuncs.lookup lf = some d)
+    (name : d.generic ∈ Composite.families) (notCursor : StoreCursor.applies p d = false)
+    (ordinary : (rows p c t m)[i]? = some (.invoked lf d.generic none))
+    (h : (rows p c t m receipt pricing)[i]? = some (.invoked lf d.generic (some rules))) :
+    ∃ checked : LocalStore.Checked p c t m, receipt = some checked ∧
+    let u : Composite.Scope p := ⟨Composite.graph p,⟨c,t,i,args,brs⟩,m,checked.val⟩
+    ∃ q, rules = Composite.version q.rule ∧ Composite.Evidence u d (implCtx m c t i) q ∧
+      compAt p c t m checked.val.envs i = some q.compiled := by
+  have hi := Array.getElem?_eq_some_iff.mp inv |>.choose
+  have route : d.generic ≠ "jump" ∧ Tracking.ofName d.generic = none ∧
+      ¬ (d.generic = "alloc_local" ∨ d.generic = "finalize_locals") ∧
+      d.generic ≠ "store_local" ∧ d.generic ≠ "redeposit_gas" ∧
+      ¬ (d.generic = "get_available_gas" ∨ d.generic = "get_unspent_gas") ∧
+      d.generic ≠ "downcast" ∧ (Address.family d.generic).isSome = false := by
+    generalize d.generic = n at name ⊢
+    simp only [Composite.families,List.mem_cons,List.not_mem_nil,or_false] at name
+    rcases name with rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl <;> decide
+  obtain ⟨notJump,notTracking,notFrame,notLocal,notRefund,notRead,notDowncast,notAddress⟩ := route
+  rw [row_at hi] at h ordinary
+  simp only [atIndex,inv,decl,Option.some.injEq,Row.invoked.injEq,true_and,classify,
+    notJump,notTracking,notFrame,notLocal,notRefund,notCursor,notRead,notDowncast,notAddress,
+    ↓reduceIte] at h ordinary
+  cases baseline : independent p d (implCtx m c t i) with
+  | some v => simp [baseline] at ordinary
+  | none =>
+    simp only [baseline,packet] at h
+    cases receipt with
+    | none => contradiction
+    | some checked =>
+      simp only [Option.map_some,Option.bind_eq_bind,Option.bind_some] at h
+      obtain ⟨v,hv,rfl⟩ := Option.map_eq_some_iff.mp h
+      obtain ⟨q,_,eq⟩ := Option.bind_eq_some_iff.mp hv
+      cases eq
+      exact ⟨checked,rfl,q.val,rfl,Composite.complete q.property,q.property.2.2.1.2.2.2.2.1⟩
 
 /-- A missing instance cannot be hidden by treating an invocation as a return. -/
 theorem returned {lf args brs} (inv : p.stmts[i]? = some (.invoke lf args brs)) :

@@ -12,7 +12,7 @@ namespace HairyCairoChecker.V1.Charged.Network
 open HairyCairoSpec HairyCairoSpec.Refine HairyCairoSpec.Sierra
 open HairyCairoSpec.Refine.TypedFlow (Ty Rule scalar successTy)
 open HairyCairoSpec.Refine.Charged
-open HairyCairoSpec.Refine.Charged.Network (Bodies Failure)
+open HairyCairoSpec.Refine.Charged.Network (Bodies Failure slot readable)
 open AutomaticOutcome (bindAt retAt alignAt matchAt)
 
 private def reject {α : Type} (i : Nat) (reason : String) : Except String α :=
@@ -41,6 +41,21 @@ private def branches {P : Nat → Option PStmt} {s : Signature} {book : List Sig
   | _, _ => reject i "branch count"
 
 
+private def pending (p : Sierra) (decl : Decl) : Option Nat := do
+  guard (decl.generic == "drop")
+  let [n] ← decl.args.mapM typeArg | none
+  let d ← p.types.lookup n
+  guard (d.generic == "Uninitialized")
+  let [id] ← d.args.mapM typeArg | none
+  guard (Automatic.fieldLocal p id == some n && Automatic.propertiesMatch p n)
+  return n
+
+private def dropTy (p : Sierra) (d : Decl) : Option Ty := do
+  if let some n := pending p d then return slot n
+  let rule ← Automatic.ruleFor p d .drop
+  let [t] := rule.inputs | none
+  return t
+
 private def cleanup (p : Sierra) (md : Meta) (l : Layout) (s : Signature) (r g bad : Nat) :
     Nat → (i : Nat) → (T : Refine.Env Ty) →
     Except String (PLift (Failure (strictMeaning p md) i T r g bad (s.data.cells.length-2)))
@@ -52,8 +67,7 @@ private def cleanup (p : Sierra) (md : Meta) (l : Layout) (s : Signature) (r g b
   | n+1, i, T => do
     let some (.invoke lf [z] _) := p.stmts[i]? | reject i "missing saved drop"
     let some decl := p.libfuncs.lookup lf | reject i "missing saved declaration"
-    let some rule := Automatic.ruleFor p decl .drop | reject i "missing drop permission"
-    let [t] := rule.inputs | reject i "saved drop arity"
+    let some t := dropTy p decl | reject i "missing drop permission"
     let ⟨hp⟩ ← OutcomeSteps.step p md i "drop" .drop [z] []
     if h : T.find? z = some t ∧ r ≠ z ∧ g ≠ z ∧ bad ≠ z then
       let ⟨tail⟩ ← cleanup p md l s r g bad n (i+1) (T.drop [z])
@@ -84,16 +98,17 @@ private def callAt (p : Sierra) (md : Meta) (l : Layout) (s : Signature)
   let some child := signature rates l.common f | reject i "unsupported callee"
   if h : f.entry = child.entry ∧ f.params.map Prod.fst = child.ps ∧
       T.get (r::g::rest) = some child.ins ∧ T.find? g = some (scalar .gas) ∧
-      child ∈ l.book ∧ d + child.room < s.room then
+      child ∈ l.book ∧ d + child.room < s.room ∧ child.ins.all readable then
     let token := h.2.2.2.1
     let member := h.2.2.2.2.1
-    let strict := h.2.2.2.2.2
+    let strict := h.2.2.2.2.2.1
+    let read := h.2.2.2.2.2.2
     if let some (.ret _) := p.stmts[i+1]? then
       unless (T.drop args).isEmpty do reject i "live data at tail call"
       let ⟨ret⟩ ← retAt p md (i+1) xs
       if names : xs.Nodup ∧ xs.length = 3 ∧ child.id = s.id ∧ child.data = s.data then
         return (.forward (by rw [h.1,h.2.1,ha] at hp; exact hp) ret names.1 names.2.1
-          h.2.2.1 token member names.2.2 strict,[i,i+1])
+          h.2.2.1 token read member names.2.2 strict,[i,i+1])
       else reject i "different nominal tail result or repeated outputs"
     let [a,b,x] := xs | reject i "callee needs three result groups"
     let ⟨hx⟩ ← bind i xs [a,b,x]
@@ -108,7 +123,7 @@ private def callAt (p : Sierra) (md : Meta) (l : Layout) (s : Signature)
     if valid : child.data.flat ∧ a ≠ b ∧ a ≠ x ∧ b ≠ x ∧ b ≠ good then
       let (success,seen) ← go (budget-8-count) (i+2) (live.set good child.data) b (d+child.room)
       return (.project (by rw [h.1,h.2.1,ha,hx] at hp; exact hp)
-        h.2.2.1 token member strict valid.1 valid.2 test (.align align cleanupProof) success,
+        h.2.2.1 token read member strict valid.1 valid.2 test (.align align cleanupProof) success,
         i :: (i+1) :: seen ++ List.range' j (6+count))
     else reject i "invalid charged match bindings"
   else reject i "undeclared signature, gas substitution or non-decreasing prepaid rank"
@@ -141,6 +156,36 @@ private def visit (p : Sierra) (md : Meta) (l : Layout) (s : Signature)
         | some (f,actual,xs) =>
           callAt p md l s rates go budget i T g d f actual xs (Automatic.direct src hc)
       | some (op,actual,targets) =>
+        if let .allocLocal idx 1 := op then
+          let some [ty] := decl.args.mapM typeArg | reject i "allocation type"
+          let some id := Automatic.fieldLocal p ty | reject i "unknown uninitialized tuple"
+          let [⟨none,[x]⟩] := targets | reject i "allocation outputs"
+          unless decl.args.length == 1 && Automatic.fresh T [x] && i < s.entry + 2 do
+            reject i "allocation scope or outputs"
+          let ⟨step⟩ ← OutcomeSteps.step p md i "alloc_local" (.allocLocal idx 1) [] [x]
+          if h : g ∉ [x] then
+            let (tail,seen) ← go (budget-1) (i+1) ((T.drop []).set x (slot id)) g d
+            return (.alloc step h tail,i::seen)
+          else reject i "shadowed gas at allocation"
+        if let some id := pending p decl then
+          let [x] := actual | reject i "slot disposal arguments"
+          let ⟨step⟩ ← OutcomeSteps.step p md i "drop" .drop [x] []
+          if h : T.find? x = some (slot id) ∧ g ∉ [x] then
+            let (tail,seen) ← go (budget-1) (i+1) (T.drop [x]) g d
+            return (.discard step h.1 h.2 tail,i::seen)
+          else reject i "wrong uninitialized tuple"
+        if let .storeLocal := op then
+          let some [ty] := decl.args.mapM typeArg | reject i "store type"
+          let some id := Automatic.fieldLocal p ty | reject i "unknown uninitialized tuple"
+          let [x,y] := actual | reject i "store arguments"
+          let [⟨none,[z]⟩] := targets | reject i "store outputs"
+          unless Automatic.fresh (T.drop [x,y]) [z] do reject i "store shadowing"
+          let ⟨step⟩ ← OutcomeSteps.step p md i "store_local" .storeLocal [x,y] [z]
+          let t := Ty.mk (some ty) [.field]
+          if h : T.find? x = some (slot id) ∧ T.find? y = some t ∧ g ∉ [x,y] ∧ g ∉ [z] then
+            let (tail,seen) ← go (budget-1) (i+1) ((T.drop [x,y]).set z t) g d
+            return (.initialize step h.1 h.2.1 rfl rfl h.2.2.1 h.2.2.2 tail,i::seen)
+          else reject i "slot or value mismatch"
         if let .withdrawGas k := op then
           let [r,_] := actual | reject i "withdrawal arguments"
           let [⟨none,[a,b]⟩,⟨some j,[u,v]⟩] := targets | reject i "withdrawal arms"
@@ -174,11 +219,17 @@ private def visit (p : Sierra) (md : Meta) (l : Layout) (s : Signature)
         let advance {sem : ExecSem} (rule : Rule sem)
             (step : strictMeaning p md i = some (.invoke sem actual (branchTargets i targets))) :
             Except String (Refine.Charged.Network.Flow (strictMeaning p md) l.book s i T g d × List Nat) := do
-          if h : T.get actual = some rule.inputs ∧ g ∉ actual then
+          if h : T.get actual = some rule.inputs ∧ g ∉ actual ∧ rule.inputs.all readable then
             let (tail,seen) ← branches go i (budget-1) (T.drop actual) g d
               (branchTargets i targets) rule.outputs
-            return (.invoke step rule h.1 h.2 tail,i::seen)
+            return (.invoke step rule h.1 h.2.1 h.2.2 tail,i::seen)
           else reject i s!"incorrect inputs or gas use for {decl.generic}"
+        if let .finalizeLocals k := op then
+          unless decl.generic == "finalize_locals" && decl.args.isEmpty &&
+              (i == s.entry+1 || i == s.entry+2) do reject i "finalization"
+          if h : op = .finalizeLocals k ∧ deferredAt p md i = none then
+            return ← advance TypedFlow.skip (by rw [h.1] at src; exact Automatic.ordinary src h.2 (by simp))
+          else reject i "deferred local finalization"
         if decl.generic == "enable_ap_tracking" then
           unless decl.args.isEmpty do reject i "tracking arguments"
           if h : op = .passthrough ∧ deferredAt p md i = none then

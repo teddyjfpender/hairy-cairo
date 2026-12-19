@@ -36,6 +36,8 @@ structure Body where
   last : Nat
   /-- Every possible range-dependent entry in the interval. -/
   accesses : List Access
+  /-- Earlier returns on other arms. No executed state can occupy these PCs. -/
+  skipped : List Nat
 
 /-- Use the exact operand and displacement from the kernel, with no
 exemption for a site sharing a PC with an empty instruction sequence. -/
@@ -48,7 +50,7 @@ def Body.covers (b : Body) (pc : Nat) (c : Compiled) : Bool :=
 
 /-- Every covered entry lies at the predicted register state when reached. -/
 def Body.position (b : Body) (s : Registers) : Bool :=
-  b.accesses.all fun a => decide (a.state.pc = s.pc → a.state = s)
+  !b.skipped.contains s.pc && b.accesses.all fun a => decide (a.state.pc = s.pc → a.state = s)
 
 /-- All instruction boundaries inside the body and below the range area. -/
 def Body.live (b : Body) (endAp : Nat) (s : Registers) : Prop :=
@@ -62,7 +64,7 @@ instance (b : Body) (endAp : Nat) (s : Registers) : Decidable (b.live endAp s) :
 for every annotated statement in the closed interval through RET. -/
 def Body.ready (b : Body) (A : Annot) : Bool :=
   b.last ≤ A.pcOf A.n && Automatic.atReturn A b.last &&
-    (List.range b.last).all (fun pc => pc < 1 + b.entry || !(Automatic.atReturn A pc)) &&
+    (List.range b.last).all (fun pc => pc < 1 + b.entry || b.skipped.contains pc || !(Automatic.atReturn A pc)) &&
     (List.range A.n).all fun i =>
       let pc := 1 + A.pcOf i
       if 1 + b.entry ≤ pc ∧ pc ≤ b.last then (A.comp i).all (b.covers pc) else true
@@ -154,6 +156,7 @@ private theorem rangeAt {u : Registers} {c : Compiled} (x : Trace b args vs imag
   intro cell k base p hp
   simp only [Body.covers,base,List.any_eq_true,decide_eq_true_eq] at selected
   obtain ⟨a,ha,pc,rfl,rfl,uses⟩ := selected
+  have position := (Bool.and_eq_true_iff.mp position).2
   have atEntry := (of_decide_eq_true (List.all_eq_true.mp position a ha)) pc
   rw [← atEntry] at hp
   obtain ⟨_,_,_,ptr,valid⟩ := x.bounds a ha
@@ -168,10 +171,14 @@ theorem Trace.safe {A : Annot} (x : Trace b args vs image steps stop) (ok : b.re
   have ret : A.RetPc 1 stop.pc := x.endAt.1.symm ▸ (Automatic.atReturn_iff _ _).mp atRet
   refine ⟨RunS.mono ?_ x.path,ret,x.endAt.2.1,?_⟩
   · intro u hu
-    obtain ⟨lo,hi,_⟩ := hu
+    obtain ⟨lo,hi,_,atPC⟩ := hu
+    have skip := (Bool.and_eq_true_iff.mp atPC).1
     have own := List.all_eq_true.mp before u.pc (List.mem_range.mpr hi)
     simp only [Bool.or_eq_true,decide_eq_true_eq] at own
-    have no := own.resolve_left (Nat.not_lt_of_le lo)
+    have no := own.resolve_left (fun h => by
+      rcases h with early | excluded
+      · exact Nat.not_lt_of_le lo early
+      · rw [excluded] at skip; contradiction)
     refine ⟨.inl ⟨by omega,by omega⟩,fun h => ?_⟩
     simp [(Automatic.atReturn_iff _ _).mpr h.1] at no
   intro i u run

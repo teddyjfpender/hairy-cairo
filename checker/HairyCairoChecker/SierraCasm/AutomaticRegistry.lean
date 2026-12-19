@@ -374,6 +374,16 @@ private def constType (p : Sierra) (d : Decl) (values : List Int) : Option Ty :=
 /-- Unique nominal guarantee accepted by the four-word verifier. -/
 def wordToken (p : Sierra) := uniqueType p "BoundedIntGuarantee" valueArg [0, 2^32 - 1]
 
+/-- The single nominal tuple presently supported as a one-cell local.
+This does not give uninitialized storage an ordinary argument domain. -/
+def fieldLocal (p : Sierra) (id : Nat) : Option Nat := do
+  let field ← uniqueType p "felt252" typeArg []
+  let t ← p.types.lookup id
+  guard (userId t == some
+    [1380714691,777545161,640624565,3564344830,2506258596,2515665124,462026948,49159723] &&
+    members t "Struct" == some [field] && domain p id == some (.mk (some id) [.field]))
+  uniqueType p "Uninitialized" typeArg [id]
+
 /-- Infer storage, drop, copy and size from semantic domains and result layouts.
 Linear tokens stay linear inside aggregates. Const is a type-level value. -/
 def properties (p : Sierra) (n : Nat) : Option (List Bool) := do
@@ -381,6 +391,10 @@ def properties (p : Sierra) (n : Nat) : Option (List Bool) := do
   if d.generic == "Const" then
     discard <| constant p n
     return [false,false,false,false]
+  if d.generic == "Uninitialized" then
+    let [id] ← d.args.mapM typeArg | none
+    guard (fieldLocal p id == some n)
+    return [false,true,false,false]
   if let some t := domain p n then return [true, unrestricted t, unrestricted t, t.cells.isEmpty]
   if wordToken p == some n || productToken p == some n then return [true, false, false, false]
   -- These declarations describe the ABI without admitting any array values.

@@ -673,19 +673,19 @@ entry, changed result group or misplaced return fails the whole batch.
 
 The [coverage gate](../../tools/entry_coverage.py) replays both producers
 separately and pins each `hc-check/entry-runs/v1` receipt, including
-the exact batch digest. Preflight recomputes this ledger. The nine
+the exact batch digest. Preflight recomputes this ledger. The ten
 source proofs supply `EntryRuns.Covered` via `Complete.executions`
 directly from their source executions. Their rows stay separate from
 the finite samples. Counts below separate both releases.
 
 | Route | All-source-input entries | Additional sampled entries | Sampled calls | Sampled steps including RET |
 | --- | ---: | ---: | ---: | ---: |
-| 2.19.6 reference | 19 | 105 | 217 | 11,402 |
-| 2.19.6 native | 19 | 107 | 222 | 12,394 |
-| 2.22.0 reference | 19 | 105 | 217 | 11,424 |
-| 2.22.0 native | 19 | 107 | 222 | 12,416 |
+| 2.19.6 reference | 23 | 101 | 209 | 11,245 |
+| 2.19.6 native | 23 | 103 | 214 | 12,237 |
+| 2.22.0 reference | 23 | 101 | 209 | 11,267 |
+| 2.22.0 native | 23 | 103 | 214 | 12,259 |
 
-The 20 sampled programs on each route have all-input **Sierra** proofs.
+The 19 sampled programs on each route have all-input **Sierra** proofs.
 Their sampled machine runs establish existence on those inputs. They
 leave general machine progress, source preservation, and fresh allocation
 in an arbitrary surrounding heap open. The new receipt has
@@ -790,11 +790,18 @@ callee's reserve must be strictly smaller than the caller's entry gas
 plus its reserve. The induction proves that evaluation never uses the
 zero-rank fallback. A checked continuation handles the returned gas,
 ordinary result or propagated panic, including across mutual calls.
-This policy covers `closures`, `loop_break`, `loop_sum` and
-`mutual_recursion`.
+This policy covers `closures`, `loop_break`, `loop_sum`,
+`mutual_recursion` and `recursion_fib`.
 
-On each release these seven additional programs cover 57 functions,
-1,544 reference statements and 1,530 native statements. The
+For `recursion_fib`, a one-cell uninitialized tuple may contain any
+field element. The [local-slot invariant](../../spec/HairyCairoSpec/Refine/ChargedLocal.lean)
+allows arbitrary differences in the hidden cell. Allocation must be
+correct for every residue, including across recursive calls. A program
+can initialize the cell or discard it. Reading its previous contents
+as an ordinary value is outside this policy.
+
+On each release these eight additional programs cover 62 functions,
+1,700 reference statements and 1,686 native statements. The
 [installed checks](../../tools/funded_coverage.py) verify all 100
 decisions on both routes, reconstruct each limit against the true
 declaration order and pin all artifact bindings. The [execution
@@ -803,6 +810,12 @@ driver](../../tools/check_charged.lean) checks 66 admissible calls,
 programs per release and route. Six additional boundary executions
 per configuration remain excluded. Every assignment and exclusion
 is bound to the [separate run ledger](../../tools/charged_runs.py).
+The [recursive executions](../../tools/charged_network.py) add 82 calls,
+1,852 instructions and 55 allocations at the 42 entries of the other
+five programs. The native `closures` uses 239 statements and a different
+argument order. Its reference uses 253 statements. Each has its own
+binding. The gate checks execution at every declared function, including
+out-of-gas paths, without requiring every `main` example to succeed.
 The release gate continues to count the 29 unrestricted programs
 separately. It cannot discharge any source or unrestricted obligation
 with a funded receipt.

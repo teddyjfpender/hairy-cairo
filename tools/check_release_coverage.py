@@ -97,8 +97,10 @@ def gaps(coverage, catalog, evidence, checker, rules):
         auto.ensure(auto.semantic.encoded(profile["summary"]["entry_runs"]) == auto.semantic.encoded(executions),
                     f"{version}: execution summary differs from checked routes")
         funded = auto.funded_coverage.review(version, base, rows, True)
+        auto.check_funded_policy()
         charged = auto.charged_runs.review(version, rows, True)
-        for key, checked in [("funded", funded), ("charged_executions", charged)]:
+        network = auto.charged_network.review(version, rows, True)
+        for key, checked in [("funded", funded), ("charged_executions", charged), ("network_executions", network)]:
             auto.ensure(auto.semantic.encoded(profile["summary"].get(key)) == auto.semantic.encoded(checked),
                         f"{version}: {key} summary differs from checked routes")
         for row in rows:

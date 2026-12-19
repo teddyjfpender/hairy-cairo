@@ -147,6 +147,15 @@ class TestAutomaticCoverage(TestCase):
             with self.assertRaisesRegex(ValueError, "source proof obligations"):
                 coverage.check_source_sites(case, {"obligations": changed})
 
+    def test_address_cast_and_projection_scopes(self):
+        sites = [[0, "range_check"], [11, "range_check"]]
+        coverage.check_source_sites("sn_addresses", {"obligations": sites})
+        coverage.check_source_scopes("sn_addresses", {"range_check": 2})
+        for wrong in [sites[::-1], [[2, "range_check"], [13, "range_check"]],
+                      [[0, "range_check"], [0, "range_check"]]]:
+            with self.assertRaisesRegex(ValueError, "source proof obligations"):
+                coverage.check_source_sites("sn_addresses", {"obligations": wrong})
+
     def test_three_conversions_in_order(self):
         sites = [[i, "range_check"] for i in (1, 13, 25)]
         coverage.check_source_sites("conversions", {"obligations": sites})
@@ -334,7 +343,7 @@ class TestAutomaticCoverage(TestCase):
             coverage.check_gas_observations(program, report)
 
     def test_closed_and_open_scalar_calls(self):
-        for case in ("ap_revocation", "int_consts", "conversions"):
+        for case in ("ap_revocation", "int_consts", "conversions", "sn_addresses"):
             program = json.loads((coverage.LEGACY / case / "program.sierra.json").read_bytes())
             calls = coverage.SOURCE_CALLS[case]
             proof = dict(every_invocation=True, direct_calls=calls)
@@ -366,9 +375,34 @@ class TestAutomaticCoverage(TestCase):
             with self.subTest(scopes=bad), self.assertRaisesRegex(ValueError, "proof scopes"):
                 coverage.check_source_scopes(case, bad)
         for other in ["boolean_ops", "bounded_nonzero", "felt_arith", "legacy_constants",
-                      "ap_revocation", "int_consts", "gas_balance", "conversions", "unknown"]:
+                      "ap_revocation", "int_consts", "gas_balance", "conversions", "sn_addresses", "unknown"]:
             with self.subTest(case=other), self.assertRaisesRegex(ValueError, "proof scopes"):
                 coverage.check_source_scopes(other, scopes)
+
+    def test_address_alternates_are_mandatory_on_each_route(self):
+        case = "sn_addresses"
+        hashes = {key: f"{n:064x}" for n, key in enumerate(
+            ("source", "observation", "sierra", "casm", "certificate", "meta", "costs"))}
+        native = {k: v for k, v in hashes.items() if k != "observation"}
+        native.update(lir="b"*64, lir_certificate="c"*64)
+        for paired in [False, True]:
+            report = dict(format="hc-test/source-addresses/v1", upstream="cairo-lang-2.19.6",
+                          production=False, replays=32, refused=674, sha256=hashes)
+            extra = dict(report, format="hc-test/address-witnesses/v1", replays=9, refused=9)
+            if paired:
+                report["native"] = dict(sha256=native, replays=32, refused=674, detached_lir_refused=2)
+                extra["native"] = dict(report["native"], replays=9, refused=9)
+
+            def check(proof):
+                coverage.verify_source_report(self.version, case, proof, hashes, None, native if paired else None)
+
+            check(dict(report, alternate_witnesses=extra))
+            with self.assertRaisesRegex(ValueError, "proof binding"):
+                check(report)
+            for wrong in [dict(extra, sha256=native), dict(extra, refused=8), dict(extra, replays=8),
+                          dict(extra, production=True), dict(extra, native=report)]:
+                with self.subTest(paired=paired), self.assertRaisesRegex(ValueError, "proof binding"):
+                    check(dict(report, alternate_witnesses=wrong))
 
     def test_complete_replays(self):
         hashes = {key: f"{n:064x}" for n, key in enumerate(

@@ -14,9 +14,10 @@ The entire answer is returned unchanged. -/
 def Flow.forward (hp : P i = some (.call child.entry child.ps (r::g::args) xs))
     (hr : P (i+1) = some (.ret xs)) (names : xs.Nodup) (arity : xs.length = 3)
     (types : T.get (r::g::args) = some child.ins) (token : T.find? g = some (scalar .gas))
-    (member : child ∈ book) (same : child.id = s.id ∧ child.data = s.data)
+    (read : child.ins.all readable) (member : child ∈ book) (same : child.id = s.id ∧ child.data = s.data)
     (strict : d + child.room < s.room) : Flow P book s i T g d where
   run call V := call child ((V.get (r::g::args)).getD [])
+  blind := by intro call V W sameValues; rw [sameValues.get types read]
   valid := by
     intro n call prev start V state cap
     obtain ⟨vs,hv,ok,live⟩ := state.call (child := child) types token
@@ -35,6 +36,9 @@ def Flow.panic {entry maker : Nat} {word : Int}
     (budget : d ≤ s.room) : Flow P book s i T g d where
   run _ V := ⟨part ((V.find? r).getD []) 0,part ((V.find? g).getD []) 0,
     .failure none (s.data.cells.length-2)⟩
+  blind := by
+    intro call V W same
+    rw [same hr rfl,same hg rfl]
   valid := by
     intro _ _ _ _ _ state _
     exact (Charged.Flow.panic hp payload wrap hr hg budget).valid state
@@ -79,7 +83,7 @@ its saved values and rewraps the same error. -/
 def Flow.project {a b good bad : Nat}
     (hp : P i = some (.call child.entry child.ps (r::g::args) [a,b,x]))
     (types : T.get (r::g::args) = some child.ins) (token : T.find? g = some (scalar .gas))
-    (member : child ∈ book) (strict : d + child.room < s.room)
+    (read : child.ins.all readable) (member : child ∈ book) (strict : d + child.room < s.room)
     (flat : child.data.flat) (names : a ≠ b ∧ a ≠ x ∧ b ≠ x ∧ b ≠ good)
     (test : ResultMatch P (i+1) x good j bad child.data.cells.length)
     (failure : Failure P j (after T (r::g::args) a b x (scalar .rc) (scalar .gas)) a b bad
@@ -95,6 +99,14 @@ def Flow.project {a b good bad : Nat}
       success.run call ((after V (r::g::args) a b x [o.rc] [o.gas]).set good
         (raw.tail.drop (2-child.data.cells.length)))
     | _ => ⟨o.rc,o.gas,.failure none (s.data.cells.length-2)⟩
+  blind := by
+    intro call V W same
+    rw [same.get types read]
+    dsimp only
+    split
+    · exact success.blind call (Agree.set (Agree.drop (Agree.set (Agree.set
+        (same.drop _) _ _ _) _ _ _) _) _ _ _)
+    · rfl
   valid := by
     intro n call prev start V state cap
     obtain ⟨vs,hv,ok,live⟩ := state.call (child := child) types token

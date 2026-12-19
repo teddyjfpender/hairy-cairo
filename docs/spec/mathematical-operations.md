@@ -2,7 +2,7 @@
 
 The [coverage report](mathematical-operations-coverage.json) records the
 versioned rules, witnesses and remaining gaps for the pinned
-[Cairo 2.22.0 catalog](../../libfuncs/index.json). **144 of the 288 generic Sierra IDs**
+[Cairo 2.22.0 catalog](../../libfuncs/index.json). **145 of the 288 generic Sierra IDs**
 have at least one specialization with an exact Sierra result or result
 family, conditional CASM soundness and a constructive execution proof for
 the standalone CASM fragment. Each ID appears once across the four
@@ -10,14 +10,14 @@ disjoint groups below.
 
 | Evidence in this version | IDs |
 | --- | ---: |
-| Exact result or family, conditional CASM soundness and a standalone VM witness | 144 |
+| Exact result or family, conditional CASM soundness and a standalone VM witness | 145 |
 | Exact result or family and conditional CASM soundness, VM existence open | 0 |
-| Local families without this mathematical bridge | 141 |
+| Local families without this mathematical bridge | 140 |
 | Whole-program calls outside this operation model | 3 |
 
 An ID counts once even when several widths use one implementation.
 Coverage of one declaration leaves other specializations open. The
-144 IDs outside these rules can have other proofs, including existing
+143 IDs outside these rules can have other proofs, including existing
 CASM refinement theorems. The catalog determines the denominator only.
 The version and counts above apply to the pinned 2.22.0 catalog. A corpus
 case from a different release does not establish coverage of that release.
@@ -68,8 +68,8 @@ invocations and the declarations they reference before changing these pins.
 
 | Profile | Reference invocations covered across 100 programs | Native invocations covered across 100 programs |
 | --- | ---: | ---: |
-| 2.19.6 | 18,196 of 25,086 | 18,637 of 25,540 |
-| 2.22.0 | 18,094 of 24,915 | 18,575 of 25,397 |
+| 2.19.6 | 21,133 of 25,086 | 21,587 of 25,540 |
+| 2.22.0 | 21,024 of 24,915 | 21,522 of 25,397 |
 
 An invocation counts once per static Sierra statement. Returns are
 excluded. The denominator includes control flow, storage operations and
@@ -78,8 +78,8 @@ when its whole result family is proved. Settlement of its output tokens
 requires separate evidence from the program that consumes them.
 
 The separate [whole-program theorem](18-independent-assurance.md#complete-invocation-coverage)
-covers all 250 sites in the nine paired programs for each producer and
-release. Its 14 additional proofs use the actual nested calls and
+covers all 307 sites in the ten paired programs for each producer and
+release. Its 20 additional proofs use the actual nested calls and
 returns. They count only in the source receipt. A `function_call`
 elsewhere needs its own proof in context.
 
@@ -364,6 +364,39 @@ targets at zero and the address boundary, forged certificates and full
 instruction decoding. The report checks 439 jumps on 2.19.6 and 414 on
 2.22.0.
 
+## Composite values and snapshots
+
+The [mathematical model](../../spec/HairyCairoSpec/Math/Composite.lean)
+records each nominal type ID, its width and the ordered cells it carries.
+It covers stores, moves, copies, drops, product assembly and projection,
+explicit snapshot views and unboxed constructors with 1 through 127 arms.
+The constructor sets the selector, right-aligns the payload and zeros
+the padding. A move preserves all cells, including existing padding.
+`hc-math/snapshot/v1` requires both the unchanged original and its
+correct read-only view. A view alone conveys no heap ownership.
+
+The [layout check](../../checker/HairyCairoChecker/Math/CompositeShape.lean)
+recomputes member widths, copyability and zero size. All nodes must
+agree with the declaration and explicit storage and drop flags. A box
+and an array have opaque one-cell and two-cell descriptors respectively.
+The [source check](../../checker/HairyCairoChecker/Math/CompositeSource.lean)
+traces the actual incoming slots through every predecessor, including
+joins. Its proof stops at a matching parameter or a checked producer
+signature. A producer's behavior still needs its own proof.
+
+The [bridge](../../spec/HairyCairoSpec/Refine/MathComposite.lean)
+proves the grouped Sierra result, all exit effects for the actual
+compiled fragment under its setting, and a standalone execution on
+a canonical frame. [`packet_at`](../../checker/HairyCairoChecker/Math/Coverage.lean)
+recovers the receipt, position and derivation used to award coverage.
+The [controls](../../tools/check_composite.lean) check 453 reference and
+456 native sites in six programs per release. They also change nominal
+inputs without changing the physical layout. Across all 100 programs
+these rules add 2,937 reference and 2,950 native sites for 2.19.6 and
+2,930 reference and 2,947 native sites for 2.22.0. The new
+`snapshot_take` rule covers 91 of 109 reference and 94 of 107 native
+sites on each release. Heap validity, contents and allocation stay open.
+
 ## Moving, copying and discarding values
 
 [Structural.lean](../../spec/HairyCairoSpec/Math/Structural.lean) specifies
@@ -383,16 +416,17 @@ proves the reference effects for arbitrary valid inputs and a concrete
 FP-relative execution with zero steps. The
 [controls](../../tools/check_structural_math.lean) check signed endpoints,
 a nonzero high limb, zero-width products, changes to nominal IDs and
-forged token permissions. In the two reference profiles, this version
-admits 3,376 of 4,447 sites and 3,380 of 4,451 sites respectively.
+forged token permissions. Including the [composite rules](#composite-values-and-snapshots),
+the two reference profiles admit 3,867 of 4,447 sites and 3,871 of
+4,451 sites respectively.
 
 [Movement.lean](../../checker/HairyCairoChecker/Math/Movement.lean)
 separately proves the raw single-cell cases of all three operations and
 `store_temp` for every field residue. Its
 [independent specification](../../spec/HairyCairoSpec/Math/Movement.lean)
 and FP-relative witnesses remain checked under `hc-math/move/v1`.
-Each invocation must pass the whole-value rule above or the
-[typed storage rule](#stack-materialization), including at width one.
+Each invocation needs a whole-value, [composite](#composite-values-and-snapshots)
+or [storage](#stack-materialization) proof, including at width one.
 The single-cell proofs add no second count and provide no fallback.
 
 ## Unsigned arithmetic laws
@@ -660,8 +694,9 @@ result remains excluded from ordinary input and structural permissions.
 
 [The result controls](../../tools/check_store_result.lean) include the
 store at statement 20 of `felt_arith`. Each release gains 146 invocations
-across 21 declarations. In total, 5,679 of 7,931 stores qualify on 2.19.6
-and 5,676 of 7,870 on 2.22.0.
+across 21 declarations. Counting all admitted storage rules,
+7,525 of 7,931 reference stores qualify on 2.19.6 and 7,496 of 7,870
+on 2.22.0.
 
 ## Ordered products
 
@@ -679,10 +714,11 @@ proves reference order and exact results for every admissible exit and
 constructs a zero-step stack execution with no writes or register changes.
 The [controls](../../tools/check_struct_math.lean) include reordered fields,
 forged permissions, missing empty results and malformed products.
-Construction and deconstruction cover 853 and 276 sites on 2.19.6, then
-850 and 268 on 2.22.0. The `struct_snapshot_deconstruct` specialization
-requires a copyable product whose fields act as their own snapshots.
-All six pinned invocations per release involve arrays and remain open.
+Including the composite rules, construction and deconstruction cover
+1,270 and 443 reference sites on 2.19.6, then 1,266 and 435 on 2.22.0.
+A copyable product may use its own fields as snapshots. The composite
+rule can also check explicit snapshot views. Five of six reference
+`struct_snapshot_deconstruct` sites qualify on both releases.
 The positive snapshot witness is a constructed example.
 
 ## Type-level constants
@@ -744,8 +780,9 @@ It cannot authorize a match, the error constructor or an array operand.
 proves exact exit effects and constructs an encoded run for each legal
 input. Construction is deferred and matching executes one instruction.
 [The tests](../../tools/check_enumeration_math.lean) check both encodings,
-padding, selector and type substitutions. The pinned reports cover 469
-constructors on 2.19.6 and 468 on 2.22.0, plus 111 matches on each release.
+padding, selector and type substitutions. Including general composite
+constructors, the reference reports cover 1,096 constructors on 2.19.6
+and 1,093 on 2.22.0, plus 111 matches on each release.
 Boxed, snapshot and multiway matches remain open.
 
 ## What the checker establishes

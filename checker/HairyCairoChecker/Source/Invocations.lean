@@ -18,7 +18,7 @@ open HairyCairoSpec HairyCairoSpec.Source HairyCairoChecker.V1
 open ProgramProof Metered
 
 /-- Source entry and source operands at a single call. The only permitted
-relocation is the range pointer at nested word splits. -/
+relocation is the range pointer at validated nested range uses. -/
 structure Site (k : Kind) where
   /-- Original Sierra statement. -/
   index : Nat
@@ -38,10 +38,12 @@ def parent : (k : Kind) → k.Input
   | .integers => ScalarPrograms.Integers.Input.main
   | .gas => (0 : HairyCairoSpec.Source.GasBalance.Input)
   | .conversions => HairyCairoSpec.Source.Conversions.Input.caller
+  | .addresses => HairyCairoSpec.Source.Addresses.Input.caller
 
 /-- Child inputs chosen by the source program. The bounded value 17 has
 index 16 in [1,42]. The signed values 0, -3 and 4 have indices 5, 2 and
-9 in [-5,5]. The second split starts after all eight checks of the first. -/
+9 in [-5,5]. The second split starts after all eight checks of the first.
+Address calls consume three cells each starting at the parent cursor. -/
 def plan : (k : Kind) → List (Site k)
   | .field => [⟨26, CompiledField.Case.mix 1234567 89, 0⟩]
   | .boolean => [⟨20, some (false,true), 0⟩, ⟨24, some (true,true), 0⟩]
@@ -60,6 +62,13 @@ def plan : (k : Kind) → List (Site k)
   | .gas => []
   | .conversions =>
     [⟨44, HairyCairoSpec.Source.Conversions.Input.helper HairyCairoSpec.Source.Conversions.sample, 0⟩]
+  | .addresses =>
+    let first := 179 - 118
+    let raw := HairyCairoSpec.Source.Addresses.raw
+    let cast := HairyCairoSpec.Source.Addresses.Input.cast
+    [⟨33,cast .address (raw 0x123),first⟩,⟨37,cast .address (raw (-1)),first+3⟩,
+     ⟨41,cast .address (raw (2^251)),first+6⟩,⟨45,cast .hash (raw 0x456),first+9⟩,
+     ⟨49,cast .hash (raw (-5)),first+12⟩,⟨50,HairyCairoSpec.Source.Addresses.Input.consts,0⟩]
 
 /-- The caller's observable range pointer is translated at both boundaries.
 The content and grouping of every ordinary cell are preserved. -/
@@ -108,20 +117,38 @@ theorem conversion_position (v : Upstream) :
           HairyCairoSpec.Source.Conversions.sample).cells.map Felt.ofNat'])] := by
   rfl
 
-/-- Relative movement is admitted only on range-check inputs. -/
+/-- The sixth child is nullary and uses no range cells. The other
+five consume disjoint triples of cells and cover both exit arms. -/
+theorem address_positions (v : Upstream) :
+    (plan .addresses).map (fun e => (e.index, e.args v, e.outs v)) =
+    [(33, [[179],[0x123]], [[182],[0x123]]),
+     (37, [[182],[Felt.ofInt (-1)]], [[185],[1]]),
+     (41, [[185],[Felt.ofNat' (2^251)]], [[188],[1]]),
+     (45, [[188],[0x456]], [[191],[0x456]]),
+     (49, [[191],[Felt.ofInt (-5)]], [[194],[2]]),
+     (50, [], [[0xabc + 0xdef]])] := by
+  rfl
+
+/-- Relative movement is admitted only on these exact range-check
+inputs. Every index is pinned to its own displacement. -/
 theorem move_only {k : Kind} (e : Site k) (declared : e ∈ plan k)
-    (changed : e.shift ≠ 0) : k = .guarantees ∧ (e.index = 20 ∨ e.index = 23) := by
+    (changed : e.shift ≠ 0) :
+    (k = .guarantees ∧ (e.index,e.shift) ∈ [(20,36),(23,44)]) ∨
+    (k = .addresses ∧ (e.index,e.shift) ∈ [(33,61),(37,64),(41,67),(45,70),(49,73)]) := by
   cases k <;> simp [plan] at declared ⊢
   · subst e; exact False.elim (changed rfl)
   · rcases declared with rfl | rfl <;> exact False.elim (changed rfl)
   · subst e; exact False.elim (changed rfl)
   · rcases declared with rfl | rfl | rfl | rfl | rfl
-    · exact .inl rfl
-    · exact .inr rfl
+    · decide
+    · decide
     all_goals exact False.elim (changed rfl)
   · subst e; exact False.elim (changed rfl)
   · rcases declared with rfl | rfl | rfl <;> exact False.elim (changed rfl)
   · subst e; exact False.elim (changed rfl)
+
+  · rcases declared with rfl | rfl | rfl | rfl | rfl | rfl
+    all_goals first | exact False.elim (changed rfl) | decide
 
 /-- Original Sierra call declarations, including unsupported call families. -/
 def callsAt (p : V1.Sierra) (i : Nat) : Bool :=

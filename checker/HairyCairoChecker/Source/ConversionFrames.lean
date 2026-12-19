@@ -129,7 +129,7 @@ def hints : List (Nat × List String) :=
 /-- The three checked uses, including the AP-joined operand in the second two. -/
 def body : RangeTrace.Body :=
   ⟨words,0,78,[⟨⟨1,114,114⟩,⟨.fp,-4⟩,0,1,147⟩,
-    ⟨⟨24,119,114⟩,⟨.ap,-3⟩,0,1,148⟩,⟨⟨47,124,114⟩,⟨.ap,-3⟩,0,1,149⟩]⟩
+    ⟨⟨24,119,114⟩,⟨.ap,-3⟩,0,1,148⟩,⟨⟨47,124,114⟩,⟨.ap,-3⟩,0,1,149⟩],[]⟩
 
 /-- Exact frame immediately before the helper return. -/
 def final : Registers := ⟨78,137,114⟩

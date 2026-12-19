@@ -108,8 +108,46 @@ ADDRESS = MATH.with_name("Address.lean")
 ADDRESS_BRIDGE = BRIDGE.with_name("MathAddress.lean")
 ADDRESS_CHECK = CHECK.with_name("Address.lean")
 
+PACKET = MATH.with_name("Composite.lean")
+PACKET_BRIDGE = BRIDGE.with_name("MathComposite.lean")
+PACKET_SHAPE = CHECK.with_name("CompositeShape.lean")
+PACKET_EDGES = CHECK.with_name("CompositeEdges.lean")
+PACKET_SOURCE = CHECK.with_name("CompositeSource.lean")
+PACKET_CHECK = CHECK.with_name("Composite.lean")
+
 # Each row names the obligation whose proof must fail, and the single edit.
 MUTATIONS = [
+    (PACKET, "signedSelector", "else 2 * (count - index) - 1", "else 2 * (count - index) - 2"),
+    (PACKET, "signedSelector", "if count ≤ 2 then index", "if count < 2 then index"),
+    (PACKET, "Variant.recover", "List.replicate v.padding (embed 0) ++ payload",
+     "payload ++ List.replicate v.padding (embed 0)"),
+    (PACKET, "injected", "v.padding (embed 0)", "v.padding (embed 1)"),
+    (PACKET, "nominal", "(s.1,cells),(view,cells)", "(s.1,cells),(s.1,cells)"),
+    (PACKET, "nominal", ":= v.capacity - v.member.2", ":= v.capacity - v.member.2 + 1"),
+    (PACKET, "Rule.read_iff", "if id = l.id then cut", "if id ≠ l.id then cut"),
+    (PACKET, "agree", "ms, cells, cells.length, cells.length", "ms, cells.reverse, cells.length, cells.length"),
+    (PACKET_BRIDGE, "agree", "=> storeTempImpl", "=> renameImpl"),
+    (PACKET_BRIDGE, "agree", "=> dupImpl", "=> dropImpl"),
+    (PACKET_BRIDGE, "injected", "=> enumInitImpl (selector v.count v.index) v.padding",
+     "=> enumInitImpl (selector v.count v.index) (v.padding + 1)"),
+    (PACKET_BRIDGE, "agree", "mem (s.ap + i) = some e.writes[i]", "mem (s.ap + i + 1) = some e.writes[i]"),
+    (PACKET_SHAPE, "flags", "p.declared.lookup n == some [true,true,copy,width == 0]",
+     "p.declared.lookup n == some [true,true,true,width == 0]"),
+    (PACKET_SHAPE, "sem_eq", ".snapshot .. => .dup", ".snapshot .. => .drop"),
+    (PACKET_SHAPE, "build_eq", ".enumInit (selector v.count v.index) v.padding",
+     ".enumInit (selector v.count v.index) (v.padding + 1)"),
+    (PACKET_EDGES, "included", "List.range bs.length", "List.range 1"),
+    (PACKET_EDGES, "included", "return (b.target.getD (i+1)", "return (b.target.getD (i+2)"),
+    (PACKET_SOURCE, "producer_slot", "br.refsOut[pos]? == some ref", "br.refsOut[0]? == some ref"),
+    (PACKET_SOURCE, "producer_slot", "types[pos]? == some a.2", "types[pos]? == some a.1"),
+    (PACKET_SOURCE, "producer_slot", "let types ← k.outputs[e.number]?", "let types ← k.outputs[0]?"),
+    (PACKET_SOURCE, "producer_slot", "if k.transport then prior else []", "if k.transport then [] else prior"),
+    (PACKET_SOURCE, "origin", "prev.all fun e =>", "prev.any fun e =>"),
+    (PACKET_SOURCE, "origin", "then entry u i a && prev.isEmpty", "then entry u i a"),
+    (PACKET_CHECK, "actual", "(impl q.rule).build 0 q.inputs = some c",
+     "(impl q.rule).build 0 q.outputs = some c"),
+    (LOCAL_REPORT, "packet_at", "compAt p c t m checked.val.envs i = some q.compiled",
+     "compAt p c t m checked.val.envs (i+1) = some q.compiled"),
     (CURSOR_SIGNATURE, "call_positions", "f.rets.count ty == 1", "f.rets.count ty == 2"),
     (CURSOR_SIGNATURE, "call_positions", "ins.idxOf ty,f.rets.idxOf ty", "ins.idxOf ty,ins.idxOf ty"),
     (CURSOR_SIGNATURE, "call_positions", "ins.count ty == 1", "ins.count ty == 0"),
@@ -839,12 +877,16 @@ def main():
     for path in (MATH, SIGNED, FIELD, BOOLEAN, BOUNDED, ARITH, MOVEMENT, STORE, STRUCT, STRUCTURAL, SCALAR, PAIR, ENUM, ALIGN, JUMP, WORD, TRACKING, FRAME, ARRAY, LOCAL_MODEL, LOCAL_BOX, REDEPOSIT, GAS_READ, NARROWING, ADDRESS):
         if not prelude or dependencies(files[path]) != prelude:
             raise ValueError(f"{path} gained a dependency, review its independence")
+    packet_imports = "".join(f"import HairyCairoSpec.Math.{name}\n"
+                             for name in ("Store", "Struct", "Structural"))
+    if dependencies(files[PACKET]) != dependencies(packet_imports):
+        raise ValueError("packet transport must use only independent physical specifications")
     if dependencies(files[CURSOR]) != dependencies("import HairyCairoSpec.Math.Store\n"):
         raise ValueError("cursor materialization must use only the independent stack specification")
     cast_imports = "import HairyCairoSpec.Math.ScalarConstant\nimport HairyCairoSpec.Math.PairConstant\n"
     if dependencies(files[CAST]) != dependencies(cast_imports):
         raise ValueError("cast arithmetic must use only its two independent numerical specifications")
-    for source, bridge in ((SIGNED, SIGNED_BRIDGE), (FIELD, FIELD_BRIDGE), (BOOLEAN, BOOLEAN_BRIDGE),
+    for source, bridge in ((PACKET, PACKET_BRIDGE), (SIGNED, SIGNED_BRIDGE), (FIELD, FIELD_BRIDGE), (BOOLEAN, BOOLEAN_BRIDGE),
                            (BOUNDED, BOUNDED_BRIDGE), (ARITH, ARITH_BRIDGE), (MOVEMENT, MOVEMENT_CHECK),
                            (STORE, STORE_BRIDGE), (CURSOR, CURSOR_BRIDGE), (STRUCT, STRUCT_BRIDGE), (STRUCTURAL, STRUCTURAL_BRIDGE),
                            (SCALAR, SCALAR_BRIDGE), (PAIR, PAIR_BRIDGE), (CAST, CAST_BRIDGE),

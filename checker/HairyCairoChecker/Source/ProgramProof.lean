@@ -18,9 +18,9 @@ open HairyCairoChecker HairyCairoChecker.V1
 open Lean (Json)
 
 /-- The selected programs have no gas statements. The solver requires one
-cost entry per branch alignment and no extras. Here each change must be zero
-and the actual certificate must agree at the same statement. -/
-def metered (version : Upstream) (p : V1.Sierra) (cert : Cert) (s m k : Json) (digest : String) :
+cost entry per branch alignment and no extras. Each amount must match both
+the independent source policy and the certificate at the same statement. -/
+def aligned (expected : Nat → Nat) (version : Upstream) (p : V1.Sierra) (cert : Cert) (s m k : Json) (digest : String) :
     Except String Meta := do
   certFields s "Sierra" ["version","type_declarations","libfunc_declarations","statements","funcs"]
   unless (← s.getObjValAs? Nat "version") == 1 do throw "Sierra version"
@@ -35,9 +35,14 @@ def metered (version : Upstream) (p : V1.Sierra) (cert : Cert) (s m k : Json) (d
   unless solved.isEmpty && table.usages.isEmpty && table.entries.isEmpty do
     throw "unexpected gas or entry costs"
   for (i, amount) in table.apChanges do
-    unless amount == 0 && (cert.stmts[i]?.map (·.align)) == some amount do
+    unless amount == expected i && (cert.stmts[i]?.map (·.align)) == some amount do
       throw s!"unexpected alignment at {i}"
   return {gas := solved, usages := table.usages}
+
+/-- The default policy rejects every nonzero AP change. -/
+def metered (version : Upstream) (p : V1.Sierra) (cert : Cert) (s m k : Json) (digest : String) :
+    Except String Meta :=
+  aligned (fun _ => 0) version p cert s m k digest
 
 /-- The native route obtains its target version from verified placed LIR.
 An upstream label can never replace this evidence on that route. -/

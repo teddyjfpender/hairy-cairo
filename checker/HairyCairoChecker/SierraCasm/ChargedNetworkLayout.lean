@@ -1,5 +1,6 @@
 import HairyCairoChecker.SierraCasm.Charged
 import HairyCairoSpec.Refine.ChargedNetworkCalls
+import HairyCairoSpec.Refine.ChargedLocalSteps
 import HairyCairoSpec.Refine.ChargedWidths
 
 /-! # Nominal signatures and solved reservations for charged call graphs
@@ -133,8 +134,9 @@ fully accounted entry extents. Each user body is checked separately. -/
 def layout (rates : Pricing p md) : Option Layout := do
   let first :: _ := p.funcs | none
   let main ← p.funcs.find? fun f => f.params.length == 2 && f.rets.length == 3
-  let loop ← p.funcs.find? fun f => (sourceAt p md (f.entry+1)).any fun (op,_,_) =>
-    match op with | .withdrawGas k => k > 0 | _ => false
+  let loop ← p.funcs.find? fun f => [1,3].any fun offset =>
+    (sourceAt p md (f.entry+offset)).any fun (op,_,_) =>
+      match op with | .withdrawGas k => k > 0 | _ => false
   let [rc,gas,res] := first.rets | none
   guard (Automatic.uniqueType p "RangeCheck" typeArg [] == some rc && Automatic.gasId p == some gas)
   let field ← Automatic.uniqueType p "felt252" typeArg []

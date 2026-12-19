@@ -67,13 +67,13 @@ structure Native extends Backend where
   /-- The checked translation is supplied to the preservation theorem. -/
   replay : LirSierra.check lir sierra witness lh sh = .ok tr
 
--- The two zero changes in bounded_guarantees are still mandatory. Replay
--- each change against the cost solver and the independently parsed certificate.
-private def alignmentControls (v : Upstream) (p : V1.Sierra) (cert : Cert)
+-- Check every mandatory alignment against the selected solver. A coordinated
+-- change to the certificate and cost row must also be rejected.
+private def alignmentControls (solve : Solver) (v : Upstream) (p : V1.Sierra) (cert : Cert)
     (s m k : Json) (sh : String) : IO Unit := do
   let rows ← IO.ofExcept (k.getObjValAs? (Array Json) "ap_changes")
   let reject := fun (t : Cert) (ap : Array Json) (expected : String) => do
-    let .error why := metered v p t s m (k.setObjVal! "ap_changes" (.arr ap)) sh
+    let .error why := solve v p t s m (k.setObjVal! "ap_changes" (.arr ap)) sh
       | throw (IO.userError "accepted detached alignment")
     unless why == expected do throw (IO.userError s!"expected {expected}, got {why}")
   for h : j in [:rows.size] do
@@ -83,9 +83,12 @@ private def alignmentControls (v : Upstream) (p : V1.Sierra) (cert : Cert)
     reject cert (rows.eraseIdx j)
       s!"statement {i}: branch_align without an ap change in the cost table"
     reject cert (rows.push row) "OBL-META-SOLVE: duplicate cost key"
-    reject cert (rows.set j (row.setObjVal! "ap_change" (.num 1))) s!"unexpected alignment at {i}"
-    reject {cert with stmts := cert.stmts.set! i {stmt with align := 1}} rows
-      s!"unexpected alignment at {i}"
+    let wrong : Nat := if stmt.align == 0 then 1 else 0
+    let altered := rows.set j (row.setObjVal! "ap_change" (.num wrong))
+    let changed := {cert with stmts := cert.stmts.set! i {stmt with align := wrong}}
+    reject cert altered s!"unexpected alignment at {i}"
+    reject changed rows s!"unexpected alignment at {i}"
+    reject changed altered s!"unexpected alignment at {i}"
 
 private def backend (solve : Solver) (v : Upstream) (bytes : ByteArray) (dir work : System.FilePath)
     (p : V1.Sierra) (s : Json) (sh : String) (extra : List (String × Json)) :
@@ -97,7 +100,7 @@ private def backend (solve : Solver) (v : Upstream) (bytes : ByteArray) (dir wor
   let code ← IO.ofExcept (V1.Casm.parse cj)
   let cert ← IO.ofExcept (V1.Cert.parse tj)
   let md ← IO.ofExcept (solve v p cert s m k sh)
-  alignmentControls v p cert s m k sh
+  alignmentControls solve v p cert s m k sh
   let hashes := Json.mkObj (extra ++ [("source", .str (Sha256.hexDigest bytes)), ("sierra", .str sh),
     ("casm", .str ch), ("certificate", .str th), ("meta", .str mh), ("costs", .str kh)])
   return ⟨⟨code, cert, md, hashes, s, sh, m, k⟩,rfl,rfl⟩

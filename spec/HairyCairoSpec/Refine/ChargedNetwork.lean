@@ -1,4 +1,4 @@
-import HairyCairoSpec.Refine.ChargedCalls
+import HairyCairoSpec.Refine.ChargedLocal
 
 /-! # Mutual recursion with checked entry reserves
 
@@ -41,6 +41,8 @@ structure Flow (P : Nat → Option PStmt) (book : List Signature)
     (s : Signature) (i : Nat) (T : Env Ty) (g : Nat) (d : Int) where
   /-- Exact continuation on the current live arguments. -/
   run : Dispatch → Env Value → Answer
+  /-- Uninitialized contents cannot influence the answer. -/
+  blind : ∀ call {V W}, Agree T V W → run call V = run call W
   /-- The cumulative offset and prepaid amount bound every transfer. -/
   valid : ∀ {n call}, Verified P book n call → ∀ {start V},
     State s start T g d V → start + s.room ≤ n → Correct P s start i V (run call V)

@@ -10,6 +10,8 @@ from unittest.mock import patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import charged_runs as runs  # noqa: E402
+import charged_network as network  # noqa: E402
+import check_automatic_coverage as coverage  # noqa: E402
 import funded_coverage as gate  # noqa: E402
 
 
@@ -100,6 +102,44 @@ class Guarded(unittest.TestCase):
         (self.program/"program.sierra.json").write_bytes(self.raw+b"\n")
         with self.assertRaisesRegex(ValueError, "detached funded"):
             self.check([self.row])
+
+    def test_machine_witnesses_must_cover_every_guarded_entry(self):
+        coverage.check_funded_policy()
+        for module in (network, runs):
+            reduced = dict(module.FLOOR)
+            del reduced[next(iter(reduced))]
+            with patch.object(module, "FLOOR", reduced), self.assertRaisesRegex(ValueError, "execution policy"):
+                coverage.check_funded_policy()
+        with patch.object(network, "FLOOR", {**network.FLOOR, self.name: None}):
+            with self.assertRaisesRegex(ValueError, "execution policy"):
+                coverage.check_funded_policy()
+
+    def test_recursive_proof_must_use_full_wallet(self):
+        limits = self.receipt["limits"]
+        wallets = [r["wallet"] for r in limits]
+        self.receipt["policy"] = "entry-reserve"
+        for row in limits:
+            row["headroom"] = row["wallet"]
+        hashes = {key: self.receipt["backend"][key+"_sha256"]
+                  for key in ("sierra", "casm", "certificate", "meta", "costs")}
+        proof = dict(case=self.name, profile=self.version, entries=6, statements=20, guard=gate.GUARD,
+                     reserve=wallets, sha256=dict(hashes, trials="0"*64), lir=None,
+                     runs=15, steps=125, allocations=9)
+        self.row["network_executions"] = {"reference": proof}
+        with patch.object(network, "PINS", {self.version: {"reference": self.digest(proof)}}), \
+             patch.object(network, "FLOOR", {self.name: None}):
+            def review(row):
+                return network.review(self.version, [row], False)
+            self.assertEqual(review(self.row)["reference"]["entries"], 6)
+            for field, value in (("reserve", wallets[::-1]), ("steps", 124), ("allocations", 10),
+                                 ("entries", 5), ("lir", {}), ("guard", "unrestricted")):
+                changed = deepcopy(self.row)
+                changed["network_executions"]["reference"][field] = value
+                with self.subTest(field=field), self.assertRaises(ValueError):
+                    review(changed)
+            limits[-1]["headroom"] -= 1
+            with self.assertRaisesRegex(ValueError, "headroom"):
+                review(self.row)
 
     def test_each_boundary_binds_all_charged_witnesses(self):
         receipt = self.receipt

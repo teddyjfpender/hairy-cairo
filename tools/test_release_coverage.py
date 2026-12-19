@@ -52,7 +52,7 @@ class Qualification(unittest.TestCase):
                        native_lir=dict(lir_sha256=native["lir"], certificate_sha256=native["lir_certificate"]),
                        semantics={"reference": {}, "native": {}})
             self.report["profiles"][version] = dict(manifest_sha256=manifest, cases=[row], summary=dict(
-                semantics={}, entry_runs={}, funded={}, charged_executions={}))
+                semantics={}, entry_runs={}, funded={}, charged_executions={}, network_executions={}))
         ids = ["bool_xor_impl"] + [f"op_{i}" for i in range(1, 288)]
         self.catalog = dict(upstream=gate.math.VERSION, ids=ids)
         self.math = dict(upstream=gate.math.VERSION, disjoint_groups=dict(bridge_and_local_witness=ids.copy()))
@@ -63,6 +63,7 @@ class Qualification(unittest.TestCase):
              patch.object(gate.auto.entry_coverage, "review", return_value={}), \
              patch.object(gate.auto.funded_coverage, "review", return_value={}), \
              patch.object(gate.auto.charged_runs, "review", return_value={}), \
+             patch.object(gate.auto.charged_network, "review", return_value={}), \
              patch.object(gate.auto, "check_floor"), \
              patch.object(gate.auto, "check_scope_sites"), \
              patch.object(gate.auto, "check_operation_scope"), \
@@ -75,7 +76,7 @@ class Qualification(unittest.TestCase):
     def test_funded_totals_are_checked_separately(self):
         self.report["checker_sha256"] = "f"*64
         summary = self.report["profiles"]["2.22.0"]["summary"]
-        for key in ("funded", "charged_executions"):
+        for key in ("funded", "charged_executions", "network_executions"):
             summary[key]["unexpected"] = True
             with self.assertRaisesRegex(ValueError, key+" summary differs"):
                 self.gaps()

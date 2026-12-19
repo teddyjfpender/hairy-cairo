@@ -17,6 +17,8 @@ structure Arms (P : Nat → Option PStmt) (book : List Signature) (s : Signature
     (brs : List (Nat × List Nat)) (sigs : List (List Ty)) where
   /-- Choose the next action. -/
   run : Dispatch → Nat → Env Value → List Value → Answer
+  /-- The dispatch cannot depend on uninitialized contents. -/
+  blind : ∀ call b {V W} ys, Agree T V W → run call b V ys = run call b W ys
   /-- Full typing and exact control flow at each branch. -/
   valid : ∀ {n call}, Verified P book n call → ∀ {b ts start V ys}, sigs[b]? = some ts → State s start T g d V → Typed ts ys → start + s.room ≤ n →
     ∃ t xs, brs[b]? = some (t,xs) ∧ ys.length = xs.length ∧
@@ -25,6 +27,7 @@ structure Arms (P : Nat → Option PStmt) (book : List Signature) (s : Signature
 /-- Exact empty suffix. -/
 def Arms.nil : Arms P book s T g d [] [] where
   run _ _ _ _ := ⟨0,0,.payload⟩
+  blind := by intros; rfl
   valid := by intro _ _ _ b _ _ _ _ h; cases b <;> cases h
 
 /-- Each successor may bind only fresh non-gas results. -/
@@ -32,22 +35,35 @@ def Arms.cons {t : Nat} (len : ts.length = xs.length) (fresh : g ∉ xs)
     (first : Flow P book s t (T.setAll xs ts) g d) (tail : Arms P book s T g d brs sigs) :
     Arms P book s T g d ((t,xs)::brs) (ts::sigs) where
   run call b V ys := match b with
-    | 0 => first.run call (V.setAll xs ys)
+    | 0 => if ys.length = ts.length then first.run call (V.setAll xs ys) else ⟨0,0,.payload⟩
     | n+1 => tail.run call n V ys
+  blind := by
+    rintro call (_ | b) V W ys same
+    · dsimp only
+      split
+      · rename_i h
+        exact first.blind call (same.setAll h)
+      · rfl
+    · exact tail.blind call b ys same
   valid := by
     rintro _ _ prev (_ | b) _ start V ys hb state typed cap
     · cases hb
-      exact ⟨_,_,rfl,typed.length.trans len,first.valid prev (state.ordinary fresh typed) cap⟩
+      simp only [typed.length,ite_true]
+      exact ⟨_,_,rfl,len,first.valid prev (state.ordinary fresh typed) cap⟩
     · exact tail.valid prev hb state typed cap
 
 /-- Ordinary instructions reuse their existing dependent rules. They may
 neither consume nor shadow the current gas binding. -/
 def Flow.invoke {sem : ExecSem} (hp : P i = some (.invoke sem args brs)) (r : Rule sem)
-    (types : T.get args = some r.inputs) (free : g ∉ args)
+    (types : T.get args = some r.inputs) (free : g ∉ args) (read : r.inputs.all readable)
     (arms : Arms P book s (T.drop args) g d brs r.outputs) : Flow P book s i T g d where
   run call V :=
     let o := r.eval ((V.get args).getD [])
     arms.run call o.1 (V.drop args) o.2
+  blind := by
+    intro call V W same
+    rw [same.get types read]
+    exact arms.blind call _ _ (same.drop args)
   valid := by
     intro n call prev start V state cap
     obtain ⟨vs,hv,ok⟩ := state.fit.get types
@@ -61,6 +77,10 @@ def Flow.store {y : Nat} (hp : OutcomeSteps.Next P i identity [g] [y])
     (ht : T.find? g = some (scalar .gas))
     (tail : Flow P book s (i+1) ((T.drop [g]).set y (scalar .gas)) y d) : Flow P book s i T g d where
   run call V := tail.run call ((V.drop [g]).set y ((V.find? g).getD []))
+  blind := by
+    intro call V W same
+    rw [same ht rfl]
+    exact tail.blind call (Agree.set (same.drop [g]) _ _ _)
   valid := by
     intro n call prev start V state cap
     obtain ⟨x,read,small,live⟩ := state.owner ht
@@ -79,6 +99,10 @@ def Flow.credit {y : Nat} (hp : OutcomeSteps.Next P i (redepositGas k) [g] [y])
   run call V :=
     let x := part ((V.find? g).getD []) 0
     tail.run call ((V.drop [g]).set y [x + Felt.ofNat' k])
+  blind := by
+    intro call V W same
+    rw [same ht rfl]
+    exact tail.blind call (Agree.set (same.drop [g]) _ _ _)
   valid := by
     intro n call prev start V state cap
     obtain ⟨x,read,_,live⟩ := state.owner ht
@@ -107,6 +131,13 @@ def Flow.debit {r a b j u v : Nat}
     let rest := V.drop [r,g]
     if k ≤ x.val then paid.run call (rest.setAll [a,b] [[q+1],[Felt.ofNat' (x.val-k)]])
     else low.run call (rest.setAll [u,v] [[q+1],[x]])
+  blind := by
+    intro call V W same
+    rw [same hr rfl,same hg rfl]
+    dsimp only
+    split
+    · exact paid.blind call (Agree.setAll (same.drop [r,g]) (by rfl))
+    · exact low.blind call (Agree.setAll (same.drop [r,g]) (by rfl))
   valid := by
     intro n call prev start V state cap
     obtain ⟨x,read,small,live⟩ := state.owner hg
@@ -148,6 +179,9 @@ def Flow.ret {r x : Nat}
     (budget : d ≤ s.room) : Flow P book s i T g d where
   run _ V := ⟨part ((V.find? r).getD []) 0,part ((V.find? g).getD []) 0,
     .success [(V.find? x).getD []]⟩
+  blind := by
+    intro call V W same
+    rw [same hr rfl,same hg rfl,same hx rfl]
   valid := by
     intro _ _ _ _ _ state _
     exact (Charged.Flow.ret hp hr hg hx budget).valid state

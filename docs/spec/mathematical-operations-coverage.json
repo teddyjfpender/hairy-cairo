@@ -25,7 +25,8 @@
     "hc-math/redeposit/v1": 1,
     "hc-math/gas-read/v1": 2,
     "hc-math/downcast/v1": 1,
-    "hc-math/address/v1": 4
+    "hc-math/address/v1": 4,
+    "hc-math/snapshot/v1": 1
   },
   "unit": "distinct generic Sierra IDs with a proved standalone specialization",
   "scope": "standalone operation proofs on admitted declarations only, no whole-program verdict",
@@ -106,7 +107,22 @@
       "rename"
     ]
   },
-  "structural_specializations": "Typed whole values, linear members allowed only for rename",
+  "structural_specializations": "Ordinary typed whole values, linear members allowed only for rename",
+  "additional_packet_specializations": {
+    "names": [
+      "store_temp",
+      "drop",
+      "dup",
+      "rename",
+      "struct_construct",
+      "struct_deconstruct",
+      "struct_snapshot_deconstruct",
+      "enum_init",
+      "snapshot_take"
+    ],
+    "scope": "Opaque nominal layouts over supported machine scalars, unsigned NonZero, BoundedInt, Struct, Enum, Array, Box and Snapshot. Every dependency must be storable and droppable with explicit matching flags. Duplicating requires copy permission. A wrapped view requires the distinct checked Snapshot declaration. Sum constructors check the exact member, selector and leading zero fill. No payload validity, heap ownership or automatic typing follows.",
+    "evidence": "Complete receipt, exact signed code, references and all incoming nominal sources, following transport to entry parameters, recognized typed primitive outputs or callee return signatures. Excludes back edges and unknown producers. Standalone existence uses a canonical frame. Every exit at actual references is conditional on placement."
+  },
   "enum_specializations": {
     "enum_init": "Both variants for ordinary two-way enums with a unit alternative, plus checked success constructors",
     "enum_match": "Both branches of unboxed two-way enum matches with a unit alternative",
@@ -153,9 +169,9 @@
     "pinned": 288,
     "local_families": 285,
     "whole_program_calls": 3,
-    "exact_sierra_and_conditional_casm": 144,
-    "also_constructive_local_execution": 144,
-    "without_this_mathematical_bridge": 144
+    "exact_sierra_and_conditional_casm": 145,
+    "also_constructive_local_execution": 145,
+    "without_this_mathematical_bridge": 143
   },
   "disjoint_groups": {
     "bridge_and_local_witness": [
@@ -246,6 +262,7 @@
       "redeposit_gas",
       "rename",
       "revoke_ap_tracking",
+      "snapshot_take",
       "store_local",
       "store_temp",
       "struct_construct",
@@ -412,7 +429,6 @@
       "sha512_process_block_syscall",
       "sha512_state_handle_digest",
       "sha512_state_handle_init",
-      "snapshot_take",
       "span_from_tuple",
       "squashed_felt252_dict_entries",
       "storage_address_from_base",

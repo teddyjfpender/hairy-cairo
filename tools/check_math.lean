@@ -1988,6 +1988,103 @@ private def group := Lean.Json.mkObj [
 
 end AddressRows
 
+namespace PacketRows
+
+open HairyCairoChecker.Math HairyCairoChecker.Math.Composite
+open HairyCairoSpec.Math.Composite
+open HairyCairoSpec.Math.Struct (Packet stamp)
+
+/- A real read-only view is a distinct nominal result even when its two
+physical cells are exactly the same as the noncopyable source. -/
+private def arg (n : Nat) : Lean.Json :=
+  Lean.Json.mkObj [("Type",Lean.Json.mkObj [("id",Lean.toJson n)])]
+
+private def decl : V1.Decl := ⟨"snapshot_take",[arg 1]⟩
+
+private def fixture : V1.Sierra :=
+  { types := [(0,⟨"felt252",[]⟩),(1,⟨"Array",[arg 0]⟩),(2,⟨"Snapshot",[arg 1]⟩)]
+    sizes := [(0,⟨1,true⟩),(1,⟨2,true⟩),(2,⟨2,true⟩)]
+    declared := [(0,[true,true,true,false]),(1,[true,true,false,false]),(2,[true,true,true,false])]
+    libfuncs := [(17,decl)], funcs := [], stmts := #[] }
+
+private def k := HairyCairoSpec.Math.Composite.Rule.snapshot (1,2) 2
+
+private def Proved (d : V1.Decl) : Prop :=
+  Declared fixture d ctx 17 k ∧
+    (∃ ms : List (Packet Felt), ms.map stamp = k.fields) ∧
+    (∀ x y : Felt, ∀ R fresh,
+      Executable.run R fresh (impl k) [[x,y]] = some (0,[[x,y],[x,y]]) ∧
+      MathComposite.Agreement ((impl k).sem R) ((impl k).build 0) [[x,y]]
+        ⟨0,[(1,[x,y]),(2,[x,y])],[],0,0⟩) ∧
+    ∀ p (u : Scope p) d' context q, Supported u d' context q → Evidence u d' context q
+
+private def proved : {d // Proved d} :=
+  ⟨decl,by decide +kernel,inhabited k,by
+    intro x y R fresh
+    have h : [(1,[x,y])].map stamp = k.fields := rfl
+    refine ⟨?_,?_⟩
+    · simpa [k,MathComposite.effect,Rule.effect,Rule.arguments] using
+        (evaluator (r := k) h R fresh)
+    · rw [sem_eq,build_eq]
+      simpa [k,MathComposite.effect,Rule.effect,Rule.arguments] using
+        (MathComposite.agree (r := k) (by decide) h),
+    fun _ _ _ _ _ => complete⟩
+
+private def snapshot (ids : List Nat) (out : List (Nat × List Felt))
+    (v := "hc-math/snapshot/v1") : Bool :=
+  Composite.check v k (ids.map fun id => (id,[9,17])) ⟨0,out,[],0,0⟩
+
+private def yes : List (Nat × List Felt) := [(1,[9,17]),(2,[9,17])]
+
+#guard (specialize fixture decl) == some k
+#guard (specialize fixture ⟨"snapshot_take",[arg 1,arg 2]⟩).isNone
+#guard (specialize fixture ⟨"dup",[arg 1]⟩).isNone
+#guard (specialize fixture ⟨"dup",[arg 2]⟩).isSome
+#guard (specialize {fixture with declared := fixture.declared.reverse.tail} decl).isNone
+#guard (specialize {fixture with declared := fixture.declared.set 1 (1,[true,true,true,false])} decl).isNone
+#guard (specialize {fixture with sizes := fixture.sizes.set 1 (1,⟨1,true⟩)} decl).isNone
+#guard (specialize {fixture with types := (4,⟨"Snapshot",[arg 1]⟩)::fixture.types} decl).isNone
+#guard snapshot [1] yes
+#guard !snapshot [2] yes
+#guard !snapshot [1,1] yes
+#guard !snapshot [1] yes.reverse
+#guard !snapshot [1] [(1,[9,17]),(1,[9,17])]
+#guard !snapshot [1] [(1,[9,17]),(2,[17,9])]
+#guard !snapshot [1] [(1,[9,17])]
+#guard !snapshot [1] yes "hc-math/snapshot/v0"
+
+private def inject (count index : Nat) (cells : List Felt) : Bool :=
+  let r := HairyCairoSpec.Math.Composite.Rule.inject ⟨8,count,index,3,(1,2)⟩
+  Composite.check "hc-math/enum/v1" r [(1,[9,17])] ⟨0,[(8,cells)],[],0,0⟩
+
+#guard inject 1 0 [0,0,9,17]
+#guard inject 2 1 [1,0,9,17]
+#guard inject 3 0 [5,0,9,17]
+#guard inject 3 1 [3,0,9,17]
+#guard inject 3 2 [1,0,9,17]
+#guard inject 127 0 [253,0,9,17]
+#guard !inject 0 0 [0,0,9,17]
+#guard !inject 2 2 [2,0,9,17]
+#guard !inject 128 0 [255,0,9,17]
+#guard !inject 3 0 [0,0,9,17]
+#guard !inject 3 1 [3,1,9,17]
+#guard !inject 3 1 [3,9,17,0]
+#guard !inject 3 1 [3,0,17,9]
+
+private def names := ["snapshot_take"]
+private def witnessed := [proved.val.generic]
+
+#guard snapshotVersion == "hc-math/snapshot/v1"
+#guard witnessed == names
+
+private def group := Lean.Json.mkObj [
+  ("rules", Lean.toJson snapshotVersion),
+  ("inventory", Lean.toJson names),
+  ("witnesses", Lean.toJson witnessed),
+  ("packet_families", Lean.toJson Composite.families)]
+
+end PacketRows
+
 private def exportInventory : IO Unit := do
   let data ← IO.ofExcept (Lean.Json.parse (← IO.FS.readFile "../libfuncs/index.json"))
   let ids ← IO.ofExcept (data.getObjValAs? (List String) "ids")
@@ -2007,7 +2104,8 @@ private def exportInventory : IO Unit := do
         ("rules", Lean.toJson HairyCairoSpec.Math.Align.version),
         ("inventory", Lean.toJson ["branch_align"]),
         ("witnesses", Lean.toJson [alignRow.val])], JumpRows.group, WordWitnessRows.group, TrackingRows.group, FrameRows.group,
-        LocalStoreRows.group, RedepositRows.group, GasReadRows.group, DowncastRows.group, AddressRows.group]),
+        LocalStoreRows.group, RedepositRows.group, GasReadRows.group, DowncastRows.group, AddressRows.group,
+        PacketRows.group]),
     ("single_cell", MovementRows.group),
     ("settled", BoundedRows.combined),
     ("families", Lean.toJson (V1.families.map Prod.fst)),

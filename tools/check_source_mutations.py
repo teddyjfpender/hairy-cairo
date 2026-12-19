@@ -82,7 +82,24 @@ CHARGED_VISIT = MIX_CHECK.with_name("ChargedVisit.lean")
 CHARGED_GATE = MIX_CHECK.with_name("Charged.lean")
 CHARGED_RUN = MIX_CHECK.with_name("ChargedRun.lean")
 FUNDED = MIX_CHECK.with_name("Funded.lean")
+BLIND = MIX_BODY.with_name("ChargedLocal.lean")
+LOCAL_FLOW = MIX_BODY.with_name("ChargedLocalSteps.lean")
+NET = MIX_BODY.with_name("ChargedNetwork.lean")
+NET_STEPS = MIX_BODY.with_name("ChargedNetworkSteps.lean")
+NET_CALLS = MIX_BODY.with_name("ChargedNetworkCalls.lean")
+NET_WIDTH = MIX_BODY.with_name("ChargedWidths.lean")
+NET_VISIT = MIX_CHECK.with_name("ChargedNetworkVisit.lean")
+NET_GATE = MIX_CHECK.with_name("ChargedNetwork.lean")
+NET_RUN = MIX_CHECK.with_name("ChargedNetworkRun.lean")
+ADDR_SPEC = BASE / "Source/Addresses.lean"
+ADDR_LAW = TRANSLATION.with_name("AddressLaw.lean")
+ADDR_CALLER = TRANSLATION.with_name("AddressCaller.lean")
+ADDR_RETURN = TRANSLATION.with_name("AddressReturn.lean")
+ADDR_CODE = TRANSLATION.with_name("CompiledAddresses.lean")
+
+
 INDEPENDENT = {
+    ADDR_SPEC: ["Math.Address", "Math.Field"],
     ROOM: [],
     CONV_SPEC: ["Math.Narrowing"],
     BASE / "Source/Contract.lean": [],
@@ -119,6 +136,26 @@ private def probe := "{PROBE.replace(chr(10), ' ')}".toUTF8
 #guard (read (probe ++ " more".toUTF8)).toOption.isNone
 """
 APPEND = {
+    ADDR_SPEC: """
+open HairyCairoSpec.Source.Addresses
+#guard (Input.cast .address (raw (-1))).value == 1
+#guard (Input.cast .hash (raw (-5))).value == 2
+#guard Input.caller.value == 7720
+""",
+    ADDR_LAW: "",
+    ADDR_CALLER: "",
+    ADDR_RETURN: "",
+    ADDR_CODE: "",
+    BLIND: "",
+    LOCAL_FLOW: "",
+    NET: "",
+    NET_STEPS: "",
+    NET_CALLS: "",
+    NET_WIDTH: "",
+    NET_VISIT: "",
+    NET_GATE: "",
+    NET_RUN: "",
+
     FUNDED: "",
     ROOM: "",
     ROUND: "",
@@ -226,6 +263,72 @@ open HairyCairoChecker.Source.Translation
 # A guard name identifies the independent executable obligation. Other rows
 # name the theorem that must fail when only this definition changes.
 MUTANTS = [
+    (ADDR_SPEC, "resolves_iff", "(x.val < limit ∧ y = x.val)", "(x.val ≤ limit ∧ y = x.val)"),
+    (ADDR_SPEC, "resolves_iff", "(limit ≤ x.val ∧ y = k.fallback)", "(limit < x.val ∧ y = k.fallback)"),
+    (ADDR_SPEC, "resolves_iff", "(embed x.val).getD k.fallback", "(embed (x.val+1)).getD k.fallback"),
+    (ADDR_SPEC, "constants_iff", "def constants := residue .add 0xabc 0xdef",
+     "def constants := residue .add 0xabc 0xdee"),
+    (ADDR_SPEC, "returns_iff", "Resolves .address (raw limit) c", "Resolves .hash (raw limit) c"),
+    (ADDR_SPEC, "#fallback", "| .address => 1", "| .address => 2"),
+    (ADDR_SPEC, "#literal", "| .hash => 2", "| .hash => 1"),
+    (ADDR_SPEC, "#sum", "(residue .add a b) c", "(residue .add b b) c"),
+    (METERED, "Kind.scopes_exact", "| .addresses => [(0,.range_check), (11,.range_check)]",
+     "| .addresses => [(2,.range_check), (11,.range_check)]"),
+    (INVOCATIONS, "address_positions", "let first := 179 - 118", "let first := 180 - 118"),
+    (INVOCATIONS, "address_positions", "⟨41,cast .address (raw (2^251))", "⟨41,cast .hash (raw (2^251))"),
+    (INVOCATIONS, "address_positions", "⟨45,cast .hash (raw 0x456),first+9⟩",
+     "⟨45,cast .hash (raw 0x456),first+8⟩"),
+    (INVOCATIONS, "address_positions", "⟨49,cast .hash (raw (-5))", "⟨49,cast .hash (raw (-4))"),
+    (INVOCATIONS, "address_positions", "⟨50,HairyCairoSpec.Source.Addresses.Input.consts",
+     "⟨51,HairyCairoSpec.Source.Addresses.Input.consts"),
+    (ADDR_RETURN, "Bound.all_inputs", "xs = atCursor rc i := by", "xs = atCursor (rc+1) i := by"),
+    (ADDR_RETURN, "Bound.obligations", "[(\"range_check\",2)]", "[(\"range_check\",1)]"),
+    (ADDR_RETURN, "Bound.composed", "(steps i + 1) start (Automatic.exit u)",
+     "(steps i + 2) start (Automatic.exit u)"),
+    (ADDR_RETURN, "Bound.returning", "    Observed mem base s u (Felt.ofNat' (cursor i)) i := by",
+     "    Observed mem base s u (Felt.ofNat' (cursor i+1)) i := by"),
+    (ADDR_RETURN, "Bound.witnesses", "AddressLaw.Observed mem s.ap rc x",
+     "AddressLaw.Observed mem (s.ap+1) rc x"),
+    (ADDR_RETURN, "Bound.witnesses", "AddressCaller.Calls mem s.ap rc samples",
+     "AddressCaller.Calls mem s.ap (rc+1) samples"),
+    (ADDR_LAW, "cast", "mem (ap+4) = some f", "mem (ap+3) = some f"),
+    (ADDR_LAW, "cast", "(f = 0 ↔ limit ≤ x.val)", "(f = 0 ↔ limit < x.val)"),
+    (ADDR_LAW, "cast", "v.pc = s.pc+28 ∧ v.ap = s.ap+6", "v.pc = s.pc+28 ∧ v.ap = s.ap+5"),
+    (ADDR_CALLER, "invoke", "mem (ap+10) = some (rc+3)", "mem (ap+10) = some (rc+2)"),
+    (ADDR_CALLER, "caller", "Calls mem (ap+12) (rc+3) rest", "Calls mem (ap+12) (rc+4) rest"),
+    (ADDR_CALLER, "caller", "invoke (n := -5) (d := -61)", "invoke (n := -5) (d := -60)"),
+    (ADDR_CODE, "path", "(state k 0 110) (final k (accepted x)) := by",
+     "(state k 0 111) (final k (accepted x)) := by"),
+    (BLIND, "slot_any", "(some id) [.word 252]", "(some id) [.word 128]"),
+    (BLIND, "allocation", "(tail : ∀ a, Exact P (i+1) ((V.drop []).set x [a])",
+     "(tail : ∀ _a : Felt, Exact P (i+1) ((V.drop []).set x [0])"),
+    (LOCAL_FLOW, "Flow.initialize", "set z ((V.find? y).getD [])", "set z ((V.find? x).getD [])"),
+    (LOCAL_FLOW, "Flow.initialize", "(width : t.cells.length = 1)", "(width : t.cells.length = 2)"),
+    (LOCAL_FLOW, "Flow.alloc", "(V.drop []).set x [0]", "(V.drop []).set x []"),
+    (NET, "Bodies.program", "invoke bodies (rank s vs + 1) s vs", "invoke bodies (rank s vs) s vs"),
+    (NET, "reduce", "(strict : d + child.room < s.room)", "(strict : d + child.room ≤ s.room)"),
+    (NET, "reduce", "Within start (d + child.room) (call child vs).gas.val",
+     "Within start d (call child vs).gas.val"),
+    (NET, "reduce", "(live : Within start d (counter vs))", "(live : Within start (d+1) (counter vs))"),
+    (NET_STEPS, "Flow.debit", "if k ≤ x.val then paid.run", "if k < x.val then paid.run"),
+    (NET_STEPS, "Flow.debit", "[Felt.ofNat' (x.val-k)]", "[Felt.ofNat' (x.val+k)]"),
+    (NET_STEPS, "Flow.credit", "tail.run call ((V.drop [g]).set y [x + Felt.ofNat' k])",
+     "tail.run call ((V.drop [g]).set y [x + Felt.ofNat' (k+1)])"),
+    (NET_CALLS, "Flow.project", "[o.rc] [o.gas]).set good", "[o.gas] [o.rc]).set good"),
+    (NET_CALLS, "Flow.project", "raw.tail.drop (2-child.data.cells.length)",
+     "raw.tail.drop (3-child.data.cells.length)"),
+    (NET_CALLS, "Flow.project", "⟨o.rc,o.gas,.failure none", "⟨o.rc,0,.failure none"),
+    (NET_CALLS, "Failure.drop", "(tail : Failure P (i+1) (T.drop [z])", "(tail : Failure P (i+1) (T.drop [g])"),
+    (NET_WIDTH, "decrement", "(vs.headD []) 0 - part", "(vs.headD []) 0 + part"),
+    (NET_VISIT, "callAt", "d + child.room < s.room ∧", "d + child.room ≤ s.room ∧"),
+    (NET_VISIT, "callAt", "(live.set good child.data) b (d+child.room)", "(live.set good child.data) b d"),
+    (NET_VISIT, "visit", "g ∉ actual ∧ rule.inputs.all readable", "g ∉ actual ∧ True"),
+    (NET_VISIT, "visit", "T.find? x = some (slot id) ∧ T.find? y = some t",
+     "T.find? y = some (slot id) ∧ T.find? x = some t"),
+    (NET_GATE, "evaluate_sound", "Typed a.ins vs ∧ Admits (reserve rates f).toNat", "Typed a.ins vs ∧ Admits 0"),
+    (NET_RUN, "Realized.total", "(w.steps+1) start (Automatic.exit w.stop)", "w.steps start (Automatic.exit w.stop)"),
+    (NET_RUN, "Realized.total", "(stackRef w.results.flatten.length).eval mem (Automatic.exit w.stop)",
+     "(stackRef w.results.flatten.length).eval mem start"),
     (FUNDED, "Checked.entries_exact", "⟨f.id,f.entry,a.policy.required",
      "⟨f.entry,f.entry,a.policy.required"),
     (FUNDED, "Checked.entries_exact", "⟨f.id,f.entry,a.policy.required",
@@ -767,6 +870,10 @@ MUTANTS = [
 ]
 
 PROOFS = {
+          "resolves_iff", "constants_iff", "address_positions", "Bound.witnesses",
+          "cast", "invoke", "caller", "path",
+          "slot_any", "allocation", "Flow.initialize", "Flow.alloc", "Bodies.program", "reduce",
+          "Failure.drop", "decrement",
           "Checked.entries_exact", "Checked.sound", "Checked.funded", "Checked.placed",
           "converts_iff", "narrow_iff", "encode_injective", "width",
           "returns_iff", "Kind.scopes_exact", "conversion_position", "trace",

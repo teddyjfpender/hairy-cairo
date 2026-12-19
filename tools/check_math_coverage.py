@@ -30,7 +30,10 @@ RULES = {"hc-math/uint/v1": ("u", 44), "hc-math/sint/v1": ("i", 34),
          "hc-math/redeposit/v1": ("redeposit_gas", 1),
          "hc-math/gas-read/v1": ("get_", 2),
          "hc-math/downcast/v1": ("downcast", 1),
-         "hc-math/address/v1": ("", 4)}
+         "hc-math/address/v1": ("", 4),
+         "hc-math/snapshot/v1": ("snapshot_take", 1)}
+PACKETS = ["store_temp", "drop", "dup", "rename", "struct_construct", "struct_deconstruct",
+           "struct_snapshot_deconstruct", "enum_init", "snapshot_take"]
 ADDRESS_IDS = {"contract_address_try_from_felt252", "class_hash_try_from_felt252",
                "contract_address_to_felt252", "class_hash_to_felt252"}
 GAS_READS = {
@@ -141,6 +144,9 @@ def report(catalog, lean):
             raise ValueError("gas observations changed")
         if rules == "hc-math/address/v1" and rows != ADDRESS_IDS:
             raise ValueError("251-bit address inventory changed")
+        if rules == "hc-math/snapshot/v1":
+            if rows != {"snapshot_take"} or group.get("packet_families") != PACKETS:
+                raise ValueError("snapshot or composite transport signatures changed")
         if rules == "hc-math/downcast/v1" and rows != {"downcast"}:
             raise ValueError("unsigned downcast inventory changed")
         if rules == "hc-math/redeposit/v1" and rows != {"redeposit_gas"}:
@@ -168,6 +174,8 @@ def report(catalog, lean):
         counts[rules] = len(rows)
         inventory.update(rows)
         witnesses.update(proofs)
+    if not set(PACKETS) <= witnesses:
+        raise ValueError("missing standalone packet operation")
     # The FP-relative constructions supplement the typed movement proofs.
     # One canonical rule per ID determines the count and every site label.
     cell = lean.get("single_cell", {})
@@ -200,7 +208,24 @@ def report(catalog, lean):
         "bounded_specializations": {**BOUNDED, **ARITHMETIC},
         "bounded_arithmetic_machine_operands": MACHINES,
         "single_cell_witnesses": cell,
-        "structural_specializations": "Typed whole values, linear members allowed only for rename",
+        "structural_specializations": "Ordinary typed whole values, linear members allowed only for rename",
+        "additional_packet_specializations": {
+            "names": PACKETS,
+            "scope": (
+                "Opaque nominal layouts over supported machine scalars, unsigned NonZero, BoundedInt, "
+                "Struct, Enum, Array, Box and Snapshot. Every dependency must be storable and droppable "
+                "with explicit matching flags. Duplicating requires copy permission. A wrapped view "
+                "requires the distinct checked Snapshot declaration. Sum constructors check the exact "
+                "member, selector and leading zero fill. No payload validity, heap ownership or "
+                "automatic typing follows."
+            ),
+            "evidence": (
+                "Complete receipt, exact signed code, references and all incoming nominal sources, "
+                "following transport to entry parameters, recognized typed primitive outputs or callee "
+                "return signatures. Excludes back edges and unknown producers. Standalone existence "
+                "uses a canonical frame. Every exit at actual references is conditional on placement."
+            ),
+        },
         "enum_specializations": ENUMS,
         "raw_word_specialization": "Modular four-cell family only. Canonical limbs require all four verifier obligations.",
         "cast_specializations": CASTS,
@@ -263,7 +288,8 @@ def check_snapshot(data, snapshot):
 
 def negative_controls(catalog, lean, snapshot):
     # Retain cardinalities wherever possible so a count-only check cannot pass.
-    for kind in ("read_alias", "read_lost", "read_duplicate", "read_stale",
+    for kind in ("packet_swapped", "packet_omitted", "packet_added", "snapshot_alias",
+                 "snapshot_lost", "snapshot_stale", "snapshot_duplicate", "read_alias", "read_lost", "read_duplicate", "read_stale",
                  "address_alias", "address_lost", "address_stale", "address_duplicate",
                  "downcast_alias", "downcast_lost", "downcast_stale", "downcast_duplicate",
                  "refund_alias", "refund_lost", "refund_stale", "refund_duplicate",
@@ -294,8 +320,23 @@ def negative_controls(catalog, lean, snapshot):
         altered = deepcopy(lean)
         index = deepcopy(catalog)
         (unsigned, signed, field, literal, boolean, bounded, arithmetic,
-         movement, store, struct, scalar, enum, cast, array, align, jump, raw, tracking, frame, local, refund, reads, downcast, address) = altered["groups"]
-        if kind == "read_alias":
+         movement, store, struct, scalar, enum, cast, array, align, jump, raw, tracking, frame, local, refund, reads, downcast, address, view) = altered["groups"]
+        if kind == "packet_swapped":
+            view["packet_families"][3] = "reinterpret_cast"
+        elif kind == "packet_omitted":
+            view["packet_families"].remove("struct_snapshot_deconstruct")
+        elif kind == "packet_added":
+            view["packet_families"].append("array_get")
+        elif kind == "snapshot_alias":
+            for key in ("inventory", "witnesses"):
+                view[key][0] = "snapshot_take_alt"
+        elif kind == "snapshot_lost":
+            view["witnesses"] = []
+        elif kind == "snapshot_stale":
+            view["rules"] = "hc-math/snapshot/v0"
+        elif kind == "snapshot_duplicate":
+            view["witnesses"].append("snapshot_take")
+        elif kind == "read_alias":
             for key in ("inventory", "witnesses"):
                 reads[key][1] = "get_builtin_costs"
         elif kind == "read_lost":

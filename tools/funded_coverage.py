@@ -16,6 +16,7 @@ WALLETS = {
     "loop_break": [2970, 3470, 1870, 1870, 1870, 700, 700, 1870, 1870, 700, 700, 400],
     "loop_sum": [2870, 1870, 1870, 700, 700, 1870, 700, 400],
     "mutual_recursion": [1870, 2570, 2870, 700, 700, 1870, 400, 1870, 700],
+    "recursion_fib": [1980, 2380, 700, 1980, 400],
     "u16_math": [3070, 3570, 1870, 700, 700, 700, 400],
     "u256_divmod": [3470, 4070, 1970, 700, 700, 700, 400],
 }
@@ -28,10 +29,10 @@ TOKEN_COSTS = {
 }
 # Bind the complete installed receipts independently for each release and producer.
 PINS = {
-    "2.19.6": {"reference": "21f169d1764ea1d4bece0e50ab511f30d04394c9aae1a58dfef3c424ee003ca5",
-               "native": "a9614bde97772a118cb05aa959196d48e1a41c13f7ae586343023292f5b10973"},
-    "2.22.0": {"reference": "3c8077047727aa3735b636fb27c891c177993a3317e50892631a1c2ad88a54f9",
-               "native": "496e97bf2fdc6444149cb7a0acf9494fc7b534d83182f301a90e19a1f188eff5"},
+    "2.19.6": {"reference": "3f5101f91932693f924f6477d17a89be0d5ac65ee40d51ad520149cd9e8ea463",
+               "native": "464012b7ca707e664150a249c99b127477397fbf559f4fd048b49887987db371"},
+    "2.22.0": {"reference": "c77e7e8fb788a7a60ed565db1acd289ba6f5a1aa50ab764cc0b1f24c9160ff12",
+               "native": "87174b434b585372f1831b968e86cfef26550df2fa8571fbca90746f3d2c6c3a"},
 }
 THEOREM = "HairyCairoChecker.V1.Funded.Checked."
 GUARD = "entry-counter-plus-headroom-lt-2^64"

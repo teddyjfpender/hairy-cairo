@@ -5,6 +5,7 @@ import HairyCairoChecker.Source.Guarantees
 import HairyCairoChecker.Source.ScalarPrograms
 import HairyCairoChecker.Source.GasBalance
 import HairyCairoChecker.Source.Conversions
+import HairyCairoChecker.Source.Addresses
 
 /-! # Closed selection of exact-source metered proofs
 
@@ -38,6 +39,8 @@ inductive Kind where
   | gas
   /-- Three independently checked narrowing conversions. -/
   | conversions
+  /-- Two field-wide checked address helpers and all six calls. -/
+  | addresses
   deriving DecidableEq
 
 /-- Verifier-owned label for diagnostics and receipts. -/
@@ -51,6 +54,7 @@ def Kind.name : Kind → String
   | .integers => "int_consts"
   | .gas => "gas_balance"
   | .conversions => "conversions"
+  | .addresses => "sn_addresses"
 
 /-- Exact release-specific source, independent of all compiler artifacts. -/
 def Kind.text (v : Upstream) : Kind → ByteArray
@@ -63,6 +67,7 @@ def Kind.text (v : Upstream) : Kind → ByteArray
   | .integers => ScalarPrograms.Integers.text v
   | .gas => HairyCairoSpec.Source.GasBalance.text
   | .conversions => HairyCairoSpec.Source.Conversions.text
+  | .addresses => HairyCairoSpec.Source.Addresses.text
 
 /-- The split proof covers the witness and range cells. The gas proof
 requires the solved reserve on the unspent reading alone. -/
@@ -71,6 +76,7 @@ def Kind.required : Kind → ScopeUses
                      (13,.range_check), (14,.range_check)]
   | .gas => [(1,.gas_metadata)]
   | .conversions => [(1,.range_check), (13,.range_check), (25,.range_check)]
+  | .addresses => [(0,.range_check), (11,.range_check)]
   | .field | .boolean | .bounded | .constants | .ap | .integers => []
 
 /-- The aggregate is a consequence of the exact site policy. -/
@@ -87,6 +93,8 @@ theorem Kind.scopes_exact (k : Kind) (r : Report) (h : r.uses = k.required) :
       else if k = .conversions then
         r.uses = (List.range 3).map (fun n => (1 + 12*n, .range_check)) ∧
         r.scopes = [("range_check",3)]
+      else if k = .addresses then
+        r.uses = [(0,.range_check), (11,.range_check)] ∧ r.scopes = [("range_check",2)]
       else r.uses = []) := by
   rw [Report.scopes, h]
   cases k <;> exact ⟨rfl,by decide +kernel⟩
@@ -102,6 +110,7 @@ def select (v : Upstream) (bytes : ByteArray) : Except String {k : Kind // bytes
   else if h : bytes = Kind.integers.text v then .ok ⟨.integers, h⟩
   else if h : bytes = Kind.gas.text v then .ok ⟨.gas, h⟩
   else if h : bytes = Kind.conversions.text v then .ok ⟨.conversions, h⟩
+  else if h : bytes = Kind.addresses.text v then .ok ⟨.addresses, h⟩
   else .error "OBL-SRC-SCOPE: no exact metered source specification for this release"
 
 /-- Preserve the actual proof and its additional program-specific obligations. -/
@@ -116,6 +125,7 @@ def Binding (v : Upstream) (bytes : ByteArray) (p : V1.Sierra) (c : V1.Casm) (t 
   | .integers => ScalarPrograms.Bound v bytes p c t md (ScalarPrograms.Integers.policy v p c t md)
   | .gas => GasBalance.Bound v bytes p c t md
   | .conversions => Conversions.Bound v bytes p c t md
+  | .addresses => Addresses.Bound v bytes p c t md
 
 variable {v : Upstream} {bytes : ByteArray} {p : V1.Sierra} {c : V1.Casm} {t : Cert} {md : Meta}
 
@@ -130,6 +140,7 @@ def report : (k : Kind) → Binding v bytes p c t md k → Report
   | .integers, b => b.report
   | .gas, b => b.report
   | .conversions, b => b.report
+  | .addresses, b => b.report
 
 /-- The input sort is fixed by the verifier, including all open arguments. -/
 def Kind.Input : Kind → Type
@@ -142,6 +153,7 @@ def Kind.Input : Kind → Type
   | .integers => ScalarPrograms.Integers.Input
   | .gas => HairyCairoSpec.Source.GasBalance.Input
   | .conversions => HairyCairoSpec.Source.Conversions.Input
+  | .addresses => HairyCairoSpec.Source.Addresses.Input
 
 /-- The source interpretation depends only on the release and the selected
 file. No target code, metadata or certificate can supply an interpretation. -/
@@ -156,6 +168,7 @@ def Kind.specification (version : Upstream) :
   | .integers => ScalarPrograms.Integers.model version
   | .gas => GasBalance.model
   | .conversions => Conversions.model version
+  | .addresses => Addresses.model version
 
 /-- The source verifier fixes the argument cells before seeing either translation. -/
 def Kind.arguments (version : Upstream) : (k : Kind) → k.Input → List Sierra.Value
@@ -168,6 +181,7 @@ def Kind.arguments (version : Upstream) : (k : Kind) → k.Input → List Sierra
   | .integers => ScalarPrograms.Integers.args
   | .gas => GasBalance.args
   | .conversions => Conversions.args
+  | .addresses => Addresses.args
 
 /-- Complete result in declaration order, including the implicit cells. -/
 def Kind.expected (version : Upstream) : (k : Kind) → k.Input → List Sierra.Value
@@ -180,6 +194,7 @@ def Kind.expected (version : Upstream) : (k : Kind) → k.Input → List Sierra.
   | .integers => ScalarPrograms.Integers.answer
   | .gas => GasBalance.answer
   | .conversions => Conversions.result
+  | .addresses => Addresses.result
 
 /-- A layout is specific to the parsed program, its metadata and its checked report. -/
 def Layout (program : V1.Sierra) (code : V1.Casm) (receipt : Cert) (metadata : Meta)
@@ -193,6 +208,7 @@ def Layout (program : V1.Sierra) (code : V1.Casm) (receipt : Cert) (metadata : M
   | .integers => ScalarPrograms.Integers.Layout program code receipt metadata r
   | .gas => CompiledGas.Layout program code receipt metadata r
   | .conversions => Conversions.Layout program code receipt
+  | .addresses => Addresses.Layout program code receipt
 
 /-- Each row designates the exact source interpretation, ABI and execution images. -/
 def policy (version : Upstream) (program : V1.Sierra) (code : V1.Casm) (receipt : Cert)
@@ -207,6 +223,7 @@ def policy (version : Upstream) (program : V1.Sierra) (code : V1.Casm) (receipt 
   | .integers => ScalarPrograms.Integers.policy version program code receipt metadata r
   | .gas => GasBalance.policy program code receipt metadata r
   | .conversions => Conversions.policy version program code receipt
+  | .addresses => Addresses.policy version program code receipt
 
 /-- Every artifact-dependent policy must use precisely the verifier's source semantics. -/
 theorem policy_source (r : Report) (k : Kind) :
@@ -230,6 +247,7 @@ def layout : (k : Kind) → (b : Binding v bytes p c t md k) → Layout p c t md
   | .integers, b => b.layout
   | .gas, b => b.layout
   | .conversions, b => b.layout
+  | .addresses, b => b.layout
 
 /-- A successful result retains all obligations needed to interpret its scope. -/
 structure Checked (version : Upstream) (raw : ByteArray) (program : V1.Sierra) (code : V1.Casm)
@@ -330,6 +348,7 @@ theorem Checked.local_requirements (b : Checked v bytes p c t md)
       all_goals exact .inr (.inl h.2)
     · exact .inr (.inr site.2)
     · rcases site with h | h | h <;> exact .inr (.inl h.2)
+    · rcases site with h | h <;> exact .inr (.inl h.2)
   constructor
   · intro word
     cases h : pairedAt p md i with
@@ -392,6 +411,7 @@ theorem distinct (b : Checked v bytes p c t md) (x y : b.kind.Input)
     | integers => exact ScalarPrograms.Integers.distinct (v := v) h.layout x y entry eq
     | gas => exact GasBalance.distinct x y eq
     | conversions => exact Conversions.distinct x y eq
+    | addresses => exact Addresses.distinct h.layout x y entry eq
 
 /-- No ill-typed alternative. All Sierra contexts and every admitted returning
 machine image agree with the source. Every source result is realizable. -/
@@ -426,6 +446,7 @@ theorem Kind.specification_iff (k : Kind) (i : k.Input) (vs : List Sierra.Value)
   | integers => exact ScalarPrograms.Integers.possible_iff (v := v) (bytes := bytes) i vs
   | gas => exact GasBalance.possible_iff (bytes := bytes) i vs
   | conversions => exact Conversions.possible_iff (v := v) (raw := bytes) i vs
+  | addresses => exact Addresses.possible_iff (v := v) (raw := bytes) i vs
 
 /-- Every returning image has the complete independent answer. -/
 theorem exact_return (b : Checked v bytes p c t md) (i : b.kind.Input) (vs : List Sierra.Value) :
@@ -491,6 +512,7 @@ def charge (k : Kind) (v : Upstream) (p : V1.Sierra) (t : Cert) (s m a : Lean.Js
   | .gas =>
     let ⟨md,paid⟩ ← GasBalance.price v p t s m a digest
     return ⟨md,some paid⟩
+  | .addresses => return ⟨← AddressPlan.solve v p t s m a digest,none⟩
   | _ => return ⟨← ProgramProof.metered v p t s m a digest,none⟩
 
 private def build (version : Upstream) (raw : ByteArray) (program : V1.Sierra) (code : V1.Casm)
@@ -516,6 +538,8 @@ private def build (version : Upstream) (raw : ByteArray) (program : V1.Sierra) (
     return ⟨← ScalarPrograms.Integers.validate version raw program code receipt metadata pin,rfl⟩
   | .conversions, none => do
     return ⟨← Conversions.validate version raw program code receipt metadata pin,rfl⟩
+  | .addresses, none => do
+    return ⟨← Addresses.validate version raw program code receipt metadata pin,rfl⟩
   | _, _ => .error "gas solver policy mismatch"
 
 /-- Bind the proof to the solver output on the original Sierra, metadata and cost files. -/

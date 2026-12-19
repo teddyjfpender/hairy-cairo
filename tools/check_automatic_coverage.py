@@ -32,6 +32,7 @@ import native_outcomes  # noqa: E402
 import entry_coverage  # noqa: E402
 import funded_coverage  # noqa: E402
 import charged_runs  # noqa: E402
+import charged_network  # noqa: E402
 import check_cursor_coverage as cursors  # noqa: E402
 
 LEGACY = ROOT / "conformance/corpus"
@@ -47,14 +48,14 @@ MANIFESTS = {
 # Hash the classification at each pinned statement. A proof on one
 # specialization must never make up for a lost proof on another.
 REFERENCE_OPERATIONS = {
-    "2.19.6": "948732e5f386683e863a68258fc25f872626488b079d575ea61b92720cbb43dd",
-    "2.22.0": "bddd288a88af3ae03cb3327cf1ba477b78cee1cfdf8452f5138e193b60d603a4",
+    "2.19.6": "bad35021ca9cb656dc07f697c79555a84ccda9406be4dd6f442e103161679a8a",
+    "2.22.0": "ed81500e9005bde7aa950e4e0421dc16a522e675422bb66d7c22c56d8687d18f",
 }
 # Native IDs, order and declarations can differ from the reference. Bind
 # assignments to each reviewed native Sierra image under its release.
 NATIVE_OPERATIONS = {
-    "2.19.6": "6e1690264bfdbac8ed497108a9c388324133ef9b3d9ce04acf761d0df28f8468",
-    "2.22.0": "9281310fdc2f54e930ea0924fb3921eacb5bd8c2bc8fc0735a2cb2aed800c5ff",
+    "2.19.6": "46abf5edae3c34f7223a4258a309e86974ea0b852d883945e790e27e379a9002",
+    "2.22.0": "2f521cfd6644a65487fa7c6ade3c0689ce436b8c2ecfece3e6e75b986316fda7",
 }
 TYPED_FLOOR = {"ap_revocation": (2, 14), "boolean_ops": (2, 28), "bounded_guarantees": (3, 37),
                "bounded_nonzero": (2, 9),
@@ -107,6 +108,7 @@ SOURCE_PROOFS = {
     "int_consts": ("integers", 13, 322),
     "gas_balance": ("gas-balance", 9, 200),
     "conversions": ("conversions", 14, 453),
+    "sn_addresses": ("addresses", 32, 674),
 }
 
 
@@ -144,6 +146,7 @@ SOURCE_CALLS = {
     "bounded_guarantees": [[20, 10], [23, 10], [26, 0], [29, 0], [32, 0]],
     "ap_revocation": [[12, 0]], "int_consts": [[54, 0], [55, 20], [58, 40]], "gas_balance": [],
     "conversions": [[44, 0]],
+    "sn_addresses": [[33, 0], [37, 0], [41, 0], [45, 11], [49, 11], [50, 22]],
 }
 
 
@@ -253,7 +256,7 @@ def installed_metered(checker, version, case, files, work):
     # Valid file, wrong semantics. Selecting a program by supplied label would miss this.
     other = "felt_arith" if case == "boolean_ops" else "boolean_ops"
     refused(command(dict(files, source=files["source"].parents[1] / other / "program.cairo")),
-            "OBL-SRC-META:" if case == "gas_balance" else "OBL-SRC-TRANSLATION:")
+            "OBL-SRC-META:" if case in ("gas_balance", "sn_addresses") else "OBL-SRC-TRANSLATION:")
     refused(command(files, "2.19.6" if version == "2.22.0" else "2.22.0"), "OBL-SRC-PROFILE:")
     for key in ["meta", "costs"]:
         data = json.loads(files[key].read_bytes())
@@ -359,6 +362,7 @@ SOURCE_OBLIGATIONS = {
     "bounded_guarantees": [[10, "deferred"], *[[i, "range_check"] for i in range(11, 15)]],
     "ap_revocation": [], "int_consts": [], "gas_balance": [[1, "gas_metadata"]],
     "conversions": [[i, "range_check"] for i in (1, 13, 25)],
+    "sn_addresses": [[0, "range_check"], [11, "range_check"]],
 }
 
 
@@ -632,6 +636,11 @@ def verify_source_report(version, case, report, hashes, vm_digest=None, native_h
         ensure(native_hashes["source"] == hashes["source"], f"{name} source bytes changed between producers")
         expected["native"] = dict(sha256=native_hashes, replays=replays, refused=refused,
                                   detached_lir_refused=2, **vm)
+    if case == "sn_addresses":
+        variants = dict(expected, format="hc-test/address-witnesses/v1", replays=9, refused=9)
+        if native_hashes is not None:
+            variants["native"] = dict(expected["native"], replays=9, refused=9)
+        expected["alternate_witnesses"] = variants
     ensure(json.dumps(report, sort_keys=True) == json.dumps(expected, sort_keys=True),
            f"{version}: wrong {name} proof binding or scope")
 
@@ -778,6 +787,9 @@ def source_proof(version, case, base, work, backend, vm_runs=None, native_hashes
         elif case in ("ap_revocation", "int_consts"):
             modules = ()
             driver = [tools / "check_scalar_programs.lean", case]
+        elif case == "sn_addresses":
+            modules = ()
+            driver = [tools / "check_compiled_addresses.lean"]
         elif case == "conversions":
             modules = ()
             driver = [tools / "check_compiled_conversions.lean"]
@@ -800,6 +812,10 @@ def source_proof(version, case, base, work, backend, vm_runs=None, native_hashes
             vm_digest = digest(path)
             extra.extend(["--vm", path])
         report = json.loads(invoke("--run", *driver, version, base, work, *extra))
+        if case == "sn_addresses":
+            ensure("alternate_witnesses" not in report, "unexpected address evidence")
+            report["alternate_witnesses"] = json.loads(
+                invoke("--run", *driver, "--witnesses", version, base, work, *extra))
     hashes = {name: backend[name + "_sha256"] for name in ("sierra", "casm", "certificate", "meta", "costs")}
     hashes.update(source=digest(base / "program.cairo"), observation=digest(base / "run.json"))
     verify_source_report(version, case, report, hashes, vm_digest, native_hashes)
@@ -1024,6 +1040,14 @@ def verify_byte(checker, version, base, scratch, rows):
     row["bitwise_receipt"] = installed
 
 
+def check_funded_policy():
+    """Every accepted guarded policy must also have actual machine executions."""
+    require_refund = funded_coverage.REFUNDS.keys()
+    ensure(charged_runs.FLOOR.keys() == require_refund and
+           charged_network.FLOOR.keys() == funded_coverage.WALLETS.keys() - require_refund,
+           "missing or overlapping funded execution policy")
+
+
 def profile(checker, version, base, oracle, jobs, native=None):
     base = base.resolve()
     cases = pinned(version, base)
@@ -1061,6 +1085,13 @@ def profile(checker, version, base, oracle, jobs, native=None):
             ensure(narrowing.returncode == 0 and narrowing.stdout.strip() == expect,
                    f"{version}: narrowing checks failed: {narrowing.stdout[-300:]} {narrowing.stderr[:300]}")
             print(narrowing.stdout.strip(), flush=True)
+            composite = subprocess.run([os.getenv("LAKE", "lake"), "env", "lean", "-DwarningAsError=true",
+                                        "--run", "../tools/check_composite.lean", version, base, directory],
+                                       cwd=ROOT / "checker", text=True, capture_output=True, timeout=180)
+            expect = f"{version} checked 453 reference and 456 native packet sites in six metered programs"
+            ensure(composite.returncode == 0 and composite.stdout.strip() == expect,
+                   f"{version}: composite checks failed: {composite.stdout[-300:]} {composite.stderr[:300]}")
+            print(composite.stdout.strip(), flush=True)
             wide = subprocess.run([os.getenv("LAKE", "lake"), "env", "lean", "-DwarningAsError=true",
                                    "--run", "../tools/check_native_wide_division.lean", version,
                                    Path(directory) / "u512_divmod/native"],
@@ -1089,7 +1120,9 @@ def profile(checker, version, base, oracle, jobs, native=None):
         verify_outcomes(version, base, Path(directory), rows, outcome.stdout.splitlines())
         verify_byte(checker, version, base, Path(directory), rows)
         funded = funded_coverage.verify(checker, version, base, Path(directory), rows, native is not None, jobs)
+        check_funded_policy()
         charged = charged_runs.verify(version, base, Path(directory), rows, native is not None)
+        network = charged_network.verify(version, base, Path(directory), rows, native is not None)
         sampled = typed_runs.verify(version, base, Path(directory), rows, native is not None)
         if native:
             placed = native_outcomes.verify(version, base, Path(directory), rows)
@@ -1121,7 +1154,7 @@ def profile(checker, version, base, oracle, jobs, native=None):
     summary = {"programs": len(rows), "semantics": semantics, **buckets, "functions": sum(r["functions"] for r in rows),
                "statements": sum(r["statements"] for r in rows),
                "typed_executions": sampled, "entry_runs": executions,
-               "funded": funded, "charged_executions": charged,
+               "funded": funded, "charged_executions": charged, "network_executions": network,
                "functions_in_typed_programs": sum(r["functions"] for r in rows if r["status"] == "typed"),
                "conditional_with_outcome_proof": len(outcomes),
                "outcome_executions": {key: sum(r["outcome_proof"]["machine"][key] for r in outcomes)
