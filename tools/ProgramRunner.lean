@@ -1,0 +1,135 @@
+import ProgramProof
+
+/-! # Common reader for metered source preservation tests
+
+Bind proof results to all bytes read, including the independently selected
+source and pinned execution observation. A second translation is only loaded
+after replaying its placed LIR against that precise native Sierra image.
+-/
+
+namespace ProgramRunner
+
+open HairyCairoChecker HairyCairoChecker.V1 ProgramProof
+open Lean (Json)
+
+/-- Inputs shared by both routes, with solved metadata. -/
+structure Backend where
+  /-- Parsed signed bytecode. -/
+  code : V1.Casm
+  /-- Parsed backend witness. -/
+  cert : Cert
+  /-- Validated metered metadata. -/
+  md : Meta
+  /-- SHA-256 of the files used to construct the evidence. -/
+  hashes : Json
+
+/-- The reference translation selected by the verifier. -/
+structure Reference extends Backend where
+  /-- Independent profile selection. -/
+  version : Upstream
+  /-- The complete original source file. -/
+  bytes : ByteArray
+  /-- Parsed upstream program. -/
+  program : V1.Sierra
+  /-- Coverage control, never used to produce the expected result. -/
+  observation : Json
+
+/-- The second program is exactly the one proved by native LIR replay. -/
+structure Native extends Backend where
+  /-- The placed blocks and their checked target. -/
+  tr : LirSierra.Translation
+  /-- Original LIR. -/
+  lir : Json
+  /-- Sierra of the native producer. -/
+  sierra : Json
+  /-- LIR replay evidence file. -/
+  witness : Json
+  /-- Exact digest of the LIR. -/
+  lh : String
+  /-- Exact digest of the native Sierra. -/
+  sh : String
+  /-- The checked translation is supplied to the preservation theorem. -/
+  replay : LirSierra.check lir sierra witness lh sh = .ok tr
+
+private def backend (v : Upstream) (bytes : ByteArray) (dir work : System.FilePath)
+    (p : V1.Sierra) (s : Json) (sh : String) (extra : List (String × Json)) : IO Backend := do
+  let (cj, ch) ← read (dir / "program.casm.json")
+  let (tj, th) ← read (work / "cert.json")
+  let (m, mh) ← read (work / "meta.json")
+  let (k, kh) ← read (work / "costs.json")
+  let md ← IO.ofExcept (metered v p s m k sh)
+  let code ← IO.ofExcept (V1.Casm.parse cj)
+  let cert ← IO.ofExcept (V1.Cert.parse tj)
+  let hashes := Json.mkObj (extra ++ [("source", .str (Sha256.hexDigest bytes)), ("sierra", .str sh),
+    ("casm", .str ch), ("certificate", .str th), ("meta", .str mh), ("costs", .str kh)])
+  return ⟨code, cert, md, hashes⟩
+
+private def reference (v : Upstream) (base work : System.FilePath) : IO Reference := do
+  let bytes ← IO.FS.readBinFile (base / "program.cairo")
+  let (sj, sh) ← read (base / "program.sierra.json")
+  let (obs, rh) ← read (base / "run.json")
+  let p ← IO.ofExcept (V1.Sierra.parse sj)
+  let b ← backend v bytes base work p sj sh [("observation", .str rh)]
+  return ⟨b, v, bytes, p, obs⟩
+
+private def native (ref : Reference) (dir : System.FilePath) : IO Native := do
+  let (sj, sh) ← read (dir / "program.sierra.json")
+  let (l, lh) ← read (dir / "lir.json")
+  let (w, wh) ← read (dir / "lir-cert.json")
+  let ⟨tr, replay⟩ ← IO.ofExcept (Automatic.attach (LirSierra.check l sj w lh sh))
+  let b ← backend ref.version ref.bytes dir dir tr.target sj sh
+    [("lir", .str lh), ("lir_certificate", .str wh)]
+  for (a, z) in [(sh, sh), (lh, lh)] do
+    let .error "LIR: artifact digest mismatch" := LirSierra.check l sj w a z
+      | throw (IO.userError "wrong outcome on detached native LIR")
+  return ⟨b, tr, l, sj, w, lh, sh, replay⟩
+
+/-- Counts are reported only after all Lean obligations and negative controls pass. -/
+structure Counts where
+  /-- Concrete VM images replayed, including the closed caller. -/
+  replays : Nat
+  /-- Changes to the artifact or witness that were refused. -/
+  refused : Nat
+  /-- Changes to external traces refused when optional traces were supplied. -/
+  vm : Option Nat := none
+
+private def stats (counts : Counts) (b : Backend) (vm : Option (Json × String)) :
+    IO (List (String × Json)) := do
+  let checked ← match vm, counts.vm with
+    | none, none => pure []
+    | some (_, digest), some n => pure [("vm_sha256", Json.str digest), ("vm_refused", Lean.toJson n)]
+    | _, _ => throw (IO.userError "external VM coverage mismatch")
+  return checked ++ [("sha256", b.hashes), ("replays", Lean.toJson counts.replays),
+    ("refused", Lean.toJson counts.refused)]
+
+/-- A verifier must check every translation and optional trace it receives. -/
+abbrev Check := Reference → Option Native → Option Json → IO (Counts × Option Counts)
+
+/-- Run the checks on the same original file and explicitly selected release. -/
+def run (args : List String) (format : String) (check : Check) : IO Unit := do
+  let target :: dir :: work :: extra := args
+    | throw (IO.userError "expected version, program and certificate directories")
+  let version ← match target with
+    | "2.19.6" => pure Upstream.cairo219
+    | "2.22.0" => pure Upstream.cairo222
+    | _ => throw (IO.userError "unsupported release")
+  let ref ← reference version dir work
+  let (second, rest) ← match extra with
+    | "--native" :: folder :: tail => do pure (some (← native ref folder), tail)
+    | _ => pure (none, extra)
+  let vm ← match rest with
+    | [] => pure none
+    | ["--vm", path] => some <$> read path
+    | _ => throw (IO.userError "expected optional --native directory and --vm trace file")
+  let (first, other) ← check ref second (vm.map Prod.fst)
+  let primary ← stats first ref.toBackend vm
+  let comparison ← match second, other with
+    | none, none => pure []
+    | some b, some counts => do
+      let fields ← stats counts b.toBackend vm
+      pure [("native", Json.mkObj (("detached_lir_refused", .num 2) :: fields))]
+    | _, _ => throw (IO.userError "native coverage mismatch")
+  IO.println (Json.mkObj (primary ++ comparison ++ [("format", .str format),
+    ("production", .bool false), ("upstream", .str version.marker)])).compress
+
+end ProgramRunner
