@@ -169,10 +169,12 @@ inductive Instr where
   /-- Emit a transfer. -/
   | log (t a b n : Nat)
 
-private def store (s : Ledger) (t a n : Nat) : Ledger :=
+/-- Replace the balance of one holder in one asset. -/
+def store (s : Ledger) (t a n : Nat) : Ledger :=
   { s with balance := fun u x => if u = t ∧ x = a then n else s.balance u x }
 
-private def setAllowance (s : Ledger) (t a c n : Nat) : Ledger :=
+/-- Write an allowance and append its approval. -/
+def setAllowance (s : Ledger) (t a c n : Nat) : Ledger :=
   { s with allowance := fun u x y => if (u,x,y) = (t,a,c) then n else s.allowance u x y
            events := s.events ++ [.approval t a c n] }
 

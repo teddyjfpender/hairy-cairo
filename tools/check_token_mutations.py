@@ -18,6 +18,14 @@ TRIALS = {
         ("batch_correct", "(cost, lower a)", "(cost + 1, lower a)"),
         ("settlement_paid", "book.debt - n.val", "book.debt + n.val"),
     ],
+    HOST / "Cells.lean": [
+        ("read_write", "(p + 1) (n / 2^128)", "(p + 1) (n % 2^128)"),
+        ("frame", "u = t ∧ q = p", "u ≠ t ∧ q = p"),
+        ("run_correct", "(.balance a) (old - n)", "(.balance a) (old + n)"),
+        ("run_correct", "allow l s t a c (old - n)", "allow l s t c a (old - n)"),
+        ("raw_rollback", "⟨prior, some f, g - fee⟩", "⟨s, some f, g - fee⟩"),
+        ("wallet_correct", "compile (account w.address calls)", "compile (account 0 calls)"),
+    ],
     HOST / "Supply.lean": [
         ("funded_prefix", "u = t ∧ x = owner", "u = t ∧ x ≠ owner"),
         ("decode_limbs", "let n := lo + hi * 2^128", "let n := hi + lo * 2^128"),

@@ -67,3 +67,51 @@ Neither this preflight nor the unsigned preview packaging target authorizes
 production. A separate artifact-specific proof must still connect source
 modules, ABI, concrete storage, syscall frames, metering, and the exact
 deployed bytecode, including every accepting machine witness.
+
+## Storage refinement and class replay
+
+[Cells](../../spec/HairyCairoSpec/Host/Cells.lean) implements the ordered
+instructions over a contract-indexed cell map. Each amount occupies two
+consecutive keys. A write changes only those keys. Given a valid projection
+and coverage of every path used by a batch, the projection after execution
+equals the simultaneous action model, including failure, gas and events.
+The rollback theorem restores the entire pre-transaction cell map.
+The same refinement applies to the wallet and the payment legs of a quote.
+The tariff is still a parameter.
+
+[ERC20](../../spec/HairyCairoSpec/Host/ERC20.lean) proves separation for
+the specific two balances and one allowance in the test. It instantiates
+the supply and preservation theorems for every initial u256 amount and
+every covered batch. The initial state starts after issuance. The addresses
+are checked against a separate calculation from the OZ storage declarations.
+No general injectivity of a hash function is assumed.
+
+The [storage replay](../../tools/check_token_storage.py) covers all 19
+selectors of the OZ 4.0.1 preset at least once, across two instances, 47
+calls, nine panics and 236 ordered host operations. It tests ownership,
+metadata, cross-limb carry and borrow, self payment, infinite approval
+and an approval emitted before a later balance failure. Only an
+unauthorized upgrade is included. The [Lean oracle](../../tools/check_token_storage.lean)
+checks every return or panic payload and every read, write, event and
+execution-info request. Each effect is changed once and removed once,
+and each return is changed. The Python reader checks the local syscall
+charges and overall gas identity. The paired VM compares the full counters.
+The test does not prove the Cairo gas schedule.
+
+The default host target replays the committed record. To regenerate both
+VM runs, first create the decoded ecosystem artifact and the checked
+compact-products bundle as in [the benchmark](../../bench/contracts/README.md).
+Use the same checker and 2.22.0 tools for both steps.
+
+```sh
+python3 -I tools/check_token_storage.py \
+  --artifacts "$work/artifacts/65ef4efbd70fc2a63d722bdb106e3b803940a7c9a7ee830bd5c940a37cece5a5" \
+  --bundle build/contract-bundles/openzeppelin/bundle
+```
+
+The live path rechecks the pinned Sierra class and reference compiled wrapper,
+all selectors and entry costs, the complete conditional lowering, the
+optimized bundle and the actual IR used by the runner. The alternative
+image runs under the testing VM wrapper. Its production packaging and
+all-input execution still require separate proofs. An observed agreement
+cannot discharge those obligations.

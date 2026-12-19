@@ -461,3 +461,48 @@ pub(super) fn run(
     );
     Ok(())
 }
+
+// Derive these from the pinned OZ storage declarations and the Cairo
+// ByteArray store algorithm. No execution, class or trace is an input.
+pub(super) fn token_layout() -> Result<()> {
+    use num_bigint::BigUint;
+    use starknet_types_core::hash::Poseidon;
+    let mut keys = BTreeMap::new();
+    for name in [
+        "Ownable_owner",
+        "Ownable_pending_owner",
+        "ERC20_total_supply",
+        "ERC20_name",
+        "ERC20_symbol",
+        "OwnershipTransferred",
+        "Approval",
+        "Transfer",
+    ] {
+        keys.insert(name.to_owned(), selector(name).to_string());
+    }
+    for name in ["ERC20_name", "ERC20_symbol"] {
+        let mut state = [
+            selector(name),
+            Felt::ZERO,
+            Felt::from_bytes_be_slice(b"ByteArray"),
+        ];
+        Poseidon::hades_permutation(&mut state);
+        let bound = (BigUint::from(1u32) << 251usize) - BigUint::from(256u32);
+        keys.insert(
+            format!("{name}_data"),
+            (state[0].to_biguint() % bound).to_string(),
+        );
+    }
+    for a in [11, 22] {
+        keys.insert(
+            format!("balance_{a}"),
+            host::storage_key(&json!(["ERC20_balances", a]))?.to_string(),
+        );
+    }
+    keys.insert(
+        "allowance".to_owned(),
+        host::storage_key(&json!(["ERC20_allowances", 11, 33]))?.to_string(),
+    );
+    println!("{}", serde_json::to_string(&keys)?);
+    Ok(())
+}

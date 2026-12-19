@@ -62,7 +62,7 @@ fn setup(p: &mut CairoHintProcessor<'_>, name: &str, values: &[Felt]) -> Result<
     Ok(())
 }
 
-fn storage_key(key: &Value) -> Result<Felt> {
+pub(super) fn storage_key(key: &Value) -> Result<Felt> {
     let bound = (BigUint::from(1u32) << 251usize) - BigUint::from(256u32);
     // Some user-defined storage maps use a Poseidon sequence instead of
     // the default Pedersen chain. Compute the base before the field offset.
