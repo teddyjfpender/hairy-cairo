@@ -1,8 +1,8 @@
 # 18 Independent assurance for Cairo
 
 **Status on 19 December 2026**. Experimental, for Cairo 2.19.6 and 2.22.0.
-A small closed language, five exact open addition templates and three
-two-entry programs have a checked path from original source bytes
+A small closed language, five exact open addition templates and four
+metered programs have a checked path from original source bytes
 through an actual VM return.
 The general production gate remains closed.
 [Chapter 17](17-source-assurance.md) specifies the full release obligations.
@@ -89,6 +89,48 @@ s="$out/native/program.sierra.json"
   --cert-v1 "$out/cert.json" --receipt "$out/typed.json" -o "$out/casm.json"
 "$HC_CHECK" sierra-casm-typed "$s" "$out/casm.json" "$out/cert.json" --no-gas --json
 ```
+
+## Direct metered source check
+
+`hc-check source-check-metered` recognizes the exact release-specific
+files for [field arithmetic](#field-arithmetic-and-a-nested-call),
+[Boolean operations and positive bounded values](#finite-input-domains)
+and [deferred guarantees](#deferred-guarantees). It constructs executions
+internally. The verifier supplies the original file, version, metadata
+and local costs. Neither a producer's observation nor a test report is an
+input to the command.
+
+To check the pinned 2.19.6 caller and both of its open functions, use the
+following commands after the build above.
+
+```sh
+oracle=rs/oracle-219/target/release/hc-oracle-219
+base=conformance/corpus/bounded_guarantees
+s="$base/program.sierra.json"
+"$oracle" cert "$s" --claims registry -o "$out/ref-cert.json"
+"$oracle" gas-meta "$s" -o "$out/ref-meta.json"
+"$oracle" gas-costs "$s" -o "$out/ref-costs.json"
+"$HC_CHECK" source-check-metered 2.19.6 "$base/program.cairo" "$s" \
+  "$base/program.casm.json" "$out/ref-cert.json" \
+  --meta "$out/ref-meta.json" --costs "$out/ref-costs.json" --json
+```
+
+For the native pipeline insert `--lir LIR LIR_CERT` before `--meta` and
+use the native Sierra, CASM, certificate and their own pricing inputs.
+The [selector](../../checker/HairyCairoChecker/Source/Metered.lean) retains
+the proof for the entire selected file. `Metered.sound` applies to all
+admissible inputs and Sierra execution contexts. `Metered.lowered` also
+applies to the placed blocks after a successful replay. Every source
+behavior has a machine execution through RET. The converse covers every
+returning image satisfying `Automatic.Run`.
+
+The `hc-check/source-metered/v1` receipt binds the source and all five
+backend files and, when present, the LIR and its certificate. The four
+programs have an empty gas ledger. Their proofs do not establish pricing
+parity, general parsing, compiler provenance or production readiness.
+`make assurance-coverage` runs the installed command and the test drivers
+on both pipelines for both releases. Look for `source_receipts` and
+`source_proof` in each supported row of `build/conform/metered-coverage.json`.
 
 ## Source language and proof
 

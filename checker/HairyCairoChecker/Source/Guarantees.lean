@@ -98,7 +98,8 @@ theorem Bound.callerCells (b : Bound version bytes p c cert md) :
   rw [CallerLaw.contiguous _ 118 (by decide)] at h
   exact h
 
-private def validate (v : Upstream) (raw : ByteArray) (program : V1.Sierra)
+/-- Check the original program using independently established release evidence. -/
+def validate (v : Upstream) (raw : ByteArray) (program : V1.Sierra)
     (code : V1.Casm) (receipt : Cert) (metadata : Meta) (release : Release v program code) :
     Except String (Bound v raw program code receipt metadata) := do
   let ⟨legal⟩ ← verify (raw = text (v == .cairo222)) "source bytes"

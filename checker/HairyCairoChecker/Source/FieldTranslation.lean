@@ -36,7 +36,8 @@ structure Bound (version : Upstream) (bytes : ByteArray) (p : V1.Sierra) (c : V1
   /-- Exact input and output types, including their nominal identifiers. -/
   nominal : abi p proof.layout.mix proof.layout.caller
 
-private def validate (version : Upstream) (bytes : ByteArray) (p : V1.Sierra) (c : V1.Casm)
+/-- Check the original program using independently established release evidence. -/
+def validate (version : Upstream) (bytes : ByteArray) (p : V1.Sierra) (c : V1.Casm)
     (cert : Cert) (md : Meta) (release : Release version p c) :
     Except String (Bound version bytes p c cert md) := do
   if legal : bytes = FieldMix.text then

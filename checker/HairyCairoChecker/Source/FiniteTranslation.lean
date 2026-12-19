@@ -129,7 +129,8 @@ theorem Bound.distinct (b : Bound d version bytes p c cert md) (x y : I)
   exact (b.exactCells (some x)).1.symm.trans
     ((congrArg (List.map Fin.val) eq).trans (b.exactCells (some y)).1)
 
-private def validate (t : Template I) (v : Upstream) (raw : ByteArray) (program : V1.Sierra)
+/-- Check the original program using independently established release evidence. -/
+def validate (t : Template I) (v : Upstream) (raw : ByteArray) (program : V1.Sierra)
     (code : V1.Casm) (receipt : Cert) (metadata : Meta) (release : Release v program code) :
     Except String (Bound t v raw program code receipt metadata) := do
   let s := t.source v

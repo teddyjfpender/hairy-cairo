@@ -62,6 +62,77 @@ def check_source_scopes(case, scopes):
            f"{case}: unexpected proof scopes")
 
 
+def expected_metered(version, case, hashes, native):
+    """Reconstruct the full installed-checker receipt independently of its output."""
+    ensure(case in SOURCE_PROOFS and version in MANIFESTS, "unregistered metered source proof")
+    functions, statements = TYPED_FLOOR[case]
+    backend = {"format": "hc-check/sierra-casm/v1", "mode": "metered", "scope": "complete", "kernel": True,
+               "proof_scopes": {"deferred": 1, "range_check": 4} if case == "bounded_guarantees" else {}}
+    for key in ("sierra", "casm", "certificate", "meta", "costs"):
+        backend[key + "_sha256"] = hashes[key]
+    receipt = {"format": "hc-check/source-metered/v1", "scope": "exact-source-all-entries",
+               "program": case, "source_sha256": hashes["source"], "upstream": "cairo-lang-" + version,
+               "functions": functions, "statements": statements, "route": "lir-sierra" if native else "sierra",
+               "sierra": "total-unique-on-admissible-inputs", "universal_scope": "Automatic.Run",
+               "execution": "all-source-inputs-through-ret", "metering": "empty-gas-ledger",
+               "theorem": "HairyCairoChecker.Source.Metered.sound", "backend": backend,
+               "compatibility": "not-assessed", "producer_provenance": "not-attested", "production": False}
+    if native:
+        receipt.update(lir_sha256=hashes["lir"], lir_certificate_sha256=hashes["lir_certificate"],
+                       composition="HairyCairoChecker.Source.Metered.lowered")
+    return receipt
+
+
+def installed_metered(checker, version, case, files, work):
+    """Require the installed proof on the same bytes as the independent driver."""
+    native = "lir" in files
+
+    def command(inputs, profile=version, placed=native):
+        lir = ["--lir", inputs["lir"], inputs["lir_certificate"]] if placed else []
+        return [checker, "source-check-metered", profile, inputs["source"], inputs["sierra"],
+                inputs["casm"], inputs["certificate"], *lir, "--meta", inputs["meta"],
+                "--costs", inputs["costs"], "--json"]
+
+    proc = run(*command(files))
+    ensure(proc.returncode == 0, f"{version}/{case}: installed source proof failed: {proc.stderr[:400]}")
+    receipt = json.loads(proc.stdout)
+    hashes = {key: digest(path) for key, path in files.items()}
+    expected = expected_metered(version, case, hashes, native)
+    ensure(json.dumps(receipt, sort_keys=True) == json.dumps(expected, sort_keys=True),
+           f"{version}/{case}: installed metered receipt mismatch")
+
+    def refused(args, diagnostic):
+        result = run(*args)
+        ensure(result.returncode == 1 and not result.stdout and result.stderr.startswith("rejected: " + diagnostic),
+               f"{version}/{case}: expected {diagnostic}, got {result.returncode} {result.stderr[:250]}")
+
+    changed = work / "changed-input"
+    changed.write_bytes(files["source"].read_bytes() + b"\n")
+    refused(command(dict(files, source=changed)), "OBL-SRC-SCOPE:")
+    # Valid file, wrong semantics. Selecting a program by supplied label would miss this.
+    other = "felt_arith" if case == "boolean_ops" else "boolean_ops"
+    refused(command(dict(files, source=files["source"].parents[1] / other / "program.cairo")),
+            "OBL-SRC-TRANSLATION:")
+    refused(command(files, "2.19.6" if version == "2.22.0" else "2.22.0"), "OBL-SRC-PROFILE:")
+    for key in ["meta", "costs"]:
+        data = json.loads(files[key].read_bytes())
+        data["sierra_sha256"] = "0" * 64
+        changed.write_text(json.dumps(data))
+        refused(command({**files, key: changed}), "OBL-SRC-META:")
+    code = json.loads(files["casm"].read_bytes())
+    code["instructions"][0]["size"] += 1
+    changed.write_text(json.dumps(code))
+    refused(command(dict(files, casm=changed)), "OBL-AUTO-CASM: instruction boundaries differ")
+    if native:
+        refused(command(files, placed=False), "OBL-SRC-PROFILE:")
+        changed.write_bytes(files["lir"].read_bytes() + b"\n")
+        refused(command(dict(files, lir=changed)), "LIR: artifact digest mismatch")
+    missing = subprocess.run(command(files)[:-3] + ["--json"], capture_output=True, text=True, timeout=30)
+    ensure(missing.returncode == 2 and not missing.stdout and missing.stderr.startswith("OBL-SRC-SCOPE:"),
+           f"{version}/{case}: missing costs did not fail at usage check")
+    return receipt
+
+
 def pinned(version, base):
     """No silent denominator changes from missing directories or stale materializations."""
     pins = LEGACY if version == "2.19.6" else PROFILE
@@ -187,7 +258,8 @@ def native_program(version, case, source, work, checker, oracle, native):
            f"{version}/{case}: native receipt mismatch")
     check_source_scopes(case, typed["backend"]["proof_scopes"])
     files.update(lir=lir, lir_certificate=witness, source=source)
-    return {key: digest(path) for key, path in files.items()}
+    receipt = installed_metered(checker, version, case, files, work)
+    return {key: digest(path) for key, path in files.items()}, receipt
 
 
 def verify_source_report(version, case, report, hashes, vm_digest=None, native_hashes=None):
@@ -281,7 +353,12 @@ def measure(checker, oracle, version, base, scratch, case, *, field_runs=None, n
         if case in SOURCE_PROOFS:
             check_source_scopes(case, result["backend"]["proof_scopes"])
             source = base / case / "program.cairo"
-            hashes = native_program(version, case, source, work / "native", checker, oracle, native) if native else None
+            installed = installed_metered(checker, version, case, dict(files, source=source), work)
+            row["source_receipts"] = {"reference": installed}
+            hashes = None
+            if native:
+                hashes, other = native_program(version, case, source, work / "native", checker, oracle, native)
+                row["source_receipts"]["native"] = other
             row["source_proof"] = source_proof(version, case, base / case, work, result["backend"],
                                                 field_runs, hashes)
         return dict(row, status="typed")

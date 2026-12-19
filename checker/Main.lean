@@ -217,23 +217,81 @@ private def readExecution (j : Json) (sh ch th : String) :
   if args.isEmpty then throw "OBL-AUTO-RUN: expected open arguments"
   return (image, steps, some (← j.getObjValAs? Nat "function_id"), ← args.mapM (·.mapM readWord))
 
--- The VM adapter uses relocated, nonnegative words. Decode every boundary
--- even if the selected path skips an instruction. Disassembly is purely descriptive.
-private def executionLayout (j : Json) (c : V1.Casm) : Except String Unit := do
+-- Relocated execution witnesses require nonnegative words. Metered templates
+-- additionally compare exact signed immediates (including relative calls).
+-- Instruction boundaries are checked even when a path skips the instruction.
+private def executionLayout (j : Json) (c : V1.Casm) (signedImmediates := false) : Except String Unit := do
   unless 0 < c.bytecode.size && c.bytecode.size ≤ 65533 do throw "invalid code length"
   for raw in ← V1.getList j "bytecode", n in c.bytecode do
-    unless raw == .str (toString n) && 0 ≤ n && n < HairyCairoSpec.PRIME do throw "noncanonical word"
+    unless raw == .str (toString n) && n < HairyCairoSpec.PRIME &&
+        (0 ≤ n || (signedImmediates && -(HairyCairoSpec.PRIME : Int) < n)) do
+      throw "noncanonical word"
   let mut pc := 0
   for row in ← V1.getList j "instructions" do
     V1.certFields row "CASM instruction" ["pc","size","hints"] ["text"]
     if let .ok s := row.getObjVal? "text" then
       let _ ← s.getStr?
     let some w := c.bytecode[pc]? | throw "instruction outside code"
+    if w < 0 then throw "negative opcode"
     let some i := HairyCairoSpec.Casm.decode w.toNat | throw "invalid instruction"
     unless (← row.getObjValAs? Nat "pc") == pc && (← row.getObjValAs? Nat "size") == i.size do
       throw "instruction boundaries differ"
     pc := pc + i.size
   unless pc == c.bytecode.size do throw "incomplete instruction list"
+
+-- All proof selection and execution obligations live in Source.Metered.
+-- This adapter binds the parsed inputs and reported digests to single reads.
+private def checkMeteredSource (version source sierra casm cert metaFile costs : String)
+    (lowered : Option (String × String)) : IO UInt32 := do
+  let bytes ← IO.FS.readBinFile source
+  let (sb, sj) ← captureJson sierra
+  let (cb, cj) ← captureJson casm
+  let (tb, tj) ← captureJson cert
+  let m ← captureJson metaFile
+  let k ← captureJson costs
+  let lir ← lowered.mapM fun (l, w) => do pure (← captureJson l, ← captureJson w)
+  let sh := Sha256.hexDigest sb
+  let result : Except String Json := do
+    let v := Source.Translation.target (← profile version)
+    checkVersion sj
+    V1.certFields cj "CASM" ["bytecode","instructions"] ["producer"]
+    let c ← V1.Casm.parse cj
+    (executionLayout cj c true).mapError fun e => s!"OBL-AUTO-CASM: {e}"
+    let t ← V1.Cert.parse tj
+    let render := fun (p : V1.Sierra) (proof : Source.Metered.Receipt v bytes p c t sj m.2 k.2 sh)
+        (extra : List (String × Json)) =>
+      let b := proof.checked
+      let r := Source.Metered.report b.kind b.binding
+      Json.mkObj (extra ++ [
+        ("format", .str "hc-check/source-metered/v1"), ("scope", .str "exact-source-all-entries"),
+        ("source_sha256", .str (Sha256.hexDigest bytes)), ("program", .str b.kind.name),
+        ("upstream", .str v.marker), ("functions", .num p.funcs.length), ("statements", .num p.stmts.size),
+        ("sierra", .str "total-unique-on-admissible-inputs"), ("universal_scope", .str "Automatic.Run"),
+        ("execution", .str "all-source-inputs-through-ret"), ("metering", .str "empty-gas-ledger"),
+        ("theorem", .str "HairyCairoChecker.Source.Metered.sound"),
+        ("backend", receiptJson sh cb tb (some m) (some k) r false false),
+        ("compatibility", .str "not-assessed"), ("producer_provenance", .str "not-attested"),
+        ("production", .bool false)])
+    match lir with
+    | none =>
+      let ⟨p, parsed⟩ ← V1.Automatic.attach (V1.Sierra.parse sj)
+      if label : c.upstream = some v then
+        let proof ← Source.Metered.check v bytes p c t sj m.2 k.2 sh parsed (.pinned label)
+        return render p proof [("route", .str "sierra")]
+      else throw "OBL-SRC-PROFILE: expected reference CASM for the requested release"
+    | some ((lb, lj), (wb, wj)) =>
+      let lh := Sha256.hexDigest lb
+      let ⟨tr, replay⟩ ← V1.Automatic.attach (LirSierra.check lj sj wj lh sh)
+      if h : tr.source.upstream = v ∧ tr.source.metered = true ∧ c.upstream = none then
+        let proof ← Source.Metered.check v bytes tr.target c t sj m.2 k.2 sh
+          (LirSierra.target_parsed replay) (.placed replay rfl h.1 h.2.1 h.2.2)
+        return render tr.target proof [("route", .str "lir-sierra"), ("lir_sha256", .str lh),
+          ("lir_certificate_sha256", .str (Sha256.hexDigest wb)),
+          ("composition", .str "HairyCairoChecker.Source.Metered.lowered")]
+      else throw "OBL-SRC-PROFILE: expected metered LIR and native CASM for the requested release"
+  match result with
+  | .error reason => IO.eprintln s!"rejected: {reason}"; return 1
+  | .ok j => IO.println j.compress; return 0
 
 private def checkExecution (sierra casm cert execution : String)
     (source : Option (String × String)) (lowered : Option (String × String)) : IO UInt32 := do
@@ -414,6 +472,7 @@ def main (args : List String) : IO UInt32 := do
         | hc-check source-eval <target> <source> \
         | hc-check source-compare <target> <policy> <source> <candidate-run> <reference-run> [--allow=snapshot-constant-2.19.6] \
         | hc-check source-check <target> <source> <sierra> <casm> <cert> <execution> [--lir <lir> <lir-cert>] --no-gas --json \
+        | hc-check source-check-metered <target> <source> <sierra> <casm> <cert> [--lir <lir> <lir-cert>] --meta <m> --costs <k> --json \
         | hc-check sierra-casm-run <sierra> <casm> <cert> <execution> --no-gas --json \
         | hc-check lir-sierra <lir> <sierra> <cert> [--json] \
         | hc-check sierra-casm-arithmetic <sierra> <casm> <cert> --meta <m> --costs <c> --json \
@@ -441,6 +500,10 @@ def main (args : List String) : IO UInt32 := do
         | hc-check type-sizes <sierra>"
       return 2
     | ["source-eval", v, file] => sourceProbe v file none
+    | ["source-check-metered", v, file, s, c, t, "--meta", m, "--costs", k, "--json"] =>
+      checkMeteredSource v file s c t m k none
+    | ["source-check-metered", v, file, s, c, t, "--lir", l, w, "--meta", m, "--costs", k, "--json"] =>
+      checkMeteredSource v file s c t m k (some (l, w))
     | ["source-check", v, file, s, c, t, w, "--no-gas", "--json"] =>
       checkExecution s c t w (some (v,file)) none
     | ["source-check", v, file, s, c, t, w, "--lir", l, k, "--no-gas", "--json"] =>
@@ -448,7 +511,8 @@ def main (args : List String) : IO UInt32 := do
     | ["sierra-casm-run", s, c, t, w, "--no-gas", "--json"] => checkExecution s c t w none none
     | "source-compare" :: v :: mode :: file :: a :: b :: opts =>
       sourceProbe v file (some (mode, opts, ← readJson a, ← readJson b))
-    | "source-eval" :: _ | "source-compare" :: _ | "source-check" :: _ | "sierra-casm-run" :: _ =>
+    | "source-eval" :: _ | "source-compare" :: _ | "source-check" :: _ | "source-check-metered" :: _
+    | "sierra-casm-run" :: _ =>
       IO.eprintln "OBL-SRC-SCOPE: missing inputs or unsupported options. Production verification is unavailable."
       return 2
     | ["lir-sierra", l, s, c] => checkLir l s c false

@@ -55,6 +55,26 @@ def Translation.reconstructed (v : Translation) : V1.Sierra :=
 def Translation.code (v : Translation) (md : Meta) : Core.Lir.Code :=
   Core.Lir.resolve v.source.layout (strictMeaning v.reconstructed md)
 
+/-- The target used by a successful replay is exactly the downstream
+parser's result on the same Sierra document. -/
+theorem target_parsed {lir sierra cert : Json} {lh sh : String} {v : Translation}
+    (ok : check lir sierra cert lh sh = .ok v) : V1.Sierra.parse sierra = .ok v.target := by
+  unfold check at ok
+  split at ok
+  · cases ok
+  · rename_i w parsed
+    split at ok
+    · cases ok
+      unfold readInputs at parsed
+      cases h : V1.Sierra.parse sierra with
+      | error => simp [h, Bind.bind, Except.bind] at parsed
+      | ok p =>
+        cases e : replay p lir sierra cert lh sh <;>
+          simp [h, e, Bind.bind, Except.bind, Pure.pure, Except.pure] at parsed
+        cases parsed
+        rfl
+    · cases ok
+
 /-- No assumption of translated code equality is required from the caller. -/
 theorem exact_image {lir sierra cert : Json} {lh sh : String} {v : Translation}
     (ok : check lir sierra cert lh sh = .ok v) : v.reconstructed = v.target := by
