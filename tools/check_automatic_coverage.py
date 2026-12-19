@@ -42,6 +42,7 @@ SOURCE_PROOFS = {
     "felt_arith": ("field", 10, 202),
     "boolean_ops": ("boolean", 5, 123),
     "bounded_nonzero": ("bounded", 43, 286),
+    "bounded_guarantees": ("guarantees", 20, 460),
 }
 
 
@@ -52,6 +53,13 @@ def ensure(test, message):
 
 def digest(path):
     return sha256(path.read_bytes()).hexdigest()
+
+
+def check_source_scopes(case, scopes):
+    """The split law covers the deferred producer and exactly four physical checks."""
+    expected = {"deferred": 1, "range_check": 4} if case == "bounded_guarantees" else {}
+    ensure(case in SOURCE_PROOFS and json.dumps(scopes, sort_keys=True) == json.dumps(expected, sort_keys=True),
+           f"{case}: unexpected proof scopes")
 
 
 def pinned(version, base):
@@ -175,8 +183,9 @@ def native_program(version, case, source, work, checker, oracle, native):
            and replay["functions"] == typed["functions"]
            and (replay["functions"], replay["statements"]) == TYPED_FLOOR[case]
            and typed["format"] == "hc-check/sierra-casm-typed/v1" and typed["production"] is False
-           and typed["scope"] == "all-functions-typed" and typed["backend"]["proof_scopes"] == {},
+           and typed["scope"] == "all-functions-typed",
            f"{version}/{case}: native receipt mismatch")
+    check_source_scopes(case, typed["backend"]["proof_scopes"])
     files.update(lir=lir, lir_certificate=witness, source=source)
     return {key: digest(path) for key, path in files.items()}
 
@@ -198,7 +207,7 @@ def verify_source_report(version, case, report, hashes, vm_digest=None, native_h
 
 
 def source_proof(version, case, base, work, backend, vm_runs=None, native_hashes=None):
-    """Use only freshly elaborated test proofs and the same five files as the typed receipt."""
+    """Replay the proof driver on the same five files as the typed receipt."""
     tools = ROOT / "tools"
     lean = [os.getenv("LAKE", "lake"), "env", "lean", "-DautoImplicit=false",
             "-DrelaxedAutoImplicit=false", "-Dlinter.missingDocs=true", "-DwarningAsError=true"]
@@ -213,6 +222,9 @@ def source_proof(version, case, base, work, backend, vm_runs=None, native_hashes
         if case == "felt_arith":
             modules = ("CompiledField", "FieldControls", "FieldVm")
             driver = [tools / "check_compiled_field.lean"]
+        elif case == "bounded_guarantees":
+            modules = ()
+            driver = [tools / "check_compiled_guarantees.lean"]
         else:
             modules = ()
             driver = [tools / "check_compiled_finite.lean", case]
@@ -230,7 +242,7 @@ def source_proof(version, case, base, work, backend, vm_runs=None, native_hashes
     hashes.update(source=digest(base / "program.cairo"), observation=digest(base / "run.json"))
     verify_source_report(version, case, report, hashes, vm_digest, native_hashes)
     runs = "both producers" if native_hashes is not None else "upstream"
-    print(f"{version}: proved both {case} entries for {runs}, "
+    print(f"{version}: proved all {case} entries for {runs}, "
           f"{report['replays']} replays and {report['refused']} refusals each.", flush=True)
     return report
 
@@ -267,7 +279,7 @@ def measure(checker, oracle, version, base, scratch, case, *, field_runs=None, n
                and result["functions"] == row["functions"] > 0,
                f"{case}: invalid typed receipt")
         if case in SOURCE_PROOFS:
-            ensure(result["backend"]["proof_scopes"] == {}, f"{case}: unexpected external dependency")
+            check_source_scopes(case, result["backend"]["proof_scopes"])
             source = base / case / "program.cairo"
             hashes = native_program(version, case, source, work / "native", checker, oracle, native) if native else None
             row["source_proof"] = source_proof(version, case, base / case, work, result["backend"],

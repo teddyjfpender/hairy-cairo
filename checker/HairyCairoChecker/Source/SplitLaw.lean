@@ -212,36 +212,32 @@ private theorem stopped {inside : Registers → Prop} {n : Nat} (tail : RunS mem
   | done => exact ⟨rfl, rfl⟩
   | step live _ _ => exact (stop live).elim
 
-/-- Every admissible returning execution from the split entry has the exact
-natural digits and eight range-check values, independently of the producer's
-choice of witness, the frame position and the initial range-check pointer. -/
-theorem runs {p : V1.Sierra} {c : V1.Casm} {cert : Cert} {md : Meta} {r : Report} {f : SFunc}
-    {base : Nat} (ok : CompiledSplit.ValidLayout p c cert md r f)
-    (run : Automatic.Run p c cert md r f [[rc],[x]] mem base s t)
-    (start : s.pc = base + 7) : Conclusion mem s t rc x := by
-  let A := annotOf p c cert md r.envs
-  simp only [CompiledSplit.ValidLayout, Bool.and_eq_true, decide_eq_true_eq] at ok
-  obtain ⟨⟨image, _⟩, ready⟩ := ok
-  change CompiledSplit.ready A at ready
-  have params := run.params
+/-- Cut an enclosing run at a return of this frame or its caller. The
+split's actual instructions force this frame's RET first. Both the AP
+bound and range checks can come directly from the enclosing trace. -/
+theorem toReturn {A : Annot} {base N : Nat} {live : Registers → Prop}
+    (ready : CompiledSplit.ready A) (loaded : Loaded mem base CompiledSplit.words)
+    (start : s.pc = base + 7) (params : (paramCells 2).eval mem s = some [rc, x])
+    (small : s.ap < 2^64) (path : RunS mem live N s t)
+    (halt : ∀ u, live u → ¬ (A.RetPc base u.pc ∧ u.fp = s.fp))
+    (ret : A.RetPc base t.pc)
+    (rcCheck : ∀ m u i comp, RunS mem live m s u → u.pc = base + A.pcOf i →
+      i < A.n → A.comp i = some comp → RcHyp mem u comp) : Conclusion mem s t rc x := by
   change RefExpr.eval mem s [.deref pointer, .deref input] = some [rc, x] at params
   simp [RefExpr.eval, CellExpr.eval, List.mapM_cons, Option.bind_eq_some_iff] at params
   obtain ⟨hp, hx⟩ := params
   have outside : ¬ InRange s.pc 29 t.pc := by
     intro inside
     unfold InRange at inside
-    obtain ⟨i, hi, here, pc⟩ := run.ret
+    obtain ⟨i, hi, here, pc⟩ := ret
     change t.pc = base + A.pcOf i at pc
     have endPc : A.RetPc base (base + A.pcOf i) := ⟨i, hi, here, rfl⟩
     have := (returns ready (base := base) (k := A.pcOf i) (by omega) (by omega)).mp endPc
     omega
-  have loaded : Loaded mem base CompiledSplit.words := image ▸ run.loaded
   have portion (qs : Checks) (sl : Slice CompiledSplit.words 7 (code qs)) :
       Loaded mem s.pc (code qs) := by
     rw [start]
     exact Loaded.slice loaded sl
-  obtain ⟨enabled, N, path, bounds, rcCheck⟩ := run.trace
-  have small := bounds 0 s (.done _)
   -- The fourth verifier has offset six and uses two cells. Its builtin
   -- obligation covers all eight cells starting at the entry pointer.
   obtain ⟨_, u, _, front, _, pre⟩ := blockPrefix first (portion _ first_image)
@@ -265,9 +261,9 @@ theorem runs {p : V1.Sierra} {c : V1.Casm} {cert : Cert} {md : Meta} {r : Report
   obtain ⟨m, v, le, executed, tail, passed⟩ := blockPrefix body (portion _ body_image)
     (by decide +kernel) small path outside
   have last : v.pc = s.pc + 2 + 27 := passed.pc
-  have terminal : ¬ A.Live mem enabled base s.fp v := by
-    intro live
-    apply live.2
+  have terminal : ¬ live v := by
+    intro hv
+    apply halt v hv
     refine ⟨?_, passed.fp⟩
     rw [show v.pc = base + 36 by omega]
     exact (returns ready (by decide) (by decide)).mpr rfl
@@ -285,5 +281,18 @@ theorem runs {p : V1.Sierra} {c : V1.Casm} {cert : Cert} {md : Meta} {r : Report
     (CellRef.read_shift ap passed.fp (tmp 13)).trans law.stored
   change RefExpr.eval mem v [.deref ⟨.ap,-1⟩] = some [rc + 8]
   simp [RefExpr.eval, CellExpr.eval, List.mapM_cons, stored]
+
+/-- Every admissible returning execution from the split entry has the exact
+natural digits and eight range-check values, independently of the producer's
+choice of witness, the frame position and the initial range-check pointer. -/
+theorem runs {p : V1.Sierra} {c : V1.Casm} {cert : Cert} {md : Meta} {r : Report} {f : SFunc}
+    {base : Nat} (ok : CompiledSplit.ValidLayout p c cert md r f)
+    (run : Automatic.Run p c cert md r f [[rc],[x]] mem base s t)
+    (start : s.pc = base + 7) : Conclusion mem s t rc x := by
+  simp only [CompiledSplit.ValidLayout, Bool.and_eq_true, decide_eq_true_eq] at ok
+  obtain ⟨⟨image, _⟩, ready⟩ := ok
+  obtain ⟨_, _, path, bounds, rcCheck⟩ := run.trace
+  exact toReturn ready (image ▸ run.loaded) start run.params (bounds 0 s (.done _))
+    path (fun _ h => h.2) run.ret rcCheck
 
 end HairyCairoChecker.Source.SplitLaw

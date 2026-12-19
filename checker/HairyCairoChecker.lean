@@ -7,9 +7,8 @@ import HairyCairoChecker.LirSierra.Motion
 import HairyCairoChecker.LirSierra.Ranges
 import HairyCairoChecker.Source.Equality
 import HairyCairoChecker.Source.FiniteLayouts
-import HairyCairoChecker.Source.GuaranteeFrames
+import HairyCairoChecker.Source.Guarantees
 import HairyCairoChecker.Source.Translation
-import HairyCairoChecker.Source.SplitLaw
 import HairyCairoChecker.Sha256
 import HairyCairoChecker.Opt.Fold.Check
 import HairyCairoChecker.Opt.Product.Check

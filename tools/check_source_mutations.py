@@ -27,6 +27,7 @@ PRICE = BASE / "Gas/Path.lean"
 TRANSLATION = Path("checker/HairyCairoChecker/Source/Translation.lean")
 SPLIT = TRANSLATION.with_name("CompiledSplit.lean")
 LAW = TRANSLATION.with_name("SplitLaw.lean")
+CALLER = TRANSLATION.with_name("CallerLaw.lean")
 INDEPENDENT = {
     BASE / "Source/Contract.lean": [],
     ADDITION: ["Felt", "Math.Unsigned", "Source.Contract"],
@@ -67,6 +68,7 @@ open HairyCairoSpec.Source.Addition
     MIX: "",
     SPLIT: "",
     LAW: "",
+    CALLER: "",
     GUARANTEES: """
 open HairyCairoSpec.Source.GuaranteeSource
 #guard (Call.zero 0).values == [-5]
@@ -112,6 +114,15 @@ open HairyCairoChecker.Source.Translation
 # A guard name identifies the independent executable obligation. Other rows
 # name the theorem that must fail when only this definition changes.
 MUTANTS = [
+    (CALLER, "runs", "SplitLaw.readCells mem (rc + 8)", "SplitLaw.readCells mem (rc + 7)"),
+    (CALLER, "runs", "(n := sample.val)", "(n := sample.val + 1)"),
+    (CALLER, "runs", "(n := 0) (k := -37)", "(n := 1) (k := -37)"),
+    (CALLER, "runs", "(k := -33)", "(k := -34)"),
+    (CALLER, "runs", "(k := -37)", "(k := -38)"),
+    (CALLER, "Program.distinct", "(List.range 9).all", "(List.range 8).all"),
+    (CALLER, "runs", "(← SplitLaw.readCells mem rc) ++ (← SplitLaw.readCells mem (rc + 8))",
+     "(← SplitLaw.readCells mem (rc + 8)) ++ (← SplitLaw.readCells mem rc)"),
+    (CALLER, "runs", "(v := .deref ⟨.fp,-3⟩)", "(v := .deref ⟨.fp,-4⟩)"),
     (LAW, "limbs_iff", "n / 2^64 % 2^32", "n / 2^63 % 2^32"),
     (LAW, "verified", "[a, a + (2^128 - 2^32)]", "[a + (2^128 - 2^32), a]"),
     (LAW, "verified", "[a, a + (2^128 - 2^32)]", "[a, a + (2^128 - 2^32 + 1)]"),
@@ -119,9 +130,9 @@ MUTANTS = [
     (LAW, "pair", "ranges : RcValid mem rc 8) (qs", "ranges : RcValid mem rc 7) (qs"),
     (LAW, "body_image", "pointer (.imm 8)", "pointer (.imm 9)"),
     (LAW, "first_image", "pointer (2*j+1)", "pointer (2*j)"),
-    (LAW, "runs", "mem t = some [rc + 8]", "mem t = some [rc + 7]"),
-    (LAW, "runs", "Run mem 20 s t", "Run mem 19 s t"),
-    (LAW, "runs", "t.pc = s.pc + 29", "t.pc = s.pc + 30"),
+    (LAW, "toReturn", "mem t = some [rc + 8]", "mem t = some [rc + 7]"),
+    (LAW, "toReturn", "Run mem 20 s t", "Run mem 19 s t"),
+    (LAW, "toReturn", "t.pc = s.pc + 29", "t.pc = s.pc + 30"),
     (SPLIT, "packed_eq", "x.val / 2^(32*j)", "x.val / 2^(31*j)"),
     (SPLIT, "unpack", "290341444919459839, 3,", "290341444919459839, 4,"),
     (SPLIT, "trace", "z.d + bias, 90]", "z.d + bias, 89]"),
@@ -203,7 +214,7 @@ MUTANTS = [
     (TRANSLATION, "abi-tag", "if b then 1 else 0", "if b then 0 else 1"),
 ]
 
-PROOFS = {"limbs_iff", "verified", "pair", "body_image", "first_image", "runs", "packed_eq",
+PROOFS = {"Program.distinct", "runs", "limbs_iff", "verified", "pair", "body_image", "first_image", "toReturn", "packed_eq",
           "unpack", "range_cells", "signed_iff", "caller", "digits_iff", "fits",
           "Spec.complete", "table", "boolean", "bounded",
           "overflow", "epilogue", "first", "ordinary", "completeFrame", "image_eq", "path", "ret",

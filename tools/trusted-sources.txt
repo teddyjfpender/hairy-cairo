@@ -41,7 +41,7 @@ checker/HairyCairoChecker/Opt/Fold Check Code Eval Ledger Lift Merge Plan Second
 checker/HairyCairoChecker/Opt/Product Check Flow Transport Window
 checker/HairyCairoChecker/SierraCasm Automatic AutomaticRegistry AutomaticRun
 checker/HairyCairoChecker/SierraCasm Casm Cert Closed Executable Glue Guarantees Json Kernel Messages Shape Sierra Simulation
-checker/HairyCairoChecker/Source CompiledSplit Equality FiniteLayouts FiniteTranslation GuaranteeFrames ProgramProof SplitLaw Translation Validator
+checker/HairyCairoChecker/Source CallerLaw CompiledSplit Equality FiniteLayouts FiniteTranslation GuaranteeFrames Guarantees ProgramProof SplitLaw Translation Validator
 
 # Excluded from the headline size only. These modules remain in the axiom
 # review and in the unrestricted total, including embedded implementation code.

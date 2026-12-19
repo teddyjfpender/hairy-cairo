@@ -67,13 +67,26 @@ class TestAutomaticCoverage(TestCase):
             with self.subTest(key=key), self.assertRaisesRegex(ValueError, "field"):
                 coverage.verify_source_report(self.version, "felt_arith", paired, hashes, "a" * 64, changed)
 
-    def test_complete_finite_replays(self):
+    def test_exact_source_scopes(self):
+        case = "bounded_guarantees"
+        scopes = {"deferred": 1, "range_check": 4}
+        coverage.check_source_scopes(case, scopes)
+        for bad in [{}, {"range_check": 4}, dict(scopes, range_check=3), dict(scopes, deferred=True),
+                    dict(scopes, external_system=1)]:
+            with self.subTest(scopes=bad), self.assertRaisesRegex(ValueError, "proof scopes"):
+                coverage.check_source_scopes(case, bad)
+        for other in ["boolean_ops", "bounded_nonzero", "felt_arith", "unknown"]:
+            with self.subTest(case=other), self.assertRaisesRegex(ValueError, "proof scopes"):
+                coverage.check_source_scopes(other, scopes)
+
+    def test_complete_replays(self):
         hashes = {key: f"{n:064x}" for n, key in enumerate(
             ("source", "observation", "sierra", "casm", "certificate", "meta", "costs"))}
         native = {k: v for k, v in hashes.items() if k != "observation"}
         native.update(lir="b" * 64, lir_certificate="c" * 64)
         for case, name, replays, refused in (("boolean_ops", "boolean", 5, 123),
-                                             ("bounded_nonzero", "bounded", 43, 286)):
+                                             ("bounded_nonzero", "bounded", 43, 286),
+                                             ("bounded_guarantees", "guarantees", 20, 460)):
             report = dict(format=f"hc-test/source-{name}/v1", upstream="cairo-lang-2.19.6",
                           production=False, replays=replays, refused=refused, sha256=hashes)
             coverage.verify_source_report(self.version, case, report, hashes)

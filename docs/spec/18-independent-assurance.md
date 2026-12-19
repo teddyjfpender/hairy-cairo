@@ -70,6 +70,7 @@ record those limits.
 | [Open addition harness](#open-overflowing-addition) | Source, Sierra, native LIR and VM results for all operand pairs on accepted unsigned addition layouts. | Test harness only. Fixed files, unmetered execution, one pointer base and two bytecode layouts. |
 | [Field arithmetic harness](#field-arithmetic-and-a-nested-call) | Both entries of one exact metered source, native LIR, typed Sierra and VM execution for every field input on both pipelines. | Test harness only. One layout without hints, builtins or gas operations. |
 | [Finite input harness](#finite-input-domains) | Both entries of `boolean_ops` and `bounded_nonzero` through native LIR, Sierra and the VM on both pipelines, covering the full declared domains. | Audited proofs invoked by the coverage driver. Exact files and layouts with no hints, builtins or gas operations. |
+| [Deferred guarantees](#deferred-guarantees) | Both pipelines implement all three `bounded_guarantees` entries, including the physical cells of both nested splits. | Exact file and layout. Returning runs must satisfy the machine and range-check premises. |
 | `source-eval`, `source-compare` | Independent expected values and an optional policy decision on two observations | No claim about the origin, execution or verification of either artifact |
 
 The new gates never promote partial or conditional evidence to a stronger
@@ -316,6 +317,39 @@ preservation are in the audited packages. The driver reads files and
 exercises the checkers and rejection controls. The compiler frontend, the meaning
 of the declared external function and general source parsing remain
 outside these proofs.
+
+## Deferred guarantees
+
+The [integer specification](../../spec/HairyCairoSpec/Source/GuaranteeSource.lean)
+fixes the two release-specific source files, the interval from −5 to 5,
+the zero branch returning 1000 and four little-endian 32-bit words.
+Each word consumes two range-check cells. The second value is the first
+plus `2^128 - 2^32`. Both fit the builtin's 128-bit limit exactly when the
+word fits 32 bits.
+
+The [three-entry checker](../../checker/HairyCairoChecker/Source/Guarantees.lean)
+binds those meanings to the nominal signatures, three offsets, all 63 signed
+words and the three division hints. It requires whole-program semantic typing.
+The source proof accepts exactly one deferred producer and four range checks.
+Both zero AP changes must agree with the alignment rows required by the solver.
+
+* The checker constructs a complete run through RET for every signed input,
+  every `u128` split input and the closed caller. The caller takes 67 steps,
+  consumes 16 cells and returns `(1000, -3, 4)`.
+* [SplitLaw](../../checker/HairyCairoChecker/Source/SplitLaw.lean) recovers
+  the eight prescribed cells from any returning split under `Automatic.Run`.
+  [CallerLaw](../../checker/HairyCairoChecker/Source/CallerLaw.lean) tracks
+  both nested calls in the caller's trace. The second block starts at the
+  first returned pointer. These are disjoint blocks even if the pointer
+  wraps in the field. When `rc.val + 8 < PRIME`, including the constructed
+  image, they form one contiguous 16-cell interval.
+* The [driver](../../tools/check_compiled_guarantees.lean) runs 20 examples
+  and 460 refusals per artifact. These include changing every signed word,
+  altering each hint, dropping a range cell and changing every non-code
+  witness cell individually. Both releases and both producers are checked.
+  The `hc-test/source-guarantees/v1` report binds the same files as the
+  finite-domain reports. The source interpretation of the external
+  declarations remains an explicit specification choice.
 
 ## Compatibility and the shared error
 
