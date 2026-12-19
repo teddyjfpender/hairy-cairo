@@ -399,7 +399,9 @@ def checkV1 (sierra casm cert : System.FilePath) (meta? : Option System.FilePath
     (costs? : Option System.FilePath := none) (unmetered : Bool := false)
     (requireComplete : Bool := false) (receipt : Bool := false)
     (compact : Bool := false) (arithmetic : Bool := false) (analysis : Analysis := .backend)
-    (placed : Option (String × String) := none) : IO (Except String String) := do
+    (placed : Option (String × String) := none) (runs : Option System.FilePath := none) :
+    IO (Except String String) := do
+  let trials ← runs.mapM captureJson
   let placement ← placed.mapM fun (l,w) => do pure (← captureJson l, ← captureJson w)
   let (sbytes, sj) ← captureJson sierra
   let sdigest := Sha256.hexDigest sbytes
@@ -458,35 +460,50 @@ def checkV1 (sierra casm cert : System.FilePath) (meta? : Option System.FilePath
         throw "OBL-META-SOLVE: semantic certification requires metered metadata and costs"
       V1.certFields cj "CASM" ["bytecode","instructions"] ["producer"]
       (executionLayout cj c true t.codeSize).mapError fun e => s!"OBL-AUTO-CASM: {e}"
-      let issue := fun (program : V1.Sierra) (fields : List (String × Json)) => do
-        let ⟨(mode,r),_⟩ ← V1.Semantic.check program c t md
+      let issue := fun (program : V1.Sierra) (release : Source.ProgramProof.Release t.upstream program c)
+          (fields : List (String × Json)) => do
+        let ⟨(mode,r),accepted⟩ ← V1.Semantic.check program c t md
         unless t.complete && r.kernel && r.uncertified.isEmpty do
           throw "OBL-COMPLETE: semantic receipt requires complete kernel acceptance"
         let result := match mode with
           | .deterministic => "unique-raw"
           | .family => "exact-family"
-        return (Json.mkObj (fields ++ [
+        let semantic := Json.mkObj (fields ++ [
           ("format", .str "hc-check/semantic/v1"), ("upstream", .str t.upstream.marker),
           ("backend", receiptJson sdigest cbytes tbytes metaFile costFile r false false),
           ("scope", .str "all-functions"), ("functions", .num program.funcs.length),
           ("statements", .num program.stmts.size), ("returns", .str result),
           ("theorem", .str "HairyCairoChecker.V1.Semantic.Accepted.sound"),
           ("casm", .str "conditional-on-Automatic.Run"), ("machine_existence", .bool false),
-          ("source_preservation", .bool false), ("production", .bool false)])).compress
+          ("source_preservation", .bool false), ("production", .bool false)])
+        let some (wb,wj) := trials | return semantic.compress
+        let ⟨rows,_⟩ ← (V1.EntryRuns.certify accepted release semantic wj).mapError
+          fun e => s!"OBL-ENTRY-RUN: {e}"
+        let steps : Nat := rows.foldl (fun n w => n + w.steps + 1) 0
+        let placementTheorem := if placement.isSome then
+          Json.str "HairyCairoChecker.V1.EntryRuns.Covered.placed" else Json.null
+        return (Json.mkObj [
+          ("format",.str "hc-check/entry-runs/v1"), ("bindings",semantic),
+          ("executions_sha256",.str (Sha256.hexDigest wb)), ("calls",.num rows.length),
+          ("entries",.num program.funcs.length), ("steps_including_ret",.num steps),
+          ("scope",.str "at-least-one-input-per-entry"), ("production",.bool false),
+          ("theorem",.str "HairyCairoChecker.V1.EntryRuns.Batch.sound"),
+          ("placement",placementTheorem)]).compress
       match placement with
       | none =>
-        unless c.upstream == some t.upstream do
-          throw "OBL-SEMANTIC-PROFILE: expected a matching reference CASM label or placed LIR"
-        return ← issue parsed [("route", .str "sierra")]
+        if label : c.upstream = some t.upstream then
+          return ← issue parsed (.pinned label) [("route", .str "sierra")]
+        throw "OBL-SEMANTIC-PROFILE: expected a matching reference CASM label or placed LIR"
       | some ((lb, lj), (wb, wj)) =>
         let lh := Sha256.hexDigest lb
         let ⟨tr, replay⟩ ← V1.Automatic.attach (LirSierra.check lj sj wj lh sdigest)
-        unless tr.source.upstream == t.upstream && tr.source.metered && c.upstream.isNone do
-          throw "OBL-SEMANTIC-PROFILE: expected matching metered LIR and native CASM"
-        have _ : tr.target = parsed := Except.ok.inj ((LirSierra.target_parsed replay).symm.trans parsedEq)
-        return ← issue tr.target [("route",.str "lir-sierra"), ("lir_sha256", .str lh),
-          ("lir_certificate_sha256",.str (Sha256.hexDigest wb)),
-          ("composition",.str "HairyCairoChecker.V1.Semantic.Accepted.placed")]
+        if h : tr.source.upstream = t.upstream ∧ tr.source.metered = true ∧ c.upstream = none then
+          have target := Except.ok.inj ((LirSierra.target_parsed replay).symm.trans parsedEq)
+          return ← issue parsed (.placed replay target h.1 h.2.1 h.2.2)
+            [("route",.str "lir-sierra"), ("lir_sha256", .str lh),
+             ("lir_certificate_sha256",.str (Sha256.hexDigest wb)),
+             ("composition",.str "HairyCairoChecker.V1.Semantic.Accepted.placed")]
+        throw "OBL-SEMANTIC-PROFILE: expected matching metered LIR and native CASM"
     let r ← if analysis == .typed then V1.Automatic.check p c t md
       else if analysis == .byteBitwise then (V1.AutomaticByte.check p c t md).map Prod.snd
       else if analysis == .outcomes then V1.AutomaticOutcome.check p c t md
@@ -600,7 +617,7 @@ def main (args : List String) : IO UInt32 := do
         | hc-check sierra-branches <source> <candidate> <cert> \
         | hc-check sierra-hash <source> <candidate> <cert> \
         | hc-check sierra-traces <source> <candidate> <cert> \
-        | hc-check sierra-casm-semantic <sierra> <casm> <cert> [--lir <lir> <lir-cert>] --meta <m> --costs <c> --json \
+        | hc-check sierra-casm-semantic <sierra> <casm> <cert> [--lir <lir> <lir-cert>] [--runs <batch>] --meta <m> --costs <c> --json \
         | hc-check sierra-casm-typed <sierra> <casm> <cert> [--meta <m> --costs <c> | --no-gas] --json \
         | hc-check sierra-casm-outcomes <sierra> <casm> <cert> [--meta <m> --costs <c> | --no-gas] --json \
         | hc-check sierra-casm-byte-bitwise <sierra> <casm> <cert> [--meta <m> --costs <c> | --no-gas] --json \
@@ -684,9 +701,12 @@ def main (args : List String) : IO UInt32 := do
       let (placed,options) := match rest with
         | "--lir" :: l :: k :: tail => (some (l,k), tail)
         | _ => (none,rest)
-      let ["--meta",m,"--costs",k,"--json"] := options
-        | throw (IO.userError "expected [--lir lir cert] --meta meta --costs costs --json")
-      match ← checkV1 s c t (some m) (some k) false true true false false .semantic placed with
+      let (runs,flags) := match options with
+        | "--runs" :: path :: tail => (some (System.FilePath.mk path),tail)
+        | _ => (none,options)
+      let ["--meta",m,"--costs",k,"--json"] := flags
+        | throw (IO.userError "expected [--lir lir cert] [--runs batch] --meta meta --costs costs --json")
+      match ← checkV1 s c t (some m) (some k) false true true false false .semantic placed runs with
       | .ok result => IO.println result; return 0
       | .error reason => IO.eprintln s!"{t}: rejected: {reason}"; return 1
     | "sierra-casm" :: s :: c :: t :: rest | "sierra-casm-complete" :: s :: c :: t :: rest

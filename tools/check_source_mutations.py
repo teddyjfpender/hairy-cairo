@@ -31,6 +31,8 @@ CONSTANTS = TRANSLATION.with_name("Constants.lean")
 METERED = TRANSLATION.with_name("Metered.lean")
 OBLIGATIONS = Path("checker/HairyCairoChecker/SierraCasm/Obligations.lean")
 SEMANTIC = OBLIGATIONS.with_name("Semantic.lean")
+TRIALS = OBLIGATIONS.with_name("TypedRuns.lean")
+RUNS = OBLIGATIONS.with_name("EntryRuns.lean")
 MEMO = OBLIGATIONS.with_name("AutomaticOutcome.lean")
 OBL_KERNEL = OBLIGATIONS.with_name("Kernel.lean")
 INVOCATIONS = TRANSLATION.with_name("Invocations.lean")
@@ -95,6 +97,8 @@ open HairyCairoSpec.Source.Addition
     METERED: "",
     OBLIGATIONS: "",
     SEMANTIC: "",
+    RUNS: "",
+    TRIALS: "",
     MEMO: "",
     OBL_KERNEL: "",
     INVOCATIONS: "",
@@ -162,6 +166,36 @@ open HairyCairoChecker.Source.Translation
 # A guard name identifies the independent executable obligation. Other rows
 # name the theorem that must fail when only this definition changes.
 MUTANTS = [
+    (TRIALS, "checkOne", "f.id = w.fid ∧ f.entry = w.sierra", "f.id = w.fid+1 ∧ f.entry = w.sierra"),
+    (TRIALS, "checkOne", "verify (e = w.entry ∧ t = w.stop)", "verify (e = w.entry+1 ∧ t = w.stop)"),
+    (TRIALS, "checkOne", "p f.rets w.results", "p f.rets w.args"),
+    (TRIALS, "checkOne", "verify (vs = w.results)", "verify (vs = w.args)"),
+    (TRIALS, "checkCoverage", "verify (rows.map Trial.key).Nodup", "verify (rows.tail.map Trial.key).Nodup"),
+    (TRIALS, "checkCoverage", "rows.any (fun w => w.index == i)", "rows.any (fun w => w.index == i+1)"),
+    (TRIALS, "Batch.total", "∃ w ∈ rows, Realized p c cert md r w f := by",
+     "∃ w ∈ rows.tail, Realized p c cert md r w f := by"),
+    (TRIALS, "Realized.total", "mem (w.steps + 1) start", "mem w.steps start"),
+    (TRIALS, "Realized.total", "mem w.stop = some w.results.flatten", "mem start = some w.results.flatten"),
+    (TRIALS, "Realized.total", "H f.entry V ∧", "H (f.entry+1) V ∧"),
+    (RUNS, "realize", "Casm.Run mem (steps+1) start", "Casm.Run mem steps start"),
+    (RUNS, "realize", "eval mem (Automatic.exit stop) = some vs.flatten", "eval mem start = some vs.flatten"),
+    (RUNS, "realize", "Semantic.Exact p md f args o ∧", "Semantic.Exact p md f vs o ∧"),
+    (RUNS, "deterministic", "r .deterministic f args vs img", "r .family f args vs img"),
+    (RUNS, "family", "r .family f args (o.render ptr)", "r .family f args (o.render 0)"),
+    (RUNS, "Covered.placed", "let g := layout.scope f.entry", "let g := layout.scope (f.entry+1)"),
+    (RUNS, "Covered.placed", "g (layout.point f.entry)", "g (layout.point (f.entry+1))"),
+    (RUNS, "checkOne", "verify (w.pointer = 0 ∧ w.word = none)", "verify (w.pointer = 0 ∧ w.word = some 0)"),
+    (RUNS, "checkOne", "verify (w.results = o.render w.pointer)", "verify (w.results = o.render 0)"),
+    (RUNS, "checkOne", "verify (entry = w.entry ∧ last = w.stop)", "verify (entry = w.entry+1 ∧ last = w.stop)"),
+    (RUNS, "checkOne", "verify (AutomaticOutcome.payload w.image w.stop w.pointer o w.word)",
+     "verify (AutomaticOutcome.payload w.image w.stop w.pointer o none)"),
+    (RUNS, "checkOne", "TypedRuns.widths p f.rets w.results", "TypedRuns.widths p f.rets w.args"),
+    (RUNS, "check", "TypedRuns.checkCoverage p (rows.map Claim.toTrial)",
+     "TypedRuns.checkCoverage p (rows.tail.map Claim.toTrial)"),
+    (RUNS, "check", "(checkOne accepted) rows", "(checkOne accepted) rows.tail"),
+    (RUNS, "Batch.sound", "Covered p c cert md r mode := by", "Covered p c cert md r .deterministic := by"),
+    (INVOCATIONS, "Complete.executions", "EntryRuns.Covered p c t md (report b.kind b.binding) .deterministic",
+     "EntryRuns.Covered p c t md (report b.kind b.binding) .family"),
     (SEMANTIC, "check", "⟨(.deterministic,r),.deterministic h⟩", "⟨(.family,r),.deterministic h⟩"),
     (SEMANTIC, "check", "⟨(.family,r),.family g⟩", "⟨(.deterministic,r),.family g⟩"),
     (SEMANTIC, "Accepted.complete", "checkComplete p c t md = .ok r", "checkComplete p c t {} = .ok r"),
@@ -500,7 +534,9 @@ MUTANTS = [
     (TRANSLATION, "abi-tag", "if b then 1 else 0", "if b then 0 else 1"),
 ]
 
-PROOFS = {"check", "Accepted.complete", "Allowed.unique", "Accepted.sound", "Accepted.placed", "visit",
+PROOFS = {"checkOne", "checkCoverage", "Batch.total", "Realized.total", "realize", "deterministic",
+          "family", "Covered.placed", "Batch.sound", "Complete.executions",
+          "check", "Accepted.complete", "Allowed.unique", "Accepted.sound", "Accepted.placed", "visit",
           "family", "flow", "all_returns", "execute", "Returned.owned", "alias_possible",
           "allocated", "execution", "word_exact",
           "trimEndpoint", "trimMax16", "trimMin16", "decrement16", "positiveTo16", "belowMaxTo16",

@@ -624,6 +624,49 @@ This permits all 511 statements of the inlined native `i128_math` to be
 checked within the existing limits. Each reference image has a separate
 multiplication function and 230 statements.
 
+### Execution through RET at every proved entry
+
+Add `--runs entry-runs.json` just before `--meta` in either command above.
+The installed checker requires the metered semantic proof and validates
+the entire batch. [`EntryRuns.Batch.sound`](../../checker/HairyCairoChecker/SierraCasm/EntryRuns.lean)
+gives a legal input and a concrete execution **for every declared
+function**, including helpers unreachable from the proposed main calls.
+`Batch.every` proves each submitted call. The input groups occupy the
+actual parameter cells, the machine reaches the specified return
+instruction with the original frame, takes the final RET and has the
+same result cells before and after it. The grouped result belongs to the
+exact Sierra family in every context. For placed code `Covered.placed`
+also gives an LIR execution returning that result.
+
+The batch has format `hc-executions/v1`. Its `bindings` field is the
+full `hc-check/semantic/v1` receipt without `--runs`. Each row of `calls`
+binds the ordered index, function id, Sierra statement, certified word
+offset, grouped parameters and results, sparse zero-default memory,
+instruction count before RET, final PC, AP and FP, and the payload
+pointer and optional word. The v1 reader limits AP to below 4096 and
+reserves 1024 cells for range witnesses. A payload at 5120 needs an
+explicit cell even when its value is zero. Repeating an input with a
+different memory assignment cannot increase the count. An omitted
+entry, changed result group or misplaced return fails the whole batch.
+
+The [coverage gate](../../tools/entry_coverage.py) replays both producers
+separately and pins each `hc-check/entry-runs/v1` receipt, including
+the exact batch digest. Preflight recomputes this ledger. The five
+source proofs supply `EntryRuns.Covered` via `Complete.executions`
+directly from their source executions. Their rows stay separate from
+the finite samples. Counts below are **per release**.
+
+| Route | All-source-input entries | Additional sampled entries | Sampled calls | Sampled steps including RET |
+| --- | ---: | ---: | ---: | ---: |
+| Reference | 10 | 105 | 210 | 11,367 |
+| Native | 10 | 107 | 215 | 12,359 |
+
+The 22 sampled programs on each route have all-input **Sierra** proofs.
+Their sampled machine runs establish existence on those inputs. They
+leave general machine progress, source preservation, and fresh allocation
+in an arbitrary surrounding heap open. The new receipt has
+`production: false`. No finite test changes the release standard.
+
 ### Coverage by route
 
 `make assurance-coverage` checks all 100 pinned files on both routes
@@ -736,8 +779,9 @@ remainders and range pointer advances with independent natural arithmetic,
 including maximal limbs and a divisor with only its high limb set. The
 closed entry must also reproduce the pinned result. Changes to the
 declarations, domains, multiplication tokens and their consumers must fail.
-This is a semantic typing result. A source preservation proof and physical
-range-cell execution argument for this image remain open.
+The execution batches also check the physical range cells of four
+reference calls and nine native calls per profile. A source preservation
+proof and execution for all legal inputs remain open.
 
 The [scalar controls](../../tools/check_wide_scalars.lean) check all 25
 ordered width pairs, signed substitutions, floor roots at limb boundaries

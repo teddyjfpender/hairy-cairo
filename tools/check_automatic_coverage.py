@@ -27,6 +27,9 @@ sys.path.insert(0, str(ROOT / "tools"))
 import check_math_coverage as math  # noqa: E402
 import outcome_image  # noqa: E402
 import semantic_coverage as semantic  # noqa: E402
+import typed_runs  # noqa: E402
+import native_outcomes  # noqa: E402
+import entry_coverage  # noqa: E402
 
 LEGACY = ROOT / "conformance/corpus"
 CURRENT = ROOT / "build/targets/2.22.0/corpus"
@@ -1010,6 +1013,11 @@ def profile(checker, version, base, oracle, jobs, native=None):
                f"{outcome.stdout[-400:]} {outcome.stderr[:400]}")
         verify_outcomes(version, base, Path(directory), rows, outcome.stdout.splitlines())
         verify_byte(checker, version, base, Path(directory), rows)
+        sampled = typed_runs.verify(version, base, Path(directory), rows, native is not None)
+        if native:
+            placed = native_outcomes.verify(version, base, Path(directory), rows)
+        executions = entry_coverage.verify(checker, version, base, Path(directory), rows, native is not None,
+                                          SOURCE_PROOFS, jobs)
     scalar = subprocess.run([os.getenv("LAKE", "lake"), "env", "lean", "-DwarningAsError=true",
                              "--run", "../tools/check_wide_scalars.lean", base],
                             cwd=ROOT / "checker", text=True, capture_output=True, timeout=120)
@@ -1034,6 +1042,7 @@ def profile(checker, version, base, oracle, jobs, native=None):
     ensure({r["case"] for r in outcomes} == set(OUTCOME_FLOOR), f"{version}: outcome policy changed")
     summary = {"programs": len(rows), "semantics": semantics, **buckets, "functions": sum(r["functions"] for r in rows),
                "statements": sum(r["statements"] for r in rows),
+               "typed_executions": sampled, "entry_runs": executions,
                "functions_in_typed_programs": sum(r["functions"] for r in rows if r["status"] == "typed"),
                "conditional_with_outcome_proof": len(outcomes),
                "outcome_executions": {key: sum(r["outcome_proof"]["machine"][key] for r in outcomes)
@@ -1045,6 +1054,8 @@ def profile(checker, version, base, oracle, jobs, native=None):
                                       for route in (("reference", "native") if native else ("reference",))},
                "operations": {route: operation_counts(rows, route) for route in
                               (["reference", "native"] if native else ["reference"])}}
+    if native:
+        summary["native_outcome_executions"] = placed
     print(version, json.dumps(summary, sort_keys=True), flush=True)
     print("  typed programs", [r["case"] for r in rows if r["status"] == "typed"], flush=True)
     return {"manifest_sha256": digest(base / "MANIFEST.sha256"), "summary": summary, "cases": rows}

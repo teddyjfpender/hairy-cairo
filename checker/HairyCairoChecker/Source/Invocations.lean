@@ -1,4 +1,5 @@
 import HairyCairoChecker.Source.DirectCall
+import HairyCairoChecker.SierraCasm.EntryRuns
 import HairyCairoChecker.Source.Metered
 import HairyCairoChecker.Math.Coverage
 
@@ -115,18 +116,30 @@ def Nested (b : Metered.Checked v raw p c t md) (e : Site b.kind) : Prop :=
   let d := policy v p c t md r b.kind
   DirectCall.Checked d p c t md r l (parent b.kind) e.index (d.function l e.input) (e.args v) (e.outs v)
 
+/-- A source input for the closed caller and every nested entry. The
+list may repeat functions but must reach every declared entry. -/
+def selectedEntries (b : Metered.Checked v raw p c t md) : List SFunc :=
+  let r := report b.kind b.binding
+  let l := layout b.kind b.binding
+  let d := policy v p c t md r b.kind
+  (parent b.kind :: (plan b.kind).map Site.input).map (d.function l)
+
 /-- No unmatched call and no unclassified local statement. -/
 structure Complete (b : Metered.Checked v raw p c t md) : Prop where
   /-- Exact order and multiplicity, including all static calls. -/
   exactCalls : calls p = (plan b.kind).map Site.index
   /-- Child proof embedded in the designated caller's actual execution. -/
   children : ∀ e ∈ plan b.kind, Nested b e
+  /-- The selected source inputs exercise every function at least once. -/
+  allEntries : p.funcs.all (fun f => decide (f ∈ selectedEntries b)) = true
   /-- Independent coverage of every local specialization. -/
   locals : (List.range p.stmts.size).all (localOK p (Math.Coverage.rows p c t md)) = true
 
 /-- Closed admission policy. No caller-supplied subset or outcome is trusted. -/
 def verify (b : Metered.Checked v raw p c t md) : Except String (PLift (Complete b)) := do
   let ⟨sites⟩ ← ProgramProof.verify (calls p = (plan b.kind).map Site.index) "direct call sites"
+  let ⟨entries⟩ ← ProgramProof.verify
+    (p.funcs.all (fun f => decide (f ∈ selectedEntries b)) = true) "unexecuted function"
   let ⟨locals⟩ ← ProgramProof.verify
     ((List.range p.stmts.size).all (localOK p (Math.Coverage.rows p c t md)) = true)
     "missing local specialization"
@@ -136,7 +149,17 @@ def verify (b : Metered.Checked v raw p c t md) : Except String (PLift (Complete
   let ⟨children⟩ ← ProgramProof.each (Nested b) (fun e =>
     DirectCall.verify d p c t md r l (parent b.kind) ((evidence b).execution _)
       e.index (d.function l e.input) (e.args v) (e.outs v)) (plan b.kind)
-  return ⟨sites,children,locals⟩
+  return ⟨sites,children,entries,locals⟩
+
+/-- Every declared function is covered by an actual, admissible source
+call. The source proof still quantifies over every legal source input. -/
+theorem Complete.executions {b : Metered.Checked v raw p c t md} (h : Complete b) :
+    EntryRuns.Covered p c t md (report b.kind b.binding) .deterministic := by
+  intro f hf
+  have mem : f ∈ selectedEntries b := List.all_eq_true.mp h.allEntries f hf |> of_decide_eq_true
+  obtain ⟨i,_,rfl⟩ := List.mem_map.mp mem
+  obtain ⟨stop,ran⟩ := (evidence b).execution i
+  exact ⟨_,_,_,_,_,_,EntryRuns.deterministic ran⟩
 
 /-- A call cannot be left off the plan, added twice, or replaced by a
 different site while preserving the number of calls. -/
@@ -182,12 +205,13 @@ theorem sound {b : Metered.Checked v raw p c t md} (h : Complete b) :
     (∀ H, Preserves (b.kind.specification v) (d.sierra p md H) raw l) ∧
       Preserves (b.kind.specification v) (d.machine p c t md r) raw l ∧
       obligationsFor p c t md r.envs = b.kind.required ∧
+      EntryRuns.Covered p c t md r .deterministic ∧
       (∀ e ∈ plan b.kind, Nested b e) ∧
       ∀ i lf args brs, p.stmts[i]? = some (.invoke lf args brs) →
         (callsAt p i = false ∧ ∃ decl version, p.libfuncs.lookup lf = some decl ∧
           Math.Coverage.Evidence p decl (implCtx md c t i) version) ∨
         (callsAt p i = true ∧ ∃ e ∈ plan b.kind, e.index = i ∧ Nested b e) :=
-  ⟨(Metered.sound b).1, (Metered.sound b).2, b.obligations.1, h.children,
+  ⟨(Metered.sound b).1, (Metered.sound b).2, b.obligations.1, h.executions, h.children,
     fun _ _ _ _ inv => h.invocation inv⟩
 
 /-- A caller may change the entire machine witness. Every qualifying returning

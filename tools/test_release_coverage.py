@@ -51,7 +51,7 @@ class Qualification(unittest.TestCase):
                        native_sierra=self.program.decode(),
                        native_lir=dict(lir_sha256=native["lir"], certificate_sha256=native["lir_certificate"]),
                        semantics={"reference": {}, "native": {}})
-            self.report["profiles"][version] = dict(manifest_sha256=manifest, cases=[row], summary=dict(semantics={}))
+            self.report["profiles"][version] = dict(manifest_sha256=manifest, cases=[row], summary=dict(semantics={}, entry_runs={}))
         ids = ["bool_xor_impl"] + [f"op_{i}" for i in range(1, 288)]
         self.catalog = dict(upstream=gate.math.VERSION, ids=ids)
         self.math = dict(upstream=gate.math.VERSION, disjoint_groups=dict(bridge_and_local_witness=ids.copy()))
@@ -59,6 +59,7 @@ class Qualification(unittest.TestCase):
     def gaps(self):
         with patch.object(gate.auto, "pinned", return_value=["boolean_ops"]), \
              patch.object(gate.auto.semantic, "verify", return_value={}), \
+             patch.object(gate.auto.entry_coverage, "review", return_value={}), \
              patch.object(gate.auto, "check_floor"), \
              patch.object(gate.auto, "check_scope_sites"), \
              patch.object(gate.auto, "check_operation_scope"), \
