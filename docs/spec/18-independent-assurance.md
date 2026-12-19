@@ -233,6 +233,14 @@ empty gas ledger. The return proof makes no claim about total transaction
 costs. The fixed model does not cover a general parser, heap operations,
 the panic branch or other machine layouts.
 
+`make assurance-coverage` elaborates the proofs in a fresh directory
+for each pin. The `felt_arith` row in `build/conform/metered-coverage.json`
+records the seven input digests and the ten concrete replays. The suite
+also requires 202 refusals per profile, including changes to the original
+source, each machine word, nominal identifiers and execution frames.
+Seventeen additional mutations change definitions in the source model
+and machine proof. Each must break its named proof obligation.
+
 ## Compatibility and the shared error
 
 For the [constant fixture](../../conformance/probes/equality/constant.cairo),

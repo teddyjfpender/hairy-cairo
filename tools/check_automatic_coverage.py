@@ -130,6 +130,37 @@ def gas_controls(checker, files):
         ensure(actual.startswith(reason), f"gas_balance wrong refusal: {actual}")
 
 
+def verify_field_report(version, report, hashes):
+    expected = {"format": "hc-test/source-field/v1", "production": False,
+                "upstream": "cairo-lang-" + version, "replays": 10, "refused": 202,
+                "sha256": hashes}
+    ensure(json.dumps(report, sort_keys=True) == json.dumps(expected, sort_keys=True),
+           f"{version}: wrong field proof binding or scope")
+
+
+def field_proof(version, base, work, backend):
+    """Use only freshly elaborated test proofs and the same five files as the typed receipt."""
+    tools = ROOT / "tools"
+    lean = [os.getenv("LAKE", "lake"), "env", "lean", "-DautoImplicit=false",
+            "-DrelaxedAutoImplicit=false", "-Dlinter.missingDocs=true", "-DwarningAsError=true"]
+    with tempfile.TemporaryDirectory(prefix="hc-field-proof-") as folder:
+        def invoke(*args):
+            proc = subprocess.run([*lean, *args], cwd=ROOT / "checker", text=True, capture_output=True,
+                                  env=dict(os.environ, LEAN_PATH=folder), timeout=120)
+            ensure(proc.returncode == 0, f"{version}: field proof failed: {proc.stdout[:500]} "
+                   f"{proc.stderr[:500]}")
+            return proc.stdout
+
+        for module in ("CompiledField", "FieldControls"):
+            invoke("-R", tools, "-o", Path(folder) / (module + ".olean"), tools / (module + ".lean"))
+        report = json.loads(invoke("--run", tools / "check_compiled_field.lean", version, base, work))
+    hashes = {name: backend[name + "_sha256"] for name in ("sierra", "casm", "certificate", "meta", "costs")}
+    hashes.update(source=digest(base / "program.cairo"), observation=digest(base / "run.json"))
+    verify_field_report(version, report, hashes)
+    print(f"{version}: proved both felt_arith entries, 10 replays and 202 refusals passed.", flush=True)
+    return report
+
+
 def measure(checker, oracle, version, base, scratch, case):
     work = scratch / case
     work.mkdir()
@@ -161,6 +192,8 @@ def measure(checker, oracle, version, base, scratch, case):
                and result["casm"] == "conditional-on-Automatic.Run"
                and result["functions"] == row["functions"] > 0,
                f"{case}: invalid typed receipt")
+        if case == "felt_arith":
+            row["source_proof"] = field_proof(version, base / case, work, result["backend"])
         return dict(row, status="typed")
 
     reason = rejection(typed)

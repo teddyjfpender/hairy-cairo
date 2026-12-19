@@ -38,6 +38,19 @@ class TestAutomaticCoverage(TestCase):
             with self.subTest(status=status), self.assertRaisesRegex(ValueError, "backend proof"):
                 self.check(loop_sum=dict(status=status))
 
+    def test_field_proof_binds_all_inputs_and_limits(self):
+        names = ("source", "observation", "sierra", "casm", "certificate", "meta", "costs")
+        hashes = {k: f"{n:064x}" for n, k in enumerate(names)}
+        report = dict(format="hc-test/source-field/v1", upstream="cairo-lang-2.19.6",
+                      production=False, replays=10, refused=202, sha256=hashes)
+        coverage.verify_field_report(self.version, report, hashes)
+        changed = [dict(sha256={**hashes, k: "f" * 64}) for k in names]
+        changed.extend([dict(production=True), dict(production=0), dict(upstream="cairo-lang-2.22.0"),
+                        dict(replays=9), dict(refused=201), dict(extra="unbound")])
+        for edit in changed:
+            with self.subTest(edit=edit), self.assertRaisesRegex(ValueError, "field proof"):
+                coverage.verify_field_report(self.version, {**report, **edit}, hashes)
+
     def test_fixed_denominator(self):
         rows = list(self.baseline.values())
         with self.assertRaisesRegex(ValueError, "coverage case"):

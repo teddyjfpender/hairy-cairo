@@ -398,6 +398,14 @@ zero, one, two, three and five cells. Both releases replay five open
 `felt_arith` inputs and the closed caller. They reject altered selectors,
 padding, declaration flags, layouts and unsupported input domains.
 
+The `felt_arith` row additionally records a
+[source preservation proof](18-independent-assurance.md#field-arithmetic-and-a-nested-call).
+The measurement elaborates the two test modules in a fresh directory and
+checks the five backend digests against the typed receipt. It also checks
+the original source and observation digests against the pinned files.
+That check covers both entries on the full domain. Its ten replay samples
+and 202 negative controls per release exercise the executable checker.
+
 In each profile, 53 of the 89 typed refusals stopped first at a parameter
 or result type and four more at a callee return. The remaining 32 stopped
 first at a missing rule or unsupported arguments. A separate pass over
