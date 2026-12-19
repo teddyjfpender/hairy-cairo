@@ -101,7 +101,7 @@ def run(*argv, env=None, cwd=None, refuse=None, timeout=90):
     if refuse is None:
         require(p.returncode == 0, f"{argv} failed with {p.stderr or p.stdout}")
     else:
-        require(p.returncode == 1 and refuse in p.stderr, f"{argv} wrong refusal {p.stderr}")
+        require(p.returncode == 1 and not p.stdout and refuse in p.stderr, f"{argv} wrong refusal {p.stderr}")
     return p.stdout
 
 
@@ -130,7 +130,51 @@ def build(args, work, bits, profile, oracle):
     return typed
 
 
+def check_source_cli(checker, work, bits, typed, tests):
+    """Independently replay the installed all-input checker before testing individual images."""
+    profile = typed["upstream"].removeprefix("cairo-lang-")
+    native = work.name.startswith("native-")
+    source = work / "input.cairo"
+    lir = ["--lir", work / "lir.json", work / "lir-cert.json"] if native else []
+
+    def command(raw=source, version=profile, placed=lir):
+        return [checker, "source-check-open", version, raw, *files(work), *placed, "--no-gas", "--json"]
+
+    response = json.loads(run(*command()))
+    expected = {
+        "format": "hc-check/source-open/v1", "scope": "exact-source-all-entries",
+        "source_sha256": sha256(source.read_bytes()).hexdigest(), "program": "overflowing_add", "bits": bits,
+        "functions": 1, "statements": 15, "function_id": tests["zero"]["function_id"],
+        "upstream": typed["upstream"], "sierra": "total-unique-on-admissible-inputs",
+        "route": "lir-sierra" if native else "sierra", "execution": "all-source-inputs-through-ret",
+        "universal_scope": "Automatic.Run", "theorem": "HairyCairoChecker.Source.AddTranslation.Verified.preserves",
+        "producer_provenance": "not-attested", "production": False, "compatibility": "not-assessed",
+        "backend": typed["backend"],
+    }
+    if native:
+        expected.update(lir_sha256=sha256(lir[1].read_bytes()).hexdigest(),
+                        lir_certificate_sha256=sha256(lir[2].read_bytes()).hexdigest(),
+                        composition="HairyCairoChecker.Source.AddTranslation.Verified.lir")
+    require(json.dumps(response, sort_keys=True) == json.dumps(expected, sort_keys=True)
+            and response["backend"]["proof_scopes"] == {"range_check": 1},
+            f"incorrect all-input receipt for {work}")
+    bad = work / "changed-source"
+    bad.write_bytes(source.read_bytes() + b"\n")
+    run(*command(bad), refuse="OBL-SRC-SCOPE: expected an exact unsigned addition source")
+    bad.write_text(source.read_text().replace(f"u{bits}", "u16" if bits == 8 else "u8"))
+    run(*command(bad), refuse="OBL-SRC-TRANSLATION: entry or ABI")
+    other = "2.19.6" if profile == "2.22.0" else "2.22.0"
+    reason = "LIR profile" if native else "profile"
+    run(*command(version=other), refuse="OBL-SRC-TRANSLATION: " + reason)
+    if native:
+        run(*command(placed=[]), refuse="OBL-SRC-TRANSLATION: profile")
+        bad.write_bytes(lir[1].read_bytes() + b"\n")
+        run(*command(placed=["--lir", bad, lir[2]]), refuse="LIR: artifact digest mismatch")
+    bad.unlink()
+
+
 def check_cli(checker, work, bits, typed, tests):
+    check_source_cli(checker, work, bits, typed, tests)
     for name, case in tests.items():
         execution = work / f"{name}.json"
         cmd = [checker, "sierra-casm-run", *files(work), execution, "--no-gas", "--json"]

@@ -217,6 +217,31 @@ use core::num::traits::OverflowingAdd;
 fn main(x: u8, y: u8) -> (u8, bool) { x.overflowing_add(y) }
 ```
 
+The installed command selects the width from the source. It constructs
+the memory image inside the checker, so no caller-supplied test operands
+or expected values appear in its inputs. With the build and variables from
+[Run the check](#run-the-check), this verifies the native 8-bit program.
+
+```sh
+add="$out/add"
+mkdir "$add"
+cat > "$add/input.cairo" <<'CAIRO'
+use core::num::traits::OverflowingAdd;
+fn main(x: u8, y: u8) -> (u8, bool) { x.overflowing_add(y) }
+CAIRO
+"$hc" compile-cairo "$add/input.cairo" --target-cairo 2.22.0 --frontend native \
+  --no-gas -o "$add/sierra.json" --casm "$add/casm.json" --cert-v1 "$add/cert.json" \
+  --require-complete --require-typed --receipt "$add/typed.json" --require-lir \
+  --lir "$add/lir.json" --lir-cert "$add/lir-cert.json" --lir-receipt "$add/placed.json"
+"$HC_CHECK" source-check-open 2.22.0 "$add/input.cairo" "$add/sierra.json" \
+  "$add/casm.json" "$add/cert.json" --lir "$add/lir.json" "$add/lir-cert.json" --no-gas --json
+```
+
+For the reference route omit the LIR pair and use the selected release's
+Sierra, labelled CASM and certificate. The `hc-check/source-open/v1`
+receipt records the width, function, exact input digests, route and proof
+scope. The result covers this one open function on the specified ABI.
+
 The input type contains **every pair of operands** below the word modulus
 `M`. The result must satisfy `value < M` and
 `x + y = value + carry × M` over natural numbers. This uniquely determines
@@ -251,6 +276,8 @@ translations, including 10 native LIR validations. The harness checks
 80 concrete images and rejects 716 layout changes, 180 changes to source,
 profile or interface, and 20 incorrect LIR bindings. Separate exhaustive
 execution checks all 262,144 input and artifact combinations at 8 bits.
+The installed command also rejects 80 changed inputs across the 20
+translations, including a different legal width and a missing native replay.
 The external [cairo-vm-lean comparison](cairo-vm-lean.md#range-check-builtin)
 is a separate test on selected inputs.
 
