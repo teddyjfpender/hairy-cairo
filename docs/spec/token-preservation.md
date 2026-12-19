@@ -179,3 +179,41 @@ resolved slots and environment are inputs. The checker tests the system
 segment against the logical requests. It does not implement the Starknet
 OS. Source elaboration, unrelated memory assignments, untested call
 histories and deployment of the optimized product remain outside this result.
+
+### Open inputs for decimals
+
+[TokenDecimals](../../checker/HairyCairoChecker/TokenDecimals.lean) proves
+both directions for one getter. The reference entry offset is 2410 and the
+optimized offset is 2282. The checker validates the selector, the range
+builtin and the code words used by each proof, including the alternate gas
+branch. The class starts at address 1, AP and FP start at 10000, the caller
+sentinels are zero, and the range cell at 12000 must fit in 128 bits.
+
+* `construct` fills in a memory and derives a CPU run for every empty
+  calldata span, system pointer and remaining gas counter below 2^128
+  after the 10,000 entry reserve. It uses a return buffer at 15000.
+* `exactPath` characterizes returning runs on **every** total field memory
+  satisfying the loaded class and entry conditions. The alternative gas
+  branch would require a range cell equal to the counter plus 2^128,
+  contradicting the range bound. No hint oracle chooses the branch.
+* `sound` fixes the success tag, payload 18, system pointer, one range
+  cell consumed and the remaining gas. The buffer end is the field
+  successor of the start. `Result.accounting` gives ordinary integer
+  span arithmetic for a start below 2^64 and a charge of 1,570 including
+  the entry reserve. `preservation` relates the payload to the logical
+  read-only call on any token state.
+
+Run `python3 -I tools/check_token_storage.py --oz-source "$oz"` with the
+pristine OpenZeppelin archive extracted at `$oz` for revision
+`bba6a71b15b2cd9b9a215b145aa49af8a6043a45`. The script validates the
+snapshot against the ecosystem manifest. Lean checks both module digests,
+recognizes the reviewed default configuration and getter delegation, and
+reads the u8 literal. `getter` ties that interpretation to the payload.
+Trait resolution and macro expansion remain manual assumptions. Without
+the snapshot the test checks only the class and model parts. The tests
+reject 54 word mutations and 10 dispatch changes across both images, plus
+eight source checks with the snapshot.
+
+This result excludes malformed calldata, other selectors, general Cairo
+elaboration, physical segment allocation and deployment. The optimized
+CASM is a local product. No on-chain class identity is assumed or proved.
