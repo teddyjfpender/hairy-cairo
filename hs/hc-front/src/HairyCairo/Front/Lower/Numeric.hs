@@ -2,7 +2,8 @@
 -- verification of every wide-multiply and division guarantee. Literal
 -- conversions use exact integers and the signed interval of their target.
 module HairyCairo.Front.Lower.Numeric
-  ( numeric, unitStep, literalDivisor, literalTry, narrowDivision, jumpTable, equal, zeroCase, cast, convert, divmodValue, verify, mul128
+  ( numeric, unitStep, literalDivisor, literalTry, jumpTable, equal, zeroCase, cast, convert, divmodValue, verify, mul128
+  , multiplicationHelpers
   ) where
 
 import Control.Monad (foldM, unless, zipWithM)
@@ -11,6 +12,7 @@ import Data.Map.Strict qualified as Map
 import Data.Text (Text)
 import Data.Text qualified as T
 import HairyCairo.Front.Core
+import HairyCairo.Front.Diagnostic (FrontError)
 import HairyCairo.Front.Lower.Builder
 import HairyCairo.Front.Lower.IR
 import HairyCairo.Front.Types
@@ -37,7 +39,7 @@ literalTry target (Expr src _ (ELit n))
       Nothing -> False
     numericTarget = case integerWidth target of
       Just (_,w) -> w <= 128 && (src /= felt || target /= u128)
-      Nothing -> target == Named "bytes31" && src /= felt
+      Nothing -> (target == Named "bytes31" || nameOf target == "BoundedInt") && src /= felt
     fit (lo,hi) =
       let residue = n `mod` primeP
           value | src /= felt = n
@@ -53,6 +55,7 @@ jumpTable :: Ty -> [MatchArmC] -> Maybe ([Expr], [MatchArmC])
 jumpTable t arms
   | t == felt = table 10
   | Just (_,w) <- integerWidth t, w <= 128 = table 8
+  | nameOf t == "BoundedInt", Just (0,hi) <- integerRange t, toInteger count <= hi+1 = table 8
   | otherwise = Nothing
   where
     isLiteral (MatchArmC (PLit _) _) = True
@@ -72,7 +75,8 @@ jumpTable t arms
 -- one. A trim branch leaves a checked bounded value on the success edge.
 -- Its narrower range justifies the final upcast without any RangeCheck.
 checkedStep :: Text -> Ty -> (Integer,Integer) -> LVar -> Build LVar -> (LVar -> Build LVar) -> Build LVar
-checkedStep op t (lo,hi) x failed ok =
+checkedStep op t (lo,hi) x failed ok = do
+  immediate <- constantOf x
   let up = op == "add"
       before = if up then bounded lo (hi - 1) else bounded (lo + 1) hi
       after = if up then bounded (lo + 1) hi else bounded lo (hi - 1)
@@ -82,7 +86,12 @@ checkedStep op t (lo,hi) x failed ok =
         k <- literalValue (bounded 1 1) 1
         y <- one (Op ("bounded_int_" <> op) [Type before,Type (bounded 1 1)]) [v,k] after
         one (Op "upcast" [Type after,Type t]) [y] t >>= ok
-  in split [] (typed trim t) [x] [([],const failed), ([before],step)]
+  case immediate of
+    Just (TyCon (QualName ["Const"]) [GType u,GConst (ConstInt n)])
+      | u == t, lo <= n, n <= hi
+      , let advanced = if up then n+1 else n-1
+      , lo <= advanced, advanced <= hi -> literalValue t advanced >>= ok
+    _ -> split [] (typed trim t) [x] [([],const failed), ([before],step)]
 
 step128 :: Text -> LVar -> Build LVar -> (LVar -> Build LVar) -> Build LVar
 step128 op = checkedStep op u128 (0, 2 ^ (128 :: Int) - 1)
@@ -115,29 +124,6 @@ literalDivisor op [x, Expr t _ (ELit n)]
         (q,r) <- divmodValue v d
         pure (if op == "div" then q else r))
 literalDivisor _ _ = Nothing
-
--- A division by a positive constant gives exact static bounds on both
--- outputs. If the selected bound fits the destination, the TryInto
--- cannot fail. Use the bounded division directly, keeping the range
--- check that constrains the quotient and remainder.
-narrowDivision :: Ty -> Expr -> Maybe (Expr, LVar -> Build LVar)
-narrowDivision target (Expr t _ (EIntrinsic op _ [x,Expr rhs _ (ELit divisor)]))
-  | op `elem` ["mod","div"], exprTy x == t, rhs == t
-  , Just (False,w) <- integerWidth t, w <= 128
-  , Just (False,dest) <- integerWidth target, dest < w
-  , divisor > 0, divisor < 2 ^ w
-  , let maxQ = (2 ^ w - 1) `quot` divisor
-        maxR = divisor - 1
-        bound = if op == "mod" then maxR else maxQ
-  , bound < 2 ^ dest =
-      Just (x, \v -> do
-        let d = bounded divisor divisor
-        value <- literalValue (nonzero d) divisor
-        [q,r] <- effect [rc] (Op "bounded_int_div_rem" [Type t,Type d])
-                        [v,value] [bounded 0 maxQ,bounded 0 maxR]
-        one (Op "upcast" [Type (bounded 0 bound),Type target])
-            [if op == "mod" then r else q] target)
-narrowDivision _ _ = Nothing
 
 zeroCase :: LVar -> Build LVar -> (LVar -> Build LVar) -> Build LVar
 zeroCase x zero non = do
@@ -422,21 +408,22 @@ checked how op ty overflow value = case how of
 -- Metered checked arithmetic keeps the two limbs in Cairo's order. The
 -- high overflow bit crosses the low-limb operation, and a carry of one
 -- uses the endpoint test instead of another charged range check.
-meteredLimbAdd :: Text -> LVar -> LVar -> Build LVar
-meteredLimbAdd op a b = do
+meteredLimbAdd :: Mode -> Text -> LVar -> LVar -> Build LVar
+meteredLimbAdd how op a b = do
   [a0,a1] <- deconstruct a
   [b0,b1] <- deconstruct b
   initial <- withOverflow op a1 b1 $ \i high -> do
     flag <- boolValue (i /= 0)
     construct (TyTuple [u128,bool]) [high,flag]
   [high,flag] <- deconstruct initial
-  let failed = checked Panicking op u256 1 a
-      carry = step128 op high failed pure
-  limbs <- withOverflow op a0 b0 $ \i lo -> do
-    hi <- if i == 0 then pure high else carry
-    construct (TyTuple [u128,u128]) [lo,hi]
-  values <- deconstruct limbs
-  branchBool flag failed (construct u256 values)
+  let overflow = checked how op u256 1 a
+      combine failed = do
+        limbs <- withOverflow op a0 b0 $ \i lo -> do
+          hi <- if i == 0 then pure high else step128 op high failed pure
+          construct (TyTuple [u128,u128]) [lo,hi]
+        values <- deconstruct limbs
+        branchBool flag failed (construct u256 values >>= checked how op u256 0)
+  if how == Checked then withFallback combine overflow else combine overflow
 
 -- Unsigned addition and subtraction propagate a carry or borrow only
 -- when the low limb crosses its endpoint. For checked operations the
@@ -456,6 +443,71 @@ limbAdd how op a b = do
           else do
             k <- literalValue u128 1
             withOverflow op high k $ \carryFlag hi -> finishWord (max highFlag carryFlag) lo hi
+
+-- Both pinned corelibs keep u256_overflowing_mul as a shared function.
+-- Its call charge, both ordered comparisons, and the final carry branch
+-- affect metered execution even though its result fits three limbs.
+productName :: QualName
+productName = QualName ["core","integer","u256_overflowing_mul"]
+
+productType :: Ty
+productType = TyTuple [u256,bool]
+
+multiplicationHelpers :: Bool -> Program -> [LFunction] -> Either FrontError [LFunction]
+multiplicationHelpers metered prog fs
+  | metered && any needsProduct fs = do
+      let x = VarId 0
+          y = VarId 1
+          params = [Param x u256 False,Param y u256 False]
+          body = Expr productType unknownSpan (EIntrinsic "overflowing_mul" [] [])
+          declaration = FnDecl productName [] [] params [] Map.empty productType [rc] True InlineNever body
+      (helper,_) <- lowerFn metered prog declaration $ do
+        a <- getVar x
+        b <- getVar y
+        overflowingProduct a b
+      pure [helper]
+  | otherwise = pure []
+  where
+    needsProduct f = or [q == productName | LBlock ss _ <- Map.elems (lfnBlocks f),
+                            Invoke (Op "function_call" [UserFn q]) _ _ <- ss]
+
+callProduct :: Mode -> LVar -> LVar -> Build LVar
+callProduct how a b = do
+  [pair] <- effect [rc] (Op "function_call" [UserFn productName]) [a,b] [productType]
+  if how == Overflowing then pure pair else do
+    [word,flag] <- deconstruct pair
+    if how == Wrapping then pure word
+      else branchBool flag (checked how "mul" u256 1 word) (checked how "mul" u256 0 word)
+
+-- The high half of either cross-product is already out of range.
+-- Otherwise the high-high term contributes iff both operands' upper
+-- limbs are positive. The comparisons 0 < high use the underflow arms
+-- of 0 - high, retaining the two RangeCheck cells in the worst case.
+overflowingProduct :: LVar -> LVar -> Build LVar
+overflowingProduct a b = do
+  [a0,a1] <- deconstruct a
+  [b0,b1] <- deconstruct b
+  (lo,c) <- mul128 a0 b0
+  (p,hp) <- mul128 a0 b1
+  (q,hq) <- mul128 a1 b0
+  let no = boolValue False
+      yes = boolValue True
+      highHigh = do
+        zero <- literalValue u128 0
+        withOverflow "sub" zero a1 $ \i _ ->
+          if i == 0 then no else withOverflow "sub" zero b1 $ \j _ -> boolValue (j /= 0)
+      cross lost = zeroCase hp (do
+        clear <- zeroCase hq yes (const no)
+        nonzeroHigh <- invert clear
+        branchBool nonzeroHigh lost highHigh) (const lost)
+  first <- withOverflow "add" c p $ \overflow x -> do
+    flag <- if overflow == 0 then withFallback cross yes else yes
+    construct (TyTuple [u128,bool]) [x,flag]
+  [mid,early] <- deconstruct first
+  withOverflow "add" mid q $ \overflow hi -> do
+    flag <- if overflow == 0 then pure early else yes
+    word <- construct u256 [lo,hi]
+    construct productType [word,flag] >>= finish
 
 -- Modulo 2^256 only three 128-bit products contribute. Overflow occurs
 -- exactly when the omitted high-high product, a cross-product's high
@@ -499,8 +551,10 @@ arith how op a b = do
     Named "felt252" | how == Panicking && op `elem` ["add","sub","mul"] -> binaryOp ("felt252_" <> op) felt a b
     Named "u256" | op `elem` ["add","sub"] -> do
       metered <- isMetered
-      if metered && how == Panicking then meteredLimbAdd op a b else limbAdd how op a b
-    Named "u256" | op == "mul" -> limbMul how a b
+      if metered && how `elem` [Panicking, Checked] then meteredLimbAdd how op a b else limbAdd how op a b
+    Named "u256" | op == "mul" -> do
+      metered <- isMetered
+      if metered then callProduct how a b else limbMul how a b
     Named "i128" | op == "mul", how == Panicking -> do
       (ma,na) <- magnitude a
       (mb,nb) <- magnitude b
@@ -544,10 +598,48 @@ bits op a b = do
 
 numeric :: Text -> Ty -> [LVar] -> Build LVar
 numeric op t xs = case (op,xs) of
+  (_, [a,b]) | op `elem` ["bounded_int_add","bounded_int_sub","bounded_int_mul"] -> do
+    lhs <- varType a
+    rhs <- varType b
+    unless (boundedResult op lhs rhs == Just t) (invalid "wrong result range for bounded arithmetic")
+    one (Op op [Type lhs,Type rhs]) [a,b] t
   ("eq",[a,b]) -> equal a b
   ("ne",[a,b]) -> equal a b >>= invert
   ("byte_index_inc",[index]) ->
     checkedStep "add" (bounded 0 30) (0,30) index (unitValue >>= enum t 1) (enum t 0)
+  ("byte_append_info",[total]) -> do
+    -- A nonempty word of at most 31 bytes joins 0..30 pending bytes.
+    -- The sum either fits or spills exactly one full 31-byte word.
+    let small = bounded 1 30
+        large = bounded 31 61
+        index = bounded 0 30
+    split [rc] (Op "bounded_int_constrain" [Type (bounded 1 61),Value 31]) [total]
+      [ ([small],\vs -> one (Op "upcast" [Type small,Type index]) vs index >>= enum t 0)
+      , ([large],\vs -> do
+           k <- literalValue (bounded 31 31) 31
+           one (Op "bounded_int_sub" [Type large,Type (bounded 31 31)]) (vs <> [k]) index >>= enum t 1) ]
+  ("byte_nonempty_index",[index]) ->
+    split [] (typed "bounded_int_trim_min" (bounded 0 30)) [index]
+      [ ([],const (unitValue >>= enum t 1))
+      , ([bounded 1 30],\vs -> do [nz] <- pure vs; enum t 0 nz) ]
+  ("byte_length_sub_offset",[len,offset]) -> do
+    -- ByteSpan::into_iter on an empty data span. The offset can trim
+    -- the pending word, but must never wrap an unsigned subtraction.
+    let width = bounded 0 31
+        diff = bounded (-30) 31
+    delta <- one (Op "bounded_int_sub" [Type width,Type (bounded 0 30)]) [len,offset] diff
+    split [rc] (Op "bounded_int_constrain" [Type diff,Value 0]) [delta]
+      [ ([bounded (-30) (-1)],const (unitValue >>= enum t 1))
+      , ([width],\vs -> do [size] <- pure vs; enum t 0 size)]
+  ("byte_length_dec",[len]) ->
+    let nz = bounded 1 31
+    in split [] (typed "bounded_int_trim_min" (bounded 0 31)) [len]
+         [ ([],const (unitValue >>= enum t 1))
+         , ([nz], \vs -> do
+             [nonempty] <- pure vs
+             k <- literalValue (bounded 1 1) 1
+             index <- one (Op "bounded_int_sub" [Type nz,Type (bounded 1 1)]) [nonempty,k] (bounded 0 30)
+             enum t 0 index)]
   ("byte_count",[full,partial]) -> do
     -- The two bounded operations do not overflow even when the final
     -- length would fail its usize conversion.

@@ -166,13 +166,21 @@ pub fn paired<'a, T: Eq + 'a>(
     };
     let tokens = &outputs[offset..];
     let mut index = 1;
-    if !word && let Some(Consumer::Drop(x)) = step(index) {
-        // Division preserves its range-check pointer. Multiplication returns only two limbs.
-        let first = usize::from(division);
-        if !outputs[first..offset].contains(x) || tokens.contains(x) {
-            return false;
+    if !word {
+        // Division also produces a range-check pointer. Only the two
+        // ordinary results may be discarded and each only once.
+        let ordinary = &outputs[usize::from(division)..offset];
+        let mut prior = None;
+        for _ in ordinary {
+            let Some(Consumer::Drop(x)) = step(index) else {
+                break;
+            };
+            if !ordinary.contains(x) || tokens.contains(x) || prior == Some(x) {
+                return false;
+            }
+            prior = Some(x);
+            index += 1;
         }
-        index += 1;
     }
     verify(tokens, index, word, false, &mut step)
         || (division && verify(tokens, index, word, true, &mut step))

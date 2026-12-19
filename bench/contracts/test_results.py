@@ -1,0 +1,438 @@
+"""Check fixture, reference and arithmetic consistency of published contract runs offline.
+
+This catches changed fixtures and stale summaries. Use run.py to replay proofs and VM traces.
+"""
+from __future__ import annotations
+
+from hashlib import sha256
+import json
+from pathlib import Path
+import sys
+import unittest
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+from run import HERE, WORKLOADS, read, replay  # noqa: E402
+from falcon import INTEGRATION, PINS, VALID  # noqa: E402
+from clob_cases import workloads as order_books  # noqa: E402
+from workloads import step, text  # noqa: E402
+from budgets import plan  # noqa: E402
+
+
+def reference(call):
+    out = {k: v for k, v in call.items() if k != "range_checks"}
+    for k in ("steps", "memory_holes"):
+        out[k] = out[k][0]
+    return out
+
+
+def fixture(calls):
+    raw = json.dumps({"calls": calls}, separators=(",", ":"), sort_keys=True) + "\n"
+    return sha256(raw.encode()).hexdigest()
+
+
+def expected(step):
+    return [str(int(x, 0) if isinstance(x, str) else x) for x in step["expect"]]
+
+
+def rc(call):
+    return call.get("range_checks", [call["builtins"].get("range_check_builtin", 0)] * 2)
+
+
+def totals(rows, key):
+    return tuple(map(sum, zip(*(rc(r) if key == "rc" else r[key] for r in rows), strict=True)))
+
+
+class Reports(unittest.TestCase):
+    def setUp(self):
+        data = read(HERE / "results.json")
+        self.assertEqual((data["format"], data["cairo"]), ("hc-contract-execution/v1", replay.TARGET))
+        self.rows = data["contracts"]
+        self.previous = read(HERE / "layout.json")["contracts"]
+        self.assertEqual(set(self.rows), set(WORKLOADS))
+        self.assertEqual(set(self.rows), set(self.previous))
+
+    def test_pins(self):
+        _, outputs, pins, _ = replay.load()
+        ekubo = read(HERE.parent / "backend/profiles" / replay.TARGET / "ekubo.json")["programs"]
+        for name, row in self.rows.items():
+            module, calls = WORKLOADS[name]
+            self.assertEqual(row["module"], module)
+            self.assertEqual(row["fixture_sha256"], fixture(calls))
+            if module.startswith("ekubo_"):
+                pin = ekubo[module]
+            else:
+                self.assertEqual({r["id"] for r in outputs if r["profile"] == "release" and r["module"] == module},
+                                 {row["class_id"]})
+                pin = pins[row["class_id"]]
+                self.assertEqual(row["entries_sha256"], pin["entries_sha256"])
+                self.assertEqual(row["stock_words"], pin["words"])
+            self.assertEqual(row["sierra_sha256"], pin["sierra_sha256"])
+            for k in ("module", "fixture_sha256", "class_id", "sierra_sha256", "entries_sha256",
+                      "base_receipt", "stock_words"):
+                self.assertEqual(row[k], self.previous[name][k])
+            base = row["base_receipt"]
+            self.assertEqual(base["sierra_sha256"], row["sierra_sha256"])
+            self.assertEqual(base["format"], "hc-check/sierra-casm/v1")
+            self.assertEqual((base["kernel"], base["scope"], base["mode"]), (True, "complete", "metered"))
+            self.assertEqual("products_receipt" in row, "products" in row["rewrites"])
+            if "products_receipt" in row:
+                short = row["products_receipt"]
+                self.assertEqual(short["format"], "hc-check/sierra-casm-products/v1")
+                for k in ("costs_sha256", "sierra_sha256", "meta_sha256", "kernel", "scope", "mode"):
+                    self.assertEqual(short[k], base[k])
+                self.assertNotEqual(short["casm_sha256"], base["casm_sha256"])
+            for k in ("manifest_sha256", "output_sha256"):
+                self.assertRegex(row[k], "^[0-9a-f]{64}$")
+
+    def test_calls(self):
+        for name, row in self.rows.items():
+            self.assertLess(row["candidate_words"], row["stock_words"])
+            for step, a, b in zip(WORKLOADS[name][1], self.previous[name]["calls"], row["calls"], strict=True):
+                self.assertEqual(reference(a), reference(b))
+                self.assertEqual((b["name"], b.get("case")), (step["name"], step.get("case")))
+                self.assertEqual(b["values"], expected(step))
+                self.assertEqual(b["status"], step.get("status", "success"))
+                self.assertRegex(b["effects_keccak"], "^[0-9a-f]{64}$")
+                self.assertEqual(b["gas_consumed"] + b["gas_counter"], step.get("gas", 1 << 40))
+                self.assertGreater(b["steps"][0], b["steps"][1])
+                self.assertGreaterEqual(b["memory_holes"][0], b["memory_holes"][1])
+                self.assertEqual("range_checks" in b, "products_receipt" in row)
+                first, last = rc(b)
+                self.assertEqual(first, b["builtins"].get("range_check_builtin", 0))
+                self.assertGreaterEqual(first, last)
+                self.assertGreaterEqual(last, 0)
+                self.assertEqual((first - last) % 3, 0)
+
+    def test_totals(self):
+        rows = [c for row in self.rows.values() for c in row["calls"]]
+        self.assertEqual((len(rows), sum(r["status"] == "panic" for r in rows)), (281, 14))
+        self.assertEqual(totals(rows, "steps"), (302703, 270837))
+        self.assertEqual(totals(rows, "memory_holes"), (214386, 185021))
+        self.assertEqual(totals(rows, "rc"), (47866, 37741))
+        self.assertEqual([sum(c[k] for c in self.rows.values()) for k in ("stock_words", "candidate_words")],
+                         [302139, 289385])
+        swaps = [c for c in self.rows["ekubo"]["calls"] if c["name"] == "swap" and c["status"] == "success"]
+        self.assertEqual(len(swaps), 10)
+        self.assertEqual(totals(swaps, "steps"), (118064, 101331))
+        self.assertEqual(totals(swaps, "rc"), (21973, 16456))
+
+
+class Repriced(unittest.TestCase):
+    def setUp(self):
+        self.suites = {k: read(HERE / f"{k}-repriced.json") for k in ("ekubo", "ecosystem", "clob")}
+        self.rows = {k: v for d in self.suites.values() for k, v in d["contracts"].items()}
+
+    def test_bindings(self):
+        originals = read(HERE / "results.json")["contracts"]
+        books = order_books(step, text)
+        profiles = read(HERE.parent / "backend/profiles" / replay.TARGET / "clob.json")
+        self.assertEqual(set(self.suites["ekubo"]["contracts"]), {"ekubo"})
+        self.assertEqual(set(self.suites["ecosystem"]["contracts"]), set(WORKLOADS) - {"ekubo"})
+        self.assertEqual(set(self.suites["clob"]["contracts"]), set(books))
+        for doc in self.suites.values():
+            self.assertEqual((doc["format"], doc["cairo"]), ("hc-contract-repriced/v1", replay.TARGET))
+        for name, row in self.rows.items():
+            module, calls = (WORKLOADS | books)[name]
+            self.assertEqual(row["module"], module)
+            self.assertEqual(row["fixture_sha256"], fixture(calls))
+            if name in books:
+                info = profiles["modules"][module]
+                self.assertEqual(row["class_id"][0], info["class_id"])
+                self.assertEqual(row["entries_sha256"], info["entries_sha256"])
+                self.assertEqual(row["sierra_sha256"], profiles["programs"][info["name"]]["sierra_sha256"])
+            else:
+                old = originals[name]
+                self.assertEqual(row["class_id"][0], old["class_id"])
+                for field in ("sierra_sha256", "entries_sha256", "fixture_sha256"):
+                    self.assertEqual(row[field], old[field])
+                for c, ref in zip(row["calls"], old["calls"], strict=True):
+                    for field in ("status", "name", "values", "syscalls"):
+                        self.assertEqual(c[field], ref[field])
+                    for field in ("steps", "memory_holes"):
+                        self.assertEqual(c[field][0], ref[field][0])
+                    for field in ("builtins", "gas_consumed", "statement"):
+                        self.assertEqual(c[field][0], ref[field])
+            self.assertNotEqual(*row["class_id"])
+            report, receipt = row["report"], row["receipt"]
+            self.assertEqual((report["format"], report["gas"]), ("hc-sierra-traces/v1", "repriced"))
+            self.assertTrue(report["specialize_products"] and report["reuse_addresses"])
+            for opt in ("inline", "inline_branches"):
+                self.assertEqual(report[opt], name != "ekubo")
+            self.assertEqual(report["sha256"]["base.sierra.json"], row["sierra_sha256"])
+            self.assertEqual(receipt["sierra_sha256"], report["sha256"]["program.sierra.json"])
+            self.assertEqual((receipt["kernel"], receipt["scope"], receipt["mode"]), (True, "complete", "metered"))
+            self.assertEqual(receipt["format"], "hc-check/sierra-casm/v1")
+            for stage in report["rewrites"].keys() | {"traces"}:
+                self.assertRegex(report["sha256"][stage + ".cert.json"], "^[0-9a-f]{64}$")
+            for c, fixture_step in zip(row["calls"], calls, strict=True):
+                self.assertEqual((c["name"], c.get("case")), (fixture_step["name"], fixture_step.get("case")))
+                self.assertEqual(c["status"], fixture_step.get("status", "success"))
+                self.assertEqual(c["values"], expected(fixture_step))
+                self.assertRegex(c["effects_sha256"], "^[0-9a-f]{64}$")
+
+    def test_budget_probes(self):
+        sizes = {"ekubo": (20, 5), "clob": (45, 9), "ecosystem": (65, 22)}
+        fixtures = WORKLOADS | order_books(step, text)
+        for suite, source in self.suites.items():
+            doc = read(HERE / f"{suite}-budgets.json")
+            self.assertEqual(doc["format"], "hc-contract-budget-probes/v1")
+            self.assertEqual(doc["report_sha256"], sha256((HERE / f"{suite}-repriced.json").read_bytes()).hexdigest())
+            self.assertEqual(set(doc["contracts"]), set(source["contracts"]))
+            count = changes = different_errors = 0
+            for name, runs in doc["contracts"].items():
+                rows = source["contracts"][name]["calls"]
+                steps, schedule = plan(fixtures[name][1], rows)
+                probes = [(i, s) for s, (i, trial) in zip(steps, schedule, strict=True) if trial]
+                for probe, (i, s) in zip(runs, probes, strict=True):
+                    count += 1
+                    self.assertTrue(s["probe_only"] and s["probe_status"] and "expect" not in s)
+                    self.assertEqual((probe["index"], probe["budget"], probe["name"]), (i, s["gas"], s["name"]))
+                    a, b = probe["outcomes"]
+                    for side in (a, b):
+                        self.assertIn(side["status"], ("panic", "success"))
+                        self.assertLessEqual(side["gas_consumed"], s["gas"])
+                        if side["status"] == "success":
+                            self.assertEqual(side["values"], rows[i]["values"])
+                            self.assertEqual(side["effects_sha256"], rows[i]["effects_sha256"])
+                    if a["status"] != b["status"]:
+                        self.assertEqual(b["status"], "success")
+                        changes += 1
+                    elif a["values"] != b["values"]:
+                        different_errors += 1
+            self.assertEqual((count, changes), sizes[suite])
+            self.assertEqual(different_errors, 2)
+
+    def test_aggregates(self):
+        rows = [c for row in self.rows.values() for c in row["calls"]]
+        self.assertEqual(len(rows), 377)
+        for key, wanted, wins in (("steps", (623903, 563904), 99), ("gas_consumed", (177672024, 156744044), 123),
+                                  ("memory_holes", (326550, 245073), 107)):
+            self.assertEqual(totals(rows, key), wanted)
+            self.assertTrue(all(c[key][0] >= c[key][1] >= 0 for c in rows))
+            self.assertEqual(sum(c[key][0] > c[key][1] for c in rows), wins)
+        self.assertEqual(totals([r["report"] for r in self.rows.values()], "words"), (397656, 406534))
+        self.assertEqual(totals(self.rows.values(), "sierra_felts"), (165665, 170310))
+        swaps = [c for c in self.rows["ekubo"]["calls"] if c["name"] == "swap" and c["status"] == "success"]
+        self.assertEqual(totals(swaps, "steps"), (118064, 91448))
+        self.assertEqual(totals(swaps, "gas_consumed"), (33297282, 26250342))
+        for subset, counts in [(swaps, (21973, 14962)), (rows, (113044, 97984))]:
+            self.assertEqual(tuple(sum(c["builtins"][i].get("range_check_builtin", 0)
+                                       for c in subset) for i in range(2)), counts)
+
+
+class Falcon(unittest.TestCase):
+    def test_combined_boundaries(self):
+        report = HERE / "falcon-repriced.json"
+        data = read(report)
+        probes = read(HERE / "falcon-budgets.json")
+        self.assertEqual(probes["report_sha256"], sha256(report.read_bytes()).hexdigest())
+        self.assertEqual(probes["cairo"], data["cairo"])
+        self.assertEqual(set(probes["contracts"]), set(data["contracts"]))
+        for name, rows in probes["contracts"].items():
+            base = data["contracts"][name]["calls"]
+            steps, schedule = plan(base, base)
+            intended = [(s["gas"], i) for s, (i, run) in zip(steps, schedule, strict=True) if run]
+            self.assertEqual([(t["budget"], t["index"]) for t in rows], intended)
+            self.assertEqual(len(rows), 62)
+            self.assertEqual(len({t["vector"] for t in rows if t["name"] == "__validate__"}), 6)
+            new = changed = 0
+            for t in rows:
+                r = base[t["index"]]
+                self.assertEqual((t["name"], t["vector"]), (r["name"], r["vector"]))
+                a, b = t["outcomes"]
+                self.assertGreater(t["compact"]["steps"], 0)
+                self.assertEqual(a["status"], "panic")
+                if b["status"] == "success":
+                    new += 1
+                    self.assertEqual((b["values"], b["effects_sha256"]), (r["values"], r["effects_sha256"]))
+                else:
+                    self.assertEqual(b["status"], "panic")
+                    if a["values"] != b["values"]:
+                        changed += 1
+                        self.assertEqual((t["name"], t["budget"]), ("constructor", 2498685))
+                        self.assertEqual([v["values"] for v in (a, b)],
+                                         [[str(int.from_bytes(s, "big"))] for s in (b"Syscall out of gas", b"Out of gas")])
+            self.assertEqual((new, changed), (35, 1))
+
+    def test_rotation(self):
+        source = HERE / "falcon-repriced.json"
+        report = read(HERE / "falcon-rotation.json")
+        self.assertEqual(report["report_sha256"], sha256(source.read_bytes()).hexdigest())
+        self.assertEqual(report["suite"], "falcon-rotation")
+        self.assertEqual(report["public_vectors"]["fixture_sha256"],
+                         {"rotation": INTEGRATION["rotation"][0], "preset": PINS["preset"]})
+        self.assertEqual(set(report["contracts"]), set(read(source)["contracts"]))
+        for name, row in report["contracts"].items():
+            base = read(source)["contracts"][name]
+            self.assertEqual(row["class_id"], base["class_id"])
+            self.assertEqual(row["output_sha256"], base["compact"]["output_sha256"])
+            self.assertEqual(len(row["calls"]), 14)
+            calls = {c["case"]: c for c in row["calls"]}
+            self.assertEqual(len(calls), 14)
+            self.assertEqual(calls["retained-key"]["values"], calls["initial-key"]["values"])
+            self.assertNotEqual(calls["new-key"]["values"], calls["initial-key"]["values"])
+            self.assertEqual(calls["same-key-stored"]["values"], calls["new-key"]["values"])
+            for k in ("initial-key", "new-key"):
+                self.assertEqual((len(calls[k]["values"]), calls[k]["values"][0]), (30, "29"))
+            for k in ("rotate", "same-key"):
+                self.assertEqual(calls[k]["syscalls"], {"EmitEvent": 2, "GetExecutionInfo": 3,
+                                                         "StorageRead": 89, "StorageWrite": 29})
+            for k in ("initial-owner", "new-owner", "same-owner"):
+                self.assertEqual(calls[k]["values"], [str(int(VALID, 0))])
+            bad = {"zero-key", "short-key", "short-signature", "caller-guard"}
+            self.assertEqual({k for k, v in calls.items() if v["status"] == "panic"}, bad)
+            worse = {}
+            for a, b in zip(row["calls"], row["compact_calls"], strict=True):
+                self.assertGreater(a["steps"][0], b["steps"])
+                x, y = a["gas_consumed"]
+                if x < y:
+                    worse[a["case"]] = y - x
+            self.assertEqual(worse, {"caller-guard": 1400 if name.endswith("hint") else 2000})
+
+    def test_combined(self):
+        doc = read(HERE / "falcon-repriced.json")
+        before = read(HERE / "falcon-vectors.json")
+        self.assertEqual((doc["format"], doc["cairo"]), ("hc-contract-repriced/v1", replay.TARGET))
+        self.assertEqual(doc["public_vectors"], before["public_vectors"])
+        self.assertEqual(set(doc["contracts"]), set(before["contracts"]))
+        expected = {
+            "hint": ((1246687, 1182181, 1105047), (188523900, 182073300), 54, 66),
+            "direct": ((1934071, 1880785, 1807785), (261829740, 256501140), 48, 60),
+        }
+        for name, r in doc["contracts"].items():
+            ref = before["contracts"][name]
+            for k in ("sierra_sha256", "entries_sha256", "module", "fixture_sha256"):
+                self.assertEqual(r[k], ref[k])
+            self.assertEqual(r["class_id"][0], ref["class_id"])
+            self.assertNotEqual(*r["class_id"])
+            trace, compact = r["report"], r["compact"]
+            self.assertEqual((trace["format"], trace["gas"]), ("hc-sierra-traces/v1", "repriced"))
+            self.assertTrue(all(trace[k] for k in ("tail_loops", "share_stores", "inline", "inline_branches")))
+            self.assertEqual(trace["rewrites"]["tail"], 2)
+            for stage in ("tail", "share", "inline", "branches", "traces"):
+                self.assertRegex(trace["sha256"][stage + ".cert.json"], "^[a-f0-9]{64}$")
+            self.assertEqual(trace["words"][0], ref["stock_words"])
+            self.assertLess(compact["words"], min(trace["words"]))
+            self.assertEqual(compact["format"], "hc-repriced-compact/v1")
+            self.assertEqual(compact["rewrites"], ["arithmetic", "superopt"])
+            base, arithmetic = r["receipt"], compact["arithmetic_receipt"]
+            self.assertEqual(base["sierra_sha256"], trace["sha256"]["program.sierra.json"])
+            self.assertEqual((base["kernel"], base["scope"], base["mode"]), (True, "complete", "metered"))
+            self.assertEqual(base["format"], "hc-check/sierra-casm/v1")
+            self.assertEqual(arithmetic["format"], "hc-check/sierra-casm-arithmetic/v1")
+            for k in ("kernel", "scope", "mode", "costs_sha256", "meta_sha256", "sierra_sha256"):
+                self.assertEqual(base[k], arithmetic[k])
+            self.assertNotEqual(base["casm_sha256"], arithmetic["casm_sha256"])
+            steps, gas, wins, count = expected[name.split("-")[-1]]
+            self.assertEqual(len(r["calls"]), count)
+            self.assertEqual(sum(c["gas_consumed"][0] > c["gas_consumed"][1] for c in r["calls"]), wins)
+            valid = []
+            for a, b, c in zip(ref["calls"], r["calls"], compact["calls"], strict=True):
+                for k in ("name", "case", "status", "values", "vector", "syscalls"):
+                    self.assertEqual(a[k], b[k])
+                for k in ("builtins", "statement", "gas_consumed"):
+                    self.assertEqual(a[k], b[k][0])
+                for k in ("steps", "memory_holes"):
+                    self.assertEqual(a[k][0], b[k][0])
+                    self.assertGreaterEqual(b[k][1], c[k])
+                self.assertGreater(b["steps"][0], c["steps"])
+                self.assertGreaterEqual(b["gas_consumed"][0], b["gas_consumed"][1])
+                self.assertEqual(b["builtins"][0], b["builtins"][1])
+                self.assertEqual(c["range_checks"], a["builtins"].get("range_check_builtin", 0))
+                self.assertRegex(b["effects_sha256"], "^[a-f0-9]{64}$")
+                if b["name"] == "__validate__" and b["case"] == "valid":
+                    self.assertLess(c["steps"], a["steps"][1])
+                    valid.append((b, c))
+            self.assertEqual(len({a["vector"] for a, _ in valid}), 6)
+            self.assertEqual(totals([a for a, _ in valid], "steps") + (sum(c["steps"] for _, c in valid),), steps)
+            self.assertEqual(totals([a for a, _ in valid], "gas_consumed"), gas)
+
+    def test_rounds(self):
+        doc = read(HERE / "falcon-rounds.json")
+        self.assertEqual((doc["format"], doc["status"]), ("hc-falcon-rounds/v1", "matched"))
+        self.assertEqual(doc["revision"], read(HERE / "falcon-graph.json")["revision"])
+        self.assertEqual((doc["schedule"]["rounds"], doc["interpreted_functions"]), (24, 66))
+        self.assertEqual(len(set(doc["negative_controls"])), 22)
+        folder = HERE.parents[1] / "spec/HairyCairoSpec/Verify"
+        sources = doc["lean"]["sources"]
+        expected = {"Lane", "Pairs", "Rounds", "Sampling", "Sponge", "Tables"}
+        self.assertEqual({k.split(".")[-1] for k in sources}, expected)
+        for namespace, entry in sources.items():
+            name = namespace.split(".")[-1]
+            stem = "Challenge" if name == "Sampling" else name
+            self.assertEqual(sha256((folder / f"Falcon{stem}.lean").read_bytes()).hexdigest(), entry["sha256"])
+        shake = doc["shake256"]
+        self.assertEqual((shake["fixture_keys"], shake["fixture_messages"], shake["input_bytes_checked"]), (3, 6, 72))
+        examples = {v["name"]: v for v in shake["vectors"]}
+        self.assertEqual(len(examples), 10)
+        for tag, items in read(HERE / "falcon-vectors.json")["public_vectors"]["shake"].items():
+            v = examples[tag]
+            self.assertEqual(v["accepted"], 512)
+            self.assertEqual(v["shake_bytes_consumed"], 2 * (512 + v["rejected_before_completion"]))
+            for mode in ("direct", "hint"):
+                self.assertEqual(v["shake_bytes_consumed"], items[mode]["shake_bytes_consumed"])
+
+    def test_reference(self):
+        graph = read(HERE / "falcon-graph.json")
+        self.assertEqual((graph["status"], graph["common_operations"], graph["matching_outputs"],
+                          len(graph["negative_controls"])), ("matched", 6912, 512, 30))
+        vectors = read(HERE / "falcon-vectors.json")["public_vectors"]
+        self.assertEqual(vectors["fixture_sha256"],
+                         dict(preset=PINS["preset"], **{k: v[0] for k, v in INTEGRATION.items()}))
+        self.assertEqual(len(vectors["shake"]), 6)
+        self.assertEqual(vectors["shake"]["benchmark"],
+                         read(HERE / "falcon-presets.json")["public_vectors"]["shake"])
+        for pair in vectors["shake"].values():
+            for mode in ("hint", "direct"):
+                row = pair[mode]
+                self.assertTrue(row["valid"])
+                self.assertEqual(row["norm_squared"], row["residual_squared"] + row["signature_squared"])
+                self.assertEqual(row["norm_bound"], 34034726)
+                self.assertLessEqual(row["norm_squared"], row["norm_bound"])
+                self.assertEqual("changed-hint" in row["rejected"], mode == "hint")
+            self.assertEqual(pair["hint"]["norm_squared"], pair["direct"]["norm_squared"])
+
+    def test_calls(self):
+        data = read(HERE / "falcon-vectors.json")
+        self.assertEqual((data["format"], data["cairo"]), ("hc-contract-execution/v1", replay.TARGET))
+        _, outputs, pins, _ = replay.load()
+        self.assertEqual(set(data["contracts"]), {"preset-shake-hint", "preset-shake-direct"})
+        for name, row in data["contracts"].items():
+            key = name.split("-")[-1]
+            single = read(HERE / "falcon-presets.json")["contracts"][name]
+            layout = read(HERE / "falcon-layout.json")["contracts"][name]
+            self.assertEqual({r["id"] for r in outputs if r["profile"] == "release" and r["module"] == row["module"]},
+                             {row["class_id"]})
+            for field in ("entries_sha256", "sierra_sha256"):
+                self.assertEqual(row[field], pins[row["class_id"]][field])
+            self.assertEqual(row["stock_words"], pins[row["class_id"]]["words"])
+            self.assertEqual(layout["base_receipt"], row["base_receipt"])
+            self.assertEqual(row["arithmetic_receipt"]["format"], "hc-check/sierra-casm-arithmetic/v1")
+            for field in ("sierra_sha256", "meta_sha256", "costs_sha256", "mode", "scope", "kernel"):
+                self.assertEqual(row["arithmetic_receipt"][field], row["base_receipt"][field])
+            for field in row.keys() - {"calls", "fixture_sha256"}:
+                self.assertEqual(row[field], single[field])
+            for a, b in zip(single["calls"], layout["calls"], strict=True):
+                self.assertEqual(reference(a), reference(b))
+            for label, pair in data["public_vectors"]["shake"].items():
+                calls = [c for c in row["calls"] if c["vector"] == label]
+                for c, first in zip(calls, single["calls"], strict=True):
+                    if label == "benchmark":
+                        self.assertEqual({k: v for k, v in c.items() if k != "vector"}, first)
+                    for field in ("name", "status", "case", "values", "syscalls"):
+                        self.assertEqual(c[field], first[field])
+                    self.assertGreater(c["steps"][0], c["steps"][1])
+                    self.assertEqual(c["gas_counter"] + c["gas_consumed"], 1 << 40)
+                    self.assertEqual(c["range_checks"], [c["builtins"].get("range_check_builtin", 0)] * 2)
+                rejected = [c["case"] for c in calls if c["name"] == "is_valid_signature" and c["values"] == ["0"]]
+                self.assertCountEqual(rejected, pair[key]["rejected"])
+            self.assertEqual(len(row["calls"]), 66 if key == "hint" else 60)
+            invoke = [c for c in row["calls"] if c["name"] == "__validate__" and c["case"] == "valid"]
+            self.assertEqual(len(invoke), 6)
+            self.assertTrue(all(c["values"] == [str(int(VALID, 16))] for c in invoke))
+            self.assertEqual(totals(invoke, "steps"),
+                             (1246687, 1169553) if key == "hint" else (1934071, 1861071))
+
+
+if __name__ == "__main__":
+    unittest.main()

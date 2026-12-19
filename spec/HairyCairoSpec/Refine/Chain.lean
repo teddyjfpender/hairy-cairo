@@ -1,10 +1,11 @@
 import HairyCairoSpec.Refine.Deferred
+import HairyCairoSpec.Opt.WideLower
 import HairyCairoSpec.Sierra.Libfuncs.Sqrt
 
 /-! # Discharging a sequence of linear guarantees
 
 All obligations must be consumed on the actual Sierra path. A valid
-sequence can discard an unused division output before its checks.
+sequence can discard unused ordinary outputs before its checks.
 Each consumer's typing precondition follows from facts established by
 the producer alone. Neither a malformed hint nor a subsequent ill-typed
 instruction can excuse a missing verification.
@@ -26,9 +27,9 @@ inductive TokenKind where
 namespace TokenKind
 
 /-- The consumer's semantics. -/
-def verifier : TokenKind → LibfuncSem
-  | .product => verifyMul
-  | .word => verifyU32
+def verifier : TokenKind → Bool → LibfuncSem
+  | .product, short => compactVerifyMulSem short
+  | .word, _ => verifyU32
 
 /-- Only the arguments of the arithmetic operation need prior bounds. -/
 def Ready : TokenKind → Value → Prop
@@ -40,8 +41,8 @@ def Valid : TokenKind → Value → Prop
   | .product, t => ∃ a b hi lo, t = [a, b, hi, lo] ∧ MulOK a b hi lo
   | .word, t => ∃ x, t = [x] ∧ x.val < 2 ^ 32
 
-theorem pre {k : TokenKind} {t : Value} (h : k.Ready t) (r : Value) :
-    k.verifier.pre [r, t] := by
+theorem pre (short : Bool) {k : TokenKind} {t : Value} (h : k.Ready t) (r : Value) :
+    (k.verifier short).pre [r, t] := by
   cases k with
   | product =>
     obtain ⟨a, b, hi, lo, rfl, ha, hb⟩ := h
@@ -50,8 +51,8 @@ theorem pre {k : TokenKind} {t : Value} (h : k.Ready t) (r : Value) :
     obtain ⟨x, rfl⟩ := h
     exact ⟨r, x, rfl⟩
 
-theorem post {k : TokenKind} {r t : Value} {b : Nat} {ws : List Value}
-    (h : k.verifier.rel b [r, t] ws) : k.Valid t ∧ ∃ w, ws = [w] := by
+theorem post {short : Bool} {k : TokenKind} {r t : Value} {b : Nat} {ws : List Value}
+    (h : (k.verifier short).rel b [r, t] ws) : k.Valid t ∧ ∃ w, ws = [w] := by
   cases k with
   | product =>
     obtain ⟨_, p, x, y, hi, lo, eq, rfl, ok⟩ := h
@@ -88,7 +89,7 @@ structure Deferred where
     b = 0 ∧ outs.length = offset + count ∧ (∀ t ∈ outs.drop offset, kind.Ready t) ∧
       ((∀ t ∈ outs.drop offset, kind.Valid t) → strong.rel b ins outs)
 
-/-- A multiplication producer, checked immediately or after discarding one limb. -/
+/-- A multiplication producer, checked immediately or after discarding unused limbs. -/
 def productDeferred : Deferred where
   kind := .product
   offset := 2
@@ -214,8 +215,8 @@ theorem restored {x : Nat} {v : Value} (h : V.get [x] = some [v]) (xs : List Nat
 
 /-- The complete callee, including the checked store and return. -/
 def VerifyBody (P : Nat → Option PStmt) (k : TokenKind) (entry p q : Nat) : Prop :=
-  p ≠ q ∧ ∃ a b,
-    P entry = some (.invoke (fun _ => k.verifier) [p, q] [(entry+1, [a])]) ∧
+  p ≠ q ∧ ∃ short a b,
+    P entry = some (.invoke (fun _ => k.verifier short) [p, q] [(entry+1, [a])]) ∧
     P (entry+1) = some (.invoke (fun _ => identity) [a] [(entry+2, [b])]) ∧
     P (entry+2) = some (.ret [b])
 
@@ -225,14 +226,14 @@ theorem VerifyBody.sound {entry p q : Nat} {k : TokenKind} {y : Value}
     (body : VerifyBody P k entry p q) (ready : k.Ready y) (H : RunContext) (arg : Value) :
     let V := Env.ofList [p,q] [arg,y]
     (¬ IllTyped P H entry V) ∧ (∀ ret, Returns P H entry V ret → k.Valid y) := by
-  obtain ⟨distinct, a, b, verify, store, done⟩ := body
+  obtain ⟨distinct, short, a, b, verify, store, done⟩ := body
   let W := Env.ofList [p, q] [arg, y]
   have get : W.get [p,q] = some [arg,y] := by
     simp [W, Env.ofList, Env.setAll, Env.get, Env.find?_set, distinct]
-  have typed : ∀ vs, W.get [p,q] = some vs → k.verifier.pre vs := by
+  have typed : ∀ vs, W.get [p,q] = some vs → (k.verifier short).pre vs := by
     intro vs read
     cases Option.some.inj (get.symm.trans read)
-    exact TokenKind.pre ready _
+    exact TokenKind.pre short ready _
   constructor
   · intro bad
     obtain ⟨_, bad⟩ := bad.nextOf verify typed
@@ -244,11 +245,11 @@ theorem VerifyBody.sound {entry p q : Nat} {k : TokenKind} {y : Value}
     have tail : Continues P H entry W := .inl ⟨_, run⟩
     obtain ⟨_, _, _, read, rel, _⟩ := tail.next verify typed
     cases Option.some.inj (get.symm.trans read)
-    exact (TokenKind.post (k := k) rel).1
+    exact (TokenKind.post (k := k) (short := short) rel).1
 
 /-- A verifier may be inlined or invoked through a completely checked helper. -/
 def Consumer (P : Nat → Option PStmt) (k : TokenKind) (i r t w : Nat) : Prop :=
-  P i = some (.invoke (fun _ => k.verifier) [r, t] [(i+1, [w])]) ∨
+  (∃ short, P i = some (.invoke (fun _ => k.verifier short) [r, t] [(i+1, [w])])) ∨
   ∃ entry p q, P i = some (.call entry [p,q] [r,t] [w]) ∧ VerifyBody P k entry p q
 
 theorem Consumer.sound {k : TokenKind} {r t w : Nat} {y : Value}
@@ -261,13 +262,13 @@ theorem Consumer.sound {k : TokenKind} {r t w : Nat} {y : Value}
       Option.pure_def, Option.bind_eq_bind, Option.bind_eq_some_iff, Option.some.injEq] at get
     obtain ⟨arg, _, _, ⟨_, rfl, rfl⟩, rfl⟩ := get
     exact ⟨arg, rfl⟩
-  rcases stmt with direct | ⟨entry, p, q, call, body⟩
+  rcases stmt with ⟨short, direct⟩ | ⟨entry, p, q, call, body⟩
   · obtain ⟨_, _, _, read, rel, after⟩ := tail.next direct (by
       intro vs get
       obtain ⟨_, rfl⟩ := shape vs get
-      exact TokenKind.pre ready _)
+      exact TokenKind.pre short ready _)
     obtain ⟨_, rfl⟩ := shape _ read
-    obtain ⟨ok, v, rfl⟩ := TokenKind.post (k := k) rel
+    obtain ⟨ok, v, rfl⟩ := TokenKind.post (k := k) (short := short) rel
     exact ⟨ok, v, after⟩
   · obtain ⟨_, rets, read, run, len, after⟩ := tail.call call (by
       intro vs get
@@ -349,6 +350,10 @@ inductive Checks (P : Nat → Option PStmt) (k : TokenKind) : Nat → List Nat �
   | save {i x : Nat} {xs : List Nat} :
     P i = some (.invoke (fun _ => identity) [x] [(i+1,[x])]) →
     Checks P k (i+1) xs → Checks P k i xs
+  /-- Removing an ordinary output does not affect a pending guarantee. -/
+  | discard {i x : Nat} {xs : List Nat} :
+    x ∉ xs → P i = some (.invoke (fun _ => dropValue) [x] [(i+1, [])]) →
+    Checks P k (i+1) xs → Checks P k i xs
   /-- The next verifier consumes one token and preserves all remaining tokens. -/
   | step {i r t w : Nat} {rest : List Nat} :
     Consumer P k i r t w →
@@ -364,6 +369,15 @@ theorem Checks.valid (plan : Checks P k i xs) (tail : Continues P H i V)
   | @save i x xs stmt _ ih =>
     obtain ⟨_, _, _, input, ⟨_, v, rfl, rfl⟩, after⟩ := tail.next stmt identity_typed
     exact ih after ((restored input xs).trans get) ready
+  | @discard i x xs fresh stmt _ ih =>
+    obtain ⟨_, _, _, _, ⟨_, _, rfl⟩, after⟩ := tail.next stmt (by
+      intro vs get
+      simp only [Env.get, List.mapM_cons, List.mapM_nil, Option.pure_def,
+        Option.bind_eq_bind, Option.bind_eq_some_iff, Option.some.injEq] at get
+      obtain ⟨v, _, _, rfl, rfl⟩ := get
+      exact ⟨v, rfl⟩)
+    have kept := getDropped (V := V) (xs := xs) (args := [x]) (by simpa)
+    exact ih after (kept.trans get) ready
   | @step i r t w rest stmt fresh _ ih =>
     simp only [Env.get, List.mapM_cons, Option.bind_eq_bind, Option.bind_eq_some_iff,
       Option.pure_def, Option.some.injEq] at get
@@ -375,31 +389,12 @@ theorem Checks.valid (plan : Checks P k i xs) (tail : Continues P H i V)
     have saved := getAfter (V := V.drop [r, t]) v (fresh w (by simp))
     exact ⟨ok, ih after (saved.trans (kept.trans hys)) ready.2⟩
 
-/-- A division can immediately discard its unused quotient or remainder. -/
-def Plan (P : Nat → Option PStmt) (k : TokenKind) (i : Nat) (xs : List Nat) : Prop :=
-  Checks P k i xs ∨ (∃ x, x ∉ xs ∧ P i = some (.invoke (fun _ => dropValue) [x] [(i+1, [])]) ∧
-    Checks P k (i+1) xs)
-
-theorem Plan.valid (plan : Plan P k i xs) (tail : Continues P H i V)
-    (get : V.get xs = some ys) (ready : ∀ t ∈ ys, k.Ready t) :
-    ∀ t ∈ ys, k.Valid t := by
-  rcases plan with direct | ⟨x, fresh, drop, rest⟩
-  · exact direct.valid tail get ready
-  · obtain ⟨_, _, _, _, ⟨_, _, rfl⟩, after⟩ := tail.next drop (by
-      intro vs get
-      simp only [Env.get, List.mapM_cons, List.mapM_nil, Option.pure_def,
-        Option.bind_eq_bind, Option.bind_eq_some_iff, Option.some.injEq] at get
-      obtain ⟨v, _, _, rfl, rfl⟩ := get
-      exact ⟨v, rfl⟩)
-    have kept := getDropped (V := V) (xs := xs) (args := [x]) (by simpa)
-    exact rest.valid after (kept.trans get) ready
-
 /-- The checker derives this plan only from the source instructions. -/
 theorem strengthen {d : Deferred} {args : List Nat}
     (producer : P i = some (.invoke (fun _ => d.weak) args [(i+1, xs)]))
     (fresh : (xs.drop d.offset).Nodup)
-    (plan : Plan P d.kind (i+1) (xs.drop d.offset) ∨
-      (d.back = true ∧ Plan P d.kind (i+1) (xs.drop d.offset).reverse))
+    (plan : Checks P d.kind (i+1) (xs.drop d.offset) ∨
+      (d.back = true ∧ Checks P d.kind (i+1) (xs.drop d.offset).reverse))
     (strict : Q i = some (.invoke (fun _ => d.strong) args [(i+1, xs)])) :
     StrengthensAt P Q i := by
   refine Or.inr ⟨_, _, _, _, producer, strict, fun _ => d.pre, ?_⟩

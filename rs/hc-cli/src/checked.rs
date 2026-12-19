@@ -74,7 +74,50 @@ pub(crate) struct Evidence<'a> {
     pub(crate) ir: Option<&'a [u8]>,
 }
 
+/// The verifier supplies the cost schedule independently of any candidate.
+pub(crate) fn read_costs(
+    path: Option<&Path>,
+    entries: Option<&BTreeMap<usize, i64>>,
+    target: CairoTarget,
+) -> Result<Option<Vec<u8>>> {
+    let costs = path
+        .map(|path| fs::read(path).with_context(|| format!("reading --costs {}", path.display())))
+        .transpose()?;
+    if let Some(table) = &costs {
+        let doc: Value = serde_json::from_slice(table).context("decoding trusted gas costs")?;
+        ensure!(doc["upstream"] == target.upstream(), "cost table does not target Cairo {target}");
+        if let Some(budgets) = entries {
+            ensure!(
+                doc["format"] == "hc-meta/gas-costs/v2"
+                    && doc["entry_costs"] == hc_core::entry::rows(budgets),
+                "entry budgets differ from --costs"
+            );
+            ensure!(canonical(&doc)? == *table, "expected canonical v2 gas costs from hc-oracle");
+        } else {
+            ensure!(
+                doc["format"] == "hc-meta/gas-costs/v1" && doc.get("entry_costs").is_none(),
+                "constrained cost tables require --entry-costs"
+            );
+        }
+    }
+    Ok(costs)
+}
+
 impl Policy {
+    pub(crate) fn project(
+        key: &str,
+        require_complete: bool,
+        costs: Option<PathBuf>,
+        reject_external: bool,
+    ) -> Self {
+        Self {
+            require_complete,
+            costs,
+            reject_external,
+            receipt: require_complete.then(|| format!("{key}.receipt.json").into()),
+        }
+    }
+
     pub(crate) fn validate(&self, options: &Backend) -> Result<()> {
         if self.require_complete {
             ensure!(
@@ -126,36 +169,7 @@ impl Policy {
         let casm = work.path("program.casm.json");
         let cert = work.path("program.cert.json");
         fs::write(&source, inputs.sierra)?;
-        let costs = self
-            .costs
-            .as_ref()
-            .map(|path| {
-                fs::read(path).with_context(|| format!("reading --costs {}", path.display()))
-            })
-            .transpose()?;
-        if let Some(table) = &costs {
-            let doc: Value = serde_json::from_slice(table).context("decoding trusted gas costs")?;
-            ensure!(
-                doc["upstream"] == target.upstream(),
-                "cost table does not target Cairo {target}"
-            );
-            if let Some(budgets) = entries {
-                ensure!(
-                    doc["format"] == "hc-meta/gas-costs/v2"
-                        && doc["entry_costs"] == hc_core::entry::rows(budgets),
-                    "entry budgets differ from --costs"
-                );
-                ensure!(
-                    canonical(&doc)? == *table,
-                    "expected canonical v2 gas costs from hc-oracle"
-                );
-            } else {
-                ensure!(
-                    doc["format"] == "hc-meta/gas-costs/v1" && doc.get("entry_costs").is_none(),
-                    "constrained cost tables require --entry-costs"
-                );
-            }
-        }
+        let costs = read_costs(self.costs.as_deref(), entries, target)?;
         inputs.compare_backend(&work, &source, entries, target)?;
         ensure!(fs::read(&source)? == inputs.sierra, "hc-hs changed its Sierra input");
         fs::write(&casm, inputs.casm)?;
@@ -246,6 +260,31 @@ impl Evidence<'_> {
         costs: Option<&[u8]>,
         reject_external: bool,
     ) -> Result<serde_json::Map<String, Value>> {
+        self.check_format(bytes, costs, reject_external, "hc-check/sierra-casm/v1")
+    }
+
+    pub(crate) fn verify_compact_receipt(
+        &self,
+        bytes: &[u8],
+        costs: &[u8],
+        reject_external: bool,
+        arithmetic: bool,
+    ) -> Result<serde_json::Map<String, Value>> {
+        let format = if arithmetic {
+            "hc-check/sierra-casm-arithmetic/v1"
+        } else {
+            "hc-check/sierra-casm-products/v1"
+        };
+        self.check_format(bytes, Some(costs), reject_external, format)
+    }
+
+    fn check_format(
+        &self,
+        bytes: &[u8],
+        costs: Option<&[u8]>,
+        reject_external: bool,
+        format: &str,
+    ) -> Result<serde_json::Map<String, Value>> {
         let verdict: Value = serde_json::from_slice(bytes).context("invalid hc-check receipt")?;
         let scopes =
             verdict["proof_scopes"].as_object().context("missing hc-check proof scopes")?;
@@ -256,7 +295,7 @@ impl Evidence<'_> {
             "invalid proof scopes in hc-check receipt"
         );
         let mut expected = json!({
-            "format": "hc-check/sierra-casm/v1", "scope": "complete", "kernel": true,
+            "format": format, "scope": "complete", "kernel": true,
             "mode": if costs.is_some() { "metered" } else { "unmetered" },
             "proof_scopes": scopes,
             "sierra_sha256": sha256_hex(self.sierra),

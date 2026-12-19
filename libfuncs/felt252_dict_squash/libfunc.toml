@@ -7,9 +7,9 @@ proof_scope = "external_squash"
 notes = "dictSquashImpl_sound derives the recursive protocol, refund and dynamic accounting. dict_squash_correct proves the sorted summary and chronological input history under arena linkage, address and gas bounds and range checks on the consumed interval."
 
 [upstream]
-version = "2.19.6"
-sierra_source = "cairo-lang-sierra-2.19.6/src/extensions/modules/felt252_dict.rs"
-casm_source = "cairo-lang-sierra-to-casm-2.19.6/src/invocations/felt252_dict.rs"
+version = "2.22.0"
+sierra_source = "cairo-lang-sierra-2.22.0/src/extensions/modules/felt252_dict.rs"
+casm_source = "cairo-lang-sierra-to-casm-2.22.0/src/invocations/felt252_dict.rs"
 
 [signature]
 # Filled in once hc-sierra type-checks declarations (TODO).

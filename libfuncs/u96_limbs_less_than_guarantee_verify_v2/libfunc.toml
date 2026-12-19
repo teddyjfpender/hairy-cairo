@@ -7,9 +7,9 @@ proof_scope = "external_rc96"
 notes = "Every successful path records the highest unequal difference. Strict.no_equal needs no segment premise. Strict.lt uses Contract96 and well-formed input limbs."
 
 [upstream]
-version = "2.19.6"
-sierra_source = "cairo-lang-sierra-2.19.6/src/extensions/modules/circuit.rs"
-casm_source = "cairo-lang-sierra-to-casm-2.19.6/src/invocations/circuit.rs"
+version = "2.22.0"
+sierra_source = "cairo-lang-sierra-2.22.0/src/extensions/modules/circuit.rs"
+casm_source = "cairo-lang-sierra-to-casm-2.22.0/src/invocations/circuit.rs"
 
 [signature]
 # Filled in once hc-sierra type-checks declarations (TODO).

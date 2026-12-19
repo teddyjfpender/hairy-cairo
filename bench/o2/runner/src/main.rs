@@ -1,6 +1,6 @@
 //! `o2-run`: the O2 pilot's oracle driver (bench/o2/README.md).
 //!
-//! * `casm <program.sierra.json> -o <casm.json>` lowers Sierra with upstream cairo-lang 2.19.6
+//! * `casm <program.sierra.json> -o <casm.json>` lowers Sierra using the selected Cairo version
 //!   (no gas) and writes the CASM as JSON: one object per instruction, operands and hints in
 //!   `cairo-lang-casm`'s own serde shape, plus every Sierra function's entry offset. This is the
 //!   input of `hc-opt o2` (hs/hc-opt, `HairyCairo.Opt.O2`).
@@ -11,6 +11,8 @@
 //!   It prints status, values and resources as one JSON line.
 
 mod profile;
+#[cfg(feature = "contract")]
+mod contract;
 mod standalone;
 
 use std::path::PathBuf;
@@ -37,6 +39,7 @@ use serde_json::{Value, json};
 use starknet_types_core::felt::Felt;
 
 #[derive(Debug, Parser)]
+#[command(version = cairo_lang_filesystem::db::CORELIB_VERSION)]
 struct Cli {
     #[command(subcommand)]
     command: Command,
@@ -44,6 +47,25 @@ struct Cli {
 
 #[derive(Debug, Subcommand)]
 enum Command {
+    #[cfg(feature = "contract")]
+    /// Execute Starknet ABI calldata on a pinned class under local VM state.
+    Contract {
+        path: PathBuf,
+        #[arg(long)]
+        class: PathBuf,
+        #[arg(long)]
+        stock: PathBuf,
+        #[arg(long)]
+        entry_costs: PathBuf,
+        #[arg(long)]
+        scenario: PathBuf,
+        /// Replayed, gas-preserving CASM IR to compare with fresh upstream output.
+        #[arg(long)]
+        casm: Option<PathBuf>,
+        /// Accept a decrease in ordinary range checks. All other builtins must match.
+        #[arg(long, requires = "casm")]
+        compact_products: bool,
+    },
     /// Wrap a replayed scalar benchmark for the Stwo-Zig Cairo executable adapter.
     Standalone {
         path: PathBuf,
@@ -99,6 +121,10 @@ enum Command {
 
 fn main() -> Result<()> {
     match Cli::parse().command {
+        #[cfg(feature = "contract")]
+        Command::Contract {
+            path, class, stock, entry_costs, scenario, casm, compact_products,
+        } => contract::run(path, class, stock, entry_costs, scenario, casm, compact_products),
         Command::Standalone { path, casm, arg, expected, out } =>
             standalone::export(path, casm, arg, expected, out),
         Command::Casm { path, out, gas } => casm(path, out, gas),
@@ -158,7 +184,9 @@ fn casm(path: PathBuf, out: PathBuf, gas: bool) -> Result<()> {
     let statements: Vec<usize> = info.iter().map(|s| s.start_offset).collect();
     let doc = json!({
         "format": "o2-casm/v0",
-        "producer": if gas { "cairo-lang 2.19.6 (o2-run casm, gas)" } else { "cairo-lang 2.19.6 (o2-run casm, no gas)" },
+        "producer": format!("cairo-lang {} (o2-run casm, {})",
+            cairo_lang_filesystem::db::CORELIB_VERSION,
+            if gas { "gas" } else { "no gas" }),
         "gas": gas,
         "code_size": pc,
         "functions": functions,
@@ -301,6 +329,8 @@ fn run(
                 }
                 bytecode.extend(instruction.assemble().encode());
             }
+            #[cfg(feature = "contract")]
+            bytecode.extend(contract::constants(&doc, &builder)?);
             let len = bytecode.len() - header.iter().map(|i| i.body.op_size()).sum::<usize>();
             for instruction in create_code_footer() {
                 bytecode.extend(instruction.assemble().encode());

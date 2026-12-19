@@ -20,7 +20,9 @@ import tempfile
 import textwrap
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from _common import UPSTREAM_VERSION  # noqa: E402
+from _common import UPSTREAM_VERSION, LEGACY_VERSION, sha256_file  # noqa: E402
+import generated_evidence as evidence  # noqa: E402
+import native_evidence  # noqa: E402
 from check_sierra import casm  # noqa: E402
 
 PRIME = 2**251 + 17 * 2**192 + 1
@@ -122,8 +124,26 @@ def gas_cases():
             """, unary(0, 1, 5, 12))
 
 
-def generate(seed: int):
+def generate(seed: int, target=UPSTREAM_VERSION):
     rng = random.Random(seed)
+    yield Case("inline_scoped_return", """
+        #[inline(always)]
+        fn inner(n: felt252) -> felt252 {
+            let x = match n { 0 => { return 3; }, _ => n };
+            x + 1
+        }
+        #[inline(always)]
+        fn outer(n: felt252) -> felt252 {
+            let y = match n { 1 => { return 5; }, _ => inner(n) };
+            y * 7
+        }
+        fn main() -> (felt252, felt252, felt252) { (outer(0), outer(1), outer(2)) }
+    """)
+    yield Case("inline_nested_literal", """
+        fn first(x: felt252) -> felt252 { x + 5 }
+        fn second(x: felt252) -> felt252 { x + 11 }
+        fn main() -> felt252 { second(first(3)) }
+    """)
     for width in (8, 16, 32, 64, 128):
         t = f"u{width}"
         hi = 2**width - 1
@@ -547,7 +567,26 @@ def generate(seed: int):
             let mut words = array![n, 0, 1].span();
             let v = Serde::<Span<felt252>>::deserialize(ref words);
             (v.is_some(), words.len())
-        }""", unary(0, 1, 2, 3, PRIME - 1))
+        }""", unary(0, 1, 2, 3, 2**32 - 1, 2**32, PRIME - 1))
+    # Read *again* after failure. The specialized felt span decoder advances
+    # past a bad length but never consumes a partial slice. The generic reader
+    # for other element types advances through the first bad element.
+    yield Case("serde_felt_cursor", """
+        #[derive(Drop, Serde)] struct Packet { data: Span<felt252>, end: u8 }
+        fn main(size: felt252, tag: felt252) -> (bool, u32, Option<felt252>) {
+            let mut words = array![size, 7, tag, 19].span();
+            let item = Serde::<Packet>::deserialize(ref words);
+            let remaining = words.len();
+            (item.is_some(), remaining, Serde::<felt252>::deserialize(ref words))
+        }""", ((0, 3), (1, 255), (1, 256), (2, 256), (3, 1), (4, 1), (2**32, 1)))
+    yield Case("serde_typed_cursor", """
+        #[derive(Drop, Serde)] struct Packet { data: Span<u8>, end: u8 }
+        fn main(size: felt252, tag: felt252) -> (bool, u32, Option<felt252>) {
+            let mut words = array![size, 7, tag, 19].span();
+            let item = Serde::<Packet>::deserialize(ref words);
+            let remaining = words.len();
+            (item.is_some(), remaining, Serde::<felt252>::deserialize(ref words))
+        }""", ((0, 3), (1, 255), (1, 256), (2, 256), (3, 1), (4, 1), (2**32, 1)))
     yield Case("box_project", """
         #[inline(never)]
         fn take(pair: Box<(felt252, u64, felt252)>) -> Box<u64> {
@@ -673,6 +712,18 @@ def generate(seed: int):
             let words: Array<u64> = Default::default();
             core::keccak::cairo_keccak(words, 0, 0)
         }""", (), False)
+    # Exercise both packing widths, the 31-byte ByteArray word boundary and
+    # the first input requiring an additional block for the SHA-2 length.
+    for bits, width, lengths in (
+        (256, 32, (0, 1, 3, 4, 30, 31, 32, 55, 56, 64)),
+        (512, 64, (0, 1, 7, 8, 30, 31, 32, 111, 112, 128)),
+    ):
+        yield Case(f"sha{bits}_bytes", f"""
+            fn main(n: u32) -> [u{width}; 8] {{
+                let mut data: ByteArray = Default::default();
+                for i in 0..n {{ data.append_byte((i + 1).try_into().unwrap()); }};
+                core::sha{bits}::compute_sha{bits}_byte_array(@data)
+            }}""", unary(*lengths))
     yield Case("sha256_tail", """
         fn main(last: u32, len: usize) -> [u32; 8] {
             let words = array![0xdead_beef_u32, 0x12345678];
@@ -1243,7 +1294,7 @@ def generate(seed: int):
             bounded_int_guarantee_verify(a);
             bounded_int_guarantee_verify(c);
         }"""
-    if UPSTREAM_VERSION == "2.22.0":
+    if target == "2.22.0":
         guarantees = guarantees.replace("extern ", "#[allow(extern_outside_corelib)] extern ")
     yield Case("consume_guarantees", guarantees, unary(0, 1, 2**64, 2**128 - 1))
     yield Case("duplicate_guarantee", guarantees.replace(
@@ -1323,49 +1374,77 @@ def command(*args, native=False, reject=False, diagnostic="error"):
         if not run.returncode:
             raise Failed(f"{compiler} accepted invalid source")
         marker = "FE-" if native else diagnostic
-        if run.returncode < 0 or marker not in detail:
+        if run.returncode < 0 or run.stdout or marker not in detail:
             raise Failed(f"{compiler} failed without a diagnostic ({run.returncode}) {detail}")
+        return run
     elif run.returncode:
         raise Failed(f"{compiler} {args[1]} failed ({run.returncode}) {detail}")
     return run.stdout
 
 
-def check(args, folder, case, metered):
+def check(args, folder, case, metered, row):
     here = folder / case.name / ("metered" if metered else "unmetered")
-    here.mkdir(parents=True, exist_ok=True)
+    here.mkdir(parents=True, exist_ok=False)
     source = here / "program.cairo"
     source.write_text(textwrap.dedent(case.source).strip() + "\n", encoding="utf8")
     reference, native = here / "oracle.json", here / "native.json"
     ref_casm, native_casm = here / "oracle.casm", here / "native.casm"
     flags = [] if metered else ["--no-gas"]
+    target = ["--target-cairo", args.target_cairo]
     ref = [args.oracle, "compile", source, "-o", reference, *flags]
-    ours = [args.hs, "compile-cairo", source, "-o", native, "--frontend", "native", *flags]
-    command(*ref, reject=not case.valid, diagnostic=case.oracle_diagnostic)
-    command(*ours, native=True, reject=not case.valid)
+    ours = [args.hs, "compile-cairo", source, "-o", native, "--frontend", "native", *flags, *target]
+    row["source_sha256"] = sha256_file(source)
     if not case.valid:
+        upstream = command(*ref, reject=True, diagnostic=case.oracle_diagnostic)
+        local = command(*ours, native=True, reject=True)
+        if set(here.iterdir()) != {source}:
+            raise Failed("invalid input published output")
+        negative = {"reference": evidence.diagnostic(upstream, source, False),
+                    "native": evidence.diagnostic(local, source, True)}
+        row.update(status="rejected", diagnostics=negative)
+        if negative["native"]["code"].endswith("-0"):
+            row["status"] = "unsupported"
+            raise Failed(f"unsupported input cannot satisfy a diagnostic case: {negative}")
         return 0
+    command(*ref)
+    if args.checker:
+        ours += ["--lir", here / "lir.json", "--lir-cert", here / "lir-cert.json"]
+    command(*ours, native=True)
+    row["sierra"] = evidence.program_pair(reference, native)
+    if args.checker:
+        receipt = command(args.checker, "lir-sierra", here / "lir.json", native, here / "lir-cert.json", "--json")
+        (here / "lir-receipt.json").write_bytes(receipt)
+        row["lir"] = native_evidence.checked_lir(here, args.target_cairo, row["mode"],
+                                                  json.loads(native.read_bytes()), sha256_file(native))
     command(args.oracle, "casm", native, "-o", ref_casm, *flags)
-    command(args.hs, "compile-sierra", native, "-o", native_casm, *flags, native=True)
+    command(args.hs, "compile-sierra", native, "-o", native_casm, *flags, *target, native=True)
     expected_casm = casm(ref_casm)
     if expected_casm != casm(native_casm):
         raise Failed("Haskell backend CASM mismatch")
+    row["casm"] = {"oracle": sha256_file(ref_casm), "haskell": sha256_file(native_casm)}
     if args.rust:
         rust_casm = here / "rust.casm"
-        command(args.rust, "compile-sierra", native, "-o", rust_casm, *flags, native=True)
+        command(args.rust, "compile-sierra", native, "-o", rust_casm, *flags, *target, native=True)
         if expected_casm != casm(rust_casm):
             raise Failed("Rust backend CASM mismatch")
+        row["casm"]["rust"] = sha256_file(rust_casm)
+    row["runs"] = []
     panics = 0
     for sample in case.inputs:
         values = [item for n in sample for item in ("--arg", str(n))]
 
         def run(program):
             report = json.loads(command(args.oracle, "run", program, *values, *flags))
-            return report["status"], report["values"]
+            return {k: report[k] for k in ("status", "values", "resources")}
 
         expected, observed = run(reference), run(native)
-        if observed != expected:
+        row["runs"].append({"reference": expected, "native": observed})
+        if any(observed[k] != expected[k] for k in ("status", "values")):
             raise Failed(f"input {sample} gives {observed}, expected {expected}")
-        panics += expected[0] == "panic"
+        panics += expected["status"] == "panic"
+    if row["source_sha256"] != sha256_file(source):
+        raise Failed("generated source changed")
+    row["status"] = "executed"
     return panics
 
 
@@ -1374,22 +1453,54 @@ def main():
     parser.add_argument("--oracle", type=Path, required=True)
     parser.add_argument("--hs", type=Path, required=True)
     parser.add_argument("--rust", type=Path, help="also verify Rust CASM on each native program")
+    parser.add_argument("--target-cairo", choices=[LEGACY_VERSION, UPSTREAM_VERSION], default=UPSTREAM_VERSION)
+    parser.add_argument("--checker", type=Path, help="also replay each placed Lowered witness")
+    parser.add_argument("--report", type=Path)
+    parser.add_argument("--floor", type=Path)
+    parser.add_argument("--propose-floor", type=Path)
+    parser.add_argument("--negative-only", action="store_true")
     parser.add_argument("--jobs", type=int, default=4)
     parser.add_argument("--seed", type=int, default=21906)
     parser.add_argument("--only", action="append", help="filter by case-name substring")
     parser.add_argument("--work", type=Path, help="retain generated files for inspection")
     args = parser.parse_args()
-    cases = [c for c in generate(args.seed) if not args.only or any(s in c.name for s in args.only)]
+    if args.floor or args.propose_floor:
+        if args.only or args.negative_only or not args.rust:
+            parser.error("an inventory pin requires the full generated suite and both producers")
+    version = command(args.oracle, "--version").decode().strip().split()
+    if len(version) != 2 or version[1] != args.target_cairo:
+        parser.error("oracle target does not match --target-cairo")
+    cases = [c for c in generate(args.seed, args.target_cairo)
+             if (not args.only or any(s in c.name for s in args.only)) and (not args.negative_only or not c.valid)]
+    evidence.require(len({c.name for c in cases}) == len(cases), "duplicate generated case")
+    report = {"format": "hc-generated/v1", "target": args.target_cairo, "seed": args.seed,
+              "generator_sha256": sha256_file(Path(__file__)), "cases": {}}
+
     if not cases or args.jobs < 1:
         parser.error("select at least one case and one worker")
     tasks = [(c, m) for c in cases for m in (True, False)]
     with tempfile.TemporaryDirectory(prefix="hc-generated-") as tmp:
         folder = args.work or Path(tmp)
 
+        def case_id(case, metered):
+            return ("metered/" if metered else "unmetered/") + case.name
+
+        for case, metered in tasks:
+            mode = "metered" if metered else "unmetered"
+            report["cases"][case_id(case, metered)] = {
+                "mode": mode, "budget": (1 << 40) if metered and case.valid else None,
+                "inputs": [[str(x) for x in sample] for sample in case.inputs],
+                "flags": ["--frontend", "native", "--target-cairo", args.target_cairo]
+                         + ([] if metered else ["--no-gas"]),
+            }
+
         def evaluate(task):
+            row = report["cases"][case_id(*task)]
             try:
-                return check(args, folder, *task)
-            except (Failed, subprocess.TimeoutExpired) as error:
+                return check(args, folder, *task, row)
+            except (Failed, ValueError, OSError, subprocess.TimeoutExpired) as error:
+                row.setdefault("status", "failed")
+                row["error"] = str(error)
                 return str(error)
 
         with ThreadPoolExecutor(max_workers=args.jobs) as pool:
@@ -1405,6 +1516,12 @@ def main():
             panics += result
         else:
             refusals += 1
+    evidence.save(args.report, report)
+    if not failures:
+        if args.floor:
+            evidence.check_floor(report, json.loads(args.floor.read_bytes()))
+        if args.propose_floor:
+            evidence.save(args.propose_floor, evidence.freeze(report))
     print(f"Generated {len(cases)} cases with seed {args.seed}. "
           f"{comparisons} VM comparisons passed including {panics} panics, "
           f"{refusals} negative checks passed, {failures} failed across both modes.")

@@ -9,7 +9,7 @@ use clap::{Parser, Subcommand};
 use hc_oracle::{casm, certificate, compile, corelib, libfuncs, lowered, run, sierra};
 
 #[derive(Debug, Parser)]
-#[command(about = "Upstream cairo-lang 2.19.6 as an oracle")]
+#[command(version = hc_oracle::UPSTREAM_VERSION, about = "Upstream cairo-lang as an oracle")]
 struct Cli {
     #[command(subcommand)]
     command: Command,
@@ -59,6 +59,14 @@ enum Command {
         #[arg(short, long)]
         output: PathBuf,
     },
+    /// Repackage a versioned Sierra program with the original class ABI and entry points.
+    ClassRepack {
+        source: PathBuf,
+        sierra: PathBuf,
+        /// New contract class file. Existing paths are refused.
+        #[arg(short, long)]
+        output: PathBuf,
+    },
     /// Lower Sierra JSON to the CASM artifact (JSON).
     Casm {
         sierra: PathBuf,
@@ -74,6 +82,12 @@ enum Command {
     /// Run an entry point and print resources as JSON.
     Run {
         sierra: PathBuf,
+        /// Replay to collect program-relative VM instruction PCs.
+        #[arg(long)]
+        trace: bool,
+        /// Metered differential test. Expose both gas counters, with this pre-entry budget.
+        #[arg(long, conflicts_with = "no_gas")]
+        available_gas: Option<usize>,
         /// Skip gas metadata for unmetered Sierra.
         #[arg(long)]
         no_gas: bool,
@@ -81,6 +95,22 @@ enum Command {
         #[arg(long = "arg", allow_negative_numbers = true)]
         args: Vec<String>,
         /// Suffix of the entry function name.
+        #[arg(long, default_value = "::main")]
+        entry: String,
+    },
+    /// Execute host-free Sierra with upstream's simulator, independently of CASM.
+    Simulate {
+        sierra: PathBuf,
+        /// Collect statement and branch indices by replaying the upstream primitives.
+        #[arg(long)]
+        trace: bool,
+        /// Scalar gas only. Charge the selected function before interpreting its body.
+        #[arg(long)]
+        available_gas: Option<usize>,
+        /// One decimal scalar per explicit argument, in signature order.
+        #[arg(long = "arg")]
+        args: Vec<String>,
+        /// Unique suffix of the entry function name.
         #[arg(long, default_value = "::main")]
         entry: String,
     },
@@ -123,6 +153,8 @@ enum Command {
     /// Print upstream's size of every sized type of a Sierra JSON program, as a JSON object
     /// from type id to cells (types upstream gives no size are absent).
     TypeSizes { sierra: PathBuf },
+    /// Print the upstream specialized signatures, widths and branch layouts.
+    Signatures { sierra: PathBuf },
     /// Print every generic libfunc id upstream supports, as a JSON array.
     Libfuncs,
     /// Print the pinned upstream version.
@@ -165,21 +197,64 @@ fn write(path: &Path, contents: &str) -> Result<()> {
     std::fs::write(path, contents).with_context(|| format!("writing {}", path.display()))
 }
 
+fn repack(source: &Path, input: &Path, output: &Path) -> Result<()> {
+    use std::io::Write;
+
+    ensure!(output != source && output != input, "output must be distinct from both inputs");
+    ensure!(!output.try_exists()?, "output already exists: {}", output.display());
+    let original =
+        std::fs::read(source).with_context(|| format!("reading {}", source.display()))?;
+    let bytes = hc_oracle::backend::repack_class(&original, &sierra::read_json(input)?)?;
+    // Exclusive creation also rejects dangling symlinks and concurrent writers.
+    std::fs::File::create_new(output)
+        .with_context(|| format!("creating {}", output.display()))?
+        .write_all(&bytes)
+        .with_context(|| format!("writing {}", output.display()))
+}
+
+fn write_gas_costs(input: &Path, output: &Path, entry_costs: Option<&Path>) -> Result<()> {
+    let bytes = std::fs::read(input)?;
+    let program = sierra::from_json_str(std::str::from_utf8(&bytes)?)?;
+    let table = if let Some(path) = entry_costs {
+        let entries = read_entries(path, output)?;
+        let config = casm::entry_config(&program, &entries)?;
+        let mut table = hc_oracle::gas_costs::gas_costs_config(&program, &bytes, config)?;
+        table["format"] = serde_json::json!("hc-meta/gas-costs/v2");
+        table["entry_costs"] = hc_core::entry::rows(&entries);
+        table
+    } else {
+        hc_oracle::gas_costs::gas_costs(&program, &bytes)?
+    };
+    let costs = hc_core::to_canonical(&table)?;
+    write(output, &(costs + "\n"))
+}
+
+fn compile_source(
+    source: &Path,
+    output: &Path,
+    text: Option<PathBuf>,
+    corelib: Option<PathBuf>,
+    no_gas: bool,
+) -> Result<()> {
+    let corelib = corelib::resolve(corelib)?;
+    let program = compile::cairo_to_sierra_with(source, &corelib, !no_gas)?;
+    let json = sierra::to_json(&program)?;
+    if output == Path::new("-") {
+        use std::io::Write;
+        std::io::stdout().lock().write_all(json.as_bytes())?;
+    } else {
+        write(output, &json)?;
+    }
+    if let Some(text) = text {
+        write(&text, &program.to_string())?;
+    }
+    Ok(())
+}
+
 fn main() -> Result<()> {
     match Cli::parse().command {
         Command::Compile { source, output, text, corelib, no_gas } => {
-            let corelib = corelib::resolve(corelib)?;
-            let program = compile::cairo_to_sierra_with(&source, &corelib, !no_gas)?;
-            let json = sierra::to_json(&program)?;
-            if output == Path::new("-") {
-                use std::io::Write;
-                std::io::stdout().lock().write_all(json.as_bytes())?;
-            } else {
-                write(&output, &json)?;
-            }
-            if let Some(text) = text {
-                write(&text, &program.to_string())?;
-            }
+            compile_source(&source, &output, text, corelib, no_gas)?;
         }
         Command::Assemble { source, output } => {
             let text = std::fs::read_to_string(&source)
@@ -197,9 +272,9 @@ fn main() -> Result<()> {
             std::fs::write(output.join("input.entries.json"), serde_json::to_vec(&input.entries)?)?;
         }
         Command::ClassCasm { source, output } => {
-            let class = std::fs::read(source)?;
-            write(&output, &hc_oracle::backend::recompile_class(&class)?)?;
+            write(&output, &hc_oracle::backend::recompile_class(&std::fs::read(source)?)?)?;
         }
+        Command::ClassRepack { source, sierra, output } => repack(&source, &sierra, &output)?,
         Command::Casm { sierra: input, output, no_gas, entry_costs } => {
             let program = sierra::read_json(&input)?;
             let config = (!no_gas)
@@ -208,12 +283,29 @@ fn main() -> Result<()> {
             let artifact = casm::sierra_to_casm_config(&program, config)?;
             write(&output, &(serde_json::to_string_pretty(&artifact)? + "\n"))?;
         }
-        Command::Run { sierra: input, entry, args, no_gas } => {
+        Command::Run { sierra: input, entry, args, no_gas, available_gas, trace } => {
             let program = sierra::read_json(&input)?;
             let bytecode_len =
                 u64::try_from(casm::sierra_to_casm_with(&program, !no_gas)?.bytecode.len())?;
-            let report = run::run_with(&program, &entry, bytecode_len, &args, !no_gas)?;
+            let report = run::run_budget(
+                &program,
+                &entry,
+                bytecode_len,
+                &args,
+                !no_gas,
+                run::Observations { available_gas, trace },
+            )?;
             println!("{}", serde_json::to_string_pretty(&report)?);
+        }
+        Command::Simulate { sierra: input, entry, args, available_gas, trace } => {
+            let report = hc_oracle::simulation::run_budget(
+                &sierra::read_json(&input)?,
+                &entry,
+                &args,
+                available_gas,
+                trace,
+            )?;
+            println!("{}", serde_json::to_string(&report)?);
         }
         Command::Cert { sierra: input, output, draft, claims, entry_costs } => {
             let program = sierra::read_json(&input)?;
@@ -240,25 +332,16 @@ fn main() -> Result<()> {
             write(&output, &(meta + "\n"))?;
         }
         Command::GasCosts { sierra: input, output, entry_costs } => {
-            let bytes = std::fs::read(&input)?;
-            let program = sierra::from_json_str(std::str::from_utf8(&bytes)?)?;
-            let table = if let Some(path) = entry_costs {
-                let entries = read_entries(&path, &output)?;
-                let config = casm::entry_config(&program, &entries)?;
-                let mut table = hc_oracle::gas_costs::gas_costs_config(&program, &bytes, config)?;
-                table["format"] = serde_json::json!("hc-meta/gas-costs/v2");
-                table["entry_costs"] = hc_core::entry::rows(&entries);
-                table
-            } else {
-                hc_oracle::gas_costs::gas_costs(&program, &bytes)?
-            };
-            let costs = hc_core::to_canonical(&table)?;
-            write(&output, &(costs + "\n"))?;
+            write_gas_costs(&input, &output, entry_costs.as_deref())?;
         }
         Command::TypeSizes { sierra: input } => {
             let program = sierra::read_json(&input)?;
             let sizes = certificate::v1::type_sizes(&program)?;
             println!("{}", hc_core::to_canonical(&sizes)?);
+        }
+        Command::Signatures { sierra: input } => {
+            let rows = hc_oracle::simulation::signatures(&sierra::read_json(&input)?)?;
+            println!("{}", serde_json::to_string(&rows)?);
         }
         Command::Libfuncs => {
             println!("{}", serde_json::to_string_pretty(&libfuncs::supported_ids())?);

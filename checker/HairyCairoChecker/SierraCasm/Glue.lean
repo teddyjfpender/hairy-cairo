@@ -1,3 +1,5 @@
+import Std.Data.HashMap
+import Std.Data.HashSet
 import HairyCairoChecker.SierraCasm.Sierra
 import HairyCairoChecker.SierraCasm.Shape
 import HairyCairoChecker.SierraCasm.Cert
@@ -142,13 +144,13 @@ def _root_.HairyCairoChecker.Impl.certName : Impl → String
   | .constrainInt _ => "bounded_int_constrain"
   | .indexEnum _ => "enum_from_bounded_int"
   | .mulWitness => "u128_guarantee_mul"
-  | .verifyMul => "u128_mul_guarantee_verify"
+  | .verifyMul | .compactMul => "u128_mul_guarantee_verify"
   | .syscallFrame _ => "syscall_frame"
   | .narrowInterval _ _ => "narrow_interval"
   | .wideInterval _ => "wide_interval"
   | .uint128sFromFelt => "u128s_from_felt252"
   | .uint128Divmod => "u128_safe_divmod"
-  | .boundedDiv _ _ => "bounded_div_rem"
+  | .boundedDiv _ _ | .constantDiv _ _ => "bounded_div_rem"
   | .wideDiv _ _ _ _ => "bounded_div_rem_four"
   | .verifyU32 => "verify_u32"
   | .uintSqrt => "uint_sqrt"
@@ -227,56 +229,100 @@ def ApVal.toClaim : ApVal → Option Nat
   | .known n => some n
   | .unknown => none
 
-/-- The ap change from a function's entry to its `return`s, given the ap changes of the
-functions it calls (`none`: not yet known). `none` if a call into a not-yet-known function is
-reachable; `unknown` if two paths disagree or no `return` is reachable. -/
-def functionApChange (flows : Array Flow) (callee : Nat → Option ApVal) (entry : Nat) :
-    Option ApVal := Id.run do
+/-- Resolve one function, reporting the first callee blocking the traversal.
+Only a call reached with known offset needs a summary. An unknown offset
+remains unknown even if the callee is part of a recursive component. -/
+private def resolveApChange (flows : Array Flow) (callee : Nat → Option ApVal) (entry : Nat) :
+    Except Nat ApVal := do
   let n := flows.size
-  let mut vals : Array (Option ApVal) := (Array.replicate n none).set! entry (some (.known 0))
-  -- Every value only moves up (unset, known, unknown), so 2n + 1 sweeps reach the fixpoint.
-  for _ in [0:2 * n + 1] do
-    let mut changed := false
-    for i in [0:n] do
-      let some v := vals[i]! | continue
-      let .edges es := flows[i]! | continue
-      for (t, step) in es do
-        -- `none`: the step calls a function whose ap change is not known yet.
-        let step? : Option ApVal := match v, step with
-          | .unknown, _ | _, .unknown => some .unknown
-          | .known a, .known b => some (.known (a + b))
-          | .known a, .call f => (callee f).map fun
-            | .known b => .known (a + 2 + b)
-            | .unknown => .unknown
-        let some w := step? | return none
-        let new := match vals[t]? with
-          | some (some old) => old.join w
-          | _ => w
-        if t < n && vals[t]! != some new then
-          vals := vals.set! t (some new)
-          changed := true
-    if !changed then break
+  if entry ≥ n then return .unknown
+  let mut vals : Std.HashMap Nat ApVal := {}
+  vals := vals.insert entry (.known 0)
+  let mut pending := [entry]
   let mut result : Option ApVal := none
-  for i in [0:n] do
-    if let (.ret, some v) := (flows[i]!, vals[i]!) then
-      result := some (match result with
-        | some r => r.join v
-        | none => v)
-  pure (some (result.getD .unknown))
+  -- Each offset changes at most twice (unset, known, unknown). A work
+  -- item is added only for a change, even across backward jumps.
+  for _ in [0:2 * n + 1] do
+    let i :: rest := pending | break
+    pending := rest
+    let some v := vals[i]? | continue
+    match flows[i]! with
+    | .ret => result := some ((result.map (·.join v)).getD v)
+    | .edges es =>
+      for (t, step) in es do
+        if t ≥ n then continue
+        let w ← match v, step with
+          | .unknown, _ | _, .unknown => pure ApVal.unknown
+          | .known a, .known b => pure (.known (a + b))
+          | .known a, .call f =>
+            match callee f with
+            | some (.known b) => pure (.known (a + 2 + b))
+            | some .unknown => pure .unknown
+            | none => throw f
+        let old := vals[t]?
+        let new := (old.map (·.join w)).getD w
+        if old != some new then
+          vals := vals.insert t new
+          pending := t :: pending
+  pure (result.getD .unknown)
 
-/-- Every function's ap change. Functions are resolved callees first; a function that can reach
-itself through calls never resolves, and its ap change is unknown (its depth is unbounded). -/
-def functionApChanges (p : Sierra) (flows : Array Flow) : List (Nat × ApVal) := Id.run do
-  let mut known : List (Nat × ApVal) := []
+/-- The ap change from entry to returns. Missing summaries prevent a
+result, while inconsistent or absent returns produce an unknown value. -/
+def functionApChange (flows : Array Flow) (callee : Nat → Option ApVal) (entry : Nat) :
+    Option ApVal := (resolveApChange flows callee entry).toOption
+
+/-- Retain declaration-order sweeps for malformed duplicate function IDs. -/
+private def orderedApChanges (p : Sierra) (flows : Array Flow) : List (Nat × ApVal) := Id.run do
+  let mut known : Std.HashMap Nat ApVal := {}
   for _ in [0:p.funcs.length + 1] do
     let mut changed := false
     for f in p.funcs do
-      if (known.lookup f.id).isNone then
-        if let some v := functionApChange flows (List.lookup · known) f.entry then
-          known := (f.id, v) :: known
+      if !(known.contains f.id) then
+        if let some v := functionApChange flows (fun id => known[id]?) f.entry then
+          known := known.insert f.id v
           changed := true
     if !changed then break
-  pure (p.funcs.map fun f => (f.id, (known.lookup f.id).getD .unknown))
+  pure (p.funcs.map fun f => (f.id, known[f.id]?.getD .unknown))
+
+/-- An index with the same first-match convention as List.lookup. -/
+private def firstIndex {α : Type} (rows : List (Nat × α)) : Std.HashMap Nat α :=
+  rows.foldr (fun kv m => m.insert kv.1 kv.2) {}
+
+theorem firstIndex_lookup {α : Type} (rows : List (Nat × α)) (k : Nat) :
+    (firstIndex rows)[k]? = rows.lookup k := by
+  induction rows with
+  | nil => simp [firstIndex]
+  | cons kv rest ih =>
+    obtain ⟨key, val⟩ := kv
+    change ((firstIndex rest).insert key val)[k]? = _
+    rw [Std.HashMap.getElem?_insert, ih, List.lookup_cons, Bool.beq_comm (a := k) (b := key)]
+    cases key == k <;> rfl
+
+/-- Worklist for ap summaries. A blocked function waits only for its
+first unresolved call. Every retry follows permanent resolution of a new
+callee. Every non-final round resolves at least one function, so the
+original bound suffices even for chains in reverse dependency order.
+Unresolved cycles supply no facts. The output retains declaration order. -/
+def functionApChanges (p : Sierra) (flows : Array Flow) : List (Nat × ApVal) := Id.run do
+  let funcs := firstIndex (p.funcs.map fun f => (f.id, f))
+  if funcs.size != p.funcs.length then return orderedApChanges p flows
+  let mut known : Std.HashMap Nat ApVal := {}
+  let mut waiting : Std.HashMap Nat (List SFunc) := {}
+  let mut pending := p.funcs
+  for _ in [0:p.funcs.length + 1] do
+    if pending.isEmpty then break
+    let mut ready := []
+    for f in pending do
+      match resolveApChange flows (fun id => known[id]?) f.entry with
+      | .error id =>
+        waiting := waiting.insert id (f :: waiting[id]?.getD [])
+      | .ok v =>
+        known := known.insert f.id v
+        if let some blocked := waiting[f.id]? then
+          ready := blocked ++ ready
+          waiting := waiting.erase f.id
+    pending := ready
+  pure (p.funcs.map fun f => (f.id, known[f.id]?.getD .unknown))
 
 /-! ## The check -/
 
@@ -355,7 +401,8 @@ structure Meta where
   deriving Inhabited
 
 /-- The context the *meaning* of statement `i` depends on. Only verifier amounts and counts enter it. -/
-def metaCtx (md : Meta) (i : Nat) : ImplCtx := ⟨0, [], [], md.gas.lookup i, (md.usages.lookup i).getD [], 0, 0⟩
+def metaCtx (md : Meta) (i : Nat) : ImplCtx :=
+  ⟨0, [], fun _ => [], md.gas.lookup i, (md.usages.lookup i).getD [], 0, 0⟩
 
 /-- The Sierra invocation derived without any layout input from a certificate. -/
 def sourceAt (p : Sierra) (md : Meta) (i : Nat) : Option (Impl × List Nat × List SBranch) := do
@@ -375,8 +422,8 @@ def deferredAt (p : Sierra) (md : Meta) (i : Nat) :
   | _ => none
 
 /-- Exactly the verifier for this kind of token. -/
-def consumerFor : TokenKind → Impl
-  | .product => .verifyMul
+def consumerFor (short : Bool) : TokenKind → Impl
+  | .product => if short then .compactMul else .verifyMul
   | .word => .verifyU32
 
 /-- Resolve only a real direct function call with a single fallthrough.
@@ -410,11 +457,11 @@ allow the callee to become ill-typed before discharging other tokens. -/
 def productBody (p : Sierra) (md : Meta) (mark : Nat → Impl → Bool) (f : SFunc) : Bool :=
   match f.params, f.rets, sourceAt p md f.entry, sourceAt p md (f.entry+1),
       p.stmts[f.entry+2]? with
-  | [(r, rc), (t, tok)], [out], some (.verifyMul, [u,v], [⟨none, [x]⟩]),
+  | [(r, rc), (t, tok)], [out], some (verifier, [u,v], [⟨none, [x]⟩]),
     some (.storeTemp, [a], [⟨none, [b]⟩]), some (.ret [z]) =>
-      (r != t && u == r && v == t && x == a && b == z) &&
+      (r != t && u == r && v == t && x == a && b == z && verifier == consumerFor p.compactProducts .product) &&
       (plainType p rc "RangeCheck" && out == rc && plainType p tok "U128MulGuarantee" &&
-        storesType p (f.entry+1) rc && mark f.entry .verifyMul && mark (f.entry+1) .storeTemp)
+        storesType p (f.entry+1) rc && mark f.entry verifier && mark (f.entry+1) .storeTemp)
   | _, _, _, _, _ => false
 
 /-- The symbolic interpreter has no branch, hint or general arithmetic operation. -/
@@ -422,7 +469,8 @@ def tupleOp : Impl → Option TupleChecks.Op
   | .storeTemp => some .save
   | .structConstruct => some .construct
   | .structDeconstruct sizes => some (.deconstruct sizes)
-  | .verifyMul => some .verify
+  | .verifyMul => some (.verify false)
+  | .compactMul => some (.verify true)
   | .drop => some .drop
   | _ => none
 
@@ -475,7 +523,7 @@ def consumerAt (p : Sierra) (md : Meta) (mark : Nat → Impl → Bool) (k : Toke
     (i : Nat) : Option (Nat × Nat × Nat) :=
   match sourceAt p md i with
   | some (impl, [r,t], [⟨none, [w]⟩]) =>
-    if impl == consumerFor k && mark i impl then some (r,t,w) else none
+    if impl == consumerFor p.compactProducts k && mark i impl then some (r,t,w) else none
   | _ =>
     match k, directCallAt p md i with
     | .product, some (f, [r,t], [w]) => if productBody p md mark f then some (r,t,w) else none
@@ -504,13 +552,18 @@ def chainAt (p : Sierra) (md : Meta) (mark : Nat → Impl → Bool) (k : TokenKi
         chainAt p md mark k (j+1) rest
     | _ => false
 
-/-- A division or multiplication can immediately discard one unused ordinary result. -/
-def afterDrop (p : Sierra) (md : Meta) (mark : Nat → Impl → Bool)
-    (k : TokenKind) (i : Nat) (ts ordinary : List Nat) : Bool :=
-  match sourceAt p md i with
-  | some (.drop, [x], [⟨none, []⟩]) =>
-    !ts.contains x && ordinary.contains x && mark i .drop && chainAt p md mark k (i+1) ts
-  | _ => false
+/-- A product or division may discard either or both ordinary results
+before verification. Remove each discarded binding from the candidates.
+The range-check pointer and every pending guarantee must survive. -/
+def checkResults (p : Sierra) (md : Meta) (mark : Nat → Impl → Bool) (k : TokenKind)
+    (ts : List Nat) : Nat → Nat → List Nat → Bool
+  | 0, i, _ => chainAt p md mark k i ts
+  | n+1, i, ordinary =>
+    match sourceAt p md i with
+    | some (.drop, [x], [⟨none, []⟩]) =>
+      !ts.contains x && ordinary.contains x && mark i .drop &&
+        checkResults p md mark k ts n (i+1) (ordinary.filter (· != x))
+    | _ => chainAt p md mark k i ts
 
 /-- Follow ordinary drops, stores and gas refunds. Source size bounds the traversal
 even on malformed programs. -/
@@ -615,8 +668,8 @@ def pairedMarked (p : Sierra) (md : Meta) (mark : Nat → Impl → Bool) (i : Na
     -- Only the pair of ordinary results before the tokens may be dropped.
     -- For division this excludes the preceding range-check pointer.
     let ordinary := (xs.take d.offset).drop (d.offset - 2)
-    let check := fun ts => chainAt p md mark d.kind (i+1) ts ||
-      d.discard && afterDrop p md mark d.kind (i+1) ts ordinary
+    let check := fun ts => checkResults p md mark d.kind ts
+      (if d.discard then 2 else 0) (i+1) ordinary
     xs.length == d.offset + d.count && decide ids.Nodup &&
       (check ids || d.back && check ids.reverse)
   | _ => false
@@ -632,9 +685,9 @@ def implCtx (md : Meta) (c : Casm) (cert : Cert) (i : Nat) : ImplCtx :=
   | some cs =>
     -- A binary match has at most six words per variant, including the selector load.
     let limit := if cs.impl == "enum_match_v2" then 6 * cs.branches.length else 256
-    ⟨cs.align, cs.branches.map (·.refsOut), c.slice cs.pc limit,
+    ⟨cs.align, cs.branches.map (·.refsOut), fun _ => c.slice cs.pc limit,
       md.gas.lookup i, (md.usages.lookup i).getD [], c.bytecode.size - cs.pc, cert.codeSize - cs.pc⟩
-  | none => ⟨0, [], [], md.gas.lookup i, (md.usages.lookup i).getD [], 0, 0⟩
+  | none => metaCtx md i
 
 theorem implCtx_gas (md : Meta) (c : Casm) (cert : Cert) (i : Nat) :
     (implCtx md c cert i).gas = (metaCtx md i).gas ∧
@@ -653,7 +706,7 @@ def Sierra.body (p : Sierra) (entry : Nat) (fuel : Nat := p.bodyFuel) : List Nat
   let succs (i : Nat) : List Nat := match p.stmts[i]? with
     | some (.invoke _ _ brs) => brs.map fun b => b.target.getD (i + 1)
     | _ => []
-  let mut seen : Array Bool := Array.replicate p.stmts.size false
+  let mut seen : Std.HashSet Nat := {}
   let mut stack : List Nat := [entry]
   let mut out : List Nat := []
   for _ in [0:fuel] do
@@ -661,11 +714,68 @@ def Sierra.body (p : Sierra) (entry : Nat) (fuel : Nat := p.bodyFuel) : List Nat
     | [] => break
     | i :: rest =>
       stack := rest
-      if i < p.stmts.size && !seen[i]! then
-        seen := seen.set! i true
+      if i < p.stmts.size && !seen.contains i then
+        seen := seen.insert i
         out := i :: out
         stack := succs i ++ stack
   pure out
+
+-- Index frame rows once by statement. Keep every occurrence with its
+-- original rank so changing the body traversal cannot reorder diagnostics.
+private abbrev FrameRows (α : Type) := Std.HashMap Nat (List ((Nat × α) × Nat))
+
+private def frameRows {α : Type} (rows : List (Nat × α)) : FrameRows α := Id.run do
+  let mut index : FrameRows α := {}
+  for (row, rank) in rows.zipIdx do
+    index := index.insert row.1 ((row, rank) :: index[row.1]?.getD [])
+  return index
+
+private def inBody {α : Type} (rows : FrameRows α) (body : List Nat) : List (Nat × α) :=
+  let found := body.flatMap fun i => rows[i]?.getD []
+  (found.mergeSort (fun x y => x.2 ≤ y.2)).map Prod.fst
+
+/-- Certified allocations are normally encountered in increasing slot
+order, hence checked in reverse order. Each interval's end must fit below
+the preceding start. A different order triggers the original pair check. -/
+def slotsDescending : Nat → List (Nat × Nat × Nat) → Bool
+  | _, [] => true
+  | top, (_, s, n) :: rest => decide (s + n ≤ top) && slotsDescending s rest
+
+private theorem slot_end_le {rows : List (Nat × Nat × Nat)} {top i s n : Nat}
+    (ok : slotsDescending top rows = true) (mem : (i, s, n) ∈ rows) : s + n ≤ top := by
+  induction rows generalizing top with
+  | nil => simp at mem
+  | cons head tail ih =>
+    obtain ⟨j, base, len⟩ := head
+    simp only [slotsDescending, Bool.and_eq_true, decide_eq_true_eq] at ok
+    rcases List.mem_cons.mp mem with same | later
+    · simp only [Prod.mk.injEq] at same
+      omega
+    · have h := ih ok.2 later
+      omega
+
+/-- Every accepted linear scan discharges exactly the overlap test used
+below for distinct statements. This also covers zero-width locals. -/
+theorem slotsDescending_disjoint {rows : List (Nat × Nat × Nat)} {top i s n j t m : Nat}
+    (ok : slotsDescending top rows = true) (hi : (i, s, n) ∈ rows) (hj : (j, t, m) ∈ rows)
+    (lt : i < j) : ¬(s < t + m ∧ t < s + n) := by
+  induction rows generalizing top with
+  | nil => simp at hi
+  | cons head tail ih =>
+    obtain ⟨k, base, len⟩ := head
+    simp only [slotsDescending, Bool.and_eq_true, decide_eq_true_eq] at ok
+    rcases List.mem_cons.mp hi with here | later
+    · simp only [Prod.mk.injEq] at here
+      rcases List.mem_cons.mp hj with same | next
+      · simp only [Prod.mk.injEq] at same
+        omega
+      · have h := slot_end_le ok.2 next
+        omega
+    · rcases List.mem_cons.mp hj with first | rest
+      · simp only [Prod.mk.injEq] at first
+        have h := slot_end_le ok.2 later
+        omega
+      · exact ih ok.2 later rest
 
 /-- **OBL-GLUE-FRAME.** Every certified `alloc_local` lies inside the frame its function's
 `finalize_locals` reserves (`[fp + 0] .. [fp + k - 1]`), no two overlap, and every
@@ -676,16 +786,19 @@ def checkFrames (p : Sierra) (allocs : List (Nat × Nat × Nat)) (finals : List 
     Except String Unit := do
   if allocs.isEmpty then return
   let fuel := p.bodyFuel
+  let allocAt := frameRows allocs
+  let finalAt := frameRows finals
+  let declarations := firstIndex p.libfuncs
   for f in p.funcs do
     let body := p.body f.entry fuel
-    let as := allocs.filter fun (i, _) => body.contains i
+    let as := inBody allocAt body
     if as.isEmpty then continue
-    let fs := finals.filter fun (i, _) => body.contains i
+    let fs := inBody finalAt body
     for i in body do
       if let some (.invoke lf _ _) := p.stmts[i]? then
-        if let some d := p.libfuncs.lookup lf then
-          if d.generic == "alloc_local" && !(as.any (·.1 == i)) ||
-              d.generic == "finalize_locals" && !(fs.any (·.1 == i)) then
+        if let some d := declarations[lf]? then
+          if d.generic == "alloc_local" && !allocAt.contains i ||
+              d.generic == "finalize_locals" && !finalAt.contains i then
             throw s!"OBL-GLUE-FRAME: function {f.id}: statement {i} (`{d.generic}`) is \
               uncertified while the function certifies a local"
     let some (_, k) := fs.head?
@@ -696,6 +809,7 @@ def checkFrames (p : Sierra) (allocs : List (Nat × Nat × Nat)) (finals : List 
       unless slot + n ≤ k do
         throw s!"OBL-GLUE-FRAME: statement {i}: the local [fp + {slot}] .. [fp + {slot + n - 1}] \
           is outside the {k} cells finalize_locals reserves"
+    if slotsDescending k as then continue
     for (i, s, n) in as do
       for (j, s', n') in as do
         if i < j && s < s' + n' && s' < s + n then
@@ -775,6 +889,8 @@ def checkGlue (p : Sierra) (c : Casm) (cert : Cert) (md : Meta := {}) : Except S
   let mut calls : List PendingCall := []
   let mut allocs : List (Nat × Nat × Nat) := []  -- certified alloc_local: statement, slot, size
   let mut finals : List (Nat × Nat) := []  -- certified finalize_locals: statement, size
+  let declarations := firstIndex p.libfuncs
+  let functions := firstIndex (p.funcs.map fun f => (f.id, f))
   for i in [0:n] do
     let cs := cert.stmts[i]!
     let some env := envs[i]!
@@ -800,7 +916,7 @@ def checkGlue (p : Sierra) (c : Casm) (cert : Cert) (md : Meta := {}) : Except S
       claimed := (cs.pc, cs.pc + 1, none) :: claimed
       report := { report with glue := report.glue + 1 }
     | .invoke lfId args sbranches =>
-      let some decl := p.libfuncs.lookup lfId | throw s!"statement {i}: unknown libfunc {lfId}"
+      let some decl := declarations[lfId]? | throw s!"statement {i}: unknown libfunc {lfId}"
       let ins ← args.mapM fun v => match env.lookup v with
         | some r => pure r
         | none => throw s!"OBL-GLUE-REFS: statement {i}: variable {v} is not live"
@@ -814,7 +930,7 @@ def checkGlue (p : Sierra) (c : Casm) (cert : Cert) (md : Meta := {}) : Except S
       let mut size := 0
       if decl.generic == "function_call" ||
           (decl.calls && (cert.complete || cs.impl != "uncertified")) then
-        let some f := calleeOf p decl
+        let some f := calleeFrom p (fun id => functions[id]?) decl
           | throw s!"statement {i}: invalid call target or signature"
         let fid := f.id
         unless cs.impl == decl.generic do throw s!"statement {i}: impl must be {decl.generic}"
@@ -981,12 +1097,13 @@ def checkGlue (p : Sierra) (c : Casm) (cert : Cert) (md : Meta := {}) : Except S
       (`{report.uncertified.head!.2}`) is uncertified"
   checkFrames p allocs finals
   -- ap changes across calls: the claim is the callee's, derived, or "unknown".
-  let apOf := functionApChanges p flows
-  for call in calls.reverse do
-    let derived := ((apOf.lookup call.callee).getD .unknown).toClaim.map (· + 2)
-    unless call.claim.isNone || call.claim == derived do
-      throw s!"OBL-GLUE-AP: statement {call.stmt}: the call claims ap change {call.claim}, \
-        function {call.callee} gives {derived}"
+  unless calls.isEmpty do
+    let apOf := firstIndex (functionApChanges p flows)
+    for call in calls.reverse do
+      let derived := (apOf[call.callee]?.getD .unknown).toClaim.map (· + 2)
+      unless call.claim.isNone || call.claim == derived do
+        throw s!"OBL-GLUE-AP: statement {call.stmt}: the call claims ap change {call.claim}, \
+          function {call.callee} gives {derived}"
   -- Hints: every hint is in a certified body and cites its lemma; no spurious entries.
   let cited : List (Nat × String) := cert.stmts.toList.flatMap (·.hints)
   -- Every certified interval is disjoint by the checked layout. Index them

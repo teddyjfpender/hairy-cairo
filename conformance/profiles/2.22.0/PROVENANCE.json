@@ -1,0 +1,8 @@
+{
+  "available_gas": 1099511627776,
+  "corelib_archive": "https://github.com/starkware-libs/cairo/archive/refs/tags/v2.22.0.tar.gz",
+  "corelib_archive_sha256": "0654131f07c77329e1664d853852f95b4e7c0d5795149e34135a78c8bd77699d",
+  "entry_point": "::main",
+  "oracle": "cairo-lang 2.22.0",
+  "regenerate": "make pin-corpus"
+}

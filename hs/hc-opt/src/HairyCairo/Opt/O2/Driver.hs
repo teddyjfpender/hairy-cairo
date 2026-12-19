@@ -277,7 +277,7 @@ main = do
         Right (GateResult d loops pcMap inlines (o2CertificateJson input out (aSierra args) loops inlines pcMap) (touchedFunctions loops inlines) [] "UNCHECKED (--unchecked)")
   r <- either (die' 3) pure result
   let doc' = grDoc r
-  let body = encode (encodeDoc "hc-o2 (hs/hc-opt) on upstream cairo-lang 2.19.6 CASM" doc') <> "\n"
+  let body = encode (encodeDoc "hc-o2 (hs/hc-opt)" doc') <> "\n"
       proof = encode (grCert r) <> "\n"
       sources = input : maybeToList (aSierra args) <> maybeToList checker
   (ins, extra) <- case aV1 args of

@@ -1,8 +1,11 @@
 //! Running a Sierra entry point on the upstream VM and reporting resources.
 
-use anyhow::{Context, Result, anyhow};
-use cairo_lang_runner::{RunResultStarknet, RunResultValue, SierraCasmRunner, StarknetState};
-use cairo_lang_sierra::program::Program;
+use anyhow::{Context, Result, anyhow, ensure};
+use cairo_lang_runner::casm_run::run_function;
+use cairo_lang_runner::{
+    Arg, RunResultStarknet, RunResultValue, SierraCasmRunner, StarknetState, initialize_vm,
+};
+use cairo_lang_sierra::program::{Function, Program};
 use cairo_lang_sierra_to_casm::metadata::MetadataComputationConfig;
 use cairo_lang_utils::ordered_hash_map::OrderedHashMap;
 use hc_core::ResourceReport;
@@ -22,6 +25,15 @@ pub struct RunReport {
     pub values: Vec<String>,
     /// Resources consumed.
     pub resources: ResourceReport,
+    /// Opt-in metered comparison only: counter on entry after the function charge.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub entry_gas: Option<String>,
+    /// Opt-in metered comparison only: final implicit gas counter.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub gas: Option<String>,
+    /// Opt-in program-relative instruction PCs from a fresh VM replay.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub pcs: Option<Vec<usize>>,
 }
 
 /// Runs the function whose name ends with `entry_suffix` with no user arguments.
@@ -39,11 +51,59 @@ pub fn run_with(
     args: &[String],
     gas: bool,
 ) -> Result<RunReport> {
+    run_budget(program, entry_suffix, bytecode_len, args, gas, Observations::default())
+}
+
+// Keep the public runner as the result authority. Like census::walk, the
+// second execution excludes bootstrap PCs and retains runtime helper PCs.
+fn relative_pcs(
+    runner: &SierraCasmRunner,
+    function: &Function,
+    args: Vec<Arg>,
+    available: Option<usize>,
+) -> Result<Vec<usize>> {
+    let (mut processor, ctx) =
+        runner.prepare_starknet_context(function, args, available, StarknetState::default())?;
+    let data_len = ctx.bytecode.len();
+    let trace = run_function(
+        ctx.bytecode.iter(),
+        ctx.builtins,
+        |vm| initialize_vm(vm, data_len),
+        &mut processor,
+        ctx.hints_dict,
+    )
+    .map_err(|err| anyhow!("VM trace replay failed: {err}"))?
+    .relocated_trace;
+    let base =
+        trace.last().context("empty VM trace")?.pc.checked_add(1).context("invalid trace base")?;
+    Ok(trace.iter().filter_map(|step| step.pc.checked_sub(base)).collect())
+}
+
+/// Optional extra observations for differential tests.
+#[derive(Clone, Copy, Debug, Default)]
+pub struct Observations {
+    /// A specific entry budget also requests the final gas counter.
+    pub available_gas: Option<usize>,
+    /// Replay execution and include program-relative PCs.
+    pub trace: bool,
+}
+
+/// Explicit budgets expose entry and return counters for differential tests.
+/// Without one, preserve the default run and the original artifact format.
+pub fn run_budget(
+    program: &Program,
+    entry_suffix: &str,
+    bytecode_len: u64,
+    args: &[String],
+    gas: bool,
+    Observations { available_gas, trace }: Observations,
+) -> Result<RunReport> {
+    ensure!(gas || available_gas.is_none(), "explicit budget requires metered execution");
     let args = args
         .iter()
         .map(|a| {
             cairo_vm::Felt252::from_dec_str(a)
-                .map(cairo_lang_runner::Arg::Value)
+                .map(Arg::Value)
                 .map_err(|_| anyhow!("argument {a} is not a decimal felt"))
         })
         .collect::<Result<Vec<_>>>()?;
@@ -55,21 +115,31 @@ pub fn run_with(
     )?;
     let function = runner.find_function(entry_suffix)?;
     let entry = function.id.to_string();
+    let entry_gas = available_gas
+        .map(|n| runner.get_initial_available_gas(function, Some(n)))
+        .transpose()?
+        .map(|n| n.to_string());
+    let budget = gas.then_some(available_gas.unwrap_or(AVAILABLE_GAS));
+    let pcs = trace.then(|| relative_pcs(&runner, function, args.clone(), budget)).transpose()?;
     let result = runner
-        .run_function_with_starknet_context(
-            function,
-            args,
-            gas.then_some(AVAILABLE_GAS),
-            StarknetState::default(),
-        )
+        .run_function_with_starknet_context(function, args, budget, StarknetState::default())
         .map_err(|err| anyhow!("run of {entry} failed: {err}"))?;
     let basic = &result.used_resources.basic_resources;
+    ensure!(
+        pcs.as_ref().is_none_or(|rows| rows.len() == basic.n_steps),
+        "VM replay step count differs from public runner"
+    );
+    let remaining = result.gas_counter.as_ref().map(ToString::to_string);
+    ensure!(available_gas.is_none() || remaining.is_some(), "expected an implicit gas result");
     let (status, values) = match &result.value {
         RunResultValue::Success(values) => ("success", values),
         RunResultValue::Panic(values) => ("panic", values),
     };
     Ok(RunReport {
         entry,
+        entry_gas,
+        gas: available_gas.and(remaining),
+        pcs,
         status,
         values: values.iter().map(ToString::to_string).collect(),
         resources: ResourceReport {

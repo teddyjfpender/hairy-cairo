@@ -7,9 +7,9 @@ proof_scope = "external_random"
 notes = "The curve equation and both cells of the actual offset box are checked. Fresh allocation and any distributional property of the chosen point are external."
 
 [upstream]
-version = "2.19.6"
-sierra_source = "cairo-lang-sierra-2.19.6/src/extensions/modules/ec.rs"
-casm_source = "cairo-lang-sierra-to-casm-2.19.6/src/invocations/ec.rs"
+version = "2.22.0"
+sierra_source = "cairo-lang-sierra-2.22.0/src/extensions/modules/ec.rs"
+casm_source = "cairo-lang-sierra-to-casm-2.22.0/src/invocations/ec.rs"
 
 [signature]
 # Filled in once hc-sierra type-checks declarations (TODO).

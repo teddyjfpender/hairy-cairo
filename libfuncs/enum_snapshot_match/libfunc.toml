@@ -6,9 +6,9 @@ lean_module = "HairyCairoSpec.Refine.Libfuncs.Enum"
 notes = "Snapshots follow the same selector and payload layout. Narrow.enumMatchOneImpl_sound checks one variant. enumMatch2Impl_sound and enumMatchNImpl_sound check two to 127 variants."
 
 [upstream]
-version = "2.19.6"
-sierra_source = "cairo-lang-sierra-2.19.6/src/extensions/modules/enm.rs"
-casm_source = "cairo-lang-sierra-to-casm-2.19.6/src/invocations/enm.rs"
+version = "2.22.0"
+sierra_source = "cairo-lang-sierra-2.22.0/src/extensions/modules/enm.rs"
+casm_source = "cairo-lang-sierra-to-casm-2.22.0/src/invocations/enm.rs"
 
 [signature]
 # Filled in once hc-sierra type-checks declarations (TODO).

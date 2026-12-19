@@ -164,7 +164,7 @@ inductive Op where
   /-- Discard only the zero-sized unit. -/
   | drop
   /-- Consume one four-cell multiplication guarantee. -/
-  | verify
+  | verify (short : Bool)
 
 /-- The concrete Sierra semantics for every admitted operation. -/
 def Op.sem : Op → LibfuncSem
@@ -172,7 +172,7 @@ def Op.sem : Op → LibfuncSem
   | .construct => structConstruct
   | .deconstruct sizes => structDeconstruct sizes
   | .drop => dropValue
-  | .verify => verifyMul
+  | .verify short => compactVerifyMulSem short
 
 /-- Exact returned arguments and the ordered trace of consumed products. -/
 structure Evidence where
@@ -192,7 +192,7 @@ def Op.eval : Op → List Packet → Option Evidence
   | .deconstruct sizes, [.group labels] =>
       (unpack sizes labels).map fun groups => ⟨groups, []⟩
   | .drop, [.group []] => some ⟨[], []⟩
-  | .verify, [.ptr, .group [l]] => some ⟨[.ptr], [l]⟩
+  | .verify _, [.ptr, .group [l]] => some ⟨[.ptr], [l]⟩
   | _, _ => none
 
 theorem Op.sound {op : Op} {result : Evidence} (ready : Ready x y)
@@ -227,16 +227,16 @@ theorem Op.sound {op : Op} {result : Evidence} (ready : Ready x y)
     refine ⟨⟨_, rfl⟩, ?_⟩
     rintro b ws ⟨_, _, rfl⟩
     exact ⟨.nil, by simp [Checked]⟩
-  · rename_i l
+  · rename_i short l
     cases ok
     cases fits with | cons _ tail =>
       cases tail with | @cons _ _ v _ head tail =>
         cases tail
         simp only [Fits, cells, List.append_nil] at head
         subst v
-        refine ⟨TokenKind.pre (ready l) _, ?_⟩
+        refine ⟨TokenKind.pre short (ready l) _, ?_⟩
         intro b ws rel
-        obtain ⟨checked, _, rfl⟩ := TokenKind.post (k := .product) rel
+        obtain ⟨checked, _, rfl⟩ := TokenKind.post (k := .product) (short := short) rel
         exact ⟨.cons trivial .nil, by simpa [Checked]⟩
   · cases ok
 

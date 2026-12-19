@@ -6,9 +6,9 @@ lean_module = "HairyCairoSpec.Refine.Calls"
 notes = "Call and return frame composition in the whole-program theorem, including recursive calls."
 
 [upstream]
-version = "2.19.6"
-sierra_source = "cairo-lang-sierra-2.19.6/src/extensions/modules/function_call.rs"
-casm_source = "cairo-lang-sierra-to-casm-2.19.6/src/invocations/function_call.rs"
+version = "2.22.0"
+sierra_source = "cairo-lang-sierra-2.22.0/src/extensions/modules/function_call.rs"
+casm_source = "cairo-lang-sierra-to-casm-2.22.0/src/invocations/function_call.rs"
 
 [signature]
 # Filled in once hc-sierra type-checks declarations (TODO).

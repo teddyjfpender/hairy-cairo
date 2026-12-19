@@ -1,0 +1,742 @@
+{
+  "evidence": "independent Python source, symbolic lane and public replay checks",
+  "files_sha256": {
+    "packages/account/src/falcon_512.cairo": "bde69b1042dc7837ce6ee19cfe6f23da80ae445b8f5076ad31ae92932428adf3",
+    "packages/account/src/falcon_512/hashing/hash_to_point.cairo": "870fe6a32a24dd600d1cf0b55807bfa41749b83f63d7ea36178989ec555f8a18",
+    "packages/account/src/falcon_512/hashing/shake256.cairo": "340c3e47a146743594c15fefbf1afbd9f863841cd972de93c89affe3b0e1633a",
+    "packages/account/src/falcon_512/packing.cairo": "cc7483f68e49513fc3b7f93d61020d54c61018ae92601a201ca66f11e457f2a2",
+    "packages/account/src/falcon_512/verifier_impls.cairo": "a300fad7ec339168ba2e57fb45ec79d42762ad35572128c81c57129cedbc32c6",
+    "packages/test_common/src/falcon_512/fixture.cairo": "378beccd8d0a03df2577714fff5c4b4d8f38b9f853fdbd76d354b5fe4f2c6d92",
+    "packages/test_common/src/falcon_512/migration_fixture.cairo": "8962680c31f66b53e3581a37a0c3349529051aaccfcad4d56f90602c4def2194",
+    "packages/test_common/src/falcon_512/rotation_fixture.cairo": "fd0a11ca8220a9d9587774dd6d92630b3dd3cb668c62f40196b21115d3fb9bef"
+  },
+  "fips202": {
+    "output_sha256": "97d84bacfe085cabf09a09a08731276e6a4d3f07befff8faf238c3800cdfa14e",
+    "permutations": 8,
+    "public_states": 8,
+    "rounds": 192,
+    "stage_checks": 584
+  },
+  "format": "hc-falcon-rounds/v1",
+  "interpreted_functions": 66,
+  "lean": {
+    "sources": {
+      "HairyCairoSpec.Verify.Falcon.Lane": {
+        "definitions": [
+          "base",
+          "correction",
+          "feltPair",
+          "inv256",
+          "pack",
+          "packedChi",
+          "rotOne",
+          "rotPair",
+          "splitCarry",
+          "splitRotate",
+          "swapWords"
+        ],
+        "sha256": "fe17e52769f007e461f00575e6d89747d06be0c57ed7bb9f9abe9844b4b41b0c",
+        "theorems": [
+          "pack_lanes",
+          "split_lanes",
+          "duplicate_lane",
+          "swap_words",
+          "words8",
+          "words4",
+          "rot_constants",
+          "rot_one",
+          "rot_pair",
+          "split_pair_carry",
+          "pair_xor",
+          "pair_and",
+          "pair_or",
+          "pair_not",
+          "pair_chi",
+          "pair_chi_or",
+          "pair_chi_and",
+          "pair_chi_column"
+        ]
+      },
+      "HairyCairoSpec.Verify.Falcon.Pairs": {
+        "definitions": [
+          "incoming",
+          "outgoing",
+          "publicLayout",
+          "stageOne",
+          "stageTwo"
+        ],
+        "sha256": "7e2f556782f2455db64078ad9122dc7da2fc44469e285ee63be3707831decdef",
+        "theorems": [
+          "save_fits",
+          "restore_save",
+          "columns_eq"
+        ]
+      },
+      "HairyCairoSpec.Verify.Falcon.Rounds": {
+        "definitions": [
+          "advance",
+          "boundary",
+          "early",
+          "firstSchedule",
+          "highConstant",
+          "inputMask",
+          "internalMask",
+          "neighbor",
+          "orientation",
+          "outputMask",
+          "phase",
+          "releaseRound",
+          "special",
+          "stored",
+          "thetaFlip"
+        ],
+        "sha256": "f50524cdf0c8f9f6160bbeec2fc4284ba72472060c7bf32e5d9bd2a398899442",
+        "theorems": [
+          "theta_step",
+          "rho_step",
+          "chi_step",
+          "iota_step",
+          "round_correct",
+          "tables_complete",
+          "constant_alignment",
+          "permutation_eq"
+        ]
+      },
+      "HairyCairoSpec.Verify.Falcon.Sampling": {
+        "definitions": [
+          "accept",
+          "padding",
+          "payload",
+          "readBlock",
+          "validSalts"
+        ],
+        "sha256": "e8085a5450a78a30a1b2fcddccddc2dc6932a1d72e2526bddd15a0b7b2b5ac27",
+        "theorems": [
+          "absorb_bytes",
+          "readBlock_eq",
+          "accept_iff",
+          "ordered",
+          "sampled"
+        ]
+      },
+      "HairyCairoSpec.Verify.Falcon.Sponge": {
+        "definitions": [
+          "after",
+          "rounds",
+          "shake72",
+          "squeeze"
+        ],
+        "sha256": "7c5327e9428d27458c69672645d3ba66cb0a23b63e0a37187380d7bf98f5167f",
+        "theorems": [
+          "project_bytes",
+          "rounds_eq",
+          "squeeze_eq",
+          "common"
+        ]
+      },
+      "HairyCairoSpec.Verify.Falcon.Tables": {
+        "definitions": [
+          "collect",
+          "gather",
+          "injections",
+          "nextByte",
+          "rotationWalk",
+          "rotations"
+        ],
+        "sha256": "6c8c86be6a6952b158b879cd2f8de018097494d4013936590e5e007b447cccc3",
+        "theorems": [
+          "rotations_eq",
+          "injections_eq",
+          "reference_eq",
+          "release_eq"
+        ]
+      }
+    },
+    "tables": {
+      "packedConstants": 24,
+      "rhoOffsets": 25,
+      "rhoPi1": 25,
+      "rhoPi2": 25,
+      "rotConstants": 37,
+      "standardConstants": 24
+    }
+  },
+  "negative_controls": [
+    "iota_constant",
+    "rotation_divisor",
+    "rotation_multiplier",
+    "pair_dispatch",
+    "pair_carry",
+    "unrecognized_call",
+    "first_theta",
+    "theta1",
+    "theta2",
+    "last_theta",
+    "rho1_lane",
+    "rho2_rotation",
+    "chi1_pair",
+    "chi2_pair",
+    "final_row",
+    "round_bridge",
+    "domain",
+    "byte_swap",
+    "rate_order",
+    "threshold",
+    "cutoff",
+    "salt_index"
+  ],
+  "repository": "OpenZeppelin/cairo-contracts",
+  "revision": "bba6a71b15b2cd9b9a215b145aa49af8a6043a45",
+  "schedule": {
+    "angles": [
+      0,
+      62,
+      60,
+      58,
+      56,
+      54,
+      52,
+      50,
+      48,
+      46,
+      44,
+      42,
+      40,
+      38,
+      36,
+      34,
+      32,
+      52,
+      8,
+      28,
+      48,
+      4,
+      24,
+      44,
+      0
+    ],
+    "chi": [
+      "chi_stage1",
+      "chi_stage2",
+      "chi_final",
+      "chi_row4"
+    ],
+    "dispatch_leaves": [
+      8,
+      16,
+      8
+    ],
+    "generic_rotations": [
+      4,
+      11,
+      12,
+      13,
+      16,
+      17,
+      19,
+      22,
+      23,
+      26,
+      30,
+      34,
+      35,
+      37,
+      38,
+      40,
+      42,
+      47,
+      48,
+      53,
+      54,
+      59,
+      60
+    ],
+    "inverted_internal_lanes": [
+      0,
+      4,
+      5,
+      9,
+      10,
+      15,
+      19,
+      20
+    ],
+    "rho_pi": {
+      "rhoPi1": [
+        [
+          0,
+          62
+        ],
+        [
+          6,
+          42
+        ],
+        [
+          12,
+          41
+        ],
+        [
+          18,
+          19
+        ],
+        [
+          24,
+          12
+        ],
+        [
+          3,
+          26
+        ],
+        [
+          9,
+          18
+        ],
+        [
+          10,
+          0
+        ],
+        [
+          16,
+          43
+        ],
+        [
+          22,
+          59
+        ],
+        [
+          1,
+          0
+        ],
+        [
+          7,
+          4
+        ],
+        [
+          13,
+          23
+        ],
+        [
+          19,
+          6
+        ],
+        [
+          20,
+          16
+        ],
+        [
+          4,
+          25
+        ],
+        [
+          5,
+          34
+        ],
+        [
+          11,
+          8
+        ],
+        [
+          17,
+          13
+        ],
+        [
+          23,
+          54
+        ],
+        [
+          2,
+          60
+        ],
+        [
+          8,
+          53
+        ],
+        [
+          14,
+          37
+        ],
+        [
+          15,
+          39
+        ],
+        [
+          21,
+          0
+        ]
+      ],
+      "rhoPi2": [
+        [
+          0,
+          20
+        ],
+        [
+          6,
+          0
+        ],
+        [
+          12,
+          0
+        ],
+        [
+          18,
+          41
+        ],
+        [
+          24,
+          34
+        ],
+        [
+          3,
+          48
+        ],
+        [
+          9,
+          40
+        ],
+        [
+          10,
+          23
+        ],
+        [
+          16,
+          0
+        ],
+        [
+          22,
+          17
+        ],
+        [
+          1,
+          21
+        ],
+        [
+          7,
+          26
+        ],
+        [
+          13,
+          45
+        ],
+        [
+          19,
+          28
+        ],
+        [
+          20,
+          38
+        ],
+        [
+          4,
+          47
+        ],
+        [
+          5,
+          56
+        ],
+        [
+          11,
+          30
+        ],
+        [
+          17,
+          35
+        ],
+        [
+          23,
+          12
+        ],
+        [
+          2,
+          18
+        ],
+        [
+          8,
+          11
+        ],
+        [
+          14,
+          59
+        ],
+        [
+          15,
+          61
+        ],
+        [
+          21,
+          22
+        ]
+      ]
+    },
+    "rounds": 24,
+    "specialized_rotations": [
+      6,
+      8,
+      18,
+      20,
+      21,
+      25,
+      28,
+      39,
+      41,
+      43,
+      45,
+      56,
+      61,
+      62
+    ],
+    "stages": [
+      [
+        "expand_first_round",
+        "rho_pi_stage1",
+        "chi_stage1"
+      ],
+      [
+        "theta_stage1",
+        "rho_pi_stage1",
+        "chi_stage1"
+      ],
+      [
+        "theta_stage1",
+        "rho_pi_stage1",
+        "chi_stage1"
+      ],
+      [
+        "theta_stage1",
+        "rho_pi_stage1",
+        "chi_stage1"
+      ],
+      [
+        "theta_stage1",
+        "rho_pi_stage1",
+        "chi_stage1"
+      ],
+      [
+        "theta_stage1",
+        "rho_pi_stage1",
+        "chi_stage1"
+      ],
+      [
+        "theta_stage1",
+        "rho_pi_stage1",
+        "chi_stage1"
+      ],
+      [
+        "theta_stage1",
+        "rho_pi_stage1",
+        "chi_stage1"
+      ],
+      [
+        "theta_stage1",
+        "rho_pi_stage1",
+        "chi_stage1"
+      ],
+      [
+        "theta_stage1",
+        "rho_pi_stage1",
+        "chi_stage1"
+      ],
+      [
+        "theta_stage1",
+        "rho_pi_stage1",
+        "chi_stage1"
+      ],
+      [
+        "theta_stage1",
+        "rho_pi_stage1",
+        "chi_stage1"
+      ],
+      [
+        "theta_stage1",
+        "rho_pi_stage1",
+        "chi_stage1"
+      ],
+      [
+        "theta_stage1",
+        "rho_pi_stage1",
+        "chi_stage1"
+      ],
+      [
+        "theta_stage1",
+        "rho_pi_stage1",
+        "chi_stage1"
+      ],
+      [
+        "theta_stage1",
+        "rho_pi_stage1",
+        "chi_stage2"
+      ],
+      [
+        "theta_stage2",
+        "rho_pi",
+        "chi_stage2"
+      ],
+      [
+        "theta_stage2",
+        "rho_pi",
+        "chi_stage2"
+      ],
+      [
+        "theta_stage2",
+        "rho_pi",
+        "chi_stage2"
+      ],
+      [
+        "theta_stage2",
+        "rho_pi",
+        "chi_stage2"
+      ],
+      [
+        "theta_stage2",
+        "rho_pi",
+        "chi_stage2"
+      ],
+      [
+        "theta_stage2",
+        "rho_pi",
+        "chi_stage2"
+      ],
+      [
+        "theta_stage2",
+        "rho_pi",
+        "chi_stage2"
+      ],
+      [
+        "theta_last",
+        "rho_pi",
+        "chi_final"
+      ]
+    ],
+    "theta": [
+      "expand_first_round",
+      "theta_stage1",
+      "theta_stage2",
+      "theta_last"
+    ]
+  },
+  "scope": [
+    "The pinned public SHAKE path through raw 512-word rejection sampling.",
+    "Public keys identify fixtures only. Hash-to-point uses the salt and message.",
+    "Symbolic stage identities use explicitly matched arithmetic helper expressions.",
+    "Public replays independently compare each squeeze against hashlib.shake_256.",
+    "Lean bindings compare selected expressions, literal tables and theorem names. This tool does not check proofs.",
+    "No claim about arbitrary Cairo semantics, compiled code, or cost follows from this check."
+  ],
+  "shake256": {
+    "completion_positions": 69,
+    "fixture_keys": 3,
+    "fixture_messages": 6,
+    "input_bytes_checked": 72,
+    "invalid_salts": 3,
+    "permutations": 87,
+    "rate_words_checked": 68,
+    "rejection_bound": 61445,
+    "release_vector_words": 512,
+    "vectors": [
+      {
+        "accepted": 512,
+        "blocks": 8,
+        "input_sha256": "834a709ba2534ebe3ee1397fd4f7bd288b2acc1d20a08d6c862dcd99b6f04400",
+        "name": "zero",
+        "rejected_before_completion": 31,
+        "shake_bytes_consumed": 1086,
+        "words_be_sha256": "35e3e30827e4d8baa9557283eb6cc9adff694210a1e1b725e86dc8660e593c50"
+      },
+      {
+        "accepted": 512,
+        "blocks": 8,
+        "input_sha256": "71ff50ce4ff31dc59079dfea16d068ef542ac55072b7e996aa6bc5f4e68e87c4",
+        "name": "small",
+        "rejected_before_completion": 28,
+        "shake_bytes_consumed": 1080,
+        "words_be_sha256": "d3a524d5816814643893255d522623c193431ae867b0ce3b87d2df7739bd3005"
+      },
+      {
+        "accepted": 512,
+        "blocks": 8,
+        "input_sha256": "3755577b222bcccbdc73cad87e9dab60ef5bc5f20f9f275809bb3cc3169af2fd",
+        "name": "maximum",
+        "rejected_before_completion": 27,
+        "shake_bytes_consumed": 1078,
+        "words_be_sha256": "7e950803a6be2006a9f8137900fc22701f46e676940f3e88ddb2ec3f742e03f5"
+      },
+      {
+        "accepted": 512,
+        "blocks": 9,
+        "input_sha256": "137a307012d954c8f8dec3748b047b72a06ddb9d589ab056cb94410fcdd0fed5",
+        "name": "release-boundary",
+        "rejected_before_completion": 34,
+        "shake_bytes_consumed": 1092,
+        "words_be_sha256": "201e0b8586250c7990fdfef39f40378fc863ce2ed4a330952e7438fb31ea6475"
+      },
+      {
+        "accepted": 512,
+        "blocks": 9,
+        "input_sha256": "461ea803c3f1d5603e0647b4c37b895deb37b5629ecc33b0ba539ec29f804743",
+        "message": "0x42454e43485f4d5347",
+        "name": "benchmark",
+        "public_key_felts_be_sha256": "04f2be504655762d791fa5c031a4937625e22747e37f2fc653e213ead3230b96",
+        "rejected_before_completion": 34,
+        "shake_bytes_consumed": 1092,
+        "words_be_sha256": "b6281ecafae21fdfb0c24c38cc14d8fc1302268e622e3f5b347cc70e2e4c050c"
+      },
+      {
+        "accepted": 512,
+        "blocks": 9,
+        "input_sha256": "90fcadd7f7e8ce71b86cb58a4bc2c82fc3c1bfc9b442497e82f9afcc3dafc454",
+        "message": "0x4e62665f5de5d234888da2b01cedcd1c3ed0b70149a6697d6c881b38021c0a",
+        "name": "rotation-accept-ownership",
+        "public_key_felts_be_sha256": "886c239e9edec4ea22f9666c2b08ed99afe8f92808e2f9a66006f1921bd2e219",
+        "rejected_before_completion": 37,
+        "shake_bytes_consumed": 1098,
+        "words_be_sha256": "add53dd985f4c746d0eac402a3c69086d7adb70321b8bc752c7477a2ee869705"
+      },
+      {
+        "accepted": 512,
+        "blocks": 9,
+        "input_sha256": "cff5d2bd094ff146b2e13303d684596da2450e63e954023959f19176f5384ac4",
+        "message": "0x2ab9ca182c4cf47c5a03e1d9a614497b148d52814e8837f308fb0aa02355dc8",
+        "name": "rotation-second-accept-ownership",
+        "public_key_felts_be_sha256": "886c239e9edec4ea22f9666c2b08ed99afe8f92808e2f9a66006f1921bd2e219",
+        "rejected_before_completion": 38,
+        "shake_bytes_consumed": 1100,
+        "words_be_sha256": "646276407c577470f27cda7becae61642153d18630dd0825237fefb4e9185ecf"
+      },
+      {
+        "accepted": 512,
+        "blocks": 9,
+        "input_sha256": "9c1c920480fadfc07769032cb4da6e6cc324a51d5bbe163a7285f987549a2f80",
+        "message": "0x6b92f58cb9070d5700b3dfbc62e82131a570bc1d2ca9133db3842f94eceeac4",
+        "name": "rotation-outside-execution",
+        "public_key_felts_be_sha256": "886c239e9edec4ea22f9666c2b08ed99afe8f92808e2f9a66006f1921bd2e219",
+        "rejected_before_completion": 37,
+        "shake_bytes_consumed": 1098,
+        "words_be_sha256": "32687a0b7c28089537390aecd6f0fad73cd37168adb3cef3f617174ff011a8b2"
+      },
+      {
+        "accepted": 512,
+        "blocks": 9,
+        "input_sha256": "4f2495d1898e6dd867be478f7d2c8ac818fe25c3afb5d6f8f3f82ec1f5a64c90",
+        "message": "0x4cd1d8e37687d438b941364f25ae8c1d3198903239a23dd49add4f3c250a61b",
+        "name": "migration-accept-ownership",
+        "public_key_felts_be_sha256": "59b4abe9d872f0fd8186db2e7f5c67332addb66807bc5e1672ead14800db48da",
+        "rejected_before_completion": 45,
+        "shake_bytes_consumed": 1114,
+        "words_be_sha256": "b327216221ae5ac6f97c4e5d09d1aca9e4110ec8478dcbe2f305eb0c5aef94b5"
+      },
+      {
+        "accepted": 512,
+        "blocks": 9,
+        "input_sha256": "2fc9ab92139e02c5f57ee0e56f8c4c656a114ef92ef311350008da5e8827e257",
+        "message": "0x46414c434f4e5f4d494752415445445f5458",
+        "name": "migration-transaction",
+        "public_key_felts_be_sha256": "59b4abe9d872f0fd8186db2e7f5c67332addb66807bc5e1672ead14800db48da",
+        "rejected_before_completion": 41,
+        "shake_bytes_consumed": 1106,
+        "words_be_sha256": "5280b5862dce5b58e6192517f730f6185e14a9f1522679d919f15befa38bf883"
+      }
+    ]
+  },
+  "source_ast_sha256": "7d0a1c38099b99881e0ef358b08eca61850c99986509ac4aa7c3d747a62c95b5",
+  "source_sha256": "538a320ddb26715b77cbc88193be874c04d245a7fe76e085666cc576581aa447",
+  "status": "matched"
+}

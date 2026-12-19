@@ -25,7 +25,7 @@ import textwrap
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from _common import UPSTREAM_VERSION, sha256_file  # noqa: E402
 from check_sierra import casm  # noqa: E402
-from fetch_corelib import ARCHIVE, TARGET, verify_archive, verify_tree  # noqa: E402
+from fetch_corelib import RELEASES, Release, verify_archive, verify_tree  # noqa: E402
 
 
 def write(path: Path, body: str) -> None:
@@ -62,11 +62,11 @@ CONSUMER = """
 """
 
 
-def workspace(root: Path) -> int:
-    verify_archive(ARCHIVE)
-    prefix = f"cairo-{UPSTREAM_VERSION}/examples/"
+def workspace(root: Path, release: Release) -> int:
+    verify_archive(release.archive, release)
+    prefix = f"cairo-{release.version}/examples/"
     modules = 0
-    with tarfile.open(ARCHIVE, "r:gz") as tar:
+    with tarfile.open(release.archive, "r:gz") as tar:
         for member in tar:
             if not member.isfile() or not member.name.startswith(prefix):
                 continue
@@ -80,8 +80,9 @@ def workspace(root: Path) -> int:
             destination.parent.mkdir(parents=True, exist_ok=True)
             destination.write_bytes(source.read())
             modules += name.endswith(".cairo") and name != "lib.cairo"
-    if modules != 19:
-        raise ValueError(f"expected 19 modules in examples/, got {modules}")
+    expected = {"2.22.0": 20, "2.19.6": 19}[release.version]
+    if modules != expected:
+        raise ValueError(f"expected {expected} modules in examples/, got {modules}")
     write(root / "Scarb.toml", """
         [workspace]
         members = ["examples", "consumer"]
@@ -129,7 +130,7 @@ class Call:
     expected: tuple[int, ...]
 
 
-# The entry points together visit all 19 modules, including the boxed and
+# The entry points together visit all shared modules, including the boxed and
 # aggregate arguments that require the local consumer above.
 CHAIN = 2983601812257526058392313707108836238840329806591080289419104518889245857387
 PEDERSEN = 2151680050850558576753658069693146429350618838199373217695410689374331200218
@@ -201,7 +202,7 @@ def evaluate(args: argparse.Namespace, root: Path, work: Path, package: str, met
     try:
         invoke(args.oracle, "compile", upstream, "-o", reference, *flags, env=oracle_env)
         charge = ["--gas-meta", meta] if metered else []
-        invoke(args.hc, "compile-cairo", native_input, "--frontend", "native", "-o", sierra,
+        invoke(args.hc, "compile-cairo", native_input, "--frontend", "native", "--target-cairo", args.target_cairo, "-o", sierra,
                "--casm", actual, "--cert-v1", cert, *charge, *flags, env=native_env)
         # Verify the native Sierra independently. The program emitted by
         # the reference frontend need only agree at execution, not in layout.
@@ -217,7 +218,11 @@ def evaluate(args: argparse.Namespace, root: Path, work: Path, package: str, met
         scope = json.loads(cert.read_bytes())["scope"]
         if scope != "complete":
             raise ValueError(f"incomplete certificate scope {scope}")
-        for case in CASES[package]:
+        calls = CASES[package]
+        if package == "examples" and args.target_cairo == "2.22.0":
+            calls += (Call("trim_unused_params::overwritten_in_loop", (0,), (17,)),
+                      Call("trim_unused_params::overwritten_in_loop", (9,), (17,)))
+        for case in calls:
             entry = f"{package}::{case.name}"
             inputs = [word for value in case.inputs for word in ("--arg", str(value))]
             for binary in (reference, sierra):
@@ -227,7 +232,7 @@ def evaluate(args: argparse.Namespace, root: Path, work: Path, package: str, met
                 if report["entry"] != entry or report["status"] != "success" or values != case.expected:
                     raise ValueError(f"{binary.name} {entry}{case.inputs} expected {case.expected}, "
                                      f"got {report['status']} {values}")
-        return label, len(CASES[package]), scope
+        return label, len(calls), scope
     except (OSError, ValueError, KeyError, subprocess.TimeoutExpired) as error:
         raise ValueError(f"{label} {error}") from error
 
@@ -239,7 +244,7 @@ def refusals(args: argparse.Namespace, root: Path, work: Path) -> int:
 
     def reject(source: Path, code: int, *diagnostic: str) -> None:
         nonlocal count
-        invoke(args.hc, "compile-cairo", source, "-o", unexpected, "--frontend", "native",
+        invoke(args.hc, "compile-cairo", source, "-o", unexpected, "--frontend", "native", "--target-cairo", args.target_cairo,
                env=env, code=code, diagnostic=diagnostic)
         if unexpected.exists():
             raise ValueError(f"{source} wrote an artifact after rejection")
@@ -298,7 +303,7 @@ def refusals(args: argparse.Namespace, root: Path, work: Path) -> int:
     # Even a valid project must not overwrite a dependency or an inherited
     # workspace manifest. Compare the whole source tree after these probes.
     for path in (root / "Scarb.toml", root / "examples" / "Scarb.toml", root / "examples" / "src" / "fib.cairo"):
-        invoke(args.hc, "compile-cairo", root / "consumer", "-o", path, "--frontend", "native",
+        invoke(args.hc, "compile-cairo", root / "consumer", "-o", path, "--frontend", "native", "--target-cairo", args.target_cairo,
                env=env, code=1, diagnostic="input")
         count += 1
     return count
@@ -324,24 +329,28 @@ def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     for name in ("oracle", "hc", "hs", "checker"):
         parser.add_argument(name, type=Path)
-    parser.add_argument("--corelib", type=Path, default=Path(os.environ.get("HC_CORELIB", TARGET / "corelib" / "src")))
+    parser.add_argument("--target-cairo", choices=tuple(RELEASES), default=UPSTREAM_VERSION)
+    parser.add_argument("--corelib", type=Path, default=os.environ.get("HC_CORELIB"))
     parser.add_argument("--full-corelib", action="store_true", help="use the full optional index for native builds")
     parser.add_argument("--scarb", type=Path, help="also check local manifest resolution via offline Scarb metadata")
     parser.add_argument("--jobs", type=int, default=2)
     args = parser.parse_args()
+    release = RELEASES[args.target_cairo]
+    if args.corelib is None:
+        args.corelib = release.target / "corelib" / "src"
     if args.jobs < 1:
         parser.error("expected a positive job count")
     try:
         if args.corelib.name != "src":
             raise ValueError("expected the path to corelib/src")
-        verify_tree(args.corelib.parent)
+        verify_tree(args.corelib.parent, release)
         version = invoke(args.oracle, "version", env=dict(os.environ)).decode().strip()
-        if version != f"cairo-lang {UPSTREAM_VERSION}":
+        if version != f"cairo-lang {release.version}":
             raise ValueError(f"unexpected oracle version {version!r}")
         with tempfile.TemporaryDirectory(prefix="hc-scarb-") as tmp:
             work = Path(tmp)
             root = work / "project"
-            modules = workspace(root)
+            modules = workspace(root, release)
             snapshot = fingerprint(root)
             if args.scarb:
                 release = check_metadata(args.scarb, root)

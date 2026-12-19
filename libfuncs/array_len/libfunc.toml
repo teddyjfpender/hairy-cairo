@@ -6,9 +6,9 @@ lean_module = "HairyCairoSpec.Refine.Libfuncs.Stride"
 notes = "arrayLengthImpl_sound handles all positive element widths. A nonwrapping interval spanning k elements yields k by arrayLength_exact."
 
 [upstream]
-version = "2.19.6"
-sierra_source = "cairo-lang-sierra-2.19.6/src/extensions/modules/array.rs"
-casm_source = "cairo-lang-sierra-to-casm-2.19.6/src/invocations/array.rs"
+version = "2.22.0"
+sierra_source = "cairo-lang-sierra-2.22.0/src/extensions/modules/array.rs"
+casm_source = "cairo-lang-sierra-to-casm-2.22.0/src/invocations/array.rs"
 
 [signature]
 # Filled in once hc-sierra type-checks declarations (TODO).

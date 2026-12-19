@@ -9,7 +9,7 @@
 //!   does without `--available-gas`) and lowered by `hc-compile`. It is scored only when the
 //!   CASM is byte-identical to the oracle's (so its run is the `upstream-nogas` run) and, if a
 //!   checker is given, `hc-check` accepts its certificate. Otherwise the row says why not.
-//! - `upstream-nogas`: the same Sierra lowered and run by upstream 2.19.6, no gas.
+//! - `upstream-nogas`: the same Sierra lowered and run by the linked upstream compiler, no gas.
 //! - `upstream-gas`: the contract arm (ADR 0009 §4): automatic `withdraw_gas`, run with
 //!   `AVAILABLE_GAS`; `gas_share_steps` is its step count minus the no-gas count.
 //!

@@ -4,6 +4,7 @@ The small program that decides whether a certificate is valid. Depends on `../sp
 only; the compilers never link it, they only emit the JSON it reads.
 
 ```
+hc-check lir-sierra <placed.json> <program.sierra.json> <witness.json> [--json]
 hc-check sierra-casm <program.sierra.json> <program.casm.json> <cert.json>
 hc-check <certificate.json>...    v1 certificates name their inputs; M0 envelopes are self-contained
 hc-check type-sizes <program.sierra.json>   the checker's type sizes (compared with upstream's)
@@ -12,11 +13,32 @@ exit 0 = all accepted, 1 = some rejected, 2 = usage / I/O error
 
 | Module | Contents |
 |--------|----------|
+| `HairyCairoChecker/LirSierra` | Typed Lowered replay, AP tracking, stack placement, backward simulation and composition with complete Sierra verification |
 | `HairyCairoChecker/Registry` | the certified implementations: `Impl.build` (runs the proved builders), `Impl.sem`, `Impl.build_sound` (every built fragment implements its Sierra relation), the lemma each hint must cite |
 | `HairyCairoChecker/SierraCasm/` | `hc-cert/sierra-casm/v1`: `Json` readers; `Sierra` (program, upstream type sizes, libfunc-to-registry table); `Casm` (words, hint text); `Cert`; `Glue` (layout, entries, references, calls and their ap changes, instances, branches, hints; `docs/spec/04-certificates.md` §4.2) |
 | `HairyCairoChecker/SierraCasm/Kernel` | the entry table check, the soundness kernel (Bool re-checks of `Annot.Valid` over the glue's environments), `check`, and `kernelC` (calls), and the theorems `check_sound : CheckSound` and `check_sound_callFree` |
 | `HairyCairoChecker/Certificate`, `Check` | the M0 `casm-encoding` envelope (§4.7), kept for the M0 producers |
 | `Main` | the executable |
+
+To verify a native emission from saved files, run
+
+```sh
+hc-hs compile-cairo program.cairo -o program.sierra.json \
+  --lir placed.json --lir-cert witness.json --target-cairo 2.22.0
+hc-check lir-sierra placed.json program.sierra.json witness.json --json
+```
+
+The checker reconstructs numbered operations and edges from the
+[post-placement blocks](../docs/adr/0047-placed-lir.md). The receipt binds the
+three files, compiler target and metering choice. Compare these with your
+expected inputs. The proof starts at the saved blocks. Source elaboration
+and the transformations that produced those blocks remain outside its
+scope. To extend the result to CASM, check a complete Sierra certificate
+against the same Sierra bytes. Under the downstream execution and builtin
+assumptions, `LirSierra.check_sound` gives matching return values or a
+reachable violation of a primitive precondition. The stronger
+`LirSierra.check_sound_typed` requires separate semantic typing evidence
+and admissible arguments to exclude that second outcome.
 
 For metered contracts, the v2 local gas table binds fixed entry costs to
 Sierra function entry statements. The checker solves the wallet equations

@@ -7,9 +7,9 @@ proof_scope = "external_circuit"
 notes = "Checks the failed triple, six RC96 cells, a constrained extra multiplication and the positive nullifier token. Non-invertibility requires the segment contracts and strict token verification. The v1 chain alone is insufficient."
 
 [upstream]
-version = "2.19.6"
-sierra_source = "cairo-lang-sierra-2.19.6/src/extensions/modules/circuit.rs"
-casm_source = "cairo-lang-sierra-to-casm-2.19.6/src/invocations/circuit.rs"
+version = "2.22.0"
+sierra_source = "cairo-lang-sierra-2.22.0/src/extensions/modules/circuit.rs"
+casm_source = "cairo-lang-sierra-to-casm-2.22.0/src/invocations/circuit.rs"
 
 [signature]
 # Filled in once hc-sierra type-checks declarations (TODO).

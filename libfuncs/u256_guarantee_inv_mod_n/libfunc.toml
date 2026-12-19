@@ -7,9 +7,9 @@ proof_scope = "deferred"
 notes = "inverseImpl_sound and Chain.strengthen_inverse prove a canonical nonzero inverse, or that no inverse exists, after checking all eight success products or both failure products in the selected continuation."
 
 [upstream]
-version = "2.19.6"
-sierra_source = "cairo-lang-sierra-2.19.6/src/extensions/modules/int/unsigned256.rs"
-casm_source = "cairo-lang-sierra-to-casm-2.19.6/src/invocations/int/unsigned256.rs"
+version = "2.22.0"
+sierra_source = "cairo-lang-sierra-2.22.0/src/extensions/modules/int/unsigned256.rs"
+casm_source = "cairo-lang-sierra-to-casm-2.22.0/src/invocations/int/unsigned256.rs"
 
 [signature]
 # Filled in once hc-sierra type-checks declarations (TODO).

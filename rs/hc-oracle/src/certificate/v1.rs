@@ -7,14 +7,14 @@
 //!
 //! Sources in upstream (paths relative to the crate root in the cargo registry):
 //! - statement layout and references:
-//!   `cairo-lang-sierra-to-casm-2.19.6/src/compiler.rs` (`SierraStatementDebugInfo`,
+//!   `cairo-lang-sierra-to-casm-2.22.0/src/compiler.rs` (`SierraStatementDebugInfo`,
 //!   `StatementKindDebugInfo::Invoke`, `result_branch_changes`);
-//! - reference expressions: `cairo-lang-casm-2.19.6/src/cell_expression.rs`;
-//! - parameter sizes: `cairo-lang-runnable-utils-2.19.6/src/builder.rs` (`type_size`).
+//! - reference expressions: `cairo-lang-casm-2.22.0/src/cell_expression.rs`;
+//! - parameter sizes: `cairo-lang-runnable-utils-2.22.0/src/builder.rs` (`type_size`).
 //!
 //! Which statements are claimed, under which implementation name and citing which lemma, follows
 //! the documented rules of docs/spec/04-certificates.md §4.2.1, with upstream's type sizes
-//! (`cairo-lang-sierra-type-size-2.19.6`, the table `spec/HairyCairoSpec/Sierra/TypeSize.lean`
+//! (`cairo-lang-sierra-type-size-2.22.0`, the table `spec/HairyCairoSpec/Sierra/TypeSize.lean`
 //! restates). `hs/hc-cert` produces the same bytes from the Haskell compiler's
 //! own data. Two claim tables ([`Claims`]):
 //! - [`Claims::Baseline`]: the §4.2.1 table every producer shares; [`sierra_casm`] uses it, and
@@ -70,7 +70,7 @@ fn lemma(_claims: Claims, implementation: &str) -> Option<&'static str> {
 }
 
 /// The type declarations of a program, by id, with upstream's sizes
-/// (`cairo-lang-sierra-type-size-2.19.6/src/lib.rs`, `get_type_size_map`).
+/// (`cairo-lang-sierra-type-size-2.22.0/src/lib.rs`, `get_type_size_map`).
 struct Types<'a> {
     declarations: BTreeMap<u64, &'a ConcreteTypeLongId>,
     sizes: TypeSizeMap,
@@ -990,7 +990,11 @@ mod tests {
     use super::{Claims, FORMAT, sierra_casm, sierra_casm_with};
 
     fn corpus() -> std::path::PathBuf {
-        Path::new(env!("CARGO_MANIFEST_DIR")).join("../../conformance/corpus")
+        Path::new(env!("CARGO_MANIFEST_DIR"))
+            .ancestors()
+            .find(|dir| dir.ends_with("rs"))
+            .expect("workspace under rs")
+            .join("../conformance/corpus")
     }
 
     #[test]

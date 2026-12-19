@@ -2,7 +2,11 @@
 
 A Cairo compiler with a native Haskell front end, two independent Sierra to
 CASM backends in Rust and Haskell, and a Lean certificate checker. The
-[compatibility report](docs/milestones/BREADTH-status.md) tracks what runs,
+default profile targets Cairo 2.22.0. Use `--target-cairo 2.19.6` for
+the legacy profile. See the [contract results](bench/ecosystem/README.md)
+and the [execution benchmarks](bench/board/README.md) for measured coverage.
+
+The historical [compatibility report](docs/milestones/BREADTH-status.md) tracks what runs,
 which results agree with Cairo 2.19.6, and which claims the checker can prove.
 The [feature completeness plan](docs/spec/16-feature-completeness.md) lists
 the remaining work and acceptance tests for Haskell, Rust and Lean.
@@ -52,7 +56,7 @@ build/runners/release/o2-run run build/example/main.sierra.json --casm build/exa
 | Rust `hc` option | What happens |
 | --- | --- |
 | `--frontend native` (default) | Compile with `hc-hs`, independently of the upstream compiler. |
-| `--frontend upstream` | Compile with the pinned Cairo 2.19.6 oracle. |
+| `--frontend upstream` | Compile with the pinned oracle for the selected profile. |
 | `--frontend compare` | Run both. Emit the native bytes only if the Sierra documents agree after renumbering concrete declarations. |
 
 For example, to require agreement on the program above, run
@@ -179,11 +183,48 @@ run when there is no loop. This stage must preserve builtin usage and
 cannot increase bytecode size in a bundle. To omit it, set
 `--through product` on both commands.
 
-Without `--require-complete`, a partial certificate leaves its unproved
-statements as assumptions. Without `--require-rewrite`, the driver can keep
-the original code, including for programs with constant data segments or
-extended opcodes that lack structured IR. The driver requires `--no-gas`.
-Use ordinary compilation for metered code.
+In unmetered mode, omitting `--require-complete` permits a partial
+certificate with unproved statements as assumptions. In both modes,
+omitting `--require-rewrite` allows the driver to keep the original code,
+including for programs with constant data segments or extended opcodes
+that lack structured IR.
+
+### Optimize metered code
+
+The [metered route](docs/adr/0042-metered-compaction.md) keeps the Sierra
+program and its charges. It requires complete lowering evidence, then
+checks CASM stack scheduling and direct branch layout. Use
+`make corpus` for the following example after building the tools above.
+
+```sh
+export HC_SUPEROPT="$(cd hs && cabal list-bin --offline hc-superopt)"
+export HC_CHECK="$PWD/checker/.lake/build/bin/hc-check"
+src=build/targets/2.22.0/corpus/amm_swap/program.sierra.json
+costs=build/amm-costs.json
+rs/target/release/hc-oracle gas-costs "$src" -o "$costs"
+rs/target/release/hc optimize "$src" --sierra --preserve-gas --costs "$costs" \
+  --require-rewrite -o build/amm
+rs/target/release/hc verify build/amm --against "$src" --sierra \
+  --preserve-gas --costs "$costs" --require-rewrite
+build/runners/release/o2-run run "$src" --casm build/amm/output.ir.json --available-gas 448920
+```
+
+The example takes 2,984 VM steps compared with 3,116 upstream. Both runs
+consume 384,120 gas and return the same data. Both panic given 448,919
+gas. Always supply the trusted source and matching costs separately
+when verifying. For constrained Sierra, pass the same `--entry-costs`
+file to cost generation, optimization and replay. These are off-chain
+outputs. This measurement gives no evidence of lower transaction fees.
+
+Add `--compact-products` to both commands to try the
+[alternative product verifier](docs/adr/0043-metered-products.md).
+It uses six range checks per verification in place of nine and
+requires a second complete lowering receipt for changed products.
+Use `--compact-arithmetic` on both commands to combine that verifier with
+[short singleton division](docs/adr/0044-metered-division.md). This keeps
+all three range checks, with six instructions per eligible division.
+The [contract suite](bench/contracts/README.md) compares step counts,
+builtin use and VM effects on real class entry points.
 
 ## What verification covers
 
@@ -244,8 +285,8 @@ Differential tests compare the two implementations against each other and the up
 | `rs/`  | Rust     | Compiler driver, Sierra backend, separate reference oracle and benchmark tools |
 | `spec/`, `checker/` | Lean 4 | Semantics of CASM, Sierra and intermediate languages, plus the checker `hc-check` |
 
-The pinned upstream oracle is `cairo-lang` 2.19.6, used as a cargo dependency and never
-vendored.
+The 2.22.0 and 2.19.6 reference oracles use pinned `cairo-lang` dependencies
+in separate Cargo workspaces.
 
 ## Where to read next
 

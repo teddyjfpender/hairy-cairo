@@ -1,0 +1,668 @@
+{
+  "cairo": "2.22.0",
+  "contracts": {
+    "preset-shake-direct": {
+      "base_receipt": {
+        "casm_sha256": "3897fffa181186e541335c3961e782ffb23482ab3dec0dc96e345dbb4d22ef55",
+        "certificate_sha256": "a7de8f58f1149252ab86e83f4e67741fe3f98fb20606a157bdd58260788d2ec6",
+        "costs_sha256": "648478c78baebb6dd878acbfd706c17346e884e8a1333406fbe6460f37599372",
+        "format": "hc-check/sierra-casm/v1",
+        "kernel": true,
+        "meta_sha256": "f1eb13679c1b72cbda123667b84102b74defb2fe130d662cf8ae62b368292126",
+        "mode": "metered",
+        "proof_scopes": {
+          "allocation": 59,
+          "external_air": 324,
+          "external_system": 38,
+          "gas_metadata": 547,
+          "range_check": 729,
+          "runtime_return": 90,
+          "runtime_table": 5
+        },
+        "scope": "complete",
+        "sierra_sha256": "c0e55990dff066beb94219ba920aafe77dc533dd84d72067f5c2e3b5d657c7cf"
+      },
+      "calls": [
+        {
+          "builtins": {
+            "pedersen_builtin": 31,
+            "poseidon_builtin": 15,
+            "range_check_builtin": 1748
+          },
+          "case": "initialize",
+          "effects_keccak": "53322622277e23cc68a1c88638644a43b4718fb0e3ccf7d046c3d022bf5bf16d",
+          "gas_consumed": 2518585,
+          "gas_counter": 1099509109191,
+          "memory_holes": [
+            126,
+            126
+          ],
+          "name": "constructor",
+          "statement": 2087,
+          "status": "success",
+          "steps": [
+            8984,
+            8977
+          ],
+          "syscalls": {
+            "EmitEvent": 1,
+            "StorageRead": 30,
+            "StorageWrite": 60
+          },
+          "values": []
+        },
+        {
+          "builtins": {
+            "bitwise_builtin": 11745,
+            "pedersen_builtin": 29,
+            "range_check_builtin": 49302
+          },
+          "case": "valid",
+          "effects_keccak": "d15c23f3a593287c6c3802b0d23064fc34c2b24667fbdd178b6dd357bb187fbf",
+          "gas_consumed": 43631725,
+          "gas_counter": 1099467996051,
+          "memory_holes": [
+            1258,
+            1258
+          ],
+          "name": "__validate__",
+          "statement": 301,
+          "status": "success",
+          "steps": [
+            322271,
+            320585
+          ],
+          "syscalls": {
+            "GetExecutionInfo": 1,
+            "StorageRead": 59
+          },
+          "values": [
+            "370462705988"
+          ]
+        },
+        {
+          "builtins": {
+            "bitwise_builtin": 11745,
+            "pedersen_builtin": 29,
+            "range_check_builtin": 49301
+          },
+          "case": "valid",
+          "effects_keccak": "896de62ae4c79876a9c8ebd96ca4014366b4020a5d7ac99679890f9d41cb1816",
+          "gas_consumed": 43629455,
+          "gas_counter": 1099467998321,
+          "memory_holes": [
+            1258,
+            1258
+          ],
+          "name": "__validate_declare__",
+          "statement": 690,
+          "status": "success",
+          "steps": [
+            322249,
+            320563
+          ],
+          "syscalls": {
+            "GetExecutionInfo": 1,
+            "StorageRead": 59
+          },
+          "values": [
+            "370462705988"
+          ]
+        },
+        {
+          "builtins": {
+            "bitwise_builtin": 11745,
+            "pedersen_builtin": 29,
+            "range_check_builtin": 49331
+          },
+          "case": "valid",
+          "effects_keccak": "603b9be7655177d6acc8cbb49625fb6c84d7ae13b2dd94df07eb3623477feeef",
+          "gas_consumed": 43683855,
+          "gas_counter": 1099467943921,
+          "memory_holes": [
+            1260,
+            1260
+          ],
+          "name": "__validate_deploy__",
+          "statement": 771,
+          "status": "success",
+          "steps": [
+            322772,
+            321086
+          ],
+          "syscalls": {
+            "GetExecutionInfo": 1,
+            "StorageRead": 59
+          },
+          "values": [
+            "370462705988"
+          ]
+        },
+        {
+          "builtins": {
+            "bitwise_builtin": 11745,
+            "pedersen_builtin": 29,
+            "range_check_builtin": 49333
+          },
+          "case": "valid",
+          "effects_keccak": "4b3fb8308ce6e0dc7f2242a0a84e98c64b6bc9dc20fe39f9758f6c422d9ac779",
+          "gas_consumed": 43675195,
+          "gas_counter": 1099467952581,
+          "memory_holes": [
+            1235,
+            1235
+          ],
+          "name": "is_valid_signature",
+          "statement": 416,
+          "status": "success",
+          "steps": [
+            322794,
+            321108
+          ],
+          "syscalls": {
+            "StorageRead": 59
+          },
+          "values": [
+            "370462705988"
+          ]
+        },
+        {
+          "builtins": {
+            "bitwise_builtin": 11745,
+            "pedersen_builtin": 29,
+            "range_check_builtin": 49335
+          },
+          "case": "different-message",
+          "effects_keccak": "4b3fb8308ce6e0dc7f2242a0a84e98c64b6bc9dc20fe39f9758f6c422d9ac779",
+          "gas_consumed": 43675195,
+          "gas_counter": 1099467952581,
+          "memory_holes": [
+            1231,
+            1231
+          ],
+          "name": "is_valid_signature",
+          "statement": 416,
+          "status": "success",
+          "steps": [
+            322800,
+            321114
+          ],
+          "syscalls": {
+            "StorageRead": 59
+          },
+          "values": [
+            "0"
+          ]
+        },
+        {
+          "builtins": {
+            "pedersen_builtin": 29,
+            "range_check_builtin": 325
+          },
+          "case": "short",
+          "effects_keccak": "209ecbbe162ee4c254b8f1eedfc27ceb9eb2af8aacdddd5c4e72fde531c841be",
+          "gas_consumed": 1360150,
+          "gas_counter": 1099510267626,
+          "memory_holes": [
+            10,
+            10
+          ],
+          "name": "is_valid_signature",
+          "statement": 416,
+          "status": "success",
+          "steps": [
+            3350,
+            3317
+          ],
+          "syscalls": {
+            "StorageRead": 59
+          },
+          "values": [
+            "0"
+          ]
+        },
+        {
+          "builtins": {
+            "pedersen_builtin": 29,
+            "range_check_builtin": 327
+          },
+          "case": "long",
+          "effects_keccak": "527360294400e743f064a716fbe5feba72e71ec4b41317abc8b237a6e69f7d70",
+          "gas_consumed": 1363690,
+          "gas_counter": 1099510264086,
+          "memory_holes": [
+            10,
+            10
+          ],
+          "name": "is_valid_signature",
+          "statement": 416,
+          "status": "success",
+          "steps": [
+            3384,
+            3351
+          ],
+          "syscalls": {
+            "StorageRead": 59
+          },
+          "values": [
+            "0"
+          ]
+        },
+        {
+          "builtins": {
+            "pedersen_builtin": 29,
+            "range_check_builtin": 3374
+          },
+          "case": "oversized-salt",
+          "effects_keccak": "4b3fb8308ce6e0dc7f2242a0a84e98c64b6bc9dc20fe39f9758f6c422d9ac779",
+          "gas_consumed": 2647530,
+          "gas_counter": 1099508980246,
+          "memory_holes": [
+            15,
+            15
+          ],
+          "name": "is_valid_signature",
+          "statement": 416,
+          "status": "success",
+          "steps": [
+            14031,
+            13992
+          ],
+          "syscalls": {
+            "StorageRead": 59
+          },
+          "values": [
+            "0"
+          ]
+        },
+        {
+          "builtins": {
+            "bitwise_builtin": 11745,
+            "pedersen_builtin": 29,
+            "range_check_builtin": 49304
+          },
+          "case": "different-message",
+          "effects_keccak": "d15c23f3a593287c6c3802b0d23064fc34c2b24667fbdd178b6dd357bb187fbf",
+          "gas_consumed": 43632925,
+          "gas_counter": 1099467994851,
+          "memory_holes": [
+            1254,
+            1254
+          ],
+          "name": "__validate__",
+          "statement": 301,
+          "status": "panic",
+          "steps": [
+            322287,
+            320601
+          ],
+          "syscalls": {
+            "GetExecutionInfo": 1,
+            "StorageRead": 59
+          },
+          "values": [
+            "7411938075788161978583487030666081732724445752665604138258929119845"
+          ]
+        }
+      ],
+      "candidate_words": 36599,
+      "class_id": "8958cc0cfc4b5674d11437e4e3e0ecb931d9c2d46267a5ea62654a1612653699",
+      "entries_sha256": "a30a33bdaf0135da46300a44087944dc8a959e281e32cdc889de9d6e0eb1da52",
+      "fixture_sha256": "c9b3fabf636f28ab8f673751240d6db58d886cfedc164aefd470b27e8d9515f2",
+      "manifest_sha256": "076ac6e45431cafc2d5a71daf95e79830462750bb24eeafd5cc2b0602d097b28",
+      "module": "openzeppelin_presets::falcon_512_shake_direct_account::Falcon512ShakeDirectAccountUpgradeable",
+      "output_sha256": "ff6d092de110b3a4e900b679bc73640fd13f5f5c1b9f503621f7406640922467",
+      "rewrites": [
+        "superopt"
+      ],
+      "sierra_sha256": "c0e55990dff066beb94219ba920aafe77dc533dd84d72067f5c2e3b5d657c7cf",
+      "stock_words": 37663
+    },
+    "preset-shake-hint": {
+      "base_receipt": {
+        "casm_sha256": "0f62a135bf9454c08224e795e182beec042b6eda78a53f375c7a278cb8188657",
+        "certificate_sha256": "96c4039437201f84badc594c894f34c58870ed87508aaf006cbd98e373e210c0",
+        "costs_sha256": "cf07df08e2057f1de962533fc22d86e3b14828e2070e68417ca9c7d3928908ad",
+        "format": "hc-check/sierra-casm/v1",
+        "kernel": true,
+        "meta_sha256": "7fd7793d90b797d3f84e9924519db13b18848dcee06deaf57299fc0152b7d49d",
+        "mode": "metered",
+        "proof_scopes": {
+          "allocation": 46,
+          "external_air": 324,
+          "external_system": 38,
+          "gas_metadata": 380,
+          "range_check": 637,
+          "runtime_return": 90,
+          "runtime_table": 5
+        },
+        "scope": "complete",
+        "sierra_sha256": "fa4414edeab323d01eff6c6f4d9ec2782740e2e7720fc9cfd5adfc256faa3e62"
+      },
+      "calls": [
+        {
+          "builtins": {
+            "pedersen_builtin": 31,
+            "poseidon_builtin": 15,
+            "range_check_builtin": 1748
+          },
+          "case": "initialize",
+          "effects_keccak": "53322622277e23cc68a1c88638644a43b4718fb0e3ccf7d046c3d022bf5bf16d",
+          "gas_consumed": 2518585,
+          "gas_counter": 1099509109191,
+          "memory_holes": [
+            126,
+            126
+          ],
+          "name": "constructor",
+          "statement": 2087,
+          "status": "success",
+          "steps": [
+            8984,
+            8977
+          ],
+          "syscalls": {
+            "EmitEvent": 1,
+            "StorageRead": 30,
+            "StorageWrite": 60
+          },
+          "values": []
+        },
+        {
+          "builtins": {
+            "bitwise_builtin": 11745,
+            "pedersen_builtin": 29,
+            "range_check_builtin": 39278
+          },
+          "case": "valid",
+          "effects_keccak": "9819a4a9264c39899404fde694996548f83261665f8bbc7cd4383528af922148",
+          "gas_consumed": 31419675,
+          "gas_counter": 1099480208101,
+          "memory_holes": [
+            181,
+            181
+          ],
+          "name": "__validate__",
+          "statement": 301,
+          "status": "success",
+          "steps": [
+            207759,
+            206850
+          ],
+          "syscalls": {
+            "GetExecutionInfo": 1,
+            "StorageRead": 59
+          },
+          "values": [
+            "370462705988"
+          ]
+        },
+        {
+          "builtins": {
+            "bitwise_builtin": 11745,
+            "pedersen_builtin": 29,
+            "range_check_builtin": 39277
+          },
+          "case": "valid",
+          "effects_keccak": "015658d856c91594513694b99dfac7268cf9a30fb2307d6a6d233a623eb72c0c",
+          "gas_consumed": 31417405,
+          "gas_counter": 1099480210371,
+          "memory_holes": [
+            181,
+            181
+          ],
+          "name": "__validate_declare__",
+          "statement": 690,
+          "status": "success",
+          "steps": [
+            207737,
+            206828
+          ],
+          "syscalls": {
+            "GetExecutionInfo": 1,
+            "StorageRead": 59
+          },
+          "values": [
+            "370462705988"
+          ]
+        },
+        {
+          "builtins": {
+            "bitwise_builtin": 11745,
+            "pedersen_builtin": 29,
+            "range_check_builtin": 39307
+          },
+          "case": "valid",
+          "effects_keccak": "327e3d2926a4e5d61e3e9d80eecb7f5a68bfb03e223f1c09d658575f2ff87ae8",
+          "gas_consumed": 31471805,
+          "gas_counter": 1099480155971,
+          "memory_holes": [
+            183,
+            183
+          ],
+          "name": "__validate_deploy__",
+          "statement": 771,
+          "status": "success",
+          "steps": [
+            208260,
+            207351
+          ],
+          "syscalls": {
+            "GetExecutionInfo": 1,
+            "StorageRead": 59
+          },
+          "values": [
+            "370462705988"
+          ]
+        },
+        {
+          "builtins": {
+            "bitwise_builtin": 11745,
+            "pedersen_builtin": 29,
+            "range_check_builtin": 39338
+          },
+          "case": "valid",
+          "effects_keccak": "b62ffc5135e78b7d15477e7fb838bac641e703eba3150819b2a216b6c4886975",
+          "gas_consumed": 31514775,
+          "gas_counter": 1099480113001,
+          "memory_holes": [
+            158,
+            158
+          ],
+          "name": "is_valid_signature",
+          "statement": 416,
+          "status": "success",
+          "steps": [
+            208778,
+            207868
+          ],
+          "syscalls": {
+            "StorageRead": 59
+          },
+          "values": [
+            "370462705988"
+          ]
+        },
+        {
+          "builtins": {
+            "bitwise_builtin": 11745,
+            "pedersen_builtin": 29,
+            "range_check_builtin": 39340
+          },
+          "case": "different-message",
+          "effects_keccak": "b62ffc5135e78b7d15477e7fb838bac641e703eba3150819b2a216b6c4886975",
+          "gas_consumed": 31514675,
+          "gas_counter": 1099480113101,
+          "memory_holes": [
+            154,
+            154
+          ],
+          "name": "is_valid_signature",
+          "statement": 416,
+          "status": "success",
+          "steps": [
+            208783,
+            207873
+          ],
+          "syscalls": {
+            "StorageRead": 59
+          },
+          "values": [
+            "0"
+          ]
+        },
+        {
+          "builtins": {
+            "pedersen_builtin": 29,
+            "range_check_builtin": 354
+          },
+          "case": "short",
+          "effects_keccak": "8152dcd86175606cb12548b9e81370315f11207a1d268ebc372ed3203fa8bdba",
+          "gas_consumed": 1413920,
+          "gas_counter": 1099510213856,
+          "memory_holes": [
+            14,
+            14
+          ],
+          "name": "is_valid_signature",
+          "statement": 416,
+          "status": "success",
+          "steps": [
+            3867,
+            3833
+          ],
+          "syscalls": {
+            "StorageRead": 59
+          },
+          "values": [
+            "0"
+          ]
+        },
+        {
+          "builtins": {
+            "pedersen_builtin": 29,
+            "range_check_builtin": 356
+          },
+          "case": "long",
+          "effects_keccak": "e168bf63712e4d1db589472ef48c31330991c1e01f493065b042f0b92b7c56bf",
+          "gas_consumed": 1417460,
+          "gas_counter": 1099510210316,
+          "memory_holes": [
+            14,
+            14
+          ],
+          "name": "is_valid_signature",
+          "statement": 416,
+          "status": "success",
+          "steps": [
+            3901,
+            3867
+          ],
+          "syscalls": {
+            "StorageRead": 59
+          },
+          "values": [
+            "0"
+          ]
+        },
+        {
+          "builtins": {
+            "pedersen_builtin": 29,
+            "range_check_builtin": 4923
+          },
+          "case": "oversized-salt",
+          "effects_keccak": "b62ffc5135e78b7d15477e7fb838bac641e703eba3150819b2a216b6c4886975",
+          "gas_consumed": 3337110,
+          "gas_counter": 1099508290666,
+          "memory_holes": [
+            20,
+            20
+          ],
+          "name": "is_valid_signature",
+          "statement": 416,
+          "status": "success",
+          "steps": [
+            19814,
+            19772
+          ],
+          "syscalls": {
+            "StorageRead": 59
+          },
+          "values": [
+            "0"
+          ]
+        },
+        {
+          "builtins": {
+            "bitwise_builtin": 11745,
+            "pedersen_builtin": 29,
+            "range_check_builtin": 33096
+          },
+          "case": "changed-hint",
+          "effects_keccak": "b62ffc5135e78b7d15477e7fb838bac641e703eba3150819b2a216b6c4886975",
+          "gas_consumed": 28434135,
+          "gas_counter": 1099483193641,
+          "memory_holes": [
+            158,
+            158
+          ],
+          "name": "is_valid_signature",
+          "statement": 416,
+          "status": "success",
+          "steps": [
+            182341,
+            181432
+          ],
+          "syscalls": {
+            "StorageRead": 59
+          },
+          "values": [
+            "0"
+          ]
+        },
+        {
+          "builtins": {
+            "bitwise_builtin": 11745,
+            "pedersen_builtin": 29,
+            "range_check_builtin": 39280
+          },
+          "case": "different-message",
+          "effects_keccak": "9819a4a9264c39899404fde694996548f83261665f8bbc7cd4383528af922148",
+          "gas_consumed": 31420475,
+          "gas_counter": 1099480207301,
+          "memory_holes": [
+            177,
+            177
+          ],
+          "name": "__validate__",
+          "statement": 301,
+          "status": "panic",
+          "steps": [
+            207771,
+            206862
+          ],
+          "syscalls": {
+            "GetExecutionInfo": 1,
+            "StorageRead": 59
+          },
+          "values": [
+            "7411938075788161978583487030666081732724445752665604138258929119845"
+          ]
+        }
+      ],
+      "candidate_words": 31920,
+      "class_id": "6d80a7919dfa98d4d12a25153959159122d257ea89806f9334bffcb634271765",
+      "entries_sha256": "a30a33bdaf0135da46300a44087944dc8a959e281e32cdc889de9d6e0eb1da52",
+      "fixture_sha256": "2d9ce6487323e4bdca2016fdac9b8fc2db66d05c801d7b4d9e6bdb197316448b",
+      "manifest_sha256": "fa7da731e17de99b884195341645bb09b1a1fd33df6ed7e1a29e4727a3ddc4ca",
+      "module": "openzeppelin_presets::falcon_512_shake_account::Falcon512ShakeAccountUpgradeable",
+      "output_sha256": "95f8d745860812d1e2acd21e20071fcde840689f9cd17f0a7bc58ba481757269",
+      "rewrites": [
+        "superopt"
+      ],
+      "sierra_sha256": "fa4414edeab323d01eff6c6f4d9ec2782740e2e7720fc9cfd5adfc256faa3e62",
+      "stock_words": 32758
+    }
+  },
+  "format": "hc-contract-execution/v1"
+}

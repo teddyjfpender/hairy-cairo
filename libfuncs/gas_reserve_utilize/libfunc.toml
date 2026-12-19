@@ -6,9 +6,9 @@ lean_module = "HairyCairoSpec.Refine.Libfuncs.Felt252"
 notes = "felt252BinOpImpl_sound for the sum of the input cells."
 
 [upstream]
-version = "2.19.6"
-sierra_source = "cairo-lang-sierra-2.19.6/src/extensions/modules/gas_reserve.rs"
-casm_source = "cairo-lang-sierra-to-casm-2.19.6/src/invocations/gas_reserve.rs"
+version = "2.22.0"
+sierra_source = "cairo-lang-sierra-2.22.0/src/extensions/modules/gas_reserve.rs"
+casm_source = "cairo-lang-sierra-to-casm-2.22.0/src/invocations/gas_reserve.rs"
 
 [signature]
 # Filled in once hc-sierra type-checks declarations (TODO).

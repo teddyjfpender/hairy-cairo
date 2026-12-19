@@ -38,6 +38,11 @@ impl Range {
         &self.upper - &self.lower
     }
 
+    /// Every well-typed operand has the same positive value.
+    pub(crate) fn positive_singleton(&self) -> bool {
+        self.lower > BigInt::zero() && self.upper == &self.lower + 1
+    }
+
     /// Fits the range check builtin.
     pub fn is_small(&self) -> bool {
         self.size() <= u128_bound()
@@ -559,6 +564,10 @@ pub struct Registry {
     /// Libfuncs.
     pub libfuncs: BTreeMap<LibfuncId, Libfunc>,
     entries: BTreeMap<FunctionId, usize>,
+    /// Select the off-chain, six-range-check product verifier.
+    pub(crate) compact_products: bool,
+    /// Enable the singleton-divisor lowering after stock gas accounting.
+    pub(crate) compact_divisions: bool,
 }
 
 const FIXED: &[&str] = &[
@@ -1100,6 +1109,8 @@ impl Registry {
             circuits: circuit::layouts(p)?,
             libfuncs: BTreeMap::new(),
             entries,
+            compact_products: false,
+            compact_divisions: false,
         };
         let mut libfuncs = BTreeMap::new();
         for d in &p.libfuncs {

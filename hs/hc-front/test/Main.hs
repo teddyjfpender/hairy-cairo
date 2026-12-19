@@ -1,11 +1,13 @@
 module Main (main) where
 
+import CoreLint qualified
 import Data.Either (isLeft, isRight)
 import Data.Foldable (toList)
 import Data.Text (Text)
 import HairyCairo.Front (CairoTarget (..), compileSource, compileSourceFor, defaultCairoTarget, parseCairoFor)
 import HairyCairo.Sierra.Program (Program (..), fnId, functionName, ldLong, longGeneric)
 import HairyCairo.Sierra.Program qualified as S
+import LowerLint qualified
 import TestKit (Test, runTests, unit)
 
 emits :: String -> Text -> [String] -> Test
@@ -16,7 +18,7 @@ emits label source wanted = unit label $ case compileSource source True of
 operations :: Program -> [String]
 operations = map (longGeneric . ldLong) . progLibfuncs
 
--- Snapshot and boxed matches must carry the concrete input type. Changing
+-- Value and snapshot matches must carry the concrete input type. Changing
 -- only the generic libfunc name would feed the registry the wrong layouts.
 matchTarget :: CairoTarget -> Bool -> Bool
 matchTarget target metered = case compileSourceFor target source metered of
@@ -33,6 +35,26 @@ matchTarget target metered = case compileSourceFor target source metered of
     source = "#[derive(Drop)] enum E { A:Array<u8>, B, C } "
           <> "fn view(x:@E)->bool { match x { E::A(_) => true, E::B => false, E::C => true } } "
           <> "fn take(x:E)->bool { match x { E::A(_) => true, E::B => false, E::C => true } }"
+
+-- Every proof emitted by eval/get_output must be discharged using the
+-- target corelib's verifier, including when no gas counter is requested.
+circuitTarget :: CairoTarget -> Bool -> Bool
+circuitTarget target metered = case compileSourceFor target source metered of
+  Left _ -> False
+  Right p ->
+    let legacy = ["u96_limbs_less_than_guarantee_verify", "u96_single_limb_less_than_guarantee_verify",
+                  "u96_guarantee_verify"]
+        current = "u96_limbs_less_than_guarantee_verify_v2"
+    in case target of
+      Cairo219 -> all (`elem` operations p) legacy && current `notElem` operations p
+      Cairo222 -> all (`notElem` operations p) legacy && current `elem` operations p
+  where
+    source = "use core::circuit::{AddInputResultTrait, CircuitElement, CircuitInput, CircuitInputs, "
+          <> "CircuitModulus, CircuitOutputsTrait, EvalCircuitTrait, circuit_mul, u384}; "
+          <> "fn eval(a:u384,b:u384)->u384 { let x=CircuitElement::<CircuitInput<0>> {}; "
+          <> "let y=CircuitElement::<CircuitInput<1>> {}; let out=circuit_mul(x,y); "
+          <> "let m=TryInto::<_,CircuitModulus>::try_into([7919,0,0,0]).unwrap(); "
+          <> "let r=(out,).new_inputs().next(a).next(b).done().eval(m).unwrap(); r.get_output(out) }"
 
 rejects :: String -> Text -> Test
 rejects label source = unit label (isLeft (compileSource source True))
@@ -82,13 +104,27 @@ recursiveWithdrawal arms automatic =
                && ("withdraw_gas" `elem` operations p) == automatic
 
 main :: IO ()
-main = runTests
+main = runTests $ CoreLint.tests <> LowerLint.tests <>
   [ emits "field arithmetic" "fn main(a: felt252) -> felt252 { a + 7 }" ["felt252_add"]
   , emits "recursive loops withdraw gas" countdown ["withdraw_gas", "function_call"]
-  , unit "loop debug spans include UTF-8 trivia relative to the function" (case compileSource
+  , unit "Cairo 2.19.6 loop debug spans include function-relative UTF-8 trivia" (case compileSourceFor Cairo219
       ("// α proof\n/// Counts a loop.\n#[inline(never)]\nfn main(mut n: u32) -> u32 {\n"
       <> "    // λ\n    while n != 0 {\n        n -= 1;\n    } // end\n    n\n}\n") True of
         Right p -> "program::program::main[65-123]" `elem` map (functionName p . fnId) (progFunctions p)
+        Left _ -> False)
+  , unit "Cairo 2.22.0 numbers loops per scope, independently of closures" (case compileSourceFor Cairo222
+      ("fn main(mut n:u32) -> u32 { "
+      <> "let first = |x:u32| { let mut m = 0; while m < x {m += 1;}; m }; "
+      <> "let mut acc = first(n); while n != 0 { for _k in 0..n {acc += 1;}; n -= 1; }; "
+      <> "for k in 0..acc { if k == 8 { break; }; n += k; }; acc + n }") False of
+        Right p -> all (\suffix -> ("program::program::main" <> suffix) `elem` map (functionName p . fnId) (progFunctions p))
+          ["::{closure#0}::{loop#0}", "::{loop#0}", "::{loop#0}::{loop#0}", "::{loop#1}"]
+        Left _ -> False)
+  , unit "Cairo 2.22.0 indexes a for-loop before its iterable in the same scope" (case compileSourceFor Cairo222
+      ("fn main(mut n:u32) -> u32 { let mut acc = 0_u32; "
+      <> "for i in 0..({ while n > 10 { n -= 1; }; n }) { acc += i; }; acc }") False of
+        Right p -> take 3 (map (functionName p . fnId) (progFunctions p)) ==
+          ["program::program::main","program::program::main::{loop#1}","program::program::main::{loop#0}"]
         Left _ -> False)
   , unit "unmetered loops omit withdrawal" (case compileSource countdown False of
       Right p -> "withdraw_gas" `notElem` operations p
@@ -113,6 +149,16 @@ main = runTests
       (all (matchTarget Cairo222) [True,False])
   , unit "Cairo 2.19 preserves the legacy value and snapshot match signatures"
       (all (matchTarget Cairo219) [True,False])
+  , unit "Circuit result and failure guarantees use the target verifier"
+      (and [circuitTarget target metered | target <- [Cairo219,Cairo222], metered <- [True,False]])
+  , unit "Narrowed quotient and u256 branch keep both checked limb operations with gas disabled"
+      (let source = "fn narrow(x:u128,n:u256)->u64 { if n!=0 { "
+                 <> "(x/0x10000000000000000).try_into().unwrap() } else { 0 } }"
+           canonical mode = case compileSource source mode of
+             Right p -> all (`elem` operations p) ["u128_safe_divmod","u128_is_zero","downcast"]
+                     && all (`notElem` operations p) ["bounded_int_div_rem","u256_is_zero"]
+             Left _ -> False
+       in all canonical [False,True])
   , unit "Cairo 2.22 SpanToSpan reuses the span while 2.19 rejects this receiver"
       (let source = "fn main()->u32 {let s=array![1_u32].span(); *s.span().at(0)}"
        in isRight (compileSourceFor Cairo222 source True) && isLeft (compileSourceFor Cairo219 source True))
@@ -126,6 +172,17 @@ main = runTests
        in accepts Cairo219 declaration && not (accepts Cairo222 declaration)
           && not (accepts Cairo219 (attr <> declaration)) && accepts Cairo222 (attr <> declaration)
           && accepts Cairo222 (attr <> "mod nested { extern type X; } fn main()->u32 {1}"))
+  , unit "explicit boxed dispatch keeps the declared operation in either release"
+      (let source target = "#[derive(Drop)] enum E { A: felt252, B, C } "
+                        <> "enum EB { A: Box<felt252>, B: Box<()>, C: Box<()> } "
+                        <> (if target == Cairo222 then "#[allow(extern_outside_corelib)] " else "")
+                        <> "extern fn enum_boxed_match<T>(b: Box<T>) -> EB nopanic; "
+                        <> "fn main(b: Box<E>) -> felt252 { match enum_boxed_match(b) { "
+                        <> "EB::A(x) => x.unbox(), EB::B(_) => 8, EB::C(_) => 7 } }"
+           matches t = case compileSourceFor t (source t) True of
+             Right p -> "enum_boxed_match" `elem` operations p
+             Left _ -> False
+       in all matches [Cairo219,Cairo222])
   , emits "dense integer dispatch uses a range-checked enum"
       ("fn main(x: u8) -> u8 { match x { 4 => 12, 0 => 11, 2 => 9, 1 => 8, "
       <> "5 => 7, 3 => 3, 6 => 1, _ => 0 } }")

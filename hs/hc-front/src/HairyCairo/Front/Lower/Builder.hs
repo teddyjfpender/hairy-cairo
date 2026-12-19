@@ -2,10 +2,11 @@
 -- block cursor, not mutable target memory. Each branch starts from the same
 -- input environment. A join names new SSA values only where branches differ.
 module HairyCairo.Front.Lower.Builder
-  ( Build, lowerFn, lowerPanicHelpers, failAt, refuse, invalid, at, source, currentFn, isMetered, findFn
+  ( Build, lowerFn, lowerFnFor, lowerPanicHelpers, failAt, refuse, invalid, at, source, currentFn, isMetered, currentTarget, findFn
   , varType, getVar, setVar, getImplicit, setImplicit, freshVar
-  , invoke, effect, one, split, splitResults, splitCondition, enumCase, branchBool, finish, halt
-  , construct, deconstruct, enum, literalValue, constantExpr, unitValue, boolValue, snapshot
+  , invoke, effect, one, split, splitResults, splitCondition, withFallback, withInlineReturns, explicitReturn
+  , enumCase, branchBool, finish, halt
+  , construct, deconstruct, enum, literalValue, constantExpr, constantOf, unitValue, boolValue, snapshot
   , arrayOf, panic, panicLiteral, panicFelt, panicArray, outOfGas, propagatePanic, functionCall, takeRef
   , typesOf, outputs, returns, squashDict, squashHelpers
   ) where
@@ -26,6 +27,7 @@ import HairyCairo.Front.Diagnostic
 import HairyCairo.Front.Lower.IR
 import HairyCairo.Front.Syntax (Span)
 import HairyCairo.Front.Types
+import HairyCairo.Sierra.Target (CairoTarget (..), defaultCairoTarget)
 
 data Key = Local VarId | Builtin Ty
   deriving stock (Eq, Ord, Show)
@@ -38,15 +40,18 @@ type Exit = ([LVar], Cursor, Set LVar)
 
 data Context = Context
   { program :: Program
+  , cairoVersion :: CairoTarget
   , metered :: Bool
   , function :: FnDecl
   , location :: Span
   , nextBlock :: !Int
   , variables :: !(Map LVar LVarInfo)
+  , immediateTypes :: !(Map LVar Ty)
   , blocks :: !(Map BlockId LBlock)
   , resources :: !(Set LVar)
   , requestedPanics :: [Maybe Integer]
   , conditions :: [(Bool,Exit)]
+  , inlineReturns :: Maybe [Exit]
   , cursor :: !Cursor
   }
 
@@ -81,6 +86,9 @@ currentFn = gets function
 isMetered :: Build Bool
 isMetered = gets metered
 
+currentTarget :: Build CairoTarget
+currentTarget = gets cairoVersion
+
 findFn :: QualName -> Build FnDecl
 findFn name = do
   p <- source
@@ -111,17 +119,29 @@ refParameters f values = map snd (sortOn rank [(v,x) | (Param v _ True,x) <- zip
 outputs :: FnDecl -> [Ty]
 outputs f = map paramTy (refParameters f (fnParams f)) <> [fnReturn f | not (voidResult f)]
 
+-- An always-diverging function has no success tuple, even if it accepts
+-- mutable arguments. Its panicking ABI is just the raw panic data.
+valuesReturned :: FnDecl -> [Ty]
+valuesReturned f
+  | fnNoPanic f = outputs f
+  | fnReturn f == never = [panicData]
+  | otherwise = [panicResult (outputs f)]
+
 returns :: FnDecl -> [Ty]
-returns f = fnImplicits f <> if fnNoPanic f then outputs f else [panicResult (outputs f)]
+returns f = fnImplicits f <> valuesReturned f
 
 lowerFn :: Bool -> Program -> FnDecl -> Build LVar -> Either FrontError (LFunction, [Maybe Integer])
-lowerFn gasEnabled prog f action = do
+lowerFn = lowerFnFor defaultCairoTarget
+
+lowerFnFor :: CairoTarget -> Bool -> Program -> FnDecl -> Build LVar -> Either FrontError (LFunction, [Maybe Integer])
+lowerFnFor target gasEnabled prog f action = do
   let entry = BlockId 0
       ps = fnImplicits f <> map paramTy (fnParams f)
       vs = take (length ps) (map LVar [0 ..])
       info = Map.fromList (zip vs [LVarInfo t (exprSpan (fnBody f)) | t <- ps])
       inputs = Map.fromList (zip (map Builtin (fnImplicits f) <> map (Local . paramVar) (fnParams f)) vs)
-      initial = Context prog gasEnabled f (exprSpan (fnBody f)) 1 info mempty (Set.fromList [v | (v,t) <- zip vs ps, resource t]) [] [] (Cursor entry [] inputs Map.empty)
+      initial = Context prog target gasEnabled f (exprSpan (fnBody f)) 1 info mempty mempty
+        (Set.fromList [v | (v,t) <- zip vs ps, resource t]) [] [] Nothing (Cursor entry [] inputs Map.empty)
       Build lower = action >>= finish
   (_, ctx) <- runStateT (runExceptT lower) initial
   let fn = LFunction (fnName f) vs (returns f) (variables ctx) (blocks ctx) entry
@@ -187,6 +207,10 @@ halt end = do
 invoke :: Op -> [LVar] -> [Ty] -> Build [LVar]
 invoke op args tys = do
   outs <- traverse freshVar tys
+  case (op,args,outs) of
+    (Op "const_as_immediate" [Type ty],[],[v]) ->
+      modify' (\s -> s {immediateTypes = Map.insert v ty (immediateTypes s)})
+    _ -> pure ()
   track args outs
   changeCursor (\(Cursor b ss env cache) -> Cursor b (Invoke op args outs : ss) env cache)
   pure outs
@@ -271,12 +295,47 @@ exitFields act = (do
   r <- gets resources
   pure (Just (v,c,r))) `catchError` const (pure Nothing)
 
+-- Local returns in an expanded function are ordinary value edges to the
+-- end of that expansion. Arguments are outside this scope. Nested calls
+-- save the surrounding exits, just as splitCondition saves its tests.
+-- A real panic still terminates the caller and contributes no join edge.
+withInlineReturns :: Build LVar -> Build LVar
+withInlineReturns body = do
+  start <- gets cursor
+  site <- gets location
+  parent <- gets inlineReturns
+  modify' (\s -> s {inlineReturns = Just []})
+  normal <- exitOf body
+  Just early <- gets inlineReturns
+  modify' (\s -> s {inlineReturns = parent, location = site})
+  [value] <- mergeExits start (reverse early <> catMaybes [normal])
+  pure value
+
+explicitReturn :: Build LVar -> Build LVar -> Build LVar
+explicitReturn local outer = gets inlineReturns >>= \case
+  Nothing -> outer
+  Just _ -> do
+    v <- local
+    c <- gets cursor
+    r <- gets resources
+    modify' (\s -> s {inlineReturns = (([v],c,r):) <$> inlineReturns s})
+    throwError ()
+
 -- A short-circuit expression can reach the same continuation from
 -- several tests. Record the live cursor on each edge. The continuation
 -- itself runs once in the merged environment, without a temporary bool
 -- or a second dispatch. Nested conditions save the outer list of edges.
 splitCondition :: ((Bool -> Build LVar) -> Build LVar) -> Build LVar -> Build LVar -> Build LVar
-splitCondition tests yes no = do
+splitCondition tests yes no = splitPaths tests [(True,yes),(False,no)] False
+
+-- Several checks may select the same fallback, while the ordinary path
+-- continues computing a value. Keep each incoming implicit state, merge
+-- only at the shared fallback, then join its value to the normal result.
+withFallback :: (Build LVar -> Build LVar) -> Build LVar -> Build LVar
+withFallback attempt fallback = splitPaths (\choose -> attempt (choose False)) [(False,fallback)] True
+
+splitPaths :: ((Bool -> Build LVar) -> Build LVar) -> [(Bool,Build LVar)] -> Bool -> Build LVar
+splitPaths tests alternatives keepResult = do
   start <- gets cursor
   site <- gets location
   parent <- gets conditions
@@ -290,9 +349,9 @@ splitCondition tests yes no = do
   paths <- gets (reverse . conditions)
   modify' (\s -> s {conditions = parent, location = site})
   case residual of
-    Just _ -> failAt "conditional did not select a successor"
-    Nothing -> pure ()
-  exits <- fmap catMaybes $ forM [(True,yes),(False,no)] $ \(chosen,act) ->
+    Just _ | not keepResult -> failAt "conditional did not select a successor"
+    _ -> pure ()
+  exits <- forM alternatives $ \(chosen,act) ->
     case [edge | (side,edge) <- paths, side == chosen] of
       [] -> pure Nothing
       incoming -> do
@@ -300,7 +359,7 @@ splitCondition tests yes no = do
         [] <- mergeExits start incoming
         exitOf act
   modify' (\s -> s {location = site})
-  [out] <- mergeExits start exits
+  [out] <- mergeExits start (catMaybes (residual : exits))
   pure out
 
 mergeExits :: Cursor -> [Exit] -> Build [LVar]
@@ -345,6 +404,12 @@ snapshot v = do
 construct :: Ty -> [LVar] -> Build LVar
 construct t args = one (typed "struct_construct" t) args t
 
+-- An SSA identity is unique throughout the function. This reverse map
+-- records facts about a value already in scope and is never used to
+-- introduce a value across a merge or from an unrelated branch.
+constantOf :: LVar -> Build (Maybe Ty)
+constantOf v = gets (Map.lookup v . immediateTypes)
+
 deconstruct :: LVar -> Build [LVar]
 deconstruct v = do
   t <- varType v
@@ -362,8 +427,20 @@ deconstruct v = do
     case Map.lookup key cache of
       Just values -> pure values
       Nothing -> do
-        values <- splitFields
-        changeCursor (\(Cursor b ss env _) -> Cursor b ss env (Map.insert key values cache))
+        -- The earlier profile materializes a single wide constant and
+        -- projects it. The current one folds each requested limb. Both
+        -- keep a full word passed to another function as a single Const.
+        target <- currentTarget
+        immediate <- if target == Cairo222 then constantOf v else pure Nothing
+        let component (GType c@(TyCon (QualName ["Const"]) (GType u : _))) = Just (u,c)
+            component _ = Nothing
+        values <- case immediate of
+          Just (TyCon (QualName ["Const"]) (GType u : parts))
+            | u == t, t `elem` [uint 256,uint 512]
+            , Just fields <- traverse component parts, map fst fields == ts ->
+                traverse (\(ty,c) -> one (typed "const_as_immediate" c) [] ty) fields
+          _ -> splitFields
+        changeCursor (\(Cursor b ss env current) -> Cursor b ss env (Map.insert key values current))
         pure values
 
 enum :: Ty -> Int -> LVar -> Build LVar
@@ -485,12 +562,13 @@ propagatePanic dataVar = do
   when (fnNoPanic f) (failAt "panic in a non-panicking function")
   cleanup []
   bs <- traverse getImplicit (fnImplicits f)
-  val <- enum (panicResult (outputs f)) 1 dataVar
+  val <- if fnReturn f == never then pure dataVar else enum (panicResult (outputs f)) 1 dataVar
   halt (EndReturn (bs <> [val]))
 
 finish :: LVar -> Build a
 finish v = do
   f <- currentFn
+  when (fnReturn f == never && not (fnNoPanic f)) (failAt "reachable success return in a never function")
   refs <- traverse (getVar . paramVar) (refParameters f (fnParams f))
   let args = refs <> [v | not (voidResult f)]
   cleanup args
@@ -501,17 +579,23 @@ finish v = do
     pure [boxed]
   halt (EndReturn (bs <> ret))
 
-functionCall :: Bool -> QualName -> [Expr] -> [LVar] -> Build LVar
-functionCall tailPosition q raw args = do
+functionCall :: Bool -> Callee -> [Expr] -> [LVar] -> Build LVar
+functionCall tailPosition callee raw args = do
+  (op,q) <- case callee of
+    CallFn target [] -> pure ("function_call",target)
+    CallCoupon target [] -> case reverse raw of
+      Expr (Coupon ns gs) _ _ : _ | instantiate (QualName ns) gs == target ->
+        pure ("coupon_call",target)
+      _ -> failAt "coupon does not correspond to the monomorphic callee"
+    _ -> failAt "expected a monomorphic callee"
   f <- findFn q
   refs <- traverse takeRef (refParameters f raw)
-  let rets = if fnNoPanic f then outputs f else [panicResult (outputs f)]
-      consume outs
+  let consume outs
         | voidResult f = zipWithM_ setVar refs outs >> unitValue
         | otherwise = case reverse outs of
             value : rest -> zipWithM_ setVar refs (reverse rest) >> pure value
             [] -> failAt "function with no result"
-  outs <- effect (fnImplicits f) (Op "function_call" [UserFn q]) args rets
+  outs <- effect (fnImplicits f) (Op op [UserFn q]) args (valuesReturned f)
   caller <- currentFn
   live <- gets resources
   -- Forward the callee result intact only when both success and failure have
@@ -522,6 +606,7 @@ functionCall tailPosition q raw args = do
     builtins <- traverse getImplicit (fnImplicits caller)
     halt (EndReturn (builtins <> outs))
   case outs of
+    [payload] | not (fnNoPanic f), fnReturn f == never -> propagatePanic payload
     [wrapped] | not (fnNoPanic f) -> enumCase wrapped [\v -> deconstruct v >>= consume, propagatePanic]
     _ -> consume outs
 

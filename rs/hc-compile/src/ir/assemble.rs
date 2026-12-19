@@ -156,7 +156,7 @@ fn validate_metadata(v: &Value, starts: &BTreeSet<usize>) -> Option<()> {
         return None;
     }
     v["producer"].as_str()?;
-    let size = v.as_object()?.len();
+    let size = v.as_object()?.len().checked_sub(usize::from(v.get("constant_words").is_some()))?;
     let statements = if size == 7 {
         v["gas"].as_bool()?;
         let stmts = v["statements"].as_array()?;
@@ -166,7 +166,9 @@ fn validate_metadata(v: &Value, starts: &BTreeSet<usize>) -> Option<()> {
             }
         }
         Some(stmts)
-    } else if size == 5 {
+    } else if size == 5 || (size == 6 && v["gas"] == true) {
+        // Optimized metered IR retains its mode. Reusing a base
+        // statement map after changing instruction offsets is invalid.
         None
     } else {
         return None;
@@ -189,11 +191,92 @@ fn validate_metadata(v: &Value, starts: &BTreeSet<usize>) -> Option<()> {
             if f.as_object()?.len() != 5 {
                 return None;
             }
-        } else if statements.is_some() || f.as_object()?.len() != 4 {
+        } else if statements.is_some() || v["gas"] == true || f.as_object()?.len() != 4 {
             return None;
         }
     }
     Some(())
+}
+
+fn constants(doc: &Value) -> Result<Vec<BigInt>, String> {
+    let Some(field) = doc.get("constant_words") else { return Ok(Vec::new()) };
+    let cells = field.as_array().ok_or("invalid constant_words")?;
+    if doc["gas"] != true || cells.is_empty() {
+        return Err("expected nonempty metered constant_words".into());
+    }
+    let mut tail = Vec::with_capacity(cells.len());
+    for cell in cells {
+        let raw = cell.as_str().ok_or("expected signed decimal constant")?;
+        let n = raw.parse::<BigInt>().map_err(|_| "invalid signed decimal constant")?;
+        if n.to_string() != raw {
+            return Err("noncanonical signed decimal constant".into());
+        }
+        tail.push(n);
+    }
+    Ok(tail)
+}
+
+// A segment call returns to a two-word assertion that derives a pointer
+// from the saved return PC. A zero-cell box can point one past its segment.
+fn segment_pointer(i: &CasmInstr, return_pc: usize, start: usize, end: usize) -> bool {
+    let Body::AssertEq(dst, ResOperand::BinOp(Operation::Add, src, DerefOrImm::Imm(k))) = &i.body
+    else {
+        return false;
+    };
+    i.inc_ap
+        && i.hints.is_empty()
+        && *dst == CellRef::ap(0)
+        && *src == CellRef::ap(-1)
+        && usize::try_from(BigInt::from(return_pc) + k).is_ok_and(|p| start < p && p <= end)
+}
+
+// The assembler has no Sierra declarations. It can check code boundaries,
+// the return opcode and the range of the pointer. The base emitter and
+// independent replay must bind exact segment starts and data to Sierra.
+fn check_targets(
+    code: &[CasmInstr],
+    starts: &BTreeSet<usize>,
+    end: usize,
+    tail: &[BigInt],
+) -> Result<(), String> {
+    let footer = end.checked_add(tail.len()).ok_or("excessive constant segment")?;
+    let ret = CasmInstr::ret().words()?;
+    if !tail.is_empty() && !tail.starts_with(&ret) {
+        return Err("missing constant segment return".into());
+    }
+    for (index, (&pc, i)) in starts.iter().zip(code).enumerate() {
+        let (offset, call) = match &i.body {
+            Body::Call { relative: true, target: DerefOrImm::Imm(k) } => (k, true),
+            Body::Jump { relative: true, target: DerefOrImm::Imm(k) }
+            | Body::Jnz { target: DerefOrImm::Imm(k), .. } => (k, false),
+            Body::Call { .. } if !tail.is_empty() => {
+                return Err("expected direct relative call with constant segments".into());
+            }
+            _ => continue,
+        };
+        let target = usize::try_from(BigInt::from(pc) + offset)
+            .map_err(|_| format!("invalid relative target at pc {pc}"))?;
+        if starts.contains(&target) {
+            continue;
+        }
+        // The runner installs a separate ret at the very end, also used
+        // by local_into_box when there are no constants.
+        if call && !i.inc_ap && i.hints.is_empty() {
+            if target == footer {
+                continue;
+            }
+            if (end..footer).contains(&target)
+                && tail[target - end..].starts_with(&ret)
+                && code
+                    .get(index + 1)
+                    .is_some_and(|next| segment_pointer(next, pc + i.size(), target, footer))
+            {
+                continue;
+            }
+        }
+        return Err(format!("invalid relative target {target} at pc {pc}"));
+    }
+    Ok(())
 }
 
 /// Reassemble a base or transformed o2-casm/v0 document as a normal CASM artifact.
@@ -216,5 +299,8 @@ pub fn assemble_o2(doc: &Value, producer: &str) -> Result<Value, String> {
         return Err("wrong code size".into());
     }
     validate_metadata(doc, &starts).ok_or("invalid o2-casm/v0 header or function layout")?;
+    let tail = constants(doc)?;
+    check_targets(&code, &starts, words.len(), &tail)?;
+    words.extend(tail);
     crate::certificate::artifact(&code, &words, producer)
 }

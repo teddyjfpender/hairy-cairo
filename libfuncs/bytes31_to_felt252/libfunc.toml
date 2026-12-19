@@ -6,9 +6,9 @@ lean_module = "HairyCairoSpec.Refine.Libfuncs.Locals"
 notes = "build_identity: no code, outputs are the inputs (passthroughImpl_sound)."
 
 [upstream]
-version = "2.19.6"
-sierra_source = "cairo-lang-sierra-2.19.6/src/extensions/modules/bytes31.rs"
-casm_source = "cairo-lang-sierra-to-casm-2.19.6/src/invocations/bytes31.rs"
+version = "2.22.0"
+sierra_source = "cairo-lang-sierra-2.22.0/src/extensions/modules/bytes31.rs"
+casm_source = "cairo-lang-sierra-to-casm-2.22.0/src/invocations/bytes31.rs"
 
 [signature]
 # Filled in once hc-sierra type-checks declarations (TODO).

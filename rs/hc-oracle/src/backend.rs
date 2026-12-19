@@ -5,16 +5,18 @@ use std::collections::BTreeMap;
 
 use anyhow::{Context, Result, ensure};
 use cairo_lang_casm::assembler::AssembledCairoProgram;
-use cairo_lang_sierra::program::Program;
+use cairo_lang_sierra::program::{GenericArg, Program};
 use cairo_lang_sierra_to_casm::{
     compiler::{SierraToCasmConfig, compile},
     metadata::{MetadataComputationConfig, calc_metadata},
 };
 use cairo_lang_sierra_type_size::ProgramRegistryInfo;
 use cairo_lang_starknet_classes::{
+    allowed_libfuncs::ListSelector,
     casm_contract_class::{CasmContractClass, ENTRY_POINT_COST},
     contract_class::ContractClass,
 };
+use cairo_lang_utils::ordered_hash_map::OrderedHashMap;
 use num_bigint::BigInt;
 
 /// Compile one serialized Starknet Sierra class with this oracle's pinned wrapper.
@@ -24,6 +26,97 @@ pub fn recompile_class(source: &[u8]) -> Result<String> {
     let extracted = class.extract_sierra_program(false)?;
     let casm = CasmContractClass::from_contract_class(class, extracted, false, usize::MAX)?;
     Ok(serde_json::to_string(&casm)? + "\n")
+}
+
+/// Package edited Sierra statements with the source class's ABI and entry table.
+/// This checks format and lowerability. The caller must separately establish
+/// execution equivalence and account for any change in gas costs.
+pub fn repack_class(source: &[u8], program: &Program) -> Result<Vec<u8>> {
+    let original: ContractClass = serde_json::from_slice(source)?;
+    let old = original.extract_sierra_program(false)?;
+    ensure!(
+        old.program.type_declarations == program.type_declarations
+            && program.libfunc_declarations.starts_with(&old.program.libfunc_declarations)
+            && program.funcs.len() >= old.program.funcs.len(),
+        "changed or removed original Sierra declarations"
+    );
+    let extra = &program.funcs[old.program.funcs.len()..];
+    let declarations = &program.libfunc_declarations[old.program.libfunc_declarations.len()..];
+    ensure!(
+        declarations.len() == extra.len(),
+        "expected one new direct call declaration per helper"
+    );
+    // Existing selectors address only original function indices. Fresh functions
+    // have new IDs, internal entries and exactly the signature of an old body.
+    let mut last = program
+        .funcs
+        .iter()
+        .take(old.program.funcs.len())
+        .map(|f| f.entry_point.0)
+        .max()
+        .unwrap_or_default();
+    for (i, (op, helper)) in declarations.iter().zip(extra).enumerate() {
+        ensure!(
+            helper.id.id == u64::try_from(old.program.funcs.len() + i)?
+                && op.id.id == u64::try_from(old.program.libfunc_declarations.len() + i)?
+                && op.long_id.generic_id.0.as_str() == "function_call"
+                && op.long_id.generic_args == [GenericArg::UserFunc(helper.id.clone())],
+            "invalid internal helper declaration {i}"
+        );
+        ensure!(
+            helper.entry_point.0 > last
+                && helper.entry_point.0 < program.statements.len()
+                && old
+                    .program
+                    .funcs
+                    .iter()
+                    .any(|f| f.signature == helper.signature && f.params == helper.params),
+            "invalid internal helper entry or signature {i}"
+        );
+        last = helper.entry_point.0;
+    }
+    for (index, (before, after)) in old.program.funcs.iter().zip(&program.funcs).enumerate() {
+        ensure!(
+            before.id == after.id
+                && before.signature == after.signature
+                && before.params == after.params,
+            "changed function identity, signature or parameters at index {index}"
+        );
+        ensure!(
+            after.entry_point.0 < program.statements.len(),
+            "invalid function entry at index {index}"
+        );
+    }
+
+    let mut class = ContractClass::new(
+        program,
+        original.entry_points_by_type,
+        original.abi,
+        OrderedHashMap::default(),
+    )?;
+    // A moved statement would invalidate the original debug locations.
+    class.sierra_program_debug_info = None;
+    ensure!(
+        class.contract_class_version == original.contract_class_version,
+        "repacking would change the contract class version"
+    );
+    let decoded = class.extract_sierra_program(false)?;
+    ensure!(
+        decoded.sierra_version == old.sierra_version
+            && decoded.compiler_version == old.compiler_version,
+        "repacking would change the Sierra or compiler version"
+    );
+    // Sierra ID equality ignores debug names. Compare the full serialized
+    // program so that even those differences cannot escape the round trip.
+    ensure!(
+        serde_json::to_vec(&decoded.program)? == serde_json::to_vec(program)?,
+        "repacked class did not round-trip the supplied Sierra program"
+    );
+    decoded.validate_version_compatible(ListSelector::DefaultList)?;
+    let mut bytes = serde_json::to_vec(&class)?;
+    CasmContractClass::from_contract_class(class, decoded, false, usize::MAX)?;
+    bytes.push(b'\n');
+    Ok(bytes)
 }
 
 /// A decoded program and its requested entry charges. An optional class

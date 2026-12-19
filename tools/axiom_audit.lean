@@ -50,6 +50,21 @@ def sourceModules : IO (Std.HashSet String) := do
       | .other => throw (IO.userError s!"unexpected file type {path}")
   return modules
 
+/-- Cross-check all imported project modules, including all per-libfunc proofs.
+The companion source audit also checks the inventory against the filesystem. -/
+def reviewedModules : IO (Std.HashSet String) := do
+  let file ← IO.FS.readFile "../tools/trusted-sources.txt"
+  let mut names : Std.HashSet String := {}
+  for line in file.splitOn "\n" do
+    if line.isEmpty || line.startsWith "#" then continue
+    let folder :: modules := line.splitOn " " | throw (IO.userError "empty module row")
+    let parts := (folder.splitOn "/").drop 1
+    for stem in modules do
+      let key := String.intercalate "." (parts ++ [stem])
+      if names.contains key then throw (IO.userError s!"repeated module {key}")
+      names := names.insert key
+  return names
+
 /-- A printer `deriving Repr` generated (`instReprFoo.repr`, …). -/
 def derivedRepr (n : Name) : Bool :=
   n.components.any fun c => c.toString.startsWith "instRepr"
@@ -58,6 +73,11 @@ run_cmd do
   let env ← getEnv
   let audited := fun (n : Name) => auditedRoots.any (·.isPrefixOf n)
   let sources ← liftIO sourceModules
+  let expected ← liftIO reviewedModules
+  for name in sources do
+    unless expected.contains name do throwError "unreviewed source module {name}"
+  for name in expected do
+    unless sources.contains name do throwError "missing source for reviewed module {name}"
   let mut unseen := sources
   for mod in env.header.moduleNames do
     unless audited mod do continue
@@ -88,4 +108,4 @@ run_cmd do
   unless bad.isEmpty do
     throwError "axiom audit failed:\n{String.intercalate "\n" bad.toList}"
   logInfo m!"axiom audit: {count} theorem(s) and {defs} definition(s), axioms within {allowedAxioms}"
-  logInfo m!"source coverage: all {sources.size} modules loaded, including the checker CLI"
+  logInfo m!"source inventory: {sources.size} modules loaded, including implementation proofs and CLI"

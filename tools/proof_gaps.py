@@ -12,7 +12,10 @@ from hashlib import sha256
 import json
 from pathlib import Path
 
-CONFORMANCE = Path(__file__).resolve().parents[1] / "conformance"
+import sys
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+from release_corpus import OUT as CONFORMANCE, PROFILE  # noqa: E402
 
 
 def describe(source: bytes, expected: str, missing: list[int]) -> dict:
@@ -51,7 +54,8 @@ def describe(source: bytes, expected: str, missing: list[int]) -> dict:
 
 
 def report(conformance: Path = CONFORMANCE, checked: Path | None = None) -> dict:
-    floor = json.loads((conformance / "registry-floor.json").read_bytes())
+    profile = PROFILE if conformance == CONFORMANCE else conformance
+    floor = json.loads((profile / "registry-floor.json").read_bytes())
     files = sorted((conformance / "corpus").glob("*/program.sierra.json"))
     if not floor or set(floor) != {p.parent.name for p in files}:
         raise ValueError("coverage inputs must match every pinned program")

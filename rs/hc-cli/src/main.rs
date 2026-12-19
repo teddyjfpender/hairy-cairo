@@ -7,7 +7,9 @@
 mod bundle;
 mod checked;
 mod compare;
+mod lir;
 mod output;
+mod project;
 mod scratch;
 
 use std::collections::BTreeMap;
@@ -30,6 +32,8 @@ struct Cli {
 
 #[derive(Debug, Subcommand)]
 enum Command {
+    /// Build native artifacts for an offline Scarb workspace.
+    Build(project::Options),
     /// Compile Sierra text or versioned JSON to the CASM artifact (`casm.json`), optionally writing the
     /// `hc-cert/sierra-casm/v1` certificate (canonical JSON).
     #[command(visible_alias = "compile-sierra")]
@@ -57,16 +61,14 @@ enum Command {
         /// agree on Sierra after renumbering declarations, then emits native output.
         #[arg(long, value_enum, default_value_t = Frontend::Native)]
         frontend: Frontend,
-        /// Also write textual Sierra.
-        #[arg(long)]
-        text: Option<PathBuf>,
-        /// Also generate CASM.
-        #[arg(long)]
-        casm: Option<PathBuf>,
+        #[command(flatten)]
+        source_options: SourceOptions,
         #[command(flatten)]
         options: Backend,
     },
-    /// Build unmetered CASM with replayable evidence for every rewrite.
+    /// Remove redundant Sierra jumps, with a new cost schedule and explicit replay.
+    OptimizeSierra(bundle::traces::Options),
+    /// Build off-chain CASM with replayable evidence for every rewrite.
     Optimize {
         /// Cairo file, project, or versioned Sierra JSON with --sierra.
         source: PathBuf,
@@ -109,6 +111,21 @@ enum Frontend {
     Native,
     Upstream,
     Compare,
+}
+
+#[derive(Debug, clap::Args)]
+struct SourceOptions {
+    /// Also write textual Sierra.
+    #[arg(long)]
+    text: Option<PathBuf>,
+    /// Also generate CASM.
+    #[arg(long)]
+    casm: Option<PathBuf>,
+    /// Bind a function-entry cost map to this exact Sierra lowering.
+    #[arg(long, requires = "casm", conflicts_with = "no_gas")]
+    entry_costs: Option<PathBuf>,
+    #[command(flatten)]
+    lir: lir::Options,
 }
 
 #[derive(Debug, clap::Args)]
@@ -218,13 +235,25 @@ fn frontend_bytes(
     mode: Frontend,
     gas: bool,
     target: CairoTarget,
+    capture: Option<&lir::Capture<'_>>,
+) -> Result<FrontInput, Failure> {
+    frontend_with_metadata(source, mode, gas, target, capture, None)
+}
+
+fn frontend_with_metadata(
+    source: &Path,
+    mode: Frontend,
+    gas: bool,
+    target: CairoTarget,
+    capture: Option<&lir::Capture<'_>>,
+    metadata: Option<&Path>,
 ) -> Result<FrontInput, Failure> {
     let (var, command, subcommand) = match mode {
         Frontend::Native => ("HC_HS", "hc-hs", "compile-cairo"),
         Frontend::Upstream => ("HC_ORACLE", "hc-oracle", "compile"),
         Frontend::Compare => {
-            let mut native = frontend_bytes(source, Frontend::Native, gas, target)?;
-            let upstream = frontend_bytes(source, Frontend::Upstream, gas, target)?;
+            let mut native = frontend_bytes(source, Frontend::Native, gas, target, capture)?;
+            let upstream = frontend_bytes(source, Frontend::Upstream, gas, target, None)?;
             compare::require_match(&native.bytes, &upstream.bytes).with_context(|| {
                 format!("OBL-FRONTEND: native and Cairo {target} Sierra comparison failed")
             })?;
@@ -254,6 +283,12 @@ fn frontend_bytes(
         .args(["-o", "-"]);
     if matches!(mode, Frontend::Native) {
         proc.arg("--with-sources").args(["--target-cairo", target.version()]);
+        if let Some(path) = metadata {
+            proc.env("HC_SCARB_METADATA", path);
+        }
+        if let Some(capture) = capture {
+            capture.request(&mut proc);
+        }
     }
     if !gas {
         proc.arg("--no-gas");
@@ -284,11 +319,12 @@ fn compile_cairo(
     source: &Path,
     out: &Path,
     frontend: Frontend,
-    text: Option<&Path>,
-    casm: Option<&Path>,
+    source_options: &SourceOptions,
     options: &Backend,
 ) -> Result<(), Failure> {
     options.policy.validate(options)?;
+    let text = source_options.text.as_deref();
+    let casm = source_options.casm.as_deref();
     let cert = options.cert_v1.as_deref();
     let meta = options.gas_meta.as_deref();
     let ir = options.o2_ir.as_deref();
@@ -305,8 +341,10 @@ fn compile_cairo(
         .into());
     }
     let target = options.target_cairo.unwrap_or(CairoTarget::DEFAULT);
+    let capture = source_options.lir.capture(frontend, options)?;
     let FrontInput { bytes, mut sources } =
-        frontend_bytes(source, frontend, !options.no_gas, target)?;
+        frontend_bytes(source, frontend, !options.no_gas, target, capture.as_ref())?;
+    sources.extend(source_options.entry_costs.iter().cloned());
     options.policy.protect(&mut sources);
     if matches!(frontend, Frontend::Upstream) && options.policy.require_complete {
         let oracle = oracle(target);
@@ -317,9 +355,19 @@ fn compile_cairo(
     let program = hc_sierra::parse_json(&bytes).map_err(|e| anyhow!("{e}"))?;
     program_target(&program, Some(target))?;
     let mut files = match casm {
-        Some(dst) => compile(&bytes, &program, dst, options, ClaimsArg::Registry, None)?,
+        Some(dst) => compile(
+            &bytes,
+            &program,
+            dst,
+            options,
+            ClaimsArg::Registry,
+            source_options.entry_costs.as_deref(),
+        )?,
         None => Vec::new(),
     };
+    if let Some(capture) = capture {
+        files.extend(capture.collect(&bytes, &program, target, !options.no_gas)?);
+    }
     if let Some(path) = text {
         files.push((path.to_owned(), hc_sierra::render(&program).into_bytes()));
     }
@@ -449,6 +497,7 @@ fn compile(
 
 fn run(command: Command) -> Result<(), Failure> {
     match command {
+        Command::Build(options) => project::run(&options)?,
         Command::Compile { sierra, out, entry_costs, options } => {
             options.policy.validate(&options)?;
             let bytes =
@@ -472,9 +521,10 @@ fn run(command: Command) -> Result<(), Failure> {
             options.policy.protect(&mut sources);
             options.policy.publish(&sources, files, None)?;
         }
-        Command::CompileCairo { source, out, frontend, text, casm, options } => {
-            compile_cairo(&source, &out, frontend, text.as_deref(), casm.as_deref(), &options)?;
+        Command::CompileCairo { source, out, frontend, source_options, options } => {
+            compile_cairo(&source, &out, frontend, &source_options, &options)?;
         }
+        Command::OptimizeSierra(options) => bundle::traces::run(&options)?,
         Command::Optimize { source, out, options } => bundle::run(&source, &out, &options, false)?,
         Command::Verify { bundle, against, options } => {
             bundle::run(&against, &bundle, &options, true)?;

@@ -25,7 +25,7 @@ pub(super) fn encode(v: &Value) -> Result<Vec<u8>> {
     Ok(bytes)
 }
 
-pub(super) struct Store {
+pub(crate) struct Store {
     scratch: Scratch,
     // A snapshot avoids checking a different set of bytes from the ones hashed.
     supplied: Option<BTreeMap<String, Vec<u8>>>,
@@ -33,7 +33,7 @@ pub(super) struct Store {
 }
 
 impl Store {
-    pub(super) fn open(bundle: &Path, verify: bool) -> Result<Self> {
+    pub(crate) fn open(bundle: &Path, verify: bool) -> Result<Self> {
         let (parent, supplied) = if verify {
             ensure!(bundle.symlink_metadata()?.is_dir(), "expected a bundle directory");
             let mut files = BTreeMap::new();
@@ -71,11 +71,11 @@ impl Store {
         self.files.get(name).map(Vec::as_slice).with_context(|| format!("missing {name}"))
     }
 
-    pub(super) fn path(&self, name: &str) -> PathBuf {
+    pub(crate) fn path(&self, name: &str) -> PathBuf {
         self.scratch.path(name)
     }
 
-    pub(super) fn put(&mut self, name: &str, bytes: Vec<u8>) -> Result<()> {
+    pub(crate) fn put(&mut self, name: &str, bytes: Vec<u8>) -> Result<()> {
         if let Some(input) = &self.supplied {
             ensure!(input.get(name) == Some(&bytes), "missing or different {name}");
         }
@@ -85,7 +85,7 @@ impl Store {
         Ok(())
     }
 
-    pub(super) fn json(&mut self, name: &str, v: &Value) -> Result<()> {
+    pub(crate) fn json(&mut self, name: &str, v: &Value) -> Result<()> {
         self.put(name, encode(v)?)
     }
 
@@ -94,11 +94,11 @@ impl Store {
         self.files.retain(|name, _| !name.starts_with(&prefix));
     }
 
-    pub(super) fn hashes(&self) -> BTreeMap<&str, String> {
+    pub(crate) fn hashes(&self) -> BTreeMap<&str, String> {
         self.files.iter().map(|(name, b)| (name.as_str(), hc_core::sha256_hex(b))).collect()
     }
 
-    pub(super) fn finish(self, dir: &Path) -> Result<()> {
+    pub(crate) fn finish(self, dir: &Path) -> Result<()> {
         if let Some(input) = &self.supplied {
             ensure!(input.keys().eq(self.files.keys()), "unexpected files in bundle");
         } else {

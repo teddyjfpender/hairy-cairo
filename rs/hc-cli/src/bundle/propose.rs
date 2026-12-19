@@ -39,7 +39,7 @@ pub(super) fn o1(store: &Store) -> Result<Option<Vec<u8>>> {
             .arg(&path)
             .arg("--cert")
             .arg(store.path("o1.trace"))
-            .args(["--loop", "stores", "--range", "off"]);
+            .args(["--loop", "stores", "--range", "off", "--no-gas"]);
         let Some(status) = run(cmd)? else { return Ok(None) };
         if !status["loops"]
             .as_array()
@@ -59,6 +59,7 @@ pub(super) fn casm(
     sierra: &str,
     old: &str,
     stage: &str,
+    metered: bool,
 ) -> Result<Option<(Value, Value)>> {
     let (doc, proof) = if store.verifying() {
         let Some(ir) = store.supplied(&format!("{stage}.ir.json")) else { return Ok(None) };
@@ -83,6 +84,9 @@ pub(super) fn casm(
             .arg(&cert)
             .arg("--checker")
             .arg(tool("HC_CHECK", "hc-check"));
+        if metered {
+            cmd.arg("--preserve-gas");
+        }
         if stage == "o2" {
             cmd.arg("--sierra").arg(store.path(sierra));
         }

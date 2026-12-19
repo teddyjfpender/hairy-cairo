@@ -7,9 +7,9 @@ proof_scope = "external_air"
 notes = "builtinImpl_sound proves the six-cell record and pointer advance. The permutation is conditional on the external builtin segment contract."
 
 [upstream]
-version = "2.19.6"
-sierra_source = "cairo-lang-sierra-2.19.6/src/extensions/modules/poseidon.rs"
-casm_source = "cairo-lang-sierra-to-casm-2.19.6/src/invocations/poseidon.rs"
+version = "2.22.0"
+sierra_source = "cairo-lang-sierra-2.22.0/src/extensions/modules/poseidon.rs"
+casm_source = "cairo-lang-sierra-to-casm-2.22.0/src/invocations/poseidon.rs"
 
 [signature]
 # Filled in once hc-sierra type-checks declarations (TODO).

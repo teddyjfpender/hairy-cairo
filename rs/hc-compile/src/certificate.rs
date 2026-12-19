@@ -20,8 +20,8 @@ use crate::registry::Registry;
 /// Format tag.
 pub const FORMAT: &str = "hc-cert/sierra-casm/v1";
 
-/// Historical default when no compiler profile is specified.
-pub const UPSTREAM: &str = CairoTarget::V2_19_6.upstream();
+/// Default when no compiler profile is specified.
+pub const UPSTREAM: &str = CairoTarget::DEFAULT.upstream();
 
 fn uses_extensions(prog: &SierraProgram) -> bool {
     prog.libfuncs.iter().any(|d| d.long.generic == "enum_match_v2")
@@ -894,7 +894,18 @@ pub fn v1_for(
                 })
                 .collect()
         };
-        let hints: Vec<Value> = match lemma(name) {
+        let proof = if name == "u128_mul_guarantee_verify"
+            && si.branches.first().is_some_and(|b| b.ap_change == ApChange::Known(10))
+        {
+            Some("HairyCairoSpec.Refine.compactVerifyMulImpl_sound")
+        } else if name == "bounded_div_rem"
+            && si.branches.first().is_some_and(|b| b.ap_change == ApChange::Known(4))
+        {
+            Some("HairyCairoSpec.Refine.constantDivImpl_sound")
+        } else {
+            lemma(name)
+        };
+        let hints: Vec<Value> = match proof {
             None => Vec::new(),
             Some(lemma) => hc_core::claims::hint_addresses(&hinted, si.start, si.end)
                 .iter()

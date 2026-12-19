@@ -1,0 +1,268 @@
+//! Gas-repriced Sierra control flow. This path never enters a gas-preserving
+//! bundle. A changed class requires a new cost table and new lowering proof.
+use std::collections::{BTreeMap, BTreeSet};
+use std::fs;
+use std::path::PathBuf;
+
+use anyhow::{Context, Result, ensure};
+use hc_sierra::{BranchTarget, SierraProgram, Statement};
+use serde_json::{Value, json};
+
+use super::{branches, check, hash_cse, inline, narrow, share, store::Store, tail};
+
+type Transform = fn(&Value, &inline::Costs) -> Result<inline::Product>;
+
+#[expect(
+    clippy::struct_excessive_bools,
+    reason = "Each independent rewrite has a separate CLI switch"
+)]
+#[derive(Debug, clap::Args)]
+pub(crate) struct Options {
+    /// Trusted versioned Sierra JSON. Debug annotations keyed by statement are unsupported.
+    source: PathBuf,
+    /// A fresh directory, or a previously generated one with --verify.
+    #[arg(short = 'o')]
+    out: PathBuf,
+    /// Accept recomputed charges and possible changes in withdrawal thresholds.
+    #[arg(long, required = true)]
+    reprice_gas: bool,
+    /// Preserve each fixed entry price while renumbering its statement.
+    #[arg(long)]
+    entry_costs: Option<PathBuf>,
+    /// Reuse a checked computation of a storage address, including its Pedersen hash.
+    #[arg(long)]
+    reuse_addresses: bool,
+    /// Append verified two-limb multiplication helpers when call-site facts suffice.
+    /// May increase code size and change gas, AP and range-check use.
+    #[arg(long)]
+    specialize_products: bool,
+    /// Materialize one copy of a repeated typed divisor per straight-line region.
+    #[arg(long)]
+    share_stores: bool,
+    /// Keep large invariant arguments in place through paid tail recursion.
+    #[arg(long)]
+    tail_loops: bool,
+    /// Inline eligible single-use, straight-line callees. May increase bytecode size.
+    #[arg(long)]
+    inline: bool,
+    /// Inline eligible single-use callees with multiple exits. May increase bytecode size.
+    #[arg(long)]
+    inline_branches: bool,
+    /// Reject an unchanged candidate.
+    #[arg(long)]
+    require_rewrite: bool,
+    /// Replay the structural certificate and both lowerings without publishing.
+    #[arg(long)]
+    verify: bool,
+}
+
+fn falls(s: &Statement) -> bool {
+    matches!(s, Statement::Invoke(inv) if inv.branches.iter().any(|b| b.target == BranchTarget::Fallthrough))
+}
+
+/// Assign every old statement either a new position or a checked omission.
+/// Each run ends immediately before an instruction with no preceding
+/// fallthrough. Joining two runs never duplicates an operation.
+fn trace_order(p: &SierraProgram) -> Result<Vec<usize>> {
+    let mut functions = p.functions.iter().map(|f| f.entry).collect::<Vec<_>>();
+    functions.push(p.statements.len());
+    ensure!(
+        functions.first() == Some(&0) && functions.windows(2).all(|a| a[0] < a[1]),
+        "expected sorted, non-overlapping function entries"
+    );
+    let mut incoming = vec![false; p.statements.len()];
+    for statement in &p.statements {
+        if let Statement::Invoke(call) = statement {
+            for b in &call.branches {
+                if let BranchTarget::Statement(q) = b.target {
+                    *incoming.get_mut(q).context("branch outside program")? = true;
+                }
+            }
+        }
+    }
+    let mut jumps = BTreeSet::new();
+    for d in &p.libfuncs {
+        let name = d.long.generic.as_str();
+        ensure!(
+            !name.contains("gas")
+                || matches!(name, "withdraw_gas" | "withdraw_gas_all" | "redeposit_gas"),
+            "explicit gas observation or unsupported gas operation {name}"
+        );
+        if name == "jump" && d.long.args.is_empty() {
+            jumps.insert(d.id);
+        }
+    }
+
+    let mut order = Vec::with_capacity(p.statements.len());
+    let mut ends = vec![None; p.statements.len()];
+    for f in functions.windows(2) {
+        let (entry, end) = (f[0], f[1]);
+        let mut start = entry;
+        for i in entry..end {
+            if !falls(&p.statements[i]) {
+                ends[start] = Some(i);
+                start = i + 1;
+            }
+        }
+        ensure!(start == end, "fallthrough across function boundary");
+        for root in entry..end {
+            let mut head = root;
+            while let Some(last) = ends[head].take() {
+                order.extend(head..last);
+                if head < last
+                    && !incoming[last]
+                    && let Statement::Invoke(inv) = &p.statements[last]
+                    && jumps.contains(&inv.libfunc)
+                    && inv.args.is_empty()
+                    && let [branch] = inv.branches.as_slice()
+                    && branch.results.is_empty()
+                    && let BranchTarget::Statement(target) = branch.target
+                    && entry < target
+                    && target < end
+                    && ends[target].is_some()
+                {
+                    head = target;
+                } else {
+                    order.push(last);
+                    break;
+                }
+            }
+        }
+    }
+    Ok(order)
+}
+
+pub(super) fn rewrite(
+    input: &[u8],
+    old: &SierraProgram,
+    order: &[usize],
+    entries: &BTreeMap<usize, i64>,
+) -> Result<(Value, BTreeMap<usize, i64>)> {
+    let mut image = vec![None; old.statements.len()];
+    for (new, &i) in order.iter().enumerate() {
+        image[i] = Some(new);
+    }
+    let locate = |i: usize| image.get(i).copied().flatten().context("missing Sierra destination");
+    let mut doc: Value = serde_json::from_slice(input)?;
+    let rows = doc["statements"].as_array_mut().context("missing statements")?;
+    let mut new_rows = Vec::with_capacity(order.len());
+    for &i in order {
+        let mut row = rows[i].take();
+        if let Statement::Invoke(call) = &old.statements[i] {
+            for (j, b) in call.branches.iter().enumerate() {
+                if let BranchTarget::Statement(q) = b.target {
+                    row["Invocation"]["branches"][j]["target"]["Statement"] = json!(locate(q)?);
+                }
+            }
+        }
+        new_rows.push(row);
+    }
+    *rows = new_rows;
+    for (i, f) in old.functions.iter().enumerate() {
+        doc["funcs"][i]["entry_point"] = json!(locate(f.entry)?);
+    }
+    let relocated = entries
+        .iter()
+        .map(|(&i, &price)| Ok((locate(i)?, price)))
+        .collect::<Result<BTreeMap<_, _>>>()?;
+    Ok((doc, relocated))
+}
+
+pub(crate) fn run(options: &Options) -> Result<()> {
+    ensure!(options.reprice_gas, "requires explicit gas repricing");
+    let mut store = Store::open(&options.out, options.verify)?;
+    let src = fs::read(&options.source)?;
+    let old = hc_sierra::parse_json(&src)?;
+    let entries = options
+        .entry_costs
+        .as_ref()
+        .map(|f| hc_core::entry::parse(&fs::read_to_string(f)?).map_err(anyhow::Error::msg))
+        .transpose()?
+        .unwrap_or_default();
+    let base = hc_compile::compile_with_entry_costs(&old, &entries)?;
+    let mut current: Value = serde_json::from_slice(&src)?;
+    store.put("base.sierra.json", src)?;
+    store.json("base.entries.json", &json!(entries))?;
+    let mut before = String::from("base.sierra.json");
+    let mut prices = entries;
+    let mut edits = BTreeMap::new();
+    let stages: [(bool, &str, Transform); 6] = [
+        (options.specialize_products, "narrow", narrow::apply),
+        (options.reuse_addresses, "hash", hash_cse::apply),
+        (options.share_stores, "share", share::apply),
+        (options.tail_loops, "tail", tail::apply),
+        (options.inline, "inline", inline::apply),
+        (options.inline_branches, "branches", branches::apply),
+    ];
+    for (enabled, stage, apply) in stages {
+        if !enabled {
+            continue;
+        }
+        let (doc, updated, cert) = apply(&current, &prices)?;
+        let n = cert["sites"].as_array().context("missing sites")?.len();
+        if n == 0 {
+            ensure!(doc == current && prices == updated, "uncertified program change");
+            continue;
+        }
+        let (after, proof) = (format!("{stage}.sierra.json"), format!("{stage}.cert.json"));
+        store.json(&after, &doc)?;
+        store.json(&proof, &cert)?;
+        check(
+            &store,
+            &format!("sierra-{stage}"),
+            &[&before, &after, &proof],
+            &format!("sierra-{stage}, "),
+        )?;
+        before = after;
+        current = doc;
+        prices = updated;
+        edits.insert(stage, n);
+    }
+    let input = store.bytes(&before)?;
+    let p = hc_sierra::parse_json(input)?;
+    let order = trace_order(&p)?;
+    let (out, moved) = rewrite(input, &p, &order, &prices)?;
+    store.json("program.sierra.json", &out)?;
+    store.json("program.entries.json", &json!(moved))?;
+    store.json("traces.cert.json", &json!({"format":"hc-cert/sierra-traces/v1","order":order}))?;
+    check(
+        &store,
+        "sierra-traces",
+        &[&before, "program.sierra.json", "traces.cert.json"],
+        "sierra-traces, ",
+    )?;
+    let optimized = hc_sierra::parse_json(store.bytes("program.sierra.json")?)?;
+    let compiled = hc_compile::compile_with_entry_costs(&optimized, &moved)?;
+    let removed = p.statements.len() - order.len();
+    if removed > 0 {
+        edits.insert("traces", removed);
+    }
+    ensure!(!options.require_rewrite || !edits.is_empty(), "no supported Sierra rewrite");
+    ensure!(
+        options.inline
+            || options.inline_branches
+            || options.tail_loops
+            || options.specialize_products
+            || compiled.bytecode.len() <= base.bytecode.len(),
+        "unexpected bytecode growth"
+    );
+    let mut report = json!({
+        "format":"hc-sierra-traces/v1", "gas":"repriced",
+        "removed_jumps":removed, "rewrites":edits,
+        "specialize_products":options.specialize_products,
+        "reuse_addresses":options.reuse_addresses, "inline":options.inline, "inline_branches":options.inline_branches,
+        "statements":[old.statements.len(), order.len()],
+        "words":[base.bytecode.len(),compiled.bytecode.len()],
+        "sha256":store.hashes()
+    });
+    if options.tail_loops {
+        report["tail_loops"] = json!(true);
+    }
+    if options.share_stores {
+        report["share_stores"] = json!(true);
+    }
+    store.json("manifest.json", &report)?;
+    store.finish(&options.out)?;
+    println!("{report}");
+    Ok(())
+}

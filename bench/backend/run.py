@@ -13,16 +13,23 @@ from pathlib import Path
 import re
 from statistics import median
 import subprocess
+import sys
 import tempfile
 
 ROOT = Path(__file__).resolve().parents[2]
+sys.path.insert(0, str(ROOT / "tools"))
+from _common import LEGACY_VERSION, UPSTREAM_VERSION  # noqa: E402
+from release_corpus import CORPUS, HISTORICAL  # noqa: E402
+
 BIN = ROOT / "rs/target/release"
 KEYS = ("sierra_sha256", "entry_statements", "field_sha256", "statements", "words", "hint_pcs")
 
 
-def validate(rows, rounds=None, pins=None, expected=None):
+def validate(rows, rounds=None, pins=None, expected=None, target=None):
     if not rows:
         raise ValueError("empty benchmark")
+    if target is not None and any(row["cairo"] != target for row in rows):
+        raise ValueError("unexpected oracle version")
     cases = {row["name"]: row for row in rows}
     if len(rows) != len(cases):
         raise ValueError("duplicate input name")
@@ -83,12 +90,13 @@ def summarize(rows, verbose=False):
                 print(f"{name}  {base:.4f}  {trial:.4f}  {rate:.4f}  {won}/{n}")
 
 
-def upstream_fixtures():
+def upstream_fixtures(version):
     """Use the exact crates.io artifact already selected by the lock file."""
+    workspace = ROOT / "rs" if version == UPSTREAM_VERSION else ROOT / "rs/oracle-219"
     data = subprocess.check_output(["cargo", "metadata", "--locked", "--offline",
-                                    "--format-version", "1"], cwd=ROOT / "rs")
+                                    "--format-version", "1"], cwd=workspace)
     [manifest] = [p["manifest_path"] for p in json.loads(data)["packages"]
-                  if p["name"] == "cairo-lang-starknet"]
+                  if p["name"] == "cairo-lang-starknet" and p["version"] == version]
     return Path(manifest).parent / "test_data"
 
 
@@ -121,7 +129,7 @@ def measure(args, tmp):
             subprocess.run([args.oracle, "compile", source, "-o", file], check=True)
             inputs[name] = file
     else:
-        home = args.corpus or ROOT / "conformance/corpus"
+        home = args.corpus or (CORPUS if args.target_cairo == UPSTREAM_VERSION else HISTORICAL)
         for file in sorted(home.glob("*/program.sierra.json")):
             inputs[file.parent.name] = file
     if not inputs:
@@ -130,7 +138,7 @@ def measure(args, tmp):
                 for key, path in inputs.items()}
     data = subprocess.run([*command, *inputs.values()], check=True, stdout=subprocess.PIPE).stdout
     rows = [json.loads(line) for line in data.splitlines()]
-    validate(rows, args.rounds, args.pins, expected)
+    validate(rows, args.rounds, args.pins, expected, args.target_cairo)
     if args.out:
         args.out.parent.mkdir(parents=True, exist_ok=True)
         with args.out.open("xb") as output:
@@ -141,23 +149,38 @@ def measure(args, tmp):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     group = parser.add_mutually_exclusive_group()
-    group.add_argument("--corpus", type=Path, help="root of */program.sierra.json programs (default: conformance/corpus)")
+    group.add_argument("--corpus", type=Path, help="root of */program.sierra.json programs (defaults to the selected release corpus)")
     group.add_argument("--workloads", type=Path, help="root of */program.cairo workloads to compile before timing")
     group.add_argument("--classes", type=Path, help="Scarb output containing Sierra classes and compiled artifacts")
     group.add_argument("--upstream-fixtures", action="store_true", help="pinned Starknet class pairs from Cargo")
     group.add_argument("--read", type=Path, help="recompute statistics from a previous JSONL run")
     parser.add_argument("--pins", type=Path, help="require the full pinned inventory and matching artifact digests")
-    parser.add_argument("--binary", type=Path, default=BIN / "hc-backend-bench")
-    parser.add_argument("--oracle", type=Path, default=BIN / "hc-oracle")
-    parser.add_argument("--rounds", type=int, default=20)
+    parser.add_argument("--target-cairo", choices=[UPSTREAM_VERSION, LEGACY_VERSION],
+                        help="select compiler, corpus and built-in class pins")
+    parser.add_argument("--binary", type=Path)
+    parser.add_argument("--oracle", type=Path)
+    parser.add_argument("--rounds", type=int, help="pairs per case (default 20 for live runs)")
     parser.add_argument("--export-dir", type=Path, help="new directory for Sierra, entry maps and class references")
     parser.add_argument("--out", type=Path, help="new file for paired timings and digests")
     parser.add_argument("--verbose", action="store_true")
     args = parser.parse_args()
+    if args.rounds is not None and not 1 <= args.rounds <= 10000:
+        parser.error("--rounds must be between 1 and 10000")
+    if not args.read:
+        args.rounds = args.rounds or 20
+        args.target_cairo = args.target_cairo or UPSTREAM_VERSION
+        legacy = args.target_cairo == LEGACY_VERSION
+        folder = ROOT / "rs/oracle-219/target/release" if legacy else BIN
+        suffix = "-219" if legacy else ""
+        args.binary = args.binary or folder / ("hc-backend-bench" + suffix)
+        args.oracle = args.oracle or folder / ("hc-oracle" + suffix)
     if args.upstream_fixtures:
         if args.pins:
             parser.error("--upstream-fixtures includes its own pins")
-        args.pins = Path(__file__).with_name("starknet.json")
+        folder = Path(__file__).resolve().parent
+        if args.target_cairo != LEGACY_VERSION:
+            folder = folder / "profiles" / args.target_cairo
+        args.pins = folder / "starknet.json"
     if args.export_dir and not (args.classes or args.upstream_fixtures):
         parser.error("--export-dir requires --classes or --upstream-fixtures")
     if args.read and args.out:
@@ -168,10 +191,10 @@ def main():
             if not isinstance(args.pins, dict):
                 raise ValueError("expected a benchmark pin object")
         if args.upstream_fixtures:
-            args.classes = upstream_fixtures()
+            args.classes = upstream_fixtures(args.target_cairo)
         if args.read:
             rows = [json.loads(line) for line in args.read.read_bytes().splitlines()]
-            validate(rows, pins=args.pins)
+            validate(rows, args.rounds, args.pins, target=args.target_cairo)
         else:
             if args.out and args.out.exists():
                 raise ValueError("choose a new path for --out")

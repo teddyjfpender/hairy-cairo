@@ -109,7 +109,7 @@ pub fn libfunc_ap_changes(
         Kind::UintDivmod(UintWidth::U128) => vec![Known(7)],
         Kind::UintDivmod(_) => vec![Known(5)],
         Kind::U128GuaranteeMul => vec![Known(2)],
-        Kind::U128MulGuaranteeVerify => vec![Known(15)],
+        Kind::U128MulGuaranteeVerify => vec![Known(if reg.compact_products { 10 } else { 15 })],
         Kind::FeltDowncast(to) => {
             let success =
                 1 + usize::from(!to.lower.is_zero()) + usize::from(to.upper != u128_bound());
@@ -145,7 +145,9 @@ pub fn libfunc_ap_changes(
             known(&[k, k])
         }
         Kind::BoundedIntDivRem(lhs, rhs) => match div_rem_algorithm(lhs, rhs) {
-            Some(DivRemAlgorithm::KnownSmallRhs) => vec![Known(5)],
+            Some(DivRemAlgorithm::KnownSmallRhs) => {
+                vec![Known(if reg.compact_divisions && rhs.positive_singleton() { 4 } else { 5 })]
+            }
             Some(DivRemAlgorithm::KnownSmallQuotient(_)) => vec![Known(6)],
             Some(DivRemAlgorithm::KnownSmallLhs(_)) => vec![Known(7)],
             None => return Err("bounded_int_div_rem without an algorithm".into()),
@@ -354,6 +356,18 @@ pub(crate) fn metadata_with_costs(
     let ap_var = |i: usize| values.get(&i).copied().unwrap_or(0);
     let post = graph.post(prog, &ap_var, &pre, costs)?;
     Ok(Metadata { variable_values: values, function_ap_change: functions, gas: pre.combine(&post) })
+}
+
+/// Recompute only the AP layout. Every observable gas amount, including the
+/// original charge for branch alignment, stays bound to the reference table.
+pub(crate) fn relayout(
+    prog: &SierraProgram,
+    reg: &Registry,
+    md: &mut Metadata,
+) -> Result<(), String> {
+    let pre = GasGraph::new(prog, reg)?.pre(prog)?;
+    (md.variable_values, md.function_ap_change) = compute_ap_changes(prog, reg, &pre)?;
+    Ok(())
 }
 
 /// Unmetered metadata as in `calc_metadata_ap_change_only` (metadata.rs).

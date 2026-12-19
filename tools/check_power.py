@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 from concurrent.futures import ThreadPoolExecutor
+import os
 from copy import deepcopy
 import json
 from pathlib import Path
@@ -462,7 +463,7 @@ def main():
         sys.exit("check_power.py ORACLE O2_RUN CHECK OPT O2 POWER UNROLL")
     bins = [Path(s).resolve() for s in sys.argv[1:]]
     names = [*HOLDOUTS, "fib", "felt_loop", "pedersen_chain", "poseidon_chain"]
-    with tempfile.TemporaryDirectory(prefix="hc-power-") as tmp, ThreadPoolExecutor(4) as pool:
+    with tempfile.TemporaryDirectory(prefix="hc-power-") as tmp, ThreadPoolExecutor(int(os.getenv("HC_CHECK_JOBS", "4"))) as pool:
         counts = [sum(xs) for xs in zip(*pool.map(lambda name: evaluate(bins, Path(tmp), name), names))]
         check_layout(bins[2], Path(tmp))
         print(f"power: {counts[0]} differential VM runs, {counts[1]} full-width checks, "

@@ -94,6 +94,34 @@ construction (a CASM word that is no longer upstream's instance, or a certificat
 contradicts upstream's own lowering data); confirming the CASM mutants by D-EXEC divergence is
 TODO(M3). `hc-conform forgeries` also derives F-ENCODE mutants from the genuine M0 envelopes.
 
+### Metered replay and input boundaries
+
+The table above records the historical M1 scope. `make conform` also runs
+[registry replay](../../tools/check_registry_forgeries.py) and the
+[certificate schema suite](../../tools/check_cert_schema.py). The JSON
+reports under `build/conform` are `registry-forgeries.json` and
+`cert-schema.json`. Each lists the mutations actually attempted and the
+expected diagnostic. A mismatched reason, unexpected exit code, missing
+control or missing planned mutation fails the run.
+
+* For each pinned profile the replay obtains fresh registry certificates,
+  verifier metadata and local costs for every program. Both ordinary and
+  complete checking must accept the untouched input before any edit.
+  Case counts distinguish applicability, execution and rejection per class,
+  target and checker mode. Local frame movement is split out as F-FRAME.
+* Of the 45 historical Cairo 2.19.6 F-GAS edits, seven move the price-table
+  pointer. Replay checks those exact words as F-RELOC and changes the
+  corresponding withdrawal amounts separately. Every withdrawal is exercised.
+  Every refund and remaining-gas query is checked against unchanged local costs.
+  F-COST checks the wallet and supplied prices. A measured instruction cost
+  or a proved per-branch resource bound is a separate obligation.
+* The two unpriced, partial historical observations are retained separately.
+  Neither earns rejection credit. The generated M0 cases, other historical
+  recipes and optimization certificates have their own harnesses. Their
+  inventory entries do not contribute to the metered score.
+* Schema and input diagnostics have their own controls. A parse failure
+  cannot stand in for a failed semantic obligation. See [§4.2.2](04-certificates.md#422-registry-mode).
+
 ## 9.4 CI policy
 
 - Every forgery is run on every change to `spec/`, `checker/`, `libfuncs/` or a producer.

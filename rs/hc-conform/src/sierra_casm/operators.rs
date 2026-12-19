@@ -758,7 +758,11 @@ mod tests {
     use crate::sierra_casm::{Triple, edits, view};
 
     fn corpus() -> PathBuf {
-        Path::new(env!("CARGO_MANIFEST_DIR")).join("../../conformance/corpus")
+        Path::new(env!("CARGO_MANIFEST_DIR"))
+            .ancestors()
+            .find(|dir| dir.ends_with("rs"))
+            .expect("workspace under rs")
+            .join("../conformance/corpus")
     }
 
     /// Every operator finds a site on a straight-line and on a looping case, and every site

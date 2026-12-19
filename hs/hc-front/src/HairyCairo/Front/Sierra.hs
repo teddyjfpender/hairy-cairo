@@ -1,7 +1,9 @@
 -- | Generate a version-1 Sierra program directly from linear SSA. Concrete
 -- types are interned by long id after their dependencies. The last check
 -- independently specialises every invocation with hc-sierra's registry.
-module HairyCairo.Front.Sierra (generate, referenceInfo) where
+module HairyCairo.Front.Sierra
+  ( generate, generateRecorded, publishedName, Emission (..), FunctionLayout (..), referenceInfo, signatureInfo
+  ) where
 
 import Control.Monad (foldM, forM, forM_, unless, when)
 import Control.Monad.State.Strict (StateT, gets, modify', runStateT)
@@ -13,13 +15,14 @@ import Data.Sequence qualified as Seq
 import Data.Set (Set)
 import Data.Set qualified as Set
 import Data.Text qualified as T
-import HairyCairo.Front.Core (ConstValue (..), GenericArgC (..), QualName, Ty (..), TypeDecl)
+import HairyCairo.Front.Core (ConstValue (..), GenericArgC (..), QualName (..), Ty (..), TypeDecl)
 import HairyCairo.Front.Diagnostic
 import HairyCairo.Front.Lower.IR
 import HairyCairo.Front.Types
 import HairyCairo.Sierra.Assembly (userTypeId)
 import HairyCairo.Sierra.Program qualified as S
 import HairyCairo.Sierra.Registry qualified as R
+import HairyCairo.Sierra.Target (CairoTarget (..), defaultCairoTarget)
 
 data Tables = Tables
   { decls :: Map QualName TypeDecl
@@ -30,21 +33,42 @@ data Tables = Tables
   , libs :: [S.LibfuncDecl]
   , functions :: Map QualName S.FunctionId
   , names :: S.Names
+  , profile :: CairoTarget
   }
 
 type Gen = StateT Tables (Either FrontError)
 
-initialTables :: LProgram -> Tables
-initialTables (LProgram ds fns) =
+-- Private definitions expressed by our library adapter retain the public
+-- artifact identity of the pinned corelib definition. Do this only at
+-- serialization: source resolution still uses the internal namespace.
+publishedName :: QualName -> T.Text
+publishedName (QualName ["core","native","poseidon_absorb"]) =
+  "core::poseidon::_poseidon_hash_span_inner"
+publishedName (QualName ("core":"native":f:rest))
+  | f `elem` ["keccak_u256s_be_inputs", "keccak_u256s_le_inputs", "finalize_padding",
+              "cairo_keccak", "compute_keccak_byte_array"] =
+      nameText (QualName ("core":"keccak":f:rest))
+publishedName q = nameText q
+
+initialTables :: CairoTarget -> LProgram -> Tables
+initialTables target (LProgram ds fns) =
   let ids = Map.fromList [(lfnName f, S.FunctionId i) | (f, i) <- zip fns [0 ..]]
-      ns = S.Names mempty mempty (Map.fromList [(i, T.unpack (nameText q)) | (q, i) <- Map.toList ids]) mempty mempty
-  in Tables ds mempty mempty [] mempty [] ids ns
+      ns = S.Names mempty mempty (Map.fromList [(i, T.unpack (publishedName q)) | (q, i) <- Map.toList ids]) mempty mempty
+  in Tables ds mempty mempty [] mempty [] ids ns target
 
 -- | Resolve the reference shape of every output before inserting stack
 -- stores. Registry construction requires declarations and signatures
 -- only, independent of final statement IDs, ownership or branch layout.
 referenceInfo :: LProgram -> Either FrontError (Map Op [[R.RefInfo]])
-referenceInfo program@(LProgram _ fns) = do
+referenceInfo program = do
+  (_,signatures) <- signatureInfo Set.empty program
+  pure (fmap (map (map R.ovRef . R.brVars) . R.sigBranches) signatures)
+
+-- | Specialise the operation table without emitting any statements.
+-- The final IR checker can request the concrete layout of each live SSA
+-- annotation, including copy snapshots and arrays with tuple layouts.
+signatureInfo :: Set Ty -> LProgram -> Either FrontError (Map Ty S.TypeId,Map Op R.Signature)
+signatureInfo annotations program@(LProgram _ fns) = do
   let ops (LBlock ss end) = [op | Invoke op _ _ <- ss] <> case end of
         EndMatch op _ _ -> [op]
         _ -> []
@@ -52,26 +76,42 @@ referenceInfo program@(LProgram _ fns) = do
       collect = do
         signatures <- traverse (signature 0) fns
         ids <- traverse internOp (Map.fromSet id used)
+        traverse_ internType annotations
         pure (signatures,ids)
-  ((fs,ids),ts) <- runStateT collect (initialTables program)
+  ((fs,ids),ts) <- runStateT collect (initialTables defaultCairoTarget program)
   let proto = S.Program (reverse (types ts)) (reverse (libs ts)) Seq.empty fs (names ts)
   registry <- either (lowError unknownSpan . decimal) pure (R.buildRegistry proto)
-  let refs i = case R.lookupLibfunc registry i of
-        Just lib -> pure [map R.ovRef (R.brVars br) | br <- R.sigBranches (R.lfSig lib)]
+  let lookupSig i = case R.lookupLibfunc registry i of
+        Just lib -> pure (R.lfSig lib)
         Nothing -> lowError unknownSpan "missing reference signature"
-  traverse refs ids
+  (known ts,) <$> traverse lookupSig ids
 
-generate :: LProgram -> Either FrontError S.Program
-generate raw@(LProgram _ fns) = do
-  ((fs, statements), ts) <- runStateT (foldM emit ([], Seq.empty) fns) (initialTables raw)
+-- | Decisions actually taken by the emitter. Keep pre-numbering names in
+-- the LIR input, and the assignments to Sierra slots in a separate witness.
+data FunctionLayout = FunctionLayout
+  { blockRanges :: [(BlockId, Int, Int)]
+  , variableSlots :: Map LVar S.VarId
+  }
+
+data Emission = Emission
+  { typeSlots :: Map Ty S.TypeId
+  , functionLayouts :: [FunctionLayout]
+  }
+
+generate :: CairoTarget -> LProgram -> Either FrontError S.Program
+generate target = fmap fst . generateRecorded target
+
+generateRecorded :: CairoTarget -> LProgram -> Either FrontError (S.Program, Emission)
+generateRecorded target raw@(LProgram _ fns) = do
+  ((fs, statements, layouts), ts) <- runStateT (foldM emit ([], Seq.empty, []) fns) (initialTables target raw)
   let program = S.Program (reverse (types ts)) (reverse (libs ts)) statements (reverse fs) (names ts)
-  ordered <- orderTypes program
+  (ordered, indices) <- orderTypes program
   check ordered
-  pure ordered
+  pure (ordered, Emission (Map.mapMaybe (`Map.lookup` indices) (known ts)) (reverse layouts))
   where
-    emit (fs, stmts) f = do
-      (fn, ss) <- emitFunction (Seq.length stmts) f
-      pure (fn : fs, stmts <> Seq.fromList ss)
+    emit (fs, stmts, layouts) f = do
+      (fn, ss, layout) <- emitFunction (Seq.length stmts) f
+      pure (fn : fs, stmts <> Seq.fromList ss, layout : layouts)
 
 functionId :: QualName -> Gen S.FunctionId
 functionId q = gets (Map.lookup q . functions) >>= maybe (lowError unknownSpan ("unknown function " <> nameText q)) pure
@@ -109,10 +149,13 @@ internType = build Set.empty
         when (Set.member ty seen || Set.size seen > 256)
           (outside unknownSpan ("recursive type layout " <> tyName ty))
         ds <- gets decls
+        release <- gets profile
         let child = build (Set.insert ty seen)
             arg (GType t) = S.ArgType <$> child t
             arg (GConst (ConstInt n)) = pure (S.ArgValue n)
             arg _ = lowError unknownSpan "unresolved generic argument in Sierra"
+            zero (Coupon _ _) = True
+            zero (TySnapshot t) = zero t
             zero t = case members ds t of
               Just ts -> all zero ts
               Nothing -> False
@@ -120,6 +163,9 @@ internType = build Set.empty
               | circuitType ty = S.TypeInfo False False False True
               | otherwise = S.TypeInfo True (sierraDrop ds ty) (sierraCopy ds ty) (zero ty)
         ref <- case ty of
+          Coupon path gs -> do
+            fn <- functionId (instantiate (QualName path) gs)
+            intern (S.LongId "Coupon" [S.ArgUserFunc fn]) Nothing typeInfo
           TySnapshot t | sierraCopy ds t -> child t
           TySnapshot t -> do
             inner <- child t
@@ -130,6 +176,9 @@ internType = build Set.empty
             ns <- gets names
             let (user, label) = case ty of
                   TyTuple [] -> ("Tuple", "Unit")
+                  -- Legacy Sierra retained the Cairo tuple spelling for
+                  -- the non-storable output types of circuit descriptors.
+                  TyTuple _ | release == Cairo219 && circuitType ty -> ("Tuple", T.unpack (tyName ty))
                   TyTuple _ -> ("Tuple", renderLong ns (S.LongId "Tuple" args))
                   _ -> (T.unpack (tyName ty), T.unpack (tyName ty))
                 u = userTypeId user
@@ -144,7 +193,11 @@ internType = build Set.empty
                   "Uninitialized" -> S.TypeInfo False True False (any zero (typedArgs as))
                   "GasReserve" -> S.TypeInfo True True False False
                   _ -> typeInfo
-            intern (S.LongId n args) Nothing info
+                -- Gate parameters keep their fully qualified Cairo
+                -- identities, even when nested inside a Sierra type.
+                label | circuitType ty && n /= "Circuit" = Just (T.unpack (tyName ty))
+                      | otherwise = Nothing
+            intern (S.LongId n args) label info
           _ -> lowError unknownSpan ("expected a closed layout, found " <> tyName ty)
         modify' (\s -> s {known = Map.insert ty ref (known s)})
         pure ref
@@ -180,7 +233,7 @@ signature start f = do
   returns <- traverse internType (lfnReturns f)
   pure (S.Function fid params returns (zip (map var (lfnParams f)) params) start)
 
-emitFunction :: Int -> LFunction -> Gen (S.Function, [S.Statement])
+emitFunction :: Int -> LFunction -> Gen (S.Function, [S.Statement], FunctionLayout)
 emitFunction start f = do
   sig <- signature start f
   let ordered = blockOrder f
@@ -193,7 +246,8 @@ emitFunction start f = do
     LBlock ss end <- maybe (lowError unknownSpan "missing destination block") pure (Map.lookup b blocks)
     let jump = case end of EndGoto to _ -> next /= Just to; _ -> True
     pure (b, annotate b ss, if jump then Just end else Nothing)
-  let starts = Map.fromList (zip ordered (scanl (+) start [length ss + maybe 0 (const 1) e | (_, ss, e) <- chunks]))
+  let offsets = scanl (+) start [length ss + maybe 0 (const 1) e | (_, ss, e) <- chunks]
+      starts = Map.fromList (zip ordered offsets)
       target b = maybe (lowError unknownSpan "undefined branch label") (pure . S.ToStatement) (Map.lookup b starts)
       invoke op ins bs = do
         l <- internOp op
@@ -215,8 +269,10 @@ emitFunction start f = do
       reserved = concat [[var v,var slot] | (_,ss,_) <- chunks
                          , Invoke (Op "alloc_local" _) [] [slot] <- ss
                          , Just v <- [Map.lookup slot slots]]
-      (parameters,statements) = renumber (map var (lfnParams f)) reserved code
-  pure (sig {S.fnParams = zip parameters (S.fnParamTypes sig)}, statements)
+      (parameters,statements,mapping) = renumber (map var (lfnParams f)) reserved code
+      toLVar (S.VarId i) = LVar (fromInteger i)
+      layout = FunctionLayout (zip3 ordered offsets (drop 1 offsets)) (Map.mapKeysMonotonic toLVar mapping)
+  pure (sig {S.fnParams = zip parameters (S.fnParamTypes sig)}, statements, layout)
 
 -- | Verify the generated SSA by replaying the linear variable environment.
 -- This checks signature arity, types, branch joins, and that every variable
@@ -269,7 +325,7 @@ data DeclarationOrder = DeclarationOrder
   , done :: [S.TypeDecl]
   }
 
-orderTypes :: S.Program -> Either FrontError S.Program
+orderTypes :: S.Program -> Either FrontError (S.Program, Map S.TypeId S.TypeId)
 orderTypes p = do
   registry <- either (lowError unknownSpan . decimal) pure (R.buildRegistry p)
   let needed decl = do
@@ -295,10 +351,10 @@ orderTypes p = do
                      , S.fnParams = map (fmap replace) (S.fnParams f) }
       ns = S.progNames p
       labels = Map.fromList [(new,name) | (old,new) <- Map.toList mapping, Just name <- [Map.lookup old (S.namesTypes ns)]]
-  pure p { S.progTypes = map typeDecl decls'
+  pure (p { S.progTypes = map typeDecl decls'
          , S.progLibfuncs = map libDecl (S.progLibfuncs p)
          , S.progFunctions = map function (S.progFunctions p)
-         , S.progNames = ns {S.namesTypes = labels} }
+         , S.progNames = ns {S.namesTypes = labels} }, mapping)
   where
     table = Map.fromList [(S.tdId d,d) | d <- S.progTypes p]
     dependencies long = [t | S.ArgType t <- S.longArgs long]
@@ -325,8 +381,8 @@ orderTypes p = do
 
 -- Allocate function-local Sierra identifiers in first-appearance order.
 -- The ownership pass may introduce a dup before its original consumer.
-renumber :: [S.VarId] -> [S.VarId] -> [S.Statement] -> ([S.VarId],[S.Statement])
-renumber params reserved code = (map use params,map statement code)
+renumber :: [S.VarId] -> [S.VarId] -> [S.Statement] -> ([S.VarId],[S.Statement],Map S.VarId S.VarId)
+renumber params reserved code = (map use params,map statement code,mapping)
   where
     variables (S.Return vs) = vs
     variables (S.Invoke (S.Invocation _ vs branches)) = vs <> concatMap S.biResults branches

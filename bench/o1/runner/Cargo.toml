@@ -1,4 +1,4 @@
-# O1 pilot runner: upstream cairo-lang =2.19.6 (crates.io). Standalone: not a member of rs/.
+# O1 pilot runner: upstream cairo-lang =2.22.0 (crates.io). Standalone: not a member of rs/.
 [package]
 name = "o1-run"
 version = "0.0.0"
@@ -16,11 +16,11 @@ path = "src/main.rs"
 anyhow = "1"
 clap = { version = "4.5", features = ["derive"] }
 serde_json = ">=1.0.140, <1.0.150"
-starknet-types-core = "*"
-cairo-lang-compiler = "=2.19.6"
-cairo-lang-filesystem = "=2.19.6"
-cairo-lang-runner = "=2.19.6"
-cairo-lang-runnable-utils = "=2.19.6"
-cairo-lang-sierra = "=2.19.6"
-cairo-lang-sierra-to-casm = "=2.19.6"
-cairo-lang-utils = "=2.19.6"
+starknet-types-core = "=0.2.4"
+cairo-lang-compiler = "=2.22.0"
+cairo-lang-filesystem = "=2.22.0"
+cairo-lang-runner = "=2.22.0"
+cairo-lang-runnable-utils = "=2.22.0"
+cairo-lang-sierra = "=2.22.0"
+cairo-lang-sierra-to-casm = "=2.22.0"
+cairo-lang-utils = "=2.22.0"

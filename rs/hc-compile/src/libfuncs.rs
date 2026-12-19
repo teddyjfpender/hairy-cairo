@@ -868,6 +868,27 @@ fn div_rem(ctx: &Ctx<'_>, lhs: &Range, rhs: &Range) -> Invoked<Compiled> {
     let rc = input_buffer(&mut b, if q_after { 2 } else { 3 }, &cells[0])?;
     let x = input_deref(&mut b, &cells[1])?;
     let y = input_deref(&mut b, &cells[2])?;
+    // One biased check replaces the increment and subtraction when the
+    // divisor type contains only one value. Retain all three RC cells.
+    if ctx.reg.compact_divisions && q_after && rhs.positive_singleton() {
+        let biased = b.tempvar();
+        let product = b.tempvar();
+        let q = b.tempvar();
+        let r = b.tempvar();
+        b.hint("DivMod", &[("lhs", x), ("rhs", y)], &[("quotient", q), ("remainder", r)])?;
+        let shift = b.constant(u128_bound() - &rhs.lower);
+        b.buffer_write_and_inc(rc, r)?;
+        b.assert_bin_op(biased, Add, r, shift)?;
+        b.buffer_write_and_inc(rc, biased)?;
+        b.buffer_write_and_inc(rc, q)?;
+        b.assert_bin_op(product, Mul, y, q)?;
+        b.assert_bin_op(x, Add, product, r)?;
+        return build_from_casm(
+            ctx,
+            b,
+            vec![("Fallthrough", vec![vec![rc], vec![q], vec![r]], None)],
+        );
+    }
     let r_plus_1 = b.tempvar();
     let b_minus_r_minus_1 = b.tempvar();
     let (q_is_small, b_or_q) = match alg {
@@ -944,7 +965,7 @@ fn u128_mul_guarantee_verify(ctx: &Ctx<'_>) -> Invoked<Compiled> {
         return Err(bad());
     };
     let mut b = CasmBuilder::default();
-    let rc = input_buffer(&mut b, 8, rc0)?;
+    let rc = input_buffer(&mut b, if ctx.reg.compact_products { 5 } else { 8 }, rc0)?;
     let a = input_deref(&mut b, a0)?;
     let y = input_deref(&mut b, b0)?;
     let res_high = input_deref(&mut b, high0)?;
@@ -967,6 +988,25 @@ fn u128_mul_guarantee_verify(ctx: &Ctx<'_>) -> Invoked<Compiled> {
     b.assert_bin_op(a0b, Mul, a0v, y)?;
     let a1b = b.tempvar();
     b.assert_bin_op(a1b, Mul, a1, y)?;
+    if ctx.reg.compact_products {
+        // B = 2^64. Y = high*B - a1*b can be negative. Its bias
+        // X = Y+B fits in u128 even for a0=B-1 and b=2^128-1.
+        // a0*b = Y*B + low. The range checks on X, high and low plus
+        // the split above turn the field equalities into exact arithmetic.
+        let high_scaled = b.tempvar();
+        b.assert_bin_op(high_scaled, Mul, res_high, u64_limit)?;
+        let middle = b.tempvar();
+        b.assert_bin_op(high_scaled, Add, middle, a1b)?;
+        let biased = b.tempvar();
+        b.assert_bin_op(biased, Add, middle, u64_limit)?;
+        let scaled = b.tempvar();
+        b.assert_bin_op(scaled, Mul, middle, u64_limit)?;
+        b.assert_bin_op(a0b, Add, scaled, res_low)?;
+        b.buffer_write_and_inc(rc, biased)?;
+        b.buffer_write_and_inc(rc, res_high)?;
+        b.buffer_write_and_inc(rc, res_low)?;
+        return build_from_casm(ctx, b, vec![("Fallthrough", vec![vec![rc]], None)]);
+    }
     let partial_upper = b.tempvar();
     let bottom = b.tempvar();
     b.hint(

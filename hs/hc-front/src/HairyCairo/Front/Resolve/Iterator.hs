@@ -24,9 +24,13 @@ protocol q@(QualName names)
   | otherwise = Nothing
 
 canonical :: QualName -> QualName
-canonical q = case protocol q of
-  Just _ -> QualName ["core","iter",lastName q]
-  Nothing -> q
+canonical q@(QualName names)
+  | "FromIterator" : owner <- reverse names
+  , reverse owner `elem` [[],["core","iter"],["core","iter","traits"],["core","iter","traits","collect"]] =
+      QualName ["core","iter","FromIterator"]
+  | otherwise = case protocol q of
+      Just _ -> QualName ["core","iter",lastName q]
+      Nothing -> q
 
 adapters, consumers, mutable :: [Text]
 adapters = ["map","filter","take","enumerate","zip","chain","peekable"]

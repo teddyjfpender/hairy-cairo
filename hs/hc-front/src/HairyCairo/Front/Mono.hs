@@ -11,6 +11,7 @@ import Data.Map.Strict qualified as Map
 import Data.Sequence qualified as Seq
 import Data.Set qualified as Set
 import HairyCairo.Front.Core
+import HairyCairo.Front.Core.Lint (lintCore)
 import HairyCairo.Front.Core.Traversal (captures, children, descendants, mapChildren, written)
 import HairyCairo.Front.Diagnostic
 import HairyCairo.Front.Library (install)
@@ -33,7 +34,10 @@ monomorphise user = do
   -- A closure need not be called in the function which defined it.
   -- Retain its checked declaration for later generic instances without
   -- lowering unused closures or typechecking their bodies a second time.
-  let build seen known done queue = case Seq.viewl queue of
+  let tickets t
+        | Set.null (couponPackages table) = []
+        | otherwise = couponTargets (progTypes prog) t
+      build seen known done queue = case Seq.viewl queue of
         Seq.EmptyL -> pure prog {progFns = reverse done, progRoots = rootFns table}
         key@(q, args) Seq.:< rest
           | Set.member key seen -> build seen known done rest
@@ -52,21 +56,34 @@ monomorphise user = do
                   needed = reach Set.empty (calls (fnBody fn))
                   emitted = Set.insert key (seen <> Set.map (,[]) needed)
                   declarations = fn : [f | f <- nested, Set.member (fnName f) needed]
-                  edges = [(n, gs) | f <- declarations
-                            , Expr _ _ (ECall (CallFn n gs) _) <- descendants (fnBody f)
+                  -- A buy or refund can be the only reference to a generic
+                  -- function. Its Sierra ID must still name a real body.
+                  edges = [key' | f <- declarations, node <- descendants (fnBody f)
+                            , key'@(n,_) <- callSite node <> tickets (exprTy node)
                             , Map.notMember n locals]
+                       <> [key' | f <- declarations, t <- fnReturn f : map paramTy (fnParams f)
+                                , key' <- tickets t]
                   closed f = f {fnBody = specialise (fnBody f)}
               build emitted (locals <> known) (reverse (map closed declarations) <> done) (rest <> Seq.fromList edges)
-  build Set.empty Map.empty [] (Seq.fromList [(q, []) | q <- rootFns table])
+  assembled <- build Set.empty Map.empty [] (Seq.fromList [(q, []) | q <- rootFns table])
+  lintCore assembled
+  pure assembled
   where
     specialise expr =
       let e = runIdentity (mapChildren (Identity . specialise) expr)
       in case exprKind e of
         ECall (CallFn q gs) xs -> e {exprKind = ECall (CallFn (instantiate q gs) []) xs}
+        ECall (CallCoupon q gs) xs -> e {exprKind = ECall (CallCoupon (instantiate q gs) []) xs}
         _ -> e
 
+callSite :: Expr -> [(QualName,[GenericArgC])]
+callSite e = case exprKind e of
+  ECall (CallFn q args) _ -> [(q,args)]
+  ECall (CallCoupon q args) _ -> [(q,args)]
+  _ -> []
+
 calls :: Expr -> [QualName]
-calls e = [q | Expr _ _ (ECall (CallFn q _) _) <- descendants e]
+calls e = [q | node <- descendants e, (q,_) <- callSite node]
 
 liftLoops :: Program -> Program
 liftLoops p = p {progFns = concatMap perFn (progFns p)}
@@ -84,10 +101,9 @@ liftLoops p = p {progFns = concatMap perFn (progFns p)}
               output = exprTy outer
               nonlocal = any (\e -> case exprKind e of EReturn _ -> True; _ -> False) (descendants body)
               ret = if nonlocal then App2 "LoopResult" output (fnReturn fn) else output
-              named label = QualName [nameText (fnName fn) <> "[" <> label <> "]"]
               fnId = case Map.lookup sp (fnLoopLabels fn) of
-                Just label | all ((/= named label) . fnName) generated -> named label
-                _ -> named (decimal i)
+                Just label | all ((/= QualName [label]) . fnName) generated -> QualName [label]
+                _ -> QualName [nameText (fnName fn) <> "[" <> decimal i <> "]"]
               writes = written body
               byRef v t = Set.member v writes || not (copyable p t)
               free = captures body

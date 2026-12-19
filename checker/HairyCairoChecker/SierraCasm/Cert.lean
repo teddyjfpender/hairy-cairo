@@ -54,12 +54,18 @@ structure Cert where
 /-- The format string this checker accepts. -/
 def format : String := "hc-cert/sierra-casm/v1"
 
-/-- Parses a certificate. -/
-def Cert.parse (j : Json) : Except String Cert := do
+/-- Parse the closed v1 schema before any statement or wallet check. -/
+private def parseCert (j : Json) : Except String Cert := do
   if let .ok inputs := j.getObjVal? "inputs" then
     for key in ["meta", "costs"] do
       if (inputs.getObjVal? key).isOk then
         throw s!"inputs.{key}: gas information must come from the verifier"
+    certFields inputs "input" ["sierra", "casm"]
+    for key in ["sierra", "casm"] do
+      let path ← inputs.getObjValAs? String key
+      if path.isEmpty then throw s!"empty inputs.{key}"
+  certFields j "certificate" ["format", "upstream", "scope", "code_size", "functions",
+    "statements"] ["inputs"]
   let f ← j.getObjValAs? String "format"
   unless f == format do throw s!"unsupported format `{f}` (expected `{format}`)"
   let upstream ← Upstream.parse j
@@ -70,21 +76,41 @@ def Cert.parse (j : Json) : Except String Cert := do
   let codeSize ← j.getObjValAs? Nat "code_size"
   let fs ← getList j "functions"
   let params ← fs.mapM fun f => do
+    certFields f "function" ["params"] ["entry_pc"]
     (← getList f "params").mapM refExprOfJson
   let entries ← fs.mapM fun f => do
     match f.getObjVal? "entry_pc" with
     | .ok v => pure (some (← v.getNat?))
     | .error _ => pure none
   let stmts ← (← getList j "statements").mapM fun s => do
+    let impl ← s.getObjValAs? String "impl"
+    let fields := ["pc", "impl", "branches", "hints"]
+    let align ← if impl == "branch_align" then do
+      certFields s "alignment statement" ("align" :: fields)
+      s.getObjValAs? Nat "align"
+    else do
+      certFields s "statement" fields
+      pure 0
     let branches ← (← getList s "branches").mapM fun b => do
+      certFields b "branch" ["ap_change", "refs_out"]
       let ap ← b.getObjVal? "ap_change"
-      let apChange := (ap.getNat?).toOption
+      let apChange ← match ap with
+        | .str "unknown" => pure none
+        | _ => do
+          let .ok n := ap.getNat? | throw "expected a natural AP change or unknown"
+          pure (some n)
       pure (⟨apChange, ← (← getList b "refs_out").mapM refExprOfJson⟩ : CBranch)
     let hints ← (← getList s "hints").mapM fun h => do
-      let lemma ← (← h.getObjVal? "constrained_by").getObjValAs? String "lemma"
+      certFields h "hint" ["pc", "constrained_by"]
+      let byLemma ← h.getObjVal? "constrained_by"
+      certFields byLemma "hint justification" ["lemma"]
+      let lemma ← byLemma.getObjValAs? String "lemma"
       pure (← h.getObjValAs? Nat "pc", lemma)
-    pure ({ pc := ← s.getObjValAs? Nat "pc", impl := ← s.getObjValAs? String "impl",
-            align := (s.getObjValAs? Nat "align").toOption.getD 0, branches, hints } : CStmt)
+    pure ({ pc := ← s.getObjValAs? Nat "pc", impl, align, branches, hints } : CStmt)
   pure ⟨upstream, complete, codeSize, params, entries, stmts.toArray⟩
+
+/-- Distinguish schema rejection from a failed semantic obligation. -/
+def Cert.parse (j : Json) : Except String Cert :=
+  (parseCert j).mapError (fun reason => s!"OBL-CERT-SHAPE: {reason}")
 
 end HairyCairoChecker.V1

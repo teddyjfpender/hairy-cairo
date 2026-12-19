@@ -1,3 +1,4 @@
+import HairyCairoSpec.Opt.WideLower
 import HairyCairoSpec.Refine.Libfuncs.Felt252
 import HairyCairoSpec.Refine.Libfuncs.Mem
 import HairyCairoSpec.Refine.Libfuncs.Control
@@ -19,6 +20,7 @@ import HairyCairoSpec.Refine.Libfuncs.Boolean
 import HairyCairoSpec.Refine.Libfuncs.Segments
 import HairyCairoSpec.Refine.Libfuncs.Sqrt
 import HairyCairoSpec.Refine.Libfuncs.Divmod128
+import HairyCairoSpec.Refine.Libfuncs.ConstantDiv
 import HairyCairoSpec.Refine.Libfuncs.FromFelt
 import HairyCairoSpec.Refine.Libfuncs.Interval
 import HairyCairoSpec.Refine.Libfuncs.System
@@ -205,6 +207,8 @@ inductive Impl where
   | verifyU32
   /-- Bounded nonnegative division with a small divisor. -/
   | boundedDiv (N : Nat) (D : Nat)
+  /-- Three checks using a typed singleton nonzero divisor and a biased residual. -/
+  | constantDiv (N : Nat) (d : Nat)
   /-- The fourth check bounds either the quotient or a hint-selected factor. -/
   | wideDiv (N D : Nat) (split : Bool) (limit : Nat)
   /-- 128-bit division with four range checks. -/
@@ -219,6 +223,8 @@ inductive Impl where
   | syscallFrame (op : SystemCall)
   /-- Verify a complete 128-by-128 product. -/
   | verifyMul
+  /-- Off-chain product verification with a six-cell RC advance. -/
+  | compactMul
   /-- Two limbs tied to a token checked by the following statement. -/
   | mulWitness
   /-- Encode an index into an enum of empty variants. -/
@@ -419,12 +425,14 @@ def Impl.sem : Impl → ExecSem
   | .indexEnum n => fun _ => Sierra.indexEnum n
   | .mulWitness => fun _ => Sierra.mulWitness
   | .verifyMul => fun _ => Sierra.verifyMul
+  | .compactMul => fun _ => compactVerifyMulSem true
   | .syscallFrame op => (Sierra.syscallFrame op).atRun
   | .narrowInterval shift len => fun _ => Sierra.intoInterval shift len (narrowUses len) 3
   | .wideInterval len => fun _ => Sierra.intoInterval 0 len 3 3
   | .uint128sFromFelt => fun _ => Sierra.uint128sFromFelt
   | .uint128Divmod => fun _ => Sierra.uint128Divmod
   | .boundedDiv N D => fun _ => rangedDivmod N D
+  | .constantDiv N d => fun _ => constantDivmod N d
   | .wideDiv N D _ _ => fun _ => fourCheckDivmod N D
   | .verifyU32 => fun _ => Sierra.verifyU32
   | .uintSqrt => fun _ => Sierra.uintSqrt
@@ -546,12 +554,14 @@ def Impl.build (i : Impl) (T : Int) (ins : List RefExpr) : Option Compiled :=
   | .indexEnum n => indexEnumImpl n ins
   | .mulWitness => mulWitnessImpl ins
   | .verifyMul => verifyMulImpl ins
+  | .compactMul => compactVerifyMulImpl true ins
   | .syscallFrame op => syscallFrameImpl op T ins
   | .narrowInterval shift len => narrowIntervalImpl shift len T ins
   | .wideInterval len => if len < PRIME then wideIntervalImpl len T ins else none
   | .uint128sFromFelt => uint128sFromFeltImpl T ins
   | .uint128Divmod => uint128DivmodImpl ins
   | .boundedDiv _ D => if D ≤ factorLimit then uintSafeDivmodImpl ins else none
+  | .constantDiv _ d => if 0 < d ∧ d < factorLimit then constantDivImpl d ins else none
   | .wideDiv _ D branch limit =>
     if D ≤ 2 ^ 128 + 1 ∧ limit ≤ factorLimit then wideDivImpl branch limit ins else none
   | .verifyU32 => verifyU32Impl ins
@@ -728,6 +738,7 @@ theorem Impl.build_sound {i : Impl} {T : Int} {ins : List RefExpr} {c : Compiled
   | indexEnum n => intro _; exact (indexEnumImpl_sound h).heap
   | mulWitness => intro _; exact (mulWitnessImpl_sound h).heap
   | verifyMul => intro _; exact (verifyMulImpl_sound h).heap
+  | compactMul => intro _; exact (compactVerifyMulImpl_sound h).heap
   | syscallFrame op => intro _; exact syscallFrameImpl_sound h
   | narrowInterval shift len => intro _; exact (narrowIntervalImpl_sound h).heap
   | wideInterval len =>
@@ -745,6 +756,13 @@ theorem Impl.build_sound {i : Impl} {T : Int} {ins : List RefExpr} {c : Compiled
     split at h
     · rename_i sizes
       exact (wideDivImpl_sound (N := N) sizes.1 sizes.2 h).heap
+    · cases h
+  | constantDiv N d =>
+    intro _
+    simp only [Impl.build] at h
+    split at h
+    · rename_i small
+      exact (constantDivImpl_sound (N := N) small.2 h).heap
     · cases h
   | boundedDiv N D =>
     intro _
@@ -888,12 +906,14 @@ def Impl.lemmaName : Impl → Lean.Name
   | .indexEnum _ => ``HairyCairoSpec.Refine.indexEnumImpl_sound
   | .mulWitness => ``HairyCairoSpec.Refine.mulWitnessImpl_sound
   | .verifyMul => ``HairyCairoSpec.Refine.verifyMulImpl_sound
+  | .compactMul => ``HairyCairoSpec.Refine.compactVerifyMulImpl_sound
   | .syscallFrame _ => ``HairyCairoSpec.Refine.syscallFrameImpl_sound
   | .narrowInterval _ _ => ``HairyCairoSpec.Refine.narrowIntervalImpl_sound
   | .wideInterval _ => ``HairyCairoSpec.Refine.wideIntervalImpl_sound
   | .uint128sFromFelt => ``HairyCairoSpec.Refine.uint128sFromFeltImpl_sound
   | .uint128Divmod => ``HairyCairoSpec.Refine.uint128DivmodImpl_sound
   | .boundedDiv _ _ => ``HairyCairoSpec.Refine.rangedDivmodImpl_sound
+  | .constantDiv _ _ => ``HairyCairoSpec.Refine.constantDivImpl_sound
   | .wideDiv _ _ _ _ => ``HairyCairoSpec.Refine.wideDivImpl_sound
   | .verifyU32 => ``HairyCairoSpec.Refine.verifyU32Impl_sound
   | .uintSqrt => ``HairyCairoSpec.Refine.uintSqrtImpl_sound
@@ -1091,6 +1111,8 @@ def Impl.hints (i : Impl) (ins : List RefExpr) : List (Nat × String) :=
     | none => []
   | .mulWitness, [[.deref a], [.deref b]] =>
     [(0, renderWideMul a b (tmp 0) (tmp 1))]
+  | .compactMul, [_, [.deref a, _, _, _]] =>
+    [(0, renderDivMod a (2 ^ 64) (tmp 1) (tmp 0))]
   | .verifyMul, [_, [.deref a, _, _, .deref lo]] =>
     [(0, renderDivMod a (2 ^ 64) (tmp 1) (tmp 0)),
      (10, renderDivMod ⟨.ap, -1⟩ (2 ^ 64) (tmp 0) (tmp 1)),
@@ -1296,6 +1318,7 @@ def Impl.hints (i : Impl) (ins : List RefExpr) : List (Nat × String) :=
   | .uint128Divmod, [_, ra, rb] => divmodHints 5 (some (2 ^ 64)) ra rb
   | .wideDiv _ _ true limit, [_, ra, rb] => divmodHints 5 (some limit) ra rb
   | .wideDiv _ _ false _, [_, ra, rb] => divmodHints 4 none ra rb
+  | .constantDiv _ _, [_, ra, rb] => divmodHints 2 none ra rb
   | .divmod _, [_, ra, rb] | .boundedDiv _ _, [_, ra, rb] => divmodHints 3 none ra rb
   | _, _ => []
 

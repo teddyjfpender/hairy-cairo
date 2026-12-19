@@ -68,6 +68,9 @@ data GenericArgC = GType Ty | GConst ConstValue | GImpl QualName [GenericArgC] |
 data Callee
   = -- | A user or corelib function (free, or an impl's function).
     CallFn QualName [GenericArgC]
+  | -- | A user function paid with the final, linear coupon argument.
+    -- Its regular parameters and return signature are unchanged.
+    CallCoupon QualName [GenericArgC]
   | -- | An extern function (a libfunc).
     CallExtern QualName [GenericArgC]
   | -- | A trait function through a generic impl parameter.
@@ -134,6 +137,7 @@ data FnDecl = FnDecl
   -- | A loop returns changed captures in order of first write. An empty
   -- list keeps the declaration order of ordinary reference parameters.
   , fnRefOrder :: [VarId]
+  -- | Fully qualified debug names of source loops, by their original spans.
   , fnLoopLabels :: Map Span Text
   , fnReturn :: Ty
   , fnImplicits :: [Ty]

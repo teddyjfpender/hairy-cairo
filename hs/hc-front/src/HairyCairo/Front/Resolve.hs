@@ -4,7 +4,7 @@ module HairyCairo.Front.Resolve
   ( Index (..), Definition (..), collect, collectWithCorelib, collectLibrary
   , resolve, itemName, itemScope, lookupSignature, lookupTrait, visibleFrom, moduleEdition, cratePrefix, traitInScope
   , resolvePath, qualified, rootFns, attributeNames, importPaths, traitItemName, allows, enabledFeatures, withinSource
-  , inheritedAttributes
+  , inheritedAttributes, couponsEnabled
   ) where
 
 import Control.Applicative ((<|>))
@@ -57,8 +57,13 @@ data Index = Index
   , explicitMarkers :: [Marker]
   , sourceRanges :: Map [Text] Boundaries
   , indexTarget :: CairoTarget
+  -- Experimental features come from each package manifest.
+  , couponPackages :: Set Text
   }
   deriving stock (Show)
+
+couponsEnabled :: Index -> [Text] -> Bool
+couponsEnabled table ns = Set.member (packageOf ns) (couponPackages table)
 
 -- Source files have independent byte coordinates. Resolve the nearest
 -- enclosing file while the owning module is still known, including for
@@ -189,7 +194,7 @@ collectPackages :: Bool -> Maybe Index -> Crate Span -> Either FrontError Index
 collectPackages library attached crate = do
   let initial = Index (cratePrefix crate) Map.empty Map.empty Map.empty [] []
                       Map.empty Map.empty Map.empty Map.empty Set.empty (crateMacroScopes crate) attached
-                      (crateMetered crate) [] Map.empty (crateTarget crate)
+                      (crateMetered crate) [] Map.empty (crateTarget crate) Set.empty
   result <- addPackage initial crate
   pure result {impls = reverse (impls result), freeFns = reverse (freeFns result)}
   where
@@ -209,6 +214,8 @@ collectPackages library attached crate = do
         Nothing -> do
           let withRoot = table
                 { packageRoots = Map.insert name (prefix, edition, source) (packageRoots table)
+                , couponPackages = if Set.member "coupons" (crateFeatures unit)
+                    then Set.insert name (couponPackages table) else couponPackages table
                 , packageAliases = Map.union mappings (packageAliases table)
                 , sourceRanges = Lazy.union (Lazy.fromList [(prefix <> key,boundaries (sourcePath unit key) text)
                                       | (key,text) <- Map.toList (crateSources unit)]) (sourceRanges table)

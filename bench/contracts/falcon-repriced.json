@@ -1,0 +1,6201 @@
+{
+  "cairo": "2.22.0",
+  "contracts": {
+    "preset-shake-direct": {
+      "calls": [
+        {
+          "builtins": [
+            {
+              "pedersen_builtin": 31,
+              "poseidon_builtin": 15,
+              "range_check_builtin": 1748
+            },
+            {
+              "pedersen_builtin": 31,
+              "poseidon_builtin": 15,
+              "range_check_builtin": 1748
+            }
+          ],
+          "case": "initialize",
+          "effects_sha256": "12aaf686d43abc7734d701b6b6f290d1413da8ff165077d0168ca1c17dada800",
+          "gas_consumed": [
+            2518585,
+            2478785
+          ],
+          "memory_holes": [
+            126,
+            126
+          ],
+          "name": "constructor",
+          "statement": [
+            2087,
+            2091
+          ],
+          "status": "success",
+          "steps": [
+            8984,
+            8586
+          ],
+          "syscalls": {
+            "EmitEvent": 1,
+            "StorageRead": 30,
+            "StorageWrite": 60
+          },
+          "values": [],
+          "vector": "benchmark"
+        },
+        {
+          "builtins": [
+            {
+              "bitwise_builtin": 11745,
+              "pedersen_builtin": 29,
+              "range_check_builtin": 49302
+            },
+            {
+              "bitwise_builtin": 11745,
+              "pedersen_builtin": 29,
+              "range_check_builtin": 49302
+            }
+          ],
+          "case": "valid",
+          "effects_sha256": "e440d7916f12fd899ebe26b77ccc3d0d4dba5af571374a233d70aaeabc9d8b51",
+          "gas_consumed": [
+            43631725,
+            42743625
+          ],
+          "memory_holes": [
+            1258,
+            1258
+          ],
+          "name": "__validate__",
+          "statement": [
+            301,
+            305
+          ],
+          "status": "success",
+          "steps": [
+            322271,
+            313390
+          ],
+          "syscalls": {
+            "GetExecutionInfo": 1,
+            "StorageRead": 59
+          },
+          "values": [
+            "370462705988"
+          ],
+          "vector": "benchmark"
+        },
+        {
+          "builtins": [
+            {
+              "bitwise_builtin": 11745,
+              "pedersen_builtin": 29,
+              "range_check_builtin": 49301
+            },
+            {
+              "bitwise_builtin": 11745,
+              "pedersen_builtin": 29,
+              "range_check_builtin": 49301
+            }
+          ],
+          "case": "valid",
+          "effects_sha256": "e440d7916f12fd899ebe26b77ccc3d0d4dba5af571374a233d70aaeabc9d8b51",
+          "gas_consumed": [
+            43629455,
+            42741355
+          ],
+          "memory_holes": [
+            1258,
+            1258
+          ],
+          "name": "__validate_declare__",
+          "statement": [
+            690,
+            694
+          ],
+          "status": "success",
+          "steps": [
+            322249,
+            313368
+          ],
+          "syscalls": {
+            "GetExecutionInfo": 1,
+            "StorageRead": 59
+          },
+          "values": [
+            "370462705988"
+          ],
+          "vector": "benchmark"
+        },
+        {
+          "builtins": [
+            {
+              "bitwise_builtin": 11745,
+              "pedersen_builtin": 29,
+              "range_check_builtin": 49331
+            },
+            {
+              "bitwise_builtin": 11745,
+              "pedersen_builtin": 29,
+              "range_check_builtin": 49331
+            }
+          ],
+          "case": "valid",
+          "effects_sha256": "e440d7916f12fd899ebe26b77ccc3d0d4dba5af571374a233d70aaeabc9d8b51",
+          "gas_consumed": [
+            43683855,
+            42795755
+          ],
+          "memory_holes": [
+            1260,
+            1260
+          ],
+          "name": "__validate_deploy__",
+          "statement": [
+            771,
+            775
+          ],
+          "status": "success",
+          "steps": [
+            322772,
+            313891
+          ],
+          "syscalls": {
+            "GetExecutionInfo": 1,
+            "StorageRead": 59
+          },
+          "values": [
+            "370462705988"
+          ],
+          "vector": "benchmark"
+        },
+        {
+          "builtins": [
+            {
+              "bitwise_builtin": 11745,
+              "pedersen_builtin": 29,
+              "range_check_builtin": 49333
+            },
+            {
+              "bitwise_builtin": 11745,
+              "pedersen_builtin": 29,
+              "range_check_builtin": 49333
+            }
+          ],
+          "case": "valid",
+          "effects_sha256": "4e8a9d1ee0eed442bbb0a9c33afea72853220ac2dc93bbe73a8e53c7654a4e30",
+          "gas_consumed": [
+            43675195,
+            42787095
+          ],
+          "memory_holes": [
+            1235,
+            1235
+          ],
+          "name": "is_valid_signature",
+          "statement": [
+            416,
+            420
+          ],
+          "status": "success",
+          "steps": [
+            322794,
+            313913
+          ],
+          "syscalls": {
+            "StorageRead": 59
+          },
+          "values": [
+            "370462705988"
+          ],
+          "vector": "benchmark"
+        },
+        {
+          "builtins": [
+            {
+              "bitwise_builtin": 11745,
+              "pedersen_builtin": 29,
+              "range_check_builtin": 49335
+            },
+            {
+              "bitwise_builtin": 11745,
+              "pedersen_builtin": 29,
+              "range_check_builtin": 49335
+            }
+          ],
+          "case": "different-message",
+          "effects_sha256": "4e8a9d1ee0eed442bbb0a9c33afea72853220ac2dc93bbe73a8e53c7654a4e30",
+          "gas_consumed": [
+            43675195,
+            42787095
+          ],
+          "memory_holes": [
+            1231,
+            1231
+          ],
+          "name": "is_valid_signature",
+          "statement": [
+            416,
+            420
+          ],
+          "status": "success",
+          "steps": [
+            322800,
+            313919
+          ],
+          "syscalls": {
+            "StorageRead": 59
+          },
+          "values": [
+            "0"
+          ],
+          "vector": "benchmark"
+        },
+        {
+          "builtins": [
+            {
+              "pedersen_builtin": 29,
+              "range_check_builtin": 325
+            },
+            {
+              "pedersen_builtin": 29,
+              "range_check_builtin": 325
+            }
+          ],
+          "case": "short",
+          "effects_sha256": "4e8a9d1ee0eed442bbb0a9c33afea72853220ac2dc93bbe73a8e53c7654a4e30",
+          "gas_consumed": [
+            1360150,
+            1360150
+          ],
+          "memory_holes": [
+            10,
+            10
+          ],
+          "name": "is_valid_signature",
+          "statement": [
+            416,
+            420
+          ],
+          "status": "success",
+          "steps": [
+            3350,
+            3350
+          ],
+          "syscalls": {
+            "StorageRead": 59
+          },
+          "values": [
+            "0"
+          ],
+          "vector": "benchmark"
+        },
+        {
+          "builtins": [
+            {
+              "pedersen_builtin": 29,
+              "range_check_builtin": 327
+            },
+            {
+              "pedersen_builtin": 29,
+              "range_check_builtin": 327
+            }
+          ],
+          "case": "long",
+          "effects_sha256": "4e8a9d1ee0eed442bbb0a9c33afea72853220ac2dc93bbe73a8e53c7654a4e30",
+          "gas_consumed": [
+            1363690,
+            1363690
+          ],
+          "memory_holes": [
+            10,
+            10
+          ],
+          "name": "is_valid_signature",
+          "statement": [
+            416,
+            420
+          ],
+          "status": "success",
+          "steps": [
+            3384,
+            3384
+          ],
+          "syscalls": {
+            "StorageRead": 59
+          },
+          "values": [
+            "0"
+          ],
+          "vector": "benchmark"
+        },
+        {
+          "builtins": [
+            {
+              "pedersen_builtin": 29,
+              "range_check_builtin": 3374
+            },
+            {
+              "pedersen_builtin": 29,
+              "range_check_builtin": 3374
+            }
+          ],
+          "case": "oversized-salt",
+          "effects_sha256": "4e8a9d1ee0eed442bbb0a9c33afea72853220ac2dc93bbe73a8e53c7654a4e30",
+          "gas_consumed": [
+            2647530,
+            2567930
+          ],
+          "memory_holes": [
+            15,
+            15
+          ],
+          "name": "is_valid_signature",
+          "statement": [
+            416,
+            420
+          ],
+          "status": "success",
+          "steps": [
+            14031,
+            13235
+          ],
+          "syscalls": {
+            "StorageRead": 59
+          },
+          "values": [
+            "0"
+          ],
+          "vector": "benchmark"
+        },
+        {
+          "builtins": [
+            {
+              "bitwise_builtin": 11745,
+              "pedersen_builtin": 29,
+              "range_check_builtin": 49304
+            },
+            {
+              "bitwise_builtin": 11745,
+              "pedersen_builtin": 29,
+              "range_check_builtin": 49304
+            }
+          ],
+          "case": "different-message",
+          "effects_sha256": "e440d7916f12fd899ebe26b77ccc3d0d4dba5af571374a233d70aaeabc9d8b51",
+          "gas_consumed": [
+            43632925,
+            42744825
+          ],
+          "memory_holes": [
+            1254,
+            1254
+          ],
+          "name": "__validate__",
+          "statement": [
+            301,
+            305
+          ],
+          "status": "panic",
+          "steps": [
+            322287,
+            313406
+          ],
+          "syscalls": {
+            "GetExecutionInfo": 1,
+            "StorageRead": 59
+          },
+          "values": [
+            "7411938075788161978583487030666081732724445752665604138258929119845"
+          ],
+          "vector": "benchmark"
+        },
+        {
+          "builtins": [
+            {
+              "pedersen_builtin": 31,
+              "poseidon_builtin": 15,
+              "range_check_builtin": 1748
+            },
+            {
+              "pedersen_builtin": 31,
+              "poseidon_builtin": 15,
+              "range_check_builtin": 1748
+            }
+          ],
+          "case": "initialize",
+          "effects_sha256": "51e92fdfe3034aa276c65d202927067044de708f095771f2768fc10a2096fc7f",
+          "gas_consumed": [
+            2518585,
+            2478785
+          ],
+          "memory_holes": [
+            126,
+            126
+          ],
+          "name": "constructor",
+          "statement": [
+            2087,
+            2091
+          ],
+          "status": "success",
+          "steps": [
+            8984,
+            8586
+          ],
+          "syscalls": {
+            "EmitEvent": 1,
+            "StorageRead": 30,
+            "StorageWrite": 60
+          },
+          "values": [],
+          "vector": "rotation-accept-ownership"
+        },
+        {
+          "builtins": [
+            {
+              "bitwise_builtin": 11745,
+              "pedersen_builtin": 29,
+              "range_check_builtin": 49323
+            },
+            {
+              "bitwise_builtin": 11745,
+              "pedersen_builtin": 29,
+              "range_check_builtin": 49323
+            }
+          ],
+          "case": "valid",
+          "effects_sha256": "d44dd9d0a33d5e7967852bb517a7508eb8499f1bfb5ce6d8685027f2a473fa49",
+          "gas_consumed": [
+            43636595,
+            42748495
+          ],
+          "memory_holes": [
+            1183,
+            1183
+          ],
+          "name": "__validate__",
+          "statement": [
+            301,
+            305
+          ],
+          "status": "success",
+          "steps": [
+            322322,
+            313441
+          ],
+          "syscalls": {
+            "GetExecutionInfo": 1,
+            "StorageRead": 59
+          },
+          "values": [
+            "370462705988"
+          ],
+          "vector": "rotation-accept-ownership"
+        },
+        {
+          "builtins": [
+            {
+              "bitwise_builtin": 11745,
+              "pedersen_builtin": 29,
+              "range_check_builtin": 49322
+            },
+            {
+              "bitwise_builtin": 11745,
+              "pedersen_builtin": 29,
+              "range_check_builtin": 49322
+            }
+          ],
+          "case": "valid",
+          "effects_sha256": "d44dd9d0a33d5e7967852bb517a7508eb8499f1bfb5ce6d8685027f2a473fa49",
+          "gas_consumed": [
+            43634325,
+            42746225
+          ],
+          "memory_holes": [
+            1183,
+            1183
+          ],
+          "name": "__validate_declare__",
+          "statement": [
+            690,
+            694
+          ],
+          "status": "success",
+          "steps": [
+            322300,
+            313419
+          ],
+          "syscalls": {
+            "GetExecutionInfo": 1,
+            "StorageRead": 59
+          },
+          "values": [
+            "370462705988"
+          ],
+          "vector": "rotation-accept-ownership"
+        },
+        {
+          "builtins": [
+            {
+              "bitwise_builtin": 11745,
+              "pedersen_builtin": 29,
+              "range_check_builtin": 49352
+            },
+            {
+              "bitwise_builtin": 11745,
+              "pedersen_builtin": 29,
+              "range_check_builtin": 49352
+            }
+          ],
+          "case": "valid",
+          "effects_sha256": "d44dd9d0a33d5e7967852bb517a7508eb8499f1bfb5ce6d8685027f2a473fa49",
+          "gas_consumed": [
+            43688725,
+            42800625
+          ],
+          "memory_holes": [
+            1185,
+            1185
+          ],
+          "name": "__validate_deploy__",
+          "statement": [
+            771,
+            775
+          ],
+          "status": "success",
+          "steps": [
+            322823,
+            313942
+          ],
+          "syscalls": {
+            "GetExecutionInfo": 1,
+            "StorageRead": 59
+          },
+          "values": [
+            "370462705988"
+          ],
+          "vector": "rotation-accept-ownership"
+        },
+        {
+          "builtins": [
+            {
+              "bitwise_builtin": 11745,
+              "pedersen_builtin": 29,
+              "range_check_builtin": 49354
+            },
+            {
+              "bitwise_builtin": 11745,
+              "pedersen_builtin": 29,
+              "range_check_builtin": 49354
+            }
+          ],
+          "case": "valid",
+          "effects_sha256": "14997bcf81a52dec920fa923816692508d3f5698f025347b6797f17d944409f6",
+          "gas_consumed": [
+            43680065,
+            42791965
+          ],
+          "memory_holes": [
+            1160,
+            1160
+          ],
+          "name": "is_valid_signature",
+          "statement": [
+            416,
+            420
+          ],
+          "status": "success",
+          "steps": [
+            322845,
+            313964
+          ],
+          "syscalls": {
+            "StorageRead": 59
+          },
+          "values": [
+            "370462705988"
+          ],
+          "vector": "rotation-accept-ownership"
+        },
+        {
+          "builtins": [
+            {
+              "bitwise_builtin": 10440,
+              "pedersen_builtin": 29,
+              "range_check_builtin": 46301
+            },
+            {
+              "bitwise_builtin": 10440,
+              "pedersen_builtin": 29,
+              "range_check_builtin": 46301
+            }
+          ],
+          "case": "different-message",
+          "effects_sha256": "14997bcf81a52dec920fa923816692508d3f5698f025347b6797f17d944409f6",
+          "gas_consumed": [
+            41038970,
+            40240670
+          ],
+          "memory_holes": [
+            1038,
+            1038
+          ],
+          "name": "is_valid_signature",
+          "statement": [
+            416,
+            420
+          ],
+          "status": "success",
+          "steps": [
+            306405,
+            298422
+          ],
+          "syscalls": {
+            "StorageRead": 59
+          },
+          "values": [
+            "0"
+          ],
+          "vector": "rotation-accept-ownership"
+        },
+        {
+          "builtins": [
+            {
+              "pedersen_builtin": 29,
+              "range_check_builtin": 325
+            },
+            {
+              "pedersen_builtin": 29,
+              "range_check_builtin": 325
+            }
+          ],
+          "case": "short",
+          "effects_sha256": "14997bcf81a52dec920fa923816692508d3f5698f025347b6797f17d944409f6",
+          "gas_consumed": [
+            1360150,
+            1360150
+          ],
+          "memory_holes": [
+            10,
+            10
+          ],
+          "name": "is_valid_signature",
+          "statement": [
+            416,
+            420
+          ],
+          "status": "success",
+          "steps": [
+            3350,
+            3350
+          ],
+          "syscalls": {
+            "StorageRead": 59
+          },
+          "values": [
+            "0"
+          ],
+          "vector": "rotation-accept-ownership"
+        },
+        {
+          "builtins": [
+            {
+              "pedersen_builtin": 29,
+              "range_check_builtin": 327
+            },
+            {
+              "pedersen_builtin": 29,
+              "range_check_builtin": 327
+            }
+          ],
+          "case": "long",
+          "effects_sha256": "14997bcf81a52dec920fa923816692508d3f5698f025347b6797f17d944409f6",
+          "gas_consumed": [
+            1363690,
+            1363690
+          ],
+          "memory_holes": [
+            10,
+            10
+          ],
+          "name": "is_valid_signature",
+          "statement": [
+            416,
+            420
+          ],
+          "status": "success",
+          "steps": [
+            3384,
+            3384
+          ],
+          "syscalls": {
+            "StorageRead": 59
+          },
+          "values": [
+            "0"
+          ],
+          "vector": "rotation-accept-ownership"
+        },
+        {
+          "builtins": [
+            {
+              "pedersen_builtin": 29,
+              "range_check_builtin": 3374
+            },
+            {
+              "pedersen_builtin": 29,
+              "range_check_builtin": 3374
+            }
+          ],
+          "case": "oversized-salt",
+          "effects_sha256": "14997bcf81a52dec920fa923816692508d3f5698f025347b6797f17d944409f6",
+          "gas_consumed": [
+            2647530,
+            2567930
+          ],
+          "memory_holes": [
+            15,
+            15
+          ],
+          "name": "is_valid_signature",
+          "statement": [
+            416,
+            420
+          ],
+          "status": "success",
+          "steps": [
+            14031,
+            13235
+          ],
+          "syscalls": {
+            "StorageRead": 59
+          },
+          "values": [
+            "0"
+          ],
+          "vector": "rotation-accept-ownership"
+        },
+        {
+          "builtins": [
+            {
+              "bitwise_builtin": 10440,
+              "pedersen_builtin": 29,
+              "range_check_builtin": 46270
+            },
+            {
+              "bitwise_builtin": 10440,
+              "pedersen_builtin": 29,
+              "range_check_builtin": 46270
+            }
+          ],
+          "case": "different-message",
+          "effects_sha256": "d44dd9d0a33d5e7967852bb517a7508eb8499f1bfb5ce6d8685027f2a473fa49",
+          "gas_consumed": [
+            40996700,
+            40198400
+          ],
+          "memory_holes": [
+            1061,
+            1061
+          ],
+          "name": "__validate__",
+          "statement": [
+            301,
+            305
+          ],
+          "status": "panic",
+          "steps": [
+            305892,
+            297909
+          ],
+          "syscalls": {
+            "GetExecutionInfo": 1,
+            "StorageRead": 59
+          },
+          "values": [
+            "7411938075788161978583487030666081732724445752665604138258929119845"
+          ],
+          "vector": "rotation-accept-ownership"
+        },
+        {
+          "builtins": [
+            {
+              "pedersen_builtin": 31,
+              "poseidon_builtin": 15,
+              "range_check_builtin": 1748
+            },
+            {
+              "pedersen_builtin": 31,
+              "poseidon_builtin": 15,
+              "range_check_builtin": 1748
+            }
+          ],
+          "case": "initialize",
+          "effects_sha256": "51e92fdfe3034aa276c65d202927067044de708f095771f2768fc10a2096fc7f",
+          "gas_consumed": [
+            2518585,
+            2478785
+          ],
+          "memory_holes": [
+            126,
+            126
+          ],
+          "name": "constructor",
+          "statement": [
+            2087,
+            2091
+          ],
+          "status": "success",
+          "steps": [
+            8984,
+            8586
+          ],
+          "syscalls": {
+            "EmitEvent": 1,
+            "StorageRead": 30,
+            "StorageWrite": 60
+          },
+          "values": [],
+          "vector": "rotation-second-accept-ownership"
+        },
+        {
+          "builtins": [
+            {
+              "bitwise_builtin": 11745,
+              "pedersen_builtin": 29,
+              "range_check_builtin": 49315
+            },
+            {
+              "bitwise_builtin": 11745,
+              "pedersen_builtin": 29,
+              "range_check_builtin": 49315
+            }
+          ],
+          "case": "valid",
+          "effects_sha256": "d44dd9d0a33d5e7967852bb517a7508eb8499f1bfb5ce6d8685027f2a473fa49",
+          "gas_consumed": [
+            43638425,
+            42750325
+          ],
+          "memory_holes": [
+            1217,
+            1217
+          ],
+          "name": "__validate__",
+          "statement": [
+            301,
+            305
+          ],
+          "status": "success",
+          "steps": [
+            322346,
+            313465
+          ],
+          "syscalls": {
+            "GetExecutionInfo": 1,
+            "StorageRead": 59
+          },
+          "values": [
+            "370462705988"
+          ],
+          "vector": "rotation-second-accept-ownership"
+        },
+        {
+          "builtins": [
+            {
+              "bitwise_builtin": 11745,
+              "pedersen_builtin": 29,
+              "range_check_builtin": 49314
+            },
+            {
+              "bitwise_builtin": 11745,
+              "pedersen_builtin": 29,
+              "range_check_builtin": 49314
+            }
+          ],
+          "case": "valid",
+          "effects_sha256": "d44dd9d0a33d5e7967852bb517a7508eb8499f1bfb5ce6d8685027f2a473fa49",
+          "gas_consumed": [
+            43636155,
+            42748055
+          ],
+          "memory_holes": [
+            1217,
+            1217
+          ],
+          "name": "__validate_declare__",
+          "statement": [
+            690,
+            694
+          ],
+          "status": "success",
+          "steps": [
+            322324,
+            313443
+          ],
+          "syscalls": {
+            "GetExecutionInfo": 1,
+            "StorageRead": 59
+          },
+          "values": [
+            "370462705988"
+          ],
+          "vector": "rotation-second-accept-ownership"
+        },
+        {
+          "builtins": [
+            {
+              "bitwise_builtin": 11745,
+              "pedersen_builtin": 29,
+              "range_check_builtin": 49344
+            },
+            {
+              "bitwise_builtin": 11745,
+              "pedersen_builtin": 29,
+              "range_check_builtin": 49344
+            }
+          ],
+          "case": "valid",
+          "effects_sha256": "d44dd9d0a33d5e7967852bb517a7508eb8499f1bfb5ce6d8685027f2a473fa49",
+          "gas_consumed": [
+            43690555,
+            42802455
+          ],
+          "memory_holes": [
+            1219,
+            1219
+          ],
+          "name": "__validate_deploy__",
+          "statement": [
+            771,
+            775
+          ],
+          "status": "success",
+          "steps": [
+            322847,
+            313966
+          ],
+          "syscalls": {
+            "GetExecutionInfo": 1,
+            "StorageRead": 59
+          },
+          "values": [
+            "370462705988"
+          ],
+          "vector": "rotation-second-accept-ownership"
+        },
+        {
+          "builtins": [
+            {
+              "bitwise_builtin": 11745,
+              "pedersen_builtin": 29,
+              "range_check_builtin": 49346
+            },
+            {
+              "bitwise_builtin": 11745,
+              "pedersen_builtin": 29,
+              "range_check_builtin": 49346
+            }
+          ],
+          "case": "valid",
+          "effects_sha256": "14997bcf81a52dec920fa923816692508d3f5698f025347b6797f17d944409f6",
+          "gas_consumed": [
+            43681895,
+            42793795
+          ],
+          "memory_holes": [
+            1194,
+            1194
+          ],
+          "name": "is_valid_signature",
+          "statement": [
+            416,
+            420
+          ],
+          "status": "success",
+          "steps": [
+            322869,
+            313988
+          ],
+          "syscalls": {
+            "StorageRead": 59
+          },
+          "values": [
+            "370462705988"
+          ],
+          "vector": "rotation-second-accept-ownership"
+        },
+        {
+          "builtins": [
+            {
+              "bitwise_builtin": 10440,
+              "pedersen_builtin": 29,
+              "range_check_builtin": 46293
+            },
+            {
+              "bitwise_builtin": 10440,
+              "pedersen_builtin": 29,
+              "range_check_builtin": 46293
+            }
+          ],
+          "case": "different-message",
+          "effects_sha256": "14997bcf81a52dec920fa923816692508d3f5698f025347b6797f17d944409f6",
+          "gas_consumed": [
+            41036500,
+            40238200
+          ],
+          "memory_holes": [
+            1072,
+            1072
+          ],
+          "name": "is_valid_signature",
+          "statement": [
+            416,
+            420
+          ],
+          "status": "success",
+          "steps": [
+            306386,
+            298403
+          ],
+          "syscalls": {
+            "StorageRead": 59
+          },
+          "values": [
+            "0"
+          ],
+          "vector": "rotation-second-accept-ownership"
+        },
+        {
+          "builtins": [
+            {
+              "pedersen_builtin": 29,
+              "range_check_builtin": 325
+            },
+            {
+              "pedersen_builtin": 29,
+              "range_check_builtin": 325
+            }
+          ],
+          "case": "short",
+          "effects_sha256": "14997bcf81a52dec920fa923816692508d3f5698f025347b6797f17d944409f6",
+          "gas_consumed": [
+            1360150,
+            1360150
+          ],
+          "memory_holes": [
+            10,
+            10
+          ],
+          "name": "is_valid_signature",
+          "statement": [
+            416,
+            420
+          ],
+          "status": "success",
+          "steps": [
+            3350,
+            3350
+          ],
+          "syscalls": {
+            "StorageRead": 59
+          },
+          "values": [
+            "0"
+          ],
+          "vector": "rotation-second-accept-ownership"
+        },
+        {
+          "builtins": [
+            {
+              "pedersen_builtin": 29,
+              "range_check_builtin": 327
+            },
+            {
+              "pedersen_builtin": 29,
+              "range_check_builtin": 327
+            }
+          ],
+          "case": "long",
+          "effects_sha256": "14997bcf81a52dec920fa923816692508d3f5698f025347b6797f17d944409f6",
+          "gas_consumed": [
+            1363690,
+            1363690
+          ],
+          "memory_holes": [
+            10,
+            10
+          ],
+          "name": "is_valid_signature",
+          "statement": [
+            416,
+            420
+          ],
+          "status": "success",
+          "steps": [
+            3384,
+            3384
+          ],
+          "syscalls": {
+            "StorageRead": 59
+          },
+          "values": [
+            "0"
+          ],
+          "vector": "rotation-second-accept-ownership"
+        },
+        {
+          "builtins": [
+            {
+              "pedersen_builtin": 29,
+              "range_check_builtin": 3374
+            },
+            {
+              "pedersen_builtin": 29,
+              "range_check_builtin": 3374
+            }
+          ],
+          "case": "oversized-salt",
+          "effects_sha256": "14997bcf81a52dec920fa923816692508d3f5698f025347b6797f17d944409f6",
+          "gas_consumed": [
+            2647530,
+            2567930
+          ],
+          "memory_holes": [
+            15,
+            15
+          ],
+          "name": "is_valid_signature",
+          "statement": [
+            416,
+            420
+          ],
+          "status": "success",
+          "steps": [
+            14031,
+            13235
+          ],
+          "syscalls": {
+            "StorageRead": 59
+          },
+          "values": [
+            "0"
+          ],
+          "vector": "rotation-second-accept-ownership"
+        },
+        {
+          "builtins": [
+            {
+              "bitwise_builtin": 10440,
+              "pedersen_builtin": 29,
+              "range_check_builtin": 46262
+            },
+            {
+              "bitwise_builtin": 10440,
+              "pedersen_builtin": 29,
+              "range_check_builtin": 46262
+            }
+          ],
+          "case": "different-message",
+          "effects_sha256": "d44dd9d0a33d5e7967852bb517a7508eb8499f1bfb5ce6d8685027f2a473fa49",
+          "gas_consumed": [
+            40994230,
+            40195930
+          ],
+          "memory_holes": [
+            1095,
+            1095
+          ],
+          "name": "__validate__",
+          "statement": [
+            301,
+            305
+          ],
+          "status": "panic",
+          "steps": [
+            305873,
+            297890
+          ],
+          "syscalls": {
+            "GetExecutionInfo": 1,
+            "StorageRead": 59
+          },
+          "values": [
+            "7411938075788161978583487030666081732724445752665604138258929119845"
+          ],
+          "vector": "rotation-second-accept-ownership"
+        },
+        {
+          "builtins": [
+            {
+              "pedersen_builtin": 31,
+              "poseidon_builtin": 15,
+              "range_check_builtin": 1748
+            },
+            {
+              "pedersen_builtin": 31,
+              "poseidon_builtin": 15,
+              "range_check_builtin": 1748
+            }
+          ],
+          "case": "initialize",
+          "effects_sha256": "51e92fdfe3034aa276c65d202927067044de708f095771f2768fc10a2096fc7f",
+          "gas_consumed": [
+            2518585,
+            2478785
+          ],
+          "memory_holes": [
+            126,
+            126
+          ],
+          "name": "constructor",
+          "statement": [
+            2087,
+            2091
+          ],
+          "status": "success",
+          "steps": [
+            8984,
+            8586
+          ],
+          "syscalls": {
+            "EmitEvent": 1,
+            "StorageRead": 30,
+            "StorageWrite": 60
+          },
+          "values": [],
+          "vector": "rotation-outside-execution"
+        },
+        {
+          "builtins": [
+            {
+              "bitwise_builtin": 11745,
+              "pedersen_builtin": 29,
+              "range_check_builtin": 49320
+            },
+            {
+              "bitwise_builtin": 11745,
+              "pedersen_builtin": 29,
+              "range_check_builtin": 49320
+            }
+          ],
+          "case": "valid",
+          "effects_sha256": "d44dd9d0a33d5e7967852bb517a7508eb8499f1bfb5ce6d8685027f2a473fa49",
+          "gas_consumed": [
+            43640005,
+            42751905
+          ],
+          "memory_holes": [
+            1195,
+            1195
+          ],
+          "name": "__validate__",
+          "statement": [
+            301,
+            305
+          ],
+          "status": "success",
+          "steps": [
+            322357,
+            313476
+          ],
+          "syscalls": {
+            "GetExecutionInfo": 1,
+            "StorageRead": 59
+          },
+          "values": [
+            "370462705988"
+          ],
+          "vector": "rotation-outside-execution"
+        },
+        {
+          "builtins": [
+            {
+              "bitwise_builtin": 11745,
+              "pedersen_builtin": 29,
+              "range_check_builtin": 49319
+            },
+            {
+              "bitwise_builtin": 11745,
+              "pedersen_builtin": 29,
+              "range_check_builtin": 49319
+            }
+          ],
+          "case": "valid",
+          "effects_sha256": "d44dd9d0a33d5e7967852bb517a7508eb8499f1bfb5ce6d8685027f2a473fa49",
+          "gas_consumed": [
+            43637735,
+            42749635
+          ],
+          "memory_holes": [
+            1195,
+            1195
+          ],
+          "name": "__validate_declare__",
+          "statement": [
+            690,
+            694
+          ],
+          "status": "success",
+          "steps": [
+            322335,
+            313454
+          ],
+          "syscalls": {
+            "GetExecutionInfo": 1,
+            "StorageRead": 59
+          },
+          "values": [
+            "370462705988"
+          ],
+          "vector": "rotation-outside-execution"
+        },
+        {
+          "builtins": [
+            {
+              "bitwise_builtin": 11745,
+              "pedersen_builtin": 29,
+              "range_check_builtin": 49349
+            },
+            {
+              "bitwise_builtin": 11745,
+              "pedersen_builtin": 29,
+              "range_check_builtin": 49349
+            }
+          ],
+          "case": "valid",
+          "effects_sha256": "d44dd9d0a33d5e7967852bb517a7508eb8499f1bfb5ce6d8685027f2a473fa49",
+          "gas_consumed": [
+            43692135,
+            42804035
+          ],
+          "memory_holes": [
+            1197,
+            1197
+          ],
+          "name": "__validate_deploy__",
+          "statement": [
+            771,
+            775
+          ],
+          "status": "success",
+          "steps": [
+            322858,
+            313977
+          ],
+          "syscalls": {
+            "GetExecutionInfo": 1,
+            "StorageRead": 59
+          },
+          "values": [
+            "370462705988"
+          ],
+          "vector": "rotation-outside-execution"
+        },
+        {
+          "builtins": [
+            {
+              "bitwise_builtin": 11745,
+              "pedersen_builtin": 29,
+              "range_check_builtin": 49351
+            },
+            {
+              "bitwise_builtin": 11745,
+              "pedersen_builtin": 29,
+              "range_check_builtin": 49351
+            }
+          ],
+          "case": "valid",
+          "effects_sha256": "14997bcf81a52dec920fa923816692508d3f5698f025347b6797f17d944409f6",
+          "gas_consumed": [
+            43683475,
+            42795375
+          ],
+          "memory_holes": [
+            1172,
+            1172
+          ],
+          "name": "is_valid_signature",
+          "statement": [
+            416,
+            420
+          ],
+          "status": "success",
+          "steps": [
+            322880,
+            313999
+          ],
+          "syscalls": {
+            "StorageRead": 59
+          },
+          "values": [
+            "370462705988"
+          ],
+          "vector": "rotation-outside-execution"
+        },
+        {
+          "builtins": [
+            {
+              "bitwise_builtin": 11745,
+              "pedersen_builtin": 29,
+              "range_check_builtin": 49349
+            },
+            {
+              "bitwise_builtin": 11745,
+              "pedersen_builtin": 29,
+              "range_check_builtin": 49349
+            }
+          ],
+          "case": "different-message",
+          "effects_sha256": "14997bcf81a52dec920fa923816692508d3f5698f025347b6797f17d944409f6",
+          "gas_consumed": [
+            43687975,
+            42799875
+          ],
+          "memory_holes": [
+            1176,
+            1176
+          ],
+          "name": "is_valid_signature",
+          "statement": [
+            416,
+            420
+          ],
+          "status": "success",
+          "steps": [
+            322919,
+            314038
+          ],
+          "syscalls": {
+            "StorageRead": 59
+          },
+          "values": [
+            "0"
+          ],
+          "vector": "rotation-outside-execution"
+        },
+        {
+          "builtins": [
+            {
+              "pedersen_builtin": 29,
+              "range_check_builtin": 325
+            },
+            {
+              "pedersen_builtin": 29,
+              "range_check_builtin": 325
+            }
+          ],
+          "case": "short",
+          "effects_sha256": "14997bcf81a52dec920fa923816692508d3f5698f025347b6797f17d944409f6",
+          "gas_consumed": [
+            1360150,
+            1360150
+          ],
+          "memory_holes": [
+            10,
+            10
+          ],
+          "name": "is_valid_signature",
+          "statement": [
+            416,
+            420
+          ],
+          "status": "success",
+          "steps": [
+            3350,
+            3350
+          ],
+          "syscalls": {
+            "StorageRead": 59
+          },
+          "values": [
+            "0"
+          ],
+          "vector": "rotation-outside-execution"
+        },
+        {
+          "builtins": [
+            {
+              "pedersen_builtin": 29,
+              "range_check_builtin": 327
+            },
+            {
+              "pedersen_builtin": 29,
+              "range_check_builtin": 327
+            }
+          ],
+          "case": "long",
+          "effects_sha256": "14997bcf81a52dec920fa923816692508d3f5698f025347b6797f17d944409f6",
+          "gas_consumed": [
+            1363690,
+            1363690
+          ],
+          "memory_holes": [
+            10,
+            10
+          ],
+          "name": "is_valid_signature",
+          "statement": [
+            416,
+            420
+          ],
+          "status": "success",
+          "steps": [
+            3384,
+            3384
+          ],
+          "syscalls": {
+            "StorageRead": 59
+          },
+          "values": [
+            "0"
+          ],
+          "vector": "rotation-outside-execution"
+        },
+        {
+          "builtins": [
+            {
+              "pedersen_builtin": 29,
+              "range_check_builtin": 3374
+            },
+            {
+              "pedersen_builtin": 29,
+              "range_check_builtin": 3374
+            }
+          ],
+          "case": "oversized-salt",
+          "effects_sha256": "14997bcf81a52dec920fa923816692508d3f5698f025347b6797f17d944409f6",
+          "gas_consumed": [
+            2647530,
+            2567930
+          ],
+          "memory_holes": [
+            15,
+            15
+          ],
+          "name": "is_valid_signature",
+          "statement": [
+            416,
+            420
+          ],
+          "status": "success",
+          "steps": [
+            14031,
+            13235
+          ],
+          "syscalls": {
+            "StorageRead": 59
+          },
+          "values": [
+            "0"
+          ],
+          "vector": "rotation-outside-execution"
+        },
+        {
+          "builtins": [
+            {
+              "bitwise_builtin": 11745,
+              "pedersen_builtin": 29,
+              "range_check_builtin": 49318
+            },
+            {
+              "bitwise_builtin": 11745,
+              "pedersen_builtin": 29,
+              "range_check_builtin": 49318
+            }
+          ],
+          "case": "different-message",
+          "effects_sha256": "d44dd9d0a33d5e7967852bb517a7508eb8499f1bfb5ce6d8685027f2a473fa49",
+          "gas_consumed": [
+            43645705,
+            42757605
+          ],
+          "memory_holes": [
+            1199,
+            1199
+          ],
+          "name": "__validate__",
+          "statement": [
+            301,
+            305
+          ],
+          "status": "panic",
+          "steps": [
+            322406,
+            313525
+          ],
+          "syscalls": {
+            "GetExecutionInfo": 1,
+            "StorageRead": 59
+          },
+          "values": [
+            "7411938075788161978583487030666081732724445752665604138258929119845"
+          ],
+          "vector": "rotation-outside-execution"
+        },
+        {
+          "builtins": [
+            {
+              "pedersen_builtin": 31,
+              "poseidon_builtin": 15,
+              "range_check_builtin": 1748
+            },
+            {
+              "pedersen_builtin": 31,
+              "poseidon_builtin": 15,
+              "range_check_builtin": 1748
+            }
+          ],
+          "case": "initialize",
+          "effects_sha256": "0d8bc2e93068e51c506c0b6d38ed4365dc95f69982f161e05f5944f307cb8ed9",
+          "gas_consumed": [
+            2518585,
+            2478785
+          ],
+          "memory_holes": [
+            126,
+            126
+          ],
+          "name": "constructor",
+          "statement": [
+            2087,
+            2091
+          ],
+          "status": "success",
+          "steps": [
+            8984,
+            8586
+          ],
+          "syscalls": {
+            "EmitEvent": 1,
+            "StorageRead": 30,
+            "StorageWrite": 60
+          },
+          "values": [],
+          "vector": "migration-accept-ownership"
+        },
+        {
+          "builtins": [
+            {
+              "bitwise_builtin": 11745,
+              "pedersen_builtin": 29,
+              "range_check_builtin": 49344
+            },
+            {
+              "bitwise_builtin": 11745,
+              "pedersen_builtin": 29,
+              "range_check_builtin": 49344
+            }
+          ],
+          "case": "valid",
+          "effects_sha256": "7b5224dda45f84c336571b3bb3c15ff83cdeb205f0ff70652cc74cc690f9f02f",
+          "gas_consumed": [
+            43644485,
+            42756385
+          ],
+          "memory_holes": [
+            1115,
+            1115
+          ],
+          "name": "__validate__",
+          "statement": [
+            301,
+            305
+          ],
+          "status": "success",
+          "steps": [
+            322421,
+            313540
+          ],
+          "syscalls": {
+            "GetExecutionInfo": 1,
+            "StorageRead": 59
+          },
+          "values": [
+            "370462705988"
+          ],
+          "vector": "migration-accept-ownership"
+        },
+        {
+          "builtins": [
+            {
+              "bitwise_builtin": 11745,
+              "pedersen_builtin": 29,
+              "range_check_builtin": 49343
+            },
+            {
+              "bitwise_builtin": 11745,
+              "pedersen_builtin": 29,
+              "range_check_builtin": 49343
+            }
+          ],
+          "case": "valid",
+          "effects_sha256": "7b5224dda45f84c336571b3bb3c15ff83cdeb205f0ff70652cc74cc690f9f02f",
+          "gas_consumed": [
+            43642215,
+            42754115
+          ],
+          "memory_holes": [
+            1115,
+            1115
+          ],
+          "name": "__validate_declare__",
+          "statement": [
+            690,
+            694
+          ],
+          "status": "success",
+          "steps": [
+            322399,
+            313518
+          ],
+          "syscalls": {
+            "GetExecutionInfo": 1,
+            "StorageRead": 59
+          },
+          "values": [
+            "370462705988"
+          ],
+          "vector": "migration-accept-ownership"
+        },
+        {
+          "builtins": [
+            {
+              "bitwise_builtin": 11745,
+              "pedersen_builtin": 29,
+              "range_check_builtin": 49373
+            },
+            {
+              "bitwise_builtin": 11745,
+              "pedersen_builtin": 29,
+              "range_check_builtin": 49373
+            }
+          ],
+          "case": "valid",
+          "effects_sha256": "7b5224dda45f84c336571b3bb3c15ff83cdeb205f0ff70652cc74cc690f9f02f",
+          "gas_consumed": [
+            43696615,
+            42808515
+          ],
+          "memory_holes": [
+            1117,
+            1117
+          ],
+          "name": "__validate_deploy__",
+          "statement": [
+            771,
+            775
+          ],
+          "status": "success",
+          "steps": [
+            322922,
+            314041
+          ],
+          "syscalls": {
+            "GetExecutionInfo": 1,
+            "StorageRead": 59
+          },
+          "values": [
+            "370462705988"
+          ],
+          "vector": "migration-accept-ownership"
+        },
+        {
+          "builtins": [
+            {
+              "bitwise_builtin": 11745,
+              "pedersen_builtin": 29,
+              "range_check_builtin": 49375
+            },
+            {
+              "bitwise_builtin": 11745,
+              "pedersen_builtin": 29,
+              "range_check_builtin": 49375
+            }
+          ],
+          "case": "valid",
+          "effects_sha256": "6a9ab5ec1343dfefcc45b903118f2f347a6512f10ddaec0b9ad684830d1038c7",
+          "gas_consumed": [
+            43687955,
+            42799855
+          ],
+          "memory_holes": [
+            1092,
+            1092
+          ],
+          "name": "is_valid_signature",
+          "statement": [
+            416,
+            420
+          ],
+          "status": "success",
+          "steps": [
+            322944,
+            314063
+          ],
+          "syscalls": {
+            "StorageRead": 59
+          },
+          "values": [
+            "370462705988"
+          ],
+          "vector": "migration-accept-ownership"
+        },
+        {
+          "builtins": [
+            {
+              "bitwise_builtin": 11745,
+              "pedersen_builtin": 29,
+              "range_check_builtin": 49364
+            },
+            {
+              "bitwise_builtin": 11745,
+              "pedersen_builtin": 29,
+              "range_check_builtin": 49364
+            }
+          ],
+          "case": "different-message",
+          "effects_sha256": "6a9ab5ec1343dfefcc45b903118f2f347a6512f10ddaec0b9ad684830d1038c7",
+          "gas_consumed": [
+            43691255,
+            42803155
+          ],
+          "memory_holes": [
+            1114,
+            1114
+          ],
+          "name": "is_valid_signature",
+          "statement": [
+            416,
+            420
+          ],
+          "status": "success",
+          "steps": [
+            322944,
+            314063
+          ],
+          "syscalls": {
+            "StorageRead": 59
+          },
+          "values": [
+            "0"
+          ],
+          "vector": "migration-accept-ownership"
+        },
+        {
+          "builtins": [
+            {
+              "pedersen_builtin": 29,
+              "range_check_builtin": 325
+            },
+            {
+              "pedersen_builtin": 29,
+              "range_check_builtin": 325
+            }
+          ],
+          "case": "short",
+          "effects_sha256": "6a9ab5ec1343dfefcc45b903118f2f347a6512f10ddaec0b9ad684830d1038c7",
+          "gas_consumed": [
+            1360150,
+            1360150
+          ],
+          "memory_holes": [
+            10,
+            10
+          ],
+          "name": "is_valid_signature",
+          "statement": [
+            416,
+            420
+          ],
+          "status": "success",
+          "steps": [
+            3350,
+            3350
+          ],
+          "syscalls": {
+            "StorageRead": 59
+          },
+          "values": [
+            "0"
+          ],
+          "vector": "migration-accept-ownership"
+        },
+        {
+          "builtins": [
+            {
+              "pedersen_builtin": 29,
+              "range_check_builtin": 327
+            },
+            {
+              "pedersen_builtin": 29,
+              "range_check_builtin": 327
+            }
+          ],
+          "case": "long",
+          "effects_sha256": "6a9ab5ec1343dfefcc45b903118f2f347a6512f10ddaec0b9ad684830d1038c7",
+          "gas_consumed": [
+            1363690,
+            1363690
+          ],
+          "memory_holes": [
+            10,
+            10
+          ],
+          "name": "is_valid_signature",
+          "statement": [
+            416,
+            420
+          ],
+          "status": "success",
+          "steps": [
+            3384,
+            3384
+          ],
+          "syscalls": {
+            "StorageRead": 59
+          },
+          "values": [
+            "0"
+          ],
+          "vector": "migration-accept-ownership"
+        },
+        {
+          "builtins": [
+            {
+              "pedersen_builtin": 29,
+              "range_check_builtin": 3374
+            },
+            {
+              "pedersen_builtin": 29,
+              "range_check_builtin": 3374
+            }
+          ],
+          "case": "oversized-salt",
+          "effects_sha256": "6a9ab5ec1343dfefcc45b903118f2f347a6512f10ddaec0b9ad684830d1038c7",
+          "gas_consumed": [
+            2647530,
+            2567930
+          ],
+          "memory_holes": [
+            15,
+            15
+          ],
+          "name": "is_valid_signature",
+          "statement": [
+            416,
+            420
+          ],
+          "status": "success",
+          "steps": [
+            14031,
+            13235
+          ],
+          "syscalls": {
+            "StorageRead": 59
+          },
+          "values": [
+            "0"
+          ],
+          "vector": "migration-accept-ownership"
+        },
+        {
+          "builtins": [
+            {
+              "bitwise_builtin": 11745,
+              "pedersen_builtin": 29,
+              "range_check_builtin": 49333
+            },
+            {
+              "bitwise_builtin": 11745,
+              "pedersen_builtin": 29,
+              "range_check_builtin": 49333
+            }
+          ],
+          "case": "different-message",
+          "effects_sha256": "7b5224dda45f84c336571b3bb3c15ff83cdeb205f0ff70652cc74cc690f9f02f",
+          "gas_consumed": [
+            43648985,
+            42760885
+          ],
+          "memory_holes": [
+            1137,
+            1137
+          ],
+          "name": "__validate__",
+          "statement": [
+            301,
+            305
+          ],
+          "status": "panic",
+          "steps": [
+            322431,
+            313550
+          ],
+          "syscalls": {
+            "GetExecutionInfo": 1,
+            "StorageRead": 59
+          },
+          "values": [
+            "7411938075788161978583487030666081732724445752665604138258929119845"
+          ],
+          "vector": "migration-accept-ownership"
+        },
+        {
+          "builtins": [
+            {
+              "pedersen_builtin": 31,
+              "poseidon_builtin": 15,
+              "range_check_builtin": 1748
+            },
+            {
+              "pedersen_builtin": 31,
+              "poseidon_builtin": 15,
+              "range_check_builtin": 1748
+            }
+          ],
+          "case": "initialize",
+          "effects_sha256": "0d8bc2e93068e51c506c0b6d38ed4365dc95f69982f161e05f5944f307cb8ed9",
+          "gas_consumed": [
+            2518585,
+            2478785
+          ],
+          "memory_holes": [
+            126,
+            126
+          ],
+          "name": "constructor",
+          "statement": [
+            2087,
+            2091
+          ],
+          "status": "success",
+          "steps": [
+            8984,
+            8586
+          ],
+          "syscalls": {
+            "EmitEvent": 1,
+            "StorageRead": 30,
+            "StorageWrite": 60
+          },
+          "values": [],
+          "vector": "migration-transaction"
+        },
+        {
+          "builtins": [
+            {
+              "bitwise_builtin": 11745,
+              "pedersen_builtin": 29,
+              "range_check_builtin": 49324
+            },
+            {
+              "bitwise_builtin": 11745,
+              "pedersen_builtin": 29,
+              "range_check_builtin": 49324
+            }
+          ],
+          "case": "valid",
+          "effects_sha256": "7b5224dda45f84c336571b3bb3c15ff83cdeb205f0ff70652cc74cc690f9f02f",
+          "gas_consumed": [
+            43638505,
+            42750405
+          ],
+          "memory_holes": [
+            1187,
+            1187
+          ],
+          "name": "__validate__",
+          "statement": [
+            301,
+            305
+          ],
+          "status": "success",
+          "steps": [
+            322354,
+            313473
+          ],
+          "syscalls": {
+            "GetExecutionInfo": 1,
+            "StorageRead": 59
+          },
+          "values": [
+            "370462705988"
+          ],
+          "vector": "migration-transaction"
+        },
+        {
+          "builtins": [
+            {
+              "bitwise_builtin": 11745,
+              "pedersen_builtin": 29,
+              "range_check_builtin": 49323
+            },
+            {
+              "bitwise_builtin": 11745,
+              "pedersen_builtin": 29,
+              "range_check_builtin": 49323
+            }
+          ],
+          "case": "valid",
+          "effects_sha256": "7b5224dda45f84c336571b3bb3c15ff83cdeb205f0ff70652cc74cc690f9f02f",
+          "gas_consumed": [
+            43636235,
+            42748135
+          ],
+          "memory_holes": [
+            1187,
+            1187
+          ],
+          "name": "__validate_declare__",
+          "statement": [
+            690,
+            694
+          ],
+          "status": "success",
+          "steps": [
+            322332,
+            313451
+          ],
+          "syscalls": {
+            "GetExecutionInfo": 1,
+            "StorageRead": 59
+          },
+          "values": [
+            "370462705988"
+          ],
+          "vector": "migration-transaction"
+        },
+        {
+          "builtins": [
+            {
+              "bitwise_builtin": 11745,
+              "pedersen_builtin": 29,
+              "range_check_builtin": 49353
+            },
+            {
+              "bitwise_builtin": 11745,
+              "pedersen_builtin": 29,
+              "range_check_builtin": 49353
+            }
+          ],
+          "case": "valid",
+          "effects_sha256": "7b5224dda45f84c336571b3bb3c15ff83cdeb205f0ff70652cc74cc690f9f02f",
+          "gas_consumed": [
+            43690635,
+            42802535
+          ],
+          "memory_holes": [
+            1189,
+            1189
+          ],
+          "name": "__validate_deploy__",
+          "statement": [
+            771,
+            775
+          ],
+          "status": "success",
+          "steps": [
+            322855,
+            313974
+          ],
+          "syscalls": {
+            "GetExecutionInfo": 1,
+            "StorageRead": 59
+          },
+          "values": [
+            "370462705988"
+          ],
+          "vector": "migration-transaction"
+        },
+        {
+          "builtins": [
+            {
+              "bitwise_builtin": 11745,
+              "pedersen_builtin": 29,
+              "range_check_builtin": 49355
+            },
+            {
+              "bitwise_builtin": 11745,
+              "pedersen_builtin": 29,
+              "range_check_builtin": 49355
+            }
+          ],
+          "case": "valid",
+          "effects_sha256": "6a9ab5ec1343dfefcc45b903118f2f347a6512f10ddaec0b9ad684830d1038c7",
+          "gas_consumed": [
+            43681975,
+            42793875
+          ],
+          "memory_holes": [
+            1164,
+            1164
+          ],
+          "name": "is_valid_signature",
+          "statement": [
+            416,
+            420
+          ],
+          "status": "success",
+          "steps": [
+            322877,
+            313996
+          ],
+          "syscalls": {
+            "StorageRead": 59
+          },
+          "values": [
+            "370462705988"
+          ],
+          "vector": "migration-transaction"
+        },
+        {
+          "builtins": [
+            {
+              "bitwise_builtin": 10440,
+              "pedersen_builtin": 29,
+              "range_check_builtin": 46300
+            },
+            {
+              "bitwise_builtin": 10440,
+              "pedersen_builtin": 29,
+              "range_check_builtin": 46300
+            }
+          ],
+          "case": "different-message",
+          "effects_sha256": "6a9ab5ec1343dfefcc45b903118f2f347a6512f10ddaec0b9ad684830d1038c7",
+          "gas_consumed": [
+            41038380,
+            40240080
+          ],
+          "memory_holes": [
+            1046,
+            1046
+          ],
+          "name": "is_valid_signature",
+          "statement": [
+            416,
+            420
+          ],
+          "status": "success",
+          "steps": [
+            306406,
+            298423
+          ],
+          "syscalls": {
+            "StorageRead": 59
+          },
+          "values": [
+            "0"
+          ],
+          "vector": "migration-transaction"
+        },
+        {
+          "builtins": [
+            {
+              "pedersen_builtin": 29,
+              "range_check_builtin": 325
+            },
+            {
+              "pedersen_builtin": 29,
+              "range_check_builtin": 325
+            }
+          ],
+          "case": "short",
+          "effects_sha256": "6a9ab5ec1343dfefcc45b903118f2f347a6512f10ddaec0b9ad684830d1038c7",
+          "gas_consumed": [
+            1360150,
+            1360150
+          ],
+          "memory_holes": [
+            10,
+            10
+          ],
+          "name": "is_valid_signature",
+          "statement": [
+            416,
+            420
+          ],
+          "status": "success",
+          "steps": [
+            3350,
+            3350
+          ],
+          "syscalls": {
+            "StorageRead": 59
+          },
+          "values": [
+            "0"
+          ],
+          "vector": "migration-transaction"
+        },
+        {
+          "builtins": [
+            {
+              "pedersen_builtin": 29,
+              "range_check_builtin": 327
+            },
+            {
+              "pedersen_builtin": 29,
+              "range_check_builtin": 327
+            }
+          ],
+          "case": "long",
+          "effects_sha256": "6a9ab5ec1343dfefcc45b903118f2f347a6512f10ddaec0b9ad684830d1038c7",
+          "gas_consumed": [
+            1363690,
+            1363690
+          ],
+          "memory_holes": [
+            10,
+            10
+          ],
+          "name": "is_valid_signature",
+          "statement": [
+            416,
+            420
+          ],
+          "status": "success",
+          "steps": [
+            3384,
+            3384
+          ],
+          "syscalls": {
+            "StorageRead": 59
+          },
+          "values": [
+            "0"
+          ],
+          "vector": "migration-transaction"
+        },
+        {
+          "builtins": [
+            {
+              "pedersen_builtin": 29,
+              "range_check_builtin": 3374
+            },
+            {
+              "pedersen_builtin": 29,
+              "range_check_builtin": 3374
+            }
+          ],
+          "case": "oversized-salt",
+          "effects_sha256": "6a9ab5ec1343dfefcc45b903118f2f347a6512f10ddaec0b9ad684830d1038c7",
+          "gas_consumed": [
+            2647530,
+            2567930
+          ],
+          "memory_holes": [
+            15,
+            15
+          ],
+          "name": "is_valid_signature",
+          "statement": [
+            416,
+            420
+          ],
+          "status": "success",
+          "steps": [
+            14031,
+            13235
+          ],
+          "syscalls": {
+            "StorageRead": 59
+          },
+          "values": [
+            "0"
+          ],
+          "vector": "migration-transaction"
+        },
+        {
+          "builtins": [
+            {
+              "bitwise_builtin": 10440,
+              "pedersen_builtin": 29,
+              "range_check_builtin": 46269
+            },
+            {
+              "bitwise_builtin": 10440,
+              "pedersen_builtin": 29,
+              "range_check_builtin": 46269
+            }
+          ],
+          "case": "different-message",
+          "effects_sha256": "7b5224dda45f84c336571b3bb3c15ff83cdeb205f0ff70652cc74cc690f9f02f",
+          "gas_consumed": [
+            40996110,
+            40197810
+          ],
+          "memory_holes": [
+            1069,
+            1069
+          ],
+          "name": "__validate__",
+          "statement": [
+            301,
+            305
+          ],
+          "status": "panic",
+          "steps": [
+            305893,
+            297910
+          ],
+          "syscalls": {
+            "GetExecutionInfo": 1,
+            "StorageRead": 59
+          },
+          "values": [
+            "7411938075788161978583487030666081732724445752665604138258929119845"
+          ],
+          "vector": "migration-transaction"
+        }
+      ],
+      "class_id": [
+        "8958cc0cfc4b5674d11437e4e3e0ecb931d9c2d46267a5ea62654a1612653699",
+        "882fc5431bb18f64011b9ad4f08449dfe38f1e77a0a10652b2f1d932ddc2bae3"
+      ],
+      "compact": {
+        "arithmetic_receipt": {
+          "casm_sha256": "af05f52eff100889a58101331d4de506e20c3224170ecba69b2b5710caaecfd5",
+          "certificate_sha256": "7669eb1b3caf7081d93362078a513f5946c61cfd46d499674544bf67fabf8d35",
+          "costs_sha256": "c8cca75918dd6d0fba1c69b5da2b90b2c609ab98a352040f76212f8977d4f12c",
+          "format": "hc-check/sierra-casm-arithmetic/v1",
+          "kernel": true,
+          "meta_sha256": "a22515133539f485729d38ca733bffe4e48294af29cd7dc48e2232d3be430766",
+          "mode": "metered",
+          "proof_scopes": {
+            "allocation": 60,
+            "external_air": 324,
+            "external_system": 38,
+            "gas_metadata": 547,
+            "range_check": 734,
+            "runtime_return": 90,
+            "runtime_table": 5
+          },
+          "scope": "complete",
+          "sierra_sha256": "dbc75360fdf1fc7e5359b9bc1c9dd4a87db68362a836ef59b4888b87d989687c"
+        },
+        "calls": [
+          {
+            "memory_holes": 126,
+            "range_checks": 1748,
+            "steps": 8124
+          },
+          {
+            "memory_holes": 1258,
+            "range_checks": 49302,
+            "steps": 301238
+          },
+          {
+            "memory_holes": 1258,
+            "range_checks": 49301,
+            "steps": 301216
+          },
+          {
+            "memory_holes": 1260,
+            "range_checks": 49331,
+            "steps": 301739
+          },
+          {
+            "memory_holes": 1235,
+            "range_checks": 49333,
+            "steps": 301761
+          },
+          {
+            "memory_holes": 1231,
+            "range_checks": 49335,
+            "steps": 301767
+          },
+          {
+            "memory_holes": 10,
+            "range_checks": 325,
+            "steps": 3317
+          },
+          {
+            "memory_holes": 10,
+            "range_checks": 327,
+            "steps": 3351
+          },
+          {
+            "memory_holes": 15,
+            "range_checks": 3374,
+            "steps": 12286
+          },
+          {
+            "memory_holes": 1254,
+            "range_checks": 49304,
+            "steps": 301254
+          },
+          {
+            "memory_holes": 126,
+            "range_checks": 1748,
+            "steps": 8124
+          },
+          {
+            "memory_holes": 1183,
+            "range_checks": 49323,
+            "steps": 301305
+          },
+          {
+            "memory_holes": 1183,
+            "range_checks": 49322,
+            "steps": 301283
+          },
+          {
+            "memory_holes": 1185,
+            "range_checks": 49352,
+            "steps": 301806
+          },
+          {
+            "memory_holes": 1160,
+            "range_checks": 49354,
+            "steps": 301828
+          },
+          {
+            "memory_holes": 1038,
+            "range_checks": 46301,
+            "steps": 287345
+          },
+          {
+            "memory_holes": 10,
+            "range_checks": 325,
+            "steps": 3317
+          },
+          {
+            "memory_holes": 10,
+            "range_checks": 327,
+            "steps": 3351
+          },
+          {
+            "memory_holes": 15,
+            "range_checks": 3374,
+            "steps": 12286
+          },
+          {
+            "memory_holes": 1061,
+            "range_checks": 46270,
+            "steps": 286832
+          },
+          {
+            "memory_holes": 126,
+            "range_checks": 1748,
+            "steps": 8124
+          },
+          {
+            "memory_holes": 1217,
+            "range_checks": 49315,
+            "steps": 301275
+          },
+          {
+            "memory_holes": 1217,
+            "range_checks": 49314,
+            "steps": 301253
+          },
+          {
+            "memory_holes": 1219,
+            "range_checks": 49344,
+            "steps": 301776
+          },
+          {
+            "memory_holes": 1194,
+            "range_checks": 49346,
+            "steps": 301798
+          },
+          {
+            "memory_holes": 1072,
+            "range_checks": 46293,
+            "steps": 287310
+          },
+          {
+            "memory_holes": 10,
+            "range_checks": 325,
+            "steps": 3317
+          },
+          {
+            "memory_holes": 10,
+            "range_checks": 327,
+            "steps": 3351
+          },
+          {
+            "memory_holes": 15,
+            "range_checks": 3374,
+            "steps": 12286
+          },
+          {
+            "memory_holes": 1095,
+            "range_checks": 46262,
+            "steps": 286797
+          },
+          {
+            "memory_holes": 126,
+            "range_checks": 1748,
+            "steps": 8124
+          },
+          {
+            "memory_holes": 1195,
+            "range_checks": 49320,
+            "steps": 301285
+          },
+          {
+            "memory_holes": 1195,
+            "range_checks": 49319,
+            "steps": 301263
+          },
+          {
+            "memory_holes": 1197,
+            "range_checks": 49349,
+            "steps": 301786
+          },
+          {
+            "memory_holes": 1172,
+            "range_checks": 49351,
+            "steps": 301808
+          },
+          {
+            "memory_holes": 1176,
+            "range_checks": 49349,
+            "steps": 301803
+          },
+          {
+            "memory_holes": 10,
+            "range_checks": 325,
+            "steps": 3317
+          },
+          {
+            "memory_holes": 10,
+            "range_checks": 327,
+            "steps": 3351
+          },
+          {
+            "memory_holes": 15,
+            "range_checks": 3374,
+            "steps": 12286
+          },
+          {
+            "memory_holes": 1199,
+            "range_checks": 49318,
+            "steps": 301290
+          },
+          {
+            "memory_holes": 126,
+            "range_checks": 1748,
+            "steps": 8124
+          },
+          {
+            "memory_holes": 1115,
+            "range_checks": 49344,
+            "steps": 301375
+          },
+          {
+            "memory_holes": 1115,
+            "range_checks": 49343,
+            "steps": 301353
+          },
+          {
+            "memory_holes": 1117,
+            "range_checks": 49373,
+            "steps": 301876
+          },
+          {
+            "memory_holes": 1092,
+            "range_checks": 49375,
+            "steps": 301898
+          },
+          {
+            "memory_holes": 1114,
+            "range_checks": 49364,
+            "steps": 301847
+          },
+          {
+            "memory_holes": 10,
+            "range_checks": 325,
+            "steps": 3317
+          },
+          {
+            "memory_holes": 10,
+            "range_checks": 327,
+            "steps": 3351
+          },
+          {
+            "memory_holes": 15,
+            "range_checks": 3374,
+            "steps": 12286
+          },
+          {
+            "memory_holes": 1137,
+            "range_checks": 49333,
+            "steps": 301334
+          },
+          {
+            "memory_holes": 126,
+            "range_checks": 1748,
+            "steps": 8124
+          },
+          {
+            "memory_holes": 1187,
+            "range_checks": 49324,
+            "steps": 301307
+          },
+          {
+            "memory_holes": 1187,
+            "range_checks": 49323,
+            "steps": 301285
+          },
+          {
+            "memory_holes": 1189,
+            "range_checks": 49353,
+            "steps": 301808
+          },
+          {
+            "memory_holes": 1164,
+            "range_checks": 49355,
+            "steps": 301830
+          },
+          {
+            "memory_holes": 1046,
+            "range_checks": 46300,
+            "steps": 287340
+          },
+          {
+            "memory_holes": 10,
+            "range_checks": 325,
+            "steps": 3317
+          },
+          {
+            "memory_holes": 10,
+            "range_checks": 327,
+            "steps": 3351
+          },
+          {
+            "memory_holes": 15,
+            "range_checks": 3374,
+            "steps": 12286
+          },
+          {
+            "memory_holes": 1069,
+            "range_checks": 46269,
+            "steps": 286827
+          }
+        ],
+        "format": "hc-repriced-compact/v1",
+        "manifest_sha256": "dd96ee9bc8effdb2746cf0b2326f9a5caa5d741fee2238ffc48176648a94f78b",
+        "output_sha256": "647c712a38957633a23cb2e2076caea850d9d84b0147f8a077274585d0ba493d",
+        "rewrites": [
+          "arithmetic",
+          "superopt"
+        ],
+        "words": 36389
+      },
+      "entries_sha256": "a30a33bdaf0135da46300a44087944dc8a959e281e32cdc889de9d6e0eb1da52",
+      "fixture_sha256": "b666978c38633a875a37f617e138067fb7a524aaa11af5b57ac1dcebae06b982",
+      "module": "openzeppelin_presets::falcon_512_shake_direct_account::Falcon512ShakeDirectAccountUpgradeable",
+      "receipt": {
+        "casm_sha256": "479a1e309a5b3e9356394b51f034b234c30fbb77ff9add78e41432d270471cf9",
+        "certificate_sha256": "86aeb8dd94c216a90b776e5c51c01f16264de73d91e51aa37e760c842bad0caa",
+        "costs_sha256": "c8cca75918dd6d0fba1c69b5da2b90b2c609ab98a352040f76212f8977d4f12c",
+        "format": "hc-check/sierra-casm/v1",
+        "kernel": true,
+        "meta_sha256": "a22515133539f485729d38ca733bffe4e48294af29cd7dc48e2232d3be430766",
+        "mode": "metered",
+        "proof_scopes": {
+          "allocation": 60,
+          "external_air": 324,
+          "external_system": 38,
+          "gas_metadata": 547,
+          "range_check": 734,
+          "runtime_return": 90,
+          "runtime_table": 5
+        },
+        "scope": "complete",
+        "sierra_sha256": "dbc75360fdf1fc7e5359b9bc1c9dd4a87db68362a836ef59b4888b87d989687c"
+      },
+      "report": {
+        "format": "hc-sierra-traces/v1",
+        "gas": "repriced",
+        "inline": true,
+        "inline_branches": true,
+        "removed_jumps": 0,
+        "reuse_addresses": false,
+        "rewrites": {
+          "branches": 1,
+          "inline": 16,
+          "share": 14,
+          "tail": 2
+        },
+        "sha256": {
+          "base.entries.json": "7c685d3976a815ab6addd82e1366f5417c72f854744422b9122de966680e7f6f",
+          "base.sierra.json": "c0e55990dff066beb94219ba920aafe77dc533dd84d72067f5c2e3b5d657c7cf",
+          "branches.cert.json": "10e35501d7f9fde91500a2ce83405a4070b3977ee042f3ac3438d446db32f5ea",
+          "branches.sierra.json": "dbc75360fdf1fc7e5359b9bc1c9dd4a87db68362a836ef59b4888b87d989687c",
+          "inline.cert.json": "fba573039badeecf88e7e2b0e0d8ff6c6f32adc9c5f190ca637c62b9a85ee335",
+          "inline.sierra.json": "82fff83a2e100c898adb1e0505d6568402162a3d01c03b4e045555b61faa7af0",
+          "program.entries.json": "1d2fd8fd14ae3ed11923a4f5a7495bda19763fce2bf3a3a4d7208914ad70977f",
+          "program.sierra.json": "dbc75360fdf1fc7e5359b9bc1c9dd4a87db68362a836ef59b4888b87d989687c",
+          "share.cert.json": "8e1e495038e16dcc7b74f8fc0826ac2f20dba945aac748cd9597b9e17dc5be8b",
+          "share.sierra.json": "6ab14c655f7869ef4db47df276d846eec0f03b9d2fde076c5a6b59a7f586684e",
+          "tail.cert.json": "430b3039f4270147be0659ca8d894c76d8c9216da7543900ecf1c1b6c849a99c",
+          "tail.sierra.json": "0d166466e7fff2784f8cd2ac927442466a3aaa391874f1b9d584ca0ec008472f",
+          "traces.cert.json": "b6a7931a8b7585a5c1098edf5325bbf389dc21d4ae89181c5dee5e4fa33cd0ff"
+        },
+        "share_stores": true,
+        "specialize_products": false,
+        "statements": [
+          45404,
+          45511
+        ],
+        "tail_loops": true,
+        "words": [
+          37663,
+          37760
+        ]
+      },
+      "sierra_felts": [
+        42567,
+        42730
+      ],
+      "sierra_sha256": "c0e55990dff066beb94219ba920aafe77dc533dd84d72067f5c2e3b5d657c7cf"
+    },
+    "preset-shake-hint": {
+      "calls": [
+        {
+          "builtins": [
+            {
+              "pedersen_builtin": 31,
+              "poseidon_builtin": 15,
+              "range_check_builtin": 1748
+            },
+            {
+              "pedersen_builtin": 31,
+              "poseidon_builtin": 15,
+              "range_check_builtin": 1748
+            }
+          ],
+          "case": "initialize",
+          "effects_sha256": "12aaf686d43abc7734d701b6b6f290d1413da8ff165077d0168ca1c17dada800",
+          "gas_consumed": [
+            2518585,
+            2478785
+          ],
+          "memory_holes": [
+            126,
+            126
+          ],
+          "name": "constructor",
+          "statement": [
+            2087,
+            2091
+          ],
+          "status": "success",
+          "steps": [
+            8984,
+            8586
+          ],
+          "syscalls": {
+            "EmitEvent": 1,
+            "StorageRead": 30,
+            "StorageWrite": 60
+          },
+          "values": [],
+          "vector": "benchmark"
+        },
+        {
+          "builtins": [
+            {
+              "bitwise_builtin": 11745,
+              "pedersen_builtin": 29,
+              "range_check_builtin": 39278
+            },
+            {
+              "bitwise_builtin": 11745,
+              "pedersen_builtin": 29,
+              "range_check_builtin": 39278
+            }
+          ],
+          "case": "valid",
+          "effects_sha256": "e440d7916f12fd899ebe26b77ccc3d0d4dba5af571374a233d70aaeabc9d8b51",
+          "gas_consumed": [
+            31419675,
+            30344575
+          ],
+          "memory_holes": [
+            181,
+            181
+          ],
+          "name": "__validate__",
+          "statement": [
+            301,
+            305
+          ],
+          "status": "success",
+          "steps": [
+            207759,
+            197008
+          ],
+          "syscalls": {
+            "GetExecutionInfo": 1,
+            "StorageRead": 59
+          },
+          "values": [
+            "370462705988"
+          ],
+          "vector": "benchmark"
+        },
+        {
+          "builtins": [
+            {
+              "bitwise_builtin": 11745,
+              "pedersen_builtin": 29,
+              "range_check_builtin": 39277
+            },
+            {
+              "bitwise_builtin": 11745,
+              "pedersen_builtin": 29,
+              "range_check_builtin": 39277
+            }
+          ],
+          "case": "valid",
+          "effects_sha256": "e440d7916f12fd899ebe26b77ccc3d0d4dba5af571374a233d70aaeabc9d8b51",
+          "gas_consumed": [
+            31417405,
+            30342305
+          ],
+          "memory_holes": [
+            181,
+            181
+          ],
+          "name": "__validate_declare__",
+          "statement": [
+            690,
+            694
+          ],
+          "status": "success",
+          "steps": [
+            207737,
+            196986
+          ],
+          "syscalls": {
+            "GetExecutionInfo": 1,
+            "StorageRead": 59
+          },
+          "values": [
+            "370462705988"
+          ],
+          "vector": "benchmark"
+        },
+        {
+          "builtins": [
+            {
+              "bitwise_builtin": 11745,
+              "pedersen_builtin": 29,
+              "range_check_builtin": 39307
+            },
+            {
+              "bitwise_builtin": 11745,
+              "pedersen_builtin": 29,
+              "range_check_builtin": 39307
+            }
+          ],
+          "case": "valid",
+          "effects_sha256": "e440d7916f12fd899ebe26b77ccc3d0d4dba5af571374a233d70aaeabc9d8b51",
+          "gas_consumed": [
+            31471805,
+            30396705
+          ],
+          "memory_holes": [
+            183,
+            183
+          ],
+          "name": "__validate_deploy__",
+          "statement": [
+            771,
+            775
+          ],
+          "status": "success",
+          "steps": [
+            208260,
+            197509
+          ],
+          "syscalls": {
+            "GetExecutionInfo": 1,
+            "StorageRead": 59
+          },
+          "values": [
+            "370462705988"
+          ],
+          "vector": "benchmark"
+        },
+        {
+          "builtins": [
+            {
+              "bitwise_builtin": 11745,
+              "pedersen_builtin": 29,
+              "range_check_builtin": 39338
+            },
+            {
+              "bitwise_builtin": 11745,
+              "pedersen_builtin": 29,
+              "range_check_builtin": 39338
+            }
+          ],
+          "case": "valid",
+          "effects_sha256": "4e8a9d1ee0eed442bbb0a9c33afea72853220ac2dc93bbe73a8e53c7654a4e30",
+          "gas_consumed": [
+            31514775,
+            30439675
+          ],
+          "memory_holes": [
+            158,
+            158
+          ],
+          "name": "is_valid_signature",
+          "statement": [
+            416,
+            420
+          ],
+          "status": "success",
+          "steps": [
+            208778,
+            198027
+          ],
+          "syscalls": {
+            "StorageRead": 59
+          },
+          "values": [
+            "370462705988"
+          ],
+          "vector": "benchmark"
+        },
+        {
+          "builtins": [
+            {
+              "bitwise_builtin": 11745,
+              "pedersen_builtin": 29,
+              "range_check_builtin": 39340
+            },
+            {
+              "bitwise_builtin": 11745,
+              "pedersen_builtin": 29,
+              "range_check_builtin": 39340
+            }
+          ],
+          "case": "different-message",
+          "effects_sha256": "4e8a9d1ee0eed442bbb0a9c33afea72853220ac2dc93bbe73a8e53c7654a4e30",
+          "gas_consumed": [
+            31514675,
+            30439575
+          ],
+          "memory_holes": [
+            154,
+            154
+          ],
+          "name": "is_valid_signature",
+          "statement": [
+            416,
+            420
+          ],
+          "status": "success",
+          "steps": [
+            208783,
+            198032
+          ],
+          "syscalls": {
+            "StorageRead": 59
+          },
+          "values": [
+            "0"
+          ],
+          "vector": "benchmark"
+        },
+        {
+          "builtins": [
+            {
+              "pedersen_builtin": 29,
+              "range_check_builtin": 354
+            },
+            {
+              "pedersen_builtin": 29,
+              "range_check_builtin": 354
+            }
+          ],
+          "case": "short",
+          "effects_sha256": "4e8a9d1ee0eed442bbb0a9c33afea72853220ac2dc93bbe73a8e53c7654a4e30",
+          "gas_consumed": [
+            1413920,
+            1413920
+          ],
+          "memory_holes": [
+            14,
+            14
+          ],
+          "name": "is_valid_signature",
+          "statement": [
+            416,
+            420
+          ],
+          "status": "success",
+          "steps": [
+            3867,
+            3867
+          ],
+          "syscalls": {
+            "StorageRead": 59
+          },
+          "values": [
+            "0"
+          ],
+          "vector": "benchmark"
+        },
+        {
+          "builtins": [
+            {
+              "pedersen_builtin": 29,
+              "range_check_builtin": 356
+            },
+            {
+              "pedersen_builtin": 29,
+              "range_check_builtin": 356
+            }
+          ],
+          "case": "long",
+          "effects_sha256": "4e8a9d1ee0eed442bbb0a9c33afea72853220ac2dc93bbe73a8e53c7654a4e30",
+          "gas_consumed": [
+            1417460,
+            1417460
+          ],
+          "memory_holes": [
+            14,
+            14
+          ],
+          "name": "is_valid_signature",
+          "statement": [
+            416,
+            420
+          ],
+          "status": "success",
+          "steps": [
+            3901,
+            3901
+          ],
+          "syscalls": {
+            "StorageRead": 59
+          },
+          "values": [
+            "0"
+          ],
+          "vector": "benchmark"
+        },
+        {
+          "builtins": [
+            {
+              "pedersen_builtin": 29,
+              "range_check_builtin": 4923
+            },
+            {
+              "pedersen_builtin": 29,
+              "range_check_builtin": 4923
+            }
+          ],
+          "case": "oversized-salt",
+          "effects_sha256": "4e8a9d1ee0eed442bbb0a9c33afea72853220ac2dc93bbe73a8e53c7654a4e30",
+          "gas_consumed": [
+            3337110,
+            3217710
+          ],
+          "memory_holes": [
+            20,
+            20
+          ],
+          "name": "is_valid_signature",
+          "statement": [
+            416,
+            420
+          ],
+          "status": "success",
+          "steps": [
+            19814,
+            18620
+          ],
+          "syscalls": {
+            "StorageRead": 59
+          },
+          "values": [
+            "0"
+          ],
+          "vector": "benchmark"
+        },
+        {
+          "builtins": [
+            {
+              "bitwise_builtin": 11745,
+              "pedersen_builtin": 29,
+              "range_check_builtin": 33096
+            },
+            {
+              "bitwise_builtin": 11745,
+              "pedersen_builtin": 29,
+              "range_check_builtin": 33096
+            }
+          ],
+          "case": "changed-hint",
+          "effects_sha256": "4e8a9d1ee0eed442bbb0a9c33afea72853220ac2dc93bbe73a8e53c7654a4e30",
+          "gas_consumed": [
+            28434135,
+            27504735
+          ],
+          "memory_holes": [
+            158,
+            158
+          ],
+          "name": "is_valid_signature",
+          "statement": [
+            416,
+            420
+          ],
+          "status": "success",
+          "steps": [
+            182341,
+            173047
+          ],
+          "syscalls": {
+            "StorageRead": 59
+          },
+          "values": [
+            "0"
+          ],
+          "vector": "benchmark"
+        },
+        {
+          "builtins": [
+            {
+              "bitwise_builtin": 11745,
+              "pedersen_builtin": 29,
+              "range_check_builtin": 39280
+            },
+            {
+              "bitwise_builtin": 11745,
+              "pedersen_builtin": 29,
+              "range_check_builtin": 39280
+            }
+          ],
+          "case": "different-message",
+          "effects_sha256": "e440d7916f12fd899ebe26b77ccc3d0d4dba5af571374a233d70aaeabc9d8b51",
+          "gas_consumed": [
+            31420475,
+            30345375
+          ],
+          "memory_holes": [
+            177,
+            177
+          ],
+          "name": "__validate__",
+          "statement": [
+            301,
+            305
+          ],
+          "status": "panic",
+          "steps": [
+            207771,
+            197020
+          ],
+          "syscalls": {
+            "GetExecutionInfo": 1,
+            "StorageRead": 59
+          },
+          "values": [
+            "7411938075788161978583487030666081732724445752665604138258929119845"
+          ],
+          "vector": "benchmark"
+        },
+        {
+          "builtins": [
+            {
+              "pedersen_builtin": 31,
+              "poseidon_builtin": 15,
+              "range_check_builtin": 1748
+            },
+            {
+              "pedersen_builtin": 31,
+              "poseidon_builtin": 15,
+              "range_check_builtin": 1748
+            }
+          ],
+          "case": "initialize",
+          "effects_sha256": "51e92fdfe3034aa276c65d202927067044de708f095771f2768fc10a2096fc7f",
+          "gas_consumed": [
+            2518585,
+            2478785
+          ],
+          "memory_holes": [
+            126,
+            126
+          ],
+          "name": "constructor",
+          "statement": [
+            2087,
+            2091
+          ],
+          "status": "success",
+          "steps": [
+            8984,
+            8586
+          ],
+          "syscalls": {
+            "EmitEvent": 1,
+            "StorageRead": 30,
+            "StorageWrite": 60
+          },
+          "values": [],
+          "vector": "rotation-accept-ownership"
+        },
+        {
+          "builtins": [
+            {
+              "bitwise_builtin": 11745,
+              "pedersen_builtin": 29,
+              "range_check_builtin": 39283
+            },
+            {
+              "bitwise_builtin": 11745,
+              "pedersen_builtin": 29,
+              "range_check_builtin": 39283
+            }
+          ],
+          "case": "valid",
+          "effects_sha256": "d44dd9d0a33d5e7967852bb517a7508eb8499f1bfb5ce6d8685027f2a473fa49",
+          "gas_consumed": [
+            31417665,
+            30342565
+          ],
+          "memory_holes": [
+            170,
+            170
+          ],
+          "name": "__validate__",
+          "statement": [
+            301,
+            305
+          ],
+          "status": "success",
+          "steps": [
+            207746,
+            196995
+          ],
+          "syscalls": {
+            "GetExecutionInfo": 1,
+            "StorageRead": 59
+          },
+          "values": [
+            "370462705988"
+          ],
+          "vector": "rotation-accept-ownership"
+        },
+        {
+          "builtins": [
+            {
+              "bitwise_builtin": 11745,
+              "pedersen_builtin": 29,
+              "range_check_builtin": 39282
+            },
+            {
+              "bitwise_builtin": 11745,
+              "pedersen_builtin": 29,
+              "range_check_builtin": 39282
+            }
+          ],
+          "case": "valid",
+          "effects_sha256": "d44dd9d0a33d5e7967852bb517a7508eb8499f1bfb5ce6d8685027f2a473fa49",
+          "gas_consumed": [
+            31415395,
+            30340295
+          ],
+          "memory_holes": [
+            170,
+            170
+          ],
+          "name": "__validate_declare__",
+          "statement": [
+            690,
+            694
+          ],
+          "status": "success",
+          "steps": [
+            207724,
+            196973
+          ],
+          "syscalls": {
+            "GetExecutionInfo": 1,
+            "StorageRead": 59
+          },
+          "values": [
+            "370462705988"
+          ],
+          "vector": "rotation-accept-ownership"
+        },
+        {
+          "builtins": [
+            {
+              "bitwise_builtin": 11745,
+              "pedersen_builtin": 29,
+              "range_check_builtin": 39312
+            },
+            {
+              "bitwise_builtin": 11745,
+              "pedersen_builtin": 29,
+              "range_check_builtin": 39312
+            }
+          ],
+          "case": "valid",
+          "effects_sha256": "d44dd9d0a33d5e7967852bb517a7508eb8499f1bfb5ce6d8685027f2a473fa49",
+          "gas_consumed": [
+            31469795,
+            30394695
+          ],
+          "memory_holes": [
+            172,
+            172
+          ],
+          "name": "__validate_deploy__",
+          "statement": [
+            771,
+            775
+          ],
+          "status": "success",
+          "steps": [
+            208247,
+            197496
+          ],
+          "syscalls": {
+            "GetExecutionInfo": 1,
+            "StorageRead": 59
+          },
+          "values": [
+            "370462705988"
+          ],
+          "vector": "rotation-accept-ownership"
+        },
+        {
+          "builtins": [
+            {
+              "bitwise_builtin": 11745,
+              "pedersen_builtin": 29,
+              "range_check_builtin": 39343
+            },
+            {
+              "bitwise_builtin": 11745,
+              "pedersen_builtin": 29,
+              "range_check_builtin": 39343
+            }
+          ],
+          "case": "valid",
+          "effects_sha256": "14997bcf81a52dec920fa923816692508d3f5698f025347b6797f17d944409f6",
+          "gas_consumed": [
+            31512765,
+            30437665
+          ],
+          "memory_holes": [
+            147,
+            147
+          ],
+          "name": "is_valid_signature",
+          "statement": [
+            416,
+            420
+          ],
+          "status": "success",
+          "steps": [
+            208765,
+            198014
+          ],
+          "syscalls": {
+            "StorageRead": 59
+          },
+          "values": [
+            "370462705988"
+          ],
+          "vector": "rotation-accept-ownership"
+        },
+        {
+          "builtins": [
+            {
+              "bitwise_builtin": 10440,
+              "pedersen_builtin": 29,
+              "range_check_builtin": 36290
+            },
+            {
+              "bitwise_builtin": 10440,
+              "pedersen_builtin": 29,
+              "range_check_builtin": 36290
+            }
+          ],
+          "case": "different-message",
+          "effects_sha256": "14997bcf81a52dec920fa923816692508d3f5698f025347b6797f17d944409f6",
+          "gas_consumed": [
+            28871570,
+            27886270
+          ],
+          "memory_holes": [
+            25,
+            25
+          ],
+          "name": "is_valid_signature",
+          "statement": [
+            416,
+            420
+          ],
+          "status": "success",
+          "steps": [
+            192324,
+            182471
+          ],
+          "syscalls": {
+            "StorageRead": 59
+          },
+          "values": [
+            "0"
+          ],
+          "vector": "rotation-accept-ownership"
+        },
+        {
+          "builtins": [
+            {
+              "pedersen_builtin": 29,
+              "range_check_builtin": 354
+            },
+            {
+              "pedersen_builtin": 29,
+              "range_check_builtin": 354
+            }
+          ],
+          "case": "short",
+          "effects_sha256": "14997bcf81a52dec920fa923816692508d3f5698f025347b6797f17d944409f6",
+          "gas_consumed": [
+            1413920,
+            1413920
+          ],
+          "memory_holes": [
+            14,
+            14
+          ],
+          "name": "is_valid_signature",
+          "statement": [
+            416,
+            420
+          ],
+          "status": "success",
+          "steps": [
+            3867,
+            3867
+          ],
+          "syscalls": {
+            "StorageRead": 59
+          },
+          "values": [
+            "0"
+          ],
+          "vector": "rotation-accept-ownership"
+        },
+        {
+          "builtins": [
+            {
+              "pedersen_builtin": 29,
+              "range_check_builtin": 356
+            },
+            {
+              "pedersen_builtin": 29,
+              "range_check_builtin": 356
+            }
+          ],
+          "case": "long",
+          "effects_sha256": "14997bcf81a52dec920fa923816692508d3f5698f025347b6797f17d944409f6",
+          "gas_consumed": [
+            1417460,
+            1417460
+          ],
+          "memory_holes": [
+            14,
+            14
+          ],
+          "name": "is_valid_signature",
+          "statement": [
+            416,
+            420
+          ],
+          "status": "success",
+          "steps": [
+            3901,
+            3901
+          ],
+          "syscalls": {
+            "StorageRead": 59
+          },
+          "values": [
+            "0"
+          ],
+          "vector": "rotation-accept-ownership"
+        },
+        {
+          "builtins": [
+            {
+              "pedersen_builtin": 29,
+              "range_check_builtin": 4923
+            },
+            {
+              "pedersen_builtin": 29,
+              "range_check_builtin": 4923
+            }
+          ],
+          "case": "oversized-salt",
+          "effects_sha256": "14997bcf81a52dec920fa923816692508d3f5698f025347b6797f17d944409f6",
+          "gas_consumed": [
+            3337110,
+            3217710
+          ],
+          "memory_holes": [
+            20,
+            20
+          ],
+          "name": "is_valid_signature",
+          "statement": [
+            416,
+            420
+          ],
+          "status": "success",
+          "steps": [
+            19814,
+            18620
+          ],
+          "syscalls": {
+            "StorageRead": 59
+          },
+          "values": [
+            "0"
+          ],
+          "vector": "rotation-accept-ownership"
+        },
+        {
+          "builtins": [
+            {
+              "bitwise_builtin": 11745,
+              "pedersen_builtin": 29,
+              "range_check_builtin": 33101
+            },
+            {
+              "bitwise_builtin": 11745,
+              "pedersen_builtin": 29,
+              "range_check_builtin": 33101
+            }
+          ],
+          "case": "changed-hint",
+          "effects_sha256": "14997bcf81a52dec920fa923816692508d3f5698f025347b6797f17d944409f6",
+          "gas_consumed": [
+            28432125,
+            27502725
+          ],
+          "memory_holes": [
+            147,
+            147
+          ],
+          "name": "is_valid_signature",
+          "statement": [
+            416,
+            420
+          ],
+          "status": "success",
+          "steps": [
+            182328,
+            173034
+          ],
+          "syscalls": {
+            "StorageRead": 59
+          },
+          "values": [
+            "0"
+          ],
+          "vector": "rotation-accept-ownership"
+        },
+        {
+          "builtins": [
+            {
+              "bitwise_builtin": 10440,
+              "pedersen_builtin": 29,
+              "range_check_builtin": 36230
+            },
+            {
+              "bitwise_builtin": 10440,
+              "pedersen_builtin": 29,
+              "range_check_builtin": 36230
+            }
+          ],
+          "case": "different-message",
+          "effects_sha256": "d44dd9d0a33d5e7967852bb517a7508eb8499f1bfb5ce6d8685027f2a473fa49",
+          "gas_consumed": [
+            28777370,
+            27792070
+          ],
+          "memory_holes": [
+            48,
+            48
+          ],
+          "name": "__validate__",
+          "statement": [
+            301,
+            305
+          ],
+          "status": "panic",
+          "steps": [
+            191312,
+            181459
+          ],
+          "syscalls": {
+            "GetExecutionInfo": 1,
+            "StorageRead": 59
+          },
+          "values": [
+            "7411938075788161978583487030666081732724445752665604138258929119845"
+          ],
+          "vector": "rotation-accept-ownership"
+        },
+        {
+          "builtins": [
+            {
+              "pedersen_builtin": 31,
+              "poseidon_builtin": 15,
+              "range_check_builtin": 1748
+            },
+            {
+              "pedersen_builtin": 31,
+              "poseidon_builtin": 15,
+              "range_check_builtin": 1748
+            }
+          ],
+          "case": "initialize",
+          "effects_sha256": "51e92fdfe3034aa276c65d202927067044de708f095771f2768fc10a2096fc7f",
+          "gas_consumed": [
+            2518585,
+            2478785
+          ],
+          "memory_holes": [
+            126,
+            126
+          ],
+          "name": "constructor",
+          "statement": [
+            2087,
+            2091
+          ],
+          "status": "success",
+          "steps": [
+            8984,
+            8586
+          ],
+          "syscalls": {
+            "EmitEvent": 1,
+            "StorageRead": 30,
+            "StorageWrite": 60
+          },
+          "values": [],
+          "vector": "rotation-second-accept-ownership"
+        },
+        {
+          "builtins": [
+            {
+              "bitwise_builtin": 11745,
+              "pedersen_builtin": 29,
+              "range_check_builtin": 39284
+            },
+            {
+              "bitwise_builtin": 11745,
+              "pedersen_builtin": 29,
+              "range_check_builtin": 39284
+            }
+          ],
+          "case": "valid",
+          "effects_sha256": "d44dd9d0a33d5e7967852bb517a7508eb8499f1bfb5ce6d8685027f2a473fa49",
+          "gas_consumed": [
+            31423365,
+            30348265
+          ],
+          "memory_holes": [
+            168,
+            168
+          ],
+          "name": "__validate__",
+          "statement": [
+            301,
+            305
+          ],
+          "status": "success",
+          "steps": [
+            207806,
+            197055
+          ],
+          "syscalls": {
+            "GetExecutionInfo": 1,
+            "StorageRead": 59
+          },
+          "values": [
+            "370462705988"
+          ],
+          "vector": "rotation-second-accept-ownership"
+        },
+        {
+          "builtins": [
+            {
+              "bitwise_builtin": 11745,
+              "pedersen_builtin": 29,
+              "range_check_builtin": 39283
+            },
+            {
+              "bitwise_builtin": 11745,
+              "pedersen_builtin": 29,
+              "range_check_builtin": 39283
+            }
+          ],
+          "case": "valid",
+          "effects_sha256": "d44dd9d0a33d5e7967852bb517a7508eb8499f1bfb5ce6d8685027f2a473fa49",
+          "gas_consumed": [
+            31421095,
+            30345995
+          ],
+          "memory_holes": [
+            168,
+            168
+          ],
+          "name": "__validate_declare__",
+          "statement": [
+            690,
+            694
+          ],
+          "status": "success",
+          "steps": [
+            207784,
+            197033
+          ],
+          "syscalls": {
+            "GetExecutionInfo": 1,
+            "StorageRead": 59
+          },
+          "values": [
+            "370462705988"
+          ],
+          "vector": "rotation-second-accept-ownership"
+        },
+        {
+          "builtins": [
+            {
+              "bitwise_builtin": 11745,
+              "pedersen_builtin": 29,
+              "range_check_builtin": 39313
+            },
+            {
+              "bitwise_builtin": 11745,
+              "pedersen_builtin": 29,
+              "range_check_builtin": 39313
+            }
+          ],
+          "case": "valid",
+          "effects_sha256": "d44dd9d0a33d5e7967852bb517a7508eb8499f1bfb5ce6d8685027f2a473fa49",
+          "gas_consumed": [
+            31475495,
+            30400395
+          ],
+          "memory_holes": [
+            170,
+            170
+          ],
+          "name": "__validate_deploy__",
+          "statement": [
+            771,
+            775
+          ],
+          "status": "success",
+          "steps": [
+            208307,
+            197556
+          ],
+          "syscalls": {
+            "GetExecutionInfo": 1,
+            "StorageRead": 59
+          },
+          "values": [
+            "370462705988"
+          ],
+          "vector": "rotation-second-accept-ownership"
+        },
+        {
+          "builtins": [
+            {
+              "bitwise_builtin": 11745,
+              "pedersen_builtin": 29,
+              "range_check_builtin": 39344
+            },
+            {
+              "bitwise_builtin": 11745,
+              "pedersen_builtin": 29,
+              "range_check_builtin": 39344
+            }
+          ],
+          "case": "valid",
+          "effects_sha256": "14997bcf81a52dec920fa923816692508d3f5698f025347b6797f17d944409f6",
+          "gas_consumed": [
+            31518465,
+            30443365
+          ],
+          "memory_holes": [
+            145,
+            145
+          ],
+          "name": "is_valid_signature",
+          "statement": [
+            416,
+            420
+          ],
+          "status": "success",
+          "steps": [
+            208825,
+            198074
+          ],
+          "syscalls": {
+            "StorageRead": 59
+          },
+          "values": [
+            "370462705988"
+          ],
+          "vector": "rotation-second-accept-ownership"
+        },
+        {
+          "builtins": [
+            {
+              "bitwise_builtin": 10440,
+              "pedersen_builtin": 29,
+              "range_check_builtin": 36291
+            },
+            {
+              "bitwise_builtin": 10440,
+              "pedersen_builtin": 29,
+              "range_check_builtin": 36291
+            }
+          ],
+          "case": "different-message",
+          "effects_sha256": "14997bcf81a52dec920fa923816692508d3f5698f025347b6797f17d944409f6",
+          "gas_consumed": [
+            28872970,
+            27887670
+          ],
+          "memory_holes": [
+            23,
+            23
+          ],
+          "name": "is_valid_signature",
+          "statement": [
+            416,
+            420
+          ],
+          "status": "success",
+          "steps": [
+            192341,
+            182488
+          ],
+          "syscalls": {
+            "StorageRead": 59
+          },
+          "values": [
+            "0"
+          ],
+          "vector": "rotation-second-accept-ownership"
+        },
+        {
+          "builtins": [
+            {
+              "pedersen_builtin": 29,
+              "range_check_builtin": 354
+            },
+            {
+              "pedersen_builtin": 29,
+              "range_check_builtin": 354
+            }
+          ],
+          "case": "short",
+          "effects_sha256": "14997bcf81a52dec920fa923816692508d3f5698f025347b6797f17d944409f6",
+          "gas_consumed": [
+            1413920,
+            1413920
+          ],
+          "memory_holes": [
+            14,
+            14
+          ],
+          "name": "is_valid_signature",
+          "statement": [
+            416,
+            420
+          ],
+          "status": "success",
+          "steps": [
+            3867,
+            3867
+          ],
+          "syscalls": {
+            "StorageRead": 59
+          },
+          "values": [
+            "0"
+          ],
+          "vector": "rotation-second-accept-ownership"
+        },
+        {
+          "builtins": [
+            {
+              "pedersen_builtin": 29,
+              "range_check_builtin": 356
+            },
+            {
+              "pedersen_builtin": 29,
+              "range_check_builtin": 356
+            }
+          ],
+          "case": "long",
+          "effects_sha256": "14997bcf81a52dec920fa923816692508d3f5698f025347b6797f17d944409f6",
+          "gas_consumed": [
+            1417460,
+            1417460
+          ],
+          "memory_holes": [
+            14,
+            14
+          ],
+          "name": "is_valid_signature",
+          "statement": [
+            416,
+            420
+          ],
+          "status": "success",
+          "steps": [
+            3901,
+            3901
+          ],
+          "syscalls": {
+            "StorageRead": 59
+          },
+          "values": [
+            "0"
+          ],
+          "vector": "rotation-second-accept-ownership"
+        },
+        {
+          "builtins": [
+            {
+              "pedersen_builtin": 29,
+              "range_check_builtin": 4923
+            },
+            {
+              "pedersen_builtin": 29,
+              "range_check_builtin": 4923
+            }
+          ],
+          "case": "oversized-salt",
+          "effects_sha256": "14997bcf81a52dec920fa923816692508d3f5698f025347b6797f17d944409f6",
+          "gas_consumed": [
+            3337110,
+            3217710
+          ],
+          "memory_holes": [
+            20,
+            20
+          ],
+          "name": "is_valid_signature",
+          "statement": [
+            416,
+            420
+          ],
+          "status": "success",
+          "steps": [
+            19814,
+            18620
+          ],
+          "syscalls": {
+            "StorageRead": 59
+          },
+          "values": [
+            "0"
+          ],
+          "vector": "rotation-second-accept-ownership"
+        },
+        {
+          "builtins": [
+            {
+              "bitwise_builtin": 11745,
+              "pedersen_builtin": 29,
+              "range_check_builtin": 33102
+            },
+            {
+              "bitwise_builtin": 11745,
+              "pedersen_builtin": 29,
+              "range_check_builtin": 33102
+            }
+          ],
+          "case": "changed-hint",
+          "effects_sha256": "14997bcf81a52dec920fa923816692508d3f5698f025347b6797f17d944409f6",
+          "gas_consumed": [
+            28437825,
+            27508425
+          ],
+          "memory_holes": [
+            145,
+            145
+          ],
+          "name": "is_valid_signature",
+          "statement": [
+            416,
+            420
+          ],
+          "status": "success",
+          "steps": [
+            182388,
+            173094
+          ],
+          "syscalls": {
+            "StorageRead": 59
+          },
+          "values": [
+            "0"
+          ],
+          "vector": "rotation-second-accept-ownership"
+        },
+        {
+          "builtins": [
+            {
+              "bitwise_builtin": 10440,
+              "pedersen_builtin": 29,
+              "range_check_builtin": 36231
+            },
+            {
+              "bitwise_builtin": 10440,
+              "pedersen_builtin": 29,
+              "range_check_builtin": 36231
+            }
+          ],
+          "case": "different-message",
+          "effects_sha256": "d44dd9d0a33d5e7967852bb517a7508eb8499f1bfb5ce6d8685027f2a473fa49",
+          "gas_consumed": [
+            28778770,
+            27793470
+          ],
+          "memory_holes": [
+            46,
+            46
+          ],
+          "name": "__validate__",
+          "statement": [
+            301,
+            305
+          ],
+          "status": "panic",
+          "steps": [
+            191329,
+            181476
+          ],
+          "syscalls": {
+            "GetExecutionInfo": 1,
+            "StorageRead": 59
+          },
+          "values": [
+            "7411938075788161978583487030666081732724445752665604138258929119845"
+          ],
+          "vector": "rotation-second-accept-ownership"
+        },
+        {
+          "builtins": [
+            {
+              "pedersen_builtin": 31,
+              "poseidon_builtin": 15,
+              "range_check_builtin": 1748
+            },
+            {
+              "pedersen_builtin": 31,
+              "poseidon_builtin": 15,
+              "range_check_builtin": 1748
+            }
+          ],
+          "case": "initialize",
+          "effects_sha256": "51e92fdfe3034aa276c65d202927067044de708f095771f2768fc10a2096fc7f",
+          "gas_consumed": [
+            2518585,
+            2478785
+          ],
+          "memory_holes": [
+            126,
+            126
+          ],
+          "name": "constructor",
+          "statement": [
+            2087,
+            2091
+          ],
+          "status": "success",
+          "steps": [
+            8984,
+            8586
+          ],
+          "syscalls": {
+            "EmitEvent": 1,
+            "StorageRead": 30,
+            "StorageWrite": 60
+          },
+          "values": [],
+          "vector": "rotation-outside-execution"
+        },
+        {
+          "builtins": [
+            {
+              "bitwise_builtin": 11745,
+              "pedersen_builtin": 29,
+              "range_check_builtin": 39283
+            },
+            {
+              "bitwise_builtin": 11745,
+              "pedersen_builtin": 29,
+              "range_check_builtin": 39283
+            }
+          ],
+          "case": "valid",
+          "effects_sha256": "d44dd9d0a33d5e7967852bb517a7508eb8499f1bfb5ce6d8685027f2a473fa49",
+          "gas_consumed": [
+            31422365,
+            30347265
+          ],
+          "memory_holes": [
+            170,
+            170
+          ],
+          "name": "__validate__",
+          "statement": [
+            301,
+            305
+          ],
+          "status": "success",
+          "steps": [
+            207793,
+            197042
+          ],
+          "syscalls": {
+            "GetExecutionInfo": 1,
+            "StorageRead": 59
+          },
+          "values": [
+            "370462705988"
+          ],
+          "vector": "rotation-outside-execution"
+        },
+        {
+          "builtins": [
+            {
+              "bitwise_builtin": 11745,
+              "pedersen_builtin": 29,
+              "range_check_builtin": 39282
+            },
+            {
+              "bitwise_builtin": 11745,
+              "pedersen_builtin": 29,
+              "range_check_builtin": 39282
+            }
+          ],
+          "case": "valid",
+          "effects_sha256": "d44dd9d0a33d5e7967852bb517a7508eb8499f1bfb5ce6d8685027f2a473fa49",
+          "gas_consumed": [
+            31420095,
+            30344995
+          ],
+          "memory_holes": [
+            170,
+            170
+          ],
+          "name": "__validate_declare__",
+          "statement": [
+            690,
+            694
+          ],
+          "status": "success",
+          "steps": [
+            207771,
+            197020
+          ],
+          "syscalls": {
+            "GetExecutionInfo": 1,
+            "StorageRead": 59
+          },
+          "values": [
+            "370462705988"
+          ],
+          "vector": "rotation-outside-execution"
+        },
+        {
+          "builtins": [
+            {
+              "bitwise_builtin": 11745,
+              "pedersen_builtin": 29,
+              "range_check_builtin": 39312
+            },
+            {
+              "bitwise_builtin": 11745,
+              "pedersen_builtin": 29,
+              "range_check_builtin": 39312
+            }
+          ],
+          "case": "valid",
+          "effects_sha256": "d44dd9d0a33d5e7967852bb517a7508eb8499f1bfb5ce6d8685027f2a473fa49",
+          "gas_consumed": [
+            31474495,
+            30399395
+          ],
+          "memory_holes": [
+            172,
+            172
+          ],
+          "name": "__validate_deploy__",
+          "statement": [
+            771,
+            775
+          ],
+          "status": "success",
+          "steps": [
+            208294,
+            197543
+          ],
+          "syscalls": {
+            "GetExecutionInfo": 1,
+            "StorageRead": 59
+          },
+          "values": [
+            "370462705988"
+          ],
+          "vector": "rotation-outside-execution"
+        },
+        {
+          "builtins": [
+            {
+              "bitwise_builtin": 11745,
+              "pedersen_builtin": 29,
+              "range_check_builtin": 39343
+            },
+            {
+              "bitwise_builtin": 11745,
+              "pedersen_builtin": 29,
+              "range_check_builtin": 39343
+            }
+          ],
+          "case": "valid",
+          "effects_sha256": "14997bcf81a52dec920fa923816692508d3f5698f025347b6797f17d944409f6",
+          "gas_consumed": [
+            31517465,
+            30442365
+          ],
+          "memory_holes": [
+            147,
+            147
+          ],
+          "name": "is_valid_signature",
+          "statement": [
+            416,
+            420
+          ],
+          "status": "success",
+          "steps": [
+            208812,
+            198061
+          ],
+          "syscalls": {
+            "StorageRead": 59
+          },
+          "values": [
+            "370462705988"
+          ],
+          "vector": "rotation-outside-execution"
+        },
+        {
+          "builtins": [
+            {
+              "bitwise_builtin": 11745,
+              "pedersen_builtin": 29,
+              "range_check_builtin": 39341
+            },
+            {
+              "bitwise_builtin": 11745,
+              "pedersen_builtin": 29,
+              "range_check_builtin": 39341
+            }
+          ],
+          "case": "different-message",
+          "effects_sha256": "14997bcf81a52dec920fa923816692508d3f5698f025347b6797f17d944409f6",
+          "gas_consumed": [
+            31521865,
+            30446765
+          ],
+          "memory_holes": [
+            151,
+            151
+          ],
+          "name": "is_valid_signature",
+          "statement": [
+            416,
+            420
+          ],
+          "status": "success",
+          "steps": [
+            208850,
+            198099
+          ],
+          "syscalls": {
+            "StorageRead": 59
+          },
+          "values": [
+            "0"
+          ],
+          "vector": "rotation-outside-execution"
+        },
+        {
+          "builtins": [
+            {
+              "pedersen_builtin": 29,
+              "range_check_builtin": 354
+            },
+            {
+              "pedersen_builtin": 29,
+              "range_check_builtin": 354
+            }
+          ],
+          "case": "short",
+          "effects_sha256": "14997bcf81a52dec920fa923816692508d3f5698f025347b6797f17d944409f6",
+          "gas_consumed": [
+            1413920,
+            1413920
+          ],
+          "memory_holes": [
+            14,
+            14
+          ],
+          "name": "is_valid_signature",
+          "statement": [
+            416,
+            420
+          ],
+          "status": "success",
+          "steps": [
+            3867,
+            3867
+          ],
+          "syscalls": {
+            "StorageRead": 59
+          },
+          "values": [
+            "0"
+          ],
+          "vector": "rotation-outside-execution"
+        },
+        {
+          "builtins": [
+            {
+              "pedersen_builtin": 29,
+              "range_check_builtin": 356
+            },
+            {
+              "pedersen_builtin": 29,
+              "range_check_builtin": 356
+            }
+          ],
+          "case": "long",
+          "effects_sha256": "14997bcf81a52dec920fa923816692508d3f5698f025347b6797f17d944409f6",
+          "gas_consumed": [
+            1417460,
+            1417460
+          ],
+          "memory_holes": [
+            14,
+            14
+          ],
+          "name": "is_valid_signature",
+          "statement": [
+            416,
+            420
+          ],
+          "status": "success",
+          "steps": [
+            3901,
+            3901
+          ],
+          "syscalls": {
+            "StorageRead": 59
+          },
+          "values": [
+            "0"
+          ],
+          "vector": "rotation-outside-execution"
+        },
+        {
+          "builtins": [
+            {
+              "pedersen_builtin": 29,
+              "range_check_builtin": 4923
+            },
+            {
+              "pedersen_builtin": 29,
+              "range_check_builtin": 4923
+            }
+          ],
+          "case": "oversized-salt",
+          "effects_sha256": "14997bcf81a52dec920fa923816692508d3f5698f025347b6797f17d944409f6",
+          "gas_consumed": [
+            3337110,
+            3217710
+          ],
+          "memory_holes": [
+            20,
+            20
+          ],
+          "name": "is_valid_signature",
+          "statement": [
+            416,
+            420
+          ],
+          "status": "success",
+          "steps": [
+            19814,
+            18620
+          ],
+          "syscalls": {
+            "StorageRead": 59
+          },
+          "values": [
+            "0"
+          ],
+          "vector": "rotation-outside-execution"
+        },
+        {
+          "builtins": [
+            {
+              "bitwise_builtin": 11745,
+              "pedersen_builtin": 29,
+              "range_check_builtin": 33101
+            },
+            {
+              "bitwise_builtin": 11745,
+              "pedersen_builtin": 29,
+              "range_check_builtin": 33101
+            }
+          ],
+          "case": "changed-hint",
+          "effects_sha256": "14997bcf81a52dec920fa923816692508d3f5698f025347b6797f17d944409f6",
+          "gas_consumed": [
+            28436825,
+            27507425
+          ],
+          "memory_holes": [
+            147,
+            147
+          ],
+          "name": "is_valid_signature",
+          "statement": [
+            416,
+            420
+          ],
+          "status": "success",
+          "steps": [
+            182375,
+            173081
+          ],
+          "syscalls": {
+            "StorageRead": 59
+          },
+          "values": [
+            "0"
+          ],
+          "vector": "rotation-outside-execution"
+        },
+        {
+          "builtins": [
+            {
+              "bitwise_builtin": 11745,
+              "pedersen_builtin": 29,
+              "range_check_builtin": 39281
+            },
+            {
+              "bitwise_builtin": 11745,
+              "pedersen_builtin": 29,
+              "range_check_builtin": 39281
+            }
+          ],
+          "case": "different-message",
+          "effects_sha256": "d44dd9d0a33d5e7967852bb517a7508eb8499f1bfb5ce6d8685027f2a473fa49",
+          "gas_consumed": [
+            31427665,
+            30352565
+          ],
+          "memory_holes": [
+            174,
+            174
+          ],
+          "name": "__validate__",
+          "statement": [
+            301,
+            305
+          ],
+          "status": "panic",
+          "steps": [
+            207838,
+            197087
+          ],
+          "syscalls": {
+            "GetExecutionInfo": 1,
+            "StorageRead": 59
+          },
+          "values": [
+            "7411938075788161978583487030666081732724445752665604138258929119845"
+          ],
+          "vector": "rotation-outside-execution"
+        },
+        {
+          "builtins": [
+            {
+              "pedersen_builtin": 31,
+              "poseidon_builtin": 15,
+              "range_check_builtin": 1748
+            },
+            {
+              "pedersen_builtin": 31,
+              "poseidon_builtin": 15,
+              "range_check_builtin": 1748
+            }
+          ],
+          "case": "initialize",
+          "effects_sha256": "0d8bc2e93068e51c506c0b6d38ed4365dc95f69982f161e05f5944f307cb8ed9",
+          "gas_consumed": [
+            2518585,
+            2478785
+          ],
+          "memory_holes": [
+            126,
+            126
+          ],
+          "name": "constructor",
+          "statement": [
+            2087,
+            2091
+          ],
+          "status": "success",
+          "steps": [
+            8984,
+            8586
+          ],
+          "syscalls": {
+            "EmitEvent": 1,
+            "StorageRead": 30,
+            "StorageWrite": 60
+          },
+          "values": [],
+          "vector": "migration-accept-ownership"
+        },
+        {
+          "builtins": [
+            {
+              "bitwise_builtin": 11745,
+              "pedersen_builtin": 29,
+              "range_check_builtin": 39291
+            },
+            {
+              "bitwise_builtin": 11745,
+              "pedersen_builtin": 29,
+              "range_check_builtin": 39291
+            }
+          ],
+          "case": "valid",
+          "effects_sha256": "7b5224dda45f84c336571b3bb3c15ff83cdeb205f0ff70652cc74cc690f9f02f",
+          "gas_consumed": [
+            31419965,
+            30344865
+          ],
+          "memory_holes": [
+            154,
+            154
+          ],
+          "name": "__validate__",
+          "statement": [
+            301,
+            305
+          ],
+          "status": "success",
+          "steps": [
+            207793,
+            197042
+          ],
+          "syscalls": {
+            "GetExecutionInfo": 1,
+            "StorageRead": 59
+          },
+          "values": [
+            "370462705988"
+          ],
+          "vector": "migration-accept-ownership"
+        },
+        {
+          "builtins": [
+            {
+              "bitwise_builtin": 11745,
+              "pedersen_builtin": 29,
+              "range_check_builtin": 39290
+            },
+            {
+              "bitwise_builtin": 11745,
+              "pedersen_builtin": 29,
+              "range_check_builtin": 39290
+            }
+          ],
+          "case": "valid",
+          "effects_sha256": "7b5224dda45f84c336571b3bb3c15ff83cdeb205f0ff70652cc74cc690f9f02f",
+          "gas_consumed": [
+            31417695,
+            30342595
+          ],
+          "memory_holes": [
+            154,
+            154
+          ],
+          "name": "__validate_declare__",
+          "statement": [
+            690,
+            694
+          ],
+          "status": "success",
+          "steps": [
+            207771,
+            197020
+          ],
+          "syscalls": {
+            "GetExecutionInfo": 1,
+            "StorageRead": 59
+          },
+          "values": [
+            "370462705988"
+          ],
+          "vector": "migration-accept-ownership"
+        },
+        {
+          "builtins": [
+            {
+              "bitwise_builtin": 11745,
+              "pedersen_builtin": 29,
+              "range_check_builtin": 39320
+            },
+            {
+              "bitwise_builtin": 11745,
+              "pedersen_builtin": 29,
+              "range_check_builtin": 39320
+            }
+          ],
+          "case": "valid",
+          "effects_sha256": "7b5224dda45f84c336571b3bb3c15ff83cdeb205f0ff70652cc74cc690f9f02f",
+          "gas_consumed": [
+            31472095,
+            30396995
+          ],
+          "memory_holes": [
+            156,
+            156
+          ],
+          "name": "__validate_deploy__",
+          "statement": [
+            771,
+            775
+          ],
+          "status": "success",
+          "steps": [
+            208294,
+            197543
+          ],
+          "syscalls": {
+            "GetExecutionInfo": 1,
+            "StorageRead": 59
+          },
+          "values": [
+            "370462705988"
+          ],
+          "vector": "migration-accept-ownership"
+        },
+        {
+          "builtins": [
+            {
+              "bitwise_builtin": 11745,
+              "pedersen_builtin": 29,
+              "range_check_builtin": 39351
+            },
+            {
+              "bitwise_builtin": 11745,
+              "pedersen_builtin": 29,
+              "range_check_builtin": 39351
+            }
+          ],
+          "case": "valid",
+          "effects_sha256": "6a9ab5ec1343dfefcc45b903118f2f347a6512f10ddaec0b9ad684830d1038c7",
+          "gas_consumed": [
+            31515065,
+            30439965
+          ],
+          "memory_holes": [
+            131,
+            131
+          ],
+          "name": "is_valid_signature",
+          "statement": [
+            416,
+            420
+          ],
+          "status": "success",
+          "steps": [
+            208812,
+            198061
+          ],
+          "syscalls": {
+            "StorageRead": 59
+          },
+          "values": [
+            "370462705988"
+          ],
+          "vector": "migration-accept-ownership"
+        },
+        {
+          "builtins": [
+            {
+              "bitwise_builtin": 11745,
+              "pedersen_builtin": 29,
+              "range_check_builtin": 39340
+            },
+            {
+              "bitwise_builtin": 11745,
+              "pedersen_builtin": 29,
+              "range_check_builtin": 39340
+            }
+          ],
+          "case": "different-message",
+          "effects_sha256": "6a9ab5ec1343dfefcc45b903118f2f347a6512f10ddaec0b9ad684830d1038c7",
+          "gas_consumed": [
+            31518265,
+            30443165
+          ],
+          "memory_holes": [
+            153,
+            153
+          ],
+          "name": "is_valid_signature",
+          "statement": [
+            416,
+            420
+          ],
+          "status": "success",
+          "steps": [
+            208811,
+            198060
+          ],
+          "syscalls": {
+            "StorageRead": 59
+          },
+          "values": [
+            "0"
+          ],
+          "vector": "migration-accept-ownership"
+        },
+        {
+          "builtins": [
+            {
+              "pedersen_builtin": 29,
+              "range_check_builtin": 354
+            },
+            {
+              "pedersen_builtin": 29,
+              "range_check_builtin": 354
+            }
+          ],
+          "case": "short",
+          "effects_sha256": "6a9ab5ec1343dfefcc45b903118f2f347a6512f10ddaec0b9ad684830d1038c7",
+          "gas_consumed": [
+            1413920,
+            1413920
+          ],
+          "memory_holes": [
+            14,
+            14
+          ],
+          "name": "is_valid_signature",
+          "statement": [
+            416,
+            420
+          ],
+          "status": "success",
+          "steps": [
+            3867,
+            3867
+          ],
+          "syscalls": {
+            "StorageRead": 59
+          },
+          "values": [
+            "0"
+          ],
+          "vector": "migration-accept-ownership"
+        },
+        {
+          "builtins": [
+            {
+              "pedersen_builtin": 29,
+              "range_check_builtin": 356
+            },
+            {
+              "pedersen_builtin": 29,
+              "range_check_builtin": 356
+            }
+          ],
+          "case": "long",
+          "effects_sha256": "6a9ab5ec1343dfefcc45b903118f2f347a6512f10ddaec0b9ad684830d1038c7",
+          "gas_consumed": [
+            1417460,
+            1417460
+          ],
+          "memory_holes": [
+            14,
+            14
+          ],
+          "name": "is_valid_signature",
+          "statement": [
+            416,
+            420
+          ],
+          "status": "success",
+          "steps": [
+            3901,
+            3901
+          ],
+          "syscalls": {
+            "StorageRead": 59
+          },
+          "values": [
+            "0"
+          ],
+          "vector": "migration-accept-ownership"
+        },
+        {
+          "builtins": [
+            {
+              "pedersen_builtin": 29,
+              "range_check_builtin": 4923
+            },
+            {
+              "pedersen_builtin": 29,
+              "range_check_builtin": 4923
+            }
+          ],
+          "case": "oversized-salt",
+          "effects_sha256": "6a9ab5ec1343dfefcc45b903118f2f347a6512f10ddaec0b9ad684830d1038c7",
+          "gas_consumed": [
+            3337110,
+            3217710
+          ],
+          "memory_holes": [
+            20,
+            20
+          ],
+          "name": "is_valid_signature",
+          "statement": [
+            416,
+            420
+          ],
+          "status": "success",
+          "steps": [
+            19814,
+            18620
+          ],
+          "syscalls": {
+            "StorageRead": 59
+          },
+          "values": [
+            "0"
+          ],
+          "vector": "migration-accept-ownership"
+        },
+        {
+          "builtins": [
+            {
+              "bitwise_builtin": 11745,
+              "pedersen_builtin": 29,
+              "range_check_builtin": 33109
+            },
+            {
+              "bitwise_builtin": 11745,
+              "pedersen_builtin": 29,
+              "range_check_builtin": 33109
+            }
+          ],
+          "case": "changed-hint",
+          "effects_sha256": "6a9ab5ec1343dfefcc45b903118f2f347a6512f10ddaec0b9ad684830d1038c7",
+          "gas_consumed": [
+            28434425,
+            27505025
+          ],
+          "memory_holes": [
+            131,
+            131
+          ],
+          "name": "is_valid_signature",
+          "statement": [
+            416,
+            420
+          ],
+          "status": "success",
+          "steps": [
+            182375,
+            173081
+          ],
+          "syscalls": {
+            "StorageRead": 59
+          },
+          "values": [
+            "0"
+          ],
+          "vector": "migration-accept-ownership"
+        },
+        {
+          "builtins": [
+            {
+              "bitwise_builtin": 11745,
+              "pedersen_builtin": 29,
+              "range_check_builtin": 39280
+            },
+            {
+              "bitwise_builtin": 11745,
+              "pedersen_builtin": 29,
+              "range_check_builtin": 39280
+            }
+          ],
+          "case": "different-message",
+          "effects_sha256": "7b5224dda45f84c336571b3bb3c15ff83cdeb205f0ff70652cc74cc690f9f02f",
+          "gas_consumed": [
+            31424065,
+            30348965
+          ],
+          "memory_holes": [
+            176,
+            176
+          ],
+          "name": "__validate__",
+          "statement": [
+            301,
+            305
+          ],
+          "status": "panic",
+          "steps": [
+            207799,
+            197048
+          ],
+          "syscalls": {
+            "GetExecutionInfo": 1,
+            "StorageRead": 59
+          },
+          "values": [
+            "7411938075788161978583487030666081732724445752665604138258929119845"
+          ],
+          "vector": "migration-accept-ownership"
+        },
+        {
+          "builtins": [
+            {
+              "pedersen_builtin": 31,
+              "poseidon_builtin": 15,
+              "range_check_builtin": 1748
+            },
+            {
+              "pedersen_builtin": 31,
+              "poseidon_builtin": 15,
+              "range_check_builtin": 1748
+            }
+          ],
+          "case": "initialize",
+          "effects_sha256": "0d8bc2e93068e51c506c0b6d38ed4365dc95f69982f161e05f5944f307cb8ed9",
+          "gas_consumed": [
+            2518585,
+            2478785
+          ],
+          "memory_holes": [
+            126,
+            126
+          ],
+          "name": "constructor",
+          "statement": [
+            2087,
+            2091
+          ],
+          "status": "success",
+          "steps": [
+            8984,
+            8586
+          ],
+          "syscalls": {
+            "EmitEvent": 1,
+            "StorageRead": 30,
+            "StorageWrite": 60
+          },
+          "values": [],
+          "vector": "migration-transaction"
+        },
+        {
+          "builtins": [
+            {
+              "bitwise_builtin": 11745,
+              "pedersen_builtin": 29,
+              "range_check_builtin": 39287
+            },
+            {
+              "bitwise_builtin": 11745,
+              "pedersen_builtin": 29,
+              "range_check_builtin": 39287
+            }
+          ],
+          "case": "valid",
+          "effects_sha256": "7b5224dda45f84c336571b3bb3c15ff83cdeb205f0ff70652cc74cc690f9f02f",
+          "gas_consumed": [
+            31420865,
+            30345765
+          ],
+          "memory_holes": [
+            162,
+            162
+          ],
+          "name": "__validate__",
+          "statement": [
+            301,
+            305
+          ],
+          "status": "success",
+          "steps": [
+            207790,
+            197039
+          ],
+          "syscalls": {
+            "GetExecutionInfo": 1,
+            "StorageRead": 59
+          },
+          "values": [
+            "370462705988"
+          ],
+          "vector": "migration-transaction"
+        },
+        {
+          "builtins": [
+            {
+              "bitwise_builtin": 11745,
+              "pedersen_builtin": 29,
+              "range_check_builtin": 39286
+            },
+            {
+              "bitwise_builtin": 11745,
+              "pedersen_builtin": 29,
+              "range_check_builtin": 39286
+            }
+          ],
+          "case": "valid",
+          "effects_sha256": "7b5224dda45f84c336571b3bb3c15ff83cdeb205f0ff70652cc74cc690f9f02f",
+          "gas_consumed": [
+            31418595,
+            30343495
+          ],
+          "memory_holes": [
+            162,
+            162
+          ],
+          "name": "__validate_declare__",
+          "statement": [
+            690,
+            694
+          ],
+          "status": "success",
+          "steps": [
+            207768,
+            197017
+          ],
+          "syscalls": {
+            "GetExecutionInfo": 1,
+            "StorageRead": 59
+          },
+          "values": [
+            "370462705988"
+          ],
+          "vector": "migration-transaction"
+        },
+        {
+          "builtins": [
+            {
+              "bitwise_builtin": 11745,
+              "pedersen_builtin": 29,
+              "range_check_builtin": 39316
+            },
+            {
+              "bitwise_builtin": 11745,
+              "pedersen_builtin": 29,
+              "range_check_builtin": 39316
+            }
+          ],
+          "case": "valid",
+          "effects_sha256": "7b5224dda45f84c336571b3bb3c15ff83cdeb205f0ff70652cc74cc690f9f02f",
+          "gas_consumed": [
+            31472995,
+            30397895
+          ],
+          "memory_holes": [
+            164,
+            164
+          ],
+          "name": "__validate_deploy__",
+          "statement": [
+            771,
+            775
+          ],
+          "status": "success",
+          "steps": [
+            208291,
+            197540
+          ],
+          "syscalls": {
+            "GetExecutionInfo": 1,
+            "StorageRead": 59
+          },
+          "values": [
+            "370462705988"
+          ],
+          "vector": "migration-transaction"
+        },
+        {
+          "builtins": [
+            {
+              "bitwise_builtin": 11745,
+              "pedersen_builtin": 29,
+              "range_check_builtin": 39347
+            },
+            {
+              "bitwise_builtin": 11745,
+              "pedersen_builtin": 29,
+              "range_check_builtin": 39347
+            }
+          ],
+          "case": "valid",
+          "effects_sha256": "6a9ab5ec1343dfefcc45b903118f2f347a6512f10ddaec0b9ad684830d1038c7",
+          "gas_consumed": [
+            31515965,
+            30440865
+          ],
+          "memory_holes": [
+            139,
+            139
+          ],
+          "name": "is_valid_signature",
+          "statement": [
+            416,
+            420
+          ],
+          "status": "success",
+          "steps": [
+            208809,
+            198058
+          ],
+          "syscalls": {
+            "StorageRead": 59
+          },
+          "values": [
+            "370462705988"
+          ],
+          "vector": "migration-transaction"
+        },
+        {
+          "builtins": [
+            {
+              "bitwise_builtin": 10440,
+              "pedersen_builtin": 29,
+              "range_check_builtin": 36292
+            },
+            {
+              "bitwise_builtin": 10440,
+              "pedersen_builtin": 29,
+              "range_check_builtin": 36292
+            }
+          ],
+          "case": "different-message",
+          "effects_sha256": "6a9ab5ec1343dfefcc45b903118f2f347a6512f10ddaec0b9ad684830d1038c7",
+          "gas_consumed": [
+            28872270,
+            27886970
+          ],
+          "memory_holes": [
+            21,
+            21
+          ],
+          "name": "is_valid_signature",
+          "statement": [
+            416,
+            420
+          ],
+          "status": "success",
+          "steps": [
+            192337,
+            182484
+          ],
+          "syscalls": {
+            "StorageRead": 59
+          },
+          "values": [
+            "0"
+          ],
+          "vector": "migration-transaction"
+        },
+        {
+          "builtins": [
+            {
+              "pedersen_builtin": 29,
+              "range_check_builtin": 354
+            },
+            {
+              "pedersen_builtin": 29,
+              "range_check_builtin": 354
+            }
+          ],
+          "case": "short",
+          "effects_sha256": "6a9ab5ec1343dfefcc45b903118f2f347a6512f10ddaec0b9ad684830d1038c7",
+          "gas_consumed": [
+            1413920,
+            1413920
+          ],
+          "memory_holes": [
+            14,
+            14
+          ],
+          "name": "is_valid_signature",
+          "statement": [
+            416,
+            420
+          ],
+          "status": "success",
+          "steps": [
+            3867,
+            3867
+          ],
+          "syscalls": {
+            "StorageRead": 59
+          },
+          "values": [
+            "0"
+          ],
+          "vector": "migration-transaction"
+        },
+        {
+          "builtins": [
+            {
+              "pedersen_builtin": 29,
+              "range_check_builtin": 356
+            },
+            {
+              "pedersen_builtin": 29,
+              "range_check_builtin": 356
+            }
+          ],
+          "case": "long",
+          "effects_sha256": "6a9ab5ec1343dfefcc45b903118f2f347a6512f10ddaec0b9ad684830d1038c7",
+          "gas_consumed": [
+            1417460,
+            1417460
+          ],
+          "memory_holes": [
+            14,
+            14
+          ],
+          "name": "is_valid_signature",
+          "statement": [
+            416,
+            420
+          ],
+          "status": "success",
+          "steps": [
+            3901,
+            3901
+          ],
+          "syscalls": {
+            "StorageRead": 59
+          },
+          "values": [
+            "0"
+          ],
+          "vector": "migration-transaction"
+        },
+        {
+          "builtins": [
+            {
+              "pedersen_builtin": 29,
+              "range_check_builtin": 4923
+            },
+            {
+              "pedersen_builtin": 29,
+              "range_check_builtin": 4923
+            }
+          ],
+          "case": "oversized-salt",
+          "effects_sha256": "6a9ab5ec1343dfefcc45b903118f2f347a6512f10ddaec0b9ad684830d1038c7",
+          "gas_consumed": [
+            3337110,
+            3217710
+          ],
+          "memory_holes": [
+            20,
+            20
+          ],
+          "name": "is_valid_signature",
+          "statement": [
+            416,
+            420
+          ],
+          "status": "success",
+          "steps": [
+            19814,
+            18620
+          ],
+          "syscalls": {
+            "StorageRead": 59
+          },
+          "values": [
+            "0"
+          ],
+          "vector": "migration-transaction"
+        },
+        {
+          "builtins": [
+            {
+              "bitwise_builtin": 11745,
+              "pedersen_builtin": 29,
+              "range_check_builtin": 33105
+            },
+            {
+              "bitwise_builtin": 11745,
+              "pedersen_builtin": 29,
+              "range_check_builtin": 33105
+            }
+          ],
+          "case": "changed-hint",
+          "effects_sha256": "6a9ab5ec1343dfefcc45b903118f2f347a6512f10ddaec0b9ad684830d1038c7",
+          "gas_consumed": [
+            28435325,
+            27505925
+          ],
+          "memory_holes": [
+            139,
+            139
+          ],
+          "name": "is_valid_signature",
+          "statement": [
+            416,
+            420
+          ],
+          "status": "success",
+          "steps": [
+            182372,
+            173078
+          ],
+          "syscalls": {
+            "StorageRead": 59
+          },
+          "values": [
+            "0"
+          ],
+          "vector": "migration-transaction"
+        },
+        {
+          "builtins": [
+            {
+              "bitwise_builtin": 10440,
+              "pedersen_builtin": 29,
+              "range_check_builtin": 36232
+            },
+            {
+              "bitwise_builtin": 10440,
+              "pedersen_builtin": 29,
+              "range_check_builtin": 36232
+            }
+          ],
+          "case": "different-message",
+          "effects_sha256": "7b5224dda45f84c336571b3bb3c15ff83cdeb205f0ff70652cc74cc690f9f02f",
+          "gas_consumed": [
+            28778070,
+            27792770
+          ],
+          "memory_holes": [
+            44,
+            44
+          ],
+          "name": "__validate__",
+          "statement": [
+            301,
+            305
+          ],
+          "status": "panic",
+          "steps": [
+            191325,
+            181472
+          ],
+          "syscalls": {
+            "GetExecutionInfo": 1,
+            "StorageRead": 59
+          },
+          "values": [
+            "7411938075788161978583487030666081732724445752665604138258929119845"
+          ],
+          "vector": "migration-transaction"
+        }
+      ],
+      "class_id": [
+        "6d80a7919dfa98d4d12a25153959159122d257ea89806f9334bffcb634271765",
+        "aa684fddfab98eeed7054fc0b7c3b279bb0636fa6716117c2af9a0f564ab4f3b"
+      ],
+      "compact": {
+        "arithmetic_receipt": {
+          "casm_sha256": "1d28c4a0fb98942d262c3c122b749d6ce02aa8a6a52541ceec96948cc985bbfe",
+          "certificate_sha256": "6674d23c9eb7111e1eec6616ee467a1e14af63a65c220ef25ecccd4db7a5d6c3",
+          "costs_sha256": "cf1a7e1d4d39cf1f8beb0f21d1f0e13c7ee725d591f15b0a0d66be63c7163688",
+          "format": "hc-check/sierra-casm-arithmetic/v1",
+          "kernel": true,
+          "meta_sha256": "dd78cc8c51fddc3f8da2bdcb4b775a979603edc6efca2ec5cdc10dddd8841276",
+          "mode": "metered",
+          "proof_scopes": {
+            "allocation": 46,
+            "external_air": 324,
+            "external_system": 38,
+            "gas_metadata": 380,
+            "range_check": 642,
+            "runtime_return": 90,
+            "runtime_table": 5
+          },
+          "scope": "complete",
+          "sierra_sha256": "8b9aa01af45cb7300d6b00a687123d028439d19679f8d4282002d209a5836e39"
+        },
+        "calls": [
+          {
+            "memory_holes": 126,
+            "range_checks": 1748,
+            "steps": 8124
+          },
+          {
+            "memory_holes": 181,
+            "range_checks": 39278,
+            "steps": 184154
+          },
+          {
+            "memory_holes": 181,
+            "range_checks": 39277,
+            "steps": 184132
+          },
+          {
+            "memory_holes": 183,
+            "range_checks": 39307,
+            "steps": 184655
+          },
+          {
+            "memory_holes": 158,
+            "range_checks": 39338,
+            "steps": 185172
+          },
+          {
+            "memory_holes": 154,
+            "range_checks": 39340,
+            "steps": 185177
+          },
+          {
+            "memory_holes": 14,
+            "range_checks": 354,
+            "steps": 3833
+          },
+          {
+            "memory_holes": 14,
+            "range_checks": 356,
+            "steps": 3867
+          },
+          {
+            "memory_holes": 20,
+            "range_checks": 4923,
+            "steps": 17213
+          },
+          {
+            "memory_holes": 158,
+            "range_checks": 33096,
+            "steps": 162209
+          },
+          {
+            "memory_holes": 177,
+            "range_checks": 39280,
+            "steps": 184166
+          },
+          {
+            "memory_holes": 126,
+            "range_checks": 1748,
+            "steps": 8124
+          },
+          {
+            "memory_holes": 170,
+            "range_checks": 39283,
+            "steps": 184173
+          },
+          {
+            "memory_holes": 170,
+            "range_checks": 39282,
+            "steps": 184151
+          },
+          {
+            "memory_holes": 172,
+            "range_checks": 39312,
+            "steps": 184674
+          },
+          {
+            "memory_holes": 147,
+            "range_checks": 39343,
+            "steps": 185191
+          },
+          {
+            "memory_holes": 25,
+            "range_checks": 36290,
+            "steps": 170707
+          },
+          {
+            "memory_holes": 14,
+            "range_checks": 354,
+            "steps": 3833
+          },
+          {
+            "memory_holes": 14,
+            "range_checks": 356,
+            "steps": 3867
+          },
+          {
+            "memory_holes": 20,
+            "range_checks": 4923,
+            "steps": 17213
+          },
+          {
+            "memory_holes": 147,
+            "range_checks": 33101,
+            "steps": 162228
+          },
+          {
+            "memory_holes": 48,
+            "range_checks": 36230,
+            "steps": 169696
+          },
+          {
+            "memory_holes": 126,
+            "range_checks": 1748,
+            "steps": 8124
+          },
+          {
+            "memory_holes": 168,
+            "range_checks": 39284,
+            "steps": 184170
+          },
+          {
+            "memory_holes": 168,
+            "range_checks": 39283,
+            "steps": 184148
+          },
+          {
+            "memory_holes": 170,
+            "range_checks": 39313,
+            "steps": 184671
+          },
+          {
+            "memory_holes": 145,
+            "range_checks": 39344,
+            "steps": 185188
+          },
+          {
+            "memory_holes": 23,
+            "range_checks": 36291,
+            "steps": 170699
+          },
+          {
+            "memory_holes": 14,
+            "range_checks": 354,
+            "steps": 3833
+          },
+          {
+            "memory_holes": 14,
+            "range_checks": 356,
+            "steps": 3867
+          },
+          {
+            "memory_holes": 20,
+            "range_checks": 4923,
+            "steps": 17213
+          },
+          {
+            "memory_holes": 145,
+            "range_checks": 33102,
+            "steps": 162225
+          },
+          {
+            "memory_holes": 46,
+            "range_checks": 36231,
+            "steps": 169688
+          },
+          {
+            "memory_holes": 126,
+            "range_checks": 1748,
+            "steps": 8124
+          },
+          {
+            "memory_holes": 170,
+            "range_checks": 39283,
+            "steps": 184162
+          },
+          {
+            "memory_holes": 170,
+            "range_checks": 39282,
+            "steps": 184140
+          },
+          {
+            "memory_holes": 172,
+            "range_checks": 39312,
+            "steps": 184663
+          },
+          {
+            "memory_holes": 147,
+            "range_checks": 39343,
+            "steps": 185180
+          },
+          {
+            "memory_holes": 151,
+            "range_checks": 39341,
+            "steps": 185174
+          },
+          {
+            "memory_holes": 14,
+            "range_checks": 354,
+            "steps": 3833
+          },
+          {
+            "memory_holes": 14,
+            "range_checks": 356,
+            "steps": 3867
+          },
+          {
+            "memory_holes": 20,
+            "range_checks": 4923,
+            "steps": 17213
+          },
+          {
+            "memory_holes": 147,
+            "range_checks": 33101,
+            "steps": 162217
+          },
+          {
+            "memory_holes": 174,
+            "range_checks": 39281,
+            "steps": 184163
+          },
+          {
+            "memory_holes": 126,
+            "range_checks": 1748,
+            "steps": 8124
+          },
+          {
+            "memory_holes": 154,
+            "range_checks": 39291,
+            "steps": 184204
+          },
+          {
+            "memory_holes": 154,
+            "range_checks": 39290,
+            "steps": 184182
+          },
+          {
+            "memory_holes": 156,
+            "range_checks": 39320,
+            "steps": 184705
+          },
+          {
+            "memory_holes": 131,
+            "range_checks": 39351,
+            "steps": 185222
+          },
+          {
+            "memory_holes": 153,
+            "range_checks": 39340,
+            "steps": 185170
+          },
+          {
+            "memory_holes": 14,
+            "range_checks": 354,
+            "steps": 3833
+          },
+          {
+            "memory_holes": 14,
+            "range_checks": 356,
+            "steps": 3867
+          },
+          {
+            "memory_holes": 20,
+            "range_checks": 4923,
+            "steps": 17213
+          },
+          {
+            "memory_holes": 131,
+            "range_checks": 33109,
+            "steps": 162259
+          },
+          {
+            "memory_holes": 176,
+            "range_checks": 39280,
+            "steps": 184159
+          },
+          {
+            "memory_holes": 126,
+            "range_checks": 1748,
+            "steps": 8124
+          },
+          {
+            "memory_holes": 162,
+            "range_checks": 39287,
+            "steps": 184184
+          },
+          {
+            "memory_holes": 162,
+            "range_checks": 39286,
+            "steps": 184162
+          },
+          {
+            "memory_holes": 164,
+            "range_checks": 39316,
+            "steps": 184685
+          },
+          {
+            "memory_holes": 139,
+            "range_checks": 39347,
+            "steps": 185202
+          },
+          {
+            "memory_holes": 21,
+            "range_checks": 36292,
+            "steps": 170711
+          },
+          {
+            "memory_holes": 14,
+            "range_checks": 354,
+            "steps": 3833
+          },
+          {
+            "memory_holes": 14,
+            "range_checks": 356,
+            "steps": 3867
+          },
+          {
+            "memory_holes": 20,
+            "range_checks": 4923,
+            "steps": 17213
+          },
+          {
+            "memory_holes": 139,
+            "range_checks": 33105,
+            "steps": 162239
+          },
+          {
+            "memory_holes": 44,
+            "range_checks": 36232,
+            "steps": 169700
+          }
+        ],
+        "format": "hc-repriced-compact/v1",
+        "manifest_sha256": "3f87714c0c637d87e340026abde2c3752511af0d4b73f2fe8643028bcc8dd009",
+        "output_sha256": "ce4ee05ec06221cbc71638ef2e531be2d554f3d4ed8f091fca3c29118adf2014",
+        "rewrites": [
+          "arithmetic",
+          "superopt"
+        ],
+        "words": 31566
+      },
+      "entries_sha256": "a30a33bdaf0135da46300a44087944dc8a959e281e32cdc889de9d6e0eb1da52",
+      "fixture_sha256": "c1b4b093b051c9b46ef67e944401c3c3f37c2aa9f8ab7ecb1ed9bd2fa9d8f5f3",
+      "module": "openzeppelin_presets::falcon_512_shake_account::Falcon512ShakeAccountUpgradeable",
+      "receipt": {
+        "casm_sha256": "0ccd1b543d7c997b536c6ec360823db0cee12de83a968e5437113d26d6ae9ade",
+        "certificate_sha256": "0fc5d85834d499481271f501628815be8429589832ce581389876949f86386c4",
+        "costs_sha256": "cf1a7e1d4d39cf1f8beb0f21d1f0e13c7ee725d591f15b0a0d66be63c7163688",
+        "format": "hc-check/sierra-casm/v1",
+        "kernel": true,
+        "meta_sha256": "dd78cc8c51fddc3f8da2bdcb4b775a979603edc6efca2ec5cdc10dddd8841276",
+        "mode": "metered",
+        "proof_scopes": {
+          "allocation": 46,
+          "external_air": 324,
+          "external_system": 38,
+          "gas_metadata": 380,
+          "range_check": 642,
+          "runtime_return": 90,
+          "runtime_table": 5
+        },
+        "scope": "complete",
+        "sierra_sha256": "8b9aa01af45cb7300d6b00a687123d028439d19679f8d4282002d209a5836e39"
+      },
+      "report": {
+        "format": "hc-sierra-traces/v1",
+        "gas": "repriced",
+        "inline": true,
+        "inline_branches": true,
+        "removed_jumps": 0,
+        "reuse_addresses": false,
+        "rewrites": {
+          "branches": 1,
+          "inline": 13,
+          "share": 16,
+          "tail": 2
+        },
+        "sha256": {
+          "base.entries.json": "7c685d3976a815ab6addd82e1366f5417c72f854744422b9122de966680e7f6f",
+          "base.sierra.json": "fa4414edeab323d01eff6c6f4d9ec2782740e2e7720fc9cfd5adfc256faa3e62",
+          "branches.cert.json": "10e35501d7f9fde91500a2ce83405a4070b3977ee042f3ac3438d446db32f5ea",
+          "branches.sierra.json": "8b9aa01af45cb7300d6b00a687123d028439d19679f8d4282002d209a5836e39",
+          "inline.cert.json": "086aa6a6ee46336bd73a34099eaef2f852b10e5673d733c5f33509e3ad52ddcd",
+          "inline.sierra.json": "241cc5f1173fe50be5ab3c1f3802b475e2b6bff43e403bb114b1b62790b83900",
+          "program.entries.json": "1d2fd8fd14ae3ed11923a4f5a7495bda19763fce2bf3a3a4d7208914ad70977f",
+          "program.sierra.json": "8b9aa01af45cb7300d6b00a687123d028439d19679f8d4282002d209a5836e39",
+          "share.cert.json": "6bbbb77f321cf2ac9c341b36077bee2ab16c0642c776642c3dae522ee80bdc05",
+          "share.sierra.json": "59100ad6f4aef36aad3e70aa394db8d30d23ac5fa961717d5da6fa3d3003a945",
+          "tail.cert.json": "c3ea94b4d8d7b9e6863ab9509644979895e5bbe44f120c58ca372b9d0118ffe5",
+          "tail.sierra.json": "19c9c9372e956f8e41ede73e6ad81fc1873395d8baecbe4f78f947838accd055",
+          "traces.cert.json": "7bd44368fbad2e7c82769a4e335267e5ca8e132e8c0e81b59ed8137d9306cf7c"
+        },
+        "share_stores": true,
+        "specialize_products": false,
+        "statements": [
+          41185,
+          41235
+        ],
+        "tail_loops": true,
+        "words": [
+          32758,
+          32751
+        ]
+      },
+      "sierra_felts": [
+        46387,
+        46513
+      ],
+      "sierra_sha256": "fa4414edeab323d01eff6c6f4d9ec2782740e2e7720fc9cfd5adfc256faa3e62"
+    }
+  },
+  "format": "hc-contract-repriced/v1",
+  "public_vectors": {
+    "fixture_sha256": {
+      "migration": "8962680c31f66b53e3581a37a0c3349529051aaccfcad4d56f90602c4def2194",
+      "preset": "378beccd8d0a03df2577714fff5c4b4d8f38b9f853fdbd76d354b5fe4f2c6d92",
+      "rotation": "fd0a11ca8220a9d9587774dd6d92630b3dd3cb668c62f40196b21115d3fb9bef"
+    },
+    "shake": {
+      "benchmark": {
+        "direct": {
+          "mode": "direct",
+          "norm_bound": 34034726,
+          "norm_squared": 29666975,
+          "rejected": [
+            "different-message",
+            "short",
+            "long",
+            "oversized-salt"
+          ],
+          "residual_squared": 13787560,
+          "shake_bytes_consumed": 1092,
+          "signature_squared": 15879415,
+          "valid": true
+        },
+        "hint": {
+          "mode": "hint",
+          "norm_bound": 34034726,
+          "norm_squared": 29666975,
+          "rejected": [
+            "different-message",
+            "short",
+            "long",
+            "oversized-salt",
+            "changed-hint"
+          ],
+          "residual_squared": 13787560,
+          "shake_bytes_consumed": 1092,
+          "signature_squared": 15879415,
+          "valid": true
+        }
+      },
+      "migration-accept-ownership": {
+        "direct": {
+          "mode": "direct",
+          "norm_bound": 34034726,
+          "norm_squared": 28717536,
+          "rejected": [
+            "different-message",
+            "short",
+            "long",
+            "oversized-salt"
+          ],
+          "residual_squared": 15320422,
+          "shake_bytes_consumed": 1114,
+          "signature_squared": 13397114,
+          "valid": true
+        },
+        "hint": {
+          "mode": "hint",
+          "norm_bound": 34034726,
+          "norm_squared": 28717536,
+          "rejected": [
+            "different-message",
+            "short",
+            "long",
+            "oversized-salt",
+            "changed-hint"
+          ],
+          "residual_squared": 15320422,
+          "shake_bytes_consumed": 1114,
+          "signature_squared": 13397114,
+          "valid": true
+        }
+      },
+      "migration-transaction": {
+        "direct": {
+          "mode": "direct",
+          "norm_bound": 34034726,
+          "norm_squared": 29515229,
+          "rejected": [
+            "different-message",
+            "short",
+            "long",
+            "oversized-salt"
+          ],
+          "residual_squared": 15000506,
+          "shake_bytes_consumed": 1106,
+          "signature_squared": 14514723,
+          "valid": true
+        },
+        "hint": {
+          "mode": "hint",
+          "norm_bound": 34034726,
+          "norm_squared": 29515229,
+          "rejected": [
+            "different-message",
+            "short",
+            "long",
+            "oversized-salt",
+            "changed-hint"
+          ],
+          "residual_squared": 15000506,
+          "shake_bytes_consumed": 1106,
+          "signature_squared": 14514723,
+          "valid": true
+        }
+      },
+      "rotation-accept-ownership": {
+        "direct": {
+          "mode": "direct",
+          "norm_bound": 34034726,
+          "norm_squared": 30070507,
+          "rejected": [
+            "different-message",
+            "short",
+            "long",
+            "oversized-salt"
+          ],
+          "residual_squared": 16123785,
+          "shake_bytes_consumed": 1098,
+          "signature_squared": 13946722,
+          "valid": true
+        },
+        "hint": {
+          "mode": "hint",
+          "norm_bound": 34034726,
+          "norm_squared": 30070507,
+          "rejected": [
+            "different-message",
+            "short",
+            "long",
+            "oversized-salt",
+            "changed-hint"
+          ],
+          "residual_squared": 16123785,
+          "shake_bytes_consumed": 1098,
+          "signature_squared": 13946722,
+          "valid": true
+        }
+      },
+      "rotation-outside-execution": {
+        "direct": {
+          "mode": "direct",
+          "norm_bound": 34034726,
+          "norm_squared": 28584915,
+          "rejected": [
+            "different-message",
+            "short",
+            "long",
+            "oversized-salt"
+          ],
+          "residual_squared": 14385482,
+          "shake_bytes_consumed": 1098,
+          "signature_squared": 14199433,
+          "valid": true
+        },
+        "hint": {
+          "mode": "hint",
+          "norm_bound": 34034726,
+          "norm_squared": 28584915,
+          "rejected": [
+            "different-message",
+            "short",
+            "long",
+            "oversized-salt",
+            "changed-hint"
+          ],
+          "residual_squared": 14385482,
+          "shake_bytes_consumed": 1098,
+          "signature_squared": 14199433,
+          "valid": true
+        }
+      },
+      "rotation-second-accept-ownership": {
+        "direct": {
+          "mode": "direct",
+          "norm_bound": 34034726,
+          "norm_squared": 29366246,
+          "rejected": [
+            "different-message",
+            "short",
+            "long",
+            "oversized-salt"
+          ],
+          "residual_squared": 15976433,
+          "shake_bytes_consumed": 1100,
+          "signature_squared": 13389813,
+          "valid": true
+        },
+        "hint": {
+          "mode": "hint",
+          "norm_bound": 34034726,
+          "norm_squared": 29366246,
+          "rejected": [
+            "different-message",
+            "short",
+            "long",
+            "oversized-salt",
+            "changed-hint"
+          ],
+          "residual_squared": 15976433,
+          "shake_bytes_consumed": 1100,
+          "signature_squared": 13389813,
+          "valid": true
+        }
+      }
+    }
+  }
+}

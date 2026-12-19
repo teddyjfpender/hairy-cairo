@@ -181,7 +181,7 @@ def main() -> None:
         else:
             cases = [CORPUS / name / "program.cairo" for name in
                      ("closures", "felt_arith", "loop_sum", "circuit_modmul", "sn_storage")]
-        with ThreadPoolExecutor(max_workers=4) as pool:
+        with ThreadPoolExecutor(max_workers=int(os.getenv("HC_CHECK_JOBS", "4"))) as pool:
             complete = sum(pool.map(check, cases))
             loop_complete = sum(pool.map(check, loops))
         print(f"explicit upstream frontend, both backends: 1 multi-file project, {len(cases)} pinned "

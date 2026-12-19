@@ -1,0 +1,185 @@
+{
+  "account_boundary": {
+    "query_failure": 0,
+    "rotation": [
+      "self",
+      "key",
+      "owner",
+      "removed",
+      "write",
+      "added"
+    ],
+    "stored_key_width": 29,
+    "transaction_entries": 3
+  },
+  "bounds": {
+    "arithmetic_helpers": 2047,
+    "bounded_types": 2563,
+    "max_absolute_signed_intermediate": 49024370611134669269799922931829256528406028171151256165276671757908967652,
+    "max_shifted_single": 4610229656480558268426730215781171428,
+    "min_shifted_single": 228,
+    "packed_max": 49024370611134669269799922931829256528406028171151256165276671757908967652,
+    "packed_shift": 24514434464902569737890716095450786234623858079711296900889232103843037412,
+    "paired_operations": 7424,
+    "radix": 10633823966279326983230456482242756608,
+    "shift": 2305326338167692580222332728864932068
+  },
+  "common_graph_sha256": "cf535db28458602c0f35511a9dffea9d30ad0e5d7537d2863af40a2ddac8142f",
+  "common_operations": 6912,
+  "evidence": "independent Python source and integer-interval cross-check",
+  "files_sha256": {
+    "packages/account/src/falcon_512.cairo": "bde69b1042dc7837ce6ee19cfe6f23da80ae445b8f5076ad31ae92932428adf3",
+    "packages/account/src/falcon_512/account.cairo": "02657011f824276ba5480942da6f8bbd4f9888f708968fa2443d338dc0202e01",
+    "packages/account/src/falcon_512/falcon.cairo": "86fe2e6f7da66ae7f1f0e718676b08f1ff53ba5cefaf316e517b7dcc6118cce0",
+    "packages/account/src/falcon_512/hashing/hash_to_point.cairo": "870fe6a32a24dd600d1cf0b55807bfa41749b83f63d7ea36178989ec555f8a18",
+    "packages/account/src/falcon_512/hashing/shake256.cairo": "340c3e47a146743594c15fefbf1afbd9f863841cd972de93c89affe3b0e1633a",
+    "packages/account/src/falcon_512/ntt.cairo": "6f9534568084c418ef3bb15705313a9cfc8c1c00b9cc3868d427675a6c81a2a7",
+    "packages/account/src/falcon_512/ntt/bitrev.cairo": "bc85dfbc5db85ff254420cc9036f846ff4d29e780988fae781f38bb082f89923",
+    "packages/account/src/falcon_512/ntt/engine.cairo": "fc75b6ef8b40534bf6efd2358242c3a8bb197b4c5a764f262681c14aaca7029e",
+    "packages/account/src/falcon_512/ntt/falcon512.cairo": "a8151d14f0ba62cdce5c9a5786a1bad694a2a033698b21d7b103fbc1277b29e5",
+    "packages/account/src/falcon_512/ntt/falcon512_fast.cairo": "5c27dc7505d3546f05591a51e853d187f790506553f55716b0b444dc317d8582",
+    "packages/account/src/falcon_512/ntt/falcon512_packed.cairo": "2559b3b57a982a85d5e37e96babf02ae34c44d02a2d1fed64d2f9c6616055032",
+    "packages/account/src/falcon_512/ntt/roots_felt.cairo": "ba7e34426de4f8074bda18a49b243afb11bed2d9e0b2c942a00fef317b539064",
+    "packages/account/src/falcon_512/ntt/roots_scaled.cairo": "746a4af840bd0f57d69124bceb51b1d0ce2ee911a07d06fe7152eb4114ed5a93",
+    "packages/account/src/falcon_512/packing.cairo": "cc7483f68e49513fc3b7f93d61020d54c61018ae92601a201ca66f11e457f2a2",
+    "packages/account/src/falcon_512/verifier_impls.cairo": "a300fad7ec339168ba2e57fb45ec79d42762ad35572128c81c57129cedbc32c6",
+    "packages/account/src/falcon_512/zq.cairo": "3f26dee1a98a2c741a2732932aaabda79844abfe09d86b959e717132aa53eb23",
+    "packages/presets/src/falcon_512_shake_account.cairo": "906d4da56c39b2f38e646da2127c2955f89e992345d8fe3c0cbfcabdaae861c0",
+    "packages/presets/src/falcon_512_shake_direct_account.cairo": "dd994109e20f78ae6337cfdcd7f07b9750d079ae3354cb3bf1b76148a3e2f22e"
+  },
+  "format": "hc-falcon-graph/v1",
+  "inverse_schedule": {
+    "raw_product_levels": [
+      {
+        "bits": 43,
+        "depth": 8,
+        "exclusive_bound": 3711757787138
+      },
+      {
+        "bits": 58,
+        "depth": 7,
+        "exclusive_bound": 91227582892277764
+      },
+      {
+        "bits": 73,
+        "depth": 6,
+        "exclusive_bound": 2242191532326402883592
+      },
+      {
+        "bits": 88,
+        "depth": 5,
+        "exclusive_bound": 55108583481518330072924176
+      },
+      {
+        "bits": 103,
+        "depth": 4,
+        "exclusive_bound": 1354458764808757516532330397728
+      },
+      {
+        "bits": 118,
+        "depth": 3,
+        "exclusive_bound": 33289887521469642241331616515358784
+      },
+      {
+        "bits": 29,
+        "depth": 2,
+        "exclusive_bound": 302039042
+      },
+      {
+        "bits": 44,
+        "depth": 1,
+        "exclusive_bound": 7423515574276
+      },
+      {
+        "bits": 59,
+        "depth": 0,
+        "exclusive_bound": 182455165784555528
+      }
+    ],
+    "reduce_before_depth": [
+      2
+    ]
+  },
+  "key_registration": {
+    "canonical": true,
+    "decoders": [
+      "unpack_512_u16",
+      "unpack_512_zq"
+    ],
+    "nonzero": true,
+    "slots": 29
+  },
+  "matching_outputs": 512,
+  "negative_controls": [
+    "scalar-multiplier",
+    "scalar-order",
+    "inverse-root",
+    "packed-input",
+    "packed-output",
+    "packed-helper",
+    "packed-offset",
+    "channel-pairing",
+    "remainder-channel",
+    "remainder-omission",
+    "inverse-pair",
+    "direct-signature",
+    "direct-salt-order",
+    "hint-offset",
+    "zero-key-zq",
+    "zero-key-u16",
+    "registration-guard",
+    "query-failure",
+    "transaction-result",
+    "caller-comparison",
+    "rotation-domain",
+    "owner-order",
+    "read-index",
+    "write-index",
+    "stored-length",
+    "digit-upper-bound",
+    "digit-order",
+    "slot-count",
+    "half-order",
+    "tail-high"
+  ],
+  "operation_counts": {
+    "add": 2304,
+    "mul": 2304,
+    "sub": 2304
+  },
+  "product_remainder": {
+    "max_dividend": 696892263859772174404276392293994835411454,
+    "max_quotient": 56708622659270255871452224940515488274,
+    "min_dividend": 281,
+    "offset": 4610229656480558268426730215781171709
+  },
+  "public_paths": [
+    "Falcon512ShakeAccountUpgradeable",
+    "Falcon512ShakeDirectAccountUpgradeable"
+  ],
+  "reference": {
+    "degree": 512,
+    "levels": 9,
+    "modulus": 12289,
+    "permutation": "9-bit reversal",
+    "scaled_inverse_roots": 511,
+    "smaller_roots": 511
+  },
+  "repository": "OpenZeppelin/cairo-contracts",
+  "revision": "bba6a71b15b2cd9b9a215b145aa49af8a6043a45",
+  "scope": [
+    "Full generated forward data flow, codec, verifier bodies and public key guards.",
+    "Account validation, ownership guards and key storage, selected norm and inverse bindings.",
+    "The Lean graph model requires an independent connection to this Cairo source.",
+    "SHAKE correctness, Cairo execution and compiled bytecode remain separate obligations."
+  ],
+  "slot_codec": {
+    "coefficient_count": 512,
+    "digits_per_half": 9,
+    "full_slots": 28,
+    "high_tail_zero": true,
+    "tail_digits": 8
+  },
+  "source_sha256": "538a320ddb26715b77cbc88193be874c04d245a7fe76e085666cc576581aa447",
+  "status": "matched"
+}

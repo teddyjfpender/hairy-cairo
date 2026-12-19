@@ -63,6 +63,17 @@ def width (p : Sierra) (t : Nat) : Option Nat := do
   | "u128" => some 128
   | _ => none
 
+/-- The scalar folds inspect a two-way enum value directly. Both dispatch
+instructions preserve its variant number and payload. A boxed or snapshot
+operand to `enum_match_v2` would require a different symbolic value. -/
+def binaryMatch (p : Sierra) (d : Decl) : Option (Nat × Nat) := do
+  guard (d.generic == "enum_match" || d.generic == "enum_match_v2")
+  let [a] := d.args | none
+  let ty ← typeArg a
+  let [left, right] ← p.enumVariants ty | none
+  guard (p.matchV2Sizes d == some (false, [left, right]))
+  return (left, right)
+
 /-- A checked expression must be strictly below two to the given power. -/
 abbrev Bound := Nat × E
 
@@ -127,7 +138,9 @@ private def eval (p : Sierra) (more : Bool) (wide : Option Split) (d : Decl)
   | "dup", [v] => return {out := [v,v]}
   | "struct_construct", xs => return {out := [.tuple xs]}
   | "struct_deconstruct", [.tuple xs] => return {out := xs}
-  | "enum_match", [.tag k v] => return {out := [v], branch := k}
+  | "enum_match", [.tag k v] | "enum_match_v2", [.tag k v] =>
+    unless (binaryMatch p d).isSome && k < 2 do throw "expected binary enum"
+    return {out := [v], branch := k}
   | "enum_init", [v] =>
     let [_,k] := d.args | throw "enum arguments"
     let some (.ofNat i) := valueArg k | throw "variant number"

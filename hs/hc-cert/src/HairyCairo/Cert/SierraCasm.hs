@@ -59,7 +59,7 @@ import HairyCairo.Cert (PlacedWord (..), casmEncodingCertificate)
 import HairyCairo.Compile
 import HairyCairo.Compile.ApChange (Metadata (..))
 import HairyCairo.Compile.Gas (Token (TConst), gasValue, precostTokens)
-import HairyCairo.Sierra.Target (CairoTarget (..), targetMarker)
+import HairyCairo.Sierra.Target (CairoTarget (..), defaultCairoTarget, targetMarker)
 import HairyCairo.Sierra.Program
 import HairyCairo.Sierra.Registry (Registry, buildRegistry, primeP, typeSize, usesSierraExtensions)
 import qualified HairyCairo.Cert.ClaimTable as ClaimTable
@@ -405,7 +405,7 @@ v1Certificate = v1CertificateWith Baseline
 -- ('buildRegistry'), which follow upstream's @type_sizes.rs@.
 v1CertificateWith :: Claims -> Program -> CompiledProgram -> Either String Value
 v1CertificateWith claims prog compiled =
-  v1CertificateFor (effectiveTarget Cairo219 prog compiled) claims prog compiled
+  v1CertificateFor (effectiveTarget defaultCairoTarget prog compiled) claims prog compiled
 
 -- Tuple replay preserves the identity of each multiplication guarantee.
 data Packet = Pointer | Products [Bool]
@@ -609,12 +609,14 @@ v1CertificateFor target claims prog compiled = do
                   _ -> verify verifier (idx + 1) ts
           _ -> False
           where
-            afterDrop ordinary ts = case adjacent (idx + 1) of
-              Just (inv, [])
-                | [x] <- invArgs inv
-                , Just (LongId "drop" _) <- Map.lookup (invLibfunc inv) decls
-                , x `elem` ordinary && x `notElem` ts -> verify verifier (idx + 2) ts
-              _ -> verify verifier (idx + 1) ts
+            afterDrop ordinary ts = next (idx + 1) ordinary
+              where
+                next i remaining = case adjacent i of
+                  Just (inv, [])
+                    | [x] <- invArgs inv
+                    , Just (LongId "drop" _) <- Map.lookup (invLibfunc inv) decls
+                    , x `elem` remaining && x `notElem` ts -> next (i + 1) (filter (/= x) remaining)
+                  _ -> verify verifier i ts
         saved i = case adjacent i of
           Just (inv, [y])
             | [x] <- invArgs inv
@@ -709,7 +711,7 @@ gasMetaFormat = "hc-meta/gas/v1"
 -- tests run without the oracle. @sierraSha@ is the SHA-256 (hex) of the Sierra file, which the
 -- checker recomputes and compares (OBL-META-BIND).
 gasMeta :: Text -> Program -> CompiledProgram -> Value
-gasMeta = gasMetaFor Cairo219
+gasMeta = gasMetaFor defaultCairoTarget
 
 -- | Retain the minimum supported profile on extensions even if a caller
 -- bypasses the CLI's target validation.

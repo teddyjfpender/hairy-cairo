@@ -73,8 +73,8 @@ theorem meaning_of_deferredAt {p : Sierra} {md : Meta} {i : Nat}
   split at h
   all_goals first | cases h; done | rename_i _ _ actual; cases h; exact meaning_of_sourceAt actual
 
-theorem consumerFor_sem (k : TokenKind) :
-    (consumerFor k).sem = fun _ => k.verifier := by cases k <;> rfl
+theorem consumerFor_sem (short : Bool) (k : TokenKind) :
+    (consumerFor short k).sem = fun _ => k.verifier short := by cases k <;> cases short <;> rfl
 
 theorem meaning_of_directCallAt {p : Sierra} {md : Meta} {i : Nat} {f : SFunc}
     {args xs : List Nat} (h : directCallAt p md i = some (f, args, xs)) :
@@ -105,11 +105,13 @@ theorem productBody_sound {p : Sierra} {md : Meta} {mark : Nat → Impl → Bool
   unfold productBody at h
   split at h
   case h_2 => cases h
-  rename_i r rc t tok out u v x a b z params _ verify store done
+  rename_i r rc t tok out verifier u v x a b z params _ verify store done
   have shape := (Bool.and_eq_true _ _ |>.mp h).1
   simp only [Bool.and_eq_true, bne_iff_ne, beq_iff_eq] at shape
-  obtain ⟨⟨⟨⟨diff, rfl⟩, rfl⟩, rfl⟩, rfl⟩ := shape
-  refine ⟨_, _, by rw [params]; rfl, diff, _, _, meaning_of_sourceAt verify,
+  obtain ⟨⟨⟨⟨⟨diff, rfl⟩, rfl⟩, rfl⟩, rfl⟩, same⟩ := shape
+  have actual := meaning_of_sourceAt verify
+  rw [same, consumerFor_sem] at actual
+  refine ⟨_, _, by rw [params]; rfl, diff, p.compactProducts, _, _, actual,
     meaning_of_sourceAt store, ?_⟩
   simp only [meaning, done]
 
@@ -123,10 +125,10 @@ theorem consumerAt_sound {p : Sierra} {md : Meta} {mark : Nat → Impl → Bool}
     case isFalse => cases h
     rename_i yes
     cases h
-    have same : op = consumerFor k := beq_iff_eq.mp (Bool.and_eq_true _ _ |>.mp yes).1
+    have same : op = consumerFor p.compactProducts k := beq_iff_eq.mp (Bool.and_eq_true _ _ |>.mp yes).1
     have actual := meaning_of_sourceAt src
     rw [same, consumerFor_sem] at actual
-    exact .inl actual
+    exact .inl ⟨p.compactProducts, actual⟩
   · split at h
     case h_2 => cases h
     rename_i f _ _ _ call
@@ -170,15 +172,19 @@ theorem chainAt_sound {p : Sierra} {md : Meta} {mark : Nat → Impl → Bool}
     apply skipStore_sound (mark := mark)
     exact .step (consumerAt_sound src) (by simpa [List.all_eq_true] using fresh) (ih tail)
 
-theorem afterDrop_sound {p : Sierra} {md : Meta} {mark : Nat → Impl → Bool}
-    {k : TokenKind} {i : Nat} {ts : List Nat}
-    {ordinary : List Nat} (h : afterDrop p md mark k i ts ordinary = true) : Chain.Plan (meaning p md) k i ts := by
-  unfold afterDrop at h
-  split at h
-  case h_2 => cases h
-  rename_i x src
-  simp only [Bool.and_eq_true] at h
-  exact Or.inr ⟨x, by simpa using h.1.1.1, meaning_of_sourceAt src, chainAt_sound h.2⟩
+theorem checkResults_sound {p : Sierra} {md : Meta} {mark : Nat → Impl → Bool}
+    {k : TokenKind} {ts ordinary : List Nat} {n i : Nat}
+    (h : checkResults p md mark k ts n i ordinary = true) :
+    Chain.Checks (meaning p md) k i ts := by
+  induction n generalizing i ordinary with
+  | zero => exact chainAt_sound h
+  | succ n ih =>
+    rw [checkResults] at h
+    split at h
+    · rename_i x src
+      simp only [Bool.and_eq_true] at h
+      exact .discard (by simpa using h.1.1.1) (meaning_of_sourceAt src) (ih h.2)
+    · exact chainAt_sound h
 
 theorem tupleOp_sound {impl : Impl} {op : TupleChecks.Op}
     (h : tupleOp impl = some op) : impl.sem = (fun _ => op.sem) := by
@@ -290,11 +296,9 @@ theorem pairedAt_sound {p : Sierra} {md : Meta} {i : Nat}
     simp only [Bool.and_eq_true, Bool.or_eq_true, decide_eq_true_eq] at h
     apply Chain.strengthen (d := d) (xs := xs) (args := args)
       (meaning_of_deferredAt pair) h.1.2
-    · rcases h.2 with (direct | ⟨_, drop⟩) | ⟨rev, direct | ⟨_, drop⟩⟩
-      · exact Or.inl (Or.inl (chainAt_sound direct))
-      · exact Or.inl (afterDrop_sound drop)
-      · exact Or.inr ⟨rev, Or.inl (chainAt_sound direct)⟩
-      · exact Or.inr ⟨rev, afterDrop_sound drop⟩
+    · rcases h.2 with direct | ⟨rev, reverse⟩
+      · exact Or.inl (checkResults_sound direct)
+      · exact Or.inr ⟨rev, checkResults_sound reverse⟩
     · simp only [arithmeticMeaning, pair]; rfl
   · cases h
 

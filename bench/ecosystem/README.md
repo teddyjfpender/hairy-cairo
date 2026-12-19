@@ -76,8 +76,15 @@ on the same Sierra as Rust, even for older inputs.
 
 The [metered receipts](receipts.jsonl) are a separate, stricter check.
 The initial run accepted 559 of 566 inputs. Six more passed after the
-inversion verification change. The remaining original case was a division
-whose caller discarded both ordinary results. These receipts refer to
+inversion verification change. The final case now passes as well. The
+56,825-statement Beast Mode contract discards both results of a division
+before verifying its outstanding product. The checker now requires evidence
+for both drops. All 566 inputs in that first group and all 175
+additional inputs passed. The **741 complete receipts** cover 8,263,365
+Sierra statement occurrences across the distinct classes, including
+2,665,485 across the 256 distinct release classes. The same code may
+appear in several classes. Of the 741 receipts, 693 include at least
+one `external_*` scope. These receipts refer to
 Sierra-to-CASM refinement under the recorded assumptions. They exclude
 the ABI, entry selection and class packaging. A receipt records the
 digests, verifier verdict and scopes. Independent verification requires

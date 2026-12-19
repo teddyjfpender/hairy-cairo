@@ -1,0 +1,97 @@
+{
+  "format": "hc-backend-pins/v1",
+  "source": "https://github.com/EkuboProtocol/starknet-contracts",
+  "revision": "195e0c0df5f9f751f51395d1854b5259a7b0a0b0",
+  "scarb": "2.22.0",
+  "oracle": "2.22.0",
+  "programs": {
+    "ekubo_Core": {
+      "sierra_sha256": "4e3c9473f60e7080ccb01869d721f060b70297afb1fc1674235ea90760627f75",
+      "entry_statements": 38,
+      "field_sha256": "39d74162f827e845773cc35b54eec79dd9873808c45bf62e5d51aad6a51f3b96",
+      "statements": 34517,
+      "words": 45740,
+      "hint_pcs": 1662
+    },
+    "ekubo_LimitOrders": {
+      "sierra_sha256": "a0d86b012b687e44b26a8ec86f1061f404ec45b39c41af05ba663bd6e179e2c6",
+      "entry_statements": 20,
+      "field_sha256": "2252b9f3ed098ec89c2e77744b59e2d1e7d4db4fdf901db52d50c1f0f09d1253",
+      "statements": 12578,
+      "words": 15600,
+      "hint_pcs": 475
+    },
+    "ekubo_Oracle": {
+      "sierra_sha256": "6eda092b5b49a13d15e72d8f6e909e5d8b9785f4b29a117dc26165de3923ea1f",
+      "entry_statements": 24,
+      "field_sha256": "1e3036a2337c358c870b7f80d1428a84857860df9196a98e0cd7948522d43bad",
+      "statements": 11339,
+      "words": 14768,
+      "hint_pcs": 503
+    },
+    "ekubo_OwnedNFT": {
+      "sierra_sha256": "bc15ea211539808ceba6ee8185a34d2bfea8d9f52f377b183200385243542f7b",
+      "entry_statements": 29,
+      "field_sha256": "a033a292459ceafedd5da5f594992ba688b95373f150965f16adfc4296e8cfd2",
+      "statements": 8300,
+      "words": 12796,
+      "hint_pcs": 554
+    },
+    "ekubo_Positions": {
+      "sierra_sha256": "44bd8dcbdce147ebd0689cfa3af149139dc7b034cfb6805fd3e934d7a6b24c8b",
+      "entry_statements": 56,
+      "field_sha256": "339f607f1ba24d370af9f308e29032bf390b9e778515b7b7b4535fb66aac8caf",
+      "statements": 25832,
+      "words": 32230,
+      "hint_pcs": 1079
+    },
+    "ekubo_PriceFetcher": {
+      "sierra_sha256": "060323ab6761213c46a3bbe4bfb883dc2c61fea4b7c0563d607b219412889d89",
+      "entry_statements": 5,
+      "field_sha256": "e80f0b0d8396f10b0b5d907f5d7b366e5dcdf4b54d92d397d3648ed0d8fb7e9e",
+      "statements": 6719,
+      "words": 8404,
+      "hint_pcs": 254
+    },
+    "ekubo_RevenueBuybacks": {
+      "sierra_sha256": "2899f3ba9e3067c208e07689f084169960951bf6a5530bbf3669ec3f65a81ad1",
+      "entry_statements": 12,
+      "field_sha256": "ea6b41d1481f8a1434dc9a0c0c899f7cde088d94714bb8237a17a2cc2acd90c8",
+      "statements": 4180,
+      "words": 6032,
+      "hint_pcs": 224
+    },
+    "ekubo_Router": {
+      "sierra_sha256": "7cb8473f541e0c0db0b34fbc5574199b2e3dd2487b5e0424f9d65023b6a5a9c8",
+      "entry_statements": 16,
+      "field_sha256": "3a22ce837c89acaf9d9454e69183c0f616697c559fa11d9cd38c4c4fc5ee4e85",
+      "statements": 15209,
+      "words": 20293,
+      "hint_pcs": 776
+    },
+    "ekubo_StreamedPayment": {
+      "sierra_sha256": "573ee9cc22bc24de455e06200c0cf60389f0343eb86f75b31ebd9bccd7fa7cac",
+      "entry_statements": 6,
+      "field_sha256": "5b770d652c686209eef2ea137d1848610cb219d4d9a1c53be1b93002bf133457",
+      "statements": 3242,
+      "words": 4483,
+      "hint_pcs": 164
+    },
+    "ekubo_TWAMM": {
+      "sierra_sha256": "61bd716b59ddf8c8065f583465c8cd3b5936828fae0dff5d1dd4faad7adc6dbd",
+      "entry_statements": 24,
+      "field_sha256": "688c5723a07b3439e92d5bbe1632f778cda444d70a5625e5abd4c10e0f0877a4",
+      "statements": 21535,
+      "words": 28787,
+      "hint_pcs": 1060
+    },
+    "ekubo_TokenRegistry": {
+      "sierra_sha256": "6e456e8dc7b6cc9e145b6d1c8d42bec6148ce8f4f6ca1c81a9ff22e522347967",
+      "entry_statements": 4,
+      "field_sha256": "325d8500e8a80db17487955258178b4cabbdcc0ffdba7804870c682916eb4f30",
+      "statements": 3611,
+      "words": 5230,
+      "hint_pcs": 241
+    }
+  }
+}

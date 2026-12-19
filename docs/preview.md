@@ -30,11 +30,11 @@ of that directory and the original program for independent replay.
 ## Scope and dependencies
 
 * The native Cairo front end is experimental. Its output and costs can depart
-  from the pinned Cairo 2.19.6 compiler, especially at tight gas budgets.
+  from the pinned Cairo 2.22.0 compiler, especially at tight gas budgets.
   For gas-sensitive builds supply versioned Sierra JSON from the pinned
   compiler. Use `bin/hc compile INPUT -o OUTPUT --require-complete --costs TABLE`
   with a trusted local cost table bound to the exact input bytes.
-* With the separate, trusted Cairo 2.19.6 `hc-oracle` installed, set
+* With the separate, trusted Cairo 2.22.0 `hc-oracle` installed, set
   `HC_ORACLE` to its absolute path and pass `--frontend compare` to
   `compile-cairo`, `optimize` and `verify`. This emits native output only
   on Sierra agreement after concrete declaration renumbering. A mismatch
@@ -44,9 +44,16 @@ of that directory and the original program for independent replay.
   dependencies. Use `--reject-external` on strict compilation to refuse
   external contracts such as host diagnostics or System calls. The same
   flag works with `--require-complete` on optimization and replay.
-* Optimization is for unmetered off-chain execution. The optimizer checks
-  each selected rewrite under its documented assumptions. The executable
-  CASM lift and the source front end have separate trust boundaries.
+* For metered off-chain optimization use `--preserve-gas --costs TABLE`
+  in place of `--no-gas` on both `optimize` and `verify`. This requires
+  a complete base proof and allows checked stack and branch compaction. The
+  caller supplies trusted costs independently on each invocation. The
+  executable CASM lift and source front end have separate trust boundaries.
+  Add `--compact-products` on both commands for a distinct off-chain
+  bundle that can reduce range-check use while preserving charges. This
+  requires a second complete lowering receipt whenever products change.
+  Use `--compact-arithmetic` for products and short singleton divisions.
+  Both use the supplied metering and require independent replay.
 * The upstream oracle, corelib, VM, Scarb, proof generation and deployment
   tools are separate. No protocol approval or external audit is implied.
   Consult the source commit identified by the manifest for setup and tests.

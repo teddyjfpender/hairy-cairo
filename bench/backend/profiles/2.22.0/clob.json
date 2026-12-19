@@ -1,0 +1,193 @@
+{
+  "format": "hc-backend-pins/v1",
+  "source": "https://github.com/teddyjfpender/prediction_market_clob",
+  "revision": "d384afa49c7192906193b10b2f186441116b18b6",
+  "scarb": "2.22.0",
+  "oracle": "2.22.0",
+  "programs": {
+    "clober_cairo_BookManager": {
+      "sierra_sha256": "d97b683ed853f260d30e3e6705b039101f617a01a2face234fd189d376b97cfb",
+      "entry_statements": 67,
+      "field_sha256": "adef5588c9c32067a795f14ff72cc82b6997389bb687f18bfd96e4da983d6095",
+      "statements": 49178,
+      "words": 65871,
+      "hint_pcs": 2264
+    },
+    "clober_cairo_BookViewer": {
+      "sierra_sha256": "2620f2e3baaad39b2ce1b91b137367f8939bde9d4ccd8adbf0d999f1ea8f6613",
+      "entry_statements": 15,
+      "field_sha256": "26705de24e032acb8a6113a8018bd3c2292cf36f68334b87a9d4b095ba61431f",
+      "statements": 10763,
+      "words": 14395,
+      "hint_pcs": 531
+    },
+    "clober_cairo_CancelRouter": {
+      "sierra_sha256": "ae953a66d04330dccddc9fac5494c8828180635148c54400d94f2ec8e89bef2a",
+      "entry_statements": 3,
+      "field_sha256": "f0b2d00a1301a1e3d060b0b29548ef33501d3f40b0dc4e4c5a3ae141208be98a",
+      "statements": 1866,
+      "words": 2846,
+      "hint_pcs": 128
+    },
+    "clober_cairo_ClaimRouter": {
+      "sierra_sha256": "c9cfc24d195b221ce68833bdddf9172669ab70d0d4b7d6a9a50135afe159d054",
+      "entry_statements": 3,
+      "field_sha256": "b533a57823651fafa73be4aeb4026bb2424071883e54dee01de3217a6b8de6ca",
+      "statements": 1794,
+      "words": 2744,
+      "hint_pcs": 124
+    },
+    "clober_cairo_Controller": {
+      "sierra_sha256": "5d66879bc6c8ce8deeb1f4cd9c927afafd49bcb2092b68646cf47f64ff354d10",
+      "entry_statements": 14,
+      "field_sha256": "07ad0aed22f8983af8896809c9afafb3149f92fc78aab6d00787916ba3bd0d9f",
+      "statements": 22653,
+      "words": 29646,
+      "hint_pcs": 1138
+    },
+    "clober_cairo_ERC20Upgradeable": {
+      "sierra_sha256": "1d5dd774b1e6154f4c6a4c3ede97d15051af653c6c033eb23391e52ef8a92c55",
+      "entry_statements": 19,
+      "field_sha256": "902dceb60ff62bc00dc4f36735ee5ea5c15dc949578d62eb6520c56fa0453531",
+      "statements": 5946,
+      "words": 8604,
+      "hint_pcs": 287
+    },
+    "clober_cairo_MakeRouter": {
+      "sierra_sha256": "fa46e40ee960499868a64fec8375bae48661e62fd2306a254a30af5c715b52d9",
+      "entry_statements": 3,
+      "field_sha256": "07e9865e0e0b9f200e82b634027c3a1ad88e14f0469588a434146a303dbf3f31",
+      "statements": 1959,
+      "words": 2755,
+      "hint_pcs": 97
+    },
+    "clober_cairo_MarketSettlementHook": {
+      "sierra_sha256": "113091a53ea79e1eacd7bc7417a13c0e1d84d991bad818e50b4d892a2d3c0387",
+      "entry_statements": 13,
+      "field_sha256": "a013bb01e07e1c0a51633b0738165f7e180fcdcffa16f37d20a5ed037d3e4ffd",
+      "statements": 2793,
+      "words": 4384,
+      "hint_pcs": 181
+    },
+    "clober_cairo_MockERC20": {
+      "sierra_sha256": "8a8a9eae344f2a3fcbdd3c0b9eb72d6765c3937f9fd92b54b3780a3a7c6c1b73",
+      "entry_statements": 13,
+      "field_sha256": "46310fc7f1f701ece5e42257da8ceed61f21434a942a5af06714fcf325fed191",
+      "statements": 4952,
+      "words": 7331,
+      "hint_pcs": 239
+    },
+    "clober_cairo_OpenRouter": {
+      "sierra_sha256": "0dc366c56dd0ec29074756bde917df9756c2f22c1d9b4ff18021256fbaa3c74f",
+      "entry_statements": 3,
+      "field_sha256": "6b972ebcf41e1df8cf77892bafa3b094255ce1bf03b8710da2e67aeaddfa674c",
+      "statements": 1297,
+      "words": 1771,
+      "hint_pcs": 66
+    },
+    "clober_cairo_OutcomeToken": {
+      "sierra_sha256": "46a03fee6b9466f6f8a34fe453fbb28e44b49de5437c96fcee769b532141d552",
+      "entry_statements": 19,
+      "field_sha256": "a98d072d57885061cc6bacb2a8671039abe54920a29d00881a78215e1367ac15",
+      "statements": 6113,
+      "words": 8919,
+      "hint_pcs": 300
+    },
+    "clober_cairo_PredictionMarketFactory": {
+      "sierra_sha256": "6476610f02db77a4f9fd6bc5ecbfdce0f15f0c11f0c7427fe3ef7330f7012f23",
+      "entry_statements": 22,
+      "field_sha256": "00141a416c20202133dfd03f748c818436bf2abbaf035bf29b3059b7eda33d04",
+      "statements": 17573,
+      "words": 26719,
+      "hint_pcs": 739
+    },
+    "clober_cairo_SettlementContract": {
+      "sierra_sha256": "4ad04b3b8ec3f7471998cc09c853caef17b292719e13fbceca2c2e87a6504409",
+      "entry_statements": 20,
+      "field_sha256": "bbd854e9a024d3ccfd4a68a0b61c10f4bc3aca65c1cf931fd6c54829a405fcc8",
+      "statements": 9097,
+      "words": 11277,
+      "hint_pcs": 414
+    },
+    "clober_cairo_TakeRouter": {
+      "sierra_sha256": "0684f6263e905183a5984d7ab6469d486158da2d91caffd3d0fd03865f877b45",
+      "entry_statements": 3,
+      "field_sha256": "2a2f01a7eb4b650298af3674dae04b17461306ef4413104096e973261e1ff47e",
+      "statements": 1967,
+      "words": 2763,
+      "hint_pcs": 96
+    }
+  },
+  "modules": {
+    "clober_cairo::book_manager::BookManager": {
+      "name": "clober_cairo_BookManager",
+      "class_id": "174757a361b0a3e2ac1f854555e30ba044d19cd0fce0f8763bdd5f345115aa64",
+      "entries_sha256": "dae619e753b78ec3785428d006f455a61e046fddfd28feb1e23d1265233146fe"
+    },
+    "clober_cairo::book_viewer::BookViewer": {
+      "name": "clober_cairo_BookViewer",
+      "class_id": "0121d32b720c6290ed247b830c1e3d7d64c51d558b0a723847f21a6f37d62cf4",
+      "entries_sha256": "f2bdc8adc620fa778c4e222dd8a76bfe009d1f4f9e87db33eb236ccdd0a6cb35"
+    },
+    "clober_cairo::controller::Controller": {
+      "name": "clober_cairo_Controller",
+      "class_id": "083b5ff5f2918e6b074c1fbe2a6288f289f25b5698953e52307e355e58599b08",
+      "entries_sha256": "22f3d0b57d03130c9fb316b9ac18a3f87c34c13586a8a10f5e36a794830ef6fd"
+    },
+    "clober_cairo::market_settlement_hook::MarketSettlementHook": {
+      "name": "clober_cairo_MarketSettlementHook",
+      "class_id": "fa8b8cdeab24551f9f2101dac8fc941dca927c83fd21eb5f27000a14fcf82541",
+      "entries_sha256": "21862506ee3dddeeb77fb7428857e4f1235c34c739daf49859f04526f94f8eca"
+    },
+    "clober_cairo::mocks::cancel_router::CancelRouter": {
+      "name": "clober_cairo_CancelRouter",
+      "class_id": "b94cf3ed88d7f0e97f65e59530fb3f9cf81c4dfee9c79bf1ffe3cbcd12ad0659",
+      "entries_sha256": "8139b0872e642e1655deab3e66eb64341595401aeb3317707201864baa923c72"
+    },
+    "clober_cairo::mocks::claim_router::ClaimRouter": {
+      "name": "clober_cairo_ClaimRouter",
+      "class_id": "2db7c45ce724a6413a6e0ba8e77945c516f821d55ccabec1d9b993791bff0cd4",
+      "entries_sha256": "a6c03bc14ce03d0774a4cc65d354f90393545067d211a74be33b5274e42f7e25"
+    },
+    "clober_cairo::mocks::make_router::MakeRouter": {
+      "name": "clober_cairo_MakeRouter",
+      "class_id": "a978400c36d0fcf5d95b2d58dffd749314e9ab36d19a27c869e1d12445bf93e6",
+      "entries_sha256": "c835e028a46948fcc32e23d3b1f8bcd812c6dd95dc7c0b5db695d6c5e44728fd"
+    },
+    "clober_cairo::mocks::mock_erc20::MockERC20": {
+      "name": "clober_cairo_MockERC20",
+      "class_id": "c9cd71d89d66a7161de99158be3111f1003b5a7eb6bcc5126c7bd37c9295c54d",
+      "entries_sha256": "1ad399da0081b4bebb0cb6b8cb1a1f4ad4389b53df27055a5211c8b321e2f03f"
+    },
+    "clober_cairo::mocks::open_router::OpenRouter": {
+      "name": "clober_cairo_OpenRouter",
+      "class_id": "b95a2a7a4926d2741436e62cf430b0bf1531893ea6ea7e99d30577f3949d1383",
+      "entries_sha256": "8f9a0614981c60b006e497dbe3f39f4942da494abcc47b31271c3b9b49b37e56"
+    },
+    "clober_cairo::mocks::take_router::TakeRouter": {
+      "name": "clober_cairo_TakeRouter",
+      "class_id": "b02fb615d0be31a744278083b2b2994c59e1fd6872d5d7d51680315da38056ff",
+      "entries_sha256": "9017eb17ad5f7b8dbad5f6a390cb668ce070e75ff3393977fb3396378294f2d3"
+    },
+    "clober_cairo::outcome_token::OutcomeToken": {
+      "name": "clober_cairo_OutcomeToken",
+      "class_id": "f44b03f33de4d85f9a7fecebc60f6137553bc305cb2bc9c6ef0df43d92542ae3",
+      "entries_sha256": "22d5ed29c6c8bdf5287ba71aa665e556957212c81f05c32157978523e7ed8011"
+    },
+    "clober_cairo::prediction_market_factory::PredictionMarketFactory": {
+      "name": "clober_cairo_PredictionMarketFactory",
+      "class_id": "0d5a967e6a4efc49650c660064f2e6dab1dcea765daa2c91c9fc5d6e867db466",
+      "entries_sha256": "711c765a94576c08db802370372e7d9a29fc8fb17c12e7c59b63e5dcc977a32d"
+    },
+    "clober_cairo::settlement_contract::SettlementContract": {
+      "name": "clober_cairo_SettlementContract",
+      "class_id": "a1dfdf185cb1f0876a98a3ba07670dcc60d11e46a2dd2c1e04728789392fc08a",
+      "entries_sha256": "d37bd30efc6b296f39ad0e6d8e51abca352a6e0ac4c6e1d6dc59c20751cd58c6"
+    },
+    "openzeppelin_presets::erc20::ERC20Upgradeable": {
+      "name": "clober_cairo_ERC20Upgradeable",
+      "class_id": "65ef4efbd70fc2a63d722bdb106e3b803940a7c9a7ee830bd5c940a37cece5a5",
+      "entries_sha256": "b5ede68649fb051c6fa3738adce34543de5b1c4b745b2c761c2f02b9bb6701a9"
+    }
+  }
+}

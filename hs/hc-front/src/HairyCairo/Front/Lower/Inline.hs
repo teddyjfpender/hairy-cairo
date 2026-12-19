@@ -1,7 +1,7 @@
 -- | Expand eligible calls after checking ownership in the original
 -- functions. The argument bindings are ordinary Core lets. Ref arguments
 -- denote caller bindings, read after all explicit values are evaluated.
-module HairyCairo.Front.Lower.Inline (inlineCalls, reachable) where
+module HairyCairo.Front.Lower.Inline (inlineCalls, reachable, variables) where
 
 import Control.Monad.State.Strict (State, evalState, get, put)
 import Data.Functor.Identity (Identity (..))
@@ -16,7 +16,7 @@ import HairyCairo.Front.Core
 import HairyCairo.Front.Diagnostic (FrontError, lowError)
 import HairyCairo.Front.Lower.IR
 import HairyCairo.Front.Mono (calls, descendants, mapChildren)
-import HairyCairo.Front.Types (nameText, unknownSpan)
+import HairyCairo.Front.Types (couponTargets, instantiate, nameOf, nameText, unit, unknownSpan)
 
 -- Keep declarations in breadth-first discovery order. Only non-generic
 -- source roots are mandatory. Specialized callees, loop bodies, generated
@@ -35,13 +35,19 @@ reachable roots program
       let ops = [op | Invoke op _ _ <- ss] <> case end of
             EndMatch op _ _ -> [op]
             _ -> []
-      in [q | Op _ args <- ops, UserFn q <- args]
+      in [q | Op _ args <- ops, arg <- args, q <- case arg of
+            UserFn target -> [target]
+            Type t -> tickets t
+            Value _ -> []]
+    tickets t = [instantiate target gs | (target,gs) <- couponTargets (lprogTypes program) t]
     walk done pending = case Seq.viewl pending of
       Seq.EmptyL -> pure []
       q Seq.:< rest | Set.member q done -> walk done rest
                     | Just f <- Map.lookup q allFns ->
-                         let uses = concat [references b | bid <- blockOrder f,
-                                            Just b <- [Map.lookup bid (lfnBlocks f)]]
+                         let signature = lfnReturns f <> [lvarTy info | v <- lfnParams f,
+                                            Just info <- [Map.lookup v (lfnVars f)]]
+                             uses = concat [references b | bid <- blockOrder f,
+                                            Just b <- [Map.lookup bid (lfnBlocks f)]] <> concatMap tickets signature
                          in (f :) <$> walk (Set.insert q done) (rest <> Seq.fromList uses)
                     | otherwise -> lowError unknownSpan ("missing reachable function " <> nameText q)
 
@@ -97,6 +103,29 @@ tailValue e = case exprKind e of
 
 data Candidate = Candidate [Param] [VarId] Int Expr
 
+-- A unit-valued Result is common in the formatter protocol. Once a
+-- producer has been inlined, the last expression may be literally
+-- Ok(()). Remove only its match or unwrap. Keep every leading binding,
+-- assignment, fallible call and panic at its original evaluation point.
+-- Expansion has already made all such binders fresh in the caller.
+exposeSuccess :: Expr -> Expr
+exposeSuccess e = case exprKind e of
+  EMatch value (MatchArmC (PVariant _ 0 PWild) action : _) -> replace value action
+  EIntrinsic "unwrap" _ [value] | exprTy e == unit ->
+    replace value (e {exprKind = ETuple []})
+  _ -> e
+  where
+    replace value action
+      | nameOf (exprTy value) == "Result", Just simplified <- visit value = simplified
+      | otherwise = e
+      where
+        visit (Expr _ sp (ELet pat rhs rest)) =
+          (\next -> Expr (exprTy e) sp (ELet pat rhs next)) <$> visit rest
+        visit (Expr _ sp (ESeq prior rest)) =
+          (\next -> Expr (exprTy e) sp (ESeq prior next)) <$> visit rest
+        visit (Expr _ _ (EEnumVariant _ 0 (Expr inner _ (ETuple [])))) | inner == unit = Just action
+        visit _ = Nothing
+
 type Expansion = State (Int,Int)
 
 inlineCalls :: (Expr -> Expr) -> [Int] -> [FnDecl] -> [FnDecl]
@@ -113,15 +142,24 @@ inlineCalls simplify sizes fns
       InlineHint -> True
       InlineAlways -> True
       InlineDefault -> maybe False (< 120) (Map.lookup (fnName f) measured)
-    explicitExit (Expr _ _ (EReturn _)) = True
-    explicitExit _ = False
+    -- A non-terminal return must leave the innermost call only. Keep
+    -- scalar literal exits inside a private delimiter and put argument
+    -- evaluation outside it. Leave ref effects and computed exits as
+    -- actual calls until their more general ownership transfer is priced.
+    scoped f value body = case [x | Expr _ _ (EReturn x) <- body] of
+      [] -> Just value
+      exits | not (any paramRef (fnParams f)), all (literalExit (fnReturn f)) exits ->
+        Just (Expr (fnReturn f) (exprSpan value) (EIntrinsic "$inline" [] [value]))
+      _ -> Nothing
+    literalExit ty (Expr t _ (ELit _)) = t == ty
+    literalExit _ _ = False
     eligible = Map.fromList
-      [(q,Candidate (fnParams f) (Set.toAscList (variables f)) (length body) value)
+      [(q,Candidate (fnParams f) (Set.toAscList (variables f)) (length body) expansion)
       | f <- fns, let q = fnName f
       , Set.member q called, Set.notMember q cyclic, allowed f
       , let value = tailValue (fnBody f)
       , let body = descendants value
-      , not (any explicitExit body)]
+      , Just expansion <- [scoped f value body]]
     expand f =
       let initial = case Set.lookupMax (variables f) of
             Just (VarId v) -> max 0 (v+1)
@@ -151,4 +189,4 @@ inlineCalls simplify sizes fns
               put (start + length vars,remaining-size)
               expanded <- visit (rename key body)
               pure (simplify (foldl' bindValue expanded (reverse supplied)))
-        _ -> pure e
+        _ -> pure (exposeSuccess e)

@@ -23,6 +23,7 @@ import tarfile
 import tempfile
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
+from release_corpus import CORPUS  # noqa: E402
 from _common import REPO, UPSTREAM_VERSION, sha256_file  # noqa: E402
 
 BINARIES = {"hc", "hc-hs", "hc-check", "hc-opt", "hc-o2", "hc-power",
@@ -192,7 +193,7 @@ def smoke(root: Path, runner: Path, oracle: Path) -> dict:
     (work / "bundle/output.casm.json").write_text("{}")
     call(*verify_command, expected=1)
     # The verifier, outside the package, supplies an independent cost table.
-    sierra = REPO / "conformance/corpus/loop_sum/program.sierra.json"
+    sierra = CORPUS / "loop_sum/program.sierra.json"
     call(oracle, "gas-costs", sierra, "-o", "costs")
     call(hc, "compile", sierra, "-o", "casm", "--costs", "costs", "--require-complete",
          "--receipt", "metered", "--gas-meta", "gas", "--cert-v1", "proof")
@@ -200,8 +201,22 @@ def smoke(root: Path, runner: Path, oracle: Path) -> dict:
                   "--meta", "gas", "--costs", "costs", "--json")
     if (work / "metered").read_text().strip() != report:
         raise ValueError("metered receipt disagrees with the installed checker")
+    metered_source = CORPUS / "amm_swap/program.sierra.json"
+    call(oracle, "gas-costs", metered_source, "-o", "amm-costs")
+    flags = ["--sierra", "--preserve-gas", "--costs", "amm-costs", "--require-rewrite"]
+    checked = json.loads(call(hc, "optimize", metered_source, "-o", "amm", *flags))
+    if (checked["gas"] is not True or checked["rewrites"] != ["superopt"]
+            or checked != json.loads(call(hc, "verify", "amm", "--against", metered_source, *flags))):
+        raise ValueError("relocated metered optimizer did not reproduce its checked output")
+    for budget in ("448919", "448920"):
+        before = json.loads(call(runner, "run", metered_source, "--available-gas", budget))
+        after = json.loads(call(runner, "run", metered_source, "--available-gas", budget,
+                                "--casm", "amm/output.ir.json"))
+        if (after["steps"] >= before["steps"] or any(
+                after[k] != before[k] for k in ("status", "values", "builtins", "gas_counter", "gas_consumed"))):
+            raise ValueError("relocated metered output failed its budget comparison")
     return {"version": version, "vm_inputs": vectors, "rewrites": result["rewrites"],
-            "metered": json.loads(report), "unmetered": json.loads(replay),
+            "metered_optimization": checked, "metered": json.loads(report), "unmetered": json.loads(replay),
             "tampered_bundle_rejected": True}
 
 

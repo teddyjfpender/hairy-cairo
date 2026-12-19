@@ -34,6 +34,7 @@ library
     HairyCairo.Front.Expand.Starknet
     -- semantics (fe-sem)
     HairyCairo.Front.Core
+    HairyCairo.Front.Core.Lint
     HairyCairo.Front.Types
     HairyCairo.Front.Diagnostic
     HairyCairo.Front.Resolve
@@ -49,6 +50,7 @@ library
     HairyCairo.Front.Typecheck.Builtin
     -- lowering and Sierra generation (fe-lower)
     HairyCairo.Front.Lower
+    HairyCairo.Front.Lower.Lint
   other-modules:
     HairyCairo.Front.Expand.Starknet.Event
     HairyCairo.Front.Expand.Starknet.Generate
@@ -95,6 +97,7 @@ library
     HairyCairo.Front.Expand.Construct
     HairyCairo.Front.Expand.Format
     HairyCairo.Front.Lower.IR
+    HairyCairo.Front.Lir
     HairyCairo.Front.Lower.Builder
     HairyCairo.Front.Library
     HairyCairo.Front.Derive
@@ -111,6 +114,7 @@ executable hc-syntax
   import:         warnings
   hs-source-dirs: test/syntax
   main-is:        Driver.hs
+  other-modules:  Surface
   build-depends:  base, aeson, bytestring, containers, hc-front, hc-sierra, text
 
 test-suite hc-front-syntax-test
@@ -126,4 +130,5 @@ test-suite hc-front-test
   type:           exitcode-stdio-1.0
   hs-source-dirs: test
   main-is:        Main.hs
-  build-depends:  base, hc-core:test-kit, hc-front, hc-sierra, text
+  other-modules:  CoreLint, LowerLint
+  build-depends:  base, containers, hc-core:test-kit, hc-front, hc-sierra, text

@@ -1,5 +1,9 @@
 # O1 parity pilot: loop-native back edges and range facts on Sierra
 
+This page records the original 2.19.6 pilot. The current [comparison
+board](../board/README.md) measures the 2.22.0 runner and includes an
+independently checked path.
+
 `hs/hc-opt` (executable `hc-opt`) rewrites upstream's Sierra and hands the result to the
 **unmodified** upstream 2.19.6 Sierra->CASM compiler and VM (path S, ADR 0010). It implements
 two rule families from [07-optimiser.addendum](../../docs/spec/07-optimiser.addendum.md):
@@ -158,20 +162,29 @@ sufficient budget in 14 of 28 workload/n pairs (n <= 3; review 2 findings 8 and 
 
 ## Reproducing
 
+To run the pilot workloads with the current 2.22.0 compiler, start in the
+repository root after `make setup`. Put a clean checkout of
+`starknet-innovation/cairo` at `build/fork` on commit
+`953a81ec181d48684dd4ba1b85e6357a47274213`. Set `C0_PYTHON` to the
+absolute path of an isolated interpreter with `cairo-lang==0.14.0.1`.
+The two runners compile the same source with different Cargo manifests.
+
 ```sh
-# upstream runner (cairo-lang =2.19.6); the fork runner is the same source with path deps
-cd bench/o1/runner      && CARGO_TARGET_DIR=<dir> cargo build --release --offline
-cd bench/o1/runner/fork && CARGO_TARGET_DIR=<dir> cargo build --release --offline  # edit the paths first
-# hc-opt
-cd hs && cabal build --offline hc-opt
-# scoreboard (env vars O1_RUN, O1_RUN_FORK, HC_OPT, C0_PYTHON, UPSTREAM_CORELIB, FORK_CORELIB, O1_WORK)
+make hs rs lean runners
+export CARGO_TARGET_DIR="$PWD/build/runners"
+(cd rs && cargo build --release --locked --manifest-path ../bench/o1/runner/fork/Cargo.toml)
+export HC_OPT="$(cd hs && cabal list-bin --offline hc-opt:exe:hc-opt)"
 python3 -I bench/o1/run.py
 ```
+
+The fork defaults to `build/fork/corelib/src`. `FORK_CORELIB` and
+`O1_RUN_FORK` override the reference source and executable. For a release
+board run, use the [board instructions](../board/README.md#reproduce).
 
 Individual tools: `o1-run sierra <f.cairo> --corelib <dir> [--gas] -o <out.json>`,
 `o1-run run <prog.json> --arg <n> [--available-gas <g>]`, `o1-run casm <prog.json>`,
 `hc-opt <in.json> -o <out.json> --cert <cert.json> [--loop stores|peel|off] [--range on|off]
-[--allow-metered]` (exit 3 = refused, nothing written), and
+[--no-gas | --allow-metered]` (exit 3 = refused, nothing written), and
 `<venv>/bin/python -I c0_run.py cairo0/<f>.cairo --input n=<n>`.
 
 The O1 CLI validates the whole proposed program with the local Haskell

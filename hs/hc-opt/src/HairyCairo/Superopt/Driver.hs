@@ -9,6 +9,7 @@ module HairyCairo.Superopt.Driver
   ) where
 
 import Data.Aeson (Value (..), eitherDecodeStrict', encode, object, (.=))
+import qualified Data.Aeson.KeyMap as KM
 import qualified Data.ByteString as BS
 import qualified Data.ByteString.Lazy.Char8 as BL
 import Data.Digest.Pure.SHA (bytestringDigest, sha256)
@@ -21,7 +22,7 @@ import Control.Monad (unless, when)
 import HairyCairo.Core.Output (writeArtifacts)
 import HairyCairo.Opt.O2.Checked (verdict, withScratch)
 import HairyCairo.Superopt.Code
-import HairyCairo.Superopt.Compact (compact)
+import HairyCairo.Superopt.Compact (compact, meteredCompact)
 import HairyCairo.Superopt.Flow (Flow (..), analyse)
 import HairyCairo.Superopt.Rewrite
 import System.Directory (getTemporaryDirectory)
@@ -36,6 +37,7 @@ data Args = Args
   , aCert :: Maybe FilePath
   , aCheck :: Maybe FilePath
   , aGrowth :: Bool
+  , aMetered :: Bool
   , aOpts :: Opts
   }
 
@@ -46,6 +48,7 @@ parse ("--cert" : f : r) a = parse r a {aCert = Just f}
 parse ("--check" : f : r) a = parse r a {aCheck = Just f}
 parse ("--checker" : f : r) a = parse r a {aCheck = Just f}
 parse ("--allow-growth" : r) a = parse r a {aGrowth = True}
+parse ("--preserve-gas" : r) a = parse r a {aMetered = True}
 parse ("--no-thread" : r) a = parse r a {aOpts = (aOpts a) {oThread = False}}
 parse ("--no-fold" : r) a = parse r a {aOpts = (aOpts a) {oFold = False}}
 parse ("--no-tail" : r) a = parse r a {aOpts = (aOpts a) {oTail = False}}
@@ -126,15 +129,34 @@ main :: IO ()
 main = do
   (sierra, argv) <- getArgs >>= \case
     s : rest -> pure (s, rest)
-    [] -> die' 2 "expected unmetered Sierra and CASM"
-  args <- either (die' 2) pure (parse argv (Args Nothing Nothing Nothing Nothing False defaultOpts))
+    [] -> die' 2 "expected Sierra and CASM"
+  args <- either (die' 2) pure (parse argv (Args Nothing Nothing Nothing Nothing False False defaultOpts))
   (input, out, certF, checker) <- case (aIn args, aOut args, aCert args, aCheck args) of
     (Just i, Just o, Just c, Just v) -> pure (i, o, c, v)
-    _ -> die' 2 "usage: hc-superopt <sierra.json> <in.casm.json> -o <out.casm.json> --cert <cert.json> --checker <hc-check> [--allow-growth]"
+    _ -> die' 2 "usage: hc-superopt <sierra.json> <in.casm.json> -o <out.casm.json> --cert <cert.json> --checker <hc-check> [--allow-growth | --preserve-gas]"
+  let metered = aMetered args
+  when (metered && aGrowth args) (die' 2 "gas-preserving compaction never permits growth")
   bytes <- BS.readFile input
-  doc@(CasmDoc _ before) <- either (die' 2) pure (eitherDecodeStrict' bytes >>= decodeDoc)
+  raw <- either (die' 2) pure (eitherDecodeStrict' bytes)
+  doc@(CasmDoc _ before) <- either (die' 2) pure (decodeDoc raw)
+  let gas = case raw of
+        Object o -> KM.lookup "gas" o
+        _ -> Nothing
+  unless (if metered then gas == Just (Bool True) else maybe True (== Bool False) gas)
+    (die' 3 "CASM gas flag and --preserve-gas must agree")
   dir <- getTemporaryDirectory
-  let output d = encode (encodeDoc "hc-superopt 1" d) <> "\n"
+  let constants = case raw of
+        Object o -> KM.lookup "constant_words" o
+        _ -> Nothing
+  tailSize <- case constants of
+    Nothing -> pure 0
+    Just (Array ws) | metered && not (null ws) -> pure (length ws)
+    _ -> die' 3 "invalid metered constant segment"
+  let mark (Object o) | metered =
+        let tags = KM.insert "gas" (Bool True) o
+        in Object (maybe tags (\ws -> KM.insert "constant_words" ws tags) constants)
+      mark v = v
+      output d = encode (mark (encodeDoc "hc-superopt 1" d)) <> "\n"
       proof w = encode w <> "\n"
       accept d@(CasmDoc _ body) cert
         | not (aGrowth args) && sizeOf body > sizeOf before = pure (Left "bytecode growth")
@@ -144,12 +166,24 @@ main = do
               (True, _) -> pure (Right ())
               (False, reason) | rc == ExitFailure 1 -> pure (Left (take 256 reason))
               _ -> die' 2 "missing casm-superopt checker verdict"
-  r <- superopt (aOpts args) accept doc >>= either (die' 3 . ("refused: " <>)) pure
+  -- Metered inputs go straight to the two local stack rules. In
+  -- particular, the search never proposes moving a gas observation.
+  r <- if metered
+    then pure (SoResult doc [] [] [] [])
+    else superopt (aOpts args) accept doc >>= either (die' 3 . ("refused: " <>)) pure
   let changed = [f | (_,f,_) <- srApplied r]
-  (result, addresses, packed) <- either (die' 3) pure (compact changed (srDoc r))
+  (result, addresses, packed) <- either (die' 3) pure $
+    if metered then meteredCompact tailSize doc else compact changed (srDoc r)
   let relocation = Map.fromList addresses
       moved = [(old, final) | (old, middle) <- srPcMap r, Just final <- [Map.lookup middle relocation]]
-      cert = certificate (srCuts r) (srApplied r) moved packed
+      cert
+        | metered = object
+            [ "format" .= (if tailSize == 0 then "hc-cert/casm-metered-pack/v4"
+                           else "hc-cert/casm-metered-pack/v5" :: String)
+            , "compact" .= packed
+            , "functions" .= ([] :: [Value])
+            ]
+        | otherwise = certificate (srCuts r) (srApplied r) moved packed
   when ((null packed && null changed) || result == doc) (die' 3 "no checked improvement")
   final <- accept result cert
   either (die' 3) pure final

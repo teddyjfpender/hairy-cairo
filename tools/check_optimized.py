@@ -15,8 +15,11 @@ import sys
 import tempfile
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
+from _common import LEGACY_VERSION, UPSTREAM_VERSION  # noqa: E402
+from _optimizer import cairo_target  # noqa: E402
 from check_native import CORPUS, LOOPS, ROOT, casm  # noqa: E402
 from check_strict import test_double  # noqa: E402
+from release_corpus import HISTORICAL, verify as verify_corpus  # noqa: E402
 
 
 QUICK = {"generics_traits", "blake_blocks", "circuit_modmul", "qm31_ops"}
@@ -30,7 +33,7 @@ def invoke(*cmd, env=None, success=True):
     return result.stdout
 
 
-def reject_changes(hc, env, work):
+def reject_changes(hc, env, work, target):
     # Replay must be independent of both the optimizer installation and the
     # paths used when compiling. Digest replacements defeat hash-only checks.
     bundle = work / "native-felt_loop"
@@ -39,12 +42,15 @@ def reject_changes(hc, env, work):
     trusted.write_bytes(original["base.sierra.json"])
     moved = work / "relocated result"
     shutil.copytree(bundle, moved)
-    flags = ["--no-gas", "--sierra", "--require-complete", "--require-rewrite"]
+    flags = ["--target-cairo", target, "--no-gas", "--sierra", "--require-complete", "--require-rewrite"]
     args = [hc, "verify", moved, "--against", trusted, *flags]
     standalone = dict(env)
     for key in ("HC_OPT", "HC_O2", "HC_POWER", "HC_UNROLL", "HC_FOLD", "HC_PRODUCT", "HC_SUPEROPT", "HC_HS", "HC_ORACLE"):
         standalone[key] = "/unavailable/optimizer"
     invoke(*args, env=standalone)
+    other = LEGACY_VERSION if target == UPSTREAM_VERSION else UPSTREAM_VERSION
+    invoke(hc, "verify", moved, "--against", trusted, "--target-cairo", other, *flags[2:],
+           env=standalone, success=False)
     for flag in ("--standalone", "--memory-profile"):
         invoke(env["O2_RUN"], "run", trusted, "--arg", "1", flag, "--available-gas", "1000", success=False)
     invoke(*args, env=dict(standalone, HC_CHECK="true"), success=False)
@@ -151,12 +157,18 @@ def reject_changes(hc, env, work):
 
 def compare(args, work, env, mode, name, source):
     dest = work / f"{mode}-{name}"
-    flags = ["--no-gas"]
+    flags = ["--target-cairo", args.target, "--no-gas", "--require-complete"]
     if mode == "upstream":
         flags.extend(["--frontend", "upstream"])
     else:
         env = dict(env, HC_ORACLE="/disabled/native-must-be-independent")
     built = json.loads(invoke(args.hc, "optimize", source, "-o", dest, *flags, env=env))
+    if not built["lowering"] or set(built["lowering"].values()) != {"complete"}:
+        raise ValueError(f"{dest}: incomplete lowering")
+    for stage in built["lowering"]:
+        doc = json.loads((dest / f"{stage}.cert.json").read_bytes())
+        if doc["upstream"] != f"cairo-lang-{args.target}" or doc["scope"] != "complete":
+            raise ValueError(f"{dest}: wrong Cairo version or scope in {stage} certificate")
     control = [args.hc, "verify", dest, "--against", source, *flags]
     if json.loads(invoke(*control, env=env)) != built:
         raise ValueError(f"{dest}: replay summary changed")
@@ -169,8 +181,6 @@ def compare(args, work, env, mode, name, source):
             raise ValueError(f"{dest}: missing guarded fold or complete base certificate")
     if name == "blake_blocks":
         invoke(*control, "--require-rewrite", env=env, success=False)
-        if "partial" in built["lowering"].values():
-            invoke(*control, "--require-complete", env=env, success=False)
     sierra = dest / "base.sierra.json"
     expected = work / f"{mode}-{name}.reference"
     invoke(args.oracle, "casm", sierra, "-o", expected, "--no-gas")
@@ -226,13 +236,63 @@ def compare(args, work, env, mode, name, source):
     return dict(built, samples=rows)
 
 
+def check_second_order(args, work, env):
+    """Require replay and scalar ABI preservation on a general call tree."""
+    src = work / "polynomial.cairo"
+    src.write_text("""fn generate(n: felt252) -> felt252 {
+    if n == 1 { 13 } else if n == 0 { 7 } else {
+        3 * generate(n - 2) - 5 * generate(n - 1) + 17
+    }
+}
+fn main(n: felt252) -> felt252 { generate(n) }
+""")
+    counts = (0, 1, 2, 3, 7, 11, 18)
+    for mode in ("native", "upstream"):
+        bundle = work / f"rolling-{mode}"
+        flags = ["--target-cairo", args.target, "--no-gas", "--require-complete",
+                 "--require-rewrite", "--frontend", mode, "--reject-external"]
+        setup = env if mode == "upstream" else dict(env, HC_ORACLE="/disabled/native")
+        built = json.loads(invoke(args.hc, "optimize", src, "-o", bundle, *flags, env=setup))
+        cert = bundle / "fold.cert.json"
+        plan = json.loads(cert.read_bytes())
+        prime = 2**251 + 17*2**192 + 1
+        if (built["rewrites"] != ["fold"] or built["lowering"] != {"base": "complete"}
+                or plan["kind"] != "second_order"
+                or [int(plan[k]) for k in ("first", "second", "recent", "older", "bias")]
+                != [7, 13, prime-5, 3, 17]):
+            raise ValueError(f"{mode}: missing or incorrect second-order plan")
+        replay = [args.hc, "verify", bundle, "--against", src, *flags]
+        offline = dict(setup, HC_FOLD="/disabled/fold")
+        if json.loads(invoke(*replay, env=offline)) != built:
+            raise ValueError(f"{mode}: replay changed the second-order plan")
+        for n in counts:
+            cmd = [args.runner, "run", bundle / "base.sierra.json", "--arg", str(n)]
+            ref = json.loads(invoke(*cmd))
+            got = json.loads(invoke(*cmd, "--casm", bundle / "output.ir.json", "--standalone"))
+            x, y = 7, 13
+            for _ in range(n):
+                x, y = y, (3*x - 5*y + 17) % prime
+            if (any(got[k] != ref[k] for k in ("status", "values", "gas_consumed", "builtins"))
+                    or got["values"] != [str(x)] or got["status"] != "success"):
+                raise ValueError(f"{mode}: rolling recurrence differs at {n}")
+            if n == 18 and (got["steps"] > 125 or ref["steps"] <= got["steps"]):
+                raise ValueError(f"{mode}: rolling recurrence performance regression")
+        cert.write_text(json.dumps(plan | {"older": "4"}, sort_keys=True, separators=(",", ":")) + "\n")
+        manifest = bundle / "manifest.json"
+        doc = json.loads(manifest.read_bytes())
+        doc["sha256"][cert.name] = sha256(cert.read_bytes()).hexdigest()
+        manifest.write_text(json.dumps(doc, sort_keys=True, separators=(",", ":")) + "\n")
+        invoke(*replay, env=offline, success=False)
+    print(f"second order: {2*len(counts)} VM pairs, both resealed coefficient changes rejected")
+
+
 def check_merge_bundle(args, work, env):
     """Require independent source pipelines and exact replay of the sorting function."""
     src = ROOT / "bench/parity/array_sort/program.cairo"
     sizes = [0, 1, 2, 3, 4, 5, 9, 17, 32, 63, 64, 65]
     for mode in ("native", "upstream"):
         bundle = work / f"sort-{mode}"
-        flags = ["--no-gas", "--require-complete", "--require-rewrite", "--frontend", mode]
+        flags = ["--target-cairo", args.target, "--no-gas", "--require-complete", "--require-rewrite", "--frontend", mode]
         setup = env if mode == "upstream" else dict(env, HC_ORACLE="/disabled/native")
         built = json.loads(invoke(args.hc, "optimize", src, "-o", bundle, *flags, env=setup))
         if (built["rewrites"] != ["fold"] or built["lowering"] != {"base": "complete"}
@@ -261,7 +321,7 @@ def check_ledger_bundle(args, work, env):
              (8, 8, 88), (8, 8, 89), (8, 8, 100), (7, 3, 102)]
     for mode in ("native", "upstream"):
         bundle = work / f"ledger-{mode}"
-        flags = ["--no-gas", "--require-rewrite", "--require-complete", "--frontend", mode]
+        flags = ["--target-cairo", args.target, "--no-gas", "--require-rewrite", "--require-complete", "--frontend", mode]
         setup = env if mode == "upstream" else dict(env, HC_ORACLE="/disabled/native")
         built = json.loads(invoke(args.hc, "optimize", src, "-o", bundle, *flags, env=setup))
         cert = bundle / "fold.cert.json"
@@ -304,7 +364,7 @@ def check_wide_bundle(args, work, env):
                ["2", "1", str(2**127), "1"], ["3", "7", "2", str(2**104)]]
     for mode in ("native", "upstream"):
         bundle = work / f"wide-{mode}"
-        flags = ["--no-gas", "--require-complete", "--require-rewrite", "--frontend", mode]
+        flags = ["--target-cairo", args.target, "--no-gas", "--require-complete", "--require-rewrite", "--frontend", mode]
         setup = env if mode == "upstream" else dict(env, HC_ORACLE="/disabled/native")
         report = json.loads(invoke(args.hc, "optimize", src, "-o", bundle, *flags, env=setup))
         if report["rewrites"] != ["fold"] or report["lowering"] != {"base": "complete"}:
@@ -329,7 +389,7 @@ def check_superopt(args, work, env):
     """Require compact stack layout, reject changed hints, exercise opt-in loop growth."""
     plain = work / "upstream-generics_traits"
     base = plain / "base.sierra.json"
-    flags = ["--no-gas", "--sierra", "--require-complete", "--require-rewrite"]
+    flags = ["--target-cairo", args.target, "--no-gas", "--sierra", "--require-complete", "--require-rewrite"]
     command = [args.hc, "verify", plain, "--against", base, *flags]
     offline = dict(env, HC_SUPEROPT="/disabled/superopt", HC_ORACLE="/disabled/oracle")
     summary = json.loads(invoke(*command, env=offline))
@@ -372,7 +432,7 @@ def check_superopt(args, work, env):
     reject(3, lambda d: d["compact"].extend(d["compact"]))
     reject(3, lambda d: d.update(format="hc-cert/casm-superopt/v0"))
     reject(3, lambda d: d.update(extra=True))
-    metered = CORPUS / "generics_traits/program.sierra.json"
+    metered = args.corpus / "generics_traits/program.sierra.json"
     invoke(args.check, "casm-superopt", metered, *docs[1:], success=False)
     sentinel = work / "must survive"
     sentinel.write_text("sentinel")
@@ -412,7 +472,7 @@ def check_product_bundle(args, work, env):
     src.write_text("fn main(x: u128) -> u128 { x * 10 }\n")
     s = work / "scale.sierra.json"
     invoke(args.oracle, "compile", src, "--no-gas", "-o", s)
-    flags = ["--no-gas", "--sierra", "--require-complete", "--require-rewrite"]
+    flags = ["--target-cairo", args.target, "--no-gas", "--sierra", "--require-complete", "--require-rewrite"]
     bundle = work / "scale"
     res = json.loads(invoke(args.hc, "optimize", s, "-o", bundle, *flags, env=env))
     if res["rewrites"] != ["product"] or res["lowering"] != {"base": "complete"}:
@@ -449,6 +509,8 @@ def check_portfolio(args, work, env):
         invoke(sys.executable, "-I", search, src, "--out", output, "--inputs", "0", "1", "7", "1000",
                "--export", "--hc", args.hc, "--oracle", args.oracle, "--vm", args.runner, env=env)
         result = json.loads((output / "results.json").read_bytes())
+        if result["cairo_version"] != args.target:
+            raise ValueError("portfolio used the wrong compiler version")
         rows = result["candidates"]
         if [r["stage"] for r in rows] != ["base", "o1", "o2", "power"]:
             raise ValueError(f"{name}: missing candidate or incorrect duplicate handling")
@@ -465,8 +527,8 @@ def check_portfolio(args, work, env):
         if result["winner"] != "power":
             raise ValueError(f"{name}: unexpected selection for long inputs")
         chosen = output / result["winner"]
-        invoke(args.hc, "verify", chosen, "--against", src, "--no-gas", "--through", "o2",
-               "--require-complete", env=env, success=False)
+        invoke(args.hc, "verify", chosen, "--against", src, "--target-cairo", args.target,
+               "--no-gas", "--through", "o2", "--require-complete", env=env, success=False)
         bad = output / "incorrect-result.json"
         invoke(args.runner, "standalone", chosen / "base.sierra.json", "--casm", chosen / "output.ir.json",
                "--arg", "0", "--expected", "1", "-o", bad, success=False)
@@ -474,6 +536,69 @@ def check_portfolio(args, work, env):
             raise ValueError("published an invalid return assertion")
     print("portfolio: both scalar ABIs, 8 distinct checked candidates, 32 proof-mode executions, "
           "two invalid ceilings and two wrong return assertions rejected")
+
+
+def check_deferred_frame(args, work):
+    """Exercise empty and nonempty traversals and corrupt each entry path."""
+    root = work / "deferred-frame"
+    root.mkdir()
+    src = root / "program.cairo"
+    src.write_text("""#[inline(never)]
+fn copy(mut src: Span<felt252>, mut dst: Array<felt252>) -> Array<felt252> {
+    match src.pop_front() {
+        Some(x) => {
+            dst.append(*x);
+            copy(src, dst)
+        },
+        None => dst,
+    }
+}
+fn main(n: felt252) -> felt252 {
+    let mut data = array![];
+    if n != 0 {
+        data.append(n);
+        data.append(n + 1);
+        data.append(n + 7);
+    }
+    let result = copy(data.span(), array![5]);
+    let mut total = 0;
+    for x in result { total += x; }
+    total
+}
+""")
+    base, o1, before, after, result, proof = [root / n for n in
+        ("base", "o1", "base.ir", "o1.ir", "o2.ir", "o2.cert")]
+    invoke(args.oracle, "compile", src, "--no-gas", "-o", base)
+    invoke(args.opt, base, "-o", o1, "--no-gas", "--range", "off", "--cert", root / "trace")
+    for source, ir in ((base, before), (o1, after)):
+        invoke(args.runner, "casm", source, "-o", ir)
+    invoke(args.check, "o1-loop", before, after)
+    invoke(args.o2, after, "--sierra", o1, "--checker", args.check, "-o", result, "--cert", proof)
+    invoke(args.check, "casm-o2", after, result, proof)
+    used = [x["function"] for x in json.loads(proof.read_bytes())["loops"]
+            if x["applied"] and x["witness"].get("deferred_frame")]
+    if not any(f.endswith("::copy") for f in used):
+        raise ValueError("deferred-frame regression did not optimize copy")
+    for n in (0, 1, 9, 2**200 + 7):
+        a = json.loads(invoke(args.runner, "run", base, "--arg", str(n)))
+        b = json.loads(invoke(args.runner, "run", o1, "--casm", result, "--arg", str(n)))
+        expected = [str(5 if n == 0 else 13 + 3*n)]
+        if (a["status"] != "success" or a["values"] != expected
+                or any(a[k] != b[k] for k in ("status", "values", "builtins", "gas_counter"))
+                or a["steps"] <= b["steps"] or a["memory_holes"] < b["memory_holes"]):
+            raise ValueError(f"deferred frame changed output or failed to improve n={n}")
+    original = result.read_bytes()
+    for i in (2, 5):
+        mutated = json.loads(original)
+        start = next(f["entry"] for f in mutated["functions"] if f["name"].endswith("::copy"))
+        pc = next(j for j, ins in enumerate(mutated["instructions"]) if ins["pc"] == start) + i
+        # First return push (empty), then first frame push (nonempty).
+        source = mutated["instructions"][pc]["body"]["AssertEq"]["b"]["Deref"]
+        source["offset"] += 1
+        altered = root / "altered.ir"
+        altered.write_text(json.dumps(mutated))
+        invoke(args.check, "casm-o2", after, altered, proof, success=False)
+    print("deferred frame: 4 faster VM pairs including zero, 2 entry-path alterations rejected")
 
 
 def check_proposals(args, work):
@@ -504,7 +629,26 @@ def check_proposals(args, work):
         invoke(args.opt, base, "-o", base, "--cert", cert, success=False)
         if [p.read_bytes() for p in files] != saved:
             raise ValueError("O1 rejection modified an input, output or neighboring file")
-    print("O1 recovery: both AP and merge regressions lower and run, six output controls passed")
+    # A dictionary needs an implicit GasBuiltin in *both* modes.
+    # Only the automatically metered build has withdrawal barriers
+    # around recursion and a well-founded wallet calculation.
+    source = ROOT / "bench/programs/dict_heavy/program.cairo"
+    base, out, cert = [work / n for n in ("dict.base", "dict.candidate", "dict.cert")]
+    invoke(args.oracle, "compile", source, "--no-gas", "-o", base)
+    action = [args.opt, base, "-o", out, "--cert", cert, "--no-gas"]
+    report = json.loads(invoke(*action, "--lower-with", args.oracle))
+    if report["gas_relation"] != "unmetered" or not any(x["applied"] for x in report["loops"]):
+        raise ValueError("O1 did not use AP-only validation on implicit gas")
+    a, b = [json.loads(invoke(args.runner, "run", p)) for p in (base, out)]
+    if any(a[k] != b[k] for k in ("status", "values", "gas_counter", "builtins")):
+        raise ValueError("unmetered dictionary rewrite changed the VM output")
+    saved = out.read_bytes(), cert.read_bytes()
+    invoke(*action, "--allow-metered", success=False)
+    invoke(args.oracle, "compile", source, "-o", base)
+    invoke(*action, success=False)
+    if saved != (out.read_bytes(), cert.read_bytes()):
+        raise ValueError("conflicting gas modes modified optimizer outputs")
+    print("O1 recovery: AP, merge and implicit GasBuiltin regressions pass, eight output controls pass")
 
 
 def main():
@@ -513,19 +657,30 @@ def main():
     for name in names:
         parser.add_argument(name, type=lambda p: Path(p).resolve())
     parser.add_argument("--full", action="store_true", help="include the entire unmetered corpus")
-    parser.add_argument("--jobs", type=int, default=4)
+    parser.add_argument("--jobs", type=int, default=int(os.getenv("HC_CHECK_JOBS", "4")))
+    parser.add_argument("--corpus", type=Path, help="verify and use a materialized copy of the release corpus")
     parser.add_argument("--report", type=Path)
     args = parser.parse_args()
+    args.target = cairo_target(args.runner, args.oracle)
+    if args.target == UPSTREAM_VERSION:
+        args.corpus = args.corpus or CORPUS
+        verify_corpus(args.corpus)
+    else:
+        args.corpus = args.corpus or HISTORICAL
+        if args.corpus.resolve() != HISTORICAL.resolve():
+            parser.error("use the historical conformance corpus for Cairo 2.19.6")
     env = dict(os.environ, O2_RUN=str(args.runner))
     env.update({"HC_" + key.upper(): str(getattr(args, key)) for key in names if key not in ("hc", "runner")})
     cases = {name: ROOT / f"bench/o1/workloads/{name}.cairo" for name in LOOPS}
 
-    for source in sorted(CORPUS.glob("*/program.cairo")):
+    for source in sorted(args.corpus.glob("*/program.cairo")):
         name = source.parent.name
         # This program explicitly requires a metered API. The native gate
         # verifies the paired unmetered refusal.
         if name != "boxed_enum_gas" and (args.full or name in QUICK):
             cases[name] = source
+    if missing := QUICK.difference(cases):
+        raise ValueError(f"missing corpus programs {sorted(missing)}")
     with tempfile.TemporaryDirectory(prefix="hc-optimized-") as tmp, ThreadPoolExecutor(args.jobs) as pool:
         work = Path(tmp)
         futures = {f"{mode}/{name}": pool.submit(compare, args, work, env, mode, name, source)
@@ -535,14 +690,17 @@ def main():
         # Sierra with an upstream document bearing different declaration IDs.
         compiled = work / "compared"
         src = cases["felt_loop"]
-        both = ["--frontend", "compare", "--no-gas", "--require-complete", "--require-rewrite"]
+        both = ["--target-cairo", args.target, "--frontend", "compare", "--no-gas",
+                "--require-complete", "--require-rewrite"]
         result = invoke(args.hc, "optimize", src, "-o", compiled, *both, env=env)
         replay = [args.hc, "verify", compiled, "--against", src, *both]
         if result != invoke(*replay, env=env):
             raise ValueError("compared front ends changed on replay")
         invoke(*replay, env=dict(env, HC_ORACLE="/disabled/compare"), success=False)
-        reject_changes(args.hc, env, work)
+        reject_changes(args.hc, env, work, args.target)
         check_proposals(args, work)
+        check_deferred_frame(args, work)
+        check_second_order(args, work, env)
         check_merge_bundle(args, work, env)
         check_ledger_bundle(args, work, env)
         check_wide_bundle(args, work, env)

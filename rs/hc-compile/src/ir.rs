@@ -8,7 +8,7 @@ use num_bigint::{BigInt, Sign};
 use serde_json::{Value, json};
 
 use crate::CompiledProgram;
-use crate::registry::Registry;
+use crate::registry::{CircuitOp, Kind, Registry};
 
 mod assemble;
 pub use assemble::assemble_o2;
@@ -85,8 +85,42 @@ fn placed(pc: usize, i: &CasmInstr) -> Result<Value, String> {
               "hints": i.hints.iter().map(hint).collect::<Vec<_>>() }))
 }
 
-/// Emit the original, unoptimized program as an o2-casm/v0 document. Refuse
-/// a data tail or unsupported opcode instead of losing information.
+// Only ordinary const_as_box segments participate in this format. Recheck
+// their boundaries and contents in declaration order against the compiled
+// suffix. A segment may be extended after another segment was declared.
+fn check_constants(p: &SierraProgram, reg: &Registry, mut tail: &[BigInt]) -> Result<(), String> {
+    let mut segments: Vec<Vec<TypeId>> = Vec::new();
+    for d in &p.libfuncs {
+        match reg.libfunc(d.id).map(|lf| &lf.kind) {
+            Some(Kind::ConstAsBox(seg, ty)) => {
+                if *seg == segments.len() {
+                    segments.push(Vec::new());
+                }
+                segments.get_mut(*seg).ok_or("invalid constant segment order")?.push(*ty);
+            }
+            Some(Kind::Circuit(CircuitOp::Descriptor(..))) => {
+                return Err("o2-casm/v0 cannot represent circuit segments".into());
+            }
+            _ => {}
+        }
+    }
+    let ret = CasmInstr::ret().words()?;
+    for members in segments {
+        tail = tail.strip_prefix(ret.as_slice()).ok_or("missing constant segment return")?;
+        for ty in members {
+            let cells = reg.const_values(ty)?;
+            tail = tail.strip_prefix(cells.as_slice()).ok_or("incorrect constant segment data")?;
+        }
+    }
+    if !tail.is_empty() {
+        return Err("unexpected constant words".into());
+    }
+    Ok(())
+}
+
+/// Emit the original, unoptimized program as an o2-casm/v0 document.
+/// Metered constant data, including segment returns, follows the code and
+/// precedes the runtime footer. It does not contribute to `code_size`.
 pub fn o2_document(p: &SierraProgram, c: &CompiledProgram, gas: bool) -> Result<Value, String> {
     let mut pc = 0;
     let mut code = Vec::with_capacity(c.instructions.len());
@@ -94,10 +128,12 @@ pub fn o2_document(p: &SierraProgram, c: &CompiledProgram, gas: bool) -> Result<
         code.push(placed(pc, ins)?);
         pc += ins.size();
     }
-    if pc != c.bytecode.len() {
-        return Err("o2-casm/v0 cannot represent constant segments".into());
+    let tail = c.bytecode.get(pc..).ok_or("bytecode shorter than instructions")?;
+    if !gas && !tail.is_empty() {
+        return Err("unmetered o2-casm/v0 cannot represent constant segments".into());
     }
     let reg = Registry::new(p).map_err(|e| format!("{e}"))?;
+    check_constants(p, &reg, tail)?;
     let width = |tys: &[TypeId]| {
         tys.iter().try_fold(0usize, |total, &ty| {
             reg.type_size(ty)
@@ -113,6 +149,79 @@ pub fn o2_document(p: &SierraProgram, c: &CompiledProgram, gas: bool) -> Result<
         functions.push(json!({"name": name, "entry": entry, "entry_statement": f.entry,
                               "params": width(&f.param_types)?, "returns": width(&f.ret_types)?}));
     }
-    Ok(json!({"format": "o2-casm/v0", "producer": "hc 0.0.0", "gas": gas,
-              "code_size": pc, "functions": functions, "statements": starts, "instructions": code}))
+    let mut doc = json!({"format": "o2-casm/v0", "producer": "hc 0.0.0", "gas": gas,
+                         "code_size": pc, "functions": functions, "statements": starts,
+                         "instructions": code});
+    if !tail.is_empty() {
+        doc["constant_words"] = json!(tail.iter().map(ToString::to_string).collect::<Vec<_>>());
+    }
+    Ok(doc)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    // Segment zero is present even though only segment one is invoked.
+    // This also exercises a signed constant and a noninitial segment call.
+    const TWO_SEGMENTS: &str = "
+        type F = felt252 [storable: true, drop: true, dup: true, zero_sized: false];
+        type B = Box<F> [storable: true, drop: true, dup: true, zero_sized: false];
+        type N = Const<F, -17> [storable: false, drop: false, dup: false, zero_sized: false];
+        type Z = Const<F, 0> [storable: false, drop: false, dup: false, zero_sized: false];
+        libfunc first = const_as_box<N, 0>;
+        libfunc second = const_as_box<Z, 1>;
+        second() -> (x);
+        return(x);
+        main@0() -> (B);";
+
+    #[test]
+    fn metered_constants_round_trip() -> Result<(), String> {
+        let p = hc_sierra::parse_text(TWO_SEGMENTS)?;
+        let mut c = crate::compile(&p).map_err(|e| e.to_string())?;
+        let mut doc = o2_document(&p, &c, true)?;
+        let ret = CasmInstr::ret().words()?[0].to_string();
+        assert_eq!(doc["code_size"], 5);
+        assert_eq!(doc["constant_words"], json!([ret, "-17", ret, "0"]));
+        let expected = crate::certificate::casm_artifact(&c, "test")?;
+        assert_eq!(assemble_o2(&doc, "test")?, expected);
+        doc.as_object_mut().ok_or("missing object")?.remove("statements");
+        assert_eq!(assemble_o2(&doc, "test")?, expected);
+        assert!(o2_document(&p, &c, false).is_err());
+        c.bytecode.pop();
+        assert!(o2_document(&p, &c, true).is_err());
+        Ok(())
+    }
+
+    #[test]
+    fn malformed_constants_or_external_targets_fail() -> Result<(), String> {
+        let p = hc_sierra::parse_text(TWO_SEGMENTS)?;
+        let c = crate::compile(&p).map_err(|e| e.to_string())?;
+        let original = o2_document(&p, &c, true)?;
+        for bad in [json!(null), json!([]), json!(["0"]), json!([0])] {
+            let mut doc = original.clone();
+            doc["constant_words"] = bad;
+            assert!(assemble_o2(&doc, "test").is_err());
+        }
+        for bad in ["-0", "+1", "00", "0x17", " 1"] {
+            let mut doc = original.clone();
+            doc["constant_words"][1] = json!(bad);
+            assert!(assemble_o2(&doc, "test").is_err());
+        }
+        let mut doc = original.clone();
+        doc["gas"] = json!(false);
+        assert!(assemble_o2(&doc, "test").is_err());
+        // An immediate word, each segment's data, or beyond the runner footer.
+        for target in [1, 6, 8, 10] {
+            let mut bad = original.clone();
+            let call = Body::Call { relative: true, target: DerefOrImm::Imm(target.into()) };
+            bad["instructions"][0] = placed(0, &CasmInstr::new(call, false))?;
+            assert!(assemble_o2(&bad, "test").is_err());
+        }
+        let jump = Body::Jump { relative: true, target: DerefOrImm::Imm(7.into()) };
+        let mut bad = original;
+        bad["instructions"][0] = placed(0, &CasmInstr::new(jump, false))?;
+        assert!(assemble_o2(&bad, "test").is_err());
+        Ok(())
+    }
 }

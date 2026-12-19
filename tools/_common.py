@@ -9,16 +9,17 @@ import sys
 from pathlib import Path
 
 REPO = Path(__file__).resolve().parent.parent
-UPSTREAM_VERSION = "2.19.6"
+UPSTREAM_VERSION = "2.22.0"
+LEGACY_VERSION = "2.19.6"
 
 
-def upstream_crate(name: str) -> Path:
+def upstream_crate(name: str, version: str = UPSTREAM_VERSION) -> Path:
     """Path of a pinned upstream crate in the local cargo registry (read only)."""
     cargo_home = Path(os.environ.get("CARGO_HOME", Path.home() / ".cargo"))
-    pattern = str(cargo_home / "registry" / "src" / "*" / f"{name}-{UPSTREAM_VERSION}")
+    pattern = str(cargo_home / "registry" / "src" / "*" / f"{name}-{version}")
     hits = sorted(glob.glob(pattern))
     if not hits:
-        sys.exit(f"error: {name}-{UPSTREAM_VERSION} not found in the cargo registry; run `make setup`")
+        sys.exit(f"error: {name}-{version} not found in the cargo registry; run `make setup`")
     return Path(hits[0])
 
 

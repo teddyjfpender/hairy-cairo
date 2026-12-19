@@ -74,8 +74,23 @@ def bigIntOfJson (j : Json) : Except String Int := do
 
 /-! ## Reference expressions -/
 
+/-- Require an exact certificate object shape. JSON duplicate keys have
+already been rejected by the pinned Lean parser, including escaped keys. -/
+def certFields (j : Json) (kind : String) (required : List String)
+    (optional : List String := []) : Except String Unit := do
+  let .ok obj := j.getObj? | throw s!"{kind} must be an object"
+  unless required.all (fun k => (obj.get? k).isSome) &&
+      obj.all (fun k _ => required.contains k || optional.contains k) do
+    throw s!"unexpected or missing {kind} field"
+
+/-- A cell or operand has exactly one constructor. -/
+private def oneTag (j : Json) : Except String Unit := do
+  let .ok obj := j.getObj? | throw "expected an expression object"
+  unless obj.size == 1 do throw "expected a single expression constructor"
+
 /-- `{"reg": "ap"|"fp", "off": n}`. -/
 def cellRefOfJson (j : Json) : Except String CellRef := do
+  certFields j "cell" ["reg", "off"]
   let reg ← j.getObjValAs? String "reg"
   let off ← j.getObjValAs? Int "off"
   match reg with
@@ -84,21 +99,23 @@ def cellRefOfJson (j : Json) : Except String CellRef := do
   | r => throw s!"unknown register `{r}`"
 
 /-- `{"deref": cell}` or `{"imm": "n"}`. -/
-def derefOrImmOfJson (j : Json) : Except String DerefOrImm :=
+def derefOrImmOfJson (j : Json) : Except String DerefOrImm := do
+  oneTag j
   match j.getObjVal? "deref" with
   | .ok c => return .deref (← cellRefOfJson c)
   | .error _ => do return .imm (← getIntish (← j.getObjVal? "imm"))
 
 /-- One cell expression. -/
 def cellExprOfJson (j : Json) : Except String CellExpr := do
+  oneTag j
   if let .ok c := j.getObjVal? "deref" then return .deref (← cellRefOfJson c)
   if let .ok v := j.getObjVal? "imm" then return .imm (← getIntish v)
   if let .ok d := j.getObjVal? "double_deref" then
     let parts ← d.getArr?
-    let some c := parts[0]? | throw "double_deref: missing cell"
-    let some k := parts[1]? | throw "double_deref: missing offset"
+    let #[c, k] := parts | throw "double_deref: expected exactly a cell and offset"
     return .doubleDeref (← cellRefOfJson c) (← getIntish k)
   if let .ok b := j.getObjVal? "binop" then
+    certFields b "binary expression" ["op", "a", "b"]
     let op ← match ← b.getObjValAs? String "op" with
       | "add" => pure CellOp.add
       | "sub" => pure CellOp.sub

@@ -5,6 +5,7 @@ module HairyCairo.Front.Typecheck (checkFunction, checkInstance, validateGeneric
 import Control.Monad.Except (catchError, throwError)
 import Control.Monad (foldM, forM, forM_, unless, when, zipWithM)
 import Data.ByteString qualified as BS
+import Data.Char (isLower)
 import Data.List (findIndex, nub)
 import Data.Map.Strict qualified as Map
 import Data.Maybe (isJust)
@@ -17,7 +18,7 @@ import HairyCairo.Front.Diagnostic
 import HairyCairo.Front.Library (helpers, helperName)
 import HairyCairo.Front.Parser qualified as Parser
 import HairyCairo.Front.Resolve
-import HairyCairo.Front.Resolve.Source (loopLabel)
+import HairyCairo.Front.Resolve.Source (generatedLoopPaths, loopLabel)
 import HairyCairo.Front.Syntax (Span)
 import HairyCairo.Front.Syntax qualified as S
 import HairyCairo.Front.Syntax.Literal (decodeString)
@@ -63,14 +64,16 @@ checkInstance table prog q args = runTC $ do
       unless (length args == length names) (semError sp ("incorrect generic arguments for " <> nameText q))
       (base, _) <- Traits.complete prog env q item
       (ps, ret, e) <- checkBody prog base fn body
-      top <- checked base sp (instantiate q args) (S.fnNoPanic fn) policy ps ret e
+      let outer = instantiate q args
+          paths = Map.map (nameText outer <>) (generatedLoopPaths body)
+      top <- checked paths base sp outer (S.fnNoPanic fn) policy ps ret e
       nested <- localFunctions >>= traverse (\cl ->
-        checked base (closureSite cl) (closureName cl) False InlineDefault
+        checked paths base (closureSite cl) (closureName cl) False InlineDefault
           (Closure.arguments cl) (closureOutput cl) (closureBody cl))
       pure (top,nested)
     _ -> semError (S.itemAnn item) ("expected a user function " <> nameText q)
   where
-    checked env sp name noPanic policy ps ret e = do
+    checked paths env sp name noPanic policy ps ret e = do
       let linear t = not (copyable prog t && droppable prog t)
       staged <- Clone.materialize env prog e
       closed <- Fields.separate prog linear ps staged >>= finish env prog
@@ -79,8 +82,12 @@ checkInstance table prog q args = runTC $ do
       ps' <- traverse (\(Param v t r) -> Param v <$> close sp t <*> pure r) ps
       checkLayout prog sp ret'
       forM_ ps' $ \(Param _ t _) -> checkLayout prog sp t
-      let labels = Map.fromList [(s,label) | Expr _ s (ELoop _) <- descendants closed,
-                        Just label <- [loopLabel (sourceRanges table) (scope env) sp s]]
+      let label s = case indexTarget table of
+            Cairo222 -> Map.lookup s paths
+            Cairo219 -> do
+              location <- loopLabel (sourceRanges table) (scope env) sp s
+              pure (nameText name <> "[" <> location <> "]")
+          labels = Map.fromList [(s,path) | Expr _ s (ELoop _) <- descendants closed, Just path <- [label s]]
       pure (FnDecl name [] [] ps' [] labels ret' [] noPanic policy closed)
 
 -- Check what the declaration itself guarantees, independently of any
@@ -93,7 +100,7 @@ validateGenericBodies table prog = forM_ (Map.toList (items table)) $ \case
       let params = Traits.instanceParams table q item
           check = runTC $ do
             let env = (initial table) {declarations = progTypes prog, scope = ns}
-            abstract <- Traits.abstractContext env params
+            abstract <- Traits.abstractContext env {abstractBody = True} params
             local <- Traits.functionScope abstract q
             (ps,_,e) <- checkBody prog local fn body
             Ownership.validateAbstract local prog ps e
@@ -139,6 +146,15 @@ checkBody prog base fn body = do
   Clone.constrainViews nodes
   resolveDeferred
   defaultNumbers
+  -- The 2.22 corelib adds +Felt252DictValue<T> to Felt252DictDefault.
+  -- The destination of Default::default() is usually inferred from its
+  -- enclosing expression. Check the witness after unification, including
+  -- in an unused generic body or a dictionary returned without cleanup.
+  when (indexTarget (index env') == Cairo222) $
+    forM_ [(s,ty) | Expr ty s (EIntrinsic "default" [] []) <- nodes] $ \(s,ty) ->
+      walk ty >>= \case
+        App "Felt252Dict" value -> require s "Felt252DictValue" [value]
+        _ -> pure ()
   mapM_ (Ownership.validateCaptures env' prog called) nested
   checkObligations prog env'
   pure (ps, ret, e)
@@ -195,8 +211,15 @@ finish env prog (Expr ty s kind) = do
     ECall callee xs -> do
       dst <- case callee of
         CallFn n as -> CallFn n <$> args as
+        CallCoupon n as -> CallCoupon n <$> args as
         CallExtern n as -> CallExtern n <$> args as
         CallImplVar {} -> semError s "unresolved impl"
+      case dst of
+        CallExtern n as | lastName n `elem` ["coupon_buy", "coupon_refund"] ->
+          case as of
+            [GType (Coupon _ _)] -> pure ()
+            _ -> semError s ("E2041: " <> lastName n <> " requires a function coupon")
+        _ -> pure ()
       ECall dst <$> traverse rec xs
     EIntrinsic op _ [] | op `elem` ["identity_zero","identity_one"] -> do
       proof <- Traits.selectImpl prog env s (if op == "identity_zero" then "Zero" else "One") [t]
@@ -209,10 +232,28 @@ finish env prog (Expr ty s kind) = do
     EIntrinsic op [] xs | Just method <- Text.stripPrefix "overload_" op -> do
       inputs <- traverse rec xs
       Traits.selectOverload prog env s method inputs t
+    -- Resolve both operations on the same inferred FromIterator receiver.
+    -- No adapter or collection conversion is left in the emitted loop.
+    EIntrinsic "collect_new" [] [] -> case t of
+      App "Array" _ -> pure (EIntrinsic "array_new" [] [])
+      Named "ByteArray" -> pure (EIntrinsic "default" [] [])
+      _ -> semError s ("unsupported collection " <> tyName t)
+    EIntrinsic "collect_append" [] [buffer,item] -> do
+      dest <- rec buffer
+      input <- rec item
+      case exprTy dest of
+        App "Array" _ -> pure (EIntrinsic "array_append" [] [dest,input])
+        Named "ByteArray" -> pure (ECall (CallFn (helperName "append_byte") []) [dest,input])
+        _ -> semError s ("unsupported collection " <> tyName (exprTy dest))
     EIntrinsic op [GType value] xs | Just method <- Text.stripPrefix "starknet_store_" op -> do
       target <- close s value
       inputs <- traverse rec xs
       Storage.materialize env s method target inputs
+    -- The method's length is a usize. A proven, nonzero in-range literal
+    -- can enter the internal bounded implementation without a downcast.
+    EIntrinsic "append_word" _ [dest,word,Expr _ at (ELit n)] | 1 <= n, n <= 31 -> do
+      args' <- traverse rec [dest,word]
+      pure (ECall (CallFn (helperName "append_word_ex") []) (args' <> [Expr (bounded 1 31) at (ELit n)]))
     EIntrinsic op _ xs | op `elem` helpers -> ECall (CallFn (helperName op) []) <$> traverse rec xs
     EIntrinsic op as xs -> EIntrinsic op <$> args as <*> traverse rec xs
     EConstruct n xs -> EConstruct n <$> traverse rec xs
@@ -503,7 +544,19 @@ arg env (S.Arg sp mods clause) = do
   if S.ModRef `elem` mods then mutableRef env val else pure val
 
 call :: Env -> Span -> Maybe Expr -> S.Path Span -> [S.Arg Span] -> TC Expr
-call env sp receiver path raw = do
+call env sp receiver path supplied = do
+  -- Only an immutable final named argument has the special role. In a
+  -- crate without the feature, __coupon__ is an ordinary argument name.
+  let namedTicket = \case
+        S.ArgNamed _ i _ -> S.identText i == "__coupon__"
+        S.ArgFieldInitShorthand _ i -> S.identText i == "__coupon__"
+        _ -> False
+  (raw,ticket) <- case reverse supplied of
+    a@(S.Arg pos mods clause) : rest
+      | namedTicket clause && couponsEnabled (index env) (scope env) -> do
+          unless (null mods) (semError pos "E2166: The __coupon__ argument cannot have modifiers.")
+          pure (reverse rest, Just a)
+    _ -> pure (supplied, Nothing)
   -- A same-named free function does not shadow a method on a receiver.
   q <- case (receiver, S.pathIdents path) of
     (Just _, [method]) -> pure (QualName [method])
@@ -515,7 +568,7 @@ call env sp receiver path raw = do
     reason <- deferredReason (peel t)
     forM_ reason $ \label -> case label of
       "string literal"
-        | name `elem` ["append_byte","append_word"] || name == "rev" && t /= peel t ->
+        | name `elem` ["append_byte","append_word","append_word_rev"] || name == "rev" && t /= peel t ->
             unify sp (peel t) (Named "ByteArray")
         | name == "clone" -> pure ()
         | name == "rev" -> semError sp "E2311: string literal cannot construct a snapshot"
@@ -561,6 +614,20 @@ call env sp receiver path raw = do
                             FrontError "FE-SEM-0" _ detail
                               | Nothing <- receiver, null (itemScope q), "unresolved call " `Text.isPrefixOf` detail ->
                                   semError sp ("E0006: function not found " <> n)
+                              -- A qualified unresolved call can also be a missing
+                              -- module. Retain the unsupported verdict for a known
+                              -- package, a generic receiver or a primitive type.
+                              | Nothing <- receiver, prefix:_ <- itemScope q
+                              , firstSeg:_ <- S.pathSegments path
+                              , S.identText (S.segName firstSeg) == prefix
+                              , Just (c,_) <- Text.uncons prefix, isLower c
+                              , prefix `notElem` ["core","starknet","bool","felt252","bytes31","usize"]
+                              , Nothing <- integerWidth (Named prefix)
+                              , Map.notMember prefix (packageRoots table)
+                              , Map.notMember prefix (generics env)
+                              , Map.notMember (QualName [prefix]) (declarations env)
+                              , "unresolved call " `Text.isPrefixOf` detail ->
+                                  semError (S.segAnn firstSeg) ("E0006: identifier not found " <> prefix)
                               | Just _ <- receiver, n `elem` ["next","skip","into_iter","slice","pop_front","pop_back","replace","as_ref"],
                                 "unresolved call " `Text.isPrefixOf` detail ->
                                   semError sp ("E0002: method not found " <> n)
@@ -581,8 +648,18 @@ call env sp receiver path raw = do
                       pure (intrinsic sp ("overload_" <> n) output args)
                     Nothing -> Traits.dispatch env sp q (isJust receiver)
                       (\name def -> apply env sp name def path raw (isJust receiver) args) fallback
-  when (declaredNopanic env) (Nopanic.invocation table sp q invocation)
-  Projection.projectCall env invocation
+  paid <- case ticket of
+    Nothing -> pure invocation
+    Just argument -> case exprKind invocation of
+      ECall (CallFn target gs) values -> do
+        token <- arg env argument
+        let atToken = exprSpan token
+        unify atToken (exprTy token) (coupon target gs) `catchError` \(FrontError _ _ msg) ->
+          semError atToken ("E2041: unexpected coupon argument type: " <> msg)
+        pure invocation {exprKind = ECall (CallCoupon target gs) (values <> [token])}
+      _ -> semError sp "E2165: Coupon cannot be used with extern functions."
+  when (declaredNopanic env) (Nopanic.invocation table sp q paid)
+  Projection.projectCall env paid
 
 apply :: Env -> Span -> QualName -> Definition -> S.Path Span -> [S.Arg Span] -> Bool -> [Expr] -> TC Expr
 apply env sp q (Definition ns item _) path raw method args = do
@@ -592,7 +669,7 @@ apply env sp q (Definition ns item _) path raw method args = do
     S.ItemExternFunction _ _ _ header -> pure (header, True)
     _ -> semError sp "expected function"
   let ps = S.fnParams fn
-  unless (length ps == length args) (semError sp ("incorrect number of arguments to " <> nameText q))
+  unless (length ps == length args) (semError sp ("E2030: incorrect number of arguments to " <> nameText q))
   gs <- case (extern, lastName q, explicit, args) of
     (True, "bounded_int_guarantee_verify", [], [x]) -> do
       ty <- walk (exprTy x)
@@ -634,6 +711,15 @@ apply env sp q (Definition ns item _) path raw method args = do
   let callee = if extern then CallExtern (QualName [lastName q]) else CallFn q
       feltOp = lookup (lastName q) [("felt252_add","add"), ("felt252_sub","sub"), ("felt252_mul","mul")]
       byValue (S.Param _ mods _ _) = S.ModRef `notElem` mods
+  when (extern && lastName q `elem` ["coupon_buy","coupon_refund"]) $ do
+    let buy = lastName q == "coupon_buy"
+        invalid = semError sp ("invalid extern signature for " <> nameText q)
+    unless (all byValue ps && all null (S.fnImplicits fn)) invalid
+    case concrete of
+      [GType token] -> do
+        unifyList sp (map exprTy values) [token | not buy]
+        unify sp t (if buy then token else unit)
+      _ -> invalid
   case feltOp of
     Just op | extern -> do
       -- A user-declared extern can only use the primitive after its source

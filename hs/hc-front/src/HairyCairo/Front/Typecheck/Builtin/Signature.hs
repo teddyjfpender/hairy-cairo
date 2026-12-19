@@ -2,7 +2,7 @@
 -- Method lookup, imports, receiver adjustment and argument names are source
 -- rules. Checking them here keeps the internal intrinsic API available to
 -- lowering without admitting calls that merely have matching operand types.
-module HairyCairo.Front.Typecheck.Builtin.Signature (arguments, traitMethods, checkArgs) where
+module HairyCairo.Front.Typecheck.Builtin.Signature (arguments, traitMethods, checkArgs, bindParameters) where
 
 import Control.Monad (forM_, unless, when, zipWithM_)
 import Data.List (find)
@@ -54,7 +54,8 @@ traits =
       [static "new" ["value"], static "deref" ["nullable"], view "as_snapshot" [], view "is_null" []
       , own "deref_or" ["default"], own "deref_or_else" ["f"]]
   , Trait "byte_array" "ByteArrayTrait" (Just "ByteArrayImpl") True []
-      [ mut "append_word" ["word","len"], mut "append_byte" ["byte"], mut "append" ["other"]
+      [ mut "append_word" ["word","len"], mut "append_word_rev" ["word","len"]
+      , mut "append_byte" ["byte"], mut "append" ["other"]
       , static "concat" ["left","right"], view "len" [], view "at" ["index"], view "rev" [] ]
   , Trait "bytes_31" "Bytes31Trait" (Just "Bytes31Impl") True [] [view "at" ["index"]]
   , Trait "option" "OptionTrait" (Just "OptionTraitImpl") True ["T"]

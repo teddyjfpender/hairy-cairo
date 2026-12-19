@@ -9,12 +9,13 @@ import Data.Text (Text)
 import HairyCairo.Front.Core
 import HairyCairo.Front.Diagnostic
 import HairyCairo.Front.Resolve (itemScope, traitInScope)
-import HairyCairo.Front.Resolve.Iterator (adapters, consumers, formals, mutable)
+import HairyCairo.Front.Resolve.Iterator (adapters, canonical, consumers, formals, mutable)
 import HairyCairo.Front.Syntax (Span)
 import HairyCairo.Front.Syntax qualified as S
+import HairyCairo.Front.Typecheck.Builtin.Signature (bindParameters)
 import HairyCairo.Front.Typecheck.Closure qualified as Closure
 import HairyCairo.Front.Typecheck.Infer
-  ( Env(..), TC, argExpr, deferType, freshType, newVar, number, parseType, require, unify, unifyList, walk )
+  ( Env(..), TC, argExpr, collectionType, freshType, newVar, number, parseType, require, unify, unifyList, walk )
 import HairyCairo.Front.Typecheck.Iterator.Consume qualified as Consume
 import HairyCairo.Front.Typecheck.Iterator.Core
 import HairyCairo.Front.Typecheck.Iterator.Protocol
@@ -25,6 +26,23 @@ type Check = Env -> S.Expr Span -> TC Expr
 
 dispatch :: Check -> Env -> Span -> Maybe Expr -> QualName -> S.Path Span -> [S.Arg Span] -> TC (Maybe Expr)
 dispatch check env sp receiver q path raw
+  | name == "from_iter", Nothing <- receiver, owner == "FromIterator"
+  , not (Map.member owner (generics env))
+  , canonical (QualName (itemScope q)) == QualName ["core","iter","FromIterator"] = do
+      -- FromIterator consumes an iterable, while Iterator.collect starts
+      -- with an existing cursor. They share the same inferred destination.
+      input <- case raw of
+        [arg] -> argument "iter" False arg >>= check env
+        _ -> semError sp "E2030: FromIterator::from_iter takes one argument"
+      iterable <- bindParameters sp ["I"] methodArgs
+      parameters <- bindParameters sp ["T","A"] traitArgs
+      forM_ iterable (\ty -> parseType env ty >>= unify sp (exprTy input))
+      iterator <- prepare env sp False input
+      driver <- expectDriver env sp (exprTy iterator)
+      output <- build env sp False iterator driver "collect" []
+      forM_ (zip parameters [exprTy output,element driver]) $ \(arg,ty) ->
+        parseType env arg >>= unify sp ty
+      pure (Just output)
   | name `notElem` ("into_iter" : "peek" : adapters <> consumers) = pure Nothing
   | otherwise = case (receiver,raw) of
       (Nothing,[x,y]) | q == QualName ["core","iter","zip"] || q == QualName ["core","iter","adapters","zip","zip"] -> do
@@ -47,11 +65,13 @@ dispatch check env sp receiver q path raw
       "peek" -> "PeekableTrait"
       _ -> "Iterator"
     owner = lastName (QualName (itemScope q))
-    arguments segment = [argExpr x | Just gs <- [S.segGenerics segment], x <- S.gaArgs gs]
-    (explicit,ownerParameters) = case reverse (S.pathSegments path) of
+    arguments segment = maybe [] S.gaArgs (S.segGenerics segment)
+    (methodArgs,traitArgs) = case reverse (S.pathSegments path) of
       segment : parent : _ -> (arguments segment,arguments parent)
       [segment] -> (arguments segment,[])
       _ -> ([],[])
+    explicit = map argExpr methodArgs
+    ownerParameters = map argExpr traitArgs
     attempt method self args = do
       let labels = formals name
           actuals = do
@@ -59,6 +79,10 @@ dispatch check env sp receiver q path raw
             unless (length ownerParameters <= 1) (semError sp "incorrect iterator trait parameters")
             unless (null explicit || length explicit == 1 && name `elem` ["map","fold","collect","chain","zip"])
               (semError sp "incorrect iterator method parameters")
+            when (name == "collect") $ do
+              _ <- bindParameters sp ["B"] methodArgs
+              _ <- bindParameters sp ["T"] traitArgs
+              pure ()
             zipWithM (`argument` False) labels args
       if name == "into_iter"
         then actuals >> Just <$> prepare env sp method self
@@ -74,19 +98,15 @@ dispatch check env sp receiver q path raw
                 (semError sp "E0002: method requires PeekableTrait")
               syntax <- actuals
               xs <- operands check env sp driver name syntax
+              resultExpr <- build env sp method self driver name xs
               forM_ explicit $ \target -> do
                 expected <- parseType env target
                 case (name,xs) of
-                  ("collect",_) -> unify sp (array (element driver)) expected
+                  ("collect",_) -> unify sp (exprTy resultExpr) expected
                   ("map",[Expr (Callable _ _ output _) _ _]) -> unify sp output expected
                   (_,x:_) -> unify sp (exprTy x) expected
                   _ -> semError sp "unexpected generic argument"
-              resultExpr <- build env sp method self driver name xs
-              if name == "collect" && null explicit
-                then do
-                  target <- deferType sp "Iterator::collect" (exprTy resultExpr)
-                  pure (Just resultExpr {exprTy = target})
-                else pure (Just resultExpr)
+              pure (Just resultExpr)
 
 argument :: Text -> Bool -> S.Arg Span -> TC (S.Expr Span)
 argument label byRef (S.Arg at mods clause) = do
@@ -149,6 +169,14 @@ build env sp method self driver name args = do
         target <- Projection.mutableRef env self
         Projection.updateRef env sp target (\v -> terminal v actuals)
   case (name,args) of
+    -- The caller consumes its iterator and receives a B on success.
+    -- Its FromIterator bound says nothing about the implementation's
+    -- accumulator. Expanding that private loop in an abstract body
+    -- would require PanicDestruct<B> on every gas withdrawal before B
+    -- is even returned. Concrete instances below check the actual loop.
+    ("collect",[]) | abstractBody env -> do
+      target <- collectionType sp (element driver)
+      pure (Expr target sp (EIntrinsic "from_iter" [] [self]))
     ("peekable",[]) -> do
       let item = element driver
       pure (pack sp (App2 "Peekable" t item) [self,none sp (option item)])

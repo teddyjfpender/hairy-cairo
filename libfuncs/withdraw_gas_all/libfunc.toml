@@ -7,9 +7,9 @@ proof_scope = "gas_metadata"
 notes = "withdrawGasAllImpl_sound proves the affordability branch and exact amount for every combination of builtin counts, assuming a 128-bit counter and total. Counts and constant come from verifier metadata. Runtime prices come from the explicit table argument."
 
 [upstream]
-version = "2.19.6"
-sierra_source = "cairo-lang-sierra-2.19.6/src/extensions/modules/gas.rs"
-casm_source = "cairo-lang-sierra-to-casm-2.19.6/src/invocations/gas.rs"
+version = "2.22.0"
+sierra_source = "cairo-lang-sierra-2.22.0/src/extensions/modules/gas.rs"
+casm_source = "cairo-lang-sierra-to-casm-2.22.0/src/invocations/gas.rs"
 
 [signature]
 # Filled in once hc-sierra type-checks declarations (TODO).

@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from concurrent.futures import ThreadPoolExecutor
+import os
 from copy import deepcopy
 import json
 from pathlib import Path
@@ -17,6 +18,17 @@ from check_sierra import casm  # noqa: E402
 ROOT = Path(__file__).resolve().parents[1]
 U32 = 1 << 32
 U64 = 1 << 64
+PRIME = 2**251 + 17*2**192 + 1
+
+
+def binary_call(name, first, second, expr, direct):
+    body = (f"fn {name}(n: felt252) -> felt252 {{\n"
+            f"    if n == 0 {{ {first} }} else if n == 1 {{ {second} }} else {{ {expr} }}\n"
+            "}\n")
+    if direct:
+        return body.replace(name + "(", "main(")
+    return body + f"fn main(n: felt252) -> felt252 {{ {name}(n) }}\n"
+
 
 
 def run(*cmd, expect=0):
@@ -28,6 +40,20 @@ def run(*cmd, expect=0):
 
 
 def cases():
+    # All four coefficient layouts, both bias layouts, direct and
+    # forwarding entries, negative weights and near-modulus constants.
+    for i, (first, second, a, b, c, direct) in enumerate([
+            (2, 1, 1, 1, 0, True), (6, 7, 1, 1, 19, False),
+            (11, 8, 2, 1, 0, False), (13, 3, 1, 5, 0, True),
+            (100, 5, 2, 3, 0, False), (17, 19, 1, 4, 5, False),
+            (3, 9, 7, 1, 11, False), (PRIME-2, PRIME-9, 37, 243, 127, False),
+            (13, 5, 0, 0, 23, True)]):
+        helper = f"combine_{i}"
+        expr = f"{b} * {helper}(n-2) + {helper}(n-1) * {a} + {c}"
+        text = binary_call(helper, first, second, expr, direct)
+        yield f"second_order{i}", text, [(n,) for n in (0, 1, 2, 3, 4, 8, 11)]
+    yield "subtract", binary_call("lag", 13, 28, "3 * lag(n-2) - lag(n-1) - 11", False), [
+        (n,) for n in (0, 1, 2, 3, 4, 8, 12)]
     rng = Random(2301)
     wide = (ROOT / "bench/parity/u256_arith/program.cairo").read_text()
     radix, count, factor = 2**128, 2**16, 2**104
@@ -125,10 +151,44 @@ def wide_limits(vm, src, new):
     return len(cases)
 
 
+def dispatch_cases(check, loc, source, cert):
+    """Hold the payloads fixed for legacy dispatch and reject other match layouts."""
+    matches = {"enum_match", "enum_match_v2"}
+    for name in (*sorted(matches), "Box", "Snapshot", "extra"):
+        program = deepcopy(source)
+        types = program["type_declarations"]
+        fresh = max(t["id"]["id"] for t in types) + 1
+        for item in program["libfunc_declarations"]:
+            decl = item["long_id"]
+            if decl["generic_id"] not in matches:
+                continue
+            if name in matches:
+                decl["generic_id"] = name
+            elif name == "extra":
+                decl["generic_args"] *= 2
+            else:
+                # A boxed or borrowed match needs a different input and result
+                # model, even when the payload cells happen to be the same.
+                types.append({"id": {"id": fresh}, "long_id": {
+                    "generic_id": name, "generic_args": decl["generic_args"]}})
+                decl.update(generic_id="enum_match_v2", generic_args=[{"Type": {"id": fresh}}])
+                fresh += 1
+        path = loc / f"dispatch-{name}.json"
+        path.write_text(json.dumps(program))
+        if name in matches:
+            if json.loads(run(check, "plan-fold", path)) != cert:
+                raise ValueError("ordinary dispatch changed the fold plan")
+        else:
+            run(check, "plan-fold", path, expect=3)
+            yield 0, program
+
+
 def mutations(check, loc, docs):
     s, before, after, cert = [json.loads(p.read_bytes()) for p in docs]
     n = len(after["instructions"]) - len(before["instructions"])
     edits = []
+    if cert["kind"] in ("wide", "merge", "ledger"):
+        edits.extend(dispatch_cases(check, loc, s, cert))
 
     def edit(i, path, val):
         obj = deepcopy((s, before, after, cert)[i])
@@ -156,7 +216,9 @@ def mutations(check, loc, docs):
         if item["long_id"]["generic_id"] in {
                 "u64_overflowing_add", "u32_safe_divmod", "int_range_pop_front",
                 "u128_overflowing_add", "u128_guarantee_mul", "u128_mul_guarantee_verify",
-                "u128_overflowing_sub", "bool_not_impl"}:
+                "u128_overflowing_sub", "bool_not_impl"} or (
+                    cert["kind"] == "second_order" and item["long_id"]["generic_id"] in {
+                        "felt252_is_zero", "felt252_add", "felt252_mul", "function_call"}):
             edit(0, ["libfunc_declarations", k, "long_id", "generic_id"], "unrecognized")
 
     def reject(pair):
@@ -167,7 +229,7 @@ def mutations(check, loc, docs):
         run(check, "casm-fold", *paths, expect=1)
         paths[idx].unlink()
 
-    with ThreadPoolExecutor(3) as pool:
+    with ThreadPoolExecutor(int(os.getenv("HC_CHECK_JOBS", "3"))) as pool:
         list(pool.map(reject, enumerate(edits)))
     return len(edits)
 
@@ -206,6 +268,36 @@ def exercise(bins, root, item):
     full = full_width(vm, s, new) if name == "recurrence" else 0
     if name == "wide":
         full += wide_limits(vm, s, new)
+    if name.startswith("second_order") or name == "subtract":
+        info = json.loads(proof.read_bytes())
+        if info["kind"] != "second_order" or not wins or panics:
+            raise RuntimeError(f"{name}: no successful second-order loop")
+        # A count well beyond the recursive VM budget is checked against
+        # independent arithmetic. Do not score it as a paired VM result.
+        x, y, a, b, c = (int(info[k]) for k in ("first", "second", "recent", "older", "bias"))
+        for _ in range(4097):
+            x, y = y, (a*y + b*x + c) % PRIME
+        got = json.loads(run(vm, "run", s, "--casm", new, "--arg", "4097"))
+        if got["values"] != [str(x)] or got["steps"] > 25000:
+            raise RuntimeError("incorrect long rolling recurrence")
+        if name == "second_order7":
+            checks += mutations(check, loc, docs)
+            forbidden = [
+                ("n-2", "n-3"), ("n-2", "n-1"), ("n == 1", "n == 2"),
+                ("+ combine_7(n-1)", "* combine_7(n-1)"),
+                ("+ 127", "+ n"), ("combine_7(n) }", "combine_7(n) + 1 }"),
+                ("if n == 0", "if n == 2 { 99 } else if n == 0"),
+            ]
+            for flags, source in [([], text)] + [
+                    (["--no-gas"], text.replace(a, b)) for a, b in forbidden]:
+                src.write_text(source)
+                run(oracle, "compile", src, "-o", s, *flags)
+                run(check, "plan-fold", s, expect=3)
+                run(fold, s, old, "-o", loc / "declined", "--cert", loc / "unused",
+                    "--checker", check, expect=3)
+                if (loc / "declined").exists() or (loc / "unused").exists():
+                    raise RuntimeError("declined second-order fold wrote output")
+                checks += 1
     if name in ("opaque", "wide"):
         alterations = [("x * x", "x * 2")] if name == "opaque" else [
             ("acc + a * b", "acc + a + b"), ("acc.low, acc.high", "acc.high, acc.low"),
@@ -226,7 +318,7 @@ def main():
     if len(sys.argv) != 6:
         sys.exit("check_fold.py HC ORACLE O2_RUN CHECK FOLD")
     bins = [Path(p).resolve() for p in sys.argv[1:]]
-    with tempfile.TemporaryDirectory() as temp, ThreadPoolExecutor(3) as pool:
+    with tempfile.TemporaryDirectory() as temp, ThreadPoolExecutor(int(os.getenv("HC_CHECK_JOBS", "3"))) as pool:
         rows = list(pool.map(lambda item: exercise(bins, Path(temp), item), cases()))
     tests, panics, changes, full = map(sum, zip(*rows))
     print(f"fold: {tests} VM comparisons including {panics} panics, {full} full-width counts, {changes} mutations rejected")
