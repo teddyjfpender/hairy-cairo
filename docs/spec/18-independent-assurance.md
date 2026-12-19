@@ -1,7 +1,7 @@
 # 18 Independent assurance for Cairo
 
 **Status on 19 December 2026**. Experimental, for Cairo 2.19.6 and 2.22.0.
-A small closed language, five exact open addition templates and four
+A small closed language, five exact open addition templates and five
 metered programs have a checked path from original source bytes
 through an actual VM return.
 The general production gate remains closed.
@@ -72,6 +72,7 @@ record those limits.
 | [Open addition harness](#open-overflowing-addition) | Source, Sierra, native LIR and VM results for all operand pairs on accepted unsigned addition layouts. | Audited proofs for fixed files, unmetered execution, one pointer base and two bytecode layouts. |
 | [Field arithmetic harness](#field-arithmetic-and-a-nested-call) | Both entries of one exact metered source, native LIR, typed Sierra and VM execution for every field input on both pipelines. | Audited proof invoked by the coverage driver. One layout without hints, builtins or gas operations. |
 | [Finite input harness](#finite-input-domains) | Both entries of `boolean_ops` and `bounded_nonzero` through native LIR, Sierra and the VM on both pipelines, covering the full declared domains. | Audited proofs invoked by the coverage driver. Exact files and layouts with no hints, builtins or gas operations. |
+| [Constant pair](#constant-pair) | Every invocation and the complete source return through RET on both pipelines. | One closed file with two literal extern declarations and an empty gas ledger. |
 | [Deferred guarantees](#deferred-guarantees) | Both pipelines implement all three `bounded_guarantees` entries, including the physical cells of both nested splits. | Exact file and layout. Returning runs must satisfy the machine and range-check premises. |
 | `source-eval`, `source-compare` | Independent expected values and an optional policy decision on two observations | No claim about the origin, execution or verification of either artifact |
 
@@ -92,12 +93,31 @@ s="$out/native/program.sierra.json"
 "$HC_CHECK" sierra-casm-typed "$s" "$out/casm.json" "$out/cert.json" --no-gas --json
 ```
 
+## Constant pair
+
+[Constants.lean](../../checker/HairyCairoChecker/Source/Constants.lean)
+recognizes the exact `legacy_constants` file for each release. There is
+one entry with no arguments. Its result is the ordered tuple of the Cairo
+prime minus 11 and the unsigned bytes31 value `0x89abcdef`. The proof
+checks the nominal field types and requires the unique entry at offset zero,
+two signed immediate stores, no hints and the final RET. The memory image
+reads its data from the machine words. The source result comes from the
+two mathematical literals.
+
+The [paired test](../../tools/check_compiled_constants.lean) checks each
+producer separately and rejects 20 changes per translation. These include
+reordering the tuple, replacing a signed word with a congruent residue,
+changing a saved pointer and stopping at the wrong instruction.
+The coverage gate also requires standalone proofs for all four invocations
+on both routes. This closed example exercises the full set of checks for
+one fixed file with an empty gas ledger.
+
 ## Direct metered source check
 
 `hc-check source-check-metered` recognizes the exact release-specific
 files for [field arithmetic](#field-arithmetic-and-a-nested-call),
-[Boolean operations and positive bounded values](#finite-input-domains)
-and [deferred guarantees](#deferred-guarantees). It constructs executions
+[Boolean operations and positive bounded values](#finite-input-domains),
+[the constant pair](#constant-pair) and [deferred guarantees](#deferred-guarantees). It constructs executions
 internally. The verifier supplies the original file, version, metadata
 and local costs. Neither a producer's observation nor a test report is an
 input to the command.
@@ -142,7 +162,7 @@ proofs. Running two compilers and comparing their answers alone would still
 allow a shared error. These theorems make no claim about gas equality.
 
 The `hc-check/source-metered/v1` receipt binds the source and all five
-backend files and, when present, the LIR and its certificate. The four
+backend files and, when present, the LIR and its certificate. The five
 programs have an empty gas ledger. Their proofs do not establish pricing
 parity, general parsing, compiler provenance or production readiness.
 `make assurance-coverage` runs the installed command and the test drivers

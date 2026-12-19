@@ -58,6 +58,7 @@ OUTCOME_FLOOR = {"u32_math": (6, 69, 3), "u64_math": (5, 75, 2), "u128_math": (5
 
 # Single-program proof replays and rejection controls on each route.
 SOURCE_PROOFS = {
+    "legacy_constants": ("constants", 1, 20),
     "felt_arith": ("field", 10, 202),
     "boolean_ops": ("boolean", 5, 123),
     "bounded_nonzero": ("bounded", 43, 286),
@@ -373,6 +374,15 @@ def verify_source_report(version, case, report, hashes, vm_digest=None, native_h
            f"{version}: wrong {name} proof binding or scope")
 
 
+def check_constant_operations(report):
+    """Require both literal and both structural proofs on each route, independent of local IDs."""
+    expected = [["felt252_const", "hc-math/literal/v1"], ["bytes31_const", "hc-math/literal/v1"],
+                ["struct_construct", "hc-math/struct/v1"], ["store_temp", "hc-math/store/v1"], None]
+    ensure(report["every_invocation"] is True and
+           [item[1:] if item is not None else None for item in report["rows"]] == expected,
+           "legacy_constants lost complete operation coverage")
+
+
 def verify_source_evidence(version, base, row, paired):
     """Cross-check both readers, the pinned files and the exact scope of each route."""
     case = row["case"]
@@ -399,6 +409,9 @@ def verify_source_evidence(version, base, row, paired):
     if paired:
         native = bindings(report.get("native"), {"lir", "lir_certificate"})
         receipts["native"] = expected_metered(version, case, native, True)
+    if case == "legacy_constants":
+        for route in receipts:
+            check_constant_operations(row["operations"][route])
     verify_source_report(version, case, report, reference, native_hashes=native)
     ensure(json.dumps(row.get("source_receipts"), sort_keys=True) == json.dumps(receipts, sort_keys=True),
            "missing or detached installed source receipts")
@@ -420,6 +433,9 @@ def source_proof(version, case, base, work, backend, vm_runs=None, native_hashes
         if case == "felt_arith":
             modules = ("FieldControls", "FieldVm")
             driver = [tools / "check_compiled_field.lean"]
+        elif case == "legacy_constants":
+            modules = ()
+            driver = [tools / "check_compiled_constants.lean"]
         elif case == "bounded_guarantees":
             modules = ()
             driver = [tools / "check_compiled_guarantees.lean"]
@@ -441,7 +457,7 @@ def source_proof(version, case, base, work, backend, vm_runs=None, native_hashes
     verify_source_report(version, case, report, hashes, vm_digest, native_hashes)
     runs = "both producers" if native_hashes is not None else "upstream"
     print(f"{version}: proved all {case} entries for {runs}, "
-          f"{report['replays']} replays and {report['refused']} refusals each.", flush=True)
+          f"replays {report['replays']}, refusals {report['refused']} per producer.", flush=True)
     return report
 
 

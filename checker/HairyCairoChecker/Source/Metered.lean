@@ -1,3 +1,4 @@
+import HairyCairoChecker.Source.Constants
 import HairyCairoChecker.Source.FieldTranslation
 import HairyCairoChecker.Source.FiniteLayouts
 import HairyCairoChecker.Source.Guarantees
@@ -24,6 +25,8 @@ inductive Kind where
   | bounded
   /-- The signed zero test, word split and nested caller. -/
   | guarantees
+  /-- Closed tuple of signed and unsigned literals. -/
+  | constants
 
 /-- Verifier-owned label for diagnostics and receipts. -/
 def Kind.name : Kind → String
@@ -31,6 +34,7 @@ def Kind.name : Kind → String
   | .boolean => "boolean_ops"
   | .bounded => "bounded_nonzero"
   | .guarantees => "bounded_guarantees"
+  | .constants => "legacy_constants"
 
 /-- Exact release-specific source, independent of all compiler artifacts. -/
 def Kind.text (v : Upstream) : Kind → ByteArray
@@ -38,6 +42,7 @@ def Kind.text (v : Upstream) : Kind → ByteArray
   | .boolean => FiniteSource.boolean.text
   | .bounded => (FiniteSource.bounded (v == .cairo222)).text
   | .guarantees => GuaranteeSource.text (v == .cairo222)
+  | .constants => Constants.text v
 
 /-- Only the split has deferred words, discharged by exactly four verifiers. -/
 def Kind.scopes : Kind → List (String × Nat)
@@ -50,6 +55,7 @@ def select (v : Upstream) (bytes : ByteArray) : Except String {k : Kind // bytes
   else if h : bytes = Kind.boolean.text v then .ok ⟨.boolean, h⟩
   else if h : bytes = Kind.bounded.text v then .ok ⟨.bounded, h⟩
   else if h : bytes = Kind.guarantees.text v then .ok ⟨.guarantees, h⟩
+  else if h : bytes = Kind.constants.text v then .ok ⟨.constants, h⟩
   else .error "OBL-SRC-SCOPE: no exact metered source specification for this release"
 
 /-- Preserve the actual proof and its additional program-specific obligations. -/
@@ -59,6 +65,7 @@ def Binding (v : Upstream) (bytes : ByteArray) (p : V1.Sierra) (c : V1.Casm) (t 
   | .boolean => FiniteTranslation.Bound FiniteTranslation.boolean v bytes p c t md
   | .bounded => FiniteTranslation.Bound FiniteTranslation.bounded v bytes p c t md
   | .guarantees => GuaranteeProof.Bound v bytes p c t md
+  | .constants => Constants.Bound v bytes p c t md
 
 variable {v : Upstream} {bytes : ByteArray} {p : V1.Sierra} {c : V1.Casm} {t : Cert} {md : Meta}
 
@@ -68,6 +75,7 @@ def report : (k : Kind) → Binding v bytes p c t md k → Report
   | .boolean, b => b.report
   | .bounded, b => b.report
   | .guarantees, b => b.report
+  | .constants, b => b.report
 
 /-- The input sort is fixed by the verifier, including all open arguments. -/
 def Kind.Input : Kind → Type
@@ -75,6 +83,7 @@ def Kind.Input : Kind → Type
   | .boolean => Option (Bool × Bool)
   | .bounded => Option (Fin 42)
   | .guarantees => GuaranteeSource.Call
+  | .constants => Unit
 
 /-- The source interpretation depends only on the release and the selected
 file. No target code, metadata or certificate can supply an interpretation. -/
@@ -84,6 +93,7 @@ def Kind.specification (version : Upstream) :
   | .boolean => FiniteTranslation.model FiniteSource.boolean
   | .bounded => FiniteTranslation.model (FiniteSource.bounded (version == .cairo222))
   | .guarantees => GuaranteeProof.model version
+  | .constants => Constants.model version
 
 /-- The source verifier fixes the argument cells before seeing either translation. -/
 def Kind.arguments (version : Upstream) : (k : Kind) → k.Input → List Sierra.Value
@@ -91,6 +101,7 @@ def Kind.arguments (version : Upstream) : (k : Kind) → k.Input → List Sierra
   | .boolean => FiniteTranslation.args FiniteSource.boolean
   | .bounded => FiniteTranslation.args (FiniteSource.bounded (version == .cairo222))
   | .guarantees => GuaranteeProof.args
+  | .constants => Constants.args
 
 /-- Complete result in declaration order, including the implicit cells. -/
 def Kind.expected (version : Upstream) : (k : Kind) → k.Input → List Sierra.Value
@@ -98,6 +109,7 @@ def Kind.expected (version : Upstream) : (k : Kind) → k.Input → List Sierra.
   | .boolean => FiniteTranslation.result FiniteSource.boolean
   | .bounded => FiniteTranslation.result (FiniteSource.bounded (version == .cairo222))
   | .guarantees => GuaranteeProof.result
+  | .constants => Constants.result
 
 /-- A layout is specific to the parsed program, its metadata and its checked report. -/
 def Layout (program : V1.Sierra) (code : V1.Casm) (receipt : Cert) (metadata : Meta)
@@ -106,6 +118,7 @@ def Layout (program : V1.Sierra) (code : V1.Casm) (receipt : Cert) (metadata : M
   | .boolean => FiniteTranslation.Layout FiniteTranslation.boolean program code receipt
   | .bounded => FiniteTranslation.Layout FiniteTranslation.bounded program code receipt
   | .guarantees => GuaranteeProof.Layout program code receipt
+  | .constants => Constants.Layout program code receipt
 
 /-- Each row designates the exact source interpretation, ABI and execution images. -/
 def policy (version : Upstream) (program : V1.Sierra) (code : V1.Casm) (receipt : Cert)
@@ -115,6 +128,7 @@ def policy (version : Upstream) (program : V1.Sierra) (code : V1.Casm) (receipt 
   | .boolean => FiniteTranslation.policy FiniteTranslation.boolean version program code receipt
   | .bounded => FiniteTranslation.policy FiniteTranslation.bounded version program code receipt
   | .guarantees => GuaranteeProof.policy version program code receipt
+  | .constants => Constants.policy version program code receipt
 
 /-- Every artifact-dependent policy must use precisely the verifier's source semantics. -/
 theorem policy_source (r : Report) (k : Kind) :
@@ -133,6 +147,7 @@ def layout : (k : Kind) → (b : Binding v bytes p c t md k) → Layout p c t md
   | .boolean, b => b.layout
   | .bounded, b => b.layout
   | .guarantees, b => b.layout
+  | .constants, b => b.layout
 
 /-- A successful result retains all obligations needed to interpret its scope. -/
 structure Checked (version : Upstream) (raw : ByteArray) (program : V1.Sierra) (code : V1.Casm)
@@ -194,6 +209,7 @@ theorem distinct (b : Checked v bytes p c t md) (x y : b.kind.Input)
       · contradiction
       · exact congrArg some (h.distinct _ _ eq)
     | guarantees => exact distinctCalls x y eq
+    | constants => cases x; cases y; rfl
 
 /-- No ill-typed alternative. All Sierra contexts and every admitted returning
 machine image agree with the source. Every source result is realizable. -/
@@ -223,7 +239,7 @@ theorem Kind.specification_iff (k : Kind) (i : k.Input) (vs : List Sierra.Value)
     (k.specification v).possible bytes i vs ↔ vs = k.expected v i := by
   cases k with
   | field => exact FieldTranslation.possible_iff (bytes := bytes) i vs
-  | boolean | bounded | guarantees => exact Iff.rfl
+  | boolean | bounded | guarantees | constants => exact Iff.rfl
 
 /-- Every returning image has the complete independent answer. -/
 theorem exact_return (b : Checked v bytes p c t md) (i : b.kind.Input) (vs : List Sierra.Value) :
@@ -283,6 +299,7 @@ private def build (version : Upstream) (raw : ByteArray) (program : V1.Sierra) (
   | .boolean => FiniteTranslation.validate FiniteTranslation.boolean version raw program code receipt metadata pin
   | .bounded => FiniteTranslation.validate FiniteTranslation.bounded version raw program code receipt metadata pin
   | .guarantees => GuaranteeProof.validate version raw program code receipt metadata pin
+  | .constants => Constants.validate version raw program code receipt metadata pin
 
 /-- Bind the proof to the solver output on the original Sierra, metadata and cost files. -/
 structure Receipt (version : Upstream) (raw : ByteArray) (program : V1.Sierra) (code : V1.Casm)

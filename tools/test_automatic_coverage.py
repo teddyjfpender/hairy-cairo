@@ -40,6 +40,18 @@ class TestAutomaticCoverage(TestCase):
             with self.subTest(status=status), self.assertRaisesRegex(ValueError, "backend proof"):
                 self.check(loop_sum=dict(status=status))
 
+    def test_complete_constant_pair(self):
+        rows = [[9, "felt252_const", "hc-math/literal/v1"], [8, "bytes31_const", "hc-math/literal/v1"],
+                [7, "struct_construct", "hc-math/struct/v1"], [6, "store_temp", "hc-math/store/v1"], None]
+        coverage.check_constant_operations(dict(rows=rows, every_invocation=True))
+        for i in range(4):
+            changed = rows.copy()
+            changed[i] = rows[i][:2] + [None]
+            with self.assertRaisesRegex(ValueError, "operation coverage"):
+                coverage.check_constant_operations(dict(rows=changed, every_invocation=True))
+        with self.assertRaisesRegex(ValueError, "operation coverage"):
+            coverage.check_constant_operations(dict(rows=rows, every_invocation=False))
+
     def test_specializations_cannot_trade_coverage(self):
         # The generic ID and all summary counts stay the same.
         first = [81, "bounded_int_guarantee_verify", "hc-math/bounded/v1"]
@@ -122,7 +134,7 @@ class TestAutomaticCoverage(TestCase):
                     dict(scopes, external_system=1)]:
             with self.subTest(scopes=bad), self.assertRaisesRegex(ValueError, "proof scopes"):
                 coverage.check_source_scopes(case, bad)
-        for other in ["boolean_ops", "bounded_nonzero", "felt_arith", "unknown"]:
+        for other in ["boolean_ops", "bounded_nonzero", "felt_arith", "legacy_constants", "unknown"]:
             with self.subTest(case=other), self.assertRaisesRegex(ValueError, "proof scopes"):
                 coverage.check_source_scopes(other, scopes)
 
@@ -133,6 +145,7 @@ class TestAutomaticCoverage(TestCase):
         native.update(lir="b" * 64, lir_certificate="c" * 64)
         for case, name, replays, refused in (("boolean_ops", "boolean", 5, 123),
                                              ("bounded_nonzero", "bounded", 43, 286),
+                                             ("legacy_constants", "constants", 1, 20),
                                              ("bounded_guarantees", "guarantees", 20, 460)):
             report = dict(format=f"hc-test/source-{name}/v1", upstream="cairo-lang-2.19.6",
                           production=False, replays=replays, refused=refused, sha256=hashes)
