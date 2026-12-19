@@ -1,4 +1,5 @@
 import HairyCairoChecker.Math.Jump
+import HairyCairoChecker.Math.Tracking
 import HairyCairoChecker.Math.Align
 import HairyCairoChecker.Math.Cast
 import HairyCairoChecker.Math.WordWitness
@@ -35,6 +36,10 @@ inductive Evidence (program : V1.Sierra) (decl : V1.Decl) (context : ImplCtx) : 
   /-- Signed relocation, actual jump words and exact instruction execution. -/
   | jump (pos : Jump.Edge) (h : Jump.Evidence program decl context pos) :
       Evidence program decl context HairyCairoSpec.Math.Jump.version
+  /-- Zero instruction width and the exact known or revoked AP marker. -/
+  | tracking (op : HairyCairoSpec.Math.Tracking.Op) (s : Site)
+      (located : Tracking.Located program s op) (h : Tracking.Evidence program decl context op) :
+      Evidence program decl context HairyCairoSpec.Math.Tracking.version
   /-- Checked local AP adjustment and exact empty result. -/
   | align (h : Align.Evidence program decl context) : Evidence program decl context Align.version
   /-- Integers and field operations, including signed immediate operands. -/
@@ -302,12 +307,20 @@ private def jump (p : V1.Sierra) (d : V1.Decl) (ctx : ImplCtx) (position : Optio
   let pos ← position
   if h : Jump.Located d ctx pos then some ⟨_,.jump pos (Jump.complete p h)⟩ else none
 
+private def tracking (p : V1.Sierra) (d : V1.Decl) (ctx : ImplCtx) (site : Option Site)
+    (op : HairyCairoSpec.Math.Tracking.Op) : Option {v // Evidence p d ctx v} := do
+  let s ← site
+  if h : Tracking.Admitted d ctx op ∧ Tracking.Located p s op then
+    some ⟨_, .tracking op s h.2 (Tracking.complete p h.1)⟩
+  else none
+
 /-- Select by exact declaration and statement context, with no default
 rule for unknown specializations or an alias of a supported builder. -/
 def classify (p : V1.Sierra) (d : V1.Decl) (ctx : ImplCtx)
-    (position : Option Jump.Edge := none) :
+    (position : Option Jump.Edge := none) (site : Option Site := none) :
     Option {v // Evidence p d ctx v} :=
   if d.generic = "jump" then jump p d ctx position else
+  if let some op := Tracking.ofName d.generic then tracking p d ctx site op else
   if h : Align.Admitted d ctx then some ⟨_, .align (Align.complete p h)⟩ else
   product p d ctx <|> store p d ctx <|> structural p d ctx <|> enumeration p d ctx <|>
     integer p d ctx <|> literal p d ctx <|> boolean p d ctx <|> rawWord p d ctx <|>
@@ -330,7 +343,8 @@ private def atIndex (p : V1.Sierra) (c : V1.Casm) (t : Cert) (m : Meta) (i : Nat
     match p.libfuncs.lookup lf with
     | none => .invalid
     | some d => .invoked lf d.generic
-        ((classify p d (implCtx m c t i) (Jump.edge p t i args brs)).map Subtype.val)
+        ((classify p d (implCtx m c t i) (Jump.edge p t i args brs)
+          (some ⟨c, t, i, args, brs⟩)).map Subtype.val)
   | none => .invalid
 
 /-- Report exactly one row per statement, including those not reached on a sample trace. -/
@@ -383,6 +397,25 @@ theorem jump_at {lf : Nat} {args : List Nat} {brs : List SBranch} {rules : Strin
   next ok =>
     cases found
     exact ⟨rfl, pos, Jump.complete p ok, Jump.displacement_eq edge⟩
+
+/-- Tracking evidence recovers the actual zero-width fallthrough and AP
+marker at this statement, even if other statements share its PC. -/
+theorem tracking_at {lf : Nat} {args : List Nat} {brs : List SBranch} {rules : String}
+    {op : HairyCairoSpec.Math.Tracking.Op}
+    (inv : p.stmts[i]? = some (.invoke lf args brs)) (decl : p.libfuncs.lookup lf = some d)
+    (name : d.generic = op.name)
+    (h : (rows p c t m)[i]? = some (.invoked lf d.generic (some rules))) :
+    rules = HairyCairoSpec.Math.Tracking.version ∧
+    Tracking.Evidence p d (implCtx m c t i) op ∧ Tracking.Located p ⟨c, t, i, args, brs⟩ op := by
+  have hi := Array.getElem?_eq_some_iff.mp inv |>.choose
+  have notJump : d.generic ≠ "jump" := by rw [name]; cases op <;> decide
+  rw [row_at hi] at h
+  simp only [atIndex, inv, decl, Option.some.injEq, Row.invoked.injEq, true_and, classify,
+    notJump, (Tracking.identify _ op).mpr name, tracking, Option.bind_eq_bind, Option.bind_some, ↓reduceIte] at h
+  split at h <;> try contradiction
+  next ok =>
+    cases h
+    exact ⟨rfl, Tracking.complete p ok.1, ok.2⟩
 
 /-- A missing instance cannot be hidden by treating an invocation as a return. -/
 theorem returned {lf args brs} (inv : p.stmts[i]? = some (.invoke lf args brs)) :

@@ -32,6 +32,7 @@ import HairyCairoChecker.Math.Coverage
 import HairyCairoChecker.Math.Integer
 import HairyCairoChecker.Math.Literal
 import HairyCairoChecker.Math.Movement
+import HairyCairoChecker.Math.Site
 import HairyCairoChecker.Math.Store
 import HairyCairoChecker.Math.StoreResult
 import HairyCairoChecker.Math.Struct
@@ -42,4 +43,5 @@ import HairyCairoChecker.Math.Enumeration
 import HairyCairoChecker.Math.Jump
 import HairyCairoChecker.Math.Cast
 import HairyCairoChecker.Math.WordWitness
+import HairyCairoChecker.Math.Tracking
 import HairyCairoChecker.Opt.Concrete

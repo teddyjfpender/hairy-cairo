@@ -17,7 +17,8 @@
     "hc-math/cast/v1": 2,
     "hc-math/align/v1": 1,
     "hc-math/jump/v1": 1,
-    "hc-math/word-witness/v1": 1
+    "hc-math/word-witness/v1": 1,
+    "hc-math/ap-tracking/v1": 3
   },
   "unit": "distinct generic Sierra IDs with a proved standalone specialization",
   "scope": "standalone operation proofs on admitted declarations only, no whole-program verdict",
@@ -109,6 +110,7 @@
     "upcast": "Whole-interval inclusion among nominal machine integers, BoundedInt, bytes31 and felt252",
     "unwrap_non_zero": "A nonempty NonZero of the same scalar types or nominal core::integer::u256"
   },
+  "ap_tracking_specialization": "Zero-step empty fallthrough with an unknown AP marker only for revocation. Reference liveness is separate.",
   "jump_specialization": "Exact signed relative edge to a certified statement outside the jump instruction",
   "struct_specializations": {
     "struct_construct": "Ordinary flat member domains, exact ordered IDs and cell widths",
@@ -128,9 +130,9 @@
     "pinned": 288,
     "local_families": 285,
     "whole_program_calls": 3,
-    "exact_sierra_and_conditional_casm": 128,
-    "also_constructive_local_execution": 128,
-    "without_this_mathematical_bridge": 160
+    "exact_sierra_and_conditional_casm": 131,
+    "also_constructive_local_execution": 131,
+    "without_this_mathematical_bridge": 157
   },
   "disjoint_groups": {
     "bridge_and_local_witness": [
@@ -150,8 +152,10 @@
       "class_hash_const",
       "const_as_immediate",
       "contract_address_const",
+      "disable_ap_tracking",
       "drop",
       "dup",
+      "enable_ap_tracking",
       "enum_init",
       "enum_match",
       "enum_match_v2",
@@ -206,6 +210,7 @@
       "i8_wide_mul",
       "jump",
       "rename",
+      "revoke_ap_tracking",
       "store_temp",
       "struct_construct",
       "struct_deconstruct",
@@ -301,7 +306,6 @@
       "coupon_buy",
       "coupon_refund",
       "deploy_syscall",
-      "disable_ap_tracking",
       "downcast",
       "ec_neg",
       "ec_neg_nz",
@@ -315,7 +319,6 @@
       "ec_state_init",
       "ec_state_try_finalize_nz",
       "emit_event_syscall",
-      "enable_ap_tracking",
       "enum_boxed_match",
       "enum_from_bounded_int",
       "enum_snapshot_match",
@@ -368,7 +371,6 @@
       "qm31_unpack",
       "redeposit_gas",
       "replace_class_syscall",
-      "revoke_ap_tracking",
       "secp256k1_add_syscall",
       "secp256k1_get_point_from_x_syscall",
       "secp256k1_get_xy_syscall",

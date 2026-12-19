@@ -2,7 +2,7 @@
 
 The [coverage report](mathematical-operations-coverage.json) records the
 versioned rules, witnesses and remaining gaps for the pinned
-[Cairo 2.22.0 catalog](../../libfuncs/index.json). **128 of the 288 generic Sierra IDs**
+[Cairo 2.22.0 catalog](../../libfuncs/index.json). **131 of the 288 generic Sierra IDs**
 have at least one specialization with an exact Sierra result or result
 family, conditional CASM soundness and a constructive execution proof for
 the standalone CASM fragment. Each ID appears once across the four
@@ -10,14 +10,14 @@ disjoint groups below.
 
 | Evidence in this version | IDs |
 | --- | ---: |
-| Exact result or family, conditional CASM soundness and a standalone VM witness | 128 |
+| Exact result or family, conditional CASM soundness and a standalone VM witness | 131 |
 | Exact result or family and conditional CASM soundness, VM existence open | 0 |
-| Local families without this mathematical bridge | 157 |
+| Local families without this mathematical bridge | 154 |
 | Whole-program calls outside this operation model | 3 |
 
 An ID counts once even when several widths use one implementation.
 Coverage of one declaration leaves other specializations open. The
-160 IDs outside these rules can have other proofs, including existing
+157 IDs outside these rules can have other proofs, including existing
 CASM refinement theorems. The catalog determines the denominator only.
 The version and counts above apply to the pinned 2.22.0 catalog. A corpus
 case from a different release does not establish coverage of that release.
@@ -68,8 +68,8 @@ invocations and the declarations they reference before changing these pins.
 
 | Profile | Reference invocations covered across 100 programs | Native invocations covered across five paired programs |
 | --- | ---: | ---: |
-| 2.19.6 | 16,053 of 25,086 | 87 of 96 |
-| 2.22.0 | 15,973 of 24,915 | 87 of 96 |
+| 2.19.6 | 16,383 of 25,086 | 87 of 96 |
+| 2.22.0 | 16,303 of 24,915 | 87 of 96 |
 
 An invocation counts once per static Sierra statement. Returns are
 excluded. The denominator includes control flow, storage operations and
@@ -82,6 +82,25 @@ every invocation. Its two literals, product construction and stack store
 all qualify. A separate [source proof](18-independent-assurance.md#constant-pair)
 checks the actual layout and full tuple through RET. The semantics of
 the external declarations are fixed by the verifier for this file.
+
+## AP tracking controls
+
+[The model](../../spec/HairyCairoSpec/Math/Tracking.lean) separates the
+machine allocation pointer from the change reported to the compiler.
+Enabling and disabling report a known zero change. Revoking reports an
+unknown change. All three operations consume and produce empty tuples.
+
+[The local theorem](../../spec/HairyCairoSpec/Refine/MathTracking.lean)
+constructs a zero-step run and proves that every admitted exit preserves
+PC, AP and FP. The [checker](../../checker/HairyCairoChecker/Math/Tracking.lean)
+also checks the exact Sierra and certificate rows, including the sole
+fallthrough, its successor PC, output references, AP marker, alignment
+and hints. Matching by PC alone would conflate adjacent zero-width rows.
+
+[Controls](../../tools/check_tracking_math.lean) cover 295 disables, 34
+enables and one revocation on each reference release. Tracking the
+liveness of saved references across these operations remains a
+whole-program obligation.
 
 ## Branch alignment
 
@@ -679,6 +698,7 @@ make lean
 (cd checker && lake env lean -DwarningAsError=true --run ../tools/check_jump_math.lean)
 (cd checker && lake env lean -DwarningAsError=true --run ../tools/check_cast_math.lean)
 (cd checker && lake env lean -DwarningAsError=true --run ../tools/check_word_witness.lean)
+(cd checker && lake env lean -DwarningAsError=true --run ../tools/check_tracking_math.lean)
 (cd checker && lake env lean -DwarningAsError=true --run ../tools/check_operation_coverage.lean)
 (cd checker && lake env lean -DwarningAsError=true --run ../tools/check_signed.lean ../conformance/corpus)
 (cd checker && lake env lean -DwarningAsError=true --run ../tools/check_math.lean)
@@ -727,7 +747,7 @@ require review together.
 [The mutation controls](../../tools/check_math_mutations.py) use Lean's
 dependency parser to require only the default prelude in the math layer.
 An injected Sierra import must fail that comparison. The controls compile
-the unmodified files and submit 324 changes to Lean over standard
+the unmodified files and submit 343 changes to Lean over standard
 input and require a failed proof at each named obligation. These include
 a relaxed carry threshold, division by zero, a nonunique residue, reversed
 equality branches, a widened range-check bound, an incorrect VM witness,

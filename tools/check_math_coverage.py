@@ -24,7 +24,9 @@ RULES = {"hc-math/uint/v1": ("u", 44), "hc-math/sint/v1": ("i", 34),
          "hc-math/enum/v1": ("enum_", 3), "hc-math/cast/v1": ("", 2),
          "hc-math/align/v1": ("branch_align", 1),
          "hc-math/jump/v1": ("jump", 1),
-         "hc-math/word-witness/v1": ("u128_to_u32_guarantees", 1)}
+         "hc-math/word-witness/v1": ("u128_to_u32_guarantees", 1),
+         "hc-math/ap-tracking/v1": ("", 3)}
+TRACKING = {"enable_ap_tracking", "disable_ap_tracking", "revoke_ap_tracking"}
 CASTS = {
     "upcast": "Whole-interval inclusion among nominal machine integers, BoundedInt, bytes31 and felt252",
     "unwrap_non_zero": "A nonempty NonZero of the same scalar types or nominal core::integer::u256",
@@ -110,6 +112,8 @@ def report(catalog, lean):
             raise ValueError("struct specialization inventory changed")
         if rules == "hc-math/word-witness/v1" and rows != {SETTLED["producer"]}:
             raise ValueError("raw word producer changed")
+        if rules == "hc-math/ap-tracking/v1" and rows != TRACKING:
+            raise ValueError("AP tracking inventory changed")
         if rules == "hc-math/jump/v1" and rows != {"jump"}:
             raise ValueError("jump inventory changed")
         if rules == "hc-math/align/v1" and rows != {"branch_align"}:
@@ -163,6 +167,7 @@ def report(catalog, lean):
         "enum_specializations": ENUMS,
         "raw_word_specialization": "Modular four-cell family only. Canonical limbs require all four verifier obligations.",
         "cast_specializations": CASTS,
+        "ap_tracking_specialization": "Zero-step empty fallthrough with an unknown AP marker only for revocation. Reference liveness is separate.",
         "jump_specialization": "Exact signed relative edge to a certified statement outside the jump instruction",
         "struct_specializations": STRUCTS,
         "store_specialization": "store_temp<T> for the checked ordinary domain and physical PanicResult<(felt252,)> with opaque error pointers",
@@ -192,6 +197,7 @@ def check_snapshot(data, snapshot):
 def negative_controls(catalog, lean, snapshot):
     # Retain cardinalities wherever possible so a count-only check cannot pass.
     for kind in ("raw_alias", "raw_version", "raw_lost",
+                 "tracking_alias", "tracking_lost", "tracking_stale", "tracking_duplicate",
                  "cast_alias", "cast_lost", "cast_stale", "cast_duplicate",
                  "jump_alias", "jump_version", "jump_lost",
                  "align_alias", "align_lost", "align_version",
@@ -214,13 +220,23 @@ def negative_controls(catalog, lean, snapshot):
         altered = deepcopy(lean)
         index = deepcopy(catalog)
         (unsigned, signed, field, literal, boolean, bounded, arithmetic,
-         movement, store, struct, scalar, enum, cast, align, jump, raw) = altered["groups"]
+         movement, store, struct, scalar, enum, cast, align, jump, raw, tracking) = altered["groups"]
         if kind == "raw_alias":
             raw["inventory"] = raw["witnesses"] = ["u128_to_u32_guarantees_extra"]
         elif kind == "raw_lost":
             raw["witnesses"] = []
         elif kind == "raw_version":
             raw["rules"] = "hc-math/word-witness/v0"
+        elif kind == "tracking_alias":
+            for key in ("inventory", "witnesses"):
+                tracking[key][0] = "resume_ap_tracking"
+        elif kind == "tracking_lost":
+            tracking["witnesses"].remove("revoke_ap_tracking")
+        elif kind == "tracking_stale":
+            tracking["rules"] = "hc-math/ap-tracking/v0"
+        elif kind == "tracking_duplicate":
+            for key in ("inventory", "witnesses"):
+                tracking[key][0] = tracking[key][1]
         elif kind == "cast_alias":
             for key in ("inventory", "witnesses"):
                 cast[key][cast[key].index("upcast")] = "downcast"

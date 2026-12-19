@@ -1,4 +1,5 @@
 import HairyCairoChecker.Math.Jump
+import HairyCairoChecker.Math.Tracking
 import HairyCairoChecker.Math.Align
 import HairyCairoChecker.Math.BoundedArithmetic
 import HairyCairoChecker.Math.Movement
@@ -1244,6 +1245,43 @@ private def group := Lean.Json.mkObj [
 
 end JumpRows
 
+namespace TrackingRows
+
+open HairyCairoChecker.Math
+open HairyCairoSpec.Math.Tracking (Op)
+
+private def exampleSite (op : Op) : Site :=
+  let st : V1.CStmt := ⟨0, (Tracking.impl op).certName, 0, [⟨op.change, []⟩], []⟩
+  ⟨⟨none, #[0], []⟩, ⟨.cairo222, true, 1, [], [], #[st, ⟨0, "return", 0, [], []⟩]⟩,
+    0, [], [⟨none, []⟩]⟩
+
+private def exampleProgram (op : Op) : V1.Sierra :=
+  { types := [], libfuncs := [(1, ⟨op.name, []⟩)], funcs := [], sizes := [],
+    stmts := #[.invoke 1 [] [⟨none, []⟩], .ret []] }
+
+private def Proved (op : Op) : Prop :=
+  Tracking.Located (exampleProgram op) (exampleSite op) op ∧
+  (∃ ctx, Tracking.Admitted ⟨op.name, []⟩ ctx op) ∧
+  ∀ p d ctx, Tracking.Admitted d ctx op → Tracking.Evidence p d ctx op
+
+private def evidence (op : Op) : {k // Proved k} :=
+  ⟨op, by cases op <;> decide,
+    ⟨{align := 0, outs := [[]], code := fun _ => []}, rfl, rfl, rfl, rfl⟩,
+    fun p _ _ => Tracking.complete p⟩
+
+private def names := ["enable_ap_tracking", "disable_ap_tracking", "revoke_ap_tracking"]
+private def proved := [Op.enable, .disable, .revoke].map fun k => (evidence k).val.name
+
+#guard HairyCairoSpec.Math.Tracking.version == "hc-math/ap-tracking/v1"
+#guard proved == names
+
+private def group := Lean.Json.mkObj [
+  ("rules", Lean.toJson HairyCairoSpec.Math.Tracking.version),
+  ("inventory", Lean.toJson names),
+  ("witnesses", Lean.toJson proved)]
+
+end TrackingRows
+
 private def exportInventory : IO Unit := do
   let data ← IO.ofExcept (Lean.Json.parse (← IO.FS.readFile "../libfuncs/index.json"))
   let ids ← IO.ofExcept (data.getObjValAs? (List String) "ids")
@@ -1262,7 +1300,7 @@ private def exportInventory : IO Unit := do
       ScalarConstantRows.group, EnumerationRows.group, CastRows.group, Lean.Json.mkObj [
         ("rules", Lean.toJson HairyCairoSpec.Math.Align.version),
         ("inventory", Lean.toJson ["branch_align"]),
-        ("witnesses", Lean.toJson [alignRow.val])], JumpRows.group, WordWitnessRows.group]),
+        ("witnesses", Lean.toJson [alignRow.val])], JumpRows.group, WordWitnessRows.group, TrackingRows.group]),
     ("single_cell", MovementRows.group),
     ("settled", BoundedRows.combined),
     ("families", Lean.toJson (V1.families.map Prod.fst)),

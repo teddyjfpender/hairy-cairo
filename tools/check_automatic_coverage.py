@@ -39,8 +39,8 @@ MANIFESTS = {
 # Hash the classification at each pinned statement. A proof on one
 # specialization must never make up for a lost proof on another.
 REFERENCE_OPERATIONS = {
-    "2.19.6": "6cbbb689ae6c22bfe4777a091df20e12e8062b34f723bcf44210f619f04e8228",
-    "2.22.0": "6b764247a4585fa9cce66190bba6ac9bdb67da1985151e4db23a8970e7a0f286",
+    "2.19.6": "a19c3c53563b07b33b9faf5ffbd0a83ef963ea0bf2a568baae7f9281696a193c",
+    "2.22.0": "e3ab448e02829e3d15d54cd08c3fc677e027eda581bd086e33156c392c7d4a38",
 }
 # Native IDs, order and declarations can differ from the reference. Bind
 # assignments to each reviewed native Sierra image under its release.

@@ -47,6 +47,10 @@ STRUCTURAL_CHECK = CHECK.with_name("Structural.lean")
 CAST = MATH.with_name("Cast.lean")
 CAST_BRIDGE = BRIDGE.with_name("MathCast.lean")
 CAST_CHECK = CHECK.with_name("Cast.lean")
+TRACKING = MATH.with_name("Tracking.lean")
+TRACKING_BRIDGE = BRIDGE.with_name("MathTracking.lean")
+TRACKING_CHECK = CHECK.with_name("Tracking.lean")
+SITE = CHECK.with_name("Site.lean")
 JUMP = MATH.with_name("Jump.lean")
 JUMP_BRIDGE = BRIDGE.with_name("MathJump.lean")
 JUMP_CHECK = CHECK.with_name("Jump.lean")
@@ -69,6 +73,27 @@ PROOFS = LOCAL.parent / "Libfuncs"
 
 # Each row names the obligation whose proof must fail, and the single edit.
 MUTATIONS = [
+    (TRACKING, "reported", "| .revoke => none", "| .revoke => some 0"),
+    (TRACKING, "reported", "| .disable => some 0", "| .disable => some 1"),
+    (TRACKING, "exited", "(pc, ap, fp, 0)", "(pc+1, ap, fp, 0)"),
+    (TRACKING, "exited", "(pc, ap, fp, 0)", "(pc, ap+1, fp, 0)"),
+    (TRACKING, "exited", "(pc, ap, fp, 0)", "(pc, ap, fp, 1)"),
+    (TRACKING_BRIDGE, "exact_result", "Answer := ⟨0, []⟩", "Answer := ⟨1, []⟩"),
+    (TRACKING_BRIDGE, "exited", ".fallthrough, 0, 0, []", ".fallthrough, 1, 0, []"),
+    (TRACKING_BRIDGE, "exited", ".fallthrough, 0, 0, []", ".fallthrough, 0, 1, []"),
+    (TRACKING_BRIDGE, "progress", "s.pc fragment.size) 0 s s", "s.pc fragment.size) 1 s s"),
+    (TRACKING_CHECK, "identify", "then some .enable", "then some .disable"),
+    (TRACKING_CHECK, "complete", "| .revoke => .revokeAp", "| .revoke => .passthrough"),
+    (TRACKING_CHECK, "check_iff", "rules = version ∧ Admitted d ctx op ∧ xs = [] ∧ a = answer",
+     "rules = version ∧ Admitted d ctx op ∧ xs = [] ∧ True"),
+    (TRACKING_CHECK, "check_iff", "s.fp ∧ ap = op.change)", "s.fp ∧ ap = some 0)"),
+    (TRACKING_CHECK, "required", "0 0 op.change []", "0 1 op.change []"),
+    (TRACKING_CHECK, "required", "0 0 op.change []", "0 0 (some 0) []"),
+    (SITE, "Site.empty", "s.args.length = inputs", "True"),
+    (SITE, "Site.empty", "[(none, outs.length)]", "[(some 1, outs.length)]"),
+    (SITE, "Site.statement", "some (impl.certName, 0, [])", 'some ("uncertified", 0, [])'),
+    (SITE, "Site.statement", "(st.impl, st.align, st.hints)", "(st.impl, st.align, ([] : List (Nat × String)))"),
+
     (AUTOMATIC, "nonpositive_roundtrip", "if x.val = 0 then 0 else (x.val : Int) - PRIME",
      "if x.val = 0 then -1 else (x.val : Int) - PRIME"),
     (AUTOMATIC, "nonpositive_roundtrip", "else (x.val : Int) - PRIME", "else (x.val : Int) - PRIME + 1"),
@@ -479,7 +504,7 @@ def main():
     files = {path: (ROOT / path).read_text() for path in dict.fromkeys(m[0] for m in MUTATIONS)}
     # Lean parses the imports. The empty module has only the default prelude.
     prelude = dependencies("")
-    for path in (MATH, SIGNED, FIELD, BOOLEAN, BOUNDED, ARITH, MOVEMENT, STORE, STRUCT, STRUCTURAL, SCALAR, PAIR, ENUM, ALIGN, JUMP, WORD):
+    for path in (MATH, SIGNED, FIELD, BOOLEAN, BOUNDED, ARITH, MOVEMENT, STORE, STRUCT, STRUCTURAL, SCALAR, PAIR, ENUM, ALIGN, JUMP, WORD, TRACKING):
         if not prelude or dependencies(files[path]) != prelude:
             raise ValueError(f"{path} gained a dependency, review its independence")
     cast_imports = "import HairyCairoSpec.Math.ScalarConstant\nimport HairyCairoSpec.Math.PairConstant\n"
@@ -490,7 +515,7 @@ def main():
                            (STORE, STORE_BRIDGE), (STRUCT, STRUCT_BRIDGE), (STRUCTURAL, STRUCTURAL_BRIDGE),
                            (SCALAR, SCALAR_BRIDGE), (PAIR, PAIR_BRIDGE), (CAST, CAST_BRIDGE),
                            (ENUM, ENUM_BRIDGE), (ALIGN, ALIGN_BRIDGE),
-                           (JUMP, JUMP_BRIDGE), (WORD, WORD_BRIDGE)):
+                           (JUMP, JUMP_BRIDGE), (WORD, WORD_BRIDGE), (TRACKING, TRACKING_BRIDGE)):
         files[source] = include_bridge(files[source], files[bridge], "Math." + source.stem)
     if dependencies("import HairyCairoSpec.Sierra.Libfuncs.Uint\n" + files[MATH]) == prelude:
         raise ValueError("dependency check missed an injected primitive relation")
