@@ -86,13 +86,42 @@ every covered batch. The initial state starts after issuance. The addresses
 are checked against a separate calculation from the OZ storage declarations.
 No general injectivity of a hash function is assumed.
 
+### From a batch to its storage paths
+
+[Footprint](../../spec/HairyCairoSpec/Host/Footprint.lean) derives a finite
+set of paths from every lowered action. It handles arbitrary numbers of
+holders, spenders, token instances and calls. The caller supplies a
+contract-indexed address resolver, an exclusive address bound and any
+additional paths to protect. The checker rejects shared low or high cells,
+out-of-bounds addresses and noncanonical 128-bit limbs. The current
+pairwise check is quadratic in the number of distinct paths.
+
+For every accepted batch, `sound` proves the entire projected receipt,
+equality of every physical cell outside the footprint and restoration of
+the full prior state on failure. `issued` covers any initial holder and
+amount, including an empty batch. `authorized` derives the footprint
+of an ordered wallet call list, under the existing wallet model.
+
+`extend` proves that a larger observing ledger with the same resolver
+and coverage of the batch gives exactly the same physical execution.
+`widerSupply` preserves supply in that larger ledger, assuming it is
+valid and separated. Unmentioned holders can have nonzero balances.
+Checking a batch alone cannot rule out an address shared with an
+unlisted path. Protect other paths explicitly or prove separation for
+the larger layout. Deriving the resolver from arbitrary Cairo code and
+verifying its relation to live contract storage remain open.
+
+### Paired OpenZeppelin replay
+
 The [storage replay](../../tools/check_token_storage.py) covers all 19
 selectors of the OZ 4.0.1 preset at least once, across two instances, 47
 calls, nine panics and 236 ordered host operations. It tests ownership,
 metadata, cross-limb carry and borrow, self payment, infinite approval
 and an approval emitted before a later balance failure. Only an
 unauthorized upgrade is included. The [Lean oracle](../../tools/check_token_storage.lean)
-checks every return or panic payload and every read, write, event and
+runs the footprint check for resolved token actions. Direct transfers and
+approvals to address zero fail before storage access and are checked
+separately. The oracle checks every return or panic payload and every read, write, event and
 execution-info request. Each effect is changed once and removed once,
 and each return is changed. The Python reader checks the local syscall
 charges and overall gas identity. The paired VM compares the full counters.
