@@ -66,6 +66,7 @@ fn main(x: felt252, y: felt252) -> felt252 { square(x) + square(y) }""",
     "sn_addresses": ADDRESSES,
     "gas_balance": (ROOT / "conformance/corpus/gas_balance/program.cairo").read_text(),
     "linear_pair": "fn main(x: ((u64,u64),u64)) -> (u64,(u64,u64)) { let (a,b) = x; (b,a) }",
+    "swap_pair": "fn main(x: (u64,u64)) -> (u64,u64) { let (a,b) = x; (b,a) }",
     "dup_one": "fn main(x: u64) -> (u64,u64) { (x,x) }",
     "dup_pair": "fn main(x: (u64,u64)) -> ((u64,u64),(u64,u64)) { (x,x) }",
     "drop_one": "fn main(x: u64) -> felt252 { 0 }",
@@ -290,6 +291,28 @@ def exercise(hs, checker, rust, work):
     unused["long_id"] = {"generic_id": "Unknown", "generic_args": []}
     tokens["type_declarations"].append(unused)
     mutate("linear_pair", tokens, properties + "Unknown at " + str(unused["id"]["id"]))
+    unused["long_id"]["generic_id"] = "Const"
+    unused["declared_type_info"] = dict(storable=False, droppable=False, duplicatable=False, zero_sized=False)
+    mutate("linear_pair", tokens, properties + "Const at " + str(unused["id"]["id"]))
+
+    # Shared implementations do not give declarations interchangeable signatures.
+    # In each case the unchanged complete backend actually accepts the new name.
+    for name, original, other in [("drop_one", "drop", "coupon_refund"),
+                                  ("swap_pair", "struct_deconstruct", "ec_point_unwrap")]:
+        data = json.loads(paths(name)[0].read_bytes())
+        first = data["libfunc_declarations"][0]["long_id"]
+        ensure(first["generic_id"] == original, "shared implementation control changed")
+        first["generic_id"] = other
+        mutate(name, data, "statement 0: no typing rule for " + other)
+    # Ordinary deconstruction consumes a product of linear tokens. A snapshot
+    # needs different input and output types, even with identical cell counts.
+    pointers = json.loads(linear_program.read_bytes())
+    for row in pointers["type_declarations"]:
+        if row["long_id"]["generic_id"] == "GasBuiltin":
+            row["long_id"]["generic_id"] = "RangeCheck"
+    check("typed", (write_json(work / "pointers.json", pointers), casm, proof))
+    pointers["libfunc_declarations"][0]["long_id"]["generic_id"] = "struct_snapshot_deconstruct"
+    mutate("linear_pair", pointers, "statement 0: no typing rule for struct_snapshot_deconstruct")
 
     # A counter is still linear inside a product, regardless of the declared
     # dup/drop flags. None of these mutations changes cell counts or bytecode.
@@ -541,7 +564,8 @@ def exercise(hs, checker, rust, work):
             changed["bytecode"][1] = "042"
         bad = write_json(work / "partition.casm.json", changed)
         check("run", (s, bad, cert), work / "run.json", refusal="OBL-AUTO-CASM")
-    print(f"{len(PROGRAMS) - 1} typed native fixtures passed. Same-size and nominal type errors, unsupported "
+    print(f"{len(PROGRAMS) - 1} typed native fixtures passed. Incorrect permissions, shared builder aliases, "
+          "same-size and nominal type errors, unsupported "
           "types, out-of-range integers, zero field divisors, malformed integer and sum encodings, "
           "partial coverage, 6 bad CASM layouts and "
           "14 invalid VM witnesses were rejected.")

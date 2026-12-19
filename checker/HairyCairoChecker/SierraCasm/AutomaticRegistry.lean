@@ -146,28 +146,6 @@ private def constTarget (p : Sierra) : Nat → Nat → Option Nat
 private def unrestricted (t : Ty) : Bool :=
   !t.cells.contains .rc && !t.cells.contains .gas
 
-/-- Infer storage, drop, copy and size from the semantic domain alone.
-Linear tokens stay linear inside aggregates. Const is a type-level value. -/
-def properties (p : Sierra) (n : Nat) : Option (List Bool) := do
-  let d ← p.types.lookup n
-  if d.generic == "Const" then return [false,false,false,false]
-  let t ← domain p n
-  return [true, unrestricted t, unrestricted t, t.cells.isEmpty]
-
-/-- Null type info allows inference, never an exemption from inference. -/
-def propertiesMatch (p : Sierra) (n : Nat) : Bool :=
-  (properties p n).any fun flags => (p.declared.lookup n).all (· == flags)
-
-private def gasSignature (p : Sierra) (d : Decl) : Bool :=
-  d.args.isEmpty && ["GasBuiltin", "u128"].all fun ty =>
-    p.types.any fun (id, t) => t.generic == ty && plainType p id ty && p.typeSize id == some 1
-
-private def constType (p : Sierra) (d : Decl) : Option Ty := do
-  guard (d.generic == "const_as_immediate")
-  let t ← domain p (← constTarget p 8 (← unaryId d))
-  guard (unrestricted t)
-  return t
-
 private def canonical : TypedFlow.Cell → Int → Bool
   | .word bits, k => 0 ≤ k && k < 2 ^ bits
   | .signed bits, k => -signedBound bits ≤ k && k < signedBound bits
@@ -179,8 +157,39 @@ private def canonical : TypedFlow.Cell → Int → Bool
   | .field, _ => true
   | .nonzero, k => Felt.ofInt k != 0
 
+private def constant (p : Sierra) (id : Nat) : Option (Ty × List Int) := do
+  let t ← domain p (← constTarget p 8 id)
+  guard (unrestricted t)
+  let ks ← p.constCells 8 id
+  guard (t.cells.length == ks.length && (t.cells.zip ks).all fun (c,k) => canonical c k)
+  return (t, ks)
+
+private def constType (p : Sierra) (d : Decl) (values : List Int) : Option Ty := do
+  guard (d.generic == "const_as_immediate")
+  let (t, raw) ← constant p (← unaryId d)
+  guard (raw == values)
+  return t
+
+/-- Infer storage, drop, copy and size from the semantic domain alone.
+Linear tokens stay linear inside aggregates. Const is a type-level value. -/
+def properties (p : Sierra) (n : Nat) : Option (List Bool) := do
+  let d ← p.types.lookup n
+  if d.generic == "Const" then
+    discard <| constant p n
+    return [false,false,false,false]
+  let t ← domain p n
+  return [true, unrestricted t, unrestricted t, t.cells.isEmpty]
+
+/-- Null type info allows inference, never an exemption from inference. -/
+def propertiesMatch (p : Sierra) (n : Nat) : Bool :=
+  (properties p n).any fun flags => (p.declared.lookup n).all (· == flags)
+
+private def gasSignature (p : Sierra) (d : Decl) : Bool :=
+  d.args.isEmpty && ["GasBuiltin", "u128"].all fun ty =>
+    p.types.any fun (id, t) => t.generic == ty && plainType p id ty && p.typeSize id == some 1
+
 private def immediateType (p : Sierra) (d : Decl) (k : Int) : Option Ty := do
-  if d.generic == "const_as_immediate" then return ← constType p d
+  if d.generic == "const_as_immediate" then return ← constType p d [k]
   guard (d.args.mapM valueArg == some [k])
   if d.generic == "felt252_const" then return scalar .field
   if d.generic == "bytes31_const" then return scalar (.word 248)
@@ -189,12 +198,13 @@ private def immediateType (p : Sierra) (d : Decl) (k : Int) : Option Ty := do
 
 -- A width-dependent rule must match the actual implementation limit
 -- and discharge its own arithmetic side condition before specialization.
-private def widthRule (d : Decl) (limit : Nat) (sem : Nat → Sierra.LibfuncSem)
+private def widthRule (d : Decl) (suffix : String) (limit : Nat) (sem : Nat → Sierra.LibfuncSem)
     (valid : Nat → Prop) [DecidablePred valid]
     (rule : ∀ b, valid b → Rule (fun _ => sem (2 ^ b))) :
     Option (Rule (fun _ => sem limit)) := do
   guard d.args.isEmpty
-  let b ← widths.find? fun n => 2 ^ n == limit
+  let b ← widths.find? fun n => d.generic == s!"u{n}_{suffix}"
+  guard (b < 128 || suffix == "overflowing_sub")
   if h : 2 ^ b = limit ∧ valid b then return h.1 ▸ rule b h.2
   else none
 
@@ -209,8 +219,8 @@ private def zeroRule (d : Decl) : Option (Rule (fun _ => Sierra.felt252IsZero)) 
 
 -- The nominal id of core::bool in both supported profiles. The user-facing
 -- debug name is deliberately ignored, as it is not part of the relation.
-private def booleanId (p : Sierra) (d : Decl) : Option Nat := do
-  guard d.args.isEmpty
+private def booleanId (p : Sierra) (d : Decl) (name : String) : Option Nat := do
+  guard (d.generic == name && d.args.isEmpty)
   let key := [813480306,3301943960,3129481326,2959812592,2420049613,1538456759,1268401617,52989273]
   let (n, _) ← p.types.find? fun (_, t) => t.generic == "Enum" &&
     (t.args.head?.bind (fun a => (a.getObjVal? "UserType").toOption)
@@ -250,12 +260,22 @@ def ruleFor (p : Sierra) (d : Decl) : (op : Impl) → Option (Rule op.sem)
     if safe : op = .div → Felt.ofInt k ≠ 0 then return fieldImmediate op k safe
     else none
   | .feltIsZero => zeroRule d
-  | .boolNot => do return TypedFlow.negate (← booleanId p d)
-  | .boolBinary op => do return TypedFlow.combine (← booleanId p d) op
-  | .rename => do return forward (← domain p (← unaryId d))
-  | .storeTemp => do return forward (← domain p (← unaryId d))
-  | .jump => do guard d.args.isEmpty; return skip
-  | .branchAlign _ => do guard d.args.isEmpty; return skip
+  | .boolNot => do return TypedFlow.negate (← booleanId p d "bool_not_impl")
+  | .boolBinary op => do
+    let tag := match op with | .conj => "and" | .disj => "or" | .xor => "xor"
+    return TypedFlow.combine (← booleanId p d s!"bool_{tag}_impl") op
+  | .rename => do
+    guard (d.generic == "rename")
+    return forward (← domain p (← unaryId d))
+  | .storeTemp => do
+    guard (d.generic == "store_temp")
+    return forward (← domain p (← unaryId d))
+  | .jump => do
+    guard (d.generic == "jump" && d.args.isEmpty)
+    return skip
+  | .branchAlign _ => do
+    guard (d.generic == "branch_align" && d.args.isEmpty)
+    return skip
   | .passthrough => do
     if d.generic == "upcast" then
       let [src, dst] ← d.args.mapM typeArg | none
@@ -280,7 +300,7 @@ def ruleFor (p : Sierra) (d : Decl) : (op : Impl) → Option (Rule op.sem)
     else
       guard d.args.isEmpty
       if d.generic == "disable_ap_tracking" then return noTracking
-      if d.generic == "bool_to_felt252" then return bitToField (← booleanId p d)
+      if d.generic == "bool_to_felt252" then return bitToField (← booleanId p d "bool_to_felt252")
       if let some a := addressKind p d.generic "_to_felt252" then
         return TypedFlow.coerce (.address a) .field fun _ _ => trivial
       if d.generic == "bytes31_to_felt252" then return TypedFlow.coerce (.word 248) .field fun _ _ => trivial
@@ -294,7 +314,9 @@ def ruleFor (p : Sierra) (d : Decl) : (op : Impl) → Option (Rule op.sem)
     let a ← addressKind p d.generic "_try_from_felt252"
     if h : 2^251 = n then return h ▸ checkedAddress a
     else none
-  | .revokeAp => do guard d.args.isEmpty; return noTracking
+  | .revokeAp => do
+    guard (d.generic == "revoke_ap_tracking" && d.args.isEmpty)
+    return noTracking
   | .unspentGas k => do
     guard (d.generic == "get_unspent_gas" && gasSignature p d)
     if safe : k + 2^64 ≤ 2^128 then return unspent k safe
@@ -303,10 +325,12 @@ def ruleFor (p : Sierra) (d : Decl) : (op : Impl) → Option (Rule op.sem)
     if d.generic == "get_available_gas" then
       guard (gasSignature p d)
       return availableGas
+    guard (d.generic == "dup" || d.generic == "snapshot_take")
     let t ← domain p (← unaryId d)
     guard (unrestricted t)
     return TypedFlow.copy t
   | .drop => do
+    guard (d.generic == "drop")
     let t ← domain p (← unaryId d)
     guard (unrestricted t)
     return TypedFlow.erase t
@@ -316,16 +340,17 @@ def ruleFor (p : Sierra) (d : Decl) : (op : Impl) → Option (Rule op.sem)
     if h : Good t.cells [Felt.ofInt k] then return literal t k h
     else none
   | .constCells ks => do
-    let t ← constType p d
-    guard ((t.cells.zip ks).all fun (c,k) => canonical c k)
+    let t ← constType p d ks
     if h : Good t.cells (ks.map Felt.ofInt) then return aggregate t ks h
     else none
   | .structConstruct => do
+    guard (d.generic == "struct_construct")
     let (n, ts) ← structFields p d
     return pack n ts
   | .structDeconstruct sizes => do
     let (n, ts) ← structFields p d
-    guard (d.generic == "struct_deconstruct" || !ts.any fun t => t.cells.contains .gas)
+    guard (d.generic == "struct_deconstruct" ||
+      (d.generic == "struct_snapshot_deconstruct" && ts.all unrestricted))
     if h : ts.map (·.cells.length) = sizes then return h ▸ unpack n ts
     else none
   | .enumInit k pad => do
@@ -341,18 +366,27 @@ def ruleFor (p : Sierra) (d : Decl) : (op : Impl) → Option (Rule op.sem)
   | .eq => do
     guard d.args.isEmpty
     return same (← integerCell d.generic "_eq")
-  | .smallAdd n => widthRule d n Sierra.uintOverflowingAdd (fun b => 2 ^ b ≤ PRIME) TypedFlow.add
-  | .u128Add => do guard d.args.isEmpty; return TypedFlow.add 128 (by decide)
-  | .sub n => widthRule d n Sierra.uintOverflowingSub (fun b => 2 ^ b ≤ PRIME) TypedFlow.sub
-  | .divmod n => widthRule d n Sierra.uintSafeDivmod (fun b => 0 < b) divide
-  | .uint128Divmod => do guard d.args.isEmpty; return divide128
-  | .wideMul n => widthRule d n Sierra.uintWideMul (fun b => 2 ^ b * 2 ^ b ≤ PRIME) wide
+  | .smallAdd n => widthRule d "overflowing_add" n Sierra.uintOverflowingAdd
+      (fun b => 2 ^ b ≤ PRIME) TypedFlow.add
+  | .u128Add => do
+    guard (d.generic == "u128_overflowing_add" && d.args.isEmpty)
+    return TypedFlow.add 128 (by decide)
+  | .sub n => widthRule d "overflowing_sub" n Sierra.uintOverflowingSub
+      (fun b => 2 ^ b ≤ PRIME) TypedFlow.sub
+  | .divmod n => widthRule d "safe_divmod" n Sierra.uintSafeDivmod
+      (fun b => 0 < b) divide
+  | .uint128Divmod => do
+    guard (d.generic == "u128_safe_divmod" && d.args.isEmpty)
+    return divide128
+  | .wideMul n => widthRule d "wide_mul" n Sierra.uintWideMul
+      (fun b => 2 ^ b * 2 ^ b ≤ PRIME) wide
   | .uintSqrt => do
     guard d.args.isEmpty
     let b ← widths.find? fun b => d.generic == s!"u{b}_sqrt"
     if h : 2 ^ b ≤ 2 ^ 128 ∧ 2 ^ b ≤ 2 ^ rootBits b * 2 ^ rootBits b then return squareRoot b h
     else none
   | .downcast src dst => do
+    guard (d.generic == "downcast")
     let [x, y] ← d.args.mapM typeArg | none
     let a ← widths.find? fun b => plainType p x s!"u{b}"
     let b ← widths.find? fun b => plainType p y s!"u{b}"

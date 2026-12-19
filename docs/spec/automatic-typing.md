@@ -98,7 +98,10 @@ and `zero_sized` properties for every declared type, including unused types.
 It looks up the original numeric ID. Ordinary value types are storable.
 They are zero-sized exactly when they have no cells. A range-check pointer
 or gas token anywhere in a value prevents both dropping and copying it.
-The type-level `Const` has all four flags clear. A `null` vector requests
+The type-level `Const` has all four flags clear. Each such declaration must
+resolve to a supported value with the correct nested types, number of cells
+and raw literal bounds. An immediate must equal those raw cells in order.
+A `null` vector requests
 inference. The typed wire format requires the key itself. Any inconsistency
 or unsupported layout blocks a typed receipt, including during execution
 replay and source validation. The complete backend alone gives no such
@@ -174,6 +177,9 @@ guarantee.
   by the supported registry rules, dropping, branch alignment, jumps, the
   supported AP-tracking operations, and resolved direct calls. No duplication,
   dropping or immediate creation of a tracked range-check pointer is allowed.
+  Ordinary deconstruction may move a nested token. Snapshot deconstruction
+  requires every member to be copyable. The shared drop and struct builders
+  do not authorize `coupon_refund` on a word or `ec_point_unwrap` on a pair.
 - The range-check pointer domain is a single felt. The physical range-check
   segment and builtin constraints remain separate obligations of the
   machine model. Replay now establishes `RcHyp` at every reached site.
@@ -321,7 +327,12 @@ snapshotting and constants. The declaration controls change each property
 in turn on products, tokens, constants and divisors. The
 [open addition tests](../../tools/check_open_add.py) also check 20 property
 changes against both typed and execution receipts after recomputing the
-Sierra hash in the execution witness. Both pinned metered cases must refuse omitted
+Sierra hash in the execution witness. The Lean probes pair 26 declarations
+with all 26 candidate implementations, including different unsigned widths,
+Boolean operators, jumps and AP tracking. Three additional controls retain
+the original bytecode and backend proof while substituting a coupon refund,
+a point unwrap or a snapshot on a product containing range-check pointers.
+Both pinned metered cases must refuse omitted
 or modified gas evidence and an unmetered replay of the charged code.
 The negative controls preserve cell counts while changing the meaning of an
 input, a callee result or a store on the second arm. They demonstrate why

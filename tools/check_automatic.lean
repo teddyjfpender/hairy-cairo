@@ -100,10 +100,43 @@ private def fieldOperations (p : Sierra) : IO Unit := do
       probe ⟨name ++ "_const", [two]⟩ (.feltOpConst op 3) [[20]] none
     probe ⟨name, []⟩ (.feltBinOp .div) [[20],[2]] none
 
+-- Pair every declaration with every implementation independently of the registry.
+private def operationNames (root : String) : IO Unit := do
+  let read := fun name => do
+    IO.ofExcept (Lean.Json.parse (← IO.FS.readFile s!"{root}/{name}.sierra.json") >>= Sierra.parse)
+  let p ← read "booleans"
+  let mut rows : List (String × HairyCairoChecker.Impl) :=
+    [("jump", .jump), ("branch_align", .branchAlign 0), ("revoke_ap_tracking", .revokeAp),
+     ("bool_not_impl", .boolNot), ("bool_and_impl", .boolBinary .conj),
+     ("bool_or_impl", .boolBinary .disj), ("bool_xor_impl", .boolBinary .xor)]
+  for bits in [8,16,32,64,128] do
+    let limit := 2^bits
+    rows := (s!"u{bits}_overflowing_add", if bits == 128 then .u128Add else .smallAdd limit) ::
+      (s!"u{bits}_overflowing_sub", .sub limit) ::
+      (s!"u{bits}_safe_divmod", if bits == 128 then .uint128Divmod else .divmod limit) :: rows
+    if bits < 128 then rows := (s!"u{bits}_wide_mul", .wideMul limit) :: rows
+  for (name, op) in rows do
+    for (other, _) in rows do
+      unless (Automatic.ruleFor p ⟨other, []⟩ op).isSome == (other == name) do
+        throw (IO.userError s!"{name} implementation paired incorrectly with {other}")
+    unless (Automatic.ruleFor p ⟨name, [.null]⟩ op).isNone do
+      throw (IO.userError s!"unexpected argument for {name}")
+  unless (Automatic.ruleFor p ⟨"u128_overflowing_add", []⟩ (.smallAdd (2^128))).isNone &&
+      (Automatic.ruleFor p ⟨"u128_safe_divmod", []⟩ (.divmod (2^128))).isNone do
+    throw (IO.userError "used small arithmetic for a full-width word")
+  for (name, expected, wrong) in [("literal", HairyCairoChecker.Impl.const 42, .const 43),
+      ("aggregate", .constCells [1,2], .constCells [2,1])] do
+    let q ← read name
+    let some (_, d) := q.libfuncs.find? (·.2.generic == "const_as_immediate")
+      | throw (IO.userError "missing const_as_immediate control")
+    unless (Automatic.ruleFor q d expected).isSome && (Automatic.ruleFor q d wrong).isNone do
+      throw (IO.userError s!"incorrect constant binding for {name}")
+
 private def unaryWords (root : String) : IO Unit := do
   let .ok p := Lean.Json.parse (← IO.FS.readFile s!"{root}/root8.sierra.json") >>= Sierra.parse
     | throw (IO.userError "could not parse root8")
   fieldOperations p
+  operationNames root
   -- Reject incompatible arguments even when the implementation is supplied
   -- directly. The parser only ever pairs real names with their own builder.
   let refuse (name : String) (op : HairyCairoChecker.Impl) : IO Unit := do
