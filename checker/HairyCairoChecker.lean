@@ -39,4 +39,5 @@ import HairyCairoChecker.Math.ScalarConstant
 import HairyCairoChecker.Math.PairConstant
 import HairyCairoChecker.Math.Enumeration
 import HairyCairoChecker.Math.Jump
+import HairyCairoChecker.Math.Cast
 import HairyCairoChecker.Opt.Concrete

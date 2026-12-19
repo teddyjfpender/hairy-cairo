@@ -171,6 +171,20 @@ private theorem scalar_found (h : Scalar p id k) (known : supported k) :
     simp [supported] at known
     rcases known with rfl | rfl | rfl | rfl | rfl <;> cases sign <;> rfl
 
+/-- Parse a scalar type at its actual declaration, independently of the consumer. -/
+def kindAt (p : V1.Sierra) (id : Nat) : Option Kind :=
+  (p.types.lookup id).bind classify
+
+theorem kindAt_scalar (h : Scalar p id k) (known : supported k) :
+    kindAt p id = some k := scalar_found h known
+
+theorem kindAt_struct {t : V1.Decl} (lookup : p.types.lookup id = some t)
+    (tag : t.generic = "Struct") : kindAt p id = none := by
+  obtain ⟨_, args⟩ := t
+  cases tag
+  rw [kindAt, lookup]
+  rfl
+
 private theorem found (hd : Declared p d s) : candidate p d = some s := by
   rcases s with ⟨outer, result, inner, base, k, raw⟩
   obtain ⟨_, arg, _, _, valid, scalar, chain⟩ := hd

@@ -42,6 +42,9 @@ STRUCT_CHECK = CHECK.with_name("Struct.lean")
 STRUCTURAL = MATH.with_name("Structural.lean")
 STRUCTURAL_BRIDGE = BRIDGE.with_name("MathStructural.lean")
 STRUCTURAL_CHECK = CHECK.with_name("Structural.lean")
+CAST = MATH.with_name("Cast.lean")
+CAST_BRIDGE = BRIDGE.with_name("MathCast.lean")
+CAST_CHECK = CHECK.with_name("Cast.lean")
 JUMP = MATH.with_name("Jump.lean")
 JUMP_BRIDGE = BRIDGE.with_name("MathJump.lean")
 JUMP_CHECK = CHECK.with_name("Jump.lean")
@@ -122,6 +125,30 @@ MUTATIONS = [
     (ALIGN, "effect", "k = 0 then 0 else 1", "k = 0 then 1 else 1"),
     (ALIGN_BRIDGE, "step", "dstA := 9", "dstA := 8"),
     (ALIGN_BRIDGE, "realized", "by_cases hz : k = 0", "by_cases hz : k = 1"),
+    (CAST, "included_iff", "(bounds p t).1 ≤ (bounds p s).1", "(bounds p t).1 < (bounds p s).1"),
+    (CAST, "included_iff", "(bounds p s).2 ≤ (bounds p t).2", "(bounds p s).2 ≤ (bounds p t).2 + 1"),
+    (CAST, "inhabited", "(bounds p r.source).1 < 0 ∨ 0 <", "(bounds p r.source).1 ≤ 0 ∨ 0 <"),
+    (CAST, "same_cells", "r.source ≠ .pair ∧ r.target ≠ .pair", "r.source ≠ .pair ∧ r.source ≠ .pair"),
+    (CAST, "small", ".pair => (0, 2^256-1)", ".pair => (0, 2^256)"),
+    (CAST, "unwrap_nonzero", "(r.op = .unwrap → z ≠ 0)", "(r.op = .unwrap → z ≠ 1)"),
+    (CAST, "read_encode", "PairConstant.split z.toNat", "(PairConstant.split z.toNat).reverse"),
+    (CAST, "read_encode", "2^128 * cells[1]?.getD", "2^127 * cells[1]?.getD"),
+    (CAST, "read_encode", "ScalarConstant.residue p z).toNat", "ScalarConstant.residue p z + 1).toNat"),
+    (CAST, "read_input", "r.source = .scalar .field → 0 ≤ z", "r.source = .scalar .field → -1 ≤ z"),
+    (CAST_BRIDGE, "argument_iff", "Input PRIME r z ∧ v = cells r.source z then",
+     "Input PRIME r z then"),
+    (CAST_BRIDGE, "exact_result", "⟨0, [cells r.target z]⟩", "⟨1, [cells r.target z]⟩"),
+    (CAST_BRIDGE, "realized", "c.size) 0 s s", "c.size) 1 s s"),
+    (CAST_CHECK, "found", "⟨.upcast, ← kind p a, ← kind p b⟩", "⟨.upcast, ← kind p b, ← kind p a⟩"),
+    (CAST_CHECK, "found", "⟨wrapper, base, ⟨.unwrap", "⟨base, wrapper, ⟨.unwrap"),
+    (CAST_CHECK, "wrapper", "some [base]).map Prod.fst", "some [base, base]).map Prod.fst"),
+    (CAST_CHECK, "resolve_iff", "if Declared p d s ∧ p.implFor", "if True ∧ p.implFor"),
+    (CAST_CHECK, "recover_iff", "if id = s.source then", "if id = s.target then"),
+    (CAST_CHECK, "binding", "guard (rules = version)", "guard True"),
+    (CAST_CHECK, "check_iff", "⟨0, [(s.target, cells s.rule.target z)]⟩",
+     "⟨0, [(s.source, cells s.rule.target z)]⟩"),
+    (CAST, "pair_iff", ".pair => (0, 2^256-1)", ".pair => (0, 2^256-2)"),
+    (CAST_CHECK, "automatic_complete", "decide (Input PRIME s.rule z) &&", "decide True &&"),
     (PAIR, "bounded", "z < 2^128", "z ≤ 2^128"),
     (PAIR, "represents", "z < 2^128", "z < 2^127"),
     (PAIR, "nonzero", "lo ≠ 0 ∨ hi ≠ 0)", "lo ≠ 0 ∨ hi ≠ 1)"),
@@ -421,10 +448,14 @@ def main():
     for path in (MATH, SIGNED, FIELD, BOOLEAN, BOUNDED, ARITH, MOVEMENT, STORE, STRUCT, STRUCTURAL, SCALAR, PAIR, ENUM, ALIGN, JUMP):
         if not prelude or dependencies(files[path]) != prelude:
             raise ValueError(f"{path} gained a dependency, review its independence")
+    cast_imports = "import HairyCairoSpec.Math.ScalarConstant\nimport HairyCairoSpec.Math.PairConstant\n"
+    if dependencies(files[CAST]) != dependencies(cast_imports):
+        raise ValueError("cast arithmetic must use only its two independent numerical specifications")
     for source, bridge in ((SIGNED, SIGNED_BRIDGE), (FIELD, FIELD_BRIDGE), (BOOLEAN, BOOLEAN_BRIDGE),
                            (BOUNDED, BOUNDED_BRIDGE), (ARITH, ARITH_BRIDGE), (MOVEMENT, MOVEMENT_CHECK),
                            (STORE, STORE_BRIDGE), (STRUCT, STRUCT_BRIDGE), (STRUCTURAL, STRUCTURAL_BRIDGE),
-                           (SCALAR, SCALAR_BRIDGE), (PAIR, PAIR_BRIDGE), (ENUM, ENUM_BRIDGE), (ALIGN, ALIGN_BRIDGE),
+                           (SCALAR, SCALAR_BRIDGE), (PAIR, PAIR_BRIDGE), (CAST, CAST_BRIDGE),
+                           (ENUM, ENUM_BRIDGE), (ALIGN, ALIGN_BRIDGE),
                            (JUMP, JUMP_BRIDGE)):
         files[source] = include_bridge(files[source], files[bridge], "Math." + source.stem)
     if dependencies("import HairyCairoSpec.Sierra.Libfuncs.Uint\n" + files[MATH]) == prelude:

@@ -1,5 +1,6 @@
 import HairyCairoChecker.Math.Jump
 import HairyCairoChecker.Math.Align
+import HairyCairoChecker.Math.Cast
 import HairyCairoChecker.Math.Boolean
 import HairyCairoChecker.Math.Bounded
 import HairyCairoChecker.Math.BoundedArithmetic
@@ -119,6 +120,15 @@ inductive Evidence (program : V1.Sierra) (decl : V1.Decl) (context : ImplCtx) : 
           (HairyCairoSpec.Math.Structural.effect s.op s.id v) ∧ Structural.Realized s.op v) :
       Evidence program decl context HairyCairoSpec.Math.Structural.version
 
+  /-- Nominal endpoint conversions with whole-interval inclusion or exact unwrapping. -/
+  | conversion (s : Cast.Signature) (selected : Cast.Declared program decl s)
+      (dispatch : program.implFor decl context = some .passthrough)
+      (inhabited : ∃ z, HairyCairoSpec.Math.Cast.Input PRIME s.rule z)
+      (total : ∀ z, HairyCairoSpec.Math.Cast.Input PRIME s.rule z →
+        Cast.check HairyCairoSpec.Math.Cast.version program decl context (Cast.inputs s z) (Cast.effect s z) ∧
+        MathCast.Preserved s.rule z (MathCast.cells s.rule.source z) (MathCast.answer s.rule z) ∧
+        MathCast.Realized s.rule z) :
+      Evidence program decl context HairyCairoSpec.Math.Cast.version
   /-- A scalar type-level Const and its exact one-cell payload. -/
   | scalarConstant (s : ScalarConstant.Signature) (selected : ScalarConstant.Declared program decl s)
       (dispatch : program.implFor decl context = some (.const s.raw))
@@ -231,6 +241,17 @@ private def structural (p : V1.Sierra) (d : V1.Decl) (ctx : ImplCtx) :
     let hd := Structural.resolve_iff.mp h
     some ⟨_, .structural s hd (Structural.inhabited s) (fun _ => Structural.complete ctx hd)⟩
 
+private def conversion (p : V1.Sierra) (d : V1.Decl) (ctx : ImplCtx) :
+    Option {v // Evidence p d ctx v} :=
+  match h : Cast.resolve p d ctx with
+  | none => none
+  | some s =>
+    let hd := Cast.resolve_iff.mp h
+    some ⟨_, .conversion s hd (Cast.selected ctx hd) (HairyCairoSpec.Math.Cast.inhabited hd.2.2.2.2.1)
+      (fun _ inside => by
+        obtain ⟨_, checked, preserved, _, run⟩ := Cast.complete ctx hd inside
+        exact ⟨checked, preserved, run⟩)⟩
+
 private def scalarConstant (p : V1.Sierra) (d : V1.Decl) (ctx : ImplCtx) :
     Option {v // Evidence p d ctx v} :=
   match h : ScalarConstant.resolve p d ctx with
@@ -265,7 +286,7 @@ def classify (p : V1.Sierra) (d : V1.Decl) (ctx : ImplCtx)
   if h : Align.Admitted d ctx then some ⟨_, .align (Align.complete p h)⟩ else
   product p d ctx <|> store p d ctx <|> structural p d ctx <|> enumeration p d ctx <|>
     integer p d ctx <|> literal p d ctx <|> boolean p d ctx <|> bounded p d ctx <|>
-    arithmetic p d ctx <|> scalarConstant p d ctx <|> pairConstant p d ctx
+    arithmetic p d ctx <|> conversion p d ctx <|> scalarConstant p d ctx <|> pairConstant p d ctx
 
 /-- Keep the original position and libfunc ID, including unsupported invocations. -/
 inductive Row where

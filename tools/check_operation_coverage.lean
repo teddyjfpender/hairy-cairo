@@ -100,6 +100,25 @@ private def pairConstants : IO Unit := do
     check direct none (ts [1])
     check wrapped none (ts [1] ++ outer)
 
+private def conversions : IO Unit := do
+  let version := some "hc-math/cast/v1"
+  let up := V1.Decl.mk "upcast" [typeId 3, typeId 7]
+  let unwrap := V1.Decl.mk "unwrap_non_zero" [typeId 3]
+  let wrapper := V1.Decl.mk "NonZero" [typeId 3]
+  let bounded := fun lo hi => V1.Decl.mk "BoundedInt" [value lo, value hi]
+  for source in [bounded (-5) 5, bounded 1 42] do
+    let ts := [(3, source), (7, V1.Decl.mk "felt252" [])]
+    check up version ts
+    check unwrap version (ts ++ [(11, wrapper)])
+    check unwrap none ts
+    check up none ((19, source) :: ts)
+    check ⟨"upcast", [typeId 7,typeId 3]⟩ none ts
+  check unwrap none [(3, bounded 0 0), (11, wrapper)]
+  check unwrap none [(3, ⟨"EcPoint", []⟩), (11, wrapper)]
+  check up none [(3, bounded (-1) 255), (7, ⟨"u8", []⟩)]
+  check up none [(3, bounded 0 256), (7, ⟨"u8", []⟩)]
+  check up version [(3, bounded 0 255), (7, ⟨"u8", []⟩)]
+
 private def alignment : IO Unit := do
   let d : V1.Decl := ⟨"branch_align", []⟩
   let p := program [] d
@@ -119,6 +138,7 @@ private def alignment : IO Unit := do
   require (test ⟨"branch_align_extra", []⟩ 0 [[]] [] == none) "unknown alias"
 
 def main : IO Unit := do
+  conversions
   alignment
   scalarConstants
   pairConstants

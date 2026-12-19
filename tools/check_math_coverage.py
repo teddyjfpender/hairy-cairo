@@ -21,9 +21,13 @@ RULES = {"hc-math/uint/v1": ("u", 44), "hc-math/sint/v1": ("i", 34),
          "hc-math/bounded-arithmetic/v2": ("bounded_int_", 3),
          "hc-math/structural/v1": ("", 3), "hc-math/store/v1": ("store_temp", 1),
          "hc-math/struct/v1": ("struct_", 3), "hc-math/const-immediate/v2": ("const_as_immediate", 1),
-         "hc-math/enum/v1": ("enum_", 3),
+         "hc-math/enum/v1": ("enum_", 3), "hc-math/cast/v1": ("", 2),
          "hc-math/align/v1": ("branch_align", 1),
          "hc-math/jump/v1": ("jump", 1)}
+CASTS = {
+    "upcast": "Whole-interval inclusion among nominal machine integers, BoundedInt, bytes31 and felt252",
+    "unwrap_non_zero": "A nonempty NonZero of the same scalar types or nominal core::integer::u256",
+}
 ENUMS = {
     "enum_init": "Both variants for ordinary two-way enums with a unit alternative, plus checked success constructors",
     "enum_match": "Both branches of unboxed two-way enum matches with a unit alternative",
@@ -97,6 +101,8 @@ def report(catalog, lean):
             raise ValueError("Const evidence attributed to the wrong family")
         if rules == "hc-math/structural/v1" and rows != MOVES - {"store_temp"}:
             raise ValueError("movement specialization inventory changed")
+        if rules == "hc-math/cast/v1" and rows != set(CASTS):
+            raise ValueError("cast specialization inventory changed")
         if rules == "hc-math/enum/v1" and rows != set(ENUMS):
             raise ValueError("enum specialization inventory changed")
         if rules == "hc-math/struct/v1" and rows != set(STRUCTS):
@@ -152,6 +158,7 @@ def report(catalog, lean):
         "single_cell_witnesses": cell,
         "structural_specializations": "Typed whole values, linear members allowed only for rename",
         "enum_specializations": ENUMS,
+        "cast_specializations": CASTS,
         "jump_specialization": "Exact signed relative edge to a certified statement outside the jump instruction",
         "struct_specializations": STRUCTS,
         "store_specialization": "store_temp<T> for the ordinary automatic domain with checked layout and permissions",
@@ -180,7 +187,8 @@ def check_snapshot(data, snapshot):
 
 def negative_controls(catalog, lean, snapshot):
     # Retain cardinalities wherever possible so a count-only check cannot pass.
-    for kind in ("jump_alias", "jump_version", "jump_lost",
+    for kind in ("cast_alias", "cast_lost", "cast_stale", "cast_duplicate",
+                 "jump_alias", "jump_version", "jump_lost",
                  "align_alias", "align_lost", "align_version",
                  "unclassified", "renamed", "false_witness", "overstated", "duplicate", "lost_witness",
                  "signed_lost", "signed_duplicate", "signed_renamed", "swapped", "stale", "dropped_family",
@@ -201,8 +209,17 @@ def negative_controls(catalog, lean, snapshot):
         altered = deepcopy(lean)
         index = deepcopy(catalog)
         (unsigned, signed, field, literal, boolean, bounded, arithmetic,
-         movement, store, struct, scalar, enum, align, jump) = altered["groups"]
-        if kind == "jump_alias":
+         movement, store, struct, scalar, enum, cast, align, jump) = altered["groups"]
+        if kind == "cast_alias":
+            for key in ("inventory", "witnesses"):
+                cast[key][cast[key].index("upcast")] = "downcast"
+        elif kind == "cast_lost":
+            cast["witnesses"].remove("unwrap_non_zero")
+        elif kind == "cast_stale":
+            cast["rules"] = "hc-math/cast/v0"
+        elif kind == "cast_duplicate":
+            cast["inventory"] = ["upcast", "upcast"]
+        elif kind == "jump_alias":
             jump["inventory"] = jump["witnesses"] = ["jump_rel"]
         elif kind == "jump_lost":
             jump["witnesses"] = []

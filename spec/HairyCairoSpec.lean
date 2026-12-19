@@ -33,6 +33,7 @@ import HairyCairoSpec.Refine.MathScalarConstant
 import HairyCairoSpec.Refine.MathPairConstant
 import HairyCairoSpec.Refine.MathEnumeration
 import HairyCairoSpec.Refine.MathJump
+import HairyCairoSpec.Refine.MathCast
 import HairyCairoSpec.Host.Cells
 import HairyCairoSpec.Host.ERC20
 import HairyCairoSpec.Host.Footprint

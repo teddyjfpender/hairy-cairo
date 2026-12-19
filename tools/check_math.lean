@@ -9,6 +9,7 @@ import HairyCairoChecker.Math.Struct
 import HairyCairoChecker.Math.Structural
 import HairyCairoChecker.Math.Enumeration
 import HairyCairoChecker.Source.Guarantees
+import HairyCairoChecker.Math.Cast
 import HairyCairoChecker.Math.Boolean
 import HairyCairoChecker.Math.Literal
 import HairyCairoChecker.SierraCasm.AutomaticRegistry
@@ -1007,6 +1008,63 @@ private def group := Lean.Json.mkObj [
 
 end ArithmeticRows
 
+namespace CastRows
+
+open HairyCairoSpec.Math.Cast (Op Input)
+
+private def castVersion := HairyCairoSpec.Math.Cast.version
+
+private def arg (id : Nat) : Lean.Json :=
+  Lean.Json.mkObj [("Type", Lean.Json.mkObj [("id", Lean.toJson id)])]
+
+private def fixture : V1.Sierra :=
+  let ts : List (Nat × V1.Decl) :=
+    [(3, ⟨"BoundedInt", [value (-1) [5], value 1 [5]]⟩), (7, ⟨"NonZero", [arg 3]⟩),
+     (9, ⟨"felt252", []⟩)]
+  { types := ts, funcs := [], stmts := #[], libfuncs := [],
+    sizes := typeSizes (ts.map fun (i,d) => ⟨i, d.generic, d.args.map V1.typeArgOf⟩) }
+
+private def Populated (op : Op) : Prop :=
+  ∃ p d s z, (s : Cast.Signature).rule.op = op ∧ Cast.Declared p d s ∧ Input PRIME s.rule z
+
+private theorem populated (op : Op) : Populated op := by
+  let k := HairyCairoSpec.Math.Cast.Kind.scalar (.bounded (-5) 5)
+  cases op with
+  | upcast =>
+    exact ⟨fixture, ⟨"upcast", [arg 3, arg 9]⟩, ⟨3,9,⟨.upcast,k,.scalar .field⟩⟩, -5,
+      rfl, by decide +kernel, by decide +kernel⟩
+  | unwrap =>
+    exact ⟨fixture, ⟨"unwrap_non_zero", [arg 3]⟩, ⟨7,3,⟨.unwrap,k,k⟩⟩, 5,
+      rfl, by decide +kernel, by decide +kernel⟩
+
+private def Proved (op : Op) : Prop :=
+  Populated op ∧ ∀ p d ctx (s : Cast.Signature), s.rule.op = op → Cast.Declared p d s →
+    (∃ z, Input PRIME s.rule z) ∧ ∀ z, Input PRIME s.rule z →
+      p.implFor d ctx = some .passthrough ∧
+      Cast.check castVersion p d ctx (Cast.inputs s z) (Cast.effect s z) ∧
+      MathCast.Preserved s.rule z (MathCast.cells s.rule.source z) (MathCast.answer s.rule z) ∧
+      MathCast.Realized s.rule z
+
+private def ops : List Op := [.upcast, .unwrap]
+
+private def evidence : List {op // Proved op} :=
+  ops.map fun op => ⟨op, populated op, fun _ _ ctx _ _ hd =>
+    ⟨HairyCairoSpec.Math.Cast.inhabited hd.2.2.2.2.1, fun _ inside => by
+      obtain ⟨chosen, checked, preserved, _, realized⟩ := Cast.complete ctx hd inside
+      exact ⟨chosen, checked, preserved, realized⟩⟩⟩
+
+private def names := evidence.map fun row => Cast.name row.val
+
+#guard castVersion == "hc-math/cast/v1"
+#guard names == ["upcast", "unwrap_non_zero"]
+
+private def group := Lean.Json.mkObj [
+  ("rules", Lean.toJson castVersion),
+  ("inventory", Lean.toJson (ops.map Cast.name)),
+  ("witnesses", Lean.toJson names)]
+
+end CastRows
+
 namespace ScalarConstantRows
 
 open HairyCairoSpec.Math.ScalarConstant (Kind)
@@ -1162,7 +1220,7 @@ private def exportInventory : IO Unit := do
   IO.println (Lean.Json.mkObj [
     ("groups", Lean.toJson [group version, group signedVersion, group fieldVersion, constants, BooleanRows.group,
       BoundedRows.group, ArithmeticRows.group, StructuralRows.group, StoreRows.group, StructRows.group,
-      ScalarConstantRows.group, EnumerationRows.group, Lean.Json.mkObj [
+      ScalarConstantRows.group, EnumerationRows.group, CastRows.group, Lean.Json.mkObj [
         ("rules", Lean.toJson HairyCairoSpec.Math.Align.version),
         ("inventory", Lean.toJson ["branch_align"]),
         ("witnesses", Lean.toJson [alignRow.val])], JumpRows.group]),
