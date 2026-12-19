@@ -1,6 +1,8 @@
 import HairyCairoChecker.Math.Jump
 import HairyCairoChecker.Math.Tracking
 import HairyCairoChecker.Math.Frame
+import HairyCairoChecker.Math.LocalBox
+import HairyCairoChecker.Math.Coverage
 import HairyCairoChecker.Math.Align
 import HairyCairoChecker.Math.Array
 import HairyCairoChecker.Math.BoundedArithmetic
@@ -8,6 +10,7 @@ import HairyCairoChecker.Math.Movement
 import HairyCairoChecker.Math.Bounded
 import HairyCairoChecker.Math.Store
 import HairyCairoChecker.Math.StoreResult
+import HairyCairoChecker.Math.StoreCursor
 import HairyCairoChecker.Math.PairConstant
 import HairyCairoChecker.Math.Struct
 import HairyCairoChecker.Math.Structural
@@ -758,6 +761,10 @@ private def storeVersion := HairyCairoSpec.Math.Store.version
 
 private def Proved (name : String) : Prop :=
   (∃ p d k, d.generic = name ∧ Store.Declared p d k) ∧
+  (∀ p d ctx site (b : LocalStore.Bound p site) (q : StoreCursor.Instance),
+    StoreCursor.Declared p d q → StoreCursor.Live p b.site b.checked.val q →
+    StoreCursor.Placed p d ctx b.site b.checked.val q →
+      d.generic = name ∧ StoreCursor.Evidence p d ctx b q) ∧
   (∀ p d k, StoreResult.Declared p d k → d.generic = name ∧
     ∀ ctx v, let x := MathStoreResult.cells v
       p.implFor d ctx = some .storeTemp ∧
@@ -769,6 +776,7 @@ private def Proved (name : String) : Prop :=
 
 private def evidence : {name // Proved name} :=
   ⟨"store_temp", ⟨sampleProgram, sampleDecl, ⟨4, scalar .rc⟩, rfl, by decide +kernel⟩,
+    fun _ _ _ _ _ _ hd use site => ⟨hd.1, StoreCursor.complete ⟨hd, use, site⟩⟩,
     fun _ _ _ hd => ⟨hd.1, fun ctx => StoreResult.complete ctx hd⟩,
     fun _ _ k hd => ⟨hd.1, Store.inhabited k, fun ctx _ valid => Store.complete ctx hd valid⟩⟩
 
@@ -1374,6 +1382,274 @@ private def group := Lean.Json.mkObj [
 
 end FrameRows
 
+namespace LocalStoreRows
+
+open HairyCairoChecker.Math HairyCairoChecker.Math.LocalStore HairyCairoSpec.Casm MathLocalStore
+
+private def names := ["store_local"]
+
+private def arg (n : Nat) : Lean.Json :=
+  Lean.Json.mkObj [("Type", Lean.Json.mkObj [("id", Lean.toJson n)])]
+
+private def unary (name : String) (n : Nat) : V1.Decl := ⟨name, [arg n]⟩
+
+private def out (results : List Nat) : List V1.SBranch := [⟨none, results⟩]
+
+private def fixture : V1.Sierra :=
+  { types := [(1, ⟨"felt252", []⟩), (2, unary "Uninitialized" 1)],
+    sizes := [(1, ⟨1, true⟩), (2, ⟨1, false⟩)], funcs := [⟨0, 0, [(7,1)], [1]⟩],
+    libfuncs := [(0, unary "alloc_local" 1), (1, ⟨"finalize_locals", []⟩),
+      (2, unary "store_temp" 1), (3, unary "store_local" 1)],
+    stmts := #[.invoke 0 [] (out [8]), .invoke 1 [] (out []), .invoke 2 [7] (out [9]),
+      .invoke 3 [8,9] (out [10]), .invoke 2 [10] (out [11]), .ret [11]] }
+
+private def cert : V1.Cert :=
+  ⟨.cairo222, true, 6, [[paramCells 1]], [some 0], #[
+    ⟨0, "alloc_local", 0, [⟨some 0, [localCells 0 1]⟩], []⟩,
+    ⟨0, "finalize_locals", 0, [⟨some 1, []⟩], []⟩,
+    ⟨2, "store_temp", 0, [⟨some 1, [stackRef 1]⟩], []⟩,
+    ⟨3, "store_local", 0, [⟨some 0, [localCells 0 1]⟩], []⟩,
+    ⟨4, "store_temp", 0, [⟨some 1, [stackRef 1]⟩], []⟩,
+    ⟨5, "return", 0, [], []⟩]⟩
+
+private def casm : V1.Casm :=
+  let push := fun (offset : Int) => (⟨.assertEq ⟨.ap, 0⟩ (.deref ⟨.fp, offset⟩), true⟩ : Instr)
+  ⟨some .cairo222, (wordsOf ((MathFrame.reservation 1).code ++
+    [push (-3), instruction ⟨1,0,1⟩, push 0, retInstr])).toArray, []⟩
+
+private def report : V1.Report :=
+  let x := (7, paramCells 1)
+  let y := (8, localCells 0 1)
+  { certified := 5, glue := 1, uncertified := [], hints := 0, kernel := true,
+    envs := #[some [x], some [x,y], some [x,y], some [y,(9,stackRef 1)],
+      some [(10,localCells 0 1)], some [(11,stackRef 1)]] }
+
+private def q : Instance :=
+  ⟨⟨⟨0, [⟨1,2,8,1⟩]⟩, ⟨0,by decide⟩, 3⟩, ⟨9,2,0⟩, 1, .mk none [.field]⟩
+
+private def site : Site := ⟨casm, cert, 3, [8,9], out [10]⟩
+
+-- Kernel-reduce the call-free annotation, the nominal operands, and the
+-- actual layout. Replay the full certificate separately as an executable
+-- control. General coverage requires the complete-check evidence.
+private def Supported (d : V1.Decl) : Prop :=
+  fixture.libfuncs.lookup 3 = some d ∧ V1.kernel fixture casm cert {} report.envs ∧
+  Ready fixture d site report q ∧ PlacedAt fixture d (V1.implCtx {} casm cert 3) site report q ∧
+  (∀ x : Felt, Realized q.key.plan.slots q.access x) ∧
+  (∀ x : HairyCairoSpec.Sierra.Value, x.length = 2 →
+    MathLocalBox.Realized [⟨3,4,8,2⟩] ⟨2,0,2,3⟩ x) ∧
+  (∀ p d' ctx atSite (b : Bound p atSite) u, (d' : V1.Decl).generic = d.generic →
+    Ready p d' b.site b.checked.val u → PlacedAt p d' ctx b.site b.checked.val u →
+    Evidence p d' ctx b u) ∧
+  ∀ p d' ctx atSite (b : Bound p atSite) u, (d' : V1.Decl).generic = d.generic →
+    LocalBox.Ready p d' b.md b.site b.checked.val u → LocalBox.PlacedAt p d' ctx b.site b.checked.val u →
+    LocalBox.Evidence p d' ctx b u
+
+private def initialized : {d // Supported d} :=
+  ⟨unary "store_local" 1, rfl, by decide +kernel, by decide +kernel, by decide +kernel,
+    realized (by decide +kernel) rfl (by decide +kernel),
+    fun _ width => MathLocalBox.realized (xs := [⟨3,4,8,2⟩]) (a := ⟨2,0,2,3⟩)
+      (by decide +kernel) rfl (by decide +kernel) width,
+    fun _ _ _ _ _ _ _ => complete, fun _ _ _ _ _ _ _ => LocalBox.complete⟩
+
+#guard (verify fixture casm cert {}).toOption.any fun h => h.val.envs == report.envs &&
+    (resolve fixture initialized.val (V1.implCtx {} casm cert 3)
+      (site := some site) ⟨site, rfl, {}, h⟩).isSome
+
+private def witnessed := [initialized.val.generic]
+
+#guard HairyCairoSpec.Math.LocalStore.version == "hc-math/local-store/v1"
+#guard witnessed == names
+
+private def group := Lean.Json.mkObj [
+  ("rules", Lean.toJson HairyCairoSpec.Math.LocalStore.version),
+  ("inventory", Lean.toJson names),
+  ("witnesses", Lean.toJson witnessed)]
+
+end LocalStoreRows
+
+namespace RedepositRows
+
+open HairyCairoChecker.Math HairyCairoChecker.Math.Redeposit HairyCairoSpec.Casm
+open HairyCairoSpec.Refine.MathRedeposit
+open HairyCairoSpec.Math.Redeposit (Admits)
+
+private def names := ["redeposit_gas"]
+
+private def decl : V1.Decl := ⟨"redeposit_gas",[]⟩
+
+private def out (v : Nat) : List V1.SBranch := [⟨none,[v]⟩]
+
+private def fixture : V1.Sierra :=
+  { types := [(1, ⟨"GasBuiltin", []⟩)], sizes := [(1, ⟨1,true⟩)],
+    funcs := [⟨0, 0, [(7,1)], [1]⟩],
+    libfuncs := [(0, decl), (1, ⟨"store_temp",[
+      Lean.Json.mkObj [("Type", Lean.Json.mkObj [("id", Lean.toJson 1)])]]⟩)],
+    stmts := #[.invoke 0 [7] (out 8), .invoke 1 [8] (out 9), .ret [9]] }
+
+private def costs (k : Nat) : HairyCairoChecker.Gas.Costs :=
+  ⟨"fixture",[(1,"store_temp",[100])],[],[(0,List.replicate 7 0)],[(0,k+100)]⟩
+
+private def casm (k : Nat) : V1.Casm :=
+  let push : Instr := ⟨.assertEq ⟨.ap,0⟩
+    (if k = 0 then .deref ⟨.fp,-3⟩ else .binOp .add ⟨.fp,-3⟩ (.imm k)),true⟩
+  ⟨some .cairo222, (wordsOf [push,retInstr]).toArray, []⟩
+
+private def cert (k : Nat) : V1.Cert :=
+  let size := if k = 0 then 2 else 3
+  ⟨.cairo222, true, size, [[paramCells 1]], [some 0], #[
+    ⟨0, "redeposit_gas", 0, [⟨some 0, [if k = 0 then paramCells 1 else
+      [.binOp .add ⟨.fp,-3⟩ (.imm k)]]⟩], []⟩,
+    ⟨0, "store_temp", 0, [⟨some 1, [stackRef 1]⟩], []⟩,
+    ⟨size-1, "return", 0, [], []⟩]⟩
+
+private def site (k : Nat) : Site := ⟨casm k,cert k,0,[7],out 8⟩
+
+private def report : V1.Report :=
+  { certified := 2, glue := 1, uncertified := [], hints := 0, kernel := true,
+    reversedUses := [(0,.gas_metadata)],
+    envs := #[some [(7,paramCells 1)], some [(8,[.binOp .add ⟨.fp,-3⟩ (.imm 17)])],
+      some [(9,stackRef 1)]] }
+
+private def q : Instance := ⟨1,17,⟨.fp,-3⟩,7,8⟩
+private def metered (k : Nat) : Bool :=
+  match price fixture (costs k) "fixture" with
+  | .error _ => false
+  | .ok ⟨md,paid⟩ =>
+    match LocalStore.verify fixture (casm k) (cert k) md with
+    | .error _ => false
+    | .ok checked =>
+      let b : Bound fixture (some (site k)) := ⟨⟨site k,rfl,md,checked⟩,paid⟩
+      let ctx := V1.implCtx md (casm k) (cert k) 0
+      md.gas == [(0,k)] && (resolve fixture decl ctx b).isSome &&
+        (Coverage.rows fixture (casm k) (cert k) md (some checked) (some paid))[0]?.any
+          Coverage.Row.covered &&
+        !(Coverage.rows fixture (casm k) (cert k) md (some checked))[0]?.any Coverage.Row.covered &&
+        !(Coverage.rows fixture (casm k) (cert k) md none (some paid))[0]?.any Coverage.Row.covered
+
+-- The kernel checks the annotation, cell and funded edge directly.
+-- The executable controls also run the solver and full verifier together.
+private def Supported (d : V1.Decl) : Prop :=
+  fixture.libfuncs.lookup 0 = some d ∧
+  V1.kernel fixture (casm 17) (cert 17) ⟨[(0,17)],[]⟩ report.envs ∧
+  PlacedAt fixture d (V1.implCtx ⟨[(0,17)],[]⟩ (casm 17) (cert 17) 0) (site 17) report q ∧
+  HairyCairoSpec.Gas.funded #[some [(1,.redeposit 0)],some [(2,.regular 100)],none]
+    (fun i => if i = 0 then 117 else if i = 1 then 100 else 0)
+    (fun i => if i = 0 then 17 else 0) ∧
+  (∀ g : Felt, Admits q.amount g.val → Realized q.cell q.amount g (start 0)) ∧
+  ∀ p d' ctx atSite (b : Bound p atSite) u, (d' : V1.Decl).generic = d.generic →
+    Ready p d' ctx b u → Evidence p d' ctx b u
+
+private def refund : {d // Supported d} :=
+  ⟨decl, rfl, by decide +kernel, by decide +kernel, by decide +kernel,
+    fun _ => realized (start_placed (by decide) (by decide)), fun _ _ _ _ _ _ _ => complete⟩
+
+#guard metered 17
+#guard metered 0
+#guard (V1.Automatic.ruleFor fixture decl (.redepositGas 0)).isSome
+#guard (V1.Automatic.ruleFor fixture decl (.redepositGas 1)).isNone
+#guard (V1.Automatic.ruleFor fixture ⟨"redeposit_gas",[.null]⟩ (.redepositGas 0)).isNone
+#guard (V1.Automatic.ruleFor {fixture with declared := [(1,[true,false,true,false])]}
+    decl (.redepositGas 0)).isNone
+#guard (V1.Automatic.ruleFor {fixture with types := fixture.types ++ [(2,⟨"GasBuiltin",[]⟩)]}
+    decl (.redepositGas 0)).isNone
+#guard (V1.Automatic.ruleFor fixture decl (.pricedRefund false 0 0 [1,0,0,0,0,0,0])).isNone
+
+private def accepts (g z : Nat) (rules := HairyCairoSpec.Math.Redeposit.version)
+    (id := 1) (branch := 0) (out := 1) (steps := 0) (v := start 0) (w := start 0) : Bool :=
+  Redeposit.check rules q [(id,[Felt.ofNat' g])] (branch,[(out,[Felt.ofNat' z])]) v w steps
+
+#guard accepts 0 17
+#guard accepts (2^64-18) (2^64-1)
+#guard !accepts (2^64-17) (2^64)
+#guard !accepts (2^64-17) 0
+#guard !accepts (PRIME-1) 16
+#guard !accepts 20 3
+#guard !accepts 20 17
+#guard !accepts 20 20
+#guard !accepts 20 37 (rules := "hc-math/redeposit/v0")
+#guard !accepts 20 37 (id := 2)
+#guard !accepts 20 37 (out := 2)
+#guard !accepts 20 37 (branch := 1)
+#guard !accepts 20 37 (steps := 1)
+#guard !accepts 20 37 (w := start 1)
+#guard !accepts 20 37 (w := {(start 0) with ap := 2^15+1})
+#guard !accepts 20 37 (w := {(start 0) with fp := 2^15+1})
+#guard !accepts 20 37 (v := ⟨0,0,2⟩) (w := ⟨0,0,2⟩)
+
+-- Projection-only graph. This tests the two withdrawal arms, a join
+-- and a back edge. The metered fixture above checks actual CASM replay.
+private def loopBody : V1.Sierra :=
+  { fixture with
+    types := fixture.types ++ [(2,⟨"RangeCheck",[]⟩)], sizes := fixture.sizes ++ [(2,⟨1,true⟩)],
+    funcs := [⟨0,0,[(4,2),(7,1)],[2,1]⟩],
+    libfuncs := fixture.libfuncs ++ [(2,⟨"withdraw_gas",[]⟩),(3,⟨"jump",[]⟩)],
+    stmts := #[.invoke 2 [4,7] [⟨none,[5,8]⟩,⟨some 3,[5,9]⟩],
+      .invoke 0 [8] (out 10), .invoke 3 [] [⟨some 4,[]⟩], .invoke 1 [9] (out 10),
+      .invoke 2 [5,10] [⟨none,[6,11]⟩,⟨some 0,[4,7]⟩], .ret [6,11]] }
+
+private def loopReport : V1.Report :=
+  { report with
+    envs := #[(4,7),(5,8),(5,10),(5,9),(5,10),(6,11)].map fun (rc,x) =>
+      some [(rc,paramCells 1),(x,stackRef 1)] }
+
+private def tracked (p := loopBody) (r := loopReport) : Bool := GasFlow.checked p r 1 1 8 10
+
+private def replaceAt (i : Nat) (s : V1.SStmt) : V1.Sierra :=
+  {loopBody with stmts := loopBody.stmts.set! i s}
+
+private def extra (s : V1.SStmt) : V1.Sierra :=
+  {loopBody with stmts := loopBody.stmts.push s, funcs := loopBody.funcs ++ [⟨1,6,[],[]⟩]}
+
+example : tracked loopBody loopReport := by decide +kernel
+#guard tracked (extra (.ret []))
+#guard !tracked (extra (.invoke 3 [] [⟨some 1,[]⟩]))
+#guard !tracked (replaceAt 0 (.invoke 2 [7,4] [⟨none,[5,8]⟩,⟨some 3,[5,9]⟩]))
+#guard !tracked (replaceAt 0 (.invoke 2 [4,7] [⟨none,[5,8]⟩,⟨some 3,[5,8]⟩]))
+#guard !tracked (replaceAt 0 (.invoke 2 [4,7] [⟨none,[5,8]⟩,⟨some 4,[5,10]⟩]))
+#guard !tracked (replaceAt 2 (.invoke 3 [10] [⟨some 4,[]⟩]))
+#guard !tracked (replaceAt 3 (.invoke 1 [9,9] (out 10)))
+#guard !tracked (replaceAt 4 (.invoke 2 [5,10] [⟨none,[6,11]⟩,⟨some 0,[4,10]⟩]))
+#guard !tracked (replaceAt 5 (.ret [11,11]))
+#guard !tracked (replaceAt 5 (.ret [11,6]))
+#guard !tracked {loopBody with funcs := [⟨0,0,[(4,2),(7,2)],[2,1]⟩]}
+#guard !tracked {loopBody with funcs := [⟨0,0,[(4,2),(7,1)],[2,2]⟩]}
+#guard !tracked (r := {loopReport with envs := loopReport.envs.set! 1 none})
+#guard !tracked (r := {loopReport with envs := loopReport.envs.set! 1 (some [(8,stackRef 2)])})
+#guard !tracked (r := {loopReport with
+    envs := loopReport.envs.set! 2 (some [(8,stackRef 1),(10,stackRef 1)])})
+#guard !tracked (r := {loopReport with
+    envs := loopReport.envs.set! 3 (some [(9,stackRef 1),(9,stackRef 1)])})
+
+-- Fully annotated but unreachable returns cannot create coverage.
+#guard !tracked {loopBody with stmts := loopBody.stmts.push (.ret [6,11])}
+    {loopReport with envs := loopReport.envs.push (some [(6,paramCells 1),(11,stackRef 1)])}
+
+private def callee (gasIn gasOut : Nat) : V1.Sierra :=
+  let d : V1.Decl := ⟨"function_call",
+    [Lean.Json.mkObj [("UserFunc",Lean.Json.mkObj [("id",Lean.toJson 1)])]]⟩
+  let body := extra (.ret [12])
+  {body with
+    libfuncs := (1,d) :: body.libfuncs.filter (·.1 != 1)
+    funcs := loopBody.funcs ++ [⟨1,6,[(12,gasIn)],[gasOut]⟩]}
+
+#guard tracked (callee 1 1)
+#guard !tracked (callee 2 1)
+#guard !tracked (callee 1 2)
+#guard !tracked (callee 2 2)
+
+private def witnessed := [refund.val.generic]
+
+#guard HairyCairoSpec.Math.Redeposit.version == "hc-math/redeposit/v1"
+#guard witnessed == names
+
+private def group := Lean.Json.mkObj [
+  ("rules", Lean.toJson HairyCairoSpec.Math.Redeposit.version),
+  ("inventory", Lean.toJson names),
+  ("witnesses", Lean.toJson witnessed)]
+
+end RedepositRows
+
 private def exportInventory : IO Unit := do
   let data ← IO.ofExcept (Lean.Json.parse (← IO.FS.readFile "../libfuncs/index.json"))
   let ids ← IO.ofExcept (data.getObjValAs? (List String) "ids")
@@ -1392,7 +1668,8 @@ private def exportInventory : IO Unit := do
       ScalarConstantRows.group, EnumerationRows.group, CastRows.group, ArrayRows.group, Lean.Json.mkObj [
         ("rules", Lean.toJson HairyCairoSpec.Math.Align.version),
         ("inventory", Lean.toJson ["branch_align"]),
-        ("witnesses", Lean.toJson [alignRow.val])], JumpRows.group, WordWitnessRows.group, TrackingRows.group, FrameRows.group]),
+        ("witnesses", Lean.toJson [alignRow.val])], JumpRows.group, WordWitnessRows.group, TrackingRows.group, FrameRows.group,
+        LocalStoreRows.group, RedepositRows.group]),
     ("single_cell", MovementRows.group),
     ("settled", BoundedRows.combined),
     ("families", Lean.toJson (V1.families.map Prod.fst)),

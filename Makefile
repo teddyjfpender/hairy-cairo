@@ -199,6 +199,8 @@ test-assurance: test-source test-host test-publication
 	cd checker && $(LAKE) env lean -DwarningAsError=true --run ../tools/check_tracking_math.lean
 	cd checker && $(LAKE) env lean -DwarningAsError=true --run ../tools/check_frame_math.lean
 	cd checker && $(LAKE) env lean -DwarningAsError=true --run ../tools/check_array_math.lean
+	cd checker && $(LAKE) env lean -DwarningAsError=true --run ../tools/check_local_store_math.lean
+	cd checker && $(LAKE) env lean -DwarningAsError=true --run ../tools/check_store_cursor.lean
 	cd checker && $(LAKE) env lean -DwarningAsError=true --run ../tools/check_operation_coverage.lean
 	$(PYTHON) tools/check_math_coverage.py
 	$(PYTHON) tools/check_math_mutations.py
@@ -213,6 +215,7 @@ test-assurance: test-source test-host test-publication
 	$(PYTHON) tools/test_typed_runs.py
 	$(PYTHON) tools/test_native_outcomes.py
 	$(PYTHON) tools/test_entry_coverage.py
+	$(PYTHON) tools/test_cursor_coverage.py
 	$(PYTHON) tools/check_closed.py $(CLOSED_TOOLS)
 
 test-host: lean

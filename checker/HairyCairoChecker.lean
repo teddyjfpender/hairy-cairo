@@ -60,4 +60,8 @@ import HairyCairoChecker.Math.WordWitness
 import HairyCairoChecker.Math.Tracking
 import HairyCairoChecker.Math.Frame
 import HairyCairoChecker.Math.Array
+import HairyCairoChecker.Math.LocalStore
+import HairyCairoChecker.Math.LocalBox
+import HairyCairoChecker.Math.StoreCursor
+import HairyCairoChecker.Math.Redeposit
 import HairyCairoChecker.Opt.Concrete

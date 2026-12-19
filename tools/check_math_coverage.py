@@ -25,7 +25,9 @@ RULES = {"hc-math/uint/v1": ("u", 44), "hc-math/sint/v1": ("i", 34),
          "hc-math/array/v1": ("array_", 2), "hc-math/align/v1": ("branch_align", 1),
          "hc-math/jump/v1": ("jump", 1),
          "hc-math/word-witness/v1": ("u128_to_u32_guarantees", 1),
-         "hc-math/ap-tracking/v1": ("", 3), "hc-math/frame/v1": ("", 2)}
+         "hc-math/ap-tracking/v1": ("", 3), "hc-math/frame/v1": ("", 2),
+         "hc-math/local-store/v1": ("store_local", 1),
+         "hc-math/redeposit/v1": ("redeposit_gas", 1)}
 ARRAY_RULES = {
     "array_new": "Array<felt252> raw empty descriptor. Segment ownership requires a disjoint reservation.",
     "array_append": "One felt252 and the physical memory equation. Ownership additionally requires unwrapped placement, an exact prefix and free capacity.",
@@ -122,6 +124,10 @@ def report(catalog, lean):
             raise ValueError("raw word producer changed")
         if rules == "hc-math/array/v1" and rows != set(ARRAY_RULES):
             raise ValueError("array specialization inventory changed")
+        if rules == "hc-math/redeposit/v1" and rows != {"redeposit_gas"}:
+            raise ValueError("constant gas credit inventory changed")
+        if rules == "hc-math/local-store/v1" and rows != {"store_local"}:
+            raise ValueError("local store inventory changed")
         if rules == "hc-math/frame/v1" and rows != set(FRAME):
             raise ValueError("local frame inventory changed")
         if rules == "hc-math/ap-tracking/v1" and rows != TRACKING:
@@ -181,10 +187,25 @@ def report(catalog, lean):
         "cast_specializations": CASTS,
         "array_specializations": ARRAY_RULES,
         "frame_specializations": FRAME,
+        "redeposit_specialization": (
+            "Exact solved constant transfer on a direct gas cell with zero builtin counts and a complete "
+            "receipt. Its function preserves one nominal gas variable through every branch and return. "
+            "Calls use the callee signature. The caller must establish input plus credit below 2^64. "
+            "Runtime-priced refunds are excluded. The gas_metadata obligation remains."
+        ),
+        "local_store_specialization": (
+            "One AP-relative cell or a full multi-cell unbox through an FP-relative pointer. "
+            "Both require an ordinary typed payload, exact allocation, single-entry source suffix, "
+            "path-sensitive token accounting and a complete receipt. Heap placement and ownership are separate."
+        ),
         "ap_tracking_specialization": "Zero-step empty fallthrough with an unknown AP marker only for revocation. Reference liveness is separate.",
         "jump_specialization": "Exact signed relative edge to a certified statement outside the jump instruction",
         "struct_specializations": STRUCTS,
-        "store_specialization": "store_temp<T> for the checked ordinary domain and physical PanicResult<(felt252,)> with opaque error pointers",
+        "store_specialization": (
+            "store_temp<T> for the checked ordinary domain, physical PanicResult<(felt252,)> with opaque "
+            "error pointers, and nine one-cell linear builtin cursors with a complete receipt, exact "
+            "operand and single nominal use. Cursor validity is an input premise."
+        ),
         "deferred_compositions_outside_standalone_count": [lean["settled"]],
         "totals": {
             "pinned": len(ids),
@@ -210,7 +231,9 @@ def check_snapshot(data, snapshot):
 
 def negative_controls(catalog, lean, snapshot):
     # Retain cardinalities wherever possible so a count-only check cannot pass.
-    for kind in ("array_alias", "array_lost", "array_stale", "array_duplicate",
+    for kind in ("refund_alias", "refund_lost", "refund_stale", "refund_duplicate",
+                 "local_alias", "local_lost", "local_stale", "local_duplicate",
+                 "array_alias", "array_lost", "array_stale", "array_duplicate",
                  "frame_alias", "frame_lost", "frame_stale", "frame_duplicate",
                  "raw_alias", "raw_version", "raw_lost",
                  "tracking_alias", "tracking_lost", "tracking_stale", "tracking_duplicate",
@@ -236,8 +259,26 @@ def negative_controls(catalog, lean, snapshot):
         altered = deepcopy(lean)
         index = deepcopy(catalog)
         (unsigned, signed, field, literal, boolean, bounded, arithmetic,
-         movement, store, struct, scalar, enum, cast, array, align, jump, raw, tracking, frame) = altered["groups"]
-        if kind == "array_alias":
+         movement, store, struct, scalar, enum, cast, array, align, jump, raw, tracking, frame, local, refund) = altered["groups"]
+        if kind == "refund_alias":
+            refund["inventory"] = refund["witnesses"] = ["redeposit_gas_extra"]
+        elif kind == "refund_lost":
+            refund["witnesses"] = []
+        elif kind == "refund_stale":
+            refund["rules"] = "hc-math/redeposit/v0"
+        elif kind == "refund_duplicate":
+            for key in ("inventory", "witnesses"):
+                refund[key].append("redeposit_gas")
+        elif kind == "local_alias":
+            local["inventory"] = local["witnesses"] = ["store_local_extra"]
+        elif kind == "local_lost":
+            local["witnesses"] = []
+        elif kind == "local_stale":
+            local["rules"] = "hc-math/local-store/v0"
+        elif kind == "local_duplicate":
+            for key in ("inventory", "witnesses"):
+                local[key].append("store_local")
+        elif kind == "array_alias":
             for key in ("inventory", "witnesses"):
                 array[key][0] = "array_len"
         elif kind == "array_lost":

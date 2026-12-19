@@ -36,6 +36,10 @@ MOVEMENT_CHECK = CHECK.with_name("Movement.lean")
 STORE = MATH.with_name("Store.lean")
 STORE_BRIDGE = BRIDGE.with_name("MathStore.lean")
 STORE_CHECK = CHECK.with_name("Store.lean")
+CURSOR = MATH.with_name("StoreCursor.lean")
+CURSOR_BRIDGE = BRIDGE.with_name("MathStoreCursor.lean")
+CURSOR_USE = CHECK.with_name("CursorUse.lean")
+CURSOR_CHECK = CHECK.with_name("StoreCursor.lean")
 RESULT_BRIDGE = BRIDGE.with_name("MathStoreResult.lean")
 RESULT_CHECK = CHECK.with_name("StoreResult.lean")
 STRUCT = MATH.with_name("Struct.lean")
@@ -47,6 +51,19 @@ STRUCTURAL_CHECK = CHECK.with_name("Structural.lean")
 CAST = MATH.with_name("Cast.lean")
 CAST_BRIDGE = BRIDGE.with_name("MathCast.lean")
 CAST_CHECK = CHECK.with_name("Cast.lean")
+REDEPOSIT = MATH.with_name("Redeposit.lean")
+REFUND_BRIDGE = BRIDGE.with_name("MathRedeposit.lean")
+REFUND_CHECK = CHECK.with_name("Redeposit.lean")
+GAS_FLOW = CHECK.with_name("GasFlow.lean")
+LOCAL_BOX = MATH.with_name("LocalBox.lean")
+LOCAL_BOX_BRIDGE = BRIDGE.with_name("MathLocalBox.lean")
+LOCAL_BOX_CHECK = CHECK.with_name("LocalBox.lean")
+LOCAL_MODEL = MATH.with_name("LocalStore.lean")
+LOCAL_BRIDGE = BRIDGE.with_name("MathLocalStore.lean")
+LOCAL_CHECK = CHECK.with_name("LocalStore.lean")
+TOKEN = CHECK.with_name("LocalToken.lean")
+LOCAL_SOURCE = CHECK.with_name("LocalSource.lean")
+LOCAL_REPORT = CHECK.with_name("Coverage.lean")
 FRAME = MATH.with_name("Frame.lean")
 FRAME_BRIDGE = BRIDGE.with_name("MathFrame.lean")
 FRAME_CHECK = CHECK.with_name("Frame.lean")
@@ -80,6 +97,161 @@ PROOFS = LOCAL.parent / "Libfuncs"
 
 # Each row names the obligation whose proof must fail, and the single edit.
 MUTATIONS = [
+    (CURSOR, "offset", "-32768 ≤ i ∧ i < 32768", "-32768 ≤ i ∧ i ≤ 32768"),
+    (CURSOR, "address", "(i ≤ -3 ∨ 0 ≤ i)", "(i ≤ -1 ∨ 0 ≤ i)"),
+    (CURSOR, "materialize", "base + delta < 2^64", "base + delta ≤ 2^64"),
+    (CURSOR, "evaluate", ".literal _ k => delta = k", ".literal _ k => delta = k+1"),
+    (CURSOR, "size", ".literal _ _ => 2", ".literal _ _ => 1"),
+    (CURSOR_BRIDGE, "built", "ResOperand.deref (location r)", "ResOperand.deref ⟨.fp, 0⟩"),
+    (CURSOR_BRIDGE, "built", ".binOp .add (location r) (.imm k)\n    | .indexed",
+     ".binOp .add (location r) (.imm (k + 1))\n    | .indexed"),
+    (CURSOR_BRIDGE, "built", "[[.binOp .add ⟨.fp,f⟩", "[[.binOp .mul ⟨.fp,f⟩"),
+    (CURSOR_BRIDGE, "built", ".assertEq ⟨.ap,0⟩ rhs, true", ".assertEq ⟨.ap,0⟩ rhs, false"),
+    (CURSOR_BRIDGE, "built", "[instruction a], [⟨.fallthrough, 1, 1, [stackRef 1]", "[instruction a], [⟨.fallthrough, 0, 1, [stackRef 1]"),
+    (CURSOR_BRIDGE, "base", "then Felt.ofNat' b else Felt.ofNat' d",
+     "then Felt.ofNat' d else Felt.ofNat' d"),
+    (CURSOR_BRIDGE, "step", "start.ap then Felt.ofNat' (b+d)", "start.ap then Felt.ofNat' b"),
+    (CURSOR_USE, "unspent", "!xs.contains q.output && !branch.results.contains q.output",
+     "!xs.contains q.input && !branch.results.contains q.output"),
+    (CURSOR_USE, "unspent", "!branch.results.contains q.output", "!branch.results.contains q.input"),
+    (CURSOR_USE, "unspent", "== some (ref.shift delta)", "== some (ref.shift (delta+1))"),
+    (CURSOR_USE, "reaches", "xs.count q.output == 1", "xs.count q.output == 2"),
+    (CURSOR_CHECK, "nominal", "q.ty, [true,false,false,false])] ∧\n    (p.libfuncs.lookup",
+     "q.ty, [true,false,true,false])] ∧\n    (p.libfuncs.lookup"),
+    (CURSOR_CHECK, "nominal", "j == q.ty || k.generic == q.kind", "j == q.ty && k.generic == q.kind"),
+    (CURSOR_CHECK, "check_iff", "xs = [(q.ty,[Felt.ofNat' (b+d)])]",
+     "xs = [(q.ty+1,[Felt.ofNat' (b+d)])]"),
+    (CURSOR_CHECK, "check_iff", "width q.access,v.ap+1,v.fp,1", "width q.access,v.ap,v.fp,1"),
+    (CURSOR_CHECK, "compiled", "e s.args) = some (refs q.access)", "e s.args) = some [stackRef 1]"),
+    (LOCAL_REPORT, "cursor_at", "if StoreCursor.applies p d then cursorStore p d ctx receipt",
+     "if StoreCursor.applies p d then store p d ctx"),
+    (REDEPOSIT, "Lineage.conserved", "Handoff x [x] [y] y", "Handoff x [x,x] [y] y"),
+    (REDEPOSIT, "Lineage.conserved", "Handoff x [x] [y] y", "Handoff x [x] [y,y] y"),
+    (REDEPOSIT, "Lineage.conserved", "event.1.length ≤ 1", "event.1.length = 1"),
+    (GAS_FLOW, "single", "let [(x,[_])] := env.filter", "let (x,[_]) :: _ := env.filter"),
+    (GAS_FLOW, "handoff", "k.project xs = [] ∧ k.project ys = [] ∧ y = x",
+     "k.project xs = [] ∧ k.project ys = [] ∧ y = y"),
+    (GAS_FLOW, "handoff", "k.project xs = [x] ∧ k.project ys = [y]",
+     "k.project xs = [x,x] ∧ k.project ys = [y]"),
+    (GAS_FLOW, "refund", '"redeposit_gas" => plain 1 [1] (.move 0 0)',
+     '"redeposit_gas" => plain 1 [1] (.move 0 1)'),
+    (GAS_FLOW, "edge", "bs.all (allowed p r k i x xs a)", "bs.any (allowed p r k i x xs a)"),
+    (GAS_FLOW, "returned", "xs[k.rets.idxOf k.ty]? = some x ∧ k.project xs = [x])",
+     "xs[k.rets.idxOf k.ty]? = some x ∧ (k.project xs).contains x)"),
+    (GAS_FLOW, "incoming", "¬ (k.start ≤ b.target.getD", "¬ (k.start < b.target.getD"),
+    (GAS_FLOW, "reachable", "i == k.start || leads p (i-1) i", "i == k.start+1 || leads p (i-1) i"),
+    (GAS_FLOW, "witness", "Owns p r k i x ∧ Owns p r k (i+1) y)",
+     "Owns p r k i x ∧ Owns p r k i y)"),
+    (REFUND_CHECK, "provenance", "GasFlow.checked p r s.index q.id q.input q.result",
+     "GasFlow.checked p r s.index q.id q.result q.input"),
+    (REFUND_CHECK, "funded_headroom", "solution.reserve entry < 2^64", "solution.reserve entry ≤ 2^64"),
+    (REFUND_CHECK, "funded_headroom", "fees : 0 ≤ (es.map", "fees : -1 ≤ (es.map"),
+    (REFUND_CHECK, "funded_headroom", "solution.amount)).sum ≤ initial)",
+     "solution.amount)).sum ≤ initial+1)"),
+    (REDEPOSIT, "exact_credit", "g + k < 2^64", "g + k ≤ 2^64"),
+    (REDEPOSIT, "exact_credit", "(z : Int) - g = k", "(g : Int) - z = k"),
+    (REDEPOSIT, "exact_credit", "def credit (k g : Nat) := g + k", "def credit (k g : Nat) := k"),
+    (REDEPOSIT, "uniform", "∀ g, g < 2^64", "∀ g, g + 1 < 2^64"),
+    (REDEPOSIT, "conservation", "before - (after + fee)", "before - after + fee"),
+    (REFUND_BRIDGE, "exact_result", "⟨0, [[Felt.ofNat' (credit k g.val)]]⟩", "⟨1, [[Felt.ofNat' (credit k g.val)]]⟩"),
+    (REFUND_BRIDGE, "built", "then .deref c else", "then .imm 0 else"),
+    (REFUND_BRIDGE, "built", "else .binOp .add c (.imm k)", "else .binOp .sub c (.imm k)"),
+    (REFUND_BRIDGE, "built", "[⟨.fallthrough,0,0,output c k⟩]", "[⟨.fallthrough,1,0,output c k⟩]"),
+    (REFUND_BRIDGE, "exited", "t = s ∧ n = 0", "t = s ∧ n = 1"),
+    (REFUND_BRIDGE, "start_placed", "⟨pc,2^15,2^15⟩", "⟨pc,2^15,2^15-1⟩"),
+    (REFUND_CHECK, "transfer", "a.settlement.solution.amount i = (k : Int)",
+     "a.settlement.solution.amount i = (k : Int)+1"),
+    (REFUND_CHECK, "transfer", "some [(i+1,.redeposit 0)]", "some [(i+1,.redeposit 1)]"),
+    (REFUND_CHECK, "binding", "a.table.usages.lookup i = some (List.replicate 7 0)",
+     "a.table.usages.lookup i = some (List.replicate 7 1)"),
+    (REFUND_CHECK, "binding", "md.usages.lookup i = none ∧ md.gas.lookup i = some k",
+     "md.usages.lookup i = none ∧ md.gas.lookup (i+1) = some k"),
+    (REFUND_CHECK, "binding", "ctx.gas = some q.amount ∧ ctx.tokens = []",
+     "ctx.gas = some q.amount ∧ ctx.tokens = [1]"),
+    (REFUND_CHECK, "binding", "d.args.length = 0 ∧ Automatic.gasId p = some q.id",
+     "d.args.length = 1 ∧ Automatic.gasId p = some q.id"),
+    (REFUND_CHECK, "binding", "r.envs (s.index+1)", "r.envs s.index"),
+    (REFUND_CHECK, "binding", "(s.index,.gas_metadata) ∈ r.uses", "(s.index+1,.gas_metadata) ∈ r.uses"),
+    (REFUND_CHECK, "compiled", "some (refs q.cell) ∧", "some (refs ⟨.fp,-3⟩) ∧"),
+    (REFUND_CHECK, "check_iff", "branch = 0 ∧ out = q.id ∧\n      Balance",
+     "branch = 1 ∧ out = q.id ∧\n      Balance"),
+    (REFUND_CHECK, "check_iff", "Balance q.amount g.val z.val ∧ Placed", "Balance q.amount z.val g.val ∧ Placed"),
+    (REFUND_CHECK, "check_iff", "t = s ∧ n = 0)", "t.ap = s.ap ∧ n = 0)"),
+    (LOCAL_REPORT, "redeposit_at", 'if d.generic = "redeposit_gas" then redeposit',
+     'if d.generic = "get_unspent_gas" then redeposit'),
+    (LOCAL_BOX, "separate", "a.slot + a.width ≤ a.frame", "a.slot + a.width ≤ a.frame+1"),
+    (LOCAL_BOX, "separate", "pc + a.width + a.depth ≤ fp", "pc + a.depth ≤ fp"),
+    (LOCAL_BOX, "separate", "heap + a.width < 2^64", "heap < 2^64"),
+    (LOCAL_BOX, "exact_result", "(0, [(id,xs)])", "(0, [(id,xs.reverse)])"),
+    (LOCAL_BOX, "exited", "(pc + a.width, ap, fp, a.width)", "(pc + a.width, ap, fp, 1)"),
+    (LOCAL_BOX, "exited", "(pc + a.width, ap, fp, a.width)", "(pc + a.width, ap+1, fp, a.width)"),
+    (LOCAL_BOX_BRIDGE, "listed", ".doubleDeref (pointer a) j), false", ".doubleDeref (pointer a) j), true"),
+    (LOCAL_BOX_BRIDGE, "built", ".fallthrough, 0, a.width, [localCells a.slot a.width]",
+        ".fallthrough, 0, a.width, [localCells (a.slot+1) a.width]"),
+    (LOCAL_BOX_BRIDGE, "read_iff", "mem (base + i) = some x[i]", "mem (base + i+1) = some x[i]"),
+    (LOCAL_BOX_BRIDGE, "blocks", "x[i-base a]?.getD 0", "x[i-base a+1]?.getD 0"),
+    (LOCAL_BOX_BRIDGE, "blocks", "x[i-(fp a + a.slot)]?.getD 0", "x[i-(fp a + a.slot)+1]?.getD 0"),
+    (LOCAL_BOX_BRIDGE, "ptr_read", "else if i = 2+a.width then Felt.ofNat' (base a)",
+        "else if i = 2+a.width then Felt.ofNat' (base a+1)"),
+    (LOCAL_BOX_CHECK, "pointer_type", "src.var = q.ptrVar ∧ src.position = 1 ∧\n      produced",
+        "src.var = q.ptrVar ∧ src.position = 0 ∧\n      produced"),
+    (LOCAL_BOX_CHECK, "pointer_type", 'produced p md s src.producer = some ("array_snapshot_pop_front"',
+        'produced p md s src.producer = some ("array_pop_front"'),
+    (LOCAL_BOX_CHECK, "pointer_type", "q.key.plan.stop+1 ∧ q.depth = 3 ∧\n    (p.funcs.find?",
+        "q.key.plan.stop+2 ∧ q.depth = 3 ∧\n    (p.funcs.find?"),
+    (LOCAL_BOX_CHECK, "source", 'some ("Box", some q.key.item.ty)', 'some ("Snapshot", some q.key.item.ty)'),
+    (LOCAL_BOX_CHECK, "source", 'q.ptrVar,q.source.var,"unbox"', 'q.ptrVar,q.source.var,"rename"'),
+    (LOCAL_BOX_CHECK, "opening_at", "some [[.deref (pointer q.access)]]",
+        "some [[.deref ⟨.ap,-3⟩]]"),
+    (LOCAL_BOX_CHECK, "physical", "s.image.hintsIn s.pc (s.pc+a.width) = []\n\ninstance",
+        "s.image.hintsIn s.pc (s.pc+1) = []\n\ninstance"),
+    (LOCAL_BOX_CHECK, "check_iff", "old = x ∧ answer = result", "old.length = x.length ∧ answer = result"),
+    (LOCAL_BOX_CHECK, "check_iff", "id = q.key.item.ty ∧\n      q.ty.Valid x ∧ old = x ∧ answer",
+        "id = q.key.item.ty ∧\n      old = x ∧ answer"),
+    (LOCAL_MODEL, "separate", "a.slot < a.frame ∧", "a.slot ≤ a.frame ∧"),
+    (LOCAL_MODEL, "separate", "fp + a.frame + a.depth ≤ ap", "fp + a.frame ≤ ap"),
+    (LOCAL_MODEL, "separate", "0 < a.depth ∧", "0 ≤ a.depth ∧"),
+    (LOCAL_MODEL, "exact_result", "(0, [(id, [x])])", "(1, [(id, [x])])"),
+    (LOCAL_MODEL, "exact_result", "(0, [(id, [x])])", "(0, [(id+1, [x])])"),
+    (LOCAL_MODEL, "exited", "(pc+1, ap, fp, 1)", "(pc+1, ap+1, fp, 1)"),
+    (LOCAL_MODEL, "exited", "(pc+1, ap, fp, 1)", "(pc+2, ap, fp, 1)"),
+    (LOCAL_MODEL, "conserved", "(live i).toNat = uses i +", "(live i).toNat = uses j +"),
+    (LOCAL_BRIDGE, "built", "(.deref (src a)), false", "(.deref (src a)), true"),
+    (LOCAL_BRIDGE, "step", "(dstA := 16+a.slot)", "(dstA := 16+a.slot+1)"),
+    (LOCAL_BRIDGE, "step", "⟨2, 16 + a.frame + a.depth, 16⟩", "⟨2, 17 + a.frame + a.depth, 16⟩"),
+    (LOCAL_BRIDGE, "built", ".fallthrough, 0, 1, [[.deref (dst a)]]", ".fallthrough, 0, 1, [[.deref (src a)]]"),
+    (LOCAL_BRIDGE, "cells", "addr = 16+a.slot ∨", "addr = 17+a.slot ∨"),
+    (LOCAL_BRIDGE, "step", "(op1A := 16+a.frame)", "(op1A := 16+a.frame+1)"),
+    (TOKEN, "token_reference", "(· == localCells k.slot k.item.width)", "(· == localCells (k.slot+1) k.item.width)"),
+    (TOKEN, "never_redefined", "!b.results.contains k.item.result", "!b.results.contains k.item.wrapper"),
+    (TOKEN, "edge_balance", "uses p k i + (live r k j).toNat)", "(live r k j).toNat)"),
+    (TOKEN, "edge_balance", "decide (Owned p k j) &&", "decide (Owned p k i) &&"),
+    (TOKEN, "single", "∧ live r k k.plan.stop ∧", "∧ live r k k.store ∧"),
+    (TOKEN, "consumed", "!live r k i && !args.contains", "!args.contains"),
+    (TOKEN, "consumption", 'd.generic == "drop" &&', 'd.generic == "dup" &&'),
+    (TOKEN, "consumption", "Frame.argument d == some k.item.wrapper", "Frame.argument d == some k.item.ty"),
+    (LOCAL_SOURCE, "producer", "data.2[src.position]?", "data.2[src.position+1]?"),
+    (LOCAL_SOURCE, "producer", "data.1[src.position]?", "data.1[src.position+1]?"),
+    (LOCAL_SOURCE, "at_origin", "(← st.branches.head?).refsOut[src.position]?", "(← st.branches.head?).refsOut[0]?"),
+    (LOCAL_SOURCE, "no_join", "j ≤ src.producer || k.store < j", "j ≤ src.producer || k.store ≤ j"),
+    (LOCAL_SOURCE, "survives", "!args.contains x && !ids.contains x", "!args.contains x && !args.contains x"),
+    (LOCAL_SOURCE, "survives", "x == some (ref.shift delta)", "x == some (ref.shift (delta+1))"),
+    (LOCAL_CHECK, "identity", "q.key.store = s.index ∧", "q.key.store = s.index+1 ∧"),
+    (LOCAL_CHECK, "identity", "Frame.argument d = some q.key.item.ty ∧", "Frame.argument d = some q.key.item.wrapper ∧"),
+    (LOCAL_CHECK, "identity", "s.args = [q.key.item.result, q.source.var]", "s.args = [q.source.var, q.key.item.result]"),
+    (LOCAL_CHECK, "physical", "some (refs q.access) ∧\n    s.Fallthrough p .storeLocal 2 1 (some 0)", "some (refs q.access) ∧\n    s.Fallthrough p .storeLocal 2 1 (some 1)"),
+    (LOCAL_CHECK, "physical", "s.image.slice s.pc 1 = wordsOf (fragment", "s.image.slice s.pc 2 = wordsOf (fragment"),
+    (LOCAL_CHECK, "physical", "s.image.hintsIn s.pc (s.pc+1) = []\n\ninstance", "s.image.hintsIn s.pc (s.pc+2) = []\n\ninstance"),
+    (LOCAL_CHECK, "check_iff", "old = x ∧ a = result id x", "a = result id x"),
+    (LOCAL_CHECK, "check_iff", "id = q.key.item.ty ∧ q.ty.Valid [x] ∧\n      old", "id = q.key.item.ty ∧ q.ty.Valid [0] ∧\n      old"),
+    (LOCAL_CHECK, "check_iff", "a = result id x ∧ Placed", "a = result u x ∧ Placed"),
+    (LOCAL_CHECK, "compiled", "Refine.Env.get e s.args) = some", "Refine.Env.get e s.args.reverse) = some"),
+    (LOCAL_REPORT, "local_store_at", 'if d.generic = "store_local" then localStore p d ctx receipt',
+        'if d.generic = "store_local" then store p d ctx'),
+    (LOCAL_REPORT, "local_store_at", 'if d.generic = "store_local" then localStore p d ctx receipt',
+        'if d.generic = "store_local" then localStore p d ctx (site := site) none'),
+    (TOKEN, "from_entry", "=> args.count k.item.result", "=> 1 + args.count k.item.result"),
+    (LOCAL_CHECK, "spent", "q.key.item.result ≠ q.source.var", "q.key.item.wrapper ≠ q.source.var"),
     (FRAME, "next", "size (xs.take i)", "size (xs.take (i+1))"),
     (FRAME, "next", "(xs.map Local.width).sum", "(xs.map Local.width).sum - 1"),
     (FRAME, "allocation_iff", "(0, [(x.wrapper, x.width)])", "(0, [(x.ty, x.width)])"),
@@ -560,19 +732,22 @@ def main():
     files = {path: (ROOT / path).read_text() for path in dict.fromkeys(m[0] for m in MUTATIONS)}
     # Lean parses the imports. The empty module has only the default prelude.
     prelude = dependencies("")
-    for path in (MATH, SIGNED, FIELD, BOOLEAN, BOUNDED, ARITH, MOVEMENT, STORE, STRUCT, STRUCTURAL, SCALAR, PAIR, ENUM, ALIGN, JUMP, WORD, TRACKING, FRAME, ARRAY):
+    for path in (MATH, SIGNED, FIELD, BOOLEAN, BOUNDED, ARITH, MOVEMENT, STORE, STRUCT, STRUCTURAL, SCALAR, PAIR, ENUM, ALIGN, JUMP, WORD, TRACKING, FRAME, ARRAY, LOCAL_MODEL, LOCAL_BOX, REDEPOSIT):
         if not prelude or dependencies(files[path]) != prelude:
             raise ValueError(f"{path} gained a dependency, review its independence")
+    if dependencies(files[CURSOR]) != dependencies("import HairyCairoSpec.Math.Store\n"):
+        raise ValueError("cursor materialization must use only the independent stack specification")
     cast_imports = "import HairyCairoSpec.Math.ScalarConstant\nimport HairyCairoSpec.Math.PairConstant\n"
     if dependencies(files[CAST]) != dependencies(cast_imports):
         raise ValueError("cast arithmetic must use only its two independent numerical specifications")
     for source, bridge in ((SIGNED, SIGNED_BRIDGE), (FIELD, FIELD_BRIDGE), (BOOLEAN, BOOLEAN_BRIDGE),
                            (BOUNDED, BOUNDED_BRIDGE), (ARITH, ARITH_BRIDGE), (MOVEMENT, MOVEMENT_CHECK),
-                           (STORE, STORE_BRIDGE), (STRUCT, STRUCT_BRIDGE), (STRUCTURAL, STRUCTURAL_BRIDGE),
+                           (STORE, STORE_BRIDGE), (CURSOR, CURSOR_BRIDGE), (STRUCT, STRUCT_BRIDGE), (STRUCTURAL, STRUCTURAL_BRIDGE),
                            (SCALAR, SCALAR_BRIDGE), (PAIR, PAIR_BRIDGE), (CAST, CAST_BRIDGE),
                            (ENUM, ENUM_BRIDGE), (ALIGN, ALIGN_BRIDGE),
                            (JUMP, JUMP_BRIDGE), (WORD, WORD_BRIDGE), (TRACKING, TRACKING_BRIDGE),
-                           (FRAME, FRAME_BRIDGE), (ARRAY, ARRAY_BRIDGE)):
+                           (FRAME, FRAME_BRIDGE), (ARRAY, ARRAY_BRIDGE), (LOCAL_MODEL, LOCAL_BRIDGE),
+                           (LOCAL_BOX, LOCAL_BOX_BRIDGE), (REDEPOSIT, REFUND_BRIDGE)):
         files[source] = include_bridge(files[source], files[bridge], "Math." + source.stem)
     if dependencies("import HairyCairoSpec.Sierra.Libfuncs.Uint\n" + files[MATH]) == prelude:
         raise ValueError("dependency check missed an injected primitive relation")

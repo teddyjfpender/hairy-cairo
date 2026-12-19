@@ -429,13 +429,13 @@ def checkV1 (sierra casm cert : System.FilePath) (meta? : Option System.FilePath
     let c ← V1.Casm.parse cj
     let t ← V1.Cert.parse tj
     let supplied ← mj.mapM (fun j => parseMeta j sdigest t.upstream)
-    let md : V1.Meta ← match unmetered, kj, supplied with
-      | true, none, none => pure { gas := ← Gas.amountRows p (fun _ => pure 0) }
+    let package : Σ m : V1.Meta, Option (Math.Redeposit.Pricing p m) ← match unmetered, kj, supplied with
+      | true, none, none => pure ⟨{ gas := ← Gas.amountRows p (fun _ => pure 0) },none⟩
       | true, _, _ => throw "cannot mix unmetered and metered verification"
-      | false, none, _ => pure (supplied.getD {})
+      | false, none, _ => pure ⟨supplied.getD {},none⟩
       | false, some k, _ => do
         let table ← Gas.Costs.parse k t.upstream
-        -- Gas.solveMeta always uses the reference AP schedule. The
+        -- Gas.settle always uses the reference AP schedule. The
         -- compact variant checks the actual (shorter) AP layout through
         -- the complete kernel separately from the reference charges.
         -- Its receipt has a distinct format. It cannot certify stock code.
@@ -443,14 +443,16 @@ def checkV1 (sierra casm cert : System.FilePath) (meta? : Option System.FilePath
           for (i, ap) in table.apChanges do
             unless (t.stmts[i]?.map (·.align)) == some ap do
               throw s!"OBL-META-SOLVE: alignment differs at statement {i}"
-        let solved ← Gas.solveMeta p table sdigest
-        let usages := table.usages.filter fun row => row.2.any (· != 0)
+        let ⟨md,paid⟩ ← Math.Redeposit.price p table sdigest
+        let solved := md.gas
+        let usages := md.usages
         if let some ext := supplied then
           let _ ← Gas.checkAmounts solved ext.gas
           unless usages.length == ext.usages.length &&
               usages.all (fun (i, u) => ext.usages.lookup i == some u) do
             throw "OBL-META-SOLVE: builtin counts disagree with the local cost table"
-        pure { gas := solved, usages }
+        pure ⟨md,some paid⟩
+    let md := package.1
     if !md.usages.isEmpty then
       let actions ← Gas.amountRows p (fun _ => pure 0)
       unless md.usages.all (fun (i, _) => (actions.lookup i).isSome) do
@@ -504,10 +506,15 @@ def checkV1 (sierra casm cert : System.FilePath) (meta? : Option System.FilePath
              ("lir_certificate_sha256",.str (Sha256.hexDigest wb)),
              ("composition",.str "HairyCairoChecker.V1.Semantic.Accepted.placed")]
         throw "OBL-SEMANTIC-PROFILE: expected matching metered LIR and native CASM"
-    let r ← if analysis == .typed then V1.Automatic.check p c t md
-      else if analysis == .byteBitwise then (V1.AutomaticByte.check p c t md).map Prod.snd
-      else if analysis == .outcomes then V1.AutomaticOutcome.check p c t md
-      else if requireComplete then V1.checkComplete p c t md else V1.check p c t md
+    let (r, verified) ← if analysis == .operations then do
+        let checked ← Math.LocalStore.verify p c t md
+        pure (checked.val, some checked)
+      else do
+        let report ← if analysis == .typed then V1.Automatic.check p c t md
+          else if analysis == .byteBitwise then (V1.AutomaticByte.check p c t md).map Prod.snd
+          else if analysis == .outcomes then V1.AutomaticOutcome.check p c t md
+          else if requireComplete then V1.checkComplete p c t md else V1.check p c t md
+        pure (report, none)
     if receipt then
       unless requireComplete && t.complete && r.kernel && r.uncertified.isEmpty do
         throw "OBL-COMPLETE: receipt requires complete kernel acceptance"
@@ -515,7 +522,7 @@ def checkV1 (sierra casm cert : System.FilePath) (meta? : Option System.FilePath
         throw "OBL-META-SOLVE: metered receipt requires both --meta and --costs"
       let backend := receiptJson sdigest cbytes tbytes metaFile costFile r compact arithmetic
       if analysis == .operations then
-        let rows := Math.Coverage.rows p c t md
+        let rows := Math.Coverage.rows p c t md verified package.2
         return (Json.mkObj [("format", .str "hc-check/operation-coverage/v2"),
           ("upstream", .str t.upstream.marker), ("backend", backend), ("production", .bool false),
           ("scope", .str "standalone-specializations"), ("statements", .num p.stmts.size),

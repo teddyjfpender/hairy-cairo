@@ -88,6 +88,7 @@ def gaps(coverage, catalog, evidence, checker, rules):
         rows = profile["cases"]
         auto.check_floor(version, cases, rows)
         auto.check_operation_scope(version, rows, paired=True)
+        auto.cursors.verify(version, rows, base, paired=True)
         auto.check_scope_sites(version, rows)
         verified = auto.semantic.verify(version, rows, auto.TYPED_FLOOR, auto.OUTCOME_FLOOR, True)
         auto.ensure(auto.semantic.encoded(profile["summary"]["semantics"]) == auto.semantic.encoded(verified),

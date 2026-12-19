@@ -3,6 +3,7 @@ import HairyCairoSpec.Refine.AutomaticOption
 import HairyCairoSpec.Refine.AutomaticSigned
 import HairyCairoSpec.Refine.AutomaticWide
 import HairyCairoSpec.Refine.AutomaticTrim
+import HairyCairoSpec.Refine.MathRedeposit
 
 /-! # Recover semantic domains and executable rules from Sierra declarations
 
@@ -350,6 +351,12 @@ def properties (p : Sierra) (n : Nat) : Option (List Bool) := do
 def propertiesMatch (p : Sierra) (n : Nat) : Bool :=
   (properties p n).any fun flags => (p.declared.lookup n).all (· == flags)
 
+/-- Unique linear, one-cell gas declaration under the available-gas profile. -/
+def gasId (p : Sierra) : Option Nat := do
+  let id ← uniqueType p "GasBuiltin" typeArg []
+  guard (domain p id == some (scalar .gas) && propertiesMatch p id)
+  return id
+
 private def gasSignature (p : Sierra) (d : Decl) : Bool :=
   d.args.isEmpty && ["GasBuiltin", "u128"].all fun ty =>
     p.types.any fun (id, t) => t.generic == ty && plainType p id ty && p.typeSize id == some 1
@@ -690,6 +697,12 @@ def ruleFor (p : Sierra) (d : Decl) : (op : Impl) → Option (Rule op.sem)
     if h : 2^251 = n then return h ▸ checkedAddress a
     else none
   | .revokeAp => plain d "revoke_ap_tracking" noTracking
+  | .redepositGas k => do
+    guard (d.generic == "redeposit_gas" && d.args.isEmpty)
+    discard <| gasId p
+    -- A positive credit needs headroom beyond the ordinary gas input type.
+    if h : k = 0 then return h.symm ▸ MathRedeposit.unchanged
+    else none
   | .unspentGas k => do
     guard (d.generic == "get_unspent_gas" && gasSignature p d)
     if safe : k + 2^64 ≤ 2^128 then return unspent k safe

@@ -92,6 +92,23 @@ private def layout (p : V1.Sierra) : Nat → Nat → Nat → Option Layout
       (p.declared.lookup id).all (· == [true, shape.drop, shape.copy, shape.width == 0]))
     return shape
 
+/-- The sole nominal box for this payload, with a checked one-cell
+layout. The contents are validated independently at the point of use. -/
+def boxId (p : V1.Sierra) (ty : Nat) : Option Nat := do
+  let id ← uniqueUnary p "Box" ty
+  guard (id != ty && id < 2^64 && (← layout p 64 4096 id).width == 1)
+  return id
+
+/-- The successful snapshot-pop outputs for a copyable element. The
+snapshot of such an element is the element type itself. -/
+def snapshotPop (p : V1.Sierra) (ty : Nat) : Option (List Nat) := do
+  let elem ← layout p 64 4096 ty
+  guard (elem.copy && elem.width > 0)
+  let array ← uniqueUnary p "Array" ty
+  let snap ← uniqueUnary p "Snapshot" array
+  guard (array < 2^64 && snap < 2^64 && (← layout p 64 4096 snap).width == 2)
+  return [snap, ← boxId p ty]
+
 /-- Check the entire stored type and its unique, non-storable wrapper. -/
 def storage (p : V1.Sierra) (ty : Nat) : Option (Nat × Nat) := do
   let base ← layout p 64 4096 ty

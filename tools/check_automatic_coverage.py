@@ -30,6 +30,7 @@ import semantic_coverage as semantic  # noqa: E402
 import typed_runs  # noqa: E402
 import native_outcomes  # noqa: E402
 import entry_coverage  # noqa: E402
+import check_cursor_coverage as cursors  # noqa: E402
 
 LEGACY = ROOT / "conformance/corpus"
 CURRENT = ROOT / "build/targets/2.22.0/corpus"
@@ -44,14 +45,14 @@ MANIFESTS = {
 # Hash the classification at each pinned statement. A proof on one
 # specialization must never make up for a lost proof on another.
 REFERENCE_OPERATIONS = {
-    "2.19.6": "d23daf56a7ad38ba412653e10bedbc553761a7f51228986fd845f8fc8e650538",
-    "2.22.0": "91cefe83b6ad273a7b73e3b67cf8511f7160462f670e68f8b6c37ede0fd8a9a6",
+    "2.19.6": "c317ddef63211238cdd4411add1e526fa5a5d9649af0ac4bee269e59f0914f16",
+    "2.22.0": "4ad4b994d41609c2ea5536cbf2551e5858b083163b61730cb86747ffc5c8d80a",
 }
 # Native IDs, order and declarations can differ from the reference. Bind
 # assignments to each reviewed native Sierra image under its release.
 NATIVE_OPERATIONS = {
-    "2.19.6": "9038ba15839307dd50fddbbca9d6fe317e987512445ec3d8d979ec3c940fb162",
-    "2.22.0": "388e24236bbd04f16f5fda85941dd22fb793dd1f5a7756c6c527c2e8974456ab",
+    "2.19.6": "537d808c10dbba8cc1c3a047ccdd3eae2f5ed4bed0d6c3cd8966c1a1eca755d7",
+    "2.22.0": "b51587658bb806da90cc0da012694a430b9c9c1fc11b8377111221db855a7701",
 }
 TYPED_FLOOR = {"ap_revocation": (2, 14), "boolean_ops": (2, 28), "bounded_guarantees": (3, 37),
                "bounded_nonzero": (2, 9),
@@ -1026,6 +1027,7 @@ def profile(checker, version, base, oracle, jobs, native=None):
     print(scalar.stdout.strip(), flush=True)
     check_floor(version, cases, rows)
     check_operation_scope(version, rows, paired=native is not None)
+    cursors.verify(version, rows, base, paired=native is not None)
     check_scope_sites(version, rows)
     semantics = semantic.verify(version, rows, TYPED_FLOOR, OUTCOME_FLOOR, native is not None)
     ensure(SOURCE_OBLIGATIONS.keys() == SOURCE_CALLS.keys() == SOURCE_PROOFS.keys(),

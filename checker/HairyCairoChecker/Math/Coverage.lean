@@ -1,6 +1,8 @@
 import HairyCairoChecker.Math.Jump
 import HairyCairoChecker.Math.Tracking
 import HairyCairoChecker.Math.Frame
+import HairyCairoChecker.Math.LocalBox
+import HairyCairoChecker.Math.Redeposit
 import HairyCairoChecker.Math.Align
 import HairyCairoChecker.Math.Array
 import HairyCairoChecker.Math.Cast
@@ -13,6 +15,7 @@ import HairyCairoChecker.Math.Enumeration
 import HairyCairoChecker.Math.PairConstant
 import HairyCairoChecker.Math.Store
 import HairyCairoChecker.Math.StoreResult
+import HairyCairoChecker.Math.StoreCursor
 import HairyCairoChecker.Math.Struct
 import HairyCairoChecker.Math.Structural
 
@@ -45,6 +48,18 @@ inductive Evidence (program : V1.Sierra) (decl : V1.Decl) (context : ImplCtx) : 
   /-- All allocations and the final AP advance on a common memory. -/
   | frame (s : Site) (u : Frame.Plan) (h : Frame.Evidence program decl context s u) :
       Evidence program decl context HairyCairoSpec.Math.Frame.version
+  /-- An initialized FP cell, with a checked allocation and source. -/
+  | initialized {site : Option Site} (b : LocalStore.Bound program site) (q : LocalStore.Instance)
+      (h : LocalStore.Evidence program decl context b q) :
+      Evidence program decl context HairyCairoSpec.Math.LocalStore.version
+  /-- All cells of the same typed unbox result, in order. -/
+  | initializedBox {site : Option Site} (b : LocalStore.Bound program site) (q : LocalBox.Instance)
+      (h : LocalBox.Evidence program decl context b q) :
+      Evidence program decl context HairyCairoSpec.Math.LocalStore.version
+  /-- Exact solved static credit under explicit 64-bit counter headroom. -/
+  | credit {site : Option Site} (b : Redeposit.Bound program site) (q : Redeposit.Instance)
+      (h : Redeposit.Evidence program decl context b q) :
+      Evidence program decl context HairyCairoSpec.Math.Redeposit.version
   /-- Checked local AP adjustment and exact empty result. -/
   | align (h : Align.Evidence program decl context) : Evidence program decl context Align.version
   /-- Raw array descriptor and physical instruction effect. Ownership is separate. -/
@@ -74,6 +89,11 @@ inductive Evidence (program : V1.Sierra) (decl : V1.Decl) (context : ImplCtx) : 
         program.implFor decl context = some .storeTemp ∧
         Store.check HairyCairoSpec.Math.Store.version program decl [(k.id,x)] (MathStore.answer k.id x) ∧
         MathStore.Realized k.id x) :
+      Evidence program decl context HairyCairoSpec.Math.Store.version
+  /-- A linear cursor store at the actual physical references, with
+  the nominal type checked again at the unique following use. -/
+  | cursorStore {site : Option Site} (b : LocalStore.Bound program site) (q : StoreCursor.Instance)
+      (h : StoreCursor.Evidence program decl context b q) :
       Evidence program decl context HairyCairoSpec.Math.Store.version
   /-- The nominal single-field result. Covers both physical arms, without
   interpreting the contents of an error descriptor. -/
@@ -203,6 +223,13 @@ private def product (p : V1.Sierra) (d : V1.Decl) (ctx : ImplCtx) :
   | some k =>
     let hd := Struct.resolve_iff.mp h
     some ⟨_, .product k hd (Struct.inhabited k) (fun _ ids typed => Struct.total ctx hd ids typed)⟩
+
+private def cursorStore (p : V1.Sierra) (d : V1.Decl) (ctx : ImplCtx)
+    {site : Option Site} (receipt : Option (LocalStore.Bound p site)) :
+    Option {v // Evidence p d ctx v} := do
+  let b ← receipt
+  let q ← StoreCursor.resolve p d ctx b
+  return ⟨_, .cursorStore b q.val (StoreCursor.complete q.property)⟩
 
 private def store (p : V1.Sierra) (d : V1.Decl) (ctx : ImplCtx) :
     Option {v // Evidence p d ctx v} :=
@@ -334,14 +361,35 @@ private def frame (p : V1.Sierra) (d : V1.Decl) (ctx : ImplCtx) (site : Option S
   let u ← Frame.resolve p d ctx s
   return ⟨_, .frame s u.val (Frame.complete u.property)⟩
 
+private def localStore (p : V1.Sierra) (d : V1.Decl) (ctx : ImplCtx)
+    {site : Option Site} (receipt : Option (LocalStore.Bound p site)) :
+    Option {v // Evidence p d ctx v} := do
+  let b ← receipt
+  if let some q := LocalStore.resolve p d ctx b then
+    return ⟨_, .initialized b q.val (LocalStore.complete q.property.1 q.property.2)⟩
+  let q ← LocalBox.resolve p d ctx b
+  return ⟨_, .initializedBox b q.val (LocalBox.complete q.property.1 q.property.2)⟩
+
+private def redeposit (p : V1.Sierra) (d : V1.Decl) (ctx : ImplCtx)
+    {site : Option Site} (funded : Option (Redeposit.Bound p site)) :
+    Option {v // Evidence p d ctx v} := do
+  let b ← funded
+  let q ← Redeposit.resolve p d ctx b
+  return ⟨_, .credit b q.val (Redeposit.complete q.property)⟩
+
 /-- Select by exact declaration and statement context, with no default
 rule for unknown specializations or an alias of a supported builder. -/
 def classify (p : V1.Sierra) (d : V1.Decl) (ctx : ImplCtx)
-    (position : Option Jump.Edge := none) (site : Option Site := none) :
+    (position : Option Jump.Edge := none) (site : Option Site := none)
+    (receipt : Option (LocalStore.Bound p site) := none)
+    (funded : Option (Redeposit.Bound p site) := none) :
     Option {v // Evidence p d ctx v} :=
   if d.generic = "jump" then jump p d ctx position else
   if let some op := Tracking.ofName d.generic then tracking p d ctx site op else
   if d.generic = "alloc_local" ∨ d.generic = "finalize_locals" then frame p d ctx site else
+  if d.generic = "store_local" then localStore p d ctx receipt else
+  if d.generic = "redeposit_gas" then redeposit p d ctx funded else
+  if StoreCursor.applies p d then cursorStore p d ctx receipt else
   if h : Align.Admitted d ctx then some ⟨_, .align (Align.complete p h)⟩ else
   fieldArray p d ctx <|> product p d ctx <|> store p d ctx <|> structural p d ctx <|> enumeration p d ctx <|>
     integer p d ctx <|> literal p d ctx <|> boolean p d ctx <|> rawWord p d ctx <|>
@@ -357,7 +405,9 @@ inductive Row where
   /-- A missing rules version is an uncovered specialization. -/
   | invoked (id : Nat) (generic : String) (rules : Option String)
 
-private def atIndex (p : V1.Sierra) (c : V1.Casm) (t : Cert) (m : Meta) (i : Nat) : Row :=
+private def atIndex (p : V1.Sierra) (c : V1.Casm) (t : Cert) (m : Meta)
+    (receipt : Option (LocalStore.Checked p c t m)) (pricing : Option (Redeposit.Pricing p m))
+    (i : Nat) : Row :=
   match p.stmts[i]? with
   | some (.ret _) => .returned
   | some (.invoke lf args brs) =>
@@ -365,25 +415,33 @@ private def atIndex (p : V1.Sierra) (c : V1.Casm) (t : Cert) (m : Meta) (i : Nat
     | none => .invalid
     | some d => .invoked lf d.generic
         ((classify p d (implCtx m c t i) (Jump.edge p t i args brs)
-          (some ⟨c, t, i, args, brs⟩)).map Subtype.val)
+          (some ⟨c, t, i, args, brs⟩)
+          (receipt.map fun h => ⟨⟨c, t, i, args, brs⟩, rfl, m, h⟩)
+          (receipt.bind fun h => pricing.map fun paid =>
+            ⟨⟨⟨c,t,i,args,brs⟩, rfl, m, h⟩,paid⟩)).map Subtype.val)
   | none => .invalid
 
-/-- Report exactly one row per statement, including those not reached on a sample trace. -/
-def rows (p : V1.Sierra) (c : V1.Casm) (t : Cert) (m : Meta) : List Row :=
-  (List.range p.stmts.size).map (atIndex p c t m)
+/-- Report every statement, including untaken branches. Without a
+complete kernel receipt local stores, cursor stores and refunds are ineligible.
+Refunds also require a solver receipt. -/
+def rows (p : V1.Sierra) (c : V1.Casm) (t : Cert) (m : Meta)
+    (receipt : Option (LocalStore.Checked p c t m) := none)
+    (pricing : Option (Redeposit.Pricing p m) := none) : List Row :=
+  (List.range p.stmts.size).map (atIndex p c t m receipt pricing)
 
 variable {p : V1.Sierra} {c : V1.Casm} {t : Cert} {m : Meta} {i : Nat}
+variable {receipt : Option (LocalStore.Checked p c t m)} {pricing : Option (Redeposit.Pricing p m)}
 
-theorem length : (rows p c t m).length = p.stmts.size := by simp [rows]
+theorem length : (rows p c t m receipt pricing).length = p.stmts.size := by simp [rows]
 
 private theorem row_at (hi : i < p.stmts.size) :
-    (rows p c t m)[i]? = some (atIndex p c t m i) := by
+    (rows p c t m receipt pricing)[i]? = some (atIndex p c t m receipt pricing i) := by
   simp [rows, hi]
 
 /-- A published rules version proves support for the exact invocation at
 this index, under the builder's own metadata, code and certificate context. -/
 theorem supported {lf : Nat} {name rules : String}
-    (h : (rows p c t m)[i]? = some (.invoked lf name (some rules))) :
+    (h : (rows p c t m receipt pricing)[i]? = some (.invoked lf name (some rules))) :
     ∃ args brs d, p.stmts[i]? = some (.invoke lf args brs) ∧
       p.libfuncs.lookup lf = some d ∧ d.generic = name ∧ Evidence p d (implCtx m c t i) rules := by
   have hi := List.getElem?_eq_some_iff.mp h |>.choose
@@ -403,7 +461,7 @@ addresses in the certificate and the exact signed kernel displacement. -/
 theorem jump_at {lf : Nat} {args : List Nat} {brs : List SBranch} {rules : String}
     (inv : p.stmts[i]? = some (.invoke lf args brs)) (decl : p.libfuncs.lookup lf = some d)
     (name : d.generic = "jump")
-    (h : (rows p c t m)[i]? = some (.invoked lf d.generic (some rules))) :
+    (h : (rows p c t m receipt pricing)[i]? = some (.invoked lf d.generic (some rules))) :
     rules = HairyCairoSpec.Math.Jump.version ∧
     ∃ pos, Jump.Evidence p d (implCtx m c t i) pos ∧ pos.displacement = jumpOffset t i brs ∧
       pos.pc = pcOfCert t i ∧ pos.next = pcOfCert t (i+1) ∧ args = [] ∧
@@ -425,7 +483,7 @@ theorem tracking_at {lf : Nat} {args : List Nat} {brs : List SBranch} {rules : S
     {op : HairyCairoSpec.Math.Tracking.Op}
     (inv : p.stmts[i]? = some (.invoke lf args brs)) (decl : p.libfuncs.lookup lf = some d)
     (name : d.generic = op.name)
-    (h : (rows p c t m)[i]? = some (.invoked lf d.generic (some rules))) :
+    (h : (rows p c t m receipt pricing)[i]? = some (.invoked lf d.generic (some rules))) :
     rules = HairyCairoSpec.Math.Tracking.version ∧
     Tracking.Evidence p d (implCtx m c t i) op ∧ Tracking.Located p ⟨c, t, i, args, brs⟩ op := by
   have hi := Array.getElem?_eq_some_iff.mp inv |>.choose
@@ -442,7 +500,7 @@ theorem tracking_at {lf : Nat} {args : List Nat} {brs : List SBranch} {rules : S
 theorem frame_at {lf : Nat} {args : List Nat} {brs : List SBranch} {rules : String}
     (inv : p.stmts[i]? = some (.invoke lf args brs)) (decl : p.libfuncs.lookup lf = some d)
     (name : d.generic = "alloc_local" ∨ d.generic = "finalize_locals")
-    (h : (rows p c t m)[i]? = some (.invoked lf d.generic (some rules))) :
+    (h : (rows p c t m receipt pricing)[i]? = some (.invoked lf d.generic (some rules))) :
     rules = HairyCairoSpec.Math.Frame.version ∧
       ∃ u, Frame.Evidence p d (implCtx m c t i) ⟨c, t, i, args, brs⟩ u := by
   have hi := Array.getElem?_eq_some_iff.mp inv |>.choose
@@ -457,9 +515,123 @@ theorem frame_at {lf : Nat} {args : List Nat} {brs : List SBranch} {rules : Stri
   cases eq
   exact ⟨rfl, u.val, Frame.complete u.property⟩
 
+/-- A covered store always recovers the complete report and the kernel
+fragment from this exact invocation, with no unchecked fallback. -/
+theorem local_store_at {lf : Nat} {args : List Nat} {brs : List SBranch} {rules : String}
+    (inv : p.stmts[i]? = some (.invoke lf args brs)) (decl : p.libfuncs.lookup lf = some d)
+    (name : d.generic = "store_local")
+    (h : (rows p c t m receipt pricing)[i]? = some (.invoked lf d.generic (some rules))) :
+    rules = HairyCairoSpec.Math.LocalStore.version ∧
+    ∃ checked : LocalStore.Checked p c t m, receipt = some checked ∧
+    let b : LocalStore.Bound p (some ⟨c,t,i,args,brs⟩) := ⟨⟨c,t,i,args,brs⟩, rfl, m, checked⟩
+    (∃ q, LocalStore.Evidence p d (implCtx m c t i) b q ∧
+      compAt p c t m checked.val.envs i = some (MathLocalStore.fragment q.access)) ∨
+    (∃ q, LocalBox.Evidence p d (implCtx m c t i) b q ∧
+      compAt p c t m checked.val.envs i = some (MathLocalBox.fragment q.access) ∧
+      compAt p c t m checked.val.envs q.source.producer = some (LocalBox.deferred q.access)) := by
+  have hi := Array.getElem?_eq_some_iff.mp inv |>.choose
+  have notJump : d.generic ≠ "jump" := by rw [name]; decide
+  have notFrame : ¬ (d.generic = "alloc_local" ∨ d.generic = "finalize_locals") := by
+    rw [name]; decide
+  have notTracking : Tracking.ofName d.generic = none := by rw [name]; decide
+  rw [row_at hi] at h
+  simp only [atIndex, inv, decl, Option.some.injEq, Row.invoked.injEq, true_and, classify,
+    notJump, notTracking, notFrame, ite_eq_left name, localStore, ↓reduceIte] at h
+  cases receipt with
+  | none => contradiction
+  | some checked =>
+    simp only [Option.map_some, Option.bind_eq_bind, Option.bind_some] at h
+    obtain ⟨v, hv, rfl⟩ := Option.map_eq_some_iff.mp h
+    split at hv
+    next q _ =>
+      cases hv
+      exact ⟨rfl, checked, rfl, .inl ⟨q.val, LocalStore.complete q.property.1 q.property.2,
+        LocalStore.compiled q.property.1 q.property.2 inv decl⟩⟩
+    next =>
+      obtain ⟨q, _, eq⟩ := Option.bind_eq_some_iff.mp hv
+      cases eq
+      obtain ⟨_,_,_,_,_,_,_,_,_,_,opened⟩ := LocalBox.guarantees q.property.1
+      exact ⟨rfl, checked, rfl, .inr ⟨q.val, LocalBox.complete q.property.1 q.property.2,
+        LocalBox.compiled q.property.1 q.property.2 inv decl, opened⟩⟩
+
+/-- Recover a complete verifier receipt, the actual meter solution, source meaning,
+and kernel fragment at this statement. Neither receipt can be omitted. -/
+theorem redeposit_at {lf : Nat} {args : List Nat} {brs : List SBranch} {rules : String}
+    (inv : p.stmts[i]? = some (.invoke lf args brs)) (decl : p.libfuncs.lookup lf = some d)
+    (name : d.generic = "redeposit_gas")
+    (h : (rows p c t m receipt pricing)[i]? = some (.invoked lf d.generic (some rules))) :
+    rules = HairyCairoSpec.Math.Redeposit.version ∧
+    ∃ checked : LocalStore.Checked p c t m, receipt = some checked ∧
+    ∃ paid : Redeposit.Pricing p m, pricing = some paid ∧
+    let b : Redeposit.Bound p (some ⟨c,t,i,args,brs⟩) := ⟨⟨⟨c,t,i,args,brs⟩,rfl,m,checked⟩,paid⟩
+    ∃ q, Redeposit.Evidence p d (implCtx m c t i) b q ∧
+      compAt p c t m checked.val.envs i = some (MathRedeposit.fragment q.cell q.amount) ∧
+      strictMeaning p m i = some (.invoke (fun _ => Sierra.redepositGas q.amount)
+        [q.input] [(i+1,[q.result])]) := by
+  have hi := Array.getElem?_eq_some_iff.mp inv |>.choose
+  have notJump : d.generic ≠ "jump" := by rw [name]; decide
+  have notFrame : ¬ (d.generic = "alloc_local" ∨ d.generic = "finalize_locals") := by
+    rw [name]; decide
+  have notTracking : Tracking.ofName d.generic = none := by rw [name]; decide
+  have notStore : d.generic ≠ "store_local" := by rw [name]; decide
+  rw [row_at hi] at h
+  simp only [atIndex, inv, decl, Option.some.injEq, Row.invoked.injEq, true_and, classify,
+    notJump, notTracking, notFrame, notStore, ite_eq_left name, redeposit, ↓reduceIte] at h
+  cases receipt with
+  | none => contradiction
+  | some checked =>
+    cases pricing with
+    | none => contradiction
+    | some paid =>
+      simp only [Option.map_some, Option.bind_eq_bind, Option.bind_some] at h
+      obtain ⟨v, hv, rfl⟩ := Option.map_eq_some_iff.mp h
+      obtain ⟨q, _, eq⟩ := Option.bind_eq_some_iff.mp hv
+      cases eq
+      exact ⟨rfl,checked,rfl,paid,rfl,q.val,Redeposit.complete q.property,
+        Redeposit.compiled (s := ⟨c,t,i,args,brs⟩) (r := checked.val) (md := m)
+          q.property.2.1 inv decl,
+        Redeposit.source (s := ⟨c,t,i,args,brs⟩) (r := checked.val) (md := m)
+          q.property.2.1 q.property.2.2 inv decl⟩
+
+/-- A cursor specialization has no unchecked store fallback. Recover the
+kernel's actual fragment, the complete receipt and the verified use path. -/
+theorem cursor_at {lf : Nat} {args : List Nat} {brs : List SBranch} {rules : String}
+    (inv : p.stmts[i]? = some (.invoke lf args brs)) (decl : p.libfuncs.lookup lf = some d)
+    (cursor : StoreCursor.applies p d)
+    (h : (rows p c t m receipt pricing)[i]? = some (.invoked lf d.generic (some rules))) :
+    rules = HairyCairoSpec.Math.Store.version ∧
+    ∃ checked : LocalStore.Checked p c t m, receipt = some checked ∧
+    let b : LocalStore.Bound p (some ⟨c,t,i,args,brs⟩) := ⟨⟨c,t,i,args,brs⟩, rfl, m, checked⟩
+    ∃ q, StoreCursor.Evidence p d (implCtx m c t i) b q ∧
+      compAt p c t m checked.val.envs i = some (MathStoreCursor.fragment q.access) := by
+  have hi := Array.getElem?_eq_some_iff.mp inv |>.choose
+  have name : d.generic = "store_temp" := by
+    have h := cursor
+    simp only [StoreCursor.applies, Bool.and_eq_true, beq_iff_eq] at h
+    exact h.1
+  have notJump : d.generic ≠ "jump" := by rw [name]; decide
+  have notRefund : d.generic ≠ "redeposit_gas" := by rw [name]; decide
+  have notLocal : d.generic ≠ "store_local" := by rw [name]; decide
+  have notFrame : ¬ (d.generic = "alloc_local" ∨ d.generic = "finalize_locals") := by
+    rw [name]; decide
+  have notTracking : Tracking.ofName d.generic = none := by rw [name]; decide
+  rw [row_at hi] at h
+  simp only [atIndex, inv, decl, Option.some.injEq, Row.invoked.injEq, true_and, classify,
+    notJump, notTracking, notFrame, notLocal, notRefund, cursor, cursorStore, ↓reduceIte] at h
+  cases receipt with
+  | none => contradiction
+  | some checked =>
+    simp only [Option.map_some, Option.bind_eq_bind, Option.bind_some] at h
+    obtain ⟨v, hv, rfl⟩ := Option.map_eq_some_iff.mp h
+    obtain ⟨q, _, eq⟩ := Option.bind_eq_some_iff.mp hv
+    cases eq
+    exact ⟨rfl, checked, rfl, q.val, StoreCursor.complete q.property,
+      StoreCursor.compiled (s := ⟨c,t,i,args,brs⟩) (md := m) (r := checked.val)
+        (q := q.val) q.property.2.2 inv decl⟩
+
 /-- A missing instance cannot be hidden by treating an invocation as a return. -/
 theorem returned {lf args brs} (inv : p.stmts[i]? = some (.invoke lf args brs)) :
-    (rows p c t m)[i]? ≠ some .returned := by
+    (rows p c t m receipt pricing)[i]? ≠ some .returned := by
   have hi := Array.getElem?_eq_some_iff.mp inv |>.choose
   rw [row_at hi]
   simp only [atIndex, inv]
@@ -472,15 +644,15 @@ def Row.covered : Row → Bool
 
 /-- Checking every row discharges every invocation, without restricting
 the claim to the paths taken by a runner. -/
-theorem all_supported (checked : (rows p c t m).all Row.covered = true)
+theorem all_supported (checked : (rows p c t m receipt pricing).all Row.covered = true)
     {lf args brs} (inv : p.stmts[i]? = some (.invoke lf args brs)) :
     ∃ d rules, p.libfuncs.lookup lf = some d ∧ Evidence p d (implCtx m c t i) rules := by
-  have hi : i < (rows p c t m).length := by
+  have hi : i < (rows p c t m receipt pricing).length := by
     rw [length]
     exact (Array.getElem?_eq_some_iff.mp inv).choose
   have ok := List.all_eq_true.mp checked _ (List.getElem_mem hi)
   have atRow := List.getElem?_eq_getElem hi
-  generalize (rows p c t m)[i] = r at ok atRow
+  generalize (rows p c t m receipt pricing)[i] = r at ok atRow
   cases r with
   | returned => exact False.elim (returned inv atRow)
   | invalid => contradiction

@@ -351,20 +351,45 @@ def amountRows (p : Sierra) (amount : Nat → Except String Nat) :
       | _ => pure ()
   return rows.reverse
 
-/-- Compute the metadata from verifier-supplied local costs, in statement order. -/
-def solveMeta (p : Sierra) (c : Costs) (sierraDigest : String) :
-    Except String (List (Nat × Nat)) := do
+/-- Retain the graph and solution used for the emitted rows. A local
+gas proof needs the actual edge and funded wallet at its statement. -/
+structure Settlement (p : Sierra) (c : Costs) where
+  /-- Branch graph reconstructed from Sierra and this tariff. -/
+  graph : Array GStmt
+  /-- Wallet and all transfer amounts on this graph. -/
+  solution : Solution
+  /-- Amounts in statement order. -/
+  rows : List (Nat × Nat)
+  /-- The exact graph accepted by the pricing solver. -/
+  built : build p c = .ok graph
+  /-- The amounts and wallet were independently checked for funding. -/
+  solved : solve graph c.entries = .ok solution
+
+private def keep {α : Type} (e : Except String α) : Except String {a // e = .ok a} :=
+  match e with
+  | .error reason => .error reason
+  | .ok a => .ok ⟨a,rfl⟩
+
+/-- Compute metered amounts once, retaining the solution that generated them. -/
+def settle (p : Sierra) (c : Costs) (sierraDigest : String) :
+    Except String (Settlement p c) := do
   unless c.sierraSha256 == sierraDigest do
     throw s!"OBL-META-SOLVE: the gas cost table is for the Sierra file with SHA-256 {c.sierraSha256}, \
       the program under check has {sierraDigest}"
-  let stmts ← build p c
+  let ⟨stmts,built⟩ ← keep (build p c)
   for (i, _) in c.entries do
     unless p.funcs.any (·.entry == i) do throw s!"OBL-ENTRY: no function starts at {i}"
-  let sol ← solve stmts c.entries
-  amountRows p fun i => do
+  let ⟨sol,solved⟩ ← keep (solve stmts c.entries)
+  let rows ← amountRows p fun i => do
     let v := sol.amount i
     if v < 0 then throw s!"OBL-META-SOLVE: statement {i} solves to a negative amount {v}"
     pure v.toNat
+  return ⟨stmts,sol,rows,built,solved⟩
+
+/-- Compute the metadata from verifier-supplied local costs, in statement order. -/
+def solveMeta (p : Sierra) (c : Costs) (sierraDigest : String) :
+    Except String (List (Nat × Nat)) :=
+  (settle p c sierraDigest).map (·.rows)
 
 /-- **OBL-META-SOLVE.** Require the supplied gas rows to match the solution exactly. -/
 def checkAmounts (expected md : List (Nat × Nat)) : Except String Nat := do

@@ -133,7 +133,7 @@ structure Complete (b : Metered.Checked v raw p c t md) : Prop where
   /-- The selected source inputs exercise every function at least once. -/
   allEntries : p.funcs.all (fun f => decide (f ∈ selectedEntries b)) = true
   /-- Independent coverage of every local specialization. -/
-  locals : (List.range p.stmts.size).all (localOK p (Math.Coverage.rows p c t md)) = true
+  locals : (List.range p.stmts.size).all (localOK p (Math.Coverage.rows p c t md (some ⟨_, b.accepted⟩))) = true
 
 /-- Closed admission policy. No caller-supplied subset or outcome is trusted. -/
 def verify (b : Metered.Checked v raw p c t md) : Except String (PLift (Complete b)) := do
@@ -141,7 +141,7 @@ def verify (b : Metered.Checked v raw p c t md) : Except String (PLift (Complete
   let ⟨entries⟩ ← ProgramProof.verify
     (p.funcs.all (fun f => decide (f ∈ selectedEntries b)) = true) "unexecuted function"
   let ⟨locals⟩ ← ProgramProof.verify
-    ((List.range p.stmts.size).all (localOK p (Math.Coverage.rows p c t md)) = true)
+    ((List.range p.stmts.size).all (localOK p (Math.Coverage.rows p c t md (some ⟨_, b.accepted⟩))) = true)
     "missing local specialization"
   let r := report b.kind b.binding
   let l := layout b.kind b.binding

@@ -2,7 +2,7 @@
 
 The [coverage report](mathematical-operations-coverage.json) records the
 versioned rules, witnesses and remaining gaps for the pinned
-[Cairo 2.22.0 catalog](../../libfuncs/index.json). **135 of the 288 generic Sierra IDs**
+[Cairo 2.22.0 catalog](../../libfuncs/index.json). **137 of the 288 generic Sierra IDs**
 have at least one specialization with an exact Sierra result or result
 family, conditional CASM soundness and a constructive execution proof for
 the standalone CASM fragment. Each ID appears once across the four
@@ -10,14 +10,14 @@ disjoint groups below.
 
 | Evidence in this version | IDs |
 | --- | ---: |
-| Exact result or family, conditional CASM soundness and a standalone VM witness | 135 |
+| Exact result or family, conditional CASM soundness and a standalone VM witness | 137 |
 | Exact result or family and conditional CASM soundness, VM existence open | 0 |
-| Local families without this mathematical bridge | 150 |
+| Local families without this mathematical bridge | 148 |
 | Whole-program calls outside this operation model | 3 |
 
 An ID counts once even when several widths use one implementation.
 Coverage of one declaration leaves other specializations open. The
-153 IDs outside these rules can have other proofs, including existing
+151 IDs outside these rules can have other proofs, including existing
 CASM refinement theorems. The catalog determines the denominator only.
 The version and counts above apply to the pinned 2.22.0 catalog. A corpus
 case from a different release does not establish coverage of that release.
@@ -68,8 +68,8 @@ invocations and the declarations they reference before changing these pins.
 
 | Profile | Reference invocations covered across 100 programs | Native invocations covered across 100 programs |
 | --- | ---: | ---: |
-| 2.19.6 | 16,895 of 25,086 | 17,363 of 25,540 |
-| 2.22.0 | 16,815 of 24,915 | 17,301 of 25,397 |
+| 2.19.6 | 18,169 of 25,086 | 18,610 of 25,540 |
+| 2.22.0 | 18,067 of 24,915 | 18,548 of 25,397 |
 
 An invocation counts once per static Sierra statement. Returns are
 excluded. The denominator includes control flow, storage operations and
@@ -146,6 +146,66 @@ uninitialized token. A later read or store needs its own proof.
 release. Statements that share a PC keep separate allocation indices.
 The controls vary slot order, type, size, origin, targets and machine
 words, including a backward branch into the prefix.
+
+## Initializing a local
+
+A reservation alone does not authorize a write.
+[`Coverage.local_store_at`](../../checker/HairyCairoChecker/Math/Coverage.lean)
+recovers the complete kernel receipt, the allocation and the exact
+compiled fragment for each credited `store_local`. The [token
+check](../../checker/HairyCairoChecker/Math/LocalToken.lean) conserves
+the uninitialized slot across every incoming branch. It checks the
+identity and multiplicity of the consumed variable. The
+[source proof](../../checker/HairyCairoChecker/Math/LocalSource.lean)
+follows the producer slot and its physical reference across AP changes.
+
+The [single-cell law](../../spec/HairyCairoSpec/Math/LocalStore.lean)
+takes an AP-relative value. The immutable FP cell has to equal that
+value, even though the Sierra evaluator ignores the uninitialized
+filler. The [boxed law](../../spec/HairyCairoSpec/Math/LocalBox.lean)
+takes a whole positive-width unboxed value from a separate heap
+region. It preserves the cell order and checks the FP-relative pointer,
+slot extent, every instruction and final registers. Both rules require
+typed input and valid placement. On each route per release, 27 direct
+and five boxed stores qualify out of 137. The reference controls keep
+53 other multi-cell, 30 opaque and 21 deferred sources and a join open.
+
+## Builtin pointer stores
+
+The [cursor rule](../../spec/HairyCairoSpec/Math/StoreCursor.lean) covers
+`store_temp` for System, SegmentArena, Poseidon, Pedersen, Bitwise,
+RangeCheck96, AddMod, MulMod and EcOp. A direct cell, a bounded
+immediate addition or the admitted FP and AP indexed addition must
+fit without wrapping. The [checker](../../checker/HairyCairoChecker/Math/StoreCursor.lean)
+requires a complete receipt and a unique first consuming slot of the
+same nominal type. Failure cannot fall back to an ordinary scalar store.
+The [ledger](../../tools/check_cursor_coverage.py) reconstructs the
+consumer from the original program and pins the site, operands, result
+and artifact digests. It checks 693 reference sites on 2.19.6, 671 on
+2.22.0 and 669 native sites on each. The physical rule requires valid
+input addresses. It leaves the builtin's own behavior and state separate.
+
+## Fixed gas refunds
+
+[`hc-math/redeposit/v1`](../../spec/HairyCairoSpec/Math/Redeposit.lean)
+proves a constant credit `k` on a direct counter cell. The unique
+answer is `g + k` exactly when `g + k < 2^64`. The zero credit is the
+only case admitted by the unrestricted gas typing rule. The
+[local proof](../../checker/HairyCairoChecker/Math/Redeposit.lean)
+binds the credit to the solved wallet, original metadata and complete
+kernel environment. It checks the zero-instruction physical result
+and [tracks the owner](../../checker/HairyCairoChecker/Math/GasFlow.lean)
+from the function's gas parameter through every finite control-flow
+path. Calls use their checked parameter and return slots.
+`funded_headroom` requires an initial counter and reserve within
+budget, nonnegative aggregate modeled fees and a bound on runtime
+counter evolution. The proof does not infer these facts from the
+presence of a charge in a table.
+
+Per release, the reference route covers 549 of 587 refunds (246 zero
+and 303 positive). The native route covers 546 of 586 (245 zero and
+301 positive). Runtime-priced sites remain open. Every original
+`gas_metadata` premise stays visible to release preflight.
 
 ## Felt array descriptors and ownership
 
@@ -791,6 +851,8 @@ make lean
 (cd checker && lake env lean -DwarningAsError=true --run ../tools/check_tracking_math.lean)
 (cd checker && lake env lean -DwarningAsError=true --run ../tools/check_frame_math.lean)
 (cd checker && lake env lean -DwarningAsError=true --run ../tools/check_array_math.lean)
+(cd checker && lake env lean -DwarningAsError=true --run ../tools/check_local_store_math.lean)
+(cd checker && lake env lean -DwarningAsError=true --run ../tools/check_store_cursor.lean)
 (cd checker && lake env lean -DwarningAsError=true --run ../tools/check_operation_coverage.lean)
 (cd checker && lake env lean -DwarningAsError=true --run ../tools/check_signed.lean ../conformance/corpus)
 (cd checker && lake env lean -DwarningAsError=true --run ../tools/check_math.lean)
@@ -837,10 +899,10 @@ updated report. Changes to the catalog, literal sets and proof coverage
 require review together.
 
 [The mutation controls](../../tools/check_math_mutations.py) use Lean's
-dependency parser to require only the default prelude in the math layer.
-An injected Sierra import must fail that comparison. The controls compile
-the unmodified files and submit 386 changes to Lean over standard
-input and require a failed proof at each named obligation. These include
+dependency parser to restrict the independent definitions to the prelude
+or explicitly named mathematical modules. An injected Sierra import must
+fail that comparison. The controls compile the unmodified files and submit
+changes to Lean over standard input. Each edit must break the named proof. These include
 a relaxed carry threshold, division by zero, a nonunique residue, reversed
 equality branches, a widened range-check bound, an incorrect VM witness,
 a changed immediate, a relocated upper jump read from the wrong word,

@@ -42,6 +42,10 @@ import HairyCairoSpec.Refine.MathWordWitness
 import HairyCairoSpec.Refine.MathTracking
 import HairyCairoSpec.Refine.MathFrame
 import HairyCairoSpec.Refine.MathArray
+import HairyCairoSpec.Refine.MathLocalStore
+import HairyCairoSpec.Refine.MathLocalBox
+import HairyCairoSpec.Refine.MathStoreCursor
+import HairyCairoSpec.Refine.MathRedeposit
 import HairyCairoSpec.Host.Cells
 import HairyCairoSpec.Host.ERC20
 import HairyCairoSpec.Host.Footprint

@@ -20,7 +20,9 @@
     "hc-math/jump/v1": 1,
     "hc-math/word-witness/v1": 1,
     "hc-math/ap-tracking/v1": 3,
-    "hc-math/frame/v1": 2
+    "hc-math/frame/v1": 2,
+    "hc-math/local-store/v1": 1,
+    "hc-math/redeposit/v1": 1
   },
   "unit": "distinct generic Sierra IDs with a proved standalone specialization",
   "scope": "standalone operation proofs on admitted declarations only, no whole-program verdict",
@@ -120,6 +122,8 @@
     "alloc_local": "Positive-width opaque Uninitialized token with arbitrary future contents at a checked FP slot",
     "finalize_locals": "Dense entry prefix with a fresh AP = FP and exact two-word reservation. No store semantics."
   },
+  "redeposit_specialization": "Exact solved constant transfer on a direct gas cell with zero builtin counts and a complete receipt. Its function preserves one nominal gas variable through every branch and return. Calls use the callee signature. The caller must establish input plus credit below 2^64. Runtime-priced refunds are excluded. The gas_metadata obligation remains.",
+  "local_store_specialization": "One AP-relative cell or a full multi-cell unbox through an FP-relative pointer. Both require an ordinary typed payload, exact allocation, single-entry source suffix, path-sensitive token accounting and a complete receipt. Heap placement and ownership are separate.",
   "ap_tracking_specialization": "Zero-step empty fallthrough with an unknown AP marker only for revocation. Reference liveness is separate.",
   "jump_specialization": "Exact signed relative edge to a certified statement outside the jump instruction",
   "struct_specializations": {
@@ -127,7 +131,7 @@
     "struct_deconstruct": "Ordinary flat member domains, exact ordered IDs and cell widths",
     "struct_snapshot_deconstruct": "Only copyable products with own-type snapshots for every field"
   },
-  "store_specialization": "store_temp<T> for the checked ordinary domain and physical PanicResult<(felt252,)> with opaque error pointers",
+  "store_specialization": "store_temp<T> for the checked ordinary domain, physical PanicResult<(felt252,)> with opaque error pointers, and nine one-cell linear builtin cursors with a complete receipt, exact operand and single nominal use. Cursor validity is an input premise.",
   "deferred_compositions_outside_standalone_count": [
     {
       "consumer": "bounded_int_guarantee_verify",
@@ -140,9 +144,9 @@
     "pinned": 288,
     "local_families": 285,
     "whole_program_calls": 3,
-    "exact_sierra_and_conditional_casm": 135,
-    "also_constructive_local_execution": 135,
-    "without_this_mathematical_bridge": 153
+    "exact_sierra_and_conditional_casm": 137,
+    "also_constructive_local_execution": 137,
+    "without_this_mathematical_bridge": 151
   },
   "disjoint_groups": {
     "bridge_and_local_witness": [
@@ -223,8 +227,10 @@
       "i8_try_from_felt252",
       "i8_wide_mul",
       "jump",
+      "redeposit_gas",
       "rename",
       "revoke_ap_tracking",
+      "store_local",
       "store_temp",
       "struct_construct",
       "struct_deconstruct",
@@ -379,7 +385,6 @@
       "qm31_pack",
       "qm31_sub",
       "qm31_unpack",
-      "redeposit_gas",
       "replace_class_syscall",
       "secp256k1_add_syscall",
       "secp256k1_get_point_from_x_syscall",
@@ -409,7 +414,6 @@
       "storage_base_address_from_felt252",
       "storage_read_syscall",
       "storage_write_syscall",
-      "store_local",
       "struct_boxed_deconstruct",
       "trace",
       "try_into_circuit_modulus",

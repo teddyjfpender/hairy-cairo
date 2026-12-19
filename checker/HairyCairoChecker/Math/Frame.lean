@@ -154,6 +154,9 @@ private def candidate (p : V1.Sierra) (s : Site) : Option Plan := do
     nameAt p i == some "alloc_local"
   return ⟨start, ← rows.mapM (slotFor p)⟩
 
+/-- Look up the containing prefix. A candidate still needs Certified evidence. -/
+def containing (p : V1.Sierra) (s : Site) : Option Plan := candidate p s
+
 /-- Publication requires the whole prefix, including a nonempty frame. -/
 def resolve (p : V1.Sierra) (d : V1.Decl) (ctx : ImplCtx) (s : Site) :
     Option {u // Selected p d ctx s u} := do
