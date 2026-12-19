@@ -100,7 +100,26 @@ private def pairConstants : IO Unit := do
     check direct none (ts [1])
     check wrapped none (ts [1] ++ outer)
 
+private def alignment : IO Unit := do
+  let d : V1.Decl := ⟨"branch_align", []⟩
+  let p := program [] d
+  let test := fun decl (k : Nat) outs words =>
+    (classify p decl {align := k, outs := outs, code := fun _ => words}).map Subtype.val
+  let rule := some "hc-math/align/v1"
+  let encode := HairyCairoChecker.Math.Align.encoding
+  require (test d 0 [[]] [] == rule) "zero padding"
+  for k in [1, 3, 2^32 - 1] do
+    require (test d k [[]] (encode k ++ [7]) == rule) "positive padding"
+    require (test d k [[]] (encode (k + 1)) == none) "changed immediate"
+    require (test d k [[]] ([0, k]) == none) "changed instruction"
+    require (test d k [[]] (encode k |>.take 1) == none) "truncated code"
+  require (test d (2^32) [[]] (encode (2^32)) == none) "oversized padding"
+  require (test d 0 [] [] == none && test d 0 [[], []] [] == none) "wrong branches"
+  require (test ⟨"branch_align", [typeId 7]⟩ 0 [[]] [] == none) "generic arguments"
+  require (test ⟨"branch_align_extra", []⟩ 0 [[]] [] == none) "unknown alias"
+
 def main : IO Unit := do
+  alignment
   scalarConstants
   pairConstants
   arithmetic

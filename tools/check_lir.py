@@ -249,17 +249,23 @@ def joint_mutations(case, lir, sierra, cert):
         target = mutate(sierra, ["statements", fallthrough - 1, "Invocation", "branches", 1, "target"],
                         {"Statement": fallthrough})
         yield "shared-alignment", source, target, b"shared branch-alignment target"
-    if case == "felt_arith":
-        # A later callee claims an extra result. Its first use must fail
-        # before even visiting the inconsistent return in the callee.
-        i = next(row["op"]["args"][0][1] for fn in lir["functions"] for block in fn["blocks"]
-                 for row in block["statements"] if row["op"]["name"] == "function_call"
-                 and row["op"]["args"][0][1] > fn["id"])
+    if case in {"match_enum", "felt_arith"}:
+        # Change both signatures. A forward call must fail at the call
+        # site. A callee emitted first must fail at its own return.
+        forward = case == "match_enum"
+        i = next((row["op"]["args"][0][1] for fn in lir["functions"] for block in fn["blocks"]
+                  for row in block["statements"] if row["op"]["name"] == "function_call"
+                  and (row["op"]["args"][0][1] > fn["id"] if forward else
+                       row["op"]["args"][0][1] < fn["id"])), None)
+        require(i is not None, f"{case}: missing {'forward' if forward else 'backward'} call")
         src = lir["functions"][i]["returns"]
         dst = sierra["funcs"][i]["signature"]["ret_types"]
         source = mutate(lir, ["functions", i, "returns"], [*src, src[0]])
         target = mutate(sierra, ["funcs", i, "signature", "ret_types"], [*dst, dst[0]])
-        yield "wrong-call-arity", source, target, b"function_call signature mismatch"
+        if forward:
+            yield "wrong-call-arity", source, target, b"function_call signature mismatch"
+        else:
+            yield "wrong-return-arity", source, target, b"return type mismatch"
     if case == "recursion_fib":
         fi, bi, si, row = next((fi, bi, si, row)
                                for fi, fn in enumerate(lir["functions"])
