@@ -130,15 +130,17 @@ def gas_controls(checker, files):
         ensure(actual.startswith(reason), f"gas_balance wrong refusal: {actual}")
 
 
-def verify_field_report(version, report, hashes):
+def verify_field_report(version, report, hashes, vm_digest=None):
     expected = {"format": "hc-test/source-field/v1", "production": False,
                 "upstream": "cairo-lang-" + version, "replays": 10, "refused": 202,
                 "sha256": hashes}
+    if vm_digest is not None:
+        expected.update(vm_sha256=vm_digest, vm_refused=873)
     ensure(json.dumps(report, sort_keys=True) == json.dumps(expected, sort_keys=True),
            f"{version}: wrong field proof binding or scope")
 
 
-def field_proof(version, base, work, backend):
+def field_proof(version, base, work, backend, vm_runs=None):
     """Use only freshly elaborated test proofs and the same five files as the typed receipt."""
     tools = ROOT / "tools"
     lean = [os.getenv("LAKE", "lake"), "env", "lean", "-DautoImplicit=false",
@@ -151,17 +153,23 @@ def field_proof(version, base, work, backend):
                    f"{proc.stderr[:500]}")
             return proc.stdout
 
-        for module in ("CompiledField", "FieldControls"):
+        for module in ("CompiledField", "FieldControls", "FieldVm"):
             invoke("-R", tools, "-o", Path(folder) / (module + ".olean"), tools / (module + ".lean"))
-        report = json.loads(invoke("--run", tools / "check_compiled_field.lean", version, base, work))
+        traces = []
+        if vm_runs is not None:
+            path = Path(folder) / "external.json"
+            path.write_text(json.dumps(vm_runs))
+            traces.append(path)
+        vm_digest = digest(traces[0]) if traces else None
+        report = json.loads(invoke("--run", tools / "check_compiled_field.lean", version, base, work, *traces))
     hashes = {name: backend[name + "_sha256"] for name in ("sierra", "casm", "certificate", "meta", "costs")}
     hashes.update(source=digest(base / "program.cairo"), observation=digest(base / "run.json"))
-    verify_field_report(version, report, hashes)
+    verify_field_report(version, report, hashes, vm_digest)
     print(f"{version}: proved both felt_arith entries, 10 replays and 202 refusals passed.", flush=True)
     return report
 
 
-def measure(checker, oracle, version, base, scratch, case):
+def measure(checker, oracle, version, base, scratch, case, *, field_runs=None):
     work = scratch / case
     work.mkdir()
     files = {"sierra": base / case / "program.sierra.json", "casm": base / case / "program.casm.json",
@@ -193,7 +201,7 @@ def measure(checker, oracle, version, base, scratch, case):
                and result["functions"] == row["functions"] > 0,
                f"{case}: invalid typed receipt")
         if case == "felt_arith":
-            row["source_proof"] = field_proof(version, base / case, work, result["backend"])
+            row["source_proof"] = field_proof(version, base / case, work, result["backend"], field_runs)
         return dict(row, status="typed")
 
     reason = rejection(typed)

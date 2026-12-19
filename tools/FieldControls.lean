@@ -187,7 +187,8 @@ private def changes (b : Bound version bytes p c cert md) : IO Nat := do
     refused := refused + 1
   return refused + 2
 
-private def samples : List Case :=
+/-- Open cases in replay order, followed by the unmodified closed caller. -/
+def samples : List Case :=
   let top := Felt.ofInt (-1)
   [.mix 0 0, .mix 1 0, .mix 0 1, .mix 1 1, .mix top 0, .mix 0 top, .mix top top,
    .mix (Felt.ofNat' (PRIME/2)) (Felt.ofNat' (PRIME/3)), .mix 1234567 89, .caller]

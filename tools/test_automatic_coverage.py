@@ -50,6 +50,11 @@ class TestAutomaticCoverage(TestCase):
         for edit in changed:
             with self.subTest(edit=edit), self.assertRaisesRegex(ValueError, "field proof"):
                 coverage.verify_field_report(self.version, {**report, **edit}, hashes)
+        vm = {**report, "vm_sha256": "a" * 64, "vm_refused": 873}
+        coverage.verify_field_report(self.version, vm, hashes, "a" * 64)
+        for bad in (report, {**vm, "vm_sha256": "b" * 64}, {**vm, "vm_refused": 872}):
+            with self.assertRaisesRegex(ValueError, "field proof"):
+                coverage.verify_field_report(self.version, bad, hashes, "a" * 64)
 
     def test_fixed_denominator(self):
         rows = list(self.baseline.values())

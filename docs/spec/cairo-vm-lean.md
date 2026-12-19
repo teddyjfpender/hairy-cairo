@@ -75,6 +75,15 @@ object files or a toolchain.
    unchanged program to supply two inputs. The local Lean replay checks
    each step including the caller, establishes `Automatic.Run` for the
    original function and applies the typed return theorem.
+6. The [field suite](18-independent-assurance.md#field-arithmetic-and-a-nested-call)
+   runs the original `felt_arith` caller on each pin. For nine additional
+   pairs per release it appends a separate caller after the entire signed
+   program, encoding signed immediates as canonical field words. The
+   [local proof](../../tools/FieldVm.lean) checks every register transition
+   through both returns. It establishes `Automatic.Run` for the original
+   selected function under the actual relocated frame and proves that
+   its three return cells match the source model. The test caller is
+   checked separately from the certified code.
 
 ## Plain executions
 
@@ -83,15 +92,19 @@ object files or a toolchain.
 | Closed comparisons | 75 | Verified source result and independent execution |
 | Three deliberately shared incorrect translations | 6 | Both producers execute successfully and both fail source validation |
 | Open control flow | 32 | Two compiler images and all 16 pairs of arguments, covering calls, joins and every branch pair |
-| Total | 113 | 3,167 executed instructions including returns and 8,823 populated cells |
+| Field arithmetic | 20 | Both pinned profiles, nine open calls and the exact closed caller on each |
+| Total | 133 | 3,447 executed instructions including returns and 9,669 populated cells |
 
 The [VM controls](../../tools/check_lean_vm.py) also check seven refusals
 for fuel, entry, limits, noncanonical input and CPU errors. The open suite
-adds 736 altered VM traces. Neither VM's agreement can override a source
+adds 736 altered VM traces. The field suite requires 1,746 more refusals,
+changing each register and cell in turn and checking truncated and
+noncanonical images. Neither VM's agreement can override a source
 failure or produce a production receipt.
 
-These plain executions use unmetered, hint-free Stone code with no
-builtins. The closed inputs contain at most 65,533 words and execution
+These plain executions use hint-free Stone code with no builtins.
+The field artifacts are metered with a checked empty gas ledger.
+The other suites are unmetered. The closed inputs contain at most 65,533 words and execution
 uses at most 4,097 instructions including RET. The zero placeholder at
 address zero is excluded from the populated-cell count.
 

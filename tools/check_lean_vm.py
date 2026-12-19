@@ -8,6 +8,7 @@ import sys
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import check_closed  # noqa: E402
+import check_automatic_coverage as coverage  # noqa: E402
 import check_control_flow  # noqa: E402
 import check_open_add  # noqa: E402
 from lean_execution import PRIME, RET, require, session  # noqa: E402
@@ -107,6 +108,52 @@ def check_range_add(vm, closed):
           f"Distinguished {invalid} malformed requests or VM errors.")
 
 
+def field_runs(vm, ocaml, base, work):
+    """Run the real caller once and append a separate caller for each open input."""
+    casm = json.loads((base / "felt_arith" / "program.casm.json").read_bytes())
+    words = [int(w) % PRIME for w in casm["bytecode"]]
+    require(len(words) == 21 and words[19] == PRIME - 18 and words[-1] == RET, "field layout")
+    high = PRIME - 1
+    pairs = [(0, 0), (1, 0), (0, 1), (1, 1), (high, 0), (0, high), (high, high),
+             (PRIME // 2, PRIME // 3), (1234567, 89)]
+    runs = []
+    for i, (x, y) in enumerate([*pairs, (1234567, 89)]):
+        code, instructions = words.copy(), casm["instructions"].copy()
+        entry, populated = 14, 36
+        if i < len(pairs):
+            entry, populated = 21, 43
+            push = 5189976364521848832
+            code.extend([push, x, push, y, 1226245742482522112, PRIME - 25, RET])
+            instructions.extend(check_control_flow.caller_rows(entry))
+        trace, memory = vm.run_image(code, entry, 14)
+        require(len(trace) == 14 and len(memory) == populated + 1, "field execution extent")
+        if ocaml:
+            rows, cells = check_control_flow.ocaml_run(ocaml, work / f"vm-{i}", code, entry,
+                                                        instructions, 14, populated)
+            require(trace == rows and memory == tuple(cells), f"external field VMs disagree on {(x, y)}")
+        c = (x * y + x - y) % PRIME
+        q = c * pow(7, -1, PRIME) % PRIME
+        require(memory[-9:] == (x * y % PRIME, (x * y + x) % PRIME, c, q, c, 0, 0, 0, q),
+                f"wrong external field computation on {(x, y)}")
+        runs.append({"registers": trace, "memory": memory})
+    return runs
+
+
+def check_field(vm, shared, closed):
+    tools = check_closed.parse_tools(closed)
+    ocaml = Path(shared[1]) if shared else None
+    for version, base, oracle in (("2.19.6", coverage.LEGACY, tools.legacy),
+                                  ("2.22.0", coverage.CURRENT, tools.current)):
+        coverage.pinned(version, base)
+        with tempfile.TemporaryDirectory(prefix="hc-field-vm-") as directory:
+            runs = field_runs(vm, ocaml, base, Path(directory))
+            result = coverage.measure(tools.checker, oracle, version, base, Path(directory), "felt_arith",
+                                      field_runs=runs)
+            require(result["status"] == "typed" and result["source_proof"]["vm_refused"] == 873,
+                    f"{version}: missing verified field runs")
+    print("Verified both field entries on 20 external runs and rejected 1,746 altered traces.")
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--vm-root", type=Path, required=True)
@@ -129,6 +176,8 @@ def exercise(vm, shared, closed):
     check_closed.main([*closed, *shared], lean_vm=vm)
     require((vm.images, vm.steps, vm.cells) == (113, 3167, 8823),
             f"review changed VM coverage: {vm.images} images, {vm.steps} steps, {vm.cells} cells")
+    check_field(vm, shared, closed)
+    require((vm.images, vm.steps, vm.cells) == (133, 3447, 9669), "unexpected field VM coverage")
     print(f"cairo-vm-lean passed {vm.images} runs, {vm.steps} instructions including RET, "
           f"{vm.cells} relocated cells, 7 VM refusals.")
 

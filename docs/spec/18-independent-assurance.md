@@ -241,6 +241,12 @@ source, each machine word, nominal identifiers and execution frames.
 Seventeen additional mutations change definitions in the source model
 and machine proof. Each must break its named proof obligation.
 
+The [external VM test](cairo-vm-lean.md#plain-executions) feeds
+`cairo-vm-lean` only program words, an entry and a step limit. It checks
+the resulting images against the same typed theorem, with 20 executions
+and 1,746 altered traces across both profiles. The optional OCaml VM
+must agree on every populated cell and pre-instruction register triple.
+
 ## Compatibility and the shared error
 
 For the [constant fixture](../../conformance/probes/equality/constant.cairo),

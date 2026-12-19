@@ -216,10 +216,13 @@ def changed_arithmetic(program):
     return other
 
 
-def ocaml_run(vm, directory, code, entry, original, steps):
+def caller_rows(entry):
+    return [dict(pc=entry+offset, size=size, hints=[])
+            for offset, size in [(0, 2), (2, 2), (4, 2), (6, 1)]]
+
+
+def ocaml_run(vm, directory, code, entry, instructions, steps, populated):
     directory.mkdir()
-    instructions = original + [dict(pc=entry+offset, size=size, hints=[])
-                               for offset, size in [(0, 2), (2, 2), (4, 2), (6, 1)]]
     blob = json.dumps(dict(bytecode=list(map(str, code)), instructions=instructions)).encode()
     program = ocaml_execution.envelope(blob)
     program["identifiers"]["__main__.main"]["pc"] = entry
@@ -229,16 +232,16 @@ def ocaml_run(vm, directory, code, entry, original, steps):
                    cwd=directory, stdout=subprocess.PIPE, check=True, timeout=20)
     trace, image = directory / "trace", directory / "memory"
     require(trace.stat().st_size == 24*steps, "OCaml trace length")
-    require(image.stat().st_size == 40*47, "OCaml memory size")
+    require(image.stat().st_size == 40*populated, "OCaml memory size")
     registers = tuple((pc, ap, fp) for ap, fp, pc in struct.iter_unpack("<QQQ", trace.read_bytes()))
-    memory = [0] * 48
+    memory = [0] * (populated + 1)
     seen = set()
     for address, raw in struct.iter_unpack("<Q32s", image.read_bytes()):
         n = int.from_bytes(raw, "little")
         require(0 < address < len(memory) and address not in seen and n < PRIME, "OCaml memory cell")
         memory[address] = n
         seen.add(address)
-    require(len(seen) == 47, "missing OCaml memory cell")
+    require(len(seen) == populated, "missing OCaml memory cell")
     return registers, memory
 
 
@@ -255,7 +258,8 @@ def external_run(vm, run_image, directory, kind, casm, cert, path):
     code = tuple(int(w) % PRIME for w in [*casm["bytecode"], *caller])
     steps = len(path["pcs"]) + 4
     if run_image is None:
-        registers, memory = ocaml_run(vm, directory, code, entry, casm["instructions"], steps)
+        registers, memory = ocaml_run(vm, directory, code, entry, casm["instructions"] + caller_rows(entry),
+                                      steps, 47)
     else:
         registers, memory = run_image(code, entry)
     registers, memory = tuple(map(tuple, registers)), tuple(memory)

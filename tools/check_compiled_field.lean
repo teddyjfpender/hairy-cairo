@@ -1,4 +1,4 @@
-import FieldControls
+import FieldVm
 import HairyCairoChecker.Gas.Solve
 import HairyCairoChecker.LirSierra.Format
 import HairyCairoChecker.Sha256
@@ -39,14 +39,15 @@ run_cmd do
       ``CompiledField.Layout.execute, ``CompiledField.verify, ``CompiledField.Verified.execution,
       ``CompiledField.Verified.total, ``CompiledField.Verified.all_runs, ``FieldControls.bind,
       ``FieldControls.Bound.sierra, ``FieldControls.Bound.preserves, ``FieldControls.Bound.compatible,
-      ``metered] do
+      ``metered, ``FieldVm.check] do
     for ax in ← Lean.collectAxioms decl do
       unless [``propext, ``Classical.choice, ``Quot.sound].contains ax do
         throwError "{decl} depends on {ax}"
 
 /-- The test runner independently selects the release and the on-disk inputs. -/
 def main (args : List String) : IO Unit := do
-  let [target, dir, work] := args | throw (IO.userError "expected version, program and certificate directories")
+  let target :: dir :: work :: extra := args
+    | throw (IO.userError "expected version, program and certificate directories")
   let version ← match target with
     | "2.19.6" => pure Upstream.cairo219
     | "2.22.0" => pure Upstream.cairo222
@@ -65,9 +66,16 @@ def main (args : List String) : IO Unit := do
   let cert ← IO.ofExcept (V1.Cert.parse tj)
   let bound ← IO.ofExcept (FieldControls.bind version bytes p c cert md)
   let (runs, refused) ← FieldControls.check bound run
+  let externalRuns ← match extra with
+    | [] => pure []
+    | [path] => do
+      let (traces, digest) ← read path
+      let count ← IO.ofExcept (FieldVm.check bound traces)
+      pure [("vm_sha256", Json.str digest), ("vm_refused", Lean.toJson count)]
+    | _ => throw (IO.userError "expected one optional trace file")
   let hashes := Json.mkObj [("source", .str (Sha256.hexDigest bytes)), ("sierra", .str sh),
     ("casm", .str ch), ("observation", .str rh), ("certificate", .str th),
     ("meta", .str mh), ("costs", .str kh)]
-  IO.println (Json.mkObj [("format", .str "hc-test/source-field/v1"), ("production", .bool false),
+  IO.println (Json.mkObj (externalRuns ++ [("format", .str "hc-test/source-field/v1"), ("production", .bool false),
     ("upstream", .str version.marker), ("sha256", hashes), ("replays", Lean.toJson runs),
-    ("refused", Lean.toJson refused)]).compress
+    ("refused", Lean.toJson refused)])).compress

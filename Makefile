@@ -206,7 +206,7 @@ test-ocaml: hs rs lean check-corelib
 
 ## test-cairo-vm-lean: replay in an isolated, separately pinned Lean VM.
 ## HC_OCAML_VM also compares every instruction in the plain VM runs.
-test-cairo-vm-lean: hs rs lean check-corelib
+test-cairo-vm-lean: hs rs lean check-corelib corpus
 	@test -d "$(HC_CAIRO_VM_LEAN)" || { echo "Set HC_CAIRO_VM_LEAN to the prepared VM checkout" >&2; exit 2; }
 	$(PYTHON) tools/check_lean_vm.py --vm-root "$(HC_CAIRO_VM_LEAN)" $(CLOSED_TOOLS) \
 	  $(if $(strip $(HC_OCAML_VM)),--ocaml "$(HC_OCAML_VM)")
