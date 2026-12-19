@@ -256,19 +256,151 @@ inductive Corresponds (k : Keys) (answers : List (List Nat)) (base opt : Program
       Corresponds k answers base opt t xs u →
       Corresponds k answers base opt s (x :: xs) u
 
-/-- Check the paired images in order, retaining the proof of the whole history. -/
-def history (k : Keys) (answers : List (List Nat)) (base opt : Program) :
-    (s : State) → (xs : List Pair) → Except String {u // Corresponds k answers base opt s xs u}
-  | s, [] => .ok ⟨s, .nil s⟩
-  | s, x :: xs => do
-    let name := x.request.c.name
-    let ⟨t,ht⟩ ← attach (call k s x.request.c)
-    let some ⟨(e,_a),ha⟩ := verify answers base x.request x.ref | throw s!"{name} reference execution"
-    let some ⟨(f,_b),hb⟩ := verify answers opt x.request x.opt | throw s!"{name} optimized execution"
-    if same : e.selector = f.selector ∧ e.builtins = f.builtins then
-      let ⟨u,rest⟩ ← history k answers base opt t xs
-      return ⟨u, .cons ht ha hb same.1 same.2 rest⟩
-    else throw s!"{name} dispatch mismatch"
+/-- The host runs the same ordered requests as both CPU images. Every call
+boundary agrees with the logical model on both complete working sets. -/
+inductive Synchronized (k : Keys) :
+    State → Journal → List Pair → State → Journal → Prop where
+  /-- Check the final boundary as well as every initial boundary. -/
+  | nil (s : State) (j : Journal) : j.agrees k s → Synchronized k s j [] s j
+  /-- A single transaction, with a fresh tentative event and storage overlay. -/
+  | cons {s t u : State} {j r z : Journal} {x : Pair} {xs : List Pair} :
+      j.agrees k s →
+      call k s x.request.c = .ok t →
+      j.commit k x.request.c = some r →
+      Synchronized k t r xs u z →
+      Synchronized k s j (x :: xs) u z
+
+/-- Each paired call has matching physical storage before and after. A
+failed call preserves the entire host state, including events. -/
+theorem Synchronized.boundaries {k : Keys} {s u : State} {j z : Journal}
+    {xs : List Pair} (h : Synchronized k s j xs u z)
+    {x : Pair} (member : x ∈ xs) :
+    ∃ (a b : State) (before after : Journal),
+      before.agrees k a ∧ after.agrees k b ∧ call k a x.request.c = .ok b ∧
+      before.commit k x.request.c = some after ∧ (x.request.c.ok = false → after = before) := by
+  induction h with
+  | nil => simp at member
+  | cons left model host tail ih =>
+    rcases List.mem_cons.mp member with rfl | later
+    · refine ⟨_,_,_,_,left,?_,model,host,Journal.rollback host⟩
+      cases tail <;> assumption
+    · exact ih later
+
+/-- Project the last successful write at one address. -/
+def written (u p v : Nat) (x : Pair) : Nat :=
+  let c := x.request.c
+  if c.ok then c.effects.foldl (lastWrite c.t u p) v else v
+
+/-- Extract the raw committed event sequence without the token interpreter. -/
+def published (x : Pair) : List (Nat × List Nat) :=
+  let c := x.request.c
+  if c.ok then c.effects.flatMap (emitted c.t) else []
+
+/-- Exact final storage at every contract and key, including unobserved
+locations, and the complete event log after any accepted history. -/
+theorem Synchronized.committed {k : Keys} {s u : State} {j z : Journal}
+    {xs : List Pair} (h : Synchronized k s j xs u z) (t p : Nat) :
+    z.mem t p = xs.foldl (written t p) (j.mem t p) ∧
+    z.events = j.events ++ xs.flatMap published := by
+  induction h with
+  | nil => simp
+  | @cons s b u j r z x xs _ _ host _ ih =>
+    simp only [Journal.commit, Option.map_eq_some_iff] at host
+    obtain ⟨w,ran,d⟩ := host
+    obtain ⟨cell,log⟩ := Journal.values ran t p
+    cases ok : x.request.c.ok <;> simp only [ok, Bool.false_eq_true, ite_false, ite_true] at d <;>
+      subst r <;> simpa [written,published,ok,cell,log,List.append_assoc] using ih
+
+/-- On the working set the action model therefore agrees with the last
+committed physical write, even across reverts and different instances. -/
+theorem Synchronized.modelCell {k : Keys} {s u : State} {j z : Journal}
+    {xs : List Pair} (h : Synchronized k s j xs u z)
+    {t p : Nat} (asset : t ∈ [12345,12346]) (key : p ∈ locations k t) :
+    u.mem t p = xs.foldl (written t p) (s.mem t p) := by
+  have agree : j.agrees k s ∧ z.agrees k u := by
+    induction h with
+    | nil _ _ eq => exact ⟨eq,eq⟩
+    | cons eq _ _ _ ih => exact ⟨eq,ih.2⟩
+  rw [← Journal.cell agree.2 asset key, ← Journal.cell agree.1 asset key]
+  exact (h.committed t p).1
+
+/-- Split at any call without identifying it by value. Repeated identical
+requests may occur at different positions and see different storage. -/
+theorem Synchronized.cut {k : Keys} {s u : State} {j z : Journal}
+    {prior future : List Pair} (h : Synchronized k s j (prior ++ future) u z) :
+    ∃ b r, Synchronized k s j prior b r ∧ Synchronized k b r future u z := by
+  induction prior generalizing s j with
+  | nil =>
+    simp only [List.nil_append] at h
+    refine ⟨s,j,.nil s j ?_,h⟩
+    cases h <;> assumption
+  | cons x xs ih =>
+    cases h with
+    | cons eq model host tail =>
+      obtain ⟨b,r,first,last⟩ := ih tail
+      exact ⟨b,r,.cons eq model host first,last⟩
+
+/-- Every returned storage word equals the last successful write from
+earlier calls followed by all writes so far in the current call. This
+also applies if the current call will revert. -/
+theorem Synchronized.readAt {k : Keys} {s u : State} {j z : Journal}
+    {prior future : List Pair} {x : Pair} {xs ys : List (List Nat)} {p v : Nat}
+    (h : Synchronized k s j (prior ++ x :: future) u z)
+    (atRead : x.request.c.effects = xs ++ [0,p,v] :: ys) :
+    let t := x.request.c.t
+    v = xs.foldl (lastWrite t t p) (prior.foldl (written t p) (j.mem t p)) := by
+  obtain ⟨b,r,left,right⟩ := h.cut
+  cases right with
+  | cons _ _ host _ =>
+    simp only [Journal.commit, Option.map_eq_some_iff] at host
+    obtain ⟨_,ran,_⟩ := host
+    rw [atRead] at ran
+    dsimp only
+    rw [← (left.committed x.request.c.t p).1]
+    exact Journal.readAt ran
+
+/-- Construct execution and storage proofs together. The raw host state
+is threaded independently and never reset to the model after a call. -/
+private def replayPairs (k : Keys) (answers : List (List Nat)) (base opt : Program) :
+    (s : State) → (j : Journal) → (xs : List Pair) →
+    Except String {r : State × Journal // Corresponds k answers base opt s xs r.1 ∧
+      Synchronized k s j xs r.1 r.2}
+  | s, j, [] => do
+    if h : j.agrees k s then return ⟨(s,j), .nil s, .nil s j h⟩
+    else throw "incorrect final storage"
+  | s, j, x :: xs => do
+    let c := x.request.c
+    let name := c.name
+    if agree : j.agrees k s then
+      let ⟨t,ht⟩ ← attach (call k s c)
+      let some ⟨r,hr⟩ := (j.commit k c).attach | throw s!"{name} inconsistent syscall"
+      let some ⟨(e,_a),ha⟩ := verify answers base x.request x.ref | throw s!"{name} reference execution"
+      let some ⟨(f,_b),hb⟩ := verify answers opt x.request x.opt | throw s!"{name} optimized execution"
+      if same : e.selector = f.selector ∧ e.builtins = f.builtins then
+        let ⟨out,rest,host⟩ ← replayPairs k answers base opt t r xs
+        return ⟨out, .cons ht ha hb same.1 same.2 rest, .cons agree ht hr host⟩
+      else throw s!"{name} dispatch mismatch"
+    else throw s!"{name} incorrect preceding storage"
+
+/-- Refuse overlapping or out-of-domain cell assignments before executing. -/
+def checkedHistory (k : Keys) (answers : List (List Nat)) (base opt : Program)
+    (s : State) (xs : List Pair) :
+    Except String {r : State × Journal // Corresponds k answers base opt s xs r.1 ∧
+      Synchronized k s ⟨s.mem,[]⟩ xs r.1 r.2} := do
+  for t in [12345,12346] do
+    let keys := locations k t
+    unless keys.eraseDups.length == 14 && keys.all (· < 2^251) do
+      throw "overlapping or invalid token layout"
+  unless xs.all (fun x => [12345,12346].contains x.request.c.t) do
+    throw "unsupported token instance"
+  replayPairs k answers base opt s ⟨s.mem,[]⟩ xs
+
+/-- Projection retaining the original paired-history API. -/
+def history (k : Keys) (answers : List (List Nat)) (base opt : Program)
+    (s : State) (xs : List Pair) :
+    Except String {u // Corresponds k answers base opt s xs u} := do
+  let ⟨out,proof,_⟩ ← checkedHistory k answers base opt s xs
+  return ⟨out.1,proof⟩
 
 /-- Any accepted pair in a checked history has two complete CPU runs through RET. -/
 theorem Corresponds.runs {k : Keys} {answers : List (List Nat)} {base opt : Program}

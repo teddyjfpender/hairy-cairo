@@ -40,7 +40,14 @@ private def check (b : Batch) : Except String Nat := do
   let baseTests ← checkDecimals .stock b.base
   let optTests ← checkDecimals .optimized b.opt
   require (baseTests + optTests == 64) "missing open-input checks"
-  let ⟨_,_proof⟩ ← history b.keys b.answers b.base b.opt ERC20.empty b.pairs
+  let ⟨out,_cpu,sync⟩ ← checkedHistory b.keys b.answers b.base b.opt ERC20.empty b.pairs
+  have _allCells := sync.committed
+  have _owner := sync.modelCell (t := 12345) (p := b.keys.owner) (by decide) (by simp [locations])
+  require (out.2.events.length == 22) "event rollback"
+  for keys in [{b.keys with pending := b.keys.owner},{b.keys with supply := 2^251-1}] do
+    let .error "overlapping or invalid token layout" :=
+      checkedHistory keys b.answers b.base b.opt ERC20.empty b.pairs
+      | throw "invalid layout accepted"
   let mut tests := 0
   for x in b.pairs do
     for (p,w) in [(b.base,x.ref),(b.opt,x.opt)] do
