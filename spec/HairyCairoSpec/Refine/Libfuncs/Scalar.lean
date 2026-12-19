@@ -224,6 +224,14 @@ theorem wide_constructed (x y : Felt) :
     ∃ c, uintWideMulImpl unary = some c ∧ ConstructedAt plain c unary [[x], [y]] :=
   ⟨_, rfl, constructPlain x y (by decide) (by decide) rfl rfl ⟨plain, 0, .done _, by decide⟩⟩
 
+/-- Every ordinary field binary operation is a deferred expression on two frame cells. -/
+theorem field_constructed (op : CellOp) (ordinary : op ≠ .div) (x y : Felt) :
+    ∃ c, felt252BinOpImpl op unary = some c ∧ ConstructedAt plain c unary [[x], [y]] := by
+  cases op
+  case div => contradiction
+  all_goals exact ⟨_, rfl, constructPlain x y (by decide) (by decide) rfl rfl
+    ⟨plain, 0, .done _, by decide⟩⟩
+
 theorem passthrough_constructed (x : Felt) :
     ∃ c, passthroughImpl (unary.take 1) = some c ∧ ConstructedAt plain c (unary.take 1) [[x]] :=
   ⟨_, rfl, constructPlain x 0 (by decide) (by decide) rfl rfl ⟨plain, 0, .done _, by decide⟩⟩

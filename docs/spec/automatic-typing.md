@@ -94,7 +94,9 @@ supply that trace. Replay supplies the premises for one checked image.
 - Field addition, subtraction, multiplication, constants, zero tests and
   division by a checked nonzero value. The nonzero arm refines the returned
   value. An integer divisible by the field modulus cannot be a divisor,
-  even when its unreduced literal is nonzero.
+  even when its unreduced literal is nonzero. Addition, subtraction and
+  multiplication compute [canonical residues](mathematical-operations.md#field-arithmetic).
+  Each declaration must match the selected operator and any immediate operand.
 - Unsigned 8, 16, 32, 64 and 128-bit words, equality, zero tests, conversion
   to the field, overflowing addition and subtraction, division with remainder
   by a bounded nonzero divisor, and widening multiplication through 64-bit

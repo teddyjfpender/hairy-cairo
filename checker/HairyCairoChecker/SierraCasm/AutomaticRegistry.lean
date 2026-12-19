@@ -213,15 +213,28 @@ private def noTracking : Rule (fun _ => Sierra.passthrough) :=
     cases hv
     exact ⟨[], rfl, .nil, fun _ => ⟨trivial, Sierra.passthrough_det, rfl, rfl⟩⟩⟩
 
+private def fieldName : CellOp → String
+  | .add => "felt252_add"
+  | .sub => "felt252_sub"
+  | .mul => "felt252_mul"
+  | .div => "felt252_div"
+
+private def binaryRule : (op : CellOp) → Option (Rule (Impl.feltBinOp op).sem)
+  | .add => some (binary .add)
+  | .sub => some (binary .sub)
+  | .mul => some (binary .mul)
+  | .div => none
+
 /-- A rule is returned only at the exact semantic index of the selected implementation. -/
 def ruleFor (p : Sierra) (d : Decl) : (op : Impl) → Option (Rule op.sem)
   | .feltBinOp op => do
-    guard (d.args.isEmpty && ["felt252_add", "felt252_sub", "felt252_mul"].contains d.generic)
-    guard (decide (op ≠ .div))
-    return binary op.fn
-  | .feltDiv => do guard d.args.isEmpty; return fieldDivision
+    guard (d.args.isEmpty && d.generic == fieldName op)
+    binaryRule op
+  | .feltDiv => do
+    guard (d.args.isEmpty && d.generic == fieldName .div)
+    return fieldDivision
   | .feltOpConst op k => do
-    guard (d.args.mapM valueArg == some [k])
+    guard (d.generic == fieldName op ++ "_const" && d.args.mapM valueArg == some [k])
     if safe : op = .div → Felt.ofInt k ≠ 0 then return fieldImmediate op k safe
     else none
   | .feltIsZero => zeroRule d

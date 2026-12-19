@@ -1,22 +1,22 @@
-# Independent integer arithmetic
+# Independent integer and field arithmetic
 
-The rules `hc-math/uint/v1` and [`hc-math/sint/v1`](#signed-integers)
-cover **78 of the 288 generic Sierra IDs** in the pinned
-[Cairo 2.22.0 catalog](../../libfuncs/index.json). The 44 unsigned and 34
-signed IDs each have an exact Sierra result, conditional CASM soundness
+The rules `hc-math/uint/v1`, [`hc-math/sint/v1`](#signed-integers) and
+[`hc-math/felt252/v1`](#field-arithmetic) cover **81 of the 288 generic Sierra IDs** in the pinned
+[Cairo 2.22.0 catalog](../../libfuncs/index.json). The 44 unsigned, 34 signed and
+three field IDs each have an exact Sierra result, conditional CASM soundness
 and a constructive execution proof for the standalone CASM fragment. The
 [coverage report](mathematical-operations-coverage.json) lists each ID
 once across four disjoint groups.
 
 | Evidence in this version | IDs |
 | --- | ---: |
-| Exact result, conditional CASM soundness and a standalone VM witness | 78 |
+| Exact result, conditional CASM soundness and a standalone VM witness | 81 |
 | Exact result and conditional CASM soundness, VM existence open | 0 |
-| Local families without this mathematical bridge | 207 |
+| Local families without this mathematical bridge | 204 |
 | Whole-program calls outside this operation model | 3 |
 
 An ID counts once even when several widths use one implementation. The
-210 IDs outside these rules can have other proofs, including existing
+207 IDs outside these rules can have other proofs, including existing
 CASM refinement theorems. The catalog determines the denominator only.
 The version and counts above apply to the pinned 2.22.0 catalog. A corpus
 case from a different release does not establish coverage of that release.
@@ -84,6 +84,27 @@ addition. The checker accepts only the declared operand shapes and widths.
 | `uS_try_from_felt252` | 0 with the preserved value, 1 without data | 2 or 3 respectively | Proved |
 | `u128s_from_felt252` | 0 with the single limb, 1 with the nonzero high limb then low limb | 1 or 3 respectively | Proved |
 
+## Field arithmetic
+
+[Field.lean](../../spec/HairyCairoSpec/Math/Field.lean) defines the modulus
+`p = 2^251 + 17 × 2^192 + 1` and arithmetic on canonical representatives
+without importing the VM, Sierra relations or compiler. Each operation
+returns branch 0 and one field cell.
+
+| Sierra declaration | Representative for inputs x and y in [0, p) |
+| --- | --- |
+| `felt252_add` | `(x + y) % p` |
+| `felt252_sub` | `(x + p - y) % p` |
+| `felt252_mul` | `(x × y) % p` |
+
+The [field bridge](../../spec/HairyCairoSpec/Refine/MathField.lean)
+uses the bound on the result to encode it directly. It proves the
+complete Sierra result for every pair, including negative differences
+and products larger than the modulus. The typed evaluator `TypedFlow.binary`
+computes `MathField.answer` and uses `binary_exact` for its proof. The
+immediate forms specialize that evaluator. Separate declaration coverage
+here is limited to the three binary operations above.
+
 ## What the checker establishes
 
 [The checker](../../checker/HairyCairoChecker/Math/Integer.lean) takes
@@ -96,8 +117,9 @@ before any field reduction. The inputs to this API are already decoded.
    with the implementation selected by the real registry. `resolve_of_mem`
    verifies resolution for every listed row and arbitrary program and
    layout context. `inventory_unique` excludes duplicate names. The checker
-   derives the signed or unsigned rule version from the declaration. A
-   signed name cannot be accepted with the unsigned rules or vice versa.
+   derives the integer or field rule version from the declaration and
+   rejects any mismatch, including substitution of a signed rule for an
+   unsigned rule.
 2. `Domain` checks each input width, including equality, zero and square
    root where implementations are shared. `check_total` supplies an answer
    for every admissible tuple. `check_iff` gives the exact condition for
@@ -159,13 +181,14 @@ the declared types of the variables.
 ## The two standalone layouts
 
 Both layouts start at PC 0. The first external target is 1000. Signed
-overflow uses 2000 for the second external target. The 33
+overflow uses 2000 for the second external target. The 36
 operations without range checks start at AP 12 and FP 10. Equality writes
 a subtraction witness and decodes two or three instructions. A zero test
-takes one instruction. Widening products and embeddings are deferred
-output references with zero local instructions. `equality_natural` also
-starts from bounded naturals and proves acceptance and execution after
-field encoding.
+takes one instruction. Widening products, embeddings and the three
+field operations use deferred output references with zero local
+instructions. The output proof evaluates the references in the original
+frame. `equality_natural` also starts from bounded naturals and proves
+acceptance and execution after field encoding.
 
 For the other 45 operations, `Placed` fixes the initial range-check pointer
 to 128. The [frame construction](../../spec/HairyCairoSpec/Refine/LocalWitness.lean)
@@ -214,11 +237,15 @@ python3 -I tools/check_math_mutations.py
 [The Lean controls](../../tools/check_math.lean) compare the proof-carrying
 inventory with an independently pinned list of literal IDs. They exercise
 all 65,536 ordered u8 pairs for addition, subtraction, equality, product
-splitting and division. They compare 4,173 boundary cases (2,114 unsigned
-and 2,059 signed) against executable Sierra steps and resolve four real declarations
-from the `u32_math` fixture. Negative cases include malformed inputs,
+splitting and division. They compare 4,365 boundary cases (2,114 unsigned,
+2,059 signed and 192 field) against executable Sierra steps and resolve
+four real declarations from the `u32_math` fixture. Negative cases include malformed inputs,
 changed pointer advances, changed branch or data cells, and identical
 wrong carry proposals from two hypothetical producers.
+
+The [typed field controls](../../tools/check_automatic.lean) check 68
+combinations of declaration, operator and immediate argument. They include
+division, which has a separate typed rule requiring a nonzero divisor.
 
 [The signed controls](../../tools/check_signed_math.lean) compare the
 centered formula with independently constructed piecewise answers for
@@ -238,15 +265,18 @@ require review together.
 [The mutation controls](../../tools/check_math_mutations.py) use Lean's
 dependency parser to require only the default prelude in the math layer.
 An injected Sierra import must fail that comparison. The controls compile
-the unmodified files and submit 50 changes to Lean over standard
+the unmodified files and submit 58 changes to Lean over standard
 input and require a failed proof at each named obligation. These include
 a relaxed carry threshold, division by zero, a nonunique residue, reversed
 equality branches, a widened range-check bound, an incorrect VM witness,
 a changed immediate, a relocated upper jump read from the wrong word,
 a renamed declaration, stale version acceptance,
 reversed signed operations, incorrect endpoint inclusions and interchanged
-overflow branches. For signed formula changes the controls recompile
-the Sierra bridge against the edited definitions in the same Lean input.
+overflow branches. Field trials change the modulus, replace modular
+subtraction with saturating subtraction, substitute another operator
+and make the typed evaluator read the second operand twice.
+For changes to signed and field formulas the controls recompile the
+Sierra bridge against the edited definitions in the same Lean input.
 The checks do not edit the checkout. They test
 specific failure modes and cannot establish that all possible future
 specification errors will be detected.

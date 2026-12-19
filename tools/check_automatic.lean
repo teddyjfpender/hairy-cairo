@@ -77,9 +77,33 @@ private def gasReads (root : String) : IO Unit := do
   unless e.startsWith "OBL-AUTO-TYPE: statement 1: no typing rule for get_unspent_gas" do
     throw (IO.userError e)
 
+-- Keep the declared operation independent of the selected implementation.
+-- The noncommutative cases also detect reversed operands.
+private def fieldOperations (p : Sierra) : IO Unit := do
+  let two := Lean.Json.mkObj [("Value", .arr #[.num 1, .arr #[.num 2]])]
+  let ops : List (String × Refine.CellOp × Felt) :=
+    [("felt252_add", .add, 22), ("felt252_sub", .sub, 18), ("felt252_mul", .mul, 40),
+     ("felt252_div", .div, 10)]
+  let probe := fun d op xs (y : Option Felt) => do
+    match Automatic.ruleFor p d op, y with
+    | none, none => pure ()
+    | some rule, some v =>
+      unless rule.eval xs == (0, [[v]]) do throw (IO.userError s!"wrong field result for {d.generic}")
+    | _, _ => throw (IO.userError s!"field name and rule disagree for {d.generic}")
+  for (name, _, result) in ops do
+    for (candidate, op, _) in ops do
+      let target := if candidate == name then some result else none
+      let impl := if op == .div then HairyCairoChecker.Impl.feltDiv else .feltBinOp op
+      probe ⟨name, []⟩ impl [[20],[2]] target
+      probe ⟨name, [two]⟩ impl [[20],[2]] none
+      probe ⟨name ++ "_const", [two]⟩ (.feltOpConst op 2) [[20]] target
+      probe ⟨name ++ "_const", [two]⟩ (.feltOpConst op 3) [[20]] none
+    probe ⟨name, []⟩ (.feltBinOp .div) [[20],[2]] none
+
 private def unaryWords (root : String) : IO Unit := do
   let .ok p := Lean.Json.parse (← IO.FS.readFile s!"{root}/root8.sierra.json") >>= Sierra.parse
     | throw (IO.userError "could not parse root8")
+  fieldOperations p
   -- Reject incompatible arguments even when the implementation is supplied
   -- directly. The parser only ever pairs real names with their own builder.
   let refuse (name : String) (op : HairyCairoChecker.Impl) : IO Unit := do

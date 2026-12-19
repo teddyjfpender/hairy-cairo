@@ -42,6 +42,8 @@ private def signedIDs : List String :=
    "i8_overflowing_sub_impl", "i16_overflowing_sub_impl", "i32_overflowing_sub_impl",
    "i64_overflowing_sub_impl", "i128_overflowing_sub_impl"]
 
+private def fieldIDs := ["felt252_add", "felt252_sub", "felt252_mul"]
+private def fieldVersion := HairyCairoSpec.Math.Field.version
 private def signedVersion := HairyCairoSpec.Math.Signed.version
 
 -- An exported name requires proofs of both nonvacuity and construction.
@@ -64,7 +66,24 @@ private def witnessed (rules : String) :=
 #guard signedVersion == "hc-math/sint/v1"
 #guard (witnessed version).mergeSort == unsignedIDs.mergeSort
 #guard (witnessed signedVersion).mergeSort == signedIDs.mergeSort
-#guard evidence.length == 78
+#guard fieldVersion == "hc-math/felt252/v1"
+#guard (witnessed fieldVersion).mergeSort == fieldIDs.mergeSort
+#guard evidence.length == 81
+
+-- All canonical pairs satisfy the exact checker and full standalone
+-- outcome at the independently predicted residue, with no width premise.
+example (program : V1.Sierra) (context : V1.ImplCtx)
+    (op : HairyCairoSpec.Math.Field.Op) (x y : Felt) :
+    let k := Primitive.field op
+    let a := HairyCairoSpec.Refine.MathField.answer op x y
+    check fieldVersion program ⟨k.name, []⟩ context [[x], [y]] a = true ∧
+      Realized k [[x], [y]] a := by
+  have member : Primitive.field op ∈ inventory := by cases op <;> decide
+  have selected := resolve_of_mem program context member
+  have accepted : check fieldVersion program ⟨(Primitive.field op).name, []⟩ context
+      [[x], [y]] (HairyCairoSpec.Refine.MathField.answer op x y) = true := by
+    simp [check, expected, selected, fieldVersion, Primitive.rules, predict, evaluate]
+  exact ⟨accepted, check_realized accepted selected (by intro h; cases h)⟩
 
 private def ctx : V1.ImplCtx := { align := 0, outs := [], code := fun _ => List.replicate 14 0 ++ [1987] }
 private def R : RunContext := ⟨fun _ => none, 0⟩
@@ -72,14 +91,16 @@ private def cell (x : Nat) : Value := [Felt.ofNat' x]
 private def rc : Nat := 77
 
 private def operands (k : Primitive) (x y : Nat) : List Value :=
-  match k.op with
-  | .add | .sub | .div | .overflow _ | .diff => [cell rc, cell x, cell y]
-  | .eq | .mul | .signedEq | .signedMul => [cell x, cell y]
-  | .zero | .toField | .signedTo => [cell x]
-  | .sqrt | .fromField | .signedFrom => [cell rc, cell x]
+  match k with
+  | .field _ => [cell x, cell y]
+  | .mk _ op => match op with
+    | .add | .sub | .div | .overflow _ | .diff => [cell rc, cell x, cell y]
+    | .eq | .mul | .signedEq | .signedMul => [cell x, cell y]
+    | .zero | .toField | .signedTo => [cell x]
+    | .sqrt | .fromField | .signedFrom => [cell rc, cell x]
 
-private def binary (k : Primitive) : Bool :=
-  match k.op with
+private def binary (op : Operation) : Bool :=
+  match op with
   | .add | .sub | .div | .eq | .mul | .overflow _ | .diff | .signedEq | .signedMul => true
   | _ => false
 
@@ -131,15 +152,9 @@ private def boundaryCases (program : V1.Sierra) : IO Nat := do
   let mut count := 0
   for k in inventory do
     let d : V1.Decl := ⟨k.name, []⟩
-    let m := k.width.bound
     let label := k.name
     requireTrue (label ++ " mapping") (resolve program d ctx == some k)
     requireTrue (label ++ " selected at frame") (program.implFor d ctx == some k.impl)
-    if let .overflow sub := k.op then
-      let moved := {ctx with code := fun _ => List.replicate 14 0 ++ [3000]}
-      requireTrue (label ++ " relocated high exit")
-        (program.implFor d moved == some (.signedOverflow sub k.width.half 3013) &&
-         resolve program d moved == some k)
     let some built := k.impl.build 1000 (frameInputs k)
       | throw (failure (label ++ " missing CASM builder"))
     requireTrue (label ++ " actual code words") (program.implFor d (frameLayout built) == some k.impl)
@@ -147,43 +162,62 @@ private def boundaryCases (program : V1.Sierra) : IO Nat := do
       (resolve program {d with args := [Lean.Json.null]} ctx).isNone
     let xs := operands k 1 1
     let run := expected k.rules program d ctx
+    requireTrue (label ++ " missing argument") (run xs.tail).isNone
+    requireTrue (label ++ " extra argument") (run (xs ++ [cell 1])).isNone
+    requireTrue (label ++ " malformed cell") (run (xs.set 0 [0, 1])).isNone
+    if let .field _ := k then
+      for wrong in [version, signedVersion, "hc-math/felt252/v0"] do
+        requireTrue (label ++ " wrong field rules") (expected wrong program d ctx xs).isNone
+      requireTrue (label ++ " deferred output") (built.code.isEmpty && built.branches.length == 1)
+      let points := [0, 1, 2, 2^128, PRIME / 2, PRIME / 2 + 1, PRIME - 2, PRIME - 1]
+      for x in points do
+        for y in points do
+          replay program k d x y
+          count := count + 1
+      continue
+    let .mk width op := k | throw (failure (label ++ " missing integer width"))
+    let m := width.bound
+    if let .overflow sub := op then
+      let moved := {ctx with code := fun _ => List.replicate 14 0 ++ [3000]}
+      requireTrue (label ++ " relocated high exit")
+        (program.implFor d moved == some (.signedOverflow sub width.half 3013) &&
+         resolve program d moved == some k)
     let stale := if k.signed then "hc-math/sint/v0" else "hc-math/uint/v0"
     let opposite := if k.signed then version else signedVersion
     requireTrue (label ++ " stale rules") (expected stale program d ctx xs).isNone
     requireTrue (label ++ " wrong signedness") (expected opposite program d ctx xs).isNone
-    requireTrue (label ++ " missing argument") (run xs.tail).isNone
-    requireTrue (label ++ " extra argument") (run (xs ++ [cell 1])).isNone
-    requireTrue (label ++ " malformed cell") (run (xs.set 0 [0, 1])).isNone
+    requireTrue (label ++ " field rules on integer")
+      (expected fieldVersion program d ctx xs).isNone
     if k.signed then
-      let h := k.width.half
+      let h := width.half
       let lo := PRIME - h
-      if k.op != .signedFrom then
+      if op != .signedFrom then
         for invalid in [lo - 1, h, m] do
           requireTrue (label ++ " first signed width") (run (operands k invalid 1)).isNone
-          if binary k then
+          if binary op then
             requireTrue (label ++ " second signed width") (run (operands k 1 invalid)).isNone
       let points := [lo, lo + 1, PRIME - 2, PRIME - 1, 0, 1, 2, h - 2, h - 1]
-      let extras := if k.op == .signedFrom then [lo - 1, h, h + 1, PRIME / 2, PRIME / 2 + 1] else []
+      let extras := if op == .signedFrom then [lo - 1, h, h + 1, PRIME / 2, PRIME / 2 + 1] else []
       for x in points ++ extras do
-        for y in (if binary k then points else [0]) do
+        for y in (if binary op then points else [0]) do
           replay program k d x y
           count := count + 1
       continue
-    if k.op != .fromField then
+    if op != .fromField then
       requireTrue (label ++ " first width") (run (operands k m 1)).isNone
-    if binary k then
+    if binary op then
       requireTrue (label ++ " second width") (run (operands k 1 m)).isNone
-    if k.op == .div then
+    if op == .div then
       requireTrue (label ++ " zero divisor") (run (operands k 1 0)).isNone
     let points := [0, 1, 2, 3, m / 2 - 1, m / 2, m / 2 + 1, m - 2, m - 1]
     let square := (m.sqrt - 1) * (m.sqrt - 1)
-    let extra := match k.op with
+    let extra := match op with
       | .sqrt => [square - 1, square, square + 1]
       | .fromField => [m, m + 1, 2 * m, PRIME - 1]
       | _ => []
     for x in points ++ extra do
-      for y in (if binary k then points else [0]) do
-        if k.op == .div && y == 0 then continue
+      for y in (if binary op then points else [0]) do
+        if op == .div && y == 0 then continue
         replay program k d x y
         count := count + 1
   return count
@@ -217,6 +251,15 @@ private def fixtures (program : V1.Sierra) : IO Unit := do
   requireTrue "unbounded remainder" (!accepted "u32_safe_divmod" [77, 17, 5] 0 [80, 2, 7])
   requireTrue "rounded root" (!accepted "u64_sqrt" [77, 80] 0 [81, 9])
   requireTrue "truncating cast" (!accepted "u16_try_from_felt252" [77, 65536] 0 [79, 0])
+  let field := fun name x y z =>
+    check fieldVersion program ⟨name, []⟩ ctx [cell x, cell y] ⟨0, [cell z]⟩
+  requireTrue "sum crosses modulus" (field "felt252_add" (PRIME - 1) 1 0)
+  requireTrue "difference crosses zero" (field "felt252_sub" 0 1 (PRIME - 1))
+  requireTrue "product of negative ones" (field "felt252_mul" (PRIME - 1) (PRIME - 1) 1)
+  requireTrue "sum cannot be product" (!field "felt252_add" 3 5 15)
+  requireTrue "subtraction order" (!field "felt252_sub" 3 5 2)
+  requireTrue "high product cannot be truncated" (!field "felt252_mul" (2^128) (2^128) 0)
+  requireTrue "unregistered field division" (!field "felt252_div" 6 2 3)
   let signed := fun name xs b ys =>
     check signedVersion program ⟨name, []⟩ ctx (xs.map cell) ⟨b, ys.map cell⟩
   requireTrue "signed upper" (signed "i8_overflowing_add_impl" [77, 127, 1] 2 [78, PRIME-128])
@@ -246,7 +289,7 @@ private def exportInventory : IO Unit := do
     ("inventory", Lean.toJson ((inventory.filter (·.rules == rules)).map Primitive.name)),
     ("witnesses", Lean.toJson (witnessed rules))]
   IO.println (Lean.Json.mkObj [
-    ("groups", Lean.toJson [group version, group signedVersion]),
+    ("groups", Lean.toJson [group version, group signedVersion, group fieldVersion]),
     ("families", Lean.toJson (V1.families.map Prod.fst)),
     ("calls", Lean.toJson calls)]).compress
 
@@ -258,5 +301,6 @@ def main (args : List String) : IO Unit := do
   exhaustive
   fixtures program
   let count ← boundaryCases program
-  IO.println (s!"{version} and {signedVersion} passed {inventory.length} registry entries, {count} boundary replays, " ++
+  IO.println (s!"{version}, {signedVersion} and {fieldVersion} passed " ++
+    s!"{inventory.length} registry entries, {count} boundary replays, " ++
     "all 65536 u8 pairs and negative controls.")

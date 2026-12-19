@@ -1,6 +1,6 @@
 import HairyCairoSpec.Refine.Automatic
 import HairyCairoSpec.Refine.Libfuncs.Scalar
-import HairyCairoSpec.Refine.MathUnsigned
+import HairyCairoSpec.Refine.MathField
 import HairyCairoSpec.Sierra.Libfuncs.Enum
 import HairyCairoSpec.Sierra.Libfuncs.Boolean
 
@@ -122,15 +122,17 @@ def unpack (n : Nat) (ts : List Ty) :
       obtain ⟨v, rfl, hv⟩ := one h
       exact ⟨hv.members, ⟨v, rfl, by simpa using hv.length⟩, rfl, v, rfl, rfl⟩
 
-/-- A binary operation on the field, including multiplication. -/
-def binary (op : Felt → Felt → Felt) : Rule (fun _ => felt252BinOp op) :=
+/-- Compute a canonical residue from the mathematical rule and prove it
+implements the actual field relation at every pair of operands. -/
+def binary (op : Math.Field.Op) : Rule (fun _ => felt252BinOp (MathField.cell op).fn) :=
   single _ [scalar .field, scalar .field] [scalar .field]
-    (fun vs => [[op ((vs[0]?.getD []).headD 0) ((vs[1]?.getD []).headD 0)]])
+    (fun vs => (MathField.answer op ((vs[0]?.getD []).headD 0) ((vs[1]?.getD []).headD 0)).outputs)
     (felt252BinOp_det _) fun _ h => by
       obtain ⟨x, _, rfl, _, ht⟩ := takeCell h
       obtain ⟨y, _, rfl, _, he⟩ := takeCell ht
       cases he
-      exact ⟨.cons (.cons trivial .nil) .nil, ⟨x, y, rfl⟩, rfl, x, y, rfl, rfl⟩
+      have law := MathField.binary_exact op x y
+      exact ⟨.cons (.cons trivial .nil) .nil, law.typed, law.valid⟩
 
 private theorem division_ok (x y : Felt) (nz : y ≠ 0) :
     (Felt.div? x y).getD 0 * y = x := by
@@ -168,11 +170,11 @@ private def specialize {sem : LibfuncSem} (r : Rule (fun _ => sem)) (t : Ty) (k 
 /-- Fix the second operand only when the specialized rule's domain holds. -/
 def fieldImmediate (op : CellOp) (k : Int) (safe : op = .div → Felt.ofInt k ≠ 0) :
     Rule (fun _ => feltOpConst op k) := by
-  unfold feltOpConst
-  split
-  · rename_i h
-    exact specialize fieldDivision (scalar .nonzero) k rfl (.cons (safe h) .nil)
-  · exact specialize (binary op.fn) (scalar .field) k rfl (.cons trivial .nil)
+  cases op with
+  | div => exact specialize fieldDivision (scalar .nonzero) k rfl (.cons (safe rfl) .nil)
+  | add => exact specialize (binary .add) (scalar .field) k rfl (.cons trivial .nil)
+  | sub => exact specialize (binary .sub) (scalar .field) k rfl (.cons trivial .nil)
+  | mul => exact specialize (binary .mul) (scalar .field) k rfl (.cons trivial .nil)
 
 /-- Project the mathematical result to an executable Sierra step. -/
 def fromAnswer (a : Answer) := (a.branch, a.outputs)

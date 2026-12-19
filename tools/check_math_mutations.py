@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Run the signed and unsigned specification mutation controls without modifying the checkout.
+"""Run the integer and field specification mutation controls without modifying the checkout.
 
 Build HairyCairoChecker.Math.Integer before running. An unrelated Lean failure
 (e.g. a stale import, a syntax error, or a timeout) cannot kill a mutant.
@@ -14,12 +14,25 @@ MATH = Path("spec/HairyCairoSpec/Math/Unsigned.lean")
 BRIDGE = Path("spec/HairyCairoSpec/Refine/MathUnsigned.lean")
 SIGNED = MATH.with_name("Signed.lean")
 SIGNED_BRIDGE = BRIDGE.with_name("MathSigned.lean")
+FIELD = MATH.with_name("Field.lean")
+FIELD_BRIDGE = BRIDGE.with_name("MathField.lean")
+RULES = BRIDGE.with_name("AutomaticRules.lean")
 CHECK = Path("checker/HairyCairoChecker/Math/Integer.lean")
 LOCAL = Path("spec/HairyCairoSpec/Refine/LocalWitness.lean")
 PROOFS = LOCAL.parent / "Libfuncs"
 
 # Each row names the obligation whose proof must fail, and the single edit.
 MUTATIONS = [
+    (FIELD, "answer", "17 * 2^192 + 1", "17 * 2^192 + 3"),
+    (FIELD, "binary_exact", ".add => x + y", ".add => x + y + 1"),
+    (FIELD, "binary_exact", "x + modulus - y", "x - y"),
+    (FIELD, "binary_exact", ".mul => x * y", ".mul => x + y"),
+    (FIELD_BRIDGE, "binary_exact", ".mul => .mul", ".mul => .add"),
+    (RULES, "binary", "MathField.answer op ((vs[0]?.getD []).headD 0)",
+     "MathField.answer op ((vs[1]?.getD []).headD 0)"),
+    (CHECK, "resolve_of_mem", '"felt252_mul"', '"felt252_div"'),
+    (PROOFS / "Scalar.lean", "field_constructed", "felt252BinOpImpl op unary",
+     "felt252BinOpImpl op (unary.take 1)"),
     (SIGNED, "overflowing_eq", "if z < -h then .lt", "if z ≤ -h then .lt"),
     (SIGNED, "overflowing_eq", "if h ≤ z then .gt", "if h < z then .gt"),
     (SIGNED, "overflowing_bounds", ".eq, (z + h) % (2*h) - h)", ".eq, (z + h) % (2*h) + h)"),
@@ -103,24 +116,27 @@ def dependencies(text):
     return result.stdout.splitlines()
 
 
-def include_bridge(source, bridge):
+def include_bridge(source, bridge, name):
     # Re-elaborate the bridge against the mutated definition, never against
-    # a cached olean. The signed definitions themselves have no imports.
-    marker = "import HairyCairoSpec.Math.Signed\n"
+    # a cached olean. These mathematical definitions have no imports.
+    marker = f"import HairyCairoSpec.Math.{name}\n"
     if bridge.count(marker) != 1:
-        raise ValueError("review the signed mathematical dependency")
-    imports, body = bridge.replace(marker, "").split("/-!", 1)
-    return imports + source + "\n/-!" + body
+        raise ValueError(f"review the mathematical dependency for {name}")
+    lines = bridge.replace(marker, "").splitlines(keepends=True)
+    imports = "".join(line for line in lines if line.startswith("import "))
+    body = "".join(line for line in lines if not line.startswith("import "))
+    return imports + source + "\n" + body
 
 
 def main():
     files = {path: (ROOT / path).read_text() for path in dict.fromkeys(m[0] for m in MUTATIONS)}
     # Lean parses the imports. The empty module has only the default prelude.
     prelude = dependencies("")
-    for path in (MATH, SIGNED):
+    for path in (MATH, SIGNED, FIELD):
         if not prelude or dependencies(files[path]) != prelude:
             raise ValueError(f"{path} gained a dependency, review its independence")
-    files[SIGNED] = include_bridge(files[SIGNED], files[SIGNED_BRIDGE])
+    for source, bridge in ((SIGNED, SIGNED_BRIDGE), (FIELD, FIELD_BRIDGE)):
+        files[source] = include_bridge(files[source], files[bridge], source.stem)
     if dependencies("import HairyCairoSpec.Sierra.Libfuncs.Uint\n" + files[MATH]) == prelude:
         raise ValueError("dependency check missed an injected primitive relation")
     for path, text in files.items():
@@ -147,7 +163,7 @@ def main():
         if obligation not in failed:
             raise ValueError(f"expected failure of {path} {obligation}, got {failed}\n{run.stdout[:1400]}")
         print(f"  rejected {after!r} in {path.stem}.{obligation}")
-    print(f"hc-math/uint/v1 and hc-math/sint/v1 rejected {len(MUTATIONS)} mutations at their named proof obligations.")
+    print(f"hc-math/uint/v1, hc-math/sint/v1 and hc-math/felt252/v1 rejected {len(MUTATIONS)} mutations at their named proof obligations.")
 
 
 if __name__ == "__main__":

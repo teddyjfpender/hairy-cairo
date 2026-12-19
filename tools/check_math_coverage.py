@@ -15,7 +15,8 @@ ROOT = Path(__file__).resolve().parents[1]
 CATALOG = ROOT / "libfuncs/index.json"
 REPORT = ROOT / "docs/spec/mathematical-operations-coverage.json"
 VERSION = "cairo-lang-sierra 2.22.0"
-RULES = {"hc-math/uint/v1": ("u", 44), "hc-math/sint/v1": ("i", 34)}
+RULES = {"hc-math/uint/v1": ("u", 44), "hc-math/sint/v1": ("i", 34),
+         "hc-math/felt252/v1": ("felt252_", 3)}
 
 
 def names(label, rows):
@@ -61,7 +62,7 @@ def report(catalog, lean):
         "upstream": VERSION,
         "rules": counts,
         "unit": "distinct generic Sierra IDs",
-        "scope": "standalone integer operation proofs, no whole-program verdict",
+        "scope": "standalone integer and field operation proofs, no whole-program verdict",
         "totals": {
             "pinned": len(ids),
             "local_families": len(families),
@@ -87,23 +88,24 @@ def check_snapshot(data, snapshot):
 def negative_controls(catalog, lean, snapshot):
     # Retain cardinalities wherever possible so a count-only check cannot pass.
     for kind in ("unclassified", "renamed", "false_witness", "overstated", "duplicate", "lost_witness",
-                 "signed_lost", "signed_duplicate", "signed_renamed", "swapped", "stale", "dropped_family"):
+                 "signed_lost", "signed_duplicate", "signed_renamed", "swapped", "stale", "dropped_family",
+                 "field_lost", "field_alias", "field_version"):
         altered = deepcopy(lean)
         index = deepcopy(catalog)
-        unsigned, signed = altered["groups"]
+        unsigned, signed, field = altered["groups"]
         if kind == "unclassified":
-            altered["families"].remove("felt252_add")
+            altered["families"].remove("felt252_div")
         elif kind == "renamed":
             # Simulate a simultaneous change of an uncovered ID in both tables.
             for rows in (index["ids"], altered["families"]):
-                rows[rows.index("felt252_add")] = "renamed_uncovered"
+                rows[rows.index("felt252_div")] = "renamed_uncovered"
         elif kind == "false_witness":
-            unsigned["witnesses"][0] = "felt252_add"
+            unsigned["witnesses"][0] = "felt252_div"
         elif kind == "lost_witness":
             unsigned["witnesses"].remove("u8_sqrt")
         elif kind == "overstated":
             rows = unsigned["inventory"]
-            rows[rows.index("u8_sqrt")] = "felt252_add"
+            rows[rows.index("u8_sqrt")] = "felt252_div"
         elif kind == "duplicate":
             unsigned["inventory"].append("u8_eq")
         elif kind == "signed_lost":
@@ -114,6 +116,14 @@ def negative_controls(catalog, lean, snapshot):
             for key in ("inventory", "witnesses"):
                 rows = signed[key]
                 rows[rows.index("i8_diff")] = "i8_const"
+        elif kind == "field_lost":
+            field["witnesses"].remove("felt252_mul")
+        elif kind == "field_alias":
+            for key in ("inventory", "witnesses"):
+                rows = field[key]
+                rows[rows.index("felt252_add")] = "felt252_add_const"
+        elif kind == "field_version":
+            field["rules"] = "hc-math/felt252/v0"
         elif kind == "swapped":
             for key in ("inventory", "witnesses"):
                 unsigned[key][0], signed[key][0] = signed[key][0], unsigned[key][0]

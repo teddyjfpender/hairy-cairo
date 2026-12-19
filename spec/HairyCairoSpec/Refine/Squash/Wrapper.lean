@@ -36,10 +36,10 @@ theorem Layout.core {ret caller : Nat} (h : Layout w) (saved : w.Saved (f+5) ret
   have frame := Walk.bound run (by rw [h.size]; decide)
   obtain ⟨_, rfl, e, x⟩ := h.move46 run
   simp only [part46, Facts, Rhs.Fact, Slot.pos] at e
-  obtain ⟨_, rfl, y⟩ := Walk.reserve h.at47 (by decide) x
+  obtain ⟨_, rfl, y⟩ := Walk.reserve (h.atPC 47) (by decide) x
   obtain ⟨_, rfl, (⟨zero, z⟩ | ⟨nz, z⟩)⟩ := h.split49 (a := f) y
   · obtain ⟨_, rfl, eqs, t⟩ := h.move51 z
-    obtain ⟨m, rfl, done⟩ := Walk.pop h.at54 saved small t
+    obtain ⟨m, rfl, done⟩ := Walk.pop (h.atPC 54) saved small t
     simp only [part51, Facts, Rhs.Fact, Slot.pos, Nat.add_zero] at eqs
     obtain ⟨rc, endPtr, ptr, _⟩ := eqs
     refine ⟨m, f+9, ⟨0, 0, 7, 7⟩, rfl, rfl, .inl ⟨?_, rc, ptr.trans endPtr.symm, rfl⟩, done⟩
@@ -51,7 +51,7 @@ theorem Layout.core {ret caller : Nat} (h : Layout w) (saved : w.Saved (f+5) ret
   obtain ⟨_, b, u, steps, height, groups, used, after⟩ :=
     h.inner (f := f+10) link frame call
   obtain ⟨_, rfl, out, last⟩ := h.move74 after
-  obtain ⟨m, rfl, back⟩ := Walk.pop h.at75 saved small last
+  obtain ⟨m, rfl, back⟩ := Walk.pop (h.atPC 75) saved small last
   simp only [part55, part65, part74, Facts, Rhs.Fact, Slot.pos, int1, int3] at size eqs out
   obtain ⟨start, stop, key, len, result, big, _⟩ := eqs
   have e12 : get w.mem (f+12) = get w.mem (f+2) - 1 := by rw [stop, Felt.add_sub_cancel]
@@ -110,7 +110,7 @@ theorem Layout.destruct {ret caller : Nat} (h : Layout w) (saved : w.Saved (f+6)
   obtain ⟨_, b, u, steps, height, core, after⟩ := h.core (f := f+16) link frame call
   obtain ⟨_, rfl, e', last⟩ := h.move33 after
   have bound := Walk.bound last (by rw [h.size]; decide)
-  obtain ⟨m, rfl, done⟩ := Walk.pop h.at45 saved small last
+  obtain ⟨m, rfl, done⟩ := Walk.pop (h.atPC 45) saved small last
   simp only [part8, part33, Facts, Rhs.Fact, Slot.pos, Nat.add_zero, int1, int2, int3,
     show Felt.ofInt 4050 = 4050 by decide] at e e'
   obtain ⟨⟨pos, info⟩, ⟨_, count⟩, ⟨_, closed⟩, idx, dec, sum, gap, scale, addr, a₂, a₁,

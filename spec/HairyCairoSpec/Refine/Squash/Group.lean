@@ -100,7 +100,7 @@ theorem Layout.inner {ret caller : Nat} (h : Layout w) (saved : w.Saved (f+9) re
     have frame := Walk.bound run (by rw [h.size]; decide)
     obtain ⟨k, r, a, hn, ha, group, debit, (⟨zero, x⟩ | ⟨_, x⟩)⟩ := h.group run
     · obtain ⟨_, rfl, e, y⟩ := h.move111 x
-      obtain ⟨m, rfl, z⟩ := Walk.pop h.at115 saved small y
+      obtain ⟨m, rfl, z⟩ := Walk.pop (h.atPC 115) saved small y
       simp only [part111, Facts, Rhs.Fact, Slot.pos, int1, int3] at e
       refine ⟨m, a+5, .last r, ?_, ?_, ?_, ?_, z⟩
       · simp only [Usage.last]; omega
@@ -114,7 +114,7 @@ theorem Layout.inner {ret caller : Nat} (h : Layout w) (saved : w.Saved (f+9) re
     obtain ⟨_, rfl, e, z⟩ := h.move178 y
     obtain ⟨j, rfl, link, sub⟩ := h.call181 z
     obtain ⟨_, b, u, hj, hb, suffix, used, back⟩ := ih j (by omega) link frame sub
-    obtain ⟨m, rfl, done⟩ := Walk.pop h.at183 saved small back
+    obtain ⟨m, rfl, done⟩ := Walk.pop (h.atPC 183) saved small back
     obtain ⟨ord, start, last, key, remain⟩ := aligned
     simp only [part178, Facts, Rhs.Fact, Slot.pos, int3] at e
     rw [start, last, key, e.1, e.2.1] at suffix

@@ -288,148 +288,24 @@ theorem Layout.of_loaded {w : Walk} (sz : w.size = 184)
     (loaded : Loaded w.mem (w.base+4) (wordsOf body)) : Layout w :=
   ⟨sz, loaded_rows sz checked loaded⟩
 
-namespace Layout
+private theorem lookup_mem {α : Type} {xs : List (Nat × α)} {p : Nat} {x : α}
+    (found : xs.lookup p = some x) : (p, x) ∈ xs := by
+  induction xs with
+  | nil => cases found
+  | cons row _ ih =>
+    obtain ⟨q, y⟩ := row
+    rw [List.lookup_cons] at found
+    cases eq : p == q <;> rw [eq] at found
+    · exact .tail _ (ih found)
+    · cases Nat.eq_of_beq_eq_true eq
+      cases found
+      exact .head _
 
-variable {w : Walk}
-
-theorem at4 (h : Layout w) : w.Has 4 [call 4 8] :=
-  h.has _ (List.mem_of_getElem? (i := 0) rfl)
-
-theorem at6 (h : Layout w) : w.Has 6 [jump 6 184] :=
-  h.has _ (List.mem_of_getElem? (i := 1) rfl)
-
-theorem at8 (h : Layout w) : w.Has 8 (emit 6 6 part8) :=
-  h.has _ (List.mem_of_getElem? (i := 2) rfl)
-
-theorem at31 (h : Layout w) : w.Has 31 [call 31 46] :=
-  h.has _ (List.mem_of_getElem? (i := 3) rfl)
-
-theorem at33 (h : Layout w) : w.Has 33 (emit 6 3 part33) :=
-  h.has _ (List.mem_of_getElem? (i := 4) rfl)
-
-theorem at45 (h : Layout w) : w.Has 45 [retInstr] :=
-  h.has _ (List.mem_of_getElem? (i := 5) rfl)
-
-theorem at46 (h : Layout w) : w.Has 46 (emit 5 5 part46) :=
-  h.has _ (List.mem_of_getElem? (i := 6) rfl)
-
-theorem at47 (h : Layout w) : w.Has 47 [locals 3] :=
-  h.has _ (List.mem_of_getElem? (i := 7) rfl)
-
-theorem at49 (h : Layout w) : w.Has 49 [branch 49 55 ((Slot.f 5).ref 9 5) false] :=
-  h.has _ (List.mem_of_getElem? (i := 8) rfl)
-
-theorem at51 (h : Layout w) : w.Has 51 (emit 5 9 part51) :=
-  h.has _ (List.mem_of_getElem? (i := 9) rfl)
-
-theorem at54 (h : Layout w) : w.Has 54 [retInstr] :=
-  h.has _ (List.mem_of_getElem? (i := 10) rfl)
-
-theorem at55 (h : Layout w) : w.Has 55 (emit 5 9 part55) :=
-  h.has _ (List.mem_of_getElem? (i := 11) rfl)
-
-theorem at57 (h : Layout w) : w.Has 57 [branch 57 64 ((Slot.f 7).ref 10 5) true] :=
-  h.has _ (List.mem_of_getElem? (i := 12) rfl)
-
-theorem at59 (h : Layout w) : w.Has 59 (emit 5 11 part59) :=
-  h.has _ (List.mem_of_getElem? (i := 13) rfl)
-
-theorem at62 (h : Layout w) : w.Has 62 [jump 62 65] :=
-  h.has _ (List.mem_of_getElem? (i := 14) rfl)
-
-theorem at64 (h : Layout w) : w.Has 64 (emit 5 11 part64) :=
-  h.has _ (List.mem_of_getElem? (i := 15) rfl)
-
-theorem at65 (h : Layout w) : w.Has 65 (emit 5 11 part65) :=
-  h.has _ (List.mem_of_getElem? (i := 16) rfl)
-
-theorem at72 (h : Layout w) : w.Has 72 [call 72 76] :=
-  h.has _ (List.mem_of_getElem? (i := 17) rfl)
-
-theorem at74 (h : Layout w) : w.Has 74 (emit 5 2 part74) :=
-  h.has _ (List.mem_of_getElem? (i := 18) rfl)
-
-theorem at75 (h : Layout w) : w.Has 75 [retInstr] :=
-  h.has _ (List.mem_of_getElem? (i := 19) rfl)
-
-theorem at76 (h : Layout w) : w.Has 76 (emit 9 9 part76) :=
-  h.has _ (List.mem_of_getElem? (i := 20) rfl)
-
-theorem at89 (h : Layout w) : w.Has 89 [branch 89 104 ((Slot.a 14).ref 18 9) false] :=
-  h.has _ (List.mem_of_getElem? (i := 21) rfl)
-
-theorem at91 (h : Layout w) : w.Has 91 (emit 9 3 part91) :=
-  h.has _ (List.mem_of_getElem? (i := 22) rfl)
-
-theorem at102 (h : Layout w) : w.Has 102 [branch 102 91 ((Slot.a 6).ref 10 9) false] :=
-  h.has _ (List.mem_of_getElem? (i := 23) rfl)
-
-theorem at104 (h : Layout w) : w.Has 104 (emit 9 3 part104) :=
-  h.has _ (List.mem_of_getElem? (i := 24) rfl)
-
-theorem at109 (h : Layout w) : w.Has 109 [branch 109 116 ((Slot.f 10).ref 5 9) false] :=
-  h.has _ (List.mem_of_getElem? (i := 25) rfl)
-
-theorem at111 (h : Layout w) : w.Has 111 (emit 9 5 part111) :=
-  h.has _ (List.mem_of_getElem? (i := 26) rfl)
-
-theorem at115 (h : Layout w) : w.Has 115 [retInstr] :=
-  h.has _ (List.mem_of_getElem? (i := 27) rfl)
-
-theorem at116 (h : Layout w) : w.Has 116 [branch 116 130 ((Slot.f 6).ref 5 9) false] :=
-  h.has _ (List.mem_of_getElem? (i := 28) rfl)
-
-theorem at118 (h : Layout w) : w.Has 118 (emit 9 5 part118) :=
-  h.has _ (List.mem_of_getElem? (i := 29) rfl)
-
-theorem at128 (h : Layout w) : w.Has 128 [jump 128 178] :=
-  h.has _ (List.mem_of_getElem? (i := 30) rfl)
-
-theorem at130 (h : Layout w) : w.Has 130 (emit 9 5 part130) :=
-  h.has _ (List.mem_of_getElem? (i := 31) rfl)
-
-theorem at131 (h : Layout w) : w.Has 131 [branch 131 135 ((Slot.a 5).ref 6 9) false] :=
-  h.has _ (List.mem_of_getElem? (i := 32) rfl)
-
-theorem at133 (h : Layout w) : w.Has 133 (emit 9 6 part133) :=
-  h.has _ (List.mem_of_getElem? (i := 33) rfl)
-
-theorem at135 (h : Layout w) : w.Has 135 (emit 9 6 part135) :=
-  h.has _ (List.mem_of_getElem? (i := 34) rfl)
-
-theorem at147 (h : Layout w) : w.Has 147 [branch 147 159 ((Slot.a 16).ref 16 9) true] :=
-  h.has _ (List.mem_of_getElem? (i := 35) rfl)
-
-theorem at149 (h : Layout w) : w.Has 149 (emit 9 17 part149) :=
-  h.has _ (List.mem_of_getElem? (i := 36) rfl)
-
-theorem at157 (h : Layout w) : w.Has 157 [jump 157 172] :=
-  h.has _ (List.mem_of_getElem? (i := 37) rfl)
-
-theorem at159 (h : Layout w) : w.Has 159 [branch 159 169 ((Slot.a 17).ref 17 9) true] :=
-  h.has _ (List.mem_of_getElem? (i := 38) rfl)
-
-theorem at161 (h : Layout w) : w.Has 161 (emit 9 18 part161) :=
-  h.has _ (List.mem_of_getElem? (i := 39) rfl)
-
-theorem at167 (h : Layout w) : w.Has 167 [jump 167 172] :=
-  h.has _ (List.mem_of_getElem? (i := 40) rfl)
-
-theorem at169 (h : Layout w) : w.Has 169 (emit 9 18 part169) :=
-  h.has _ (List.mem_of_getElem? (i := 41) rfl)
-
-theorem at172 (h : Layout w) : w.Has 172 (emit 9 20 part172) :=
-  h.has _ (List.mem_of_getElem? (i := 42) rfl)
-
-theorem at178 (h : Layout w) : w.Has 178 (emit 9 5 part178) :=
-  h.has _ (List.mem_of_getElem? (i := 43) rfl)
-
-theorem at181 (h : Layout w) : w.Has 181 [call 181 76] :=
-  h.has _ (List.mem_of_getElem? (i := 44) rfl)
-
-theorem at183 (h : Layout w) : w.Has 183 [retInstr] :=
-  h.has _ (List.mem_of_getElem? (i := 45) rfl)
-
-end Layout
+/-- Fetch the checked block at a program counter. The proof of presence is
+computed at each concrete use, so an omitted block cannot become empty code. -/
+theorem Layout.atPC {w : Walk} (h : Layout w) (pc : Nat)
+    (present : (schedule.lookup pc).isSome := by rfl) :
+    w.Has pc ((schedule.lookup pc).get present) :=
+  h.has _ (lookup_mem (Option.eq_some_of_isSome present))
 
 end HairyCairoSpec.Refine.Squash

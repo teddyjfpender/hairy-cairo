@@ -1,8 +1,9 @@
+import HairyCairoSpec.Refine.MathField
 import HairyCairoSpec.Refine.MathSigned
 import HairyCairoChecker.SierraCasm.Sierra
 import HairyCairoChecker.SierraCasm.Executable
 
-/-! # Exact, executable integer operation checks
+/-! # Exact, executable integer and field operation checks
 
 Resolve the declaration independently and require the registry to agree. The
 arithmetic prediction consumes neither registry outputs nor a reference
@@ -85,27 +86,33 @@ inductive Operation where
   | signedFrom
   deriving Repr, DecidableEq
 
-/-- A fully specialized integer instruction. -/
-structure Primitive where
-  /-- Input width, or limb width for casts from a field cell. -/
-  width : Width
-  /-- Arithmetic or conversion family. -/
-  op : Operation
+/-- The declaration determines either a concrete integer width or a field operation. -/
+inductive Primitive where
+  /-- Integer arithmetic or conversion at the declared width. -/
+  | mk (width : Width) (op : Operation)
+  /-- Field operations admit the full canonical range. -/
+  | field (op : Math.Field.Op)
   deriving Repr, DecidableEq
 
 /-- Disjoint versioned rule sets share the same evidence and execution checks. -/
-def Primitive.signed (k : Primitive) : Bool :=
-  match k.op with
-  | .overflow _ | .diff | .signedEq | .signedMul | .signedTo | .signedFrom => true
-  | _ => false
+def Primitive.signed : Primitive → Bool
+  | .field _ => false
+  | .mk _ op => match op with
+    | .overflow _ | .diff | .signedEq | .signedMul | .signedTo | .signedFrom => true
+    | _ => false
 
 /-- The rule version is checked independently for each declaration. -/
-def Primitive.rules (k : Primitive) := if k.signed then HairyCairoSpec.Math.Signed.version else version
+def Primitive.rules (k : Primitive) := match k with
+  | .field _ => Math.Field.version
+  | .mk .. => if k.signed then Math.Signed.version else version
 
-/-- Exact generic identifier including the width. -/
-def Primitive.name (k : Primitive) : String :=
-  if k = ⟨.u128, .fromField⟩ then "u128s_from_felt252" else
-  (if k.signed then "i" else "u") ++ s!"{k.width.bits}_" ++ match k.op with
+/-- Exact generic identifier including the width when applicable. -/
+def Primitive.name (k : Primitive) : String := match k with
+  | .field .add => "felt252_add"
+  | .field .sub => "felt252_sub"
+  | .field .mul => "felt252_mul"
+  | .mk .u128 .fromField => "u128s_from_felt252"
+  | .mk w op => (if k.signed then "i" else "u") ++ s!"{w.bits}_" ++ match op with
     | .overflow sub => if sub then "overflowing_sub_impl" else "overflowing_add_impl"
     | .diff => "diff"
     | .add => "overflowing_add" | .sub => "overflowing_sub"
@@ -115,89 +122,89 @@ def Primitive.name (k : Primitive) : String :=
 
 /-- The only checked concrete operations. No wildcard matching on generic names. -/
 def inventory : List Primitive :=
+  [.field .add, .field .sub, .field .mul] ++
   [Width.u8, .u16, .u32, .u64, .u128].flatMap fun w =>
     ([Operation.add, .sub, .eq, .zero, .div, .sqrt, .toField, .fromField,
       .overflow false, .overflow true, .diff, .signedEq, .signedTo, .signedFrom] ++
-      if w = Width.u128 then [] else [Operation.mul, .signedMul]).map (fun op => ⟨w, op⟩)
+      if w = Width.u128 then [] else [Operation.mul, .signedMul]).map (Primitive.mk w)
 
-theorem inventory_size : inventory.length = 78 := by decide
+theorem inventory_size : inventory.length = 81 := by decide
 
 theorem inventory_unique : (inventory.map Primitive.name).Nodup := by decide
 
 /-- Independently chosen target for comparison with the registry resolution. -/
 def Primitive.implAt (k : Primitive) (high : Int) : Impl :=
-  let w := k.width
-  match k.op with
-  | .add => if w = .u128 then .u128Add else .smallAdd w.bound
-  | .sub => .sub w.bound
-  | .eq | .signedEq => .eq
-  | .zero => .feltIsZero
-  | .mul => .wideMul w.bound
-  | .div => if w = .u128 then .uint128Divmod else .divmod w.bound
-  | .sqrt => .uintSqrt
-  | .toField | .signedTo => .passthrough
-  | .fromField => if w = .u128 then .uint128sFromFelt else .narrowInterval 0 w.bound
-  | .overflow minus => .signedOverflow minus w.half high
-  | .diff => .intDiff w.bound
-  | .signedMul => .intWideMul
-  | .signedFrom => .narrowInterval w.half w.bound
+  match k with
+  | .field op => .feltBinOp (MathField.cell op)
+  | .mk w op => match op with
+    | .add => if w = .u128 then .u128Add else .smallAdd w.bound
+    | .sub => .sub w.bound
+    | .eq | .signedEq => .eq
+    | .zero => .feltIsZero
+    | .mul => .wideMul w.bound
+    | .div => if w = .u128 then .uint128Divmod else .divmod w.bound
+    | .sqrt => .uintSqrt
+    | .toField | .signedTo => .passthrough
+    | .fromField => if w = .u128 then .uint128sFromFelt else .narrowInterval 0 w.bound
+    | .overflow minus => .signedOverflow minus w.half high
+    | .diff => .intDiff w.bound
+    | .signedMul => .intWideMul
+    | .signedFrom => .narrowInterval w.half w.bound
 
 /-- The standalone layout reserves PC 2000 for the upper overflow exit. -/
 abbrev Primitive.impl (k : Primitive) := k.implAt 2000
 
-private theorem Primitive.same (k : Primitive) (high : Int) :
-    (k.implAt high).sem = k.impl.sem := by
-  rcases k with ⟨w, op⟩
-  cases op <;> rfl
-
 private theorem Primitive.direct (k : Primitive) (high : Int) :
-    (k.implAt high).helper = none ∧ (k.implAt high).account = none := by
-  rcases k with ⟨w, op⟩
-  cases op <;> cases w <;> exact ⟨rfl, rfl⟩
+    (k.implAt high).helper = none ∧ (k.implAt high).account = none ∧ (k.implAt high).sem = k.impl.sem := by
+  cases k
+  case field => exact ⟨rfl, rfl, rfl⟩
+  case mk w op => cases op <;> cases w <;> exact ⟨rfl, rfl, rfl⟩
 
 /-- Shape, width, and nonzero requirements. The pointer here is a Sierra
 field cell. Its use as an address additionally requires the CASM setting. -/
 inductive Domain : Primitive → List Value → Prop where
   /-- Two bounded inputs and one range-check pointer. -/
   | add {w : Width} {p x y : Felt} (hx : x.val < w.bound) (hy : y.val < w.bound) :
-      Domain ⟨w, .add⟩ [[p], [x], [y]]
+      Domain (.mk w .add) [[p], [x], [y]]
   /-- Two bounded inputs, including the underflow case. -/
   | sub {w : Width} {p x y : Felt} (hx : x.val < w.bound) (hy : y.val < w.bound) :
-      Domain ⟨w, .sub⟩ [[p], [x], [y]]
+      Domain (.mk w .sub) [[p], [x], [y]]
   /-- Check the declared width even for the shared equality implementation. -/
   | eq {w : Width} {x y : Felt} (hx : x.val < w.bound) (hy : y.val < w.bound) :
-      Domain ⟨w, .eq⟩ [[x], [y]]
+      Domain (.mk w .eq) [[x], [y]]
   /-- Only a scalar of the declared width is admissible. -/
-  | zero {w : Width} {x : Felt} (hx : x.val < w.bound) : Domain ⟨w, .zero⟩ [[x]]
+  | zero {w : Width} {x : Felt} (hx : x.val < w.bound) : Domain (.mk w .zero) [[x]]
   /-- The widening product must fit in an unsigned scalar field cell. -/
   | mul {w : Width} {x y : Felt} (hw : w ≠ .u128) (hx : x.val < w.bound) (hy : y.val < w.bound) :
-      Domain ⟨w, .mul⟩ [[x], [y]]
+      Domain (.mk w .mul) [[x], [y]]
   /-- An ordinary bounded numerator and a bounded nonzero divisor. -/
   | div {w : Width} {p x y : Felt}
       (hx : x.val < w.bound) (hy : y.val < w.bound) (nz : 0 < y.val) :
-      Domain ⟨w, .div⟩ [[p], [x], [y]]
+      Domain (.mk w .div) [[p], [x], [y]]
   /-- The input must fit the specific declaration, including small widths. -/
-  | sqrt {w : Width} {p x : Felt} (hx : x.val < w.bound) : Domain ⟨w, .sqrt⟩ [[p], [x]]
+  | sqrt {w : Width} {p x : Felt} (hx : x.val < w.bound) : Domain (.mk w .sqrt) [[p], [x]]
   /-- Embedding only starts from a bounded value. -/
-  | toField {w : Width} {x : Felt} (hx : x.val < w.bound) : Domain ⟨w, .toField⟩ [[x]]
+  | toField {w : Width} {x : Felt} (hx : x.val < w.bound) : Domain (.mk w .toField) [[x]]
   /-- All canonical field values can be checked or decomposed. -/
-  | fromField {w : Width} {p x : Felt} : Domain ⟨w, .fromField⟩ [[p], [x]]
+  | fromField {w : Width} {p x : Felt} : Domain (.mk w .fromField) [[p], [x]]
   /-- Three-way signed arithmetic requires two signed operands. -/
   | overflow {w : Width} {sub : Bool} {p x y : Felt} (hx : w.admits x) (hy : w.admits y) :
-      Domain ⟨w, .overflow sub⟩ [[p], [x], [y]]
+      Domain (.mk w (.overflow sub)) [[p], [x], [y]]
   /-- Both comparison operands have the declared width. -/
   | diff {w : Width} {p x y : Felt} (hx : w.admits x) (hy : w.admits y) :
-      Domain ⟨w, .diff⟩ [[p], [x], [y]]
+      Domain (.mk w .diff) [[p], [x], [y]]
   /-- Equality also checks the signed bounds. -/
   | signedEq {w : Width} {x y : Felt} (hx : w.admits x) (hy : w.admits y) :
-      Domain ⟨w, .signedEq⟩ [[x], [y]]
+      Domain (.mk w .signedEq) [[x], [y]]
   /-- A signed product has twice the input width. -/
   | signedMul {w : Width} {x y : Felt} (hw : w ≠ .u128) (hx : w.admits x) (hy : w.admits y) :
-      Domain ⟨w, .signedMul⟩ [[x], [y]]
+      Domain (.mk w .signedMul) [[x], [y]]
   /-- Embedding preserves the entire signed value. -/
-  | signedTo {w : Width} {x : Felt} (hx : w.admits x) : Domain ⟨w, .signedTo⟩ [[x]]
+  | signedTo {w : Width} {x : Felt} (hx : w.admits x) : Domain (.mk w .signedTo) [[x]]
   /-- Conversion covers every canonical field value. -/
-  | signedFrom {w : Width} {p x : Felt} : Domain ⟨w, .signedFrom⟩ [[p], [x]]
+  | signedFrom {w : Width} {p x : Felt} : Domain (.mk w .signedFrom) [[p], [x]]
+  /-- All pairs of canonical field representatives are admitted. -/
+  | field {op : Math.Field.Op} {x y : Felt} : Domain (.field op) [[x], [y]]
 
 /-- The predicted answer and proofs for all heaps and runtime limits. -/
 structure Evaluation (k : Primitive) (xs : List Value) where
@@ -222,69 +229,71 @@ private theorem divide_exact {w : Width} {p x y : Felt} (R : RunContext)
 /-- Predict the whole result from the input tuple. There is no fallback for
 malformed values or an unlisted operation. -/
 def evaluate : (k : Primitive) → (xs : List Value) → Option (Evaluation k xs)
-  | ⟨w, .add⟩, [[p], [x], [y]] =>
+  | .mk w .add, [[p], [x], [y]] =>
     if h : x.val < w.bound ∧ y.val < w.bound then
       some ⟨wrap p (unsignedAdd w.bits x.val y.val), .add h.1 h.2, by
         intro R
         have proof := add_exact (p := p) w.fits h.1 h.2
         cases w <;> exact proof⟩
     else none
-  | ⟨w, .sub⟩, [[p], [x], [y]] =>
+  | .mk w .sub, [[p], [x], [y]] =>
     if h : x.val < w.bound ∧ y.val < w.bound then
       some ⟨wrap p (unsignedSub w.bits x.val y.val), .sub h.1 h.2, fun _ => sub_exact w.fits h.1 h.2⟩
     else none
-  | ⟨w, .eq⟩, [[x], [y]] =>
+  | .mk w .eq, [[x], [y]] =>
     if h : x.val < w.bound ∧ y.val < w.bound then
       some ⟨equal x y, .eq h.1 h.2, fun _ => eq_exact⟩
     else none
-  | ⟨w, .zero⟩, [[x]] =>
+  | .mk w .zero, [[x]] =>
     if h : x.val < w.bound then some ⟨isZero x, .zero h, fun _ => zero_exact⟩ else none
-  | ⟨w, .mul⟩, [[x], [y]] =>
+  | .mk w .mul, [[x], [y]] =>
     if h : w ≠ .u128 ∧ x.val < w.bound ∧ y.val < w.bound then
       some ⟨product x y, .mul h.1 h.2.1 h.2.2, fun _ => mul_exact (Width.double h.1) h.2.1 h.2.2⟩
     else none
-  | ⟨w, .div⟩, [[p], [x], [y]] =>
+  | .mk w .div, [[p], [x], [y]] =>
     if h : x.val < w.bound ∧ y.val < w.bound ∧ 0 < y.val then
       some ⟨divide w p x y, .div h.1 h.2.1 h.2.2, fun R => divide_exact R h.1 h.2.1 h.2.2⟩
     else none
-  | ⟨w, .sqrt⟩, [[p], [x]] =>
+  | .mk w .sqrt, [[p], [x]] =>
     if h : x.val < w.bound then
       some ⟨root p x, .sqrt h, fun _ => sqrt_exact (Nat.lt_of_lt_of_le h w.small)⟩
     else none
-  | ⟨w, .toField⟩, [[x]] =>
+  | .mk w .toField, [[x]] =>
     if h : x.val < w.bound then
       some ⟨⟨0, [[Felt.ofNat' x.val]]⟩, .toField h, fun _ => toField_exact⟩
     else none
-  | ⟨w, .fromField⟩, [[p], [x]] =>
+  | .mk w .fromField, [[p], [x]] =>
     some ⟨if w = .u128 then limbs p x else fromField w.bound p x, .fromField, by
       intro R
       cases w <;> first | exact fromField_exact | exact limbs_exact⟩
-  | ⟨w, .overflow sub⟩, [[p], [x], [y]] =>
+  | .mk w (.overflow sub), [[p], [x], [y]] =>
     if h : w.admits x ∧ w.admits y then
       some ⟨MathSigned.overflow sub w.half p x y, .overflow h.1 h.2,
         fun _ => MathSigned.overflow_exact sub h.1 h.2⟩
     else none
-  | ⟨w, .diff⟩, [[p], [x], [y]] =>
+  | .mk w .diff, [[p], [x], [y]] =>
     if h : w.admits x ∧ w.admits y then
       some ⟨MathSigned.diff w.bound p x y, .diff h.1 h.2, fun _ => MathSigned.diff_exact w.span h.1 h.2⟩
     else none
-  | ⟨w, .signedEq⟩, [[x], [y]] =>
+  | .mk w .signedEq, [[x], [y]] =>
     if h : w.admits x ∧ w.admits y then
       some ⟨MathSigned.equal x y, .signedEq h.1 h.2, fun _ => MathSigned.eq_exact⟩
     else none
-  | ⟨w, .signedMul⟩, [[x], [y]] =>
+  | .mk w .signedMul, [[x], [y]] =>
     if h : w ≠ .u128 ∧ w.admits x ∧ w.admits y then
       some ⟨MathSigned.wide x y, .signedMul h.1 h.2.1 h.2.2, fun _ => MathSigned.wide_exact⟩
     else none
-  | ⟨w, .signedTo⟩, [[x]] =>
+  | .mk w .signedTo, [[x]] =>
     if h : w.admits x then some ⟨⟨0, [[Felt.ofInt (asInt x)]]⟩, .signedTo h, fun _ => MathSigned.toField_exact⟩
     else none
-  | ⟨w, .signedFrom⟩, [[p], [x]] =>
+  | .mk w .signedFrom, [[p], [x]] =>
     some ⟨MathSigned.fromField w.half (if w = .u128 then 1 else 2) p x, .signedFrom, by
       intro R
       have proof := MathSigned.fromField_exact (p := p) (x := x)
         (cost := if w = .u128 then 1 else 2) w.twice w.small
       cases w <;> exact proof⟩
+  | .field op, [[x], [y]] =>
+    some ⟨MathField.answer op x y, .field, fun _ => MathField.binary_exact op x y⟩
   | _, _ => none
 
 variable {k : Primitive} {xs : List Value} {a : Answer}
@@ -330,13 +339,13 @@ theorem casm {high T : Int} {ins : List RefExpr} {c : Compiled}
     (outside : ¬ InRange s.pc c.size t.pc) :
     c.Outcome ((k.implAt high).sem ⟨mem, limit⟩) mem s t steps xs a.branch a.outputs := by
   obtain ⟨e, _, rfl⟩ := Option.map_eq_some_iff.mp prediction
-  have direct := k.direct high
+  obtain ⟨helper, account, same⟩ := k.direct high
   obtain ⟨b, ys, result⟩ :=
-    Impl.direct_sound direct.1 direct.2 build limit mem s t steps xs setting run outside
+    Impl.direct_sound helper account build limit mem s t steps xs setting run outside
   have rel : ((k.implAt high).sem ⟨mem, limit⟩).rel b xs ys := by
     obtain ⟨_, _, _, _, _, _, _, h⟩ := result
     exact h
-  rw [k.same] at rel
+  rw [same] at rel
   obtain ⟨rfl, rfl⟩ := ((e.correct ⟨mem, limit⟩).iff _ _).mp rel
   exact result
 
@@ -393,8 +402,9 @@ theorem resolve_of_mem (program : V1.Sierra) (ctx : V1.ImplCtx) (registered : k 
     resolve program ⟨k.name, []⟩ ctx = some k := by
   have row : lookup ⟨k.name, []⟩ = some k ∧
       program.implFor ⟨k.name, []⟩ ctx = some (k.implAt (highPC ctx)) := by
-    rcases k with ⟨w, op⟩
-    cases w <;> cases op <;> first
+    cases k
+    case field op => cases op <;> exact ⟨rfl, rfl⟩
+    case mk w op => cases w <;> cases op <;> first
       | exact ⟨rfl, rfl⟩
       | rename_i sub; cases sub <;> exact ⟨rfl, rfl⟩
       | exact False.elim ((by decide : Primitive.mk .u128 .mul ∉ inventory) registered)
@@ -425,14 +435,20 @@ theorem check_casm {rules : String} {i : Impl} {T : Int} {ins : List RefExpr} {c
   subst i
   exact casm (high := highPC ctx) ((predict_iff R).mpr ⟨domain, rel⟩) build setting run outside
 
-/-- A concrete input layout with distinct frame cells, useful for checking
-that an implementation can actually be built for each inventory row. -/
-def frameInputs (k : Primitive) : List RefExpr :=
-  let cell : Int → RefExpr := fun i => [.deref ⟨.fp, i⟩]
-  match k.op with
-  | .add | .sub | .div | .overflow _ | .diff => [cell 0, cell 1, cell 2]
-  | .toField | .signedTo | .zero => [cell 0]
-  | _ => [cell 0, cell 1]
+-- Keep the range-check requirement and the corresponding input layout together.
+private def frame : Primitive → Bool × List RefExpr
+  | .field _ => (false, LocalWitness.unary)
+  | .mk _ op => match op with
+    | .add | .sub | .div | .overflow _ | .diff => (true, LocalWitness.binary)
+    | .sqrt | .fromField | .signedFrom => (true, LocalWitness.unary)
+    | .toField | .signedTo | .zero => (false, LocalWitness.unary.take 1)
+    | .eq | .signedEq | .mul | .signedMul => (false, LocalWitness.unary)
+
+/-- The standalone frame supplies a separate range-check pointer where required. -/
+def usesRange (k : Primitive) : Bool := (frame k).1
+
+/-- Each argument lives in a distinct frame cell. -/
+def frameInputs (k : Primitive) : List RefExpr := (frame k).2
 
 /-- Feed the assembled fragment back into the real layout-sensitive dispatch. -/
 def frameLayout (c : Compiled) : V1.ImplCtx :=
@@ -442,18 +458,14 @@ theorem standalone_selected (program : V1.Sierra) (registered : k ∈ inventory)
     {c : Compiled} (built : k.impl.build 1000 (frameInputs k) = some c) :
     program.implFor ⟨k.name, []⟩ (frameLayout c) = some k.impl := by
   rw [(resolve_sound (resolve_of_mem program (frameLayout c) registered)).2.2.2]
-  rcases k with ⟨w, op⟩
-  cases op <;> try rfl
-  rename_i minus
-  cases w <;> cases minus <;> rw [← Option.get_of_eq_some (by rfl) built] <;> rfl
+  cases k
+  case field => rfl
+  case mk w op =>
+    cases op <;> try rfl
+    rename_i minus
+    cases w <;> cases minus <;> rw [← Option.get_of_eq_some (by rfl) built] <;> rfl
 
 /-! ## Constructive local execution witnesses -/
-
-/-- The physical layout is independent of both the answers and the data. -/
-def usesRange (k : Primitive) : Bool :=
-  match k.op with
-  | .add | .sub | .div | .sqrt | .fromField | .overflow _ | .diff | .signedFrom => true
-  | _ => false
 
 /-- The data operands are arbitrary. The standalone runner supplies its own
 range-check address, disjoint from its inputs, temporaries and code. -/
@@ -481,50 +493,45 @@ private theorem realize (prediction : predict k xs = some a)
 
 open ScalarWitness
 
+private theorem Placed.pointer {p : Felt} {rest : List Value}
+    (h : Placed k ([p] :: rest)) (uses : usesRange k) : p = LocalWitness.pointer := by
+  simpa using h uses
+
 private theorem predict_realized (pred : predict k xs = some a) (placed : Placed k xs) :
     Realized k xs a := by
   have dmn := ((predict_iff ⟨fun _ => none, 0⟩).mp pred).1
-  cases dmn
-  · rename_i w p x y hx hy
-    have hp : p = LocalWitness.pointer := by simpa using placed rfl
-    subst p
-    apply realize pred
+  apply realize pred
+  cases dmn with
+  | @add w p x y hx hy =>
+    obtain rfl := placed.pointer rfl
     have small := addSmall_constructed w.small hx hy
     cases w
     case u128 => exact add128_constructed hx hy
     all_goals exact small
-  · rename_i w p x y hx hy
-    have hp : p = LocalWitness.pointer := by simpa using placed rfl
-    subst p
-    apply realize pred
+  | @sub w p x y hx hy =>
+    obtain rfl := placed.pointer rfl
     have run := sub_constructed w.bound (Nat.lt_of_lt_of_le hx w.small) (Nat.lt_of_lt_of_le hy w.small)
     cases w <;> exact run
-  · rename_i x y _ _
-    exact realize pred (equality_constructed x y)
-  · rename_i x _
-    exact realize pred (zero_constructed x)
-  · rename_i w x y hw _ _
-    apply realize pred
+  | @eq _ x y _ _ | @signedEq _ x y _ _ =>
+    exact equality_constructed x y
+  | @zero _ x _ =>
+    exact zero_constructed x
+  | @mul w x y hw _ _ =>
     cases w <;> first | contradiction | exact wide_constructed x y
-  · rename_i w p x y hx hy pos
-    have hp : p = LocalWitness.pointer := by simpa using placed rfl
-    subst p
-    apply realize pred
+  | @div w p x y hx hy pos =>
+    obtain rfl := placed.pointer rfl
     cases w
     case u128 => exact uint128Divmod_constructed hx hy pos
     all_goals
       exact uintSafeDivmod_constructed (Nat.lt_of_lt_of_le hx (by decide))
         (Nat.lt_of_lt_of_le hy (by decide)) pos
-  · rename_i w p x hx
-    have hp : p = LocalWitness.pointer := by simpa using placed rfl
-    subst p
-    exact realize pred (sqrt_constructed (Nat.lt_of_lt_of_le hx w.small))
-  · rename_i x _
-    exact realize pred (passthrough_constructed x)
-  · rename_i w p x
-    have hp : p = LocalWitness.pointer := by simpa using placed rfl
-    subst p
-    apply realize pred
+  | @sqrt w p x hx =>
+    obtain rfl := placed.pointer rfl
+    exact sqrt_constructed (Nat.lt_of_lt_of_le hx w.small)
+  | @toField _ x _ | @signedTo _ x _ =>
+    exact passthrough_constructed x
+  | @fromField w p x =>
+    obtain rfl := placed.pointer rfl
     by_cases h : w = .u128
     · subst w
       exact uint128sFromFelt_constructed x
@@ -532,27 +539,22 @@ private theorem predict_realized (pred : predict k xs = some a) (placed : Placed
       have run := narrowFromFelt_constructed x small
       cases w <;> first | contradiction | exact run
 
-  · rename_i w sub p x y hx hy
-    have hp : p = LocalWitness.pointer := by simpa using placed rfl
-    subst p
-    exact realize pred (signedOverflow_constructed sub (h := w.half) (by cases w <;> decide)
-      (by cases w <;> decide) hx hy)
-  · rename_i w p x y hx hy
-    have hp : p = LocalWitness.pointer := by simpa using placed rfl
-    subst p
+  | @overflow w sub p x y hx hy =>
+    obtain rfl := placed.pointer rfl
+    exact signedOverflow_constructed sub (h := w.half) (by cases w <;> decide)
+      (by cases w <;> decide) hx hy
+  | @diff w p x y hx hy =>
+    obtain rfl := placed.pointer rfl
     have h := w.span
-    exact realize pred (intDiff_constructed w.small (by unfold Near; unfold Width.admits at hx hy; omega))
-  · rename_i x y _ _
-    exact realize pred (equality_constructed x y)
-  · rename_i x y _ _ _
-    exact realize pred (wide_constructed x y)
-  · rename_i x _
-    exact realize pred (passthrough_constructed x)
-  · rename_i w p x
-    have hp : p = LocalWitness.pointer := by simpa using placed rfl
-    subst p
-    exact realize pred (signedFromFelt_constructed x (len := w.bound) (shift := w.half)
-      (by cases w <;> decide))
+    exact intDiff_constructed w.small (by unfold Near; unfold Width.admits at hx hy; omega)
+  | @signedMul _ x y _ _ _ =>
+    exact wide_constructed x y
+  | @signedFrom w p x =>
+    obtain rfl := placed.pointer rfl
+    exact signedFromFelt_constructed x (len := w.bound) (shift := w.half)
+      (by cases w <;> decide)
+  | @field op x y =>
+    exact field_constructed (MathField.cell op) (by cases op <;> decide) x y
 
 /-- Every accepted answer at the designated standalone layout can be executed.
 Placement into an enclosing program is a separate obligation. -/
@@ -574,38 +576,20 @@ theorem complete_at_frame (program : V1.Sierra) (ctx : V1.ImplCtx) (registered :
   obtain ⟨a, h⟩ := check_total program ctx registered domain
   exact ⟨a, h, check_realized h (resolve_of_mem program ctx registered) placed⟩
 
-/-- Each inventory item has at least one valid assignment at this layout,
-including a positive divisor. The execution theorem cannot be vacuous. -/
+-- One fits every integer width and is a legal divisor. Use the actual
+-- frame shape to avoid maintaining a second operation and arity table.
+private def sample (k : Primitive) : List Value :=
+  let inputs := List.replicate (frameInputs k).length [(1 : Felt)]
+  if usesRange k then inputs.set 0 [LocalWitness.pointer] else inputs
+
+/-- Every inventory item admits a real frame assignment. -/
 theorem frame_inhabited (registered : k ∈ inventory) : ∃ xs, Domain k xs ∧ Placed k xs := by
-  obtain ⟨w, op⟩ := k
-  have z : (0 : Felt).val < w.bound := by cases w <;> decide
-  have one : (1 : Felt).val < w.bound := by cases w <;> decide
-  have sz : w.admits 0 := by cases w <;> decide
-  let p := LocalWitness.pointer
-  cases op with
-  | add => exact ⟨[[p], [0], [0]], .add z z, fun _ => rfl⟩
-  | sub => exact ⟨[[p], [0], [0]], .sub z z, fun _ => rfl⟩
-  | eq => exact ⟨[[0], [0]], .eq z z, by intro h; cases h⟩
-  | zero => exact ⟨[[0]], .zero z, by intro h; cases h⟩
-  | mul =>
-    have small : w ≠ .u128 := by
-      rintro rfl
-      exact (by decide : Primitive.mk .u128 .mul ∉ inventory) registered
-    exact ⟨[[0], [0]], .mul small z z, by intro h; cases h⟩
-  | div => exact ⟨[[p], [0], [1]], .div z one (by decide), fun _ => rfl⟩
-  | sqrt => exact ⟨[[p], [0]], .sqrt z, fun _ => rfl⟩
-  | toField => exact ⟨[[0]], .toField z, by intro h; cases h⟩
-  | fromField => exact ⟨[[p], [0]], .fromField, fun _ => rfl⟩
-  | overflow _ => exact ⟨[[p], [0], [0]], .overflow sz sz, fun _ => rfl⟩
-  | diff => exact ⟨[[p], [0], [0]], .diff sz sz, fun _ => rfl⟩
-  | signedEq => exact ⟨[[0], [0]], .signedEq sz sz, by intro h; cases h⟩
-  | signedMul =>
-    have small : w ≠ .u128 := by
-      rintro rfl
-      exact (by decide : Primitive.mk .u128 .signedMul ∉ inventory) registered
-    exact ⟨[[0], [0]], .signedMul small sz sz, by intro h; cases h⟩
-  | signedTo => exact ⟨[[0]], .signedTo sz, by intro h; cases h⟩
-  | signedFrom => exact ⟨[[p], [0]], .signedFrom, fun _ => rfl⟩
+  have checked : inventory.all (fun i => (evaluate i (sample i)).isSome &&
+      (!usesRange i || (sample i).head? == some [LocalWitness.pointer])) = true := by decide
+  simp only [List.all_eq_true, Bool.and_eq_true] at checked
+  obtain ⟨he, hp⟩ := checked _ registered
+  obtain ⟨result, _⟩ := Option.isSome_iff_exists.mp he
+  exact ⟨_, result.admitted, fun uses => by simpa [uses] using hp⟩
 
 /-- Every row has an actual CASM builder at the standalone layout. -/
 theorem builds (registered : k ∈ inventory) : ∃ c, k.impl.build 1000 (frameInputs k) = some c := by
@@ -619,7 +603,7 @@ theorem builds (registered : k ∈ inventory) : ∃ c, k.impl.build 1000 (frameI
 The same answer passes declaration resolution and has a concrete VM run. -/
 theorem equality_natural (program : V1.Sierra) (ctx : V1.ImplCtx)
     {w : Width} {x y : Nat} (hx : x < w.bound) (hy : y < w.bound) :
-    let k : Primitive := ⟨w, .eq⟩
+    let k : Primitive := .mk w .eq
     let values := [[Felt.ofNat' x], [Felt.ofNat' y]]
     let answer : Answer := ⟨if equalNat x y then 1 else 0, []⟩
     check version program ⟨k.name, []⟩ ctx values answer = true ∧ Realized k values answer := by
