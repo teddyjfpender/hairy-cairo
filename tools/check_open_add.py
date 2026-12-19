@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Untrusted finite witnesses for unmetered Cairo overflowing addition.
+"""Source preservation and finite witness checks for unmetered overflowing addition.
 
 Both compiler profiles expose the overflow branch in a real tuple result.
 No expected return, branch selection or PC trace is trusted by the checker.
@@ -221,6 +221,46 @@ def exhaustive(directories):
             print(result)
 
 
+def symbolic(args, root, programs):
+    """Elaborate the VM construction from source. Check both products on the entire domain."""
+    tools = Path(__file__).resolve().parent
+    lean = [os.environ.get("LAKE", "lake"), "env", "lean", "-DautoImplicit=false",
+            "-DrelaxedAutoImplicit=false", "-Dlinter.missingDocs=true", "-DwarningAsError=true"]
+    with tempfile.TemporaryDirectory(prefix="hc-add-proof-") as folder:
+        # Never import an object supplied by the artifact or an earlier test run.
+        env = dict(os.environ, LEAN_PATH=folder)
+        run(*lean, "-R", tools, "-o", Path(folder) / "CompiledAdd.olean", tools / "CompiledAdd.lean",
+            cwd="checker", env=env)
+        raw = run(*lean, "--run", tools / "check_compiled_add.lean", root.resolve(),
+                  "both" if args.oracle else "native", "both" if args.legacy_oracle else "native",
+                  cwd="checker", env=env)
+    reports = json.loads(raw)
+    require(len(reports) == len(programs), "missing symbolic translations")
+    expected = {}
+    for work, bits, typed, tests in programs:
+        names = dict(zip(("sierra", "casm", "certificate"), files(work)))
+        names["source"] = work / "input.cairo"
+        native = work.name.startswith("native-")
+        if native:
+            names.update(lir=work / "lir.json", lir_certificate=work / "lir-cert.json")
+        row = {k + "_sha256": sha256(path.read_bytes()).hexdigest() for k, path in names.items()}
+        row.update(format="hc-test/source-add/v1", production=False, upstream=typed["upstream"],
+                   bits=bits, function_id=tests["zero"]["function_id"], images=4,
+                   layouts_refused=35 if bits == 128 else 36, translations_refused=9)
+        if native:
+            row["lir_refused"] = 2
+        expected[(native, typed["upstream"], bits)] = row
+    for row in reports:
+        key = "lir_sha256" in row, row["upstream"], row["bits"]
+        require(row == expected.pop(key, None) and row["production"] is False,
+                f"incorrect or duplicate source proof report for {key}")
+    require(not expected, f"missing source proofs {list(expected)}")
+    refused = sum(r["layouts_refused"] + r["translations_refused"] + r.get("lir_refused", 0)
+                  for r in reports)
+    print(f"Lean verified all operand pairs from the exact source through RET for {len(reports)} "
+          f"translations, including 10 placed LIR replays. Rejected {refused} changes.")
+
+
 def exercise(args, root, compare=None):
     root.mkdir(parents=True)
     rows = list(prepare(args, root))
@@ -239,6 +279,7 @@ def exercise(args, root, compare=None):
     bindings = binding_controls(args.checker, first, tests["carry"])
     print(f"Open VM addition passed {4 * len(rows)} executions from {len(rows)} images, "
           f"{3 * len(rows)} range refusals and {bindings} witness binding controls.")
+    symbolic(args, root, rows)
     byte_programs = [work for work, bits, _, _ in rows if bits == 8]
     require(len(byte_programs) * 5 == len(rows), "incomplete u8 artifact set")
     return byte_programs

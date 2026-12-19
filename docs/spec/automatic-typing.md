@@ -287,8 +287,11 @@ bit and count through RET (8 ordinary steps or 9 with carry).
 `Verified.all_runs` fixes the result on other returning images satisfying
 `Automatic.Run`. The verifier and these theorems are axiom-audited.
 Running the executable uses Lean's evaluator and the input parsers.
-This check covers the backend of these functions and does not validate
-the original open Cairo source or establish termination for arbitrary code.
+This exhaustive check covers the backend of these functions. The separate
+[symbolic source proof](18-independent-assurance.md#open-overflowing-addition)
+validates the original bytes and both directions of execution preservation
+for the exact addition templates at all five widths. General termination
+for arbitrary code remains open.
 
 The [driver](../../tools/check_automatic.py) compiles native examples, checks
 both enum generations and exercises all Boolean truth-table rows, explicit

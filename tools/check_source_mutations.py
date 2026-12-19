@@ -15,12 +15,15 @@ from check_math_mutations import ERROR, compile_lean, dependencies, obligation_a
 
 BASE = Path("spec/HairyCairoSpec")
 CORE = BASE / "Source/Closed.lean"
+ADDITION = BASE / "Source/Addition.lean"
+MACHINE = Path("tools/CompiledAdd.lean")
 READER = BASE / "Source/Reader.lean"
 POLICY = BASE / "Source/Policy.lean"
 PRICE = BASE / "Gas/Path.lean"
 TRANSLATION = Path("checker/HairyCairoChecker/Source/Translation.lean")
 INDEPENDENT = {
     BASE / "Source/Contract.lean": [],
+    ADDITION: ["Felt", "Math.Unsigned", "Source.Contract"],
     CORE: ["Source.Contract", "Math.Unsigned"],
     READER: ["Source.Closed"],
     POLICY: ["Source.Reader"],
@@ -45,6 +48,13 @@ private def probe := "{PROBE.replace(chr(10), ' ')}".toUTF8
 #guard (read (probe ++ " more".toUTF8)).toOption.isNone
 """
 APPEND = {
+    ADDITION: """
+open HairyCairoSpec.Source.Addition
+#guard (encode ⟨42, false⟩).flatten.map (·.val) == [129,42,0]
+#guard (encode ⟨0, true⟩).flatten.map (·.val) == [129,0,1]
+#guard (String.fromUTF8! (text 128)).contains "x.overflowing_add(y)"
+""",
+    MACHINE: "",
     CORE: PROFILE,
     READER: REPLAY,
     POLICY: REPLAY + """
@@ -69,6 +79,20 @@ open HairyCairoChecker.Source.Translation
 # A guard name identifies the independent executable obligation. Other rows
 # name the theorem that must fail when only this definition changes.
 MUTANTS = [
+    (ADDITION, "source", "x.overflowing_add(y) }", "x.overflowing_sub(y) }"),
+    (ADDITION, "carry", "if r.overflow then 1 else 0", "if r.overflow then 0 else 1"),
+    (ADDITION, "pointer", "[[129],", "[[128],"),
+    (MACHINE, "overflow", "smallAddCode n r 0 a b 18", "smallAddCode n r 0 a b 17"),
+    (MACHINE, "overflow", "u128AddCode r 0 a b 17", "u128AddCode r 0 a b 16"),
+    (MACHINE, "epilogue", "tail (-3) 0", "tail (-2) 0"),
+    (MACHINE, "epilogue", "tail (-2) 1", "tail (-2) 0"),
+    (MACHINE, "first", "if carry then [0, x + y, z]", "if carry then [1, x + y, z]"),
+    (MACHINE, "ordinary", ":= z + Felt.ofInt (2^128 - (n : Int))", ":= z + Felt.ofInt (2^128 + (n : Int))"),
+    (MACHINE, "completeFrame", "Felt.ofNat' ((x.val + y.val) % n), if",
+     "Felt.ofNat' ((x.val + y.val) % (n+1)), if"),
+    (MACHINE, "image_eq", "fun a : Fin 129", "fun a : Fin 128"),
+    (MACHINE, "path", "c.rcUses = 1", "c.rcUses = 2"),
+    (MACHINE, "ret", "let saved := Felt.ofNat' (size wide + 12)", "let saved := Felt.ofNat' (size wide + 13)"),
     (CORE, "profile-219", "profile == .cairo219", "profile == .cairo222"),
     (CORE, "default-ne", "declared && !callNe", "declared || callNe"),
     (CORE, "Comparison.core_correct", "invert x.callNe (invert", "invert (!x.callNe) (invert"),
@@ -89,7 +113,8 @@ MUTANTS = [
     (TRANSLATION, "abi-tag", "if b then 1 else 0", "if b then 0 else 1"),
 ]
 
-PROOFS = {"Comparison.core_correct", "Expr.fold_correct", "Expr.simulation",
+PROOFS = {"overflow", "epilogue", "first", "ordinary", "completeFrame", "image_eq", "path", "ret",
+          "Comparison.core_correct", "Expr.fold_correct", "Expr.simulation",
           "Policy.sound", "Policy.strict_iff"}
 
 
@@ -124,7 +149,7 @@ def main():
             raise ValueError(f"{path} failed before mutation\n{baseline.stdout[:1000]}")
     for path, obligation, before, after in MUTANTS:
         trial(path, sources[path], obligation, before, after)
-    print(f"Closed specification, ABI and resource guards rejected {len(MUTANTS)} mutations")
+    print(f"Source, machine, ABI and resource guards rejected {len(MUTANTS)} mutations")
 
 
 if __name__ == "__main__":

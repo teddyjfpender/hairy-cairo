@@ -288,7 +288,7 @@ theorem Execution.progress {p : Sierra} {c : Casm} {cert : Cert} {md : Meta} {f 
   · exact .inl ⟨eq, rfl, h.last⟩
   · exact .inr more
 
-private theorem finish {mem : Memory} {inside : Registers → Prop} {n : Nat} {s t u : Registers}
+theorem finish {mem : Memory} {inside : Registers → Prop} {n : Nat} {s t u : Registers}
     (path : RunS mem inside n s t) (last : Step mem t u) :
     HairyCairoSpec.Casm.Run mem (n + 1) s u := by
   induction path with

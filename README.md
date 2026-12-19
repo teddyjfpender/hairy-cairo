@@ -14,11 +14,14 @@ The [source assurance specification](docs/spec/17-source-assurance.md) defines
 the release obligations. For a small, unmetered language of closed comparisons,
 the [independent Lean checker](docs/spec/18-independent-assurance.md) reads the
 original Cairo file and validates either compiler through a modeled VM return.
+The [open addition harness](docs/spec/18-independent-assurance.md#open-overflowing-addition)
+also validates two-input `overflowing_add` for every operand pair at widths
+8, 16, 32, 64 and 128 on the exact source templates and compiled layouts.
 All current source receipts are experimental. Run `make test-assurance` for
 the proof, regression, mutation and stateful replay gates. For a second
 execution model, [replay the same bytecode in cairo-vm-lean](docs/spec/cairo-vm-lean.md)
 with `make test-cairo-vm-lean`. Adding the OCaml VM checks every recorded
-register triple and populated memory cell across the two engines.
+register triple and populated memory cell on plain runs across the two engines.
 
 The native front end parses source, resolves declarations, checks types and
 ownership, lowers to control flow and emits Sierra. Rust's `hc compile-cairo`

@@ -445,7 +445,8 @@ for that step. Keep tested improvements and proved bounds distinct.
 accepts 10 of the 100 complete backend programs in each pinned metered
 profile, covering 27 of 650 functions. The other 90 programs remain
 conditional. [Source assurance](18-independent-assurance.md)
-also covers closed unmetered comparisons on both compiler pipelines.
+also covers closed unmetered comparisons and the five exact open
+overflowing addition templates on both compiler pipelines.
 The review target and measurement procedure are in [ADR 0046](../adr/0046-lean-trust-budget.md).
 
 Make every verdict distinguish partial claims, complete conditional

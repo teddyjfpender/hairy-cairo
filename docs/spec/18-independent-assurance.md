@@ -1,8 +1,9 @@
 # 18 Independent assurance for Cairo
 
 **Status on 19 December 2026**. Experimental, for Cairo 2.19.6 and 2.22.0.
-A small closed language has a checked path from original source bytes through
-an actual VM return. The general production gate remains closed.
+A small closed language and five exact open addition templates have a
+checked path from original source bytes through an actual VM return.
+The general production gate remains closed.
 [Chapter 17](17-source-assurance.md) specifies the full release obligations.
 [ADR 0050](../adr/0050-independent-assurance.md) explains the change in authority.
 
@@ -65,6 +66,7 @@ record those limits.
 | `sierra-casm-typed` | A total, unique, typed Sierra return for all admissible inputs to every function, and matching stacks for admissible returning machine runs | An actual machine execution, input admissibility at use, and any earlier stages |
 | `sierra-casm-run` | The typed result and a constructive execution on a closed or open image through RET | Source interpretation and the premises for runs on other images |
 | `source-check` | Source legality and both directions of preservation for the closed fragment, including a checked execution. Optional LIR is checked against the same Sierra. | Broader Cairo, costs, external effects, compatibility and deployment |
+| [Open addition harness](#open-overflowing-addition) | Source, Sierra, native LIR and VM results for all operand pairs on accepted unsigned addition layouts. | Test harness only. Fixed files, unmetered execution, one pointer base and two bytecode layouts. |
 | `source-eval`, `source-compare` | Independent expected values and an optional policy decision on two observations | No claim about the origin, execution or verification of either artifact |
 
 The new gates never promote partial or conditional evidence to a stronger
@@ -142,6 +144,64 @@ model remain [review obligations](02-trust-base.md). Canonical integer
 limbs, constructor tags, code boundaries and saved return pointers are
 checked. Instruction text is descriptive. The decoded words and checked
 hints determine execution. This proof does not certify an external prover.
+
+## Open overflowing addition
+
+The [source model](../../spec/HairyCairoSpec/Source/Addition.lean)
+admits exactly five files. Here is the full 8-bit file, including a final
+newline. The other four use `u16`, `u32`, `u64` or `u128` at all three type
+positions. Both pinned profiles use the same mathematical contract.
+
+```cairo
+use core::num::traits::OverflowingAdd;
+fn main(x: u8, y: u8) -> (u8, bool) { x.overflowing_add(y) }
+```
+
+The input type contains **every pair of operands** below the word modulus
+`M`. The result must satisfy `value < M` and
+`x + y = value + carry × M` over natural numbers. This uniquely determines
+the value and the Boolean. The observable ABI also returns the implicit
+range-check pointer, advanced from 128 to 129.
+
+1. The [harness](../../tools/check_compiled_add.lean) checks the source
+   bytes, profile, entry, allowed operations, nominal tuple and Boolean,
+   argument domains, return grouping and complete typed backend evidence.
+   For native output it validates the placed LIR and uses the Sierra value
+   returned by that check. A different source, detached Sierra or changed
+   profile cannot supply a proof for the pair.
+2. The [machine construction](../../tools/CompiledAdd.lean) checks the
+   complete bytecode and annotation layout, builds a memory image for
+   arbitrary bounded operands and proves the instruction path to each
+   return. It handles the distinct stack layout at 128 bits. Every live
+   prefix satisfies the AP bound and its required range obligations.
+3. `Verified.value` recovers the unique structured Sierra result from that
+   stack. `Verified.sierra` and `Verified.lir` establish preservation and
+   type safety in every run context. `Verified.total` gives the actual
+   machine execution, including RET in 8 steps without carry and 9 with
+   carry. It proves the exact three cells as natural numbers.
+4. `Verified.all_runs` fixes those cells for any other returning execution
+   satisfying `Automatic.Run`. `Verified.preserves` proves honest progress
+   and reflection of observations in the [source contract](17-source-assurance.md).
+   `Verified.compatible` composes two independent proofs indexed by the
+   same source bytes, profile and width.
+
+Run [the arithmetic gate](automatic-typing.md#regression-checks) or
+`make test-assurance`. Both producers and both versions give 20 accepted
+translations, including 10 native LIR validations. The harness checks
+80 concrete images and rejects 716 layout changes, 180 changes to source,
+profile or interface, and 20 incorrect LIR bindings. Separate exhaustive
+execution checks all 262,144 input and artifact combinations at 8 bits.
+The external [cairo-vm-lean comparison](cairo-vm-lean.md#range-check-builtin)
+is a separate test on selected inputs.
+
+The source model and ABI checks are in the audited packages. The two
+Lean test files above are freshly elaborated and audit dependencies of
+their main theorems and checking functions. They are outside the installed
+`hc-check` binary. Their `hc-test/source-add/v1` reports are experimental
+test results with `production: false`. The proof assumes the stated meaning
+of the imported trait. It does not check general Cairo elaboration, any
+other source text, metering, arbitrary hint implementations, other code
+layouts or equivalence with an external VM.
 
 ## Compatibility and the shared error
 

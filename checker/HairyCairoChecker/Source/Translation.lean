@@ -55,6 +55,18 @@ def abi (p : V1.Sierra) (f : SFunc) (n : Nat) : Bool :=
       | _ => false
   | _ => false
 
+/-- The implicit range pointer and the nominal `(uN, core::bool)` return
+of an open overflowing addition. Check both operands against the result type. -/
+def additionAbi (p : V1.Sierra) (f : SFunc) (bits : Nat) : Bool :=
+  match f.params.map Prod.snd, f.rets with
+  | [rc, x, y], [rc', pair] =>
+    match fields p pair "Struct" tupleId with
+    | some [z, flag] => rc == rc' && plainType p rc "RangeCheck" && p.typeSize rc == some 1 &&
+        x == y && x == z && plainType p x s!"u{bits}" && p.typeSize x == some 1 &&
+        boolType p flag && p.typeSize pair == some 2
+    | _ => false
+  | _, _ => false
+
 /-- No host, dictionaries, builtins, external effects, or gas operations. -/
 def fragment (p : V1.Sierra) : Bool :=
   p.libfuncs.all fun (_,d) => ["dup", "drop", "rename", "store_temp", "struct_construct",

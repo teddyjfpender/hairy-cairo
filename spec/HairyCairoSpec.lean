@@ -9,6 +9,7 @@ import HairyCairoSpec.Sierra.Types
 import HairyCairoSpec.Sierra.TypeSize
 import HairyCairoSpec.Core.Lower
 import HairyCairoSpec.Core.Lir
+import HairyCairoSpec.Source.Addition
 import HairyCairoSpec.Source.Equality
 import HairyCairoSpec.Source.Policy
 import HairyCairoSpec.Refine.AutomaticOption

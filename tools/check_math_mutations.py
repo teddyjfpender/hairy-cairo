@@ -84,7 +84,8 @@ ERROR = re.compile(r"^<stdin>:(\d+):\d+: error(?:\([^)]+\))?: (.*)$", re.M)
 def compile_lean(path, text):
     return subprocess.run(
         ["lake", "env", "lean", "-DwarningAsError=true", "--stdin"],
-        cwd=ROOT / path.parts[0], input=text, text=True, timeout=90,
+        cwd=ROOT / ("checker" if path.parts[0] == "tools" else path.parts[0]),
+        input=text, text=True, timeout=90,
         stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
     )
 
