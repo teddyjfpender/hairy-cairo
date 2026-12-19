@@ -13,16 +13,18 @@ private abbrev Reader := StateT (List String) (Except String)
 private def flush (s : String) (acc : List String) :=
   if s.isEmpty then acc else s :: acc
 
-private def scan : List Char → String → List String → Except String (List String)
-  | [], w, acc => .ok (flush w acc).reverse
-  | ':' :: ':' :: cs, w, a => scan cs "" ("::" :: flush w a)
-  | '=' :: '=' :: cs, w, a => scan cs "" ("==" :: flush w a)
-  | '!' :: '=' :: cs, w, a => scan cs "" ("!=" :: flush w a)
-  | '-' :: '>' :: cs, w, a => scan cs "" ("->" :: flush w a)
-  | c :: cs, w, a =>
-    if c.isAlphanum || c == '_' then scan cs (w.push c) a
-    else if c.isWhitespace then scan cs "" (flush w a)
-    else if "#[](){},:;@.<>=".toList.contains c then scan cs "" (String.singleton c :: flush w a)
+private def scan : List Char → String → List String → Bool → Except String (List String)
+  | [], w, acc, _ => .ok (flush w acc).reverse
+  | c :: cs, w, a, true => scan cs w a (c != '\n')
+  | '/' :: '/' :: cs, w, a, false => scan cs "" (flush w a) true
+  | ':' :: ':' :: cs, w, a, false => scan cs "" ("::" :: flush w a) false
+  | '=' :: '=' :: cs, w, a, false => scan cs "" ("==" :: flush w a) false
+  | '!' :: '=' :: cs, w, a, false => scan cs "" ("!=" :: flush w a) false
+  | '-' :: '>' :: cs, w, a, false => scan cs "" ("->" :: flush w a) false
+  | c :: cs, w, a, false =>
+    if c.isAlphanum || c == '_' then scan cs (w.push c) a false
+    else if c.isWhitespace then scan cs "" (flush w a) false
+    else if "#[](){},:;@.<>=".toList.contains c then scan cs "" (String.singleton c :: flush w a) false
     else .error "unsupported character"
 
 private def peek : Reader String := do return (← get).headD ""
@@ -49,7 +51,7 @@ private def ident : Reader String := do
       !["fn","const","struct","enum","mod","impl","of","pub","use","ref","mut","let","as","if","macro",
         "else","trait","type","ex" ++ "tern","true","false","match","loop","while","for","return","in",
         "break","continue","implicits","nopanic","super","self","Self","crate","core","PartialEq",
-        "bool","main","u8","u16","u32","u64","u128"].contains t do
+        "Some","bool","main","u8","u16","u32","u64","u128"].contains t do
     throw "identifier outside the closed grammar"
   return t
 
@@ -101,7 +103,12 @@ private def declaredNames (recordName : String) :=
   [recordName, recordName ++ "Copy", recordName ++ "Drop"]
 
 private def definition : Reader Definition := do
-  for t in ["#","[","derive","(","Copy",",","Drop",")","]","struct"] do expect t
+  for t in ["#","[","derive","("] do expect t
+  let copyFirst ← eat "Copy"
+  if !copyFirst then expect "Drop"
+  expect ","
+  expect (if copyFirst then "Drop" else "Copy")
+  for t in [")","]","struct"] do expect t
   let name ← ident
   expect "{"
   let members ← commaList "}" do
@@ -143,6 +150,31 @@ private def record (d : Definition) : Reader (Fin d.fields.length → Fin (2 ^ d
   if h : d.fields.length = cells.length then return fun i => cells.get (i.cast h)
   throw "invalid field count"
 
+-- A singleton product and two populated options each forward equality to
+-- exactly one inner comparison. Require identical constructors on both
+-- sides, including their order. Empty and mixed variants are outside this grammar.
+private inductive Layer where
+  | snapshot | singleton | populated
+  deriving BEq
+
+private def operand (d : Definition) : Reader
+    (List Layer × (Fin d.fields.length → Fin (2 ^ d.width))) := do
+  let mut layers := []
+  for _ in [:(← get).length] do
+    if ← eat "@" then layers := Layer.snapshot :: layers
+    else if ← eat "(" then layers := Layer.singleton :: layers
+    else if ← eat "Some" then
+      expect "("
+      layers := Layer.populated :: layers
+    else break
+  let cells ← record d
+  for layer in layers do
+    match layer with
+    | .singleton => expect ","; expect ")"
+    | .populated => expect ")"
+    | .snapshot => pure ()
+  return (layers, cells)
+
 private def comparison (decl : Option Definition) : Reader Comparison := do
   if let [decimal,ty] := (← peek).splitOn "_" then
     if decimal.toNat?.isSome then
@@ -159,14 +191,14 @@ private def comparison (decl : Option Definition) : Reader Comparison := do
   if call then
     let _ ← takeToken
     for t in ["::","eq","("] do expect t
-  let borrowed ← eat "@"
-  if call && !borrowed then throw "explicit method requires snapshots"
-  let x ← record d
+  let (left, x) ← operand d
+  if call && left != [.snapshot] then throw "explicit method requires snapshots"
   let ne ← if call then expect "," *> pure false else operator
-  if borrowed then expect "@"
-  let y ← record d
+  let (right, y) ← operand d
+  unless left == right do throw "mismatched constructor paths"
   if call then expect ")"
-  let method := if borrowed && !call then Dispatch.forwarded else .direct d.declaredConst
+  let method := if call || left.isEmpty then Dispatch.direct d.declaredConst
+    else if left == [.snapshot] then .forwarded else .composite
   return ⟨d.width, d.fields.length, x, y, d.lhs, d.rhs, d.negated, ne, method, false⟩
 
 private def program : Reader Program := do
@@ -206,7 +238,7 @@ private def program : Reader Program := do
 external calls, procedural macros or environment-dependent name lookup. -/
 def read (bytes : ByteArray) : Except String Program := do
   let some text := String.fromUTF8? bytes | throw "invalid UTF-8"
-  let tokens ← scan text.toList "" []
+  let tokens ← scan text.toList "" [] false
   let (p, _) ← program.run tokens
   return p
 

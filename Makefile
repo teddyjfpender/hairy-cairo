@@ -101,6 +101,7 @@ lean:
 
 ## audit-axioms: every theorem in spec/ and checker/ uses only propext, Classical.choice, Quot.sound
 audit-axioms: lean
+	$(PYTHON) tools/check_trusted_base.py
 	cd checker && $(LAKE) env lean -DwarningAsError=true ../tools/axiom_audit.lean
 
 ## hs: build every Haskell package (-Wall -Werror lives in each .cabal)
@@ -172,6 +173,7 @@ endif
 CLOSED_TOOLS = --checker $(abspath $(HC_CHECK)) --hs "$(abspath $(HC_HS))" --rust $(abspath $(HC)) \
   --legacy $(abspath $(HC_LEGACY)) --current $(abspath $(HC_ORACLE))
 test-assurance: test-source test-host test-publication
+	cd checker && $(LAKE) env lean -DwarningAsError=true --run ../tools/check_forwarding.lean
 	cd checker && $(LAKE) env lean -DwarningAsError=true ../tools/check_resources.lean
 	$(PYTHON) tools/check_gas_model.py
 	$(PYTHON) tools/check_dictionary_model.py

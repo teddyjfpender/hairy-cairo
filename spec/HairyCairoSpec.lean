@@ -16,6 +16,7 @@ import HairyCairoSpec.Source.Policy
 import HairyCairoSpec.Refine.AutomaticOption
 import HairyCairoSpec.Refine.AutomaticSigned
 import HairyCairoSpec.Refine.MathField
+import HairyCairoSpec.Host.Batch
 import HairyCairoSpec.Host.Pool
 import HairyCairoSpec.Cost.Model
 import HairyCairoSpec.Refine.Libfuncs.Gas

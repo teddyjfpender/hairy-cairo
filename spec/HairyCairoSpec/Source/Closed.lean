@@ -28,6 +28,9 @@ inductive Dispatch where
   | direct (declaredConst : Bool)
   /-- The blanket implementation for two snapshots of a user type. -/
   | forwarded
+  /-- A composite of populated Option, singleton tuple and snapshot wrappers.
+  Keep it distinct so snapshot-specific compatibility exceptions stay narrow. -/
+  | composite
 
 /-- Permission for a mandatory constant. A const inner method cannot by itself
 authorize an outer generic wrapper in the current profile. -/
@@ -36,7 +39,7 @@ def Dispatch.permitted (profile : Profile) (callNe : Bool) : Dispatch → Bool
   -- This language permits an explicit eq declaration only. Direct != calls
   -- the separate default ne method, even when eq was marked constant.
   | .direct declared => declared && !callNe
-  | .forwarded => profile == .cairo219
+  | .forwarded | .composite => profile == .cairo219
 
 /-- A monomorphic comparison. The reader resolves both field names independently.
 A scalar uses a single field. Both projections address the same declared layout. -/

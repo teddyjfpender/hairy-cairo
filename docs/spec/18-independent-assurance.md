@@ -94,7 +94,7 @@ The [reader](../../spec/HairyCairoSpec/Source/Reader.lean) consumes the whole
 UTF-8 file. The grammar has a parameter-free `main` returning one Boolean
 or a tuple of at least two Booleans. Operands are decimal unsigned integers
 of width 8, 16, 32, 64 or 128. A file may define one homogeneous record
-with `#[derive(Copy, Drop)]` and one `PartialEq` implementation. The method
+with `Copy` and `Drop` derived in either order, and one `PartialEq` implementation. The method
 compares one named field of each operand with `==` or `!=`. The projections
 may differ. Field labels determine the values even when the record literals
 use a different order. The reader checks each width, the complete field
@@ -103,8 +103,12 @@ Examples appear in the [probe directory](../../conformance/probes/equality).
 
 Mandatory Boolean constants are checked even when unused. Direct `eq` needs
 its own `const fn` permission. An explicit `const fn eq` does not confer
-that permission on default `ne`. A forwarded comparison on snapshots is
-admitted in a constant only by the legacy profile. At runtime the method
+that permission on default `ne`. Matching paths of snapshots, singleton tuples and populated
+`Some` values forward to the inner method. The legacy profile permits
+these in constants. The correction exception remains limited to one
+snapshot layer. The [original reproducer](../../conformance/regressions/cairo-10394.cairo)
+and [controls](../../tools/check_forwarding.lean) exercise source evaluation
+and comparison policy independently of either compiler. At runtime the method
 always controls the answer. The reader rejects unsupported syntax and
 unresolved declarations with `OBL-SRC-FRAGMENT`. It rejects recognized
 ineligible constants with `OBL-SRC-STATIC: E2127`. This grammar does not
