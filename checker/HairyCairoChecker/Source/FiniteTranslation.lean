@@ -1,5 +1,5 @@
-import FiniteSource
-import ProgramProof
+import HairyCairoSpec.Source.FiniteSource
+import HairyCairoChecker.Source.ProgramProof
 
 /-! # Turn complete finite replay into a proof for every source input
 
@@ -8,7 +8,7 @@ map or the source meaning. The memory witness can be untrusted. It must
 actually execute the checked program and restore the sentinel pointers.
 -/
 
-namespace FiniteTranslation
+namespace HairyCairoChecker.Source.FiniteTranslation
 
 open HairyCairoSpec HairyCairoSpec.Casm HairyCairoSpec.Source HairyCairoSpec.Refine
 open HairyCairoChecker HairyCairoChecker.V1 ProgramProof
@@ -179,4 +179,4 @@ def paired (ref : Bound d version bytes p c cert md)
   let b ← bindNative d version bytes code receipt m h
   return ⟨b, b.evidence.lowered h, ref.evidence.preserves.parallel b.evidence.preserves⟩
 
-end FiniteTranslation
+end HairyCairoChecker.Source.FiniteTranslation

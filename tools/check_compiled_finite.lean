@@ -1,9 +1,10 @@
-import FiniteLayouts
+import HairyCairoChecker.Source.FiniteLayouts
 import ProgramRunner
 
 /-! # Complete finite translations and named rejection controls -/
 
 open HairyCairoSpec HairyCairoChecker HairyCairoChecker.V1
+open HairyCairoChecker.Source HairyCairoSpec.Source
 open FiniteTranslation
 
 variable {I : Type} {d : Template I} {v : Upstream} {bytes : ByteArray} {p : V1.Sierra}

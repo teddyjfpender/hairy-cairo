@@ -69,7 +69,7 @@ record those limits.
 | `source-check` | Source legality and both directions of preservation for the closed fragment, including a checked execution. Optional LIR is checked against the same Sierra. | Broader Cairo, costs, external effects, compatibility and deployment |
 | [Open addition harness](#open-overflowing-addition) | Source, Sierra, native LIR and VM results for all operand pairs on accepted unsigned addition layouts. | Test harness only. Fixed files, unmetered execution, one pointer base and two bytecode layouts. |
 | [Field arithmetic harness](#field-arithmetic-and-a-nested-call) | Both entries of one exact metered source, native LIR, typed Sierra and VM execution for every field input on both pipelines. | Test harness only. One layout without hints, builtins or gas operations. |
-| [Finite input harness](#finite-input-domains) | Both entries of `boolean_ops` and `bounded_nonzero` through native LIR, Sierra and the VM on both pipelines, covering the full declared domains. | Test harness only. Exact files and layouts with no hints, builtins or gas operations. |
+| [Finite input harness](#finite-input-domains) | Both entries of `boolean_ops` and `bounded_nonzero` through native LIR, Sierra and the VM on both pipelines, covering the full declared domains. | Audited proofs invoked by the coverage driver. Exact files and layouts with no hints, builtins or gas operations. |
 | `source-eval`, `source-compare` | Independent expected values and an optional policy decision on two observations | No claim about the origin, execution or verification of either artifact |
 
 The new gates never promote partial or conditional evidence to a stronger
@@ -274,7 +274,7 @@ must agree on every populated cell and pre-instruction register triple.
 
 ## Finite input domains
 
-The [source definitions](../../tools/FiniteSource.lean) have no imports.
+The [source definitions](../../spec/HairyCairoSpec/Source/FiniteSource.lean) have no imports.
 They fix the exact files, allowed arguments and results using Booleans
 and natural numbers. The verifier selects the release, including the
 `extern_outside_corelib` attribute in the 2.22.0 bounded program.
@@ -285,16 +285,16 @@ Both programs have one open entry and one closed caller.
 | `boolean_ops` | All four ordered Boolean pairs, returning AND, OR and XOR as field elements | `((0,1,1),(1,1,0))` | 5 | 123 |
 | `bounded_nonzero` | Every integer from 1 through 42, preserved by wrapping, unwrapping and widening | `17` | 43 | 286 |
 
-The [finite checker](../../tools/FiniteTranslation.lean) requires proof
+The [finite checker](../../checker/HairyCairoChecker/Source/FiniteTranslation.lean) requires proof
 that the enumeration covers every legal input. It checks the caller
 separately, proves distinct open arguments remain distinct in memory,
 and checks the raw input and output cells before any field reduction
-can hide a difference. [Machine frames](../../tools/FiniteLayouts.lean)
+can hide a difference. [Machine frames](../../checker/HairyCairoChecker/Source/FiniteLayouts.lean)
 are constructed from instructions and temporaries without reading the
 source answer. Each accepted image supplies an actual execution through
 the final RET, including both nested calls for the Boolean caller.
 
-The [shared theorem](../../tools/ProgramProof.lean) takes that evidence
+The [shared theorem](../../checker/HairyCairoChecker/Source/ProgramProof.lean) takes that evidence
 for all inputs and proves Sierra preservation in every execution context,
 preservation of native placed LIR after replay, and machine preservation.
 It checks progress at every prefix of the honest image and covers all
@@ -311,8 +311,9 @@ bounds and a result differing by a field modulus. Twelve additional
 [source mutations](../../tools/check_source_mutations.py) check the
 interpretation and coverage proofs themselves. The resulting
 `hc-test/source-boolean/v1` and `hc-test/source-bounded/v1` reports bind
-the same files as the field report. These freshly elaborated test proofs
-are outside the installed checker. The compiler frontend, the meaning
+the same files as the field report. The two source models and the proof of
+preservation are in the audited packages. The driver reads files and
+exercises the checkers and rejection controls. The compiler frontend, the meaning
 of the declared external function and general source parsing remain
 outside these proofs.
 

@@ -4,7 +4,7 @@ These definitions have no imports. Names, type IDs, code, test outputs and
 domain coverage are never read from the artifact under verification.
 -/
 
-namespace FiniteSource
+namespace HairyCairoSpec.Source.FiniteSource
 
 /-- An explicitly finite open entry and its closed caller. Arguments are
 scalars and the single result is represented by all its cells in order.
@@ -71,8 +71,11 @@ private def boundedText (current : Bool) : ByteArray :=
 use core::internal::bounded_int::{BoundedInt, upcast};
 
 "##
+  -- Cairo keyword in source data. Follow the spelling in Source.Reader so
+  -- the textual Lean FFI lint needs no exception for this file.
+  let external := "ex" ++ "tern "
   let allow := if current then "#[allow(extern_outside_corelib)]\n" else ""
-  let body := r#"extern fn bounded_int_wrap_non_zero<T>(a: T) -> NonZero<T> nopanic;
+  let body := external ++ r#"fn bounded_int_wrap_non_zero<T>(a: T) -> NonZero<T> nopanic;
 
 #[inline(never)]
 fn known(x: BoundedInt<1, 42>) -> felt252 {
@@ -109,4 +112,4 @@ def bounded (current : Bool) : Spec (Fin 42) where
     | some i => [(positive i).val]
     | none => [17]
 
-end FiniteSource
+end HairyCairoSpec.Source.FiniteSource

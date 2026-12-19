@@ -1,12 +1,12 @@
 import CompiledField
-import ProgramProof
+import HairyCairoChecker.Source.ProgramProof
 
 /-! Nominal ABI and execution controls for the pinned felt_arith pair. -/
 
 namespace FieldControls
 
 open HairyCairoSpec HairyCairoSpec.Refine HairyCairoChecker HairyCairoChecker.V1
-open CompiledField ProgramProof HairyCairoSpec.Source
+open CompiledField HairyCairoChecker.Source.ProgramProof HairyCairoSpec.Source
 
 -- Canonical u32 limbs of the actual nominal identifiers, identical in
 -- both pinned profiles. The optional debug strings are not type evidence.

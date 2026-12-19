@@ -1,4 +1,5 @@
-import ProgramProof
+import HairyCairoChecker.Source.ProgramProof
+import HairyCairoChecker.Sha256
 
 /-! # Common reader for metered source preservation tests
 
@@ -9,8 +10,14 @@ after replaying its placed LIR against that precise native Sierra image.
 
 namespace ProgramRunner
 
-open HairyCairoChecker HairyCairoChecker.V1 ProgramProof
+open HairyCairoChecker HairyCairoChecker.V1 HairyCairoChecker.Source.ProgramProof
 open Lean (Json)
+
+/-- Hash and parse the same file contents. -/
+def read (file : System.FilePath) : IO (Json × String) := do
+  let bytes ← IO.FS.readBinFile file
+  let some text := String.fromUTF8? bytes | throw (IO.userError s!"invalid UTF-8 in {file}")
+  return (← IO.ofExcept (Json.parse text), Sha256.hexDigest bytes)
 
 /-- Inputs shared by both routes, with solved metadata. -/
 structure Backend where
@@ -51,15 +58,36 @@ structure Native extends Backend where
   /-- The checked translation is supplied to the preservation theorem. -/
   replay : LirSierra.check lir sierra witness lh sh = .ok tr
 
+-- The two zero changes in bounded_guarantees are still mandatory. Replay
+-- each change against the cost solver and the independently parsed certificate.
+private def alignmentControls (v : Upstream) (p : V1.Sierra) (cert : Cert)
+    (s m k : Json) (sh : String) : IO Unit := do
+  let rows ← IO.ofExcept (k.getObjValAs? (Array Json) "ap_changes")
+  let reject := fun (t : Cert) (ap : Array Json) (expected : String) => do
+    let .error why := metered v p t s m (k.setObjVal! "ap_changes" (.arr ap)) sh
+      | throw (IO.userError "accepted detached alignment")
+    unless why == expected do throw (IO.userError s!"expected {expected}, got {why}")
+  for h : j in [:rows.size] do
+    let row := rows[j]
+    let i ← IO.ofExcept (row.getObjValAs? Nat "statement")
+    let some stmt := cert.stmts[i]? | throw (IO.userError "missing alignment statement")
+    reject cert (rows.eraseIdx j)
+      s!"statement {i}: branch_align without an ap change in the cost table"
+    reject cert (rows.push row) "OBL-META-SOLVE: duplicate cost key"
+    reject cert (rows.set j (row.setObjVal! "ap_change" (.num 1))) s!"unexpected alignment at {i}"
+    reject {cert with stmts := cert.stmts.set! i {stmt with align := 1}} rows
+      s!"unexpected alignment at {i}"
+
 private def backend (v : Upstream) (bytes : ByteArray) (dir work : System.FilePath)
     (p : V1.Sierra) (s : Json) (sh : String) (extra : List (String × Json)) : IO Backend := do
   let (cj, ch) ← read (dir / "program.casm.json")
   let (tj, th) ← read (work / "cert.json")
   let (m, mh) ← read (work / "meta.json")
   let (k, kh) ← read (work / "costs.json")
-  let md ← IO.ofExcept (metered v p s m k sh)
   let code ← IO.ofExcept (V1.Casm.parse cj)
   let cert ← IO.ofExcept (V1.Cert.parse tj)
+  let md ← IO.ofExcept (metered v p cert s m k sh)
+  alignmentControls v p cert s m k sh
   let hashes := Json.mkObj (extra ++ [("source", .str (Sha256.hexDigest bytes)), ("sierra", .str sh),
     ("casm", .str ch), ("certificate", .str th), ("meta", .str mh), ("costs", .str kh)])
   return ⟨code, cert, md, hashes⟩

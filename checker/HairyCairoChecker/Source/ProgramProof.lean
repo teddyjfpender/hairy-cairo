@@ -3,30 +3,24 @@ import HairyCairoSpec.Source.Contract
 import HairyCairoChecker.LirSierra
 import HairyCairoChecker.Gas.Solve
 import HairyCairoChecker.LirSierra.Format
-import HairyCairoChecker.Sha256
 
-/-! # Uniform obligations for exact-source, metered translation tests
+/-! # Uniform obligations for exact-source, metered translation checks
 
 The verifier supplies both the independent source meaning and the ABI. An
 accepted artifact must then supply a checked execution through the final RET
 for every input. No assumption about the size of the input domain is needed.
 -/
 
-namespace ProgramProof
+namespace HairyCairoChecker.Source.ProgramProof
 
 open HairyCairoSpec HairyCairoSpec.Casm HairyCairoSpec.Refine HairyCairoSpec.Source
 open HairyCairoChecker HairyCairoChecker.V1
 open Lean (Json)
 
-/-- Hash and parse the same file contents. -/
-def read (file : System.FilePath) : IO (Json × String) := do
-  let bytes ← IO.FS.readBinFile file
-  let some text := String.fromUTF8? bytes | throw (IO.userError s!"invalid UTF-8 in {file}")
-  return (← IO.ofExcept (Json.parse text), Sha256.hexDigest bytes)
-
-/-- The selected metered programs have no gas statements or AP alignments.
-Solve the exact cost file and check the metadata and release before using this assumption. -/
-def metered (version : Upstream) (p : V1.Sierra) (s m k : Json) (digest : String) :
+/-- The selected programs have no gas statements. The solver requires one
+cost entry per branch alignment and no extras. Here each change must be zero
+and the actual certificate must agree at the same statement. -/
+def metered (version : Upstream) (p : V1.Sierra) (cert : Cert) (s m k : Json) (digest : String) :
     Except String Meta := do
   certFields s "Sierra" ["version","type_declarations","libfunc_declarations","statements","funcs"]
   unless (← s.getObjValAs? Nat "version") == 1 do throw "Sierra version"
@@ -38,8 +32,11 @@ def metered (version : Upstream) (p : V1.Sierra) (s m k : Json) (digest : String
       (← m.getObjValAs? (Array Json) "gas").isEmpty do throw "metadata binding or nonempty gas"
   let table ← Gas.Costs.parse k version
   let solved ← Gas.solveMeta p table digest
-  unless solved.isEmpty && table.usages.isEmpty && table.apChanges.isEmpty do
-    throw "unexpected gas or alignment"
+  unless solved.isEmpty && table.usages.isEmpty && table.entries.isEmpty do
+    throw "unexpected gas or entry costs"
+  for (i, amount) in table.apChanges do
+    unless amount == 0 && (cert.stmts[i]?.map (·.align)) == some amount do
+      throw s!"unexpected alignment at {i}"
   return {gas := solved, usages := table.usages}
 
 /-- The native route obtains its target version from verified placed LIR.
@@ -258,4 +255,4 @@ theorem Evidence.preserves (b : Evidence d bytes p c cert md r layout) :
     obtain ⟨_, exec⟩ := b.execution i
     exact ⟨_, exec.stepsToReturn, ⟨exec.machine, rfl, exec.result⟩, exec.last⟩
 
-end ProgramProof
+end HairyCairoChecker.Source.ProgramProof

@@ -7,6 +7,7 @@ import Lean
 open HairyCairoChecker HairyCairoChecker.V1
 open Lean (Json)
 
+open HairyCairoChecker.Source
 open ProgramProof
 open FieldControls HairyCairoSpec.Source
 

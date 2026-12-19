@@ -1,5 +1,4 @@
-import FiniteTranslation
-import Lean
+import HairyCairoChecker.Source.FiniteTranslation
 
 /-! # Artifact expectations for boolean_ops and bounded_nonzero
 
@@ -7,9 +6,9 @@ Construct the VM images by following the machine arithmetic and copying
 frame slots. No memory cell is filled from the expected source result.
 -/
 
-namespace FiniteTranslation
+namespace HairyCairoChecker.Source.FiniteTranslation
 
-open HairyCairoSpec HairyCairoSpec.Casm HairyCairoSpec.Refine
+open HairyCairoSpec HairyCairoSpec.Casm HairyCairoSpec.Refine HairyCairoSpec.Source
 open HairyCairoChecker HairyCairoChecker.V1 ProgramProof
 
 private def boolId := [813480306,3301943960,3129481326,2959812592,2420049613,1538456759,1268401617,52989273]
@@ -85,13 +84,4 @@ def bounded : Template (Fin 42) where
       [x, 12, 12, x]
     | none => [14, 14, 17, 10, 7, 17]
 
--- Audit the actual instantiations, including their source and witness builders.
-run_cmd do
-  for decl in [``FiniteSource.table, ``FiniteSource.interval, ``FiniteSource.Spec.complete,
-      ``boolean, ``bounded, ``Layout.entry, ``FiniteTranslation.bind, ``bindNative, ``Bound.distinct,
-      ``Evidence.sierra, ``Evidence.lowered, ``Evidence.preserves, ``paired] do
-    for ax in ← Lean.collectAxioms decl do
-      unless [``propext, ``Classical.choice, ``Quot.sound].contains ax do
-        throwError "{decl} depends on {ax}"
-
-end FiniteTranslation
+end HairyCairoChecker.Source.FiniteTranslation

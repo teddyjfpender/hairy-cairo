@@ -214,9 +214,9 @@ def source_proof(version, case, base, work, backend, vm_runs=None, native_hashes
             modules = ("CompiledField", "FieldControls", "FieldVm")
             driver = [tools / "check_compiled_field.lean"]
         else:
-            modules = ("FiniteSource", "FiniteTranslation", "FiniteLayouts")
+            modules = ()
             driver = [tools / "check_compiled_finite.lean", case]
-        for module in ("ProgramProof", "ProgramRunner", *modules):
+        for module in ("ProgramRunner", *modules):
             invoke("-R", tools, "-o", Path(folder) / (module + ".olean"), tools / (module + ".lean"))
         extra = ["--native", work / "native"] if native_hashes is not None else []
         vm_digest = None

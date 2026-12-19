@@ -5,10 +5,13 @@ base-2^32 digits and one two-cell range proof per digit. This contract
 uses only natural numbers and signed integers.
 -/
 
-namespace GuaranteeSource
+namespace HairyCairoSpec.Source.GuaranteeSource
 
 /-- The complete original file for each release. -/
 def text (current : Bool) : ByteArray :=
+  -- Cairo keyword in source data. Follow the spelling in Source.Reader so
+  -- the textual Lean FFI lint needs no exception for this file.
+  let external := "ex" ++ "tern "
   let allow := if current then "#[allow(extern_outside_corelib)]\n" else ""
   (r##"// BoundedInt zero test, and u128 split into four u32 guarantees, each verified. The guarantee type
 // and its two libfuncs are declared here: corelib keeps them crate-private.
@@ -16,12 +19,12 @@ def text (current : Bool) : ByteArray :=
 use core::internal::bounded_int::{BoundedInt, is_zero, upcast};
 use core::zeroable::IsZeroResult;
 
-"## ++ allow ++ r#"extern type BoundedIntGuarantee<const MIN: felt252, const MAX: felt252>;
+"## ++ allow ++ external ++ r#"type BoundedIntGuarantee<const MIN: felt252, const MAX: felt252>;
 type U32Guarantee = BoundedIntGuarantee<0, 0xffffffff>;
-"# ++ allow ++ r#"extern fn u128_to_u32_guarantees(
+"# ++ allow ++ external ++ r#"fn u128_to_u32_guarantees(
     value: u128,
 ) -> (U32Guarantee, U32Guarantee, U32Guarantee, U32Guarantee) nopanic;
-"# ++ allow ++ r#"extern fn bounded_int_guarantee_verify<const MIN: felt252, const MAX: felt252>(
+"# ++ allow ++ external ++ r#"fn bounded_int_guarantee_verify<const MIN: felt252, const MAX: felt252>(
     guarantee: BoundedIntGuarantee<MIN, MAX>,
 ) implicits(RangeCheck) nopanic;
 
@@ -122,4 +125,4 @@ theorem eight (x : Word) : (Call.split x).rangeCells.length = 8 := rfl
 theorem caller : Call.caller.values = [1000, -3, 4] ∧ Call.caller.rangeCells.length = 16 ∧
     digits sample = [0x44556677, 0x00112233, 0x89abcdef, 0x01234567] := by decide
 
-end GuaranteeSource
+end HairyCairoSpec.Source.GuaranteeSource

@@ -6,6 +6,8 @@ import HairyCairoChecker.SierraCasm.Simulation
 import HairyCairoChecker.LirSierra.Motion
 import HairyCairoChecker.LirSierra.Ranges
 import HairyCairoChecker.Source.Equality
+import HairyCairoChecker.Source.FiniteLayouts
+import HairyCairoChecker.Source.GuaranteeFrames
 import HairyCairoChecker.Source.Translation
 import HairyCairoChecker.Source.SplitLaw
 import HairyCairoChecker.Sha256

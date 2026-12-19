@@ -25,7 +25,7 @@ spec/HairyCairoSpec/Sierra/Libfuncs Diagnostic Dictionary Divmod Double DoubleDi
 spec/HairyCairoSpec/Sierra/Libfuncs Felt252 FieldCast FromFelt Gas Guarantee Index Limbs Locals Mem ModInverse Narrow
 spec/HairyCairoSpec/Sierra/Libfuncs Overflow Packed Prices QuadDiv Runner Segments Signed Slice Sqrt Squash Static Storage
 spec/HairyCairoSpec/Sierra/Libfuncs Stride System Tuples Uint Words
-spec/HairyCairoSpec/Source Addition Closed Contract Equality FieldMix Policy Reader
+spec/HairyCairoSpec/Source Addition Closed Contract Equality FieldMix FiniteSource GuaranteeSource Policy Reader
 spec/HairyCairoSpec/Verify Falcon FalconAccount FalconChallenge FalconFixed FalconGraph FalconIntervals FalconInverse FalconKey
 spec/HairyCairoSpec/Verify FalconLane FalconPacking FalconPairs FalconPublic FalconRounds FalconSponge FalconTables FalconTransform
 
@@ -41,7 +41,7 @@ checker/HairyCairoChecker/Opt/Fold Check Code Eval Ledger Lift Merge Plan Second
 checker/HairyCairoChecker/Opt/Product Check Flow Transport Window
 checker/HairyCairoChecker/SierraCasm Automatic AutomaticRegistry AutomaticRun
 checker/HairyCairoChecker/SierraCasm Casm Cert Closed Executable Glue Guarantees Json Kernel Messages Shape Sierra Simulation
-checker/HairyCairoChecker/Source CompiledSplit Equality SplitLaw Translation Validator
+checker/HairyCairoChecker/Source CompiledSplit Equality FiniteLayouts FiniteTranslation GuaranteeFrames ProgramProof SplitLaw Translation Validator
 
 # Excluded from the headline size only. These modules remain in the axiom
 # review and in the unrestricted total, including embedded implementation code.

@@ -19,8 +19,8 @@ ADDITION = BASE / "Source/Addition.lean"
 MACHINE = Path("tools/CompiledAdd.lean")
 FIELD = BASE / "Source/FieldMix.lean"
 MIX = Path("tools/CompiledField.lean")
-FINITE = Path("tools/FiniteSource.lean")
-GUARANTEES = Path("tools/GuaranteeSource.lean")
+FINITE = BASE / "Source/FiniteSource.lean"
+GUARANTEES = BASE / "Source/GuaranteeSource.lean"
 READER = BASE / "Source/Reader.lean"
 POLICY = BASE / "Source/Policy.lean"
 PRICE = BASE / "Gas/Path.lean"
@@ -68,7 +68,7 @@ open HairyCairoSpec.Source.Addition
     SPLIT: "",
     LAW: "",
     GUARANTEES: """
-open GuaranteeSource
+open HairyCairoSpec.Source.GuaranteeSource
 #guard (Call.zero 0).values == [-5]
 #guard (Call.zero 5).values == [1000]
 #guard (Call.zero 10).values == [5]
@@ -79,7 +79,7 @@ open GuaranteeSource
 #guard !(String.fromUTF8! (text false)).contains "#[allow(extern_outside_corelib)]"
 """,
     FINITE: """
-open FiniteSource
+open HairyCairoSpec.Source.FiniteSource
 #guard boolean.encode (false, true) == [0, 1]
 #guard boolean.result none == [0, 1, 1, 1, 1, 0]
 #guard (bounded true).result none == [17]
