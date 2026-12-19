@@ -2,6 +2,7 @@ import HairyCairoChecker.Math.Boolean
 import HairyCairoChecker.Math.Bounded
 import HairyCairoChecker.Math.BoundedArithmetic
 import HairyCairoChecker.Math.Literal
+import HairyCairoChecker.Math.Enumeration
 import HairyCairoChecker.Math.PairConstant
 import HairyCairoChecker.Math.Store
 import HairyCairoChecker.Math.Struct
@@ -90,6 +91,18 @@ inductive Evidence (program : V1.Sierra) (decl : V1.Decl) (context : ImplCtx) : 
             HairyCairoSpec.Math.BoundedArithmetic.value s.rule.op x y) ∧
         BoundedArithmetic.Realized s.rule.op x y) :
       Evidence program decl context HairyCairoSpec.Math.BoundedArithmetic.version
+  /-- Two unboxed variants or the restricted first-arm result constructor.
+  Both selectors have witnesses whenever a match is reported. -/
+  | enumeration (s : Enumeration.Spec) (declared : Enumeration.Declared program decl context s)
+      (inhabited : ∃ x, s.argument.Valid x)
+      (both : ∀ q, s.op = .inspect q → ∀ tag, ∃ v, Enumeration.Ready s tag v)
+      (total : ∀ x, s.argument.Valid x → ∃ tag v, Enumeration.Ready s tag v ∧
+        HairyCairoSpec.Math.Enumeration.input s.op s.layout tag v = (s.inputId,x) ∧
+        Enumeration.check HairyCairoSpec.Math.Enumeration.version program decl context [(s.inputId,x)]
+          (HairyCairoSpec.Math.Enumeration.result s.op s.layout tag v) ∧
+        Enumeration.Realized context s tag v) :
+      Evidence program decl context HairyCairoSpec.Math.Enumeration.version
+
   /-- Typed whole values, including zero-sized operands. -/
   | structural (s : Structural.Spec) (declared : Structural.Declared program decl s)
       (inhabited : ∃ v, s.ty.Valid v)
@@ -194,6 +207,15 @@ private def arithmetic (p : V1.Sierra) (d : V1.Decl) (ctx : ImplCtx) :
         obtain ⟨selected, checked, _, decoded, executed⟩ := BoundedArithmetic.complete ctx hd inside
         exact ⟨selected, checked, decoded, executed⟩)⟩
 
+private def enumeration (p : V1.Sierra) (d : V1.Decl) (ctx : ImplCtx) :
+    Option {v // Evidence p d ctx v} :=
+  match h : Enumeration.resolve p d ctx with
+  | none => none
+  | some s =>
+    let hd := Enumeration.resolve_iff.mp h
+    some ⟨_, .enumeration s hd (Enumeration.inhabited s) (fun _ => Enumeration.both hd)
+      (Enumeration.complete hd)⟩
+
 private def structural (p : V1.Sierra) (d : V1.Decl) (ctx : ImplCtx) :
     Option {v // Evidence p d ctx v} :=
   match h : Structural.resolve p d ctx with
@@ -226,7 +248,7 @@ private def pairConstant (p : V1.Sierra) (d : V1.Decl) (ctx : ImplCtx) :
 rule for unknown specializations or an alias of a supported builder. -/
 def classify (p : V1.Sierra) (d : V1.Decl) (ctx : ImplCtx) :
     Option {v // Evidence p d ctx v} :=
-  product p d ctx <|> store p d ctx <|> structural p d ctx <|>
+  product p d ctx <|> store p d ctx <|> structural p d ctx <|> enumeration p d ctx <|>
     integer p d ctx <|> literal p d ctx <|> boolean p d ctx <|> bounded p d ctx <|>
     arithmetic p d ctx <|> scalarConstant p d ctx <|> pairConstant p d ctx
 

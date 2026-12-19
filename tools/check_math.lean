@@ -5,6 +5,7 @@ import HairyCairoChecker.Math.Store
 import HairyCairoChecker.Math.PairConstant
 import HairyCairoChecker.Math.Struct
 import HairyCairoChecker.Math.Structural
+import HairyCairoChecker.Math.Enumeration
 import HairyCairoChecker.Source.Guarantees
 import HairyCairoChecker.Math.Boolean
 import HairyCairoChecker.Math.Literal
@@ -589,6 +590,61 @@ private def group := Lean.Json.mkObj [
 
 end MovementRows
 
+namespace EnumerationRows
+
+open HairyCairoSpec.Math.Enumeration (Op input result)
+
+private def enumVersion := HairyCairoSpec.Math.Enumeration.version
+
+private def arg (id : Nat) : Lean.Json :=
+  Lean.Json.mkObj [("Type", Lean.Json.mkObj [("id", Lean.toJson id)])]
+
+private def fixture : V1.Sierra :=
+  let user := fun (n : Nat) => Lean.Json.mkObj [
+    ("UserType", Lean.Json.mkObj [("id", Lean.toJson [n])])]
+  let ts : List (Nat × V1.Decl) :=
+    [(7, ⟨"Struct", [user 1]⟩), (9, ⟨"Enum", [user 2, arg 7, arg 7]⟩)]
+  { types := ts, funcs := [], stmts := #[], libfuncs := [],
+    sizes := typeSizes (ts.map fun (i,d) => ⟨i, d.generic, d.args.map V1.typeArgOf⟩) }
+
+private def Populated (k : Op) : Prop :=
+  ∃ p d ctx s, s.op = k ∧ Enumeration.Declared p d ctx s
+
+private theorem populated {k : Op} (mem : k ∈ Enumeration.inventory) : Populated k := by
+  let spec : Enumeration.Spec := ⟨k,⟨9,7,7,0⟩,.mk (some 7) []⟩
+  let args := if k = .first false then [arg 9,value 0 []] else [arg 9]
+  refine ⟨fixture, ⟨Enumeration.name k,args⟩, ctx, spec, rfl, ?_⟩
+  simp only [Enumeration.inventory,List.mem_cons,List.not_mem_nil,or_false] at mem
+  rcases mem with rfl | rfl | rfl <;> decide +kernel
+
+-- The example witnesses a nonempty declaration family. The proof covers every
+-- admitted specialization at that id and all legal inputs of the actual type.
+private def Proved (row : Op) : Prop :=
+  Populated row ∧ ∀ p d ctx (s : Enumeration.Spec), Enumeration.name s.op = Enumeration.name row →
+    Enumeration.Declared p d ctx s → (∃ x, s.argument.Valid x) ∧
+    (∀ q, s.op = .inspect q → ∀ tag, ∃ v, Enumeration.Ready s tag v) ∧
+    ∀ x, s.argument.Valid x → ∃ tag v, Enumeration.Ready s tag v ∧
+      input s.op s.layout tag v = (s.inputId,x) ∧
+      Enumeration.check enumVersion p d ctx [(s.inputId,x)] (result s.op s.layout tag v) ∧
+      Enumeration.Realized ctx s tag v
+
+private def evidence : List {row // Proved row} :=
+  Enumeration.inventory.attach.map fun ⟨row,member⟩ =>
+    ⟨row,populated member,fun _ _ _ s _ hd =>
+      ⟨Enumeration.inhabited s,fun _ => Enumeration.both hd,Enumeration.complete hd⟩⟩
+
+private def names := evidence.map fun row => Enumeration.name row.val
+
+#guard enumVersion == "hc-math/enum/v1"
+#guard names == ["enum_init", "enum_match", "enum_match_v2"]
+
+private def group := Lean.Json.mkObj [
+  ("rules", Lean.toJson enumVersion),
+  ("inventory", Lean.toJson (Enumeration.inventory.map Enumeration.name)),
+  ("witnesses", Lean.toJson names)]
+
+end EnumerationRows
+
 namespace StructuralRows
 
 open HairyCairoSpec.Math.Structural (Op effect)
@@ -1069,7 +1125,7 @@ private def exportInventory : IO Unit := do
   IO.println (Lean.Json.mkObj [
     ("groups", Lean.toJson [group version, group signedVersion, group fieldVersion, constants, BooleanRows.group,
       BoundedRows.group, ArithmeticRows.group, StructuralRows.group, StoreRows.group, StructRows.group,
-      ScalarConstantRows.group]),
+      ScalarConstantRows.group, EnumerationRows.group]),
     ("single_cell", MovementRows.group),
     ("settled", BoundedRows.combined),
     ("families", Lean.toJson (V1.families.map Prod.fst)),

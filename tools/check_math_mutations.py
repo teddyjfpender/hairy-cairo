@@ -46,11 +46,34 @@ PAIR_CHECK = CHECK.with_name("PairConstant.lean")
 SCALAR = MATH.with_name("ScalarConstant.lean")
 SCALAR_BRIDGE = BRIDGE.with_name("MathScalarConstant.lean")
 SCALAR_CHECK = CHECK.with_name("ScalarConstant.lean")
+ENUM = MATH.with_name("Enumeration.lean")
+ENUM_BRIDGE = BRIDGE.with_name("MathEnumeration.lean")
+ENUM_CHECK = CHECK.with_name("Enumeration.lean")
 LOCAL = Path("spec/HairyCairoSpec/Refine/LocalWitness.lean")
 PROOFS = LOCAL.parent / "Libfuncs"
 
 # Each row names the obligation whose proof must fail, and the single edit.
 MUTATIONS = [
+    (ENUM, "run_iff", "∧ (n,raw) = input op l tag body", "∧ True"),
+    (ENUM, "result_id", "⟨1,(l.second,[]),1⟩", "⟨1,(l.first,[]),1⟩"),
+    (ENUM, "exact_result", "List.replicate pad 0 ++ body", "List.replicate (pad + 1) 0 ++ body"),
+    (ENUM, "exact_result", "1 :: List.replicate l.width 0", "0 :: List.replicate l.width 0"),
+    (ENUM, "exact_result", "⟨1,(l.second,[]),1⟩", "⟨1,(l.second,body),1⟩"),
+    (ENUM, "exact_result", "⟨0,(l.first,body),1⟩", "⟨1,(l.first,body),1⟩"),
+    (ENUM, "all_exits", "⟨0,(l.first,body),1⟩", "⟨0,(l.first,body),0⟩"),
+    (ENUM_BRIDGE, "sound", "enumMatch2Impl l.width l.width 0 target",
+     "enumMatch2Impl l.width 0 0 target"),
+    (ENUM_BRIDGE, "branches", "if i = 0 then .fallthrough", "if i = 1 then .fallthrough"),
+    (ENUM_BRIDGE, "read_body", "v[i-3]?.getD 0", "v[i-2]?.getD 0"),
+    (ENUM_BRIDGE, "advance", "(op0A := 2) (op1A := 1)", "(op0A := 1) (op1A := 1)"),
+    (ENUM_CHECK, "builder_eq", ".enumV2 false [w,0]", ".enumV2 true [w,0]"),
+    (ENUM_CHECK, "sem_eq", ".enumInit 1 w", ".enumInit 0 w"),
+    (ENUM_CHECK, "declaration", 'guard ((V1.certFields b "variant" ["Value"]).isOk)', 'guard true'),
+    (ENUM_CHECK, "match_layout", "else Structural.unrestricted p 64 4096 l.id ∧", "else True ∧"),
+    (ENUM_CHECK, "result_only", "V1.Automatic.domain p l.id = none ∧", "True ∧"),
+    (ENUM_CHECK, "found", '"enum_init", some 1 => some .second', '"enum_init", some 1 => some (.first false)'),
+    (ENUM_CHECK, "resolve_iff", "if Declared p d ctx s then return s", "if True then return s"),
+    (ENUM_CHECK, "check_iff", "if rules = version ∧", "if rules ≠ version ∧"),
     (PAIR, "bounded", "z < 2^128", "z ≤ 2^128"),
     (PAIR, "represents", "z < 2^128", "z < 2^127"),
     (PAIR, "nonzero", "lo ≠ 0 ∨ hi ≠ 0)", "lo ≠ 0 ∨ hi ≠ 1)"),
@@ -345,13 +368,13 @@ def main():
     files = {path: (ROOT / path).read_text() for path in dict.fromkeys(m[0] for m in MUTATIONS)}
     # Lean parses the imports. The empty module has only the default prelude.
     prelude = dependencies("")
-    for path in (MATH, SIGNED, FIELD, BOOLEAN, BOUNDED, ARITH, MOVEMENT, STORE, STRUCT, STRUCTURAL, SCALAR, PAIR):
+    for path in (MATH, SIGNED, FIELD, BOOLEAN, BOUNDED, ARITH, MOVEMENT, STORE, STRUCT, STRUCTURAL, SCALAR, PAIR, ENUM):
         if not prelude or dependencies(files[path]) != prelude:
             raise ValueError(f"{path} gained a dependency, review its independence")
     for source, bridge in ((SIGNED, SIGNED_BRIDGE), (FIELD, FIELD_BRIDGE), (BOOLEAN, BOOLEAN_BRIDGE),
                            (BOUNDED, BOUNDED_BRIDGE), (ARITH, ARITH_BRIDGE), (MOVEMENT, MOVEMENT_CHECK),
                            (STORE, STORE_BRIDGE), (STRUCT, STRUCT_BRIDGE), (STRUCTURAL, STRUCTURAL_BRIDGE),
-                           (SCALAR, SCALAR_BRIDGE), (PAIR, PAIR_BRIDGE)):
+                           (SCALAR, SCALAR_BRIDGE), (PAIR, PAIR_BRIDGE), (ENUM, ENUM_BRIDGE)):
         files[source] = include_bridge(files[source], files[bridge], "Math." + source.stem)
     if dependencies("import HairyCairoSpec.Sierra.Libfuncs.Uint\n" + files[MATH]) == prelude:
         raise ValueError("dependency check missed an injected primitive relation")

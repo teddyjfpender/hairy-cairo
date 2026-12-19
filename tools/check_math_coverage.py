@@ -20,7 +20,13 @@ RULES = {"hc-math/uint/v1": ("u", 44), "hc-math/sint/v1": ("i", 34),
          "hc-math/bool/v1": ("bool_", 5), "hc-math/bounded/v1": ("bounded_int_", 3),
          "hc-math/bounded-arithmetic/v2": ("bounded_int_", 3),
          "hc-math/structural/v1": ("", 3), "hc-math/store/v1": ("store_temp", 1),
-         "hc-math/struct/v1": ("struct_", 3), "hc-math/const-immediate/v2": ("const_as_immediate", 1)}
+         "hc-math/struct/v1": ("struct_", 3), "hc-math/const-immediate/v2": ("const_as_immediate", 1),
+         "hc-math/enum/v1": ("enum_", 3)}
+ENUMS = {
+    "enum_init": "Both variants for ordinary two-way enums with a unit alternative, plus checked success constructors",
+    "enum_match": "Both branches of unboxed two-way enum matches with a unit alternative",
+    "enum_match_v2": "Both branches of unboxed two-way v2 matches with a unit alternative",
+}
 STRUCTS = {
     "struct_construct": "Ordinary flat member domains, exact ordered IDs and cell widths",
     "struct_deconstruct": "Ordinary flat member domains, exact ordered IDs and cell widths",
@@ -89,6 +95,8 @@ def report(catalog, lean):
             raise ValueError("Const evidence attributed to the wrong family")
         if rules == "hc-math/structural/v1" and rows != MOVES - {"store_temp"}:
             raise ValueError("movement specialization inventory changed")
+        if rules == "hc-math/enum/v1" and rows != set(ENUMS):
+            raise ValueError("enum specialization inventory changed")
         if rules == "hc-math/struct/v1" and rows != set(STRUCTS):
             raise ValueError("struct specialization inventory changed")
         if rules == "hc-math/store/v1" and rows != {"store_temp"}:
@@ -137,6 +145,7 @@ def report(catalog, lean):
         "bounded_arithmetic_machine_operands": MACHINES,
         "single_cell_witnesses": cell,
         "structural_specializations": "Typed whole values, linear members allowed only for rename",
+        "enum_specializations": ENUMS,
         "struct_specializations": STRUCTS,
         "store_specialization": "store_temp<T> for the ordinary automatic domain with checked layout and permissions",
         "deferred_compositions_outside_standalone_count": [lean["settled"]],
@@ -176,13 +185,22 @@ def negative_controls(catalog, lean, snapshot):
                  "scalar_wrong_family", "scalar_duplicate", "scalar_version",
                  "pair_missing", "pair_duplicate", "pair_extra", "pair_alias", "pair_wrong_family",
                  "pair_version", "pair_stale", "pair_double_count",
+                 "enum_alias", "enum_lost", "enum_stale",
                  "struct_alias", "struct_lost", "struct_stale",
                  "store_alias", "store_lost", "store_stale",
                  "bounded_stale", "deferred_claim", "fewer_verifiers", "wrong_verifier", "wrong_producer"):
         altered = deepcopy(lean)
         index = deepcopy(catalog)
-        unsigned, signed, field, literal, boolean, bounded, arithmetic, movement, store, struct, scalar = altered["groups"]
-        if kind == "scalar_version":
+        (unsigned, signed, field, literal, boolean, bounded, arithmetic,
+         movement, store, struct, scalar, enum) = altered["groups"]
+        if kind == "enum_lost":
+            enum["witnesses"].remove("enum_match_v2")
+        elif kind == "enum_alias":
+            for key in ("inventory", "witnesses"):
+                enum[key][enum[key].index("enum_match")] = "enum_snapshot_match"
+        elif kind == "enum_stale":
+            enum["rules"] = "hc-math/enum/v0"
+        elif kind == "scalar_version":
             scalar["scalar_rules"] = "hc-math/scalar-constant/v0"
         elif kind == "pair_missing":
             scalar["pair_types"].pop()
