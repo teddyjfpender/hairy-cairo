@@ -56,18 +56,21 @@ def Allowed (s : Signature) (start : Nat) (o : Answer) : Prop :=
 /-- Both safety and equality of the complete relation at all heap contexts. -/
 structure Exact (P : Nat → Option PStmt) (i : Nat) (V : Env Value)
     (render : Felt → List Value) : Prop where
-  /-- No ill-typed path. -/
-  safe : ∀ H, ¬ IllTyped P H i V
+  /-- Every permitted choice terminates at every heap context. -/
+  allPaths : ∀ H, AllPaths P H i V
   /-- Every raw return arises, and every address choice is realizable. -/
   exact : ∀ H vs, Returns P H i V vs ↔ ∃ ptr, vs = render ptr
 
 variable {P : Nat → Option PStmt} {i : Nat} {V : Env Value} {s : Signature}
   {render : Felt → List Value} {args xs ps : List Nat} {vals : List Value}
 
+theorem Exact.safe (h : Exact P i V render) (H : RunContext) : ¬ IllTyped P H i V :=
+  (h.allPaths H).safe
+
 /-- Reuse the proved panic helper without altering its family. -/
 theorem Exact.ofFamily {o : Outcome} (all : ∀ H, Family P H i V o) :
     Exact P i V (fun ptr => o.render ptr) :=
-  ⟨fun H => (all H).safe,fun H => (all H).exact⟩
+  ⟨fun H => (all H).allPaths,fun H => (all H).exact⟩
 
 theorem Exact.invoke {sem : ExecSem} {brs : List (Nat × List Nat)} {b t : Nat} {ys : List Value}
     (hp : P i = some (.invoke sem args brs)) (hv : V.get args = some vals)
@@ -75,20 +78,9 @@ theorem Exact.invoke {sem : ExecSem} {brs : List (Nat × List Nat)} {b t : Nat} 
     (br : brs[b]? = some (t,xs)) (len : ys.length = xs.length)
     (next : Exact P t ((V.drop args).setAll xs ys) render) : Exact P i V render := by
   constructor
-  · intro H bad
+  · intro H
     obtain ⟨pre,det,rel⟩ := step H
-    cases bad with
-    | here code got fail =>
-      cases Option.some.inj (code.symm.trans hp)
-      cases Option.some.inj (got.symm.trans hv)
-      exact fail pre
-    | invoke code got _ other branch _ bad =>
-      cases Option.some.inj (code.symm.trans hp)
-      cases Option.some.inj (got.symm.trans hv)
-      obtain ⟨rfl,rfl⟩ := det _ _ _ _ _ pre rel other
-      cases Option.some.inj (branch.symm.trans br)
-      exact next.safe H bad
-    | _ => simp [hp] at *
+    exact .deterministic hp hv pre det rel br len (next.allPaths H)
   · intro H vs
     obtain ⟨pre,det,rel⟩ := step H
     rw [← next.exact H]
@@ -112,18 +104,14 @@ theorem Exact.call {entry : Nat} {returned : Felt → List Value}
     (resume : ∀ H p, Total P H (i+1) ((V.drop args).setAll xs (returned p)) (render p)) :
     Exact P i V render := by
   constructor
-  · intro H bad
-    cases bad with
-    | callIn step get bad =>
-      cases Option.some.inj (step.symm.trans hp)
-      cases Option.some.inj (get.symm.trans hv)
-      exact callee.safe H bad
-    | callRet step get r _ bad =>
-      cases Option.some.inj (step.symm.trans hp)
-      cases Option.some.inj (get.symm.trans hv)
+  · intro H
+    refine .call hp hv (callee.allPaths H) ?_ ?_
+    · intro _ r
       obtain ⟨p,rfl⟩ := (callee.exact H _).mp r
-      exact (resume H p).safe bad
-    | _ => simp [hp] at *
+      exact len p
+    · intro _ r
+      obtain ⟨p,rfl⟩ := (callee.exact H _).mp r
+      exact (resume H p).allPaths
   · intro H vs
     constructor
     · intro done

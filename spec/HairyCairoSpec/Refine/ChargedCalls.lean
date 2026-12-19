@@ -147,18 +147,14 @@ theorem continueSuccess {entry : Nat} {ps : List Nat} {vals vs : List Value}
     (len : vs.length = xs.length)
     (next : Exact P (i+1) ((V.drop args).setAll xs vs) out) : Exact P i V out := by
   constructor
-  · intro H bad
-    cases bad with
-    | callIn step get bad =>
-      cases Option.some.inj (step.symm.trans hp)
-      cases Option.some.inj (get.symm.trans hv)
-      exact callee.safe H bad
-    | callRet step get done _ bad =>
-      cases Option.some.inj (step.symm.trans hp)
-      cases Option.some.inj (get.symm.trans hv)
-      obtain ⟨_,rfl⟩ := (callee.exact H _).mp done
-      exact next.safe H bad
-    | _ => simp [hp] at *
+  · intro H
+    refine .call hp hv (callee.allPaths H) ?_ ?_
+    · intro _ r
+      obtain ⟨_,rfl⟩ := (callee.exact H _).mp r
+      exact len
+    · intro _ r
+      obtain ⟨_,rfl⟩ := (callee.exact H _).mp r
+      exact next.allPaths H
   · intro H ys
     rw [← next.exact H]
     constructor

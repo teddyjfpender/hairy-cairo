@@ -1,0 +1,122 @@
+diff --git a/checker/HairyCairoChecker/Math/Coverage.lean b/checker/HairyCairoChecker/Math/Coverage.lean
+index 3e1c725..6bbd65d 100644
+--- a/checker/HairyCairoChecker/Math/Coverage.lean
++++ b/checker/HairyCairoChecker/Math/Coverage.lean
+@@ -20,7 +20,7 @@ import HairyCairoChecker.Math.StoreResult
+ import HairyCairoChecker.Math.StoreCursor
+ import HairyCairoChecker.Math.Struct
+ import HairyCairoChecker.Math.Structural
+-import HairyCairoChecker.Math.Composite
++import HairyCairoChecker.Math.Inspect
+ 
+ /-! # Mathematical coverage of concrete Sierra invocations
+ 
+@@ -196,6 +196,10 @@ inductive Evidence (program : V1.Sierra) (decl : V1.Decl) (context : ImplCtx) :
+   | packet {site : Option Site} (b : LocalStore.Bound program site) (g : Composite.Graph program)
+       (q : Composite.Instance) (h : Composite.Evidence (Composite.scope g b) decl context q) :
+       Evidence program decl context (Composite.version q.rule)
++  /-- All unboxed arms, actual signed placements and constructive local traces. -/
++  | inspect {site : Option Site} (b : LocalStore.Bound program site) (g : Composite.Graph program)
++      (q : Inspect.Instance) (h : Inspect.Evidence (Composite.scope g b) decl context q) :
++      Evidence program decl context (Inspect.version decl)
+   /-- A scalar type-level Const and its exact one-cell payload. -/
+   | scalarConstant (s : ScalarConstant.Signature) (selected : ScalarConstant.Declared program decl s)
+       (dispatch : program.implFor decl context = some (.const s.raw))
+@@ -425,6 +429,13 @@ private def packet (p : V1.Sierra) (d : V1.Decl) (ctx : ImplCtx)
+   let q ← Composite.resolve p d ctx b g
+   return ⟨_, .packet b g q.val (Composite.complete q.property)⟩
+ 
++private def inspect (p : V1.Sierra) (d : V1.Decl) (ctx : ImplCtx)
++    {site : Option Site} (receipt : Option (LocalStore.Bound p site)) (g : Composite.Graph p) :
++    Option {v // Evidence p d ctx v} := do
++  let b ← receipt
++  let q ← Inspect.resolve p d ctx b g
++  return ⟨_, .inspect b g q.val (Inspect.complete q.property)⟩
++
+ private def independent (p : V1.Sierra) (d : V1.Decl) (ctx : ImplCtx) :
+     Option {v // Evidence p d ctx v} :=
+   if h : Align.Admitted d ctx then some ⟨_, .align (Align.complete p h)⟩ else
+@@ -450,7 +461,8 @@ def classify (p : V1.Sierra) (d : V1.Decl) (ctx : ImplCtx)
+   if d.generic = "get_available_gas" ∨ d.generic = "get_unspent_gas" then gasRead p d ctx funded else
+   if d.generic = "downcast" then narrowing p d ctx receipt else
+   if (Address.family d.generic).isSome then address p d ctx receipt else
+-  independent p d ctx <|> packet p d ctx receipt g
++  independent p d ctx <|>
++    (if Inspect.families.contains d.generic then inspect p d ctx receipt g else packet p d ctx receipt g)
+ 
+ /-- Keep the original position and libfunc ID, including unsupported invocations. -/
+ inductive Row where
+@@ -479,7 +491,7 @@ private def atIndex (p : V1.Sierra) (c : V1.Casm) (t : Cert) (m : Meta)
+ 
+ /-- Report every statement, including untaken branches. Without a
+ complete kernel receipt local stores, cursor stores, gas reads, refunds
+-and the expanded packet proofs are ineligible.
++and the expanded packet and match proofs are ineligible.
+ Gas reads and refunds also require a solver receipt. -/
+ def rows (p : V1.Sierra) (c : V1.Casm) (t : Cert) (m : Meta)
+     (receipt : Option (LocalStore.Checked p c t m) := none)
+@@ -814,14 +826,15 @@ theorem packet_at {lf : Nat} {args : List Nat} {brs : List SBranch} {rules : Str
+       ¬ (d.generic = "alloc_local" ∨ d.generic = "finalize_locals") ∧
+       d.generic ≠ "store_local" ∧ d.generic ≠ "redeposit_gas" ∧
+       ¬ (d.generic = "get_available_gas" ∨ d.generic = "get_unspent_gas") ∧
+-      d.generic ≠ "downcast" ∧ (Address.family d.generic).isSome = false := by
++      d.generic ≠ "downcast" ∧ (Address.family d.generic).isSome = false ∧
++      Inspect.families.contains d.generic = false := by
+     generalize d.generic = n at name ⊢
+     simp only [Composite.families,List.mem_cons,List.not_mem_nil,or_false] at name
+     rcases name with rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl <;> decide
+-  obtain ⟨notJump,notTracking,notFrame,notLocal,notRefund,notRead,notDowncast,notAddress⟩ := route
++  obtain ⟨notJump,notTracking,notFrame,notLocal,notRefund,notRead,notDowncast,notAddress,notMatch⟩ := route
+   rw [row_at hi] at h ordinary
+   simp only [atIndex,inv,decl,Option.some.injEq,Row.invoked.injEq,true_and,classify,
+-    notJump,notTracking,notFrame,notLocal,notRefund,notCursor,notRead,notDowncast,notAddress,
++    notJump,notTracking,notFrame,notLocal,notRefund,notCursor,notRead,notDowncast,notAddress,notMatch,
+     ↓reduceIte] at h ordinary
+   cases baseline : independent p d (implCtx m c t i) with
+   | some v => simp [baseline] at ordinary
+@@ -836,6 +849,45 @@ theorem packet_at {lf : Nat} {args : List Nat} {brs : List SBranch} {rules : Str
+       cases eq
+       exact ⟨checked,rfl,q.val,rfl,Composite.complete q.property,q.property.2.2.1.2.2.2.2.1⟩
+ 
++/-- Recover the proof for every arm at the reported position when no existing
++ordinary declaration rule applies. -/
++theorem inspect_at {lf : Nat} {args : List Nat} {brs : List SBranch} {rules : String}
++    (inv : p.stmts[i]? = some (.invoke lf args brs)) (decl : p.libfuncs.lookup lf = some d)
++    (name : d.generic ∈ Inspect.families) (notCursor : StoreCursor.applies p d = false)
++    (ordinary : (rows p c t m)[i]? = some (.invoked lf d.generic none))
++    (h : (rows p c t m receipt pricing)[i]? = some (.invoked lf d.generic (some rules))) :
++    ∃ checked : LocalStore.Checked p c t m, receipt = some checked ∧
++    let u : Composite.Scope p := ⟨Composite.graph p,⟨c,t,i,args,brs⟩,m,checked.val⟩
++    ∃ q, rules = Inspect.version d ∧ Inspect.Evidence u d (implCtx m c t i) q ∧
++      compAt p c t m checked.val.envs i = some q.code := by
++  have hi := Array.getElem?_eq_some_iff.mp inv |>.choose
++  have route : d.generic ≠ "jump" ∧ Tracking.ofName d.generic = none ∧
++      ¬ (d.generic = "alloc_local" ∨ d.generic = "finalize_locals") ∧
++      d.generic ≠ "store_local" ∧ d.generic ≠ "redeposit_gas" ∧
++      ¬ (d.generic = "get_available_gas" ∨ d.generic = "get_unspent_gas") ∧
++      d.generic ≠ "downcast" ∧ (Address.family d.generic).isSome = false ∧
++      Inspect.families.contains d.generic = true := by
++    generalize d.generic = n at name ⊢
++    simp only [Inspect.families,List.mem_cons,List.not_mem_nil,or_false] at name
++    rcases name with rfl | rfl | rfl <;> decide
++  obtain ⟨notJump,notTracking,notFrame,notLocal,notRefund,notRead,notDowncast,notAddress,isMatch⟩ := route
++  rw [row_at hi] at h ordinary
++  simp only [atIndex,inv,decl,Option.some.injEq,Row.invoked.injEq,true_and,classify,
++    notJump,notTracking,notFrame,notLocal,notRefund,notCursor,notRead,notDowncast,notAddress,isMatch,
++    ↓reduceIte] at h ordinary
++  cases baseline : independent p d (implCtx m c t i) with
++  | some v => simp [baseline] at ordinary
++  | none =>
++    simp only [baseline,inspect] at h
++    cases receipt with
++    | none => contradiction
++    | some checked =>
++      simp only [Option.map_some,Option.bind_eq_bind,Option.bind_some] at h
++      obtain ⟨v,hv,rfl⟩ := Option.map_eq_some_iff.mp h
++      obtain ⟨q,_,eq⟩ := Option.bind_eq_some_iff.mp hv
++      cases eq
++      exact ⟨checked,rfl,q.val,rfl,Inspect.complete q.property,Inspect.compiled q.property⟩
++
+ /-- A missing instance cannot be hidden by treating an invocation as a return. -/
+ theorem returned {lf args brs} (inv : p.stmts[i]? = some (.invoke lf args brs)) :
+     (rows p c t m receipt pricing)[i]? ≠ some .returned := by

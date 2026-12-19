@@ -57,7 +57,8 @@ private def routes {P : Nat → Option PStmt} (go : Nat → Visit P) (i : Nat) (
   | _, _ => reject i "incorrect branch count"
 
 /-- Semantic parameter domains in declaration order. -/
-def inputDomains (p : Sierra) (f : SFunc) := (f.params.map (·.2)).mapM (domain p)
+def inputDomains (p : Sierra) (f : SFunc) :=
+  (f.params.map (·.2)).mapM fun n => domain p n <|> (orderedRange p n).map (.orderedRange n ·)
 
 /-- Semantic result domains in declaration order. -/
 def outputDomains (p : Sierra) (f : SFunc) := f.rets.mapM (resultDomain p)

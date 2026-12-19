@@ -1,9 +1,13 @@
+import HairyCairoChecker.Math.Inspect
+import HairyCairoChecker.Source.SignedPair
 /-
 HairyCairoChecker: validates certificates against HairyCairoSpec.
 -/
 import HairyCairoChecker.SierraCasm
 import HairyCairoChecker.TokenMachine
 import HairyCairoChecker.TokenDecimals
+import HairyCairoChecker.SierraCasm.Progress
+import HairyCairoChecker.SierraCasm.ChargedRange
 import HairyCairoChecker.SierraCasm.ChargedNetworkRun
 import HairyCairoChecker.SierraCasm.ChargedNetwork
 import HairyCairoChecker.SierraCasm.Funded

@@ -1,0 +1,478 @@
+diff --git a/checker/HairyCairoChecker/SierraCasm/ChargedRun.lean b/checker/HairyCairoChecker/SierraCasm/ChargedRun.lean
+index 7d839a4..1a90520 100644
+--- a/checker/HairyCairoChecker/SierraCasm/ChargedRun.lean
++++ b/checker/HairyCairoChecker/SierraCasm/ChargedRun.lean
+@@ -18,6 +18,7 @@ open EntryRuns (Claim)
+ /-- Keep the panic address and word separate from the two resource groups. -/
+ def Result.outcome : Result → Outcome
+   | .user answer => answer.result
++  | .auxiliary answer => answer
+   | .payload => .payload
+ 
+ variable {p : Sierra} {c : Casm} {cert : Cert} {md : Meta} {rates : Pricing p md}
+diff --git a/checker/HairyCairoChecker/SierraCasm/Charged.lean b/checker/HairyCairoChecker/SierraCasm/Charged.lean
+index 67c4897..3bc172f 100644
+--- a/checker/HairyCairoChecker/SierraCasm/Charged.lean
++++ b/checker/HairyCairoChecker/SierraCasm/Charged.lean
+@@ -18,6 +18,8 @@ open Math.Charged
+ inductive Result where
+   /-- The outer or loop function. -/
+   | user (answer : Answer)
++  /-- An independently checked helper with no live gas argument or result. -/
++  | auxiliary (answer : Outcome)
+   /-- A terminal panic payload. -/
+   | payload
+   deriving DecidableEq
+@@ -25,12 +27,15 @@ inductive Result where
+ /-- Only the location of a panic array is left free. -/
+ def Result.render : Result → Felt → List Sierra.Value
+   | .user o => o.render
++  | .auxiliary o => o.render
+   | .payload => Outcome.payload.render
+ 
+ /-- A declared result type. -/
+ inductive Goal where
+   /-- The checked signature includes the actual panic type and headroom. -/
+   | user (s : Signature)
++  /-- A plain range-checked helper with no gas token. -/
++  | auxiliary (post : Post)
+   /-- Helper returning the nominal panic tuple. -/
+   | payload
+   deriving DecidableEq
+@@ -38,11 +43,20 @@ inductive Goal where
+ /-- No gas parameter is present on helpers. -/
+ def Goal.room : Goal → Nat
+   | .user s => s.room
+-  | .payload => 0
++  | .auxiliary _ | .payload => 0
++
++/-- Only charged users reserve the second argument for an external counter.
++A terminal helper never has a second argument. For an auxiliary, the second
++argument is data and never enters the arithmetic guard. -/
++def Goal.externalCounter (g : Goal) (args : List Sierra.Value) : Nat :=
++  match g with
++  | .auxiliary _ => 0
++  | _ => counter args
+ 
+ /-- Exact outputs with the verified upper bound on a net refund. -/
+ def Goal.valid (start : Nat) : Goal → Result → Prop
+   | .user s, .user o => Allowed s start o
++  | .auxiliary post, .auxiliary o => post.Admit o
+   | .payload, .payload => True
+   | _, _ => False
+ 
+@@ -52,6 +66,19 @@ def post (p : Sierra) (md : Meta) (f : SFunc) : Option Goal := do
+   if f.rets == [l.error] then return .payload
+   return .user (← signature p l f)
+ 
++/-- The original policy has no auxiliary family, so its external guard
++retains the original meaning on every previously admitted entry. -/
++theorem post_counter {p : Sierra} {md : Meta} {f : SFunc} {g : Goal}
++    (h : post p md f = some g) (args : List Sierra.Value) : g.externalCounter args = counter args := by
++  unfold post at h
++  simp only [Option.bind_eq_bind,Option.bind_eq_some_iff,Option.pure_def] at h
++  obtain ⟨l,_,h⟩ := h
++  split at h
++  · cases h; rfl
++  · simp only [Option.bind_eq_some_iff,Option.some.injEq] at h
++    obtain ⟨_,_,rfl⟩ := h
++    rfl
++
+ /-- Ordinary semantic typing plus an explicit external counter condition. -/
+ def Admissible (p : Sierra) (md : Meta) (f : SFunc) (args : List Sierra.Value) : Prop :=
+   Automatic.Admissible p f args ∧ ∃ goal, post p md f = some goal ∧ Admits goal.room (counter args)
+@@ -205,6 +232,8 @@ theorem unambiguous {goal : Goal} {start : Nat} {a b : Result} {x y : Felt}
+     (left : goal.valid start a) (right : goal.valid start b)
+     (eq : a.render x = b.render y) : a = b := by
+   cases goal <;> cases a <;> cases b <;> first | contradiction | rfl | skip
++  case auxiliary.auxiliary.auxiliary =>
++    exact congrArg Result.auxiliary (AutomaticOutcome.unambiguous left right eq)
+   rename_i s a b
+   obtain ⟨r,g,v⟩ := a
+   obtain ⟨q,t,u⟩ := b
+diff --git a/checker/HairyCairoChecker/SierraCasm/ChargedNetwork.lean b/checker/HairyCairoChecker/SierraCasm/ChargedNetwork.lean
+index 7476c36..b4d0182 100644
+--- a/checker/HairyCairoChecker/SierraCasm/ChargedNetwork.lean
++++ b/checker/HairyCairoChecker/SierraCasm/ChargedNetwork.lean
+@@ -24,7 +24,8 @@ def post (rates : Pricing p md) (f : SFunc) : Option Goal := do
+ 
+ /-- Ordinary semantic typing and explicit payment of the solved reserve. -/
+ def Admissible (rates : Pricing p md) (f : SFunc) (args : List Sierra.Value) : Prop :=
+-  Automatic.Admissible p f args ∧ Admits (reserve rates f).toNat (counter args)
++  Automatic.Admissible p f args ∧ ∃ g, post rates f = some g ∧
++    Admits (reserve rates f).toNat (g.externalCounter args)
+ 
+ private structure Analysis (rates : Pricing p md) (f : SFunc) where
+   ins : List Ty
+@@ -33,9 +34,9 @@ private structure Analysis (rates : Pricing p md) (f : SFunc) where
+   rets : post rates f = some goal
+   sizes : p.sizesOf (f.params.map Prod.snd) = .ok (ins.map (·.cells.length))
+   fund : (goal.room : Int) ≤ reserve rates f ∧ reserve rates f < 2^64
+-  inhabited : ∃ vs, Typed ins vs ∧ Admits (reserve rates f).toNat (counter vs)
++  inhabited : ∃ vs, Typed ins vs ∧ Admits (reserve rates f).toNat (goal.externalCounter vs)
+   run : List Sierra.Value → Result
+-  valid : ∀ {vs}, Typed ins vs → Admits (reserve rates f).toNat (counter vs) →
++  valid : ∀ {vs}, Typed ins vs → Admits (reserve rates f).toNat (goal.externalCounter vs) →
+     goal.valid (counter vs) (run vs) ∧
+       Exact (strictMeaning p md) f.entry (Refine.Env.ofList (f.params.map Prod.fst) vs) (run vs).render
+ 
+@@ -117,7 +118,7 @@ def check (p : Sierra) (c : Casm) (cert : Cert) (md : Meta) (rates : Pricing p m
+ def evaluate (rates : Pricing p md) (f : SFunc) (vs : List Sierra.Value) : Except String Result :=
+   match analyse rates f with
+   | .ok a =>
+-    if Typed a.ins vs ∧ Admits (reserve rates f).toNat (counter vs) then .ok (a.run vs)
++    if Typed a.ins vs ∧ Admits (reserve rates f).toNat (a.goal.externalCounter vs) then .ok (a.run vs)
+     else reject f "incorrect argument type or missing refund headroom"
+   | .error e => .error e
+ 
+@@ -140,7 +141,7 @@ theorem nonvacuous (h : check p c cert md rates = .ok r) :
+   refine ⟨(accepted h).nonempty, fun f hf => ?_⟩
+   obtain ⟨a,_⟩ := (accepted h).entries f hf
+   obtain ⟨vs,ok,space⟩ := a.inhabited
+-  exact ⟨vs,⟨a.ins,a.params,ok⟩,space⟩
++  exact ⟨vs,⟨a.ins,a.params,ok⟩,a.goal,a.rets,space⟩
+ 
+ /-- The full solved entry reserve always covers the required net refund. -/
+ theorem reserve_bound (h : check p c cert md rates = .ok r) (hf : f ∈ p.funcs) :
+@@ -160,7 +161,7 @@ theorem evaluate_sound (h : evaluate rates f args = .ok o) :
+     · rename_i ok
+       cases h
+       obtain ⟨good,exactness⟩ := a.valid ok.1 ok.2
+-      exact ⟨⟨⟨_,a.params,ok.1⟩,ok.2⟩,⟨_,a.rets,good⟩,exactness⟩
++      exact ⟨⟨⟨_,a.params,ok.1⟩,_,a.rets,ok.2⟩,⟨_,a.rets,good⟩,exactness⟩
+     · cases h
+   · cases h
+ 
+@@ -176,7 +177,8 @@ theorem progress (h : check p c cert md rates = .ok r) (hf : f ∈ p.funcs)
+       ∀ H other y, goal.valid (counter args) other → Returns P H f.entry V (other.render y) →
+         other = o := by
+   obtain ⟨a,ok⟩ := (accepted h).entries f hf
+-  obtain ⟨⟨ins,hi,typed⟩,space⟩ := ha
++  obtain ⟨⟨ins,hi,typed⟩,g,hg,space⟩ := ha
++  cases Option.some.inj (hg.symm.trans a.rets)
+   rw [a.params] at hi
+   cases hi
+   obtain ⟨good,exactness⟩ := a.valid typed space
+diff --git a/checker/HairyCairoChecker/SierraCasm/AutomaticOutcome.lean b/checker/HairyCairoChecker/SierraCasm/AutomaticOutcome.lean
+index 96b1eb9..54519e3 100644
+--- a/checker/HairyCairoChecker/SierraCasm/AutomaticOutcome.lean
++++ b/checker/HairyCairoChecker/SierraCasm/AutomaticOutcome.lean
+@@ -231,7 +231,9 @@ private def pairProduct (p : Sierra) (results : List (Nat × Ty)) :
+   guard (data == .mk (some product) [.word 128,.word 128,.bit])
+   return ([pair,pair],product,data)
+ 
+-private structure Layout where
++/-- Signature policy shared with acyclic, unmetered callees of a
++funded graph. The graph supplies its own exact nominal result tuples. -/
++structure Auxiliary where
+   results : List (Nat × Ty)
+   tuple : Nat
+   marker : Nat
+@@ -241,6 +243,8 @@ private structure Layout where
+   ordinary : Option (List Nat × Nat × Ty)
+   arguments : List (Nat × List Nat)
+   cleanup : List (Nat × Ty)
++
++private structure Layout extends Auxiliary where
+   shared : Option Nat
+ 
+ private def layout (p : Sierra) : Option Layout := do
+@@ -301,7 +305,7 @@ private def layout (p : Sierra) : Option Layout := do
+       | none => (resultTag p n).isSome
+       | some policy => policy.params.contains n)
+   let ordinary := nested.bind (·.ordinary) <|> pairProduct p results
+-  return ⟨results,tuple,marker,field,rc,helper.entry,ordinary,arguments,(nested.map (·.cleanup)).getD [],shared⟩
++  return ⟨⟨results,tuple,marker,field,rc,helper.entry,ordinary,arguments,(nested.map (·.cleanup)).getD []⟩,shared⟩
+ 
+ private def signature (l : Layout) (f : SFunc) : Option Post := do
+   let ins := f.params.map Prod.snd
+@@ -559,7 +563,10 @@ private def branches {P : Nat → Option PStmt} (go : Work P → Visit P) (i : N
+     else reject i "branch result count"
+   | _, _ => reject i "branch count"
+ 
+-private def expand (p : Sierra) (md : Meta) (l : Layout)
++/-- A local policy may add a proved rule on a non-deferred operation. -/
++abbrev Rules := Decl → (op : Impl) → Option (Rule op.sem)
++
++private def expand (p : Sierra) (md : Meta) (l : Layout) (rules : Rules)
+     (go : Work (strictMeaning p md) → Visit (strictMeaning p md))
+     (budget : Work (strictMeaning p md)) : Visit (strictMeaning p md) := fun i T goal => do
+   match hs : p.stmts[i]? with
+@@ -584,12 +591,19 @@ private def expand (p : Sierra) (md : Meta) (l : Layout)
+         let body ← helper p md l i T
+         return (h.2.symm ▸ body, budget.spend)
+       let some d := p.libfuncs.lookup lf | reject i "missing declaration"
+-      Automatic.applyRule d src fun rule step => do
++      let advance {sem : ExecSem} (rule : Rule sem)
++          (step : strictMeaning p md i = some (.invoke sem actual (branchTargets i targets))) :
++          Except String (TypedFlow.Flow (strictMeaning p md) i T goal × Work (strictMeaning p md)) := do
+         if ht : T.get actual = some rule.inputs then
+           let (tail,rest) ← branches go i
+             (T.drop actual) goal budget (branchTargets i targets) rule.outputs
+           return (.invoke step rule ht tail,rest)
+         else reject i s!"incorrect inputs for {d.generic}"
++      if let some rule := rules d op then
++        if h : deferredAt p md i = none ∧ op ≠ .inverse then
++          return ← advance rule (Automatic.ordinary src h.1 h.2)
++        else reject i "deferred or unchecked auxiliary operation"
++      Automatic.applyRule d src advance
+     | none =>
+       match call : directCallAt p md i with
+       | none => reject i "unresolved invocation"
+@@ -617,7 +631,7 @@ private def expand (p : Sierra) (md : Meta) (l : Layout)
+ -- Charge a shared suffix as one leaf, while retaining its full path depth.
+ -- Only finished subtrees can be reused. A back edge to an unfinished entry
+ -- must still be analysed and consumes the depth allowance.
+-private def visit (p : Sierra) (md : Meta) (l : Layout) :
++private def visit (p : Sierra) (md : Meta) (l : Layout) (rules : Rules) :
+     Nat → Work (strictMeaning p md) → Visit (strictMeaning p md)
+   | 0, _, i, _, _ => reject i "path depth exhausted"
+   | depth + 1, budget, i, T, goal => do
+@@ -629,12 +643,29 @@ private def visit (p : Sierra) (md : Meta) (l : Layout) :
+           rw [← h.1, ← h.2.1, ← h.2.2]
+           exact done.flow
+         return (checked, { budget.spend with remaining := min budget.remaining (depth+1-done.height) })
+-    let (tree,w) ← expand p md l (visit p md l depth) { budget with remaining := depth } i T goal
++    let (tree,w) ← expand p md l rules (visit p md l rules depth) { budget with remaining := depth } i T goal
+     let done := Subtree.mk i T goal (depth+1-w.remaining) tree
+     return (tree, { w with
+       remaining := min budget.remaining w.remaining
+       cache := w.cache.setIfInBounds i (some done) })
+ 
++/-- Check an auxiliary signature under the provided nominal layout. -/
++def Auxiliary.post (l : Auxiliary) (f : SFunc) : Option Post :=
++  signature ⟨l,none⟩ f
++
++/-- A finite typed subtree can be embedded in a caller with a persistent
++gas token. The ordinary unmetered policy selects no additional rules. -/
++def Auxiliary.flow (l : Auxiliary) (p : Sierra) (md : Meta) (rules : Rules)
++    (f : SFunc) (ins : List Ty) (goal : Post) :
++    Except String (TypedFlow.Flow (strictMeaning p md) f.entry
++      (Refine.Env.ofList (f.params.map Prod.fst) ins) goal) := do
++  let ps := f.params.map Prod.fst
++  unless decide ps.Nodup && Automatic.inputDomains p f == some ins && l.post f == some goal do
++    reject f.entry "auxiliary signature"
++  let (flow,_) ← visit p md ⟨l,none⟩ rules 1024 ⟨4096,1024,Array.replicate p.stmts.size none⟩
++    f.entry (Refine.Env.ofList ps ins) goal
++  return flow
++
+ private structure Analysis (p : Sierra) (md : Meta) (f : SFunc) where
+   ins : List Ty
+   goal : Post
+@@ -651,7 +682,7 @@ private def analyse (p : Sierra) (md : Meta) (f : SFunc) : Except String (Analys
+     match ho : signature l f, hs : p.sizesOf (f.params.map Prod.snd) with
+     | some goal, .ok sizes =>
+       if h : sizes = ins.map (·.cells.length) then
+-        let (flow,_) ← visit p md l 1024 ⟨4096,1024,Array.replicate p.stmts.size none⟩ f.entry (Refine.Env.ofList ps ins) goal
++        let (flow,_) ← visit p md l (fun _ _ => none) 1024 ⟨4096,1024,Array.replicate p.stmts.size none⟩ f.entry (Refine.Env.ofList ps ins) goal
+         return ⟨ins,goal,hi,by simp [post,hl,ho],h ▸ hs,flow⟩
+       else reject f.entry "parameter layout mismatch"
+     | _, _ => reject f.entry "unsupported signature"
+diff --git a/checker/HairyCairoChecker/SierraCasm/Funded.lean b/checker/HairyCairoChecker/SierraCasm/Funded.lean
+index e3b7059..bba63f5 100644
+--- a/checker/HairyCairoChecker/SierraCasm/Funded.lean
++++ b/checker/HairyCairoChecker/SierraCasm/Funded.lean
+@@ -63,7 +63,7 @@ structure Checked (rates : Pricing p md) (c : Casm) (t : Cert) (r : Report) wher
+   /-- Exact accepted domain for every argument tuple. -/
+   domain : ∀ f ∈ p.funcs, ∀ vs, (∃ o, eval f vs = .ok o) ↔
+     Automatic.Admissible p f vs ∧ ∃ g, post f = some g ∧
+-      Admits (policy.required (reserve rates f).toNat g) (counter vs)
++      Admits (policy.required (reserve rates f).toNat g) (g.externalCounter vs)
+   /-- Both directions of the return relation hold in every context. -/
+   semantics : ∀ f ∈ p.funcs, ∀ vs o, eval f vs = .ok o →
+     p.sizesOf (f.params.map Prod.snd) = .ok (vs.map List.length) ∧
+@@ -83,7 +83,11 @@ def ofCharged (release : Release t.upstream p c)
+     obtain ⟨vs,ok⟩ := (Charged.nonvacuous h).2 f hf
+     exact ⟨vs,(Charged.domain h hf).mpr ok⟩
+   bounded := fun _ hf => Charged.reserve_bound h hf
+-  domain := fun _ hf _ => Charged.domain h hf
++  domain := by
++    intro f hf vs
++    obtain ⟨g,found,_⟩ := Charged.reserve_bound h hf
++    rw [Charged.domain h hf]
++    simp [Charged.Admissible,found,Charged.post_counter found,Policy.required]
+   semantics := by
+     intro f hf vs o eq
+     obtain ⟨size,g,z,found,valid,ev,exactness,_⟩ :=
+@@ -144,6 +148,11 @@ def Checked.limit (a : Checked rates c t r) (f : SFunc) : Limit :=
+   let wallet := (reserve rates f).toNat
+   ⟨f.id,f.entry,a.policy.required wallet ((a.post f).getD .payload),wallet⟩
+ 
++/-- The second parameter of a gasless auxiliary is ordinary data.
++Only the counter value selected by the checked signature is charged. -/
++def Checked.externalCounter (a : Checked rates c t r) (f : SFunc) (args : List Sierra.Value) : Nat :=
++  ((a.post f).getD .payload).externalCounter args
++
+ /-- One row for each declared function including terminal helpers. -/
+ def Checked.entries (a : Checked rates c t r) := p.funcs.map a.limit
+ 
+@@ -157,7 +166,7 @@ theorem Checked.entries_exact (a : Checked rates c t r) :
+         g.room ≤ (a.limit f).headroom ∧ (a.limit f).headroom ≤ (a.limit f).wallet ∧
+         (a.limit f).wallet < 2^64 ∧
+         ∀ vs, (∃ o, a.eval f vs = .ok o) ↔
+-          Automatic.Admissible p f vs ∧ Admits (a.limit f).headroom (counter vs) := by
++          Automatic.Admissible p f vs ∧ Admits (a.limit f).headroom (a.externalCounter f vs) := by
+   refine ⟨List.length_map _,fun i f hi => ?_⟩
+   have hf := List.mem_of_getElem? hi
+   obtain ⟨g,found,lo,hi'⟩ := a.bounded f hf
+@@ -168,7 +177,7 @@ theorem Checked.entries_exact (a : Checked rates c t r) :
+   · simp only [limit]; omega
+   · intro vs
+     rw [a.domain f hf vs]
+-    simp [limit,found]
++    simp [limit,found,externalCounter]
+ 
+ /-- Every qualifying machine return has this exact grouped result. -/
+ def Machine (p : Sierra) (c : Casm) (t : Cert) (md : Meta) (r : Report) (f : SFunc)
+@@ -181,13 +190,13 @@ def Machine (p : Sierra) (c : Casm) (t : Cert) (md : Meta) (r : Report) (f : SFu
+ be returned, and all returning machines select one of those answers. -/
+ theorem Checked.sound (a : Checked rates c t r) (hf : f ∈ p.funcs)
+     (typed : Automatic.Admissible p f args)
+-    (space : Admits (a.limit f).headroom (counter args)) :
++    (space : Admits (a.limit f).headroom (a.externalCounter f args)) :
+     ∃ g o, a.post f = some g ∧ g.valid (counter args) o ∧ a.eval f args = .ok o ∧
+       Exact (strictMeaning p md) f.entry (Refine.Env.ofList (f.params.map Prod.fst) args) o.render ∧
+       Machine p c t md r f args o := by
+   obtain ⟨g,found,_⟩ := a.bounded f hf
+   obtain ⟨o,ok⟩ := (a.domain f hf args).mpr
+-    ⟨typed,g,found,by simpa [limit,found] using space⟩
++    ⟨typed,g,found,by simpa [limit,found,externalCounter] using space⟩
+   obtain ⟨size,⟨goal,post,valid⟩,sem⟩ := a.semantics f hf args o ok
+   refine ⟨goal,o,post,valid,ok,sem,?_⟩
+   intro mem base s u run
+@@ -204,14 +213,14 @@ theorem Checked.sound (a : Checked rates c t r) (hf : f ∈ p.funcs)
+ program. Every user return stays within that original wallet. -/
+ theorem Checked.funded (a : Checked rates c t r) (hf : f ∈ p.funcs)
+     (typed : Automatic.Admissible p f args) {budget : Nat} (small : budget < 2^64)
+-    (paid : counter args + (a.limit f).wallet = budget) :
++    (paid : a.externalCounter f args + (a.limit f).wallet = budget) :
+     ∃ o, a.eval f args = .ok o ∧
+       (∀ x, o = .user x → x.gas.val ≤ budget) ∧
+       Exact (strictMeaning p md) f.entry (Refine.Env.ofList (f.params.map Prod.fst) args) o.render ∧
+       Machine p c t md r f args o := by
+   obtain ⟨g,found,low,_⟩ := a.bounded f hf
+   have fits : g.room ≤ (a.limit f).wallet := by simp only [limit]; omega
+-  have room : Admits (a.limit f).headroom (counter args) := by
++  have room : Admits (a.limit f).headroom (a.externalCounter f args) := by
+     simp [limit,found,Policy.required,Admits] at *
+     split <;> omega
+   obtain ⟨goal,o,eq,valid,ev,sem,machine⟩ := a.sound hf typed room
+@@ -219,8 +228,9 @@ theorem Checked.funded (a : Checked rates c t r) (hf : f ∈ p.funcs)
+   refine ⟨o,ev,?_,sem,machine⟩
+   rintro x rfl
+   cases g with
+-  | payload => cases valid
++  | payload | auxiliary => cases valid
+   | user s =>
++    simp only [externalCounter,found,Option.getD_some,Goal.externalCounter] at paid
+     have h := (show Allowed s (counter args) x from valid).2.2
+     change s.room ≤ (a.limit f).wallet at fits
+     omega
+@@ -230,7 +240,7 @@ theorem Checked.placed {l s k : Lean.Json} {lh sh : String} {tr : LirSierra.Tran
+     {rates : Pricing tr.target md} (a : Checked rates c t r)
+     (ok : LirSierra.check l s k lh sh = .ok tr) (hf : f ∈ tr.target.funcs)
+     (typed : Automatic.Admissible tr.target f args)
+-    (space : Admits (a.limit f).headroom (counter args)) :
++    (space : Admits (a.limit f).headroom (a.externalCounter f args)) :
+     let layout := tr.source.layout
+     let g := layout.scope f.entry
+     let V := Core.Lir.parameters (Core.Lir.names g (f.params.map Prod.fst)) args
+diff --git a/spec/HairyCairoSpec/Refine/ChargedAuxiliary.lean b/spec/HairyCairoSpec/Refine/ChargedAuxiliary.lean
+new file mode 100644
+index 0000000..2ba7c74
+--- /dev/null
++++ b/spec/HairyCairoSpec/Refine/ChargedAuxiliary.lean
+@@ -0,0 +1,93 @@
++import HairyCairoSpec.Refine.ChargedNetworkCalls
++
++/-! # Gasless subroutines of a charged function
++
++The auxiliary is proved separately over its entire input domain. Calls
++consume exactly its declared arguments. In particular no live gas is
++passed, shadowed or reconstructed on either branch.
++-/
++
++namespace HairyCairoSpec.Refine.Charged.Network
++
++open Sierra TypedFlow Math.Charged OutcomeSteps
++
++variable {P : Nat → Option PStmt} {s : Signature} {book : List Signature}
++  {i entry g r x j id : Nat} {d : Int} {T : Env Ty}
++  {args ps : List Nat} {ts : List Ty} {data : Ty}
++
++/-- The range pointer comes from the callee. The gas value is the original
++caller token. On error the array address is the callee's exact choice. -/
++def Flow.auxiliary {good bad : Nat}
++    (hp : P i = some (.call entry ps args [r,x]))
++    (types : T.get args = some ts) (token : T.find? g = some (scalar .gas))
++    (read : ts.all readable) (free : g ∉ args) (budget : d ≤ s.room)
++    (plain : TypedFlow.Flow P entry (Env.ofList ps ts) (.result id data true))
++    (flat : data.flat) (names : r ≠ x ∧ g ≠ r ∧ g ≠ x ∧ g ≠ good)
++    (test : ResultMatch P (i+1) x good j bad data.cells.length)
++    (failure : Failure P j (afterMatch T args r x (scalar .rc)) r g bad (s.data.cells.length-2))
++    (success : Flow P book s (i+2)
++      ((afterMatch T args r x (scalar .rc)).set good data) g d) :
++    Flow P book s i T g d where
++  run call V :=
++    let w := part ((V.find? g).getD []) 0
++    match plain.run (Env.ofList ps ((V.get args).getD [])) with
++    | .success [[q],raw] =>
++      success.run call ((afterMatch V args r x [q]).set good
++        (raw.tail.drop (2-data.cells.length)))
++    | .failure (some q) _ => ⟨q,w,.failure none (s.data.cells.length-2)⟩
++    | _ => ⟨0,0,.payload⟩
++  blind := by
++    intro call V W same
++    rw [same.get types read,same token rfl]
++    dsimp only
++    split
++    · exact success.blind call (Agree.set (Agree.drop (Agree.set (same.drop _) _ _ _) _) _ _ _)
++    · rfl
++    · rfl
++  valid := by
++    intro n call prev start V state cap
++    obtain ⟨vs,hv,ok⟩ := state.fit.get types
++    obtain ⟨w,gas,small,live⟩ := state.owner token
++    simp only [hv,gas,Option.getD_some]
++    obtain ⟨post,run⟩ := plain.valid _ (ok.env ps)
++    generalize answer : plain.run (Env.ofList ps vs) = result at *
++    have fact := Exact.ofFamily run
++    obtain ⟨rx,gr,gx,gg⟩ := names
++    have after (q : Felt) :
++        State s start (afterMatch T args r x (scalar .rc)) g d (afterMatch V args r x [q]) := by
++      have pointer : Typed [scalar .rc] [[q]] := .cons (.cons trivial .nil) .nil
++      exact ((state.drop free).ordinary (xs := [r]) (by simp [gr]) pointer).drop
++        (args := [x]) (by simp [gx])
++    cases result with
++    | payload => contradiction
++    | success values =>
++      obtain ⟨rc,cells,present,shape,raw⟩ := post.success
++      cases rc with
++      | none => contradiction
++      | some q =>
++        subst values
++        have input : Typed [data] [cells] := .cons (Ty.ofFlat flat shape) .nil
++        have step := success.valid prev
++          ((after q).ordinary (xs := [good]) (by simp [gg]) input) cap
++        simp
++        apply step.before
++        intro dest tail
++        refine continueSuccess (vs := [[q],0::(List.replicate (2-data.cells.length) 0 ++ cells)])
++          hp hv fact rfl ?_
++        exact matchSuccess test shape.length tail
++    | failure rc pad =>
++      obtain ⟨present,padding⟩ := (show rc.isSome = true ∧ pad = data.cells.length-2 from post)
++      cases rc with
++      | none => contradiction
++      | some q =>
++        subst pad
++        refine ⟨⟨⟨rfl,rfl⟩,small,live.returned budget⟩,Exact.call hp hv fact (fun _ => rfl) ?_⟩
++        intro H ptr
++        let W := afterMatch V args r x [q]
++        have pointer : W.find? r = some [q] := by simp [W,afterMatch,Env.find?_set,Env.find?_drop,rx]
++        have saved : W.find? g = some [w] := by
++          simp [W,afterMatch,Env.find?_set,Env.find?_drop,gx,gr,free,gas]
++        apply test.failure
++        exact failure W q w ptr (after q).fit pointer saved H
++
++end HairyCairoSpec.Refine.Charged.Network

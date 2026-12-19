@@ -1,0 +1,299 @@
+diff --git a/checker/HairyCairoChecker/SierraCasm/ChargedNetworkLayout.lean b/checker/HairyCairoChecker/SierraCasm/ChargedNetworkLayout.lean
+index 48f1bf0..7883d49 100644
+--- a/checker/HairyCairoChecker/SierraCasm/ChargedNetworkLayout.lean
++++ b/checker/HairyCairoChecker/SierraCasm/ChargedNetworkLayout.lean
+@@ -1,4 +1,5 @@
+ import HairyCairoChecker.SierraCasm.Charged
++import HairyCairoChecker.SierraCasm.ChargedRange
+ import HairyCairoSpec.Refine.ChargedNetworkCalls
+ import HairyCairoSpec.Refine.ChargedLocalSteps
+ import HairyCairoSpec.Refine.ChargedWidths
+@@ -74,8 +75,14 @@ private def bool (p : Sierra) (id : Nat) : Bool := Id.run do
+   return a == b && tuple p a == some [] && Automatic.userId d == some
+     [813480306,3301943960,3129481326,2959812592,2420049613,1538456759,1268401617,52989273]
+ 
++private def feltTuple (p : Sierra) (id count : Nat) : Bool := Id.run do
++  let some fields := tuple p id | return false
++  let some field := Automatic.uniqueType p "felt252" typeArg [] | return false
++  return fields == List.replicate count field
++
+ -- A nominal PanicResult tag is tied to the actual success tuple fields.
+ private def known (p : Sierra) (id : Nat) : Option Nat := do
++  if let some (_,err,_) := Automatic.rangeResult p id then return err
+   let d ← p.types.lookup id
+   let key ← Automatic.userId d
+   let [ok,err] ← Automatic.members d "Enum" | none
+@@ -85,6 +92,10 @@ private def known (p : Sierra) (id : Nat) : Option Nat := do
+   let u := fun n id => Automatic.uniqueType p n typeArg [] == some id
+   let admitted : Bool := match members with
+     | [x] =>
++        (feltTuple p x 2 && key ==
++          [773806436,1571006725,1285652001,3122037849,3070874800,6930361,440500543,40785841]) ||
++        (feltTuple p x 3 && key ==
++          [350812619,1025432622,2531765169,1100764541,3809114423,381798920,649159420,28251953]) ||
+         (u "u64" x && key ==
+           [3969743382,3544830239,2759806925,1208203740,1135699262,1974466481,3934784731,32392991]) ||
+         (u "u32" x && key ==
+@@ -119,11 +130,16 @@ structure Layout where
+ 
+ /-- Resolve a user declaration with the exact solver wallet at its entry. -/
+ def signature (rates : Pricing p md) (l : Charged.Layout) (f : SFunc) : Option Signature := do
+-  let s ← Charged.signature p l f
++  let [rcOut,gasOut,id] := f.rets | none
++  guard (rcOut == l.rc && gasOut == l.gas)
++  let (t,_,_) ← Automatic.successLayout p id <|> Automatic.rangeResult p id
++  let s : Signature := ⟨f.entry,f.params.map Prod.fst,← Automatic.inputDomains p f,id,t,l.room⟩
+   guard (known p s.id == some l.error)
+   let rc :: gas :: args := f.params.map Prod.snd | none
+   guard (rc == l.rc && gas == l.gas && decide s.ps.Nodup)
+-  guard (s.ins.drop 2 |>.all fun t => t.flat && !t.cells.contains .rc && !t.cells.contains .gas)
++  guard (s.ins.drop 2 |>.all fun t => match t with
++    | .orderedRange .. => true
++    | _ => t.flat && !t.cells.contains .rc && !t.cells.contains .gas)
+   guard (args.length + 2 == s.ins.length)
+   let w := reserve rates f
+   guard (0 ≤ w && w < 2^64)
+diff --git a/checker/HairyCairoChecker/SierraCasm/ChargedNetworkVisit.lean b/checker/HairyCairoChecker/SierraCasm/ChargedNetworkVisit.lean
+index 53f2fc9..4c8604e 100644
+--- a/checker/HairyCairoChecker/SierraCasm/ChargedNetworkVisit.lean
++++ b/checker/HairyCairoChecker/SierraCasm/ChargedNetworkVisit.lean
+@@ -235,7 +235,7 @@ private def visit (p : Sierra) (md : Meta) (l : Layout) (s : Signature)
+           if h : op = .passthrough ∧ deferredAt p md i = none then
+             return ← advance enable (by rw [h.1] at src; exact Automatic.ordinary src h.2 (by simp))
+           else reject i "tracking operation"
+-        if let some rule := extra p decl op then
++        if let some rule := extra p decl op <|> rangeRule p md i T actual decl op then
+           if h : deferredAt p md i = none ∧ op ≠ .inverse then
+             return ← advance rule (Automatic.ordinary src h.1 h.2)
+           else reject i "deferred or unchecked interval operation"
+diff --git a/tools/charged_network.py b/tools/charged_network.py
+index ad02896..e647477 100644
+--- a/tools/charged_network.py
++++ b/tools/charged_network.py
+@@ -19,6 +19,8 @@ FLOOR = {
+     "loop_break": (12, 448, 21, 434, 14),
+     "mutual_recursion": (9, 251, 17, 347, 11),
+     "recursion_fib": (5, 156, 13, 486, 8),
++    "range_signed": (5, 124, 20, 932, 9),
++    "range_iterator": (5, 149, 20, 851, 9),
+ }
+ # Number of metered operations and range-check sites.
+ SCOPES = {
+@@ -27,12 +29,14 @@ SCOPES = {
+     "loop_break": (21, 15),
+     "mutual_recursion": (16, 4),
+     "recursion_fib": (6, 2),
++    "range_signed": (7, 2),
++    "range_iterator": (7, 2),
+ }
+ PINS = {
+-    "2.19.6": {"reference": "61142065b5544876a2c5a2002bb5a3d0875028601fd4d17288d8519752473b60",
+-               "native": "5c7b4bf9d70fed169fc32c51743b15d27f5fd7967229ef366d3aecff3d908bdf"},
+-    "2.22.0": {"reference": "8b5c52af2c7a39070fefac4b68fa276c4f669d721024282ec719b68eeffdea68",
+-               "native": "55de2cfbe7d7ef9faafe5a2bfd4ac8a99d654bcd6b15076b114e8b32cfee2e33"},
++    "2.19.6": {"reference": "ec0c4060036d205317ef13d2f1294062f7fae160f604f403d74f791243af02a0",
++               "native": "8c4a44474718dc8972e136e30c7831e5906d3e56fdfed9c56b73a5af085650fb"},
++    "2.22.0": {"reference": "49fc78ed46817722aebc5072153290c20d3403ffffa24d707cfc232b5cece728",
++               "native": "abe0cbbf6fd605e16b6358d5b8cf999e47ec09ffec29f4c736ffbe1c5e679427"},
+ }
+ THEOREM = "HairyCairoChecker.V1.Charged.Network."
+ 
+@@ -61,6 +65,8 @@ def _expected(version, name, route, program, work, row):
+     backend = dict(format="hc-check/sierra-casm/v1", mode="metered", scope="complete", kernel=True,
+                    proof_scopes=scopes, **{k + "_sha256": v for k, v in hashes.items()})
+     require(_same(row["operations"][route]["backend"], backend), f"{where}: detached recursive backend")
++    if route == "reference" and name in image.RANGES:
++        hashes["observation"] = _digest(program / "run.json")
+     hashes.update(trials=_digest(work / "charged-network.json"))
+     lir = None
+     if route == "native":
+@@ -142,8 +148,9 @@ def review(version, rows, paired):
+ def verify(version, base, scratch, rows, paired):
+     """Run after building metered artifacts and before deleting their scratch files."""
+     require(version in ("2.19.6", "2.22.0") and type(paired) is bool and
+-            FLOOR.keys() == image.PAID.keys() == image.INPUTS.keys() == image.HELPERS.keys() ==
+-            image.BOUND.keys() == SCOPES.keys() and FLOOR.keys() <= WALLETS.keys(),
++            image.PAID.keys() == image.INPUTS.keys() == image.BOUND.keys() and
++            FLOOR.keys() == image.HELPERS.keys() == SCOPES.keys() == image.PAID.keys() | image.RANGES.keys()
++            and not image.PAID.keys() & image.RANGES.keys() and FLOOR.keys() <= WALLETS.keys(),
+             "unreviewed recursive proof selection")
+     base, scratch = Path(base).resolve(), Path(scratch).resolve()
+     for name, route, program, work in _selection(base, scratch, paired):
+diff --git a/tools/charged_network_image.py b/tools/charged_network_image.py
+index 000483b..9f9a702 100644
+--- a/tools/charged_network_image.py
++++ b/tools/charged_network_image.py
+@@ -6,6 +6,12 @@ from charged_image import ALLOC, EMPTY, LIMIT, P, RC, _word
+ from outcome_image import Arithmetic
+ from stone_image import RET, require
+ 
++# Endpoint limits, per-pop debit, main wallet and reference source ranges.
++RANGES = {
++    "range_signed": (-2**15, 2**15-1, 1270, 9780, ((-13, 8), (127, -32768))),
++    "range_iterator": (0, 2**32-1, 1370, 14520, ((2, 13), (10, 10), (20, 4))),
++}
++
+ # Every user entry, including specialized closures, starts with a run
+ # whose first attempted withdrawal fails. Every helper is called directly.
+ INPUTS = {
+@@ -21,6 +27,7 @@ HELPERS = {
+     "loop_break": {5: "u32_add Overflow", 6: EMPTY, 9: "Division by 0", 10: "u32_mul Overflow", 11: None},
+     "mutual_recursion": {3: "u32_sub Overflow", 4: EMPTY, 6: None, 8: "u32_add Overflow"},
+     "recursion_fib": {2: EMPTY, 4: None},
++    **{name: {3: EMPTY, 4: None} for name in RANGES},
+ }
+ # index, starting gas, arguments, range cells, remaining gas, expected result
+ # or panic. Full rendered payloads include enum discriminants and padding.
+@@ -71,7 +78,7 @@ BOUND = {
+ }
+ 
+ 
+-def examples(name, native):
++def scalar_users(name, native):
+     users = INPUTS[name]
+     which, charge, reserve, credit, result = BOUND[name]
+     threshold = LIMIT - reserve - 1
+@@ -88,6 +95,56 @@ def examples(name, native):
+         panic = isinstance(data, str)
+         enum = [1, ALLOC, ALLOC+1] if panic else [0, *data]
+         yield i, args, [[RC+rc], [remaining], enum], _word(data) if panic else None
++
++def range_users(name):
++    lo, hi, charge, wallet, main = RANGES[name]
++    signed = name == "range_signed"
++
++    def finish(i, values, gas, used, remaining, data):
++        pad = [0] if i == 2 or (i == 1 and not signed) else []
++        enum = [1, *pad, ALLOC, ALLOC+1] if data is None else [0, *(x % P for x in data)]
++        return (i, [[RC], [gas], *values], [[RC+used], [remaining], enum],
++                _word(EMPTY) if data is None else None)
++
++    def total(x, y):
++        return sum(t if signed else t*t for t in range(x, y))
++
++    # Reversed input is legal for construction, never for a direct loop call.
++    def outer(x, y, gas):
++        n = max(y-x, 0)
++        entry = gas + (100 if x <= y else 0)
++        if entry < charge*(n+1):
++            steps, left = divmod(entry, charge)
++            return finish(0, [[x % P], [y % P]], gas, steps+2, left, None)
++        return finish(0, [[x % P], [y % P]], gas, n+2, entry-charge*n+800, [0, total(x, y)])
++
++    def direct(x, y, gas):
++        args = [[x % P, y % P], [17]]
++        if gas < charge*(y-x+1):
++            steps, left = divmod(gas, charge)
++            return finish(2, args, gas, steps+1, left, None)
++        return finish(2, args, gas, y-x+1, gas-charge*(y-x)+800, [y, y, 17+total(x, y)])
++
++    yield outer(hi, lo, 0)
++    yield finish(1, [], 0, 2, 100, None)
++    yield direct(hi, hi, 0)
++    for gas in (charge-1, charge, LIMIT-1970-1):
++        yield direct(hi, hi, gas)
++    for x, y in ((lo, lo+2), (hi-1, hi), (-2, 2) if signed else (2, 5)):
++        yield direct(x, y, 100000)
++        yield outer(x, y, 100000)
++    yield direct(lo, hi, charge*2)
++    yield outer(hi, lo, charge)
++    yield outer(lo, lo, charge-100)
++    yield outer(lo, lo, charge-101)
++    gas = 2**40 - wallet
++    spent = sum(charge*max(y-x, 0)-800-(100 if x <= y else 0) for x, y in main)
++    used = sum(max(y-x, 0)+2 for x, y in main)
++    yield finish(1, [], gas, used, gas-spent, [total(x, y) for x, y in main])
++
++
++def examples(name, native):
++    yield from range_users(name) if name in RANGES else scalar_users(name, native)
+     for i, message in HELPERS[name].items():
+         for word in ((_word(message),) if message else (0, P-1)):
+             yield i, [] if message else [[word]], [[ALLOC, ALLOC+1]], word
+@@ -97,7 +154,7 @@ def propose(name: str, base: Path, scratch: Path, native: bool):
+     code = json.loads((base / "program.casm.json").read_bytes())
+     functions = json.loads((base / "program.sierra.json").read_bytes())["funcs"]
+     offsets = json.loads((scratch / "cert.json").read_bytes())["functions"]
+-    indices = set(INPUTS[name]) | set(HELPERS[name])
++    indices = (set(range(3)) if name in RANGES else set(INPUTS[name])) | set(HELPERS[name])
+     require(len(offsets) == len(functions) and indices == set(range(len(functions))),
+             "wrong entry set")
+     rows = []
+diff --git a/tools/check_charged_network.lean b/tools/check_charged_network.lean
+index a9ea6cc..3a6c5b1 100644
+--- a/tools/check_charged_network.lean
++++ b/tools/check_charged_network.lean
+@@ -149,6 +149,53 @@ private def controls {p : V1.Sierra} {c : V1.Casm} {t : Cert} {md : Meta}
+     require (!(Charged.Network.batch done.accepted done.release (calls.filter (·.index != i))).isOk)
+       "omitted entry"
+ 
++private def rangeControls {p : V1.Sierra} {md : Meta} (rates : Charged.Pricing p md)
++    (name : String) (calls : List Claim) : IO Unit := do
++  let some f := p.funcs[2]? | throw (IO.userError "missing ordered loop")
++  let some (_,id) := f.params[2]? | throw (IO.userError "missing interval")
++  let some result := f.rets[2]? | throw (IO.userError "missing loop result")
++  let signed := name == "range_signed"
++  let direct := fun cells => (Charged.Network.evaluate rates f [[8192],[0],cells,[17]]).isOk
++  let negative := Felt.ofInt (-1)
++  let bound : Felt := if signed then 32768 else Felt.ofNat' (2^32)
++  require (direct [0,0] && direct [negative,0] == signed && !direct [0,negative] &&
++    !direct [1,0] && !direct [bound,bound] && !direct [0,bound] &&
++    !direct [Felt.ofInt (-32769),0] && !direct [0] && !direct [0,0,0])
++    "range domain, endpoint order or arity"
++  let malformed := fun target => {p with types := p.types.map fun (n,d) =>
++    (n,if n == target then {d with args := d.args.tail} else d)}
++  require ((Automatic.orderedRange p id).isSome && (Automatic.domain p id).isNone &&
++    (Automatic.rangeResult p result).isSome && (Automatic.successLayout p result).isNone &&
++    (Automatic.orderedRange (malformed id) id).isNone &&
++    (Automatic.rangeResult (malformed id) result).isNone &&
++    (Automatic.rangeResult (malformed result) result).isNone) "nominal range declarations"
++  let some (V1.SStmt.invoke lf args _) := p.stmts[19]? | throw (IO.userError "missing unpack")
++  let some d := p.libfuncs.lookup lf | throw (IO.userError "unknown unpack")
++  let test := fun program =>
++    (Charged.Network.rangeRule program md 19 [] args d (.structDeconstruct [2,1,0])).isSome
++  require (test p && !test {p with stmts := p.stmts.setIfInBounds 20 (.ret [])} &&
++    !(Charged.Network.rangeRule p md 19 [] args d (.structDeconstruct [1,2,0])).isSome)
++    "range reintroduction or malformed disposal"
++  let some x := calls.find? fun w => w.index == 2 && w.word.isNone
++    | throw (IO.userError "missing admitted direct interval")
++  let [[_],[_],[_,a,b,_]] := x.results | throw (IO.userError "wrong interval result")
++  require (a == b) "direct loop did not exhaust its interval"
++
++private def mainObservation (obs : Json) (calls : List Claim) (wallet words : Nat) : IO Unit := do
++  let some x := calls.find? fun w => w.index == 1 && Refine.Charged.counter w.args == 2^40-wallet
++    | throw (IO.userError "missing prepaid main")
++  let status ← IO.ofExcept (obs.getObjValAs? String "status")
++  let values ← IO.ofExcept (obs.getObjValAs? (List String) "values")
++  let rr ← IO.ofExcept (obs.getObjVal? "resources")
++  let size ← IO.ofExcept (rr.getObjValAs? Nat "bytecode_len")
++  let steps ← IO.ofExcept (rr.getObjValAs? Nat "steps")
++  let counts ← IO.ofExcept (rr.getObjVal? "builtins")
++  let used ← IO.ofExcept (counts.getObjValAs? Nat "range_check_builtin")
++  let [[rc],[_],tag::data] := x.results | throw (IO.userError "main ABI shape")
++  require (status == "success" && values == data.map (toString ·.val) && words == size &&
++    steps == x.steps+1 && counts == Json.mkObj [("range_check_builtin",.num used)] &&
++    rc.val == 8192+used && tag == 0 && x.word.isNone) "pinned ordered-range observation"
++
+ private def execute (version name : String) (base work : System.FilePath)
+     (native : Bool) : IO (Json × List Claim) := do
+   let (s,sh) ← load (base / "program.sierra.json")
+@@ -173,10 +220,17 @@ private def execute (version name : String) (base work : System.FilePath)
+   let calls ← IO.ofExcept (raw.toList.mapM decode)
+   let ⟨done⟩ ← IO.ofExcept (Charged.Network.batch accepted valid calls)
+   controls done l
++  let isRange := name == "range_signed" || name == "range_iterator"
++  if isRange then rangeControls rates name calls
++  let mut observations := []
++  if isRange && !native then
++    let (obs,oh) ← load (base / "run.json")
++    mainObservation obs calls ((funds[1]?).getD 0).toNat c.bytecode.size
++    observations := [("observation",Json.str oh)]
+   let steps : Nat := calls.foldl (fun n x => n+x.steps+1) 0
+   let words := (calls.filter fun w => w.word.isSome).length
+-  let hashes := Json.mkObj [("sierra",.str sh),("casm",.str ch),("certificate",.str th),
+-    ("meta",.str mh),("costs",.str kh),("trials",.str digest)]
++  let hashes := Json.mkObj (observations ++ [("sierra",.str sh),("casm",.str ch),("certificate",.str th),
++    ("meta",.str mh),("costs",.str kh),("trials",.str digest)])
+   return (Json.mkObj [("case",.str name),("profile",.str version),("sha256",hashes),
+     ("entries",.num p.funcs.length),("statements",.num p.stmts.size),("runs",.num calls.length),
+     ("steps",.num steps),("allocations",.num words),("lir",lir),("reserve",Lean.toJson funds),

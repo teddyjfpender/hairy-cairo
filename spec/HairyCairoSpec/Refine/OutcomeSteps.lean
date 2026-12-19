@@ -58,7 +58,7 @@ theorem immediateStep {k : Int} {x : Nat} (hp : Next P i (felt252Const k) [] [x]
 theorem finish (hp : P i = some (.ret args)) (hv : V.get args = some vs) :
     Family P H i V (.success vs) := by
   have t : Total P H i V vs := .ret hp hv
-  exact ⟨t.safe, fun ys => by simp [Outcome.render]; exact ⟨t.unique,by rintro rfl; exact t.returns⟩⟩
+  exact ⟨t.allPaths, fun ys => by simp [Outcome.render]; exact ⟨t.unique,by rintro rfl; exact t.returns⟩⟩
 
 theorem Payload.family {entry helper : Nat} {word : Int} (h : Payload P entry helper word) : Family P H entry [] .payload := by
   obtain ⟨code,store,call,ret,maker⟩ := h

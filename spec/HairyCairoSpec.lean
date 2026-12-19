@@ -1,3 +1,6 @@
+import HairyCairoSpec.Refine.SignedWitness
+import HairyCairoSpec.Refine.SymbolicStep
+import HairyCairoSpec.Refine.MathInspect
 /-
 HairyCairoSpec: the normative definitions of hairy-cairo.
 
@@ -19,6 +22,8 @@ import HairyCairoSpec.Source.GuaranteeSource
 import HairyCairoSpec.Source.GasBalance
 import HairyCairoSpec.Source.PlainField
 import HairyCairoSpec.Source.Policy
+import HairyCairoSpec.Refine.ExecutionTree
+import HairyCairoSpec.Refine.ChargedRanges
 import HairyCairoSpec.Refine.MathComposite
 import HairyCairoSpec.Refine.ChargedLocalSteps
 import HairyCairoSpec.Refine.ChargedNetworkCalls

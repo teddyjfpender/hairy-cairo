@@ -98,19 +98,15 @@ theorem allocation {P : Nat → Option PStmt} {i : Nat} {render : Felt → List 
     obtain ⟨a,rfl⟩ := List.length_eq_one_iff.mp hv
     exact ⟨a,rfl,rfl⟩
   constructor
-  · intro H bad
-    cases bad with
-    | here code got fail =>
-      cases Option.some.inj (code.symm.trans hp)
-      cases Option.some.inj got
-      exact fail rfl
-    | invoke code got _ other branch _ bad =>
-      cases Option.some.inj (code.symm.trans hp)
-      cases Option.some.inj got
-      obtain ⟨a,rfl,rfl⟩ := inv other
+  · intro H
+    refine .invoke (vals := []) hp rfl rfl ⟨0,[[0]],rfl,rfl,[0],rfl,rfl⟩ ?_ ?_
+    · intro _ _ rel
+      obtain ⟨a,rfl,rfl⟩ := inv rel
+      exact ⟨_,_,rfl,rfl⟩
+    · intro _ _ _ _ rel branch
+      obtain ⟨a,rfl,rfl⟩ := inv rel
       cases Option.some.inj branch
-      exact (tail a).safe H bad
-    | _ => simp [OutcomeSteps.Next] at hp; simp [hp] at *
+      exact (tail a).allPaths H
   · intro H vs
     constructor
     · intro result

@@ -1,4 +1,4 @@
-import HairyCairoChecker.Math.CompositeShape
+import HairyCairoChecker.Math.InspectDispatch
 import HairyCairoChecker.Math.Cast
 import HairyCairoChecker.Math.BoundedArithmetic
 import HairyCairoChecker.Math.Downcast
@@ -79,23 +79,6 @@ private def array (p : V1.Sierra) (d : V1.Decl) (ctx : ImplCtx) (id : Nat) : Opt
     return ⟨[source],[[source,box],if consume then [] else [source]],false⟩
   | _ => none
 
-private def matchEnum (p : V1.Sierra) (d : V1.Decl) (ctx : ImplCtx) (id : Nat) : Option Role := do
-  let s ← shape p id
-  guard (s.kind == "Enum")
-  let widths := s.fields.map Prod.snd
-  if d.generic == "enum_match_v2" then
-    guard (p.implFor d ctx == some (.enumV2 false widths (ctx.code ()).toArray))
-    return ⟨[id],s.fields.map (fun m => [m.1]),true⟩
-  let expected ← match widths with
-    | [] => none
-    | [n] => some (Impl.enumMatchOne n)
-    | [x,y] => some (.enumMatch (max x y) x y)
-    | ws =>
-      let offsets := (List.range (ws.length-1)).map fun i => (ctx.code ()).getD (2+2*i) 0
-      some (.enumMatchN (ws.foldl max 0) ws offsets)
-  guard (p.implFor d ctx == some expected)
-  return ⟨[id],s.fields.map (fun m => [m.1]),true⟩
-
 private def numeric (p : V1.Sierra) (d : V1.Decl) (ctx : ImplCtx) : Option Role := do
   let k ← Integer.resolve p d ctx
   let word := fun n => NarrowSource.scalarId p n true
@@ -132,7 +115,10 @@ arguments fail. The caller's receipt validates the selected actual branch. -/
 def role (p : V1.Sierra) (d : V1.Decl) (ctx : ImplCtx) : Option Role := do
   match ← key d with
   | ("function_call",[.fn fn]) => callee p d fn
-  | ("enum_match",[.ty id]) | ("enum_match_v2",[.ty id]) => matchEnum p d ctx id
+  | ("enum_match",[.ty _]) | ("enum_snapshot_match",[.ty _]) | ("enum_match_v2",[.ty _]) =>
+    let l ← Inspect.specialize p d
+    guard (p.implFor d ctx == some (Inspect.impl ctx l))
+    return ⟨[l.id],l.arms.map (fun m => [m.1]),true⟩
   | ("const_as_immediate",[.ty _]) =>
     let n ← (ScalarConstant.resolve p d ctx).map (·.result) <|>
       (PairConstant.resolve p d ctx).map (·.result)

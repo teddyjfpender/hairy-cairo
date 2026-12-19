@@ -283,15 +283,10 @@ private def constTarget (p : Sierra) : Nat → Nat → Option Nat
 
 private def unrestricted : Ty → Bool
   | .product _ => false
-  | .divisor256 _ | .variant .. => true
+  | .divisor256 _ | .variant .. | .orderedRange .. => true
   | .mk _ cs => !cs.contains .rc && !cs.contains .gas && !cs.contains .zero
 
-/-- Structural result ABI, without inferring a source-language name. Require
-the concrete Tuple and core::panics::Panic marker IDs in both profiles. -/
-def successLayout (p : Sierra) (n : Nat) : Option (Ty × Nat × Nat) := do
-  let [ok, err] ← members (← p.types.lookup n) "Enum" | none
-  let _ ← members (← p.types.lookup ok) "Struct"
-  let t ← decode p 63 4095 ok
+private def layoutOf (p : Sierra) (n err : Nat) (t : Ty) : Option (Ty × Nat × Nat) := do
   guard (unrestricted t && p.typeSize n == some (1 + max 2 t.cells.length))
   let tuple ← p.types.lookup err
   let [panic, array] ← members tuple "Struct" | none
@@ -306,6 +301,48 @@ def successLayout (p : Sierra) (n : Nat) : Option (Ty × Nat × Nat) := do
   guard (a.generic == "Array" && unaryId a == some field)
   guard (p.typeSize array == some 2 && p.typeSize err == some 2)
   return (t, err, array)
+
+/-- Structural result ABI, without inferring a source-language name. Require
+the concrete Tuple and core::panics::Panic marker IDs in both profiles. -/
+def successLayout (p : Sierra) (n : Nat) : Option (Ty × Nat × Nat) := do
+  let [ok, err] ← members (← p.types.lookup n) "Enum" | none
+  let _ ← members (← p.types.lookup ok) "Struct"
+  layoutOf p n err (← decode p 63 4095 ok)
+
+/-- A unique direct range parameter retains its ordering relation. Never
+flatten an arbitrary range within the generic struct decoder. -/
+def orderedRange (p : Sierra) (id : Nat) : Option RangeKind := do
+  let d ← p.types.lookup id
+  let [t] ← d.args.mapM typeArg | none
+  guard (d.generic == "IntRange" && uniqueType p "IntRange" typeArg [t] 2 == some id)
+  if uniqueType p "u32" typeArg [] == some t then return .unsigned32
+  guard (uniqueType p "i16" typeArg [] == some t)
+  return .signed16
+
+private def tupleMembers (p : Sierra) (n : Nat) : Option (List Nat) := do
+  let d ← p.types.lookup n
+  guard (userId d == some
+    [1380714691,777545161,640624565,3564344830,2506258596,2515665124,462026948,49159723])
+  members d "Struct"
+
+/-- Only the exact successful return triple may contain a range. -/
+def rangeTuple (p : Sierra) (n : Nat) : Option (Nat × RangeKind × Nat) := do
+  let [r,f,u] ← tupleMembers p n | none
+  guard (uniqueType p "felt252" typeArg [] == some f && tupleMembers p u == some [] &&
+    p.typeSize u == some 0 && p.typeSize n == some 3)
+  return (r,← orderedRange p r,u)
+
+/-- Exact range-loop panic declaration and return size. This is separate
+from ordinary result inference and admits no unguarded rule. -/
+def rangeResult (p : Sierra) (n : Nat) : Option (Ty × Nat × Nat) := do
+  let d ← p.types.lookup n
+  let [ok,err] ← members d "Enum" | none
+  let (_,k,_) ← rangeTuple p ok
+  let key ← userId d
+  guard (key == match k with
+    | .signed16 => [3796236220,3820740332,4154342785,1368365222,3271928337,1830632998,1838777263,19437581]
+    | .unsigned32 => [1080696532,3637502447,2378139006,3253402504,3587377050,2729681282,1234540564,51208243])
+  layoutOf p n err (.mk (some ok) [k.cell,k.cell,.field])
 
 /-- Only function results and their stores can use the success postcondition.
 Ordinary domains, including nested parameters and copy operations, are unchanged. -/
@@ -396,10 +433,11 @@ def properties (p : Sierra) (n : Nat) : Option (List Bool) := do
     guard (fieldLocal p id == some n)
     return [false,true,false,false]
   if let some t := domain p n then return [true, unrestricted t, unrestricted t, t.cells.isEmpty]
+  if (orderedRange p n).isSome || (rangeTuple p n).isSome then return [true,true,true,false]
   if wordToken p == some n || productToken p == some n then return [true, false, false, false]
   -- These declarations describe the ABI without admitting any array values.
   guard (p.funcs.any fun f => f.rets.any fun r =>
-    (successLayout p r).any fun (_, err, array) => n == r || n == err || n == array)
+    (successLayout p r <|> rangeResult p r).any fun (_, err, array) => n == r || n == err || n == array)
   return [true, true, false, false]
 
 /-- Null type info allows inference, never an exemption from inference. -/

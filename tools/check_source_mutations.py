@@ -87,6 +87,7 @@ LOCAL_FLOW = MIX_BODY.with_name("ChargedLocalSteps.lean")
 NET = MIX_BODY.with_name("ChargedNetwork.lean")
 NET_STEPS = MIX_BODY.with_name("ChargedNetworkSteps.lean")
 NET_CALLS = MIX_BODY.with_name("ChargedNetworkCalls.lean")
+ORDERED = MIX_BODY.with_name("ChargedRanges.lean")
 NET_WIDTH = MIX_BODY.with_name("ChargedWidths.lean")
 NET_VISIT = MIX_CHECK.with_name("ChargedNetworkVisit.lean")
 NET_GATE = MIX_CHECK.with_name("ChargedNetwork.lean")
@@ -151,6 +152,7 @@ open HairyCairoSpec.Source.Addresses
     NET: "",
     NET_STEPS: "",
     NET_CALLS: "",
+    ORDERED: "",
     NET_WIDTH: "",
     NET_VISIT: "",
     NET_GATE: "",
@@ -299,6 +301,16 @@ MUTANTS = [
     (ADDR_CALLER, "caller", "invoke (n := -5) (d := -61)", "invoke (n := -5) (d := -60)"),
     (ADDR_CODE, "path", "(state k 0 110) (final k (accepted x)) := by",
      "(state k 0 111) (final k (accepted x)) := by"),
+    (ORDERED, "ordered_iff", "asInt a ≤ asInt b ∧ asInt b < k.upper", "a.val ≤ b.val ∧ asInt b < k.upper"),
+    (ORDERED, "ordered_iff", "k.lower ≤ asInt a ∧ asInt a ≤", "k.lower < asInt a ∧ asInt a ≤"),
+    (ORDERED, "advance", "asInt (x+1) = asInt x + 1", "(x+1).val = x.val + 1"),
+    (ORDERED, "create", "if asInt x ≤ asInt y then", "if x.val ≤ y.val then"),
+    (ORDERED, "create", "if asInt x ≤ asInt y then", "if asInt x < asInt y then"),
+    (ORDERED, "create", "else (1,[[p+1],[y,y]])", "else (1,[[p+1],[x,y]])"),
+    (ORDERED, "create", "then (0,[[p+1],[x,y]])", "then (0,[[p],[x,y]])"),
+    (ORDERED, "pop", "if x = y then (0,[])", "if x ≠ y then (0,[])"),
+    (ORDERED, "pop", "else (1,[[x+1,y],[x]])", "else (1,[[x,y],[x]])"),
+    (ORDERED, "pop", "else (1,[[x+1,y],[x]])", "else (1,[[x+1,y],[x+1]])"),
     (BLIND, "slot_any", "(some id) [.word 252]", "(some id) [.word 128]"),
     (BLIND, "allocation", "(tail : ∀ a, Exact P (i+1) ((V.drop []).set x [a])",
      "(tail : ∀ _a : Felt, Exact P (i+1) ((V.drop []).set x [0])"),
@@ -872,6 +884,7 @@ MUTANTS = [
 PROOFS = {
           "resolves_iff", "constants_iff", "address_positions", "Bound.witnesses",
           "cast", "invoke", "caller", "path",
+          "ordered_iff", "advance", "create", "pop",
           "slot_any", "allocation", "Flow.initialize", "Flow.alloc", "Bodies.program", "reduce",
           "Failure.drop", "decrement",
           "Checked.entries_exact", "Checked.sound", "Checked.funded", "Checked.placed",

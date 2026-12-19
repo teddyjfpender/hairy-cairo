@@ -23,18 +23,13 @@ theorem Family.continueSuccess (hp : P i = some (.call entry ps args xs))
     (len : vs.length = xs.length)
     (resume : Family P H (i+1) ((V.drop args).setAll xs vs) out) : Family P H i V out := by
   constructor
-  · intro bad
-    cases bad with
-    | callIn step get bad =>
-      cases Option.some.inj (step.symm.trans hp)
-      cases Option.some.inj (get.symm.trans hv)
-      exact callee.safe bad
-    | callRet step get done _ bad =>
-      cases Option.some.inj (step.symm.trans hp)
-      cases Option.some.inj (get.symm.trans hv)
-      cases callee.success.mp done
-      exact resume.safe bad
-    | _ => simp [hp] at *
+  · refine .call hp hv callee.allPaths ?_ ?_
+    · intro _ r
+      cases callee.success.mp r
+      exact len
+    · intro _ r
+      cases callee.success.mp r
+      exact resume.allPaths
   · intro ys
     rw [← resume.exact]
     constructor

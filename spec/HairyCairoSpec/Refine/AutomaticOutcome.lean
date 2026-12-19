@@ -1,3 +1,4 @@
+import HairyCairoSpec.Refine.AllPaths
 import HairyCairoSpec.Refine.AutomaticOption
 import HairyCairoSpec.Sierra.Libfuncs.Array
 
@@ -97,12 +98,14 @@ variable {P : Nat → Option PStmt} {H : RunContext} {i : Nat} {V : Env Value}
 /-- No bad input on any path, with exactly the displayed set of returns. -/
 structure Family (P : Nat → Option PStmt) (H : RunContext) (i : Nat) (V : Env Value)
     (out : Outcome) : Prop where
-  /-- In particular, safety covers every permitted callee return. -/
-  safe : ¬ IllTyped P H i V
+  /-- All permitted choices have well-founded continuations. -/
+  allPaths : AllPaths P H i V
   /-- Both soundness and realizability for the entire family. -/
   exact : ∀ vs, Returns P H i V vs ↔ ∃ p, vs = out.render p
 
 variable {out : Outcome} {args xs ps : List Nat} {vals : List Value}
+
+theorem Family.safe (h : Family P H i V out) : ¬ IllTyped P H i V := h.allPaths.safe
 
 theorem Family.success {vs ys : List Value} (h : Family P H i V (.success vs)) :
     Returns P H i V ys ↔ ys = vs := by
@@ -121,19 +124,7 @@ theorem Family.invoke {sem : ExecSem} {brs : List (Nat × List Nat)} {b t : Nat}
     (br : brs[b]? = some (t,xs)) (len : ys.length = xs.length)
     (tail : Family P H t ((V.drop args).setAll xs ys) out) : Family P H i V out := by
   constructor
-  · intro bad
-    cases bad with
-    | here step get no =>
-      cases Option.some.inj (step.symm.trans hp)
-      cases Option.some.inj (get.symm.trans hv)
-      exact no pre
-    | invoke step get _ allowed branch _ bad =>
-      cases Option.some.inj (step.symm.trans hp)
-      cases Option.some.inj (get.symm.trans hv)
-      obtain ⟨rfl, rfl⟩ := det _ _ _ _ _ pre rel allowed
-      cases Option.some.inj (branch.symm.trans br)
-      exact tail.safe bad
-    | _ => simp [hp] at *
+  · exact .deterministic hp hv pre det rel br len tail.allPaths
   · intro vs
     rw [← tail.exact]
     constructor
@@ -157,18 +148,13 @@ theorem Family.call {entry : Nat} {ret : Outcome}
     (resume : ∀ p, Total P H (i+1) ((V.drop args).setAll xs (ret.render p)) (out.render p)) :
     Family P H i V out := by
   constructor
-  · intro bad
-    cases bad with
-    | callIn step get bad =>
-      cases Option.some.inj (step.symm.trans hp)
-      cases Option.some.inj (get.symm.trans hv)
-      exact callee.safe bad
-    | callRet step get r _ bad =>
-      cases Option.some.inj (step.symm.trans hp)
-      cases Option.some.inj (get.symm.trans hv)
-      obtain ⟨p, rfl⟩ := (callee.exact _).mp r
-      exact (resume p).safe bad
-    | _ => simp [hp] at *
+  · refine .call hp hv callee.allPaths ?_ ?_
+    · intro _ r
+      obtain ⟨p,rfl⟩ := (callee.exact _).mp r
+      exact len p
+    · intro _ r
+      obtain ⟨p,rfl⟩ := (callee.exact _).mp r
+      exact (resume p).allPaths
   · intro vs
     constructor
     · intro done
@@ -191,18 +177,14 @@ private theorem allocate {x : Nat} (hp : Bind P i arrayNew [] x)
     Family P H i V .payload := by
   unfold Bind at hp
   constructor
-  · intro bad
-    cases bad with
-    | here step get no =>
-      cases Option.some.inj (step.symm.trans hp)
-      cases get
-      exact no rfl
-    | invoke step _ _ rel branch _ bad =>
-      cases Option.some.inj (step.symm.trans hp)
-      obtain ⟨rfl, _, p, rfl⟩ := rel
+  · refine .invoke (vals := []) hp rfl rfl ⟨0,[[0,0]],rfl,rfl,0,rfl⟩ ?_ ?_
+    · intro _ _ rel
+      obtain ⟨rfl,_,p,rfl⟩ := rel
+      exact ⟨_,_,rfl,rfl⟩
+    · intro _ _ _ _ rel branch
+      obtain ⟨rfl,_,p,rfl⟩ := rel
       cases branch
-      exact (body p).safe bad
-    | _ => simp [hp] at *
+      exact (body p).allPaths
   · intro vs
     constructor
     · intro done
@@ -326,7 +308,7 @@ private def returnSuccess (hp : P i = some (.ret args)) (ht : T.get args = some 
     rw [hv]
     refine ⟨allowed vs ok, fun H => ?_⟩
     have run : Total P H i V vs := .ret hp hv
-    refine ⟨run.safe, fun _ => ⟨fun r => ⟨0, run.unique r⟩, ?_⟩⟩
+    refine ⟨run.allPaths, fun _ => ⟨fun r => ⟨0, run.unique r⟩, ?_⟩⟩
     rintro ⟨_, rfl⟩
     exact run.returns
 

@@ -142,6 +142,19 @@ inductive Cell where
   | bit
   deriving DecidableEq, Repr
 
+/-- Endpoint domains for the checked Sierra IntRange declarations. -/
+inductive RangeKind where
+  /-- A signed i16 range may cross from a large field residue to zero. -/
+  | signed16
+  /-- A u32 range uses nonnegative endpoints. -/
+  | unsigned32
+  deriving DecidableEq, Repr
+
+/-- Both endpoints inhabit the same scalar domain. -/
+def RangeKind.cell : RangeKind → Cell
+  | .signed16 => .signed 16
+  | .unsigned32 => .word 32
+
 /-- Flat aggregates retain their exact Sierra type id. A relationship
 between several cells needs its own constructor and cannot be reconstructed
 merely by flattening and splitting a list of ordinary words. -/
@@ -154,12 +167,14 @@ inductive Ty where
   | product (id : Nat)
   /-- An enum with a single word, a pair, and a unit, in declaration order. -/
   | variant (id bits : Nat)
+  /-- Ordered endpoints are required even on external calls to loop bodies. -/
+  | orderedRange (id : Nat) (kind : RangeKind)
   deriving DecidableEq, Repr
 
 /-- Nominal identity independent of representation. -/
 def Ty.tag : Ty → Option Nat
   | .mk id _ => id
-  | .divisor256 id | .product id | .variant id _ => some id
+  | .divisor256 id | .product id | .variant id _ | .orderedRange id _ => some id
 
 /-- Stack shape. This projection alone does not admit a value. -/
 def Ty.cells : Ty → List Cell
@@ -167,6 +182,7 @@ def Ty.cells : Ty → List Cell
   | .divisor256 _ => [.word 128, .word 128]
   | .product _ => List.replicate 4 (.word 128)
   | .variant _ bits => [.word 3, .word bits, .word bits]
+  | .orderedRange _ kind => [kind.cell, kind.cell]
 
 /-- Can be flattened and reconstructed from independent cell proofs. -/
 def Ty.flat : Ty → Bool
@@ -316,6 +332,8 @@ def Ty.Valid : Ty → Value → Prop
   | .mk _ cs, v => Good cs v
   | .divisor256 id, v => Good (Ty.divisor256 id).cells v ∧ 0 < wideValue (part v 0) (part v 1)
   | .product id, v => Good (Ty.product id).cells v ∧ MulOK (part v 0) (part v 1) (part v 2) (part v 3)
+  | .orderedRange id kind, v =>
+    Good (Ty.orderedRange id kind).cells v ∧ asInt (part v 0) ≤ asInt (part v 1)
   | .variant id bits, v =>
     Good (Ty.variant id bits).cells v ∧ VariantOK (part v 0) (part v 1) (part v 2)
 
@@ -371,6 +389,9 @@ theorem Typed.inhabited (ts : List Ty) : ∃ vs, Typed ts vs := by
   have zero : Cell.ok (.word 128) 0 := by decide
   cases t with
   | mk _ cs => exact Aligned.inhabited cell cs
+  | orderedRange _ kind =>
+    have z : kind.cell.ok 0 := by cases kind <;> decide
+    exact ⟨[0, 0], .cons z (.cons z .nil), Int.le_refl _⟩
   | variant _ bits =>
     have z : Cell.ok (.word bits) 0 := Nat.two_pow_pos bits
     exact ⟨[1, 0, 0], .cons (by decide) (.cons z (.cons z .nil)), .inr (.inr ⟨rfl, rfl, rfl⟩)⟩
