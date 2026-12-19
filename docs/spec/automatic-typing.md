@@ -138,6 +138,10 @@ guarantee.
   It admits carry intervals `BoundedInt<0, hi>` with `0 < hi < 2^128`,
   checks the sum interval before addition and preserves the value when
   widening a carry to `u128`.
+  Unsigned upcasts must strictly increase the declared width. For
+  `u256_sqrt`, the two limbs encode a natural number `n`. The result
+  is the unique `u128` word `r` with `r² ≤ n < (r+1)²`, and the
+  range pointer advances by seven.
 - Signed 8, 16, 32, 64 and 128-bit domains, constants, field conversions,
   equality, signed-order difference, three-way overflowing addition and
   subtraction, and widening multiplication through 64-bit inputs.
@@ -423,6 +427,14 @@ declarations, domains, multiplication tokens and their consumers must fail.
 This is a semantic typing result. A source preservation proof and physical
 range-cell execution argument for this image remain open.
 
+The [scalar controls](../../tools/check_wide_scalars.lean) check all 25
+ordered width pairs, signed substitutions, floor roots at limb boundaries
+and incorrect declarations. `div_rem` and `integer_sqrt` both still stop
+at the return type of a panic helper. Eleven
+[proof mutations](../../tools/check_source_mutations.py) alter carry
+addition, limb extraction, product halves and consumers, quotient tokens,
+remainder computation, root inputs and range pointer advances.
+
 For the exact 63-word `bounded_guarantees` image, [CompiledSplit](../../checker/HairyCairoChecker/Source/CompiledSplit.lean)
 constructs a 21-step execution through RET for **every** `u128` input,
 including all four guarantee verifiers. [SplitLaw](../../checker/HairyCairoChecker/Source/SplitLaw.lean)
@@ -470,7 +482,7 @@ reference image. The `make assurance-coverage` target requires both
 producers and both releases.
 
 In each profile, 50 of the 87 typed refusals stopped first at a parameter
-or result type and five more at a callee return. The remaining 32 stopped
+or result type and seven more at a callee return. The remaining 30 stopped
 first at a missing rule or unsupported arguments. A separate pass over
 **all** function declarations using the actual domain decoder found 482
 unsupported signatures on 2.19.6 and 481 on 2.22.0, across 85 programs in

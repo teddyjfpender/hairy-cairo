@@ -468,6 +468,12 @@ def profile(checker, version, base, oracle, jobs, native=None):
                    f"{version}: {case} controls failed: {control.stdout[:300]} {control.stderr[:300]}")
             print(control.stdout.strip(), flush=True)
 
+    scalar = subprocess.run([os.getenv("LAKE", "lake"), "env", "lean", "-DwarningAsError=true",
+                             "--run", "../tools/check_wide_scalars.lean", base],
+                            cwd=ROOT / "checker", text=True, capture_output=True, timeout=120)
+    ensure(scalar.returncode == 0 and "checked unsigned widening and two-limb floor roots" in scalar.stdout,
+           f"{version}: scalar controls failed: {scalar.stdout[:300]} {scalar.stderr[:300]}")
+    print(scalar.stdout.strip(), flush=True)
     check_floor(version, cases, rows)
     ensure({r["case"] for r in rows if "source_proof" in r or "source_receipts" in r} == set(SOURCE_PROOFS),
            f"{version}: missing or unexpected source proof")

@@ -112,6 +112,31 @@ private def quadEval (vs : List Value) :=
 
 private def words (id n : Nat) : Ty := .mk (some id) (List.replicate n (.word 128))
 
+/-- Exact floor root of a nominal u256 and the seven-cell pointer advance. -/
+def rootPair (pair : Nat) : Rule (fun _ => doubleRoot) :=
+  single _ [scalar .rc, words pair 2] [scalar .rc, scalar (.word 128)]
+    (fun vs =>
+      let v := vs[1]?.getD []
+      [[part (vs.headD []) 0 + Felt.ofNat' 7], [Felt.ofNat' (wideValue (part v 0) (part v 1)).sqrt]])
+    doubleRoot_det fun _ h => by
+      obtain ⟨p, _, rfl, _, hs⟩ := takeCell h
+      obtain ⟨_, rfl, limbs⟩ := one hs
+      cases limbs with | @cons _ _ x _ hx rest =>
+      cases rest with | @cons _ _ y _ hy endCells =>
+      cases endCells
+      change x.val < 2^128 at hx
+      change y.val < 2^128 at hy
+      let n := wideValue x y
+      have width : n < 2^128 * 2^128 := by unfold n wideValue; omega
+      have bound : n.sqrt < 2^128 := Nat.lt_of_not_ge fun h =>
+        Nat.not_le_of_gt width (Nat.le_trans (Nat.mul_self_le_mul_self h) (Nat.sqrt_le n))
+      have repr := MathUnsigned.read_nat bound (by decide)
+      have fits : (Felt.ofNat' n.sqrt).val < 2^128 := repr.symm ▸ bound
+      refine ⟨.cons (.cons trivial .nil) (.cons (.cons fits .nil) .nil), ⟨p, x, y, rfl, hx, hy⟩,
+        rfl, p, x, y, Felt.ofNat' n.sqrt, rfl, rfl, fits, ?_⟩
+      rw [repr]
+      exact (Math.Unsigned.sqrt_iff ..).mp rfl
+
 private def quadTypes (pair quad id : Nat) :=
   [scalar .rc, words quad 4, words pair 2] ++ List.replicate 5 (Ty.product id)
 

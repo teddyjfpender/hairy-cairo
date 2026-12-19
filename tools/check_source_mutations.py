@@ -28,6 +28,7 @@ TRANSLATION = Path("checker/HairyCairoChecker/Source/Translation.lean")
 SPLIT = TRANSLATION.with_name("CompiledSplit.lean")
 LAW = TRANSLATION.with_name("SplitLaw.lean")
 CALLER = TRANSLATION.with_name("CallerLaw.lean")
+WIDE = BASE / "Refine/AutomaticWide.lean"
 INDEPENDENT = {
     BASE / "Source/Contract.lean": [],
     ADDITION: ["Felt", "Math.Unsigned", "Source.Contract"],
@@ -69,6 +70,7 @@ open HairyCairoSpec.Source.Addition
     SPLIT: "",
     LAW: "",
     CALLER: "",
+    WIDE: "",
     GUARANTEES: """
 open HairyCairoSpec.Source.GuaranteeSource
 #guard (Call.zero 0).values == [-5]
@@ -114,6 +116,17 @@ open HairyCairoChecker.Source.Translation
 # A guard name identifies the independent executable obligation. Other rows
 # name the theorem that must fail when only this definition changes.
 MUTANTS = [
+    (WIDE, "addCarries", "0 + part (vs[1]?.getD []) 0", "0 + part (vs.headD []) 0"),
+    (WIDE, "pair_eq", "n / (2^128)^j", "n / (2^128)^(j+1)"),
+    (WIDE, "quad_eq", "n / (2^128)^j", "n / (2^128)^(min j 2)"),
+    (WIDE, "token_valid", "[a, b, hi a b, lo a b]", "[a, b, lo a b, hi a b]"),
+    (WIDE, "produceProduct", "[[hi a b], [lo a b], token a b]", "[[lo a b], [hi a b], token a b]"),
+    (WIDE, "consumeProduct", "Felt.ofNat' 9", "Felt.ofNat' 8"),
+    (WIDE, "quadLaw", "Felt.ofNat' 12", "Felt.ofNat' 11"),
+    (WIDE, "quadLaw", "token b e, token c d", "token b e, token c e"),
+    (WIDE, "quadLaw", "(n / m) (n % m)", "(n / m) (n % (m+1))"),
+    (WIDE, "rootPair", "Felt.ofNat' 7", "Felt.ofNat' 6"),
+    (WIDE, "rootPair", "wideValue (part v 0) (part v 1)", "wideValue (part v 1) (part v 0)"),
     (CALLER, "runs", "SplitLaw.readCells mem (rc + 8)", "SplitLaw.readCells mem (rc + 7)"),
     (CALLER, "runs", "(n := sample.val)", "(n := sample.val + 1)"),
     (CALLER, "runs", "(n := 0) (k := -37)", "(n := 1) (k := -37)"),
@@ -214,7 +227,8 @@ MUTANTS = [
     (TRANSLATION, "abi-tag", "if b then 1 else 0", "if b then 0 else 1"),
 ]
 
-PROOFS = {"Program.distinct", "runs", "limbs_iff", "verified", "pair", "body_image", "first_image", "toReturn", "packed_eq",
+PROOFS = {"addCarries", "pair_eq", "quad_eq", "token_valid", "produceProduct", "consumeProduct", "quadLaw", "rootPair",
+          "Program.distinct", "runs", "limbs_iff", "verified", "pair", "body_image", "first_image", "toReturn", "packed_eq",
           "unpack", "range_cells", "signed_iff", "caller", "digits_iff", "fits",
           "Spec.complete", "table", "boolean", "bounded",
           "overflow", "epilogue", "first", "ordinary", "completeFrame", "image_eq", "path", "ret",

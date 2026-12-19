@@ -323,6 +323,11 @@ private def fieldName : CellOp → String
 private def plain {α : Type} (d : Decl) (name : String) (r : α) : Option α :=
   if d.args.isEmpty && d.generic == name then some r else none
 
+private def unsignedWidth (p : Sierra) (id : Nat) : Option Nat := do
+  let bits ← widths.find? fun b => plainType p id s!"u{b}"
+  guard ((← uniqueType p s!"u{bits}" typeArg []) == id)
+  return bits
+
 /-- A rule is returned only at the exact semantic index of the selected implementation. -/
 def ruleFor (p : Sierra) (d : Decl) : (op : Impl) → Option (Rule op.sem)
   | .feltBinOp .add => do
@@ -345,6 +350,9 @@ def ruleFor (p : Sierra) (d : Decl) : (op : Impl) → Option (Rule op.sem)
     let some (.crossing lo hi valid true) := bounded p (← unaryId d) true | none
     return zero (.crossing lo hi valid false) (.crossing lo hi valid true) fun _ h nz =>
       ⟨h.1, h.2.1, fun _ => nz⟩
+  | .doubleRoot => do
+    discard <| uniqueType p "RangeCheck" typeArg []
+    plain d "u256_sqrt" (rootPair (← pairId p))
   | .verifyMul => do
     plain d "u128_mul_guarantee_verify" (consumeProduct (← productToken p))
   | .verifyU32 => do
@@ -365,6 +373,12 @@ def ruleFor (p : Sierra) (d : Decl) : (op : Impl) → Option (Rule op.sem)
   | .passthrough => do
     if d.generic == "upcast" then
       let [src, dst] ← d.args.mapM typeArg | none
+      if let some a := unsignedWidth p src then
+        let b ← unsignedWidth p dst
+        if h : a < b then
+          return TypedFlow.coerce (.word a) (.word b) fun _ hx =>
+            Nat.lt_of_lt_of_le hx (Nat.pow_le_pow_right (by decide) (Nat.le_of_lt h))
+        else none
       if plainType p dst "u128" then
         guard ((← uniqueType p "u128" typeArg []) == dst)
         let some (.carry hi h) := bounded p src false | none
