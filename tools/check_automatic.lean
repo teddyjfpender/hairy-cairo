@@ -137,11 +137,33 @@ private def signatures (path : String) : IO Unit := do
   IO.println (Lean.Json.mkObj [("path", .str path), ("functions", Lean.toJson p.funcs.length),
     ("refusals", .arr failures)]).compress
 
+-- Probe the traversal allowance separately from the backend. The first function
+-- returns immediately. Each later entry calls its predecessor twice, then
+-- returns, so the twelfth entry has 4,095 leaves. Two more callers add one each.
+private def pathBudget (root : String) : IO Unit := do
+  let text ← IO.FS.readFile s!"{root}/literal.sierra.json"
+  let .ok base := Lean.Json.parse text >>= Sierra.parse | throw (IO.userError "bad path fixture")
+  let mut p := { base with libfuncs := [], stmts := #[], funcs := [] }
+  for i in [:14] do
+    let f : SFunc := ⟨i, p.stmts.size, [], []⟩
+    let user := Lean.Json.mkObj [("UserFunc", Lean.Json.mkObj [("id", Lean.toJson i)])]
+    let d : Decl := ⟨"function_call", [user]⟩
+    let call := SStmt.invoke (i-1) [] [⟨none, []⟩]
+    let calls := if i == 0 then #[] else if i < 12 then #[call, call] else #[call]
+    p := { p with funcs := f :: p.funcs, libfuncs := (i, d) :: p.libfuncs,
+                  stmts := (p.stmts ++ calls).push (.ret []) }
+    if i == 12 then
+      let .ok [] := Automatic.evaluateClosed p {} f | throw (IO.userError "refused 4096 return leaves")
+    if i == 13 then
+      let .error e := Automatic.evaluateClosed p {} f | throw (IO.userError "accepted 4097 return leaves")
+      unless e.endsWith "branch or call budget exhausted" do throw (IO.userError e)
+
 def main : List String → IO Unit
   | "--signatures" :: paths => paths.forM signatures
   | [root] => do
     lirLiterals
     gasReads root
+    pathBudget root
     unaryWords root
     let run := fun name => expectAt root name none
     run "linear_gas" [[7,9,4]] (some [[4,7,9]])
@@ -213,6 +235,19 @@ def main : List String → IO Unit
     -- -(12345 + 7 + 3) * 1000003 / 5
     for name in ["int_consts", "int_consts_legacy", "stock-int_consts-2.19.6", "equivalent_div"] do
       run name [] (some [[positive, negative, Felt.ofInt (-2471007413)]])
+    run "stock-legacy_constants-2.19.6" [] (some [[Felt.ofInt (-11),2309737967]])
+    run "stock-conversions-2.19.6" [[0]] (some [[3],[12827635657]])
+    let bytes := Felt.ofNat' (2^248)
+    run "bytes31_literal" [] (some [[bytes - 1]])
+    run "bytes31" [[bytes - 1]] (some [[bytes - 1]])
+    run "bytes31" [[bytes]] none
+    let convert := expectAt root "stock-conversions-2.19.6" (some 0)
+    for width in [8,32,64,128] do
+      for x in [2^width - 1,2^width] do
+        let v := Felt.ofNat' x
+        let branch := fun bits => if x < 2 ^ bits then [0,v] else [1,0]
+        let expected := [[10],branch 8 ++ branch 32 ++ branch 64 ++ [v]]
+        convert [[7],[v]] (if x < 2^128 then some expected else none)
     let limit := Felt.ofNat' (2^251)
     for name in ["ClassHash", "ContractAddress"] do
       run (name ++ "_literal") [] (some [[limit - 1]])

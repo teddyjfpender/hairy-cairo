@@ -73,6 +73,7 @@ fn main(x: felt252, y: felt252) -> felt252 { square(x) + square(y) }""",
     "literal_pair": "fn main() -> (u64,u64) { (1,2) }",
     **{t: f"use starknet::{t};\nfn main(x: {t}) -> felt252 {{ x.into() }}"
        for t in ("ContractAddress", "ClassHash")},
+    "bytes31": "fn main(x: bytes31) -> felt252 { x.into() }",
     "outside": "fn main(x: u8) -> Box<u8> { BoxTrait::new(x) }",
 }
 
@@ -170,22 +171,23 @@ def exercise(hs, checker, rust, work):
                             ("2.22.0", ROOT / "build/targets/2.22.0/corpus")]:
         if version == "2.22.0" and not corpus.exists():
             continue
-        for program in ("int_consts", "sn_addresses"):
+        for program, count in [("int_consts", 4), ("sn_addresses", 4), ("legacy_constants", 1),
+                               ("conversions", 2)]:
             name = f"stock-{program}-{version}"
             s, _, cert = paths(name)
             s.write_bytes((corpus / program / "program.sierra.json").read_bytes())
             compile_sierra(name, version)
             receipt = check("typed", (s, corpus / program / "program.casm.json", cert))
-            ensure(receipt["functions"] == 4, f"stock {program} is missing a function")
+            ensure(receipt["functions"] == count, f"stock {program} is missing a function")
 
     # The same constant producer can carry another declared type. Exercise
-    # nested Const<T, k> at the largest permitted k for both nominal types.
-    for t in ("ContractAddress", "ClassHash"):
+    # nested Const<T, k> at the largest permitted k for each admitted type.
+    for t, bits in [("ContractAddress", 251), ("ClassHash", 251), ("bytes31", 248)]:
         name = t + "_literal"
         data = json.loads(paths("literal")[0].read_text())
         byte, = (d for d in data["type_declarations"] if d["long_id"]["generic_id"] == "u8")
         byte["long_id"]["generic_id"] = t
-        change_constant(data, 2**251 - 1)
+        change_constant(data, 2**bits - 1)
         write_json(paths(name)[0], data)
         compile_sierra(name)
         check("typed", paths(name))
@@ -418,6 +420,9 @@ def exercise(hs, checker, rust, work):
     for value in (0, PRIME, -PRIME, 2*PRIME):
         refused_constant("int_consts", value, "division by the zero constant", "felt252_div_const")
         refused_constant("nonzero", value, "invalid NonZero felt252 constant")
+    for value in (-1, 2**248, PRIME + 42):
+        refused_constant("bytes31_literal", value, "constant outside type range")
+        refused_constant("stock-legacy_constants-2.19.6", value, "constant outside type range", "bytes31_const")
     for value in (-1, 2**251, PRIME + 42):
         for t, op in [("ContractAddress", "contract_address_const"), ("ClassHash", "class_hash_const")]:
             refused_constant(t + "_literal", value, "constant outside type range")

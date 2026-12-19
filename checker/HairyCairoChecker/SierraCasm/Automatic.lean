@@ -37,19 +37,21 @@ private def reject {α : Type} (i : Nat) (reason : String) : Except String α :=
 private def fresh (T : Refine.Env Ty) (xs : List Nat) : Bool :=
   decide xs.Nodup && xs.all fun x => (T.find? x).isNone
 
+-- One unit per return leaf. Each sibling receives only the remainder after the
+-- previous subtree, so a short callee cannot strand half of the allowance.
 private abbrev Visit (P : Nat → Option PStmt) :=
-  (i : Nat) → (T : Refine.Env Ty) → (post : List Ty) → Except String (Runner P i T post)
+  (i : Nat) → (T : Refine.Env Ty) → (post : List Ty) → Except String (Runner P i T post × Nat)
 
-private def routes {P : Nat → Option PStmt} (go : Visit P) (i : Nat) (T : Refine.Env Ty)
-    (post : List Ty) : (brs : List (Nat × List Nat)) → (sigs : List (List Ty)) →
-    Except String (Routes P T post brs sigs)
-  | [], [] => .ok .nil
+private def routes {P : Nat → Option PStmt} (go : Nat → Visit P) (i : Nat) (T : Refine.Env Ty)
+    (post : List Ty) (budget : Nat) : (brs : List (Nat × List Nat)) → (sigs : List (List Ty)) →
+    Except String (Routes P T post brs sigs × Nat)
+  | [], [] => .ok (.nil, budget)
   | (t, xs) :: brs, ts :: sigs => do
     unless fresh T xs do reject i "branch result variable repeated or already live"
     if len : ts.length = xs.length then
-      let head ← go t (T.setAll xs ts) post
-      let tail ← routes go i T post brs sigs
-      return .cons len head tail
+      let (head, left) ← go budget t (T.setAll xs ts) post
+      let (tail, rest) ← routes go i T post left brs sigs
+      return (.cons len head tail, rest)
     else reject i "branch result count"
   | _, _ => reject i "incorrect branch count"
 
@@ -68,7 +70,7 @@ private def visit (p : Sierra) (md : Meta) :
     | none => reject i "missing statement"
     | some (.ret args) =>
       unless decide args.Nodup && (T.drop args).isEmpty do reject i "live or repeated return binding"
-      if ht : T.get args = some post then return .ret (strictRet hs) ht
+      if ht : T.get args = some post then return (.ret (strictRet hs) ht, budget - 1)
       else reject i "incorrect return types"
     | some (.invoke lf args _) =>
       unless args.Nodup do reject i "reused argument"
@@ -81,9 +83,9 @@ private def visit (p : Sierra) (md : Meta) :
         | some _ => reject i "deferred arithmetic"
         | none =>
           if ht : T.get actual = some rule.inputs then
-            let tail ← routes (visit p md depth (budget / targets.length)) i
-              (T.drop actual) post (branchTargets i targets) rule.outputs
-            return .invoke (ordinary hsrc hd hi) rule ht tail
+            let (tail, rest) ← routes (visit p md depth) i
+              (T.drop actual) post budget (branchTargets i targets) rule.outputs
+            return (.invoke (ordinary hsrc hd hi) rule ht tail, rest)
           else reject i s!"incorrect inputs for {d.generic}"
       | none =>
         match hc : directCallAt p md i with
@@ -95,9 +97,9 @@ private def visit (p : Sierra) (md : Meta) :
           unless fresh (T.drop actual) xs && decide ps.Nodup do reject i "call binding conflict"
           if ht : T.get actual = some ts then
             if len : rs.length = xs.length then
-              let callee ← visit p md depth (budget / 2) f.entry (Refine.Env.ofList ps ts) rs
-              let resume ← visit p md depth (budget / 2) (i + 1) ((T.drop actual).setAll xs rs) post
-              return .call (direct hsrc hc) ht len callee resume
+              let (callee, left) ← visit p md depth budget f.entry (Refine.Env.ofList ps ts) rs
+              let (resume, rest) ← visit p md depth left (i + 1) ((T.drop actual).setAll xs rs) post
+              return (.call (direct hsrc hc) ht len callee resume, rest)
             else reject i "call result count"
           else reject i "incorrect call arguments"
 
@@ -117,7 +119,7 @@ private def analyse (p : Sierra) (md : Meta) (f : SFunc) : Except String (Analys
     match hs : p.sizesOf (f.params.map (·.2)) with
     | .ok sizes =>
       if he : sizes = ins.map (·.cells.length) then
-        let runner ← visit p md 1024 4096 f.entry (Refine.Env.ofList ps ins) outs
+        let (runner, _) ← visit p md 1024 4096 f.entry (Refine.Env.ofList ps ins) outs
         return ⟨ins, outs, hi, ho, he ▸ hs, runner⟩
       else reject f.entry "parameter layout mismatch"
     | .error _ => reject f.entry "unknown size"

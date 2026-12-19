@@ -209,22 +209,33 @@ theorem toField_exact : Exact passthrough [[x]] ⟨0, [[Felt.ofNat' x.val]]⟩ :
   rw [show Felt.ofNat' x.val = x from Fin.ext (read_nat x.isLt (Nat.le_refl _))]
   exact ⟨trivial, Nat.zero_lt_one, ⟨rfl, rfl⟩, passthrough_det⟩
 
-/-- A failed small checked cast returns only the advanced range-check pointer. -/
-def fromField (m : Nat) (p x : Felt) : Answer :=
+/-- A failed checked cast returns only the advanced range-check pointer. -/
+def fromField (m : Nat) (p x : Felt) (success : Nat := 2) (failure : Nat := 3) : Answer :=
   match narrow m x.val with
-  | some v => ⟨0, [[p + Felt.ofNat' 2], [Felt.ofNat' v]]⟩
-  | none => ⟨1, [[p + Felt.ofNat' 3]]⟩
+  | some v => ⟨0, [[p + Felt.ofNat' success], [Felt.ofNat' v]]⟩
+  | none => ⟨1, [[p + Felt.ofNat' failure]]⟩
 
-theorem fromField_exact : Exact (intoInterval 0 n 2 3) [[p], [x]] (fromField n p x) := by
+theorem fromField_exact {uses : Nat} :
+    Exact (intoInterval 0 n uses 3) [[p], [x]] (fromField n p x uses) := by
   have e : Felt.ofNat' x.val = x := Fin.ext (read_nat x.isLt (Nat.le_refl _))
   have z : x + Felt.ofInt (0 : Nat) = x := by change x + 0 = x; simp
   by_cases h : x.val < n
   · simp only [fromField, narrow, h, ite_true, e]
     exact ⟨⟨p, x, rfl⟩, (by decide : 0 < 2), ⟨p, x, rfl, .inl ⟨rfl, rfl, by rw [z]; exact h⟩⟩,
-      intoInterval_det 0 n 2 3⟩
+      intoInterval_det 0 n uses 3⟩
   · simp only [fromField, narrow, h, ite_false]
     exact ⟨⟨p, x, rfl⟩, (by decide : 1 < 2), ⟨p, x, rfl, .inr ⟨rfl, rfl, by rw [z]; omega⟩⟩,
-      intoInterval_det 0 n 2 3⟩
+      intoInterval_det 0 n uses 3⟩
+
+theorem downcast_exact {source : Nat} (hx : x.val < source) :
+    Exact (downcast source n) [[p], [x]] (fromField n p x 1 1) := by
+  have e : Felt.ofNat' x.val = x := Fin.ext (read_nat x.isLt (Nat.le_refl _))
+  by_cases h : x.val < n
+  · simp only [fromField, narrow, h, ite_true, e]
+    exact ⟨⟨p, x, rfl, hx⟩, (by decide : 0 < 2), ⟨p, x, rfl, .inl ⟨rfl, h, rfl⟩⟩, downcast_det _ _⟩
+  · simp only [fromField, narrow, h, ite_false]
+    exact ⟨⟨p, x, rfl, hx⟩, (by decide : 1 < 2), ⟨p, x, rfl, .inr ⟨rfl, Nat.le_of_not_lt h, rfl⟩⟩,
+      downcast_det _ _⟩
 
 /-- Full width conversion returns high then low when one limb cannot suffice. -/
 def limbs (p x : Felt) : Answer :=

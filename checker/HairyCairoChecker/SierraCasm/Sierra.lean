@@ -192,6 +192,7 @@ private def integerRange : String → Option (Int × Int)
 private def literalRange (g : String) : Option (Int × Int) :=
   match g with
   | "ClassHash" | "ContractAddress" | "class_hash" | "contract_address" => some (0, 2 ^ 251)
+  | "bytes31" => some (0, 2 ^ 248)
   | _ => integerRange g
 
 private def validLiteral (g : String) (args : List Json) : Bool :=

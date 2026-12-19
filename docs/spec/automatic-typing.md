@@ -116,10 +116,18 @@ supply that trace. Replay supplies the premises for one checked image.
   are refused even through nested structs. The proof covers read-only
   observations. It gives no withdrawal, redeposit, token-priced refund,
   runtime budget or cost sufficiency guarantee.
-- Structs including empty members, two-variant enums with the same empty
-  struct as payload on both variants, their construction and matching, and
-  layout-checked constants. Aggregate identities retain their Sierra type
-  ids. Selector cells must be zero or one.
+- Unsigned `downcast` between supported word types checks the source width
+  and target bound. Either outcome advances the range-check pointer by one.
+  A `bytes31` occupies a 248-bit word. Its literals are checked before field
+  reduction. Conversion from the field uses three range checks on either arm.
+- Structs including empty members, layout-checked constants, and unboxed
+  [two-variant enums](../../spec/HairyCairoSpec/Refine/AutomaticOption.lean)
+  with an empty struct as the second payload. This covers both unit/unit
+  and `Option<T>` with a nonempty data payload. The checker retains nominal
+  identities, verifies the width of each variant and requires a zero or one
+  selector. The empty constructor writes zero padding. The empty match arm
+  ignores any in-domain filler. All cells must admit zero and be ordinary
+  data, excluding linear resources and nonzero domains even inside structs.
 - Boolean negation, conjunction, disjunction, exclusive OR and conversion to
   the field. These use the pinned nominal `core::bool` user type id and the
   checked zero or one tag. Debug strings never establish that identity.
@@ -131,9 +139,10 @@ supply that trace. Replay supplies the premises for one checked image.
   segment and builtin constraints remain separate obligations of the
   machine model. The current replay checker conservatively refuses any
   annotation with a range-check base.
-- Traversal allows at most 1,024 statements on a path and starts with a
-  budget of 4,096, divided between branch targets and between callee and
-  continuation. Type expansion bounds nesting by 64 and divides a budget
+- Traversal allows at most 1,024 levels of nesting and 4,096 return leaves
+  per function analysis. Each arm, callee and continuation spends from the
+  same allowance. Only the unused portion reaches the next subtree.
+  Type expansion bounds nesting by 64 and divides a budget
   of 4,096 among struct members. Exhaustion is a refusal. Loops, recursive
   calls, unproved libfuncs, general heap or dictionary operations, arbitrary
   enums, signed arithmetic and deferred verification protocols remain
@@ -214,6 +223,12 @@ layout alone cannot establish safety. A separate two-instruction closed
 program exercises final RET. Changes to its bytecode, result, step count and
 both saved pointers must fail. The generators and witnesses are outside the trusted base.
 
+The traversal controls accept a call tree of exactly 4,096 leaves and refuse
+the next leaf. The [enum controls](../../tools/check_typed_option.lean) check
+both match encodings, constructor padding, nested data, selector ranges,
+resource exclusion and nominal identity on real program declarations.
+They also replay 35 complete Sierra evaluations across both encodings.
+
 ## Pinned corpus coverage
 
 The bounded measurement uses the 100 pinned Sierra and CASM pairs for each
@@ -225,12 +240,12 @@ complete receipt hashes.
 
 | Cairo profile | Typed | Conditional only | Partial | Unsupported backend | Functions in typed programs |
 | --- | ---: | ---: | ---: | ---: | ---: |
-| 2.19.6 | 5 | 95 | 0 | 0 | 13 of 650 |
-| 2.22.0 | 5 | 95 | 0 | 0 | 13 of 650 |
+| 2.19.6 | 7 | 93 | 0 | 0 | 16 of 650 |
+| 2.22.0 | 7 | 93 | 0 | 0 | 16 of 650 |
 
-Both profiles admit `ap_revocation`, `boolean_ops`, `gas_balance`, `int_consts` and
+Both profiles admit `ap_revocation`, `boolean_ops`, `conversions`, `gas_balance`, `int_consts`, `legacy_constants` and
 `sn_addresses`. The regression gate pins both manifests, all 100 complete
-backend checks, these five specific all-functions proofs, and the program,
+backend checks, these seven specific all-functions proofs, and the program,
 function and statement counts. A gain elsewhere cannot cancel a lost proof.
 The [negative controls](../../tools/test_automatic_coverage.py) exercise
 this rule. Conditional means the ordinary complete backend receipt succeeded
@@ -241,12 +256,12 @@ evidence. A missing tool, stale pin, malformed report or failed metadata check
 aborts measurement. These counts measure whole-program typing coverage.
 They give no rate for CASM execution witnesses or source validation.
 
-For 90 of the 95 typed refusals the first diagnostic was an unsupported
+For 88 of the 93 typed refusals the first diagnostic was an unsupported
 parameter or result type. The remaining five stopped at
-`i128_diff`, `i8_overflowing_add_impl`, `trace`, `enum_init` or
+`bounded_int_trim_max`, `i128_diff`, `i8_overflowing_add_impl`, `trace` or
 `unsafe_panic`. A first diagnostic need not list every gap in a program.
 An independent pass over **all** function declarations using the checker's
-actual domain decoder found 607 unsupported signatures across 91 programs
+actual domain decoder found 602 unsupported signatures across 89 programs
 per profile. The 64-bit `GasBuiltin` domain removes the three former
 gas-only signature gaps. `boxed_enum_gas` still has a boxed parameter
 at entry 0. The diagnostic keeps every parameter and all gas obligations intact.

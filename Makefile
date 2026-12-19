@@ -182,6 +182,7 @@ test-assurance: test-source test-host test-publication
 	$(PYTHON) tools/check_source_mutations.py
 	$(PYTHON) tools/test_qualification.py
 	$(PYTHON) tools/check_automatic.py "$(HC_HS)" $(HC_CHECK) $(HC)
+	cd checker && $(LAKE) env lean -DwarningAsError=true --run ../tools/check_typed_option.lean
 	$(PYTHON) tools/test_automatic_coverage.py
 	$(PYTHON) tools/check_closed.py $(CLOSED_TOOLS)
 

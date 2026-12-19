@@ -534,6 +534,7 @@ buildRegistry p = do
       TyConst inner args -> case teCore <$> lookupType r inner of
         Just t@(TyUint _) -> checkInt t args
         Just t@(TySint _) -> checkInt t args
+        Just TyBytes31 -> checkInt TyBytes31 args
         Just (TyBuiltin name) | name == "ClassHash" || name == "ContractAddress" ->
           case args of
             [ArgValue c] | 0 <= c && c < addressLimit -> pure ()

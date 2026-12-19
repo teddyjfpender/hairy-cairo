@@ -10,19 +10,22 @@ namespace HairyCairoSpec.Refine.TypedFlow
 
 open HairyCairoSpec.Sierra HairyCairoSpec.Math.Unsigned MathUnsigned
 
-private theorem one {t : Ty} {vs : List Value} (h : Typed [t] vs) :
+/-- Recover the unique input and its cell evidence. -/
+theorem one {t : Ty} {vs : List Value} (h : Typed [t] vs) :
     ∃ v, vs = [v] ∧ Good t.cells v := by
   cases h with
   | cons hv ht => cases ht; exact ⟨_, rfl, hv⟩
 
-private theorem takeCell {c : Cell} {ts : List Ty} {vs : List Value}
+/-- Consume a scalar input, preserving the evidence for the tail. -/
+theorem takeCell {c : Cell} {ts : List Ty} {vs : List Value}
     (h : Typed (scalar c :: ts) vs) : ∃ x vs', vs = [x] :: vs' ∧ c.ok x ∧ Typed ts vs' := by
   cases h with
   | cons hv ht =>
     cases hv with
     | cons hx he => cases he; exact ⟨_, _, rfl, hx, ht⟩
 
-private def single (sem : LibfuncSem) (ins outs : List Ty) (f : List Value → List Value)
+/-- A single-branch rule proved on the entire input domain. -/
+def single (sem : LibfuncSem) (ins outs : List Ty) (f : List Value → List Value)
     (det : sem.Deterministic)
     (valid : ∀ vs, Typed ins vs → Typed outs (f vs) ∧ sem.pre vs ∧ sem.rel 0 vs (f vs)) :
     Rule (fun _ => sem) :=
@@ -119,15 +122,6 @@ def unpack (n : Nat) (ts : List Ty) :
       obtain ⟨v, rfl, hv⟩ := one h
       exact ⟨hv.members, ⟨v, rfl, by simpa using hv.length⟩, rfl, v, rfl, rfl⟩
 
-/-- Discriminant with a zero-sized payload. -/
-def inject (n unit : Nat) (k : Int) (hk : Cell.bit.ok (Felt.ofInt k)) :
-    Rule (fun _ => enumInit k 0) :=
-  single _ [⟨some unit, []⟩] [⟨some n, [.bit]⟩] (fun _ => [[Felt.ofInt k]]) (enumInit_det _ _)
-    fun _ h => by
-      obtain ⟨_, rfl, hv⟩ := one h
-      cases hv
-      exact ⟨.cons (.cons hk .nil) .nil, ⟨[], rfl⟩, rfl, [], rfl, rfl⟩
-
 /-- A binary operation on the field, including multiplication. -/
 def binary (op : Felt → Felt → Felt) : Rule (fun _ => felt252BinOp op) :=
   single _ [scalar .field, scalar .field] [scalar .field]
@@ -180,34 +174,8 @@ def fieldImmediate (op : CellOp) (k : Int) (safe : op = .div → Felt.ofInt k �
     exact specialize fieldDivision (scalar .nonzero) k rfl (.cons (safe h) .nil)
   · exact specialize (binary op.fn) (scalar .field) k rfl (.cons trivial .nil)
 
-private def fromAnswer (a : Answer) := (a.branch, a.outputs)
-
-private def asAddress (p x : Felt) : Nat × List Value :=
-  let rc := [p + Felt.ofNat' 3]
-  match narrow (2^251) x.val with
-  | some v => (0, [rc, [Felt.ofNat' v]])
-  | none => (1, [rc])
-
-/-- A 251-bit checked cast advances the pointer by three on both branches. -/
-def checkedAddress (kind : AddressKind) : Rule (fun _ => intoInterval 0 (2^251) 3 3) where
-  inputs := [scalar .rc, scalar .field]
-  outputs := [[scalar .rc, scalar (.address kind)], [scalar .rc]]
-  eval vs := asAddress ((vs[0]?.getD []).headD 0) ((vs[1]?.getD []).headD 0)
-  valid := by
-    intro _ h
-    obtain ⟨p, _, rfl, _, ht⟩ := takeCell h
-    obtain ⟨x, _, rfl, _, he⟩ := takeCell ht
-    cases he
-    have e : Felt.ofNat' x.val = x := Fin.ext (read_nat x.isLt (Nat.le_refl _))
-    have z : x + Felt.ofInt (0 : Nat) = x := by change x + 0 = x; simp
-    simp only [List.getElem?_cons_zero, List.getElem?_cons_succ, Option.getD_some, List.headD_cons]
-    by_cases hx : x.val < 2^251
-    · simp only [asAddress, narrow, hx, ite_true, e]
-      exact ⟨_, rfl, .cons (.cons trivial .nil) (.cons (.cons hx .nil) .nil), fun _ =>
-        ⟨⟨p, x, rfl⟩, intoInterval_det 0 _ 3 3, p, x, rfl, .inl ⟨rfl, rfl, by rw [z]; exact hx⟩⟩⟩
-    · simp only [asAddress, narrow, hx, ite_false]
-      exact ⟨_, rfl, .cons (.cons trivial .nil) .nil, fun _ =>
-        ⟨⟨p, x, rfl⟩, intoInterval_det 0 _ 3 3, p, x, rfl, .inr ⟨rfl, rfl, by rw [z]; omega⟩⟩⟩
+/-- Project the mathematical result to an executable Sierra step. -/
+def fromAnswer (a : Answer) := (a.branch, a.outputs)
 
 /-- Zero test with the nonzero refinement preserved on the second arm. -/
 def zero (a nz : Cell) (valid : ∀ x, a.ok x → x.val ≠ 0 → nz.ok x) :
@@ -228,9 +196,9 @@ def zero (a nz : Cell) (valid : ∀ x, a.ok x → x.val ≠ 0 → nz.ok x) :
       · simp [fromAnswer, isZero, equalNat_iff, hx]
         exact .cons (.cons (valid x ha hx) .nil) .nil
 
-/-- Equality of two values of the same unsigned width. -/
-def same (bits : Nat) : Rule (fun _ => uintEq) where
-  inputs := [scalar (.word bits), scalar (.word bits)]
+/-- Equality of two values in the same domain by injectivity of their encoding. -/
+def same (a : Cell) : Rule (fun _ => uintEq) where
+  inputs := [scalar a, scalar a]
   outputs := [[], []]
   eval vs := fromAnswer (equal ((vs[0]?.getD []).headD 0) ((vs[1]?.getD []).headD 0))
   valid := by
@@ -241,24 +209,6 @@ def same (bits : Nat) : Rule (fun _ => uintEq) where
     have r := eq_exact (x := x) (y := y)
     refine ⟨[], ?_, .nil, fun _ => ⟨r.typed, r.det, r.valid⟩⟩
     simp [fromAnswer, equal]; split <;> rfl
-
-/-- Eliminate a two-unit enum, producing the empty value on either branch. -/
-def choose (n unit : Nat) : Rule (fun _ => enumMatch2 0 0 0) where
-  inputs := [⟨some n, [.bit]⟩]
-  outputs := [[⟨some unit, []⟩], [⟨some unit, []⟩]]
-  eval vs := (if (vs.headD []).headD 0 = 0 then 0 else 1, [[]])
-  valid := by
-    intro vs h
-    obtain ⟨_, rfl, hv⟩ := one h
-    cases hv with
-    | @cons _ _ x _ hx ht =>
-      cases ht
-      refine ⟨[⟨some unit, []⟩], ?_, .cons .nil .nil, fun _ =>
-        ⟨⟨x, [], rfl, rfl, hx⟩, enumMatch2_det 0 0 0, x, [], rfl, ?_⟩⟩
-      · split <;> rfl
-      · by_cases he : x = 0
-        · exact .inl ⟨ite_eq_left he, he, rfl⟩
-        · exact .inr ⟨ite_eq_right he, Or.resolve_left hx he, rfl⟩
 
 private def wraps (bits : Nat) (sem : LibfuncSem) (f : Nat → Nat → Result)
     (fits : 2 ^ bits ≤ PRIME)
@@ -361,7 +311,8 @@ def divide (bits : Nat) (pos : 0 < bits) : Rule (fun _ => uintSafeDivmod (2 ^ bi
 def divide128 : Rule (fun _ => uint128Divmod) :=
   quotient 128 (by decide) 4 _ fun _ _ _ _ _ => div128_exact
 
-private def checkedUnary (a : Cell) (outs : List (List Ty)) (sem : LibfuncSem)
+/-- A unary operation with a range-check pointer and a mathematical specification. -/
+def checkedUnary (a : Cell) (outs : List (List Ty)) (sem : LibfuncSem)
     (f : Felt → Felt → Answer)
     (law : ∀ p x : Felt, a.ok x → Exact sem [[p], [x]] (f p x))
     (pres : ∀ p x : Felt, a.ok x →
@@ -391,15 +342,31 @@ def squareRoot (bits : Nat) (fit : 2 ^ bits ≤ 2 ^ 128 ∧
       exact Nat.lt_of_not_ge fun h => Nat.not_le_of_gt (show x.val < 2 ^ bits from hx)
         (Nat.le_trans fit.2 (Nat.le_trans (Nat.mul_self_le_mul_self h) (Nat.sqrt_le x.val)))
 
-/-- On failure, the small conversion returns only the advanced range-check pointer. -/
-def checkedWord (bits : Nat) : Rule (fun _ => intoInterval 0 (2 ^ bits) 2 3) :=
-  checkedUnary .field [[scalar .rc, scalar (.word bits)], [scalar .rc]] _ (fromField (2 ^ bits))
-    (fun _ _ _ => fromField_exact) fun _ x _ => by
-      by_cases h : x.val < 2 ^ bits
-      · simp only [fromField, narrow, h, ite_true]
-        exact ⟨_, rfl, .cons (.cons trivial .nil) (.cons (.cons (wordOfNat h) .nil) .nil)⟩
+/-- A checked narrowing returns the same integer on success, only a pointer on failure.
+The Sierra proof determines both pointer increments. -/
+def checkedNarrow (src dst : Cell) (bound success failure : Nat) (sem : LibfuncSem)
+    (law : ∀ p x, src.ok x → Exact sem [[p], [x]] (fromField bound p x success failure))
+    (fits : ∀ x : Felt, x.val < bound → dst.ok x) : Rule (fun _ => sem) :=
+  checkedUnary src [[scalar .rc, scalar dst], [scalar .rc]] _
+    (fun p x => fromField bound p x success failure) law fun _ x _ => by
+      by_cases h : x.val < bound
+      · have e : Felt.ofNat' x.val = x := Fin.ext (read_nat x.isLt (Nat.le_refl _))
+        simp only [fromField, narrow, h, ite_true, e]
+        exact ⟨_, rfl, .cons (.cons trivial .nil) (.cons (.cons (fits x h) .nil) .nil)⟩
       · simp only [fromField, narrow, h, ite_false]
         exact ⟨_, rfl, .cons (.cons trivial .nil) .nil⟩
+
+/-- Unsigned word or byte-string conversion at the actual range-check cost. -/
+def checkedWord (bits : Nat) (uses : Nat := 2) : Rule (fun _ => intoInterval 0 (2 ^ bits) uses 3) :=
+  checkedNarrow .field (.word bits) (2 ^ bits) uses 3 _ (fun _ _ _ => fromField_exact) fun _ h => h
+
+/-- The two address domains remain nominally distinct. -/
+def checkedAddress (kind : AddressKind) : Rule (fun _ => intoInterval 0 (2^251) 3 3) :=
+  checkedNarrow .field (.address kind) (2^251) 3 3 _ (fun _ _ _ => fromField_exact) fun _ h => h
+
+/-- Unsigned narrowing consumes a single range check on either branch. -/
+def downcastWord (a b : Nat) : Rule (fun _ => downcast (2^a) (2^b)) :=
+  checkedNarrow (.word a) (.word b) (2^b) 1 1 _ (fun _ _ h => downcast_exact h) fun _ h => h
 
 /-- On the two-limb arm, both quotient and remainder are unsigned 128-bit values. -/
 def splitWords : Rule (fun _ => uint128sFromFelt) :=

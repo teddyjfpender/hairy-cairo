@@ -1151,7 +1151,7 @@ impl Registry {
     ) -> Result<(), &'static str> {
         let core = |id| self.ty(id).map(|t| &t.core);
         match core(inner) {
-            Some(t @ (CoreType::Uint(_) | CoreType::Sint(_))) => {
+            Some(t @ (CoreType::Uint(_) | CoreType::Sint(_) | CoreType::Bytes31)) => {
                 integer_constant(t, args).map(|_| ()).ok_or(INTEGER_RANGE_ERROR)
             }
             Some(CoreType::Builtin) if address => match args {
