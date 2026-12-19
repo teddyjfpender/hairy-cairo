@@ -337,6 +337,10 @@ def ruleFor (p : Sierra) (d : Decl) : (op : Impl) → Option (Rule op.sem)
     if d.generic != "bounded_int_add" then return ← plain d (fieldName .add) (binary .add)
     let [left, right] ← d.args.mapM typeArg | none
     let some (.carry a ha) := bounded p left false | none
+    if let some (.positive 1 1 _ false) := bounded p right false then
+      discard <| uniqueType p "BoundedInt" valueArg [1, (a+1 : Nat)]
+      if h : a+1 < 2^128 then return incrementCarry a ha h
+      else none
     let some (.carry b hb) := bounded p right false | none
     discard <| uniqueType p "BoundedInt" valueArg [0, (a + b : Nat)]
     if h : 0 < a + b ∧ a + b < 2^128 then return addCarries a b ha hb h
@@ -353,6 +357,12 @@ def ruleFor (p : Sierra) (d : Decl) : (op : Impl) → Option (Rule op.sem)
     let some (.crossing lo hi valid true) := bounded p (← unaryId d) true | none
     return zero (.crossing lo hi valid false) (.crossing lo hi valid true) fun _ h nz =>
       ⟨h.1, h.2.1, fun _ => nz⟩
+  | .trim k => do
+    guard (d.generic == "bounded_int_trim_max" &&
+      d.args.mapM typeArg == some [← uniqueType p "u128" typeArg []])
+    discard <| uniqueType p "BoundedInt" valueArg [0,2^128-2]
+    if h : k = 2^128-1 then return h.symm ▸ trimMaximum
+    else none
   | .doubleRoot => do
     discard <| uniqueType p "RangeCheck" typeArg []
     plain d "u256_sqrt" (rootPair (← pairId p))
@@ -384,6 +394,13 @@ def ruleFor (p : Sierra) (d : Decl) : (op : Impl) → Option (Rule op.sem)
         else none
       if plainType p dst "u128" then
         guard ((← uniqueType p "u128" typeArg []) == dst)
+        if let some (.positive 1 hi valid false) := bounded p src false then
+          if h : hi < 2^128 then
+            return TypedFlow.coerce (.positive 1 hi valid false) (.word 128) fun x hx => by
+              change 1 ≤ (x.val : Int) ∧ (x.val : Int) ≤ hi at hx
+              change x.val < 2^128
+              omega
+          else none
         let some (.carry hi h) := bounded p src false | none
         return TypedFlow.coerce (.carry hi h) (.word 128) fun _ hx => Nat.lt_of_le_of_lt hx h.2
       guard ((← uniqueType p "felt252" typeArg []) == dst)

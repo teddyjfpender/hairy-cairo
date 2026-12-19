@@ -139,6 +139,11 @@ guarantee.
   It admits carry intervals `BoundedInt<0, hi>` with `0 < hi < 2^128`,
   checks the sum interval before addition and preserves the value when
   widening a carry to `u128`.
+  Trimming the maximum `u128` checks both the exact maximum and the
+  remaining interval `[0, 2^128−2]`. The high limb of a verified product
+  always falls in that second interval. Adding a singleton `[1,1]`
+  shifts both endpoints and cannot wrap. The checker still verifies both
+  branches in the actual program.
   Unsigned upcasts must strictly increase the declared width. For
   `u256_sqrt`, the two limbs encode a natural number `n`. The result
   is the unique `u128` word `r` with `r² ≤ n < (r+1)²`, and the
@@ -455,9 +460,9 @@ aborts measurement. These counts measure whole-program typing coverage.
 They give no rate for CASM execution witnesses or source validation.
 
 Within the 87 conditional rows, the separate outcome check covers
-`u32_math`, `u64_math`, `u128_math`, `integer_sqrt`, `div_rem` and
-`panic_path`. That is 29 functions and 414 statements in each release.
-The [driver](../../tools/check_automatic_outcome.lean) checks 12 terminal
+`u32_math`, `u64_math`, `u128_math`, `integer_sqrt`, `div_rem`,
+`panic_path` and `wide_mul`. That is 33 functions and 466 statements in each release.
+The [driver](../../tools/check_automatic_outcome.lean) checks 13 terminal
 error arms in the open entries plus the panic caller. The measurement
 matches the installed receipt to the same files and checks the independently
 recorded observation. Changing the helper, selector, padding, pointer
@@ -475,9 +480,9 @@ range-cell execution argument for this image remain open.
 The [scalar controls](../../tools/check_wide_scalars.lean) check all 25
 ordered width pairs, signed substitutions, floor roots at limb boundaries
 and incorrect declarations. The deterministic checks of `div_rem` and
-`integer_sqrt` both stop at the return type of a panic helper. Eleven
+`integer_sqrt` both stop at the return type of a panic helper. Fourteen
 [proof mutations](../../tools/check_source_mutations.py) alter carry
-addition, limb extraction, product halves and consumers, quotient tokens,
+addition, maximum tests, singleton increments, limb extraction, product halves and consumers, quotient tokens,
 remainder computation, root inputs and range pointer advances.
 
 For the exact 63-word `bounded_guarantees` image, [CompiledSplit](../../checker/HairyCairoChecker/Source/CompiledSplit.lean)
@@ -527,7 +532,7 @@ reference image. The `make assurance-coverage` target requires both
 producers and both releases.
 
 In each profile, 50 of the 87 typed refusals stopped first at a parameter
-or result type and seven more at a callee return. The remaining 30 stopped
+or result type and nine more at a callee return. The remaining 28 stopped
 first at a missing rule or unsupported arguments. A separate pass over
 **all** function declarations using the actual domain decoder found 482
 unsupported signatures on 2.19.6 and 481 on 2.22.0, across 85 programs in

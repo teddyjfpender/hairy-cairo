@@ -52,6 +52,48 @@ private def sample (p : V1.Sierra) (md : Meta) (f : SFunc) (args : List Value)
     | .payload => require (v == [[ptr,ptr+1]]) "payload layout"
     | _ => throw (IO.userError "wrong error padding")
 
+private def value (n : Nat) : Json :=
+  let limbs := (List.range 5).map fun i => n / 2^(32*i) % 2^32
+  let digits := (limbs.reverse.dropWhile (· == 0)).reverse
+  Json.mkObj [("Value",.arr #[Lean.toJson (if n == 0 then 0 else 1),Lean.toJson digits])]
+
+-- The maximal high half is unreachable for a product, but the primitive
+-- still admits and checks the maximum, on its own first branch.
+private def carryControls (p : V1.Sierra) : IO Unit := do
+  let k := 2^128
+  let top := Felt.ofNat' (k-1)
+  let some (_,trim) := p.libfuncs.find? (·.2.generic == "bounded_int_trim_max") | throw (IO.userError "trim")
+  let some (_,add) := p.libfuncs.find? (·.2.generic == "bounded_int_add") | throw (IO.userError "add")
+  let some (_,up) := p.libfuncs.find? (·.2.generic == "upcast") | throw (IO.userError "upcast")
+  let trimOp := Impl.trim (2^128-1)
+  let addOp := Impl.feltBinOp .add
+  let some tr := Automatic.ruleFor p trim trimOp | throw (IO.userError "trim rule")
+  let some inc := Automatic.ruleFor p add addOp | throw (IO.userError "increment rule")
+  let some cast := Automatic.ruleFor p up .passthrough | throw (IO.userError "cast rule")
+  require (tr.outputs[0]? == some [] && tr.eval [[top]] == (0,[]) &&
+    !decide (Typed tr.inputs [[Felt.ofNat' k]])) "trim endpoint"
+  for n in [0,1,k-2] do
+    let x := Felt.ofNat' n
+    let y := Felt.ofNat' (n+1)
+    require (tr.eval [[x]] == (1,[[x]]) && decide (Typed inc.inputs [[x],[1]]) &&
+      inc.eval [[x],[1]] == (0,[[y]]) && decide (Typed cast.inputs [[y]]) &&
+      cast.eval [[y]] == (0,[[y]])) "lost carry or wrong increment"
+  for args in [[[top],[1]],[[0],[0]],[[0],[2]]] do
+    require (!decide (Typed inc.inputs args)) "wrong carry or singleton"
+  require (!decide (Typed cast.inputs [[0]]) && !decide (Typed cast.inputs [[Felt.ofNat' k]]))
+    "out-of-bounds positive cast"
+  require ((Automatic.ruleFor p trim (.trim 0)).isNone &&
+    (Automatic.ruleFor p {trim with args := trim.args ++ trim.args} trimOp).isNone &&
+    (Automatic.ruleFor p {add with args := add.args.reverse} addOp).isNone) "wrong trim or operand order"
+  let some [left,_] := add.args.mapM typeArg | throw (IO.userError "operand")
+  let some [out,_] := up.args.mapM typeArg | throw (IO.userError "target")
+  let bound := fun (program : V1.Sierra) (id hi : Nat) =>
+    {program with types := program.types.map fun (i,d) =>
+      (i,if i == id then {d with args := d.args.take 1 ++ [value hi]} else d)}
+  let bad := bound (bound p left (k-1)) out k
+  require ((Automatic.ruleFor bad trim trimOp).isNone && (Automatic.ruleFor bad add addOp).isNone &&
+    (Automatic.ruleFor bad up .passthrough).isNone) "accepted carry exceeding u128"
+
 private def arithmetic (name : String) (p : V1.Sierra) (md : Meta) (f : SFunc) : IO (List Value) := do
   let x := 2^32-1
   let y := 2^64-1
@@ -90,6 +132,13 @@ private def arithmetic (name : String) (p : V1.Sierra) (md : Meta) (f : SFunc) :
       check [[x],[y],[w]] 15 (some (qr x 7 + qr y 1000003 + qr w (2^64-5)))
       check [[1],[2],[3]] 15 (some 6)
       pure [[0],[0],[0]]
+    | "wide_mul" => do
+      carryControls p
+      for (a,b,c,d) in [(0,0,0,0),(1,1,w,1),(y,y,w,w),(y,y,w,1),(y,y,1,2)] do
+        let n := a*b + c*d
+        let limbs := [0,Felt.ofNat' (n%2^128),Felt.ofNat' (n/2^128)]
+        sample p md f (input [[a],[b],[c],[d]]) (.success [[21],limbs])
+      pure [[0],[0],[0],[0]]
     | "panic_path" => do
       check [[10],[0]] 0 none
       check [[10],[2]] 3 (some 5)
@@ -205,10 +254,12 @@ private def runCase (version name : String) (base work : System.FilePath) : IO U
     let values ← IO.ofExcept (obs.getObjValAs? (List String) "values")
     let resources ← IO.ofExcept (obs.getObjVal? "resources" >>= (·.getObjVal? "builtins"))
     let count ← IO.ofExcept (resources.getObjValAs? Nat "range_check_builtin")
-    let [value] := values | throw (IO.userError "successful result shape")
-    let some n := value.toNat? | throw (IO.userError "invalid observation")
-    require (n < PRIME && toString n == value) "noncanonical observation"
-    sample p md main [[0]] (.success [[Felt.ofNat' count],[0,0,Felt.ofNat' n]])
+    require (values.length == (if name == "wide_mul" then 2 else 1)) "observed result width"
+    let words ← values.mapM fun word => do
+      let some n := word.toNat? | throw (IO.userError "invalid observation")
+      require (n < 2^128 && toString n == word) "noncanonical observation"
+      pure (Felt.ofNat' n)
+    sample p md main [[0]] (.success [[Felt.ofNat' count], 0 :: List.replicate (2-words.length) 0 ++ words])
   let arms ← controls p md c cert f helper args
   let hashes := Json.mkObj [("sierra",.str sh),("casm",.str ch),("certificate",.str th),
     ("meta",.str mh),("costs",.str kh),("observation",.str rh)]

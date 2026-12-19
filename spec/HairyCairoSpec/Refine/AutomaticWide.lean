@@ -1,4 +1,5 @@
 import HairyCairoSpec.Refine.AutomaticRules
+import HairyCairoSpec.Sierra.Libfuncs.Bounded
 
 /-! # Multi-limb arithmetic with linear product verification
 
@@ -11,20 +12,78 @@ namespace HairyCairoSpec.Refine.TypedFlow
 
 open HairyCairoSpec.Sierra
 
-/-- Addition of bounded nonnegative carries, before any widening. -/
-def addCarries (a b : Nat) (ha : 0 < a ∧ a < 2^128) (hb : 0 < b ∧ b < 2^128)
-    (sum : 0 < a + b ∧ a + b < 2^128) : Rule (fun _ => felt252BinOp (· + ·)) :=
-  single _ [scalar (.carry a ha), scalar (.carry b hb)] [scalar (.carry (a+b) sum)]
+private def boundedAddition (a b c : Cell)
+    (fits : ∀ x y, a.ok x → b.ok y → c.ok (x+y)) : Rule (fun _ => felt252BinOp (· + ·)) :=
+  single _ [scalar a, scalar b] [scalar c]
     (fun vs => [[part (vs.headD []) 0 + part (vs[1]?.getD []) 0]]) (felt252BinOp_det _)
     fun _ hv => by
       obtain ⟨x, _, rfl, hx, h⟩ := takeCell hv
       obtain ⟨y, _, rfl, hy, he⟩ := takeCell h
       cases he
-      have bound := Nat.add_le_add (show x.val ≤ a from hx) (show y.val ≤ b from hy)
-      have fits : (x + y).val ≤ a + b := by
-        rw [Felt.val_add_of_lt (Nat.lt_of_le_of_lt bound (Nat.lt_trans sum.2 (by decide)))]
-        exact bound
-      exact ⟨.cons (.cons fits .nil) .nil, ⟨x, y, rfl⟩, rfl, x, y, rfl, rfl⟩
+      exact ⟨.cons (.cons (fits x y hx hy) .nil) .nil, ⟨x,y,rfl⟩, rfl,x,y,rfl,rfl⟩
+
+/-- Addition of bounded nonnegative carries, before any widening. -/
+def addCarries (a b : Nat) (ha : 0 < a ∧ a < 2^128) (hb : 0 < b ∧ b < 2^128)
+    (sum : 0 < a + b ∧ a + b < 2^128) : Rule (fun _ => felt252BinOp (· + ·)) :=
+  boundedAddition (.carry a ha) (.carry b hb) (.carry (a+b) sum) fun x y hx hy => by
+    have bound := Nat.add_le_add (show x.val ≤ a from hx) (show y.val ≤ b from hy)
+    change (x + y).val ≤ a+b
+    rw [Felt.val_add_of_lt (Nat.lt_of_le_of_lt bound (Nat.lt_trans sum.2 (by decide)))]
+    exact bound
+
+/-- The singleton input contributes exactly one, with no reduction in the field. -/
+theorem increment_exact {a : Nat} {x y : Felt} (bound : a+1 < 2^128) (hx : x.val ≤ a)
+    (hy : (Cell.positive 1 1 (by decide) false).ok y) :
+    (x+y).val = x.val+1 ∧ (x+y).val < 2^128 := by
+  change 1 ≤ (y.val : Int) ∧ (y.val : Int) ≤ 1 at hy
+  have prime : 2^128 < PRIME := by decide
+  rw [Felt.val_add_of_lt (a := x) (b := y) (by omega)]
+  omega
+
+/-- Adding the singleton [1,1] to a nonnegative carry shifts both endpoints. -/
+def incrementCarry (a : Nat) (ha : 0 < a ∧ a < 2^128) (bound : a+1 < 2^128) :
+    Rule (fun _ => felt252BinOp (· + ·)) :=
+  have prime : 2^128 < PRIME := by decide
+  boundedAddition (.carry a ha) (.positive 1 1 (by decide) false)
+    (.positive 1 (a+1 : Nat) (by omega) false)
+    fun x y hx hy => by
+      change x.val ≤ a at hx
+      have exactSum := (increment_exact bound hx hy).1
+      change 1 ≤ ((x+y).val : Int) ∧ ((x+y).val : Int) ≤ ↑(a+1)
+      omega
+
+/-- The trimmed value is the actual maximum. The other branch returns the
+same word, with precisely [0,2^128-2] as its narrowed interval. -/
+def trimMaximum : Rule (fun _ => boundedTrim (2^128-1)) where
+  inputs := [scalar (.word 128)]
+  outputs := [[], [scalar (.carry (2^128-2) (by decide))]]
+  eval vs := if (part (vs.headD []) 0).val = 2^128-1 then (0,[]) else (1,vs)
+  valid := by
+    intro _ h
+    obtain ⟨x, _, rfl, hx, he⟩ := takeCell h
+    cases he
+    change x.val < 2^128 at hx
+    have atMax : x = Felt.ofInt (2^128-1) ↔ x.val = 2^128-1 := by
+      rw [Fin.ext_iff, Felt.val_ofInt_of_nonneg (by decide) (by decide)]
+      rfl
+    by_cases hit : (part ([[x]].headD []) 0).val = 2^128-1
+    · rw [ite_eq_left hit]
+      exact ⟨[], rfl, .nil, fun _ => ⟨⟨x,rfl⟩,boundedTrim_det _,x,rfl,.inl ⟨rfl,atMax.mpr hit,rfl⟩⟩⟩
+    · rw [ite_eq_right hit]
+      change x.val ≠ 2^128-1 at hit
+      have narrow : x.val ≤ 2^128-2 := by omega
+      exact ⟨_, rfl, .cons (.cons narrow .nil) .nil, fun _ =>
+        ⟨⟨x,rfl⟩,boundedTrim_det _,x,rfl,.inr ⟨rfl,mt atMax.mp hit,rfl⟩⟩⟩
+
+/-- A verified product's high half always enters the incrementable branch.
+Both branches are still statically checked by the interpreter. -/
+theorem trim_product {a b h l : Felt} (ha : a.val < 2^128) (hb : b.val < 2^128)
+    (ok : MulOK a b h l) : trimMaximum.eval [[h]] = (1,[[h]]) ∧ h.val+1 < 2^128 := by
+  have maxProduct := Nat.mul_le_mul (show a.val ≤ 2^128-1 by omega) (show b.val ≤ 2^128-1 by omega)
+  have eq := ok.2.2
+  change (if h.val = 2^128-1 then _ else _) = _ ∧ _
+  rw [ite_eq_right (by omega)]
+  exact ⟨rfl, by omega⟩
 
 private def digit (n j : Nat) : Felt :=
   ⟨n / (2^128)^j % 2^128, Nat.lt_trans (Nat.mod_lt _ (by decide)) (by decide)⟩
