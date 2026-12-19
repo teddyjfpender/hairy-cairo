@@ -200,6 +200,7 @@ test-assurance: test-source test-host test-publication
 test-host: lean
 	$(PYTHON) tools/check_token_mutations.py
 	$(PYTHON) tools/check_token.py $(TOKEN_ASSURANCE_ARGS)
+	$(PYTHON) tools/check_token_storage.py $(TOKEN_STORAGE_ARGS)
 	$(PYTHON) tools/check_host.py --mutate-spec $(HOST_ASSURANCE_ARGS)
 
 test-publication: hs rs lean check-corelib

@@ -48,6 +48,9 @@ struct Cli {
 #[derive(Debug, Subcommand)]
 enum Command {
     #[cfg(feature = "contract")]
+    /// Derive addresses and selectors for the pinned ERC20 storage test.
+    TokenLayout,
+    #[cfg(feature = "contract")]
     /// Execute Starknet ABI calldata on a pinned class under local VM state.
     Contract {
         path: PathBuf,
@@ -121,6 +124,8 @@ enum Command {
 
 fn main() -> Result<()> {
     match Cli::parse().command {
+        #[cfg(feature = "contract")]
+        Command::TokenLayout => contract::token_layout(),
         #[cfg(feature = "contract")]
         Command::Contract {
             path, class, stock, entry_costs, scenario, casm, compact_products,
