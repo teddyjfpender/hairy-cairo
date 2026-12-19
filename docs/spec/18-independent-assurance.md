@@ -164,7 +164,7 @@ allowed returning images. Both conclusions use the independent source
 proofs. Running two compilers and comparing their answers alone would still
 allow a shared error. These theorems make no claim about gas equality.
 
-The `hc-check/source-metered/v1` receipt binds the source and all five
+The `hc-check/source-metered/v2` receipt binds the source and all five
 backend files and, when present, the LIR and its certificate. The five
 programs have an empty gas ledger. Their proofs do not establish pricing
 parity, general parsing, compiler provenance or production readiness.
@@ -186,6 +186,48 @@ receipt as the source proof. A program without a registered
 proof remains a gap even if a report lists two matching source hashes.
 These consistency checks depend on the fresh build and replay. A copied
 report by itself cannot certify a submission.
+
+## Complete invocation coverage
+
+The installed command requires [`Invocations.sound`](../../checker/HairyCairoChecker/Source/Invocations.lean).
+Each static invocation must have a local mathematical rule for its exact
+declaration and implementation context or a proof of the call within its
+parent execution. This includes statements in branches that a sample run
+never takes. The ordered call list comes from the source policy.
+`Complete.coordinates_exact` binds every pair of statement indices in
+`direct_calls` to the actual call and callee entry. The checker requires
+the same multiplicities, even for repeated calls to a single function.
+
+| Program | Local rules | Direct calls, from statement to entry |
+| --- | ---: | --- |
+| `felt_arith` | 25 | 26 → 0 |
+| `boolean_ops` | 24 | 20 → 0, 24 → 0 |
+| `bounded_nonzero` | 6 | 7 → 0 |
+| `bounded_guarantees` | 28 | 20 and 23 → 10, 26, 29 and 32 → 0 |
+| `legacy_constants` | 4 | None |
+
+Each route on each release covers 96 of 96 invocations across ten functions
+and 107 statements. The `source_invocations` summary counts 87 local sites
+and nine calls. The standalone operation report continues to leave calls
+open. Preflight discharges one of these gaps only for the matching site
+with the paired source proof and matching artifact digests.
+
+[`DirectCall`](../../checker/HairyCairoChecker/Source/DirectCall.lean)
+replays from the closed caller's real entry in its unchanged memory.
+`Embedded` splits the accepted parent path into the prefix, the complete
+CALL through RET, and the remaining continuation. `Effect` proves the
+argument cells, saved frame and return address, the child's `Automatic.Run`,
+the unique strict Sierra result, the restored registers and the entire
+stack result observed by the caller. `Nested.all_returns` also covers
+other qualifying returning images for the same child input.
+
+The two nested splits read consecutive range-check intervals [118,126)
+and [126,134) in the caller. Their isolated execution starts at 82.
+[Replay controls](../../tools/check_direct_calls.lean) change the target,
+saved addresses, arguments, results, step limits and range cells on both
+routes. A separately valid child image cannot stand in for the call.
+These policies handle the listed, nonrecursive source programs. Further
+programs must establish their own input, call and resource obligations.
 
 ## Scope of a source proof
 

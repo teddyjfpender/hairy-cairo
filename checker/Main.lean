@@ -292,17 +292,20 @@ private def checkExactSource (version source sierra casm cert : String)
         let ⟨tr, a, _⟩ ← (Source.AddTranslation.native v bits bytes lj sj wj (Sha256.hexDigest lb) sh c t).mapError
           fun msg => s!"OBL-SRC-TRANSLATION: {msg}"
         openAdd tr.target a
-    let metered := fun (p : V1.Sierra) (proof : Source.Metered.Receipt v bytes p c t sj m.2 k.2 sh) =>
+    let metered := fun (p : V1.Sierra) (proof : Source.Metered.Receipt v bytes p c t sj m.2 k.2 sh) => do
       let b := proof.checked
-      render p (Source.Metered.report b.kind b.binding) [
-        ("format", .str "hc-check/source-metered/v1"), ("program", .str b.kind.name),
-        ("metering", .str "empty-gas-ledger"), ("theorem", .str "HairyCairoChecker.Source.Metered.sound")]
+      let ⟨calls,_⟩ ← (Source.Invocations.certify b).mapError fun e => s!"OBL-SRC-INVOCATION: {e}"
+      return render p (Source.Metered.report b.kind b.binding) [
+        ("format", .str "hc-check/source-metered/v2"), ("program", .str b.kind.name),
+        ("direct_calls", .arr (calls.map fun (i,j) => Json.arr #[.num i, .num j]).toArray),
+        ("every_invocation", .bool true), ("metering", .str "empty-gas-ledger"),
+        ("theorem", .str "HairyCairoChecker.Source.Invocations.sound")]
     match lir with
     | none =>
       let ⟨p, parsed⟩ ← V1.Automatic.attach (V1.Sierra.parse sj)
       if label : c.upstream = some v then
         let proof ← Source.Metered.check v bytes p c t sj m.2 k.2 sh parsed (.pinned label)
-        return metered p proof
+        metered p proof
       else throw "OBL-SRC-PROFILE: expected reference CASM for the requested release"
     | some ((lb, lj), (_, wj)) =>
       let lh := Sha256.hexDigest lb
@@ -310,7 +313,7 @@ private def checkExactSource (version source sierra casm cert : String)
       if h : tr.source.upstream = v ∧ tr.source.metered = true ∧ c.upstream = none then
         let proof ← Source.Metered.check v bytes tr.target c t sj m.2 k.2 sh
           (LirSierra.target_parsed replay) (.placed replay rfl h.1 h.2.1 h.2.2)
-        return metered tr.target proof
+        metered tr.target proof
       else throw "OBL-SRC-PROFILE: expected metered LIR and native CASM for the requested release"
   match result with
   | .error reason => IO.eprintln s!"rejected: {reason}"; return 1

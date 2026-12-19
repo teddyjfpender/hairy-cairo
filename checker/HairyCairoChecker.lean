@@ -14,6 +14,8 @@ import HairyCairoChecker.LirSierra.Ranges
 import HairyCairoChecker.Source.AddTranslation
 import HairyCairoChecker.Source.Equality
 import HairyCairoChecker.Source.Metered
+import HairyCairoChecker.Source.DirectCall
+import HairyCairoChecker.Source.Invocations
 import HairyCairoChecker.Source.Translation
 import HairyCairoChecker.Sha256
 import HairyCairoChecker.Opt.Fold.Check

@@ -18,8 +18,16 @@ class Qualification(unittest.TestCase):
                            checker_sha256=gate.auto.digest(self.checker), profiles={})
         case = "boolean_ops"
         libfunc = {"id": {"id": 7}, "long_id": {"generic_id": "bool_xor_impl", "generic_args": []}}
+        call = {"id": {"id": 11}, "long_id": {"generic_id": "function_call",
+                "generic_args": [{"UserFunc": {"id": 101}}]}}
+        child = dict(id={"id": 101}, params=[1, 2], signature={"ret_types": [7]}, entry_point=0)
+        parent = dict(id={"id": 702}, params=[], signature={"ret_types": [7]}, entry_point=13)
         stmts = [{"Invocation": {"libfunc_id": {"id": 7}}}] * 27 + [{"Return": []}]
-        self.program = json.dumps({"funcs": [1, 2], "libfunc_declarations": [libfunc], "statements": stmts}).encode()
+        for site in (20, 24):
+            stmts[site] = {"Invocation": dict(libfunc_id={"id": 11}, args=[3, 5],
+                                               branches=[dict(target="Fallthrough", results=[7])])}
+        self.program = json.dumps({"funcs": [child, parent], "libfunc_declarations": [libfunc, call],
+                                   "statements": stmts}).encode()
         common = dict.fromkeys(["source", "sierra", "casm", "meta", "costs", "certificate"], "f" * 64)
         common["sierra"] = sha256(self.program).hexdigest()
         hashes = dict(common, observation="f" * 64)
@@ -34,8 +42,9 @@ class Qualification(unittest.TestCase):
             operations = {
                 route: dict(format="hc-check/operation-coverage/v2", scope="standalone-specializations",
                             upstream="cairo-lang-" + version, production=False, statements=28,
-                            every_invocation=True, obligations=[], backend=deepcopy(receipt["backend"]),
-                            rows=[[7, "bool_xor_impl", "hc-math/bool/v1"] for _ in range(27)] + [None])
+                            every_invocation=False, obligations=[], backend=deepcopy(receipt["backend"]),
+                            rows=[[11, "function_call", None] if i in (20, 24) else
+                                  [7, "bool_xor_impl", "hc-math/bool/v1"] for i in range(27)] + [None])
                 for route, receipt in receipts.items()}
             row = dict(case=case, functions=2, statements=28, status="typed", signature_refusals=[],
                        source_proof=report, source_receipts=receipts, operations=operations,
@@ -183,7 +192,7 @@ class Qualification(unittest.TestCase):
                     elif edit == "detached":
                         proof["backend"]["costs_sha256"] = "d" * 64
                     elif edit == "summary":
-                        sites[2][2] = None
+                        proof["every_invocation"] = True
                     elif edit == "scope":
                         proof["scope"] = "whole-program"
                     issues = self.gaps()
@@ -235,7 +244,9 @@ class Qualification(unittest.TestCase):
                 row[key] = changed
                 issues = self.gaps()
                 self.assertIn("missing paired source proof", issues[0])
-                self.assertEqual(len(issues), 2 if path == "case" else 1)
+                self.assertEqual(len(issues), 2 if path == "case" else 3)
+                if path != "case":
+                    self.assertTrue(all("2 uncovered invocations" in x for x in issues[1:]))
         for route in ["reference", "native"]:
             digests = original["source_proof"]
             if route == "native":
@@ -247,9 +258,48 @@ class Qualification(unittest.TestCase):
                     if route == "native":
                         proof = proof["native"]
                     proof["sha256"][key] = "a" * 64
-                    self.assertEqual(len(self.gaps()), 1)
+                    issues = self.gaps()
+                    self.assertEqual(len(issues), 3)
+                    self.assertTrue(all("2 uncovered invocations" in x for x in issues[1:]))
         cases[0] = original
         self.assertEqual(self.gaps(), [])
+
+    def test_direct_calls_require_the_exact_callee_and_both_routes(self):
+        self.report["checker_sha256"] = "f" * 64
+        cases = self.report["profiles"]["2.22.0"]["cases"]
+        original = cases[0]
+        for route in ["native", "reference"]:
+            for field, value in [("format", "hc-check/source-metered/v1"), ("every_invocation", 1),
+                                 ("theorem", "HairyCairoChecker.Source.Metered.sound"),
+                                 ("direct_calls", []), ("direct_calls", [[20, 0], [24, 13]]),
+                                 ("direct_calls", [[24, 0], [20, 0]]), ("direct_calls", [[20, 0], [20, 0]]),
+                                 ("direct_calls", [[20, False], [24, 0]])]:
+                with self.subTest(route=route, field=field, value=value):
+                    cases[0] = deepcopy(original)
+                    cases[0]["source_receipts"][route][field] = value
+                    issues = self.gaps()
+                    self.assertIn("missing paired source proof", issues[0])
+                    self.assertEqual(sum("2 uncovered invocations" in x for x in issues), 2)
+        for edit in ("target", "declaration", "continuation", "args", "results", "new_call", "call_family"):
+            with self.subTest(edit=edit), self.assertRaises(ValueError):
+                p = json.loads(self.program)
+                d = p["libfunc_declarations"][1]["long_id"]
+                call = p["statements"][20]["Invocation"]
+                if edit == "target":
+                    p["funcs"][0]["entry_point"] = 1
+                elif edit == "declaration":
+                    d["generic_args"][0]["UserFunc"]["id"] = 404
+                elif edit == "continuation":
+                    call["branches"][0]["target"] = 21
+                elif edit == "args":
+                    call["args"].pop()
+                elif edit == "results":
+                    call["branches"][0]["results"].append(5)
+                elif edit == "new_call":
+                    p["statements"][18] = p["statements"][20]
+                elif edit == "call_family":
+                    d["generic_id"] = "coupon_call"
+                gate.auto.check_calls("boolean_ops", p, original["source_receipts"]["native"])
 
     def test_stale_or_missing(self):
         with self.assertRaisesRegex(ValueError, "checker"):

@@ -1,0 +1,232 @@
+import HairyCairoChecker.Source.DirectCall
+import HairyCairoChecker.Source.Metered
+import HairyCairoChecker.Math.Coverage
+
+/-! # Whole-program invocation evidence for metered source checks
+
+Every original statement is classified. A local site needs mathematical
+evidence under its actual declaration and context. Every direct call must
+occur in the designated source caller's execution with the source child's
+own operands, result groups, and exact range pointer displacement. A call
+to a different entry with equal output cells is insufficient.
+-/
+
+namespace HairyCairoChecker.Source.Invocations
+
+open HairyCairoSpec HairyCairoSpec.Source HairyCairoChecker.V1
+open ProgramProof Metered
+
+/-- Source entry and source operands at a single call. The only permitted
+relocation is the range pointer at nested word splits. -/
+structure Site (k : Kind) where
+  /-- Original Sierra statement. -/
+  index : Nat
+  /-- The callee and its complete mathematical input. -/
+  input : k.Input
+  /-- Difference from the isolated range-check base, in cells. -/
+  shift : Nat := 0
+
+/-- The closed caller in each exact-source policy. -/
+def parent : (k : Kind) → k.Input
+  | .field => CompiledField.Case.caller
+  | .boolean => none
+  | .bounded => none
+  | .guarantees => GuaranteeSource.Call.caller
+  | .constants => ()
+
+/-- Child inputs chosen by the source program. The bounded value 17 has
+index 16 in [1,42]. The signed values 0, -3 and 4 have indices 5, 2 and
+9 in [-5,5]. The second split starts after all eight checks of the first. -/
+def plan : (k : Kind) → List (Site k)
+  | .field => [⟨26, CompiledField.Case.mix 1234567 89, 0⟩]
+  | .boolean => [⟨20, some (false,true), 0⟩, ⟨24, some (true,true), 0⟩]
+  | .bounded => [⟨7, some (16 : Fin 42), 0⟩]
+  | .guarantees =>
+    let first := GuaranteeSource.Call.split GuaranteeSource.sample
+    let start := 118 - 82
+    [⟨20, first, start⟩, ⟨23, GuaranteeSource.Call.split 0, start + first.rangeCells.length⟩,
+     ⟨26, GuaranteeSource.Call.zero 5, 0⟩, ⟨29, GuaranteeSource.Call.zero 2, 0⟩,
+     ⟨32, GuaranteeSource.Call.zero 9, 0⟩]
+  | .constants => []
+
+/-- The caller's observable range pointer is translated at both boundaries.
+The content and grouping of every ordinary cell are preserved. -/
+def move (shift : Nat) (vs : List Sierra.Value) : List Sierra.Value :=
+  if shift = 0 then vs else
+  match vs with
+  | [ptr] :: xs => [Felt.ofNat' (ptr.val + shift)] :: xs
+  | _ => vs
+
+/-- The child arguments use the same independent source ABI as a direct entry. -/
+def Site.args {k : Kind} (e : Site k) (v : Upstream) : List Sierra.Value :=
+  move e.shift (k.arguments v e.input)
+
+/-- The verified child result is the independently specified result at the
+caller location, including every implicit cell. -/
+def Site.outs {k : Kind} (e : Site k) (v : Upstream) : List Sierra.Value :=
+  move e.shift (k.expected v e.input)
+
+/-- A closed specification of the range positions and input word, independent
+of both producers and of the machine memory used for replay. -/
+theorem split_positions (v : Upstream) :
+    (plan .guarantees).map (fun e => (e.index, e.args v, e.outs v)) =
+    [(20, [[118], [Felt.ofNat' GuaranteeSource.sample.val]], [[126]]),
+     (23, [[126], [0]], [[134]]), (26, [[0]], [[1000]]),
+     (29, [[Felt.ofInt (-3)]], [[Felt.ofInt (-3)]]), (32, [[4]], [[4]])] := by rfl
+
+/-- Relative movement is admitted only on range-check inputs. -/
+theorem move_only {k : Kind} (e : Site k) (declared : e ∈ plan k)
+    (changed : e.shift ≠ 0) : k = .guarantees ∧ (e.index = 20 ∨ e.index = 23) := by
+  cases k <;> simp [plan] at declared ⊢
+  · subst e; exact False.elim (changed rfl)
+  · rcases declared with rfl | rfl <;> exact False.elim (changed rfl)
+  · subst e; exact False.elim (changed rfl)
+  · rcases declared with rfl | rfl | rfl | rfl | rfl
+    · exact .inl rfl
+    · exact .inr rfl
+    all_goals exact False.elim (changed rfl)
+
+/-- Original Sierra call declarations, including unsupported call families. -/
+def callsAt (p : V1.Sierra) (i : Nat) : Bool :=
+  match p.stmts[i]? with
+  | some (.invoke lf _ _) => (p.libfuncs.lookup lf).any Decl.calls
+  | _ => false
+
+/-- Enumerate the entire program, including statements outside the replay path. -/
+def calls (p : V1.Sierra) := (List.range p.stmts.size).filter (callsAt p)
+
+/-- Local rows need positive rule evidence. A call is checked separately. -/
+def localOK (p : V1.Sierra) (rows : List Math.Coverage.Row) (i : Nat) : Bool :=
+  match p.stmts[i]? with
+  | some (.ret _) => true
+  | some (.invoke _ _ _) =>
+    callsAt p i || match rows[i]? with
+      | some (.invoked _ _ (some _)) => true
+      | _ => false
+  | none => false
+
+variable {v : Upstream} {raw : ByteArray} {p : V1.Sierra} {c : V1.Casm} {t : Cert} {md : Meta}
+
+/-- The child is selected by the same policy and layout as a top-level
+source invocation. Neither the compiler nor the caller supplies an ID. -/
+def Nested (b : Metered.Checked v raw p c t md) (e : Site b.kind) : Prop :=
+  let r := report b.kind b.binding
+  let l := layout b.kind b.binding
+  let d := policy v p c t md r b.kind
+  DirectCall.Checked d p c t md r l (parent b.kind) e.index (d.function l e.input) (e.args v) (e.outs v)
+
+/-- No unmatched call and no unclassified local statement. -/
+structure Complete (b : Metered.Checked v raw p c t md) : Prop where
+  /-- Exact order and multiplicity, including all static calls. -/
+  exactCalls : calls p = (plan b.kind).map Site.index
+  /-- Child proof embedded in the designated caller's actual execution. -/
+  children : ∀ e ∈ plan b.kind, Nested b e
+  /-- Independent coverage of every local specialization. -/
+  locals : (List.range p.stmts.size).all (localOK p (Math.Coverage.rows p c t md)) = true
+
+/-- Closed admission policy. No caller-supplied subset or outcome is trusted. -/
+def verify (b : Metered.Checked v raw p c t md) : Except String (PLift (Complete b)) := do
+  let ⟨sites⟩ ← ProgramProof.verify (calls p = (plan b.kind).map Site.index) "direct call sites"
+  let ⟨locals⟩ ← ProgramProof.verify
+    ((List.range p.stmts.size).all (localOK p (Math.Coverage.rows p c t md)) = true)
+    "missing local specialization"
+  let r := report b.kind b.binding
+  let l := layout b.kind b.binding
+  let d := policy v p c t md r b.kind
+  let ⟨children⟩ ← ProgramProof.each (Nested b) (fun e =>
+    DirectCall.verify d p c t md r l (parent b.kind) ((evidence b).execution _)
+      e.index (d.function l e.input) (e.args v) (e.outs v)) (plan b.kind)
+  return ⟨sites,children,locals⟩
+
+/-- A call cannot be left off the plan, added twice, or replaced by a
+different site while preserving the number of calls. -/
+theorem Complete.call_iff {b : Metered.Checked v raw p c t md} (h : Complete b) (i : Nat) :
+    i < p.stmts.size ∧ callsAt p i = true ↔ ∃ e ∈ plan b.kind, e.index = i ∧ Nested b e := by
+  have sites : i ∈ calls p ↔ i < p.stmts.size ∧ callsAt p i = true := by
+    simp [calls]
+  rw [← sites, h.exactCalls, List.mem_map]
+  constructor
+  · rintro ⟨e, he, hi⟩
+    exact ⟨e, he, hi, h.children _ he⟩
+  · rintro ⟨e, he, hi, _⟩
+    exact ⟨e, he, hi⟩
+
+/-- Every static invocation has the precise local proof or a real embedded
+call of the source-selected child. This quantifies over unexecuted rows too. -/
+theorem Complete.invocation {b : Metered.Checked v raw p c t md} (h : Complete b)
+    {i lf args brs} (inv : p.stmts[i]? = some (.invoke lf args brs)) :
+    (callsAt p i = false ∧ ∃ d version,
+      p.libfuncs.lookup lf = some d ∧ Math.Coverage.Evidence p d (implCtx md c t i) version) ∨
+    (callsAt p i = true ∧ ∃ e ∈ plan b.kind, e.index = i ∧ Nested b e) := by
+  have hi : i < p.stmts.size := (Array.getElem?_eq_some_iff.mp inv).choose
+  cases hc : callsAt p i with
+  | true => exact .inr ⟨rfl,(h.call_iff i).mp ⟨hi, hc⟩⟩
+  | false =>
+    refine .inl ⟨rfl,?_⟩
+    have ok := List.all_eq_true.mp h.locals i (List.mem_range.mpr hi)
+    simp only [localOK, inv, hc, Bool.false_or] at ok
+    split at ok
+    · next id name version row =>
+      obtain ⟨_,_,d,actual,decl,_,rule⟩ := Math.Coverage.supported row
+      rw [inv] at actual
+      cases actual
+      exact ⟨d, version, decl, rule⟩
+    · contradiction
+
+/-- One proof includes source preservation on all Sierra contexts and
+admitted machine executions, and the checked obligations for every site. -/
+theorem sound {b : Metered.Checked v raw p c t md} (h : Complete b) :
+    let r := report b.kind b.binding
+    let d := policy v p c t md r b.kind
+    let l := layout b.kind b.binding
+    (∀ H, Preserves (b.kind.specification v) (d.sierra p md H) raw l) ∧
+      Preserves (b.kind.specification v) (d.machine p c t md r) raw l ∧
+      obligationsFor p c t md r.envs = b.kind.required ∧
+      (∀ e ∈ plan b.kind, Nested b e) ∧
+      ∀ i lf args brs, p.stmts[i]? = some (.invoke lf args brs) →
+        (callsAt p i = false ∧ ∃ decl version, p.libfuncs.lookup lf = some decl ∧
+          Math.Coverage.Evidence p decl (implCtx md c t i) version) ∨
+        (callsAt p i = true ∧ ∃ e ∈ plan b.kind, e.index = i ∧ Nested b e) :=
+  ⟨(Metered.sound b).1, (Metered.sound b).2, b.obligations.1, h.children,
+    fun _ _ _ _ inv => h.invocation inv⟩
+
+/-- A caller may change the entire machine witness. Every qualifying returning
+child still delivers the same stack as the independent source expression. -/
+theorem Nested.all_returns {b : Metered.Checked v raw p c t md} {e : Site b.kind} (h : Nested b e) :
+    let r := report b.kind b.binding
+    let d := policy v p c t md r b.kind
+    let l := layout b.kind b.binding
+    let child := d.function l e.input
+    ∀ mem base s u, Automatic.Run p c t md r child (e.args v) mem base s u →
+      (Refine.stackRef (e.outs v).flatten.length).eval mem u = some (e.outs v).flatten := by
+  obtain ⟨_,_,outer,localRun,_,_⟩ := h
+  exact fun _ _ _ _ run => (Automatic.check_evaluated_sound outer.accepted localRun.result run).1
+
+/-- Public coordinates are statement indices, so sharing a PC cannot
+identify two different calls or two different callee entries. -/
+def coordinates (b : Metered.Checked v raw p c t md) : List (Nat × Nat) :=
+  let d := policy v p c t md (report b.kind b.binding) b.kind
+  (plan b.kind).map fun e => (e.index, (d.function (layout b.kind b.binding) e.input).entry)
+
+/-- All reported targets are the actual direct callees in the checked Sierra. -/
+theorem Complete.coordinates_exact {b : Metered.Checked v raw p c t md} (h : Complete b) :
+    (coordinates b).map Prod.fst = calls p ∧
+    ∀ i j, (i,j) ∈ coordinates b →
+      ∃ f a r, directCallAt p md i = some (f,a,r) ∧ f.entry = j ∧
+        strictMeaning p md i = some (.call j (f.params.map Prod.fst) a r) := by
+  constructor
+  · simp [coordinates, List.map_map, Function.comp_def, h.exactCalls]
+  · intro i j mem
+    obtain ⟨e,he,eq⟩ := List.mem_map.mp mem
+    obtain ⟨rfl,rfl⟩ := Prod.mk.inj eq
+    obtain ⟨_,_,_,part,_,_⟩ := h.children _ he
+    obtain ⟨a,r,_,selected,meaning,_⟩ := part.direct
+    exact ⟨_,a,r,selected,rfl,meaning⟩
+
+/-- Only a successful proof can supply the installed checker's call list. -/
+def certify (b : Metered.Checked v raw p c t md) :
+    Except String {xs // xs = coordinates b ∧ Complete b} := do
+  let ⟨all⟩ ← verify b
+  return ⟨coordinates b, rfl, all⟩
+
+end HairyCairoChecker.Source.Invocations

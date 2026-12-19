@@ -114,6 +114,67 @@ def check_source_scopes(case, scopes):
            f"{case}: unexpected proof scopes")
 
 
+# Each row is [call statement, callee entry statement]. The two compilers
+# may use unrelated libfunc and function identifiers.
+SOURCE_CALLS = {
+    "legacy_constants": [], "felt_arith": [[26, 0]], "boolean_ops": [[20, 0], [24, 0]],
+    "bounded_nonzero": [[7, 0]],
+    "bounded_guarantees": [[20, 10], [23, 10], [26, 0], [29, 0], [32, 0]],
+}
+
+
+def check_calls(case, program, receipt):
+    """Resolve every actual call independently of the checker and producer's labels."""
+    declared = {d["id"]["id"]: d["long_id"] for d in program["libfunc_declarations"]}
+    functions = {f["id"]["id"]: f for f in program["funcs"]}
+    ensure(len(declared) == len(program["libfunc_declarations"]) and len(functions) == len(program["funcs"]),
+           f"{case}: duplicate call declaration")
+    pairs = []
+    for index, st in enumerate(program["statements"]):
+        if "Invocation" not in st:
+            continue
+        inv = st["Invocation"]
+        d = declared[inv["libfunc_id"]["id"]]
+        ensure(d["generic_id"] not in ("coupon_call", "dummy_function_call"), f"{case}: unsupported call")
+        if d["generic_id"] != "function_call":
+            continue
+        generic, branches = d["generic_args"], inv["branches"]
+        ensure(len(generic) == 1 and set(generic[0]) == {"UserFunc"} and len(branches) == 1
+               and branches[0]["target"] == "Fallthrough" and index + 1 < len(program["statements"]),
+               f"{case}: wrong direct call or continuation at {index}")
+        target = generic[0]["UserFunc"]["id"]
+        ensure(type(target) is int and target in functions, f"{case}: unknown callee at {index}")
+        callee = functions[target]
+        ensure(len(inv["args"]) == len(callee["params"])
+               and len(branches[0]["results"]) == len(callee["signature"]["ret_types"]),
+               f"{case}: wrong direct call arity at {index}")
+        pairs.append([index, callee["entry_point"]])
+    ensure(case in SOURCE_CALLS and json.dumps(SOURCE_CALLS[case]) == json.dumps(pairs)
+           and json.dumps(receipt.get("direct_calls")) == json.dumps(pairs)
+           and receipt.get("every_invocation") is True, f"{case}: unexpected direct call sites or targets")
+    return pairs
+
+
+def whole_program_counts(rows, route):
+    """Count child calls only in the exact programs with checked source evidence."""
+    programs = invocations = standalone = embedded = 0
+    for row in rows:
+        if row["case"] not in SOURCE_PROOFS or route not in row["operations"]:
+            continue
+        proof = row["source_receipts"][route]
+        uses = row["operations"][route]["rows"]
+        calls = [i for i, _ in proof["direct_calls"]]
+        ensure(calls == [i for i, site in enumerate(uses) if site and site[1] == "function_call"]
+               == [i for i, site in enumerate(uses) if site and site[2] is None],
+               f"{row['case']}/{route}: local proof or call coverage changed")
+        programs += 1
+        invocations += sum(site is not None for site in uses)
+        standalone += sum(site is not None and site[2] is not None for site in uses)
+        embedded += len(calls)
+    ensure(invocations == standalone + embedded, "overlapping invocation evidence")
+    return dict(programs=programs, invocations=invocations, local=standalone, direct_calls=embedded)
+
+
 def expected_metered(version, case, hashes, native):
     """Reconstruct the full installed-checker receipt independently of its output."""
     ensure(case in SOURCE_PROOFS and version in MANIFESTS, "unregistered metered source proof")
@@ -122,12 +183,13 @@ def expected_metered(version, case, hashes, native):
                "proof_scopes": {"deferred": 1, "range_check": 4} if case == "bounded_guarantees" else {}}
     for key in ("sierra", "casm", "certificate", "meta", "costs"):
         backend[key + "_sha256"] = hashes[key]
-    receipt = {"format": "hc-check/source-metered/v1", "scope": "exact-source-all-entries",
+    receipt = {"format": "hc-check/source-metered/v2", "scope": "exact-source-all-entries",
                "program": case, "source_sha256": hashes["source"], "upstream": "cairo-lang-" + version,
                "functions": functions, "statements": statements, "route": "lir-sierra" if native else "sierra",
                "sierra": "total-unique-on-admissible-inputs", "universal_scope": "Automatic.Run",
                "execution": "all-source-inputs-through-ret", "metering": "empty-gas-ledger",
-               "theorem": "HairyCairoChecker.Source.Metered.sound", "backend": backend,
+               "theorem": "HairyCairoChecker.Source.Invocations.sound", "backend": backend,
+               "direct_calls": [pair.copy() for pair in SOURCE_CALLS[case]], "every_invocation": True,
                "compatibility": "not-assessed", "producer_provenance": "not-attested", "production": False}
     if native:
         receipt.update(lir_sha256=hashes["lir"], lir_certificate_sha256=hashes["lir_certificate"],
@@ -148,6 +210,7 @@ def installed_metered(checker, version, case, files, work):
     proc = run(*command(files))
     ensure(proc.returncode == 0, f"{version}/{case}: installed source proof failed: {proc.stderr[:400]}")
     receipt = json.loads(proc.stdout)
+    check_calls(case, json.loads(files["sierra"].read_bytes()), receipt)
     hashes = {key: digest(path) for key, path in files.items()}
     expected = expected_metered(version, case, hashes, native)
     ensure(json.dumps(receipt, sort_keys=True) == json.dumps(expected, sort_keys=True),
@@ -576,14 +639,15 @@ def verify_source_evidence(version, base, row, paired):
         native = bindings(report.get("native"), {"lir", "lir_certificate"})
         receipts["native"] = expected_metered(version, case, native, True)
     for route in receipts:
-        check_source_sites(case, row["operations"].get(route, {}))
-    if case == "bounded_guarantees":
-        for route in receipts:
-            sierra = row["native_sierra"] if route == "native" else (base / case / "program.sierra.json").read_bytes()
-            check_word_settlement(json.loads(sierra), row["operations"][route])
-    if case == "legacy_constants":
-        for route in receipts:
-            check_constant_operations(row["operations"][route])
+        checked = row["operations"].get(route, {})
+        check_source_sites(case, checked)
+        sierra = row["native_sierra"] if route == "native" else (base / case / "program.sierra.json").read_bytes()
+        parsed = json.loads(sierra)
+        check_calls(case, parsed, receipts[route])
+        if case == "bounded_guarantees":
+            check_word_settlement(parsed, checked)
+        if case == "legacy_constants":
+            check_constant_operations(checked)
     verify_source_report(version, case, report, reference, native_hashes=native)
     ensure(json.dumps(row.get("source_receipts"), sort_keys=True) == json.dumps(receipts, sort_keys=True),
            "missing or detached installed source receipts")
@@ -855,6 +919,15 @@ def profile(checker, version, base, oracle, jobs, native=None):
                    f"{version}: {case} controls failed: {control.stdout[:300]} {control.stderr[:300]}")
             print(control.stdout.strip(), flush=True)
 
+        direct = subprocess.run([os.getenv("LAKE", "lake"), "env", "lean", "-DwarningAsError=true",
+                                 "--run", "../tools/check_direct_calls.lean", base, directory,
+                                 "--paired" if native else "--reference"],
+                                cwd=ROOT / "checker", text=True, capture_output=True, timeout=180)
+        count = sum(len(x) for x in SOURCE_CALLS.values()) * (2 if native else 1)
+        ensure(direct.returncode == 0 and sum(x.startswith("call ") for x in direct.stdout.splitlines()) == count,
+               f"{version}: call checks failed: {direct.stdout[-350:]} {direct.stderr[:350]}")
+        print(f"{version}: verified {count} direct calls in the original caller images.", flush=True)
+
         ensure(OUTCOME_FLOOR.keys() == OUTCOME_RUNS.keys(), "missing or stale outcome witness policy")
         for name in OUTCOME_FLOOR:
             outcome_image.propose(name, base / name, Path(directory) / name)
@@ -875,7 +948,8 @@ def profile(checker, version, base, oracle, jobs, native=None):
     check_floor(version, cases, rows)
     check_operation_scope(version, rows, paired=native is not None)
     check_scope_sites(version, rows)
-    ensure(SOURCE_OBLIGATIONS.keys() == SOURCE_PROOFS.keys(), "source obligation policies changed")
+    ensure(SOURCE_OBLIGATIONS.keys() == SOURCE_CALLS.keys() == SOURCE_PROOFS.keys(),
+           "source obligation or direct call policies changed")
     ensure({r["case"] for r in rows if "source_proof" in r or "source_receipts" in r} == set(SOURCE_PROOFS),
            f"{version}: missing or unexpected source proof")
     for row in rows:
@@ -895,6 +969,8 @@ def profile(checker, version, base, oracle, jobs, native=None):
                "functions_with_outcome_proof": sum(r["functions"] for r in outcomes),
                "statements_with_outcome_proof": sum(r["statements"] for r in outcomes),
                "first_refusals": dict(sorted(reasons.items())), "abi": signatures(base, rows),
+               "source_invocations": {route: whole_program_counts(rows, route)
+                                      for route in (("reference", "native") if native else ("reference",))},
                "operations": {route: operation_counts(rows, route) for route in
                               (["reference", "native"] if native else ["reference"])}}
     print(version, json.dumps(summary, sort_keys=True), flush=True)

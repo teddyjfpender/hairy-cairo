@@ -63,6 +63,13 @@ def operation_gaps(version, base, row, raw, rules, paired):
                         "operation report for wrong reference CASM")
         issues.extend(word_gaps(version, name, route, reports[route], paired))
         issues.extend(premise_gaps(version, name, route, reports[route], paired))
+        if paired:
+            receipt = row["source_receipts"][route]
+            pairs = auto.check_calls(name, json.loads(raw), receipt)
+            marked = [i for i, site in enumerate(reports[route]["rows"]) if site and site[1] == "function_call"]
+            auto.ensure(marked == [i for i, _ in pairs] and missing["function_call"] == len(marked),
+                        "direct and local coverage must be disjoint")
+            del missing["function_call"]
         if missing:
             issues.append(f"{version}/{name}/{route}: {sum(missing.values())} uncovered invocations "
                           f"across {len(missing)} operation IDs")

@@ -31,6 +31,8 @@ CONSTANTS = TRANSLATION.with_name("Constants.lean")
 METERED = TRANSLATION.with_name("Metered.lean")
 OBLIGATIONS = Path("checker/HairyCairoChecker/SierraCasm/Obligations.lean")
 OBL_KERNEL = OBLIGATIONS.with_name("Kernel.lean")
+INVOCATIONS = TRANSLATION.with_name("Invocations.lean")
+DIRECT_CALL = TRANSLATION.with_name("DirectCall.lean")
 SPLIT = TRANSLATION.with_name("CompiledSplit.lean")
 LAW = TRANSLATION.with_name("SplitLaw.lean")
 CALLER = TRANSLATION.with_name("CallerLaw.lean")
@@ -80,6 +82,8 @@ open HairyCairoSpec.Source.Addition
     METERED: "",
     OBLIGATIONS: "",
     OBL_KERNEL: "",
+    INVOCATIONS: "",
+    DIRECT_CALL: "",
     CONSTANTS: "",
     MIX: "",
     SPLIT: "",
@@ -136,6 +140,22 @@ open HairyCairoChecker.Source.Translation
 # A guard name identifies the independent executable obligation. Other rows
 # name the theorem that must fail when only this definition changes.
 MUTANTS = [
+    (INVOCATIONS, "split_positions", "let start := 118 - 82", "let start := 119 - 82"),
+    (INVOCATIONS, "split_positions", "start + first.rangeCells.length", "start + first.rangeCells.length - 1"),
+    (INVOCATIONS, "split_positions", "⟨23, GuaranteeSource.Call.split 0", "⟨23, GuaranteeSource.Call.split 1"),
+    (INVOCATIONS, "split_positions", "⟨29, GuaranteeSource.Call.zero 2", "⟨29, GuaranteeSource.Call.zero 1"),
+    (INVOCATIONS, "split_positions", "⟨32, GuaranteeSource.Call.zero 9", "⟨31, GuaranteeSource.Call.zero 9"),
+    (INVOCATIONS, "split_positions", "(ptr.val + shift)", "(ptr.val + shift + 1)"),
+    (INVOCATIONS, "Complete.call_iff", ".filter (callsAt p)", ".filter (fun i => callsAt p (i+1))"),
+    (INVOCATIONS, "Complete.invocation", "some (.invoked _ _ (some _)) => true", "some (.invoked _ _ _) => true"),
+    (INVOCATIONS, "Complete.coordinates_exact", "e.index, (d.function (layout", "e.index+1, (d.function (layout"),
+    (DIRECT_CALL, "Replayed.embedded", "w.preceding + (w.inner+2) + after", "w.preceding + (w.inner+1) + after"),
+    (DIRECT_CALL, "Replayed.embedded", "RunS m live after w.resume t", "RunS m live after w.final t"),
+    (DIRECT_CALL, "Replayed.effect", "w.before.ap+1) = some (Felt.ofNat' (w.before.pc", "w.before.ap+2) = some (Felt.ofNat' (w.before.pc"),
+    (DIRECT_CALL, "Replayed.effect", "w.entry.fp = w.before.ap+2", "w.entry.fp = w.before.ap+1"),
+    (DIRECT_CALL, "Replayed.effect", "w.resume.pc = 1 + pcOfCert cert (site+1)", "w.resume.pc = 1 + pcOfCert cert site"),
+    (DIRECT_CALL, "Replayed.effect", "w.final = some outs.flatten ∧", "w.final = some args.flatten ∧"),
+    (DIRECT_CALL, "Replayed.effect", "w.resume = some outs.flatten", "w.resume = some args.flatten"),
     (METERED, "Kind.scopes_exact", "[(10,.deferred), (11,.range_check)", "[(9,.deferred), (11,.range_check)"),
     (METERED, "Kind.scopes_exact", "(11,.range_check), (12,.range_check)",
      "(12,.range_check), (11,.range_check)"),
@@ -372,6 +392,8 @@ PROOFS = {"trimEndpoint", "trimMax16", "trimMin16", "decrement16", "positiveTo16
           "Kind.scopes_exact", "ProofScope.label_injective", "countScope_at", "ScopeUses.exact",
           "ScopeUses.collect_at", "ProofScope.static_only", "obligationsAt.range_iff", "obligationsAt.static",
           "check_linked", "check_return_shape",
+          "split_positions", "Complete.call_iff", "Complete.invocation", "Complete.coordinates_exact",
+          "Replayed.embedded", "Replayed.effect",
           "policy_source", "policy_abi", "distinct", "Kind.specification_iff",
           "boundedAddition", "trimMaximum", "incrementCarry", "pair_eq", "quad_eq", "token_valid",
           "lift_unique", "pin_at", "three_of_cells", "total_records",
