@@ -1,5 +1,8 @@
 import HairyCairoChecker.SierraCasm.AutomaticByte
+import HairyCairoChecker.Source.CompiledPayload
 import HairyCairoChecker.SierraCasm.OutcomeRun
+import HairyCairoChecker.SierraCasm.SignedMix
+import HairyCairoChecker.SierraCasm.Manhattan
 import HairyCairoChecker.LirSierra.Format
 import HairyCairoChecker.Gas.Solve
 import HairyCairoChecker.Sha256
@@ -171,6 +174,8 @@ private def signedByteSamples (p : V1.Sierra) (md : Meta) (f : SFunc) : IO Unit 
       let b := (y : Int)-128
       let actual ← IO.ofExcept (run [[start],[Felt.ofInt a],[Felt.ofInt b]])
       require (decide (actual = signedByteAnswer start a b)) s!"wrong signed result at {a} and {b}"
+      require (decide (actual = Refine.TypedFlow.SignedMix.result start a b))
+        s!"numerical specification diverged at {a} and {b}"
   for (x,y) in ([(-128,1),(127,-1),(-128,0),(-127,0),(-1,0),(0,0),(63,0),(64,0)] : List (Int × Int)) do
     sample p md f [[11],[Felt.ofInt x],[Felt.ofInt y]] (signedByteAnswer 11 x y)
   for n in ([-129,128,255,2^128] : List Int) do
@@ -178,6 +183,42 @@ private def signedByteSamples (p : V1.Sierra) (md : Meta) (f : SFunc) : IO Unit 
       let .error why := run ([[0],[0],[0]].set i [Felt.ofInt n])
         | throw (IO.userError "accepted a non-byte signed input")
       require (why.endsWith "outside semantic domain") why
+
+-- A nonzero high word exits before narrowing. The sign determines which
+-- low-word bound applies. Signed arithmetic consumes one RC cell here.
+private def signedProductAnswer (p : Felt) (z : Int) : Outcome :=
+  if z.natAbs ≥ 2^128 then .failure (some (p+11)) 0
+  else if z < -(2^127) || z ≥ 2^127 then .failure (some (p+12)) 0
+  else .success [[p+12],[0,0,Felt.ofInt z]]
+
+private def polynomialAnswer (p : Felt) (x : Int) : Outcome := Id.run do
+  let a := 3*x
+  let b := a*x
+  let c := 17*x
+  for (ptr,z) in [(p,a),(p+12,b),(p+24,c)] do
+    let product := signedProductAnswer ptr z
+    if let .failure .. := product then return product
+  let d := b-c
+  if d < -(2^127) || d ≥ 2^127 then return .failure (some (p+37)) 0
+  let e := d+5
+  if e < -(2^127) || e ≥ 2^127 then return .failure (some (p+38)) 0
+  return .success [[p+38],[0,0,Felt.ofInt e]]
+
+private def polynomialSamples (p : V1.Sierra) (md : Meta) (f : SFunc) : IO Unit := do
+  let limit : Int := 2^127
+  let start := Felt.ofNat' (PRIME-1)
+  let ⟨run,_⟩ ← IO.ofExcept (AutomaticOutcome.prepare p md f)
+  -- Inputs immediately around the first two low-word and high-word thresholds.
+  for k in [0,5,7530851732716320752,10650232656628343401,limit/3,2*limit/3,limit-1] do
+    for n in [k-1,k,k+1] do
+      for x in [n,-n] do
+        if -limit ≤ x && x < limit then
+          let actual ← IO.ofExcept (run [[start],[Felt.ofInt x]])
+          require (decide (actual = polynomialAnswer start x)) s!"wrong polynomial result at {x}"
+  for n in [-limit-1,limit] do
+    let .error why := AutomaticOutcome.evaluate p md f [[start],[Felt.ofInt n]]
+      | throw (IO.userError "invalid polynomial input")
+    require (why.endsWith "outside semantic domain") why
 
 private def arithmetic (name : String) (p : V1.Sierra) (md : Meta) (f : SFunc) : IO (List Value) := do
   let x := 2^32-1
@@ -199,6 +240,8 @@ private def arithmetic (name : String) (p : V1.Sierra) (md : Meta) (f : SFunc) :
           let expected := if a == -bound then Outcome.failure (some 12) 0
             else if b == -bound then .failure (some 14) 0
             else .success [[16],[0,0,Felt.ofNat' (a.natAbs+b.natAbs)]]
+          require (decide (expected = Refine.TypedFlow.Manhattan.result 11 a b))
+            s!"distance law diverged at {a},{b}"
           sample p md f [[11],[Felt.ofInt a,Felt.ofInt b]] expected
       for bad in [bound,-bound-1] do
         for coords in [[0,Felt.ofInt bad],[Felt.ofInt bad,0]] do
@@ -206,6 +249,9 @@ private def arithmetic (name : String) (p : V1.Sierra) (md : Meta) (f : SFunc) :
             | throw (IO.userError "accepted invalid signed point member")
           require (why.endsWith "outside semantic domain") why
       pure [[0,0]]
+    | "i128_math" => do
+      polynomialSamples p md f
+      pure [[0]]
     | "i8_math" => do
       signedByteSamples p md f
       pure [[0],[0]]
@@ -397,15 +443,16 @@ private def controls (p : V1.Sierra) (md : Meta) (c : V1.Casm) (cert : Cert)
       | _ => throw (IO.userError "unknown type properties")
     let q := {p with declared := (id,flags) :: p.declared.filter (·.1 != id)}
     let .error why := AutomaticOutcome.check q c cert md | throw (IO.userError "accepted false flags")
-    -- The exact signed narrowing rule checks the linear RC declaration
-    -- during analysis, before the final program-wide flag pass.
-    let narrowing := if id != rc then none
-      else if (f.params[1]?).any (fun arg => plainType p arg.2 "i8") then some 11
-      else if (sourceAt p md 8).any (fun op => op.1 == .downcastNonnegative (2^64)) then some 8
+    -- Signed casts and splits check the linear RC declaration during
+    -- analysis, before the final program-wide flag pass.
+    let early := if id != rc then none
+      else if (f.params[1]?).any (fun arg => plainType p arg.2 "i8") then some (11,"downcast")
+      else if (sourceAt p md 8).any (fun op => op.1 == .downcastNonnegative (2^64)) then some (8,"downcast")
+      else if (f.params[1]?).any (fun arg => plainType p arg.2 "i128") then some (128,"bounded_int_constrain")
       else none
-    if let some i := narrowing then
+    if let some (i,op) := early then
       require (!Automatic.propertiesMatch q rc &&
-        why == s!"OBL-AUTO-TYPE: statement {i}: no typing rule for downcast or its arguments") why
+        why == s!"OBL-AUTO-TYPE: statement {i}: no typing rule for {op} or its arguments") why
     else require (why.contains "inconsistent or unsupported properties") why
   for id in [tag,ok,tuple,enum] do
     let some decl := p.types.lookup id | throw (IO.userError "nominal type")
@@ -437,18 +484,19 @@ private def controls (p : V1.Sierra) (md : Meta) (c : V1.Casm) (cert : Cert)
 
 
 -- Check the whole error continuation, even when the pinned caller succeeds.
--- Only the signed byte profile uses the same concrete result twice.
+-- Both signed profiles use the same concrete result for multiple calls.
 private def nestedShape (p : V1.Sierra) (md : Meta) (f main : SFunc)
-    (matchCount : Nat) (shared := false) : IO Unit := do
+    (matchCount : Nat) (shared := false) (inputs : List Value := [[0]]) : IO Unit := do
   let [_,child] := f.rets | throw (IO.userError "missing child enum")
   let [_,parent] := main.rets | throw (IO.userError "missing parent enum")
   require ((child == parent) == shared) "wrong result identity"
+  discard <| IO.ofExcept (AutomaticOutcome.evaluate p md main inputs)
   let refuse := fun program label => do
-    let .error why := AutomaticOutcome.evaluate program md main [[0]]
+    let .error why := AutomaticOutcome.evaluate program md main inputs
       | throw (IO.userError s!"accepted {label}")
-    require (why.startsWith "OBL-AUTO-") why
+    require (why.startsWith "OBL-AUTO-" && !why.endsWith "outside semantic domain") why
   let change := fun (i : Nat) (s : SStmt) => {p with stmts := p.stmts.set! i s}
-  let some first := p.funcs[2]? | throw (IO.userError "missing function after caller")
+  let some first := p.funcs.find? (·.entry > main.entry) | throw (IO.userError "missing function after caller")
   for id in [child,parent] do
     let some d := p.types.lookup id | throw (IO.userError "missing declared result")
     let some [ok,_] := Automatic.members d "Enum" | throw (IO.userError "result fields")
@@ -473,7 +521,7 @@ private def nestedShape (p : V1.Sierra) (md : Meta) (f main : SFunc)
     refuse (mutator good r) "aliased error binding"
     refuse (change (i+1) (.ret [])) "missing success continuation"
     let wrong ← if shared then do
-      let some (_,word) := f.params[1]? | throw (IO.userError "missing byte")
+      let some (_,word) := f.params[1]? | throw (IO.userError "missing signed word")
       pure word
     else pure parent
     let forged := {matchOp with args := [.mkObj [("Type", .mkObj [("id",Lean.toJson wrong)])]]}
@@ -614,6 +662,26 @@ private def signedByteRules (p : V1.Sierra) (md : Meta) : IO Unit := do
 
 private def signedByteControls (p : V1.Sierra) (md : Meta) (c : V1.Casm) (cert : Cert)
     (f main : SFunc) : IO Unit := do
+  let ⟨(entry,_),_,_⟩ ← IO.ofExcept (V1.SignedMix.check p c cert md)
+  require (entry.id == f.id && entry.entry == f.entry) "signed numerical entry"
+  let refuse := fun program reason =>
+    require (V1.SignedMix.inspect program md).toOption.isNone s!"numerical proof accepted {reason}"
+  -- Exercise all 85 body statements, the four selected failure helpers,
+  -- and the six shared allocation instructions, including the dead branch.
+  for i in (List.range 85 ++ List.range' 135 16 ++ List.range' 159 6) do
+    refuse {p with stmts := p.stmts.set! i (.ret [])} s!"omitted instruction {i}"
+  for i in ([0,5,11,26,39] : List Nat) do
+    let some (.invoke lf args brs) := p.stmts[i]? | throw (IO.userError "signed branch")
+    refuse {p with stmts := p.stmts.set! i (.invoke lf args brs.reverse)} s!"reversed branches at {i}"
+  for i in ([0,5,9,36,46,62] : List Nat) do
+    let some (.invoke lf args brs) := p.stmts[i]? | throw (IO.userError "signed operands")
+    refuse {p with stmts := p.stmts.set! i (.invoke lf args.reverse brs)} s!"operand order at {i}"
+  for (i,j) in ([(19,28),(28,73),(73,80),(80,19)] : List (Nat × Nat)) do
+    let some (.invoke _ args brs) := p.stmts[i]? | throw (IO.userError "signed call")
+    let some (.invoke other _ _) := p.stmts[j]? | throw (IO.userError "other signed call")
+    let changed := {p with stmts := p.stmts.set! i (.invoke other args brs)}
+    require (AutomaticOutcome.entryValid changed md f) "replacement helper is not well typed"
+    refuse changed s!"wrong helper at {i}"
   signedByteRules p md
   selectors p md f main [] [20,29,74,81,113,120,126,131] []
   nestedShape p md f main 2 true
@@ -625,6 +693,13 @@ private def signedByteControls (p : V1.Sierra) (md : Meta) (c : V1.Casm) (cert :
   let some den := Automatic.uniqueType p "BoundedInt" valueArg [0,127] | throw (IO.userError "divisor")
   let some one := Automatic.uniqueType p "BoundedInt" valueArg [-1,-1] | throw (IO.userError "minus one")
   let raw := changeSigned p
+  for (id,old,n) in [(den,2,3),(word,0,1),(word,2,3)] do
+    let changed := raw id old n
+    require (AutomaticOutcome.entryValid changed md f) "replacement constant is not well typed"
+    refuse changed s!"well-typed constant change from {old} to {n}"
+  let some fld := Automatic.uniqueType p "felt252" typeArg [] | throw (IO.userError "field type")
+  for fault in ([.multiplication,.negation,.underflow,.overflow] : List Refine.TypedFlow.SignedMix.Fault) do
+    refuse (raw fld fault.code (fault.code+1)) s!"wrong panic code at {fault.entry}"
   for (id,old,bad) in [(den,2,0),(den,2,128),(den,2,(PRIME : Int)+2),
       (word,-40,-129),(word,-40,(PRIME : Int)-40),(word,15,128),(one,-1,1),(one,-1,(PRIME : Int)-1)] do
     require (!AutomaticOutcome.entryValid (raw id old bad) md main) "noncanonical operand or zero divisor"
@@ -638,8 +713,31 @@ private def signedByteControls (p : V1.Sierra) (md : Meta) (c : V1.Casm) (cert :
 
 private def optionPointControls (p : V1.Sierra) (md : Meta) (c : V1.Casm) (cert : Cert)
     (f main : SFunc) : IO Unit := do
+  let ⟨(entry,_),_,_⟩ ← IO.ofExcept (V1.Manhattan.check p c cert md)
+  require (entry.id == f.id && entry.entry == f.entry) "incorrect distance entry"
+  let refuse := fun program reason =>
+    require (V1.Manhattan.inspect program md).toOption.isNone s!"distance law accepted {reason}"
+  for i in (List.range 98 ++ List.range' 157 14) do
+    refuse {p with stmts := p.stmts.set! i (.ret [])} s!"omitted instruction {i}"
+  for i in ([5,8,20,31,37,40,51,65,69] : List Nat) do
+    let some (.invoke lf args brs) := p.stmts[i]? | throw (IO.userError "point branch")
+    refuse {p with stmts := p.stmts.set! i (.invoke lf args brs.reverse)} s!"reversed branches at {i}"
+  for i in ([12,17,25,44,48,87] : List Nat) do
+    let some (.invoke lf _ _) := p.stmts[i]? | throw (IO.userError "point jump")
+    refuse {p with stmts := p.stmts.set! i (.invoke lf [] [⟨none,[]⟩])} s!"fallthrough jump {i}"
+  let some (.invoke unpack vars _) := p.stmts[(0 : Nat)]? | throw (IO.userError "point unpack")
+  let swapped := {p with stmts := p.stmts.set! 0 (.invoke unpack vars [⟨none,[3,2]⟩])}
+  require (AutomaticOutcome.entryValid swapped md f) "swapped coordinates are not well typed"
+  refuse swapped "changed panic order for two signed fields of identical type"
+  let some (.invoke _ args brs) := p.stmts[(55 : Nat)]? | throw (IO.userError "negation panic")
+  let some (.invoke wrong _ _) := p.stmts[(79 : Nat)]? | throw (IO.userError "addition panic")
+  let changed := {p with stmts := p.stmts.set! 55 (.invoke wrong args brs)}
+  require (AutomaticOutcome.entryValid changed md f) "replacement panic is not well typed"
+  refuse changed "addition panic on negation"
   let limit : Int := 2^63
   let start := Felt.ofNat' (PRIME-1)
+  for (x,y) in [(-limit,-limit),(-limit,0),(0,-limit),(1-limit,limit-1),(0,0)] do
+    sample p md f [[start],[Felt.ofInt x,Felt.ofInt y]] (Refine.TypedFlow.Manhattan.result start x y)
   let cast ← signedRule p md 8 (.downcastNonnegative (2^64))
   let trim ← signedRule p md 20 (.trim (-limit))
   let mul ← signedRule p md 28 (.feltBinOp .mul)
@@ -694,6 +792,7 @@ private def optionPointControls (p : V1.Sierra) (md : Meta) (c : V1.Casm) (cert 
   for (k,x,y,cost) in ([(-2,-1,0,2),(2,1,0,2),(-2,3,-1,4),(2,3,1,4)] :
       List (Int × Int × Int × Nat)) do
     let q := altered k
+    refuse q "nonzero comparison admitting None"
     sample q md f [[0],[Felt.ofInt x,Felt.ofInt y]] (.success [[Felt.ofNat' cost],[0,1,0]])
     require (AutomaticOutcome.check q c cert md).toOption.isNone "changed comparison with old receipt"
   for (k,cost,value) in ([(-20,7,0),(-5,10,42)] : List (Int × Felt × Felt)) do
@@ -709,6 +808,138 @@ private def optionPointControls (p : V1.Sierra) (md : Meta) (c : V1.Casm) (cert 
   require (AutomaticOutcome.check large c cert md).toOption.isNone "overflow with stale receipt"
   for bad in [-limit-1,limit,(PRIME : Int)-17] do
     require (!AutomaticOutcome.entryValid (changeSigned p signed (-17) bad) md main) "noncanonical point"
+
+private def signedProductRules (p : V1.Sierra) (md : Meta) : IO Unit := do
+  let bound : Nat := 2^127
+  let limit : Int := bound
+  let start := Felt.ofNat' (PRIME-1)
+  let split ← signedRule p md 128 (.constrainInt 0)
+  let negative ← signedRule p md 131 (.feltBinOp .mul)
+  let positiveCast ← signedRule p md 168 (.downcast (2^128) bound)
+  let positive ← signedRule p md 170 .passthrough
+  let negativeCast ← signedRule p md 181 (.downcast (2^128) (bound+1))
+  let negate ← signedRule p md 184 (.feltBinOp .mul)
+  let restore ← signedRule p md 185 .passthrough
+  let minus := Felt.ofInt (-1)
+  for k in [-limit,1-limit,-1,0,1,limit-1] do
+    let x := Felt.ofInt k
+    require (decide (Typed split.inputs [[start],[x]]) &&
+      split.eval [[start],[x]] == (if k < 0 then 0 else 1,[[0],[x]])) "signed product split"
+    if k < 0 then
+      require (decide (Typed negative.inputs [[x],[minus]]) &&
+        negative.eval [[x],[minus]] == (0,[[Felt.ofInt (-k)]])) "lost minimum magnitude"
+    else require (!decide (Typed negative.inputs [[x],[minus]])) "positive input to negative branch"
+  for k in [0,1,bound-1,bound,bound+1,2*bound-1] do
+    let x := Felt.ofNat' k
+    let y := Felt.ofInt (-(k : Int))
+    let good := (0,[[0],[x]])
+    let bad := (1,[[0]])
+    let args := [[start],[x]]
+    require (positiveCast.eval args == (if k < bound then good else bad) &&
+      negativeCast.eval args == (if k ≤ bound then good else bad)) "incorrect magnitude threshold"
+    require (decide (Typed positive.inputs [[x]]) == (k < bound) &&
+      decide (Typed negate.inputs [[x],[minus]]) == (k ≤ bound) &&
+      decide (Typed restore.inputs [[y]]) == (k ≤ bound)) "wrong signed result domains"
+    if k < bound then require (positive.eval [[x]] == (0,[[x]])) "positive value changed"
+    if k ≤ bound then
+      require (negate.eval [[x],[minus]] == (0,[[y]]) &&
+        restore.eval [[y]] == (0,[[y]])) "wrong negated magnitude"
+  for (i,bad) in ([(128,.constrainInt 1),(168,.downcast (2^128) (bound+1)),
+      (181,.downcast (2^128) bound),(168,.downcast (2^127) bound)] : List (Nat × Impl)) do
+    let some (.invoke lf _ _) := p.stmts[i]? | throw (IO.userError "missing signed operation")
+    let some d := p.libfuncs.lookup lf | throw (IO.userError "unknown signed operation")
+    require (Automatic.ruleFor p d bad).isNone "incorrect product cast or split relation"
+
+private def signedProductControls (p : V1.Sierra) (md : Meta) (c : V1.Casm) (cert : Cert)
+    (f main mul : SFunc) : IO Unit := do
+  signedProductRules p md
+  let some word := Automatic.uniqueType p "i128" typeArg [] | throw (IO.userError "i128")
+  let some id := Automatic.productToken p | throw (IO.userError "signed product guarantee")
+  let [rc,result] := mul.rets | throw (IO.userError "signed product returns")
+  require (mul.params.map Prod.snd == [rc,word,word] && f.params.map Prod.snd == [rc,word] &&
+    main.params.map Prod.snd == [rc] && f.rets == [rc,result] && main.rets == [rc,result])
+    "wrong signed product or polynomial signature"
+  let k : Nat := 2^128
+  let m : Int := 2^127
+  let producer := produceProduct id
+  let verify := consumeProduct id
+  let start := Felt.ofNat' (PRIME-1)
+  let ⟨run,_⟩ ← IO.ofExcept (AutomaticOutcome.prepare p md mul)
+  let points := [-m,1-m,-m/2,-(2^64),-3,-2,-1,0,1,2,3,2^64-1,2^64,m/2,m-1]
+  for a in points do
+    for b in points do
+      let z := a*b
+      let actual ← IO.ofExcept (run [[start],[Felt.ofInt a],[Felt.ofInt b]])
+      require (decide (actual = signedProductAnswer start z)) "signed product overflow, sign or RC"
+      let x := Felt.ofNat' a.natAbs
+      let y := Felt.ofNat' b.natAbs
+      let hi := Felt.ofNat' (z.natAbs / k)
+      let lo := Felt.ofNat' (z.natAbs % k)
+      let token := [x,y,hi,lo]
+      require (producer.eval [[x],[y]] == (0,[[hi],[lo],token]) &&
+        decide (Typed verify.inputs [[start],token]) && verify.eval [[start],token] == (0,[[8]]))
+        "signed product evidence or verifier advance"
+      for i in [2,3] do
+        let forged := token.set i (token[i]! + 1)
+        require (!decide (Typed verify.inputs [[start],forged])) "wrong high or low token limb"
+  for n in [-m-1,m] do
+    for i in ([1,2] : List Nat) do
+      let .error why := run ([[0],[0],[0]].set i [Felt.ofInt n])
+        | throw (IO.userError "invalid signed multiplicand")
+      require (why.endsWith "outside semantic domain") why
+  let change := fun (i : Nat) (s : SStmt) => {p with stmts := p.stmts.set! i s}
+  let reject := fun q reason => do
+    require (!AutomaticOutcome.entryValid q md mul) s!"accepted {reason}"
+    require (AutomaticOutcome.check q c cert md).toOption.isNone s!"receipt accepted {reason}"
+  let some (.invoke prod xs [⟨none,[hi,lo,w]⟩]) := p.stmts[(161 : Nat)]?
+    | throw (IO.userError "missing product")
+  let some (.invoke consumer [ptr,t] [⟨none,[next]⟩]) := p.stmts[(162 : Nat)]?
+    | throw (IO.userError "missing verifier")
+  require (w == t && pairedAt p md 161 && Automatic.properties p id == some [true,false,false,false] &&
+    (Automatic.domain p id).isNone && (Automatic.resultDomain p id).isNone) "escaping multiplication token"
+  for q in [change 161 (.invoke prod xs [⟨none,[hi,lo]⟩]),
+      change 161 (.invoke prod xs [⟨none,[hi,t,lo]⟩]),change 162 (.ret []),
+      change 162 (.invoke consumer [t,ptr] [⟨none,[next]⟩]),
+      change 162 (.invoke consumer [ptr,lo] [⟨none,[next]⟩])] do
+    require (!pairedAt q md 161) "detached signed product verifier"
+    reject q "missing or misrouted guarantee"
+  reject (change 163 (.invoke consumer [next,t] [⟨none,[next]⟩])) "reused guarantee"
+  reject (change 161 (.invoke prod xs [⟨none,[hi,hi,t]⟩])) "aliased product limbs"
+  let swapped := change 161 (.invoke prod xs [⟨none,[lo,hi,t]⟩])
+  require (AutomaticOutcome.check swapped c cert md).toOption.isNone "stale receipt after swapping product limbs"
+  for flags in [[true,true,false,false],[true,false,true,false]] do
+    reject {p with declared := (id,flags) :: p.declared.filter (·.1 != id)} "copyable or droppable token"
+  let some size := p.sizes.lookup id | throw (IO.userError "missing token shape")
+  reject {p with sizes := (id,{size with size := 3}) :: p.sizes.filter (·.1 != id)} "short token"
+  for i in [194:204] do reject (change i (.ret [])) "omitted high-word panic path"
+  for i in [103:117] do
+    require (!AutomaticOutcome.entryValid (change i (.ret [])) md main) "omitted subtraction failure"
+  -- Force the third nested multiplication and each signed arithmetic failure
+  -- independently. Check both pointer propagation and receipt invalidation.
+  let replace := fun q => changeSigned q word
+  let stale := fun q =>
+    require (AutomaticOutcome.check q c cert md).toOption.isNone "mutated polynomial with old certificate"
+  for (old,v,x,cost) in ([(17,m-1,2,36),(17,m-1,3,35),(17,-m,1,37),
+      (5,m-1,6,38),(5,-m,1,38)] : List (Int × Int × Int × Nat)) do
+    let q := replace p old v
+    sample q md f [[0],[Felt.ofInt x]] (.failure (some (Felt.ofNat' cost)) 0)
+    stale q
+  let under := replace (replace p 3 (-2)) 17 (m-1)
+  sample under md f [[0],[1]] (.failure (some 37) 0)
+  stale under
+  let first : Int := -1234567890123
+  let second : Int := 987654321
+  for (old,cost) in ([(first,11),(second,49)] : List (Int × Nat)) do
+    let q := replace p old (m-1)
+    sample q md main [[0]] (.failure (some (Felt.ofNat' cost)) 0)
+    stale q
+  let linear := replace (replace (replace p 3 0) 17 (m-1)) 5 0
+  for sign in ([-1,1] : List Int) do
+    let q := replace (replace linear first sign) second (-sign)
+    sample q md main [[0]] (.failure (some 77) 0)
+    stale q
+  for bad in [(PRIME : Int)+first,m,-m-1] do
+    require (!AutomaticOutcome.entryValid (replace p first bad) md main) "noncanonical polynomial operand"
 
 private def divisionControls (p : V1.Sierra) (md : Meta) (c : V1.Casm) (cert : Cert)
     (f mul : SFunc) (args : List Value) : IO Unit := do
@@ -1080,8 +1311,16 @@ private def runCase (version name : String) (base work : System.FilePath) : IO U
   require (Automatic.check p c cert md).toOption.isNone "nondeterminism entered deterministic mode"
   let f :: main :: rest := p.funcs | throw (IO.userError "entry points")
   let some helper := rest.getLast? | throw (IO.userError "payload helper")
+  let _ ← IO.ofExcept (HairyCairoChecker.Source.CompiledPayload.verify p c cert md helper)
   let args ← arithmetic name p md f
   let mut wrappers := rest.dropLast
+  if name == "i128_math" then
+    let mul :: tail := wrappers | throw (IO.userError "missing signed product helper")
+    selectors p md f main [134] [39,46,53,60,66,72,78,106,113,119,124,200] []
+    nestedShape p md f main 2 true
+    nestedShape p md mul f 3 true [[0],[0]]
+    signedProductControls p md c cert f main mul
+    wrappers := tail
   if name == "u256_math" then
     let mul :: tail := wrappers | throw (IO.userError "missing multiplication helper")
     selectors p md f main [21,73,157,197,216,229,243] [118,127] []
@@ -1124,7 +1363,16 @@ private def runCase (version name : String) (base work : System.FilePath) : IO U
     nestedControls p md c cert f main 1 10 (2^63-1) 2
   let arms ← controls p md c cert f helper args
   let machine ← execute version p c cert md obs work
+  let entryTheorem := match name with
+    | "i8_math" => Json.str "HairyCairoChecker.V1.SignedMix.Source.evaluation_iff"
+    | "struct_option" => Json.str "HairyCairoChecker.V1.Manhattan.Source.evaluation_iff"
+    | _ => Json.null
+  let payload := Json.mkObj [("entry",.num helper.entry),
+    ("execution",.str "HairyCairoChecker.Source.CompiledPayload.execute"),
+    ("returns",.str "HairyCairoChecker.Source.CompiledPayload.all_returns"),
+    ("ownership",.str "requires-prior-ownership")]
   IO.println (Json.mkObj [("case", .str name), ("upstream",.str cert.upstream.marker),
+    ("first_entry_theorem",entryTheorem), ("terminal_payload",payload),
     ("functions", .num p.funcs.length), ("statements", .num p.stmts.size), ("checked_error_arms", .num arms),
     ("scope",.str "all-functions-outcomes"), ("sierra",.str "total-exact-return-family"),
     ("casm",.str "conditional-on-Automatic.Run"), ("panic_contents",.str "not-modeled"),

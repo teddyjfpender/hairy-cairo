@@ -33,6 +33,7 @@ OBLIGATIONS = Path("checker/HairyCairoChecker/SierraCasm/Obligations.lean")
 OBL_KERNEL = OBLIGATIONS.with_name("Kernel.lean")
 INVOCATIONS = TRANSLATION.with_name("Invocations.lean")
 DIRECT_CALL = TRANSLATION.with_name("DirectCall.lean")
+PAYLOAD = TRANSLATION.with_name("CompiledPayload.lean")
 SPLIT = TRANSLATION.with_name("CompiledSplit.lean")
 LAW = TRANSLATION.with_name("SplitLaw.lean")
 CALLER = TRANSLATION.with_name("CallerLaw.lean")
@@ -42,12 +43,22 @@ OUTCOME_MATCH = BASE / "Refine/AutomaticOutcomeMatch.lean"
 TRIM = BASE / "Refine/AutomaticTrim.lean"
 BYTE = BASE / "Refine/AutomaticByte.lean"
 SIGNED = BASE / "Refine/AutomaticSigned.lean"
+MIX_MATH = BASE / "Math/SignedMix.lean"
+MIX_BODY = BASE / "Refine/SignedMix.lean"
+MIX_CHECK = Path("checker/HairyCairoChecker/SierraCasm/SignedMix.lean")
+STEPS = MIX_BODY.with_name("OutcomeSteps.lean")
+STEP_CHECK = MIX_CHECK.with_name("OutcomeSteps.lean")
+DISTANCE = MIX_MATH.with_name("Manhattan.lean")
+POINT = MIX_BODY.with_name("Manhattan.lean")
+POINT_CHECK = MIX_CHECK.with_name("Manhattan.lean")
 INDEPENDENT = {
     BASE / "Source/Contract.lean": [],
     ADDITION: ["Felt", "Math.Unsigned", "Source.Contract"],
     FIELD: ["Math.Field"],
     FINITE: [],
     GUARANTEES: [],
+    MIX_MATH: [],
+    DISTANCE: [],
     CORE: ["Source.Contract", "Math.Unsigned"],
     READER: ["Source.Closed"],
     POLICY: ["Source.Reader"],
@@ -86,6 +97,7 @@ open HairyCairoSpec.Source.Addition
     DIRECT_CALL: "",
     CONSTANTS: "",
     MIX: "",
+    PAYLOAD: "",
     SPLIT: "",
     LAW: "",
     CALLER: "",
@@ -95,6 +107,12 @@ open HairyCairoSpec.Source.Addition
     TRIM: "",
     BYTE: "",
     SIGNED: "",
+    MIX_BODY: "",
+    MIX_CHECK: "",
+    STEPS: "",
+    STEP_CHECK: "",
+    POINT: "",
+    POINT_CHECK: "",
     GUARANTEES: """
 open HairyCairoSpec.Source.GuaranteeSource
 #guard (Call.zero 0).values == [-5]
@@ -140,6 +158,23 @@ open HairyCairoChecker.Source.Translation
 # A guard name identifies the independent executable obligation. Other rows
 # name the theorem that must fail when only this definition changes.
 MUTANTS = [
+    (PAYLOAD, "family", "[[x]]) .payload := by", "[[x]]) (.success []) := by"),
+    (PAYLOAD, "flow", "n = 4 ∧ Returned m ⟨", "n = 5 ∧ Returned m ⟨"),
+    (PAYLOAD, "flow", "element : m ptr.val = some x", "element : m (ptr.val+1) = some x"),
+    (PAYLOAD, "flow", "eval m t = some [ptr,ptr+1]", "eval m t = some [ptr+1,ptr]"),
+    (PAYLOAD, "all_returns", "Casm.Run m 5 s u", "Casm.Run m 4 s u"),
+    (PAYLOAD, "trace", "ptr,ptr+1,0,x]", "ptr,ptr+2,0,x]"),
+    (PAYLOAD, "execute", "ptr,ptr+1,0,x]", "ptr,ptr+1,0,x+1]"),
+    (PAYLOAD, "Returned.owned", "b size s.fp other) ptr ptr x cap",
+     "b size s.fp other) ptr ptr (x+1) cap"),
+    (PAYLOAD, "execution", "h.report (fresh c) (some x) .payload",
+     "h.report (fresh c) (some (x+1)) .payload"),
+    (PAYLOAD, "word_exact", "n = 4 ∧ word = some x", "n = 4 ∧ word = some (x+1)"),
+    (PAYLOAD, "word_exact", "n = 4 ∧ word = some x", "n = 3 ∧ word = some x"),
+    (PAYLOAD, "allocated", "Appended old m (reserved b c.bytecode.size s.fp other) ptr ptr x",
+     "Appended old m (reserved b c.bytecode.size s.fp other) ptr (ptr+1) x"),
+    (PAYLOAD, "alias_possible", "size entry.fp other) ptr.val cap",
+     "size (entry.fp+1) other) ptr.val cap"),
     (INVOCATIONS, "split_positions", "let start := 118 - 82", "let start := 119 - 82"),
     (INVOCATIONS, "split_positions", "start + first.rangeCells.length", "start + first.rangeCells.length - 1"),
     (INVOCATIONS, "split_positions", "⟨23, GuaranteeSource.Call.split 0", "⟨23, GuaranteeSource.Call.split 1"),
@@ -234,19 +269,71 @@ MUTANTS = [
     (WIDE, "divideBytes", "(.positive 256 256", "(.positive 255 256"),
     (WIDE, "divideBytes", "255 255 (by decide)", "254 255 (by decide)"),
     (WIDE, "carryToByte", "coerce (.carry 255", "coerce (.carry 256"),
+    (STEPS, "Payload.family", "(.call maker [0] [0] [1])", "(.call maker [0] [1] [1])"),
+    (STEPS, "terminal", "[(r,[q])] (.failure (some q) 0)", "[(r,[q])] (.failure (some q) 1)"),
+    (STEP_CHECK, "agreement_of_family", "args = .ok expected", "args = .ok .payload"),
+    (POINT, "magnitude_bound", "x.natAbs < 2^63 := by omega", "x.natAbs < 2^63-1 := by omega"),
+    (POINT, "distance_bound", "≤ 2^64 - 2 := by", "≤ 2^64 - 3 := by"),
+    (POINT, "success_iff", "(5,some (x.natAbs + y.natAbs))", "(5,some (x.natAbs + x.natAbs))"),
+    (POINT, "panic_iff", "then (1,none)", "then (3,none)"),
+    (POINT, "First.family", "[[rc],[Felt.ofInt x,Felt.ofInt y]]", "[[rc],[Felt.ofInt y,Felt.ofInt x]]"),
+    (POINT, "First.family", "Next P 1 (felt252Const 0)", "Next P 1 (felt252Const 1)"),
+    (POINT, "First.family", "nothing) [] [(55,[])])", "nothing) [] [(92,[])])"),
+    (POINT, "Second.family", "Next P 61 (felt252Const (-1))", "Next P 61 (felt252Const 1)"),
+    (POINT, "Sum.family", "(2^64)) [33,15,34]", "(2^64)) [33,15,15]"),
+    (POINT, "Sum.family", "Next P 71 (enumInit 0 0)", "Next P 71 (enumInit 1 0)"),
+    (POINT, "no_empty", "some n => .success [[q],[0,0,", "some n => .success [[q],[0,1,"),
+    (POINT, "panic_pointer", "none => .failure (some q) 0", "none => .failure (some (q+1)) 0"),
+    (POINT_CHECK, "firstAt", "(.downcastNonnegative (2^64))", "(.downcastNonnegative (2^63))"),
+    (POINT_CHECK, "bodyAt", "direct p md 55 157", "direct p md 55 161"),
+    (POINT_CHECK, "Source.evaluation_iff", "o = result q x y", "o = result q y x"),
+    (POINT_CHECK, "Source.machine", "(stackRef 4).eval mem t", "(stackRef 3).eval mem t"),
+    (POINT_CHECK, "Source.realized", "payload image t ptr (result", "payload image t (ptr+1) (result"),
+    (MIX_BODY, "operand_exact", "(i.val : Int) - 128", "(i.val : Int) - 127"),
+    (MIX_BODY, "success_iff", "let d := a-b", "let d := b-a"),
+    (MIX_BODY, "panic_iff", "if d = -128 then (3,none)", "if d = -127 then (3,none)"),
+    (MIX_BODY, "success_iff", "some ((-d)/2)", "some ((-d)/3)"),
+    (MIX_BODY, "checks_iff", "then (1,none)", "then (2,none)"),
+    (MIX_BODY, "checks_iff", "else (4,none)", "else (5,none)"),
+    (MIX_BODY, "Body.family", "rc + Felt.ofNat' steps", "rc + Felt.ofNat' (steps+1)"),
+    (MIX_BODY, "Body.family", "none => .failure (some q) 0", "none => .failure (some q) 1"),
+    (MIX_BODY, "Body.family", "signedOverflow true 128) [0,1,2]", "signedOverflow false 128) [0,1,2]"),
+    (MIX_BODY, "Compare.family", "intDiff 256) [3,10,9]", "intDiff 256) [3,9,10]"),
+    (MIX_BODY, "Double.family", "Next P 8 (felt252Const 2)", "Next P 8 (felt252Const 3)"),
+    (MIX_BODY, "Double.family", "Finish P 13 17 18 20 21", "Finish P 13 18 17 20 21"),
+    (MIX_BODY, "Negate.family", "Next P 34 (felt252Const (-1))", "Next P 34 (felt252Const 1)"),
+    (MIX_BODY, "Negate.family", "(58,[33,34])", "(40,[33,34])"),
+    (MIX_BODY, "Halve.family", "Next P 60 (felt252Const 2)", "Next P 60 (felt252Const 1)"),
+    (MIX_BODY, "Halve.family", "Next P 63 passthrough [50]", "Next P 63 passthrough [51]"),
+    (MIX_BODY, "Panic.family", "Wrap P (i+1) x y 0", "Wrap P (i+1) x y 1"),
+    (MIX_CHECK, "bodyAt", "(.signedOverflow true 128 target)", "(.signedOverflow false 128 target)"),
+    (MIX_CHECK, "panicAt", "direct p md i fault.entry", "direct p md i 135"),
+    (MIX_CHECK, "Source.evaluation_iff", "o = result q (operand i) (operand j)",
+     "o = result q (operand j) (operand i)"),
+    (MIX_CHECK, "Source.machine", "(stackRef 4).eval mem t", "(stackRef 3).eval mem t"),
+    (MIX_CHECK, "Source.realized", "payload image t ptr (result", "payload image t (ptr+1) (result"),
     (SIGNED, "nonpositiveSigned", "asInt x = nonpositiveInt x", "asInt x = nonpositiveInt x + 1"),
     (SIGNED, "trimSigned", "then (0,[]) else (1,vs)", "then (1,vs) else (0,[])"),
     (SIGNED, "trimSigned", "0 = Felt.ofInt (-signedBound bits) then", "0 = Felt.ofInt (1-signedBound bits) then"),
     (SIGNED, "minusOneProduct", "x * y = Felt.ofInt (-(asInt x))", "x * y = Felt.ofInt (asInt x)"),
     (SIGNED, "multiplyMinusOne", "0 * part (vs[1]?.getD []) 0", "0 * part (vs.headD []) 0"),
-    (SIGNED, "splitSigned8", "if asInt x < 0 then 0 else 1", "if asInt x ≤ 0 then 0 else 1"),
-    (SIGNED, "splitSigned8", "else 1, [[p+1],[x]]", "else 1, [[p+2],[x]]"),
+    (SIGNED, "splitSigned", "if asInt x < 0 then 0 else 1", "if asInt x ≤ 0 then 0 else 1"),
+    (SIGNED, "splitSigned", "else 1, [[p+1],[x]]", "else 1, [[p+2],[x]]"),
     (SIGNED, "narrowSigned8", "if -128 ≤ asInt x", "if -128 < asInt x"),
     (SIGNED, "narrowSigned8", "asInt x < 128 then", "asInt x ≤ 128 then"),
     (SIGNED, "narrowSigned8", "Felt.ofNat' 2],[x]", "Felt.ofNat' 1],[x]"),
     (SIGNED, "narrowSigned8", "else ⟨1,[[p+1]]⟩", "else ⟨1,[[p+1],[x]]⟩"),
-    (SIGNED, "negateNegative8", "multiplyMinusOne negative8 magnitude8", "multiplyMinusOne negative8 nonnegative8"),
-    (SIGNED, "restoreCarry8", "0 < cap ∧ cap < 128", "0 < cap ∧ cap ≤ 128"),
+    (SIGNED, "negateNegative", "multiplyMinusOne (signedNegative bits fit) (signedMagnitude bits fit)",
+     "multiplyMinusOne (signedNegative bits fit) (signedNonnegative bits fit)"),
+    (SIGNED, "restoreCarry", "0 < cap ∧ (cap : Int) < signedBound bits", "0 < cap ∧ (cap : Int) ≤ signedBound bits"),
+    (SIGNED, "restoreNegative", "0 < cap ∧ (cap : Int) ≤ signedBound bits",
+     "0 < cap ∧ (cap : Int) ≤ signedBound bits + 1"),
+    (SIGNED, "negateCarry", "multiplyMinusOne (.carry cap (by omega))",
+     "multiplyMinusOne (.carry (cap+1) (by omega))"),
+    (SIGNED, "narrowCarry", "downcast (2^128) (cap+1)", "downcast (2^128) cap"),
+    (SIGNED, "narrowCarry", "(.carry cap fit) (cap+1) 1 1", "(.carry cap fit) cap 1 1"),
+    (SIGNED, "narrowCarry", "(.carry cap fit) (cap+1) 1 1", "(.carry cap fit) (cap+1) 2 1"),
+    (SIGNED, "narrowCarry", "(.carry cap fit) (cap+1) 1 1", "(.carry cap fit) (cap+1) 1 2"),
     (SIGNED, "divide8", "128 input divisor8 q 126", "128 input nonnegative8 q 126"),
     (SIGNED, "divide8", "128 input divisor8 q 126", "128 input divisor8 q 125"),
     (SIGNED, "divideMagnitude8", "divide8 magnitude8 128", "divide8 nonnegative8 128"),
@@ -386,7 +473,9 @@ MUTANTS = [
     (TRANSLATION, "abi-tag", "if b then 1 else 0", "if b then 0 else 1"),
 ]
 
-PROOFS = {"trimEndpoint", "trimMax16", "trimMin16", "decrement16", "positiveTo16", "belowMaxTo16",
+PROOFS = {"family", "flow", "all_returns", "execute", "Returned.owned", "alias_possible",
+          "allocated", "execution", "word_exact",
+          "trimEndpoint", "trimMax16", "trimMin16", "decrement16", "positiveTo16", "belowMaxTo16",
           "FailurePath.dropSaved", "ResultMatch.success", "ResultMatch.failure", "FailurePath.wrap", "Flow.matchResult",
           "canonical", "Family.success", "Family.multiple", "allocate", "Wrap.total",
           "Kind.scopes_exact", "ProofScope.label_injective", "countScope_at", "ScopeUses.exact",
@@ -400,15 +489,20 @@ PROOFS = {"trimEndpoint", "trimMax16", "trimMin16", "decrement16", "positiveTo16
           "Flow.callOrdinary", "Post.Admit.length", "pairLaw",
           "divideIntervals", "divideBytes", "carryToByte", "Answers.record", "Body.invoke", "Body.success",
           "Body.failure", "Body.answers", "Three.exact", "realizable",
-          "nonpositiveSigned", "trimSigned", "minusOneProduct", "multiplyMinusOne", "splitSigned8",
-          "narrowSigned8", "negateNegative8", "restoreCarry8", "divide8", "divideMagnitude8", "divideNonnegative8",
-          "narrowSignedToWord",
+          "nonpositiveSigned", "trimSigned", "minusOneProduct", "multiplyMinusOne", "splitSigned",
+          "narrowSigned8", "negateNegative", "restoreCarry", "divide8", "divideMagnitude8", "divideNonnegative8",
+          "narrowSignedToWord", "restoreNegative", "negateCarry", "narrowCarry",
           "produceProduct", "consumeProduct", "quadLaw", "rootPair",
           "Program.distinct", "runs", "limbs_iff", "verified", "pair", "body_image", "first_image", "toReturn", "packed_eq",
           "unpack", "range_cells", "signed_iff", "caller", "digits_iff", "fits",
           "Spec.complete", "table", "boolean", "bounded",
           "overflow", "epilogue", "first", "ordinary", "completeFrame", "image_eq", "path", "ret",
           "eval_eq", "caller_inputs", "literal_normal", "quotient_iff", "unit", "meaning_eq", "body", "trace",
+          "Payload.family", "terminal", "agreement_of_family", "magnitude_bound", "distance_bound",
+          "First.family", "Second.family", "Sum.family", "no_empty", "panic_pointer", "firstAt",
+          "operand_exact", "success_iff", "panic_iff", "checks_iff", "Body.family", "Compare.family",
+          "Double.family", "Negate.family", "Halve.family", "Panic.family", "bodyAt", "panicAt",
+          "Source.evaluation_iff", "Source.machine", "Source.realized",
           "Comparison.core_correct", "Expr.fold_correct", "Expr.simulation",
           "Policy.sound", "Policy.strict_iff"}
 
@@ -441,6 +535,8 @@ def main():
         if dependencies((ROOT / path).read_text()) != dependencies(imports):
             raise ValueError(f"unreviewed dependency in {path}")
     sources = {p: (ROOT / p).read_text() + extra for p, extra in APPEND.items()}
+    sources[POINT] = include_bridge((ROOT / DISTANCE).read_text(), sources[POINT], "Math.Manhattan")
+    sources[MIX_BODY] = include_bridge((ROOT / MIX_MATH).read_text(), sources[MIX_BODY], "Math.SignedMix")
     sources[MIX] = include_bridge((ROOT / FIELD).read_text(), sources[MIX], "Source.FieldMix")
     for path, text in sources.items():
         baseline = compile_lean(path, text)

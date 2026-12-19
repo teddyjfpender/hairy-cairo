@@ -328,9 +328,52 @@ one such return. It provides no fresh allocation, no-wrap, array-content,
 panic-reason or machine-existence guarantee. The separate
 `hc-check/sierra-casm-outcomes/v1` receipt records these limits.
 
+### Universal checks for the terminal payload helper
+
+Every registered case also requires
+[`CompiledPayload.verify`](../../checker/HairyCairoChecker/Source/CompiledPayload.lean)
+on its actual final function. `family` checks the six Sierra statements.
+For every input field element, `execute` constructs a fresh one-cell
+allocation in a concrete initial memory, proves the append, and runs
+the actual CASM through RET in five steps. `all_returns` proves that every
+qualifying returning machine image produces both endpoints and contains
+that same input word at the start address.
+
+Freshness is a separate property. `alias_possible` exhibits a legal raw
+machine execution whose chosen address is already occupied by the input.
+`allocated` requires prior ownership of free capacity outside the reserved
+regions and an extension of the prior memory. A correct word and matching
+endpoints alone cannot discharge that premise. The metered report records
+this limit in `terminal_payload`. It grants no claim about arbitrary caller
+heaps, earlier allocations or how the caller chose the panic message.
+
+### Mathematical specifications for open entries
+
+Two first entries have independent statements over the integers. The
+[shared proof rules](../../spec/HairyCairoSpec/Refine/OutcomeSteps.lean)
+and [readers](../../checker/HairyCairoChecker/SierraCasm/OutcomeSteps.lean)
+check actual strict Sierra operations, variables, selectors and destinations.
+For each recognized entry, `Source.evaluation_iff` characterizes every
+accepted argument and outcome. `Source.family` proves the exact returns
+in every context. `Source.machine` applies to any qualifying returning
+image, and `Source.realized` to a checked execution witness. Neither
+requires an upstream answer to define the expected value. These results
+are specific to the recognized Sierra bodies. Source parsing, the rest
+of each file and execution existence for every input remain separate.
+
+* For [signed bytes](../../spec/HairyCairoSpec/Math/SignedMix.lean),
+  put `d = a - b`. For `-127 ≤ d < 0` the answer is the floor of
+  `(-d)/2`. For `0 ≤ d ≤ 63` it is `2*d`. Every other distance panics.
+  The law includes the consumed range cells on each path.
+* For the [signed point](../../spec/HairyCairoSpec/Math/Manhattan.lean),
+  the first coordinate equal to the minimum signed 64-bit value causes
+  a panic, after one or three checks. Otherwise five checks give
+  `Some (|x| + |y|)` and a sum at most `2^64 - 2`. The empty option
+  is unreachable even if its padding can vary.
+
 ### Constructed executions for return families
 
-For each of the thirteen programs the [witness generator](../../tools/outcome_image.py)
+For each of the fourteen programs the [witness generator](../../tools/outcome_image.py)
 proposes concrete calls and a sparse image. It does not execute hint text.
 `Automatic.machineRun` checks entry binding, the program load, all live
 prefixes, range checks, the exact return instruction and its successor.
@@ -340,8 +383,8 @@ is at or above final AP, has a nonwrapping successor and names the expected
 word in the supplied finite image. `Realized.total` supplies a complete
 VM run and a typed Sierra return with this same assignment.
 
-The metered suite requires 139 executions through RET per profile. These
-reach all 71 functions, execute 6,185 CPU steps and check 93 allocated
+The metered suite requires 161 executions through RET per profile. These
+reach all 80 functions, execute 8,111 CPU steps and check 107 allocated
 results, including calls directly into the allocation helpers. It checks
 the pinned caller values and specific error strings, and rejects a changed
 word, pointer or step count. The individual assignment digests, counts,
@@ -569,10 +612,10 @@ They give no rate for CASM execution witnesses or source validation.
 Within the 87 conditional rows, the separate outcome check covers
 `u32_math`, `u64_math`, `u128_math`, `integer_sqrt`, `div_rem`,
 `panic_path`, `wide_mul`, `tuple_struct`, `small_checks`, `u256_math`,
-`u256_muldiv`, `i8_math` and `struct_option`. That is 71 functions and
-1,759 statements per release. All thirteen programs retain conditional
+`u256_muldiv`, `i8_math`, `struct_option` and `i128_math`. That is 80 functions
+and 1,989 statements per release. All fourteen programs retain conditional
 status in the deterministic table.
-The [driver](../../tools/check_automatic_outcome.lean) checks 33 terminal
+The [driver](../../tools/check_automatic_outcome.lean) checks 40 terminal
 error arms in the open entries. It counts a selector of one only at the
 declared error type. The Boolean constructors in `u128_math` at statement
 11 and `tuple_struct` at 108 have their own controls. The latter program
@@ -601,6 +644,15 @@ different paths. The checker distinguishes the successful empty option
 from a panic and requires permission to drop the saved unsigned scalar
 if the second call fails. The controls exercise failed conversions, zero
 fallbacks, both nested panics and overflow in the final addition.
+
+For `i128_math` the checker types all three multiplications in
+`3*x*x - 17*x + 5`, the signed subtraction and addition, and the
+subtraction in the closed caller. Controls distinguish upper and lower
+overflow, the product witness, its verifier, result padding and the
+saved values dropped on a nested failure. The mathematical test vectors
+include both endpoints and values around low- and high-word boundaries.
+The exact Sierra family proof covers all inputs. The polynomial formula
+itself is compared on selected inputs.
 
 The [wide division controls](../../tools/check_wide_division.lean)
 evaluate all three Sierra functions in `u512_divmod`. They compare products,

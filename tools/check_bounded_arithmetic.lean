@@ -72,7 +72,7 @@ private def resolved (p : V1.Sierra) (d : V1.Decl) : IO Signature := do
   let decrement := direct && d.generic == "bounded_int_sub" && l.lo == 1 && l.hi == 65535 &&
     r.lo == 1 && r.hi == 1
   let negation := direct && d.generic == "bounded_int_mul" && r.lo == -1 && r.hi == -1 &&
-    ([(1-2^7,2^7-1),(-2^7,-1),(0,2^7),(0,2^7-2),(1-2^63,2^63-1)] :
+    ([(1-2^7,2^7-1),(-2^7,-1),(0,2^7),(0,2^7-2),(1-2^63,2^63-1),(-2^127,-1),(0,2^127)] :
       List (Int × Int)).contains (l.lo,l.hi)
   let typed := (V1.Automatic.ruleFor p d (impl s.rule.op)).isSome
   require "automatic addition, decrement and exact signed negation subset" (automatic p d s.rule == typed &&

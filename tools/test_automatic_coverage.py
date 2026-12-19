@@ -235,7 +235,11 @@ class TestAutomaticCoverage(TestCase):
         keys = ("sierra", "casm", "certificate", "meta", "costs", "observation")
         machine = dict(profile=self.version, runs=9, steps=89, allocations=7, entries=5, sha256="b"*64,
                        theorem="HairyCairoChecker.V1.AutomaticOutcome.Realized.total")
-        evidence = dict(claims, case=name, checked_error_arms=2, hashes=dict.fromkeys(keys, "b" * 64), machine=machine)
+        payload = dict(entry=40, execution="HairyCairoChecker.Source.CompiledPayload.execute",
+                       returns="HairyCairoChecker.Source.CompiledPayload.all_returns",
+                       ownership="requires-prior-ownership")
+        evidence = dict(claims, case=name, checked_error_arms=2, hashes=dict.fromkeys(keys, "b" * 64), machine=machine,
+                        first_entry_theorem=None, terminal_payload=payload)
         backend = {"kernel": True, "scope": "complete"}
         receipt = dict(claims, format="hc-check/sierra-casm-outcomes/v1", backend=backend)
         row = dict(case=name, functions=5, statements=46, status="conditional", outcome_receipt=receipt,
@@ -248,7 +252,8 @@ class TestAutomaticCoverage(TestCase):
                                          [json.dumps(proof) for proof in proofs])
 
         check()
-        for edits in [dict(checked_error_arms=1), dict(machine={}),
+        for edits in [dict(checked_error_arms=1), dict(machine={}), dict(first_entry_theorem="other"),
+                      *[dict(terminal_payload={**payload, key: None}) for key in payload],
                       *[dict(machine={**machine, key: None}) for key in machine], dict(statements=45), dict(functions=4),
                       dict(panic_contents="proven"), dict(production=0), dict(sierra="unique"),
                       *[dict(hashes={**evidence["hashes"], k: "f" * 64}) for k in keys]]:

@@ -462,6 +462,17 @@ private def signedTrimAt (p : Sierra) (d : Decl) (k : Int) (bits : Nat)
   if h : k = -signedBound bits then return h.symm ▸ trimSigned bits fit
   else none
 
+private def splitSignedAt (p : Sierra) (d : Decl) (k : Int) (bits : Nat) (fit : SignedWidth bits) :
+    Option (Rule (fun _ => Sierra.constrainInt k)) := do
+  let [t,b] := d.args | none
+  let word ← exactPrimitive p s!"i{bits}" (.signed bits)
+  discard <| exactPrimitive p "RangeCheck" .rc
+  guard (d.generic == "bounded_int_constrain" && typeArg t == some word && valueArg b == some 0)
+  discard <| exactInterval p (-signedBound bits) (-1) (signedNegative bits fit)
+  discard <| plainInterval p 0 (signedBound bits-1) (signedNonnegative bits fit)
+  if h : k = 0 then return h.symm ▸ splitSigned bits fit
+  else none
+
 private def signedMul (p : Sierra) (d : Decl) :
     Option (Rule (fun _ => Sierra.felt252BinOp (· * ·))) := do
   let [x,y] ← d.args.mapM typeArg | none
@@ -469,15 +480,21 @@ private def signedMul (p : Sierra) (d : Decl) :
   if trimmedInterval p 64 (by decide) == some x then return negateTrimmed 64 (by decide)
   if trimmedInterval p 8 (by decide) == some x then
     return negateTrimmed 8 (by decide)
-  if exactInterval p (-128) (-1) negative8 == some x then
+  if exactInterval p (-128) (-1) (signedNegative 8 (by decide)) == some x then
     discard <| plainInterval p 1 128 magnitude8
-    return negateNegative8
+    return negateNegative 8 (by decide)
+  if exactInterval p (-(2^127)) (-1) (signedNegative 128 (by decide)) == some x then
+    discard <| plainInterval p 1 (2^127) (signedMagnitude 128 (by decide))
+    return negateNegative 128 (by decide)
+  if plainInterval p 0 (2^127) (.carry (2^127) (by decide)) == some x then
+    discard <| exactInterval p (-(2^127)) 0 (negativeCarry (2^127) (by decide))
+    return negateCarry (2^127) (by decide)
   if plainInterval p 0 128 (.carry 128 (by decide)) == some x then
     discard <| exactInterval p (-128) 0 (negativeCarry 128 (by decide))
-    return negateCarry8 128 (by decide)
+    return negateCarry 128 (by decide)
   guard (plainInterval p 0 126 (.carry 126 (by decide)) == some x)
   discard <| exactInterval p (-126) 0 (negativeCarry 126 (by decide))
-  return negateCarry8 126 (by decide)
+  return negateCarry 126 (by decide)
 
 private def restore8 (p : Sierra) (src dst : Nat) :
     Option (Rule (fun _ => Sierra.passthrough)) := do
@@ -485,12 +502,35 @@ private def restore8 (p : Sierra) (src dst : Nat) :
   if trimmedInterval p 8 (by decide) == some src then
     return restoreTrimmed 8 (by decide)
   if exactInterval p (-128) 0 (negativeCarry 128 (by decide)) == some src then
-    return restoreNegative8 128 (by decide)
+    return restoreNegative 8 128 (by decide)
   if exactInterval p (-126) 0 (negativeCarry 126 (by decide)) == some src then
-    return restoreNegative8 126 (by decide)
-  if plainInterval p 0 127 nonnegative8 == some src then return restoreCarry8 127 (by decide)
+    return restoreNegative 8 126 (by decide)
+  if plainInterval p 0 127 nonnegative8 == some src then return restoreCarry 8 127 (by decide)
   guard (plainInterval p 0 126 (.carry 126 (by decide)) == some src)
-  return restoreCarry8 126 (by decide)
+  return restoreCarry 8 126 (by decide)
+
+-- A positive signed result must be strictly smaller than 2^127. A
+-- negative result may attain magnitude 2^127, including the minimum.
+private def restore128 (p : Sierra) (src dst : Nat) :
+    Option (Rule (fun _ => Sierra.passthrough)) := do
+  guard (exactPrimitive p "i128" (.signed 128) == some dst)
+  if plainInterval p 0 (2^127-1) (signedNonnegative 128 (by decide)) == some src then
+    return restoreCarry 128 (2^127-1) (by decide)
+  guard (exactInterval p (-(2^127)) 0 (negativeCarry (2^127) (by decide)) == some src)
+  return restoreNegative 128 (2^127) (by decide)
+
+private def magnitudeCast (p : Sierra) (x y src dst : Nat) :
+    Option (Rule (fun _ => Sierra.downcast src dst)) := do
+  guard (exactPrimitive p "u128" (.word 128) == some x)
+  discard <| exactPrimitive p "RangeCheck" .rc
+  if h : src = 2^128 ∧ dst = 2^127 then
+    guard (plainInterval p 0 (2^127-1) (signedNonnegative 128 (by decide)) == some y)
+    let rule : Rule (fun _ => Sierra.downcast (2^128) (2^127)) := narrowCarry (2^127-1) (by decide)
+    return h.1.symm ▸ h.2.symm ▸ rule
+  if h : src = 2^128 ∧ dst = 2^127+1 then
+    guard (plainInterval p 0 (2^127) (.carry (2^127) (by decide)) == some y)
+    return h.1.symm ▸ h.2.symm ▸ narrowCarry (2^127) (by decide)
+  else none
 
 private def signedDiv8 (p : Sierra) (d : Decl) (n limit : Nat) :
     Option (Rule (fun _ => Sierra.rangedDivmod n limit)) := do
@@ -583,6 +623,7 @@ def ruleFor (p : Sierra) (d : Decl) : (op : Impl) → Option (Rule op.sem)
           return TypedFlow.coerce (.word a) (.word b) fun _ hx =>
             Nat.lt_of_lt_of_le hx (Nat.pow_le_pow_right (by decide) (Nat.le_of_lt h))
         else none
+      if plainType p dst "i128" then return ← restore128 p src dst
       if plainType p dst "i64" then
         guard (exactPrimitive p "i64" (.signed 64) == some dst &&
           trimmedInterval p 64 (by decide) == some src)
@@ -744,17 +785,14 @@ def ruleFor (p : Sierra) (d : Decl) : (op : Impl) → Option (Rule op.sem)
     if h : lo = -128 ∧ hi = 128 then return h.1.symm ▸ h.2.symm ▸ narrowSigned8
     else none
   | .constrainInt k => do
-    let [t,b] := d.args | none
-    let y ← exactPrimitive p "i8" (.signed 8)
-    discard <| exactPrimitive p "RangeCheck" .rc
-    guard (d.generic == "bounded_int_constrain" && typeArg t == some y && valueArg b == some 0)
-    discard <| exactInterval p (-128) (-1) negative8
-    discard <| plainInterval p 0 127 nonnegative8
-    if h : k = 0 then return h.symm ▸ splitSigned8
-    else none
+    let t ← d.args.head? >>= typeArg
+    if plainType p t "i128" then return ← splitSignedAt p d k 128 (by decide)
+    splitSignedAt p d k 8 (by decide)
   | .downcast src dst => do
     guard (d.generic == "downcast")
     let [x, y] ← d.args.mapM typeArg | none
+    if (p.types.lookup y).any (·.generic == "BoundedInt") then
+      return ← magnitudeCast p x y src dst
     let a ← widths.find? fun b => plainType p x s!"u{b}"
     let b ← widths.find? fun b => plainType p y s!"u{b}"
     if h : 2^a = src ∧ 2^b = dst then return h.1 ▸ h.2 ▸ downcastWord a b

@@ -37,21 +37,13 @@ private structure Nested where
   cleanup : List (Nat × Ty) := []
   auxiliary : Option (Nat × Nat) := none
 
--- The child and caller both return PanicResult<(i8,)>. A shared result id
--- alone does not make the call terminal. The next match must still check
--- both continuations, including a saved tuple on the second failure.
+-- Shared return ids alone do not make calls terminal. The next match must
+-- check both continuations, including a saved value on failure.
 private def signedByteTag :=
   [2707024559,3658554673,2099796793,399263506,3515728602,3283997067,1208552017,28853909]
 
-private def signedByte (p : Sierra) (id : Nat) : Option Nested := do
-  let word ← Automatic.uniqueType p "i8" typeArg []
-  let rc ← Automatic.uniqueType p "RangeCheck" typeArg []
-  let entries := (p.funcs.filter fun f => f.rets.contains id)
-  guard (entries.all fun f => f.rets == [rc,id])
-  let args := entries.map fun f => f.params.map Prod.snd
-  guard (args.contains [rc] && args.contains [rc,word,word] &&
-    args.all fun ins => ins == [rc] || ins == [rc,word,word])
-  return { params := [word], tags := [(word,signedByteTag)] }
+private def signedWideTag :=
+  [1141989965,1454152849,814693967,97690612,2097875893,3591655960,3366428408,21697172]
 
 private def tupleTag :=
   [1380714691,777545161,640624565,3564344830,2506258596,2515665124,462026948,49159723]
@@ -68,6 +60,29 @@ private def coreBool (p : Sierra) : Option Nat := do
   let unit ← nominal p "Struct" tupleTag [] 0
   nominal p "Enum"
     [813480306,3301943960,3129481326,2959812592,2420049613,1538456759,1268401617,52989273] [unit,unit] 1
+
+-- The wide profile includes a unary polynomial and a binary signed
+-- product. Its guarantee is linear and never a saved cleanup value.
+private def sharedSigned (p : Sierra) (id : Nat) : Option Nested := do
+  let tag ← Automatic.userId (← p.types.lookup id)
+  let wide := tag == signedWideTag
+  guard (wide || tag == signedByteTag)
+  let word ← Automatic.uniqueType p (if wide then "i128" else "i8") typeArg []
+  let rc ← Automatic.uniqueType p "RangeCheck" typeArg []
+  let entries := p.funcs.filter fun f => f.rets.contains id
+  guard (entries.all fun f => f.rets == [rc,id])
+  let args := entries.map fun f => f.params.map Prod.snd
+  let signatures := [[rc],[rc,word,word]] ++ if wide then [[rc,word]] else []
+  guard (signatures.all args.contains && args.all signatures.contains)
+  if !wide then return { params := [word], tags := [(word,tag)] }
+  let tuple ← nominal p "Struct" tupleTag [word] 1
+  discard <| coreBool p
+  let token ← Automatic.productToken p
+  guard (Automatic.propertiesMatch p token && Automatic.domain p token == none)
+  return {
+    params := [word]
+    tags := [(word,tag)]
+    cleanup := [(word,scalar (.signed 128)),(tuple,.mk (some tuple) [.signed 128])] }
 
 private def point64 (p : Sierra) (i : Nat) : Option Nat :=
   nominal p "Struct"
@@ -179,11 +194,11 @@ private structure Layout where
 private def layout (p : Sierra) : Option Layout := do
   let entries := p.types.filter (fun (id,_) => (Automatic.successLayout p id).isSome)
   let shared := match entries with
-    | [(id,d)] => if Automatic.userId d == some signedByteTag then some id else none
+    | [(id,d)] => if (Automatic.userId d).any [signedByteTag,signedWideTag].contains then some id else none
     | _ => none
   let nested ← match entries with
     | [_] => match shared with
-      | some id => some <$> signedByte p id
+      | some id => some <$> sharedSigned p id
       | none => some none
     | [_,_] => some <$> (signedPair p <|> wordPair p <|> widePair p <|> byteTuple p <|> optionPoint p)
     | _ => none
@@ -263,7 +278,8 @@ private def matchesDecl (d : Decl) (name : String) (ty : Nat) : Bool :=
     | _ => false
   else d.args.mapM typeArg == some [ty]
 
-private def bindAt (p : Sierra) (md : Meta) (i : Nat) (op : Impl) (name : String)
+/-- Prove the strict fallthrough binding of a named single-result invocation. -/
+def bindAt (p : Sierra) (md : Meta) (i : Nat) (op : Impl) (name : String)
     (ty : Nat) (args : List Nat) :
     Except String {x // strictMeaning p md i = some (.invoke op.sem args [(i+1,[x])])} := do
   let some (.invoke lf _ _) := p.stmts[i]? | reject i s!"missing {name}"
@@ -278,7 +294,8 @@ private def bindAt (p : Sierra) (md : Meta) (i : Nat) (op : Impl) (name : String
     else reject i s!"wrong {name} invocation"
   | _ => reject i s!"expected a single {name} fallthrough"
 
-private def saveAt (p : Sierra) (md : Meta) (i ty x : Nat) :
+/-- Require an in-place store of the complete declared payload. -/
+def saveAt (p : Sierra) (md : Meta) (i ty x : Nat) :
     Except String (PLift (Bind (strictMeaning p md) i Sierra.identity [x] x)) := do
   let ⟨y,h⟩ ← bindAt p md i .storeTemp "store_temp" ty [x]
   if eq : y = x then return ⟨eq ▸ h⟩
@@ -426,7 +443,8 @@ private def propagate (p : Sierra) (md : Meta) (l : Layout) (j parent r bad pad 
   let ⟨align⟩ ← alignAt p md j
   let count := live.length - 1
   let allowed := if l.cleanup.isEmpty then (data.tag.map (·,data)).toList else l.cleanup
-  unless count ≤ (if l.cleanup.length > 1 then 4 else 1) do reject j "unexpected failure cleanup length"
+  let limit := if l.product.isSome && l.cleanup.length == 3 then 4 else 1
+  unless count ≤ limit do reject j "unexpected failure cleanup length"
   let ⟨next⟩ ← cleanup p md l parent r bad pad allowed count (j+1) live
   return ⟨FailurePath.align align next⟩
 

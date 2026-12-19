@@ -450,7 +450,8 @@ private theorem typed_scalar {i : Interval} {t : TypedFlow.Ty} (hit : scalarType
     contradiction
 
 private def negatedInputs : List Interval :=
-  [⟨-127,127⟩, ⟨-128,-1⟩, ⟨0,128⟩, ⟨0,126⟩, ⟨1-2^63,2^63-1⟩]
+  [⟨-127,127⟩, ⟨-128,-1⟩, ⟨0,128⟩, ⟨0,126⟩, ⟨1-2^63,2^63-1⟩,
+   ⟨-(2^127),-1⟩, ⟨0,2^127⟩]
 
 private def typedSignature (k : Rule) :
     Option (List TypedFlow.Ty × List (List TypedFlow.Ty)) := do
@@ -480,7 +481,7 @@ private theorem negation_iff (l r : Interval) :
     next => contradiction
   · rintro ⟨h,rfl⟩
     simp [negatedInputs] at h
-    rcases h with rfl | rfl | rfl | rfl | rfl <;> rfl
+    rcases h with rfl | rfl | rfl | rfl | rfl | rfl | rfl <;> rfl
 
 /-- Verify the actual carry addition, u16 decrement and signed negation signatures. -/
 def automatic (p : V1.Sierra) (d : V1.Decl) (k : Rule) : Bool :=

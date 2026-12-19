@@ -145,43 +145,62 @@ def restoreTrimmed (bits : Nat) (fit : 2 ≤ signedBound bits ∧ signedBound bi
     simp only [trimmedSigned, Cell.ok] at h ⊢
     omega
 
-/-- Negative branch of a split at zero. Zero is excluded. -/
-def negative8 : Cell := .nonpositive (-128) (-1) false (by decide)
+/-- A signed machine domain with both a positive and a negative subinterval. -/
+abbrev SignedWidth (bits : Nat) := 2 ≤ signedBound bits ∧ signedBound bits ≤ 2^127
 
-/-- A strictly positive magnitude retained for unsigned division. -/
-def magnitude8 : Cell := .positive 1 128 (by decide) false
+/-- The negative half after a split at zero. Its lower endpoint is included. -/
+def signedNegative (bits : Nat) (fit : SignedWidth bits) : Cell :=
+  .nonpositive (-signedBound bits) (-1) false (by
+    have prime : 2^127 < PRIME := by decide
+    unfold Nonpositive SignedWidth at *
+    omega)
 
-/-- The nonnegative half of a signed byte including both endpoints. -/
-def nonnegative8 : Cell := .carry 127 (by decide)
+/-- The magnitude of the minimum negative value is one above the signed maximum. -/
+def signedMagnitude (bits : Nat) (fit : SignedWidth bits) : Cell :=
+  .positive 1 (signedBound bits) (by
+    have prime : 2^127 < PRIME := by decide
+    unfold SignedWidth at fit
+    omega) false
+
+/-- The positive half of a split includes zero. -/
+def signedNonnegative (bits : Nat) (fit : SignedWidth bits) : Cell :=
+  .carry (signedBound bits - 1).toNat (by unfold SignedWidth at fit; omega)
 
 /-- Both branches preserve the original operand and advance the pointer once. -/
-def splitSigned8 : Rule (fun _ => constrainInt 0) :=
-  checkedUnary (.signed 8) [[scalar .rc,scalar negative8],[scalar .rc,scalar nonnegative8]] _
+def splitSigned (bits : Nat) (fit : SignedWidth bits) : Rule (fun _ => constrainInt 0) :=
+  checkedUnary (.signed bits)
+    [[scalar .rc,scalar (signedNegative bits fit)],[scalar .rc,scalar (signedNonnegative bits fit)]] _
     (fun p x => ⟨if asInt x < 0 then 0 else 1, [[p+1],[x]]⟩)
     (fun p x hx => by
-      change -128 ≤ asInt x ∧ asInt x < 128 at hx
-      have machine : machineInteger x := by unfold machineInteger; omega
+      change -signedBound bits ≤ asInt x ∧ asInt x < signedBound bits at hx
+      have machine : machineInteger x := by unfold machineInteger; unfold SignedWidth at fit; omega
       split
       next neg => exact ⟨⟨p,x,rfl,machine⟩,Nat.zero_lt_succ 1,⟨p,x,rfl,rfl,.inl ⟨rfl,neg⟩⟩,constrainInt_det 0⟩
       next pos => exact ⟨⟨p,x,rfl,machine⟩,Nat.lt_succ_self 1,⟨p,x,rfl,rfl,.inr ⟨rfl,by omega⟩⟩,constrainInt_det 0⟩)
     fun p x hx => by
-      change -128 ≤ asInt x ∧ asInt x < 128 at hx
+      change -signedBound bits ≤ asInt x ∧ asInt x < signedBound bits at hx
       split
       next neg =>
         have eq : nonpositiveInt x = asInt x := by
           unfold nonpositiveInt asInt at *
           split at neg <;> split <;> omega
-        have out : negative8.ok x := by
-          simp only [negative8, Cell.ok, eq, Bool.false_eq_true, false_implies, and_true]
+        have out : (signedNegative bits fit).ok x := by
+          simp only [signedNegative, Cell.ok, eq, Bool.false_eq_true, false_implies, and_true]
           omega
         exact ⟨_,rfl,.cons (.cons trivial .nil) (.cons (.cons out .nil) .nil)⟩
       next pos =>
-        have out : nonnegative8.ok x := by
-          change x.val ≤ 127
+        have out : (signedNonnegative bits fit).ok x := by
+          change x.val ≤ (signedBound bits-1).toNat
           have hp := x.isLt
           unfold asInt at *
           split at pos <;> split at hx <;> omega
         exact ⟨_,rfl,.cons (.cons trivial .nil) (.cons (.cons out .nil) .nil)⟩
+
+/-- The divisor path keeps the strictly positive byte magnitude. -/
+def magnitude8 := signedMagnitude 8 (by decide)
+
+/-- The divisor path keeps the nonnegative half as a distinct type. -/
+def nonnegative8 := signedNonnegative 8 (by decide)
 
 /-- A failed signed narrowing cannot retain the rejected value.
 A successful narrowing consumes one more range check than a failure. -/
@@ -202,24 +221,25 @@ def narrowSigned8 : Rule (fun _ => downcastBoth (-128) 128) :=
       next h => exact ⟨_,rfl,.cons (.cons trivial .nil) (.cons (.cons h .nil) .nil)⟩
       next => exact ⟨_,rfl,.cons (.cons trivial .nil) .nil⟩
 
-/-- Negation of a strictly negative byte may produce 128. -/
-def negateNegative8 : Rule (fun _ => felt252BinOp (· * ·)) :=
-  multiplyMinusOne negative8 magnitude8 fun x h => by
-    change -128 ≤ nonpositiveInt x ∧ nonpositiveInt x ≤ -1 ∧ _ at h
-    have prime : 129 < PRIME := by decide
+/-- Negation of the minimum is safe as an unsigned magnitude. -/
+def negateNegative (bits : Nat) (fit : SignedWidth bits) : Rule (fun _ => felt252BinOp (· * ·)) :=
+  multiplyMinusOne (signedNegative bits fit) (signedMagnitude bits fit) fun x h => by
+    change -signedBound bits ≤ nonpositiveInt x ∧ nonpositiveInt x ≤ -1 ∧ _ at h
+    have prime : 2^127 < PRIME := by decide
+    unfold SignedWidth at fit
     rw [nonpositiveSigned (by omega)]
-    simp only [magnitude8, Cell.ok, Felt.val_ofInt_of_nonneg (i := -nonpositiveInt x) (by omega) (by omega)]
+    simp only [signedMagnitude, Cell.ok, Felt.val_ofInt_of_nonneg (i := -nonpositiveInt x) (by omega) (by omega)]
     omega
 
-/-- The negative quotient and remainder include zero. -/
-def negativeCarry (cap : Nat) (fit : 0 < cap ∧ cap ≤ 128) : Cell :=
+/-- A negative quotient, remainder or product magnitude may include zero. -/
+def negativeCarry (cap : Nat) (fit : 0 < cap ∧ cap ≤ 2^127) : Cell :=
   .nonpositive (-(cap : Int)) 0 false (by
-    have prime : 128 < PRIME := by decide
+    have prime : 2^127 < PRIME := by decide
     unfold Nonpositive
     omega)
 
-/-- Negate a bounded quotient or remainder without losing its zero endpoint. -/
-def negateCarry8 (cap : Nat) (fit : 0 < cap ∧ cap ≤ 128) : Rule (fun _ => felt252BinOp (· * ·)) :=
+/-- Negate a carry without losing its zero endpoint. -/
+def negateCarry (cap : Nat) (fit : 0 < cap ∧ cap ≤ 2^127) : Rule (fun _ => felt252BinOp (· * ·)) :=
   multiplyMinusOne (.carry cap (by omega)) (negativeCarry cap fit) fun x h => by
     change x.val ≤ cap at h
     rw [natSigned (by omega)]
@@ -227,21 +247,32 @@ def negateCarry8 (cap : Nat) (fit : 0 < cap ∧ cap ≤ 128) : Rule (fun _ => fe
       Bool.false_eq_true, false_implies, and_true]
     omega
 
-/-- The full negative endpoint −128 is representable. -/
-def restoreNegative8 (cap : Nat) (fit : 0 < cap ∧ cap ≤ 128) : Rule (fun _ => passthrough) :=
-  coerce (negativeCarry cap fit) (.signed 8) fun x h => by
+/-- The negative endpoint of the target word is included. -/
+def restoreNegative (bits cap : Nat)
+    (fit : 0 < cap ∧ (cap : Int) ≤ signedBound bits ∧ signedBound bits ≤ 2^127) :
+    Rule (fun _ => passthrough) :=
+  coerce (negativeCarry cap (by omega)) (.signed bits) fun x h => by
     change -(cap : Int) ≤ nonpositiveInt x ∧ nonpositiveInt x ≤ 0 ∧ _ at h
-    change -128 ≤ asInt x ∧ asInt x < 128
+    change -signedBound bits ≤ asInt x ∧ asInt x < signedBound bits
     rw [nonpositiveSigned (by omega)]
     omega
 
-/-- The positive endpoint 128 is excluded from a signed byte. -/
-def restoreCarry8 (cap : Nat) (fit : 0 < cap ∧ cap < 128) : Rule (fun _ => passthrough) :=
-  coerce (.carry cap (by omega)) (.signed 8) fun x h => by
+/-- The positive endpoint of the target word is excluded. -/
+def restoreCarry (bits cap : Nat)
+    (fit : 0 < cap ∧ (cap : Int) < signedBound bits ∧ signedBound bits ≤ 2^127) :
+    Rule (fun _ => passthrough) :=
+  coerce (.carry cap (by omega)) (.signed bits) fun x h => by
     change x.val ≤ cap at h
-    change -128 ≤ asInt x ∧ asInt x < 128
+    change -signedBound bits ≤ asInt x ∧ asInt x < signedBound bits
     rw [natSigned (by omega)]
     omega
+
+/-- A checked magnitude bound. Success retains exactly the original word.
+The rejected word is consumed. Each branch advances one range check. -/
+def narrowCarry (cap : Nat) (fit : 0 < cap ∧ cap < 2^128) :
+    Rule (fun _ => downcast (2^128) (cap+1)) :=
+  checkedNarrow (.word 128) (.carry cap fit) (cap+1) 1 1 _
+    (fun _ _ h => downcast_exact h) fun _ h => Nat.le_of_lt_succ h
 
 /-- NonZero<[0,127]> keeps the original nominal bounds. -/
 def divisor8 : Cell := .nonzeroCarry 127 (by decide)
