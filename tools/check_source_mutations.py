@@ -25,6 +25,7 @@ READER = BASE / "Source/Reader.lean"
 POLICY = BASE / "Source/Policy.lean"
 PRICE = BASE / "Gas/Path.lean"
 TRANSLATION = Path("checker/HairyCairoChecker/Source/Translation.lean")
+CONSTANTS = TRANSLATION.with_name("Constants.lean")
 METERED = TRANSLATION.with_name("Metered.lean")
 SPLIT = TRANSLATION.with_name("CompiledSplit.lean")
 LAW = TRANSLATION.with_name("SplitLaw.lean")
@@ -69,6 +70,7 @@ open HairyCairoSpec.Source.Addition
 """,
     MACHINE: "",
     METERED: "",
+    CONSTANTS: "",
     MIX: "",
     SPLIT: "",
     LAW: "",
@@ -120,6 +122,12 @@ open HairyCairoChecker.Source.Translation
 # A guard name identifies the independent executable obligation. Other rows
 # name the theorem that must fail when only this definition changes.
 MUTANTS = [
+    (CONSTANTS, "canonical", "Felt.ofNat' (PRIME - 11)", "Felt.ofNat' 11"),
+    (CONSTANTS, "canonical", "Felt.ofNat' 0x89abcdef", "Felt.ofNat' 0x89abcdee"),
+    (METERED, "policy_source", "| .constants => Constants.model version",
+     "| .constants => Constants.model .cairo219"),
+    (METERED, "Kind.specification_iff", "| .constants => Constants.result",
+     "| .constants => fun _ => [[0, 0]]"),
     (OUTCOME, "Family.success", "| .success values => values", "| .success values => values.reverse"),
     (OUTCOME, "Family.multiple", "| .payload => [[p,p+1]]", "| .payload => [[0,1]]"),
     (OUTCOME, "allocate", "| .payload => [[p,p+1]]", "| .payload => [[p,p+2]]"),
@@ -252,7 +260,7 @@ MUTANTS = [
     (TRANSLATION, "abi-tag", "if b then 1 else 0", "if b then 0 else 1"),
 ]
 
-PROOFS = {"Family.success", "Family.multiple", "allocate", "Wrap.total",
+PROOFS = {"canonical", "Family.success", "Family.multiple", "allocate", "Wrap.total",
           "policy_source", "policy_abi", "distinct", "Kind.specification_iff",
           "boundedAddition", "trimMaximum", "incrementCarry", "pair_eq", "quad_eq", "token_valid",
           "produceProduct", "consumeProduct", "quadLaw", "rootPair",

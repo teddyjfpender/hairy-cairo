@@ -61,10 +61,10 @@ case-name order against `REFERENCE_OPERATIONS` in
 [the measurement driver](../../tools/check_automatic_coverage.py). Review
 individual changed invocations before changing these two pins.
 
-| Profile | Reference invocations covered across 100 programs | Native invocations covered across four paired programs |
+| Profile | Reference invocations covered across 100 programs | Native invocations covered across five paired programs |
 | --- | ---: | ---: |
-| 2.19.6 | 10,175 of 25,086 | 60 of 92 |
-| 2.22.0 | 10,166 of 24,915 | 60 of 92 |
+| 2.19.6 | 10,175 of 25,086 | 64 of 96 |
+| 2.22.0 | 10,166 of 24,915 | 64 of 96 |
 
 An invocation counts once per static Sierra statement. Returns are
 excluded. The denominator includes control flow, storage operations and
@@ -72,10 +72,11 @@ calls. The numerator measures standalone proofs. A whole-program theorem
 can settle an obligation such as a deferred word decomposition while
 leaving the producer outside this count.
 
-In each reference profile, `legacy_constants` has evidence at every
-invocation. Its two literals, product construction and stack store all
-qualify. These standalone frames still need a proof of composition and a
-source-level argument for the two extern declarations.
+For `legacy_constants`, both releases and both routes have evidence at
+every invocation. Its two literals, product construction and stack store
+all qualify. A separate [source proof](18-independent-assurance.md#constant-pair)
+checks the actual layout and full tuple through RET. The semantics of
+the external declarations are fixed by the verifier for this file.
 
 ## Single-cell movement
 

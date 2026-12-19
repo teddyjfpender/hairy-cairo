@@ -447,7 +447,8 @@ profile, covering 35 of 650 functions. The other 87 programs remain
 conditional. [Source assurance](18-independent-assurance.md)
 also covers closed unmetered comparisons, the five exact open overflowing
 addition templates, both entries of `felt_arith`, `boolean_ops` and
-`bounded_nonzero`, and all three entries of `bounded_guarantees` on both
+`bounded_nonzero`, the closed `legacy_constants` pair and all three entries
+of `bounded_guarantees` on both
 compiler pipelines.
 The inventory and measurement procedure are in [ADR 0046](../adr/0046-lean-trust-budget.md).
 
