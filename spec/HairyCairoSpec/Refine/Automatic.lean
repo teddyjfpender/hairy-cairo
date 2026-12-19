@@ -129,6 +129,8 @@ inductive Cell where
   | address (kind : AddressKind)
   /-- Nonzero unsigned divisor. Positive width keeps this domain inhabited. -/
   | divisor (bits : Nat) (pos : 0 < bits)
+  /-- Strictly positive bounded integers. The flag distinguishes the NonZero wrapper. -/
+  | positive (lo hi : Int) (valid : 0 < lo ∧ lo ≤ hi ∧ hi < PRIME) (wrapped : Bool)
   /-- Pointer, with the physical range-check assumption handled by the backend. -/
   | rc
   /-- Linear, read-only GasBuiltin under the 64-bit available_gas profile. -/
@@ -160,6 +162,7 @@ def Cell.ok : Cell → Felt → Prop
   | .signed bits, x => -signedBound bits ≤ asInt x ∧ asInt x < signedBound bits
   | .address _, x => x.val < 2 ^ 251
   | .divisor bits _, x => 0 < x.val ∧ x.val < 2 ^ bits
+  | .positive lo hi _ _, x => lo ≤ (x.val : Int) ∧ (x.val : Int) ≤ hi
   | .bit, x => x = 0 ∨ x = 1
 
 instance (c : Cell) (x : Felt) : Decidable (c.ok x) := by
@@ -246,6 +249,8 @@ theorem Typed.inhabited (ts : List Ty) : ∃ vs, Typed ts vs := by
     | signed n =>
       have pos : 0 < signedBound n := Int.ofNat_lt.mpr (Nat.two_pow_pos _)
       exact ⟨0, by rw [Cell.ok, show asInt 0 = 0 by decide]; omega⟩
+    | positive lo hi valid _ =>
+      exact ⟨⟨lo.toNat, by omega⟩, by simp only [Cell.ok]; omega⟩
     | divisor _ pos => exact ⟨1, Nat.zero_lt_one, Nat.one_lt_pow (Nat.ne_of_gt pos) (by decide)⟩
   have cells : ∀ cs, ∃ v, Good cs v := by
     intro cs

@@ -115,6 +115,12 @@ supply that trace. Replay supplies the premises for one checked image.
   returns a signed word. `signed_roundtrip` and `signed_iff` relate the signed interval
   to the field representation. A signed literal must be in range before
   field encoding. This also applies to nested `Const` values.
+- Positive `BoundedInt<lo, hi>` intervals satisfy `0 < lo ≤ hi < PRIME`.
+  The two endpoints are inclusive. Each type has an explicit inhabitant.
+  The nonzero wrapper is distinct from its payload, including at matching
+  cell sizes. Wrapping, unwrapping and widening the payload to `felt252`
+  preserve its value. Matching declarations must be unique. Zero-crossing
+  and negative intervals stay outside this rule.
 - `ContractAddress` and `ClassHash` remain distinct, even though both use
   `[0, 2^251)`. Checked conversions from the field select the success or
   failure branch and advance the range-check pointer by three in both
@@ -318,12 +324,13 @@ complete receipt hashes.
 
 | Cairo profile | Typed | Conditional only | Partial | Unsupported backend | Functions in typed programs |
 | --- | ---: | ---: | ---: | ---: | ---: |
-| 2.19.6 | 9 | 91 | 0 | 0 | 25 of 650 |
-| 2.22.0 | 9 | 91 | 0 | 0 | 25 of 650 |
+| 2.19.6 | 10 | 90 | 0 | 0 | 27 of 650 |
+| 2.22.0 | 10 | 90 | 0 | 0 | 27 of 650 |
 
-Both profiles admit `ap_revocation`, `boolean_ops`, `conversions`, `gas_balance`, `i128_ops`, `int_consts`, `legacy_constants`, `sint_ops` and
+Both profiles admit `ap_revocation`, `boolean_ops`, `bounded_nonzero`,
+`conversions`, `gas_balance`, `i128_ops`, `int_consts`, `legacy_constants`, `sint_ops` and
 `sn_addresses`. The regression gate pins both manifests, all 100 complete
-backend checks, these nine specific all-functions proofs, and the program,
+backend checks, these ten specific all-functions proofs, and the program,
 function and statement counts. A gain elsewhere cannot cancel a lost proof.
 The [negative controls](../../tools/test_automatic_coverage.py) exercise
 this rule. Conditional means the ordinary complete backend receipt succeeded
@@ -334,12 +341,18 @@ evidence. A missing tool, stale pin, malformed report or failed metadata check
 aborts measurement. These counts measure whole-program typing coverage.
 They give no rate for CASM execution witnesses or source validation.
 
-For 88 of the 91 typed refusals the first diagnostic was an unsupported
+For `bounded_nonzero` the [interval controls](../../tools/check_bounded.lean)
+also replay all 42 legal open inputs and the closed caller through RET
+for each release. They check singleton and maximal positive intervals and
+require 21 refusals, including unreduced out-of-range literals, duplicate
+declarations and mismatched wrappers and conversions.
+
+For 87 of the 90 typed refusals the first diagnostic was an unsupported
 parameter or result type. The remaining three stopped at
 `bounded_int_trim_max`, `trace` or
 `unsafe_panic`. A first diagnostic need not list every gap in a program.
 An independent pass over **all** function declarations using the checker's
-actual domain decoder found 602 unsupported signatures across 89 programs
+actual domain decoder found 601 unsupported signatures across 88 programs
 per profile. The 64-bit `GasBuiltin` domain removes the three former
 gas-only signature gaps. `boxed_enum_gas` still has a boxed parameter
 at entry 0. The diagnostic keeps every parameter and all gas obligations intact.

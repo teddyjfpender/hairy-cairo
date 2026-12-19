@@ -28,6 +28,23 @@ private def integerCell (name suffix : String) : Option TypedFlow.Cell := do
   let b ← widths.find? fun b => name == s!"i{b}{suffix}"
   return .signed b
 
+-- Compare concrete arguments, ignoring display names in type references.
+private def uniqueScalar {α : Type} [BEq α] (p : Sierra) (name : String)
+    (arg : Lean.Json → Option α) (args : List α) : Option Nat := do
+  let [(n, _)] := p.types.filter fun (_, d) => d.generic == name && d.args.mapM arg == some args
+    | none
+  guard (p.typeSize n == some 1)
+  return n
+
+private def positive (p : Sierra) (id : Nat) (wrapped : Bool) : Option TypedFlow.Cell := do
+  let d ← p.types.lookup id
+  guard (d.generic == "BoundedInt")
+  let [lo, hi] ← d.args.mapM valueArg | none
+  guard ((← uniqueScalar p "BoundedInt" valueArg [lo, hi]) == id)
+  if wrapped then discard <| uniqueScalar p "NonZero" typeArg [id]
+  if h : 0 < lo ∧ lo ≤ hi ∧ hi < PRIME then return .positive lo hi h wrapped
+  else none
+
 private def members (d : Decl) (name : String) : Option (List Nat) := do
   guard (d.generic == name)
   let u :: args := d.args | none
@@ -64,8 +81,10 @@ private def decode (p : Sierra) : Nat → Nat → Nat → Option Ty
       | "bytes31", [] => some (scalar (.word 248))
       | "ContractAddress", [] => some (scalar (.address .contract))
       | "ClassHash", [] => some (scalar (.address .classHash))
+      | "BoundedInt", _ => return scalar (← positive p n false)
       | "NonZero", [a] => do
         let id ← typeArg a
+        if let some t := positive p id true then return scalar t
         if plainType p id "felt252" then return scalar .nonzero
         let b ← widths.find? fun b => plainType p id s!"u{b}"
         if h : 0 < b then return scalar (.divisor b h)
@@ -142,6 +161,7 @@ private def canonical : TypedFlow.Cell → Int → Bool
   | .signed bits, k => -signedBound bits ≤ k && k < signedBound bits
   | .address _, k => 0 ≤ k && k < 2 ^ 251
   | .divisor bits _, k => 0 < k && k < 2 ^ bits
+  | .positive lo hi _ _, k => lo ≤ k && k ≤ hi
   | .bit, k => k == 0 || k == 1
   | .rc, _ | .gas, _ => false
   | .field, _ => true
@@ -212,8 +232,17 @@ def ruleFor (p : Sierra) (d : Decl) : (op : Impl) → Option (Rule op.sem)
   | .jump => do guard d.args.isEmpty; return skip
   | .branchAlign _ => do guard d.args.isEmpty; return skip
   | .passthrough => do
-    if d.generic == "unwrap_non_zero" then
-      let t ← domain p (← unaryId d)
+    if d.generic == "upcast" then
+      let [src, dst] ← d.args.mapM typeArg | none
+      guard ((← uniqueScalar p "felt252" typeArg []) == dst)
+      return TypedFlow.coerce (← positive p src false) .field fun _ _ => trivial
+    let wrap := d.generic == "bounded_int_wrap_non_zero"
+    if wrap || d.generic == "unwrap_non_zero" then
+      let id ← unaryId d
+      if let some (.positive lo hi valid true) := positive p id true then
+        return TypedFlow.coerce (.positive lo hi valid (!wrap)) (.positive lo hi valid wrap) fun _ h => h
+      guard (!wrap)
+      let t ← domain p id
       guard t.tag.isNone
       match t.cells with
       | [.field] => return TypedFlow.coerce .nonzero .field fun _ _ => trivial

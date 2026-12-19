@@ -31,8 +31,8 @@ MANIFESTS = {
     "2.19.6": ("d5e2ac95e7307e127dd7a6ab587811d2ccfe4edae5290ac36d4dd3af1f99779c", 26612),
     "2.22.0": ("549cbdf591a506c14cd8c1600dfa512515fd58fea62594b948eda281512ed025", 26441),
 }
-TYPED_FLOOR = {"ap_revocation": (2, 14), "boolean_ops": (2, 28), "conversions": (2, 81),
-               "gas_balance": (1, 6), "i128_ops": (3, 177), "int_consts": (4, 62),
+TYPED_FLOOR = {"ap_revocation": (2, 14), "boolean_ops": (2, 28), "bounded_nonzero": (2, 9),
+               "conversions": (2, 81), "gas_balance": (1, 6), "i128_ops": (3, 177), "int_consts": (4, 62),
                "legacy_constants": (1, 5), "sint_ops": (6, 589), "sn_addresses": (4, 63)}
 
 
@@ -221,6 +221,13 @@ def profile(checker, version, base, oracle, jobs):
             return measure(checker, oracle, version, base, Path(directory), case)
         with ThreadPoolExecutor(max_workers=jobs) as workers:
             rows = list(workers.map(probe, cases))
+        bounded = subprocess.run([os.getenv("LAKE", "lake"), "env", "lean", "-DwarningAsError=true",
+                                  "--run", "../tools/check_bounded.lean", base / "bounded_nonzero",
+                                  Path(directory) / "bounded_nonzero" / "cert.json"],
+                                 cwd=ROOT / "checker", text=True, capture_output=True, timeout=120)
+        ensure(bounded.returncode == 0 and "21 refusals passed." in bounded.stdout,
+               f"{version}: bounded integer controls failed: {bounded.stdout[:300]} {bounded.stderr[:300]}")
+        print(bounded.stdout.strip(), flush=True)
 
     check_floor(version, cases, rows)
     buckets = {status: sum(r["status"] == status for r in rows) for status in CLASSES}
