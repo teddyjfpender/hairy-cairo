@@ -42,6 +42,12 @@ REFERENCE_OPERATIONS = {
     "2.19.6": "6cbbb689ae6c22bfe4777a091df20e12e8062b34f723bcf44210f619f04e8228",
     "2.22.0": "6b764247a4585fa9cce66190bba6ac9bdb67da1985151e4db23a8970e7a0f286",
 }
+# Native IDs, order and declarations can differ from the reference. Bind
+# assignments to each reviewed native Sierra image under its release.
+NATIVE_OPERATIONS = {
+    "2.19.6": "5614a20db86523776ba719f3e0d34b8e624796aef6558b9acc06926a674d672c",
+    "2.22.0": "9339e610e55a2c13f01fa42e1e007ab39cb5c1ee51a8422cc3bee5642c3c776f",
+}
 TYPED_FLOOR = {"ap_revocation": (2, 14), "boolean_ops": (2, 28), "bounded_guarantees": (3, 37),
                "bounded_nonzero": (2, 9),
                "conversions": (2, 81), "felt_arith": (2, 28), "gas_balance": (1, 6),
@@ -285,11 +291,33 @@ def operation_counts(rows, route):
     return dict(invocations=len(sites), covered=sum(covered.values()), by_rule=dict(sorted(covered.items())))
 
 
-def check_operation_scope(version, rows):
+def compute_native_pin(version, rows):
+    """Bind each native statement to the exact specialization in that artifact."""
+    assignments = sorted((r["case"], sha256(r["native_sierra"].encode()).hexdigest(),
+                          r["operations"]["native"]["rows"]) for r in rows)
+    encoded = json.dumps([version, assignments], separators=(",", ":")).encode()
+    return sha256(encoded).hexdigest()
+
+
+def check_operation_scope(version, rows, *, paired=False):
     assignments = sorted((r["case"], r["operations"]["reference"]["rows"]) for r in rows)
     actual = sha256(json.dumps(assignments, separators=(",", ":")).encode()).hexdigest()
     ensure(actual == REFERENCE_OPERATIONS[version],
            f"{version}: concrete operation coverage changed ({actual}), review individual invocations")
+    native = []
+    for row in rows:
+        has_native = paired and row["case"] in SOURCE_PROOFS
+        ensure(set(row["operations"]) == ({"reference", "native"} if has_native else {"reference"})
+               and (isinstance(row.get("native_sierra"), str) if has_native else "native_sierra" not in row),
+               f"{version}/{row['case']}: unexpected native operation scope")
+        if has_native:
+            native.append(row)
+    if paired:
+        ensure(len(native) == len(SOURCE_PROOFS) and {r["case"] for r in native} == set(SOURCE_PROOFS),
+               f"{version}: missing native operation scope")
+        actual = compute_native_pin(version, native)
+        ensure(actual == NATIVE_OPERATIONS[version],
+               f"{version}: concrete native operation coverage changed ({actual}), review individual invocations")
 
 
 def rejection(proc):
@@ -682,7 +710,7 @@ def profile(checker, version, base, oracle, jobs, native=None):
            f"{version}: scalar controls failed: {scalar.stdout[:300]} {scalar.stderr[:300]}")
     print(scalar.stdout.strip(), flush=True)
     check_floor(version, cases, rows)
-    check_operation_scope(version, rows)
+    check_operation_scope(version, rows, paired=native is not None)
     ensure({r["case"] for r in rows if "source_proof" in r or "source_receipts" in r} == set(SOURCE_PROOFS),
            f"{version}: missing or unexpected source proof")
     for row in rows:

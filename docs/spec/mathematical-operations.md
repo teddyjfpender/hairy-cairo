@@ -57,10 +57,14 @@ artifact in the paired source proofs. The per-program `operations` entries
 in `build/conform/metered-coverage.json` retain the rows and the full
 backend bindings. The report retains the exact native Sierra text because
 native declaration IDs can differ from the reference. For the pinned
-reference files, the gate also compares the digest of all rows in
-case-name order against `REFERENCE_OPERATIONS` in
-[the measurement driver](../../tools/check_automatic_coverage.py). Review
-individual changed invocations before changing these two pins.
+reference files, the gate compares the digest of all rows in case-name
+order against `REFERENCE_OPERATIONS` in
+[the measurement driver](../../tools/check_automatic_coverage.py).
+A paired run also checks `NATIVE_OPERATIONS` independently for each release.
+The digest includes the release, all five case names, exact native Sierra
+digests and every native row. Preserving totals, generic names or local
+IDs while changing a specialization fails the gate. Review individual
+invocations and the declarations they reference before changing these pins.
 
 | Profile | Reference invocations covered across 100 programs | Native invocations covered across five paired programs |
 | --- | ---: | ---: |

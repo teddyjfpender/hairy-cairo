@@ -105,6 +105,35 @@ class TestAutomaticCoverage(TestCase):
             with self.assertRaisesRegex(ValueError, "concrete operation coverage changed"):
                 coverage.check_operation_scope(self.version, rows)
 
+    def test_native_assignments_bind_sierra_and_each_site_independently(self):
+        yes = [25, "store_temp", "hc-math/store/v1"]
+        no = [31, "store_temp", None]
+        refs = [[8, "store_temp", None], [9, "store_temp", "hc-math/store/v1"], None]
+        row = dict(case="fixture", native_sierra='{"name":"T"}',
+                   operations={"reference": {"rows": refs}, "native": {"rows": [yes, no, None]}})
+        ref = json.dumps([["fixture", refs]], separators=(",", ":")).encode()
+        digest = coverage.sha256(row["native_sierra"].encode()).hexdigest()
+        data = [self.version, [["fixture", digest, [yes, no, None]]]]
+        native = json.dumps(data, separators=(",", ":")).encode()
+        with patch.object(coverage, "SOURCE_PROOFS", {"fixture": object()}), \
+             patch.dict(coverage.REFERENCE_OPERATIONS, {self.version: coverage.sha256(ref).hexdigest()}), \
+             patch.dict(coverage.NATIVE_OPERATIONS, {self.version: coverage.sha256(native).hexdigest()}):
+            def check(item, paired=True):
+                coverage.check_operation_scope(self.version, [item], paired=paired)
+            check(row)
+            other = deepcopy(row)
+            first, second, _ = other["operations"]["native"]["rows"]
+            first[2], second[2] = second[2], first[2]
+            for item in [other, dict(row, native_sierra='{"name":"U"}')]:
+                with self.assertRaisesRegex(ValueError, "native operation coverage changed"):
+                    check(item)
+            single = dict(case="fixture", operations={"reference": {"rows": refs}})
+            check(single, paired=False)
+            for item, paired in [(row, False), (single, True), (dict(single, native_sierra="{}"), False),
+                                 (dict(row, native_sierra=None), True)]:
+                with self.assertRaisesRegex(ValueError, "native operation scope"):
+                    check(item, paired)
+
     def test_outcome_evidence_stays_separate_and_byte_bound(self):
         name = "panic_path"
         floor = {name: (5, 46, 2)}

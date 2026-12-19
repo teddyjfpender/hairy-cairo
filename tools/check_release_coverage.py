@@ -63,7 +63,7 @@ def gaps(coverage, catalog, evidence, checker, rules):
         auto.ensure(profile["manifest_sha256"] == auto.MANIFESTS[version][0], "profile identity")
         rows = profile["cases"]
         auto.check_floor(version, cases, rows)
-        auto.check_operation_scope(version, rows)
+        auto.check_operation_scope(version, rows, paired=True)
         for row in rows:
             name = row["case"]
             raw = (base / name / "program.sierra.json").read_bytes()
