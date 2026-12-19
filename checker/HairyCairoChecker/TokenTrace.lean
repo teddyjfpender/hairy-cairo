@@ -129,6 +129,13 @@ private def applyCall (c : Call) (s : State) (a : Action) (trace : Trace) :
     return r
   | _, _ => throw "cell execution disagrees with action"
 
+/-- All physical cells in the two-holder preset, including metadata. -/
+def locations (k : Keys) (t : Nat) : List Nat :=
+  [k.owner,k.pending,k.supply,k.supply+1,k.name,k.nameData,k.symbol,k.symbolData] ++
+    [Slot.balance 11,.balance 22,.allowance 11 33].flatMap fun x =>
+      let p := layout.base t x
+      [p,p+1]
+
 /-- The preset model on the registered storage footprint. Reject unsupported inputs. -/
 def call (k : Keys) (s : State) (c : Call) : Except String State := do
   let t := c.t
@@ -140,10 +147,14 @@ def call (k : Keys) (s : State) (c : Call) : Except String State := do
   let who := [[0,k.owner,old],[3]]
   match c.name, c.args with
   | "constructor", [0,name,5,0,symbol,3,lo,hi,11,11] =>
-    check (name == short "Token" && symbol == short "TKN" && old == 0) "constructor inputs"
+    check (name == short "Token" && symbol == short "TKN") "constructor inputs"
+    check ((locations k t).all (fun p => s.mem t p == 0)) "dirty constructor"
     let n ← fromLimbs lo hi
     expected c true [] (issuedTrace k t n.val)
-    let r := put (put (put s t k.owner 11) t k.supply lo) t (k.supply+1) hi
+    let owned := put (put s t k.pending 0) t k.owner 11
+    let named := put (put owned t k.name 5) t k.nameData name
+    let metadata := put (put named t k.symbol 3) t k.symbolData symbol
+    let r := put (put metadata t k.supply lo) t (k.supply+1) hi
     return write layout r t (.balance 11) n.val
   | "transfer", [b,lo,hi] =>
     let n ← fromLimbs lo hi
@@ -162,12 +173,19 @@ def call (k : Keys) (s : State) (c : Call) : Except String State := do
     let n := s.mem t k.supply + s.mem t (k.supply+1)*2^128
     expected c true (limbs n) (pair 0 k.supply n)
   | "balance_of", [x] | "balanceOf", [x] =>
+    check (layout.listed t (.balance x)) "unresolved balance"
     expected c true (limbs (bal x)) (pair 0 (layout.base t (.balance x)) (bal x))
   | "allowance", [11,33] => expected c true (limbs grant) (pair 0 approval grant)
   | "owner", [] => expected c true [old] [[0,k.owner,old]]
   | "decimals", [] => expected c true [18] []
-  | "name", [] => expected c true [0,short "Token",5] [[0,k.name,5],[0,k.nameData,short "Token"]]
-  | "symbol", [] => expected c true [0,short "TKN",3] [[0,k.symbol,3],[0,k.symbolData,short "TKN"]]
+  | "name", [] =>
+    check (s.mem t k.name == 5 && s.mem t k.nameData == short "Token") "unsupported name"
+    expected c true [0,short "Token",5] [[0,k.name,5],[0,k.nameData,short "Token"]]
+  | "symbol", [] =>
+    check (s.mem t k.symbol == 3 && s.mem t k.symbolData == short "TKN") "unsupported symbol"
+    expected c true [0,short "TKN",3] [[0,k.symbol,3],[0,k.symbolData,short "TKN"]]
+  | "transferOwnership", [0] | "transfer_ownership", [0] =>
+    expected c false [short "New owner is the zero address"] []
   | "upgrade", [_] | "transferOwnership", [_] | "transfer_ownership", [_]
   | "renounceOwnership", [] | "renounce_ownership", [] =>
     if old != a then expected c false [short "Caller is not the owner"] who
@@ -175,8 +193,132 @@ def call (k : Keys) (s : State) (c : Call) : Except String State := do
       check (c.name != "upgrade") "replacement outside scope"
       let next := c.args.headD 0
       expected c true [] (who ++ ownership k old next)
-      return put s t k.owner next
+      return put (put s t k.pending 0) t k.owner next
   | _, _ => throw s!"unsupported entry {c.name}"
   return s
+
+
+/-- Independent syscall state. Retain all raw events with their emitter,
+including ownership changes and the mint in the constructor. -/
+structure Journal where
+  /-- Stored cells indexed by contract and key. -/
+  mem : Nat → Nat → Nat
+  /-- Committed events in emission order. -/
+  events : List (Nat × List Nat)
+
+/-- Execute a single request without consulting the selector or token model. -/
+def Journal.issue (k : Keys) (t : Nat) (j : Journal) : List Nat → Option Journal
+  | [0,p,v] => if p ∈ locations k t ∧ j.mem t p = v then some j else none
+  | [1,p,v] => if p ∈ locations k t then
+      some {j with mem := fun u q => if u = t ∧ q = p then v else j.mem u q}
+    else none
+  | 2 :: topic :: a :: b :: data =>
+    some {j with events := j.events ++ [(t,topic :: a :: b :: data)]}
+  | [3] => some j
+  | _ => none
+
+/-- Intermediate reads see prior writes, even in calls that eventually panic. -/
+def Journal.run (k : Keys) (t : Nat) (j : Journal) : List (List Nat) → Option Journal
+  | [] => some j
+  | op :: rest => (j.issue k t op).bind fun next => next.run k t rest
+
+/-- Revert both storage and the complete event stream on panic. -/
+def Journal.commit (k : Keys) (j : Journal) (c : Call) : Option Journal :=
+  (j.run k c.t c.effects).map fun next => if c.ok then next else j
+
+theorem Journal.rollback {k : Keys} {j j' : Journal} {c : Call}
+    (h : j.commit k c = some j') (failed : c.ok = false) : j' = j := by
+  unfold commit at h
+  cases j.run k c.t c.effects <;> simp_all
+
+theorem Journal.read {k : Keys} {j j' : Journal} {t p v : Nat}
+    (h : j.issue k t [0,p,v] = some j') :
+    p ∈ locations k t ∧ j.mem t p = v ∧ j' = j := by
+  simp only [issue] at h
+  split at h
+  · rename_i ok
+    exact ⟨ok.1, ok.2, (Option.some.inj h).symm⟩
+  · contradiction
+
+private theorem issue_frame {k : Keys} {j j' : Journal} {t u p : Nat} {op : List Nat}
+    (h : j.issue k t op = some j') (far : u ≠ t ∨ p ∉ locations k t) :
+    j'.mem u p = j.mem u p := by
+  unfold Journal.issue at h
+  split at h <;> (repeat' split at h) <;> try contradiction
+  all_goals
+    cases h
+  all_goals try rfl
+  dsimp
+  split
+  · obtain ⟨rfl,rfl⟩ := ‹_ ∧ _›
+    simp_all
+  · rfl
+
+theorem Journal.frame {k : Keys} {j j' : Journal} {t u p : Nat} {ops : List (List Nat)}
+    (h : j.run k t ops = some j') (far : u ≠ t ∨ p ∉ locations k t) :
+    j'.mem u p = j.mem u p := by
+  induction ops generalizing j with
+  | nil => simp [run] at h; subst j'; rfl
+  | cons op ops ih =>
+    simp only [run,Option.bind_eq_some_iff] at h
+    obtain ⟨w,one,rest⟩ := h
+    exact (ih rest).trans (issue_frame one far)
+
+/-- Compare every physical slot in both test instances at this boundary. -/
+def Journal.agrees (k : Keys) (j : Journal) (s : State) : Bool :=
+  [12345,12346].all fun t => (locations k t).all fun p => j.mem t p == s.mem t p
+
+theorem Journal.cell {k : Keys} {j : Journal} {s : State} {t p : Nat}
+    (h : j.agrees k s) (asset : t ∈ [12345,12346]) (key : p ∈ locations k t) :
+    j.mem t p = s.mem t p :=
+  eq_of_beq (List.all_eq_true.mp (List.all_eq_true.mp h t asset) p key)
+
+/-- Ordered committed writes to one physical key, independent of the
+interpreter's memory representation. -/
+def lastWrite (t u p : Nat) (v : Nat) : List Nat → Nat
+  | [1,q,w] => if u = t ∧ p = q then w else v
+  | _ => v
+
+/-- Event extraction retains the original emitting contract. -/
+def emitted (t : Nat) : List Nat → List (Nat × List Nat)
+  | 2 :: topic :: a :: b :: data => [(t,topic :: a :: b :: data)]
+  | _ => []
+
+private theorem issue_values {k : Keys} {j r : Journal} {t : Nat} {op : List Nat}
+    (h : j.issue k t op = some r) (u p : Nat) :
+    r.mem u p = lastWrite t u p (j.mem u p) op ∧
+    r.events = j.events ++ emitted t op := by
+  unfold Journal.issue at h
+  split at h <;> (repeat' split at h) <;> try contradiction
+  all_goals cases h <;> simp [lastWrite,emitted]
+
+theorem Journal.values {k : Keys} {j r : Journal} {t : Nat} {ops : List (List Nat)}
+    (h : j.run k t ops = some r) (u p : Nat) :
+    r.mem u p = ops.foldl (lastWrite t u p) (j.mem u p) ∧
+    r.events = j.events ++ ops.flatMap (emitted t) := by
+  induction ops generalizing j with
+  | nil => simp [run] at h; subst r; simp
+  | cons op ops ih =>
+    simp only [run,Option.bind_eq_some_iff] at h
+    obtain ⟨w,one,rest⟩ := h
+    obtain ⟨cell,log⟩ := issue_values one u p
+    simpa only [cell, log, List.foldl_cons, List.flatMap_cons, List.append_assoc] using ih rest
+
+/-- The host must have executed the whole tentative prefix before
+answering any read, including reads in transactions that panic. -/
+theorem Journal.readAt {k : Keys} {j r : Journal} {t p v : Nat}
+    {xs ys : List (List Nat)}
+    (h : j.run k t (xs ++ [0,p,v] :: ys) = some r) :
+    v = xs.foldl (lastWrite t t p) (j.mem t p) := by
+  induction xs generalizing j with
+  | nil =>
+    simp only [List.nil_append, run, Option.bind_eq_some_iff] at h
+    obtain ⟨_,one,_⟩ := h
+    exact (Journal.read one).2.1.symm
+  | cons op xs ih =>
+    simp only [List.cons_append, run, Option.bind_eq_some_iff] at h
+    obtain ⟨_,one,rest⟩ := h
+    rw [List.foldl_cons, ← (issue_values one t p).1]
+    exact ih rest
 
 end HairyCairoChecker.TokenTrace

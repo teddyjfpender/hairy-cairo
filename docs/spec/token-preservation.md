@@ -217,3 +217,28 @@ eight source checks with the snapshot.
 This result excludes malformed calldata, other selectors, general Cairo
 elaboration, physical segment allocation and deployment. The optimized
 CASM is a local product. No on-chain class identity is assumed or proved.
+
+### Ordered host storage and events
+
+`checkedHistory` constructs both the paired CPU proof and
+`Synchronized`. An independent syscall interpreter starts with the
+initial physical memory and an empty event log. It never copies a new
+state from the token model. At each boundary it compares fourteen cells
+per instance, including both metadata fields and the pending owner.
+The two contract addresses are 12345 and 12346. Unresolved balance slots,
+aliasing and out-of-range keys are refused.
+
+* `Synchronized.readAt` splits at any call and read position. The value
+  must equal the last committed value updated by preceding writes within
+  that call, including when the call later panics.
+* `Synchronized.committed` gives the final physical value at every key
+  and the ordered raw event list by folding over successful calls only.
+  `Synchronized.modelCell` connects the registered cells to the token
+  model. `Synchronized.boundaries` gives exact host rollback on failure.
+
+The replay rejects mutations of all 110 reads. Of 78 writes and 23
+events, a failed delegated transfer rolls back two writes and one event.
+The model also checks the initialized name and symbol cells, clears
+pending ownership and checks the zero recipient before caller authority.
+These statements concern accepted histories. They do not construct a
+witness for an arbitrary new call or implement the whole Starknet OS.
