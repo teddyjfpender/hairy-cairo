@@ -16,7 +16,9 @@ CATALOG = ROOT / "libfuncs/index.json"
 REPORT = ROOT / "docs/spec/mathematical-operations-coverage.json"
 VERSION = "cairo-lang-sierra 2.22.0"
 RULES = {"hc-math/uint/v1": ("u", 44), "hc-math/sint/v1": ("i", 34),
-         "hc-math/felt252/v1": ("felt252_", 9), "hc-math/literal/v1": ("", 14)}
+         "hc-math/felt252/v1": ("felt252_", 9), "hc-math/literal/v1": ("", 14),
+         "hc-math/bool/v1": ("bool_", 5)}
+BOOLEANS = {"bool_and_impl", "bool_or_impl", "bool_xor_impl", "bool_not_impl", "bool_to_felt252"}
 LITERALS = {f"{sign}{width}_const" for sign in ("u", "i") for width in (8, 16, 32, 64, 128)} | {
     "class_hash_const", "contract_address_const", "bytes31_const", "felt252_const"}
 
@@ -45,6 +47,8 @@ def report(catalog, lean):
         proofs = names(f"{rules} execution witnesses", group["witnesses"])
         if inventory & rows or not all(row.startswith(prefix) for row in rows):
             raise ValueError(f"overlapping or wrong arithmetic family for {rules}")
+        if rules == "hc-math/bool/v1" and rows != BOOLEANS:
+            raise ValueError("Boolean inventory changed")
         if rules == "hc-math/literal/v1" and rows != LITERALS:
             raise ValueError("scalar literal inventory changed")
         if len(rows) != size or proofs != rows:
@@ -66,7 +70,7 @@ def report(catalog, lean):
         "upstream": VERSION,
         "rules": counts,
         "unit": "distinct generic Sierra IDs",
-        "scope": "standalone integer and field operation proofs, no whole-program verdict",
+        "scope": "standalone integer, field and Boolean operation proofs, no whole-program verdict",
         "totals": {
             "pinned": len(ids),
             "local_families": len(families),
@@ -94,11 +98,20 @@ def negative_controls(catalog, lean, snapshot):
     for kind in ("unclassified", "renamed", "false_witness", "overstated", "duplicate", "lost_witness",
                  "signed_lost", "signed_duplicate", "signed_renamed", "swapped", "stale", "dropped_family",
                  "field_lost", "field_alias", "field_version", "zero_alias", "immediate_lost",
-                 "immediate_alias", "immediate_duplicate", "literal_missing", "literal_alias"):
+                 "immediate_alias", "immediate_duplicate", "literal_missing", "literal_alias",
+                 "boolean_missing", "boolean_alias", "boolean_stale"):
         altered = deepcopy(lean)
         index = deepcopy(catalog)
-        unsigned, signed, field, literal = altered["groups"]
-        if kind == "literal_missing":
+        unsigned, signed, field, literal, boolean = altered["groups"]
+        if kind == "boolean_missing":
+            boolean["witnesses"].remove("bool_xor_impl")
+        elif kind == "boolean_alias":
+            for key in ("inventory", "witnesses"):
+                rows = boolean[key]
+                rows[rows.index("bool_to_felt252")] = "bool_to_u8"
+        elif kind == "boolean_stale":
+            boolean["rules"] = "hc-math/bool/v0"
+        elif kind == "literal_missing":
             literal["witnesses"].remove("u64_const")
         elif kind == "literal_alias":
             for key in ("inventory", "witnesses"):

@@ -1,22 +1,23 @@
-# Independent integer and field arithmetic
+# Independent integer, field and Boolean operations
 
 The rules `hc-math/uint/v1`, [`hc-math/sint/v1`](#signed-integers),
-[`hc-math/felt252/v1`](#field-arithmetic) and `hc-math/literal/v1` cover **101 of the 288 generic Sierra IDs** in the pinned
+[`hc-math/felt252/v1`](#field-arithmetic), `hc-math/literal/v1` and
+[`hc-math/bool/v1`](#boolean-operations) cover **106 of the 288 generic Sierra IDs** in the pinned
 [Cairo 2.22.0 catalog](../../libfuncs/index.json). The 44 unsigned, 34 signed,
-nine field and 14 scalar literal IDs each have an exact Sierra result, conditional CASM soundness
+nine field, 14 scalar literal and five Boolean IDs each have an exact Sierra result, conditional CASM soundness
 and a constructive execution proof for the standalone CASM fragment. The
 [coverage report](mathematical-operations-coverage.json) lists each ID
 once across four disjoint groups.
 
 | Evidence in this version | IDs |
 | --- | ---: |
-| Exact result, conditional CASM soundness and a standalone VM witness | 101 |
+| Exact result, conditional CASM soundness and a standalone VM witness | 106 |
 | Exact result and conditional CASM soundness, VM existence open | 0 |
-| Local families without this mathematical bridge | 184 |
+| Local families without this mathematical bridge | 179 |
 | Whole-program calls outside this operation model | 3 |
 
 An ID counts once even when several widths use one implementation. The
-187 IDs outside these rules can have other proofs, including existing
+182 IDs outside these rules can have other proofs, including existing
 CASM refinement theorems. The catalog determines the denominator only.
 The version and counts above apply to the pinned 2.22.0 catalog. A corpus
 case from a different release does not establish coverage of that release.
@@ -137,6 +138,30 @@ they check divisibility by the field modulus. The mathematical checker
 requires a nonzero residue on both profiles, so it rejects constants
 `0`, `p`, `−p` and every other multiple of `p`. This comparison concerns
 Sierra specialization only.
+
+## Boolean operations
+
+The [truth table](../../spec/HairyCairoSpec/Math/Boolean.lean) has no imports.
+It defines conjunction, disjunction, exclusive OR, negation and conversion to
+a field element on the tags 0 and 1. The [declaration check](../../checker/HairyCairoChecker/Math/Boolean.lean)
+requires the nominal `core::bool` enumeration with two unit variants and
+an exact signature. Field conversion also requires the field declaration.
+A passthrough that copies a non-Boolean value fails the input check.
+
+[The bridge](../../spec/HairyCairoSpec/Refine/MathBoolean.lean) proves both
+directions of the Sierra relation on the typed domain. `check_sound` connects
+an accepted result to both evaluators and a concrete execution. `check_total`
+covers every legal argument tuple. In the standalone layout OR takes two
+instructions, XOR and NOT take one each, and AND and conversion return
+deferred expressions. The proof checks the values read from those expressions.
+As for arithmetic, the universal CASM result requires the machine premises.
+
+The [executable controls](../../tools/check_boolean_math.lean) use
+`boolean_ops` and the NOT declaration in `i128_math`. They exercise all
+16 rows, invalid tags, altered nominal identities and wrong output branches.
+The inventory additionally needs a valid declaration with an executable
+witness for each of the five operators. Sixteen proof mutations change the
+truth table, VM frames, typed signatures and registry selections.
 
 ## What the checker establishes
 
@@ -274,6 +299,7 @@ Run the following commands from the repository root.
 ```sh
 make lean
 (cd checker && lake env lean -DwarningAsError=true --run ../tools/check_signed_math.lean)
+(cd checker && lake env lean -DwarningAsError=true --run ../tools/check_boolean_math.lean)
 (cd checker && lake env lean -DwarningAsError=true --run ../tools/check_signed.lean ../conformance/corpus)
 (cd checker && lake env lean -DwarningAsError=true --run ../tools/check_math.lean)
 python3 -I tools/check_math_coverage.py
@@ -321,7 +347,7 @@ require review together.
 [The mutation controls](../../tools/check_math_mutations.py) use Lean's
 dependency parser to require only the default prelude in the math layer.
 An injected Sierra import must fail that comparison. The controls compile
-the unmodified files and submit 73 changes to Lean over standard
+the unmodified files and submit 89 changes to Lean over standard
 input and require a failed proof at each named obligation. These include
 a relaxed carry threshold, division by zero, a nonunique residue, reversed
 equality branches, a widened range-check bound, an incorrect VM witness,

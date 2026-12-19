@@ -1,3 +1,4 @@
+import HairyCairoChecker.Math.Boolean
 import HairyCairoChecker.Math.Literal
 import HairyCairoChecker.SierraCasm.AutomaticRegistry
 
@@ -541,6 +542,61 @@ private def scalarCases (p : V1.Sierra) : IO Unit := do
         (Literal.predict p ctx ⟨k.name,[]⟩ []).isNone &&
         (Literal.predict p ctx ⟨k.name,[arg,arg]⟩ []).isNone)
 
+namespace BooleanRows
+
+open HairyCairoSpec.Math.Boolean (Op)
+open HairyCairoSpec.Refine.MathBoolean
+
+private def booleanVersion := HairyCairoSpec.Math.Boolean.version
+
+private def user (id : List Nat) : Lean.Json :=
+  Lean.Json.mkObj [("UserType", Lean.Json.mkObj [("id", Lean.toJson id)])]
+
+-- Sparse identifiers and absent debug names. The actual type-size calculator
+-- and typed rule resolver must succeed before the row can count as exercised.
+private def fixture : V1.Sierra :=
+  let unit : V1.Decl := ⟨"Struct", [user
+    [1380714691,777545161,640624565,3564344830,2506258596,2515665124,462026948,49159723]]⟩
+  let payload := Lean.Json.mkObj [("Type", Lean.Json.mkObj [("id", Lean.toJson 7)])]
+  let tag : V1.Decl := ⟨"Enum", [user
+    [813480306,3301943960,3129481326,2959812592,2420049613,1538456759,1268401617,52989273],
+    payload, payload]⟩
+  let types := [(7, unit), (19, tag), (42, V1.Decl.mk "felt252" [])]
+  { types, funcs := [], stmts := #[],
+    libfuncs := Boolean.inventory.zipIdx.map fun (k, i) => (i, Boolean.decl k)
+    sizes := typeSizes (types.map fun (id, d) => ⟨id, d.generic, d.args.map V1.typeArgOf⟩) }
+
+private theorem ready (k : Op) :
+    Boolean.nominal fixture k = some 19 ∧ Boolean.signature fixture k 19 = true := by
+  cases k <;> decide +kernel
+
+private def Proved (k : Op) : Prop :=
+  (∃ p n, Boolean.nominal p k = some n ∧ Boolean.signature p k n = true) ∧
+  (∀ p : V1.Sierra, ∀ ctx, p.implFor (Boolean.decl k) ctx = some (Boolean.impl k)) ∧
+  (∀ x y R fresh, let a := answer k x y
+    Exact ((Boolean.impl k).sem R) (inputs k x y) a ∧
+    Executable.run R fresh (Boolean.impl k) (inputs k x y) = some (a.branch, a.outputs)) ∧
+  ∀ (p : V1.Sierra) (ctx : V1.ImplCtx) (n : Nat), Boolean.nominal p k = some n →
+    Boolean.signature p k n = true → ∀ x y,
+      Boolean.check booleanVersion p (Boolean.decl k) ctx (inputs k x y) (answer k x y) ∧
+      Boolean.Realized k (inputs k x y) (answer k x y)
+
+private def evidence : List {k // Proved k} :=
+  Boolean.inventory.map fun k => ⟨k, ⟨fixture, 19, ready k⟩, fun p ctx => Boolean.selected p ctx k,
+    Boolean.evaluator k, fun _ ctx _ => Boolean.complete ctx⟩
+
+private def names := evidence.map fun row => Boolean.name row.val
+
+#guard booleanVersion == "hc-math/bool/v1"
+#guard names == ["bool_and_impl", "bool_or_impl", "bool_xor_impl", "bool_not_impl", "bool_to_felt252"]
+
+private def group := Lean.Json.mkObj [
+  ("rules", Lean.toJson booleanVersion),
+  ("inventory", Lean.toJson (Boolean.inventory.map Boolean.name)),
+  ("witnesses", Lean.toJson names)]
+
+end BooleanRows
+
 private def exportInventory : IO Unit := do
   let data ← IO.ofExcept (Lean.Json.parse (← IO.FS.readFile "../libfuncs/index.json"))
   let ids ← IO.ofExcept (data.getObjValAs? (List String) "ids")
@@ -554,7 +610,7 @@ private def exportInventory : IO Unit := do
     ("inventory", Lean.toJson (Literal.inventory.map Literal.Kind.name)),
     ("witnesses", Lean.toJson (scalars.map fun k => k.val.name))]
   IO.println (Lean.Json.mkObj [
-    ("groups", Lean.toJson [group version, group signedVersion, group fieldVersion, constants]),
+    ("groups", Lean.toJson [group version, group signedVersion, group fieldVersion, constants, BooleanRows.group]),
     ("families", Lean.toJson (V1.families.map Prod.fst)),
     ("calls", Lean.toJson calls)]).compress
 

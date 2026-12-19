@@ -5,20 +5,26 @@
     "hc-math/uint/v1": 44,
     "hc-math/sint/v1": 34,
     "hc-math/felt252/v1": 9,
-    "hc-math/literal/v1": 14
+    "hc-math/literal/v1": 14,
+    "hc-math/bool/v1": 5
   },
   "unit": "distinct generic Sierra IDs",
-  "scope": "standalone integer and field operation proofs, no whole-program verdict",
+  "scope": "standalone integer, field and Boolean operation proofs, no whole-program verdict",
   "totals": {
     "pinned": 288,
     "local_families": 285,
     "whole_program_calls": 3,
-    "exact_sierra_and_conditional_casm": 101,
-    "also_constructive_local_execution": 101,
-    "without_this_mathematical_bridge": 187
+    "exact_sierra_and_conditional_casm": 106,
+    "also_constructive_local_execution": 106,
+    "without_this_mathematical_bridge": 182
   },
   "disjoint_groups": {
     "bridge_and_local_witness": [
+      "bool_and_impl",
+      "bool_not_impl",
+      "bool_or_impl",
+      "bool_to_felt252",
+      "bool_xor_impl",
       "bytes31_const",
       "class_hash_const",
       "contract_address_const",
@@ -141,11 +147,6 @@
       "blake2s_compress_guarantees",
       "blake2s_finalize",
       "blake2s_finalize_guarantees",
-      "bool_and_impl",
-      "bool_not_impl",
-      "bool_or_impl",
-      "bool_to_felt252",
-      "bool_xor_impl",
       "bounded_int_add",
       "bounded_int_constrain",
       "bounded_int_div_rem",
