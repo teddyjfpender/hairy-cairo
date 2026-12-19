@@ -99,40 +99,13 @@ def policy (t : Template I) (v : Upstream) (program : V1.Sierra) (code : V1.Casm
   function := Layout.function
   nominal l := t.abi program l.callee l.caller
 
-/-- This recursion returns evidence for all members of the original list.
-An empty success can only establish the empty-list proposition. -/
-private def each {α : Type} (P : α → Prop) (test : (i : α) → Except String (PLift (P i))) :
-    (xs : List α) → Except String (PLift (∀ i ∈ xs, P i))
-  | [] => .ok ⟨by simp⟩
-  | x :: xs => do
-    let h ← test x
-    let tail ← each P test xs
-    return ⟨by
-      intro i hi
-      rcases List.mem_cons.mp hi with rfl | rest
-      · exact h.down
-      · exact tail.down i rest⟩
-
 /-- Bind the replay of one invocation to the same report and the unique entry PC. -/
 private def test (v : Upstream) (l : Layout d p c cert) (accepted : Automatic.check p c cert md = .ok r)
     (i : Option I) :
-    let a := policy d v p c cert
-    Except String (PLift (canonical (d.source v) i ∧ ∃ t, Automatic.Execution p c cert md
-      (l.function i) (a.args i) (a.image c i) (d.steps i) (a.result i) r (a.offset i) t)) := do
-  let a := policy d v p c cert
-  let s := d.source v
-  let ⟨vs, run⟩ ← Automatic.attach
-    (Automatic.checkRun p c cert md (l.function i) (a.image c i) (d.steps i) (a.args i))
-  if ok : canonical s i then
-    if eq : vs = a.result i then
-      return ⟨ok, by
-        obtain ⟨q, e, t, exec⟩ := Automatic.checkRun_sound run
-        have same := Except.ok.inj (exec.accepted.symm.trans accepted)
-        have entry : e = a.offset i := l.entry i exec.entry
-        rw [eq, same, entry] at exec
-        exact ⟨t, exec⟩⟩
-    else throw "source value"
-  else throw "noncanonical source cell"
+    Except String (PLift (canonical (d.source v) i ∧ (policy d v p c cert).Ran p c cert md r l i)) := do
+  let ⟨ok⟩ ← verify (canonical (d.source v) i) "noncanonical source cell"
+  let ⟨ran⟩ ← (policy d v p c cert).replay l i accepted (l.entry i)
+  return ⟨ok, ran⟩
 
 /-- The result includes the selected profile, the full input domain, and proof of all executions. -/
 structure Bound (t : Template I) (v : Upstream) (raw : ByteArray) (program : V1.Sierra)
@@ -155,9 +128,6 @@ theorem Bound.distinct (b : Bound d version bytes p c cert md) (x y : I)
   apply (d.source version).distinct
   exact (b.exactCells (some x)).1.symm.trans
     ((congrArg (List.map Fin.val) eq).trans (b.exactCells (some y)).1)
-
-private def verify (P : Prop) [Decidable P] (msg : String) : Except String (PLift P) :=
-  if h : P then .ok ⟨h⟩ else .error msg
 
 private def validate (t : Template I) (v : Upstream) (raw : ByteArray) (program : V1.Sierra)
     (code : V1.Casm) (receipt : Cert) (metadata : Meta) (release : Release v program code) :

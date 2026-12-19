@@ -90,6 +90,45 @@ structure Policy (I L : Type) where
 variable {I L : Type} {d : Policy I L} {layout : L}
   {bytes : ByteArray} {p : V1.Sierra} {c : V1.Casm} {cert : Cert} {md : Meta} {r : Report}
 
+/-- This recursion returns evidence for all members of the original list.
+An empty success can only establish the empty-list proposition. -/
+def each {α : Type} (P : α → Prop) (test : (i : α) → Except String (PLift (P i))) :
+    (xs : List α) → Except String (PLift (∀ i ∈ xs, P i))
+  | [] => .ok ⟨by simp⟩
+  | x :: xs => do
+    let h ← test x
+    let tail ← each P test xs
+    return ⟨by
+      intro i hi
+      rcases List.mem_cons.mp hi with rfl | rest
+      · exact h.down
+      · exact tail.down i rest⟩
+
+/-- Fail with a specific reason unless the required proposition holds. -/
+def verify (P : Prop) [Decidable P] (msg : String) : Except String (PLift P) :=
+  if h : P then .ok ⟨h⟩ else .error msg
+
+/-- One complete execution with the selected input, designated start and expected return. -/
+def Policy.Ran (policy : Policy I L) (program : V1.Sierra) (code : V1.Casm) (receipt : Cert)
+    (metadata : Meta) (report : Report) (entries : L) (i : I) : Prop :=
+  ∃ t, Automatic.Execution program code receipt metadata (policy.function entries i)
+    (policy.args i) (policy.image code i) (policy.steps i) (policy.result i) report (policy.offset i) t
+
+/-- Convert an actual replay to evidence for the unique requested entry, result
+and report. Both the finite and mixed symbolic tests use the same check. -/
+def Policy.replay (policy : Policy I L) (entries : L) (i : I)
+    (accepted : Automatic.check p c cert md = .ok r)
+    (unique : ∀ {e}, (policy.function entries i, some e) ∈ p.funcs.zip cert.entries → e = policy.offset i) :
+    Except String (PLift (policy.Ran p c cert md r entries i)) := do
+  let ⟨vs, run⟩ ← Automatic.attach (Automatic.checkRun p c cert md (policy.function entries i)
+    (policy.image c i) (policy.steps i) (policy.args i))
+  let ⟨eq⟩ ← verify (vs = policy.result i) "source value"
+  return ⟨by
+    obtain ⟨q, e, t, exec⟩ := Automatic.checkRun_sound run
+    have same := Except.ok.inj (exec.accepted.symm.trans accepted)
+    rw [eq, same, unique exec.entry] at exec
+    exact ⟨t, exec⟩⟩
+
 /-- Obligations shared by symbolic construction and exhaustive finite replay. -/
 structure Evidence (policy : Policy I L) (raw : ByteArray) (program : V1.Sierra) (code : V1.Casm)
     (receipt : Cert) (metadata : Meta) (report : Report) (entries : L) : Prop where
@@ -98,8 +137,7 @@ structure Evidence (policy : Policy I L) (raw : ByteArray) (program : V1.Sierra)
   /-- The artifact implements the specified ABI. -/
   abi : policy.nominal entries
   /-- Concrete target execution through RET, for all inputs. -/
-  execution : ∀ i, ∃ t, Automatic.Execution program code receipt metadata (policy.function entries i)
-    (policy.args i) (policy.image code i) (policy.steps i) (policy.result i) report (policy.offset i) t
+  execution : ∀ i, policy.Ran program code receipt metadata report entries i
 
 private def env (f : SFunc) (args : List Sierra.Value) :=
   Refine.Env.ofList (f.params.map Prod.fst) args

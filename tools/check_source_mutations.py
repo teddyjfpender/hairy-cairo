@@ -20,6 +20,7 @@ MACHINE = Path("tools/CompiledAdd.lean")
 FIELD = BASE / "Source/FieldMix.lean"
 MIX = Path("tools/CompiledField.lean")
 FINITE = Path("tools/FiniteSource.lean")
+GUARANTEES = Path("tools/GuaranteeSource.lean")
 READER = BASE / "Source/Reader.lean"
 POLICY = BASE / "Source/Policy.lean"
 PRICE = BASE / "Gas/Path.lean"
@@ -29,6 +30,7 @@ INDEPENDENT = {
     ADDITION: ["Felt", "Math.Unsigned", "Source.Contract"],
     FIELD: ["Math.Field"],
     FINITE: [],
+    GUARANTEES: [],
     CORE: ["Source.Contract", "Math.Unsigned"],
     READER: ["Source.Closed"],
     POLICY: ["Source.Reader"],
@@ -61,6 +63,17 @@ open HairyCairoSpec.Source.Addition
 """,
     MACHINE: "",
     MIX: "",
+    GUARANTEES: """
+open GuaranteeSource
+#guard (Call.zero 0).values == [-5]
+#guard (Call.zero 5).values == [1000]
+#guard (Call.zero 10).values == [5]
+#guard (Call.split 0x100000000).rangeCells ==
+  [0, 2^128-2^32, 1, 2^128-2^32+1, 0, 2^128-2^32, 0, 2^128-2^32]
+#guard Call.caller.rangeCells == checks sample ++ checks 0
+#guard ((String.fromUTF8! (text true)).splitOn "#[allow(extern_outside_corelib)]").length == 4
+#guard !(String.fromUTF8! (text false)).contains "#[allow(extern_outside_corelib)]"
+""",
     FINITE: """
 open FiniteSource
 #guard boolean.encode (false, true) == [0, 1]
@@ -95,6 +108,17 @@ open HairyCairoChecker.Source.Translation
 # A guard name identifies the independent executable obligation. Other rows
 # name the theorem that must fail when only this definition changes.
 MUTANTS = [
+    (GUARANTEES, "signed_iff", "(i.val : Int) - 5", "(i.val : Int) - 6"),
+    (GUARANTEES, "caller", "if x = 0 then 1000", "if x = 0 then 999"),
+    (GUARANTEES, "caller", "def sample : Word := 0x0123456789abcdef0011223344556677",
+     "def sample : Word := 0x0123456789abcdef0011223344556676"),
+    (GUARANTEES, "digits_iff", "2^(32*j) % 2^32", "2^(32*j) % 2^33"),
+    (GUARANTEES, "digits_iff", "b * 2^32 + c * 2^64", "c * 2^32 + b * 2^64"),
+    (GUARANTEES, "digits_iff", "a < 2^32 ∧ b", "a ≤ 2^32 ∧ b"),
+    (GUARANTEES, "fits", "2^32) < 2^128) ↔ n", "2^32) ≤ 2^128) ↔ n"),
+    (GUARANTEES, "range-cell", "[n, n + (2^128 - 2^32)]", "[n, n + (2^128 - 2^33)]"),
+    (GUARANTEES, "caller-order", "| .caller => checks sample ++ checks 0", "| .caller => checks 0 ++ checks sample"),
+    (GUARANTEES, "release-attribute", "let allow := if current", "let allow := if !current"),
     (FINITE, "Spec.complete", "none :: s.inputs.map some", "s.inputs.map some"),
     (FINITE, "boolean", "(true, false), (true, true)]", "(true, false), (true, false)]"),
     (FINITE, "bounded", "inputs := List.finRange 42", "inputs := (List.finRange 42).drop 1"),
@@ -160,7 +184,8 @@ MUTANTS = [
     (TRANSLATION, "abi-tag", "if b then 1 else 0", "if b then 0 else 1"),
 ]
 
-PROOFS = {"Spec.complete", "table", "boolean", "bounded",
+PROOFS = {"signed_iff", "caller", "digits_iff", "fits",
+          "Spec.complete", "table", "boolean", "bounded",
           "overflow", "epilogue", "first", "ordinary", "completeFrame", "image_eq", "path", "ret",
           "eval_eq", "caller_inputs", "literal_normal", "quotient_iff", "unit", "meaning_eq", "body", "trace",
           "Comparison.core_correct", "Expr.fold_correct", "Expr.simulation",
