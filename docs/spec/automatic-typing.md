@@ -7,7 +7,7 @@ both receipts `production: false`.
 | CLI check | What acceptance establishes | Boundary |
 | --- | --- | --- |
 | `sierra-casm-typed` | Every declared function has an inhabited input domain. Every admissible input has a unique, well-typed Sierra result in every run context. All matching returning CASM executions produce those cells. | CASM execution still requires the premises in `Automatic.Run`. |
-| `sierra-casm-run` | The typed check plus a concrete execution of a closed function in the VM model, including the final RET. Lean checks the machine premises, termination and stack result. | Existence applies to the checked image, entry and initial frame. The universal result for other machine runs retains the `Automatic.Run` premises. |
+| `sierra-casm-run` | The typed check plus a concrete execution at checked inputs in the VM model, including the final RET. Lean checks the machine premises, termination and stack result. | Existence applies to the checked image, entry and initial frame. The universal result for other machine runs retains the `Automatic.Run` premises. |
 
 The ordinary complete backend theorem allows `Returns ∨ IllTyped`. The typed
 check eliminates the second disjunct. A program that cannot meet the stricter
@@ -54,7 +54,9 @@ supported fragment.
 6. [Machine replay](../../checker/HairyCairoChecker/SierraCasm/AutomaticRun.lean)
    reconstructs every register transition from memory. Each step has a
    `Casm.Step` proof covering decode, operands, assertions, extension and
-   updates. Step uniqueness extends the AP bound to every run prefix.
+   updates. Step uniqueness extends the AP bound and checked range cells to
+   every run prefix. All annotations at the current PC are checked, even
+   when several statements share a PC or the final step lands on a RET.
    `Execution.progress` shows that each prefix on this image either reaches
    the final RET with its exit step enabled or admits a further step and
    is shorter than the verified path. `checkRun_total` exhibits both a
@@ -146,8 +148,11 @@ supply that trace. Replay supplies the premises for one checked image.
   dropping or immediate creation of a tracked range-check pointer is allowed.
 - The range-check pointer domain is a single felt. The physical range-check
   segment and builtin constraints remain separate obligations of the
-  machine model. The current replay checker conservatively refuses any
-  annotation with a range-check base.
+  machine model. Replay now establishes `RcHyp` at every reached site.
+  It checks the entire prefix through the maximum declared consumption
+  over the branches, including the offset from the base. Thus even a
+  success arm using one cell may require three explicit cells in the
+  witness. This is conservative and can refuse a shorter concrete trace.
 - Traversal allows at most 1,024 levels of nesting and 4,096 return leaves
   per function analysis. Each arm, callee and continuation spends from the
   same allowance. Only the unused portion reaches the next subtree.
@@ -174,8 +179,10 @@ hc-check sierra-casm-run program.sierra.json program.casm.json cert.json executi
 
 The typed command also accepts metered verification with both `--meta` and
 `--costs`. Its receipt is `hc-check/sierra-casm-typed/v1`.
-The replay command currently requires one parameter-free function and
-unmetered mode. Its receipt is `hc-check/sierra-casm-run/v1`. Invalid
+Replay uses unmetered mode. A closed witness requires one function with
+no parameters and produces `hc-check/sierra-casm-run/v1`. An open witness
+selects one function by ID and produces `hc-check/sierra-casm-run-open/v1`
+with scope `open-backend`. It cannot be used with `source-check`. Invalid
 typing and execution evidence are reported under `OBL-AUTO-TYPE` and
 `OBL-AUTO-RUN` respectively. Earlier backend and format errors retain their
 own diagnostics.
@@ -185,26 +192,43 @@ The Rust driver requires `--require-complete --require-typed --receipt FILE
 `--costs FILE --gas-meta FILE` for metered input. Preserve the exact
 Sierra, CASM, certificate, costs and metadata for independent replay.
 
-The replay witness is a JSON object with four fields.
+The JSON witness has four common fields. The open version requires four
+additional fields. The verifier rejects unexpected or missing fields.
 
 | Field | Meaning |
 | --- | --- |
-| `format` | `hc-execution/closed/v1` |
+| `format` | `hc-execution/closed/v1` or `hc-execution/open/v1` |
 | `casm_sha256` | SHA-256 digest of the exact CASM file bytes |
 | `steps` | Number of steps before the final RET, at most 4,096 |
 | `memory` | At most 65,536 canonical decimal field-element strings indexed by address, starting at address zero |
+| `sierra_sha256`, open | SHA-256 of the exact Sierra file |
+| `certificate_sha256`, open | SHA-256 of the exact backend certificate |
+| `function_id`, open | Natural number selecting exactly one certified function |
+| `args`, open | Nonempty array of arguments, each an array of canonical decimal field-element strings |
 
 The CASM file contains 1 to 65,533 canonical nonnegative field words,
 with the exact partition into decoded instructions, even in skipped code.
-The zero address contains zero. Both saved pointers equal the image length.
-The actual program starts at address one. The initial PC is one plus the
-certified entry offset. The initial AP and FP are both the bytecode length
-plus three. The two cells after the code contain the final AP as saved FP
-and return PC. The memory image is extended with zeros. The checker requires
-the complete code in memory, uses ordinary Stone instructions and code-only
-PCs, checks the selected return statement in the starting frame and executes
-its RET. Registers and output values are computed by Lean. Neither a runner's
-success label nor its reported values are inputs to this proof.
+Address zero contains zero. Code starts at one. The flattened arguments
+follow the code in parameter order. The following two cells hold the saved
+frame and return pointers. Both equal the final AP. The initial PC is one
+plus the certified entry offset. The initial AP and FP equal the bytecode
+length plus the argument cell count plus three.
+
+In a closed image the final AP equals the image length. An open image
+can also contain a range-check segment starting at or above the final AP.
+AP cannot cross that boundary at any step. For a range-check site the
+base pointer cell and the entire required range must be present in the
+image. Each checked value must be below `2^128`. A missing cell cannot
+pass by reading the zero that extends ordinary memory. Hint choices are
+untrusted. The verifier checks the resulting constraints, including all
+required range cells. It does not execute a supplied hint implementation.
+
+Lean checks typed arguments against the actual frame, derives every
+register transition and verifies the stack and final RET. The receipt
+binds the execution witness bytes together with the three backend inputs.
+Its values are computed by Lean. Successful replay proves existence for
+this input and image. General execution existence for all admissible
+inputs remains open.
 
 ## Regression checks
 
@@ -213,6 +237,29 @@ After building the native compiler and checker, run
 ```sh
 python3 -I tools/check_automatic.py /path/to/hc-hs checker/.lake/build/bin/hc-check rs/target/release/hc
 ```
+
+For open arithmetic, run `make test-assurance` or reproduce just this
+gate from the repository root after `make hs rs lean`.
+
+```sh
+hc_hs="$(cd hs && cabal list-bin --offline hc-hs)"
+python3 -I tools/check_open_add.py "$hc_hs" checker/.lake/build/bin/hc-check rs/target/release/hc \
+  --oracle rs/target/release/hc-oracle --legacy-oracle rs/oracle-219/target/release/hc-oracle-219
+(cd checker && lake env lean -DwarningAsError=true --run ../tools/check_range_prefix.lean)
+```
+
+[Open addition](../../tools/check_open_add.py) compiles all five native
+widths and upstream `u8` under both profiles. The [Lean controls](../../tools/check_open_add.lean)
+compare independent mathematical answers with typed evaluation and stack
+values. Across 12 images, 48 valid runs pass and 36 incomplete or incorrect
+witnesses fail. Both wrong branches still execute every CPU step through
+RET and change the value and carry. Omitting a zero range cell can even
+give the correct answer. All three fail range validation. Another 21
+checks exercise file binding, argument layout, entry selection and scope.
+[Prefix controls](../../tools/check_range_prefix.lean) check 32 layout
+cases and 40 standalone signed narrowing traces. Each of 120 altered
+signed witnesses still passes raw steps and fails with the range
+obligations restored.
 
 The [driver](../../tools/check_automatic.py) compiles native examples, checks
 both enum generations and exercises all Boolean truth-table rows, explicit

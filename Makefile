@@ -176,6 +176,9 @@ test-assurance: test-source test-host test-publication
 	$(PYTHON) tools/check_gas_model.py
 	$(PYTHON) tools/check_dictionary_model.py
 	$(PYTHON) tools/check_control_flow.py
+	cd checker && $(LAKE) env lean -DwarningAsError=true --run ../tools/check_range_prefix.lean
+	$(PYTHON) tools/check_open_add.py "$(HC_HS)" $(HC_CHECK) $(HC) \
+	  --oracle $(HC_ORACLE) --legacy-oracle $(HC_LEGACY)
 	cd checker && $(LAKE) env lean -DwarningAsError=true --run ../tools/check_math.lean
 	cd checker && $(LAKE) env lean -DwarningAsError=true --run ../tools/check_signed_math.lean
 	$(PYTHON) tools/check_math_coverage.py

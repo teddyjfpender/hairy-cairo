@@ -192,25 +192,34 @@ private def receiptJson (sierraDigest : String) (casm cert : ByteArray)
     ("casm_sha256", Json.str (Sha256.hexDigest casm)),
     ("certificate_sha256", Json.str (Sha256.hexDigest cert))] ++ gas)
 
-private def readExecution (j : Json) (digest : String) :
-    Except String (Array HairyCairoSpec.Felt × Nat) := do
-  V1.certFields j "execution" ["format","casm_sha256","steps","memory"]
-  unless (← j.getObjValAs? String "format") == "hc-execution/closed/v1" &&
-      (← j.getObjValAs? String "casm_sha256") == digest do
+private def readWord (s : String) : Except String HairyCairoSpec.Felt := do
+  let some n := s.toNat? | throw "OBL-AUTO-RUN: invalid memory word"
+  if h : n < HairyCairoSpec.PRIME then
+    if toString n == s then return ⟨n, h⟩
+  throw "OBL-AUTO-RUN: noncanonical memory word"
+
+private def readExecution (j : Json) (sh ch th : String) :
+    Except String (Array HairyCairoSpec.Felt × Nat × Option Nat × List HairyCairoSpec.Sierra.Value) := do
+  let format ← j.getObjValAs? String "format"
+  let opened := format == "hc-execution/open/v1"
+  let fields := if opened then ["sierra_sha256","certificate_sha256","function_id","args"] else []
+  V1.certFields j "execution" (["format","casm_sha256","steps","memory"] ++ fields)
+  unless (opened || format == "hc-execution/closed/v1") && (← j.getObjValAs? String "casm_sha256") == ch do
     throw "OBL-AUTO-RUN: wrong witness format or CASM binding"
   let steps ← j.getObjValAs? Nat "steps"
   let raw ← j.getObjValAs? (Array String) "memory"
   unless steps ≤ 4096 && raw.size ≤ 65536 do throw "OBL-AUTO-RUN: replay limit"
-  let image ← raw.mapM fun s => do
-    let some n := s.toNat? | throw "OBL-AUTO-RUN: invalid memory word"
-    if h : n < HairyCairoSpec.PRIME then
-      if toString n == s then return (⟨n, h⟩ : HairyCairoSpec.Felt)
-    throw "OBL-AUTO-RUN: noncanonical memory word"
-  return (image, steps)
+  let image ← raw.mapM readWord
+  unless opened do return (image, steps, none, [])
+  unless (← j.getObjValAs? String "sierra_sha256") == sh &&
+      (← j.getObjValAs? String "certificate_sha256") == th do throw "OBL-AUTO-RUN: input binding"
+  let args ← j.getObjValAs? (List (List String)) "args"
+  if args.isEmpty then throw "OBL-AUTO-RUN: expected open arguments"
+  return (image, steps, some (← j.getObjValAs? Nat "function_id"), ← args.mapM (·.mapM readWord))
 
--- The closed VM adapter uses relocated, nonnegative words. Decode every boundary
+-- The VM adapter uses relocated, nonnegative words. Decode every boundary
 -- even if the selected path skips an instruction. Disassembly is purely descriptive.
-private def closedLayout (j : Json) (c : V1.Casm) : Except String Unit := do
+private def executionLayout (j : Json) (c : V1.Casm) : Except String Unit := do
   unless 0 < c.bytecode.size && c.bytecode.size ≤ 65533 do throw "invalid code length"
   for raw in ← V1.getList j "bytecode", n in c.bytecode do
     unless raw == .str (toString n) && 0 ≤ n && n < HairyCairoSpec.PRIME do throw "noncanonical word"
@@ -239,12 +248,15 @@ private def checkExecution (sierra casm cert execution : String)
     checkVersion sj
     V1.certFields cj "CASM" ["bytecode","instructions"] ["producer"]
     let c ← V1.Casm.parse cj
-    (closedLayout cj c).mapError fun e => s!"OBL-AUTO-CASM: {e}"
+    (executionLayout cj c).mapError fun e => s!"OBL-AUTO-CASM: {e}"
     let t ← V1.Cert.parse tj
-    let (image, steps) ← readExecution wj (Sha256.hexDigest cb)
-    let sentinel := some (HairyCairoSpec.Felt.ofNat' image.size)
-    unless image[0]? == some 0 && image[c.bytecode.size + 1]? == sentinel &&
-        image[c.bytecode.size + 2]? == sentinel do throw "OBL-AUTO-RUN: noncanonical relocated image"
+    let (image, steps, fid, args) ← readExecution wj sh (Sha256.hexDigest cb) (Sha256.hexDigest tb)
+    if input.isSome && fid.isSome then throw "OBL-SRC-SCOPE: expected a closed execution"
+    let offset := c.bytecode.size + args.flatten.length + 1
+    let sentinel := image[offset]?
+    unless image[0]? == some 0 && image[offset+1]? == sentinel &&
+        sentinel.any (fun a => if fid.isSome then offset + 2 ≤ a.val && a.val ≤ image.size
+          else a.val == image.size) do throw "OBL-AUTO-RUN: noncanonical relocated image"
     let (p, extra) ← match lir with
       | none => pure (← V1.Sierra.parse sj, [])
       | some ((lb,lj),(kb,kj)) => do
@@ -255,11 +267,14 @@ private def checkExecution (sierra casm cert execution : String)
         pure (tr.target, [("lir_sha256", Json.str lh), ("lir_certificate_sha256", Json.str (Sha256.hexDigest kb))])
     let (r, fields) ← match input with
       | none => do
-        let [f] := p.funcs | throw "OBL-AUTO-RUN: expected one function"
-        let vs ← V1.Automatic.checkRun p c t {} f image steps
+        let [f] := p.funcs.filter (fun f => fid.all (· == f.id)) | throw "OBL-AUTO-RUN: expected one function"
+        let vs ← V1.Automatic.checkRun p c t {} f image steps args
         let report ← V1.Automatic.check p c t {}
-        pure (report, [("format", Json.str "hc-check/sierra-casm-run/v1"),
-          ("scope", Json.str "closed-backend"), ("values", Lean.toJson (vs.flatten.map (toString ·.val)))])
+        let tag := if fid.isSome then
+            [("format", Json.str "hc-check/sierra-casm-run-open/v1"), ("scope", .str "open-backend"),
+             ("function_id", .num f.id), ("arguments", Lean.toJson (args.map (·.map (toString ·.val))))]
+          else [("format", Json.str "hc-check/sierra-casm-run/v1"), ("scope", .str "closed-backend")]
+        pure (report, tag ++ [("values", Lean.toJson (vs.flatten.map (toString ·.val)))])
       | some (version, bytes) => do
         let e ← Source.Translation.complete (← profile version) bytes p c t image steps
         pure (e.report, [("format", Json.str "hc-check/source-closed/v1"),
@@ -270,7 +285,8 @@ private def checkExecution (sierra casm cert execution : String)
     return Json.mkObj (fields ++ extra ++ [("upstream", .str t.upstream.marker),
       ("execution_sha256", .str (Sha256.hexDigest wb)), ("steps_including_ret", Lean.toJson (steps + 1)),
       ("backend", receiptJson sh cb tb none none r false false), ("production", .bool false),
-      ("universal_scope", .str "Automatic.Run"), ("execution", .str "closed-vm-with-ret")])
+      ("universal_scope", .str "Automatic.Run"),
+      ("execution", .str (if fid.isSome then "open-vm-with-ret" else "closed-vm-with-ret"))])
   match result with
   | .error reason => IO.eprintln s!"rejected: {reason}"; return 1
   | .ok j => IO.println j.compress; return 0
@@ -383,6 +399,12 @@ def checkFile (path : System.FilePath) (meta? : Option System.FilePath) : IO Boo
   | .ok summary => IO.println s!"{path}: {summary}"; pure true
   | .error reason => IO.eprintln s!"{path}: rejected: {reason}"; pure false
 
+private def checkRewrite (old new cert : String) (check : Json → Json → Json → Except String String) :
+    IO UInt32 := do
+  match check (← readJson old) (← readJson new) (← readJson cert) with
+  | .ok summary => IO.println s!"{cert}: {summary}"; return 0
+  | .error reason => IO.eprintln s!"{cert}: rejected: {reason}"; return 1
+
 /-- Entry point. -/
 def main (args : List String) : IO UInt32 := do
   try
@@ -445,66 +467,27 @@ def main (args : List String) : IO UInt32 := do
       match Opt.Product.plan (← readJson s) (← readJson old) with
       | .ok plan => IO.println plan.compress; return 0
       | .error reason => IO.eprintln s!"{s}: declined: {reason}"; return 3
-    | ["casm-product", s, old, new, cert] =>
-      match Opt.Product.check (← readJson s) (← readJson old) (← readJson new) (← readJson cert) with
-      | .ok summary => IO.println s!"{cert}: {summary}"; return 0
-      | .error reason => IO.eprintln s!"{cert}: rejected: {reason}"; return 1
+    | ["casm-product", s, old, new, cert] => checkRewrite old new cert (Opt.Product.check (← readJson s))
     | ["plan-fold", s] =>
       match Opt.Fold.plan (← readJson s) with
       | .ok plan => IO.println plan.json.compress; return 0
       | .error reason => IO.eprintln s!"{s}: declined: {reason}"; return 3
-    | ["casm-fold", s, old, new, cert] =>
-      match Opt.Fold.check (← readJson s) (← readJson old) (← readJson new) (← readJson cert) with
-      | .ok summary => IO.println s!"{cert}: {summary}"; return 0
-      | .error reason => IO.eprintln s!"{cert}: rejected: {reason}"; return 1
-    | ["casm-unroll", s, old, new, cert] =>
-      match Opt.Unroll.check (← readJson s) (← readJson old) (← readJson new) (← readJson cert) with
-      | .ok summary => IO.println s!"{cert}: {summary}"; return 0
-      | .error reason => IO.eprintln s!"{cert}: rejected: {reason}"; return 1
-    | ["casm-power", s, old, new, cert] =>
-      match Opt.Power.check (← readJson s) (← readJson old) (← readJson new) (← readJson cert) with
-      | .ok summary => IO.println s!"{cert}: {summary}"; return 0
-      | .error reason => IO.eprintln s!"{cert}: rejected: {reason}"; return 1
+    | ["casm-fold", s, old, new, cert] => checkRewrite old new cert (Opt.Fold.check (← readJson s))
+    | ["casm-unroll", s, old, new, cert] => checkRewrite old new cert (Opt.Unroll.check (← readJson s))
+    | ["casm-power", s, old, new, cert] => checkRewrite old new cert (Opt.Power.check (← readJson s))
     | ["o1-loop", base, o1] =>
       match Opt.checkO1 (← readJson base) (← readJson o1) with
       | .ok summary => IO.println s!"{o1}: {summary}"; return 0
       | .error reason => IO.eprintln s!"{o1}: rejected: {reason}"; return 1
-    | ["casm-superopt", s, old, new, cert] =>
-      match Opt.Superopt.check (← readJson s) (← readJson old) (← readJson new) (← readJson cert) with
-      | .ok summary => IO.println s!"{cert}: {summary}"; return 0
-      | .error reason => IO.eprintln s!"{cert}: rejected: {reason}"; return 1
-    | ["casm-so", old, new, cert] =>
-      match Opt.checkSo (← readJson old) (← readJson new) (← readJson cert) with
-      | .ok summary => IO.println s!"{cert}: {summary}"; return 0
-      | .error reason => IO.eprintln s!"{cert}: rejected: {reason}"; return 1
-    | ["sierra-tail", old, new, cert] =>
-      match HairyCairoChecker.Opt.SierraTail.check (← readJson old) (← readJson new) (← readJson cert) with
-      | .ok summary => IO.println s!"{cert}: {summary}"; return 0
-      | .error reason => IO.eprintln s!"{cert}: rejected: {reason}"; return 1
-    | ["sierra-share", old, new, cert] =>
-      match HairyCairoChecker.Opt.SierraShare.check (← readJson old) (← readJson new) (← readJson cert) with
-      | .ok summary => IO.println s!"{cert}: {summary}"; return 0
-      | .error reason => IO.eprintln s!"{cert}: rejected: {reason}"; return 1
-    | ["sierra-narrow", old, new, cert] =>
-      match HairyCairoChecker.Opt.SierraNarrow.check (← readJson old) (← readJson new) (← readJson cert) with
-      | .ok summary => IO.println s!"{cert}: {summary}"; return 0
-      | .error reason => IO.eprintln s!"{cert}: rejected: {reason}"; return 1
-    | ["sierra-inline", old, new, cert] =>
-      match HairyCairoChecker.Opt.SierraInline.check (← readJson old) (← readJson new) (← readJson cert) with
-      | .ok summary => IO.println s!"{cert}: {summary}"; return 0
-      | .error reason => IO.eprintln s!"{cert}: rejected: {reason}"; return 1
-    | ["sierra-branches", old, new, cert] =>
-      match HairyCairoChecker.Opt.SierraBranches.check (← readJson old) (← readJson new) (← readJson cert) with
-      | .ok summary => IO.println s!"{cert}: {summary}"; return 0
-      | .error reason => IO.eprintln s!"{cert}: rejected: {reason}"; return 1
-    | ["sierra-hash", old, new, cert] =>
-      match HairyCairoChecker.Opt.SierraHash.check (← readJson old) (← readJson new) (← readJson cert) with
-      | .ok summary => IO.println s!"{cert}: {summary}"; return 0
-      | .error reason => IO.eprintln s!"{cert}: rejected: {reason}"; return 1
-    | ["sierra-traces", old, new, cert] =>
-      match HairyCairoChecker.Opt.SierraTraces.check (← readJson old) (← readJson new) (← readJson cert) with
-      | .ok summary => IO.println s!"{cert}: {summary}"; return 0
-      | .error reason => IO.eprintln s!"{cert}: rejected: {reason}"; return 1
+    | ["casm-superopt", s, old, new, cert] => checkRewrite old new cert (Opt.Superopt.check (← readJson s))
+    | ["casm-so", old, new, cert] => checkRewrite old new cert Opt.checkSo
+    | ["sierra-tail", old, new, cert] => checkRewrite old new cert Opt.SierraTail.check
+    | ["sierra-share", old, new, cert] => checkRewrite old new cert Opt.SierraShare.check
+    | ["sierra-narrow", old, new, cert] => checkRewrite old new cert Opt.SierraNarrow.check
+    | ["sierra-inline", old, new, cert] => checkRewrite old new cert Opt.SierraInline.check
+    | ["sierra-branches", old, new, cert] => checkRewrite old new cert Opt.SierraBranches.check
+    | ["sierra-hash", old, new, cert] => checkRewrite old new cert Opt.SierraHash.check
+    | ["sierra-traces", old, new, cert] => checkRewrite old new cert Opt.SierraTraces.check
     | ["casm-o2", old, new, cert] =>
       match ← checkCasmO2 old new cert with
       | .ok summary => IO.println s!"{cert}: {summary}"; return 0

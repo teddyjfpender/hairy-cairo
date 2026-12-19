@@ -468,17 +468,6 @@ theorem exitToB_exitTo {A : Annot} {i : Nat} {comp : Compiled} {br : BranchImpl}
   unfold exitToB at h; unfold Annot.ExitTo
   split at h <;> simp_all
 
-theorem branchOkB_ok {A : Annot} {i : Nat} {comp : Compiled} {E : Env} {args : List Nat}
-    {br : BranchImpl} {t : Nat} {xs : List Nat} (h : branchOkB A i comp E args br t xs = true) :
-    A.BranchOk i comp E args br t xs := by
-  unfold branchOkB at h
-  simp only [Bool.and_eq_true, decide_eq_true_eq, beq_iff_eq] at h
-  obtain ⟨⟨⟨ht, hex⟩, hlen⟩, henv⟩ := h
-  refine ⟨ht, exitToB_exitTo hex, hlen, ?_⟩
-  split at henv
-  · rename_i E' hE'; exact ⟨E', hE', subB_sub henv⟩
-  · cases henv
-
 theorem branchOkCB_ok {A : Annot} {i : Nat} {comp : Compiled} {E : Env} {args : List Nat}
     {br : BranchImpl} {t : Nat} {xs : List Nat} {d : Option Nat}
     (h : branchOkCB A i comp E args br t xs d = true) :
@@ -490,6 +479,12 @@ theorem branchOkCB_ok {A : Annot} {i : Nat} {comp : Compiled} {E : Env} {args : 
   split at henv
   · rename_i E' hE'; exact ⟨E', hE', subB_sub henv⟩
   · cases henv
+
+-- A direct branch keeps all surviving references at its fixed AP shift.
+theorem branchOkB_ok {A : Annot} {i : Nat} {comp : Compiled} {E : Env} {args : List Nat}
+    {br : BranchImpl} {t : Nat} {xs : List Nat} (h : branchOkB A i comp E args br t xs = true) :
+    A.BranchOk i comp E args br t xs :=
+  branchOkCB_ok (d := some br.apChange) h
 
 theorem stmtOkB_ok {p : Sierra} {c : Casm} {cert : Cert} {md : Meta} {envs : Array (Option Env)} {i : Nat}
     (h : stmtOkB p c cert md envs i = true) :
@@ -601,6 +596,13 @@ theorem entry_pc {p : Sierra} {cert : Cert} (h : entriesOkB p cert true = true) 
   have := h.2 _ hfe
   simpa using this
 
+-- Every function has a corresponding row when the entry table is complete.
+private theorem pairedRow {α β : Type} {xs : List α} {ys : List β} {x : α}
+    (len : xs.length = ys.length) (hx : x ∈ xs) : ∃ y, (x, y) ∈ xs.zip ys := by
+  rw [← List.map_fst_zip (Nat.le_of_eq len)] at hx
+  obtain ⟨⟨_, y⟩, paired, rfl⟩ := List.mem_map.mp hx
+  exact ⟨y, paired⟩
+
 theorem entry_agree_of {p : Sierra} {c : Casm} {cert : Cert} {md : Meta}
     {envs : Array (Option Env)} (hlen : p.funcs.length = cert.params.length)
     (hentries : ∀ x ∈ p.funcs.zip cert.params, entryOkB p c cert md envs x.1 x.2 = true)
@@ -610,15 +612,8 @@ theorem entry_agree_of {p : Sierra} {c : Casm} {cert : Cert} {md : Meta}
     (hparams : RefExpr.eval mem s₀ (paramCells args.flatten.length) = some args.flatten) :
     f.entry < p.stmts.size ∧ ∃ E, envAt envs f.entry = some E ∧
       Agree mem s₀ E (Refine.Env.ofList (f.params.map (·.1)) args) := by
-  obtain ⟨b, hb, rfl⟩ := List.getElem_of_mem hf
-  have hb' : b < cert.params.length := by omega
-  have hmem : (p.funcs[b], cert.params[b]) ∈ p.funcs.zip cert.params := by
-    apply List.mem_of_getElem?
-    rw [List.getElem?_zip_eq_some]
-    exact ⟨List.getElem?_eq_getElem hb, List.getElem?_eq_getElem hb'⟩
-  have he := hentries _ hmem
-  generalize p.funcs[b] = f at he hsizes hparams ⊢
-  generalize cert.params[b] = refs at he
+  obtain ⟨refs, paired⟩ := pairedRow hlen hf
+  have he := hentries _ paired
   simp only [entryOkB, annotOf, Bool.and_eq_true, beq_iff_eq] at he
   obtain ⟨⟨⟨hentry, hcells⟩, hsz⟩, hE⟩ := he
   rw [hsizes] at hsz
@@ -653,31 +648,17 @@ calls: `CheckSound`'s hypothesis on the entry table is satisfiable for every fun
 theorem check_entries {p : Sierra} {c : Casm} {cert : Cert} {md : Meta} {r : Report}
     (h : check p c cert md = .ok r) (hcomplete : cert.complete = true) :
     entriesOkB p cert true = true := by
-  unfold check at h
-  cases hg : checkGlue p c cert md with
-  | error e => rw [hg] at h; cases h
-  | ok r' =>
-    rw [hg] at h
-    by_cases he : entriesOkB p cert false = true
-    · by_cases he' : entriesOkB p cert true = true
-      · exact he'
-      · simp [hcomplete, he, he', bind, Except.bind] at h
-    · simp [he, bind, Except.bind] at h
+  exact (check_kernelC h hcomplete).2
 
 /-- Every row of a required entry table is given. -/
 theorem entries_given {p : Sierra} {cert : Cert} (h : entriesOkB p cert true = true) {f : SFunc}
     (hf : f ∈ p.funcs) : ∃ e, (f, some e) ∈ p.funcs.zip cert.entries := by
   simp only [entriesOkB, Bool.and_eq_true, beq_iff_eq, List.all_eq_true] at h
   obtain ⟨hlen, hall⟩ := h
-  obtain ⟨b, hb, rfl⟩ := List.getElem_of_mem hf
-  have hb' : b < cert.entries.length := by omega
-  have hmem : (p.funcs[b], cert.entries[b]) ∈ p.funcs.zip cert.entries := by
-    apply List.mem_of_getElem?
-    rw [List.getElem?_zip_eq_some]
-    exact ⟨List.getElem?_eq_getElem hb, List.getElem?_eq_getElem hb'⟩
-  cases he : cert.entries[b] with
-  | none => have := hall _ hmem; rw [he] at this; simp at this
-  | some e => exact ⟨e, he ▸ hmem⟩
+  obtain ⟨e, paired⟩ := pairedRow hlen hf
+  cases e with
+  | none => have := hall _ paired; simp at this
+  | some e => exact ⟨e, paired⟩
 
 /-- **What `hc-check` must guarantee (REQ-SND-1), stated for every program.**
 
@@ -891,13 +872,8 @@ theorem check_sound_local : CheckSoundFor meaning := by
       exact this.1) hf hsizes hparams
   obtain ⟨fe, hfe', hoff⟩ : ∃ fe, frmAt (frmsOf p c cert md r.envs) f.entry = some fe ∧
       (fe.apOff = none ∨ fe.apOff = some 0) := by
-    obtain ⟨b, hb, rfl⟩ := List.getElem_of_mem hf
-    have hb' : b < cert.params.length := by omega
-    have hmem : (p.funcs[b], cert.params[b]) ∈ p.funcs.zip cert.params := by
-      apply List.mem_of_getElem?
-      rw [List.getElem?_zip_eq_some]
-      exact ⟨List.getElem?_eq_getElem hb, List.getElem?_eq_getElem hb'⟩
-    have h1 := hentries _ hmem
+    obtain ⟨_, paired⟩ := pairedRow hlen hf
+    have h1 := hentries _ paired
     simp only [entryOkCB, Bool.and_eq_true] at h1
     have h2 := h1.2
     split at h2

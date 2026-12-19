@@ -1,0 +1,233 @@
+#!/usr/bin/env python3
+"""Untrusted finite witnesses for unmetered Cairo overflowing addition.
+
+Both compiler profiles expose the overflow branch in a real tuple result.
+No expected return, branch selection or PC trace is trusted by the checker.
+"""
+
+from __future__ import annotations
+
+import argparse
+from hashlib import sha256
+import json
+import os
+from pathlib import Path
+import subprocess
+import tempfile
+
+PRIME = 2**251 + 17 * 2**192 + 1
+RC = 128
+WIDTHS = (8, 16, 32, 64, 128)
+
+
+def require(ok, message):
+    if not ok:
+        raise ValueError(message)
+
+
+def files(work):
+    return [work / "program.sierra.json", work / "program.casm.json", work / "cert.json"]
+
+
+def witness(work, bits, x, y, *, wrong_arm=False):
+    """Lay out explicit inputs and returns, using only the incoming CASM words."""
+    sierra, casm, cert = [f.read_bytes() for f in files(work)]
+    p = json.loads(sierra)
+    (entry,) = p["funcs"]
+    decl = p["libfunc_declarations"]
+    invoke = p["statements"][entry["entry_point"]]["Invocation"]
+    ids = {d["id"]["id"]: d["long_id"]["generic_id"] for d in decl}
+    require(bits in WIDTHS and ids[invoke["libfunc_id"]["id"]] == f"u{bits}_overflowing_add",
+            "expected an unsigned overflowing_add entry")
+    code = [int(word) for word in json.loads(casm)["bytecode"]]
+    require(all(0 <= word < PRIME for word in code), "noncanonical code")
+    inputs = [RC, x, y]
+    fp = len(code) + len(inputs) + 3
+    stop = fp + 6
+    require(stop < RC, "program and range-check segment overlap")
+    limit = 1 << bits
+    require(0 <= x < limit and 0 <= y < limit, "input outside requested domain")
+    total = x + y
+    carry = int((total >= limit) != wrong_arm)
+    if carry:
+        # The VM writes the adjusted word even when a forged arm wraps in the field.
+        checked = result = (total - limit) % PRIME
+        temps = [0, total, result]
+    elif bits == 128:
+        # The u128 ordinary path leaves one unused cell after the full sum.
+        checked = result = total
+        temps = [1, total, 0]
+    else:
+        result = total
+        checked = total + 2**128 - limit
+        temps = [1, checked, total]
+    require((checked >= 2**128) == wrong_arm, "control did not isolate the range bound")
+    image = [0, *code, *inputs, stop, stop, *temps, RC + 1, result, carry]
+    require(len(image) == stop, "frame layout")
+    image += [0] * (RC - stop) + [checked]
+    return {
+        "format": "hc-execution/open/v1",
+        "sierra_sha256": sha256(sierra).hexdigest(),
+        "casm_sha256": sha256(casm).hexdigest(),
+        "certificate_sha256": sha256(cert).hexdigest(),
+        "function_id": entry["id"]["id"],
+        "args": [[str(v)] for v in inputs],
+        "steps": 7 + carry,  # final RET checked separately
+        "memory": list(map(str, image)),
+    }
+
+
+def emit(work, bits):
+    limit = 1 << bits
+    tests = {
+        "zero": witness(work, bits, 0, 0),
+        "last": witness(work, bits, limit - 1, 0),
+        "carry": witness(work, bits, limit - 1, 1),
+        "largest": witness(work, bits, limit - 1, limit - 1),
+        "wrong-carry": witness(work, bits, limit - 1, 0, wrong_arm=True),
+        "wrong-ordinary": witness(work, bits, limit - 1, 1, wrong_arm=True),
+    }
+    # The absent cell would read as zero under a naive total-memory default.
+    tests["missing-zero"] = dict(tests["carry"], memory=tests["carry"]["memory"][:-1])
+    for name, execution in tests.items():
+        (work / f"{name}.json").write_text(json.dumps(execution, sort_keys=True,
+                                                       separators=(",", ":")) + "\n")
+    return tests
+
+
+def run(*argv, env=None, cwd=None, refuse=None):
+    p = subprocess.run(argv, capture_output=True, text=True, timeout=90, env=env, cwd=cwd)
+    if refuse is None:
+        require(p.returncode == 0, f"{argv} failed with {p.stderr or p.stdout}")
+    else:
+        require(p.returncode == 1 and refuse in p.stderr, f"{argv} wrong refusal {p.stderr}")
+    return p.stdout
+
+
+def build(args, work, bits, profile, oracle):
+    work.mkdir()
+    source = work / "input.cairo"
+    source.write_text("use core::num::traits::OverflowingAdd;\n"
+                      f"fn main(x: u{bits}, y: u{bits}) -> (u{bits}, bool) {{ x.overflowing_add(y) }}\n")
+    s, c, cert = files(work)
+    env = {k: v for k, v in os.environ.items() if k not in {"HC_CORELIB", "HC_SCARB_METADATA"}}
+    if oracle:
+        run(oracle, "compile", source, "--no-gas", "-o", s, env=env)
+        run(oracle, "casm", s, "--no-gas", "-o", c, env=env)
+        run(oracle, "cert", s, "--claims", "registry", "-o", cert, env=env)
+    else:
+        env.update(HC_HS=str(args.hs), HC_CHECK=str(args.checker), HC_ORACLE=str(work / "absent"))
+        run(args.hc, "compile-cairo", source, "--frontend", "native", "--target-cairo", profile,
+            "--no-gas", "-o", s, "--casm", c, "--cert-v1", cert, "--require-complete",
+            "--require-typed", "--receipt", work / "typed.json", "--require-lir",
+            "--lir", work / "lir.json", "--lir-cert", work / "lir-cert.json",
+            "--lir-receipt", work / "lir-receipt.json", env=env)
+    typed = json.loads(run(args.checker, "sierra-casm-typed", s, c, cert, "--no-gas", "--json"))
+    require(typed["upstream"] == "cairo-lang-" + profile and typed["scope"] == "all-functions-typed"
+            and typed["functions"] == 1 and typed["production"] is False and typed["backend"]["kernel"]
+            and typed["backend"]["scope"] == "complete", f"wrong typed receipt for {work}")
+    return typed
+
+
+def check_cli(checker, work, bits, typed, tests):
+    for name, case in tests.items():
+        execution = work / f"{name}.json"
+        cmd = [checker, "sierra-casm-run", *files(work), execution, "--no-gas", "--json"]
+        if name.startswith("wrong-") or name == "missing-zero":
+            run(*cmd, refuse="OBL-AUTO-RUN: invalid machine execution or step count")
+            continue
+        response = json.loads(run(*cmd))
+        rc, x, y = [int(word) for (word,) in case["args"]]
+        carry, value = divmod(x + y, 1 << bits)
+        expected = {
+            "format": "hc-check/sierra-casm-run-open/v1",
+            "scope": "open-backend", "execution": "open-vm-with-ret",
+            "execution_sha256": sha256(execution.read_bytes()).hexdigest(),
+            "arguments": case["args"], "function_id": case["function_id"],
+            "steps_including_ret": case["steps"] + 1, "upstream": typed["upstream"],
+            "backend": typed["backend"], "values": list(map(str, [rc + 1, value, carry])),
+        }
+        require(response["production"] is False and all(response[k] == v for k, v in expected.items()),
+                f"incorrect open replay receipt for {execution}")
+
+
+def binding_controls(checker, work, valid):
+    """Change one claim at a time around an otherwise valid native u8 run."""
+    bad = work / "bad.json"
+    cmd = [checker, "sierra-casm-run", *files(work), bad, "--no-gas", "--json"]
+    count = 0
+
+    def reject(obj, reason):
+        nonlocal count
+        bad.write_text(json.dumps(obj))
+        run(*cmd, refuse=reason)
+        count += 1
+
+    for field in ("sierra_sha256", "casm_sha256", "certificate_sha256"):
+        reason = "CASM binding" if field == "casm_sha256" else "input binding"
+        reject(dict(valid, **{field: "0" * 64}), reason)
+    for key in ("sierra_sha256", "certificate_sha256", "args", "function_id"):
+        reject({k: v for k, v in valid.items() if k != key}, "unexpected or missing execution field")
+    reject(dict(valid, result=["0"]), "unexpected or missing execution field")
+    reject(dict(valid, format="hc-execution/closed/v1"), "unexpected or missing execution field")
+    reject(dict(valid, function_id=valid["function_id"] + 1), "expected one function")
+    reject(dict(valid, steps=valid["steps"] - 1), "invalid machine execution")
+    reject(dict(valid, args=[]), "expected open arguments")
+    reject(dict(valid, args=[["128"], ["255", "1"]]), "arguments outside semantic domain")
+    reject(dict(valid, args=[["128"], ["255"], ["0"]]), "argument mismatch")
+    for word in ("0255", str(PRIME + 255)):
+        reject(dict(valid, args=[["128"], [word], ["1"]]), "noncanonical memory word")
+    image = valid["memory"].copy()
+    base = 1 + len(json.loads(files(work)[1].read_bytes())["bytecode"])
+    image[base+1] = "256"
+    reject(dict(valid, memory=image, args=[["128"], ["256"], ["1"]]), "arguments outside semantic domain")
+    for index in (0, base+3, base+4):
+        image = valid["memory"].copy()
+        image[index] = "1"
+        reject(dict(valid, memory=image), "noncanonical relocated image")
+    # An open run must never gain the closed source verdict via the other command.
+    bad.write_text(json.dumps(valid))
+    run(checker, "source-check", "2.22.0", work / "input.cairo", *files(work), bad, "--no-gas",
+        "--json", refuse="OBL-SRC-SCOPE: expected a closed execution")
+    bad.unlink()
+    return count + 1
+
+
+def prepare(args, root):
+    for profile, oracle in (("2.22.0", args.oracle), ("2.19.6", args.legacy_oracle)):
+        for bits in WIDTHS:
+            work = root / f"native-{profile}-u{bits}"
+            typed = build(args, work, bits, profile, None)
+            yield work, bits, typed, emit(work, bits)
+        if oracle:
+            work = root / f"upstream-{profile}-u8"
+            typed = build(args, work, 8, profile, oracle)
+            yield work, 8, typed, emit(work, 8)
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("hs", type=Path)
+    parser.add_argument("checker", type=Path)
+    parser.add_argument("hc", type=Path)
+    parser.add_argument("--oracle", type=Path)
+    parser.add_argument("--legacy-oracle", type=Path)
+    parser.add_argument("--output", type=Path, help="retain artifacts in a new directory")
+    args = parser.parse_args()
+    with tempfile.TemporaryDirectory(prefix="hc-open-add-") as tmp:
+        root = args.output or Path(tmp) / "cases"
+        root.mkdir(parents=True)
+        rows = list(prepare(args, root))
+        print(run(os.environ.get("LAKE", "lake"), "env", "lean", "-DwarningAsError=true",
+                  "--run", Path(__file__).resolve().with_suffix(".lean"),
+                  *(work.resolve() for work, *_ in rows), cwd="checker").strip())
+        for row in rows:
+            check_cli(args.checker, *row)
+        first, _, _, tests = rows[0]
+        bindings = binding_controls(args.checker, first, tests["carry"])
+        print(f"Open VM addition passed {4 * len(rows)} executions, {3 * len(rows)} range refusals "
+              f"and {bindings} witness binding controls.")
+
+
+if __name__ == "__main__":
+    main()

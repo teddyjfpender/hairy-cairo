@@ -237,17 +237,8 @@ structure Annot.ValidC (A : Annot) : Prop where
   stmts : ∀ i, i < A.n → A.StmtOkC i
 
 theorem Annot.ValidC.mono {A : Annot} (hv : A.ValidC) :
-    ∀ {i j : Nat}, i ≤ j → j ≤ A.n → A.pcOf i ≤ A.pcOf j := by
-  intro i j hij hj
-  induction j with
-  | zero => have : i = 0 := by omega
-            subst this; exact Nat.le_refl _
-  | succ j ih =>
-    by_cases h : i = j + 1
-    · subst h; exact Nat.le_refl _
-    · have := ih (by omega) (by omega)
-      have := hv.layout j (by omega)
-      omega
+    ∀ {i j : Nat}, i ≤ j → j ≤ A.n → A.pcOf i ≤ A.pcOf j :=
+  Annot.Contiguous.mono hv.layout
 
 theorem Annot.ValidC.end_le {A : Annot} (hv : A.ValidC) {i : Nat} (hi : i < A.n) :
     A.pcOf i + A.size i ≤ A.pcOf A.n := by
@@ -255,16 +246,8 @@ theorem Annot.ValidC.end_le {A : Annot} (hv : A.ValidC) {i : Nat} (hi : i < A.n)
 
 theorem Annot.ValidC.ret_outside {A : Annot} (hv : A.ValidC) {i r : Nat} (hi : i < A.n)
     (hr : r < A.n) (hret : A.IsRet r) (hne : r ≠ i) :
-    A.pcOf r < A.pcOf i ∨ A.pcOf i + A.size i ≤ A.pcOf r := by
-  rcases Nat.lt_or_gt_of_ne hne with h | h
-  · left
-    have := hv.layout r hr
-    have := hv.mono (i := r + 1) (j := i) h (by omega)
-    rw [Annot.size_ret hret] at *
-    omega
-  · right
-    rw [← hv.layout i hi]
-    exact hv.mono h (by omega)
+    A.pcOf r < A.pcOf i ∨ A.pcOf i + A.size i ≤ A.pcOf r :=
+  Annot.Contiguous.ret_outside hv.layout hi hr hret hne
 
 /-- `pc` is the word of a `return` statement. -/
 def Annot.RetPc (A : Annot) (base pc : Nat) : Prop :=
@@ -354,32 +337,10 @@ theorem Annot.simC {A : Annot} (hv : A.ValidC) {mem : Memory} {enabled : Bool} {
     case neg => exact Or.inr (.here hst hvals hpre)
     have hend := hv.end_le hi
     rw [hsize] at hend
-    have hexit : ∀ (b : Nat) br, c.branches[b]? = some br → ∃ t' xs, brs[b]? = some (t', xs) ∧
-        A.BranchOkC i c E args br t' xs (apDelta account br) ∧ A.FrmStep i t' (apDelta account br) ∧
-        br.exit.pc u.pc c.size = base + A.pcOf t' := by
-      intro b br hb
-      have hb' : b < brs.length := by
-        rw [← hlen]; exact (List.getElem?_eq_some_iff.mp hb).1
-      have hbrs : brs[b]? = some (brs[b]'hb') := List.getElem?_eq_getElem hb'
-      generalize brs[b]'hb' = p at hbrs
-      obtain ⟨t', xs⟩ := p
-      obtain ⟨hok, hfs⟩ := hbr b br t' xs hb hbrs
-      refine ⟨t', xs, hbrs, hok, hfs, ?_⟩
-      obtain ⟨ht', hexit, -⟩ := hok
-      unfold Annot.ExitTo at hexit
-      unfold Exit.pc
-      cases hbe : br.exit with
-      | fallthrough =>
-        simp only [hbe] at hexit ⊢
-        subst hexit
-        rw [hpc, hv.layout i hi, hsize]; omega
-      | jump j kk =>
-        simp only [hbe] at hexit ⊢
-        rw [hpc]
-        obtain ⟨hj, hjk, -⟩ := hexit
-        have := hv.mono (i := t') (j := A.n) (by omega) (Nat.le_refl _)
-        apply exit_jump_pc (by omega) (by omega)
-        push_cast; omega
+    obtain ⟨hexit, outside⟩ := Annot.Contiguous.exits hv.layout hi codeBound hpc hsize hlen
+      (fun b br t xs hb ht => by
+        obtain ⟨lt, exit, _⟩ := (hbr b br t xs hb ht).1
+        exact ⟨lt, exit⟩)
     obtain ⟨m, w, hmN, hp, hrest, hwout⟩ := hrun.split (fun x => fragmentPc helper u.pc c.size x.pc)
     have hwout' : ¬ fragmentPc helper u.pc c.size w.pc := by
       rcases hwout with h | ⟨rfl, rfl⟩
@@ -404,17 +365,7 @@ theorem Annot.simC {A : Annot} (hv : A.ValidC) {mem : Memory} {enabled : Bool} {
       loaded := by rw [hpc]; exact Loaded.slice hload hslice
       pcBound := by rw [hpc]; omega
       apBound := hap m₀ u hreach
-      exitsOutside := by
-        intro br hmem
-        obtain ⟨b, hb, hbr⟩ := List.getElem_of_mem hmem
-        obtain ⟨t', xs, -, ⟨-, hex, -⟩, -, hpc'⟩ :=
-          hexit b br (by rw [List.getElem?_eq_some_iff]; exact ⟨hb, hbr⟩)
-        rw [hpc']
-        unfold Annot.ExitTo at hex
-        simp only [InRange, hpc]
-        split at hex
-        · subst hex; rw [hv.layout i hi, hsize]; omega
-        · obtain ⟨-, -, h⟩ := hex; omega
+      exitsOutside := outside
       inputs := hevals
       typed := hpre
       rc := hrc m₀ u i c hreach hpc hi hc
@@ -433,7 +384,8 @@ theorem Annot.simC {A : Annot} (hv : A.ValidC) {mem : Memory} {enabled : Bool} {
       himpl.transfer (enabled := enabled) place hpc hload hbase (by omega) hsetting
         (by have := hsetting.apBound; omega) hafter
         (path.mono fun _ h => ⟨⟨h.1.1, h.1.2.1.1⟩, h.2⟩) hwout'
-    obtain ⟨t', xs, hbrs, ⟨ht', hex, hxs, E', hE', hsub⟩, hfs, hpc'⟩ := hexit b br hb
+    obtain ⟨t', xs, hbrs, hpc'⟩ := hexit b br hb
+    obtain ⟨⟨ht', hex, hxs, E', hE', hsub⟩, hfs⟩ := hbr b br t' xs hb hbrs
     obtain ⟨f₁, f', hf₁, hf', hret', hapr', hoffs⟩ := hfs
     rw [hfrm] at hf₁; cases hf₁
     have hwpc' : w.pc = base + A.pcOf t' := hwpc.trans hpc'
@@ -459,14 +411,7 @@ theorem Annot.simC {A : Annot} (hv : A.ValidC) {mem : Memory} {enabled : Bool} {
       · subst hm
         have hwu : w = u := by cases hp; rfl
         subst hwu
-        have hpcti : A.pcOf t' = A.pcOf i := by omega
-        have ht'i : t' = i + 1 := by
-          unfold Annot.ExitTo at hex
-          split at hex
-          · exact hex
-          · obtain ⟨hj, -, h⟩ := hex
-            exfalso
-            omega
+        have ht'i := hex.fallthrough (by omega)
         exact ihk (A.n - t') (by omega) t' w _ F f' t rfl hat' (by simpa using hrest) hfinal htfp
       · exact ihN (N - m) (by omega) _ t' w _ F f' t rfl hat' hrest hfinal htfp
     rw [hret', hapr'] at hconcl

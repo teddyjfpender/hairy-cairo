@@ -193,18 +193,22 @@ def Annot.Body (A : Annot) (base : Nat) (pc : Nat) : Prop :=
 
 /-! ## Layout facts -/
 
-theorem Annot.Valid.mono {A : Annot} (hv : A.Valid) :
+/-- Statement positions shared by direct execution and execution with calls. -/
+abbrev Annot.Contiguous (A : Annot) : Prop :=
+  ∀ i, i < A.n → A.pcOf (i + 1) = A.pcOf i + A.size i
+
+theorem Annot.Contiguous.mono {A : Annot} (layout : A.Contiguous) :
     ∀ {i j : Nat}, i ≤ j → j ≤ A.n → A.pcOf i ≤ A.pcOf j := by
   intro i j hij hj
-  induction j with
-  | zero => have : i = 0 := by omega
-            subst this; exact Nat.le_refl _
-  | succ j ih =>
-    by_cases h : i = j + 1
-    · subst h; exact Nat.le_refl _
-    · have := ih (by omega) (by omega)
-      have := hv.layout j (by omega)
-      omega
+  induction hij with
+  | refl => exact Nat.le_refl _
+  | @step j _ ih =>
+    rw [layout j hj]
+    exact Nat.le_trans (ih (Nat.le_of_succ_le hj)) (Nat.le_add_right _ _)
+
+theorem Annot.Valid.mono {A : Annot} (hv : A.Valid) :
+    ∀ {i j : Nat}, i ≤ j → j ≤ A.n → A.pcOf i ≤ A.pcOf j :=
+  Annot.Contiguous.mono hv.layout
 
 theorem Annot.Valid.end_le {A : Annot} (hv : A.Valid) {i : Nat} (hi : i < A.n) :
     A.pcOf i + A.size i ≤ A.pcOf A.n := by
@@ -214,18 +218,20 @@ theorem Annot.size_ret {A : Annot} {r : Nat} (h : A.IsRet r) : A.size r = 1 := b
   obtain ⟨args, h⟩ := h; simp [Annot.size, h]
 
 /-- A return's word lies outside every other statement. -/
-theorem Annot.Valid.ret_outside {A : Annot} (hv : A.Valid) {i r : Nat} (hi : i < A.n)
+theorem Annot.Contiguous.ret_outside {A : Annot} (layout : A.Contiguous) {i r : Nat} (hi : i < A.n)
     (hr : r < A.n) (hret : A.IsRet r) (hne : r ≠ i) :
     A.pcOf r < A.pcOf i ∨ A.pcOf i + A.size i ≤ A.pcOf r := by
-  rcases Nat.lt_or_gt_of_ne hne with h | h
-  · left
-    have := hv.layout r hr
-    have := hv.mono (i := r + 1) (j := i) h (by omega)
-    rw [Annot.size_ret hret] at *
-    omega
-  · right
-    rw [← hv.layout i hi]
-    exact hv.mono h (by omega)
+  rcases Nat.lt_or_gt_of_ne hne with before | after
+  · have bound := layout.mono (i := r + 1) (j := i) before (Nat.le_of_lt hi)
+    rw [layout r hr, Annot.size_ret hret] at bound
+    exact .inl bound
+  · rw [← layout i hi]
+    exact .inr (layout.mono after (Nat.le_of_lt hr))
+
+theorem Annot.Valid.ret_outside {A : Annot} (hv : A.Valid) {i r : Nat} (hi : i < A.n)
+    (hr : r < A.n) (hret : A.IsRet r) (hne : r ≠ i) :
+    A.pcOf r < A.pcOf i ∨ A.pcOf i + A.size i ≤ A.pcOf r :=
+  Annot.Contiguous.ret_outside hv.layout hi hr hret hne
 
 /-! ## Arithmetic of exits -/
 
@@ -251,6 +257,62 @@ theorem Loaded.slice {mem : Memory} {base a : Nat} {ws vs : List Int} (h : Loade
     rw [this]; simp
   rw [e, ← Nat.add_assoc] at this
   exact this
+
+/-- All certified branches land at their Sierra targets, outside the
+current fragment. This uses the common layout alone, independently of stack frames or VM runs. -/
+theorem Annot.Contiguous.exits {A : Annot} (layout : A.Contiguous)
+    {i base pc : Nat} {c : Compiled} {brs : List (Nat × List Nat)}
+    (hi : i < A.n) (hbase : base + A.pcOf A.n < 2 ^ 64)
+    (hpc : pc = base + A.pcOf i) (hsize : A.size i = c.size)
+    (hlen : c.branches.length = brs.length)
+    (ok : ∀ (b : Nat) br t xs, c.branches[b]? = some br → brs[b]? = some (t, xs) →
+      t < A.n ∧ A.ExitTo i c br t) :
+    (∀ (b : Nat) br, c.branches[b]? = some br → ∃ t xs, brs[b]? = some (t, xs) ∧
+      br.exit.pc pc c.size = base + A.pcOf t) ∧
+    (∀ br ∈ c.branches, ¬ InRange pc c.size (br.exit.pc pc c.size)) := by
+  have target : ∀ (b : Nat) br, c.branches[b]? = some br → ∃ t xs, brs[b]? = some (t, xs) ∧
+      br.exit.pc pc c.size = base + A.pcOf t ∧ ¬ InRange pc c.size (base + A.pcOf t) := by
+    intro b br hb
+    have lt : b < brs.length := hlen ▸ (List.getElem?_eq_some_iff.mp hb).1
+    have ht := List.getElem?_eq_getElem (l := brs) lt
+    generalize brs[b]'lt = pair at ht
+    obtain ⟨t, xs⟩ := pair
+    obtain ⟨bound, exit⟩ := ok b br t xs hb ht
+    refine ⟨t, xs, ht, ?_⟩
+    simp only [hpc, InRange]
+    unfold Annot.ExitTo at exit
+    cases e : br.exit with
+    | fallthrough =>
+      rw [e] at exit
+      subst t
+      rw [layout i hi, hsize]
+      simp [Exit.pc, Nat.add_assoc]
+    | jump j k =>
+      rw [e] at exit
+      obtain ⟨hj, hk, outside⟩ := exit
+      have destination := layout.mono (Nat.le_of_lt bound) (Nat.le_refl _)
+      have source := layout.mono (i := i + 1) hi (Nat.le_refl _)
+      rw [layout i hi, hsize] at source
+      refine ⟨exit_jump_pc (by omega) (by omega) ?_, by omega⟩
+      push_cast
+      omega
+  constructor
+  · intro b br hb
+    obtain ⟨t, xs, ht, eq, _⟩ := target b br hb
+    exact ⟨t, xs, ht, eq⟩
+  · intro br hb
+    obtain ⟨b, lookup⟩ := List.mem_iff_getElem?.mp hb
+    obtain ⟨_, _, _, dest, out⟩ := target b br lookup
+    rwa [dest]
+
+/-- An exit to the same PC must be a fallthrough to the next statement. -/
+theorem Annot.ExitTo.fallthrough {A : Annot} {i t : Nat} {br : BranchImpl} {c : Compiled}
+    (exit : A.ExitTo i c br t) (same : A.pcOf t = A.pcOf i) : t = i + 1 := by
+  unfold Annot.ExitTo at exit
+  split at exit
+  · exact exit
+  · obtain ⟨_, _, _⟩ := exit
+    omega
 
 /-! ## The simulation -/
 
@@ -327,32 +389,10 @@ theorem Annot.sim {A : Annot} (hv : A.Valid) {mem : Memory} {base : Nat} {s₀ t
     case neg => exact Or.inr (.here hst hvals hpre)
     have hend := hv.end_le hi
     rw [hsize] at hend
-    -- Where each branch lands.
-    have hexit : ∀ (b : Nat) br, c.branches[b]? = some br → ∃ t' xs, brs[b]? = some (t', xs) ∧
-        A.BranchOk i c E args br t' xs ∧ br.exit.pc u.pc c.size = base + A.pcOf t' := by
-      intro b br hb
-      have hb' : b < brs.length := by
-        rw [← hlen]; exact (List.getElem?_eq_some_iff.mp hb).1
-      have hbrs : brs[b]? = some (brs[b]'hb') := List.getElem?_eq_getElem hb'
-      generalize brs[b]'hb' = p at hbrs
-      obtain ⟨t', xs⟩ := p
-      have hok := hbr b br t' xs hb hbrs
-      refine ⟨t', xs, hbrs, hok, ?_⟩
-      obtain ⟨ht', hexit, -⟩ := hok
-      unfold Annot.ExitTo at hexit
-      unfold Exit.pc
-      cases hbe : br.exit with
-      | fallthrough =>
-        simp only [hbe] at hexit ⊢
-        subst hexit
-        rw [hpc, hv.layout i hi, hsize]; omega
-      | jump j kk =>
-        simp only [hbe] at hexit ⊢
-        rw [hpc]
-        obtain ⟨hj, hjk, -⟩ := hexit
-        have := hv.mono (i := t') (j := A.n) (by omega) (Nat.le_refl _)
-        apply exit_jump_pc (by omega) (by omega)
-        push_cast; omega
+    obtain ⟨hexit, outside⟩ := Annot.Contiguous.exits hv.layout hi hbase hpc hsize hlen
+      (fun b br t xs hb ht => by
+        obtain ⟨lt, exit, _⟩ := hbr b br t xs hb ht
+        exact ⟨lt, exit⟩)
     -- Split the run at the end of the statement.
     obtain ⟨m, w, hmN, hp, hrest, hwout⟩ := hrun.split (InRange u.pc c.size)
     have hwout' : ¬ InRange u.pc c.size w.pc := by
@@ -370,23 +410,15 @@ theorem Annot.sim {A : Annot} (hv : A.Valid) {mem : Memory} {base : Nat} {s₀ t
       loaded := by rw [hpc]; exact Loaded.slice hload hslice
       pcBound := by rw [hpc]; omega
       apBound := hap m₀ u hreach
-      exitsOutside := by
-        intro br hmem
-        obtain ⟨b, hb, hbr⟩ := List.getElem_of_mem hmem
-        obtain ⟨t', xs, -, ⟨-, hex, -⟩, hpc'⟩ := hexit b br (by rw [List.getElem?_eq_some_iff]; exact ⟨hb, hbr⟩)
-        rw [hpc']
-        unfold Annot.ExitTo at hex
-        simp only [InRange, hpc]
-        split at hex
-        · subst hex; rw [hv.layout i hi, hsize]; omega
-        · obtain ⟨-, -, h⟩ := hex; omega
+      exitsOutside := outside
       inputs := hevals
       typed := hpre
       rc := hrc m₀ u i c hreach hpc hi hc
       total := htotal }
     obtain ⟨b, outs, br, hb, hwpc, hwap, hwfp, -, houts, hrel⟩ :=
       himpl (base + A.words.length) mem u w m vals hsetting (hp.mono fun _ h => h.1) hwout'
-    obtain ⟨t', xs, hbrs, ⟨ht', hex, hxs, E', hE', hsub⟩, hpc'⟩ := hexit b br hb
+    obtain ⟨t', xs, hbrs, hpc'⟩ := hexit b br hb
+    obtain ⟨ht', hex, hxs, E', hE', hsub⟩ := hbr b br t' xs hb hbrs
     have hwpc' : w.pc = base + A.pcOf t' := hwpc.trans hpc'
     have hag' : Agree mem w E' ((V.drop args).setAll xs outs) :=
       (((hag.drop args).shift hwap hwfp).setAll houts).sub hsub
@@ -400,14 +432,7 @@ theorem Annot.sim {A : Annot} (hv : A.Valid) {mem : Memory} {base : Nat} {s₀ t
         -- No step: the statement has no code, so the branch falls through to `i + 1`.
         have hwu : w = u := by cases hp; rfl
         subst hwu
-        have hpcti : A.pcOf t' = A.pcOf i := by omega
-        have ht'i : t' = i + 1 := by
-          unfold Annot.ExitTo at hex
-          split at hex
-          · exact hex
-          · obtain ⟨hj, -, h⟩ := hex
-            exfalso
-            omega
+        have ht'i := hex.fallthrough (by omega)
         exact ihk (A.n - t') (by omega) t' w _ rfl hat' (by simpa using hrest)
       · exact ihN (N - m) (by omega) _ t' w _ rfl hat' hrest
     rcases hconcl with ⟨vs, hret, hstk, hfp'⟩ | hill

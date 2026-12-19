@@ -325,14 +325,14 @@ private def machine {p : V1.Sierra} {c : V1.Casm} {cert : Cert} {md : Meta} {r :
   -- before the RET in the entry frame, after both helper RETs.
   let A := annotOf p c cert md r.envs
   let ⟨bound⟩ ← confirm (1 + c.bytecode.size < 2^64) "code size"
-  let ⟨noRc⟩ ← confirm (Automatic.noRange A) "range checks"
-  let some ⟨stop, path⟩ := Automatic.replay A mem start.fp (body.length-1) start
+  let image := w.memory.map Felt.ofNat'
+  let some ⟨stop, path⟩ := Automatic.replay A image start.fp image.size (body.length-1) start
     | throw "open program replay"
   let ⟨ends⟩ ← confirm (rows[3]? = some start ∧ rows[rows.length-2]? = some stop) "main return"
   have run : Automatic.Run p c cert md r f args mem 1 start stop :=
     ⟨⟨e, he, entryPC⟩, Automatic.loaded loaded, bound, fun _ => rfl, frame.1, params,
-      path.ret, path.frame, false, body.length-1, path.steps, path.bound,
-      fun _ _ _ _ _ _ hi hc => Automatic.noRange_sound (A := A) noRc hi hc _ _⟩
+      path.ret, path.frame, false, body.length-1, path.steps, fun m u run => (path.safe m u run).1,
+      fun m u i comp run => (path.safe m u run).2 i comp⟩
   require ((stackRef vs.flatten.length).eval mem stop == some vs.flatten) "main stack"
   return ⟨start, stop, ends.1, ends.2, steps, run, Automatic.check_evaluated_sound accepted out run⟩
 

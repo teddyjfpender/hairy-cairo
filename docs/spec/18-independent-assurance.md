@@ -63,7 +63,7 @@ record those limits.
 | `sierra-casm` with partial sites | Local checks with dependencies on unchecked sites | All missing sites and the complete kernel check |
 | `sierra-casm-complete` | Conditional refinement for the selected Sierra relations | The machine premises and the possible `IllTyped` outcome |
 | `sierra-casm-typed` | A total, unique, typed Sierra return for all admissible inputs to every function, and matching stacks for admissible returning machine runs | An actual machine execution, input admissibility at use, and any earlier stages |
-| `sierra-casm-run` | The typed result and a constructive execution on a closed image through RET | Source interpretation and the premises for runs on other images |
+| `sierra-casm-run` | The typed result and a constructive execution on a closed or open image through RET | Source interpretation and the premises for runs on other images |
 | `source-check` | Source legality and both directions of preservation for the closed fragment, including a checked execution. Optional LIR is checked against the same Sierra. | Broader Cairo, costs, external effects, compatibility and deployment |
 | `source-eval`, `source-compare` | Independent expected values and an optional policy decision on two observations | No claim about the origin, execution or verification of either artifact |
 
@@ -222,6 +222,7 @@ Lean checks the supplied images again, including final RET.
 | Gate | Measured evidence | Remaining boundary |
 | --- | --- | --- |
 | [Mathematical operations](mathematical-operations.md) | 78 of 288 generic 2.22.0 IDs (44 unsigned and 34 signed) have exact results and constructive standalone VM runs. Both signed and unsigned byte pairs are exhausted, with 4,173 boundary replays. | 210 lack this bridge. Composing the frames in whole programs and independent mathematical review remain open. |
+| [Open VM replay](automatic-typing.md#cli-and-witness-format) | 48 runs from 12 native and upstream images. All 36 wrong-arm or incomplete witnesses pass raw steps but fail range validation. | Unmetered addition fixtures. The universal backend theorem still requires `Automatic.Run` for other images. |
 | [Control flow](control-flow.md) | Two compiler outputs, 32 typed paths, 496 Sierra steps per compiler, 264 upstream instruction PCs and 798 negative checks. External replay verifies 656 register rows and adds 736 negative checks. | One unmetered acyclic program with one suspended Sierra caller. The test caller is outside its Sierra certificate. |
 | [Typed coverage](automatic-typing.md) | Per pinned profile, 100 of 100 metered backend proofs, 9 of 100 typed programs and 25 of 650 functions within accepted programs. | The other 91 are conditional. The gate protects `ap_revocation`, `boolean_ops`, `conversions`, `gas_balance`, `i128_ops`, `int_consts`, `legacy_constants`, `sint_ops` and `sn_addresses` by name. See `build/conform/metered-coverage.json`. |
 | [Dictionaries](dictionary-model.md) | 12 histories, 72 accesses, 24 finalizations, 396 negative controls. The live run compares 234 returned cells from native and upstream 2.22.0. | Explicit addresses in the model and one shared VM. A complete proof of the squash routine and its range-check trace remains open. |

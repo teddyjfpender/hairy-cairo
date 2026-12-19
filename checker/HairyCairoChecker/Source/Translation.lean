@@ -208,7 +208,7 @@ variable {image : Array Felt} {steps : Nat}
 there is exactly one source input and the surrounding heap is unobservable. -/
 theorem Completed.realize (e : Completed v bytes p c t image steps)
     (H : RunContext) (vs : List Sierra.Value) (possible : (sourceSem v).possible e.src H vs) :
-    ∃ ret, Automatic.Execution p c t {} e.f image steps vs e.report 0 ret := by
+    ∃ ret, Automatic.Execution p c t {} e.f [] image steps vs e.report 0 ret := by
   obtain ⟨r, entry, ret, exec⟩ := Automatic.checkRun_sound e.ran
   have report := Except.ok.inj (exec.accepted.symm.trans e.accepted)
   have pc := exec.entry

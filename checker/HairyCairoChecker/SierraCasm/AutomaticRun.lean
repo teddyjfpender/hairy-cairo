@@ -2,7 +2,7 @@ import HairyCairoChecker.SierraCasm.Automatic
 
 /-! # Constructive verification of an actual machine execution
 
-The untrusted witness supplies only a finite memory image and a step count.
+The witness supplies a finite memory image, a step count and any input values.
 The checker computes the registers itself, proving each VM step, the exact
 backend premises and the last RET into the two sentinel pointers.
 -/
@@ -14,9 +14,10 @@ open HairyCairoSpec HairyCairoSpec.Casm HairyCairoSpec.Refine HairyCairoSpec.Sie
 /-- Total write-once memory. The image includes address zero. -/
 def memoryAt (image : Array Felt) : Memory := fun a => some (image[a]?.getD 0)
 
-/-- The program starts at address one. The two cells after it hold the return pointers. -/
-def start (c : Casm) (e : Nat) : Registers :=
-  ⟨1 + e, c.bytecode.size + 3, c.bytecode.size + 3⟩
+/-- Code starts at one, followed by the input cells and two return pointers. -/
+def start (c : Casm) (e : Nat) (args : List Sierra.Value := []) : Registers :=
+  let fp := c.bytecode.size + 3 + args.flatten.length
+  ⟨1 + e, fp, fp⟩
 
 theorem uniqueStep {mem : Memory} {s t u : Registers}
     (h : Step mem s t) (g : Step mem s u) : t = u := by
@@ -93,18 +94,41 @@ def atReturn (A : Annot) (pc : Nat) : Bool :=
 theorem atReturn_iff (A : Annot) (pc : Nat) : atReturn A pc ↔ A.RetPc 1 pc := by
   simp [atReturn, Annot.RetPc, Annot.IsRet, List.any_eq_true, isReturn_iff, and_comm]
 
-/-- Every compiled fragment is independent of the range-check segment. -/
-def noRange (A : Annot) : Bool :=
-  (List.range A.n).all fun i => match A.comp i with
-    | none => true
-    | some comp => comp.rcBase.isNone
+-- Check the entire prefix through the maximum branch consumption. A
+-- missing pointer or range cell cannot use memoryAt's default zero.
+private def cellsOk (image : Array Felt) (rcStart : Nat) (s : Registers) (c : Compiled) : Bool :=
+  match c.rcBase with
+  | none => c.rcUses == 0
+  | some (cell, k) =>
+    let n := k + c.rcUses
+    match cell.addr s, cell.read (memoryAt image) s with
+    | some a, some p =>
+      if 0 < a ∧ a < image.size ∧ 0 < p.val ∧ rcStart ≤ p.val ∧ p.val + n ≤ image.size then
+        (List.range n).all fun j => (memoryAt image (p.val + j)).any (·.val < 2^128)
+      else false
+    | _, _ => false
 
-theorem noRange_sound {A : Annot} (ok : noRange A) {i : Nat} {comp : Compiled}
-    (hi : i < A.n) (hc : A.comp i = some comp) (mem : Memory) (s : Registers) :
-    RcHyp mem s comp := by
-  have hr := List.all_eq_true.mp ok i (List.mem_range.mpr hi)
-  intro cell k h
-  simp [hc, h] at hr
+-- A PC can label several statements, including zero-width fragments.
+private def rangesOk (A : Annot) (image : Array Felt) (rcStart : Nat) (s : Registers) : Bool :=
+  s.ap ≤ rcStart && rcStart ≤ image.size && (List.range A.n).all fun i =>
+    if s.pc = 1 + A.pcOf i then (A.comp i).all (cellsOk image rcStart s) else true
+
+private theorem rangesOk_sound {A : Annot} {image : Array Felt} {rcStart : Nat} {s : Registers}
+    (ok : rangesOk A image rcStart s) (i : Nat) (c : Compiled)
+    (pc : s.pc = 1 + A.pcOf i) (hi : i < A.n) (hc : A.comp i = some c) :
+    RcHyp (memoryAt image) s c := by
+  simp only [rangesOk, Bool.and_eq_true] at ok
+  have h := List.all_eq_true.mp ok.2 i (List.mem_range.mpr hi)
+  intro cell k base p hp j hj v hv
+  simp only [ite_eq_left pc, hc, Option.all_some, cellsOk, base, hp] at h
+  cases ha : cell.addr s with
+  | none => simp [ha] at h
+  | some a =>
+    simp only [ha] at h
+    split at h
+    · have hit := List.all_eq_true.mp h j (List.mem_range.mpr hj)
+      simpa [hv] using hit
+    · contradiction
 
 /-- A verified prefix stopping just before the requested frame returns. -/
 structure Path (A : Annot) (mem : Memory) (F n : Nat) (s t : Registers) : Prop where
@@ -114,35 +138,37 @@ structure Path (A : Annot) (mem : Memory) (F n : Nat) (s t : Registers) : Prop w
   ret : A.RetPc 1 t.pc
   /-- That return belongs to the original frame. -/
   frame : t.fp = F
-  /-- The allocation pointer stays in bounds on every live prefix. -/
-  bound : ∀ m u, RunS mem (A.Live mem false 1 F) m s u → u.ap < 2 ^ 64
+  /-- AP and all applicable range checks hold at every prefix, including RET. -/
+  safe : ∀ m u, RunS mem (A.Live mem false 1 F) m s u → u.ap < 2 ^ 64 ∧
+    ∀ i c, u.pc = 1 + A.pcOf i → i < A.n → A.comp i = some c → RcHyp mem u c
 
-/-- Validate a trace length from any entry frame against the program annotation. -/
-def replay (A : Annot) (mem : Memory) (F : Nat) :
-    (n : Nat) → (s : Registers) → Option {t // Path A mem F n s t}
+/-- Replay against a finite image. Every allocation stays below the
+range-check region beginning at rcStart, including the final prefix. -/
+def replay (A : Annot) (image : Array Felt) (F rcStart : Nat) :
+    (n : Nat) → (s : Registers) → Option {t // Path A (memoryAt image) F n s t}
   | 0, s =>
-    if h : atReturn A s.pc ∧ s.fp = F ∧ s.ap < 2 ^ 64 then
+    if h : atReturn A s.pc ∧ s.fp = F ∧ s.ap < 2 ^ 64 ∧ rangesOk A image rcStart s then
       let ret := (atReturn_iff A _).mp h.1
       some ⟨s, .done s, ret, h.2.1, by
         intro m u r
         cases r with
-        | done => exact h.2.2
+        | done => exact ⟨h.2.2.1, rangesOk_sound h.2.2.2⟩
         | step live => exact False.elim (live.2 ⟨ret, h.2.1⟩)⟩
     else none
   | n + 1, s => do
     if h : 1 ≤ s.pc ∧ s.pc < 1 + A.pcOf A.n ∧ ¬ (atReturn A s.pc ∧ s.fp = F) ∧
-        s.ap < 2 ^ 64 then
-      let ⟨u, step⟩ ← hop mem s
-      let ⟨t, path⟩ ← replay A mem F n u
-      have live : A.Live mem false 1 F s :=
+        s.ap < 2 ^ 64 ∧ rangesOk A image rcStart s then
+      let ⟨u, step⟩ ← hop (memoryAt image) s
+      let ⟨t, path⟩ ← replay A image F rcStart n u
+      have live : A.Live (memoryAt image) false 1 F s :=
         ⟨.inl ⟨h.1, h.2.1⟩, fun ⟨hr, hf⟩ => h.2.2.1 ⟨(atReturn_iff _ _).mpr hr, hf⟩⟩
       return ⟨t, .step live step path.steps, path.ret, path.frame, by
         intro m v r
         cases r with
-        | done => exact h.2.2.2
+        | done => exact ⟨h.2.2.2.1, rangesOk_sound h.2.2.2.2⟩
         | step _ hs rest =>
           cases uniqueStep step hs
-          exact path.bound _ _ rest⟩
+          exact path.safe _ _ rest⟩
     else none
 
 /-- Look up the certified entry paired with the specified function. -/
@@ -166,19 +192,19 @@ def exit (t : Registers) : Registers := ⟨t.ap, t.ap, t.ap⟩
 /-- Everything needed to use a concrete trace with the backend proof, including
 the literal VM execution of the top-level RET. -/
 structure Execution (p : Sierra) (c : Casm) (cert : Cert) (md : Meta) (f : SFunc)
-    (image : Array Felt) (steps : Nat) (vs : List Sierra.Value) (r : Report) (e : Nat)
+    (args : List Sierra.Value) (image : Array Felt) (steps : Nat) (vs : List Sierra.Value) (r : Report) (e : Nat)
     (t : Registers) : Prop where
   /-- Whole-program semantic and backend acceptance. -/
   accepted : check p c cert md = .ok r
-  /-- Actual deterministic evaluation of the selected closed function. -/
-  evaluated : evaluateClosed p md f = .ok vs
+  /-- Actual deterministic evaluation of the selected function on the supplied typed inputs. -/
+  evaluated : evaluate p md f args = .ok vs
   /-- Certified entry at the observed offset. -/
   entry : (f, some e) ∈ p.funcs.zip cert.entries
   /-- The complete backend assumptions, discharged by the witness. -/
-  machine : Run p c cert md r f [] (memoryAt image) 1 (start c e) t
+  machine : Run p c cert md r f args (memoryAt image) 1 (start c e args) t
   /-- Exact number of executed instructions before RET, with no helper PCs. -/
   stepsToReturn : RunS (memoryAt image)
-    ((annotOf p c cert md r.envs).Live (memoryAt image) false 1 (start c e).fp) steps (start c e) t
+    ((annotOf p c cert md r.envs).Live (memoryAt image) false 1 (start c e args).fp) steps (start c e args) t
   /-- The observed stack contents follow from the backend proof. -/
   result : (stackRef vs.flatten.length).eval (memoryAt image) t = some vs.flatten
   /-- Actual final instruction. -/
@@ -191,42 +217,43 @@ structure Execution (p : Sierra) (c : Casm) (cert : Cert) (md : Meta) (f : SFunc
   last : Step (memoryAt image) t (exit t)
 
 private def verified (p : Sierra) (c : Casm) (cert : Cert) (md : Meta) (f : SFunc)
-    (image : Array Felt) (steps : Nat) :
-    Except String {vs // ∃ r e t, Execution p c cert md f image steps vs r e t} := do
+    (image : Array Felt) (steps : Nat) (args : List Sierra.Value) :
+    Except String {vs // ∃ r e t, Execution p c cert md f args image steps vs r e t} := do
   let ⟨r, h⟩ ← attach (check p c cert md)
-  let ⟨vs, out⟩ ← attach (evaluateClosed p md f)
+  let ⟨vs, out⟩ ← attach (evaluate p md f args)
   let some ⟨e, he⟩ := entryOf p cert f | throw "OBL-AUTO-RUN: missing function entry"
   let A := annotOf p c cert md r.envs
   let mem := memoryAt image
-  let s := start c e
-  if hp : loadTest mem 1 c.bytecode.toList ∧ 1 + c.bytecode.size < 2 ^ 64 ∧ noRange A then
-    let some ⟨t, path⟩ := replay A mem s.fp steps s
-      | throw "OBL-AUTO-RUN: invalid machine execution or step count"
+  let s := start c e args
+  if hp : loadTest mem 1 c.bytecode.toList ∧ 1 + c.bytecode.size < 2 ^ 64 ∧
+      (paramCells args.flatten.length).eval mem s = some args.flatten then
+    let some ⟨t, path⟩ := replay A image s.fp ((image[s.fp-1]?).getD 0).val steps s
+      | throw "OBL-AUTO-RUN: invalid machine execution or step count (including range checks)"
     let some ⟨u, last⟩ := hop mem t | throw "OBL-AUTO-RUN: invalid return step"
     if ht : loadTest mem t.pc retInstr.words ∧ mem (t.fp - 2) = some (Felt.ofNat' t.ap) ∧
         mem (t.fp - 1) = some (Felt.ofNat' t.ap) ∧ u = exit t then
-      have machine : Run p c cert md r f [] mem 1 s t :=
-        ⟨⟨e, he, rfl⟩, loaded hp.1, hp.2.1, fun _ => rfl, rfl, rfl, path.ret, path.frame,
-          false, steps, path.steps, path.bound, fun _ _ _ _ _ _ hi hc =>
-            noRange_sound (A := A) hp.2.2 hi hc _ _⟩
-      return ⟨vs, r, e, t, h, out, he, machine, path.steps, (check_closed_sound h out machine).1,
+      have machine : Run p c cert md r f args mem 1 s t :=
+        ⟨⟨e, he, rfl⟩, loaded hp.1, hp.2.1, fun _ => rfl, rfl, hp.2.2, path.ret, path.frame,
+          false, steps, path.steps, fun m u run => (path.safe m u run).1,
+          fun m u i comp run => (path.safe m u run).2 i comp⟩
+      return ⟨vs, r, e, t, h, out, he, machine, path.steps, (check_evaluated_sound h out machine).1,
         loaded ht.1, ht.2.1, ht.2.2.1, ht.2.2.2 ▸ last⟩
     else throw "OBL-AUTO-RUN: invalid top-level RET or sentinel pointers"
-  else throw "OBL-AUTO-RUN: load, code bound or unsupported range-check obligation"
+  else throw "OBL-AUTO-RUN: load, code bound or argument mismatch"
 
 /-- Replay the supplied finite witness through the whole-program proof and machine semantics.
 The count excludes the top-level RET, which is verified separately. -/
 def checkRun (p : Sierra) (c : Casm) (cert : Cert) (md : Meta) (f : SFunc)
-    (memory : Array Felt) (steps : Nat) : Except String (List Sierra.Value) :=
-  (verified p c cert md f memory steps).map (·.val)
+    (memory : Array Felt) (steps : Nat) (args : List Sierra.Value := []) : Except String (List Sierra.Value) :=
+  (verified p c cert md f memory steps args).map (·.val)
 
 /-- A successful replay has an actual CASM execution. No machine-side hypotheses remain. -/
 theorem checkRun_sound {p : Sierra} {c : Casm} {cert : Cert} {md : Meta} {f : SFunc}
-    {memory : Array Felt} {steps : Nat} {vs : List Sierra.Value}
-    (h : checkRun p c cert md f memory steps = .ok vs) :
-    ∃ r e t, Execution p c cert md f memory steps vs r e t := by
+    {memory : Array Felt} {steps : Nat} {args vs : List Sierra.Value}
+    (h : checkRun p c cert md f memory steps args = .ok vs) :
+    ∃ r e t, Execution p c cert md f args memory steps vs r e t := by
   unfold checkRun at h
-  cases hv : verified p c cert md f memory steps with
+  cases hv : verified p c cert md f memory steps args with
   | error _ => rw [hv] at h; cases h
   | ok a => rw [hv] at h; cases h; exact a.property
 
@@ -253,12 +280,12 @@ private theorem advances {mem : Memory} {inside : Registers → Prop} {n : Nat} 
 /-- On the verified memory, every prefix is either at the final RET with the exit
 step enabled, or strictly shorter than the verified path with another legal step. -/
 theorem Execution.progress {p : Sierra} {c : Casm} {cert : Cert} {md : Meta} {f : SFunc}
-    {image : Array Felt} {steps : Nat} {vs : List Sierra.Value} {r : Report} {e : Nat}
-    {t : Registers} (h : Execution p c cert md f image steps vs r e t)
+    {image : Array Felt} {steps : Nat} {args vs : List Sierra.Value} {r : Report} {e : Nat}
+    {t : Registers} (h : Execution p c cert md f args image steps vs r e t)
     {m : Nat} {u : Registers} :
     let mem := memoryAt image
-    let live := (annotOf p c cert md r.envs).Live mem false 1 (start c e).fp
-    RunS mem live m (start c e) u →
+    let live := (annotOf p c cert md r.envs).Live mem false 1 (start c e args).fp
+    RunS mem live m (start c e args) u →
       (m = steps ∧ u = t ∧ Step mem u (exit t)) ∨ (m < steps ∧ live u ∧ ∃ v, Step mem u v) := by
   intro mem live path
   have stop : ¬ live t := fun hl => hl.2 ⟨h.machine.ret, h.machine.fp⟩
@@ -276,16 +303,17 @@ private theorem finish {mem : Memory} {inside : Registers → Prop} {n : Nat} {s
 /-- The complete run, including RET, and the unique Sierra return hold simultaneously.
 The stack observation is made in the returning frame, before RET restores the pointers. -/
 theorem checkRun_total {p : Sierra} {c : Casm} {cert : Cert} {md : Meta} {f : SFunc}
-    {memory : Array Felt} {steps : Nat} {vs : List Sierra.Value}
-    (h : checkRun p c cert md f memory steps = .ok vs) :
+    {memory : Array Felt} {steps : Nat} {args vs : List Sierra.Value}
+    (h : checkRun p c cert md f memory steps args = .ok vs) :
+    let V := Refine.Env.ofList (f.params.map (·.1)) args
     ∃ e t, (f, some e) ∈ p.funcs.zip cert.entries ∧
-      HairyCairoSpec.Casm.Run (memoryAt memory) (steps + 1) (start c e) (exit t) ∧
+      HairyCairoSpec.Casm.Run (memoryAt memory) (steps + 1) (start c e args) (exit t) ∧
       (stackRef vs.flatten.length).eval (memoryAt memory) t = some vs.flatten ∧
-      ∀ H, ¬ IllTyped (strictMeaning p md) H f.entry [] ∧
-        Returns (strictMeaning p md) H f.entry [] vs ∧
-        ∀ other, Returns (strictMeaning p md) H f.entry [] other → other = vs := by
+      ∀ H, Admissible p f args ∧ ¬ IllTyped (strictMeaning p md) H f.entry V ∧
+        Returns (strictMeaning p md) H f.entry V vs ∧
+        ∀ other, Returns (strictMeaning p md) H f.entry V other → other = vs := by
   obtain ⟨_, e, t, evidence⟩ := checkRun_sound h
   exact ⟨e, t, evidence.entry, finish evidence.stepsToReturn evidence.last, evidence.result,
-    fun H => (evaluateClosed_sound evidence.evaluated H).2⟩
+    fun H => let h := evaluate_sound evidence.evaluated H; ⟨h.1, h.2.2⟩⟩
 
 end HairyCairoChecker.V1.Automatic
