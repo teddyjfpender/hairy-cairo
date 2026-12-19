@@ -175,16 +175,22 @@ theorem evaluateClosed_sound (h : evaluateClosed p md f = .ok vs) (H : RunContex
     exact ⟨hp, result⟩
   · cases h
 
+/-- Keep the connection to the exact successful check while constructing further evidence. -/
+def attach {α : Type} (x : Except String α) : Except String {a // x = .ok a} :=
+  match x with
+  | .ok a => .ok ⟨a, rfl⟩
+  | .error e => .error e
+
 private def allEntries (p : Sierra) (md : Meta) :
-    (fs : List SFunc) → Except String (PLift (∀ f ∈ fs, Nonempty (Analysis p md f)))
+    (fs : List SFunc) → Except String (PLift (∀ f ∈ fs, ∃ a, analyse p md f = .ok a))
   | [] => .ok ⟨by simp⟩
   | f :: fs => do
-    let a ← analyse p md f
+    let ⟨a, ok⟩ ← attach (analyse p md f)
     let tail ← allEntries p md fs
     return ⟨by
       intro g hg
       rcases List.mem_cons.mp hg with rfl | h
-      · exact ⟨a⟩
+      · exact ⟨a, ok⟩
       · exact tail.down _ h⟩
 
 /-- Require a complete backend proof and semantic typing of every function. -/
@@ -202,7 +208,7 @@ def check (p : Sierra) (c : Casm) (cert : Cert) (md : Meta) : Except String Repo
 variable {c : Casm} {cert : Cert} {r : Report}
 
 private theorem accepted (h : check p c cert md = .ok r) :
-    checkComplete p c cert md = .ok r ∧ p.funcs ≠ [] ∧ ∀ g ∈ p.funcs, Nonempty (Analysis p md g) := by
+    checkComplete p c cert md = .ok r ∧ p.funcs ≠ [] ∧ ∀ g ∈ p.funcs, ∃ a, analyse p md g = .ok a := by
   unfold check at h
   split at h
   · cases h
@@ -223,9 +229,18 @@ theorem complete (h : check p c cert md = .ok r) : checkComplete p c cert md = .
 theorem nonvacuous (h : check p c cert md = .ok r) :
     p.funcs ≠ [] ∧ ∀ g ∈ p.funcs, ∃ xs, Admissible p g xs := by
   refine ⟨(accepted h).2.1, fun g hg => ?_⟩
-  obtain ⟨a⟩ := (accepted h).2.2 g hg
+  obtain ⟨a, _⟩ := (accepted h).2.2 g hg
   obtain ⟨xs, hx⟩ := Typed.inhabited a.ins
   exact ⟨xs, a.ins, a.params, hx⟩
+
+/-- The executable evaluator succeeds on every admissible input of each checked function. -/
+theorem evaluate_total (h : check p c cert md = .ok r) (hf : f ∈ p.funcs)
+    (ha : Admissible p f args) : ∃ vs, evaluate p md f args = .ok vs := by
+  obtain ⟨a, ok⟩ := (accepted h).2.2 f hf
+  obtain ⟨ins, hi, ht⟩ := ha
+  rw [a.params] at hi
+  cases hi
+  simp [evaluate, ok, ht]
 
 /-- For every admitted input and context there is an actual, unique, typed Sierra return.
 No memory assumptions or backend execution are needed for this direction. -/
@@ -236,7 +251,7 @@ theorem progress (h : check p c cert md = .ok r) (hf : f ∈ p.funcs) (ha : Admi
     p.sizesOf (f.params.map (·.2)) = .ok (args.map List.length) ∧ ¬ IllTyped P H f.entry V ∧
       ∃ vs, (∃ outs, outputDomains p f = some outs ∧ Typed outs vs) ∧ Total P H f.entry V vs ∧
         Returns P H f.entry V vs ∧ ∀ ys, Returns P H f.entry V ys → ys = vs := by
-  obtain ⟨a⟩ := (accepted h).2.2 f hf
+  obtain ⟨a, _⟩ := (accepted h).2.2 f hf
   obtain ⟨ins, hi, ht⟩ := ha
   rw [a.params] at hi; cases hi
   obtain ⟨out, runs⟩ := a.runner.valid _ (ht.env _)
@@ -294,6 +309,31 @@ theorem check_evaluated_sound (h : check p c cert md = .ok r) (out : evaluate p 
   obtain ⟨ys, ret, stack⟩ := check_sound h ha run
   cases unique ys ret
   exact stack
+
+private theorem sameValues : ∀ {xs ys : List Sierra.Value},
+    xs.map List.length = ys.map List.length → xs.flatten = ys.flatten → xs = ys
+  | [], [], _, _ => rfl
+  | _ :: _, _ :: _, sizes, flat => by
+    simp only [List.map_cons, List.cons.injEq] at sizes
+    simp only [List.flatten_cons] at flat
+    obtain ⟨rfl, rest⟩ := List.append_inj flat sizes.1
+    rw [sameValues sizes.2 rest]
+
+/-- A constructed machine run determines the exact evaluated Sierra values. The signature
+fixes their grouping, so two ways to split identical stack cells cannot both pass. -/
+theorem evaluate_iff_stack (h : check p c cert md = .ok r) (ha : Admissible p f args)
+    (run : Run p c cert md r f args mem base s₀ t)
+    (shape : (outputDomains p f).map (·.map (·.cells.length)) = some (vs.map List.length)) :
+    evaluate p md f args = .ok vs ↔ (stackRef vs.flatten.length).eval mem t = some vs.flatten := by
+  refine ⟨fun out => (check_evaluated_sound h out run).1, fun stack => ?_⟩
+  obtain ⟨_, hf, _⟩ := run.entry
+  obtain ⟨ys, ok⟩ := evaluate_total h (List.of_mem_zip hf).1 ha
+  obtain ⟨_, ho, ht⟩ := (evaluate_sound ok ⟨mem, base + c.bytecode.size⟩).2.1
+  rw [ho, Option.map_some, ← ht.sizes, Option.some.injEq] at shape
+  have actual := (check_evaluated_sound h ok run).1
+  rw [flatten_length_of_shape shape, stack] at actual
+  rw [← sameValues shape (Option.some.inj actual.symm)]
+  exact ok
 
 /-- Every successful execution of a checked closed function produces the exact evaluated cells. -/
 theorem check_closed_sound (h : check p c cert md = .ok r) (out : evaluateClosed p md f = .ok vs)

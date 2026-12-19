@@ -32,8 +32,8 @@ supported fragment.
    layouts against the parsed Sierra type sizes. The implementation cannot
    provide a replacement relation through a certificate. Each
    [registry entry](../../checker/HairyCairoChecker/Registry.lean) stores
-   the builder, the name of its proof and the proof of `Compiled.Certified`
-   for the selected semantics, helper and accounting mode. The shared
+   the builder, its certificate label, the name of its proof and the proof
+   of `Compiled.Certified` for the selected semantics, helper and accounting mode. The shared
    declaration forms apply the same theorem they quote in the receipt.
 4. [Traversal](../../checker/HairyCairoChecker/SierraCasm/Automatic.lean)
    builds a `Runner` for every function, traversing all branches, the callee
@@ -67,12 +67,19 @@ The public Lean entry points live under `HairyCairoChecker.V1.Automatic`.
 `nonvacuous` proves that the program has functions and that each has
 admissible inputs. `progress` proves existence and uniqueness independently
 of any CASM run. `evaluate` checks concrete inputs and computes the unique
-return. `evaluateClosed` also checks that the function has no parameters.
+return. `evaluate_total` proves that evaluation succeeds for every
+admissible input to a function of an accepted program. The checker
+retains evidence that the very same analysis used by the evaluator
+succeeded. `evaluateClosed` also checks that the function has no parameters.
 Their soundness theorems concern the specified function descriptor. The
 backend link additionally requires membership in the program's certified
 entry table. `check_evaluated_sound` and `check_closed_sound` give exact stack
-equalities. `checkRun_sound` provides the verified `Execution`, including the
-full `Automatic.Run` evidence.
+equalities. Given a valid run and admissible inputs, `evaluate_iff_stack`
+also proves the converse. A proposed Sierra result must group the cells
+according to the declared return sizes. With this premise the stack fixes
+the exact list of values, even when a return includes empty values.
+`checkRun_sound` provides the verified `Execution`, including the full
+`Automatic.Run` evidence.
 
 For a conditional machine claim, [`Automatic.Run`](../../checker/HairyCairoChecker/SierraCasm/Automatic.lean)
 requires a certified entry at the actual PC, the code loaded below `2^64`

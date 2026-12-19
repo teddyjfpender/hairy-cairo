@@ -447,185 +447,207 @@ private theorem limitBounds {L : Nat} (h : limitOk L = true) : 0 < L ∧ L ≤ 2
 
 -- Index every builder by its implementation. A row cannot be registered without
 -- the proof for precisely this relation, helper and accounting mode. The local
--- notation quotes the same theorem that Lean applies to the build equation.
+-- notation quotes the theorem used in the proof and pairs it with the exact
+-- certificate label so the checker needs no separate case table.
 private structure Binding (i : Impl) where
   build : Int → List RefExpr → Option Compiled
+  certName : String
   lemmaName : Lean.Name
   sound : ∀ {T ins c}, build T ins = some c → c.Certified i.account i.helper i.sem ins
 
-local macro "directLower " builder:term " via " thm:ident args:term:max* : term =>
-  `(⟨$builder, ``$thm, fun {_ _ _} h _ => ($thm $args* h).heap⟩)
+local macro "directLower " label:str builder:term " via " thm:ident args:term:max* : term =>
+  `(⟨$builder, $label, ``$thm, fun {_ _ _} h _ => ($thm $args* h).heap⟩)
 
-local macro "heapLower " builder:term " via " thm:ident : term =>
-  `(⟨$builder, ``$thm, fun {_ _ _} h _ => $thm h⟩)
+local macro "heapLower " label:str builder:term " via " thm:ident : term =>
+  `(⟨$builder, $label, ``$thm, fun {_ _ _} h _ => $thm h⟩)
 
-local macro "helperLower " builder:term " via " thm:ident : term =>
-  `(⟨$builder, ``$thm, fun {_ _ _} h => $thm h⟩)
+local macro "helperLower " label:str builder:term " via " thm:ident : term =>
+  `(⟨$builder, $label, ``$thm, fun {_ _ _} h => $thm h⟩)
 
 -- The guard is executable. Its proof is available only in the accepted branch.
 private def guarded {i : Impl} (ok : Prop) [Decidable ok] (f : Int → List RefExpr → Option Compiled)
-    (name : Lean.Name) (sound : ok → ∀ {T ins c}, f T ins = some c →
+    (label : String) (name : Lean.Name) (sound : ok → ∀ {T ins c}, f T ins = some c →
       c.Certified i.account i.helper i.sem ins) : Binding i :=
-  ⟨fun t xs => if ok then f t xs else none, name, by
+  ⟨fun t xs => if ok then f t xs else none, label, name, by
     intro _ _ _ eqn
     split at eqn
     · exact sound ‹ok› eqn
     · cases eqn⟩
 
-local macro "boundedLower " builder:term " with " h:ident " : " ok:term
+local macro "boundedLower " label:str builder:term " with " h:ident " : " ok:term
     " via " thm:ident args:term:max* : term =>
-  `(guarded $ok $builder ``$thm fun $h {_ _ _} eqn _ => ($thm $args* eqn).heap)
+  `(guarded $ok $builder $label ``$thm fun $h {_ _ _} eqn _ => ($thm $args* eqn).heap)
 
 private def Impl.binding : (i : Impl) → Binding i
-  | .feltBinOp op => directLower (fun _ => felt252BinOpImpl op) via felt252BinOpImpl_sound
-  | .const c => directLower (fun _ => felt252ConstImpl c) via felt252ConstImpl_sound
-  | .rename => directLower (fun _ => renameImpl) via renameImpl_sound
-  | .dup => directLower (fun _ => dupImpl) via dupImpl_sound
-  | .drop => directLower (fun _ => dropImpl) via dropImpl_sound
-  | .storeTemp => directLower (fun _ => storeTempImpl) via storeTempImpl_sound
-  | .jump => directLower jumpImpl via jumpImpl_sound
-  | .branchAlign k => directLower (fun _ => branchAlignImpl k) via branchAlignImpl_sound
-  | .feltIsZero => directLower felt252IsZeroImpl via felt252IsZeroImpl_sound
-  | .u128Add => directLower u128OverflowingAddImpl via u128OverflowingAddImpl_sound
+  | .feltBinOp op => directLower "felt252_binop" (fun _ => felt252BinOpImpl op) via felt252BinOpImpl_sound
+  | .const c => directLower "const" (fun _ => felt252ConstImpl c) via felt252ConstImpl_sound
+  | .rename => directLower "rename" (fun _ => renameImpl) via renameImpl_sound
+  | .dup => directLower "dup" (fun _ => dupImpl) via dupImpl_sound
+  | .drop => directLower "drop" (fun _ => dropImpl) via dropImpl_sound
+  | .storeTemp => directLower "store_temp" (fun _ => storeTempImpl) via storeTempImpl_sound
+  | .jump => directLower "jump" jumpImpl via jumpImpl_sound
+  | .branchAlign k => directLower "branch_align" (fun _ => branchAlignImpl k) via branchAlignImpl_sound
+  | .feltIsZero => directLower "felt252_is_zero" felt252IsZeroImpl via felt252IsZeroImpl_sound
+  | .u128Add => directLower "u128_overflowing_add" u128OverflowingAddImpl via u128OverflowingAddImpl_sound
   | .smallAdd L =>
-    boundedLower smallOverflowingAddImpl L with ok : limitOk L
+    boundedLower "small_overflowing_add" smallOverflowingAddImpl L with ok : limitOk L
       via smallOverflowingAddImpl_sound (limitBounds ok).2
   | .sub L =>
-    boundedLower uintOverflowingSubImpl L with ok : limitOk L
+    boundedLower "overflowing_sub" uintOverflowingSubImpl L with ok : limitOk L
       via uintOverflowingSubImpl_sound (limitBounds ok).1 (limitBounds ok).2
-  | .eq => directLower uintEqImpl via uintEqImpl_sound
-  | .enumInit sel pad => directLower (fun _ => enumInitImpl sel pad) via enumInitImpl_sound
-  | .enumMatch n s₀ s₁ => directLower enumMatch2Impl n s₀ s₁ via enumMatch2Impl_sound
+  | .eq => directLower "uint_eq" uintEqImpl via uintEqImpl_sound
+  | .enumInit sel pad => directLower "enum_init" (fun _ => enumInitImpl sel pad) via enumInitImpl_sound
+  | .enumMatch n s₀ s₁ => directLower "enum_match" enumMatch2Impl n s₀ s₁ via enumMatch2Impl_sound
   | .enumMatchZero =>
-    ⟨(fun _ => enumMatchZeroImpl), ``enumMatchZeroImpl_sound,
+    ⟨(fun _ => enumMatchZeroImpl), "enum_match_empty", ``enumMatchZeroImpl_sound,
       fun {_ _ _} h _ => (enumMatchZeroImpl_sound h).2.heap⟩
-  | .enumMatchOne n => directLower (fun _ => enumMatchOneImpl n) via enumMatchOneImpl_sound
-  | .passthrough => directLower (fun _ => passthroughImpl) via passthroughImpl_sound
+  | .enumMatchOne n => directLower "enum_match_single" (fun _ => enumMatchOneImpl n) via enumMatchOneImpl_sound
+  | .passthrough => directLower "passthrough" (fun _ => passthroughImpl) via passthroughImpl_sound
   | .revokeAp =>
     ⟨fun _ ins => if ins = [] then passthroughImpl ins else none,
-      ``passthroughImpl_sound, by
+      "revoke_ap_tracking", ``passthroughImpl_sound, by
         intro _ _ _ h _
         split at h
         · exact (passthroughImpl_sound h).heap
         · cases h⟩
-  | .structConstruct => directLower (fun _ => structConstructImpl) via structConstructImpl_sound
+  | .structConstruct => directLower "struct_construct" (fun _ => structConstructImpl) via structConstructImpl_sound
   | .structDeconstruct sizes =>
-    directLower (fun _ => structDeconstructImpl sizes) via structDeconstructImpl_sound
-  | .allocLocal slot n => directLower (fun _ => allocLocalImpl slot n) via allocLocalImpl_sound
-  | .storeLocal => directLower (fun _ => storeLocalImpl) via storeLocalImpl_sound
-  | .finalizeLocals k => directLower (fun _ => finalizeLocalsImpl k) via finalizeLocalsImpl_sound
-  | .redepositGas k => directLower (fun _ => redepositGasImpl k) via redepositGasImpl_sound
-  | .withdrawGas k => directLower withdrawGasImpl k via withdrawGasImpl_sound
-  | .arrayNew => directLower (fun _ => arrayNewImpl) via arrayNewImpl_sound
+    directLower "struct_deconstruct" (fun _ => structDeconstructImpl sizes) via structDeconstructImpl_sound
+  | .allocLocal slot n => directLower "alloc_local" (fun _ => allocLocalImpl slot n) via allocLocalImpl_sound
+  | .storeLocal => directLower "store_local" (fun _ => storeLocalImpl) via storeLocalImpl_sound
+  | .finalizeLocals k => directLower "finalize_locals" (fun _ => finalizeLocalsImpl k) via finalizeLocalsImpl_sound
+  | .redepositGas k => directLower "redeposit_gas" (fun _ => redepositGasImpl k) via redepositGasImpl_sound
+  | .withdrawGas k => directLower "withdraw_gas" withdrawGasImpl k via withdrawGasImpl_sound
+  | .arrayNew => directLower "array_new" (fun _ => arrayNewImpl) via arrayNewImpl_sound
   | .divmod L =>
-    boundedLower (fun _ => uintSafeDivmodImpl) with ok : L ≤ 2 ^ 64 via uintSafeDivmodImpl_sound ok
-  | .arrayAppend => directLower (fun _ => arrayAppendImpl) via arrayAppendImpl_sound
-  | .feltDiv => directLower (fun _ => felt252DivImpl) via felt252DivImpl_sound
-  | .wideMul L => boundedLower (fun _ => uintWideMulImpl) with ok : L ≤ 2 ^ 64 via uintWideMulImpl_sound ok
+    boundedLower "uint_safe_divmod" (fun _ => uintSafeDivmodImpl) with ok : L ≤ 2 ^ 64 via uintSafeDivmodImpl_sound ok
+  | .arrayAppend => directLower "array_append" (fun _ => arrayAppendImpl) via arrayAppendImpl_sound
+  | .feltDiv => directLower "felt252_div" (fun _ => felt252DivImpl) via felt252DivImpl_sound
+  | .wideMul L => boundedLower "uint_wide_mul" (fun _ => uintWideMulImpl) with ok : L ≤ 2 ^ 64
+      via uintWideMulImpl_sound ok
   | .downcast F Tb =>
-    boundedLower downcastImpl Tb with ok : F ≤ 2 ^ 128 ∧ Tb < 2 ^ 128 via downcastImpl_sound ok.1 ok.2
+    boundedLower "downcast" downcastImpl Tb with ok : F ≤ 2 ^ 128 ∧ Tb < 2 ^ 128 via downcastImpl_sound ok.1 ok.2
   | .positiveCast lo F Tb =>
-    boundedLower downcastImpl Tb with ok : F ≤ 2 ^ 128 ∧ Tb < 2 ^ 128 via positiveCastImpl_sound lo ok.1 ok.2
-  | .trim t => directLower trimImpl t via trimImpl_sound
-  | .enumMatchN n sizes tbl => directLower (fun _ => enumMatchNImpl n sizes tbl) via enumMatchNImpl_sound
-  | .constCells cs => directLower (fun _ => constCellsImpl cs) via constCellsImpl_sound
-  | .unbox n => heapLower (fun _ => unboxImpl n) via unboxImpl_sound
-  | .arrayPopFront n consume => directLower arrayPopFrontImpl n consume via arrayPopFrontImpl_sound
-  | .arrayLen n => directLower (fun _ => arrayLengthImpl n) via arrayLengthImpl_sound
+    boundedLower "downcast_positive" downcastImpl Tb with ok : F ≤ 2 ^ 128 ∧ Tb < 2 ^ 128
+      via positiveCastImpl_sound lo ok.1 ok.2
+  | .trim t => directLower "bounded_int_trim" trimImpl t via trimImpl_sound
+  | .enumMatchN n sizes tbl => directLower "enum_match_long" (fun _ => enumMatchNImpl n sizes tbl)
+      via enumMatchNImpl_sound
+  | .constCells cs => directLower "const" (fun _ => constCellsImpl cs) via constCellsImpl_sound
+  | .unbox n => heapLower "unbox" (fun _ => unboxImpl n) via unboxImpl_sound
+  | .arrayPopFront n consume => directLower "array_pop_front" arrayPopFrontImpl n consume via arrayPopFrontImpl_sound
+  | .arrayLen n => directLower "array_len" (fun _ => arrayLengthImpl n) via arrayLengthImpl_sound
   | .dictSquash =>
-    ⟨(fun _ => dictSquashImpl), ``dictSquashImpl_sound,
+    ⟨(fun _ => dictSquashImpl), "dict_squash", ``dictSquashImpl_sound,
       fun {_ _ _} h => ⟨rfl, dictSquashImpl_sound h⟩⟩
-  | .blake last => heapLower (fun _ => blakeImpl last) via blakeImpl_sound
-  | .qmUnpack => directLower (fun _ => qmUnpackImpl) via qmUnpackImpl_sound
-  | .qmPack => directLower (fun _ => qmPackImpl) via qmPackImpl_sound
-  | .qmBinary scalar op => directLower (fun _ => qmBinaryImpl op) via qmBinaryImpl_sound scalar
-  | .inverse => directLower inverseImpl via inverseImpl_sound
-  | .circuitFailure => heapLower (fun _ => circuitFailureImpl) via circuitFailureImpl_sound
-  | .circuitEval l => heapLower circuitEvalImpl l via circuitEvalImpl_sound
-  | .circuitOutput offset => heapLower (fun _ => circuitOutputImpl offset) via circuitOutputImpl_sound
-  | .circuitDesc delta l => heapLower (fun _ => circuitDescImpl delta l) via circuitDescImpl_sound
-  | .circuitInput => heapLower circuitInputImpl via circuitInputImpl_sound
-  | .circuitInit l => directLower (fun _ => circuitInitImpl l) via circuitInitImpl_sound
-  | .circuitModulus => directLower circuitModulusImpl via circuitModulusImpl_sound
-  | .u96All n => heapLower (fun _ => u96AllImpl n) via u96AllImpl_sound
-  | .u96Peel n => directLower u96PeelImpl n via u96PeelImpl_sound
-  | .u96Single => directLower (fun _ => u96SingleImpl) via u96SingleImpl_sound
-  | .u96Verify => heapLower (fun _ => u96VerifyImpl) via u96VerifyImpl_sound
-  | .ecFromX => directLower ecFromXImpl via ecFromXImpl_sound
-  | .ecFinalize => heapLower ecFinalizeImpl via ecFinalizeImpl_sound
-  | .ecAdd => directLower (fun _ => ecAddImpl) via ecAddImpl_sound
-  | .ecAddMul => heapLower (fun _ => ecAddMulImpl) via ecAddMulImpl_sound
-  | .ecInit => heapLower (fun _ => ecInitImpl) via ecInitImpl_sound
-  | .ecTryNew => directLower ecTryNewImpl via ecTryNewImpl_sound
-  | .diagnostic op => directLower (fun _ => diagnosticImpl op) via diagnosticImpl_sound
-  | .cheatcode selector => heapLower (fun _ => cheatcodeImpl selector) via cheatcodeImpl_sound
-  | .fieldDowncast lo hi => directLower fieldDowncastImpl lo hi via fieldDowncastImpl_sound
-  | .dictFinalize => heapLower (fun _ => dictFinalizeImpl) via dictFinalizeImpl_sound
-  | .dictGet => heapLower (fun _ => dictGetImpl) via dictGetImpl_sound
-  | .dictNew => heapLower (fun _ => dictNewImpl) via dictNewImpl_sound
-  | .quadDiv => directLower (fun _ => quadDivImpl) via quadDivImpl_sound
-  | .doubleDiv => directLower (fun _ => doubleDivImpl) via doubleDivImpl_sound
-  | .wordWitness => directLower (fun _ => wordWitnessImpl) via wordWitnessImpl_sound
-  | .doubleRoot => directLower (fun _ => doubleRootImpl) via doubleRootImpl_sound
-  | .byteReverse => heapLower (fun _ => byteReverseImpl) via byteReverseImpl_sound
-  | .boxedEnum sizes table => heapLower boxedEnumImpl sizes table via boxedEnumImpl_sound
-  | .enumV2 boxed sizes words => heapLower enumV2Impl boxed sizes words via enumV2Impl_sound
-  | .storageBase => directLower (fun _ => storageBaseImpl) via storageBaseImpl_sound
-  | .doubleIsZero => directLower doubleIsZeroImpl via doubleIsZeroImpl_sound
+  | .blake last => heapLower "blake2s" (fun _ => blakeImpl last) via blakeImpl_sound
+  | .qmUnpack => directLower "qm31_unpack" (fun _ => qmUnpackImpl) via qmUnpackImpl_sound
+  | .qmPack => directLower "qm31_pack" (fun _ => qmPackImpl) via qmPackImpl_sound
+  | .qmBinary scalar op => directLower "packed_binary" (fun _ => qmBinaryImpl op) via qmBinaryImpl_sound scalar
+  | .inverse => directLower "u256_guarantee_inv_mod_n" inverseImpl via inverseImpl_sound
+  | .circuitFailure => heapLower "circuit_failure_guarantee_verify" (fun _ => circuitFailureImpl)
+      via circuitFailureImpl_sound
+  | .circuitEval l => heapLower "eval_circuit" circuitEvalImpl l via circuitEvalImpl_sound
+  | .circuitOutput offset => heapLower "get_circuit_output" (fun _ => circuitOutputImpl offset)
+      via circuitOutputImpl_sound
+  | .circuitDesc delta l => heapLower "get_circuit_descriptor" (fun _ => circuitDescImpl delta l)
+      via circuitDescImpl_sound
+  | .circuitInput => heapLower "add_circuit_input" circuitInputImpl via circuitInputImpl_sound
+  | .circuitInit l => directLower "init_circuit_data" (fun _ => circuitInitImpl l) via circuitInitImpl_sound
+  | .circuitModulus => directLower "try_into_circuit_modulus" circuitModulusImpl via circuitModulusImpl_sound
+  | .u96All n => heapLower "u96_limbs_less_than_guarantee_verify_v2" (fun _ => u96AllImpl n) via u96AllImpl_sound
+  | .u96Peel n => directLower "u96_limbs_less_than_guarantee_verify" u96PeelImpl n via u96PeelImpl_sound
+  | .u96Single => directLower "u96_single_limb_less_than_guarantee_verify" (fun _ => u96SingleImpl)
+      via u96SingleImpl_sound
+  | .u96Verify => heapLower "u96_guarantee_verify" (fun _ => u96VerifyImpl) via u96VerifyImpl_sound
+  | .ecFromX => directLower "ec_point_from_x_nz" ecFromXImpl via ecFromXImpl_sound
+  | .ecFinalize => heapLower "ec_state_try_finalize_nz" ecFinalizeImpl via ecFinalizeImpl_sound
+  | .ecAdd => directLower "ec_state_add" (fun _ => ecAddImpl) via ecAddImpl_sound
+  | .ecAddMul => heapLower "ec_state_add_mul" (fun _ => ecAddMulImpl) via ecAddMulImpl_sound
+  | .ecInit => heapLower "ec_state_init" (fun _ => ecInitImpl) via ecInitImpl_sound
+  | .ecTryNew => directLower "ec_point_try_new_nz" ecTryNewImpl via ecTryNewImpl_sound
+  | .diagnostic op => directLower "diagnostic" (fun _ => diagnosticImpl op) via diagnosticImpl_sound
+  | .cheatcode selector => heapLower "cheatcode" (fun _ => cheatcodeImpl selector) via cheatcodeImpl_sound
+  | .fieldDowncast lo hi => directLower "downcast_field" fieldDowncastImpl lo hi via fieldDowncastImpl_sound
+  | .dictFinalize => heapLower "dict_finalize" (fun _ => dictFinalizeImpl) via dictFinalizeImpl_sound
+  | .dictGet => heapLower "dict_get" (fun _ => dictGetImpl) via dictGetImpl_sound
+  | .dictNew => heapLower "dict_new" (fun _ => dictNewImpl) via dictNewImpl_sound
+  | .quadDiv => directLower "u512_safe_divmod_by_u256" (fun _ => quadDivImpl) via quadDivImpl_sound
+  | .doubleDiv => directLower "u256_safe_divmod" (fun _ => doubleDivImpl) via doubleDivImpl_sound
+  | .wordWitness => directLower "u128_to_u32_guarantees" (fun _ => wordWitnessImpl) via wordWitnessImpl_sound
+  | .doubleRoot => directLower "u256_sqrt" (fun _ => doubleRootImpl) via doubleRootImpl_sound
+  | .byteReverse => heapLower "u128_byte_reverse" (fun _ => byteReverseImpl) via byteReverseImpl_sound
+  | .boxedEnum sizes table => heapLower "enum_boxed_match" boxedEnumImpl sizes table via boxedEnumImpl_sound
+  | .enumV2 boxed sizes words => heapLower "enum_match_v2" enumV2Impl boxed sizes words via enumV2Impl_sound
+  | .storageBase => directLower "storage_base_address_from_felt252" (fun _ => storageBaseImpl)
+      via storageBaseImpl_sound
+  | .doubleIsZero => directLower "u256_is_zero" doubleIsZeroImpl via doubleIsZeroImpl_sound
   | .staticBox delta skip cells =>
-    ⟨(fun _ => staticBoxImpl delta skip), ``staticBoxImpl_sound,
+    ⟨(fun _ => staticBoxImpl delta skip), "const_as_box", ``staticBoxImpl_sound,
       fun {_ _ _} h _ => staticBoxImpl_sound h cells⟩
-  | .localBox delta n => helperLower (fun _ => localBoxImpl delta n) via localBoxImpl_sound
+  | .localBox delta n => helperLower "local_into_box" (fun _ => localBoxImpl delta n) via localBoxImpl_sound
   | .pricedRefund query delta k counts =>
-    helperLower (fun _ => pricedRefundImpl query delta k counts) via pricedRefundImpl_sound
+    helperLower "priced_refund" (fun _ => pricedRefundImpl query delta k counts) via pricedRefundImpl_sound
   | .pricedWithdrawal delta k counts =>
-    helperLower pricedWithdrawalImpl delta k counts via pricedWithdrawalImpl_sound
-  | .getBuiltinCosts delta => helperLower (fun _ => getBuiltinCostsImpl delta) via getBuiltinCostsImpl_sound
-  | .withdrawGasAll k counts => heapLower withdrawGasAllImpl k counts via withdrawGasAllImpl_sound
-  | .downcastBoth lo hi => directLower downcastBothImpl lo hi via downcastBothImpl_sound
+    helperLower "withdraw_gas_priced" pricedWithdrawalImpl delta k counts via pricedWithdrawalImpl_sound
+  | .getBuiltinCosts delta => helperLower "get_builtin_costs" (fun _ => getBuiltinCostsImpl delta)
+      via getBuiltinCostsImpl_sound
+  | .withdrawGasAll k counts => heapLower "withdraw_gas_all" withdrawGasAllImpl k counts via withdrawGasAllImpl_sound
+  | .downcastBoth lo hi => directLower "downcast_both" downcastBothImpl lo hi via downcastBothImpl_sound
   | .signedOverflow minus half high =>
-    directLower (fun T => signedOverflowImpl minus half T high) via signedOverflowImpl_sound
-  | .multiPop back n => directLower multiPopImpl back n via multiPopImpl_sound
-  | .boxedStruct sizes => directLower (fun _ => boxedStructImpl sizes) via boxedStructImpl_sound
-  | .downcastNonnegative limit => directLower downcastNonnegativeImpl via downcastNonnegativeImpl_sound limit
-  | .constrainInt bound => directLower constrainIntImpl bound via constrainIntImpl_sound
-  | .indexEnum n => directLower (fun _ => indexEnumImpl n) via indexEnumImpl_sound
-  | .mulWitness => directLower (fun _ => mulWitnessImpl) via mulWitnessImpl_sound
-  | .verifyMul => directLower (fun _ => verifyMulImpl) via verifyMulImpl_sound
-  | .compactMul => directLower (fun _ => compactVerifyMulImpl true) via compactVerifyMulImpl_sound
-  | .syscallFrame op => heapLower syscallFrameImpl op via syscallFrameImpl_sound
-  | .narrowInterval shift len => directLower narrowIntervalImpl shift len via narrowIntervalImpl_sound
-  | .wideInterval len => boundedLower wideIntervalImpl len with ok : len < PRIME via wideIntervalImpl_sound ok
-  | .uint128sFromFelt => directLower uint128sFromFeltImpl via uint128sFromFeltImpl_sound
-  | .uint128Divmod => directLower (fun _ => uint128DivmodImpl) via uint128DivmodImpl_sound
+    directLower "signed_overflow" (fun T => signedOverflowImpl minus half T high) via signedOverflowImpl_sound
+  | .multiPop back n => directLower "array_multi_pop" multiPopImpl back n via multiPopImpl_sound
+  | .boxedStruct sizes => directLower "struct_boxed_deconstruct" (fun _ => boxedStructImpl sizes)
+      via boxedStructImpl_sound
+  | .downcastNonnegative limit => directLower "downcast_nonnegative" downcastNonnegativeImpl
+      via downcastNonnegativeImpl_sound limit
+  | .constrainInt bound => directLower "bounded_int_constrain" constrainIntImpl bound via constrainIntImpl_sound
+  | .indexEnum n => directLower "enum_from_bounded_int" (fun _ => indexEnumImpl n) via indexEnumImpl_sound
+  | .mulWitness => directLower "u128_guarantee_mul" (fun _ => mulWitnessImpl) via mulWitnessImpl_sound
+  | .verifyMul => directLower "u128_mul_guarantee_verify" (fun _ => verifyMulImpl) via verifyMulImpl_sound
+  | .compactMul => directLower "u128_mul_guarantee_verify" (fun _ => compactVerifyMulImpl true)
+      via compactVerifyMulImpl_sound
+  | .syscallFrame op => heapLower "syscall_frame" syscallFrameImpl op via syscallFrameImpl_sound
+  | .narrowInterval shift len => directLower "narrow_interval" narrowIntervalImpl shift len
+      via narrowIntervalImpl_sound
+  | .wideInterval len => boundedLower "wide_interval" wideIntervalImpl len with ok : len < PRIME
+      via wideIntervalImpl_sound ok
+  | .uint128sFromFelt => directLower "u128s_from_felt252" uint128sFromFeltImpl via uint128sFromFeltImpl_sound
+  | .uint128Divmod => directLower "u128_safe_divmod" (fun _ => uint128DivmodImpl) via uint128DivmodImpl_sound
   | .boundedDiv N D =>
-    boundedLower (fun _ => uintSafeDivmodImpl) with ok : D ≤ factorLimit via rangedDivmodImpl_sound ok
+    boundedLower "bounded_div_rem" (fun _ => uintSafeDivmodImpl) with ok : D ≤ factorLimit
+      via rangedDivmodImpl_sound ok
   | .constantDiv N d =>
-    boundedLower (fun _ => constantDivImpl d) with ok : 0 < d ∧ d < factorLimit via constantDivImpl_sound ok.2
+    boundedLower "bounded_div_rem" (fun _ => constantDivImpl d) with ok : 0 < d ∧ d < factorLimit
+      via constantDivImpl_sound ok.2
   | .wideDiv N D branch limit =>
-    boundedLower (fun _ => wideDivImpl branch limit) with ok : D ≤ 2 ^ 128 + 1 ∧ limit ≤ factorLimit
+    boundedLower "bounded_div_rem_four" (fun _ => wideDivImpl branch limit)
+      with ok : D ≤ 2 ^ 128 + 1 ∧ limit ≤ factorLimit
       via wideDivImpl_sound ok.1 ok.2
-  | .verifyU32 => directLower (fun _ => verifyU32Impl) via verifyU32Impl_sound
-  | .uintSqrt => directLower (fun _ => uintSqrtImpl) via uintSqrtImpl_sound
-  | .builtin op => heapLower (fun _ => builtinImpl op) via builtinImpl_sound
-  | .intoBox n => heapLower (fun _ => intoBoxImpl n) via intoBoxImpl_sound
-  | .intWideMul => directLower (fun _ => uintWideMulImpl) via intWideMulImpl_sound
-  | .intDiff L => directLower intDiffImpl L via intDiffImpl_sound
-  | .boolBinary op => directLower (fun _ => boolBinaryImpl op) via boolBinaryImpl_sound
-  | .unsafePanic => directLower (fun _ => unsafePanicImpl) via unsafePanicImpl_sound
-  | .boolNot => directLower (fun _ => boolNotImpl) via boolNotImpl_sound
-  | .ecIsZero => directLower ecIsZeroImpl via ecIsZeroImpl_sound
-  | .ecNeg => directLower (fun _ => ecNegImpl) via ecNegImpl_sound
-  | .gasReserveCreate => directLower gasReserveCreateImpl via gasReserveCreateImpl_sound
-  | .intRangePop => directLower intRangePopImpl via intRangePopImpl_sound
-  | .intRangeTryNew => directLower intRangeTryNewImpl via intRangeTryNewImpl_sound
-  | .arrayPopBack n => directLower arrayPopBackImpl n via arrayPopBackImpl_sound
-  | .tupleFromSpan n => directLower tupleFromSpanImpl n via tupleFromSpanImpl_sound
-  | .spanFromTuple n => directLower (fun _ => spanFromTupleImpl n) via spanFromTupleImpl_sound
-  | .arraySlice n => directLower arraySliceImpl n via arraySliceImpl_sound
-  | .arrayGet n => directLower arrayGetImpl n via arrayGetImpl_sound
-  | .unspentGas k => directLower (fun _ => unspentGasImpl k) via unspentGasImpl_sound
-  | .feltOpConst op k => directLower (fun _ => feltOpConstImpl op k) via feltOpConstImpl_sound
+  | .verifyU32 => directLower "verify_u32" (fun _ => verifyU32Impl) via verifyU32Impl_sound
+  | .uintSqrt => directLower "uint_sqrt" (fun _ => uintSqrtImpl) via uintSqrtImpl_sound
+  | .builtin op => heapLower "builtin_record" (fun _ => builtinImpl op) via builtinImpl_sound
+  | .intoBox n => heapLower "into_box" (fun _ => intoBoxImpl n) via intoBoxImpl_sound
+  | .intWideMul => directLower "int_wide_mul" (fun _ => uintWideMulImpl) via intWideMulImpl_sound
+  | .intDiff L => directLower "int_diff" intDiffImpl L via intDiffImpl_sound
+  | .boolBinary op => directLower "bool_binary" (fun _ => boolBinaryImpl op) via boolBinaryImpl_sound
+  | .unsafePanic => directLower "unsafe_panic" (fun _ => unsafePanicImpl) via unsafePanicImpl_sound
+  | .boolNot => directLower "bool_not_impl" (fun _ => boolNotImpl) via boolNotImpl_sound
+  | .ecIsZero => directLower "ec_point_is_zero" ecIsZeroImpl via ecIsZeroImpl_sound
+  | .ecNeg => directLower "ec_neg" (fun _ => ecNegImpl) via ecNegImpl_sound
+  | .gasReserveCreate => directLower "gas_reserve_create" gasReserveCreateImpl via gasReserveCreateImpl_sound
+  | .intRangePop => directLower "int_range_pop_front" intRangePopImpl via intRangePopImpl_sound
+  | .intRangeTryNew => directLower "int_range_try_new" intRangeTryNewImpl via intRangeTryNewImpl_sound
+  | .arrayPopBack n => directLower "array_snapshot_pop_back" arrayPopBackImpl n via arrayPopBackImpl_sound
+  | .tupleFromSpan n => directLower "tuple_from_span" tupleFromSpanImpl n via tupleFromSpanImpl_sound
+  | .spanFromTuple n => directLower "span_from_tuple" (fun _ => spanFromTupleImpl n) via spanFromTupleImpl_sound
+  | .arraySlice n => directLower "array_slice" arraySliceImpl n via arraySliceImpl_sound
+  | .arrayGet n => directLower "array_get" arrayGetImpl n via arrayGetImpl_sound
+  | .unspentGas k => directLower "get_unspent_gas" (fun _ => unspentGasImpl k) via unspentGasImpl_sound
+  | .feltOpConst op k => directLower "felt252_op_const" (fun _ => feltOpConstImpl op k) via feltOpConstImpl_sound
+
+/-- The certificate's name for an implementation. -/
+def Impl.certName (i : Impl) : String := i.binding.certName
 
 /-- Build code and references using the jump target offset `T`. -/
 def Impl.build (i : Impl) (T : Int) (ins : List RefExpr) : Option Compiled := i.binding.build T ins

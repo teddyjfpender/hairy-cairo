@@ -181,11 +181,6 @@ def entryOf (p : Sierra) (cert : Cert) (f : SFunc) :
   if h : g = f then return ⟨e, h ▸ hm⟩
   else none
 
-private def attach {α : Type} (x : Except String α) : Except String {a // x = .ok a} :=
-  match x with
-  | .ok a => .ok ⟨a, rfl⟩
-  | .error e => .error e
-
 /-- Once the top-level RET executes, both saved pointers equal the final allocation pointer. -/
 def exit (t : Registers) : Registers := ⟨t.ap, t.ap, t.ap⟩
 
