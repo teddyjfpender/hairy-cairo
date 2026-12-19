@@ -39,7 +39,7 @@ checker/HairyCairoChecker/Opt SierraBranches SierraHash SierraInline SierraNarro
 checker/HairyCairoChecker/Opt Sim So Superopt Traces Unroll ZeroRange
 checker/HairyCairoChecker/Opt/Fold Check Code Eval Ledger Lift Merge Plan SecondOrder Sort
 checker/HairyCairoChecker/Opt/Product Check Flow Transport Window
-checker/HairyCairoChecker/SierraCasm Automatic AutomaticByte AutomaticOutcome AutomaticRegistry AutomaticRun Manhattan OutcomeRun OutcomeSteps SignedMix
+checker/HairyCairoChecker/SierraCasm Automatic AutomaticByte AutomaticOutcome AutomaticRegistry AutomaticRun Manhattan OutcomeRun OutcomeSteps Semantic SignedMix
 checker/HairyCairoChecker/SierraCasm Casm Cert Closed Executable Glue Guarantees Json Kernel Messages Obligations Shape Sierra Simulation
 checker/HairyCairoChecker/Source AddTranslation CallerLaw CompiledAdd CompiledField CompiledPayload CompiledSplit Constants DirectCall Equality FieldTranslation FiniteLayouts FiniteTranslation GuaranteeFrames Guarantees Invocations Metered ProgramProof SplitLaw Translation Validator
 

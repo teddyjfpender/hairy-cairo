@@ -209,6 +209,7 @@ test-assurance: test-source test-host test-publication
 	cd checker && $(LAKE) env lean -DwarningAsError=true --run ../tools/check_typed_option.lean
 	cd checker && $(LAKE) env lean -DwarningAsError=true --run ../tools/check_signed.lean ../$(LEGACY_CORPUS)
 	$(PYTHON) tools/test_automatic_coverage.py
+	$(PYTHON) tools/test_semantic_coverage.py
 	$(PYTHON) tools/check_closed.py $(CLOSED_TOOLS)
 
 test-host: lean

@@ -33,7 +33,7 @@ private structure Nested where
   params : List Nat
   tags : List (Nat × List Nat)
   arguments : List (Nat × List Nat) := []
-  product : Option (Nat × Nat × Ty) := none
+  ordinary : Option (List Nat × Nat × Ty) := none
   cleanup : List (Nat × Ty) := []
   auxiliary : Option (Nat × Nat) := none
 
@@ -72,8 +72,11 @@ private def sharedSigned (p : Sierra) (id : Nat) : Option Nested := do
   let entries := p.funcs.filter fun f => f.rets.contains id
   guard (entries.all fun f => f.rets == [rc,id])
   let args := entries.map fun f => f.params.map Prod.snd
-  let signatures := [[rc],[rc,word,word]] ++ if wide then [[rc,word]] else []
-  guard (signatures.all args.contains && args.all signatures.contains)
+  -- Signed 128-bit multiplication may be a separate entry or fully
+  -- inlined. The unary function and closed entry must still be present.
+  let required := if wide then [[rc],[rc,word]] else [[rc],[rc,word,word]]
+  let permitted := if wide then [rc,word,word] :: required else required
+  guard (required.all args.contains && args.all permitted.contains && args.eraseDups.length == args.length)
   if !wide then return { params := [word], tags := [(word,tag)] }
   let tuple ← nominal p "Struct" tupleTag [word] 1
   discard <| coreBool p
@@ -160,13 +163,30 @@ private def widePair (p : Sierra) : Option Nested := do
       (opt,[3699711714,1141010124,825727644,3962874031,988819568,932750049,994194580,50639945]),
       (tuple,[3006904666,1170528082,3602309560,1431992872,2642083035,3810484670,1199201869,23721641])]
     arguments := [(opt,[pair,pair,divisor,bit]),(tuple,[])]
-    product := some (pair,quad,data)
+    ordinary := some ([pair,pair],quad,data)
     cleanup := ← [unit,pair,bit].mapM fun id => do return (id, ← Automatic.domain p id) }
+
+-- A checked wide remainder helper returns a plain u256. Its caller wraps
+-- that same nominal pair in the panic result, with no extra arguments.
+private def wideRemainder (p : Sierra) : Option Nested := do
+  let (pair,_,divisor,_) ← Automatic.divisionIds p
+  let rc ← Automatic.uniqueType p "RangeCheck" typeArg []
+  let params := [pair,pair,divisor]
+  let [helper] := p.funcs.filter (·.rets == [rc,pair]) | none
+  guard (helper.params.map Prod.snd == rc :: params)
+  guard (Automatic.domain p divisor == some (.divisor256 divisor))
+  let data ← Automatic.domain p pair
+  guard (data == .mk (some pair) [.word 128,.word 128])
+  return {
+    params := [pair,divisor]
+    tags := [(pair,← resultTag p pair)]
+    arguments := [(pair,[])]
+    ordinary := some (params,pair,data) }
 
 -- The ordinary helper is useful only alongside the corresponding u256
 -- result. Require the nominal pair, Boolean and tuple in that exact order.
 private def pairProduct (p : Sierra) (results : List (Nat × Ty)) :
-    Option (Nat × Nat × Ty) := do
+    Option (List Nat × Nat × Ty) := do
   let [(id,ok)] := results | none
   let pair ← Automatic.pairId p
   let okDecl ← p.types.lookup (← ok.tag)
@@ -177,7 +197,7 @@ private def pairProduct (p : Sierra) (results : List (Nat × Ty)) :
   let product ← nominal p "Struct" tupleTag [pair,bit] 3
   let data ← Automatic.domain p product
   guard (data == .mk (some product) [.word 128,.word 128,.bit])
-  return (pair,product,data)
+  return ([pair,pair],product,data)
 
 private structure Layout where
   results : List (Nat × Ty)
@@ -186,7 +206,7 @@ private structure Layout where
   field : Nat
   rc : Nat
   helper : Nat
-  product : Option (Nat × Nat × Ty)
+  ordinary : Option (List Nat × Nat × Ty)
   arguments : List (Nat × List Nat)
   cleanup : List (Nat × Ty)
   shared : Option Nat
@@ -199,7 +219,7 @@ private def layout (p : Sierra) : Option Layout := do
   let nested ← match entries with
     | [_] => match shared with
       | some id => some <$> sharedSigned p id
-      | none => some none
+      | none => some (wideRemainder p)
     | [_,_] => some <$> (signedPair p <|> wordPair p <|> widePair p <|> byteTuple p <|> optionPoint p)
     | _ => none
   let field ← Automatic.uniqueType p "felt252" typeArg []
@@ -247,17 +267,17 @@ private def layout (p : Sierra) : Option Layout := do
     f.params.all fun (_,n) => n == field || n == rc || match nested with
       | none => (resultTag p n).isSome
       | some policy => policy.params.contains n)
-  let product := nested.bind (·.product) <|> pairProduct p results
-  return ⟨results,tuple,marker,field,rc,helper.entry,product,arguments,(nested.map (·.cleanup)).getD [],shared⟩
+  let ordinary := nested.bind (·.ordinary) <|> pairProduct p results
+  return ⟨results,tuple,marker,field,rc,helper.entry,ordinary,arguments,(nested.map (·.cleanup)).getD [],shared⟩
 
 private def signature (l : Layout) (f : SFunc) : Option Post := do
   let ins := f.params.map Prod.snd
   if f.rets == [l.tuple] then
     guard (if f.entry == l.helper then ins == [l.field] else ins.isEmpty)
     return .payload
-  if let some (pair,product,data) := l.product then
-    if f.rets == [l.rc,product] then
-      guard (ins == [l.rc,pair,pair])
+  if let some (params,output,data) := l.ordinary then
+    if f.rets == [l.rc,output] then
+      guard (ins == l.rc :: params)
       return .ordinary data
   let id ← f.rets.getLast?
   let data ← l.results.lookup id
@@ -362,8 +382,29 @@ private def finishCall {p : Sierra} {md : Meta} (l : Layout) {i : Nat} {T : Refi
       exact .wrap hp ht callee rest w)
   else reject i "only a terminal error wrap or a direct return is allowed"
 
+-- Each cached entry carries the checked interpreter, indexed by the same
+-- strict semantics, statement, full typing environment and exact postcondition.
+-- A value computed for one particular input is never a cached proof.
+private structure Subtree (P : Nat → Option PStmt) where
+  index : Nat
+  types : Refine.Env Ty
+  post : Post
+  height : Nat
+  flow : TypedFlow.Flow P index types post
+
+-- One completed proof per statement. The cache is empty at function entry.
+-- A collision or a different continuation can only cause reanalysis.
+private structure Work (P : Nat → Option PStmt) where
+  left : Nat
+  remaining : Nat
+  cache : Array (Option (Subtree P))
+
+private def Work.spend {P : Nat → Option PStmt} (w : Work P) : Work P :=
+  { w with left := w.left - 1 }
+
 private abbrev Visit (P : Nat → Option PStmt) :=
-  (i : Nat) → (T : Refine.Env Ty) → (goal : Post) → Except String (TypedFlow.Flow P i T goal × Nat)
+  (i : Nat) → (T : Refine.Env Ty) → (goal : Post) →
+    Except String (TypedFlow.Flow P i T goal × Work P)
 
 -- Both encodings are unboxed and resolve the exact same two ordered arms.
 /-- Recover the two concrete result destinations and their exact semantic step. -/
@@ -443,22 +484,22 @@ private def propagate (p : Sierra) (md : Meta) (l : Layout) (j parent r bad pad 
   let ⟨align⟩ ← alignAt p md j
   let count := live.length - 1
   let allowed := if l.cleanup.isEmpty then (data.tag.map (·,data)).toList else l.cleanup
-  let limit := if l.product.isSome && l.cleanup.length == 3 then 4 else 1
+  let limit := if l.ordinary.isSome && l.cleanup.length == 3 then 4 else 1
   unless count ≤ limit do reject j "unexpected failure cleanup length"
   let ⟨next⟩ ← cleanup p md l parent r bad pad allowed count (j+1) live
   return ⟨FailurePath.align align next⟩
 
 private def nestedCall {p : Sierra} {md : Meta} (l : Layout) {i : Nat} {T : Refine.Env Ty}
-    (go : Nat → Visit (strictMeaning p md)) (budget : Nat)
+    (go : Work (strictMeaning p md) → Visit (strictMeaning p md)) (budget : Work (strictMeaning p md))
     (goal : Post) {entry : Nat} {ps args xs : List Nat} {ins : List Ty} {target : Post}
     (hp : strictMeaning p md i = some (.call entry ps args xs)) (ht : T.get args = some ins)
     (callee : TypedFlow.Flow (strictMeaning p md) entry (Refine.Env.ofList ps ins) target) :
-    Except String (TypedFlow.Flow (strictMeaning p md) i T goal × Nat) := do
+    Except String (TypedFlow.Flow (strictMeaning p md) i T goal × Work (strictMeaning p md)) := do
   let .result parent result true := goal | reject i "expected enclosing range-checked result"
   let .result child data true := target | reject i "expected nested range-checked result"
   let [r,x] := xs | reject i "expected a range pointer and a result"
   let allowed := if child == parent then l.shared == some child else l.results.length == 2
-  unless budget > 1 && allowed do reject i "nested layout or budget"
+  unless budget.left > 1 && allowed do reject i "nested layout or budget"
   let ⟨(good,j,bad),test⟩ ← matchAt p md (i+1) child x data.cells.length
   discard <| alignAt p md (i+2)
   let live := afterMatch T args r x (scalar .rc)
@@ -466,15 +507,15 @@ private def nestedCall {p : Sierra} {md : Meta} (l : Layout) {i : Nat} {T : Refi
   if valid : goal = .result parent result true ∧ target = .result child data true ∧
       xs = [r,x] ∧ r ≠ x ∧ data.flat then
     let ⟨failure⟩ ← propagate p md l j parent r bad (result.cells.length-2) data live
-    let (success,rest) ← go (budget-1) (i+2) (live.set good data) goal
+    let (success,rest) ← go budget.spend (i+2) (live.set good data) goal
     return (by
       obtain ⟨rfl,rfl,rfl,diff,flat⟩ := valid
       exact .matchResult hp ht callee diff flat test success failure, rest)
   else reject i "malformed result continuation"
 
-private def branches {P : Nat → Option PStmt} (go : Nat → Visit P) (i : Nat) (T : Refine.Env Ty)
-    (goal : Post) (budget : Nat) : (brs : List (Nat × List Nat)) → (sigs : List (List Ty)) →
-    Except String (Arms P T goal brs sigs × Nat)
+private def branches {P : Nat → Option PStmt} (go : Work P → Visit P) (i : Nat) (T : Refine.Env Ty)
+    (goal : Post) (budget : Work P) : (brs : List (Nat × List Nat)) → (sigs : List (List Ty)) →
+    Except String (Arms P T goal brs sigs × Work P)
   | [], [] => .ok (.nil, budget)
   | (t,xs) :: brs, ts :: sigs => do
     unless Automatic.fresh T xs do reject i "conflicting branch bindings"
@@ -485,63 +526,81 @@ private def branches {P : Nat → Option PStmt} (go : Nat → Visit P) (i : Nat)
     else reject i "branch result count"
   | _, _ => reject i "branch count"
 
+private def expand (p : Sierra) (md : Meta) (l : Layout)
+    (go : Work (strictMeaning p md) → Visit (strictMeaning p md))
+    (budget : Work (strictMeaning p md)) : Visit (strictMeaning p md) := fun i T goal => do
+  match hs : p.stmts[i]? with
+  | none => reject i "missing statement"
+  | some (.ret args) =>
+    unless decide args.Nodup && (T.drop args).isEmpty do reject i "unused or repeated return binding"
+    match hg : goal with
+    | .payload => reject i "unexpected raw tuple"
+    | .ordinary data =>
+      if ht : T.get args = some [scalar .rc, data] then
+        return (hg.symm ▸ TypedFlow.Flow.retOrdinary (strictRet (md := md) hs) ht, budget.spend)
+      else reject i "incorrect ordinary helper return"
+    | .result id data rc =>
+      if ht : T.get args = some (successPost id data rc) then
+        return (hg.symm ▸ TypedFlow.Flow.ret (strictRet (md := md) hs) ht, budget.spend)
+      else reject i "incorrect success return"
+  | some (.invoke lf args _) =>
+    unless args.Nodup do reject i "reused argument"
+    match src : sourceAt p md i with
+    | some (op, actual, targets) =>
+      if h : op = .arrayNew ∧ goal = .payload then
+        let body ← helper p md l i T
+        return (h.2.symm ▸ body, budget.spend)
+      let some d := p.libfuncs.lookup lf | reject i "missing declaration"
+      Automatic.applyRule d src fun rule step => do
+        if ht : T.get actual = some rule.inputs then
+          let (tail,rest) ← branches go i
+            (T.drop actual) goal budget (branchTargets i targets) rule.outputs
+          return (.invoke step rule ht tail,rest)
+        else reject i s!"incorrect inputs for {d.generic}"
+    | none =>
+      match call : directCallAt p md i with
+      | none => reject i "unresolved invocation"
+      | some (f,actual,xs) =>
+        let some ins := Automatic.inputDomains p f | reject i "parameter type"
+        let some target := signature l f | reject i "callee result type"
+        let ps := f.params.map Prod.fst
+        unless Automatic.fresh (T.drop actual) xs && decide ps.Nodup do reject i "call binding conflict"
+        if ht : T.get actual = some ins then
+          let (callee,rest) ← go budget f.entry (Refine.Env.ofList ps ins) target
+          if let .ordinary data := target then
+            if valid : target = .ordinary data ∧ 2 = xs.length then
+              let (tail,left) ← go rest (i+1)
+                ((T.drop actual).setAll xs [scalar .rc, data]) goal
+              return (.callOrdinary (Automatic.direct src call) ht (valid.1 ▸ callee) valid.2 tail, left)
+            else reject i "ordinary helper result count"
+          let continued := match target,p.stmts[i+1]? with
+            | .result id _ true, some (.invoke ..) => l.shared == some id
+            | _,_ => false
+          if (target != goal && target != .payload) || continued then
+            return ← nestedCall l go rest goal (Automatic.direct src call) ht callee
+          return (← finishCall l goal (Automatic.direct src call) ht callee, rest)
+        else reject i "call arguments"
+
+-- Charge a shared suffix as one leaf, while retaining its full path depth.
+-- Only finished subtrees can be reused. A back edge to an unfinished entry
+-- must still be analysed and consumes the depth allowance.
 private def visit (p : Sierra) (md : Meta) (l : Layout) :
-    Nat → Nat → Visit (strictMeaning p md)
+    Nat → Work (strictMeaning p md) → Visit (strictMeaning p md)
   | 0, _, i, _, _ => reject i "path depth exhausted"
   | depth + 1, budget, i, T, goal => do
-    unless budget > 0 do reject i "branch or call budget exhausted"
-    match hs : p.stmts[i]? with
-    | none => reject i "missing statement"
-    | some (.ret args) =>
-      unless decide args.Nodup && (T.drop args).isEmpty do reject i "unused or repeated return binding"
-      match hg : goal with
-      | .payload => reject i "unexpected raw tuple"
-      | .ordinary data =>
-        if ht : T.get args = some [scalar .rc, data] then
-          return (hg.symm ▸ TypedFlow.Flow.retOrdinary (strictRet (md := md) hs) ht, budget - 1)
-        else reject i "incorrect ordinary helper return"
-      | .result id data rc =>
-        if ht : T.get args = some (successPost id data rc) then
-          return (hg.symm ▸ TypedFlow.Flow.ret (strictRet (md := md) hs) ht, budget - 1)
-        else reject i "incorrect success return"
-    | some (.invoke lf args _) =>
-      unless args.Nodup do reject i "reused argument"
-      match src : sourceAt p md i with
-      | some (op, actual, targets) =>
-        if h : op = .arrayNew ∧ goal = .payload then
-          let body ← helper p md l i T
-          return (h.2.symm ▸ body, budget - 1)
-        let some d := p.libfuncs.lookup lf | reject i "missing declaration"
-        Automatic.applyRule d src fun rule step => do
-          if ht : T.get actual = some rule.inputs then
-            let (tail,rest) ← branches (visit p md l depth) i
-              (T.drop actual) goal budget (branchTargets i targets) rule.outputs
-            return (.invoke step rule ht tail,rest)
-          else reject i s!"incorrect inputs for {d.generic}"
-      | none =>
-        match call : directCallAt p md i with
-        | none => reject i "unresolved invocation"
-        | some (f,actual,xs) =>
-          let some ins := Automatic.inputDomains p f | reject i "parameter type"
-          let some target := signature l f | reject i "callee result type"
-          let ps := f.params.map Prod.fst
-          unless Automatic.fresh (T.drop actual) xs && decide ps.Nodup do reject i "call binding conflict"
-          if ht : T.get actual = some ins then
-            let (callee,rest) ← visit p md l depth budget f.entry (Refine.Env.ofList ps ins) target
-            if let .ordinary data := target then
-              if valid : target = .ordinary data ∧ 2 = xs.length then
-                let (tail,left) ← visit p md l depth rest (i+1)
-                  ((T.drop actual).setAll xs [scalar .rc, data]) goal
-                return (.callOrdinary (Automatic.direct src call) ht (valid.1 ▸ callee) valid.2 tail, left)
-              else reject i "ordinary helper result count"
-            let continued := match target,p.stmts[i+1]? with
-              | .result id _ true, some (.invoke ..) => l.shared == some id
-              | _,_ => false
-            if (target != goal && target != .payload) || continued then
-              return ← nestedCall l (visit p md l depth) rest goal (Automatic.direct src call) ht callee
-            return (← finishCall l goal (Automatic.direct src call) ht callee, rest)
-          else reject i "call arguments"
-
+    unless budget.left > 0 do reject i "branch or call budget exhausted"
+    if let some (some done) := budget.cache[i]? then
+      if h : done.index = i ∧ done.types = T ∧ done.post = goal then
+        unless done.height ≤ depth+1 do reject i "path depth exhausted"
+        let checked : TypedFlow.Flow (strictMeaning p md) i T goal := by
+          rw [← h.1, ← h.2.1, ← h.2.2]
+          exact done.flow
+        return (checked, { budget.spend with remaining := min budget.remaining (depth+1-done.height) })
+    let (tree,w) ← expand p md l (visit p md l depth) { budget with remaining := depth } i T goal
+    let done := Subtree.mk i T goal (depth+1-w.remaining) tree
+    return (tree, { w with
+      remaining := min budget.remaining w.remaining
+      cache := w.cache.setIfInBounds i (some done) })
 
 private structure Analysis (p : Sierra) (md : Meta) (f : SFunc) where
   ins : List Ty
@@ -559,7 +618,7 @@ private def analyse (p : Sierra) (md : Meta) (f : SFunc) : Except String (Analys
     match ho : signature l f, hs : p.sizesOf (f.params.map Prod.snd) with
     | some goal, .ok sizes =>
       if h : sizes = ins.map (·.cells.length) then
-        let (flow,_) ← visit p md l 1024 4096 f.entry (Refine.Env.ofList ps ins) goal
+        let (flow,_) ← visit p md l 1024 ⟨4096,1024,Array.replicate p.stmts.size none⟩ f.entry (Refine.Env.ofList ps ins) goal
         return ⟨ins,goal,hi,by simp [post,hl,ho],h ▸ hs,flow⟩
       else reject f.entry "parameter layout mismatch"
     | _, _ => reject f.entry "unsupported signature"

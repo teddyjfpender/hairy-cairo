@@ -49,7 +49,7 @@ def operation_gaps(version, base, row, raw, rules, paired):
     """Require the same builder and declaration at each reference and native statement."""
     name = row["case"]
     reports = row.get("operations")
-    routes = ["reference", "native"] if name in auto.SOURCE_PROOFS else ["reference"]
+    routes = ["reference", "native"]
     auto.ensure(isinstance(reports, dict) and set(reports) == set(routes), "missing operation report")
     issues = []
     for route in routes:
@@ -77,7 +77,7 @@ def operation_gaps(version, base, row, raw, rules, paired):
 
 
 def gaps(coverage, catalog, evidence, checker, rules):
-    auto.ensure(coverage["format"] == "hc-automatic-coverage/v1" and coverage["mode"] == "metered"
+    auto.ensure(coverage["format"] == "hc-automatic-coverage/v2" and coverage["mode"] == "metered"
                 and coverage["production"] is False and coverage["checker_sha256"] == auto.digest(checker)
                 and set(coverage["profiles"]) == set(auto.MANIFESTS), "missing or stale checker or profile")
     issues = []
@@ -89,6 +89,9 @@ def gaps(coverage, catalog, evidence, checker, rules):
         auto.check_floor(version, cases, rows)
         auto.check_operation_scope(version, rows, paired=True)
         auto.check_scope_sites(version, rows)
+        verified = auto.semantic.verify(version, rows, auto.TYPED_FLOOR, auto.OUTCOME_FLOOR, True)
+        auto.ensure(auto.semantic.encoded(profile["summary"]["semantics"]) == auto.semantic.encoded(verified),
+                    f"{version}: semantic summary differs from checked routes")
         for row in rows:
             name = row["case"]
             raw = (base / name / "program.sierra.json").read_bytes()
@@ -97,6 +100,9 @@ def gaps(coverage, catalog, evidence, checker, rules):
                         (len(program["funcs"]), len(program["statements"])), f"{name} scope differs")
             if row["status"] != "typed" or row["signature_refusals"] != []:
                 issues.append(f"{version}/{name}: incomplete typing")
+            for route, result in row["semantics"].items():
+                if "refusal" in result:
+                    issues.append(f"{version}/{name}/{route}: unproved whole-program semantic typing")
             paired = False
             try:
                 auto.verify_source_evidence(version, base, row, paired=True)
@@ -116,7 +122,7 @@ def gaps(coverage, catalog, evidence, checker, rules):
 
 
 def replay_gaps(coverage, work):
-    """Bind source proofs to the current native run and require strict measured compatibility.
+    """Bind every native route to the current replay and require strict measured compatibility.
 
     Always reconcile the artifacts again. The saved readiness summary is not evidence.
     This profile has actual paired VM budget probes. The legacy profile still has
@@ -132,23 +138,31 @@ def replay_gaps(coverage, work):
                 issues.append(f"{version}/{name}: unresolved {key}")
     for row in coverage["profiles"][version]["cases"]:
         name = row["case"]
-        if name not in auto.SOURCE_PROOFS:
-            continue  # gaps() already refuses every unregistered program.
         replay = live["programs"]["corpus/" + name]["metered"]
         if replay["status"] != "pass" or replay["scope"] != "complete":
             issues.append(f"{version}/{name}: missing complete native replay")
             continue
-        source = row["source_receipts"]["native"]
-        lir = replay["evidence"]["lir"]["receipt"]
-        if (replay["source_sha256"] != source["source_sha256"]
-                or replay["reference_sha256"] != row["source_receipts"]["reference"]["backend"]["sierra_sha256"]
-                or replay["native_sha256"] != source["backend"]["sierra_sha256"]
-                or replay["certificate_sha256"] != source["backend"]["certificate_sha256"]
-                or lir["lir_sha256"] != source["lir_sha256"]
-                or lir["certificate_sha256"] != source["lir_certificate_sha256"]
-                or json.dumps(replay["evidence"]["lowering"], sort_keys=True)
-                != json.dumps(source["backend"], sort_keys=True)):
-            issues.append(f"{version}/{name}: native replay differs from source proof")
+        if name in auto.SOURCE_PROOFS:
+            source = row["source_receipts"]["native"]
+            source_digest = source["source_sha256"]
+            native = source["backend"]
+            reference = row["source_receipts"]["reference"]["backend"]
+            placement = row["native_lir"]
+            auto.ensure(source["lir_sha256"] == placement["lir_sha256"]
+                        and source["lir_certificate_sha256"] == placement["certificate_sha256"],
+                        f"{version}/{name}: detached source placement")
+        else:
+            source_digest = auto.digest(auto.CURRENT / name / "program.cairo")
+            native = row["operations"]["native"]["backend"]
+            reference = row["operations"]["reference"]["backend"]
+            placement = row["native_lir"]
+        if (replay["source_sha256"] != source_digest
+                or replay["reference_sha256"] != reference["sierra_sha256"]
+                or replay["native_sha256"] != native["sierra_sha256"]
+                or replay["certificate_sha256"] != native["certificate_sha256"]
+                or auto.semantic.encoded(replay["evidence"]["lir"]["receipt"]) != auto.semantic.encoded(placement)
+                or auto.semantic.encoded(replay["evidence"]["lowering"]) != auto.semantic.encoded(native)):
+            issues.append(f"{version}/{name}: native replay differs from metered evidence")
     return issues
 
 

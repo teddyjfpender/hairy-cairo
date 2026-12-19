@@ -30,6 +30,8 @@ TRANSLATION = Path("checker/HairyCairoChecker/Source/Translation.lean")
 CONSTANTS = TRANSLATION.with_name("Constants.lean")
 METERED = TRANSLATION.with_name("Metered.lean")
 OBLIGATIONS = Path("checker/HairyCairoChecker/SierraCasm/Obligations.lean")
+SEMANTIC = OBLIGATIONS.with_name("Semantic.lean")
+MEMO = OBLIGATIONS.with_name("AutomaticOutcome.lean")
 OBL_KERNEL = OBLIGATIONS.with_name("Kernel.lean")
 INVOCATIONS = TRANSLATION.with_name("Invocations.lean")
 DIRECT_CALL = TRANSLATION.with_name("DirectCall.lean")
@@ -92,6 +94,8 @@ open HairyCairoSpec.Source.Addition
     MACHINE: "",
     METERED: "",
     OBLIGATIONS: "",
+    SEMANTIC: "",
+    MEMO: "",
     OBL_KERNEL: "",
     INVOCATIONS: "",
     DIRECT_CALL: "",
@@ -158,6 +162,22 @@ open HairyCairoChecker.Source.Translation
 # A guard name identifies the independent executable obligation. Other rows
 # name the theorem that must fail when only this definition changes.
 MUTANTS = [
+    (SEMANTIC, "check", "⟨(.deterministic,r),.deterministic h⟩", "⟨(.family,r),.deterministic h⟩"),
+    (SEMANTIC, "check", "⟨(.family,r),.family g⟩", "⟨(.deterministic,r),.family g⟩"),
+    (SEMANTIC, "Accepted.complete", "checkComplete p c t md = .ok r", "checkComplete p c t {} = .ok r"),
+    (SEMANTIC, "Allowed.unique", "o = .success vs ∧", "o = .payload ∧"),
+    (SEMANTIC, "Accepted.sound", "Typed types vs", "Typed types []"),
+    (SEMANTIC, "Accepted.sound", "∀ H, ¬ IllTyped P H f.entry V", "∀ H, ¬ IllTyped P H (f.entry+1) V"),
+    (SEMANTIC, "Accepted.sound", "Returns P H f.entry V ys ↔ ∃ x, ys = o.render x",
+     "Returns P H f.entry V ys ↔ ys = o.render 0"),
+    (SEMANTIC, "Accepted.sound", "u.fp = s.fp", "u.fp = s.fp+1"),
+    (SEMANTIC, "Accepted.sound", "flatten.length).eval m u", "flatten.length).eval m s"),
+    (SEMANTIC, "Accepted.placed", "let g := layout.scope f.entry", "let g := layout.scope (f.entry+1)"),
+    (SEMANTIC, "Accepted.placed", "g (layout.point f.entry) V ys", "g (layout.point (f.entry+1)) V ys"),
+    (MEMO, "visit", "done.index = i ∧", "done.index = i+1 ∧"),
+    (MEMO, "visit", "done.types = T ∧", "done.types = [] ∧"),
+    (MEMO, "visit", "done.post = goal then", "done.post = .payload then"),
+    (MEMO, "visit", "Subtree.mk i T goal (depth+1-w.remaining)", "Subtree.mk (i+1) T goal (depth+1-w.remaining)"),
     (PAYLOAD, "family", "[[x]]) .payload := by", "[[x]]) (.success []) := by"),
     (PAYLOAD, "flow", "n = 4 ∧ Returned m ⟨", "n = 5 ∧ Returned m ⟨"),
     (PAYLOAD, "flow", "element : m ptr.val = some x", "element : m (ptr.val+1) = some x"),
@@ -371,6 +391,13 @@ MUTANTS = [
     (WIDE, "quadLaw", "Felt.ofNat' 12", "Felt.ofNat' 11"),
     (WIDE, "quadLaw", "token b e, token c d", "token b e, token c e"),
     (WIDE, "quadLaw", "(n / m) (n % m)", "(n / m) (n % (m+1))"),
+    (WIDE, "zeroPair", "if vs = [[0,0]] then", "if vs = [[0,1]] then"),
+    (WIDE, "zeroPair", "then (0,[]) else (1, vs)", "then (1,[]) else (0, vs)"),
+    (WIDE, "zeroPair", "else (1, vs)", "else (1, [[0,0]])"),
+    (WIDE, "zeroPair", "outputs := [[], [.divisor256 divisor]]", "outputs := [[.divisor256 divisor], []]"),
+    (WIDE, "zeroPair_exact", "if wideValue lo hi = 0 then", "if wideValue hi hi = 0 then"),
+    (WIDE, "zeroPair_exact", "if wideValue lo hi = 0 then", "if wideValue lo lo = 0 then"),
+    (WIDE, "zeroPair_exact", "else (1,[[lo,hi]]) := by", "else (1,[[hi,lo]]) := by"),
     (WIDE, "rootPair", "Felt.ofNat' 7", "Felt.ofNat' 6"),
     (WIDE, "rootPair", "wideValue (part v 0) (part v 1)", "wideValue (part v 1) (part v 0)"),
     (CALLER, "runs", "SplitLaw.readCells mem (rc + 8)", "SplitLaw.readCells mem (rc + 7)"),
@@ -473,7 +500,8 @@ MUTANTS = [
     (TRANSLATION, "abi-tag", "if b then 1 else 0", "if b then 0 else 1"),
 ]
 
-PROOFS = {"family", "flow", "all_returns", "execute", "Returned.owned", "alias_possible",
+PROOFS = {"check", "Accepted.complete", "Allowed.unique", "Accepted.sound", "Accepted.placed", "visit",
+          "family", "flow", "all_returns", "execute", "Returned.owned", "alias_possible",
           "allocated", "execution", "word_exact",
           "trimEndpoint", "trimMax16", "trimMin16", "decrement16", "positiveTo16", "belowMaxTo16",
           "FailurePath.dropSaved", "ResultMatch.success", "ResultMatch.failure", "FailurePath.wrap", "Flow.matchResult",
@@ -492,7 +520,7 @@ PROOFS = {"family", "flow", "all_returns", "execute", "Returned.owned", "alias_p
           "nonpositiveSigned", "trimSigned", "minusOneProduct", "multiplyMinusOne", "splitSigned",
           "narrowSigned8", "negateNegative", "restoreCarry", "divide8", "divideMagnitude8", "divideNonnegative8",
           "narrowSignedToWord", "restoreNegative", "negateCarry", "narrowCarry",
-          "produceProduct", "consumeProduct", "quadLaw", "rootPair",
+          "produceProduct", "consumeProduct", "quadLaw", "rootPair", "zeroPair", "zeroPair_exact",
           "Program.distinct", "runs", "limbs_iff", "verified", "pair", "body_image", "first_image", "toReturn", "packed_eq",
           "unpack", "range_cells", "signed_iff", "caller", "digits_iff", "fits",
           "Spec.complete", "table", "boolean", "bounded",

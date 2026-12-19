@@ -8,6 +8,7 @@ import HairyCairoChecker.SierraCasm.AutomaticOutcome
 import HairyCairoChecker.SierraCasm.AutomaticByte
 import HairyCairoChecker.SierraCasm.Obligations
 import HairyCairoChecker.SierraCasm.OutcomeRun
+import HairyCairoChecker.SierraCasm.Semantic
 import HairyCairoChecker.SierraCasm.Manhattan
 import HairyCairoChecker.SierraCasm.SignedMix
 import HairyCairoChecker.SierraCasm.Simulation

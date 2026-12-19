@@ -580,12 +580,88 @@ both match encodings, constructor padding, nested data, selector ranges,
 resource exclusion and nominal identity on real program declarations.
 They also replay 35 complete Sierra evaluations across both encodings.
 
+## Common semantic contract on both routes
+
+[`Semantic.Accepted.sound`](../../checker/HairyCairoChecker/SierraCasm/Semantic.lean)
+requires an inhabited input domain for each declared function and a complete
+kernel proof for the same programs and metadata via `Accepted.complete`.
+For every admissible input there is a typed outcome. In **every** Sierra
+context there is no ill-typed execution and the possible grouped returns
+are exactly the renderings of that outcome. Every machine execution
+satisfying `Automatic.Run` selects one of these renderings on the stack
+and restores the original frame. `Exact.unique` proves that a typed
+interpretation of any legal return agrees with the outcome.
+
+The deterministic policy proves a singleton raw return. The family
+policy allows the address of an error array to vary. The checker tries
+the stronger policy first, then the second one. A successful backend
+replay alone is insufficient for either. `Accepted.placed` extends the
+same result and safety property to every entry of the checked LIR with
+that exact target, in both directions. It starts after placement.
+
+```sh
+hc-check sierra-casm-semantic program.sierra.json program.casm.json cert.json \
+  --meta meta.json --costs costs.json --json
+hc-check sierra-casm-semantic program.sierra.json program.casm.json cert.json \
+  --lir lir.json lir-cert.json --meta meta.json --costs costs.json --json
+```
+
+The first command requires the matching reference CASM label. The second
+requires metered LIR replay, its exact Sierra target and unlabelled native
+CASM. Both decode the instruction list up to the certified code size.
+The complete kernel separately reconstructs all trailing constants and
+circuit tables. An omitted instruction or an unexplained trailing word
+fails verification. The `hc-check/semantic/v1` receipt explicitly leaves
+machine existence, source preservation and production approval open.
+
+The outcome checker shares completed proofs at control-flow joins.
+A cached interpreter is indexed by the actual strict semantics. Reuse
+requires equality of the statement, every live variable with its type
+and the full return postcondition. The interpreter is proved correct on
+every compatible environment. A hit still costs one leaf and its original
+depth must fit. An unfinished proof can never satisfy a recursive lookup.
+This permits all 511 statements of the inlined native `i128_math` to be
+checked within the existing limits. Each reference image has a separate
+multiplication function and 230 statements.
+
+### Coverage by route
+
+`make assurance-coverage` checks all 100 pinned files on both routes
+under each release. The table gives all-functions semantic typing. The
+last two columns include only programs with one of these proofs.
+
+| Release and route | Unique raw | Exact family | No proof | Functions | Statements |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| 2.19.6 reference | 13 | 14 | 73 | 115 of 650 | 3,208 of 26,612 |
+| 2.19.6 native | 12 | 15 | 73 | 117 of 649 | 3,685 of 27,050 |
+| 2.22.0 reference | 13 | 14 | 73 | 115 of 650 | 3,208 of 26,441 |
+| 2.22.0 native | 12 | 15 | 73 | 117 of 649 | 3,685 of 26,907 |
+
+The same 27 files qualify on all four configurations. Native
+`u512_divmod` inlines the product, tests both divisor limbs and has
+a panic helper. It needs the exact-family policy. The [native controls](../../tools/check_native_wide_division.lean)
+check that branch, nonzero propagation, all nine verifier links and
+every statement. The reference version admits raw uniqueness. Neither
+a shared name nor this typing result establishes equal observable behavior
+between compilers.
+
+The [coverage verifier](../../tools/semantic_coverage.py) recomputes
+the denominators and validates each positive receipt or explicit semantic
+refusal. The metered report uses `hc-automatic-coverage/v2`. Exact native
+LIR, placement certificate, Sierra, backend and statement obligations
+are pinned separately for both releases. Preflight additionally reconciles
+all 100 native 2.22.0 programs with the independently produced compatibility
+artifacts. To add a case, check each route and entry, update the affected
+policy only with corresponding proof evidence, and rerun the negative
+controls. A missing artifact, detached proof or changed target fails the
+gate even if all totals stay constant.
+
 ## Pinned corpus coverage
 
-The bounded measurement uses the 100 pinned Sierra and CASM pairs for each
+The reference measurement uses the 100 pinned Sierra and CASM pairs for each
 Cairo version. It generates registry certificates, gas metadata and local
-costs with the corresponding release oracle. It does not regenerate source,
-Sierra or CASM. Every positive classification comes from the real
+costs with the corresponding release oracle. The native route separately
+compiles each pinned Cairo file through placed LIR to Sierra and CASM. Every positive classification comes from the real
 `hc-check` binary. The measurement checks the corpus manifests and the
 complete receipt hashes.
 

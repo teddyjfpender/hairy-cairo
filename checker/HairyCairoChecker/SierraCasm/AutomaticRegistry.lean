@@ -594,6 +594,8 @@ def ruleFor (p : Sierra) (d : Decl) : (op : Impl) → Option (Rule op.sem)
     discard <| uniqueType p "BoundedInt" valueArg [0,2^128-2]
     if h : k = 2^128-1 then return h.symm ▸ trimMaximum
     else none
+  | .doubleIsZero => do
+    plain d "u256_is_zero" (zeroPair (← pairId p) (← divisorId p))
   | .doubleRoot => do
     discard <| uniqueType p "RangeCheck" typeArg []
     plain d "u256_sqrt" (rootPair (← pairId p))

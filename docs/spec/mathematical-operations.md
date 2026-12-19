@@ -52,8 +52,8 @@ invocation after a return, vary token endpoints under the same generic
 name and reject out-of-range literals and field-zero divisors. Unknown
 declarations and a missing producer proof count as gaps.
 
-`make assurance-coverage` checks each reference program and each native
-artifact in the paired source proofs. The per-program `operations` entries
+`make assurance-coverage` checks all 100 reference programs and all 100
+native compilations per release. The per-program `operations` entries
 in `build/conform/metered-coverage.json` retain the rows and the full
 backend bindings. The report retains the exact native Sierra text because
 native declaration IDs can differ from the reference. For the pinned
@@ -61,15 +61,15 @@ reference files, the gate compares the digest of all rows in case-name
 order against `REFERENCE_OPERATIONS` in
 [the measurement driver](../../tools/check_automatic_coverage.py).
 A paired run also checks `NATIVE_OPERATIONS` independently for each release.
-The digest includes the release, all five case names, exact native Sierra
+The digest includes the release, all 100 case names, exact native Sierra
 digests and every native row. Preserving totals, generic names or local
 IDs while changing a specialization fails the gate. Review individual
 invocations and the declarations they reference before changing these pins.
 
-| Profile | Reference invocations covered across 100 programs | Native invocations covered across five paired programs |
+| Profile | Reference invocations covered across 100 programs | Native invocations covered across 100 programs |
 | --- | ---: | ---: |
-| 2.19.6 | 16,895 of 25,086 | 87 of 96 |
-| 2.22.0 | 16,815 of 24,915 | 87 of 96 |
+| 2.19.6 | 16,895 of 25,086 | 17,363 of 25,540 |
+| 2.22.0 | 16,815 of 24,915 | 17,301 of 25,397 |
 
 An invocation counts once per static Sierra statement. Returns are
 excluded. The denominator includes control flow, storage operations and
@@ -110,15 +110,17 @@ receipt still exposes counts. `Report.scope_count` proves each count
 from the ordered list.
 
 The measurement gate checks the list against those counts and the actual
-Sierra statements. `REFERENCE_OBLIGATIONS` separately binds the release,
-case, Sierra digest and every obligation in order. Per-source lists govern
+Sierra statements. `REFERENCE_OBLIGATIONS` and `NATIVE_OBLIGATIONS` separately bind the
+release, case, Sierra digest and every obligation in order. Per-source lists govern
 both producer routes. Equal totals after moving a use, leaving an old
 unindexed report, or silently adding a new premise all fail the gate.
 
-| Reference corpus | Obligations | Statements with obligations | Statements with multiple obligations |
+| Release and route | Obligations | Statements with obligations | Statements with multiple obligations |
 | --- | ---: | ---: | ---: |
-| 2.19.6 | 1,829 | 1,645 | 171 |
-| 2.22.0 | 1,798 | 1,614 | 171 |
+| 2.19.6 reference | 1,829 | 1,645 | 171 |
+| 2.19.6 native | 1,865 | 1,679 | 173 |
+| 2.22.0 reference | 1,798 | 1,614 | 171 |
+| 2.22.0 native | 1,833 | 1,647 | 173 |
 
 These counts describe proof requirements. The [release preflight](../../tools/check_release_coverage.py)
 reports every premise outside a checked paired policy and separately lists

@@ -14,7 +14,7 @@ import check_release_coverage as gate  # noqa: E402
 class Qualification(unittest.TestCase):
     def setUp(self):
         self.checker = Path(__file__)
-        self.report = dict(format="hc-automatic-coverage/v1", mode="metered", production=False,
+        self.report = dict(format="hc-automatic-coverage/v2", mode="metered", production=False,
                            checker_sha256=gate.auto.digest(self.checker), profiles={})
         case = "boolean_ops"
         libfunc = {"id": {"id": 7}, "long_id": {"generic_id": "bool_xor_impl", "generic_args": []}}
@@ -48,14 +48,17 @@ class Qualification(unittest.TestCase):
                 for route, receipt in receipts.items()}
             row = dict(case=case, functions=2, statements=28, status="typed", signature_refusals=[],
                        source_proof=report, source_receipts=receipts, operations=operations,
-                       native_sierra=self.program.decode())
-            self.report["profiles"][version] = dict(manifest_sha256=manifest, cases=[row])
+                       native_sierra=self.program.decode(),
+                       native_lir=dict(lir_sha256=native["lir"], certificate_sha256=native["lir_certificate"]),
+                       semantics={"reference": {}, "native": {}})
+            self.report["profiles"][version] = dict(manifest_sha256=manifest, cases=[row], summary=dict(semantics={}))
         ids = ["bool_xor_impl"] + [f"op_{i}" for i in range(1, 288)]
         self.catalog = dict(upstream=gate.math.VERSION, ids=ids)
         self.math = dict(upstream=gate.math.VERSION, disjoint_groups=dict(bridge_and_local_witness=ids.copy()))
 
     def gaps(self):
         with patch.object(gate.auto, "pinned", return_value=["boolean_ops"]), \
+             patch.object(gate.auto.semantic, "verify", return_value={}), \
              patch.object(gate.auto, "check_floor"), \
              patch.object(gate.auto, "check_scope_sites"), \
              patch.object(gate.auto, "check_operation_scope"), \
@@ -102,6 +105,17 @@ class Qualification(unittest.TestCase):
             replay = deepcopy(original)
             replay["evidence"]["lowering"][field] = 1 if field == "kernel" else "changed"
             self.assertTrue(check(replay), field)
+        # Even an unregistered source has to replay the exact native
+        # program and both complete receipts. No assumption of equal IDs.
+        with patch.object(gate.auto, "SOURCE_PROOFS", {}), \
+             patch.object(gate.auto, "digest", return_value=receipt["source_sha256"]):
+            self.assertEqual(check(original), [])
+            for key in ("lowering", "lir"):
+                stale = deepcopy(original)
+                stale["evidence"][key]["unreviewed" if key == "lowering" else "receipt"] = {}
+                self.assertTrue(check(stale))
+            for key in ("source_sha256", "reference_sha256", "native_sha256", "certificate_sha256"):
+                self.assertTrue(check(dict(original, **{key: "other"})))
         with patch.object(gate.readiness, "reconcile", side_effect=ValueError("stale evidence")):
             with self.assertRaisesRegex(ValueError, "stale evidence"):
                 gate.replay_gaps(self.report, Path("work"))
@@ -207,7 +221,7 @@ class Qualification(unittest.TestCase):
         self.report["checker_sha256"] = "f" * 64
         self.assertEqual(self.gaps(), [])
         for version, profile in self.report["profiles"].items():
-            profile["summary"] = {"typed": 100}
+            profile["summary"]["typed"] = 100
             row = profile["cases"][0]
             for edit in (dict(status="conditional"), dict(signature_refusals=["Array"]), dict(source_proof={})):
                 with self.subTest(version=version, edit=edit):
@@ -244,9 +258,8 @@ class Qualification(unittest.TestCase):
                 row[key] = changed
                 issues = self.gaps()
                 self.assertIn("missing paired source proof", issues[0])
-                self.assertEqual(len(issues), 2 if path == "case" else 3)
-                if path != "case":
-                    self.assertTrue(all("2 uncovered invocations" in x for x in issues[1:]))
+                self.assertEqual(len(issues), 3)
+                self.assertTrue(all("2 uncovered invocations" in x for x in issues[1:]))
         for route in ["reference", "native"]:
             digests = original["source_proof"]
             if route == "native":

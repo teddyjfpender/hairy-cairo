@@ -26,6 +26,7 @@ ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "tools"))
 import check_math_coverage as math  # noqa: E402
 import outcome_image  # noqa: E402
+import semantic_coverage as semantic  # noqa: E402
 
 LEGACY = ROOT / "conformance/corpus"
 CURRENT = ROOT / "build/targets/2.22.0/corpus"
@@ -46,8 +47,8 @@ REFERENCE_OPERATIONS = {
 # Native IDs, order and declarations can differ from the reference. Bind
 # assignments to each reviewed native Sierra image under its release.
 NATIVE_OPERATIONS = {
-    "2.19.6": "5614a20db86523776ba719f3e0d34b8e624796aef6558b9acc06926a674d672c",
-    "2.22.0": "9339e610e55a2c13f01fa42e1e007ab39cb5c1ee51a8422cc3bee5642c3c776f",
+    "2.19.6": "9038ba15839307dd50fddbbca9d6fe317e987512445ec3d8d979ec3c940fb162",
+    "2.22.0": "388e24236bbd04f16f5fda85941dd22fb793dd1f5a7756c6c527c2e8974456ab",
 }
 TYPED_FLOOR = {"ap_revocation": (2, 14), "boolean_ops": (2, 28), "bounded_guarantees": (3, 37),
                "bounded_nonzero": (2, 9),
@@ -468,14 +469,14 @@ def check_operation_scope(version, rows, *, paired=False):
            f"{version}: concrete operation coverage changed ({actual}), review individual invocations")
     native = []
     for row in rows:
-        has_native = paired and row["case"] in SOURCE_PROOFS
+        has_native = paired
         ensure(set(row["operations"]) == ({"reference", "native"} if has_native else {"reference"})
                and (isinstance(row.get("native_sierra"), str) if has_native else "native_sierra" not in row),
                f"{version}/{row['case']}: unexpected native operation scope")
         if has_native:
             native.append(row)
     if paired:
-        ensure(len(native) == len(SOURCE_PROOFS) and {r["case"] for r in native} == set(SOURCE_PROOFS),
+        ensure(len(native) == len(rows) == len({r["case"] for r in native}),
                f"{version}: missing native operation scope")
         actual = compute_native_pin(version, native)
         ensure(actual == NATIVE_OPERATIONS[version],
@@ -508,6 +509,34 @@ def gas_controls(checker, files):
         ensure(actual.startswith(reason), f"gas_balance wrong refusal: {actual}")
 
 
+def semantic_attempt(checker, version, case, files, native=False):
+    """Use the installed checker. Only a refusal of both policies counts as an open case."""
+    core = [checker, "sierra-casm-semantic", files["sierra"], files["casm"], files["certificate"]]
+    lir = ["--lir", files["lir"], files["lir_certificate"]] if native else []
+    flags = ["--meta", files["meta"], "--costs", files["costs"], "--json"]
+    proof = run(*core, *lir, *flags)
+    if proof.returncode != 0:
+        why = rejection(proof)
+        ensure(not proof.stdout and why.startswith("OBL-SEMANTIC: OBL-AUTO-TYPE: ")
+               and " / OBL-AUTO-OUTCOME: " in why,
+               f"{version}/{case}: unexpected semantic failure {why}")
+        return {"refusal": why}
+
+    result = json.loads(proof.stdout)
+    receipt_ok(result["backend"], {k: files[k] for k in ("sierra", "casm", "certificate", "meta", "costs")})
+    if native:
+        # The LIR proof is mandatory even when the same Sierra program
+        # already has an independently replayed backend certificate.
+        bare = run(*core, *flags)
+        ensure(not bare.stdout and rejection(bare).startswith("OBL-SEMANTIC-PROFILE:"),
+               f"{version}/{case}: detached LIR accepted")
+        if case in ("u512_divmod", "ap_revocation"):
+            wrong = run(*core, "--lir", files["lir"], files["certificate"], *flags)
+            ensure(wrong.returncode == 1 and not wrong.stdout and "rejected: " in wrong.stderr,
+                   f"{version}/{case}: wrong LIR certificate accepted")
+    return result
+
+
 def native_program(version, case, source, work, checker, oracle, native):
     """Compile the verifier-selected bytes. Use the reference only to price the emitted Sierra."""
     hs, rust = native
@@ -523,35 +552,47 @@ def native_program(version, case, source, work, checker, oracle, native):
     files = {"sierra": work / "program.sierra.json", "casm": work / "program.casm.json",
              "certificate": work / "cert.json", "meta": work / "meta.json", "costs": work / "costs.json"}
     lir, witness = work / "lir.json", work / "lir-cert.json"
-    lower, upper = work / "lir-receipt.json", work / "typed.json"
+    lower, upper = work / "lir-receipt.json", work / "receipt.json"
     raw = [rust, "compile-cairo", source, "--frontend", "native", "--target-cairo", version]
     price_input = work / "price-input.json"
     build(*raw, "-o", price_input)
     build(oracle, "gas-costs", price_input, "-o", files["costs"])
+    typed = semantic.policy(case, "native", TYPED_FLOOR, OUTCOME_FLOOR) == "unique-raw"
+    safety = ["--require-typed"] if typed else []
+    if case in SOURCE_PROOFS:
+        safety.append("--reject-external")
     build(*raw, "-o", files["sierra"], "--casm", files["casm"], "--cert-v1", files["certificate"],
           "--gas-meta", files["meta"], "--costs", files["costs"], "--receipt", upper,
-          "--require-complete", "--require-typed", "--reject-external",
+          "--require-complete", *safety,
           "--require-lir", "--lir", lir, "--lir-cert", witness, "--lir-receipt", lower)
     ensure(price_input.read_bytes() == files["sierra"].read_bytes(), "detached native pricing input")
     replay = json.loads(build(checker, "lir-sierra", lir, files["sierra"], witness, "--json"))
-    typed = json.loads(build(checker, "sierra-casm-typed", files["sierra"], files["casm"], files["certificate"],
+    mode = "sierra-casm-typed" if typed else "sierra-casm-complete"
+    proof = json.loads(build(checker, mode, files["sierra"], files["casm"], files["certificate"],
                              "--meta", files["meta"], "--costs", files["costs"], "--json"))
-    receipt_ok(typed["backend"], files)
-    ensure(replay == json.loads(lower.read_bytes()) and typed == json.loads(upper.read_bytes())
-           and replay["format"] == "hc-check/lir-sierra/v1" and replay["metered"] is True
-           and replay["lir_sha256"] == digest(lir) and replay["certificate_sha256"] == digest(witness)
-           and replay["sierra_sha256"] == typed["backend"]["sierra_sha256"]
-           and replay["upstream"] == typed["upstream"] == "cairo-lang-" + version
-           and replay["functions"] == typed["functions"]
-           and (replay["functions"], replay["statements"]) == TYPED_FLOOR[case]
-           and typed["format"] == "hc-check/sierra-casm-typed/v1" and typed["production"] is False
-           and typed["scope"] == "all-functions-typed",
+    backend = proof["backend"] if typed else proof
+    receipt_ok(backend, files)
+    ensure(semantic.encoded(replay) == semantic.encoded(json.loads(lower.read_bytes()))
+           and semantic.encoded(proof) == semantic.encoded(json.loads(upper.read_bytes()))
+           and replay["lir_sha256"] == digest(lir) and replay["certificate_sha256"] == digest(witness),
            f"{version}/{case}: native receipt mismatch")
-    check_source_scopes(case, typed["backend"]["proof_scopes"])
-    sites = operations(checker, version, files, typed["backend"])
+    program = json.loads(files["sierra"].read_bytes())
+    semantic.check_lir(version, replay, backend, len(program["funcs"]), len(program["statements"]))
+    if typed:
+        ensure(proof["upstream"] == "cairo-lang-" + version and proof["functions"] == replay["functions"]
+               and proof["format"] == "hc-check/sierra-casm-typed/v1" and proof["production"] is False
+               and proof["scope"] == "all-functions-typed"
+               and proof["sierra"] == "total-unique-on-admissible-inputs"
+               and proof["casm"] == "conditional-on-Automatic.Run",
+               f"{version}/{case}: native deterministic proof mismatch")
+    sites = operations(checker, version, files, backend)
     files.update(lir=lir, lir_certificate=witness, source=source)
-    receipt = installed_metered(checker, version, case, files, work)
-    return {key: digest(path) for key, path in files.items()}, receipt, sites
+    accepted = semantic_attempt(checker, version, case, files, native=True)
+    receipt = None
+    if case in SOURCE_PROOFS:
+        check_source_scopes(case, backend["proof_scopes"])
+        receipt = installed_metered(checker, version, case, files, work)
+    return {key: digest(path) for key, path in files.items()}, receipt, sites, replay, accepted
 
 
 def verify_source_report(version, case, report, hashes, vm_digest=None, native_hashes=None):
@@ -717,13 +758,24 @@ def measure(checker, oracle, version, base, scratch, case, *, vm_runs=None, nati
     unproved = [i for i, s in enumerate(cert["statements"]) if s["impl"] == "uncertified"]
     ensure(cert["scope"] == ("partial" if unproved else "complete"), f"{case}: scope mismatch")
     args = (si, files["casm"], files["certificate"], "--meta", files["meta"], "--costs", files["costs"])
+    row["semantics"] = {"reference": semantic_attempt(checker, version, case, files)}
+    row["operations"] = {}
+    hashes = other = None
+    if native:
+        nw = work / "native"
+        hashes, other, sites, replay, outcome = native_program(
+            version, case, base / case / "program.cairo", nw, checker, oracle, native)
+        row["operations"]["native"] = sites
+        row["semantics"]["native"] = outcome
+        row["native_lir"] = replay
+        row["native_sierra"] = (nw / "program.sierra.json").read_bytes().decode("utf-8")
     typed = run(checker, "sierra-casm-typed", *args, "--json")
     if typed.returncode == 0:
         if case == "gas_balance":
             gas_controls(checker, files)
         result = json.loads(typed.stdout)
         receipt_ok(result["backend"], files)
-        row["operations"] = {"reference": operations(checker, version, files, result["backend"])}
+        row["operations"]["reference"] = operations(checker, version, files, result["backend"])
         ensure(not unproved and result["format"] == "hc-check/sierra-casm-typed/v1"
                and result["scope"] == "all-functions-typed" and result["production"] is False
                and result["upstream"] == "cairo-lang-" + version
@@ -736,13 +788,8 @@ def measure(checker, oracle, version, base, scratch, case, *, vm_runs=None, nati
             source = base / case / "program.cairo"
             installed = installed_metered(checker, version, case, dict(files, source=source), work)
             row["source_receipts"] = {"reference": installed}
-            hashes = None
             if native:
-                hashes, other, sites = native_program(version, case, source, work / "native", checker, oracle, native)
                 row["source_receipts"]["native"] = other
-                row["operations"]["native"] = sites
-                # The native producer's declaration IDs and order can differ from the pinned artifact.
-                row["native_sierra"] = (work / "native/program.sierra.json").read_bytes().decode("utf-8")
             row["source_proof"] = source_proof(version, case, base / case, work, result["backend"],
                                                 vm_runs, hashes)
         return dict(row, status="typed")
@@ -761,7 +808,7 @@ def measure(checker, oracle, version, base, scratch, case, *, vm_runs=None, nati
         if complete.returncode == 0:
             backend = json.loads(complete.stdout)
             receipt_ok(backend, files)
-            row["operations"] = {"reference": operations(checker, version, files, backend)}
+            row["operations"]["reference"] = operations(checker, version, files, backend)
             ensure(reason.startswith("OBL-AUTO-TYPE:"), f"{case}: unexpected typed rejection {reason}")
             if case in OUTCOME_FLOOR:
                 proc = run(checker, "sierra-casm-outcomes", *args, "--json")
@@ -935,6 +982,14 @@ def profile(checker, version, base, oracle, jobs, native=None):
                    f"{version}: {case} controls failed: {control.stdout[:300]} {control.stderr[:300]}")
             print(control.stdout.strip(), flush=True)
 
+        if native:
+            wide = subprocess.run([os.getenv("LAKE", "lake"), "env", "lean", "-DwarningAsError=true",
+                                   "--run", "../tools/check_native_wide_division.lean", version,
+                                   Path(directory) / "u512_divmod/native"],
+                                  cwd=ROOT / "checker", text=True, capture_output=True, timeout=120)
+            ensure(wide.returncode == 0 and "checked native remainder, both branches and all 133 statements"
+                   in wide.stdout, f"{version}: native wide controls failed: {wide.stdout[-300:]} {wide.stderr[:300]}")
+            print(wide.stdout.strip(), flush=True)
         direct = subprocess.run([os.getenv("LAKE", "lake"), "env", "lean", "-DwarningAsError=true",
                                  "--run", "../tools/check_direct_calls.lean", base, directory,
                                  "--paired" if native else "--reference"],
@@ -964,6 +1019,7 @@ def profile(checker, version, base, oracle, jobs, native=None):
     check_floor(version, cases, rows)
     check_operation_scope(version, rows, paired=native is not None)
     check_scope_sites(version, rows)
+    semantics = semantic.verify(version, rows, TYPED_FLOOR, OUTCOME_FLOOR, native is not None)
     ensure(SOURCE_OBLIGATIONS.keys() == SOURCE_CALLS.keys() == SOURCE_PROOFS.keys(),
            "source obligation or direct call policies changed")
     ensure({r["case"] for r in rows if "source_proof" in r or "source_receipts" in r} == set(SOURCE_PROOFS),
@@ -976,7 +1032,7 @@ def profile(checker, version, base, oracle, jobs, native=None):
                       for r in rows if "reason" in r)
     outcomes = [r for r in rows if "outcome_proof" in r]
     ensure({r["case"] for r in outcomes} == set(OUTCOME_FLOOR), f"{version}: outcome policy changed")
-    summary = {"programs": len(rows), **buckets, "functions": sum(r["functions"] for r in rows),
+    summary = {"programs": len(rows), "semantics": semantics, **buckets, "functions": sum(r["functions"] for r in rows),
                "statements": sum(r["statements"] for r in rows),
                "functions_in_typed_programs": sum(r["functions"] for r in rows if r["status"] == "typed"),
                "conditional_with_outcome_proof": len(outcomes),
@@ -1012,7 +1068,7 @@ def main():
     profiles = [("2.19.6", LEGACY, args.legacy_oracle)]
     if args.current is not None:
         profiles.append(("2.22.0", args.current, args.current_oracle))
-    report = {"format": "hc-automatic-coverage/v1", "mode": "metered", "production": False, "profiles": {}}
+    report = {"format": "hc-automatic-coverage/v2", "mode": "metered", "production": False, "profiles": {}}
     if args.report:
         for base in [PROFILE, *(root for _, root, _ in profiles)]:
             ensure(not args.report.resolve().is_relative_to(base.resolve()), "report path inside pinned data")

@@ -220,7 +220,8 @@ private def readExecution (j : Json) (sh ch th : String) :
 -- Relocated execution witnesses require nonnegative words. Metered templates
 -- additionally compare exact signed immediates (including relative calls).
 -- Instruction boundaries are checked even when a path skips the instruction.
-private def executionLayout (j : Json) (c : V1.Casm) (signedImmediates := false) : Except String Unit := do
+private def executionLayout (j : Json) (c : V1.Casm) (signedImmediates := false)
+    (codeSize : Nat := c.bytecode.size) : Except String Unit := do
   unless 0 < c.bytecode.size && c.bytecode.size ≤ 65533 do throw "invalid code length"
   for raw in ← V1.getList j "bytecode", n in c.bytecode do
     unless raw == .str (toString n) && n < HairyCairoSpec.PRIME &&
@@ -237,7 +238,9 @@ private def executionLayout (j : Json) (c : V1.Casm) (signedImmediates := false)
     unless (← row.getObjValAs? Nat "pc") == pc && (← row.getObjValAs? Nat "size") == i.size do
       throw "instruction boundaries differ"
     pc := pc + i.size
-  unless pc == c.bytecode.size do throw "incomplete instruction list"
+  -- A complete backend proof independently reconstructs the constant
+  -- segment after codeSize. The execution-only callers require pure text.
+  unless pc == codeSize && codeSize ≤ c.bytecode.size do throw "incomplete instruction list"
 
 -- The unmetered and metered proof families use the same input reader.
 -- This adapter binds the parsed inputs and reported digests to single reads.
@@ -385,6 +388,8 @@ inductive Analysis where
   | outcomes
   /-- Check three total entries and a caller conditional on bitwise records. -/
   | byteBitwise
+  /-- Total typed semantics, with the exact return family on both IRs. -/
+  | semantic
   /-- Diagnose specialization coverage for the standalone proofs. -/
   | operations
   deriving BEq
@@ -393,8 +398,9 @@ inductive Analysis where
 def checkV1 (sierra casm cert : System.FilePath) (meta? : Option System.FilePath := none)
     (costs? : Option System.FilePath := none) (unmetered : Bool := false)
     (requireComplete : Bool := false) (receipt : Bool := false)
-    (compact : Bool := false) (arithmetic : Bool := false) (analysis : Analysis := .backend) :
-    IO (Except String String) := do
+    (compact : Bool := false) (arithmetic : Bool := false) (analysis : Analysis := .backend)
+    (placed : Option (String × String) := none) : IO (Except String String) := do
+  let placement ← placed.mapM fun (l,w) => do pure (← captureJson l, ← captureJson w)
   let (sbytes, sj) ← captureJson sierra
   let sdigest := Sha256.hexDigest sbytes
   let (cbytes, cj) ← captureJson casm
@@ -414,7 +420,7 @@ def checkV1 (sierra casm cert : System.FilePath) (meta? : Option System.FilePath
         if analysis == .outcomes then
           throw "OBL-AUTO-OUTCOME: outcome verification requires complete stock mode and --json"
         throw "OBL-AUTO-TYPE: typed verification requires complete stock mode and --json"
-    let parsed ← V1.Sierra.parse sj
+    let ⟨parsed, parsedEq⟩ ← V1.Automatic.attach (V1.Sierra.parse sj)
     if (compact || arithmetic) && !(requireComplete && receipt && metaFile.isSome && costFile.isSome) then
       throw "alternate arithmetic verification requires a complete metered proof and reference charges"
     let p := {parsed with compactProducts := compact || arithmetic, compactDivisions := arithmetic}
@@ -447,6 +453,40 @@ def checkV1 (sierra casm cert : System.FilePath) (meta? : Option System.FilePath
       let actions ← Gas.amountRows p (fun _ => pure 0)
       unless md.usages.all (fun (i, _) => (actions.lookup i).isSome) do
         throw "OBL-META-BIND: builtin counts at a non-gas statement"
+    if analysis == .semantic then
+      unless !unmetered && metaFile.isSome && costFile.isSome do
+        throw "OBL-META-SOLVE: semantic certification requires metered metadata and costs"
+      V1.certFields cj "CASM" ["bytecode","instructions"] ["producer"]
+      (executionLayout cj c true t.codeSize).mapError fun e => s!"OBL-AUTO-CASM: {e}"
+      let issue := fun (program : V1.Sierra) (fields : List (String × Json)) => do
+        let ⟨(mode,r),_⟩ ← V1.Semantic.check program c t md
+        unless t.complete && r.kernel && r.uncertified.isEmpty do
+          throw "OBL-COMPLETE: semantic receipt requires complete kernel acceptance"
+        let result := match mode with
+          | .deterministic => "unique-raw"
+          | .family => "exact-family"
+        return (Json.mkObj (fields ++ [
+          ("format", .str "hc-check/semantic/v1"), ("upstream", .str t.upstream.marker),
+          ("backend", receiptJson sdigest cbytes tbytes metaFile costFile r false false),
+          ("scope", .str "all-functions"), ("functions", .num program.funcs.length),
+          ("statements", .num program.stmts.size), ("returns", .str result),
+          ("theorem", .str "HairyCairoChecker.V1.Semantic.Accepted.sound"),
+          ("casm", .str "conditional-on-Automatic.Run"), ("machine_existence", .bool false),
+          ("source_preservation", .bool false), ("production", .bool false)])).compress
+      match placement with
+      | none =>
+        unless c.upstream == some t.upstream do
+          throw "OBL-SEMANTIC-PROFILE: expected a matching reference CASM label or placed LIR"
+        return ← issue parsed [("route", .str "sierra")]
+      | some ((lb, lj), (wb, wj)) =>
+        let lh := Sha256.hexDigest lb
+        let ⟨tr, replay⟩ ← V1.Automatic.attach (LirSierra.check lj sj wj lh sdigest)
+        unless tr.source.upstream == t.upstream && tr.source.metered && c.upstream.isNone do
+          throw "OBL-SEMANTIC-PROFILE: expected matching metered LIR and native CASM"
+        have _ : tr.target = parsed := Except.ok.inj ((LirSierra.target_parsed replay).symm.trans parsedEq)
+        return ← issue tr.target [("route",.str "lir-sierra"), ("lir_sha256", .str lh),
+          ("lir_certificate_sha256",.str (Sha256.hexDigest wb)),
+          ("composition",.str "HairyCairoChecker.V1.Semantic.Accepted.placed")]
     let r ← if analysis == .typed then V1.Automatic.check p c t md
       else if analysis == .byteBitwise then (V1.AutomaticByte.check p c t md).map Prod.snd
       else if analysis == .outcomes then V1.AutomaticOutcome.check p c t md
@@ -560,6 +600,7 @@ def main (args : List String) : IO UInt32 := do
         | hc-check sierra-branches <source> <candidate> <cert> \
         | hc-check sierra-hash <source> <candidate> <cert> \
         | hc-check sierra-traces <source> <candidate> <cert> \
+        | hc-check sierra-casm-semantic <sierra> <casm> <cert> [--lir <lir> <lir-cert>] --meta <m> --costs <c> --json \
         | hc-check sierra-casm-typed <sierra> <casm> <cert> [--meta <m> --costs <c> | --no-gas] --json \
         | hc-check sierra-casm-outcomes <sierra> <casm> <cert> [--meta <m> --costs <c> | --no-gas] --json \
         | hc-check sierra-casm-byte-bitwise <sierra> <casm> <cert> [--meta <m> --costs <c> | --no-gas] --json \
@@ -639,6 +680,15 @@ def main (args : List String) : IO UInt32 := do
       match ← checkCasmO2 old new cert with
       | .ok summary => IO.println s!"{cert}: {summary}"; return 0
       | .error reason => IO.eprintln s!"{cert}: rejected: {reason}"; return 1
+    | "sierra-casm-semantic" :: s :: c :: t :: rest =>
+      let (placed,options) := match rest with
+        | "--lir" :: l :: k :: tail => (some (l,k), tail)
+        | _ => (none,rest)
+      let ["--meta",m,"--costs",k,"--json"] := options
+        | throw (IO.userError "expected [--lir lir cert] --meta meta --costs costs --json")
+      match ← checkV1 s c t (some m) (some k) false true true false false .semantic placed with
+      | .ok result => IO.println result; return 0
+      | .error reason => IO.eprintln s!"{t}: rejected: {reason}"; return 1
     | "sierra-casm" :: s :: c :: t :: rest | "sierra-casm-complete" :: s :: c :: t :: rest
     | "sierra-casm-typed" :: s :: c :: t :: rest
     | "sierra-casm-outcomes" :: s :: c :: t :: rest

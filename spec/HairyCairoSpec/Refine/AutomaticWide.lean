@@ -1,5 +1,6 @@
 import HairyCairoSpec.Refine.AutomaticRules
 import HairyCairoSpec.Sierra.Libfuncs.Bounded
+import HairyCairoSpec.Sierra.Libfuncs.Double
 
 /-! # Multi-limb arithmetic with linear product verification
 
@@ -170,6 +171,47 @@ private def quadEval (vs : List Value) :=
   quadAnswer p d e (n / m) (n % m)
 
 private def words (id n : Nat) : Ty := .mk (some id) (List.replicate n (.word 128))
+
+private theorem pair_zero (lo hi : Felt) :
+    [[lo,hi]] = [[0,0]] ↔ wideValue lo hi = 0 := by
+  constructor
+  · intro h
+    have eq := (List.cons.inj h).1
+    cases eq
+    rfl
+  · intro h
+    unfold wideValue at h
+    have low : lo = 0 := Fin.ext (show lo.val = 0 by omega)
+    have high : hi = 0 := Fin.ext (show hi.val = 0 by omega)
+    rw [low,high]
+
+/-- The zero arm consumes the pair. The other arm preserves both limbs and
+proves the additional nonzero condition needed by either wide division. -/
+def zeroPair (pair divisor : Nat) : Rule (fun _ => doubleIsZero) where
+  inputs := [words pair 2]
+  outputs := [[], [.divisor256 divisor]]
+  eval vs := if vs = [[0,0]] then (0,[]) else (1, vs)
+  valid := by
+    intro _ typed
+    obtain ⟨_, rfl, limbs⟩ := one typed
+    cases limbs with | @cons _ _ lo _ low rest =>
+    cases rest with | @cons _ _ hi _ high tail =>
+    cases tail
+    by_cases zero : [[lo,hi]] = [[0,0]]
+    · rw [ite_eq_left zero]
+      exact ⟨[],rfl,.nil,fun _ =>
+        ⟨⟨lo,hi,rfl⟩,doubleIsZero_det,.inl ⟨rfl,zero,rfl⟩⟩⟩
+    · rw [ite_eq_right zero]
+      have positive : 0 < wideValue lo hi := Nat.pos_of_ne_zero (mt (pair_zero lo hi).mpr zero)
+      exact ⟨[.divisor256 divisor],rfl,.cons ⟨.cons low (.cons high .nil),positive⟩ .nil,
+        fun _ => ⟨⟨lo,hi,rfl⟩,doubleIsZero_det,.inr ⟨rfl,zero,rfl⟩⟩⟩
+
+/-- The decision agrees with the mathematical value on the full pair,
+including when the low limb alone vanishes. -/
+theorem zeroPair_exact (pair divisor : Nat) (lo hi : Felt) :
+    (zeroPair pair divisor).eval [[lo,hi]] =
+      if wideValue lo hi = 0 then (0,[]) else (1,[[lo,hi]]) := by
+  simp only [zeroPair, pair_zero]
 
 /-- Exact floor root of a nominal u256 and the seven-cell pointer advance. -/
 def rootPair (pair : Nat) : Rule (fun _ => doubleRoot) :=
