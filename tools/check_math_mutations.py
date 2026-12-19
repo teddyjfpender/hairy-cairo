@@ -21,11 +21,31 @@ CHECK = Path("checker/HairyCairoChecker/Math/Integer.lean")
 BOOLEAN = MATH.with_name("Boolean.lean")
 BOOLEAN_BRIDGE = BRIDGE.with_name("MathBoolean.lean")
 BOOLEAN_CHECK = CHECK.with_name("Boolean.lean")
+BOUNDED = MATH.with_name("Bounded.lean")
+BOUNDED_BRIDGE = BRIDGE.with_name("MathBounded.lean")
+BOUNDED_CHECK = CHECK.with_name("Bounded.lean")
 LOCAL = Path("spec/HairyCairoSpec/Refine/LocalWitness.lean")
 PROOFS = LOCAL.parent / "Libfuncs"
 
 # Each row names the obligation whose proof must fail, and the single edit.
 MUTATIONS = [
+    (BOUNDED, "roundtrip", "if r ≤ k.hi then r", "if r < k.hi then r"),
+    (BOUNDED, "roundtrip", "k.hi - k.lo < p", "k.hi - k.lo ≤ p"),
+    (BOUNDED, "nonzero", ".wrap l h => 0 < l ∨ h < 0", ".wrap l h => 0 ≤ l ∨ h < 0"),
+    (BOUNDED, "checks_iff", "r + (2^128 - 2^32)", "r + (2^128 - 2^32 + 1)"),
+    (BOUNDED, "exact_result", "if z = 0 then (0, [])", "if z = 0 then (1, [])"),
+    (BOUNDED, "exact_result", ".wrap .. => (0, [z])", ".wrap .. => (0, [z + 1])"),
+    (BOUNDED, "exact_result", "((pointer + 2) % p : Nat)", "((pointer + 1) % p : Nat)"),
+    (BOUNDED_BRIDGE, "verified_cells", "(mem (p.val + 1)).map Fin.val", "(mem (p.val + 0)).map Fin.val"),
+    (BOUNDED_BRIDGE, "verify_constructed", "⟨⟨4, 68, 64⟩, 3", "⟨⟨5, 68, 64⟩, 3"),
+    (BOUNDED_CHECK, "types_sound", 'scalar p "NonZero" true', 'scalar p "BoundedInt" true'),
+    (BOUNDED_CHECK, "types_sound", 'scalar p "BoundedIntGuarantee" false',
+     'scalar p "BoundedIntGuarantee" true'),
+    (BOUNDED_CHECK, "selected", ".wrap .. => .passthrough", ".wrap .. => .feltIsZero"),
+    (BOUNDED_CHECK, "selected", "then d.args.mapM V1.valueArg = some [0, 2^32 - 1]",
+     "then d.args.mapM V1.valueArg = some [0, 2^32]"),
+    (BOUNDED_CHECK, "found", 'then .zero lo hi else .wrap lo hi', 'then .zero hi lo else .wrap lo hi'),
+    (BOUNDED_CHECK, "resolve_iff", "if Declared p d k ∧ p.implFor", "if True ∧ p.implFor"),
     (BOOLEAN, "exact_result", ".conj => if x then y.toNat else 0", ".conj => if x then 1 else y.toNat"),
     (BOOLEAN, "exact_result", ".disj => if x then 1 else y.toNat", ".disj => if x then y.toNat else 0"),
     (BOOLEAN, "exact_result", "if x = y then 0 else 1", "if x = y then 1 else 0"),
@@ -171,10 +191,11 @@ def main():
     files = {path: (ROOT / path).read_text() for path in dict.fromkeys(m[0] for m in MUTATIONS)}
     # Lean parses the imports. The empty module has only the default prelude.
     prelude = dependencies("")
-    for path in (MATH, SIGNED, FIELD, BOOLEAN):
+    for path in (MATH, SIGNED, FIELD, BOOLEAN, BOUNDED):
         if not prelude or dependencies(files[path]) != prelude:
             raise ValueError(f"{path} gained a dependency, review its independence")
-    for source, bridge in ((SIGNED, SIGNED_BRIDGE), (FIELD, FIELD_BRIDGE), (BOOLEAN, BOOLEAN_BRIDGE)):
+    for source, bridge in ((SIGNED, SIGNED_BRIDGE), (FIELD, FIELD_BRIDGE), (BOOLEAN, BOOLEAN_BRIDGE),
+                           (BOUNDED, BOUNDED_BRIDGE)):
         files[source] = include_bridge(files[source], files[bridge], "Math." + source.stem)
     if dependencies("import HairyCairoSpec.Sierra.Libfuncs.Uint\n" + files[MATH]) == prelude:
         raise ValueError("dependency check missed an injected primitive relation")
@@ -202,7 +223,7 @@ def main():
         if obligation not in failed:
             raise ValueError(f"expected failure of {path} {obligation}, got {failed}\n{run.stdout[:1400]}")
         print(f"  rejected {after!r} in {path.stem}.{obligation}")
-    print(f"hc-math/uint/v1, hc-math/sint/v1, hc-math/felt252/v1 and hc-math/bool/v1 rejected {len(MUTATIONS)} mutations at their named proof obligations.")
+    print(f"hc-math/uint/v1, hc-math/sint/v1, hc-math/felt252/v1, hc-math/bool/v1 and hc-math/bounded/v1 rejected {len(MUTATIONS)} mutations at their named proof obligations.")
 
 
 if __name__ == "__main__":

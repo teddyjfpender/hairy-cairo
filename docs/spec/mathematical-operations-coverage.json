@@ -6,17 +6,31 @@
     "hc-math/sint/v1": 34,
     "hc-math/felt252/v1": 9,
     "hc-math/literal/v1": 14,
-    "hc-math/bool/v1": 5
+    "hc-math/bool/v1": 5,
+    "hc-math/bounded/v1": 3
   },
-  "unit": "distinct generic Sierra IDs",
-  "scope": "standalone integer, field and Boolean operation proofs, no whole-program verdict",
+  "unit": "distinct generic Sierra IDs with a proved standalone specialization",
+  "scope": "standalone operation proofs on admitted declarations only, no whole-program verdict",
+  "bounded_specializations": {
+    "bounded_int_is_zero": "BoundedInt<L,H> intervals containing zero, with NonZero<BoundedInt<L,H>>",
+    "bounded_int_wrap_non_zero": "BoundedInt<L,H> intervals excluding zero, with NonZero<BoundedInt<L,H>>",
+    "bounded_int_guarantee_verify": "BoundedIntGuarantee<0,4294967295> with RangeCheck"
+  },
+  "deferred_compositions_outside_standalone_count": [
+    {
+      "consumer": "bounded_int_guarantee_verify",
+      "entry": "bounded_guarantees::split",
+      "producer": "u128_to_u32_guarantees",
+      "uses": 4
+    }
+  ],
   "totals": {
     "pinned": 288,
     "local_families": 285,
     "whole_program_calls": 3,
-    "exact_sierra_and_conditional_casm": 106,
-    "also_constructive_local_execution": 106,
-    "without_this_mathematical_bridge": 182
+    "exact_sierra_and_conditional_casm": 109,
+    "also_constructive_local_execution": 109,
+    "without_this_mathematical_bridge": 179
   },
   "disjoint_groups": {
     "bridge_and_local_witness": [
@@ -25,6 +39,9 @@
       "bool_or_impl",
       "bool_to_felt252",
       "bool_xor_impl",
+      "bounded_int_guarantee_verify",
+      "bounded_int_is_zero",
+      "bounded_int_wrap_non_zero",
       "bytes31_const",
       "class_hash_const",
       "contract_address_const",
@@ -150,13 +167,10 @@
       "bounded_int_add",
       "bounded_int_constrain",
       "bounded_int_div_rem",
-      "bounded_int_guarantee_verify",
-      "bounded_int_is_zero",
       "bounded_int_mul",
       "bounded_int_sub",
       "bounded_int_trim_max",
       "bounded_int_trim_min",
-      "bounded_int_wrap_non_zero",
       "box_forward_snapshot",
       "branch_align",
       "bytes31_to_felt252",

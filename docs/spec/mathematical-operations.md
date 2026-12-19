@@ -1,23 +1,26 @@
 # Independent integer, field and Boolean operations
 
 The rules `hc-math/uint/v1`, [`hc-math/sint/v1`](#signed-integers),
-[`hc-math/felt252/v1`](#field-arithmetic), `hc-math/literal/v1` and
-[`hc-math/bool/v1`](#boolean-operations) cover **106 of the 288 generic Sierra IDs** in the pinned
+[`hc-math/felt252/v1`](#field-arithmetic), `hc-math/literal/v1`,
+[`hc-math/bool/v1`](#boolean-operations) and
+[`hc-math/bounded/v1`](#bounded-integers) cover **109 of the 288 generic Sierra IDs** in the pinned
 [Cairo 2.22.0 catalog](../../libfuncs/index.json). The 44 unsigned, 34 signed,
-nine field, 14 scalar literal and five Boolean IDs each have an exact Sierra result, conditional CASM soundness
-and a constructive execution proof for the standalone CASM fragment. The
+nine field, 14 scalar literal, five Boolean and three bounded IDs each
+have at least one specialization with an exact Sierra result, conditional
+CASM soundness and a constructive execution proof for the standalone CASM fragment. The
 [coverage report](mathematical-operations-coverage.json) lists each ID
 once across four disjoint groups.
 
 | Evidence in this version | IDs |
 | --- | ---: |
-| Exact result, conditional CASM soundness and a standalone VM witness | 106 |
+| Exact result, conditional CASM soundness and a standalone VM witness | 109 |
 | Exact result and conditional CASM soundness, VM existence open | 0 |
-| Local families without this mathematical bridge | 179 |
+| Local families without this mathematical bridge | 176 |
 | Whole-program calls outside this operation model | 3 |
 
-An ID counts once even when several widths use one implementation. The
-182 IDs outside these rules can have other proofs, including existing
+An ID counts once even when several widths use one implementation.
+Coverage of one declaration leaves other specializations open. The
+179 IDs outside these rules can have other proofs, including existing
 CASM refinement theorems. The catalog determines the denominator only.
 The version and counts above apply to the pinned 2.22.0 catalog. A corpus
 case from a different release does not establish coverage of that release.
@@ -163,6 +166,35 @@ The inventory additionally needs a valid declaration with an executable
 witness for each of the five operators. Sixteen proof mutations change the
 truth table, VM frames, typed signatures and registry selections.
 
+## Bounded integers
+
+[The independent model](../../spec/HairyCairoSpec/Math/Bounded.lean)
+uses closed intervals with `−P < L ≤ H < P` and `H − L < P`. For a
+canonical residue `r`, it chooses `r` if `r ≤ H` and `r − P` otherwise.
+Membership is checked on the signed integer. The round-trip and uniqueness
+proofs apply within the declared interval. They allow different intervals
+to interpret the same residue differently.
+
+[The declaration checker](../../checker/HairyCairoChecker/Math/Bounded.lean)
+matches `BoundedInt<L,H>` with its own `NonZero` type. The zero test requires
+an interval containing zero. Wrapping requires the entire interval to exclude
+zero. These rules cover singleton and negative-only intervals as applicable.
+Automatic whole-program typing has its own narrower domain check.
+
+For `bounded_int_guarantee_verify`, the only covered payload is
+`BoundedIntGuarantee<0, 2^32 − 1>`. The two range cells hold `x` and
+`x + 2^128 − 2^32`. Their joint bounds are equivalent to `x < 2^32`.
+[The refinement proof](../../spec/HairyCairoSpec/Refine/MathBounded.lean)
+checks the physical reads and constructs a three-instruction verifier run
+in the standalone frame. The deferred producer `u128_to_u32_guarantees`
+still lacks an exact standalone result. Its separate
+[split proof](18-independent-assurance.md#deferred-guarantees) requires the
+four consumers and derives all eight cells for every input.
+
+The [control driver](../../tools/check_bounded_math.lean) checks all 153
+closed intervals with endpoints in `[−8, 8]`, extreme endpoints near
+the field modulus, malformed declarations and the two pinned corpus profiles.
+
 ## What the checker establishes
 
 [The checker](../../checker/HairyCairoChecker/Math/Integer.lean) takes
@@ -300,6 +332,7 @@ Run the following commands from the repository root.
 make lean
 (cd checker && lake env lean -DwarningAsError=true --run ../tools/check_signed_math.lean)
 (cd checker && lake env lean -DwarningAsError=true --run ../tools/check_boolean_math.lean)
+(cd checker && lake env lean -DwarningAsError=true --run ../tools/check_bounded_math.lean)
 (cd checker && lake env lean -DwarningAsError=true --run ../tools/check_signed.lean ../conformance/corpus)
 (cd checker && lake env lean -DwarningAsError=true --run ../tools/check_math.lean)
 python3 -I tools/check_math_coverage.py
@@ -347,7 +380,7 @@ require review together.
 [The mutation controls](../../tools/check_math_mutations.py) use Lean's
 dependency parser to require only the default prelude in the math layer.
 An injected Sierra import must fail that comparison. The controls compile
-the unmodified files and submit 89 changes to Lean over standard
+the unmodified files and submit 104 changes to Lean over standard
 input and require a failed proof at each named obligation. These include
 a relaxed carry threshold, division by zero, a nonunique residue, reversed
 equality branches, a widened range-check bound, an incorrect VM witness,

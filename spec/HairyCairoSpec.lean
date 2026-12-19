@@ -18,6 +18,7 @@ import HairyCairoSpec.Source.Policy
 import HairyCairoSpec.Refine.AutomaticOption
 import HairyCairoSpec.Refine.AutomaticSigned
 import HairyCairoSpec.Refine.MathBoolean
+import HairyCairoSpec.Refine.MathBounded
 import HairyCairoSpec.Refine.MathField
 import HairyCairoSpec.Host.Settlement
 import HairyCairoSpec.Host.Supply

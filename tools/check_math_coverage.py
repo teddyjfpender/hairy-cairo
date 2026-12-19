@@ -17,7 +17,14 @@ REPORT = ROOT / "docs/spec/mathematical-operations-coverage.json"
 VERSION = "cairo-lang-sierra 2.22.0"
 RULES = {"hc-math/uint/v1": ("u", 44), "hc-math/sint/v1": ("i", 34),
          "hc-math/felt252/v1": ("felt252_", 9), "hc-math/literal/v1": ("", 14),
-         "hc-math/bool/v1": ("bool_", 5)}
+         "hc-math/bool/v1": ("bool_", 5), "hc-math/bounded/v1": ("bounded_int_", 3)}
+BOUNDED = {
+    "bounded_int_is_zero": "BoundedInt<L,H> intervals containing zero, with NonZero<BoundedInt<L,H>>",
+    "bounded_int_wrap_non_zero": "BoundedInt<L,H> intervals excluding zero, with NonZero<BoundedInt<L,H>>",
+    "bounded_int_guarantee_verify": "BoundedIntGuarantee<0,4294967295> with RangeCheck",
+}
+SETTLED = {"entry": "bounded_guarantees::split", "producer": "u128_to_u32_guarantees",
+           "consumer": "bounded_int_guarantee_verify", "uses": 4}
 BOOLEANS = {"bool_and_impl", "bool_or_impl", "bool_xor_impl", "bool_not_impl", "bool_to_felt252"}
 LITERALS = {f"{sign}{width}_const" for sign in ("u", "i") for width in (8, 16, 32, 64, 128)} | {
     "class_hash_const", "contract_address_const", "bytes31_const", "felt252_const"}
@@ -47,6 +54,8 @@ def report(catalog, lean):
         proofs = names(f"{rules} execution witnesses", group["witnesses"])
         if inventory & rows or not all(row.startswith(prefix) for row in rows):
             raise ValueError(f"overlapping or wrong arithmetic family for {rules}")
+        if rules == "hc-math/bounded/v1" and rows != set(BOUNDED):
+            raise ValueError("bounded specialization inventory changed")
         if rules == "hc-math/bool/v1" and rows != BOOLEANS:
             raise ValueError("Boolean inventory changed")
         if rules == "hc-math/literal/v1" and rows != LITERALS:
@@ -65,12 +74,17 @@ def report(catalog, lean):
         raise ValueError("whole-program call set changed")
     if not witnesses <= inventory <= families:
         raise ValueError("proof coverage outside the underlying inventory")
+    if lean.get("settled") != SETTLED or SETTLED["producer"] not in families - inventory or (
+            SETTLED["consumer"] not in witnesses):
+        raise ValueError("deferred producer and its four verifiers must remain separate")
     return {
         "catalog": "libfuncs/index.json",
         "upstream": VERSION,
         "rules": counts,
-        "unit": "distinct generic Sierra IDs",
-        "scope": "standalone integer, field and Boolean operation proofs, no whole-program verdict",
+        "unit": "distinct generic Sierra IDs with a proved standalone specialization",
+        "scope": "standalone operation proofs on admitted declarations only, no whole-program verdict",
+        "bounded_specializations": BOUNDED,
+        "deferred_compositions_outside_standalone_count": [lean["settled"]],
         "totals": {
             "pinned": len(ids),
             "local_families": len(families),
@@ -99,11 +113,29 @@ def negative_controls(catalog, lean, snapshot):
                  "signed_lost", "signed_duplicate", "signed_renamed", "swapped", "stale", "dropped_family",
                  "field_lost", "field_alias", "field_version", "zero_alias", "immediate_lost",
                  "immediate_alias", "immediate_duplicate", "literal_missing", "literal_alias",
-                 "boolean_missing", "boolean_alias", "boolean_stale"):
+                 "boolean_missing", "boolean_alias", "boolean_stale", "bounded_alias", "bounded_missing",
+                 "bounded_stale", "deferred_claim", "fewer_verifiers", "wrong_verifier", "wrong_producer"):
         altered = deepcopy(lean)
         index = deepcopy(catalog)
-        unsigned, signed, field, literal, boolean = altered["groups"]
-        if kind == "boolean_missing":
+        unsigned, signed, field, literal, boolean, bounded = altered["groups"]
+        if kind == "bounded_missing":
+            bounded["witnesses"].remove("bounded_int_is_zero")
+        elif kind == "bounded_alias":
+            for key in ("inventory", "witnesses"):
+                rows = bounded[key]
+                rows[rows.index("bounded_int_wrap_non_zero")] = "bounded_int_constrain"
+        elif kind == "bounded_stale":
+            bounded["rules"] = "hc-math/bounded/v0"
+        elif kind == "deferred_claim":
+            for key in ("inventory", "witnesses"):
+                bounded[key].append("u128_to_u32_guarantees")
+        elif kind == "fewer_verifiers":
+            altered["settled"]["uses"] = 3
+        elif kind == "wrong_verifier":
+            altered["settled"]["consumer"] = "bounded_int_is_zero"
+        elif kind == "wrong_producer":
+            altered["settled"]["producer"] = "u128_mul_guarantee"
+        elif kind == "boolean_missing":
             boolean["witnesses"].remove("bool_xor_impl")
         elif kind == "boolean_alias":
             for key in ("inventory", "witnesses"):

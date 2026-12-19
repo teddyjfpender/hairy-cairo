@@ -1,3 +1,5 @@
+import HairyCairoChecker.Math.Bounded
+import HairyCairoChecker.Source.Guarantees
 import HairyCairoChecker.Math.Boolean
 import HairyCairoChecker.Math.Literal
 import HairyCairoChecker.SierraCasm.AutomaticRegistry
@@ -597,6 +599,95 @@ private def group := Lean.Json.mkObj [
 
 end BooleanRows
 
+namespace BoundedRows
+
+open HairyCairoSpec.Math.Bounded (Op Admits)
+open HairyCairoSpec.Refine.MathBounded
+open HairyCairoChecker.Source HairyCairoChecker.V1
+
+private def boundedVersion := HairyCairoSpec.Math.Bounded.version
+
+private def arg (i : Nat) : Lean.Json :=
+  Lean.Json.mkObj [("Type", Lean.Json.mkObj [("id", Lean.toJson i)])]
+
+private def tokenArgs := [value 0 [], value 1 [4294967295]]
+
+private def fixture : V1.Sierra :=
+  let ts : List (Nat × V1.Decl) :=
+    [(7, ⟨"BoundedInt", [value (-1) [5], value 1 [5]]⟩),
+     (8, ⟨"NonZero", [arg 7]⟩),
+     (14, ⟨"BoundedInt", [value 1 [1], value 1 [42]]⟩),
+     (15, ⟨"NonZero", [arg 14]⟩),
+     (21, ⟨"BoundedIntGuarantee", tokenArgs⟩),
+     (22, ⟨"RangeCheck", []⟩)]
+  { types := ts, funcs := [], stmts := #[], libfuncs := [],
+    sizes := typeSizes (ts.map fun (i, d) => ⟨i, d.generic, d.args.map V1.typeArgOf⟩) }
+
+private def InhabitedRule (k : Op) : Prop :=
+  ∃ p d z, Bounded.Declared p d k ∧ Bounded.automatic p d k = true ∧ Admits k z
+
+private theorem inhabited {k : Op} (member : k ∈ Bounded.inventory) : InhabitedRule k := by
+  simp only [Bounded.inventory, List.mem_cons, List.not_mem_nil, or_false] at member
+  rcases member with rfl | rfl | rfl
+  · exact ⟨fixture, ⟨"bounded_int_is_zero", [arg 7]⟩, -3, by decide +kernel⟩
+  · exact ⟨fixture, ⟨"bounded_int_wrap_non_zero", [arg 14]⟩, 17, by decide +kernel⟩
+  · exact ⟨fixture, ⟨"bounded_int_guarantee_verify", tokenArgs⟩, 0, by decide +kernel⟩
+
+-- The sample is only a non-vacuity test. The proof covers every admitted
+-- specialization at the named ID, every raw integer and every layout.
+private def Proved (row : Op) : Prop :=
+  InhabitedRule row ∧ ∀ (k : Op), Bounded.name k = Bounded.name row →
+    ∀ p d ctx z rc, Bounded.Declared p d k → Admits k z →
+      p.implFor d ctx = some (Bounded.impl k) ∧
+      Bounded.check boundedVersion p d ctx (inputs k rc z) (answer k rc z) ∧
+      Bounded.Realized k z
+
+private def evidence : List {row // Proved row} :=
+  Bounded.inventory.attach.map fun ⟨row, member⟩ =>
+    ⟨row, inhabited member, fun _ _ _ _ ctx _ rc hd hz => Bounded.complete ctx hd hz rc⟩
+
+private def names := evidence.map fun row => Bounded.name row.val
+
+#guard boundedVersion == "hc-math/bounded/v1"
+#guard names == ["bounded_int_is_zero", "bounded_int_wrap_non_zero", "bounded_int_guarantee_verify"]
+
+private def group := Lean.Json.mkObj [
+  ("rules", Lean.toJson boundedVersion),
+  ("inventory", Lean.toJson (Bounded.inventory.map Bounded.name)),
+  ("witnesses", Lean.toJson names)]
+
+-- The deferred producer gets a separate ledger. The actual checked split
+-- must exist for every input and all returning runs must agree on all cells.
+private def Combined : Prop :=
+  (∀ (p : V1.Sierra) ctx, p.implFor ⟨"u128_to_u32_guarantees", []⟩ ctx = some .wordWitness) ∧
+  ∀ {v raw p c cert md} (b : GuaranteeProof.Bound v raw p c cert md) (x : Fin (2^128)),
+    Automatic.Run p c cert md b.report b.layout.split (CompiledSplit.inputs x)
+      (Automatic.memoryAt (CompiledSplit.image c x)) 1 (Automatic.start c 7 (CompiledSplit.inputs x))
+      CompiledSplit.final ∧
+    ∀ {mem base s t rc}, Automatic.Run p c cert md b.report b.layout.split
+      [[rc], [Felt.ofNat' x.val]] mem base s t →
+      SplitLaw.readCells mem rc = some (HairyCairoSpec.Source.GuaranteeSource.Call.split x).rangeCells ∧
+        SplitLaw.readWords mem s = some (SplitLaw.outputs x.val)
+
+private def settled : {id : String // id = "u128_to_u32_guarantees" ∧ Combined} :=
+  ⟨"u128_to_u32_guarantees", rfl, fun p _ => by
+    change some (if p.compactProducts && Impl.wordWitness == .verifyMul then
+      Impl.compactMul else .wordWitness) = some .wordWitness
+    cases p.compactProducts <;> rfl, fun b x => by
+    refine ⟨(CompiledSplit.execute b.ready x).1, fun run => ⟨b.split x run, ?_⟩⟩
+    obtain ⟨e, he, pc⟩ := run.entry
+    rw [b.layout.entry (.split x) he] at pc
+    have observed := (SplitLaw.runs b.ready run pc).produced
+    rwa [GuaranteeProof.split_input] at observed⟩
+
+private def combined := Lean.Json.mkObj [
+  ("producer", Lean.toJson settled.val),
+  ("consumer", Lean.toJson (Bounded.name .verify)),
+  ("uses", Lean.toJson 4),
+  ("entry", Lean.toJson "bounded_guarantees::split")]
+
+end BoundedRows
+
 private def exportInventory : IO Unit := do
   let data ← IO.ofExcept (Lean.Json.parse (← IO.FS.readFile "../libfuncs/index.json"))
   let ids ← IO.ofExcept (data.getObjValAs? (List String) "ids")
@@ -610,7 +701,8 @@ private def exportInventory : IO Unit := do
     ("inventory", Lean.toJson (Literal.inventory.map Literal.Kind.name)),
     ("witnesses", Lean.toJson (scalars.map fun k => k.val.name))]
   IO.println (Lean.Json.mkObj [
-    ("groups", Lean.toJson [group version, group signedVersion, group fieldVersion, constants, BooleanRows.group]),
+    ("groups", Lean.toJson [group version, group signedVersion, group fieldVersion, constants, BooleanRows.group, BoundedRows.group]),
+    ("settled", BoundedRows.combined),
     ("families", Lean.toJson (V1.families.map Prod.fst)),
     ("calls", Lean.toJson calls)]).compress
 
