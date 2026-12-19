@@ -77,16 +77,24 @@ private def visit (p : Sierra) (md : Meta) :
       match hsrc : sourceAt p md i with
       | some (op, actual, targets) =>
         let some d := p.libfuncs.lookup lf | reject i "missing declaration"
+        let advance {sem : ExecSem} (rule : Rule sem)
+            (step : strictMeaning p md i = some (.invoke sem actual (branchTargets i targets))) := do
+          if ht : T.get actual = some rule.inputs then
+            let (tail, rest) ← routes (visit p md depth) i
+              (T.drop actual) post budget (branchTargets i targets) rule.outputs
+            return (.invoke step rule ht tail, rest)
+          else reject i s!"incorrect inputs for {d.generic}"
+        if hw : op = .wordWitness ∧ pairedAt p md i then
+          let some id := wordToken p | reject i "missing word guarantee"
+          unless d.generic == "u128_to_u32_guarantees" && d.args.isEmpty do
+            reject i "word producer declaration"
+          return ← advance (produceWords id) (by
+            simp [strictMeaning, exportsAt, arithmeticMeaning, deferredAt, hsrc, hw.1, hw.2, wordDeferred])
         let some rule := ruleFor p d op | reject i s!"no typing rule for {d.generic} or its arguments"
         if hi : op = .inverse then reject i "inversion requires verification"
         else match hd : deferredAt p md i with
         | some _ => reject i "deferred arithmetic"
-        | none =>
-          if ht : T.get actual = some rule.inputs then
-            let (tail, rest) ← routes (visit p md depth) i
-              (T.drop actual) post budget (branchTargets i targets) rule.outputs
-            return (.invoke (ordinary hsrc hd hi) rule ht tail, rest)
-          else reject i s!"incorrect inputs for {d.generic}"
+        | none => advance rule (ordinary hsrc hd hi)
       | none =>
         match hc : directCallAt p md i with
         | none => reject i "unknown libfunc or unresolved call"

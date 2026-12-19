@@ -117,6 +117,8 @@ inductive Cell where
   | divisor (bits : Nat) (pos : 0 < bits)
   /-- Strictly positive bounded integers. The flag distinguishes the NonZero wrapper. -/
   | positive (lo hi : Int) (valid : 0 < lo ∧ lo ≤ hi ∧ hi < PRIME) (wrapped : Bool)
+  /-- A small signed interval containing both signs. Its NonZero wrapper excludes zero. -/
+  | crossing (lo hi : Int) (valid : -(2^127) ≤ lo ∧ lo < 0 ∧ 0 < hi ∧ hi < 2^127) (wrapped : Bool)
   /-- Pointer, with the physical range-check assumption handled by the backend. -/
   | rc
   /-- Linear, read-only GasBuiltin under the 64-bit available_gas profile. -/
@@ -151,6 +153,7 @@ def Cell.ok : Cell → Felt → Prop
   | .address _, x => x.val < 2 ^ 251
   | .divisor bits _, x => 0 < x.val ∧ x.val < 2 ^ bits
   | .positive lo hi _ _, x => lo ≤ (x.val : Int) ∧ (x.val : Int) ≤ hi
+  | .crossing lo hi _ nz, x => lo ≤ asInt x ∧ asInt x ≤ hi ∧ (nz → x.val ≠ 0)
   | .zero, x => x = 0
   | .bit, x => x = 0 ∨ x = 1
 
@@ -238,6 +241,10 @@ theorem Typed.inhabited (ts : List Ty) : ∃ vs, Typed ts vs := by
       exact ⟨0, by rw [Cell.ok, show asInt 0 = 0 by decide]; omega⟩
     | positive lo hi valid _ =>
       exact ⟨⟨lo.toNat, by omega⟩, by simp only [Cell.ok]; omega⟩
+    | crossing _ _ valid _ =>
+      refine ⟨1, ?_⟩
+      simp only [Cell.ok, show asInt 1 = 1 by decide, show (1 : Felt).val = 1 by decide]
+      omega
     | divisor _ pos => exact ⟨1, Nat.zero_lt_one, Nat.one_lt_pow (Nat.ne_of_gt pos) (by decide)⟩
   exact Aligned.inhabited (fun t : Ty => Aligned.inhabited cell t.cells) ts
 
