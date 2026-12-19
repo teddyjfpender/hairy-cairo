@@ -1,8 +1,9 @@
 # 18 Independent assurance for Cairo
 
 **Status on 19 December 2026**. Experimental, for Cairo 2.19.6 and 2.22.0.
-A small closed language and five exact open addition templates have a
-checked path from original source bytes through an actual VM return.
+A small closed language, five exact open addition templates and the
+two-entry `felt_arith` program have a checked path from original source
+bytes through an actual VM return.
 The general production gate remains closed.
 [Chapter 17](17-source-assurance.md) specifies the full release obligations.
 [ADR 0050](../adr/0050-independent-assurance.md) explains the change in authority.
@@ -67,6 +68,7 @@ record those limits.
 | `sierra-casm-run` | The typed result and a constructive execution on a closed or open image through RET | Source interpretation and the premises for runs on other images |
 | `source-check` | Source legality and both directions of preservation for the closed fragment, including a checked execution. Optional LIR is checked against the same Sierra. | Broader Cairo, costs, external effects, compatibility and deployment |
 | [Open addition harness](#open-overflowing-addition) | Source, Sierra, native LIR and VM results for all operand pairs on accepted unsigned addition layouts. | Test harness only. Fixed files, unmetered execution, one pointer base and two bytecode layouts. |
+| [Field arithmetic harness](#field-arithmetic-and-a-nested-call) | Both entries of one exact metered source, typed Sierra and VM execution for every field input. | Test harness only. One layout without hints, builtins or gas operations. |
 | `source-eval`, `source-compare` | Independent expected values and an optional policy decision on two observations | No claim about the origin, execution or verification of either artifact |
 
 The new gates never promote partial or conditional evidence to a stronger
@@ -202,6 +204,34 @@ test results with `production: false`. The proof assumes the stated meaning
 of the imported trait. It does not check general Cairo elaboration, any
 other source text, metering, arbitrary hint implementations, other code
 layouts or equivalence with an external VM.
+
+## Field arithmetic and a nested call
+
+The [source model](../../spec/HairyCairoSpec/Source/FieldMix.lean) admits
+one complete file. For any canonical field operands it computes
+`c = a * b + a - b`, divides by seven and evaluates `d * 7 - c + d`
+using natural-number residues. The closed caller supplies 1234567 and 89.
+The [machine proof](../../tools/CompiledField.lean) constructs the quotient
+using a fixed reciprocal and proves that it is the **only** canonical
+solution of `7 * q = c (mod p)`. It then proves that the full source
+expression produces this value.
+
+The [binding check](../../tools/FieldControls.lean) requires the original
+bytes, release, both functions, nominal return types, all 21 signed words
+and complete typed evidence for the same parsed artifacts.
+`Bound.sierra` rules out an ill-typed execution at either entry.
+`Bound.preserves` constructs a run for every input and proves that every
+return satisfying `Automatic.Run` agrees with the entire three-cell
+result, including the zero success selector and zero padding. The open
+entry takes ten instructions through RET. The closed caller takes fourteen,
+including the call and both returns. `Bound.compatible` composes two such
+proofs for the same source bytes.
+
+The [driver](../../tools/check_compiled_field.lean) audits transitive
+axioms and requires the cost solver and supplied metadata to agree on the
+empty gas ledger. The return proof makes no claim about total transaction
+costs. The fixed model does not cover a general parser, heap operations,
+the panic branch or other machine layouts.
 
 ## Compatibility and the shared error
 

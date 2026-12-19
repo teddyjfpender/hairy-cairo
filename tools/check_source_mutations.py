@@ -11,12 +11,14 @@ import sys
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "tools"))
-from check_math_mutations import ERROR, compile_lean, dependencies, obligation_at  # noqa: E402
+from check_math_mutations import ERROR, compile_lean, dependencies, include_bridge, obligation_at  # noqa: E402
 
 BASE = Path("spec/HairyCairoSpec")
 CORE = BASE / "Source/Closed.lean"
 ADDITION = BASE / "Source/Addition.lean"
 MACHINE = Path("tools/CompiledAdd.lean")
+FIELD = BASE / "Source/FieldMix.lean"
+MIX = Path("tools/CompiledField.lean")
 READER = BASE / "Source/Reader.lean"
 POLICY = BASE / "Source/Policy.lean"
 PRICE = BASE / "Gas/Path.lean"
@@ -24,6 +26,7 @@ TRANSLATION = Path("checker/HairyCairoChecker/Source/Translation.lean")
 INDEPENDENT = {
     BASE / "Source/Contract.lean": [],
     ADDITION: ["Felt", "Math.Unsigned", "Source.Contract"],
+    FIELD: ["Math.Field"],
     CORE: ["Source.Contract", "Math.Unsigned"],
     READER: ["Source.Closed"],
     POLICY: ["Source.Reader"],
@@ -55,6 +58,7 @@ open HairyCairoSpec.Source.Addition
 #guard (String.fromUTF8! (text 128)).contains "x.overflowing_add(y)"
 """,
     MACHINE: "",
+    MIX: "",
     CORE: PROFILE,
     READER: REPLAY,
     POLICY: REPLAY + """
@@ -79,6 +83,23 @@ open HairyCairoChecker.Source.Translation
 # A guard name identifies the independent executable obligation. Other rows
 # name the theorem that must fail when only this definition changes.
 MUTANTS = [
+    (MIX, "eval_eq", "(residue .mul a b) a) b", "(residue .mul a b) b) b"),
+    (MIX, "eval_eq", "(divide c 7).map fun d", "(divide c 8).map fun d"),
+    (MIX, "eval_eq", "(residue .mul d 7) c) d", "(residue .mul d 7) d) c"),
+    (MIX, "caller_inputs", "Nat × Nat := (1234567, 89)", "Nat × Nat := (1234567, 90)"),
+    (MIX, "quotient_iff", "q * 7 % PRIME =", "q * 8 % PRIME ="),
+    (MIX, "quotient_iff", "= (a * b + a + PRIME - b) % PRIME", "= (a * b + b + PRIME - b) % PRIME"),
+    (MIX, "unit", "(6 * PRIME + 1) / 7", "(5 * PRIME + 1) / 7"),
+    (MIX, "meaning_eq", "[[0, 0, quotient w.pair.1 w.pair.2]]", "[[0, 0, w.pair.1]]"),
+    (MIX, "body", "push 0, push 0", "push 1, push 0"),
+    (MIX, "body", "push 0, push 0", "push 0, push 1"),
+    (MIX, "body", ".binOp .mul next (.imm 7)", ".binOp .mul next (.imm 8)"),
+    (MIX, "trace", "callInstr (-18)", "callInstr (-17)"),
+    (MIX, "trace", "push 1234567", "push 1234568"),
+    (MIX, "trace", "[37, 37, a, b, 24, 21]", "[37, 37, a, b, 25, 21]"),
+    (MIX, "body", "[37, 37, a, b, 24, 21]", "[37, 37, a, b, 24, 20]"),
+    (MIX, "body", "[a, b, 35, 35]", "[a, b, 35, 36]"),
+    (MIX, "trace", "| .caller => 13", "| .caller => 12"),
     (ADDITION, "source", "x.overflowing_add(y) }", "x.overflowing_sub(y) }"),
     (ADDITION, "carry", "if r.overflow then 1 else 0", "if r.overflow then 0 else 1"),
     (ADDITION, "pointer", "[[129],", "[[128],"),
@@ -114,6 +135,7 @@ MUTANTS = [
 ]
 
 PROOFS = {"overflow", "epilogue", "first", "ordinary", "completeFrame", "image_eq", "path", "ret",
+          "eval_eq", "caller_inputs", "quotient_iff", "unit", "meaning_eq", "body", "trace",
           "Comparison.core_correct", "Expr.fold_correct", "Expr.simulation",
           "Policy.sound", "Policy.strict_iff"}
 
@@ -143,6 +165,7 @@ def main():
         if dependencies((ROOT / path).read_text()) != dependencies(imports):
             raise ValueError(f"unreviewed dependency in {path}")
     sources = {p: (ROOT / p).read_text() + extra for p, extra in APPEND.items()}
+    sources[MIX] = include_bridge((ROOT / FIELD).read_text(), sources[MIX], "Source.FieldMix")
     for path, text in sources.items():
         baseline = compile_lean(path, text)
         if baseline.returncode:

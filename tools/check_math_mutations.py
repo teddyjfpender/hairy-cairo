@@ -129,10 +129,10 @@ def dependencies(text):
 
 def include_bridge(source, bridge, name):
     # Re-elaborate the bridge against the mutated definition, never against
-    # a cached olean. These mathematical definitions have no imports.
-    marker = f"import HairyCairoSpec.Math.{name}\n"
+    # a cached olean. Keep all other imports of the bridge and source.
+    marker = f"import HairyCairoSpec.{name}\n"
     if bridge.count(marker) != 1:
-        raise ValueError(f"review the mathematical dependency for {name}")
+        raise ValueError(f"review the specification dependency for {name}")
     lines = bridge.replace(marker, "").splitlines(keepends=True)
     imports = "".join(line for line in lines if line.startswith("import "))
     body = "".join(line for line in lines if not line.startswith("import "))
@@ -147,7 +147,7 @@ def main():
         if not prelude or dependencies(files[path]) != prelude:
             raise ValueError(f"{path} gained a dependency, review its independence")
     for source, bridge in ((SIGNED, SIGNED_BRIDGE), (FIELD, FIELD_BRIDGE)):
-        files[source] = include_bridge(files[source], files[bridge], source.stem)
+        files[source] = include_bridge(files[source], files[bridge], "Math." + source.stem)
     if dependencies("import HairyCairoSpec.Sierra.Libfuncs.Uint\n" + files[MATH]) == prelude:
         raise ValueError("dependency check missed an injected primitive relation")
     for path, text in files.items():

@@ -11,6 +11,7 @@ import HairyCairoSpec.Core.Lower
 import HairyCairoSpec.Core.Lir
 import HairyCairoSpec.Source.Addition
 import HairyCairoSpec.Source.Equality
+import HairyCairoSpec.Source.FieldMix
 import HairyCairoSpec.Source.Policy
 import HairyCairoSpec.Refine.AutomaticOption
 import HairyCairoSpec.Refine.AutomaticSigned
