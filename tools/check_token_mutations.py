@@ -26,6 +26,14 @@ TRIALS = {
         ("raw_rollback", "⟨prior, some f, g - fee⟩", "⟨s, some f, g - fee⟩"),
         ("wallet_correct", "compile (account w.address calls)", "compile (account 0 calls)"),
     ],
+    HOST / "Footprint.lean": [
+        ("separate", "f a.1 a.2 + 1 < f b.1 b.2", "f a.1 a.2 < f b.1 b.2"),
+        ("bounded", "f a.1 a.2 + 1 < limit", "f a.1 a.2 < limit"),
+        ("covers", "[(t, .allowance a c)]", "[(t, .allowance c a)]"),
+        ("valid", "s.mem a.1 (f a.1 a.2 + 1) < 2^128", "s.mem a.1 (f a.1 a.2 + 1) ≤ 2^128"),
+        ("sound", "some (execute (layout f ks) s (compile p) s g)",
+         "some (execute (layout f ks) s (compile p) s (g + 1))"),
+    ],
     HOST / "Supply.lean": [
         ("funded_prefix", "u = t ∧ x = owner", "u = t ∧ x ≠ owner"),
         ("decode_limbs", "let n := lo + hi * 2^128", "let n := hi + lo * 2^128"),

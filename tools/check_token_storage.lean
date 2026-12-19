@@ -1,4 +1,4 @@
-import HairyCairoSpec.Host.ERC20
+import HairyCairoSpec.Host.Footprint
 import Lean.Data.Json
 
 open HairyCairoSpec.Host.Token HairyCairoSpec.Host.Token.Cells
@@ -77,7 +77,22 @@ private def panicWord (a : Action) : Fault → String
 private def applyCall (c : Call) (s : State) (a : Action) (trace : Trace) :
     Except String State := do
   let log := [[3]] ++ trace
-  match run layout s (lower a), step (view layout s) a with
+  -- A zero destination fails at the first check, before resolving any cells.
+  -- Every other action must bind all its paths to the independently derived keys.
+  let plan := [(0, a)]
+  let touched := Footprint.paths plan
+  let resolved := touched.all fun k => layout.listed k.1 k.2
+  let result ← if resolved then do
+      let some r := Footprint.checked (2^251) layout.base s plan 0
+        | throw "invalid storage footprint"
+      pure (match r.failure with | none => Except.ok r.world | some e => Except.error e)
+    else do
+      match a with
+      | .transfer _ _ 0 _ | .approve _ _ 0 _ =>
+        let .error .zero := run layout s (lower a) | throw "expected immediate zero rejection"
+        pure (.error .zero)
+      | _ => throw "unresolved storage path"
+  match result, step (view layout s) a with
   | .error f, .error g =>
     let msg := panicWord a f
     check (f == g && !msg.isEmpty) "unmodelled panic"
@@ -141,7 +156,36 @@ private def call (k : Keys) (s : State) (c : Call) : Except String State := do
   | _, _ => throw s!"unsupported entry {c.name}"
   return s
 
+-- Three holders and a spender outside the fixture, including an aliased
+-- self-transfer, a cross-contract transfer and a rollback after approval.
+private def probes : Except String Unit := do
+  let f : Footprint.Resolve := fun _ k => match k with
+    | .balance a => 2*a
+    | .allowance .. => 50
+  let p : List (Nat × Action) :=
+    [(2,.approve 1 1 4 7), (3,.delegated 1 4 1 2 7), (1,.transfer 1 2 2 6),
+     (1,.transfer 1 2 3 5), (1,.transfer 2 1 3 1)]
+  let ks := Footprint.paths p
+  let l := Footprint.layout f ks
+  let s := write l (write l (put ERC20.empty 1 99 41) 1 (.balance 1) 10) 2 (.balance 1) 8
+  let some r := Footprint.checked 52 f s p 8 | throw "valid batch refused"
+  let v := view l r.world
+  check (r.failure.isNone && r.gas == 0 && v.balance 1 1 == 3 && v.balance 1 2 == 2 &&
+    v.balance 1 3 == 5 && v.balance 2 1 == 7 && v.balance 2 3 == 1 && v.allowance 1 1 4 == 0 &&
+    r.world.mem 1 99 == 41) "multi-contract projection"
+  let some failed := Footprint.checked 52 f s p 7 | throw "exhausted batch refused"
+  check (failed.failure == some .exhausted && failed.world.events == s.events &&
+    (List.range 100).all fun i => [1,2].all fun t => failed.world.mem t i == s.mem t i) "rollback"
+  let overlap : Footprint.Resolve := fun t k => if k = .balance 2 then 3 else f t k
+  check ((Footprint.checked 52 overlap s p 8).isNone &&
+    (Footprint.checked 52 (fun _ _ => 2) s p 8).isNone &&
+    (Footprint.checked 51 f s p 8).isNone) "overlap or upper bound"
+  for i in [2,3,50,51] do
+    check ((Footprint.checked 52 f (put s 1 i (2^128)) p 8).isNone) "noncanonical limb"
+  check ((Footprint.checked 52 f s [] 0).isSome) "empty batch"
+
 private def verify (j : Lean.Json) : Except String Unit := do
+  probes
   let k ← j.getObjValAs? Keys "keys"
   let rows ← j.getObjValAs? (List Call) "calls"
   let slots ← j.getObjValAs? (List Nat) "slots"
