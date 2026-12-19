@@ -198,7 +198,7 @@ def field_proof(version, base, work, backend, vm_runs=None, native_hashes=None):
                    f"{proc.stderr[:500]}")
             return proc.stdout
 
-        for module in ("CompiledField", "FieldControls", "FieldVm"):
+        for module in ("ProgramProof", "CompiledField", "FieldControls", "FieldVm"):
             invoke("-R", tools, "-o", Path(folder) / (module + ".olean"), tools / (module + ".lean"))
         extra = ["--native", work / "native"] if native_hashes is not None else []
         vm_digest = None

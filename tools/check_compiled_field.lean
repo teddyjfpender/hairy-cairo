@@ -1,7 +1,4 @@
 import FieldVm
-import HairyCairoChecker.Gas.Solve
-import HairyCairoChecker.LirSierra.Format
-import HairyCairoChecker.Sha256
 import Lean
 
 /-! Replay the two-entry proof against the pinned artifacts and fresh metered certificate. -/
@@ -9,29 +6,7 @@ import Lean
 open HairyCairoChecker HairyCairoChecker.V1
 open Lean (Json)
 
-private def read (file : System.FilePath) : IO (Json × String) := do
-  let bytes ← IO.FS.readBinFile file
-  let some text := String.fromUTF8? bytes | throw (IO.userError s!"invalid UTF-8 in {file}")
-  return (← IO.ofExcept (Json.parse text), Sha256.hexDigest bytes)
-
--- This particular metered program has no gas operations or AP alignments.
--- Check that fact by solving the exact bound cost file and checking the external ledger.
-private def metered (version : Upstream) (p : V1.Sierra) (s m k : Json) (digest : String) :
-    Except String Meta := do
-  certFields s "Sierra" ["version","type_declarations","libfunc_declarations","statements","funcs"]
-  unless (← s.getObjValAs? Nat "version") == 1 do throw "Sierra version"
-  LirSierra.typedShape s
-  certFields m "metadata" ["format","sierra_sha256","upstream","gas"]
-  version.require m "metadata profile"
-  unless (← m.getObjValAs? String "format") == "hc-meta/gas/v1" &&
-      (← m.getObjValAs? String "sierra_sha256") == digest &&
-      (← m.getObjValAs? (Array Json) "gas").isEmpty do throw "metadata binding or nonempty gas"
-  let table ← Gas.Costs.parse k version
-  let solved ← Gas.solveMeta p table digest
-  unless solved.isEmpty && table.usages.isEmpty && table.apChanges.isEmpty do
-    throw "unexpected gas or alignment"
-  return {gas := solved, usages := table.usages}
-
+open ProgramProof
 open FieldControls HairyCairoSpec.Source
 
 private def paired {version : Upstream} {bytes : ByteArray} {p : V1.Sierra} {c : V1.Casm} {cert : Cert}
