@@ -32,8 +32,8 @@ private def probe (p : V1.Sierra) (n : Nat) (decl : Decl) : Check Ty := do
   let some i := typeArg a | throw "payload type"
   let some j := typeArg u | throw "unit type"
   let some t := Automatic.domain p i | throw "unknown payload"
-  let unit : Ty := ⟨some j, []⟩
-  let e : Ty := ⟨some n, .bit :: t.cells⟩
+  let unit : Ty := Ty.mk (some j) []
+  let e : Ty := Ty.mk (some n) (.bit :: t.cells)
   let m := t.cells.length
   require (Automatic.domain p n == some e && Automatic.domain p j == some unit) "enum layout"
   let zero ← lookup p n "enum_init" (some 0)
@@ -85,15 +85,15 @@ private def probe (p : V1.Sierra) (n : Nat) (decl : Decl) : Check Ty := do
 
 private def additional : Check Unit := do
   for bad in [Cell.rc, .gas, .nonzero, .divisor 8 (by decide)] do
-    require ((optional? 4 1 ⟨some 2, [.field, bad, .word 8]⟩).isNone) "unsafe nested cell"
-  let t : Ty := ⟨some 2, [.signed 128, .word 128, .address .contract, .bit]⟩
+    require ((optional? 4 1 (Ty.mk (some 2) [.field, bad, .word 8])).isNone) "unsafe nested cell"
+  let t : Ty := Ty.mk (some 2) [.signed 128, .word 128, .address .contract, .bit]
   let some o := optional? 4 1 t | throw "aggregate payload"
   let some put := o.initRule 0 0 | throw "aggregate constructor"
   let some empty := o.initRule 1 4 | throw "aggregate empty"
   let some take := o.matchRule 4 4 0 | throw "aggregate match"
   let v := [Felt.ofInt (-(2^127)), Felt.ofNat' (2^128-1), 0, 1]
-  require (decide (Good t.cells v) && put.inputs == [t] && take.outputs == [[t], [⟨some 1, []⟩]] &&
-    put.inputs != [⟨some 3, t.cells⟩] && take.inputs == [⟨some 4, .bit :: t.cells⟩] &&
+  require (decide (Good t.cells v) && put.inputs == [t] && take.outputs == [[t], [Ty.mk (some 1) []]] &&
+    put.inputs != [Ty.mk (some 3) t.cells] && take.inputs == [Ty.mk (some 4) (.bit :: t.cells)] &&
     take.eval (put.eval [v]).2 == (0, [v]) && empty.eval [[]] == (0, [[1,0,0,0,0]]))
     "aggregate identity or representation"
   require ((o.initRule 0 1).isNone && (o.initRule 1 3).isNone && (o.initRule 2 0).isNone &&

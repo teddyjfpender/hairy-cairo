@@ -35,7 +35,8 @@ TYPED_FLOOR = {"ap_revocation": (2, 14), "boolean_ops": (2, 28), "bounded_guaran
                "bounded_nonzero": (2, 9),
                "conversions": (2, 81), "felt_arith": (2, 28), "gas_balance": (1, 6),
                "i128_ops": (3, 177), "int_consts": (4, 62),
-               "legacy_constants": (1, 5), "sint_ops": (6, 589), "sn_addresses": (4, 63)}
+               "legacy_constants": (1, 5), "sint_ops": (6, 589), "sn_addresses": (4, 63),
+               "u512_divmod": (3, 120)}
 
 # Single-program proof replays and rejection controls on each route.
 SOURCE_PROOFS = {
@@ -456,6 +457,7 @@ def profile(checker, version, base, oracle, jobs, native=None):
             rows = list(workers.map(probe, cases))
         for case, script, marker in (
                 ("bounded_guarantees", "check_guarantees.lean", "checked bounded words, paired verifiers and RC replay"),
+                ("u512_divmod", "check_wide_division.lean", "checked wide division, multiplication and all guarantee links"),
                 ("bounded_nonzero", "check_bounded.lean", "21 refusals passed."),
                 ("felt_arith", "check_success.lean", "checked success returns, replay and declaration properties")):
             control = subprocess.run([os.getenv("LAKE", "lake"), "env", "lean", "-DwarningAsError=true",

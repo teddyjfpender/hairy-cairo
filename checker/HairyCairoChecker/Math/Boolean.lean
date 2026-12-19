@@ -72,8 +72,8 @@ def nominal (p : V1.Sierra) (k : Op) : Option Nat := do
   let unit ← p.types.lookup u
   let [tag] := unit.args | none
   guard (unit.generic == "Struct" && matchesUserType tupleKey tag)
-  guard (V1.Automatic.domain p u == some ⟨some u, []⟩ &&
-    V1.Automatic.domain p n == some ⟨some n, [.bit]⟩ &&
+  guard (V1.Automatic.domain p u == some (Ty.mk (some u) []) &&
+    V1.Automatic.domain p n == some (Ty.mk (some n) [.bit]) &&
     V1.Automatic.propertiesMatch p u && V1.Automatic.propertiesMatch p n)
   if k = .toField then
     let [(f, _)] := p.types.filter fun (_, t) => t.generic == "felt252" && t.args.isEmpty | none
@@ -137,8 +137,8 @@ theorem nominal_shape (ok : nominal p k = some n) :
       (n, d) ∈ p.types ∧ d.generic = "Enum" ∧ d.args = [tag, a, b] ∧
       matchesUserType boolKey tag = true ∧ V1.typeArg a = some u ∧ V1.typeArg b = some u ∧
       p.types.lookup u = some unit ∧ unit.generic = "Struct" ∧ unit.args = [tag'] ∧
-      matchesUserType tupleKey tag' = true ∧ V1.Automatic.domain p n = some ⟨some n, [.bit]⟩ ∧
-      V1.Automatic.domain p u = some ⟨some u, []⟩ ∧ V1.Automatic.propertiesMatch p n = true ∧
+      matchesUserType tupleKey tag' = true ∧ V1.Automatic.domain p n = some (Ty.mk (some n) [.bit]) ∧
+      V1.Automatic.domain p u = some (Ty.mk (some u) []) ∧ V1.Automatic.propertiesMatch p n = true ∧
       V1.Automatic.propertiesMatch p u = true := by
   simp only [nominal, Option.bind_eq_bind, Option.bind_eq_some_iff, Option.pure_def,
     guard_ok, exists_const] at ok

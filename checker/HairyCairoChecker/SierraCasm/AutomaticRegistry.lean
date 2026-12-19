@@ -1,6 +1,7 @@
 import HairyCairoChecker.SierraCasm.Closed
 import HairyCairoSpec.Refine.AutomaticOption
 import HairyCairoSpec.Refine.AutomaticSigned
+import HairyCairoSpec.Refine.AutomaticWide
 
 /-! # Recover semantic domains and executable rules from Sierra declarations
 
@@ -29,20 +30,23 @@ private def integerCell (name suffix : String) : Option TypedFlow.Cell := do
   return .signed b
 
 -- Compare concrete arguments, ignoring display names in type references.
-private def uniqueScalar {α : Type} [BEq α] (p : Sierra) (name : String)
-    (arg : Lean.Json → Option α) (args : List α) : Option Nat := do
+private def uniqueType {α : Type} [BEq α] (p : Sierra) (name : String)
+    (arg : Lean.Json → Option α) (args : List α) (size := 1) : Option Nat := do
   let [(n, _)] := p.types.filter fun (_, d) => d.generic == name && d.args.mapM arg == some args
     | none
-  guard (p.typeSize n == some 1)
+  guard (p.typeSize n == some size)
   return n
 
 private def bounded (p : Sierra) (id : Nat) (wrapped : Bool) : Option TypedFlow.Cell := do
   let d ← p.types.lookup id
   guard (d.generic == "BoundedInt")
   let [lo, hi] ← d.args.mapM valueArg | none
-  guard ((← uniqueScalar p "BoundedInt" valueArg [lo, hi]) == id)
-  if wrapped then discard <| uniqueScalar p "NonZero" typeArg [id]
-  if h : 0 < lo ∧ lo ≤ hi ∧ hi < PRIME then return .positive lo hi h wrapped
+  guard ((← uniqueType p "BoundedInt" valueArg [lo, hi]) == id)
+  if wrapped then discard <| uniqueType p "NonZero" typeArg [id]
+  if !wrapped && lo == 0 then
+    if h : 0 < hi.toNat ∧ hi.toNat < 2^128 then return .carry hi.toNat h
+    else none
+  else if h : 0 < lo ∧ lo ≤ hi ∧ hi < PRIME then return .positive lo hi h wrapped
   else if h : -(2^127) ≤ lo ∧ lo < 0 ∧ 0 < hi ∧ hi < 2^127 then return .crossing lo hi h wrapped
   else none
 
@@ -98,14 +102,49 @@ private def decode (p : Sierra) : Nat → Nat → Nat → Option Ty
         let ids ← members d "Struct"
         guard (ids.length ≤ budget)
         let ts ← ids.mapM (decode p depth (budget / ids.length))
-        return ⟨some n, ts.flatMap Ty.cells⟩
+        return .mk (some n) (ts.flatMap Ty.cells)
       | name, [] => return scalar (← integerCell name "")
       | _, _ => none
     guard (p.typeSize n == some t.cells.length)
     return t
 
+private def userId (d : Decl) : Option (List Nat) := do
+  let u ← ((← d.args.head?).getObjVal? "UserType").toOption
+  (u.getObjValAs? (List Nat) "id").toOption
+
+-- Core integer layouts are nominal. A tuple or different struct with
+-- the same cell sequence is not an operand of the wide arithmetic rules.
+private def integerStruct (p : Sierra) (key : List Nat) (size : Nat) : Option Nat := do
+  let limb ← uniqueType p "u128" typeArg []
+  let [(n, d)] := p.types.filter fun (_, t) => t.generic == "Struct" && userId t == some key
+    | none
+  guard (members d "Struct" == some (List.replicate size limb) && p.typeSize n == some size)
+  return n
+
+private def pairId (p : Sierra) := integerStruct p
+  [1436093362,3199161217,137809529,1090733744,1992983881,3635953396,3091818690,39726244] 2
+
+private def quadId (p : Sierra) := integerStruct p
+  [1158391078,2692734378,2558072099,912487349,3934671025,2351117406,1740169398,43022999] 4
+
+private def divisorId (p : Sierra) : Option Nat := do
+  uniqueType p "NonZero" typeArg [← pairId p] 2
+
+/-- The product token never enters a function signature, aggregate or store. -/
+def productToken (p : Sierra) : Option Nat := do
+  discard <| uniqueType p "u128" typeArg []
+  discard <| uniqueType p "RangeCheck" typeArg []
+  uniqueType p "U128MulGuarantee" typeArg [] 4
+
+/-- Exact nominal identities for the wide division shape. -/
+def divisionIds (p : Sierra) : Option (Nat × Nat × Nat × Nat) := do
+  return (← pairId p, ← quadId p, ← divisorId p, ← productToken p)
+
 /-- Semantic type recovered from a declaration and checked against its actual layout. -/
-def domain (p : Sierra) (n : Nat) := decode p 64 4096 n
+def domain (p : Sierra) (n : Nat) : Option Ty :=
+  decode p 64 4096 n <|> do
+    guard (divisorId p == some n)
+    return .divisor256 n
 
 private def unaryId (d : Decl) : Option Nat := do
   let [a] := d.args | none
@@ -144,12 +183,10 @@ private def constTarget (p : Sierra) : Nat → Nat → Option Nat
     | _, _ => none
     return ty
 
-private def unrestricted (t : Ty) : Bool :=
-  !t.cells.contains .rc && !t.cells.contains .gas && !t.cells.contains .zero
-
-private def userId (d : Decl) : Option (List Nat) := do
-  let u ← ((← d.args.head?).getObjVal? "UserType").toOption
-  (u.getObjValAs? (List Nat) "id").toOption
+private def unrestricted : Ty → Bool
+  | .product _ => false
+  | .divisor256 _ => true
+  | .mk _ cs => !cs.contains .rc && !cs.contains .gas && !cs.contains .zero
 
 -- Structural result ABI, without inferring a source-language name. Require
 -- the concrete Tuple and core::panics::Panic marker IDs in both profiles.
@@ -167,7 +204,7 @@ private def successLayout (p : Sierra) (n : Nat) : Option (Ty × Nat × Nat) := 
     [2208749170,1797821712,129214108,2539384922,764199911,1378060934,2080739472,23743629])
   guard (members marker "Struct" == some [] && p.typeSize panic == some 0)
   let a ← p.types.lookup array
-  let field ← uniqueScalar p "felt252" typeArg []
+  let field ← uniqueType p "felt252" typeArg []
   guard (a.generic == "Array" && unaryId a == some field)
   guard (p.typeSize array == some 2 && p.typeSize err == some 2)
   return (t, err, array)
@@ -178,6 +215,7 @@ def resultDomain (p : Sierra) (n : Nat) : Option Ty :=
   domain p n <|> (successLayout p n).map fun (t, _, _) => successTy n t
 
 private def canonical : TypedFlow.Cell → Int → Bool
+  | .carry hi _, k => 0 ≤ k && k ≤ hi
   | .word bits, k => 0 ≤ k && k < 2 ^ bits
   | .signed bits, k => -signedBound bits ≤ k && k < signedBound bits
   | .address _, k => 0 ≤ k && k < 2 ^ 251
@@ -194,6 +232,7 @@ private def constant (p : Sierra) (id : Nat) : Option (Ty × List Int) := do
   guard (unrestricted t)
   let ks ← p.constCells 8 id
   guard (t.cells.length == ks.length && (t.cells.zip ks).all fun (c,k) => canonical c k)
+  guard (decide (t.Valid (ks.map Felt.ofInt)))
   return (t, ks)
 
 private def constType (p : Sierra) (d : Decl) (values : List Int) : Option Ty := do
@@ -203,7 +242,7 @@ private def constType (p : Sierra) (d : Decl) (values : List Int) : Option Ty :=
   return t
 
 /-- Unique nominal guarantee accepted by the four-word verifier. -/
-def wordToken (p : Sierra) := uniqueScalar p "BoundedIntGuarantee" valueArg [0, 2^32 - 1]
+def wordToken (p : Sierra) := uniqueType p "BoundedIntGuarantee" valueArg [0, 2^32 - 1]
 
 /-- Infer storage, drop, copy and size from semantic domains and result layouts.
 Linear tokens stay linear inside aggregates. Const is a type-level value. -/
@@ -213,7 +252,7 @@ def properties (p : Sierra) (n : Nat) : Option (List Bool) := do
     discard <| constant p n
     return [false,false,false,false]
   if let some t := domain p n then return [true, unrestricted t, unrestricted t, t.cells.isEmpty]
-  if wordToken p == some n then return [true, false, false, false]
+  if wordToken p == some n || productToken p == some n then return [true, false, false, false]
   -- These declarations describe the ABI without admitting any array values.
   guard (p.funcs.any fun f => f.rets.any fun r =>
     (successLayout p r).any fun (_, err, array) => n == r || n == err || n == array)
@@ -286,7 +325,14 @@ private def plain {α : Type} (d : Decl) (name : String) (r : α) : Option α :=
 
 /-- A rule is returned only at the exact semantic index of the selected implementation. -/
 def ruleFor (p : Sierra) (d : Decl) : (op : Impl) → Option (Rule op.sem)
-  | .feltBinOp .add => plain d (fieldName .add) (binary .add)
+  | .feltBinOp .add => do
+    if d.generic != "bounded_int_add" then return ← plain d (fieldName .add) (binary .add)
+    let [left, right] ← d.args.mapM typeArg | none
+    let some (.carry a ha) := bounded p left false | none
+    let some (.carry b hb) := bounded p right false | none
+    discard <| uniqueType p "BoundedInt" valueArg [0, (a + b : Nat)]
+    if h : 0 < a + b ∧ a + b < 2^128 then return addCarries a b ha hb h
+    else none
   | .feltBinOp .sub => plain d (fieldName .sub) (binary .sub)
   | .feltBinOp .mul => plain d (fieldName .mul) (binary .mul)
   | .feltDiv => plain d (fieldName .div) fieldDivision
@@ -299,6 +345,8 @@ def ruleFor (p : Sierra) (d : Decl) : (op : Impl) → Option (Rule op.sem)
     let some (.crossing lo hi valid true) := bounded p (← unaryId d) true | none
     return zero (.crossing lo hi valid false) (.crossing lo hi valid true) fun _ h nz =>
       ⟨h.1, h.2.1, fun _ => nz⟩
+  | .verifyMul => do
+    plain d "u128_mul_guarantee_verify" (consumeProduct (← productToken p))
   | .verifyU32 => do
     guard (d.generic == "bounded_int_guarantee_verify" && d.args.mapM valueArg == some [0, 2^32 - 1])
     return consumeWord (← wordToken p)
@@ -317,7 +365,11 @@ def ruleFor (p : Sierra) (d : Decl) : (op : Impl) → Option (Rule op.sem)
   | .passthrough => do
     if d.generic == "upcast" then
       let [src, dst] ← d.args.mapM typeArg | none
-      guard ((← uniqueScalar p "felt252" typeArg []) == dst)
+      if plainType p dst "u128" then
+        guard ((← uniqueType p "u128" typeArg []) == dst)
+        let some (.carry hi h) := bounded p src false | none
+        return TypedFlow.coerce (.carry hi h) (.word 128) fun _ hx => Nat.lt_of_le_of_lt hx h.2
+      guard ((← uniqueType p "felt252" typeArg []) == dst)
       return TypedFlow.coerce (← bounded p src false) .field fun _ _ => trivial
     let wrap := d.generic == "bounded_int_wrap_non_zero"
     if wrap || d.generic == "unwrap_non_zero" then
@@ -376,11 +428,11 @@ def ruleFor (p : Sierra) (d : Decl) : (op : Impl) → Option (Rule op.sem)
   | .const k => do
     let t ← immediateType p d k
     guard (canonical (← t.cells.head?) k)
-    if h : Good t.cells [Felt.ofInt k] then return literal t k h
+    if h : t.Valid [Felt.ofInt k] then return literal t k h
     else none
   | .constCells ks => do
     let t ← constType p d ks
-    if h : Good t.cells (ks.map Felt.ofInt) then return aggregate t ks h
+    if h : t.Valid (ks.map Felt.ofInt) then return aggregate t ks h
     else none
   | .structConstruct => do
     guard (d.generic == "struct_construct")
@@ -390,7 +442,7 @@ def ruleFor (p : Sierra) (d : Decl) : (op : Impl) → Option (Rule op.sem)
     let (n, ts) ← structFields p d
     guard (d.generic == "struct_deconstruct" ||
       (d.generic == "struct_snapshot_deconstruct" && ts.all unrestricted))
-    if h : ts.map (·.cells.length) = sizes then return h ▸ unpack n ts
+    if h : ts.map (·.cells.length) = sizes ∧ ts.all Ty.flat then return h.1 ▸ unpack n ts h.2
     else none
   | .enumInit k pad => do
     let [a, i] := d.args | none

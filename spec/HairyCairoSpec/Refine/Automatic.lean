@@ -1,4 +1,5 @@
 import HairyCairoSpec.Refine.Typing
+import HairyCairoSpec.Sierra.Libfuncs.QuadDiv
 import HairyCairoSpec.Sierra.Libfuncs.Locals
 import HairyCairoSpec.Sierra.Libfuncs.Signed
 
@@ -119,6 +120,8 @@ inductive Cell where
   | positive (lo hi : Int) (valid : 0 < lo ∧ lo ≤ hi ∧ hi < PRIME) (wrapped : Bool)
   /-- A small signed interval containing both signs. Its NonZero wrapper excludes zero. -/
   | crossing (lo hi : Int) (valid : -(2^127) ≤ lo ∧ lo < 0 ∧ 0 < hi ∧ hi < 2^127) (wrapped : Bool)
+  /-- Nonnegative bounded carry, with both zero and the upper endpoint admitted. -/
+  | carry (hi : Nat) (valid : 0 < hi ∧ hi < 2^128)
   /-- Pointer, with the physical range-check assumption handled by the backend. -/
   | rc
   /-- Linear, read-only GasBuiltin under the 64-bit available_gas profile. -/
@@ -129,16 +132,36 @@ inductive Cell where
   | bit
   deriving DecidableEq, Repr
 
-/-- An aggregate retains its Sierra type id as well as the domain of each cell. -/
-structure Ty where
-  /-- Aggregate type id. Scalar types have canonical semantics. -/
-  tag : Option Nat
-  /-- Domains in stack order. -/
-  cells : List Cell
+/-- Flat aggregates retain their exact Sierra type id. A relationship
+between several cells needs its own constructor and cannot be reconstructed
+merely by flattening and splitting a list of ordinary words. -/
+inductive Ty where
+  /-- Ordinary cellwise domains. -/
+  | mk (tag : Option Nat) (cells : List Cell)
+  /-- A divisor with two limbs, at least one nonzero. -/
+  | divisor256 (id : Nat)
+  /-- A linear four-cell multiplication witness, including its equation. -/
+  | product (id : Nat)
   deriving DecidableEq, Repr
 
+/-- Nominal identity independent of representation. -/
+def Ty.tag : Ty → Option Nat
+  | .mk id _ => id
+  | .divisor256 id | .product id => some id
+
+/-- Stack shape. This projection alone does not admit a value. -/
+def Ty.cells : Ty → List Cell
+  | .mk _ cs => cs
+  | .divisor256 _ => [.word 128, .word 128]
+  | .product _ => List.replicate 4 (.word 128)
+
+/-- Can be flattened and reconstructed from independent cell proofs. -/
+def Ty.flat : Ty → Bool
+  | .mk .. => true
+  | _ => false
+
 /-- A single primitive cell. -/
-def scalar (c : Cell) : Ty := ⟨none, [c]⟩
+def scalar (c : Cell) : Ty := .mk none [c]
 
 /-- Exclusive upper endpoint for a signed machine word. -/
 def signedBound (bits : Nat) : Int := ((2 ^ (bits - 1) : Nat) : Int)
@@ -154,6 +177,7 @@ def Cell.ok : Cell → Felt → Prop
   | .divisor bits _, x => 0 < x.val ∧ x.val < 2 ^ bits
   | .positive lo hi _ _, x => lo ≤ (x.val : Int) ∧ (x.val : Int) ≤ hi
   | .crossing lo hi _ nz, x => lo ≤ asInt x ∧ asInt x ≤ hi ∧ (nz → x.val ≠ 0)
+  | .carry hi _, x => x.val ≤ hi
   | .zero, x => x = 0
   | .bit, x => x = 0 ∨ x = 1
 
@@ -215,15 +239,35 @@ private theorem Aligned.inhabited (witness : ∀ a, ∃ b, R a b) (as : List α)
 /-- A flattened value with exactly the prescribed cells. -/
 abbrev Good := Aligned Cell.ok
 
+/-- Projection used only with exact shape evidence. -/
+def part (v : Value) (i : Nat) : Felt := v[i]?.getD 0
+
+/-- Relational types strengthen all their ordinary per-limb bounds. -/
+def Ty.Valid : Ty → Value → Prop
+  | .mk _ cs, v => Good cs v
+  | .divisor256 id, v => Good (Ty.divisor256 id).cells v ∧ 0 < wideValue (part v 0) (part v 1)
+  | .product id, v => Good (Ty.product id).cells v ∧ MulOK (part v 0) (part v 1) (part v 2) (part v 3)
+
+instance (t : Ty) (v : Value) : Decidable (t.Valid v) := by
+  cases t <;> simp only [Ty.Valid, MulOK] <;> infer_instance
+
+theorem Ty.Valid.good {t : Ty} {v : Value} (h : t.Valid v) : Good t.cells v := by
+  cases t with
+  | mk => exact h
+  | _ => exact h.1
+
+theorem Ty.ofFlat {t : Ty} {v : Value} (h : t.flat) (ok : Good t.cells v) : t.Valid v := by
+  cases t <;> first | exact ok | contradiction
+
 /-- Typed lists at libfunc and function boundaries. -/
-abbrev Typed := Aligned (fun t : Ty => Good t.cells)
+abbrev Typed := Aligned Ty.Valid
 
 variable {ts : List Ty} {cs : List Cell} {v : Value}
 
 theorem Typed.sizes (h : Typed ts vs) : vs.map List.length = ts.map (·.cells.length) := by
   induction h with
   | nil => rfl
-  | cons hv _ ih => simp [hv.length, ih]
+  | cons hv _ ih => simp [hv.good.length, ih]
 
 theorem Typed.inhabited (ts : List Ty) : ∃ vs, Typed ts vs := by
   have cell : ∀ c : Cell, ∃ x, c.ok x := by
@@ -231,6 +275,7 @@ theorem Typed.inhabited (ts : List Ty) : ∃ vs, Typed ts vs := by
     cases c with
     | field | rc => exact ⟨0, trivial⟩
     | gas => exact ⟨0, Nat.two_pow_pos 64⟩
+    | carry _ _ => exact ⟨0, Nat.zero_le _⟩
     | zero => exact ⟨0, rfl⟩
     | bit => exact ⟨0, Or.inl rfl⟩
     | nonzero => exact ⟨1, by decide⟩
@@ -246,7 +291,16 @@ theorem Typed.inhabited (ts : List Ty) : ∃ vs, Typed ts vs := by
       simp only [Cell.ok, show asInt 1 = 1 by decide, show (1 : Felt).val = 1 by decide]
       omega
     | divisor _ pos => exact ⟨1, Nat.zero_lt_one, Nat.one_lt_pow (Nat.ne_of_gt pos) (by decide)⟩
-  exact Aligned.inhabited (fun t : Ty => Aligned.inhabited cell t.cells) ts
+  apply Aligned.inhabited
+  intro t
+  have zero : Cell.ok (.word 128) 0 := by decide
+  cases t with
+  | mk _ cs => exact Aligned.inhabited cell cs
+  | divisor256 =>
+    exact ⟨[0, 1], .cons zero (.cons (by decide) .nil), by decide⟩
+  | product =>
+    exact ⟨[0, 0, 0, 0], .cons zero (.cons zero (.cons zero (.cons zero .nil))),
+      by unfold MulOK; decide⟩
 
 theorem Good.append {ds : List Cell} {w : Value} (h : Good cs v) (g : Good ds w) :
     Good (cs ++ ds) (v ++ w) := by
@@ -257,7 +311,7 @@ theorem Good.append {ds : List Cell} {w : Value} (h : Good cs v) (g : Good ds w)
 theorem Typed.flatten (h : Typed ts vs) : Good (ts.flatMap Ty.cells) vs.flatten := by
   induction h with
   | nil => exact .nil
-  | cons h _ ih => exact h.append ih
+  | cons h _ ih => exact h.good.append ih
 
 theorem Good.split {ds : List Cell} (h : Good (cs ++ ds) v) :
     Good cs (v.take cs.length) ∧ Good ds (List.drop cs.length v) := by
@@ -267,17 +321,18 @@ theorem Good.split {ds : List Cell} (h : Good (cs ++ ds) v) :
     cases h with
     | cons hv ht => exact ⟨.cons hv (ih ht).1, (ih ht).2⟩
 
-theorem Good.members (h : Good (ts.flatMap Ty.cells) v) :
+theorem Good.members (h : Good (ts.flatMap Ty.cells) v) (flat : ts.all Ty.flat) :
     Typed ts (splitBy (ts.map (·.cells.length)) v) := by
   induction ts generalizing v with
   | nil => exact .nil
   | cons t ts ih =>
     rw [List.flatMap_cons] at h
-    exact .cons h.split.1 (ih h.split.2)
+    simp only [List.all_cons, Bool.and_eq_true] at flat
+    exact .cons (Ty.ofFlat flat.1 h.split.1) (ih h.split.2 flat.2)
 
 /-- All values tracked by the analysis exist and meet their cell domains. -/
 def Fits (T : Env Ty) (V : Env Value) : Prop :=
-  ∀ x t, T.find? x = some t → ∃ v, V.find? x = some v ∧ Good t.cells v
+  ∀ x t, T.find? x = some t → ∃ v, V.find? x = some v ∧ t.Valid v
 
 variable {T : Env Ty} {args : List Nat}
 

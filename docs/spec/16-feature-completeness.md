@@ -442,12 +442,13 @@ for that step. Keep tested improvements and proved bounds distinct.
 ### LN-5 · Publish assumptions, audit size and measure scaling
 
 **19 December 2026 update.** [Automatic typing](automatic-typing.md) now
-accepts 12 of the 100 complete backend programs in each pinned metered
-profile, covering 32 of 650 functions. The other 88 programs remain
+accepts 13 of the 100 complete backend programs in each pinned metered
+profile, covering 35 of 650 functions. The other 87 programs remain
 conditional. [Source assurance](18-independent-assurance.md)
 also covers closed unmetered comparisons, the five exact open overflowing
-addition templates and both entries of `felt_arith`, `boolean_ops` and
-`bounded_nonzero` on both compiler pipelines.
+addition templates, both entries of `felt_arith`, `boolean_ops` and
+`bounded_nonzero`, and all three entries of `bounded_guarantees` on both
+compiler pipelines.
 The inventory and measurement procedure are in [ADR 0046](../adr/0046-lean-trust-budget.md).
 
 Make every verdict distinguish partial claims, complete conditional

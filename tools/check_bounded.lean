@@ -61,8 +61,8 @@ private def check (dir cert : String) : IO Unit := do
     unless x.val == hi.toNat do throw (IO.userError "incorrect endpoint")
   for (lo, hi) in [(0, 42), (-1, 42), (43, 42), (1, prime), (1, prime+42), (1-prime, 42)] do
     let types := change p.types "BoundedInt" fun d => {d with args := [value lo, value hi]}
-    -- [-1,42] is a legal signed interval. It still cannot be wrapped without a zero test.
-    refusal {p with types} known [[17]] (if lo == -1 then
+    -- Both intervals containing zero require a zero test before wrapping.
+    refusal {p with types} known [[17]] (if lo == -1 || lo == 0 then
       "no typing rule for bounded_int_wrap_non_zero or its arguments" else "unsupported parameter or return type")
   for k in [0, 43, (PRIME : Int) + 17, 17 - (PRIME : Int)] do
     let types := change p.types "Const" fun d => {d with args := d.args.take 1 ++ [value k]}

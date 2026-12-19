@@ -12,10 +12,16 @@ namespace HairyCairoSpec.Refine.TypedFlow
 open HairyCairoSpec.Sierra HairyCairoSpec.Math.Unsigned MathUnsigned
 
 /-- Recover the unique input and its cell evidence. -/
-theorem one {t : Ty} {vs : List Value} (h : Typed [t] vs) :
-    ∃ v, vs = [v] ∧ Good t.cells v := by
+theorem oneValid {t : Ty} {vs : List Value} (h : Typed [t] vs) :
+    ∃ v, vs = [v] ∧ t.Valid v := by
   cases h with
   | cons hv ht => cases ht; exact ⟨_, rfl, hv⟩
+
+/-- Per-cell evidence, retaining the original public projection. -/
+theorem one {t : Ty} {vs : List Value} (h : Typed [t] vs) :
+    ∃ v, vs = [v] ∧ Good t.cells v := by
+  obtain ⟨v, rfl, hv⟩ := oneValid h
+  exact ⟨v, rfl, hv.good⟩
 
 /-- Consume a scalar input, preserving the evidence for the tail. -/
 theorem takeCell {c : Cell} {ts : List Ty} {vs : List Value}
@@ -48,7 +54,7 @@ def skip : Rule (fun _ => nothing) :=
 /-- Duplicate a whole value. -/
 def copy (t : Ty) : Rule (fun _ => duplicate) :=
   single duplicate [t] [t, t] (fun vs => vs ++ vs) duplicate_det fun _ h => by
-    obtain ⟨v, rfl, hv⟩ := one h
+    obtain ⟨v, rfl, hv⟩ := oneValid h
     exact ⟨.cons hv h, ⟨v, rfl⟩, rfl, v, rfl, rfl⟩
 
 /-- Read the counter as a u128. Only the first output is a gas token. -/
@@ -99,29 +105,29 @@ def erase (t : Ty) : Rule (fun _ => dropValue) :=
     exact ⟨.nil, ⟨v, rfl⟩, rfl, ⟨v, rfl⟩, rfl⟩
 
 /-- An immediate of one cell after checking its actual representative. -/
-def literal (t : Ty) (k : Int) (h : Good t.cells [Felt.ofInt k]) : Rule (fun _ => felt252Const k) :=
+def literal (t : Ty) (k : Int) (h : t.Valid [Felt.ofInt k]) : Rule (fun _ => felt252Const k) :=
   single (felt252Const k) [] [t] (fun _ => [[Felt.ofInt k]]) (felt252Const_det k) fun _ hv => by
     cases hv; exact ⟨.cons h .nil, rfl, rfl, rfl, rfl⟩
 
 /-- An aggregate immediate, checking all cells. -/
-def aggregate (t : Ty) (ks : List Int) (h : Good t.cells (ks.map Felt.ofInt)) :
+def aggregate (t : Ty) (ks : List Int) (h : t.Valid (ks.map Felt.ofInt)) :
     Rule (fun _ => constCells ks) :=
   single (constCells ks) [] [t] (fun _ => [ks.map Felt.ofInt]) (constCells_det ks) fun _ hv => by
     cases hv; exact ⟨.cons h .nil, rfl, rfl, rfl, rfl⟩
 
 /-- A nominal struct assembled from the indicated members. -/
 def pack (n : Nat) (ts : List Ty) : Rule (fun _ => structConstruct) :=
-  single structConstruct ts [⟨some n, ts.flatMap Ty.cells⟩] (fun vs => [vs.flatten])
+  single structConstruct ts [.mk (some n) (ts.flatMap Ty.cells)] (fun vs => [vs.flatten])
     structConstruct_det fun _ h => ⟨.cons h.flatten .nil, trivial, rfl, rfl⟩
 
 /-- Split at exactly the declared member boundaries. This includes empty members. -/
-def unpack (n : Nat) (ts : List Ty) :
+def unpack (n : Nat) (ts : List Ty) (flat : ts.all Ty.flat) :
     Rule (fun _ => structDeconstruct (ts.map (·.cells.length))) :=
-  single _ [⟨some n, ts.flatMap Ty.cells⟩] ts
+  single _ [.mk (some n) (ts.flatMap Ty.cells)] ts
     (fun vs => splitBy (ts.map (·.cells.length)) (vs.headD [])) (structDeconstruct_det _)
     fun _ h => by
       obtain ⟨v, rfl, hv⟩ := one h
-      exact ⟨hv.members, ⟨v, rfl, by simpa using hv.length⟩, rfl, v, rfl, rfl⟩
+      exact ⟨hv.members flat, ⟨v, rfl, by simpa [Ty.cells] using hv.length⟩, rfl, v, rfl, rfl⟩
 
 /-- Project the mathematical result to an executable Sierra step. -/
 def fromAnswer (a : Answer) := (a.branch, a.outputs)
@@ -178,7 +184,7 @@ def fieldDivision : Rule (fun _ => felt252Div) :=
       ⟨MathField.division_exact x y nz, _, rfl, .cons (.cons trivial .nil) .nil⟩
 
 private def specialize {sem : LibfuncSem} (r : Rule (fun _ => sem)) (t : Ty) (k : Int)
-    (sig : r.inputs = [scalar .field, t]) (val : Good t.cells [Felt.ofInt k]) :
+    (sig : r.inputs = [scalar .field, t]) (val : t.Valid [Felt.ofInt k]) :
     Rule (fun _ => sem.atConst k) where
   inputs := [scalar .field]
   outputs := r.outputs
@@ -363,7 +369,7 @@ def splitWords : Rule (fun _ => uint128sFromFelt) :=
 
 -- A guarantee has its own nominal tag. It never enters the ordinary type
 -- decoder, so it cannot be copied, dropped or supplied by an external input.
-private def token32 (id : Nat) : Ty := ⟨some id, [.word 32]⟩
+private def token32 (id : Nat) : Ty := .mk (some id) [.word 32]
 
 private def limb (x : Nat) : Felt := ⟨x % 2^32, Nat.lt_trans (Nat.mod_lt _ (by decide)) (by decide)⟩
 
@@ -399,7 +405,7 @@ def consumeWord (id : Nat) : Rule (fun _ => verifyU32) :=
         cases he
         exact ⟨.cons (.cons trivial .nil) .nil, ⟨_, _, rfl⟩, rfl, p, _, rfl, rfl, hx⟩
 
-private def boolean (n : Nat) : Ty := ⟨some n, [.bit]⟩
+private def boolean (n : Nat) : Ty := .mk (some n) [.bit]
 private def readBool (v : Value) : Bool := v.headD 0 == 1
 
 private theorem readBit (b : Bool) : readBool [bit b] = b := by cases b <;> decide

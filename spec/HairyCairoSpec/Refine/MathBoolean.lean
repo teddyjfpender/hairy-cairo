@@ -43,11 +43,11 @@ def sem : Op → LibfuncSem
 
 /-- The type id belongs to the nominal Boolean, including when the result is a field. -/
 def argumentTypes (k : Op) (n : Nat) : List Ty :=
-  (operands k false false).map fun _ => ⟨some n, [.bit]⟩
+  (operands k false false).map fun _ => Ty.mk (some n) [.bit]
 
 /-- Only the field conversion changes the result type. -/
 def resultType (k : Op) (n : Nat) : Ty :=
-  if k = .toField then scalar .field else ⟨some n, [.bit]⟩
+  if k = .toField then scalar .field else Ty.mk (some n) [.bit]
 
 theorem typed (k : Op) (n : Nat) (x y : Bool) : Typed (argumentTypes k n) (inputs k x y) := by
   have good (b : Bool) : Good [.bit] [Felt.ofNat' b.toNat] :=
@@ -57,7 +57,7 @@ theorem typed (k : Op) (n : Nat) (x y : Bool) : Typed (argumentTypes k n) (input
     | exact .cons (good x) (.cons (good y) .nil)
 
 private theorem takeTag {n : Nat} {ts : List Ty} {xs : List Sierra.Value}
-    (h : Typed (⟨some n, [.bit]⟩ :: ts) xs) :
+    (h : Typed (Ty.mk (some n) [.bit] :: ts) xs) :
     ∃ b : Bool, ∃ rest, xs = [Felt.ofNat' b.toNat] :: rest ∧ Typed ts rest := by
   cases h with
   | cons hv ht =>

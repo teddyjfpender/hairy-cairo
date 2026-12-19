@@ -127,6 +127,17 @@ guarantee.
   immediates are checked before field reduction. A raw
   `u8` constant equal to `PRIME + 42` is refused even though its field
   representative equals 42.
+- [Wide arithmetic](../../spec/HairyCairoSpec/Refine/AutomaticWide.lean)
+  checks the nominal core `u256` and `u512` layouts. A divisor has two
+  128-bit limbs and must satisfy `0 < low + high * 2^128`. A zero low
+  limb alone is legal. The division rule computes the Euclidean quotient
+  and remainder and produces five ordered multiplication guarantees.
+  Each `U128MulGuarantee` carries four bounded cells `[a, b, hi, lo]`
+  satisfying `a * b = hi * 2^128 + lo`. The checker prevents duplication,
+  dropping, storage, flattening or escape through the function signature.
+  It admits carry intervals `BoundedInt<0, hi>` with `0 < hi < 2^128`,
+  checks the sum interval before addition and preserves the value when
+  widening a carry to `u128`.
 - Signed 8, 16, 32, 64 and 128-bit domains, constants, field conversions,
   equality, signed-order difference, three-way overflowing addition and
   subtraction, and widening multiplication through 64-bit inputs.
@@ -385,13 +396,14 @@ complete receipt hashes.
 
 | Cairo profile | Typed | Conditional only | Partial | Unsupported backend | Functions in typed programs |
 | --- | ---: | ---: | ---: | ---: | ---: |
-| 2.19.6 | 12 | 88 | 0 | 0 | 32 of 650 |
-| 2.22.0 | 12 | 88 | 0 | 0 | 32 of 650 |
+| 2.19.6 | 13 | 87 | 0 | 0 | 35 of 650 |
+| 2.22.0 | 13 | 87 | 0 | 0 | 35 of 650 |
 
 Both profiles admit `ap_revocation`, `boolean_ops`, `bounded_guarantees`, `bounded_nonzero`,
-`conversions`, `felt_arith`, `gas_balance`, `i128_ops`, `int_consts`, `legacy_constants`, `sint_ops` and
-`sn_addresses`. The regression gate pins both manifests, all 100 complete
-backend checks, these twelve specific all-functions proofs, and the program,
+`conversions`, `felt_arith`, `gas_balance`, `i128_ops`, `int_consts`, `legacy_constants`, `sint_ops`,
+`sn_addresses` and `u512_divmod`. Together they cover 1,219 statements per
+profile. The regression gate pins both manifests, all 100 complete
+backend checks, these thirteen specific all-functions proofs, and the program,
 function and statement counts. A gain elsewhere cannot cancel a lost proof.
 The [negative controls](../../tools/test_automatic_coverage.py) exercise
 this rule. Conditional means the ordinary complete backend receipt succeeded
@@ -401,6 +413,15 @@ Unsupported backend means even the corresponding ordinary check refused the
 evidence. A missing tool, stale pin, malformed report or failed metadata check
 aborts measurement. These counts measure whole-program typing coverage.
 They give no rate for CASM execution witnesses or source validation.
+
+The [wide division controls](../../tools/check_wide_division.lean)
+evaluate all three Sierra functions in `u512_divmod`. They compare products,
+remainders and range pointer advances with independent natural arithmetic,
+including maximal limbs and a divisor with only its high limb set. The
+closed entry must also reproduce the pinned result. Changes to the
+declarations, domains, multiplication tokens and their consumers must fail.
+This is a semantic typing result. A source preservation proof and physical
+range-cell execution argument for this image remain open.
 
 For the exact 63-word `bounded_guarantees` image, [CompiledSplit](../../checker/HairyCairoChecker/Source/CompiledSplit.lean)
 constructs a 21-step execution through RET for **every** `u128` input,
@@ -448,11 +469,11 @@ translation and checks the placed LIR and proof of agreement with the
 reference image. The `make assurance-coverage` target requires both
 producers and both releases.
 
-In each profile, 52 of the 88 typed refusals stopped first at a parameter
-or result type and four more at a callee return. The remaining 32 stopped
+In each profile, 50 of the 87 typed refusals stopped first at a parameter
+or result type and five more at a callee return. The remaining 32 stopped
 first at a missing rule or unsupported arguments. A separate pass over
-**all** function declarations using the actual domain decoder found 490
-unsupported signatures on 2.19.6 and 489 on 2.22.0, across 86 programs in
+**all** function declarations using the actual domain decoder found 482
+unsupported signatures on 2.19.6 and 481 on 2.22.0, across 85 programs in
 each. Only `debug_branch` and `unreachable_branch` have fully supported
 signatures and still fail typing. They require `trace` and `unsafe_panic`,
 respectively. The 64-bit `GasBuiltin` domain removes the three former

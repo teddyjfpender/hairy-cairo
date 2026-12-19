@@ -90,6 +90,18 @@ private def visit (p : Sierra) (md : Meta) :
             reject i "word producer declaration"
           return ← advance (produceWords id) (by
             simp [strictMeaning, exportsAt, arithmeticMeaning, deferredAt, hsrc, hw.1, hw.2, wordDeferred])
+        if hm : op = .mulWitness ∧ pairedAt p md i then
+          let some id := productToken p | reject i "missing multiplication guarantee"
+          unless d.generic == "u128_guarantee_mul" && d.args.isEmpty do
+            reject i "multiplication producer declaration"
+          return ← advance (produceProduct id) (by
+            simp [strictMeaning, exportsAt, arithmeticMeaning, deferredAt, hsrc, hm.1, productDeferred])
+        if hq : op = .quadDiv ∧ pairedAt p md i then
+          let some (pair, quad, divisor, id) := divisionIds p | reject i "wide division types"
+          unless d.generic == "u512_safe_divmod_by_u256" && d.args.isEmpty do
+            reject i "wide division declaration"
+          return ← advance (divideQuad pair quad divisor id) (by
+            simp [strictMeaning, exportsAt, arithmeticMeaning, deferredAt, hsrc, hq.1, quadDivDeferred])
         let some rule := ruleFor p d op | reject i s!"no typing rule for {d.generic} or its arguments"
         if hi : op = .inverse then reject i "inversion requires verification"
         else match hd : deferredAt p md i with
