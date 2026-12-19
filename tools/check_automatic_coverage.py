@@ -49,6 +49,12 @@ TYPED_FLOOR = {"ap_revocation": (2, 14), "boolean_ops": (2, 28), "bounded_guaran
                "legacy_constants": (1, 5), "sint_ops": (6, 589), "sn_addresses": (4, 63),
                "u512_divmod": (3, 120)}
 
+# Separate proofs of a complete Sierra return family. These cases stay
+# conditional under the existing deterministic, raw-uniqueness checker.
+# Entries give functions, statements and terminal error arms in the open function.
+OUTCOME_FLOOR = {"u32_math": (6, 69, 3), "u64_math": (5, 75, 2), "u128_math": (5, 97, 3),
+                 "integer_sqrt": (4, 46, 1), "div_rem": (4, 81, 1), "panic_path": (5, 46, 2)}
+
 # Single-program proof replays and rejection controls on each route.
 SOURCE_PROOFS = {
     "felt_arith": ("field", 10, 202),
@@ -502,6 +508,14 @@ def measure(checker, oracle, version, base, scratch, case, *, field_runs=None, n
             receipt_ok(backend, files)
             row["operations"] = {"reference": operations(checker, version, files, backend)}
             ensure(reason.startswith("OBL-AUTO-TYPE:"), f"{case}: unexpected typed rejection {reason}")
+            if case in OUTCOME_FLOOR:
+                proc = run(checker, "sierra-casm-outcomes", *args, "--json")
+                ensure(proc.returncode == 0, f"{case}: installed outcome proof failed: {proc.stderr[:300]}")
+                row["outcome_receipt"] = json.loads(proc.stdout)
+                receipt_ok(row["outcome_receipt"]["backend"], files)
+                for flags, marker in [(args, "OBL-AUTO-OUTCOME:"), ((*args[:-2], "--json"), "OBL-META-SOLVE:")]:
+                    bad = run(checker, "sierra-casm-outcomes", *flags)
+                    ensure(not bad.stdout and rejection(bad).startswith(marker), f"{case}: expected {marker}")
             return dict(row, status="conditional", reason=reason)
         ensure(rejection(complete) == reason, f"{case}: inconsistent backend refusal")
     # Only an explicit backend refusal is measured as unsupported. Missing files,
@@ -540,6 +554,36 @@ def signatures(base, rows):
             "programs_with_only_gas_signature_gaps": gas_cases}
 
 
+def verify_outcomes(version, base, scratch, rows, lines):
+    """Keep the exact family proof separate from a deterministic typed receipt."""
+    evidence = [json.loads(line) for line in lines]
+    ensure([r["case"] for r in evidence] == list(OUTCOME_FLOOR),
+           f"{version}: missing, duplicate or unexpected outcome case")
+    by_case = {row["case"]: row for row in rows}
+    for report in evidence:
+        name = report["case"]
+        row = by_case[name]
+        program, work = base / name, scratch / name
+        hashes = {k: digest(v) for k, v in {
+            "sierra": program / "program.sierra.json", "casm": program / "program.casm.json",
+            "certificate": work / "cert.json", "meta": work / "meta.json", "costs": work / "costs.json",
+            "observation": program / "run.json"}.items()}
+        functions, statements, arms = OUTCOME_FLOOR[name]
+        expected = {"case": name, "upstream": "cairo-lang-" + version, "functions": functions,
+                    "statements": statements, "checked_error_arms": arms, "scope": "all-functions-outcomes",
+                    "sierra": "total-exact-return-family", "casm": "conditional-on-Automatic.Run",
+                    "panic_contents": "not-modeled", "theorem": "HairyCairoChecker.V1.AutomaticOutcome.check_sound",
+                    "production": False, "hashes": hashes}
+        ensure(row["status"] == "conditional" and (row["functions"], row["statements"]) == (functions, statements)
+               and json.dumps(report, sort_keys=True) == json.dumps(expected, sort_keys=True),
+               f"{version}/{name}: wrong outcome evidence or deterministic scope")
+        receipt = {k: v for k, v in expected.items() if k not in {"case", "checked_error_arms", "hashes"}}
+        receipt.update(format="hc-check/sierra-casm-outcomes/v1", backend=row["operations"]["reference"]["backend"])
+        ensure(json.dumps(row.get("outcome_receipt"), sort_keys=True) == json.dumps(receipt, sort_keys=True),
+               f"{version}/{name}: installed outcome receipt differs from the proof")
+        row["outcome_proof"] = report
+
+
 def profile(checker, version, base, oracle, jobs, native=None):
     base = base.resolve()
     cases = pinned(version, base)
@@ -562,6 +606,13 @@ def profile(checker, version, base, oracle, jobs, native=None):
                    f"{version}: {case} controls failed: {control.stdout[:300]} {control.stderr[:300]}")
             print(control.stdout.strip(), flush=True)
 
+        outcome = subprocess.run([os.getenv("LAKE", "lake"), "env", "lean", "-DwarningAsError=true",
+                                  "--run", "../tools/check_automatic_outcome.lean",
+                                  version, base, directory, *OUTCOME_FLOOR],
+                                 cwd=ROOT / "checker", text=True, capture_output=True, timeout=120)
+        ensure(outcome.returncode == 0, f"{version}: outcome controls failed: "
+               f"{outcome.stdout[-400:]} {outcome.stderr[:400]}")
+        verify_outcomes(version, base, Path(directory), rows, outcome.stdout.splitlines())
     scalar = subprocess.run([os.getenv("LAKE", "lake"), "env", "lean", "-DwarningAsError=true",
                              "--run", "../tools/check_wide_scalars.lean", base],
                             cwd=ROOT / "checker", text=True, capture_output=True, timeout=120)
@@ -578,9 +629,14 @@ def profile(checker, version, base, oracle, jobs, native=None):
     buckets = {status: sum(r["status"] == status for r in rows) for status in CLASSES}
     reasons = Counter(re.sub(r"^OBL-AUTO-TYPE: (statement [0-9]+: )?", "", r["reason"])
                       for r in rows if "reason" in r)
+    outcomes = [r for r in rows if "outcome_proof" in r]
+    ensure({r["case"] for r in outcomes} == set(OUTCOME_FLOOR), f"{version}: outcome policy changed")
     summary = {"programs": len(rows), **buckets, "functions": sum(r["functions"] for r in rows),
                "statements": sum(r["statements"] for r in rows),
                "functions_in_typed_programs": sum(r["functions"] for r in rows if r["status"] == "typed"),
+               "conditional_with_outcome_proof": len(outcomes),
+               "functions_with_outcome_proof": sum(r["functions"] for r in outcomes),
+               "statements_with_outcome_proof": sum(r["statements"] for r in outcomes),
                "first_refusals": dict(sorted(reasons.items())), "abi": signatures(base, rows),
                "operations": {route: operation_counts(rows, route) for route in
                               (["reference", "native"] if native else ["reference"])}}

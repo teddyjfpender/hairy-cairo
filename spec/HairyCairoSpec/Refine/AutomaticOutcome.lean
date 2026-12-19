@@ -1,0 +1,434 @@
+import HairyCairoSpec.Refine.AutomaticOption
+import HairyCairoSpec.Sierra.Libfuncs.Array
+
+/-! # Exact return families for a single allocation at a terminal error
+
+The Sierra address of an empty array is arbitrary. A one-cell append fixes
+the second pointer by field addition. Neither memory contents nor freshness
+are part of those value relations. A family records all raw returns, even
+at the last field element. Its successful branch has no free pointer.
+-/
+
+namespace HairyCairoSpec.Refine.TypedFlow
+
+open HairyCairoSpec.Sierra
+
+/-- An observable return, retaining every cell other than the free pointer. -/
+inductive Outcome where
+  /-- Exact ordinary data, including the zero selector and any range pointer. -/
+  | success (values : List Value)
+  /-- A one-element error tuple, before the enum wrapper. -/
+  | payload
+  /-- The one-element error arm of a two-way result. -/
+  | failure (rc : Option Felt) (padding : Nat)
+  deriving DecidableEq
+
+/-- Raw Sierra return for any choice of allocation pointer. -/
+def Outcome.render (p : Felt) : Outcome → List Value
+  | .success values => values
+  | .payload => [[p,p+1]]
+  | .failure rc n => rc.toList.map (fun x => [x]) ++ [1 :: (List.replicate n 0 ++ [p,p+1])]
+
+/-- Return signatures are separate from ordinary, admissible parameter types. -/
+inductive Post where
+  /-- The unwrapped error tuple. -/
+  | payload
+  /-- The actual enum, its success data and optional range pointer. -/
+  | result (id : Nat) (data : Ty) (rc : Bool)
+  deriving DecidableEq
+
+/-- Ordinary result types for a successful return. -/
+def successPost (id : Nat) (data : Ty) (rc : Bool) : List Ty :=
+  (if rc then [scalar .rc] else []) ++ [successTy id data]
+
+/-- The postcondition determines both the arity and the exact selector and padding. -/
+def Post.Admit : Post → Outcome → Prop
+  | .payload, .payload => True
+  | .result id t rc, .success vs => Typed (successPost id t rc) vs
+  | .result _ t rc, .failure r n => r.isSome = rc ∧ n = t.cells.length - 2
+  | _, _ => False
+
+/-- Number of distinct Sierra return variables. -/
+def Post.arity : Post → Nat
+  | .result _ _ true => 2
+  | _ => 1
+
+theorem Post.Admit.length {goal : Post} {out : Outcome} (h : goal.Admit out) (p : Felt) :
+    (out.render p).length = goal.arity := by
+  cases goal with
+  | payload => cases out <;> first | rfl | contradiction
+  | result id t b =>
+    cases out with
+    | payload => contradiction
+    | success vs =>
+      change Typed (successPost id t b) vs at h
+      cases b <;> exact h.length
+    | failure r n =>
+      obtain ⟨rfl, _⟩ := (show r.isSome = b ∧ n = t.cells.length - 2 from h)
+      cases r <;> rfl
+
+/-- On success the selector is literally zero, the data is right-aligned,
+and the range pointer is present precisely when required by the ABI. -/
+theorem Post.Admit.success {id : Nat} {t : Ty} {rc : Bool} {vs : List Value}
+    (h : (Post.result id t rc).Admit (.success vs)) :
+    ∃ (q : Option Felt) (data : Value), q.isSome = rc ∧ Good t.cells data ∧
+      vs = q.toList.map (fun x => [x]) ++ [0 :: (List.replicate (2-t.cells.length) 0 ++ data)] := by
+  change Typed (successPost id t rc) vs at h
+  cases rc with
+  | false =>
+    obtain ⟨_,rfl,ok⟩ := one h
+    obtain ⟨v,rfl,shape⟩ := (success_iff (id := id) (t := t)).mp ok
+    exact ⟨none,v,rfl,shape,rfl⟩
+  | true =>
+    obtain ⟨q,_,rfl,_,hs⟩ := takeCell h
+    obtain ⟨_,rfl,ok⟩ := one hs
+    obtain ⟨v,rfl,shape⟩ := (success_iff (id := id) (t := t)).mp ok
+    exact ⟨some q,v,rfl,shape,rfl⟩
+
+variable {P : Nat → Option PStmt} {H : RunContext} {i : Nat} {V : Env Value}
+
+/-- No bad input on any path, with exactly the displayed set of returns. -/
+structure Family (P : Nat → Option PStmt) (H : RunContext) (i : Nat) (V : Env Value)
+    (out : Outcome) : Prop where
+  /-- In particular, safety covers every permitted callee return. -/
+  safe : ¬ IllTyped P H i V
+  /-- Both soundness and realizability for the entire family. -/
+  exact : ∀ vs, Returns P H i V vs ↔ ∃ p, vs = out.render p
+
+variable {out : Outcome} {args xs ps : List Nat} {vals : List Value}
+
+theorem Family.success {vs ys : List Value} (h : Family P H i V (.success vs)) :
+    Returns P H i V ys ↔ ys = vs := by
+  simp [h.exact, Outcome.render]
+
+/-- A failing family genuinely permits distinct raw payloads in the same context. -/
+theorem Family.multiple (h : Family P H i V out)
+    (err : out = .payload ∨ ∃ rc pad, out = .failure rc pad) :
+    ∃ xs ys, Returns P H i V xs ∧ Returns P H i V ys ∧ xs ≠ ys := by
+  refine ⟨out.render 0, out.render 1, (h.exact _).mpr ⟨0,rfl⟩, (h.exact _).mpr ⟨1,rfl⟩, ?_⟩
+  rcases err with rfl | ⟨rc,pad,rfl⟩ <;> simp [Outcome.render, show (0 : Felt) ≠ 1 by decide]
+
+theorem Family.invoke {sem : ExecSem} {brs : List (Nat × List Nat)} {b t : Nat}
+    {ys : List Value} (hp : P i = some (.invoke sem args brs)) (hv : V.get args = some vals)
+    (pre : (sem H).pre vals) (det : (sem H).Deterministic) (rel : (sem H).rel b vals ys)
+    (br : brs[b]? = some (t,xs)) (len : ys.length = xs.length)
+    (tail : Family P H t ((V.drop args).setAll xs ys) out) : Family P H i V out := by
+  constructor
+  · intro bad
+    cases bad with
+    | here step get no =>
+      cases Option.some.inj (step.symm.trans hp)
+      cases Option.some.inj (get.symm.trans hv)
+      exact no pre
+    | invoke step get _ allowed branch _ bad =>
+      cases Option.some.inj (step.symm.trans hp)
+      cases Option.some.inj (get.symm.trans hv)
+      obtain ⟨rfl, rfl⟩ := det _ _ _ _ _ pre rel allowed
+      cases Option.some.inj (branch.symm.trans br)
+      exact tail.safe bad
+    | _ => simp [hp] at *
+  · intro vs
+    rw [← tail.exact]
+    constructor
+    · intro result
+      cases result with
+      | invoke step get _ allowed branch _ done =>
+        cases Option.some.inj (step.symm.trans hp)
+        cases Option.some.inj (get.symm.trans hv)
+        obtain ⟨rfl, rfl⟩ := det _ _ _ _ _ pre rel allowed
+        cases Option.some.inj (branch.symm.trans br)
+        exact done
+      | _ => simp [hp] at *
+    · exact .invoke hp hv pre rel br len
+
+/-- The callee may allocate once. Its continuation must be deterministic
+for each raw return and must preserve the very same choice of address. -/
+theorem Family.call {entry : Nat} {ret : Outcome}
+    (hp : P i = some (.call entry ps args xs)) (hv : V.get args = some vals)
+    (callee : Family P H entry (Env.ofList ps vals) ret)
+    (len : ∀ p, (ret.render p).length = xs.length)
+    (resume : ∀ p, Total P H (i+1) ((V.drop args).setAll xs (ret.render p)) (out.render p)) :
+    Family P H i V out := by
+  constructor
+  · intro bad
+    cases bad with
+    | callIn step get bad =>
+      cases Option.some.inj (step.symm.trans hp)
+      cases Option.some.inj (get.symm.trans hv)
+      exact callee.safe bad
+    | callRet step get r _ bad =>
+      cases Option.some.inj (step.symm.trans hp)
+      cases Option.some.inj (get.symm.trans hv)
+      obtain ⟨p, rfl⟩ := (callee.exact _).mp r
+      exact (resume p).safe bad
+    | _ => simp [hp] at *
+  · intro vs
+    constructor
+    · intro done
+      cases done with
+      | call step get r _ result =>
+        cases Option.some.inj (step.symm.trans hp)
+        cases Option.some.inj (get.symm.trans hv)
+        obtain ⟨p, rfl⟩ := (callee.exact _).mp r
+        exact ⟨p, (resume p).unique result⟩
+      | _ => simp [hp] at *
+    · rintro ⟨p, rfl⟩
+      exact .call hp hv ((callee.exact _).mpr ⟨p,rfl⟩) (len p) (resume p).returns
+
+/-- A single fallthrough producing one variable. -/
+def Bind (P : Nat → Option PStmt) (i : Nat) (s : LibfuncSem) (args : List Nat) (x : Nat) :=
+  P i = some (.invoke (fun _ => s) args [(i+1,[x])])
+
+private theorem allocate {x : Nat} (hp : Bind P i arrayNew [] x)
+    (body : ∀ p, Total P H (i+1) ((V.drop []).set x [p,p]) [[p,p+1]]) :
+    Family P H i V .payload := by
+  unfold Bind at hp
+  constructor
+  · intro bad
+    cases bad with
+    | here step get no =>
+      cases Option.some.inj (step.symm.trans hp)
+      cases get
+      exact no rfl
+    | invoke step _ _ rel branch _ bad =>
+      cases Option.some.inj (step.symm.trans hp)
+      obtain ⟨rfl, _, p, rfl⟩ := rel
+      cases branch
+      exact (body p).safe bad
+    | _ => simp [hp] at *
+  · intro vs
+    constructor
+    · intro done
+      cases done with
+      | invoke step _ _ rel branch _ result =>
+        cases Option.some.inj (step.symm.trans hp)
+        obtain ⟨rfl, _, p, rfl⟩ := rel
+        cases branch
+        exact ⟨p, (body p).unique result⟩
+      | _ => simp [hp] at *
+    · rintro ⟨p, rfl⟩
+      exact .invoke hp (vals := []) (outs := [[p,p]]) rfl rfl ⟨rfl,rfl,p,rfl⟩ rfl rfl (body p).returns
+
+
+private theorem next {a : LibfuncSem} {x : Nat} {v : Value} {vs : List Value}
+    (hp : Bind P i a args x) (hv : V.get args = some vals)
+    (pre : a.pre vals) (det : a.Deterministic) (rel : a.rel 0 vals [v])
+    (tail : Total P H (i+1) ((V.drop args).set x v) vs) : Total P H i V vs :=
+  .invoke hp hv pre det rel rfl rfl tail
+
+private theorem save {x : Nat} {v : Value} {vs : List Value} (hp : Bind P i identity [x] x)
+    (hv : V.find? x = some v) (tail : Total P H (i+1) ((V.drop [x]).set x v) vs) :
+    Total P H i V vs :=
+  next (vals := [v]) hp (by simp [Env.get, hv]) ⟨v, rfl⟩ identity_det ⟨rfl,v,rfl,rfl⟩ tail
+
+/-- A checked helper, parameterized by the actual input and temporary names. -/
+structure MakePayload (P : Nat → Option PStmt) (i a b c d e : Nat) : Prop where
+  /-- The fresh allocation and later marker cannot shadow live data. -/
+  fresh : a ≠ b ∧ c ≠ d
+  /-- Allocate an empty array. -/
+  alloc : Bind P i arrayNew [] b
+  /-- Append one field element. -/
+  append : Bind P (i+1) arrayAppend [b,a] c
+  /-- The zero-sized marker. -/
+  marker : Bind P (i+2) structConstruct [] d
+  /-- The tuple, with the marker first. -/
+  pack : Bind P (i+3) structConstruct [d,c] e
+  /-- Store it at the final stack location. -/
+  store : Bind P (i+4) identity [e] e
+  /-- Return exactly that binding. -/
+  ret : P (i+5) = some (.ret [e])
+
+theorem MakePayload.family {a b c d e : Nat} {v : Felt}
+    (m : MakePayload P i a b c d e) (hv : V.find? a = some [v]) :
+    Family P H i V .payload := by
+  refine allocate m.alloc fun p => ?_
+  refine next (vals := [[p,p],[v]]) (v := [p,p+1]) m.append ?_
+    ⟨p,p,[v],rfl⟩ arrayAppend_det ⟨rfl,p,p,[v],rfl,rfl⟩ ?_
+  · simp [Env.get, Env.find?_set, Env.find?_drop, m.fresh.1, hv]
+  refine next (vals := []) (v := []) m.marker rfl trivial structConstruct_det ⟨rfl,rfl⟩ ?_
+  refine next (vals := [[],[p,p+1]]) (v := [p,p+1]) m.pack ?_ trivial structConstruct_det
+    ⟨rfl,rfl⟩ ?_
+  · simp [Env.get, Env.find?_set, Env.find?_drop, m.fresh.2]
+  exact save (v := [p,p+1]) m.store (by simp [Env.find?_set])
+    (.ret m.ret (by simp [Env.get, Env.find?_set]))
+
+/-- Wrapping the error result is terminal. No pointer can influence control flow. -/
+inductive Wrap (P : Nat → Option PStmt) (i x y pad : Nat) : Option Nat → Prop where
+  /-- No range pointer to return. -/
+  | plain : Bind P i (enumInit 1 pad) [x] y → Bind P (i+1) identity [y] y →
+      P (i+2) = some (.ret [y]) → Wrap P i x y pad none
+  /-- Preserve the range pointer, stored immediately before the enum. -/
+  | checked {r : Nat} : r ≠ x → r ≠ y → Bind P i (enumInit 1 pad) [x] y →
+      Bind P (i+1) identity [r] r → Bind P (i+2) identity [y] y →
+      P (i+3) = some (.ret [r,y]) → Wrap P i x y pad (some r)
+
+private def pointer (V : Env Value) (r : Option Nat) : Option Felt :=
+  r.map fun k => part ((V.find? k).getD []) 0
+
+/-- The only binding which can remain live across the error call. -/
+def resources (r : Option Nat) : Env Ty := r.toList.map fun k => (k, scalar .rc)
+
+theorem Wrap.total {r : Option Nat} {x y pad : Nat} (w : Wrap P i x y pad r)
+    (fit : Fits (resources r) V) (p : Felt) :
+    Total P H i (V.set x [p,p+1]) (Outcome.render p (.failure (pointer V r) pad)) := by
+  let result := (1 : Felt) :: (List.replicate pad 0 ++ [p,p+1])
+  cases w with
+  | plain init store ret =>
+    refine next (vals := [[p,p+1]]) (v := result) init (by simp [Env.get, Env.find?_set])
+      ⟨_,rfl⟩ (enumInit_det 1 pad) ⟨rfl,_,rfl,rfl⟩ ?_
+    refine save (v := result) store (by simp [Env.find?_set]) (.ret ret ?_)
+    simp [Env.get, Env.find?_set, Outcome.render, pointer, result]
+  | @checked r hx hy init rc store ret =>
+    obtain ⟨v, hv, valid⟩ := fit r _ (show (resources (some r)).find? r = some (scalar .rc) by
+      simp [resources, Env.find?])
+    cases valid with | @cons _ _ q _ _ tail =>
+    cases tail
+    refine next (vals := [[p,p+1]]) (v := result) init (by simp [Env.get, Env.find?_set])
+      ⟨_,rfl⟩ (enumInit_det 1 pad) ⟨rfl,_,rfl,rfl⟩ ?_
+    refine save (v := [q]) rc ?_ (save (v := result) store ?_ (.ret ret ?_))
+    · simp [Env.find?_set, Env.find?_drop, hx, hy, hv]
+    · simp [Env.find?_set, Env.find?_drop, Ne.symm hy]
+    · simp [Env.get, Env.find?_set, Env.find?_drop, Outcome.render, pointer, hv, result, part, hy]
+
+variable {T : Env Ty} {goal : Post} {ts : List Ty}
+
+/-- A checked, executable family for every environment covered by a type map. -/
+structure Flow (P : Nat → Option PStmt) (i : Nat) (T : Env Ty) (goal : Post) where
+  /-- Calculate the observable result, without making a choice of pointer. -/
+  run : Env Value → Outcome
+  /-- Every permitted initial environment and context is covered. -/
+  valid : ∀ V, Fits T V → goal.Admit (run V) ∧ ∀ H, Family P H i V (run V)
+
+/-- The private allocation block consumes one field binding. -/
+def Flow.helper {a b c d e : Nat} (m : MakePayload P i a b c d e)
+    (ht : T.find? a = some (scalar .field)) : Flow P i T .payload where
+  run _ := .payload
+  valid := by
+    intro V fit
+    obtain ⟨_, hv, shape⟩ := fit a _ ht
+    cases shape with | cons _ tail =>
+    cases tail
+    exact ⟨trivial, fun _ => m.family hv⟩
+
+/-- Success uses precisely the ordinary zero-selector postcondition. -/
+def Flow.ret {id : Nat} {t : Ty} {rc : Bool}
+    (hp : P i = some (.ret args)) (ht : T.get args = some (successPost id t rc)) :
+    Flow P i T (.result id t rc) where
+  run V := .success ((V.get args).getD [])
+  valid := by
+    intro V fit
+    obtain ⟨vs, hv, ok⟩ := fit.get ht
+    rw [hv]
+    refine ⟨ok, fun H => ?_⟩
+    have run : Total P H i V vs := .ret hp hv
+    refine ⟨run.safe, fun _ => ⟨fun r => ⟨0, run.unique r⟩, ?_⟩⟩
+    rintro ⟨_, rfl⟩
+    exact run.returns
+
+
+private theorem readBack (V : Env Value) (nodup : xs.Nodup) (h : vals.length = xs.length)
+    (short : xs.length ≤ 2) : (V.setAll xs vals).get xs = some vals := by
+  match xs, vals with
+  | [], [] => rfl
+  | [_], [_] => simp [Env.get, Env.setAll, Env.find?_set]
+  | [x,y], [_,_] =>
+    have : x ≠ y := by simpa using nodup
+    simp [Env.get, Env.setAll, Env.find?_set, this]
+  | [], _ :: _ | _ :: _, [] | [_], _ :: _ :: _ | _ :: _ :: _, [_] => simp at h
+  | _ :: _ :: _ :: _, _ :: _ :: _ => simp at short
+
+variable {entry : Nat}
+
+/-- A tail call forwards every return, in order and with no leftover live data. -/
+def Flow.forward (hp : P i = some (.call entry ps args xs)) (ht : T.get args = some ts)
+    (callee : Flow P entry (Env.ofList ps ts) goal)
+    (len : goal.arity = xs.length) (nodup : xs.Nodup) (hr : P (i+1) = some (.ret xs)) :
+    Flow P i T goal where
+  run V := callee.run (Env.ofList ps ((V.get args).getD []))
+  valid := by
+    intro V fit
+    obtain ⟨vs, hv, ok⟩ := fit.get ht
+    rw [hv]
+    obtain ⟨post, run⟩ := callee.valid _ (ok.env ps)
+    have sizes := fun p => (post.length p).trans len
+    have short : xs.length ≤ 2 := by
+      rw [← len]
+      cases goal with
+      | payload => decide
+      | result _ _ b => cases b <;> simp [Post.arity]
+    exact ⟨post, fun H => .call hp hv (run H) sizes
+      (fun p => .ret hr (readBack _ nodup (sizes p) short))⟩
+
+/-- Only a payload-producing callee can be used to initialize the error arm. -/
+def Flow.wrap {r : Option Nat} {id x y : Nat} {data : Ty}
+    (hp : P i = some (.call entry ps args [x])) (ht : T.get args = some ts)
+    (callee : Flow P entry (Env.ofList ps ts) .payload)
+    (rest : T.drop args = resources r) (w : Wrap P (i+1) x y (data.cells.length - 2) r) :
+    Flow P i T (.result id data r.isSome) where
+  run V := .failure (pointer (V.drop args) r) (data.cells.length - 2)
+  valid := by
+    intro V fit
+    obtain ⟨vs, hv, ok⟩ := fit.get ht
+    obtain ⟨post, run⟩ := callee.valid _ (ok.env ps)
+    have same : callee.run (Env.ofList ps vs) = .payload := by
+      cases eq : callee.run (Env.ofList ps vs) <;> rw [eq] at post <;> first | rfl | contradiction
+    rw [same] at run
+    have fits : Fits (resources r) (V.drop args) := rest ▸ fit.drop args
+    refine ⟨⟨by simp [pointer], rfl⟩, fun H => ?_⟩
+    exact .call hp hv (run H) (fun _ => rfl) (w.total fits)
+
+/-- All typed successors must yield outcomes in the same postcondition. -/
+structure Arms (P : Nat → Option PStmt) (T : Env Ty) (goal : Post)
+    (brs : List (Nat × List Nat)) (sigs : List (List Ty)) where
+  /-- Compute the outcome at the selected successor. -/
+  run : Nat → Env Value → List Value → Outcome
+  /-- No unreachable arm is skipped. -/
+  valid : ∀ {b ts V ys}, sigs[b]? = some ts → Fits T V → Typed ts ys →
+    goal.Admit (run b V ys) ∧ ∃ t xs, brs[b]? = some (t,xs) ∧ ys.length = xs.length ∧
+    ∀ H, Family P H t (V.setAll xs ys) (run b V ys)
+
+variable {brs : List (Nat × List Nat)} {sigs : List (List Ty)}
+
+/-- Empty remainder of a branch table. -/
+def Arms.nil : Arms P T goal [] [] where
+  run _ _ _ := .payload
+  valid := by intro b _ _ _ h; cases b <;> cases h
+
+/-- Check a branch and the remainder of the table. -/
+def Arms.cons {t : Nat} (len : ts.length = xs.length)
+    (head : Flow P t (T.setAll xs ts) goal) (tail : Arms P T goal brs sigs) :
+    Arms P T goal ((t,xs) :: brs) (ts :: sigs) where
+  run b V ys := match b with
+    | 0 => head.run (V.setAll xs ys)
+    | n+1 => tail.run n V ys
+  valid := by
+    rintro (_ | b) _ V ys hb hv hy
+    · cases hb
+      obtain ⟨post, run⟩ := head.valid _ (hv.setAll xs hy)
+      exact ⟨post, _, _, rfl, hy.length.trans len, run⟩
+    · exact tail.valid hb hv hy
+
+/-- Every ordinary instruction uses the existing deterministic rule unchanged. -/
+def Flow.invoke {sem : ExecSem} (hp : P i = some (.invoke sem args brs)) (r : Rule sem)
+    (ht : T.get args = some r.inputs) (arms : Arms P (T.drop args) goal brs r.outputs) :
+    Flow P i T goal where
+  run V :=
+    let o := r.eval ((V.get args).getD [])
+    arms.run o.1 (V.drop args) o.2
+  valid := by
+    intro V fit
+    obtain ⟨vs, hv, ok⟩ := fit.get ht
+    rw [hv]
+    obtain ⟨_, hb, hy, step⟩ := r.valid vs ok
+    obtain ⟨post, _, _, hbr, len, cont⟩ := arms.valid hb (fit.drop args) hy
+    exact ⟨post, fun H => .invoke hp hv (step H).1 (step H).2.1 (step H).2.2 hbr len (cont H)⟩
+
+/-- Safety is itself an invariant, by contraposition of the four error constructors. -/
+def safeTyping (P : Nat → Option PStmt) (H : RunContext) : Typing P H where
+  holds i V := ¬ IllTyped P H i V
+  inputs ok hp hv := Classical.byContradiction fun hn => ok (.here hp hv hn)
+  next ok hp hv pre rel br len bad := ok (.invoke hp hv pre rel br len bad)
+  enter ok hp hv bad := ok (.callIn hp hv bad)
+  resume ok hp hv ret len bad := ok (.callRet hp hv ret len bad)
+
+end HairyCairoSpec.Refine.TypedFlow

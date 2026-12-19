@@ -12,7 +12,7 @@ namespace HairyCairoChecker.V1.Automatic
 open HairyCairoSpec HairyCairoSpec.Casm HairyCairoSpec.Refine HairyCairoSpec.Sierra
 open HairyCairoSpec.Refine.TypedFlow
 
-private theorem ordinary {p : Sierra} {md : Meta} {i : Nat} {op : Impl}
+theorem ordinary {p : Sierra} {md : Meta} {i : Nat} {op : Impl}
     {args : List Nat} {brs : List SBranch}
     (src : sourceAt p md i = some (op, args, brs)) (hd : deferredAt p md i = none)
     (hi : op ≠ .inverse) :
@@ -25,7 +25,7 @@ private theorem ordinary {p : Sierra} {md : Meta} {i : Nat} {op : Impl}
     · rfl
   simp [strictMeaning, arithmeticMeaning, hd, same, meaning_of_sourceAt src]
 
-private theorem direct {p : Sierra} {md : Meta} {i : Nat} {f : SFunc} {args xs : List Nat}
+theorem direct {p : Sierra} {md : Meta} {i : Nat} {f : SFunc} {args xs : List Nat}
     (src : sourceAt p md i = none) (call : directCallAt p md i = some (f, args, xs)) :
     strictMeaning p md i = some (.call f.entry (f.params.map (·.1)) args xs) := by
   simp [strictMeaning, arithmeticMeaning, deferredAt, withInversion, src,
@@ -34,7 +34,8 @@ private theorem direct {p : Sierra} {md : Meta} {i : Nat} {f : SFunc} {args xs :
 private def reject {α : Type} (i : Nat) (reason : String) : Except String α :=
   .error s!"OBL-AUTO-TYPE: statement {i}: {reason}"
 
-private def fresh (T : Refine.Env Ty) (xs : List Nat) : Bool :=
+/-- Fresh, pairwise distinct output bindings. -/
+def fresh (T : Refine.Env Ty) (xs : List Nat) : Bool :=
   decide xs.Nodup && xs.all fun x => (T.find? x).isNone
 
 -- One unit per return leaf. Each sibling receives only the remainder after the
@@ -61,6 +62,38 @@ def inputDomains (p : Sierra) (f : SFunc) := (f.params.map (·.2)).mapM (domain 
 /-- Semantic result domains in declaration order. -/
 def outputDomains (p : Sierra) (f : SFunc) := f.rets.mapM (resultDomain p)
 
+/-- Dispatch through the same checked rule selection for both return policies.
+Strengthened arithmetic relations still require their actual verifier chains. -/
+def applyRule {α : Type} {p : Sierra} {md : Meta} {i : Nat} {op : Impl}
+    {actual : List Nat} {targets : List SBranch}
+    (d : Decl) (hsrc : sourceAt p md i = some (op, actual, targets))
+    (advance : {sem : ExecSem} → Rule sem →
+      strictMeaning p md i = some (.invoke sem actual (branchTargets i targets)) → Except String α) :
+    Except String α := do
+  if hw : op = .wordWitness ∧ pairedAt p md i then
+    let some id := wordToken p | reject i "missing word guarantee"
+    unless d.generic == "u128_to_u32_guarantees" && d.args.isEmpty do
+      reject i "word producer declaration"
+    return ← advance (produceWords id) (by
+      simp [strictMeaning, exportsAt, arithmeticMeaning, deferredAt, hsrc, hw.1, hw.2, wordDeferred])
+  if hm : op = .mulWitness ∧ pairedAt p md i then
+    let some id := productToken p | reject i "missing multiplication guarantee"
+    unless d.generic == "u128_guarantee_mul" && d.args.isEmpty do
+      reject i "multiplication producer declaration"
+    return ← advance (produceProduct id) (by
+      simp [strictMeaning, exportsAt, arithmeticMeaning, deferredAt, hsrc, hm.1, productDeferred])
+  if hq : op = .quadDiv ∧ pairedAt p md i then
+    let some (pair, quad, divisor, id) := divisionIds p | reject i "wide division types"
+    unless d.generic == "u512_safe_divmod_by_u256" && d.args.isEmpty do
+      reject i "wide division declaration"
+    return ← advance (divideQuad pair quad divisor id) (by
+      simp [strictMeaning, exportsAt, arithmeticMeaning, deferredAt, hsrc, hq.1, quadDivDeferred])
+  let some rule := ruleFor p d op | reject i s!"no typing rule for {d.generic} or its arguments"
+  if hi : op = .inverse then reject i "inversion requires verification"
+  else match hd : deferredAt p md i with
+  | some _ => reject i "deferred arithmetic"
+  | none => advance rule (ordinary hsrc hd hi)
+
 private def visit (p : Sierra) (md : Meta) :
     Nat → Nat → Visit (strictMeaning p md)
   | 0, _, i, _, _ => reject i "path depth exhausted"
@@ -75,7 +108,7 @@ private def visit (p : Sierra) (md : Meta) :
     | some (.invoke lf args _) =>
       unless args.Nodup do reject i "reused argument"
       match hsrc : sourceAt p md i with
-      | some (op, actual, targets) =>
+      | some (_, actual, targets) =>
         let some d := p.libfuncs.lookup lf | reject i "missing declaration"
         let advance {sem : ExecSem} (rule : Rule sem)
             (step : strictMeaning p md i = some (.invoke sem actual (branchTargets i targets))) := do
@@ -84,29 +117,7 @@ private def visit (p : Sierra) (md : Meta) :
               (T.drop actual) post budget (branchTargets i targets) rule.outputs
             return (.invoke step rule ht tail, rest)
           else reject i s!"incorrect inputs for {d.generic}"
-        if hw : op = .wordWitness ∧ pairedAt p md i then
-          let some id := wordToken p | reject i "missing word guarantee"
-          unless d.generic == "u128_to_u32_guarantees" && d.args.isEmpty do
-            reject i "word producer declaration"
-          return ← advance (produceWords id) (by
-            simp [strictMeaning, exportsAt, arithmeticMeaning, deferredAt, hsrc, hw.1, hw.2, wordDeferred])
-        if hm : op = .mulWitness ∧ pairedAt p md i then
-          let some id := productToken p | reject i "missing multiplication guarantee"
-          unless d.generic == "u128_guarantee_mul" && d.args.isEmpty do
-            reject i "multiplication producer declaration"
-          return ← advance (produceProduct id) (by
-            simp [strictMeaning, exportsAt, arithmeticMeaning, deferredAt, hsrc, hm.1, productDeferred])
-        if hq : op = .quadDiv ∧ pairedAt p md i then
-          let some (pair, quad, divisor, id) := divisionIds p | reject i "wide division types"
-          unless d.generic == "u512_safe_divmod_by_u256" && d.args.isEmpty do
-            reject i "wide division declaration"
-          return ← advance (divideQuad pair quad divisor id) (by
-            simp [strictMeaning, exportsAt, arithmeticMeaning, deferredAt, hsrc, hq.1, quadDivDeferred])
-        let some rule := ruleFor p d op | reject i s!"no typing rule for {d.generic} or its arguments"
-        if hi : op = .inverse then reject i "inversion requires verification"
-        else match hd : deferredAt p md i with
-        | some _ => reject i "deferred arithmetic"
-        | none => advance rule (ordinary hsrc hd hi)
+        applyRule d hsrc advance
       | none =>
         match hc : directCallAt p md i with
         | none => reject i "unknown libfunc or unresolved call"
@@ -201,12 +212,12 @@ def attach {α : Type} (x : Except String α) : Except String {a // x = .ok a} :
   | .ok a => .ok ⟨a, rfl⟩
   | .error e => .error e
 
-private def allEntries (p : Sierra) (md : Meta) :
-    (fs : List SFunc) → Except String (PLift (∀ f ∈ fs, ∃ a, analyse p md f = .ok a))
+private def allEntries {A : SFunc → Type} (analyse : (f : SFunc) → Except String (A f)) :
+    (fs : List SFunc) → Except String (PLift (∀ f ∈ fs, ∃ a, analyse f = .ok a))
   | [] => .ok ⟨by simp⟩
   | f :: fs => do
-    let ⟨a, ok⟩ ← attach (analyse p md f)
-    let tail ← allEntries p md fs
+    let ⟨a, ok⟩ ← attach (analyse f)
+    let tail ← allEntries analyse fs
     return ⟨by
       intro g hg
       rcases List.mem_cons.mp hg with rfl | h
@@ -215,20 +226,28 @@ private def allEntries (p : Sierra) (md : Meta) :
 
 variable {c : Casm} {cert : Cert} {r : Report}
 
-private structure Acceptance (p : Sierra) (c : Casm) (cert : Cert) (md : Meta) (r : Report) : Prop where
+/-- Shared backend, registry and all-functions obligations. -/
+structure Acceptance {A : SFunc → Type} (p : Sierra) (c : Casm) (cert : Cert) (md : Meta)
+    (analyse : (f : SFunc) → Except String (A f)) (r : Report) : Prop where
+  /-- Complete backend certificate. -/
   complete : checkComplete p c cert md = .ok r
+  /-- There is at least one declared function. -/
   nonempty : p.funcs ≠ []
-  entries : ∀ g ∈ p.funcs, ∃ a, analyse p md g = .ok a
+  /-- Every function passes the chosen analysis. -/
+  entries : ∀ g ∈ p.funcs, ∃ a, analyse g = .ok a
+  /-- Every declaration has correct properties. -/
   consistent : ∀ t ∈ p.types, propertiesMatch p t.1
 
-private def validate (p : Sierra) (c : Casm) (cert : Cert) (md : Meta) :
-    Except String {r // Acceptance p c cert md r} := do
+/-- Check all declarations and all entries, even those not reached by a caller. -/
+def validateWith {A : SFunc → Type} (p : Sierra) (c : Casm) (cert : Cert) (md : Meta)
+    (analyse : (f : SFunc) → Except String (A f)) :
+    Except String {r // Acceptance p c cert md analyse r} := do
   let ⟨r, complete⟩ ← attach (checkComplete p c cert md)
   if h : p.funcs.isEmpty || !(decide (p.funcs.map (·.id)).Nodup) ||
       !(decide (p.types.map (·.1)).Nodup) || !(decide (p.libfuncs.map (·.1)).Nodup) then
     throw "OBL-AUTO-TYPE: missing function or duplicate declaration id"
   else
-    let all ← allEntries p md p.funcs
+    let all ← allEntries analyse p.funcs
     match flags : p.types.find? (fun t => !propertiesMatch p t.1) with
     | some (n, d) => throw s!"OBL-AUTO-TYPE: inconsistent or unsupported properties for {d.generic} at {n}"
     | none => return ⟨r, complete, fun he => h (by simp [he]), all.down,
@@ -236,7 +255,7 @@ private def validate (p : Sierra) (c : Casm) (cert : Cert) (md : Meta) :
 
 /-- Require a complete backend proof and semantic typing of every function. -/
 def check (p : Sierra) (c : Casm) (cert : Cert) (md : Meta) : Except String Report :=
-  (validate p c cert md).map (·.val)
+  (validateWith p c cert md (analyse p md)).map (·.val)
 
 /-- Project the evidence of a verified computation after returning its value. -/
 theorem evidence {α : Type} {P : α → Prop} {a : α} :
@@ -244,8 +263,8 @@ theorem evidence {α : Type} {P : α → Prop} {a : α} :
   | .ok v, h => by cases h; exact v.property
   | .error _, h => nomatch h
 
-private theorem accepted (h : check p c cert md = .ok r) : Acceptance p c cert md r :=
-  evidence (validate p c cert md) h
+private theorem accepted (h : check p c cert md = .ok r) : Acceptance p c cert md (analyse p md) r :=
+  evidence (validateWith p c cert md (analyse p md)) h
 
 /-- Every declared type has inferred properties and any explicit claims agree. -/
 theorem declared_properties (h : check p c cert md = .ok r) {n : Nat} {d : Decl}

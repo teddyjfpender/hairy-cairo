@@ -29,8 +29,8 @@ private def integerCell (name suffix : String) : Option TypedFlow.Cell := do
   let b ← widths.find? fun b => name == s!"i{b}{suffix}"
   return .signed b
 
--- Compare concrete arguments, ignoring display names in type references.
-private def uniqueType {α : Type} [BEq α] (p : Sierra) (name : String)
+/-- Compare concrete arguments, ignoring display names in type references. -/
+def uniqueType {α : Type} [BEq α] (p : Sierra) (name : String)
     (arg : Lean.Json → Option α) (args : List α) (size := 1) : Option Nat := do
   let [(n, _)] := p.types.filter fun (_, d) => d.generic == name && d.args.mapM arg == some args
     | none
@@ -50,7 +50,8 @@ private def bounded (p : Sierra) (id : Nat) (wrapped : Bool) : Option TypedFlow.
   else if h : -(2^127) ≤ lo ∧ lo < 0 ∧ 0 < hi ∧ hi < 2^127 then return .crossing lo hi h wrapped
   else none
 
-private def members (d : Decl) (name : String) : Option (List Nat) := do
+/-- Type parameters after the nominal struct or enum tag. -/
+def members (d : Decl) (name : String) : Option (List Nat) := do
   guard (d.generic == name)
   let u :: args := d.args | none
   guard (u.getObjVal? "UserType").isOk
@@ -108,7 +109,8 @@ private def decode (p : Sierra) : Nat → Nat → Nat → Option Ty
     guard (p.typeSize n == some t.cells.length)
     return t
 
-private def userId (d : Decl) : Option (List Nat) := do
+/-- The concrete tag as its serialized limbs, independent of debug names. -/
+def userId (d : Decl) : Option (List Nat) := do
   let u ← ((← d.args.head?).getObjVal? "UserType").toOption
   (u.getObjValAs? (List Nat) "id").toOption
 
@@ -121,7 +123,8 @@ private def integerStruct (p : Sierra) (key : List Nat) (size : Nat) : Option Na
   guard (members d "Struct" == some (List.replicate size limb) && p.typeSize n == some size)
   return n
 
-private def pairId (p : Sierra) := integerStruct p
+/-- The unique nominal two-limb unsigned integer. -/
+def pairId (p : Sierra) := integerStruct p
   [1436093362,3199161217,137809529,1090733744,1992983881,3635953396,3091818690,39726244] 2
 
 private def quadId (p : Sierra) := integerStruct p
@@ -188,9 +191,9 @@ private def unrestricted : Ty → Bool
   | .divisor256 _ => true
   | .mk _ cs => !cs.contains .rc && !cs.contains .gas && !cs.contains .zero
 
--- Structural result ABI, without inferring a source-language name. Require
--- the concrete Tuple and core::panics::Panic marker IDs in both profiles.
-private def successLayout (p : Sierra) (n : Nat) : Option (Ty × Nat × Nat) := do
+/-- Structural result ABI, without inferring a source-language name. Require
+the concrete Tuple and core::panics::Panic marker IDs in both profiles. -/
+def successLayout (p : Sierra) (n : Nat) : Option (Ty × Nat × Nat) := do
   let [ok, err] ← members (← p.types.lookup n) "Enum" | none
   let _ ← members (← p.types.lookup ok) "Struct"
   let t ← decode p 63 4095 ok

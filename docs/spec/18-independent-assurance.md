@@ -65,6 +65,8 @@ record those limits.
 | `sierra-casm` with partial sites | Local checks with dependencies on unchecked sites | All missing sites and the complete kernel check |
 | `sierra-casm-complete` | Conditional refinement for the selected Sierra relations | The machine premises and the possible `IllTyped` outcome |
 | `sierra-casm-typed` | A total, unique, typed Sierra return for all admissible inputs to every function, and matching stacks for admissible returning machine runs | An actual machine execution, input admissibility at use, and any earlier stages |
+| [`sierra-casm-outcomes`](automatic-typing.md#exact-return-families-for-panic-paths) | Safe Sierra execution and the exact set of possible returns, including all pointer choices on the supported panic paths | Machine execution existence, allocation and panic contents |
+| [`sierra-casm-math-report`](mathematical-operations.md#checking-concrete-invocations) | A diagnostic for every concrete invocation, with a standalone proof for each positive row | All unresolved rows, composition inside the program and source correctness |
 | `sierra-casm-run` | The typed result and a constructive execution on a closed or open image through RET | Source interpretation and the premises for runs on other images |
 | `source-check` | Source legality and both directions of preservation for the closed fragment, including a checked execution. Optional LIR is checked against the same Sierra. | Broader Cairo, costs, external effects, compatibility and deployment |
 | [Open addition harness](#open-overflowing-addition) | Source, Sierra, native LIR and VM results for all operand pairs on accepted unsigned addition layouts. | Audited proofs for fixed files, unmetered execution, one pointer base and two bytecode layouts. |

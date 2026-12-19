@@ -30,6 +30,7 @@ SPLIT = TRANSLATION.with_name("CompiledSplit.lean")
 LAW = TRANSLATION.with_name("SplitLaw.lean")
 CALLER = TRANSLATION.with_name("CallerLaw.lean")
 WIDE = BASE / "Refine/AutomaticWide.lean"
+OUTCOME = BASE / "Refine/AutomaticOutcome.lean"
 INDEPENDENT = {
     BASE / "Source/Contract.lean": [],
     ADDITION: ["Felt", "Math.Unsigned", "Source.Contract"],
@@ -73,6 +74,7 @@ open HairyCairoSpec.Source.Addition
     LAW: "",
     CALLER: "",
     WIDE: "",
+    OUTCOME: "",
     GUARANTEES: """
 open HairyCairoSpec.Source.GuaranteeSource
 #guard (Call.zero 0).values == [-5]
@@ -118,6 +120,12 @@ open HairyCairoChecker.Source.Translation
 # A guard name identifies the independent executable obligation. Other rows
 # name the theorem that must fail when only this definition changes.
 MUTANTS = [
+    (OUTCOME, "Family.success", "| .success values => values", "| .success values => values.reverse"),
+    (OUTCOME, "Family.multiple", "| .payload => [[p,p+1]]", "| .payload => [[0,1]]"),
+    (OUTCOME, "allocate", "| .payload => [[p,p+1]]", "| .payload => [[p,p+2]]"),
+    (OUTCOME, "Wrap.total", "[1 :: (List.replicate n 0", "[0 :: (List.replicate n 0"),
+    (OUTCOME, "Wrap.total", "List.replicate n 0 ++ [p,p+1]", "List.replicate n 1 ++ [p,p+1]"),
+    (OUTCOME, "Wrap.total", "rc.toList.map (fun x => [x])", "rc.toList.map (fun x => [x+1])"),
     (METERED, "policy_source", "| .guarantees => GuaranteeProof.model version",
      "| .guarantees => { GuaranteeProof.model version with admissible := fun _ => True }"),
     (METERED, "policy_source", "FiniteTranslation.bounded version program",
@@ -240,7 +248,8 @@ MUTANTS = [
     (TRANSLATION, "abi-tag", "if b then 1 else 0", "if b then 0 else 1"),
 ]
 
-PROOFS = {"policy_source", "policy_abi", "distinct", "Kind.specification_iff",
+PROOFS = {"Family.success", "Family.multiple", "allocate", "Wrap.total",
+          "policy_source", "policy_abi", "distinct", "Kind.specification_iff",
           "addCarries", "pair_eq", "quad_eq", "token_valid", "produceProduct", "consumeProduct", "quadLaw", "rootPair",
           "Program.distinct", "runs", "limbs_iff", "verified", "pair", "body_image", "first_image", "toReturn", "packed_eq",
           "unpack", "range_cells", "signed_iff", "caller", "digits_iff", "fits",

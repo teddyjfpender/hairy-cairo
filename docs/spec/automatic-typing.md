@@ -1,12 +1,13 @@
 # Automatic semantic typing and execution
 
-Two checks address different parts of the [source assurance contract](17-source-assurance.md).
-Both operate on the parsed Sierra program, CASM and certificate. The CLI labels
-both receipts `production: false`.
+Three checks address different parts of the [source assurance contract](17-source-assurance.md).
+Each operates on the parsed Sierra program, CASM and certificate. The CLI labels
+each receipt `production: false`.
 
 | CLI check | What acceptance establishes | Boundary |
 | --- | --- | --- |
 | `sierra-casm-typed` | Every declared function has an inhabited input domain. Every admissible input has a unique, well-typed Sierra result in every run context. All matching returning CASM executions produce those cells. | CASM execution still requires the premises in `Automatic.Run`. |
+| `sierra-casm-outcomes` | Every declared function has an inhabited domain. Every admissible input has exactly the allowed Sierra returns in every context, including all allocation pointer choices in the supported panic helper. Ill-typed paths are excluded. | A matching CASM run selects one allowed return. The pointer and length do not establish the message in memory. |
 | `sierra-casm-run` | The typed check plus a concrete execution at checked inputs in the VM model, including the final RET. Lean checks the machine premises, termination and stack result. | Existence applies to the checked image, entry and initial frame. The universal result for other machine runs retains the `Automatic.Run` premises. |
 
 The ordinary complete backend theorem allows `Returns ∨ IllTyped`. The typed
@@ -245,6 +246,41 @@ the VM model and an external prover. A successful check of all declared
 function entries does not imply that unreachable declarations are useful or
 that the whole upstream language is supported.
 
+## Exact return families for panic paths
+
+The Sierra relation for `array_new` permits any field element as the start
+address. Appending a felt advances the end by one. Choosing a fixed address
+would omit legal returns and misrepresent determinism. The
+[family proof](../../spec/HairyCairoSpec/Refine/AutomaticOutcome.lean)
+establishes, for every context and admissible input, both `¬ IllTyped`
+and `Returns ys ↔ ∃ p, ys = outcome.render p`. All choices of `p` really
+do yield a Sierra return. A successful outcome has just one raw value.
+`Family.multiple` proves there are distinct raw returns for a payload
+or failure in the same context.
+
+* A successful result retains every cell, including the success selector
+  and any range pointer.
+* The error tuple is the single value `[p, p+1]`. A wrapped error retains
+  the exact range pointer when present and the selector `1`, zero padding,
+  and these two endpoints. Pointer arithmetic is in the field.
+* [The checker](../../checker/HairyCairoChecker/SierraCasm/AutomaticOutcome.lean)
+  restricts allocation to a six-instruction helper that constructs one
+  tuple. Callers can forward it or finish by wrapping the error. A pointer
+  cannot steer a later branch. The checker verifies the nominal types,
+  helper body, declarations, every continuation and every declared entry.
+
+```sh
+hc-check sierra-casm-outcomes program.sierra.json program.casm.json cert.json \
+  --meta meta.json --costs costs.json --json
+```
+
+`AutomaticOutcome.check_sound` relates each returning `Automatic.Run` to
+one such return. It provides no fresh allocation, no-wrap, array-content,
+panic-reason or machine-existence guarantee. The separate
+`hc-check/sierra-casm-outcomes/v1` receipt records these limits.
+`sierra-casm-typed` still requires raw uniqueness, and `sierra-casm-run`
+still requires that deterministic proof.
+
 ## CLI and witness format
 
 With a complete stock backend certificate, run
@@ -418,6 +454,15 @@ evidence. A missing tool, stale pin, malformed report or failed metadata check
 aborts measurement. These counts measure whole-program typing coverage.
 They give no rate for CASM execution witnesses or source validation.
 
+Within the 87 conditional rows, the separate outcome check covers
+`u32_math`, `u64_math`, `u128_math`, `integer_sqrt`, `div_rem` and
+`panic_path`. That is 29 functions and 414 statements in each release.
+The [driver](../../tools/check_automatic_outcome.lean) checks 12 terminal
+error arms in the open entries plus the panic caller. The measurement
+matches the installed receipt to the same files and checks the independently
+recorded observation. Changing the helper, selector, padding, pointer
+advance, declaration identity or proof scope must fail.
+
 The [wide division controls](../../tools/check_wide_division.lean)
 evaluate all three Sierra functions in `u512_divmod`. They compare products,
 remainders and range pointer advances with independent natural arithmetic,
@@ -429,8 +474,8 @@ range-cell execution argument for this image remain open.
 
 The [scalar controls](../../tools/check_wide_scalars.lean) check all 25
 ordered width pairs, signed substitutions, floor roots at limb boundaries
-and incorrect declarations. `div_rem` and `integer_sqrt` both still stop
-at the return type of a panic helper. Eleven
+and incorrect declarations. The deterministic checks of `div_rem` and
+`integer_sqrt` both stop at the return type of a panic helper. Eleven
 [proof mutations](../../tools/check_source_mutations.py) alter carry
 addition, limb extraction, product halves and consumers, quotient tokens,
 remainder computation, root inputs and range pointer advances.

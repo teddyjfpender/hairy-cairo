@@ -1,6 +1,7 @@
 """Negative controls for the two pinned automatic semantic typing floors."""
 
 import json
+from copy import deepcopy
 from pathlib import Path
 import sys
 from unittest import TestCase, main
@@ -50,6 +51,39 @@ class TestAutomaticCoverage(TestCase):
             first[2], second[2] = second[2], first[2]
             with self.assertRaisesRegex(ValueError, "concrete operation coverage changed"):
                 coverage.check_operation_scope(self.version, rows)
+
+    def test_outcome_evidence_stays_separate_and_byte_bound(self):
+        name = "panic_path"
+        floor = {name: (5, 46, 2)}
+        claims = dict(upstream="cairo-lang-2.19.6", functions=5, statements=46, scope="all-functions-outcomes",
+                      sierra="total-exact-return-family", casm="conditional-on-Automatic.Run", production=False,
+                      panic_contents="not-modeled", theorem="HairyCairoChecker.V1.AutomaticOutcome.check_sound")
+        keys = ("sierra", "casm", "certificate", "meta", "costs", "observation")
+        evidence = dict(claims, case=name, checked_error_arms=2, hashes=dict.fromkeys(keys, "b" * 64))
+        backend = {"kernel": True, "scope": "complete"}
+        receipt = dict(claims, format="hc-check/sierra-casm-outcomes/v1", backend=backend)
+        row = dict(case=name, functions=5, statements=46, status="conditional", outcome_receipt=receipt,
+                   operations={"reference": {"backend": backend}})
+
+        def check(entry=row, proofs=(evidence,)):
+            with patch.object(coverage, "OUTCOME_FLOOR", floor), patch.object(coverage, "digest", return_value="b"*64):
+                coverage.verify_outcomes(self.version, Path("base"), Path("work"), [deepcopy(entry)],
+                                         [json.dumps(proof) for proof in proofs])
+
+        check()
+        for edits in [dict(checked_error_arms=1), dict(statements=45), dict(functions=4),
+                      dict(panic_contents="proven"), dict(production=0), dict(sierra="unique"),
+                      *[dict(hashes={**evidence["hashes"], k: "f" * 64}) for k in keys]]:
+            with self.subTest(edits=edits), self.assertRaises(ValueError):
+                check(proofs=[dict(evidence, **edits)])
+        for edits in [dict(status="typed"), dict(outcome_receipt={}),
+                      dict(outcome_receipt=dict(receipt, backend=dict(backend, kernel=False))),
+                      dict(outcome_receipt=dict(receipt, format="hc-check/sierra-casm-typed/v1"))]:
+            with self.subTest(edits=edits), self.assertRaises(ValueError):
+                check(dict(row, **edits))
+        for bad in ([], [evidence, evidence]):
+            with self.assertRaises(ValueError):
+                check(proofs=bad)
 
     def test_field_proof_binds_all_inputs_and_limits(self):
         names = ("source", "observation", "sierra", "casm", "certificate", "meta", "costs")
