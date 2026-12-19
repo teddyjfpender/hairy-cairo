@@ -25,6 +25,7 @@ import tempfile
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "tools"))
 import check_math_coverage as math  # noqa: E402
+import outcome_image  # noqa: E402
 
 LEGACY = ROOT / "conformance/corpus"
 CURRENT = ROOT / "build/targets/2.22.0/corpus"
@@ -62,6 +63,22 @@ OUTCOME_FLOOR = {"u32_math": (6, 69, 3), "u64_math": (5, 75, 2), "u128_math": (5
                  "integer_sqrt": (4, 46, 1), "div_rem": (4, 81, 1), "panic_path": (5, 46, 2),
                  "wide_mul": (4, 52, 1), "tuple_struct": (7, 233, 10), "small_checks": (5, 106, 2),
                  "u256_math": (6, 263, 2), "u256_muldiv": (6, 355, 1)}
+
+# Per-program runs, steps through RET, allocated outcomes and complete
+# sparse assignments. Both versions currently give identical images.
+OUTCOME_RUNS = {
+    "u32_math": (10, 163, 7, "336f7c7f79a4e41ab30924b05f0057a9bf62f06e245c1abee5229346deef6eda"),
+    "u64_math": (9, 132, 6, "8e4facce9777376c1cdfed42c440951cb6c0390b2516781ca0da91db514151af"),
+    "u128_math": (10, 296, 7, "04c326cec5ad2e0f854d709341684ae3be5afc63c6f195112d17f4c6cebfc1f6"),
+    "integer_sqrt": (8, 282, 5, "7421cd8ee3647764a334e6bff40a321dd20b172ae222cd041268617f1826435f"),
+    "div_rem": (7, 174, 4, "f579bb7b314b10c73b8dc3d8450b6939c6cf38694b796a4796a5ff4633d6b02d"),
+    "panic_path": (9, 89, 7, "d4893ba964dd5e880f3ebe716c2da65f3a2fc702773cfa4ced920e5c72b2cb6d"),
+    "wide_mul": (7, 136, 4, "cd851a54bcc8d42f9f34e7be7d4c263a5a1ea2fa01c7b5b9a972447e1440ec62"),
+    "tuple_struct": (13, 285, 10, "bed332a3e1815e1eb28c6aa5efecc2eca3a120d90dd25137f664222b9bb8cc32"),
+    "small_checks": (11, 183, 9, "e7d348efef580ca051243c16347488e0d0925f92576fdb1247c5a59de5db6641"),
+    "u256_math": (11, 1152, 7, "c7603aed22032b0a8237497a4306799e19ff07e8dafde1f39afd09cf43def6d8"),
+    "u256_muldiv": (11, 2554, 6, "03ebaa668f6e775da533e1225f0282b8c1f39d14b7adcb0fa26bc951b3363eea"),
+}
 
 # Single-program proof replays and rejection controls on each route.
 SOURCE_PROOFS = {
@@ -659,7 +676,11 @@ def verify_outcomes(version, base, scratch, rows, lines):
             "certificate": work / "cert.json", "meta": work / "meta.json", "costs": work / "costs.json",
             "observation": program / "run.json"}.items()}
         functions, statements, arms = OUTCOME_FLOOR[name]
-        expected = {"case": name, "upstream": "cairo-lang-" + version, "functions": functions,
+        runs, steps, allocations, pin = OUTCOME_RUNS[name]
+        ensure(digest(work / "outcome-runs.json") == pin, f"{name}: unreviewed allocation witnesses")
+        machine = dict(profile=version, runs=runs, steps=steps, allocations=allocations, entries=functions,
+                       sha256=pin, theorem="HairyCairoChecker.V1.AutomaticOutcome.Realized.total")
+        expected = {"case": name, "upstream": "cairo-lang-" + version, "functions": functions, "machine": machine,
                     "statements": statements, "checked_error_arms": arms, "scope": "all-functions-outcomes",
                     "sierra": "total-exact-return-family", "casm": "conditional-on-Automatic.Run",
                     "panic_contents": "not-modeled", "theorem": "HairyCairoChecker.V1.AutomaticOutcome.check_sound",
@@ -667,7 +688,7 @@ def verify_outcomes(version, base, scratch, rows, lines):
         ensure(row["status"] == "conditional" and (row["functions"], row["statements"]) == (functions, statements)
                and json.dumps(report, sort_keys=True) == json.dumps(expected, sort_keys=True),
                f"{version}/{name}: wrong outcome evidence or deterministic scope")
-        receipt = {k: v for k, v in expected.items() if k not in {"case", "checked_error_arms", "hashes"}}
+        receipt = {k: v for k, v in expected.items() if k not in {"case", "checked_error_arms", "hashes", "machine"}}
         receipt.update(format="hc-check/sierra-casm-outcomes/v1", backend=row["operations"]["reference"]["backend"])
         ensure(json.dumps(row.get("outcome_receipt"), sort_keys=True) == json.dumps(receipt, sort_keys=True),
                f"{version}/{name}: installed outcome receipt differs from the proof")
@@ -752,10 +773,12 @@ def profile(checker, version, base, oracle, jobs, native=None):
                    f"{version}: {case} controls failed: {control.stdout[:300]} {control.stderr[:300]}")
             print(control.stdout.strip(), flush=True)
 
+        for name in OUTCOME_FLOOR:
+            outcome_image.propose(name, base / name, Path(directory) / name)
         outcome = subprocess.run([os.getenv("LAKE", "lake"), "env", "lean", "-DwarningAsError=true",
                                   "--run", "../tools/check_automatic_outcome.lean",
                                   version, base, directory, *OUTCOME_FLOOR],
-                                 cwd=ROOT / "checker", text=True, capture_output=True, timeout=120)
+                                 cwd=ROOT / "checker", text=True, capture_output=True, timeout=300)
         ensure(outcome.returncode == 0, f"{version}: outcome controls failed: "
                f"{outcome.stdout[-400:]} {outcome.stderr[:400]}")
         verify_outcomes(version, base, Path(directory), rows, outcome.stdout.splitlines())
@@ -782,6 +805,8 @@ def profile(checker, version, base, oracle, jobs, native=None):
                "statements": sum(r["statements"] for r in rows),
                "functions_in_typed_programs": sum(r["functions"] for r in rows if r["status"] == "typed"),
                "conditional_with_outcome_proof": len(outcomes),
+               "outcome_executions": {key: sum(r["outcome_proof"]["machine"][key] for r in outcomes)
+                                      for key in ("entries", "runs", "steps", "allocations")},
                "functions_with_outcome_proof": sum(r["functions"] for r in outcomes),
                "statements_with_outcome_proof": sum(r["statements"] for r in outcomes),
                "first_refusals": dict(sorted(reasons.items())), "abi": signatures(base, rows),

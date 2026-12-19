@@ -281,6 +281,13 @@ do yield a Sierra return. A successful outcome has just one raw value.
 `Family.multiple` proves there are distinct raw returns for a payload
 or failure in the same context.
 
+[OutcomeRun](../../checker/HairyCairoChecker/SierraCasm/OutcomeRun.lean)
+proves that a declared postcondition and a raw return determine **one**
+typed outcome. The proof separates success from failure by its selector
+and retains the range pointer and padding. `typedOutcome` applies to
+every admissible input in every context. It preserves the freedom to
+choose the address of a terminal allocation.
+
 * A successful result retains every cell, including the success selector
   and any range pointer.
 * The error tuple is the single value `[p, p+1]`. A wrapped error retains
@@ -320,6 +327,28 @@ hc-check sierra-casm-outcomes program.sierra.json program.casm.json cert.json \
 one such return. It provides no fresh allocation, no-wrap, array-content,
 panic-reason or machine-existence guarantee. The separate
 `hc-check/sierra-casm-outcomes/v1` receipt records these limits.
+
+### Constructed executions for return families
+
+For each of the eleven programs the [witness generator](../../tools/outcome_image.py)
+proposes concrete calls and a sparse image. It does not execute hint text.
+`Automatic.machineRun` checks entry binding, the program load, all live
+prefixes, range checks, the exact return instruction and its successor.
+`AutomaticOutcome.realize` then requires the stack to contain the chosen
+member of the family. For a payload or failure, it checks that the pointer
+is at or above final AP, has a nonwrapping successor and names the expected
+word in the supplied finite image. `Realized.total` supplies a complete
+VM run and a typed Sierra return with this same assignment.
+
+The metered suite requires 106 executions through RET per profile. These
+reach all 57 functions, execute 5,446 CPU steps and check 72 allocated
+results, including calls directly into the allocation helpers. It checks
+the pinned caller values and specific error strings, and rejects a changed
+word, pointer or step count. The individual assignment digests, counts,
+release and theorem identity are mandatory in the coverage report.
+The ordinary CLI receipt remains conditional. These runs establish
+existence on selected inputs only. Address uniqueness, freshness relative
+to arbitrary heaps and general panic-message semantics remain open.
 `sierra-casm-typed` still requires raw uniqueness, and `sierra-casm-run`
 still requires that deterministic proof.
 

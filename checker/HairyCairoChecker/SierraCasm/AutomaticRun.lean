@@ -211,11 +211,30 @@ structure Execution (p : Sierra) (c : Casm) (cert : Cert) (md : Meta) (f : SFunc
   /-- Final VM step restores both pointers. -/
   last : Step (memoryAt image) t (exit t)
 
-private def verified (p : Sierra) (c : Casm) (cert : Cert) (md : Meta) (f : SFunc)
-    (image : Array Felt) (steps : Nat) (args : List Sierra.Value) :
-    Except String {vs // ∃ r e t, Execution p c cert md f args image steps vs r e t} := do
-  let ⟨r, h⟩ ← attach (check p c cert md)
-  let ⟨vs, out⟩ ← attach (evaluate p md f args)
+/-- Common machine evidence. A return policy separately checks semantic typing. -/
+structure Machine (p : Sierra) (c : Casm) (cert : Cert) (md : Meta) (f : SFunc)
+    (args : List Sierra.Value) (image : Array Felt) (steps : Nat) (r : Report) (e : Nat)
+    (t : Registers) : Prop where
+  /-- Entry paired with this exact function. -/
+  entry : (f, some e) ∈ p.funcs.zip cert.entries
+  /-- Every obligation of the backend simulation. -/
+  run : Run p c cert md r f args (memoryAt image) 1 (start c e args) t
+  /-- Machine path with the advertised step count. -/
+  path : RunS (memoryAt image)
+    ((annotOf p c cert md r.envs).Live (memoryAt image) false 1 (start c e args).fp) steps (start c e args) t
+  /-- Actual return instruction. -/
+  ret : Loaded (memoryAt image) t.pc retInstr.words
+  /-- Caller frame sentinel. -/
+  frame : memoryAt image (t.fp - 2) = some (Felt.ofNat' t.ap)
+  /-- Caller PC sentinel. -/
+  pc : memoryAt image (t.fp - 1) = some (Felt.ofNat' t.ap)
+  /-- Last instruction restores both pointers. -/
+  last : Step (memoryAt image) t (exit t)
+
+/-- Construct the common machine premises without guessing the return value. -/
+def machineRun (p : Sierra) (c : Casm) (cert : Cert) (md : Meta) (f : SFunc)
+    (image : Array Felt) (steps : Nat) (args : List Sierra.Value) (r : Report) :
+    Except String {et : Nat × Registers // Machine p c cert md f args image steps r et.1 et.2} := do
   let some ⟨e, he⟩ := entryOf p cert f | throw "OBL-AUTO-RUN: missing function entry"
   let A := annotOf p c cert md r.envs
   let mem := memoryAt image
@@ -231,10 +250,18 @@ private def verified (p : Sierra) (c : Casm) (cert : Cert) (md : Meta) (f : SFun
         ⟨⟨e, he, rfl⟩, loaded hp.1, hp.2.1, fun _ => rfl, rfl, hp.2.2, path.ret, path.frame,
           false, steps, path.steps, fun m u run => (path.safe m u run).1,
           fun m u i comp run => (path.safe m u run).2 i comp⟩
-      return ⟨vs, r, e, t, h, out, he, machine, path.steps, (check_evaluated_sound h out machine).1,
-        loaded ht.1, ht.2.1, ht.2.2.1, ht.2.2.2 ▸ last⟩
+      return ⟨(e,t), he, machine, path.steps, loaded ht.1, ht.2.1, ht.2.2.1, ht.2.2.2 ▸ last⟩
     else throw "OBL-AUTO-RUN: invalid top-level RET or sentinel pointers"
   else throw "OBL-AUTO-RUN: load, code bound or argument mismatch"
+
+private def verified (p : Sierra) (c : Casm) (cert : Cert) (md : Meta) (f : SFunc)
+    (image : Array Felt) (steps : Nat) (args : List Sierra.Value) :
+    Except String {vs // ∃ r e t, Execution p c cert md f args image steps vs r e t} := do
+  let ⟨r, h⟩ ← attach (check p c cert md)
+  let ⟨vs, out⟩ ← attach (evaluate p md f args)
+  let ⟨(e,t),w⟩ ← machineRun p c cert md f image steps args r
+  return ⟨vs, r, e, t, h, out, w.entry, w.run, w.path, (check_evaluated_sound h out w.run).1,
+    w.ret, w.frame, w.pc, w.last⟩
 
 /-- Replay the supplied finite witness through the whole-program proof and machine semantics.
 The count excludes the top-level RET, which is verified separately. -/
