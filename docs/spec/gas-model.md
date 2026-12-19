@@ -130,3 +130,24 @@ distinct from a panic. The regression floor permits known differences.
 Strict gas compatibility fails on any measured difference. These are
 finite probes. No monotonicity or claim about intermediate budgets is
 assumed for programs that can observe their own gas.
+
+## Production preflight
+
+The pinned regression floor still allows the documented discrepancy.
+Production preflight now recomputes the current profile's readiness report
+from the individual conformance files. It refuses any incomplete lowering
+or observed difference in spend, counter, transition position, status or
+return cells. The check lists affected programs alongside the missing
+formal obligations. A discrepancy requires adjudication against the
+specification. Agreement on these measurements cannot discharge a proof.
+
+For every registered source case on the current profile, preflight also
+checks that the metered native replay used the source, Sierra and complete
+lowering receipt from the paired proof. It compares the LIR and LIR
+certificate digests, and the reference Sierra digest. The readiness checks
+recompute those bindings from the conformance artifacts. Editing the saved
+readiness summary cannot substitute a different run.
+
+Only the current profile has this matched-budget conformance evidence.
+Both profiles still require mathematical, typing and paired source proofs.
+This check cannot authorize deployment.

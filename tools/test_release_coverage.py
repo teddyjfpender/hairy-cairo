@@ -54,6 +54,48 @@ class Qualification(unittest.TestCase):
              patch.object(Path, "read_bytes", return_value=self.program):
             return gate.gaps(self.report, self.catalog, self.math, self.checker, self.rules)
 
+    def test_strict_replay_and_paired_source_bindings(self):
+        version = gate.readiness.UPSTREAM_VERSION
+        row = self.report["profiles"][version]["cases"][0]
+        receipt = row["source_receipts"]["native"]
+        backend = receipt["backend"]
+        case = "corpus/boolean_ops"
+        original = dict(status="pass", scope="complete", source_sha256=receipt["source_sha256"],
+                        native_sha256=backend["sierra_sha256"], reference_sha256=backend["sierra_sha256"],
+                        certificate_sha256=backend["certificate_sha256"],
+                        evidence=dict(lowering=deepcopy(backend), lir=dict(receipt=dict(
+                            lir_sha256=receipt["lir_sha256"], certificate_sha256=receipt["lir_certificate_sha256"]))))
+        report = dict(cairo=version, programs={case: {}}, criteria={"gas": True, "complete": True},
+                      issues={key: [] for group in gate.readiness.POLICIES.values() for key in group})
+
+        def check(replay):
+            report["programs"][case]["metered"] = replay
+            with patch.object(gate.readiness, "reconcile", return_value=report) as rebuild:
+                result = gate.replay_gaps(self.report, Path("work"))
+                rebuild.assert_called_once_with(Path("work"))
+                return result
+
+        self.assertEqual(check(original), [])
+        for issue in ("transition_position", "transition_outcome", "transition_counter", "spend_or_probe",
+                      "native_partial", "optimized_partial", "pinned_partial"):
+            with self.subTest(issue=issue):
+                report["issues"][issue] = [case]
+                self.assertEqual(check(original), [f"{version}/{case}: unresolved {issue}"])
+                report["issues"][issue] = []
+        for field in ("source_sha256", "reference_sha256", "native_sha256", "certificate_sha256", "scope", "status"):
+            self.assertTrue(check(dict(original, **{field: "changed"})), field)
+        for field in ("lir_sha256", "certificate_sha256"):
+            replay = deepcopy(original)
+            replay["evidence"]["lir"]["receipt"][field] = "changed"
+            self.assertTrue(check(replay), field)
+        for field in backend:
+            replay = deepcopy(original)
+            replay["evidence"]["lowering"][field] = 1 if field == "kernel" else "changed"
+            self.assertTrue(check(replay), field)
+        with patch.object(gate.readiness, "reconcile", side_effect=ValueError("stale evidence")):
+            with self.assertRaisesRegex(ValueError, "stale evidence"):
+                gate.replay_gaps(self.report, Path("work"))
+
     def test_each_specialization_is_required(self):
         self.report["checker_sha256"] = "f" * 64
         cases = self.report["profiles"]["2.22.0"]["cases"]
