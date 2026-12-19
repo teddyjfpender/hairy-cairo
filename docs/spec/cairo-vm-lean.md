@@ -1,0 +1,98 @@
+# Cross-checking execution with cairo-vm-lean
+
+`make test-cairo-vm-lean` runs the same compiled program words in a
+second Lean implementation of the Cairo machine. It requires a prepared
+[cairo-vm-lean checkout](https://github.com/starknet-innovation/cairo-vm-lean/tree/3872c12d1f53dc989317445f3b208240f1d177c3).
+It can run alone. With the OCaml VM it also compares every register triple
+and populated memory cell between the two external VMs.
+
+## Reproduce
+
+Use the external checkout's own setup for its pinned Lean toolchain,
+submodules and built dependencies, including `Verification.Semantics.Cpu`.
+The target reads the checkout and writes the VM build to a temporary
+directory. It does not fetch packages or change either checkout's pins.
+From the hairy-cairo root, after `make setup`, run
+
+```sh
+vm="$HOME/code/starknet/cairo-vm-lean"
+ocaml="$HOME/code/starknet/cairo-vm-ocaml/_build/default/bin/main.exe"
+make test-cairo-vm-lean HC_CAIRO_VM_LEAN="$vm"
+make test-cairo-vm-lean HC_CAIRO_VM_LEAN="$vm" HC_OCAML_VM="$ocaml"
+```
+
+To check one closed artifact against the original Cairo, use this example.
+The generated file is a memory witness. Only the last command checks the
+source, placement, backend and execution obligations together.
+
+```sh
+export HC_HS="$(cd hs && cabal list-bin --offline hc-hs)"
+export HC_CHECK="$PWD/checker/.lake/build/bin/hc-check"
+example=$(mktemp -d "$PWD/build/leanvm.XXXXXXXX")
+bundle="$example/native"
+src=conformance/probes/equality/runtime.cairo
+rs/target/release/hc compile-closed "$src" --target-cairo 2.22.0 -o "$bundle"
+python3 -I tools/lean_execution.py "$vm" "$bundle/program.casm.json" > "$example/memory.json"
+cmp "$example/memory.json" "$bundle/execution.json"
+"$HC_CHECK" source-check 2.22.0 "$src" "$bundle/program.sierra.json" \
+  "$bundle/program.casm.json" "$bundle/program.cert.json" "$example/memory.json" \
+  --lir "$bundle/program.lir.json" "$bundle/program.lir-cert.json" --no-gas --json
+```
+
+## What is checked
+
+The [adapter](../../tools/lean_execution.py) checks a digest of the 39
+imported VM modules, toolchain file, Lake configuration and dependency
+manifest. It verifies the dependency revisions, including `formal-proofs`
+at `d0dd8279612a248cbc6bf6d286030bf0bb2a37ff`. The external toolchain
+is Lean 4.23.0-rc2. The trusted packages here remain on Lean 4.37.1
+without Mathlib. The external build, dependency caches and Python adapter
+are inputs to this comparison. A source digest cannot authenticate cached
+object files or a toolchain.
+
+1. The [external Lean process](../../tools/cairo_vm_lean.lean) receives
+   canonical field words, a starting offset and an instruction limit.
+   It starts with its own segmented memory, decodes instructions and uses
+   `CairoVM.Execution.Deduction.step` to resolve operands. It receives no
+   return value, stack image, instruction text or execution trace.
+2. `Recorded` ties each row to a state immediately before a CPU step.
+   `execute_sound` establishes initialization, the exact step count bounded
+   by fuel, `Runner.Reaches` and `Runner.EndValid` with the default security
+   checks enabled. A build-time audit allows only `propext`,
+   `Classical.choice` and `Quot.sound` in the checked execution path and
+   the external CPU and end-checkpoint theorems.
+3. The external VM relocates program, stack and two empty return segments.
+   The adapter rejects holes, unexpected cells and invalid return frames.
+   Both VMs report the final RET instruction. The closed checker counts
+   steps up to RET and verifies that instruction separately. It therefore
+   receives one fewer step than the number of register rows.
+4. The [closed suite](../../tools/check_closed.py) compares the complete
+   memory with the Rust witness and returns with the stock runner. It
+   submits the external image to `hc-check`. For the historical wrong
+   answers the required result is a source refusal at `OBL-SRC-VALUE`.
+5. The [open suite](control-flow.md) appends a seven-word caller to an
+   unchanged program to supply two inputs. The local Lean replay checks
+   each step including the caller, establishes `Automatic.Run` for the
+   original function and applies the typed return theorem.
+
+## Measured coverage
+
+| Workload | Images executed | Required evidence |
+| --- | ---: | --- |
+| Closed comparisons | 75 | Verified source result and independent execution |
+| Three deliberately shared incorrect translations | 6 | Both producers execute successfully and both fail source validation |
+| Open control flow | 32 | Two compiler images and all 16 pairs of arguments, covering calls, joins and every branch pair |
+| Total | 113 | 3,167 executed instructions including returns and 8,823 populated cells |
+
+The [VM controls](../../tools/check_lean_vm.py) also check seven refusals
+for fuel, entry, limits, noncanonical input and CPU errors. The open suite
+adds 736 altered VM traces. Neither VM's agreement can override a source
+failure or produce a production receipt.
+
+The tested profile is plain, unmetered, hint-free Stone code with no
+builtins. The closed inputs contain at most 65,533 words and execution
+uses at most 4,097 instructions including RET. The zero placeholder at
+address zero is excluded from the populated-cell count. These tests
+establish agreement for the listed runs. A general equivalence theorem
+for both VM semantics, relocation and serialization, arbitrary hints,
+Starknet host behavior, resource accounting and AIR constraints remain open.

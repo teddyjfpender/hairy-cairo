@@ -4,6 +4,7 @@ import CoreLint qualified
 import Data.Either (isLeft, isRight)
 import Data.Foldable (toList)
 import Data.Text (Text)
+import Data.Text qualified as T
 import HairyCairo.Front (CairoTarget (..), compileSource, compileSourceFor, defaultCairoTarget, parseCairoFor)
 import HairyCairo.Sierra.Program (Program (..), fnId, functionName, ldLong, longGeneric)
 import HairyCairo.Sierra.Program qualified as S
@@ -91,6 +92,26 @@ wideProducts gas = case compileSource source gas of
     source = "fn inverse(a:u256,n:NonZero<u256>)->Option<NonZero<u256>> { core::math::u256_inv_mod(a,n) } "
           <> "fn divide(a:u512,n:NonZero<u256>)->(u512,u256) { core::integer::u512_safe_div_rem_by_u256(a,n) }"
 
+-- The low limb always fits. A panic helper or PanicResult here would
+-- change the ABI of a function returning only the two product forms.
+splitProduct :: CairoTarget -> Bool -> Int -> Bool
+splitProduct target metered width = case compileSourceFor target source metered of
+  Right p | [f] <- progFunctions p ->
+    let decl i = lookup i [(S.tdId d,S.tdLong d) | d <- progTypes p]
+        splits = [(decl x,decl y) | d <- progLibfuncs p,
+                     S.LongId "bounded_int_div_rem" [S.ArgType x,S.ArgType y] <- [ldLong d]]
+        radix = S.ArgValue (2 ^ width)
+    in map (fmap longGeneric . decl) (S.fnRetTypes f) == [Just "RangeCheck",Just "Struct"]
+       && splits == [(Just (S.LongId ("u" <> show (2*width)) []),
+                      Just (S.LongId "BoundedInt" [radix,radix]))]
+       && all (`notElem` operations p) ["downcast","function_call"]
+  _ -> False
+  where
+    ty = T.pack ("u" <> show width)
+    source = "use core::num::traits::{OverflowingMul,WrappingMul}; "
+          <> "fn main(x:" <> ty <> ",y:" <> ty <> ")->((" <> ty <> ",bool)," <> ty <> ") { "
+          <> "(x.overflowing_mul(y), x.wrapping_mul(y)) }"
+
 -- A successful user withdrawal cuts the recursive cost graph. A path
 -- through a failed withdrawal still needs an automatic guard.
 recursiveWithdrawal :: Text -> Bool -> Bool
@@ -151,6 +172,8 @@ main = runTests $ CoreLint.tests <> LowerLint.tests <>
       (all (matchTarget Cairo219) [True,False])
   , unit "Circuit result and failure guarantees use the target verifier"
       (and [circuitTarget target metered | target <- [Cairo219,Cairo222], metered <- [True,False]])
+  , unit "Narrow unsigned products split at the exact radix without a panic path"
+      (and [splitProduct target gas w | target <- [Cairo219,Cairo222], gas <- [True,False], w <- [8,16,32,64]])
   , unit "Narrowed quotient and u256 branch keep both checked limb operations with gas disabled"
       (let source = "fn narrow(x:u128,n:u256)->u64 { if n!=0 { "
                  <> "(x/0x10000000000000000).try_into().unwrap() } else { 0 } }"

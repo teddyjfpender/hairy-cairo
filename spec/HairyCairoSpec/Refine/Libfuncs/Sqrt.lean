@@ -1,5 +1,6 @@
 import HairyCairoSpec.Refine.Equations
 import HairyCairoSpec.Refine.Libfuncs.Array
+import HairyCairoSpec.Refine.LocalWitness
 import HairyCairoSpec.Sierra.Libfuncs.Sqrt
 
 /-! # Constraining the integer square-root hint
@@ -131,5 +132,116 @@ theorem verifyU32Impl_sound {ins : List RefExpr} {c : Compiled}
     (check_bound e hp lo hx) (check_bound e hp hi (read_plus add hx rfl))
   exact ⟨[[p + Felt.ofInt k + Felt.ofNat' 2]], by simp [evalRefs, eval_advance _ _ hp],
     rfl, p + Felt.ofInt k, x, rfl, rfl, small⟩
+
+/-! ## A terminating execution of the unsigned square-root body -/
+
+open LocalWitness
+
+private def sqrtCompiled : Compiled := (uintSqrtImpl unary).get (by decide)
+
+/-- All five widths use this body. Place the mathematical floor root in the
+hint slot, its two residuals in temporaries and all four checks in memory. -/
+theorem sqrt_constructed {x : Felt} (hx : x.val < 2^128) :
+    ∃ c, uintSqrtImpl unary = some c ∧ Constructed c unary [[pointer], [x]] := by
+  let n := x.val.sqrt
+  let r := Felt.ofNat' n
+  let k := Felt.ofInt (2^128 - 2^125)
+  let d := Felt.ofNat' (x.val - n * n)
+  let e := Felt.ofNat' (n + n - d.val)
+  have lo : n * n ≤ x.val := Nat.sqrt_le _
+  have hi : x.val < (n + 1) * (n + 1) := Nat.lt_succ_sqrt _
+  rw [Nat.succ_mul_succ_eq] at hi
+  have small : n < 2^64 := by
+    apply Nat.lt_of_not_ge
+    intro h
+    have := Nat.mul_self_le_mul_self h
+    omega
+  have hp := two_pow_251_lt_PRIME
+  have hr : r.val = n := Nat.mod_eq_of_lt (by omega : n < PRIME)
+  have hd : d.val = x.val - n * n := Nat.mod_eq_of_lt (by omega : x.val - n * n < PRIME)
+  have he : e.val = n + n - d.val := Nat.mod_eq_of_lt (by omega : n + n - d.val < PRIME)
+  have hf : (r + k).val < 2^128 := by
+    have hk : k.val = 2^128 - 2^125 := by
+      unfold k
+      decide
+    rw [Felt.val_add_of_lt (by omega)]
+    omega
+  have sq : (r * r).val = n * n := by
+    rw [Felt.val_mul, hr, Nat.mod_eq_of_lt (by omega)]
+  have lower : d + r * r = x := by
+    apply Fin.ext
+    rw [Felt.val_add_of_lt (by omega)]
+    omega
+  have upper : e + d = r + r := by
+    apply Fin.ext
+    rw [Felt.val_add_of_lt (by omega), Felt.val_add_of_lt (by omega)]
+    omega
+  -- Cell 66 is unused. The six temporaries occupy cells 67 through 72.
+  refine ⟨sqrtCompiled, rfl, construct [x, 0, r + k, r * r, d, r + r, e, r] [r, r + k, d, e]
+    (by decide) ?_ rfl rfl ?_ ?_⟩
+  · intro br h
+    cases h with
+    | head => decide
+    | tail _ t => cases t
+  · intro v hv
+    simp only [List.mem_cons, List.not_mem_nil, or_false] at hv
+    rcases hv with rfl | rfl | rfl | rfl <;> omega
+  -- The immediate occupies word 1, so nine instructions end at PC 10.
+  refine ⟨⟨10, 73, 64⟩, 9, ?_, by decide⟩
+  refine .step (t := ⟨2, 68, 64⟩) (by decide) ?_ ?_
+  · refine Step.mk (w := Felt.ofInt ((wordsOf sqrtCompiled.code)[0]'(by decide)))
+      (i := (sqrtCompiled.code[0]'(by decide)).repr.1)
+      (o := ⟨r + k, r, k, some (r + k)⟩) (dstA := 67) (op0A := 72) (op1A := 1)
+      rfl rfl trivial ?_ ?_ rfl rfl ?_ rfl rfl rfl rfl rfl rfl
+    all_goals rfl
+  refine .step (t := ⟨3, 69, 64⟩) (by decide) ?_ ?_
+  · refine Step.mk (w := Felt.ofInt ((wordsOf sqrtCompiled.code)[2]'(by decide)))
+      (i := (sqrtCompiled.code[1]'(by decide)).repr.1)
+      (o := ⟨r, pointer, r, some r⟩) (dstA := 72) (op0A := 64) (op1A := 128)
+      rfl rfl trivial ?_ ?_ rfl rfl ?_ rfl rfl rfl rfl rfl rfl
+    all_goals rfl
+  refine .step (t := ⟨4, 70, 64⟩) (by decide) ?_ ?_
+  · refine Step.mk (w := Felt.ofInt ((wordsOf sqrtCompiled.code)[3]'(by decide)))
+      (i := (sqrtCompiled.code[2]'(by decide)).repr.1)
+      (o := ⟨r + k, pointer, r + k, some (r + k)⟩) (dstA := 67) (op0A := 64) (op1A := 129)
+      rfl rfl trivial ?_ ?_ rfl rfl ?_ rfl rfl rfl rfl rfl rfl
+    all_goals rfl
+  refine .step (t := ⟨5, 71, 64⟩) (by decide) ?_ ?_
+  · refine Step.mk (w := Felt.ofInt ((wordsOf sqrtCompiled.code)[4]'(by decide)))
+      (i := (sqrtCompiled.code[3]'(by decide)).repr.1)
+      (o := ⟨r * r, r, r, some (r * r)⟩) (dstA := 68) (op0A := 72) (op1A := 72)
+      rfl rfl trivial ?_ ?_ rfl rfl ?_ rfl rfl rfl rfl rfl rfl
+    all_goals rfl
+  refine .step (t := ⟨6, 72, 64⟩) (by decide) ?_ ?_
+  · refine Step.mk (w := Felt.ofInt ((wordsOf sqrtCompiled.code)[5]'(by decide)))
+      (i := (sqrtCompiled.code[4]'(by decide)).repr.1)
+      (o := ⟨x, d, r * r, some (d + r * r)⟩) (dstA := 65) (op0A := 69) (op1A := 68)
+      rfl rfl trivial ?_ ?_ rfl rfl ?_ rfl rfl (congrArg some lower) rfl rfl rfl
+    all_goals rfl
+  refine .step (t := ⟨7, 73, 64⟩) (by decide) ?_ ?_
+  · refine Step.mk (w := Felt.ofInt ((wordsOf sqrtCompiled.code)[6]'(by decide)))
+      (i := (sqrtCompiled.code[5]'(by decide)).repr.1)
+      (o := ⟨d, pointer, d, some d⟩) (dstA := 69) (op0A := 64) (op1A := 130)
+      rfl rfl trivial ?_ ?_ rfl rfl ?_ rfl rfl rfl rfl rfl rfl
+    all_goals rfl
+  refine .step (t := ⟨8, 73, 64⟩) (by decide) ?_ ?_
+  · refine Step.mk (w := Felt.ofInt ((wordsOf sqrtCompiled.code)[7]'(by decide)))
+      (i := (sqrtCompiled.code[6]'(by decide)).repr.1)
+      (o := ⟨r + r, r, r, some (r + r)⟩) (dstA := 70) (op0A := 72) (op1A := 72)
+      rfl rfl trivial ?_ ?_ rfl rfl ?_ rfl rfl rfl rfl rfl rfl
+    all_goals rfl
+  refine .step (t := ⟨9, 73, 64⟩) (by decide) ?_ ?_
+  · refine Step.mk (w := Felt.ofInt ((wordsOf sqrtCompiled.code)[8]'(by decide)))
+      (i := (sqrtCompiled.code[7]'(by decide)).repr.1)
+      (o := ⟨r + r, e, d, some (e + d)⟩) (dstA := 70) (op0A := 71) (op1A := 69)
+      rfl rfl trivial ?_ ?_ rfl rfl ?_ rfl rfl (congrArg some upper) rfl rfl rfl
+    all_goals rfl
+  refine .step (t := ⟨10, 73, 64⟩) (by decide) ?_ ?_
+  · refine Step.mk (w := Felt.ofInt ((wordsOf sqrtCompiled.code)[9]'(by decide)))
+      (i := (sqrtCompiled.code[8]'(by decide)).repr.1)
+      (o := ⟨e, pointer, e, some e⟩) (dstA := 71) (op0A := 64) (op1A := 131)
+      rfl rfl trivial ?_ ?_ rfl rfl ?_ rfl rfl rfl rfl rfl rfl
+    all_goals rfl
+  exact .done _
 
 end HairyCairoSpec.Refine

@@ -6,6 +6,11 @@ only; the compilers never link it, they only emit the JSON it reads.
 ```
 hc-check lir-sierra <placed.json> <program.sierra.json> <witness.json> [--json]
 hc-check sierra-casm <program.sierra.json> <program.casm.json> <cert.json>
+hc-check sierra-casm-typed SIERRA CASM CERT --no-gas --json
+hc-check sierra-casm-run SIERRA CASM CERT EXECUTION --no-gas --json
+hc-check source-eval TARGET SOURCE
+hc-check source-compare TARGET POLICY SOURCE CANDIDATE-OBSERVATION REFERENCE-OBSERVATION
+hc-check source-check TARGET SOURCE SIERRA CASM CERT EXECUTION [--lir LOWERED LIR-CERT] --no-gas --json
 hc-check <certificate.json>...    v1 certificates name their inputs; M0 envelopes are self-contained
 hc-check type-sizes <program.sierra.json>   the checker's type sizes (compared with upstream's)
 exit 0 = all accepted, 1 = some rejected, 2 = usage / I/O error
@@ -18,6 +23,8 @@ exit 0 = all accepted, 1 = some rejected, 2 = usage / I/O error
 | `HairyCairoChecker/SierraCasm/` | `hc-cert/sierra-casm/v1`: `Json` readers; `Sierra` (program, upstream type sizes, libfunc-to-registry table); `Casm` (words, hint text); `Cert`; `Glue` (layout, entries, references, calls and their ap changes, instances, branches, hints; `docs/spec/04-certificates.md` §4.2) |
 | `HairyCairoChecker/SierraCasm/Kernel` | the entry table check, the soundness kernel (Bool re-checks of `Annot.Valid` over the glue's environments), `check`, and `kernelC` (calls), and the theorems `check_sound : CheckSound` and `check_sound_callFree` |
 | `HairyCairoChecker/Certificate`, `Check` | the M0 `casm-encoding` envelope (§4.7), kept for the M0 producers |
+| `SierraCasm/Automatic*.lean` | [Automatic typing and progress](../docs/spec/automatic-typing.md), all-witness conditional refinement and checked machine replay |
+| `Source/Translation.lean` | [Closed comparison artifacts](../docs/spec/18-independent-assurance.md) from original bytes through a VM return and cross-compiler equivalence |
 | `Main` | the executable |
 
 To verify a native emission from saved files, run
@@ -39,6 +46,12 @@ assumptions, `LirSierra.check_sound` gives matching return values or a
 reachable violation of a primitive precondition. The stronger
 `LirSierra.check_sound_typed` requires separate semantic typing evidence
 and admissible arguments to exclude that second outcome.
+
+The separate `source-check` mode derives that evidence inside its admitted
+fragment and checks both directions of preservation through placed LIR
+when `--lir` is supplied. The unmetered execution image is mandatory.
+The new receipts cannot authorize a production claim. For the versioned
+policies, limits and consumer replay procedure see [chapter 18](../docs/spec/18-independent-assurance.md).
 
 For metered contracts, the v2 local gas table binds fixed entry costs to
 Sierra function entry statements. The checker solves the wallet equations

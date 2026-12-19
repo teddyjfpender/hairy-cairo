@@ -46,6 +46,7 @@ Exit codes: 0 accepted, 1 rejected, 2 usage or I/O error. -/
 
 open HairyCairoChecker
 open Lean (Json)
+open HairyCairoSpec.Source.Closed
 
 /-- Parses JSON text or fails with a message. -/
 def readJson (path : System.FilePath) : IO Json := do
@@ -100,6 +101,55 @@ private def captureJson (path : System.FilePath) : IO (ByteArray × Json) := do
   let bytes ← IO.FS.readBinFile path
   return (bytes, ← parseBytes path bytes)
 
+private def profile : String → Except String Profile
+  | "2.19.6" => .ok .cairo219
+  | "2.22.0" => .ok .cairo222
+  | _ => .error "OBL-SRC-PROFILE: expected 2.19.6 or 2.22.0"
+
+private def checkVersion (j : Json) : Except String Unit := do
+  V1.certFields j "Sierra" ["version","type_declarations","libfunc_declarations","statements","funcs"]
+  unless (← j.getObjValAs? Nat "version") == 1 do throw "OBL-AUTO-VERSION: expected Sierra JSON v1"
+  (LirSierra.typedShape j).mapError fun e => s!"OBL-SIERRA-FORMAT: {e}"
+
+private def observation (j : Json) : Except String (List Bool) := do
+  V1.certFields j "observation" ["status","values"] ["entry","resources"]
+  unless (← j.getObjValAs? String "status") == "success" do throw "OBL-SRC-RETURN: expected success"
+  (← j.getObjValAs? (List String) "values").mapM fun s => do
+    match s with
+    | "0" => return false
+    | "1" => return true
+    | _ => throw "OBL-SRC-ABI: expected a canonical Boolean"
+
+private def sourceProbe (version file : String)
+    (pair : Option (String × List String × Json × Json)) : IO UInt32 := do
+  let bytes ← IO.FS.readBinFile file
+  let result : Except String (Bool × Json) := do
+    let v ← profile version
+    let p ← admitSource v bytes
+    let base := [("target", Json.str version), ("source_sha256", Json.str (Sha256.hexDigest bytes)),
+      ("production", Json.bool false), ("expected", Lean.toJson p.result)]
+    let some (label, options, first, second) := pair
+      | return (true, Json.mkObj (("format", .str "hc-check/source-eval/v1") :: base))
+    let mode ← match label, options with
+      | "strict-compatible", [] => pure Policy.strict
+      | "corrected", ["--allow=snapshot-constant-2.19.6"] => pure .correctedSnapshot219
+      | "optimised-repriced", [] => pure .repriced
+      | _, _ => throw "OBL-SRC-POLICY: unknown policy or missing explicit correction"
+    let a ← (observation first).mapError ("candidate: " ++ ·)
+    let b ← (observation second).mapError ("reference: " ++ ·)
+    let ok := mode.accept v p a b
+    let reason := if a != p.result then "OBL-SRC-VALUE"
+      else if label == "optimised-repriced" then "OBL-SRC-RESOURCES"
+      else if !ok then "OBL-SRC-COMPAT"
+      else if a != b then "snapshot-constant-2.19.6" else "match"
+    return (ok, Json.mkObj (base ++ [("format", .str "hc-check/source-compare/v1"),
+      ("scope", .str "observations-only"), ("policy", .str label), ("accepted", .bool ok),
+      ("reason", .str reason), ("candidate_correct", .bool (a == p.result)),
+      ("reference_correct", .bool (b == p.result)), ("agree", .bool (a == b))]))
+  match result with
+  | .error e => IO.eprintln e; return 1
+  | .ok (ok, j) => IO.println j.compress; return if ok then 0 else 1
+
 private def checkLir (lir sierra cert : String) (receipt : Bool) : IO UInt32 := do
   let (lb,l) ← captureJson lir
   let (sb,s) ← captureJson sierra
@@ -142,11 +192,95 @@ private def receiptJson (sierraDigest : String) (casm cert : ByteArray)
     ("casm_sha256", Json.str (Sha256.hexDigest casm)),
     ("certificate_sha256", Json.str (Sha256.hexDigest cert))] ++ gas)
 
+private def readExecution (j : Json) (digest : String) :
+    Except String (Array HairyCairoSpec.Felt × Nat) := do
+  V1.certFields j "execution" ["format","casm_sha256","steps","memory"]
+  unless (← j.getObjValAs? String "format") == "hc-execution/closed/v1" &&
+      (← j.getObjValAs? String "casm_sha256") == digest do
+    throw "OBL-AUTO-RUN: wrong witness format or CASM binding"
+  let steps ← j.getObjValAs? Nat "steps"
+  let raw ← j.getObjValAs? (Array String) "memory"
+  unless steps ≤ 4096 && raw.size ≤ 65536 do throw "OBL-AUTO-RUN: replay limit"
+  let image ← raw.mapM fun s => do
+    let some n := s.toNat? | throw "OBL-AUTO-RUN: invalid memory word"
+    if h : n < HairyCairoSpec.PRIME then
+      if toString n == s then return (⟨n, h⟩ : HairyCairoSpec.Felt)
+    throw "OBL-AUTO-RUN: noncanonical memory word"
+  return (image, steps)
+
+-- The closed VM adapter uses relocated, nonnegative words. Decode every boundary
+-- even if the selected path skips an instruction. Disassembly is purely descriptive.
+private def closedLayout (j : Json) (c : V1.Casm) : Except String Unit := do
+  unless 0 < c.bytecode.size && c.bytecode.size ≤ 65533 do throw "invalid code length"
+  for raw in ← V1.getList j "bytecode", n in c.bytecode do
+    unless raw == .str (toString n) && 0 ≤ n && n < HairyCairoSpec.PRIME do throw "noncanonical word"
+  let mut pc := 0
+  for row in ← V1.getList j "instructions" do
+    V1.certFields row "CASM instruction" ["pc","size","hints"] ["text"]
+    if let .ok s := row.getObjVal? "text" then
+      let _ ← s.getStr?
+    let some w := c.bytecode[pc]? | throw "instruction outside code"
+    let some i := HairyCairoSpec.Casm.decode w.toNat | throw "invalid instruction"
+    unless (← row.getObjValAs? Nat "pc") == pc && (← row.getObjValAs? Nat "size") == i.size do
+      throw "instruction boundaries differ"
+    pc := pc + i.size
+  unless pc == c.bytecode.size do throw "incomplete instruction list"
+
+private def checkExecution (sierra casm cert execution : String)
+    (source : Option (String × String)) (lowered : Option (String × String)) : IO UInt32 := do
+  let input ← source.mapM fun (v, file) => do pure (v, ← IO.FS.readBinFile file)
+  let (sb, sj) ← captureJson sierra
+  let (cb, cj) ← captureJson casm
+  let (tb, tj) ← captureJson cert
+  let (wb, wj) ← captureJson execution
+  let lir ← lowered.mapM fun (l,k) => do pure (← captureJson l, ← captureJson k)
+  let sh := Sha256.hexDigest sb
+  let result : Except String Json := do
+    checkVersion sj
+    V1.certFields cj "CASM" ["bytecode","instructions"] ["producer"]
+    let c ← V1.Casm.parse cj
+    (closedLayout cj c).mapError fun e => s!"OBL-AUTO-CASM: {e}"
+    let t ← V1.Cert.parse tj
+    let (image, steps) ← readExecution wj (Sha256.hexDigest cb)
+    let sentinel := some (HairyCairoSpec.Felt.ofNat' image.size)
+    unless image[0]? == some 0 && image[c.bytecode.size + 1]? == sentinel &&
+        image[c.bytecode.size + 2]? == sentinel do throw "OBL-AUTO-RUN: noncanonical relocated image"
+    let (p, extra) ← match lir with
+      | none => pure (← V1.Sierra.parse sj, [])
+      | some ((lb,lj),(kb,kj)) => do
+        let lh := Sha256.hexDigest lb
+        let tr ← LirSierra.check lj sj kj lh sh
+        unless tr.source.upstream == t.upstream && !tr.source.metered do
+          throw "OBL-SRC-PROFILE: LIR profile or gas mode differs"
+        pure (tr.target, [("lir_sha256", Json.str lh), ("lir_certificate_sha256", Json.str (Sha256.hexDigest kb))])
+    let (r, fields) ← match input with
+      | none => do
+        let [f] := p.funcs | throw "OBL-AUTO-RUN: expected one function"
+        let vs ← V1.Automatic.checkRun p c t {} f image steps
+        let report ← V1.Automatic.check p c t {}
+        pure (report, [("format", Json.str "hc-check/sierra-casm-run/v1"),
+          ("scope", Json.str "closed-backend"), ("values", Lean.toJson (vs.flatten.map (toString ·.val)))])
+      | some (version, bytes) => do
+        let e ← Source.Translation.complete (← profile version) bytes p c t image steps
+        pure (e.report, [("format", Json.str "hc-check/source-closed/v1"),
+          ("scope", Json.str "closed-comparisons"), ("source_sha256", Json.str (Sha256.hexDigest bytes)),
+          ("compatibility", Json.str "not-assessed"), ("producer_provenance", Json.str "not-attested"),
+          ("result", Lean.toJson e.src.result)])
+    unless t.complete && r.kernel && r.uncertified.isEmpty do throw "OBL-COMPLETE: missing kernel proof"
+    return Json.mkObj (fields ++ extra ++ [("upstream", .str t.upstream.marker),
+      ("execution_sha256", .str (Sha256.hexDigest wb)), ("steps_including_ret", Lean.toJson (steps + 1)),
+      ("backend", receiptJson sh cb tb none none r false false), ("production", .bool false),
+      ("universal_scope", .str "Automatic.Run"), ("execution", .str "closed-vm-with-ret")])
+  match result with
+  | .error reason => IO.eprintln s!"rejected: {reason}"; return 1
+  | .ok j => IO.println j.compress; return 0
+
 /-- Checks a v1 certificate against its two programs and, if given, upstream's metadata. -/
 def checkV1 (sierra casm cert : System.FilePath) (meta? : Option System.FilePath := none)
     (costs? : Option System.FilePath := none) (unmetered : Bool := false)
     (requireComplete : Bool := false) (receipt : Bool := false)
-    (compact : Bool := false) (arithmetic : Bool := false) : IO (Except String String) := do
+    (compact : Bool := false) (arithmetic : Bool := false) (typed : Bool := false) :
+    IO (Except String String) := do
   let (sbytes, sj) ← captureJson sierra
   let sdigest := Sha256.hexDigest sbytes
   let (cbytes, cj) ← captureJson casm
@@ -156,6 +290,10 @@ def checkV1 (sierra casm cert : System.FilePath) (meta? : Option System.FilePath
   let mj := metaFile.map Prod.snd
   let kj := costFile.map Prod.snd
   pure do
+    if typed then
+      checkVersion sj
+      unless requireComplete && receipt && !(compact || arithmetic) do
+        throw "OBL-AUTO-TYPE: typed verification requires complete stock mode and --json"
     let parsed ← V1.Sierra.parse sj
     if (compact || arithmetic) && !(requireComplete && receipt && metaFile.isSome && costFile.isSome) then
       throw "alternate arithmetic verification requires a complete metered proof and reference charges"
@@ -189,13 +327,21 @@ def checkV1 (sierra casm cert : System.FilePath) (meta? : Option System.FilePath
       let actions ← Gas.amountRows p (fun _ => pure 0)
       unless md.usages.all (fun (i, _) => (actions.lookup i).isSome) do
         throw "OBL-META-BIND: builtin counts at a non-gas statement"
-    let r ← if requireComplete then V1.checkComplete p c t md else V1.check p c t md
+    let r ← if typed then V1.Automatic.check p c t md
+      else if requireComplete then V1.checkComplete p c t md else V1.check p c t md
     if receipt then
       unless requireComplete && t.complete && r.kernel && r.uncertified.isEmpty do
         throw "OBL-COMPLETE: receipt requires complete kernel acceptance"
       unless unmetered || (metaFile.isSome && costFile.isSome) do
         throw "OBL-META-SOLVE: metered receipt requires both --meta and --costs"
-      return (receiptJson sdigest cbytes tbytes metaFile costFile r compact arithmetic).compress
+      let backend := receiptJson sdigest cbytes tbytes metaFile costFile r compact arithmetic
+      if typed then
+        return (Json.mkObj [("format", .str "hc-check/sierra-casm-typed/v1"),
+          ("upstream", .str t.upstream.marker), ("backend", backend), ("production", .bool false),
+          ("scope", .str "all-functions-typed"), ("functions", .num p.funcs.length),
+          ("sierra", .str "total-unique-on-admissible-inputs"),
+          ("casm", .str "conditional-on-Automatic.Run")]).compress
+      return backend.compress
     let used := if unmetered then s!"UNMETERED (zero charges for {md.gas.length} actions)"
       else match meta? with
       | some m => s!"gas metadata {m} ({md.gas.length} statements, bound to sierra sha256 \
@@ -243,6 +389,10 @@ def main (args : List String) : IO UInt32 := do
     match args with
     | [] =>
       IO.eprintln "usage: hc-check [--meta <m>] <certificate.json>... \
+        | hc-check source-eval <target> <source> \
+        | hc-check source-compare <target> <policy> <source> <candidate-run> <reference-run> [--allow=snapshot-constant-2.19.6] \
+        | hc-check source-check <target> <source> <sierra> <casm> <cert> <execution> [--lir <lir> <lir-cert>] --no-gas --json \
+        | hc-check sierra-casm-run <sierra> <casm> <cert> <execution> --no-gas --json \
         | hc-check lir-sierra <lir> <sierra> <cert> [--json] \
         | hc-check sierra-casm-arithmetic <sierra> <casm> <cert> --meta <m> --costs <c> --json \
         | hc-check sierra-casm-products <sierra> <casm> <cert> --meta <m> --costs <c> --json \
@@ -253,6 +403,7 @@ def main (args : List String) : IO UInt32 := do
         | hc-check sierra-branches <source> <candidate> <cert> \
         | hc-check sierra-hash <source> <candidate> <cert> \
         | hc-check sierra-traces <source> <candidate> <cert> \
+        | hc-check sierra-casm-typed <sierra> <casm> <cert> [--meta <m> --costs <c> | --no-gas] --json \
         | hc-check sierra-casm-complete <sierra> <casm> <cert> [--meta <m> --costs <c> | --no-gas] [--json] \
         | hc-check sierra-casm <sierra> <casm> <cert> [--meta <m>] [--costs <c>] \
         | hc-check casm-o2 <upstream casm> <o2 casm> <cert> \
@@ -266,6 +417,17 @@ def main (args : List String) : IO UInt32 := do
         | hc-check casm-superopt <sierra> <old casm> <new casm> <cert> \
         | hc-check casm-so <old casm> <superoptimised casm> <cert> \
         | hc-check type-sizes <sierra>"
+      return 2
+    | ["source-eval", v, file] => sourceProbe v file none
+    | ["source-check", v, file, s, c, t, w, "--no-gas", "--json"] =>
+      checkExecution s c t w (some (v,file)) none
+    | ["source-check", v, file, s, c, t, w, "--lir", l, k, "--no-gas", "--json"] =>
+      checkExecution s c t w (some (v,file)) (some (l,k))
+    | ["sierra-casm-run", s, c, t, w, "--no-gas", "--json"] => checkExecution s c t w none none
+    | "source-compare" :: v :: mode :: file :: a :: b :: opts =>
+      sourceProbe v file (some (mode, opts, ← readJson a, ← readJson b))
+    | "source-eval" :: _ | "source-compare" :: _ | "source-check" :: _ | "sierra-casm-run" :: _ =>
+      IO.eprintln "OBL-SRC-SCOPE: missing inputs or unsupported options. Production verification is unavailable."
       return 2
     | ["lir-sierra", l, s, c] => checkLir l s c false
     | ["lir-sierra", l, s, c, "--json"] => checkLir l s c true
@@ -348,6 +510,7 @@ def main (args : List String) : IO UInt32 := do
       | .ok summary => IO.println s!"{cert}: {summary}"; return 0
       | .error reason => IO.eprintln s!"{cert}: rejected: {reason}"; return 1
     | "sierra-casm" :: s :: c :: t :: rest | "sierra-casm-complete" :: s :: c :: t :: rest
+    | "sierra-casm-typed" :: s :: c :: t :: rest
     | "sierra-casm-arithmetic" :: s :: c :: t :: rest
     | "sierra-casm-products" :: s :: c :: t :: rest =>
       let receipt := rest.getLast? == some "--json"
@@ -361,8 +524,9 @@ def main (args : List String) : IO UInt32 := do
         | _ => throw (IO.userError "usage: hc-check sierra-casm <sierra> <casm> <cert> [--meta <gas-meta.json>] [--costs <local-costs.json>] | --no-gas")
       let arithmetic := args.head? == some "sierra-casm-arithmetic"
       let compact := args.head? == some "sierra-casm-products"
+      let typed := args.head? == some "sierra-casm-typed"
       match ← checkV1 s c t meta? costs? (rest == ["--no-gas"])
-          (compact || arithmetic || args.head? == some "sierra-casm-complete") receipt compact arithmetic with
+          (typed || compact || arithmetic || args.head? == some "sierra-casm-complete") receipt compact arithmetic typed with
       | .ok summary =>
         IO.println (if receipt then summary else s!"{t}: {summary}")
         return 0

@@ -37,6 +37,9 @@ from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
 REPO = HERE.parents[2]
+sys.path.insert(0, str(HERE.parent / "review2"))
+import review_pins as pins  # noqa: E402
+
 CORPUS = REPO / "conformance" / "corpus"
 
 
@@ -63,6 +66,7 @@ def hs_bin(target: str) -> str:
 def section_a(scratch: Path) -> int:
     r2 = review2()
     tools = r2.Tools()
+    pins.require_legacy(tools.hc_oracle, CORPUS)
     recipe = json.loads((REPO / "conformance/forgeries/review2/recipes/f-gas/loop_sum.withdraw-gas-undercharge.json")
                         .read_text())
     case = recipe["case"]
@@ -90,20 +94,17 @@ def section_a(scratch: Path) -> int:
     (d / "meta.upstream.json").write_text(json.dumps(upstream))
     standing = 0
     print("A  certificate-named metadata (loop_sum statement 40, withdraw_gas charges 1, not 1840):")
-    for meta, want_ok in (("meta.forged.json", True), ("meta.upstream.json", False)):
+    for meta in ("meta.forged.json", "meta.upstream.json"):
         c = dict(cert)
         c["inputs"] = {"sierra": "program.sierra.json", "casm": "casm.json", "meta": meta}
         path = d / f"cert.{meta.split('.')[1]}.json"
         path.write_text(r2.canonical(c))
         p = subprocess.run([tools.hc_check, str(path)], capture_output=True, text=True)
         out = (p.stdout + p.stderr).strip().splitlines()[-1].split(": ", 1)[-1]
-        if want_ok:
-            hit = p.returncode == 0
-            standing += hit
-            print(f"   {'STANDING' if hit else 'fixed   '}: hc-check {path.name} (inputs.meta = forged): exit {p.returncode}: {out[:140]}")
-        else:
-            ok = p.returncode == 1
-            print(f"   {'control ok' if ok else 'CONTROL BAD'}: hc-check {path.name} (inputs.meta = upstream): exit {p.returncode}: {out[:140]}")
+        ok = p.returncode == 1 and "inputs.meta:" in out and "verifier's input" in out
+        standing += not ok
+        print(f"   {'control ok' if ok else 'CONTROL BAD'}: hc-check {path.name} (inputs.meta = {meta}): "
+              f"exit {p.returncode}: {out[:140]}")
     # After the fix: the verifier supplies the metadata. The forgery (no inputs.meta) must be
     # rejected with upstream's (--meta) for the gas reason; with the forged file it is accepted,
     # which is the trusted-input assumption made explicit, not a finding.
@@ -113,9 +114,15 @@ def section_a(scratch: Path) -> int:
     path.write_text(r2.canonical(c))
     p = subprocess.run([tools.hc_check, "--meta", str(d / "meta.upstream.json"), str(path)], capture_output=True, text=True)
     out = (p.stdout + p.stderr).strip().splitlines()[-1].split(": ", 1)[-1]
-    hit = p.returncode != 1 or "OBL-GLUE-INSTANCE" not in out
+    hit = p.returncode != 1 or not all(s in out for s in ("OBL-GLUE-INSTANCE", "statement 40", "withdraw_gas"))
     standing += hit
     print(f"   {'STANDING' if hit else 'fixed   '}: hc-check --meta <upstream> cert.json: exit {p.returncode}: {out[:140]}")
+    p = subprocess.run([tools.hc_check, "--meta", str(d / "meta.forged.json"), str(path)], capture_output=True, text=True)
+    out = (p.stdout + p.stderr).strip()
+    ok = p.returncode == 0 and ": accepted:" in out
+    standing += not ok
+    detail = out.split(": ", 1)[-1][:140]
+    print(f"   {'control ok' if ok else 'CONTROL BAD'}: hc-check --meta <forged> cert.json: exit {p.returncode}: {detail}")
     return standing
 
 
@@ -126,8 +133,11 @@ def section_a(scratch: Path) -> int:
 def o2_run(o2run: str, *args) -> dict:
     p = subprocess.run([o2run, "run", *map(str, args)], capture_output=True, text=True)
     if p.returncode:
-        return {"status": "error: " + p.stderr.strip()[-120:], "values": None}
-    return json.loads(p.stdout.strip().splitlines()[-1])
+        raise SystemExit(f"{o2run} failed on {args} ({p.returncode}): {p.stderr.strip()[-400:]}")
+    outcome = json.loads(p.stdout.strip().splitlines()[-1])
+    if outcome["status"] != "success" or not isinstance(outcome["values"], list) or not outcome["values"]:
+        raise SystemExit(f"Unexpected result from {o2run} on {args}: {outcome}")
+    return outcome
 
 
 def section_b(scratch: Path) -> int:
@@ -135,6 +145,7 @@ def section_b(scratch: Path) -> int:
     if not o2run:
         print("B  skipped: set O2_RUN")
         return 0
+    pins.require_runner(o2run, "o2-run")
     hc_o2 = hs_bin("hc-opt:exe:hc-o2")
     standing = 0
     print("B  hc-o2 (all rewrites) against upstream's CASM for the same O1 Sierra:")
@@ -172,6 +183,7 @@ def section_c(scratch: Path) -> int:
     if not py:
         print("C  skipped: set C0_PYTHON")
         return 0
+    pins.require_cairo0(py)
     results = json.loads((REPO / "bench/o2/results.json").read_text())
     rows = {r["workload"]: r for r in results["rows"]}
     loops = {"recurrence": "recurrence_loop", "u128_checked": "u128_checked_loop"}

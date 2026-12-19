@@ -441,11 +441,18 @@ for that step. Keep tested improvements and proved bounds distinct.
 
 ### LN-5 · Publish assumptions, audit size and measure scaling
 
+**19 December 2026 update.** [Automatic typing](automatic-typing.md) now
+accepts 5 of the 100 complete backend programs in each pinned metered
+profile, covering 13 of 650 functions. The other 95 programs remain
+conditional. [Source assurance](18-independent-assurance.md)
+also covers closed unmetered comparisons on both compiler pipelines.
+The review target and measurement procedure are in [ADR 0046](../adr/0046-lean-trust-budget.md).
+
 Make every verdict distinguish partial claims, complete conditional
 lowerings and any stronger typed result. [`check_sound_typed`](../adr/0022-typed-refinement.md)
-requires a Lean `Typing` invariant and admissible entry arguments. To
-offer a typed CLI guarantee, check or derive the invariant and validate
-entry values. Otherwise leave that stronger claim unavailable. Preserve
+requires a Lean `Typing` invariant and admissible entry arguments. Extend
+the typed CLI only with a derived invariant and checked input domains.
+Otherwise leave that stronger claim unavailable. Preserve
 the named System, builtin, dictionary, arena and other external contracts
 in receipts and test rejection under the stricter external policy.
 

@@ -1,0 +1,301 @@
+import HairyCairoChecker.SierraCasm.Closed
+import HairyCairoSpec.Refine.AutomaticRules
+
+/-! # Recover semantic domains and executable rules from Sierra declarations
+
+The dependency on the actual registry semantics is part of the type. A new
+implementation has no rule until its precondition, preservation and progress
+have been proved. A size alone never licenses a conversion.
+-/
+
+namespace HairyCairoChecker.V1.Automatic
+
+open HairyCairoSpec HairyCairoSpec.Refine HairyCairoSpec.Refine.TypedFlow
+
+private def widths := [8, 16, 32, 64, 128]
+
+private def addressKind (p : Sierra) (name suffix : String) : Option AddressKind := do
+  let (kind, ty) ←
+    if name == "contract_address" ++ suffix then some (AddressKind.contract, "ContractAddress")
+    else if name == "class_hash" ++ suffix then some (.classHash, "ClassHash")
+    else none
+  guard (p.types.any fun (id, d) => d.generic == ty && plainType p id ty && p.typeSize id == some 1)
+  return kind
+
+private def integerCell (name suffix : String) : Option TypedFlow.Cell := do
+  if let some b := widths.find? (fun b => name == s!"u{b}{suffix}") then return .word b
+  let b ← widths.find? fun b => name == s!"i{b}{suffix}"
+  return .signed b
+
+private def members (d : Decl) (name : String) : Option (List Nat) := do
+  guard (d.generic == name)
+  let u :: args := d.args | none
+  guard (u.getObjVal? "UserType").isOk
+  args.mapM typeArg
+
+private def units (p : Sierra) (n : Nat) : Option Nat := do
+  let [u, v] ← members (← p.types.lookup n) "Enum" | none
+  guard (u == v && (members (← p.types.lookup u) "Struct") == some [] && p.typeSize u == some 0)
+  return u
+
+-- Bound depth and divide the expansion budget between members. Cycles and
+-- repeated references to a large structure cannot force unbounded expansion.
+private def decode (p : Sierra) : Nat → Nat → Nat → Option Ty
+  | 0, _, _ => none
+  | depth + 1, budget, n => do
+    guard (budget > 0)
+    let d ← p.types.lookup n
+    let t : Ty ← match d.generic, d.args with
+      | "felt252", [] => some (scalar .field)
+      | "ContractAddress", [] => some (scalar (.address .contract))
+      | "ClassHash", [] => some (scalar (.address .classHash))
+      | "NonZero", [a] => do
+        let id ← typeArg a
+        if plainType p id "felt252" then return scalar .nonzero
+        let b ← widths.find? fun b => plainType p id s!"u{b}"
+        if h : 0 < b then return scalar (.divisor b h)
+        else none
+      | "RangeCheck", [] => some (scalar .rc)
+      | "GasBuiltin", [] => some (scalar .gas)
+      | "Enum", _ => do
+        let _ ← units p n
+        return ⟨some n, [.bit]⟩
+      | "Struct", _ => do
+        let ids ← members d "Struct"
+        guard (ids.length ≤ budget)
+        let ts ← ids.mapM (decode p depth (budget / ids.length))
+        return ⟨some n, ts.flatMap Ty.cells⟩
+      | name, [] => return scalar (← integerCell name "")
+      | _, _ => none
+    guard (p.typeSize n == some t.cells.length)
+    return t
+
+/-- Semantic type recovered from a declaration and checked against its actual layout. -/
+def domain (p : Sierra) (n : Nat) := decode p 64 4096 n
+
+private def unaryId (d : Decl) : Option Nat := do
+  let [a] := d.args | none
+  typeArg a
+
+private def structFields (p : Sierra) (d : Decl) : Option (Nat × List Ty) := do
+  let n ← unaryId d
+  let _ ← domain p n
+  let ids ← members (← p.types.lookup n) "Struct"
+  return (n, ← ids.mapM (domain p))
+
+private def enumType (p : Sierra) (d : Decl) : Option (Nat × Nat) := do
+  let n ← unaryId d
+  let _ ← domain p n
+  return (n, ← units p n)
+
+-- A flattened representation alone cannot distinguish a signed member
+-- from an unsigned one. Check every nested Const against its declared type.
+private def constTarget (p : Sierra) : Nat → Nat → Option Nat
+  | 0, _ => none
+  | depth + 1, c => do
+    let cd ← p.types.lookup c
+    guard (cd.generic == "Const")
+    let arg :: values := cd.args | none
+    let ty ← typeArg arg
+    let d ← p.types.lookup ty
+    let nested := fun a => typeArg a >>= constTarget p depth
+    match d.generic, values with
+    | "Struct", vs => guard ((← vs.mapM nested) == (← members d "Struct"))
+    | "Enum", [index, payload] =>
+      let i ← valueArg index
+      guard ((i == 0 || i == 1) && (← nested payload) == (← units p ty))
+    | "Enum", _ => none
+    | "NonZero", [value] => guard ((← nested value) == (← unaryId d))
+    | _, [v] => guard ((valueArg v).isSome)
+    | _, _ => none
+    return ty
+
+private def unrestricted (t : Ty) : Bool :=
+  !t.cells.contains .rc && !t.cells.contains .gas
+
+private def gasSignature (p : Sierra) (d : Decl) : Bool :=
+  d.args.isEmpty && ["GasBuiltin", "u128"].all fun ty =>
+    p.types.any fun (id, t) => t.generic == ty && plainType p id ty && p.typeSize id == some 1
+
+private def constType (p : Sierra) (d : Decl) : Option Ty := do
+  guard (d.generic == "const_as_immediate")
+  let t ← domain p (← constTarget p 8 (← unaryId d))
+  guard (unrestricted t)
+  return t
+
+private def canonical : TypedFlow.Cell → Int → Bool
+  | .word bits, k => 0 ≤ k && k < 2 ^ bits
+  | .signed bits, k => -signedBound bits ≤ k && k < signedBound bits
+  | .address _, k => 0 ≤ k && k < 2 ^ 251
+  | .divisor bits _, k => 0 < k && k < 2 ^ bits
+  | .bit, k => k == 0 || k == 1
+  | .rc, _ | .gas, _ => false
+  | .field, _ => true
+  | .nonzero, k => Felt.ofInt k != 0
+
+private def immediateType (p : Sierra) (d : Decl) (k : Int) : Option Ty := do
+  if d.generic == "const_as_immediate" then return ← constType p d
+  guard (d.args.mapM valueArg == some [k])
+  if d.generic == "felt252_const" then return scalar .field
+  if let some a := addressKind p d.generic "_const" then return scalar (.address a)
+  return scalar (← integerCell d.generic "_const")
+
+-- A width-dependent rule must match the actual implementation limit
+-- and discharge its own arithmetic side condition before specialization.
+private def widthRule (d : Decl) (limit : Nat) (sem : Nat → Sierra.LibfuncSem)
+    (valid : Nat → Prop) [DecidablePred valid]
+    (rule : ∀ b, valid b → Rule (fun _ => sem (2 ^ b))) :
+    Option (Rule (fun _ => sem limit)) := do
+  guard d.args.isEmpty
+  let b ← widths.find? fun n => 2 ^ n == limit
+  if h : 2 ^ b = limit ∧ valid b then return h.1 ▸ rule b h.2
+  else none
+
+private def zeroRule (d : Decl) : Option (Rule (fun _ => Sierra.felt252IsZero)) := do
+  guard d.args.isEmpty
+  if d.generic == "felt252_is_zero" then
+    return zero .field .nonzero fun _ _ hx e => hx (congrArg Fin.val e)
+  let b ← widths.find? fun b => d.generic == s!"u{b}_is_zero"
+  if h : 0 < b then
+    return zero (.word b) (.divisor b h) fun _ hx nz => ⟨Nat.pos_of_ne_zero nz, hx⟩
+  else none
+
+-- The nominal id of core::bool in both supported profiles. The user-facing
+-- debug name is deliberately ignored, as it is not part of the relation.
+private def booleanId (p : Sierra) (d : Decl) : Option Nat := do
+  guard d.args.isEmpty
+  let key := [813480306,3301943960,3129481326,2959812592,2420049613,1538456759,1268401617,52989273]
+  let (n, _) ← p.types.find? fun (_, t) => t.generic == "Enum" &&
+    (t.args.head?.bind (fun a => (a.getObjVal? "UserType").toOption)
+      |>.bind (fun u => (u.getObjValAs? (List Nat) "id").toOption)) == some key
+  let _ ← units p n
+  let _ ← domain p n
+  return n
+
+private def noTracking : Rule (fun _ => Sierra.passthrough) :=
+  ⟨[], [[]], fun _ => (0, []), by
+    intro vs hv
+    cases hv
+    exact ⟨[], rfl, .nil, fun _ => ⟨trivial, Sierra.passthrough_det, rfl, rfl⟩⟩⟩
+
+/-- A rule is returned only at the exact semantic index of the selected implementation. -/
+def ruleFor (p : Sierra) (d : Decl) : (op : Impl) → Option (Rule op.sem)
+  | .feltBinOp op => do
+    guard (d.args.isEmpty && ["felt252_add", "felt252_sub", "felt252_mul"].contains d.generic)
+    guard (decide (op ≠ .div))
+    return binary op.fn
+  | .feltDiv => do guard d.args.isEmpty; return fieldDivision
+  | .feltOpConst op k => do
+    guard (d.args.mapM valueArg == some [k])
+    if safe : op = .div → Felt.ofInt k ≠ 0 then return fieldImmediate op k safe
+    else none
+  | .feltIsZero => zeroRule d
+  | .boolNot => do return TypedFlow.negate (← booleanId p d)
+  | .boolBinary op => do return TypedFlow.combine (← booleanId p d) op
+  | .rename => do return forward (← domain p (← unaryId d))
+  | .storeTemp => do return forward (← domain p (← unaryId d))
+  | .jump => do guard d.args.isEmpty; return skip
+  | .branchAlign _ => do guard d.args.isEmpty; return skip
+  | .passthrough => do
+    if d.generic == "unwrap_non_zero" then
+      let t ← domain p (← unaryId d)
+      guard t.tag.isNone
+      match t.cells with
+      | [.field] => return TypedFlow.coerce .nonzero .field fun _ _ => trivial
+      | [.word b] =>
+        if h : 0 < b then
+          return TypedFlow.coerce (.divisor b h) (.word b) fun x hx =>
+            (show 0 < x.val ∧ x.val < 2 ^ b from hx).2
+        else none
+      | _ => none
+    else
+      guard d.args.isEmpty
+      if d.generic == "disable_ap_tracking" then return noTracking
+      if d.generic == "bool_to_felt252" then return bitToField (← booleanId p d)
+      if let some a := addressKind p d.generic "_to_felt252" then
+        return TypedFlow.coerce (.address a) .field fun _ _ => trivial
+      let a ← integerCell d.generic "_to_felt252"
+      return TypedFlow.coerce a .field fun _ _ => trivial
+  | .wideInterval n => do
+    guard d.args.isEmpty
+    let a ← addressKind p d.generic "_try_from_felt252"
+    if h : 2^251 = n then return h ▸ checkedAddress a
+    else none
+  | .revokeAp => do guard d.args.isEmpty; return noTracking
+  | .unspentGas k => do
+    guard (d.generic == "get_unspent_gas" && gasSignature p d)
+    if safe : k + 2^64 ≤ 2^128 then return unspent k safe
+    else none
+  | .dup => do
+    if d.generic == "get_available_gas" then
+      guard (gasSignature p d)
+      return availableGas
+    let t ← domain p (← unaryId d)
+    guard (unrestricted t)
+    return TypedFlow.copy t
+  | .drop => do
+    let t ← domain p (← unaryId d)
+    guard (unrestricted t)
+    return TypedFlow.erase t
+  | .const k => do
+    let t ← immediateType p d k
+    guard (canonical (← t.cells.head?) k)
+    if h : Good t.cells [Felt.ofInt k] then return literal t k h
+    else none
+  | .constCells ks => do
+    let t ← constType p d
+    guard ((t.cells.zip ks).all fun (c,k) => canonical c k)
+    if h : Good t.cells (ks.map Felt.ofInt) then return aggregate t ks h
+    else none
+  | .structConstruct => do
+    let (n, ts) ← structFields p d
+    return pack n ts
+  | .structDeconstruct sizes => do
+    let (n, ts) ← structFields p d
+    guard (d.generic == "struct_deconstruct" || !ts.any fun t => t.cells.contains .gas)
+    if h : ts.map (·.cells.length) = sizes then return h ▸ unpack n ts
+    else none
+  | .enumInit k 0 => do
+    let [a, _] := d.args | none
+    let n ← typeArg a
+    let _ ← domain p n
+    let u ← units p n
+    guard (k == 0 || k == 1)
+    if h : TypedFlow.Cell.bit.ok (Felt.ofInt k) then return inject n u k h
+    else none
+  | .enumMatch 0 0 0 => do
+    let (n, u) ← enumType p d
+    return TypedFlow.choose n u
+  | .enumV2 false [0, 0] _ => do
+    let (n, u) ← enumType p d
+    return TypedFlow.choose n u
+  | .eq => do
+    guard d.args.isEmpty
+    let b ← widths.find? fun b => d.generic == s!"u{b}_eq"
+    return same b
+  | .smallAdd n => widthRule d n Sierra.uintOverflowingAdd (fun b => 2 ^ b ≤ PRIME) TypedFlow.add
+  | .u128Add => do guard d.args.isEmpty; return TypedFlow.add 128 (by decide)
+  | .sub n => widthRule d n Sierra.uintOverflowingSub (fun b => 2 ^ b ≤ PRIME) TypedFlow.sub
+  | .divmod n => widthRule d n Sierra.uintSafeDivmod (fun b => 0 < b) divide
+  | .uint128Divmod => do guard d.args.isEmpty; return divide128
+  | .wideMul n => widthRule d n Sierra.uintWideMul (fun b => 2 ^ b * 2 ^ b ≤ PRIME) wide
+  | .uintSqrt => do
+    guard d.args.isEmpty
+    let b ← widths.find? fun b => d.generic == s!"u{b}_sqrt"
+    if h : 2 ^ b ≤ 2 ^ 128 ∧ 2 ^ b ≤ 2 ^ rootBits b * 2 ^ rootBits b then return squareRoot b h
+    else none
+  | .narrowInterval 0 len => do
+    guard d.args.isEmpty
+    let b ← widths.find? fun b => b < 128 && d.generic == s!"u{b}_try_from_felt252"
+    if h : 2 ^ b = len ∧ narrowUses len = 2 then
+      return by
+        change Rule (fun _ => Sierra.intoInterval 0 len (narrowUses len) 3)
+        rw [h.2, ← h.1]
+        exact checkedWord b
+    else none
+  | .uint128sFromFelt => do
+    guard (d.args.isEmpty && d.generic == "u128s_from_felt252")
+    return splitWords
+  | _ => none
+
+end HairyCairoChecker.V1.Automatic

@@ -127,3 +127,25 @@ writes the version delta and execution evidence to
 `build/conform/corelib-api.json`. To review an upgrade, replace `--check`
 in that Makefile recipe with `--freeze` and a fresh path, then inspect both
 the declaration changes and the executable examples before changing the pin.
+
+Each release has 100 pinned examples, including 13 expected rejections.
+Across metered and unmetered surfaces, positive cases link to 984 of 4,054
+declaration entries on 2.19.6 and 986 of 4,056 on 2.22.0. Both have 3,070
+untested entries. A declaration can have both positive and negative cases.
+The pin binds the input, the exact examples and their expected diagnostics.
+
+### Independent semantic checks
+
+`make test-assurance` runs the [shared wrong-answer regression](probes/equality/obligations.json),
+mathematical and mutation checks, and the recorded [gas](../docs/spec/gas-model.md),
+[control flow](../docs/spec/control-flow.md), [dictionary](../docs/spec/dictionary-model.md),
+[host](../docs/spec/host-assurance.md)
+and [publication](../docs/spec/publication.md) histories. `make assurance-coverage`
+checks both metered manifests, the individual [automatic typing floors](../docs/spec/automatic-typing.md)
+and [class bindings](../docs/spec/class-binding.md). Both targets run in
+`make check`. See [independent assurance](../docs/spec/18-independent-assurance.md)
+for the optional OCaml execution check, fresh Quint runs and limits of the evidence.
+
+For metered compatibility run `python3 -I tools/check_readiness.py --require gas`
+after conformance. A passing regression floor allows existing discrepancies.
+The stricter command fails on a difference in any measured outcome or counter.

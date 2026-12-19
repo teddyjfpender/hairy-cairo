@@ -1,0 +1,8 @@
+{
+  "name": "hairy-cairo-host-model",
+  "private": true,
+  "description": "Pinned Quint trace generator for the host model",
+  "devDependencies": {
+    "@informalsystems/quint": "0.35.0"
+  }
+}

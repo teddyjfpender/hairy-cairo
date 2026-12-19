@@ -576,4 +576,81 @@ theorem backward_ill {l : Layout} {p : Nat → Option PStmt} {h : RunContext} {i
     · rw [consume_related, assign_related]
       exact ih g
 
+/-! The converse simulation. Resolving the local names cannot introduce a new
+return value or a failing precondition, including in a nested call. -/
+
+private theorem mapped_edge {l : Layout} {g : Scope} {edges : List (Nat × List Nat)}
+    {b : Nat} {dst : Point} {xs : List Binder}
+    (e : (edges.map fun r => (l.point r.1,names g r.2))[b]? = some (dst,xs)) :
+    ∃ pc vars, edges[b]? = some (pc, vars) ∧ dst = l.point pc ∧ xs = names g vars := by
+  rw [List.getElem?_map] at e
+  cases h : edges[b]? with
+  | none => simp [h] at e
+  | some pair =>
+    rcases pair with ⟨pc, vars⟩
+    rw [h] at e
+    cases e
+    exact ⟨pc, vars, rfl, rfl, rfl⟩
+
+theorem forward {l : Layout} {p : Nat → Option PStmt} {h : RunContext} {i : Point}
+    {g : Scope} {s : Store} {v : Env Refine.Value} {vs : List Refine.Value}
+    (run : Returns (resolve l p) h g i s vs) (eq : s = related g v) :
+    Refine.Returns p h i.1 v vs := by
+  induction run generalizing v with
+  | @finish g i s xs vs op got =>
+    subst s
+    unfold resolve at op
+    split at op <;> cases op
+    rw [read_related] at got
+    exact .ret (by assumption) got
+  | @apply g i s sem args edges b ins outs dst xs vs op got pre rel edge len _ ih =>
+    subst s
+    unfold resolve at op
+    split at op <;> cases op
+    rw [read_related] at got
+    obtain ⟨pc, vars, branch, rfl, rfl⟩ := mapped_edge edge
+    refine .invoke (by assumption) got pre rel branch (by simpa [names] using len) ?_
+    exact ih (by rw [consume_related, assign_related])
+  | @call g k i entry next s ps args xs ins outs vs op got _ len _ inner outer =>
+    subst s
+    unfold resolve at op
+    split at op <;> cases op
+    rw [read_related] at got
+    refine .call (by assumption) got (inner (parameters_related ..)) (by simpa [names] using len) ?_
+    exact outer (by rw [consume_related, assign_related])
+
+theorem forward_ill {l : Layout} {p : Nat → Option PStmt} {h : RunContext} {i : Point}
+    {g : Scope} {s : Store} {v : Env Refine.Value}
+    (bad : IllTyped (resolve l p) h g i s) (eq : s = related g v) :
+    Refine.IllTyped p h i.1 v := by
+  induction bad generalizing v with
+  | @here g i s sem args edges ins op got invalid =>
+    subst s
+    unfold resolve at op
+    split at op <;> cases op
+    rw [read_related] at got
+    exact .here (by assumption) got invalid
+  | @apply g i s sem args edges b ins outs dst xs op got pre rel edge len _ ih =>
+    subst s
+    unfold resolve at op
+    split at op <;> cases op
+    rw [read_related] at got
+    obtain ⟨pc, vars, branch, rfl, rfl⟩ := mapped_edge edge
+    refine .invoke (by assumption) got pre rel branch (by simpa [names] using len) ?_
+    exact ih (by rw [consume_related, assign_related])
+  | @callIn g k i entry next s ps args xs ins op got _ ih =>
+    subst s
+    unfold resolve at op
+    split at op <;> cases op
+    rw [read_related] at got
+    exact .callIn (by assumption) got (ih (parameters_related ..))
+  | @callRet g k i entry next s ps args xs ins outs op got run len _ ih =>
+    subst s
+    unfold resolve at op
+    split at op <;> cases op
+    rw [read_related] at got
+    refine .callRet (by assumption) got (forward run (parameters_related ..))
+      (by simpa [names] using len) ?_
+    exact ih (by rw [consume_related, assign_related])
+
 end HairyCairoSpec.Core.Lir

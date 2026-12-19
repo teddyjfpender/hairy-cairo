@@ -51,6 +51,10 @@ pub(super) fn export(
         doc["format"] == "o2-casm/v0" && doc.get("gas").is_none_or(|gas| gas == false),
         "expected unmetered IR"
     );
+    ensure!(
+        doc.get("constant_words").is_none() && builder.casm_program().consts_info.segments.is_empty(),
+        "unmetered constant segments are not supported"
+    );
     let mut entries = doc["functions"]
         .as_array()
         .context("functions")?

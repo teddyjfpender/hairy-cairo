@@ -36,6 +36,13 @@ class Sample:
     status: str = "success"
 
 
+@dataclass(frozen=True, kw_only=True)
+class ModeSample(Sample):
+    """Same arguments in both modes with one exact expected outcome per mode."""
+    unmetered_status: str
+    unmetered_values: tuple[int, ...]
+
+
 @dataclass(frozen=True)
 class Case:
     name: str
@@ -218,8 +225,11 @@ def replay(oracle: Path, program: Path, sample: Sample, flags: list[str], env: d
     arguments = [item for value in sample.args for item in ("--arg", str(value))]
     result = json.loads(invoke(oracle, "run", program, *arguments, *flags, env=env))
     got = result["status"], tuple(int(v) for v in result["values"])
-    if got != (sample.status, sample.values):
-        raise ValueError(f"{program.name} {sample.args} gave {got}, expected {sample.status} {sample.values}")
+    status, values = sample.status, sample.values
+    if isinstance(sample, ModeSample) and "--no-gas" in flags:
+        status, values = sample.unmetered_status, sample.unmetered_values
+    if got != (status, values):
+        raise ValueError(f"{program.name} {sample.args} gave {got}, expected {status} {values}")
     steps = result["resources"]["steps"]
     if type(steps) is not int or steps <= 0:
         raise ValueError(f"invalid VM step count in {program.name}")

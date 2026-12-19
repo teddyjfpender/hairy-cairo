@@ -11,7 +11,7 @@ from pathlib import Path
 HERE = Path(__file__).resolve().parent
 REPO = HERE.parents[2]
 sys.path.insert(0, str(HERE))
-from o2shapes import cabal_bin, sh, outcome, same, RUNNERS, CORELIB  # noqa: E402
+from o2shapes import cabal_bin, sh, outcome, require_runners, same, RUNNERS, CORELIB  # noqa: E402
 WL = REPO / "bench/o1/workloads"
 NS = {"div12289": ["0", "1", "2", "7", "257"], "pedersen_chain": ["0", "1", "2", "7"], "poseidon_chain": ["0", "1", "2", "7"]}
 FLAGS = ["--no-inline", "--no-range", "--no-dead-ret"]
@@ -40,6 +40,7 @@ def main():
     ap = argparse.ArgumentParser(); ap.add_argument("--only"); ap.add_argument("--report")
     ap.add_argument("--work", default=str(REPO / "build/review4-o2mutate"))
     a = ap.parse_args()
+    require_runners()
     o1r, o2r, opt, o2, chk = RUNNERS / "o1-run", RUNNERS / "o2-run", cabal_bin("hc-opt:exe:hc-opt"), cabal_bin("hc-opt:exe:hc-o2"), REPO / "checker/.lake/build/bin/hc-check"
     names = [p.stem for p in sorted(WL.glob("*.cairo"))]
     if a.only: names = [n for n in names if n in a.only.split(",")]

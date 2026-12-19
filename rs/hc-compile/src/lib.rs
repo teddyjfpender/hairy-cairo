@@ -21,6 +21,7 @@ pub mod compiler;
 mod decl_cache;
 pub mod dict;
 mod edges;
+pub mod execution;
 pub mod expression;
 pub mod gas;
 pub mod invocation;

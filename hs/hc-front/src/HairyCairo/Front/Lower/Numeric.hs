@@ -568,15 +568,23 @@ arith how op a b = do
     _ | op `elem` ["add","sub"] -> withOverflow op a b done
       | op == "mul", Just (signed,w) <- integerWidth t, w < 128 -> do
           wide <- wideMul a b
-          let failed = case how of
-                Panicking -> panic (nameOf t <> "_mul Overflow")
-                Checked -> unitValue >>= enum (option t) 1
-                _ | signed -> refuse "signed wrapping multiplication"
-                  | otherwise -> do
-                      modulus <- literalValue (nonzero (uint (2*w))) (2 ^ w)
-                      (_,r) <- divmodValue wide modulus
-                      convert t r (done 1) (panic "mul remainder")
-          convert t wide (done 0) failed
+          case how of
+            Panicking -> convert t wide (done 0) (panic (nameOf t <> "_mul Overflow"))
+            Checked -> convert t wide (done 0) (unitValue >>= enum (option t) 1)
+            _ | signed -> refuse "signed wrapping multiplication"
+              | otherwise -> do
+                  -- Split a 2w-bit product at 2^w. With a singleton divisor,
+                  -- Sierra bounds both outputs by 2^w - 1, so the low limb
+                  -- needs no fallible conversion or synthetic panic edge.
+                  let radix = 2 ^ w
+                      divisor = bounded radix radix
+                      limb = bounded 0 (radix - 1)
+                      splitWord = Op "bounded_int_div_rem" [Type (uint (2*w)),Type divisor]
+                      widen v = one (Op "upcast" [Type limb,Type t]) [v] t
+                  modulus <- literalValue (nonzero divisor) radix
+                  [q,r] <- effect [rc] splitWord [wide,modulus] [limb,limb]
+                  lo <- widen r
+                  if how == Wrapping then pure lo else widen q >>= assertHighZero lo
       | otherwise -> refuse (op <> " for " <> tyName t)
 
 bits :: Text -> LVar -> LVar -> Build LVar

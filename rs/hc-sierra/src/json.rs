@@ -252,19 +252,23 @@ fn from_digits(digits: &[Value]) -> Parsed<BigUint> {
                 .ok_or_else(|| JsonError("digit is not a u32".into()))
         })
         .collect();
-    Ok(BigUint::from_slice(&words?))
+    let words = words?;
+    if words.last() == Some(&0) {
+        return err("redundant high limb");
+    }
+    Ok(BigUint::from_slice(&words))
 }
 
 /// Upstream serialises `BigInt` as `[sign, [u32 digits, little endian]]`.
 fn big_int(v: &Value) -> Parsed<BigInt> {
     let parts = array(v, "BigInt")?;
     let [sign, digits] = parts.as_slice() else { return err("BigInt must be [sign, digits]") };
-    let magnitude = BigInt::from(from_digits(array(digits, "BigInt digits")?)?);
-    match sign.as_i64() {
-        Some(-1) => Ok(-magnitude),
-        Some(0) => Ok(BigInt::from(0)),
-        Some(1) => Ok(magnitude),
-        _ => err("BigInt sign must be -1, 0 or 1"),
+    let digits = array(digits, "BigInt digits")?;
+    let magnitude = BigInt::from(from_digits(digits)?);
+    match (sign.as_i64(), digits.is_empty()) {
+        (Some(-1), false) => Ok(-magnitude),
+        (Some(0), true) | (Some(1), false) => Ok(magnitude),
+        _ => err("noncanonical BigInt sign"),
     }
 }
 

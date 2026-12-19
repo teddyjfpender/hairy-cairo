@@ -1,0 +1,269 @@
+#!/usr/bin/env python3
+"""Measure typed-checker coverage on pinned metered Sierra/CASM pairs, read-only.
+
+The default is the committed 2.19.6 corpus. Add --current after make corpus
+to include the generated and hash-pinned 2.22.0 corpus. A successful checker
+receipt is required for every positive classification. Loss of a previous
+proof fails the regression gate. This never authorizes an artifact.
+"""
+
+from __future__ import annotations
+
+import argparse
+from collections import Counter
+from concurrent.futures import ThreadPoolExecutor
+from hashlib import sha256
+import json
+import os
+from pathlib import Path
+import re
+import subprocess
+import tempfile
+
+ROOT = Path(__file__).resolve().parents[1]
+LEGACY = ROOT / "conformance/corpus"
+CURRENT = ROOT / "build/targets/2.22.0/corpus"
+PROFILE = ROOT / "conformance/profiles/2.22.0"
+CLASSES = ("typed", "conditional", "partial", "unsupported")
+# Pins are independent of both producers and of the generated report. A new
+# corpus, even of the same size, requires review of the obligations it covers.
+MANIFESTS = {
+    "2.19.6": ("d5e2ac95e7307e127dd7a6ab587811d2ccfe4edae5290ac36d4dd3af1f99779c", 26612),
+    "2.22.0": ("549cbdf591a506c14cd8c1600dfa512515fd58fea62594b948eda281512ed025", 26441),
+}
+TYPED_FLOOR = {"ap_revocation": (2, 14), "boolean_ops": (2, 28), "gas_balance": (1, 6),
+               "int_consts": (4, 62), "sn_addresses": (4, 63)}
+
+
+def ensure(test, message):
+    if not test:
+        raise ValueError(message)
+
+
+def digest(path):
+    return sha256(path.read_bytes()).hexdigest()
+
+
+def pinned(version, base):
+    """No silent denominator changes from missing directories or stale materializations."""
+    pins = LEGACY if version == "2.19.6" else PROFILE
+    ensure(digest(pins / "MANIFEST.sha256") == MANIFESTS[version][0],
+           f"{version}: manifest changed, review the semantic typing floor")
+    for name in ("MANIFEST.sha256", "PROVENANCE.json"):
+        ensure((pins / name).read_bytes() == (base / name).read_bytes(),
+               f"{version}: {name} differs from the release pin")
+    provenance = json.loads((base / "PROVENANCE.json").read_bytes())
+    ensure(provenance["oracle"] == "cairo-lang " + version, "wrong corpus profile")
+    entries = {}
+    for line in (pins / "MANIFEST.sha256").read_text().splitlines():
+        checksum, name = line.split("  ", 1)
+        ensure(name not in entries, f"duplicate manifest entry {name}")
+        entries[name] = checksum
+    actual = {f.relative_to(base).as_posix() for f in base.glob("*/*") if f.is_file()}
+    ensure(actual == set(entries), f"{version}: corpus inventory differs from the manifest")
+    for name, checksum in entries.items():
+        ensure(digest(base / name) == checksum, f"changed {version} artifact {name}")
+    cases = sorted(Path(key).parent.name for key in entries if key.endswith("/program.sierra.json"))
+    ensure(cases and all(f"{case}/program.casm.json" in entries for case in cases),
+           f"{version}: no programs or missing CASM")
+    return cases
+
+
+def check_floor(version, cases, rows):
+    """Check individual obligations before computing or publishing aggregates."""
+    ensure(len(set(cases)) == len(cases) == len(rows) == 100
+           and {r["case"] for r in rows} == set(cases) and TYPED_FLOOR.keys() <= set(cases),
+           f"{version}: missing, duplicate or unexpected coverage case")
+    for row in rows:
+        case = row["case"]
+        size = (row["functions"], row["statements"])
+        ensure(all(type(k) is int and k > 0 for k in size), f"{version}/{case}: invalid program size")
+        ensure(row["status"] in ("conditional", "typed"), f"{version}/{case}: lost complete backend proof")
+        if case in TYPED_FLOOR:
+            ensure(row["status"] == "typed" and size == TYPED_FLOOR[case],
+                   f"{version}/{case}: lost all-functions typing proof or changed scope")
+    ensure(sum(r["functions"] for r in rows) == 650
+           and sum(r["statements"] for r in rows) == MANIFESTS[version][1],
+           f"{version}: changed coverage denominator")
+
+
+def run(*command):
+    proc = subprocess.run(command, capture_output=True, text=True, timeout=120)
+    if proc.returncode not in (0, 1) or "panicked at" in proc.stderr:
+        raise ValueError(f"failed {command}: exit {proc.returncode}\n{proc.stderr[:700]}")
+    return proc
+
+
+def receipt_ok(receipt, files):
+    expected = {"format": "hc-check/sierra-casm/v1", "mode": "metered", "scope": "complete"}
+    ensure(receipt.get("kernel") is True and all(receipt.get(k) == v for k, v in expected.items()),
+           f"unexpected backend receipt {receipt}")
+    for key, path in files.items():
+        ensure(receipt[key + "_sha256"] == digest(path), f"wrong receipt binding for {path}")
+
+
+def rejection(proc):
+    marker = ": rejected: "
+    ensure(proc.returncode == 1 and marker in proc.stderr,
+           f"expected diagnostic from hc-check, got {proc.stdout[:200]} {proc.stderr[:200]}")
+    return proc.stderr.split(marker, 1)[1].strip()
+
+
+def gas_controls(checker, files):
+    """A syntactically valid counter query cannot authorize a missing or changed refund."""
+    args = [checker, "sierra-casm-typed", files["sierra"], files["casm"], files["certificate"]]
+    meta, costs = files["meta"], files["costs"]
+    forged = meta.with_name("changed-meta.json")
+    table = json.loads(meta.read_bytes())
+    ensure(table["gas"] == [{"statement": 1, "amount": 300}], "unexpected gas_balance ledger")
+    table["gas"][0]["amount"] += 1
+    forged.write_text(json.dumps(table))
+    for flags, reason in [
+            ([], "OBL-LF-COST: statement 1:"),
+            (["--meta", meta], "OBL-META-SOLVE: metered receipt requires both"),
+            (["--costs", costs], "OBL-META-SOLVE: metered receipt requires both"),
+            (["--no-gas"], "statement 1: certificate branch disagrees"),
+            (["--meta", forged, "--costs", costs], "OBL-META-SOLVE: the gas metadata differs")]:
+        actual = rejection(run(*args, *flags, "--json"))
+        ensure(actual.startswith(reason), f"gas_balance wrong refusal: {actual}")
+
+
+def measure(checker, oracle, version, base, scratch, case):
+    work = scratch / case
+    work.mkdir()
+    files = {"sierra": base / case / "program.sierra.json", "casm": base / case / "program.casm.json",
+             "certificate": work / "cert.json", "meta": work / "meta.json", "costs": work / "costs.json"}
+    si = files["sierra"]
+    p = json.loads(si.read_bytes())
+    row = {"case": case, "functions": len(p["funcs"]), "statements": len(p["statements"])}
+    for kind, output, extra in (("gas-meta", "meta", ()), ("gas-costs", "costs", ()),
+                                ("cert", "certificate", ("--claims", "registry"))):
+        proc = run(oracle, kind, si, *extra, "-o", files[output])
+        ensure(proc.returncode == 0, f"{case}: oracle {kind} failed\n{proc.stderr[:600]}")
+        data = json.loads(files[output].read_bytes())
+        ensure(data["upstream"] == "cairo-lang-" + version, f"{case}: wrong {kind} profile")
+    cert = json.loads(files["certificate"].read_bytes())
+    unproved = [i for i, s in enumerate(cert["statements"]) if s["impl"] == "uncertified"]
+    ensure(cert["scope"] == ("partial" if unproved else "complete"), f"{case}: scope mismatch")
+    args = (si, files["casm"], files["certificate"], "--meta", files["meta"], "--costs", files["costs"])
+    typed = run(checker, "sierra-casm-typed", *args, "--json")
+    if typed.returncode == 0:
+        if case == "gas_balance":
+            gas_controls(checker, files)
+        result = json.loads(typed.stdout)
+        receipt_ok(result["backend"], files)
+        ensure(not unproved and result["format"] == "hc-check/sierra-casm-typed/v1"
+               and result["scope"] == "all-functions-typed" and result["production"] is False
+               and result["upstream"] == "cairo-lang-" + version
+               and result["sierra"] == "total-unique-on-admissible-inputs"
+               and result["casm"] == "conditional-on-Automatic.Run"
+               and result["functions"] == row["functions"] > 0,
+               f"{case}: invalid typed receipt")
+        return dict(row, status="typed")
+
+    reason = rejection(typed)
+    if unproved:
+        ensure(reason.startswith("OBL-COMPLETE:"), f"{case}: partial certificate bypassed scope gate")
+        partial = run(checker, "sierra-casm", *args)
+        if partial.returncode == 0:
+            ensure("sierra-casm v1 (partial)" in partial.stdout
+                   and f", {len(unproved)} uncertified" in partial.stdout, f"{case}: invalid partial report")
+            return dict(row, status="partial", reason=reason, uncertified=unproved)
+        reason = rejection(partial)
+    else:
+        complete = run(checker, "sierra-casm-complete", *args, "--json")
+        if complete.returncode == 0:
+            receipt_ok(json.loads(complete.stdout), files)
+            ensure(reason.startswith("OBL-AUTO-TYPE:"), f"{case}: unexpected typed rejection {reason}")
+            return dict(row, status="conditional", reason=reason)
+        ensure(rejection(complete) == reason, f"{case}: inconsistent backend refusal")
+    # Only an explicit backend refusal is measured as unsupported. Missing files,
+    # crashes, stale binaries, timeouts and malformed evidence fail the measurement.
+    ensure(reason.startswith("OBL-") and not reason.startswith(("OBL-META-", "OBL-AUTO-")),
+           f"{case}: unexpected backend refusal {reason}")
+    return dict(row, status="unsupported", reason=reason)
+
+
+def signatures(base, rows):
+    """Explain signature gaps without weakening or re-running the program with altered types."""
+    paths = [(base / row["case"] / "program.sierra.json").resolve() for row in rows]
+    proc = subprocess.run([os.getenv("LAKE", "lake"), "env", "lean", "-DwarningAsError=true",
+                           "--run", "../tools/check_automatic.lean", "--signatures", *paths],
+                          cwd=ROOT / "checker", text=True, capture_output=True, timeout=120)
+    ensure(proc.returncode == 0, f"signature diagnostics failed: {proc.stdout[:300]} {proc.stderr[:300]}")
+    probes = [json.loads(line) for line in proc.stdout.splitlines()]
+    ensure(len(probes) == len(rows), "incomplete signature diagnostics")
+    gas_cases = []
+    for path, row, probe in zip(paths, rows, probes):
+        ensure(probe["path"] == str(path) and probe["functions"] == row["functions"],
+               f"signature diagnostics disagree on {path}")
+        bad = probe["refusals"]
+        if row["status"] == "typed":
+            ensure(not bad, f"typed receipt and executable domain check disagree for {path}")
+        if row.get("reason", "").endswith("unsupported parameter or return type"):
+            ensure(bad, f"typed refusal has no signature diagnostic for {path}")
+        if bad and all(item["gas_only"] for item in bad):
+            gas_cases.append(row["case"])
+        row["signature_refusals"] = bad
+    all_bad = [r for row in rows for r in row["signature_refusals"]]
+    return {"programs_with_signature_refusals": sum(bool(row["signature_refusals"]) for row in rows),
+            "signatures_refused": len(all_bad),
+            "including_gas_builtin": sum("GasBuiltin" in r["domains"] for r in all_bad),
+            "gas_only_signatures": sum(r["gas_only"] for r in all_bad),
+            "programs_with_only_gas_signature_gaps": gas_cases}
+
+
+def profile(checker, version, base, oracle, jobs):
+    cases = pinned(version, base)
+    with tempfile.TemporaryDirectory(prefix="hc-coverage-") as directory:
+        def probe(case):
+            return measure(checker, oracle, version, base, Path(directory), case)
+        with ThreadPoolExecutor(max_workers=jobs) as workers:
+            rows = list(workers.map(probe, cases))
+
+    check_floor(version, cases, rows)
+    buckets = {status: sum(r["status"] == status for r in rows) for status in CLASSES}
+    reasons = Counter(re.sub(r"^OBL-AUTO-TYPE: (statement [0-9]+: )?", "", r["reason"])
+                      for r in rows if "reason" in r)
+    summary = {"programs": len(rows), **buckets, "functions": sum(r["functions"] for r in rows),
+               "statements": sum(r["statements"] for r in rows),
+               "functions_in_typed_programs": sum(r["functions"] for r in rows if r["status"] == "typed"),
+               "first_refusals": dict(sorted(reasons.items())), "abi": signatures(base, rows)}
+    print(version, json.dumps(summary, sort_keys=True), flush=True)
+    print("  typed programs", [r["case"] for r in rows if r["status"] == "typed"], flush=True)
+    return {"manifest_sha256": digest(base / "MANIFEST.sha256"), "summary": summary, "cases": rows}
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--checker", type=Path, default=ROOT / "checker/.lake/build/bin/hc-check")
+    parser.add_argument("--legacy-oracle", type=Path, default=ROOT / "rs/oracle-219/target/release/hc-oracle-219")
+    parser.add_argument("--current-oracle", type=Path, default=ROOT / "rs/target/release/hc-oracle")
+    parser.add_argument("--current", type=Path, nargs="?", const=CURRENT, metavar="CORPUS",
+                        help="also verify 2.22.0, defaulting to build/targets/2.22.0/corpus")
+    parser.add_argument("--jobs", type=int, default=int(os.getenv("HC_CHECK_JOBS", "4")))
+    parser.add_argument("--report", type=Path, help="write a per-program JSON report")
+    args = parser.parse_args()
+    ensure(1 <= args.jobs <= 64, "expected 1 to 64 concurrent checks")
+    profiles = [("2.19.6", LEGACY, args.legacy_oracle)]
+    if args.current is not None:
+        profiles.append(("2.22.0", args.current, args.current_oracle))
+    report = {"format": "hc-automatic-coverage/v1", "mode": "metered", "production": False, "profiles": {}}
+    if args.report:
+        for base in [PROFILE, *(root for _, root, _ in profiles)]:
+            ensure(not args.report.resolve().is_relative_to(base.resolve()), "report path inside pinned data")
+    checker_id = digest(args.checker)
+    for version, base, oracle in profiles:
+        report["profiles"][version] = profile(args.checker, version, base, oracle, args.jobs)
+    ensure(digest(args.checker) == checker_id, "checker changed during coverage measurement")
+    report["checker_sha256"] = checker_id
+    if args.report:
+        args.report.parent.mkdir(parents=True, exist_ok=True)
+        args.report.write_text(json.dumps(report, indent=2) + "\n")
+
+
+if __name__ == "__main__":
+    try:
+        main()
+    except (ValueError, KeyError, OSError, subprocess.TimeoutExpired) as error:
+        raise SystemExit(f"automatic coverage failed: {error}") from None

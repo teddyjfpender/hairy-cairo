@@ -1,5 +1,5 @@
 """Review 4: hand-written loop shapes through O1 + O2 (each hc-o2 configuration), against
-upstream cairo-lang 2.19.6, with `hc-check casm-o2` on every O2 output.
+the pinned current Cairo release, with `hc-check casm-o2` on every O2 output.
 
     make rs hs lean runners
     python3 -I conformance/forgeries/review4/o2shapes.py [--only name,...] [--report out.json]
@@ -14,7 +14,14 @@ from pathlib import Path
 HERE = Path(__file__).resolve().parent
 REPO = HERE.parents[2]
 RUNNERS = REPO / "build/runners/release"
-CORELIB = os.environ.get("UPSTREAM_CORELIB", str(Path.home() / ".cache/hairy-cairo/cairo-2.19.6/corelib/src"))
+sys.path.insert(0, str(HERE.parent / "review2"))
+from review_pins import CORELIB, require_corelib, require_runner  # noqa: E402
+
+def require_runners():
+    for name in ("o1-run", "o2-run"):
+        require_runner(RUNNERS / name, name)
+    require_corelib()
+
 CONFIGS = {
     "o2": [],
     "o2_checked": ["--no-inline", "--no-range", "--no-dead-ret"],
@@ -31,13 +38,22 @@ def sh(cmd, timeout=20):
         return subprocess.run([str(c) for c in cmd], capture_output=True, text=True, timeout=timeout)
     except subprocess.TimeoutExpired:
         return subprocess.CompletedProcess(cmd, 124, "", "timeout after 20 s")
+# The raw 2^128 argument of a02_range_u32_badarg leads both VMs to
+# range-check 2^129. Other process failures are never comparable results.
+RANGE_ERROR = ("Error: run failed\n\nCaused by:\n"
+               f"    Range-check validation failed, number {1 << 129} is out of valid range [0, {1 << 128}]")
 def outcome(p):
+    if p.returncode == 1 and not p.stdout and p.stderr.strip() == RANGE_ERROR:
+        return {"status": "range-check-failure", "values": [str(1 << 129)]}
     if p.returncode:
-        return {"status": "error", "stderr": p.stderr.strip()[-200:]}
+        return {"status": "error", "exit": p.returncode, "stderr": p.stderr.strip()[-200:]}
     d = json.loads(p.stdout)
+    if d["status"] not in ("success", "panic") or not isinstance(d.get("values"), list):
+        raise SystemExit(f"Unexpected VM result: {p.stdout[:240]}")
     return {"status": d["status"], "values": d.get("values"), "steps": d.get("steps")}
 def same(a, b):
-    return a["status"] == b["status"] and a.get("values") == b.get("values")
+    return (a["status"] in ("success", "panic", "range-check-failure") and a["status"] == b["status"]
+            and isinstance(a.get("values"), list) and a["values"] == b.get("values"))
 def run_one(src: Path, work: Path, tools) -> dict:
     ns = [x.strip() for x in src.read_text().splitlines()[0].split(":", 1)[1].split(",")]
     d = work / src.stem; d.mkdir(parents=True, exist_ok=True)
@@ -77,6 +93,7 @@ def run_one(src: Path, work: Path, tools) -> dict:
 def main():
     ap = argparse.ArgumentParser(); ap.add_argument("--only"); ap.add_argument("--report"); ap.add_argument("--work", default=str(REPO / "build/review4-o2shapes"))
     a = ap.parse_args()
+    require_runners()
     tools = {"o1": RUNNERS / "o1-run", "o2r": RUNNERS / "o2-run", "opt": cabal_bin("hc-opt:exe:hc-opt"),
              "o2": cabal_bin("hc-opt:exe:hc-o2"), "chk": REPO / "checker/.lake/build/bin/hc-check"}
     srcs = sorted((HERE / "o2shapes").glob("*.cairo"))

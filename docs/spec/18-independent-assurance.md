@@ -1,0 +1,317 @@
+# 18 Independent assurance for Cairo
+
+**Status on 19 December 2026**. Experimental, for Cairo 2.19.6 and 2.22.0.
+A small closed language has a checked path from original source bytes through
+an actual VM return. The general production gate remains closed.
+[Chapter 17](17-source-assurance.md) specifies the full release obligations.
+[ADR 0050](../adr/0050-independent-assurance.md) explains the change in authority.
+
+## Run the check
+
+After `make setup` and `make hs rs lean`, run from the repository root.
+Each compilation needs a new destination. Keep the original source outside
+the submitted bundle and choose the version independently.
+
+```sh
+export HC_HS="$(cd hs && cabal list-bin --offline hc-hs)"
+export HC_CHECK="$PWD/checker/.lake/build/bin/hc-check"
+hc=rs/target/release/hc
+src=conformance/probes/equality/runtime.cairo
+mkdir -p build
+out=$(mktemp -d "$PWD/build/compare.XXXXXXXX")
+"$HC_CHECK" source-eval 2.22.0 "$src"
+for side in native upstream; do
+  "$hc" compile-closed "$src" --target-cairo 2.22.0 --pipeline "$side" -o "$out/$side"
+  "$hc" verify-closed "$out/$side" --against "$src" --target-cairo 2.22.0 --pipeline "$side"
+done
+```
+
+The native pipeline runs the Haskell frontend, saves placed LIR, compares
+the Rust and Haskell backend outputs, and checks the exact Sierra used in
+the LIR replay. Upstream mode runs the matching release oracle to produce
+Sierra, CASM and the registry certificate. No upstream LIR is assumed.
+A native build works without the oracle. If `HC_ORACLE` is set for an
+upstream build, it must point at the requested release.
+
+Both modes compute a memory witness with the [Rust interpreter](../../rs/hc-compile/src/execution.rs).
+Lean independently decodes the bytecode, proves the return on that image
+and compares the complete result against its source interpretation. The
+[driver](../../rs/hc-cli/src/closed.rs) publishes a new directory only after
+a successful check. A refusal leaves no new bundle. Replay needs `hc`,
+`hc-check`, the selected profile, the independent source and these exact files.
+
+| File | Where used |
+| --- | --- |
+| `program.sierra.json`, `program.casm.json`, `program.cert.json` | Both modes, typed and complete backend verification |
+| `program.lir.json`, `program.lir-cert.json` | Required in native mode, both LIR and Sierra digests checked |
+| `execution.json` | Both modes, relocated memory and step count up to the final RET |
+| `source-receipt.json` | Both modes, recomputed byte for byte when consuming a bundle |
+
+Replay uses the verifier's selected checker. It executes neither submitted
+code nor a submitted compiler. The source hash covers every original byte.
+SHA-256 digests bind each input to the receipt. A receipt is unsigned.
+Authenticating the source, version, toolchain, environment and publication
+channel is the consumer's responsibility. The `upstream` label identifies
+a profile. Neither that label nor a successful replay proves who ran a
+compiler. The fields `compatibility` and `producer_provenance` explicitly
+record those limits.
+
+## Evidence levels
+
+| Entry point | What the consumer obtains | What still needs evidence |
+| --- | --- | --- |
+| `sierra-casm` with partial sites | Local checks with dependencies on unchecked sites | All missing sites and the complete kernel check |
+| `sierra-casm-complete` | Conditional refinement for the selected Sierra relations | The machine premises and the possible `IllTyped` outcome |
+| `sierra-casm-typed` | A total, unique, typed Sierra return for all admissible inputs to every function, and matching stacks for admissible returning machine runs | An actual machine execution, input admissibility at use, and any earlier stages |
+| `sierra-casm-run` | The typed result and a constructive execution on a closed image through RET | Source interpretation and the premises for runs on other images |
+| `source-check` | Source legality and both directions of preservation for the closed fragment, including a checked execution. Optional LIR is checked against the same Sierra. | Broader Cairo, costs, external effects, compatibility and deployment |
+| `source-eval`, `source-compare` | Independent expected values and an optional policy decision on two observations | No claim about the origin, execution or verification of either artifact |
+
+The new gates never promote partial or conditional evidence to a stronger
+level. They emit `production: false`. A diagnostic for an unsupported
+fragment is a coverage result. A recognized illegal constant has a separate
+diagnostic. The [automatic typing guide](automatic-typing.md) names the
+admitted types, rules, traversal limits, VM assumptions and receipt formats.
+
+For a standalone typed build, use distinct paths for each output. Keep the
+original Sierra. For a metered build replace `--no-gas` with `--costs COSTS
+--gas-meta META` and supply `--costs COSTS --meta META` at replay.
+
+```sh
+s="$out/native/program.sierra.json"
+"$hc" compile "$s" --target-cairo 2.22.0 --no-gas --require-complete --require-typed \
+  --cert-v1 "$out/cert.json" --receipt "$out/typed.json" -o "$out/casm.json"
+"$HC_CHECK" sierra-casm-typed "$s" "$out/casm.json" "$out/cert.json" --no-gas --json
+```
+
+## Source language and proof
+
+The [reader](../../spec/HairyCairoSpec/Source/Reader.lean) consumes the whole
+UTF-8 file. The grammar has a parameter-free `main` returning one Boolean
+or a tuple of at least two Booleans. Operands are decimal unsigned integers
+of width 8, 16, 32, 64 or 128. A file may define one homogeneous record
+with `#[derive(Copy, Drop)]` and one `PartialEq` implementation. The method
+compares one named field of each operand with `==` or `!=`. The projections
+may differ. Field labels determine the values even when the record literals
+use a different order. The reader checks each width, the complete field
+set, distinct declarations and the names introduced by the derive.
+Examples appear in the [probe directory](../../conformance/probes/equality).
+
+Mandatory Boolean constants are checked even when unused. Direct `eq` needs
+its own `const fn` permission. An explicit `const fn eq` does not confer
+that permission on default `ne`. A forwarded comparison on snapshots is
+admitted in a constant only by the legacy profile. At runtime the method
+always controls the answer. The reader rejects unsupported syntax and
+unresolved declarations with `OBL-SRC-FRAGMENT`. It rejects recognized
+ineligible constants with `OBL-SRC-STATIC: E2127`. This grammar does not
+cover arbitrary attributes, modules, macros, generic resolution, ownership,
+panic, loops, inputs, gas, storage, calls or nondeterministic host operations.
+
+1. [Closed.lean](../../spec/HairyCairoSpec/Source/Closed.lean) defines the
+   normative result by equality of mathematical naturals and the two
+   possible complements. A separate intrinsically typed Core interpreter
+   evaluates equality by two inequalities. `Comparison.core_correct` proves
+   agreement. `Expr.simulation` and `Expr.fold_context` quantify over
+   arbitrary continuations and stacks in the small reference machine.
+2. [Translation.lean](../../checker/HairyCairoChecker/Source/Translation.lean)
+   checks the requested version, one zero-argument entry at offset zero,
+   an effect-free libfunc allowlist, no hints, and the nominal Boolean or
+   tuple ABI using actual type identifiers. It rejects a different answer
+   with `OBL-SRC-VALUE` even if every downstream proof succeeds.
+3. `Verified.sierra` proves the [preservation contract](../../spec/HairyCairoSpec/Source/Contract.lean)
+   for all contexts. `Verified.lir` uses the forward and backward simulations
+   for actual placed blocks to prove the same contract. This is validation
+   of the emitted program by its meaning. It does not reconstruct every
+   internal Haskell pass or identify the reference stack with the placed LIR.
+4. `Completed.preserves` relates the original source to `machineSem`.
+   Reflection quantifies over all memories, load addresses and returning
+   runs satisfying `Automatic.Run`. Honest execution on the checked image
+   has no stuck prefix, reaches the required frame, reads the exact ABI
+   cells and executes the final RET. There is only one admissible input and
+   one source observation in this fragment.
+5. `Preserves.parallel` shows that two translations of the same source
+   preserve each other, including when the specification allows multiple
+   observations. `Completed.compatible` applies it to two verified programs
+   indexed by identical source bytes and profile. Their code, witnesses
+   and step counts may differ. Determinism gives equality of results here.
+
+The Lean kernel checks these mathematical statements. The specification,
+its correspondence with the intended Cairo language, the JSON and source
+decoders, the executable runtime, SHA-256 implementation and the chosen VM
+model remain [review obligations](02-trust-base.md). Canonical integer
+limbs, constructor tags, code boundaries and saved return pointers are
+checked. Instruction text is descriptive. The decoded words and checked
+hints determine execution. This proof does not certify an external prover.
+
+## Compatibility and the shared error
+
+For the [constant fixture](../../conformance/probes/equality/constant.cairo),
+two books have the same ID and different editions. The selected method
+compares IDs. Structural equality of the records changes the first answer.
+
+| Profile | Mathematical judgment | Observed reference | Decision |
+| --- | --- | --- | --- |
+| 2.19.6 | Legal, `true, true` | `false, true` | Reject that translation. A corrected native result can receive a separate, explicit divergence decision. |
+| 2.22.0 | Ineligible initializer, `E2127` | `E2127` | Reject both candidate values before evaluation or publication. |
+| Both profiles, runtime control | Legal, `true, false` | `true, false` | Require separate proof for each artifact. |
+
+This is the [reported constant evaluation issue](https://github.com/starkware-libs/cairo/issues/10394).
+It occurs before backend verification. The test does not identify any
+separate, unspecified Sierra incident.
+
+[check_closed.py](../../tools/check_closed.py) preserves the incorrect
+upstream Sierra as input to both native backends. The real upstream lowering
+and native pair emit identical bytecode. Both pass automatic typing and VM
+replay. Both fail the source check for the wrong result. The test repeats
+the experiment with different fields, widths, order, projections and
+inequality. The defect is reproduced by sharing the faulty intermediate
+program. The current native frontend itself returns the corrected result.
+The generated controls use all five unsigned widths and two method bodies.
+They compare fields from different positions so that two identical records
+can compare unequal. Each program tests ten results including explicit
+method calls, direct comparisons, and comparisons of snapshots. Replacing
+one projection in the source must invalidate both original translations
+at `OBL-SRC-VALUE`, even though the ABI is unchanged.
+
+The [obligation inventory](../../conformance/probes/equality/obligations.json)
+records version, property, phase, expected rejection and theorem.
+
+For diagnosis, compare complete result vectors from unmetered runs. This
+command checks supplied observations only. The optional runner label and
+resource summary do not determine the result. Use `source-check` or
+`verify-closed` on the original inputs for artifact validation.
+
+```sh
+legacy=conformance/probes/equality/constant.cairo
+printf '%s\n' '{"status":"success","values":["1","1"]}' > "$out/native.json"
+printf '%s\n' '{"status":"success","values":["0","1"]}' > "$out/legacy.json"
+"$HC_CHECK" source-compare 2.19.6 corrected "$legacy" \
+  "$out/native.json" "$out/legacy.json" --allow=snapshot-constant-2.19.6
+```
+
+| Requested policy | Acceptance condition in [Policy.lean](../../spec/HairyCairoSpec/Source/Policy.lean) |
+| --- | --- |
+| `strict-compatible` | Both full observations independently equal the mathematical result of the legal program. |
+| `corrected` | Explicit flag, 2.19.6 only. The candidate must be correct. The reference must be correct or equal the complete historical vector computed by applying structural equality only to forwarded constant uses. |
+| `optimised-repriced` | Always refused by this unmetered comparison. A changed resource policy requires separate evidence. |
+
+`Policy.reject_shared` proves that an identical wrong answer fails every
+policy. `Policy.correction_bound` limits the exception to the historical
+observation. No policy changes the candidate's semantics or the artifact
+checker. Review each intentional divergence against affected contracts.
+
+## Reproduce coverage
+
+```sh
+make test-assurance audit-axioms
+make assurance-coverage
+make test-ocaml HC_OCAML_VM="$HOME/code/starknet/cairo-vm-ocaml/_build/default/bin/main.exe"
+make test-cairo-vm-lean HC_CAIRO_VM_LEAN="$HOME/code/starknet/cairo-vm-lean" \
+  HC_OCAML_VM="$HOME/code/starknet/cairo-vm-ocaml/_build/default/bin/main.exe"
+make check
+```
+
+`make check` includes the default assurance and coverage targets. Ordinary
+checks replay recorded state-machine traces without Node. Fresh Quint
+generation and [external VM replay](cairo-vm-lean.md) are additional checks.
+Closed images run directly. A seven-word caller supplies arguments in the
+open control-flow fixture. Run either VM alone or supply both to compare
+the entire relocated memory and every pre-instruction register triple.
+Lean checks the supplied images again, including final RET.
+
+| Gate | Measured evidence | Remaining boundary |
+| --- | --- | --- |
+| [Mathematical operations](mathematical-operations.md) | 44 of 288 generic 2.22.0 IDs have exact unsigned bridges and constructive standalone VM runs. All 65,536 byte pairs and 2,114 boundary replays are exercised. | 244 lack this bridge. Composing the frames in whole programs and independent mathematical review remain open. |
+| [Control flow](control-flow.md) | Two compiler outputs, 32 typed paths, 496 Sierra steps per compiler, 264 upstream instruction PCs and 798 negative checks. External replay verifies 656 register rows and adds 736 negative checks. | One unmetered acyclic program with one suspended Sierra caller. The test caller is outside its Sierra certificate. |
+| [Typed coverage](automatic-typing.md) | Per pinned profile, 100 of 100 metered backend proofs, 5 of 100 typed programs and 13 of 650 functions within accepted programs. | The other 95 are conditional. The gate protects `ap_revocation`, `boolean_ops`, `gas_balance`, `int_consts` and `sn_addresses` by name. See `build/conform/metered-coverage.json`. |
+| [Dictionaries](dictionary-model.md) | 12 histories, 72 accesses, 24 finalizations, 396 negative controls. The live run compares 234 returned cells from native and upstream 2.22.0. | Explicit addresses in the model and one shared VM. A complete proof of the squash routine and its range-check trace remains open. |
+| [Stateful host and Ekubo](host-assurance.md) | 30 synthetic nested transactions. One real Core class, 180 recorded and 318 generated calls, 3,452 effects, 22 successful swaps and 44 expected panics for seed 130. | Two code images share a runner. Nested callbacks are modeled. Arbitrary Starknet environments and complete business invariants remain open. |
+| [Gas](gas-model.md) | Lean proves a reserve bound on every finite graph prefix under the supplied tariff. Quint replay covers 13 complete paths, 239 transitions, withdrawal thresholds, refunds and unspent gas. | The tariff, selected control-flow path, external charges and their relationship to physical work need independent justification. |
+| [Publication](publication.md) | Three modeled histories and 36 CLI operations, including 27 expected refusals. | Sequential tests only. No concurrent writer, crash or durable-storage theorem. |
+| [Class binding](class-binding.md) | 17 serialized class pairs and 116 ABI entries per profile with fresh backend replay. | Local comparison by Python with a reviewer-selected original and pinned tools. No on-chain identity or deployment proof. |
+
+The [gas path theorem](../../spec/HairyCairoSpec/Gas/Path.lean) bounds net
+cost plus the final wallet by the entry wallet. The solver checks the
+actual transfer variables. Call reservations and coupon releases are
+accounted for at the caller. For the separate Core stack tariff, freezing
+the charge preserves the fold under every budget. `Expr.reprice_differs`
+constructs a distinguishing budget whenever the new price is lower.
+Structural replay of general repriced Sierra still has the limits in
+[ADR 0045](../adr/0045-repriced-sierra.md).
+
+The [matched-budget replay](gas-model.md#observed-compatibility) identifies
+one current disagreement on the 2.22.0 corpus. With 60,070 gas, the reference
+`serde_roundtrip` succeeds while the native translation panics. This rules
+out strict metered compatibility, even though both ordinary results agree.
+
+The mandatory mutation tests edit copies of actual Lean definitions and
+remove or change evidence. Require the expected failed theorem or named
+rejection stage. A syntax error, a missing executable or any unrelated
+rejection fails the test. The [source](../../tools/check_source_mutations.py),
+[arithmetic](../../tools/check_math_mutations.py) and [host](../../tools/host_mutations.py)
+controls complement the existing registry and certificate suites.
+
+## Qualify optimization submissions
+
+Use [qualify_closed.py](../../tools/qualify_closed.py) in a reviewer-owned
+checkout with an independently selected OCaml executable, pinned oracle,
+trusted PATH and build tools. Supply a read-only export containing exactly
+three directories named `builtin`, `declared` and `runtime`. Each contains
+only the seven native bundle files. The verifier snapshots the allowlist
+and records digests. Put submissions outside the verifier's source tree.
+The script does not sandbox its host, authorize a producer to modify the
+checkout or run producer-supplied executables.
+
+The following is an unchanged-baseline control. Expect exit code 3.
+
+```sh
+proposal=$(mktemp -d)
+for name in builtin declared runtime; do
+  "$hc" compile-closed "conformance/probes/equality/$name.cairo" \
+    --target-cairo 2.22.0 -o "$proposal/$name"
+done
+python3 -I tools/qualify_closed.py "$proposal" \
+  --ocaml "$HOME/code/starknet/cairo-vm-ocaml/_build/default/bin/main.exe" \
+  > "$out/qualification.json"
+```
+
+1. Run structure checks, the axiom audit, the assurance suite and both
+   coverage profiles on the trusted checkout. Record the Lean inventory
+   snapshot, control files and tool identities. Check for changes before
+   scoring and again before returning a verdict. Rebuild references from the
+   reviewer's workloads. Verify each submission against the same source.
+2. Reject any failed proof, unsupported operation, missing input, divergent
+   observation or changed verifier input. Record the stage and available
+   evidence. Keep the original submission and report together for review.
+3. Require independent OCaml image equality and strict unmetered comparison
+   for each case. Report execution steps including RET and relocated memory
+   cells excluding address zero. No assumed weights convert them into
+   prover costs, compile times or protocol gas.
+4. Exit 0 means `eligible-for-review` only when every metric on every case
+   is no worse than **both** native and upstream and at least one metric
+   improves over native. Exit 3 means `no-improvement`. Exit 1 means
+   `rejected` with no scores. A missing or malformed report is a failed gate.
+
+This gate qualifies these translations only. An optimization rule still
+needs a general proof or translation validation for every application.
+The broader tests apply to the trusted baseline. Reviewed new workloads,
+isolated execution of candidate compilers and calibrated proving and
+compilation measurements are separate work.
+
+## Work remaining before a production decision
+
+| Priority | Required extension and acceptance test |
+| --- | --- |
+| P0 | Review the language and mathematical definitions independently of their authors and of both compiler implementations. Record parameter provenance, applicable versions, laws, boundary examples and mutations per rule. Require a checked bridge for every admitted operation. |
+| P0 | Extend semantic typing to aggregates, linear resources, all builtins, deferred verifiers, dictionaries, recursion and loops. Prove progress or an explicit semantic outcome for every admitted execution. Keep unsupported programs out of the stronger gate. |
+| P0 | Generalize execution construction to open inputs, calls, allocation, ranges, hints and external services. Quantify soundness over every permitted witness. Require a constructive valid execution for every required source behavior under the same assumptions. |
+| P1 | Bind complete module closures, macro expansion, inference, trait selection, ownership, specialization, lowering and each selected rewrite. Check all reachable entries and exact intermediary identities. Include panic, exhaustion, rollback and ordered effects in the observation. |
+| P1 | Connect the VM and real syscall protocol to the host transition relation. Extend generated tests to all supported engines and classes, dictionaries, allocation, arbitrary caller histories and independently specified economic invariants. Minimize and retain each mismatch. |
+| P2 | Prove byte decoding, ABI and entry dispatch, class identity and deployment binding against the actual consumer. Relate the tariff to executed resources, failure thresholds and refunds. Require a separate proof for a changed pricing policy. |
+| P2 | Isolate the optimization producer from the verifier, gate all proposed rewrites and artifacts, calibrate performance objectives and commission independent release review. No score can override a rejected obligation. |
+
+For changes to a rule, rerun both profiles, check the [trusted inventory](../../tools/trusted-sources.txt)
+and axiom audit, regenerate the affected traces with new seeds, inspect
+every altered assumption and keep the old counterexamples. A changed
+meaning or observation scope needs a new version and an explicit migration.
+The absence of a counterexample is never a universal proof.

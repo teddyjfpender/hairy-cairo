@@ -17,8 +17,10 @@ For a certified stage, `hc-check` checks evidence against a Lean specification
 (`spec/`, package `HairyCairoSpec`) of its endpoints. A verdict applies only to
 the artifacts, semantics and hypotheses of that stage. A correct lowering can
 preserve a mistake made earlier. [Chapter 17](docs/spec/17-source-assurance.md)
-defines the stronger source claim and the missing proofs. No current command
-certifies the full path from Cairo files to execution.
+defines the stronger source claim and the missing proofs.
+[Chapter 18](docs/spec/18-independent-assurance.md) documents the executable
+proof chain for a closed comparison fragment. Production verification of
+general Cairo remains open.
 
 Two implementations exist and are kept honest by each other, not by hand-syncing:
 

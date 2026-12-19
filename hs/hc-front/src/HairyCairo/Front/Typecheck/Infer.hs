@@ -6,7 +6,7 @@ module HairyCairo.Front.Typecheck.Infer
   , initial, runTC, freshType, newVar, walk, unify, close, defaultNumbers
   , collectionType, deferredReason, resolveDeferred, stringLiteral, stringHole
   , number, numericHole, require, obligations, withSpan, parseType, genericArgs, argExpr
-  , checkConstants, nonConstant, requireConstEquality
+  , checkConstantArguments, nonConstant, requireConstEquality
   , constInteger, literal, lookupName, paramsOf, bindGenerics
   , resolveTypes, typeParamNames, ctor, intrinsicArity, unifyList, typeApplication, syntax
   , argumentNames, parentImpl, projectedBindings, bindFunctionArgs, bindImplPath
@@ -255,8 +255,10 @@ defaultNumbers = do
 require :: Span -> Text -> [Ty] -> TC ()
 require sp n ts = modify' (\s -> s {pending = Obligation sp n ts : pending s})
 
-checkConstants :: Env -> Bool
-checkConstants env = inConstant env && indexTarget (index env) == Cairo222
+-- Direct user functions require a const declaration in both profiles. The
+-- newer profile additionally checks the arguments of core forwarders.
+checkConstantArguments :: Env -> Bool
+checkConstantArguments env = inConstant env && indexTarget (index env) == Cairo222
 
 nonConstant :: Span -> TC a
 nonConstant sp = semError sp "E2127: This expression is not supported as constant."

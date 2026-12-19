@@ -1,0 +1,193 @@
+# Independent unsigned arithmetic
+
+The rules `hc-math/uint/v1` cover **44 of the 288 generic Sierra IDs** in
+the pinned [Cairo 2.22.0 catalog](../../libfuncs/index.json). All 44 have
+an exact Sierra result, conditional CASM soundness and **a constructive
+execution proof for the standalone CASM fragment**. The
+[coverage report](mathematical-operations-coverage.json) lists each ID
+once across four disjoint groups.
+
+| Evidence in this version | IDs |
+| --- | ---: |
+| Exact result, conditional CASM soundness and a standalone VM witness | 44 |
+| Exact result and conditional CASM soundness, VM existence open | 0 |
+| Local families without this mathematical bridge | 241 |
+| Whole-program calls outside this operation model | 3 |
+
+An ID counts once even when several widths use one implementation. The
+244 IDs outside these rules can have other proofs, including existing
+CASM refinement theorems. The catalog determines the denominator only.
+The version and counts above apply to the pinned 2.22.0 catalog. A corpus
+case from a different release does not establish coverage of that release.
+
+## Arithmetic laws
+
+[Unsigned.lean](../../spec/HairyCairoSpec/Math/Unsigned.lean) has no imports.
+It uses Lean natural numbers, booleans and options. For a width `w`, put
+`m = 2^w`. Inputs satisfy `a < m` and `b < m`. The mathematical definitions
+work for arbitrary widths, including the singleton domain at width zero.
+Widths used in a Sierra declaration are checked separately.
+
+* Addition returns `(a + b) % m` and a carry exactly when `m ≤ a + b`.
+  The independent relation `Sum` requires `r < m` and
+  `a + b = r + carry × m`.
+* Subtraction returns `(a + m - b) % m` and a borrow exactly when `a < b`.
+  The relation `Difference` requires `r < m` and `a + borrow × m = b + r`.
+* `equalNat` checks both natural order inequalities. The proof
+  `equalNat_iff` relates this test to equality, and `equalNat_eq_beq`
+  connects it to ordinary boolean equality.
+* `divmod_iff` characterizes an answer by `a = q × b + r` and `r < b`.
+  A zero divisor has no answer. The same reconstruction law fixes the
+  order and values of the two limbs in a large field conversion.
+* `mul_bound` proves the full product fits twice the width.
+  `product_split` proves that `mulMod` returns the low limb and reports
+  overflow exactly when the high limb is nonzero. `split_product_exact`
+  relates a wide product that fits the field to both ordinary and
+  constant-divisor Sierra splits by the word modulus. This composition
+  counts no additional generic IDs.
+* For a square root,
+  `sqrt_iff` characterizes the floor by `r² ≤ x < (r + 1)²`.
+  `narrow_iff` allows a successful cast exactly when the input fits
+  and is preserved in full.
+
+Theorems `add_spec`, `sub_spec`, `carry` and `borrow` check the executable
+definitions. `Sum.unique`, `Difference.unique`, `add_total` and `sub_total`
+prove uniqueness and existence. For example, 255 plus 1 at width 8 must
+give value 0 and carry 1. Changing the carry to 0 breaks reconstruction
+even if every compiler returns that same wrong answer.
+
+## Declaration and branch contracts
+
+[The refinement bridges](../../spec/HairyCairoSpec/Refine/MathUnsigned.lean)
+connect ordinary arithmetic to the existing Sierra relations. An `Exact`
+proof supplies the input precondition, a declared branch, an actual result
+and determinism. Its `iff` theorem characterizes every allowed result by
+the complete branch and output tuple. The bridge establishes bounds before
+recovering natural results from field cells.
+
+The following table uses `N` in `8, 16, 32, 64, 128` and `S` in
+`8, 16, 32, 64`. Each returned value occupies a separate cell. An indicated
+range-check advance returns the new pointer first, using Sierra field
+addition. The checker accepts only the declared operand shapes and widths.
+
+| Generic ID | Branch and data outputs | Range-check advance | Standalone run |
+| --- | --- | --- | --- |
+| `uN_overflowing_add` | 0 ordinary, 1 carry, both return the residue | 1 | Proved |
+| `uN_overflowing_sub` | 0 ordinary, 1 borrow, both return the residue | 1 | Proved |
+| `uN_eq` | 1 equal, 0 unequal, no data outputs | None | Proved |
+| `uN_is_zero` | 0 zero with no data, 1 nonzero with the original value | None | Proved |
+| `uS_wide_mul` | 0 with the full product | None | Proved |
+| `uN_safe_divmod` | 0 with quotient then remainder, divisor positive | 3, or 4 for u128 | Proved |
+| `uN_sqrt` | 0 with the floor root | 4 | Proved |
+| `uN_to_felt252` | 0 with the preserved value | None | Proved |
+| `uS_try_from_felt252` | 0 with the preserved value, 1 without data | 2 or 3 respectively | Proved |
+| `u128s_from_felt252` | 0 with the single limb, 1 with the nonzero high limb then low limb | 1 or 3 respectively | Proved |
+
+## What the checker establishes
+
+[The checker](../../checker/HairyCairoChecker/Math/Unsigned.lean) takes
+a rule version, a Sierra program, a declaration, an implementation context,
+a list of inputs and a proposed answer. It operates on canonical field
+cells. Callers decoding raw integers must check the external encoding
+before any field reduction. The inputs to this API are already decoded.
+
+1. `resolve` requires an exact name, empty generic arguments and agreement
+   with the implementation selected by the real registry. `resolve_of_mem`
+   verifies resolution for every listed row and arbitrary program and
+   layout context. `inventory_unique` excludes duplicate names.
+2. `Domain` checks each input width, including equality, zero and square
+   root where implementations are shared. `check_total` supplies an answer
+   for every admissible tuple. `check_iff` gives the exact condition for
+   acceptance, including the version, resolution, domain and Sierra result.
+   Unknown operations, invalid shapes and zero divisors fail closed.
+3. `agreement` shows that two independently accepted proposals coincide.
+   `agrees` relates predictions to successful ordinary Sierra interpreter
+   steps. A missing answer cannot pass the check.
+4. `builds` exhibits a registry build on distinct frame cells for each
+   listed ID. `check_casm` quantifies over every matching build and every
+   exiting VM run satisfying `Compiled.Setting`. It fixes the mathematical
+   branch and outputs, including the range-check pointer. The conclusion
+   retains the verified exit, register change, step count and output
+   references. Arbitrary witness cells are permitted under the VM and
+   setting hypotheses. These include code loading, register bounds,
+   readable inputs, range-check validity, exit placement and total memory.
+5. `check_realized` constructs a matching local execution for every
+   accepted tuple satisfying `Placed`. `complete_at_frame` supplies both a
+   checked answer and a run from the operand domain and placement alone.
+   `frame_inhabited` proves each row has an admissible example, so an
+   empty domain cannot satisfy the coverage check. The memory, exit
+   registers and step count satisfy `Setting` and the exact `Outcome`
+   for every runtime limit in these primitive semantics.
+
+## The two standalone layouts
+
+Both layouts start at PC 0 with external branch target 1000. The 19
+operations without range checks start at AP 12 and FP 10. Equality writes
+a subtraction witness and decodes two or three instructions. A zero test
+takes one instruction. Widening products and embeddings are deferred
+output references with zero local instructions. `equality_natural` also
+starts from bounded naturals and proves acceptance and execution after
+field encoding.
+
+For the other 25 operations, `Placed` fixes the initial range-check pointer
+to 128. The [frame construction](../../spec/HairyCairoSpec/Refine/LocalWitness.lean)
+places code below 64, the pointer and inputs at FP 64, temporaries from
+AP 67 and range-check cells from 128. The data operands vary over their
+entire declared domains. Lean proves the actual instruction steps,
+bounds on the populated range-check cells, and exit from the code.
+
+* Addition constructs a carry or ordinary path. Below 128 bits the
+  ordinary path checks the sum biased by `2^128 - m`. A subtraction
+  checks the ordinary difference or adds `2^128` to the field difference
+  on borrow. The declared outputs still wrap at `m`.
+* Division supplies the remainder, gap `b - r - 1` and quotient.
+  The 128-bit path selects a small factor and checks a fourth biased cell.
+* The nine square-root instructions use four checks, including the gaps
+  `x - r²` and `2r - (x - r²)` that certify the two bounds on the root.
+* Narrowing proves both branches against the actual width-dependent
+  immediate words. The 128-bit conversion also handles the largest
+  possible high limb of a canonical field element.
+
+These standalone witnesses leave whole-program placement,
+memory compatibility between invocations, resource assumptions and
+execution of a particular serialized artifact open. Local operation
+acceptance alone cannot justify a production or source-level verdict.
+
+## Running and reviewing controls
+
+Run the following commands from the repository root.
+
+```sh
+(cd checker && lake build --wfail HairyCairoChecker.Math.Unsigned)
+(cd checker && lake env lean -DwarningAsError=true --run ../tools/check_math.lean)
+python3 -I tools/check_math_coverage.py
+python3 -I tools/check_math_mutations.py
+```
+
+[The Lean controls](../../tools/check_math.lean) compare the proof-carrying
+inventory with an independently pinned list of literal IDs. They exercise
+all 65,536 ordered u8 pairs for addition, subtraction, equality, product
+splitting and division, compare 2,114 boundary
+cases against executable Sierra steps and resolve four real declarations
+from the `u32_math` fixture. Negative cases include malformed inputs,
+changed pointer advances, changed branch or data cells, and identical
+wrong carry proposals from two hypothetical producers.
+
+[The coverage gate](../../tools/check_math_coverage.py) reads the actual
+Lean inventory, constructive evidence, registry families and call classifier.
+It rejects an unclassified ID, coordinated rename, unsupported witness,
+overstated coverage or duplicate. Use `--print` to inspect a proposed
+updated report. Changes to the catalog, literal sets and proof coverage
+require review together.
+
+[The mutation controls](../../tools/check_math_mutations.py) use Lean's
+dependency parser to require only the default prelude in the math layer.
+An injected Sierra import must fail that comparison. The controls compile
+the unmodified files and submit 32 changes to Lean over standard
+input and require a failed proof at each named obligation. These include
+a relaxed carry threshold, division by zero, a nonunique residue, reversed
+equality branches, a widened range-check bound, an incorrect VM witness,
+a changed immediate, a renamed declaration and stale version acceptance.
+The checks do not edit the checkout. They test
+specific failure modes and cannot establish that all possible future
+specification errors will be detected.

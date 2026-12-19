@@ -718,7 +718,7 @@ def generate(seed: int, target=UPSTREAM_VERSION):
         (256, 32, (0, 1, 3, 4, 30, 31, 32, 55, 56, 64)),
         (512, 64, (0, 1, 7, 8, 30, 31, 32, 111, 112, 128)),
     ):
-        yield Case(f"sha{bits}_bytes", f"""
+        yield Case(f"sha{bits}_bytes_incrementing", f"""
             fn main(n: u32) -> [u{width}; 8] {{
                 let mut data: ByteArray = Default::default();
                 for i in 0..n {{ data.append_byte((i + 1).try_into().unwrap()); }};

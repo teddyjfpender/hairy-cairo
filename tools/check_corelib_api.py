@@ -16,6 +16,7 @@ from __future__ import annotations
 
 import argparse
 from collections import Counter, defaultdict, deque
+from concurrent.futures import ThreadPoolExecutor
 from dataclasses import asdict
 import hashlib
 import json
@@ -186,7 +187,8 @@ def run_examples(options, target, src, cases):
     if not selected:
         raise ValueError(f"{target} no adapter matches --only")
     attempted = set()
-    with tempfile.TemporaryDirectory(prefix="hc-api-") as folder:
+    with tempfile.TemporaryDirectory(prefix="hc-api-") as folder, ThreadPoolExecutor(options.jobs) as pool:
+        pending, sample_counts = {}, {}
         for case, keys, diagnostic in fixtures(target):
             if case.name not in selected:
                 continue
@@ -195,27 +197,35 @@ def run_examples(options, target, src, cases):
                     or keys != binding["declarations"] or list(diagnostic or ()) != (binding["expect_rejection"] or [])):
                 raise ValueError(f"{target} changed example definition for {case.name}")
             attempted.add(case.name)
-            results = {}
+            sample_counts[case.name] = len(case.samples)
             for mode in MODES:
+                if diagnostic:
+                    job = pool.submit(reject_example, flags, Path(folder), case, mode, diagnostic)
+                else:
+                    job = pool.submit(examples.check, flags, Path(folder), case, mode == "metered")
+                pending.setdefault(case.name, []).append((mode, job))
+        for name, tasks in pending.items():
+            results = {}
+            for mode, job in tasks:
                 try:
-                    if diagnostic:
-                        results[mode] = reject_example(flags, Path(folder), case, mode, diagnostic)
+                    if cases[name]["expect_rejection"]:
+                        results[mode] = job.result()
                         continue
-                    counts = examples.check(flags, Path(folder), case, mode == "metered")
-                    if counts["samples"] != len(case.samples) or any(
+                    counts = job.result()
+                    if counts["samples"] != sample_counts[name] or any(
                         counts[compiler + "/accepted"] != 1 or counts[compiler + "/metadata"] != int(mode == "metered")
                         for compiler in ("hs-indexed", "hs-builtin", "rust-indexed", "rust-builtin")
                     ):
                         raise ValueError("incomplete differential evidence")
                     results[mode] = dict(counts)
                 except (KeyError, OSError, ValueError, subprocess.SubprocessError) as exc:
-                    message = f"{target} {case.name} {mode}: {str(exc).replace(folder, '$WORK')}"
+                    message = f"{target} {name} {mode}: {str(exc).replace(folder, '$WORK')}"
                     if not options.keep_going:
                         raise ValueError(message) from exc
                     print(message, file=sys.stderr, flush=True)
                     options.failures += 1
             if set(results) == set(MODES):
-                evidence["cases"][case.name] = results
+                evidence["cases"][name] = results
     if attempted != selected:
         raise ValueError(f"{target} missing adapter results")
     return evidence
@@ -299,6 +309,7 @@ def main():
     parser.add_argument("--corelib", type=Path, default=RELEASES[UPSTREAM_VERSION].target / "corelib/src")
     parser.add_argument("--legacy-corelib", type=Path, default=RELEASES[LEGACY_VERSION].target / "corelib/src")
     parser.add_argument("--report", type=Path, help="full JSON report, including target delta")
+    parser.add_argument("--jobs", type=int, default=1, help="independent example workers")
     parser.add_argument("--only", action="append", help="run cases whose names contain this substring, without pinning")
     parser.add_argument("--keep-going", action="store_true", help="report all case failures before aborting")
     pin = parser.add_mutually_exclusive_group()
@@ -307,6 +318,8 @@ def main():
     for option in ("hs", "rust", "oracle", "legacy-oracle"):
         parser.add_argument("--" + option, type=Path)
     args = parser.parse_args()
+    if not 1 <= args.jobs <= 64:
+        parser.error("expected 1 to 64 example workers")
     tools = (args.hs, args.rust, args.oracle, args.legacy_oracle)
     if any(tools) and not all(tools):
         parser.error("adapter checks require --hs, --rust, --oracle and --legacy-oracle")
@@ -326,12 +339,12 @@ def main():
         changes = delta(*(frozen["targets"][v]["declarations"] for v in (LEGACY_VERSION, UPSTREAM_VERSION)))
         report["legacy_to_current"] = changes
         print("Legacy to current", ", ".join(f"{len(names)} {change}" for change, names in changes.items()))
+        if args.check:
+            check_freeze(args.check, frozen)
         if args.report:
             with args.report.open("x", encoding="utf-8") as output:
                 json.dump(report, output, sort_keys=True, separators=(",", ":"))
                 output.write("\n")
-        if args.check:
-            check_freeze(args.check, frozen)
         if args.freeze:
             with args.freeze.open("x", encoding="utf-8") as output:
                 json.dump(frozen, output, sort_keys=True, indent=2)

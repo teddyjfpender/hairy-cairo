@@ -305,6 +305,10 @@ def basic_integer(width, signed):
     args, setup = arguments(word)
     types = ", ".join(t for t, _, _ in extra)
     expressions = ", ".join(e for _, e, _ in extra)
+    # In the default edition unsigned values also implement the prelude's
+    # by-value Zeroable. Select the imported snapshot trait explicitly there.
+    zero_calls = ("x.is_zero(), x.is_non_zero()" if signed else
+                  "Zero::is_zero(@x), Zero::is_non_zero(@x)")
     source = f"""
         use core::num::traits::{{{", ".join(imports)}}};
         fn main({args}) -> (({word},{word},{word}), ({word},{word},{word}),
@@ -314,7 +318,7 @@ def basic_integer(width, signed):
             let o:{word}=One::one();
             let d:{word}=Default::default();
             ((x+y,x-y,x*y), (z,o,d),
-             (x.is_zero(), x.is_non_zero(), x.is_one(), x.is_non_one(), y<x, y>=x, x==y),
+             ({zero_calls}, x.is_one(), x.is_non_one(), y<x, y>=x, x==y),
              ({expressions}))
         }}
     """
@@ -326,6 +330,36 @@ def basic_integer(width, signed):
         values += tuple(i for _, _, result_fn in extra for i in result_fn(x, y))
         samples.append(examples.Sample(values, lanes(x, width) + lanes(y, width)))
     return examples.Case("numbers/" + word, source, tuple(samples)), linked, None
+
+
+def identity_resolution():
+    """Check exactly when both the old and new predicate traits apply."""
+    samples = (examples.Sample((1, 0), (0,)), examples.Sample((0, 1), (255,)))
+    source = "fn main(x:u8) -> (bool,bool) { (x.is_zero(), x.is_non_zero()) }"
+    # The legacy implementation is crate-private. Do not credit Zero for it.
+    yield examples.Case("numbers/legacy_zeroable", source, samples), type_link("u8"), None
+
+    prefix = "use core::num::traits::Zero; "
+    imported = type_link("u8") | names("reexport", "num::traits::Zero")
+    selected = imported | methods("num::traits::zero::Zero", "integer::U8Zero", "is_zero is_non_zero")
+    snapshot = "fn main(x:u8) -> (bool,bool) { let s = @x; (s.is_zero(), s.is_non_zero()) }"
+    yield examples.Case("numbers/snapshot_zero", prefix + snapshot, samples), selected, None
+    yield examples.ProjectCase("numbers/modern_zero", prefix + source, samples, "2024_07"), selected, None
+
+    for member in ("is_zero", "is_non_zero"):
+        source = prefix + f"fn main(x:u8) -> bool {{ x.{member}() }}"
+        linked = imported | methods("num::traits::zero::Zero", "integer::U8Zero", member)
+        yield examples.Case("numbers/ambiguous_" + member, source, ()), linked, ("E2046", "E2046")
+
+    # Method selection precedes the late annotation. With just one candidate,
+    # its implementation must still exist for the eventually inferred type.
+    late = "fn main() -> bool { let x=0; let b=x.is_zero(); let _:u8=x; b }"
+    yield examples.Case("numbers/inferred_zeroable", late, (examples.Sample((1,)),)), type_link("u8"), None
+    failed = examples.Case("numbers/reject_inferred_zeroable", late.replace("u8", "i8"))
+    yield failed, type_link("i8"), ("E2311", "E2311")
+    ambiguous = examples.Case("numbers/ambiguous_inferred_zero", prefix + late)
+    linked = imported | methods("num::traits::zero::Zero", "integer::U8Zero", "is_zero")
+    yield ambiguous, linked, ("E2046", "E2046")
 
 
 def unsigned_edges(width):
@@ -515,6 +549,19 @@ def corpus_bindings():
     return bindings
 
 
+def corpus_sample(name, values):
+    # Both pinned runners start an unmetered GasBuiltin at zero. Their
+    # charged syscalls still return the same one-felt failure reason.
+    reason = int.from_bytes(b"Syscall out of gas", "big")
+    if name == "sn_calls":
+        # call, lib_call, deploy, replace and class_at each sum the failure
+        # data. meta(false) contributes zero without issuing a syscall.
+        return examples.ModeSample(values, unmetered_status="success", unmetered_values=(5 * reason,))
+    if name in {"sn_storage", "sn_exec_info", "sn_cheatcode", "sn_events", "sn_secp256k1", "sn_secp256r1"}:
+        return examples.ModeSample(values, unmetered_status="panic", unmetered_values=(reason,))
+    return examples.Sample(values)
+
+
 def corpus_examples():
     for name, linked in corpus_bindings().items():
         folder = REPO / "conformance" / "corpus" / name
@@ -522,7 +569,7 @@ def corpus_examples():
         expected = json.loads((folder / "run.json").read_bytes())
         if expected["entry"] != "program::program::main" or expected["status"] != "success" or not expected["values"]:
             raise ValueError(f"expected a concrete main result for {name}")
-        sample = examples.Sample(tuple(int(value) for value in expected["values"]))
+        sample = corpus_sample(name, tuple(int(value) for value in expected["values"]))
         yield examples.Case("corpus/" + name, source, (sample,)), linked, None
 
 
@@ -530,6 +577,7 @@ def fixtures(target):
     yield from target_examples(target)
     yield from byte_examples()
     yield from project_examples()
+    yield from identity_resolution()
     for width in (8, 16, 32, 64, 128, 256):
         yield basic_integer(width, signed=False)
         if width < 256:

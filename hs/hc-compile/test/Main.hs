@@ -5,15 +5,18 @@
 module Main (main) where
 
 import Control.Monad (filterM)
-import Data.Aeson (FromJSON (..), eitherDecodeFileStrict, withObject, (.:))
+import Data.Aeson (FromJSON (..), Value (Object), eitherDecodeFileStrict, toJSON, withObject, (.:))
+import qualified Data.Aeson.KeyMap as KeyMap
 import qualified Data.ByteString as BS
 import qualified Data.ByteString.Char8 as BS8
+import Data.Either (isLeft)
 import Data.List (isInfixOf, sort)
 import qualified Data.Map.Strict as Map
 import HairyCairo.Casm.Assembly (CasmInstr (..), opSize, renderInstr)
 import HairyCairo.Casm.Hint (renderHintDebug, renderHintText)
 import HairyCairo.Compile
 import HairyCairo.Compile.Gas (GasInfo (..), Token (..), entryWallet, branchWallets)
+import HairyCairo.Compile.IR (o2Document)
 import HairyCairo.Sierra.Program (Function (..), FunctionId (..))
 import HairyCairo.Sierra.Assembly (readSierra)
 import HairyCairo.Sierra.Registry (Kind (..), Libfunc (..), Registry (..), RegistryError (..), Signature (..))
@@ -121,6 +124,44 @@ enumMatchV2 = unit "enum_match_v2 checks each leaf and adjusts the AP-backed pay
       , 4613515612218425341, 5, 290341444919459839, 1
       ] <> concat (replicate 3 [5193354047062507520, 2345108766317314046])
 
+-- Only segment one is invoked. Both declarations in segment zero must
+-- remain in order, even though the second follows a different segment.
+constantSegments :: Test
+constantSegments = unit "metered IR preserves signed, interleaved constant segments" $
+  case readSierra input of
+    Left err -> counterexample err False
+    Right p -> case compileProgram p of
+      Left err -> counterexample (renderCompileError err) False
+      Right c -> case o2Document p c True of
+        Left err -> counterexample err False
+        Right (Object doc) ->
+          let prefix = take 5 (cpBytecode c)
+              changed suffix = isLeft (o2Document p (c {cpBytecode = prefix <> suffix}) True)
+           in counterexample "wrong code size" (KeyMap.lookup "code_size" doc == Just (toJSON (5 :: Int)))
+                .&&. counterexample "data mismatch" (KeyMap.lookup "constant_words" doc == Just (toJSON (map show expected)))
+                .&&. counterexample "accepted unmetered data" (isLeft (o2Document p c False))
+                .&&. counterexample "accepted modified data" (all changed
+                       [ [], init expected, expected <> [0], [ret, 8, -17, ret, 0], [ret, -17, 8, 2, 0] ])
+                .&&. counterexample "accepted truncated code" (isLeft (o2Document p (c {cpBytecode = init prefix}) True))
+        Right _ -> counterexample "expected an IR object" False
+  where
+    ret = 2345108766317314046
+    expected = [ret, -17, 8, ret, 0]
+    input = BS8.unlines
+      [ "type F = felt252 [storable: true, drop: true, dup: true, zero_sized: false];"
+      , "type B = Box<F> [storable: true, drop: true, dup: true, zero_sized: false];"
+      , "type N = Const<F, -17> [storable: false, drop: false, dup: false, zero_sized: false];"
+      , "type Z = Const<F, 0> [storable: false, drop: false, dup: false, zero_sized: false];"
+      , "type P = Const<F, 8> [storable: false, drop: false, dup: false, zero_sized: false];"
+      , "libfunc first = const_as_box<N, 0>;"
+      , "libfunc second = const_as_box<Z, 1>;"
+      , "libfunc third = const_as_box<P, 0>;"
+      , "start:"
+      , "second() -> (x);"
+      , "return(x);"
+      , "main@start() -> (B);"
+      ]
+
 -- A forged statement variable must not underfund either side of a
 -- branch, even if the other side is affordable. The comparisons below
 -- also exercise sparse balance equality at joins.
@@ -181,4 +222,4 @@ walletTests =
 main :: IO ()
 main = do
   dirs <- programDirs
-  runTests (unit "corpus is present" (not (null dirs)) : rejectionMessage : enumMatchV2 : walletTests <> map golden dirs)
+  runTests (unit "corpus is present" (not (null dirs)) : rejectionMessage : enumMatchV2 : constantSegments : walletTests <> map golden dirs)

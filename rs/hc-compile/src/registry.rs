@@ -11,7 +11,7 @@ mod circuit;
 pub use circuit::CircuitOp;
 mod starknet;
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::fmt;
 
 use hc_sierra::{FunctionId, GenericArg, LibfuncId, LongId, SierraProgram, TypeId, TypeInfo};
@@ -1084,6 +1084,14 @@ fn range_of(core: &CoreType) -> Option<Range> {
     })
 }
 
+const INTEGER_RANGE_ERROR: &str = "integer constant outside type range";
+
+fn integer_constant<'a>(core: &CoreType, args: &'a [GenericArg]) -> Option<&'a BigInt> {
+    let [GenericArg::Value(c)] = args else { return None };
+    let range = range_of(core)?;
+    (&range.lower <= c && c < &range.upper).then_some(c)
+}
+
 impl Registry {
     /// Builds the registry: rejects the first unsupported libfunc (in declaration order), then the
     /// first unsupported type.
@@ -1092,9 +1100,14 @@ impl Registry {
             return Err(RegistryError::Unsupported(d.long.generic.clone(), p.libfunc_name(d.id)));
         }
         let mut types = BTreeMap::new();
+        // CoreType::Builtin erases nominal distinctions, so retain the declaration ids.
+        let mut addresses = BTreeSet::new();
         for d in &p.types {
             let name = p.type_name(d.id);
             let core = core_type(&name, &d.long)?;
+            if matches!(d.long.generic.as_str(), "ClassHash" | "ContractAddress") {
+                addresses.insert(d.id);
+            }
             let info = d.info.ok_or_else(|| {
                 RegistryError::Specialization(name.clone(), "missing declared_type_info".into())
             })?;
@@ -1112,6 +1125,14 @@ impl Registry {
             compact_products: false,
             compact_divisions: false,
         };
+        // Validate raw literals before any Const is lowered to field cells.
+        for (id, entry) in &registry.types {
+            if let CoreType::Const(inner, args) = &entry.core {
+                registry.check_constant(*inner, args, addresses.contains(inner)).map_err(
+                    |why| RegistryError::Specialization(p.type_name(*id), why.to_owned()),
+                )?;
+            }
+        }
         let mut libfuncs = BTreeMap::new();
         for d in &p.libfuncs {
             let lf = Specializer { r: &registry, p, name: p.libfunc_name(d.id), long: &d.long }
@@ -1120,6 +1141,36 @@ impl Registry {
         }
         registry.libfuncs = libfuncs;
         Ok(registry)
+    }
+
+    fn check_constant(
+        &self,
+        inner: TypeId,
+        args: &[GenericArg],
+        address: bool,
+    ) -> Result<(), &'static str> {
+        let core = |id| self.ty(id).map(|t| &t.core);
+        match core(inner) {
+            Some(t @ (CoreType::Uint(_) | CoreType::Sint(_))) => {
+                integer_constant(t, args).map(|_| ()).ok_or(INTEGER_RANGE_ERROR)
+            }
+            Some(CoreType::Builtin) if address => match args {
+                [GenericArg::Value(v)] if !v.is_negative() && *v < BigInt::one() << 251 => Ok(()),
+                _ => Err("constant outside type range"),
+            },
+            Some(CoreType::NonZero(expected)) if core(*expected) == Some(&CoreType::Felt252) => {
+                if let [GenericArg::Type(c)] = args
+                    && let Some(CoreType::Const(actual, payload)) = core(*c)
+                    && actual == expected
+                    && let [GenericArg::Value(v)] = payload.as_slice()
+                    && !(v % prime()).is_zero()
+                {
+                    return Ok(());
+                }
+                Err("invalid NonZero felt252 constant")
+            }
+            _ => Ok(()),
+        }
     }
 
     /// A declared type.
@@ -1182,7 +1233,7 @@ impl Registry {
                     return Err(mismatch());
                 }
                 let cells = self.const_values(*t)?;
-                if cells.iter().all(Zero::is_zero) {
+                if cells.iter().all(|c| (c % prime()).is_zero()) {
                     return Err(mismatch());
                 }
                 Ok(cells)
@@ -1346,6 +1397,13 @@ impl Specializer<'_> {
         match self.args() {
             [GenericArg::Value(c)] => Ok(c.clone()),
             _ => self.bad("expected a value argument"),
+        }
+    }
+
+    fn machine_literal(&self, ty: &CoreType) -> Spec<Kind> {
+        match integer_constant(ty, self.args()) {
+            Some(value) => Ok(Kind::UintConst(value.clone())),
+            None => self.bad(INTEGER_RANGE_ERROR),
         }
     }
 
@@ -1577,7 +1635,7 @@ impl Specializer<'_> {
         }
         if let Some(o) = strip_felt(g, "_const").and_then(felt_op) {
             let c = self.value()?;
-            if o == FeltOp::Div && c.is_zero() {
+            if o == FeltOp::Div && (&c % prime()).is_zero() {
                 return self.bad("division by the zero constant");
             }
             return Ok(Kind::FeltBinOpConst(o, c));
@@ -1993,7 +2051,7 @@ impl Specializer<'_> {
                 if let Some((bits, op)) = sint_op(g) {
                     let (lo, hi) = sint_range(bits);
                     if op == "_const" {
-                        return Ok(Kind::UintConst(self.value()?));
+                        return self.machine_literal(&CoreType::Sint(bits));
                     }
                     self.no_args()?;
                     return Ok(match op {
@@ -2008,7 +2066,7 @@ impl Specializer<'_> {
                     });
                 }
                 match uint_op(g) {
-                    Some((_, "_const")) => Kind::UintConst(self.value()?),
+                    Some((w, "_const")) => return self.machine_literal(&CoreType::Uint(w)),
                     Some((w, op)) => {
                         self.no_args()?;
                         match op {

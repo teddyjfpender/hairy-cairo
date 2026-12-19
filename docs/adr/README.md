@@ -53,3 +53,4 @@ except to mark them superseded.
 | [0047](0047-placed-lir.md) | Check the lowered blocks used for native Sierra emission | Proposed |
 | [0048](0048-offline-project-builds.md) | Resolve and replay offline Scarb library builds | Proposed |
 | [0049](0049-source-assurance.md) | Require semantic preservation for a source-level claim | Proposed |
+| [0050](0050-independent-assurance.md) | Judge both compilers against an independent executable specification | Proposed |

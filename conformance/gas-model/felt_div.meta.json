@@ -1,0 +1,1 @@
+{"format":"hc-meta/gas/v1","gas":[{"amount":0,"statement":13},{"amount":1970,"statement":37},{"amount":2770,"statement":47},{"amount":0,"statement":70}],"sierra_sha256":"ba66a685e19994fca73fe012f90dcf14ad14ccba304ba5f6761125138ac57273","upstream":"cairo-lang-2.19.6"}

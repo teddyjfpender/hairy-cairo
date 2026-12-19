@@ -1,5 +1,6 @@
 import Std.Data.HashMap
 import HairyCairoSpec.Gas.Cost
+import HairyCairoSpec.Gas.Path
 import HairyCairoChecker.SierraCasm.Sierra
 
 /-! # The checked gas solver
@@ -291,7 +292,7 @@ structure Solution where
 
 /-- Solve with the verifier's fixed function budgets. Admission requires
     both exact equality at each entry and branch coverage by the raw solution. -/
-def solve (stmts : Array GStmt) (entries : List (Nat × Nat)) : Except String Solution := do
+private def construct (stmts : Array GStmt) (entries : List (Nat × Nat)) : Except String Solution := do
   let mut fixed : Array (Option Int) := Array.replicate stmts.size none
   for (i, amount) in entries do
     unless i < stmts.size do throw "OBL-ENTRY: invalid function entry"
@@ -306,6 +307,35 @@ def solve (stmts : Array GStmt) (entries : List (Nat × Nat)) : Except String So
   unless walletCovers stmts (fun k => w[k]!) do
     throw "the solved wallet does not cover every branch (WalletCovers)"
   pure { wallet := w, vars := ← variables stmts w }
+
+/-- Total wallet lookup. The verified graph bounds every traversed position. -/
+def Solution.reserve (s : Solution) (i : Nat) : Int := s.wallet[i]?.getD 0
+
+/-- Read the same variables later used by solveMeta. -/
+def Solution.amount (s : Solution) (i : Nat) : Int := s.vars.getD i 0
+
+/-- Check the actual solution after deriving the gas variables. -/
+def solve (stmts : Array GStmt) (entries : List (Nat × Nat)) : Except String Solution :=
+  match construct stmts entries with
+  | .error reason => .error reason
+  | .ok s =>
+    if funded stmts s.reserve s.amount then .ok s
+    else .error "OBL-META-PATH: insufficient reserve or incorrect gas transfer"
+
+/-- Every accepted Const solution covers each finite execution prefix. -/
+theorem solve_funded {g : Array GStmt} {entries : List (Nat × Nat)} {s : Solution}
+    (h : solve g entries = .ok s) : funded g s.reserve s.amount = true := by
+  unfold solve at h
+  split at h
+  · cases h
+  · split at h
+    · cases h; assumption
+    · cases h
+
+theorem solve_path {g : Array GStmt} {entries : List (Nat × Nat)} {s : Solution}
+    (h : solve g entries = .ok s) {i t : Nat} {es : List Edge} (trace : Path g i es t) :
+    (es.map (net s.reserve s.amount)).sum + s.reserve t ≤ s.reserve i ∧ 0 ≤ s.reserve t :=
+  funded.path (solve_funded h) trace
 
 /-- Enumerate exactly the gas-sensitive actions from Sierra. The verifier chooses
 the schedule independently of the program and certificate. -/
@@ -332,7 +362,7 @@ def solveMeta (p : Sierra) (c : Costs) (sierraDigest : String) :
     unless p.funcs.any (·.entry == i) do throw s!"OBL-ENTRY: no function starts at {i}"
   let sol ← solve stmts c.entries
   amountRows p fun i => do
-    let v := sol.vars.getD i 0
+    let v := sol.amount i
     if v < 0 then throw s!"OBL-META-SOLVE: statement {i} solves to a negative amount {v}"
     pure v.toNat
 

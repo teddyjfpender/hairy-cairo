@@ -19,7 +19,9 @@ to interpret [the checking procedure](05-lean-spec.md).
 |---------|---------|----------------------------|
 | Partial | The glue checks passed. Each checked site relies on unchecked sites supplying the claimed outputs and AP changes. The program has no complete receipt. | Prove the missing sites and rerun complete mode. |
 | Complete, conditional | All sites passed for the selected implementations. The verifier checked the entry table and ran the applicable kernels. | Establish the execution premises, applicable proof scopes and Sierra typing conditions. |
-| Typed | In Lean, `check_sound_typed` rules out the `IllTyped` alternative. | Supply a preservation invariant `Typing` for this Sierra meaning and prove it holds for the actual initial arguments. This result is unavailable from the Sierra lowering CLI alone. |
+| Typed | [Automatic checking](automatic-typing.md) derives the semantic invariant and a unique typed result for each admissible input of every accepted function. | Establish actual input admissibility and the `Automatic.Run` premises at execution. |
+| Closed execution | A replay witness discharges those premises for one closed image through RET. | Check the source closure and applicable profile to extend the claim beyond Sierra. |
+| Closed source | [Source validation](18-independent-assurance.md) proves reflection and honest realization for the closed comparison grammar. | Review the specification, decoder, runtime and model. Broader Cairo, metered execution, deployment and production review remain open. |
 
 A complete returning execution starts at a verified function entry with
 the declared argument cell sizes and layout, the code loaded in total

@@ -82,11 +82,41 @@ def check_transition(name, result, native):
     require(all(type(x) is int and 0 <= x <= check_budgets.GAS for x in boundaries),
             f"{name}: invalid transition")
     expected = sorted({max(0, x+d) for x in boundaries for d in (-1, 0, 1)})
-    require(result["budgets"] == expected, f"{name}: incomplete transition probes")
-    for key in ("changed_status_or_values", "changed_gas"):
-        changes = result[key]
-        require(changes == sorted(set(changes)) and set(changes) <= set(expected),
-                f"{name}: invalid {key} probes")
+    require(result["budgets"] == expected and all(type(b) is int for b in result["budgets"]),
+            f"{name}: incomplete transition probes")
+    observations = result.get("observations")
+    require(isinstance(observations, list) and len(observations) == len(expected),
+            f"{name}: missing observations")
+    sample, = native["samples"]
+    require(sample["inputs"] == [] and sample["status"] in ("success", "panic"),
+            f"{name}: missing ordinary result")
+    primary = [sample["status"], sample["values"]]
+    changes = {"changed_status_or_values": [], "changed_gas": []}
+    for budget, obs in zip(expected, observations, strict=True):
+        require(type(obs["budget"]) is int and obs["budget"] == budget,
+                f"{name}: wrong observation budget")
+        for side in ("native", "reference"):
+            outcome = obs[side]
+            require(isinstance(outcome, list) and len(outcome) == 3,
+                    f"{name}: malformed {side} measurement")
+            status, values, used = outcome
+            if status == "entry-refusal":
+                require(values == [] and used is None, f"{name}: malformed entry refusal")
+            else:
+                require(status in ("success", "panic") and isinstance(values, list)
+                        and all(type(v) is str and v.isascii() and v.isdecimal() for v in values)
+                        and type(used) is int and 0 <= used <= budget, f"{name}: invalid {side} result")
+            # No monotonicity assumption. Require only the advertised adjacent edge.
+            if budget in (result[side] - 1, result[side]):
+                require((outcome[:2] == primary) == (budget == result[side]),
+                        f"{name}: unwitnessed {side} transition at {budget}")
+        if obs["native"][:2] != obs["reference"][:2]:
+            changes["changed_status_or_values"].append(budget)
+        if obs["native"][2] != obs["reference"][2]:
+            changes["changed_gas"].append(budget)
+    for key, actual in changes.items():
+        require(result[key] == actual and all(type(b) is int for b in result[key]),
+                f"{name}: inconsistent {key} probes")
 
 
 def native_case(row, source, reference, work, mode, target=UPSTREAM_VERSION):
@@ -180,7 +210,7 @@ def reconcile(folder):
                 issues["sierra_difference"].append(f"{mode}/{name}")
         if name in edges:
             edge = edges[name]
-            check_transition(name, edge, case["metered"])
+            check_transition(name, edge, native[name]["metered"])
             case["transition"] = edge
             case["spend"] = spend[name]
             for key, condition in [

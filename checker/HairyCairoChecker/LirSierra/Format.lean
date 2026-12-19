@@ -69,15 +69,6 @@ private def idField (j : Json) : Except String Nat := do
   unless n < 2^64 && (label == .null || label.getStr?.isOk) do throw "LIR: invalid Sierra ID"
   return n
 
-private def magnitude (j : Json) : Except String Nat := do
-  let digits ← (← j.getArr?).toList.mapM Json.getNat?
-  if digits.getLast? == some 0 then throw "LIR: redundant high limb"
-  let mut n := 0
-  for d in digits.reverse do
-    unless d < 2^32 do throw "LIR: oversized limb"
-    n := n * 2^32 + d
-  return n
-
 private def sierraArg (j : Json) : Except String Arg := do
   let [(tag,v)] := (← j.getObj?).toList | throw "LIR: ambiguous generic argument"
   match tag with
@@ -86,14 +77,8 @@ private def sierraArg (j : Json) : Except String Arg := do
   | "UserType" =>
     certFields v "Sierra user type" ["id","debug_name"]
     let _ ← v.getObjValAs? String "debug_name"
-    return .user (← magnitude (← v.getObjVal? "id"))
-  | "Value" =>
-    let [s,ds] := (← v.getArr?).toList | throw "LIR: invalid constant"
-    let n ← magnitude ds
-    let sign ← s.getInt?
-    if sign == 0 && n == 0 then return .val 0
-    unless n != 0 && (sign == 1 || sign == -1) do throw "LIR: noncanonical sign"
-    return .val (sign * n)
+    return .user (← magnitudeOfJson (← v.getObjVal? "id"))
+  | "Value" => return .val (← bigIntOfJson v)
   | _ => throw "LIR: unknown Sierra argument"
 
 private def declaration (j : Json) (id typeCount functionCount : Nat) : Except String Op := do
@@ -276,39 +261,64 @@ private def typeTable (p : Sierra) (source target : Json) :
       throw s!"LIR: invalid concrete properties for {d.op.name} at {i}"
   return (types,ids)
 
-private def checkVar (j : Json) : Except String Unit := do
+private def checkVar (native : Bool) (j : Json) : Except String Unit := do
   let _ ← idField j
-  unless j.getObjValD "debug_name" == .null do throw "LIR: unexpected variable label"
+  if native && j.getObjValD "debug_name" != .null then throw "LIR: unexpected variable label"
 
-private def rowShape (j : Json) : Except String Unit := do
+private def rowShape (j : Json) (native := true) : Except String Unit := do
   if let .ok vs := j.getObjVal? "Return" then
     certFields j "Sierra return" ["Return"]
-    for v in ← vs.getArr? do checkVar v
+    for v in ← vs.getArr? do checkVar native v
   else
     certFields j "Sierra statement" ["Invocation"]
     let inv ← j.getObjVal? "Invocation"
     certFields inv "invocation" ["libfunc_id","args","branches"]
     let _ ← idField (← inv.getObjVal? "libfunc_id")
-    for v in ← getList inv "args" do checkVar v
+    for v in ← getList inv "args" do checkVar native v
     for b in ← getList inv "branches" do
       certFields b "branch" ["target","results"]
-      for v in ← getList b "results" do checkVar v
+      for v in ← getList b "results" do checkVar native v
       let t ← b.getObjVal? "target"
       unless t == .str "Fallthrough" do
         certFields t "branch target" ["Statement"]
         let _ ← number t "Statement"
 
-private def functionShape (f : Json) : Except String Unit := do
+private def functionShape (f : Json) (native := true) : Except String Unit := do
   certFields f "Sierra function" ["id","signature","params","entry_point"]
   let _ ← idField (← f.getObjVal? "id")
   let sig ← f.getObjVal? "signature"
   certFields sig "signature" ["param_types","ret_types"]
   for param in ← getList f "params" do
     certFields param "parameter" ["id","ty"]
-    checkVar (← param.getObjVal? "id")
+    checkVar native (← param.getObjVal? "id")
     let _ ← idField (← param.getObjVal? "ty")
   for ty in (← getList sig "param_types") ++ (← getList sig "ret_types") do
     let _ ← idField ty
+
+/-- Shared preflight for both compiler families. Sparse identifiers and variable
+labels are allowed. This validates the wire format independently of type inference. -/
+def typedShape (target : Json) : Except String Unit := do
+  for kind in ["type_declarations", "libfunc_declarations"] do
+    for d in ← getList target kind do
+      if kind == "type_declarations" then
+        certFields d "Sierra type" ["id","long_id","declared_type_info"]
+        let flags ← d.getObjVal? "declared_type_info"
+        if flags != .null then
+          let keys := ["storable","droppable","duplicatable","zero_sized"]
+          certFields flags "Sierra type properties" keys
+          let _ ← keys.mapM fun k => flags.getObjValAs? Bool k
+      else certFields d "Sierra libfunc" ["id","long_id"]
+      let _ ← idField (← d.getObjVal? "id")
+      let op ← d.getObjVal? "long_id"
+      certFields op "Sierra long ID" ["generic_id","generic_args"]
+      for a in ← getList op "generic_args" do
+        if let .ok l := a.getObjVal? "Libfunc" then
+          certFields a "libfunc argument" ["Libfunc"]
+          let _ ← idField l
+        else
+          let _ ← sierraArg a
+  for row in ← getList target "statements" do rowShape row false
+  for f in ← getList target "funcs" do functionShape f false
 
 /-- Check exact native shapes as well as the ordinary v1 decoder.
 In particular, reject ambiguous sums before semantic comparison. -/

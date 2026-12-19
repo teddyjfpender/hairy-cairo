@@ -43,14 +43,19 @@ bigInt :: Value -> Parser Integer
 bigInt = withArray "BigInt" $ \arr -> case toList arr of
   [s, ds] -> do
     sign <- parseJSON s :: Parser Integer
-    digits <- parseJSON ds :: Parser [Word32]
+    digits <- parseJSON ds >>= canonicalDigits
     let magnitude = fromDigits digits
-    case sign of
-      -1 -> pure (negate magnitude)
-      0 -> pure 0
-      1 -> pure magnitude
-      _ -> fail "BigInt sign must be -1, 0 or 1"
+    case (sign, null digits) of
+      (-1, False) -> pure (negate magnitude)
+      (0, True) -> pure 0
+      (1, False) -> pure magnitude
+      _ -> fail "noncanonical BigInt sign"
   _ -> fail "BigInt must be [sign, digits]"
+
+canonicalDigits :: [Word32] -> Parser [Word32]
+canonicalDigits ds = case reverse ds of
+  0 : _ -> fail "redundant high limb"
+  _ -> pure ds
 
 fromDigits :: [Word32] -> Integer
 fromDigits = foldr (\d acc -> (acc `shiftL` 32) .|. toInteger d) 0
@@ -65,7 +70,7 @@ genericArg = withObject "GenericArg" $ \o ->
   single o >>= \case
     ("Type", v) -> ArgType . TypeId <$> number v
     ("Value", v) -> ArgValue <$> bigInt v
-    ("UserType", v) -> withObject "UserTypeId" (\u -> ArgUserType . UserTypeId . fromDigits <$> u .: "id") v
+    ("UserType", v) -> withObject "UserTypeId" (\u -> ArgUserType . UserTypeId . fromDigits <$> (u .: "id" >>= canonicalDigits)) v
     ("UserFunc", v) -> ArgUserFunc . FunctionId <$> number v
     ("Libfunc", v) -> ArgLibfunc . LibfuncId <$> number v
     (k, _) -> fail ("unknown generic argument " <> k)

@@ -64,7 +64,9 @@ the possibility of `IllTyped` in
 [check_sound](../../checker/HairyCairoChecker/SierraCasm/Kernel.lean).
 The stronger [check_sound_typed](../../checker/HairyCairoChecker/SierraCasm/Closed.lean)
 also requires a preservation invariant and a proof that the actual entry
-values satisfy it. The Sierra lowering CLI does not offer that result.
+values satisfy it. [ADR 0050](0050-independent-assurance.md) adds a
+separate typed command for the fragment with automatic evidence.
+The ordinary complete command retains the original conclusion.
 
 Review the [parser, runtime and pricing authorities](../spec/02-trust-base.md)
 separately. A receipt lists counted proof scopes derived from the checked

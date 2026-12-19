@@ -276,6 +276,14 @@ constantEquality = conjoin
   [ conjoin [ accepts target (definition <> "fn main()->bool{" <> comparison <> "}")
             | target <- [Front.Cairo219, Front.Cairo222] ]
   , accepts Front.Cairo219 (definition <> constant comparison)
+  , conjoin [ conjoin
+      [ accepts target (declaredConst <> constant "V{x:1} == V{x:2}")
+      , rejectFor target (definition <> constant "V{x:1} == V{x:2}")
+      , rejectFor target (declaredConst <> constant "V{x:1} != V{x:2}")
+      , rejectFor target (definition <> constant "E::eq(@V{x:1}, @V{x:2})")
+      , rejectFor target (definition <> constant "PartialEq::eq(@V{x:1}, @V{x:2})")
+      , rejectFor target (call <> constant "same(7,7)")
+      ] | target <- [Front.Cairo219, Front.Cairo222] ]
   , accepts Front.Cairo222 (constant "7 == 7")
   , accepts Front.Cairo222 (constant "(7,5) == (7,4)")
   , accepts Front.Cairo222 (constant "@(1_u8, Some(2_u16)) == @(1_u8, Some(2_u16))")
@@ -308,8 +316,9 @@ constantEquality = conjoin
         Right _ -> property True
         Left err -> counterexample (Front.renderFrontError err) False
     refuses body = expectError (definition <> body)
-    expectError input = counterexample (show input) $
-      case Front.compileSourceFor Front.Cairo222 input True of
+    expectError = rejectFor Front.Cairo222
+    rejectFor target input = counterexample (show (target, input)) $
+      case Front.compileSourceFor target input True of
         Left err@(Front.FrontError code _ _) ->
           counterexample (show err) (code == "FE-SEM-1" && "E2127:" `isInfixOf` Front.renderFrontError err)
         Right _ -> counterexample "accepted an ineligible constant" False

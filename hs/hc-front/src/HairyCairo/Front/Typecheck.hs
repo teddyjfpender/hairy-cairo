@@ -707,7 +707,7 @@ apply env sp q (Definition ns item _) path raw method args = do
   t <- maybe (pure unit) (parseType resolved) (S.fnReturn fn)
   -- Direct calls, including a method named through its impl, do not go
   -- through the operator dispatcher. Check the declaration at this edge.
-  when (checkConstants env && take 1 ns /= ["core"] && not (S.fnConst fn)) (nonConstant sp)
+  when (inConstant env && take 1 ns /= ["core"] && not (S.fnConst fn)) (nonConstant sp)
   let callee = if extern then CallExtern (QualName [lastName q]) else CallFn q
       feltOp = lookup (lastName q) [("felt252_add","add"), ("felt252_sub","sub"), ("felt252_mul","mul")]
       byValue (S.Param _ mods _ _) = S.ModRef `notElem` mods

@@ -35,7 +35,8 @@ from pathlib import Path
 HERE = Path(__file__).resolve().parent
 REPO = HERE.parents[2]
 sys.path.insert(0, str(HERE))
-from o2shapes import CONFIGS, RUNNERS, CORELIB, cabal_bin, outcome, same  # noqa: E402
+from o2shapes import CONFIGS, RUNNERS, CORELIB, cabal_bin, outcome, require_runners, same  # noqa: E402
+from review_pins import require_cairo0  # noqa: E402
 
 CHK = REPO / "checker/.lake/build/bin/hc-check"
 WL = REPO / "bench/o1/workloads"
@@ -50,6 +51,7 @@ def sh(cmd, timeout=60):
 
 
 def tools():
+    require_runners()
     return {"o1": RUNNERS / "o1-run", "o2r": RUNNERS / "o2-run", "opt": cabal_bin("hc-opt:exe:hc-opt"),
             "o2": cabal_bin("hc-opt:exe:hc-o2")}
 
@@ -87,6 +89,14 @@ def shapes_agree(t, work: Path, names, configs) -> int:
         base, o1 = lower(t, src, d)
         ns = inputs(src)
         up = {n: outcome(sh([t["o1"], "run", base, "--arg", n], timeout=20)) for n in ns}
+        if name == "a02_range_u32_badarg":
+            # Keep both raw inputs as independent controls of the reference VM.
+            p_minus_one = str((1 << 251) + 17 * (1 << 192))
+            required = {p_minus_one: {"status": "success", "values": ["0"]},
+                        str(1 << 128): {"status": "range-check-failure", "values": [str(1 << 129)]}}
+            for n, expected in required.items():
+                if n not in up or not same(up[n], expected):
+                    raise SystemExit(f"{name} n={n} expected {expected} from upstream, got {up.get(n)}")
         for label in configs:
             out, _ = o2(t, d, o1, label, CONFIGS[label])
             bad = []
@@ -173,6 +183,7 @@ def findingD():
     if not c0:
         print("D: re-measurement skipped (C0_PYTHON unset)")
         return standing
+    require_cairo0(c0)
     run = REPO / "bench/o1/c0_run.py"
 
     def steps(path, n, *extra):

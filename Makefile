@@ -69,10 +69,11 @@ SCRATCH    := build/conform
 CERTS      := $(SCRATCH)/certs
 
 .PHONY: help setup check-corelib lean audit-axioms hs rs lint lint-rs lint-hs lint-structure test test-rs \
-        test-hs test-lean test-source corpus conform bench check ci readiness proof-gaps package libfuncs pin-corpus forge clean runners fuzz-o2
+        test-hs test-lean test-runners test-source test-assurance test-ocaml test-cairo-vm-lean test-host test-publication assurance-coverage \
+        corpus conform bench check ci readiness proof-gaps package libfuncs pin-corpus forge clean runners fuzz-o2
 
 help:
-	@echo "targets: setup lean audit-axioms hs rs lint test test-source conform bench check ci readiness package libfuncs pin-corpus forge clean runners fuzz-o2"
+	@echo "targets: setup lean audit-axioms hs rs lint test test-runners test-source test-assurance test-ocaml test-cairo-vm-lean test-host test-publication assurance-coverage conform bench check ci readiness package libfuncs pin-corpus forge clean runners fuzz-o2"
 
 ## setup: warm the caches for the offline gate. Resolve both compiler profiles
 ## under the same rs/rust-toolchain.toml, including the independent VM runners.
@@ -129,12 +130,16 @@ lint-hs: hs
 	else echo "ormolu not installed; skipped"; fi
 
 ## test: every test-suite
-test: test-rs test-hs test-lean test-source
+test: test-rs test-hs test-lean test-runners test-assurance
 
 # The registry tests execute the release oracle. A parallel build must finish
 # replacing it first, or the tests can compare against stale certificates.
 test-rs: rs check-corelib
 	cd rs && $(CARGO) test $(CARGO_OFFLINE) --locked --workspace
+
+test-runners: rs runners
+	cd rs && CARGO_TARGET_DIR=$(abspath $(RUNNERS)) $(CARGO) test $(CARGO_OFFLINE) --locked --release --manifest-path ../bench/o2/runner/Cargo.toml
+	cd rs && $(CARGO) test $(CARGO_OFFLINE) --locked --release --manifest-path oracle-219/Cargo.toml -p o2-run-219
 
 # Cabal build and test share dist-newstyle, including GHC temporary files.
 test-hs: hs rs lean check-corelib
@@ -162,6 +167,53 @@ ifneq ($(strip $(SOURCE_ORACLE_222)),)
 	  2.22.0 "$(abspath $(SOURCE_ORACLE_222))" "$(abspath $(HC_HS))" "$(abspath $(HC))"
 endif
 
+## test-assurance: independent semantics, actual translations, mutants and recorded model traces.
+## Trusted inputs come from this checkout. No external VM, Node or network is needed by default.
+CLOSED_TOOLS = --checker $(abspath $(HC_CHECK)) --hs "$(abspath $(HC_HS))" --rust $(abspath $(HC)) \
+  --legacy $(abspath $(HC_LEGACY)) --current $(abspath $(HC_ORACLE))
+test-assurance: test-source test-host test-publication
+	cd checker && $(LAKE) env lean -DwarningAsError=true ../tools/check_resources.lean
+	$(PYTHON) tools/check_gas_model.py
+	$(PYTHON) tools/check_dictionary_model.py
+	$(PYTHON) tools/check_control_flow.py
+	cd checker && $(LAKE) env lean -DwarningAsError=true --run ../tools/check_math.lean
+	$(PYTHON) tools/check_math_coverage.py
+	$(PYTHON) tools/check_math_mutations.py
+	$(PYTHON) tools/check_source_mutations.py
+	$(PYTHON) tools/test_qualification.py
+	$(PYTHON) tools/check_automatic.py "$(HC_HS)" $(HC_CHECK) $(HC)
+	$(PYTHON) tools/test_automatic_coverage.py
+	$(PYTHON) tools/check_closed.py $(CLOSED_TOOLS)
+
+test-host: lean
+	$(PYTHON) tools/check_host.py --mutate-spec $(HOST_ASSURANCE_ARGS)
+
+test-publication: hs rs lean check-corelib
+	$(PYTHON) tools/check_publication.py --hc $(HC) --checker $(HC_CHECK) --hs "$(HC_HS)" \
+	  --oracle $(HC_ORACLE) $(PUBLICATION_ARGS)
+
+## test-ocaml: run independently, including the shared incorrect translations.
+test-ocaml: hs rs lean check-corelib
+	@test -x "$(HC_OCAML_VM)" || { echo "Set HC_OCAML_VM to the OCaml Cairo VM executable" >&2; exit 2; }
+	$(PYTHON) tools/check_control_flow.py --ocaml "$(HC_OCAML_VM)"
+	$(PYTHON) tools/check_closed.py $(CLOSED_TOOLS) --ocaml "$(HC_OCAML_VM)"
+
+## test-cairo-vm-lean: replay in an isolated, separately pinned Lean VM.
+## Also set HC_OCAML_VM to compare both external VMs at every instruction.
+test-cairo-vm-lean: hs rs lean check-corelib
+	@test -d "$(HC_CAIRO_VM_LEAN)" || { echo "Set HC_CAIRO_VM_LEAN to the prepared VM checkout" >&2; exit 2; }
+	$(PYTHON) tools/check_lean_vm.py --vm-root "$(HC_CAIRO_VM_LEAN)" $(CLOSED_TOOLS) \
+	  $(if $(strip $(HC_OCAML_VM)),--ocaml "$(HC_OCAML_VM)")
+
+## assurance-coverage: receiving a complete backend receipt alone never counts as typed.
+assurance-coverage: lean corpus
+	mkdir -p $(SCRATCH)
+	$(PYTHON) tools/check_automatic_coverage.py --current --report $(SCRATCH)/metered-coverage.json
+	$(PYTHON) tools/check_class_binding.py --oracle $(HC_ORACLE) --checker $(HC_CHECK) \
+	  --report $(SCRATCH)/class-binding.json
+	$(PYTHON) tools/check_class_binding.py --target-cairo 2.19.6 --oracle $(HC_LEGACY) --checker $(HC_CHECK) \
+	  --report $(SCRATCH)/class-binding-219.json
+
 ## conform: oracle byte-equality; the checker's type sizes against upstream's; differential (each implementation's CASM against the oracle's,
 ## its v1 certificate against the oracle's byte for byte, and through hc-check); M0 envelopes;
 ## forgeries (every claimed one must be rejected); the fixed review counterexamples (review 2-4;
@@ -185,8 +237,12 @@ conform: rs hs lean runners check-corelib corpus
 	$(PYTHON) tools/check_cert_schema.py $(HC_ORACLE) $(HC_LEGACY) $(HC_CHECK) --report $(SCRATCH)/cert-schema.json
 	$(PYTHON) tools/check_registry_forgeries.py $(HC_ORACLE) $(HC_LEGACY) $(HC_CHECK) --report $(SCRATCH)/registry-forgeries.json
 	$(PYTHON) tools/check_syntax.py $(RS_BIN)/hc-parse-dump $(HC_SYNTAX) --corpus $(CORPUS)
-	$(PYTHON) tools/check_corelib_api.py $(HC_SYNTAX) --check conformance/corelib-api.json \
-	  --hs $(HC_HS) --rust $(HC) --oracle $(HC_ORACLE) --legacy-oracle $(HC_LEGACY) --report $(SCRATCH)/corelib-api.json
+	set -euo pipefail; tmp=$$(mktemp -d "$(SCRATCH)/corelib.XXXXXXXX"); \
+	  trap 'rm -f "$$tmp/report.json"; rmdir "$$tmp"' EXIT; \
+	  $(PYTHON) tools/check_corelib_api.py $(HC_SYNTAX) --check conformance/corelib-api.json \
+	    --hs $(HC_HS) --rust $(HC) --oracle $(HC_ORACLE) --legacy-oracle $(HC_LEGACY) \
+	    --jobs $(or $(HC_CHECK_JOBS),4) --report "$$tmp/report.json" && \
+	  mv "$$tmp/report.json" "$(SCRATCH)/corelib-api.json"
 	$(PYTHON) tools/check_starknet.py $(HC_SYNTAX) --hs $(HC_HS) --oracle $(HC_ORACLE)
 	$(PYTHON) tools/check_entry_costs.py --oracle $(HC_ORACLE) --hs $(HC_HS) --rust $(HC)
 	$(PYTHON) tools/check_profiles.py --current $(HC_ORACLE) --legacy $(HC_LEGACY) --rust $(HC) --hs $(HC_HS) --checker $(HC_CHECK)
@@ -274,7 +330,7 @@ proof-gaps: corpus
 	$(PYTHON) tools/proof_gaps.py
 
 ## check: the gate
-check: lint lean audit-axioms hs rs test conform
+check: lint lean audit-axioms hs rs test conform assurance-coverage
 	@echo "make check: all green"
 
 ## ci: require the complete test gate before creating an isolated preview.

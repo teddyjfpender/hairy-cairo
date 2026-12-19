@@ -60,17 +60,24 @@ def getIntish (j : Json) : Except String Int :=
 def getList (j : Json) (k : String) : Except String (List Json) := do
   pure (← j.getObjValAs? (Array Json) k).toList
 
-/-- `num-bigint`'s serde form `[sign, [u32 digits, little endian]]`. -/
-def bigIntOfJson (j : Json) : Except String Int := do
-  let parts ← j.getArr?
-  let some sj := parts[0]? | throw "big integer: missing sign"
-  let some dj := parts[1]? | throw "big integer: missing digits"
-  let sign ← sj.getInt?
-  let digits ← dj.getArr?
+/-- Canonical little-endian u32 limbs. Zero has an empty magnitude. -/
+def magnitudeOfJson (j : Json) : Except String Nat := do
+  let digits ← (← j.getArr?).toList.mapM Json.getNat?
+  if digits.getLast? == some 0 then throw "redundant high limb"
   let mut mag : Nat := 0
-  for d in digits.toList.reverse do
-    mag := mag * 2 ^ 32 + (← d.getNat?)
-  pure (if sign < 0 then -(mag : Int) else (mag : Int))
+  for d in digits.reverse do
+    unless d < 2^32 do throw "oversized limb"
+    mag := mag * 2^32 + d
+  return mag
+
+/-- Canonical `num-bigint` serde. In particular [0,[42]] cannot stand for 42. -/
+def bigIntOfJson (j : Json) : Except String Int := do
+  let [s,ds] := (← j.getArr?).toList | throw "invalid constant"
+  let sign ← s.getInt?
+  let n ← magnitudeOfJson ds
+  if sign == 0 && n == 0 then return 0
+  unless n != 0 && (sign == 1 || sign == -1) do throw "noncanonical sign"
+  return sign * n
 
 /-! ## Reference expressions -/
 

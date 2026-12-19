@@ -130,7 +130,7 @@ pub fn o2_document(p: &SierraProgram, c: &CompiledProgram, gas: bool) -> Result<
     }
     let tail = c.bytecode.get(pc..).ok_or("bytecode shorter than instructions")?;
     if !gas && !tail.is_empty() {
-        return Err("unmetered o2-casm/v0 cannot represent constant segments".into());
+        return Err("o2-casm/v0 cannot represent unmetered constant segments".into());
     }
     let reg = Registry::new(p).map_err(|e| format!("{e}"))?;
     check_constants(p, &reg, tail)?;
@@ -187,7 +187,12 @@ mod tests {
         assert_eq!(assemble_o2(&doc, "test")?, expected);
         doc.as_object_mut().ok_or("missing object")?.remove("statements");
         assert_eq!(assemble_o2(&doc, "test")?, expected);
-        assert!(o2_document(&p, &c, false).is_err());
+        // The bundle driver only falls back to the fully checked base program
+        // for the explicit "cannot represent" class of IR errors.
+        assert_eq!(
+            o2_document(&p, &c, false),
+            Err("o2-casm/v0 cannot represent unmetered constant segments".into())
+        );
         c.bytecode.pop();
         assert!(o2_document(&p, &c, true).is_err());
         Ok(())

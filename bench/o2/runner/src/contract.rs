@@ -56,43 +56,6 @@ fn digest(d: &Value) -> Result<String> {
     Ok(format!("{:x}", Keccak256::digest(serde_json::to_vec(d)?)))
 }
 
-// Constant segments (including their leading returns) stay after the
-// instructions and before the runtime footer. Only their base PC moves.
-pub(super) fn constants(
-    value: &Value,
-    builder: &RunnableBuilder,
-) -> Result<Vec<num_bigint::BigInt>> {
-    let Some(raw) = value.get("constant_words") else {
-        ensure!(
-            builder.casm_program().consts_info.segments.is_empty(),
-            "missing constant segment"
-        );
-        return Ok(vec![]);
-    };
-    let words = raw.as_array().context("invalid constant segment")?;
-    ensure!(
-        value["gas"] == true && !words.is_empty(),
-        "unexpected constant segment"
-    );
-    let code = builder.casm_program();
-    let start = code
-        .instructions
-        .iter()
-        .map(|i| i.body.op_size())
-        .sum::<usize>();
-    let mut built = code.assemble();
-    let tail = built.bytecode.split_off(start);
-    ensure!(
-        tail.len() == words.len()
-            && tail
-                .iter()
-                .zip(words)
-                .all(|(n, s)| s == &Value::String(n.to_string())),
-        "changed constant segment"
-    );
-    Ok(tail)
-}
-
 struct Image {
     entries: BTreeMap<usize, usize>,
     code: Vec<Instruction>,
@@ -129,7 +92,7 @@ impl Image {
                 "invalid candidate entry"
             );
         }
-        let tail = constants(&value, builder)?;
+        let tail = constants::checked(&value, &code, builder, true)?;
         words += tail.len();
         Ok(Self {
             entries,

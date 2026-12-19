@@ -1,4 +1,5 @@
 import HairyCairoSpec.Refine.Exec
+import HairyCairoSpec.Refine.LocalWitness
 import HairyCairoSpec.Sierra.Libfuncs.Divmod
 
 /-! # `u8/u16/u32/u64_safe_divmod`
@@ -298,5 +299,96 @@ theorem rangedDivmodImpl_sound {N L : Nat} (hL : L ≤ factorLimit) {ins : List 
 theorem uintSafeDivmodImpl_sound {L : Nat} (hL : L ≤ 2 ^ 64) {ins : List RefExpr} {c : Compiled}
     (h : uintSafeDivmodImpl ins = some c) : c.Implements (uintSafeDivmod L) ins :=
   rangedDivmodImpl_sound (N := L) (L := L) (Nat.le_trans hL (by decide)) h
+
+/-! ## Constructive execution for ordinary safe division -/
+
+open LocalWitness
+
+/-- The honest hints are the natural quotient, the remainder and the distance
+from the next multiple. Their field equations have no wraparound. -/
+theorem divmod_advice {x y : Felt} (hx : x.val < 2^128) (hy : y.val < 2^128)
+    (pos : 0 < y.val) :
+    ∃ q r d : Felt, q.val = x.val / y.val ∧ r.val = x.val % y.val ∧
+      q.val < 2^128 ∧ r.val < 2^128 ∧ d.val < 2^128 ∧
+      d + (r + 1) = y ∧ y * q + r = x := by
+  let q := Felt.ofNat' (x.val / y.val)
+  let r := Felt.ofNat' (x.val % y.val)
+  let d := Felt.ofNat' (y.val - (r.val + 1))
+  have lq := Nat.div_le_self x.val y.val
+  have lr := Nat.mod_lt x.val pos
+  have hq : q.val = x.val / y.val :=
+    (Felt.val_ofNat' _).trans (Nat.mod_eq_of_lt (Nat.lt_of_le_of_lt lq x.isLt))
+  have hr : r.val = x.val % y.val :=
+    (Felt.val_ofNat' _).trans (Nat.mod_eq_of_lt (Nat.lt_trans lr y.isLt))
+  have hd : d.val = y.val - (r.val + 1) :=
+    (Felt.val_ofNat' _).trans (Nat.mod_eq_of_lt (Nat.lt_of_le_of_lt (Nat.sub_le _ _) y.isLt))
+  refine ⟨q, r, d, hq, hr, by omega, by omega, by omega, ?_, ?_⟩
+  · apply Fin.ext
+    rw [Felt.val_add, Felt.val_add, Nat.add_mod_mod, hd, show (1 : Felt).val = 1 by decide,
+        Nat.sub_add_cancel (by omega), Nat.mod_eq_of_lt y.isLt]
+  · apply Fin.ext
+    rw [Felt.val_add, Felt.val_mul, Nat.mod_add_mod, hq, hr, Nat.div_add_mod,
+        Nat.mod_eq_of_lt x.isLt]
+
+private def divCode := divmodCode ⟨.fp, 0⟩ 0 ⟨.fp, 1⟩ ⟨.fp, 2⟩
+private def divImage (x y q r d : Felt) :=
+  image divCode [x, y, r + 1, d, y * q, q, r] [r, d, q]
+
+private theorem divTrace (x y q r d : Felt) (restore : d + (r + 1) = y)
+    (product : y * q + r = x) :
+    RunIn (divImage x y q r d) (InRange 0 8) 7 start ⟨8, 72, 64⟩ := by
+  let mem := divImage x y q r d
+  have remCheck : Step mem start ⟨1, 68, 64⟩ := by
+    refine Step.mk (w := Felt.ofInt (wordsOf divCode)[0]) (i := divCode[0].repr.1)
+      (o := ⟨r, pointer, r, some r⟩) (dstA := 71) (op0A := 64) (op1A := 128)
+      rfl rfl trivial ?_ ?_ rfl rfl ?_ rfl rfl rfl rfl rfl rfl
+    all_goals rfl
+  have inc : Step mem ⟨1, 68, 64⟩ ⟨3, 69, 64⟩ := by
+    refine Step.mk (w := Felt.ofInt (wordsOf divCode)[1]) (i := divCode[1].repr.1)
+      (o := ⟨r + 1, r, 1, some (r + 1)⟩) (dstA := 67) (op0A := 71) (op1A := 2)
+      rfl rfl trivial ?_ ?_ rfl rfl ?_ rfl rfl rfl rfl rfl rfl
+    all_goals rfl
+  have gap : Step mem ⟨3, 69, 64⟩ ⟨4, 70, 64⟩ := by
+    refine Step.mk (w := Felt.ofInt (wordsOf divCode)[3]) (i := divCode[2].repr.1)
+      (o := ⟨y, d, r + 1, some (d + (r + 1))⟩) (dstA := 66) (op0A := 68) (op1A := 67)
+      rfl rfl trivial ?_ ?_ rfl rfl ?_ rfl rfl (congrArg some restore) rfl rfl rfl
+    all_goals rfl
+  have gapCheck : Step mem ⟨4, 70, 64⟩ ⟨5, 71, 64⟩ := by
+    refine Step.mk (w := Felt.ofInt (wordsOf divCode)[4]) (i := divCode[3].repr.1)
+      (o := ⟨d, pointer, d, some d⟩) (dstA := 68) (op0A := 64) (op1A := 129)
+      rfl rfl trivial ?_ ?_ rfl rfl ?_ rfl rfl rfl rfl rfl rfl
+    all_goals rfl
+  have quotCheck : Step mem ⟨5, 71, 64⟩ ⟨6, 72, 64⟩ := by
+    refine Step.mk (w := Felt.ofInt (wordsOf divCode)[5]) (i := divCode[4].repr.1)
+      (o := ⟨q, pointer, q, some q⟩) (dstA := 70) (op0A := 64) (op1A := 130)
+      rfl rfl trivial ?_ ?_ rfl rfl ?_ rfl rfl rfl rfl rfl rfl
+    all_goals rfl
+  have mul : Step mem ⟨6, 72, 64⟩ ⟨7, 72, 64⟩ := by
+    refine Step.mk (w := Felt.ofInt (wordsOf divCode)[6]) (i := divCode[5].repr.1)
+      (o := ⟨y * q, y, q, some (y * q)⟩) (dstA := 69) (op0A := 66) (op1A := 70)
+      rfl rfl trivial ?_ ?_ rfl rfl ?_ rfl rfl rfl rfl rfl rfl
+    all_goals rfl
+  have sum : Step mem ⟨7, 72, 64⟩ ⟨8, 72, 64⟩ := by
+    refine Step.mk (w := Felt.ofInt (wordsOf divCode)[7]) (i := divCode[6].repr.1)
+      (o := ⟨x, y * q, r, some (y * q + r)⟩) (dstA := 65) (op0A := 69) (op1A := 71)
+      rfl rfl trivial ?_ ?_ rfl rfl ?_ rfl rfl (congrArg some product) rfl rfl rfl
+    all_goals rfl
+  exact .step (by decide) remCheck (.step (by decide) inc (.step (by decide) gap
+    (.step (by decide) gapCheck (.step (by decide) quotCheck (.step (by decide) mul
+      (.step (by decide) sum (.done _)))))))
+
+/-- An actual seven-step execution for every admissible u8, u16, u32 or u64
+pair, with the three range cells in their emitted order. -/
+theorem uintSafeDivmod_constructed {x y : Felt} (hx : x.val < 2^64) (hy : y.val < 2^64)
+    (pos : 0 < y.val) : ∃ c, uintSafeDivmodImpl binary = some c ∧
+      Constructed c binary [[pointer], [x], [y]] := by
+  obtain ⟨q, r, d, _, _, bq, br, bd, restore, product⟩ :=
+    divmod_advice (x := x) (y := y) (by omega) (by omega) pos
+  refine ⟨_, rfl, ?_⟩
+  refine construct [x, y, r + 1, d, y * q, q, r] [r, d, q]
+    (by change (wordsOf divCode).length ≤ 64; decide)
+    (by intro b hb; simp only [List.mem_singleton] at hb; subst b; dsimp only [Compiled.size]; decide)
+    rfl rfl (by simp [br, bd, bq]) ?_
+  exact ⟨⟨8, 72, 64⟩, 7, divTrace x y q r d restore product, by dsimp only [Compiled.size]; decide⟩
 
 end HairyCairoSpec.Refine

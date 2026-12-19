@@ -1,0 +1,51 @@
+{
+  "specification": "hc-check/source-closed/v1",
+  "cases": [
+    {
+      "name": "snapshot-constant",
+      "compiler_profiles": ["2.19.6"],
+      "source": "constant.cairo",
+      "property": "Snapshot equality must invoke the user projection in a constant and at runtime. Agreement on a structural fold cannot authorize either compiler.",
+      "stage": "source-to-Sierra",
+      "obligation": "OBL-SRC-VALUE",
+      "theorem": "HairyCairoChecker.Source.Translation.Completed.unique",
+      "reference": "https://github.com/starkware-libs/cairo/issues/10394"
+    },
+    {
+      "name": "projection-identity",
+      "compiler_profiles": ["2.19.6"],
+      "source": "projection.cairo",
+      "property": "Resolve each projection separately by name, independently of the order of fields in record literals.",
+      "stage": "source-to-Sierra",
+      "obligation": "OBL-SRC-VALUE",
+      "theorem": "HairyCairoSpec.Source.Closed.Comparison.core_correct"
+    },
+    {
+      "name": "snapshot-permission",
+      "compiler_profiles": ["2.22.0"],
+      "source": "constant.cairo",
+      "property": "A forwarding implementation on this user type is ineligible in a constant, even if no return path reads it.",
+      "stage": "static admission",
+      "obligation": "OBL-SRC-STATIC",
+      "theorem": "HairyCairoSpec.Source.Closed.admitSource_sound"
+    },
+    {
+      "name": "direct-nonconstant",
+      "compiler_profiles": ["2.19.6", "2.22.0"],
+      "source": "direct.cairo",
+      "property": "Direct use of a non-constant method in a constant must fail before publication.",
+      "stage": "static admission",
+      "obligation": "OBL-SRC-STATIC",
+      "theorem": "HairyCairoSpec.Source.Closed.admitSource_sound"
+    },
+    {
+      "name": "default-inequality",
+      "compiler_profiles": ["2.19.6", "2.22.0"],
+      "source": "default_ne.cairo",
+      "property": "Permission for a user-declared constant eq must not transfer to its default ne.",
+      "stage": "static admission",
+      "obligation": "OBL-SRC-STATIC",
+      "theorem": "HairyCairoSpec.Source.Closed.admitSource_sound"
+    }
+  ]
+}

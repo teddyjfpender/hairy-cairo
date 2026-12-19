@@ -15,10 +15,17 @@ use crate::{Backend, ClaimsArg, canonical, tool};
 
 #[derive(Debug, clap::Args)]
 pub(crate) struct Policy {
-    /// Require matching hc-hs output and complete Lean verification of Sierra to CASM.
+    /// Require matching hc-hs output and a complete, conditional Sierra to CASM proof.
     /// Metered builds require --costs. Sierra input must be versioned JSON.
     #[arg(long)]
     pub(crate) require_complete: bool,
+    /// Additionally prove semantic typing and total Sierra evaluation on admissible inputs.
+    /// `GasBuiltin` arguments use unsigned 64-bit counters, including inside aggregates.
+    /// Requires --require-complete, --receipt and --cert-v1 for independent replay.
+    /// Metered programs also require --costs and --gas-meta.
+    /// The receipt remains conditional on the CASM execution assumptions.
+    #[arg(long, requires_all = ["require_complete", "receipt"])]
+    require_typed: bool,
     /// Trusted local gas costs for this exact Sierra JSON (hc-oracle gas-costs).
     #[arg(long, requires = "require_complete", conflicts_with = "no_gas")]
     costs: Option<PathBuf>,
@@ -112,6 +119,7 @@ impl Policy {
     ) -> Self {
         Self {
             require_complete,
+            require_typed: false,
             costs,
             reject_external,
             receipt: require_complete.then(|| format!("{key}.receipt.json").into()),
@@ -119,6 +127,13 @@ impl Policy {
     }
 
     pub(crate) fn validate(&self, options: &Backend) -> Result<()> {
+        if self.require_typed {
+            ensure!(options.cert_v1.is_some(), "--require-typed requires --cert-v1 for replay");
+            ensure!(
+                options.no_gas || options.gas_meta.is_some(),
+                "metered --require-typed requires --gas-meta for replay"
+            );
+        }
         if self.require_complete {
             ensure!(
                 !matches!(options.claims, Some(ClaimsArg::Baseline)),
@@ -175,7 +190,8 @@ impl Policy {
         fs::write(&casm, inputs.casm)?;
         fs::write(&cert, inputs.cert)?;
         let mut checker = Command::new(tool("HC_CHECK", "hc-check"));
-        checker.arg("sierra-casm-complete").arg(&source).arg(casm).arg(cert);
+        let mode = if self.require_typed { "sierra-casm-typed" } else { "sierra-casm-complete" };
+        checker.arg(mode).arg(&source).arg(casm).arg(cert);
         match (inputs.meta, &costs) {
             (Some(meta), Some(table)) => {
                 let gas = work.path("gas.json");
@@ -197,8 +213,29 @@ impl Policy {
             output.status,
             String::from_utf8_lossy(&output.stderr).trim()
         );
-        let scopes =
-            inputs.verify_receipt(&output.stdout, costs.as_deref(), self.reject_external)?;
+        let backend = if self.require_typed {
+            let verdict: Value =
+                serde_json::from_slice(&output.stdout).context("invalid typed receipt")?;
+            ensure!(
+                verdict["backend"].is_object(),
+                "typed receipt does not match the requested scope and profile"
+            );
+            let program = hc_sierra::parse_json(inputs.sierra).map_err(anyhow::Error::msg)?;
+            let expected = json!({
+                "format":"hc-check/sierra-casm-typed/v1", "upstream":target.upstream(),
+                "backend":verdict["backend"], "production":false, "scope":"all-functions-typed",
+                "functions":program.functions.len(), "sierra":"total-unique-on-admissible-inputs",
+                "casm":"conditional-on-Automatic.Run",
+            });
+            ensure!(
+                output.stdout == canonical(&expected)?,
+                "typed receipt does not match the requested scope and profile"
+            );
+            canonical(&verdict["backend"])?
+        } else {
+            output.stdout.clone()
+        };
+        let scopes = inputs.verify_receipt(&backend, costs.as_deref(), self.reject_external)?;
         eprintln!("Sierra-to-CASM proof scopes: {}", Value::Object(scopes));
         Ok(output.stdout)
     }

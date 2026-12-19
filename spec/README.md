@@ -18,6 +18,11 @@ other package in this repository). Every certificate claim is stated against the
 | `Sierra/Libfunc`, `Sierra/Libfuncs/*` | libfunc semantics as branch relations on cell values (felt252, mem, uint, enum, locals and structs, gas); all deterministic except `alloc_local` (any value) |
 | `Core/Syntax` | typed Core skeleton |
 | `Cost/Model` | resources, cost tables, calibrated estimates |
+| `Source/{Contract,Equality,Closed,Reader,Policy}` | observational preservation, a resolved example, closed source interpretation, typed Core, folding and compatibility |
+| `Math/Unsigned` and `Refine/MathUnsigned` | [natural-number laws and exact Sierra bridges](../docs/spec/mathematical-operations.md) |
+| `Refine/LocalWitness` | a disjoint frame, code and range-check layout for constructive CASM executions |
+| `Refine/Automatic*` | [automatic typing](../docs/spec/automatic-typing.md), total evaluation and uniqueness for admitted functions |
+| `Gas/Path` and `Host/*` | path budgets, nested calls, rollback, pool arithmetic and ordered effects |
 | `Refine/Reference` | upstream reference expressions (`CellExpr`, `RefExpr`), evaluation, `ap` shifts |
 | `Refine/Implements` | `Compiled` fragments; `Implements` (every memory, so every hint value) and `HintsConstrained`; range-check hypothesis |
 | `Refine/Libfuncs/*` | templates mirroring upstream and their `_sound` proofs: felt252 add/sub/mul/const/is_zero, store_temp/rename/dup/drop, jump, branch_align, u8–u128 overflowing add/sub and eq, two-variant enum_init/match; `Locals`: `build_identity` (upcast, `*_to_felt252`, ap-tracking, …), struct_construct/deconstruct, alloc_local, store_local, finalize_locals, redeposit_gas; `Gas`: withdraw_gas (constant cost) |
@@ -59,11 +64,15 @@ Sierra execution in which every call runs its callee (`Returns.call`), recursion
 (induction on the run length). `ap`-based references survive a call when the callee's `ap` change
 is known. The checker instantiates it as `check_sound`.
 
-Open: discharging `RcHyp` from the range-check segment and
-the typing gap (`IllTyped`) from Sierra type checking, the memory-totality hypothesis,
-`u128s_from_felt252`, `get_builtin_costs` (a `call` to the end of the program, outside the
-fragment model) and the cost-table forms of `withdraw_gas`/`redeposit_gas`, enums with more than
-two variants, `felt252_div`, and the remaining libfuncs. `u128_lt` is not a separate generic
-libfunc in 2.19.6; `<` on unsigned integers compiles to `overflowing_sub`, which is proved.
+The [automatic typing checker](../docs/spec/automatic-typing.md) rules out
+`IllTyped` on its admitted inputs. The [closed comparison checker](../docs/spec/18-independent-assurance.md)
+also validates a proposed memory image and proves execution through RET.
+Extending this result to open programs requires constructing compatible
+memories across instructions, calls, range checks and other builtins.
+The standalone [arithmetic witnesses](../docs/spec/mathematical-operations.md)
+address individual operations on a fixed layout.
 
-Toolchain: `lean-toolchain` pins `leanprover/lean4:v4.37.1`.
+The [gas path theorem](../docs/spec/gas-model.md) bounds graph charges under
+the selected tariff. It leaves the connection to physical resources open.
+
+`lean-toolchain` pins `leanprover/lean4:v4.37.1`.

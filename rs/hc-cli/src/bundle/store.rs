@@ -62,12 +62,12 @@ impl Store {
         self.supplied.is_some()
     }
 
-    pub(super) fn supplied(&self, name: &str) -> Option<&[u8]> {
+    pub(crate) fn supplied(&self, name: &str) -> Option<&[u8]> {
         self.supplied.as_ref()?.get(name).map(Vec::as_slice)
     }
 
     /// Original snapshot, independent of the files given to subprocesses.
-    pub(super) fn bytes(&self, name: &str) -> Result<&[u8]> {
+    pub(crate) fn bytes(&self, name: &str) -> Result<&[u8]> {
         self.files.get(name).map(Vec::as_slice).with_context(|| format!("missing {name}"))
     }
 

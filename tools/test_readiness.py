@@ -60,16 +60,28 @@ class Readiness(TestCase):
                 check()
 
     def test_transition_requires_same_inputs_and_all_probes(self):
-        native = {"native_sha256": "a", "reference_sha256": "b"}
+        native = {"native_sha256": "a", "reference_sha256": "b",
+                  "samples": [{"inputs": [], "status": "success", "values": ["42"]}]}
+        answer = ["success", ["42"], 0]
+        probes = [{"budget": i, "native": answer if i else ["panic", ["2"], 0],
+                   "reference": answer} for i in range(3)]
         row = {"native_sierra_sha256": "a", "sierra_sha256": "b", "native": 1,
                "reference": 0, "budgets": [0, 1, 2], "changed_status_or_values": [0],
-               "changed_gas": []}
+               "changed_gas": [], "observations": probes}
         report.check_transition("toy", row, native)
         for key, value in [("native_sierra_sha256", "b"), ("sierra_sha256", "a"),
                            ("budgets", [1, 2]), ("native", True), ("reference", -1),
-                           ("changed_gas", [3]), ("changed_status_or_values", [0, 0])]:
+                           ("changed_gas", [3]), ("changed_status_or_values", [0, 0]),
+                           ("changed_status_or_values", []), ("changed_status_or_values", [False]),
+                           ("observations", None), ("observations", probes[:-1]),
+                           ("observations", probes[::-1])]:
             with self.subTest(key=key), self.assertRaises(ValueError):
                 report.check_transition("toy", {**row, key: value}, native)
+        for observation in (answer, ["entry-refusal", ["42"], None], ["panic", ["2"], 1],
+                            ["panic", ["2"], False], ["panic", [2], 0], ["unknown", [], 0]):
+            altered = [{**probes[0], "native": observation}, *probes[1:]]
+            with self.subTest(observation=observation), self.assertRaises(ValueError):
+                report.check_transition("toy", {**row, "observations": altered}, native)
 
     def test_proof_input_and_publication_are_bound(self):
         with TemporaryDirectory() as tmp:

@@ -10,21 +10,6 @@ hint. This removes one temporary and one executed instruction and keeps
 all three range checks and the same public relation.
 -/
 
-namespace HairyCairoSpec.Sierra
-
-/-- The precondition reflects the singleton type, with an unchanged relation. -/
-def constantDivmod (N d : Nat) : LibfuncSem where
-  branches := 1
-  pre ins := ∃ rc x y, ins = [[rc], [x], [y]] ∧ x.val < N ∧ y.val = d ∧ 0 < d
-  rel := (rangedDivmod N (d+1)).rel
-
-/-- On well-typed inputs every output of this relation is unique. -/
-theorem constantDivmod_det (N d : Nat) : (constantDivmod N d).Deterministic := by
-  rintro vs b b' outs outs' ⟨rc, x, y, hv, hx, hy, hd⟩
-  exact rangedDivmod_det N (d+1) vs b b' outs outs' ⟨rc, x, y, hv, hx, by omega, by omega⟩
-
-end HairyCairoSpec.Sierra
-
 namespace HairyCairoSpec.Refine
 
 open HairyCairoSpec.Casm HairyCairoSpec.Sierra

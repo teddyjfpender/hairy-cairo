@@ -35,10 +35,20 @@ import HairyCairoSpec.Core.Lower
 import HairyCairoSpec.Core.Lir
 import HairyCairoSpec.Source.Contract
 import HairyCairoSpec.Source.Equality
+import HairyCairoSpec.Source.Closed
+import HairyCairoSpec.Source.Reader
+import HairyCairoSpec.Source.Policy
+import HairyCairoSpec.Math.Unsigned
+import HairyCairoSpec.Refine.MathUnsigned
+import HairyCairoSpec.Refine.Automatic
+import HairyCairoSpec.Refine.AutomaticRules
+import HairyCairoSpec.Host.Semantics
+import HairyCairoSpec.Host.Pool
 import HairyCairoSpec.Cost.Model
 import HairyCairoSpec.Refine.Reference
 import HairyCairoSpec.Refine.Implements
 import HairyCairoSpec.Refine.Exec
+import HairyCairoSpec.Refine.LocalWitness
 import HairyCairoSpec.Refine.Block
 import HairyCairoSpec.Refine.Libfuncs.Felt252
 import HairyCairoSpec.Refine.Libfuncs.Control
@@ -153,3 +163,4 @@ import HairyCairoSpec.Opt.Compact
 import HairyCairoSpec.Opt.Ledger
 import HairyCairoSpec.Opt.Sort
 import HairyCairoSpec.Gas.Cost
+import HairyCairoSpec.Gas.Path

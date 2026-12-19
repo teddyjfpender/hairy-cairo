@@ -1,15 +1,15 @@
 //! `o2-run`: the O2 pilot's oracle driver (bench/o2/README.md).
 //!
-//! * `casm <program.sierra.json> -o <casm.json>` lowers Sierra using the selected Cairo version
-//!   (no gas) and writes the CASM as JSON: one object per instruction, operands and hints in
-//!   `cairo-lang-casm`'s own serde shape, plus every Sierra function's entry offset. This is the
-//!   input of `hc-opt o2` (hs/hc-opt, `HairyCairo.Opt.O2`).
+//! * `casm <program.sierra.json> -o <casm.json> [--gas]` writes the selected upstream lowering
+//!   with operands and hints in `cairo-lang-casm`'s serde shape, every Sierra function's entry
+//!   offset and any metered ordinary constant segments.
 //! * `run <program.sierra.json> [--casm <casm.json>] [--arg N]...` runs `::main`. Without
 //!   `--casm` it runs upstream's own lowering (as `o1-run run`). With `--casm` it runs the given
-//!   CASM instead, under the same upstream entry wrapper, hint processor and VM: the Sierra
-//!   program only supplies `main`'s signature (argument and return layout) and the entry code.
+//!   CASM under the same upstream entry wrapper, hint processor and VM. Sierra supplies
+//!   `main`'s signature and the entry code, and binds constant data to a fresh lowering.
 //!   It prints status, values and resources as one JSON line.
 
+mod constants;
 mod profile;
 #[cfg(feature = "contract")]
 mod contract;
@@ -78,7 +78,7 @@ enum Command {
         #[arg(short, long)]
         out: PathBuf,
     },
-    /// Lower a Sierra JSON program with upstream Sierra->CASM (no gas) and write it as JSON.
+    /// Lower Sierra with upstream and write structural CASM, including metered boxed constants.
     Casm {
         path: PathBuf,
         #[arg(short, long)]
@@ -149,12 +149,16 @@ fn metadata(gas: bool) -> Option<MetadataComputationConfig> {
 }
 
 fn casm(path: PathBuf, out: PathBuf, gas: bool) -> Result<()> {
-    let program = load(&path)?;
-    let builder = RunnableBuilder::new(program.clone(), metadata(gas))?;
+    let builder = RunnableBuilder::new(load(&path)?, metadata(gas))?;
+    let doc = casm_document(&builder, gas)?;
+    std::fs::write(out, serde_json::to_string_pretty(&doc)? + "\n")?;
+    Ok(())
+}
+
+fn casm_document(builder: &RunnableBuilder, gas: bool) -> Result<Value> {
+    let program = builder.sierra_program();
     let cairo = builder.casm_program();
-    if !cairo.consts_info.segments.is_empty() {
-        bail!("constant segments are not supported by the O2 pilot");
-    }
+    let tail = constants::lowered(builder, gas)?;
     let mut pc = 0;
     let mut instructions = vec![];
     for instruction in &cairo.instructions {
@@ -182,7 +186,7 @@ fn casm(path: PathBuf, out: PathBuf, gas: bool) -> Result<()> {
         })
         .collect();
     let statements: Vec<usize> = info.iter().map(|s| s.start_offset).collect();
-    let doc = json!({
+    let mut doc = json!({
         "format": "o2-casm/v0",
         "producer": format!("cairo-lang {} (o2-run casm, {})",
             cairo_lang_filesystem::db::CORELIB_VERSION,
@@ -193,12 +197,20 @@ fn casm(path: PathBuf, out: PathBuf, gas: bool) -> Result<()> {
         "statements": statements,
         "instructions": instructions,
     });
-    std::fs::write(out, serde_json::to_string_pretty(&doc)? + "\n")?;
-    Ok(())
+    if !tail.is_empty() {
+        doc["constant_words"] = json!(tail.iter().map(ToString::to_string).collect::<Vec<_>>());
+    }
+    Ok(doc)
 }
 
 fn artifact(path: PathBuf, out: PathBuf) -> Result<()> {
     let doc: Value = serde_json::from_str(&std::fs::read_to_string(&path)?)?;
+    let result = assemble_artifact(&doc)?;
+    std::fs::write(out, serde_json::to_string_pretty(&result)? + "\n")?;
+    Ok(())
+}
+
+fn assemble_artifact(doc: &Value) -> Result<Value> {
     let instructions = doc["instructions"]
         .as_array()
         .ok_or_else(|| anyhow!("no instructions"))?
@@ -207,6 +219,7 @@ fn artifact(path: PathBuf, out: PathBuf) -> Result<()> {
         .collect::<Result<Vec<_>>>()?;
     let mut bytecode = vec![];
     let mut listing = vec![];
+    let tail = constants::parse(doc, &instructions)?;
     for instruction in &instructions {
         let pc = bytecode.len();
         let words = instruction.assemble().encode();
@@ -218,13 +231,12 @@ fn artifact(path: PathBuf, out: PathBuf) -> Result<()> {
         }));
         bytecode.extend(words.iter().map(ToString::to_string));
     }
-    let doc = json!({
+    bytecode.extend(tail.iter().map(ToString::to_string));
+    Ok(json!({
         "producer": doc["producer"].as_str().unwrap_or("o2-run artifact"),
         "bytecode": bytecode,
         "instructions": listing,
-    });
-    std::fs::write(out, serde_json::to_string_pretty(&doc)? + "\n")?;
-    Ok(())
+    }))
 }
 
 fn instruction_json(i: &Instruction) -> Result<Value> {
@@ -244,6 +256,9 @@ fn instruction_json(i: &Instruction) -> Result<Value> {
 
 fn instruction_from_json(v: &Value) -> Result<Instruction> {
     let body = &v["body"];
+    if body.as_object().is_none_or(|fields| fields.len() != 1) {
+        bail!("expected a single instruction body");
+    }
     let de = |x: &Value| -> Result<Value> { Ok(x.clone()) };
     let cell = |x: &Value| -> Result<CellRef> { Ok(serde_json::from_value(de(x)?)?) };
     let res = |x: &Value| -> Result<ResOperand> { Ok(serde_json::from_value(de(x)?)?) };
@@ -267,8 +282,13 @@ fn instruction_from_json(v: &Value) -> Result<Instruction> {
     } else {
         bail!("unknown instruction {body}");
     };
+    let inc_ap = flag(&v["inc_ap"])?;
+    // The upstream assembler asserts this invariant.
+    if inc_ap && matches!(parsed, InstructionBody::Call(_) | InstructionBody::AddAp(_) | InstructionBody::Ret(_)) {
+        bail!("unexpected ap++");
+    }
     let hints: Vec<Hint> = serde_json::from_value(v["hints"].clone())?;
-    Ok(Instruction { body: parsed, inc_ap: flag(&v["inc_ap"])?, hints })
+    Ok(Instruction { body: parsed, inc_ap, hints })
 }
 
 fn run(
@@ -329,8 +349,7 @@ fn run(
                 }
                 bytecode.extend(instruction.assemble().encode());
             }
-            #[cfg(feature = "contract")]
-            bytecode.extend(contract::constants(&doc, &builder)?);
+            bytecode.extend(constants::checked(&doc, &instructions, &builder, available_gas.is_some())?);
             let len = bytecode.len() - header.iter().map(|i| i.body.op_size()).sum::<usize>();
             for instruction in create_code_footer() {
                 bytecode.extend(instruction.assemble().encode());

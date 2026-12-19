@@ -2,7 +2,8 @@
 
 Each section reproduced a finding at 8e1dd38 (34 counterexamples standing, README.md). After
 the fixes every section checks the fixed behaviour and counts what still stands; the runner
-exits 1 if anything does. `make conform` runs sections A-E; section F needs the O1 runner:
+exits 1 if anything does. `make conform` runs all sections. A-E use the checked-in
+corpus and its legacy tools. F compiles fresh inputs with the current O1 runner.
 
     make rs hs lean
     python3 -I conformance/forgeries/review2/run.py --only ABCDE
@@ -44,6 +45,9 @@ from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
 REPO = HERE.parents[2]
+sys.path.insert(0, str(HERE))
+import review_pins as pins  # noqa: E402
+
 CORPUS = REPO / "conformance" / "corpus"
 RECIPES = HERE / "recipes"
 FORMAT = "hc-forgery/sierra-casm/v1"
@@ -215,7 +219,7 @@ def write_recipes(tools, scratch: Path) -> None:
             r["execution"] = old["execution"]
         path.write_text(json.dumps(r, indent=2) + "\n")
     # Record D-EXEC verdicts: replay once and copy what hc-conform reports as stale.
-    out = conform_recipes(tools, scratch)
+    out = conform_recipes(tools, scratch, updating=True)
     for m in re.finditer(r"STALE (\S+): execution is Execution \{ verdict: \"(\w[\w-]*)\", how: \"([\w-]+)\" \}", out):
         path = Path(m.group(1))
         r = json.loads(path.read_text())
@@ -223,10 +227,13 @@ def write_recipes(tools, scratch: Path) -> None:
         path.write_text(json.dumps(r, indent=2) + "\n")
 
 
-def conform_recipes(tools, scratch: Path) -> str:
+def conform_recipes(tools, scratch: Path, *, updating=False) -> str:
     p = subprocess.run([tools.hc_conform, "forgeries", "--checker", tools.hc_check, "--scratch", str(scratch / "A"),
                         "--recipes", str(RECIPES), "--corpus", str(CORPUS)], capture_output=True, text=True)
-    return p.stdout + p.stderr
+    out = p.stdout + p.stderr
+    if p.returncode and not (updating and "STALE " in out):
+        raise SystemExit(f"{tools.hc_conform} forgeries failed ({p.returncode}): {out[-1200:]}")
+    return out
 
 
 def gas_meta(tools, case: str, scratch: Path) -> Path:
@@ -314,6 +321,9 @@ A_EXPECT = {
 
 def section_a(tools, scratch: Path) -> int:
     out = conform_recipes(tools, scratch)
+    if ({p.stem for p in RECIPES.rglob("*.json")} != A_EXPECT.keys()
+            or f"sierra-casm forgeries: {len(A_EXPECT)} replayed over 2 case(s)" not in out.splitlines()):
+        raise SystemExit(f"Incomplete review2 recipe replay: {out[:500]}")
     accepted = re.findall(r"ACCEPTED FORGERY \(([^,]+), expected ([^)]+)\): (\S+)", out)
     stale = re.findall(r"STALE .*", out)
     standing = len(accepted) + len(stale)
@@ -430,9 +440,11 @@ def section_d(tools, scratch: Path) -> int:
     stub = scratch / "rust-declines-everything.sh"
     stub.write_text("#!/bin/bash\necho 'unsupported libfunc felt252_const (simulated regression)' >&2\nexit 3\n")
     stub.chmod(0o755)
+    expectation = REPO / "conformance/expected-support.json"
+    expected = len(json.loads(expectation.read_text())["rust"])
     p = subprocess.run([tools.hc_conform, "differential", "--corpus", str(CORPUS), "--rust", str(stub),
                         "--haskell", tools.hc_hs, "--checker", tools.hc_check, "--scratch", str(scratch / "D"),
-                        "--expect", str(REPO / "conformance/expected-support.json")],
+                        "--expect", str(expectation)],
                        capture_output=True, text=True)
     rust = [line.strip() for line in p.stdout.splitlines()
             if line.strip().startswith(("casm (rust", "certificate (rust", "coverage floor"))]
@@ -441,7 +453,10 @@ def section_d(tools, scratch: Path) -> int:
     for line in rust:
         print("   " + line)
     print(f"   hc-conform differential exit {p.returncode}, {floor} coverage-floor failures for rust")
-    return int(p.returncode == 0 or floor == 0)
+    if p.returncode != 1 or not expected or floor != expected or "FAIL coverage (haskell)" in p.stderr:
+        print(f"   Expected all {expected} Rust coverage failures and no Haskell failures: {p.stderr[-500:]}")
+        return 1
+    return 0
 
 
 # --------------------------------------------------------------------------------------------
@@ -488,22 +503,37 @@ def section_f(tools, scratch: Path) -> int:
     if not o1_run:
         print("F  skipped (set O1_RUN to bench/o1/runner's o1-run)")
         return 0
-    corelib = os.environ.get("UPSTREAM_CORELIB", str(Path.home() / ".cache/hairy-cairo/cairo-2.19.6/corelib/src"))
+    pins.require_runner(o1_run, "o1-run")
+    pins.require_version(tools.current_oracle, f"cairo-lang {pins.UPSTREAM_VERSION}", "version")
+    pins.require_corelib()
     d = scratch / "F"
     d.mkdir(parents=True, exist_ok=True)
 
     def run(path, n, gas):
         p = subprocess.run([o1_run, "run", str(path), "--arg", str(n), "--available-gas", str(gas)],
                            capture_output=True, text=True)
+        low_gas = "Error: run failed\n\nCaused by:\n    Not enough gas to call function."
+        if p.returncode == 1 and not p.stdout and p.stderr.strip() == low_gas:
+            return ("out of gas", [], None)
         if p.returncode:
-            return ("error", [], None)
+            raise SystemExit(f"{o1_run} failed on {path.name} n={n} gas={gas} ({p.returncode}): {p.stderr[-500:]}")
         r = json.loads(p.stdout.strip().splitlines()[-1])
-        return (r["status"], r["values"], int(r["gas_consumed"]))
+        consumed = int(r["gas_consumed"])
+        if (r["gas"] is not True or not 0 <= consumed <= gas or consumed + int(r["gas_counter"]) != gas or
+                not isinstance(r["values"], list) or not r["values"]):
+            raise SystemExit(f"Invalid metered result for {path.name} n={n} gas={gas}: {r}")
+        if r["status"] == "panic" and r["values"] == [str(int.from_bytes(b"Out of gas", "big"))]:
+            return ("out of gas", [], consumed)
+        if r["status"] != "success":
+            raise SystemExit(f"Unexpected result for {path.name} n={n} gas={gas}: {r}")
+        return (r["status"], r["values"], consumed)
 
     def min_budget(path, n):
         """The smallest budget with which the run returns what it returns with ample gas."""
         want = run(path, n, 10 ** 9)[:2]
         lo, hi = 0, 10 ** 7
+        if want[0] != "success" or run(path, n, hi)[:2] != want:
+            raise SystemExit(f"No successful reference for {path.name} n={n}")
         while lo < hi:
             mid = (lo + hi) // 2
             if run(path, n, mid)[:2] == want:
@@ -516,14 +546,14 @@ def section_f(tools, scratch: Path) -> int:
     print("F  metered o1 arms against upstream at small n (smallest sufficient budget, gas consumed):")
     for name in ("felt_loop", "fib", "recurrence", "u128_checked", "div12289", "pedersen_chain", "poseidon_chain"):
         src = d / f"{name}.gas.sierra.json"
-        subprocess.run([o1_run, "sierra", str(REPO / "bench/o1/workloads" / f"{name}.cairo"), "--corelib", corelib,
-                        "--gas", "-o", str(src)], check=True, capture_output=True)
+        subprocess.run([o1_run, "sierra", str(REPO / "bench/o1/workloads" / f"{name}.cairo"), "--corelib", pins.CORELIB,
+                        "--gas", "-o", str(src)], check=True, stdout=subprocess.DEVNULL)
         arms = {}
         for label, loop in (("o1", "stores"), ("o1_peel", "peel")):
             opt, cert = d / f"{name}.gas.{label}.sierra.json", d / f"{name}.{label}.cert.json"
             subprocess.run([tools.hc_opt, str(src), "-o", str(opt), "--cert", str(cert), "--range", "on",
-                            "--loop", loop, "--allow-metered", "--lower-with", tools.hc_oracle],
-                           check=True, capture_output=True)
+                            "--loop", loop, "--allow-metered", "--lower-with", tools.current_oracle],
+                           check=True, stdout=subprocess.DEVNULL)
             arms[label] = (opt, json.loads(cert.read_text())["gas_relation"])
         for n in (0, 1, 2, 3):
             budget = min_budget(src, n)
@@ -532,6 +562,8 @@ def section_f(tools, scratch: Path) -> int:
             for label, (opt, rel) in arms.items():
                 at = run(opt, n, budget)
                 ample = run(opt, n, 10 ** 9)
+                if ample[:2] != up[:2] or (at[0] == "success" and at[:2] != up[:2]):
+                    raise SystemExit(f"Wrong {label} result for {name} n={n}: {up=}, {at=}, {ample=}")
                 fits = at[:2] == up[:2]
                 excess = ample[2] - up[2]
                 k = rel.get("excess_store_temps_per_loop_entry")
@@ -552,10 +584,11 @@ def section_f(tools, scratch: Path) -> int:
 
 class Tools:
     def __init__(self):
-        rs = REPO / "rs/target/release"
+        legacy = REPO / "rs/oracle-219/target/release"
         self.hc_check = str(REPO / "checker/.lake/build/bin/hc-check")
-        self.hc_oracle = str(rs / "hc-oracle")
-        self.hc_conform = str(rs / "hc-conform")
+        self.hc_oracle = str(legacy / "hc-oracle-219")
+        self.hc_conform = str(legacy / "hc-conform-219")
+        self.current_oracle = str(REPO / "rs/target/release/hc-oracle")
         self.hc_hs = hs_bin("hc-hs")
         self.hc_opt = hs_bin("hc-opt:exe:hc-opt")
 
@@ -566,6 +599,8 @@ def main() -> int:
     ap.add_argument("--only", default="ABCDEF")
     args = ap.parse_args()
     tools = Tools()
+    if args.write or set(args.only) & set("ABDE"):
+        pins.require_legacy(tools.hc_oracle, CORPUS)
     with tempfile.TemporaryDirectory(prefix="review2-") as tmp:
         scratch = Path(tmp)
         if args.write:

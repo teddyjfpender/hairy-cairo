@@ -522,12 +522,32 @@ buildRegistry p = do
   let byLong = Map.fromList [(tdLong d, tdId d) | d <- progTypes p]
       functions = Map.fromList [(fnId f, f) | f <- progFunctions p]
       partial = Registry types byLong Map.empty functions
+  -- Check the original integer, before lowering any Const to field cells.
+  mapM_ (checkConstant partial) (Map.toList types)
   layouts <- either (Left . SpecializationError "Circuit") Right (C.circuitLayouts tupleUserType p)
   libfuncs <-
     Map.fromList
       <$> traverse (\d -> (ldId d,) <$> specialise layouts partial (libfuncName p (ldId d)) (ldLong d)) (progLibfuncs p)
   pure partial {regLibfuncs = libfuncs}
   where
+    checkConstant r (ty, entry) = case teCore entry of
+      TyConst inner args -> case teCore <$> lookupType r inner of
+        Just t@(TyUint _) -> checkInt t args
+        Just t@(TySint _) -> checkInt t args
+        Just (TyBuiltin name) | name == "ClassHash" || name == "ContractAddress" ->
+          case args of
+            [ArgValue c] | 0 <= c && c < addressLimit -> pure ()
+            _ -> reject "constant outside type range"
+        Just (TyNonZero expected) | Just TyFelt252 <- teCore <$> lookupType r expected ->
+          case args of
+            [ArgType c] | Just (TyConst actual [ArgValue v]) <- teCore <$> lookupType r c
+                        , actual == expected && v `mod` primeP /= 0 -> pure ()
+            _ -> reject "invalid NonZero felt252 constant"
+        _ -> pure ()
+      _ -> pure ()
+      where
+        reject = Left . SpecializationError (typeName p ty)
+        checkInt t args = either reject (const (pure ())) (integerConstant t args)
     addType acc d = do
       core <- coreType (typeName p (tdId d)) (tdLong d)
       info <- maybe (Left (SpecializationError (typeName p (tdId d)) "missing declared_type_info")) Right (tdInfo d)
@@ -646,6 +666,14 @@ rangeOf = \case
   TyBytes31 -> Just (Range 0 (2 ^ (248 :: Int)))
   _ -> Nothing
 
+integerConstant :: CoreType -> [GenericArg] -> Either String Integer
+integerConstant t args = case (rangeOf t, args) of
+  (Just (Range lo hi), [ArgValue c]) | lo <= c && c < hi -> pure c
+  _ -> Left "integer constant outside type range"
+
+addressLimit :: Integer
+addressLimit = 2 ^ (251 :: Int)
+
 -- | Upstream @BoundedIntDivRemAlgorithm@.
 data DivRemAlgorithm = KnownSmallRhs | KnownSmallQuotient !Integer | KnownSmallLhs !Integer
   deriving stock (Eq, Show)
@@ -719,7 +747,7 @@ constValues r = go
                 Just (TyConst actual _) | actual == expected -> pure ()
                 _ -> Left "mismatched NonZero constant type"
               cells <- go t
-              when (all (== 0) cells) (Left "zero NonZero constant")
+              when (all (\v -> v `mod` primeP == 0) cells) (Left "zero NonZero constant")
               pure cells
             (TyEcPoint, [ArgValue x, ArgValue y])
               | x == 0 && y == 0 -> pure [0, 0]
@@ -953,7 +981,6 @@ specialise layouts r name (LongId g args) =
       [ArgValue n] | n >= 1 && n <= 4 -> pure n
       _ -> bad "expected 1 to 4 limbs"
     u384Id = userTypeFromDigits [3482695867, 3335550585, 335746935, 247416870, 4036788311, 2831610486, 1100625393, 56484342]
-    addressLimit = 2 ^ (251 :: Int)
     boundedConst limit = case args of
       [ArgValue c] | c >= 0 && c < limit -> pure (KUintConst c)
       _ -> bad "constant outside type range"
@@ -972,7 +999,7 @@ specialise layouts r name (LongId g args) =
       _ | Just op <- stripFelt g "felt252_" "", Just o <- feltOp op -> noArgs >> pure (KFeltBinOp o)
       _ | Just op <- stripFelt g "felt252_" "_const", Just o <- feltOp op -> case args of
           [ArgValue c] -> do
-            when (o == FDiv && c == 0) (bad "division by the zero constant")
+            when (o == FDiv && c `mod` primeP == 0) (bad "division by the zero constant")
             pure (KFeltBinOpConst o c)
           _ -> bad "expected a value argument"
       "sha512_state_handle_init" -> noArgs >> pure KUintToFelt
@@ -1196,9 +1223,7 @@ specialise layouts r name (LongId g args) =
       "bytes31_to_felt252" -> noArgs >> pure KUintToFelt
       "bytes31_try_from_felt252" -> noArgs >> pure (KWideTryFromFelt 248)
       _ | Just b <- sintWidth -> case sintOp b of
-          "_const" -> case args of
-            [ArgValue c] -> pure (KUintConst c)
-            _ -> bad "expected a value argument"
+          "_const" -> KUintConst <$> either bad pure (integerConstant (TySint b) args)
           "_to_felt252" -> noArgs >> pure KUintToFelt
           "_eq" -> noArgs >> pure KUintEq
           "_wide_mul" | b /= 128 -> noArgs >> pure KUintWideMul
@@ -1208,9 +1233,7 @@ specialise layouts r name (LongId g args) =
           "_overflowing_sub_impl" -> let (lo, hi) = sintRange b in noArgs >> pure (KSintOverflowing FSub lo hi)
           _ -> Left (Unsupported g name)
       _ | Just w <- uintWidth -> case uintOp w of
-          "_const" -> case args of
-            [ArgValue c] -> pure (KUintConst c)
-            _ -> bad "expected a value argument"
+          "_const" -> KUintConst <$> either bad pure (integerConstant (TyUint w) args)
           "_overflowing_add" -> noArgs >> pure (KUintOverflowingAdd w)
           "_overflowing_sub" -> noArgs >> pure (KUintOverflowingSub w)
           "_eq" -> noArgs >> pure KUintEq

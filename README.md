@@ -11,8 +11,14 @@ which results agree with Cairo 2.19.6, and which claims the checker can prove.
 The [feature completeness plan](docs/spec/16-feature-completeness.md) lists
 the remaining work and acceptance tests for Haskell, Rust and Lean.
 The [source assurance specification](docs/spec/17-source-assurance.md) defines
-what a proof from Cairo source would require. A complete backend receipt starts
-at Sierra. Run `make test-source` for the focused constant-evaluation regression.
+the release obligations. For a small, unmetered language of closed comparisons,
+the [independent Lean checker](docs/spec/18-independent-assurance.md) reads the
+original Cairo file and validates either compiler through a modeled VM return.
+All current source receipts are experimental. Run `make test-assurance` for
+the proof, regression, mutation and stateful replay gates. For a second
+execution model, [replay the same bytecode in cairo-vm-lean](docs/spec/cairo-vm-lean.md)
+with `make test-cairo-vm-lean`. Adding the OCaml VM checks every recorded
+register triple and populated memory cell across the two engines.
 
 The native front end parses source, resolves declarations, checks types and
 ownership, lowers to control flow and emits Sierra. Rust's `hc compile-cairo`
@@ -92,6 +98,26 @@ Add `--reject-external` to refuse the scopes named `external_*`, including
 syscalls and host diagnostics. [Typing, memory and range-check assumptions](checker/README.md#soundness)
 still apply. Trust the selected executables and cost authority. Re-run the checker
 on the original inputs to confirm any unsigned receipt.
+
+For the [automatic typing fragment](docs/spec/automatic-typing.md), add
+`--require-typed --receipt FILE --cert-v1 FILE` and save `--gas-meta FILE`
+for metered programs. This also requires `--require-complete`. The stronger
+check proves progress and eliminates the failed-precondition alternative
+for admitted Sierra inputs. Machine execution still has explicit premises.
+
+To check a **closed source** and a concrete execution, supply a new directory
+and the original file. The second command works with the checker alone.
+
+```sh
+src=conformance/probes/equality/runtime.cairo
+rs/target/release/hc compile-closed "$src" --target-cairo 2.22.0 -o build/example/closed
+rs/target/release/hc verify-closed build/example/closed --against "$src" --target-cairo 2.22.0
+```
+
+Use `--pipeline upstream` on both commands with a separate directory to
+audit the pinned compiler. The [verdict table](docs/spec/18-independent-assurance.md#evidence-levels)
+separates semantic correctness, compatibility and provenance. There is
+no production receipt for general Cairo.
 
 Use `compile-sierra` on either CLI for a textual `.sierra` or versioned
 `.sierra.json` input. Add `--claims registry` to request the full set of

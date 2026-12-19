@@ -45,6 +45,10 @@ typing and lowering are outside this theorem.
 | `Gas/Cost.lean` | Branch gas equations and the `walletCovers_sound` theorem for a supplied local cost table. |
 | `Core/Syntax.lean`, `Cost/Model.lean` and `Opt/*.lean` | Core syntax, resource accounting and separate optimization lemmas. |
 | `Source/Contract.lean`, `Source/Equality.lean` | [Preservation contract and a closed comparison model](17-source-assurance.md). Source resolution is still an input to this fragment. |
+| `Source/{Closed,Reader,Policy}.lean` | [Versioned source interpretation](18-independent-assurance.md), Core evaluation, lowering, contextual folding and compatibility policies. |
+| `Math/Unsigned.lean`, `Refine/MathUnsigned.lean` | [Independent arithmetic and two-way bridges](mathematical-operations.md) to Sierra. |
+| `Refine/Automatic*.lean` | Typed domains, total evaluation and proofs of preservation. |
+| `Host/*.lean`, `Gas/Path.lean` | [Nested state transitions](host-assurance.md), pool arithmetic and [path bounds](gas-model.md). |
 
 The VM never evaluates a comparison or arithmetic hint. Its memory may
 contain any candidate witness. For deterministic operations the code must
@@ -89,6 +93,8 @@ The following modules implement the executable checks.
 | `SierraCasm/Closed.lean` | Reject partial certificates in strict mode and prove typed and Core refinements under the corresponding Lean witnesses. |
 | `Gas/Solve.lean` | Solve the gas equations from verifier-supplied costs. |
 | `Source/Validator.lean`, `Source/Equality.lean` | Compose checked translations and external readers. Check resolved comparison folds in the [closed fragment](17-source-assurance.md#175-constant-evaluation). |
+| `SierraCasm/Automatic*.lean`, `Source/Translation.lean` | Validate every function, replay the VM and compare original source with LIR, Sierra and the actual CASM stack. |
+| `Math/Unsigned.lean` | Bind mathematical rules to the registry's actual implementation and output branch. |
 | `Opt/*.lean` | Check separate optimization certificates. |
 
 The [executable](../../checker/Main.lean) accepts the v1 inputs via
@@ -117,6 +123,8 @@ invariant preservation and admissible entry arguments. `check_sound_core`
 connects a validated Core field expression to the single returned felt.
 These are additional Lean witnesses, as described in
 [ADR 0022](../adr/0022-typed-refinement.md).
+The [typed CLI](automatic-typing.md) now constructs the typing evidence
+for a restricted fragment. The existing complete receipt stays conditional.
 
 `check_sound_local` uses the relation proved at each statement in isolation.
 For `u128_guarantee_mul` it binds the candidate result cells to a token.
@@ -201,8 +209,10 @@ actually used. No consistency premise is needed for the squash input.
 The read-only `cairo-vm-lean` repositories (Apache-2.0) model the Cairo VM in much
 greater depth (AIR, builtins, bootloader). `HairyCairoSpec.Casm` is intentionally a small
 VM model sufficient for refinement proofs. Where the two disagree, that is a finding to
-investigate, recorded as an issue. A later milestone may prove our `Casm.Step` equivalent
-to theirs; that is not on the M1 to M6 path.
+investigate. The [isolated runner](cairo-vm-lean.md) now tests the two models
+on the same program words. The trust boundary in [ADR 0005](../adr/0005-lean-core-only-trusted-base.md)
+is unchanged. Equivalence of `Casm.Step` and the external VM's transition
+relation for all supported inputs remains open.
 
 ## 5.7 Verifying additional Sierra programs
 

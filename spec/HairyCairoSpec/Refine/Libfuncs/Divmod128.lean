@@ -172,4 +172,131 @@ theorem uint128DivmodImpl_sound {ins : List RefExpr} {c : Compiled}
     (h : uint128DivmodImpl ins = some c) : c.Implements uint128Divmod ins :=
   splitDivImpl_sound (N := 2 ^ 128) (D := 2 ^ 128) (limit := 2 ^ 64) (by decide) (by decide) h
 
+/-! ## Constructive execution of both 128-bit division paths -/
+
+open LocalWitness
+
+private def splitCode := (splitDivBody (2^64) ⟨.fp, 0⟩ 0 ⟨.fp, 1⟩ ⟨.fp, 2⟩).code
+private def splitImage (x y q r d flag shifted : Felt) :=
+  image splitCode [x, y, r + 1, d, flag, shifted, y * q, q, r] [q, r, d, shifted]
+
+-- Both arms rejoin at word 14 with the same allocation pointer.
+private theorem splitTail (x y q r d flag shifted : Felt) (product : y * q + r = x) :
+    RunIn (splitImage x y q r d flag shifted) (InRange 0 17) 3 ⟨14, 74, 64⟩ ⟨17, 74, 64⟩ := by
+  let mem := splitImage x y q r d flag shifted
+  have fourth : Step mem ⟨14, 74, 64⟩ ⟨15, 74, 64⟩ := by
+    refine Step.mk (w := Felt.ofInt (wordsOf splitCode)[14]) (i := splitCode[9].repr.1)
+      (o := ⟨shifted, pointer, shifted, some shifted⟩) (dstA := 70) (op0A := 64) (op1A := 131)
+      rfl rfl trivial ?_ ?_ rfl rfl ?_ rfl rfl rfl rfl rfl rfl
+    all_goals rfl
+  have mul : Step mem ⟨15, 74, 64⟩ ⟨16, 74, 64⟩ := by
+    refine Step.mk (w := Felt.ofInt (wordsOf splitCode)[15]) (i := splitCode[10].repr.1)
+      (o := ⟨y * q, y, q, some (y * q)⟩) (dstA := 71) (op0A := 66) (op1A := 72)
+      rfl rfl trivial ?_ ?_ rfl rfl ?_ rfl rfl rfl rfl rfl rfl
+    all_goals rfl
+  have sum : Step mem ⟨16, 74, 64⟩ ⟨17, 74, 64⟩ := by
+    refine Step.mk (w := Felt.ofInt (wordsOf splitCode)[16]) (i := splitCode[11].repr.1)
+      (o := ⟨x, y * q, r, some (y * q + r)⟩) (dstA := 65) (op0A := 71) (op1A := 73)
+      rfl rfl trivial ?_ ?_ rfl rfl ?_ rfl rfl (congrArg some product) rfl rfl rfl
+    all_goals rfl
+  exact .step (by decide) fourth (.step (by decide) mul (.step (by decide) sum (.done _)))
+
+private def splitBias : Felt := Felt.ofInt (2^128 - 2^64)
+
+private theorem splitArms (x y q r d flag shifted : Felt) (product : y * q + r = x)
+    (choice : (flag = 0 ∧ shifted = y + splitBias) ∨ (flag = 1 ∧ shifted = q + splitBias)) :
+    ∃ n, RunIn (splitImage x y q r d flag shifted) (InRange 0 17) n
+      ⟨if flag = 0 then 8 else 12, 73, 64⟩ ⟨17, 74, 64⟩ := by
+  rcases choice with ⟨rfl, rfl⟩ | ⟨rfl, rfl⟩
+  · let mem := splitImage x y q r d 0 (y + splitBias)
+    have left : Step mem ⟨8, 73, 64⟩ ⟨10, 74, 64⟩ := by
+      refine Step.mk (w := Felt.ofInt (wordsOf splitCode)[8]) (i := splitCode[6].repr.1)
+        (o := ⟨y + splitBias, y, splitBias, some (y + splitBias)⟩)
+        (dstA := 70) (op0A := 66) (op1A := 9)
+        rfl rfl trivial ?_ ?_ rfl rfl ?_ rfl rfl rfl rfl rfl rfl
+      all_goals rfl
+    have skip : Step mem ⟨10, 74, 64⟩ ⟨14, 74, 64⟩ := by
+      refine Step.mk (w := Felt.ofInt (wordsOf splitCode)[10]) (i := splitCode[7].repr.1)
+        (o := ⟨0, 0, 4, some 4⟩) (dstA := 63) (op0A := 63) (op1A := 11)
+        rfl rfl trivial ?_ ?_ rfl rfl ?_ rfl rfl trivial rfl rfl rfl
+      all_goals rfl
+    exact ⟨5, .step (by decide) left (.step (by decide) skip (splitTail x y q r d 0 _ product))⟩
+  · let mem := splitImage x y q r d 1 (q + splitBias)
+    have right : Step mem ⟨12, 73, 64⟩ ⟨14, 74, 64⟩ := by
+      refine Step.mk (w := Felt.ofInt (wordsOf splitCode)[12]) (i := splitCode[8].repr.1)
+        (o := ⟨q + splitBias, q, splitBias, some (q + splitBias)⟩)
+        (dstA := 70) (op0A := 72) (op1A := 13)
+        rfl rfl trivial ?_ ?_ rfl rfl ?_ rfl rfl rfl rfl rfl rfl
+      all_goals rfl
+    exact ⟨4, .step (by decide) right (splitTail x y q r d 1 _ product)⟩
+
+private theorem splitTrace (x y q r d flag shifted : Felt) (restore : d + (r + 1) = y)
+    (product : y * q + r = x)
+    (choice : (flag = 0 ∧ shifted = y + splitBias) ∨ (flag = 1 ∧ shifted = q + splitBias)) :
+    ∃ n, RunIn (splitImage x y q r d flag shifted) (InRange 0 17) n start ⟨17, 74, 64⟩ := by
+  let mem := splitImage x y q r d flag shifted
+  have quotCheck : Step mem start ⟨1, 68, 64⟩ := by
+    refine Step.mk (w := Felt.ofInt (wordsOf splitCode)[0]) (i := splitCode[0].repr.1)
+      (o := ⟨q, pointer, q, some q⟩) (dstA := 72) (op0A := 64) (op1A := 128)
+      rfl rfl trivial ?_ ?_ rfl rfl ?_ rfl rfl rfl rfl rfl rfl
+    all_goals rfl
+  have remCheck : Step mem ⟨1, 68, 64⟩ ⟨2, 69, 64⟩ := by
+    refine Step.mk (w := Felt.ofInt (wordsOf splitCode)[1]) (i := splitCode[1].repr.1)
+      (o := ⟨r, pointer, r, some r⟩) (dstA := 73) (op0A := 64) (op1A := 129)
+      rfl rfl trivial ?_ ?_ rfl rfl ?_ rfl rfl rfl rfl rfl rfl
+    all_goals rfl
+  have inc : Step mem ⟨2, 69, 64⟩ ⟨4, 70, 64⟩ := by
+    refine Step.mk (w := Felt.ofInt (wordsOf splitCode)[2]) (i := splitCode[2].repr.1)
+      (o := ⟨r + 1, r, 1, some (r + 1)⟩) (dstA := 67) (op0A := 73) (op1A := 3)
+      rfl rfl trivial ?_ ?_ rfl rfl ?_ rfl rfl rfl rfl rfl rfl
+    all_goals rfl
+  have gap : Step mem ⟨4, 70, 64⟩ ⟨5, 71, 64⟩ := by
+    refine Step.mk (w := Felt.ofInt (wordsOf splitCode)[4]) (i := splitCode[3].repr.1)
+      (o := ⟨y, d, r + 1, some (d + (r + 1))⟩) (dstA := 66) (op0A := 68) (op1A := 67)
+      rfl rfl trivial ?_ ?_ rfl rfl ?_ rfl rfl (congrArg some restore) rfl rfl rfl
+    all_goals rfl
+  have gapCheck : Step mem ⟨5, 71, 64⟩ ⟨6, 72, 64⟩ := by
+    refine Step.mk (w := Felt.ofInt (wordsOf splitCode)[5]) (i := splitCode[4].repr.1)
+      (o := ⟨d, pointer, d, some d⟩) (dstA := 68) (op0A := 64) (op1A := 130)
+      rfl rfl trivial ?_ ?_ rfl rfl ?_ rfl rfl rfl rfl rfl rfl
+    all_goals rfl
+  have fork : Step mem ⟨6, 72, 64⟩ ⟨if flag = 0 then 8 else 12, 73, 64⟩ := by
+    refine Step.mk (w := Felt.ofInt (wordsOf splitCode)[6]) (i := splitCode[5].repr.1)
+      (o := ⟨flag, 0, 6, none⟩) (dstA := 69) (op0A := 63) (op1A := 7)
+      rfl rfl trivial ?_ ?_ rfl rfl ?_ rfl rfl trivial rfl rfl rfl
+    all_goals rfl
+  obtain ⟨n, arms⟩ := splitArms x y q r d flag shifted product choice
+  exact ⟨n + 6, .step (by decide) quotCheck (.step (by decide) remCheck (.step (by decide) inc
+    (.step (by decide) gap (.step (by decide) gapCheck (.step (by decide) fork arms)))))⟩
+
+private theorem splitBound {z : Felt} (h : z.val < 2^64) : (z + splitBias).val < 2^128 := by
+  have eq : splitBias.val = 2^128 - 2^64 := by decide
+  have bound : z.val + splitBias.val < 2^128 := by omega
+  rw [Felt.val_add_of_lt (Nat.lt_trans bound (by decide : 2^128 < PRIME))]
+  exact bound
+
+/-- If the divisor does not fit into 64 bits, the quotient must fit.
+The honest hint chooses the corresponding arm and the fourth range cell
+checks the selected factor plus the encoded bias. -/
+theorem uint128Divmod_constructed {x y : Felt} (hx : x.val < 2^128) (hy : y.val < 2^128)
+    (pos : 0 < y.val) : ∃ c, uint128DivmodImpl binary = some c ∧
+      Constructed c binary [[pointer], [x], [y]] := by
+  obtain ⟨q, r, d, hq, _, bq, br, bd, restore, product⟩ := divmod_advice hx hy pos
+  have pick : ∃ flag shifted : Felt, shifted.val < 2^128 ∧
+      ((flag = 0 ∧ shifted = y + splitBias) ∨ (flag = 1 ∧ shifted = q + splitBias)) := by
+    by_cases small : y.val < 2^64
+    · exact ⟨0, _, splitBound small, .inl ⟨rfl, rfl⟩⟩
+    · have smallQ : q.val < 2^64 := by
+        rw [hq, Nat.div_lt_iff_lt_mul pos]
+        exact Nat.lt_of_lt_of_le hx (Nat.mul_le_mul_left (2^64) (Nat.le_of_not_lt small))
+      exact ⟨1, _, splitBound smallQ, .inr ⟨rfl, rfl⟩⟩
+  obtain ⟨flag, shifted, bs, choice⟩ := pick
+  obtain ⟨n, trace⟩ := splitTrace x y q r d flag shifted restore product choice
+  refine ⟨_, rfl, ?_⟩
+  refine construct [x, y, r + 1, d, flag, shifted, y * q, q, r] [q, r, d, shifted]
+    (by change (wordsOf splitCode).length ≤ 64; decide)
+    (by intro b hb; simp only [List.mem_singleton] at hb; subst b; dsimp only [Compiled.size]; decide)
+    rfl rfl (by simp [bq, br, bd, bs]) ?_
+  exact ⟨⟨17, 74, 64⟩, n, trace, by dsimp only [Compiled.size]; decide⟩
+
 end HairyCairoSpec.Refine

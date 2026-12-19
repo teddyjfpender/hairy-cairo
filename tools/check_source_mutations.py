@@ -1,0 +1,131 @@
+"""Mutate the actual Lean source interpreter, policy, resource check and ABI.
+
+Every mutation must fail a specified theorem or independent executable guard.
+No files in spec/ or checker/ are changed. Unrelated errors never count.
+"""
+
+import re
+from pathlib import Path
+import subprocess
+import sys
+
+ROOT = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(ROOT / "tools"))
+from check_math_mutations import ERROR, compile_lean, dependencies, obligation_at  # noqa: E402
+
+BASE = Path("spec/HairyCairoSpec")
+CORE = BASE / "Source/Closed.lean"
+READER = BASE / "Source/Reader.lean"
+POLICY = BASE / "Source/Policy.lean"
+PRICE = BASE / "Gas/Path.lean"
+TRANSLATION = Path("checker/HairyCairoChecker/Source/Translation.lean")
+INDEPENDENT = {
+    BASE / "Source/Contract.lean": [],
+    CORE: ["Source.Contract", "Math.Unsigned"],
+    READER: ["Source.Closed"],
+    POLICY: ["Source.Reader"],
+    PRICE: ["Gas.Cost"],
+}
+LEAD = "\nopen HairyCairoSpec.Source.Closed\n"
+PROFILE = LEAD + """
+#guard Dispatch.forwarded.permitted .cairo219 false
+#guard !Dispatch.forwarded.permitted .cairo222 false
+#guard !(Dispatch.direct false).permitted .cairo219 false
+#guard !(Dispatch.direct true).permitted .cairo222 true
+"""
+PROBE = """#[derive(Copy, Drop)] struct R { a: u8, b: u8 }
+impl Choice of PartialEq<R> { fn eq(lhs: @R, rhs: @R) -> bool { lhs.b == rhs.a } }
+const B: bool = @R { a: 1, b: 8 } == @R { b: 9, a: 8 };
+fn main() -> (bool, bool) { (B, @R { a: 1, b: 8 } != @R { b: 9, a: 8 }) }"""
+REPLAY = LEAD + f"""
+private def probe := "{PROBE.replace(chr(10), ' ')}".toUTF8
+#guard ((admitSource .cairo219 probe).toOption.map Program.result) == some [true,false]
+#guard (admitSource .cairo222 probe).toOption.isNone
+#guard (admitSource .cairo222 "{PROBE.replace(chr(10), ' ').replace('(B, @R', '(1_u8 == 1_u8, @R')}".toUTF8).toOption.isNone
+#guard (read (probe ++ " more".toUTF8)).toOption.isNone
+"""
+APPEND = {
+    CORE: PROFILE,
+    READER: REPLAY,
+    POLICY: REPLAY + """
+#guard ((read probe).toOption.map (fun p => p.historical .cairo219)) == some [false,false]
+#guard ((read probe).toOption.map (fun p =>
+    Policy.correctedSnapshot219.accept .cairo219 p [true,false] [false,true])) == some false
+#guard ((read probe).toOption.map (fun p =>
+    Policy.repriced.accept .cairo219 p [true,false] [true,false])) == some false
+""",
+    PRICE: """
+open HairyCairoSpec.Gas
+#guard !funded #[some [(0,.withdraw true 3)]] (fun _ => 3) (fun _ => 4)
+#guard transfer (fun _ => 9) (0,1,.redeposit 0) == -9
+#guard fee (fun _ => 5) (.call 0 2 true) == -7
+""",
+    TRANSLATION: """
+open HairyCairoChecker.Source.Translation
+#guard (encode [true,false,true]).flatten.map (·.val) == [1,0,1]
+""",
+}
+
+# A guard name identifies the independent executable obligation. Other rows
+# name the theorem that must fail when only this definition changes.
+MUTANTS = [
+    (CORE, "profile-219", "profile == .cairo219", "profile == .cairo222"),
+    (CORE, "default-ne", "declared && !callNe", "declared || callNe"),
+    (CORE, "Comparison.core_correct", "invert x.callNe (invert", "invert (!x.callNe) (invert"),
+    (CORE, "Comparison.core_correct", "if x.bodyNe == x.callNe", "if x.bodyNe != x.callNe"),
+    (CORE, "Expr.fold_correct", ":= .flag e.eval", ":= .flag (!e.eval)"),
+    (CORE, "Expr.simulation", ".bit (x == y)", ".bit (x != y)"),
+    (READER, "projection", "x, y, d.lhs, d.rhs", "x, y, d.lhs, d.lhs"),
+    (READER, "unused-initializer", "⟨(vars.map Prod.snd).reverse, outputs⟩", "⟨[], outputs⟩"),
+    (READER, "operator", 'if ← eat "!=" then return true', 'if ← eat "!=" then return false'),
+    (READER, "trailing-input", "(← get).isEmpty && outputs", "true && outputs"),
+    (POLICY, "Policy.sound", "decide (candidate = p.result)", "decide (candidate = reference)"),
+    (POLICY, "Policy.strict_iff", "| .strict => decide (reference = p.result)", "| .strict => true"),
+    (POLICY, "historical-scope", "true, .forwarded =>", "_, .forwarded =>"),
+    (POLICY, "repriced", "| .repriced => false", "| .repriced => true"),
+    (PRICE, "withdrawal", "amount i == max gap 0", "amount i >= max gap 0"),
+    (PRICE, "redeposit", "=> -(amount e.1)", "=> amount e.1"),
+    (PRICE, "coupon", "then -(w i + c)", "then w i + c"),
+    (TRANSLATION, "abi-tag", "if b then 1 else 0", "if b then 0 else 1"),
+]
+
+PROOFS = {"Comparison.core_correct", "Expr.fold_correct", "Expr.simulation",
+          "Policy.sound", "Policy.strict_iff"}
+
+
+def trial(path, original, obligation, before, after):
+    if original.count(before) != 1:
+        raise ValueError(f"{obligation} expected exactly one mutation anchor")
+    changed = original.replace(before, after)
+    run = compile_lean(path, changed)
+    failures = ERROR.findall(run.stdout)
+    if run.returncode != 1 or not failures or re.search(
+            "unexpected token|unknown identifier|unknown constant|heartbeats|invalid import|recursion depth",
+            run.stdout, flags=re.I):
+        raise ValueError(f"{obligation} survived or had an unrelated failure\n{run.stdout[:800]}")
+    if obligation in PROOFS:
+        caught = any(obligation_at(changed, int(line)) == obligation for line, _ in failures)
+    else:
+        caught = any(changed.splitlines()[int(line) - 1].startswith("#guard ")
+                     and message == "Expression" for line, message in failures)
+    if not caught:
+        raise ValueError(f"wrong failure for {obligation} {failures[:5]}\n{run.stdout[:600]}")
+
+
+def main():
+    for path, allowed in INDEPENDENT.items():
+        imports = "".join(f"import HairyCairoSpec.{name}\n" for name in allowed)
+        if dependencies((ROOT / path).read_text()) != dependencies(imports):
+            raise ValueError(f"unreviewed dependency in {path}")
+    sources = {p: (ROOT / p).read_text() + extra for p, extra in APPEND.items()}
+    for path, text in sources.items():
+        baseline = compile_lean(path, text)
+        if baseline.returncode:
+            raise ValueError(f"{path} failed before mutation\n{baseline.stdout[:1000]}")
+    for path, obligation, before, after in MUTANTS:
+        trial(path, sources[path], obligation, before, after)
+    print(f"Closed specification, ABI and resource guards rejected {len(MUTANTS)} mutations")
+
+
+if __name__ == "__main__":
+    main()

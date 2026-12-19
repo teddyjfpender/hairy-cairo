@@ -12,6 +12,7 @@ import HairyCairoChecker.LirSierra.Motion
 import HairyCairoChecker.LirSierra.Ranges
 import HairyCairoChecker.Source.Validator
 import HairyCairoChecker.Source.Equality
+import HairyCairoChecker.Source.Translation
 import HairyCairoChecker.Sha256
 import HairyCairoChecker.Opt.Canon
 import HairyCairoChecker.Opt.Sim
@@ -35,4 +36,8 @@ import HairyCairoChecker.Opt.SierraShare
 import HairyCairoChecker.Opt.SierraTail
 import HairyCairoChecker.Gas.Solve
 import HairyCairoChecker.SierraCasm.Closed
+import HairyCairoChecker.SierraCasm.AutomaticRegistry
+import HairyCairoChecker.SierraCasm.Automatic
+import HairyCairoChecker.SierraCasm.AutomaticRun
+import HairyCairoChecker.Math.Unsigned
 import HairyCairoChecker.Opt.Concrete

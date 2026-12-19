@@ -1,0 +1,266 @@
+# Automatic semantic typing and execution
+
+Two checks address different parts of the [source assurance contract](17-source-assurance.md).
+Both operate on the parsed Sierra program, CASM and certificate. The CLI labels
+both receipts `production: false`.
+
+| CLI check | What acceptance establishes | Boundary |
+| --- | --- | --- |
+| `sierra-casm-typed` | Every declared function has an inhabited input domain. Every admissible input has a unique, well-typed Sierra result in every run context. All matching returning CASM executions produce those cells. | CASM execution still requires the premises in `Automatic.Run`. |
+| `sierra-casm-run` | The typed check plus a concrete execution of a closed function in the VM model, including the final RET. Lean checks the machine premises, termination and stack result. | Existence applies to the checked image, entry and initial frame. The universal result for other machine runs retains the `Automatic.Run` premises. |
+
+The ordinary complete backend theorem allows `Returns ∨ IllTyped`. The typed
+check eliminates the second disjunct. A program that cannot meet the stricter
+obligations receives no typed receipt. This includes programs outside the
+supported fragment.
+
+## Proof chain
+
+1. [Semantic domains and continuations](../../spec/HairyCairoSpec/Refine/Automatic.lean)
+   define `TypedFlow.Good` on each flattened value and `Typed` on ordered lists
+   of values. Both the number of values and the number and range of their
+   cells matter. For instance, two one-cell values cannot be submitted as one
+   two-cell value. `Typed.inhabited` constructs an inhabitant for every domain.
+2. [Executable rules](../../spec/HairyCairoSpec/Refine/AutomaticRules.lean)
+   produce a branch and values. A rule's proof establishes the real
+   `LibfuncSem.pre`, determinism, the selected `rel` and the successor domains
+   for **all** admissible inputs. The unsigned rules use the
+   [mathematical bridge](../../spec/HairyCairoSpec/Refine/MathUnsigned.lean)
+   for arithmetic, including carry, borrow, division and the resource advance.
+3. [Declaration resolution](../../checker/HairyCairoChecker/SierraCasm/AutomaticRegistry.lean)
+   indexes every rule by the actual registry implementation's `sem`. It checks
+   layouts against the parsed Sierra type sizes. The implementation cannot
+   provide a replacement relation through a certificate.
+4. [Traversal](../../checker/HairyCairoChecker/SierraCasm/Automatic.lean)
+   builds a `Runner` for every function, traversing all branches, the callee
+   and the caller's continuation. Every branch must have a legal target,
+   the right result arity and a continuation accepting the new environment.
+   Repeated arguments, overlapping live result bindings and return paths
+   leaving live bindings are refused. The proof uses the same `strictMeaning`
+   as the backend, including the checks that prevent silently replacing
+   special arithmetic semantics by ordinary local semantics.
+5. `TypedFlow.Total` records a finite computation in which the actual
+   relations force each choice. The invariant `TypedFlow.typing` holds where
+   such a computation exists. Determinism and `Total.unique` establish
+   preservation for **every** allowed branch or callee return.
+   `Typing.safe` excludes `IllTyped`. `Automatic.check_sound` supplies the
+   invariant, its initial proof and the parameter-size proof directly to
+   [`check_sound_typed`](../../checker/HairyCairoChecker/SierraCasm/Closed.lean).
+   There is no type-safety flag or user-supplied invariant.
+6. [Machine replay](../../checker/HairyCairoChecker/SierraCasm/AutomaticRun.lean)
+   reconstructs every register transition from memory. Each step has a
+   `Casm.Step` proof covering decode, operands, assertions, extension and
+   updates. Step uniqueness extends the AP bound to every run prefix.
+   `Execution.progress` shows that each prefix on this image either reaches
+   the final RET with its exit step enabled or admits a further step and
+   is shorter than the verified path. `checkRun_total` exhibits both a
+   `Casm.Run` of the stated length including RET and the unique Sierra
+   return, with the exact cells on the stack before RET.
+
+The public Lean entry points live under `HairyCairoChecker.V1.Automatic`.
+`nonvacuous` proves that the program has functions and that each has
+admissible inputs. `progress` proves existence and uniqueness independently
+of any CASM run. `evaluate` checks concrete inputs and computes the unique
+return. `evaluateClosed` also checks that the function has no parameters.
+Their soundness theorems concern the specified function descriptor. The
+backend link additionally requires membership in the program's certified
+entry table. `check_evaluated_sound` and `check_closed_sound` give exact stack
+equalities. `checkRun_sound` provides the verified `Execution`, including the
+full `Automatic.Run` evidence.
+
+For a conditional machine claim, [`Automatic.Run`](../../checker/HairyCairoChecker/SierraCasm/Automatic.lean)
+requires a certified entry at the actual PC, the code loaded below `2^64`
+and total memory. At entry AP equals FP and the parameter cells contain the
+admissible inputs. A live `RunS` trace must reach an annotated return in
+the same frame. Every live prefix must have AP below `2^64` and satisfy
+`RcHyp` at the corresponding compiled site. The typed command does not
+supply that trace. Replay supplies the premises for one checked image.
+
+## Supported fragment and refusals
+
+- Field addition, subtraction, multiplication, constants, zero tests and
+  division by a checked nonzero value. The nonzero arm refines the returned
+  value. An integer divisible by the field modulus cannot be a divisor,
+  even when its unreduced literal is nonzero.
+- Unsigned 8, 16, 32, 64 and 128-bit words, equality, zero tests, conversion
+  to the field, overflowing addition and subtraction, division with remainder
+  by a bounded nonzero divisor, and widening multiplication through 64-bit
+  operands. Square roots return a word of half the input width, with a
+  minimum of eight bits. Field narrowing at 8 through 64 bits checks both
+  branches. The 128-bit split returns one limb or a nonzero high limb
+  followed by the low limb. The rules use all 44 operations from the
+  [unsigned specification](mathematical-operations.md). Unsigned
+  immediates are checked before field reduction. A raw
+  `u8` constant equal to `PRIME + 42` is refused even though its field
+  representative equals 42.
+- Signed 8, 16, 32, 64 and 128-bit domains, constants and embedding into
+  the field. `signed_roundtrip` and `signed_iff` relate the signed interval
+  to the field representation. A signed literal must be in range before
+  field encoding. This also applies to nested `Const` values.
+- `ContractAddress` and `ClassHash` remain distinct, even though both use
+  `[0, 2^251)`. Checked conversions from the field select the success or
+  failure branch and advance the range-check pointer by three in both
+  cases. Literal construction, declared nominal types and conversion back
+  to the field are checked too.
+- `GasBuiltin` uses a distinct linear cell. This profile admits counters
+  `0 ≤ g < 2^64`, including inside aggregates, following the 64-bit runner's
+  `available_gas` interface. The caller must establish this bound at entry.
+  `get_available_gas` returns the original token and a `u128` observation of
+  `g`. The constant-refund form of `get_unspent_gas` returns that same token
+  and the `u128` observation `g + k`. The checker requires
+  `k ≤ 2^128 − 2^64` before evaluating any arguments. `gas_read` proves
+  agreement with ordinary addition and `gas_limit` proves the bound is exact
+  over this input domain. Metered receipts still require independently
+  checked costs and metadata. Explicit unmetered mode sets `k = 0`.
+  Token duplication, dropping, snapshotting and immediate construction
+  are refused even through nested structs. The proof covers read-only
+  observations. It gives no withdrawal, redeposit, token-priced refund,
+  runtime budget or cost sufficiency guarantee.
+- Structs including empty members, two-variant enums with the same empty
+  struct as payload on both variants, their construction and matching, and
+  layout-checked constants. Aggregate identities retain their Sierra type
+  ids. Selector cells must be zero or one.
+- Boolean negation, conjunction, disjunction, exclusive OR and conversion to
+  the field. These use the pinned nominal `core::bool` user type id and the
+  checked zero or one tag. Debug strings never establish that identity.
+- Rename, temporary storage, duplication, snapshot operations represented
+  by the supported registry rules, dropping, branch alignment, jumps, the
+  supported AP-tracking operations, and resolved direct calls. No duplication,
+  dropping or immediate creation of a tracked range-check pointer is allowed.
+- The range-check pointer domain is a single felt. The physical range-check
+  segment and builtin constraints remain separate obligations of the
+  machine model. The current replay checker conservatively refuses any
+  annotation with a range-check base.
+- Traversal allows at most 1,024 statements on a path and starts with a
+  budget of 4,096, divided between branch targets and between callee and
+  continuation. Type expansion bounds nesting by 64 and divides a budget
+  of 4,096 among struct members. Exhaustion is a refusal. Loops, recursive
+  calls, unproved libfuncs, general heap or dictionary operations, arbitrary
+  enums, signed arithmetic and deferred verification protocols remain
+  outside this check.
+
+The claims are semantic for the supported Sierra relations. They do not
+establish every static source-language rule, every ownership or allocation
+invariant, source legality, gas or resource sufficiency, or agreement between
+the VM model and an external prover. A successful check of all declared
+function entries does not imply that unreachable declarations are useful or
+that the whole upstream language is supported.
+
+## CLI and witness format
+
+With a complete stock backend certificate, run
+
+```sh
+hc-check sierra-casm-typed program.sierra.json program.casm.json cert.json --no-gas --json
+hc-check sierra-casm-run program.sierra.json program.casm.json cert.json execution.json --no-gas --json
+```
+
+The typed command also accepts metered verification with both `--meta` and
+`--costs`. Its receipt is `hc-check/sierra-casm-typed/v1`.
+The replay command currently requires one parameter-free function and
+unmetered mode. Its receipt is `hc-check/sierra-casm-run/v1`. Invalid
+typing and execution evidence are reported under `OBL-AUTO-TYPE` and
+`OBL-AUTO-RUN` respectively. Earlier backend and format errors retain their
+own diagnostics.
+
+The Rust driver requires `--require-complete --require-typed --receipt FILE
+--cert-v1 FILE` together. Use `--no-gas` for unmetered input or supply
+`--costs FILE --gas-meta FILE` for metered input. Preserve the exact
+Sierra, CASM, certificate, costs and metadata for independent replay.
+
+The replay witness is a JSON object with four fields.
+
+| Field | Meaning |
+| --- | --- |
+| `format` | `hc-execution/closed/v1` |
+| `casm_sha256` | SHA-256 digest of the exact CASM file bytes |
+| `steps` | Number of steps before the final RET, at most 4,096 |
+| `memory` | At most 65,536 canonical decimal field-element strings indexed by address, starting at address zero |
+
+The CASM file contains 1 to 65,533 canonical nonnegative field words,
+with the exact partition into decoded instructions, even in skipped code.
+The zero address contains zero. Both saved pointers equal the image length.
+The actual program starts at address one. The initial PC is one plus the
+certified entry offset. The initial AP and FP are both the bytecode length
+plus three. The two cells after the code contain the final AP as saved FP
+and return PC. The memory image is extended with zeros. The checker requires
+the complete code in memory, uses ordinary Stone instructions and code-only
+PCs, checks the selected return statement in the starting frame and executes
+its RET. Registers and output values are computed by Lean. Neither a runner's
+success label nor its reported values are inputs to this proof.
+
+## Regression checks
+
+After building the native compiler and checker, run
+
+```sh
+python3 -I tools/check_automatic.py /path/to/hc-hs checker/.lake/build/bin/hc-check rs/target/release/hc
+```
+
+The [driver](../../tools/check_automatic.py) compiles native examples, checks
+both enum generations and exercises all Boolean truth-table rows, explicit
+calls and arithmetic. An additional open Sierra fixture replaces a literal
+divisor with a declared nonzero parameter. The
+[Lean probes](../../tools/check_automatic.lean) include out-of-range words,
+zero divisors, malformed value shapes and both outcomes of branching tests.
+Gas probes cover the largest admitted counter and refund and the first
+excluded values. They swap token and observation bindings while preserving
+the bytecode and exercise nested token transfers, duplication, dropping,
+snapshotting and constants. Both pinned metered cases must refuse omitted
+or modified gas evidence and an unmetered replay of the charged code.
+The negative controls preserve cell counts while changing the meaning of an
+input, a callee result or a store on the second arm. They demonstrate why
+layout alone cannot establish safety. A separate two-instruction closed
+program exercises final RET. Changes to its bytecode, result, step count and
+both saved pointers must fail. The generators and witnesses are outside the trusted base.
+
+## Pinned corpus coverage
+
+The bounded measurement uses the 100 pinned Sierra and CASM pairs for each
+Cairo version. It generates registry certificates, gas metadata and local
+costs with the corresponding release oracle. It does not regenerate source,
+Sierra or CASM. Every positive classification comes from the real
+`hc-check` binary. The measurement checks the corpus manifests and the
+complete receipt hashes.
+
+| Cairo profile | Typed | Conditional only | Partial | Unsupported backend | Functions in typed programs |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| 2.19.6 | 5 | 95 | 0 | 0 | 13 of 650 |
+| 2.22.0 | 5 | 95 | 0 | 0 | 13 of 650 |
+
+Both profiles admit `ap_revocation`, `boolean_ops`, `gas_balance`, `int_consts` and
+`sn_addresses`. The regression gate pins both manifests, all 100 complete
+backend checks, these five specific all-functions proofs, and the program,
+function and statement counts. A gain elsewhere cannot cancel a lost proof.
+The [negative controls](../../tools/test_automatic_coverage.py) exercise
+this rule. Conditional means the ordinary complete backend receipt succeeded
+and the stronger semantic typing check refused the program. A partial result
+requires acceptance in partial mode with explicit uncertified statements.
+Unsupported backend means even the corresponding ordinary check refused the
+evidence. A missing tool, stale pin, malformed report or failed metadata check
+aborts measurement. These counts measure whole-program typing coverage.
+They give no rate for CASM execution witnesses or source validation.
+
+For 90 of the 95 typed refusals the first diagnostic was an unsupported
+parameter or result type. The remaining five stopped at
+`i128_diff`, `i8_overflowing_add_impl`, `trace`, `enum_init` or
+`unsafe_panic`. A first diagnostic need not list every gap in a program.
+An independent pass over **all** function declarations using the checker's
+actual domain decoder found 607 unsupported signatures across 91 programs
+per profile. The 64-bit `GasBuiltin` domain removes the three former
+gas-only signature gaps. `boxed_enum_gas` still has a boxed parameter
+at entry 0. The diagnostic keeps every parameter and all gas obligations intact.
+
+To reproduce the [measurement](../../tools/check_automatic_coverage.py)
+with the built release oracles and checker, run the first command for the
+committed profile or the second after `make corpus` has materialized 2.22.0.
+
+```sh
+python3 -I tools/check_automatic_coverage.py --report build/automatic/legacy.json
+python3 -I tools/check_automatic_coverage.py --current --report build/automatic/metered-coverage.json
+```
+
+The JSON records each program's status, first refusal where applicable, and
+the entry points and top-level type families of every unsupported signature.
+`--current PATH` accepts another materialization only if the release
+inventory and all pinned hashes match.

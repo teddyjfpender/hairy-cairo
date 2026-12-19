@@ -5,7 +5,7 @@
 -- are never parsed back into operands.
 module HairyCairo.Compile.IR (o2Document) where
 
-import Control.Monad (unless)
+import Control.Monad (foldM, unless)
 import Data.Aeson (Value, object, toJSON, (.=))
 import qualified Data.Aeson.Key as Key
 import qualified Data.Map.Strict as Map
@@ -15,8 +15,10 @@ import HairyCairo.Casm.Hint (Hint (..))
 import HairyCairo.Casm.Instruction (Register (..))
 import HairyCairo.Casm.Operand
 import HairyCairo.Compile (CompiledProgram (..), StatementInfo (..))
+import qualified HairyCairo.Sierra.Circuit as C
 import HairyCairo.Sierra.Program
-import HairyCairo.Sierra.Registry (buildRegistry, typeSize)
+import HairyCairo.Sierra.Registry
+  ( Kind (..), Registry, buildRegistry, constValues, lfKind, lookupLibfunc, typeSize )
 import Numeric (showHex)
 
 cell :: CellRef -> Value
@@ -64,17 +66,39 @@ placed pc i = do
   pure (object ["pc" .= pc, "text" .= renderInstr i, "inc_ap" .= instrIncAp i,
                 "body" .= body, "hints" .= map hint (instrHints i)])
 
--- | Emit all code and entry offsets. Refuse lossy conversions, including
--- a program with a constant segment after its last instruction.
+-- Check the assembled suffix against every declared const_as_box, including
+-- unused declarations. Members of a segment can be interleaved with others.
+checkConstants :: Registry -> Program -> [Integer] -> Either String ()
+checkConstants registry p suffix = do
+  segments <- foldM add Map.empty (progLibfuncs p)
+  ret <- instrWords retInstr
+  let expected = concat [ret <> concat (reverse members) | members <- Map.elems segments]
+  unless (suffix == expected) (Left "incorrect constant segment data")
+  where
+    add segments decl = case lfKind <$> lookupLibfunc registry (ldId decl) of
+      Just (KConstAsBox seg ty) -> do
+        unless (ldLong decl == LongId "const_as_box" [ArgType ty, ArgValue (toInteger seg)]
+                && seg >= 0 && seg <= Map.size segments) (Left "invalid constant segment order")
+        values <- constValues registry ty
+        pure (Map.insertWith (++) seg [values] segments)
+      Just (KCircuit C.Descriptor {}) -> Left "o2-casm/v0 cannot represent circuit segments"
+      Nothing -> Left "missing libfunc declaration"
+      _ -> pure segments
+
+-- | Metered constant data includes each segment's return instruction.
+-- It follows the code, outside the instruction PCs and the statement map.
 o2Document :: Program -> CompiledProgram -> Bool -> Either String Value
 o2Document p c gas = do
   let code = cpInstructions c
       pcs = scanl (+) 0 (map opSize code)
       size = last pcs
+      (prefix, suffix) = splitAt size (cpBytecode c)
       starts = Seq.fromList (map siStart (cpStatements c))
-  unless (size == length (cpBytecode c)) (Left "o2-casm/v0 cannot represent constant segments")
   ins <- sequence (zipWith placed pcs code)
+  unless (length prefix == size) (Left "bytecode shorter than instructions")
+  unless (gas || null suffix) (Left "o2-casm/v0 cannot represent unmetered constant segments")
   registry <- either (Left . show) Right (buildRegistry p)
+  checkConstants registry p suffix
   let width tys = maybe (Left "unsized argument") (Right . sum) (traverse (typeSize registry) tys)
       function f = do
         let FunctionId num = fnId f
@@ -85,6 +109,7 @@ o2Document p c gas = do
         pure (object ["name" .= name, "entry" .= start, "entry_statement" .= fnEntry f,
                       "params" .= params, "returns" .= returns])
   functions <- traverse function (progFunctions p)
-  pure (object ["format" .= ("o2-casm/v0" :: String), "producer" .= ("hc-hs 0.0.0" :: String),
+  pure (object (["format" .= ("o2-casm/v0" :: String), "producer" .= ("hc-hs 0.0.0" :: String),
                 "gas" .= gas, "code_size" .= size, "functions" .= functions,
-                "statements" .= starts, "instructions" .= ins])
+                "statements" .= starts, "instructions" .= ins]
+                <> ["constant_words" .= map show suffix | not (null suffix)]))

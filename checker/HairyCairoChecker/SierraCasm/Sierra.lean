@@ -66,7 +66,10 @@ structure Sierra where
   compactDivisions : Bool := false
 
 /-- `{"id": n, …}`. -/
-def idOf (j : Json) : Except String Nat := j.getObjValAs? Nat "id"
+def idOf (j : Json) : Except String Nat := do
+  let n ← j.getObjValAs? Nat "id"
+  unless n < 2^64 do throw "OBL-SIERRA-FORMAT: identifier outside u64"
+  return n
 
 /-- The type a `{"Type": {"id": …}}` argument names. -/
 def typeArg (j : Json) : Option Nat := do
@@ -128,12 +131,25 @@ def typeArgOf (j : Json) : TypeArg :=
 def declOfJson (j : Json) : Except String (Nat × Decl) := do
   let id ← idOf (← j.getObjVal? "id")
   let long ← j.getObjVal? "long_id"
-  pure (id, ⟨← long.getObjValAs? String "generic_id", ← getList long "generic_args"⟩)
+  let args ← getList long "generic_args"
+  for arg in args do
+    let [(tag,v)] := (← arg.getObj?).toList | throw "OBL-SIERRA-FORMAT: ambiguous argument"
+    match tag with
+    | "Value" =>
+      let _ ← (bigIntOfJson v).mapError fun e => s!"OBL-SIERRA-FORMAT: {e}"
+    | "UserType" =>
+      let _ ← (magnitudeOfJson (← v.getObjVal? "id")).mapError fun e => s!"OBL-SIERRA-FORMAT: {e}"
+    | "Type" | "UserFunc" | "Libfunc" =>
+      let _ ← idOf v
+    | _ => throw "OBL-SIERRA-FORMAT: unknown argument"
+  pure (id, ⟨← long.getObjValAs? String "generic_id", args⟩)
 
 /-- A statement. -/
 def stmtOfJson (j : Json) : Except String SStmt := do
   if let .ok r := j.getObjVal? "Return" then
+    certFields j "Sierra return" ["Return"]
     return .ret (← (← r.getArr?).toList.mapM idOf)
+  certFields j "Sierra statement" ["Invocation"]
   let inv ← j.getObjVal? "Invocation"
   let lf ← idOf (← inv.getObjVal? "libfunc_id")
   let args ← (← getList inv "args").mapM idOf
@@ -141,7 +157,9 @@ def stmtOfJson (j : Json) : Except String SStmt := do
     let t ← b.getObjVal? "target"
     let target ← match t.getStr? with
       | .ok "Fallthrough" => pure none
-      | _ => pure (some (← t.getObjValAs? Nat "Statement"))
+      | _ => do
+        certFields t "branch target" ["Statement"]
+        pure (some (← t.getObjValAs? Nat "Statement"))
     pure (⟨target, ← (← getList b "results").mapM idOf⟩ : SBranch)
   return .invoke lf args branches
 
@@ -157,13 +175,67 @@ def funcOfJson (j : Json) : Except String SFunc := do
   let rets ← (← getList signature "ret_types").mapM idOf
   pure ⟨id, entry, params, rets⟩
 
+private def integerRange : String → Option (Int × Int)
+  | "u8" => some (0, 2 ^ 8)
+  | "u16" => some (0, 2 ^ 16)
+  | "u32" => some (0, 2 ^ 32)
+  | "u64" => some (0, 2 ^ 64)
+  | "u128" => some (0, 2 ^ 128)
+  | "i8" => some (-(2 ^ 7), 2 ^ 7)
+  | "i16" => some (-(2 ^ 15), 2 ^ 15)
+  | "i32" => some (-(2 ^ 31), 2 ^ 31)
+  | "i64" => some (-(2 ^ 63), 2 ^ 63)
+  | "i128" => some (-(2 ^ 127), 2 ^ 127)
+  | _ => none
+
+-- Bounds on raw literals do not turn nominal addresses into integer types.
+private def literalRange (g : String) : Option (Int × Int) :=
+  match g with
+  | "ClassHash" | "ContractAddress" | "class_hash" | "contract_address" => some (0, 2 ^ 251)
+  | _ => integerRange g
+
+private def validLiteral (g : String) (args : List Json) : Bool :=
+  match literalRange g with
+  | none => true
+  | some (lo, hi) =>
+    match args.mapM valueArg with
+    | some [v] => lo ≤ v && v < hi
+    | _ => false
+
+private def validScalarNZ (types : List (Nat × Decl)) (ty : Nat) (args : List Json) : Bool :=
+  (do
+    let [c] := args | none
+    let ⟨"Const", [a, b]⟩ ← types.lookup (← typeArg c) | none
+    return (← typeArg a) == ty && Felt.ofInt (← valueArg b) != 0 : Option Bool).getD false
+
+private def checkConstants (types funcs : List (Nat × Decl)) : Except String Unit := do
+  let bad := fun g => "OBL-SIERRA-CONST: " ++ (if (integerRange g).isSome then "integer " else "")
+    ++ "constant outside type range"
+  for (_, d) in types do
+    let ⟨"Const", a :: args⟩ := d | continue
+    let some t := typeArg a >>= fun id => types.lookup id | continue
+    unless validLiteral t.generic args do throw (bad t.generic)
+    if let ⟨"NonZero", [inner]⟩ := t then
+      let some id := typeArg inner | continue
+      if let some ⟨"felt252", []⟩ := types.lookup id then
+        unless validScalarNZ types id args do throw "OBL-SIERRA-CONST: invalid NonZero felt252 constant"
+  for (_, d) in funcs do
+    if d.generic.endsWith "_const" then
+      let g := (d.generic.dropEnd "_const".length).toString
+      unless validLiteral g d.args do throw (bad g)
+    if d.generic == "felt252_div_const" then
+      let some [v] := d.args.mapM valueArg | throw "OBL-SIERRA-CONST: expected a divisor"
+      if Felt.ofInt v == 0 then throw "OBL-SIERRA-CONST: division by the zero constant"
+
 /-- Parses a `VersionedProgram` (version 1). -/
 def Sierra.parse (j : Json) : Except String Sierra := do
   let j := (j.getObjVal? "sierra_program").toOption.getD j
   let types ← (← getList j "type_declarations").mapM declOfJson
+  let libfuncs ← (← getList j "libfunc_declarations").mapM declOfJson
+  checkConstants types libfuncs
   pure {
     types
-    libfuncs := ← (← getList j "libfunc_declarations").mapM declOfJson
+    libfuncs
     stmts := (← (← getList j "statements").mapM stmtOfJson).toArray
     funcs := ← (← getList j "funcs").mapM funcOfJson
     sizes := typeSizes (types.map fun (id, d) => ⟨id, d.generic, d.args.map typeArgOf⟩) }
@@ -204,16 +276,7 @@ def Sierra.matchV2Sizes (p : Sierra) (d : Decl) : Option (Bool × List Nat) := d
 def Sierra.rangeOf (p : Sierra) (ty : Nat) : Option (Int × Int) := do
   let d ← p.types.lookup ty
   match d.generic, d.args with
-  | "u8", [] => pure (0, 2 ^ 8)
-  | "u16", [] => pure (0, 2 ^ 16)
-  | "u32", [] => pure (0, 2 ^ 32)
-  | "u64", [] => pure (0, 2 ^ 64)
-  | "u128", [] => pure (0, 2 ^ 128)
-  | "i8", [] => pure (-(2 ^ 7), 2 ^ 7)
-  | "i16", [] => pure (-(2 ^ 15), 2 ^ 15)
-  | "i32", [] => pure (-(2 ^ 31), 2 ^ 31)
-  | "i64", [] => pure (-(2 ^ 63), 2 ^ 63)
-  | "i128", [] => pure (-(2 ^ 127), 2 ^ 127)
+  | g, [] => integerRange g
   | "BoundedInt", [lo, hi] => do pure (← valueArg lo, (← valueArg hi) + 1)
   | _, _ => none
 
@@ -229,12 +292,15 @@ def Sierra.constValue (p : Sierra) : Nat → Nat → Option (Nat × Int)
     match cd.args.drop 1 with
     | [a] =>
       match valueArg a, typeArg a with
-      | some v, _ => pure (ty, v)
+      | some v, _ => do
+        let td ← p.types.lookup ty
+        guard (td.generic != "NonZero" && validLiteral td.generic [a])
+        pure (ty, v)
       | none, some inner =>
         let td ← p.types.lookup ty
         guard (td.generic == "NonZero")
         let (actual, v) ← p.constValue fuel inner
-        guard (td.args.head?.bind typeArg == some actual && v != 0)
+        guard (td.args.head?.bind typeArg == some actual && Felt.ofInt v != 0)
         pure (ty, v)
       | none, none => none
     | _ => none
@@ -258,7 +324,7 @@ def Sierra.constCells (p : Sierra) : Nat → Nat → Option (List Int)
         let expected ← td.args.head? >>= typeArg
         guard (inner.args.head?.bind typeArg == some expected)
         let value ← p.constCells fuel c'
-        guard (value.any (· != 0))
+        guard (value.any fun n => Felt.ofInt n != 0)
         pure value
       | "EcPoint", [a, b] => do
         let x ← valueArg a
@@ -282,7 +348,7 @@ def Sierra.constCells (p : Sierra) : Nat → Nat → Option (List Int)
         pure parts.flatten
       | _, [a] => do
         let v ← valueArg a
-        guard (p.typeSize ty == some 1)
+        guard (p.typeSize ty == some 1 && validLiteral td.generic [a])
         pure [v]
       | _, _ => none
     guard (p.typeSize ty == some cells.length)
@@ -747,7 +813,10 @@ def Sierra.implFor (p : Sierra) (d : Decl) (ctx : ImplCtx) : Option Impl := do
   | .smallAdd L => pure (.smallAdd L)
   | .sub L => pure (.sub L)
   | .branchAlign => pure (.branchAlign align)
-  | .feltConst => .const <$> (d.args.head? >>= valueArg)
+  | .feltConst =>
+    let [v] ← d.args.mapM valueArg | none
+    guard (validLiteral (d.generic.dropEnd "_const".length).toString d.args)
+    pure (.const v)
   | .constAsImmediate =>
     let c ← d.args.head? >>= typeArg
     -- One cell (`Sierra.constValue`), else the cells of a struct constant (`Sierra.constCells`).
@@ -843,7 +912,10 @@ def Sierra.implFor (p : Sierra) (d : Decl) (ctx : ImplCtx) : Option Impl := do
     let [a, b, c, d] ← d.args.mapM valueArg | none
     guard ([a, b, c, d].all fun v => 0 ≤ v && v < 2 ^ 31 - 1)
     pure (.const (a + 2 ^ 36 * (b + 2 ^ 36 * (c + 2 ^ 36 * d))))
-  | .feltOpConst op => .feltOpConst op <$> (d.args.head? >>= valueArg)
+  | .feltOpConst op =>
+    let [v] ← d.args.mapM valueArg | none
+    guard (decide (op ≠ .div) || Felt.ofInt v != 0)
+    pure (.feltOpConst op v)
   | .unspentGas => do
     let k ← ctx.gas
     if ctx.tokens.isEmpty then pure (.unspentGas k)

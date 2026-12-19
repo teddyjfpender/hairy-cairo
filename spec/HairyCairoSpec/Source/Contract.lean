@@ -72,6 +72,15 @@ theorem Preserves.possible_iff (h : Preserves s t a b) (i : I) (o : O) :
     t.possible b i o ↔ s.possible a i o :=
   ⟨h.reflect i o, fun run => t.honest_possible (h.realize i o run)⟩
 
+/-- Two independently validated implementations of the same source preserve each other.
+This applies to nondeterministic programs too. Every permitted observation on either
+side has an honest realization on the other side. -/
+theorem Preserves.parallel (left : Preserves s t a b) (right : Preserves s u a c) :
+    Preserves t u b c :=
+  ⟨left.target, right.legal, right.safe,
+    fun i o h => (left.possible_iff i o).mpr (right.reflect i o h),
+    fun i o h => right.realize i o (left.reflect i o h)⟩
+
 /-- For a deterministic source, even different target witness choices agree on the
 entire observation. The witnesses themselves need not coincide. -/
 theorem Preserves.unique (h : Preserves s t a b) (i : I)

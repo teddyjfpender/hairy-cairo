@@ -8,11 +8,12 @@ Sierra receipt cannot replace a link.
 
 **Current status.** The [Lean contract](../../spec/HairyCairoSpec/Source/Contract.lean)
 and [validator composition](../../checker/HairyCairoChecker/Source/Validator.lean)
-are implemented. A [closed equality fragment](#175-constant-evaluation) has a
-machine-checked executable validator. The current compilers have no verified
-path from arbitrary Cairo text to that fragment. **No current CLI command
-establishes source-to-execution preservation.** The remainder specifies the
-conditions for introducing such a claim. See [ADR 0049](../adr/0049-source-assurance.md).
+are implemented. [Chapter 18](18-independent-assurance.md) describes a
+machine-checked path from original source bytes through execution for
+unmetered, closed comparisons. The general production claim remains
+unavailable. This chapter specifies its requirements.
+See [ADR 0049](../adr/0049-source-assurance.md) and
+[ADR 0050](../adr/0050-independent-assurance.md).
 
 ## 17.1 Claims and authority
 
@@ -233,7 +234,7 @@ the ID. Structural comparison and the actual method give different answers.
 | --- | --- |
 | Pure runtime comparison | Equal IDs compare equal. Distinct IDs compare unequal. Keep this control even if the constant is rejected. |
 | Built-in constants | Verify both equal and unequal values independently of the reference compiler. |
-| Cairo 2.19.6 legacy observation | Record upstream's `false, true` separately. The native regression requires `true, true` for this accepted expression. This deliberate exception to reference agreement covers only this fixture. |
+| Cairo 2.19.6 legacy observation | Record upstream's `false, true` separately. The native regression requires `true, true`. Only explicit corrected policy can accept a disagreement matching the entire historical snapshot observation. The upstream artifact still fails the source proof. |
 | Cairo 2.22.0 restriction | Require rejection with `E2127` and no published output. Both candidate Boolean values must fail the strict comparison check. |
 | Cairo 2.22.0 [direct const method](../../conformance/probes/equality/declared.cairo) | An explicitly declared `const fn` can be called directly in this example. Require `true, false` from the two direct calls. A forwarding implementation still needs its own permission. |
 | Change the resolved method to structural equality | The same operands now have a different meaning. Reject the substitution at the resolution boundary even if all later translations are correct. |
@@ -256,10 +257,10 @@ invokes a user body. The proofs hold for arbitrary nesting and operands.
 These theorems start **after method selection**. A compiler could supply a
 different, internally consistent method. A source checker must reconstruct
 selection from the authenticated source and profile before calling the
-validator. The [regression harness](../../tools/check_source_contract.lean)
-uses reviewed, fixed examples to test the real CLIs. It does not derive a
-proof of their general source interpretation. The legacy observation uses a
-separate test expectation and does not extend the strict Lean fragment.
+validator. A separate [source reader](../../spec/HairyCairoSpec/Source/Reader.lean)
+now resolves the closed textual fragment. The [regression harness](../../tools/check_source_contract.lean)
+uses that interpretation in both profiles. The legacy observation remains
+separate from mathematical evaluation. Neither model defines general Cairo.
 
 **Native implementation boundary.** In the 2.22.0 profile the shared Haskell
 [operator checker](../../hs/hc-front/src/HairyCairo/Front/Typecheck/Operator.hs)
@@ -269,14 +270,15 @@ inference. Free module constants are checked even if unused. Local constants
 are checked in the bodies visited by the type checker. The frontend checks
 direct calls against the selected user declaration and checks visited
 `const fn` bodies in constant context. A direct user const method can be
-legal in Cairo while lying outside the stricter Lean fragment. It therefore
-has a regression expectation and no proof of its evaluation.
+legal in Cairo while lying outside the original resolved-only Lean fragment.
+The newer textual fragment proves the direct projection case.
 
 The native guard relies on the frontend's own resolution and its internal
 representation of core types. It has no Lean proof linking Haskell to the
 model. Checking every declaration context, associated constant, builtin,
-operator and transitive body is still an open task. The 2.19.6 profile
-retains its previous behavior. The Rust source driver calls this same frontend.
+operator and transitive body is still an open task. Both releases require
+direct method permission. The legacy profile separately accepts forwarded
+snapshot constants. The Rust source driver calls this same frontend.
 
 ## 17.6 What the harness must enforce
 
@@ -351,9 +353,10 @@ experimental result must use its own unmistakable scope.
 | `OBL-SRC-CHAIN` | Evidence is missing or does not bind the exact intermediate and final artifacts. |
 | `OBL-SRC-PREMISE` | A typing, environment, host, gas or execution-model premise remains unresolved. |
 
-Only the first four IDs are currently used in the focused CLI controls. The
-last two describe future source-mode failures. Keep the first failing reason
-and stage. A test expecting a semantic rejection must fail if it instead
+The [closed mode](18-independent-assurance.md) uses more specific diagnostics
+for unsupported syntax, static permission, entry selection, ABI, execution,
+values and policy. Keep the first failing reason and stage.
+A test expecting a semantic rejection must fail if it instead
 encounters malformed input, usage errors or tool failures.
 
 ## 17.7 Verification and change control
@@ -363,6 +366,7 @@ Use the following procedures for different kinds of evidence.
 ```sh
 make audit-axioms test-lean
 make test-source
+make test-assurance assurance-coverage
 ```
 
 The first command compiles the proofs with warnings as errors, audits the
@@ -376,13 +380,9 @@ output on rejection. This negative control needs no second runner.
 These are regression tests with independent expected answers. The Lean proof
 has a narrower input language and quantifies over all inputs in it.
 
-To check both profiles from the root of a 2.19.6 checkout, supply a separately
-built 2.22.0 oracle. Its version is checked before any comparison. A dual-profile
-build with `HC_LEGACY` uses the two configured pins automatically.
-
-```sh
-make test-source SOURCE_ORACLE_222=/absolute/path/to/2.22.0/hc-oracle
-```
+The dual-profile build checks the two configured pins automatically.
+The third command also checks the actual artifacts, shared incorrect
+translations, witness changes, generated traces and typed coverage.
 
 **Minimum controls for every new rule**
 

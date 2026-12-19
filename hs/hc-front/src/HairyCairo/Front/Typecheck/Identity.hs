@@ -38,6 +38,19 @@ supported name t = t == felt || t == Named "u384" ||
 imported :: Env -> Span -> Text -> Bool
 imported env sp name = traitInScope (index env) (scope env) sp (modules name) name
 
+-- The 2023_01 prelude brings the older, by-value Zeroable methods into scope.
+zeroableInScope :: Env -> Span -> Bool
+zeroableInScope env sp =
+  moduleEdition (index env) (scope env) == "2023_01" ||
+  traitInScope (index env) (scope env) sp [["core","zeroable"]] "Zeroable"
+
+-- Only these types have the alias of ZeroableImpl in the pinned corelibs.
+-- In particular a signed integer implements Zero alone.
+hasZeroable :: Ty -> Bool
+hasZeroable t =
+  t == felt || t `elem` map Named ["ContractAddress","ClassHash","EthAddress"] ||
+  case integerWidth t of Just (False,w) -> w <= 256; _ -> False
+
 -- Resolve unqualified predicates only if a trait was actually imported
 -- or supplied by a generic bound. A nominal type's own impl stays in the
 -- ordinary trait solver.
@@ -76,9 +89,16 @@ dispatch env sp q method path raw args
                 inner -> Expr (TySnapshot inner) sp (ESnapshot arg)
               input = snapshot x {exprTy = t}
               ty = peel (exprTy input)
-              abstract = case ty of TyCon (QualName ["$parameter",_]) _ -> True; TyVar{} -> True; _ -> False
+              unresolved = case ty of TyVar{} -> True; _ -> False
+              legacy = name == "Zero" && zeroableInScope env sp && (unresolved || hasZeroable ty)
+              abstract = case ty of TyCon (QualName ["$parameter",_]) _ -> True; _ -> unresolved
           if not (supported name ty || abstract || explicit) then pure Nothing else do
-            unless (not method || visible)
+            -- A snapshot already matches Zero's receiver. A value matches
+            -- both methods since Cairo also considers an implicit borrow.
+            -- Resolve ambiguity here, before any later type annotations.
+            when (method && visible && legacy && t == ty)
+              (semError sp ("E2046: ambiguous method " <> n <> " from Zeroable and Zero"))
+            unless (not method || visible || legacy)
               (semError sp ("E0002: " <> n <> " requires " <> name <> " in scope"))
             unless (method || t == TySnapshot ty) (semError sp "E2041: expected a single snapshot")
             forM_ raw $ \(S.Arg at mods arg) -> do
@@ -90,7 +110,10 @@ dispatch env sp q method path raw args
                 _ -> pure ()
             forM_ parameter (unify sp ty)
             require sp name [ty]
-            pure (Just (Expr bool sp (EIntrinsic ("identity_" <> n) [GType ty] [input])))
+            -- If only Zeroable was in scope, its separate obligation must
+            -- still hold once the receiver's inferred type is known.
+            let op = if method && legacy && not visible then "identity_zeroable_" else "identity_"
+            pure (Just (Expr bool sp (EIntrinsic (op <> n) [GType ty] [input])))
         _ -> semError sp "E2030: expected one receiver"
   | otherwise = pure Nothing
   where n = lastName q
@@ -118,6 +141,9 @@ materialize sp ty op witness = case witness of
 -- Keep the borrow through abstract ownership checking. Only a concrete
 -- primitive implementation can turn the snapshot back into a value.
 predicate :: Span -> Ty -> Text -> Expr -> GenericArgC -> TC ExprKind
+predicate sp ty n x proof | Just method <- T.stripPrefix "zeroable_" n =
+  if hasZeroable ty then predicate sp ty method x proof
+  else semError sp ("E2311: no implementation of Zeroable for " <> tyName ty)
 predicate sp ty n x proof = case proof of
   GImpl (QualName path) args | QualName path /= trait name ->
     pure (ECall (CallFn (QualName (path <> [n])) args) [x])

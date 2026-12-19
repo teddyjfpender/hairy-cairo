@@ -6,6 +6,7 @@
 
 mod bundle;
 mod checked;
+mod closed;
 mod compare;
 mod lir;
 mod output;
@@ -34,6 +35,37 @@ struct Cli {
 enum Command {
     /// Build native artifacts for an offline Scarb workspace.
     Build(project::Options),
+    /// Validate a closed comparison against original Cairo bytes before emitting a bundle.
+    CompileClosed {
+        /// Original single-file source in the closed, unmetered comparison fragment.
+        source: PathBuf,
+        /// New bundle directory. No output is published on rejection.
+        #[arg(short = 'o')]
+        out: PathBuf,
+        /// Independent semantic profile, required even if a certificate names one.
+        #[arg(long)]
+        target_cairo: CairoTarget,
+        /// Select the native compiler or audit both stages of the upstream compiler.
+        #[arg(long, value_enum, default_value_t = closed::Pipeline::Native)]
+        pipeline: closed::Pipeline,
+    },
+    /// Replay the complete closed verification against an independently provided source.
+    VerifyClosed {
+        /// Candidate data artifacts with fixed names. No producer is run.
+        bundle: PathBuf,
+        #[arg(long)]
+        against: PathBuf,
+        #[arg(long)]
+        target_cairo: CairoTarget,
+        #[arg(long, value_enum, default_value_t = closed::Pipeline::Native)]
+        pipeline: closed::Pipeline,
+    },
+    /// Construct an untrusted closed VM memory witness from a hint-free CASM file.
+    ClosedWitness {
+        casm: PathBuf,
+        #[arg(short = 'o')]
+        out: PathBuf,
+    },
     /// Compile Sierra text or versioned JSON to the CASM artifact (`casm.json`), optionally writing the
     /// `hc-cert/sierra-casm/v1` certificate (canonical JSON).
     #[command(visible_alias = "compile-sierra")]
@@ -498,6 +530,17 @@ fn compile(
 fn run(command: Command) -> Result<(), Failure> {
     match command {
         Command::Build(options) => project::run(&options)?,
+        Command::CompileClosed { source, out, target_cairo, pipeline } => {
+            closed::process(&source, &out, target_cairo, pipeline, false)?;
+        }
+        Command::VerifyClosed { against, bundle, target_cairo, pipeline } => {
+            closed::process(&against, &bundle, target_cairo, pipeline, true)?;
+        }
+        Command::ClosedWitness { casm, out } => {
+            let input = std::fs::read(&casm).context("reading closed CASM")?;
+            let witness = hc_compile::execution::closed(&input).map_err(anyhow::Error::msg)?;
+            output::write(&[casm], vec![(out, canonical(&witness)?)], None)?;
+        }
         Command::Compile { sierra, out, entry_costs, options } => {
             options.policy.validate(&options)?;
             let bytes =

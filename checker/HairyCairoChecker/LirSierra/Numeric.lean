@@ -75,7 +75,7 @@ private def nonzeroLiteral (t : Table) (ty : Nat) (x : Arg) : Except String Unit
     unless nz do throw bad
   | _, _ =>
     let [.val n] := xs | throw bad
-    unless n != 0 do throw bad
+    unless n % prime != 0 do throw bad
     fits t ty n
 
 private def literal (t : Table) (inner : Nat) (payload : List Arg) : Except String Unit := do
@@ -216,8 +216,8 @@ def checkNumeric (t : Table) (op : Op) (args : List Nat) (branches : List (List 
   | "felt252_add_const", [.val x] | "felt252_sub_const", [.val x]
   | "felt252_mul_const", [.val x] | "felt252_div_const", [.val x] =>
     let f ← t.require "felt252"
+    if op.name == "felt252_div_const" && x % prime == 0 then throw "LIR: zero constant divisor"
     fits t f x
-    if op.name == "felt252_div_const" && x == 0 then throw "LIR: zero constant divisor"
     single [f] [f]
   | "upcast", [.ty a,.ty b] =>
     let x ← numeric t a

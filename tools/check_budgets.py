@@ -63,10 +63,12 @@ def measure(vm: Path, work: Path, name: str, row: dict) -> dict:
                 return "entry-refusal", [], None
             raise
         if (obj["gas"] is not True or obj["status"] not in ("success", "panic")
-                or not isinstance(obj["values"], list)):
+                or not isinstance(obj["values"], list)
+                or not all(type(s) is str and s.isascii() and s.isdecimal() for s in obj["values"])):
             raise ValueError(f"{name}: invalid VM response")
         used = obj["gas_consumed"]
-        if not isinstance(used, str) or not used.isascii() or not used.isdecimal():
+        if (not isinstance(used, str) or not used.isascii() or not used.isdecimal()
+                or int(used) > budget or obj["gas_counter"] != str(budget - int(used))):
             raise ValueError(f"{name}: invalid gas counter at {budget}")
         return obj["status"], obj["values"], int(used)
 
@@ -78,16 +80,18 @@ def measure(vm: Path, work: Path, name: str, row: dict) -> dict:
     local, reference = (locate(program, spend)
                         for program, spend in zip((native, upstream), sample["gas"], strict=True))
     budgets = sorted({max(0, edge + delta) for edge in (local, reference) for delta in (-1, 0, 1)})
-    changes, counters = [], []
+    changes, counters, observations = [], [], []
     for budget in budgets:
         left, right = run(native, budget), run(upstream, budget)
+        observations.append({"budget": budget, "native": list(left), "reference": list(right)})
         if left[:2] != right[:2]:
             changes.append(budget)
         if left[2] != right[2]:
             counters.append(budget)
     return {"sierra_sha256": reference_digest, "native_sierra_sha256": native_digest,
             "native": local, "reference": reference,
-            "budgets": budgets, "changed_status_or_values": changes, "changed_gas": counters}
+            "budgets": budgets, "observations": observations,
+            "changed_status_or_values": changes, "changed_gas": counters}
 
 
 def check_floor(actual: dict, baseline: dict) -> None:
@@ -132,7 +136,12 @@ def main() -> None:
     print(f"budget transitions: {len(values)} metered programs, "
           f"{sum(len(r['budgets']) for r in values)} matched-budget comparisons, "
           f"{sum(r['native'] == r['reference'] for r in values)} equal boundaries, "
-          f"{sum(bool(r['changed_status_or_values']) for r in values)} programs differ in outcome")
+          f"programs with different outcomes: {sum(bool(r['changed_status_or_values']) for r in values)}")
+    for name, result in results.items():
+        for obs in result["observations"]:
+            if obs["native"][:2] != obs["reference"][:2]:
+                print(f"  incompatible {name} at {obs['budget']} gas, "
+                      f"native {obs['native'][:2]}, reference {obs['reference'][:2]}")
     if args.floor:
         check_floor(results, json.loads(args.floor.read_bytes()))
     args.out.write_text(json.dumps(results, indent=2) + "\n")

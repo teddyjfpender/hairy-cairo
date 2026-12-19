@@ -1,4 +1,5 @@
 import HairyCairoChecker.Source.Equality
+import HairyCairoSpec.Source.Policy
 import Lean.Data.Json
 
 /-!
@@ -179,7 +180,7 @@ example {W : Type} (v : Validator (literal Unit Bool) ambiguous W) (w : W) :
 #guard !(chain.check sameId true (true, (), ()))
 
 -- This executable checks real compiler behavior on independently authored fixtures.
--- Its source-to-call mapping is a reviewed regression fixture, outside the proof.
+-- Expectations come from an independent read of the same source bytes.
 private def invoke (cmd : String) (args : Array String) (hs : String) :
     IO IO.Process.Output :=
   IO.Process.output {
@@ -209,12 +210,14 @@ private def probe (version oracle hs compiler label name : String) : IO Unit :=
     let file := s!"../conformance/probes/equality/{name}.cairo"
     let output := dir / "program.sierra.json"
     let upstream := label == "upstream"
+    let v := if version == "2.22.0" then HairyCairoSpec.Source.Closed.Profile.cairo222 else .cairo219
+    let program ← IO.ofExcept (HairyCairoSpec.Source.Closed.read (← IO.FS.readBinFile file))
     let args := if upstream then #["compile", file, "-o", output.toString]
       else #["compile-cairo", file, "-o", output.toString, "--frontend", "native",
              "--target-cairo", version]
     let r ← invoke compiler args hs
     let location := s!"{version} {label} {name}"
-    if name == "constant" && version == "2.22.0" then
+    if !program.legal v then
       -- A wrong reason, a successful compilation, and publication on error all fail.
       unless staticRejection upstream r && (← dir.readDir).isEmpty do
         throw (IO.userError s!"[OBL-SRC-STATIC] {location} expected E2127 and no output, got exit {r.exitCode} {r.stderr}")
@@ -230,13 +233,7 @@ private def probe (version oracle hs compiler label name : String) : IO Unit :=
       throw (IO.userError s!"[OBL-SRC-RUN] {location} compile failed {r.stderr}")
     let values ← runValues oracle hs output
     -- The legacy observation is versioned separately. It cannot set the native answer.
-    let expected ← match name with
-      | "builtin" => pure ["1", "0", "1", "0"]
-      | "runtime" | "declared" => pure [bit sameId.result, "0"]
-      | "constant" =>
-        let runtime := bit sameId.result
-        if upstream then pure ["0", runtime] else pure [runtime, runtime]
-      | _ => throw (IO.userError "[OBL-SRC-STATIC] unrecognized case")
+    let expected := (if upstream then program.historical v else program.result).map bit
     unless values == expected do
       throw (IO.userError s!"[OBL-SRC-VALUE] {location} expected {expected}, got {values}")
 
@@ -247,8 +244,7 @@ def runProbes (version oracle hs rust : String) : IO UInt32 := do
       pin.stdout.trimAscii.toString == s!"cairo-lang {version}" do
     throw (IO.userError "[OBL-SRC-PROFILE] unsupported or mismatched reference")
   let mut failed := false
-  let extra := if version == "2.22.0" then ["declared"] else []
-  for name in ["builtin", "runtime", "constant"] ++ extra do
+  for name in ["builtin", "runtime", "constant", "declared", "direct", "default_ne", "projection"] do
     for (label, binary) in [("upstream", oracle), ("Haskell", hs), ("Rust driver", rust)] do
       try
         probe version oracle hs binary label name
