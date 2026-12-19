@@ -1,20 +1,13 @@
-import HairyCairoSpec.Host.Settlement
+import HairyCairoSpec.Host.Supply
 import Lean.Data.Json
 
 open HairyCairoSpec.Host.Token
 
 private def initial : Ledger :=
-  ⟨fun t x => if t = 12345 ∧ x = 11 then 1000 else 0, fun _ _ _ => 0, []⟩
+  funded 12345 11 1000
 
 private def check (b : Bool) (msg : String) : Except String Unit :=
   unless b do throw msg
-
-private def word (lo hi : Nat) : Except String Amount := do
-  unless lo < 2^128 && hi < 2^128 do throw "noncanonical u256"
-  let n := lo + hi * 2^128
-  if h : n < 2^256 then return ⟨n,h⟩ else throw "oversized amount"
-
-private def limbs (n : Nat) := [n % 2^128, n / 2^128]
 
 private structure Call where
   name : String
@@ -29,26 +22,28 @@ private structure Call where
 -- come from distinct files. The grant/move answers come from the trusted model.
 private def replayOZ (calls : List Call) : Except String Unit := do
   check (calls.length == 11) "ERC20 workload size"
-  let mut s := initial
-  for c in calls do
+  let ctor :: rest := calls | throw "missing constructor"
+  let [owner, recipient, hi, lo] := ctor.args.reverse.take 4 | throw "constructor arguments"
+  let supply ← fromLimbs lo hi
+  check (ctor.name == "constructor" && ctor.address == 12345 && ctor.values.isEmpty &&
+    ctor.emissions == 2 && recipient == 11 && owner == 11 && supply.val == 1000) "ERC20 observation constructor"
+  let mut s := funded ctor.address recipient supply
+  for c in rest do
     let t := c.address
     let a := c.caller
     check (t == 12345) "asset"
     let mut count := 0
     let mut out := []
     match c.name, c.args with
-    | "constructor", args =>
-      check (args.reverse.take 4 == [11,11,0,1000]) "constructor"
-      count := 2
-    | "total_supply", [] => out := limbs (s.balance t 11 + s.balance t 22)
-    | "owner", [] => out := [11]
+    | "total_supply", [] => out := limbs supply.val
+    | "owner", [] => out := [owner]
     | "balance_of", [b] => out := limbs (s.balance t b)
     | "allowance", [b,d] => out := limbs (s.allowance t b d)
     | name, args =>
       let call ← match name, args with
-        | "transfer", [b,l,h] => do pure (Request.send t b (← word l h))
-        | "approve", [b,l,h] => do pure (Request.approve t b (← word l h))
-        | "transfer_from", [b,d,l,h] => do pure (Request.collect t b d (← word l h))
+        | "transfer", [b,l,h] => do pure (Request.send t b (← fromLimbs l h))
+        | "approve", [b,l,h] => do pure (Request.approve t b (← fromLimbs l h))
+        | "transfer_from", [b,d,l,h] => do pure (Request.collect t b d (← fromLimbs l h))
         | _, _ => throw "unexpected entry or ABI"
       let r := batch exec s (compile (account a [(1,call)])) s 1
       check (r.failure.isNone && r.gas == 0) "ERC20 failure"
@@ -64,8 +59,8 @@ private def replay (rows : List (List Nat)) : Except String Unit := do
   let mut s := initial
   for row in rows do
     let [m,n,g,budgetLeft,code,a,b,allowed,logs] := row | throw "trace shape"
-    let x ← word n 0
-    let y ← word (n+1) 0
+    let x ← fromLimbs n 0
+    let y ← fromLimbs (n+1) 0
     let actions ← match m with
       | 0 => pure [(2, Action.transfer 12345 11 22 x)]
       | 1 => pure [(2, .approve 12345 11 33 x)]
@@ -82,9 +77,9 @@ private def replay (rows : List (List Nat)) : Except String Unit := do
       "Quint transition mismatch"
 
 private def boundary : Except String Unit := do
-  let max ← word (2^128-1) (2^128-1)
-  check (max.val == unlimited && (word 0 (2^128)).toOption.isNone &&
-    (word (2^128) 0).toOption.isNone) "limb boundaries"
+  let max ← fromLimbs (2^128-1) (2^128-1)
+  check (max.val == unlimited && (fromLimbs 0 (2^128)).toOption.isNone &&
+    (fromLimbs (2^128) 0).toOption.isNone) "limb boundaries"
   let s : Ledger := ⟨fun _ _ => max.val, fun _ _ _ => max.val, []⟩
   let ok := batch exec s (compile [(1,.delegated 1 3 2 2 max)]) s 1
   check (ok.failure.isNone && ok.world.balance 1 2 == unlimited &&
