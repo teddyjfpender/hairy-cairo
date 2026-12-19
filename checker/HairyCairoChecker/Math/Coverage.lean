@@ -1,5 +1,6 @@
 import HairyCairoChecker.Math.Boolean
 import HairyCairoChecker.Math.Bounded
+import HairyCairoChecker.Math.BoundedArithmetic
 import HairyCairoChecker.Math.Literal
 
 /-! # Mathematical coverage of concrete Sierra invocations
@@ -51,6 +52,21 @@ inductive Evidence (program : V1.Sierra) (decl : V1.Decl) (context : ImplCtx) : 
         Bounded.check HairyCairoSpec.Math.Bounded.version program decl context
           (MathBounded.inputs k rc z) (MathBounded.answer k rc z) ∧ Bounded.Realized k z) :
       Evidence program decl context HairyCairoSpec.Math.Bounded.version
+  /-- Arithmetic on two independently checked operand types with an
+  exact BoundedInt result, including recovery of the original integer. -/
+  | arithmetic (s : BoundedArithmetic.Signature)
+      (selected : BoundedArithmetic.Declared program decl s)
+      (inhabited : ∃ x y, HairyCairoSpec.Math.BoundedArithmetic.Admits s.rule x y)
+      (total : ∀ x y, HairyCairoSpec.Math.BoundedArithmetic.Admits s.rule x y →
+        let a := MathBoundedArithmetic.answer s.rule.op x y
+        program.implFor decl context = some (BoundedArithmetic.impl s.rule.op) ∧
+        BoundedArithmetic.check HairyCairoSpec.Math.BoundedArithmetic.version program decl context
+          (MathBoundedArithmetic.inputs x y) a ∧
+        (∃ z, a.outputs = [[z]] ∧
+          MathBoundedArithmetic.integer (HairyCairoSpec.Math.BoundedArithmetic.output s.rule) z =
+            HairyCairoSpec.Math.BoundedArithmetic.value s.rule.op x y) ∧
+        BoundedArithmetic.Realized s.rule.op x y) :
+      Evidence program decl context HairyCairoSpec.Math.BoundedArithmetic.version
 
 private theorem integer_total {k : Integer.Primitive} (selected : Integer.resolve p d ctx = some k)
     (xs : List Sierra.Value) (dom : Integer.Domain k xs) (placed : Integer.Placed k xs) :
@@ -100,11 +116,25 @@ private def bounded (p : V1.Sierra) (d : V1.Decl) (ctx : ImplCtx) :
     some ⟨_, .bounded k hd ⟨k.lo, Int.le_refl _, hd.2.2.1.2.1⟩
       (fun _ hz => Bounded.complete ctx hd hz)⟩
 
+private def arithmetic (p : V1.Sierra) (d : V1.Decl) (ctx : ImplCtx) :
+    Option {v // Evidence p d ctx v} :=
+  match h : BoundedArithmetic.resolve p d ctx with
+  | none => none
+  | some s =>
+    let hd := BoundedArithmetic.resolve_iff.mp h
+    let legal := hd.2.2.2.1
+    some ⟨_, .arithmetic s hd
+      ⟨s.rule.left.lo, s.rule.right.lo,
+        ⟨Int.le_refl _, legal.1.2.1⟩, ⟨Int.le_refl _, legal.2.1.2.1⟩⟩
+      (fun _ _ inside => by
+        obtain ⟨selected, checked, _, decoded, executed⟩ := BoundedArithmetic.complete ctx hd inside
+        exact ⟨selected, checked, decoded, executed⟩)⟩
+
 /-- Select by exact declaration and statement context, with no default
 rule for unknown specializations or an alias of a supported builder. -/
 def classify (p : V1.Sierra) (d : V1.Decl) (ctx : ImplCtx) :
     Option {v // Evidence p d ctx v} :=
-  integer p d ctx <|> literal p d ctx <|> boolean p d ctx <|> bounded p d ctx
+  integer p d ctx <|> literal p d ctx <|> boolean p d ctx <|> bounded p d ctx <|> arithmetic p d ctx
 
 /-- Keep the original position and libfunc ID, including unsupported invocations. -/
 inductive Row where

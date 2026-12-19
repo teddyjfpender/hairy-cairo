@@ -2,10 +2,10 @@
 
 The rules `hc-math/uint/v1`, [`hc-math/sint/v1`](#signed-integers),
 [`hc-math/felt252/v1`](#field-arithmetic), `hc-math/literal/v1`,
-[`hc-math/bool/v1`](#boolean-operations) and
-[`hc-math/bounded/v1`](#bounded-integers) cover **109 of the 288 generic Sierra IDs** in the pinned
+[`hc-math/bool/v1`](#boolean-operations), [`hc-math/bounded/v1`](#bounded-integers)
+and [`hc-math/bounded-arithmetic/v2`](#interval-arithmetic) cover **112 of the 288 generic Sierra IDs** in the pinned
 [Cairo 2.22.0 catalog](../../libfuncs/index.json). The 44 unsigned, 34 signed,
-nine field, 14 scalar literal, five Boolean and three bounded IDs each
+nine field, 14 scalar literal, five Boolean and six bounded IDs each
 have at least one specialization with an exact Sierra result, conditional
 CASM soundness and a constructive execution proof for the standalone CASM fragment. The
 [coverage report](mathematical-operations-coverage.json) lists each ID
@@ -13,14 +13,14 @@ once across four disjoint groups.
 
 | Evidence in this version | IDs |
 | --- | ---: |
-| Exact result, conditional CASM soundness and a standalone VM witness | 109 |
+| Exact result, conditional CASM soundness and a standalone VM witness | 112 |
 | Exact result and conditional CASM soundness, VM existence open | 0 |
-| Local families without this mathematical bridge | 176 |
+| Local families without this mathematical bridge | 173 |
 | Whole-program calls outside this operation model | 3 |
 
 An ID counts once even when several widths use one implementation.
 Coverage of one declaration leaves other specializations open. The
-179 IDs outside these rules can have other proofs, including existing
+176 IDs outside these rules can have other proofs, including existing
 CASM refinement theorems. The catalog determines the denominator only.
 The version and counts above apply to the pinned 2.22.0 catalog. A corpus
 case from a different release does not establish coverage of that release.
@@ -67,8 +67,8 @@ individual changed invocations before changing these two pins.
 
 | Profile | Reference invocations covered across 100 programs | Native invocations covered across four paired programs |
 | --- | ---: | ---: |
-| 2.19.6 | 808 of 25,086 | 19 of 92 |
-| 2.22.0 | 808 of 24,915 | 19 of 92 |
+| 2.19.6 | 918 of 25,086 | 19 of 92 |
+| 2.22.0 | 918 of 24,915 | 19 of 92 |
 
 An invocation counts once per static Sierra statement. Returns are
 excluded. The denominator includes control flow, storage operations and
@@ -246,6 +246,31 @@ The [control driver](../../tools/check_bounded_math.lean) checks all 153
 closed intervals with endpoints in `[−8, 8]`, extreme endpoints near
 the field modulus, malformed declarations and the two pinned corpus profiles.
 
+## Interval arithmetic
+
+The [mathematical rules](../../spec/HairyCairoSpec/Math/BoundedArithmetic.lean)
+use ordinary integers. Given `[a,b]` and `[c,d]`, the sum lies in
+`[a+c,b+d]` and the difference in `[a−d,b−c]`. The product interval
+uses the minimum and maximum of `ac`, `ad`, `bc` and `bd`. The proof
+shows that both bounds are attained, even for intervals crossing zero.
+All three intervals must admit unique representatives. The
+[declaration checker](../../checker/HairyCairoChecker/Math/BoundedArithmetic.lean)
+accepts operands of type `BoundedInt` or a nominal signed or unsigned
+integer of 8, 16, 32, 64 or 128 bits. It requires the exact result interval
+as a `BoundedInt`. The previous direct-only rules version is rejected.
+
+The [refinement proof](../../spec/HairyCairoSpec/Refine/MathBoundedArithmetic.lean)
+recovers the integer result from the output field cell. The builder emits
+a deferred reference, so standalone execution has zero steps. The proof
+requires the correct evaluated reference and unchanged registers. A later
+store has its own physical execution obligation.
+
+The [controls](../../tools/check_bounded_arithmetic.lean) exercise 675
+small interval specializations and 3,675 ordered operand pairs. Both
+releases contain 71 declarations with two interval operands and 12 with
+a fixed-width operand. They occur at 75 additions, 13 subtractions and
+22 multiplications per release.
+
 ## What the checker establishes
 
 [The checker](../../checker/HairyCairoChecker/Math/Integer.lean) takes
@@ -384,6 +409,8 @@ make lean
 (cd checker && lake env lean -DwarningAsError=true --run ../tools/check_signed_math.lean)
 (cd checker && lake env lean -DwarningAsError=true --run ../tools/check_boolean_math.lean)
 (cd checker && lake env lean -DwarningAsError=true --run ../tools/check_bounded_math.lean)
+(cd checker && lake env lean -DwarningAsError=true --run ../tools/check_bounded_arithmetic.lean)
+(cd checker && lake env lean -DwarningAsError=true --run ../tools/check_operation_coverage.lean)
 (cd checker && lake env lean -DwarningAsError=true --run ../tools/check_signed.lean ../conformance/corpus)
 (cd checker && lake env lean -DwarningAsError=true --run ../tools/check_math.lean)
 python3 -I tools/check_math_coverage.py
@@ -431,7 +458,7 @@ require review together.
 [The mutation controls](../../tools/check_math_mutations.py) use Lean's
 dependency parser to require only the default prelude in the math layer.
 An injected Sierra import must fail that comparison. The controls compile
-the unmodified files and submit 104 changes to Lean over standard
+the unmodified files and submit 130 changes to Lean over standard
 input and require a failed proof at each named obligation. These include
 a relaxed carry threshold, division by zero, a nonunique residue, reversed
 equality branches, a widened range-check bound, an incorrect VM witness,

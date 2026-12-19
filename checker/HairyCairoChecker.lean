@@ -26,6 +26,7 @@ import HairyCairoChecker.Opt.SierraTail
 import HairyCairoChecker.Gas.Solve
 import HairyCairoChecker.Math.Boolean
 import HairyCairoChecker.Math.Bounded
+import HairyCairoChecker.Math.BoundedArithmetic
 import HairyCairoChecker.Math.Coverage
 import HairyCairoChecker.Math.Integer
 import HairyCairoChecker.Math.Literal

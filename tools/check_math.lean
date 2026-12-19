@@ -1,3 +1,4 @@
+import HairyCairoChecker.Math.BoundedArithmetic
 import HairyCairoChecker.Math.Bounded
 import HairyCairoChecker.Source.Guarantees
 import HairyCairoChecker.Math.Boolean
@@ -688,6 +689,100 @@ private def combined := Lean.Json.mkObj [
 
 end BoundedRows
 
+namespace ArithmeticRows
+
+open HairyCairoSpec.Math.BoundedArithmetic (Op Admits output)
+open HairyCairoSpec.Refine.MathBoundedArithmetic
+
+private def arithmeticVersion := HairyCairoSpec.Math.BoundedArithmetic.version
+
+private def arg (i : Nat) : Lean.Json :=
+  Lean.Json.mkObj [("Type", Lean.Json.mkObj [("id", Lean.toJson i)])]
+
+private def fixture : V1.Sierra :=
+  let ts : List (Nat × V1.Decl) :=
+    [(3, ⟨"BoundedInt", [value 0 [], value 1 [2]]⟩),
+     (8, ⟨"BoundedInt", [value 0 [], value 1 [3]]⟩),
+     (9, ⟨"BoundedInt", [value 0 [], value 1 [5]]⟩),
+     (14, ⟨"BoundedInt", [value (-1) [3], value 1 [2]]⟩),
+     (17, ⟨"BoundedInt", [value 0 [], value 1 [6]]⟩)]
+  { types := ts, funcs := [], stmts := #[], libfuncs := [],
+    sizes := typeSizes (ts.map fun (i, d) => ⟨i, d.generic, d.args.map V1.typeArgOf⟩) }
+
+private def InhabitedRule (op : Op) : Prop :=
+  ∃ p d s x y, BoundedArithmetic.Declared p d s ∧ s.rule.op = op ∧ Admits s.rule x y ∧
+    (op = .add → BoundedArithmetic.automatic p d s.rule)
+
+private theorem inhabited (op : Op) : InhabitedRule op := by
+  let id := match op with | .add => 9 | .sub => 14 | .mul => 17
+  refine ⟨fixture, ⟨BoundedArithmetic.name op, [arg 3, arg 8]⟩,
+    ⟨⟨op, ⟨0, 2⟩, ⟨0, 3⟩⟩, 3, 8, id⟩, 1, 3, ?_⟩
+  cases op <;> decide +kernel
+
+private def Proved (op : Op) : Prop :=
+  InhabitedRule op ∧ ∀ p d (s : BoundedArithmetic.Signature) ctx x y, s.rule.op = op →
+    BoundedArithmetic.Declared p d s → Admits s.rule x y →
+    p.implFor d ctx = some (BoundedArithmetic.impl op) ∧
+    BoundedArithmetic.check arithmeticVersion p d ctx (inputs x y) (answer op x y) ∧
+    (∃ z, (answer op x y).outputs = [[z]] ∧
+      integer (output s.rule) z = HairyCairoSpec.Math.BoundedArithmetic.value op x y) ∧
+    BoundedArithmetic.Realized op x y
+
+private def evidence : List {op // Proved op} :=
+  BoundedArithmetic.inventory.map fun op => ⟨op, inhabited op, by
+    rintro p d s ctx x y rfl hd inside
+    obtain ⟨selected, checked, _, decoded, executed⟩ := BoundedArithmetic.complete ctx hd inside
+    exact ⟨selected, checked, decoded, executed⟩⟩
+
+private def names := evidence.map fun row => BoundedArithmetic.name row.val
+
+#guard arithmeticVersion == "hc-math/bounded-arithmetic/v2"
+#guard names == ["bounded_int_add", "bounded_int_sub", "bounded_int_mul"]
+
+private def endpoint (n : Int) : Lean.Json :=
+  let chunks := (List.range 4).map fun j => (n.natAbs >>> (32*j)) % 2^32
+  value n.sign ((chunks.reverse.dropWhile (· == 0)).reverse)
+
+private def machineFixture (w : BoundedArithmetic.Machine) : V1.Sierra :=
+  let ts : List (Nat × V1.Decl) :=
+    [(2, ⟨w.name, []⟩), (3, ⟨"BoundedInt", [value 0 [], value 0 []]⟩),
+     (4, ⟨"BoundedInt", [value 1 [1], value 1 [1]]⟩),
+     (5, ⟨"BoundedInt", [endpoint w.interval.lo, endpoint w.interval.hi]⟩)]
+  { types := ts, funcs := [], stmts := #[], libfuncs := [],
+    sizes := typeSizes (ts.map fun (i, d) => ⟨i, d.generic, d.args.map V1.typeArgOf⟩) }
+
+-- Use an ordinary mixed declaration for every sign, width and operation.
+-- The exact output type has the same range as the input but a different ID.
+private def InhabitedMachine (w : BoundedArithmetic.Machine) (op : Op) : Prop :=
+  ∃ d s y, BoundedArithmetic.Declared (machineFixture w) d s ∧ s.rule.op = op ∧
+    s.left = 2 ∧ s.result = 5 ∧ s.rule.left = w.interval ∧ Admits s.rule 1 y
+
+private theorem machine_inhabited (w : BoundedArithmetic.Machine) (op : Op) :
+    InhabitedMachine w op := by
+  let y : Int := if op = .mul then 1 else 0
+  let id : Nat := if op = .mul then 4 else 3
+  refine ⟨⟨BoundedArithmetic.name op, [arg 2, arg id]⟩,
+    ⟨⟨op, w.interval, ⟨y, y⟩⟩, 2, id, 5⟩, y, ?_⟩
+  rcases w with ⟨signed, width⟩
+  cases signed <;> cases width <;> cases op <;> decide +kernel
+
+private def machineEvidence : List {w // ∀ op, InhabitedMachine w op} :=
+  let widths : List Width := [.u8, .u16, .u32, .u64, .u128]
+  [false, true].flatMap fun sign => widths.map fun w =>
+    ⟨⟨sign, w⟩, machine_inhabited _⟩
+
+private def machineNames := machineEvidence.map fun row => row.val.name
+
+#guard machineNames == ["u8", "u16", "u32", "u64", "u128", "i8", "i16", "i32", "i64", "i128"]
+
+private def group := Lean.Json.mkObj [
+  ("rules", Lean.toJson arithmeticVersion),
+  ("machine_operands", Lean.toJson machineNames),
+  ("inventory", Lean.toJson (BoundedArithmetic.inventory.map BoundedArithmetic.name)),
+  ("witnesses", Lean.toJson names)]
+
+end ArithmeticRows
+
 private def exportInventory : IO Unit := do
   let data ← IO.ofExcept (Lean.Json.parse (← IO.FS.readFile "../libfuncs/index.json"))
   let ids ← IO.ofExcept (data.getObjValAs? (List String) "ids")
@@ -701,7 +796,8 @@ private def exportInventory : IO Unit := do
     ("inventory", Lean.toJson (Literal.inventory.map Literal.Kind.name)),
     ("witnesses", Lean.toJson (scalars.map fun k => k.val.name))]
   IO.println (Lean.Json.mkObj [
-    ("groups", Lean.toJson [group version, group signedVersion, group fieldVersion, constants, BooleanRows.group, BoundedRows.group]),
+    ("groups", Lean.toJson [group version, group signedVersion, group fieldVersion, constants, BooleanRows.group,
+      BoundedRows.group, ArithmeticRows.group]),
     ("settled", BoundedRows.combined),
     ("families", Lean.toJson (V1.families.map Prod.fst)),
     ("calls", Lean.toJson calls)]).compress

@@ -33,7 +33,32 @@ private def check (d : V1.Decl) (v : Option String := none) (ts : List (Nat × V
   require (name == d.generic && v == ver && (results.all Row.covered == v.isSome))
     s!"{d.generic} expected {v}, found {ver}"
 
+private def arithmetic : IO Unit := do
+  let result := some "hc-math/bounded-arithmetic/v2"
+  let interval := fun lo hi => V1.Decl.mk "BoundedInt" [value lo, value hi]
+  let args := [typeId 4, typeId 9]
+  for (tag, lo, hi) in [("bounded_int_add", -6, 10), ("bounded_int_sub", -9, 7),
+      ("bounded_int_mul", -20, 25)] do
+    let d : V1.Decl := ⟨tag, args⟩
+    let ts := [(4, interval (-4) 5), (9, interval (-2) 5)]
+    check d result ((11, interval lo hi) :: ts)
+    check d none ts
+    check d none ((11, interval (lo-1) hi) :: ts)
+    check d none ((11, interval lo (hi+1)) :: ts)
+    check d none ((11, interval lo hi) :: (17, interval lo hi) :: ts)
+  let add : V1.Decl := ⟨"bounded_int_add", args⟩
+  let integers : List (Nat × V1.Decl) := [(4, ⟨"i8", []⟩), (9, ⟨"u8", []⟩)]
+  check add result ((11, interval (-128) 382) :: integers)
+  check add none ((11, interval 0 510) :: integers)
+  let times : V1.Decl := ⟨"bounded_int_mul", args⟩
+  let mixed := [(4, interval (-1) 1), (9, V1.Decl.mk "u32" [])]
+  check times result ((11, interval (1-2^32) (2^32-1)) :: mixed)
+  check times none ((11, interval (1-2^32) (2^32-1)) :: mixed.set 1 (9, ⟨"i32", []⟩))
+  check times none [(4, ⟨"u128", []⟩), (9, ⟨"i128", []⟩), (11, interval (-2^255) (2^255))]
+  check times none [(4, ⟨"bytes31", []⟩), (9, interval 0 0)]
+
 def main : IO Unit := do
+  arithmetic
   check ⟨"u8_const", [value 255]⟩ (some "hc-math/literal/v1")
   for x in [(-1 : Int), 256, PRIME + 1] do check ⟨"u8_const", [value x]⟩
   check ⟨"u8_eq", [value 1]⟩

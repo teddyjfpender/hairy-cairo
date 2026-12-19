@@ -9,10 +9,10 @@ spec/HairyCairoSpec/Core Lir Lower Syntax
 spec/HairyCairoSpec/Cost Model
 spec/HairyCairoSpec/Gas Cost Path
 spec/HairyCairoSpec/Host Batch Cells ERC20 Pool Semantics Settlement Supply Token
-spec/HairyCairoSpec/Math Boolean Bounded Field Signed Unsigned
+spec/HairyCairoSpec/Math Boolean Bounded BoundedArithmetic Field Signed Unsigned
 spec/HairyCairoSpec/Opt Bounds Compact Direct Division DivisionCost DivisorSharing Fold Ledger Lift Limbs Loop MergeCost PaidTail Poly
 spec/HairyCairoSpec/Opt Power Product Recurrence Rules Schedule SecondOrder Sort SquareCost Unroll Wide WideFold WideLower ZeroRange
-spec/HairyCairoSpec/Refine Automatic AutomaticOption AutomaticOutcome AutomaticRules AutomaticSigned AutomaticWide LocalWitness MathBoolean MathBounded MathField MathSigned MathUnsigned
+spec/HairyCairoSpec/Refine Automatic AutomaticOption AutomaticOutcome AutomaticRules AutomaticSigned AutomaticWide LocalWitness MathBoolean MathBounded MathBoundedArithmetic MathField MathSigned MathUnsigned
 spec/HairyCairoSpec/Refine Block Boxed Calls Chain Choice Curve Decision Deferred Dynamic Env Equations Exec Extended Fermat
 spec/HairyCairoSpec/Refine Field Flow Glue Golden Guarded Implements Join Mersenne ModArithmetic PackedValue Paths Quotient
 spec/HairyCairoSpec/Refine Reference Reserved ReturnCall Runner Soundness Test ThreeWay Tower TupleChecks Typing
@@ -32,7 +32,7 @@ spec/HairyCairoSpec/Verify FalconLane FalconPacking FalconPairs FalconPublic Fal
 checker HairyCairoChecker Main
 checker/HairyCairoChecker Certificate Check LirSierra Registry Sha256 SierraCasm
 checker/HairyCairoChecker/Gas Solve
-checker/HairyCairoChecker/Math Boolean Bounded Coverage Integer Literal
+checker/HairyCairoChecker/Math Boolean Bounded BoundedArithmetic Coverage Integer Literal
 checker/HairyCairoChecker/LirSierra Blocks Builtins Data Format Motion Numeric Placement Ranges Replay Signature System
 checker/HairyCairoChecker/Opt Canon Casm Concrete Constants Exec MulBodies O1 O2 Power Rewrite Schedule
 checker/HairyCairoChecker/Opt SierraBranches SierraHash SierraInline SierraNarrow SierraShare SierraTail SierraTraces SierraWidths

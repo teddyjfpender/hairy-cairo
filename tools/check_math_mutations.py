@@ -21,6 +21,9 @@ CHECK = Path("checker/HairyCairoChecker/Math/Integer.lean")
 BOOLEAN = MATH.with_name("Boolean.lean")
 BOOLEAN_BRIDGE = BRIDGE.with_name("MathBoolean.lean")
 BOOLEAN_CHECK = CHECK.with_name("Boolean.lean")
+ARITH = MATH.with_name("BoundedArithmetic.lean")
+ARITH_BRIDGE = BRIDGE.with_name("MathBoundedArithmetic.lean")
+ARITH_CHECK = CHECK.with_name("BoundedArithmetic.lean")
 BOUNDED = MATH.with_name("Bounded.lean")
 BOUNDED_BRIDGE = BRIDGE.with_name("MathBounded.lean")
 BOUNDED_CHECK = CHECK.with_name("Bounded.lean")
@@ -29,6 +32,36 @@ PROOFS = LOCAL.parent / "Libfuncs"
 
 # Each row names the obligation whose proof must fail, and the single edit.
 MUTATIONS = [
+    (ARITH, "unsigned_membership", "else ⟨0, ((2 ^ bits : Nat) : Int) - 1⟩",
+     "else ⟨0, ((2 ^ bits : Nat) : Int)⟩"),
+    (ARITH, "signed_membership", "⟨-half, half - 1⟩", "⟨1-half, half - 1⟩"),
+    (ARITH_CHECK, "machineOf_iff", '"u32" => some ⟨false, .u32⟩', '"u32" => some ⟨false, .u64⟩'),
+    (ARITH_CHECK, "machineOf_iff", '"i64" => some ⟨true, .u64⟩', '"i64" => some ⟨false, .u64⟩'),
+    (ARITH_CHECK, "Machine.encodes", "then .signed w.width.bits else", "then .word w.width.bits else"),
+    (ARITH_CHECK, "operand_machine", "Bounded.ScalarAt p id t.generic true List.isEmpty",
+     "Bounded.ScalarAt p id t.generic false List.isEmpty"),
+    (ARITH_CHECK, "operand_cases", "| none => False\n      | some w", "| none => True\n      | some w"),
+    (ARITH_CHECK, "operand_bounds", "return [w.interval.lo, w.interval.hi]",
+     "return [w.interval.hi, w.interval.lo]"),
+    (ARITH_CHECK, "found", "let [c, e] ← operandBounds p j", "let [c, e] ← bounds p j"),
+    (ARITH_CHECK, "check_machine", "TypedMachine p s.right v", "TypedMachine p s.right u"),
+    (ARITH, "enclosed", "a + c, b + d", "a + c, b + d - 1"),
+    (ARITH, "tight", "a - d, b - c", "a - d, b - c + 1"),
+    (ARITH, "enclosed", "min (a*c) (a*d)", "min (a*c) (b*d)"),
+    (ARITH, "enclosed", "max (b*c) (b*d)", "max (a*c) (b*d)"),
+    (ARITH, "implements", ".sub => x - y", ".sub => y - x"),
+    (ARITH, "decode_encode", "i.hi - i.lo < p", "i.hi - i.lo ≤ p"),
+    (ARITH, "recovers", "k.right.valid p ∧ (output k).valid p", "k.right.valid p ∧ k.left.valid p"),
+    (ARITH_BRIDGE, "implements", ".mul => .mul", ".mul => .add"),
+    (ARITH_BRIDGE, "exact_result", "Answer := ⟨0, [[Felt.ofInt", "Answer := ⟨1, [[Felt.ofInt"),
+    (ARITH_BRIDGE, "predict_iff", "if Valid k ∧ Admits k x y", "if Valid k ∧ k.left.contains x"),
+    (ARITH_CHECK, "selected", '=> "bounded_int_sub"', '=> "bounded_int_add"'),
+    (ARITH_CHECK, "found", "Nominal p s.result (output s.rule)", "Nominal p s.result s.rule.left"),
+    (ARITH_CHECK, "found", "⟨op, ⟨a, b⟩, ⟨c, e⟩⟩", "⟨op, ⟨c, e⟩, ⟨a, b⟩⟩"),
+    (ARITH_CHECK, "resolve_iff", "if Declared p d s ∧ p.implFor", "if True ∧ p.implFor"),
+    (ARITH_CHECK, "realized", "c.size) 0 plain plain", "c.size) 1 plain plain"),
+    (ARITH_CHECK, "automatic_complete", "[← scalarType k.left, ← scalarType k.right]",
+     "[← scalarType k.right, ← scalarType k.left]"),
     (BOUNDED, "roundtrip", "if r ≤ k.hi then r", "if r < k.hi then r"),
     (BOUNDED, "roundtrip", "k.hi - k.lo < p", "k.hi - k.lo ≤ p"),
     (BOUNDED, "nonzero", ".wrap l h => 0 < l ∨ h < 0", ".wrap l h => 0 ≤ l ∨ h < 0"),
@@ -191,11 +224,11 @@ def main():
     files = {path: (ROOT / path).read_text() for path in dict.fromkeys(m[0] for m in MUTATIONS)}
     # Lean parses the imports. The empty module has only the default prelude.
     prelude = dependencies("")
-    for path in (MATH, SIGNED, FIELD, BOOLEAN, BOUNDED):
+    for path in (MATH, SIGNED, FIELD, BOOLEAN, BOUNDED, ARITH):
         if not prelude or dependencies(files[path]) != prelude:
             raise ValueError(f"{path} gained a dependency, review its independence")
     for source, bridge in ((SIGNED, SIGNED_BRIDGE), (FIELD, FIELD_BRIDGE), (BOOLEAN, BOOLEAN_BRIDGE),
-                           (BOUNDED, BOUNDED_BRIDGE)):
+                           (BOUNDED, BOUNDED_BRIDGE), (ARITH, ARITH_BRIDGE)):
         files[source] = include_bridge(files[source], files[bridge], "Math." + source.stem)
     if dependencies("import HairyCairoSpec.Sierra.Libfuncs.Uint\n" + files[MATH]) == prelude:
         raise ValueError("dependency check missed an injected primitive relation")
@@ -223,7 +256,8 @@ def main():
         if obligation not in failed:
             raise ValueError(f"expected failure of {path} {obligation}, got {failed}\n{run.stdout[:1400]}")
         print(f"  rejected {after!r} in {path.stem}.{obligation}")
-    print(f"hc-math/uint/v1, hc-math/sint/v1, hc-math/felt252/v1, hc-math/bool/v1 and hc-math/bounded/v1 rejected {len(MUTATIONS)} mutations at their named proof obligations.")
+    print(f"hc-math/uint/v1, hc-math/sint/v1, hc-math/felt252/v1, hc-math/bool/v1, hc-math/bounded/v1 "
+          f"and hc-math/bounded-arithmetic/v2 rejected {len(MUTATIONS)} mutations at their named proof obligations.")
 
 
 if __name__ == "__main__":
