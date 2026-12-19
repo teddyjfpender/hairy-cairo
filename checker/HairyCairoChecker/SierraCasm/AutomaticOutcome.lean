@@ -34,8 +34,24 @@ private structure Nested where
   tags : List (Nat × List Nat)
   arguments : List (Nat × List Nat) := []
   product : Option (Nat × Nat × Ty) := none
-  cleanup : List Ty := []
+  cleanup : List (Nat × Ty) := []
   auxiliary : Option (Nat × Nat) := none
+
+-- The child and caller both return PanicResult<(i8,)>. A shared result id
+-- alone does not make the call terminal. The next match must still check
+-- both continuations, including a saved tuple on the second failure.
+private def signedByteTag :=
+  [2707024559,3658554673,2099796793,399263506,3515728602,3283997067,1208552017,28853909]
+
+private def signedByte (p : Sierra) (id : Nat) : Option Nested := do
+  let word ← Automatic.uniqueType p "i8" typeArg []
+  let rc ← Automatic.uniqueType p "RangeCheck" typeArg []
+  let entries := (p.funcs.filter fun f => f.rets.contains id)
+  guard (entries.all fun f => f.rets == [rc,id])
+  let args := entries.map fun f => f.params.map Prod.snd
+  guard (args.contains [rc] && args.contains [rc,word,word] &&
+    args.all fun ins => ins == [rc] || ins == [rc,word,word])
+  return { params := [word], tags := [(word,signedByteTag)] }
 
 private def tupleTag :=
   [1380714691,777545161,640624565,3564344830,2506258596,2515665124,462026948,49159723]
@@ -53,14 +69,35 @@ private def coreBool (p : Sierra) : Option Nat := do
   nominal p "Enum"
     [813480306,3301943960,3129481326,2959812592,2420049613,1538456759,1268401617,52989273] [unit,unit] 1
 
+private def point64 (p : Sierra) (i : Nat) : Option Nat :=
+  nominal p "Struct"
+    [3938268555,299611535,1433963054,2165797102,3867172315,4000178244,1763542939,18287334] [i,i] 2
+
+-- The option result and the caller's scalar come from one nominal u64.
+-- A saved scalar has no aggregate tag. Keep its exact declaration id.
+private def optionPoint (p : Sierra) : Option Nested := do
+  let i ← Automatic.uniqueType p "i64" typeArg []
+  let word ← Automatic.uniqueType p "u64" typeArg []
+  let point ← point64 p i
+  let unit ← nominal p "Struct" tupleTag [] 0
+  let opt ← nominal p "Enum"
+    [3467799374,3536687140,1362216670,4153269392,2260195085,3660381787,2628346272,22460082] [word,unit] 2
+  let tag ← resultTag p word
+  guard (Automatic.domain p word == some (scalar (.word 64)))
+  return {
+    params := [point]
+    tags := [(opt,[3922105812,2666741396,2280637611,906465662,397727006,3123704854,4147057208,41647890]),
+      (word,tag)]
+    arguments := [(opt,[point]),(word,[])]
+    cleanup := [(word,scalar (.word 64))] }
+
 -- This profile has one result carrying a signed distance and a Boolean
 -- and another carrying only the distance. The input struct is distinct
 -- from both the result tuple and an arbitrary two-cell representation.
 private def signedPair (p : Sierra) : Option Nested := do
   let i ← Automatic.uniqueType p "i64" typeArg []
   let bit ← coreBool p
-  let point ← nominal p "Struct"
-    [3938268555,299611535,1433963054,2165797102,3867172315,4000178244,1763542939,18287334] [i,i] 2
+  let point ← point64 p i
   let pair ← nominal p "Struct" tupleTag [i,bit] 2
   return { params := [point], tags :=
     [(i,[1963985463,2442172986,3134595461,1790534812,3838439396,3421348132,2927347749,9542678]),
@@ -109,7 +146,7 @@ private def widePair (p : Sierra) : Option Nested := do
       (tuple,[3006904666,1170528082,3602309560,1431992872,2642083035,3810484670,1199201869,23721641])]
     arguments := [(opt,[pair,pair,divisor,bit]),(tuple,[])]
     product := some (pair,quad,data)
-    cleanup := ← [unit,pair,bit].mapM (Automatic.domain p) }
+    cleanup := ← [unit,pair,bit].mapM fun id => do return (id, ← Automatic.domain p id) }
 
 -- The ordinary helper is useful only alongside the corresponding u256
 -- result. Require the nominal pair, Boolean and tuple in that exact order.
@@ -136,13 +173,19 @@ private structure Layout where
   helper : Nat
   product : Option (Nat × Nat × Ty)
   arguments : List (Nat × List Nat)
-  cleanup : List Ty
+  cleanup : List (Nat × Ty)
+  shared : Option Nat
 
 private def layout (p : Sierra) : Option Layout := do
   let entries := p.types.filter (fun (id,_) => (Automatic.successLayout p id).isSome)
+  let shared := match entries with
+    | [(id,d)] => if Automatic.userId d == some signedByteTag then some id else none
+    | _ => none
   let nested ← match entries with
-    | [_] => some none
-    | [_,_] => some <$> (signedPair p <|> wordPair p <|> widePair p <|> byteTuple p)
+    | [_] => match shared with
+      | some id => some <$> signedByte p id
+      | none => some none
+    | [_,_] => some <$> (signedPair p <|> wordPair p <|> widePair p <|> byteTuple p <|> optionPoint p)
     | _ => none
   let field ← Automatic.uniqueType p "felt252" typeArg []
   let rc ← Automatic.uniqueType p "RangeCheck" typeArg []
@@ -190,7 +233,7 @@ private def layout (p : Sierra) : Option Layout := do
       | none => (resultTag p n).isSome
       | some policy => policy.params.contains n)
   let product := nested.bind (·.product) <|> pairProduct p results
-  return ⟨results,tuple,marker,field,rc,helper.entry,product,arguments,(nested.map (·.cleanup)).getD []⟩
+  return ⟨results,tuple,marker,field,rc,helper.entry,product,arguments,(nested.map (·.cleanup)).getD [],shared⟩
 
 private def signature (l : Layout) (f : SFunc) : Option Post := do
   let ins := f.params.map Prod.snd
@@ -336,10 +379,10 @@ def alignAt (p : Sierra) (md : Meta) (i : Nat) :
     else reject i "deferred alignment"
   | _ => reject i "branch alignment shape"
 
-private def dropAt (p : Sierra) (md : Meta) (i z : Nat) (data : Ty) :
+private def dropAt (p : Sierra) (md : Meta) (i z id : Nat) (data : Ty) :
     Except String (PLift (strictMeaning p md i =
       some (.invoke (fun _ => dropValue) [z] [(i+1,[])]))) := do
-  let some id := data.tag | reject i "missing saved type ID"
+  unless data.tag.all (· == id) do reject i "mismatched saved type ID"
   let some (.invoke lf _ _) := p.stmts[i]? | reject i "expected saved value drop"
   let some d := p.libfuncs.lookup lf | reject i "missing saved value drop"
   unless matchesDecl d "drop" id && Automatic.domain p id == some data &&
@@ -359,7 +402,7 @@ private def dropAt (p : Sierra) (md : Meta) (i z : Nat) (data : Ty) :
 -- declared type is approved for this layout. The pointer and error payload
 -- stay live and distinct throughout. No other statement may intervene.
 private def cleanup (p : Sierra) (md : Meta) (l : Layout) (parent r bad pad : Nat)
-    (allowed : List Ty) : Nat → (i : Nat) → (live : Refine.Env Ty) →
+    (allowed : List (Nat × Ty)) : Nat → (i : Nat) → (live : Refine.Env Ty) →
     Except String (PLift (FailurePath (strictMeaning p md) i live r bad pad))
   | 0, i, live => do
     if clean : live = resources (some r) then
@@ -371,9 +414,9 @@ private def cleanup (p : Sierra) (md : Meta) (l : Layout) (parent r bad pad : Na
     match found : live.find? z with
     | none => reject i "unknown saved value"
     | some t =>
-      unless allowed.contains t do reject i "unsupported cleanup type"
+      let some (id,_) := allowed.find? (·.2 == t) | reject i "unsupported cleanup type"
       if valid : r ≠ z ∧ bad ≠ z then
-        let ⟨saved⟩ ← dropAt p md i z t
+        let ⟨saved⟩ ← dropAt p md i z id t
         let ⟨tail⟩ ← cleanup p md l parent r bad pad allowed n (i+1) (live.drop [z])
         return ⟨FailurePath.dropSaved saved found valid.1 valid.2 tail⟩
       else reject i "dropped range pointer or error payload"
@@ -382,8 +425,8 @@ private def propagate (p : Sierra) (md : Meta) (l : Layout) (j parent r bad pad 
     (data : Ty) (live : Refine.Env Ty) : Except String (PLift (FailurePath (strictMeaning p md) j live r bad pad)) := do
   let ⟨align⟩ ← alignAt p md j
   let count := live.length - 1
-  let allowed := if l.cleanup.isEmpty then [data] else l.cleanup
-  unless count ≤ (if l.cleanup.isEmpty then 1 else 4) do reject j "unexpected failure cleanup length"
+  let allowed := if l.cleanup.isEmpty then (data.tag.map (·,data)).toList else l.cleanup
+  unless count ≤ (if l.cleanup.length > 1 then 4 else 1) do reject j "unexpected failure cleanup length"
   let ⟨next⟩ ← cleanup p md l parent r bad pad allowed count (j+1) live
   return ⟨FailurePath.align align next⟩
 
@@ -396,7 +439,8 @@ private def nestedCall {p : Sierra} {md : Meta} (l : Layout) {i : Nat} {T : Refi
   let .result parent result true := goal | reject i "expected enclosing range-checked result"
   let .result child data true := target | reject i "expected nested range-checked result"
   let [r,x] := xs | reject i "expected a range pointer and a result"
-  unless budget > 1 && child != parent && l.results.length == 2 do reject i "nested layout or budget"
+  let allowed := if child == parent then l.shared == some child else l.results.length == 2
+  unless budget > 1 && allowed do reject i "nested layout or budget"
   let ⟨(good,j,bad),test⟩ ← matchAt p md (i+1) child x data.cells.length
   discard <| alignAt p md (i+2)
   let live := afterMatch T args r x (scalar .rc)
@@ -472,7 +516,10 @@ private def visit (p : Sierra) (md : Meta) (l : Layout) :
                   ((T.drop actual).setAll xs [scalar .rc, data]) goal
                 return (.callOrdinary (Automatic.direct src call) ht (valid.1 ▸ callee) valid.2 tail, left)
               else reject i "ordinary helper result count"
-            if target != goal && target != .payload then
+            let continued := match target,p.stmts[i+1]? with
+              | .result id _ true, some (.invoke ..) => l.shared == some id
+              | _,_ => false
+            if (target != goal && target != .payload) || continued then
               return ← nestedCall l (visit p md l depth) rest goal (Automatic.direct src call) ht callee
             return (← finishCall l goal (Automatic.direct src call) ht callee, rest)
           else reject i "call arguments"
@@ -507,6 +554,18 @@ def evaluate (p : Sierra) (md : Meta) (f : SFunc) (args : List Sierra.Value) : E
     if Typed a.ins args then .ok (a.flow.run (Refine.Env.ofList (f.params.map Prod.fst) args))
     else reject f.entry "arguments outside semantic domain"
   | .error e => .error e
+
+/-- Analyse once for a batch of input vectors. The cached evaluator is
+extensionally identical to the checked entry, including all rejections. -/
+def prepare (p : Sierra) (md : Meta) (f : SFunc) :
+    Except String { run : List Sierra.Value → Except String Outcome //
+      ∀ args, run args = evaluate p md f args } :=
+  match h : analyse p md f with
+  | .error e => .error e
+  | .ok a => .ok ⟨fun args =>
+      if Typed a.ins args then .ok (a.flow.run (Refine.Env.ofList (f.params.map Prod.fst) args))
+      else reject f.entry "arguments outside semantic domain",
+      by intro args; simp [evaluate,h]⟩
 
 variable {p : Sierra} {md : Meta} {f : SFunc} {args : List Sierra.Value} {o : Outcome}
 

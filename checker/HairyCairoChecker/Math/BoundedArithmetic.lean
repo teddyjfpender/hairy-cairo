@@ -412,6 +412,10 @@ private def scalarType (i : Interval) : Option TypedFlow.Ty :=
     some (TypedFlow.scalar (.carry i.hi.toNat h.2))
   else if h : 0 < i.lo ∧ i.lo ≤ i.hi ∧ i.hi < PRIME then
     some (TypedFlow.scalar (.positive i.lo i.hi h false))
+  else if h : TypedFlow.Nonpositive i.lo i.hi false then
+    some (TypedFlow.scalar (.nonpositive i.lo i.hi false h))
+  else if h : -(2^127) ≤ i.lo ∧ i.lo < 0 ∧ 0 < i.hi ∧ i.hi < 2^127 then
+    some (TypedFlow.scalar (.crossing i.lo i.hi h false))
   else none
 
 private theorem typed_scalar {i : Interval} {t : TypedFlow.Ty} (hit : scalarType i = some t)
@@ -426,15 +430,32 @@ private theorem typed_scalar {i : Interval} {t : TypedFlow.Ty} (hit : scalarType
     change (Felt.ofInt x).val ≤ i.hi.toNat
     rw [Felt.val_ofInt_of_nonneg pos small]
     omega
-  · split at hit <;> try contradiction
-    cases hit
-    have hz : ((Felt.ofInt x).val : Int) = x := by
-      rw [Felt.val_ofInt, Int.emod_eq_of_lt (by omega) (by omega), Int.toNat_of_nonneg (by omega)]
-    exact .cons ⟨by omega, by omega⟩ .nil
+  · split at hit
+    · cases hit
+      have hz : ((Felt.ofInt x).val : Int) = x := by
+        rw [Felt.val_ofInt, Int.emod_eq_of_lt (by omega) (by omega), Int.toNat_of_nonneg (by omega)]
+      exact .cons ⟨by omega, by omega⟩ .nil
+    split at hit
+    next valid =>
+      cases hit
+      exact .cons ((TypedFlow.nonpositive_iff valid _).mpr
+        ⟨x,inside.1,inside.2,by simp,rfl⟩) .nil
+    split at hit
+    next valid =>
+      cases hit
+      refine .cons ?_ .nil
+      simp only [TypedFlow.Cell.ok, asInt_ofInt (n := x) (by omega) (by omega),
+        Bool.false_eq_true, false_implies, and_true]
+      exact inside
+    contradiction
+
+private def negatedInputs : List Interval :=
+  [⟨-127,127⟩, ⟨-128,-1⟩, ⟨0,128⟩, ⟨0,126⟩, ⟨1-2^63,2^63-1⟩]
 
 private def typedSignature (k : Rule) :
     Option (List TypedFlow.Ty × List (List TypedFlow.Ty)) := do
-  if k.op = .add ∨ k = ⟨.sub, ⟨1, 2^16-1⟩, ⟨1, 1⟩⟩ then
+  if k.op = .add ∨ k = ⟨.sub, ⟨1, 2^16-1⟩, ⟨1, 1⟩⟩ ∨
+      (k.op = .mul ∧ k.left ∈ negatedInputs ∧ k.right = ⟨-1,-1⟩) then
     return ([← scalarType k.left, ← scalarType k.right], [[← scalarType (output k)]])
   else none
 
@@ -449,7 +470,19 @@ private theorem decrement_iff (l r : Interval) :
   · rintro ⟨rfl, rfl⟩
     rfl
 
-/-- Verify the actual automatic carry-addition and u16 decrement signatures. -/
+private theorem negation_iff (l r : Interval) :
+    (typedSignature ⟨.mul, l, r⟩).isSome = true ↔ l ∈ negatedInputs ∧ r = ⟨-1,-1⟩ := by
+  constructor
+  · intro found
+    unfold typedSignature at found
+    split at found
+    next allowed => simpa using allowed
+    next => contradiction
+  · rintro ⟨h,rfl⟩
+    simp [negatedInputs] at h
+    rcases h with rfl | rfl | rfl | rfl | rfl <;> rfl
+
+/-- Verify the actual carry addition, u16 decrement and signed negation signatures. -/
 def automatic (p : V1.Sierra) (d : V1.Decl) (k : Rule) : Bool :=
   (V1.Automatic.ruleFor p d (impl k.op)).any fun r =>
     decide (typedSignature k = some (r.inputs, r.outputs))

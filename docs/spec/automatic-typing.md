@@ -330,7 +330,7 @@ panic-reason or machine-existence guarantee. The separate
 
 ### Constructed executions for return families
 
-For each of the eleven programs the [witness generator](../../tools/outcome_image.py)
+For each of the thirteen programs the [witness generator](../../tools/outcome_image.py)
 proposes concrete calls and a sparse image. It does not execute hint text.
 `Automatic.machineRun` checks entry binding, the program load, all live
 prefixes, range checks, the exact return instruction and its successor.
@@ -340,8 +340,8 @@ is at or above final AP, has a nonwrapping successor and names the expected
 word in the supplied finite image. `Realized.total` supplies a complete
 VM run and a typed Sierra return with this same assignment.
 
-The metered suite requires 106 executions through RET per profile. These
-reach all 57 functions, execute 5,446 CPU steps and check 72 allocated
+The metered suite requires 139 executions through RET per profile. These
+reach all 71 functions, execute 6,185 CPU steps and check 93 allocated
 results, including calls directly into the allocation helpers. It checks
 the pinned caller values and specific error strings, and rejects a changed
 word, pointer or step count. The individual assignment digests, counts,
@@ -568,10 +568,11 @@ They give no rate for CASM execution witnesses or source validation.
 
 Within the 87 conditional rows, the separate outcome check covers
 `u32_math`, `u64_math`, `u128_math`, `integer_sqrt`, `div_rem`,
-`panic_path`, `wide_mul`, `tuple_struct`, `small_checks`, `u256_math` and
-`u256_muldiv`. That is 57 functions and 1,423 statements per release.
-All eleven programs retain conditional status in the deterministic table.
-The [driver](../../tools/check_automatic_outcome.lean) checks 27 terminal
+`panic_path`, `wide_mul`, `tuple_struct`, `small_checks`, `u256_math`,
+`u256_muldiv`, `i8_math` and `struct_option`. That is 71 functions and
+1,759 statements per release. All thirteen programs retain conditional
+status in the deterministic table.
+The [driver](../../tools/check_automatic_outcome.lean) checks 33 terminal
 error arms in the open entries. It counts a selector of one only at the
 declared error type. The Boolean constructors in `u128_math` at statement
 11 and `tuple_struct` at 108 have their own controls. The latter program
@@ -587,6 +588,19 @@ The measurement
 matches the installed receipt to the same files and checks the independently
 recorded observation. Changing the helper, selector, padding, pointer
 advance, declaration identity or proof scope must fail.
+
+For `i8_math`, the [signed rules](../../spec/HairyCairoSpec/Refine/AutomaticSigned.lean)
+separate the minimum signed integer before negation and split the dividend
+at zero. The quotient and remainder bounds retain the divisor's nonzero
+condition. The driver checks all 65,536 ordered byte pairs and all 65,536
+signed 16-bit narrowings, including both failure directions. The caller
+must check both child results even when the return types are identical.
+
+For `struct_option`, a negative coordinate and a signed-minimum panic take
+different paths. The checker distinguishes the successful empty option
+from a panic and requires permission to drop the saved unsigned scalar
+if the second call fails. The controls exercise failed conversions, zero
+fallbacks, both nested panics and overflow in the final addition.
 
 The [wide division controls](../../tools/check_wide_division.lean)
 evaluate all three Sierra functions in `u512_divmod`. They compare products,
@@ -652,7 +666,7 @@ reference image. The `make assurance-coverage` target requires both
 producers and both releases.
 
 In each profile, 50 of the 87 typed refusals stopped first at a parameter
-or result type and eleven more at a callee return. The remaining 26 stopped
+or result type and 14 more at a callee return. The remaining 23 stopped
 first at a missing rule or unsupported arguments. A separate pass over
 **all** function declarations using the actual domain decoder found 482
 unsupported signatures on 2.19.6 and 481 on 2.22.0, across 85 programs in

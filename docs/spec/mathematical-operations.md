@@ -138,7 +138,7 @@ standalone execution of the deferred reference with zero steps.
 declarations at 128 sites and four nonzero unwrappings at five sites
 in each release. The three elliptic-curve point unwrappings remain
 outside this arithmetic rule. Agreement with automatic typing is checked
-separately on 39 declarations at 55 sites.
+separately on 49 declarations at 68 sites.
 
 ## Relative jumps
 
@@ -423,10 +423,13 @@ small interval specializations and 3,675 ordered operand pairs. Both
 releases contain 71 declarations with two interval operands and 12 with
 a fixed-width operand. They occur at 75 additions, 13 subtractions and
 22 multiplications per release.
-The automatic typing check has a narrower domain. Alongside the carry
-and increment cases it now permits exactly the decrement
-`[1, 65535] - [1, 1]`, with output `[0, 65534]`. The proof and controls
-check both endpoint changes, an enlarged subtrahend and swapped operands.
+The automatic typing check has a narrower domain. It admits carry and
+increment cases and the decrement `[1, 65535] - [1, 1]` with output
+`[0, 65534]`. Signed negation requires a right operand in `[−1, −1]`.
+The five admitted left intervals are `[−127, 127]`, `[−128, −1]`,
+`[0, 128]`, `[0, 126]` and `[1 − 2^63, 2^63 − 1]`. Each automatic
+rule must match the independent operation's input and output types and
+return the mathematical result on every admitted tuple.
 
 ## Stack materialization
 
@@ -747,7 +750,7 @@ require review together.
 [The mutation controls](../../tools/check_math_mutations.py) use Lean's
 dependency parser to require only the default prelude in the math layer.
 An injected Sierra import must fail that comparison. The controls compile
-the unmodified files and submit 343 changes to Lean over standard
+the unmodified files and submit 346 changes to Lean over standard
 input and require a failed proof at each named obligation. These include
 a relaxed carry threshold, division by zero, a nonunique residue, reversed
 equality branches, a widened range-check bound, an incorrect VM witness,

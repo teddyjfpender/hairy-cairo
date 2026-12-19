@@ -37,6 +37,7 @@ OUTCOME = BASE / "Refine/AutomaticOutcome.lean"
 OUTCOME_MATCH = BASE / "Refine/AutomaticOutcomeMatch.lean"
 TRIM = BASE / "Refine/AutomaticTrim.lean"
 BYTE = BASE / "Refine/AutomaticByte.lean"
+SIGNED = BASE / "Refine/AutomaticSigned.lean"
 INDEPENDENT = {
     BASE / "Source/Contract.lean": [],
     ADDITION: ["Felt", "Math.Unsigned", "Source.Contract"],
@@ -85,6 +86,7 @@ open HairyCairoSpec.Source.Addition
     OUTCOME_MATCH: "",
     TRIM: "",
     BYTE: "",
+    SIGNED: "",
     GUARANTEES: """
 open HairyCairoSpec.Source.GuaranteeSource
 #guard (Call.zero 0).values == [-5]
@@ -188,6 +190,30 @@ MUTANTS = [
     (WIDE, "divideBytes", "(.positive 256 256", "(.positive 255 256"),
     (WIDE, "divideBytes", "255 255 (by decide)", "254 255 (by decide)"),
     (WIDE, "carryToByte", "coerce (.carry 255", "coerce (.carry 256"),
+    (SIGNED, "nonpositiveSigned", "asInt x = nonpositiveInt x", "asInt x = nonpositiveInt x + 1"),
+    (SIGNED, "trimSigned", "then (0,[]) else (1,vs)", "then (1,vs) else (0,[])"),
+    (SIGNED, "trimSigned", "0 = Felt.ofInt (-signedBound bits) then", "0 = Felt.ofInt (1-signedBound bits) then"),
+    (SIGNED, "minusOneProduct", "x * y = Felt.ofInt (-(asInt x))", "x * y = Felt.ofInt (asInt x)"),
+    (SIGNED, "multiplyMinusOne", "0 * part (vs[1]?.getD []) 0", "0 * part (vs.headD []) 0"),
+    (SIGNED, "splitSigned8", "if asInt x < 0 then 0 else 1", "if asInt x ≤ 0 then 0 else 1"),
+    (SIGNED, "splitSigned8", "else 1, [[p+1],[x]]", "else 1, [[p+2],[x]]"),
+    (SIGNED, "narrowSigned8", "if -128 ≤ asInt x", "if -128 < asInt x"),
+    (SIGNED, "narrowSigned8", "asInt x < 128 then", "asInt x ≤ 128 then"),
+    (SIGNED, "narrowSigned8", "Felt.ofNat' 2],[x]", "Felt.ofNat' 1],[x]"),
+    (SIGNED, "narrowSigned8", "else ⟨1,[[p+1]]⟩", "else ⟨1,[[p+1],[x]]⟩"),
+    (SIGNED, "negateNegative8", "multiplyMinusOne negative8 magnitude8", "multiplyMinusOne negative8 nonnegative8"),
+    (SIGNED, "restoreCarry8", "0 < cap ∧ cap < 128", "0 < cap ∧ cap ≤ 128"),
+    (SIGNED, "divide8", "128 input divisor8 q 126", "128 input nonnegative8 q 126"),
+    (SIGNED, "divide8", "128 input divisor8 q 126", "128 input divisor8 q 125"),
+    (SIGNED, "divideMagnitude8", "divide8 magnitude8 128", "divide8 nonnegative8 128"),
+    (SIGNED, "divideNonnegative8", "divide8 nonnegative8 127", "divide8 magnitude8 127"),
+    (SIGNED, "narrowSignedToWord", "signedBound src ≤ ((2^dst : Nat) : Int)",
+     "signedBound src ≤ ((2^dst : Nat) : Int) + 1"),
+    (SIGNED, "narrowSignedToWord", "if 0 ≤ asInt x then", "if 0 < asInt x then"),
+    (SIGNED, "narrowSignedToWord", "then ⟨0, [[p+1],[x]]", "then ⟨0, [[p+2],[x]]"),
+    (SIGNED, "narrowSignedToWord", "then ⟨0, [[p+1],[x]]", "then ⟨0, [[p+1],[0]]"),
+    (SIGNED, "narrowSignedToWord", "else ⟨1, [[p+1]]⟩", "else ⟨1, [[p+1],[x]]⟩"),
+    (SIGNED, "narrowSignedToWord", "else ⟨1, [[p+1]]⟩", "else ⟨1, [[p]]⟩"),
     (BYTE, "Answers.record", "heap p [x,y] [a,z,b]", "heap p [x,y] [z,a,b]"),
     (BYTE, "Body.invoke", ".call entry [0,1,2] [0,2,3]", ".call entry [0,1,2] [0,3,2]"),
     (BYTE, "Body.success", "Stage P (i+10) 1 9 10 13 14 15 16", "Stage P (i+10) 1 9 10 13 15 14 16"),
@@ -325,6 +351,9 @@ PROOFS = {"trimEndpoint", "trimMax16", "trimMin16", "decrement16", "positiveTo16
           "Flow.callOrdinary", "Post.Admit.length", "pairLaw",
           "divideIntervals", "divideBytes", "carryToByte", "Answers.record", "Body.invoke", "Body.success",
           "Body.failure", "Body.answers", "Three.exact", "realizable",
+          "nonpositiveSigned", "trimSigned", "minusOneProduct", "multiplyMinusOne", "splitSigned8",
+          "narrowSigned8", "negateNegative8", "restoreCarry8", "divide8", "divideMagnitude8", "divideNonnegative8",
+          "narrowSignedToWord",
           "produceProduct", "consumeProduct", "quadLaw", "rootPair",
           "Program.distinct", "runs", "limbs_iff", "verified", "pair", "body_image", "first_image", "toReturn", "packed_eq",
           "unpack", "range_cells", "signed_iff", "caller", "digits_iff", "fits",

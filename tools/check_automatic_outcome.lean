@@ -152,6 +152,33 @@ private def wordControls (p : V1.Sierra) : IO Unit := do
       {p with declared := (positive,[true,false,false,false]) :: p.declared.filter (·.1 != positive)}] do
     require (Automatic.ruleFor q sub (.feltBinOp .sub)).isNone "incorrect decrement domain or permissions"
 
+-- A direct integer oracle. The range-check costs distinguish a rejected
+-- subtraction, a rejected negation, a rejected cast and both successes.
+private def signedByteAnswer (p : Felt) (a b : Int) : Outcome :=
+  let d := a-b
+  if d < -128 || 127 < d then .failure (some (p+1)) 0
+  else if d == -128 then .failure (some (p+3)) 0
+  else if d < 0 then .success [[p+7],[0,0,Felt.ofInt ((-d)/2)]]
+  else if 128 ≤ 2*d then .failure (some (p+4)) 0
+  else .success [[p+5],[0,0,Felt.ofInt (2*d)]]
+
+private def signedByteSamples (p : V1.Sierra) (md : Meta) (f : SFunc) : IO Unit := do
+  let ⟨run,_⟩ ← IO.ofExcept (AutomaticOutcome.prepare p md f)
+  let start := Felt.ofNat' (PRIME-1)
+  for x in [:256] do
+    for y in [:256] do
+      let a := (x : Int)-128
+      let b := (y : Int)-128
+      let actual ← IO.ofExcept (run [[start],[Felt.ofInt a],[Felt.ofInt b]])
+      require (decide (actual = signedByteAnswer start a b)) s!"wrong signed result at {a} and {b}"
+  for (x,y) in ([(-128,1),(127,-1),(-128,0),(-127,0),(-1,0),(0,0),(63,0),(64,0)] : List (Int × Int)) do
+    sample p md f [[11],[Felt.ofInt x],[Felt.ofInt y]] (signedByteAnswer 11 x y)
+  for n in ([-129,128,255,2^128] : List Int) do
+    for i in ([1,2] : List Nat) do
+      let .error why := run ([[0],[0],[0]].set i [Felt.ofInt n])
+        | throw (IO.userError "accepted a non-byte signed input")
+      require (why.endsWith "outside semantic domain") why
+
 private def arithmetic (name : String) (p : V1.Sierra) (md : Meta) (f : SFunc) : IO (List Value) := do
   let x := 2^32-1
   let y := 2^64-1
@@ -164,6 +191,24 @@ private def arithmetic (name : String) (p : V1.Sierra) (md : Meta) (f : SFunc) :
       | some n => .success [[q],[0,0,Felt.ofNat' n]]
     sample p md f (input args) o
   let zero ← match name with
+    | "struct_option" => do
+      let bound : Int := 2^63
+      let points := [-bound,1-bound,-25,-1,0,1,17,bound-1]
+      for a in points do
+        for b in points do
+          let expected := if a == -bound then Outcome.failure (some 12) 0
+            else if b == -bound then .failure (some 14) 0
+            else .success [[16],[0,0,Felt.ofNat' (a.natAbs+b.natAbs)]]
+          sample p md f [[11],[Felt.ofInt a,Felt.ofInt b]] expected
+      for bad in [bound,-bound-1] do
+        for coords in [[0,Felt.ofInt bad],[Felt.ofInt bad,0]] do
+          let .error why := AutomaticOutcome.evaluate p md f [[11],coords]
+            | throw (IO.userError "accepted invalid signed point member")
+          require (why.endsWith "outside semantic domain") why
+      pure [[0,0]]
+    | "i8_math" => do
+      signedByteSamples p md f
+      pure [[0],[0]]
     | "u32_math" => do
       check [[1],[2]] 1 none
       check [[x],[0]] 9 (some (x/1000 + (x%1000)*3))
@@ -352,7 +397,16 @@ private def controls (p : V1.Sierra) (md : Meta) (c : V1.Casm) (cert : Cert)
       | _ => throw (IO.userError "unknown type properties")
     let q := {p with declared := (id,flags) :: p.declared.filter (·.1 != id)}
     let .error why := AutomaticOutcome.check q c cert md | throw (IO.userError "accepted false flags")
-    require (why.contains "inconsistent or unsupported properties") why
+    -- The exact signed narrowing rule checks the linear RC declaration
+    -- during analysis, before the final program-wide flag pass.
+    let narrowing := if id != rc then none
+      else if (f.params[1]?).any (fun arg => plainType p arg.2 "i8") then some 11
+      else if (sourceAt p md 8).any (fun op => op.1 == .downcastNonnegative (2^64)) then some 8
+      else none
+    if let some i := narrowing then
+      require (!Automatic.propertiesMatch q rc &&
+        why == s!"OBL-AUTO-TYPE: statement {i}: no typing rule for downcast or its arguments") why
+    else require (why.contains "inconsistent or unsupported properties") why
   for id in [tag,ok,tuple,enum] do
     let some decl := p.types.lookup id | throw (IO.userError "nominal type")
     let changed := {decl with args := .mkObj [("UserType", .mkObj [("id",.arr #[.num 0])])] :: decl.args.drop 1}
@@ -382,13 +436,13 @@ private def controls (p : V1.Sierra) (md : Meta) (c : V1.Casm) (cert : Cert)
   return arms
 
 
--- Nested result matches have two distinct nominal layouts. Check the
--- whole error continuation, even when the pinned caller always succeeds.
+-- Check the whole error continuation, even when the pinned caller succeeds.
+-- Only the signed byte profile uses the same concrete result twice.
 private def nestedShape (p : V1.Sierra) (md : Meta) (f main : SFunc)
-    (matchCount : Nat) : IO Unit := do
+    (matchCount : Nat) (shared := false) : IO Unit := do
   let [_,child] := f.rets | throw (IO.userError "missing child enum")
   let [_,parent] := main.rets | throw (IO.userError "missing parent enum")
-  require (child != parent) "result identity collapsed"
+  require ((child == parent) == shared) "wrong result identity"
   let refuse := fun program label => do
     let .error why := AutomaticOutcome.evaluate program md main [[0]]
       | throw (IO.userError s!"accepted {label}")
@@ -418,7 +472,11 @@ private def nestedShape (p : V1.Sierra) (md : Meta) (f main : SFunc)
     refuse (mutator r bad) "aliased success binding"
     refuse (mutator good r) "aliased error binding"
     refuse (change (i+1) (.ret [])) "missing success continuation"
-    let forged := {matchOp with args := [.mkObj [("Type", .mkObj [("id",Lean.toJson parent)])]]}
+    let wrong ← if shared then do
+      let some (_,word) := f.params[1]? | throw (IO.userError "missing byte")
+      pure word
+    else pure parent
+    let forged := {matchOp with args := [.mkObj [("Type", .mkObj [("id",Lean.toJson wrong)])]]}
     refuse {p with libfuncs := (lf,forged) :: p.libfuncs.filter (·.1 != lf)} "wrong nominal enum"
     let mut reached := false
     for n in [j:first.entry] do
@@ -456,6 +514,201 @@ private def nestedControls (p : V1.Sierra) (md : Meta) (c : V1.Casm) (cert : Cer
   let q := {p with types := types.reverse}
   sample q md main [[0]] (.failure (some (Felt.ofNat' advance)) 0)
   require (AutomaticOutcome.check q c cert md).toOption.isNone "changed operand with old certificate"
+
+private def signedValue (k : Int) : Json :=
+  let n := k.natAbs
+  let limbs := (List.range 8).map fun i => n / 2^(32*i) % 2^32
+  let digits := (limbs.reverse.dropWhile (· == 0)).reverse
+  Json.mkObj [("Value",.arr #[Lean.toJson k.sign,Lean.toJson digits])]
+
+private def changeSigned (p : V1.Sierra) (id : Nat) (old newValue : Int) : V1.Sierra :=
+  {p with types := p.types.map fun (n,t) => (n, match t.args with
+    | [a,b] => if t.generic == "Const" && typeArg a == some id && valueArg b == some old
+        then {t with args := [a,signedValue newValue]} else t
+    | _ => t)}
+
+private def signedRule (p : V1.Sierra) (md : Meta) (i : Nat) (op : Impl) : IO (Rule op.sem) := do
+  let some (.invoke lf _ _) := p.stmts[i]? | throw (IO.userError "missing signed statement")
+  let some decl := p.libfuncs.lookup lf | throw (IO.userError "missing signed declaration")
+  let some (actual,_,_) := sourceAt p md i | throw (IO.userError "missing signed relation")
+  require (actual == op) s!"unexpected signed relation at {i}"
+  let some rule := Automatic.ruleFor p decl op | throw (IO.userError s!"missing signed rule at {i}")
+  let refuse := fun q d reason =>
+    require (Automatic.ruleFor q d op).isNone s!"accepted {reason} at {i}"
+  refuse p {decl with args := decl.args ++ decl.args} "surplus arguments"
+  refuse p {decl with args := decl.args.drop 1} "missing argument"
+  refuse p {decl with generic := "rename"} "wrong operation"
+  if decl.args != decl.args.reverse then refuse p {decl with args := decl.args.reverse} "reversed arguments"
+  let types := rule.inputs ++ rule.outputs.flatten
+  let members := p.types.filter fun (id,_) => (Automatic.domain p id).any types.contains ||
+    decl.args.any (fun a => typeArg a == some id)
+  let fresh := p.types.foldl (fun n t => max n t.1) 0 + 1
+  for (id,t) in members do
+    let some size := p.sizes.lookup id | throw (IO.userError "missing interval width")
+    let some [a,b,c,d] := Automatic.properties p id | throw (IO.userError "missing interval permissions")
+    refuse {p with types := p.types.filter (·.1 != id)} decl "missing declared domain"
+    refuse {p with types := (fresh,t) :: p.types,sizes := (fresh,size) :: p.sizes} decl "ambiguous domain"
+    refuse {p with sizes := (id,{size with size := 2}) :: p.sizes.filter (·.1 != id)} decl "wrong width"
+    for flags in [[a,!b,c,d],[a,b,!c,d]] do
+      refuse {p with declared := (id,flags) :: p.declared.filter (·.1 != id)} decl "wrong permissions"
+    if t.generic == "BoundedInt" then
+      let some [lo,hi] := t.args.mapM valueArg | throw (IO.userError "interval endpoints")
+      for bounds in [[lo-1,hi],[lo,hi+1]] do
+        let bad := {t with args := bounds.map signedValue}
+        refuse {p with types := (id,bad) :: p.types.filter (·.1 != id)} decl "wider interval"
+  return rule
+
+private def signedByteRules (p : V1.Sierra) (md : Meta) : IO Unit := do
+  let start := Felt.ofNat' (PRIME-1)
+  let narrow ← signedRule p md 11 (.downcastBoth (-128) 128)
+  let trim ← signedRule p md 26 (.trim (-128))
+  let split ← signedRule p md 39 (.constrainInt 0)
+  let minus := Felt.ofInt (-1)
+  for n in [:65536] do
+    let k := (n : Int)-32768
+    let x := Felt.ofInt k
+    let expected := if -128 ≤ k && k < 128 then (0,[[1],[x]]) else (1,[[0]])
+    require (narrow.eval [[start],[x]] == expected) "wrong signed narrowing or pointer"
+  for n in [:256] do
+    let k := (n : Int)-128
+    let x := Felt.ofInt k
+    require (trim.eval [[x]] == if k == -128 then (0,[]) else (1,[[x]])) "incorrect endpoint rejection"
+    require (split.eval [[start],[x]] == (if k < 0 then 0 else 1,[[0],[x]])) "incorrect split at zero"
+  for (i,lo,hi) in ([(36,-127,127),(42,-128,-1),(48,0,128),(50,0,126)] : List (Nat × Int × Int)) do
+    let mul ← signedRule p md i (.feltBinOp .mul)
+    for n in [:(hi-lo+1).toNat] do
+      let k := lo+n
+      let args := [[Felt.ofInt k],[minus]]
+      require (decide (Typed mul.inputs args) && mul.eval args == (0,[[Felt.ofInt (-k)]]))
+        "incorrect signed magnitude"
+    for k in [lo-1,hi+1] do
+      require (!decide (Typed mul.inputs [[Felt.ofInt k],[minus]])) "bad negation input"
+    for y in [0,1,Felt.ofInt (-2)] do
+      require (!decide (Typed mul.inputs [[Felt.ofInt lo],[y]])) "multiplier other than minus one"
+  for (i,lo,hi) in ([(37,-127,127),(49,-128,0),(51,-126,0),(63,0,127),(64,0,126)] :
+      List (Nat × Int × Int)) do
+    let cast ← signedRule p md i .passthrough
+    for k in [lo,hi,0] do
+      let args := [[Felt.ofInt k]]
+      require (decide (Typed cast.inputs args) && cast.eval args == (0,args)) "changed sign or residue"
+    for k in [lo-1,hi+1] do
+      require (!decide (Typed cast.inputs [[Felt.ofInt k]])) "bad signed upcast domain"
+  for (i,lo,hi) in ([(46,1,128),(62,0,127)] : List (Nat × Nat × Nat)) do
+    let div ← signedRule p md i (.boundedDiv (hi+1) 128)
+    require (div.inputs[2]? == some (scalar divisor8)) "incorrect signed divisor domain"
+    for n in [lo:hi+1] do
+      for d in [1:128] do
+        let args := [[start],[Felt.ofNat' n],[Felt.ofNat' d]]
+        require (decide (Typed div.inputs args) &&
+          div.eval args == (0,[[2],[Felt.ofNat' (n/d)],[Felt.ofNat' (n%d)]])) "bad byte divmod"
+    for d in [0,128,PRIME-1] do
+      require (!decide (Typed div.inputs [[0],[1],[Felt.ofNat' d]])) "out-of-range divisor"
+    for n in [hi+1,if lo == 1 then 0 else PRIME-1] do
+      require (!decide (Typed div.inputs [[0],[Felt.ofNat' n],[1]])) "out-of-range dividend"
+  for (i,wrong) in ([(11,.downcastBoth (-127) 128),(11,.downcastBoth (-128) 129),
+      (26,.trim 127),(39,.constrainInt 1),(46,.boundedDiv 128 128),(46,.boundedDiv 129 129),
+      (62,.boundedDiv 129 128),(62,.boundedDiv 128 127)] : List (Nat × Impl)) do
+    let some (.invoke lf _ _) := p.stmts[i]? | throw (IO.userError "missing signed operation")
+    let some d := p.libfuncs.lookup lf | throw (IO.userError "missing declaration")
+    require (Automatic.ruleFor p d wrong).isNone "accepted wrong signed semantic index"
+
+private def signedByteControls (p : V1.Sierra) (md : Meta) (c : V1.Casm) (cert : Cert)
+    (f main : SFunc) : IO Unit := do
+  signedByteRules p md
+  selectors p md f main [] [20,29,74,81,113,120,126,131] []
+  nestedShape p md f main 2 true
+  for i in ([113,120] : List Nat) do
+    for j in [:4] do
+      let changed := {p with stmts := p.stmts.set! (i+j) (.ret [])}
+      require (!AutomaticOutcome.entryValid changed md main) "omitted caller arithmetic panic arm"
+  let some word := Automatic.uniqueType p "i8" typeArg [] | throw (IO.userError "signed byte type")
+  let some den := Automatic.uniqueType p "BoundedInt" valueArg [0,127] | throw (IO.userError "divisor")
+  let some one := Automatic.uniqueType p "BoundedInt" valueArg [-1,-1] | throw (IO.userError "minus one")
+  let raw := changeSigned p
+  for (id,old,bad) in [(den,2,0),(den,2,128),(den,2,(PRIME : Int)+2),
+      (word,-40,-129),(word,-40,(PRIME : Int)-40),(word,15,128),(one,-1,1),(one,-1,(PRIME : Int)-1)] do
+    require (!AutomaticOutcome.entryValid (raw id old bad) md main) "noncanonical operand or zero divisor"
+  -- Force both nested propagations, the minimum, the rejected cast and
+  -- the final addition overflow. No mutated input may reuse the old receipt.
+  for (old,n,cost) in ([(-40,-106,1),(-40,-105,3),(-40,104,4),(15,119,8),(15,72,11),(15,50,13)] :
+      List (Int × Int × Nat)) do
+    let q := raw word old n
+    sample q md main [[0]] (.failure (some (Felt.ofNat' cost)) 0)
+    require (AutomaticOutcome.check q c cert md).toOption.isNone "changed signed operand with old certificate"
+
+private def optionPointControls (p : V1.Sierra) (md : Meta) (c : V1.Casm) (cert : Cert)
+    (f main : SFunc) : IO Unit := do
+  let limit : Int := 2^63
+  let start := Felt.ofNat' (PRIME-1)
+  let cast ← signedRule p md 8 (.downcastNonnegative (2^64))
+  let trim ← signedRule p md 20 (.trim (-limit))
+  let mul ← signedRule p md 28 (.feltBinOp .mul)
+  let up ← signedRule p md 29 .passthrough
+  for k in [-limit,1-limit,-1,0,1,limit-1] do
+    let x := Felt.ofInt k
+    let result := if k < 0 then (1,[[0]]) else (0,[[0],[x]])
+    require (decide (Typed cast.inputs [[start],[x]]) && cast.eval [[start],[x]] == result)
+      "incorrect signed-to-unsigned branch or pointer"
+    require (trim.eval [[x]] == if k == -limit then (0,[]) else (1,[[x]])) "wrong i64 endpoint"
+    let product := [[x],[Felt.ofInt (-1)]]
+    if k == -limit then
+      require (!decide (Typed mul.inputs product) && !decide (Typed up.inputs [[x]]))
+        "minimum signed value survived trim"
+    else
+      let y := Felt.ofInt (-k)
+      require (decide (Typed mul.inputs product) && mul.eval product == (0,[[y]]) &&
+        decide (Typed up.inputs [[y]]) && up.eval [[y]] == (0,[[y]])) "incorrect signed negation"
+  for k in [-limit-1,limit,2^64-1] do
+    require (!decide (Typed cast.inputs [[start],[Felt.ofInt k]])) "invalid signed-to-unsigned input"
+  let some (.invoke lf _ _) := p.stmts[(8 : Nat)]? | throw (IO.userError "missing signed cast")
+  let some castDecl := p.libfuncs.lookup lf | throw (IO.userError "missing cast declaration")
+  for wrong in [Impl.downcastNonnegative (2^63), .downcastNonnegative (2^64+1),
+      .downcastBoth 0 (2^64), .downcast (2^64) (2^64)] do
+    require (Automatic.ruleFor p castDecl wrong).isNone "incorrect signed-to-unsigned relation"
+  let some signed := Automatic.uniqueType p "i64" typeArg [] | throw (IO.userError "i64")
+  let some word := Automatic.uniqueType p "u64" typeArg [] | throw (IO.userError "u64")
+  let some (_,point) := f.params[1]? | throw (IO.userError "point")
+  let some opt := selectorOne p md 93 | throw (IO.userError "missing empty option")
+  let some d := p.types.lookup opt | throw (IO.userError "option declaration")
+  let some [payload,unit] := Automatic.members d "Enum" | throw (IO.userError "option members")
+  let indices := (List.range p.stmts.size).filter fun i => selectorOne p md i == some opt
+  require (indices == [93] && payload == word && !f.rets.contains opt && !main.rets.contains opt)
+    "Option::None counted as panic"
+  selectors p md f main [] [56,80] [142,148,153]
+  nestedShape p md f main 2
+  for id in [point,opt,unit] do
+    let some decl := p.types.lookup id | throw (IO.userError "nominal option member")
+    let tag := Json.mkObj [("UserType",Json.mkObj [("id",.arr #[.num 1])])]
+    let bad := {decl with args := tag :: decl.args.drop 1}
+    let q := {p with types := (id,bad) :: p.types.filter (·.1 != id)}
+    require (!AutomaticOutcome.entryValid q md main) "forged nominal option member"
+  for flags in [[true,false,true,false],[true,true,false,false]] do
+    let q := {p with declared := (word,flags) :: p.declared.filter (·.1 != word)}
+    require (!AutomaticOutcome.entryValid q md main) "invalid saved word permissions"
+  for i in ([107,124,139,140,141,142,143,144,145] : List Nat) do
+    let q := {p with stmts := p.stmts.set! i (.ret [])}
+    require (!AutomaticOutcome.entryValid q md main) "omitted option dispatch or caller overflow"
+  -- Changing the comparison operand makes each otherwise unreachable
+  -- failed downcast return None, a successful result with a zero pad.
+  let altered := fun k => changeSigned p signed 0 k
+  for (k,x,y,cost) in ([(-2,-1,0,2),(2,1,0,2),(-2,3,-1,4),(2,3,1,4)] :
+      List (Int × Int × Int × Nat)) do
+    let q := altered k
+    sample q md f [[0],[Felt.ofInt x,Felt.ofInt y]] (.success [[Felt.ofNat' cost],[0,1,0]])
+    require (AutomaticOutcome.check q c cert md).toOption.isNone "changed comparison with old receipt"
+  for (k,cost,value) in ([(-20,7,0),(-5,10,42)] : List (Int × Felt × Felt)) do
+    let q := altered k
+    sample q md main [[0]] (.success [[cost],[0,0,value]])
+    require (AutomaticOutcome.check q c cert md).toOption.isNone "zero fallback with stale receipt"
+  for (old,cost) in ([(-17,1),(25,3),(3,6),(-4,8)] : List (Int × Nat)) do
+    let q := changeSigned p signed old (-limit)
+    sample q md main [[0]] (.failure (some (Felt.ofNat' cost)) 0)
+    require (AutomaticOutcome.check q c cert md).toOption.isNone "changed point with old receipt"
+  let large := changeSigned (changeSigned p signed (-17) (limit-1)) signed 25 (2-limit)
+  sample large md main [[0]] (.failure (some 11) 0)
+  require (AutomaticOutcome.check large c cert md).toOption.isNone "overflow with stale receipt"
+  for bad in [-limit-1,limit,(PRIME : Int)-17] do
+    require (!AutomaticOutcome.entryValid (changeSigned p signed (-17) bad) md main) "noncanonical point"
 
 private def divisionControls (p : V1.Sierra) (md : Meta) (c : V1.Casm) (cert : Cert)
     (f mul : SFunc) (args : List Value) : IO Unit := do
@@ -863,6 +1116,8 @@ private def runCase (version name : String) (base work : System.FilePath) : IO U
     selectors p md f main [] [28,45] [83,88]
     nestedControls p md c cert f main 2 60000 65535 1
     nestedControls p md c cert f main 2 712 1 2
+  if name == "struct_option" then optionPointControls p md c cert f main
+  if name == "i8_math" then signedByteControls p md c cert f main
   if name == "u128_math" then selectors p md f main [11] [62,72] []
   if name == "tuple_struct" then
     selectors p md f main [108] [21,32,58,68,120,129,139,149,160,171] [207]

@@ -59,8 +59,9 @@ private def bounded (p : Sierra) (id : Nat) (wrapped : Bool) : Option TypedFlow.
   let (lo, hi) ← boundedArgs p id wrapped
   arithmeticInterval lo hi wrapped
 
-/-- Additional scalar domains available for literals and movement only.
-[0,h] and [1,h] retain different identities under NonZero. -/
+/-- Additional scalar domains for literals and movement. The ordinary
+arithmetic lookup still excludes them. Signed rules check specific
+specializations separately. NonZero<[0,h]> and NonZero<[1,h]> are distinct. -/
 def dataInterval (lo hi : Int) (wrapped : Bool) : Option TypedFlow.Cell :=
   if h : Nonpositive lo hi wrapped then some (.nonpositive lo hi wrapped h)
   else if h : wrapped = true ∧ lo = 0 ∧ 0 < hi.toNat ∧ hi.toNat < 2^128 then
@@ -436,6 +437,78 @@ private def endpoint16 (p : Sierra) (d : Decl) (k : Int) :
     if h : k = 2^16-1 then return h.symm ▸ trimMax16
     else none
 
+-- Data-only intervals do not participate in general arithmetic dispatch.
+-- The signed rules below independently recover each exact input and output.
+private def exactInterval (p : Sierra) (lo hi : Int) (cell : TypedFlow.Cell) : Option Nat := do
+  let n ← uniqueType p "BoundedInt" valueArg [lo,hi]
+  guard (domain p n == some (scalar cell) && propertiesMatch p n)
+  return n
+
+private def exactPrimitive (p : Sierra) (name : String) (cell : TypedFlow.Cell) : Option Nat := do
+  let n ← uniqueType p name typeArg []
+  guard (domain p n == some (scalar cell) && propertiesMatch p n)
+  return n
+
+private def trimmedInterval (p : Sierra) (bits : Nat)
+    (fit : 2 ≤ signedBound bits ∧ signedBound bits ≤ 2^127) : Option Nat :=
+  plainInterval p (1-signedBound bits) (signedBound bits-1) (trimmedSigned bits fit)
+
+private def signedTrimAt (p : Sierra) (d : Decl) (k : Int) (bits : Nat)
+    (fit : 2 ≤ signedBound bits ∧ signedBound bits ≤ 2^127) :
+    Option (Rule (fun _ => Sierra.boundedTrim k)) := do
+  let x ← exactPrimitive p s!"i{bits}" (.signed bits)
+  guard (d.generic == "bounded_int_trim_min" && d.args.mapM typeArg == some [x])
+  discard <| trimmedInterval p bits fit
+  if h : k = -signedBound bits then return h.symm ▸ trimSigned bits fit
+  else none
+
+private def signedMul (p : Sierra) (d : Decl) :
+    Option (Rule (fun _ => Sierra.felt252BinOp (· * ·))) := do
+  let [x,y] ← d.args.mapM typeArg | none
+  guard (d.generic == "bounded_int_mul" && exactInterval p (-1) (-1) minusOne == some y)
+  if trimmedInterval p 64 (by decide) == some x then return negateTrimmed 64 (by decide)
+  if trimmedInterval p 8 (by decide) == some x then
+    return negateTrimmed 8 (by decide)
+  if exactInterval p (-128) (-1) negative8 == some x then
+    discard <| plainInterval p 1 128 magnitude8
+    return negateNegative8
+  if plainInterval p 0 128 (.carry 128 (by decide)) == some x then
+    discard <| exactInterval p (-128) 0 (negativeCarry 128 (by decide))
+    return negateCarry8 128 (by decide)
+  guard (plainInterval p 0 126 (.carry 126 (by decide)) == some x)
+  discard <| exactInterval p (-126) 0 (negativeCarry 126 (by decide))
+  return negateCarry8 126 (by decide)
+
+private def restore8 (p : Sierra) (src dst : Nat) :
+    Option (Rule (fun _ => Sierra.passthrough)) := do
+  guard (exactPrimitive p "i8" (.signed 8) == some dst)
+  if trimmedInterval p 8 (by decide) == some src then
+    return restoreTrimmed 8 (by decide)
+  if exactInterval p (-128) 0 (negativeCarry 128 (by decide)) == some src then
+    return restoreNegative8 128 (by decide)
+  if exactInterval p (-126) 0 (negativeCarry 126 (by decide)) == some src then
+    return restoreNegative8 126 (by decide)
+  if plainInterval p 0 127 nonnegative8 == some src then return restoreCarry8 127 (by decide)
+  guard (plainInterval p 0 126 (.carry 126 (by decide)) == some src)
+  return restoreCarry8 126 (by decide)
+
+private def signedDiv8 (p : Sierra) (d : Decl) (n limit : Nat) :
+    Option (Rule (fun _ => Sierra.rangedDivmod n limit)) := do
+  discard <| exactPrimitive p "RangeCheck" .rc
+  let base ← plainInterval p 0 127 nonnegative8
+  let wrapped ← uniqueType p "NonZero" typeArg [base]
+  guard (propertiesMatch p wrapped && domain p wrapped == some (scalar divisor8))
+  discard <| plainInterval p 0 126 (.carry 126 (by decide))
+  if h : n = 129 ∧ limit = 128 then
+    let input ← plainInterval p 1 128 magnitude8
+    guard (d.args.mapM typeArg == some [input,base])
+    discard <| plainInterval p 0 128 (.carry 128 (by decide))
+    return h.1.symm ▸ h.2.symm ▸ divideMagnitude8
+  if h : n = 128 ∧ limit = 128 then
+    guard (d.args.mapM typeArg == some [base,base])
+    return h.1.symm ▸ h.2.symm ▸ divideNonnegative8
+  else none
+
 /-- A rule is returned only at the exact semantic index of the selected implementation. -/
 def ruleFor (p : Sierra) (d : Decl) : (op : Impl) → Option (Rule op.sem)
   | .feltBinOp .add => do
@@ -457,7 +530,9 @@ def ruleFor (p : Sierra) (d : Decl) : (op : Impl) → Option (Rule op.sem)
     guard (d.args.mapM typeArg == some [left,one])
     discard <| plainInterval p 0 (2^16-2) belowMax16
     return decrement16
-  | .feltBinOp .mul => plain d (fieldName .mul) (binary .mul)
+  | .feltBinOp .mul => do
+    if d.generic == "bounded_int_mul" then return ← signedMul p d
+    plain d (fieldName .mul) (binary .mul)
   | .feltDiv => plain d (fieldName .div) fieldDivision
   | .feltOpConst op k => do
     guard (d.generic == fieldName op ++ "_const" && d.args.mapM valueArg == some [k])
@@ -469,6 +544,10 @@ def ruleFor (p : Sierra) (d : Decl) : (op : Impl) → Option (Rule op.sem)
     return zero (.crossing lo hi valid false) (.crossing lo hi valid true) fun _ h nz =>
       ⟨h.1, h.2.1, fun _ => nz⟩
   | .trim k => do
+    if (unaryId d).any (fun id => plainType p id "i8") then
+      return ← signedTrimAt p d k 8 (by decide)
+    if (unaryId d).any (fun id => plainType p id "i64") then
+      return ← signedTrimAt p d k 64 (by decide)
     if (unaryId d).any (fun id => plainType p id "u16") then return ← endpoint16 p d k
     guard (d.generic == "bounded_int_trim_max" &&
       d.args.mapM typeArg == some [← uniqueType p "u128" typeArg []])
@@ -504,6 +583,11 @@ def ruleFor (p : Sierra) (d : Decl) : (op : Impl) → Option (Rule op.sem)
           return TypedFlow.coerce (.word a) (.word b) fun _ hx =>
             Nat.lt_of_lt_of_le hx (Nat.pow_le_pow_right (by decide) (Nat.le_of_lt h))
         else none
+      if plainType p dst "i64" then
+        guard (exactPrimitive p "i64" (.signed 64) == some dst &&
+          trimmedInterval p 64 (by decide) == some src)
+        return restoreTrimmed 64 (by decide)
+      if plainType p dst "i8" then return ← restore8 p src dst
       if plainType p dst "u8" then
         guard ((← uniqueType p "u8" typeArg []) == dst && propertiesMatch p dst)
         guard ((← plainInterval p 0 255 (.carry 255 (by decide))) == src)
@@ -624,6 +708,7 @@ def ruleFor (p : Sierra) (d : Decl) : (op : Impl) → Option (Rule op.sem)
       (fun b => 2 ^ b ≤ PRIME) TypedFlow.sub
   | .boundedDiv n limit => do
     guard (d.generic == "bounded_int_div_rem" && !p.compactDivisions)
+    if limit == 128 then return ← signedDiv8 p d n limit
     let rc ← uniqueType p "RangeCheck" typeArg []
     let input ← uniqueType p "u16" typeArg []
     let divisor ← plainInterval p 256 256 (.positive 256 256 (by decide) false)
@@ -642,6 +727,30 @@ def ruleFor (p : Sierra) (d : Decl) : (op : Impl) → Option (Rule op.sem)
   | .uintSqrt => do
     let b ← declaredWidth d "u" "sqrt"
     if h : 2 ^ b ≤ 2 ^ 128 ∧ 2 ^ b ≤ 2 ^ rootBits b * 2 ^ rootBits b then return squareRoot b h
+    else none
+  | .downcastNonnegative limit => do
+    let x ← exactPrimitive p "i64" (.signed 64)
+    let y ← exactPrimitive p "u64" (.word 64)
+    discard <| exactPrimitive p "RangeCheck" .rc
+    guard (d.generic == "downcast" && d.args.mapM typeArg == some [x,y])
+    if h : limit = ((2^64 : Nat) : Int) then
+      return h.symm ▸ narrowSignedToWord 64 64 (by decide)
+    else none
+  | .downcastBoth lo hi => do
+    let x ← exactPrimitive p "i16" (.signed 16)
+    let y ← exactPrimitive p "i8" (.signed 8)
+    discard <| exactPrimitive p "RangeCheck" .rc
+    guard (d.generic == "downcast" && d.args.mapM typeArg == some [x,y])
+    if h : lo = -128 ∧ hi = 128 then return h.1.symm ▸ h.2.symm ▸ narrowSigned8
+    else none
+  | .constrainInt k => do
+    let [t,b] := d.args | none
+    let y ← exactPrimitive p "i8" (.signed 8)
+    discard <| exactPrimitive p "RangeCheck" .rc
+    guard (d.generic == "bounded_int_constrain" && typeArg t == some y && valueArg b == some 0)
+    discard <| exactInterval p (-128) (-1) negative8
+    discard <| plainInterval p 0 127 nonnegative8
+    if h : k = 0 then return h.symm ▸ splitSigned8
     else none
   | .downcast src dst => do
     guard (d.generic == "downcast")

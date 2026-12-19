@@ -91,6 +91,11 @@ def cases(name, count):
     def pair(x):
         return [x % k, x // k]
     inputs = {
+        'i8_math': [[P-40, 23], [15, P-9], [0, 0], [P-127, 0], [63, 0], [64, 0],
+                    [P-128, 0], [P-128, 1], [127, P-1]],
+        'struct_option': [[[x % P, y % P]] for x, y in
+                          [(0, 0), (-17, 25), (3, -4), (-1, -2), (2**63-1, 2**63-1),
+                           (-2**63, 0), (0, -2**63), (-2**63, -2**63)]],
         'u32_math': [[1, 2], [2**32-1, 0], [1000, 1]],
         'u64_math': [[2**64-1, 2], [2**64-1, 1], [0, 2**64-1]],
         'u128_math': [[5, k-1], [0, 2**120], [k-1, 5], [0, 0]],
@@ -132,6 +137,11 @@ def propose(name, base: Path, scratch: Path):
 # Expected error cells by test vector, in cases() order. A payload helper
 # receives the literal argument and must return that exact word.
 ERRORS = {
+    'i8_math': [None, None, None, None, None, 'i8_mul Overflow', 'i8_neg Underflow',
+                'i8_sub Underflow', 'i8_sub Overflow', None, 'i8_mul Overflow', 'i8_neg Underflow',
+                'i8_sub Underflow', 'i8_sub Overflow', 'i8_add Underflow', 'i8_add Overflow'],
+    'struct_option': [None, None, None, None, None, 'i64_neg Underflow', 'i64_neg Underflow',
+                      'i64_neg Underflow', None, 'i64_neg Underflow', 'u64_add Overflow'],
     'u32_math': ['u32_sub Overflow', None, None, None, 'u32_add Overflow', 'u32_mul Overflow', 'u32_sub Overflow'],
     'u64_math': ['u64_mul Overflow', None, None, None, 'u64_sub Overflow', 'u64_mul Overflow'],
     'u128_math': ['u128_add Overflow', 'u128_mul Overflow', None, None, None, 'u128_mul Overflow', 'u128_add Overflow'],

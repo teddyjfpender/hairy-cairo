@@ -62,11 +62,14 @@ TYPED_FLOOR = {"ap_revocation": (2, 14), "boolean_ops": (2, 28), "bounded_guaran
 OUTCOME_FLOOR = {"u32_math": (6, 69, 3), "u64_math": (5, 75, 2), "u128_math": (5, 97, 2),
                  "integer_sqrt": (4, 46, 1), "div_rem": (4, 81, 1), "panic_path": (5, 46, 2),
                  "wide_mul": (4, 52, 1), "tuple_struct": (7, 233, 10), "small_checks": (5, 106, 2),
-                 "u256_math": (6, 263, 2), "u256_muldiv": (6, 355, 1)}
+                 "u256_math": (6, 263, 2), "u256_muldiv": (6, 355, 1),
+                 "i8_math": (9, 165, 4), "struct_option": (5, 171, 2)}
 
 # Per-program runs, steps through RET, allocated outcomes and complete
 # sparse assignments. Both versions currently give identical images.
 OUTCOME_RUNS = {
+    "i8_math": (19, 370, 13, "8c0cd7004649832826fa1857f69a4b0f421a6934b7ecbc8edba0c117cf3844c5"),
+    "struct_option": (14, 369, 8, "cdb3125caba968698e7ce5ad4f8f0db22d97ca2f4943a7914a9bf0466292c921"),
     "u32_math": (10, 163, 7, "336f7c7f79a4e41ab30924b05f0057a9bf62f06e245c1abee5229346deef6eda"),
     "u64_math": (9, 132, 6, "8e4facce9777376c1cdfed42c440951cb6c0390b2516781ca0da91db514151af"),
     "u128_math": (10, 296, 7, "04c326cec5ad2e0f854d709341684ae3be5afc63c6f195112d17f4c6cebfc1f6"),
@@ -773,6 +776,7 @@ def profile(checker, version, base, oracle, jobs, native=None):
                    f"{version}: {case} controls failed: {control.stdout[:300]} {control.stderr[:300]}")
             print(control.stdout.strip(), flush=True)
 
+        ensure(OUTCOME_FLOOR.keys() == OUTCOME_RUNS.keys(), "missing or stale outcome witness policy")
         for name in OUTCOME_FLOOR:
             outcome_image.propose(name, base / name, Path(directory) / name)
         outcome = subprocess.run([os.getenv("LAKE", "lake"), "env", "lean", "-DwarningAsError=true",
