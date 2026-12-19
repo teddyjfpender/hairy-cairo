@@ -1,11 +1,12 @@
 import HairyCairoChecker.SierraCasm.AutomaticByte
+import HairyCairoChecker.SierraCasm.OutcomeRun
 import HairyCairoChecker.LirSierra.Format
 import HairyCairoChecker.Gas.Solve
 import HairyCairoChecker.Sha256
 
 /-! Metered controls for the second, nondeterministic outcome policy.
-Compare the pinned caller's status and successful words only. The Sierra
-relations make no claim about the contents of an allocated error array. -/
+The Sierra relation leaves the error address free. Check actual allocated
+words on the separate machine witnesses, including the pinned panic caller. -/
 
 open HairyCairoSpec HairyCairoSpec.Sierra HairyCairoSpec.Refine.TypedFlow
 open HairyCairoChecker HairyCairoChecker.V1
@@ -743,6 +744,70 @@ private def byteControls (p : V1.Sierra) (md : Meta) (c : V1.Casm) (cert : Cert)
     ("requires", .str "exact-bitwise-records-for-xor-on-success"),
     ("arithmetic",.str "HairyCairoChecker.V1.AutomaticByte.check_xor")]).compress
 
+private structure Proposal where
+  index : Nat
+  args : List (List Nat)
+  steps : Nat
+  cells : List (Nat × Nat)
+  word : Option Nat
+  deriving Lean.FromJson
+
+private def execute (version : String) (p : V1.Sierra) (c : V1.Casm) (cert : Cert)
+    (md : Meta) (obs : Json) (work : System.FilePath) : IO Json := do
+  let (j,digest) ← load (work / "outcome-runs.json")
+  let rows : List Proposal ← IO.ofExcept (Lean.fromJson? j)
+  let .ok ⟨_,ok⟩ := Automatic.attach (AutomaticOutcome.check p c cert md)
+    | throw (IO.userError "outcome check failed")
+  let mut steps := 0
+  let mut allocated := 0
+  let mut seen := []
+  for x in rows do
+    let some f := p.funcs[x.index]? | throw (IO.userError "unknown function")
+    let mut image := Array.replicate 5121 (0 : Felt)
+    let mut indices := #[]
+    for (i,v) in x.cells do
+      require (i < image.size && v < PRIME && (indices.back?.getD 0 < i)) "noncanonical cell"
+      indices := indices.push i
+      image := image.setIfInBounds i (Felt.ofNat' v)
+    require (x.args.flatten.all (· < PRIME) && x.word.all (· < PRIME) && x.steps < 3000) "bad argument"
+    let args := x.args.map (·.map Felt.ofNat')
+    let word := x.word.map Felt.ofNat'
+    let run := AutomaticOutcome.realize p c cert md f image x.steps args ok
+    let ⟨o,_proof⟩ ← IO.ofExcept (run 5120 word)
+    if x.index == 1 then
+      let status ← IO.ofExcept (obs.getObjValAs? String "status")
+      let values ← IO.ofExcept (obs.getObjValAs? (List String) "values")
+      match o with
+      | .failure .. =>
+        require (status == "panic" && values == x.word.toList.map toString) "pinned panic payload"
+      | .success [[q],tag :: data] =>
+        let counts ← IO.ofExcept (obs.getObjVal? "resources" >>= (·.getObjVal? "builtins"))
+        let rc ← IO.ofExcept (counts.getObjValAs? Nat "range_check_builtin")
+        require (tag.val == 0 && status == "success" && q.val == 4096 + rc && values.length ≤ data.length &&
+          data.take (data.length-values.length) == List.replicate (data.length-values.length) 0 &&
+          (data.drop (data.length-values.length)).map (fun v => toString v.val) == values)
+          "pinned success payload"
+      | _ => throw (IO.userError "unexpected main layout")
+    if x.index + 1 == p.funcs.length then
+      require (x.args == [x.word.toList]) "helper did not return its input"
+    if word.isSome then
+      require (indices.back? == some 5120) "missing allocation"
+      let .error "OBL-OUTCOME-RUN: allocation or return mismatch" := run 5120 (word.map (·+1))
+        | throw (IO.userError "wrong panic word accepted")
+      let .error "OBL-OUTCOME-RUN: allocation or return mismatch" := run 5119 word
+        | throw (IO.userError "wrong panic pointer accepted")
+      allocated := allocated + 1
+    if !seen.contains x.index then
+      let .error _ := AutomaticOutcome.realize p c cert md f image (x.steps+1) args ok 5120 word
+        | throw (IO.userError "extended run accepted")
+      seen := x.index :: seen
+    steps := steps + x.steps + 1
+  require (seen.length == p.funcs.length) "unexecuted function"
+  return Json.mkObj [("profile",.str version),("sha256",.str digest),("runs",.num rows.length),
+    ("steps",.num steps),("allocations",.num allocated),("entries",.num seen.length),
+    ("theorem",.str "HairyCairoChecker.V1.AutomaticOutcome.Realized.total")]
+
+
 private def runCase (version name : String) (base work : System.FilePath) : IO Unit := do
   let (sj,sh) ← load (base / "program.sierra.json")
   let (cj,ch) ← load (base / "program.casm.json")
@@ -803,12 +868,13 @@ private def runCase (version name : String) (base work : System.FilePath) : IO U
     selectors p md f main [108] [21,32,58,68,120,129,139,149,160,171] [207]
     nestedControls p md c cert f main 1 10 (2^63-1) 2
   let arms ← controls p md c cert f helper args
+  let machine ← execute version p c cert md obs work
   IO.println (Json.mkObj [("case", .str name), ("upstream",.str cert.upstream.marker),
     ("functions", .num p.funcs.length), ("statements", .num p.stmts.size), ("checked_error_arms", .num arms),
     ("scope",.str "all-functions-outcomes"), ("sierra",.str "total-exact-return-family"),
     ("casm",.str "conditional-on-Automatic.Run"), ("panic_contents",.str "not-modeled"),
     ("theorem",.str "HairyCairoChecker.V1.AutomaticOutcome.check_sound"),
-    ("hashes",hashes), ("production",.bool false)]).compress
+    ("hashes",hashes), ("machine",machine), ("production",.bool false)]).compress
 
 /-- Read every program and the independently generated metered inputs for its profile. -/
 def main (args : List String) : IO Unit := do
