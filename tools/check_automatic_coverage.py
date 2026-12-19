@@ -101,6 +101,9 @@ SOURCE_PROOFS = {
     "boolean_ops": ("boolean", 5, 123),
     "bounded_nonzero": ("bounded", 43, 286),
     "bounded_guarantees": ("guarantees", 20, 460),
+    "ap_revocation": ("revocation", 10, 147),
+    "int_consts": ("integers", 13, 322),
+    "gas_balance": ("gas-balance", 9, 200),
 }
 
 
@@ -118,9 +121,14 @@ def digest(path):
     return sha256(path.read_bytes()).hexdigest()
 
 
+def source_scopes(case):
+    """Only the exact program's indexed obligations may appear in a backend receipt."""
+    ensure(case in SOURCE_OBLIGATIONS, f"{case}: no policy for proof scopes")
+    return dict(Counter(scope for _, scope in SOURCE_OBLIGATIONS[case]))
+
+
 def check_source_scopes(case, scopes):
-    """The split law covers the deferred producer and exactly four physical checks."""
-    expected = {"deferred": 1, "range_check": 4} if case == "bounded_guarantees" else {}
+    expected = source_scopes(case)
     ensure(case in SOURCE_PROOFS and json.dumps(scopes, sort_keys=True) == json.dumps(expected, sort_keys=True),
            f"{case}: unexpected proof scopes")
 
@@ -131,6 +139,7 @@ SOURCE_CALLS = {
     "legacy_constants": [], "felt_arith": [[26, 0]], "boolean_ops": [[20, 0], [24, 0]],
     "bounded_nonzero": [[7, 0]],
     "bounded_guarantees": [[20, 10], [23, 10], [26, 0], [29, 0], [32, 0]],
+    "ap_revocation": [[12, 0]], "int_consts": [[54, 0], [55, 20], [58, 40]], "gas_balance": [],
 }
 
 
@@ -191,14 +200,15 @@ def expected_metered(version, case, hashes, native):
     ensure(case in SOURCE_PROOFS and version in MANIFESTS, "unregistered metered source proof")
     functions, statements = TYPED_FLOOR[case]
     backend = {"format": "hc-check/sierra-casm/v1", "mode": "metered", "scope": "complete", "kernel": True,
-               "proof_scopes": {"deferred": 1, "range_check": 4} if case == "bounded_guarantees" else {}}
+               "proof_scopes": source_scopes(case)}
     for key in ("sierra", "casm", "certificate", "meta", "costs"):
         backend[key + "_sha256"] = hashes[key]
     receipt = {"format": "hc-check/source-metered/v2", "scope": "exact-source-all-entries",
                "program": case, "source_sha256": hashes["source"], "upstream": "cairo-lang-" + version,
                "functions": functions, "statements": statements, "route": "lir-sierra" if native else "sierra",
                "sierra": "total-unique-on-admissible-inputs", "universal_scope": "Automatic.Run",
-               "execution": "all-source-inputs-through-ret", "metering": "empty-gas-ledger",
+               "execution": "all-source-inputs-through-ret",
+               "metering": "fixed-gas-reads" if case == "gas_balance" else "empty-gas-ledger",
                "theorem": "HairyCairoChecker.Source.Invocations.sound", "backend": backend,
                "direct_calls": [pair.copy() for pair in SOURCE_CALLS[case]], "every_invocation": True,
                "compatibility": "not-assessed", "producer_provenance": "not-attested", "production": False}
@@ -235,10 +245,11 @@ def installed_metered(checker, version, case, files, work):
     changed = work / "changed-input"
     changed.write_bytes(files["source"].read_bytes() + b"\n")
     refused(command(dict(files, source=changed)), "OBL-SRC-SCOPE:")
+    # A gas ledger cannot be used for an empty-ledger source.
     # Valid file, wrong semantics. Selecting a program by supplied label would miss this.
     other = "felt_arith" if case == "boolean_ops" else "boolean_ops"
     refused(command(dict(files, source=files["source"].parents[1] / other / "program.cairo")),
-            "OBL-SRC-TRANSLATION:")
+            "OBL-SRC-META:" if case == "gas_balance" else "OBL-SRC-TRANSLATION:")
     refused(command(files, "2.19.6" if version == "2.22.0" else "2.22.0"), "OBL-SRC-PROFILE:")
     for key in ["meta", "costs"]:
         data = json.loads(files[key].read_bytes())
@@ -342,6 +353,7 @@ REFERENCE_OBLIGATIONS = {
 SOURCE_OBLIGATIONS = {
     "legacy_constants": [], "felt_arith": [], "boolean_ops": [], "bounded_nonzero": [],
     "bounded_guarantees": [[10, "deferred"], *[[i, "range_check"] for i in range(11, 15)]],
+    "ap_revocation": [], "int_consts": [], "gas_balance": [[1, "gas_metadata"]],
 }
 
 
@@ -628,6 +640,39 @@ def check_constant_operations(report):
            "legacy_constants lost complete operation coverage")
 
 
+def check_gas_observations(program, report):
+    """Check the gas read locations and exact input/output groups of both readings."""
+    expected = [
+        ("get_available_gas", "hc-math/gas-read/v1", [0], [1, 2]),
+        ("get_unspent_gas", "hc-math/gas-read/v1", [1], [3, 4]),
+        ("struct_construct", "hc-math/struct/v1", [2, 4], [5]),
+        ("store_temp", "hc-math/store/v1", [3], [3]),
+        ("store_temp", "hc-math/store/v1", [5], [5]),
+    ]
+    uses = report["rows"]
+    code = program["statements"]
+    check_source_scopes("gas_balance", report["backend"]["proof_scopes"])
+    ensure(report["every_invocation"] is True and len(uses) == len(code) == 6 and uses[-1] is None,
+           "incomplete gas observations")
+    decls = {d["id"]["id"]: d["long_id"] for d in program["libfunc_declarations"]}
+
+    def slots(group):
+        ids = [x["id"] for x in group]
+        ensure(all(type(x) is int for x in ids), "invalid gas variable")
+        return ids
+
+    for i, (name, rule, args, results) in enumerate(expected):
+        invocation = code[i]["Invocation"]
+        ident = invocation["libfunc_id"]["id"]
+        branches = invocation["branches"]
+        ensure(type(ident) is int and json.dumps(uses[i]) == json.dumps([ident, name, rule])
+               and decls[ident]["generic_id"] == name
+               and (i >= 2 or decls[ident]["generic_args"] == []) and len(branches) == 1
+               and branches[0]["target"] == "Fallthrough" and slots(invocation["args"]) == args
+               and slots(branches[0]["results"]) == results, f"wrong gas observation at {i}")
+    ensure(slots(code[-1]["Return"]) == [3, 5], "wrong gas result order")
+
+
 def check_word_settlement(program, report):
     """Match the exact split witness and its four ordered consumers in the source proof.
 
@@ -699,6 +744,8 @@ def verify_source_evidence(version, base, row, paired):
             check_word_settlement(parsed, checked)
         if case == "legacy_constants":
             check_constant_operations(checked)
+        if case == "gas_balance":
+            check_gas_observations(parsed, checked)
     verify_source_report(version, case, report, reference, native_hashes=native)
     ensure(json.dumps(row.get("source_receipts"), sort_keys=True) == json.dumps(receipts, sort_keys=True),
            "missing or detached installed source receipts")
@@ -723,6 +770,12 @@ def source_proof(version, case, base, work, backend, vm_runs=None, native_hashes
         elif case == "legacy_constants":
             modules = ("VmTrace", "FiniteVm")
             driver = [tools / "check_compiled_constants.lean"]
+        elif case in ("ap_revocation", "int_consts"):
+            modules = ()
+            driver = [tools / "check_scalar_programs.lean", case]
+        elif case == "gas_balance":
+            modules = ()
+            driver = [tools / "check_gas_balance.lean"]
         elif case == "bounded_guarantees":
             modules = ()
             driver = [tools / "check_compiled_guarantees.lean"]

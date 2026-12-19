@@ -133,6 +133,14 @@ class Qualification(unittest.TestCase):
             report["rows"][2] = site
             self.assertEqual(len(gate.word_gaps("2.22.0", "bounded_guarantees", route, report, True)), 2)
 
+    def test_funded_read_is_program_and_site_specific(self):
+        for route in ("reference", "native"):
+            for name, site, paired in (("gas_balance", 1, True), ("gas_balance", 0, True),
+                                       ("gas_balance", 1, False), ("gas_with_builtins", 1, True)):
+                report = dict(rows=[None]*6, obligations=[[site, "gas_metadata"]])
+                gaps = gate.premise_gaps("2.22.0", name, route, report, paired)
+                self.assertEqual(gaps == [], paired and name == "gas_balance" and site == 1)
+
     def test_only_paired_indexed_obligations_can_be_discharged(self):
         report = {"rows": [None]*15, "obligations": deepcopy(gate.auto.SOURCE_OBLIGATIONS["bounded_guarantees"])}
         for route in ["reference", "native"]:

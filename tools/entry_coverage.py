@@ -1,6 +1,6 @@
 """Check the installed entry theorem on the same artifacts as the semantic proof.
 
-Only the five exact-source contracts carry an all-source-input execution
+Only the exact-source contracts carry an all-source-input execution
 theorem. The additional batches certify finite, distinct inputs at every
 entry. The entire batch and its metered bindings are pinned per route.
 """
@@ -18,10 +18,10 @@ from typed_image import Deterministic
 # Each digest binds every case name, complete installed receipt, assignment
 # bytes, counts and independent trial digest. Reference-only CI uses the same pin.
 PINS = {
-    "2.19.6": {"reference": "853d6f5bcc895d7388be0c0a8a5dbd68580906fe484c38920d701e79ffdc8e42",
-               "native": "f8010737191f72f19fd98d3fa2620da50dda61bb438f49eb5f3d084bb5cb170c"},
-    "2.22.0": {"reference": "1c03b3afeed0eeed235ffda2ce08bc3a8af1c1decc27bfe996b1d4559781a453",
-               "native": "839c6eb9e5e72bbc4e3b9e546489b1a9936d6edb3f217becaf2e99f2d82817f5"},
+    "2.19.6": {"reference": "059cd08534094ccf83bde201f040ef031e52fe4b460c73f82cdab69f3129b5a5",
+               "native": "b5ab8a0ca5b8bdc688a4ad69cc1a28f3e6e1f95253f21ec0408fe961fcb338ed"},
+    "2.22.0": {"reference": "36c256fe07faab40ebcf9dca14d509fcffd5bb6776dcb229c0596a83ec080f52",
+               "native": "d298ce1c195ad48bd7bdcc655c184f12b5ddfcd5125a1665665c178ca35e11db"},
 }
 
 

@@ -38,10 +38,10 @@ private def test {v : Upstream} {raw : ByteArray} {p : V1.Sierra} {c : V1.Casm}
   let ⟨w,_⟩ ← IO.ofExcept (part c cert memory steps)
   let fails := fun i g xs ys => !(verify i g xs ys).isOk
   require (fails (site+1) child args outs && fails site caller args outs &&
-    fails site {child with params := []} args outs) "wrong row, caller or signature"
-  let wrong := fun xs : List Sierra.Value => xs.map fun x => x.map (·+1)
+    fails site {child with params := (0,0) :: child.params} args outs) "wrong row, caller or signature"
+  let wrong := fun xs : List Sierra.Value => if xs.isEmpty then [[1]] else xs.map fun x => x.map (·+1)
   require (fails site child (wrong args) outs && fails site child args (wrong outs) &&
-    fails site child [] outs && fails site child args [] &&
+    fails site child (if args.isEmpty then [[0]] else []) outs && fails site child args [] &&
     fails site child [args.flatten ++ [0]] outs) "wrong arguments or return"
   let badClaim := fun j g =>
     !(part c {cert with stmts := cert.stmts.modify j g} memory steps).isOk
@@ -51,7 +51,14 @@ private def test {v : Upstream} {raw : ByteArray} {p : V1.Sierra} {c : V1.Casm}
     "stale target, continuation or RET"
   require (badClaim site (fun row => {row with branches := []}) &&
     badClaim site (fun row => {row with branches := row.branches.map fun b =>
-      {b with apChange := none}})) "missing branch or AP change"
+      {b with apChange := if b.apChange.isSome then none else some 4}})) "missing branch or AP change"
+  if DirectCall.revokes p child then
+    require (w.resume.ap == w.before.ap + 4 && DirectCall.revocation p cert child &&
+      badClaim child.entry (fun row => {row with impl := "enable_ap_tracking"}) &&
+      badClaim child.entry (fun row => {row with branches := []}) &&
+      badClaim (child.entry+1) shift &&
+      !decide (DirectCall.Change p cert child site 3) &&
+      !decide (DirectCall.Change p cert child site 5)) "unbound AP revocation"
   require (!(part c {cert with entries := cert.entries.modify childIndex (fun x => x.map (·+1))} memory steps).isOk) "wrong entry table"
   require (!(part c cert memory (w.preceding+w.inner+1)).isOk) "missing child RET"
   let badImage := fun j => !(part c cert (memory.modify j (·+1)) steps).isOk
@@ -98,7 +105,17 @@ private def controls {v : Upstream} {raw : ByteArray} {p : V1.Sierra} {c : V1.Ca
     test checked parent 26 0 [[0]] [[1000]]
     test checked parent 29 0 [[Felt.ofInt (-3)]] [[Felt.ofInt (-3)]]
     test checked parent 32 0 [[4]] [[4]]
-  | .constants => require (!p.libfuncs.any (·.2.generic == "function_call")) "unexpected call"
+  | .ap =>
+    let parent : checked.kind.Input :=
+      hk.symm ▸ (show Metered.Kind.ap.Input from ScalarPrograms.Keep.Input.main)
+    test checked parent 12 0 [[14],[6]] [[98]]
+  | .integers =>
+    let parent : checked.kind.Input :=
+      hk.symm ▸ (show Metered.Kind.integers.Input from ScalarPrograms.Integers.Input.main)
+    test checked parent 54 0 [] [[CompiledScalar.unsignedSum]]
+    test checked parent 55 1 [] [[CompiledScalar.signedSum]]
+    test checked parent 58 2 [[12345]] [[CompiledScalar.expression 12345]]
+  | .constants | .gas => require (!p.libfuncs.any (·.2.generic == "function_call")) "unexpected call"
 
 private def program (sourceDir dir work : System.FilePath) (native : Bool) : IO Unit := do
   let source ← IO.FS.readBinFile (sourceDir / "program.cairo")
@@ -130,7 +147,8 @@ compiled files with their independent placement certificate. -/
 def main (args : List String) : IO Unit := do
   let [base,root,mode] := args | throw (IO.userError "expected artifact and certificate roots, mode")
   require (mode == "--paired" || mode == "--reference") "proof route"
-  for n in ["felt_arith","bounded_guarantees","boolean_ops","bounded_nonzero","legacy_constants"] do
+  for n in ["felt_arith","bounded_guarantees","boolean_ops","bounded_nonzero","legacy_constants",
+            "ap_revocation","int_consts","gas_balance"] do
     let dir := System.FilePath.mk base / n
     let work := System.FilePath.mk root / n
     program dir dir work false

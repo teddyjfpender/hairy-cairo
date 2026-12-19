@@ -34,6 +34,9 @@ def parent : (k : Kind) → k.Input
   | .bounded => none
   | .guarantees => GuaranteeSource.Call.caller
   | .constants => ()
+  | .ap => ScalarPrograms.Keep.Input.main
+  | .integers => ScalarPrograms.Integers.Input.main
+  | .gas => (0 : HairyCairoSpec.Source.GasBalance.Input)
 
 /-- Child inputs chosen by the source program. The bounded value 17 has
 index 16 in [1,42]. The signed values 0, -3 and 4 have indices 5, 2 and
@@ -49,6 +52,11 @@ def plan : (k : Kind) → List (Site k)
      ⟨26, GuaranteeSource.Call.zero 5, 0⟩, ⟨29, GuaranteeSource.Call.zero 2, 0⟩,
      ⟨32, GuaranteeSource.Call.zero 9, 0⟩]
   | .constants => []
+  | .ap => [⟨12, ScalarPrograms.Keep.Input.pair 14 6, 0⟩]
+  | .integers =>
+    [⟨54, ScalarPrograms.Integers.Input.unsignedSum, 0⟩, ⟨55, ScalarPrograms.Integers.Input.signedSum, 0⟩,
+     ⟨58, ScalarPrograms.Integers.Input.openValue 12345, 0⟩]
+  | .gas => []
 
 /-- The caller's observable range pointer is translated at both boundaries.
 The content and grouping of every ordinary cell are preserved. -/
@@ -75,6 +83,19 @@ theorem split_positions (v : Upstream) :
      (23, [[126], [0]], [[134]]), (26, [[0]], [[1000]]),
      (29, [[Felt.ofInt (-3)]], [[Felt.ofInt (-3)]]), (32, [[4]], [[4]])] := by rfl
 
+/-- The field-only clients select exactly these calls, in source order.
+This pins the arguments to the independent source constants and makes
+the result of each child observable in the exact return of the parent. -/
+theorem scalar_positions (v : Upstream) :
+    (plan .ap).map (fun e => (e.index, e.args v, e.outs v)) =
+      [(12, [[Felt.ofNat' PlainField.operands.1], [Felt.ofNat' PlainField.operands.2]],
+        Kind.ap.expected v (parent .ap))] ∧
+    (plan .integers).map (fun e => (e.index, e.args v)) =
+      [(54, []), (55, []), (58, [[Felt.ofNat' PlainField.argument]])] ∧
+    Kind.integers.expected v (parent .integers) =
+      [((plan .integers).flatMap (fun e => (e.outs v).flatten))] := by
+  exact ⟨rfl,rfl,rfl⟩
+
 /-- Relative movement is admitted only on range-check inputs. -/
 theorem move_only {k : Kind} (e : Site k) (declared : e ∈ plan k)
     (changed : e.shift ≠ 0) : k = .guarantees ∧ (e.index = 20 ∨ e.index = 23) := by
@@ -86,6 +107,8 @@ theorem move_only {k : Kind} (e : Site k) (declared : e ∈ plan k)
     · exact .inl rfl
     · exact .inr rfl
     all_goals exact False.elim (changed rfl)
+  · subst e; exact False.elim (changed rfl)
+  · rcases declared with rfl | rfl | rfl <;> exact False.elim (changed rfl)
 
 /-- Original Sierra call declarations, including unsupported call families. -/
 def callsAt (p : V1.Sierra) (i : Nat) : Bool :=
@@ -133,7 +156,8 @@ structure Complete (b : Metered.Checked v raw p c t md) : Prop where
   /-- The selected source inputs exercise every function at least once. -/
   allEntries : p.funcs.all (fun f => decide (f ∈ selectedEntries b)) = true
   /-- Independent coverage of every local specialization. -/
-  locals : (List.range p.stmts.size).all (localOK p (Math.Coverage.rows p c t md (some ⟨_, b.accepted⟩))) = true
+  locals : (List.range p.stmts.size).all (localOK p (Math.Coverage.rows p c t md
+      (some ⟨_, b.accepted⟩) (pricing b.kind b.binding))) = true
 
 /-- Closed admission policy. No caller-supplied subset or outcome is trusted. -/
 def verify (b : Metered.Checked v raw p c t md) : Except String (PLift (Complete b)) := do
@@ -141,7 +165,8 @@ def verify (b : Metered.Checked v raw p c t md) : Except String (PLift (Complete
   let ⟨entries⟩ ← ProgramProof.verify
     (p.funcs.all (fun f => decide (f ∈ selectedEntries b)) = true) "unexecuted function"
   let ⟨locals⟩ ← ProgramProof.verify
-    ((List.range p.stmts.size).all (localOK p (Math.Coverage.rows p c t md (some ⟨_, b.accepted⟩))) = true)
+    ((List.range p.stmts.size).all (localOK p (Math.Coverage.rows p c t md
+      (some ⟨_, b.accepted⟩) (pricing b.kind b.binding))) = true)
     "missing local specialization"
   let r := report b.kind b.binding
   let l := layout b.kind b.binding

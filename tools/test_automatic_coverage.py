@@ -297,6 +297,57 @@ class TestAutomaticCoverage(TestCase):
             with self.subTest(key=key), self.assertRaisesRegex(ValueError, "field"):
                 coverage.verify_source_report(self.version, "felt_arith", paired, hashes, "a" * 64, changed)
 
+    def test_gas_group_bindings(self):
+        case = "gas_balance"
+        program = json.loads((coverage.LEGACY / case / "program.sierra.json").read_bytes())
+        scopes = {"gas_metadata": 1}
+        rules = ["gas-read", "gas-read", "struct", "store", "store"]
+        rows = [[s["id"]["id"], s["long_id"]["generic_id"], f"hc-math/{rule}/v1"]
+                for s, rule in zip(program["libfunc_declarations"], rules, strict=True)] + [None]
+        report = dict(rows=rows, every_invocation=True, backend=dict(proof_scopes=scopes))
+        coverage.check_gas_observations(program, report)
+        for bad in [{}, {"gas_metadata": True}, {"gas_metadata": 2}, {"gas_metadata": 1, "deferred": 1}]:
+            with self.subTest(scopes=bad), self.assertRaisesRegex(ValueError, "proof scopes"):
+                coverage.check_gas_observations(program, dict(report, backend=dict(proof_scopes=bad)))
+        for i in range(5):
+            for key in ("args", "results", "rule"):
+                code, probe = deepcopy(program), deepcopy(report)
+                inv = code["statements"][i]["Invocation"]
+                if key == "rule":
+                    probe["rows"][i][2] = None
+                else:
+                    items = inv[key] if key == "args" else inv["branches"][0][key]
+                    items[0]["id"] += 1
+                with self.subTest(i=i, field=key), self.assertRaisesRegex(ValueError, "gas observation"):
+                    coverage.check_gas_observations(code, probe)
+        program["statements"][-1]["Return"].reverse()
+        with self.assertRaisesRegex(ValueError, "gas result order"):
+            coverage.check_gas_observations(program, report)
+
+    def test_closed_and_open_scalar_calls(self):
+        for case in ("ap_revocation", "int_consts"):
+            program = json.loads((coverage.LEGACY / case / "program.sierra.json").read_bytes())
+            calls = coverage.SOURCE_CALLS[case]
+            proof = dict(every_invocation=True, direct_calls=calls)
+            self.assertEqual(coverage.check_calls(case, program, proof), calls)
+            for i, (site, _) in enumerate(calls):
+                changed = deepcopy(program)
+                inv = changed["statements"][site]["Invocation"]
+                inv["args"].append({"id": 1})
+                with self.subTest(case=case, site=site), self.assertRaisesRegex(ValueError, "arity"):
+                    coverage.check_calls(case, changed, proof)
+                other = deepcopy(proof)
+                other["direct_calls"][i][1] += 1
+                with self.subTest(case=case, site=site), self.assertRaisesRegex(ValueError, "targets"):
+                    coverage.check_calls(case, program, other)
+            if case == "int_consts":
+                swapped = deepcopy(program)
+                first = swapped["statements"][54]["Invocation"]
+                second = swapped["statements"][55]["Invocation"]
+                first["libfunc_id"], second["libfunc_id"] = second["libfunc_id"], first["libfunc_id"]
+                with self.assertRaisesRegex(ValueError, "targets"):
+                    coverage.check_calls(case, swapped, proof)
+
     def test_exact_source_scopes(self):
         case = "bounded_guarantees"
         scopes = {"deferred": 1, "range_check": 4}
@@ -305,7 +356,8 @@ class TestAutomaticCoverage(TestCase):
                     dict(scopes, external_system=1)]:
             with self.subTest(scopes=bad), self.assertRaisesRegex(ValueError, "proof scopes"):
                 coverage.check_source_scopes(case, bad)
-        for other in ["boolean_ops", "bounded_nonzero", "felt_arith", "legacy_constants", "unknown"]:
+        for other in ["boolean_ops", "bounded_nonzero", "felt_arith", "legacy_constants",
+                      "ap_revocation", "int_consts", "gas_balance", "unknown"]:
             with self.subTest(case=other), self.assertRaisesRegex(ValueError, "proof scopes"):
                 coverage.check_source_scopes(other, scopes)
 
@@ -317,6 +369,9 @@ class TestAutomaticCoverage(TestCase):
         for case, name, replays, refused in (("boolean_ops", "boolean", 5, 123),
                                              ("bounded_nonzero", "bounded", 43, 286),
                                              ("legacy_constants", "constants", 1, 20),
+                                             ("ap_revocation", "revocation", 10, 147),
+                                             ("int_consts", "integers", 13, 322),
+                                             ("gas_balance", "gas-balance", 9, 200),
                                              ("bounded_guarantees", "guarantees", 20, 460)):
             report = dict(format=f"hc-test/source-{name}/v1", upstream="cairo-lang-2.19.6",
                           production=False, replays=replays, refused=refused, sha256=hashes)
@@ -339,7 +394,7 @@ class TestAutomaticCoverage(TestCase):
             for i, value in enumerate(bad):
                 with self.subTest(case=case, change=i), self.assertRaisesRegex(ValueError, "proof"):
                     verify(value)
-            if case == "bounded_guarantees":
+            if case in ("bounded_guarantees", "ap_revocation", "int_consts", "gas_balance"):
                 with self.assertRaisesRegex(ValueError, "external VM"):
                     verify(paired, "a" * 64)
                 continue

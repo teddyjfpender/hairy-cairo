@@ -19,6 +19,9 @@ def read (file : System.FilePath) : IO (Json × String) := do
   let some text := String.fromUTF8? bytes | throw (IO.userError s!"invalid UTF-8 in {file}")
   return (← IO.ofExcept (Json.parse text), Sha256.hexDigest bytes)
 
+/-- The selected proof fixes the pricing calculation. -/
+abbrev Solver := Upstream → V1.Sierra → Cert → Json → Json → Json → String → Except String Meta
+
 /-- Inputs shared by both routes, with solved metadata. -/
 structure Backend where
   /-- Parsed signed bytecode. -/
@@ -29,6 +32,14 @@ structure Backend where
   md : Meta
   /-- SHA-256 of the files used to construct the evidence. -/
   hashes : Json
+  /-- Raw files retained for proofs about the selected solver's full solution. -/
+  sierra : Json
+  /-- Exact digest of those Sierra bytes. -/
+  sh : String
+  /-- Supplied metadata before solving. -/
+  metadata : Json
+  /-- Original cost table. -/
+  costs : Json
 
 /-- The reference translation selected by the verifier. -/
 structure Reference extends Backend where
@@ -38,6 +49,8 @@ structure Reference extends Backend where
   bytes : ByteArray
   /-- Parsed upstream program. -/
   program : V1.Sierra
+  /-- Parsed from the original metering input. -/
+  parsed : V1.Sierra.parse sierra = .ok program
   /-- Coverage control, never used to produce the expected result. -/
   observation : Json
 
@@ -47,14 +60,10 @@ structure Native extends Backend where
   tr : LirSierra.Translation
   /-- Original LIR. -/
   lir : Json
-  /-- Sierra of the native producer. -/
-  sierra : Json
   /-- LIR replay evidence file. -/
   witness : Json
   /-- Exact digest of the LIR. -/
   lh : String
-  /-- Exact digest of the native Sierra. -/
-  sh : String
   /-- The checked translation is supplied to the preservation theorem. -/
   replay : LirSierra.check lir sierra witness lh sh = .ok tr
 
@@ -78,39 +87,40 @@ private def alignmentControls (v : Upstream) (p : V1.Sierra) (cert : Cert)
     reject {cert with stmts := cert.stmts.set! i {stmt with align := 1}} rows
       s!"unexpected alignment at {i}"
 
-private def backend (v : Upstream) (bytes : ByteArray) (dir work : System.FilePath)
-    (p : V1.Sierra) (s : Json) (sh : String) (extra : List (String × Json)) : IO Backend := do
+private def backend (solve : Solver) (v : Upstream) (bytes : ByteArray) (dir work : System.FilePath)
+    (p : V1.Sierra) (s : Json) (sh : String) (extra : List (String × Json)) :
+    IO {b : Backend // b.sierra = s ∧ b.sh = sh} := do
   let (cj, ch) ← read (dir / "program.casm.json")
   let (tj, th) ← read (work / "cert.json")
   let (m, mh) ← read (work / "meta.json")
   let (k, kh) ← read (work / "costs.json")
   let code ← IO.ofExcept (V1.Casm.parse cj)
   let cert ← IO.ofExcept (V1.Cert.parse tj)
-  let md ← IO.ofExcept (metered v p cert s m k sh)
+  let md ← IO.ofExcept (solve v p cert s m k sh)
   alignmentControls v p cert s m k sh
   let hashes := Json.mkObj (extra ++ [("source", .str (Sha256.hexDigest bytes)), ("sierra", .str sh),
     ("casm", .str ch), ("certificate", .str th), ("meta", .str mh), ("costs", .str kh)])
-  return ⟨code, cert, md, hashes⟩
+  return ⟨⟨code, cert, md, hashes, s, sh, m, k⟩,rfl,rfl⟩
 
-private def reference (v : Upstream) (base work : System.FilePath) : IO Reference := do
+private def reference (solve : Solver) (v : Upstream) (base work : System.FilePath) : IO Reference := do
   let bytes ← IO.FS.readBinFile (base / "program.cairo")
   let (sj, sh) ← read (base / "program.sierra.json")
   let (obs, rh) ← read (base / "run.json")
-  let p ← IO.ofExcept (V1.Sierra.parse sj)
-  let b ← backend v bytes base work p sj sh [("observation", .str rh)]
-  return ⟨b, v, bytes, p, obs⟩
+  let ⟨p, parsed⟩ ← IO.ofExcept (Automatic.attach (V1.Sierra.parse sj))
+  let ⟨b,original⟩ ← backend solve v bytes base work p sj sh [("observation", .str rh)]
+  return ⟨b, v, bytes, p, by rw [original.1]; exact parsed, obs⟩
 
-private def native (ref : Reference) (dir : System.FilePath) : IO Native := do
+private def native (solve : Solver) (ref : Reference) (dir : System.FilePath) : IO Native := do
   let (sj, sh) ← read (dir / "program.sierra.json")
   let (l, lh) ← read (dir / "lir.json")
   let (w, wh) ← read (dir / "lir-cert.json")
   let ⟨tr, replay⟩ ← IO.ofExcept (Automatic.attach (LirSierra.check l sj w lh sh))
-  let b ← backend ref.version ref.bytes dir dir tr.target sj sh
+  let ⟨b,original⟩ ← backend solve ref.version ref.bytes dir dir tr.target sj sh
     [("lir", .str lh), ("lir_certificate", .str wh)]
   for (a, z) in [(sh, sh), (lh, lh)] do
     let .error "LIR: artifact digest mismatch" := LirSierra.check l sj w a z
       | throw (IO.userError "wrong outcome on detached native LIR")
-  return ⟨b, tr, l, sj, w, lh, sh, replay⟩
+  return ⟨b, tr, l, w, lh, by rw [original.1, original.2]; exact replay⟩
 
 /-- Counts are reported only after all Lean obligations and negative controls pass. -/
 structure Counts where
@@ -134,16 +144,16 @@ private def stats (counts : Counts) (b : Backend) (vm : Option (Json × String))
 abbrev Check := Reference → Option Native → Option Json → IO (Counts × Option Counts)
 
 /-- Run the checks on the same original file and explicitly selected release. -/
-def run (args : List String) (format : String) (check : Check) : IO Unit := do
+def run (args : List String) (format : String) (check : Check) (solve : Solver := metered) : IO Unit := do
   let target :: dir :: work :: extra := args
     | throw (IO.userError "expected version, program and certificate directories")
   let version ← match target with
     | "2.19.6" => pure Upstream.cairo219
     | "2.22.0" => pure Upstream.cairo222
     | _ => throw (IO.userError "unsupported release")
-  let ref ← reference version dir work
+  let ref ← reference solve version dir work
   let (second, rest) ← match extra with
-    | "--native" :: folder :: tail => do pure (some (← native ref folder), tail)
+    | "--native" :: folder :: tail => do pure (some (← native solve ref folder), tail)
     | _ => pure (none, extra)
   let vm ← match rest with
     | [] => pure none

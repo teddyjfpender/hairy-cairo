@@ -19,6 +19,8 @@ import HairyCairoChecker.LirSierra.Motion
 import HairyCairoChecker.LirSierra.Ranges
 import HairyCairoChecker.Source.AddTranslation
 import HairyCairoChecker.Source.Equality
+import HairyCairoChecker.Source.GasBalance
+import HairyCairoChecker.Source.ScalarPrograms
 import HairyCairoChecker.Source.Metered
 import HairyCairoChecker.Source.CompiledPayload
 import HairyCairoChecker.Source.DirectCall

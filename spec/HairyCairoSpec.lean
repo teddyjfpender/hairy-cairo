@@ -14,6 +14,8 @@ import HairyCairoSpec.Source.Equality
 import HairyCairoSpec.Source.FieldMix
 import HairyCairoSpec.Source.FiniteSource
 import HairyCairoSpec.Source.GuaranteeSource
+import HairyCairoSpec.Source.GasBalance
+import HairyCairoSpec.Source.PlainField
 import HairyCairoSpec.Source.Policy
 import HairyCairoSpec.Refine.AutomaticOption
 import HairyCairoSpec.Refine.AutomaticOutcome

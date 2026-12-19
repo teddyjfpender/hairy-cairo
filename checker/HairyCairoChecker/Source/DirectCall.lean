@@ -31,9 +31,43 @@ private instance (p : V1.Sierra) (f : SFunc) (i : Nat) : Decidable (Owns p f i) 
 def displacement (cert : Cert) (site : Nat) (child : SFunc) : Int :=
   (pcOfCert cert child.entry : Int) - pcOfCert cert site
 
-private def callRow (s : CStmt) (change : Nat) : Bool :=
+private def callRow (s : CStmt) (change : Option Nat) : Bool :=
   s.impl == "function_call" && s.hints.isEmpty && s.align == 0 &&
-    s.branches.map (·.apChange) == [some change]
+    s.branches.map (·.apChange) == [change]
+
+/-- A declaration at the actual child entry selects the tracking policy.
+The producer cannot request it merely by reporting an unknown delta. -/
+def revokes (p : V1.Sierra) (child : SFunc) : Bool :=
+  match p.stmts[child.entry]? with
+  | some (.invoke lf _ _) =>
+    (p.libfuncs.lookup lf).any (·.generic == "revoke_ap_tracking")
+  | _ => false
+
+/-- Match the nullary, result-free entry and its exact fallthrough.
+The tracking operation itself must have zero code length. -/
+def revocation (p : V1.Sierra) (cert : Cert) (child : SFunc) : Bool :=
+  match p.stmts[child.entry]?, cert.stmts[child.entry]? with
+  | some (.invoke lf [] [⟨none,[]⟩]), some row =>
+    (p.libfuncs.lookup lf).any (fun d => d.generic == "revoke_ap_tracking" && d.args.isEmpty) &&
+    row.impl == "revoke_ap_tracking" && row.align == 0 && row.hints.isEmpty &&
+    cert.stmts[child.entry+1]?.map (·.pc) == some row.pc &&
+    match row.branches with
+    | [⟨none,[]⟩] => true
+    | _ => false
+  | _, _ => false
+
+/-- Known AP changes are measured on the actual segment. Only the proved
+revoking leaf has an unknown static change. Its two links and two target
+cells still have to be accounted for by physical execution. -/
+def Change (p : V1.Sierra) (cert : Cert) (child : SFunc) (site change : Nat) : Prop :=
+  if revokes p child then
+    revocation p cert child ∧ change = 4 ∧ cert.stmts[site]?.any (callRow · none)
+  else cert.stmts[site]?.any (callRow · (some change)) = true
+
+private instance (p : V1.Sierra) (cert : Cert) (child : SFunc) (site change : Nat) :
+    Decidable (Change p cert child site change) := by
+  unfold Change
+  infer_instance
 
 /-- Bind both signatures to real entries. The continuation is the next
 Sierra statement in the same function and starts at the saved return PC. -/
@@ -45,7 +79,7 @@ def Layout (p : V1.Sierra) (c : V1.Casm) (cert : Cert) (caller child : SFunc)
   cert.entries[index p caller]? = some (some callerOffset) ∧
   cert.entries[index p child]? = some (some (pcOfCert cert child.entry)) ∧
   callerOffset = pcOfCert cert caller.entry ∧
-  cert.stmts[site]?.any (callRow · change) ∧
+  Change p cert child site change ∧
   cert.stmts[site+1]?.map (·.pc) = some (pcOfCert cert site + 2) ∧
   cert.stmts[exitRow]?.any (fun s => s.impl == "return" && s.branches.isEmpty) ∧
   c.slice (pcOfCert cert site) 2 = (callInstr (displacement cert site child)).words ∧
@@ -293,6 +327,13 @@ structure Effect (p : V1.Sierra) (c : V1.Casm) (cert : Cert) (md : Meta) (r : Re
   restored : w.resume.fp = w.before.fp ∧ w.resume.ap = w.final.ap
   /-- Both the actual saved address and the next certified Sierra row. -/
   continuation : w.resume.pc = w.before.pc+2 ∧ w.resume.pc = 1 + pcOfCert cert (site+1)
+  /-- A tracked entry must report the actual nonnegative AP movement. -/
+  measured : revokes p child = false →
+    ∃ n, w.resume.ap = w.before.ap + n ∧ cert.stmts[site]?.any (callRow · (some n))
+  /-- Even the statically unknown call has a definite measured delta,
+  tied to the actual child and its tracking instruction. -/
+  changed : revokes p child → revocation p cert child ∧ w.resume.ap = w.before.ap+4 ∧
+    cert.stmts[site]?.any (callRow · none)
   /-- Result seen both before RET and by the resumed caller. -/
   outputs : (stackRef outs.flatten.length).eval (Automatic.memoryAt img) w.final = some outs.flatten ∧
     (stackRef outs.flatten.length).eval (Automatic.memoryAt img) w.resume = some outs.flatten
@@ -314,15 +355,24 @@ private theorem Replayed.effect
       h.path.ret,h.path.frame,false,_,h.path.steps,
       fun n u hr => (h.path.safe n u hr).1,fun n u i comp hr => (h.path.safe n u hr).2 i comp⟩
   obtain ⟨pc,restore,keep⟩ := call_ret valid h.code h.call h.small.1 h.small.2 h.path.frame h.ret h.back
-  obtain ⟨_,_,_,_,_,_,_,_,_,_,_,next,_⟩ := h.layout
+  obtain ⟨_,_,_,_,_,_,_,_,_,_,change,next,_⟩ := h.layout
   have out := (Automatic.check_evaluated_sound accepted h.result run).1
   refine ⟨saveFp,savePc,fp,(paramCells_eval fp _).symm.trans h.params,run,
-    .step h.call (Automatic.finish h.path.steps h.back),⟨restore,keep⟩,⟨pc,?_⟩,
+    .step h.call (Automatic.finish h.path.steps h.back),⟨restore,keep⟩,⟨pc,?_⟩,?_,?_,
     ⟨out,(stackRef_eval_ap keep _).trans out⟩,?_⟩
   · rw [pc,h.sitePc,Nat.add_assoc]
     unfold pcOfCert
     rw [next]
     rfl
+  · intro tracked
+    rw [Change, ite_eq_right (by simp [tracked])] at change
+    have bound := h.forward
+    exact ⟨w.resume.ap - w.before.ap,by omega,change⟩
+  · intro revoke
+    rw [Change, ite_eq_left revoke] at change
+    obtain ⟨instruction,delta,claim⟩ := change
+    have bound := h.forward
+    exact ⟨instruction,by omega,claim⟩
   · exact fun H => (Automatic.evaluate_sound h.result H).2.2
 
 /-- A source-policy parent, its actual execution and the exact nested child

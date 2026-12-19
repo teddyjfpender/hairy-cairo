@@ -78,8 +78,8 @@ when its whole result family is proved. Settlement of its output tokens
 requires separate evidence from the program that consumes them.
 
 The separate [whole-program theorem](18-independent-assurance.md#complete-invocation-coverage)
-covers all 96 sites in the five paired programs for each producer and
-release. Its nine additional proofs use the actual nested calls and
+covers all 171 sites in the eight paired programs for each producer and
+release. Its 13 additional proofs use the actual nested calls and
 returns. They count only in the source receipt. A `function_call`
 elsewhere needs its own proof in context.
 

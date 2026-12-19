@@ -29,6 +29,13 @@ PRICE = BASE / "Gas/Path.lean"
 TRANSLATION = Path("checker/HairyCairoChecker/Source/Translation.lean")
 CONSTANTS = TRANSLATION.with_name("Constants.lean")
 METERED = TRANSLATION.with_name("Metered.lean")
+GAS_SPEC = BASE / "Source/GasBalance.lean"
+GAS_CORE = TRANSLATION.with_name("CompiledGas.lean")
+GAS_POLICY = TRANSLATION.with_name("GasBalance.lean")
+PLAIN = BASE / "Source/PlainField.lean"
+SCALAR_CORE = TRANSLATION.with_name("CompiledScalar.lean")
+SCALAR_POLICY = TRANSLATION.with_name("ScalarPrograms.lean")
+LEAF = TRANSLATION.with_name("Leaf.lean")
 OBLIGATIONS = Path("checker/HairyCairoChecker/SierraCasm/Obligations.lean")
 SEMANTIC = OBLIGATIONS.with_name("Semantic.lean")
 TRIALS = OBLIGATIONS.with_name("TypedRuns.lean")
@@ -63,6 +70,8 @@ INDEPENDENT = {
     BASE / "Source/Contract.lean": [],
     ADDITION: ["Felt", "Math.Unsigned", "Source.Contract"],
     FIELD: ["Math.Field"],
+    PLAIN: ["Math.Field"],
+    GAS_SPEC: ["Math.GasRead"],
     FINITE: [],
     GUARANTEES: [],
     MIX_MATH: [],
@@ -100,6 +109,12 @@ open HairyCairoSpec.Source.Addition
 """,
     MACHINE: "",
     METERED: "",
+    GAS_SPEC: "",
+    GAS_CORE: "",
+    GAS_POLICY: "",
+    SCALAR_CORE: "",
+    SCALAR_POLICY: "",
+    LEAF: "",
     OBLIGATIONS: "",
     SEMANTIC: "",
     RUNS: "",
@@ -174,6 +189,67 @@ open HairyCairoChecker.Source.Translation
 # A guard name identifies the independent executable obligation. Other rows
 # name the theorem that must fail when only this definition changes.
 MUTANTS = [
+    (SCALAR_CORE, "preserve_eq", "residue .add saved x", "residue .add saved y"),
+    (SCALAR_CORE, "preserve_eq", "if x < modulus ∧ y < modulus then", "if 0 < x ∧ y < modulus then"),
+    (SCALAR_CORE, "preserve_main", "Nat × Nat := (14,6)", "Nat × Nat := (14,7)"),
+    (SCALAR_CORE, "unsigned_eq", "(8,255),(16,65535)", "(8,256),(16,65535)"),
+    (SCALAR_CORE, "unsigned_eq", "[(8,255),(16,65535)", "[(8,255),(16,65534)"),
+    (SCALAR_CORE, "signed_eq", "[(8,-128),(16,32767)", "[(8,-129),(16,32767)"),
+    (SCALAR_CORE, "signed_eq", "-(2^(bits-1)) ≤ v", "-(2^(bits-1)) < v"),
+    (SCALAR_CORE, "signed_eq", "(32,-2147483648),(64,-5)", "(32,-2147483648),(64,5)"),
+    (SCALAR_CORE, "constants_main", "map fun x => [u,i,x]", "map fun x => [i,u,x]"),
+    (SCALAR_CORE, "numerator_eq", "let b := residue .sub a (Math.Field.literal (-3))",
+     "let b := residue .add a (Math.Field.literal (-3))"),
+    (SCALAR_CORE, "times_five", "(4 * PRIME + 1) / 5", "(4 * PRIME + 1) / 4"),
+    (SCALAR_CORE, "constants_trace", "[x,60,60] ++ values x", "[x,60,61] ++ values x"),
+    (SCALAR_CORE, "constants_trace", "⟨37,60,53⟩ := by", "⟨37,59,53⟩ := by"),
+    (SCALAR_CORE, "preserve_trace", "[x,y,17,17,x*y,retained x y]", "[y,x,17,17,x*y,retained x y]"),
+    (SCALAR_CORE, "preserve_trace", "⟨3,17,15⟩ := by", "⟨3,17,16⟩ := by"),
+    (SCALAR_POLICY, "meaning_eq", "[[unsignedSum,signedSum,expression 12345]]",
+     "[[signedSum,unsignedSum,expression 12345]]"),
+    (SCALAR_POLICY, "meaning_eq", "| .pair x y => [[retained x y]]", "| .pair x y => [[retained y x]]"),
+    (SCALAR_POLICY, "distinct", "| .unsignedSum => l.pos", "| .unsignedSum => l.neg"),
+    (SCALAR_POLICY, "all_inputs", "| .pair x y => [[x],[y]]", "| .pair x y => [[y],[x]]"),
+    (SCALAR_POLICY, "run", "| .openValue .. => 7 | .main", "| .openValue .. => 6 | .main"),
+    (SCALAR_POLICY, "run", "| .openValue .. => 22 | .main", "| .openValue .. => 23 | .main"),
+    (LEAF, "Trace.execution", "(b.image stack) steps vs r b.offset stop",
+     "(b.image stack) (steps+1) vs r b.offset stop"),
+    (LEAF, "Trace.execution", "b.words.length + 3 + args.flatten.length",
+     "b.words.length + 2 + args.flatten.length"),
+    (LEAF, "Trace.safe", "c.rcBase = none ∧ c.rcUses = 0", "c.rcBase = none ∨ c.rcUses = 0"),
+    (LEAF, "Trace.safe", "s.pc < b.last ∧ s.ap ≤ ap", "s.pc ≤ b.last ∧ s.ap ≤ ap"),
+    (GAS_SPEC, "read_iff", "(.unspent reserve) after token u", "(.unspent reserve) g token a"),
+    (GAS_SPEC, "evaluates", "g.val,observe .available g.val", "g.val+1,observe .available g.val"),
+    (GAS_SPEC, "bounded", "(result g).2.2 < 2^128", "(result g).2.2 < 2^64"),
+    (GAS_SPEC, "prepaid", "= (budget-reserve,budget-reserve,budget)", "= (budget-reserve,budget,budget-reserve)"),
+    (GAS_CORE, "possible_iff", "[[gas g],[gas g,Felt.ofNat' (g.val + reserve)]]",
+     "[[gas g],[Felt.ofNat' (g.val + reserve),gas g]]"),
+    (GAS_CORE, "gas_val", "(g : Input) := Felt.ofNat' g.val", "(g : Input) := Felt.ofNat' (g.val+1)"),
+    (GAS_CORE, "trace", "[gas g,12,12,gas g,gas g,Felt.ofNat'", "[gas g,12,12,gas g,gas g+1,Felt.ofNat'"),
+    (GAS_POLICY, "Bound.read_sites", "CheckedRead b 1 (.unspent reserve) 1 3 4",
+     "CheckedRead b 1 (.unspent reserve) 1 4 3"),
+    (GAS_POLICY, "Bound.obligations", "md.gas = [(1,300)] ∧ md.usages", "md.gas = [(1,299)] ∧ md.usages"),
+    (GAS_POLICY, "Bound.composed", "(u.val : Int) - a.val = solution.reserve 1",
+     "(u.val : Int) - a.val = solution.reserve 0 + 1"),
+    (GAS_POLICY, "Bound.composed", "(Automatic.exit CompiledGas.final) = some [x,a,u]",
+     "(Automatic.exit CompiledGas.final) = some [x,u,a]"),
+    (GAS_POLICY, "Bound.composed", "Casm.Run m 4 s (Automatic.exit", "Casm.Run m 3 s (Automatic.exit"),
+    (DIRECT_CALL, "Replayed.effect", "w.resume.ap = w.before.ap+4", "w.resume.ap = w.before.ap+3"),
+    (DIRECT_CALL, "Replayed.effect", "w.resume.ap = w.before.ap + n", "w.resume.ap = w.before.ap + n + 1"),
+    (DIRECT_CALL, "Replayed.effect", "revocation p cert child ∧ change = 4",
+     "revocation p cert child ∧ change = 5"),
+    (INVOCATIONS, "scalar_positions", "⟨12, ScalarPrograms.Keep.Input.pair 14 6",
+     "⟨12, ScalarPrograms.Keep.Input.pair 14 7"),
+    (INVOCATIONS, "scalar_positions", "⟨55, ScalarPrograms.Integers.Input.signedSum",
+     "⟨55, ScalarPrograms.Integers.Input.unsignedSum"),
+    (INVOCATIONS, "scalar_positions", "⟨58, ScalarPrograms.Integers.Input.openValue 12345",
+     "⟨58, ScalarPrograms.Integers.Input.openValue 12346"),
+    (METERED, "Kind.scopes_exact", "| .gas => [(1,.gas_metadata)]", "| .gas => [(0,.gas_metadata)]"),
+    (METERED, "Kind.specification_iff", "| .gas => GasBalance.answer",
+     "| .gas => fun g => (GasBalance.answer g).tail"),
+    (SCALAR_CORE, "literal_order", "(32,4000000000),(64,18000000000000000000)",
+     "(64,4000000000),(64,18000000000000000000)"),
+    (SCALAR_CORE, "literal_order", "[255,65535,4000000000", "[254,65536,4000000000"),
     (TRIALS, "checkOne", "f.id = w.fid ∧ f.entry = w.sierra", "f.id = w.fid+1 ∧ f.entry = w.sierra"),
     (TRIALS, "checkOne", "verify (e = w.entry ∧ t = w.stop)", "verify (e = w.entry+1 ∧ t = w.stop)"),
     (TRIALS, "checkOne", "p f.rets w.results", "p f.rets w.args"),
@@ -258,8 +334,8 @@ MUTANTS = [
      "(12,.range_check), (11,.range_check)"),
     (METERED, "Kind.scopes_exact", "(13,.range_check), (14,.range_check)",
      "(13,.range_check), (13,.range_check)"),
-    (METERED, "Kind.scopes_exact", "| .field | .boolean | .bounded | .constants => []",
-     "| .field | .boolean | .bounded | .constants => [(0,.external_system)]"),
+    (METERED, "Kind.scopes_exact", "| .field | .boolean | .bounded | .constants | .ap | .integers => []",
+     "| .field | .boolean | .bounded | .constants | .ap | .integers => [(0,.external_system)]"),
     (OBLIGATIONS, "ProofScope.label_injective", '| .range_check => "range_check"',
      '| .range_check => "deferred"'),
     (OBLIGATIONS, "countScope_at", "(key, n + 1) :: xs", "(key, n + 2) :: xs"),
@@ -562,7 +638,12 @@ MUTANTS = [
     (TRANSLATION, "abi-tag", "if b then 1 else 0", "if b then 0 else 1"),
 ]
 
-PROOFS = {"checkOne", "checkCoverage", "Batch.total", "Realized.total", "realize", "deterministic",
+PROOFS = {"preserve_eq", "preserve_main", "unsigned_eq", "signed_eq", "constants_main",
+          "numerator_eq", "times_five", "constants_trace", "preserve_trace", "all_inputs",
+          "run", "Trace.execution", "Trace.safe", "read_iff", "evaluates",
+          "prepaid", "possible_iff", "gas_val", "Bound.read_sites", "Bound.obligations",
+          "Bound.composed", "scalar_positions", "literal_order",
+          "checkOne", "checkCoverage", "Batch.total", "Realized.total", "realize", "deterministic",
           "family", "Covered.placed", "Batch.sound", "Complete.executions",
           "check", "Accepted.complete", "Allowed.unique", "Accepted.sound", "Accepted.placed", "visit",
           "family", "flow", "all_returns", "execute", "Returned.owned", "alias_possible",
@@ -632,6 +713,7 @@ def main():
     sources[AREA] = include_bridge((ROOT / AREA_MATH).read_text(), sources[AREA], "Math.Area")
     sources[POINT] = include_bridge((ROOT / DISTANCE).read_text(), sources[POINT], "Math.Manhattan")
     sources[MIX_BODY] = include_bridge((ROOT / MIX_MATH).read_text(), sources[MIX_BODY], "Math.SignedMix")
+    sources[SCALAR_CORE] = include_bridge((ROOT / PLAIN).read_text(), sources[SCALAR_CORE], "Source.PlainField")
     sources[MIX] = include_bridge((ROOT / FIELD).read_text(), sources[MIX], "Source.FieldMix")
     for path, text in sources.items():
         baseline = compile_lean(path, text)

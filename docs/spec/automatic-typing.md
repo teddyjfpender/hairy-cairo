@@ -673,19 +673,19 @@ entry, changed result group or misplaced return fails the whole batch.
 
 The [coverage gate](../../tools/entry_coverage.py) replays both producers
 separately and pins each `hc-check/entry-runs/v1` receipt, including
-the exact batch digest. Preflight recomputes this ledger. The five
+the exact batch digest. Preflight recomputes this ledger. The eight
 source proofs supply `EntryRuns.Covered` via `Complete.executions`
 directly from their source executions. Their rows stay separate from
 the finite samples. Counts below separate both releases.
 
 | Route | All-source-input entries | Additional sampled entries | Sampled calls | Sampled steps including RET |
 | --- | ---: | ---: | ---: | ---: |
-| 2.19.6 reference | 10 | 114 | 235 | 11,709 |
-| 2.19.6 native | 10 | 116 | 240 | 12,701 |
-| 2.22.0 reference | 10 | 114 | 235 | 11,731 |
-| 2.22.0 native | 10 | 116 | 240 | 12,723 |
+| 2.19.6 reference | 17 | 107 | 224 | 11,628 |
+| 2.19.6 native | 17 | 109 | 229 | 12,620 |
+| 2.22.0 reference | 17 | 107 | 224 | 11,650 |
+| 2.22.0 native | 17 | 109 | 229 | 12,642 |
 
-The 24 sampled programs on each route have all-input **Sierra** proofs.
+The 21 sampled programs on each route have all-input **Sierra** proofs.
 Their sampled machine runs establish existence on those inputs. They
 leave general machine progress, source preservation, and fresh allocation
 in an arbitrary surrounding heap open. The new receipt has

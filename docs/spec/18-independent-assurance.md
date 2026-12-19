@@ -1,7 +1,7 @@
 # 18 Independent assurance for Cairo
 
 **Status on 19 December 2026**. Experimental, for Cairo 2.19.6 and 2.22.0.
-A small closed language, five exact open addition templates and five
+A small closed language, five exact open addition templates and eight
 metered programs have a checked path from original source bytes
 through an actual VM return.
 The general production gate remains closed.
@@ -73,6 +73,8 @@ record those limits.
 | [Field arithmetic harness](#field-arithmetic-and-a-nested-call) | Both entries of one exact metered source, native LIR, typed Sierra and VM execution for every field input on both pipelines. | Audited proof invoked by the coverage driver. One layout without hints, builtins or gas operations. |
 | [Finite input harness](#finite-input-domains) | Both entries of `boolean_ops` and `bounded_nonzero` through native LIR, Sierra and the VM on both pipelines, covering the full declared domains. | Audited proofs invoked by the coverage driver. Exact files and layouts with no hints, builtins or gas operations. |
 | [Constant pair](#constant-pair) | Every invocation and the complete source return through RET on both pipelines. | One closed file with two literal extern declarations and an empty gas ledger. |
+| [Retained fields and integer constants](#retained-fields-and-integer-constants) | All six entries on both pipelines, including all field inputs, AP revocation and the complete returned tuple. | Two exact files with no hints or builtin pointers. |
+| [Gas balance](#gas-balance) | Token conservation and the two readings through RET for all 64-bit gas inputs. | One exact file with fixed gas costs and no runtime prices. |
 | [Deferred guarantees](#deferred-guarantees) | Both pipelines implement all three `bounded_guarantees` entries, including the physical cells of both nested splits. | Exact file and layout. Returning runs must satisfy the machine and range-check premises. |
 | `source-eval`, `source-compare` | Independent expected values and an optional policy decision on two observations | No claim about the origin, execution or verification of either artifact |
 
@@ -120,7 +122,9 @@ rejections per release and producer.
 `hc-check source-check-metered` recognizes the exact release-specific
 files for [field arithmetic](#field-arithmetic-and-a-nested-call),
 [Boolean operations and positive bounded values](#finite-input-domains),
-[the constant pair](#constant-pair) and [deferred guarantees](#deferred-guarantees). It constructs executions
+[the constant pair](#constant-pair), [deferred guarantees](#deferred-guarantees),
+[revocation and integer constants](#retained-fields-and-integer-constants)
+and [gas balance](#gas-balance). It constructs executions
 internally. The verifier supplies the original file, version, metadata
 and local costs. Neither a producer's observation nor a test report is an
 input to the command.
@@ -152,8 +156,8 @@ returning image satisfying `Automatic.Run`.
 The file and release determine a single `Kind.specification`, input
 encoding and full result before either artifact is examined. The
 `policy_source` and `policy_abi` theorems require every selected policy
-to use them. `Metered.distinct` proves the flattened arguments distinguish
-all legal calls, including the closed caller. `exact_return` fixes every
+to use them. `Metered.distinct` proves that the selected entry and flattened
+arguments together distinguish all legal calls. `exact_return` fixes every
 returned cell, and `exact_execution` proves an honest execution exists
 with exactly that answer and cannot get stuck.
 
@@ -165,8 +169,9 @@ proofs. Running two compilers and comparing their answers alone would still
 allow a shared error. These theorems make no claim about gas equality.
 
 The `hc-check/source-metered/v2` receipt binds the source and all five
-backend files and, when present, the LIR and its certificate. The five
-programs have an empty gas ledger. Their proofs do not establish pricing
+backend files and, when present, the LIR and its certificate. Seven
+programs require an empty gas ledger. The eighth checks fixed gas reads
+and reports `fixed-gas-reads`. These proofs do not establish pricing
 parity, general parsing, compiler provenance or production readiness.
 `make assurance-coverage` runs the installed command and the test drivers
 on both pipelines for both releases. Look for `source_receipts` and
@@ -205,10 +210,13 @@ the same multiplicities, even for repeated calls to a single function.
 | `bounded_nonzero` | 6 | 7 → 0 |
 | `bounded_guarantees` | 28 | 20 and 23 → 10, 26, 29 and 32 → 0 |
 | `legacy_constants` | 4 | None |
+| `ap_revocation` | 11 | 12 → 0 |
+| `int_consts` | 55 | 54 → 0, 55 → 20, 58 → 40 |
+| `gas_balance` | 5 | None |
 
-Each route on each release covers 96 of 96 invocations across ten functions
-and 107 statements. The `source_invocations` summary counts 87 local sites
-and nine calls. The standalone operation report continues to leave calls
+Each route on each release covers 171 of 171 invocations across 17 functions
+and 189 statements. The `source_invocations` summary counts 158 local sites
+and 13 calls. The standalone operation report continues to leave calls
 open. Preflight discharges one of these gaps only for the matching site
 with the paired source proof and matching artifact digests.
 
@@ -229,6 +237,57 @@ routes. A separately valid child image cannot stand in for the call.
 These policies handle the listed, nonrecursive source programs. Further
 programs must establish their own input, call and resource obligations.
 
+## Retained fields and integer constants
+
+The [independent field programs](../../spec/HairyCairoSpec/Source/PlainField.lean)
+fix the exact spelling on each release. The source interpreter checks
+literal widths, reduces signed integers to canonical field residues
+and specifies division by its mathematical equation. The
+[open trace proof](../../checker/HairyCairoChecker/Source/CompiledScalar.lean)
+uses an explicit inverse of five and proves that multiplying the quotient
+by five recovers the numerator, including zero.
+
+* `ap_revocation` computes `x*y + x` for all field pairs. Its nested call
+  has an unknown static AP change. The verifier requires the actual
+  nullary `revoke_ap_tracking` declaration, its zero-length fallthrough
+  and the unknown claim. Execution proves a four-cell movement, including
+  the two saved links. A tracked call must carry the exact measured change.
+* `int_consts` checks the two five-width sums, the expression for every
+  field input and the client's ordered three-cell tuple. Three entries
+  have no arguments. Replacing one entry with another must fail even when
+  their input cells are identical.
+
+[`Leaf.Trace.execution`](../../checker/HairyCairoChecker/Source/Leaf.lean)
+checks every live prefix before the final RET, the original frame and
+all parameter and output groups. Its straight-line interval excludes
+intermediate returns and range-check cells. The two
+[`all_inputs` theorems](../../checker/HairyCairoChecker/Source/ScalarPrograms.lean)
+also recover a source invocation from every admissible target input
+at every declared entry. The [independent driver](../../tools/check_scalar_programs.lean)
+adds 10 and 13 concrete executions and requires 147 and 322 refusals,
+respectively, per release and producer.
+
+## Gas balance
+
+[`gas_balance`](../../spec/HairyCairoSpec/Source/GasBalance.lean) observes
+the counter after entry prepayment. For every 64-bit `g` the returned
+gas token is `g`, and the two ordinary 128-bit values are `g` and
+`g + 300`. Only the ordinary values appear in the pinned observation.
+The reserve comes from the cost of materializing one token and a
+two-cell tuple, under the selected fixed tariff.
+
+[`Bound.composed`](../../checker/HairyCairoChecker/Source/GasBalance.lean)
+places both reads in the same memory and frame as the four-step execution
+through RET. It binds the difference between the observations to the
+actual solved wallet at statement 1. The verifier checks the original
+cost graph and wallet, seven zero builtin usages and both variable chains.
+Only this file admits the `gas_metadata` premise at that statement.
+The [driver](../../tools/check_gas_balance.lean) includes zero, the maximum
+counter and cases around the 64-bit boundary of the wider result. Nine
+concrete executions and 200 refusals are required per producer and release.
+Changing compensating prices while keeping their sum fixed is also refused.
+Runtime-priced reads need a separate proof.
+
 ## Scope of a source proof
 
 For each complete backend acceptance the kernel independently reconstructs
@@ -239,15 +298,16 @@ derives the match with the reconstructed list through a genuine checked
 execution. Source input inhabitation is essential to this step.
 `Checked.static_site` covers every registered static requirement and
 `Checked.range_sites` gives both directions for range uses.
-`Checked.static_limit` restricts static premises to the split at statement
-10. `Checked.local_requirements` excludes runtime-supplied return sites
-and exported word checks in all five programs.
+`Checked.static_limit` restricts static premises to the split at
+statement 10 and the unspent reading at statement 1 in their respective
+files. `Checked.local_requirements` excludes runtime-supplied return sites
+and exported word checks in all eight programs.
 
 The split in `bounded_guarantees` requires deferred validation at statement
 10 and range checks at statements 11 through 14 on both routes. The
 producer, four consumer declarations, exact variable flow and the
-correctness of both calls are separate obligations. The other four
-metered source policies require the empty list. The open addition gate
+correctness of both calls are separate obligations. Apart from this split
+and the one `gas_balance` read, the metered policies require the empty list. The open addition gate
 requires its sole range check at the selected function entry.
 
 When adding a primitive, review its mathematical definition, registry
@@ -666,7 +726,7 @@ The separately pinned Lean VM also exercises its range-check builtin.
 | [Independent range validation](cairo-vm-lean.md#range-check-builtin) | The external Lean VM executes 1,740 CPU instructions in 120 runs, accepts 80 and rejects 40 wrong branches at the builtin. Another 16 malformed requests or VM errors must fail separately. | One untrusted hint bit and one standard range-check cell. No general equivalence between the two VM models. |
 | [Control flow](control-flow.md) | Two compiler outputs, 32 typed paths, 496 Sierra steps per compiler, 264 upstream instruction PCs and 798 negative checks. External replay verifies 656 register rows and adds 736 negative checks. | One unmetered acyclic program with one suspended Sierra caller. The test caller is outside its Sierra certificate. |
 | [Common semantic contract](automatic-typing.md#common-semantic-contract-on-both-routes) | 400 backend checks across both producers and releases. Each group of 100 proves semantic typing for the same 29 programs. The native theorem also covers placed LIR. | 71 still require proofs on each route. Machine existence, source preservation and allocation remain separate obligations. |
-| [Execution at every proved entry](automatic-typing.md#execution-through-ret-at-every-proved-entry) | Per release, all 124 reference and 126 native entries in the 29 proved programs have a checked machine run through RET. Placed LIR returns the same result for the native witness. | Ten entries on each route have all-input source proofs. The additional 235 reference and 240 native calls establish existence for sampled inputs. |
+| [Execution at every proved entry](automatic-typing.md#execution-through-ret-at-every-proved-entry) | Per release, all 124 reference and 126 native entries in the 29 proved programs have a checked machine run through RET. Placed LIR returns the same result for the native witness. | Seventeen entries on each route have all-input source proofs. The additional 224 reference and 229 native calls establish existence for sampled inputs. |
 | [Reference typed coverage](automatic-typing.md) | Per pinned profile, 100 of 100 metered backend proofs, 13 of 100 typed programs and 35 of 650 functions within accepted programs. | The other 87 are conditional. The gate protects `ap_revocation`, `boolean_ops`, `bounded_guarantees`, `bounded_nonzero`, `conversions`, `felt_arith`, `gas_balance`, `i128_ops`, `int_consts`, `legacy_constants`, `sint_ops`, `sn_addresses` and `u512_divmod` by name. See `build/conform/metered-coverage.json`. |
 | [Reference Sierra return families](automatic-typing.md#exact-return-families-for-panic-paths) | Sixteen of the 87 conditional programs per release have safety and exact return proofs for all 89 functions and 2,137 statements. The controls cover 42 terminal error arms in their open entries. | Each profile has 186 concrete executions. The terminal payload helper has a separate all-input existence and word proof. Arbitrary caller heaps and general panic-message preservation remain open. |
 | [Byte caller](automatic-typing.md#byte-arithmetic-with-a-bitwise-segment) | The installed checker verifies three total entries and one caller with an exact heap-dependent relation on each profile. Lean constructs the fifteen-cell segment inside total memory. | The XOR result requires three correct records and a compatible machine run. The program remains conditional. |

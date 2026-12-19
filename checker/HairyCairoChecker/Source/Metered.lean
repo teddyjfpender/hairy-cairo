@@ -2,6 +2,8 @@ import HairyCairoChecker.Source.Constants
 import HairyCairoChecker.Source.FieldTranslation
 import HairyCairoChecker.Source.FiniteLayouts
 import HairyCairoChecker.Source.Guarantees
+import HairyCairoChecker.Source.ScalarPrograms
+import HairyCairoChecker.Source.GasBalance
 
 /-! # Closed selection of exact-source metered proofs
 
@@ -27,6 +29,12 @@ inductive Kind where
   | guarantees
   /-- Closed tuple of signed and unsigned literals. -/
   | constants
+  /-- All pairs of field elements across AP revocation. -/
+  | ap
+  /-- Two literal sums, one open expression and a closed tuple caller. -/
+  | integers
+  /-- The gas token and both forms of observation. -/
+  | gas
   deriving DecidableEq
 
 /-- Verifier-owned label for diagnostics and receipts. -/
@@ -36,6 +44,9 @@ def Kind.name : Kind → String
   | .bounded => "bounded_nonzero"
   | .guarantees => "bounded_guarantees"
   | .constants => "legacy_constants"
+  | .ap => "ap_revocation"
+  | .integers => "int_consts"
+  | .gas => "gas_balance"
 
 /-- Exact release-specific source, independent of all compiler artifacts. -/
 def Kind.text (v : Upstream) : Kind → ByteArray
@@ -44,13 +55,17 @@ def Kind.text (v : Upstream) : Kind → ByteArray
   | .bounded => (FiniteSource.bounded (v == .cairo222)).text
   | .guarantees => GuaranteeSource.text (v == .cairo222)
   | .constants => Constants.text v
+  | .ap => ScalarPrograms.Keep.text v
+  | .integers => ScalarPrograms.Integers.text v
+  | .gas => HairyCairoSpec.Source.GasBalance.text
 
-/-- The split law and the two nested caller runs cover these physical
-sites. Each other registered program requires no extra implementation scope. -/
+/-- The split proof covers the witness and range cells. The gas proof
+requires the solved reserve on the unspent reading alone. -/
 def Kind.required : Kind → ScopeUses
   | .guarantees => [(10,.deferred), (11,.range_check), (12,.range_check),
                      (13,.range_check), (14,.range_check)]
-  | .field | .boolean | .bounded | .constants => []
+  | .gas => [(1,.gas_metadata)]
+  | .field | .boolean | .bounded | .constants | .ap | .integers => []
 
 /-- The aggregate is a consequence of the exact site policy. -/
 def Kind.scopes (k : Kind) : List (String × Nat) := ScopeUses.summary k.required
@@ -62,6 +77,7 @@ theorem Kind.scopes_exact (k : Kind) (r : Report) (h : r.uses = k.required) :
       (if k = .guarantees then
         r.uses = (10,.deferred) :: (List.range 4).map (fun n => (11+n, .range_check)) ∧
         r.scopes = [("deferred", 1), ("range_check", 4)]
+      else if k = .gas then r.uses = [(1,.gas_metadata)] ∧ r.scopes = [("gas_metadata",1)]
       else r.uses = []) := by
   rw [Report.scopes, h]
   cases k <;> exact ⟨rfl,by decide +kernel⟩
@@ -73,6 +89,9 @@ def select (v : Upstream) (bytes : ByteArray) : Except String {k : Kind // bytes
   else if h : bytes = Kind.bounded.text v then .ok ⟨.bounded, h⟩
   else if h : bytes = Kind.guarantees.text v then .ok ⟨.guarantees, h⟩
   else if h : bytes = Kind.constants.text v then .ok ⟨.constants, h⟩
+  else if h : bytes = Kind.ap.text v then .ok ⟨.ap, h⟩
+  else if h : bytes = Kind.integers.text v then .ok ⟨.integers, h⟩
+  else if h : bytes = Kind.gas.text v then .ok ⟨.gas, h⟩
   else .error "OBL-SRC-SCOPE: no exact metered source specification for this release"
 
 /-- Preserve the actual proof and its additional program-specific obligations. -/
@@ -83,6 +102,9 @@ def Binding (v : Upstream) (bytes : ByteArray) (p : V1.Sierra) (c : V1.Casm) (t 
   | .bounded => FiniteTranslation.Bound FiniteTranslation.bounded v bytes p c t md
   | .guarantees => GuaranteeProof.Bound v bytes p c t md
   | .constants => Constants.Bound v bytes p c t md
+  | .ap => ScalarPrograms.Bound v bytes p c t md (ScalarPrograms.Keep.policy v p c t md)
+  | .integers => ScalarPrograms.Bound v bytes p c t md (ScalarPrograms.Integers.policy v p c t md)
+  | .gas => GasBalance.Bound v bytes p c t md
 
 variable {v : Upstream} {bytes : ByteArray} {p : V1.Sierra} {c : V1.Casm} {t : Cert} {md : Meta}
 
@@ -93,6 +115,9 @@ def report : (k : Kind) → Binding v bytes p c t md k → Report
   | .bounded, b => b.report
   | .guarantees, b => b.report
   | .constants, b => b.report
+  | .ap, b => b.report
+  | .integers, b => b.report
+  | .gas, b => b.report
 
 /-- The input sort is fixed by the verifier, including all open arguments. -/
 def Kind.Input : Kind → Type
@@ -101,6 +126,9 @@ def Kind.Input : Kind → Type
   | .bounded => Option (Fin 42)
   | .guarantees => GuaranteeSource.Call
   | .constants => Unit
+  | .ap => ScalarPrograms.Keep.Input
+  | .integers => ScalarPrograms.Integers.Input
+  | .gas => HairyCairoSpec.Source.GasBalance.Input
 
 /-- The source interpretation depends only on the release and the selected
 file. No target code, metadata or certificate can supply an interpretation. -/
@@ -111,6 +139,9 @@ def Kind.specification (version : Upstream) :
   | .bounded => FiniteTranslation.model (FiniteSource.bounded (version == .cairo222))
   | .guarantees => GuaranteeProof.model version
   | .constants => Constants.model version
+  | .ap => ScalarPrograms.Keep.model version
+  | .integers => ScalarPrograms.Integers.model version
+  | .gas => GasBalance.model
 
 /-- The source verifier fixes the argument cells before seeing either translation. -/
 def Kind.arguments (version : Upstream) : (k : Kind) → k.Input → List Sierra.Value
@@ -119,6 +150,9 @@ def Kind.arguments (version : Upstream) : (k : Kind) → k.Input → List Sierra
   | .bounded => FiniteTranslation.args (FiniteSource.bounded (version == .cairo222))
   | .guarantees => GuaranteeProof.args
   | .constants => Constants.args
+  | .ap => ScalarPrograms.Keep.args
+  | .integers => ScalarPrograms.Integers.args
+  | .gas => GasBalance.args
 
 /-- Complete result in declaration order, including the implicit cells. -/
 def Kind.expected (version : Upstream) : (k : Kind) → k.Input → List Sierra.Value
@@ -127,6 +161,9 @@ def Kind.expected (version : Upstream) : (k : Kind) → k.Input → List Sierra.
   | .bounded => FiniteTranslation.result (FiniteSource.bounded (version == .cairo222))
   | .guarantees => GuaranteeProof.result
   | .constants => Constants.result
+  | .ap => ScalarPrograms.Keep.answer
+  | .integers => ScalarPrograms.Integers.answer
+  | .gas => GasBalance.answer
 
 /-- A layout is specific to the parsed program, its metadata and its checked report. -/
 def Layout (program : V1.Sierra) (code : V1.Casm) (receipt : Cert) (metadata : Meta)
@@ -136,6 +173,9 @@ def Layout (program : V1.Sierra) (code : V1.Casm) (receipt : Cert) (metadata : M
   | .bounded => FiniteTranslation.Layout FiniteTranslation.bounded program code receipt
   | .guarantees => GuaranteeProof.Layout program code receipt
   | .constants => Constants.Layout program code receipt
+  | .ap => ScalarPrograms.Keep.Layout program code receipt metadata r
+  | .integers => ScalarPrograms.Integers.Layout program code receipt metadata r
+  | .gas => CompiledGas.Layout program code receipt metadata r
 
 /-- Each row designates the exact source interpretation, ABI and execution images. -/
 def policy (version : Upstream) (program : V1.Sierra) (code : V1.Casm) (receipt : Cert)
@@ -146,6 +186,9 @@ def policy (version : Upstream) (program : V1.Sierra) (code : V1.Casm) (receipt 
   | .bounded => FiniteTranslation.policy FiniteTranslation.bounded version program code receipt
   | .guarantees => GuaranteeProof.policy version program code receipt
   | .constants => Constants.policy version program code receipt
+  | .ap => ScalarPrograms.Keep.policy version program code receipt metadata r
+  | .integers => ScalarPrograms.Integers.policy version program code receipt metadata r
+  | .gas => GasBalance.policy program code receipt metadata r
 
 /-- Every artifact-dependent policy must use precisely the verifier's source semantics. -/
 theorem policy_source (r : Report) (k : Kind) :
@@ -165,6 +208,9 @@ def layout : (k : Kind) → (b : Binding v bytes p c t md k) → Layout p c t md
   | .bounded, b => b.layout
   | .guarantees, b => b.layout
   | .constants, b => b.layout
+  | .ap, b => b.layout
+  | .integers, b => b.layout
+  | .gas, b => b.layout
 
 /-- A successful result retains all obligations needed to interpret its scope. -/
 structure Checked (version : Upstream) (raw : ByteArray) (program : V1.Sierra) (code : V1.Casm)
@@ -229,16 +275,17 @@ theorem Checked.static_site (b : Checked v bytes p c t md)
   exact check_static_site ok full selected classified
 
 /-- All static assumptions admitted by these exact sources are limited to
-one deferred split. New policies must prove a new bound explicitly. -/
+one deferred split or the priced read. New policies must prove their bound. -/
 theorem Checked.static_limit (b : Checked v bytes p c t md)
     {i : Nat} {op : Impl} {args : List Nat} {bs : List SBranch} {scope : ProofScope}
     (selected : instAt p c t md i = some (op, args, bs))
     (classified : ProofScope.classify op = some scope) :
-    b.kind = .guarantees ∧ i = 10 ∧ scope = .deferred := by
+    (b.kind = .guarantees ∧ i = 10 ∧ scope = .deferred) ∨
+    (b.kind = .gas ∧ i = 1 ∧ scope = .gas_metadata) := by
   have site := b.static_site selected classified
   have notRange : scope ≠ .range_check := fun eq => (ProofScope.static_only op).1 (eq ▸ classified)
   cases h : b.kind <;> simp [h, Kind.required, notRange] at site ⊢
-  exact site
+  all_goals exact site
 
 /-- Neither an exported four-word verification nor a runtime-supplied RET
 can occur at a selected implementation in these accepted source proofs.
@@ -254,14 +301,15 @@ theorem Checked.local_requirements (b : Checked v bytes p c t md)
     · simp [instAt, Array.getElem?_eq_none (Nat.le_of_not_lt good)] at selected
   have limited (s : ProofScope)
       (occurs : s ∈ obligationsAt p c t md (report b.kind b.binding).envs i) :
-      s = .deferred ∨ s = .range_check := by
+      s = .deferred ∨ s = .range_check ∨ s = .gas_metadata := by
     have site : (i,s) ∈ b.kind.required := by
       rw [← b.obligations.1, obligationsFor, ScopeUses.mem_collect]
       exact ⟨hi, occurs⟩
     cases h : b.kind <;> simp [h,Kind.required] at site
-    rcases site with h | h | h | h | h
-    · exact .inl h.2
-    all_goals exact .inr h.2
+    · rcases site with h | h | h | h | h
+      · exact .inl h.2
+      all_goals exact .inr (.inl h.2)
+    · exact .inr (.inr site.2)
   constructor
   · intro word
     cases h : pairedAt p md i with
@@ -269,12 +317,12 @@ theorem Checked.local_requirements (b : Checked v bytes p c t md)
     | false =>
       have bad := limited .external_boxed_guarantee (by
         simp [obligationsAt,selected,word,h])
-      contradiction
+      simp at bad
   · cases h : op.helper.any (·.kind == .runtime) with
     | false => rfl
     | true =>
       have bad := limited .runtime_return (by simp [obligationsAt,selected,h])
-      contradiction
+      simp at bad
 
 private theorem distinctCalls (x y : GuaranteeSource.Call)
     (h : (GuaranteeProof.args x).flatten = (GuaranteeProof.args y).flatten) : x = y := by
@@ -287,9 +335,12 @@ private theorem distinctCalls (x y : GuaranteeSource.Call)
     exact Fin.ext eq
   · exact separate _ h.symm
 
-/-- The source entry and operands can be recovered from the argument cells.
-This includes every open input and each program's closed caller. -/
+/-- The entry and operand cells uniquely determine a source invocation.
+Nullary functions may share their argument cells with other entries. -/
 theorem distinct (b : Checked v bytes p c t md) (x y : b.kind.Input)
+    (entry : let d := policy v p c t md (report b.kind b.binding) b.kind
+             let l := layout b.kind b.binding
+             (d.function l x).entry = (d.function l y).entry)
     (eq : (b.kind.arguments v x).flatten = (b.kind.arguments v y).flatten) : x = y := by
   cases b with
   | mk k _ _ h _ =>
@@ -313,6 +364,13 @@ theorem distinct (b : Checked v bytes p c t md) (x y : b.kind.Input)
       · exact congrArg some (h.distinct _ _ eq)
     | guarantees => exact distinctCalls x y eq
     | constants => cases x; cases y; rfl
+    | ap =>
+      cases x <;> cases y <;> simp [Kind.arguments, ScalarPrograms.Keep.args] at eq ⊢
+      obtain ⟨rfl,rfl⟩ := eq
+      rfl
+      rfl
+    | integers => exact ScalarPrograms.Integers.distinct (v := v) h.layout x y entry eq
+    | gas => exact GasBalance.distinct x y eq
 
 /-- No ill-typed alternative. All Sierra contexts and every admitted returning
 machine image agree with the source. Every source result is realizable. -/
@@ -343,6 +401,9 @@ theorem Kind.specification_iff (k : Kind) (i : k.Input) (vs : List Sierra.Value)
   cases k with
   | field => exact FieldTranslation.possible_iff (bytes := bytes) i vs
   | boolean | bounded | guarantees | constants => exact Iff.rfl
+  | ap => exact ScalarPrograms.Keep.possible_iff (v := v) (bytes := bytes) i vs
+  | integers => exact ScalarPrograms.Integers.possible_iff (v := v) (bytes := bytes) i vs
+  | gas => exact GasBalance.possible_iff (bytes := bytes) i vs
 
 /-- Every returning image has the complete independent answer. -/
 theorem exact_return (b : Checked v bytes p c t md) (i : b.kind.Input) (vs : List Sierra.Value) :
@@ -395,14 +456,43 @@ theorem release (b : Checked v bytes p c t md) : t.upstream = v ∧ Release v p 
   | mk k _ _ binding _ =>
     cases k <;> exact binding.profile
 
+/-- Keep the solver witness when the selected source actually reads gas. -/
+def pricing : (k : Kind) → Binding v bytes p c t md k → Option (Math.Redeposit.Pricing p md)
+  | .gas, b => some b.pricing
+  | _, _ => none
+
+/-- The source selection fixes the pricing policy. Empty-ledger policies
+still reject any gas statement. The read policy retains the entire solution. -/
+def charge (k : Kind) (v : Upstream) (p : V1.Sierra) (t : Cert) (s m a : Lean.Json) (digest : String) :
+    Except String (Σ md : Meta, Option (Math.Redeposit.Pricing p md)) := do
+  match k with
+  | .gas =>
+    let ⟨md,paid⟩ ← GasBalance.price v p t s m a digest
+    return ⟨md,some paid⟩
+  | _ => return ⟨← ProgramProof.metered v p t s m a digest,none⟩
+
 private def build (version : Upstream) (raw : ByteArray) (program : V1.Sierra) (code : V1.Casm)
     (receipt : Cert) (metadata : Meta) (pin : Release version program code) :
-    (k : Kind) → Except String (Binding version raw program code receipt metadata k)
-  | .field => FieldTranslation.validate version raw program code receipt metadata pin
-  | .boolean => FiniteTranslation.validate FiniteTranslation.boolean version raw program code receipt metadata pin
-  | .bounded => FiniteTranslation.validate FiniteTranslation.bounded version raw program code receipt metadata pin
-  | .guarantees => GuaranteeProof.validate version raw program code receipt metadata pin
-  | .constants => Constants.validate version raw program code receipt metadata pin
+    (k : Kind) → (paid : Option (Math.Redeposit.Pricing program metadata)) →
+      Except String {b : Binding version raw program code receipt metadata k // pricing k b = paid}
+  | .gas, some paid => do
+    let ⟨b,same⟩ ← GasBalance.bind version raw program code receipt metadata pin paid
+    return ⟨b,congrArg some same⟩
+  | .field, none => do
+    return ⟨← FieldTranslation.validate version raw program code receipt metadata pin,rfl⟩
+  | .boolean, none => do
+    return ⟨← FiniteTranslation.validate FiniteTranslation.boolean version raw program code receipt metadata pin,rfl⟩
+  | .bounded, none => do
+    return ⟨← FiniteTranslation.validate FiniteTranslation.bounded version raw program code receipt metadata pin,rfl⟩
+  | .guarantees, none => do
+    return ⟨← GuaranteeProof.validate version raw program code receipt metadata pin,rfl⟩
+  | .constants, none => do
+    return ⟨← Constants.validate version raw program code receipt metadata pin,rfl⟩
+  | .ap, none => do
+    return ⟨← ScalarPrograms.Keep.validate version raw program code receipt metadata pin,rfl⟩
+  | .integers, none => do
+    return ⟨← ScalarPrograms.Integers.validate version raw program code receipt metadata pin,rfl⟩
+  | _, _ => .error "gas solver policy mismatch"
 
 /-- Bind the proof to the solver output on the original Sierra, metadata and cost files. -/
 structure Receipt (version : Upstream) (raw : ByteArray) (program : V1.Sierra) (code : V1.Casm)
@@ -411,10 +501,11 @@ structure Receipt (version : Upstream) (raw : ByteArray) (program : V1.Sierra) (
   parsed : V1.Sierra.parse sierra = .ok program
   /-- Metadata reconstructed from verifier-supplied inputs. -/
   metadata : Meta
-  /-- Gas statements, alignment rows, profile and program identity are checked. -/
-  solved : metered version program cert sierra metaJson costs digest = .ok metadata
   /-- The same metadata was used in the proof for this artifact. -/
   checked : Checked version raw program code cert metadata
+  /-- The original solve returned exactly the retained pricing proof. -/
+  solved : charge checked.kind version program cert sierra metaJson costs digest =
+    .ok ⟨metadata,pricing checked.kind checked.binding⟩
 
 /-- Check the exact source and its metered translation. Each supported file
 has its own execution proof and exact list of permitted proof scopes. -/
@@ -424,13 +515,18 @@ def check (version : Upstream) (raw : ByteArray) (program : V1.Sierra) (code : V
     (pin : Release version program code) :
     Except String (Receipt version raw program code receipt sierra metaJson costs digest) := do
   let ⟨⟨k, source⟩, selected⟩ ← Automatic.attach (select version raw)
-  let ⟨metadata, solved⟩ ← (Automatic.attach (metered version program receipt sierra metaJson costs digest)).mapError
+  let ⟨⟨metadata, paid⟩, solved⟩ ←
+      (Automatic.attach (charge k version program receipt sierra metaJson costs digest)).mapError
     fun msg => s!"OBL-SRC-META: {msg}"
-  let binding ← (build version raw program code receipt metadata pin k).mapError
+  let ⟨binding,same⟩ ← (build version raw program code receipt metadata pin k paid).mapError
     fun msg => s!"OBL-SRC-TRANSLATION: {msg}"
   let r := report k binding
   let ⟨scope⟩ ← verify (receipt.complete ∧ r.kernel ∧ r.uncertified = [] ∧ r.uses = k.required)
     "OBL-SRC-SCOPE: incomplete kernel proof or unexpected proof scopes"
-  return ⟨parsed, metadata, solved, k, source, selected, binding, scope⟩
+  let b : Checked version raw program code receipt metadata := ⟨k,source,selected,binding,scope⟩
+  return ⟨parsed,metadata,b,by
+    change charge k _ _ _ _ _ _ _ = .ok ⟨metadata,pricing k binding⟩
+    rw [same]
+    exact solved⟩
 
 end HairyCairoChecker.Source.Metered
