@@ -59,6 +59,9 @@ SCALAR_CHECK = CHECK.with_name("ScalarConstant.lean")
 ENUM = MATH.with_name("Enumeration.lean")
 ENUM_BRIDGE = BRIDGE.with_name("MathEnumeration.lean")
 ENUM_CHECK = CHECK.with_name("Enumeration.lean")
+WORD = MATH.with_name("WordWitness.lean")
+WORD_BRIDGE = BRIDGE.with_name("MathWordWitness.lean")
+WORD_CHECK = CHECK.with_name("WordWitness.lean")
 LOCAL = Path("spec/HairyCairoSpec/Refine/LocalWitness.lean")
 PROOFS = LOCAL.parent / "Libfuncs"
 
@@ -100,6 +103,22 @@ MUTATIONS = [
     (JUMP_CHECK, "required", "take 2 = wordsOf (fragment e.displacement)", "take 2 = wordsOf (fragment 2)"),
     (JUMP_CHECK, "check_iff", "rules = version ∧ Located d ctx e", "rules ≠ version ∧ Located d ctx e"),
     (JUMP_CHECK, "check_iff", "a = answer ∧ s.pc = e.pc", "True ∧ s.pc = e.pc"),
+    (WORD, "raw_iff", "p - upper b c d % p + x.val) % p, Nat.mod_lt",
+     "p + upper b c d % p + x.val) % p, Nat.mod_lt"),
+    (WORD, "split_spec", "digit large x 1, digit large x 2", "digit large x 2, digit large x 1"),
+    (WORD, "canonical_iff", "w.c.val < 2^32 ∧", "w.c.val ≤ 2^32 ∧"),
+    (WORD, "packed_iff", "(upper w.b w.c w.d + w.a.val) % p", "(upper w.b w.c w.d + w.a.val) % (p+1)"),
+    (WORD_BRIDGE, "decode_iff", "some (v, ⟨a,b,c,d⟩)", "some (v, ⟨a,c,b,d⟩)"),
+    (WORD_BRIDGE, "allows_iff", "v.val < 2^128 ∧ Raw v z)", "v.val ≤ 2^128 ∧ Raw v z)"),
+    (WORD_BRIDGE, "settlement", "Verified w.c ∧ Verified w.d", "Verified w.b ∧ Verified w.d"),
+    (WORD_BRIDGE, "physical", "m (start.ap + 7) = some z.c", "m (start.ap + 6) = some z.c"),
+    (WORD_BRIDGE, "trace", "4 pc 7 at 70,68,73", "4 pc 7 at 70,68,72"),
+    (WORD_BRIDGE, "each_required", "⟨0,0,debt,1⟩", "⟨0,0,debt,0⟩"),
+    (WORD_CHECK, "resolve_iff", "if Declared p d s ∧ p.implFor", "if True ∧ p.implFor"),
+    (WORD_CHECK, "check_iff", "rules == version &&", "rules != version &&"),
+    (WORD_CHECK, "evaluator", "some (0,(answer (canonical x)).outputs)", "some (1,(answer (canonical x)).outputs)"),
+    (WORD_CHECK, "strict_site", "if pairedAt p md i then", "if !pairedAt p md i then"),
+    (WORD_CHECK, "paired", "rule.outputs = [List.replicate 4", "rule.outputs = [List.replicate 3"),
     (ENUM, "run_iff", "∧ (n,raw) = input op l tag body", "∧ True"),
     (ENUM, "result_id", "⟨1,(l.second,[]),1⟩", "⟨1,(l.first,[]),1⟩"),
     (ENUM, "exact_result", "List.replicate pad 0 ++ body", "List.replicate (pad + 1) 0 ++ body"),
@@ -445,7 +464,7 @@ def main():
     files = {path: (ROOT / path).read_text() for path in dict.fromkeys(m[0] for m in MUTATIONS)}
     # Lean parses the imports. The empty module has only the default prelude.
     prelude = dependencies("")
-    for path in (MATH, SIGNED, FIELD, BOOLEAN, BOUNDED, ARITH, MOVEMENT, STORE, STRUCT, STRUCTURAL, SCALAR, PAIR, ENUM, ALIGN, JUMP):
+    for path in (MATH, SIGNED, FIELD, BOOLEAN, BOUNDED, ARITH, MOVEMENT, STORE, STRUCT, STRUCTURAL, SCALAR, PAIR, ENUM, ALIGN, JUMP, WORD):
         if not prelude or dependencies(files[path]) != prelude:
             raise ValueError(f"{path} gained a dependency, review its independence")
     cast_imports = "import HairyCairoSpec.Math.ScalarConstant\nimport HairyCairoSpec.Math.PairConstant\n"
@@ -456,7 +475,7 @@ def main():
                            (STORE, STORE_BRIDGE), (STRUCT, STRUCT_BRIDGE), (STRUCTURAL, STRUCTURAL_BRIDGE),
                            (SCALAR, SCALAR_BRIDGE), (PAIR, PAIR_BRIDGE), (CAST, CAST_BRIDGE),
                            (ENUM, ENUM_BRIDGE), (ALIGN, ALIGN_BRIDGE),
-                           (JUMP, JUMP_BRIDGE)):
+                           (JUMP, JUMP_BRIDGE), (WORD, WORD_BRIDGE)):
         files[source] = include_bridge(files[source], files[bridge], "Math." + source.stem)
     if dependencies("import HairyCairoSpec.Sierra.Libfuncs.Uint\n" + files[MATH]) == prelude:
         raise ValueError("dependency check missed an injected primitive relation")

@@ -16,7 +16,8 @@
     "hc-math/enum/v1": 3,
     "hc-math/cast/v1": 2,
     "hc-math/align/v1": 1,
-    "hc-math/jump/v1": 1
+    "hc-math/jump/v1": 1,
+    "hc-math/word-witness/v1": 1
   },
   "unit": "distinct generic Sierra IDs with a proved standalone specialization",
   "scope": "standalone operation proofs on admitted declarations only, no whole-program verdict",
@@ -103,6 +104,7 @@
     "enum_match": "Both branches of unboxed two-way enum matches with a unit alternative",
     "enum_match_v2": "Both branches of unboxed two-way v2 matches with a unit alternative"
   },
+  "raw_word_specialization": "Modular four-cell family only. Canonical limbs require all four verifier obligations.",
   "cast_specializations": {
     "upcast": "Whole-interval inclusion among nominal machine integers, BoundedInt, bytes31 and felt252",
     "unwrap_non_zero": "A nonempty NonZero of the same scalar types or nominal core::integer::u256"
@@ -126,9 +128,9 @@
     "pinned": 288,
     "local_families": 285,
     "whole_program_calls": 3,
-    "exact_sierra_and_conditional_casm": 127,
-    "also_constructive_local_execution": 127,
-    "without_this_mathematical_bridge": 161
+    "exact_sierra_and_conditional_casm": 128,
+    "also_constructive_local_execution": 128,
+    "without_this_mathematical_bridge": 160
   },
   "disjoint_groups": {
     "bridge_and_local_witness": [
@@ -216,6 +218,7 @@
       "u128_safe_divmod",
       "u128_sqrt",
       "u128_to_felt252",
+      "u128_to_u32_guarantees",
       "u128s_from_felt252",
       "u16_const",
       "u16_eq",
@@ -402,7 +405,6 @@
       "u128_byte_reverse",
       "u128_guarantee_mul",
       "u128_mul_guarantee_verify",
-      "u128_to_u32_guarantees",
       "u16_bitwise",
       "u256_guarantee_inv_mod_n",
       "u256_is_zero",

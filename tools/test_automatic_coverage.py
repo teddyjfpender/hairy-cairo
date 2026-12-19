@@ -40,6 +40,47 @@ class TestAutomaticCoverage(TestCase):
             with self.subTest(status=status), self.assertRaisesRegex(ValueError, "backend proof"):
                 self.check(loop_sum=dict(status=status))
 
+    def test_word_settlement_requires_each_consumed_value_in_order(self):
+        path = coverage.LEGACY / "bounded_guarantees" / "program.sierra.json"
+        program = json.loads(path.read_bytes())
+        rows = [None] * len(program["statements"])
+        for i in range(10, 15):
+            ident = program["statements"][i]["Invocation"]["libfunc_id"]["id"]
+            rows[i] = [ident, "u128_to_u32_guarantees", "hc-math/word-witness/v1"] if i == 10 else [
+                ident, "bounded_int_guarantee_verify", "hc-math/bounded/v1"]
+        report = dict(rows=rows, backend=dict(proof_scopes=dict(deferred=1, range_check=4)))
+        coverage.check_word_settlement(program, report)
+        for i in range(10, 15):
+            for part in ("omitted", "substituted", "branch", "wiring", "output"):
+                with self.subTest(i=i, part=part), self.assertRaisesRegex(ValueError, "word settlement"):
+                    p, q = deepcopy(program), deepcopy(report)
+                    step = p["statements"][i]["Invocation"]
+                    if part == "omitted":
+                        q["rows"][i] = None
+                    if part == "substituted":
+                        q["rows"][i][2] = "hc-math/bounded/v0"
+                    if part == "branch":
+                        step["branches"][0]["target"] = {"Statement": i + 1}
+                    if part == "wiring":
+                        step["args"][-1]["id"] += 1
+                    if part == "output":
+                        step["branches"][0]["results"][0]["id"] += 1
+                    coverage.check_word_settlement(p, q)
+        for i in range(11, 15):
+            wrong = deepcopy(program)
+            wrong["statements"][i]["Invocation"]["args"][0]["id"] += 1
+            with self.assertRaisesRegex(ValueError, "word settlement flow"):
+                coverage.check_word_settlement(wrong, report)
+        wrong = deepcopy(program)
+        for d in wrong["libfunc_declarations"]:
+            if d["long_id"]["generic_id"] == "bounded_int_guarantee_verify":
+                d["long_id"]["generic_args"][1]["Value"][1][0] -= 1
+        with self.assertRaisesRegex(ValueError, "word settlement declaration"):
+            coverage.check_word_settlement(wrong, report)
+        for scopes in [{}, dict(deferred=1, range_check=3), dict(range_check=4)]:
+            with self.assertRaisesRegex(ValueError, "word settlement scope"):
+                coverage.check_word_settlement(program, dict(report, backend=dict(proof_scopes=scopes)))
+
     def test_complete_constant_pair(self):
         rows = [[9, "felt252_const", "hc-math/literal/v1"], [8, "bytes31_const", "hc-math/literal/v1"],
                 [7, "struct_construct", "hc-math/struct/v1"], [6, "store_temp", "hc-math/store/v1"], None]

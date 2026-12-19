@@ -40,4 +40,5 @@ import HairyCairoChecker.Math.PairConstant
 import HairyCairoChecker.Math.Enumeration
 import HairyCairoChecker.Math.Jump
 import HairyCairoChecker.Math.Cast
+import HairyCairoChecker.Math.WordWitness
 import HairyCairoChecker.Opt.Concrete

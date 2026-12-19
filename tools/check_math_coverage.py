@@ -23,7 +23,8 @@ RULES = {"hc-math/uint/v1": ("u", 44), "hc-math/sint/v1": ("i", 34),
          "hc-math/struct/v1": ("struct_", 3), "hc-math/const-immediate/v2": ("const_as_immediate", 1),
          "hc-math/enum/v1": ("enum_", 3), "hc-math/cast/v1": ("", 2),
          "hc-math/align/v1": ("branch_align", 1),
-         "hc-math/jump/v1": ("jump", 1)}
+         "hc-math/jump/v1": ("jump", 1),
+         "hc-math/word-witness/v1": ("u128_to_u32_guarantees", 1)}
 CASTS = {
     "upcast": "Whole-interval inclusion among nominal machine integers, BoundedInt, bytes31 and felt252",
     "unwrap_non_zero": "A nonempty NonZero of the same scalar types or nominal core::integer::u256",
@@ -107,6 +108,8 @@ def report(catalog, lean):
             raise ValueError("enum specialization inventory changed")
         if rules == "hc-math/struct/v1" and rows != set(STRUCTS):
             raise ValueError("struct specialization inventory changed")
+        if rules == "hc-math/word-witness/v1" and rows != {SETTLED["producer"]}:
+            raise ValueError("raw word producer changed")
         if rules == "hc-math/jump/v1" and rows != {"jump"}:
             raise ValueError("jump inventory changed")
         if rules == "hc-math/align/v1" and rows != {"branch_align"}:
@@ -139,7 +142,7 @@ def report(catalog, lean):
         raise ValueError("whole-program call set changed")
     if not witnesses <= inventory <= families:
         raise ValueError("proof coverage outside the underlying inventory")
-    if lean.get("settled") != SETTLED or SETTLED["producer"] not in families - inventory or (
+    if lean.get("settled") != SETTLED or SETTLED["producer"] not in witnesses or (
             SETTLED["consumer"] not in witnesses):
         raise ValueError("deferred producer and its four verifiers must remain separate")
     return {
@@ -158,6 +161,7 @@ def report(catalog, lean):
         "single_cell_witnesses": cell,
         "structural_specializations": "Typed whole values, linear members allowed only for rename",
         "enum_specializations": ENUMS,
+        "raw_word_specialization": "Modular four-cell family only. Canonical limbs require all four verifier obligations.",
         "cast_specializations": CASTS,
         "jump_specialization": "Exact signed relative edge to a certified statement outside the jump instruction",
         "struct_specializations": STRUCTS,
@@ -187,7 +191,8 @@ def check_snapshot(data, snapshot):
 
 def negative_controls(catalog, lean, snapshot):
     # Retain cardinalities wherever possible so a count-only check cannot pass.
-    for kind in ("cast_alias", "cast_lost", "cast_stale", "cast_duplicate",
+    for kind in ("raw_alias", "raw_version", "raw_lost",
+                 "cast_alias", "cast_lost", "cast_stale", "cast_duplicate",
                  "jump_alias", "jump_version", "jump_lost",
                  "align_alias", "align_lost", "align_version",
                  "unclassified", "renamed", "false_witness", "overstated", "duplicate", "lost_witness",
@@ -209,8 +214,14 @@ def negative_controls(catalog, lean, snapshot):
         altered = deepcopy(lean)
         index = deepcopy(catalog)
         (unsigned, signed, field, literal, boolean, bounded, arithmetic,
-         movement, store, struct, scalar, enum, cast, align, jump) = altered["groups"]
-        if kind == "cast_alias":
+         movement, store, struct, scalar, enum, cast, align, jump, raw) = altered["groups"]
+        if kind == "raw_alias":
+            raw["inventory"] = raw["witnesses"] = ["u128_to_u32_guarantees_extra"]
+        elif kind == "raw_lost":
+            raw["witnesses"] = []
+        elif kind == "raw_version":
+            raw["rules"] = "hc-math/word-witness/v0"
+        elif kind == "cast_alias":
             for key in ("inventory", "witnesses"):
                 cast[key][cast[key].index("upcast")] = "downcast"
         elif kind == "cast_lost":

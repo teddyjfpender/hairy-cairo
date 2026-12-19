@@ -464,6 +464,10 @@ binds those meanings to the nominal signatures, three offsets, all 63 signed
 words and the three division hints. It requires whole-program semantic typing.
 The source proof accepts exactly one deferred producer and four range checks.
 Both zero AP changes must agree with the alignment rows required by the solver.
+The [independent producer proof](mathematical-operations.md#deferred-word-decomposition)
+also constructs a noncanonical result for each omitted check. The preflight
+tracks each unresolved producer separately, even when a local proof covers
+the full set of raw witnesses.
 
 * The checker constructs a complete run through RET for every signed input,
   every `u128` split input and the closed caller. The caller takes 67 steps,
@@ -570,7 +574,7 @@ The separately pinned Lean VM also exercises its range-check builtin.
 
 | Gate | Measured evidence | Remaining boundary |
 | --- | --- | --- |
-| [Mathematical operations](mathematical-operations.md) | 127 of 288 generic 2.22.0 IDs have at least one proved specialization with an exact result and a constructive standalone VM run. Both signed and unsigned byte pairs are exhausted, with 5,189 boundary replays. | 161 lack this bridge. Other specializations, composition in whole programs and independent mathematical review remain open. |
+| [Mathematical operations](mathematical-operations.md) | 128 of 288 generic 2.22.0 IDs have at least one proved specialization with an exact result or result family and a constructive standalone VM run. Both signed and unsigned byte pairs are exhausted, with 5,189 boundary replays. | 160 lack this bridge. Other specializations, composition in whole programs and independent mathematical review remain open. |
 | [Open VM replay](automatic-typing.md#cli-and-witness-format) | 80 runs from 20 native and upstream images. All 60 wrong-arm or incomplete witnesses pass raw steps but fail range validation. All 65,536 ordered inputs pass for each of four compiled `u8` programs. | Unmetered addition at a fixed initial range-check pointer. The universal backend theorem still requires `Automatic.Run` for other images. |
 | [Independent range validation](cairo-vm-lean.md#range-check-builtin) | The external Lean VM executes 1,740 CPU instructions in 120 runs, accepts 80 and rejects 40 wrong branches at the builtin. Another 16 malformed requests or VM errors must fail separately. | One untrusted hint bit and one standard range-check cell. No general equivalence between the two VM models. |
 | [Control flow](control-flow.md) | Two compiler outputs, 32 typed paths, 496 Sierra steps per compiler, 264 upstream instruction PCs and 798 negative checks. External replay verifies 656 register rows and adds 736 negative checks. | One unmetered acyclic program with one suspended Sierra caller. The test caller is outside its Sierra certificate. |

@@ -39,8 +39,8 @@ MANIFESTS = {
 # Hash the classification at each pinned statement. A proof on one
 # specialization must never make up for a lost proof on another.
 REFERENCE_OPERATIONS = {
-    "2.19.6": "cdd3c29c204189b8e17267f5bfe9836c1b69585e22dbac4a7f369377f0f3ef15",
-    "2.22.0": "b3c9e8691a377bea845fcefb5b9b0c29b5377d2bb33f92f4bfa72b8644489fef",
+    "2.19.6": "a7996dbac93eaf0f363d2d721dfb86e4404158f0e965c93689cec123cd33ea68",
+    "2.22.0": "4bf20fd7e466ba84c5e6b83bb13c2fd2a12b63212c0fb05f73c5eb17045c411d",
 }
 TYPED_FLOOR = {"ap_revocation": (2, 14), "boolean_ops": (2, 28), "bounded_guarantees": (3, 37),
                "bounded_nonzero": (2, 9),
@@ -389,6 +389,41 @@ def check_constant_operations(report):
            "legacy_constants lost complete operation coverage")
 
 
+def check_word_settlement(program, report):
+    """Match the exact split witness and its four ordered consumers in the source proof.
+
+    Run only for the two bound routes of bounded_guarantees. The Lean proof
+    supplies the execution theorem. This check keeps the diagnostic ledger
+    tied to its typed program, range pointer and linear token positions.
+    """
+    producer, consumer = math.SETTLED["producer"], math.SETTLED["consumer"]
+    sites = report["rows"]
+    ensure([i for i, item in enumerate(sites) if item and item[1] in (producer, consumer)] == list(range(10, 15))
+           and report["backend"]["proof_scopes"] == {"deferred": 1, "range_check": 4},
+           "wrong word settlement scope")
+    decls = {d["id"]["id"]: d["long_id"] for d in program["libfunc_declarations"]}
+
+    def link(index, name, rule, args, results, generic):
+        invocation = program["statements"][index]["Invocation"]
+        ident = invocation["libfunc_id"]["id"]
+        branches = invocation["branches"]
+        ensure(sites[index] == [ident, name, rule] and
+               decls[ident] == {"generic_id": name, "generic_args": generic} and
+               len(branches) == 1 and branches[0]["target"] == "Fallthrough",
+               f"wrong word settlement declaration at {index}")
+        ins = [x["id"] for x in invocation["args"]]
+        outs = [x["id"] for x in branches[0]["results"]]
+        ensure(all(type(x) is int for x in ins + outs) and ins == args and outs == results,
+               f"wrong word settlement flow at {index}")
+
+    link(10, producer, "hc-math/word-witness/v1", [1], [2, 3, 4, 5], [])
+    rc = 0
+    for i in range(4):
+        link(11 + i, consumer, "hc-math/bounded/v1", [rc, 2 + i], [6 + i],
+             [{"Value": [0, []]}, {"Value": [1, [2**32 - 1]]}])
+        rc = 6 + i
+
+
 def verify_source_evidence(version, base, row, paired):
     """Cross-check both readers, the pinned files and the exact scope of each route."""
     case = row["case"]
@@ -415,6 +450,10 @@ def verify_source_evidence(version, base, row, paired):
     if paired:
         native = bindings(report.get("native"), {"lir", "lir_certificate"})
         receipts["native"] = expected_metered(version, case, native, True)
+    if case == "bounded_guarantees":
+        for route in receipts:
+            sierra = row["native_sierra"] if route == "native" else (base / case / "program.sierra.json").read_bytes()
+            check_word_settlement(json.loads(sierra), row["operations"][route])
     if case == "legacy_constants":
         for route in receipts:
             check_constant_operations(row["operations"][route])

@@ -10,6 +10,7 @@ import HairyCairoChecker.Math.Structural
 import HairyCairoChecker.Math.Enumeration
 import HairyCairoChecker.Source.Guarantees
 import HairyCairoChecker.Math.Cast
+import HairyCairoChecker.Math.WordWitness
 import HairyCairoChecker.Math.Boolean
 import HairyCairoChecker.Math.Literal
 import HairyCairoChecker.SierraCasm.AutomaticRegistry
@@ -1177,6 +1178,37 @@ private def alignRow : {name : String // ∀ (p : V1.Sierra) (ctx : V1.ImplCtx),
   ⟨"branch_align", fun p _ outs bound code =>
     HairyCairoChecker.Math.Align.complete p ⟨rfl, rfl, outs, bound, code⟩⟩
 
+namespace WordWitnessRows
+
+open HairyCairoChecker.Math
+
+private def fixture : V1.Sierra :=
+  let ts : List (Nat × V1.Decl) :=
+    [(8,⟨"u128",[]⟩),(9,⟨"BoundedIntGuarantee",[value 0 [],value 1 [4294967295]]⟩)]
+  { types := ts, funcs := [], stmts := #[], libfuncs := [],
+    sizes := typeSizes (ts.map fun (i,d) => ⟨i, d.generic, d.args.map V1.typeArgOf⟩) }
+
+-- Produce the raw modular family at every admitted specialization. The
+-- separate settlement ledger still requires all four physical verifiers.
+private def Proved (id : String) : Prop :=
+  id = "u128_to_u32_guarantees" ∧ WordWitness.Declared fixture ⟨id,[]⟩ ⟨8,9⟩ ∧
+    ∀ p d ctx s, WordWitness.Declared p d s → WordWitness.Certified p d ctx
+
+private def evidence : {id // Proved id} :=
+  ⟨WordWitness.name,rfl,by decide +kernel,fun _ _ ctx _ h => WordWitness.complete ctx h⟩
+
+private def rawVersion := HairyCairoSpec.Math.WordWitness.version
+
+#guard rawVersion == "hc-math/word-witness/v1"
+#guard evidence.val == "u128_to_u32_guarantees"
+
+private def group := Lean.Json.mkObj [
+  ("rules", Lean.toJson rawVersion),
+  ("inventory", Lean.toJson [WordWitness.name]),
+  ("witnesses", Lean.toJson [evidence.val])]
+
+end WordWitnessRows
+
 namespace JumpRows
 
 open HairyCairoChecker.Math
@@ -1223,7 +1255,7 @@ private def exportInventory : IO Unit := do
       ScalarConstantRows.group, EnumerationRows.group, CastRows.group, Lean.Json.mkObj [
         ("rules", Lean.toJson HairyCairoSpec.Math.Align.version),
         ("inventory", Lean.toJson ["branch_align"]),
-        ("witnesses", Lean.toJson [alignRow.val])], JumpRows.group]),
+        ("witnesses", Lean.toJson [alignRow.val])], JumpRows.group, WordWitnessRows.group]),
     ("single_cell", MovementRows.group),
     ("settled", BoundedRows.combined),
     ("families", Lean.toJson (V1.families.map Prod.fst)),

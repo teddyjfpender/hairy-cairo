@@ -2,21 +2,22 @@
 
 The [coverage report](mathematical-operations-coverage.json) records the
 versioned rules, witnesses and remaining gaps for the pinned
-[Cairo 2.22.0 catalog](../../libfuncs/index.json). **127 of the 288 generic Sierra IDs**
-have at least one specialization with an exact Sierra result, conditional
-CASM soundness and a constructive execution proof for the standalone CASM
-fragment. Each ID appears once across the four disjoint groups below.
+[Cairo 2.22.0 catalog](../../libfuncs/index.json). **128 of the 288 generic Sierra IDs**
+have at least one specialization with an exact Sierra result or result
+family, conditional CASM soundness and a constructive execution proof for
+the standalone CASM fragment. Each ID appears once across the four
+disjoint groups below.
 
 | Evidence in this version | IDs |
 | --- | ---: |
-| Exact result, conditional CASM soundness and a standalone VM witness | 127 |
-| Exact result and conditional CASM soundness, VM existence open | 0 |
-| Local families without this mathematical bridge | 158 |
+| Exact result or family, conditional CASM soundness and a standalone VM witness | 128 |
+| Exact result or family and conditional CASM soundness, VM existence open | 0 |
+| Local families without this mathematical bridge | 157 |
 | Whole-program calls outside this operation model | 3 |
 
 An ID counts once even when several widths use one implementation.
 Coverage of one declaration leaves other specializations open. The
-161 IDs outside these rules can have other proofs, including existing
+160 IDs outside these rules can have other proofs, including existing
 CASM refinement theorems. The catalog determines the denominator only.
 The version and counts above apply to the pinned 2.22.0 catalog. A corpus
 case from a different release does not establish coverage of that release.
@@ -63,14 +64,14 @@ individual changed invocations before changing these two pins.
 
 | Profile | Reference invocations covered across 100 programs | Native invocations covered across five paired programs |
 | --- | ---: | ---: |
-| 2.19.6 | 15,902 of 25,086 | 85 of 96 |
-| 2.22.0 | 15,822 of 24,915 | 85 of 96 |
+| 2.19.6 | 15,907 of 25,086 | 86 of 96 |
+| 2.22.0 | 15,827 of 24,915 | 86 of 96 |
 
 An invocation counts once per static Sierra statement. Returns are
 excluded. The denominator includes control flow, storage operations and
-calls. The numerator measures standalone proofs. A whole-program theorem
-can settle an obligation such as a deferred word decomposition while
-leaving the producer outside this count.
+calls. The numerator measures standalone proofs. A raw producer counts
+when its whole result family is proved. Settlement of its output tokens
+requires separate evidence from the program that consumes them.
 
 For `legacy_constants`, both releases and both routes have evidence at
 every invocation. Its two literals, product construction and stack store
@@ -336,14 +337,44 @@ For `bounded_int_guarantee_verify`, the only covered payload is
 `x + 2^128 − 2^32`. Their joint bounds are equivalent to `x < 2^32`.
 [The refinement proof](../../spec/HairyCairoSpec/Refine/MathBounded.lean)
 checks the physical reads and constructs a three-instruction verifier run
-in the standalone frame. The deferred producer `u128_to_u32_guarantees`
-still lacks an exact standalone result. Its separate
-[split proof](18-independent-assurance.md#deferred-guarantees) requires the
-four consumers and derives all eight cells for every input.
+in the standalone frame. The separate
+[split proof](18-independent-assurance.md#deferred-guarantees) requires
+all four consumers and derives all eight cells for every input.
 
 The [control driver](../../tools/check_bounded_math.lean) checks all 153
 closed intervals with endpoints in `[−8, 8]`, extreme endpoints near
 the field modulus, malformed declarations and the two pinned corpus profiles.
+
+## Deferred word decomposition
+
+[The word model](../../spec/HairyCairoSpec/Math/WordWitness.lean) gives
+the complete set of possible four-cell results of
+`u128_to_u32_guarantees`. Given any three upper residues, exactly one
+low residue satisfies the equation modulo the Cairo prime. The evaluator
+chooses the usual little-endian split. The raw constraint permits other
+answers.
+
+[The machine proof](../../spec/HairyCairoSpec/Refine/MathWordWitness.lean)
+constructs a local execution for **every** member of that family. In every
+admitted exit the four cells start at the original AP plus five. Seven
+steps advance PC by eleven words and AP by nine cells, preserving FP.
+The [declaration checker](../../checker/HairyCairoChecker/Math/WordWitness.lean)
+requires a unique `u128` and four linear tokens of the same nominal
+`BoundedIntGuarantee<0, 2^32 − 1>` type.
+
+Four successful verifications are equivalent to the unique unsigned split.
+The theorem `each_required` supplies a returning raw execution on input
+zero for each omitted check. Exactly the other three tokens can be verified,
+yet the result differs from the split. The local theorem concerns possible
+verifier executions in isolation. A program must also connect each token
+to its consuming verifier in the same execution.
+
+The [controls](../../tools/check_word_witness.lean) find five producers on
+each reference profile. Only `bounded_guarantees` has the paired proof of
+the complete chain. The release gate checks the producer, all four token
+IDs, the interval and the range pointer between successive verifiers on
+both routes. It reports the four exported producers in `blake_guarantees`
+individually as unresolved for each release.
 
 ## Interval arithmetic
 
@@ -629,6 +660,7 @@ make lean
 (cd checker && lake env lean -DwarningAsError=true --run ../tools/check_enumeration_math.lean)
 (cd checker && lake env lean -DwarningAsError=true --run ../tools/check_jump_math.lean)
 (cd checker && lake env lean -DwarningAsError=true --run ../tools/check_cast_math.lean)
+(cd checker && lake env lean -DwarningAsError=true --run ../tools/check_word_witness.lean)
 (cd checker && lake env lean -DwarningAsError=true --run ../tools/check_operation_coverage.lean)
 (cd checker && lake env lean -DwarningAsError=true --run ../tools/check_signed.lean ../conformance/corpus)
 (cd checker && lake env lean -DwarningAsError=true --run ../tools/check_math.lean)
@@ -677,7 +709,7 @@ require review together.
 [The mutation controls](../../tools/check_math_mutations.py) use Lean's
 dependency parser to require only the default prelude in the math layer.
 An injected Sierra import must fail that comparison. The controls compile
-the unmodified files and submit 298 changes to Lean over standard
+the unmodified files and submit 313 changes to Lean over standard
 input and require a failed proof at each named obligation. These include
 a relaxed carry threshold, division by zero, a nonunique residue, reversed
 equality branches, a widened range-check bound, an incorrect VM witness,

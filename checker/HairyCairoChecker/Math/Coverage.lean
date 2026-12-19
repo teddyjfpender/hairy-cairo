@@ -1,6 +1,7 @@
 import HairyCairoChecker.Math.Jump
 import HairyCairoChecker.Math.Align
 import HairyCairoChecker.Math.Cast
+import HairyCairoChecker.Math.WordWitness
 import HairyCairoChecker.Math.Boolean
 import HairyCairoChecker.Math.Bounded
 import HairyCairoChecker.Math.BoundedArithmetic
@@ -76,6 +77,9 @@ inductive Evidence (program : V1.Sierra) (decl : V1.Decl) (context : ImplCtx) : 
         (MathBoolean.inputs k x y) (MathBoolean.answer k x y) ∧
           Boolean.Realized k (MathBoolean.inputs k x y) (MathBoolean.answer k x y)) :
       Evidence program decl context HairyCairoSpec.Math.Boolean.version
+  /-- A raw four-cell witness family. This row grants no settlement. -/
+  | rawWord (checked : WordWitness.Certified program decl context) :
+      Evidence program decl context HairyCairoSpec.Math.WordWitness.version
   /-- Closed intervals, with the exact token bounds for verification. -/
   | bounded (k : HairyCairoSpec.Math.Bounded.Op) (selected : Bounded.Declared program decl k)
       (inhabited : ∃ z, HairyCairoSpec.Math.Bounded.Admits k z)
@@ -201,6 +205,12 @@ private def boolean (p : V1.Sierra) (d : V1.Decl) (ctx : ImplCtx) :
     obtain ⟨rfl, nominal, sig⟩ := Boolean.resolve_iff.mp h
     exact Boolean.complete ctx nominal sig)⟩
 
+private def rawWord (p : V1.Sierra) (d : V1.Decl) (ctx : ImplCtx) :
+    Option {v // Evidence p d ctx v} :=
+  match h : WordWitness.resolve p d ctx with
+  | none => none
+  | some _ => some ⟨_, .rawWord (WordWitness.complete ctx (WordWitness.resolve_iff.mp h))⟩
+
 private def bounded (p : V1.Sierra) (d : V1.Decl) (ctx : ImplCtx) :
     Option {v // Evidence p d ctx v} :=
   match h : Bounded.resolve p d ctx with
@@ -285,7 +295,8 @@ def classify (p : V1.Sierra) (d : V1.Decl) (ctx : ImplCtx)
   if d.generic = "jump" then jump p d ctx position else
   if h : Align.Admitted d ctx then some ⟨_, .align (Align.complete p h)⟩ else
   product p d ctx <|> store p d ctx <|> structural p d ctx <|> enumeration p d ctx <|>
-    integer p d ctx <|> literal p d ctx <|> boolean p d ctx <|> bounded p d ctx <|>
+    integer p d ctx <|> literal p d ctx <|> boolean p d ctx <|> rawWord p d ctx <|>
+    bounded p d ctx <|>
     arithmetic p d ctx <|> conversion p d ctx <|> scalarConstant p d ctx <|> pairConstant p d ctx
 
 /-- Keep the original position and libfunc ID, including unsupported invocations. -/

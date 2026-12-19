@@ -15,6 +15,20 @@ import check_math_coverage as math  # noqa: E402
 import check_readiness as readiness  # noqa: E402
 
 
+def word_gaps(version, name, route, report, paired):
+    """Raw producer coverage is insufficient to certify a canonical decomposition."""
+    producers = [i for i, site in enumerate(report["rows"])
+                 if site and site[1] == math.SETTLED["producer"]]
+    if not producers:
+        return []
+    # Only the exact paired source proof checks the complete concrete
+    # verifier chain in the execution that generated these words.
+    if paired and name == "bounded_guarantees" and producers == [10]:
+        return []
+    return [f"{version}/{name}/{route}: unresolved word settlement at statement {i}"
+            for i in producers]
+
+
 def operation_gaps(version, base, row, raw, rules, paired):
     """Require the same builder and declaration at each reference and native statement."""
     name = row["case"]
@@ -31,6 +45,7 @@ def operation_gaps(version, base, row, raw, rules, paired):
         if route == "reference":
             auto.ensure(reports[route]["backend"]["casm_sha256"] == auto.digest(base / name / "program.casm.json"),
                         "operation report for wrong reference CASM")
+        issues.extend(word_gaps(version, name, route, reports[route], paired))
         if missing:
             issues.append(f"{version}/{name}/{route}: {sum(missing.values())} uncovered invocations "
                           f"across {len(missing)} operation IDs")

@@ -96,6 +96,17 @@ class Qualification(unittest.TestCase):
             with self.assertRaisesRegex(ValueError, "stale evidence"):
                 gate.replay_gaps(self.report, Path("work"))
 
+    def test_a_raw_producer_alone_cannot_qualify(self):
+        site = [1, "u128_to_u32_guarantees", "hc-math/word-witness/v1"]
+        for route in ("native", "reference"):
+            report = {"rows": [None]*10 + [site], "every_invocation": True}
+            self.assertEqual(gate.word_gaps("2.22.0", "bounded_guarantees", route, report, True), [])
+            for name, paired in [("bounded_guarantees", False), ("blake_guarantees", False),
+                                 ("blake_guarantees", True)]:
+                self.assertEqual(len(gate.word_gaps("2.22.0", name, route, report, paired)), 1)
+            report["rows"][2] = site
+            self.assertEqual(len(gate.word_gaps("2.22.0", "bounded_guarantees", route, report, True)), 2)
+
     def test_each_specialization_is_required(self):
         self.report["checker_sha256"] = "f" * 64
         cases = self.report["profiles"]["2.22.0"]["cases"]
