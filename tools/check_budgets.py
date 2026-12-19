@@ -42,6 +42,42 @@ def transition(matches, spend: int) -> int:
     return high
 
 
+# Keep probing earlier native boundaries after a fix moves the observed edge.
+# The intermediate 60,270 edge exposed a redundant return-stack copy.
+SERDE = "corpus/serde_roundtrip"
+SERDE_EDGES = (60_070, 60_270, 63_180, 83_900)
+
+
+def probe_budgets(name, version, boundaries):
+    edges = set(boundaries)
+    if name == SERDE and version == "2.22.0":
+        edges.update(SERDE_EDGES)
+    return sorted({max(0, x + d) for x in edges for d in (-1, 0, 1)})
+
+
+def check_serde(budget, outcome):
+    """Derive the closed Order observation without consulting either compiler.
+
+    Gas amounts are pinned VM observations, not a proof of the gas schedule.
+    """
+    amount = (2 << 128) + 5
+    path = [int.from_bytes(s, "big") for s in (b"ETH", b"USDC", b"STRK")]
+    # Owner, low and high limbs, Fee, length and path, then Option::Some.
+    cells = [0x0123456789ABCDEF, amount % (1 << 128), amount >> 128, 10_000, 7,
+             len(path), *path, 0, 1_700_000_000]
+    checksum = 0
+    for cell in cells:
+        checksum = 3 * checksum + cell  # All intermediate values fit in felt252.
+    if budget == 60_069:
+        expected = ("panic", [str(int.from_bytes(b"Out of gas", "big"))], 58_100)
+    elif budget in {x + d for x in SERDE_EDGES for d in (-1, 0, 1)}:
+        expected = ("success", [str(len(cells)), str(checksum), "1"], 57_400)
+    else:
+        return
+    if tuple(outcome) != expected:
+        raise ValueError(f"{SERDE}: unexpected result at {budget} gas: {outcome}")
+
+
 def measure(vm: Path, work: Path, name: str, row: dict) -> dict:
     upstream = PROFILES[row.get("upstream", UPSTREAM_VERSION)] / name.split("/")[1] / "program.sierra.json"
     native = work / "metered" / name / "native.json"
@@ -79,10 +115,13 @@ def measure(vm: Path, work: Path, name: str, row: dict) -> dict:
 
     local, reference = (locate(program, spend)
                         for program, spend in zip((native, upstream), sample["gas"], strict=True))
-    budgets = sorted({max(0, edge + delta) for edge in (local, reference) for delta in (-1, 0, 1)})
+    budgets = probe_budgets(name, row.get("upstream", UPSTREAM_VERSION), (local, reference))
     changes, counters, observations = [], [], []
     for budget in budgets:
         left, right = run(native, budget), run(upstream, budget)
+        if name == SERDE and row.get("upstream", UPSTREAM_VERSION) == "2.22.0":
+            check_serde(budget, left)
+            check_serde(budget, right)
         observations.append({"budget": budget, "native": list(left), "reference": list(right)})
         if left[:2] != right[:2]:
             changes.append(budget)

@@ -279,7 +279,7 @@ conform: rs hs lean runners check-corelib corpus
 	$(PYTHON) tools/check_ir.py $(HC) $(HC_HS) $(RUNNERS)/release/o2-run
 	$(PYTHON) tools/test_native_floor.py
 	$(PYTHON) tools/check_native.py $(HC_ORACLE) $(HC) $(HC_HS) $(HC_CHECK) $(RUNNERS)/release/o2-run \
-	  --strict --floor conformance/native-floor.json --gas-boundaries \
+	  --strict --floor conformance/native-floor.json --require-gas-parity \
 	  --work $(SCRATCH)/native-programs --report $(SCRATCH)/native.json
 	$(PYTHON) tools/check_compare.py $(HC_ORACLE) $(HC) $(HC_HS) $(SCRATCH)/native.json $(SCRATCH)/native-programs
 	$(PYTHON) bench/portfolio/gas.py $(SCRATCH)/native.json --floor $(PROFILE)/gas.json \
@@ -322,7 +322,7 @@ conform: rs hs lean runners check-corelib corpus
 	O1_RUN="$(or $(O1_RUN),$(abspath $(RUNNERS))/release/o1-run)" $(PYTHON) $(FORGERIES)/review2/run.py
 	O2_RUN="$(or $(O2_RUN),$(abspath $(RUNNERS))/release/o2-run)" $(PYTHON) $(FORGERIES)/review3/run.py
 	$(PYTHON) $(FORGERIES)/review4/regress.py
-	$(PYTHON) tools/check_readiness.py --work $(SCRATCH) --write
+	$(PYTHON) tools/check_readiness.py --work $(SCRATCH) --write --require gas
 
 ## readiness: reconcile proof, native, gas and optimized evidence from the last conformance run
 readiness:

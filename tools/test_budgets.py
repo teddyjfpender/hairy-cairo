@@ -14,6 +14,21 @@ import gas  # noqa: E402
 
 
 class TestBudgets(TestCase):
+    def test_serde_shared_errors_and_former_edges(self):
+        points = budgets.probe_budgets("corpus/serde_roundtrip", "2.22.0", [60070, 60070])
+        self.assertEqual(points, [60069, 60070, 60071, 60269, 60270, 60271,
+                                  63179, 63180, 63181, 83899, 83900, 83901])
+        self.assertEqual(budgets.probe_budgets("corpus/serde_roundtrip", "2.19.6", [12]), [11, 12, 13])
+        panic = ["panic", ["375233589013918064796019"], 58100]
+        success = ["success", ["11", "4841163514757658042476", "1"], 57400]
+        for point in points:
+            expected = panic if point == 60069 else success
+            budgets.check_serde(point, expected)
+            for wrong in [panic if expected == success else success, [*expected[:2], expected[2] + 1],
+                          [expected[0], list(reversed(expected[1])) + ["0"], expected[2]]]:
+                with self.assertRaises(ValueError):
+                    budgets.check_serde(point, wrong)
+
     def test_neighbours(self):
         for at in (0, 1, 5000, 465270, budgets.GAS):
             for spend in (0, 1, 462260, budgets.GAS):

@@ -13,7 +13,7 @@ import Data.Set qualified as Set
 import Data.Text (Text)
 import HairyCairo.Front.Core
 import HairyCairo.Front.Diagnostic
-import HairyCairo.Front.Mono (mapChildren)
+import HairyCairo.Front.Mono (calls, mapChildren)
 import HairyCairo.Front.Syntax (Span)
 import HairyCairo.Front.Types
 
@@ -25,7 +25,15 @@ type Derive = StateT (Set (Method, Ty), [FnDecl]) (Either FrontError)
 derive :: Program -> Either FrontError Program
 derive prog = do
   (fs, (_, generated)) <- runStateT (traverse rewrite (progFns prog)) (Set.empty, [])
-  pure prog {progFns = fs <> reverse generated}
+  -- A single borrowed comparison can share the caller's short-circuit
+  -- continuations. Keeping a separate call charges a second stack frame.
+  -- Preserve normal cost-based decisions for shared helpers. The inliner
+  -- still enforces its cycle, expansion and effect checks.
+  let uses = Map.fromListWith (+) [(q,1 :: Int) | f <- fs <> generated, q <- calls (fnBody f)]
+      policy f | fnInline f == InlineHint && Map.lookup (fnName f) uses /= Just 1 =
+                   f {fnInline = InlineDefault}
+               | otherwise = f
+  pure prog {progFns = fs <> map policy (reverse generated)}
   where
     rewrite fn = do
       body <- visit (fnBody fn)
@@ -83,7 +91,8 @@ build :: Program -> Span -> Method -> Ty -> QualName -> Derive FnDecl
 build prog s method t q = do
   let input i u = Param (VarId i) u False
       mutable i u = Param (VarId i) u True
-      fn ps ret = FnDecl q [] [] ps [] Map.empty ret [] False InlineDefault
+      hint = if method == Compare then InlineHint else InlineDefault
+      fn ps ret = FnDecl q [] [] ps [] Map.empty ret [] False hint
       bad :: Derive a
       bad = outside s ("cannot derive method for " <> tyName t)
       go = case method of

@@ -104,37 +104,47 @@ python3 -I tools/check_readiness.py --program serde_roundtrip
 python3 -I tools/check_readiness.py --require gas
 ```
 
-The second command currently returns a failure. With the pinned Cairo
-2.22.0 corpus, 54 of 55 programs with counters agree on the measured
-budgets. For [`serde_roundtrip`](../../conformance/corpus/serde_roundtrip/program.cairo),
-the ample-budget executions both return `[11, 4841163514757658042476, 1]`.
-The reference spends 57,400 and the native translation spends 60,500.
-This final spend is different from the budget needed at a withdrawal.
+The pinned Cairo 2.22.0 corpus now agrees on spend and the observed
+success boundary for all 55 programs with counters. The replay checks
+174 matched budgets. The seven metered optimizer workloads also agree on
+spend and their boundary probes.
 
-| Available gas | Native | Reference |
-| ---: | --- | --- |
-| 60,069 | Panic | Panic |
-| 60,070 | Panic | Success |
-| 60,071 | Panic | Success |
-| 63,179 | Panic | Success |
-| 63,180 | Success | Success |
-| 63,181 | Success | Success |
+For [`serde_roundtrip`](../../conformance/corpus/serde_roundtrip/program.cairo),
+the old native translation spent 60,500 gas and first succeeded at the
+observed boundary of 63,180. The frontend now hints that single-use
+derived comparisons should be inlined and preserves disjoint return
+stack prefixes across tuple construction. Both programs spend 57,400
+on the sampled successes. A withdrawal can require a larger budget
+than the total ultimately spent.
 
-[The probe driver](../../tools/check_budgets.py) uses the same budgets
-for both programs, checks remaining gas against consumption and saves
-status, returned or panic cells and spend in `build/conform/transitions.json`.
-The [readiness check](../../tools/check_readiness.py) binds the Sierra
-digests, requires adjacent witnesses for each reported transition and
-recomputes disagreements from those observations. An entry refusal is
-distinct from a panic. The regression floor permits known differences.
-Strict gas compatibility fails on any measured difference. These are
-finite probes. No monotonicity or claim about intermediate budgets is
-assumed for programs that can observe their own gas.
+| Available gas | Previous native | Current native | Reference |
+| ---: | --- | --- | --- |
+| 60,069 | Panic | Panic | Panic |
+| 60,070 | Panic | Success | Success |
+| 60,071 | Panic | Success | Success |
+| 63,179 | Panic | Success | Success |
+| 63,180 | Success | Success | Success |
+| 63,181 | Success | Success | Success |
+
+[The probe driver](../../tools/check_budgets.py) retains the neighbours
+of 60,070, 60,270, 63,180 and 83,900. It reconstructs the serialized
+order from its fields and computes the expected length and checksum
+independently. The expected successful result is
+`[11, 4841163514757658042476, 1]`. At 60,069 it requires an out-of-gas
+panic with 58,100 spent. These gas figures are pinned observations.
+
+For each program the driver checks remaining gas against consumption
+and saves status, returned or panic cells and spend in
+`build/conform/transitions.json`. The [readiness check](../../tools/check_readiness.py)
+binds the Sierra digests, requires adjacent witnesses for each reported
+transition and recomputes disagreements. Entry refusal is distinct from
+panic. These finite probes make no assumption about monotonicity or
+unmeasured budgets for programs that can observe their own gas.
 
 ## Production preflight
 
-The pinned regression floor still allows the documented discrepancy.
-Production preflight now recomputes the current profile's readiness report
+`make check` requires gas parity in addition to the historical regression
+floor. Production preflight recomputes the current profile's readiness report
 from the individual conformance files. It refuses any incomplete lowering
 or observed difference in spend, counter, transition position, status or
 return cells. The check lists affected programs alongside the missing

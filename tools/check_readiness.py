@@ -81,7 +81,7 @@ def check_transition(name, result, native):
     boundaries = [result[side] for side in ("native", "reference")]
     require(all(type(x) is int and 0 <= x <= check_budgets.GAS for x in boundaries),
             f"{name}: invalid transition")
-    expected = sorted({max(0, x+d) for x in boundaries for d in (-1, 0, 1)})
+    expected = check_budgets.probe_budgets(name, UPSTREAM_VERSION, boundaries)
     require(result["budgets"] == expected and all(type(b) is int for b in result["budgets"]),
             f"{name}: incomplete transition probes")
     observations = result.get("observations")
@@ -106,6 +106,8 @@ def check_transition(name, result, native):
                 require(status in ("success", "panic") and isinstance(values, list)
                         and all(type(v) is str and v.isascii() and v.isdecimal() for v in values)
                         and type(used) is int and 0 <= used <= budget, f"{name}: invalid {side} result")
+            if name == check_budgets.SERDE and UPSTREAM_VERSION == "2.22.0":
+                check_budgets.check_serde(budget, outcome)
             # No monotonicity assumption. Require only the advertised adjacent edge.
             if budget in (result[side] - 1, result[side]):
                 require((outcome[:2] == primary) == (budget == result[side]),

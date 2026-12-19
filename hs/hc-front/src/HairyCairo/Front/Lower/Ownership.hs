@@ -855,7 +855,12 @@ joinStacks metered rank fn demand = foldr visit Map.empty (blockOrder fn)
       vars:rest
         | not (Set.null vars) && all (== vars) rest
         , Just (LBlock ss end) <- Map.lookup bid (lfnBlocks fn)
-        , let (prologue,body) = span transparent ss
+        -- Tuple construction concatenates references without advancing AP.
+        -- Only cross it at a metered return. The disjointness test below
+        -- rejects any tuple that reads or replaces the packed prefix.
+        , let clear (Invoke (Op "struct_construct" [Type (TyTuple _)]) _ _) | EndReturn _ <- end = metered
+              clear op = transparent op
+              (prologue,body) = span clear ss
         , let args = case (body,end) of
                 (Invoke (Op name _) inputs _ : _,_) | isCall name -> inputs
                 ([], EndReturn outs) | metered -> outs
