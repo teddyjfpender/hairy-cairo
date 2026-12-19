@@ -30,7 +30,7 @@ spec/HairyCairoSpec/Verify Falcon FalconAccount FalconChallenge FalconFixed Falc
 spec/HairyCairoSpec/Verify FalconLane FalconPacking FalconPairs FalconPublic FalconRounds FalconSponge FalconTables FalconTransform
 
 checker HairyCairoChecker Main
-checker/HairyCairoChecker Certificate Check LirSierra Registry Sha256 SierraCasm
+checker/HairyCairoChecker Certificate Check LirSierra Registry Sha256 SierraCasm TokenMachine TokenTrace
 checker/HairyCairoChecker/Gas Solve
 checker/HairyCairoChecker/Math Align Boolean Bounded BoundedArithmetic Cast Coverage Enumeration Integer Jump Literal Movement PairConstant ScalarConstant Site Store StoreResult Struct Structural Tracking WordWitness
 checker/HairyCairoChecker/LirSierra Blocks Builtins Data Format Motion Numeric Placement Ranges Replay Signature System

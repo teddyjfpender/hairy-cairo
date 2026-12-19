@@ -155,6 +155,8 @@ def live(args, pins, work):
     row = binding.bind(args, ref, src.read_bytes(), compiled.read_bytes(), evidence)
     require(row['receipt'] == pins['base'] and sierra.read_bytes() == evidence['sierra'], 'wrong base lowering')
     require({r['name']: r['statement'] for r in row['entry_points']} == pins['entries'], 'entry positions')
+    import erc20_image
+    erc20_image.check_binding(erc20_image.images()[0], row["entry_points"], compiled, bundle, pins)
     verify = [args.hc, 'verify', bundle, '--against', sierra, '--sierra', '--preserve-gas',
               '--costs', costs, '--entry-costs', entries, '--compact-products']
     report = json.loads(subprocess.check_output(verify, env=dict(os.environ, HC_CHECK=str(args.checker.resolve()))))
@@ -195,6 +197,11 @@ def main():
         path.write_text(canonical(checked))
         subprocess.run(['lake', 'env', 'lean', '-DwarningAsError=true', '--run',
                         '../tools/check_token_storage.lean', path], check=True, cwd=ROOT / 'checker')
+        import erc20_image
+        machine = work / 'machine.json'
+        machine.write_text(canonical(erc20_image.build_batch(checked, result)))
+        subprocess.run(['lake', 'env', 'lean', '-DwarningAsError=true', '--run',
+                        '../tools/check_token_machine.lean', machine], check=True, cwd=ROOT / 'checker')
         print('Live paired VMs' if args.artifacts else 'Recorded paired VMs',
               len(checked['calls']), 'calls,', sum(len(c['effects']) for c in checked['calls']), 'effects,',
               sum(not c['ok'] for c in checked['calls']), 'panics')

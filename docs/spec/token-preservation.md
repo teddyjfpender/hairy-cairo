@@ -1,8 +1,8 @@
 # Logical token transfers, account batches and settlement
 
-The proof target is an ordered instruction interpreter over logical storage.
-The proof does not cover the Cairo frontend, Sierra or CASM for an OpenZeppelin
-class. It assumes resolved identities and uses a caller-supplied gas tariff.
+The logical model interprets ordered instructions over storage.
+The [class execution check](#class-execution) constructs selected machine runs.
+The universal source-to-machine theorem remains open. It assumes resolved identities and uses a caller-supplied gas tariff.
 Nothing here can issue a class or production certificate.
 
 ## What Lean proves
@@ -146,3 +146,36 @@ optimized bundle and the actual IR used by the runner. The alternative
 image runs under the testing VM wrapper. Its production packaging and
 all-input execution still require separate proofs. An observed agreement
 cannot discharge those obligations.
+
+### Class execution
+
+The same test now constructs 94 complete executions from the
+[pinned words](../../conformance/host/erc20-images.json). The compiled
+2.22.0 reference class has 8,604 words. The optimized CASM product has
+8,234. Live mode compares every word, hint placement, entry offset,
+selector and builtin list to the checked class and optimizer products.
+The ordinary offline test uses a digest-pinned dictionary of those words
+and hints. Run `python3 -I tools/check_token_storage.py` after building Lean.
+
+The [generator](../../tools/erc20_image.py) proposes immutable data cells
+and a length for each call. [TokenMachine](../../checker/HairyCairoChecker/TokenMachine.lean)
+loads the class itself, computes the relocated frame and decodes every
+instruction. The footer holds a single RET and the builtin cost table.
+It checks calldata, builtin pointers, range bounds, ordered syscall
+records and gas deltas, final gas, status, payload and both return
+sentinels. Each call has fresh memory. The [model](../../checker/HairyCairoChecker/TokenTrace.lean)
+threads the committed state through the history, including failed calls.
+
+`history` constructs a proof of `Corresponds`. For each accepted pair,
+`Corresponds.runs` supplies two CPU runs for the same model observation.
+`Execution.unique` fixes the outcome of every exiting run on **that memory**.
+The 47 pairs cover all 19 selectors, 9,779 and 9,554 CPU steps respectively.
+These counts exclude the external runner wrapper. The suite rejects
+1,002 changes to code, offsets, inputs, gas, range cells, hash evidence,
+step counts and outputs.
+
+The six known Pedersen and Poseidon tuples, ABI mapping, fee table,
+resolved slots and environment are inputs. The checker tests the system
+segment against the logical requests. It does not implement the Starknet
+OS. Source elaboration, unrelated memory assignments, untested call
+histories and deployment of the optimized product remain outside this result.
