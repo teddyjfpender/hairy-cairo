@@ -175,16 +175,21 @@ def negative_controls(catalog, lean, snapshot):
         raise ValueError(f"coverage control survived {kind}")
 
 
-def main():
-    parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--print", action="store_true", help="emit proposed JSON for review")
-    args = parser.parse_args()
+def lean_inventory():
+    """Read the actual theorem inventory, including the constructed witness for each name."""
     result = subprocess.run(
         ["lake", "env", "lean", "-DwarningAsError=true", "--run", "../tools/check_math.lean", "--inventory"],
         cwd=ROOT / "checker", text=True, stdout=subprocess.PIPE, timeout=90, check=True,
     )
+    return json.loads(result.stdout)
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--print", action="store_true", help="emit proposed JSON for review")
+    args = parser.parse_args()
     catalog = json.loads(CATALOG.read_text())
-    lean = json.loads(result.stdout)
+    lean = lean_inventory()
     data = report(catalog, lean)
     if args.print:
         print(json.dumps(data, indent=2))

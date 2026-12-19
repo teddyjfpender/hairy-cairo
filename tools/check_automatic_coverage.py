@@ -278,6 +278,37 @@ def verify_source_report(version, case, report, hashes, vm_digest=None, native_h
            f"{version}: wrong {name} proof binding or scope")
 
 
+def verify_source_evidence(version, base, row, paired):
+    """Cross-check both readers, the pinned files and the exact scope of each route."""
+    case = row["case"]
+    ensure(case in SOURCE_PROOFS, "no registered source proof")
+    report = row.get("source_proof")
+    ensure(isinstance(report, dict), "missing source proof")
+    ensure((row["functions"], row["statements"]) == TYPED_FLOOR[case], "changed source scope")
+    common = {"source", "sierra", "casm", "certificate", "meta", "costs"}
+
+    def bindings(data, extra):
+        ensure(isinstance(data, dict), "missing producer")
+        hashes = data.get("sha256")
+        ensure(isinstance(hashes, dict) and set(hashes) == common | extra
+               and all(isinstance(h, str) and re.fullmatch("[0-9a-f]{64}", h) for h in hashes.values()),
+               "invalid artifact digests")
+        return hashes
+
+    reference = bindings(report, {"observation"})
+    for key, name in [("source", "program.cairo"), ("sierra", "program.sierra.json"),
+                      ("casm", "program.casm.json"), ("observation", "run.json")]:
+        ensure(reference[key] == digest(base / case / name), f"detached pinned {key}")
+    receipts = {"reference": expected_metered(version, case, reference, False)}
+    native = None
+    if paired:
+        native = bindings(report.get("native"), {"lir", "lir_certificate"})
+        receipts["native"] = expected_metered(version, case, native, True)
+    verify_source_report(version, case, report, reference, native_hashes=native)
+    ensure(json.dumps(row.get("source_receipts"), sort_keys=True) == json.dumps(receipts, sort_keys=True),
+           "missing or detached installed source receipts")
+
+
 def source_proof(version, case, base, work, backend, vm_runs=None, native_hashes=None):
     """Replay the proof driver on the same five files as the typed receipt."""
     tools = ROOT / "tools"
@@ -436,8 +467,11 @@ def profile(checker, version, base, oracle, jobs, native=None):
             print(control.stdout.strip(), flush=True)
 
     check_floor(version, cases, rows)
-    ensure({r["case"] for r in rows if "source_proof" in r} == set(SOURCE_PROOFS),
+    ensure({r["case"] for r in rows if "source_proof" in r or "source_receipts" in r} == set(SOURCE_PROOFS),
            f"{version}: missing or unexpected source proof")
+    for row in rows:
+        if row["case"] in SOURCE_PROOFS:
+            verify_source_evidence(version, base, row, paired=native is not None)
     buckets = {status: sum(r["status"] == status for r in rows) for status in CLASSES}
     reasons = Counter(re.sub(r"^OBL-AUTO-TYPE: (statement [0-9]+: )?", "", r["reason"])
                       for r in rows if "reason" in r)

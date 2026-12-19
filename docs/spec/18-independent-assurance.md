@@ -132,6 +132,16 @@ parity, general parsing, compiler provenance or production readiness.
 on both pipelines for both releases. Look for `source_receipts` and
 `source_proof` in each supported row of `build/conform/metered-coverage.json`.
 
+`make production-preflight` requires a fresh run and checks each registered
+proof against both installed receipts. This comparison includes the full
+report schemas, release, entry counts, proof scopes, rejection counts and
+all artifact digests. It checks reference source, Sierra, CASM and observation
+digests against the pinned files. It also rereads the Lean operation inventory
+and compares it with the reviewed snapshot. A program without a registered
+proof remains a gap even if a report lists two matching source hashes.
+These consistency checks depend on the fresh build and replay. A copied
+report by itself cannot certify a submission.
+
 ## Source language and proof
 
 The [reader](../../spec/HairyCairoSpec/Source/Reader.lean) consumes the whole

@@ -32,11 +32,10 @@ def gaps(coverage, catalog, evidence, checker):
                         (len(program["funcs"]), len(program["statements"])), f"{name} scope differs")
             if row["status"] != "typed" or row["signature_refusals"] != []:
                 issues.append(f"{version}/{name}: incomplete typing")
-            proof = row.get("source_proof", {})
-            source = auto.digest(base / name / "program.cairo")
-            if (proof.get("sha256", {}).get("source") != source or
-                    proof.get("native", {}).get("sha256", {}).get("source") != source):
-                issues.append(f"{version}/{name}: missing paired source proof")
+            try:
+                auto.verify_source_evidence(version, base, row, paired=True)
+            except ValueError as exc:
+                issues.append(f"{version}/{name}: missing paired source proof ({exc})")
     ids = math.names("catalog", catalog["ids"])
     proved = math.names("constructive witnesses", evidence["disjoint_groups"]["bridge_and_local_witness"])
     auto.ensure(catalog["upstream"] == evidence["upstream"] == math.VERSION and
@@ -50,8 +49,10 @@ def main():
     parser.add_argument("coverage", type=Path)
     parser.add_argument("checker", type=Path)
     args = parser.parse_args()
-    issues = gaps(json.loads(args.coverage.read_bytes()), json.loads(math.CATALOG.read_bytes()),
-                  json.loads(math.REPORT.read_bytes()), args.checker)
+    catalog = json.loads(math.CATALOG.read_bytes())
+    evidence = math.report(catalog, math.lean_inventory())
+    math.check_snapshot(evidence, math.REPORT.read_text())
+    issues = gaps(json.loads(args.coverage.read_bytes()), catalog, evidence, args.checker)
     if issues:
         raise SystemExit("Open coverage obligations\n" + "\n".join(issues))
     print("Coverage preflight passed. Class-level preservation and release review remain separate.")
