@@ -36,13 +36,14 @@ private def uniqueScalar {α : Type} [BEq α] (p : Sierra) (name : String)
   guard (p.typeSize n == some 1)
   return n
 
-private def positive (p : Sierra) (id : Nat) (wrapped : Bool) : Option TypedFlow.Cell := do
+private def bounded (p : Sierra) (id : Nat) (wrapped : Bool) : Option TypedFlow.Cell := do
   let d ← p.types.lookup id
   guard (d.generic == "BoundedInt")
   let [lo, hi] ← d.args.mapM valueArg | none
   guard ((← uniqueScalar p "BoundedInt" valueArg [lo, hi]) == id)
   if wrapped then discard <| uniqueScalar p "NonZero" typeArg [id]
   if h : 0 < lo ∧ lo ≤ hi ∧ hi < PRIME then return .positive lo hi h wrapped
+  else if h : -(2^127) ≤ lo ∧ lo < 0 ∧ 0 < hi ∧ hi < 2^127 then return .crossing lo hi h wrapped
   else none
 
 private def members (d : Decl) (name : String) : Option (List Nat) := do
@@ -81,10 +82,10 @@ private def decode (p : Sierra) : Nat → Nat → Nat → Option Ty
       | "bytes31", [] => some (scalar (.word 248))
       | "ContractAddress", [] => some (scalar (.address .contract))
       | "ClassHash", [] => some (scalar (.address .classHash))
-      | "BoundedInt", _ => return scalar (← positive p n false)
+      | "BoundedInt", _ => return scalar (← bounded p n false)
       | "NonZero", [a] => do
         let id ← typeArg a
-        if let some t := positive p id true then return scalar t
+        if let some t := bounded p id true then return scalar t
         if plainType p id "felt252" then return scalar .nonzero
         let b ← widths.find? fun b => plainType p id s!"u{b}"
         if h : 0 < b then return scalar (.divisor b h)
@@ -182,6 +183,7 @@ private def canonical : TypedFlow.Cell → Int → Bool
   | .address _, k => 0 ≤ k && k < 2 ^ 251
   | .divisor bits _, k => 0 < k && k < 2 ^ bits
   | .positive lo hi _ _, k => lo ≤ k && k ≤ hi
+  | .crossing lo hi _ nz, k => lo ≤ k && k ≤ hi && (!nz || k != 0)
   | .bit, k => k == 0 || k == 1
   | .rc, _ | .gas, _ | .zero, _ => false
   | .field, _ => true
@@ -200,6 +202,9 @@ private def constType (p : Sierra) (d : Decl) (values : List Int) : Option Ty :=
   guard (raw == values)
   return t
 
+/-- Unique nominal guarantee accepted by the four-word verifier. -/
+def wordToken (p : Sierra) := uniqueScalar p "BoundedIntGuarantee" valueArg [0, 2^32 - 1]
+
 /-- Infer storage, drop, copy and size from semantic domains and result layouts.
 Linear tokens stay linear inside aggregates. Const is a type-level value. -/
 def properties (p : Sierra) (n : Nat) : Option (List Bool) := do
@@ -208,6 +213,7 @@ def properties (p : Sierra) (n : Nat) : Option (List Bool) := do
     discard <| constant p n
     return [false,false,false,false]
   if let some t := domain p n then return [true, unrestricted t, unrestricted t, t.cells.isEmpty]
+  if wordToken p == some n then return [true, false, false, false]
   -- These declarations describe the ABI without admitting any array values.
   guard (p.funcs.any fun f => f.rets.any fun r =>
     (successLayout p r).any fun (_, err, array) => n == r || n == err || n == array)
@@ -288,7 +294,14 @@ def ruleFor (p : Sierra) (d : Decl) : (op : Impl) → Option (Rule op.sem)
     guard (d.generic == fieldName op ++ "_const" && d.args.mapM valueArg == some [k])
     if safe : op = .div → Felt.ofInt k ≠ 0 then return fieldImmediate op k safe
     else none
-  | .feltIsZero => zeroRule d
+  | .feltIsZero => do
+    if d.generic != "bounded_int_is_zero" then return ← zeroRule d
+    let some (.crossing lo hi valid true) := bounded p (← unaryId d) true | none
+    return zero (.crossing lo hi valid false) (.crossing lo hi valid true) fun _ h nz =>
+      ⟨h.1, h.2.1, fun _ => nz⟩
+  | .verifyU32 => do
+    guard (d.generic == "bounded_int_guarantee_verify" && d.args.mapM valueArg == some [0, 2^32 - 1])
+    return consumeWord (← wordToken p)
   | .boolNot => do return TypedFlow.negate (← booleanId p d "bool_not_impl")
   | .boolBinary op => do
     let tag := match op with | .conj => "and" | .disj => "or" | .xor => "xor"
@@ -305,13 +318,16 @@ def ruleFor (p : Sierra) (d : Decl) : (op : Impl) → Option (Rule op.sem)
     if d.generic == "upcast" then
       let [src, dst] ← d.args.mapM typeArg | none
       guard ((← uniqueScalar p "felt252" typeArg []) == dst)
-      return TypedFlow.coerce (← positive p src false) .field fun _ _ => trivial
+      return TypedFlow.coerce (← bounded p src false) .field fun _ _ => trivial
     let wrap := d.generic == "bounded_int_wrap_non_zero"
     if wrap || d.generic == "unwrap_non_zero" then
       let id ← unaryId d
-      if let some (.positive lo hi valid true) := positive p id true then
+      if let some (.positive lo hi valid true) := bounded p id true then
         return TypedFlow.coerce (.positive lo hi valid (!wrap)) (.positive lo hi valid wrap) fun _ h => h
       guard (!wrap)
+      if let some (.crossing lo hi valid true) := bounded p id true then
+        return TypedFlow.coerce (.crossing lo hi valid true) (.crossing lo hi valid false)
+          fun _ h => ⟨h.1, h.2.1, by simp⟩
       let t ← domain p id
       guard t.tag.isNone
       match t.cells with

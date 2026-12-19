@@ -77,16 +77,24 @@ private def visit (p : Sierra) (md : Meta) :
       match hsrc : sourceAt p md i with
       | some (op, actual, targets) =>
         let some d := p.libfuncs.lookup lf | reject i "missing declaration"
+        let advance {sem : ExecSem} (rule : Rule sem)
+            (step : strictMeaning p md i = some (.invoke sem actual (branchTargets i targets))) := do
+          if ht : T.get actual = some rule.inputs then
+            let (tail, rest) ← routes (visit p md depth) i
+              (T.drop actual) post budget (branchTargets i targets) rule.outputs
+            return (.invoke step rule ht tail, rest)
+          else reject i s!"incorrect inputs for {d.generic}"
+        if hw : op = .wordWitness ∧ pairedAt p md i then
+          let some id := wordToken p | reject i "missing word guarantee"
+          unless d.generic == "u128_to_u32_guarantees" && d.args.isEmpty do
+            reject i "word producer declaration"
+          return ← advance (produceWords id) (by
+            simp [strictMeaning, exportsAt, arithmeticMeaning, deferredAt, hsrc, hw.1, hw.2, wordDeferred])
         let some rule := ruleFor p d op | reject i s!"no typing rule for {d.generic} or its arguments"
         if hi : op = .inverse then reject i "inversion requires verification"
         else match hd : deferredAt p md i with
         | some _ => reject i "deferred arithmetic"
-        | none =>
-          if ht : T.get actual = some rule.inputs then
-            let (tail, rest) ← routes (visit p md depth) i
-              (T.drop actual) post budget (branchTargets i targets) rule.outputs
-            return (.invoke (ordinary hsrc hd hi) rule ht tail, rest)
-          else reject i s!"incorrect inputs for {d.generic}"
+        | none => advance rule (ordinary hsrc hd hi)
       | none =>
         match hc : directCallAt p md i with
         | none => reject i "unknown libfunc or unresolved call"
@@ -193,21 +201,6 @@ private def allEntries (p : Sierra) (md : Meta) :
       · exact ⟨a, ok⟩
       · exact tail.down _ h⟩
 
-/-- Require a complete backend proof and semantic typing of every function. -/
-def check (p : Sierra) (c : Casm) (cert : Cert) (md : Meta) : Except String Report :=
-  match checkComplete p c cert md with
-  | .error e => .error e
-  | .ok r =>
-    if p.funcs.isEmpty || !(decide (p.funcs.map (·.id)).Nodup) ||
-        !(decide (p.types.map (·.1)).Nodup) || !(decide (p.libfuncs.map (·.1)).Nodup) then
-      .error "OBL-AUTO-TYPE: missing function or duplicate declaration id"
-    else match allEntries p md p.funcs with
-      | .error e => .error e
-      | .ok _ =>
-        match p.types.find? (fun t => !propertiesMatch p t.1) with
-        | some (n, d) => .error s!"OBL-AUTO-TYPE: inconsistent or unsupported properties for {d.generic} at {n}"
-        | none => .ok r
-
 variable {c : Casm} {cert : Cert} {r : Report}
 
 private structure Acceptance (p : Sierra) (c : Casm) (cert : Cert) (md : Meta) (r : Report) : Prop where
@@ -216,23 +209,31 @@ private structure Acceptance (p : Sierra) (c : Casm) (cert : Cert) (md : Meta) (
   entries : ∀ g ∈ p.funcs, ∃ a, analyse p md g = .ok a
   consistent : ∀ t ∈ p.types, propertiesMatch p t.1
 
-private theorem accepted (h : check p c cert md = .ok r) : Acceptance p c cert md r := by
-  unfold check at h
-  split at h
-  · cases h
-  rename_i hcheck
-  split at h
-  · cases h
-  rename_i hne
-  split at h
-  · cases h
-  rename_i all _
-  split at h
-  · cases h
-  rename_i flags
-  cases h
-  refine ⟨hcheck, fun he => hne (by simp [he]), all.down, ?_⟩
-  simpa using List.find?_eq_none.mp flags
+private def validate (p : Sierra) (c : Casm) (cert : Cert) (md : Meta) :
+    Except String {r // Acceptance p c cert md r} := do
+  let ⟨r, complete⟩ ← attach (checkComplete p c cert md)
+  if h : p.funcs.isEmpty || !(decide (p.funcs.map (·.id)).Nodup) ||
+      !(decide (p.types.map (·.1)).Nodup) || !(decide (p.libfuncs.map (·.1)).Nodup) then
+    throw "OBL-AUTO-TYPE: missing function or duplicate declaration id"
+  else
+    let all ← allEntries p md p.funcs
+    match flags : p.types.find? (fun t => !propertiesMatch p t.1) with
+    | some (n, d) => throw s!"OBL-AUTO-TYPE: inconsistent or unsupported properties for {d.generic} at {n}"
+    | none => return ⟨r, complete, fun he => h (by simp [he]), all.down,
+        by simpa using List.find?_eq_none.mp flags⟩
+
+/-- Require a complete backend proof and semantic typing of every function. -/
+def check (p : Sierra) (c : Casm) (cert : Cert) (md : Meta) : Except String Report :=
+  (validate p c cert md).map (·.val)
+
+/-- Project the evidence of a verified computation after returning its value. -/
+theorem evidence {α : Type} {P : α → Prop} {a : α} :
+    ∀ x : Except String {v // P v}, x.map (·.val) = .ok a → P a
+  | .ok v, h => by cases h; exact v.property
+  | .error _, h => nomatch h
+
+private theorem accepted (h : check p c cert md = .ok r) : Acceptance p c cert md r :=
+  evidence (validate p c cert md) h
 
 /-- Every declared type has inferred properties and any explicit claims agree. -/
 theorem declared_properties (h : check p c cert md = .ok r) {n : Nat} {d : Decl}

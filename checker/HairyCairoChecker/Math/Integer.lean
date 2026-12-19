@@ -249,66 +249,59 @@ private theorem divide_exact {w : Width} {p x y : Felt} (R : RunContext)
   have small := div_exact (p := p) hx hy law
   cases w <;> first | exact small | exact div128_exact hx hy law
 
+/-- Use the exact premises of the domain constructor as the executable guard.
+Only compute the answer after admission. -/
+def onDomain {k : Primitive} {xs : List Value} {P : Prop} [Decidable P]
+    (establish : P → Domain k xs) (answer : Unit → Answer)
+    (law : P → ∀ R, Exact (k.impl.sem R) xs (answer ())) : Option (Evaluation k xs) :=
+  if h : P then some ⟨answer (), establish h, law h⟩ else none
+
+private theorem threePremises {A B C D : Prop} (f : A → B → C → D) (h : A ∧ B ∧ C) : D :=
+  f h.1 h.2.1 h.2.2
+
 /-- Predict the whole result from the input tuple. There is no fallback for
 malformed values or an unlisted operation. -/
 def evaluate : (k : Primitive) → (xs : List Value) → Option (Evaluation k xs)
   | .mk w .add, [[p], [x], [y]] =>
-    if h : x.val < w.bound ∧ y.val < w.bound then
-      some ⟨wrap p (unsignedAdd w.bits x.val y.val), .add h.1 h.2, by
-        intro R
-        have proof := add_exact (p := p) w.fits h.1 h.2
-        cases w <;> exact proof⟩
-    else none
+    onDomain (And.elim Domain.add) (fun _ => wrap p (unsignedAdd w.bits x.val y.val)) fun h _ => by
+      have proof := add_exact (p := p) w.fits h.1 h.2
+      cases w <;> exact proof
   | .mk w .sub, [[p], [x], [y]] =>
-    if h : x.val < w.bound ∧ y.val < w.bound then
-      some ⟨wrap p (unsignedSub w.bits x.val y.val), .sub h.1 h.2, fun _ => sub_exact w.fits h.1 h.2⟩
-    else none
-  | .mk w .eq, [[x], [y]] =>
-    if h : x.val < w.bound ∧ y.val < w.bound then
-      some ⟨equal x y, .eq h.1 h.2, fun _ => eq_exact⟩
-    else none
-  | .mk w .zero, [[x]] =>
-    if h : x.val < w.bound then some ⟨isZero x, .zero h, fun _ => zero_exact⟩ else none
-  | .mk w .mul, [[x], [y]] =>
-    if h : w ≠ .u128 ∧ x.val < w.bound ∧ y.val < w.bound then
-      some ⟨product x y, .mul h.1 h.2.1 h.2.2, fun _ => mul_exact (Width.double h.1) h.2.1 h.2.2⟩
-    else none
+    onDomain (And.elim Domain.sub) (fun _ => wrap p (unsignedSub w.bits x.val y.val))
+      fun h _ => sub_exact w.fits h.1 h.2
+  | .mk _ .eq, [[x], [y]] =>
+    onDomain (And.elim Domain.eq) (fun _ => equal x y) fun _ _ => eq_exact
+  | .mk _ .zero, [[x]] =>
+    onDomain Domain.zero (fun _ => isZero x) fun _ _ => zero_exact
+  | .mk _ .mul, [[x], [y]] =>
+    onDomain (threePremises Domain.mul) (fun _ => product x y)
+      fun h _ => mul_exact (Width.double h.1) h.2.1 h.2.2
   | .mk w .div, [[p], [x], [y]] =>
-    if h : x.val < w.bound ∧ y.val < w.bound ∧ 0 < y.val then
-      some ⟨divide w p x y, .div h.1 h.2.1 h.2.2, fun R => divide_exact R h.1 h.2.1 h.2.2⟩
-    else none
+    onDomain (threePremises Domain.div) (fun _ => divide w p x y)
+      fun h R => divide_exact R h.1 h.2.1 h.2.2
   | .mk w .sqrt, [[p], [x]] =>
-    if h : x.val < w.bound then
-      some ⟨root p x, .sqrt h, fun _ => sqrt_exact (Nat.lt_of_lt_of_le h w.small)⟩
-    else none
-  | .mk w .toField, [[x]] =>
-    if h : x.val < w.bound then
-      some ⟨⟨0, [[Felt.ofNat' x.val]]⟩, .toField h, fun _ => toField_exact⟩
-    else none
+    onDomain Domain.sqrt (fun _ => root p x) fun h _ => sqrt_exact (Nat.lt_of_lt_of_le h w.small)
+  | .mk _ .toField, [[x]] =>
+    onDomain Domain.toField (fun _ => ⟨0, [[Felt.ofNat' x.val]]⟩) fun _ _ => toField_exact
   | .mk w .fromField, [[p], [x]] =>
     some ⟨if w = .u128 then limbs p x else fromField w.bound p x, .fromField, by
       intro R
       cases w <;> first | exact fromField_exact | exact limbs_exact⟩
   | .mk w (.overflow sub), [[p], [x], [y]] =>
-    if h : w.admits x ∧ w.admits y then
-      some ⟨MathSigned.overflow sub w.half p x y, .overflow h.1 h.2,
-        fun _ => MathSigned.overflow_exact sub h.1 h.2⟩
-    else none
+    onDomain (And.elim Domain.overflow) (fun _ => MathSigned.overflow sub w.half p x y)
+      fun h _ => MathSigned.overflow_exact sub h.1 h.2
   | .mk w .diff, [[p], [x], [y]] =>
-    if h : w.admits x ∧ w.admits y then
-      some ⟨MathSigned.diff w.bound p x y, .diff h.1 h.2, fun _ => MathSigned.diff_exact w.span h.1 h.2⟩
-    else none
-  | .mk w .signedEq, [[x], [y]] =>
-    if h : w.admits x ∧ w.admits y then
-      some ⟨MathSigned.equal x y, .signedEq h.1 h.2, fun _ => MathSigned.eq_exact⟩
-    else none
-  | .mk w .signedMul, [[x], [y]] =>
-    if h : w ≠ .u128 ∧ w.admits x ∧ w.admits y then
-      some ⟨MathSigned.wide x y, .signedMul h.1 h.2.1 h.2.2, fun _ => MathSigned.wide_exact⟩
-    else none
-  | .mk w .signedTo, [[x]] =>
-    if h : w.admits x then some ⟨⟨0, [[Felt.ofInt (asInt x)]]⟩, .signedTo h, fun _ => MathSigned.toField_exact⟩
-    else none
+    onDomain (And.elim Domain.diff) (fun _ => MathSigned.diff w.bound p x y)
+      fun h _ => MathSigned.diff_exact w.span h.1 h.2
+  | .mk _ .signedEq, [[x], [y]] =>
+    onDomain (And.elim Domain.signedEq) (fun _ => MathSigned.equal x y)
+      fun _ _ => MathSigned.eq_exact
+  | .mk _ .signedMul, [[x], [y]] =>
+    onDomain (threePremises Domain.signedMul) (fun _ => MathSigned.wide x y)
+      fun _ _ => MathSigned.wide_exact
+  | .mk _ .signedTo, [[x]] =>
+    onDomain Domain.signedTo (fun _ => ⟨0, [[Felt.ofInt (asInt x)]]⟩)
+      fun _ _ => MathSigned.toField_exact
   | .mk w .signedFrom, [[p], [x]] =>
     some ⟨MathSigned.fromField w.half (if w = .u128 then 1 else 2) p x, .signedFrom, by
       intro R
@@ -318,22 +311,19 @@ def evaluate : (k : Primitive) → (xs : List Value) → Option (Evaluation k xs
   | .field op, [[x], [y]] =>
     some ⟨MathField.answer op x y, .field, fun _ => MathField.binary_exact op x y⟩
   | .fieldDiv, [[x], [y]] =>
-    if nz : y ≠ 0 then
-      some ⟨⟨0, [[MathField.quotient x y]]⟩, .fieldDiv nz, fun _ => MathField.division_exact x y nz⟩
-    else none
+    onDomain Domain.fieldDiv (fun _ => ⟨0, [[MathField.quotient x y]]⟩)
+      fun nz _ => MathField.division_exact x y nz
   | .fieldZero, [[x]] => some ⟨isZero x, .fieldZero, fun _ => zero_exact⟩
   | .immediate op n, [[x]] =>
-    if safe : op = .div → MathField.constant n ≠ 0 then
-      some ⟨MathField.immediate op x (MathField.constant n), .immediate safe,
-        fun _ => MathField.immediate_exact op n x safe⟩
-    else none
+    onDomain Domain.immediate (fun _ => MathField.immediate op x (MathField.constant n))
+      fun safe _ => MathField.immediate_exact op n x safe
   | _, _ => none
 
 variable {k : Primitive} {xs : List Value} {a : Answer}
 
 /-- Every admissible tuple has an independently computed answer. -/
 theorem total (d : Domain k xs) : ∃ e, evaluate k xs = some e := by
-  cases d <;> simp_all [evaluate, Width.admits]
+  cases d <;> simp_all [evaluate, onDomain, Width.admits]
 
 /-- The resulting function is exactly the actual primitive relation on the
 specified domain. In particular, a success cannot hide an invalid shape. -/
@@ -688,8 +678,8 @@ theorem equality_natural (program : V1.Sierra) (ctx : V1.ImplCtx)
   refine ⟨?_, ?_⟩
   · unfold check
     rw [decide_eq_true_iff]
-    simp [expected, resolved, predict, evaluate, ex, ey, hx, hy, equal, Primitive.rules, Primitive.signed]
+    simp [expected, resolved, predict, evaluate, onDomain, ex, ey, hx, hy, equal, Primitive.rules, Primitive.signed]
   · refine realize ?_ (equality_constructed _ _)
-    simp [predict, evaluate, ex, ey, hx, hy, equal]
+    simp [predict, evaluate, onDomain, ex, ey, hx, hy, equal]
 
 end HairyCairoChecker.Math.Integer

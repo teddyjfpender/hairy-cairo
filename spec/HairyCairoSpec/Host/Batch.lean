@@ -141,6 +141,7 @@ theorem account_preserves (caller : Nat) (calls : List (Nat × Request)) :
 changes only if the token leg commits. -/
 def settle (s : Ledger) (book : V1.Pool.Ledger) (asset locker pool : Nat)
     (n : Amount) (charge gas : Nat) : Receipt × V1.Pool.Ledger :=
+  if locker = pool ∨ book.debt ≠ n.val then (⟨s, some .denied, gas⟩, book) else
   let r := batch exec s (compile [(charge, .transfer asset locker pool n)]) s gas
   (r, if r.failure = none then {book with debt := book.debt - n.val} else book)
 
@@ -149,8 +150,13 @@ theorem settlement_rollback (s : Ledger) (book : V1.Pool.Ledger)
     (t a b : Nat) (n : Amount) (fee gas : Nat)
     (h : (settle s book t a b n fee gas).1.failure ≠ none) :
     (settle s book t a b n fee gas).1.world = s ∧
-    (settle s book t a b n fee gas).2 = book :=
-  ⟨batch_rollback exec s _ s gas h, ite_eq_right h⟩
+    (settle s book t a b n fee gas).2 = book := by
+  unfold settle at *
+  split
+  · exact ⟨rfl, rfl⟩
+  · rename_i good
+    rw [ite_eq_right good] at h
+    exact ⟨batch_rollback exec s _ s gas h, ite_eq_right h⟩
 
 /-- For a successful full payment between distinct parties the debt is
 cleared and the pool actually receives the exact amount. -/
@@ -160,7 +166,7 @@ theorem settlement_paid (s : Ledger) (v : s.Valid) (book : V1.Pool.Ledger)
     (settle s book t a b n fee gas).2.debt = 0 ∧
     (settle s book t a b n fee gas).1.world.balance t b = s.balance t b + n.val ∧
     (settle s book t a b n fee gas).1.world.balance t a + n.val = s.balance t a := by
-  simp only [settle, batch_correct _ s _ v, batch, step, move] at *
+  simp only [settle, ne, due, ne_eq, not_true_eq_false, or_self, ite_false, batch_correct _ s _ v, batch, step, move] at ok ⊢
   split at ok <;> try contradiction
   rename_i paid
   simp only [paid, ite_true]
@@ -171,6 +177,6 @@ theorem settlement_paid (s : Ledger) (v : s.Valid) (book : V1.Pool.Ledger)
   rename_i funds
   split at result <;> try contradiction
   cases result
-  simp [due, ne, Ne.symm ne, Nat.sub_add_cancel (Nat.le_of_not_gt funds)]
+  simp [Ne.symm ne, Nat.sub_add_cancel (Nat.le_of_not_gt funds)]
 
 end HairyCairoSpec.Host.Token

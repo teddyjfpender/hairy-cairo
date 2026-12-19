@@ -140,8 +140,23 @@ guarantee.
   The two endpoints are inclusive. Each type has an explicit inhabitant.
   The nonzero wrapper is distinct from its payload, including at matching
   cell sizes. Wrapping, unwrapping and widening the payload to `felt252`
-  preserve its value. Matching declarations must be unique. Zero-crossing
-  and negative intervals stay outside this rule.
+  preserve its value. Matching declarations must be unique.
+- A signed `BoundedInt` may cross zero when `−2^127 ≤ lo < 0 < hi < 2^127`.
+  The mathematical integer behind the field cell must lie in this closed
+  interval. On the nonzero branch of `bounded_int_is_zero` it must also
+  differ from zero. An unconditional wrap cannot introduce a nonzero
+  guarantee in this domain. Unwrapping and widening preserve the field
+  representation. A literal such as `PRIME − 3` cannot replace `−3` in
+  `BoundedInt<-5, 5>`.
+- `u128_to_u32_guarantees` produces four distinct linear values. The
+  checker uses [the strong four-limb relation](../../spec/HairyCairoSpec/Sierra/Libfuncs/Words.lean)
+  only when the verified statement is paired with four consecutive
+  `bounded_int_guarantee_verify<0, 2^32 − 1>` operations on those values
+  in order. Each consumes its token and advances the range pointer by two.
+  A guarantee can be stored. It cannot be created by a constant or offered
+  as an ordinary input, return, copy, snapshot or drop. Skipping a verifier
+  or overwriting a token loses the proof. The weak field equation alone
+  cannot justify the decomposition.
 - `ContractAddress` and `ClassHash` remain distinct, even though both use
   `[0, 2^251)`. Checked conversions from the field select the success or
   failure branch and advance the range-check pointer by three in both
@@ -206,7 +221,7 @@ guarantee.
   Type expansion bounds nesting by 64 and divides a budget
   of 4,096 among struct members. Exhaustion is a refusal. Loops, recursive
   calls, unproved libfuncs, general heap or dictionary operations, arbitrary
-  enums and deferred verification protocols remain outside this check.
+  enums and other deferred verification protocols remain outside this check.
 
 The claims are semantic for the supported Sierra relations. They do not
 establish every static source-language rule, every ownership or allocation
@@ -370,13 +385,13 @@ complete receipt hashes.
 
 | Cairo profile | Typed | Conditional only | Partial | Unsupported backend | Functions in typed programs |
 | --- | ---: | ---: | ---: | ---: | ---: |
-| 2.19.6 | 11 | 89 | 0 | 0 | 29 of 650 |
-| 2.22.0 | 11 | 89 | 0 | 0 | 29 of 650 |
+| 2.19.6 | 12 | 88 | 0 | 0 | 32 of 650 |
+| 2.22.0 | 12 | 88 | 0 | 0 | 32 of 650 |
 
-Both profiles admit `ap_revocation`, `boolean_ops`, `bounded_nonzero`,
+Both profiles admit `ap_revocation`, `boolean_ops`, `bounded_guarantees`, `bounded_nonzero`,
 `conversions`, `felt_arith`, `gas_balance`, `i128_ops`, `int_consts`, `legacy_constants`, `sint_ops` and
 `sn_addresses`. The regression gate pins both manifests, all 100 complete
-backend checks, these eleven specific all-functions proofs, and the program,
+backend checks, these twelve specific all-functions proofs, and the program,
 function and statement counts. A gain elsewhere cannot cancel a lost proof.
 The [negative controls](../../tools/test_automatic_coverage.py) exercise
 this rule. Conditional means the ordinary complete backend receipt succeeded
@@ -386,6 +401,14 @@ Unsupported backend means even the corresponding ordinary check refused the
 evidence. A missing tool, stale pin, malformed report or failed metadata check
 aborts measurement. These counts measure whole-program typing coverage.
 They give no rate for CASM execution witnesses or source validation.
+
+The [guarantee controls](../../tools/check_guarantees.lean) check all eleven
+inputs to `zero_test`, four concrete splits and the closed caller's Sierra
+return on each profile. A separate image decomposes `2^32` with low limb
+`2^32` and three zero limbs. All 21 CPU steps through RET succeed.
+The adjusted low limb equals `2^128`, so the physical range check fails
+and the witness must be refused. Other changes exercise aliasing, skipped
+or reordered verifiers, forged type properties and field-equivalent literals.
 
 For `bounded_nonzero` the [interval controls](../../tools/check_bounded.lean)
 also replay all 42 legal open inputs and the closed caller through RET
@@ -398,9 +421,14 @@ zero, one, two, three and five cells. Both releases replay five open
 `felt_arith` inputs and the closed caller. They reject altered selectors,
 padding, declaration flags, layouts and unsupported input domains.
 
+The `boolean_ops` and `bounded_nonzero` rows also record
+[finite source proofs](18-independent-assurance.md#finite-input-domains).
+These require every open input and the closed caller, with exact nominal
+types, raw cell values and checked execution through the final RET.
+
 The `felt_arith` row additionally records a
 [source preservation proof](18-independent-assurance.md#field-arithmetic-and-a-nested-call).
-The measurement elaborates the two test modules in a fresh directory and
+The measurement elaborates the test modules in a fresh directory and
 checks the five backend digests against the typed receipt. It also checks
 the original source and observation digests against the pinned files.
 That check covers both entries on the full domain. Its ten replay samples
@@ -410,11 +438,11 @@ translation and checks the placed LIR and proof of agreement with the
 reference image. The `make assurance-coverage` target requires both
 producers and both releases.
 
-In each profile, 53 of the 89 typed refusals stopped first at a parameter
+In each profile, 52 of the 88 typed refusals stopped first at a parameter
 or result type and four more at a callee return. The remaining 32 stopped
 first at a missing rule or unsupported arguments. A separate pass over
-**all** function declarations using the actual domain decoder found 491
-unsupported signatures on 2.19.6 and 490 on 2.22.0, across 87 programs in
+**all** function declarations using the actual domain decoder found 490
+unsupported signatures on 2.19.6 and 489 on 2.22.0, across 86 programs in
 each. Only `debug_branch` and `unreachable_branch` have fully supported
 signatures and still fail typing. They require `trace` and `unsafe_panic`,
 respectively. The 64-bit `GasBuiltin` domain removes the three former

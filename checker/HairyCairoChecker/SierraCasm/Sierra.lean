@@ -1017,4 +1017,38 @@ theorem Sierra.implFor_sem (p : Sierra) (d : Decl) {ctx ctx' : ImplCtx}
     · simp [Impl.sem]
     · by_cases hg : 2 < sizes.length ∧ sizes.length ≤ 127 <;> simp [hg, guard, Function.comp_def, Impl.sem]
 
+/-- Dispatch metadata exposed to the independent scalar-literal proof. -/
+def constantFamily (name : String) : Option (Option (Int × Int)) :=
+  match families.lookup name with
+  | some .feltConst => some (literalRange (name.dropEnd "_const".length).toString)
+  | _ => none
+
+/-- A single well-scoped scalar argument selects the same signed immediate. -/
+theorem Sierra.select_constant (p : Sierra) (ctx : ImplCtx) (name : String)
+    (args : List Json) (n : Int) (bounds : Option (Int × Int))
+    (family : constantFamily name = some bounds)
+    (read : args.mapM valueArg = some [n])
+    (ok : (bounds.all fun (lo, hi) => lo ≤ n && n < hi) = true) :
+    p.implFor ⟨name,args⟩ ctx = some (.const n) := by
+  unfold constantFamily at family
+  split at family <;> try contradiction
+  rename_i selected
+  cases family
+  let dispatch : Option Impl := do
+    let [v] ← args.mapM valueArg | none
+    guard (validLiteral (name.dropEnd "_const".length).toString args)
+    pure (.const v)
+  have eq : p.implFor ⟨name,args⟩ ctx = dispatch := by
+    unfold implFor
+    simp only [selected]
+    rfl
+  rw [eq]
+  have allowed : validLiteral (name.dropEnd "_const".length).toString args = true := by
+    unfold validLiteral
+    rw [read]
+    cases h : literalRange (name.dropEnd "_const".length).toString <;> rw [h] at ok <;> exact ok
+  unfold dispatch
+  rw [read, allowed]
+  rfl
+
 end HairyCairoChecker.V1

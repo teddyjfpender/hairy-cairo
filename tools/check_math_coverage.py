@@ -16,7 +16,9 @@ CATALOG = ROOT / "libfuncs/index.json"
 REPORT = ROOT / "docs/spec/mathematical-operations-coverage.json"
 VERSION = "cairo-lang-sierra 2.22.0"
 RULES = {"hc-math/uint/v1": ("u", 44), "hc-math/sint/v1": ("i", 34),
-         "hc-math/felt252/v1": ("felt252_", 9)}
+         "hc-math/felt252/v1": ("felt252_", 9), "hc-math/literal/v1": ("", 14)}
+LITERALS = {f"{sign}{width}_const" for sign in ("u", "i") for width in (8, 16, 32, 64, 128)} | {
+    "class_hash_const", "contract_address_const", "bytes31_const", "felt252_const"}
 
 
 def names(label, rows):
@@ -43,6 +45,8 @@ def report(catalog, lean):
         proofs = names(f"{rules} execution witnesses", group["witnesses"])
         if inventory & rows or not all(row.startswith(prefix) for row in rows):
             raise ValueError(f"overlapping or wrong arithmetic family for {rules}")
+        if rules == "hc-math/literal/v1" and rows != LITERALS:
+            raise ValueError("scalar literal inventory changed")
         if len(rows) != size or proofs != rows:
             raise ValueError(f"unexpected mathematical proof coverage for {rules}")
         counts[rules] = len(rows)
@@ -90,16 +94,22 @@ def negative_controls(catalog, lean, snapshot):
     for kind in ("unclassified", "renamed", "false_witness", "overstated", "duplicate", "lost_witness",
                  "signed_lost", "signed_duplicate", "signed_renamed", "swapped", "stale", "dropped_family",
                  "field_lost", "field_alias", "field_version", "zero_alias", "immediate_lost",
-                 "immediate_alias", "immediate_duplicate"):
+                 "immediate_alias", "immediate_duplicate", "literal_missing", "literal_alias"):
         altered = deepcopy(lean)
         index = deepcopy(catalog)
-        unsigned, signed, field = altered["groups"]
-        if kind == "unclassified":
-            altered["families"].remove("felt252_const")
+        unsigned, signed, field, literal = altered["groups"]
+        if kind == "literal_missing":
+            literal["witnesses"].remove("u64_const")
+        elif kind == "literal_alias":
+            for key in ("inventory", "witnesses"):
+                rows = literal[key]
+                rows[rows.index("i128_const")] = "qm31_const"
+        elif kind == "unclassified":
+            altered["families"].remove("qm31_const")
         elif kind == "renamed":
             # Simulate a simultaneous change of an uncovered ID in both tables.
             for rows in (index["ids"], altered["families"]):
-                rows[rows.index("felt252_const")] = "renamed_uncovered"
+                rows[rows.index("qm31_const")] = "renamed_uncovered"
         elif kind == "false_witness":
             unsigned["witnesses"][0] = "felt252_const"
         elif kind == "lost_witness":

@@ -1,22 +1,22 @@
 # Independent integer and field arithmetic
 
-The rules `hc-math/uint/v1`, [`hc-math/sint/v1`](#signed-integers) and
-[`hc-math/felt252/v1`](#field-arithmetic) cover **87 of the 288 generic Sierra IDs** in the pinned
-[Cairo 2.22.0 catalog](../../libfuncs/index.json). The 44 unsigned, 34 signed and
-nine field IDs each have an exact Sierra result, conditional CASM soundness
+The rules `hc-math/uint/v1`, [`hc-math/sint/v1`](#signed-integers),
+[`hc-math/felt252/v1`](#field-arithmetic) and `hc-math/literal/v1` cover **101 of the 288 generic Sierra IDs** in the pinned
+[Cairo 2.22.0 catalog](../../libfuncs/index.json). The 44 unsigned, 34 signed,
+nine field and 14 scalar literal IDs each have an exact Sierra result, conditional CASM soundness
 and a constructive execution proof for the standalone CASM fragment. The
 [coverage report](mathematical-operations-coverage.json) lists each ID
 once across four disjoint groups.
 
 | Evidence in this version | IDs |
 | --- | ---: |
-| Exact result, conditional CASM soundness and a standalone VM witness | 87 |
+| Exact result, conditional CASM soundness and a standalone VM witness | 101 |
 | Exact result and conditional CASM soundness, VM existence open | 0 |
-| Local families without this mathematical bridge | 198 |
+| Local families without this mathematical bridge | 184 |
 | Whole-program calls outside this operation model | 3 |
 
 An ID counts once even when several widths use one implementation. The
-201 IDs outside these rules can have other proofs, including existing
+187 IDs outside these rules can have other proofs, including existing
 CASM refinement theorems. The catalog determines the denominator only.
 The version and counts above apply to the pinned 2.22.0 catalog. A corpus
 case from a different release does not establish coverage of that release.
@@ -341,3 +341,19 @@ Sierra bridge against the edited definitions in the same Lean input.
 The checks do not edit the checkout. They test
 specific failure modes and cannot establish that all possible future
 specification errors will be detected.
+
+## Scalar literal proofs
+
+[Literal.lean](../../checker/HairyCairoChecker/Math/Literal.lean) checks
+standalone declarations for unsigned and signed integers at all five widths,
+`bytes31`, `class_hash`, `contract_address` and `felt252`. The table specifies
+half-open intervals before reduction. The field case accepts signed integers
+and computes their residues. The checker requires exactly one generic value
+and zero runtime operands.
+
+The kernel checks every registry family against the independent interval
+table. `total` covers every legal literal for every registry layout, and
+`binding` ties a successful prediction to the raw decoded integer. The exact
+Sierra result, conditional CASM theorem and constructed local run use that
+same value. A deferred immediate exits the fragment with zero instructions.
+This does not prove a later store or its gas charge.

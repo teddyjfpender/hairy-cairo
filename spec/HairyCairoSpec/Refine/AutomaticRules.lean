@@ -1,3 +1,4 @@
+import HairyCairoSpec.Sierra.Libfuncs.Words
 import HairyCairoSpec.Refine.Automatic
 import HairyCairoSpec.Refine.Libfuncs.Scalar
 import HairyCairoSpec.Refine.MathField
@@ -360,13 +361,51 @@ def splitWords : Rule (fun _ => uint128sFromFelt) :=
         exact ⟨_, rfl, .cons (.cons trivial .nil)
           (.cons (.cons (wordOfNat hq) .nil) (.cons (.cons (wordOfNat hr) .nil) .nil))⟩
 
+-- A guarantee has its own nominal tag. It never enters the ordinary type
+-- decoder, so it cannot be copied, dropped or supplied by an external input.
+private def token32 (id : Nat) : Ty := ⟨some id, [.word 32]⟩
+
+private def limb (x : Nat) : Felt := ⟨x % 2^32, Nat.lt_trans (Nat.mod_lt _ (by decide)) (by decide)⟩
+
+/-- The strong four-limb relation, available only for a paired producer. -/
+def produceWords (id : Nat) : Rule (fun _ => guaranteedWords) :=
+  single _ [scalar (.word 128)] (List.replicate 4 (token32 id))
+    (fun vs =>
+      let x := ((vs.headD []).headD 0).val
+      [[limb x], [limb (x / 2^32)], [limb (x / 2^64)], [limb (x / 2^96)]])
+    guaranteedWords_det fun _ h => by
+      obtain ⟨x, _, rfl, hx, he⟩ := takeCell h
+      cases he
+      have good (v : Nat) : Good (token32 id).cells [limb v] :=
+        .cons (Nat.mod_lt _ (by decide : 0 < 2^32)) .nil
+      refine ⟨.cons (good _) (.cons (good _) (.cons (good _) (.cons (good _) .nil))),
+        ⟨x, rfl, hx⟩, rfl, x, _, _, _, _, rfl, rfl, ?_, ?_, ?_, ?_, ?_⟩
+      all_goals
+        change x.val < 2^128 at hx
+        simp only [limb, List.headD_cons]
+        omega
+
+/-- A verifier consumes one token and advances the range-check pointer by two. -/
+def consumeWord (id : Nat) : Rule (fun _ => verifyU32) :=
+  have det : verifyU32.Deterministic := by
+    rintro _ _ _ _ _ _ ⟨rfl, a, x, rfl, rfl, _⟩ ⟨rfl, b, y, e, rfl, _⟩
+    cases e; exact ⟨rfl, rfl⟩
+  single _ [scalar .rc, token32 id] [scalar .rc]
+    (fun vs => [[(vs.headD []).headD 0 + Felt.ofNat' 2]]) det fun _ h => by
+      obtain ⟨p, _, rfl, _, ht⟩ := takeCell h
+      obtain ⟨_, rfl, hv⟩ := one ht
+      cases hv with
+      | cons hx he =>
+        cases he
+        exact ⟨.cons (.cons trivial .nil) .nil, ⟨_, _, rfl⟩, rfl, p, _, rfl, rfl, hx⟩
+
 private def boolean (n : Nat) : Ty := ⟨some n, [.bit]⟩
 private def readBool (v : Value) : Bool := v.headD 0 == 1
 
 private theorem readBit (b : Bool) : readBool [bit b] = b := by cases b <;> decide
 
 private theorem goodBit (b : Bool) : Good [.bit] [bit b] := by
-  apply Good.cons _ .nil
+  apply Aligned.cons _ .nil
   cases b <;> decide
 
 private theorem bitInj {a b : Bool} : bit a = bit b → a = b := by

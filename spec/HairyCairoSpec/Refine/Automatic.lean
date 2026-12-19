@@ -40,69 +40,55 @@ theorem Total.returns (h : Total P H i V vs) : Returns P H i V vs := by
   | invoke hp hv pre _ rel br len _ ih => exact .invoke hp hv pre rel br len ih
   | call hp hv _ len _ callee resume => exact .call hp hv callee len resume
 
+-- Invert a total computation at the actual statement. Both uniqueness and
+-- semantic typing need the continuation for every possible transition.
+private theorem Total.observe {s : PStmt} (h : Total P H i V vs) (hp : P i = some s) :
+    match s with
+    | .ret args => V.get args = some vs
+    | .invoke sem args brs => ∀ {vals}, V.get args = some vals → (sem H).pre vals ∧
+        ∀ {b outs t xs}, (sem H).rel b vals outs → brs[b]? = some (t, xs) →
+          Total P H t ((V.drop args).setAll xs outs) vs
+    | .call entry ps args xs => ∀ {vals}, V.get args = some vals →
+        ∃ rets, Total P H entry (Env.ofList ps vals) rets ∧
+          Total P H (i + 1) ((V.drop args).setAll xs rets) vs := by
+  cases h with
+  | ret hp' hv => cases Option.some.inj (hp.symm.trans hp'); exact hv
+  | invoke hp' hv pre det rel br _ tail =>
+    cases Option.some.inj (hp.symm.trans hp')
+    intro _ get
+    cases Option.some.inj (get.symm.trans hv)
+    refine ⟨pre, ?_⟩
+    intro _ _ _ _ result target
+    obtain ⟨rfl, rfl⟩ := det _ _ _ _ _ pre rel result
+    cases Option.some.inj (br.symm.trans target)
+    exact tail
+  | call hp' hv callee _ resume =>
+    cases Option.some.inj (hp.symm.trans hp')
+    intro _ get
+    cases Option.some.inj (get.symm.trans hv)
+    exact ⟨_, callee, resume⟩
+
 theorem Total.unique (h : Total P H i V vs) {other : List Value}
     (r : Returns P H i V other) : other = vs := by
-  induction h generalizing other with
-  | ret hp hv =>
-    cases r with
-    | call hp' | invoke hp' => rw [hp] at hp'; cases hp'
-    | ret hp' hv' => rw [hp] at hp'; cases hp'; rw [hv] at hv'; cases hv'; rfl
-  | invoke hp hv pre det rel br len _ ih =>
-    cases r with
-    | ret hp' _ | call hp' => rw [hp] at hp'; cases hp'
-    | invoke hp' hv' _ rel' br' _ r =>
-      rw [hp] at hp'; cases hp'
-      rw [hv] at hv'; cases hv'
-      obtain ⟨rfl, rfl⟩ := det _ _ _ _ _ pre rel rel'
-      rw [br] at br'; cases br'
-      exact ih r
+  induction r generalizing vs with
+  | ret hp hv => exact Option.some.inj (hv.symm.trans (h.observe hp))
+  | invoke hp hv _ rel br _ _ ih => exact ih ((h.observe hp hv).2 rel br)
   | call hp hv _ _ _ callee resume =>
-    cases r with
-    | ret hp' _ | invoke hp' => rw [hp] at hp'; cases hp'
-    | call hp' hv' callee' _ resume' =>
-      rw [hp] at hp'; cases hp'
-      rw [hv] at hv'; cases hv'
-      cases callee callee'
-      exact resume resume'
+    obtain ⟨_, run, tail⟩ := h.observe hp hv
+    cases callee run
+    exact resume tail
 
 /-- The invariant is inhabited precisely where we can exhibit a total computation. -/
 def typing (P : Nat → Option PStmt) (H : RunContext) : Typing P H where
   holds i V := ∃ vs, Total P H i V vs
-  inputs := by
-    rintro _ _ _ _ _ _ ⟨_, h⟩ hp hv
-    cases h with
-    | ret hp' _ | call hp' => rw [hp] at hp'; cases hp'
-    | invoke hp' hv' pre =>
-      rw [hp] at hp'; cases hp'
-      rw [hv] at hv'; cases hv'
-      exact pre
-  next := by
-    rintro _ _ _ _ _ _ _ _ _ _ ⟨_, h⟩ hp hv pre rel br _
-    cases h with
-    | ret hp' _ | call hp' => rw [hp] at hp'; cases hp'
-    | invoke hp' hv' _ det rel' br' _ hnext =>
-      rw [hp] at hp'; cases hp'
-      rw [hv] at hv'; cases hv'
-      obtain ⟨rfl, rfl⟩ := det _ _ _ _ _ pre rel rel'
-      rw [br] at br'; cases br'
-      exact ⟨_, hnext⟩
-  enter := by
-    rintro _ _ _ _ _ _ _ ⟨_, h⟩ hp hv
-    cases h with
-    | ret hp' _ | invoke hp' => rw [hp] at hp'; cases hp'
-    | call hp' hv' callee =>
-      rw [hp] at hp'; cases hp'
-      rw [hv] at hv'; cases hv'
-      exact ⟨_, callee⟩
+  inputs h hp hv := h.elim fun _ run => (run.observe hp hv).1
+  next h hp hv _ rel br _ := h.elim fun _ run => ⟨_, (run.observe hp hv).2 rel br⟩
+  enter h hp hv := h.elim fun _ run => (run.observe hp hv).imp fun _ e => e.1
   resume := by
-    rintro _ _ _ _ _ _ _ _ ⟨_, h⟩ hp hv callee' _
-    cases h with
-    | ret hp' _ | invoke hp' => rw [hp] at hp'; cases hp'
-    | call hp' hv' callee _ resume =>
-      rw [hp] at hp'; cases hp'
-      rw [hv] at hv'; cases hv'
-      cases callee.unique callee'
-      exact ⟨_, resume⟩
+    rintro _ _ _ _ _ _ _ _ ⟨_, run⟩ hp hv ret _
+    obtain ⟨_, callee, tail⟩ := run.observe hp hv
+    cases callee.unique ret
+    exact ⟨_, tail⟩
 
 theorem Total.safe (h : Total P H i V vs) : ¬ IllTyped P H i V :=
   (typing P H).safe ⟨vs, h⟩
@@ -131,6 +117,8 @@ inductive Cell where
   | divisor (bits : Nat) (pos : 0 < bits)
   /-- Strictly positive bounded integers. The flag distinguishes the NonZero wrapper. -/
   | positive (lo hi : Int) (valid : 0 < lo ∧ lo ≤ hi ∧ hi < PRIME) (wrapped : Bool)
+  /-- A small signed interval containing both signs. Its NonZero wrapper excludes zero. -/
+  | crossing (lo hi : Int) (valid : -(2^127) ≤ lo ∧ lo < 0 ∧ 0 < hi ∧ hi < 2^127) (wrapped : Bool)
   /-- Pointer, with the physical range-check assumption handled by the backend. -/
   | rc
   /-- Linear, read-only GasBuiltin under the 64-bit available_gas profile. -/
@@ -165,6 +153,7 @@ def Cell.ok : Cell → Felt → Prop
   | .address _, x => x.val < 2 ^ 251
   | .divisor bits _, x => 0 < x.val ∧ x.val < 2 ^ bits
   | .positive lo hi _ _, x => lo ≤ (x.val : Int) ∧ (x.val : Int) ≤ hi
+  | .crossing lo hi _ nz, x => lo ≤ asInt x ∧ asInt x ≤ hi ∧ (nz → x.val ≠ 0)
   | .zero, x => x = 0
   | .bit, x => x = 0 ∨ x = 1
 
@@ -192,47 +181,44 @@ theorem signed_iff {bits : Nat} (width : bits ≤ 128) (x : Felt) :
     rw [signed_roundtrip width lo hi]
     exact ⟨lo, hi⟩
 
-/-- A flattened value with exactly the prescribed cells. -/
-inductive Good : List Cell → Value → Prop where
-  /-- Empty struct. -/
-  | nil : Good [] []
-  /-- One valid cell and the remainder. -/
-  | cons {c cs x xs} : Cell.ok c x → Good cs xs → Good (c :: cs) (x :: xs)
+/-- Pointwise evidence with exact arity at both levels of the value layout. -/
+inductive Aligned {α β : Type} (R : α → β → Prop) : List α → List β → Prop where
+  /-- Empty struct or no arguments. -/
+  | nil : Aligned R [] []
+  /-- One valid cell or argument followed by the remainder. -/
+  | cons {a as b bs} : R a b → Aligned R as bs → Aligned R (a :: as) (b :: bs)
 
-instance goodDec : ∀ cs xs, Decidable (Good cs xs)
+variable {α β : Type} {R : α → β → Prop}
+
+instance alignedDec [∀ a b, Decidable (R a b)] : ∀ as bs, Decidable (Aligned R as bs)
   | [], [] => isTrue .nil
   | _ :: _, [] | [], _ :: _ => isFalse (by intro h; cases h)
-  | c :: cs, x :: xs =>
-    if h : c.ok x then
-      match goodDec cs xs with
-      | .isTrue hg => isTrue (.cons h hg)
-      | .isFalse hn => isFalse (by rintro (_ | ⟨_, ht⟩); exact hn ht)
-    else isFalse (by rintro (_ | ⟨hx, _⟩); exact h hx)
-
-/-- Typed lists at libfunc and function boundaries. -/
-inductive Typed : List Ty → List Value → Prop where
-  /-- No arguments. -/
-  | nil : Typed [] []
-  /-- One argument followed by the others. -/
-  | cons {t ts v vs} : Good (Ty.cells t) v → Typed ts vs → Typed (t :: ts) (v :: vs)
-
-instance typedDec : ∀ ts vs, Decidable (Typed ts vs)
-  | [], [] => isTrue .nil
-  | _ :: _, [] | [], _ :: _ => isFalse (by intro h; cases h)
-  | t :: ts, v :: vs =>
-    if h : Good t.cells v then
-      match typedDec ts vs with
-      | .isTrue hg => isTrue (.cons h hg)
+  | a :: as, b :: bs =>
+    if h : R a b then
+      match alignedDec as bs with
+      | .isTrue hs => isTrue (.cons h hs)
       | .isFalse hn => isFalse (by rintro (_ | ⟨_, ht⟩); exact hn ht)
     else isFalse (by rintro (_ | ⟨hv, _⟩); exact h hv)
 
+theorem Aligned.length {as bs} (h : Aligned R as bs) : bs.length = as.length := by
+  induction h <;> simp_all
+
+private theorem Aligned.inhabited (witness : ∀ a, ∃ b, R a b) (as : List α) :
+    ∃ bs, Aligned R as bs := by
+  induction as with
+  | nil => exact ⟨_, .nil⟩
+  | cons a _ ih =>
+    obtain ⟨_, ha⟩ := witness a
+    obtain ⟨_, hs⟩ := ih
+    exact ⟨_, .cons ha hs⟩
+
+/-- A flattened value with exactly the prescribed cells. -/
+abbrev Good := Aligned Cell.ok
+
+/-- Typed lists at libfunc and function boundaries. -/
+abbrev Typed := Aligned (fun t : Ty => Good t.cells)
+
 variable {ts : List Ty} {cs : List Cell} {v : Value}
-
-theorem Good.length (h : Good cs v) : v.length = cs.length := by
-  induction h <;> simp_all
-
-theorem Typed.length (h : Typed ts vs) : vs.length = ts.length := by
-  induction h <;> simp_all
 
 theorem Typed.sizes (h : Typed ts vs) : vs.map List.length = ts.map (·.cells.length) := by
   induction h with
@@ -255,21 +241,12 @@ theorem Typed.inhabited (ts : List Ty) : ∃ vs, Typed ts vs := by
       exact ⟨0, by rw [Cell.ok, show asInt 0 = 0 by decide]; omega⟩
     | positive lo hi valid _ =>
       exact ⟨⟨lo.toNat, by omega⟩, by simp only [Cell.ok]; omega⟩
+    | crossing _ _ valid _ =>
+      refine ⟨1, ?_⟩
+      simp only [Cell.ok, show asInt 1 = 1 by decide, show (1 : Felt).val = 1 by decide]
+      omega
     | divisor _ pos => exact ⟨1, Nat.zero_lt_one, Nat.one_lt_pow (Nat.ne_of_gt pos) (by decide)⟩
-  have cells : ∀ cs, ∃ v, Good cs v := by
-    intro cs
-    induction cs with
-    | nil => exact ⟨_, .nil⟩
-    | cons c _ ih =>
-      obtain ⟨_, hc⟩ := cell c
-      obtain ⟨_, ht⟩ := ih
-      exact ⟨_, .cons hc ht⟩
-  induction ts with
-  | nil => exact ⟨_, .nil⟩
-  | cons t _ ih =>
-    obtain ⟨_, hc⟩ := cells t.cells
-    obtain ⟨_, ht⟩ := ih
-    exact ⟨_, .cons hc ht⟩
+  exact Aligned.inhabited (fun t : Ty => Aligned.inhabited cell t.cells) ts
 
 theorem Good.append {ds : List Cell} {w : Value} (h : Good cs v) (g : Good ds w) :
     Good (cs ++ ds) (v ++ w) := by

@@ -1,9 +1,9 @@
 # 18 Independent assurance for Cairo
 
 **Status on 19 December 2026**. Experimental, for Cairo 2.19.6 and 2.22.0.
-A small closed language, five exact open addition templates and the
-two-entry `felt_arith` program have a checked path from original source
-bytes through an actual VM return.
+A small closed language, five exact open addition templates and three
+two-entry programs have a checked path from original source bytes
+through an actual VM return.
 The general production gate remains closed.
 [Chapter 17](17-source-assurance.md) specifies the full release obligations.
 [ADR 0050](../adr/0050-independent-assurance.md) explains the change in authority.
@@ -69,6 +69,7 @@ record those limits.
 | `source-check` | Source legality and both directions of preservation for the closed fragment, including a checked execution. Optional LIR is checked against the same Sierra. | Broader Cairo, costs, external effects, compatibility and deployment |
 | [Open addition harness](#open-overflowing-addition) | Source, Sierra, native LIR and VM results for all operand pairs on accepted unsigned addition layouts. | Test harness only. Fixed files, unmetered execution, one pointer base and two bytecode layouts. |
 | [Field arithmetic harness](#field-arithmetic-and-a-nested-call) | Both entries of one exact metered source, native LIR, typed Sierra and VM execution for every field input on both pipelines. | Test harness only. One layout without hints, builtins or gas operations. |
+| [Finite input harness](#finite-input-domains) | Both entries of `boolean_ops` and `bounded_nonzero` through native LIR, Sierra and the VM on both pipelines, covering the full declared domains. | Test harness only. Exact files and layouts with no hints, builtins or gas operations. |
 | `source-eval`, `source-compare` | Independent expected values and an optional policy decision on two observations | No claim about the origin, execution or verification of either artifact |
 
 The new gates never promote partial or conditional evidence to a stronger
@@ -271,6 +272,50 @@ the resulting images against the same typed theorem, with 20 executions
 and 1,746 altered traces across both profiles. The optional OCaml VM
 must agree on every populated cell and pre-instruction register triple.
 
+## Finite input domains
+
+The [source definitions](../../tools/FiniteSource.lean) have no imports.
+They fix the exact files, allowed arguments and results using Booleans
+and natural numbers. The verifier selects the release, including the
+`extern_outside_corelib` attribute in the 2.22.0 bounded program.
+Both programs have one open entry and one closed caller.
+
+| Program | Open domain and source result | Closed result | Replays per artifact | Refusals per artifact |
+| --- | --- | --- | ---: | ---: |
+| `boolean_ops` | All four ordered Boolean pairs, returning AND, OR and XOR as field elements | `((0,1,1),(1,1,0))` | 5 | 123 |
+| `bounded_nonzero` | Every integer from 1 through 42, preserved by wrapping, unwrapping and widening | `17` | 43 | 286 |
+
+The [finite checker](../../tools/FiniteTranslation.lean) requires proof
+that the enumeration covers every legal input. It checks the caller
+separately, proves distinct open arguments remain distinct in memory,
+and checks the raw input and output cells before any field reduction
+can hide a difference. [Machine frames](../../tools/FiniteLayouts.lean)
+are constructed from instructions and temporaries without reading the
+source answer. Each accepted image supplies an actual execution through
+the final RET, including both nested calls for the Boolean caller.
+
+The [shared theorem](../../tools/ProgramProof.lean) takes that evidence
+for all inputs and proves Sierra preservation in every execution context,
+preservation of native placed LIR after replay, and machine preservation.
+It checks progress at every prefix of the honest image and covers all
+returning images satisfying `Automatic.Run`. It does not assume that every
+arbitrary memory image admits an execution. The native and reference
+machines agree by composition through the same source meaning.
+
+`make assurance-coverage` runs the [driver](../../tools/check_compiled_finite.lean)
+on both releases and both producers. The eight artifacts account for
+192 executions and 1,636 expected refusals, plus two detached LIR
+bindings per native artifact. Changes include individual machine words
+and frame cells, wrong source results, altered nominal IDs, different
+bounds and a result differing by a field modulus. Twelve additional
+[source mutations](../../tools/check_source_mutations.py) check the
+interpretation and coverage proofs themselves. The resulting
+`hc-test/source-boolean/v1` and `hc-test/source-bounded/v1` reports bind
+the same files as the field report. These freshly elaborated test proofs
+are outside the installed checker. The compiler frontend, the meaning
+of the declared external function and general source parsing remain
+outside these proofs.
+
 ## Compatibility and the shared error
 
 For the [constant fixture](../../conformance/probes/equality/constant.cairo),
@@ -350,11 +395,11 @@ The separately pinned Lean VM also exercises its range-check builtin.
 
 | Gate | Measured evidence | Remaining boundary |
 | --- | --- | --- |
-| [Mathematical operations](mathematical-operations.md) | 87 of 288 generic 2.22.0 IDs (44 unsigned, 34 signed and nine field) have exact results and constructive standalone VM runs. Both signed and unsigned byte pairs are exhausted, with 5,189 boundary replays. | 201 lack this bridge. Composing the frames in whole programs and independent mathematical review remain open. |
+| [Mathematical operations](mathematical-operations.md) | 101 of 288 generic 2.22.0 IDs (44 unsigned, 34 signed, nine field and 14 scalar literals) have exact results and constructive standalone VM runs. Both signed and unsigned byte pairs are exhausted, with 5,189 boundary replays. | 187 lack this bridge. Composing the frames in whole programs and independent mathematical review remain open. |
 | [Open VM replay](automatic-typing.md#cli-and-witness-format) | 80 runs from 20 native and upstream images. All 60 wrong-arm or incomplete witnesses pass raw steps but fail range validation. All 65,536 ordered inputs pass for each of four compiled `u8` programs. | Unmetered addition at a fixed initial range-check pointer. The universal backend theorem still requires `Automatic.Run` for other images. |
 | [Independent range validation](cairo-vm-lean.md#range-check-builtin) | The external Lean VM executes 1,740 CPU instructions in 120 runs, accepts 80 and rejects 40 wrong branches at the builtin. Another 16 malformed requests or VM errors must fail separately. | One untrusted hint bit and one standard range-check cell. No general equivalence between the two VM models. |
 | [Control flow](control-flow.md) | Two compiler outputs, 32 typed paths, 496 Sierra steps per compiler, 264 upstream instruction PCs and 798 negative checks. External replay verifies 656 register rows and adds 736 negative checks. | One unmetered acyclic program with one suspended Sierra caller. The test caller is outside its Sierra certificate. |
-| [Typed coverage](automatic-typing.md) | Per pinned profile, 100 of 100 metered backend proofs, 11 of 100 typed programs and 29 of 650 functions within accepted programs. | The other 89 are conditional. The gate protects `ap_revocation`, `boolean_ops`, `bounded_nonzero`, `conversions`, `felt_arith`, `gas_balance`, `i128_ops`, `int_consts`, `legacy_constants`, `sint_ops` and `sn_addresses` by name. See `build/conform/metered-coverage.json`. |
+| [Typed coverage](automatic-typing.md) | Per pinned profile, 100 of 100 metered backend proofs, 12 of 100 typed programs and 32 of 650 functions within accepted programs. | The other 88 are conditional. The gate protects `ap_revocation`, `boolean_ops`, `bounded_guarantees`, `bounded_nonzero`, `conversions`, `felt_arith`, `gas_balance`, `i128_ops`, `int_consts`, `legacy_constants`, `sint_ops` and `sn_addresses` by name. See `build/conform/metered-coverage.json`. |
 | [Dictionaries](dictionary-model.md) | 12 histories, 72 accesses, 24 finalizations, 396 negative controls. The live run compares 234 returned cells from native and upstream 2.22.0. | Explicit addresses in the model and one shared VM. A complete proof of the squash routine and its range-check trace remains open. |
 | [Stateful host and Ekubo](host-assurance.md) | 30 synthetic nested transactions. One real Core class, 180 recorded and 318 generated calls, 3,452 effects, 22 successful swaps and 44 expected panics for seed 130. | Two code images share a runner. Nested callbacks are modeled. Arbitrary Starknet environments and complete business invariants remain open. |
 | [Gas](gas-model.md) | Lean proves a reserve bound on every finite graph prefix under the supplied tariff. Quint replay covers 13 complete paths, 239 transitions, withdrawal thresholds, refunds and unspent gas. | The tariff, selected control-flow path, external charges and their relationship to physical work need independent justification. |
@@ -428,6 +473,12 @@ needs a general proof or translation validation for every application.
 The broader tests apply to the trusted baseline. Reviewed new workloads,
 isolated execution of candidate compilers and calibrated proving and
 compilation measurements are separate work.
+
+The [token and account model](token-preservation.md) includes supply
+conservation across each transfer, metered account batches, authenticated
+voter identities as inputs, and two-leg settlement of a pool quote.
+Its endpoint is a logical instruction machine. Compiled contract execution
+remains a separate proof obligation.
 
 ## Work remaining before a production decision
 
