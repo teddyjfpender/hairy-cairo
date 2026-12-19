@@ -1,4 +1,4 @@
-"""Fail closed on any untyped program or unbridged operation.
+"""Fail closed on missing proofs, detached execution or unresolved VM differences.
 
 Run through make production-preflight, which rebuilds both coverage reports
 first. This is a necessary coverage condition only. Passing cannot mint a
@@ -12,6 +12,7 @@ import sys
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import check_automatic_coverage as auto  # noqa: E402
 import check_math_coverage as math  # noqa: E402
+import check_readiness as readiness  # noqa: E402
 
 
 def operation_gaps(version, base, row, raw, rules, paired):
@@ -74,6 +75,43 @@ def gaps(coverage, catalog, evidence, checker, rules):
     return issues
 
 
+def replay_gaps(coverage, work):
+    """Bind source proofs to the current native run and require strict measured compatibility.
+
+    Always reconcile the artifacts again. The saved readiness summary is not evidence.
+    This profile has actual paired VM budget probes. The legacy profile still has
+    its own static and paired source obligations in gaps().
+    """
+    live = readiness.reconcile(work)
+    version = readiness.UPSTREAM_VERSION
+    auto.ensure(live["cairo"] == version, "unexpected replay profile")
+    issues = []
+    for criterion in ("complete", "gas"):
+        for key in readiness.POLICIES[criterion]:
+            for name in live["issues"][key]:
+                issues.append(f"{version}/{name}: unresolved {key}")
+    for row in coverage["profiles"][version]["cases"]:
+        name = row["case"]
+        if name not in auto.SOURCE_PROOFS:
+            continue  # gaps() already refuses every unregistered program.
+        replay = live["programs"]["corpus/" + name]["metered"]
+        if replay["status"] != "pass" or replay["scope"] != "complete":
+            issues.append(f"{version}/{name}: missing complete native replay")
+            continue
+        source = row["source_receipts"]["native"]
+        lir = replay["evidence"]["lir"]["receipt"]
+        if (replay["source_sha256"] != source["source_sha256"]
+                or replay["reference_sha256"] != row["source_receipts"]["reference"]["backend"]["sierra_sha256"]
+                or replay["native_sha256"] != source["backend"]["sierra_sha256"]
+                or replay["certificate_sha256"] != source["backend"]["certificate_sha256"]
+                or lir["lir_sha256"] != source["lir_sha256"]
+                or lir["certificate_sha256"] != source["lir_certificate_sha256"]
+                or json.dumps(replay["evidence"]["lowering"], sort_keys=True)
+                != json.dumps(source["backend"], sort_keys=True)):
+            issues.append(f"{version}/{name}: native replay differs from source proof")
+    return issues
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("coverage", type=Path)
@@ -84,7 +122,9 @@ def main():
     evidence = math.report(catalog, inventory)
     math.check_snapshot(evidence, math.REPORT.read_text())
     rules = {name: group["rules"] for group in inventory["groups"] for name in group["witnesses"]}
-    issues = gaps(json.loads(args.coverage.read_bytes()), catalog, evidence, args.checker, rules)
+    coverage = json.loads(args.coverage.read_bytes())
+    issues = gaps(coverage, catalog, evidence, args.checker, rules)
+    issues.extend(replay_gaps(coverage, args.coverage.parent))
     if issues:
         raise SystemExit("Open coverage obligations\n" + "\n".join(issues))
     print("Coverage preflight passed. Class-level preservation and release review remain separate.")
@@ -93,5 +133,5 @@ def main():
 if __name__ == "__main__":
     try:
         main()
-    except (KeyError, TypeError, ValueError, OSError) as exc:
+    except (KeyError, IndexError, TypeError, ValueError, OSError) as exc:
         raise SystemExit(f"Invalid coverage evidence ({exc})") from None

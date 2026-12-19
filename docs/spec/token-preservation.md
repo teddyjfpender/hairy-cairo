@@ -62,7 +62,9 @@ without funds for the second leg.
 
 `make production-preflight` requires a fresh `make check`, the complete
 mathematical inventory and paired source and typing evidence for every
-pinned program on both profiles. It currently fails on uncovered obligations.
+pinned program on both profiles. It also requires the current
+[VM replay checks](gas-model.md#production-preflight). Both missing proofs
+and the measured serialization gas discrepancy currently block promotion.
 Neither this preflight nor the unsigned preview packaging target authorizes
 production. A separate artifact-specific proof must still connect source
 modules, ABI, concrete storage, syscall frames, metering, and the exact
