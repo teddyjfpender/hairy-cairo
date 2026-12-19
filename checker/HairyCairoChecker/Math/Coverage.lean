@@ -1,3 +1,4 @@
+import HairyCairoChecker.Math.Align
 import HairyCairoChecker.Math.Boolean
 import HairyCairoChecker.Math.Bounded
 import HairyCairoChecker.Math.BoundedArithmetic
@@ -27,6 +28,8 @@ variable {p : V1.Sierra} {d : V1.Decl} {ctx : ImplCtx}
 /-- A versioned rule supports this exact declaration. The execution proof
 is for the standalone frame of the operation. -/
 inductive Evidence (program : V1.Sierra) (decl : V1.Decl) (context : ImplCtx) : String → Prop
+  /-- Checked local AP adjustment and exact empty result. -/
+  | align (h : Align.Evidence program decl context) : Evidence program decl context Align.version
   /-- Integers and field operations, including signed immediate operands. -/
   | integer (k : Integer.Primitive) (selected : Integer.resolve program decl context = some k)
       (inhabited : ∃ xs, Integer.Domain k xs ∧ Integer.Placed k xs)
@@ -248,6 +251,7 @@ private def pairConstant (p : V1.Sierra) (d : V1.Decl) (ctx : ImplCtx) :
 rule for unknown specializations or an alias of a supported builder. -/
 def classify (p : V1.Sierra) (d : V1.Decl) (ctx : ImplCtx) :
     Option {v // Evidence p d ctx v} :=
+  if h : Align.Admitted d ctx then some ⟨_, .align (Align.complete p h)⟩ else
   product p d ctx <|> store p d ctx <|> structural p d ctx <|> enumeration p d ctx <|>
     integer p d ctx <|> literal p d ctx <|> boolean p d ctx <|> bounded p d ctx <|>
     arithmetic p d ctx <|> scalarConstant p d ctx <|> pairConstant p d ctx

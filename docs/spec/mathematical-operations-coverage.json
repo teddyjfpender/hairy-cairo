@@ -13,7 +13,8 @@
     "hc-math/store/v1": 1,
     "hc-math/struct/v1": 3,
     "hc-math/const-immediate/v2": 1,
-    "hc-math/enum/v1": 3
+    "hc-math/enum/v1": 3,
+    "hc-math/align/v1": 1
   },
   "unit": "distinct generic Sierra IDs with a proved standalone specialization",
   "scope": "standalone operation proofs on admitted declarations only, no whole-program verdict",
@@ -118,9 +119,9 @@
     "pinned": 288,
     "local_families": 285,
     "whole_program_calls": 3,
-    "exact_sierra_and_conditional_casm": 123,
-    "also_constructive_local_execution": 123,
-    "without_this_mathematical_bridge": 165
+    "exact_sierra_and_conditional_casm": 124,
+    "also_constructive_local_execution": 124,
+    "without_this_mathematical_bridge": 164
   },
   "disjoint_groups": {
     "bridge_and_local_witness": [
@@ -135,6 +136,7 @@
       "bounded_int_mul",
       "bounded_int_sub",
       "bounded_int_wrap_non_zero",
+      "branch_align",
       "bytes31_const",
       "class_hash_const",
       "const_as_immediate",
@@ -273,7 +275,6 @@
       "bounded_int_trim_max",
       "bounded_int_trim_min",
       "box_forward_snapshot",
-      "branch_align",
       "bytes31_to_felt252",
       "bytes31_try_from_felt252",
       "call_contract_syscall",

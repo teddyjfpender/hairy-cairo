@@ -2,21 +2,21 @@
 
 The [coverage report](mathematical-operations-coverage.json) records the
 versioned rules, witnesses and remaining gaps for the pinned
-[Cairo 2.22.0 catalog](../../libfuncs/index.json). **123 of the 288 generic Sierra IDs**
+[Cairo 2.22.0 catalog](../../libfuncs/index.json). **124 of the 288 generic Sierra IDs**
 have at least one specialization with an exact Sierra result, conditional
 CASM soundness and a constructive execution proof for the standalone CASM
 fragment. Each ID appears once across the four disjoint groups below.
 
 | Evidence in this version | IDs |
 | --- | ---: |
-| Exact result, conditional CASM soundness and a standalone VM witness | 123 |
+| Exact result, conditional CASM soundness and a standalone VM witness | 124 |
 | Exact result and conditional CASM soundness, VM existence open | 0 |
-| Local families without this mathematical bridge | 162 |
+| Local families without this mathematical bridge | 161 |
 | Whole-program calls outside this operation model | 3 |
 
 An ID counts once even when several widths use one implementation.
 Coverage of one declaration leaves other specializations open. The
-165 IDs outside these rules can have other proofs, including existing
+164 IDs outside these rules can have other proofs, including existing
 CASM refinement theorems. The catalog determines the denominator only.
 The version and counts above apply to the pinned 2.22.0 catalog. A corpus
 case from a different release does not establish coverage of that release.
@@ -63,8 +63,8 @@ individual changed invocations before changing these two pins.
 
 | Profile | Reference invocations covered across 100 programs | Native invocations covered across five paired programs |
 | --- | ---: | ---: |
-| 2.19.6 | 12,838 of 25,086 | 79 of 96 |
-| 2.22.0 | 12,833 of 24,915 | 79 of 96 |
+| 2.19.6 | 15,308 of 25,086 | 81 of 96 |
+| 2.22.0 | 15,253 of 24,915 | 81 of 96 |
 
 An invocation counts once per static Sierra statement. Returns are
 excluded. The denominator includes control flow, storage operations and
@@ -77,6 +77,23 @@ every invocation. Its two literals, product construction and stack store
 all qualify. A separate [source proof](18-independent-assurance.md#constant-pair)
 checks the actual layout and full tuple through RET. The semantics of
 the external declarations are fixed by the verifier for this file.
+
+## Branch alignment
+
+The [arithmetic rule](../../spec/HairyCairoSpec/Math/Align.lean) takes a
+padding distance below 2^32. Zero leaves the registers unchanged and costs
+zero steps. Positive padding advances AP by exactly that distance and PC
+by two words in one step. FP stays fixed. Two paths padded by the difference
+from their respective APs to a common upper bound reach that same AP.
+
+[The machine proof](../../spec/HairyCairoSpec/Refine/MathAlign.lean)
+constructs both paths with immutable memory and proves the same effect and
+empty Sierra result for every permitted exiting run. The
+[checker](../../checker/HairyCairoChecker/Math/Align.lean) requires no
+generic arguments, one empty output tuple, and the exact instruction and
+immediate for a positive adjustment. The padding comes from the checked
+statement context. Correct choice of a common target on arbitrary program
+paths is a separate obligation. Step count alone does not determine gas.
 
 ## Moving, copying and discarding values
 

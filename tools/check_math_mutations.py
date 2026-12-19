@@ -40,6 +40,8 @@ STRUCT_CHECK = CHECK.with_name("Struct.lean")
 STRUCTURAL = MATH.with_name("Structural.lean")
 STRUCTURAL_BRIDGE = BRIDGE.with_name("MathStructural.lean")
 STRUCTURAL_CHECK = CHECK.with_name("Structural.lean")
+ALIGN = MATH.with_name("Align.lean")
+ALIGN_BRIDGE = BRIDGE.with_name("MathAlign.lean")
 PAIR = MATH.with_name("PairConstant.lean")
 PAIR_BRIDGE = BRIDGE.with_name("MathPairConstant.lean")
 PAIR_CHECK = CHECK.with_name("PairConstant.lean")
@@ -74,6 +76,11 @@ MUTATIONS = [
     (ENUM_CHECK, "found", '"enum_init", some 1 => some .second', '"enum_init", some 1 => some (.first false)'),
     (ENUM_CHECK, "resolve_iff", "if Declared p d ctx s then return s", "if True then return s"),
     (ENUM_CHECK, "check_iff", "if rules = version ∧", "if rules ≠ version ∧"),
+    (ALIGN, "effect", "pc + 2 * cost k", "pc + 1 * cost k"),
+    (ALIGN, "join", "ap + k, fp", "ap + k + 1, fp"),
+    (ALIGN, "effect", "k = 0 then 0 else 1", "k = 0 then 1 else 1"),
+    (ALIGN_BRIDGE, "step", "dstA := 9", "dstA := 8"),
+    (ALIGN_BRIDGE, "realized", "by_cases hz : k = 0", "by_cases hz : k = 1"),
     (PAIR, "bounded", "z < 2^128", "z ≤ 2^128"),
     (PAIR, "represents", "z < 2^128", "z < 2^127"),
     (PAIR, "nonzero", "lo ≠ 0 ∨ hi ≠ 0)", "lo ≠ 0 ∨ hi ≠ 1)"),
@@ -368,13 +375,13 @@ def main():
     files = {path: (ROOT / path).read_text() for path in dict.fromkeys(m[0] for m in MUTATIONS)}
     # Lean parses the imports. The empty module has only the default prelude.
     prelude = dependencies("")
-    for path in (MATH, SIGNED, FIELD, BOOLEAN, BOUNDED, ARITH, MOVEMENT, STORE, STRUCT, STRUCTURAL, SCALAR, PAIR, ENUM):
+    for path in (MATH, SIGNED, FIELD, BOOLEAN, BOUNDED, ARITH, MOVEMENT, STORE, STRUCT, STRUCTURAL, SCALAR, PAIR, ENUM, ALIGN):
         if not prelude or dependencies(files[path]) != prelude:
             raise ValueError(f"{path} gained a dependency, review its independence")
     for source, bridge in ((SIGNED, SIGNED_BRIDGE), (FIELD, FIELD_BRIDGE), (BOOLEAN, BOOLEAN_BRIDGE),
                            (BOUNDED, BOUNDED_BRIDGE), (ARITH, ARITH_BRIDGE), (MOVEMENT, MOVEMENT_CHECK),
                            (STORE, STORE_BRIDGE), (STRUCT, STRUCT_BRIDGE), (STRUCTURAL, STRUCTURAL_BRIDGE),
-                           (SCALAR, SCALAR_BRIDGE), (PAIR, PAIR_BRIDGE), (ENUM, ENUM_BRIDGE)):
+                           (SCALAR, SCALAR_BRIDGE), (PAIR, PAIR_BRIDGE), (ENUM, ENUM_BRIDGE), (ALIGN, ALIGN_BRIDGE)):
         files[source] = include_bridge(files[source], files[bridge], "Math." + source.stem)
     if dependencies("import HairyCairoSpec.Sierra.Libfuncs.Uint\n" + files[MATH]) == prelude:
         raise ValueError("dependency check missed an injected primitive relation")

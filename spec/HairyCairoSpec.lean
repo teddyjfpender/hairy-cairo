@@ -20,6 +20,7 @@ import HairyCairoSpec.Refine.AutomaticOutcome
 import HairyCairoSpec.Refine.AutomaticOutcomeMatch
 import HairyCairoSpec.Refine.AutomaticSigned
 import HairyCairoSpec.Math.Movement
+import HairyCairoSpec.Refine.MathAlign
 import HairyCairoSpec.Refine.MathBoolean
 import HairyCairoSpec.Refine.MathBounded
 import HairyCairoSpec.Refine.MathBoundedArithmetic

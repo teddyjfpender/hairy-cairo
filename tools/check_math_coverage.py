@@ -21,7 +21,8 @@ RULES = {"hc-math/uint/v1": ("u", 44), "hc-math/sint/v1": ("i", 34),
          "hc-math/bounded-arithmetic/v2": ("bounded_int_", 3),
          "hc-math/structural/v1": ("", 3), "hc-math/store/v1": ("store_temp", 1),
          "hc-math/struct/v1": ("struct_", 3), "hc-math/const-immediate/v2": ("const_as_immediate", 1),
-         "hc-math/enum/v1": ("enum_", 3)}
+         "hc-math/enum/v1": ("enum_", 3),
+         "hc-math/align/v1": ("branch_align", 1)}
 ENUMS = {
     "enum_init": "Both variants for ordinary two-way enums with a unit alternative, plus checked success constructors",
     "enum_match": "Both branches of unboxed two-way enum matches with a unit alternative",
@@ -99,6 +100,8 @@ def report(catalog, lean):
             raise ValueError("enum specialization inventory changed")
         if rules == "hc-math/struct/v1" and rows != set(STRUCTS):
             raise ValueError("struct specialization inventory changed")
+        if rules == "hc-math/align/v1" and rows != {"branch_align"}:
+            raise ValueError("alignment inventory changed")
         if rules == "hc-math/store/v1" and rows != {"store_temp"}:
             raise ValueError("store specialization inventory changed")
         if rules == "hc-math/bounded/v1" and rows != set(BOUNDED):
@@ -173,7 +176,8 @@ def check_snapshot(data, snapshot):
 
 def negative_controls(catalog, lean, snapshot):
     # Retain cardinalities wherever possible so a count-only check cannot pass.
-    for kind in ("unclassified", "renamed", "false_witness", "overstated", "duplicate", "lost_witness",
+    for kind in ("align_alias", "align_lost", "align_version",
+                 "unclassified", "renamed", "false_witness", "overstated", "duplicate", "lost_witness",
                  "signed_lost", "signed_duplicate", "signed_renamed", "swapped", "stale", "dropped_family",
                  "field_lost", "field_alias", "field_version", "zero_alias", "immediate_lost",
                  "immediate_alias", "immediate_duplicate", "literal_missing", "literal_alias",
@@ -192,8 +196,14 @@ def negative_controls(catalog, lean, snapshot):
         altered = deepcopy(lean)
         index = deepcopy(catalog)
         (unsigned, signed, field, literal, boolean, bounded, arithmetic,
-         movement, store, struct, scalar, enum) = altered["groups"]
-        if kind == "enum_lost":
+         movement, store, struct, scalar, enum, align) = altered["groups"]
+        if kind == "align_alias":
+            align["inventory"] = align["witnesses"] = ["branch_align_extra"]
+        elif kind == "align_lost":
+            align["witnesses"] = []
+        elif kind == "align_version":
+            align["rules"] = "hc-math/align/v0"
+        elif kind == "enum_lost":
             enum["witnesses"].remove("enum_match_v2")
         elif kind == "enum_alias":
             for key in ("inventory", "witnesses"):

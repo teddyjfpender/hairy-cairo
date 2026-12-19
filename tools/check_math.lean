@@ -1,3 +1,4 @@
+import HairyCairoChecker.Math.Align
 import HairyCairoChecker.Math.BoundedArithmetic
 import HairyCairoChecker.Math.Movement
 import HairyCairoChecker.Math.Bounded
@@ -1110,6 +1111,13 @@ private def group := Lean.Json.mkObj [
 
 end ScalarConstantRows
 
+private def alignRow : {name : String // ∀ (p : V1.Sierra) (ctx : V1.ImplCtx),
+    ctx.outs = [[]] → ctx.align < 2^32 →
+    (ctx.align = 0 ∨ (ctx.code ()).take 2 = HairyCairoChecker.Math.Align.encoding ctx.align) →
+    HairyCairoChecker.Math.Align.Evidence p ⟨name, []⟩ ctx} :=
+  ⟨"branch_align", fun p _ outs bound code =>
+    HairyCairoChecker.Math.Align.complete p ⟨rfl, rfl, outs, bound, code⟩⟩
+
 private def exportInventory : IO Unit := do
   let data ← IO.ofExcept (Lean.Json.parse (← IO.FS.readFile "../libfuncs/index.json"))
   let ids ← IO.ofExcept (data.getObjValAs? (List String) "ids")
@@ -1125,7 +1133,10 @@ private def exportInventory : IO Unit := do
   IO.println (Lean.Json.mkObj [
     ("groups", Lean.toJson [group version, group signedVersion, group fieldVersion, constants, BooleanRows.group,
       BoundedRows.group, ArithmeticRows.group, StructuralRows.group, StoreRows.group, StructRows.group,
-      ScalarConstantRows.group, EnumerationRows.group]),
+      ScalarConstantRows.group, EnumerationRows.group, Lean.Json.mkObj [
+        ("rules", Lean.toJson HairyCairoSpec.Math.Align.version),
+        ("inventory", Lean.toJson ["branch_align"]),
+        ("witnesses", Lean.toJson [alignRow.val])]]),
     ("single_cell", MovementRows.group),
     ("settled", BoundedRows.combined),
     ("families", Lean.toJson (V1.families.map Prod.fst)),
