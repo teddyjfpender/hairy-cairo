@@ -58,7 +58,7 @@ private def arithmetic : IO Unit := do
   check times none [(4, ⟨"bytes31", []⟩), (9, interval 0 0)]
 
 private def scalarConstants : IO Unit := do
-  let scalar := some "hc-math/scalar-constant/v1"
+  let scalar := some "hc-math/const-immediate/v2"
   let direct := V1.Decl.mk "const_as_immediate" [typeId 15]
   let wrapped := V1.Decl.mk "const_as_immediate" [typeId 27]
   let nonzero := [(21, V1.Decl.mk "NonZero" [typeId 8]),
@@ -79,8 +79,30 @@ private def scalarConstants : IO Unit := do
   check direct scalar mismatch
   check ⟨"const_as_box", direct.args⟩ none mismatch
 
+private def pairConstants : IO Unit := do
+  let family := some "hc-math/const-immediate/v2"
+  let direct := V1.Decl.mk "const_as_immediate" [typeId 15]
+  let wrapped := V1.Decl.mk "const_as_immediate" [typeId 27]
+  let key := [1436093362, 3199161217, 137809529, 1090733744, 1992983881, 3635953396, 3091818690, 39726244]
+  let pair := fun (id : List Nat) => V1.Decl.mk "Struct" [
+    Lean.Json.mkObj [("UserType", Lean.Json.mkObj [("id", Lean.toJson id)])], typeId 8, typeId 8]
+  let leaves := [(8, V1.Decl.mk "u128" []), (10, V1.Decl.mk "Const" [typeId 8, value 0])]
+  let outer := [(21, V1.Decl.mk "NonZero" [typeId 9]), (27, V1.Decl.mk "Const" [typeId 21, typeId 15])]
+  let body := fun j => V1.Decl.mk "Const" [typeId 9, typeId 10, typeId j]
+  let zero := leaves ++ [(9, pair key), (15, body 10)]
+  check direct family zero
+  check wrapped none (zero ++ outer)
+  for n in [-1, 1, 2^128-1, 2^128, (PRIME : Int)+1] do
+    let ts := fun id => leaves ++ [(9, pair id), (12, V1.Decl.mk "Const" [typeId 8, value n]), (15, body 12)]
+    let expected := if 0 < n && n < 2^128 then family else none
+    check direct expected (ts key)
+    check wrapped expected (ts key ++ outer)
+    check direct none (ts [1])
+    check wrapped none (ts [1] ++ outer)
+
 def main : IO Unit := do
   scalarConstants
+  pairConstants
   arithmetic
   let scalar : List (Nat × V1.Decl) := [(7, ⟨"felt252", []⟩)]
   for name in ["store_temp", "drop", "dup", "rename"] do

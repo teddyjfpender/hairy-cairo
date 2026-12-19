@@ -63,8 +63,8 @@ individual changed invocations before changing these two pins.
 
 | Profile | Reference invocations covered across 100 programs | Native invocations covered across five paired programs |
 | --- | ---: | ---: |
-| 2.19.6 | 12,182 of 25,086 | 76 of 96 |
-| 2.22.0 | 12,185 of 24,915 | 76 of 96 |
+| 2.19.6 | 12,258 of 25,086 | 76 of 96 |
+| 2.22.0 | 12,254 of 24,915 | 76 of 96 |
 
 An invocation counts once per static Sierra statement. Returns are
 excluded. The denominator includes control flow, storage operations and
@@ -351,6 +351,9 @@ The positive snapshot witness is a constructed example.
 
 ## Type-level constants
 
+The `hc-math/const-immediate/v2` classification counts one generic ID
+with two independently checked specializations.
+
 [ScalarConstant.lean](../../spec/HairyCairoSpec/Math/ScalarConstant.lean)
 defines `hc-math/scalar-constant/v1` for `const_as_immediate`. It checks the
 original integer against the declared interval before computing the field
@@ -370,6 +373,22 @@ The pinned references have 981 and 990 scalar declarations, accounting
 for 1,248 and 1,261 invocations. Of these declarations, 972 and 981 also
 have automatic typing rules. The other nine in each release use
 `BoundedInt`. Aggregate constants remain outside this scalar proof.
+
+[PairConstant.lean](../../spec/HairyCairoSpec/Math/PairConstant.lean)
+defines `hc-math/u256-constant/v1`. Two original `u128` limbs represent
+`low + 2^128 × high`. Decomposition is unique, and every legal `u256`
+has such a decomposition. For `NonZero<u256>`, at least one limb must be
+nonzero. The [resolver](../../checker/HairyCairoChecker/Math/PairConstant.lean)
+checks the actual `core::integer::u256` tag, the unique limb type,
+nested declarations and limb order. It proves the scalar and pair domains
+disjoint. [The execution proof](../../spec/HairyCairoSpec/Refine/MathPairConstant.lean)
+establishes the exact deferred output on the selected builder.
+
+The [paired controls](../../tools/check_pair_constants.lean) check 61 direct
+and eight wrapped pairs on 2.19.6, then 55 direct and eight wrapped pairs
+on 2.22.0. All 132 pair declarations also have automatic typing rules.
+Together the two specializations cover all 1,324 and 1,330 pinned
+`const_as_immediate` invocations. Other aggregate layouts remain open.
 
 ## What the checker establishes
 
@@ -514,6 +533,7 @@ make lean
 (cd checker && lake env lean -DwarningAsError=true --run ../tools/check_struct_math.lean)
 (cd checker && lake env lean -DwarningAsError=true --run ../tools/check_structural_math.lean)
 (cd checker && lake env lean -DwarningAsError=true --run ../tools/check_scalar_constants.lean)
+(cd checker && lake env lean -DwarningAsError=true --run ../tools/check_pair_constants.lean)
 (cd checker && lake env lean -DwarningAsError=true --run ../tools/check_operation_coverage.lean)
 (cd checker && lake env lean -DwarningAsError=true --run ../tools/check_signed.lean ../conformance/corpus)
 (cd checker && lake env lean -DwarningAsError=true --run ../tools/check_math.lean)
@@ -562,7 +582,7 @@ require review together.
 [The mutation controls](../../tools/check_math_mutations.py) use Lean's
 dependency parser to require only the default prelude in the math layer.
 An injected Sierra import must fail that comparison. The controls compile
-the unmodified files and submit 204 changes to Lean over standard
+the unmodified files and submit 221 changes to Lean over standard
 input and require a failed proof at each named obligation. These include
 a relaxed carry threshold, division by zero, a nonunique residue, reversed
 equality branches, a widened range-check bound, an incorrect VM witness,

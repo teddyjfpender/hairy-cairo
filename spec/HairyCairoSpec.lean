@@ -28,6 +28,7 @@ import HairyCairoSpec.Refine.MathStore
 import HairyCairoSpec.Refine.MathStruct
 import HairyCairoSpec.Refine.MathStructural
 import HairyCairoSpec.Refine.MathScalarConstant
+import HairyCairoSpec.Refine.MathPairConstant
 import HairyCairoSpec.Host.Cells
 import HairyCairoSpec.Host.ERC20
 import HairyCairoSpec.Host.Footprint

@@ -221,6 +221,20 @@ private theorem nested_data {arg : Lean.Json} (h : payload arg = some (.nested i
   unfold payload at h
   split at h <;> cases h <;> exact ⟨by assumption, by assumption⟩
 
+/-- Exact source arguments of a stored scalar payload. -/
+theorem literal_node (h : Constant p id target (.literal n)) :
+    ∃ a b, p.types.lookup id = some ⟨"Const", [a, b]⟩ ∧ V1.typeArg a = some target ∧
+      V1.valueArg b = some n ∧ V1.typeArg b = none := by
+  obtain ⟨a, b, lookup, ty, data⟩ := parts h
+  exact ⟨a, b, lookup, ty, literal_data data⟩
+
+/-- Exact source arguments of a reference to a nested constant. -/
+theorem nested_node {inner : Nat} (h : Constant p id target (.nested inner)) :
+    ∃ a b, p.types.lookup id = some ⟨"Const", [a, b]⟩ ∧ V1.typeArg a = some target ∧
+      V1.valueArg b = none ∧ V1.typeArg b = some inner := by
+  obtain ⟨a, b, lookup, ty, data⟩ := parts h
+  exact ⟨a, b, lookup, ty, nested_data data⟩
+
 -- Shape of the primitive scalar-literal guard after resolving a base
 -- name. The registry leaves field and explicit BoundedInt bounds to the
 -- caller. Their stronger raw interval obligations are enforced above.

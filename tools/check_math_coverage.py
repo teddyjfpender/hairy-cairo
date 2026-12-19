@@ -20,7 +20,7 @@ RULES = {"hc-math/uint/v1": ("u", 44), "hc-math/sint/v1": ("i", 34),
          "hc-math/bool/v1": ("bool_", 5), "hc-math/bounded/v1": ("bounded_int_", 3),
          "hc-math/bounded-arithmetic/v2": ("bounded_int_", 3),
          "hc-math/structural/v1": ("", 3), "hc-math/store/v1": ("store_temp", 1),
-         "hc-math/struct/v1": ("struct_", 3), "hc-math/scalar-constant/v1": ("const_as_immediate", 1)}
+         "hc-math/struct/v1": ("struct_", 3), "hc-math/const-immediate/v2": ("const_as_immediate", 1)}
 STRUCTS = {
     "struct_construct": "Ordinary flat member domains, exact ordered IDs and cell widths",
     "struct_deconstruct": "Ordinary flat member domains, exact ordered IDs and cell widths",
@@ -29,6 +29,13 @@ STRUCTS = {
 MACHINES = [f"{sign}{width}" for sign in ("u", "i") for width in (8, 16, 32, 64, 128)]
 NONZERO_CONSTANTS = ["felt252", "BoundedInt", "bytes31", *MACHINES]
 SCALAR_CONSTANTS = [*NONZERO_CONSTANTS, "ContractAddress", "ClassHash"]
+CONSTANTS = {
+    "scalar_rules": "hc-math/scalar-constant/v1",
+    "scalar_types": SCALAR_CONSTANTS,
+    "nonzero_types": NONZERO_CONSTANTS,
+    "pair_rules": "hc-math/u256-constant/v1",
+    "pair_types": ["core::integer::u256", "NonZero<core::integer::u256>"],
+}
 ARITHMETIC = {
     name: "Each operand is BoundedInt or a listed machine integer, with legal tight BoundedInt output"
     for name in ("bounded_int_add", "bounded_int_sub", "bounded_int_mul")
@@ -75,12 +82,11 @@ def report(catalog, lean):
                 raise ValueError("interval arithmetic inventory or machine operands changed")
         elif "machine_operands" in group:
             raise ValueError("machine operand evidence attributed to the wrong family")
-        if rules == "hc-math/scalar-constant/v1":
-            if (rows != {"const_as_immediate"} or group.get("scalar_types") != SCALAR_CONSTANTS or
-                    group.get("nonzero_types") != NONZERO_CONSTANTS):
-                raise ValueError("scalar constant inventory, base types or nonzero wrappers changed")
-        elif "scalar_types" in group or "nonzero_types" in group:
-            raise ValueError("scalar Const evidence attributed to the wrong family")
+        if rules == "hc-math/const-immediate/v2":
+            if rows != {"const_as_immediate"} or any(group.get(k) != v for k, v in CONSTANTS.items()):
+                raise ValueError("constant inventory, type specializations or subrules changed")
+        elif group.keys() & CONSTANTS.keys():
+            raise ValueError("Const evidence attributed to the wrong family")
         if rules == "hc-math/structural/v1" and rows != MOVES - {"store_temp"}:
             raise ValueError("movement specialization inventory changed")
         if rules == "hc-math/struct/v1" and rows != set(STRUCTS):
@@ -123,9 +129,9 @@ def report(catalog, lean):
         "unit": "distinct generic Sierra IDs with a proved standalone specialization",
         "scope": "standalone operation proofs on admitted declarations only, no whole-program verdict",
         "const_as_immediate_specializations": {
-            "scalar_types": SCALAR_CONSTANTS,
-            "nonzero_types": NONZERO_CONSTANTS,
-            "scope": "Const<T, n> or Const<NonZero<T>, Const<T, n>> with a legal raw integer",
+            **CONSTANTS,
+            "scalar_scope": "Const<T, n> or Const<NonZero<T>, Const<T, n>> with a legal raw integer",
+            "pair_scope": "Nominal u256 with two u128 Const limbs in low-high order, optionally NonZero",
         },
         "bounded_specializations": {**BOUNDED, **ARITHMETIC},
         "bounded_arithmetic_machine_operands": MACHINES,
@@ -167,14 +173,34 @@ def negative_controls(catalog, lean, snapshot):
                  "arithmetic_alias", "arithmetic_missing", "arithmetic_stale", "arithmetic_swap",
                  "machine_missing", "machine_alias", "machine_wrong_family", "machine_extra",
                  "scalar_missing", "scalar_alias", "scalar_extra", "scalar_nested", "scalar_stale",
-                 "scalar_wrong_family", "scalar_duplicate",
+                 "scalar_wrong_family", "scalar_duplicate", "scalar_version",
+                 "pair_missing", "pair_duplicate", "pair_extra", "pair_alias", "pair_wrong_family",
+                 "pair_version", "pair_stale", "pair_double_count",
                  "struct_alias", "struct_lost", "struct_stale",
                  "store_alias", "store_lost", "store_stale",
                  "bounded_stale", "deferred_claim", "fewer_verifiers", "wrong_verifier", "wrong_producer"):
         altered = deepcopy(lean)
         index = deepcopy(catalog)
         unsigned, signed, field, literal, boolean, bounded, arithmetic, movement, store, struct, scalar = altered["groups"]
-        if kind == "scalar_missing":
+        if kind == "scalar_version":
+            scalar["scalar_rules"] = "hc-math/scalar-constant/v0"
+        elif kind == "pair_missing":
+            scalar["pair_types"].pop()
+        elif kind == "pair_duplicate":
+            scalar["pair_types"][1] = scalar["pair_types"][0]
+        elif kind == "pair_extra":
+            scalar["pair_types"].append("core::integer::u512")
+        elif kind == "pair_alias":
+            scalar["pair_types"][0] = "Struct"
+        elif kind == "pair_wrong_family":
+            literal["pair_types"] = scalar["pair_types"]
+        elif kind == "pair_version":
+            scalar["pair_rules"] = scalar["scalar_rules"]
+        elif kind == "pair_stale":
+            scalar["rules"] = scalar["scalar_rules"]
+        elif kind == "pair_double_count":
+            altered["groups"].append(deepcopy(scalar))
+        elif kind == "scalar_missing":
             scalar["witnesses"].remove("const_as_immediate")
         elif kind == "scalar_alias":
             for key in ("inventory", "witnesses"):

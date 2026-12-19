@@ -2,7 +2,7 @@ import HairyCairoChecker.Math.Boolean
 import HairyCairoChecker.Math.Bounded
 import HairyCairoChecker.Math.BoundedArithmetic
 import HairyCairoChecker.Math.Literal
-import HairyCairoChecker.Math.ScalarConstant
+import HairyCairoChecker.Math.PairConstant
 import HairyCairoChecker.Math.Store
 import HairyCairoChecker.Math.Struct
 import HairyCairoChecker.Math.Structural
@@ -106,7 +106,15 @@ inductive Evidence (program : V1.Sierra) (decl : V1.Decl) (context : ImplCtx) : 
         [] (MathScalarConstant.answer s.raw))
       (encoded : ScalarConstant.Encoded s (MathScalarConstant.answer s.raw))
       (execution : ScalarConstant.Realized s.raw) :
-      Evidence program decl context HairyCairoSpec.Math.ScalarConstant.version
+      Evidence program decl context PairConstant.familyVersion
+  /-- A nominal u256 Const or its NonZero wrapper and both ordered cells. -/
+  | pairConstant (s : PairConstant.Signature) (selected : PairConstant.Declared program decl s)
+      (dispatch : program.implFor decl context = some (.constCells [s.lo, s.hi]))
+      (checked : PairConstant.check HairyCairoSpec.Math.PairConstant.version program decl context
+        [] (MathPairConstant.answer s.lo s.hi))
+      (encoded : MathPairConstant.Encoded s.inner.isSome s.lo s.hi (MathPairConstant.answer s.lo s.hi))
+      (execution : MathPairConstant.Realized s.lo s.hi) :
+      Evidence program decl context PairConstant.familyVersion
 
 private theorem integer_total {k : Integer.Primitive} (selected : Integer.resolve p d ctx = some k)
     (xs : List Sierra.Value) (dom : Integer.Domain k xs) (placed : Integer.Placed k xs) :
@@ -204,13 +212,23 @@ private def scalarConstant (p : V1.Sierra) (d : V1.Decl) (ctx : ImplCtx) :
       obtain ⟨chosen, checked, encoded, _, executed⟩ := ScalarConstant.complete ctx hd
       exact .scalarConstant s hd chosen checked encoded executed⟩
 
+private def pairConstant (p : V1.Sierra) (d : V1.Decl) (ctx : ImplCtx) :
+    Option {v // Evidence p d ctx v} :=
+  match h : PairConstant.resolve p d ctx with
+  | none => none
+  | some s =>
+    let hd := PairConstant.resolve_iff.mp h
+    some ⟨_, by
+      obtain ⟨chosen, checked, encoded, _, executed⟩ := PairConstant.complete ctx hd
+      exact .pairConstant s hd chosen checked encoded executed⟩
+
 /-- Select by exact declaration and statement context, with no default
 rule for unknown specializations or an alias of a supported builder. -/
 def classify (p : V1.Sierra) (d : V1.Decl) (ctx : ImplCtx) :
     Option {v // Evidence p d ctx v} :=
   product p d ctx <|> store p d ctx <|> structural p d ctx <|>
     integer p d ctx <|> literal p d ctx <|> boolean p d ctx <|> bounded p d ctx <|>
-    arithmetic p d ctx <|> scalarConstant p d ctx
+    arithmetic p d ctx <|> scalarConstant p d ctx <|> pairConstant p d ctx
 
 /-- Keep the original position and libfunc ID, including unsupported invocations. -/
 inductive Row where

@@ -12,11 +12,12 @@
     "hc-math/structural/v1": 3,
     "hc-math/store/v1": 1,
     "hc-math/struct/v1": 3,
-    "hc-math/scalar-constant/v1": 1
+    "hc-math/const-immediate/v2": 1
   },
   "unit": "distinct generic Sierra IDs with a proved standalone specialization",
   "scope": "standalone operation proofs on admitted declarations only, no whole-program verdict",
   "const_as_immediate_specializations": {
+    "scalar_rules": "hc-math/scalar-constant/v1",
     "scalar_types": [
       "felt252",
       "BoundedInt",
@@ -49,7 +50,13 @@
       "i64",
       "i128"
     ],
-    "scope": "Const<T, n> or Const<NonZero<T>, Const<T, n>> with a legal raw integer"
+    "pair_rules": "hc-math/u256-constant/v1",
+    "pair_types": [
+      "core::integer::u256",
+      "NonZero<core::integer::u256>"
+    ],
+    "scalar_scope": "Const<T, n> or Const<NonZero<T>, Const<T, n>> with a legal raw integer",
+    "pair_scope": "Nominal u256 with two u128 Const limbs in low-high order, optionally NonZero"
   },
   "bounded_specializations": {
     "bounded_int_is_zero": "BoundedInt<L,H> intervals containing zero, with NonZero<BoundedInt<L,H>>",

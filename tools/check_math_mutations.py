@@ -40,6 +40,9 @@ STRUCT_CHECK = CHECK.with_name("Struct.lean")
 STRUCTURAL = MATH.with_name("Structural.lean")
 STRUCTURAL_BRIDGE = BRIDGE.with_name("MathStructural.lean")
 STRUCTURAL_CHECK = CHECK.with_name("Structural.lean")
+PAIR = MATH.with_name("PairConstant.lean")
+PAIR_BRIDGE = BRIDGE.with_name("MathPairConstant.lean")
+PAIR_CHECK = CHECK.with_name("PairConstant.lean")
 SCALAR = MATH.with_name("ScalarConstant.lean")
 SCALAR_BRIDGE = BRIDGE.with_name("MathScalarConstant.lean")
 SCALAR_CHECK = CHECK.with_name("ScalarConstant.lean")
@@ -48,6 +51,23 @@ PROOFS = LOCAL.parent / "Libfuncs"
 
 # Each row names the obligation whose proof must fail, and the single edit.
 MUTATIONS = [
+    (PAIR, "bounded", "z < 2^128", "z ≤ 2^128"),
+    (PAIR, "represents", "z < 2^128", "z < 2^127"),
+    (PAIR, "nonzero", "lo ≠ 0 ∨ hi ≠ 0)", "lo ≠ 0 ∨ hi ≠ 1)"),
+    (PAIR, "represents", "lo ≠ 0 ∨ hi ≠ 0)", "lo ≠ 0 ∧ hi ≠ 0)"),
+    (PAIR, "decode_encode", "lo.toNat + 2^128 * hi.toNat", "hi.toNat + 2^128 * lo.toNat"),
+    (PAIR, "decode_encode", "[n % 2^128, n / 2^128]", "[n / 2^128, n % 2^128]"),
+    (PAIR_BRIDGE, "exact_cells", "Math.PairConstant.split (value lo hi)", "Math.PairConstant.split (value hi lo)"),
+    (PAIR_BRIDGE, "exact_result", "⟨0, [(Math.PairConstant.split", "⟨1, [(Math.PairConstant.split"),
+    (PAIR_BRIDGE, "realized", "c.size) 0 plain plain", "c.size) 1 plain plain"),
+    (PAIR_BRIDGE, "realized", "[[.imm lo, .imm hi]]", "[[.imm hi, .imm lo]]"),
+    (PAIR_CHECK, "shape_ok", "(result, some inner, pair, low, high)", "(pair, some inner, pair, low, high)"),
+    (PAIR_CHECK, "found", "let (_, hi) ← raw p high", "let (_, hi) ← raw p low"),
+    (PAIR_CHECK, "decoded", "Wrapper p s.result s.pair", "Wrapper p s.result s.result"),
+    (PAIR_CHECK, "decoded", "ScalarConstant.Constant p s.high s.word", "ScalarConstant.Constant p s.low s.word"),
+    (PAIR_CHECK, "resolve_iff", "if Declared p d s ∧ p.implFor", "if True ∧ p.implFor"),
+    (PAIR_CHECK, "binding", "if rules = version ∧ xs = []", "if rules = version"),
+    (PAIR_CHECK, "binding", "fun s => answer s.lo s.hi", "fun s => answer s.hi s.lo"),
     (SCALAR, "field_iff", "1-p, p-1", "2-p, p-1"),
     (SCALAR, "word_iff", "0, 2^bits-1", "0, 2^bits"),
     (SCALAR, "word_iff", "-(2^(bits-1))", "-(2^(bits-1)) + 1"),
@@ -325,13 +345,13 @@ def main():
     files = {path: (ROOT / path).read_text() for path in dict.fromkeys(m[0] for m in MUTATIONS)}
     # Lean parses the imports. The empty module has only the default prelude.
     prelude = dependencies("")
-    for path in (MATH, SIGNED, FIELD, BOOLEAN, BOUNDED, ARITH, MOVEMENT, STORE, STRUCT, STRUCTURAL, SCALAR):
+    for path in (MATH, SIGNED, FIELD, BOOLEAN, BOUNDED, ARITH, MOVEMENT, STORE, STRUCT, STRUCTURAL, SCALAR, PAIR):
         if not prelude or dependencies(files[path]) != prelude:
             raise ValueError(f"{path} gained a dependency, review its independence")
     for source, bridge in ((SIGNED, SIGNED_BRIDGE), (FIELD, FIELD_BRIDGE), (BOOLEAN, BOOLEAN_BRIDGE),
                            (BOUNDED, BOUNDED_BRIDGE), (ARITH, ARITH_BRIDGE), (MOVEMENT, MOVEMENT_CHECK),
                            (STORE, STORE_BRIDGE), (STRUCT, STRUCT_BRIDGE), (STRUCTURAL, STRUCTURAL_BRIDGE),
-                           (SCALAR, SCALAR_BRIDGE)):
+                           (SCALAR, SCALAR_BRIDGE), (PAIR, PAIR_BRIDGE)):
         files[source] = include_bridge(files[source], files[bridge], "Math." + source.stem)
     if dependencies("import HairyCairoSpec.Sierra.Libfuncs.Uint\n" + files[MATH]) == prelude:
         raise ValueError("dependency check missed an injected primitive relation")

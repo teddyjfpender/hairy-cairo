@@ -2,7 +2,7 @@ import HairyCairoChecker.Math.BoundedArithmetic
 import HairyCairoChecker.Math.Movement
 import HairyCairoChecker.Math.Bounded
 import HairyCairoChecker.Math.Store
-import HairyCairoChecker.Math.ScalarConstant
+import HairyCairoChecker.Math.PairConstant
 import HairyCairoChecker.Math.Struct
 import HairyCairoChecker.Math.Structural
 import HairyCairoChecker.Source.Guarantees
@@ -1000,11 +1000,53 @@ private def evidence : {id : String // id = "const_as_immediate" ∧ Proved} :=
     obtain ⟨selected, checked, encoded, _, executed⟩ := ScalarConstant.complete ctx hd
     exact ⟨selected, checked, encoded, executed⟩⟩
 
+private def pairVersion := HairyCairoSpec.Math.PairConstant.version
+
+private def pairFixture : V1.Sierra :=
+  let id := [1436093362, 3199161217, 137809529, 1090733744, 1992983881, 3635953396, 3091818690, 39726244]
+  let tag := Lean.Json.mkObj [("UserType", Lean.Json.mkObj [("id", Lean.toJson id)])]
+  let ts : List (Nat × V1.Decl) := [(4, ⟨"u128", []⟩), (7, ⟨"Struct", [tag, arg 4, arg 4]⟩),
+    (11, ⟨"Const", [arg 4, value 0 []]⟩), (13, ⟨"Const", [arg 4, value 1 [1]]⟩),
+    (17, ⟨"Const", [arg 7, arg 11, arg 13]⟩), (19, ⟨"NonZero", [arg 7]⟩),
+    (23, ⟨"Const", [arg 19, arg 17]⟩)]
+  { types := ts, funcs := [], stmts := #[], libfuncs := [],
+    sizes := typeSizes (ts.map fun (i, d) => ⟨i, d.generic, d.args.map V1.typeArgOf⟩) }
+
+private def pairSample (wrapped : Bool) : PairConstant.Signature :=
+  if wrapped then ⟨23, 19, some 17, 7, 4, 11, 13, 0, 1⟩ else ⟨17, 7, none, 7, 4, 11, 13, 0, 1⟩
+
+private def PairProof (wrapped : Bool) : Prop :=
+  let t := pairSample wrapped
+  PairConstant.Declared pairFixture ⟨"const_as_immediate", [arg t.outer]⟩ t ∧
+  ∀ p d (s : PairConstant.Signature) ctx, PairConstant.Declared p d s → s.inner.isSome = wrapped →
+    let a := MathPairConstant.answer s.lo s.hi
+    p.implFor d ctx = some (.constCells [s.lo, s.hi]) ∧
+    PairConstant.check pairVersion p d ctx [] a ∧ MathPairConstant.Encoded wrapped s.lo s.hi a ∧
+    MathPairConstant.Realized s.lo s.hi
+
+private theorem pairProof (wrapped : Bool) : PairProof wrapped := by
+  constructor
+  · cases wrapped <;> decide +kernel
+  · intro p d s ctx hd w
+    obtain ⟨chosen, checked, encoded, _, executed⟩ := PairConstant.complete ctx hd
+    exact ⟨chosen, checked, w ▸ encoded, executed⟩
+
+private def pairs : List {wrapped // PairProof wrapped} :=
+  [⟨false, pairProof false⟩, ⟨true, pairProof true⟩]
+
+private def pairNames :=
+  pairs.map fun p => if p.val then "NonZero<core::integer::u256>" else "core::integer::u256"
+
+#guard PairConstant.familyVersion == "hc-math/const-immediate/v2"
+#guard pairVersion == "hc-math/u256-constant/v1"
 #guard scalarVersion == "hc-math/scalar-constant/v1"
 #guard (names false).length == 15 && (names true).length == 13
 
 private def group := Lean.Json.mkObj [
-  ("rules", Lean.toJson scalarVersion),
+  ("rules", Lean.toJson PairConstant.familyVersion),
+  ("scalar_rules", Lean.toJson scalarVersion),
+  ("pair_rules", Lean.toJson pairVersion),
+  ("pair_types", Lean.toJson pairNames),
   ("inventory", Lean.toJson ["const_as_immediate"]),
   ("witnesses", Lean.toJson [evidence.val]),
   ("scalar_types", Lean.toJson (names false)),
