@@ -32,6 +32,7 @@ LAW = TRANSLATION.with_name("SplitLaw.lean")
 CALLER = TRANSLATION.with_name("CallerLaw.lean")
 WIDE = BASE / "Refine/AutomaticWide.lean"
 OUTCOME = BASE / "Refine/AutomaticOutcome.lean"
+OUTCOME_MATCH = BASE / "Refine/AutomaticOutcomeMatch.lean"
 INDEPENDENT = {
     BASE / "Source/Contract.lean": [],
     ADDITION: ["Felt", "Math.Unsigned", "Source.Contract"],
@@ -77,6 +78,7 @@ open HairyCairoSpec.Source.Addition
     CALLER: "",
     WIDE: "",
     OUTCOME: "",
+    OUTCOME_MATCH: "",
     GUARANTEES: """
 open HairyCairoSpec.Source.GuaranteeSource
 #guard (Call.zero 0).values == [-5]
@@ -128,6 +130,13 @@ MUTANTS = [
      "| .constants => Constants.model .cairo219"),
     (METERED, "Kind.specification_iff", "| .constants => Constants.result",
      "| .constants => fun _ => [[0, 0]]"),
+    (OUTCOME_MATCH, "ResultMatch.success", "[(i+1,[good]),(j,[bad])]", "[(i+1,[bad]),(j,[good])]"),
+    (OUTCOME_MATCH, "ResultMatch.failure", "enumMatch2 (max w 2) w 2", "enumMatch2 (max w 2) w 1"),
+    (OUTCOME_MATCH, "FailurePath.wrap", "Total P H i (V.set bad [p,p+1])", "Total P H i (V.set bad [p,p+2])"),
+    (OUTCOME_MATCH, "Flow.matchResult", "raw.tail.drop (2-data.cells.length)", "raw.tail.drop 0"),
+    (OUTCOME_MATCH, "Flow.matchResult", "afterMatch V args r x [q]).set good", "afterMatch V args r x [q+1]).set good"),
+    (OUTCOME_MATCH, "Flow.matchResult", ".failure rc _ => .failure rc", ".failure rc _ => .failure (some 0)"),
+    (OUTCOME_MATCH, "Flow.matchResult", ".failure rc (result.cells.length-2)", ".failure rc (data.cells.length-2)"),
     (OUTCOME, "Family.success", "| .success values => values", "| .success values => values.reverse"),
     (OUTCOME, "Family.multiple", "| .payload => [[p,p+1]]", "| .payload => [[0,1]]"),
     (OUTCOME, "allocate", "| .payload => [[p,p+1]]", "| .payload => [[p,p+2]]"),
@@ -260,7 +269,8 @@ MUTANTS = [
     (TRANSLATION, "abi-tag", "if b then 1 else 0", "if b then 0 else 1"),
 ]
 
-PROOFS = {"canonical", "Family.success", "Family.multiple", "allocate", "Wrap.total",
+PROOFS = {"ResultMatch.success", "ResultMatch.failure", "FailurePath.wrap", "Flow.matchResult",
+          "canonical", "Family.success", "Family.multiple", "allocate", "Wrap.total",
           "policy_source", "policy_abi", "distinct", "Kind.specification_iff",
           "boundedAddition", "trimMaximum", "incrementCarry", "pair_eq", "quad_eq", "token_valid",
           "produceProduct", "consumeProduct", "quadLaw", "rootPair",

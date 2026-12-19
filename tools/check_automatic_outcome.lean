@@ -132,6 +132,27 @@ private def arithmetic (name : String) (p : V1.Sierra) (md : Meta) (f : SFunc) :
       check [[x],[y],[w]] 15 (some (qr x 7 + qr y 1000003 + qr w (2^64-5)))
       check [[1],[2],[3]] 15 (some 6)
       pure [[0],[0],[0]]
+    | "tuple_struct" => do
+      let bound : Int := 2^63
+      let points : List (Int × Int × Int × Int) :=
+        [(0,0,0,0),(-3,7,10,-2),(10,-2,-3,7),(0,-8,0,17),(-bound,0,-1,0),
+         (0,0,-bound,0),(-bound,0,0,0),(0,-bound,0,0),(0,0,0,-bound),
+         (0,0,bound-1,1),(bound-1,1,0,0),(-bound,-bound,bound-1,bound-1)]
+      for (a,b,c,d) in points do
+        let dx := (a-c).natAbs
+        let dy := (b-d).natAbs
+        -- Each signed comparison uses one RC cell, a successful arithmetic
+        -- step uses two, and a signed overflow uses one.
+        let expected := if dx ≥ 2^63 then Outcome.failure (some 13) 0
+          else if dy ≥ 2^63 then .failure (some 16) 0
+          else if dx+dy ≥ 2^63 then .failure (some 18) 0
+          else .success [[19],[0, Felt.ofNat' (dx+dy), if (a,b) == (c,d) then 1 else 0]]
+        sample p md f [[11],[Felt.ofInt a,Felt.ofInt b],[Felt.ofInt c,Felt.ofInt d]] expected
+      for bad in [bound,-bound-1] do
+        let .error why := AutomaticOutcome.evaluate p md f [[11],[Felt.ofInt bad,0],[0,0]]
+          | throw (IO.userError "accepted out-of-range signed coordinate")
+        require (why.endsWith "outside semantic domain") why
+      pure [[0,0],[0,0]]
     | "wide_mul" => do
       carryControls p
       for (a,b,c,d) in [(0,0,0,0),(1,1,w,1),(y,y,w,w),(y,y,w,1),(y,y,1,2)] do
@@ -151,6 +172,29 @@ private def arithmetic (name : String) (p : V1.Sierra) (md : Meta) (f : SFunc) :
   require (e.endsWith "outside semantic domain") e
   return args
 
+
+private def selectorOne (p : V1.Sierra) (md : Meta) (i : Nat) : Option Nat := do
+  let (.enumInit 1 _,_,_) ← sourceAt p md i | none
+  let .invoke lf _ _ ← p.stmts[i]? | none
+  let d ← p.libfuncs.lookup lf
+  let [a,b] := d.args | none
+  guard (d.generic == "enum_init" && valueArg b == some 1)
+  typeArg a
+
+-- A raw selector of one is also Boolean true. Pin the concrete sites of
+-- each nominal type independently, including the caller's second result.
+private def selectors (p : V1.Sierra) (md : Meta) (f main : SFunc)
+    (truth errors propagated : List Nat) : IO Unit := do
+  let [_,child] := f.rets | throw (IO.userError "missing open result")
+  let [_,parent] := main.rets | throw (IO.userError "missing caller result")
+  let boolTag := [813480306,3301943960,3129481326,2959812592,2420049613,1538456759,1268401617,52989273]
+  let [(bit,_)] := p.types.filter fun (_,d) => d.generic == "Enum" && Automatic.userId d == some boolTag
+    | throw (IO.userError "missing Boolean type")
+  let indices := fun id => (List.range p.stmts.size).filter fun i => selectorOne p md i == some id
+  require (child != bit && parent != bit && indices bit == truth) "Boolean selector misclassified"
+  require (indices child == errors) "incorrect nominal error arm sites"
+  unless propagated.isEmpty do
+    require (child != parent && indices parent == propagated) "incorrect caller error propagation"
 
 private def controls (p : V1.Sierra) (md : Meta) (c : V1.Casm) (cert : Cert)
     (f helper : SFunc) (args : List Value) : IO Nat := do
@@ -212,7 +256,10 @@ private def controls (p : V1.Sierra) (md : Meta) (c : V1.Casm) (cert : Cert)
     -- mathematically redundant division check or a provably small sum.
     for j in [:4] do
       refuse (change (i+j) (.ret [])) f args s!"altered error arm {i} + {j}"
-    arms := arms + 1
+    -- A selector of one may also denote Boolean true. Keep the mutation
+    -- checks on every such selector but count only this function's error enum.
+    let some id := selectorOne p md i | throw (IO.userError "invalid enum constructor")
+    if id == enum then arms := arms + 1
   require (arms > 0) "missing wrapped error arm"
   if main.params.isEmpty then
     for j in [:3] do refuse (change (main.entry+1+j) (.ret [])) main [] "plain error wrap"
@@ -225,6 +272,70 @@ private def controls (p : V1.Sierra) (md : Meta) (c : V1.Casm) (cert : Cert)
     "altered bytecode"
   return arms
 
+
+-- Nested result matches have two distinct nominal layouts. Check the
+-- whole error continuation, even when the pinned caller always succeeds.
+private def nestedControls (p : V1.Sierra) (md : Meta) (c : V1.Casm) (cert : Cert)
+    (f main : SFunc) (matchCount original replacement advance : Nat) : IO Unit := do
+  let [_,child] := f.rets | throw (IO.userError "missing child enum")
+  let [_,parent] := main.rets | throw (IO.userError "missing parent enum")
+  require (child != parent) "result identity collapsed"
+  let refuse := fun program label => do
+    let .error why := AutomaticOutcome.evaluate program md main [[0]]
+      | throw (IO.userError s!"accepted {label}")
+    require (why.startsWith "OBL-AUTO-") why
+  let change := fun (i : Nat) (s : SStmt) => {p with stmts := p.stmts.set! i s}
+  let some first := p.funcs[2]? | throw (IO.userError "missing payload wrapper")
+  for id in [child,parent] do
+    let some d := p.types.lookup id | throw (IO.userError "missing declared result")
+    let some [ok,_] := Automatic.members d "Enum" | throw (IO.userError "result fields")
+    for n in [id,ok] do
+      let some t := p.types.lookup n | throw (IO.userError "missing nominal result member")
+      let some size := p.sizes.lookup n | throw (IO.userError "missing member width")
+      let wrong := {t with args := .mkObj [("UserType", .mkObj [("id",.arr #[.num 42])])] :: t.args.drop 1}
+      refuse {p with types := (n,wrong) :: p.types.filter (·.1 != n)} "wrong nested nominal type"
+      refuse {p with sizes := (n,{size with size := size.size+1}) :: p.sizes.filter (·.1 != n)}
+        "wrong nested result width"
+  let mut checked := 0
+  for i in [main.entry:first.entry] do
+    let some (.invoke lf [x] [⟨none,[good]⟩,⟨some j,[bad]⟩]) := p.stmts[i]? | continue
+    let some matchOp := p.libfuncs.lookup lf | throw (IO.userError "missing enum declaration")
+    unless matchOp.args.mapM typeArg == some [child] do continue
+    let some (.invoke callee args [⟨none,[r,_]⟩]) := p.stmts[i-1]? | throw (IO.userError "nested call")
+    let mutator := fun a b => change i (.invoke lf [x] [⟨none,[a]⟩,⟨some j,[b]⟩])
+    refuse (change (i-1) (.invoke callee args [⟨none,[x,r]⟩])) "swapped call results"
+    refuse (change i (.invoke lf [r] [⟨none,[good]⟩,⟨some j,[bad]⟩])) "wrong matched variable"
+    refuse (change i (.invoke lf [x] [⟨some j,[bad]⟩,⟨none,[good]⟩])) "swapped result arms"
+    refuse (mutator r bad) "aliased success binding"
+    refuse (mutator good r) "aliased error binding"
+    refuse (change (i+1) (.ret [])) "missing success continuation"
+    let forged := {matchOp with args := [.mkObj [("Type", .mkObj [("id",Lean.toJson parent)])]]}
+    refuse {p with libfuncs := (lf,forged) :: p.libfuncs.filter (·.1 != lf)} "wrong nominal enum"
+    let mut reached := false
+    for n in [j:first.entry] do
+      refuse (change n (.ret [])) s!"altered nested error statement {n}"
+      if let some (.ret _) := p.stmts[n]? then
+        reached := true
+        break
+    require reached "unterminated failure path"
+    checked := checked + 1
+  require (checked == matchCount) "nested continuation count"
+  -- Mutate an actual caller constant so the nested callee fails. The pure
+  -- family must still preserve both pointers. The original CASM certificate
+  -- must not attest the substituted operand.
+  let mut changed := false
+  let mut types := []
+  for (id,d) in p.types do
+    if let [ty,v] := d.args then
+      if d.generic == "Const" && valueArg v == some (Int.ofNat original) then
+        types := (id,{d with args := [ty,value replacement]}) :: types
+        changed := true
+        continue
+    types := (id,d) :: types
+  require changed "missing substituted caller constant"
+  let q := {p with types := types.reverse}
+  sample q md main [[0]] (.failure (some (Felt.ofNat' advance)) 0)
+  require (AutomaticOutcome.check q c cert md).toOption.isNone "changed operand with old certificate"
 
 private def runCase (version name : String) (base work : System.FilePath) : IO Unit := do
   let (sj,sh) ← load (base / "program.sierra.json")
@@ -260,6 +371,10 @@ private def runCase (version name : String) (base work : System.FilePath) : IO U
       require (n < 2^128 && toString n == word) "noncanonical observation"
       pure (Felt.ofNat' n)
     sample p md main [[0]] (.success [[Felt.ofNat' count], 0 :: List.replicate (2-words.length) 0 ++ words])
+  if name == "u128_math" then selectors p md f main [11] [62,72] []
+  if name == "tuple_struct" then
+    selectors p md f main [108] [21,32,58,68,120,129,139,149,160,171] [207]
+    nestedControls p md c cert f main 1 10 (2^63-1) 2
   let arms ← controls p md c cert f helper args
   let hashes := Json.mkObj [("sierra",.str sh),("casm",.str ch),("certificate",.str th),
     ("meta",.str mh),("costs",.str kh),("observation",.str rh)]

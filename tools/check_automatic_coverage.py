@@ -52,9 +52,9 @@ TYPED_FLOOR = {"ap_revocation": (2, 14), "boolean_ops": (2, 28), "bounded_guaran
 # Separate proofs of a complete Sierra return family. These cases stay
 # conditional under the existing deterministic, raw-uniqueness checker.
 # Entries give functions, statements and terminal error arms in the open function.
-OUTCOME_FLOOR = {"u32_math": (6, 69, 3), "u64_math": (5, 75, 2), "u128_math": (5, 97, 3),
+OUTCOME_FLOOR = {"u32_math": (6, 69, 3), "u64_math": (5, 75, 2), "u128_math": (5, 97, 2),
                  "integer_sqrt": (4, 46, 1), "div_rem": (4, 81, 1), "panic_path": (5, 46, 2),
-                 "wide_mul": (4, 52, 1)}
+                 "wide_mul": (4, 52, 1), "tuple_struct": (7, 233, 10)}
 
 # Single-program proof replays and rejection controls on each route.
 SOURCE_PROOFS = {

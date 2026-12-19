@@ -273,6 +273,14 @@ or failure in the same context.
   tuple. Callers can forward it or finish by wrapping the error. A pointer
   cannot steer a later branch. The checker verifies the nominal types,
   helper body, declarations, every continuation and every declared entry.
+* [Nested result matching](../../spec/HairyCairoSpec/Refine/AutomaticOutcomeMatch.lean)
+  checks the successful continuation and the error continuation separately.
+  The callee and caller can have different nominal result types. Success
+  consumes the selector and its exact padding before validating the payload.
+  The caller can still fail later. On a callee error the caller must pass
+  through both original pointer cells and the returned range-check pointer,
+  with the padding required by the caller's result layout. The proof covers
+  both unboxed match encodings and every permitted pointer choice.
 
 ```sh
 hc-check sierra-casm-outcomes program.sierra.json program.casm.json cert.json \
@@ -461,9 +469,15 @@ They give no rate for CASM execution witnesses or source validation.
 
 Within the 87 conditional rows, the separate outcome check covers
 `u32_math`, `u64_math`, `u128_math`, `integer_sqrt`, `div_rem`,
-`panic_path` and `wide_mul`. That is 33 functions and 466 statements in each release.
-The [driver](../../tools/check_automatic_outcome.lean) checks 13 terminal
-error arms in the open entries plus the panic caller. The measurement
+`panic_path`, `wide_mul` and `tuple_struct`. That is 40 functions and 699
+statements in each release. These eight programs retain conditional status
+in the deterministic table.
+The [driver](../../tools/check_automatic_outcome.lean) checks 22 terminal
+error arms in the open entries. It counts a selector of one only at the
+declared error type. The Boolean constructors in `u128_math` at statement
+11 and `tuple_struct` at 108 have their own controls. The latter program
+also tests the caller's error propagation at 207 by forcing signed
+overflow in the callee. The measurement
 matches the installed receipt to the same files and checks the independently
 recorded observation. Changing the helper, selector, padding, pointer
 advance, declaration identity or proof scope must fail.

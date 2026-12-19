@@ -1,11 +1,12 @@
 import HairyCairoChecker.SierraCasm.Automatic
-import HairyCairoSpec.Refine.AutomaticOutcome
+import HairyCairoSpec.Refine.AutomaticOutcomeMatch
 
 /-! # Certified arithmetic outcomes
 
 This policy checks the one-element panic helper as a terminal allocation.
-A caller can only return the exact callee result or wrap its error tuple as
-the second variant. No array type enters the ordinary type environment.
+A caller can forward the result, wrap a panic tuple, or match a nested
+result with an exact failure continuation. No array type enters the
+ordinary type environment.
 -/
 
 namespace HairyCairoChecker.V1.AutomaticOutcome
@@ -28,9 +29,38 @@ private def resultTag (p : Sierra) (t : Nat) : Option (List Nat) := do
   guard (Automatic.pairId p == some t)
   return [30477868,3404106661,975814687,1335476931,1169069601,2874068884,3942277235,47072082]
 
+private structure Nested where
+  params : List Nat
+  tags : List (Nat × List Nat)
+
+private def tupleTag :=
+  [1380714691,777545161,640624565,3564344830,2506258596,2515665124,462026948,49159723]
+
+-- The exact user tag and ordered members determine a unique nominal type.
+private def nominal (p : Sierra) (kind : String) (tag members : List Nat) (width : Nat) :
+    Option Nat := do
+  let [(id, _)] := p.types.filter fun (_, d) =>
+    Automatic.userId d == some tag && Automatic.members d kind == some members | none
+  guard (p.typeSize id == some width && (Automatic.domain p id).isSome)
+  return id
+
+-- This profile has one result carrying a signed distance and a Boolean
+-- and another carrying only the distance. The input struct is distinct
+-- from both the result tuple and an arbitrary two-cell representation.
+private def signedPair (p : Sierra) : Option Nested := do
+  let i ← Automatic.uniqueType p "i64" typeArg []
+  let unit ← nominal p "Struct" tupleTag [] 0
+  let bit ← nominal p "Enum"
+    [813480306,3301943960,3129481326,2959812592,2420049613,1538456759,1268401617,52989273] [unit,unit] 1
+  let point ← nominal p "Struct"
+    [3938268555,299611535,1433963054,2165797102,3867172315,4000178244,1763542939,18287334] [i,i] 2
+  let pair ← nominal p "Struct" tupleTag [i,bit] 2
+  return ⟨[point],
+    [(i,[1963985463,2442172986,3134595461,1790534812,3838439396,3421348132,2927347749,9542678]),
+     (pair,[3535004839,4177983595,3377046517,342621280,2449018509,769692155,3067600228,59705035])]⟩
+
 private structure Layout where
-  result : Nat
-  data : Ty
+  results : List (Nat × Ty)
   tuple : Nat
   marker : Nat
   field : Nat
@@ -38,44 +68,60 @@ private structure Layout where
   helper : Nat
 
 private def layout (p : Sierra) : Option Layout := do
-  let [(id,d)] := p.types.filter (fun (id,_) => (Automatic.successLayout p id).isSome) | none
-  let (data, tuple, array) ← Automatic.successLayout p id
-  let [ok,_] ← Automatic.members d "Enum" | none
-  let good ← p.types.lookup ok
-  let bad ← p.types.lookup tuple
-  let [t] ← Automatic.members good "Struct" | none
-  let [marker,_] ← Automatic.members bad "Struct" | none
-  let tag ← resultTag p t
-  guard (Automatic.userId d == some tag && Automatic.userId good == Automatic.userId bad)
+  let entries := p.types.filter (fun (id,_) => (Automatic.successLayout p id).isSome)
+  let nested ← match entries with
+    | [_] => some none
+    | [_,_] => some <$> signedPair p
+    | _ => none
   let field ← Automatic.uniqueType p "felt252" typeArg []
   let rc ← Automatic.uniqueType p "RangeCheck" typeArg []
-  guard ((← Automatic.uniqueType p "Array" typeArg [field] 2) == array)
-  -- Neither the result nor its components can have a second nominal alias.
-  for n in [id,ok,tuple,marker,t] do
-    let decl ← p.types.lookup n
-    let aliases := p.types.filter fun (_,other) =>
-      other.generic == decl.generic && Automatic.userId other == Automatic.userId decl &&
-        (decl.generic != "Struct" || Automatic.members other "Struct" == Automatic.members decl "Struct")
-    guard (aliases.length == 1)
+  let array ← Automatic.uniqueType p "Array" typeArg [field] 2
+  let mut results := []
+  let mut failures := []
+  for (id,d) in entries do
+    let (data,tuple,arr) ← Automatic.successLayout p id
+    let [ok,_] ← Automatic.members d "Enum" | none
+    let good ← p.types.lookup ok
+    let bad ← p.types.lookup tuple
+    let [t] ← Automatic.members good "Struct" | none
+    let [marker,_] ← Automatic.members bad "Struct" | none
+    let tag ← match nested with
+      | none => resultTag p t
+      | some policy => policy.tags.lookup t
+    guard (arr == array && Automatic.userId d == some tag && Automatic.userId good == Automatic.userId bad)
+    -- Neither the result nor its components can have a second nominal alias.
+    for n in [id,ok,tuple,marker,t] do
+      let decl ← p.types.lookup n
+      let aliases := p.types.filter fun (_,other) =>
+        other.generic == decl.generic && Automatic.userId other == Automatic.userId decl &&
+          (decl.generic != "Struct" || Automatic.members other "Struct" == Automatic.members decl "Struct")
+      guard (aliases.length == 1)
+    guard (p.funcs.any fun f => f.rets == [id] || f.rets == [rc,id])
+    results := (id,data) :: results
+    failures := (tuple,marker) :: failures
+  let [(tuple,marker)] := failures.eraseDups | none
   let [helper] := p.funcs.filter fun f => f.rets == [tuple] && f.params.map Prod.snd == [field]
     | none
-  guard (p.funcs.any fun f => f.rets == [id] || f.rets == [rc,id])
   let some (.invoke lf _ _) := p.stmts[helper.entry]? | none
   guard ((p.libfuncs.lookup lf).any fun op => op.generic == "array_new")
   for name in ["u32","u64","u128"] do
     guard ((p.types.filter fun (_,op) => op.generic == name).length ≤ 1)
   guard (p.funcs.all fun f =>
-    f.params.all fun (_,n) => n == field || n == rc || (resultTag p n).isSome)
-  return ⟨id,data,tuple,marker,field,rc,helper.entry⟩
+    f.params.all fun (_,n) => n == field || n == rc || match nested with
+      | none => (resultTag p n).isSome
+      | some policy => policy.params.contains n)
+  return ⟨results,tuple,marker,field,rc,helper.entry⟩
 
 private def signature (l : Layout) (f : SFunc) : Option Post := do
   let ins := f.params.map Prod.snd
   if f.rets == [l.tuple] then
     guard (if f.entry == l.helper then ins == [l.field] else ins.isEmpty)
     return .payload
-  if f.rets == [l.result] && ins.isEmpty then return .result l.result l.data false
-  guard (f.rets == [l.rc,l.result] && ins.head? == some l.rc && !ins.tail.contains l.rc)
-  return .result l.result l.data true
+  let id ← f.rets.getLast?
+  let data ← l.results.lookup id
+  if f.rets == [id] && ins.isEmpty then return .result id data false
+  guard (f.rets == [l.rc,id] && ins.head? == some l.rc && !ins.tail.contains l.rc)
+  return .result id data true
 
 /-- The observable postcondition for a declared signature, never an input domain. -/
 def post (p : Sierra) (f : SFunc) : Option Post := do
@@ -133,17 +179,17 @@ private def helper (p : Sierra) (md : Meta) (l : Layout) (i : Nat) (T : Refine.E
   else reject i "wrong field or overlapping payload bindings"
 
 
-private def wrapAt (p : Sierra) (md : Meta) (l : Layout) (i x pad : Nat) (r : Option Nat) :
+private def wrapAt (p : Sierra) (md : Meta) (l : Layout) (result i x pad : Nat) (r : Option Nat) :
     Except String {y // Wrap (strictMeaning p md) i x y pad r} := do
-  let ⟨y,init⟩ ← bindAt p md i (.enumInit 1 pad) "enum_init" l.result [x]
+  let ⟨y,init⟩ ← bindAt p md i (.enumInit 1 pad) "enum_init" result [x]
   match hr : r with
   | none =>
-    let ⟨store⟩ ← saveAt p md (i+1) l.result y
+    let ⟨store⟩ ← saveAt p md (i+1) result y
     let ⟨ret⟩ ← retAt p md (i+2) [y]
     return ⟨y, hr.symm ▸ Wrap.plain init store ret⟩
   | some k =>
     let ⟨rc⟩ ← saveAt p md (i+1) l.rc k
-    let ⟨store⟩ ← saveAt p md (i+2) l.result y
+    let ⟨store⟩ ← saveAt p md (i+2) result y
     let ⟨ret⟩ ← retAt p md (i+3) [k,y]
     if h : k ≠ x ∧ k ≠ y then return ⟨y, hr.symm ▸ Wrap.checked h.1 h.2 init rc store ret⟩
     else reject i "shadowed range pointer"
@@ -161,7 +207,7 @@ private def finishCall {p : Sierra} {md : Meta} (l : Layout) {i : Nat} {T : Refi
   let r := (T.drop args).head?.map Prod.fst
   if ok : target = .payload ∧ xs = [x] ∧ goal = .result id t r.isSome ∧
       T.drop args = resources r then
-    let ⟨_,w⟩ ← wrapAt p md l (i+1) x (t.cells.length-2) r
+    let ⟨_,w⟩ ← wrapAt p md l id (i+1) x (t.cells.length-2) r
     return (by
       obtain ⟨htgt,hx,hg,rest⟩ := ok
       rw [hg]
@@ -172,6 +218,66 @@ private def finishCall {p : Sierra} {md : Meta} (l : Layout) {i : Nat} {T : Refi
 
 private abbrev Visit (P : Nat → Option PStmt) :=
   (i : Nat) → (T : Refine.Env Ty) → (goal : Post) → Except String (TypedFlow.Flow P i T goal × Nat)
+
+-- Both encodings are unboxed and resolve the exact same two ordered arms.
+private def matchAt (p : Sierra) (md : Meta) (i id x w : Nat) :
+    Except String {a : Nat × Nat × Nat //
+      ResultMatch (strictMeaning p md) i x a.1 a.2.1 a.2.2 w} := do
+  let some (.invoke lf _ _) := p.stmts[i]? | reject i "missing result match"
+  let some d := p.libfuncs.lookup lf | reject i "unknown result match"
+  unless d.args.mapM typeArg == some [id] do reject i "mismatched result type"
+  match src : sourceAt p md i with
+  | some (op, args, [⟨none,[good]⟩,⟨some j,[bad]⟩]) =>
+    if h : args = [x] ∧ deferredAt p md i = none ∧
+        ((d.generic = "enum_match" ∧ op = .enumMatch (max w 2) w 2) ∨
+          (d.generic = "enum_match_v2" ∧ op = .enumV2 false [w,2] #[])) then
+      return ⟨(good,j,bad), by
+        rcases h with ⟨rfl, hd, ⟨_, rfl⟩ | ⟨_, rfl⟩⟩ <;> exact Automatic.ordinary src hd (by simp)⟩
+    else reject i "incorrect enumerated result, argument or dispatch"
+  | _ => reject i "expected success fallthrough and one failure target"
+
+private def alignAt (p : Sierra) (md : Meta) (i : Nat) :
+    Except String (PLift (strictMeaning p md i =
+      some (.invoke (fun _ => nothing) [] [(i+1,[])]))) := do
+  let some (.invoke lf _ _) := p.stmts[i]? | reject i "missing branch alignment"
+  let some d := p.libfuncs.lookup lf | reject i "unknown branch alignment"
+  unless d.generic == "branch_align" && d.args.isEmpty do reject i "branch alignment declaration"
+  match src : sourceAt p md i with
+  | some (.branchAlign _, [], [⟨none,[]⟩]) =>
+    if hd : deferredAt p md i = none then return ⟨Automatic.ordinary src hd (by simp)⟩
+    else reject i "deferred alignment"
+  | _ => reject i "branch alignment shape"
+
+private def propagate (p : Sierra) (md : Meta) (l : Layout) (j parent r bad pad : Nat)
+    (live : Refine.Env Ty) : Except String (PLift (FailurePath (strictMeaning p md) j live r bad pad)) := do
+  let ⟨align⟩ ← alignAt p md j
+  if clean : live = resources (some r) then
+    let ⟨_,wrap⟩ ← wrapAt p md l parent (j+1) bad pad (some r)
+    return ⟨clean.symm ▸ FailurePath.align align (FailurePath.wrap wrap)⟩
+  else reject j "live value on nested error path"
+
+private def nestedCall {p : Sierra} {md : Meta} (l : Layout) {i : Nat} {T : Refine.Env Ty}
+    (go : Nat → Visit (strictMeaning p md)) (budget : Nat)
+    (goal : Post) {entry : Nat} {ps args xs : List Nat} {ins : List Ty} {target : Post}
+    (hp : strictMeaning p md i = some (.call entry ps args xs)) (ht : T.get args = some ins)
+    (callee : TypedFlow.Flow (strictMeaning p md) entry (Refine.Env.ofList ps ins) target) :
+    Except String (TypedFlow.Flow (strictMeaning p md) i T goal × Nat) := do
+  let .result parent result true := goal | reject i "expected enclosing range-checked result"
+  let .result child data true := target | reject i "expected nested range-checked result"
+  let [r,x] := xs | reject i "expected a range pointer and a result"
+  unless budget > 1 && child != parent && l.results.length == 2 do reject i "nested layout or budget"
+  let ⟨(good,j,bad),test⟩ ← matchAt p md (i+1) child x data.cells.length
+  discard <| alignAt p md (i+2)
+  let live := afterMatch T args r x (scalar .rc)
+  unless Automatic.fresh live [good] && Automatic.fresh live [bad] do reject i "shadowed match binding"
+  if valid : goal = .result parent result true ∧ target = .result child data true ∧
+      xs = [r,x] ∧ r ≠ x ∧ data.flat then
+    let ⟨failure⟩ ← propagate p md l j parent r bad (result.cells.length-2) live
+    let (success,rest) ← go (budget-1) (i+2) (live.set good data) goal
+    return (by
+      obtain ⟨rfl,rfl,rfl,diff,flat⟩ := valid
+      exact .matchResult hp ht callee diff flat test success failure, rest)
+  else reject i "malformed result continuation"
 
 private def branches {P : Nat → Option PStmt} (go : Nat → Visit P) (i : Nat) (T : Refine.Env Ty)
     (goal : Post) (budget : Nat) : (brs : List (Nat × List Nat)) → (sigs : List (List Ty)) →
@@ -225,6 +331,8 @@ private def visit (p : Sierra) (md : Meta) (l : Layout) :
           unless Automatic.fresh (T.drop actual) xs && decide ps.Nodup do reject i "call binding conflict"
           if ht : T.get actual = some ins then
             let (callee,rest) ← visit p md l depth budget f.entry (Refine.Env.ofList ps ins) target
+            if target != goal && target != .payload then
+              return ← nestedCall l (visit p md l depth) rest goal (Automatic.direct src call) ht callee
             return (← finishCall l goal (Automatic.direct src call) ht callee, rest)
           else reject i "call arguments"
 

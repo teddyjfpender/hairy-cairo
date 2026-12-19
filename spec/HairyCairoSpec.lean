@@ -17,6 +17,7 @@ import HairyCairoSpec.Source.GuaranteeSource
 import HairyCairoSpec.Source.Policy
 import HairyCairoSpec.Refine.AutomaticOption
 import HairyCairoSpec.Refine.AutomaticOutcome
+import HairyCairoSpec.Refine.AutomaticOutcomeMatch
 import HairyCairoSpec.Refine.AutomaticSigned
 import HairyCairoSpec.Math.Movement
 import HairyCairoSpec.Refine.MathBoolean
