@@ -398,9 +398,14 @@ zero, one, two, three and five cells. Both releases replay five open
 `felt_arith` inputs and the closed caller. They reject altered selectors,
 padding, declaration flags, layouts and unsupported input domains.
 
+The `boolean_ops` and `bounded_nonzero` rows also record
+[finite source proofs](18-independent-assurance.md#finite-input-domains).
+These require every open input and the closed caller, with exact nominal
+types, raw cell values and checked execution through the final RET.
+
 The `felt_arith` row additionally records a
 [source preservation proof](18-independent-assurance.md#field-arithmetic-and-a-nested-call).
-The measurement elaborates the two test modules in a fresh directory and
+The measurement elaborates the test modules in a fresh directory and
 checks the five backend digests against the typed receipt. It also checks
 the original source and observation digests against the pinned files.
 That check covers both entries on the full domain. Its ten replay samples

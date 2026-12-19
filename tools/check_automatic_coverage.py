@@ -36,6 +36,13 @@ TYPED_FLOOR = {"ap_revocation": (2, 14), "boolean_ops": (2, 28), "bounded_nonzer
                "i128_ops": (3, 177), "int_consts": (4, 62),
                "legacy_constants": (1, 5), "sint_ops": (6, 589), "sn_addresses": (4, 63)}
 
+# Single-program proof replays and rejection controls on each route.
+SOURCE_PROOFS = {
+    "felt_arith": ("field", 10, 202),
+    "boolean_ops": ("boolean", 5, 123),
+    "bounded_nonzero": ("bounded", 43, 286),
+}
+
 
 def ensure(test, message):
     if not test:
@@ -130,7 +137,7 @@ def gas_controls(checker, files):
         ensure(actual.startswith(reason), f"gas_balance wrong refusal: {actual}")
 
 
-def native_field(version, source, work, checker, oracle, native):
+def native_program(version, case, source, work, checker, oracle, native):
     """Compile the verifier-selected bytes. Use the reference only to price the emitted Sierra."""
     hs, rust = native
     work.mkdir()
@@ -139,7 +146,7 @@ def native_field(version, source, work, checker, oracle, native):
 
     def build(*args):
         proc = subprocess.run(args, env=env, text=True, capture_output=True, timeout=120)
-        ensure(proc.returncode == 0, f"{version}: native field compilation failed: {proc.stderr[:500]}")
+        ensure(proc.returncode == 0, f"{version}/{case}: native compilation failed: {proc.stderr[:500]}")
         return proc.stdout
 
     files = {"sierra": work / "program.sierra.json", "casm": work / "program.casm.json",
@@ -164,41 +171,51 @@ def native_field(version, source, work, checker, oracle, native):
            and replay["lir_sha256"] == digest(lir) and replay["certificate_sha256"] == digest(witness)
            and replay["sierra_sha256"] == typed["backend"]["sierra_sha256"]
            and replay["upstream"] == typed["upstream"] == "cairo-lang-" + version
-           and replay["functions"] == typed["functions"] == 2 and replay["statements"] == 28
+           and replay["functions"] == typed["functions"]
+           and (replay["functions"], replay["statements"]) == TYPED_FLOOR[case]
            and typed["format"] == "hc-check/sierra-casm-typed/v1" and typed["production"] is False
            and typed["scope"] == "all-functions-typed" and typed["backend"]["proof_scopes"] == {},
-           f"{version}: native field receipt mismatch")
+           f"{version}/{case}: native receipt mismatch")
     files.update(lir=lir, lir_certificate=witness, source=source)
     return {key: digest(path) for key, path in files.items()}
 
 
-def verify_field_report(version, report, hashes, vm_digest=None, native_hashes=None):
-    expected = {"format": "hc-test/source-field/v1", "production": False,
-                "upstream": "cairo-lang-" + version, "replays": 10, "refused": 202,
+def verify_source_report(version, case, report, hashes, vm_digest=None, native_hashes=None):
+    name, replays, refused = SOURCE_PROOFS[case]
+    ensure(vm_digest is None or case == "felt_arith", f"{case}: unexpected external VM evidence")
+    expected = {"format": f"hc-test/source-{name}/v1", "production": False,
+                "upstream": "cairo-lang-" + version, "replays": replays, "refused": refused,
                 "sha256": hashes}
     vm = dict(vm_sha256=vm_digest, vm_refused=873) if vm_digest is not None else {}
     expected.update(vm)
     if native_hashes is not None:
-        ensure(native_hashes["source"] == hashes["source"], "field source bytes changed between producers")
-        expected["native"] = dict(sha256=native_hashes, replays=10, refused=202, detached_lir_refused=2, **vm)
+        ensure(native_hashes["source"] == hashes["source"], f"{name} source bytes changed between producers")
+        expected["native"] = dict(sha256=native_hashes, replays=replays, refused=refused,
+                                  detached_lir_refused=2, **vm)
     ensure(json.dumps(report, sort_keys=True) == json.dumps(expected, sort_keys=True),
-           f"{version}: wrong field proof binding or scope")
+           f"{version}: wrong {name} proof binding or scope")
 
 
-def field_proof(version, base, work, backend, vm_runs=None, native_hashes=None):
+def source_proof(version, case, base, work, backend, vm_runs=None, native_hashes=None):
     """Use only freshly elaborated test proofs and the same five files as the typed receipt."""
     tools = ROOT / "tools"
     lean = [os.getenv("LAKE", "lake"), "env", "lean", "-DautoImplicit=false",
             "-DrelaxedAutoImplicit=false", "-Dlinter.missingDocs=true", "-DwarningAsError=true"]
-    with tempfile.TemporaryDirectory(prefix="hc-field-proof-") as folder:
+    with tempfile.TemporaryDirectory(prefix="hc-source-proof-") as folder:
         def invoke(*args):
             proc = subprocess.run([*lean, *args], cwd=ROOT / "checker", text=True, capture_output=True,
                                   env=dict(os.environ, LEAN_PATH=folder), timeout=120)
-            ensure(proc.returncode == 0, f"{version}: field proof failed: {proc.stdout[:500]} "
+            ensure(proc.returncode == 0, f"{version}/{case}: source proof failed: {proc.stdout[:500]} "
                    f"{proc.stderr[:500]}")
             return proc.stdout
 
-        for module in ("ProgramProof", "ProgramRunner", "CompiledField", "FieldControls", "FieldVm"):
+        if case == "felt_arith":
+            modules = ("CompiledField", "FieldControls", "FieldVm")
+            driver = [tools / "check_compiled_field.lean"]
+        else:
+            modules = ("FiniteSource", "FiniteTranslation", "FiniteLayouts")
+            driver = [tools / "check_compiled_finite.lean", case]
+        for module in ("ProgramProof", "ProgramRunner", *modules):
             invoke("-R", tools, "-o", Path(folder) / (module + ".olean"), tools / (module + ".lean"))
         extra = ["--native", work / "native"] if native_hashes is not None else []
         vm_digest = None
@@ -207,12 +224,13 @@ def field_proof(version, base, work, backend, vm_runs=None, native_hashes=None):
             path.write_text(json.dumps(vm_runs))
             vm_digest = digest(path)
             extra.extend(["--vm", path])
-        report = json.loads(invoke("--run", tools / "check_compiled_field.lean", version, base, work, *extra))
+        report = json.loads(invoke("--run", *driver, version, base, work, *extra))
     hashes = {name: backend[name + "_sha256"] for name in ("sierra", "casm", "certificate", "meta", "costs")}
     hashes.update(source=digest(base / "program.cairo"), observation=digest(base / "run.json"))
-    verify_field_report(version, report, hashes, vm_digest, native_hashes)
+    verify_source_report(version, case, report, hashes, vm_digest, native_hashes)
     runs = "both producers" if native_hashes is not None else "upstream"
-    print(f"{version}: proved both felt_arith entries for {runs}, 10 replays and 202 refusals each.", flush=True)
+    print(f"{version}: proved both {case} entries for {runs}, "
+          f"{report['replays']} replays and {report['refused']} refusals each.", flush=True)
     return report
 
 
@@ -247,10 +265,12 @@ def measure(checker, oracle, version, base, scratch, case, *, field_runs=None, n
                and result["casm"] == "conditional-on-Automatic.Run"
                and result["functions"] == row["functions"] > 0,
                f"{case}: invalid typed receipt")
-        if case == "felt_arith":
+        if case in SOURCE_PROOFS:
+            ensure(result["backend"]["proof_scopes"] == {}, f"{case}: unexpected external dependency")
             source = base / case / "program.cairo"
-            hashes = native_field(version, source, work / "native", checker, oracle, native) if native else None
-            row["source_proof"] = field_proof(version, base / case, work, result["backend"], field_runs, hashes)
+            hashes = native_program(version, case, source, work / "native", checker, oracle, native) if native else None
+            row["source_proof"] = source_proof(version, case, base / case, work, result["backend"],
+                                                field_runs, hashes)
         return dict(row, status="typed")
 
     reason = rejection(typed)
@@ -325,6 +345,8 @@ def profile(checker, version, base, oracle, jobs, native=None):
             print(control.stdout.strip(), flush=True)
 
     check_floor(version, cases, rows)
+    ensure({r["case"] for r in rows if "source_proof" in r} == set(SOURCE_PROOFS),
+           f"{version}: missing or unexpected source proof")
     buckets = {status: sum(r["status"] == status for r in rows) for status in CLASSES}
     reasons = Counter(re.sub(r"^OBL-AUTO-TYPE: (statement [0-9]+: )?", "", r["reason"])
                       for r in rows if "reason" in r)
@@ -340,8 +362,8 @@ def profile(checker, version, base, oracle, jobs, native=None):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--checker", type=Path, default=ROOT / "checker/.lake/build/bin/hc-check")
-    parser.add_argument("--hs", type=Path, help="validate native felt_arith as well, together with --rust")
-    parser.add_argument("--rust", type=Path, help="native hc binary for the paired field proof")
+    parser.add_argument("--hs", type=Path, help="also verify native translations, together with --rust")
+    parser.add_argument("--rust", type=Path, help="native hc binary for paired source proofs")
     parser.add_argument("--legacy-oracle", type=Path, default=ROOT / "rs/oracle-219/target/release/hc-oracle-219")
     parser.add_argument("--current-oracle", type=Path, default=ROOT / "rs/target/release/hc-oracle")
     parser.add_argument("--current", type=Path, nargs="?", const=CURRENT, metavar="CORPUS",

@@ -19,6 +19,7 @@ ADDITION = BASE / "Source/Addition.lean"
 MACHINE = Path("tools/CompiledAdd.lean")
 FIELD = BASE / "Source/FieldMix.lean"
 MIX = Path("tools/CompiledField.lean")
+FINITE = Path("tools/FiniteSource.lean")
 READER = BASE / "Source/Reader.lean"
 POLICY = BASE / "Source/Policy.lean"
 PRICE = BASE / "Gas/Path.lean"
@@ -27,6 +28,7 @@ INDEPENDENT = {
     BASE / "Source/Contract.lean": [],
     ADDITION: ["Felt", "Math.Unsigned", "Source.Contract"],
     FIELD: ["Math.Field"],
+    FINITE: [],
     CORE: ["Source.Contract", "Math.Unsigned"],
     READER: ["Source.Closed"],
     POLICY: ["Source.Reader"],
@@ -59,6 +61,16 @@ open HairyCairoSpec.Source.Addition
 """,
     MACHINE: "",
     MIX: "",
+    FINITE: """
+open FiniteSource
+#guard boolean.encode (false, true) == [0, 1]
+#guard boolean.result none == [0, 1, 1, 1, 1, 0]
+#guard (bounded true).result none == [17]
+#guard (bounded false).result (some 41) == [42]
+#guard ((bounded true).inputs.map (bounded true).encode) == (List.range 42).map (fun n => [n + 1])
+#guard (String.fromUTF8! (bounded true).text).contains "#[allow(extern_outside_corelib)]"
+#guard !(String.fromUTF8! (bounded false).text).contains "#[allow(extern_outside_corelib)]"
+""",
     CORE: PROFILE,
     READER: REPLAY,
     POLICY: REPLAY + """
@@ -83,6 +95,18 @@ open HairyCairoChecker.Source.Translation
 # A guard name identifies the independent executable obligation. Other rows
 # name the theorem that must fail when only this definition changes.
 MUTANTS = [
+    (FINITE, "Spec.complete", "none :: s.inputs.map some", "s.inputs.map some"),
+    (FINITE, "boolean", "(true, false), (true, true)]", "(true, false), (true, false)]"),
+    (FINITE, "bounded", "inputs := List.finRange 42", "inputs := (List.finRange 42).drop 1"),
+    (FINITE, "boolean", "[ab.1.toNat, ab.2.toNat]", "[ab.1.toNat, ab.1.toNat]"),
+    (FINITE, "bool-order", "[ab.1.toNat, ab.2.toNat]", "[ab.2.toNat, ab.1.toNat]"),
+    (FINITE, "table", "(a && b).toNat", "(a || b).toNat"),
+    (FINITE, "table", "(xor a b).toNat", "(a && b).toNat"),
+    (FINITE, "bool-caller", "mix false true ++ mix true true", "mix true true ++ mix false true"),
+    (FINITE, "bounded-caller", "| none => [17]", "| none => [18]"),
+    (FINITE, "bounded-input", "encode i := [(positive i).val]", "encode i := [i.val]"),
+    (FINITE, "bounded-output", "| some i => [(positive i).val]", "| some i => [i.val]"),
+    (FINITE, "release-attribute", "let allow := if current", "let allow := if !current"),
     (MIX, "literal_normal", "if r = 0 then none", "if raw = 0 then none"),
     (MIX, "literal_normal", "else some (Felt.ofNat' r)", "else some (Felt.ofNat' (r + 1))"),
     (MIX, "eval_eq", "(residue .mul a b) a) b", "(residue .mul a b) b) b"),
@@ -136,7 +160,8 @@ MUTANTS = [
     (TRANSLATION, "abi-tag", "if b then 1 else 0", "if b then 0 else 1"),
 ]
 
-PROOFS = {"overflow", "epilogue", "first", "ordinary", "completeFrame", "image_eq", "path", "ret",
+PROOFS = {"Spec.complete", "table", "boolean", "bounded",
+          "overflow", "epilogue", "first", "ordinary", "completeFrame", "image_eq", "path", "ret",
           "eval_eq", "caller_inputs", "literal_normal", "quotient_iff", "unit", "meaning_eq", "body", "trace",
           "Comparison.core_correct", "Expr.fold_correct", "Expr.simulation",
           "Policy.sound", "Policy.strict_iff"}

@@ -43,29 +43,60 @@ class TestAutomaticCoverage(TestCase):
         hashes = {k: f"{n:064x}" for n, k in enumerate(names)}
         report = dict(format="hc-test/source-field/v1", upstream="cairo-lang-2.19.6",
                       production=False, replays=10, refused=202, sha256=hashes)
-        coverage.verify_field_report(self.version, report, hashes)
+        coverage.verify_source_report(self.version, "felt_arith", report, hashes)
         changed = [dict(sha256={**hashes, k: "f" * 64}) for k in names]
         changed.extend([dict(production=True), dict(production=0), dict(upstream="cairo-lang-2.22.0"),
                         dict(replays=9), dict(refused=201), dict(extra="unbound")])
         for edit in changed:
             with self.subTest(edit=edit), self.assertRaisesRegex(ValueError, "field proof"):
-                coverage.verify_field_report(self.version, {**report, **edit}, hashes)
+                coverage.verify_source_report(self.version, "felt_arith", {**report, **edit}, hashes)
         vm = {**report, "vm_sha256": "a" * 64, "vm_refused": 873}
-        coverage.verify_field_report(self.version, vm, hashes, "a" * 64)
+        coverage.verify_source_report(self.version, "felt_arith", vm, hashes, "a" * 64)
         for bad in (report, {**vm, "vm_sha256": "b" * 64}, {**vm, "vm_refused": 872}):
             with self.assertRaisesRegex(ValueError, "field proof"):
-                coverage.verify_field_report(self.version, bad, hashes, "a" * 64)
+                coverage.verify_source_report(self.version, "felt_arith", bad, hashes, "a" * 64)
         native = {k: v for k, v in hashes.items() if k != "observation"}
         native.update(lir="b" * 64, lir_certificate="c" * 64)
         paired = dict(vm, native=dict(sha256=native, vm_sha256="a" * 64, vm_refused=873,
                                       replays=10, refused=202, detached_lir_refused=2))
-        coverage.verify_field_report(self.version, paired, hashes, "a" * 64, native)
+        coverage.verify_source_report(self.version, "felt_arith", paired, hashes, "a" * 64, native)
         with self.assertRaisesRegex(ValueError, "field proof"):
-            coverage.verify_field_report(self.version, vm, hashes, "a" * 64, native)
+            coverage.verify_source_report(self.version, "felt_arith", vm, hashes, "a" * 64, native)
         for key in native:
             changed = {**native, key: "d" * 64}
             with self.subTest(key=key), self.assertRaisesRegex(ValueError, "field"):
-                coverage.verify_field_report(self.version, paired, hashes, "a" * 64, changed)
+                coverage.verify_source_report(self.version, "felt_arith", paired, hashes, "a" * 64, changed)
+
+    def test_complete_finite_replays(self):
+        hashes = {key: f"{n:064x}" for n, key in enumerate(
+            ("source", "observation", "sierra", "casm", "certificate", "meta", "costs"))}
+        native = {k: v for k, v in hashes.items() if k != "observation"}
+        native.update(lir="b" * 64, lir_certificate="c" * 64)
+        for case, name, replays, refused in (("boolean_ops", "boolean", 5, 123),
+                                             ("bounded_nonzero", "bounded", 43, 286)):
+            report = dict(format=f"hc-test/source-{name}/v1", upstream="cairo-lang-2.19.6",
+                          production=False, replays=replays, refused=refused, sha256=hashes)
+            coverage.verify_source_report(self.version, case, report, hashes)
+            peer = dict(sha256=native, replays=replays, refused=refused, detached_lir_refused=2)
+            paired = dict(report, native=peer)
+
+            def verify(value, vm=None):
+                coverage.verify_source_report(self.version, case, value, hashes, vm, native)
+
+            verify(paired)
+            bad = [report, dict(paired, format="hc-test/source-field/v1"), dict(paired, production=True),
+                   dict(paired, replays=replays - 1), dict(paired, refused=refused - 1),
+                   dict(paired, native=dict(peer, replays=replays - 1)),
+                   dict(paired, native=dict(peer, detached_lir_refused=1))]
+            for key in hashes:
+                bad.append(dict(paired, sha256={**hashes, key: "f" * 64}))
+            for key in native:
+                bad.append(dict(paired, native=dict(peer, sha256={**native, key: "f" * 64})))
+            for i, value in enumerate(bad):
+                with self.subTest(case=case, change=i), self.assertRaisesRegex(ValueError, "proof"):
+                    verify(value)
+            with self.assertRaisesRegex(ValueError, "external VM"):
+                verify(paired, "a" * 64)
 
     def test_fixed_denominator(self):
         rows = list(self.baseline.values())

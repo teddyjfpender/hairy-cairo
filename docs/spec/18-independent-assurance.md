@@ -1,9 +1,9 @@
 # 18 Independent assurance for Cairo
 
 **Status on 19 December 2026**. Experimental, for Cairo 2.19.6 and 2.22.0.
-A small closed language, five exact open addition templates and the
-two-entry `felt_arith` program have a checked path from original source
-bytes through an actual VM return.
+A small closed language, five exact open addition templates and three
+two-entry programs have a checked path from original source bytes
+through an actual VM return.
 The general production gate remains closed.
 [Chapter 17](17-source-assurance.md) specifies the full release obligations.
 [ADR 0050](../adr/0050-independent-assurance.md) explains the change in authority.
@@ -69,6 +69,7 @@ record those limits.
 | `source-check` | Source legality and both directions of preservation for the closed fragment, including a checked execution. Optional LIR is checked against the same Sierra. | Broader Cairo, costs, external effects, compatibility and deployment |
 | [Open addition harness](#open-overflowing-addition) | Source, Sierra, native LIR and VM results for all operand pairs on accepted unsigned addition layouts. | Test harness only. Fixed files, unmetered execution, one pointer base and two bytecode layouts. |
 | [Field arithmetic harness](#field-arithmetic-and-a-nested-call) | Both entries of one exact metered source, native LIR, typed Sierra and VM execution for every field input on both pipelines. | Test harness only. One layout without hints, builtins or gas operations. |
+| [Finite input harness](#finite-input-domains) | Both entries of `boolean_ops` and `bounded_nonzero` through native LIR, Sierra and the VM on both pipelines, covering the full declared domains. | Test harness only. Exact files and layouts with no hints, builtins or gas operations. |
 | `source-eval`, `source-compare` | Independent expected values and an optional policy decision on two observations | No claim about the origin, execution or verification of either artifact |
 
 The new gates never promote partial or conditional evidence to a stronger
@@ -266,6 +267,50 @@ The [external VM test](cairo-vm-lean.md#plain-executions) feeds
 the resulting images against the same typed theorem, with 20 executions
 and 1,746 altered traces across both profiles. The optional OCaml VM
 must agree on every populated cell and pre-instruction register triple.
+
+## Finite input domains
+
+The [source definitions](../../tools/FiniteSource.lean) have no imports.
+They fix the exact files, allowed arguments and results using Booleans
+and natural numbers. The verifier selects the release, including the
+`extern_outside_corelib` attribute in the 2.22.0 bounded program.
+Both programs have one open entry and one closed caller.
+
+| Program | Open domain and source result | Closed result | Replays per artifact | Refusals per artifact |
+| --- | --- | --- | ---: | ---: |
+| `boolean_ops` | All four ordered Boolean pairs, returning AND, OR and XOR as field elements | `((0,1,1),(1,1,0))` | 5 | 123 |
+| `bounded_nonzero` | Every integer from 1 through 42, preserved by wrapping, unwrapping and widening | `17` | 43 | 286 |
+
+The [finite checker](../../tools/FiniteTranslation.lean) requires proof
+that the enumeration covers every legal input. It checks the caller
+separately, proves distinct open arguments remain distinct in memory,
+and checks the raw input and output cells before any field reduction
+can hide a difference. [Machine frames](../../tools/FiniteLayouts.lean)
+are constructed from instructions and temporaries without reading the
+source answer. Each accepted image supplies an actual execution through
+the final RET, including both nested calls for the Boolean caller.
+
+The [shared theorem](../../tools/ProgramProof.lean) takes that evidence
+for all inputs and proves Sierra preservation in every execution context,
+preservation of native placed LIR after replay, and machine preservation.
+It checks progress at every prefix of the honest image and covers all
+returning images satisfying `Automatic.Run`. It does not assume that every
+arbitrary memory image admits an execution. The native and reference
+machines agree by composition through the same source meaning.
+
+`make assurance-coverage` runs the [driver](../../tools/check_compiled_finite.lean)
+on both releases and both producers. The eight artifacts account for
+192 executions and 1,636 expected refusals, plus two detached LIR
+bindings per native artifact. Changes include individual machine words
+and frame cells, wrong source results, altered nominal IDs, different
+bounds and a result differing by a field modulus. Twelve additional
+[source mutations](../../tools/check_source_mutations.py) check the
+interpretation and coverage proofs themselves. The resulting
+`hc-test/source-boolean/v1` and `hc-test/source-bounded/v1` reports bind
+the same files as the field report. These freshly elaborated test proofs
+are outside the installed checker. The compiler frontend, the meaning
+of the declared external function and general source parsing remain
+outside these proofs.
 
 ## Compatibility and the shared error
 
