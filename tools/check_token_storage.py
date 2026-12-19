@@ -175,6 +175,7 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--artifacts', type=Path)
     parser.add_argument('--bundle', type=Path)
+    parser.add_argument('--oz-source', type=Path, help='pristine pinned OpenZeppelin snapshot for getter binding')
     parser.add_argument('--runner', type=Path, default=ROOT / 'build/runners/release/o2-run')
     parser.add_argument('--checker', type=Path, default=ROOT / 'checker/.lake/build/bin/hc-check')
     parser.add_argument('--hc', type=Path, default=ROOT / 'rs/target/release/hc')
@@ -183,6 +184,15 @@ def main():
     if bool(args.artifacts) != bool(args.bundle):
         parser.error('provide both --artifacts and --bundle for live replay')
     args.target_cairo = '2.22.0'
+    sources = []
+    if args.oz_source:
+        sys.path.insert(0, str(ROOT / 'bench/ecosystem'))
+        import prepare
+        repo = 'OpenZeppelin/cairo-contracts'
+        pins = binding.decode((ROOT / 'bench/ecosystem/sources.json').read_bytes())
+        prepare.validate(args.oz_source, pins['repositories'][repo])
+        sources = [args.oz_source.resolve() / 'packages' / rel for rel in
+                   ('presets/src/erc20.cairo', 'token/src/erc20/erc20.cairo')]
     pin = binding.decode(FIXTURE.read_bytes())
     prior = binding.decode((ROOT / 'bench/contracts/results.json').read_bytes())['contracts']['openzeppelin']
     require(pin['base'] == prior['base_receipt'] and pin['manifest'] == prior['manifest_sha256']
@@ -201,7 +211,7 @@ def main():
         machine = work / 'machine.json'
         machine.write_text(canonical(erc20_image.build_batch(checked, result)))
         subprocess.run(['lake', 'env', 'lean', '-DwarningAsError=true', '--run',
-                        '../tools/check_token_machine.lean', machine], check=True, cwd=ROOT / 'checker')
+                        '../tools/check_token_machine.lean', machine, *sources], check=True, cwd=ROOT / 'checker')
         print('Live paired VMs' if args.artifacts else 'Recorded paired VMs',
               len(checked['calls']), 'calls,', sum(len(c['effects']) for c in checked['calls']), 'effects,',
               sum(not c['ok'] for c in checked['calls']), 'panics')
