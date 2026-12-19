@@ -22,7 +22,8 @@
     "hc-math/ap-tracking/v1": 3,
     "hc-math/frame/v1": 2,
     "hc-math/local-store/v1": 1,
-    "hc-math/redeposit/v1": 1
+    "hc-math/redeposit/v1": 1,
+    "hc-math/gas-read/v1": 2
   },
   "unit": "distinct generic Sierra IDs with a proved standalone specialization",
   "scope": "standalone operation proofs on admitted declarations only, no whole-program verdict",
@@ -122,6 +123,10 @@
     "alloc_local": "Positive-width opaque Uninitialized token with arbitrary future contents at a checked FP slot",
     "finalize_locals": "Dense entry prefix with a fresh AP = FP and exact two-word reservation. No store semantics."
   },
+  "gas_read_specializations": {
+    "get_available_gas": "One checked linear gas token and a u128 equal to its u64 counter",
+    "get_unspent_gas": "One checked linear gas token and a u128 equal to its counter plus the actual solved wallet. Seven zero builtin counts and reserve + 2^64 <= 2^128 are required. Runtime pricing is excluded. The gas_metadata obligation remains."
+  },
   "redeposit_specialization": "Exact solved constant transfer on a direct gas cell with zero builtin counts and a complete receipt. Its function preserves one nominal gas variable through every branch and return. Calls use the callee signature. The caller must establish input plus credit below 2^64. Runtime-priced refunds are excluded. The gas_metadata obligation remains.",
   "local_store_specialization": "One AP-relative cell or a full multi-cell unbox through an FP-relative pointer. Both require an ordinary typed payload, exact allocation, single-entry source suffix, path-sensitive token accounting and a complete receipt. Heap placement and ownership are separate.",
   "ap_tracking_specialization": "Zero-step empty fallthrough with an unknown AP marker only for revocation. Reference liveness is separate.",
@@ -144,9 +149,9 @@
     "pinned": 288,
     "local_families": 285,
     "whole_program_calls": 3,
-    "exact_sierra_and_conditional_casm": 137,
-    "also_constructive_local_execution": 137,
-    "without_this_mathematical_bridge": 151
+    "exact_sierra_and_conditional_casm": 139,
+    "also_constructive_local_execution": 139,
+    "without_this_mathematical_bridge": 149
   },
   "disjoint_groups": {
     "bridge_and_local_witness": [
@@ -187,6 +192,8 @@
       "felt252_sub",
       "felt252_sub_const",
       "finalize_locals",
+      "get_available_gas",
+      "get_unspent_gas",
       "i128_const",
       "i128_diff",
       "i128_eq",
@@ -346,7 +353,6 @@
       "felt252_dict_squash",
       "gas_reserve_create",
       "gas_reserve_utilize",
-      "get_available_gas",
       "get_block_hash_syscall",
       "get_builtin_costs",
       "get_circuit_descriptor",
@@ -355,7 +361,6 @@
       "get_execution_info_syscall",
       "get_execution_info_v2_syscall",
       "get_execution_info_v3_syscall",
-      "get_unspent_gas",
       "hades_permutation",
       "init_circuit_data",
       "int_range_pop_front",

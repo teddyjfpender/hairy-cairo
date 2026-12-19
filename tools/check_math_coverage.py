@@ -27,7 +27,16 @@ RULES = {"hc-math/uint/v1": ("u", 44), "hc-math/sint/v1": ("i", 34),
          "hc-math/word-witness/v1": ("u128_to_u32_guarantees", 1),
          "hc-math/ap-tracking/v1": ("", 3), "hc-math/frame/v1": ("", 2),
          "hc-math/local-store/v1": ("store_local", 1),
-         "hc-math/redeposit/v1": ("redeposit_gas", 1)}
+         "hc-math/redeposit/v1": ("redeposit_gas", 1),
+         "hc-math/gas-read/v1": ("get_", 2)}
+GAS_READS = {
+    "get_available_gas": "One checked linear gas token and a u128 equal to its u64 counter",
+    "get_unspent_gas": (
+        "One checked linear gas token and a u128 equal to its counter plus the actual solved wallet. "
+        "Seven zero builtin counts and reserve + 2^64 <= 2^128 are required. Runtime pricing is excluded. "
+        "The gas_metadata obligation remains."
+    ),
+}
 ARRAY_RULES = {
     "array_new": "Array<felt252> raw empty descriptor. Segment ownership requires a disjoint reservation.",
     "array_append": "One felt252 and the physical memory equation. Ownership additionally requires unwrapped placement, an exact prefix and free capacity.",
@@ -124,6 +133,8 @@ def report(catalog, lean):
             raise ValueError("raw word producer changed")
         if rules == "hc-math/array/v1" and rows != set(ARRAY_RULES):
             raise ValueError("array specialization inventory changed")
+        if rules == "hc-math/gas-read/v1" and rows != set(GAS_READS):
+            raise ValueError("gas observations changed")
         if rules == "hc-math/redeposit/v1" and rows != {"redeposit_gas"}:
             raise ValueError("constant gas credit inventory changed")
         if rules == "hc-math/local-store/v1" and rows != {"store_local"}:
@@ -187,6 +198,7 @@ def report(catalog, lean):
         "cast_specializations": CASTS,
         "array_specializations": ARRAY_RULES,
         "frame_specializations": FRAME,
+        "gas_read_specializations": GAS_READS,
         "redeposit_specialization": (
             "Exact solved constant transfer on a direct gas cell with zero builtin counts and a complete "
             "receipt. Its function preserves one nominal gas variable through every branch and return. "
@@ -231,7 +243,8 @@ def check_snapshot(data, snapshot):
 
 def negative_controls(catalog, lean, snapshot):
     # Retain cardinalities wherever possible so a count-only check cannot pass.
-    for kind in ("refund_alias", "refund_lost", "refund_stale", "refund_duplicate",
+    for kind in ("read_alias", "read_lost", "read_duplicate", "read_stale",
+                 "refund_alias", "refund_lost", "refund_stale", "refund_duplicate",
                  "local_alias", "local_lost", "local_stale", "local_duplicate",
                  "array_alias", "array_lost", "array_stale", "array_duplicate",
                  "frame_alias", "frame_lost", "frame_stale", "frame_duplicate",
@@ -259,8 +272,18 @@ def negative_controls(catalog, lean, snapshot):
         altered = deepcopy(lean)
         index = deepcopy(catalog)
         (unsigned, signed, field, literal, boolean, bounded, arithmetic,
-         movement, store, struct, scalar, enum, cast, array, align, jump, raw, tracking, frame, local, refund) = altered["groups"]
-        if kind == "refund_alias":
+         movement, store, struct, scalar, enum, cast, array, align, jump, raw, tracking, frame, local, refund, reads) = altered["groups"]
+        if kind == "read_alias":
+            for key in ("inventory", "witnesses"):
+                reads[key][1] = "get_builtin_costs"
+        elif kind == "read_lost":
+            reads["witnesses"].pop()
+        elif kind == "read_duplicate":
+            for key in ("inventory", "witnesses"):
+                reads[key][1] = reads[key][0]
+        elif kind == "read_stale":
+            reads["rules"] = "hc-math/gas-read/v0"
+        elif kind == "refund_alias":
             refund["inventory"] = refund["witnesses"] = ["redeposit_gas_extra"]
         elif kind == "refund_lost":
             refund["witnesses"] = []

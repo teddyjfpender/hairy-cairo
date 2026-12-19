@@ -57,6 +57,9 @@ REDEPOSIT = MATH.with_name("Redeposit.lean")
 REFUND_BRIDGE = BRIDGE.with_name("MathRedeposit.lean")
 REFUND_CHECK = CHECK.with_name("Redeposit.lean")
 GAS_FLOW = CHECK.with_name("GasFlow.lean")
+GAS_READ = MATH.with_name("GasRead.lean")
+READ_BRIDGE = BRIDGE.with_name("MathGasRead.lean")
+READ_CHECK = CHECK.with_name("GasRead.lean")
 LOCAL_BOX = MATH.with_name("LocalBox.lean")
 LOCAL_BOX_BRIDGE = BRIDGE.with_name("MathLocalBox.lean")
 LOCAL_BOX_CHECK = CHECK.with_name("LocalBox.lean")
@@ -154,6 +157,42 @@ MUTATIONS = [
     (REDEPOSIT, "Lineage.conserved", "Handoff x [x] [y] y", "Handoff x [x,x] [y] y"),
     (REDEPOSIT, "Lineage.conserved", "Handoff x [x] [y] y", "Handoff x [x] [y,y] y"),
     (REDEPOSIT, "Lineage.conserved", "event.1.length ≤ 1", "event.1.length = 1"),
+    (GAS_READ, "exact_read", "g < 2^64 ∧ token = g", "g ≤ 2^64 ∧ token = g"),
+    (GAS_READ, "exact_read", "token = g ∧ value < 2^128", "token = value ∧ value < 2^128"),
+    (GAS_READ, "exact_read", "(value : Int) - g = op.extra", "(g : Int) - value = op.extra"),
+    (GAS_READ, "exact_read", "g : Nat) := g + op.extra", "g : Nat) := g + op.extra + 1"),
+    (GAS_READ, "total", "∀ g, g < 2^64 → ∃ t z", "∀ g, g+1 < 2^64 → ∃ t z"),
+    (GAS_READ, "same", "| .available => 0", "| .available => 1"),
+    (GAS_READ, "exact_result", "| .unspent n => n", "| .unspent n => n + 1"),
+    (READ_BRIDGE, "exact_result", "⟨0,[[g],[Felt.ofNat'", "⟨1,[[g],[Felt.ofNat'"),
+    (READ_BRIDGE, "exact_result", "⟨0,[[g],[Felt.ofNat'", "⟨0,[[0],[Felt.ofNat'"),
+    (READ_BRIDGE, "built", "then .deref c else", "then .imm 0 else"),
+    (READ_BRIDGE, "built", "else .binOp .add c", "else .binOp .sub c"),
+    (READ_BRIDGE, "built", "[⟨.fallthrough,0,0,output c op⟩]", "[⟨.fallthrough,1,0,output c op⟩]"),
+    (READ_BRIDGE, "exited", "t = s ∧ n = 0", "t = s ∧ n = 1"),
+    (READ_CHECK, "paid", "solution.amount i = (n : Int)", "solution.amount i = (n : Int)+1"),
+    (READ_CHECK, "paid", "some [(i+1,.unspent 0)]", "some [(i+1,.regular 0)]"),
+    (READ_CHECK, "binding", "a.table.usages.lookup i = some (List.replicate 7 0)",
+     "a.table.usages.lookup i = some (List.replicate 7 1)"),
+    (READ_CHECK, "binding", "md.gas.lookup i = amount op", "md.gas.lookup (i+1) = amount op"),
+    (READ_CHECK, "binding", "ctx.gas = amount q.op ∧ ctx.tokens = []",
+     "ctx.gas = amount q.op ∧ ctx.tokens = [1]"),
+    (READ_CHECK, "binding", "d.args.length = 0 ∧ Automatic.gasId p = some q.gas",
+     "d.args.length = 1 ∧ Automatic.gasId p = some q.gas"),
+    (READ_CHECK, "binding", "wordId p = some q.word ∧ q.gas ≠ q.word ∧ q.token ≠ q.value",
+     "wordId p = some q.gas ∧ q.gas ≠ q.word ∧ q.token ≠ q.value"),
+    (READ_CHECK, "binding", "(s.index,.gas_metadata) ∈ r.uses", "(s.index+1,.gas_metadata) ∈ r.uses"),
+    (READ_CHECK, "binding", "r.envs (s.index+1)", "r.envs s.index"),
+    (READ_CHECK, "compiled", "some (refs q.cell) ∧", "some (refs ⟨.fp,-3⟩) ∧"),
+    (READ_CHECK, "evaluator", "decide (u.inputs = [scalar .gas]", "decide (u.inputs = [scalar (.word 128)]"),
+    (READ_CHECK, "provenance", "GasFlow.checked p r s.index q.gas q.input q.token",
+     "GasFlow.checked p r s.index q.gas q.input q.value"),
+    (READ_CHECK, "check_iff", "Law q.op g.val token.val value.val", "Law q.op g.val value.val token.val"),
+    (READ_CHECK, "check_iff", "Placed q.cell s ∧ t = s ∧ n = 0)", "Placed q.cell s ∧ t.ap = s.ap ∧ n = 0)"),
+    (READ_CHECK, "check_iff", "decide (rules = version ∧ x = q.gas ∧ branch = 0",
+     "decide (rules = version ∧ x = q.gas ∧ branch = 1"),
+    (LOCAL_REPORT, "gas_read_at", 'd.generic = "get_unspent_gas" then gasRead',
+     'd.generic = "get_unspent_gas_extra" then gasRead'),
     (GAS_FLOW, "single", "let [(x,[_])] := env.filter", "let (x,[_]) :: _ := env.filter"),
     (GAS_FLOW, "handoff", "k.project xs = [] ∧ k.project ys = [] ∧ y = x",
      "k.project xs = [] ∧ k.project ys = [] ∧ y = y"),
@@ -758,7 +797,7 @@ def main():
     files = {path: (ROOT / path).read_text() for path in dict.fromkeys(m[0] for m in MUTATIONS)}
     # Lean parses the imports. The empty module has only the default prelude.
     prelude = dependencies("")
-    for path in (MATH, SIGNED, FIELD, BOOLEAN, BOUNDED, ARITH, MOVEMENT, STORE, STRUCT, STRUCTURAL, SCALAR, PAIR, ENUM, ALIGN, JUMP, WORD, TRACKING, FRAME, ARRAY, LOCAL_MODEL, LOCAL_BOX, REDEPOSIT):
+    for path in (MATH, SIGNED, FIELD, BOOLEAN, BOUNDED, ARITH, MOVEMENT, STORE, STRUCT, STRUCTURAL, SCALAR, PAIR, ENUM, ALIGN, JUMP, WORD, TRACKING, FRAME, ARRAY, LOCAL_MODEL, LOCAL_BOX, REDEPOSIT, GAS_READ):
         if not prelude or dependencies(files[path]) != prelude:
             raise ValueError(f"{path} gained a dependency, review its independence")
     if dependencies(files[CURSOR]) != dependencies("import HairyCairoSpec.Math.Store\n"):
@@ -773,7 +812,7 @@ def main():
                            (ENUM, ENUM_BRIDGE), (ALIGN, ALIGN_BRIDGE),
                            (JUMP, JUMP_BRIDGE), (WORD, WORD_BRIDGE), (TRACKING, TRACKING_BRIDGE),
                            (FRAME, FRAME_BRIDGE), (ARRAY, ARRAY_BRIDGE), (LOCAL_MODEL, LOCAL_BRIDGE),
-                           (LOCAL_BOX, LOCAL_BOX_BRIDGE), (REDEPOSIT, REFUND_BRIDGE)):
+                           (LOCAL_BOX, LOCAL_BOX_BRIDGE), (REDEPOSIT, REFUND_BRIDGE), (GAS_READ, READ_BRIDGE)):
         files[source] = include_bridge(files[source], files[bridge], "Math." + source.stem)
     if dependencies("import HairyCairoSpec.Sierra.Libfuncs.Uint\n" + files[MATH]) == prelude:
         raise ValueError("dependency check missed an injected primitive relation")

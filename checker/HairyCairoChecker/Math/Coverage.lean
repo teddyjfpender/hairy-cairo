@@ -2,7 +2,7 @@ import HairyCairoChecker.Math.Jump
 import HairyCairoChecker.Math.Tracking
 import HairyCairoChecker.Math.Frame
 import HairyCairoChecker.Math.LocalBox
-import HairyCairoChecker.Math.Redeposit
+import HairyCairoChecker.Math.GasRead
 import HairyCairoChecker.Math.Align
 import HairyCairoChecker.Math.Array
 import HairyCairoChecker.Math.Cast
@@ -60,6 +60,10 @@ inductive Evidence (program : V1.Sierra) (decl : V1.Decl) (context : ImplCtx) : 
   | credit {site : Option Site} (b : Redeposit.Bound program site) (q : Redeposit.Instance)
       (h : Redeposit.Evidence program decl context b q) :
       Evidence program decl context HairyCairoSpec.Math.Redeposit.version
+  /-- The original token and an independently priced and typed observation. -/
+  | gasObservation {site : Option Site} (b : Redeposit.Bound program site) (q : GasRead.Instance)
+      (h : GasRead.Evidence program decl context b q) :
+      Evidence program decl context HairyCairoSpec.Math.GasRead.version
   /-- Checked local AP adjustment and exact empty result. -/
   | align (h : Align.Evidence program decl context) : Evidence program decl context Align.version
   /-- Raw array descriptor and physical instruction effect. Ownership is separate. -/
@@ -377,6 +381,13 @@ private def redeposit (p : V1.Sierra) (d : V1.Decl) (ctx : ImplCtx)
   let q ← Redeposit.resolve p d ctx b
   return ⟨_, .credit b q.val (Redeposit.complete q.property)⟩
 
+private def gasRead (p : V1.Sierra) (d : V1.Decl) (ctx : ImplCtx)
+    {site : Option Site} (funded : Option (Redeposit.Bound p site)) :
+    Option {v // Evidence p d ctx v} := do
+  let b ← funded
+  let q ← GasRead.resolve p d ctx b
+  return ⟨_, .gasObservation b q.val (GasRead.complete q.property)⟩
+
 /-- Select by exact declaration and statement context, with no default
 rule for unknown specializations or an alias of a supported builder. -/
 def classify (p : V1.Sierra) (d : V1.Decl) (ctx : ImplCtx)
@@ -390,6 +401,7 @@ def classify (p : V1.Sierra) (d : V1.Decl) (ctx : ImplCtx)
   if d.generic = "store_local" then localStore p d ctx receipt else
   if d.generic = "redeposit_gas" then redeposit p d ctx funded else
   if StoreCursor.applies p d then cursorStore p d ctx receipt else
+  if d.generic = "get_available_gas" ∨ d.generic = "get_unspent_gas" then gasRead p d ctx funded else
   if h : Align.Admitted d ctx then some ⟨_, .align (Align.complete p h)⟩ else
   fieldArray p d ctx <|> product p d ctx <|> store p d ctx <|> structural p d ctx <|> enumeration p d ctx <|>
     integer p d ctx <|> literal p d ctx <|> boolean p d ctx <|> rawWord p d ctx <|>
@@ -422,8 +434,8 @@ private def atIndex (p : V1.Sierra) (c : V1.Casm) (t : Cert) (m : Meta)
   | none => .invalid
 
 /-- Report every statement, including untaken branches. Without a
-complete kernel receipt local stores, cursor stores and refunds are ineligible.
-Refunds also require a solver receipt. -/
+complete kernel receipt local stores, cursor stores, gas reads and refunds are ineligible.
+Gas reads and refunds also require a solver receipt. -/
 def rows (p : V1.Sierra) (c : V1.Casm) (t : Cert) (m : Meta)
     (receipt : Option (LocalStore.Checked p c t m) := none)
     (pricing : Option (Redeposit.Pricing p m) := none) : List Row :=
@@ -628,6 +640,47 @@ theorem cursor_at {lf : Nat} {args : List Nat} {brs : List SBranch} {rules : Str
     exact ⟨rfl, checked, rfl, q.val, StoreCursor.complete q.property,
       StoreCursor.compiled (s := ⟨c,t,i,args,brs⟩) (md := m) (r := checked.val)
         (q := q.val) q.property.2.2.1 inv decl⟩
+
+/-- Both gas observations require the actual solver and replay receipts.
+The theorem recovers the selected rule and checked operands at the site. -/
+theorem gas_read_at {lf : Nat} {args : List Nat} {brs : List SBranch} {rules : String}
+    (inv : p.stmts[i]? = some (.invoke lf args brs)) (decl : p.libfuncs.lookup lf = some d)
+    (name : d.generic = "get_available_gas" ∨ d.generic = "get_unspent_gas")
+    (h : (rows p c t m receipt pricing)[i]? = some (.invoked lf d.generic (some rules))) :
+    rules = HairyCairoSpec.Math.GasRead.version ∧
+    ∃ checked : LocalStore.Checked p c t m, receipt = some checked ∧
+    ∃ paid : Redeposit.Pricing p m, pricing = some paid ∧
+    let b : Redeposit.Bound p (some ⟨c,t,i,args,brs⟩) := ⟨⟨⟨c,t,i,args,brs⟩,rfl,m,checked⟩,paid⟩
+    ∃ q, GasRead.Evidence p d (implCtx m c t i) b q ∧
+      compAt p c t m checked.val.envs i = some (MathGasRead.fragment q.cell q.op) ∧
+      strictMeaning p m i = some (.invoke (fun _ => MathGasRead.sem q.op)
+        [q.input] [(i+1,[q.token,q.value])]) := by
+  have hi := Array.getElem?_eq_some_iff.mp inv |>.choose
+  have exclusions : d.generic ≠ "jump" ∧ Tracking.ofName d.generic = none ∧
+      ¬ (d.generic = "alloc_local" ∨ d.generic = "finalize_locals") ∧
+      d.generic ≠ "store_local" ∧ d.generic ≠ "redeposit_gas" ∧ d.generic ≠ "store_temp" := by
+    rcases name with n | n <;> rw [n] <;> decide
+  obtain ⟨jump,tracking,frame,store,refund,temp⟩ := exclusions
+  have notCursor : StoreCursor.applies p d = false := by
+    simp [StoreCursor.applies,temp]
+  rw [row_at hi] at h
+  simp only [atIndex,inv,decl,Option.some.injEq,Row.invoked.injEq,true_and,classify,
+    jump,tracking,frame,store,refund,notCursor,ite_eq_left name,gasRead,↓reduceIte] at h
+  cases receipt with
+  | none => contradiction
+  | some checked =>
+    cases pricing with
+    | none => contradiction
+    | some paid =>
+      simp only [Option.map_some,Option.bind_eq_bind,Option.bind_some] at h
+      obtain ⟨v,hv,rfl⟩ := Option.map_eq_some_iff.mp h
+      obtain ⟨q,_,eq⟩ := Option.bind_eq_some_iff.mp hv
+      cases eq
+      exact ⟨rfl,checked,rfl,paid,rfl,q.val,GasRead.complete q.property,
+        GasRead.compiled (s := ⟨c,t,i,args,brs⟩) (r := checked.val) (md := m)
+          q.property.2.1 inv decl,
+        GasRead.source (s := ⟨c,t,i,args,brs⟩) (r := checked.val) (md := m)
+          q.property.2.1 q.property.2.2 inv decl⟩
 
 /-- A missing instance cannot be hidden by treating an invocation as a return. -/
 theorem returned {lf args brs} (inv : p.stmts[i]? = some (.invoke lf args brs)) :

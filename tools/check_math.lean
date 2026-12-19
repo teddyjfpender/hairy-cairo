@@ -1650,6 +1650,173 @@ private def group := Lean.Json.mkObj [
 
 end RedepositRows
 
+namespace GasReadRows
+
+open HairyCairoChecker.Math HairyCairoChecker.Math.GasRead HairyCairoSpec.Casm
+open HairyCairoSpec.Refine.MathGasRead
+open HairyCairoSpec.Refine.MathRedeposit (start start_placed)
+open HairyCairoSpec.Math.GasRead (Op)
+
+private def names := ["get_available_gas","get_unspent_gas"]
+
+private def available : V1.Decl := ⟨"get_available_gas",[]⟩
+private def unspent : V1.Decl := ⟨"get_unspent_gas",[]⟩
+private def store (id : Nat) : V1.Decl :=
+  ⟨"store_temp",[Lean.Json.mkObj [("Type",Lean.Json.mkObj [("id",Lean.toJson id)])]]⟩
+
+private def out (xs : List Nat) : List V1.SBranch := [⟨none,xs⟩]
+
+private def fixture : V1.Sierra :=
+  { types := [(1,⟨"GasBuiltin",[]⟩),(2,⟨"u128",[]⟩)],
+    sizes := [(1,⟨1,true⟩),(2,⟨1,true⟩)], funcs := [⟨0,0,[(7,1)],[1,2,2]⟩],
+    libfuncs := [(0,available),(1,unspent),(2,store 1),(3,store 2)],
+    stmts := #[.invoke 0 [7] (out [8,9]),.invoke 1 [8] (out [10,11]),
+      .invoke 2 [10] (out [10]),.invoke 3 [9] (out [9]),.invoke 3 [11] (out [11]),.ret [10,9,11]] }
+
+private def costs : HairyCairoChecker.Gas.Costs :=
+  ⟨"fixture",[(0,"get_available_gas",[0]),(2,"store_temp",[100]),(3,"store_temp",[100])],
+    [],[(1,List.replicate 7 0)],[]⟩
+
+private def casm : V1.Casm :=
+  let push : Instr := ⟨.assertEq ⟨.ap,0⟩ (.deref ⟨.fp,-3⟩),true⟩
+  let add : Instr := ⟨.assertEq ⟨.ap,0⟩ (.binOp .add ⟨.fp,-3⟩ (.imm 300)),true⟩
+  ⟨some .cairo222,(wordsOf [push,push,add,retInstr]).toArray,[]⟩
+
+private def total : RefExpr := [.binOp .add ⟨.fp,-3⟩ (.imm 300)]
+
+private def cert : V1.Cert :=
+  ⟨.cairo222,true,5,[[paramCells 1]],[some 0],#[
+    ⟨0,"dup",0,[⟨some 0,[paramCells 1,paramCells 1]⟩],[]⟩,
+    ⟨0,"get_unspent_gas",0,[⟨some 0,[paramCells 1,total]⟩],[]⟩,
+    ⟨0,"store_temp",0,[⟨some 1,[stackRef 1]⟩],[]⟩,
+    ⟨1,"store_temp",0,[⟨some 1,[stackRef 1]⟩],[]⟩,
+    ⟨2,"store_temp",0,[⟨some 1,[stackRef 1]⟩],[]⟩,
+    ⟨4,"return",0,[],[]⟩]⟩
+
+private def report : V1.Report :=
+  { certified := 5, glue := 1, uncertified := [], hints := 0, kernel := true,
+    reversedUses := [(1,.gas_metadata)],
+    envs := #[some [(7,paramCells 1)],some [(9,paramCells 1),(8,paramCells 1)],
+      some [(11,total),(10,paramCells 1),(9,paramCells 1)],
+      some [(10,stackRef 1),(11,total),(9,paramCells 1)],
+      some [(9,stackRef 1),(10,[.deref ⟨.ap,-2⟩]),(11,total)],
+      some [(11,stackRef 1),(9,[.deref ⟨.ap,-2⟩]),(10,[.deref ⟨.ap,-3⟩])]] }
+
+private def md : V1.Meta := ⟨[(1,300)],[]⟩
+private def a : Instance := ⟨1,2,.available,⟨.fp,-3⟩,7,8,9⟩
+private def u : Instance := ⟨1,2,.unspent 300,⟨.fp,-3⟩,8,10,11⟩
+private def site (i : Nat) (q : Instance) : Site :=
+  ⟨casm,cert,i,[q.input],out [q.token,q.value]⟩
+
+private def metered (table : HairyCairoChecker.Gas.Costs) : Bool :=
+  match Redeposit.price fixture table "fixture" with
+  | .error _ => false
+  | .ok ⟨m,paid⟩ =>
+    match LocalStore.verify fixture casm cert m with
+    | .error _ => false
+    | .ok checked =>
+      let rows := Coverage.rows fixture casm cert m (some checked) (some paid)
+      let hit := fun (ls : List Coverage.Row) (i : Nat) =>
+        (ls[i]?).any fun r => match r with
+          | .invoked _ _ (some ver) => ver == HairyCairoSpec.Math.GasRead.version
+          | _ => false
+      m.gas == [(1,300)] && paid.settlement.solution.reserve 1 == 300 &&
+        [0,1].all fun i => hit rows i &&
+          !(hit (Coverage.rows fixture casm cert m (some checked)) i) &&
+          !(hit (Coverage.rows fixture casm cert m none (some paid)) i)
+
+private def Supported (i : Nat) (q : Instance) (d : V1.Decl) : Prop :=
+  fixture.libfuncs.lookup i = some d ∧
+    V1.kernel fixture casm cert md report.envs ∧
+    PlacedAt fixture d (V1.implCtx md casm cert i) (site i q) report q ∧
+    HairyCairoSpec.Gas.funded #[some [(1,.regular 0)],some [(2,.unspent 0)],
+      some [(3,.regular 100)],some [(4,.regular 100)],some [(5,.regular 100)],none]
+      (fun j => (#[300,300,300,200,100,0][j]?).getD 0) (fun j => if j = 1 then 300 else 0) ∧
+    (∀ g : Felt, Cell.gas.ok g → Realized q.cell q.op g (start 0)) ∧
+    ∀ p d' ctx atSite (b : Redeposit.Bound p atSite) x, (d' : V1.Decl).generic = d.generic →
+      Ready p d' ctx b x → Evidence p d' ctx b x
+
+private def first : {d // Supported 0 a d} :=
+  ⟨available,rfl,by decide +kernel,by decide +kernel,by decide +kernel,
+    fun _ => realized (start_placed (by decide) (by decide)) (by decide),fun _ _ _ _ _ _ _ => complete⟩
+
+private def second : {d // Supported 1 u d} :=
+  ⟨unspent,rfl,by decide +kernel,by decide +kernel,by decide +kernel,
+    fun _ => realized (start_placed (by decide) (by decide)) (by decide),fun _ _ _ _ _ _ _ => complete⟩
+
+#guard metered costs
+#guard !metered {costs with usages := [(1,[1,0,0,0,0,0,0])]}
+#guard !metered {costs with usages := []}
+#guard !metered {costs with usages := [(0,List.replicate 7 0)]}
+#guard !metered {costs with libfuncs := [(0,"get_available_gas",[0]),(2,"store_temp",[99]),
+  (3,"store_temp",[100])]}
+
+private def admitted (p : V1.Sierra := fixture) (d : V1.Decl := unspent)
+    (ctx := V1.implCtx md casm cert 1) (s := site 1 u) (r := report) (q := u) : Bool :=
+  decide (PlacedAt p d ctx s r q)
+
+#guard admitted
+#guard !admitted (d := ⟨"get_unspent_gas",[.null]⟩)
+#guard !admitted (d := available)
+#guard !admitted (q := {u with word := 1})
+#guard !admitted (q := {u with value := u.token})
+#guard !admitted (q := {u with cell := ⟨.fp,-4⟩})
+#guard !admitted (q := {u with op := .unspent 299})
+#guard !admitted (r := {report with reversedUses := []})
+#guard !admitted (r := {report with reversedUses := [(0,.gas_metadata)]})
+#guard !admitted (r := {report with envs := report.envs.set! 2 (some [(11,paramCells 1),
+  (10,paramCells 1),(9,paramCells 1)])})
+#guard !admitted (s := {site 1 u with branches := out [11,10]})
+#guard !admitted (s := {site 1 u with args := [9]})
+#guard !admitted (ctx := {V1.implCtx md casm cert 1 with tokens := [1,0,0,0,0,0,0]})
+#guard !admitted (p := {fixture with declared := [(1,[true,false,true,false])]})
+#guard !admitted (p := {fixture with declared := [(2,[true,false,false,false])]})
+#guard !admitted (p := {fixture with types := fixture.types ++ [(3,⟨"u128",[]⟩)]})
+#guard !admitted (p := {fixture with types := fixture.types ++ [(3,⟨"GasBuiltin",[]⟩)]})
+#guard !admitted (p := {fixture with funcs := [⟨0,0,[(7,1)],[1,1,2]⟩]})
+#guard !admitted (p := {fixture with stmts := fixture.stmts.set! 5 (.ret [10,9,10])})
+#guard signature fixture unspent (.unspent (2^128 - 2^64))
+#guard !signature fixture unspent (.unspent (2^128 - 2^64 + 1))
+
+private def accepts (q : Instance) (g token value : Nat)
+    (rules := HairyCairoSpec.Math.GasRead.version) (id := 1) (gas := 1) (word := 2)
+    (branch := 0) (v := start 0) (w := start 0) (steps := 0) : Bool :=
+  GasRead.check rules q [(id,[Felt.ofNat' g])]
+    (branch,[(gas,[Felt.ofNat' token]),(word,[Felt.ofNat' value])]) v w steps
+
+#guard accepts a 0 0 0
+#guard accepts a (2^64-1) (2^64-1) (2^64-1)
+#guard accepts u 0 0 300
+#guard accepts u (2^64-1) (2^64-1) (2^64+299)
+#guard accepts {u with op := .unspent 0} 17 17 17
+#guard accepts {u with op := .unspent (2^128-2^64)} (2^64-1) (2^64-1) (2^128-1)
+#guard !accepts {u with op := .unspent (2^128-2^64+1)} 0 0 (2^128-2^64+1)
+#guard !accepts u (2^64) (2^64) (2^64+300)
+#guard !accepts u (2^64-1) (2^64-1) 299
+#guard !accepts u 0 300 300
+#guard !accepts u 0 300 0
+#guard !accepts u 0 0 299
+#guard !accepts a 17 17 317
+#guard !accepts a 17 17 17 (gas := 2) (word := 1)
+#guard !accepts a 17 17 17 (id := 2)
+#guard !accepts a 17 17 17 (branch := 1)
+#guard !accepts a 17 17 17 (word := 1)
+#guard !accepts a 17 17 17 (steps := 1)
+#guard !accepts a 17 17 17 (rules := "hc-math/gas-read/v0")
+#guard !accepts a 17 17 17 (w := start 1)
+#guard !accepts a 17 17 17 (v := ⟨0,4,2⟩) (w := ⟨0,4,2⟩)
+
+private def witnessed := [first.val.generic,second.val.generic]
+#guard HairyCairoSpec.Math.GasRead.version == "hc-math/gas-read/v1"
+#guard witnessed == names
+
+private def group := Lean.Json.mkObj [
+  ("rules", Lean.toJson HairyCairoSpec.Math.GasRead.version),
+  ("inventory", Lean.toJson names),
+  ("witnesses", Lean.toJson witnessed)]
+
+end GasReadRows
+
 private def exportInventory : IO Unit := do
   let data ← IO.ofExcept (Lean.Json.parse (← IO.FS.readFile "../libfuncs/index.json"))
   let ids ← IO.ofExcept (data.getObjValAs? (List String) "ids")
@@ -1669,7 +1836,7 @@ private def exportInventory : IO Unit := do
         ("rules", Lean.toJson HairyCairoSpec.Math.Align.version),
         ("inventory", Lean.toJson ["branch_align"]),
         ("witnesses", Lean.toJson [alignRow.val])], JumpRows.group, WordWitnessRows.group, TrackingRows.group, FrameRows.group,
-        LocalStoreRows.group, RedepositRows.group]),
+        LocalStoreRows.group, RedepositRows.group, GasReadRows.group]),
     ("single_cell", MovementRows.group),
     ("settled", BoundedRows.combined),
     ("families", Lean.toJson (V1.families.map Prod.fst)),

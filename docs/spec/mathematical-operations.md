@@ -2,7 +2,7 @@
 
 The [coverage report](mathematical-operations-coverage.json) records the
 versioned rules, witnesses and remaining gaps for the pinned
-[Cairo 2.22.0 catalog](../../libfuncs/index.json). **137 of the 288 generic Sierra IDs**
+[Cairo 2.22.0 catalog](../../libfuncs/index.json). **139 of the 288 generic Sierra IDs**
 have at least one specialization with an exact Sierra result or result
 family, conditional CASM soundness and a constructive execution proof for
 the standalone CASM fragment. Each ID appears once across the four
@@ -10,14 +10,14 @@ disjoint groups below.
 
 | Evidence in this version | IDs |
 | --- | ---: |
-| Exact result or family, conditional CASM soundness and a standalone VM witness | 137 |
+| Exact result or family, conditional CASM soundness and a standalone VM witness | 139 |
 | Exact result or family and conditional CASM soundness, VM existence open | 0 |
-| Local families without this mathematical bridge | 148 |
+| Local families without this mathematical bridge | 146 |
 | Whole-program calls outside this operation model | 3 |
 
 An ID counts once even when several widths use one implementation.
 Coverage of one declaration leaves other specializations open. The
-151 IDs outside these rules can have other proofs, including existing
+149 IDs outside these rules can have other proofs, including existing
 CASM refinement theorems. The catalog determines the denominator only.
 The version and counts above apply to the pinned 2.22.0 catalog. A corpus
 case from a different release does not establish coverage of that release.
@@ -68,8 +68,8 @@ invocations and the declarations they reference before changing these pins.
 
 | Profile | Reference invocations covered across 100 programs | Native invocations covered across 100 programs |
 | --- | ---: | ---: |
-| 2.19.6 | 18,183 of 25,086 | 18,624 of 25,540 |
-| 2.22.0 | 18,081 of 24,915 | 18,562 of 25,397 |
+| 2.19.6 | 18,187 of 25,086 | 18,628 of 25,540 |
+| 2.22.0 | 18,085 of 24,915 | 18,566 of 25,397 |
 
 An invocation counts once per static Sierra statement. Returns are
 excluded. The denominator includes control flow, storage operations and
@@ -190,6 +190,24 @@ consumer from the original program and pins the site, operands, result
 and artifact digests. It checks 693 reference sites on 2.19.6, 671 on
 2.22.0 and 669 native sites on each. The physical rule requires valid
 input addresses. It leaves the builtin's own behavior and state separate.
+
+## Gas observations
+
+[`hc-math/gas-read/v1`](../../spec/HairyCairoSpec/Math/GasRead.lean)
+preserves the linear gas token and returns a separate unsigned 128-bit
+value. For every 64-bit counter `g`, the available value is `g`. The
+unspent value is `g + reserve`. The rule requires the exact statement's
+solved wallet, seven zero builtin token counts and the bound
+`reserve + 2^64 ≤ 2^128`. The
+[placement proof](../../checker/HairyCairoChecker/Math/GasRead.lean)
+ties this relation to the actual input reference, both outputs, the
+automatic evaluator and the zero-instruction machine fragment.
+
+Four of five read sites qualify on each release and route. They are
+both reads in `gas_balance`, the available reading in `gas_with_builtins`
+and the unspent reading in `boxes_spans`. The runtime-priced unspent
+reading in `gas_with_builtins` remains open. The local theorem leaves
+`gas_metadata` in the obligation list for whole-program checking.
 
 ## Fixed gas refunds
 
