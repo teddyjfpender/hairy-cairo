@@ -1,6 +1,8 @@
 import HairyCairoChecker.Math.Jump
 import HairyCairoChecker.Math.Tracking
+import HairyCairoChecker.Math.Frame
 import HairyCairoChecker.Math.Align
+import HairyCairoChecker.Math.Array
 import HairyCairoChecker.Math.Cast
 import HairyCairoChecker.Math.WordWitness
 import HairyCairoChecker.Math.Boolean
@@ -40,8 +42,14 @@ inductive Evidence (program : V1.Sierra) (decl : V1.Decl) (context : ImplCtx) : 
   | tracking (op : HairyCairoSpec.Math.Tracking.Op) (s : Site)
       (located : Tracking.Located program s op) (h : Tracking.Evidence program decl context op) :
       Evidence program decl context HairyCairoSpec.Math.Tracking.version
+  /-- All allocations and the final AP advance on a common memory. -/
+  | frame (s : Site) (u : Frame.Plan) (h : Frame.Evidence program decl context s u) :
+      Evidence program decl context HairyCairoSpec.Math.Frame.version
   /-- Checked local AP adjustment and exact empty result. -/
   | align (h : Align.Evidence program decl context) : Evidence program decl context Align.version
+  /-- Raw array descriptor and physical instruction effect. Ownership is separate. -/
+  | fieldArray (k : Array.Signature) (h : Array.Certified program decl context k) :
+      Evidence program decl context HairyCairoSpec.Math.Array.version
   /-- Integers and field operations, including signed immediate operands. -/
   | integer (k : Integer.Primitive) (selected : Integer.resolve program decl context = some k)
       (inhabited : ∃ xs, Integer.Domain k xs ∧ Integer.Placed k xs)
@@ -209,6 +217,12 @@ private def store (p : V1.Sierra) (d : V1.Decl) (ctx : ImplCtx) :
     let hd := Store.resolve_iff.mp h
     some ⟨_, .store k hd (Store.inhabited k) (fun _ valid => Store.complete ctx hd valid)⟩
 
+private def fieldArray (p : V1.Sierra) (d : V1.Decl) (ctx : ImplCtx) :
+    Option {v // Evidence p d ctx v} :=
+  match h : Array.resolve p d with
+  | none => none
+  | some k => some ⟨_,.fieldArray k (Array.certified ctx (Array.resolve_iff.mp h))⟩
+
 private def literal (p : V1.Sierra) (d : V1.Decl) (ctx : ImplCtx) :
     Option {v // Evidence p d ctx v} :=
   match h : Literal.predict p ctx d [] with
@@ -314,6 +328,12 @@ private def tracking (p : V1.Sierra) (d : V1.Decl) (ctx : ImplCtx) (site : Optio
     some ⟨_, .tracking op s h.2 (Tracking.complete p h.1)⟩
   else none
 
+private def frame (p : V1.Sierra) (d : V1.Decl) (ctx : ImplCtx) (site : Option Site) :
+    Option {v // Evidence p d ctx v} := do
+  let s ← site
+  let u ← Frame.resolve p d ctx s
+  return ⟨_, .frame s u.val (Frame.complete u.property)⟩
+
 /-- Select by exact declaration and statement context, with no default
 rule for unknown specializations or an alias of a supported builder. -/
 def classify (p : V1.Sierra) (d : V1.Decl) (ctx : ImplCtx)
@@ -321,8 +341,9 @@ def classify (p : V1.Sierra) (d : V1.Decl) (ctx : ImplCtx)
     Option {v // Evidence p d ctx v} :=
   if d.generic = "jump" then jump p d ctx position else
   if let some op := Tracking.ofName d.generic then tracking p d ctx site op else
+  if d.generic = "alloc_local" ∨ d.generic = "finalize_locals" then frame p d ctx site else
   if h : Align.Admitted d ctx then some ⟨_, .align (Align.complete p h)⟩ else
-  product p d ctx <|> store p d ctx <|> structural p d ctx <|> enumeration p d ctx <|>
+  fieldArray p d ctx <|> product p d ctx <|> store p d ctx <|> structural p d ctx <|> enumeration p d ctx <|>
     integer p d ctx <|> literal p d ctx <|> boolean p d ctx <|> rawWord p d ctx <|>
     bounded p d ctx <|>
     arithmetic p d ctx <|> conversion p d ctx <|> scalarConstant p d ctx <|> pairConstant p d ctx
@@ -416,6 +437,25 @@ theorem tracking_at {lf : Nat} {args : List Nat} {brs : List SBranch} {rules : S
   next ok =>
     cases h
     exact ⟨rfl, Tracking.complete p ok.1, ok.2⟩
+
+/-- Recover the whole checked prefix from any one covered row in it. -/
+theorem frame_at {lf : Nat} {args : List Nat} {brs : List SBranch} {rules : String}
+    (inv : p.stmts[i]? = some (.invoke lf args brs)) (decl : p.libfuncs.lookup lf = some d)
+    (name : d.generic = "alloc_local" ∨ d.generic = "finalize_locals")
+    (h : (rows p c t m)[i]? = some (.invoked lf d.generic (some rules))) :
+    rules = HairyCairoSpec.Math.Frame.version ∧
+      ∃ u, Frame.Evidence p d (implCtx m c t i) ⟨c, t, i, args, brs⟩ u := by
+  have hi := Array.getElem?_eq_some_iff.mp inv |>.choose
+  have notJump : d.generic ≠ "jump" := by rcases name with a|b <;> simp [*]
+  have notTracking : Tracking.ofName d.generic = none := by
+    rcases name with a|b <;> simp only [*] <;> decide
+  rw [row_at hi] at h
+  simp only [atIndex, inv, decl, Option.some.injEq, Row.invoked.injEq, true_and, classify,
+    notJump, notTracking, name, frame, Option.bind_eq_bind, Option.bind_some, ↓reduceIte] at h
+  obtain ⟨v, hv, rfl⟩ := Option.map_eq_some_iff.mp h
+  obtain ⟨u, _, eq⟩ := Option.bind_eq_some_iff.mp hv
+  cases eq
+  exact ⟨rfl, u.val, Frame.complete u.property⟩
 
 /-- A missing instance cannot be hidden by treating an invocation as a return. -/
 theorem returned {lf args brs} (inv : p.stmts[i]? = some (.invoke lf args brs)) :

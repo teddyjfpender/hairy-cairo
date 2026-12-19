@@ -47,6 +47,13 @@ STRUCTURAL_CHECK = CHECK.with_name("Structural.lean")
 CAST = MATH.with_name("Cast.lean")
 CAST_BRIDGE = BRIDGE.with_name("MathCast.lean")
 CAST_CHECK = CHECK.with_name("Cast.lean")
+FRAME = MATH.with_name("Frame.lean")
+FRAME_BRIDGE = BRIDGE.with_name("MathFrame.lean")
+FRAME_CHECK = CHECK.with_name("Frame.lean")
+FRAME_LAYOUT = CHECK.with_name("FrameLayout.lean")
+ARRAY = MATH.with_name("Array.lean")
+ARRAY_BRIDGE = BRIDGE.with_name("MathArray.lean")
+ARRAY_CHECK = CHECK.with_name("Array.lean")
 TRACKING = MATH.with_name("Tracking.lean")
 TRACKING_BRIDGE = BRIDGE.with_name("MathTracking.lean")
 TRACKING_CHECK = CHECK.with_name("Tracking.lean")
@@ -73,6 +80,52 @@ PROOFS = LOCAL.parent / "Libfuncs"
 
 # Each row names the obligation whose proof must fail, and the single edit.
 MUTATIONS = [
+    (FRAME, "next", "size (xs.take i)", "size (xs.take (i+1))"),
+    (FRAME, "next", "(xs.map Local.width).sum", "(xs.map Local.width).sum - 1"),
+    (FRAME, "allocation_iff", "(0, [(x.wrapper, x.width)])", "(0, [(x.ty, x.width)])"),
+    (FRAME, "finalized", "(pc + 2, fp + n, fp, 1)", "(pc + 2, fp + n + 1, fp, 1)"),
+    (FRAME, "finalized", "(pc + 2, fp + n, fp, 1)", "(pc + 1, fp + n, fp, 1)"),
+    (FRAME_BRIDGE, "allocation_iff", "(x.wrapper, v.length)", "(x.wrapper, 0)"),
+    (FRAME_BRIDGE, "built", "[localCells slot width]", "[localCells (slot+1) width]"),
+    (FRAME_BRIDGE, "reserve_built", ".addAp (.imm k), false", ".addAp (.imm (k+1)), false"),
+    (FRAME_BRIDGE, "advance", "(op1A := s.pc+1)", "(op1A := s.pc+2)"),
+    (FRAME_BRIDGE, "advance", "  fresh : s.ap = s.fp", "  fresh : s.ap = s.fp+1"),
+    (FRAME_BRIDGE, "arbitrary", "v[a-(16+slot)]?", "v[a-(16+slot)+1]?"),
+    (FRAME_LAYOUT, "layouts", "p.sizes.lookup id == some ⟨shape.width, true⟩",
+     "p.sizes.lookup id == some ⟨shape.width, false⟩"),
+    (FRAME_LAYOUT, "layouts", 'uniqueUnary p "Uninitialized" ty', 'uniqueUnary p "NonZero" ty'),
+    (FRAME_LAYOUT, "layouts", "u).all (· == [false, true, false, false]", "u).all (· == [false, true, true, false]"),
+    (FRAME_CHECK, "owner", "(entries p u).map SFunc.entry = [u.start]",
+     "(entries p u).map SFunc.entry = [u.start+1]"),
+    (FRAME_CHECK, "owner", "some (some (pcOfCert t u.start))", "some (some (pcOfCert t u.start + 1))"),
+    (FRAME_CHECK, "no_target", "j < u.start || u.stop < j", "j ≤ u.start || u.stop < j"),
+    (FRAME_CHECK, "no_predecessor", "bs.all (·.target.isSome)", "bs.all (·.target.isNone)"),
+    (FRAME_CHECK, "confined", "(!frameRow p i || i ≤ u.stop)", "(!frameRow p i || i ≤ u.stop+1)"),
+    (FRAME_CHECK, "confined", "else u.stop < j && j < u.limit p", "else u.stop ≤ j && j < u.limit p"),
+    (FRAME_CHECK, "physical", "else pcOfCert t j < pc || pc+2", "else pcOfCert t j < pc || pc+1"),
+    (FRAME_CHECK, "words", "s.image.slice s.pc 2 = wordsOf", "s.image.slice s.pc 1 = wordsOf"),
+    (FRAME_CHECK, "words", "s.image.hintsIn s.pc (s.pc+2) = []", "s.image.hintsIn s.pc (s.pc+1) = []"),
+    (FRAME_CHECK, "allocation_at", "atRow p s (u.start+i) fun d", "atRow p s (u.start+i+1) fun d"),
+    (FRAME_CHECK, "reservation_at", "atRow p s u.stop (fun d ctx a", "atRow p s (u.stop+1) (fun d ctx a"),
+
+    (ARRAY, "allocate_iff", "some ⟨0, [[choice,choice]], 2, 1, 1⟩", "some ⟨0, [[choice,0]], 2, 1, 1⟩"),
+    (ARRAY, "append_iff", "some ⟨0, [[a,(e+1) % modulus]], 1, 0, 1⟩",
+     "some ⟨0, [[a,(e+2) % modulus]], 1, 0, 1⟩"),
+    (ARRAY, "Owned.append", "if j = endAt then some x", "if j = endAt+1 then some x"),
+    (ARRAY, "fresh_iff", "start + capacity < modulus\n  /-- No sibling", "start + capacity ≤ modulus\n  /-- No sibling"),
+    (ARRAY, "owned_iff", "!taken (start+j) && decide", "taken (start+j) && decide"),
+    (ARRAY_BRIDGE, "model", "⟨0,[[p,p]],2,1,1⟩", "⟨0,[[p,p]],2,0,1⟩"),
+    (ARRAY_BRIDGE, "append_exact", "return p.val + k", "return p.val + k + 1"),
+    (ARRAY_BRIDGE, "Exact.owned", "(destination rs m s).any (· < PRIME)", "(destination rs m s).any (· ≤ PRIME)"),
+    (ARRAY_BRIDGE, "append_step", "(o := ⟨x,e,x,some x⟩)", "(o := ⟨x,e,e,some e⟩)"),
+    (ARRAY_BRIDGE, "new_step", "(op1A := base high+1)", "(op1A := base high+2)"),
+    (ARRAY_CHECK, "resolve_iff", 'if d.generic == "array_new" then some .allocate',
+     'if d.generic == "array_new" then some .append'),
+    (ARRAY_CHECK, "permissions", 'p.declared.lookup k.array = some [true,true,false,false]\n\ninstance',
+     'p.declared.lookup k.array = some [true,true,true,false]\n\ninstance'),
+    (ARRAY_CHECK, "decode_iff", "if i = k.array ∧ j = k.field", "if i = k.field ∧ j = k.array"),
+    (ARRAY_CHECK, "binding", "rules = version ∧ predict p d fresh xs", "True ∧ predict p d fresh xs"),
+    (ARRAY_CHECK, "selected", "| .append => .arrayAppend", "| .append => .arrayNew"),
     (TRACKING, "reported", "| .revoke => none", "| .revoke => some 0"),
     (TRACKING, "reported", "| .disable => some 0", "| .disable => some 1"),
     (TRACKING, "exited", "(pc, ap, fp, 0)", "(pc+1, ap, fp, 0)"),
@@ -507,7 +560,7 @@ def main():
     files = {path: (ROOT / path).read_text() for path in dict.fromkeys(m[0] for m in MUTATIONS)}
     # Lean parses the imports. The empty module has only the default prelude.
     prelude = dependencies("")
-    for path in (MATH, SIGNED, FIELD, BOOLEAN, BOUNDED, ARITH, MOVEMENT, STORE, STRUCT, STRUCTURAL, SCALAR, PAIR, ENUM, ALIGN, JUMP, WORD, TRACKING):
+    for path in (MATH, SIGNED, FIELD, BOOLEAN, BOUNDED, ARITH, MOVEMENT, STORE, STRUCT, STRUCTURAL, SCALAR, PAIR, ENUM, ALIGN, JUMP, WORD, TRACKING, FRAME, ARRAY):
         if not prelude or dependencies(files[path]) != prelude:
             raise ValueError(f"{path} gained a dependency, review its independence")
     cast_imports = "import HairyCairoSpec.Math.ScalarConstant\nimport HairyCairoSpec.Math.PairConstant\n"
@@ -518,7 +571,8 @@ def main():
                            (STORE, STORE_BRIDGE), (STRUCT, STRUCT_BRIDGE), (STRUCTURAL, STRUCTURAL_BRIDGE),
                            (SCALAR, SCALAR_BRIDGE), (PAIR, PAIR_BRIDGE), (CAST, CAST_BRIDGE),
                            (ENUM, ENUM_BRIDGE), (ALIGN, ALIGN_BRIDGE),
-                           (JUMP, JUMP_BRIDGE), (WORD, WORD_BRIDGE), (TRACKING, TRACKING_BRIDGE)):
+                           (JUMP, JUMP_BRIDGE), (WORD, WORD_BRIDGE), (TRACKING, TRACKING_BRIDGE),
+                           (FRAME, FRAME_BRIDGE), (ARRAY, ARRAY_BRIDGE)):
         files[source] = include_bridge(files[source], files[bridge], "Math." + source.stem)
     if dependencies("import HairyCairoSpec.Sierra.Libfuncs.Uint\n" + files[MATH]) == prelude:
         raise ValueError("dependency check missed an injected primitive relation")

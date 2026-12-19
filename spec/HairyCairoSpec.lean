@@ -38,6 +38,8 @@ import HairyCairoSpec.Refine.MathJump
 import HairyCairoSpec.Refine.MathCast
 import HairyCairoSpec.Refine.MathWordWitness
 import HairyCairoSpec.Refine.MathTracking
+import HairyCairoSpec.Refine.MathFrame
+import HairyCairoSpec.Refine.MathArray
 import HairyCairoSpec.Host.Cells
 import HairyCairoSpec.Host.ERC20
 import HairyCairoSpec.Host.Footprint

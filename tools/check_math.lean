@@ -1,6 +1,8 @@
 import HairyCairoChecker.Math.Jump
 import HairyCairoChecker.Math.Tracking
+import HairyCairoChecker.Math.Frame
 import HairyCairoChecker.Math.Align
+import HairyCairoChecker.Math.Array
 import HairyCairoChecker.Math.BoundedArithmetic
 import HairyCairoChecker.Math.Movement
 import HairyCairoChecker.Math.Bounded
@@ -1217,6 +1219,40 @@ private def group := Lean.Json.mkObj [
 
 end WordWitnessRows
 
+namespace ArrayRows
+
+open HairyCairoChecker.Math
+open HairyCairoSpec.Math.Array (Op)
+
+private def rule := HairyCairoSpec.Math.Array.version
+
+private def fieldRef := Lean.Json.mkObj [("Type",Lean.Json.mkObj [("id",.num 7)])]
+
+private def sample : V1.Sierra :=
+  { types := [(7,⟨"felt252",[]⟩),(9,⟨"Array",[fieldRef]⟩)]
+    libfuncs := [], funcs := [], stmts := #[], sizes := [(7,⟨1,true⟩),(9,⟨2,true⟩)]
+    declared := [(7,[true,true,true,false]),(9,[true,true,false,false])] }
+
+private def Proved (op : Op) : Prop :=
+  Array.Declared sample ⟨Array.name op,[fieldRef]⟩ ⟨op,7,9⟩ ∧
+    ∀ p d k ctx, Array.Declared p d k → k.op = op → Array.Certified p d ctx k
+
+private def evidence : List {op : Op // Proved op} :=
+  Array.inventory.map fun op => ⟨op, by cases op <;> decide +kernel,
+    fun _ _ _ ctx hd _ => Array.certified ctx hd⟩
+
+private def names := evidence.map (Array.name ·.val)
+
+#guard rule == "hc-math/array/v1"
+#guard names == ["array_new","array_append"]
+
+private def group := Lean.Json.mkObj [
+  ("rules", Lean.toJson rule),
+  ("inventory", Lean.toJson (Array.inventory.map Array.name)),
+  ("witnesses", Lean.toJson names)]
+
+end ArrayRows
+
 namespace JumpRows
 
 open HairyCairoChecker.Math
@@ -1282,6 +1318,62 @@ private def group := Lean.Json.mkObj [
 
 end TrackingRows
 
+namespace FrameRows
+
+open HairyCairoChecker.Math
+open HairyCairoSpec.Math.Frame (Local)
+
+private def arg (id : Nat) : Lean.Json :=
+  Lean.Json.mkObj [("Type", Lean.Json.mkObj [("id", Lean.toJson id)])]
+
+private def names := ["alloc_local", "finalize_locals"]
+
+private def allocation : V1.Decl := ⟨"alloc_local", [arg 2]⟩
+private def reservation : V1.Decl := ⟨"finalize_locals", []⟩
+private def first : List V1.SBranch := [⟨none, [73]⟩]
+private def last : List V1.SBranch := [⟨none, []⟩]
+
+private def fixture : V1.Sierra :=
+  { types := [(2, ⟨"felt252", []⟩), (3, ⟨"Uninitialized", [arg 2]⟩)],
+    sizes := [(2, ⟨1, true⟩), (3, ⟨1, false⟩)],
+    funcs := [⟨1, 0, [], []⟩], libfuncs := [(7, allocation), (8, reservation)],
+    stmts := #[.invoke 7 [] first, .invoke 8 [] last, .ret []] }
+
+private def plan : Frame.Plan := ⟨0, [⟨2, 3, 73, 1⟩]⟩
+
+private def cert : V1.Cert :=
+  ⟨.cairo222, true, 3, [[]], [some 0], #[
+    ⟨0, "alloc_local", 0, [⟨some 0, [localCells 0 1]⟩], []⟩,
+    ⟨0, "finalize_locals", 0, [⟨some 1, []⟩], []⟩, ⟨2, "return", 0, [], []⟩]⟩
+
+private def image : V1.Casm :=
+  ⟨none, (Casm.wordsOf (MathFrame.reservation 1).code ++ [0]).toArray, []⟩
+
+private def Populated (d : V1.Decl) (i : Nat) (bs : List V1.SBranch) :=
+  Frame.Selected fixture d (V1.implCtx {} image cert i) ⟨image, cert, i, [], bs⟩ plan
+
+private def Supported (d : V1.Decl) (i : Nat) (bs : List V1.SBranch) : Prop :=
+  Populated d i bs ∧ ∀ p d' ctx s u, (d' : V1.Decl).generic = d.generic →
+    Frame.Selected p d' ctx s u → Frame.Evidence p d' ctx s u
+
+private def alloc : {d // Supported d 0 first} :=
+  ⟨allocation, by unfold Populated; decide +kernel, fun _ _ _ _ _ _ => Frame.complete⟩
+
+private def finalize : {d // Supported d 1 last} :=
+  ⟨reservation, by unfold Populated; decide +kernel, fun _ _ _ _ _ _ => Frame.complete⟩
+
+private def witnessed := [alloc.val.generic, finalize.val.generic]
+
+#guard HairyCairoSpec.Math.Frame.version == "hc-math/frame/v1"
+#guard witnessed == names
+
+private def group := Lean.Json.mkObj [
+  ("rules", Lean.toJson HairyCairoSpec.Math.Frame.version),
+  ("inventory", Lean.toJson names),
+  ("witnesses", Lean.toJson witnessed)]
+
+end FrameRows
+
 private def exportInventory : IO Unit := do
   let data ← IO.ofExcept (Lean.Json.parse (← IO.FS.readFile "../libfuncs/index.json"))
   let ids ← IO.ofExcept (data.getObjValAs? (List String) "ids")
@@ -1297,10 +1389,10 @@ private def exportInventory : IO Unit := do
   IO.println (Lean.Json.mkObj [
     ("groups", Lean.toJson [group version, group signedVersion, group fieldVersion, constants, BooleanRows.group,
       BoundedRows.group, ArithmeticRows.group, StructuralRows.group, StoreRows.group, StructRows.group,
-      ScalarConstantRows.group, EnumerationRows.group, CastRows.group, Lean.Json.mkObj [
+      ScalarConstantRows.group, EnumerationRows.group, CastRows.group, ArrayRows.group, Lean.Json.mkObj [
         ("rules", Lean.toJson HairyCairoSpec.Math.Align.version),
         ("inventory", Lean.toJson ["branch_align"]),
-        ("witnesses", Lean.toJson [alignRow.val])], JumpRows.group, WordWitnessRows.group, TrackingRows.group]),
+        ("witnesses", Lean.toJson [alignRow.val])], JumpRows.group, WordWitnessRows.group, TrackingRows.group, FrameRows.group]),
     ("single_cell", MovementRows.group),
     ("settled", BoundedRows.combined),
     ("families", Lean.toJson (V1.families.map Prod.fst)),

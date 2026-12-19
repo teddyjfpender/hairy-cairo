@@ -2,7 +2,7 @@
 
 The [coverage report](mathematical-operations-coverage.json) records the
 versioned rules, witnesses and remaining gaps for the pinned
-[Cairo 2.22.0 catalog](../../libfuncs/index.json). **131 of the 288 generic Sierra IDs**
+[Cairo 2.22.0 catalog](../../libfuncs/index.json). **135 of the 288 generic Sierra IDs**
 have at least one specialization with an exact Sierra result or result
 family, conditional CASM soundness and a constructive execution proof for
 the standalone CASM fragment. Each ID appears once across the four
@@ -10,14 +10,14 @@ disjoint groups below.
 
 | Evidence in this version | IDs |
 | --- | ---: |
-| Exact result or family, conditional CASM soundness and a standalone VM witness | 131 |
+| Exact result or family, conditional CASM soundness and a standalone VM witness | 135 |
 | Exact result or family and conditional CASM soundness, VM existence open | 0 |
-| Local families without this mathematical bridge | 154 |
+| Local families without this mathematical bridge | 150 |
 | Whole-program calls outside this operation model | 3 |
 
 An ID counts once even when several widths use one implementation.
 Coverage of one declaration leaves other specializations open. The
-157 IDs outside these rules can have other proofs, including existing
+153 IDs outside these rules can have other proofs, including existing
 CASM refinement theorems. The catalog determines the denominator only.
 The version and counts above apply to the pinned 2.22.0 catalog. A corpus
 case from a different release does not establish coverage of that release.
@@ -68,8 +68,8 @@ invocations and the declarations they reference before changing these pins.
 
 | Profile | Reference invocations covered across 100 programs | Native invocations covered across five paired programs |
 | --- | ---: | ---: |
-| 2.19.6 | 16,383 of 25,086 | 87 of 96 |
-| 2.22.0 | 16,303 of 24,915 | 87 of 96 |
+| 2.19.6 | 16,895 of 25,086 | 87 of 96 |
+| 2.22.0 | 16,815 of 24,915 | 87 of 96 |
 
 An invocation counts once per static Sierra statement. Returns are
 excluded. The denominator includes control flow, storage operations and
@@ -82,6 +82,48 @@ every invocation. Its two literals, product construction and stack store
 all qualify. A separate [source proof](18-independent-assurance.md#constant-pair)
 checks the actual layout and full tuple through RET. The semantics of
 the external declarations are fixed by the verifier for this file.
+
+## Local allocation and reservation
+
+The [frame specification](../../spec/HairyCairoSpec/Math/Frame.lean)
+requires a unique function entry and positive-width slots in declaration
+order. The [checker](../../checker/HairyCairoChecker/Math/Frame.lean)
+checks a contiguous prefix of `alloc_local` statements followed by one
+`finalize_locals`. It checks the nominal types, exact FP offsets,
+disjoint ranges, fallthrough, absence of re-entry and the two encoded
+reservation words. Starting at AP = FP with loaded code, total memory
+and a fitting frame, the [machine proof](../../spec/HairyCairoSpec/Refine/MathFrame.lean)
+executes the reservation in one step. Every future tuple of the right
+width can occupy each slot. Zeroes used by the evaluator stand for the
+uninitialized token. A later read or store needs its own proof.
+
+`hc-math/frame/v1` covers 137 allocations and 46 finalizations per
+release. Statements that share a PC keep separate allocation indices.
+The controls vary slot order, type, size, origin, targets and machine
+words, including a backward branch into the prefix.
+
+## Felt array descriptors and ownership
+
+The [array specification](../../spec/HairyCairoSpec/Math/Array.lean)
+defines two levels of evidence. `hc-math/array/v1` checks the raw
+`Array<felt252>` operations. Allocation yields two copies of the chosen
+field element. Append constrains the element at the old endpoint and
+advances the endpoint modulo the field. These operations admit aliasing
+and wraparound. The [execution proofs](../../spec/HairyCairoSpec/Refine/MathArray.lean)
+construct standalone machine runs even for those boundary cases.
+
+The stronger `Owned` and `Ready` hypotheses require a disjoint,
+nonwrapping reservation, an exact initialized prefix, and free capacity
+at the write. `Owned.append` preserves every previously assigned cell.
+The standalone owned layout keeps the first 16 addresses free for code
+and the frame. `one_owned` composes allocation and append on one image.
+The controls reject a stale descriptor, a collision in the unused suffix
+and a wrapped endpoint. The raw rule alone provides no program-wide
+ownership guarantee.
+
+Per release, the [declaration checks](../../checker/HairyCairoChecker/Math/Array.lean)
+cover 116 of 155 `array_new` statements and 213 of 379 `array_append`
+statements. Other element types require separate rules.
 
 ## AP tracking controls
 
@@ -702,6 +744,8 @@ make lean
 (cd checker && lake env lean -DwarningAsError=true --run ../tools/check_cast_math.lean)
 (cd checker && lake env lean -DwarningAsError=true --run ../tools/check_word_witness.lean)
 (cd checker && lake env lean -DwarningAsError=true --run ../tools/check_tracking_math.lean)
+(cd checker && lake env lean -DwarningAsError=true --run ../tools/check_frame_math.lean)
+(cd checker && lake env lean -DwarningAsError=true --run ../tools/check_array_math.lean)
 (cd checker && lake env lean -DwarningAsError=true --run ../tools/check_operation_coverage.lean)
 (cd checker && lake env lean -DwarningAsError=true --run ../tools/check_signed.lean ../conformance/corpus)
 (cd checker && lake env lean -DwarningAsError=true --run ../tools/check_math.lean)
@@ -750,7 +794,7 @@ require review together.
 [The mutation controls](../../tools/check_math_mutations.py) use Lean's
 dependency parser to require only the default prelude in the math layer.
 An injected Sierra import must fail that comparison. The controls compile
-the unmodified files and submit 346 changes to Lean over standard
+the unmodified files and submit 386 changes to Lean over standard
 input and require a failed proof at each named obligation. These include
 a relaxed carry threshold, division by zero, a nonunique residue, reversed
 equality branches, a widened range-check bound, an incorrect VM witness,

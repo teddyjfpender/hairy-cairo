@@ -22,10 +22,18 @@ RULES = {"hc-math/uint/v1": ("u", 44), "hc-math/sint/v1": ("i", 34),
          "hc-math/structural/v1": ("", 3), "hc-math/store/v1": ("store_temp", 1),
          "hc-math/struct/v1": ("struct_", 3), "hc-math/const-immediate/v2": ("const_as_immediate", 1),
          "hc-math/enum/v1": ("enum_", 3), "hc-math/cast/v1": ("", 2),
-         "hc-math/align/v1": ("branch_align", 1),
+         "hc-math/array/v1": ("array_", 2), "hc-math/align/v1": ("branch_align", 1),
          "hc-math/jump/v1": ("jump", 1),
          "hc-math/word-witness/v1": ("u128_to_u32_guarantees", 1),
-         "hc-math/ap-tracking/v1": ("", 3)}
+         "hc-math/ap-tracking/v1": ("", 3), "hc-math/frame/v1": ("", 2)}
+ARRAY_RULES = {
+    "array_new": "Array<felt252> raw empty descriptor. Segment ownership requires a disjoint reservation.",
+    "array_append": "One felt252 and the physical memory equation. Ownership additionally requires unwrapped placement, an exact prefix and free capacity.",
+}
+FRAME = {
+    "alloc_local": "Positive-width opaque Uninitialized token with arbitrary future contents at a checked FP slot",
+    "finalize_locals": "Dense entry prefix with a fresh AP = FP and exact two-word reservation. No store semantics.",
+}
 TRACKING = {"enable_ap_tracking", "disable_ap_tracking", "revoke_ap_tracking"}
 CASTS = {
     "upcast": "Whole-interval inclusion among nominal machine integers, BoundedInt, bytes31 and felt252",
@@ -112,6 +120,10 @@ def report(catalog, lean):
             raise ValueError("struct specialization inventory changed")
         if rules == "hc-math/word-witness/v1" and rows != {SETTLED["producer"]}:
             raise ValueError("raw word producer changed")
+        if rules == "hc-math/array/v1" and rows != set(ARRAY_RULES):
+            raise ValueError("array specialization inventory changed")
+        if rules == "hc-math/frame/v1" and rows != set(FRAME):
+            raise ValueError("local frame inventory changed")
         if rules == "hc-math/ap-tracking/v1" and rows != TRACKING:
             raise ValueError("AP tracking inventory changed")
         if rules == "hc-math/jump/v1" and rows != {"jump"}:
@@ -167,6 +179,8 @@ def report(catalog, lean):
         "enum_specializations": ENUMS,
         "raw_word_specialization": "Modular four-cell family only. Canonical limbs require all four verifier obligations.",
         "cast_specializations": CASTS,
+        "array_specializations": ARRAY_RULES,
+        "frame_specializations": FRAME,
         "ap_tracking_specialization": "Zero-step empty fallthrough with an unknown AP marker only for revocation. Reference liveness is separate.",
         "jump_specialization": "Exact signed relative edge to a certified statement outside the jump instruction",
         "struct_specializations": STRUCTS,
@@ -196,7 +210,9 @@ def check_snapshot(data, snapshot):
 
 def negative_controls(catalog, lean, snapshot):
     # Retain cardinalities wherever possible so a count-only check cannot pass.
-    for kind in ("raw_alias", "raw_version", "raw_lost",
+    for kind in ("array_alias", "array_lost", "array_stale", "array_duplicate",
+                 "frame_alias", "frame_lost", "frame_stale", "frame_duplicate",
+                 "raw_alias", "raw_version", "raw_lost",
                  "tracking_alias", "tracking_lost", "tracking_stale", "tracking_duplicate",
                  "cast_alias", "cast_lost", "cast_stale", "cast_duplicate",
                  "jump_alias", "jump_version", "jump_lost",
@@ -220,8 +236,28 @@ def negative_controls(catalog, lean, snapshot):
         altered = deepcopy(lean)
         index = deepcopy(catalog)
         (unsigned, signed, field, literal, boolean, bounded, arithmetic,
-         movement, store, struct, scalar, enum, cast, align, jump, raw, tracking) = altered["groups"]
-        if kind == "raw_alias":
+         movement, store, struct, scalar, enum, cast, array, align, jump, raw, tracking, frame) = altered["groups"]
+        if kind == "array_alias":
+            for key in ("inventory", "witnesses"):
+                array[key][0] = "array_len"
+        elif kind == "array_lost":
+            array["witnesses"].remove("array_append")
+        elif kind == "array_stale":
+            array["rules"] = "hc-math/array/v0"
+        elif kind == "array_duplicate":
+            for key in ("inventory", "witnesses"):
+                array[key][0] = array[key][1]
+        elif kind == "frame_alias":
+            for key in ("inventory", "witnesses"):
+                frame[key][0] = "store_local"
+        elif kind == "frame_lost":
+            frame["witnesses"].remove("finalize_locals")
+        elif kind == "frame_stale":
+            frame["rules"] = "hc-math/frame/v0"
+        elif kind == "frame_duplicate":
+            for key in ("inventory", "witnesses"):
+                frame[key][0] = frame[key][1]
+        elif kind == "raw_alias":
             raw["inventory"] = raw["witnesses"] = ["u128_to_u32_guarantees_extra"]
         elif kind == "raw_lost":
             raw["witnesses"] = []
