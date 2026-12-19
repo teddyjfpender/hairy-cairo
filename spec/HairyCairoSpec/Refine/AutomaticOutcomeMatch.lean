@@ -48,6 +48,31 @@ theorem Family.continueSuccess (hp : P i = some (.call entry ps args xs))
       | _ => simp [hp] at *
     · exact .call hp hv (callee.success.mpr rfl) len
 
+/-- The caller consumes the unique range pointer and data returned by a typed
+helper. The continuation can still allocate a fresh error payload. -/
+def Flow.callOrdinary {goal : Post} {data : Ty}
+    (hp : P i = some (.call entry ps args xs)) (ht : T.get args = some ts)
+    (callee : Flow P entry (Env.ofList ps ts) (.ordinary data))
+    (len : 2 = xs.length)
+    (resume : Flow P (i+1) ((T.drop args).setAll xs [scalar .rc, data]) goal) :
+    Flow P i T goal where
+  run V :=
+    match callee.run (Env.ofList ps ((V.get args).getD [])) with
+    | .success values => resume.run ((V.drop args).setAll xs values)
+    | _ => .payload
+  valid := by
+    intro V fit
+    obtain ⟨inputs,read,typed⟩ := fit.get ht
+    simp only [read, Option.getD_some]
+    obtain ⟨admitted,run⟩ := callee.valid _ (typed.env ps)
+    cases eq : callee.run (Env.ofList ps inputs) with
+    | success values =>
+      rw [eq] at admitted run
+      have valid : Typed [scalar .rc, data] values := admitted
+      obtain ⟨post,next⟩ := resume.valid _ ((fit.drop args).setAll xs valid)
+      exact ⟨post, fun H => Family.continueSuccess hp read (run H) (valid.length.trans len) (next H)⟩
+    | _ => rw [eq] at admitted; contradiction
+
 /-- A certified two-arm match. The error is a panic marker and one array
 represented by its two pointers. Each arm can have different padding. -/
 def ResultMatch (P : Nat → Option PStmt) (i x good j bad w : Nat) : Prop :=

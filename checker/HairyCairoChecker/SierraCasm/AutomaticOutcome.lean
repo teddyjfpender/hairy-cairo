@@ -32,6 +32,9 @@ private def resultTag (p : Sierra) (t : Nat) : Option (List Nat) := do
 private structure Nested where
   params : List Nat
   tags : List (Nat × List Nat)
+  arguments : List (Nat × List Nat) := []
+  product : Option (Nat × Nat × Ty) := none
+  cleanup : List Ty := []
 
 private def tupleTag :=
   [1380714691,777545161,640624565,3564344830,2506258596,2515665124,462026948,49159723]
@@ -44,29 +47,69 @@ private def nominal (p : Sierra) (kind : String) (tag members : List Nat) (width
   guard (p.typeSize id == some width && (Automatic.domain p id).isSome)
   return id
 
+private def coreBool (p : Sierra) : Option Nat := do
+  let unit ← nominal p "Struct" tupleTag [] 0
+  nominal p "Enum"
+    [813480306,3301943960,3129481326,2959812592,2420049613,1538456759,1268401617,52989273] [unit,unit] 1
+
 -- This profile has one result carrying a signed distance and a Boolean
 -- and another carrying only the distance. The input struct is distinct
 -- from both the result tuple and an arbitrary two-cell representation.
 private def signedPair (p : Sierra) : Option Nested := do
   let i ← Automatic.uniqueType p "i64" typeArg []
-  let unit ← nominal p "Struct" tupleTag [] 0
-  let bit ← nominal p "Enum"
-    [813480306,3301943960,3129481326,2959812592,2420049613,1538456759,1268401617,52989273] [unit,unit] 1
+  let bit ← coreBool p
   let point ← nominal p "Struct"
     [3938268555,299611535,1433963054,2165797102,3867172315,4000178244,1763542939,18287334] [i,i] 2
   let pair ← nominal p "Struct" tupleTag [i,bit] 2
-  return ⟨[point],
+  return { params := [point], tags :=
     [(i,[1963985463,2442172986,3134595461,1790534812,3838439396,3421348132,2927347749,9542678]),
-     (pair,[3535004839,4177983595,3377046517,342621280,2449018509,769692155,3067600228,59705035])]⟩
+     (pair,[3535004839,4177983595,3377046517,342621280,2449018509,769692155,3067600228,59705035])] }
 
 -- The second nested shape carries either one unsigned word or a pair.
 private def wordPair (p : Sierra) : Option Nested := do
   let byte ← Automatic.uniqueType p "u8" typeArg []
   let word ← Automatic.uniqueType p "u16" typeArg []
   let pair ← nominal p "Struct" tupleTag [word,word] 2
-  return ⟨[word,byte],
+  return { params := [word,byte], tags :=
     [(word,[3686656575,3643592678,807990005,3513708948,3079529315,1381774004,1636521170,40250752]),
-     (pair,[3239188621,2472248893,1781751261,1297145360,263706656,2041472384,4869298,22100730])]⟩
+     (pair,[3239188621,2472248893,1781751261,1297145360,263706656,2041472384,4869298,22100730])] }
+
+-- Three-cell option and five-cell tuple results. Resolve the same nominal
+-- u256 in the option payload, divisor, caller tuple and helper signature.
+private def widePair (p : Sierra) : Option Nested := do
+  let (pair,quad,divisor,_) ← Automatic.divisionIds p
+  let unit ← nominal p "Struct" tupleTag [] 0
+  let bit ← coreBool p
+  let opt ← nominal p "Enum"
+    [1911921842,2204618947,992835946,1767695291,3942749108,1559361241,3499919434,19425260] [pair,unit] 3
+  let tuple ← nominal p "Struct" tupleTag [pair,pair,bit] 5
+  let data ← Automatic.domain p quad
+  guard (data == .mk (some quad) (List.replicate 4 (.word 128)))
+  guard (Automatic.domain p divisor == some (.divisor256 divisor))
+  return {
+    params := [pair,divisor,bit]
+    tags := [
+      (opt,[3699711714,1141010124,825727644,3962874031,988819568,932750049,994194580,50639945]),
+      (tuple,[3006904666,1170528082,3602309560,1431992872,2642083035,3810484670,1199201869,23721641])]
+    arguments := [(opt,[pair,pair,divisor,bit]),(tuple,[])]
+    product := some (pair,quad,data)
+    cleanup := ← [unit,pair,bit].mapM (Automatic.domain p) }
+
+-- The ordinary helper is useful only alongside the corresponding u256
+-- result. Require the nominal pair, Boolean and tuple in that exact order.
+private def pairProduct (p : Sierra) (results : List (Nat × Ty)) :
+    Option (Nat × Nat × Ty) := do
+  let [(id,ok)] := results | none
+  let pair ← Automatic.pairId p
+  let okDecl ← p.types.lookup (← ok.tag)
+  guard (Automatic.members okDecl "Struct" == some [pair])
+  let decl ← p.types.lookup id
+  guard (Automatic.userId decl == resultTag p pair)
+  let bit ← coreBool p
+  let product ← nominal p "Struct" tupleTag [pair,bit] 3
+  let data ← Automatic.domain p product
+  guard (data == .mk (some product) [.word 128,.word 128,.bit])
+  return (pair,product,data)
 
 private structure Layout where
   results : List (Nat × Ty)
@@ -75,18 +118,22 @@ private structure Layout where
   field : Nat
   rc : Nat
   helper : Nat
+  product : Option (Nat × Nat × Ty)
+  arguments : List (Nat × List Nat)
+  cleanup : List Ty
 
 private def layout (p : Sierra) : Option Layout := do
   let entries := p.types.filter (fun (id,_) => (Automatic.successLayout p id).isSome)
   let nested ← match entries with
     | [_] => some none
-    | [_,_] => some <$> (signedPair p <|> wordPair p)
+    | [_,_] => some <$> (signedPair p <|> wordPair p <|> widePair p)
     | _ => none
   let field ← Automatic.uniqueType p "felt252" typeArg []
   let rc ← Automatic.uniqueType p "RangeCheck" typeArg []
   let array ← Automatic.uniqueType p "Array" typeArg [field] 2
   let mut results := []
   let mut failures := []
+  let mut arguments := []
   for (id,d) in entries do
     let (data,tuple,arr) ← Automatic.successLayout p id
     let [ok,_] ← Automatic.members d "Enum" | none
@@ -106,6 +153,8 @@ private def layout (p : Sierra) : Option Layout := do
           (decl.generic != "Struct" || Automatic.members other "Struct" == Automatic.members decl "Struct")
       guard (aliases.length == 1)
     guard (p.funcs.any fun f => f.rets == [id] || f.rets == [rc,id])
+    if let some expected := nested.bind (fun policy => policy.arguments.lookup t) then
+      arguments := (id,rc :: expected) :: arguments
     results := (id,data) :: results
     failures := (tuple,marker) :: failures
   let [(tuple,marker)] := failures.eraseDups | none
@@ -119,15 +168,21 @@ private def layout (p : Sierra) : Option Layout := do
     f.params.all fun (_,n) => n == field || n == rc || match nested with
       | none => (resultTag p n).isSome
       | some policy => policy.params.contains n)
-  return ⟨results,tuple,marker,field,rc,helper.entry⟩
+  let product := nested.bind (·.product) <|> pairProduct p results
+  return ⟨results,tuple,marker,field,rc,helper.entry,product,arguments,(nested.map (·.cleanup)).getD []⟩
 
 private def signature (l : Layout) (f : SFunc) : Option Post := do
   let ins := f.params.map Prod.snd
   if f.rets == [l.tuple] then
     guard (if f.entry == l.helper then ins == [l.field] else ins.isEmpty)
     return .payload
+  if let some (pair,product,data) := l.product then
+    if f.rets == [l.rc,product] then
+      guard (ins == [l.rc,pair,pair])
+      return .ordinary data
   let id ← f.rets.getLast?
   let data ← l.results.lookup id
+  if let some expected := l.arguments.lookup id then guard (ins == expected)
   if f.rets == [id] && ins.isEmpty then return .result id data false
   guard (f.rets == [l.rc,id] && ins.head? == some l.rc && !ins.tail.contains l.rc)
   return .result id data true
@@ -260,35 +315,53 @@ private def alignAt (p : Sierra) (md : Meta) (i : Nat) :
 private def dropAt (p : Sierra) (md : Meta) (i z : Nat) (data : Ty) :
     Except String (PLift (strictMeaning p md i =
       some (.invoke (fun _ => dropValue) [z] [(i+1,[])]))) := do
-  let some id := data.tag | reject i "missing tuple ID"
-  let some (.invoke lf _ _) := p.stmts[i]? | reject i "expected saved tuple drop"
-  let some d := p.libfuncs.lookup lf | reject i "missing tuple drop"
+  let some id := data.tag | reject i "missing saved type ID"
+  let some (.invoke lf _ _) := p.stmts[i]? | reject i "expected saved value drop"
+  let some d := p.libfuncs.lookup lf | reject i "missing saved value drop"
   unless matchesDecl d "drop" id && Automatic.domain p id == some data &&
-      Automatic.properties p id == some [true,true,true,false] &&
+      Automatic.properties p id == some [true,true,true,data.cells.isEmpty] &&
       (Automatic.ruleFor p d .drop).any (fun r => r.inputs == [data] && r.outputs == [[]]) do
-    reject i "missing nominal saved tuple or drop permission"
+    reject i "missing nominal saved value or drop permission"
   unless Automatic.propertiesMatch p id do
-    reject i s!"inconsistent or unsupported properties for saved tuple at {id}"
+    reject i s!"inconsistent or unsupported properties for saved value at {id}"
   match src : sourceAt p md i with
   | some (.drop, [x], [⟨none,[]⟩]) =>
     if h : x = z ∧ deferredAt p md i = none then
       return ⟨by obtain ⟨rfl,hd⟩ := h; exact Automatic.ordinary src hd (by simp)⟩
-    else reject i "wrong saved tuple"
+    else reject i "wrong saved value"
   | _ => reject i "invalid drop on nested failure"
+
+-- Each cleanup statement must consume an actual saved binding whose
+-- declared type is approved for this layout. The pointer and error payload
+-- stay live and distinct throughout. No other statement may intervene.
+private def cleanup (p : Sierra) (md : Meta) (l : Layout) (parent r bad pad : Nat)
+    (allowed : List Ty) : Nat → (i : Nat) → (live : Refine.Env Ty) →
+    Except String (PLift (FailurePath (strictMeaning p md) i live r bad pad))
+  | 0, i, live => do
+    if clean : live = resources (some r) then
+      let ⟨_,wrap⟩ ← wrapAt p md l parent i bad pad (some r)
+      return ⟨clean.symm ▸ FailurePath.wrap wrap⟩
+    else reject i "leftover bindings on failure"
+  | n+1, i, live => do
+    let some (.invoke _ [z] _) := p.stmts[i]? | reject i "expected one saved value"
+    match found : live.find? z with
+    | none => reject i "unknown saved value"
+    | some t =>
+      unless allowed.contains t do reject i "unsupported cleanup type"
+      if valid : r ≠ z ∧ bad ≠ z then
+        let ⟨saved⟩ ← dropAt p md i z t
+        let ⟨tail⟩ ← cleanup p md l parent r bad pad allowed n (i+1) (live.drop [z])
+        return ⟨FailurePath.dropSaved saved found valid.1 valid.2 tail⟩
+      else reject i "dropped range pointer or error payload"
 
 private def propagate (p : Sierra) (md : Meta) (l : Layout) (j parent r bad pad : Nat)
     (data : Ty) (live : Refine.Env Ty) : Except String (PLift (FailurePath (strictMeaning p md) j live r bad pad)) := do
   let ⟨align⟩ ← alignAt p md j
-  if clean : live = resources (some r) then
-    let ⟨_,wrap⟩ ← wrapAt p md l parent (j+1) bad pad (some r)
-    return ⟨clean.symm ▸ FailurePath.align align (FailurePath.wrap wrap)⟩
-  let [_,(z,_)] := live | reject j "live values on nested error path"
-  if valid : live.find? z = some data ∧ r ≠ z ∧ bad ≠ z ∧ live.drop [z] = resources (some r) then
-    let ⟨saved⟩ ← dropAt p md (j+1) z data
-    let ⟨_,wrap⟩ ← wrapAt p md l parent (j+2) bad pad (some r)
-    return ⟨FailurePath.align align (FailurePath.dropSaved saved valid.1 valid.2.1 valid.2.2.1
-      (valid.2.2.2.symm ▸ FailurePath.wrap wrap))⟩
-  else reject j "only the saved success tuple can be dropped"
+  let count := live.length - 1
+  let allowed := if l.cleanup.isEmpty then [data] else l.cleanup
+  unless count ≤ (if l.cleanup.isEmpty then 1 else 4) do reject j "unexpected failure cleanup length"
+  let ⟨next⟩ ← cleanup p md l parent r bad pad allowed count (j+1) live
+  return ⟨FailurePath.align align next⟩
 
 private def nestedCall {p : Sierra} {md : Meta} (l : Layout) {i : Nat} {T : Refine.Env Ty}
     (go : Nat → Visit (strictMeaning p md)) (budget : Nat)
@@ -337,6 +410,10 @@ private def visit (p : Sierra) (md : Meta) (l : Layout) :
       unless decide args.Nodup && (T.drop args).isEmpty do reject i "unused or repeated return binding"
       match hg : goal with
       | .payload => reject i "unexpected raw tuple"
+      | .ordinary data =>
+        if ht : T.get args = some [scalar .rc, data] then
+          return (hg.symm ▸ TypedFlow.Flow.retOrdinary (strictRet (md := md) hs) ht, budget - 1)
+        else reject i "incorrect ordinary helper return"
       | .result id data rc =>
         if ht : T.get args = some (successPost id data rc) then
           return (hg.symm ▸ TypedFlow.Flow.ret (strictRet (md := md) hs) ht, budget - 1)
@@ -365,6 +442,12 @@ private def visit (p : Sierra) (md : Meta) (l : Layout) :
           unless Automatic.fresh (T.drop actual) xs && decide ps.Nodup do reject i "call binding conflict"
           if ht : T.get actual = some ins then
             let (callee,rest) ← visit p md l depth budget f.entry (Refine.Env.ofList ps ins) target
+            if let .ordinary data := target then
+              if valid : target = .ordinary data ∧ 2 = xs.length then
+                let (tail,left) ← visit p md l depth rest (i+1)
+                  ((T.drop actual).setAll xs [scalar .rc, data]) goal
+                return (.callOrdinary (Automatic.direct src call) ht (valid.1 ▸ callee) valid.2 tail, left)
+              else reject i "ordinary helper result count"
             if target != goal && target != .payload then
               return ← nestedCall l (visit p md l depth) rest goal (Automatic.direct src call) ht callee
             return (← finishCall l goal (Automatic.direct src call) ht callee, rest)

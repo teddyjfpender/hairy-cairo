@@ -33,6 +33,8 @@ def Outcome.render (p : Felt) : Outcome → List Value
 inductive Post where
   /-- The unwrapped error tuple. -/
   | payload
+  /-- A deterministic helper returning a range pointer and ordinary data. -/
+  | ordinary (data : Ty)
   /-- The actual enum, its success data and optional range pointer. -/
   | result (id : Nat) (data : Ty) (rc : Bool)
   deriving DecidableEq
@@ -44,19 +46,24 @@ def successPost (id : Nat) (data : Ty) (rc : Bool) : List Ty :=
 /-- The postcondition determines both the arity and the exact selector and padding. -/
 def Post.Admit : Post → Outcome → Prop
   | .payload, .payload => True
+  | .ordinary data, .success vs => Typed [scalar .rc, data] vs
   | .result id t rc, .success vs => Typed (successPost id t rc) vs
   | .result _ t rc, .failure r n => r.isSome = rc ∧ n = t.cells.length - 2
   | _, _ => False
 
 /-- Number of distinct Sierra return variables. -/
 def Post.arity : Post → Nat
-  | .result _ _ true => 2
+  | .ordinary _ | .result _ _ true => 2
   | _ => 1
 
 theorem Post.Admit.length {goal : Post} {out : Outcome} (h : goal.Admit out) (p : Felt) :
     (out.render p).length = goal.arity := by
   cases goal with
   | payload => cases out <;> first | rfl | contradiction
+  | ordinary data =>
+    cases out with
+    | success vs => exact (show Typed [scalar .rc, data] vs from h).length
+    | _ => contradiction
   | result id t b =>
     cases out with
     | payload => contradiction
@@ -310,21 +317,29 @@ def Flow.helper {a b c d e : Nat} (m : MakePayload P i a b c d e)
     cases tail
     exact ⟨trivial, fun _ => m.family hv⟩
 
-/-- Success uses precisely the ordinary zero-selector postcondition. -/
-def Flow.ret {id : Nat} {t : Ty} {rc : Bool}
-    (hp : P i = some (.ret args)) (ht : T.get args = some (successPost id t rc)) :
-    Flow P i T (.result id t rc) where
+private def returnSuccess (hp : P i = some (.ret args)) (ht : T.get args = some ts)
+    (allowed : ∀ vs, Typed ts vs → goal.Admit (.success vs)) : Flow P i T goal where
   run V := .success ((V.get args).getD [])
   valid := by
     intro V fit
     obtain ⟨vs, hv, ok⟩ := fit.get ht
     rw [hv]
-    refine ⟨ok, fun H => ?_⟩
+    refine ⟨allowed vs ok, fun H => ?_⟩
     have run : Total P H i V vs := .ret hp hv
     refine ⟨run.safe, fun _ => ⟨fun r => ⟨0, run.unique r⟩, ?_⟩⟩
     rintro ⟨_, rfl⟩
     exact run.returns
 
+/-- Success uses precisely the ordinary zero-selector postcondition. -/
+def Flow.ret {id : Nat} {t : Ty} {rc : Bool}
+    (hp : P i = some (.ret args)) (ht : T.get args = some (successPost id t rc)) :
+    Flow P i T (.result id t rc) :=
+  returnSuccess hp ht fun _ ok => ok
+
+/-- An ordinary successful return contains no extra selector or free pointer. -/
+def Flow.retOrdinary {data : Ty} (hp : P i = some (.ret args))
+    (ht : T.get args = some [scalar .rc, data]) : Flow P i T (.ordinary data) :=
+  returnSuccess hp ht fun _ ok => ok
 
 private theorem readBack (V : Env Value) (nodup : xs.Nodup) (h : vals.length = xs.length)
     (short : xs.length ≤ 2) : (V.setAll xs vals).get xs = some vals := by
@@ -355,6 +370,7 @@ def Flow.forward (hp : P i = some (.call entry ps args xs)) (ht : T.get args = s
       rw [← len]
       cases goal with
       | payload => decide
+      | ordinary _ => simp [Post.arity]
       | result _ _ b => cases b <;> simp [Post.arity]
     exact ⟨post, fun H => .call hp hv (run H) sizes
       (fun p => .ret hr (readBack _ nodup (sizes p) short))⟩

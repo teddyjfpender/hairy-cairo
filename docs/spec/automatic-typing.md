@@ -131,8 +131,11 @@ guarantee.
 - [Wide arithmetic](../../spec/HairyCairoSpec/Refine/AutomaticWide.lean)
   checks the nominal core `u256` and `u512` layouts. A divisor has two
   128-bit limbs and must satisfy `0 < low + high * 2^128`. A zero low
-  limb alone is legal. The division rule computes the Euclidean quotient
-  and remainder and produces five ordered multiplication guarantees.
+  limb alone is legal. Both division rules compute the Euclidean quotient
+  and remainder. A four-limb dividend produces five ordered multiplication
+  guarantees. A two-limb dividend advances the range pointer by six and
+  requires one guarantee for the low quotient limb times the low divisor
+  limb. The paired verifier must consume that exact product.
   Each `U128MulGuarantee` carries four bounded cells `[a, b, hi, lo]`
   satisfying `a * b = hi * 2^128 + lo`. The checker prevents duplication,
   dropping, storage, flattening or escape through the function signature.
@@ -289,6 +292,14 @@ or failure in the same context.
   If a second call fails after an earlier success, a saved tuple may be
   discarded only by a checked drop of that exact value with the required
   permissions. It must be distinct from the range pointer and error payload.
+  The wide rounding profile checks up to four such drops. Their live
+  bindings must have the approved unit, Boolean or two-limb type. Only
+  the range pointer can remain when wrapping the error.
+* A deterministic multiplication helper returns the range pointer and
+  the declared product. The caller must consume both outputs using the
+  exact continuation. Its ordinary return cannot introduce a selector or
+  a free pointer. The wide cases check the nominal two- and four-limb
+  types, the Boolean, the option and the tuple member order.
 
 ```sh
 hc-check sierra-casm-outcomes program.sierra.json program.casm.json cert.json \
@@ -477,17 +488,22 @@ They give no rate for CASM execution witnesses or source validation.
 
 Within the 87 conditional rows, the separate outcome check covers
 `u32_math`, `u64_math`, `u128_math`, `integer_sqrt`, `div_rem`,
-`panic_path`, `wide_mul`, `tuple_struct` and `small_checks`. That is 45
-functions and 805 statements in each release. These nine programs retain conditional status
-in the deterministic table.
-The [driver](../../tools/check_automatic_outcome.lean) checks 24 terminal
+`panic_path`, `wide_mul`, `tuple_struct`, `small_checks`, `u256_math` and
+`u256_muldiv`. That is 57 functions and 1,423 statements per release.
+All eleven programs retain conditional status in the deterministic table.
+The [driver](../../tools/check_automatic_outcome.lean) checks 27 terminal
 error arms in the open entries. It counts a selector of one only at the
 declared error type. The Boolean constructors in `u128_math` at statement
 11 and `tuple_struct` at 108 have their own controls. The latter program
 also tests the caller's error propagation at 207 by forcing signed
 overflow in the callee. For `small_checks`, the tests exercise all 65,536
 `u16` values for the trim, increment, decrement and cast rules, and force
-each of the two calls to fail in turn. The measurement
+each of the two calls to fail in turn. In `u256_math` they check all
+five product chains, division boundaries and forged product limbs.
+In `u256_muldiv` they force each of three rounding failures and both
+absent-option failures. The range pointer advances by 99 for each call
+and the caller expands the panic padding from one to three cells.
+The measurement
 matches the installed receipt to the same files and checks the independently
 recorded observation. Changing the helper, selector, padding, pointer
 advance, declaration identity or proof scope must fail.
@@ -556,7 +572,7 @@ reference image. The `make assurance-coverage` target requires both
 producers and both releases.
 
 In each profile, 50 of the 87 typed refusals stopped first at a parameter
-or result type and nine more at a callee return. The remaining 28 stopped
+or result type and eleven more at a callee return. The remaining 26 stopped
 first at a missing rule or unsupported arguments. A separate pass over
 **all** function declarations using the actual domain decoder found 482
 unsupported signatures on 2.19.6 and 481 on 2.22.0, across 85 programs in

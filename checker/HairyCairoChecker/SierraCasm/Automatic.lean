@@ -82,6 +82,14 @@ def applyRule {α : Type} {p : Sierra} {md : Meta} {i : Nat} {op : Impl}
       reject i "multiplication producer declaration"
     return ← advance (produceProduct id) (by
       simp [strictMeaning, exportsAt, arithmeticMeaning, deferredAt, hsrc, hm.1, productDeferred])
+  if hp : op = .doubleDiv ∧ pairedAt p md i then
+    let some pair := pairId p | reject i "missing u256"
+    let some divisor := uniqueType p "NonZero" typeArg [pair] 2 | reject i "missing nonzero u256"
+    let some id := productToken p | reject i "missing division guarantee"
+    unless d.generic == "u256_safe_divmod" && d.args.isEmpty do
+      reject i "u256 division declaration"
+    return ← advance (dividePair pair divisor id) (by
+      simp [strictMeaning, exportsAt, arithmeticMeaning, deferredAt, hsrc, hp.1, doubleDivDeferred])
   if hq : op = .quadDiv ∧ pairedAt p md i then
     let some (pair, quad, divisor, id) := divisionIds p | reject i "wide division types"
     unless d.generic == "u512_safe_divmod_by_u256" && d.args.isEmpty do

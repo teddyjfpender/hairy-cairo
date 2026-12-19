@@ -196,6 +196,56 @@ def rootPair (pair : Nat) : Rule (fun _ => doubleRoot) :=
       rw [repr]
       exact (Math.Unsigned.sqrt_iff ..).mp rfl
 
+private def pairAnswer (p d : Felt) (q r : Nat) : List Value :=
+  [[p + Felt.ofNat' 6], [digit q 0, digit q 1], [digit r 0, digit r 1], token (digit q 0) d]
+
+private def pairEval (vs : List Value) :=
+  let p := part (vs.headD []) 0
+  let x := vs[1]?.getD []
+  let y := vs[2]?.getD []
+  let numerator := wideValue (part x 0) (part x 1)
+  let denominator := wideValue (part y 0) (part y 1)
+  pairAnswer p (part y 0) (numerator / denominator) (numerator % denominator)
+
+private theorem pairLaw (p x y d e : Felt) (hx : x.val < 2^128) (hy : y.val < 2^128)
+    (hd : d.val < 2^128) (he : e.val < 2^128) (pos : 0 < wideValue d e) :
+    let ins := [[p], [x,y], [d,e]]
+    guaranteedDoubleDiv.pre ins ∧ guaranteedDoubleDiv.rel 0 ins (pairEval ins) := by
+  let n := wideValue x y
+  let m := wideValue d e
+  let q := n / m
+  let r := n % m
+  have dividend : n < 2^256 := by unfold n wideValue; omega
+  have divisor : m < 2^256 := by unfold m wideValue; omega
+  have quotient := pair_eq q (Nat.lt_of_le_of_lt (Nat.div_le_self n m) dividend)
+  have remainder := pair_eq r (Nat.lt_trans (Nat.mod_lt n pos) divisor)
+  exact ⟨⟨p, x, y, d, e, rfl, hx, hy, hd, he, pos⟩, rfl, p, x, y, d, e,
+    digit q 0, digit q 1, digit r 0, digit r 1, _, _, rfl, rfl, product (fits q 0) hd,
+    fits q 0, fits q 1, fits r 0, fits r 1, quotient, remainder⟩
+
+/-- Unsigned division on two limbs. The last output is a linear token
+for the low quotient limb multiplied by the low divisor limb. -/
+def dividePair (pair divisor id : Nat) : Rule (fun _ => guaranteedDoubleDiv) :=
+  single _ [scalar .rc, words pair 2, .divisor256 divisor]
+    [scalar .rc, words pair 2, words pair 2, .product id] pairEval guaranteedDoubleDiv_det
+    fun _ hv => by
+      obtain ⟨p, _, rfl, _, h⟩ := takeCell hv
+      cases h with | cons limbs rest =>
+      cases limbs with | @cons _ _ x _ hx hs =>
+      cases hs with | @cons _ _ y _ hy hs =>
+      cases hs
+      obtain ⟨_, rfl, shape, pos⟩ := oneValid rest
+      cases shape with | @cons _ _ d _ hd hs =>
+      cases hs with | @cons _ _ e _ he hs =>
+      cases hs
+      let q := wideValue x y / wideValue d e
+      let r := wideValue x y % wideValue d e
+      exact ⟨.cons (.cons trivial .nil)
+        (.cons (.cons (fits q 0) (.cons (fits q 1) .nil))
+          (.cons (.cons (fits r 0) (.cons (fits r 1) .nil))
+            (.cons (token_valid id (fits q 0) (b := d) hd) .nil))),
+        pairLaw p x y d e hx hy hd he pos⟩
+
 private def quadTypes (pair quad id : Nat) :=
   [scalar .rc, words quad 4, words pair 2] ++ List.replicate 5 (Ty.product id)
 

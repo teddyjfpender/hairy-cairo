@@ -46,11 +46,16 @@ private def sample (p : V1.Sierra) (md : Meta) (f : SFunc) (args : List Value)
     let v := o.render ptr
     require (v.length == goal.arity) "wrong result arity"
     match o with
-    | .success vs => require (v == vs && (vs.getLast?.bind List.head?) == some 0) "success selector"
-    | .failure r 0 =>
-      require (v == r.toList.map (fun q => [q]) ++ [[1,ptr,ptr+1]]) "error layout"
+    | .success vs =>
+      match goal with
+      | .ordinary data =>
+        require (v == vs && decide (Typed [scalar .rc, data] vs)) "ordinary helper result"
+      | _ => require (v == vs && (vs.getLast?.bind List.head?) == some 0) "success selector"
+    | .failure r pad =>
+      let .result _ data rc := goal | throw (IO.userError "failure outside panic result")
+      require (r.isSome == rc && pad == data.cells.length-2 &&
+        v == r.toList.map (fun q => [q]) ++ [1 :: List.replicate pad 0 ++ [ptr,ptr+1]]) "error layout"
     | .payload => require (v == [[ptr,ptr+1]]) "payload layout"
-    | _ => throw (IO.userError "wrong error padding")
 
 private def value (n : Nat) : Json :=
   let limbs := (List.range 5).map fun i => n / 2^(32*i) % 2^32
@@ -174,6 +179,42 @@ private def arithmetic (name : String) (p : V1.Sierra) (md : Meta) (f : SFunc) :
       check [[w],[5]] 16 (some (4+(5+2^64)*65535/3))
       check [[0],[0]] 15 (some ((2^64*65535)%7))
       pure [[0],[0]]
+    | "u256_math" => do
+      let k := 2^128
+      let m := k*k
+      let limbs := fun n : Nat => [n%k,n/k]
+      -- Three multiplication checks and two additions take 29 RC cells.
+      -- Zero tests on the high limbs can introduce one or two subtractions.
+      for (a,b,cost) in [(0,0,30),(k-1,1,30),(k+1,k-1,30),(m-1,0,30),(0,k,31),
+          (m-1,1,30),(m-1,k-1,30),(m-k,k-1,30),(m-1,m-1,29),(k-1,m-1,29),
+          (m-k,2*k,31),(65535,0,30),(65536,0,30),(k*65536-1,0,30)] do
+        let c := a+b*b
+        let rc := Felt.ofNat' (11+cost + if b*b ≥ m then 0 else if c ≥ m then 2 else 34)
+        let result := if c ≥ m then Outcome.failure (some rc) 0
+          else .success [[rc],0 :: (limbs (c/65536 + c%65536)).map Felt.ofNat']
+        sample p md f (input [limbs a,limbs b]) result
+      pure [[0,0],[0,0]]
+    | "u256_muldiv" => do
+      let k := 2^128
+      let m := k*k
+      let limbs := fun n : Nat => [n%k,n/k]
+      -- Each call consumes 42 cells for the wide product and 57 for the
+      -- division with its five verified products, independently of rounding.
+      for (a,b,d) in [(0,0,1),(1,1,2),(k-1,2,3),(k,k,k),(m-1,m-1,m-1),(m-2,m-2,m-3),
+          (m-1,m-1,1),(m-1,m-1,k),(m-1,1,k),(m-1,2,1),(m-1,1,1),(2*k-1,1,2)] do
+        for up in [false,true] do
+          let q := a*b/d
+          let result := q + if up && a*b%d != 0 then 1 else 0
+          let expected := if q ≥ m then Outcome.success [[110],[0,1,0,0]]
+            else if result ≥ m then .failure (some 110) 1
+            else .success [[110],0 :: 0 :: (limbs result).map Felt.ofNat']
+          sample p md f (input [limbs a,limbs b,limbs d,[if up then 1 else 0]]) expected
+      let valid := [[0,0],[0,0],[1,0],[0]]
+      for bad in [valid.set 2 [0,0],valid.set 2 [0,k],valid.set 3 [2]] do
+        let .error why := AutomaticOutcome.evaluate p md f (input bad)
+          | throw (IO.userError "invalid divisor or Boolean")
+        require (why.endsWith "outside semantic domain") why
+      pure valid
     | "integer_sqrt" => do
       check [[0],[0],[w,w]] 17 (some w)
       check [[1],[0],[w,w]] 17 none
@@ -342,8 +383,8 @@ private def controls (p : V1.Sierra) (md : Meta) (c : V1.Casm) (cert : Cert)
 
 -- Nested result matches have two distinct nominal layouts. Check the
 -- whole error continuation, even when the pinned caller always succeeds.
-private def nestedControls (p : V1.Sierra) (md : Meta) (c : V1.Casm) (cert : Cert)
-    (f main : SFunc) (matchCount original replacement advance : Nat) : IO Unit := do
+private def nestedShape (p : V1.Sierra) (md : Meta) (f main : SFunc)
+    (matchCount : Nat) : IO Unit := do
   let [_,child] := f.rets | throw (IO.userError "missing child enum")
   let [_,parent] := main.rets | throw (IO.userError "missing parent enum")
   require (child != parent) "result identity collapsed"
@@ -352,7 +393,7 @@ private def nestedControls (p : V1.Sierra) (md : Meta) (c : V1.Casm) (cert : Cer
       | throw (IO.userError s!"accepted {label}")
     require (why.startsWith "OBL-AUTO-") why
   let change := fun (i : Nat) (s : SStmt) => {p with stmts := p.stmts.set! i s}
-  let some first := p.funcs[2]? | throw (IO.userError "missing payload wrapper")
+  let some first := p.funcs[2]? | throw (IO.userError "missing function after caller")
   for id in [child,parent] do
     let some d := p.types.lookup id | throw (IO.userError "missing declared result")
     let some [ok,_] := Automatic.members d "Enum" | throw (IO.userError "result fields")
@@ -378,15 +419,15 @@ private def nestedControls (p : V1.Sierra) (md : Meta) (c : V1.Casm) (cert : Cer
     refuse (change (i+1) (.ret [])) "missing success continuation"
     let forged := {matchOp with args := [.mkObj [("Type", .mkObj [("id",Lean.toJson parent)])]]}
     refuse {p with libfuncs := (lf,forged) :: p.libfuncs.filter (·.1 != lf)} "wrong nominal enum"
-    if let some (.drop,_,_) := sourceAt p md (j+1) then
-      let some (.invoke dropId [saved] br) := p.stmts[j+1]? | throw (IO.userError "saved tuple drop")
-      let some (other,_) := p.libfuncs.find? (fun (id,d) => id != dropId && d.generic == "drop")
-        | throw (IO.userError "alternate drop")
-      refuse (change (j+1) (.invoke dropId [bad] br)) "dropped error payload"
-      refuse (change (j+1) (.invoke dropId [r] br)) "dropped range pointer"
-      refuse (change (j+1) (.invoke other [saved] br)) "wrong nominal saved value"
     let mut reached := false
     for n in [j:first.entry] do
+      if let some (.drop,_,_) := sourceAt p md n then
+        let some (.invoke dropId [saved] br) := p.stmts[n]? | throw (IO.userError "saved value drop")
+        let some (other,_) := p.libfuncs.find? (fun (id,d) => id != dropId && d.generic == "drop")
+          | throw (IO.userError "alternate drop")
+        refuse (change n (.invoke dropId [bad] br)) "dropped error payload"
+        refuse (change n (.invoke dropId [r] br)) "dropped range pointer"
+        refuse (change n (.invoke other [saved] br)) "wrong nominal saved value"
       refuse (change n (.ret [])) s!"altered nested error statement {n}"
       if let some (.ret _) := p.stmts[n]? then
         reached := true
@@ -394,6 +435,10 @@ private def nestedControls (p : V1.Sierra) (md : Meta) (c : V1.Casm) (cert : Cer
     require reached "unterminated failure path"
     checked := checked + 1
   require (checked == matchCount) "nested continuation count"
+
+private def nestedControls (p : V1.Sierra) (md : Meta) (c : V1.Casm) (cert : Cert)
+    (f main : SFunc) (matchCount original replacement advance : Nat) : IO Unit := do
+  nestedShape p md f main matchCount
   -- Mutate an actual caller constant so the nested callee fails. The pure
   -- family must still preserve both pointers. The original CASM certificate
   -- must not attest the substituted operand.
@@ -410,6 +455,179 @@ private def nestedControls (p : V1.Sierra) (md : Meta) (c : V1.Casm) (cert : Cer
   let q := {p with types := types.reverse}
   sample q md main [[0]] (.failure (some (Felt.ofNat' advance)) 0)
   require (AutomaticOutcome.check q c cert md).toOption.isNone "changed operand with old certificate"
+
+private def divisionControls (p : V1.Sierra) (md : Meta) (c : V1.Casm) (cert : Cert)
+    (f mul : SFunc) (args : List Value) : IO Unit := do
+  let some pair := Automatic.pairId p | throw (IO.userError "u256")
+  let some divisor := Automatic.uniqueType p "NonZero" typeArg [pair] 2 | throw (IO.userError "divisor")
+  let some id := Automatic.productToken p | throw (IO.userError "product guarantee")
+  let some (.ordinary data) := AutomaticOutcome.post p mul | throw (IO.userError "missing helper ABI")
+  let [rc,product] := mul.rets | throw (IO.userError "multiplication returns")
+  let some tup := p.types.lookup product | throw (IO.userError "multiplication tuple")
+  let some [_,bit] := Automatic.members tup "Struct" | throw (IO.userError "multiplication fields")
+  require (data == .mk (some product) [.word 128,.word 128,.bit] &&
+    mul.params.map Prod.snd == [rc,pair,pair] && f.params.map Prod.snd == [rc,pair,pair]) "helper shape"
+  let k := 2^128
+  let m := k*k
+  let limbs := fun n : Nat => [Felt.ofNat' (n%k),Felt.ofNat' (n/k)]
+  let div := dividePair pair divisor id
+  let verify := consumeProduct id
+  let start := Felt.ofNat' (PRIME-1)
+  for a in [0,1,k-1,k,k+1,m-1] do
+    for b in [1,65536,k-1,k,k+1,m-1] do
+      let q := a/b
+      let x := q%k
+      let y := b%k
+      let proof := [x,y,x*y/k,x*y%k].map Felt.ofNat'
+      let ins := [[start],limbs a,limbs b]
+      let outs := [[5],limbs q,limbs (a%b),proof]
+      require (decide (Typed div.inputs ins) && div.eval ins == (0,outs) &&
+        decide (Typed verify.inputs [[5],proof]) && verify.eval [[5],proof] == (0,[[14]]))
+        "u256 division, remainder, RC wrap or product limbs"
+      for i in [2,3] do
+        let forged := proof.set i (proof[i]! + 1)
+        require (!decide (Typed verify.inputs [[5],forged])) "forged division token limb"
+  for ins in [[[0],[0,0],[0,0]],[[0],[Felt.ofNat' k,0],[1,0]],[[0],[1,0],[0,Felt.ofNat' k]]] do
+    require (!decide (Typed div.inputs ins)) "zero divisor or limb out of range"
+  -- Check the helper independently against the deterministic evaluator and
+  -- the mathematical product, including both operand orders and both carries.
+  for (a,b,cost) in [(0,0,30),(1,k+1,30),(k+1,1,31),(k,k,31),(k-1,k-1,30),
+      (m-1,1,31),(1,m-1,30),(m-1,k-1,29),(k-1,m-1,29),(m-1,m-1,29)] do
+    let vs := [[start],limbs a,limbs b]
+    let expected := [[Felt.ofNat' (cost-1)],limbs (a*b%m) ++ [if a*b ≥ m then 1 else 0]]
+    let actual ← IO.ofExcept (Automatic.evaluate p md mul vs)
+    require (actual == expected) "wrong overflowing product, flag or range pointer"
+    sample p md mul vs (.success expected)
+  let refuse := fun program label => do
+    let .error why := AutomaticOutcome.evaluate program md f args | throw (IO.userError s!"accepted {label}")
+    require (why.startsWith "OBL-AUTO-") why
+  let change := fun (i : Nat) (s : SStmt) => {p with stmts := p.stmts.set! i s}
+  let some (.invoke call actual [⟨none,[r,v]⟩]) := p.stmts[(4 : Nat)]? | throw (IO.userError "helper call")
+  refuse (change 4 (.invoke call actual [⟨none,[v,r]⟩])) "swapped multiplication outputs"
+  refuse (change 4 (.invoke call actual [⟨none,[r]⟩])) "missing multiplication output"
+  refuse (change 4 (.invoke call actual [⟨none,[r,r]⟩])) "aliased multiplication outputs"
+  for entry in ([239,248] : List Nat) do
+    let some (.ret returns) := p.stmts[entry]? | throw (IO.userError "multiplication return")
+    refuse (change entry (.ret returns.reverse)) "swapped multiplication return"
+  for (i,j) in ([(54,56),(58,60),(142,143),(145,146),(148,149)] : List (Nat × Nat)) do
+    let some (.invoke lf [ptr,token] br) := p.stmts[j]? | throw (IO.userError "token verification")
+    require (pairedAt p md i) "missing attached verifier"
+    for bad in [change j (.ret []), change j (.invoke lf [token,ptr] br),
+        change j (.invoke lf [ptr,token+1] br)] do
+      require (!pairedAt bad md i) "accepted detached token"
+      refuse bad "incorrect producer or consumer chain"
+    if j == i+2 then
+      let some (.invoke dropId [_] bs) := p.stmts[i+1]? | throw (IO.userError "ordinary drop")
+      for z in [ptr,token] do
+        let bad := change (i+1) (.invoke dropId [z] bs)
+        require (!pairedAt bad md i) "accepted dropped linear resource"
+        refuse bad "dropped pointer or token"
+  require ((Automatic.domain p id).isNone && (Automatic.resultDomain p id).isNone &&
+    Automatic.properties p id == some [true,false,false,false]) "token escaped"
+  for flags in [[true,true,false,false],[true,false,true,false]] do
+    let bad := {p with declared := (id,flags) :: p.declared.filter (·.1 != id)}
+    let .error why := AutomaticOutcome.check bad c cert md | throw (IO.userError "accepted token permissions")
+    require (why.contains "inconsistent or unsupported properties") why
+  for n in [pair,product,bit] do
+    let some d := p.types.lookup n | throw (IO.userError "nominal type")
+    let changed := {d with args := .mkObj [("UserType", .mkObj [("id",.arr #[.num 42])])] :: d.args.drop 1}
+    refuse {p with types := (n,changed) :: p.types.filter (·.1 != n)} "forged multiplication type"
+  for n in [pair,product,bit,divisor,id] do
+    let some size := p.sizes.lookup n | throw (IO.userError "missing declaration width")
+    refuse {p with sizes := (n,{size with size := size.size+1}) :: p.sizes.filter (·.1 != n)}
+      "incorrect division declaration size"
+
+-- Change only the designated pair literal in the pure Sierra test. The
+-- enclosing type may be NonZero<u256>. Each replacement has its own limbs.
+private def substitutePair (p : V1.Sierra) (i n : Nat) : Option V1.Sierra := do
+  let .invoke lf [] _ ← p.stmts[i]? | none
+  let op ← p.libfuncs.lookup lf
+  guard (op.generic == "const_as_immediate")
+  let [id] ← op.args.mapM typeArg | none
+  let c ← p.types.lookup id
+  let pair ← match c.args with
+    | [_,x] => typeArg x
+    | _ => some id
+  let target ← p.types.lookup pair
+  let [ty,low,_] := target.args | none
+  guard (typeArg ty == Automatic.pairId p && target.generic == "Const")
+  let limb ← p.types.lookup (← typeArg low)
+  let [word,_] := limb.args | none
+  let fresh := p.types.foldl (fun a t => max a t.1) 0 + 1
+  let arg := fun (x : Nat) => Json.mkObj [("Type",.mkObj [("id",Lean.toJson x)])]
+  let changed := {target with args := [ty,arg fresh,arg (fresh+1)]}
+  let types := p.types.map fun (j,t) => (j, if j == pair then changed else t)
+  return {p with types := (fresh,{limb with args := [word,value (n%2^128)]}) ::
+    (fresh+1,{limb with args := [word,value (n/2^128)]}) :: types}
+
+private def wideDivisionControls (p : V1.Sierra) (md : Meta) (c : V1.Casm) (cert : Cert)
+    (f main mul : SFunc) : IO Unit := do
+  let some (pair,quad,divisor,_) := Automatic.divisionIds p | throw (IO.userError "wide identities")
+  let some (.ordinary data) := AutomaticOutcome.post p mul | throw (IO.userError "wide helper")
+  let [rc,_,_,_,bit] := f.params.map Prod.snd | throw (IO.userError "wide operands")
+  require (data == .mk (some quad) (List.replicate 4 (.word 128)) &&
+    mul.params.map Prod.snd == [rc,pair,pair] && mul.rets == [rc,quad] &&
+    f.params.map Prod.snd == [rc,pair,pair,divisor,bit]) "wide helper signature"
+  let some option := selectorOne p md 131 | throw (IO.userError "missing None")
+  let some decl := p.types.lookup option | throw (IO.userError "missing option")
+  let some [payload,unit] := Automatic.members decl "Enum" | throw (IO.userError "option members")
+  require (payload == pair && option != bit &&
+    (List.range p.stmts.size).filter (fun i => selectorOne p md i == some option) == [131])
+    "misclassified None constructor"
+  let k := 2^128
+  let m := k*k
+  let limbs := fun (n count : Nat) => (List.range count).map fun j => Felt.ofNat' (n/k^j%k)
+  for (a,b) in [(0,1),(1,m-1),(k,k),(k-1,k+1),(m-2,m-3),(m-1,m-1)] do
+    let input := [[0],limbs a 2,limbs b 2]
+    let expected := [[42],limbs (a*b) 4]
+    let actual ← IO.ofExcept (Automatic.evaluate p md mul input)
+    require (actual == expected) "ordinary four-limb product"
+    sample p md mul input (.success expected)
+  let refuse := fun program label => do
+    let .error why := AutomaticOutcome.evaluate program md main [[0]] | throw (IO.userError s!"accepted {label}")
+    require (why.startsWith "OBL-AUTO-") why
+  for id in [pair,quad,option,bit,unit] do
+    let some d := p.types.lookup id | throw (IO.userError "wide declaration")
+    let changed := {d with args := .mkObj [("UserType",.mkObj [("id",.arr #[.num 42])])] :: d.args.drop 1}
+    refuse {p with types := (id,changed) :: p.types.filter (·.1 != id)} "wrong wide nominal type"
+  for id in [unit,pair,bit] do
+    let some [a,_,d,e] := Automatic.properties p id | throw (IO.userError "missing cleanup type")
+    refuse {p with declared := (id,[a,false,d,e]) :: p.declared.filter (·.1 != id)} "undroppable cleanup"
+  for j in [5:10] do
+    let some (.invoke op [r,t] br) := p.stmts[j]? | throw (IO.userError "division verifier")
+    let bad := {p with stmts := p.stmts.set! j (.invoke op [r,t+1] br)}
+    require (pairedAt p md 4 && !pairedAt bad md 4) "skipped wide product"
+    refuse bad "wrong wide verifier"
+  -- A quotient of 2^256-1 with a positive remainder fails on rounding up.
+  -- Force this on each of the three nested continuations in turn. The
+  -- final two substitutions instead fail an unwrap on Option::None.
+  let some (.invoke trueOp _ _) := p.stmts[(158 : Nat)]? | throw (IO.userError "true literal")
+  let some (.invoke _ xs ys) := p.stmts[(142 : Nat)]? | throw (IO.userError "false literal")
+  let up := {p with stmts := p.stmts.set! 142 (.invoke trueOp xs ys)}
+  -- The two releases schedule the second and third pairs of constants
+  -- in opposite orders. Recover the operand positions by declared type.
+  let positions := fun (index : Nat) => do
+    let sites ← [index,index+1].mapM fun i => do
+      let .invoke lf [] _ ← p.stmts[i]? | none
+      let op ← p.libfuncs.lookup lf
+      let [id] ← op.args.mapM typeArg | none
+      let d ← p.types.lookup id
+      return (← typeArg (← d.args.head?), i)
+    return (← sites.lookup pair, ← sites.lookup divisor)
+  let some (b2,d2) := positions 156 | throw (IO.userError "second pair constants")
+  let some (b3,d3) := positions 171 | throw (IO.userError "third pair constants")
+  for (start,edits,cost) in [
+      (up,[(139,m-2),(140,m-3),(138,m-4)],99),
+      (p, [(139,m-2),(140,1),(b2,m-3),(d2,m-4)],198),
+      (up,[(139,2),(b3,m-2),(d3,m-3)],297),
+      (p, [(139,m-1)],99),
+      (p, [(139,m-1),(140,1),(d2,1)],198)] do
+    let mut program := start
+    for (i,v) in edits do
+      let some next := substitutePair program i v | throw (IO.userError s!"substitution at {i}")
+      program := next
+    sample program md main [[0]] (.failure (some (Felt.ofNat' cost)) 3)
+    require (AutomaticOutcome.check program c cert md).toOption.isNone "changed operands with old certificate"
 
 private def runCase (version name : String) (base work : System.FilePath) : IO Unit := do
   let (sj,sh) ← load (base / "program.sierra.json")
@@ -428,7 +646,19 @@ private def runCase (version name : String) (base work : System.FilePath) : IO U
   let f :: main :: rest := p.funcs | throw (IO.userError "entry points")
   let some helper := rest.getLast? | throw (IO.userError "payload helper")
   let args ← arithmetic name p md f
-  for wrapper in rest.dropLast do sample p md wrapper [] .payload
+  let mut wrappers := rest.dropLast
+  if name == "u256_math" then
+    let mul :: tail := wrappers | throw (IO.userError "missing multiplication helper")
+    selectors p md f main [21,73,157,197,216,229,243] [118,127] []
+    divisionControls p md c cert f mul args
+    wrappers := tail
+  if name == "u256_muldiv" then
+    let mul :: tail := wrappers | throw (IO.userError "missing wide product")
+    selectors p md f main [16,56,158] [89] [210,225,236,244]
+    nestedShape p md f main 3
+    wideDivisionControls p md c cert f main mul
+    wrappers := tail
+  for wrapper in wrappers do sample p md wrapper [] .payload
   for x in [0,1,Felt.ofNat' (PRIME-1)] do sample p md helper [[x]] .payload
   let status ← IO.ofExcept (obs.getObjValAs? String "status")
   if name == "panic_path" then
@@ -439,7 +669,9 @@ private def runCase (version name : String) (base work : System.FilePath) : IO U
     let values ← IO.ofExcept (obs.getObjValAs? (List String) "values")
     let resources ← IO.ofExcept (obs.getObjVal? "resources" >>= (·.getObjVal? "builtins"))
     let count ← IO.ofExcept (resources.getObjValAs? Nat "range_check_builtin")
-    require (values.length == (if name == "wide_mul" || name == "small_checks" then 2 else 1)) "observed result width"
+    let width := if name == "u256_muldiv" then 5
+      else if ["wide_mul","small_checks","u256_math"].contains name then 2 else 1
+    require (values.length == width) "observed result width"
     let words ← values.mapM fun word => do
       let some n := word.toNat? | throw (IO.userError "invalid observation")
       require (n < 2^128 && toString n == word) "noncanonical observation"
