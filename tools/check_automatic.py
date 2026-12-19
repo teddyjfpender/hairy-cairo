@@ -248,7 +248,12 @@ def exercise(hs, checker, rust, work):
 
     # Rearranging tokens without losing or creating one is permitted.
     _, casm, proof = paths("linear_pair")
-    linear_program = write_json(paths("linear_gas")[0], linear("linear_pair"))
+    tokens = linear("linear_pair")
+    for row in tokens["type_declarations"]:
+        # This fixture contains only GasBuiltin and products of those tokens.
+        ensure(row["long_id"]["generic_id"] in ("GasBuiltin", "Struct"), "token fixture changed")
+        row["declared_type_info"].update(droppable=False, duplicatable=False)
+    linear_program = write_json(paths("linear_gas")[0], tokens)
     check("typed", (linear_program, casm, proof))
 
     print(run(os.environ.get("LAKE", "lake"), "env", "lean", "-DwarningAsError=true", "--run",
@@ -262,6 +267,29 @@ def exercise(hs, checker, rust, work):
         files = (forged, c, cert)
         check("complete", files)
         check("typed", files, refusal="OBL-AUTO-TYPE: " + reason)
+
+    # Exercise every flag even on a nested token product and on a Const that
+    # never appears as a runtime argument. The complete proof remains valid.
+    properties = "inconsistent or unsupported properties for "
+    for name, doc in [("linear_pair", tokens), ("literal", json.loads(paths("literal")[0].read_bytes())),
+                      ("gas_balance", json.loads(paths("gas_balance")[0].read_bytes())),
+                      ("parameter", division)]:
+        for row in doc["type_declarations"]:
+            flags = row["declared_type_info"]
+            reason = properties + row["long_id"]["generic_id"] + " at " + str(row["id"]["id"])
+            for key, value in flags.items():
+                flags[key] = not value
+                mutate(name, doc, reason)
+                flags[key] = value
+    # A null vector requests inference, including for nested linearity.
+    for row in tokens["type_declarations"]:
+        row["declared_type_info"] = None
+    check("typed", (write_json(work / "inferred.json", tokens), casm, proof))
+    unused = copy.deepcopy(tokens["type_declarations"][0])
+    unused["id"]["id"] = 2**63 + 10
+    unused["long_id"] = {"generic_id": "Unknown", "generic_args": []}
+    tokens["type_declarations"].append(unused)
+    mutate("linear_pair", tokens, properties + "Unknown at " + str(unused["id"]["id"]))
 
     # A counter is still linear inside a product, regardless of the declared
     # dup/drop flags. None of these mutations changes cell counts or bytecode.

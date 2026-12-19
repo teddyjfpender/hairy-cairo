@@ -60,6 +60,8 @@ structure Sierra where
   funcs : List SFunc
   /-- Upstream's type sizes. -/
   sizes : TypeSizes
+  /-- Explicit type properties, indexed by the original (possibly sparse) type id. -/
+  declared : List (Nat × List Bool) := []
   /-- Selected by the verifier only. Never taken from input JSON or a certificate. -/
   compactProducts : Bool := false
   /-- Opt-in checking of the off-chain singleton division lowering. -/
@@ -224,14 +226,26 @@ private def checkConstants (types funcs : List (Nat × Decl)) : Except String Un
       let some [v] := d.args.mapM valueArg | throw "OBL-SIERRA-CONST: expected a divisor"
       if Felt.ofInt v == 0 then throw "OBL-SIERRA-CONST: division by the zero constant"
 
+/-- Decode the same ordered vector for native and upstream declarations. -/
+def typeProperties (j : Json) : Except String (List Bool) := do
+  let keys := ["storable","droppable","duplicatable","zero_sized"]
+  certFields j "Sierra type properties" keys
+  keys.mapM fun k => j.getObjValAs? Bool k
+
 /-- Parses a `VersionedProgram` (version 1). -/
 def Sierra.parse (j : Json) : Except String Sierra := do
   let j := (j.getObjVal? "sierra_program").toOption.getD j
-  let types ← (← getList j "type_declarations").mapM declOfJson
+  let rows ← getList j "type_declarations"
+  let types ← rows.mapM declOfJson
+  let declared ← rows.filterMapM fun row => do
+    let flags := row.getObjValD "declared_type_info"
+    if flags == .null then return none
+    return some (← idOf (← row.getObjVal? "id"), ← typeProperties flags)
   let libfuncs ← (← getList j "libfunc_declarations").mapM declOfJson
   checkConstants types libfuncs
   pure {
     types
+    declared
     libfuncs
     stmts := (← (← getList j "statements").mapM stmtOfJson).toArray
     funcs := ← (← getList j "funcs").mapM funcOfJson

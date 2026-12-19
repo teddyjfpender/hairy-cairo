@@ -29,7 +29,9 @@ supported fragment.
    for arithmetic, including carry, borrow, division and the resource advance.
 3. [Declaration resolution](../../checker/HairyCairoChecker/SierraCasm/AutomaticRegistry.lean)
    indexes every rule by the actual registry implementation's `sem`. It checks
-   layouts against the parsed Sierra type sizes. The implementation cannot
+   layouts against the parsed Sierra type sizes. `Automatic.declared_properties`
+   proves that each accepted type has inferred properties and that its
+   explicit claims, if present, agree with them. The implementation cannot
    provide a replacement relation through a certificate. Each
    [registry entry](../../checker/HairyCairoChecker/Registry.lean) stores
    the builder, its certificate label, the name of its proof and the proof
@@ -90,6 +92,17 @@ the same frame. Every live prefix must have AP below `2^64` and satisfy
 supply that trace. Replay supplies the premises for one checked image.
 
 ## Supported fragment and refusals
+
+The typed checker infers Sierra's `storable`, `droppable`, `duplicatable`
+and `zero_sized` properties for every declared type, including unused types.
+It looks up the original numeric ID. Ordinary value types are storable.
+They are zero-sized exactly when they have no cells. A range-check pointer
+or gas token anywhere in a value prevents both dropping and copying it.
+The type-level `Const` has all four flags clear. A `null` vector requests
+inference. The typed wire format requires the key itself. Any inconsistency
+or unsupported layout blocks a typed receipt, including during execution
+replay and source validation. The complete backend alone gives no such
+guarantee.
 
 - Field addition, subtraction, multiplication, constants, zero tests and
   division by a checked nonzero value. The nonzero arm refines the returned
@@ -304,7 +317,11 @@ zero divisors, malformed value shapes and both outcomes of branching tests.
 Gas probes cover the largest admitted counter and refund and the first
 excluded values. They swap token and observation bindings while preserving
 the bytecode and exercise nested token transfers, duplication, dropping,
-snapshotting and constants. Both pinned metered cases must refuse omitted
+snapshotting and constants. The declaration controls change each property
+in turn on products, tokens, constants and divisors. The
+[open addition tests](../../tools/check_open_add.py) also check 20 property
+changes against both typed and execution receipts after recomputing the
+Sierra hash in the execution witness. Both pinned metered cases must refuse omitted
 or modified gas evidence and an unmetered replay of the charged code.
 The negative controls preserve cell counts while changing the meaning of an
 input, a callee result or a store on the second arm. They demonstrate why

@@ -246,10 +246,7 @@ private def typeTable (p : Sierra) (source target : Json) :
     let op ← declaration decl i ts.length p.funcs.length
     unless (← number row "id") == i && op == (← operation row) && !ids.contains op do
       throw s!"LIR: mismatched or duplicate type {i}"
-    let props ← decl.getObjVal? "declared_type_info"
-    let keys := ["storable","droppable","duplicatable","zero_sized"]
-    certFields props "Sierra type properties" keys
-    let flags ← keys.mapM fun k => props.getObjValAs? Bool k
+    let flags ← typeProperties (← decl.getObjVal? "declared_type_info")
     let [st,dr,cp,z] := flags | throw "LIR: missing type property"
     unless (← (← getList row "properties").mapM Json.getBool?) == flags do
       throw s!"LIR: type properties disagree at {i}"
@@ -303,10 +300,7 @@ def typedShape (target : Json) : Except String Unit := do
       if kind == "type_declarations" then
         certFields d "Sierra type" ["id","long_id","declared_type_info"]
         let flags ← d.getObjVal? "declared_type_info"
-        if flags != .null then
-          let keys := ["storable","droppable","duplicatable","zero_sized"]
-          certFields flags "Sierra type properties" keys
-          let _ ← keys.mapM fun k => flags.getObjValAs? Bool k
+        if flags != .null then discard <| typeProperties flags
       else certFields d "Sierra libfunc" ["id","long_id"]
       let _ ← idField (← d.getObjVal? "id")
       let op ← d.getObjVal? "long_id"

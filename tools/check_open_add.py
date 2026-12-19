@@ -194,6 +194,45 @@ def binding_controls(checker, work, valid):
     return count + 1
 
 
+def declaration_controls(checker, work, valid):
+    """Keep an accepted carry trace while rebinding it to each changed Sierra."""
+    s, c, cert = files(work)
+    document = json.loads(s.read_bytes())
+    rows = document["type_declarations"]
+    require(sorted(d["long_id"]["generic_id"] for d in rows) ==
+            ["Enum", "RangeCheck", "Struct", "Struct", "u8"], "u8 declaration controls changed")
+    changed, replay = work / "flags.json", work / "rebound.json"
+
+    def verify(reason=None):
+        changed.write_text(json.dumps(document))
+        replay.write_text(json.dumps(dict(valid, sierra_sha256=sha256(changed.read_bytes()).hexdigest())))
+        for mode, extra in (("typed", []), ("run", [replay])):
+            out = run(checker, f"sierra-casm-{mode}", changed, c, cert, *extra,
+                      "--no-gas", "--json", refuse=reason)
+            if reason:
+                require(not out, f"emitted a {mode} receipt on rejection")
+            elif mode == "run":
+                require(json.loads(out)["values"] == ["129", "0", "1"], "changed inferred carry")
+
+    count = 0
+    for row in rows:
+        flags = row["declared_type_info"]
+        for key in ("storable", "droppable", "duplicatable", "zero_sized"):
+            flags[key] = not flags[key]
+            verify(f"OBL-AUTO-TYPE: inconsistent or unsupported properties for "
+                   f"{row['long_id']['generic_id']} at {row['id']['id']}")
+            flags[key] = not flags[key]
+            count += 1
+    for row in rows:
+        row["declared_type_info"] = None
+    verify()
+    del rows[0]["declared_type_info"]
+    verify("OBL-SIERRA-FORMAT: unexpected or missing Sierra type field")
+    changed.unlink()
+    replay.unlink()
+    return count
+
+
 def prepare(args, root):
     for profile, oracle in (("2.22.0", args.oracle), ("2.19.6", args.legacy_oracle)):
         for producer, compiler in (("native", None), ("upstream", oracle)):
@@ -277,8 +316,10 @@ def exercise(args, root, compare=None):
             compare(work, bits, tests, paths)
     first, _, _, tests = rows[0]
     bindings = binding_controls(args.checker, first, tests["carry"])
+    flags = declaration_controls(args.checker, first, tests["carry"])
     print(f"Open VM addition passed {4 * len(rows)} executions from {len(rows)} images, "
-          f"{3 * len(rows)} range refusals and {bindings} witness binding controls.")
+          f"{3 * len(rows)} range refusals, {bindings} witness binding controls and "
+          f"{flags} property flips refused by both typing and replay.")
     symbolic(args, root, rows)
     byte_programs = [work for work, bits, _, _ in rows if bits == 8]
     require(len(byte_programs) * 5 == len(rows), "incomplete u8 artifact set")

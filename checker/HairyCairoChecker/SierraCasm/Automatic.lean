@@ -203,12 +203,20 @@ def check (p : Sierra) (c : Casm) (cert : Cert) (md : Meta) : Except String Repo
       .error "OBL-AUTO-TYPE: missing function or duplicate declaration id"
     else match allEntries p md p.funcs with
       | .error e => .error e
-      | .ok _ => .ok r
+      | .ok _ =>
+        match p.types.find? (fun t => !propertiesMatch p t.1) with
+        | some (n, d) => .error s!"OBL-AUTO-TYPE: inconsistent or unsupported properties for {d.generic} at {n}"
+        | none => .ok r
 
 variable {c : Casm} {cert : Cert} {r : Report}
 
-private theorem accepted (h : check p c cert md = .ok r) :
-    checkComplete p c cert md = .ok r ∧ p.funcs ≠ [] ∧ ∀ g ∈ p.funcs, ∃ a, analyse p md g = .ok a := by
+private structure Acceptance (p : Sierra) (c : Casm) (cert : Cert) (md : Meta) (r : Report) : Prop where
+  complete : checkComplete p c cert md = .ok r
+  nonempty : p.funcs ≠ []
+  entries : ∀ g ∈ p.funcs, ∃ a, analyse p md g = .ok a
+  consistent : ∀ t ∈ p.types, propertiesMatch p t.1
+
+private theorem accepted (h : check p c cert md = .ok r) : Acceptance p c cert md r := by
   unfold check at h
   split at h
   · cases h
@@ -219,24 +227,34 @@ private theorem accepted (h : check p c cert md = .ok r) :
   split at h
   · cases h
   rename_i all _
+  split at h
+  · cases h
+  rename_i flags
   cases h
-  exact ⟨hcheck, fun he => hne (by simp [he]), all.down⟩
+  refine ⟨hcheck, fun he => hne (by simp [he]), all.down, ?_⟩
+  simpa using List.find?_eq_none.mp flags
+
+/-- Every declared type has inferred properties and any explicit claims agree. -/
+theorem declared_properties (h : check p c cert md = .ok r) {n : Nat} {d : Decl}
+    (hd : (n, d) ∈ p.types) :
+    ∃ flags, properties p n = some flags ∧ ∀ supplied, p.declared.lookup n = some supplied → supplied = flags := by
+  simpa [propertiesMatch, Option.any_eq_true, Option.all_eq_true] using (accepted h).consistent _ hd
 
 theorem complete (h : check p c cert md = .ok r) : checkComplete p c cert md = .ok r :=
-  (accepted h).1
+  (accepted h).complete
 
 /-- Every accepted program has a function and every function has legal inputs. -/
 theorem nonvacuous (h : check p c cert md = .ok r) :
     p.funcs ≠ [] ∧ ∀ g ∈ p.funcs, ∃ xs, Admissible p g xs := by
-  refine ⟨(accepted h).2.1, fun g hg => ?_⟩
-  obtain ⟨a, _⟩ := (accepted h).2.2 g hg
+  refine ⟨(accepted h).nonempty, fun g hg => ?_⟩
+  obtain ⟨a, _⟩ := (accepted h).entries g hg
   obtain ⟨xs, hx⟩ := Typed.inhabited a.ins
   exact ⟨xs, a.ins, a.params, hx⟩
 
 /-- The executable evaluator succeeds on every admissible input of each checked function. -/
 theorem evaluate_total (h : check p c cert md = .ok r) (hf : f ∈ p.funcs)
     (ha : Admissible p f args) : ∃ vs, evaluate p md f args = .ok vs := by
-  obtain ⟨a, ok⟩ := (accepted h).2.2 f hf
+  obtain ⟨a, ok⟩ := (accepted h).entries f hf
   obtain ⟨ins, hi, ht⟩ := ha
   rw [a.params] at hi
   cases hi
@@ -251,7 +269,7 @@ theorem progress (h : check p c cert md = .ok r) (hf : f ∈ p.funcs) (ha : Admi
     p.sizesOf (f.params.map (·.2)) = .ok (args.map List.length) ∧ ¬ IllTyped P H f.entry V ∧
       ∃ vs, (∃ outs, outputDomains p f = some outs ∧ Typed outs vs) ∧ Total P H f.entry V vs ∧
         Returns P H f.entry V vs ∧ ∀ ys, Returns P H f.entry V ys → ys = vs := by
-  obtain ⟨a, _⟩ := (accepted h).2.2 f hf
+  obtain ⟨a, _⟩ := (accepted h).entries f hf
   obtain ⟨ins, hi, ht⟩ := ha
   rw [a.params] at hi; cases hi
   obtain ⟨out, runs⟩ := a.runner.valid _ (ht.env _)

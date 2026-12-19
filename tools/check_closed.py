@@ -317,6 +317,12 @@ class Suite:
         save(bad / SIERRA, doc)
         (bad / LIR).unlink()
         self.validate(src, bad, error="OBL-SRC-ABI")
+        # A no-LIR source verdict must also check declared Sierra properties.
+        doc = data(native / SIERRA)
+        enum = next(x for x in doc["type_declarations"] if x["long_id"]["generic_id"] == "Enum")
+        enum["declared_type_info"]["zero_sized"] = True
+        save(bad / SIERRA, doc)
+        self.validate(src, bad, error="OBL-AUTO-TYPE: inconsistent or unsupported properties for Enum")
         shutil.copyfile(native / SIERRA, bad / SIERRA)
         image = data(bad / RUN)
         for mutation in ("steps", "saved", "stack", "word", "noncanonical"):

@@ -146,6 +146,18 @@ private def constTarget (p : Sierra) : Nat → Nat → Option Nat
 private def unrestricted (t : Ty) : Bool :=
   !t.cells.contains .rc && !t.cells.contains .gas
 
+/-- Infer storage, drop, copy and size from the semantic domain alone.
+Linear tokens stay linear inside aggregates. Const is a type-level value. -/
+def properties (p : Sierra) (n : Nat) : Option (List Bool) := do
+  let d ← p.types.lookup n
+  if d.generic == "Const" then return [false,false,false,false]
+  let t ← domain p n
+  return [true, unrestricted t, unrestricted t, t.cells.isEmpty]
+
+/-- Null type info allows inference, never an exemption from inference. -/
+def propertiesMatch (p : Sierra) (n : Nat) : Bool :=
+  (properties p n).any fun flags => (p.declared.lookup n).all (· == flags)
+
 private def gasSignature (p : Sierra) (d : Decl) : Bool :=
   d.args.isEmpty && ["GasBuiltin", "u128"].all fun ty =>
     p.types.any fun (id, t) => t.generic == ty && plainType p id ty && p.typeSize id == some 1
