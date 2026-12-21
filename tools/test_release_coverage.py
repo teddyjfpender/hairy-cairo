@@ -73,6 +73,55 @@ class Qualification(unittest.TestCase):
              patch.object(Path, "read_bytes", return_value=self.program):
             return gate.gaps(self.report, self.catalog, self.math, self.checker, self.rules)
 
+    def gaps_with(self, policies, weaker):
+        original = gate.gaps
+        with patch.object(gate, "gaps", lambda *a: original(*a, policies, weaker)):
+            return self.gaps()
+
+    def test_weaker_typing_policy_is_opt_in_and_reads_the_family_receipt(self):
+        self.report["checker_sha256"] = "f" * 64
+        family = dict(returns="exact-family", scope="all-functions",
+                      theorem="HairyCairoChecker.V1.Semantic.Accepted.sound")
+        rows = [p["cases"][0] for p in self.report["profiles"].values()]
+        for row in rows:
+            row.update(status="conditional", signature_refusals=[[0, "Array<felt252>"]],
+                       semantics=dict(reference=dict(family), native=dict(family)))
+
+        def run(policies, outcomes=("boolean_ops",)):
+            weaker = []
+            # The fixture keeps boolean_ops in TYPED_FLOOR for its source scope;
+            # the semantic policy reads it as if only the outcome floor applied.
+            real = gate.auto.semantic.policy
+            with patch.object(gate.auto.semantic, "policy", lambda c, r, t, o: real(c, r, {}, o)), \
+                 patch.object(gate.auto, "OUTCOME_FLOOR", dict.fromkeys(outcomes, (2, 28, 1))):
+                issues = self.gaps_with(policies, weaker)
+            return [i for i in issues if "incomplete typing" in i], weaker
+
+        incomplete, weaker = run(frozenset())
+        self.assertEqual(len(incomplete), len(rows))
+        self.assertEqual(weaker, [])
+        incomplete, weaker = run(frozenset({"typed-family"}))
+        self.assertEqual(incomplete, [])
+        self.assertEqual(len(weaker), len(rows))
+        self.assertTrue(all("sierra=exact-up-to-allocation" in w for w in weaker))
+        # The receipt alone is insufficient: the program must carry the family policy.
+        incomplete, weaker = run(frozenset({"typed-family"}), outcomes=())
+        self.assertEqual((len(incomplete), weaker), (len(rows), []))
+        # A refusal on either route keeps the row open.
+        for route in ("reference", "native"):
+            for row in rows:
+                row["semantics"][route] = dict(refusal="OBL-SEMANTIC: x / y")
+            incomplete, weaker = run(frozenset({"typed-family"}))
+            self.assertEqual((len(incomplete), weaker), (len(rows), []))
+            for row in rows:
+                row["semantics"][route] = dict(family)
+        # Only a recognised, conditional row; never a deterministic or unknown claim.
+        for row in rows:
+            row["semantics"]["native"]["returns"] = "unique-raw"
+        self.assertEqual(len(run(frozenset({"typed-family"}))[0]), len(rows))
+        with self.assertRaisesRegex(ValueError, "unknown weaker typing policy"):
+            run(frozenset({"relational"}))
+
     def test_funded_totals_are_checked_separately(self):
         self.report["checker_sha256"] = "f"*64
         summary = self.report["profiles"]["2.22.0"]["summary"]

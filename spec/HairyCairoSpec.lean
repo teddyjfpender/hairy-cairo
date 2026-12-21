@@ -120,3 +120,4 @@ import HairyCairoSpec.Opt.PaidTail
 import HairyCairoSpec.Opt.Compact
 import HairyCairoSpec.Opt.Ledger
 import HairyCairoSpec.Gas.Path
+import HairyCairoSpec.Refine.AutomaticRelational

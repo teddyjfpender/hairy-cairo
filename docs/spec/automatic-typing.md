@@ -488,6 +488,33 @@ to arbitrary heaps and general panic-message semantics remain open.
 `sierra-casm-typed` still requires raw uniqueness, and `sierra-casm-run`
 still requires that deterministic proof.
 
+## Relational typing without determinism
+
+`Rule.valid` and `Total` require every step to be forced by its relation.
+An allocation or a system call has many outcomes, so a program that can
+reach a panic payload or an `array_new` can never get status `typed`.
+[AutomaticRelational.lean](../../spec/HairyCairoSpec/Refine/AutomaticRelational.lean)
+states the weaker contract that a relational mode must meet:
+
+- `RTyping` is a per-statement invariant with one return predicate for each
+  function entry. No field mentions `Deterministic`.
+- `RTyping.returns` proves that every return meets its summary, through any
+  choice of every relation. It is proved by induction on `Returns`. A call
+  is discharged against the callee's summary alone, so recursion needs no
+  measure and calls need no inlining.
+- `RTyping.typing` turns the invariant into an ordinary `Typing`
+  certificate, and `RTyping.sound` gives `SafeTypedReturns`.
+- `RRule` is a relational libfunc rule: its precondition holds, and every
+  outcome on every branch is typed. `Rule.relational` lifts each
+  deterministic rule. `RRule.pre` and `RRule.next` are the step lemmas
+  under static environments.
+- `SafeTypedReturns.of_total` shows that the deterministic contract
+  implies the relational one.
+
+The checker does not construct these derivations yet, so they discharge no
+rows. The opt-in gate policies are listed in
+[the trust base](02-trust-base.md#opt-in-weaker-typing-contracts).
+
 ## Byte arithmetic with a bitwise segment
 
 ```sh

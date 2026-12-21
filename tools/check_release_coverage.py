@@ -15,6 +15,30 @@ import check_math_coverage as math  # noqa: E402
 import check_readiness as readiness  # noqa: E402
 
 
+# Opt-in weaker typing contracts. Every policy defaults off, and the default
+# gate is unchanged. A policy never mints a receipt: it only reads a semantic
+# receipt that semantic.verify has already recomputed. Rows it discharges are
+# reported apart from the remaining issues (docs/spec/02-trust-base.md).
+WEAKER = {
+    # Semantic.Accepted.sound with Mode.family on both routes: every function
+    # has exactly one typed outcome, exact up to the address of its terminal
+    # allocation. It is not raw determinism (status "typed").
+    "typed-family": "exact-up-to-allocation",
+}
+
+
+def typed_family(name, row):
+    """Both routes carry the all-functions exact-family receipt for this program."""
+    for route in ("reference", "native"):
+        result = row["semantics"].get(route)
+        if (auto.semantic.policy(name, route, auto.TYPED_FLOOR, auto.OUTCOME_FLOOR) != "exact-family"
+                or not isinstance(result, dict) or "refusal" in result
+                or result.get("returns") != "exact-family" or result.get("scope") != "all-functions"
+                or result.get("theorem") != "HairyCairoChecker.V1.Semantic.Accepted.sound"):
+            return False
+    return row["status"] == "conditional"
+
+
 def word_gaps(version, name, route, report, paired):
     """Raw producer coverage is insufficient to certify a canonical decomposition."""
     producers = [i for i, site in enumerate(report["rows"])
@@ -76,7 +100,10 @@ def operation_gaps(version, base, row, raw, rules, paired):
     return issues
 
 
-def gaps(coverage, catalog, evidence, checker, rules):
+def gaps(coverage, catalog, evidence, checker, rules, policies=frozenset(), weaker=None):
+    """Open obligations. Rows discharged only by an opt-in policy go to `weaker`."""
+    auto.ensure(set(policies) <= set(WEAKER), "unknown weaker typing policy")
+    weaker = [] if weaker is None else weaker
     auto.ensure(coverage["format"] == "hc-automatic-coverage/v2" and coverage["mode"] == "metered"
                 and coverage["production"] is False and coverage["checker_sha256"] == auto.digest(checker)
                 and set(coverage["profiles"]) == set(auto.MANIFESTS), "missing or stale checker or profile")
@@ -110,7 +137,11 @@ def gaps(coverage, catalog, evidence, checker, rules):
             auto.ensure((row["functions"], row["statements"]) ==
                         (len(program["funcs"]), len(program["statements"])), f"{name} scope differs")
             if row["status"] != "typed" or row["signature_refusals"] != []:
-                issues.append(f"{version}/{name}: incomplete typing")
+                if "typed-family" in policies and typed_family(name, row):
+                    weaker.append(f"{version}/{name}: incomplete typing discharged by opt-in typed-family "
+                                  f"(sierra={WEAKER['typed-family']})")
+                else:
+                    issues.append(f"{version}/{name}: incomplete typing")
             for route, result in row["semantics"].items():
                 if "refusal" in result:
                     issues.append(f"{version}/{name}/{route}: unproved whole-program semantic typing")
@@ -181,6 +212,8 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("coverage", type=Path)
     parser.add_argument("checker", type=Path)
+    parser.add_argument("--policy", action="append", choices=sorted(WEAKER), default=[],
+                        help="opt in to a weaker typing contract (default: none)")
     args = parser.parse_args()
     catalog = json.loads(math.CATALOG.read_bytes())
     inventory = math.lean_inventory()
@@ -188,10 +221,16 @@ def main():
     math.check_snapshot(evidence, math.REPORT.read_text())
     rules = {name: group["rules"] for group in inventory["groups"] for name in group["witnesses"]}
     coverage = json.loads(args.coverage.read_bytes())
-    issues = gaps(coverage, catalog, evidence, args.checker, rules)
+    weaker = []
+    issues = gaps(coverage, catalog, evidence, args.checker, rules, frozenset(args.policy), weaker)
     issues.extend(replay_gaps(coverage, args.coverage.parent))
+    if weaker:
+        print("Discharged only under opt-in weaker policies " + ",".join(sorted(args.policy)) + "\n"
+              + "\n".join(weaker))
     if issues:
         raise SystemExit("Open coverage obligations\n" + "\n".join(issues))
+    if weaker:
+        raise SystemExit("Coverage holds only under opt-in weaker typing policies; the default gate fails.")
     print("Coverage preflight passed. Class-level preservation and release review remain separate.")
 
 
