@@ -314,6 +314,48 @@ class SelfCheck(unittest.TestCase):
         extra = items + [scope("zz", "native", "allocation", 1)]
         self.assertFalse(frontier.self_check(extra, expected)["ok"])
 
+    def test_recount_applies_the_discharges_the_gate_applies(self):
+        gate = frontier.gate
+        auto = gate.auto
+        uses = [[1, "deferred"], [2, "external_debug"], [3, "external_debug"], [4, "gas_metadata"],
+                [6, "gas_metadata"], [7, "range_check"]]
+        composed = dict(status="discharged", theorem=auto.GAS_COMPOSITION_THEOREM, lf_cost="ok",
+                        lf_cost_theorem=auto.GAS_TARIFF_THEOREM, precondition=auto.GAS_PRECONDITION,
+                        sites=[[4, "gas_metadata"], [6, "gas_metadata"]])
+        full = [[1, "deferred", "proved.a"], [2, "external_debug", "proved.b"], [3, "external_debug", "proved.b"]]
+        everything = {"deferred", "external_debug", "gas_metadata", "range_check"}
+
+        def counts(**change):
+            ops = dict(dict(rows=[None] * 8, obligations=uses, discharges=full, gas_composition=composed,
+                            contract_discharges=[[7, "range_check", ["air.range_check"]]]), **change)
+            row = dict(case="zz", status="typed", signature_refusals=[], native_sierra="{}",
+                       semantics={"reference": {}, "native": {}}, operations={"reference": ops, "native": ops})
+            gate.reset_ledger()
+            items = [paired("zz")]
+            for route in frontier.ROUTES:
+                items += gate.premise_gap_items(V, "zz", route, ops, False)
+            expected = frontier.recount({"profiles": {V: {"cases": [row]}}}, {"ids": []},
+                                        {"disjoint_groups": {"bridge_and_local_witness": []}}, frontier.V2, items)
+            checked = frontier.self_check(items, expected)
+            self.assertTrue(checked["ok"], checked)
+            return items, expected, {k[len("premise:"):] for k in expected if k.startswith("premise:")}
+
+        items, expected, left = counts()
+        # The contract row is opt-in, so the default view keeps its line.
+        self.assertEqual(left, {"range_check"})
+        # A line that a validated discharge closed must not come back, and an open one must not vanish.
+        self.assertFalse(frontier.self_check(items + [scope("zz", "native", "deferred", 1)], expected)["ok"])
+        self.assertFalse(frontier.self_check(items[:-1], expected)["ok"])
+        self.assertEqual(counts(discharges=[], gas_composition=dict(status="open", reason="x"))[2], everything)
+        # One statement without a discharge keeps its whole line.
+        self.assertEqual(counts(discharges=full[:2])[2], {"external_debug", "range_check"})
+        # A composition that assumes the syscall host, or that misses a site, closes nothing here.
+        for gas in (dict(composed, status=auto.GAS_CONDITIONAL_STATUS, host_assumption=auto.GAS_HOST_ASSUMPTION,
+                         host_predicate=auto.GAS_HOST_PREDICATE, host_sites=[4]),
+                    dict(composed, sites=composed["sites"][:1])):
+            self.assertEqual(counts(gas_composition=gas)[2], {"gas_metadata", "range_check"})
+        gate.reset_ledger()
+
 
 class Agreement(unittest.TestCase):
     """Every structured gap the gate builds must classify to its own kind."""

@@ -309,6 +309,26 @@ def rank(blocks, weight, clears, candidates, finishes):
     return order, discharged
 
 
+def closed_by_default(report):
+    """(statement, scope) pairs a validated receipt closes with every policy off.
+
+    Read straight from the operation report, not through the gate's discharge
+    functions: its in-model discharge rows, and the gas_metadata sites of an
+    unconditional whole-program composition that lists exactly the report's own
+    gas_metadata obligations. Contract rows, the range-segment verdict, the
+    allocator receipt and a composition that assumes the syscall host count
+    only under an opt-in policy, which this tool never selects. A discharge the
+    gate refuses, or one it applies beyond these, is a recount mismatch.
+    """
+    closed = {(i, scope) for i, scope, _ in report.get("discharges", [])}
+    gas = report.get("gas_composition")
+    if isinstance(gas, dict) and gas.get("status") == "discharged":
+        sites = [i for i, scope in report["obligations"] if scope == "gas_metadata"]
+        if [site[0] for site in gas.get("sites", [])] == sites:
+            closed.update((i, "gas_metadata") for i in sites)
+    return closed
+
+
 def recount(coverage, catalog, evidence, fmt, items=()):
     """Expected line counts per kind, read straight from the report without the gate.
 
@@ -316,7 +336,9 @@ def recount(coverage, catalog, evidence, fmt, items=()):
     For a v2 report the operation, premise and word lines are recounted from
     the raw rows, given which programs the tool found paired (no paired line)
     and with a valid operation report (no invalid line). A dropped paired or
-    invalid line therefore also shows up as a mismatch in those kinds.
+    invalid line therefore also shows up as a mismatch in those kinds. A
+    premise line counts unless every one of its statements is closed by a
+    discharge that holds with every policy off (closed_by_default).
     """
     rows = [(version, row) for version, profile in coverage["profiles"].items() for row in profile["cases"]]
     typing = sum(1 for _, row in rows if row.get("status") != "typed" or row.get("signature_refusals") != [])
@@ -358,7 +380,8 @@ def recount(coverage, catalog, evidence, fmt, items=()):
                       if paired and auto.registered(version, name) else None)
             scopes = set()
             if policy is None or json.dumps(policy) != json.dumps(report["obligations"]):
-                scopes.update(scope for _, scope in report["obligations"])
+                closed = closed_by_default(report)
+                scopes.update(scope for i, scope in report["obligations"] if (i, scope) not in closed)
             if any(site is not None and site[1] in ("array_new", "array_append") for site in sites):
                 scopes.add("array ownership")
             for scope in scopes:
