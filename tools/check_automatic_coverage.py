@@ -440,6 +440,80 @@ def check_discharge_sites(version, rows):
                f"{version}: {route} discharges changed ({actual}), review each discharged statement")
 
 
+# Contract-conditional rows emitted by hc-check (V1.Provenance.contractRows),
+# sound by V1.Provenance.contract_discharged. They are reported separately
+# from DISCHARGES and are counted by the release gate only under an explicit
+# --assume policy (tools/trust-policy.json declares them and enables none).
+TRUST_POLICY = ROOT / "tools/trust-policy.json"
+CONTRACT_THEOREM = "HairyCairoChecker.V1.Provenance.contract_discharged"
+
+
+def trust_policy():
+    """The declared contract ids and the scopes each may appear in."""
+    policy = json.loads(TRUST_POLICY.read_text(encoding="utf-8"))
+    ensure(policy["format"] == "hc-trust-policy/v1" and policy["enabled"] == [],
+           "the trust policy must declare contracts without enabling any")
+    return {c["id"]: (set(c["scopes"]), c["theorem"]) for c in policy["contracts"]}
+
+
+# Exact pins of the reviewed contract rows, separate from all other pins.
+REFERENCE_CONTRACTS = {
+    "2.19.6": "c89619148fe10ef8ac02a559d3bc9311557a70227100b504dd6b36a6ee92d77f",
+    "2.22.0": "e060bccd210500cf9d678f6adacf371fb464faf2c84c3283c93957e8023fbfb4",
+}
+NATIVE_CONTRACTS = {
+    "2.19.6": "0e044c8d5a2bf3cbddc3dee9489db3d586f72705336bfdb84ee07e1acfd679b9",
+    "2.22.0": "8e9f00acfa8e0bc53e35cac3cab862c340e23ee11bf2d599648bf817f2582d4f",
+}
+
+
+def inspect_contracts(uses, report):
+    """Each contract row names a reported obligation, a scope its ids may
+    close, declared ids in kernel order and the cited theorem."""
+    policy = trust_policy()
+    rows, theorems = report["contract_discharges"], report["contract_theorems"]
+    counts, assurance = report["assumed_contracts"], report["assurance"]
+    ensure(isinstance(rows, list) and isinstance(theorems, dict) and isinstance(counts, dict),
+           "malformed contract discharges")
+    order = {(item[0], item[1]): n for n, item in enumerate(uses)}
+    last = -1
+    seen = Counter()
+    for item in rows:
+        ensure(isinstance(item, list) and len(item) == 3 and type(item[0]) is int
+               and isinstance(item[1], str) and isinstance(item[2], list) and item[2]
+               and all(isinstance(x, str) for x in item[2]), "malformed contract discharge")
+        i, scope, ids = item
+        ensure(len(set(ids)) == len(ids), f"repeated contract id at {i}")
+        for ident in ids:
+            ensure(ident in policy, f"undeclared contract {ident!r}")
+            ensure(scope in policy[ident][0], f"contract {ident} cannot close {scope} at {i}")
+            seen[ident] += 1
+        position = order.get((i, scope))
+        ensure(position is not None, f"contract row for an unreported obligation {scope} at {i}")
+        ensure(last < position, f"duplicate or misplaced contract row at {i}")
+        last = position
+    ensure(theorems == {ident: CONTRACT_THEOREM for ident in seen}
+           and all(policy[ident][1] == CONTRACT_THEOREM for ident in seen),
+           "contract theorems differ from the reviewed citation")
+    ensure(counts == dict(seen), "contract counts differ from the rows")
+    ensure(assurance == ("conditional-on-contracts" if rows else "in-model"), "wrong assurance")
+
+
+def contract_pin(version, rows, route):
+    """Bind every contract row to the release, case, route and exact Sierra image."""
+    assignments = sorted((r["case"], r["operations"][route]["backend"]["sierra_sha256"],
+                          r["operations"][route]["contract_discharges"]) for r in rows)
+    encoded = json.dumps([version, route, assignments], separators=(",", ":")).encode()
+    return sha256(encoded).hexdigest()
+
+
+def check_contract_sites(version, rows):
+    for route, pins in (("reference", REFERENCE_CONTRACTS), ("native", NATIVE_CONTRACTS)):
+        actual = contract_pin(version, rows, route)
+        ensure(actual == pins[version],
+               f"{version}: {route} contract rows changed ({actual}), review each conditional statement")
+
+
 def check_scope_sites(version, rows):
     """Pin every use with the release, case, and exact Sierra specialization."""
     assignments = []
@@ -468,7 +542,8 @@ def inspect_operations(version, raw, report, rules, backend=None):
     ensure(len(names) == len(decls), "duplicate libfunc ID")
     ensure(isinstance(report, dict) and set(report) == {
         "format", "upstream", "production", "scope", "statements", "backend", "rows", "every_invocation", "obligations",
-        "discharges", "discharge_theorems",
+        "discharges", "discharge_theorems", "contract_discharges", "contract_theorems",
+        "assumed_contracts", "assurance",
     } and report["format"] == "hc-check/operation-coverage/v2" and report["production"] is False
            and report["scope"] == "standalone-specializations" and report["upstream"] == "cairo-lang-" + version,
            "invalid operation coverage scope")
@@ -502,6 +577,7 @@ def inspect_operations(version, raw, report, rules, backend=None):
     ensure(report["every_invocation"] is (not missing), "operation completeness differs from rows")
     inspect_obligations(sites, report["obligations"], proof["proof_scopes"])
     inspect_discharges(report["obligations"], report["discharges"], report["discharge_theorems"])
+    inspect_contracts(report["obligations"], report)
     return counts, missing
 
 
@@ -1198,6 +1274,7 @@ def profile(checker, version, base, oracle, jobs, native=None):
     check_scope_sites(version, rows)
     if native is not None:
         check_discharge_sites(version, rows)
+        check_contract_sites(version, rows)
     semantics = semantic.verify(version, rows, TYPED_FLOOR, OUTCOME_FLOOR, native is not None)
     ensure(SOURCE_OBLIGATIONS.keys() == SOURCE_CALLS.keys() == SOURCE_PROOFS.keys(),
            "source obligation or direct call policies changed")

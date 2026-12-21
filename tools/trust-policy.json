@@ -1,0 +1,88 @@
+{
+  "format": "hc-trust-policy/v1",
+  "note": "Declares the opt-in trusted contracts. Nothing here is enabled; the release gate counts a contract row only under --assume (HC_ASSUME).",
+  "enabled": [],
+  "modules": {
+    "spec/HairyCairoSpec/Trust/Contracts.lean": "42e7b06260039e2bff70fe3b4627e49c93988b9443aff053c52dd4d060b472a6"
+  },
+  "contracts": [
+    {
+      "id": "air.pedersen",
+      "family": "air",
+      "lean": "HairyCairoSpec.Trust.Kind.pedersen",
+      "contract": "HairyCairoSpec.Trust.AirContract",
+      "module": "spec/HairyCairoSpec/Trust/Contracts.lean",
+      "theorem": "HairyCairoChecker.V1.Provenance.contract_discharged",
+      "scopes": [
+        "external_air"
+      ]
+    },
+    {
+      "id": "air.poseidon",
+      "family": "air",
+      "lean": "HairyCairoSpec.Trust.Kind.poseidon",
+      "contract": "HairyCairoSpec.Trust.AirContract",
+      "module": "spec/HairyCairoSpec/Trust/Contracts.lean",
+      "theorem": "HairyCairoChecker.V1.Provenance.contract_discharged",
+      "scopes": [
+        "external_air"
+      ]
+    },
+    {
+      "id": "air.bitwise",
+      "family": "air",
+      "lean": "HairyCairoSpec.Trust.Kind.bitwise",
+      "contract": "HairyCairoSpec.Trust.AirContract",
+      "module": "spec/HairyCairoSpec/Trust/Contracts.lean",
+      "theorem": "HairyCairoChecker.V1.Provenance.contract_discharged",
+      "scopes": [
+        "external_air"
+      ]
+    },
+    {
+      "id": "air.ec_op",
+      "family": "air",
+      "lean": "HairyCairoSpec.Trust.Kind.ecOp",
+      "contract": "HairyCairoSpec.Trust.AirContract",
+      "module": "spec/HairyCairoSpec/Trust/Contracts.lean",
+      "theorem": "HairyCairoChecker.V1.Provenance.contract_discharged",
+      "scopes": [
+        "external_air"
+      ]
+    },
+    {
+      "id": "air.range_check96",
+      "family": "air",
+      "lean": "HairyCairoSpec.Trust.Kind.rc96",
+      "contract": "HairyCairoSpec.Trust.AirContract",
+      "module": "spec/HairyCairoSpec/Trust/Contracts.lean",
+      "theorem": "HairyCairoChecker.V1.Provenance.contract_discharged",
+      "scopes": [
+        "external_rc96",
+        "external_circuit"
+      ]
+    },
+    {
+      "id": "air.add_mod",
+      "family": "air",
+      "lean": "HairyCairoSpec.Trust.Kind.addMod",
+      "contract": "HairyCairoSpec.Trust.AirContract",
+      "module": "spec/HairyCairoSpec/Trust/Contracts.lean",
+      "theorem": "HairyCairoChecker.V1.Provenance.contract_discharged",
+      "scopes": [
+        "external_circuit"
+      ]
+    },
+    {
+      "id": "air.mul_mod",
+      "family": "air",
+      "lean": "HairyCairoSpec.Trust.Kind.mulMod",
+      "contract": "HairyCairoSpec.Trust.AirContract",
+      "module": "spec/HairyCairoSpec/Trust/Contracts.lean",
+      "theorem": "HairyCairoChecker.V1.Provenance.contract_discharged",
+      "scopes": [
+        "external_circuit"
+      ]
+    }
+  ]
+}

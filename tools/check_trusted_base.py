@@ -19,6 +19,13 @@ ROOT = Path(__file__).resolve().parents[1]
 LIST = ROOT / "tools/trusted-sources.txt"
 PROOFS = Path("spec/HairyCairoSpec/Refine/Libfuncs")
 PACKAGES = ("spec", "checker")
+POLICY = ROOT / "tools/trust-policy.json"
+TRUST_DOC = ROOT / "docs/spec/02-trust-base.md"
+LABELS = ROOT / "checker/HairyCairoChecker/Trust/Provenance.lean"
+CONTRACT_SCOPES = {"external_air", "external_rc96", "external_circuit", "external_system",
+                   "external_random", "external_cheatcode", "external_arena", "external_dictionary",
+                   "external_squash", "runtime_table", "runtime_return", "external_boxed_guarantee",
+                   "deferred"}
 
 
 def inventory():
@@ -89,6 +96,51 @@ def measure():
             "inventory_sha256": sha256(LIST.read_bytes()).hexdigest(), "files": rows}
 
 
+def lean_labels():
+    """The public ids exactly as Lean spells them (Kind.contractId)."""
+    text = LABELS.read_text(encoding="utf-8")
+    start = text.index("def _root_.HairyCairoSpec.Trust.Kind.contractId")
+    block = text[start:text.index("\n\n", start)]
+    pairs = re.findall(r"\| \.(\w+) => \"([a-z0-9_.]+)\"", block)
+    if not pairs or len({i for _, i in pairs}) != len(pairs):
+        raise ValueError("unreadable or repeated contract labels")
+    return {ident: ctor for ctor, ident in pairs}
+
+
+def check_policy():
+    """tools/trust-policy.json declares, and never enables, the opt-in contracts."""
+    policy = json.loads(POLICY.read_bytes())
+    if policy.get("format") != "hc-trust-policy/v1" or policy.get("enabled") != []:
+        raise ValueError("trust policy must be hc-trust-policy/v1 and enable nothing")
+    modules = policy.get("modules")
+    if not isinstance(modules, dict) or not modules:
+        raise ValueError("trust policy names no contract module")
+    for path, digest in modules.items():
+        if sha256((ROOT / path).read_bytes()).hexdigest() != digest:
+            raise ValueError(f"trusted contract module {path} changed; review it and the policy")
+    labels = lean_labels()
+    contracts = policy.get("contracts")
+    ids = [c.get("id") for c in contracts]
+    if len(set(ids)) != len(ids) or set(ids) != set(labels):
+        raise ValueError(f"policy ids {sorted(map(str, ids))} differ from Lean labels {sorted(labels)}")
+    doc = TRUST_DOC.read_text(encoding="utf-8")
+    section = doc[doc.index("## 2.4"):doc.index("## 2.5")]
+    for c in contracts:
+        ident = c["id"]
+        if c.get("lean") != "HairyCairoSpec.Trust.Kind." + labels[ident] or c.get("module") not in modules:
+            raise ValueError(f"{ident}: Lean constructor or module differs from the labels")
+        if not c.get("scopes") or not set(c["scopes"]) <= CONTRACT_SCOPES:
+            raise ValueError(f"{ident}: invalid scopes")
+        theorem = c.get("theorem", "")
+        namespace, _, short = theorem.rpartition(".")
+        if not re.search(rf"^theorem {re.escape(short)}\b", LABELS.read_text(encoding="utf-8"), re.M) \
+                or namespace != "HairyCairoChecker.V1.Provenance":
+            raise ValueError(f"{ident}: cited theorem {theorem} not found")
+        if not re.search(rf"^\| `{re.escape(ident)}` \|", section, re.M):
+            raise ValueError(f"{ident}: missing row in docs/spec/02-trust-base.md section 2.4")
+    print(f"trust policy: {len(ids)} opt-in contracts declared, none enabled")
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     snapshots = parser.add_mutually_exclusive_group()
@@ -96,6 +148,7 @@ def main():
     snapshots.add_argument("--compare", type=Path)
     options = parser.parse_args()
     measurement = measure()
+    check_policy()
     for key, counts in measurement["totals"].items():
         print(f"{key} {counts['files']} files, {counts['lines']} physical lines, {counts['bytes']} bytes")
     output = (json.dumps(measurement, sort_keys=True, indent=2) + "\n").encode("utf-8")

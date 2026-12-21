@@ -108,5 +108,20 @@ run_cmd do
     throwError "axiom audit found no theorems; is the environment loaded?"
   unless bad.isEmpty do
     throwError "axiom audit failed:\n{String.intercalate "\n" bad.toList}"
+  -- The opt-in trusted contracts cite real constants: the theorem each
+  -- contract row rests on, the contract Prop and the kind constructor.
+  let policyText ← liftIO (IO.FS.readFile "../tools/trust-policy.json")
+  let some policy := (Json.parse policyText).toOption | throwError "unreadable trust policy"
+  let some contracts := (policy.getObjValAs? (Array Json) "contracts").toOption
+    | throwError "trust policy has no contracts"
+  for c in contracts do
+    for (field, wantTheorem) in [("theorem", true), ("contract", false), ("lean", false)] do
+      let some name := (c.getObjValAs? String field).toOption
+        | throwError "trust policy contract without {field}"
+      match env.find? name.toName with
+      | some (.thmInfo _) => pure ()
+      | some _ => if wantTheorem then throwError "trust policy {field} {name} is not a theorem"
+      | none => throwError "trust policy {field} {name} is not a constant"
+  logInfo m!"trust policy: {contracts.size} contract(s) cite existing constants"
   logInfo m!"axiom audit: {count} theorem(s) and {defs} definition(s), axioms within {allowedAxioms}"
   logInfo m!"source inventory: {sources.size} modules loaded, including implementation proofs and CLI"

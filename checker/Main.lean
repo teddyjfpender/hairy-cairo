@@ -662,6 +662,8 @@ def checkV1 (sierra casm cert : System.FilePath) (meta? : Option System.FilePath
         let found := V1.Discharge.discharges p md r
         let cited := [V1.Discharge.DischargeId.deferred_paired, .diagnostic].filter fun d =>
           found.any (·.2.2 == d)
+        let contracts := V1.Provenance.contractRows (V1.Provenance.build p md).T p md r
+        let usedKinds := HairyCairoSpec.Trust.Kind.all.filter fun K => contracts.any (·.2.2.contains K)
         return (Json.mkObj [("format", .str "hc-check/operation-coverage/v2"),
           ("upstream", .str t.upstream.marker), ("backend", backend), ("production", .bool false),
           ("scope", .str "standalone-specializations"), ("statements", .num p.stmts.size),
@@ -670,6 +672,17 @@ def checkV1 (sierra casm cert : System.FilePath) (meta? : Option System.FilePath
           ("discharges", .arr (found.map fun (i,o,d) =>
             Json.arr #[.num i,.str o.label,.str d.label]).toArray),
           ("discharge_theorems", Json.mkObj (cited.map fun d => (d.label, Json.str d.theoremName))),
+          -- Additive and separate from `discharges`: rows conditional on the
+          -- opt-in AIR contracts, evaluated by V1.Provenance.contractRows and
+          -- sound by V1.Provenance.contract_discharged. The gate counts them
+          -- only under an explicit --assume policy.
+          ("contract_discharges", .arr (contracts.map fun (i,o,ks) =>
+            Json.arr #[.num i, .str o.label, .arr (ks.map fun K => Json.str K.contractId).toArray]).toArray),
+          ("contract_theorems", Json.mkObj (usedKinds.map fun K =>
+            (K.contractId, Json.str V1.Provenance.contractTheorem))),
+          ("assumed_contracts", Json.mkObj (usedKinds.map fun K =>
+            (K.contractId, Json.num (contracts.filter (·.2.2.contains K)).length))),
+          ("assurance", .str (if contracts.isEmpty then "in-model" else "conditional-on-contracts")),
           ("rows", .arr (rows.map Math.Coverage.Row.json).toArray)]).compress
       if analysis == .byteBitwise then
         return (Json.mkObj [("format", .str "hc-check/sierra-casm-byte-bitwise/v1"),

@@ -43,6 +43,8 @@ class Qualification(unittest.TestCase):
                 route: dict(format="hc-check/operation-coverage/v2", scope="standalone-specializations",
                             upstream="cairo-lang-" + version, production=False, statements=28,
                             every_invocation=False, obligations=[], discharges=[], discharge_theorems={},
+                            contract_discharges=[], contract_theorems={}, assumed_contracts={},
+                            assurance="in-model",
                             backend=deepcopy(receipt["backend"]),
                             rows=[[11, "function_call", None] if i in (20, 24) else
                                   [7, "bool_xor_impl", "hc-math/bool/v1"] for i in range(27)] + [None])
@@ -68,12 +70,15 @@ class Qualification(unittest.TestCase):
              patch.object(gate.auto, "check_floor"), \
              patch.object(gate.auto, "check_scope_sites"), \
              patch.object(gate.auto, "check_discharge_sites"), \
+             patch.object(gate.auto, "check_contract_sites"), \
              patch.object(gate.auto, "check_operation_scope"), \
              patch.object(gate.auto.cursors, "verify"), \
              patch.object(gate.auto, "digest", side_effect=lambda f:
                           sha256(self.program).hexdigest() if f.name == "program.sierra.json" else "f" * 64), \
              patch.object(Path, "read_bytes", return_value=self.program):
-            return gate.gaps(self.report, self.catalog, self.math, self.checker, self.rules)
+            off, on = gate.gaps(self.report, self.catalog, self.math, self.checker, self.rules)
+            self.assertEqual(off, on, "with the default policy both views coincide")
+            return off
 
     def test_funded_totals_are_checked_separately(self):
         self.report["checker_sha256"] = "f"*64
@@ -427,6 +432,106 @@ class Qualification(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "profile"):
             self.gaps()
 
+
+    def test_contract_rows_count_only_under_an_explicit_policy(self):
+        uses = [[2, "external_air"], [5, "external_air"], [8, "external_circuit"], [9, "range_check"]]
+        rows = [[2, "external_air", ["air.pedersen"]], [5, "external_air", ["air.bitwise"]],
+                [8, "external_circuit", ["air.add_mod", "air.mul_mod"]]]
+        for route in ("reference", "native"):
+            def problems(contracts, assumed=frozenset()):
+                report = dict(rows=[None]*10, obligations=deepcopy(uses), discharges=[],
+                              contract_discharges=contracts)
+                return gate.premise_gaps("2.22.0", "hash_mix", route, report, False, assumed)
+            prefix = f"2.22.0/hash_mix/{route}: unproved "
+            everything = [prefix + "external_air at statements 2,5", prefix + "external_circuit at statements 8",
+                          prefix + "range_check at statements 9"]
+            # Policy off: contract rows never count.
+            self.assertEqual(problems(rows), everything)
+            self.assertEqual(problems(rows, frozenset()), everything)
+            # A partial policy keeps the whole line.
+            self.assertEqual(problems(rows, frozenset({"air.pedersen"})), everything)
+            self.assertEqual(problems(rows, frozenset({"air.pedersen", "air.bitwise"})), everything[1:])
+            # A row closes only when every id it depends on is assumed.
+            self.assertEqual(problems(rows, frozenset({"air.pedersen", "air.bitwise", "air.add_mod"})),
+                             everything[1:])
+            self.assertEqual(problems(rows, frozenset(gate.auto.trust_policy())), everything[2:])
+            # Without a row for every statement the line stays.
+            self.assertEqual(problems(rows[:1], frozenset(gate.auto.trust_policy())), everything)
+
+    def test_contract_rows_must_be_declared_and_cited(self):
+        uses = [[2, "external_air"], [8, "external_circuit"], [9, "external_rc96"]]
+        theorem = gate.auto.CONTRACT_THEOREM
+
+        def report(rows, theorems=None, counts=None, assurance=None):
+            seen = {}
+            for _, _, ids in rows:
+                for ident in ids:
+                    seen[ident] = seen.get(ident, 0) + 1
+            return dict(contract_discharges=rows,
+                        contract_theorems={i: theorem for i in seen} if theorems is None else theorems,
+                        assumed_contracts=seen if counts is None else counts,
+                        assurance=("conditional-on-contracts" if rows else "in-model")
+                        if assurance is None else assurance)
+        good = [[2, "external_air", ["air.pedersen"]], [8, "external_circuit", ["air.add_mod", "air.mul_mod"]],
+                [9, "external_rc96", ["air.range_check96"]]]
+        gate.auto.inspect_contracts(uses, report(good))
+        gate.auto.inspect_contracts(uses, report([]))
+        for bad in [
+                report(good, theorems={"air.pedersen": theorem + "_forged", "air.add_mod": theorem,
+                                       "air.mul_mod": theorem, "air.range_check96": theorem}),
+                report(good, theorems={}),
+                report(good, counts={"air.pedersen": 2}),
+                report(good, assurance="in-model"),
+                report([], assurance="conditional-on-contracts"),
+                report([[2, "external_air", ["air.unknown"]]]),
+                report([[2, "external_air", ["proved.diagnostic"]]]),
+                report([[2, "external_air", ["air.range_check96"]]]),
+                report([[8, "external_circuit", ["air.pedersen"]]]),
+                report([[3, "external_air", ["air.pedersen"]]]),
+                report([[2, "external_rc96", ["air.range_check96"]]]),
+                report([[2, "external_air", []]]),
+                report([[2, "external_air", ["air.pedersen", "air.pedersen"]]]),
+                report(good[:1] * 2),
+                report(list(reversed(good))),
+                report([[2, "external_air", "air.pedersen"]]),
+                report([["2", "external_air", ["air.pedersen"]]])]:
+            with self.subTest(report=bad):
+                with self.assertRaises((ValueError, TypeError)):
+                    gate.auto.inspect_contracts(uses, bad)
+
+    def test_assume_policy_is_explicit_and_declared(self):
+        declared = set(gate.auto.trust_policy())
+        self.assertEqual(gate.assumed_contracts([], False), frozenset())
+        self.assertEqual(gate.assumed_contracts([], True), frozenset(declared))
+        self.assertEqual(gate.assumed_contracts(["air.pedersen,air.bitwise", "air.ec_op"], False),
+                         frozenset({"air.pedersen", "air.bitwise", "air.ec_op"}))
+        for unknown in (["air.unknown"], ["air.pedersen,starknet_os.syscall_gas"], ["proved.diagnostic"]):
+            with self.subTest(unknown=unknown):
+                with self.assertRaises(SystemExit):
+                    gate.assumed_contracts(unknown, False)
+        policy = json.loads((Path(__file__).resolve().parent / "trust-policy.json").read_text())
+        self.assertEqual(policy["enabled"], [], "the trust policy must not enable any contract")
+
+    def test_report_contract_rows_are_validated_in_the_gate(self):
+        self.report["checker_sha256"] = "f" * 64
+        cases = self.report["profiles"]["2.22.0"]["cases"]
+        original = cases[0]
+        for route in ("reference", "native"):
+            for edit in ("missing", "unreported", "assurance"):
+                with self.subTest(route=route, edit=edit):
+                    cases[0] = deepcopy(original)
+                    proof = cases[0]["operations"][route]
+                    if edit == "missing":
+                        del proof["contract_discharges"]
+                    elif edit == "unreported":
+                        proof["contract_discharges"] = [[0, "external_air", ["air.pedersen"]]]
+                        proof["contract_theorems"] = {"air.pedersen": gate.auto.CONTRACT_THEOREM}
+                        proof["assumed_contracts"] = {"air.pedersen": 1}
+                        proof["assurance"] = "conditional-on-contracts"
+                    else:
+                        proof["assurance"] = "conditional-on-contracts"
+                    self.assertIn("invalid operation", self.gaps()[-1])
+        cases[0] = original
 
 if __name__ == "__main__":
     unittest.main()

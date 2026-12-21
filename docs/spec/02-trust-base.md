@@ -134,6 +134,73 @@ counted by the release gate without a policy, one whole
 
 An exported word group keeps `deferred` and `external_boxed_guarantee`.
 
+#### Opt-in trusted contracts
+
+Some scopes depend on behaviour outside the compiled program. Each such
+interface has one named contract, stated as a `Prop` in
+[`Trust/Contracts.lean`](../../spec/HairyCairoSpec/Trust/Contracts.lean)
+and never postulated. The operation report lists the sites that the
+contract would discharge in a separate receipt field,
+`contract_discharges` (`[statement, scope, [ids]]`), with
+`contract_theorems`, `assumed_contracts` (rows per id) and `assurance`
+(`conditional-on-contracts` whenever a row is present). `discharges`,
+`obligations` and `proof_scopes` are unchanged.
+
+The release gate (`tools/check_release_coverage.py`) counts a contract
+row only under an explicit policy: `--assume ID[,ID]` or `--assume-all`
+(`make … HC_ASSUME=ID,ID`). The default is off. The gate always prints
+the open lines with the policy off and with the requested policy on. A
+pass under a policy says `Coverage preflight passed under trusted
+contracts: <ids>`. A line closes only when every statement of that
+scope on that (version, case, route) is discharged, and a statement
+counts only when all of its ids are assumed.
+[`tools/trust-policy.json`](../../tools/trust-policy.json) declares the
+ids and enables none. `make audit-axioms` checks it against the Lean
+labels, the cited theorems, the hash of the contract module and the
+table below.
+
+Every AIR row rests on
+[`Provenance.contract_discharged`](../../checker/HairyCairoChecker/Trust/Provenance.lean).
+A decidable dataflow (`Provenance.check`) decides, for each statement and
+builtin kind, which variable holds the segment pointer. Only
+`store_temp`, `rename`, `store_local`, `init_circuit_data` and the builtin
+libfuncs may move it, by a whole number of instances, and calls and
+returns move it through the signature. `check_sound_under` lifts every
+returning execution of `strictMeaning` (the semantics of `check_sound`)
+from a function entry whose builtin parameters hold the segment bases.
+The lifted execution returns its builtin pointers at instance indices
+`c` determined by the run, and it is an execution of `contractMeaning`
+once each segment's contract holds for its first `c` instances. In
+`contractMeaning`, every builtin site also has the per-pointer premise
+of the instances it consumed: `Builtin.Contract`,
+`ByteReverseContract`, `Contract96` or `BatchContract`. Those are the
+premises of `builtin_result`, `byteReverse_result`, `addMul_result`,
+`verify_bound`, `Strict.lt`, `evaluated` and `Failure.invalid`. A
+pointer that does not come from the entry base through these moves is
+refused. Executions that end in an ill-typed invocation are not lifted.
+
+| Id | Scopes | Interface | Contract (`Kind.Instance` for every instance below the returned pointer) |
+|----|--------|-----------|----------------------------------------------------------------------------|
+| `air.pedersen` | `external_air` | Pedersen builtin segment | Each record's output is `F.pedersen` of its two inputs, for one fixed uninterpreted function |
+| `air.poseidon` | `external_air` | Poseidon builtin segment | Each record's three output lanes are `F.poseidon` of its three input lanes, for one fixed uninterpreted function |
+| `air.bitwise` | `external_air` | Bitwise builtin segment | Each record's outputs are `x & y`, `x ^ y`, `x \| y` of its inputs (`bitwiseOutputs`) |
+| `air.ec_op` | `external_air` | EC-op builtin segment | Each record's two outputs are `F.ecOp` of its five inputs, for one fixed uninterpreted function |
+| `air.range_check96` | `external_rc96`, `external_circuit` | RangeCheck96 segment | Every addressed cell is below `2^96` (`Contract96`) |
+| `air.add_mod` | `external_circuit` | AddMod builtin segment | Each batch instance satisfies its modular addition equations (`BatchContract (· + ·)`) |
+| `air.mul_mod` | `external_circuit` | MulMod builtin segment | Each batch instance satisfies its modular multiplication equations (`BatchContract (· * ·)`) |
+
+Two caveats apply to all AIR rows. The instance count `c` is identified
+with the AIR's stop index only modulo the field, so it assumes
+`c · width < PRIME`. Pedersen, Poseidon and EC-op stay uninterpreted, so
+a discharge proves that every site computes the same fixed function of
+its actual input cells. It does not prove a particular hash.
+
+Not in any contract here: syscall gas (`starknet_os.syscall_gas`, owned
+by the gas branch, which composes with `starknet_os.syscall_io`), the
+squash gas loop, priced withdrawals and refunds, and the contents of the
+runtime price table (`runtime.builtin_costs`, whose bound is shared with
+the gas branch).
+
 ### Price authority
 
 The verifier selects a local cost table, builtin token counts and,

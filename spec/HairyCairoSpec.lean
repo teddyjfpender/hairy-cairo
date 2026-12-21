@@ -9,6 +9,7 @@ Everything a certificate claims is stated in terms of these definitions. This pa
 Lean core only; the checker (`checker/`) depends on it and on nothing else in the repository.
 -/
 import HairyCairoSpec.Sierra.Program
+import HairyCairoSpec.Trust.Contracts
 import HairyCairoSpec.Sierra.Types
 import HairyCairoSpec.Sierra.TypeSize
 import HairyCairoSpec.Core.Lower

@@ -132,6 +132,34 @@ class TestAutomaticCoverage(TestCase):
                 with self.subTest(edit=edit), self.assertRaisesRegex(ValueError, "indexed proof obligations"):
                     coverage.check_scope_sites(self.version, mutated)
 
+    def test_contract_rows_are_bound_to_each_route_and_program(self):
+        rows = [dict(case=name, operations={route: {
+            "backend": {"sierra_sha256": digest + route[0]},
+            "contract_discharges": [[i, "external_air", ["air.pedersen"]]]} for route in ("reference", "native")})
+            for name, digest, i in (("left", "a"*63, 1), ("right", "b"*63, 4))]
+        pins = {route: {self.version: coverage.contract_pin(self.version, rows, route)}
+                for route in ("reference", "native")}
+        with patch.object(coverage, "REFERENCE_CONTRACTS", pins["reference"]), \
+             patch.object(coverage, "NATIVE_CONTRACTS", pins["native"]):
+            coverage.check_contract_sites(self.version, rows[::-1])
+            for route in ("reference", "native"):
+                for edit in ("site", "id", "digest", "drop", "add"):
+                    mutated = deepcopy(rows)
+                    proof = mutated[0]["operations"][route]
+                    if edit == "site":
+                        proof["contract_discharges"][0][0] += 1
+                    elif edit == "id":
+                        proof["contract_discharges"][0][2] = ["air.poseidon"]
+                    elif edit == "digest":
+                        proof["backend"]["sierra_sha256"] = "c"*64
+                    elif edit == "drop":
+                        proof["contract_discharges"] = []
+                    else:
+                        proof["contract_discharges"].append([9, "external_rc96", ["air.range_check96"]])
+                    with self.subTest(route=route, edit=edit), \
+                         self.assertRaisesRegex(ValueError, route + " contract rows changed"):
+                        coverage.check_contract_sites(self.version, mutated)
+
     def test_discharges_are_bound_to_each_route_and_program(self):
         rows = [dict(case=name, operations={route: {
             "backend": {"sierra_sha256": digest + route[0]},
