@@ -897,8 +897,15 @@ MUTATIONS = [
     # host-site flag that makes the theorem require it are each load-bearing.
     (GAS_HOST, "delta_syscall", "op.OutputAt H.heap a r → r.gas.val ≤ gas.val",
      "op.OutputAt H.heap a r → r.gas.val ≤ gas.val + 1"),
-    (GAS_HOST, "delta_syscall", "(host : SyscallGasHost H) (fit : c + wt ≤ wi)",
-     "(host : SyscallGasHost H) (fit : c + wt ≤ wi + 1)"),
+    (GAS_HOST, "delta_syscall", "(host : ∀ vals, ok vals → HostBound op H vals) (fit : c + wt ≤ wi)",
+     "(host : ∀ vals, ok vals → HostBound op H vals) (fit : c + wt ≤ wi + 1)"),
+    # The contract is tied to the System pointer the invocation itself passes: bounding the record
+    # at any other address does not give the invocation's counter move.
+    (GAS_HOST, "delta_syscall", "    vals = [gas] :: [ptr] :: args → op.Address ptr a →",
+     "    vals = [gas] :: [ptr + 1] :: args → op.Address ptr a →"),
+    # The reached-state index of the ledger is closed only because prefixes compose.
+    (GAS_LEDGER, "closed_prefix", "  ∀ {i j : Nat} {V W : Env Value}, R i V → Prefix P H i V j W → R j W",
+     "  ∀ {i j : Nat} {V W : Env Value}, R i V → R j W"),
     (GAS_COMPOSE, "delta_of_impl", "  | .syscallFrame _ => some (0, 0)", "  | .syscallFrame _ => some (0, 1)"),
     (GAS_COMPOSE, "host_of_syscall", "(List.range own.size).filter fun i => inDom own i && syscallAt p md i",
      "(List.range own.size).filter fun i => inDom own i && syscallAt p md (i + 1)"),

@@ -141,6 +141,9 @@ explicitly so that its axioms appear in the log next to the totals. -/
 #print axioms HairyCairoSpec.Gas.pins_step
 #print axioms HairyCairoSpec.Gas.delta_syscall
 #print axioms HairyCairoSpec.Gas.syscallGasHost_empty
+#print axioms HairyCairoSpec.Gas.syscallGasHost_unreached
+#print axioms HairyCairoSpec.Gas.closed_prefix
+#print axioms HairyCairoSpec.Gas.closed_all
 #print axioms HairyCairoChecker.Gas.Compose.host_of_syscall
 #print axioms HairyCairoSpec.Gas.resFlow
 #print axioms HairyCairoSpec.Gas.delta_reserve_ok

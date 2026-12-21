@@ -142,7 +142,7 @@ below. `make audit-axioms` also checks every id against its Lean label
 
 | Id | Scopes | Contract | Premises, all assumed together |
 |----|--------|----------|--------------------------------|
-| `starknet_os.syscall_gas` | `gas_metadata` | `Gas.SyscallGasHost` ([`Gas/Host.lean`](../../spec/HairyCairoSpec/Gas/Host.lean)), a hypothesis of `Gas.Compose.Composed.discharges`; the receipt names it `STARKNET-SYSCALL-GAS-HOST` | (1) At every System record the caller wrote, the handler's response gas is at most its request gas, the OS's own cost paid from the gas handed over. (2) Used only by receipts with status `discharged-assuming-host`. (3) The receipt's priced entry bound holds |
+| `starknet_os.syscall_gas` | `gas_metadata` | `Gas.SyscallGasHost` ([`Gas/Host.lean`](../../spec/HairyCairoSpec/Gas/Host.lean)), a hypothesis of `Gas.Compose.Composed.discharges`; the receipt names it `STARKNET-SYSCALL-GAS-HOST` | (1) At every syscall invocation reached from the entry, the record read at the System pointer it passes has response gas at most its request gas, the OS's own cost paid from the gas handed over. (2) Used only by receipts with status `discharged-assuming-host`. (3) The receipt's priced entry bound holds |
 | `alloc.segments` | `allocation` | `Trust.AllocatorContract` ([`Trust/Allocator.lean`](../../spec/HairyCairoSpec/Trust/Allocator.lean)), consumed by `V1.Write.program_write_fresh`; see the allocator contract below | The relocation, registers, bounded, allocations and heap clauses of the table below, assumed together for one trace |
 | `air.range_check` | `range_check` | `V1.RcAir` ([`RcSound.lean`](../../checker/HairyCairoChecker/SierraCasm/RcSound.lean)), consumed by `V1.check_rc` | (1) `RcAir`: the received `RangeCheck` pointer `P` is below `2^64` and every cell from `P` to the returned `RangeCheck` pointer is below `2^128`. (2) The run has fewer than `2^64` steps (`hN`). (3) The code is loaded with `base + \|bytecode\| + 2^32 < 2^64` (`hbase`) |
 
@@ -464,13 +464,22 @@ table: the theorem holds for any prices, and the checker only verifies
 that every entry satisfies it for all prices below `price_cap` (2^32).
 Functions with a `BuiltinCosts` parameter also need that parameter to
 hold the runner's table pointer at entry; inside the program the checker
-tracks such variables itself. A discharged receipt also requires
+tracks such variables itself. The theorem is stated at the Sierra
+level (`strictMeaning`): it is not lifted through `Automatic.Run` to the
+CASM entry state, so the receipt's precondition stays a premise about
+the run, applied to the counter value the Sierra entry receives. A
+discharged receipt also requires
 [Gas/Tariff.lean](../../checker/HairyCairoChecker/Gas/Tariff.lean)
 (`lf_cost` `ok`). Every branch of the domain, as compiled by the kernel,
-fits the tariff in steps and range checks. Three residual inputs remain
-external. The `Const` weights 100, 70 and 10 are upstream's
-`ConstCost::cost`. The second is the cost model's hole balance: holes
-are charged at `alloc_local` and credited at `store_local`. The third is
+fits the tariff in steps and in the advance of its declared range-check
+pointer. Four residual inputs remain external. The `Const` weights 100,
+70 and 10 are upstream's `ConstCost::cost`. A fragment that declares no
+range-check base (and no range-check uses) is counted as consuming no
+range checks; that it advances no range-check pointer it receives is
+assumed, not proved (`lf_cost_scope`: "no range-check base: 0
+assumed"). Every fragment whose soundness relies on range-check cells
+declares a base. The next is the cost model's hole balance: holes
+are charged at `alloc_local` and credited at `store_local`. The last is
 the **token classification**. The composition charges one builtin token
 instance for each builtin record libfunc (`pedersen`,
 `hades_permutation`, `bitwise`, `u*_bitwise`, `ec_op`), and
@@ -478,9 +487,21 @@ instance for each builtin record libfunc (`pedersen`,
 That no *other* registry implementation writes Pedersen, Poseidon,
 Bitwise or EcOp records is assumed from upstream's libfunc signatures,
 not proved. The two implementations known to write such records outside
-the model (`u128_byte_reverse`, `ec_state_add_mul`) are refused. The
-receipt names the hole balance and the classification in
-`lf_cost_scope`. Programs that declare builtins whose tokens are not
+the model (`u128_byte_reverse`, `ec_state_add_mul`) are refused by a
+fixed denylist, not by a generic check of which builtin pointers a
+fragment advances. `TokAgree` only checks that the composition's token
+fee and the kernel instance's token fee come from the same
+implementation. The receipt names the range-check base, the hole balance
+and the classification in `lf_cost_scope`.
+
+How the pieces fit: `Tariffed.within` (a fragment branch's machine cost
+is at most its ledger fee) and `Composed.discharges` (the ledger fees of
+an execution are paid from the entry counter plus the wallet) are two
+separate kernel-checked theorems that the receipt cites side by side.
+No single Lean statement says that the total machine cost of an
+execution is at most the entry counter plus the wallet. The
+`function_call` row's charge of 200 (its `call` and the callee's `ret`)
+is a decided condition on the solver's row, not a theorem. Programs that declare builtins whose tokens are not
 priced here (RangeCheck96, AddMod, MulMod, SegmentArena) are refused.
 `System` is refused too, unless the receipt relies on the host contract
 below.
@@ -490,8 +511,14 @@ the gas counter to the Starknet OS and reads back the gas the OS wrote.
 Nothing in the VM proof bounds that value. The named host contract
 `HairyCairoSpec.Gas.SyscallGasHost`
 ([Gas/Host.lean](../../spec/HairyCairoSpec/Gas/Host.lean)) states that,
-at every System record the caller wrote, the response gas does not
-exceed the request gas. The OS's execution of the syscall (steps,
+at every syscall invocation that an execution reaches from the entry,
+the record that invocation reads at the System pointer it passes has
+response gas at most its request gas. Cells elsewhere in memory that
+merely look like a request and a response are not constrained: the
+predicate `SyscallGasHost P H entry V` quantifies over the reached
+syscall statements of `P` and their own argument values, and the
+ledger's `Sound` is indexed by the states reached from the entry so the
+syscall's counter move is needed only there. The OS's execution of the syscall (steps,
 builtins, protocol fee) is therefore paid out of the gas handed over,
 and the counter never goes negative or grows. This is the only fact
 about the handler the ledger uses. Replies, effects and the

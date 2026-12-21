@@ -27,7 +27,7 @@ def L : Layout where
   owner i := if i = 0 then some 0 else if i = 1 then some 1 else none
   retPos _ := some 0
 
-theorem sound (H : Sierra.RunContext) : Sound L H := by
+theorem sound (H : Sierra.RunContext) : Sound L H (fun _ _ => True) := by
   refine ⟨?_, ?_, ?_⟩
   · intro i sem args brs dom hp b t xs br
     have : i = 0 := by
@@ -71,8 +71,8 @@ example (H : Sierra.RunContext) :
       (by simp [L]) rfl ⟨_, rfl⟩ ⟨rfl, 3, rfl, rfl⟩ rfl rfl ?_
     exact .ret (args := [1]) (by simp [L]) rfl
   have r0 : resVal L 0 [(0, [3])] = 0 := resVal_none rfl
-  obtain ⟨s, c, sp, out, ol, op, ob⟩ := (sound H).returns run (by simp [L]) (g := 3) rfl
-    (by rw [r0]; simp [L]) (by simp [L]) (fun x hx => by simp [L] at hx)
+  obtain ⟨s, c, sp, out, ol, op, ob⟩ := (sound H).returns closed_all run (by simp [L]) (g := 3)
+    rfl (by rw [r0]; simp [L]) (by simp [L]) (fun x hx => by simp [L] at hx) trivial
   exact ⟨s, c, sp, out, ol, op, by rw [r0] at ob; simpa [L] using ob⟩
 
 /-- The site itself is reached, with headroom, by the empty prefix. -/
@@ -81,8 +81,8 @@ example (H : Sierra.RunContext) :
   have r0 : resVal L 0 [(0, [3])] = 0 := resVal_none rfl
   have w5 : L.w 0 = 5 := rfl
   have h3 : (((3 : Felt).val : Nat) : Int) = 3 := rfl
-  have h := (sound H).reach (H := H) (i := 0) (V := [(0, [3])]) .here (by simp [L]) (g := (((3 : Felt).val : Nat) : Int)) rfl
-    (by rw [r0, w5, h3]; decide) (by simp [L]) (fun x hx => by simp [L] at hx)
+  have h := (sound H).reach closed_all (H := H) (i := 0) (V := [(0, [3])]) .here (by simp [L]) (g := (((3 : Felt).val : Nat) : Int)) rfl
+    (by rw [r0, w5, h3]; decide) (by simp [L]) (fun x hx => by simp [L] at hx) trivial
   obtain ⟨d, w, -, g', lv, gp, b⟩ := h
   rw [r0, w5, h3] at b
   exact ⟨d, w, g', lv, gp, by rw [w5]; omega⟩

@@ -664,9 +664,11 @@ GAS_COMPOSITION_THEOREM = "HairyCairoChecker.Gas.Compose.Composed.discharges"
 # OBL-LF-COST: every branch's machine steps and range checks fit the modelled tariff, and each
 # builtin record libfunc writes exactly the one record its token fee prices.
 GAS_TARIFF_THEOREM = "HairyCairoChecker.Gas.Tariff.Tariffed.within"
-# Named residuals of that check (docs/spec/02-trust-base.md): libfuncs other than the builtin
-# record libfuncs write no Pedersen/Poseidon/Bitwise/EcOp records, and the model's hole term.
-GAS_TARIFF_SCOPE = ("steps+range_checks per branch; builtin records one per builtin libfunc, none elsewhere assumed; "
+# Named residuals of that check (docs/spec/02-trust-base.md): a fragment without a declared
+# range-check base consumes no range checks, libfuncs other than the builtin record libfuncs write
+# no Pedersen/Poseidon/Bitwise/EcOp records, and the model's hole term.
+GAS_TARIFF_SCOPE = ("steps+range_checks per branch; no range-check base: 0 assumed; "
+                    "builtin records one per builtin libfunc, none elsewhere assumed; "
                     "holes alloc_local+size store_local-size branch_align+ap, balance assumed")
 # The priced entry bound: prices come from the runtime BuiltinCosts table.
 GAS_PRECONDITION = ("gas+wallet(entry)+sum(price*token_wallet(entry))<2^64; "
@@ -678,7 +680,8 @@ GAS_COMPOSITION_KEYS = {"status", "theorem", "sierra_sha256", "meta_sha256", "co
                         "entries", "precondition", "price_cap", "lf_cost", "lf_cost_theorem", "lf_cost_scope"}
 # A composition whose domain contains a Starknet syscall is proved only under the named host
 # contract STARKNET-SYSCALL-GAS-HOST (HairyCairoSpec.Gas.SyscallGasHost, a hypothesis of the
-# theorem, not an axiom): the syscall's response gas does not exceed its request gas. Such a
+# theorem, not an axiom): at every syscall invocation reached from the entry, the record read at
+# the System pointer it passes has response gas at most its request gas. Such a
 # receipt carries its own status and names the assumption; it never counts as "discharged".
 # The release gate counts it only under --assume starknet_os.syscall_gas (GAS_HOST_POLICY).
 GAS_CONDITIONAL_STATUS = "discharged-assuming-host"
@@ -688,8 +691,8 @@ GAS_HOST_PREDICATE = "HairyCairoSpec.Gas.SyscallGasHost"
 # Receipts keep the Lean name GAS_HOST_ASSUMPTION; the release gate counts them
 # only under --assume naming this id.
 GAS_HOST_POLICY = "starknet_os.syscall_gas"
-GAS_HOST_CONTRACT = ("at every System record the caller wrote, the syscall's response gas <= its request gas "
-                     "(the OS's cost is paid from the gas handed over)")
+GAS_HOST_CONTRACT = ("at every syscall invocation reached from the entry, the record read at the System pointer "
+                     "it passes has response gas <= request gas (the OS's cost is paid from the gas handed over)")
 GAS_HOST_KEYS = {"host_assumption", "host_predicate", "host_contract", "host_sites"}
 # Statements where the ledger holds a live gas reserve (its second account, between
 # gas_reserve_create and gas_reserve_utilize). Present exactly when the program creates one.

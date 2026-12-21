@@ -146,6 +146,10 @@ class TestAutomaticCoverage(TestCase):
                   dict(good, lf_cost="unchecked"), dict(good, lf_cost_theorem="HairyCairoChecker.Gas.Tariff.check"),
                   {k: v for k, v in good.items() if k != "lf_cost_theorem"},
                   {k: v for k, v in good.items() if k != "lf_cost_scope"}, dict(good, lf_cost_scope="steps"),
+                  # the earlier scope, which left the missing range-check base unnamed
+                  dict(good, lf_cost_scope="steps+range_checks per branch; builtin records one per builtin libfunc, "
+                                           "none elsewhere assumed; holes alloc_local+size store_local-size "
+                                           "branch_align+ap, balance assumed"),
                   dict({k: v for k, v in good.items() if k != "lf_cost_theorem"}, lf_cost="unchecked"),
                   dict(good, status="Discharged"),
                   dict(good, extra=True), {k: v for k, v in good.items() if k != "costs_sha256"},
@@ -182,6 +186,9 @@ class TestAutomaticCoverage(TestCase):
                   dict(plain, status=coverage.GAS_CONDITIONAL_STATUS),  # conditional without the host fields
                   dict(good, host_assumption="STARKNET-OS"), dict(good, host_predicate="True"),
                   dict(good, host_contract="trusted"), dict(good, host_sites=[]), dict(good, host_sites=[0]),
+                  # the earlier, broader wording: any heap location that looks like a System record
+                  dict(good, host_contract="at every System record the caller wrote, the syscall's response gas "
+                                           "<= its request gas (the OS's cost is paid from the gas handed over)"),
                   dict(good, host_sites=[2]), dict(good, host_sites=[1, 1]), dict(good, host_sites=[3]),
                   dict(good, host_sites=[1.0]), dict(good, host_sites="1"),
                   {k: v for k, v in good.items() if k != "host_sites"},

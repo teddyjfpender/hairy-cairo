@@ -407,11 +407,19 @@ wallet, as for any statement, and its counter must not increase. The
 last fact is the named host contract **STARKNET-SYSCALL-GAS-HOST**
 (`HairyCairoSpec.Gas.SyscallGasHost` in
 [Gas/Host.lean](../../spec/HairyCairoSpec/Gas/Host.lean)): at every
-System record the caller wrote, the response gas is at most the request
-gas, so the OS's own cost is paid from the gas handed over.
-`Gas.delta_syscall` derives the syscall's `Delta` from it. It is a
-hypothesis, not an axiom: `Composed.sound` and `Composed.discharges`
-take `c.host = true → SyscallGasHost H`, where `c.host` says the
+syscall invocation an execution reaches from the entry, the record it
+reads at the System pointer it passes has response gas at most the
+request gas, so the OS's own cost is paid from the gas handed over.
+Look-alike cells elsewhere in memory are not constrained. The ledger's
+`Sound L H R` is indexed by a prefix-closed set `R` of states
+(`Gas.Closed`), and a counter-moving relation need only satisfy its
+`Delta` on inputs read at a state of `R` (`Gas.Seen`);
+`Composed.discharges` takes `R` to be the states reached from the entry.
+`Gas.delta_syscall` derives the syscall's `Delta` from its
+per-invocation form `HostBound`. It is a hypothesis, not an axiom:
+`Composed.discharges` takes
+`c.host = true → SyscallGasHost (strictMeaning p md) H f.entry V` and
+`Composed.sound` the same bound at the states of `R`, where `c.host` says the
 composition domain contains a syscall (`hostSites`). For a program
 without syscalls the hypothesis is vacuous and the receipt is
 unchanged. A program with syscalls gets the distinct status
@@ -435,22 +443,29 @@ every statement of the composition domain and every branch of it:
   through that branch (`Impl.build_sound`, `Compiled.Realizes.outcome`).
 * The range checks are the branch's advance of the declared range-check
   pointer. `Tariff.Tariffed.within` proves that the run's output holds the
-  entry pointer plus that advance.
+  entry pointer plus that advance. A fragment with no declared base (and
+  `rcUses = 0`) is counted as consuming none; that it advances no
+  range-check pointer it receives is assumed and named in
+  `lf_cost_scope`.
 * `100 · steps + 70 · range checks + 10 · holes` must not exceed the
   solver's constant for that branch. The hole term comes from Sierra, not
   from the tariff: `alloc_local` adds its type's size, `store_local`
   subtracts it and `branch_align` adds its `ap` padding.
 * A `function_call` row must charge at least the two steps of `call` and
-  the callee's `ret`.
+  the callee's `ret`. This is a decided condition on the row, not part of
+  `Tariffed.within`.
 * The composition's token fee at each statement must equal the token
-  fee of the implementation the kernel checked. `Tariff.Tariffed.records`
+  fee of the implementation the kernel checked (`TokAgree`: both sides
+  are the same function of the implementation, so this only rules out
+  the source and the kernel instance disagreeing). `Tariff.Tariffed.records`
   proves that a builtin record libfunc's relation, which its CASM
   refines, advances the builtin pointer by exactly one record. That no
   other implementation writes Pedersen, Poseidon, Bitwise or EcOp records
   is assumed from upstream's libfunc signatures. The receipt names this
   assumption in `lf_cost_scope`. `u128_byte_reverse` and
   `ec_state_add_mul`, which write such records outside the model, are
-  refused.
+  refused by a fixed denylist, not by a generic check of which builtin
+  pointers a fragment advances.
 * Fragments with a dynamic step account, statements without a kernel
   fragment and programs that declare builtins whose tokens are not priced
   here (RangeCheck96, AddMod, MulMod, SegmentArena) are refused. `System`
@@ -464,6 +479,10 @@ fills it to the `alloc_local` that reserved it. That the hole terms of an
 execution sum to at least zero is a property of the cost model and of
 Sierra's linear `Uninitialized` type. It is not proved. The receipt names
 it in `lf_cost_scope`.
+
+`Tariffed.within` and `Composed.discharges` are separate theorems, cited
+side by side by the receipt; no Lean statement composes them into a bound
+on an execution's total machine cost.
 
 A discharged receipt carries `lf_cost` `ok`, `lf_cost_theorem`
 `HairyCairoChecker.Gas.Tariff.Tariffed.within` and that scope. Where a
