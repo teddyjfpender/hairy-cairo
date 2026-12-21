@@ -1,3 +1,4 @@
+import HairyCairoChecker.Math.DirectRun
 import HairyCairoChecker.Math.HeapDirect
 
 /-! # Boxes, generic over the payload width
@@ -183,12 +184,26 @@ theorem unbox_exact (n : Nat) (H : Heap) : (rule.sem (.unbox n) H).Deterministic
 def family : Layout.Family := HeapDirect.family rule
 
 /-- Standalone execution of `unbox` on a two-cell payload `[7, 9]` stored at 100. -/
-theorem witness : HeapDirect.Realized rule (Shape.unbox 2) [[100]] := by
+theorem witness_unbox : HeapDirect.Realized rule (Shape.unbox 2) [[100]] := by
   refine HeapDirect.realized (T := 1000) (rs := [[.deref ⟨.fp, 0⟩]])
     (s := ⟨1, 60, 50⟩) (t := ⟨1, 60, 50⟩) (n := 0)
     (mem := fun a => some ((([(50, 100), (100, 7), (101, 9)] : List (Nat × Felt)).lookup a).getD 0))
     trivial rfl
     ⟨by unfold Loaded; decide, by decide, by decide, by decide, rfl, ⟨100, rfl⟩,
       by simp [RcHyp], fun _ => rfl⟩ (.done _) (by decide)
+
+private def intoCode : List Instr :=
+  ((intoBoxImpl 2 [[.deref ⟨.fp, 0⟩, .deref ⟨.fp, 1⟩]]).map (·.code)).getD []
+
+/-- Standalone execution of `into_box` on the two cells `[7, 9]`. The
+allocation hint's pointer 100 and the two stored cells are explicit. -/
+theorem witness_into : HeapDirect.Realized rule (Shape.into 2) [[7, 9]] := by
+  refine HeapDirect.realized (T := 1000) (rs := [[.deref ⟨.fp, 0⟩, .deref ⟨.fp, 1⟩]])
+    (s := ⟨1, 60, 50⟩) (t := ⟨3, 61, 50⟩) (n := 2)
+    (mem := Direct.image intoCode [(50, 7), (51, 9), (60, 100), (100, 7), (101, 9)])
+    trivial rfl
+    ⟨by unfold Loaded; decide, by decide, by decide, by decide, rfl, ⟨[7, 9], rfl, rfl⟩,
+      by simp [RcHyp], fun _ => rfl⟩ ?_ (by decide)
+  derive_family intoCode
 
 end HairyCairoChecker.Math.Box

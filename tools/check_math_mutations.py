@@ -79,6 +79,7 @@ MUL_VERIFY = CHECK.with_name("MulVerify.lean")
 MUL_WITNESS = CHECK.with_name("MulWitness.lean")
 HEAP_DIRECT = CHECK.with_name("HeapDirect.lean")
 ARRAY_READ = CHECK.with_name("ArrayRead.lean")
+INVENTORY = Path("tools/check_math.lean")
 BOX = CHECK.with_name("Box.lean")
 TYPE_INFO = Path("spec/HairyCairoSpec/Sierra/TypeInfo.lean")
 FRAME = MATH.with_name("Frame.lean")
@@ -910,11 +911,27 @@ MUTATIONS = [
      "(D.impl l).build T ins = some c → c.ImplementsH (D.sem l) []\n"),
     (ARRAY_READ, "det", "  | .len n => n = 1\n", "  | .len n => 0 < n\n"),
     (ARRAY_READ, "total", "i.val < 2 ^ 32 ∧ GetCase n a b i", "i.val < 2 ^ 32"),
-    (ARRAY_READ, "witness", "[(50, 10), (51, 13)]", "[(50, 10), (51, 14)]"),
+    (ARRAY_READ, "witness_len", "[(50, 10), (51, 13)]", "[(50, 10), (51, 14)]"),
+    (ARRAY_READ, "witness_pop", "(51, 14), (60, 4)]", "(51, 14), (60, 0)]"),
+    (ARRAY_READ, "witness_empty", "(t := ⟨1001, 61, 50⟩) (n := 3)", "(t := ⟨6, 61, 50⟩) (n := 2)"),
+    (ARRAY_READ, "witness_get", "(62, 1), (63, 3), (64, 1), (200, 1)]", "(62, 1), (63, 3), (64, 1), (200, 2)]"),
+    (ARRAY_READ, "witness_outside", "(61, 4), (62, 0), (63, 0)", "(61, 4), (62, 1), (63, 0)"),
     (BOX, "law", "∃ v, ys = [v] ∧ H.read p n = some v", "∃ v, ys = [v] ∧ H.read p (n + 1) = some v"),
     (BOX, "dom", "xs = [v] ∧ v.length = n ∧ H.read p n = some v ∧ (n = 0 → p = 1)",
      "xs = [v] ∧ v.length = n + 1 ∧ H.read p n = some v ∧ (n = 0 → p = 1)"),
-    (BOX, "witness", "(rs := [[.deref ⟨.fp, 0⟩]])", "(rs := [[.deref ⟨.fp, 1⟩]])"),
+    (BOX, "witness_unbox", "(rs := [[.deref ⟨.fp, 0⟩]])", "(rs := [[.deref ⟨.fp, 1⟩]])"),
+    (BOX, "witness_into", "(100, 7), (101, 9)])", "(100, 7), (101, 8)])"),
+    # The inventory must reject an execution borrowed from another operation.
+    (INVENTORY, "popFront", "\n  read \"array_pop_front\" 3 (.pop 2 false) (by decide +kernel) ⟨_, ArrayRead.witness_pop false⟩",
+     "\n  read \"array_pop_front\" 3 (.pop 2 false) (by decide +kernel) ⟨_, ArrayRead.witness_len⟩"),
+    (INVENTORY, "snapshotPopFront",
+     "\"array_snapshot_pop_front\" 3 (.pop 2 false) (by decide +kernel) ⟨_, ArrayRead.witness_pop false⟩",
+     "\"array_snapshot_pop_front\" 3 (.pop 2 false) (by decide +kernel) ⟨_, ArrayRead.witness_len⟩"),
+    (INVENTORY, "popConsume", "⟨_, ArrayRead.witness_empty true⟩", "⟨_, ArrayRead.witness_empty false⟩"),
+    (INVENTORY, "arrayGet",
+     "private def arrayGet := read \"array_get\" 3 (.get 2) (by decide +kernel) ⟨_, ArrayRead.witness_get⟩",
+     "private def arrayGet := read \"array_get\" 3 (.get 2) (by decide +kernel) ⟨_, ArrayRead.witness_len⟩"),
+    (INVENTORY, "intoBox", "    _, Box.witness_into⟩, fun", "    _, Box.witness_unbox⟩, fun"),
     # A receipt-bound rule must not share a version with a receipt-free one.
     (PACKET_CHECK, "version_mem", '| .store _ => "hc-math/packet-store/v1"', "| .store _ => Math.Store.version"),
     (LOCAL_REPORT, "families_free", "receiptBound : List String :=\n  [", "receiptBound : List String :=\n  [Dispatch.version, "),

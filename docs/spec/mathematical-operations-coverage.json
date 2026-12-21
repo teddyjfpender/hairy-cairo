@@ -271,7 +271,7 @@
       "unbox": "hc-math/box/v1",
       "into_box": "hc-math/box/v1"
     },
-    "scope": "Receipt-free. The meaning is proved once over every input reference list and relative target (Impl.direct_sound). Per site only the nominal declaration, an arithmetic side condition and agreement with the real registry are evaluated. Exact rules have a deterministic outcome on the whole admitted domain; raw rules (the u128 product witness and into_box) leave hint-chosen cells open. Every rule has a total executable evaluator and a law. Heap-reading rules (box) hold in the run's own write-once memory. No operand provenance, ownership, deferred or external settlement, or claim about cells outside the Sierra outputs."
+    "scope": "Receipt-free. The meaning is proved once over every input reference list and relative target (Impl.direct_sound). Per site only the nominal declaration, an arithmetic side condition and agreement with the real registry are evaluated. Exact rules have a deterministic outcome on the whole admitted domain; raw rules (the u128 product witness and into_box) leave hint-chosen cells open. Every rule has a total executable evaluator and a law. Heap-reading rules (box) hold in the run's own write-once memory. No operand provenance, ownership, deferred or external settlement, or claim about cells outside the Sierra outputs. A covered row does not claim that a CASM execution exists at its own layout. Each generic ID has at least one standalone execution, at a layout its own declaration admits."
   },
   "trim_specializations": {
     "bounded_int_trim_max": "Any integer type with range [lo, hi), -2^128 <= lo < hi <= 2^128; removes hi - 1",

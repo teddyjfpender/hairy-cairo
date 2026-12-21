@@ -392,7 +392,8 @@ def report(catalog, lean):
                 "and into_box) leave hint-chosen cells open. Every rule has a total executable evaluator "
                 "and a law. Heap-reading rules (box) hold in the run's own write-once memory. No operand "
                 "provenance, ownership, deferred or external settlement, or claim about cells outside the "
-                "Sierra outputs."
+                "Sierra outputs. A covered row does not claim that a CASM execution exists at its own "
+                "layout. Each generic ID has at least one standalone execution, at a layout its own declaration admits."
             ),
         },
         "trim_specializations": TRIMS,

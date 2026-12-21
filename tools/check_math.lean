@@ -2205,21 +2205,24 @@ open HairyCairoChecker.Math
 /-! Receipt-free fixed-layout families. The universal meaning is
 `Direct.agree`, proved once for every layout. Each witnessed ID needs a
 fixture whose declaration the family admits through the real registry and
-a constructive standalone execution of the builder output. -/
+a constructive standalone execution of the builder output at the layout
+admitted for that declaration. An execution of another operation of the
+same family has another layout and does not count. -/
 
 private def arg (n : Nat) : Lean.Json :=
   Lean.Json.mkObj [("Type", Lean.Json.mkObj [("id", Lean.toJson n)])]
 
 private def fixture : V1.Sierra :=
-  { types := [(1, ⟨"u8",[]⟩)], sizes := [(1,⟨1,true⟩)], declared := [(1,[true,true,true,false])],
+  { types := [(1, ⟨"u8",[]⟩), (3, ⟨"u256",[]⟩)], sizes := [(1,⟨1,true⟩), (3,⟨2,true⟩)],
+    declared := [(1,[true,true,true,false]), (3,[true,true,true,false])],
     libfuncs := [], funcs := [], stmts := #[] }
 
 private def plain : V1.ImplCtx := {align := 0, outs := [], code := fun _ => []}
 
-/-- Admitted on a fixture, realized standalone, and meaningful at every admitted site. -/
+/-- Admitted on a fixture, realized standalone at that very layout, and
+meaningful at every admitted site. -/
 private def Proved (D : Direct.Rule) (name : String) : Prop :=
-  (∃ p d ctx l, (Direct.family D).Admits p d ctx l ∧ d.generic = name) ∧
-    (∃ l xs, Direct.Realized D l xs) ∧
+  (∃ p d ctx l, (Direct.family D).Admits p d ctx l ∧ d.generic = name ∧ ∃ xs, Direct.Realized D l xs) ∧
     ∀ p d ctx l, (Direct.family D).Admits p d ctx l → (Direct.family D).Meaning p d ctx l
 
 /-- Evaluate admission through the family's own decision procedure. -/
@@ -2230,51 +2233,92 @@ private theorem admitted {F : Layout.Family} {p : V1.Sierra} {d : V1.Decl} {ctx 
 
 private def trimMax : {n // Proved Trim.rule n} :=
   ⟨"bounded_int_trim_max", ⟨fixture, ⟨"bounded_int_trim_max",[arg 1]⟩, plain, ⟨0,256,true⟩,
-    admitted (by decide +kernel), rfl⟩, ⟨_, _, Trim.witness_max⟩, fun _ _ _ _ => Layout.complete⟩
+    admitted (by decide +kernel), rfl, _, Trim.witness_max⟩, fun _ _ _ _ => Layout.complete⟩
 
 private def trimMin : {n // Proved Trim.rule n} :=
   ⟨"bounded_int_trim_min", ⟨fixture, ⟨"bounded_int_trim_min",[arg 1]⟩, plain, ⟨0,256,false⟩,
-    admitted (by decide +kernel), rfl⟩, ⟨_, _, Trim.witness_min⟩, fun _ _ _ _ => Layout.complete⟩
+    admitted (by decide +kernel), rfl, _, Trim.witness_min⟩, fun _ _ _ _ => Layout.complete⟩
 
 private def withdraw : {n // Proved Withdraw.rule n} :=
   ⟨"withdraw_gas", ⟨fixture, ⟨"withdraw_gas",[]⟩, {plain with gas := some 3}, (3 : Nat),
-    admitted (by decide +kernel), rfl⟩, ⟨_, _, Withdraw.witness⟩, fun _ _ _ _ => Layout.complete⟩
+    admitted (by decide +kernel), rfl, _, Withdraw.witness⟩, fun _ _ _ _ => Layout.complete⟩
 
 private def verify : {n // Proved MulVerify.rule n} :=
   ⟨"u128_mul_guarantee_verify", ⟨fixture, ⟨"u128_mul_guarantee_verify",[]⟩, plain, (),
-    admitted (by decide +kernel), rfl⟩, ⟨_, _, MulVerify.witness⟩, fun _ _ _ _ => Layout.complete⟩
+    admitted (by decide +kernel), rfl, _, MulVerify.witness⟩, fun _ _ _ _ => Layout.complete⟩
 
 private def witness : {n // Proved MulWitness.rule n} :=
   ⟨"u128_guarantee_mul", ⟨fixture, ⟨"u128_guarantee_mul",[]⟩, plain, (),
-    admitted (by decide +kernel), rfl⟩, ⟨_, _, MulWitness.witness⟩, fun _ _ _ _ => Layout.complete⟩
+    admitted (by decide +kernel), rfl, _, MulWitness.witness⟩, fun _ _ _ _ => Layout.complete⟩
 
-/-- One descriptor read admitted on the fixture with a one-cell element. -/
-private def read (name : String) (l : ArrayRead.Shape)
-    (h : @decide ((Direct.family ArrayRead.rule).Admits fixture ⟨name,[arg 1]⟩ plain l)
-      (Layout.instDecidableAdmits _ _ _ _ _) = true) : {n // Proved ArrayRead.rule n} :=
-  ⟨name, ⟨fixture, ⟨name,[arg 1]⟩, plain, l, admitted h, rfl⟩, ⟨_, _, ArrayRead.witness⟩,
-    fun _ _ _ _ => Layout.complete⟩
+/-- One descriptor read, with its execution at the admitted layout `l`. -/
+private def read (name : String) (ty : Nat) (l : ArrayRead.Shape)
+    (h : @decide ((Direct.family ArrayRead.rule).Admits fixture ⟨name,[arg ty]⟩ plain l)
+      (Layout.instDecidableAdmits _ _ _ _ _) = true)
+    (run : ∃ xs, Direct.Realized ArrayRead.rule l xs) : {n // Proved ArrayRead.rule n} :=
+  ⟨name, ⟨fixture, ⟨name,[arg ty]⟩, plain, l, admitted h, rfl, run⟩, fun _ _ _ _ => Layout.complete⟩
 
-private def popFront := read "array_pop_front" (.pop 1 false) (by decide +kernel)
-private def snapshotPopFront := read "array_snapshot_pop_front" (.pop 1 false) (by decide +kernel)
-private def popConsume := read "array_pop_front_consume" (.pop 1 true) (by decide +kernel)
-private def arrayGet := read "array_get" (.get 1) (by decide +kernel)
-private def arrayLen := read "array_len" (.len 1) (by decide +kernel)
+-- The two pops that keep the empty descriptor share one builder and layout.
+private def popFront :=
+  read "array_pop_front" 3 (.pop 2 false) (by decide +kernel) ⟨_, ArrayRead.witness_pop false⟩
+private def snapshotPopFront :=
+  read "array_snapshot_pop_front" 3 (.pop 2 false) (by decide +kernel) ⟨_, ArrayRead.witness_pop false⟩
+private def popConsume :=
+  read "array_pop_front_consume" 3 (.pop 2 true) (by decide +kernel) ⟨_, ArrayRead.witness_empty true⟩
+private def arrayGet := read "array_get" 3 (.get 2) (by decide +kernel) ⟨_, ArrayRead.witness_get⟩
+private def arrayLen := read "array_len" 1 (.len 1) (by decide +kernel) ⟨_, ArrayRead.witness_len⟩
 
-/-- Heap-reading families: admitted on a fixture, realized standalone in
-their own memory, and meaningful at every admitted site. -/
+/-- Heap-reading families: admitted on a fixture, realized standalone at
+that layout in their own memory, and meaningful at every admitted site. -/
 private def HeapProved (D : HeapDirect.Rule) (name : String) : Prop :=
-  (∃ p d ctx l, (HeapDirect.family D).Admits p d ctx l ∧ d.generic = name) ∧
-    (∃ l xs, HeapDirect.Realized D l xs) ∧
+  (∃ p d ctx l, (HeapDirect.family D).Admits p d ctx l ∧ d.generic = name ∧
+    ∃ xs, HeapDirect.Realized D l xs) ∧
     ∀ p d ctx l, (HeapDirect.family D).Admits p d ctx l → (HeapDirect.family D).Meaning p d ctx l
 
 private def unbox : {n // HeapProved Box.rule n} :=
-  ⟨"unbox", ⟨fixture, ⟨"unbox",[arg 1]⟩, plain, Box.Shape.unbox 1, admitted (by decide +kernel), rfl⟩,
-    ⟨_, _, Box.witness⟩, fun _ _ _ _ => Layout.complete⟩
+  ⟨"unbox", ⟨fixture, ⟨"unbox",[arg 3]⟩, plain, Box.Shape.unbox 2, admitted (by decide +kernel), rfl,
+    _, Box.witness_unbox⟩, fun _ _ _ _ => Layout.complete⟩
 
 private def intoBox : {n // HeapProved Box.rule n} :=
-  ⟨"into_box", ⟨fixture, ⟨"into_box",[arg 1]⟩, plain, Box.Shape.into 1, admitted (by decide +kernel), rfl⟩,
-    ⟨_, _, Box.witness⟩, fun _ _ _ _ => Layout.complete⟩
+  ⟨"into_box", ⟨fixture, ⟨"into_box",[arg 3]⟩, plain, Box.Shape.into 2, admitted (by decide +kernel), rfl,
+    _, Box.witness_into⟩, fun _ _ _ _ => Layout.complete⟩
+
+/-! Negative controls: the admitted name fixes the operation of the
+layout, so an execution of one operation cannot witness another. -/
+
+private theorem read_layout {p : V1.Sierra} {d : V1.Decl} {ctx : V1.ImplCtx} {l : ArrayRead.Shape}
+    (h : (Direct.family ArrayRead.rule).Admits p d ctx l) : d.generic ∈ ArrayRead.names l := h.2.2.1.1
+
+private theorem box_layout {p : V1.Sierra} {d : V1.Decl} {ctx : V1.ImplCtx} {l : Box.Shape}
+    (h : (HeapDirect.family Box.rule).Admits p d ctx l) : d.generic = Box.name l := h.2.2.1.1
+
+/-- Only `array_len` is admitted at the layout of the zero-step execution. -/
+private theorem length_only {p : V1.Sierra} {d : V1.Decl} {ctx : V1.ImplCtx} {n : Nat}
+    (h : (Direct.family ArrayRead.rule).Admits p d ctx (ArrayRead.Shape.len n)) : d.generic = "array_len" := by
+  simpa [ArrayRead.names] using read_layout h
+
+/-- Only `unbox` is admitted at the layout of its execution. -/
+private theorem unbox_only {p : V1.Sierra} {d : V1.Decl} {ctx : V1.ImplCtx} {n : Nat}
+    (h : (HeapDirect.family Box.rule).Admits p d ctx (Box.Shape.unbox n)) : d.generic = "unbox" :=
+  box_layout h
+
+-- Distinct reads have disjoint names, and so have the two consume modes.
+#guard [ArrayRead.Shape.pop 2 false, .pop 2 true, .get 2, .len 1].flatMap ArrayRead.names == ArrayRead.rule.names
+#guard ArrayRead.rule.names.eraseDups == ArrayRead.rule.names
+-- The execution of one operation does not elaborate as evidence for another.
+example : True := by
+  fail_if_success
+    have := read "array_get" 3 (.get 2) (by decide +kernel) ⟨_, ArrayRead.witness_len⟩
+  fail_if_success
+    have := read "array_get" 1 (.len 1) (by decide +kernel) ⟨_, ArrayRead.witness_len⟩
+  fail_if_success
+    have := read "array_pop_front_consume" 3 (.pop 2 true) (by decide +kernel) ⟨_, ArrayRead.witness_pop false⟩
+  fail_if_success
+    have : ∃ xs, HeapDirect.Realized Box.rule (Box.Shape.into 2) xs := ⟨_, Box.witness_unbox⟩
+  -- The same calls with their own executions elaborate.
+  have := read "array_get" 3 (.get 2) (by decide +kernel) ⟨_, ArrayRead.witness_get⟩
+  have : ∃ xs, HeapDirect.Realized Box.rule (Box.Shape.into 2) xs := ⟨_, Box.witness_into⟩
+  trivial
 
 -- Refusals through the same registry path.
 #guard (Layout.resolve Trim.family fixture ⟨"bounded_int_trim_max",[arg 2]⟩ plain).isNone

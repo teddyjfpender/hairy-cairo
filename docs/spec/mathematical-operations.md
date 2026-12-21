@@ -966,7 +966,13 @@ checker evaluates only the nominal check, the side condition and agreement
 with the real registry. [DirectRun.lean](../../checker/HairyCairoChecker/Math/DirectRun.lean)
 turns one concrete frame into a standalone execution: `derive_family`
 follows the builder output and the generic theorem supplies the outcome
-and the law.
+and the law. The inventory counts a generic ID only with an execution at
+the layout its own fixture declaration admits, so an execution of one
+operation cannot stand in for another of the same family. Both pop modes
+run on the nonempty and the empty descriptor, `array_get` in and out of
+range, and `into_box` on a two-cell payload. `array_pop_front` and
+`array_snapshot_pop_front` select the same builder at the same layout and
+share their executions.
 
 | Family | Generic IDs | Version | Admitted layouts | Law |
 | --- | --- | --- | --- | --- |
@@ -1002,6 +1008,16 @@ in `Coverage.families`: `downcast` rows still require the checked receipt,
 and `tools/check_narrowing.lean` keeps rejecting a receipt-free downcast
 row. Applying it needs a separate rules version and a reviewed change to
 that control.
+
+A covered row of these families also does not claim that a CASM execution
+exists at its own layout. It carries refinement of every run of the built
+fragment, the domain, a total evaluator and the law. The constructed
+executions are the single layouts above, one or two per generic ID. The
+integer, cast, store, constant and dispatch rows do carry an execution.
+
+The release gate reports `array ownership` at every array descriptor
+operation, reads included, since no rule here establishes a well-formed
+or owned descriptor.
 
 None of these rows claims operand provenance, a value for cells outside
 the Sierra outputs, deferred or external settlement, or, for
