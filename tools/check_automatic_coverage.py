@@ -123,18 +123,21 @@ SOURCE_PROOFS = {
     "gas_balance": ("gas-balance", 9, 200),
     "conversions": ("conversions", 14, 453),
     "sn_addresses": ("addresses", 32, 674),
+    # Generic signed laws (SignedPair, SignedConv) and a composed closed caller.
+    "i128_ops": ("signed", 21, 156),
 }
 # Releases on which each source proof is registered. A case outside a
 # release's set must have no source evidence there, and vice versa.
 SOURCE_VERSIONS = dict.fromkeys(
     ["legacy_constants", "felt_arith", "boolean_ops", "bounded_nonzero", "bounded_guarantees",
      "ap_revocation", "int_consts", "gas_balance", "conversions", "sn_addresses"], ("2.19.6", "2.22.0"))
+SOURCE_VERSIONS["i128_ops"] = ("2.22.0",)
 # Metering mode the installed checker reports for each source proof.
 SOURCE_METERING = {
     "legacy_constants": "empty-gas-ledger", "felt_arith": "empty-gas-ledger", "boolean_ops": "empty-gas-ledger",
     "bounded_nonzero": "empty-gas-ledger", "bounded_guarantees": "empty-gas-ledger",
     "ap_revocation": "empty-gas-ledger", "int_consts": "empty-gas-ledger", "gas_balance": "fixed-gas-reads",
-    "conversions": "empty-gas-ledger", "sn_addresses": "empty-gas-ledger",
+    "conversions": "empty-gas-ledger", "sn_addresses": "empty-gas-ledger", "i128_ops": "empty-gas-ledger",
 }
 # Substitution control: a different valid corpus source submitted against
 # this program's artifacts, and the diagnostic the checker must give.
@@ -150,6 +153,8 @@ SOURCE_SUBSTITUTES = {
     "gas_balance": ("boolean_ops", "OBL-SRC-META:"),
     "conversions": ("boolean_ops", "OBL-SRC-TRANSLATION:"),
     "sn_addresses": ("boolean_ops", "OBL-SRC-META:"),
+    # The empty-ledger solver of a closed file refuses certified alignments.
+    "i128_ops": ("boolean_ops", "OBL-SRC-META:"),
 }
 
 
@@ -216,6 +221,8 @@ SOURCE_CALLS = {
     "gas_balance": same_on_routes([]),
     "conversions": same_on_routes([[44, 0]]),
     "sn_addresses": same_on_routes([[33, 0], [37, 0], [41, 0], [45, 11], [49, 11], [50, 22]]),
+    "i128_ops": {"reference": [[144, 0], [150, 0], [156, 0], [160, 128], [164, 128], [168, 128], [172, 128]],
+                 "native": [[146, 0], [152, 0], [158, 0], [162, 130], [166, 130], [170, 130], [174, 130]]},
 }
 
 
@@ -461,6 +468,8 @@ SOURCE_OBLIGATIONS = {
     "gas_balance": same_on_routes([[1, "gas_metadata"]]),
     "conversions": same_on_routes([[i, "range_check"] for i in (1, 13, 25)]),
     "sn_addresses": same_on_routes([[0, "range_check"], [11, "range_check"]]),
+    "i128_ops": {"reference": [[i, "range_check"] for i in (2, 16, 50, 70, 128)],
+                 "native": [[i, "range_check"] for i in (2, 16, 50, 71, 130)]},
 }
 
 
@@ -926,6 +935,9 @@ def source_proof(version, case, base, work, backend, vm_runs=None, native_hashes
         elif case == "bounded_guarantees":
             modules = ()
             driver = [tools / "check_compiled_guarantees.lean"]
+        elif case == "i128_ops":
+            modules = ()
+            driver = [tools / "check_signed_programs.lean"]
         else:
             modules = ("VmTrace", "FiniteVm")
             driver = [tools / "check_compiled_finite.lean", case]
@@ -1228,7 +1240,8 @@ def profile(checker, version, base, oracle, jobs, native=None):
             print(wide.stdout.strip(), flush=True)
         direct = subprocess.run([os.getenv("LAKE", "lake"), "env", "lean", "-DwarningAsError=true",
                                  "--run", "../tools/check_direct_calls.lean", base, directory,
-                                 "--paired" if native else "--reference"],
+                                 "--paired" if native else "--reference",
+                                 *[case for case in ("i128_ops",) if registered(version, case)]],
                                 cwd=ROOT / "checker", text=True, capture_output=True, timeout=180)
         count = sum(len(route_policy(SOURCE_CALLS, case, route)) for case in source_cases(version)
                     for route in (ROUTES if native else ROUTES[:1]))

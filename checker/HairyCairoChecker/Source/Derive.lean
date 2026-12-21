@@ -143,7 +143,7 @@ private def replay (accepted : Automatic.check p c cert md = .ok r) (f : SFunc)
         exact right e (extend valid h) adm⟩
   | facts, .leaf frame steps => do
     let out := Sierra.splitBy widths (frame.drop (frame.length - widths.sum))
-    let q : Plan := ⟨args,out,frame,[],facts,o,steps⟩
+    let q : Plan := ⟨args,out,frame,[],facts,o,steps,0⟩
     let ⟨checked⟩ ← SymbolicTrace.verify q f accepted
     let ⟨same⟩ ← compareSource (q.image c) out src
     return ⟨by
@@ -197,7 +197,7 @@ def Cover.select (args : List (List Term)) (widths : List Nat) (o : Nat) (e : Va
     if x.eval e = 0 then zero.select args widths o e (.same x (.lit 0) :: facts)
     else nonzero.select args widths o e (.nonzero x :: facts)
   | .leaf frame steps, facts =>
-    ⟨args, Sierra.splitBy widths (frame.drop (frame.length - widths.sum)), frame, [], facts, o, steps⟩
+    ⟨args, Sierra.splitBy widths (frame.drop (frame.length - widths.sum)), frame, [], facts, o, steps, 0⟩
 
 /-- Every admitted valuation runs on the image of the leaf it selects. -/
 private def Exact (p : V1.Sierra) (c : V1.Casm) (cert : Cert) (md : Meta) (r : Report)
@@ -224,7 +224,7 @@ private def replayExact (accepted : Automatic.check p c cert md = .ok r) (f : SF
         exact right e (extend valid h) adm⟩
   | facts, .leaf frame steps => do
     let out := Sierra.splitBy widths (frame.drop (frame.length - widths.sum))
-    let q : Plan := ⟨args,out,frame,[],facts,o,steps⟩
+    let q : Plan := ⟨args,out,frame,[],facts,o,steps,0⟩
     let ⟨checked⟩ ← SymbolicTrace.verify q f accepted
     let ⟨same⟩ ← compareSource (q.image c) out src
     return ⟨by

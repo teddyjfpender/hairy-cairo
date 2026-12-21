@@ -7,6 +7,7 @@ import HairyCairoChecker.Source.GasBalance
 import HairyCairoChecker.Source.Conversions
 import HairyCairoChecker.Source.Addresses
 import HairyCairoChecker.Source.Derived
+import HairyCairoChecker.Source.SignedPrograms
 
 /-! # Closed selection of exact-source metered proofs
 
@@ -42,6 +43,9 @@ inductive Kind where
   | conversions
   /-- Two field-wide checked address helpers and all six calls. -/
   | addresses
+  /-- Full-width signed comparison, conversion and a closed caller, proved by
+  the generic signed laws at artifact-derived offsets. -/
+  | signed128
   /-- Any other unit the field reader accepts, proved by the generic
   derived policy. Selected only after every closed file. -/
   | derived (src : ByteArray)
@@ -59,6 +63,7 @@ def Kind.name : Kind → String
   | .gas => "gas_balance"
   | .conversions => "conversions"
   | .addresses => "sn_addresses"
+  | .signed128 => "i128_ops"
   | .derived _ => "derived"
 
 /-- Exact release-specific source, independent of all compiler artifacts. -/
@@ -73,6 +78,7 @@ def Kind.text (v : Upstream) : Kind → ByteArray
   | .gas => HairyCairoSpec.Source.GasBalance.text
   | .conversions => HairyCairoSpec.Source.Conversions.text
   | .addresses => HairyCairoSpec.Source.Addresses.text
+  | .signed128 => HairyCairoSpec.Source.SignedPrograms.i128Text
   | .derived src => src
 
 /-- The producer route of a checked artifact. Reference CASM carries the
@@ -110,6 +116,11 @@ def Kind.required (k : Kind) (_route : Route) : ScopeUses :=
   | .gas => [(1,.gas_metadata)]
   | .conversions => [(1,.range_check), (13,.range_check), (25,.range_check)]
   | .addresses => [(0,.range_check), (11,.range_check)]
+  | .signed128 => match _route with
+    | .reference => [(2,.range_check), (16,.range_check), (50,.range_check), (70,.range_check),
+        (128,.range_check)]
+    | .native => [(2,.range_check), (16,.range_check), (50,.range_check), (71,.range_check),
+        (130,.range_check)]
   | .field | .boolean | .bounded | .constants | .ap | .integers => []
   | .derived _ => []
 
@@ -117,7 +128,7 @@ def Kind.required (k : Kind) (_route : Route) : ScopeUses :=
 def Kind.metering : Kind → String
   | .gas => "fixed-gas-reads"
   | .field | .boolean | .bounded | .guarantees | .constants | .ap | .integers | .conversions
-    | .addresses => "empty-gas-ledger"
+    | .addresses | .signed128 => "empty-gas-ledger"
   | .derived _ => "empty-gas-ledger"
 
 /-- Verifier-owned source model label, present only on derived proofs. -/
@@ -141,6 +152,7 @@ theorem Kind.scopes_exact (k : Kind) (route : Route) (r : Report) (h : r.uses = 
         r.scopes = [("range_check",3)]
       else if k = .addresses then
         r.uses = [(0,.range_check), (11,.range_check)] ∧ r.scopes = [("range_check",2)]
+      else if k = .signed128 then r.scopes = [("range_check",5)]
       else r.uses = []) := by
   rw [Report.scopes, h]
   cases route <;> cases k <;> first
@@ -159,6 +171,7 @@ def select (v : Upstream) (bytes : ByteArray) : Except String {k : Kind // bytes
   else if h : bytes = Kind.gas.text v then .ok ⟨.gas, h⟩
   else if h : bytes = Kind.conversions.text v then .ok ⟨.conversions, h⟩
   else if h : bytes = Kind.addresses.text v then .ok ⟨.addresses, h⟩
+  else if h : bytes = Kind.signed128.text v then .ok ⟨.signed128, h⟩
   else match Core.read bytes with
     | .ok (_ :: _) => .ok ⟨.derived bytes, rfl⟩
     | _ => .error "OBL-SRC-SCOPE: no exact metered source specification for this release"
@@ -200,6 +213,9 @@ theorem select_derived {v : Upstream} {bytes s : ByteArray} {h : bytes = (Kind.d
   by_cases h9 : bytes = Kind.addresses.text v
   · simp [h9] at sel
   simp only [h9, ↓reduceDIte] at sel
+  by_cases h10 : bytes = Kind.signed128.text v
+  · simp [h10] at sel
+  simp only [h10, ↓reduceDIte] at sel
   split at sel
   · next x xs read =>
     have same := congrArg Subtype.val (Except.ok.inj sel)
@@ -223,6 +239,7 @@ def Binding (v : Upstream) (bytes : ByteArray) (p : V1.Sierra) (c : V1.Casm) (t 
   | .gas => GasBalance.Bound v bytes p c t md
   | .conversions => Conversions.Bound v bytes p c t md
   | .addresses => Addresses.Bound v bytes p c t md
+  | .signed128 => SignedPrograms.Bound v p c t md
   | .derived src => Derived.Bound v src p c t md
 
 variable {v : Upstream} {bytes : ByteArray} {p : V1.Sierra} {c : V1.Casm} {t : Cert} {md : Meta}
@@ -239,6 +256,7 @@ def report : (k : Kind) → Binding v bytes p c t md k → Report
   | .gas, b => b.report
   | .conversions, b => b.report
   | .addresses, b => b.report
+  | .signed128, b => b.r
   | .derived _, b => b.r
 
 /-- The input sort is fixed by the verifier, including all open arguments. -/
@@ -253,6 +271,7 @@ def Kind.Input : Kind → Type
   | .gas => HairyCairoSpec.Source.GasBalance.Input
   | .conversions => HairyCairoSpec.Source.Conversions.Input
   | .addresses => HairyCairoSpec.Source.Addresses.Input
+  | .signed128 => SignedPrograms.Input
   | .derived src => Core.Input src
 
 /-- The source interpretation depends only on the release and the selected
@@ -269,6 +288,7 @@ def Kind.specification (version : Upstream) :
   | .gas => GasBalance.model
   | .conversions => Conversions.model version
   | .addresses => Addresses.model version
+  | .signed128 => SignedPrograms.model
   | .derived src => Core.model src
 
 /-- The source verifier fixes the argument cells before seeing either translation. -/
@@ -283,6 +303,7 @@ def Kind.arguments (version : Upstream) : (k : Kind) → k.Input → List Sierra
   | .gas => GasBalance.args
   | .conversions => Conversions.args
   | .addresses => Addresses.args
+  | .signed128 => SignedPrograms.args
   | .derived _ => fun i => Derived.cells i.args
 
 /-- Complete result in declaration order, including the implicit cells. -/
@@ -297,6 +318,7 @@ def Kind.expected (version : Upstream) : (k : Kind) → k.Input → List Sierra.
   | .gas => GasBalance.answer
   | .conversions => Conversions.result
   | .addresses => Addresses.result
+  | .signed128 => SignedPrograms.result
   | .derived src => Core.result src
 
 /-- A layout is specific to the parsed program, its metadata and its checked report. -/
@@ -312,6 +334,7 @@ def Layout (program : V1.Sierra) (code : V1.Casm) (receipt : Cert) (metadata : M
   | .gas => CompiledGas.Layout program code receipt metadata r
   | .conversions => Conversions.Layout program code receipt
   | .addresses => Addresses.Layout program code receipt
+  | .signed128 => Unit
   | .derived _ => Unit
 
 /-- Each row designates the exact source interpretation, ABI and execution images. -/
@@ -328,6 +351,7 @@ def policy (version : Upstream) (program : V1.Sierra) (code : V1.Casm) (receipt 
   | .gas => GasBalance.policy program code receipt metadata r
   | .conversions => Conversions.policy version program code receipt
   | .addresses => Addresses.policy version program code receipt
+  | .signed128 => SignedPrograms.policy program code receipt
   | .derived src => Derived.policy src program code receipt
 
 /-- Every artifact-dependent policy must use precisely the verifier's source semantics. -/
@@ -353,6 +377,7 @@ def layout : (k : Kind) → (b : Binding v bytes p c t md k) → Layout p c t md
   | .gas, b => b.layout
   | .conversions, b => b.layout
   | .addresses, b => b.layout
+  | .signed128, _ => ()
   | .derived _, _ => ()
 
 /-- A successful result retains all obligations needed to interpret its scope. -/
@@ -429,7 +454,9 @@ theorem Checked.static_limit (b : Checked v bytes p c t md)
   have site := b.static_site selected classified
   have notRange : scope ≠ .range_check := fun eq => (ProofScope.static_only op).1 (eq ▸ classified)
   cases h : b.kind <;> simp [h, Kind.required, notRange] at site ⊢
-  all_goals exact site
+  all_goals first
+    | exact site
+    | (split at site <;> simp [notRange] at site)
 
 /-- Neither an exported four-word verification nor a runtime-supplied RET
 can occur at a selected implementation in these accepted source proofs.
@@ -456,6 +483,8 @@ theorem Checked.local_requirements (b : Checked v bytes p c t md)
     · exact .inr (.inr site.2)
     · rcases site with h | h | h <;> exact .inr (.inl h.2)
     · rcases site with h | h <;> exact .inr (.inl h.2)
+    · split at site <;> simp only [List.mem_cons, List.not_mem_nil, or_false] at site <;>
+        rcases site with h | h | h | h | h <;> exact .inr (.inl (Prod.mk.inj h).2)
   constructor
   · intro word
     cases h : pairedAt p md i with
@@ -519,6 +548,7 @@ theorem distinct (b : Checked v bytes p c t md) (x y : b.kind.Input)
     | gas => exact GasBalance.distinct x y eq
     | conversions => exact Conversions.distinct x y eq
     | addresses => exact Addresses.distinct h.layout x y entry eq
+    | signed128 => exact SignedPrograms.distinct x y eq
     | derived _ => exact h.distinct x y entry eq
 
 /-- No ill-typed alternative. All Sierra contexts and every admitted returning
@@ -555,6 +585,7 @@ theorem Kind.specification_iff (k : Kind) (i : k.Input) (vs : List Sierra.Value)
   | gas => exact GasBalance.possible_iff (bytes := bytes) i vs
   | conversions => exact Conversions.possible_iff (v := v) (raw := bytes) i vs
   | addresses => exact Addresses.possible_iff (v := v) (raw := bytes) i vs
+  | signed128 => exact Iff.rfl
   | derived _ => exact Iff.rfl
 
 /-- Every returning image has the complete independent answer. -/
@@ -622,7 +653,7 @@ def charge (k : Kind) (v : Upstream) (p : V1.Sierra) (t : Cert) (s m a : Lean.Js
     let ⟨md,paid⟩ ← GasBalance.price v p t s m a digest
     return ⟨md,some paid⟩
   | .addresses => return ⟨← AddressPlan.solve v p t s m a digest,none⟩
-  | .derived _ => return ⟨← ProgramProof.aligned (fun i => ((t.stmts[i]?).map (·.align)).getD 0)
+  | .derived _ | .signed128 => return ⟨← ProgramProof.aligned (fun i => ((t.stmts[i]?).map (·.align)).getD 0)
       v p t s m a digest,none⟩
   | _ => return ⟨← ProgramProof.metered v p t s m a digest,none⟩
 
@@ -651,6 +682,8 @@ private def build (version : Upstream) (raw : ByteArray) (program : V1.Sierra) (
     return ⟨← Conversions.validate version raw program code receipt metadata pin,rfl⟩
   | .addresses, none => do
     return ⟨← Addresses.validate version raw program code receipt metadata pin,rfl⟩
+  | .signed128, none => do
+    return ⟨← SignedPrograms.validate version raw program code receipt metadata pin,rfl⟩
   | .derived src, none => do
     return ⟨← Derived.validate version src program code receipt metadata pin,rfl⟩
   | _, _ => .error "gas solver policy mismatch"

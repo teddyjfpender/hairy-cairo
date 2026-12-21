@@ -24,6 +24,7 @@ import HairyCairoSpec.Source.GuaranteeSource
 import HairyCairoSpec.Source.GasBalance
 import HairyCairoSpec.Source.PlainField
 import HairyCairoSpec.Source.Policy
+import HairyCairoSpec.Source.SignedPrograms
 import HairyCairoSpec.Refine.ExecutionTree
 import HairyCairoSpec.Refine.ChargedRanges
 import HairyCairoSpec.Refine.MathComposite

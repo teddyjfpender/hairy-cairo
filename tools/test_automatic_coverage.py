@@ -177,16 +177,23 @@ class TestAutomaticCoverage(TestCase):
     def test_version_mismatched_registration_fails(self):
         name = "boolean_ops"
         rows = [{"case": c, "source_proof": {}} for c in coverage.SOURCE_PROOFS]
+        # Cases already registered on a single release (e.g. i128_ops on 2.22.0).
+        single = {c for c in coverage.SOURCE_PROOFS if not all(
+            coverage.registered(v, c) for v in coverage.MANIFESTS)}
         for version in coverage.MANIFESTS:
-            coverage.check_source_rows(version, rows)
+            coverage.check_source_rows(version, [r for r in rows if coverage.registered(version, r["case"])])
+            if any(not coverage.registered(version, c) for c in single):
+                with self.assertRaisesRegex(ValueError, "unexpected source proof"):
+                    coverage.check_source_rows(version, rows)
+        old = [r for r in rows if r["case"] not in single]
         only = dict(coverage.SOURCE_VERSIONS, **{name: ("2.22.0",)})
         with patch.object(coverage, "SOURCE_VERSIONS", only):
             coverage.check_source_policy()
             coverage.check_source_rows("2.22.0", rows)
             self.assertFalse(coverage.registered("2.19.6", name))
             with self.assertRaisesRegex(ValueError, "unexpected source proof"):
-                coverage.check_source_rows("2.19.6", rows)
-            coverage.check_source_rows("2.19.6", [r for r in rows if r["case"] != name])
+                coverage.check_source_rows("2.19.6", old)
+            coverage.check_source_rows("2.19.6", [r for r in old if r["case"] != name])
             with self.assertRaisesRegex(ValueError, "unexpected source proof"):
                 coverage.check_source_rows("2.22.0", [r for r in rows if r["case"] != name])
             with self.assertRaisesRegex(ValueError, "unregistered"):

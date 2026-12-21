@@ -98,6 +98,8 @@ ADDR_CALLER = TRANSLATION.with_name("AddressCaller.lean")
 ADDR_RETURN = TRANSLATION.with_name("AddressReturn.lean")
 ADDR_CODE = TRANSLATION.with_name("CompiledAddresses.lean")
 DERIVED = TRANSLATION.with_name("Derived.lean")
+SIGNED_CONV = TRANSLATION.with_name("SignedConv.lean")
+SIGNED_PROGRAMS = TRANSLATION.with_name("SignedPrograms.lean")
 CORE_PROGRAM = BASE / "Source/Core/Program.lean"
 
 
@@ -151,6 +153,8 @@ open HairyCairoSpec.Source.Addresses
     ADDR_RETURN: "",
     ADDR_CODE: "",
     DERIVED: "",
+    SIGNED_CONV: "",
+    SIGNED_PROGRAMS: "",
     CORE_PROGRAM: "",
     BLIND: "",
     LOCAL_FLOW: "",
@@ -278,6 +282,11 @@ MUTANTS = [
     (METERED, "distinct", "| .derived _ => fun i => Derived.cells i.args", "| .derived _ => fun _ => []"),
     (METERED, "Kind.specification_iff", "| .derived src => Core.result src", "| .derived src => fun _ => []"),
     (METERED, "policy_source", "| .derived src => Core.model src", "| .derived src => Core.model ByteArray.empty"),
+    # Generic signed conversion law, the signed program entry table and its scopes.
+    (SIGNED_CONV, "valid", ".nonzero (.minus quotient (num top))", ".nonzero (.minus quotient (num 0))"),
+    (SIGNED_PROGRAMS, "distinct", "| .main => [[Felt.ofNat' cursor]]", "| .main => [[Felt.ofNat' cursor], [0]]"),
+    (METERED, "Kind.scopes_exact", "(70,.range_check),\n        (128,.range_check)]",
+     "(70,.range_check)]"),
     (DERIVED, "values_cells", "xs.map fun x => [x]", "xs.map fun x => [x, x]"),
     (DERIVED, "Bound.distinct", "p.funcs.getD i.entry missing", "p.funcs.getD 0 missing"),
     (CORE_PROGRAM, "Input.lookup", "    | some f => f.2.body.eval (env i.args)", "    | some f => f.2.body.eval (env [])"),
@@ -956,7 +965,8 @@ PROOFS = {
           "Flow.recur", "Flow.project", "callAt", "evaluate_sound", "of_funded", "Boundary.excluded",
           "Comparison.core_correct", "Expr.fold_correct", "Expr.simulation",
           "Policy.sound", "Policy.strict_iff",
-          "select_derived", "values_cells", "Bound.distinct", "Input.lookup", "defined"}
+          "select_derived", "values_cells", "Bound.distinct", "Input.lookup", "defined",
+          "valid"}
 
 
 def trial(path, original, obligation, before, after):

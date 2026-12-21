@@ -39,6 +39,7 @@ def parent : (k : Kind) → k.Input
   | .gas => (0 : HairyCairoSpec.Source.GasBalance.Input)
   | .conversions => HairyCairoSpec.Source.Conversions.Input.caller
   | .addresses => HairyCairoSpec.Source.Addresses.Input.caller
+  | .signed128 => SignedPrograms.Input.main
   | .derived src => Core.anchor src
 
 /-- Child inputs chosen by the source program. The bounded value 17 has
@@ -70,6 +71,7 @@ def plan : (k : Kind) → List (Site k)
     [⟨33,cast .address (raw 0x123),first⟩,⟨37,cast .address (raw (-1)),first+3⟩,
      ⟨41,cast .address (raw (2^251)),first+6⟩,⟨45,cast .hash (raw 0x456),first+9⟩,
      ⟨49,cast .hash (raw (-5)),first+12⟩,⟨50,HairyCairoSpec.Source.Addresses.Input.consts,0⟩]
+  | .signed128 => []
   | .derived _ => []
 
 /-- The caller's observable range pointer is translated at both boundaries.
@@ -179,6 +181,7 @@ search: `verify` rechecks every site against the caller's real execution. -/
 def sites (b : Metered.Checked v raw p c t md) : List (Site b.kind) :=
   match b with
   | ⟨.derived _, _, _, d, _⟩ => (Derived.calls d).map fun (i, _, x) => ⟨i, x, 0⟩
+  | ⟨.signed128, _, _, d, _⟩ => (SignedPrograms.sites d).map fun (i, x, k) => ⟨i, x, k⟩
   | ⟨k, _, _, _, _⟩ => plan k
 
 /-- The caller input of a site. A closed policy has one closed caller. -/
@@ -192,6 +195,7 @@ def caller (b : Metered.Checked v raw p c t md) (e : Site b.kind) : b.kind.Input
 def exercised (b : Metered.Checked v raw p c t md) : List b.kind.Input :=
   match b with
   | ⟨.derived _, _, _, d, _⟩ => Derived.samples d
+  | ⟨.signed128, _, _, d, _⟩ => .main :: (SignedPrograms.sites d).map fun (_, x, _) => x
   | ⟨k, _, _, _, _⟩ => parent k :: (plan k).map Site.input
 
 /-- The child is selected by the same policy and layout as a top-level

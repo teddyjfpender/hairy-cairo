@@ -60,6 +60,27 @@ refuses any gas statement (OBL-SRC-META). Receipts carry
 `source_model: "derived-core/v1"`. See
 [automatic proofs](automatic-proofs.md#metered-derived-programs).
 
+### Signed programs from generic laws (specification surface)
+
+`i128_ops` is registered on 2.22.0 only, as the closed exact-source kind
+`Kind.signed128`. Its meaning is
+[SignedPrograms](../../spec/HairyCairoSpec/Source/SignedPrograms.lean): the
+exact text, the closed caller's literals and their values under the existing
+[SignedOps and SignedCast](../../spec/HairyCairoSpec/Source/SignedOps.lean)
+semantics. These are trusted **specification**. No axiom, trusted assumption
+or opt-in policy is added. The proofs are checked:
+[SignedPair](../../checker/HairyCairoChecker/Source/SignedPair.lean) (all
+ordered pairs of i128),
+[SignedConv](../../checker/HairyCairoChecker/Source/SignedConv.lean) (every
+field element, with the failure path's linear split supplied as witness atoms
+and its facts proved) and a closed caller whose frame
+[Composite](../../checker/HairyCairoChecker/Source/Composite.lean) only
+proposes and `SymbolicTrace.verify` replays. Entry offsets are read from the
+certificate and every range cursor is the fixed cell 4096 on both producer
+routes. The policy, like the derived one, takes AP alignments from the
+kernel-checked certificate; its permitted scopes are the five range-check
+sites of each route, compared exactly with the receipt.
+
 ## 2.3 Source review inventory
 
 The [reviewed file list](../../tools/trusted-sources.txt) and

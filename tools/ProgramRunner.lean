@@ -68,9 +68,11 @@ structure Native extends Backend where
   replay : LirSierra.check lir sierra witness lh sh = .ok tr
 
 -- Check every mandatory alignment against the selected solver. A coordinated
--- change to the certificate and cost row must also be rejected.
-private def alignmentControls (solve : Solver) (v : Upstream) (p : V1.Sierra) (cert : Cert)
-    (s m k : Json) (sh : String) : IO Unit := do
+-- change to the certificate and cost row must also be rejected. A solver that
+-- reads certified alignments accepts the coordinated change by design; the
+-- driver must then show that the complete kernel check refuses it.
+private def alignmentControls (solve : Solver) (certified : Bool) (v : Upstream) (p : V1.Sierra)
+    (cert : Cert) (s m k : Json) (sh : String) : IO Unit := do
   let rows ← IO.ofExcept (k.getObjValAs? (Array Json) "ap_changes")
   let reject := fun (t : Cert) (ap : Array Json) (expected : String) => do
     let .error why := solve v p t s m (k.setObjVal! "ap_changes" (.arr ap)) sh
@@ -88,9 +90,9 @@ private def alignmentControls (solve : Solver) (v : Upstream) (p : V1.Sierra) (c
     let changed := {cert with stmts := cert.stmts.set! i {stmt with align := wrong}}
     reject cert altered s!"unexpected alignment at {i}"
     reject changed rows s!"unexpected alignment at {i}"
-    reject changed altered s!"unexpected alignment at {i}"
+    unless certified do reject changed altered s!"unexpected alignment at {i}"
 
-private def backend (solve : Solver) (v : Upstream) (bytes : ByteArray) (dir work : System.FilePath)
+private def backend (solve : Solver) (certified : Bool) (v : Upstream) (bytes : ByteArray) (dir work : System.FilePath)
     (p : V1.Sierra) (s : Json) (sh : String) (extra : List (String × Json)) :
     IO {b : Backend // b.sierra = s ∧ b.sh = sh} := do
   let (cj, ch) ← read (dir / "program.casm.json")
@@ -100,25 +102,26 @@ private def backend (solve : Solver) (v : Upstream) (bytes : ByteArray) (dir wor
   let code ← IO.ofExcept (V1.Casm.parse cj)
   let cert ← IO.ofExcept (V1.Cert.parse tj)
   let md ← IO.ofExcept (solve v p cert s m k sh)
-  alignmentControls solve v p cert s m k sh
+  alignmentControls solve certified v p cert s m k sh
   let hashes := Json.mkObj (extra ++ [("source", .str (Sha256.hexDigest bytes)), ("sierra", .str sh),
     ("casm", .str ch), ("certificate", .str th), ("meta", .str mh), ("costs", .str kh)])
   return ⟨⟨code, cert, md, hashes, s, sh, m, k⟩,rfl,rfl⟩
 
-private def reference (solve : Solver) (v : Upstream) (base work : System.FilePath) : IO Reference := do
+private def reference (solve : Solver) (certified : Bool) (v : Upstream) (base work : System.FilePath) :
+    IO Reference := do
   let bytes ← IO.FS.readBinFile (base / "program.cairo")
   let (sj, sh) ← read (base / "program.sierra.json")
   let (obs, rh) ← read (base / "run.json")
   let ⟨p, parsed⟩ ← IO.ofExcept (Automatic.attach (V1.Sierra.parse sj))
-  let ⟨b,original⟩ ← backend solve v bytes base work p sj sh [("observation", .str rh)]
+  let ⟨b,original⟩ ← backend solve certified v bytes base work p sj sh [("observation", .str rh)]
   return ⟨b, v, bytes, p, by rw [original.1]; exact parsed, obs⟩
 
-private def native (solve : Solver) (ref : Reference) (dir : System.FilePath) : IO Native := do
+private def native (solve : Solver) (certified : Bool) (ref : Reference) (dir : System.FilePath) : IO Native := do
   let (sj, sh) ← read (dir / "program.sierra.json")
   let (l, lh) ← read (dir / "lir.json")
   let (w, wh) ← read (dir / "lir-cert.json")
   let ⟨tr, replay⟩ ← IO.ofExcept (Automatic.attach (LirSierra.check l sj w lh sh))
-  let ⟨b,original⟩ ← backend solve ref.version ref.bytes dir dir tr.target sj sh
+  let ⟨b,original⟩ ← backend solve certified ref.version ref.bytes dir dir tr.target sj sh
     [("lir", .str lh), ("lir_certificate", .str wh)]
   for (a, z) in [(sh, sh), (lh, lh)] do
     let .error "LIR: artifact digest mismatch" := LirSierra.check l sj w a z
@@ -147,16 +150,17 @@ private def stats (counts : Counts) (b : Backend) (vm : Option (Json × String))
 abbrev Check := Reference → Option Native → Option Json → IO (Counts × Option Counts)
 
 /-- Run the checks on the same original file and explicitly selected release. -/
-def run (args : List String) (format : String) (check : Check) (solve : Solver := metered) : IO Unit := do
+def run (args : List String) (format : String) (check : Check) (solve : Solver := metered)
+    (certified : Bool := false) : IO Unit := do
   let target :: dir :: work :: extra := args
     | throw (IO.userError "expected version, program and certificate directories")
   let version ← match target with
     | "2.19.6" => pure Upstream.cairo219
     | "2.22.0" => pure Upstream.cairo222
     | _ => throw (IO.userError "unsupported release")
-  let ref ← reference solve version dir work
+  let ref ← reference solve certified version dir work
   let (second, rest) ← match extra with
-    | "--native" :: folder :: tail => do pure (some (← native solve ref folder), tail)
+    | "--native" :: folder :: tail => do pure (some (← native solve certified ref folder), tail)
     | _ => pure (none, extra)
   let vm ← match rest with
     | [] => pure none

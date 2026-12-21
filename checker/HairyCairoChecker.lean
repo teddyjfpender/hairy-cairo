@@ -2,6 +2,9 @@ import HairyCairoChecker.Source.Products
 import HairyCairoChecker.Source.Factor
 import HairyCairoChecker.Math.Inspect
 import HairyCairoChecker.Source.SignedPair
+import HairyCairoChecker.Source.SignedConv
+import HairyCairoChecker.Source.Composite
+import HairyCairoChecker.Source.SignedPrograms
 /-
 HairyCairoChecker: validates certificates against HairyCairoSpec.
 -/

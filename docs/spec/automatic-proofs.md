@@ -87,6 +87,34 @@ shadows a closed file, and the selected program is the submitted bytes).
 No corpus program is in this fragment, so this path does not change any
 release row by itself.
 
+## Signed programs from generic laws
+
+`i128_ops` is a closed exact-source kind (`Kind.signed128`) registered on
+2.22.0 only. Its proof is assembled from generic, kernel-checked laws rather
+than a fixed CASM layout:
+
+* `SignedPair` proves the comparison entry for every ordered i128 pair, at the
+  entry offset the certificate reports.
+* `SignedConv` proves `felt252 → Option<i128>` for every field element. The
+  failure path's linear split (quotient and remainder of `x - 2^127`) is
+  computed by the law as witness atoms, and its facts are proved (`valid`,
+  `accepts_iff`).
+* `Composite` proposes the closed caller's frame by walking `main` and
+  inserting each callee frame; `SymbolicTrace.verify` replays the whole plan.
+  The call plan (`SignedPrograms.sites`) is untrusted and every site is
+  rechecked by `Invocations.verify` and `tools/check_direct_calls.lean`.
+* Range cells: the cursor is the fixed cell 4096 on both producer routes, so
+  source arguments and results do not depend on the route. Required scopes
+  are the five range-check statements of each route, compared exactly.
+* Metering: the empty gas ledger, with AP alignments taken from the
+  kernel-checked certificate. Because the solver reads certified alignments,
+  the generic coordinated-alignment control is replaced in
+  `tools/check_signed_programs.lean` by a check that the complete policy
+  refuses the coordinated change.
+
+`sint_ops` is not registered yet: its entries are proved by `SignedPair`, but
+the narrower conversion blocks and its caller are open.
+
 ## Reproduce the tests
 
 ```sh

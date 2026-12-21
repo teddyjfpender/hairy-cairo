@@ -219,6 +219,7 @@ the same multiplicities, even for repeated calls to a single function.
 | `gas_balance` | 5 | None |
 | `conversions` | 78 | 44 → 0 |
 | `sn_addresses` | 51 | 33, 37 and 41 → 0, 45 and 49 → 11, 50 → 22 |
+| `i128_ops` (2.22.0) | — | 144, 150 and 156 → 0, 160, 164, 168 and 172 → 128 (native 146, 152, 158 → 0; 162–174 → 130) |
 
 Each route on each release covers 307 of 307 invocations across 23 functions
 and 333 statements. The `source_invocations` summary counts 287 local sites
