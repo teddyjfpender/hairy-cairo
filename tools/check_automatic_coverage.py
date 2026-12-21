@@ -1079,6 +1079,16 @@ def profile(checker, version, base, oracle, jobs, native=None):
             ensure(control.returncode == 0 and marker in control.stdout,
                    f"{version}: {case} controls failed: {control.stdout[:300]} {control.stderr[:300]}")
             print(control.stdout.strip(), flush=True)
+        if version == "2.22.0":
+            # The type-driven outcome layout must bind each panic result to its hashed name.
+            layout = subprocess.run([os.getenv("LAKE", "lake"), "env", "lean", "-DwarningAsError=true",
+                                     "--run", "../tools/check_outcome_layout.lean", version,
+                                     base / "u256_inv_mod", Path(directory) / "u256_inv_mod"],
+                                    cwd=ROOT / "checker", text=True, capture_output=True, timeout=120)
+            ensure(layout.returncode == 0 and layout.stdout.strip() ==
+                   f"{version} checked Keccak vectors and 6 forged panic result identities",
+                   f"{version}: outcome layout controls failed: {layout.stdout[-300:]} {layout.stderr[:300]}")
+            print(layout.stdout.strip(), flush=True)
 
         if native:
             narrowing = subprocess.run([os.getenv("LAKE", "lake"), "env", "lean", "-DwarningAsError=true",

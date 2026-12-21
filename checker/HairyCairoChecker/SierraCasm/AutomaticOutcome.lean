@@ -1,4 +1,5 @@
 import HairyCairoChecker.SierraCasm.Automatic
+import HairyCairoChecker.SierraCasm.Keccak
 import HairyCairoSpec.Refine.AutomaticOutcomeMatch
 
 /-! # Certified arithmetic outcomes
@@ -242,8 +243,13 @@ private structure Layout where
   arguments : List (Nat × List Nat)
   cleanup : List (Nat × Ty)
   shared : Option Nat
+  /-- Type-driven layout: any decodable panic result, ordinary helper and
+  saved value, rather than one of the named nested policies. -/
+  generic : Bool := false
+  /-- Ordinary `[RangeCheck, T]` helper results of the type-driven layout. -/
+  ordinaries : List (Nat × Ty) := []
 
-private def layout (p : Sierra) : Option Layout := do
+private def legacyLayout (p : Sierra) : Option Layout := do
   let entries := p.types.filter (fun (id,_) => (Automatic.successLayout p id).isSome)
   let shared := match entries with
     | [(id,d)] => if (Automatic.userId d).any [signedByteTag,signedWideTag].contains ||
@@ -301,7 +307,75 @@ private def layout (p : Sierra) : Option Layout := do
       | none => (resultTag p n).isSome
       | some policy => policy.params.contains n)
   let ordinary := nested.bind (·.ordinary) <|> pairProduct p results
-  return ⟨results,tuple,marker,field,rc,helper.entry,ordinary,arguments,(nested.map (·.cleanup)).getD [],shared⟩
+  return ⟨results,tuple,marker,field,rc,helper.entry,ordinary,arguments,(nested.map (·.cleanup)).getD [],shared,
+    false,[]⟩
+
+-- A corelib panic result. Its declared name hashes to its identifier and
+-- lies in core::panics, which no other crate can extend. The value
+-- relations never read this name: it only labels the structural result.
+private def corePanicResult (d : Decl) : Bool := Option.isSome (do
+  let u ← ((← d.args.head?).getObjVal? "UserType").toOption
+  let name ← (u.getObjValAs? String "debug_name").toOption
+  guard (name.startsWith "core::panics::PanicResult::<" && Automatic.userId d == some (Keccak.userId name))
+  : Option Unit)
+
+-- Every nominal identifier is the Starknet Keccak of its declared name.
+-- A relabelled core type, such as a forged Boolean or u256, has no layout.
+private def namedId (d : Decl) : Bool :=
+  match Automatic.userId d with
+  | none => true
+  | some id => Option.isSome (do
+      let u ← ((← d.args.head?).getObjVal? "UserType").toOption
+      let name ← (u.getObjValAs? String "debug_name").toOption
+      guard (Keccak.userId name == id)
+      : Option Unit)
+
+/-- The type-driven layout: every `PanicResult<(T,)>` whose success tuple
+decodes, one shared payload tuple and one checked panic helper. Parameter
+types are left to `Automatic.inputDomains`. -/
+private def genericLayout (p : Sierra) : Option Layout := do
+  let entries := p.types.filter (fun (id,_) => (Automatic.successLayout p id).isSome)
+  guard !entries.isEmpty
+  -- No declaration may have a second, identical nominal alias. Ordinary
+  -- helper results and parameters are as exact as the panic results.
+  let key := fun (d : Decl) => (d.generic, (Automatic.userId d).getD [],
+    (Automatic.userId d).isSome, d.args.drop (if (Automatic.userId d).isSome then 1 else 0))
+  guard (p.types.all fun (_,d) => (p.types.filter fun (_,e) => key e == key d).length == 1)
+  guard (p.types.all fun (_,d) => namedId d)
+  let field ← Automatic.uniqueType p "felt252" typeArg []
+  let rc ← Automatic.uniqueType p "RangeCheck" typeArg []
+  let array ← Automatic.uniqueType p "Array" typeArg [field] 2
+  let mut results := []
+  let mut failures := []
+  for (id,d) in entries do
+    let (data,tuple,arr) ← Automatic.successLayout p id
+    let [ok,_] ← Automatic.members d "Enum" | none
+    let good ← p.types.lookup ok
+    let bad ← p.types.lookup tuple
+    let [t] ← Automatic.members good "Struct" | none
+    let [marker,_] ← Automatic.members bad "Struct" | none
+    guard (arr == array && corePanicResult d && Automatic.userId good == some tupleTag &&
+      Automatic.userId bad == some tupleTag)
+    for n in [id,ok,tuple,marker,t] do
+      let decl ← p.types.lookup n
+      let aliases := p.types.filter fun (_,other) =>
+        other.generic == decl.generic && Automatic.userId other == Automatic.userId decl &&
+          (decl.generic != "Struct" || Automatic.members other "Struct" == Automatic.members decl "Struct")
+      guard (aliases.length == 1)
+    results := (id,data) :: results
+    failures := (tuple,marker) :: failures
+  let [(tuple,marker)] := failures.eraseDups | none
+  let [helper] := p.funcs.filter fun f => f.rets == [tuple] && f.params.map Prod.snd == [field]
+    | none
+  let some (.invoke lf _ _) := p.stmts[helper.entry]? | none
+  guard ((p.libfuncs.lookup lf).any fun op => op.generic == "array_new")
+  for name in ["u32","u64","u128"] do
+    guard ((p.types.filter fun (_,op) => op.generic == name).length ≤ 1)
+  let ordinaries := p.funcs.filterMap fun f => do
+    let [r,out] := f.rets | none
+    guard (r == rc && (results.lookup out).isNone && out != tuple)
+    return (out, ← Automatic.domain p out)
+  return ⟨results,tuple,marker,field,rc,helper.entry,none,[],[],none,true,ordinaries⟩
 
 private def signature (l : Layout) (f : SFunc) : Option Post := do
   let ins := f.params.map Prod.snd
@@ -312,16 +386,16 @@ private def signature (l : Layout) (f : SFunc) : Option Post := do
     if f.rets == [l.rc,output] then
       guard (ins == l.rc :: params)
       return .ordinary data
+  if let [r,output] := f.rets then
+    if let some data := l.ordinaries.lookup output then
+      guard (r == l.rc && ins.head? == some l.rc && !ins.tail.contains l.rc)
+      return .ordinary data
   let id ← f.rets.getLast?
   let data ← l.results.lookup id
   if let some expected := l.arguments.lookup id then guard (ins == expected)
   if f.rets == [id] && ins.isEmpty then return .result id data false
   guard (f.rets == [l.rc,id] && ins.head? == some l.rc && !ins.tail.contains l.rc)
   return .result id data true
-
-/-- The observable postcondition for a declared signature, never an input domain. -/
-def post (p : Sierra) (f : SFunc) : Option Post := do
-  signature (← layout p) f
 
 private def matchesDecl (d : Decl) (name : String) (ty : Nat) : Bool :=
   d.generic == name &&
@@ -493,7 +567,7 @@ private def dropAt (p : Sierra) (md : Meta) (i z id : Nat) (data : Ty) :
 -- declared type is approved for this layout. The pointer and error payload
 -- stay live and distinct throughout. No other statement may intervene.
 private def cleanup (p : Sierra) (md : Meta) (l : Layout) (parent r bad pad : Nat)
-    (allowed : List (Nat × Ty)) : Nat → (i : Nat) → (live : Refine.Env Ty) →
+    (pick : Nat → Ty → Option Nat) : Nat → (i : Nat) → (live : Refine.Env Ty) →
     Except String (PLift (FailurePath (strictMeaning p md) i live r bad pad))
   | 0, i, live => do
     if clean : live = resources (some r) then
@@ -505,10 +579,10 @@ private def cleanup (p : Sierra) (md : Meta) (l : Layout) (parent r bad pad : Na
     match found : live.find? z with
     | none => reject i "unknown saved value"
     | some t =>
-      let some (id,_) := allowed.find? (·.2 == t) | reject i "unsupported cleanup type"
+      let some id := pick i t | reject i "unsupported cleanup type"
       if valid : r ≠ z ∧ bad ≠ z then
         let ⟨saved⟩ ← dropAt p md i z id t
-        let ⟨tail⟩ ← cleanup p md l parent r bad pad allowed n (i+1) (live.drop [z])
+        let ⟨tail⟩ ← cleanup p md l parent r bad pad pick n (i+1) (live.drop [z])
         return ⟨FailurePath.dropSaved saved found valid.1 valid.2 tail⟩
       else reject i "dropped range pointer or error payload"
 
@@ -517,9 +591,20 @@ private def propagate (p : Sierra) (md : Meta) (l : Layout) (j parent r bad pad 
   let ⟨align⟩ ← alignAt p md j
   let count := live.length - 1
   let allowed := if l.cleanup.isEmpty then (data.tag.map (·,data)).toList else l.cleanup
-  let limit := if l.ordinary.isSome && l.cleanup.length == 3 then 4 else 1
+  let limit := if l.generic then count
+    else if l.ordinary.isSome && l.cleanup.length == 3 then 4 else 1
   unless count ≤ limit do reject j "unexpected failure cleanup length"
-  let ⟨next⟩ ← cleanup p md l parent r bad pad allowed count (j+1) live
+  -- The type-driven layout reads the dropped type from the drop itself.
+  -- dropAt still requires its exact domain, declaration and permission.
+  let pick := fun (i : Nat) (t : Ty) =>
+    if l.generic then do
+      let .invoke lf _ _ ← p.stmts[i]? | none
+      let d ← p.libfuncs.lookup lf
+      let [n] ← d.args.mapM typeArg | none
+      guard (d.generic == "drop" && Automatic.domain p n == some t)
+      return n
+    else (allowed.find? (·.2 == t)).map (·.1)
+  let ⟨next⟩ ← cleanup p md l parent r bad pad pick count (j+1) live
   return ⟨FailurePath.align align next⟩
 
 private def nestedCall {p : Sierra} {md : Meta} (l : Layout) {i : Nat} {T : Refine.Env Ty}
@@ -531,7 +616,8 @@ private def nestedCall {p : Sierra} {md : Meta} (l : Layout) {i : Nat} {T : Refi
   let .result parent result true := goal | reject i "expected enclosing range-checked result"
   let .result child data true := target | reject i "expected nested range-checked result"
   let [r,x] := xs | reject i "expected a range pointer and a result"
-  let allowed := if child == parent then l.shared == some child else l.results.length == 2
+  let allowed := l.generic ||
+    if child == parent then l.shared == some child else l.results.length == 2
   unless budget.left > 1 && allowed do reject i "nested layout or budget"
   let ⟨(good,j,bad),test⟩ ← matchAt p md (i+1) child x data.cells.length
   discard <| alignAt p md (i+2)
@@ -607,7 +693,7 @@ private def expand (p : Sierra) (md : Meta) (l : Layout)
               return (.callOrdinary (Automatic.direct src call) ht (valid.1 ▸ callee) valid.2 tail, left)
             else reject i "ordinary helper result count"
           let continued := match target,p.stmts[i+1]? with
-            | .result id _ true, some (.invoke ..) => l.shared == some id
+            | .result id _ true, some (.invoke ..) => l.generic || l.shared == some id
             | _,_ => false
           if (target != goal && target != .payload) || continued then
             return ← nestedCall l go rest goal (Automatic.direct src call) ht callee
@@ -635,6 +721,43 @@ private def visit (p : Sierra) (md : Meta) (l : Layout) :
       remaining := min budget.remaining w.remaining
       cache := w.cache.setIfInBounds i (some done) })
 
+-- One function checked against a candidate layout.
+private structure Checked (p : Sierra) (md : Meta) (l : Layout) (f : SFunc) where
+  ins : List Ty
+  goal : Post
+  params : Automatic.inputDomains p f = some ins
+  rets : signature l f = some goal
+  sizes : p.sizesOf (f.params.map Prod.snd) = .ok (ins.map (·.cells.length))
+  flow : TypedFlow.Flow (strictMeaning p md) f.entry (Refine.Env.ofList (f.params.map Prod.fst) ins) goal
+
+private def analyseIn (p : Sierra) (md : Meta) (l : Layout) (f : SFunc) :
+    Except String (Checked p md l f) := do
+  let ps := f.params.map Prod.fst
+  unless ps.Nodup do reject f.entry "duplicate parameter"
+  match hi : Automatic.inputDomains p f with
+  | none => reject f.entry "unsupported parameter type"
+  | some ins =>
+    match ho : signature l f, hs : p.sizesOf (f.params.map Prod.snd) with
+    | some goal, .ok sizes =>
+      if h : sizes = ins.map (·.cells.length) then
+        let (flow,_) ← visit p md l 1024 ⟨4096,1024,Array.replicate p.stmts.size none⟩ f.entry (Refine.Env.ofList ps ins) goal
+        return ⟨ins,goal,hi,ho,h ▸ hs,flow⟩
+      else reject f.entry "parameter layout mismatch"
+    | _, _ => reject f.entry "unsupported signature"
+
+-- The first function the candidate layout does not type, if any.
+private def firstFailure (p : Sierra) (md : Meta) (l : Layout) : Option String :=
+  p.funcs.findSome? fun f => match analyseIn p md l f with
+    | .error e => some e
+    | .ok _ => none
+
+-- Only the named nested policies define the public outcome contract.
+private def layout (p : Sierra) : Option Layout := legacyLayout p
+
+/-- The observable postcondition for a declared signature, never an input domain. -/
+def post (p : Sierra) (f : SFunc) : Option Post := do
+  signature (← layout p) f
+
 private structure Analysis (p : Sierra) (md : Meta) (f : SFunc) where
   ins : List Ty
   goal : Post
@@ -644,18 +767,11 @@ private structure Analysis (p : Sierra) (md : Meta) (f : SFunc) where
   flow : TypedFlow.Flow (strictMeaning p md) f.entry (Refine.Env.ofList (f.params.map Prod.fst) ins) goal
 
 private def analyse (p : Sierra) (md : Meta) (f : SFunc) : Except String (Analysis p md f) := do
-  let ps := f.params.map Prod.fst
-  unless ps.Nodup do reject f.entry "duplicate parameter"
-  match hl : layout p, hi : Automatic.inputDomains p f with
-  | some l, some ins =>
-    match ho : signature l f, hs : p.sizesOf (f.params.map Prod.snd) with
-    | some goal, .ok sizes =>
-      if h : sizes = ins.map (·.cells.length) then
-        let (flow,_) ← visit p md l 1024 ⟨4096,1024,Array.replicate p.stmts.size none⟩ f.entry (Refine.Env.ofList ps ins) goal
-        return ⟨ins,goal,hi,by simp [post,hl,ho],h ▸ hs,flow⟩
-      else reject f.entry "parameter layout mismatch"
-    | _, _ => reject f.entry "unsupported signature"
-  | _, _ => reject f.entry "unsupported result layout or parameter type"
+  match hl : layout p with
+  | some l =>
+    let a ← analyseIn p md l f
+    return ⟨a.ins,a.goal,a.params,by simp [post,hl,a.rets],a.sizes,a.flow⟩
+  | none => reject f.entry "unsupported result layout"
 
 /-- Evaluate without instantiating any of the address choices. -/
 def evaluate (p : Sierra) (md : Meta) (f : SFunc) (args : List Sierra.Value) : Except String Outcome :=
@@ -777,5 +893,81 @@ theorem check_sound {mem : Memory} {base : Nat} {s₀ t : Registers}
       (safeTyping _ _) safe
   obtain ⟨ptr,rfl⟩ := covers vs ret
   exact ⟨o,ptr,eval,ret,stack,fp⟩
+
+/-! ## Type-driven entry point
+
+The same proof-carrying interpreter under the type-driven layout. The layout
+is adopted only when it types every declared function, so a signature is
+never read apart from the body it describes. This is not yet a semantic
+policy: `Semantic.check` uses it only to report the next refusal. -/
+
+private def typedLayout (p : Sierra) (md : Meta) : Option Layout :=
+  (genericLayout p).filter fun l => (firstFailure p md l).isNone
+
+/-- The type-driven postcondition of a declared function. -/
+def genericPost (p : Sierra) (md : Meta) (f : SFunc) : Option Post := do
+  signature (← typedLayout p md) f
+
+private structure GenericAnalysis (p : Sierra) (md : Meta) (f : SFunc) where
+  ins : List Ty
+  goal : Post
+  params : Automatic.inputDomains p f = some ins
+  rets : genericPost p md f = some goal
+  flow : TypedFlow.Flow (strictMeaning p md) f.entry (Refine.Env.ofList (f.params.map Prod.fst) ins) goal
+
+private def analyseGeneric (p : Sierra) (md : Meta) (f : SFunc) :
+    Except String (GenericAnalysis p md f) :=
+  match hl : typedLayout p md with
+  | some l => do
+    let a ← analyseIn p md l f
+    return ⟨a.ins,a.goal,a.params,by simp [genericPost,hl,a.rets],a.flow⟩
+  | none =>
+    -- Report the first function the type-driven layout does not type.
+    match (genericLayout p).bind (firstFailure p md) with
+    | some e => .error e
+    | none => reject f.entry "unsupported result layout"
+
+/-- Evaluate under the type-driven layout, without choosing an address. -/
+def evaluateGeneric (p : Sierra) (md : Meta) (f : SFunc) (args : List Sierra.Value) :
+    Except String Outcome :=
+  match analyseGeneric p md f with
+  | .ok a =>
+    if Typed a.ins args then .ok (a.flow.run (Refine.Env.ofList (f.params.map Prod.fst) args))
+    else reject f.entry "arguments outside semantic domain"
+  | .error e => .error e
+
+theorem evaluateGeneric_sound (h : evaluateGeneric p md f args = .ok o) (H : RunContext) :
+    Automatic.Admissible p f args ∧ (∃ goal, genericPost p md f = some goal ∧ goal.Admit o) ∧
+    TypedFlow.Family (strictMeaning p md) H f.entry (Refine.Env.ofList (f.params.map Prod.fst) args) o := by
+  unfold evaluateGeneric at h
+  split at h
+  · rename_i a _
+    split at h
+    · rename_i ht
+      cases h
+      obtain ⟨allowed,runs⟩ := a.flow.valid _ (ht.env _)
+      exact ⟨⟨_,a.params,ht⟩, ⟨_,a.rets,allowed⟩, runs H⟩
+    · cases h
+  · cases h
+
+/-- All entries and declarations under the type-driven layout. -/
+def checkGeneric (p : Sierra) (c : Casm) (cert : Cert) (md : Meta) : Except String Report :=
+  (Automatic.validateWith p c cert md (analyseGeneric p md)).map (·.val)
+
+/-- Every accepted entry has, for each legal input, an exact family in every context. -/
+theorem checkGeneric_progress (h : checkGeneric p c cert md = .ok r) (hf : f ∈ p.funcs)
+    (ha : Automatic.Admissible p f args) (H : RunContext) :
+    ¬ IllTyped (strictMeaning p md) H f.entry (Refine.Env.ofList (f.params.map Prod.fst) args) ∧
+    ∃ o, evaluateGeneric p md f args = .ok o ∧ (∃ goal, genericPost p md f = some goal ∧ goal.Admit o) ∧
+      ∀ ys, Returns (strictMeaning p md) H f.entry (Refine.Env.ofList (f.params.map Prod.fst) args) ys ↔
+        ∃ ptr, ys = o.render ptr := by
+  have accepted := Automatic.evidence (Automatic.validateWith p c cert md (analyseGeneric p md)) h
+  obtain ⟨a,ok⟩ := accepted.entries f hf
+  obtain ⟨ins,hi,ht⟩ := ha
+  rw [a.params] at hi
+  cases hi
+  obtain ⟨allowed,runs⟩ := a.flow.valid _ (ht.env _)
+  have family := runs H
+  exact ⟨family.safe, _, by simp [evaluateGeneric,ok,ht], ⟨_,a.rets,allowed⟩, family.exact⟩
 
 end HairyCairoChecker.V1.AutomaticOutcome

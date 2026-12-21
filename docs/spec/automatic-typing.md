@@ -352,6 +352,33 @@ choose the address of a terminal allocation.
   exact continuation. Its ordinary return cannot introduce a selector or
   a free pointer. The wide cases check the nominal two- and four-limb
   types, the Boolean, the option and the tuple member order.
+* **Type-driven layout (diagnostic entry point).** `AutomaticOutcome.checkGeneric`
+  runs the same proof-carrying interpreter under one generic layout. Every
+  `PanicResult<(T,)>` whose success tuple decodes is a result. Every
+  `[RangeCheck, X]` helper with a decodable `X` is an ordinary helper.
+  Parameters come from `Automatic.inputDomains`. A saved value dropped on a
+  failure path takes its type from the drop declaration, which `dropAt`
+  still checks. The layout is adopted only if it types every declared
+  function, so a signature is never read apart from its body.
+  `evaluateGeneric_sound` and `checkGeneric_progress` give the same `Family`
+  guarantee as the named policies. The proofs never read a nominal
+  identifier. Nominal integrity is checked instead: every `UserType` id must
+  equal the [Starknet Keccak](../../checker/HairyCairoChecker/SierraCasm/Keccak.lean)
+  of its declared debug name, no declaration may have an identical alias,
+  and a panic result's name must start with `core::panics::PanicResult::<`,
+  a path no user crate can declare. The public contract (`check`, `post`,
+  `evaluate`) still uses only the named nested policies. `Semantic.check`
+  calls `checkGeneric` only to report the next refusal when no named policy
+  describes the program. It never accepts through it. Admitting it as a
+  policy needs a semantic mode and entry-run integration. The
+  [layout controls](../../tools/check_outcome_layout.lean) check the hash
+  against fixed vectors. On the metered `u256_inv_mod` artifact they also
+  check that a changed identifier, a changed name or a missing name removes
+  the layout.
+* The result ABI is still `[RangeCheck?, PanicResult]`. A function that
+  threads `GasBuiltin`, `System` or another builtin pointer in front of its
+  result has no `Post` form yet. This is the next refusal for most
+  remaining programs (`unsupported signature`, `unsupported result layout`).
 
 ```sh
 hc-check sierra-casm-outcomes program.sierra.json program.casm.json cert.json \
