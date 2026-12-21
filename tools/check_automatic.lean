@@ -216,12 +216,35 @@ private def pathBudget (root : String) : IO Unit := do
       let .error e := Automatic.evaluateClosed p {} f | throw (IO.userError "accepted 4097 return leaves")
       unless e.endsWith "branch or call budget exhausted" do throw (IO.userError e)
 
+-- A callee is analysed at its declared domains, so a call back into an entry
+-- that is still being inlined repeats an identical subproblem. Both direct and
+-- mutual recursion get the distinct refusal; a repeated non-recursive callee
+-- (the path-budget fixture) is unaffected.
+private def recursion (root : String) : IO Unit := do
+  let text ← IO.FS.readFile s!"{root}/literal.sierra.json"
+  let .ok base := Lean.Json.parse text >>= Sierra.parse | throw (IO.userError "bad recursion fixture")
+  let call := fun (target : Nat) =>
+    (Lean.Json.mkObj [("UserFunc", Lean.Json.mkObj [("id", Lean.toJson target)])])
+  let make := fun (targets : List Nat) =>
+    let ids := List.range targets.length
+    let funcs := ids.map fun i => (⟨i, 2 * i, [], []⟩ : SFunc)
+    let libfuncs := (ids.zip targets).map fun (i, t) => (i, (⟨"function_call", [call t]⟩ : Decl))
+    let stmts := ids.foldl (fun acc i =>
+      (acc.push (SStmt.invoke i [] [⟨none, []⟩])).push (.ret [])) #[]
+    { base with libfuncs, stmts, funcs }
+  for (targets, f) in [([0], 0), ([1, 0], 0), ([1, 0], 1)] do
+    let p := make targets
+    let some g := p.funcs.find? (·.id == f) | throw (IO.userError "missing recursion entry")
+    let .error e := Automatic.evaluateClosed p {} g | throw (IO.userError "accepted a recursive call")
+    unless e.endsWith "recursive call: needs gas measure" do throw (IO.userError e)
+
 def main : List String → IO Unit
   | "--signatures" :: paths => paths.forM signatures
   | [root] => do
     lirLiterals
     gasReads root
     pathBudget root
+    recursion root
     unaryWords root
     let run := fun name => expectAt root name none
     run "linear_gas" [[7,9,4]] (some [[4,7,9]])

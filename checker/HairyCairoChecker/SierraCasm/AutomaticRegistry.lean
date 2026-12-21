@@ -5,6 +5,7 @@ import HairyCairoSpec.Refine.AutomaticSigned
 import HairyCairoSpec.Refine.AutomaticWide
 import HairyCairoSpec.Refine.AutomaticTrim
 import HairyCairoSpec.Refine.MathRedeposit
+import HairyCairoSpec.Refine.AutomaticDomain
 
 /-! # Recover semantic domains and executable rules from Sierra declarations
 
@@ -170,8 +171,17 @@ private def decode (p : Sierra) : Nat → Nat → Nat → Option Ty
         guard (ids.length ≤ budget)
         let ts ← ids.mapM (decode p depth (budget / ids.length))
         return .mk (some n) (ts.flatMap Ty.cells)
-      | name, [] => return scalar (← integerCell name "")
-      | _, _ => none
+      -- A snapshot has exactly the cells and the domain of the snapshotted value.
+      -- Arrays and other undecoded payloads stay refused.
+      | "Snapshot", [a] => decode p depth (budget - 1) (← typeArg a)
+      | name, args =>
+        -- Opaque pointers move unchanged; their contents are never tracked.
+        if let some k := handleKind name then do
+          guard (args.length == k.arity && (k.arity == 0 || (args.mapM typeArg).isSome))
+          return scalar (.handle k)
+        else match args with
+          | [] => return scalar (← integerCell name "")
+          | _ => none
     guard (p.typeSize n == some t.cells.length)
     return t
 
@@ -284,7 +294,8 @@ private def constTarget (p : Sierra) : Nat → Nat → Option Nat
 private def unrestricted : Ty → Bool
   | .product _ => false
   | .divisor256 _ | .variant .. | .orderedRange .. => true
-  | .mk _ cs => !cs.contains .rc && !cs.contains .gas && !cs.contains .zero
+  | .mk _ cs => !cs.contains .rc && !cs.contains .gas && !cs.contains .zero &&
+      !cs.any fun | .handle _ => true | _ => false
 
 private def layoutOf (p : Sierra) (n err : Nat) (t : Ty) : Option (Ty × Nat × Nat) := do
   guard (unrestricted t && p.typeSize n == some (1 + max 2 t.cells.length))
@@ -361,7 +372,7 @@ private def canonical : TypedFlow.Cell → Int → Bool
   | .positive lo hi _ _, k => lo ≤ k && k ≤ hi
   | .crossing lo hi _ nz, k => lo ≤ k && k ≤ hi && (!nz || k != 0)
   | .bit, k => k == 0 || k == 1
-  | .rc, _ | .gas, _ | .zero, _ => false
+  | .rc, _ | .gas, _ | .zero, _ | .handle _, _ => false
   | .field, _ => true
   | .nonzero, k => Felt.ofInt k != 0
 

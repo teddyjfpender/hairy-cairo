@@ -108,6 +108,36 @@ inductive AddressKind where
 abbrev Nonpositive (lo hi : Int) (wrapped : Bool) :=
   -(PRIME : Int) < lo ∧ lo ≤ hi ∧ hi ≤ 0 ∧ (wrapped = true → lo < 0)
 
+/-- Opaque single-cell pointers: builtin segment pointers, the system pointer and
+heap boxes. Their contents are never tracked, so every cell value is admitted and
+the only rules that accept them move the cell unchanged. -/
+inductive HandleKind where
+  /-- Bitwise builtin pointer. -/
+  | bitwise
+  /-- Starknet system pointer. -/
+  | system
+  /-- Segment arena pointer. -/
+  | segmentArena
+  /-- Poseidon builtin pointer. -/
+  | poseidon
+  /-- Pedersen builtin pointer. -/
+  | pedersen
+  /-- Pointer to the runtime builtin cost table. -/
+  | builtinCosts
+  /-- AddMod builtin pointer. -/
+  | addMod
+  /-- MulMod builtin pointer. -/
+  | mulMod
+  /-- 96-bit range-check builtin pointer. -/
+  | rangeCheck96
+  /-- EC operation builtin pointer. -/
+  | ecOp
+  /-- A boxed value, by address only. -/
+  | box
+  /-- A nullable box, by address only. -/
+  | nullable
+  deriving DecidableEq, Repr
+
 /-- Single-cell domains used by the automatic fragment. -/
 inductive Cell where
   /-- Arbitrary field element. -/
@@ -140,6 +170,8 @@ inductive Cell where
   | zero
   /-- Discriminant for two nullary alternatives. -/
   | bit
+  /-- An opaque pointer of the given kind. Every cell is admitted. -/
+  | handle (k : HandleKind)
   deriving DecidableEq, Repr
 
 /-- Endpoint domains for the checked Sierra IntRange declarations. -/
@@ -201,7 +233,7 @@ def nonpositiveInt (x : Felt) : Int :=
 
 /-- Logical bounds are checked on field representatives. -/
 def Cell.ok : Cell → Felt → Prop
-  | .field, _ | .rc, _ => True
+  | .field, _ | .rc, _ | .handle _, _ => True
   | .gas, x => x.val < 2 ^ 64
   | .nonzero, x => x ≠ 0
   | .word bits, x => x.val < 2 ^ bits
@@ -362,7 +394,7 @@ theorem Typed.inhabited (ts : List Ty) : ∃ vs, Typed ts vs := by
   have cell : ∀ c : Cell, ∃ x, c.ok x := by
     intro c
     cases c with
-    | field | rc => exact ⟨0, trivial⟩
+    | field | rc | handle _ => exact ⟨0, trivial⟩
     | gas => exact ⟨0, Nat.two_pow_pos 64⟩
     | carry _ _ => exact ⟨0, Nat.zero_le _⟩
     | nonpositive lo hi wrapped valid =>

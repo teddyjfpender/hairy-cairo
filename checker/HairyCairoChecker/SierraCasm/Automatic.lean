@@ -103,7 +103,11 @@ def applyRule {α : Type} {p : Sierra} {md : Meta} {i : Nat} {op : Impl}
   | some _ => reject i "deferred arithmetic"
   | none => advance rule (ordinary hsrc hd hi)
 
-private def visit (p : Sierra) (md : Meta) :
+-- `active` lists the entries whose bodies are being inlined on the current path.
+-- A callee is always analysed at its declared domains, so re-entering an active
+-- entry repeats an identical subproblem and can never finish. Refuse it at once
+-- with a distinct reason instead of exhausting the depth or the budget.
+private def visit (p : Sierra) (md : Meta) (active : List Nat) :
     Nat → Nat → Visit (strictMeaning p md)
   | 0, _, i, _, _ => reject i "path depth exhausted"
   | depth + 1, budget, i, T, post => do
@@ -122,7 +126,7 @@ private def visit (p : Sierra) (md : Meta) :
         let advance {sem : ExecSem} (rule : Rule sem)
             (step : strictMeaning p md i = some (.invoke sem actual (branchTargets i targets))) := do
           if ht : T.get actual = some rule.inputs then
-            let (tail, rest) ← routes (visit p md depth) i
+            let (tail, rest) ← routes (visit p md active depth) i
               (T.drop actual) post budget (branchTargets i targets) rule.outputs
             return (.invoke step rule ht tail, rest)
           else reject i s!"incorrect inputs for {d.generic}"
@@ -137,8 +141,11 @@ private def visit (p : Sierra) (md : Meta) :
           unless fresh (T.drop actual) xs && decide ps.Nodup do reject i "call binding conflict"
           if ht : T.get actual = some ts then
             if len : rs.length = xs.length then
-              let (callee, left) ← visit p md depth budget f.entry (Refine.Env.ofList ps ts) rs
-              let (resume, rest) ← visit p md depth left (i + 1) ((T.drop actual).setAll xs rs) post
+              if active.contains f.entry then reject i "recursive call: needs gas measure"
+              let (callee, left) ←
+                visit p md (f.entry :: active) depth budget f.entry (Refine.Env.ofList ps ts) rs
+              let (resume, rest) ←
+                visit p md active depth left (i + 1) ((T.drop actual).setAll xs rs) post
               return (.call (direct hsrc hc) ht len callee resume, rest)
             else reject i "call result count"
           else reject i "incorrect call arguments"
@@ -159,7 +166,7 @@ private def analyse (p : Sierra) (md : Meta) (f : SFunc) : Except String (Analys
     match hs : p.sizesOf (f.params.map (·.2)) with
     | .ok sizes =>
       if he : sizes = ins.map (·.cells.length) then
-        let (runner, _) ← visit p md 1024 4096 f.entry (Refine.Env.ofList ps ins) outs
+        let (runner, _) ← visit p md [f.entry] 1024 4096 f.entry (Refine.Env.ofList ps ins) outs
         return ⟨ins, outs, hi, ho, he ▸ hs, runner⟩
       else reject f.entry "parameter layout mismatch"
     | .error _ => reject f.entry "unknown size"

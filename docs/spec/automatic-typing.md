@@ -267,13 +267,29 @@ guarantee.
   over the branches, including the offset from the base. Thus even a
   success arm using one cell may require three explicit cells in the
   witness. This is conservative and can refuse a shorter concrete trace.
+- Opaque pointers share one parameterized cell domain,
+  `Cell.handle k` ([domain file](../../spec/HairyCairoSpec/Refine/AutomaticDomain.lean)).
+  The kinds are the Bitwise, Pedersen, Poseidon, EcOp, AddMod, MulMod and
+  RangeCheck96 builtin pointers, the system pointer, the segment arena,
+  the builtin cost table, and `Box<T>` and `Nullable<T>` by address only.
+  Every cell inhabits a handle domain, so no bound is claimed for one. A
+  handle has no literal encoding and is not copyable or droppable by the
+  generic rules. Only movement (rename, temporary storage, struct packing
+  and calls) accepts it. Any operation that reads through the pointer
+  still needs its own proved rule.
+- `Snapshot<T>` has the cells and domain of `T`. A snapshot of an
+  undecoded type, such as an array, remains refused.
 - Traversal allows at most 1,024 levels of nesting and 4,096 return leaves
   per function analysis. Each arm, callee and continuation spends from the
   same allowance. Only the unused portion reaches the next subtree.
   Type expansion bounds nesting by 64 and divides a budget
-  of 4,096 among struct members. Exhaustion is a refusal. Loops, recursive
-  calls, unproved libfuncs, general heap or dictionary operations, arbitrary
-  enums and other deferred verification protocols remain outside this check.
+  of 4,096 among struct members. Exhaustion is a refusal. A callee is
+  always analysed at its declared domains. A call into an entry that is
+  still being inlined on the current path therefore repeats an identical
+  subproblem. It is refused at once with `recursive call: needs gas measure`
+  and never reaches the depth or leaf limit. Loops, unproved libfuncs,
+  general heap or dictionary operations, arbitrary enums and other deferred
+  verification protocols remain outside this check.
 
 The claims are semantic for the supported Sierra relations. They do not
 establish every static source-language rule, every ownership or allocation
