@@ -404,15 +404,14 @@ def check_source_sites(case, report):
 
 
 GAS_COMPOSITION_THEOREM = "HairyCairoChecker.Gas.Compose.Composed.discharges"
-# OBL-LF-COST: every branch's machine steps and range checks fit the modelled tariff, and each
-# builtin record libfunc writes exactly the one record its token fee prices.
-GAS_TARIFF_THEOREM = "HairyCairoChecker.Gas.Tariff.Tariffed.within"
-# Named residuals of that check (docs/spec/02-trust-base.md): a fragment without a declared
-# range-check base consumes no range checks, libfuncs other than the builtin record libfuncs write
-# no Pedersen/Poseidon/Bitwise/EcOp records, and the model's hole term.
-GAS_TARIFF_SCOPE = ("steps+range_checks per branch; no range-check base: 0 assumed; "
-                    "builtin records one per builtin libfunc, none elsewhere assumed; "
-                    "holes alloc_local+size store_local-size branch_align+ap, balance assumed")
+# OBL-LF-COST: for every returning execution from a function entry, the machine steps (each call's
+# `call` and `ret` included), range checks and builtin records of the branches it takes, priced,
+# are paid by the entry counter plus the wallet.
+GAS_TARIFF_THEOREM = "HairyCairoChecker.Gas.Tariff.Tariffed.total"
+# What that theorem covers and what it does not (docs/spec/02-trust-base.md).
+GAS_TARIFF_SCOPE = ("returning executions: sum over branches taken of steps (call+ret included), "
+                    "range checks and builtin records = the builtin pointers' advances; holes balanced; "
+                    "prefixes and one whole-run VM step count not covered")
 # The priced entry bound: prices come from the runtime BuiltinCosts table.
 GAS_PRECONDITION = ("gas+wallet(entry)+sum(price*token_wallet(entry))<2^64; "
                     "BuiltinCosts parameters hold the runner's table")
@@ -493,7 +492,7 @@ def inspect_gas_composition(program, report):
     obligations in order and one entry per function ([entry, Const wallet, seven
     builtin token wallets], satisfiable for every runtime price below the cap),
     state the priced precondition, and carry the checked machine cost (lf_cost
-    "ok" under Gas.Tariff.Tariffed.within). The checker
+    "ok" under Gas.Tariff.Tariffed.total). The checker
     leaves a receipt open, with an OBL-LF-COST reason, where a branch's machine
     cost exceeds the tariff. Anything else is a malformed receipt, never an open
     one.

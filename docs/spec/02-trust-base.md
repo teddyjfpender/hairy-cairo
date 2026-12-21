@@ -145,41 +145,37 @@ CASM entry state, so the receipt's precondition stays a premise about
 the run, applied to the counter value the Sierra entry receives. A
 discharged receipt also requires
 [Gas/Tariff.lean](../../checker/HairyCairoChecker/Gas/Tariff.lean)
-(`lf_cost` `ok`). Every branch of the domain, as compiled by the kernel,
-fits the tariff in steps and in the advance of its declared range-check
-pointer. Four residual inputs remain external. The `Const` weights 100,
-70 and 10 are upstream's `ConstCost::cost`. A fragment that declares no
-range-check base (and no range-check uses) is counted as consuming no
-range checks; that it advances no range-check pointer it receives is
-assumed, not proved (`lf_cost_scope`: "no range-check base: 0
-assumed"). Every fragment whose soundness relies on range-check cells
-declares a base. The next is the cost model's hole balance: holes
-are charged at `alloc_local` and credited at `store_local`. The last is
-the **token classification**. The composition charges one builtin token
-instance for each builtin record libfunc (`pedersen`,
-`hades_permutation`, `bitwise`, `u*_bitwise`, `ec_op`), and
-`Tariffed.records` proves that each of these writes exactly one record.
-That no *other* registry implementation writes Pedersen, Poseidon,
-Bitwise or EcOp records is assumed from upstream's libfunc signatures,
-not proved. The two implementations known to write such records outside
-the model (`u128_byte_reverse`, `ec_state_add_mul`) are refused by a
-fixed denylist, not by a generic check of which builtin pointers a
-fragment advances. `TokAgree` only checks that the composition's token
-fee and the kernel instance's token fee come from the same
-implementation. The receipt names the range-check base, the hole balance
-and the classification in `lf_cost_scope`.
+(`lf_cost` `ok`). It cites `Tariffed.total`: for every returning
+execution from a function entry, `100 · steps + 70 · range checks +
+Σ price · records + out` is at most the entry counter plus the priced
+wallet, where each quantity is summed over the branches the execution
+takes, callees included. Nothing about the program is assumed:
 
-How the pieces fit: `Tariffed.within` (a fragment branch's machine cost
-is at most its ledger fee) and `Composed.discharges` (the ledger fees of
-an execution are paid from the entry counter plus the wallet) are two
-separate kernel-checked theorems that the receipt cites side by side.
-No single Lean statement says that the total machine cost of an
-execution is at most the entry counter plus the wallet. The
-`function_call` row's charge of 200 (its `call` and the callee's `ret`)
-is a decided condition on the solver's row, not a theorem. Programs that declare builtins whose tokens are not
-priced here (RangeCheck96, AddMod, MulMod, SegmentArena) are refused.
-`System` is refused too, unless the receipt relies on the host contract
-below.
+* **Range checks and builtin records are pointer advances.**
+  [Gas/Pointers.lean](../../checker/HairyCairoChecker/Gas/Pointers.lean)
+  follows the pointers of RangeCheck, Pedersen, Poseidon, Bitwise and
+  EcOp from the function parameters of those declared Sierra types.
+  `ptrMove_sound` proves from each implementation's Sierra relation how
+  far it advances the pointer. The count charged must equal that advance.
+  A pointer handed to any other implementation is refused, so a fragment
+  without a range-check base, or a libfunc outside the token model, never
+  receives one. A function returns its pointer advanced by exactly the
+  cells counted (`Cursors.Sound.advance`). No other declared type may
+  contain such a pointer, apart from an unwritten local (`barePointers`).
+* **Holes.** Every stored local cell was reserved in its own frame
+  (`Holes.Sound.balance`), so the bound carries no hole credit.
+* **Calls.** `Tariffed.call` proves that the artifact's `call rel` and
+  `ret` take one step each and that the call's row pays for both.
+
+What remains external: the `Const` weights 100, 70 and 10 are upstream's
+`ConstCost::cost`, and the builtin prices are the runtime table's. What
+the theorem does not state is named in `lf_cost_scope`. It covers
+returning executions, not prefixes or runs that never return. It sums a
+proved step bound per branch (`Tariffed.within`) over a Sierra execution;
+no Lean statement equates that sum with the step count of one whole CASM
+run. Programs that declare builtins whose tokens are not priced here
+(RangeCheck96, AddMod, MulMod, SegmentArena) are refused. `System` is
+refused too, unless the receipt relies on the host contract below.
 
 **STARKNET-SYSCALL-GAS-HOST (opt-in, off by default).** A syscall hands
 the gas counter to the Starknet OS and reads back the gas the OS wrote.

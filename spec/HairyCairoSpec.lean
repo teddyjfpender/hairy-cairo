@@ -26,6 +26,7 @@ import HairyCairoSpec.Source.Policy
 import HairyCairoSpec.Refine.ExecutionTree
 import HairyCairoSpec.Refine.Prefix
 import HairyCairoSpec.Gas.Ledger
+import HairyCairoSpec.Gas.Trace
 import HairyCairoSpec.Gas.Deltas
 import HairyCairoSpec.Gas.Tokens
 import HairyCairoSpec.Gas.Host

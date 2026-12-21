@@ -145,6 +145,11 @@ class TestAutomaticCoverage(TestCase):
                   dict(good, lf_cost_scope="steps+range_checks per branch; builtin records one per builtin libfunc, "
                                            "none elsewhere assumed; holes alloc_local+size store_local-size "
                                            "branch_align+ap, balance assumed"),
+                  # the earlier scope with its three unproved items, and the theorem it was cited with
+                  dict(good, lf_cost_scope="steps+range_checks per branch; no range-check base: 0 assumed; "
+                                           "builtin records one per builtin libfunc, none elsewhere assumed; "
+                                           "holes alloc_local+size store_local-size branch_align+ap, balance assumed"),
+                  dict(good, lf_cost_theorem="HairyCairoChecker.Gas.Tariff.Tariffed.within"),
                   dict({k: v for k, v in good.items() if k != "lf_cost_theorem"}, lf_cost="unchecked"),
                   dict(good, status="Discharged"),
                   dict(good, extra=True), {k: v for k, v in good.items() if k != "costs_sha256"},

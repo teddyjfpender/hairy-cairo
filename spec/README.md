@@ -57,8 +57,11 @@ invariant); `redeposit_gas` returns `g + k`. That is a cost *relation* between t
 values; `k` is the constant in the emitted code (or certificate), and that it equals upstream's
 gas metadata for the statement (OBL-LF-COST, OBL-GLUE-GAS) is **not** proved here. Neither is any
 claim that the counter bounds execution steps. The checker's `Gas/Tariff` decides, for the
-whole-program gas receipt only, that every kernel fragment's per-branch steps and range checks
-fit the solver's tariff (`docs/spec/mathematical-operations.md`). The runtime-priced forms
+whole-program gas receipt only, that every kernel fragment's per-branch steps, range checks and
+builtin records fit the solver's tariff, and `Gas/Trace` sums them over the branches of a returning
+execution: a builtin pointer returns advanced by exactly the cells counted (`Cursors.Sound.advance`)
+and stored local cells never exceed the reserved ones (`Holes.Sound.balance`). See
+`docs/spec/mathematical-operations.md`. The runtime-priced forms
 (`Sierra/Libfuncs/Runner`, `Prices`) charge `k + Σ count · price` with prices read from the
 runner's `BuiltinCosts` table; `Gas/Tokens` states that sum and `Gas/Deltas` how each form moves
 the counter. `Gas/Host` names the opt-in Starknet OS host contract STARKNET-SYSCALL-GAS-HOST

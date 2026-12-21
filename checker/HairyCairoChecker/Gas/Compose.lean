@@ -37,7 +37,8 @@ token transfer plus the target's token wallet fits the statement's token wallet 
 withdrawal credits its token counts on success, a runtime-priced refund debits them), every call
 fits the callee's and the continuation's token wallets, and every token wallet is nonnegative.
 The token fee of a `builtin` record libfunc (`pedersen`, `hades_permutation`, `bitwise`,
-`u*_bitwise`, `ec_op`) is one instance of its token; every other libfunc's is zero.
+`u*_bitwise`) is one instance of its token, `u128_byte_reverse`'s four Bitwise instances and
+`ec_state_add_mul`'s one EcOp instance; every other libfunc's is zero.
 
 Accepted gas libfuncs: `withdraw_gas`, `redeposit_gas`, `get_unspent_gas`, their runtime-priced
 forms (builtin token counts priced through the runner's table pointer), `withdraw_gas_all` (the
@@ -188,10 +189,16 @@ def builtinToken : Sierra.Builtin → Nat
   | .bitwise => 2
   | .ecOp => 3
 
-/-- The modelled token fee of branch `b`: one instance of a builtin record's token. -/
-def tokFee : Impl → Nat → Nat → Int
+/-- Builtin records branch `b` writes, per token: one for a builtin record libfunc, four Bitwise
+records for `u128_byte_reverse`, one EcOp record for `ec_state_add_mul`. -/
+def tokRecords : Impl → Nat → Nat → Nat
   | .builtin op, _, j => if j = builtinToken op then 1 else 0
+  | .byteReverse, _, j => if j = builtinToken .bitwise then 4 else 0
+  | .ecAddMul, _, j => if j = builtinToken .ecOp then 1 else 0
   | _, _, _ => 0
+
+/-- The modelled token fee of branch `b`: one instance of its token per record written. -/
+def tokFee (impl : Impl) (b j : Nat) : Int := tokRecords impl b j
 
 /-- The token transfer of branch `b`: a priced withdrawal's success credits its counts, a priced
 refund debits them. -/
@@ -747,9 +754,7 @@ theorem net_zero {w amt : Nat → Int} {i t : Nat} {k : BCost} (z : zeroTransfer
       HairyCairoSpec.Gas.transfer]
 
 theorem tokFee_nonneg (impl : Impl) (b j : Nat) : 0 ≤ tokFee impl b j := by
-  unfold tokFee; split
-  · split <;> decide
-  · decide
+  unfold tokFee; omega
 
 theorem tokFeeAt_nonneg (i b j : Nat) : 0 ≤ tokFeeAt p md i b j := by
   unfold tokFeeAt; split
@@ -1016,6 +1021,47 @@ theorem plain_of_src {impl : Impl} {args : List Nat} {pin : Array (List Nat)} {i
     (src : PinSrc pin impl args i o) : plainImpl impl = true := by
   cases impl <;> simp_all [PinSrc, plainImpl]
 
+/-- The decided owner across a call is the ledger's. -/
+theorem passes_of {L : Layout} {own : Array Slot} {rp : Array (Option Nat)} {i e : Nat}
+    {ps args xs : List Nat} (ho : L.owner = ownerOf own) (hr : L.retPos = fun j => (rp[j]?).join)
+    (pass : PassOk own rp i e ps args xs) : HairyCairoSpec.Gas.Passes L i e ps args xs := by
+  unfold HairyCairoSpec.Gas.Passes
+  unfold PassOk at pass
+  rw [ho, hr]
+  split
+  · rename_i hi he; rw [hi, he] at pass; exact pass
+  · rename_i x hi he; rw [hi, he] at pass; exact pass
+  · rename_i x z hi he
+    rw [hi, he] at pass
+    obtain ⟨at_a, at_p, onlyP, rest⟩ := pass
+    split at rest
+    case h_2 => exact rest.elim
+    rename_i o hro
+    split at rest
+    case h_2 => exact rest.elim
+    rename_i y at_o
+    obtain ⟨onlyX, ht⟩ := rest
+    exact ⟨args.idxOf x, o, y, at_a, at_p,
+      fun j hj => onlyP j (List.getElem?_eq_some_iff.mp hj).choose hj, hro, at_o,
+      fun j hj => onlyX j (List.getElem?_eq_some_iff.mp hj).choose hj, ht⟩
+  · rename_i z hi he; rw [hi, he] at pass; exact pass
+
+/-- The decided return slot is the ledger's. -/
+theorem retOk_of {L : Layout} {own : Array Slot} {rp : Array (Option Nat)} {i : Nat}
+    {args : List Nat} (ho : L.owner = ownerOf own) (hr : L.retPos = fun j => (rp[j]?).join)
+    (ret : RetCheck own rp i args) : HairyCairoSpec.Gas.RetOk L i args := by
+  unfold HairyCairoSpec.Gas.RetOk
+  unfold RetCheck at ret
+  rw [ho, hr]
+  split
+  · trivial
+  · rename_i x hx
+    rw [hx] at ret
+    simp only at ret
+    split at ret
+    · rename_i o hro; exact ⟨o, hro, ret⟩
+    · exact ret.elim
+
 end Proofs
 
 namespace Composed
@@ -1191,26 +1237,7 @@ theorem sound (c : Composed p md r) (H : Sierra.RunContext) (R : Nat → Env Val
     · rw [hw]; omega
     · rw [hw]; have := wAt dn; omega
     · rw [fee, hw, hw, hw]; omega
-    · unfold HairyCairoSpec.Gas.Passes
-      unfold PassOk at pass
-      simp only [ho']
-      split
-      · rename_i hi he; rw [hi, he] at pass; exact pass
-      · rename_i x hi he; rw [hi, he] at pass; exact pass
-      · rename_i x z hi he
-        rw [hi, he] at pass
-        obtain ⟨at_a, at_p, onlyP, rest⟩ := pass
-        split at rest
-        case h_2 => exact rest.elim
-        rename_i o hro
-        split at rest
-        case h_2 => exact rest.elim
-        rename_i y at_o
-        obtain ⟨onlyX, ht⟩ := rest
-        exact ⟨args.idxOf x, o, y, at_a, at_p,
-          fun j hj => onlyP j (List.getElem?_eq_some_iff.mp hj).choose hj, hro, at_o,
-          fun j hj => onlyX j (List.getElem?_eq_some_iff.mp hj).choose hj, ht⟩
-      · rename_i z hi he; rw [hi, he] at pass; exact pass
+    · exact passes_of (L := c.L H) rfl rfl pass
     · obtain ⟨enter, after⟩ := cpins
       refine ⟨fun z hz => ?_, fun y hy => ?_⟩
       · rw [hpin] at hz
@@ -1230,19 +1257,7 @@ theorem sound (c : Composed p md r) (H : Sierra.RunContext) (R : Nat → Env Val
     simp only [layout] at hp
     simp only [hp] at ok
     obtain ⟨-, ret⟩ := ok
-    unfold RetCheck at ret
-    unfold HairyCairoSpec.Gas.RetOk
-    show match ownerOf c.own i with
-      | none => True
-      | some x => ∃ o, (c.rp[i]?).join = some o ∧ args[o]? = some x
-    split
-    · trivial
-    · rename_i x ho
-      rw [ho] at ret
-      simp only at ret
-      split at ret
-      · rename_i o hro; exact ⟨o, hro, ret⟩
-      · exact ret.elim
+    exact retOk_of (L := c.L H) rfl rfl ret
 
 /-- What a reachable `gas_metadata` site satisfies, with the wallet `W` of the run. -/
 def SiteSafe (p : V1.Sierra) (md : Meta) (H : Sierra.RunContext) (W : Nat → Int)

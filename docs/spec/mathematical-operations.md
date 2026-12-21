@@ -421,30 +421,29 @@ every statement of the composition domain and every branch of it:
   step count, including a helper's `call` and `ret`, bounds every run
   through that branch (`Impl.build_sound`, `Compiled.Realizes.outcome`).
 * The range checks are the branch's advance of the declared range-check
-  pointer. `Tariff.Tariffed.within` proves that the run's output holds the
-  entry pointer plus that advance. A fragment with no declared base (and
-  `rcUses = 0`) is counted as consuming none; that it advances no
-  range-check pointer it receives is assumed and named in
-  `lf_cost_scope`.
+  pointer, which `Tariff.Tariffed.within` proves on the run's output. The
+  same number must be the advance of the function's range-check pointer
+  in the statement's Sierra relation.
+  [Gas/Pointers.lean](../../checker/HairyCairoChecker/Gas/Pointers.lean)
+  follows that pointer from the function parameter of type `RangeCheck`.
+  A fragment with no declared base therefore cannot be handed it.
 * `100 · steps + 70 · range checks + 10 · holes` must not exceed the
   solver's constant for that branch. The hole term comes from Sierra, not
   from the tariff: `alloc_local` adds its type's size, `store_local`
   subtracts it and `branch_align` adds its `ap` padding.
+* The check tracks the local cells reserved and not yet stored in each
+  frame. A `store_local` may not store more than its frame holds, so the
+  hole terms of an execution sum to at least zero
+  (`Gas.Holes.Sound.balance`).
 * A `function_call` row must charge at least the two steps of `call` and
-  the callee's `ret`. This is a decided condition on the row, not part of
-  `Tariffed.within`.
-* The composition's token fee at each statement must equal the token
-  fee of the implementation the kernel checked (`TokAgree`: both sides
-  are the same function of the implementation, so this only rules out
-  the source and the kernel instance disagreeing). `Tariff.Tariffed.records`
-  proves that a builtin record libfunc's relation, which its CASM
-  refines, advances the builtin pointer by exactly one record. That no
-  other implementation writes Pedersen, Poseidon, Bitwise or EcOp records
-  is assumed from upstream's libfunc signatures. The receipt names this
-  assumption in `lf_cost_scope`. `u128_byte_reverse` and
-  `ec_state_add_mul`, which write such records outside the model, are
-  refused by a fixed denylist, not by a generic check of which builtin
-  pointers a fragment advances.
+  the callee's `ret`, and both instructions must be the artifact's.
+  `Tariff.Tariffed.call` proves that they take one step each.
+* The composition's token fee at each statement must equal the token fee
+  of the implementation the kernel checked (`TokAgree`) and, times the
+  record's width, the advance of the matching builtin pointer
+  (`RecordsAgree`). The four record builtins are followed like the
+  range-check pointer. `u128_byte_reverse` is charged its four Bitwise
+  records and `ec_state_add_mul` its one EcOp record.
 * Fragments with a dynamic step account, statements without a kernel
   fragment and programs that declare builtins whose tokens are not priced
   here (RangeCheck96, AddMod, MulMod, SegmentArena) are refused. `System`
@@ -452,19 +451,17 @@ every statement of the composition domain and every branch of it:
   STARKNET-SYSCALL-GAS-HOST. The caller's CASM for a syscall is measured
   like any fragment, and the OS's side is covered by that contract.
 
-Holes are memory, not steps or builtin instances. The hole term only
-moves the model's charge for a local cell from the `store_local` that
-fills it to the `alloc_local` that reserved it. That the hole terms of an
-execution sum to at least zero is a property of the cost model and of
-Sierra's linear `Uninitialized` type. It is not proved. The receipt names
-it in `lf_cost_scope`.
-
-`Tariffed.within` and `Composed.discharges` are separate theorems, cited
-side by side by the receipt; no Lean statement composes them into a bound
-on an execution's total machine cost.
+`Tariffed.total` composes these with the ledger. For every returning
+execution from a function entry there is a list of the branches it takes
+(`Gas.Traced`, callees included) such that `100 · steps + 70 · range
+checks + Σ price · records + out ≤ counter + priced wallet(entry)`, and
+each builtin pointer comes back advanced by exactly the cells counted.
+The theorem sums a proved step bound per branch over a Sierra execution.
+It does not cover prefixes, and it does not state the step count of one
+whole CASM run. The receipt names both limits in `lf_cost_scope`.
 
 A discharged receipt carries `lf_cost` `ok`, `lf_cost_theorem`
-`HairyCairoChecker.Gas.Tariff.Tariffed.within` and that scope. Where a
+`HairyCairoChecker.Gas.Tariff.Tariffed.total` and that scope. Where a
 branch exceeds its tariff the receipt is open with an `OBL-LF-COST`
 reason, and the release gate requires `lf_cost` `ok` for discharge.
 `tools/check_registry_forgeries.py` (F-GAS-COMPOSE) lowers each regular
@@ -479,12 +476,12 @@ with the priced ledger (`bitwise_u256`, `gas_with_builtins`, `hash_mix`,
 `merkle_claim`, `pedersen_hash`, `poseidon_hash`, `shifts_pow2`,
 `u256_checked_math`) and `boxed_enum_gas` with the reserve account. The
 count includes `gas_balance`, which its paired source proof already
-accounts for. Nine syscall programs are `discharged-assuming-host`. With
-the opt-in off (the default) 16 rows remain per route; with
-`--accept-syscall-host`, 7. Still open: the six dictionary programs
-(`account_multisig`, `dict_entry`, `dict_felt`, `erc20_allowance`,
-`erc20_transfer`, `tx_nonce_hash`) and `keccak_u256` (`u128_byte_reverse`,
-OBL-LF-COST).
+accounts for. Ten syscall programs are `discharged-assuming-host`,
+`keccak_u256` among them. With the opt-in off (the default) 16 rows
+remain per route; with `--accept-syscall-host`, 6. Those are the six
+dictionary programs (`account_multisig`, `dict_entry`, `dict_felt`,
+`erc20_allowance`, `erc20_transfer`, `tx_nonce_hash`), whose counter goes
+through `felt252_dict_squash`.
 
 ## Felt array descriptors and ownership
 

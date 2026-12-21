@@ -114,7 +114,14 @@ run_cmd do
 /-! The whole-program gas composition (the `gas_metadata` discharge) is named
 explicitly so that its axioms appear in the log next to the totals. -/
 #print axioms HairyCairoChecker.Gas.Compose.Composed.discharges
+#print axioms HairyCairoChecker.Gas.Tariff.Tariffed.total
 #print axioms HairyCairoChecker.Gas.Tariff.Tariffed.within
+#print axioms HairyCairoChecker.Gas.Tariff.Tariffed.call
+#print axioms HairyCairoChecker.Gas.Tariff.Tariffed.cursors
+#print axioms HairyCairoChecker.Gas.Tariff.Tariffed.locals
+#print axioms HairyCairoChecker.Gas.Pointers.ptrMove_sound
+#print axioms HairyCairoSpec.Gas.Cursors.Sound.advance
+#print axioms HairyCairoSpec.Gas.Holes.Sound.balance
 #print axioms HairyCairoSpec.Gas.Sound.costed
 #print axioms HairyCairoSpec.Gas.Sound.reach
 #print axioms HairyCairoChecker.Gas.Tariff.Tariffed.records

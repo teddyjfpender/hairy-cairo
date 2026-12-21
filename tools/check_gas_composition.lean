@@ -1,4 +1,4 @@
-import HairyCairoChecker.Gas.Compose
+import HairyCairoChecker.Gas.Pointers
 
 /-! Controls for the whole-program gas composition (`Gas/Compose.lean`).
 
@@ -9,6 +9,9 @@ two-statement program that reaches a positive refund and returns.
 The second part runs the decision procedure on small programs priced by the
 checked solver. Accepted programs must cite exactly their gas sites and entry
 wallets; every mutation must be refused with an OBL-GAS-COMPOSE reason.
+
+The third part runs the builtin pointer accounting (`Gas/Pointers.lean`) on the same programs: a
+pointer must be a declared parameter, move only through the proved table, and be returned.
 -/
 
 open HairyCairoChecker HairyCairoSpec
@@ -99,6 +102,8 @@ private def program (stmts : Array V1.SStmt) (libs : List (Nat × V1.Decl))
 
 private def userFunc (id : Nat) : Lean.Json :=
   Lean.Json.mkObj [("UserFunc", Lean.Json.mkObj [("id", Lean.toJson id)])]
+
+private def userType (id : Nat) : Lean.Json := Lean.Json.mkObj [("id", Lean.toJson id)]
 
 private def zeros : List Nat := List.replicate 7 0
 
@@ -217,6 +222,31 @@ private def syscallLoopCosts : Gas.Costs :=
   ⟨"x", [(12, "jump", [100]),
     (17, "storage_read_syscall", [Gas.constCost 10 0 0 0, Gas.constCost 10 0 0 0])], [], [(0, zeros)], []⟩
 
+/-- Follow the pointer of builtin `k` and decide its conditions at every reached statement, as
+`Gas.Tariff.check` does. -/
+private def track (p : V1.Sierra) (c : Gas.Costs) (k : Nat) : Except String Unit := do
+  let ⟨md, _⟩ ← Math.Redeposit.price p c "x"
+  unless Gas.Pointers.barePointers p do throw "a declared type contains a builtin pointer"
+  let t ← Gas.Pointers.propose p md p.stmts.size k
+  for f in p.funcs do
+    unless decide (Gas.Pointers.EntryPtr p t k f) do throw s!"function {f.id}: signature"
+  for i in [0:p.stmts.size] do
+    if Gas.Compose.inDom t.own i && !decide (Gas.Pointers.PtrOk p md t k i) then
+      throw s!"statement {i}: pointer condition"
+
+private def tracks (label : String) (p : V1.Sierra) (c : Gas.Costs) (k : Nat) : IO Unit :=
+  match track p c k with
+  | .ok _ => pure ()
+  | .error e => throw (IO.userError s!"[OBL-LF-COST] {label}: unexpected refusal {e}")
+
+private def loses (label : String) (p : V1.Sierra) (c : Gas.Costs) (k : Nat) (marker : String) :
+    IO Unit :=
+  match track p c k with
+  | .ok _ => throw (IO.userError s!"[OBL-LF-COST] {label}: accepted")
+  | .error e => do
+    require ((e.splitOn marker).length > 1) s!"{label}: {e}"
+    IO.println s!"refused {label}: {e}"
+
 def main : IO Unit := do
   let refundCosts : Gas.Costs := ⟨"x", [], [], [(0, zeros)], []⟩
   accepts "refund" (refund) refundCosts [0] [(0, 0, zeros.map Int.ofNat)]
@@ -270,3 +300,28 @@ def main : IO Unit := do
     ⟨"x", [(12, "jump", [-5]),
       (17, "storage_read_syscall", [Gas.constCost 10 0 0 0, Gas.constCost 10 0 0 0])], [], [(0, zeros)], []⟩ [0]
   IO.println "gas composition: 11 accepted, 12 refused"
+  -- Builtin pointers: 0 is the range-check pointer, 1 Pedersen's.
+  tracks "range-check pointer through a call" (loop) (loopCosts 100) 0
+  tracks "range-check pointer around a hash loop" hashLoop (hashCosts 1) 0
+  tracks "Pedersen pointer around a hash loop" hashLoop (hashCosts 1) 1
+  tracks "no Pedersen pointer in the signature" (loop) (loopCosts 100) 1
+  let felt (args : List Nat) (params : List (Nat × Nat)) (rets : List Nat) (ret : Nat) : V1.Sierra :=
+    program #[.invoke 19 args [⟨none, [6]⟩], .ret [ret]] [(19, ⟨"felt252_add", []⟩)]
+      [⟨0, 0, params, rets⟩]
+  let feltCosts : Gas.Costs := ⟨"x", [(19, "felt252_add", [100])], [], [], []⟩
+  tracks "pointer kept beside an addition" (felt [8, 9] [(4, 2), (8, 4), (9, 4)] [2] 4) feltCosts 0
+  -- A libfunc outside the pointer table may not take the pointer: its cells would go uncounted.
+  loses "pointer passed to an addition" (felt [4, 9] [(4, 2), (9, 4)] [2] 6) feltCosts 0 "pointer table"
+  loses "another value returned as the pointer" (felt [8, 9] [(4, 2), (8, 4), (9, 4)] [2] 6)
+    feltCosts 0 "pointer condition"
+  loses "two range-check parameters" (felt [8, 9] [(4, 2), (7, 2), (8, 4), (9, 4)] [2] 4)
+    feltCosts 0 "signature"
+  loses "a range-check pointer that is not returned" (felt [8, 9] [(4, 2), (8, 4), (9, 4)] [4] 6)
+    feltCosts 0 "signature"
+  let boxed := felt [8, 9] [(4, 2), (8, 4), (9, 4)] [2] 4
+  let hidden : Lean.Json := Lean.Json.mkObj [("Type", userType 2)]
+  loses "a type that can carry the pointer"
+    { boxed with types := (20, ⟨"Box", [hidden]⟩) :: boxed.types } feltCosts 0 "contains a builtin pointer"
+  tracks "an unwritten local for the pointer"
+    { boxed with types := (20, ⟨"Uninitialized", [hidden]⟩) :: boxed.types } feltCosts 0
+  IO.println "builtin pointers: 6 accepted, 5 refused"

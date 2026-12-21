@@ -84,7 +84,7 @@ def premise_gaps(version, name, route, report, paired):
 
     The one other discharge is the gas_metadata scope of a program whose
     validated composition receipt (HairyCairoChecker.Gas.Compose.Composed.discharges,
-    with the machine cost checked by HairyCairoChecker.Gas.Tariff.Tariffed.within)
+    with the machine cost checked by HairyCairoChecker.Gas.Tariff.Tariffed.total)
     covers every one of its gas_metadata sites.
     """
     covered = auto.SOURCE_OBLIGATIONS.get(name) if paired else None

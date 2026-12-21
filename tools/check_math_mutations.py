@@ -65,6 +65,8 @@ GAS_HOST = Path("spec/HairyCairoSpec/Gas/Host.lean")
 GAS_RESERVE = GAS_HOST.with_name("Reserve.lean")
 GAS_SQUASH = GAS_HOST.with_name("Squash.lean")
 GAS_TARIFF = GAS_COMPOSE.with_name("Tariff.lean")
+GAS_POINTERS = GAS_COMPOSE.with_name("Pointers.lean")
+GAS_TRACE = GAS_LEDGER.with_name("Trace.lean")
 GAS_READ = MATH.with_name("GasRead.lean")
 READ_BRIDGE = BRIDGE.with_name("MathGasRead.lean")
 READ_CHECK = CHECK.with_name("GasRead.lean")
@@ -865,10 +867,10 @@ MUTATIONS = [
      "else ownerOf own t = some x ∧ zeroTransfer k = true"),
     (GAS_COMPOSE, "discharges", "| some (.redepositGas k, _, _) => (k : Int) ≤ w j",
      "| some (.redepositGas k, _, _) => (k : Int) ≤ w j + 1"),
-    (GAS_TARIFF, "Tariffed.within", "| some a => !isCall k && decide (realCost br.steps.upper a + 10 * h ≤ base k)",
-     "| some a => decide (realCost br.steps.upper a + 10 * h ≤ base k)"),
-    (GAS_TARIFF, "Tariffed.within", "| some a => !isCall k && decide (realCost br.steps.upper a + 10 * h ≤ base k)",
-     "| some a => !isCall k && decide (realCost br.steps.upper a + 10 * h ≤ base k + 1)"),
+    (GAS_TARIFF, "Tariffed.within", "| some a => !isCall k && a == n && decide (realCost br.steps.upper a + 10 * h ≤ base k)",
+     "| some a => (isCall k || isCall k) && a == n && decide (realCost br.steps.upper a + 10 * h ≤ base k)"),
+    (GAS_TARIFF, "Tariffed.within", "| some a => !isCall k && a == n && decide (realCost br.steps.upper a + 10 * h ≤ base k)",
+     "| some a => !isCall k && a == n && decide (realCost br.steps.upper a + 10 * h ≤ base k + 1)"),
     (GAS_TARIFF, "rcAdvance_value", "then some (v.toNat - k) else none",
      "then some (v.toNat - k - 1) else none"),
     # Runtime-priced gas: builtin tokens, the runtime table and pinned table variables.
@@ -893,6 +895,29 @@ MUTATIONS = [
     (GAS_COMPOSE, "pinOut_of_src", "    (o = 0 ∨ o = 1) ∧ match args[0]? with", "    (o = 0 ∨ o = 2) ∧ match args[0]? with"),
     (GAS_COMPOSE, "charge_le", "(cs.getD jj 0 : Int) ≤ twOf tw j jj", "(cs.getD jj 0 : Int) ≤ twOf tw j jj + 1"),
     (GAS_TARIFF, "Tariffed.records", "tokFeeAt p md i b j == tokFee impl b j", "tokFeeAt p md i b j == tokFeeAt p md i b j"),
+    # Machine cost of a whole execution: pointer advances, call and return steps, local cells.
+    (GAS_TRACE, "Cursors.Sound.advance", "| none => C.owner t = none ∧ C.adv i b = 0", "| none => C.owner t = none"),
+    (GAS_TRACE, "Cursors.Sound.advance", "C.retPos (i + 1) = C.retPos i ∧ C.adv i 0 = 0 ∧ Passes",
+     "C.retPos (i + 1) = C.retPos i ∧ C.adv i 0 = C.adv i 0 ∧ Passes"),
+    (GAS_TRACE, "Cursors.Sound.advance", "(x ∉ args ∧ x ∉ xs ∧ C.owner t = some x ∧ C.adv i b = 0)",
+     "(x ∉ args ∧ x ∉ xs ∧ C.owner t = some x)"),
+    (GAS_TRACE, "Holes.Sound.balance", "h.held e = 0 ∧ (h.held (i + 1) : Int) ≤ h.held i + h.term i",
+     "(h.held (i + 1) : Int) ≤ h.held i + h.term i"),
+    (GAS_POINTERS, "rcCells_sound", "  | .verifyMul, _ => some 9", "  | .verifyMul, _ => some 8"),
+    (GAS_POINTERS, "rcCells_sound", "some (if b = 0 then 9 else 7)", "some (if b = 0 then 9 else 6)"),
+    (GAS_POINTERS, "ptrMove_sound", "if k = 3 then some (0, 0, 20) else none", "if k = 3 then some (0, 0, 15) else none"),
+    (GAS_POINTERS, "ptrMove_sound", "  | .storeLocal => some (1, 0, 0)", "  | .storeLocal => some (0, 0, 0)"),
+    (GAS_POINTERS, "moves_of", "| none => ownerOf t.own br.1 = none ∧ advAt p md t k i b = 0",
+     "| none => ownerOf t.own br.1 = none"),
+    (GAS_TARIFF, "Tariffed.row", "add = false ∧ realCost 2 0 ≤ c ∧", "add = false ∧ realCost 1 0 ≤ c ∧"),
+    (GAS_TARIFF, "Tariffed.within", "| some a => !isCall k && a == n && decide (realCost br.steps.upper a + 10 * h ≤ base k)",
+     "| some a => !isCall k && decide (realCost br.steps.upper a + 10 * h ≤ base k)"),
+    (GAS_TARIFF, "Tariffed.call", "pcOfCert cert (i + 1) = pcOfCert cert i + 2 ∧ pcOfCert cert e ≤ cs.bytecode.size",
+     "pcOfCert cert (i + 1) = pcOfCert cert i + 1 ∧ pcOfCert cert e ≤ cs.bytecode.size"),
+    (GAS_TARIFF, "local_le_hole", "  | some (.allocLocal _ n, _, _) => n\n", "  | some (.allocLocal _ n, _, _) => n + 1\n"),
+    (GAS_TARIFF, "Tariffed.locals", "h.held e = 0 ∧ (h.held (i + 1) : Int) ≤ h.held i + h.term i",
+     "(h.held (i + 1) : Int) ≤ h.held i + h.term i"),
+    (GAS_TARIFF, "Tariffed.total", "  F.held[f.entry]?.getD 0 = 0 ∧ ∀ k", "  0 = 0 ∧ ∀ k"),
     # Syscalls as opaque calls under STARKNET-SYSCALL-GAS-HOST: the contract, its slots and the
     # host-site flag that makes the theorem require it are each load-bearing.
     (GAS_HOST, "delta_syscall", "op.OutputAt H.heap a r → r.gas.val ≤ gas.val",

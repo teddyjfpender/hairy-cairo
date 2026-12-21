@@ -118,10 +118,11 @@ control or missing planned mutation fails the run.
   or a proved per-branch resource bound is a separate obligation.
 * F-GAS-COMPOSE runs `sierra-casm-math-report` on `loop_sum`, the
   runtime-priced `hash_mix` (2.22.0, `withdraw_gas_all` with Pedersen and
-  Poseidon tokens), `boxed_enum_gas` (a gas reserve) and `sn_storage`
-  (syscalls). The
+  Poseidon tokens), `boxed_enum_gas` (a gas reserve), `sn_storage`
+  (syscalls) and `keccak_u256` (a syscall and `u128_byte_reverse`'s four
+  Bitwise records). The
   untouched receipt must be discharged with `lf_cost` `ok`. For
-  `sn_storage` it must instead have status `discharged-assuming-host` and
+  the last two it must instead have status `discharged-assuming-host` and
   name STARKNET-SYSCALL-GAS-HOST. Each regular
   branch constant is then lowered by 10 in turn. An edit the wallet check
   rejects belongs to another class. Every accepted edit must leave the
