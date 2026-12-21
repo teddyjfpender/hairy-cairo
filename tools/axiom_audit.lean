@@ -14,6 +14,7 @@ environment, which the packages themselves may not do.
 -/
 import HairyCairoSpec
 import HairyCairoChecker
+import HairyCairoChecker.SierraCasm.Terminal
 import Main
 import Lean
 

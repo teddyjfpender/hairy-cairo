@@ -648,6 +648,39 @@ This permits all 511 statements of the inlined native `i128_math` to be
 checked within the existing limits. Each reference image has a separate
 multiplication function and 230 statements.
 
+### Terminal branches and totality
+
+The [terminal interpreter](../../checker/HairyCairoChecker/SierraCasm/Terminal.lean)
+is a separate checked analysis for deterministic Sierra with
+`unsafe_panic`. Run `make lean` to build both the installed checker and
+this module. `Terminal.check` requires the complete backend certificate,
+consistent type properties and a plan for every function. Its visitor
+uses the same `Automatic.applyRule` proofs for ordinary instructions.
+It constructs both sides of a branch and checks the callee and the
+suspended caller independently.
+
+| Interpreter result | Proof obtained |
+| --- | --- |
+| `.ok (some vs)` | All execution contexts return exactly these typed values. An empty return has `vs = []`. |
+| `.ok none` | A finite path must reach the zero-branch panic instruction. The input is well typed. No context admits a return. |
+| `.error reason` | No proof. Unsupported inputs, unknown rules and exhausted search belong here. |
+
+`Analysis.sound` covers every admissible input. `Analysis.machine`
+uses the backend invariant to show any qualifying returning CASM run
+has exactly the computed stack contents and a linear Sierra execution.
+`evaluate_panic` excludes both a returning machine execution under these
+hypotheses and a total semantic certificate for the program. It does
+not prove that a particular runtime correctly implements panic effects.
+
+The [paired metered controls](../../tools/check_narrowing.lean) apply
+the analysis to [unreachable_branch](../../conformance/corpus/unreachable_branch/program.cairo)
+on both releases. The closed caller passes 13 and returns 13. The helper
+is also a declared entry. Its input zero forces a panic, which rules out
+the current requirement of a returning result at every admissible input.
+Tests also exercise malformed arguments, a missing panic and an invented
+continuation. This analysis has its own proof type and earns no credit
+toward the total-return count or the source proof requirement.
+
 ### Ownership at every reachable statement
 
 [Linear.verify](../../checker/HairyCairoChecker/SierraCasm/Linear.lean)

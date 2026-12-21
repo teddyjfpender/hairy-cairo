@@ -1081,7 +1081,7 @@ def profile(checker, version, base, oracle, jobs, native=None):
             narrowing = subprocess.run([os.getenv("LAKE", "lake"), "env", "lean", "-DwarningAsError=true",
                                         "--run", "../tools/check_narrowing.lean", version, base, directory],
                                        cwd=ROOT / "checker", text=True, capture_output=True, timeout=120)
-            expect = f"{version} checked 18 unsigned and address conversion sites across both metered routes"
+            expect = f"{version} checked 18 unsigned and address conversion sites and both terminal programs"
             ensure(narrowing.returncode == 0 and narrowing.stdout.strip() == expect,
                    f"{version}: narrowing checks failed: {narrowing.stdout[-300:]} {narrowing.stderr[:300]}")
             print(narrowing.stdout.strip(), flush=True)

@@ -1,9 +1,10 @@
+import HairyCairoChecker.SierraCasm.Terminal
 import HairyCairoChecker.Math.Coverage
 import HairyCairoChecker.LirSierra
 import HairyCairoChecker.Gas.Solve
 import HairyCairoChecker.Sha256
 
-/-! Metered checks of the actual conversions and sn_addresses images.
+/-! Metered checks of narrowing, address conversion and terminal control flow.
 Both routes require a checked receipt. The native route additionally
 replays the LIR certificate. The altered inputs below exercise the local
 mathematical guard independently of the outer file and gas checks.
@@ -177,7 +178,28 @@ private def route (b : Bundle) (name : String) : IO Unit := do
   require (actual == expected) s!"unexpected {name} slots {actual}"
   if name == "conversions" then conversions b replay.val else addresses b replay.val
 
-/-- Exact paired metered controls for both named programs. -/
+-- An actual terminal branch prevents total acceptance of the helper
+-- even though the closed caller never exercises that branch.
+private def terminal (b : Bundle) : IO Unit := do
+  let checked ← IO.ofExcept (Terminal.check b.p b.c b.t b.m)
+  require (checked.val.kernel && checked.val.uncertified.isEmpty) "terminal backend"
+  let [helper,caller] := b.p.funcs | throw (IO.userError "unexpected terminal entry table")
+  let run := Terminal.evaluate b.p b.m helper
+  let .none ← IO.ofExcept (run [[0]]) | throw (IO.userError "terminal input returned")
+  for x in [1,13,PRIME-1] do
+    let xs := [[Felt.ofNat' x]]
+    require ((← IO.ofExcept (run xs)) == some xs) "nonzero branch"
+  require ((← IO.ofExcept (Terminal.evaluate b.p b.m caller [])) == some [[Felt.ofNat' 13]])
+    "closed caller"
+  require (!(run []).isOk && !(run [[0,0]]).isOk) "bad input became a panic"
+  let altered ← alter b.p 3 fun d => {d with generic := "branch_align"}
+  require (!(Terminal.analyse altered b.m helper).isOk) "empty branch table without panic"
+  let some (.invoke lf args _) := b.p.stmts[(3 : Nat)]? | throw (IO.userError "missing panic")
+  let changed := {b.p with stmts := b.p.stmts.setIfInBounds 3 (.invoke lf args [⟨none,[]⟩])}
+  require (!(Terminal.analyse changed b.m helper).isOk) "panic gained a continuation"
+  require (!(Semantic.check b.p b.c b.t b.m).isOk) "terminal function accepted as total"
+
+/-- Exact paired metered controls for all three programs. -/
 def main (args : List String) : IO Unit := do
   let [version,root,work] := args | throw (IO.userError "expected version base scratch")
   require (["2.19.6","2.22.0"].contains version) "unknown version"
@@ -189,4 +211,7 @@ def main (args : List String) : IO Unit := do
     require (a.c.bytecode == b.c.bytecode && a.c.hints == b.c.hints) "paired artifact mismatch"
     route a name
     route b name
-  IO.println s!"{version} checked 18 unsigned and address conversion sites across both metered routes"
+  let dir := System.FilePath.mk work / "unreachable_branch"
+  terminal (← bundle version (System.FilePath.mk root / "unreachable_branch") dir false)
+  terminal (← bundle version (dir / "native") (dir / "native") true)
+  IO.println s!"{version} checked 18 unsigned and address conversion sites and both terminal programs"

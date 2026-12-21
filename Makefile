@@ -97,7 +97,7 @@ check-corelib:
 ## lean: build spec and checker with warnings as errors
 lean:
 	cd spec && $(LAKE) build --wfail
-	cd checker && $(LAKE) build --wfail
+	cd checker && $(LAKE) build --wfail hc-check HairyCairoChecker.SierraCasm.Terminal
 
 ## audit-axioms: every theorem in spec/ and checker/ uses only propext, Classical.choice, Quot.sound
 audit-axioms: lean
