@@ -290,12 +290,32 @@ guarantee.
   same allowance. Only the unused portion reaches the next subtree.
   Type expansion bounds nesting by 64 and divides a budget
   of 4,096 among struct members. Exhaustion is a refusal. A callee is
-  always analysed at its declared domains. A call into an entry that is
-  still being inlined on the current path therefore repeats an identical
-  subproblem. It is refused at once with `recursive call: needs gas measure`
-  and never reaches the depth or leaf limit. Loops, unproved libfuncs,
-  general heap or dictionary operations, arbitrary enums and other deferred
-  verification protocols remain outside this check.
+  always analysed at its declared domains.
+- A function may call itself when its gas argument measures the recursion
+  ([gas fixpoint](../../spec/HairyCairoSpec/Refine/AutomaticRecursion.lean)).
+  The body is checked once, against the hypothesis that the function is
+  already correct for every typed input whose gas is strictly below a ghost
+  bound `n`. A meter tracks the variable holding the counter and a slack `s`
+  with `gas + s ≤ n`. The success branch of `withdraw_gas k` adds `k` to the
+  slack. `redeposit_gas k` needs `k ≤ s` and subtracts it, so the refunded
+  counter also stays in the 64-bit gas domain. `store_temp` and `rename`
+  move the meter. A recursive call needs `s ≥ 1`. Any other consumer of
+  the counter, including a call to another function, forgets the meter.
+  `Measured.fix` ties the knot by strong induction on the entry gas, so
+  each step is only the actual `withdraw_gas` and `redeposit_gas`
+  relations and the proved rules. This traversal types `withdraw_gas` on
+  every path (both branches return the range pointer and a typed counter).
+  The return-family traversal below has no such rule yet and keeps its
+  depth- and budget-charged calls. Any other
+  re-entry into a function still being inlined (mutual recursion, a
+  recursive call without slack, or a function with no gas parameter) is
+  refused at once with `recursive call: needs gas measure` and never
+  reaches the depth or leaf limit. A compiled Cairo loop or recursive
+  function still cannot be `typed`: its `withdraw_gas` failure branch
+  panics, and the panic payload allocates, which no deterministic rule
+  admits. Unproved libfuncs, general heap or dictionary operations,
+  arbitrary enums and other deferred verification protocols remain outside
+  this check.
 
 The claims are semantic for the supported Sierra relations. They do not
 establish every static source-language rule, every ownership or allocation

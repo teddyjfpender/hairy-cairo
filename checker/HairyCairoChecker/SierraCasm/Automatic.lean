@@ -1,4 +1,5 @@
 import HairyCairoChecker.SierraCasm.AutomaticRegistry
+import HairyCairoSpec.Refine.AutomaticRecursion
 
 /-! # Automatic semantic typing and totality for complete certificates
 
@@ -40,21 +41,24 @@ def fresh (T : Refine.Env Ty) (xs : List Nat) : Bool :=
 
 -- One unit per return leaf. Each sibling receives only the remainder after the
 -- previous subtree, so a short callee cannot strand half of the allowance.
-private abbrev Visit (P : Nat → Option PStmt) :=
-  (i : Nat) → (T : Refine.Env Ty) → (post : List Ty) → Except String (Runner P i T post × Nat)
+-- `M` is the function whose body is being checked; `m` meters its gas.
+private abbrev Visit (P : Nat → Option PStmt) (M : Measure) :=
+  (i : Nat) → (T : Refine.Env Ty) → (m : Meter) → (post : List Ty) →
+    Except String (Measured P M i T m post × Nat)
 
-private def routes {P : Nat → Option PStmt} (go : Nat → Visit P) (i : Nat) (T : Refine.Env Ty)
-    (post : List Ty) (budget : Nat) : (brs : List (Nat × List Nat)) → (sigs : List (List Ty)) →
-    Except String (Routes P T post brs sigs × Nat)
-  | [], [] => .ok (.nil, budget)
-  | (t, xs) :: brs, ts :: sigs => do
+private def routes {P : Nat → Option PStmt} {M : Measure} (go : Nat → Visit P M) (i : Nat)
+    (T : Refine.Env Ty) (post : List Ty) (budget : Nat) :
+    (brs : List (Nat × List Nat)) → (sigs : List (List Ty)) → (ms : List Meter) →
+    Except String (MRoutes P M T post brs sigs ms × Nat)
+  | [], [], [] => .ok (.nil, budget)
+  | (t, xs) :: brs, ts :: sigs, mb :: ms => do
     unless fresh T xs do reject i "branch result variable repeated or already live"
     if len : ts.length = xs.length then
-      let (head, left) ← go budget t (T.setAll xs ts) post
-      let (tail, rest) ← routes go i T post left brs sigs
+      let (head, left) ← go budget t (T.setAll xs ts) mb post
+      let (tail, rest) ← routes go i T post left brs sigs ms
       return (.cons len head tail, rest)
     else reject i "branch result count"
-  | _, _ => reject i "incorrect branch count"
+  | _, _, _ => reject i "incorrect branch count"
 
 /-- Semantic parameter domains in declaration order. -/
 def inputDomains (p : Sierra) (f : SFunc) :=
@@ -103,34 +107,123 @@ def applyRule {α : Type} {p : Sierra} {md : Meta} {i : Nat} {op : Impl}
   | some _ => reject i "deferred arithmetic"
   | none => advance rule (ordinary hsrc hd hi)
 
+/-- Branch meters for any rule: kept unless the metered variable is consumed or rebound. -/
+private def afterMeters {sem : ExecSem} (r : Rule sem) (args : List Nat)
+    (brs : List (Nat × List Nat)) (m : Meter) : (ms : List Meter) × PLift (Transfer r args brs m ms) :=
+  ⟨_, ⟨Transfer.after r args brs m⟩⟩
+
+/-- `withdraw_gas` on the metered counter earns its amount as slack on success. -/
+private def withdrawMeters (k : Nat) : (args : List Nat) → (brs : List (Nat × List Nat)) →
+    (m : Meter) → (ms : List Meter) × PLift (Transfer (withdrawRule k) args brs m ms)
+  | [r, x], [(t₀, [a₀, b₀]), (t₁, [a₁, b₁])], some (x', s) =>
+    if h : x' = x then ⟨[some (b₀, s + k), some (b₁, s)], ⟨by subst h; exact Transfer.withdraw k⟩⟩
+    else afterMeters _ _ _ _
+  | args, brs, m => afterMeters _ args brs m
+
+/-- Moving the metered counter moves the meter. -/
+private def moveMeters : (args : List Nat) → (brs : List (Nat × List Nat)) → (m : Meter) →
+    (ms : List Meter) × PLift (Transfer (forward (scalar .gas)) args brs m ms)
+  | [x], [(t, [y])], some (x', s) =>
+    if h : x' = x then ⟨[some (y, s)], ⟨by subst h; exact Transfer.move⟩⟩
+    else afterMeters _ _ _ _
+  | args, brs, m => afterMeters _ args brs m
+
+/-- `redeposit_gas k` on the metered counter, when the slack pays for the refund. -/
+private def redepositStep {P : Nat → Option PStmt} {M : Measure} {i : Nat} {T : Refine.Env Ty}
+    {post : List Ty} {k : Nat} :
+    (args : List Nat) → (brs : List (Nat × List Nat)) → (m : Meter) →
+    (hp : P i = some (.invoke (fun _ => redepositGas k) args brs)) →
+    (tail : (x t y s : Nat) → Except String
+      (Measured P M t ((T.drop [x]).setAll [y] [scalar .gas]) (some (y, s)) post × Nat)) →
+    Option (Except String (Measured P M i T m post × Nat))
+  | [x], [(t, [y])], some (x', s), hp, tail =>
+    if h : x' = x ∧ k ≤ s ∧ T.get [x] = some [scalar .gas] then
+      some do
+        let (rest, left) ← tail x t y (s - k)
+        return (by obtain ⟨rfl, hk, hx⟩ := h; exact Measured.redeposit hp hx hk rest, left)
+    else none
+  | _, _, _, _, _ => none
+
+/-- Position of the first gas parameter, if any. -/
+def gasIndex (ts : List Ty) : Nat := ts.findIdx (· == scalar .gas)
+
+/-- Meter the gas parameter at zero slack when the function has one. -/
+private def entryMeter (M : Measure) : Meter :=
+  match M.params[M.gas]?, M.ins[M.gas]? with
+  | some gx, some t => if t = scalar .gas then some (gx, 0) else none
+  | _, _ => none
+
+/-- Close a checked body: by the gas fixpoint when metered, else directly. -/
+private def close {P : Nat → Option PStmt} (M : Measure) :
+    (m : Meter) → Measured P M M.entry (Refine.Env.ofList M.params M.ins) m M.rets →
+    Except String (Runner P M.entry (Refine.Env.ofList M.params M.ins) M.rets)
+  | none, body => .ok body.toRunner
+  | some (gx, s), body =>
+    if h : s = 0 ∧ M.params[M.gas]? = some gx ∧ M.params.Nodup ∧
+        M.ins[M.gas]? = some (scalar .gas) ∧ M.ins.length = M.params.length then
+      .ok (by obtain ⟨rfl, hg, nd, hs, hl⟩ := h; exact Measured.fix hg nd hs hl body)
+    else reject M.entry "malformed gas measure"
+
 -- `active` lists the entries whose bodies are being inlined on the current path.
--- A callee is always analysed at its declared domains, so re-entering an active
--- entry repeats an identical subproblem and can never finish. Refuse it at once
--- with a distinct reason instead of exhausting the depth or the budget.
+-- Re-entering the function being checked is admitted only as a measured
+-- recursive call, which needs positive gas slack. Any other re-entry (mutual
+-- recursion) repeats an identical subproblem and is refused at once.
 private def visit (p : Sierra) (md : Meta) (active : List Nat) :
-    Nat → Nat → Visit (strictMeaning p md)
-  | 0, _, i, _, _ => reject i "path depth exhausted"
-  | depth + 1, budget, i, T, post => do
+    Nat → Nat → (M : Measure) → Visit (strictMeaning p md) M
+  | 0, _, _, i, _, _, _ => reject i "path depth exhausted"
+  | depth + 1, budget, M, i, T, m, post => do
     unless budget > 0 do reject i "branch or call budget exhausted"
     match hs : p.stmts[i]? with
     | none => reject i "missing statement"
     | some (.ret args) =>
       unless decide args.Nodup && (T.drop args).isEmpty do reject i "live or repeated return binding"
-      if ht : T.get args = some post then return (.ret (strictRet hs) ht, budget - 1)
+      if ht : T.get args = some post then return (.ofRunner (.ret (strictRet hs) ht), budget - 1)
       else reject i "incorrect return types"
     | some (.invoke lf args _) =>
       unless args.Nodup do reject i "reused argument"
       match hsrc : sourceAt p md i with
-      | some (_, actual, targets) =>
+      | some (op, actual, targets) =>
         let some d := p.libfuncs.lookup lf | reject i "missing declaration"
         let advance {sem : ExecSem} (rule : Rule sem)
-            (step : strictMeaning p md i = some (.invoke sem actual (branchTargets i targets))) := do
+            (step : strictMeaning p md i = some (.invoke sem actual (branchTargets i targets)))
+            (ms : List Meter) (tr : Transfer rule actual (branchTargets i targets) m ms) := do
           if ht : T.get actual = some rule.inputs then
-            let (tail, rest) ← routes (visit p md active depth) i
-              (T.drop actual) post budget (branchTargets i targets) rule.outputs
-            return (.invoke step rule ht tail, rest)
+            let (tail, rest) ← routes (fun b => visit p md active depth b M) i
+              (T.drop actual) post budget (branchTargets i targets) rule.outputs ms
+            return (.invoke step rule ht tr tail, rest)
           else reject i s!"incorrect inputs for {d.generic}"
-        applyRule d hsrc advance
+        let generic := fun (_ : Unit) => applyRule d hsrc fun rule step =>
+          let ⟨ms, ⟨tr⟩⟩ := afterMeters rule actual (branchTargets i targets) m
+          advance rule step ms tr
+        match hd : deferredAt p md i with
+        | some _ => generic ()
+        | none =>
+          match op, hsrc with
+          | .withdrawGas k, hsrc =>
+            unless d.generic == "withdraw_gas" && d.args.isEmpty do reject i "withdrawal declaration"
+            let ⟨ms, ⟨tr⟩⟩ := withdrawMeters k actual (branchTargets i targets) m
+            advance (withdrawRule k) (ordinary hsrc hd (by simp)) ms tr
+          | .redepositGas k, hsrc =>
+            let measured := redepositStep actual (branchTargets i targets) m
+              (ordinary hsrc hd (by simp)) fun x t y s => do
+                unless d.generic == "redeposit_gas" && d.args.isEmpty do
+                  reject i "redeposit declaration"
+                unless fresh (T.drop [x]) [y] do reject i "branch result variable repeated or already live"
+                visit p md active depth budget M t ((T.drop [x]).setAll [y] [scalar .gas]) (some (y, s)) post
+            match measured with
+            | some r => r
+            | none => generic ()
+          | .storeTemp, hsrc =>
+            if (ruleFor p d .storeTemp).any (fun r => r.inputs == [scalar .gas]) then
+              let ⟨ms, ⟨tr⟩⟩ := moveMeters actual (branchTargets i targets) m
+              advance (forward (scalar .gas)) (ordinary hsrc hd (by simp)) ms tr
+            else generic ()
+          | .rename, hsrc =>
+            if (ruleFor p d .rename).any (fun r => r.inputs == [scalar .gas]) then
+              let ⟨ms, ⟨tr⟩⟩ := moveMeters actual (branchTargets i targets) m
+              advance (forward (scalar .gas)) (ordinary hsrc hd (by simp)) ms tr
+            else generic ()
+          | _, _ => generic ()
       | none =>
         match hc : directCallAt p md i with
         | none => reject i "unknown libfunc or unresolved call"
@@ -141,11 +234,29 @@ private def visit (p : Sierra) (md : Meta) (active : List Nat) :
           unless fresh (T.drop actual) xs && decide ps.Nodup do reject i "call binding conflict"
           if ht : T.get actual = some ts then
             if len : rs.length = xs.length then
-              if active.contains f.entry then reject i "recursive call: needs gas measure"
-              let (callee, left) ←
-                visit p md (f.entry :: active) depth budget f.entry (Refine.Env.ofList ps ts) rs
-              let (resume, rest) ←
-                visit p md active depth left (i + 1) ((T.drop actual).setAll xs rs) post
+              if active.contains f.entry then
+                if hself : f.entry = M.entry ∧ f.params.map (·.1) = M.params ∧ ts = M.ins ∧
+                    rs = M.rets then
+                  match hm : m with
+                  | some (x, s) =>
+                    if hx : actual[M.gas]? = some x ∧ 0 < s then
+                      let (resume, rest) ← visit p md active depth budget M (i + 1)
+                        ((T.drop actual).setAll xs rs) none post
+                      return (by
+                        obtain ⟨e₁, e₂, e₃, e₄⟩ := hself
+                        have hp := direct hsrc hc
+                        rw [e₁, e₂] at hp
+                        subst e₃ e₄ hm
+                        exact Measured.recurse hp ht len hx.1 hx.2 resume, rest)
+                    else reject i "recursive call: needs gas measure"
+                  | none => reject i "recursive call: needs gas measure"
+                else reject i "recursive call: needs gas measure"
+              let M' : Measure := ⟨f.entry, ps, ts, rs, gasIndex ts⟩
+              let (body, left) ← visit p md (f.entry :: active) depth budget M' f.entry
+                (Refine.Env.ofList ps ts) (entryMeter M') rs
+              let callee ← close M' _ body
+              let (resume, rest) ← visit p md active depth left M (i + 1)
+                ((T.drop actual).setAll xs rs) (m.after actual xs) post
               return (.call (direct hsrc hc) ht len callee resume, rest)
             else reject i "call result count"
           else reject i "incorrect call arguments"
@@ -166,7 +277,10 @@ private def analyse (p : Sierra) (md : Meta) (f : SFunc) : Except String (Analys
     match hs : p.sizesOf (f.params.map (·.2)) with
     | .ok sizes =>
       if he : sizes = ins.map (·.cells.length) then
-        let (runner, _) ← visit p md [f.entry] 1024 4096 f.entry (Refine.Env.ofList ps ins) outs
+        let M : Measure := ⟨f.entry, ps, ins, outs, gasIndex ins⟩
+        let (body, _) ← visit p md [f.entry] 1024 4096 M f.entry (Refine.Env.ofList ps ins)
+          (entryMeter M) outs
+        let runner ← close M _ body
         return ⟨ins, outs, hi, ho, he ▸ hs, runner⟩
       else reject f.entry "parameter layout mismatch"
     | .error _ => reject f.entry "unknown size"
