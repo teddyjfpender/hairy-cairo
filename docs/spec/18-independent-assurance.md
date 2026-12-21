@@ -202,23 +202,37 @@ report by itself cannot certify a submission.
 reads an existing `metered-coverage.json` and shows which proofs would clear
 the most preflight rows. It calls the same structured gap functions as
 [the gate](../../tools/check_release_coverage.py). A row is one version,
-program and route, and it is clean only when it has no gap. A blocker is one
-generic operation ID with its uncovered invocations, one premise scope, or
-one of the other gap kinds: typing, semantic typing, paired source proof,
-word settlement, operation report, replay or a single missing bridge. A
-per-program gap blocks both routes of that program. Bridges block no row.
-For each blocker the tool lists the rows it blocks, the invocations it leaves
-uncovered and the rows it would finish alone. It then gives a greedy order:
-at each step it picks the blocker that finishes the most rows given the
-earlier picks, breaking ties by rows blocked, then invocations, then name.
+program and route, and it is clean only when it has no gap. Blockers come in
+two granularities. A generic operation ID (with its uncovered invocations) or
+a premise scope is one shared blocker across all programs and both versions.
+Every other gap is one blocker per program instance, for example
+`typing @ 2.22.0/sn_storage` or `semantic typing @ 2.19.6/felt_arith/native`.
+A per-program gap blocks both routes of that program. Each missing bridge is a
+global blocker and blocks no row.
 
-Before printing, the tool checks its line total and per-kind counts against
-the gate's printed lines, classified from the text alone, and exits nonzero
-if they differ. By default it skips the gate's aggregate checks. Pass
-`--checker` to run the full gate as well. Use `--rules report` when the Lean
-inventory is stale and `--current-corpus` to read a pinned 2.22.0 corpus from
-another checkout. A v1 report only has typing, paired proof and bridge gaps,
-so its count of clean rows is an upper bound. The latest run is in
+The gate couples some blockers, and the tool models this through
+`paired_relief` in the gate. An exact paired source proof also removes the
+program's uncovered `function_call` sites. It discharges the indexed premise
+scopes when the registered `SOURCE_OBLIGATIONS` policy matches, and it settles
+the `bounded_guarantees` word. A program without a registered policy keeps
+its scopes. For each blocker the tool lists the rows it blocks, the program
+instances, the invocations it leaves uncovered, what a paired proof also
+clears, and the rows it would finish alone. It then gives a greedy order. At
+each step it picks the blocker that finishes the most rows given the earlier
+picks. Ties go to rows still blocked, then invocations still uncovered, then
+name. Blockers that earlier picks have cleared are listed separately.
+
+The self-check recounts the typing, semantic typing, paired proof and bridge
+lines directly from the report. It also classifies every line from its text
+and requires each per-program gap to name a report row. With `--checker` and
+a v2 report, it also runs the real gate in a fresh interpreter and requires
+identical printed lines. Any failure exits nonzero. Without `--checker` the
+gate is not run, and the output says so. With the default `--rules lean`, the
+tool rebuilds the bridge evidence from the live Lean inventory, as the gate
+does. With `--rules report` or a v1 report, it reads the committed snapshot
+instead. Use `--current-corpus` to read a pinned 2.22.0 corpus from another
+checkout. A v1 report has only typing, paired proof and bridge gaps, so its
+count of clean rows is an upper bound. The latest run is in
 [obligation-frontier.md](obligation-frontier.md). It is a planning aid and
 certifies nothing.
 

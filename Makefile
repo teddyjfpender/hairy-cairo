@@ -383,7 +383,8 @@ check: lint lean audit-axioms hs rs test conform assurance-coverage
 
 ## obligation-frontier: rank the blockers behind production-preflight from an
 ## existing report. Reads only; reuses the gate's gap functions and fails if its
-## counts differ. Example: make obligation-frontier OBLIGATION_FRONTIER_ARGS=--json
+## recounts differ. Add --checker $(HC_CHECK) to compare with the real gate.
+## Example: make obligation-frontier OBLIGATION_FRONTIER_ARGS=--json
 OBLIGATION_REPORT ?= $(SCRATCH)/metered-coverage.json
 obligation-frontier:
 	$(PYTHON) tools/obligation_frontier.py $(OBLIGATION_REPORT) $(OBLIGATION_FRONTIER_ARGS)

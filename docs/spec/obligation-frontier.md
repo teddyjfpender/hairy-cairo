@@ -5,302 +5,1093 @@ python3 -I tools/obligation_frontier.py build/conform/metered-coverage.main-dec1
   --current-corpus ../hairy-cairo/build/targets/2.22.0/corpus
 -->
 
-**Which report this is.** No `hc-automatic-coverage/v2` report from PR #36
-(f17d5307) was available, and producing one would take a stale `hc-check`
-rebuild, the legacy oracle, the 2.22.0 corpus and a full coverage run,
-roughly 1 to 3 hours. This run therefore reads the 19 December v1 report
-copied from the main checkout (`build/conform/metered-coverage.json`, main
-HEAD 2061690b, sha256 `f23d9628e0b60e5f…`). The report does not record its
-producing commit. The tool ran from branch `codex/obligation-frontier`
-based on f17d5307, with the pinned 2.22.0 corpus read from main.
+**Which report this is.** No `hc-automatic-coverage/v2` report exists on
+this machine (searched every hairy-cairo worktree), and producing one for
+PR #36 (f17d5307) needs a stale `hc-check` rebuild, the legacy oracle, the
+2.22.0 corpus and a full coverage run, roughly 1 to 3 hours. This run
+therefore reads the 19 December v1 report copied from the main checkout
+(`build/conform/metered-coverage.json`, main HEAD 2061690b, sha256
+`f23d9628e0b60e5f…`). The report does not record its producing commit. The
+tool ran from branch `codex/obligation-frontier` based on f17d5307, with
+the pinned 2.22.0 corpus read from main.
 
-A v1 row has no operation, semantic, premise or replay fields. Only typing,
-paired source proof and bridge gaps can be evaluated, so the 499 lines below
-are **not** comparable with PR #36's 2,692 lines. The count of clean rows is
-an upper bound. Rerun on a fresh v2 report to get operation IDs, premise
-scopes and invocation coverage.
+**What this does not show.** A v1 row has no operation, semantic, premise
+or replay fields, so only typing, paired source proof and bridge gaps are
+evaluated. The 499 lines below are **not** comparable with PR #36's 2,691
+lines (2,692 at its parent 0cd4e0f), and the frontier of operation IDs and
+premise scopes is not produced. The count of clean rows is an upper bound.
+Two of the 200 paired-proof obligations are rows where the gate would raise
+on the v1 format instead of printing a line. They are listed under their own
+kind, `paired-v1`. The 121 missing bridges match the f17d5307 column of the
+PR #36 description; the 122 in its summary paragraph is the 0cd4e0f figure.
+
+**Self-check.** The release gate itself was not run: it rejects a v1 report
+at its header check. The checks below are independent recounts of the
+typing, paired and bridge lines read straight from the report and the
+committed bridge snapshot, plus a text classification of every line.
+Rerun with `--checker` on a v2 report to compare against the gate's
+printed lines.
+
+**Reading the greedy order.** Each per-program blocker is one proof for
+one program and version, so "paired source proof @ 2.19.6/boolean_ops" is
+one of 200 separate proofs. Here every row is blocked by its paired proof,
+and 44 rows have no other gap in this report, which is why the order starts
+with paired proofs and then typing fixes.
 
 - Report: `build/conform/metered-coverage.main-dec19.json` (hc-automatic-coverage/v1, sha256 `f23d9628e0b60e5f`)
 - Report checker sha256: `c6097d5af63d51d4`
 - Unevaluated gap kinds: semantic, operations, premise, word, invalid, replay
-- Note: v1 report: the gate rejects it at its header check, so the comparison is with the gate's per-row helpers for typing, paired source proof and bridges only. Semantic typing, operations, premises, word settlement and replay are not evaluated, so rows clean is an upper bound and the greedy order covers only these blockers.
-- Note: 2 paired-proof line(s) record a v1 KeyError the gate would raise instead.
+- Note: bridges read from the committed snapshot docs/spec/mathematical-operations-coverage.json. The gate rebuilds it from the live Lean inventory and aborts unless they are byte-identical.
+- Note: v1 report: the gate rejects it at its header check and cannot be run. Only typing, paired source proof and bridges are evaluated, through the gate's per-row helpers. Rows clean is an upper bound and the greedy order covers only these blockers.
+- Note: 2 paired-proof obligation(s) are listed as 'unevaluable': the gate would raise on these v1 rows instead of printing a line.
+- Note: the release gate itself was not run (that needs --checker and a v2 report). The self-check compares independent recounts of the typing, semantic typing, paired proof and bridge lines, and the classification of every line.
 
 ## Headline
 
 - Rows fully clean: 0 / 400 (upper bound)
 - Invocation-weighted operation coverage: not available
-- Diagnostic lines: 499
-- Self-check: PASS (tool 499 lines, gate 499 lines)
+- Diagnostic lines (tool): 499
+- Self-check: PASS (release gate not run; recounts and classification only)
+
+| check | result | detail |
+| --- | --- | --- |
+| consistency | pass | 0 mislabelled |
+| recount typing | pass | tool 178, report 178 |
+| recount bridge | pass | tool 121, report 121 |
+| recount paired+paired-v1 | pass | tool 200, report 200 |
+| attachment | pass | 0 unmatched |
 
 | category | count |
 | --- | ---: |
-| missing paired source proofs | 200 |
+| missing paired source proofs | 198 |
 | incomplete typing | 178 |
 | missing bridges | 121 |
+| paired source proofs a v1 report cannot evaluate (not a gate line) | 2 |
 
 | kind | count |
 | --- | ---: |
 | bridge | 121 |
-| paired | 200 |
+| paired | 198 |
+| paired-v1 | 2 |
+| typing | 178 |
+
+Distinct blockers by kind. Operation IDs and premise scopes are shared across programs and both versions. Every other kind is one obligation per program instance.
+
+| kind | blockers |
+| --- | ---: |
+| bridge | 121 |
+| paired | 198 |
+| paired-v1 | 2 |
 | typing | 178 |
 
 ## Blockers
 
-Rows are version/program/route. Finished if proved counts rows where this is the only blocker.
+Rows are version/program/route. Instances count version/program pairs. Finished if proved counts the rows this blocker would finish alone, including what a paired proof also clears.
 
-| blocker | kind | rows blocked | invocations | lines | finished if proved |
-| --- | --- | ---: | ---: | ---: | ---: |
-| paired source proof | paired | 400 | 0 | 200 | 44 |
-| typing | typing | 356 | 0 | 178 | 0 |
-| bridge:add_circuit_input (global) | bridge | 0 | 0 | 1 | 0 |
-| bridge:array_get (global) | bridge | 0 | 0 | 1 | 0 |
-| bridge:array_len (global) | bridge | 0 | 0 | 1 | 0 |
-| bridge:array_pop_front (global) | bridge | 0 | 0 | 1 | 0 |
-| bridge:array_pop_front_consume (global) | bridge | 0 | 0 | 1 | 0 |
-| bridge:array_slice (global) | bridge | 0 | 0 | 1 | 0 |
-| bridge:array_snapshot_multi_pop_back (global) | bridge | 0 | 0 | 1 | 0 |
-| bridge:array_snapshot_multi_pop_front (global) | bridge | 0 | 0 | 1 | 0 |
-| bridge:array_snapshot_pop_back (global) | bridge | 0 | 0 | 1 | 0 |
-| bridge:array_snapshot_pop_front (global) | bridge | 0 | 0 | 1 | 0 |
-| bridge:bitwise (global) | bridge | 0 | 0 | 1 | 0 |
-| bridge:blake2s_compress (global) | bridge | 0 | 0 | 1 | 0 |
-| bridge:blake2s_compress_guarantees (global) | bridge | 0 | 0 | 1 | 0 |
-| bridge:blake2s_finalize (global) | bridge | 0 | 0 | 1 | 0 |
-| bridge:blake2s_finalize_guarantees (global) | bridge | 0 | 0 | 1 | 0 |
-| bridge:bounded_int_constrain (global) | bridge | 0 | 0 | 1 | 0 |
-| bridge:bounded_int_div_rem (global) | bridge | 0 | 0 | 1 | 0 |
-| bridge:bounded_int_trim_max (global) | bridge | 0 | 0 | 1 | 0 |
-| bridge:bounded_int_trim_min (global) | bridge | 0 | 0 | 1 | 0 |
-| bridge:bytes31_try_from_felt252 (global) | bridge | 0 | 0 | 1 | 0 |
-| bridge:call_contract_syscall (global) | bridge | 0 | 0 | 1 | 0 |
-| bridge:cheatcode (global) | bridge | 0 | 0 | 1 | 0 |
-| bridge:circuit_failure_guarantee_verify (global) | bridge | 0 | 0 | 1 | 0 |
-| bridge:const_as_box (global) | bridge | 0 | 0 | 1 | 0 |
-| bridge:coupon_buy (global) | bridge | 0 | 0 | 1 | 0 |
-| bridge:coupon_call (global) | bridge | 0 | 0 | 1 | 0 |
-| bridge:coupon_refund (global) | bridge | 0 | 0 | 1 | 0 |
-| bridge:deploy_syscall (global) | bridge | 0 | 0 | 1 | 0 |
-| bridge:dummy_function_call (global) | bridge | 0 | 0 | 1 | 0 |
-| bridge:ec_neg (global) | bridge | 0 | 0 | 1 | 0 |
-| bridge:ec_neg_nz (global) | bridge | 0 | 0 | 1 | 0 |
-| bridge:ec_point_from_x_nz (global) | bridge | 0 | 0 | 1 | 0 |
-| bridge:ec_point_is_zero (global) | bridge | 0 | 0 | 1 | 0 |
-| bridge:ec_point_try_new_nz (global) | bridge | 0 | 0 | 1 | 0 |
-| bridge:ec_point_unwrap (global) | bridge | 0 | 0 | 1 | 0 |
-| bridge:ec_point_zero (global) | bridge | 0 | 0 | 1 | 0 |
-| bridge:ec_state_add (global) | bridge | 0 | 0 | 1 | 0 |
-| bridge:ec_state_add_mul (global) | bridge | 0 | 0 | 1 | 0 |
-| bridge:ec_state_init (global) | bridge | 0 | 0 | 1 | 0 |
-| bridge:ec_state_try_finalize_nz (global) | bridge | 0 | 0 | 1 | 0 |
-| bridge:emit_event_syscall (global) | bridge | 0 | 0 | 1 | 0 |
-| bridge:enum_boxed_match (global) | bridge | 0 | 0 | 1 | 0 |
-| bridge:enum_from_bounded_int (global) | bridge | 0 | 0 | 1 | 0 |
-| bridge:enum_snapshot_match (global) | bridge | 0 | 0 | 1 | 0 |
-| bridge:eval_circuit (global) | bridge | 0 | 0 | 1 | 0 |
-| bridge:felt252_dict_entry_finalize (global) | bridge | 0 | 0 | 1 | 0 |
-| bridge:felt252_dict_entry_get (global) | bridge | 0 | 0 | 1 | 0 |
-| bridge:felt252_dict_new (global) | bridge | 0 | 0 | 1 | 0 |
-| bridge:felt252_dict_squash (global) | bridge | 0 | 0 | 1 | 0 |
-| bridge:function_call (global) | bridge | 0 | 0 | 1 | 0 |
-| bridge:gas_reserve_create (global) | bridge | 0 | 0 | 1 | 0 |
-| bridge:gas_reserve_utilize (global) | bridge | 0 | 0 | 1 | 0 |
-| bridge:get_block_hash_syscall (global) | bridge | 0 | 0 | 1 | 0 |
-| bridge:get_builtin_costs (global) | bridge | 0 | 0 | 1 | 0 |
-| bridge:get_circuit_descriptor (global) | bridge | 0 | 0 | 1 | 0 |
-| bridge:get_circuit_output (global) | bridge | 0 | 0 | 1 | 0 |
-| bridge:get_class_hash_at_syscall (global) | bridge | 0 | 0 | 1 | 0 |
-| bridge:get_execution_info_syscall (global) | bridge | 0 | 0 | 1 | 0 |
-| bridge:get_execution_info_v2_syscall (global) | bridge | 0 | 0 | 1 | 0 |
-| bridge:get_execution_info_v3_syscall (global) | bridge | 0 | 0 | 1 | 0 |
-| bridge:hades_permutation (global) | bridge | 0 | 0 | 1 | 0 |
-| bridge:init_circuit_data (global) | bridge | 0 | 0 | 1 | 0 |
-| bridge:int_range_pop_front (global) | bridge | 0 | 0 | 1 | 0 |
-| bridge:int_range_try_new (global) | bridge | 0 | 0 | 1 | 0 |
-| bridge:into_box (global) | bridge | 0 | 0 | 1 | 0 |
-| bridge:keccak_syscall (global) | bridge | 0 | 0 | 1 | 0 |
-| bridge:library_call_syscall (global) | bridge | 0 | 0 | 1 | 0 |
-| bridge:local_into_box (global) | bridge | 0 | 0 | 1 | 0 |
-| bridge:match_nullable (global) | bridge | 0 | 0 | 1 | 0 |
-| bridge:meta_tx_v0_syscall (global) | bridge | 0 | 0 | 1 | 0 |
-| bridge:null (global) | bridge | 0 | 0 | 1 | 0 |
-| bridge:pedersen (global) | bridge | 0 | 0 | 1 | 0 |
-| bridge:print (global) | bridge | 0 | 0 | 1 | 0 |
-| bridge:qm31_const (global) | bridge | 0 | 0 | 1 | 0 |
-| bridge:qm31_is_zero (global) | bridge | 0 | 0 | 1 | 0 |
-| bridge:qm31_pack (global) | bridge | 0 | 0 | 1 | 0 |
-| bridge:qm31_unpack (global) | bridge | 0 | 0 | 1 | 0 |
-| bridge:replace_class_syscall (global) | bridge | 0 | 0 | 1 | 0 |
-| bridge:secp256k1_add_syscall (global) | bridge | 0 | 0 | 1 | 0 |
-| bridge:secp256k1_get_point_from_x_syscall (global) | bridge | 0 | 0 | 1 | 0 |
-| bridge:secp256k1_get_xy_syscall (global) | bridge | 0 | 0 | 1 | 0 |
-| bridge:secp256k1_mul_syscall (global) | bridge | 0 | 0 | 1 | 0 |
-| bridge:secp256k1_new_syscall (global) | bridge | 0 | 0 | 1 | 0 |
-| bridge:secp256r1_add_syscall (global) | bridge | 0 | 0 | 1 | 0 |
-| bridge:secp256r1_get_point_from_x_syscall (global) | bridge | 0 | 0 | 1 | 0 |
-| bridge:secp256r1_get_xy_syscall (global) | bridge | 0 | 0 | 1 | 0 |
-| bridge:secp256r1_mul_syscall (global) | bridge | 0 | 0 | 1 | 0 |
-| bridge:secp256r1_new_syscall (global) | bridge | 0 | 0 | 1 | 0 |
-| bridge:send_message_to_l1_syscall (global) | bridge | 0 | 0 | 1 | 0 |
-| bridge:sha256_process_block_syscall (global) | bridge | 0 | 0 | 1 | 0 |
-| bridge:sha512_process_block_syscall (global) | bridge | 0 | 0 | 1 | 0 |
-| bridge:span_from_tuple (global) | bridge | 0 | 0 | 1 | 0 |
-| bridge:storage_address_from_base_and_offset (global) | bridge | 0 | 0 | 1 | 0 |
-| bridge:storage_address_try_from_felt252 (global) | bridge | 0 | 0 | 1 | 0 |
-| bridge:storage_base_address_from_felt252 (global) | bridge | 0 | 0 | 1 | 0 |
-| bridge:storage_read_syscall (global) | bridge | 0 | 0 | 1 | 0 |
-| bridge:storage_write_syscall (global) | bridge | 0 | 0 | 1 | 0 |
-| bridge:struct_boxed_deconstruct (global) | bridge | 0 | 0 | 1 | 0 |
-| bridge:trace (global) | bridge | 0 | 0 | 1 | 0 |
-| bridge:try_into_circuit_modulus (global) | bridge | 0 | 0 | 1 | 0 |
-| bridge:tuple_from_span (global) | bridge | 0 | 0 | 1 | 0 |
-| bridge:u128_byte_reverse (global) | bridge | 0 | 0 | 1 | 0 |
-| bridge:u128_guarantee_mul (global) | bridge | 0 | 0 | 1 | 0 |
-| bridge:u128_mul_guarantee_verify (global) | bridge | 0 | 0 | 1 | 0 |
-| bridge:u16_bitwise (global) | bridge | 0 | 0 | 1 | 0 |
-| bridge:u256_guarantee_inv_mod_n (global) | bridge | 0 | 0 | 1 | 0 |
-| bridge:u256_is_zero (global) | bridge | 0 | 0 | 1 | 0 |
-| bridge:u256_safe_divmod (global) | bridge | 0 | 0 | 1 | 0 |
-| bridge:u256_sqrt (global) | bridge | 0 | 0 | 1 | 0 |
-| bridge:u32_bitwise (global) | bridge | 0 | 0 | 1 | 0 |
-| bridge:u512_safe_divmod_by_u256 (global) | bridge | 0 | 0 | 1 | 0 |
-| bridge:u64_bitwise (global) | bridge | 0 | 0 | 1 | 0 |
-| bridge:u8_bitwise (global) | bridge | 0 | 0 | 1 | 0 |
-| bridge:u96_guarantee_verify (global) | bridge | 0 | 0 | 1 | 0 |
-| bridge:u96_limbs_less_than_guarantee_verify (global) | bridge | 0 | 0 | 1 | 0 |
-| bridge:u96_limbs_less_than_guarantee_verify_v2 (global) | bridge | 0 | 0 | 1 | 0 |
-| bridge:u96_single_limb_less_than_guarantee_verify (global) | bridge | 0 | 0 | 1 | 0 |
-| bridge:unbox (global) | bridge | 0 | 0 | 1 | 0 |
-| bridge:unsafe_panic (global) | bridge | 0 | 0 | 1 | 0 |
-| bridge:withdraw_gas (global) | bridge | 0 | 0 | 1 | 0 |
-| bridge:withdraw_gas_all (global) | bridge | 0 | 0 | 1 | 0 |
+| blocker | kind | rows blocked | instances | invocations | lines | finished if proved | also clears |
+| --- | --- | ---: | ---: | ---: | ---: | ---: | --- |
+| paired source proof @ 2.19.6/ap_revocation | paired | 2 | 1 | 0 | 1 | 2 |  |
+| paired source proof @ 2.19.6/boolean_ops | paired | 2 | 1 | 0 | 1 | 2 |  |
+| paired source proof @ 2.19.6/bounded_nonzero | paired | 2 | 1 | 0 | 1 | 2 |  |
+| paired source proof @ 2.19.6/conversions | paired | 2 | 1 | 0 | 1 | 2 |  |
+| paired source proof @ 2.19.6/felt_arith | paired-v1 | 2 | 1 | 0 | 1 | 2 |  |
+| paired source proof @ 2.19.6/gas_balance | paired | 2 | 1 | 0 | 1 | 2 |  |
+| paired source proof @ 2.19.6/i128_ops | paired | 2 | 1 | 0 | 1 | 2 |  |
+| paired source proof @ 2.19.6/int_consts | paired | 2 | 1 | 0 | 1 | 2 |  |
+| paired source proof @ 2.19.6/legacy_constants | paired | 2 | 1 | 0 | 1 | 2 |  |
+| paired source proof @ 2.19.6/sint_ops | paired | 2 | 1 | 0 | 1 | 2 |  |
+| paired source proof @ 2.19.6/sn_addresses | paired | 2 | 1 | 0 | 1 | 2 |  |
+| paired source proof @ 2.22.0/ap_revocation | paired | 2 | 1 | 0 | 1 | 2 |  |
+| paired source proof @ 2.22.0/boolean_ops | paired | 2 | 1 | 0 | 1 | 2 |  |
+| paired source proof @ 2.22.0/bounded_nonzero | paired | 2 | 1 | 0 | 1 | 2 |  |
+| paired source proof @ 2.22.0/conversions | paired | 2 | 1 | 0 | 1 | 2 |  |
+| paired source proof @ 2.22.0/felt_arith | paired-v1 | 2 | 1 | 0 | 1 | 2 |  |
+| paired source proof @ 2.22.0/gas_balance | paired | 2 | 1 | 0 | 1 | 2 |  |
+| paired source proof @ 2.22.0/i128_ops | paired | 2 | 1 | 0 | 1 | 2 |  |
+| paired source proof @ 2.22.0/int_consts | paired | 2 | 1 | 0 | 1 | 2 |  |
+| paired source proof @ 2.22.0/legacy_constants | paired | 2 | 1 | 0 | 1 | 2 |  |
+| paired source proof @ 2.22.0/sint_ops | paired | 2 | 1 | 0 | 1 | 2 |  |
+| paired source proof @ 2.22.0/sn_addresses | paired | 2 | 1 | 0 | 1 | 2 |  |
+| paired source proof @ 2.19.6/account_multisig | paired | 2 | 1 | 0 | 1 | 0 |  |
+| paired source proof @ 2.19.6/amm_swap | paired | 2 | 1 | 0 | 1 | 0 |  |
+| paired source proof @ 2.19.6/array_ops | paired | 2 | 1 | 0 | 1 | 0 |  |
+| paired source proof @ 2.19.6/bitwise_ops | paired | 2 | 1 | 0 | 1 | 0 |  |
+| paired source proof @ 2.19.6/bitwise_u256 | paired | 2 | 1 | 0 | 1 | 0 |  |
+| paired source proof @ 2.19.6/blake_blocks | paired | 2 | 1 | 0 | 1 | 0 |  |
+| paired source proof @ 2.19.6/blake_guarantees | paired | 2 | 1 | 0 | 1 | 0 |  |
+| paired source proof @ 2.19.6/bounded_guarantees | paired | 2 | 1 | 0 | 1 | 0 |  |
+| paired source proof @ 2.19.6/boxed_enum_gas | paired | 2 | 1 | 0 | 1 | 0 |  |
+| paired source proof @ 2.19.6/boxes_spans | paired | 2 | 1 | 0 | 1 | 0 |  |
+| paired source proof @ 2.19.6/byte_array | paired | 2 | 1 | 0 | 1 | 0 |  |
+| paired source proof @ 2.19.6/bytes31_ops | paired | 2 | 1 | 0 | 1 | 0 |  |
+| paired source proof @ 2.19.6/circuit_failure | paired | 2 | 1 | 0 | 1 | 0 |  |
+| paired source proof @ 2.19.6/circuit_inverse | paired | 2 | 1 | 0 | 1 | 0 |  |
+| paired source proof @ 2.19.6/circuit_modmul | paired | 2 | 1 | 0 | 1 | 0 |  |
+| paired source proof @ 2.19.6/circuit_shared | paired | 2 | 1 | 0 | 1 | 0 |  |
+| paired source proof @ 2.19.6/closures | paired | 2 | 1 | 0 | 1 | 0 |  |
+| paired source proof @ 2.19.6/debug_branch | paired | 2 | 1 | 0 | 1 | 0 |  |
+| paired source proof @ 2.19.6/dict_entries | paired | 2 | 1 | 0 | 1 | 0 |  |
+| paired source proof @ 2.19.6/dict_entry | paired | 2 | 1 | 0 | 1 | 0 |  |
+| paired source proof @ 2.19.6/dict_felt | paired | 2 | 1 | 0 | 1 | 0 |  |
+| paired source proof @ 2.19.6/div_rem | paired | 2 | 1 | 0 | 1 | 0 |  |
+| paired source proof @ 2.19.6/ec_ops | paired | 2 | 1 | 0 | 1 | 0 |  |
+| paired source proof @ 2.19.6/ec_points | paired | 2 | 1 | 0 | 1 | 0 |  |
+| paired source proof @ 2.19.6/enum_payloads | paired | 2 | 1 | 0 | 1 | 0 |  |
+| paired source proof @ 2.19.6/erc20_allowance | paired | 2 | 1 | 0 | 1 | 0 |  |
+| paired source proof @ 2.19.6/erc20_event_serde | paired | 2 | 1 | 0 | 1 | 0 |  |
+| paired source proof @ 2.19.6/erc20_supply_u256 | paired | 2 | 1 | 0 | 1 | 0 |  |
+| paired source proof @ 2.19.6/erc20_transfer | paired | 2 | 1 | 0 | 1 | 0 |  |
+| paired source proof @ 2.19.6/felt_compare | paired | 2 | 1 | 0 | 1 | 0 |  |
+| paired source proof @ 2.19.6/felt_div | paired | 2 | 1 | 0 | 1 | 0 |  |
+| paired source proof @ 2.19.6/forward_snapshots | paired | 2 | 1 | 0 | 1 | 0 |  |
+| paired source proof @ 2.19.6/gas_with_builtins | paired | 2 | 1 | 0 | 1 | 0 |  |
+| paired source proof @ 2.19.6/generics_traits | paired | 2 | 1 | 0 | 1 | 0 |  |
+| paired source proof @ 2.19.6/hash_mix | paired | 2 | 1 | 0 | 1 | 0 |  |
+| paired source proof @ 2.19.6/i128_math | paired | 2 | 1 | 0 | 1 | 0 |  |
+| paired source proof @ 2.19.6/i8_math | paired | 2 | 1 | 0 | 1 | 0 |  |
+| paired source proof @ 2.19.6/insertion_sort | paired | 2 | 1 | 0 | 1 | 0 |  |
+| paired source proof @ 2.19.6/integer_sqrt | paired | 2 | 1 | 0 | 1 | 0 |  |
+| paired source proof @ 2.19.6/keccak_u256 | paired | 2 | 1 | 0 | 1 | 0 |  |
+| paired source proof @ 2.19.6/loop_break | paired | 2 | 1 | 0 | 1 | 0 |  |
+| paired source proof @ 2.19.6/loop_sum | paired | 2 | 1 | 0 | 1 | 0 |  |
+| paired source proof @ 2.19.6/match_enum | paired | 2 | 1 | 0 | 1 | 0 |  |
+| paired source proof @ 2.19.6/merkle_claim | paired | 2 | 1 | 0 | 1 | 0 |  |
+| paired source proof @ 2.19.6/multicall_calldata | paired | 2 | 1 | 0 | 1 | 0 |  |
+| paired source proof @ 2.19.6/mutual_recursion | paired | 2 | 1 | 0 | 1 | 0 |  |
+| paired source proof @ 2.19.6/nested_arrays | paired | 2 | 1 | 0 | 1 | 0 |  |
+| paired source proof @ 2.19.6/nullable_box | paired | 2 | 1 | 0 | 1 | 0 |  |
+| paired source proof @ 2.19.6/option_result | paired | 2 | 1 | 0 | 1 | 0 |  |
+| paired source proof @ 2.19.6/panic_message | paired | 2 | 1 | 0 | 1 | 0 |  |
+| paired source proof @ 2.19.6/panic_path | paired | 2 | 1 | 0 | 1 | 0 |  |
+| paired source proof @ 2.19.6/pedersen_hash | paired | 2 | 1 | 0 | 1 | 0 |  |
+| paired source proof @ 2.19.6/poseidon_hash | paired | 2 | 1 | 0 | 1 | 0 |  |
+| paired source proof @ 2.19.6/qm31_ops | paired | 2 | 1 | 0 | 1 | 0 |  |
+| paired source proof @ 2.19.6/range_iterator | paired | 2 | 1 | 0 | 1 | 0 |  |
+| paired source proof @ 2.19.6/range_signed | paired | 2 | 1 | 0 | 1 | 0 |  |
+| paired source proof @ 2.19.6/recursion_fib | paired | 2 | 1 | 0 | 1 | 0 |  |
+| paired source proof @ 2.19.6/serde_roundtrip | paired | 2 | 1 | 0 | 1 | 0 |  |
+| paired source proof @ 2.19.6/sha256_words | paired | 2 | 1 | 0 | 1 | 0 |  |
+| paired source proof @ 2.19.6/sha512_block | paired | 2 | 1 | 0 | 1 | 0 |  |
+| paired source proof @ 2.19.6/shifts_pow2 | paired | 2 | 1 | 0 | 1 | 0 |  |
+| paired source proof @ 2.19.6/small_checks | paired | 2 | 1 | 0 | 1 | 0 |  |
+| paired source proof @ 2.19.6/sn_calls | paired | 2 | 1 | 0 | 1 | 0 |  |
+| paired source proof @ 2.19.6/sn_cheatcode | paired | 2 | 1 | 0 | 1 | 0 |  |
+| paired source proof @ 2.19.6/sn_events | paired | 2 | 1 | 0 | 1 | 0 |  |
+| paired source proof @ 2.19.6/sn_exec_info | paired | 2 | 1 | 0 | 1 | 0 |  |
+| paired source proof @ 2.19.6/sn_secp256k1 | paired | 2 | 1 | 0 | 1 | 0 |  |
+| paired source proof @ 2.19.6/sn_secp256r1 | paired | 2 | 1 | 0 | 1 | 0 |  |
+| paired source proof @ 2.19.6/sn_storage | paired | 2 | 1 | 0 | 1 | 0 |  |
+| paired source proof @ 2.19.6/snapshots_bytes31 | paired | 2 | 1 | 0 | 1 | 0 |  |
+| paired source proof @ 2.19.6/span_slice | paired | 2 | 1 | 0 | 1 | 0 |  |
+| paired source proof @ 2.19.6/storage_roundtrip | paired | 2 | 1 | 0 | 1 | 0 |  |
+| paired source proof @ 2.19.6/struct_option | paired | 2 | 1 | 0 | 1 | 0 |  |
+| paired source proof @ 2.19.6/tuple_struct | paired | 2 | 1 | 0 | 1 | 0 |  |
+| paired source proof @ 2.19.6/tx_nonce_hash | paired | 2 | 1 | 0 | 1 | 0 |  |
+| paired source proof @ 2.19.6/u128_math | paired | 2 | 1 | 0 | 1 | 0 |  |
+| paired source proof @ 2.19.6/u16_math | paired | 2 | 1 | 0 | 1 | 0 |  |
+| paired source proof @ 2.19.6/u256_checked_math | paired | 2 | 1 | 0 | 1 | 0 |  |
+| paired source proof @ 2.19.6/u256_divmod | paired | 2 | 1 | 0 | 1 | 0 |  |
+| paired source proof @ 2.19.6/u256_inv_mod | paired | 2 | 1 | 0 | 1 | 0 |  |
+| paired source proof @ 2.19.6/u256_math | paired | 2 | 1 | 0 | 1 | 0 |  |
+| paired source proof @ 2.19.6/u256_muldiv | paired | 2 | 1 | 0 | 1 | 0 |  |
+| paired source proof @ 2.19.6/u32_math | paired | 2 | 1 | 0 | 1 | 0 |  |
+| paired source proof @ 2.19.6/u512_divmod | paired | 2 | 1 | 0 | 1 | 0 |  |
+| paired source proof @ 2.19.6/u64_math | paired | 2 | 1 | 0 | 1 | 0 |  |
+| paired source proof @ 2.19.6/u8_math | paired | 2 | 1 | 0 | 1 | 0 |  |
+| paired source proof @ 2.19.6/uint_narrow | paired | 2 | 1 | 0 | 1 | 0 |  |
+| paired source proof @ 2.19.6/unreachable_branch | paired | 2 | 1 | 0 | 1 | 0 |  |
+| paired source proof @ 2.19.6/wide_mul | paired | 2 | 1 | 0 | 1 | 0 |  |
+| paired source proof @ 2.22.0/account_multisig | paired | 2 | 1 | 0 | 1 | 0 |  |
+| paired source proof @ 2.22.0/amm_swap | paired | 2 | 1 | 0 | 1 | 0 |  |
+| paired source proof @ 2.22.0/array_ops | paired | 2 | 1 | 0 | 1 | 0 |  |
+| paired source proof @ 2.22.0/bitwise_ops | paired | 2 | 1 | 0 | 1 | 0 |  |
+| paired source proof @ 2.22.0/bitwise_u256 | paired | 2 | 1 | 0 | 1 | 0 |  |
+| paired source proof @ 2.22.0/blake_blocks | paired | 2 | 1 | 0 | 1 | 0 |  |
+| paired source proof @ 2.22.0/blake_guarantees | paired | 2 | 1 | 0 | 1 | 0 |  |
+| paired source proof @ 2.22.0/bounded_guarantees | paired | 2 | 1 | 0 | 1 | 0 |  |
+| paired source proof @ 2.22.0/boxed_enum_gas | paired | 2 | 1 | 0 | 1 | 0 |  |
+| paired source proof @ 2.22.0/boxes_spans | paired | 2 | 1 | 0 | 1 | 0 |  |
+| paired source proof @ 2.22.0/byte_array | paired | 2 | 1 | 0 | 1 | 0 |  |
+| paired source proof @ 2.22.0/bytes31_ops | paired | 2 | 1 | 0 | 1 | 0 |  |
+| paired source proof @ 2.22.0/circuit_failure | paired | 2 | 1 | 0 | 1 | 0 |  |
+| paired source proof @ 2.22.0/circuit_inverse | paired | 2 | 1 | 0 | 1 | 0 |  |
+| paired source proof @ 2.22.0/circuit_modmul | paired | 2 | 1 | 0 | 1 | 0 |  |
+| paired source proof @ 2.22.0/circuit_shared | paired | 2 | 1 | 0 | 1 | 0 |  |
+| paired source proof @ 2.22.0/closures | paired | 2 | 1 | 0 | 1 | 0 |  |
+| paired source proof @ 2.22.0/debug_branch | paired | 2 | 1 | 0 | 1 | 0 |  |
+| paired source proof @ 2.22.0/dict_entries | paired | 2 | 1 | 0 | 1 | 0 |  |
+| paired source proof @ 2.22.0/dict_entry | paired | 2 | 1 | 0 | 1 | 0 |  |
+| paired source proof @ 2.22.0/dict_felt | paired | 2 | 1 | 0 | 1 | 0 |  |
+| paired source proof @ 2.22.0/div_rem | paired | 2 | 1 | 0 | 1 | 0 |  |
+| paired source proof @ 2.22.0/ec_ops | paired | 2 | 1 | 0 | 1 | 0 |  |
+| paired source proof @ 2.22.0/ec_points | paired | 2 | 1 | 0 | 1 | 0 |  |
+| paired source proof @ 2.22.0/enum_payloads | paired | 2 | 1 | 0 | 1 | 0 |  |
+| paired source proof @ 2.22.0/erc20_allowance | paired | 2 | 1 | 0 | 1 | 0 |  |
+| paired source proof @ 2.22.0/erc20_event_serde | paired | 2 | 1 | 0 | 1 | 0 |  |
+| paired source proof @ 2.22.0/erc20_supply_u256 | paired | 2 | 1 | 0 | 1 | 0 |  |
+| paired source proof @ 2.22.0/erc20_transfer | paired | 2 | 1 | 0 | 1 | 0 |  |
+| paired source proof @ 2.22.0/felt_compare | paired | 2 | 1 | 0 | 1 | 0 |  |
+| paired source proof @ 2.22.0/felt_div | paired | 2 | 1 | 0 | 1 | 0 |  |
+| paired source proof @ 2.22.0/forward_snapshots | paired | 2 | 1 | 0 | 1 | 0 |  |
+| paired source proof @ 2.22.0/gas_with_builtins | paired | 2 | 1 | 0 | 1 | 0 |  |
+| paired source proof @ 2.22.0/generics_traits | paired | 2 | 1 | 0 | 1 | 0 |  |
+| paired source proof @ 2.22.0/hash_mix | paired | 2 | 1 | 0 | 1 | 0 |  |
+| paired source proof @ 2.22.0/i128_math | paired | 2 | 1 | 0 | 1 | 0 |  |
+| paired source proof @ 2.22.0/i8_math | paired | 2 | 1 | 0 | 1 | 0 |  |
+| paired source proof @ 2.22.0/insertion_sort | paired | 2 | 1 | 0 | 1 | 0 |  |
+| paired source proof @ 2.22.0/integer_sqrt | paired | 2 | 1 | 0 | 1 | 0 |  |
+| paired source proof @ 2.22.0/keccak_u256 | paired | 2 | 1 | 0 | 1 | 0 |  |
+| paired source proof @ 2.22.0/loop_break | paired | 2 | 1 | 0 | 1 | 0 |  |
+| paired source proof @ 2.22.0/loop_sum | paired | 2 | 1 | 0 | 1 | 0 |  |
+| paired source proof @ 2.22.0/match_enum | paired | 2 | 1 | 0 | 1 | 0 |  |
+| paired source proof @ 2.22.0/merkle_claim | paired | 2 | 1 | 0 | 1 | 0 |  |
+| paired source proof @ 2.22.0/multicall_calldata | paired | 2 | 1 | 0 | 1 | 0 |  |
+| paired source proof @ 2.22.0/mutual_recursion | paired | 2 | 1 | 0 | 1 | 0 |  |
+| paired source proof @ 2.22.0/nested_arrays | paired | 2 | 1 | 0 | 1 | 0 |  |
+| paired source proof @ 2.22.0/nullable_box | paired | 2 | 1 | 0 | 1 | 0 |  |
+| paired source proof @ 2.22.0/option_result | paired | 2 | 1 | 0 | 1 | 0 |  |
+| paired source proof @ 2.22.0/panic_message | paired | 2 | 1 | 0 | 1 | 0 |  |
+| paired source proof @ 2.22.0/panic_path | paired | 2 | 1 | 0 | 1 | 0 |  |
+| paired source proof @ 2.22.0/pedersen_hash | paired | 2 | 1 | 0 | 1 | 0 |  |
+| paired source proof @ 2.22.0/poseidon_hash | paired | 2 | 1 | 0 | 1 | 0 |  |
+| paired source proof @ 2.22.0/qm31_ops | paired | 2 | 1 | 0 | 1 | 0 |  |
+| paired source proof @ 2.22.0/range_iterator | paired | 2 | 1 | 0 | 1 | 0 |  |
+| paired source proof @ 2.22.0/range_signed | paired | 2 | 1 | 0 | 1 | 0 |  |
+| paired source proof @ 2.22.0/recursion_fib | paired | 2 | 1 | 0 | 1 | 0 |  |
+| paired source proof @ 2.22.0/serde_roundtrip | paired | 2 | 1 | 0 | 1 | 0 |  |
+| paired source proof @ 2.22.0/sha256_words | paired | 2 | 1 | 0 | 1 | 0 |  |
+| paired source proof @ 2.22.0/sha512_block | paired | 2 | 1 | 0 | 1 | 0 |  |
+| paired source proof @ 2.22.0/shifts_pow2 | paired | 2 | 1 | 0 | 1 | 0 |  |
+| paired source proof @ 2.22.0/small_checks | paired | 2 | 1 | 0 | 1 | 0 |  |
+| paired source proof @ 2.22.0/sn_calls | paired | 2 | 1 | 0 | 1 | 0 |  |
+| paired source proof @ 2.22.0/sn_cheatcode | paired | 2 | 1 | 0 | 1 | 0 |  |
+| paired source proof @ 2.22.0/sn_events | paired | 2 | 1 | 0 | 1 | 0 |  |
+| paired source proof @ 2.22.0/sn_exec_info | paired | 2 | 1 | 0 | 1 | 0 |  |
+| paired source proof @ 2.22.0/sn_secp256k1 | paired | 2 | 1 | 0 | 1 | 0 |  |
+| paired source proof @ 2.22.0/sn_secp256r1 | paired | 2 | 1 | 0 | 1 | 0 |  |
+| paired source proof @ 2.22.0/sn_storage | paired | 2 | 1 | 0 | 1 | 0 |  |
+| paired source proof @ 2.22.0/snapshots_bytes31 | paired | 2 | 1 | 0 | 1 | 0 |  |
+| paired source proof @ 2.22.0/span_slice | paired | 2 | 1 | 0 | 1 | 0 |  |
+| paired source proof @ 2.22.0/storage_roundtrip | paired | 2 | 1 | 0 | 1 | 0 |  |
+| paired source proof @ 2.22.0/struct_option | paired | 2 | 1 | 0 | 1 | 0 |  |
+| paired source proof @ 2.22.0/tuple_struct | paired | 2 | 1 | 0 | 1 | 0 |  |
+| paired source proof @ 2.22.0/tx_nonce_hash | paired | 2 | 1 | 0 | 1 | 0 |  |
+| paired source proof @ 2.22.0/u128_math | paired | 2 | 1 | 0 | 1 | 0 |  |
+| paired source proof @ 2.22.0/u16_math | paired | 2 | 1 | 0 | 1 | 0 |  |
+| paired source proof @ 2.22.0/u256_checked_math | paired | 2 | 1 | 0 | 1 | 0 |  |
+| paired source proof @ 2.22.0/u256_divmod | paired | 2 | 1 | 0 | 1 | 0 |  |
+| paired source proof @ 2.22.0/u256_inv_mod | paired | 2 | 1 | 0 | 1 | 0 |  |
+| paired source proof @ 2.22.0/u256_math | paired | 2 | 1 | 0 | 1 | 0 |  |
+| paired source proof @ 2.22.0/u256_muldiv | paired | 2 | 1 | 0 | 1 | 0 |  |
+| paired source proof @ 2.22.0/u32_math | paired | 2 | 1 | 0 | 1 | 0 |  |
+| paired source proof @ 2.22.0/u512_divmod | paired | 2 | 1 | 0 | 1 | 0 |  |
+| paired source proof @ 2.22.0/u64_math | paired | 2 | 1 | 0 | 1 | 0 |  |
+| paired source proof @ 2.22.0/u8_math | paired | 2 | 1 | 0 | 1 | 0 |  |
+| paired source proof @ 2.22.0/uint_narrow | paired | 2 | 1 | 0 | 1 | 0 |  |
+| paired source proof @ 2.22.0/unreachable_branch | paired | 2 | 1 | 0 | 1 | 0 |  |
+| paired source proof @ 2.22.0/wide_mul | paired | 2 | 1 | 0 | 1 | 0 |  |
+| typing @ 2.19.6/account_multisig | typing | 2 | 1 | 0 | 1 | 0 |  |
+| typing @ 2.19.6/amm_swap | typing | 2 | 1 | 0 | 1 | 0 |  |
+| typing @ 2.19.6/array_ops | typing | 2 | 1 | 0 | 1 | 0 |  |
+| typing @ 2.19.6/bitwise_ops | typing | 2 | 1 | 0 | 1 | 0 |  |
+| typing @ 2.19.6/bitwise_u256 | typing | 2 | 1 | 0 | 1 | 0 |  |
+| typing @ 2.19.6/blake_blocks | typing | 2 | 1 | 0 | 1 | 0 |  |
+| typing @ 2.19.6/blake_guarantees | typing | 2 | 1 | 0 | 1 | 0 |  |
+| typing @ 2.19.6/bounded_guarantees | typing | 2 | 1 | 0 | 1 | 0 |  |
+| typing @ 2.19.6/boxed_enum_gas | typing | 2 | 1 | 0 | 1 | 0 |  |
+| typing @ 2.19.6/boxes_spans | typing | 2 | 1 | 0 | 1 | 0 |  |
+| typing @ 2.19.6/byte_array | typing | 2 | 1 | 0 | 1 | 0 |  |
+| typing @ 2.19.6/bytes31_ops | typing | 2 | 1 | 0 | 1 | 0 |  |
+| typing @ 2.19.6/circuit_failure | typing | 2 | 1 | 0 | 1 | 0 |  |
+| typing @ 2.19.6/circuit_inverse | typing | 2 | 1 | 0 | 1 | 0 |  |
+| typing @ 2.19.6/circuit_modmul | typing | 2 | 1 | 0 | 1 | 0 |  |
+| typing @ 2.19.6/circuit_shared | typing | 2 | 1 | 0 | 1 | 0 |  |
+| typing @ 2.19.6/closures | typing | 2 | 1 | 0 | 1 | 0 |  |
+| typing @ 2.19.6/debug_branch | typing | 2 | 1 | 0 | 1 | 0 |  |
+| typing @ 2.19.6/dict_entries | typing | 2 | 1 | 0 | 1 | 0 |  |
+| typing @ 2.19.6/dict_entry | typing | 2 | 1 | 0 | 1 | 0 |  |
+| typing @ 2.19.6/dict_felt | typing | 2 | 1 | 0 | 1 | 0 |  |
+| typing @ 2.19.6/div_rem | typing | 2 | 1 | 0 | 1 | 0 |  |
+| typing @ 2.19.6/ec_ops | typing | 2 | 1 | 0 | 1 | 0 |  |
+| typing @ 2.19.6/ec_points | typing | 2 | 1 | 0 | 1 | 0 |  |
+| typing @ 2.19.6/enum_payloads | typing | 2 | 1 | 0 | 1 | 0 |  |
+| typing @ 2.19.6/erc20_allowance | typing | 2 | 1 | 0 | 1 | 0 |  |
+| typing @ 2.19.6/erc20_event_serde | typing | 2 | 1 | 0 | 1 | 0 |  |
+| typing @ 2.19.6/erc20_supply_u256 | typing | 2 | 1 | 0 | 1 | 0 |  |
+| typing @ 2.19.6/erc20_transfer | typing | 2 | 1 | 0 | 1 | 0 |  |
+| typing @ 2.19.6/felt_compare | typing | 2 | 1 | 0 | 1 | 0 |  |
+| typing @ 2.19.6/felt_div | typing | 2 | 1 | 0 | 1 | 0 |  |
+| typing @ 2.19.6/forward_snapshots | typing | 2 | 1 | 0 | 1 | 0 |  |
+| typing @ 2.19.6/gas_with_builtins | typing | 2 | 1 | 0 | 1 | 0 |  |
+| typing @ 2.19.6/generics_traits | typing | 2 | 1 | 0 | 1 | 0 |  |
+| typing @ 2.19.6/hash_mix | typing | 2 | 1 | 0 | 1 | 0 |  |
+| typing @ 2.19.6/i128_math | typing | 2 | 1 | 0 | 1 | 0 |  |
+| typing @ 2.19.6/i8_math | typing | 2 | 1 | 0 | 1 | 0 |  |
+| typing @ 2.19.6/insertion_sort | typing | 2 | 1 | 0 | 1 | 0 |  |
+| typing @ 2.19.6/integer_sqrt | typing | 2 | 1 | 0 | 1 | 0 |  |
+| typing @ 2.19.6/keccak_u256 | typing | 2 | 1 | 0 | 1 | 0 |  |
+| typing @ 2.19.6/loop_break | typing | 2 | 1 | 0 | 1 | 0 |  |
+| typing @ 2.19.6/loop_sum | typing | 2 | 1 | 0 | 1 | 0 |  |
+| typing @ 2.19.6/match_enum | typing | 2 | 1 | 0 | 1 | 0 |  |
+| typing @ 2.19.6/merkle_claim | typing | 2 | 1 | 0 | 1 | 0 |  |
+| typing @ 2.19.6/multicall_calldata | typing | 2 | 1 | 0 | 1 | 0 |  |
+| typing @ 2.19.6/mutual_recursion | typing | 2 | 1 | 0 | 1 | 0 |  |
+| typing @ 2.19.6/nested_arrays | typing | 2 | 1 | 0 | 1 | 0 |  |
+| typing @ 2.19.6/nullable_box | typing | 2 | 1 | 0 | 1 | 0 |  |
+| typing @ 2.19.6/option_result | typing | 2 | 1 | 0 | 1 | 0 |  |
+| typing @ 2.19.6/panic_message | typing | 2 | 1 | 0 | 1 | 0 |  |
+| typing @ 2.19.6/panic_path | typing | 2 | 1 | 0 | 1 | 0 |  |
+| typing @ 2.19.6/pedersen_hash | typing | 2 | 1 | 0 | 1 | 0 |  |
+| typing @ 2.19.6/poseidon_hash | typing | 2 | 1 | 0 | 1 | 0 |  |
+| typing @ 2.19.6/qm31_ops | typing | 2 | 1 | 0 | 1 | 0 |  |
+| typing @ 2.19.6/range_iterator | typing | 2 | 1 | 0 | 1 | 0 |  |
+| typing @ 2.19.6/range_signed | typing | 2 | 1 | 0 | 1 | 0 |  |
+| typing @ 2.19.6/recursion_fib | typing | 2 | 1 | 0 | 1 | 0 |  |
+| typing @ 2.19.6/serde_roundtrip | typing | 2 | 1 | 0 | 1 | 0 |  |
+| typing @ 2.19.6/sha256_words | typing | 2 | 1 | 0 | 1 | 0 |  |
+| typing @ 2.19.6/sha512_block | typing | 2 | 1 | 0 | 1 | 0 |  |
+| typing @ 2.19.6/shifts_pow2 | typing | 2 | 1 | 0 | 1 | 0 |  |
+| typing @ 2.19.6/small_checks | typing | 2 | 1 | 0 | 1 | 0 |  |
+| typing @ 2.19.6/sn_calls | typing | 2 | 1 | 0 | 1 | 0 |  |
+| typing @ 2.19.6/sn_cheatcode | typing | 2 | 1 | 0 | 1 | 0 |  |
+| typing @ 2.19.6/sn_events | typing | 2 | 1 | 0 | 1 | 0 |  |
+| typing @ 2.19.6/sn_exec_info | typing | 2 | 1 | 0 | 1 | 0 |  |
+| typing @ 2.19.6/sn_secp256k1 | typing | 2 | 1 | 0 | 1 | 0 |  |
+| typing @ 2.19.6/sn_secp256r1 | typing | 2 | 1 | 0 | 1 | 0 |  |
+| typing @ 2.19.6/sn_storage | typing | 2 | 1 | 0 | 1 | 0 |  |
+| typing @ 2.19.6/snapshots_bytes31 | typing | 2 | 1 | 0 | 1 | 0 |  |
+| typing @ 2.19.6/span_slice | typing | 2 | 1 | 0 | 1 | 0 |  |
+| typing @ 2.19.6/storage_roundtrip | typing | 2 | 1 | 0 | 1 | 0 |  |
+| typing @ 2.19.6/struct_option | typing | 2 | 1 | 0 | 1 | 0 |  |
+| typing @ 2.19.6/tuple_struct | typing | 2 | 1 | 0 | 1 | 0 |  |
+| typing @ 2.19.6/tx_nonce_hash | typing | 2 | 1 | 0 | 1 | 0 |  |
+| typing @ 2.19.6/u128_math | typing | 2 | 1 | 0 | 1 | 0 |  |
+| typing @ 2.19.6/u16_math | typing | 2 | 1 | 0 | 1 | 0 |  |
+| typing @ 2.19.6/u256_checked_math | typing | 2 | 1 | 0 | 1 | 0 |  |
+| typing @ 2.19.6/u256_divmod | typing | 2 | 1 | 0 | 1 | 0 |  |
+| typing @ 2.19.6/u256_inv_mod | typing | 2 | 1 | 0 | 1 | 0 |  |
+| typing @ 2.19.6/u256_math | typing | 2 | 1 | 0 | 1 | 0 |  |
+| typing @ 2.19.6/u256_muldiv | typing | 2 | 1 | 0 | 1 | 0 |  |
+| typing @ 2.19.6/u32_math | typing | 2 | 1 | 0 | 1 | 0 |  |
+| typing @ 2.19.6/u512_divmod | typing | 2 | 1 | 0 | 1 | 0 |  |
+| typing @ 2.19.6/u64_math | typing | 2 | 1 | 0 | 1 | 0 |  |
+| typing @ 2.19.6/u8_math | typing | 2 | 1 | 0 | 1 | 0 |  |
+| typing @ 2.19.6/uint_narrow | typing | 2 | 1 | 0 | 1 | 0 |  |
+| typing @ 2.19.6/unreachable_branch | typing | 2 | 1 | 0 | 1 | 0 |  |
+| typing @ 2.19.6/wide_mul | typing | 2 | 1 | 0 | 1 | 0 |  |
+| typing @ 2.22.0/account_multisig | typing | 2 | 1 | 0 | 1 | 0 |  |
+| typing @ 2.22.0/amm_swap | typing | 2 | 1 | 0 | 1 | 0 |  |
+| typing @ 2.22.0/array_ops | typing | 2 | 1 | 0 | 1 | 0 |  |
+| typing @ 2.22.0/bitwise_ops | typing | 2 | 1 | 0 | 1 | 0 |  |
+| typing @ 2.22.0/bitwise_u256 | typing | 2 | 1 | 0 | 1 | 0 |  |
+| typing @ 2.22.0/blake_blocks | typing | 2 | 1 | 0 | 1 | 0 |  |
+| typing @ 2.22.0/blake_guarantees | typing | 2 | 1 | 0 | 1 | 0 |  |
+| typing @ 2.22.0/bounded_guarantees | typing | 2 | 1 | 0 | 1 | 0 |  |
+| typing @ 2.22.0/boxed_enum_gas | typing | 2 | 1 | 0 | 1 | 0 |  |
+| typing @ 2.22.0/boxes_spans | typing | 2 | 1 | 0 | 1 | 0 |  |
+| typing @ 2.22.0/byte_array | typing | 2 | 1 | 0 | 1 | 0 |  |
+| typing @ 2.22.0/bytes31_ops | typing | 2 | 1 | 0 | 1 | 0 |  |
+| typing @ 2.22.0/circuit_failure | typing | 2 | 1 | 0 | 1 | 0 |  |
+| typing @ 2.22.0/circuit_inverse | typing | 2 | 1 | 0 | 1 | 0 |  |
+| typing @ 2.22.0/circuit_modmul | typing | 2 | 1 | 0 | 1 | 0 |  |
+| typing @ 2.22.0/circuit_shared | typing | 2 | 1 | 0 | 1 | 0 |  |
+| typing @ 2.22.0/closures | typing | 2 | 1 | 0 | 1 | 0 |  |
+| typing @ 2.22.0/debug_branch | typing | 2 | 1 | 0 | 1 | 0 |  |
+| typing @ 2.22.0/dict_entries | typing | 2 | 1 | 0 | 1 | 0 |  |
+| typing @ 2.22.0/dict_entry | typing | 2 | 1 | 0 | 1 | 0 |  |
+| typing @ 2.22.0/dict_felt | typing | 2 | 1 | 0 | 1 | 0 |  |
+| typing @ 2.22.0/div_rem | typing | 2 | 1 | 0 | 1 | 0 |  |
+| typing @ 2.22.0/ec_ops | typing | 2 | 1 | 0 | 1 | 0 |  |
+| typing @ 2.22.0/ec_points | typing | 2 | 1 | 0 | 1 | 0 |  |
+| typing @ 2.22.0/enum_payloads | typing | 2 | 1 | 0 | 1 | 0 |  |
+| typing @ 2.22.0/erc20_allowance | typing | 2 | 1 | 0 | 1 | 0 |  |
+| typing @ 2.22.0/erc20_event_serde | typing | 2 | 1 | 0 | 1 | 0 |  |
+| typing @ 2.22.0/erc20_supply_u256 | typing | 2 | 1 | 0 | 1 | 0 |  |
+| typing @ 2.22.0/erc20_transfer | typing | 2 | 1 | 0 | 1 | 0 |  |
+| typing @ 2.22.0/felt_compare | typing | 2 | 1 | 0 | 1 | 0 |  |
+| typing @ 2.22.0/felt_div | typing | 2 | 1 | 0 | 1 | 0 |  |
+| typing @ 2.22.0/forward_snapshots | typing | 2 | 1 | 0 | 1 | 0 |  |
+| typing @ 2.22.0/gas_with_builtins | typing | 2 | 1 | 0 | 1 | 0 |  |
+| typing @ 2.22.0/generics_traits | typing | 2 | 1 | 0 | 1 | 0 |  |
+| typing @ 2.22.0/hash_mix | typing | 2 | 1 | 0 | 1 | 0 |  |
+| typing @ 2.22.0/i128_math | typing | 2 | 1 | 0 | 1 | 0 |  |
+| typing @ 2.22.0/i8_math | typing | 2 | 1 | 0 | 1 | 0 |  |
+| typing @ 2.22.0/insertion_sort | typing | 2 | 1 | 0 | 1 | 0 |  |
+| typing @ 2.22.0/integer_sqrt | typing | 2 | 1 | 0 | 1 | 0 |  |
+| typing @ 2.22.0/keccak_u256 | typing | 2 | 1 | 0 | 1 | 0 |  |
+| typing @ 2.22.0/loop_break | typing | 2 | 1 | 0 | 1 | 0 |  |
+| typing @ 2.22.0/loop_sum | typing | 2 | 1 | 0 | 1 | 0 |  |
+| typing @ 2.22.0/match_enum | typing | 2 | 1 | 0 | 1 | 0 |  |
+| typing @ 2.22.0/merkle_claim | typing | 2 | 1 | 0 | 1 | 0 |  |
+| typing @ 2.22.0/multicall_calldata | typing | 2 | 1 | 0 | 1 | 0 |  |
+| typing @ 2.22.0/mutual_recursion | typing | 2 | 1 | 0 | 1 | 0 |  |
+| typing @ 2.22.0/nested_arrays | typing | 2 | 1 | 0 | 1 | 0 |  |
+| typing @ 2.22.0/nullable_box | typing | 2 | 1 | 0 | 1 | 0 |  |
+| typing @ 2.22.0/option_result | typing | 2 | 1 | 0 | 1 | 0 |  |
+| typing @ 2.22.0/panic_message | typing | 2 | 1 | 0 | 1 | 0 |  |
+| typing @ 2.22.0/panic_path | typing | 2 | 1 | 0 | 1 | 0 |  |
+| typing @ 2.22.0/pedersen_hash | typing | 2 | 1 | 0 | 1 | 0 |  |
+| typing @ 2.22.0/poseidon_hash | typing | 2 | 1 | 0 | 1 | 0 |  |
+| typing @ 2.22.0/qm31_ops | typing | 2 | 1 | 0 | 1 | 0 |  |
+| typing @ 2.22.0/range_iterator | typing | 2 | 1 | 0 | 1 | 0 |  |
+| typing @ 2.22.0/range_signed | typing | 2 | 1 | 0 | 1 | 0 |  |
+| typing @ 2.22.0/recursion_fib | typing | 2 | 1 | 0 | 1 | 0 |  |
+| typing @ 2.22.0/serde_roundtrip | typing | 2 | 1 | 0 | 1 | 0 |  |
+| typing @ 2.22.0/sha256_words | typing | 2 | 1 | 0 | 1 | 0 |  |
+| typing @ 2.22.0/sha512_block | typing | 2 | 1 | 0 | 1 | 0 |  |
+| typing @ 2.22.0/shifts_pow2 | typing | 2 | 1 | 0 | 1 | 0 |  |
+| typing @ 2.22.0/small_checks | typing | 2 | 1 | 0 | 1 | 0 |  |
+| typing @ 2.22.0/sn_calls | typing | 2 | 1 | 0 | 1 | 0 |  |
+| typing @ 2.22.0/sn_cheatcode | typing | 2 | 1 | 0 | 1 | 0 |  |
+| typing @ 2.22.0/sn_events | typing | 2 | 1 | 0 | 1 | 0 |  |
+| typing @ 2.22.0/sn_exec_info | typing | 2 | 1 | 0 | 1 | 0 |  |
+| typing @ 2.22.0/sn_secp256k1 | typing | 2 | 1 | 0 | 1 | 0 |  |
+| typing @ 2.22.0/sn_secp256r1 | typing | 2 | 1 | 0 | 1 | 0 |  |
+| typing @ 2.22.0/sn_storage | typing | 2 | 1 | 0 | 1 | 0 |  |
+| typing @ 2.22.0/snapshots_bytes31 | typing | 2 | 1 | 0 | 1 | 0 |  |
+| typing @ 2.22.0/span_slice | typing | 2 | 1 | 0 | 1 | 0 |  |
+| typing @ 2.22.0/storage_roundtrip | typing | 2 | 1 | 0 | 1 | 0 |  |
+| typing @ 2.22.0/struct_option | typing | 2 | 1 | 0 | 1 | 0 |  |
+| typing @ 2.22.0/tuple_struct | typing | 2 | 1 | 0 | 1 | 0 |  |
+| typing @ 2.22.0/tx_nonce_hash | typing | 2 | 1 | 0 | 1 | 0 |  |
+| typing @ 2.22.0/u128_math | typing | 2 | 1 | 0 | 1 | 0 |  |
+| typing @ 2.22.0/u16_math | typing | 2 | 1 | 0 | 1 | 0 |  |
+| typing @ 2.22.0/u256_checked_math | typing | 2 | 1 | 0 | 1 | 0 |  |
+| typing @ 2.22.0/u256_divmod | typing | 2 | 1 | 0 | 1 | 0 |  |
+| typing @ 2.22.0/u256_inv_mod | typing | 2 | 1 | 0 | 1 | 0 |  |
+| typing @ 2.22.0/u256_math | typing | 2 | 1 | 0 | 1 | 0 |  |
+| typing @ 2.22.0/u256_muldiv | typing | 2 | 1 | 0 | 1 | 0 |  |
+| typing @ 2.22.0/u32_math | typing | 2 | 1 | 0 | 1 | 0 |  |
+| typing @ 2.22.0/u512_divmod | typing | 2 | 1 | 0 | 1 | 0 |  |
+| typing @ 2.22.0/u64_math | typing | 2 | 1 | 0 | 1 | 0 |  |
+| typing @ 2.22.0/u8_math | typing | 2 | 1 | 0 | 1 | 0 |  |
+| typing @ 2.22.0/uint_narrow | typing | 2 | 1 | 0 | 1 | 0 |  |
+| typing @ 2.22.0/unreachable_branch | typing | 2 | 1 | 0 | 1 | 0 |  |
+| typing @ 2.22.0/wide_mul | typing | 2 | 1 | 0 | 1 | 0 |  |
+| bridge:add_circuit_input (global) | bridge | 0 | 0 | 0 | 1 | 0 |  |
+| bridge:array_get (global) | bridge | 0 | 0 | 0 | 1 | 0 |  |
+| bridge:array_len (global) | bridge | 0 | 0 | 0 | 1 | 0 |  |
+| bridge:array_pop_front (global) | bridge | 0 | 0 | 0 | 1 | 0 |  |
+| bridge:array_pop_front_consume (global) | bridge | 0 | 0 | 0 | 1 | 0 |  |
+| bridge:array_slice (global) | bridge | 0 | 0 | 0 | 1 | 0 |  |
+| bridge:array_snapshot_multi_pop_back (global) | bridge | 0 | 0 | 0 | 1 | 0 |  |
+| bridge:array_snapshot_multi_pop_front (global) | bridge | 0 | 0 | 0 | 1 | 0 |  |
+| bridge:array_snapshot_pop_back (global) | bridge | 0 | 0 | 0 | 1 | 0 |  |
+| bridge:array_snapshot_pop_front (global) | bridge | 0 | 0 | 0 | 1 | 0 |  |
+| bridge:bitwise (global) | bridge | 0 | 0 | 0 | 1 | 0 |  |
+| bridge:blake2s_compress (global) | bridge | 0 | 0 | 0 | 1 | 0 |  |
+| bridge:blake2s_compress_guarantees (global) | bridge | 0 | 0 | 0 | 1 | 0 |  |
+| bridge:blake2s_finalize (global) | bridge | 0 | 0 | 0 | 1 | 0 |  |
+| bridge:blake2s_finalize_guarantees (global) | bridge | 0 | 0 | 0 | 1 | 0 |  |
+| bridge:bounded_int_constrain (global) | bridge | 0 | 0 | 0 | 1 | 0 |  |
+| bridge:bounded_int_div_rem (global) | bridge | 0 | 0 | 0 | 1 | 0 |  |
+| bridge:bounded_int_trim_max (global) | bridge | 0 | 0 | 0 | 1 | 0 |  |
+| bridge:bounded_int_trim_min (global) | bridge | 0 | 0 | 0 | 1 | 0 |  |
+| bridge:bytes31_try_from_felt252 (global) | bridge | 0 | 0 | 0 | 1 | 0 |  |
+| bridge:call_contract_syscall (global) | bridge | 0 | 0 | 0 | 1 | 0 |  |
+| bridge:cheatcode (global) | bridge | 0 | 0 | 0 | 1 | 0 |  |
+| bridge:circuit_failure_guarantee_verify (global) | bridge | 0 | 0 | 0 | 1 | 0 |  |
+| bridge:const_as_box (global) | bridge | 0 | 0 | 0 | 1 | 0 |  |
+| bridge:coupon_buy (global) | bridge | 0 | 0 | 0 | 1 | 0 |  |
+| bridge:coupon_call (global) | bridge | 0 | 0 | 0 | 1 | 0 |  |
+| bridge:coupon_refund (global) | bridge | 0 | 0 | 0 | 1 | 0 |  |
+| bridge:deploy_syscall (global) | bridge | 0 | 0 | 0 | 1 | 0 |  |
+| bridge:dummy_function_call (global) | bridge | 0 | 0 | 0 | 1 | 0 |  |
+| bridge:ec_neg (global) | bridge | 0 | 0 | 0 | 1 | 0 |  |
+| bridge:ec_neg_nz (global) | bridge | 0 | 0 | 0 | 1 | 0 |  |
+| bridge:ec_point_from_x_nz (global) | bridge | 0 | 0 | 0 | 1 | 0 |  |
+| bridge:ec_point_is_zero (global) | bridge | 0 | 0 | 0 | 1 | 0 |  |
+| bridge:ec_point_try_new_nz (global) | bridge | 0 | 0 | 0 | 1 | 0 |  |
+| bridge:ec_point_unwrap (global) | bridge | 0 | 0 | 0 | 1 | 0 |  |
+| bridge:ec_point_zero (global) | bridge | 0 | 0 | 0 | 1 | 0 |  |
+| bridge:ec_state_add (global) | bridge | 0 | 0 | 0 | 1 | 0 |  |
+| bridge:ec_state_add_mul (global) | bridge | 0 | 0 | 0 | 1 | 0 |  |
+| bridge:ec_state_init (global) | bridge | 0 | 0 | 0 | 1 | 0 |  |
+| bridge:ec_state_try_finalize_nz (global) | bridge | 0 | 0 | 0 | 1 | 0 |  |
+| bridge:emit_event_syscall (global) | bridge | 0 | 0 | 0 | 1 | 0 |  |
+| bridge:enum_boxed_match (global) | bridge | 0 | 0 | 0 | 1 | 0 |  |
+| bridge:enum_from_bounded_int (global) | bridge | 0 | 0 | 0 | 1 | 0 |  |
+| bridge:enum_snapshot_match (global) | bridge | 0 | 0 | 0 | 1 | 0 |  |
+| bridge:eval_circuit (global) | bridge | 0 | 0 | 0 | 1 | 0 |  |
+| bridge:felt252_dict_entry_finalize (global) | bridge | 0 | 0 | 0 | 1 | 0 |  |
+| bridge:felt252_dict_entry_get (global) | bridge | 0 | 0 | 0 | 1 | 0 |  |
+| bridge:felt252_dict_new (global) | bridge | 0 | 0 | 0 | 1 | 0 |  |
+| bridge:felt252_dict_squash (global) | bridge | 0 | 0 | 0 | 1 | 0 |  |
+| bridge:function_call (global) | bridge | 0 | 0 | 0 | 1 | 0 |  |
+| bridge:gas_reserve_create (global) | bridge | 0 | 0 | 0 | 1 | 0 |  |
+| bridge:gas_reserve_utilize (global) | bridge | 0 | 0 | 0 | 1 | 0 |  |
+| bridge:get_block_hash_syscall (global) | bridge | 0 | 0 | 0 | 1 | 0 |  |
+| bridge:get_builtin_costs (global) | bridge | 0 | 0 | 0 | 1 | 0 |  |
+| bridge:get_circuit_descriptor (global) | bridge | 0 | 0 | 0 | 1 | 0 |  |
+| bridge:get_circuit_output (global) | bridge | 0 | 0 | 0 | 1 | 0 |  |
+| bridge:get_class_hash_at_syscall (global) | bridge | 0 | 0 | 0 | 1 | 0 |  |
+| bridge:get_execution_info_syscall (global) | bridge | 0 | 0 | 0 | 1 | 0 |  |
+| bridge:get_execution_info_v2_syscall (global) | bridge | 0 | 0 | 0 | 1 | 0 |  |
+| bridge:get_execution_info_v3_syscall (global) | bridge | 0 | 0 | 0 | 1 | 0 |  |
+| bridge:hades_permutation (global) | bridge | 0 | 0 | 0 | 1 | 0 |  |
+| bridge:init_circuit_data (global) | bridge | 0 | 0 | 0 | 1 | 0 |  |
+| bridge:int_range_pop_front (global) | bridge | 0 | 0 | 0 | 1 | 0 |  |
+| bridge:int_range_try_new (global) | bridge | 0 | 0 | 0 | 1 | 0 |  |
+| bridge:into_box (global) | bridge | 0 | 0 | 0 | 1 | 0 |  |
+| bridge:keccak_syscall (global) | bridge | 0 | 0 | 0 | 1 | 0 |  |
+| bridge:library_call_syscall (global) | bridge | 0 | 0 | 0 | 1 | 0 |  |
+| bridge:local_into_box (global) | bridge | 0 | 0 | 0 | 1 | 0 |  |
+| bridge:match_nullable (global) | bridge | 0 | 0 | 0 | 1 | 0 |  |
+| bridge:meta_tx_v0_syscall (global) | bridge | 0 | 0 | 0 | 1 | 0 |  |
+| bridge:null (global) | bridge | 0 | 0 | 0 | 1 | 0 |  |
+| bridge:pedersen (global) | bridge | 0 | 0 | 0 | 1 | 0 |  |
+| bridge:print (global) | bridge | 0 | 0 | 0 | 1 | 0 |  |
+| bridge:qm31_const (global) | bridge | 0 | 0 | 0 | 1 | 0 |  |
+| bridge:qm31_is_zero (global) | bridge | 0 | 0 | 0 | 1 | 0 |  |
+| bridge:qm31_pack (global) | bridge | 0 | 0 | 0 | 1 | 0 |  |
+| bridge:qm31_unpack (global) | bridge | 0 | 0 | 0 | 1 | 0 |  |
+| bridge:replace_class_syscall (global) | bridge | 0 | 0 | 0 | 1 | 0 |  |
+| bridge:secp256k1_add_syscall (global) | bridge | 0 | 0 | 0 | 1 | 0 |  |
+| bridge:secp256k1_get_point_from_x_syscall (global) | bridge | 0 | 0 | 0 | 1 | 0 |  |
+| bridge:secp256k1_get_xy_syscall (global) | bridge | 0 | 0 | 0 | 1 | 0 |  |
+| bridge:secp256k1_mul_syscall (global) | bridge | 0 | 0 | 0 | 1 | 0 |  |
+| bridge:secp256k1_new_syscall (global) | bridge | 0 | 0 | 0 | 1 | 0 |  |
+| bridge:secp256r1_add_syscall (global) | bridge | 0 | 0 | 0 | 1 | 0 |  |
+| bridge:secp256r1_get_point_from_x_syscall (global) | bridge | 0 | 0 | 0 | 1 | 0 |  |
+| bridge:secp256r1_get_xy_syscall (global) | bridge | 0 | 0 | 0 | 1 | 0 |  |
+| bridge:secp256r1_mul_syscall (global) | bridge | 0 | 0 | 0 | 1 | 0 |  |
+| bridge:secp256r1_new_syscall (global) | bridge | 0 | 0 | 0 | 1 | 0 |  |
+| bridge:send_message_to_l1_syscall (global) | bridge | 0 | 0 | 0 | 1 | 0 |  |
+| bridge:sha256_process_block_syscall (global) | bridge | 0 | 0 | 0 | 1 | 0 |  |
+| bridge:sha512_process_block_syscall (global) | bridge | 0 | 0 | 0 | 1 | 0 |  |
+| bridge:span_from_tuple (global) | bridge | 0 | 0 | 0 | 1 | 0 |  |
+| bridge:storage_address_from_base_and_offset (global) | bridge | 0 | 0 | 0 | 1 | 0 |  |
+| bridge:storage_address_try_from_felt252 (global) | bridge | 0 | 0 | 0 | 1 | 0 |  |
+| bridge:storage_base_address_from_felt252 (global) | bridge | 0 | 0 | 0 | 1 | 0 |  |
+| bridge:storage_read_syscall (global) | bridge | 0 | 0 | 0 | 1 | 0 |  |
+| bridge:storage_write_syscall (global) | bridge | 0 | 0 | 0 | 1 | 0 |  |
+| bridge:struct_boxed_deconstruct (global) | bridge | 0 | 0 | 0 | 1 | 0 |  |
+| bridge:trace (global) | bridge | 0 | 0 | 0 | 1 | 0 |  |
+| bridge:try_into_circuit_modulus (global) | bridge | 0 | 0 | 0 | 1 | 0 |  |
+| bridge:tuple_from_span (global) | bridge | 0 | 0 | 0 | 1 | 0 |  |
+| bridge:u128_byte_reverse (global) | bridge | 0 | 0 | 0 | 1 | 0 |  |
+| bridge:u128_guarantee_mul (global) | bridge | 0 | 0 | 0 | 1 | 0 |  |
+| bridge:u128_mul_guarantee_verify (global) | bridge | 0 | 0 | 0 | 1 | 0 |  |
+| bridge:u16_bitwise (global) | bridge | 0 | 0 | 0 | 1 | 0 |  |
+| bridge:u256_guarantee_inv_mod_n (global) | bridge | 0 | 0 | 0 | 1 | 0 |  |
+| bridge:u256_is_zero (global) | bridge | 0 | 0 | 0 | 1 | 0 |  |
+| bridge:u256_safe_divmod (global) | bridge | 0 | 0 | 0 | 1 | 0 |  |
+| bridge:u256_sqrt (global) | bridge | 0 | 0 | 0 | 1 | 0 |  |
+| bridge:u32_bitwise (global) | bridge | 0 | 0 | 0 | 1 | 0 |  |
+| bridge:u512_safe_divmod_by_u256 (global) | bridge | 0 | 0 | 0 | 1 | 0 |  |
+| bridge:u64_bitwise (global) | bridge | 0 | 0 | 0 | 1 | 0 |  |
+| bridge:u8_bitwise (global) | bridge | 0 | 0 | 0 | 1 | 0 |  |
+| bridge:u96_guarantee_verify (global) | bridge | 0 | 0 | 0 | 1 | 0 |  |
+| bridge:u96_limbs_less_than_guarantee_verify (global) | bridge | 0 | 0 | 0 | 1 | 0 |  |
+| bridge:u96_limbs_less_than_guarantee_verify_v2 (global) | bridge | 0 | 0 | 0 | 1 | 0 |  |
+| bridge:u96_single_limb_less_than_guarantee_verify (global) | bridge | 0 | 0 | 0 | 1 | 0 |  |
+| bridge:unbox (global) | bridge | 0 | 0 | 0 | 1 | 0 |  |
+| bridge:unsafe_panic (global) | bridge | 0 | 0 | 0 | 1 | 0 |  |
+| bridge:withdraw_gas (global) | bridge | 0 | 0 | 0 | 1 | 0 |  |
+| bridge:withdraw_gas_all (global) | bridge | 0 | 0 | 0 | 1 | 0 |  |
 
 ## Greedy order
 
-Each step proves the blocker that finishes the most rows given the earlier steps.
+Each step proves the blocker that finishes the most rows given the earlier steps. Ties go to rows still blocked, then invocations still uncovered, then name.
 
-| # | blocker | finished | rows clean |
-| ---: | --- | ---: | ---: |
-| 1 | paired source proof | 44 | 44 |
-| 2 | typing | 356 | 400 |
-| 3 | bridge:add_circuit_input | 0 | 400 |
-| 4 | bridge:array_get | 0 | 400 |
-| 5 | bridge:array_len | 0 | 400 |
-| 6 | bridge:array_pop_front | 0 | 400 |
-| 7 | bridge:array_pop_front_consume | 0 | 400 |
-| 8 | bridge:array_slice | 0 | 400 |
-| 9 | bridge:array_snapshot_multi_pop_back | 0 | 400 |
-| 10 | bridge:array_snapshot_multi_pop_front | 0 | 400 |
-| 11 | bridge:array_snapshot_pop_back | 0 | 400 |
-| 12 | bridge:array_snapshot_pop_front | 0 | 400 |
-| 13 | bridge:bitwise | 0 | 400 |
-| 14 | bridge:blake2s_compress | 0 | 400 |
-| 15 | bridge:blake2s_compress_guarantees | 0 | 400 |
-| 16 | bridge:blake2s_finalize | 0 | 400 |
-| 17 | bridge:blake2s_finalize_guarantees | 0 | 400 |
-| 18 | bridge:bounded_int_constrain | 0 | 400 |
-| 19 | bridge:bounded_int_div_rem | 0 | 400 |
-| 20 | bridge:bounded_int_trim_max | 0 | 400 |
-| 21 | bridge:bounded_int_trim_min | 0 | 400 |
-| 22 | bridge:bytes31_try_from_felt252 | 0 | 400 |
-| 23 | bridge:call_contract_syscall | 0 | 400 |
-| 24 | bridge:cheatcode | 0 | 400 |
-| 25 | bridge:circuit_failure_guarantee_verify | 0 | 400 |
-| 26 | bridge:const_as_box | 0 | 400 |
-| 27 | bridge:coupon_buy | 0 | 400 |
-| 28 | bridge:coupon_call | 0 | 400 |
-| 29 | bridge:coupon_refund | 0 | 400 |
-| 30 | bridge:deploy_syscall | 0 | 400 |
-| 31 | bridge:dummy_function_call | 0 | 400 |
-| 32 | bridge:ec_neg | 0 | 400 |
-| 33 | bridge:ec_neg_nz | 0 | 400 |
-| 34 | bridge:ec_point_from_x_nz | 0 | 400 |
-| 35 | bridge:ec_point_is_zero | 0 | 400 |
-| 36 | bridge:ec_point_try_new_nz | 0 | 400 |
-| 37 | bridge:ec_point_unwrap | 0 | 400 |
-| 38 | bridge:ec_point_zero | 0 | 400 |
-| 39 | bridge:ec_state_add | 0 | 400 |
-| 40 | bridge:ec_state_add_mul | 0 | 400 |
-| 41 | bridge:ec_state_init | 0 | 400 |
-| 42 | bridge:ec_state_try_finalize_nz | 0 | 400 |
-| 43 | bridge:emit_event_syscall | 0 | 400 |
-| 44 | bridge:enum_boxed_match | 0 | 400 |
-| 45 | bridge:enum_from_bounded_int | 0 | 400 |
-| 46 | bridge:enum_snapshot_match | 0 | 400 |
-| 47 | bridge:eval_circuit | 0 | 400 |
-| 48 | bridge:felt252_dict_entry_finalize | 0 | 400 |
-| 49 | bridge:felt252_dict_entry_get | 0 | 400 |
-| 50 | bridge:felt252_dict_new | 0 | 400 |
-| 51 | bridge:felt252_dict_squash | 0 | 400 |
-| 52 | bridge:function_call | 0 | 400 |
-| 53 | bridge:gas_reserve_create | 0 | 400 |
-| 54 | bridge:gas_reserve_utilize | 0 | 400 |
-| 55 | bridge:get_block_hash_syscall | 0 | 400 |
-| 56 | bridge:get_builtin_costs | 0 | 400 |
-| 57 | bridge:get_circuit_descriptor | 0 | 400 |
-| 58 | bridge:get_circuit_output | 0 | 400 |
-| 59 | bridge:get_class_hash_at_syscall | 0 | 400 |
-| 60 | bridge:get_execution_info_syscall | 0 | 400 |
-| 61 | bridge:get_execution_info_v2_syscall | 0 | 400 |
-| 62 | bridge:get_execution_info_v3_syscall | 0 | 400 |
-| 63 | bridge:hades_permutation | 0 | 400 |
-| 64 | bridge:init_circuit_data | 0 | 400 |
-| 65 | bridge:int_range_pop_front | 0 | 400 |
-| 66 | bridge:int_range_try_new | 0 | 400 |
-| 67 | bridge:into_box | 0 | 400 |
-| 68 | bridge:keccak_syscall | 0 | 400 |
-| 69 | bridge:library_call_syscall | 0 | 400 |
-| 70 | bridge:local_into_box | 0 | 400 |
-| 71 | bridge:match_nullable | 0 | 400 |
-| 72 | bridge:meta_tx_v0_syscall | 0 | 400 |
-| 73 | bridge:null | 0 | 400 |
-| 74 | bridge:pedersen | 0 | 400 |
-| 75 | bridge:print | 0 | 400 |
-| 76 | bridge:qm31_const | 0 | 400 |
-| 77 | bridge:qm31_is_zero | 0 | 400 |
-| 78 | bridge:qm31_pack | 0 | 400 |
-| 79 | bridge:qm31_unpack | 0 | 400 |
-| 80 | bridge:replace_class_syscall | 0 | 400 |
-| 81 | bridge:secp256k1_add_syscall | 0 | 400 |
-| 82 | bridge:secp256k1_get_point_from_x_syscall | 0 | 400 |
-| 83 | bridge:secp256k1_get_xy_syscall | 0 | 400 |
-| 84 | bridge:secp256k1_mul_syscall | 0 | 400 |
-| 85 | bridge:secp256k1_new_syscall | 0 | 400 |
-| 86 | bridge:secp256r1_add_syscall | 0 | 400 |
-| 87 | bridge:secp256r1_get_point_from_x_syscall | 0 | 400 |
-| 88 | bridge:secp256r1_get_xy_syscall | 0 | 400 |
-| 89 | bridge:secp256r1_mul_syscall | 0 | 400 |
-| 90 | bridge:secp256r1_new_syscall | 0 | 400 |
-| 91 | bridge:send_message_to_l1_syscall | 0 | 400 |
-| 92 | bridge:sha256_process_block_syscall | 0 | 400 |
-| 93 | bridge:sha512_process_block_syscall | 0 | 400 |
-| 94 | bridge:span_from_tuple | 0 | 400 |
-| 95 | bridge:storage_address_from_base_and_offset | 0 | 400 |
-| 96 | bridge:storage_address_try_from_felt252 | 0 | 400 |
-| 97 | bridge:storage_base_address_from_felt252 | 0 | 400 |
-| 98 | bridge:storage_read_syscall | 0 | 400 |
-| 99 | bridge:storage_write_syscall | 0 | 400 |
-| 100 | bridge:struct_boxed_deconstruct | 0 | 400 |
-| 101 | bridge:trace | 0 | 400 |
-| 102 | bridge:try_into_circuit_modulus | 0 | 400 |
-| 103 | bridge:tuple_from_span | 0 | 400 |
-| 104 | bridge:u128_byte_reverse | 0 | 400 |
-| 105 | bridge:u128_guarantee_mul | 0 | 400 |
-| 106 | bridge:u128_mul_guarantee_verify | 0 | 400 |
-| 107 | bridge:u16_bitwise | 0 | 400 |
-| 108 | bridge:u256_guarantee_inv_mod_n | 0 | 400 |
-| 109 | bridge:u256_is_zero | 0 | 400 |
-| 110 | bridge:u256_safe_divmod | 0 | 400 |
-| 111 | bridge:u256_sqrt | 0 | 400 |
-| 112 | bridge:u32_bitwise | 0 | 400 |
-| 113 | bridge:u512_safe_divmod_by_u256 | 0 | 400 |
-| 114 | bridge:u64_bitwise | 0 | 400 |
-| 115 | bridge:u8_bitwise | 0 | 400 |
-| 116 | bridge:u96_guarantee_verify | 0 | 400 |
-| 117 | bridge:u96_limbs_less_than_guarantee_verify | 0 | 400 |
-| 118 | bridge:u96_limbs_less_than_guarantee_verify_v2 | 0 | 400 |
-| 119 | bridge:u96_single_limb_less_than_guarantee_verify | 0 | 400 |
-| 120 | bridge:unbox | 0 | 400 |
-| 121 | bridge:unsafe_panic | 0 | 400 |
-| 122 | bridge:withdraw_gas | 0 | 400 |
-| 123 | bridge:withdraw_gas_all | 0 | 400 |
+| # | blocker | finished | rows clean | still blocked |
+| ---: | --- | ---: | ---: | ---: |
+| 1 | paired source proof @ 2.19.6/ap_revocation | 2 | 2 | 2 |
+| 2 | paired source proof @ 2.19.6/boolean_ops | 2 | 4 | 2 |
+| 3 | paired source proof @ 2.19.6/bounded_nonzero | 2 | 6 | 2 |
+| 4 | paired source proof @ 2.19.6/conversions | 2 | 8 | 2 |
+| 5 | paired source proof @ 2.19.6/felt_arith | 2 | 10 | 2 |
+| 6 | paired source proof @ 2.19.6/gas_balance | 2 | 12 | 2 |
+| 7 | paired source proof @ 2.19.6/i128_ops | 2 | 14 | 2 |
+| 8 | paired source proof @ 2.19.6/int_consts | 2 | 16 | 2 |
+| 9 | paired source proof @ 2.19.6/legacy_constants | 2 | 18 | 2 |
+| 10 | paired source proof @ 2.19.6/sint_ops | 2 | 20 | 2 |
+| 11 | paired source proof @ 2.19.6/sn_addresses | 2 | 22 | 2 |
+| 12 | paired source proof @ 2.22.0/ap_revocation | 2 | 24 | 2 |
+| 13 | paired source proof @ 2.22.0/boolean_ops | 2 | 26 | 2 |
+| 14 | paired source proof @ 2.22.0/bounded_nonzero | 2 | 28 | 2 |
+| 15 | paired source proof @ 2.22.0/conversions | 2 | 30 | 2 |
+| 16 | paired source proof @ 2.22.0/felt_arith | 2 | 32 | 2 |
+| 17 | paired source proof @ 2.22.0/gas_balance | 2 | 34 | 2 |
+| 18 | paired source proof @ 2.22.0/i128_ops | 2 | 36 | 2 |
+| 19 | paired source proof @ 2.22.0/int_consts | 2 | 38 | 2 |
+| 20 | paired source proof @ 2.22.0/legacy_constants | 2 | 40 | 2 |
+| 21 | paired source proof @ 2.22.0/sint_ops | 2 | 42 | 2 |
+| 22 | paired source proof @ 2.22.0/sn_addresses | 2 | 44 | 2 |
+| 23 | paired source proof @ 2.19.6/account_multisig | 0 | 44 | 2 |
+| 24 | typing @ 2.19.6/account_multisig | 2 | 46 | 2 |
+| 25 | paired source proof @ 2.19.6/amm_swap | 0 | 46 | 2 |
+| 26 | typing @ 2.19.6/amm_swap | 2 | 48 | 2 |
+| 27 | paired source proof @ 2.19.6/array_ops | 0 | 48 | 2 |
+| 28 | typing @ 2.19.6/array_ops | 2 | 50 | 2 |
+| 29 | paired source proof @ 2.19.6/bitwise_ops | 0 | 50 | 2 |
+| 30 | typing @ 2.19.6/bitwise_ops | 2 | 52 | 2 |
+| 31 | paired source proof @ 2.19.6/bitwise_u256 | 0 | 52 | 2 |
+| 32 | typing @ 2.19.6/bitwise_u256 | 2 | 54 | 2 |
+| 33 | paired source proof @ 2.19.6/blake_blocks | 0 | 54 | 2 |
+| 34 | typing @ 2.19.6/blake_blocks | 2 | 56 | 2 |
+| 35 | paired source proof @ 2.19.6/blake_guarantees | 0 | 56 | 2 |
+| 36 | typing @ 2.19.6/blake_guarantees | 2 | 58 | 2 |
+| 37 | paired source proof @ 2.19.6/bounded_guarantees | 0 | 58 | 2 |
+| 38 | typing @ 2.19.6/bounded_guarantees | 2 | 60 | 2 |
+| 39 | paired source proof @ 2.19.6/boxed_enum_gas | 0 | 60 | 2 |
+| 40 | typing @ 2.19.6/boxed_enum_gas | 2 | 62 | 2 |
+| 41 | paired source proof @ 2.19.6/boxes_spans | 0 | 62 | 2 |
+| 42 | typing @ 2.19.6/boxes_spans | 2 | 64 | 2 |
+| 43 | paired source proof @ 2.19.6/byte_array | 0 | 64 | 2 |
+| 44 | typing @ 2.19.6/byte_array | 2 | 66 | 2 |
+| 45 | paired source proof @ 2.19.6/bytes31_ops | 0 | 66 | 2 |
+| 46 | typing @ 2.19.6/bytes31_ops | 2 | 68 | 2 |
+| 47 | paired source proof @ 2.19.6/circuit_failure | 0 | 68 | 2 |
+| 48 | typing @ 2.19.6/circuit_failure | 2 | 70 | 2 |
+| 49 | paired source proof @ 2.19.6/circuit_inverse | 0 | 70 | 2 |
+| 50 | typing @ 2.19.6/circuit_inverse | 2 | 72 | 2 |
+| 51 | paired source proof @ 2.19.6/circuit_modmul | 0 | 72 | 2 |
+| 52 | typing @ 2.19.6/circuit_modmul | 2 | 74 | 2 |
+| 53 | paired source proof @ 2.19.6/circuit_shared | 0 | 74 | 2 |
+| 54 | typing @ 2.19.6/circuit_shared | 2 | 76 | 2 |
+| 55 | paired source proof @ 2.19.6/closures | 0 | 76 | 2 |
+| 56 | typing @ 2.19.6/closures | 2 | 78 | 2 |
+| 57 | paired source proof @ 2.19.6/debug_branch | 0 | 78 | 2 |
+| 58 | typing @ 2.19.6/debug_branch | 2 | 80 | 2 |
+| 59 | paired source proof @ 2.19.6/dict_entries | 0 | 80 | 2 |
+| 60 | typing @ 2.19.6/dict_entries | 2 | 82 | 2 |
+| 61 | paired source proof @ 2.19.6/dict_entry | 0 | 82 | 2 |
+| 62 | typing @ 2.19.6/dict_entry | 2 | 84 | 2 |
+| 63 | paired source proof @ 2.19.6/dict_felt | 0 | 84 | 2 |
+| 64 | typing @ 2.19.6/dict_felt | 2 | 86 | 2 |
+| 65 | paired source proof @ 2.19.6/div_rem | 0 | 86 | 2 |
+| 66 | typing @ 2.19.6/div_rem | 2 | 88 | 2 |
+| 67 | paired source proof @ 2.19.6/ec_ops | 0 | 88 | 2 |
+| 68 | typing @ 2.19.6/ec_ops | 2 | 90 | 2 |
+| 69 | paired source proof @ 2.19.6/ec_points | 0 | 90 | 2 |
+| 70 | typing @ 2.19.6/ec_points | 2 | 92 | 2 |
+| 71 | paired source proof @ 2.19.6/enum_payloads | 0 | 92 | 2 |
+| 72 | typing @ 2.19.6/enum_payloads | 2 | 94 | 2 |
+| 73 | paired source proof @ 2.19.6/erc20_allowance | 0 | 94 | 2 |
+| 74 | typing @ 2.19.6/erc20_allowance | 2 | 96 | 2 |
+| 75 | paired source proof @ 2.19.6/erc20_event_serde | 0 | 96 | 2 |
+| 76 | typing @ 2.19.6/erc20_event_serde | 2 | 98 | 2 |
+| 77 | paired source proof @ 2.19.6/erc20_supply_u256 | 0 | 98 | 2 |
+| 78 | typing @ 2.19.6/erc20_supply_u256 | 2 | 100 | 2 |
+| 79 | paired source proof @ 2.19.6/erc20_transfer | 0 | 100 | 2 |
+| 80 | typing @ 2.19.6/erc20_transfer | 2 | 102 | 2 |
+| 81 | paired source proof @ 2.19.6/felt_compare | 0 | 102 | 2 |
+| 82 | typing @ 2.19.6/felt_compare | 2 | 104 | 2 |
+| 83 | paired source proof @ 2.19.6/felt_div | 0 | 104 | 2 |
+| 84 | typing @ 2.19.6/felt_div | 2 | 106 | 2 |
+| 85 | paired source proof @ 2.19.6/forward_snapshots | 0 | 106 | 2 |
+| 86 | typing @ 2.19.6/forward_snapshots | 2 | 108 | 2 |
+| 87 | paired source proof @ 2.19.6/gas_with_builtins | 0 | 108 | 2 |
+| 88 | typing @ 2.19.6/gas_with_builtins | 2 | 110 | 2 |
+| 89 | paired source proof @ 2.19.6/generics_traits | 0 | 110 | 2 |
+| 90 | typing @ 2.19.6/generics_traits | 2 | 112 | 2 |
+| 91 | paired source proof @ 2.19.6/hash_mix | 0 | 112 | 2 |
+| 92 | typing @ 2.19.6/hash_mix | 2 | 114 | 2 |
+| 93 | paired source proof @ 2.19.6/i128_math | 0 | 114 | 2 |
+| 94 | typing @ 2.19.6/i128_math | 2 | 116 | 2 |
+| 95 | paired source proof @ 2.19.6/i8_math | 0 | 116 | 2 |
+| 96 | typing @ 2.19.6/i8_math | 2 | 118 | 2 |
+| 97 | paired source proof @ 2.19.6/insertion_sort | 0 | 118 | 2 |
+| 98 | typing @ 2.19.6/insertion_sort | 2 | 120 | 2 |
+| 99 | paired source proof @ 2.19.6/integer_sqrt | 0 | 120 | 2 |
+| 100 | typing @ 2.19.6/integer_sqrt | 2 | 122 | 2 |
+| 101 | paired source proof @ 2.19.6/keccak_u256 | 0 | 122 | 2 |
+| 102 | typing @ 2.19.6/keccak_u256 | 2 | 124 | 2 |
+| 103 | paired source proof @ 2.19.6/loop_break | 0 | 124 | 2 |
+| 104 | typing @ 2.19.6/loop_break | 2 | 126 | 2 |
+| 105 | paired source proof @ 2.19.6/loop_sum | 0 | 126 | 2 |
+| 106 | typing @ 2.19.6/loop_sum | 2 | 128 | 2 |
+| 107 | paired source proof @ 2.19.6/match_enum | 0 | 128 | 2 |
+| 108 | typing @ 2.19.6/match_enum | 2 | 130 | 2 |
+| 109 | paired source proof @ 2.19.6/merkle_claim | 0 | 130 | 2 |
+| 110 | typing @ 2.19.6/merkle_claim | 2 | 132 | 2 |
+| 111 | paired source proof @ 2.19.6/multicall_calldata | 0 | 132 | 2 |
+| 112 | typing @ 2.19.6/multicall_calldata | 2 | 134 | 2 |
+| 113 | paired source proof @ 2.19.6/mutual_recursion | 0 | 134 | 2 |
+| 114 | typing @ 2.19.6/mutual_recursion | 2 | 136 | 2 |
+| 115 | paired source proof @ 2.19.6/nested_arrays | 0 | 136 | 2 |
+| 116 | typing @ 2.19.6/nested_arrays | 2 | 138 | 2 |
+| 117 | paired source proof @ 2.19.6/nullable_box | 0 | 138 | 2 |
+| 118 | typing @ 2.19.6/nullable_box | 2 | 140 | 2 |
+| 119 | paired source proof @ 2.19.6/option_result | 0 | 140 | 2 |
+| 120 | typing @ 2.19.6/option_result | 2 | 142 | 2 |
+| 121 | paired source proof @ 2.19.6/panic_message | 0 | 142 | 2 |
+| 122 | typing @ 2.19.6/panic_message | 2 | 144 | 2 |
+| 123 | paired source proof @ 2.19.6/panic_path | 0 | 144 | 2 |
+| 124 | typing @ 2.19.6/panic_path | 2 | 146 | 2 |
+| 125 | paired source proof @ 2.19.6/pedersen_hash | 0 | 146 | 2 |
+| 126 | typing @ 2.19.6/pedersen_hash | 2 | 148 | 2 |
+| 127 | paired source proof @ 2.19.6/poseidon_hash | 0 | 148 | 2 |
+| 128 | typing @ 2.19.6/poseidon_hash | 2 | 150 | 2 |
+| 129 | paired source proof @ 2.19.6/qm31_ops | 0 | 150 | 2 |
+| 130 | typing @ 2.19.6/qm31_ops | 2 | 152 | 2 |
+| 131 | paired source proof @ 2.19.6/range_iterator | 0 | 152 | 2 |
+| 132 | typing @ 2.19.6/range_iterator | 2 | 154 | 2 |
+| 133 | paired source proof @ 2.19.6/range_signed | 0 | 154 | 2 |
+| 134 | typing @ 2.19.6/range_signed | 2 | 156 | 2 |
+| 135 | paired source proof @ 2.19.6/recursion_fib | 0 | 156 | 2 |
+| 136 | typing @ 2.19.6/recursion_fib | 2 | 158 | 2 |
+| 137 | paired source proof @ 2.19.6/serde_roundtrip | 0 | 158 | 2 |
+| 138 | typing @ 2.19.6/serde_roundtrip | 2 | 160 | 2 |
+| 139 | paired source proof @ 2.19.6/sha256_words | 0 | 160 | 2 |
+| 140 | typing @ 2.19.6/sha256_words | 2 | 162 | 2 |
+| 141 | paired source proof @ 2.19.6/sha512_block | 0 | 162 | 2 |
+| 142 | typing @ 2.19.6/sha512_block | 2 | 164 | 2 |
+| 143 | paired source proof @ 2.19.6/shifts_pow2 | 0 | 164 | 2 |
+| 144 | typing @ 2.19.6/shifts_pow2 | 2 | 166 | 2 |
+| 145 | paired source proof @ 2.19.6/small_checks | 0 | 166 | 2 |
+| 146 | typing @ 2.19.6/small_checks | 2 | 168 | 2 |
+| 147 | paired source proof @ 2.19.6/sn_calls | 0 | 168 | 2 |
+| 148 | typing @ 2.19.6/sn_calls | 2 | 170 | 2 |
+| 149 | paired source proof @ 2.19.6/sn_cheatcode | 0 | 170 | 2 |
+| 150 | typing @ 2.19.6/sn_cheatcode | 2 | 172 | 2 |
+| 151 | paired source proof @ 2.19.6/sn_events | 0 | 172 | 2 |
+| 152 | typing @ 2.19.6/sn_events | 2 | 174 | 2 |
+| 153 | paired source proof @ 2.19.6/sn_exec_info | 0 | 174 | 2 |
+| 154 | typing @ 2.19.6/sn_exec_info | 2 | 176 | 2 |
+| 155 | paired source proof @ 2.19.6/sn_secp256k1 | 0 | 176 | 2 |
+| 156 | typing @ 2.19.6/sn_secp256k1 | 2 | 178 | 2 |
+| 157 | paired source proof @ 2.19.6/sn_secp256r1 | 0 | 178 | 2 |
+| 158 | typing @ 2.19.6/sn_secp256r1 | 2 | 180 | 2 |
+| 159 | paired source proof @ 2.19.6/sn_storage | 0 | 180 | 2 |
+| 160 | typing @ 2.19.6/sn_storage | 2 | 182 | 2 |
+| 161 | paired source proof @ 2.19.6/snapshots_bytes31 | 0 | 182 | 2 |
+| 162 | typing @ 2.19.6/snapshots_bytes31 | 2 | 184 | 2 |
+| 163 | paired source proof @ 2.19.6/span_slice | 0 | 184 | 2 |
+| 164 | typing @ 2.19.6/span_slice | 2 | 186 | 2 |
+| 165 | paired source proof @ 2.19.6/storage_roundtrip | 0 | 186 | 2 |
+| 166 | typing @ 2.19.6/storage_roundtrip | 2 | 188 | 2 |
+| 167 | paired source proof @ 2.19.6/struct_option | 0 | 188 | 2 |
+| 168 | typing @ 2.19.6/struct_option | 2 | 190 | 2 |
+| 169 | paired source proof @ 2.19.6/tuple_struct | 0 | 190 | 2 |
+| 170 | typing @ 2.19.6/tuple_struct | 2 | 192 | 2 |
+| 171 | paired source proof @ 2.19.6/tx_nonce_hash | 0 | 192 | 2 |
+| 172 | typing @ 2.19.6/tx_nonce_hash | 2 | 194 | 2 |
+| 173 | paired source proof @ 2.19.6/u128_math | 0 | 194 | 2 |
+| 174 | typing @ 2.19.6/u128_math | 2 | 196 | 2 |
+| 175 | paired source proof @ 2.19.6/u16_math | 0 | 196 | 2 |
+| 176 | typing @ 2.19.6/u16_math | 2 | 198 | 2 |
+| 177 | paired source proof @ 2.19.6/u256_checked_math | 0 | 198 | 2 |
+| 178 | typing @ 2.19.6/u256_checked_math | 2 | 200 | 2 |
+| 179 | paired source proof @ 2.19.6/u256_divmod | 0 | 200 | 2 |
+| 180 | typing @ 2.19.6/u256_divmod | 2 | 202 | 2 |
+| 181 | paired source proof @ 2.19.6/u256_inv_mod | 0 | 202 | 2 |
+| 182 | typing @ 2.19.6/u256_inv_mod | 2 | 204 | 2 |
+| 183 | paired source proof @ 2.19.6/u256_math | 0 | 204 | 2 |
+| 184 | typing @ 2.19.6/u256_math | 2 | 206 | 2 |
+| 185 | paired source proof @ 2.19.6/u256_muldiv | 0 | 206 | 2 |
+| 186 | typing @ 2.19.6/u256_muldiv | 2 | 208 | 2 |
+| 187 | paired source proof @ 2.19.6/u32_math | 0 | 208 | 2 |
+| 188 | typing @ 2.19.6/u32_math | 2 | 210 | 2 |
+| 189 | paired source proof @ 2.19.6/u512_divmod | 0 | 210 | 2 |
+| 190 | typing @ 2.19.6/u512_divmod | 2 | 212 | 2 |
+| 191 | paired source proof @ 2.19.6/u64_math | 0 | 212 | 2 |
+| 192 | typing @ 2.19.6/u64_math | 2 | 214 | 2 |
+| 193 | paired source proof @ 2.19.6/u8_math | 0 | 214 | 2 |
+| 194 | typing @ 2.19.6/u8_math | 2 | 216 | 2 |
+| 195 | paired source proof @ 2.19.6/uint_narrow | 0 | 216 | 2 |
+| 196 | typing @ 2.19.6/uint_narrow | 2 | 218 | 2 |
+| 197 | paired source proof @ 2.19.6/unreachable_branch | 0 | 218 | 2 |
+| 198 | typing @ 2.19.6/unreachable_branch | 2 | 220 | 2 |
+| 199 | paired source proof @ 2.19.6/wide_mul | 0 | 220 | 2 |
+| 200 | typing @ 2.19.6/wide_mul | 2 | 222 | 2 |
+| 201 | paired source proof @ 2.22.0/account_multisig | 0 | 222 | 2 |
+| 202 | typing @ 2.22.0/account_multisig | 2 | 224 | 2 |
+| 203 | paired source proof @ 2.22.0/amm_swap | 0 | 224 | 2 |
+| 204 | typing @ 2.22.0/amm_swap | 2 | 226 | 2 |
+| 205 | paired source proof @ 2.22.0/array_ops | 0 | 226 | 2 |
+| 206 | typing @ 2.22.0/array_ops | 2 | 228 | 2 |
+| 207 | paired source proof @ 2.22.0/bitwise_ops | 0 | 228 | 2 |
+| 208 | typing @ 2.22.0/bitwise_ops | 2 | 230 | 2 |
+| 209 | paired source proof @ 2.22.0/bitwise_u256 | 0 | 230 | 2 |
+| 210 | typing @ 2.22.0/bitwise_u256 | 2 | 232 | 2 |
+| 211 | paired source proof @ 2.22.0/blake_blocks | 0 | 232 | 2 |
+| 212 | typing @ 2.22.0/blake_blocks | 2 | 234 | 2 |
+| 213 | paired source proof @ 2.22.0/blake_guarantees | 0 | 234 | 2 |
+| 214 | typing @ 2.22.0/blake_guarantees | 2 | 236 | 2 |
+| 215 | paired source proof @ 2.22.0/bounded_guarantees | 0 | 236 | 2 |
+| 216 | typing @ 2.22.0/bounded_guarantees | 2 | 238 | 2 |
+| 217 | paired source proof @ 2.22.0/boxed_enum_gas | 0 | 238 | 2 |
+| 218 | typing @ 2.22.0/boxed_enum_gas | 2 | 240 | 2 |
+| 219 | paired source proof @ 2.22.0/boxes_spans | 0 | 240 | 2 |
+| 220 | typing @ 2.22.0/boxes_spans | 2 | 242 | 2 |
+| 221 | paired source proof @ 2.22.0/byte_array | 0 | 242 | 2 |
+| 222 | typing @ 2.22.0/byte_array | 2 | 244 | 2 |
+| 223 | paired source proof @ 2.22.0/bytes31_ops | 0 | 244 | 2 |
+| 224 | typing @ 2.22.0/bytes31_ops | 2 | 246 | 2 |
+| 225 | paired source proof @ 2.22.0/circuit_failure | 0 | 246 | 2 |
+| 226 | typing @ 2.22.0/circuit_failure | 2 | 248 | 2 |
+| 227 | paired source proof @ 2.22.0/circuit_inverse | 0 | 248 | 2 |
+| 228 | typing @ 2.22.0/circuit_inverse | 2 | 250 | 2 |
+| 229 | paired source proof @ 2.22.0/circuit_modmul | 0 | 250 | 2 |
+| 230 | typing @ 2.22.0/circuit_modmul | 2 | 252 | 2 |
+| 231 | paired source proof @ 2.22.0/circuit_shared | 0 | 252 | 2 |
+| 232 | typing @ 2.22.0/circuit_shared | 2 | 254 | 2 |
+| 233 | paired source proof @ 2.22.0/closures | 0 | 254 | 2 |
+| 234 | typing @ 2.22.0/closures | 2 | 256 | 2 |
+| 235 | paired source proof @ 2.22.0/debug_branch | 0 | 256 | 2 |
+| 236 | typing @ 2.22.0/debug_branch | 2 | 258 | 2 |
+| 237 | paired source proof @ 2.22.0/dict_entries | 0 | 258 | 2 |
+| 238 | typing @ 2.22.0/dict_entries | 2 | 260 | 2 |
+| 239 | paired source proof @ 2.22.0/dict_entry | 0 | 260 | 2 |
+| 240 | typing @ 2.22.0/dict_entry | 2 | 262 | 2 |
+| 241 | paired source proof @ 2.22.0/dict_felt | 0 | 262 | 2 |
+| 242 | typing @ 2.22.0/dict_felt | 2 | 264 | 2 |
+| 243 | paired source proof @ 2.22.0/div_rem | 0 | 264 | 2 |
+| 244 | typing @ 2.22.0/div_rem | 2 | 266 | 2 |
+| 245 | paired source proof @ 2.22.0/ec_ops | 0 | 266 | 2 |
+| 246 | typing @ 2.22.0/ec_ops | 2 | 268 | 2 |
+| 247 | paired source proof @ 2.22.0/ec_points | 0 | 268 | 2 |
+| 248 | typing @ 2.22.0/ec_points | 2 | 270 | 2 |
+| 249 | paired source proof @ 2.22.0/enum_payloads | 0 | 270 | 2 |
+| 250 | typing @ 2.22.0/enum_payloads | 2 | 272 | 2 |
+| 251 | paired source proof @ 2.22.0/erc20_allowance | 0 | 272 | 2 |
+| 252 | typing @ 2.22.0/erc20_allowance | 2 | 274 | 2 |
+| 253 | paired source proof @ 2.22.0/erc20_event_serde | 0 | 274 | 2 |
+| 254 | typing @ 2.22.0/erc20_event_serde | 2 | 276 | 2 |
+| 255 | paired source proof @ 2.22.0/erc20_supply_u256 | 0 | 276 | 2 |
+| 256 | typing @ 2.22.0/erc20_supply_u256 | 2 | 278 | 2 |
+| 257 | paired source proof @ 2.22.0/erc20_transfer | 0 | 278 | 2 |
+| 258 | typing @ 2.22.0/erc20_transfer | 2 | 280 | 2 |
+| 259 | paired source proof @ 2.22.0/felt_compare | 0 | 280 | 2 |
+| 260 | typing @ 2.22.0/felt_compare | 2 | 282 | 2 |
+| 261 | paired source proof @ 2.22.0/felt_div | 0 | 282 | 2 |
+| 262 | typing @ 2.22.0/felt_div | 2 | 284 | 2 |
+| 263 | paired source proof @ 2.22.0/forward_snapshots | 0 | 284 | 2 |
+| 264 | typing @ 2.22.0/forward_snapshots | 2 | 286 | 2 |
+| 265 | paired source proof @ 2.22.0/gas_with_builtins | 0 | 286 | 2 |
+| 266 | typing @ 2.22.0/gas_with_builtins | 2 | 288 | 2 |
+| 267 | paired source proof @ 2.22.0/generics_traits | 0 | 288 | 2 |
+| 268 | typing @ 2.22.0/generics_traits | 2 | 290 | 2 |
+| 269 | paired source proof @ 2.22.0/hash_mix | 0 | 290 | 2 |
+| 270 | typing @ 2.22.0/hash_mix | 2 | 292 | 2 |
+| 271 | paired source proof @ 2.22.0/i128_math | 0 | 292 | 2 |
+| 272 | typing @ 2.22.0/i128_math | 2 | 294 | 2 |
+| 273 | paired source proof @ 2.22.0/i8_math | 0 | 294 | 2 |
+| 274 | typing @ 2.22.0/i8_math | 2 | 296 | 2 |
+| 275 | paired source proof @ 2.22.0/insertion_sort | 0 | 296 | 2 |
+| 276 | typing @ 2.22.0/insertion_sort | 2 | 298 | 2 |
+| 277 | paired source proof @ 2.22.0/integer_sqrt | 0 | 298 | 2 |
+| 278 | typing @ 2.22.0/integer_sqrt | 2 | 300 | 2 |
+| 279 | paired source proof @ 2.22.0/keccak_u256 | 0 | 300 | 2 |
+| 280 | typing @ 2.22.0/keccak_u256 | 2 | 302 | 2 |
+| 281 | paired source proof @ 2.22.0/loop_break | 0 | 302 | 2 |
+| 282 | typing @ 2.22.0/loop_break | 2 | 304 | 2 |
+| 283 | paired source proof @ 2.22.0/loop_sum | 0 | 304 | 2 |
+| 284 | typing @ 2.22.0/loop_sum | 2 | 306 | 2 |
+| 285 | paired source proof @ 2.22.0/match_enum | 0 | 306 | 2 |
+| 286 | typing @ 2.22.0/match_enum | 2 | 308 | 2 |
+| 287 | paired source proof @ 2.22.0/merkle_claim | 0 | 308 | 2 |
+| 288 | typing @ 2.22.0/merkle_claim | 2 | 310 | 2 |
+| 289 | paired source proof @ 2.22.0/multicall_calldata | 0 | 310 | 2 |
+| 290 | typing @ 2.22.0/multicall_calldata | 2 | 312 | 2 |
+| 291 | paired source proof @ 2.22.0/mutual_recursion | 0 | 312 | 2 |
+| 292 | typing @ 2.22.0/mutual_recursion | 2 | 314 | 2 |
+| 293 | paired source proof @ 2.22.0/nested_arrays | 0 | 314 | 2 |
+| 294 | typing @ 2.22.0/nested_arrays | 2 | 316 | 2 |
+| 295 | paired source proof @ 2.22.0/nullable_box | 0 | 316 | 2 |
+| 296 | typing @ 2.22.0/nullable_box | 2 | 318 | 2 |
+| 297 | paired source proof @ 2.22.0/option_result | 0 | 318 | 2 |
+| 298 | typing @ 2.22.0/option_result | 2 | 320 | 2 |
+| 299 | paired source proof @ 2.22.0/panic_message | 0 | 320 | 2 |
+| 300 | typing @ 2.22.0/panic_message | 2 | 322 | 2 |
+| 301 | paired source proof @ 2.22.0/panic_path | 0 | 322 | 2 |
+| 302 | typing @ 2.22.0/panic_path | 2 | 324 | 2 |
+| 303 | paired source proof @ 2.22.0/pedersen_hash | 0 | 324 | 2 |
+| 304 | typing @ 2.22.0/pedersen_hash | 2 | 326 | 2 |
+| 305 | paired source proof @ 2.22.0/poseidon_hash | 0 | 326 | 2 |
+| 306 | typing @ 2.22.0/poseidon_hash | 2 | 328 | 2 |
+| 307 | paired source proof @ 2.22.0/qm31_ops | 0 | 328 | 2 |
+| 308 | typing @ 2.22.0/qm31_ops | 2 | 330 | 2 |
+| 309 | paired source proof @ 2.22.0/range_iterator | 0 | 330 | 2 |
+| 310 | typing @ 2.22.0/range_iterator | 2 | 332 | 2 |
+| 311 | paired source proof @ 2.22.0/range_signed | 0 | 332 | 2 |
+| 312 | typing @ 2.22.0/range_signed | 2 | 334 | 2 |
+| 313 | paired source proof @ 2.22.0/recursion_fib | 0 | 334 | 2 |
+| 314 | typing @ 2.22.0/recursion_fib | 2 | 336 | 2 |
+| 315 | paired source proof @ 2.22.0/serde_roundtrip | 0 | 336 | 2 |
+| 316 | typing @ 2.22.0/serde_roundtrip | 2 | 338 | 2 |
+| 317 | paired source proof @ 2.22.0/sha256_words | 0 | 338 | 2 |
+| 318 | typing @ 2.22.0/sha256_words | 2 | 340 | 2 |
+| 319 | paired source proof @ 2.22.0/sha512_block | 0 | 340 | 2 |
+| 320 | typing @ 2.22.0/sha512_block | 2 | 342 | 2 |
+| 321 | paired source proof @ 2.22.0/shifts_pow2 | 0 | 342 | 2 |
+| 322 | typing @ 2.22.0/shifts_pow2 | 2 | 344 | 2 |
+| 323 | paired source proof @ 2.22.0/small_checks | 0 | 344 | 2 |
+| 324 | typing @ 2.22.0/small_checks | 2 | 346 | 2 |
+| 325 | paired source proof @ 2.22.0/sn_calls | 0 | 346 | 2 |
+| 326 | typing @ 2.22.0/sn_calls | 2 | 348 | 2 |
+| 327 | paired source proof @ 2.22.0/sn_cheatcode | 0 | 348 | 2 |
+| 328 | typing @ 2.22.0/sn_cheatcode | 2 | 350 | 2 |
+| 329 | paired source proof @ 2.22.0/sn_events | 0 | 350 | 2 |
+| 330 | typing @ 2.22.0/sn_events | 2 | 352 | 2 |
+| 331 | paired source proof @ 2.22.0/sn_exec_info | 0 | 352 | 2 |
+| 332 | typing @ 2.22.0/sn_exec_info | 2 | 354 | 2 |
+| 333 | paired source proof @ 2.22.0/sn_secp256k1 | 0 | 354 | 2 |
+| 334 | typing @ 2.22.0/sn_secp256k1 | 2 | 356 | 2 |
+| 335 | paired source proof @ 2.22.0/sn_secp256r1 | 0 | 356 | 2 |
+| 336 | typing @ 2.22.0/sn_secp256r1 | 2 | 358 | 2 |
+| 337 | paired source proof @ 2.22.0/sn_storage | 0 | 358 | 2 |
+| 338 | typing @ 2.22.0/sn_storage | 2 | 360 | 2 |
+| 339 | paired source proof @ 2.22.0/snapshots_bytes31 | 0 | 360 | 2 |
+| 340 | typing @ 2.22.0/snapshots_bytes31 | 2 | 362 | 2 |
+| 341 | paired source proof @ 2.22.0/span_slice | 0 | 362 | 2 |
+| 342 | typing @ 2.22.0/span_slice | 2 | 364 | 2 |
+| 343 | paired source proof @ 2.22.0/storage_roundtrip | 0 | 364 | 2 |
+| 344 | typing @ 2.22.0/storage_roundtrip | 2 | 366 | 2 |
+| 345 | paired source proof @ 2.22.0/struct_option | 0 | 366 | 2 |
+| 346 | typing @ 2.22.0/struct_option | 2 | 368 | 2 |
+| 347 | paired source proof @ 2.22.0/tuple_struct | 0 | 368 | 2 |
+| 348 | typing @ 2.22.0/tuple_struct | 2 | 370 | 2 |
+| 349 | paired source proof @ 2.22.0/tx_nonce_hash | 0 | 370 | 2 |
+| 350 | typing @ 2.22.0/tx_nonce_hash | 2 | 372 | 2 |
+| 351 | paired source proof @ 2.22.0/u128_math | 0 | 372 | 2 |
+| 352 | typing @ 2.22.0/u128_math | 2 | 374 | 2 |
+| 353 | paired source proof @ 2.22.0/u16_math | 0 | 374 | 2 |
+| 354 | typing @ 2.22.0/u16_math | 2 | 376 | 2 |
+| 355 | paired source proof @ 2.22.0/u256_checked_math | 0 | 376 | 2 |
+| 356 | typing @ 2.22.0/u256_checked_math | 2 | 378 | 2 |
+| 357 | paired source proof @ 2.22.0/u256_divmod | 0 | 378 | 2 |
+| 358 | typing @ 2.22.0/u256_divmod | 2 | 380 | 2 |
+| 359 | paired source proof @ 2.22.0/u256_inv_mod | 0 | 380 | 2 |
+| 360 | typing @ 2.22.0/u256_inv_mod | 2 | 382 | 2 |
+| 361 | paired source proof @ 2.22.0/u256_math | 0 | 382 | 2 |
+| 362 | typing @ 2.22.0/u256_math | 2 | 384 | 2 |
+| 363 | paired source proof @ 2.22.0/u256_muldiv | 0 | 384 | 2 |
+| 364 | typing @ 2.22.0/u256_muldiv | 2 | 386 | 2 |
+| 365 | paired source proof @ 2.22.0/u32_math | 0 | 386 | 2 |
+| 366 | typing @ 2.22.0/u32_math | 2 | 388 | 2 |
+| 367 | paired source proof @ 2.22.0/u512_divmod | 0 | 388 | 2 |
+| 368 | typing @ 2.22.0/u512_divmod | 2 | 390 | 2 |
+| 369 | paired source proof @ 2.22.0/u64_math | 0 | 390 | 2 |
+| 370 | typing @ 2.22.0/u64_math | 2 | 392 | 2 |
+| 371 | paired source proof @ 2.22.0/u8_math | 0 | 392 | 2 |
+| 372 | typing @ 2.22.0/u8_math | 2 | 394 | 2 |
+| 373 | paired source proof @ 2.22.0/uint_narrow | 0 | 394 | 2 |
+| 374 | typing @ 2.22.0/uint_narrow | 2 | 396 | 2 |
+| 375 | paired source proof @ 2.22.0/unreachable_branch | 0 | 396 | 2 |
+| 376 | typing @ 2.22.0/unreachable_branch | 2 | 398 | 2 |
+| 377 | paired source proof @ 2.22.0/wide_mul | 0 | 398 | 2 |
+| 378 | typing @ 2.22.0/wide_mul | 2 | 400 | 2 |
+| 379 | bridge:add_circuit_input | 0 | 400 | 0 |
+| 380 | bridge:array_get | 0 | 400 | 0 |
+| 381 | bridge:array_len | 0 | 400 | 0 |
+| 382 | bridge:array_pop_front | 0 | 400 | 0 |
+| 383 | bridge:array_pop_front_consume | 0 | 400 | 0 |
+| 384 | bridge:array_slice | 0 | 400 | 0 |
+| 385 | bridge:array_snapshot_multi_pop_back | 0 | 400 | 0 |
+| 386 | bridge:array_snapshot_multi_pop_front | 0 | 400 | 0 |
+| 387 | bridge:array_snapshot_pop_back | 0 | 400 | 0 |
+| 388 | bridge:array_snapshot_pop_front | 0 | 400 | 0 |
+| 389 | bridge:bitwise | 0 | 400 | 0 |
+| 390 | bridge:blake2s_compress | 0 | 400 | 0 |
+| 391 | bridge:blake2s_compress_guarantees | 0 | 400 | 0 |
+| 392 | bridge:blake2s_finalize | 0 | 400 | 0 |
+| 393 | bridge:blake2s_finalize_guarantees | 0 | 400 | 0 |
+| 394 | bridge:bounded_int_constrain | 0 | 400 | 0 |
+| 395 | bridge:bounded_int_div_rem | 0 | 400 | 0 |
+| 396 | bridge:bounded_int_trim_max | 0 | 400 | 0 |
+| 397 | bridge:bounded_int_trim_min | 0 | 400 | 0 |
+| 398 | bridge:bytes31_try_from_felt252 | 0 | 400 | 0 |
+| 399 | bridge:call_contract_syscall | 0 | 400 | 0 |
+| 400 | bridge:cheatcode | 0 | 400 | 0 |
+| 401 | bridge:circuit_failure_guarantee_verify | 0 | 400 | 0 |
+| 402 | bridge:const_as_box | 0 | 400 | 0 |
+| 403 | bridge:coupon_buy | 0 | 400 | 0 |
+| 404 | bridge:coupon_call | 0 | 400 | 0 |
+| 405 | bridge:coupon_refund | 0 | 400 | 0 |
+| 406 | bridge:deploy_syscall | 0 | 400 | 0 |
+| 407 | bridge:dummy_function_call | 0 | 400 | 0 |
+| 408 | bridge:ec_neg | 0 | 400 | 0 |
+| 409 | bridge:ec_neg_nz | 0 | 400 | 0 |
+| 410 | bridge:ec_point_from_x_nz | 0 | 400 | 0 |
+| 411 | bridge:ec_point_is_zero | 0 | 400 | 0 |
+| 412 | bridge:ec_point_try_new_nz | 0 | 400 | 0 |
+| 413 | bridge:ec_point_unwrap | 0 | 400 | 0 |
+| 414 | bridge:ec_point_zero | 0 | 400 | 0 |
+| 415 | bridge:ec_state_add | 0 | 400 | 0 |
+| 416 | bridge:ec_state_add_mul | 0 | 400 | 0 |
+| 417 | bridge:ec_state_init | 0 | 400 | 0 |
+| 418 | bridge:ec_state_try_finalize_nz | 0 | 400 | 0 |
+| 419 | bridge:emit_event_syscall | 0 | 400 | 0 |
+| 420 | bridge:enum_boxed_match | 0 | 400 | 0 |
+| 421 | bridge:enum_from_bounded_int | 0 | 400 | 0 |
+| 422 | bridge:enum_snapshot_match | 0 | 400 | 0 |
+| 423 | bridge:eval_circuit | 0 | 400 | 0 |
+| 424 | bridge:felt252_dict_entry_finalize | 0 | 400 | 0 |
+| 425 | bridge:felt252_dict_entry_get | 0 | 400 | 0 |
+| 426 | bridge:felt252_dict_new | 0 | 400 | 0 |
+| 427 | bridge:felt252_dict_squash | 0 | 400 | 0 |
+| 428 | bridge:function_call | 0 | 400 | 0 |
+| 429 | bridge:gas_reserve_create | 0 | 400 | 0 |
+| 430 | bridge:gas_reserve_utilize | 0 | 400 | 0 |
+| 431 | bridge:get_block_hash_syscall | 0 | 400 | 0 |
+| 432 | bridge:get_builtin_costs | 0 | 400 | 0 |
+| 433 | bridge:get_circuit_descriptor | 0 | 400 | 0 |
+| 434 | bridge:get_circuit_output | 0 | 400 | 0 |
+| 435 | bridge:get_class_hash_at_syscall | 0 | 400 | 0 |
+| 436 | bridge:get_execution_info_syscall | 0 | 400 | 0 |
+| 437 | bridge:get_execution_info_v2_syscall | 0 | 400 | 0 |
+| 438 | bridge:get_execution_info_v3_syscall | 0 | 400 | 0 |
+| 439 | bridge:hades_permutation | 0 | 400 | 0 |
+| 440 | bridge:init_circuit_data | 0 | 400 | 0 |
+| 441 | bridge:int_range_pop_front | 0 | 400 | 0 |
+| 442 | bridge:int_range_try_new | 0 | 400 | 0 |
+| 443 | bridge:into_box | 0 | 400 | 0 |
+| 444 | bridge:keccak_syscall | 0 | 400 | 0 |
+| 445 | bridge:library_call_syscall | 0 | 400 | 0 |
+| 446 | bridge:local_into_box | 0 | 400 | 0 |
+| 447 | bridge:match_nullable | 0 | 400 | 0 |
+| 448 | bridge:meta_tx_v0_syscall | 0 | 400 | 0 |
+| 449 | bridge:null | 0 | 400 | 0 |
+| 450 | bridge:pedersen | 0 | 400 | 0 |
+| 451 | bridge:print | 0 | 400 | 0 |
+| 452 | bridge:qm31_const | 0 | 400 | 0 |
+| 453 | bridge:qm31_is_zero | 0 | 400 | 0 |
+| 454 | bridge:qm31_pack | 0 | 400 | 0 |
+| 455 | bridge:qm31_unpack | 0 | 400 | 0 |
+| 456 | bridge:replace_class_syscall | 0 | 400 | 0 |
+| 457 | bridge:secp256k1_add_syscall | 0 | 400 | 0 |
+| 458 | bridge:secp256k1_get_point_from_x_syscall | 0 | 400 | 0 |
+| 459 | bridge:secp256k1_get_xy_syscall | 0 | 400 | 0 |
+| 460 | bridge:secp256k1_mul_syscall | 0 | 400 | 0 |
+| 461 | bridge:secp256k1_new_syscall | 0 | 400 | 0 |
+| 462 | bridge:secp256r1_add_syscall | 0 | 400 | 0 |
+| 463 | bridge:secp256r1_get_point_from_x_syscall | 0 | 400 | 0 |
+| 464 | bridge:secp256r1_get_xy_syscall | 0 | 400 | 0 |
+| 465 | bridge:secp256r1_mul_syscall | 0 | 400 | 0 |
+| 466 | bridge:secp256r1_new_syscall | 0 | 400 | 0 |
+| 467 | bridge:send_message_to_l1_syscall | 0 | 400 | 0 |
+| 468 | bridge:sha256_process_block_syscall | 0 | 400 | 0 |
+| 469 | bridge:sha512_process_block_syscall | 0 | 400 | 0 |
+| 470 | bridge:span_from_tuple | 0 | 400 | 0 |
+| 471 | bridge:storage_address_from_base_and_offset | 0 | 400 | 0 |
+| 472 | bridge:storage_address_try_from_felt252 | 0 | 400 | 0 |
+| 473 | bridge:storage_base_address_from_felt252 | 0 | 400 | 0 |
+| 474 | bridge:storage_read_syscall | 0 | 400 | 0 |
+| 475 | bridge:storage_write_syscall | 0 | 400 | 0 |
+| 476 | bridge:struct_boxed_deconstruct | 0 | 400 | 0 |
+| 477 | bridge:trace | 0 | 400 | 0 |
+| 478 | bridge:try_into_circuit_modulus | 0 | 400 | 0 |
+| 479 | bridge:tuple_from_span | 0 | 400 | 0 |
+| 480 | bridge:u128_byte_reverse | 0 | 400 | 0 |
+| 481 | bridge:u128_guarantee_mul | 0 | 400 | 0 |
+| 482 | bridge:u128_mul_guarantee_verify | 0 | 400 | 0 |
+| 483 | bridge:u16_bitwise | 0 | 400 | 0 |
+| 484 | bridge:u256_guarantee_inv_mod_n | 0 | 400 | 0 |
+| 485 | bridge:u256_is_zero | 0 | 400 | 0 |
+| 486 | bridge:u256_safe_divmod | 0 | 400 | 0 |
+| 487 | bridge:u256_sqrt | 0 | 400 | 0 |
+| 488 | bridge:u32_bitwise | 0 | 400 | 0 |
+| 489 | bridge:u512_safe_divmod_by_u256 | 0 | 400 | 0 |
+| 490 | bridge:u64_bitwise | 0 | 400 | 0 |
+| 491 | bridge:u8_bitwise | 0 | 400 | 0 |
+| 492 | bridge:u96_guarantee_verify | 0 | 400 | 0 |
+| 493 | bridge:u96_limbs_less_than_guarantee_verify | 0 | 400 | 0 |
+| 494 | bridge:u96_limbs_less_than_guarantee_verify_v2 | 0 | 400 | 0 |
+| 495 | bridge:u96_single_limb_less_than_guarantee_verify | 0 | 400 | 0 |
+| 496 | bridge:unbox | 0 | 400 | 0 |
+| 497 | bridge:unsafe_panic | 0 | 400 | 0 |
+| 498 | bridge:withdraw_gas | 0 | 400 | 0 |
+| 499 | bridge:withdraw_gas_all | 0 | 400 | 0 |

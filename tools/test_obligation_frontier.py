@@ -34,24 +34,45 @@ def universe(*names):
     return [(V, name, route) for name in names for route in frontier.ROUTES]
 
 
+def paired(name):
+    return Gap("paired", V, name, None, (("paired source proof", 0),),
+               f"{V}/{name}: missing paired source proof (no registered source proof)")
+
+
+def proof(name):
+    return frontier.instance("paired source proof", V, name)
+
+
+def stats_of(result):
+    return {b["blocker"]: b for b in result["blockers"]}
+
+
 class Incidence(unittest.TestCase):
     def test_only_blocker_counts_rows_with_nothing_else(self):
         gaps = [op("a", "reference", array_get=3), op("a", "native", array_get=2, array_len=1),
                 scope("b", "native", "range_check", 4), op("b", "native", array_get=1), typing("c")]
         result = frontier.analyse(universe("a", "b", "c", "d"), gaps)
-        stats = {b["blocker"]: b for b in result["blockers"]}
+        stats = stats_of(result)
         self.assertEqual(result["headline"]["rows_clean"], 3)  # a, b reference and both routes of d
-        self.assertEqual(stats["array_get"]["rows_blocked"], 3)
-        self.assertEqual(stats["array_get"]["invocations"], 6)
+        self.assertEqual(stats["op:array_get"]["rows_blocked"], 3)
+        self.assertEqual(stats["op:array_get"]["instances"], 2)
+        self.assertEqual(stats["op:array_get"]["invocations"], 6)
         # Only a/reference has array_get alone. a/native also needs array_len,
         # b/native also needs the range check.
-        self.assertEqual(stats["array_get"]["rows_finished_if_proved"], 1)
-        self.assertEqual(stats["array_len"]["rows_finished_if_proved"], 0)
+        self.assertEqual(stats["op:array_get"]["rows_finished_if_proved"], 1)
+        self.assertEqual(stats["op:array_len"]["rows_finished_if_proved"], 0)
         self.assertEqual(stats["scope:range_check"]["rows_finished_if_proved"], 0)
-        # A per-program gap blocks both routes.
-        self.assertEqual((stats["typing"]["rows_blocked"], stats["typing"]["rows_finished_if_proved"]), (2, 2))
+        # A per-program gap is its own blocker and blocks both routes.
+        typed = stats[f"typing @ {V}/c"]
+        self.assertEqual((typed["rows_blocked"], typed["instances"], typed["rows_finished_if_proved"]), (2, 1, 2))
         rows = {r["row"]: r["blockers"] for r in result["rows"]}
-        self.assertEqual(rows[f"{V}/a/native"], ["array_get", "array_len"])
+        self.assertEqual(rows[f"{V}/a/native"], ["op:array_get", "op:array_len"])
+
+    def test_per_program_gaps_are_separate_blockers(self):
+        result = frontier.analyse(universe("a", "b"), [typing("a"), typing("b"), paired("a")])
+        self.assertEqual(result["headline"]["blockers_by_kind"], {"paired": 1, "typing": 2})
+        self.assertEqual([g["blocker"] for g in result["greedy"]], [f"typing @ {V}/b", proof("a"),
+                                                                     f"typing @ {V}/a"])
 
     def test_global_and_replay_attachment(self):
         bridge = Gap("bridge", None, None, None, (("bridge:x", 0),), "x: missing bridge")
@@ -60,12 +81,18 @@ class Incidence(unittest.TestCase):
         stray = Gap("replay", V, "corpus/zz", None, (("replay:native_partial", 0),),
                     f"{V}/corpus/zz: unresolved native_partial")
         result = frontier.analyse(universe("a"), [bridge, replay, stray])
-        stats = {b["blocker"]: b for b in result["blockers"]}
+        stats = stats_of(result)
         self.assertTrue(stats["bridge:x"]["global_only"])
         self.assertEqual(stats["bridge:x"]["rows_blocked"], 0)
-        self.assertEqual(stats["replay:native_partial"]["rows_blocked"], 2)
-        self.assertEqual(stats["replay:native_partial"]["lines"], 2)
-        self.assertFalse(stats["replay:native_partial"]["global_only"])
+        self.assertEqual(stats[f"replay:native_partial @ {V}/a"]["rows_blocked"], 2)
+        # A per-program gap naming no row is reported and fails the self-check.
+        self.assertEqual(result["unmatched"], [stray.text])
+        check = frontier.self_check([bridge, replay, stray], {}, unmatched=result["unmatched"])
+        self.assertFalse(check["ok"])
+        self.assertIn("WARNING", frontier.human(dict(result, source=dict(
+            report="r", format=frontier.V2, report_sha256="0" * 64, checker_sha256=None, unevaluated=[],
+            notes=[]), self_check=check, headline=dict(result["headline"], diagnostic_lines=3, kinds={},
+                                                         categories={}))))
 
     def test_greedy_follows_earlier_picks_and_breaks_ties(self):
         gaps = [
@@ -80,25 +107,123 @@ class Incidence(unittest.TestCase):
         result = frontier.analyse(universe("a", "b", "c", "d", "e", "f"), gaps)
         order = [(g["blocker"], g["rows_finished"], g["rows_clean"]) for g in result["greedy"]]
         # Five of twelve rows start clean. After q, r ties p, s, t, u and w.
-        self.assertEqual(order, [("q", 1, 6), ("t", 1, 7), ("p", 1, 8), ("r", 1, 9), ("s", 1, 10),
-                                 ("u", 1, 11), ("w", 1, 12)])
+        self.assertEqual(order, [("op:q", 1, 6), ("op:t", 1, 7), ("op:p", 1, 8), ("op:r", 1, 9),
+                                 ("op:s", 1, 10), ("op:u", 1, 11), ("op:w", 1, 12)])
         # Before any pick r finishes nothing: it shares b/native with q.
-        stats = {b["blocker"]: b for b in result["blockers"]}
-        self.assertEqual(stats["r"]["rows_finished_if_proved"], 0)
+        self.assertEqual(stats_of(result)["op:r"]["rows_finished_if_proved"], 0)
 
     def test_greedy_prefers_joint_finish_over_static_score(self):
         # x alone finishes one row; y blocks three rows that all also need z.
         gaps = [op("a", "reference", x=1)] + [op(n, "reference", y=1, z=1) for n in ("b", "c", "d")]
         order = frontier.analyse(universe("a", "b", "c", "d"), gaps)["greedy"]
-        self.assertEqual([g["blocker"] for g in order], ["x", "y", "z"])
+        self.assertEqual([g["blocker"] for g in order], ["op:x", "op:y", "op:z"])
         self.assertEqual([g["rows_finished"] for g in order], [1, 0, 3])
         self.assertEqual([g["rows_clean"] for g in order], [5, 5, 8])
+
+    def test_ties_use_residual_rows_not_static_ones(self):
+        # The paired proof of a clears function_call from both of a's rows.
+        # Statically function_call then blocks three rows and g two, but only
+        # c/reference still needs function_call, so g wins the zero-finish tie.
+        gaps = [paired("a"), op("a", "reference", function_call=1), op("a", "native", function_call=1),
+                op("c", "reference", function_call=1, h1=1, h2=1),
+                op("d", "reference", g=5, h1=1, h3=1), op("e", "reference", g=5, h2=1, h3=1)]
+        relief = {(V, "a", r): {"op:function_call"} for r in frontier.ROUTES}
+        result = frontier.analyse(universe("a", "c", "d", "e"), gaps, relief=relief)
+        self.assertEqual(stats_of(result)["op:function_call"]["rows_blocked"], 3)
+        greedy = result["greedy"]
+        self.assertEqual([(g["blocker"], g["rows_finished"], g["rows_still_blocked"]) for g in greedy[:2]],
+                         [(proof("a"), 2, 2), ("op:g", 0, 2)])
 
     def test_coverage_headline(self):
         tally = [(V, "a", "reference", 10, 2), (V, "a", "native", 30, 0)]
         head = frontier.analyse(universe("a"), [], tally)["headline"]
         self.assertEqual((head["invocation_sites"], head["invocations_uncovered"], head["operation_coverage"]),
                          (40, 2, 0.95))
+
+
+class Coupling(unittest.TestCase):
+    """A paired source proof also clears what the gate drops once it holds."""
+
+    def test_gate_relief_names_the_coupled_blockers(self):
+        site = [10, "u128_to_u32_guarantees", "hc-math/word-witness/v1"]
+        report = {"rows": [None] * 10 + [site] + [None] * 4,
+                  "obligations": deepcopy(frontier.auto.SOURCE_OBLIGATIONS["bounded_guarantees"])}
+        relieved = frontier.gate.paired_relief(V, "bounded_guarantees", "native", report)
+        self.assertEqual(relieved, {"function_call", "word settlement", "scope:deferred", "scope:range_check"})
+        # Without a registered policy the scopes stay, as in the gate.
+        self.assertEqual(frontier.gate.paired_relief(V, "unknown", "native", report), {"function_call"})
+        # Array ownership is never discharged by pairing.
+        report["rows"][0] = [0, "array_new", "hc-math/array/v1"]
+        self.assertNotIn("scope:array ownership",
+                         frontier.gate.paired_relief(V, "bounded_guarantees", "native", report))
+        self.assertEqual(frontier.relief_ids(V, "p", "native", {"function_call", "scope:x", "word settlement"}),
+                         {"op:function_call", "scope:x", f"word settlement @ {V}/p/native"})
+
+    def test_paired_proof_gets_credit_for_what_it_clears(self):
+        gaps = [paired("a"), op("a", "reference", function_call=2), op("a", "native", function_call=2),
+                scope("a", "native", "range_check", 1),
+                paired("b"), op("b", "reference", function_call=1, array_get=1)]
+        relief = {(V, "a", "reference"): {"op:function_call", "scope:range_check"},
+                  (V, "a", "native"): {"op:function_call", "scope:range_check"},
+                  (V, "b", "reference"): {"op:function_call"}, (V, "b", "native"): {"op:function_call"}}
+        result = frontier.analyse(universe("a", "b"), gaps, relief=relief)
+        stats = stats_of(result)
+        # Uncoupled, proof(a) would finish nothing: each route also has function_call.
+        self.assertEqual(stats[proof("a")]["rows_finished_if_proved"], 2)
+        self.assertEqual(stats[proof("a")]["also_clears"], ["op:function_call", "scope:range_check"])
+        # b/reference still needs array_get; b/native has only the paired gap.
+        self.assertEqual(stats[proof("b")]["rows_finished_if_proved"], 1)
+        self.assertEqual(stats["op:function_call"]["rows_finished_if_proved"], 0)
+        greedy = result["greedy"]
+        self.assertEqual([(g["blocker"], g["rows_clean"]) for g in greedy],
+                         [(proof("a"), 2), (proof("b"), 3), ("op:array_get", 4)])
+        # function_call and range_check never need their own proof here.
+        self.assertEqual([(d["blocker"], d["after_step"]) for d in result["discharged"]],
+                         [("scope:range_check", 1), ("op:function_call", 2)])
+
+    def test_without_relief_the_blockers_are_independent(self):
+        gaps = [paired("a"), op("a", "reference", function_call=2), op("a", "native", function_call=2)]
+        stats = stats_of(frontier.analyse(universe("a"), gaps))
+        self.assertEqual(stats[proof("a")]["rows_finished_if_proved"], 0)
+
+
+class SelfCheck(unittest.TestCase):
+    def test_recount_detects_a_dropped_line(self):
+        items = [typing("a"), typing("b"), Gap("bridge", None, None, None, (("bridge:x", 0),), "x: missing bridge")]
+        expected = {"typing": (2, 2), "bridge": (1, 1)}
+        self.assertTrue(frontier.self_check(items, expected)["ok"])
+        dropped = frontier.self_check(items[1:], expected)
+        self.assertFalse(dropped["ok"])
+        self.assertFalse(dropped["gate_run"])
+        self.assertEqual([c["name"] for c in dropped["checks"] if not c["ok"]], ["recount typing"])
+        # A bound allows a range of lines.
+        self.assertTrue(frontier.self_check(items, {"typing": (1, 3)})["ok"])
+
+    def test_gate_lines_must_match_exactly(self):
+        items = [typing("a"), scope("a", "native", "range_check", 2)]
+        texts = [g.text for g in items]
+        check = frontier.self_check(items, {}, list(reversed(texts)))
+        self.assertTrue(check["ok"] and check["gate_run"])
+        self.assertEqual(check["gate_lines"], 2)
+        self.assertFalse(frontier.self_check(items[:1], {}, texts)["ok"])
+        self.assertFalse(frontier.self_check(items, {}, texts + ["x: missing bridge"])["ok"])
+
+    def test_parse_gate_output(self):
+        self.assertEqual(frontier.parse_gate(1, "", "Open coverage obligations\na\nb\n"), ["a", "b"])
+        self.assertEqual(frontier.parse_gate(0, "Coverage preflight passed. x\n", ""), [])
+        with self.assertRaisesRegex(ValueError, "aborted"):
+            frontier.parse_gate(1, "", "Invalid coverage evidence (missing or stale checker or profile)\n")
+
+    def test_recount_reads_the_report_directly(self):
+        row = dict(case="boolean_ops", status="typed", signature_refusals=[],
+                   semantics={"reference": {}, "native": {"refusal": "x"}})
+        other = dict(row, case="zz", status="conditional")
+        coverage = {"profiles": {V: {"cases": [row, other]}}}
+        catalog = {"ids": ["a", "b", "c"]}
+        evidence = {"disjoint_groups": {"bridge_and_local_witness": ["a"]}}
+        self.assertEqual(frontier.recount(coverage, catalog, evidence, frontier.V2),
+                         {"typing": (1, 1), "bridge": (2, 2), "semantic": (2, 2), "paired": (1, 2)})
+        self.assertEqual(frontier.recount(coverage, catalog, evidence, frontier.V1)["paired+paired-v1"], (2, 2))
 
 
 class Agreement(unittest.TestCase):
@@ -140,13 +265,10 @@ class Agreement(unittest.TestCase):
                                  "premise:range_check", "invalid", "bridge"})
         for gap in items:
             self.assertEqual(frontier.classify(gap.text), frontier.norm(frontier.label(gap)), gap.text)
-        check = frontier.self_check(items, [g.text for g in items])
-        self.assertTrue(check["ok"])
-        # A missing, extra or relabelled line fails the comparison.
-        self.assertFalse(frontier.self_check(items[1:], [g.text for g in items])["ok"])
-        self.assertFalse(frontier.self_check(items, [g.text for g in items] + ["x: missing bridge"])["ok"])
+        self.assertTrue(frontier.self_check(items, {})["ok"])
+        # A relabelled line fails the classification check.
         relabelled = [g._replace(kind="typing") if g.kind == "semantic" else g for g in items]
-        self.assertFalse(frontier.self_check(relabelled, [g.text for g in items])["ok"])
+        self.assertFalse(frontier.self_check(relabelled, {})["ok"])
         # The operation line names each uncovered generic ID with its invocations.
         operation = next(g for g in items if g.kind == "operations" and g.route == "native")
         self.assertIn(("bool_xor_impl", 1), operation.blockers)
@@ -181,18 +303,23 @@ class Agreement(unittest.TestCase):
                                       program if f.name == "program.sierra.json" else read(f)):
                 result = frontier.run(args)
         self.assertTrue(result["self_check"]["ok"])
+        self.assertFalse(result["self_check"]["gate_run"])
         head = result["headline"]
         # Unpaired, the two direct calls in each 2.22.0 route are uncovered.
         self.assertEqual(head["kinds"], {"bridge": 121, "operations": 2, "paired": 1})
         self.assertEqual((head["invocation_sites"], head["invocations_uncovered"]), (108, 4))
         self.assertEqual((head["rows_total"], head["rows_clean"]), (4, 2))
         self.assertEqual(result["source"]["unevaluated"], ["replay"])
-        stats = {b["blocker"]: b for b in result["blockers"]}
-        self.assertEqual((stats["function_call"]["rows_blocked"], stats["function_call"]["invocations"]), (2, 4))
-        # Both 2.22.0 rows need both blockers. The tie goes to invocations.
-        self.assertEqual([(g["blocker"], g["rows_finished"], g["rows_clean"]) for g in result["greedy"][:2]],
-                         [("function_call", 0, 2), ("paired source proof", 2, 4)])
-        self.assertIn("Self-check: PASS", frontier.human(result))
+        stats = stats_of(result)
+        call = stats["op:function_call"]
+        self.assertEqual((call["rows_blocked"], call["invocations"], call["rows_finished_if_proved"]), (2, 4, 0))
+        # The paired proof also clears the direct calls, so it alone finishes both rows.
+        pair = stats[frontier.instance("paired source proof", V, "boolean_ops")]
+        self.assertEqual((pair["rows_finished_if_proved"], pair["also_clears"]), (2, ["op:function_call"]))
+        self.assertEqual([(g["blocker"], g["rows_finished"], g["rows_clean"]) for g in result["greedy"][:1]],
+                         [(pair["blocker"], 2, 4)])
+        self.assertEqual([d["blocker"] for d in result["discharged"]], ["op:function_call"])
+        self.assertIn("Self-check: PASS (release gate not run", frontier.human(result))
 
     def test_unclassified_line_is_rejected(self):
         with self.assertRaisesRegex(ValueError, "unclassified"):

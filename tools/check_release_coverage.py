@@ -16,6 +16,8 @@ import check_math_coverage as math  # noqa: E402
 import check_readiness as readiness  # noqa: E402
 
 ROUTES = ["reference", "native"]
+# The generic ID whose uncovered sites an exact paired source proof accounts for.
+PAIRED_CALL = "function_call"
 
 # One printed diagnostic together with what it stands for. text is exactly the
 # line the gate prints. blockers pairs each obligation that must be proved with
@@ -89,10 +91,10 @@ def operation_gap_items(version, base, row, raw, rules, paired, tally=None):
         if paired:
             receipt = row["source_receipts"][route]
             pairs = auto.check_calls(name, json.loads(raw), receipt)
-            marked = [i for i, site in enumerate(reports[route]["rows"]) if site and site[1] == "function_call"]
-            auto.ensure(marked == [i for i, _ in pairs] and missing["function_call"] == len(marked),
+            marked = [i for i, site in enumerate(reports[route]["rows"]) if site and site[1] == PAIRED_CALL]
+            auto.ensure(marked == [i for i, _ in pairs] and missing[PAIRED_CALL] == len(marked),
                         "direct and local coverage must be disjoint")
-            del missing["function_call"]
+            del missing[PAIRED_CALL]
         if tally is not None:
             tally.append((route, sites, sum(missing.values())))
         if missing:
@@ -104,6 +106,21 @@ def operation_gap_items(version, base, row, raw, rules, paired, tally=None):
 
 def operation_gaps(version, base, row, raw, rules, paired):
     return [gap.text for gap in operation_gap_items(version, base, row, raw, rules, paired)]
+
+
+def paired_relief(version, name, route, report):
+    """Blockers of one unpaired route that an exact paired source proof would also clear.
+
+    These are the couplings above: the direct calls leave the uncovered set,
+    an exact SOURCE_OBLIGATIONS match discharges the indexed premise scopes and
+    the bounded_guarantees producer is settled. A program without a registered
+    obligation policy keeps its premise scopes, as this code would.
+    """
+    before = {b for gap in (word_gap_items(version, name, route, report, False) +
+                            premise_gap_items(version, name, route, report, False)) for b, _ in gap.blockers}
+    after = {b for gap in (word_gap_items(version, name, route, report, True) +
+                           premise_gap_items(version, name, route, report, True)) for b, _ in gap.blockers}
+    return (before - after) | {PAIRED_CALL}
 
 
 def typing_gap_items(version, row):
