@@ -28,9 +28,9 @@ per-site premises to the single segment premise:
 * `Run.prefix` (`Casm/Deterministic.lean`): every state reached from the entry lies on the
   terminal run the AIR proves, so per-site premises along any prefix are premises along it.
 
-What remains to discharge the premise for a whole compiled program is to show that the
-compiled code's executions follow such a chain (a checked plan over the program, see the
-checker's coverage report); this file supplies the composition theory such a plan reduces to.
+`Refine/RcFlow.lean` shows that the compiled code's executions follow such a pointer, for
+programs that pass a decidable certificate check (`rcValidB`), and derives every reachable
+invocation's `RcHyp` from the one segment premise (`Annot.rc_of_segment`).
 -/
 
 namespace HairyCairoSpec.Refine

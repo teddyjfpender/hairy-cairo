@@ -670,7 +670,7 @@ def checkV1 (sierra casm cert : System.FilePath) (meta? : Option System.FilePath
           | some (.invoke lf _ _) => ((p.libfuncs.lookup lf).map (·.generic)).getD "?"
           | some (.ret _) => "return"
           | none => "?"
-        return (V1.RcPlan.report p (V1.annotOf p c t md r.envs) generic).compress
+        return (V1.RcPlan.report p (V1.annotOfF p c t md r.envs (V1.frmsOf p c t md r.envs)) generic).compress
       if analysis == .byteBitwise then
         return (Json.mkObj [("format", .str "hc-check/sierra-casm-byte-bitwise/v1"),
           ("upstream", .str t.upstream.marker), ("backend", backend), ("production", .bool false),

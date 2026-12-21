@@ -7,7 +7,9 @@ the coverage driver does, then runs the plan. With --gaps (the issue lines of
 tools/check_release_coverage.py, one per line) it splits the
 `unproved range_check` rows into stage B (whole-program pointer flow
 accepted), stage A only (every site locally chained, flow blocked) and
-neither, and lists the libfuncs that block each row.
+neither, and lists the libfuncs that block each row. It also counts the rows
+whose program passes the proved check `rcValidB` (`checked`; see
+`Annot.rc_of_segment`) and the statements that fail it.
 
 Usage: python3 -I tools/measure_rc_plan.py VERSION CORPUS ORACLE CHECKER OUT
        [--hs HC_HS --rust HC] [--gaps GAPS.txt] [--jobs N]
@@ -85,6 +87,7 @@ def measure(args, case):
 def split(version, plans, gaps):
     rows = Counter()
     blockers = Counter()
+    check_blockers = Counter()
     for line in gaps:
         match = re.match(r"([^/]+)/([^/]+)/([a-z]+): unproved range_check at statements (.*)", line)
         if not match or match.group(1) != version:
@@ -95,12 +98,16 @@ def split(version, plans, gaps):
             raise ValueError(f"{version}/{name}/{route}: plan does not match the coverage row")
         stage = "B" if report["stage_b"] else "A" if report["stage_a"] else "none"
         rows[(route, stage)] += 1
+        rows[(route, "checked" if report.get("checked") else "unchecked")] += 1
+        for generic, reason in sorted({(g[1], g[2]) for g in report.get("check_gaps", [])}):
+            check_blockers[f"{generic} {reason}"] += 1
         found = report["local_gaps"] if not report["stage_a"] else \
             [g for g in report["flow_gaps"] if g[2] != "no-carrier"]
         for generic, kind in sorted({(g[1], re.sub(r"-\d.*", "", g[2])) for g in found}):
             blockers[f"{generic} {kind}"] += 1
     return {"rows": {f"{route}/{stage}": n for (route, stage), n in sorted(rows.items())},
-            "blockers": dict(blockers.most_common())}
+            "blockers": dict(blockers.most_common()),
+            "check_blockers": dict(check_blockers.most_common(40))}
 
 
 def main():

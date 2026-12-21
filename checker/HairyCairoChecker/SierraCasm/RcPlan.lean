@@ -1,4 +1,5 @@
 import HairyCairoChecker.SierraCasm.Kernel
+import HairyCairoSpec.Refine.RcFlow
 
 /-! # The range-check plan of a whole program (executable stage)
 
@@ -7,12 +8,20 @@ single AIR segment premise, provided the compiled execution follows an `RcChain`
 that moves monotonically from the pointer a function receives to the pointer it returns, with
 each site's window `[P, P + k + rcUses)` below the pointer after the site.
 
-This file computes, from the kernel's own annotation (`annotOf`: the references at each
-statement and the code built there), a *plan*: the Sierra variable that carries the chain
-pointer at each statement, and per branch how that pointer moves. It only computes and reports.
-Nothing here discharges an obligation; the obligations in `Report.uses` are unchanged. The
-soundness theorem that will let the checker consume an accepted plan is the later stage
-(`rcFlowB_sound`), so every name here is a decision procedure without a proof yet.
+This file computes, from the kernel's own annotation (`annotOfF`: the references at each
+statement, the code built there and the frame facts), a *plan*: the Sierra variable that carries
+the chain pointer at each statement, and per branch how that pointer moves. From the plan it
+builds a certificate (`certOf`: per statement the carrier buffer, the owning function, `ap - fp`
+when known; per function the return slot and `ap` change) and runs the proved check
+`HairyCairoSpec.Refine.rcValidB` on it. `Annot.rc_of_segment` (`Refine/RcFlow.lean`) proves
+that a certificate passing `rcValidB` gives the range-check premise of every reachable
+invocation from the AIR's segment premise, whatever the certificate's origin, so nothing in this
+file is trusted.
+
+Nothing is discharged yet: the report is marked `"discharges": false` and the obligations in
+`Report.uses` are unchanged. The kernel does not consume the check until the report and release
+gate are wired to `Annot.soundC_rc`, together with an explicit record of the AIR builtin
+contract it assumes. The stage A/B fields below are the earlier, unproved diagnostic.
 
 The plan is purely structural, at the level of reference expressions:
 
@@ -74,33 +83,33 @@ structure Move where
   deriving DecidableEq, Repr
 
 /-- A cell at a state whose `ap` is `d` above the entry's, named in the entry's frame. -/
-def toEntry (d : Int) (c : CellRef) : CellRef :=
+def toEntryI (d : Int) (c : CellRef) : CellRef :=
   match c.register with
   | .ap => ⟨.ap, c.offset + d⟩
   | .fp => c
 
 /-- A pointer fact at the entry frame: cell `dst` holds `[src] + n`. -/
-abbrev Fact := CellRef × CellRef × Nat
+abbrev PFact := CellRef × CellRef × Nat
 
 /-- **The exit walker.** Facts established by the straight-line prefix of a fragment, before
 its first control-flow instruction: every path through the fragment executes that prefix, and
 memory is write-once, so each fact holds at every exit. A copy of a copy resolves to the
 original cell. The walk stops at any `ap` update it cannot follow. -/
-def exitFacts (code : List Instr) : List Fact := Id.run do
+def exitFacts (code : List Instr) : List PFact := Id.run do
   let mut d : Int := 0
-  let mut facts : List Fact := []
+  let mut facts : List PFact := []
   for ins in code do
     match ins.body with
     | .assertEq dst res =>
       let src : Option (CellRef × Nat) := match res with
-        | .deref c => some (toEntry d c, 0)
-        | .binOp .add c (.imm n) => if 0 ≤ n then some (toEntry d c, n.toNat) else none
+        | .deref c => some (toEntryI d c, 0)
+        | .binOp .add c (.imm n) => if 0 ≤ n then some (toEntryI d c, n.toNat) else none
         | _ => none
       if let some (c, n) := src then
         let resolved := match facts.find? (·.1 == c) with
           | some (_, c₀, m) => (c₀, m + n)
           | none => (c, n)
-        facts := (toEntry d dst, resolved) :: facts
+        facts := (toEntryI d dst, resolved) :: facts
     | .addAp (.imm n) => if 0 ≤ n then d := d + n else return facts
     | .addAp _ | .qm31 .. | .blake .. | .call .. | .jump .. | .jnz .. | .ret => return facts
     if ins.incAp then d := d + 1
@@ -108,16 +117,16 @@ def exitFacts (code : List Instr) : List Fact := Id.run do
 
 /-- The value of output `r` at the exit of a branch with `ap` change `d`, as the input cell plus
 an offset, when the output is that cell's buffer or a cell the prefix wrote from it. -/
-def outOffset (facts : List Fact) (cell : CellRef) (d : Nat) (r : RefExpr) : Option Nat := do
+def outOffset (facts : List PFact) (cell : CellRef) (d : Nat) (r : RefExpr) : Option Nat := do
   let (c', m) ← r.asBuffer
-  let ce := toEntry d c'
+  let ce := toEntryI (d : Int) c'
   if ce == cell then some m
   else match facts.find? (·.1 == ce) with
     | some (_, src, n) => if src == cell then some (n + m) else none
     | none => none
 
 /-- The unique result of branch `br` whose output is the input cell plus `n ≥ k`. -/
-def move (facts : List Fact) (cell : CellRef) (k : Nat) (br : BranchImpl) : Option Move :=
+def move (facts : List PFact) (cell : CellRef) (k : Nat) (br : BranchImpl) : Option Move :=
   let hits := (br.outs.zipIdx).filterMap fun (r, j) =>
     match outOffset facts cell br.apChange r with
     | some n => if k ≤ n then some ⟨j, n⟩ else none
@@ -301,6 +310,67 @@ def rcFlowB (p : Sierra) (A : Annot) : Bool :=
 /-- The range-check sites of the annotation: invocations whose code reads checked cells. -/
 def sites (A : Annot) : List Nat := (List.range A.n).filter fun i => (A.comp i).any (0 < ·.rcUses)
 
+/-- The function a statement belongs to: the last function entry at or before it. -/
+def ownerOf (p : Sierra) (i : Nat) : Nat :=
+  (p.funcs.map (·.entry)).foldl (fun acc e => if e ≤ i && acc ≤ e then e else acc) 0
+
+/-- The return slot of each carrying function: the stack offset at which its first `return`
+reached with a carrier hands the carrier back. -/
+def slotsOf (p : Sierra) (A : Annot) (plan : Plan) : List (Nat × Nat) :=
+  (List.range A.n).filterMap fun i =>
+    match A.stmt i, (plan.carrier[i]?.join).bind (carrierBuffer A i) with
+    | some (.ret _), some (⟨.ap, o⟩, 0) => if o < 0 then some (ownerOf p i, (-o).toNat) else none
+    | _, _ => none
+
+/-- **The certificate.** The carrier buffers the walk assigned, the function ranges, and the
+return slots. Nothing about how it is computed is trusted: `rcValidB` checks it, and
+`Annot.rc_of_segment` is proved for every certificate that passes. -/
+def certOf (p : Sierra) (A : Annot) : RcCert :=
+  let plan := rcPlan p A
+  let slots := slotsOf p A plan
+  { car := fun i => (plan.carrier[i]?.join).bind (carrierBuffer A i)
+    owner := ownerOf p
+    slot := fun e => slots.lookup e
+    off := fun i => (A.frm i).bind (·.apOff)
+    ret := fun e => (A.frm e).bind (·.apRet) }
+
+/-- The statements where the proved check fails, for diagnosis. -/
+def checkGaps (p : Sierra) (A : Annot) : List Nat :=
+  let R := certOf p A
+  (List.range A.n).filter fun i => !rcStmtOkB A R i
+
+/-- Why one exit fails the proved check, for diagnosis. -/
+def exitReason (A : Annot) (R : RcCert) (i : Nat) (c : Compiled) (brs : List (Nat × List Nat))
+    (x : Nat × Nat × List Fact) : Option String :=
+  if rcExitOk A R i c brs x then none else
+  match rcTarget A i x.1 brs with
+  | none => some s!"no-target@{x.1}"
+  | some t =>
+    if R.owner t != R.owner i then some s!"owner->{t}" else
+    if !rcOffOk (R.off i) (R.off t) x.2.1 then some s!"off->{t}:{repr (R.off i)}+{x.2.1}=>{repr (R.off t)}" else
+    match R.car i, R.car t with
+    | some (cell, k), some b =>
+      match rcMove x.2.2 cell x.2.1 b with
+      | none => some s!"move->{t}:{repr cell}+{k}=>{repr b.1}+{b.2}@d{x.2.1}"
+      | some k' => some s!"bounds->{t}:k{k},k'{k'},uses{c.rcUses},size{c.size}"
+    | none, some _ => some s!"gain->{t}"
+    | some _, none => some s!"lose->{t}"
+    | none, none => some "?"
+
+/-- Why the proved check fails at statement `i`, for diagnosis. -/
+def checkReason (p : Sierra) (A : Annot) (i : Nat) : String :=
+  let R := certOf p A
+  match A.stmt i, A.comp i with
+  | some (.invoke _ _ brs), some c =>
+    if !rcSiteOk A R i c then s!"site:car={repr (R.car i)},base={repr c.rcBase}" else
+    match exitsOf c.code with
+    | none => "unwalkable"
+    | some exits => String.intercalate ";" (exits.filterMap (exitReason A R i c brs))
+  | some (.call entry _ _ _), _ =>
+    s!"call:car={repr (R.car i)},entry={repr (R.car entry)},next={repr (R.car (i + 1))},slot={repr (R.slot entry)},own={R.owner (i+1)}/{R.owner i}/{R.owner entry},off={repr (R.off i)}/{repr (R.off (i+1))}/{repr (R.off entry)},ret={repr (R.ret entry)},offok={rcCallOffOk R i entry}"
+  | some (.ret _), _ => s!"ret:car={repr (R.car i)},slot={repr (R.slot (R.owner i))},off={repr (R.off i)},ret={repr (R.ret (R.owner i))}"
+  | _, _ => "missing"
+
 /-- A diagnostic summary of both stages, for measurement only. -/
 def report (p : Sierra) (A : Annot) (generic : Nat → String) : Json :=
   let plan := rcPlan p A
@@ -316,6 +386,9 @@ def report (p : Sierra) (A : Annot) (generic : Nat → String) : Json :=
   Json.mkObj [("format", .str "hc-check/rc-plan/v0"), ("production", .bool false),
     ("discharges", .bool false), ("sites", .num ss.length),
     ("stage_a", .bool stageA.isEmpty), ("stage_b", .bool (stageA.isEmpty && flow.isEmpty)),
-    ("local_gaps", .arr (stageA.map row).toArray), ("flow_gaps", .arr (flow.map row).toArray)]
+    ("local_gaps", .arr (stageA.map row).toArray), ("flow_gaps", .arr (flow.map row).toArray),
+    ("checked", .bool (rcValidB A (certOf p A))),
+    ("check_gaps", .arr ((checkGaps p A).map fun (i : Nat) =>
+      Json.arr #[.num i, .str (generic i), .str (checkReason p A i)]).toArray)]
 
 end HairyCairoChecker.V1.RcPlan
