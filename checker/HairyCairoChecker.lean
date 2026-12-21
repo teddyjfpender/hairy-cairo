@@ -26,6 +26,7 @@ import HairyCairoChecker.SierraCasm.Area
 import HairyCairoChecker.SierraCasm.Manhattan
 import HairyCairoChecker.SierraCasm.SignedMix
 import HairyCairoChecker.SierraCasm.Simulation
+import HairyCairoChecker.SierraCasm.RcPlan
 import HairyCairoChecker.LirSierra.Motion
 import HairyCairoChecker.LirSierra.Ranges
 import HairyCairoChecker.Source.AddressReturn

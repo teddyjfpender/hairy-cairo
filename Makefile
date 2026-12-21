@@ -148,6 +148,7 @@ test-hs: hs rs lean check-corelib
 
 test-lean: lean
 	cd checker && $(LAKE) env lean -DwarningAsError=true ../tools/check_source_contract.lean
+	cd checker && $(LAKE) env lean -DwarningAsError=true ../tools/check_rc_plan.lean
 	cd checker && lake env lean --run ../tools/check_vm_operations.lean
 	$(PYTHON) tools/run_checker_tests.py $(HC_CHECK)
 	$(PYTHON) $(FORGERIES)/review/forge.py --check $(HC_CHECK)

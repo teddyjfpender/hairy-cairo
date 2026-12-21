@@ -495,6 +495,8 @@ inductive Analysis where
   | funded
   /-- Diagnose specialization coverage for the standalone proofs. -/
   | operations
+  /-- Measure the executable range-check plan. Discharges nothing. -/
+  | rcPlan
   deriving BEq
 
 /-- Checks a v1 certificate against its two programs and, if given, upstream's metadata. -/
@@ -663,6 +665,12 @@ def checkV1 (sierra casm cert : System.FilePath) (meta? : Option System.FilePath
           ("every_invocation", .bool (rows.all Math.Coverage.Row.covered)),
           ("obligations", .arr (r.uses.map fun (i,o) => Json.arr #[.num i,.str o.label]).toArray),
           ("rows", .arr (rows.map Math.Coverage.Row.json).toArray)]).compress
+      if analysis == .rcPlan then
+        let generic := fun i => match p.stmts[i]? with
+          | some (.invoke lf _ _) => ((p.libfuncs.lookup lf).map (·.generic)).getD "?"
+          | some (.ret _) => "return"
+          | none => "?"
+        return (V1.RcPlan.report p (V1.annotOf p c t md r.envs) generic).compress
       if analysis == .byteBitwise then
         return (Json.mkObj [("format", .str "hc-check/sierra-casm-byte-bitwise/v1"),
           ("upstream", .str t.upstream.marker), ("backend", backend), ("production", .bool false),
@@ -877,6 +885,7 @@ def main (args : List String) : IO UInt32 := do
     | "sierra-casm-outcomes" :: s :: c :: t :: rest
     | "sierra-casm-byte-bitwise" :: s :: c :: t :: rest
     | "sierra-casm-math-report" :: s :: c :: t :: rest
+    | "sierra-casm-rc-plan" :: s :: c :: t :: rest
     | "sierra-casm-arithmetic" :: s :: c :: t :: rest
     | "sierra-casm-products" :: s :: c :: t :: rest =>
       let receipt := rest.getLast? == some "--json"
@@ -895,6 +904,7 @@ def main (args : List String) : IO UInt32 := do
         | some "sierra-casm-outcomes" => .outcomes
         | some "sierra-casm-byte-bitwise" => .byteBitwise
         | some "sierra-casm-math-report" => .operations
+        | some "sierra-casm-rc-plan" => .rcPlan
         | _ => .backend
       match ← checkV1 s c t meta? costs? (rest == ["--no-gas"])
           (analysis != .backend || compact || arithmetic || args.head? == some "sierra-casm-complete")
