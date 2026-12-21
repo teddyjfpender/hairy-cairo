@@ -188,6 +188,35 @@ class TestAutomaticCoverage(TestCase):
         with self.assertRaises(ValueError):  # host sites need the program's statements
             coverage.inspect_gas_composition({"funcs": program["funcs"]}, report)
 
+    def test_gas_reserve_sites_are_exact(self):
+        decls = [{"id": {"id": 7}, "long_id": {"generic_id": "gas_reserve_create"}},
+                 {"id": {"id": 8}, "long_id": {"generic_id": "gas_reserve_utilize"}}]
+        create = {"Invocation": {"libfunc_id": {"id": 7}, "branches": [
+            {"target": "Fallthrough", "results": []}, {"target": {"Statement": 3}, "results": []}]}}
+        stmts = [create, {"Invocation": {"libfunc_id": {"id": 8}, "branches": [
+            {"target": "Fallthrough", "results": []}]}}, {"Return": []}, {"Return": []}]
+        program = {"funcs": [{"entry_point": 0}], "statements": stmts, "libfunc_declarations": decls}
+        backend = {key + "_sha256": c * 64 for key, c in (("sierra", "a"), ("meta", "b"), ("costs", "c"))}
+        plain = dict(status="discharged", theorem=coverage.GAS_COMPOSITION_THEOREM, sites=[],
+                     entries=[[0, 900, [0] * 7]], precondition=coverage.GAS_PRECONDITION, price_cap=2**32,
+                     lf_cost="ok", lf_cost_theorem=coverage.GAS_TARIFF_THEOREM,
+                     lf_cost_scope=coverage.GAS_TARIFF_SCOPE, **backend)
+        good = dict(plain, reserve_sites=[1])
+        report = dict(backend=backend, obligations=[], gas_composition=good)
+        self.assertIs(coverage.inspect_gas_composition(program, report), True)
+        quiet = dict(program, statements=[stmts[1], stmts[1], stmts[2], stmts[3]])
+        self.assertIs(coverage.inspect_gas_composition(quiet, dict(report, gas_composition=plain)), True)
+        with self.assertRaises(ValueError):  # no creation, so no reserve to report
+            coverage.inspect_gas_composition(quiet, report)
+        forged = [plain, dict(good, reserve_sites=[]), dict(good, reserve_sites=[2]),
+                  dict(good, reserve_sites=[3]), dict(good, reserve_sites=[1, 1]),
+                  dict(good, reserve_sites=[2, 1]), dict(good, reserve_sites=[1, 4]),
+                  dict(good, reserve_sites=[1.0]), dict(good, reserve_sites="1"),
+                  dict(good, reserve_sites=[-1, 1])]
+        for receipt in forged:
+            with self.subTest(receipt=receipt), self.assertRaises(ValueError):
+                coverage.inspect_gas_composition(program, dict(report, gas_composition=receipt))
+
     def test_scope_sites_are_bound_to_each_program(self):
         assignments = [("left", "a"*64, [[1, "range_check"]]), ("right", "b"*64, [[4, "range_check"]])]
         rows = [dict(case=name, operations={"reference": {

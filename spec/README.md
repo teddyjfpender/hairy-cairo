@@ -64,7 +64,11 @@ runner's `BuiltinCosts` table; `Gas/Tokens` states that sum and `Gas/Deltas` how
 the counter. `Gas/Host` names the opt-in Starknet OS host contract STARKNET-SYSCALL-GAS-HOST
 (`SyscallGasHost`: a syscall's response gas does not exceed its request gas) and derives a
 syscall's counter move from it (`delta_syscall`). It is a hypothesis of the whole-program
-theorem for programs with syscalls, never an axiom.
+theorem for programs with syscalls, never an axiom. `Gas/Reserve` proves that
+`gas_reserve_create` and `gas_reserve_utilize` conserve the counter plus the live reserve, the
+ledger's second account (`Gas/Ledger`, `resVal`, `resFlow`). `Gas/Squash` bounds
+`felt252_dict_squash`'s refund by the dictionary's entry count (`squash_refund_le`, by induction
+over the squash loop); the whole-program ledger does not use it yet.
 
 `Annot.soundC` (in `Refine/Calls`) extends this to `function_call`: a run from a function's entry
 (with `ap = fp`) that ends when a `return` executes in the entry's own frame is matched by a

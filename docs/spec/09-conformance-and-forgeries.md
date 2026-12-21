@@ -82,7 +82,7 @@ Classes:
 | F-ENTRY | Parameter or return layout mismatch | OBL-GLUE-ENTRY | caught (perturb-params, resplit-params; review case `entry-unknown-size`) |
 | F-BIND | A genuine certificate presented with a different Sierra or CASM program than the one it was made for | OBL-GLUE-INSTANCE, OBL-GLUE-DECODE (v1 reads the programs, §4.1 principle 2) | caught (bind-other-programs): v1 reads the programs |
 | F-COST | A claimed cost below the measured or proved one | OBL-LF-COST, OBL-GLUE-GAS | not generated |
-| F-GAS-COMPOSE | A local tariff branch lowered below the kernel fragment's steps and range checks, with metadata that still agrees | OBL-LF-COST in the `gas_composition` receipt | caught (registry replay: every such edit of three 2.22.0 programs, one runtime-priced and one with syscalls under STARKNET-SYSCALL-GAS-HOST, leaves the receipt open) |
+| F-GAS-COMPOSE | A local tariff branch lowered below the kernel fragment's steps and range checks, with metadata that still agrees | OBL-LF-COST in the `gas_composition` receipt | caught (registry replay: every such edit of four 2.22.0 programs, one runtime-priced, one with a gas reserve and one with syscalls under STARKNET-SYSCALL-GAS-HOST, leaves the receipt open) |
 | F-CERT | Non-canonical JSON, unknown format version, wrong stage, malformed or empty body, duplicate keys | parser | **caught** for version, stage, digest shape and empty claims; canonical-JSON checks TODO(M1) |
 
 A class is marked caught only together with forgeries that exercise it. Mutations that
@@ -118,7 +118,8 @@ control or missing planned mutation fails the run.
   or a proved per-branch resource bound is a separate obligation.
 * F-GAS-COMPOSE runs `sierra-casm-math-report` on `loop_sum`, the
   runtime-priced `hash_mix` (2.22.0, `withdraw_gas_all` with Pedersen and
-  Poseidon tokens) and `sn_storage` (syscalls). The
+  Poseidon tokens), `boxed_enum_gas` (a gas reserve) and `sn_storage`
+  (syscalls). The
   untouched receipt must be discharged with `lf_cost` `ok`. For
   `sn_storage` it must instead have status `discharged-assuming-host` and
   name STARKNET-SYSCALL-GAS-HOST. Each regular

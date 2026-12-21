@@ -667,7 +667,7 @@ def summarize(rows, controls, recipes, observations, composed):
             "M0 generated mutants, other baseline recipes and optimizer certificates run in separate suites.",
             "Malformed JSON, duplicate keys and closed certificate schemas require independent parser tests.",
             "Local prices and builtin usage tables are verifier inputs. Agreement does not establish their authority.",
-            "F-GAS-COMPOSE lowers one regular branch constant at a time in three 2.22.0 programs (loop_sum, hash_mix, and sn_storage under STARKNET-SYSCALL-GAS-HOST); an open receipt, exit 0, is the rejection.",
+            "F-GAS-COMPOSE lowers one regular branch constant at a time in four 2.22.0 programs (loop_sum, hash_mix, boxed_enum_gas with a gas reserve, and sn_storage under STARKNET-SYSCALL-GAS-HOST); an open receipt, exit 0, is the rejection.",
         ],
     }
 
@@ -696,7 +696,7 @@ def main():
             debits = credits = 0
             # Run every distinct obligation before the remaining word edits.
             focus = ["hash_mix", "poseidon_hash", "loop_sum", "generics_traits",
-                     "circuit_modmul", "erc20_transfer", "sn_storage"]
+                     "circuit_modmul", "erc20_transfer", "sn_storage", "boxed_enum_gas"]
             for name in focus + sorted(names.difference(focus)):
                 t = Trial(oracle, options.checker, version, root, manifest, name, work, rows, controls)
                 replay(t, gas.get(name), observations)
@@ -713,6 +713,9 @@ def main():
                     wallet(t)
                     if version == UPSTREAM_VERSION:
                         composed += composition(t)
+                elif name == "boxed_enum_gas" and version == UPSTREAM_VERSION:
+                    # Gas reserves: the ledger's second account (create, utilize).
+                    composed += composition(t)
                 elif name == "sn_storage" and version == UPSTREAM_VERSION:
                     # Syscalls: the receipt is conditional on STARKNET-SYSCALL-GAS-HOST.
                     composed += composition(t, host=True)

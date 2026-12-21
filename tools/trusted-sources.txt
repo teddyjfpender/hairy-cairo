@@ -16,7 +16,11 @@ spec/HairyCairoSpec/Cost Model
 # Compose.Composed.discharges for programs with syscalls, never an axiom; such
 # receipts have status discharged-assuming-host and name it in host_assumption,
 # and the release gate counts them only with --accept-syscall-host (default off).
-spec/HairyCairoSpec/Gas Cost Deltas Host Ledger Path Tokens
+# Gas/Reserve proves the reserve account's conservation (gas_reserve_create moves
+# the amount from the counter to the reserve, gas_reserve_utilize moves it back);
+# no assumption. Gas/Squash bounds felt252_dict_squash's refund by the
+# dictionary's entry count (4050*(n-1)); it is not yet used by the composition.
+spec/HairyCairoSpec/Gas Cost Deltas Host Ledger Path Reserve Squash Tokens
 spec/HairyCairoSpec/Host Batch Cells ERC20 Footprint Pool Semantics Settlement Supply Token
 spec/HairyCairoSpec/Math Address Align Array Boolean Bounded BoundedArithmetic Cast Charged Composite Enumeration Field Frame GasRead Jump LocalBox LocalStore Area Manhattan Movement Narrowing PairConstant Redeposit ScalarConstant Signed SignedMix Store StoreCursor Struct Structural Tracking Unsigned WordWitness
 spec/HairyCairoSpec/Opt Bounds Compact Direct Division DivisionCost DivisorSharing Fold Ledger Lift Limbs Loop MergeCost PaidTail Poly

@@ -430,6 +430,9 @@ GAS_HOST_PREDICATE = "HairyCairoSpec.Gas.SyscallGasHost"
 GAS_HOST_CONTRACT = ("at every System record the caller wrote, the syscall's response gas <= its request gas "
                      "(the OS's cost is paid from the gas handed over)")
 GAS_HOST_KEYS = {"host_assumption", "host_predicate", "host_contract", "host_sites"}
+# Statements where the ledger holds a live gas reserve (its second account, between
+# gas_reserve_create and gas_reserve_utilize). Present exactly when the program creates one.
+GAS_RESERVE_KEY = "reserve_sites"
 
 
 def gas_entry(e):
@@ -454,6 +457,29 @@ def host_sites(program, sites):
     """The receipt's host sites are exactly the program's syscall invocations, at least one."""
     return (isinstance(sites, list) and sites and all(type(i) is int for i in sites)
             and "statements" in program and sites == syscall_statements(program))
+
+
+def reserve_creations(program):
+    """Indices of the program's gas_reserve_create invocations, read independently."""
+    names = {d["id"]["id"]: d["long_id"]["generic_id"] for d in program["libfunc_declarations"]}
+    return [i for i, st in enumerate(program["statements"])
+            if set(st) == {"Invocation"} and names[st["Invocation"]["libfunc_id"]["id"]] == "gas_reserve_create"]
+
+
+def reserve_sites(program, sites):
+    """Reserve sites: increasing statement indices, each the target of a gas_reserve_create
+    success branch or a later statement; at least the success target of every creation."""
+    if not (isinstance(sites, list) and sites and all(type(i) is int for i in sites)
+            and sites == sorted(set(sites)) and "statements" in program
+            and all(0 <= i < len(program["statements"]) for i in sites)):
+        return False
+    stmts = program["statements"]
+    for i in reserve_creations(program):
+        target = stmts[i]["Invocation"]["branches"][0]["target"]
+        nxt = i + 1 if target == "Fallthrough" else target["Statement"]
+        if nxt not in sites:
+            return False
+    return True
 
 
 def inspect_gas_composition(program, report):
@@ -490,6 +516,11 @@ def inspect_gas_composition(program, report):
                and gc["host_predicate"] == GAS_HOST_PREDICATE and gc["host_contract"] == GAS_HOST_CONTRACT
                and host_sites(program, gc["host_sites"]), "invalid host-conditional gas composition receipt")
         gc = {k: v for k, v in gc.items() if k not in GAS_HOST_KEYS}
+    creates = "statements" in program and bool(reserve_creations(program))
+    ensure((GAS_RESERVE_KEY in gc) == creates
+           and (not creates or reserve_sites(program, gc[GAS_RESERVE_KEY])),
+           "invalid gas reserve sites in gas composition receipt")
+    gc = {k: v for k, v in gc.items() if k != GAS_RESERVE_KEY}
     ensure(set(gc) == GAS_COMPOSITION_KEYS and gc["theorem"] == GAS_COMPOSITION_THEOREM
            and all(gc[key] == proof[key] for key in ("sierra_sha256", "meta_sha256", "costs_sha256"))
            and gc["sites"] == [o for o in report["obligations"] if o[1] == "gas_metadata"]

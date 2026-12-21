@@ -62,6 +62,8 @@ GAS_DELTAS = GAS_LEDGER.with_name("Deltas.lean")
 GAS_TOKENS = GAS_LEDGER.with_name("Tokens.lean")
 GAS_COMPOSE = Path("checker/HairyCairoChecker/Gas/Compose.lean")
 GAS_HOST = Path("spec/HairyCairoSpec/Gas/Host.lean")
+GAS_RESERVE = GAS_HOST.with_name("Reserve.lean")
+GAS_SQUASH = GAS_HOST.with_name("Squash.lean")
 GAS_TARIFF = GAS_COMPOSE.with_name("Tariff.lean")
 GAS_READ = MATH.with_name("GasRead.lean")
 READ_BRIDGE = BRIDGE.with_name("MathGasRead.lean")
@@ -851,8 +853,8 @@ MUTATIONS = [
     # Whole-program gas composition: every decided or assumed condition is load-bearing.
     (GAS_LEDGER, "Sound.costed", "L.retPos (i + 1) = L.retPos i ∧ L.w e + L.fee i 0 + L.w (i + 1) ≤ L.w i",
      "L.retPos (i + 1) = L.retPos i ∧ L.fee i 0 + L.w (i + 1) ≤ L.w i"),
-    (GAS_LEDGER, "Sound.step", "(x ∉ args ∧ x ∉ xs ∧ L.owner t = some x ∧ L.fee i b + L.w t ≤ L.w i)",
-     "(x ∉ args ∧ L.owner t = some x ∧ L.fee i b + L.w t ≤ L.w i)"),
+    (GAS_LEDGER, "Sound.step", "(x ∉ args ∧ x ∉ xs ∧ L.owner t = some x ∧ L.fee i b + L.w t ≤ L.w i ∧",
+     "(x ∉ args ∧ L.owner t = some x ∧ L.fee i b + L.w t ≤ L.w i ∧"),
     (GAS_DELTAS, "delta_redeposit", "(fit : (k : Int) + wt + c ≤ wi)", "(fit : wt + c ≤ wi)"),
     (GAS_DELTAS, "delta_withdraw_ok", "(fit : wt + c - k ≤ wi)", "(fit : wt + c - k ≤ wi + 1)"),
     (GAS_COMPOSE, "delta_of_impl", "| 0, .withdraw true _ => amount == n", "| 0, .withdraw true _ => true"),
@@ -900,6 +902,21 @@ MUTATIONS = [
     (GAS_COMPOSE, "delta_of_impl", "  | .syscallFrame _ => some (0, 0)", "  | .syscallFrame _ => some (0, 1)"),
     (GAS_COMPOSE, "host_of_syscall", "(List.range own.size).filter fun i => inDom own i && syscallAt p md i",
      "(List.range own.size).filter fun i => inDom own i && syscallAt p md (i + 1)"),
+    # Gas reserves as the ledger's second account: conservation from create to utilize, the
+    # reserve's bookkeeping across steps, calls and entries, and the decided reserve slots.
+    (GAS_LEDGER, "resKeep_le", "  L.res t = none ∨ ∃ r, L.res t = some r ∧ L.res i = some r ∧ r ∉ args ∧ r ∉ xs",
+     "  L.res t = none ∨ ∃ r, L.res t = some r ∧ L.res i = some r ∧ r ∉ xs"),
+    (GAS_LEDGER, "resFlow", "      (rin = none ∧ ∃ r, L.res t = some r ∧", "      (∃ r, L.res t = some r ∧"),
+    (GAS_LEDGER, "Sound.costed", "CallPins L i e ps args xs ∧ L.res e = none ∧", "CallPins L i e ps args xs ∧"),
+    (GAS_RESERVE, "delta_reserve_ok", "(fit : wt + c ≤ wi) :\n    DeltaR (fun _ => gasReserveCreate) H ok 0 1 1 none (some 2)",
+     "(fit : wt + c ≤ wi + 1) :\n    DeltaR (fun _ => gasReserveCreate) H ok 0 1 1 none (some 2)"),
+    (GAS_RESERVE, "delta_reserve_utilize", "H ok b 0 0 (some 1) none wi wt c", "H ok b 0 0 none none wi wt c"),
+    (GAS_COMPOSE, "deltaR_of_impl", "  | .gasReserveCreate, 0 => (none, some 2)", "  | .gasReserveCreate, 0 => (none, none)"),
+    (GAS_COMPOSE, "resIn_of", "    | some r => resOf res i = some r\n    | none => False",
+     "    | some _ => True\n    | none => False"),
+    (GAS_COMPOSE, "discharges", "EntryOwner p pin own rp f ∧ resOf res f.entry = none", "EntryOwner p pin own rp f"),
+    (GAS_SQUASH, "squash_refund_le", "      endGas.val ≤ gas.val + 4050 * (n - 1) := by",
+     "      endGas.val ≤ gas.val + 4050 * (n - 2) := by"),
 ]
 
 DECL = re.compile(r"^(?:private )?(?:theorem|def|structure|inductive) (\S+)", re.M)

@@ -67,6 +67,9 @@ structure Layout where
   pin : Nat → List Nat := fun _ => []
   /-- The cell every pinned variable holds. -/
   table : Felt := 0
+  /-- The variable holding a live gas reserve at each statement (`gas_reserve_create`'s result,
+  not yet returned to the counter by `gas_reserve_utilize`); at most one. -/
+  res : Nat → Option Nat := fun _ => none
 
 /-! ## Environment facts -/
 
@@ -199,6 +202,42 @@ theorem level_nonneg {L : Layout} {i : Nat} {V : Env Value} {g : Int} (lv : leve
     obtain ⟨c, _, rfl⟩ := (level_some ho).mp lv
     omega
 
+/-! ## The reserve account
+
+A gas reserve is gas taken out of the counter that is still owed to it. The ledger keeps it as a
+second account: the *total* at a state is the counter plus the value of the live reserve
+(`resVal`), and every bound of the ledger is on the total. `gas_reserve_create` moves value from
+the counter to a fresh reserve, `gas_reserve_utilize` moves it back; any other use of the reserve
+variable drops it from the account, which can only lower the total. -/
+
+/-- A single-cell binding as an integer, `0` otherwise. -/
+def cellVal : Option Value → Int
+  | some [c] => (c.val : Int)
+  | _ => 0
+
+theorem cellVal_nonneg (v : Option Value) : 0 ≤ cellVal v := by
+  unfold cellVal; split <;> omega
+
+/-- The value of the live reserve at a state (`0` without one). -/
+def resVal (L : Layout) (i : Nat) (V : Env Value) : Int :=
+  match L.res i with
+  | none => 0
+  | some r => cellVal (V.find? r)
+
+/-- The value in an optional slot of a value list (`0` for no slot). -/
+def cellAt (vs : List Value) : Option Nat → Int
+  | none => 0
+  | some q => cellVal vs[q]?
+
+theorem resVal_nonneg {L : Layout} {i : Nat} {V : Env Value} : 0 ≤ resVal L i V := by
+  unfold resVal; split
+  · exact Int.le_refl _
+  · exact cellVal_nonneg _
+
+theorem resVal_none {L : Layout} {i : Nat} {V : Env Value} (h : L.res i = none) :
+    resVal L i V = 0 := by
+  simp [resVal, h]
+
 /-- How a relation, in run context `H`, may move the counter from argument slot `a` to result slot
 `o`, given the wallet before (`wi`) and after (`wt`) and the fee `c`: on inputs satisfying `ok`
 and under headroom, the result counter plus the remaining wallet plus the fee does not exceed the
@@ -207,6 +246,40 @@ def Delta (sem : ExecSem) (H : RunContext) (ok : List Value → Prop) (b a o : N
     Prop :=
   ∀ vals outs (g : Felt), (sem H).rel b vals outs → ok vals → vals[a]? = some [g] →
     (g.val : Int) + wi < 2^64 → ∃ g' : Felt, outs[o]? = some [g'] ∧ (g'.val : Int) + wt + c ≤ g.val + wi
+
+/-- `Delta` with the reserve account: the relation may also consume a reserve passed in argument
+slot `rin` into the counter, or produce a reserve in result slot `rout`; the counter plus the
+reserve produced, plus the remaining wallet and the fee, does not exceed the counter plus the
+reserve consumed plus the wallet. -/
+def DeltaR (sem : ExecSem) (H : RunContext) (ok : List Value → Prop) (b a o : Nat)
+    (rin rout : Option Nat) (wi wt c : Int) : Prop :=
+  ∀ vals outs (g : Felt), (sem H).rel b vals outs → ok vals → vals[a]? = some [g] →
+    (g.val : Int) + cellAt vals rin + wi < 2^64 → ∃ g' : Felt, outs[o]? = some [g'] ∧
+      (g'.val : Int) + cellAt outs rout + wt + c ≤ g.val + cellAt vals rin + wi
+
+/-- A delta without reserves. -/
+theorem Delta.toR {sem : ExecSem} {H : RunContext} {ok : List Value → Prop} {b a o : Nat}
+    {wi wt c : Int} (h : Delta sem H ok b a o wi wt c) : DeltaR sem H ok b a o none none wi wt c := by
+  intro vals outs g rel hok at_a room
+  simp only [cellAt] at room ⊢
+  obtain ⟨g', h1, h2⟩ := h vals outs g rel hok at_a (by omega)
+  exact ⟨g', h1, by omega⟩
+
+/-- The reserve after a step that does not move it: none, or the same variable, untouched. -/
+def ResKeep (L : Layout) (i t : Nat) (args xs : List Nat) : Prop :=
+  L.res t = none ∨ ∃ r, L.res t = some r ∧ L.res i = some r ∧ r ∉ args ∧ r ∉ xs
+
+/-- The argument slot a step consumes the reserve from holds the live reserve. -/
+def ResIn (L : Layout) (i : Nat) (args : List Nat) : Option Nat → Prop
+  | none => True
+  | some q => ∃ r, args[q]? = some r ∧ L.res i = some r
+
+/-- The reserve after a step: the result in slot `rout`, or (without one) none or the live
+reserve kept untouched when nothing was consumed. -/
+def ResOut (L : Layout) (i t : Nat) (args xs : List Nat) (rin : Option Nat) : Option Nat → Prop
+  | none => L.res t = none ∨
+      (rin = none ∧ ∃ r, L.res t = some r ∧ L.res i = some r ∧ r ∉ args ∧ r ∉ xs)
+  | some q => ∃ y, xs[q]? = some y ∧ (∀ j : Nat, xs[j]? = some y → j = q) ∧ L.res t = some y
 
 /-- Every pinned variable holds `table`. -/
 def PinsHold (L : Layout) (i : Nat) (V : Env Value) : Prop :=
@@ -233,11 +306,14 @@ def PinsOk (L : Layout) (H : RunContext) (i : Nat) (sem : ExecSem) (args : List 
 def Moves (L : Layout) (H : RunContext) (i : Nat) (sem : ExecSem) (args : List Nat) (b t : Nat)
     (xs : List Nat) : Prop :=
   match L.owner i with
-  | none => L.owner t = none ∧ L.fee i b + L.w t ≤ L.w i
+  | none => L.owner t = none ∧ L.fee i b + L.w t ≤ L.w i ∧ ResKeep L i t args xs
   | some x =>
-    (x ∉ args ∧ x ∉ xs ∧ L.owner t = some x ∧ L.fee i b + L.w t ≤ L.w i) ∨
-    ∃ a o y : Nat, args[a]? = some x ∧ xs[o]? = some y ∧ (∀ j : Nat, xs[j]? = some y → j = o) ∧
-      L.owner t = some y ∧ Delta sem H (ArgsPinned L i args) b a o (L.w i) (L.w t) (L.fee i b)
+    (x ∉ args ∧ x ∉ xs ∧ L.owner t = some x ∧ L.fee i b + L.w t ≤ L.w i ∧
+      ResKeep L i t args xs) ∨
+    ∃ (a o y : Nat) (rin rout : Option Nat), args[a]? = some x ∧ xs[o]? = some y ∧
+      (∀ j : Nat, xs[j]? = some y → j = o) ∧ L.owner t = some y ∧ ResIn L i args rin ∧
+      ResOut L i t args xs rin rout ∧
+      DeltaR sem H (ArgsPinned L i args) b a o rin rout (L.w i) (L.w t) (L.fee i b)
 
 /-- One branch of an invocation. -/
 def InvokeOk (L : Layout) (H : RunContext) (i : Nat) (sem : ExecSem) (args : List Nat) (b t : Nat)
@@ -266,7 +342,8 @@ def CallPins (L : Layout) (i e : Nat) (ps args xs : List Nat) : Prop :=
 def CallOk (L : Layout) (i e : Nat) (ps args xs : List Nat) : Prop :=
   L.dom e ∧ L.dom (i + 1) ∧ 0 ≤ L.fee i 0 ∧ 0 ≤ L.w e ∧ 0 ≤ L.w (i + 1) ∧
     L.retPos (i + 1) = L.retPos i ∧ L.w e + L.fee i 0 + L.w (i + 1) ≤ L.w i ∧
-    Passes L i e ps args xs ∧ CallPins L i e ps args xs
+    Passes L i e ps args xs ∧ CallPins L i e ps args xs ∧ L.res e = none ∧
+    ResKeep L i (i + 1) args xs
 
 /-- A return statement. -/
 def RetOk (L : Layout) (i : Nat) (args : List Nat) : Prop :=
@@ -385,22 +462,67 @@ theorem pins_return {i e : Nat} {V : Env Value} {ps args xs : List Nat} {rets : 
   rw [find?_setAll_not_mem _ _ nx, find?_drop_not_mem _ na]
   exact pins y mi
 
-/-- One invocation branch preserves the ledger. -/
+/-- A reserve that is kept stays at most what it was. -/
+theorem resKeep_le {i t : Nat} {V : Env Value} {args xs : List Nat} {outs : List Value}
+    (k : ResKeep L i t args xs) : resVal L t ((V.drop args).setAll xs outs) ≤ resVal L i V := by
+  rcases k with h | ⟨r, ht, hi, na, nx⟩
+  · rw [resVal_none h]; exact resVal_nonneg
+  · simp only [resVal, ht, hi, find?_setAll_not_mem _ _ nx, find?_drop_not_mem _ na]
+    exact Int.le_refl _
+
+/-- The reserve a step consumes is the live reserve. -/
+theorem resIn_le {i : Nat} {V : Env Value} {args : List Nat} {vals : List Value}
+    {rin : Option Nat} (hv : V.get args = some vals) (h : ResIn L i args rin) :
+    cellAt vals rin ≤ resVal L i V := by
+  cases rin with
+  | none => exact resVal_nonneg
+  | some q =>
+    obtain ⟨r, at_q, hr⟩ := h
+    obtain ⟨v, hx, hvq⟩ := get_at hv at_q
+    simp only [cellAt, resVal, hr, hx, hvq]
+    exact Int.le_refl _
+
+/-- **Reserve conservation across a step.** The reserve after it plus what was consumed into
+the counter does not exceed the reserve before it plus what was produced. -/
+theorem resFlow {i t : Nat} {V : Env Value} {args xs : List Nat} {vals outs : List Value}
+    {rin rout : Option Nat} (hv : V.get args = some vals) (len : outs.length = xs.length)
+    (hin : ResIn L i args rin) (hout : ResOut L i t args xs rin rout) :
+    resVal L t ((V.drop args).setAll xs outs) + cellAt vals rin ≤
+      resVal L i V + cellAt outs rout := by
+  have le := resIn_le hv hin
+  cases rout with
+  | none =>
+    have z : cellAt outs none = 0 := rfl
+    rcases hout with h | ⟨rfl, r, ht, hi, na, nx⟩
+    · rw [resVal_none h]; omega
+    · have := resKeep_le (V := V) (outs := outs) (Or.inr ⟨r, ht, hi, na, nx⟩)
+      have z' : cellAt vals none = 0 := rfl
+      omega
+  | some q =>
+    obtain ⟨y, at_q, only, ht⟩ := hout
+    have : resVal L t ((V.drop args).setAll xs outs) = cellAt outs (some q) := by
+      simp only [resVal, ht, cellAt, find?_moved at_q only len]
+    omega
+
+/-- One invocation branch preserves the ledger: the counter plus the reserve. -/
 theorem Sound.step (S : Sound L H) {i : Nat} {V : Env Value} {sem : ExecSem} {args : List Nat}
     {brs : List (Nat × List Nat)} {b : Nat} {vals outs : List Value} {t : Nat} {xs : List Nat}
     (dom : L.dom i) (hp : L.P i = some (.invoke sem args brs)) (hv : V.get args = some vals)
     (rel : (sem H).rel b vals outs) (br : brs[b]? = some (t, xs)) (len : outs.length = xs.length)
-    {g : Int} (lv : level L i V = some g) (room : g + L.w i < 2^64) (pins : PinsHold L i V) :
+    {g : Int} (lv : level L i V = some g) (room : g + resVal L i V + L.w i < 2^64)
+    (pins : PinsHold L i V) :
     L.dom t ∧ 0 ≤ L.fee i b ∧ 0 ≤ L.w t ∧ L.retPos t = L.retPos i ∧
       (L.owner t = none ↔ L.owner i = none) ∧ PinsHold L t ((V.drop args).setAll xs outs) ∧
       ∃ g', level L t ((V.drop args).setAll xs outs) = some g' ∧ 0 ≤ g' ∧
-        g' + L.w t + L.fee i b ≤ g + L.w i := by
+        g' + resVal L t ((V.drop args).setAll xs outs) + L.w t + L.fee i b ≤
+          g + resVal L i V + L.w i := by
   obtain ⟨dt, fee, wt, rp, mv, pk⟩ := S.invoke dom hp br
   refine ⟨dt, fee, wt, rp, ?_⟩
   have pins' := pins_step pk hv rel len pins
   suffices h : (L.owner t = none ↔ L.owner i = none) ∧
       ∃ g', level L t ((V.drop args).setAll xs outs) = some g' ∧ 0 ≤ g' ∧
-        g' + L.w t + L.fee i b ≤ g + L.w i from ⟨h.1, pins', h.2⟩
+        g' + resVal L t ((V.drop args).setAll xs outs) + L.w t + L.fee i b ≤
+          g + resVal L i V + L.w i from ⟨h.1, pins', h.2⟩
   unfold Moves at mv
   revert lv mv
   cases ho : L.owner i with
@@ -408,11 +530,14 @@ theorem Sound.step (S : Sound L H) {i : Nat} {V : Env Value} {sem : ExecSem} {ar
     intro lv mv
     simp only [level, ho, Option.some.injEq] at lv
     subst lv
+    have := resKeep_le (V := V) (outs := outs) mv.2.2
     refine ⟨by simp [mv.1], 0, by simp [level, mv.1], Int.le_refl _, by omega⟩
   | some x =>
     intro lv mv
-    rcases mv with ⟨na, nx, ht, ok⟩ | ⟨a, o, y, at_a, at_o, only, ht, delta⟩
-    · refine ⟨by simp [ht], g, ?_, ?_, by omega⟩
+    rcases mv with ⟨na, nx, ht, ok, keep⟩ |
+        ⟨a, o, y, rin, rout, at_a, at_o, only, ht, hin, hout, delta⟩
+    · have := resKeep_le (V := V) (outs := outs) keep
+      refine ⟨by simp [ht], g, ?_, ?_, by omega⟩
       · rw [level_silent ho ht na nx, lv]
       · simp only [level, ho] at lv
         split at lv <;> simp at lv
@@ -426,8 +551,10 @@ theorem Sound.step (S : Sound L H) {i : Nat} {V : Env Value} {sem : ExecSem} {ar
         obtain ⟨v, hx', hva⟩ := get_at hv at_a
         rw [hx] at hx'
         cases hx'
-        obtain ⟨g', ho', bound⟩ := delta vals outs cell rel (argsPinned_of pins hv) hva room
-        refine ⟨g'.val, ?_, by omega, bound⟩
+        have le := resIn_le hv hin
+        have flow := resFlow hv len hin hout
+        obtain ⟨g', ho', bound⟩ := delta vals outs cell rel (argsPinned_of pins hv) hva (by omega)
+        refine ⟨g'.val, ?_, by omega, by omega⟩
         simp only [level, ht, find?_moved at_o only len, ho']
       · cases lv
 
@@ -502,17 +629,18 @@ theorem outLevel_congr {i j : Nat} {vs : List Value} (rp : L.retPos j = L.retPos
 
 /-! ## Composition -/
 
-/-- **Ledger for returning executions.** From a state of the domain at level `g` with
-`g + w(i) < 2^64`, every execution that returns, with modelled cost `s`, returns a counter
-`out` with `out + s ≤ g + w(i)`, and `0 ≤ s`. -/
+/-- **Ledger for returning executions.** From a state of the domain at level `g` with live
+reserve `resVal` and `g + resVal + w(i) < 2^64`, every execution that returns, with modelled
+cost `s`, returns a counter `out` with `out + s ≤ g + resVal + w(i)`, and `0 ≤ s`. -/
 theorem Sound.costed (S : Sound L H) {i : Nat} {V : Env Value} {vs : List Value} {s : Int}
     (h : Costed L H i V vs s) (dom : L.dom i) {g : Int} (lv : level L i V = some g)
-    (room : g + L.w i < 2^64) (wi : 0 ≤ L.w i) (pins : PinsHold L i V) :
-    0 ≤ s ∧ ∃ out, outLevel L i vs = some out ∧ 0 ≤ out ∧ out + s ≤ g + L.w i := by
+    (room : g + resVal L i V + L.w i < 2^64) (wi : 0 ≤ L.w i) (pins : PinsHold L i V) :
+    0 ≤ s ∧ ∃ out, outLevel L i vs = some out ∧ 0 ≤ out ∧ out + s ≤ g + resVal L i V + L.w i := by
   induction h generalizing g with
   | @ret i V args vs hp hv =>
     have rk := S.ret dom hp
     unfold RetOk at rk
+    have := resVal_nonneg (L := L) (i := i) (V := V)
     refine ⟨Int.le_refl _, g, ?_, level_nonneg lv, by omega⟩
     cases ho : L.owner i with
     | none =>
@@ -529,17 +657,21 @@ theorem Sound.costed (S : Sound L H) {i : Nat} {V : Env Value} {vs : List Value}
       simp [outLevel, ho, hro, hvo]
   | @invoke i V sem args brs b vals outs t xs vs s hp hv _ rel br len _ ih =>
     obtain ⟨dt, fee, wt, rp, same, pt, g', lt, _, bound⟩ := S.step dom hp hv rel br len lv room pins
+    have := resVal_nonneg (L := L) (i := t) (V := (V.drop args).setAll xs outs)
     obtain ⟨sp, out, ol, opos, ob⟩ := ih dt lt (by omega) wt pt
     refine ⟨by omega, out, ?_, opos, by omega⟩
     rw [← outLevel_congr rp same, ol]
   | @call i V e ps args xs vals rets vs sc s hp hv _ len _ ihc ihr =>
-    obtain ⟨de, dn, fee, we, wn, rp, cost, pass, cp⟩ := S.call dom hp
+    obtain ⟨de, dn, fee, we, wn, rp, cost, pass, cp, rese, keep⟩ := S.call dom hp
     obtain ⟨ge, le, gepos, gele⟩ := level_enter pass hv lv
     have gpos : 0 ≤ g := by
       revert lv; unfold level; split
       · intro lv; simp at lv; omega
       · split <;> intro lv <;> simp at lv; omega
+    have r0 : resVal L e (Env.ofList ps vals) = 0 := resVal_none rese
+    have ri := resVal_nonneg (L := L) (i := i) (V := V)
     obtain ⟨scp, outc, olc, ocpos, ocb⟩ := ihc de le (by omega) we (pins_enter cp hv pins)
+    rw [r0] at ocb
     obtain ⟨same, g', ln, gpos', which⟩ := level_return pass len lv olc
     have g'b : g' + sc ≤ g + L.w e := by
       by_cases hn : L.owner e = none
@@ -548,18 +680,21 @@ theorem Sound.costed (S : Sound L H) {i : Nat} {V : Env Value} {vs : List Value}
         have : ge = 0 := by simp [level, hn] at le; omega
         omega
       · rw [which.2 hn]; omega
+    have rk := resKeep_le (V := V) (outs := rets) keep
+    have rn := resVal_nonneg (L := L) (i := i + 1) (V := (V.drop args).setAll xs rets)
     obtain ⟨sp, out, ol, opos, ob⟩ := ihr dn ln (by omega) wn (pins_return cp pins)
     refine ⟨by omega, out, ?_, opos, by omega⟩
     rw [← outLevel_congr rp same, ol]
 
-/-- **Ledger for every finite prefix.** From a state of the domain at level `g` with
-`g + w(i) < 2^64`, every state any prefix reaches is in the domain and has a level `g'` with
-`g' + w(j) ≤ g + w(i)`. This covers executions that panic or never return. -/
+/-- **Ledger for every finite prefix.** From a state of the domain at level `g` with live
+reserve `resVal` and `g + resVal + w(i) < 2^64`, every state any prefix reaches is in the domain
+and has a level `g'` with `g' + resVal' + w(j) ≤ g + resVal + w(i)`. This covers executions that
+panic or never return. -/
 theorem Sound.reach (S : Sound L H) {i j : Nat} {V W : Env Value} (h : Prefix L.P H i V j W)
-    (dom : L.dom i) {g : Int} (lv : level L i V = some g) (room : g + L.w i < 2^64)
+    (dom : L.dom i) {g : Int} (lv : level L i V = some g) (room : g + resVal L i V + L.w i < 2^64)
     (wi : 0 ≤ L.w i) (pins : PinsHold L i V) :
     L.dom j ∧ 0 ≤ L.w j ∧ PinsHold L j W ∧
-      ∃ g', level L j W = some g' ∧ 0 ≤ g' ∧ g' + L.w j ≤ g + L.w i := by
+      ∃ g', level L j W = some g' ∧ 0 ≤ g' ∧ g' + resVal L j W + L.w j ≤ g + resVal L i V + L.w i := by
   have gpos : ∀ {k U} {g : Int}, level L k U = some g → 0 ≤ g := by
     intro k U g lv
     revert lv; unfold level; split
@@ -567,20 +702,27 @@ theorem Sound.reach (S : Sound L H) {i j : Nat} {V W : Env Value} (h : Prefix L.
     · split <;> intro lv <;> simp at lv; omega
   induction h generalizing g with
   | here => exact ⟨dom, wi, pins, g, lv, gpos lv, Int.le_refl _⟩
-  | invoke hp hv _ rel br len _ ih =>
+  | @invoke i V sem args brs b vals outs t xs j W hp hv _ rel br len _ ih =>
     obtain ⟨dt, fee, wt, _, _, pt, g', lt, _, bound⟩ := S.step dom hp hv rel br len lv room pins
+    have := resVal_nonneg (L := L) (i := t) (V := (V.drop args).setAll xs outs)
     obtain ⟨dj, wj, pj, g'', lj, gp, b⟩ := ih dt lt (by omega) wt pt
     exact ⟨dj, wj, pj, g'', lj, gp, by omega⟩
-  | callIn hp hv _ ih =>
-    obtain ⟨de, _, fee, we, wn, _, cost, pass, cp⟩ := S.call dom hp
+  | @callIn i V e ps args xs vals j W hp hv _ ih =>
+    obtain ⟨de, _, fee, we, wn, _, cost, pass, cp, rese, _⟩ := S.call dom hp
     obtain ⟨ge, le, gepos, gele⟩ := level_enter pass hv lv
+    have r0 : resVal L e (Env.ofList ps vals) = 0 := resVal_none rese
+    have ri := resVal_nonneg (L := L) (i := i) (V := V)
     obtain ⟨dj, wj, pj, g'', lj, gp, b⟩ := ih de le (by omega) we (pins_enter cp hv pins)
     exact ⟨dj, wj, pj, g'', lj, gp, by omega⟩
   | @callRet i V e ps args xs vals rets j W hp hv ret len _ ih =>
-    obtain ⟨de, dn, fee, we, wn, _, cost, pass, cp⟩ := S.call dom hp
+    obtain ⟨de, dn, fee, we, wn, _, cost, pass, cp, rese, keep⟩ := S.call dom hp
     obtain ⟨ge, le, gepos, gele⟩ := level_enter pass hv lv
+    have r0 : resVal L e (Env.ofList ps vals) = 0 := resVal_none rese
+    have ri := resVal_nonneg (L := L) (i := i) (V := V)
     obtain ⟨sc, c⟩ := Costed.of_returns (L := L) ret
-    obtain ⟨scp, outc, olc, ocpos, ocb⟩ := S.costed c de le (by omega) we (pins_enter cp hv pins)
+    obtain ⟨scp, outc, olc, ocpos, ocb⟩ :=
+      S.costed c de le (by omega) we (pins_enter cp hv pins)
+    rw [r0] at ocb
     obtain ⟨_, g', ln, gpos', which⟩ := level_return pass len lv olc
     have g'b : g' + sc ≤ g + L.w e := by
       by_cases hn : L.owner e = none
@@ -589,16 +731,18 @@ theorem Sound.reach (S : Sound L H) {i j : Nat} {V W : Env Value} (h : Prefix L.
         have : ge = 0 := by simp [level, hn] at le; omega
         omega
       · rw [which.2 hn]; omega
+    have rk := resKeep_le (V := V) (outs := rets) keep
+    have rn := resVal_nonneg (L := L) (i := i + 1) (V := (V.drop args).setAll xs rets)
     obtain ⟨dj, wj, pj, g'', lj, gp, b⟩ := ih dn ln (by omega) wn (pins_return cp pins)
     exact ⟨dj, wj, pj, g'', lj, gp, by omega⟩
 
 /-- Returning executions, without the cost index: the returned counter does not exceed the entry
-counter plus the entry wallet. -/
+counter plus the entry reserve plus the entry wallet. -/
 theorem Sound.returns (S : Sound L H) {i : Nat} {V : Env Value} {vs : List Value}
     (h : Returns L.P H i V vs) (dom : L.dom i) {g : Int} (lv : level L i V = some g)
-    (room : g + L.w i < 2^64) (wi : 0 ≤ L.w i) (pins : PinsHold L i V) :
+    (room : g + resVal L i V + L.w i < 2^64) (wi : 0 ≤ L.w i) (pins : PinsHold L i V) :
     ∃ s, Costed L H i V vs s ∧ 0 ≤ s ∧
-      ∃ out, outLevel L i vs = some out ∧ 0 ≤ out ∧ out + s ≤ g + L.w i := by
+      ∃ out, outLevel L i vs = some out ∧ 0 ≤ out ∧ out + s ≤ g + resVal L i V + L.w i := by
   obtain ⟨s, c⟩ := Costed.of_returns h
   exact ⟨s, c, S.costed c dom lv room wi pins⟩
 

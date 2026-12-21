@@ -343,8 +343,40 @@ receipt validates and covers every one of that program's sites. The
 `obligations` list itself is unchanged. An open receipt records its
 refusal.
 
-The checker refuses gas reserves and dictionary squashes that consume
-the counter. It also refuses functions with more than one gas parameter.
+**Gas reserves (a second ledger account).** `gas_reserve_create` sets a
+runtime amount aside from the counter into a `GasReserve` value and
+`gas_reserve_utilize`, which lowers to a field addition, adds it back.
+The ledger (`Layout.res`, `Gas.resVal`) keeps the live reserve as a
+second account: every bound is on the counter plus the reserve.
+[Gas/Reserve.lean](../../spec/HairyCairoSpec/Gas/Reserve.lean) proves
+the conservation law: a successful create moves the amount from the
+counter to the reserve (`delta_reserve_ok`), a failed one moves nothing
+(`delta_reserve_fail`), and utilize returns at most the reserve to the
+counter (`delta_reserve_utilize`). `Gas.resFlow` carries the account
+across steps. The checker tracks at most one live reserve per statement,
+none at function and callee entries. A reserve passed anywhere else, or
+across a call, leaves the account, which only lowers the total. A
+utilize whose second argument is not the live reserve is refused. The
+amount needs no static wallet and no assumption. A discharged receipt
+for a program that creates a reserve lists the statements holding one
+in `reserve_sites`; the gate requires the field exactly when the program
+invokes `gas_reserve_create`, and requires it to contain each creation's
+success target. F-GAS-COMPOSE also runs on `boxed_enum_gas`.
+
+**Dictionary squashes (not composed).** `felt252_dict_squash` returns
+the counter increased by a refund of `4050` per repeated access, which
+upstream prepays at each dictionary access.
+[Gas/Squash.lean](../../spec/HairyCairoSpec/Gas/Squash.lean) bounds that
+refund by the dictionary's entry count, by induction over the squash
+loop: with `n` access records, as registered in the segment arena, the
+returned counter is at most the counter handed in plus `4050 · (n - 1)`
+(`squash_refund_le`, `dictSquash_gas_le`). The composition does not use
+this bound yet. It would also need a dictionary account carrying the
+prepaid credit from `felt252_dict_new` through every access, call and
+join, segment-arena reads in the ledger's level, and a tariff for the
+squash fragment, whose step count is dynamic (and the tariff check still
+refuses `SegmentArena`). The checker refuses squashes that consume the
+counter, and functions with more than one gas parameter.
 
 **Syscalls (opaque calls, opt-in host contract).** A Starknet syscall
 hands the counter to the OS and reads back whatever gas the OS wrote
@@ -420,15 +452,20 @@ reason, and the release gate requires `lf_cost` `ok` for discharge.
 branch constant of `loop_sum` by one hole. Every edit the metadata check
 cannot see must leave the receipt open with `OBL-LF-COST`.
 
-Measured on Cairo 2.22.0 with the priced ledger, 37 of the 54 programs
-with gas sites discharge, on the reference and native routes. The
-priced ledger adds eight: `bitwise_u256`, `gas_with_builtins`,
-`hash_mix`, `merkle_claim`, `pedersen_hash`, `poseidon_hash`,
-`shifts_pow2` and `u256_checked_math`. The count includes `gas_balance`,
-which its paired source proof already accounts for. The open programs
-are `gas_reserve_create` (one), `felt252_dict_squash` (six, including
-`erc20_allowance` and `tx_nonce_hash`) and the Starknet syscalls (ten,
-including `keccak_u256`).
+Measured on Cairo 2.22.0 through the release gate's `premise_gaps`, on
+the reference and native routes with the same results, 54 programs have
+gas sites (53 `gas_metadata` rows per route before composition). 38
+discharge unconditionally: 29 under the constant cost model, eight more
+with the priced ledger (`bitwise_u256`, `gas_with_builtins`, `hash_mix`,
+`merkle_claim`, `pedersen_hash`, `poseidon_hash`, `shifts_pow2`,
+`u256_checked_math`) and `boxed_enum_gas` with the reserve account. The
+count includes `gas_balance`, which its paired source proof already
+accounts for. Nine syscall programs are `discharged-assuming-host`. With
+the opt-in off (the default) 16 rows remain per route; with
+`--accept-syscall-host`, 7. Still open: the six dictionary programs
+(`account_multisig`, `dict_entry`, `dict_felt`, `erc20_allowance`,
+`erc20_transfer`, `tx_nonce_hash`) and `keccak_u256` (`u128_byte_reverse`,
+OBL-LF-COST).
 
 ## Felt array descriptors and ownership
 

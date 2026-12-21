@@ -181,6 +181,15 @@ unless the owner passes `--accept-syscall-host`
 whether or not the owner opts in. Rejecting the assumption needs no
 rework: leave the flag off.
 
+**Gas reserves need no assumption.** The ledger keeps a live
+`GasReserve` as a second account and bounds the counter plus the
+reserve; `gas_reserve_create` and `gas_reserve_utilize` conserve that
+total by their Sierra relations alone
+([Gas/Reserve.lean](../../spec/HairyCairoSpec/Gas/Reserve.lean)).
+Dictionary squashes remain refused: the refund bound by entry count in
+[Gas/Squash.lean](../../spec/HairyCairoSpec/Gas/Squash.lean) is proved
+but not yet composed.
+
 ## 2.5 Hint constraints
 
 Hairy found that a prover could change hint-supplied bits that no

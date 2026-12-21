@@ -685,7 +685,10 @@ def checkV1 (sierra casm cert : System.FilePath) (meta? : Option System.FilePath
                    ("host_contract", .str Gas.Compose.hostContract),
                    ("host_sites", .arr (composed.hostAt.map fun (i : Nat) =>
                       Json.num (i : Lean.JsonNumber)).toArray)]
-                 else []))
+                 else []) ++
+                (if composed.reserveAt.isEmpty then [] else
+                  [("reserve_sites", .arr (composed.reserveAt.map fun (i : Nat) =>
+                      Json.num (i : Lean.JsonNumber)).toArray)]))
         return (Json.mkObj [("format", .str "hc-check/operation-coverage/v3"),
           ("upstream", .str t.upstream.marker), ("backend", backend), ("production", .bool false),
           ("scope", .str "standalone-specializations"), ("statements", .num p.stmts.size),

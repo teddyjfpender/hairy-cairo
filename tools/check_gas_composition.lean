@@ -44,11 +44,11 @@ theorem sound (H : Sierra.RunContext) : Sound L H := by
       refine ⟨by simp [L], by simp [L], by simp [L], rfl, ?_, fun y hy => by simp [L] at hy⟩
       unfold Moves
       simp only [L, ↓reduceIte]
-      refine Or.inr ⟨0, 0, 1, rfl, rfl, ?_, by simp, ?_⟩
+      refine Or.inr ⟨0, 0, 1, none, none, rfl, rfl, ?_, by simp, trivial, Or.inl rfl, ?_⟩
       · intro j hj; cases j with
         | zero => rfl
         | succ j => simp at hj
-      · exact delta_redeposit (k := 5) (by simp) (by simp)
+      · exact (delta_redeposit (k := 5) (by simp) (by simp)).toR
   · intro i e ps args xs dom hp
     simp only [L] at dom hp
     rcases (show i = 0 ∨ i = 1 by omega) with rfl | rfl <;> simp_all
@@ -70,15 +70,22 @@ example (H : Sierra.RunContext) :
       (b := 0) (t := 1) (xs := [1]) (outs := [[3 + Felt.ofNat' 5]]) (vals := [[3]])
       (by simp [L]) rfl ⟨_, rfl⟩ ⟨rfl, 3, rfl, rfl⟩ rfl rfl ?_
     exact .ret (args := [1]) (by simp [L]) rfl
-  exact (sound H).returns run (by simp [L]) (g := 3) rfl (by simp [L]) (by simp [L])
-    (fun x hx => by simp [L] at hx)
+  have r0 : resVal L 0 [(0, [3])] = 0 := resVal_none rfl
+  obtain ⟨s, c, sp, out, ol, op, ob⟩ := (sound H).returns run (by simp [L]) (g := 3) rfl
+    (by rw [r0]; simp [L]) (by simp [L]) (fun x hx => by simp [L] at hx)
+  exact ⟨s, c, sp, out, ol, op, by rw [r0] at ob; simpa [L] using ob⟩
 
 /-- The site itself is reached, with headroom, by the empty prefix. -/
 example (H : Sierra.RunContext) :
-    L.dom 0 ∧ 0 ≤ L.w 0 ∧ ∃ g', level L 0 [(0, [3])] = some g' ∧ 0 ≤ g' ∧ g' + L.w 0 ≤ 3 + 5 :=
-  have h := (sound H).reach (H := H) .here (by simp [L]) rfl (by simp [L]) (by simp [L])
-    (fun x hx => by simp [L] at hx)
-  ⟨h.1, h.2.1, h.2.2.2⟩
+    L.dom 0 ∧ 0 ≤ L.w 0 ∧ ∃ g', level L 0 [(0, [3])] = some g' ∧ 0 ≤ g' ∧ g' + L.w 0 ≤ 3 + 5 := by
+  have r0 : resVal L 0 [(0, [3])] = 0 := resVal_none rfl
+  have w5 : L.w 0 = 5 := rfl
+  have h3 : (((3 : Felt).val : Nat) : Int) = 3 := rfl
+  have h := (sound H).reach (H := H) (i := 0) (V := [(0, [3])]) .here (by simp [L]) (g := (((3 : Felt).val : Nat) : Int)) rfl
+    (by rw [r0, w5, h3]; decide) (by simp [L]) (fun x hx => by simp [L] at hx)
+  obtain ⟨d, w, -, g', lv, gp, b⟩ := h
+  rw [r0, w5, h3] at b
+  exact ⟨d, w, g', lv, gp, by rw [w5]; omega⟩
 
 end Vacuity
 
@@ -231,9 +238,25 @@ def main : IO Unit := do
   refuses "withdraw_gas_all on an unpinned table" (withdrawAll false) withdrawAllCosts [1]
   refuses "negative regular constant" (loop) (loopCosts (-5)) [0]
   refuses "gas passed to a gasless callee" (loop (extraCall := true)) (loopCosts 100) [0]
+  -- Gas reserves: a second ledger account, conserved from create to utilize.
   let reserve := program #[.invoke 3 [4, 5, 8] [⟨none, [4, 6, 9]⟩, ⟨some 2, [4, 6]⟩], .ret [4, 6],
       .ret [4, 6]] [(3, ⟨"gas_reserve_create", []⟩)] [⟨0, 0, [(4, 2), (5, 1), (8, 2)], [2, 1]⟩]
-  refuses "gas reserve" reserve ⟨"x", [(3, "gas_reserve_create", [0, 0])], [], [], []⟩ []
+  accepts "gas reserve dropped" reserve ⟨"x", [(3, "gas_reserve_create", [370, 570])], [], [], []⟩ []
+    [(0, 570, z)]
+  let reserveCosts : Gas.Costs :=
+    ⟨"x", [(3, "gas_reserve_create", [370, 570]), (18, "gas_reserve_utilize", [0])], [], [], []⟩
+  -- `0: gas_reserve_create(rc, gas, amount) {ft(rc, g, r) | 3: (rc, g)};
+  -- 1: gas_reserve_utilize(g, x) -> (g2); [2: gas_reserve_utilize(g2, r) -> (g3)]; return`.
+  let utilize (arg : Nat) (twice : Bool) : V1.Sierra :=
+    program (#[.invoke 3 [4, 5, 8] [⟨none, [4, 6, 9]⟩, ⟨some (if twice then 4 else 3), [4, 6]⟩],
+        .invoke 18 [6, arg] [⟨none, [7]⟩]] ++
+        (if twice then #[.invoke 18 [7, 9] [⟨none, [10]⟩], .ret [4, 10]] else #[.ret [4, 7]]) ++
+        #[.ret [4, 6]])
+      [(3, ⟨"gas_reserve_create", []⟩), (18, ⟨"gas_reserve_utilize", []⟩)]
+      [⟨0, 0, [(4, 2), (5, 1), (8, 2)], [2, 1]⟩]
+  accepts "gas reserve created and utilized" (utilize 9 false) reserveCosts [] [(0, 570, z)]
+  refuses "utilize of a value that is not the live reserve" (utilize 8 false) reserveCosts []
+  refuses "gas reserve utilized twice" (utilize 9 true) reserveCosts []
   let caller := program #[.invoke 11 [5] [⟨none, [6]⟩], .ret [], .invoke 3 [5] [⟨none, [6]⟩], .ret [6]]
     [(11, ⟨"function_call", [userFunc 1]⟩), (3, ⟨"redeposit_gas", []⟩)]
     [⟨0, 0, [], []⟩, ⟨1, 2, [(5, 1)], [1]⟩]
@@ -246,4 +269,4 @@ def main : IO Unit := do
   refuses "syscall loop with a negative jump" syscallLoop
     ⟨"x", [(12, "jump", [-5]),
       (17, "storage_read_syscall", [Gas.constCost 10 0 0 0, Gas.constCost 10 0 0 0])], [], [(0, zeros)], []⟩ [0]
-  IO.println "gas composition: 9 accepted, 11 refused"
+  IO.println "gas composition: 11 accepted, 12 refused"
