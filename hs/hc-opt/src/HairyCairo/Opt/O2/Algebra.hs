@@ -139,10 +139,20 @@ search args frame outputs stock extra = (winner, report)
     choose best (_,xs) | not (allowed xs) = best
     choose best next = minimumBy (comparing (cost . snd)) [best,next]
     (name,winner) = foldl' choose (head choices) (tail choices)
-    report = object ["selected" .= name, "candidates" .=
-      [object ["plan" .= k, "steps" .= length xs, "words" .= sizeOf xs,
-               "products" .= length [() | Instr (BAssert _ (RBin OMul _ _)) _ _ <- xs]]
-      | (k,xs) <- choices]]
+    -- Count logical operand reads, not distinct addresses or hardware loads.
+    -- Every supported instruction pushes one fresh cell. Immediates occupy
+    -- code words and are excluded from data reads.
+    readsOf (RCell _) = 1 :: Int
+    readsOf (RBin _ _ (DCell _)) = 2
+    readsOf (RBin _ _ (DImm _)) = 1
+    readsOf _ = 0
+    metrics (k,xs) =
+      let ops = [op | Instr (BAssert _ (RBin op _ _)) _ _ <- xs]
+          cellReads = sum [readsOf rhs | Instr (BAssert _ rhs) _ _ <- xs]
+      in object ["plan" .= k, "steps" .= length xs, "words" .= sizeOf xs,
+                 "products" .= length (filter (== OMul) ops), "adds" .= length (filter (== OAdd) ops),
+                 "field_ops" .= length ops, "cell_reads" .= cellReads, "cell_writes" .= length xs]
+    report = object ["selected" .= name, "candidates" .= map metrics choices]
 
 -- A sole scalar entry has no caller in the program relying on its AP
 -- change. Unsupported types, hints, effects, branches and aliases refuse.

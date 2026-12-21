@@ -50,7 +50,15 @@ def mutation_tests(files, profile, loop):
     altered.write_bytes(new.read_bytes() + b" ")
     reject(cert, altered)
     if loop:
+        def swap_outputs(doc):
+            ins = doc["instructions"]
+            end = max(i for i, v in enumerate(ins) if "Jnz" in v["body"])
+            x, y = [v["body"]["AssertEq"]["b"]["Deref"] for v in ins[end-2:end]]
+            # Offsets refer to different AP positions.
+            x["offset"], y["offset"] = y["offset"] + 1, x["offset"] - 1
+
         changes = [
+            swap_outputs,
             lambda d: d["functions"][1].update(entry=0),
             lambda d: next(b["BinOp"] for i in d["instructions"] if
                 (b := i["body"].get("AssertEq", {}).get("b", {})).get("BinOp", {})
@@ -67,6 +75,7 @@ def mutation_tests(files, profile, loop):
             lambda d: d["instructions"][0]["body"]["AssertEq"]["a"].update(offset=1),
             lambda d: d["instructions"][0].update(hints=[{}]),
         ]
+    changes.append(lambda d: d.update(code_size=d["code_size"]+1))
     # Rebind the digest so the algebra and frame checks must reject independently.
     for change in changes:
         doc = json.loads(new.read_bytes())
@@ -90,6 +99,7 @@ def evaluate(tmp, name, target):
     base, s, ir, old, new, proof = [path / x for x in ("base", "s", "ir", "old", "new", "proof")]
     flags = ["--target-cairo", target]
     hs = os.getenv("HC_HS", "hc-hs")
+    compile_start = time.perf_counter()
     run(hs, "compile-cairo", source, "-o", base, "--frontend", "native", "--no-gas", *flags)
     if loop:
         run(os.getenv("HC_OPT", "hc-opt"), base, "-o", s, "--cert", path / "o1", "--loop", "stores", "--range", "off", "--no-gas")
@@ -100,13 +110,20 @@ def evaluate(tmp, name, target):
         run(os.getenv("HC_O2", "hc-o2"), ir, "-o", old, "--cert", path / "o2", "--sierra", s, "--checker", CHECK)
     else:
         old.write_bytes(ir.read_bytes())
+    input_ms = round(1000 * (time.perf_counter()-compile_start), 2)
     cmd = [OPT, s, old, "-o", new, "--cert", proof, "--checker", CHECK]
     if name == "incumbent":
         for file in (new, proof):
             file.write_bytes(b"keep")
+        start = time.perf_counter()
         run(*cmd, *flags, expect=3)
+        refusal_ms = round(1000 * (time.perf_counter()-start), 2)
         assert new.read_bytes() == proof.read_bytes() == b"keep"
-        print(json.dumps(dict(target=target, case=name, refused=True)))
+        retained = vm(s, old, [11, 12, 13])
+        assert retained["status"] == "success" and retained["values"] == ["145"]
+        print(json.dumps(dict(target=target, case=name, refused=True, input_ms=input_ms,
+                              refusal_ms=refusal_ms, steps=retained["steps"],
+                              words=retained["bytecode_len"])))
         return
     if name == "shared":
         run(*cmd[:-1], "true", *flags, expect=3)
@@ -123,7 +140,12 @@ def evaluate(tmp, name, target):
     run(CHECK, "casm-power", *files, *flags)
     stop = time.perf_counter()
     plans = json.loads(proof.read_bytes())["witness"]["loops"]
-    search = next(x["search"] for x in plans if "search" in x)
+    plan = next(x for x in plans if "search" in x)
+    frame = {k: plan[k] for k in ("width", "counter", "slots", "live") if k in plan}
+    search = plan["search"]
+    for row in search["candidates"]:
+        assert row["adds"] + row["products"] == row["field_ops"]
+        assert row["cell_writes"] == row["steps"]
     assert search["selected"] != "incumbent"
     if name in ("shared", "fib") and target == TARGETS[0]:
         mutation_tests(files, target, loop)
@@ -135,10 +157,16 @@ def evaluate(tmp, name, target):
     width = 4 if name == "heldout" else 3
     inputs = [[i] for i in (0, 1, 2, 3, 7, 8, 255, 256, 1000)] if loop else (
         [[0]*width, [P-1]*width] + [[rng.randrange(P) for _ in range(width)] for _ in range(10)])
+    comparisons = []
     for args in inputs:
         before, after = vm(s, old, args), vm(s, new, args)
         assert before["status"] == "success" and before["values"] == after["values"]
         assert after["status"] == "success" and not after["gas"]
+        if loop and STOCK:
+            prior = vm(s, stock, args)
+            assert prior["status"] == "success" and prior["values"] == after["values"]
+            assert prior["steps"] >= after["steps"]
+            comparisons.append([args[0], prior["steps"], after["steps"]])
     baseline = vm(s, stock, inputs[-1])
     assert baseline["values"] == after["values"]
     assert baseline["steps"] > after["steps"]
@@ -149,6 +177,7 @@ def evaluate(tmp, name, target):
     keys = ("steps", "memory_holes", "builtins", "bytecode_len")
     resources = [{k: row[k] for k in keys} for row in (before, baseline, after)]
     print(json.dumps(dict(target=target, case=name, runs=len(inputs), search=search,
+                          frame=frame, input_ms=input_ms, per_count=comparisons,
                           stock_available=bool(STOCK) or not loop, resources=resources,
                           proposal_and_replay_ms=round(1000*(mid-start), 2),
                           replay_ms=round(1000*(stop-mid), 2))), flush=True)
