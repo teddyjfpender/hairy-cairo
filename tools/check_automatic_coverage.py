@@ -440,12 +440,20 @@ def check_discharge_sites(version, rows):
                f"{version}: {route} discharges changed ({actual}), review each discharged statement")
 
 
-# Contract-conditional rows emitted by hc-check (V1.Provenance.contractRows),
-# sound by V1.Provenance.contract_discharged. They are reported separately
+# Contract-conditional rows emitted by hc-check (V1.Provenance.contractRows,
+# sound by V1.Provenance.contract_discharged; V1.Host.hostRows, sound by
+# V1.Host.host_discharged and V1.Host.program_tail_discharged). They are reported separately
 # from DISCHARGES and are counted by the release gate only under an explicit
 # --assume policy (tools/trust-policy.json declares them and enables none).
 TRUST_POLICY = ROOT / "tools/trust-policy.json"
 CONTRACT_THEOREM = "HairyCairoChecker.V1.Provenance.contract_discharged"
+# The reviewed theorems a contract row may cite. Each declared id names
+# exactly one of them in the trust policy, and the report must agree.
+CONTRACT_THEOREMS = {
+    CONTRACT_THEOREM,
+    "HairyCairoChecker.V1.Host.host_discharged",
+    "HairyCairoChecker.V1.Host.program_tail_discharged",
+}
 
 
 def trust_policy():
@@ -458,12 +466,12 @@ def trust_policy():
 
 # Exact pins of the reviewed contract rows, separate from all other pins.
 REFERENCE_CONTRACTS = {
-    "2.19.6": "c89619148fe10ef8ac02a559d3bc9311557a70227100b504dd6b36a6ee92d77f",
-    "2.22.0": "e060bccd210500cf9d678f6adacf371fb464faf2c84c3283c93957e8023fbfb4",
+    "2.19.6": "92d675dcbcbb674fa843cc90994b68d0c9dd1192fda8dff4d19699322cce8eae",
+    "2.22.0": "f2c7fe56423ca59483d10d841aec16c1a75db01d6151e869417df5a86063682b",
 }
 NATIVE_CONTRACTS = {
-    "2.19.6": "0e044c8d5a2bf3cbddc3dee9489db3d586f72705336bfdb84ee07e1acfd679b9",
-    "2.22.0": "8e9f00acfa8e0bc53e35cac3cab862c340e23ee11bf2d599648bf817f2582d4f",
+    "2.19.6": "06b6576e6e9d4f390cae79543090f478b0c928c4b5a8ef5df39fa4105597befa",
+    "2.22.0": "e074de68242c1f76b2289b10e0759f807a6efea7ff6896df10b74dce68af54f1",
 }
 
 
@@ -492,8 +500,8 @@ def inspect_contracts(uses, report):
         ensure(position is not None, f"contract row for an unreported obligation {scope} at {i}")
         ensure(last < position, f"duplicate or misplaced contract row at {i}")
         last = position
-    ensure(theorems == {ident: CONTRACT_THEOREM for ident in seen}
-           and all(policy[ident][1] == CONTRACT_THEOREM for ident in seen),
+    ensure(theorems == {ident: policy[ident][1] for ident in seen}
+           and all(policy[ident][1] in CONTRACT_THEOREMS for ident in seen),
            "contract theorems differ from the reviewed citation")
     ensure(counts == dict(seen), "contract counts differ from the rows")
     ensure(assurance == ("conditional-on-contracts" if rows else "in-model"), "wrong assurance")

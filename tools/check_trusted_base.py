@@ -22,6 +22,13 @@ PACKAGES = ("spec", "checker")
 POLICY = ROOT / "tools/trust-policy.json"
 TRUST_DOC = ROOT / "docs/spec/02-trust-base.md"
 LABELS = ROOT / "checker/HairyCairoChecker/Trust/Provenance.lean"
+HOST_LABELS = ROOT / "checker/HairyCairoChecker/Trust/Host.lean"
+# Where each family's labels and cited theorems live: (file, label def, Lean prefix, namespace).
+LABEL_SOURCES = (
+    (LABELS, "def _root_.HairyCairoSpec.Trust.Kind.contractId", "HairyCairoSpec.Trust.Kind.",
+     "HairyCairoChecker.V1.Provenance"),
+    (HOST_LABELS, "def HostId.label", "HairyCairoChecker.V1.Host.HostId.", "HairyCairoChecker.V1.Host"),
+)
 CONTRACT_SCOPES = {"external_air", "external_rc96", "external_circuit", "external_system",
                    "external_random", "external_cheatcode", "external_arena", "external_dictionary",
                    "external_squash", "runtime_table", "runtime_return", "external_boxed_guarantee",
@@ -97,14 +104,21 @@ def measure():
 
 
 def lean_labels():
-    """The public ids exactly as Lean spells them (Kind.contractId)."""
-    text = LABELS.read_text(encoding="utf-8")
-    start = text.index("def _root_.HairyCairoSpec.Trust.Kind.contractId")
-    block = text[start:text.index("\n\n", start)]
-    pairs = re.findall(r"\| \.(\w+) => \"([a-z0-9_.]+)\"", block)
-    if not pairs or len({i for _, i in pairs}) != len(pairs):
-        raise ValueError("unreadable or repeated contract labels")
-    return {ident: ctor for ctor, ident in pairs}
+    """The public ids exactly as Lean spells them, with the constructor's full
+    name, the file of the cited theorems and its namespace."""
+    labels = {}
+    for path, marker, prefix, namespace in LABEL_SOURCES:
+        text = path.read_text(encoding="utf-8")
+        start = text.index(marker)
+        block = text[start:text.index("\n\n", start)]
+        pairs = re.findall(r"\| \.(\w+) => \"([a-z0-9_.]+)\"", block)
+        if not pairs or len({i for _, i in pairs}) != len(pairs):
+            raise ValueError("unreadable or repeated contract labels")
+        for ctor, ident in pairs:
+            if ident in labels:
+                raise ValueError(f"contract label {ident} is declared twice")
+            labels[ident] = (prefix + ctor, path, namespace)
+    return labels
 
 
 def check_policy():
@@ -127,14 +141,15 @@ def check_policy():
     section = doc[doc.index("## 2.4"):doc.index("## 2.5")]
     for c in contracts:
         ident = c["id"]
-        if c.get("lean") != "HairyCairoSpec.Trust.Kind." + labels[ident] or c.get("module") not in modules:
+        lean, source, expected_namespace = labels[ident]
+        if c.get("lean") != lean or c.get("module") not in modules:
             raise ValueError(f"{ident}: Lean constructor or module differs from the labels")
         if not c.get("scopes") or not set(c["scopes"]) <= CONTRACT_SCOPES:
             raise ValueError(f"{ident}: invalid scopes")
         theorem = c.get("theorem", "")
         namespace, _, short = theorem.rpartition(".")
-        if not re.search(rf"^theorem {re.escape(short)}\b", LABELS.read_text(encoding="utf-8"), re.M) \
-                or namespace != "HairyCairoChecker.V1.Provenance":
+        if not re.search(rf"^theorem {re.escape(short)}\b", source.read_text(encoding="utf-8"), re.M) \
+                or namespace != expected_namespace:
             raise ValueError(f"{ident}: cited theorem {theorem} not found")
         if not re.search(rf"^\| `{re.escape(ident)}` \|", section, re.M):
             raise ValueError(f"{ident}: missing row in docs/spec/02-trust-base.md section 2.4")

@@ -3,7 +3,8 @@
   "note": "Declares the opt-in trusted contracts. Nothing here is enabled; the release gate counts a contract row only under --assume (HC_ASSUME).",
   "enabled": [],
   "modules": {
-    "spec/HairyCairoSpec/Trust/Contracts.lean": "42e7b06260039e2bff70fe3b4627e49c93988b9443aff053c52dd4d060b472a6"
+    "spec/HairyCairoSpec/Trust/Contracts.lean": "42e7b06260039e2bff70fe3b4627e49c93988b9443aff053c52dd4d060b472a6",
+    "spec/HairyCairoSpec/Trust/Host.lean": "e9ab9ae5c26606223d5f790abc58ac2cb7311098392ac8c21895897acd6dcabe"
   },
   "contracts": [
     {
@@ -82,6 +83,50 @@
       "theorem": "HairyCairoChecker.V1.Provenance.contract_discharged",
       "scopes": [
         "external_circuit"
+      ]
+    },
+    {
+      "id": "starknet_os.program_tail",
+      "family": "starknet_os",
+      "lean": "HairyCairoChecker.V1.Host.HostId.program_tail",
+      "contract": "HairyCairoSpec.Trust.ProgramTail",
+      "module": "spec/HairyCairoSpec/Trust/Host.lean",
+      "theorem": "HairyCairoChecker.V1.Host.program_tail_discharged",
+      "scopes": [
+        "runtime_return"
+      ]
+    },
+    {
+      "id": "starknet_os.syscall_io",
+      "family": "starknet_os",
+      "lean": "HairyCairoChecker.V1.Host.HostId.syscall_io",
+      "contract": "HairyCairoSpec.Trust.SyscallIo",
+      "module": "spec/HairyCairoSpec/Trust/Host.lean",
+      "theorem": "HairyCairoChecker.V1.Host.host_discharged",
+      "scopes": [
+        "external_system"
+      ]
+    },
+    {
+      "id": "runtime.ec_init_alloc",
+      "family": "runtime",
+      "lean": "HairyCairoChecker.V1.Host.HostId.ec_init_alloc",
+      "contract": "HairyCairoSpec.Trust.EcInitAlloc",
+      "module": "spec/HairyCairoSpec/Trust/Host.lean",
+      "theorem": "HairyCairoChecker.V1.Host.host_discharged",
+      "scopes": [
+        "external_random"
+      ]
+    },
+    {
+      "id": "host.cheatcode",
+      "family": "host",
+      "lean": "HairyCairoChecker.V1.Host.HostId.cheatcode",
+      "contract": "HairyCairoSpec.Trust.CheatcodeAnswered",
+      "module": "spec/HairyCairoSpec/Trust/Host.lean",
+      "theorem": "HairyCairoChecker.V1.Host.host_discharged",
+      "scopes": [
+        "external_cheatcode"
       ]
     }
   ]

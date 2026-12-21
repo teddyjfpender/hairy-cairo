@@ -662,8 +662,20 @@ def checkV1 (sierra casm cert : System.FilePath) (meta? : Option System.FilePath
         let found := V1.Discharge.discharges p md r
         let cited := [V1.Discharge.DischargeId.deferred_paired, .diagnostic].filter fun d =>
           found.any (·.2.2 == d)
-        let contracts := V1.Provenance.contractRows (V1.Provenance.build p md).T p md r
-        let usedKinds := HairyCairoSpec.Trust.Kind.all.filter fun K => contracts.any (·.2.2.contains K)
+        let air := V1.Provenance.contractRows (V1.Provenance.build p md).T p md r
+        let host := V1.Host.hostRows p c t md r
+        -- One row per (statement, scope), in `r.uses` order: AIR rows are sound by
+        -- V1.Provenance.contract_discharged, host rows by V1.Host.host_discharged
+        -- (V1.Host.program_tail_discharged for the runner footer).
+        let contracts : List (Nat × V1.ProofScope × List (String × String)) :=
+          r.uses.filterMap fun (i, o) =>
+            match air.find? (fun x => x.1 == i && x.2.1 == o) with
+            | some (_, _, ks) => some (i, o, ks.map fun K => (K.contractId, V1.Provenance.contractTheorem))
+            | none => (host.find? (fun x => x.1 == i && x.2.1 == o)).map fun (_, _, d) =>
+                (i, o, [(d.label, d.theoremName)])
+        let usedIds := (HairyCairoSpec.Trust.Kind.all.map fun K => (K.contractId, V1.Provenance.contractTheorem)) ++
+          (V1.Host.HostId.all.map fun d => (d.label, d.theoremName))
+        let usedIds := usedIds.filter fun (ident, _) => contracts.any fun x => x.2.2.any (·.1 == ident)
         return (Json.mkObj [("format", .str "hc-check/operation-coverage/v2"),
           ("upstream", .str t.upstream.marker), ("backend", backend), ("production", .bool false),
           ("scope", .str "standalone-specializations"), ("statements", .num p.stmts.size),
@@ -673,15 +685,14 @@ def checkV1 (sierra casm cert : System.FilePath) (meta? : Option System.FilePath
             Json.arr #[.num i,.str o.label,.str d.label]).toArray),
           ("discharge_theorems", Json.mkObj (cited.map fun d => (d.label, Json.str d.theoremName))),
           -- Additive and separate from `discharges`: rows conditional on the
-          -- opt-in AIR contracts, evaluated by V1.Provenance.contractRows and
-          -- sound by V1.Provenance.contract_discharged. The gate counts them
-          -- only under an explicit --assume policy.
+          -- opt-in AIR and host contracts (V1.Provenance.contractRows,
+          -- V1.Host.hostRows). The gate counts them only under an explicit
+          -- --assume policy.
           ("contract_discharges", .arr (contracts.map fun (i,o,ks) =>
-            Json.arr #[.num i, .str o.label, .arr (ks.map fun K => Json.str K.contractId).toArray]).toArray),
-          ("contract_theorems", Json.mkObj (usedKinds.map fun K =>
-            (K.contractId, Json.str V1.Provenance.contractTheorem))),
-          ("assumed_contracts", Json.mkObj (usedKinds.map fun K =>
-            (K.contractId, Json.num (contracts.filter (·.2.2.contains K)).length))),
+            Json.arr #[.num i, .str o.label, .arr (ks.map fun k => Json.str k.1).toArray]).toArray),
+          ("contract_theorems", Json.mkObj (usedIds.map fun (ident, thm) => (ident, Json.str thm))),
+          ("assumed_contracts", Json.mkObj (usedIds.map fun (ident, _) =>
+            (ident, Json.num (contracts.filter fun x => x.2.2.any (·.1 == ident)).length))),
           ("assurance", .str (if contracts.isEmpty then "in-model" else "conditional-on-contracts")),
           ("rows", .arr (rows.map Math.Coverage.Row.json).toArray)]).compress
       if analysis == .byteBitwise then

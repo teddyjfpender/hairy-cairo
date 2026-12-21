@@ -195,6 +195,40 @@ with the AIR's stop index only modulo the field, so it assumes
 a discharge proves that every site computes the same fixed function of
 its actual input cells. It does not prove a particular hash.
 
+Runner and host contracts are stated in
+[`Trust/Host.lean`](../../spec/HairyCairoSpec/Trust/Host.lean) and
+evaluated by
+[`Host.hostRows`](../../checker/HairyCairoChecker/Trust/Host.lean). The
+certified image does not bind the runtime RET: `Automatic.Run.loaded`
+loads only the bytecode, and a runtime helper (`get_builtin_costs`,
+priced withdrawals and refunds, `local_into_box`) calls exactly the word
+after it. `program_tail_discharged` proves that under `ProgramTail` the
+helper's return address is an admitted program counter of a run with
+helpers enabled (`programPc mem true …`, which `check_sound` accepts
+through its `∃ enabled` trace) and holds the RET that `helperPc` needs.
+For the other three ids, `host_discharged` rests on `Host.guard_lift`,
+proved by induction on `Returns` with no checker test: every returning
+execution of `strictMeaning` logs exactly the host invocations it
+performed, with their actual inputs and outputs, and is an execution of
+`hostMeaning` once those invocations satisfy their contract. The
+contracts therefore never constrain memory the run did not use as a
+request. Executions that end in an ill-typed invocation are not lifted,
+and the System pointer itself is not tracked by provenance: the contract
+is applied to every syscall the run issues.
+
+| Id | Scopes | Interface | Contract |
+|----|--------|-----------|----------|
+| `starknet_os.program_tail` | `runtime_return` | Runner footer, RET half only | The word after the loaded bytecode is RET (`ProgramTail`). The builtin-costs pointer after it is not stated |
+| `starknet_os.syscall_io` | `external_system` | Starknet OS syscall handler, gas excluded | Each logged request of `op` at System pointer `ptr` is answered with the transcript's flag and data, `io op ptr gas args`, for one opaque transcript per run (`SyscallIo`). The returned gas is free |
+| `runtime.ec_init_alloc` | `external_random` | Runner allocation of `ec_state_init` boxes | The boxes the run's `ec_state_init` invocations returned are below `2^64` and pairwise disjoint (`EcInitAlloc` over `Host.ecBoxes`). The sampled point is constrained in-model; its distribution is not claimed. Allocation freshness against other allocations belongs to the allocator contract of the ownership work |
+| `host.cheatcode` | `external_cheatcode` | Test host | Each logged cheatcode record is a successful invocation of one fixed host relation (`CheatcodeAnswered`, the lift of `Cheatcode.Contract`) |
+
+`SyscallGas` (`starknet_os.syscall_gas`) is defined in the same module
+as shared vocabulary but is not declared here: the gas branch owns it.
+`syscall_contract` proves `SyscallIo ∧ SyscallGas → SystemCall.Contract`
+for the handler `syscallHandler`, so `syscall_result` and
+`Host.guarded_syscall_gas` apply once both are assumed.
+
 Not in any contract here: syscall gas (`starknet_os.syscall_gas`, owned
 by the gas branch, which composes with `starknet_os.syscall_io`), the
 squash gas loop, priced withdrawals and refunds, and the contents of the

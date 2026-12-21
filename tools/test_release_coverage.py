@@ -499,6 +499,58 @@ class Qualification(unittest.TestCase):
                 with self.assertRaises((ValueError, TypeError)):
                     gate.auto.inspect_contracts(uses, bad)
 
+    def test_host_contract_rows_cite_their_own_theorem(self):
+        uses = [[1, "runtime_return"], [4, "external_system"], [6, "external_random"],
+                [7, "external_cheatcode"]]
+        host = "HairyCairoChecker.V1.Host.host_discharged"
+        tail = "HairyCairoChecker.V1.Host.program_tail_discharged"
+        cited = {"starknet_os.program_tail": tail, "starknet_os.syscall_io": host,
+                 "runtime.ec_init_alloc": host, "host.cheatcode": host}
+
+        def report(rows, theorems=None):
+            ids = [ident for _, _, xs in rows for ident in xs]
+            return dict(contract_discharges=rows,
+                        contract_theorems={i: cited[i] for i in ids} if theorems is None else theorems,
+                        assumed_contracts={i: ids.count(i) for i in ids},
+                        assurance="conditional-on-contracts" if rows else "in-model")
+        good = [[1, "runtime_return", ["starknet_os.program_tail"]],
+                [4, "external_system", ["starknet_os.syscall_io"]],
+                [6, "external_random", ["runtime.ec_init_alloc"]],
+                [7, "external_cheatcode", ["host.cheatcode"]]]
+        gate.auto.inspect_contracts(uses, report(good))
+        for bad in [
+                # Each id must cite exactly the theorem the policy declares for it.
+                report(good, theorems=dict(cited, **{"starknet_os.program_tail": host})),
+                report(good, theorems=dict(cited, **{"starknet_os.syscall_io": tail})),
+                report(good, theorems=dict(cited, **{"host.cheatcode": gate.auto.CONTRACT_THEOREM})),
+                # An id may close only its own scope.
+                report([[1, "runtime_return", ["starknet_os.syscall_io"]]]),
+                report([[4, "external_system", ["starknet_os.program_tail"]]]),
+                report([[6, "external_random", ["host.cheatcode"]]]),
+                # The gas branch's syscall_gas is not declared here.
+                report([[4, "external_system", ["starknet_os.syscall_gas"]]],
+                       theorems={"starknet_os.syscall_gas": host})]:
+            with self.subTest(report=bad):
+                with self.assertRaises((ValueError, TypeError, KeyError)):
+                    gate.auto.inspect_contracts(uses, bad)
+        # A policy entry citing a theorem outside the reviewed set is refused
+        # even when the report agrees with it.
+        unreviewed = "HairyCairoChecker.V1.Host.guard_lift"
+        policy = dict(gate.auto.trust_policy())
+        policy["host.cheatcode"] = ({"external_cheatcode"}, unreviewed)
+        with patch.object(gate.auto, "trust_policy", return_value=policy):
+            with self.assertRaises(ValueError):
+                gate.auto.inspect_contracts(uses, report(good, theorems=dict(cited, **{"host.cheatcode": unreviewed})))
+        for route in ("reference", "native"):
+            report_ = dict(rows=[None] * 8, obligations=deepcopy(uses), discharges=[],
+                           contract_discharges=good)
+            off = gate.premise_gaps("2.22.0", "sn_cheatcode", route, report_, False)
+            self.assertEqual(len(off), 4, "host rows never count with the policy off")
+            self.assertEqual(gate.premise_gaps("2.22.0", "sn_cheatcode", route, report_, False,
+                                               frozenset(cited) - {"host.cheatcode"}), off[3:])
+            self.assertEqual(gate.premise_gaps("2.22.0", "sn_cheatcode", route, report_, False,
+                                               frozenset(cited)), [])
+
     def test_assume_policy_is_explicit_and_declared(self):
         declared = set(gate.auto.trust_policy())
         self.assertEqual(gate.assumed_contracts([], False), frozenset())
