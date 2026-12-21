@@ -48,12 +48,21 @@ def generate(rng, index):
     wrapper = f"compose{rng.randrange(1 << 30)}"
     op = "+" if index == 0 else "-"
     left, right = rng.sample(["x", "y"], 2)
+    constant = rng.randrange(2, 100000)
+    body = (f"if {left} == 0 {{ {helper}({right}) + {constant} }} "
+            f"else {{ {wrapper}({left}) {op} {right} }}")
+    if index == 2:
+        body = (f"if {left} == 0 {{ {wrapper}({right}) }} else {{ "
+                f"if {right} == 0 {{ {wrapper}({left}) }} else {{ {helper}({left}) + {right} }} }}")
+    elif index == 3:
+        body = (f"let t = {left} - {right}; "
+                f"if t == 0 {{ {wrapper}({right}) }} else {{ {helper}(t) + {right} }}")
     return f"""#[inline(never)]
 fn {helper}(z: felt252) -> felt252 {{ z * z }}
 #[inline(never)]
 fn {wrapper}(z: felt252) -> felt252 {{ {helper}(z) {op} z }}
 fn main(x: felt252, y: felt252) -> felt252 {{
-    if {left} == 0 {{ {helper}({right}) + {rng.randrange(2, 100000)} }} else {{ {wrapper}({left}) {op} {right} }}
+    {body}
 }}
 """
 
@@ -144,6 +153,30 @@ def check(tools, work, version, oracle, src):
     return row
 
 
+def panic_control(tools, work, version, oracle, payload):
+    """Both routes must refuse the unsupported panic result, even with complete CASM."""
+    work.mkdir()
+    source, s, c, t = [work / n for n in ("failed.cairo", "s", "c", "t")]
+    source.write_text("fn main(x: felt252) -> felt252 { if x == 0 { "
+                      f"panic_with_felt252({payload}) }} else {{ x * x }} }}")
+    if oracle:
+        invoke(oracle, "compile", source, "--no-gas", "-o", s)
+        invoke(oracle, "casm", s, "--no-gas", "-o", c)
+        invoke(oracle, "cert", s, "--claims", "registry", "-o", t)
+        fid, = [str(f["id"]["id"]) for f in json.loads(s.read_bytes())["funcs"]
+                if f["id"]["debug_name"].endswith("::main")]
+    else:
+        fid = "0"
+        invoke(tools.rust, "compile-cairo", source, "--target-cairo", version, "--frontend", "native",
+               "-o", s, "--casm", c, "--no-gas", "--require-complete", "--cert-v1", t)
+    failure = json.loads(invoke(tools.checker, "source-prove", version, source, "main", fid,
+                                s, c, t, "--no-gas", "--json", refusal="callee return type"))
+    require(failure["scope"] == "refused" and failure["entry"] == "main" and
+            failure["function"] == fid and "statement " in failure["obligation"], failure)
+    return dict(profile=version, route="reference" if oracle else "native",
+                source_sha256=digest(source), diagnostic=failure)
+
+
 def main():
     parser = argparse.ArgumentParser()
     for name in ("checker", "hs", "rust", "current", "legacy"):
@@ -156,13 +189,17 @@ def main():
     rng = random.Random(tools.seed)
     rows, paths = [], []
     with tempfile.TemporaryDirectory() as tmp:
-        for i in range(2):
+        for i in range(4):
             src = generate(rng, i)
             for version, reference in [("2.19.6", tools.legacy), ("2.22.0", tools.current)]:
                 for oracle in (None, reference):
                     p = Path(tmp) / str(len(rows))
                     rows.append(check(tools, p, version, oracle, src))
                     paths.append(p)
+        payload = rng.randrange(2, 100000)
+        refused = [panic_control(tools, Path(tmp) / (version + str(bool(oracle))), version, oracle, payload)
+                   for version, ref in [("2.19.6", tools.legacy), ("2.22.0", tools.current)]
+                   for oracle in (None, ref)]
         lines = invoke("lake", "env", "lean", "-DwarningAsError=true", "--run",
                        "../tools/check_derived.lean", *paths, cwd=ROOT / "checker").splitlines()
         for row, result in zip(rows, lines, strict=True):
@@ -171,9 +208,9 @@ def main():
     require(frozen == digest(tools.checker), "checker changed during test")
     if tools.report:
         tools.report.parent.mkdir(parents=True, exist_ok=True)
-        tools.report.write_text(json.dumps(dict(checker=frozen, seed=tools.seed, rows=rows), indent=2) + "\n")
+        tools.report.write_text(json.dumps(dict(checker=frozen, seed=tools.seed, rows=rows, refused=refused), indent=2) + "\n")
     print(f"{len(rows)} source proofs, {len(rows)} Sierra proofs, {6*len(rows)} rejected covers, "
-          f"{len(rows)} missing-rule refusals and successful retries")
+          f"{len(rows)} missing-rule refusals and successful retries, {len(refused)} panic refusals")
 
 
 if __name__ == "__main__":
