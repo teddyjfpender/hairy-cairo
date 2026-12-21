@@ -123,7 +123,7 @@ the external declarations are fixed by the verifier for this file.
 
 ## Statement-level proof obligations
 
-The `hc-check/operation-coverage/v2` diagnostic includes an ordered list
+The `hc-check/operation-coverage/v3` diagnostic includes an ordered list
 of `[statement, label]` pairs under `obligations`. A statement may need
 several premises. For example, the runtime return, gas computation and
 range check on a single invocation have different meanings. Statements
@@ -262,6 +262,66 @@ Per release, the reference route covers 549 of 587 refunds (246 zero
 and 303 positive). The native route covers 546 of 586 (245 zero and
 301 positive). Runtime-priced sites remain open. Every original
 `gas_metadata` premise stays visible to release preflight.
+
+## Whole-program gas composition
+
+The local gas theorems above leave `gas_metadata` open. Nothing in them
+ties the charges at different statements into one execution.
+[Gas/Compose.lean](../../checker/HairyCairoChecker/Gas/Compose.lean)
+discharges that premise for whole programs with the ledger in
+[Gas/Ledger.lean](../../spec/HairyCairoSpec/Gas/Ledger.lean).
+
+The checker computes which variable owns the gas counter at every
+statement reachable from a function entry. It then decides the ledger's
+local conditions at each such statement. It checks them against the
+Sierra meaning `strictMeaning p md`, and against the solver's graph and
+solution retained by `Math.Redeposit.Pricing`. The conditions are:
+
+* An invocation either leaves the owner untouched and fits its fee into
+  the wallet difference, or moves the counter through one of
+  `store_temp`, `rename`, `store_local`, `get_available_gas`,
+  `get_unspent_gas`, `withdraw_gas` or `redeposit_gas`. Each of these
+  has a `Delta` lemma in
+  [Gas/Deltas.lean](../../spec/HairyCairoSpec/Gas/Deltas.lean).
+* A call passes the owner through the callee's single gas parameter and
+  return slot, or leaves it untouched for a callee without gas.
+* A return returns the owner in the function's gas slot.
+
+`Gas.Sound.costed` composes these conditions over every returning
+execution, including recursive ones. The returned counter plus the
+modelled cost `s` does not exceed the entry counter plus the entry
+wallet, and `s ≥ 0`. Here `s` is the sum of the solver's fees along the
+branches taken, callees included. It is an index of the `Costed`
+derivation, not a free witness. `Gas.Sound.reach` covers every finite
+prefix, including runs that panic or never return. At every
+`gas_metadata` site that a prefix reaches, the counter `g` satisfies
+`g + wallet < 2^64`. So a refund cannot wrap, an unspent reading fits,
+and a withdrawal meets its typing precondition `g < 2^128`. The
+precondition is `counter + wallet(entry) < 2^64`. Every entry wallet is
+checked to be below `2^64`, so the precondition can be satisfied.
+
+The operation report carries the outcome under `gas_composition`. A
+discharged receipt cites `HairyCairoChecker.Gas.Compose.Composed.discharges`.
+It also lists the program's `gas_metadata` obligations in order, the
+Sierra, metadata and tariff digests, and every entry wallet. Release
+preflight removes a program's `gas_metadata` row only when such a
+receipt validates and covers every one of that program's sites. The
+`obligations` list itself is unchanged. An open receipt records its
+refusal.
+
+The checker refuses runtime-priced charges, `withdraw_gas_all`, gas
+reserves, syscalls and dictionary squashes that consume the counter. It
+also refuses functions with more than one gas parameter. The theorem is
+about the solver's modelled costs. Whether the machine's actual branch
+costs match them is OBL-LF-COST, which stays open. The receipt's
+`lf_cost` field is `unchecked`.
+
+Measured on both releases and both routes with the PR's checker, 29 of
+the 54 programs with gas sites discharge per release and route. That
+includes `gas_balance`, which its paired source proof already accounts
+for. The `gas_metadata` category falls from 212 rows to 100. The open
+programs are the runtime-priced withdrawals and refunds, `withdraw_gas_all`,
+`gas_reserve_create`, `felt252_dict_squash`, and the Starknet syscalls.
 
 ## Felt array descriptors and ownership
 

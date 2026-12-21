@@ -108,6 +108,29 @@ class TestAutomaticCoverage(TestCase):
             with self.subTest(count=n), self.assertRaises(ValueError):
                 coverage.inspect_obligations(sites, good, dict(counts, range_check=n))
 
+    def test_gas_composition_receipt_is_exact(self):
+        program = {"funcs": [{"entry_point": 0}, {"entry_point": 9}]}
+        backend = {key + "_sha256": c * 64 for key, c in (("sierra", "a"), ("meta", "b"), ("costs", "c"))}
+        uses = [[2, "gas_metadata"], [2, "range_check"], [5, "gas_metadata"]]
+        good = dict(status="discharged", theorem=coverage.GAS_COMPOSITION_THEOREM, sites=[uses[0], uses[2]],
+                    entries=[[0, 3200], [9, 0]], precondition="gas+wallet(entry)<2^64", lf_cost="unchecked",
+                    **backend)
+        report = dict(backend=backend, obligations=uses, gas_composition=good)
+        self.assertTrue(coverage.inspect_gas_composition(program, report))
+        opened = dict(report, gas_composition=dict(status="open", reason="OBL-GAS-COMPOSE: syscall"))
+        self.assertFalse(coverage.inspect_gas_composition(program, opened))
+        forged = [dict(good, theorem="HairyCairoChecker.Gas.Compose.Composed.sound"),
+                  dict(good, sites=[uses[0]]), dict(good, sites=[uses[0], [7, "gas_metadata"], uses[2]]),
+                  dict(good, sites=[uses[2], uses[0]]), dict(good, meta_sha256="d" * 64),
+                  dict(good, entries=[[0, 3200]]), dict(good, entries=[[9, 0], [0, 3200]]),
+                  dict(good, entries=[[0, 2**64], [9, 0]]), dict(good, entries=[[0, -1], [9, 0]]),
+                  dict(good, precondition="none"), dict(good, lf_cost="ok?"), dict(good, status="Discharged"),
+                  dict(good, extra=True), {k: v for k, v in good.items() if k != "costs_sha256"},
+                  dict(status="open"), dict(status="open", reason="unrelated"), None]
+        for receipt in forged:
+            with self.subTest(receipt=receipt), self.assertRaises(ValueError):
+                coverage.inspect_gas_composition(program, dict(report, gas_composition=receipt))
+
     def test_scope_sites_are_bound_to_each_program(self):
         assignments = [("left", "a"*64, [[1, "range_check"]]), ("right", "b"*64, [[4, "range_check"]])]
         rows = [dict(case=name, operations={"reference": {

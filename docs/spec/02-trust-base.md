@@ -127,6 +127,12 @@ remain external authorities. The `gas_metadata`, `runtime_table` and
 `runtime_return` scopes describe counter updates, runner-supplied tables
 and runtime return steps. See [ADR 0021](../adr/0021-priced-gas.md).
 Checking the wallet alone leaves OBL-LF-COST for actual branch resources.
+Where an operation report's `gas_composition` receipt is discharged,
+[Gas/Compose.lean](../../checker/HairyCairoChecker/Gas/Compose.lean)
+discharges `gas_metadata` for the whole program. Its counters never wrap
+and its modelled cost is paid for, under the entry precondition
+`counter + wallet(entry) < 2^64`. That receipt does not touch
+OBL-LF-COST.
 
 ## 2.5 Hint constraints
 

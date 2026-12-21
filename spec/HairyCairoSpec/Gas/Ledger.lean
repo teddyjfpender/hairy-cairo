@@ -1,0 +1,513 @@
+import HairyCairoSpec.Refine.Prefix
+
+/-! # Whole-program gas ledger
+
+The local gas theorems say what one statement does to the counter. This module composes them over
+whole Sierra executions, across sequence, branches, calls (including recursive ones) and returns.
+
+A `Layout` names, for every statement of the checked domain, the variable that owns the gas
+counter there (`owner`; `none` in a function without gas), the position of the counter in the
+enclosing function's return values (`retPos`), the solved wallet `w` (the gas the code from that
+statement on has prepaid) and the modelled fee of each branch (`fee`; for a call, the constant
+part only, the callee pays for its own body). `Sound` collects the local conditions a checker
+establishes statement by statement:
+
+* an invocation either leaves the owner untouched (it is in neither the arguments nor the
+  results) and its fee fits the wallet difference, or it moves the owner from one argument slot
+  to one result slot and its relation moves the counter by at most the wallet difference minus
+  the fee (`Delta`);
+* a call moves the owner through the callee's parameter and return slots (or leaves it untouched
+  for a callee without gas), and the callee's wallet plus the call fee fits the wallet difference;
+* a return returns the owner in its slot.
+
+The *level* at a state is the counter value (`0` in a function without gas). The theorems:
+
+* `Sound.costed`: on every execution that returns, with modelled cost `s` (the sum of the fees
+  of every branch taken, inside callees as well; an index of `Costed`, not a free witness),
+  `returned counter + s ≤ entry counter + w(entry)`, and `0 ≤ s`;
+* `Sound.reach`: on every finite prefix, including those of executions that never return,
+  the state reached has `counter + w ≤ entry counter + w(entry)`.
+
+Both need the entry precondition `counter + w(entry) < 2^64`; the relation conditions may use it
+(a refund must not wrap the field). Nothing here depends on the checker.
+-/
+
+namespace HairyCairoSpec.Gas
+
+open HairyCairoSpec.Refine
+open HairyCairoSpec.Sierra (RunContext ExecSem)
+
+/-- The ledger's view of a program. -/
+structure Layout where
+  /-- Statement meanings. -/
+  P : Nat → Option PStmt
+  /-- Statements the layout covers. -/
+  dom : Nat → Prop
+  /-- Solved wallet at each statement. -/
+  w : Nat → Int
+  /-- Modelled fee of branch `b` of statement `i` (a call: the constant part). -/
+  fee : Nat → Nat → Int
+  /-- Variable owning the counter at the statement; `none` in a function without gas. -/
+  owner : Nat → Option Nat
+  /-- Position of the counter among the enclosing function's returned values. -/
+  retPos : Nat → Option Nat
+
+/-! ## Environment facts -/
+
+section Env
+
+variable {α : Type}
+
+theorem find?_setAll_not_mem (e : Env α) {x : Nat} {xs : List Nat} (as : List α) (h : x ∉ xs) :
+    (e.setAll xs as).find? x = e.find? x := by
+  induction xs generalizing e as with
+  | nil => cases as <;> rfl
+  | cons y ys ih =>
+    cases as with
+    | nil => rfl
+    | cons a as =>
+      simp only [Env.setAll]
+      rw [ih _ _ (fun m => h (List.mem_cons_of_mem _ m)), Env.find?_set]
+      have : x ≠ y := fun e => h (e ▸ List.mem_cons_self)
+      simp [this]
+
+theorem find?_setAll_unique (e : Env α) {y : Nat} {xs : List Nat} {as : List α} {o : Nat}
+    (at_o : xs[o]? = some y) (only : ∀ j, xs[j]? = some y → j = o) (len : o < as.length) :
+    (e.setAll xs as).find? y = as[o]? := by
+  induction xs generalizing e as o with
+  | nil => simp at at_o
+  | cons x xs ih =>
+    cases as with
+    | nil => simp at len
+    | cons a as =>
+      simp only [Env.setAll]
+      cases o with
+      | zero =>
+        simp only [List.getElem?_cons_zero, Option.some.injEq] at at_o
+        subst at_o
+        have notIn : x ∉ xs := by
+          intro m
+          obtain ⟨j, hj, hx⟩ := List.mem_iff_getElem.mp m
+          have := only (j + 1) (by simp [List.getElem?_eq_getElem hj, hx])
+          omega
+        rw [find?_setAll_not_mem _ _ notIn, Env.find?_set]
+        simp
+      | succ o =>
+        simp only [List.getElem?_cons_succ] at at_o
+        have rest : ∀ j, xs[j]? = some y → j = o := fun j hj => by
+          have := only (j + 1) (by simpa using hj)
+          omega
+        rw [ih _ at_o rest (by simpa using len)]
+        simp
+
+theorem get_at {V : Env α} {args : List Nat} {vals : List α} (h : V.get args = some vals)
+    {a x : Nat} (at_a : args[a]? = some x) : ∃ v, V.find? x = some v ∧ vals[a]? = some v := by
+  induction args generalizing vals a with
+  | nil => simp at at_a
+  | cons y ys ih =>
+    simp only [Env.get, List.mapM_cons, Option.bind_eq_bind, Option.bind_eq_some_iff,
+      Option.pure_def, Option.some.injEq] at h
+    obtain ⟨v, hv, vs, hvs, rfl⟩ := h
+    cases a with
+    | zero =>
+      simp only [List.getElem?_cons_zero, Option.some.injEq] at at_a
+      subst at_a
+      exact ⟨v, hv, rfl⟩
+    | succ a =>
+      simp only [List.getElem?_cons_succ] at at_a
+      exact ih hvs at_a
+
+theorem get_length {V : Env α} {args : List Nat} {vals : List α} (h : V.get args = some vals) :
+    vals.length = args.length := by
+  induction args generalizing vals with
+  | nil => simp only [Env.get, List.mapM_nil, Option.pure_def, Option.some.injEq] at h; simp [← h]
+  | cons y ys ih =>
+    simp only [Env.get, List.mapM_cons, Option.bind_eq_bind, Option.bind_eq_some_iff,
+      Option.pure_def, Option.some.injEq] at h
+    obtain ⟨v, _, vs, hvs, rfl⟩ := h
+    simp [ih hvs]
+
+theorem find?_drop_not_mem (V : Env α) {x : Nat} {args : List Nat} (h : x ∉ args) :
+    (V.drop args).find? x = V.find? x := by
+  rw [Env.find?_drop]
+  split <;> simp_all
+
+end Env
+
+/-! ## Levels and local conditions -/
+
+/-- The counter value at a state: the owner's single cell, or `0` without gas. -/
+def level (L : Layout) (i : Nat) (V : Env Value) : Option Int :=
+  match L.owner i with
+  | none => some 0
+  | some x =>
+    match V.find? x with
+    | some [g] => some (g.val : Int)
+    | _ => none
+
+/-- The counter among the values a return of the enclosing function produces. -/
+def outLevel (L : Layout) (i : Nat) (vs : List Value) : Option Int :=
+  match L.owner i with
+  | none => some 0
+  | some _ =>
+    match L.retPos i with
+    | none => none
+    | some o =>
+      match vs[o]? with
+      | some [g] => some (g.val : Int)
+      | _ => none
+
+theorem level_none {L : Layout} {i : Nat} {V : Env Value} (ho : L.owner i = none) :
+    level L i V = some 0 := by
+  simp [level, ho]
+
+theorem level_some {L : Layout} {i x : Nat} {V : Env Value} {g : Int} (ho : L.owner i = some x) :
+    level L i V = some g ↔ ∃ c : Felt, V.find? x = some [c] ∧ g = c.val := by
+  simp only [level, ho]
+  split
+  · rename_i c hc
+    simp only [Option.some.injEq]
+    constructor
+    · intro h; exact ⟨c, hc, h.symm⟩
+    · rintro ⟨d, hd, rfl⟩; rw [hc] at hd; cases hd; rfl
+  · rename_i hc
+    simp only [reduceCtorEq, false_iff, not_exists, not_and]
+    intro c hx _
+    exact hc c hx
+
+theorem level_nonneg {L : Layout} {i : Nat} {V : Env Value} {g : Int} (lv : level L i V = some g) :
+    0 ≤ g := by
+  cases ho : L.owner i with
+  | none => rw [level_none ho] at lv; cases lv; exact Int.le_refl _
+  | some x =>
+    obtain ⟨c, _, rfl⟩ := (level_some ho).mp lv
+    omega
+
+/-- How a relation may move the counter from argument slot `a` to result slot `o`, given the
+wallet before (`wi`) and after (`wt`) and the fee `c`: under headroom the result counter plus the
+remaining wallet plus the fee does not exceed the input counter plus the wallet. -/
+def Delta (sem : ExecSem) (b a o : Nat) (wi wt c : Int) : Prop :=
+  ∀ H vals outs (g : Felt), (sem H).rel b vals outs → vals[a]? = some [g] → (g.val : Int) + wi < 2^64 →
+    ∃ g' : Felt, outs[o]? = some [g'] ∧ (g'.val : Int) + wt + c ≤ g.val + wi
+
+/-- The owner after branch `b` of an invocation of `sem` on `args` with results `xs`. -/
+def Moves (L : Layout) (i : Nat) (sem : ExecSem) (args : List Nat) (b t : Nat) (xs : List Nat) :
+    Prop :=
+  match L.owner i with
+  | none => L.owner t = none ∧ L.fee i b + L.w t ≤ L.w i
+  | some x =>
+    (x ∉ args ∧ x ∉ xs ∧ L.owner t = some x ∧ L.fee i b + L.w t ≤ L.w i) ∨
+    ∃ a o y : Nat, args[a]? = some x ∧ xs[o]? = some y ∧ (∀ j : Nat, xs[j]? = some y → j = o) ∧
+      L.owner t = some y ∧ Delta sem b a o (L.w i) (L.w t) (L.fee i b)
+
+/-- One branch of an invocation. -/
+def InvokeOk (L : Layout) (i : Nat) (sem : ExecSem) (args : List Nat) (b t : Nat)
+    (xs : List Nat) : Prop :=
+  L.dom t ∧ 0 ≤ L.fee i b ∧ 0 ≤ L.w t ∧ L.retPos t = L.retPos i ∧ Moves L i sem args b t xs
+
+/-- The owner across a call. -/
+def Passes (L : Layout) (i e : Nat) (ps args xs : List Nat) : Prop :=
+  match L.owner i, L.owner e with
+  | none, none => L.owner (i + 1) = none
+  | some x, none => x ∉ args ∧ x ∉ xs ∧ L.owner (i + 1) = some x
+  | some x, some z => ∃ a o y : Nat, args[a]? = some x ∧ ps[a]? = some z ∧
+      (∀ j : Nat, ps[j]? = some z → j = a) ∧ L.retPos e = some o ∧ xs[o]? = some y ∧
+      (∀ j : Nat, xs[j]? = some y → j = o) ∧ L.owner (i + 1) = some y
+  | none, some _ => False
+
+/-- A call statement. -/
+def CallOk (L : Layout) (i e : Nat) (ps args xs : List Nat) : Prop :=
+  L.dom e ∧ L.dom (i + 1) ∧ 0 ≤ L.fee i 0 ∧ 0 ≤ L.w e ∧ 0 ≤ L.w (i + 1) ∧
+    L.retPos (i + 1) = L.retPos i ∧ L.w e + L.fee i 0 + L.w (i + 1) ≤ L.w i ∧
+    Passes L i e ps args xs
+
+/-- A return statement. -/
+def RetOk (L : Layout) (i : Nat) (args : List Nat) : Prop :=
+  match L.owner i with
+  | none => True
+  | some x => ∃ o, L.retPos i = some o ∧ args[o]? = some x
+
+/-- The local conditions, at every statement of the domain. -/
+structure Sound (L : Layout) : Prop where
+  /-- Every branch of every invocation. -/
+  invoke : ∀ {i sem args brs}, L.dom i → L.P i = some (.invoke sem args brs) →
+    ∀ {b t xs}, brs[b]? = some (t, xs) → InvokeOk L i sem args b t xs
+  /-- Every call. -/
+  call : ∀ {i e ps args xs}, L.dom i → L.P i = some (.call e ps args xs) → CallOk L i e ps args xs
+  /-- Every return. -/
+  ret : ∀ {i args}, L.dom i → L.P i = some (.ret args) → RetOk L i args
+
+/-! ## Executions with their modelled cost -/
+
+/-- `Returns` with the modelled cost of the execution as an index: the sum of the fees of the
+branches taken, the callees' costs included. -/
+inductive Costed (L : Layout) (H : RunContext) : Nat → Env Value → List Value → Int → Prop where
+  /-- `return(args)`. -/
+  | ret {i : Nat} {V : Env Value} {args : List Nat} {vs : List Value} :
+      L.P i = some (.ret args) → V.get args = some vs → Costed L H i V vs 0
+  /-- An invocation taking branch `b`. -/
+  | invoke {i : Nat} {V : Env Value} {sem : ExecSem} {args : List Nat}
+      {brs : List (Nat × List Nat)} {b : Nat} {vals outs : List Value} {t : Nat}
+      {xs : List Nat} {vs : List Value} {s : Int} :
+      L.P i = some (.invoke sem args brs) → V.get args = some vals → (sem H).pre vals →
+      (sem H).rel b vals outs → brs[b]? = some (t, xs) → outs.length = xs.length →
+      Costed L H t ((V.drop args).setAll xs outs) vs s → Costed L H i V vs (L.fee i b + s)
+  /-- A call that returns, then the rest of the caller. -/
+  | call {i : Nat} {V : Env Value} {entry : Nat} {ps args xs : List Nat} {vals rets : List Value}
+      {vs : List Value} {sc s : Int} :
+      L.P i = some (.call entry ps args xs) → V.get args = some vals →
+      Costed L H entry (Env.ofList ps vals) rets sc → rets.length = xs.length →
+      Costed L H (i + 1) ((V.drop args).setAll xs rets) vs s → Costed L H i V vs (sc + L.fee i 0 + s)
+
+variable {L : Layout} {H : RunContext}
+
+/-- Every returning execution has its modelled cost. -/
+theorem Costed.of_returns {i : Nat} {V : Env Value} {vs : List Value} (h : Returns L.P H i V vs) :
+    ∃ s, Costed L H i V vs s := by
+  induction h with
+  | ret hp hv => exact ⟨0, .ret hp hv⟩
+  | invoke hp hv pre rel br len _ ih =>
+    obtain ⟨s, c⟩ := ih
+    exact ⟨_, .invoke hp hv pre rel br len c⟩
+  | call hp hv _ len _ ihc ihr =>
+    obtain ⟨sc, c⟩ := ihc
+    obtain ⟨s, r⟩ := ihr
+    exact ⟨_, .call hp hv c len r⟩
+
+/-- A costed execution is an execution. -/
+theorem Costed.returns {i : Nat} {V : Env Value} {vs : List Value} {s : Int}
+    (h : Costed L H i V vs s) : Returns L.P H i V vs := by
+  induction h with
+  | ret hp hv => exact .ret hp hv
+  | invoke hp hv pre rel br len _ ih => exact .invoke hp hv pre rel br len ih
+  | call hp hv _ len _ ihc ihr => exact .call hp hv ihc len ihr
+
+/-! ## One step -/
+
+/-- The owner is in neither the arguments nor the results: its binding survives. -/
+theorem level_silent {i t : Nat} {V : Env Value} {args xs : List Nat} {outs : List Value} {x : Nat}
+    (hi : L.owner i = some x) (ht : L.owner t = some x) (na : x ∉ args) (nx : x ∉ xs) :
+    level L t ((V.drop args).setAll xs outs) = level L i V := by
+  simp only [level, hi, ht, find?_setAll_not_mem _ _ nx, find?_drop_not_mem _ na]
+
+/-- The owner is the result in slot `o`: its binding is the value there. -/
+theorem find?_moved {V : Env Value} {args xs : List Nat} {outs : List Value} {o y : Nat}
+    (at_o : xs[o]? = some y) (only : ∀ j, xs[j]? = some y → j = o) (len : outs.length = xs.length) :
+    ((V.drop args).setAll xs outs).find? y = outs[o]? := by
+  have : o < outs.length := by
+    rw [len]; exact (List.getElem?_eq_some_iff.mp at_o).choose
+  exact find?_setAll_unique _ at_o only this
+
+/-- One invocation branch preserves the ledger. -/
+theorem Sound.step (S : Sound L) {i : Nat} {V : Env Value} {sem : ExecSem} {args : List Nat}
+    {brs : List (Nat × List Nat)} {b : Nat} {vals outs : List Value} {t : Nat} {xs : List Nat}
+    (dom : L.dom i) (hp : L.P i = some (.invoke sem args brs)) (hv : V.get args = some vals)
+    (rel : (sem H).rel b vals outs) (br : brs[b]? = some (t, xs)) (len : outs.length = xs.length)
+    {g : Int} (lv : level L i V = some g) (room : g + L.w i < 2^64) :
+    L.dom t ∧ 0 ≤ L.fee i b ∧ 0 ≤ L.w t ∧ L.retPos t = L.retPos i ∧
+      (L.owner t = none ↔ L.owner i = none) ∧
+      ∃ g', level L t ((V.drop args).setAll xs outs) = some g' ∧ 0 ≤ g' ∧
+        g' + L.w t + L.fee i b ≤ g + L.w i := by
+  obtain ⟨dt, fee, wt, rp, mv⟩ := S.invoke dom hp br
+  refine ⟨dt, fee, wt, rp, ?_⟩
+  unfold Moves at mv
+  revert lv mv
+  cases ho : L.owner i with
+  | none =>
+    intro lv mv
+    simp only [level, ho, Option.some.injEq] at lv
+    subst lv
+    refine ⟨by simp [mv.1], 0, by simp [level, mv.1], Int.le_refl _, by omega⟩
+  | some x =>
+    intro lv mv
+    rcases mv with ⟨na, nx, ht, ok⟩ | ⟨a, o, y, at_a, at_o, only, ht, delta⟩
+    · refine ⟨by simp [ht], g, ?_, ?_, by omega⟩
+      · rw [level_silent ho ht na nx, lv]
+      · simp only [level, ho] at lv
+        split at lv <;> simp at lv
+        omega
+    · refine ⟨by simp [ht], ?_⟩
+      simp only [level, ho] at lv
+      split at lv
+      · rename_i cell hx
+        simp only [Option.some.injEq] at lv
+        subst lv
+        obtain ⟨v, hx', hva⟩ := get_at hv at_a
+        rw [hx] at hx'
+        cases hx'
+        obtain ⟨g', ho', bound⟩ := delta H vals outs cell rel hva room
+        refine ⟨g'.val, ?_, by omega, bound⟩
+        simp only [level, ht, find?_moved at_o only len, ho']
+      · cases lv
+
+/-- The entry level of a callee. -/
+theorem level_enter {i e : Nat} {V : Env Value} {ps args xs : List Nat} {vals : List Value}
+    (pass : Passes L i e ps args xs) (hv : V.get args = some vals) {g : Int}
+    (lv : level L i V = some g) :
+    ∃ ge, level L e (Env.ofList ps vals) = some ge ∧ 0 ≤ ge ∧ ge ≤ g := by
+  unfold Passes at pass
+  revert pass lv
+  cases hi : L.owner i <;> cases he : L.owner e <;> intro pass lv
+  · exact ⟨0, by simp [level, he], Int.le_refl _, by simp [level, hi] at lv; omega⟩
+  · exact pass.elim
+  · refine ⟨0, by simp [level, he], Int.le_refl _, ?_⟩
+    simp only [level, hi] at lv
+    split at lv <;> simp at lv
+    omega
+  · rename_i x z
+    obtain ⟨a, o, y, at_a, at_p, only, _, _, _, _⟩ := pass
+    simp only [level, hi] at lv
+    split at lv
+    · rename_i cell hx
+      simp only [Option.some.injEq] at lv
+      subst lv
+      obtain ⟨v, hx', hva⟩ := get_at hv at_a
+      rw [hx] at hx'
+      cases hx'
+      have alen : a < vals.length := (List.getElem?_eq_some_iff.mp hva).choose
+      have bound := find?_setAll_unique ([] : Env Value) at_p only alen
+      refine ⟨cell.val, ?_, by omega, Int.le_refl _⟩
+      simp only [level, he, Env.ofList, bound, hva]
+    · cases lv
+
+/-- The caller's level after a call, from the callee's returned level. -/
+theorem level_return {i e : Nat} {V : Env Value} {ps args xs : List Nat} {rets : List Value}
+    (pass : Passes L i e ps args xs) (len : rets.length = xs.length) {g out : Int}
+    (lv : level L i V = some g) (ol : outLevel L e rets = some out) :
+    (L.owner (i + 1) = none ↔ L.owner i = none) ∧
+    ∃ g', level L (i + 1) ((V.drop args).setAll xs rets) = some g' ∧ 0 ≤ g' ∧
+      (L.owner e = none → g' = g) ∧ (L.owner e ≠ none → g' = out) := by
+  unfold Passes at pass
+  revert pass lv ol
+  cases hi : L.owner i <;> cases he : L.owner e <;> intro pass lv ol
+  · simp only [level, hi, Option.some.injEq] at lv
+    subst lv
+    exact ⟨by simp [pass], 0, by simp [level, pass], Int.le_refl _, fun _ => rfl, fun h => (h rfl).elim⟩
+  · exact pass.elim
+  · rename_i x
+    obtain ⟨na, nx, ht⟩ := pass
+    refine ⟨by simp [ht], g, ?_, ?_, fun _ => rfl, fun h => (h rfl).elim⟩
+    · rw [level_silent hi ht na nx, lv]
+    · simp only [level, hi] at lv
+      split at lv <;> simp at lv
+      omega
+  · rename_i x z
+    obtain ⟨a, o, y, _, _, _, hro, at_o, only, ht⟩ := pass
+    simp only [outLevel, he, hro] at ol
+    split at ol
+    · rename_i cell hc
+      simp only [Option.some.injEq] at ol
+      subst ol
+      refine ⟨by simp [ht], cell.val, ?_, by omega, fun h => by simp at h, fun _ => rfl⟩
+      simp only [level, ht, find?_moved at_o only len, hc]
+    · cases ol
+
+/-- The returned level does not depend on which variable owns the counter. -/
+theorem outLevel_congr {i j : Nat} {vs : List Value} (rp : L.retPos j = L.retPos i)
+    (same : L.owner j = none ↔ L.owner i = none) : outLevel L j vs = outLevel L i vs := by
+  unfold outLevel
+  rw [rp]
+  cases hi : L.owner i <;> cases hj : L.owner j <;> simp_all
+
+/-! ## Composition -/
+
+/-- **Ledger for returning executions.** From a state of the domain at level `g` with
+`g + w(i) < 2^64`, every execution that returns, with modelled cost `s`, returns a counter
+`out` with `out + s ≤ g + w(i)`, and `0 ≤ s`. -/
+theorem Sound.costed (S : Sound L) {i : Nat} {V : Env Value} {vs : List Value} {s : Int}
+    (h : Costed L H i V vs s) (dom : L.dom i) {g : Int} (lv : level L i V = some g)
+    (room : g + L.w i < 2^64) (wi : 0 ≤ L.w i) :
+    0 ≤ s ∧ ∃ out, outLevel L i vs = some out ∧ 0 ≤ out ∧ out + s ≤ g + L.w i := by
+  induction h generalizing g with
+  | @ret i V args vs hp hv =>
+    have rk := S.ret dom hp
+    unfold RetOk at rk
+    refine ⟨Int.le_refl _, g, ?_, level_nonneg lv, by omega⟩
+    cases ho : L.owner i with
+    | none =>
+      rw [level_none ho] at lv
+      cases lv
+      simp [outLevel, ho]
+    | some x =>
+      rw [ho] at rk
+      obtain ⟨o, hro, at_o⟩ := rk
+      obtain ⟨v, hx, hvo⟩ := get_at hv at_o
+      obtain ⟨c, hc, rfl⟩ := (level_some ho).mp lv
+      rw [hx] at hc
+      cases hc
+      simp [outLevel, ho, hro, hvo]
+  | @invoke i V sem args brs b vals outs t xs vs s hp hv _ rel br len _ ih =>
+    obtain ⟨dt, fee, wt, rp, same, g', lt, _, bound⟩ := S.step dom hp hv rel br len lv room
+    obtain ⟨sp, out, ol, opos, ob⟩ := ih dt lt (by omega) wt
+    refine ⟨by omega, out, ?_, opos, by omega⟩
+    rw [← outLevel_congr rp same, ol]
+  | @call i V e ps args xs vals rets vs sc s hp hv _ len _ ihc ihr =>
+    obtain ⟨de, dn, fee, we, wn, rp, cost, pass⟩ := S.call dom hp
+    obtain ⟨ge, le, gepos, gele⟩ := level_enter pass hv lv
+    have gpos : 0 ≤ g := by
+      revert lv; unfold level; split
+      · intro lv; simp at lv; omega
+      · split <;> intro lv <;> simp at lv; omega
+    obtain ⟨scp, outc, olc, ocpos, ocb⟩ := ihc de le (by omega) we
+    obtain ⟨same, g', ln, gpos', which⟩ := level_return pass len lv olc
+    have g'b : g' + sc ≤ g + L.w e := by
+      by_cases hn : L.owner e = none
+      · rw [which.1 hn]
+        have : outc = 0 := by simp [outLevel, hn] at olc; omega
+        have : ge = 0 := by simp [level, hn] at le; omega
+        omega
+      · rw [which.2 hn]; omega
+    obtain ⟨sp, out, ol, opos, ob⟩ := ihr dn ln (by omega) wn
+    refine ⟨by omega, out, ?_, opos, by omega⟩
+    rw [← outLevel_congr rp same, ol]
+
+/-- **Ledger for every finite prefix.** From a state of the domain at level `g` with
+`g + w(i) < 2^64`, every state any prefix reaches is in the domain and has a level `g'` with
+`g' + w(j) ≤ g + w(i)`. This covers executions that panic or never return. -/
+theorem Sound.reach (S : Sound L) {i j : Nat} {V W : Env Value} (h : Prefix L.P H i V j W)
+    (dom : L.dom i) {g : Int} (lv : level L i V = some g) (room : g + L.w i < 2^64)
+    (wi : 0 ≤ L.w i) :
+    L.dom j ∧ 0 ≤ L.w j ∧ ∃ g', level L j W = some g' ∧ 0 ≤ g' ∧ g' + L.w j ≤ g + L.w i := by
+  have gpos : ∀ {k U} {g : Int}, level L k U = some g → 0 ≤ g := by
+    intro k U g lv
+    revert lv; unfold level; split
+    · intro lv; simp at lv; omega
+    · split <;> intro lv <;> simp at lv; omega
+  induction h generalizing g with
+  | here => exact ⟨dom, wi, g, lv, gpos lv, Int.le_refl _⟩
+  | invoke hp hv _ rel br len _ ih =>
+    obtain ⟨dt, fee, wt, _, _, g', lt, _, bound⟩ := S.step dom hp hv rel br len lv room
+    obtain ⟨dj, wj, g'', lj, gp, b⟩ := ih dt lt (by omega) wt
+    exact ⟨dj, wj, g'', lj, gp, by omega⟩
+  | callIn hp hv _ ih =>
+    obtain ⟨de, _, fee, we, wn, _, cost, pass⟩ := S.call dom hp
+    obtain ⟨ge, le, gepos, gele⟩ := level_enter pass hv lv
+    obtain ⟨dj, wj, g'', lj, gp, b⟩ := ih de le (by omega) we
+    exact ⟨dj, wj, g'', lj, gp, by omega⟩
+  | @callRet i V e ps args xs vals rets j W hp hv ret len _ ih =>
+    obtain ⟨de, dn, fee, we, wn, _, cost, pass⟩ := S.call dom hp
+    obtain ⟨ge, le, gepos, gele⟩ := level_enter pass hv lv
+    obtain ⟨sc, c⟩ := Costed.of_returns (L := L) ret
+    obtain ⟨scp, outc, olc, ocpos, ocb⟩ := S.costed c de le (by omega) we
+    obtain ⟨_, g', ln, gpos', which⟩ := level_return pass len lv olc
+    have g'b : g' + sc ≤ g + L.w e := by
+      by_cases hn : L.owner e = none
+      · rw [which.1 hn]
+        have : outc = 0 := by simp [outLevel, hn] at olc; omega
+        have : ge = 0 := by simp [level, hn] at le; omega
+        omega
+      · rw [which.2 hn]; omega
+    obtain ⟨dj, wj, g'', lj, gp, b⟩ := ih dn ln (by omega) wn
+    exact ⟨dj, wj, g'', lj, gp, by omega⟩
+
+/-- Returning executions, without the cost index: the returned counter does not exceed the entry
+counter plus the entry wallet. -/
+theorem Sound.returns (S : Sound L) {i : Nat} {V : Env Value} {vs : List Value}
+    (h : Returns L.P H i V vs) (dom : L.dom i) {g : Int} (lv : level L i V = some g)
+    (room : g + L.w i < 2^64) (wi : 0 ≤ L.w i) :
+    ∃ s, Costed L H i V vs s ∧ 0 ≤ s ∧
+      ∃ out, outLevel L i vs = some out ∧ 0 ≤ out ∧ out + s ≤ g + L.w i := by
+  obtain ⟨s, c⟩ := Costed.of_returns h
+  exact ⟨s, c, S.costed c dom lv room wi⟩
+
+end HairyCairoSpec.Gas

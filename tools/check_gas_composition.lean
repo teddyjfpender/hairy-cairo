@@ -1,0 +1,164 @@
+import HairyCairoChecker.Gas.Compose
+
+/-! Controls for the whole-program gas composition (`Gas/Compose.lean`).
+
+The first part is kernel-checked when this file is elaborated: the ledger's
+hypotheses are satisfiable and its conclusions are not vacuous on a concrete
+two-statement program that reaches a positive refund and returns.
+
+The second part runs the decision procedure on small programs priced by the
+checked solver. Accepted programs must cite exactly their gas sites and entry
+wallets; every mutation must be refused with an OBL-GAS-COMPOSE reason.
+-/
+
+open HairyCairoChecker HairyCairoSpec
+
+namespace Vacuity
+
+open HairyCairoSpec.Gas HairyCairoSpec.Refine
+
+/-- `redeposit_gas<5>(g0) -> (g1); return(g1)` with wallet 5 before the refund. -/
+def L : Layout where
+  P i := if i = 0 then some (.invoke (fun _ => Sierra.redepositGas 5) [0] [(1, [1])])
+    else if i = 1 then some (.ret [1]) else none
+  dom i := i < 2
+  w i := if i = 0 then 5 else 0
+  fee _ _ := 0
+  owner i := if i = 0 then some 0 else if i = 1 then some 1 else none
+  retPos _ := some 0
+
+theorem sound : Sound L := by
+  refine ⟨?_, ?_, ?_⟩
+  · intro i sem args brs dom hp b t xs br
+    have : i = 0 := by
+      simp only [L] at dom hp
+      rcases (show i = 0 ∨ i = 1 by omega) with rfl | rfl <;> simp_all
+    subst this
+    simp only [L, ↓reduceIte, Option.some.injEq, PStmt.invoke.injEq] at hp
+    obtain ⟨rfl, rfl, rfl⟩ := hp
+    cases b with
+    | succ b => simp at br
+    | zero =>
+      simp only [List.getElem?_cons_zero, Option.some.injEq, Prod.mk.injEq] at br
+      obtain ⟨rfl, rfl⟩ := br
+      refine ⟨by simp [L], by simp [L], by simp [L], rfl, ?_⟩
+      unfold Moves
+      simp only [L, ↓reduceIte]
+      refine Or.inr ⟨0, 0, 1, rfl, rfl, ?_, by simp, ?_⟩
+      · intro j hj; cases j with
+        | zero => rfl
+        | succ j => simp at hj
+      · exact delta_redeposit (k := 5) (by simp) (by simp)
+  · intro i e ps args xs dom hp
+    simp only [L] at dom hp
+    rcases (show i = 0 ∨ i = 1 by omega) with rfl | rfl <;> simp_all
+  · intro i args dom hp
+    simp only [L] at dom hp
+    rcases (show i = 0 ∨ i = 1 by omega) with rfl | rfl
+    · simp at hp
+    · have : args = [1] := by simpa using hp.symm
+      subst this
+      exact ⟨0, rfl, rfl⟩
+
+/-- A run from counter 3: the refund site is reached at level 3 and the call returns 8,
+with `8 + 0 ≤ 3 + 5`. -/
+example (H : Sierra.RunContext) :
+    ∃ s, Costed L H 0 [(0, [3])] [[3 + Felt.ofNat' 5]] s ∧ 0 ≤ s ∧
+      ∃ out, outLevel L 0 [[3 + Felt.ofNat' 5]] = some out ∧ 0 ≤ out ∧ out + s ≤ 3 + 5 := by
+  have run : Returns L.P H 0 [(0, [3])] [[3 + Felt.ofNat' 5]] := by
+    refine .invoke (sem := fun _ => Sierra.redepositGas 5) (args := [0]) (brs := [(1, [1])])
+      (b := 0) (t := 1) (xs := [1]) (outs := [[3 + Felt.ofNat' 5]]) (vals := [[3]])
+      (by simp [L]) rfl ⟨_, rfl⟩ ⟨rfl, 3, rfl, rfl⟩ rfl rfl ?_
+    exact .ret (args := [1]) (by simp [L]) rfl
+  exact sound.returns run (by simp [L]) (g := 3) rfl (by simp [L]) (by simp [L])
+
+/-- The site itself is reached, with headroom, by the empty prefix. -/
+example (H : Sierra.RunContext) :
+    L.dom 0 ∧ 0 ≤ L.w 0 ∧ ∃ g', level L 0 [(0, [3])] = some g' ∧ 0 ≤ g' ∧ g' + L.w 0 ≤ 3 + 5 :=
+  sound.reach (H := H) .here (by simp [L]) rfl (by simp [L]) (by simp [L])
+
+end Vacuity
+
+private def gasTypes : List (Nat × V1.Decl) := [(1, ⟨"GasBuiltin", []⟩), (2, ⟨"RangeCheck", []⟩)]
+
+private def program (stmts : Array V1.SStmt) (libs : List (Nat × V1.Decl))
+    (funcs : List V1.SFunc) : V1.Sierra :=
+  { types := gasTypes, libfuncs := libs, funcs, stmts,
+    sizes := Sierra.typeSizes (gasTypes.map fun (i,t) => ⟨i, t.generic, t.args.map V1.typeArgOf⟩) }
+
+private def userFunc (id : Nat) : Lean.Json :=
+  Lean.Json.mkObj [("UserFunc", Lean.Json.mkObj [("id", Lean.toJson id)])]
+
+private def zeros : List Nat := List.replicate 7 0
+
+private def report (sites : List Nat) : V1.Report :=
+  { certified := 0, glue := 0, uncertified := [], hints := 0,
+    reversedUses := (sites.map fun i => (i, V1.ProofScope.gas_metadata)).reverse }
+
+private def run (p : V1.Sierra) (c : Gas.Costs) (sites : List Nat) :
+    Except String (List Nat × List (Nat × Int)) := do
+  let ⟨md, a⟩ ← Math.Redeposit.price p c "x"
+  let composed ← Gas.Compose.check p md (report sites) a
+  return (composed.discharged, composed.entryWallets)
+
+private def require (ok : Bool) (label : String) : IO Unit :=
+  unless ok do throw (IO.userError s!"[OBL-GAS-COMPOSE] gas composition: {label}")
+
+private def accepts (label : String) (p : V1.Sierra) (c : Gas.Costs) (sites : List Nat)
+    (entries : List (Nat × Int)) : IO Unit :=
+  match run p c sites with
+  | .ok (got, wallets) => require (got == sites && wallets == entries)
+      s!"{label}: sites {got} wallets {wallets}"
+  | .error e => throw (IO.userError s!"[OBL-GAS-COMPOSE] {label}: unexpected refusal {e}")
+
+private def refuses (label : String) (p : V1.Sierra) (c : Gas.Costs) (sites : List Nat)
+    (marker : String := "OBL-GAS-COMPOSE:") : IO Unit :=
+  match run p c sites with
+  | .ok _ => throw (IO.userError s!"[OBL-GAS-COMPOSE] {label}: accepted")
+  | .error e => do
+    require (marker.isPrefixOf e || (e.splitOn marker).length > 1) s!"{label}: {e}"
+    IO.println s!"refused {label}: {e}"
+
+/-- `f(gas) { redeposit_gas(gas) -> (g); return(g) }`. -/
+private def refund (ret : List Nat := [6]) (params : List (Nat × Nat) := [(5, 1)]) : V1.Sierra :=
+  program #[.invoke 3 [5] [⟨none, [6]⟩], .ret ret] [(3, ⟨"redeposit_gas", []⟩)]
+    [⟨0, 0, params, [1]⟩]
+
+/-- A withdrawal whose success branch calls a gasless function of cost `ConstCost::steps(2)`,
+then a jump of cost `jump`. -/
+private def loop (extraCall : Bool := false) : V1.Sierra :=
+  program #[
+      .invoke 10 [4, 5] [⟨none, [4, 6]⟩, ⟨some 4, [4, 7]⟩],
+      .invoke 11 (if extraCall then [6] else []) [⟨none, []⟩],
+      .invoke 12 [] [⟨some 3, []⟩],
+      .ret [4, 6],
+      .ret [4, 7],
+      .ret []]
+    [(10, ⟨"withdraw_gas", []⟩), (11, ⟨"function_call", [userFunc 1]⟩), (12, ⟨"jump", []⟩)]
+    [⟨0, 0, [(4, 2), (5, 1)], [2, 1]⟩, ⟨1, 5, [], []⟩]
+
+private def loopCosts (jump : Int) : Gas.Costs :=
+  ⟨"x", [(11, "function_call", [Gas.constCost 2 0 0 0]), (12, "jump", [jump])], [],
+    [(0, zeros)], []⟩
+
+def main : IO Unit := do
+  let refundCosts : Gas.Costs := ⟨"x", [], [], [(0, zeros)], []⟩
+  accepts "refund" (refund) refundCosts [0] [(0, 0)]
+  refuses "returned gas slot" (refund (ret := [5])) refundCosts [0]
+  refuses "second gas parameter" (refund (params := [(5, 1), (7, 1)])) refundCosts [0]
+  refuses "site outside the gas libfuncs" (refund) refundCosts [0, 1]
+  refuses "runtime-priced refund" (refund) ⟨"x", [], [], [(0, [1, 0, 0, 0, 0, 0, 0])], []⟩ [0]
+  -- The entry wallet is the failure branch (470); success withdraws the call and jump.
+  accepts "withdraw, call, jump" (loop) (loopCosts 100) [0] [(0, 470), (5, 0)]
+  accepts "withdraw, zero jump" (loop) (loopCosts 0) [0] [(0, 470), (5, 0)]
+  refuses "negative regular constant" (loop) (loopCosts (-5)) [0]
+  refuses "gas passed to a gasless callee" (loop (extraCall := true)) (loopCosts 100) [0]
+  let reserve := program #[.invoke 3 [4, 5, 8] [⟨none, [4, 6, 9]⟩, ⟨some 2, [4, 6]⟩], .ret [4, 6],
+      .ret [4, 6]] [(3, ⟨"gas_reserve_create", []⟩)] [⟨0, 0, [(4, 2), (5, 1), (8, 2)], [2, 1]⟩]
+  refuses "gas reserve" reserve ⟨"x", [(3, "gas_reserve_create", [0, 0])], [], [], []⟩ []
+  let caller := program #[.invoke 11 [5] [⟨none, [6]⟩], .ret [], .invoke 3 [5] [⟨none, [6]⟩], .ret [6]]
+    [(11, ⟨"function_call", [userFunc 1]⟩), (3, ⟨"redeposit_gas", []⟩)]
+    [⟨0, 0, [], []⟩, ⟨1, 2, [(5, 1)], [1]⟩]
+  refuses "gasless caller of a gas function" caller
+    ⟨"x", [(11, "function_call", [Gas.constCost 2 0 0 0])], [], [(2, zeros)], []⟩ [2]
+  IO.println "gas composition: 4 accepted, 8 refused"

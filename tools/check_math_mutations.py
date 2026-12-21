@@ -57,6 +57,9 @@ REDEPOSIT = MATH.with_name("Redeposit.lean")
 REFUND_BRIDGE = BRIDGE.with_name("MathRedeposit.lean")
 REFUND_CHECK = CHECK.with_name("Redeposit.lean")
 GAS_FLOW = CHECK.with_name("GasFlow.lean")
+GAS_LEDGER = Path("spec/HairyCairoSpec/Gas/Ledger.lean")
+GAS_DELTAS = GAS_LEDGER.with_name("Deltas.lean")
+GAS_COMPOSE = Path("checker/HairyCairoChecker/Gas/Compose.lean")
 GAS_READ = MATH.with_name("GasRead.lean")
 READ_BRIDGE = BRIDGE.with_name("MathGasRead.lean")
 READ_CHECK = CHECK.with_name("GasRead.lean")
@@ -842,6 +845,21 @@ MUTATIONS = [
     (PROOFS / "Overflow.lean", "signedOverflow_constructed", "[x, y, d, 0, 1, w]", "[x, y, d, 0, 0, w]"),
     (PROOFS / "Interval.lean", "signedWords_eq", "(tail.take 3).set 1 bias", "(tail.take 3).set 1 (bias + 1)"),
     (PROOFS / "Interval.lean", "narrowWords_eq", "(base.set 3 len)", "(base.set 3 (len + 1))"),
+    # Whole-program gas composition: every decided or assumed condition is load-bearing.
+    (GAS_LEDGER, "Sound.costed", "L.retPos (i + 1) = L.retPos i ∧ L.w e + L.fee i 0 + L.w (i + 1) ≤ L.w i",
+     "L.retPos (i + 1) = L.retPos i ∧ L.fee i 0 + L.w (i + 1) ≤ L.w i"),
+    (GAS_LEDGER, "Sound.step", "(x ∉ args ∧ x ∉ xs ∧ L.owner t = some x ∧ L.fee i b + L.w t ≤ L.w i)",
+     "(x ∉ args ∧ L.owner t = some x ∧ L.fee i b + L.w t ≤ L.w i)"),
+    (GAS_DELTAS, "delta_redeposit", "(fit : (k : Int) + wt + c ≤ wi)", "(fit : wt + c ≤ wi)"),
+    (GAS_DELTAS, "delta_withdraw_ok", "(fit : wt + c - k ≤ wi)", "(fit : wt + c - k ≤ wi + 1)"),
+    (GAS_COMPOSE, "delta_of_impl", "| 0, .withdraw true _ => amount == n", "| 0, .withdraw true _ => true"),
+    (GAS_COMPOSE, "delta_of_impl", "| .redeposit _ => amount == n", "| .redeposit _ => true"),
+    (GAS_COMPOSE, "sound", "t' = t ∧ isCall k = false ∧ 0 ≤ base k ∧",
+     "t' = t ∧ isCall k = false ∧"),
+    (GAS_COMPOSE, "sound", "else x ∉ xs ∧ ownerOf own t = some x ∧ zeroTransfer k = true",
+     "else ownerOf own t = some x ∧ zeroTransfer k = true"),
+    (GAS_COMPOSE, "discharges", "| some (.redepositGas k, _, _) => (k : Int) ≤ w j",
+     "| some (.redepositGas k, _, _) => (k : Int) ≤ w j + 1"),
 ]
 
 DECL = re.compile(r"^(?:private )?(?:theorem|def|structure|inductive) (\S+)", re.M)

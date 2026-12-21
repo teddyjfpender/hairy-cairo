@@ -29,13 +29,44 @@ def word_gaps(version, name, route, report, paired):
             for i in producers]
 
 
+# Rows of the gas_metadata premise removed by a validated whole-program
+# composition receipt, and the recorded reasons where the receipt is open.
+COMPOSED = []
+COMPOSITION_REFUSALS = []
+
+
+def composed_gas(version, name, route, report, indices):
+    """All-or-nothing: the receipt must discharge exactly these gas_metadata sites.
+
+    inspect_operations has already validated the receipt (theorem, digests,
+    site list equal to the report's own gas_metadata obligations).
+    """
+    receipt = report.get("gas_composition")
+    if not isinstance(receipt, dict):
+        return False
+    if receipt.get("status") != "discharged":
+        COMPOSITION_REFUSALS.append(f"{version}/{name}/{route}: {receipt.get('reason')}")
+        return False
+    return (receipt.get("theorem") == auto.GAS_COMPOSITION_THEOREM
+            and [site[0] for site in receipt.get("sites", [])] == indices
+            and all(site[1] == "gas_metadata" for site in receipt["sites"]))
+
+
 def premise_gaps(version, name, route, report, paired):
-    """Only an exact paired source policy can account for its indexed premises."""
+    """Only an exact paired source policy can account for its indexed premises.
+
+    The one other discharge is the gas_metadata scope of a program whose
+    validated composition receipt (HairyCairoChecker.Gas.Compose.Composed.discharges)
+    covers every one of its gas_metadata sites.
+    """
     covered = auto.SOURCE_OBLIGATIONS.get(name) if paired else None
     by_scope = {}
     if covered is None or json.dumps(covered) != json.dumps(report["obligations"]):
         for index, scope in report["obligations"]:
             by_scope.setdefault(scope, []).append(index)
+    if "gas_metadata" in by_scope and composed_gas(version, name, route, report, by_scope["gas_metadata"]):
+        COMPOSED.append(f"{version}/{name}/{route}")
+        del by_scope["gas_metadata"]
     # A descriptor equation alone cannot establish that the physical write
     # is fresh, nonwrapping, exclusive or in the same composed execution.
     for i, site in enumerate(report["rows"]):
@@ -190,6 +221,9 @@ def main():
     coverage = json.loads(args.coverage.read_bytes())
     issues = gaps(coverage, catalog, evidence, args.checker, rules)
     issues.extend(replay_gaps(coverage, args.coverage.parent))
+    print(f"gas metadata discharged by composition: {len(COMPOSED)} rows")
+    for refusal in COMPOSITION_REFUSALS:
+        print(f"gas composition open: {refusal}")
     if issues:
         raise SystemExit("Open coverage obligations\n" + "\n".join(issues))
     print("Coverage preflight passed. Class-level preservation and release review remain separate.")

@@ -403,6 +403,39 @@ def check_source_sites(case, report):
            f"{case}: incorrect source proof obligations")
 
 
+GAS_COMPOSITION_THEOREM = "HairyCairoChecker.Gas.Compose.Composed.discharges"
+GAS_COMPOSITION_KEYS = {"status", "theorem", "sierra_sha256", "meta_sha256", "costs_sha256", "sites",
+                        "entries", "precondition", "lf_cost"}
+
+
+def inspect_gas_composition(program, report):
+    """Validate the whole-program gas receipt against this exact report.
+
+    A discharged receipt must cite the composition theorem, carry the backend's
+    Sierra, metadata and tariff digests, list exactly the report's gas_metadata
+    obligations in order and one entry wallet per function. Anything else is a
+    malformed receipt, never an open one. Returns whether it discharges.
+    """
+    gc = report["gas_composition"]
+    ensure(isinstance(gc, dict) and gc.get("status") in ("discharged", "open"), "invalid gas composition")
+    if gc["status"] == "open":
+        ensure(set(gc) == {"status", "reason"} and isinstance(gc["reason"], str)
+               and gc["reason"].startswith("OBL-GAS-COMPOSE:"), "invalid open gas composition")
+        return False
+    proof = report["backend"]
+    entries = gc.get("entries")
+    ensure(set(gc) == GAS_COMPOSITION_KEYS and gc["theorem"] == GAS_COMPOSITION_THEOREM
+           and all(gc[key] == proof[key] for key in ("sierra_sha256", "meta_sha256", "costs_sha256"))
+           and gc["sites"] == [o for o in report["obligations"] if o[1] == "gas_metadata"]
+           and gc["precondition"] == "gas+wallet(entry)<2^64" and gc["lf_cost"] in ("ok", "exceeds", "unchecked")
+           and isinstance(entries, list)
+           and [e[0] if isinstance(e, list) and len(e) == 2 else None for e in entries]
+               == [f["entry_point"] for f in program["funcs"]]
+           and all(type(e[1]) is int and 0 <= e[1] < 2**64 for e in entries),
+           "invalid gas composition receipt")
+    return True
+
+
 def inspect_operations(version, raw, report, rules, backend=None):
     """Read statements independently and retain every unresolved concrete use."""
     program = json.loads(raw)
@@ -411,8 +444,9 @@ def inspect_operations(version, raw, report, rules, backend=None):
     names = {d["id"]["id"]: d["long_id"]["generic_id"] for d in decls}
     ensure(len(names) == len(decls), "duplicate libfunc ID")
     ensure(isinstance(report, dict) and set(report) == {
-        "format", "upstream", "production", "scope", "statements", "backend", "rows", "every_invocation", "obligations"
-    } and report["format"] == "hc-check/operation-coverage/v2" and report["production"] is False
+        "format", "upstream", "production", "scope", "statements", "backend", "rows", "every_invocation", "obligations",
+        "gas_composition"
+    } and report["format"] == "hc-check/operation-coverage/v3" and report["production"] is False
            and report["scope"] == "standalone-specializations" and report["upstream"] == "cairo-lang-" + version,
            "invalid operation coverage scope")
     proof = report["backend"]
@@ -444,6 +478,7 @@ def inspect_operations(version, raw, report, rules, backend=None):
             counts[item[2]] += 1
     ensure(report["every_invocation"] is (not missing), "operation completeness differs from rows")
     inspect_obligations(sites, report["obligations"], proof["proof_scopes"])
+    inspect_gas_composition(program, report)
     return counts, missing
 
 
