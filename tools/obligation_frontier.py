@@ -609,6 +609,16 @@ def human(result):
             "function_call sites belong to the program's paired proof. Every other kind is one obligation per "
             "program instance. Paired-proof credit assumes the proof verifies against its receipts.", ""]
     out += table(["kind", "blockers"], head["blockers_by_kind"].items()) + [""]
+    out += ["## Shared blockers", "",
+            "The operation IDs and premise scopes from the blocker table below, listed apart. Each is one "
+            "proof for every program and both versions. Scopes carry no invocation count: their lines name "
+            "statements, not invocations.", ""]
+    for title, prefix in (("Premise scopes", "scope:"), ("Operation IDs", "op:")):
+        shared = [b for b in result["blockers"] if b["blocker"].startswith(prefix)]
+        out += [f"### {title} ({len(shared)})", ""]
+        out += table(["blocker", "rows blocked", "instances", "invocations", "finished if proved"],
+                     [(b["blocker"], b["rows_blocked"], b["instances"], b["invocations"],
+                       b["rows_finished_if_proved"]) for b in shared]) + [""]
     out += ["## Blockers", "",
             "Rows are version/program/route. Instances count version/program pairs. Finished if proved "
             "counts the rows this blocker would finish alone, including what a paired proof also clears.", ""]

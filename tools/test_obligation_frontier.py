@@ -117,6 +117,20 @@ class Incidence(unittest.TestCase):
             notes=[]), self_check=check, headline=dict(result["headline"], diagnostic_lines=3, kinds={},
                                                          categories={}))))
 
+    def test_shared_blocker_tables_list_only_ids_and_scopes(self):
+        gaps = [op("a", "reference", array_get=3), scope("a", "native", "range_check", 4), typing("b")]
+        result = frontier.analyse(universe("a", "b"), gaps)
+        check = frontier.self_check(gaps, {})
+        text = frontier.human(dict(result, self_check=check, source=dict(
+            report="r", format=frontier.V2, report_sha256="0" * 64, checker_sha256=None, unevaluated=[],
+            notes=[]), headline=dict(result["headline"], diagnostic_lines=3, kinds={}, categories={})))
+        shared = text.split("## Shared blockers")[1].split("## Blockers")[0]
+        self.assertIn("### Premise scopes (1)", shared)
+        self.assertIn("| scope:range_check | 1 | 1 | 0 | 1 |", shared)
+        self.assertIn("### Operation IDs (1)", shared)
+        self.assertIn("| op:array_get | 1 | 1 | 3 | 1 |", shared)
+        self.assertNotIn("typing @", shared)
+
     def test_greedy_follows_earlier_picks_and_breaks_ties(self):
         gaps = [
             # p and q each finish one row alone; q blocks more rows, so q first.
