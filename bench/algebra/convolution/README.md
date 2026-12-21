@@ -1,6 +1,6 @@
 # Callable cyclic multiplication over felt252
 
-The opt-in experiment multiplies two runtime polynomials modulo Xⁿ − 1 in the Cairo field, p = 2²⁵¹ + 17·2¹⁹² + 1. It has no effect on normal compilation, metered programs or the automatic optimizer. There is no evidence for enabling it on the contract suite.
+The [automatic optimizer](AUTOMATIC.md) recognizes ordinary Cairo computations and verifies rewrites through the compiler bundle. The standalone comparison below multiplies two runtime polynomials modulo Xⁿ − 1 in the Cairo field, p = 2²⁵¹ + 17·2¹⁹² + 1. The standalone harness remains useful for comparing individual schedules.
 
 ## Reproduce
 
@@ -53,4 +53,4 @@ Across the two profiles, 540 calls check 22,680 output coefficients. The indepen
 
 ## Workload decision
 
-[The survey](survey.json) joins the contract fixtures to their recorded repricing traces by contract and ordered call names. It covers 180 Ekubo calls, 96 prediction-market calls and 101 other ecosystem calls. Of 377 calls, 363 succeeded and zero had even the 2n-input, n-output layout. Whole-call hits were 0/377. With no substitution, savings are zero against 623,903 recorded baseline steps. This uses existing traces and does not rerun contracts. A separate name and flat tuple scan of 282 tracked Cairo files, including 71 benchmark files, found no candidate. Neither screen rules out internal, packed or inlined operations. The Falcon suite uses a different modulus and representation. Automatic selection remains disabled.
+[The survey](survey.json) joins the contract fixtures to their recorded repricing traces by contract and ordered call names. It covers 180 Ekubo calls, 96 prediction-market calls and 101 other ecosystem calls. Of 377 calls, 363 succeeded and zero had even the 2n-input, n-output layout. Whole-call hits were 0/377. With no substitution, savings are zero against 623,903 recorded baseline steps. This uses existing traces and does not rerun contracts. A separate name and flat tuple scan of 282 tracked Cairo files, including 71 benchmark files, found no candidate. Neither screen rules out internal, packed or inlined operations. The Falcon suite uses a different modulus and representation. The [subsequent internal survey and fresh executions](AUTOMATIC.md) cover the same contracts.
