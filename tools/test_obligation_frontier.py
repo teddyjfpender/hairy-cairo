@@ -76,19 +76,42 @@ class Incidence(unittest.TestCase):
 
     def test_global_and_replay_attachment(self):
         bridge = Gap("bridge", None, None, None, (("bridge:x", 0),), "x: missing bridge")
-        replay = Gap("replay", V, "corpus/a", None, (("replay:native_partial", 0),),
-                     f"{V}/corpus/a: unresolved native_partial")
-        stray = Gap("replay", V, "corpus/zz", None, (("replay:native_partial", 0),),
-                    f"{V}/corpus/zz: unresolved native_partial")
-        result = frontier.analyse(universe("a"), [bridge, replay, stray])
+
+        def replay(name, key):
+            return Gap("replay", V, name, None, (("replay:" + key, 0),), f"{V}/{name}: unresolved {key}")
+
+        # The names readiness.reconcile actually produces.
+        gaps = [bridge, replay("metered/corpus/a", "native_partial"), replay("unmetered/corpus/a", "native_partial"),
+                replay("corpus/a", "pinned_partial"), replay("upstream/a", "optimized_partial"),
+                replay("corpus/a", "spend_or_probe"), replay("o1/fib", "transition_outcome"),
+                replay("metered/o1/fib", "native_partial"), replay("native/fib", "optimized_partial"),
+                Gap("replay", V, "a", None, (("replay:complete native replay", 0),),
+                    f"{V}/a: missing complete native replay")]
+        stray = replay("metered/corpus/zz", "native_partial")
+        result = frontier.analyse(universe("a"), gaps + [stray])
         stats = stats_of(result)
         self.assertTrue(stats["bridge:x"]["global_only"])
         self.assertEqual(stats["bridge:x"]["rows_blocked"], 0)
-        self.assertEqual(stats[f"replay:native_partial @ {V}/a"]["rows_blocked"], 2)
-        # A per-program gap naming no row is reported and fails the self-check.
+        blocked = {b["blocker"]: b["rows_blocked"] for b in result["blockers"]}
+        self.assertEqual(blocked[f"replay:native_partial (metered) @ {V}/a/native"], 1)
+        self.assertEqual(blocked[f"replay:native_partial (unmetered) @ {V}/a/native"], 1)
+        self.assertEqual(blocked[f"replay:pinned_partial @ {V}/a/reference"], 1)
+        self.assertEqual(blocked[f"replay:optimized_partial @ {V}/a/reference"], 1)
+        self.assertEqual(blocked[f"replay:spend_or_probe @ {V}/a"], 2)
+        self.assertEqual(blocked[f"replay:complete native replay @ {V}/a/native"], 1)
+        # o1 loop workloads are not report rows: global, not attachment failures.
+        for name in (f"replay:transition_outcome @ {V}/o1/fib", f"replay:native_partial (metered) @ {V}/o1/fib",
+                     f"replay:optimized_partial @ {V}/o1/fib/native"):
+            self.assertTrue(stats[name]["global_only"], name)
+        rows = {r["row"]: r["blockers"] for r in result["rows"]}
+        self.assertEqual(len(rows[f"{V}/a/native"]), 4)
+        self.assertEqual(len(rows[f"{V}/a/reference"]), 3)
+        # A corpus program outside the report is reported and fails the self-check.
         self.assertEqual(result["unmatched"], [stray.text])
-        check = frontier.self_check([bridge, replay, stray], {}, unmatched=result["unmatched"])
+        check = frontier.self_check(gaps + [stray], {}, unmatched=result["unmatched"])
         self.assertFalse(check["ok"])
+        self.assertTrue(frontier.self_check(gaps, {}, unmatched=frontier.analyse(universe("a"), gaps)["unmatched"])
+                        ["ok"])
         self.assertIn("WARNING", frontier.human(dict(result, source=dict(
             report="r", format=frontier.V2, report_sha256="0" * 64, checker_sha256=None, unevaluated=[],
             notes=[]), self_check=check, headline=dict(result["headline"], diagnostic_lines=3, kinds={},
@@ -121,15 +144,15 @@ class Incidence(unittest.TestCase):
         self.assertEqual([g["rows_clean"] for g in order], [5, 5, 8])
 
     def test_ties_use_residual_rows_not_static_ones(self):
-        # The paired proof of a clears function_call from both of a's rows.
-        # Statically function_call then blocks three rows and g two, but only
-        # c/reference still needs function_call, so g wins the zero-finish tie.
-        gaps = [paired("a"), op("a", "reference", function_call=1), op("a", "native", function_call=1),
-                op("c", "reference", function_call=1, h1=1, h2=1),
+        # The paired proof of a clears range_check from both of a's rows.
+        # Statically range_check then blocks three rows and g two, but only
+        # c/reference still needs range_check, so g wins the zero-finish tie.
+        gaps = [paired("a"), scope("a", "reference", "range_check", 1), scope("a", "native", "range_check", 1),
+                scope("c", "reference", "range_check", 1), op("c", "reference", h1=1, h2=1),
                 op("d", "reference", g=5, h1=1, h3=1), op("e", "reference", g=5, h2=1, h3=1)]
-        relief = {(V, "a", r): {"op:function_call"} for r in frontier.ROUTES}
+        relief = {(V, "a", r): {"scope:range_check"} for r in frontier.ROUTES}
         result = frontier.analyse(universe("a", "c", "d", "e"), gaps, relief=relief)
-        self.assertEqual(stats_of(result)["op:function_call"]["rows_blocked"], 3)
+        self.assertEqual(stats_of(result)["scope:range_check"]["rows_blocked"], 3)
         greedy = result["greedy"]
         self.assertEqual([(g["blocker"], g["rows_finished"], g["rows_still_blocked"]) for g in greedy[:2]],
                          [(proof("a"), 2, 2), ("op:g", 0, 2)])
@@ -156,35 +179,57 @@ class Coupling(unittest.TestCase):
         report["rows"][0] = [0, "array_new", "hc-math/array/v1"]
         self.assertNotIn("scope:array ownership",
                          frontier.gate.paired_relief(V, "bounded_guarantees", "native", report))
+        # function_call is part of the paired proof itself, never its own blocker.
         self.assertEqual(frontier.relief_ids(V, "p", "native", {"function_call", "scope:x", "word settlement"}),
-                         {"op:function_call", "scope:x", f"word settlement @ {V}/p/native"})
+                         {"scope:x", f"word settlement @ {V}/p/native"})
 
     def test_paired_proof_gets_credit_for_what_it_clears(self):
         gaps = [paired("a"), op("a", "reference", function_call=2), op("a", "native", function_call=2),
                 scope("a", "native", "range_check", 1),
                 paired("b"), op("b", "reference", function_call=1, array_get=1)]
-        relief = {(V, "a", "reference"): {"op:function_call", "scope:range_check"},
-                  (V, "a", "native"): {"op:function_call", "scope:range_check"},
-                  (V, "b", "reference"): {"op:function_call"}, (V, "b", "native"): {"op:function_call"}}
+        relief = {(V, "a", "reference"): {"scope:range_check"}, (V, "a", "native"): {"scope:range_check"},
+                  (V, "b", "reference"): set(), (V, "b", "native"): set()}
         result = frontier.analyse(universe("a", "b"), gaps, relief=relief)
         stats = stats_of(result)
-        # Uncoupled, proof(a) would finish nothing: each route also has function_call.
+        # The direct calls are the paired proof's own invocations.
+        self.assertNotIn("op:function_call", stats)
+        self.assertEqual((stats[proof("a")]["invocations"], stats[proof("a")]["lines"]), (4, 1))
+        # Uncoupled, proof(a) would leave a/native blocked by the range check.
         self.assertEqual(stats[proof("a")]["rows_finished_if_proved"], 2)
-        self.assertEqual(stats[proof("a")]["also_clears"], ["op:function_call", "scope:range_check"])
+        self.assertEqual(stats[proof("a")]["also_clears"], ["scope:range_check"])
         # b/reference still needs array_get; b/native has only the paired gap.
         self.assertEqual(stats[proof("b")]["rows_finished_if_proved"], 1)
-        self.assertEqual(stats["op:function_call"]["rows_finished_if_proved"], 0)
         greedy = result["greedy"]
         self.assertEqual([(g["blocker"], g["rows_clean"]) for g in greedy],
                          [(proof("a"), 2), (proof("b"), 3), ("op:array_get", 4)])
-        # function_call and range_check never need their own proof here.
         self.assertEqual([(d["blocker"], d["after_step"]) for d in result["discharged"]],
-                         [("scope:range_check", 1), ("op:function_call", 2)])
+                         [("scope:range_check", 1)])
 
-    def test_without_relief_the_blockers_are_independent(self):
-        gaps = [paired("a"), op("a", "reference", function_call=2), op("a", "native", function_call=2)]
-        stats = stats_of(frontier.analyse(universe("a"), gaps))
-        self.assertEqual(stats[proof("a")]["rows_finished_if_proved"], 0)
+    def test_whole_program_calls_are_never_shared_candidates(self):
+        # Three unpaired programs, each with direct calls, its own operation and
+        # a range check. function_call must not win the zero-finish tie and
+        # strip itself from every row.
+        gaps = []
+        for name in ("a", "b", "c"):
+            gaps += [paired(name), scope(name, "reference", "range_check", 1),
+                     op(name, "reference", function_call=3, coupon_call=1, **{"own_" + name: 1})]
+        result = frontier.analyse(universe("a", "b", "c"), gaps)
+        stats = stats_of(result)
+        self.assertNotIn("op:function_call", stats)
+        self.assertNotIn("op:coupon_call", stats)
+        self.assertEqual(stats[proof("a")]["invocations"], 3)
+        coupon = frontier.instance("whole-program call coupon_call", V, "a", "reference")
+        self.assertEqual((stats[coupon]["rows_blocked"], stats[coupon]["invocations"]), (1, 1))
+        # Each paired proof finishes its native row, which has no other gap.
+        self.assertEqual(stats[proof("a")]["rows_finished_if_proved"], 1)
+        greedy = result["greedy"]
+        self.assertEqual([(g["blocker"], g["rows_finished"]) for g in greedy[:3]],
+                         [(proof("a"), 1), (proof("b"), 1), (proof("c"), 1)])
+        # Then the shared range check, which blocks all three reference rows.
+        self.assertEqual((greedy[3]["blocker"], greedy[3]["rows_finished"], greedy[3]["rows_still_blocked"]),
+                         ("scope:range_check", 0, 3))
+        self.assertFalse(any(g["blocker"] in ("op:function_call", "op:coupon_call") for g in greedy))
+        self.assertEqual(greedy[-1]["rows_clean"], 6)
 
 
 class SelfCheck(unittest.TestCase):
@@ -215,15 +260,45 @@ class SelfCheck(unittest.TestCase):
             frontier.parse_gate(1, "", "Invalid coverage evidence (missing or stale checker or profile)\n")
 
     def test_recount_reads_the_report_directly(self):
-        row = dict(case="boolean_ops", status="typed", signature_refusals=[],
-                   semantics={"reference": {}, "native": {"refusal": "x"}})
+        ops = {"rows": [None], "obligations": []}
+        row = dict(case="boolean_ops", status="typed", signature_refusals=[], native_sierra="{}",
+                   semantics={"reference": {}, "native": {"refusal": "x"}},
+                   operations={"reference": ops, "native": ops})
         other = dict(row, case="zz", status="conditional")
         coverage = {"profiles": {V: {"cases": [row, other]}}}
         catalog = {"ids": ["a", "b", "c"]}
         evidence = {"disjoint_groups": {"bridge_and_local_witness": ["a"]}}
         self.assertEqual(frontier.recount(coverage, catalog, evidence, frontier.V2),
-                         {"typing": (1, 1), "bridge": (2, 2), "semantic": (2, 2), "paired": (1, 2)})
+                         {"typing": (1, 1), "bridge": (2, 2), "semantic": (2, 2), "paired": (2, 2),
+                          "invalid": (0, 2), "operations": (0, 0), "word": (0, 0)})
         self.assertEqual(frontier.recount(coverage, catalog, evidence, frontier.V1)["paired+paired-v1"], (2, 2))
+
+    def test_recount_sees_dropped_operation_premise_and_word_lines(self):
+        site = [1, "u128_to_u32_guarantees", "hc-math/word-witness/v1"]
+        ops = {"rows": [None, site, [2, "array_get", None], [3, "array_new", "r"]],
+               "obligations": [[2, "range_check"]]}
+        row = dict(case="zz", status="typed", signature_refusals=[], native_sierra="{}",
+                   semantics={"reference": {}, "native": {}}, operations={"reference": ops, "native": ops})
+        coverage = {"profiles": {V: {"cases": [row]}}}
+        catalog, evidence = {"ids": []}, {"disjoint_groups": {"bridge_and_local_witness": []}}
+        items = [paired("zz")]
+        for route in frontier.ROUTES:
+            items += [op("zz", route, array_get=1),
+                      Gap("word", V, "zz", route, (("word settlement", 0),),
+                          f"{V}/zz/{route}: unresolved word settlement at statement 1"),
+                      scope("zz", route, "range_check", 2), scope("zz", route, "array ownership", 3)]
+        expected = frontier.recount(coverage, catalog, evidence, frontier.V2, items)
+        self.assertEqual({k: expected[k] for k in ("operations", "word", "premise:range_check",
+                                                   "premise:array ownership")},
+                         {"operations": (2, 2), "word": (2, 2), "premise:range_check": (2, 2),
+                          "premise:array ownership": (2, 2)})
+        self.assertTrue(frontier.self_check(items, expected)["ok"])
+        for i in range(1, len(items)):
+            dropped = items[:i] + items[i + 1:]
+            self.assertFalse(frontier.self_check(dropped, expected)["ok"], items[i].text)
+        # An unexpected premise kind is a mismatch as well.
+        extra = items + [scope("zz", "native", "allocation", 1)]
+        self.assertFalse(frontier.self_check(extra, expected)["ok"])
 
 
 class Agreement(unittest.TestCase):
@@ -311,14 +386,14 @@ class Agreement(unittest.TestCase):
         self.assertEqual((head["rows_total"], head["rows_clean"]), (4, 2))
         self.assertEqual(result["source"]["unevaluated"], ["replay"])
         stats = stats_of(result)
-        call = stats["op:function_call"]
-        self.assertEqual((call["rows_blocked"], call["invocations"], call["rows_finished_if_proved"]), (2, 4, 0))
-        # The paired proof also clears the direct calls, so it alone finishes both rows.
+        self.assertNotIn("op:function_call", stats)
+        # The direct calls are the paired proof's own sites, so it alone finishes both rows.
         pair = stats[frontier.instance("paired source proof", V, "boolean_ops")]
-        self.assertEqual((pair["rows_finished_if_proved"], pair["also_clears"]), (2, ["op:function_call"]))
+        self.assertEqual((pair["rows_blocked"], pair["invocations"], pair["lines"]), (2, 4, 1))
+        self.assertEqual((pair["rows_finished_if_proved"], pair["also_clears"]), (2, []))
         self.assertEqual([(g["blocker"], g["rows_finished"], g["rows_clean"]) for g in result["greedy"][:1]],
                          [(pair["blocker"], 2, 4)])
-        self.assertEqual([d["blocker"] for d in result["discharged"]], ["op:function_call"])
+        self.assertEqual(result["discharged"], [])
         self.assertIn("Self-check: PASS (release gate not run", frontier.human(result))
 
     def test_unclassified_line_is_rejected(self):

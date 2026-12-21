@@ -208,22 +208,35 @@ a premise scope is one shared blocker across all programs and both versions.
 Every other gap is one blocker per program instance, for example
 `typing @ 2.22.0/sn_storage` or `semantic typing @ 2.19.6/felt_arith/native`.
 A per-program gap blocks both routes of that program. Each missing bridge is a
-global blocker and blocks no row.
+global blocker and blocks no row. Shared premise scopes are a planning
+assumption: the gate itself discharges a scope only per program, through an
+exact paired `SOURCE_OBLIGATIONS` policy. Whole-program call IDs
+(`uncovered_whole_program_calls` in the bridge evidence) are never shared
+blockers. Their `function_call` sites belong to the program's paired-proof
+blocker, and any other whole-program call is one blocker per program route.
+Replay issues attach by their readiness names: native_partial
+(`MODE/corpus/NAME`) and the per-row native replay lines block the native
+route, `pinned_partial` the reference route, `optimized_partial` the side it
+names, and gas and transition issues both routes. Issues of the `o1/*` loop
+workloads are global.
 
 The gate couples some blockers, and the tool models this through
-`paired_relief` in the gate. An exact paired source proof also removes the
-program's uncovered `function_call` sites. It discharges the indexed premise
-scopes when the registered `SOURCE_OBLIGATIONS` policy matches, and it settles
-the `bounded_guarantees` word. A program without a registered policy keeps
-its scopes. For each blocker the tool lists the rows it blocks, the program
+`paired_relief` in the gate. An exact paired source proof also discharges the
+indexed premise scopes when the registered `SOURCE_OBLIGATIONS` policy
+matches, and it settles the `bounded_guarantees` word. A program without a
+registered policy keeps its scopes. This credit is optimistic: the gate also
+requires the operation backend to match the proof's receipt and the direct
+calls to check. For each blocker the tool lists the rows it blocks, the program
 instances, the invocations it leaves uncovered, what a paired proof also
 clears, and the rows it would finish alone. It then gives a greedy order. At
 each step it picks the blocker that finishes the most rows given the earlier
 picks. Ties go to rows still blocked, then invocations still uncovered, then
 name. Blockers that earlier picks have cleared are listed separately.
 
-The self-check recounts the typing, semantic typing, paired proof and bridge
-lines directly from the report. It also classifies every line from its text
+The self-check recounts the typing and bridge lines directly from the
+report. For a v2 report it also recounts the semantic typing, operation,
+premise and word lines exactly, and the paired proof and invalid operation
+lines within bounds. Replay lines are not recounted. It also classifies every line from its text
 and requires each per-program gap to name a report row. With `--checker` and
 a v2 report, it also runs the real gate in a fresh interpreter and requires
 identical printed lines. Any failure exits nonzero. Without `--checker` the

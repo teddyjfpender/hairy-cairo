@@ -17,9 +17,10 @@ the pinned 2.22.0 corpus read from main.
 
 **What this does not show.** A v1 row has no operation, semantic, premise
 or replay fields, so only typing, paired source proof and bridge gaps are
-evaluated. The 499 lines below are **not** comparable with PR #36's 2,691
-lines (2,692 at its parent 0cd4e0f), and the frontier of operation IDs and
-premise scopes is not produced. The count of clean rows is an upper bound.
+evaluated. In particular this run cannot answer which shared operation ID
+or premise scope unblocks the most rows; that needs a v2 report for PR #36,
+which nobody has produced yet. The 499 lines below are **not** comparable
+with PR #36's 2,691 lines (2,692 at its parent 0cd4e0f). The count of clean rows is an upper bound.
 Two of the 200 paired-proof obligations are rows where the gate would raise
 on the v1 format instead of printing a line. They are listed under their own
 kind, `paired-v1`. The 121 missing bridges match the f17d5307 column of the
@@ -34,9 +35,37 @@ printed lines.
 
 **Reading the greedy order.** Each per-program blocker is one proof for
 one program and version, so "paired source proof @ 2.19.6/boolean_ops" is
-one of 200 separate proofs. Here every row is blocked by its paired proof,
-and 44 rows have no other gap in this report, which is why the order starts
-with paired proofs and then typing fixes.
+one of 200 separate proofs. Steps 1 to 22 are the paired proofs of the 22
+program instances whose typing is complete: each finishes both its rows, so
+44 rows are clean after step 22. From step 23 on, no single pick finishes a
+row, because every remaining row needs both its paired proof and a typing
+fix. The order then alternates program by program: `paired source proof @ X`
+finishes nothing, and the next pick, `typing @ X`, finishes both rows of X.
+At zero finished rows the paired proof comes before the typing fix only
+because of the final alphabetical tie-break. The 121 bridges block no row
+and come last.
+
+**Modelling assumptions** (these are not gate facts):
+
+- Premise scopes (`scope:*`) are shared blockers, each provable once for
+  every program. The current gate discharges a scope only per program,
+  through an exact paired `SOURCE_OBLIGATIONS` policy, and only 10 programs
+  have one. Read `scope:*` ranks as "if a general proof existed".
+- Whole-program call IDs are never shared blockers. `function_call` sites
+  are folded into the program's paired-proof blocker, because the gate
+  drops them only when that proof holds. Other whole-program calls
+  (`coupon_call`, `dummy_function_call`) are one blocker per program route.
+- A paired proof is credited with what it also clears: the
+  `bounded_guarantees` word settlement, and premise scopes when a
+  registered policy matches exactly. This is optimistic. The gate also
+  requires the operation backend to match the proof's receipt and the direct
+  calls to check, and either can fail and turn the program into an invalid
+  operation coverage gap.
+- Replay issues attach by readiness name: `MODE/corpus/NAME` native_partial
+  and the per-row native replay lines block the native route,
+  `pinned_partial` the reference route, `optimized_partial` the side it
+  names, and gas and transition issues both routes. `o1/*` loop workloads
+  are not report rows, so their issues are global.
 
 - Report: `build/conform/metered-coverage.main-dec19.json` (hc-automatic-coverage/v1, sha256 `f23d9628e0b60e5f`)
 - Report checker sha256: `c6097d5af63d51d4`
@@ -44,7 +73,7 @@ with paired proofs and then typing fixes.
 - Note: bridges read from the committed snapshot docs/spec/mathematical-operations-coverage.json. The gate rebuilds it from the live Lean inventory and aborts unless they are byte-identical.
 - Note: v1 report: the gate rejects it at its header check and cannot be run. Only typing, paired source proof and bridges are evaluated, through the gate's per-row helpers. Rows clean is an upper bound and the greedy order covers only these blockers.
 - Note: 2 paired-proof obligation(s) are listed as 'unevaluable': the gate would raise on these v1 rows instead of printing a line.
-- Note: the release gate itself was not run (that needs --checker and a v2 report). The self-check compares independent recounts of the typing, semantic typing, paired proof and bridge lines, and the classification of every line.
+- Note: the release gate itself was not run (that needs --checker and a v2 report). The self-check recounts typing and bridge lines from the report. It also classifies every line from its text.
 
 ## Headline
 
@@ -75,7 +104,7 @@ with paired proofs and then typing fixes.
 | paired-v1 | 2 |
 | typing | 178 |
 
-Distinct blockers by kind. Operation IDs and premise scopes are shared across programs and both versions. Every other kind is one obligation per program instance.
+Distinct blockers by kind. Operation IDs and premise scopes are shared across programs and both versions; for scopes this is a planning assumption, since the gate discharges them only per program through an exact paired SOURCE_OBLIGATIONS policy. Whole-program call IDs are never shared: function_call sites belong to the program's paired proof. Every other kind is one obligation per program instance. Paired-proof credit assumes the proof verifies against its receipts.
 
 | kind | blockers |
 | --- | ---: |

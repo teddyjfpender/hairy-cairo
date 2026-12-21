@@ -10,12 +10,22 @@ Blockers come in two granularities. Generic operation IDs (op:NAME) and
 premise scopes (scope:NAME) are shared: one blocker stands for that ID or scope
 in every program and in both versions. Every other gap kind is one obligation
 per program instance, named "KIND @ VERSION/PROGRAM[/ROUTE]". Missing bridges
-are global and block no row.
+and replay gaps of o1 loop workloads are global and block no row.
+
+Shared premise scopes are a planning assumption: the current gate discharges a
+scope only per program, through an exact paired SOURCE_OBLIGATIONS policy.
+
+Whole-program call IDs (uncovered_whole_program_calls in the bridge evidence)
+have no standalone proof, so they are never shared blockers. The gate drops
+function_call only once the program's exact paired source proof holds, so its
+sites are folded into that program's paired-proof blocker. Any other
+whole-program call stays one blocker per program route.
 
 The gate couples some blockers. An exact paired source proof also removes the
-program's uncovered function_call sites, its indexed premise scopes when the
-registered SOURCE_OBLIGATIONS policy matches, and the bounded_guarantees word
-settlement. The incidence models this through check_release_coverage.paired_relief.
+program's indexed premise scopes when the registered SOURCE_OBLIGATIONS policy
+matches, and the bounded_guarantees word settlement. The incidence models this
+through check_release_coverage.paired_relief. The credit is optimistic: it
+assumes the proof's backend receipt is accepted and its direct calls check.
 
 The self-check compares independent recounts with the tool's counts and, when
 --checker is given, runs the real gate and compares its printed lines. Without
@@ -35,6 +45,7 @@ import check_release_coverage as gate  # noqa: E402
 
 auto = gate.auto
 math = gate.math
+readiness = gate.readiness
 ROUTES = gate.ROUTES
 TOOLS = Path(__file__).resolve().parent
 V1 = "hc-automatic-coverage/v1"
@@ -43,6 +54,15 @@ V2 = "hc-automatic-coverage/v2"
 V1_UNEVALUATED = ["semantic", "operations", "premise", "word", "invalid", "replay"]
 # Gap kinds whose blocker is one obligation per program instance.
 PER_INSTANCE = {"typing", "paired", "paired-v1", "semantic", "word", "invalid", "replay"}
+PAIRED = "paired source proof"
+# Generic IDs no standalone proof can cover. Read again from the run's evidence.
+WHOLE_PROGRAM_CALLS = frozenset(json.loads(math.REPORT.read_bytes())["disjoint_groups"]
+                                ["uncovered_whole_program_calls"])
+# Routes a per-program replay issue blocks, by readiness key. Gas issues
+# compare both routes; optimized_partial names its side.
+REPLAY_ROUTES = {"pinned_partial": ["reference"], "native_partial": ["native"],
+                 "complete native replay": ["native"], "matching native replay": ["native"]}
+SIDES = {"native": "native", "upstream": "reference"}
 
 # An independent reading of the printed lines. The paired and invalid
 # patterns come first because their exception text is free-form.
@@ -102,47 +122,88 @@ def kind_counts(kinds):
             {c: rolled[c] for c in CATEGORY_ORDER if rolled[c]})
 
 
-def program(gap):
-    """The program a gap names, without the readiness 'corpus/' prefix."""
-    name = gap.name
-    return name[len("corpus/"):] if gap.kind == "replay" and name.startswith("corpus/") else name
+def replay_target(gap):
+    """(program, routes, qualifier, global) of a replay gap, from readiness names.
+
+    readiness.reconcile names native_partial issues MODE/corpus/NAME or
+    MODE/o1/NAME, optimized_partial issues SIDE/NAME, gas and transition issues
+    corpus/NAME or o1/NAME, and pinned_partial issues corpus/NAME. The per-row
+    replay lines name the bare program. o1 loop workloads are not report rows.
+    """
+    key = gap.blockers[0][0][len("replay:"):]
+    name, route, qualifier = gap.name, None, ""
+    head, _, rest = name.partition("/")
+    if head in readiness.MODES and rest:
+        name, qualifier = rest, f" ({head})"
+    elif key == "optimized_partial" and head in SIDES and rest:
+        name, route = rest, SIDES[head]
+        if name in readiness.LOOPS:
+            name = "o1/" + name
+    if name.startswith("o1/"):
+        return name, [route] if route else [], qualifier, True
+    if name.startswith("corpus/"):
+        name = name[len("corpus/"):]
+    return name, [route] if route else REPLAY_ROUTES.get(key, ROUTES), qualifier, False
+
+
+
+def target(gap):
+    """(program, routes, qualifier, global) that a gap names."""
+    if gap.version is None:
+        return None, [], "", True
+    if gap.kind == "replay":
+        return replay_target(gap)
+    return gap.name, [gap.route] if gap.route is not None else ROUTES, "", False
 
 
 def instance(base, version, name, route=None):
     return f"{base} @ {version}/{name}" + (f"/{route}" if route else "")
 
 
-def blocker_ids(gap):
-    """Tool-level blocker IDs of one gap, each with the invocations it leaves uncovered."""
+def blocker_ids(gap, calls=WHOLE_PROGRAM_CALLS):
+    """Tool-level blockers of one gap as (ID, kind, invocations, owns the printed line)."""
     if gap.kind == "operations":
-        return [("op:" + name, n) for name, n in gap.blockers]
+        out = []
+        for name, n in gap.blockers:
+            if name == gate.PAIRED_CALL:
+                # Only the exact paired source proof removes these sites.
+                out.append((instance(PAIRED, gap.version, gap.name), "paired", n, False))
+            elif name in calls:
+                out.append((instance("whole-program call " + name, gap.version, gap.name, gap.route),
+                            "operations", n, True))
+            else:
+                out.append(("op:" + name, "operations", n, True))
+        return out
     if gap.kind in PER_INSTANCE:
-        return [(instance(b, gap.version, program(gap), gap.route), n) for b, n in gap.blockers]
-    return list(gap.blockers)  # scope:NAME, bridge:NAME
+        name, routes, qualifier, _ = target(gap)
+        route = routes[0] if len(routes) == 1 and gap.kind == "replay" else gap.route
+        return [(instance(b + qualifier, gap.version, name, route), gap.kind, n, True) for b, n in gap.blockers]
+    return [(b, gap.kind, n, True) for b, n in gap.blockers]  # scope:NAME, bridge:NAME
 
 
 def attach(gap, universe):
-    """Rows a gap blocks: its route, or both routes of its program. [] for a global gap."""
-    if gap.version is None:
-        return []
-    routes = [gap.route] if gap.route is not None else ROUTES
-    return [row for row in ((gap.version, program(gap), r) for r in routes) if row in universe]
+    """Rows a gap blocks, and whether it is global (blocks no row by design)."""
+    name, routes, _, is_global = target(gap)
+    return [row for row in ((gap.version, name, r) for r in routes) if row in universe], is_global
 
 
 def relief_ids(version, name, route, relieved):
-    """Translate gate.paired_relief names into tool-level blocker IDs."""
+    """Translate gate.paired_relief names into tool-level blocker IDs.
+
+    function_call is folded into the paired proof itself, so it is not listed.
+    """
     out = set()
     for b in relieved:
         if b == gate.PAIRED_CALL:
-            out.add("op:" + b)
-        elif b.startswith("scope:"):
+            continue
+        if b.startswith("scope:"):
             out.add(b)
         else:
             out.add(instance(b, version, name, route))
     return out
 
 
-def analyse(universe, gaps, tally=None, relief=None):
+def analyse(universe, gaps, tally=None, relief=None, calls=WHOLE_PROGRAM_CALLS):
     """Build the row x blocker incidence, blocker statistics and the greedy order.
 
     universe lists every (version, program, route) row. tally lists
@@ -157,14 +218,14 @@ def analyse(universe, gaps, tally=None, relief=None):
     stats = {}
     unmatched = []
     for gap in gaps:
-        rows = attach(gap, members)
-        if gap.version is not None and not rows:
+        rows, is_global = attach(gap, members)
+        if not is_global and not rows:
             unmatched.append(gap.text)
-        for blocker, invocations in blocker_ids(gap):
-            entry = stats.setdefault(blocker, dict(kind=gap.kind, rows=set(), units=set(), invocations=0,
+        for blocker, kind, invocations, owns in blocker_ids(gap, calls):
+            entry = stats.setdefault(blocker, dict(kind=kind, rows=set(), units=set(), invocations=0,
                                                    lines=0))
             entry["invocations"] += invocations
-            entry["lines"] += 1
+            entry["lines"] += owns
             entry["rows"].update(rows)
             entry["units"].update(row[:2] for row in rows)
             for row in rows:
@@ -176,7 +237,7 @@ def analyse(universe, gaps, tally=None, relief=None):
         if row not in members:
             continue
         version, name, route = row
-        proof = instance("paired source proof", version, name)
+        proof = instance(PAIRED, version, name)
         if proof in blocks[row]:
             clears.setdefault(proof, {})[row] = (set(ids) & blocks[row]) - {proof}
 
@@ -248,24 +309,62 @@ def rank(blocks, weight, clears, candidates, finishes):
     return order, discharged
 
 
-def recount(coverage, catalog, evidence, fmt):
+def recount(coverage, catalog, evidence, fmt, items=()):
     """Expected line counts per kind, read straight from the report without the gate.
 
     Each value is (low, high). Only kinds with a direct reading are listed.
+    For a v2 report the operation, premise and word lines are recounted from
+    the raw rows, given which programs the tool found paired (no paired line)
+    and with a valid operation report (no invalid line). A dropped paired or
+    invalid line therefore also shows up as a mismatch in those kinds.
     """
-    rows = [row for profile in coverage["profiles"].values() for row in profile["cases"]]
-    typing = sum(1 for row in rows if row.get("status") != "typed" or row.get("signature_refusals") != [])
+    rows = [(version, row) for version, profile in coverage["profiles"].items() for row in profile["cases"]]
+    typing = sum(1 for _, row in rows if row.get("status") != "typed" or row.get("signature_refusals") != [])
     bridges = len(set(catalog["ids"]) - set(evidence["disjoint_groups"]["bridge_and_local_witness"]))
     out = {"typing": (typing, typing), "bridge": (bridges, bridges)}
     if fmt == V1:
         # No v1 row carries source receipts, so none can pass the paired check.
         out["paired+paired-v1"] = (len(rows), len(rows))
-    else:
-        semantic = sum(1 for row in rows for result in row["semantics"].values() if "refusal" in result)
-        out["semantic"] = (semantic, semantic)
-        # verify_source_evidence refuses every case without a registered proof.
-        unregistered = sum(1 for row in rows if row["case"] not in auto.SOURCE_PROOFS)
-        out["paired"] = (unregistered, len(rows))
+        return out
+    semantic = sum(1 for _, row in rows for result in row["semantics"].values() if "refusal" in result)
+    out["semantic"] = (semantic, semantic)
+    # verify_source_evidence refuses every case without a registered proof
+    # or without receipts. Registered cases with receipts may go either way.
+    surely = sum(1 for _, row in rows if row["case"] not in auto.SOURCE_PROOFS or "source_receipts" not in row)
+    out["paired"] = (surely, len(rows) if surely == len(rows) else surely + sum(
+        1 for _, row in rows if row["case"] in auto.SOURCE_PROOFS and "source_receipts" in row))
+    broken = sum(1 for _, row in rows if not isinstance(row.get("operations"), dict)
+                 or set(row["operations"]) != set(ROUTES) or not isinstance(row.get("native_sierra"), str))
+    out["invalid"] = (broken, len(rows))
+    unpaired = {(g.version, g.name) for g in items if g.kind in ("paired", "paired-v1")}
+    invalid = {(g.version, g.name) for g in items if g.kind == "invalid"}
+    counts = Counter()
+    for version, row in rows:
+        name = row["case"]
+        if (version, name) in invalid:
+            continue
+        paired = (version, name) not in unpaired
+        for route in ROUTES:
+            report = row["operations"][route]
+            sites = report["rows"]
+            uncovered = sum(1 for site in sites if site is not None and site[2] is None
+                            and not (paired and site[1] == gate.PAIRED_CALL))
+            counts["operations"] += uncovered > 0
+            producers = [i for i, site in enumerate(sites) if site and site[1] == math.SETTLED["producer"]]
+            if not (paired and name == "bounded_guarantees" and producers == [10]):
+                counts["word"] += len(producers)
+            policy = auto.SOURCE_OBLIGATIONS.get(name) if paired else None
+            scopes = set()
+            if policy is None or json.dumps(policy) != json.dumps(report["obligations"]):
+                scopes.update(scope for _, scope in report["obligations"])
+            if any(site is not None and site[1] in ("array_new", "array_append") for site in sites):
+                scopes.add("array ownership")
+            for scope in scopes:
+                counts["premise:" + scope] += 1
+    for kind in ("operations", "word"):
+        out[kind] = (counts[kind], counts[kind])
+    for kind in sorted(k for k in counts if k.startswith("premise:")):
+        out[kind] = (counts[kind], counts[kind])
     return out
 
 
@@ -314,6 +413,10 @@ def self_check(model, expected, gate_lines=None, unmatched=()):
     checks = []
     wrong = [g.text for g, k in zip(model, labels) if classify(g.text) != k]
     checks.append(dict(name="consistency", ok=not wrong, detail=f"{len(wrong)} mislabelled"))
+    seen = {k for kinds in expected for k in kinds.split("+")}
+    if any(k.startswith("premise:") for k in seen):
+        # A premise kind the recount did not expect is a mismatch too.
+        expected = dict(expected, **{k: (0, 0) for k in counts if k.startswith("premise:") and k not in seen})
     for kinds, (low, high) in expected.items():
         got = sum(counts[k] for k in kinds.split("+"))
         checks.append(dict(name=f"recount {kinds}", ok=low <= got <= high,
@@ -446,12 +549,15 @@ def run(args):
                 notes.append("replay lines excluded from the gate comparison.")
     if gate_lines is None:
         notes.append("the release gate itself was not run (that needs --checker and a v2 report). The "
-                     "self-check compares independent recounts of the typing, semantic typing, paired proof "
-                     "and bridge lines, and the classification of every line.")
-    result = analyse(universe, items, tally, relief)
+                     "self-check recounts typing and bridge lines from the report"
+                     + ("" if fmt == V1 else "; semantic typing, operation, premise and word lines exactly; "
+                        "paired proof and invalid operation lines within bounds; replay not recounted")
+                     + ". It also classifies every line from its text.")
+    calls = frozenset(evidence["disjoint_groups"]["uncovered_whole_program_calls"])
+    result = analyse(universe, items, tally, relief, calls)
     kinds, categories = kind_counts([norm(label(g)) for g in items])
     result["headline"].update(diagnostic_lines=len(items), kinds=kinds, categories=categories)
-    result["self_check"] = self_check(items, recount(coverage, catalog, evidence, fmt), gate_lines,
+    result["self_check"] = self_check(items, recount(coverage, catalog, evidence, fmt, items), gate_lines,
                                       result["unmatched"])
     result["source"] = dict(report=str(args.coverage), format=fmt, report_sha256=sha256(raw).hexdigest(),
                             checker_sha256=coverage.get("checker_sha256"),
@@ -498,7 +604,10 @@ def human(result):
     out += table(["category", "count"], head["categories"].items()) + [""]
     out += table(["kind", "count"], head["kinds"].items()) + [""]
     out += ["Distinct blockers by kind. Operation IDs and premise scopes are shared across programs and "
-            "both versions. Every other kind is one obligation per program instance.", ""]
+            "both versions; for scopes this is a planning assumption, since the gate discharges them only per "
+            "program through an exact paired SOURCE_OBLIGATIONS policy. Whole-program call IDs are never shared: "
+            "function_call sites belong to the program's paired proof. Every other kind is one obligation per "
+            "program instance. Paired-proof credit assumes the proof verifies against its receipts.", ""]
     out += table(["kind", "blockers"], head["blockers_by_kind"].items()) + [""]
     out += ["## Blockers", "",
             "Rows are version/program/route. Instances count version/program pairs. Finished if proved "
