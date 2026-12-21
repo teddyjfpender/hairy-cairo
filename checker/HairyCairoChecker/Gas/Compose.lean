@@ -60,7 +60,9 @@ call or a join that disagrees drops or refuses it. The amount needs no static wa
 whatever gas the OS leaves (`Sierra.syscallFrame`, slot `0` to slot `0` on both branches). The
 ledger treats it as an opaque call whose static fee is charged from the wallet and whose
 counter does not increase. That last fact is not provable from the VM: it is the named host
-contract `HairyCairoSpec.Gas.SyscallGasHost` (STARKNET-SYSCALL-GAS-HOST). It is a *hypothesis*
+contract `HairyCairoSpec.Gas.SyscallGasHost` (STARKNET-SYSCALL-GAS-HOST), stated only for the
+records the reached syscall invocations read at the System pointers they pass (the ledger's
+`Sound` is indexed by the states reached from the entry). It is a *hypothesis*
 of `Composed.sound` and `Composed.discharges`, needed only when the domain contains a syscall
 (`Composed.host`; the statements are `hostSites`). For a program without syscalls the
 hypothesis is vacuous. A receipt that needs it carries a distinct status naming the
@@ -770,7 +772,7 @@ theorem delta_of_impl {impl : Impl} {a o b t : Nat} {k : BCost} {w amt : Nat →
     (edge : HairyCairoSpec.Gas.net w amt (i, t, k) + w t ≤ w i) (pos : 0 ≤ base k) (wt : 0 ≤ w t)
     (tok : Tf + tokenSum H.prices (tokMove impl b) + Tt ≤ Ti) (tf : 0 ≤ Tf) (tt : 0 ≤ Tt)
     (tbl : ∀ n cs, impl = .withdrawGasAll n cs → ∀ vals, ok vals → HairyCairoSpec.Gas.TableArg H vals)
-    (host : ∀ op, impl = .syscallFrame op → HairyCairoSpec.Gas.SyscallGasHost H) :
+    (host : ∀ op, impl = .syscallFrame op → ∀ vals, ok vals → HairyCairoSpec.Gas.HostBound op H vals) :
     Delta impl.sem H ok b a o (w i + Ti) (w t + Tt) (base k + Tf) := by
   have copy : zeroTransfer k = true → (∀ j, tokMove impl b j = 0) →
       base k + Tf + (w t + Tt) ≤ w i + Ti := fun z m => by
@@ -906,7 +908,7 @@ theorem deltaR_of_impl {impl : Impl} {a o b t : Nat} {k : BCost} {w amt : Nat �
     (edge : HairyCairoSpec.Gas.net w amt (i, t, k) + w t ≤ w i) (pos : 0 ≤ base k) (wt : 0 ≤ w t)
     (tok : Tf + tokenSum H.prices (tokMove impl b) + Tt ≤ Ti) (tf : 0 ≤ Tf) (tt : 0 ≤ Tt)
     (tbl : ∀ n cs, impl = .withdrawGasAll n cs → ∀ vals, ok vals → HairyCairoSpec.Gas.TableArg H vals)
-    (host : ∀ op, impl = .syscallFrame op → HairyCairoSpec.Gas.SyscallGasHost H) :
+    (host : ∀ op, impl = .syscallFrame op → ∀ vals, ok vals → HairyCairoSpec.Gas.HostBound op H vals) :
     HairyCairoSpec.Gas.DeltaR impl.sem H ok b a o (resSlots impl b).1 (resSlots impl b).2
       (w i + Ti) (w t + Tt) (base k + Tf) := by
   unfold gasMove at mv
@@ -1033,8 +1035,11 @@ theorem tokenFee_nonneg (H : Sierra.RunContext) (i b : Nat) :
   HairyCairoSpec.Gas.tokenSum_nonneg (prices_nonneg H) fun j _ => tokFeeAt_nonneg i b j
 
 /-- **The decided conditions are the ledger's local conditions**, in every run context. -/
-theorem sound (c : Composed p md r) (H : Sierra.RunContext)
-    (host : c.host = true → HairyCairoSpec.Gas.SyscallGasHost H) : Sound (c.L H) H := by
+theorem sound (c : Composed p md r) (H : Sierra.RunContext) (R : Nat → Env Value → Prop)
+    (host : c.host = true → ∀ (i : Nat) (V : Env Value) (op : Sierra.SystemCall) (args : List Nat)
+      (brs : List (Nat × List Nat)) (vals : List Value), R i V →
+      strictMeaning p md i = some (.invoke (Sierra.syscallFrame op).atRun args brs) →
+      V.get args = some vals → HairyCairoSpec.Gas.HostBound op H vals) : Sound (c.L H) H R := by
   have F := c.funded
   have wAt : ∀ {i}, inDom c.own i = true → 0 ≤ c.w i := fun d =>
     HairyCairoSpec.Gas.funded.statement F (c.size ▸ inDom_lt d)
@@ -1121,12 +1126,16 @@ theorem sound (c : Composed p md r) (H : Sierra.RunContext)
             (List.getElem?_eq_some_iff.mp hj).choose hj, ht, resIn_of hres rin,
             resOut_of hres rout, ?_⟩
           refine deltaR_of_impl mv fits priced edge bpos (wAt dt) tsum tf tt ?_
-            (fun op hop => host (by subst hop; simp [Composed.host, host_of_syscall dom src]))
+            (fun op hop vals hok => by
+              subst hop
+              obtain ⟨V, rv, hv⟩ := hok.2
+              exact host (by simp [Composed.host, host_of_syscall dom src]) i V op args brs vals rv
+                hp hv)
           rintro n cs rfl vals hok
           simp only [TableOk] at tbl
           split at tbl
           · rename_i x2 hx2
-            have := hok 2 x2 hx2 (by rw [hpin]; exact tbl)
+            have := hok.1 2 x2 hx2 (by rw [hpin]; exact tbl)
             rw [htab] at this
             exact this
           · exact tbl.elim
@@ -1275,19 +1284,24 @@ run context `H`, every execution started at its entry with counter `g0`, with it
    `out + s ≤ g0 + priced wallet(entry)`.
 
 When the domain contains a syscall (`c.host`), the run must also satisfy the named host contract
-STARKNET-SYSCALL-GAS-HOST (`HairyCairoSpec.Gas.SyscallGasHost H`); otherwise that hypothesis is
-vacuous. -/
+STARKNET-SYSCALL-GAS-HOST at this entry
+(`HairyCairoSpec.Gas.SyscallGasHost (strictMeaning p md) H f.entry V`: every syscall invocation
+reached from `(f.entry, V)` reads, at the System pointer it passes, a record whose response gas is
+at most its request gas); otherwise that hypothesis is vacuous. -/
 theorem discharges (c : Composed p md r) {f : SFunc} (hf : f ∈ p.funcs) {H : Sierra.RunContext}
     {V : Env Value} {g0 : Int} (lv : level (c.L H) f.entry V = some g0)
     (pins : PinsHold (c.L H) f.entry V) (budget : g0 + (c.L H).w f.entry < 2^64)
-    (host : c.host = true → HairyCairoSpec.Gas.SyscallGasHost H) :
+    (host : c.host = true → HairyCairoSpec.Gas.SyscallGasHost (strictMeaning p md) H f.entry V) :
     (∀ j W, (j, ProofScope.gas_metadata) ∈ r.uses → Prefix (strictMeaning p md) H f.entry V j W →
       SiteSafe p md H (c.L H).w (ownerOf c.own) j W) ∧
     (∀ vs, Returns (strictMeaning p md) H f.entry V vs →
       ∃ s, Costed (c.L H) H f.entry V vs s ∧ 0 ≤ s ∧
         ∃ out, outLevel (c.L H) f.entry vs = some out ∧ 0 ≤ out ∧
           out + s ≤ g0 + (c.L H).w f.entry) := by
-  have S := c.sound H host
+  have S := c.sound H (fun j W => Prefix (strictMeaning p md) H f.entry V j W)
+    (fun hh i W op args brs vals rch hp hv => host hh i W op args brs vals rch hp hv)
+  have cl : HairyCairoSpec.Gas.Closed (c.L H).P H
+      (fun j W => Prefix (strictMeaning p md) H f.entry V j W) := HairyCairoSpec.Gas.closed_prefix
   have entry := c.entries f hf
   have dom : (c.L H).dom f.entry := entry.1
   have we : 0 ≤ (c.L H).w f.entry := by
@@ -1301,10 +1315,10 @@ theorem discharges (c : Composed p md r) {f : SFunc} (hf : f ∈ p.funcs) {H : S
     rw [r0]; omega
   refine ⟨fun j W use pf => ?_, fun vs ret => ?_⟩
   case refine_2 =>
-    obtain ⟨s, cs, spos, out, ol, opos, ob⟩ := S.returns ret dom lv room0 we pins
+    obtain ⟨s, cs, spos, out, ol, opos, ob⟩ := S.returns cl ret dom lv room0 we pins .here
     rw [r0] at ob
     exact ⟨s, cs, spos, out, ol, opos, by omega⟩
-  obtain ⟨dj, wj, -, g', lj, gpos, bound⟩ := S.reach pf dom lv room0 we pins
+  obtain ⟨dj, wj, -, g', lj, gpos, bound⟩ := S.reach cl pf dom lv room0 we pins .here
   have rj := HairyCairoSpec.Gas.resVal_nonneg (L := c.L H) (i := j) (V := W)
   rw [r0] at bound
   have site := c.sites (j, .gas_metadata) use rfl
@@ -1371,7 +1385,7 @@ def hostPredicate : String := "HairyCairoSpec.Gas.SyscallGasHost"
 
 /-- What the host contract states, recorded in a conditional receipt. -/
 def hostContract : String :=
-  "at every System record the caller wrote, the syscall's response gas <= its request gas (the OS's cost is paid from the gas handed over)"
+  "at every syscall invocation reached from the entry, the record read at the System pointer it passes has response gas <= request gas (the OS's cost is paid from the gas handed over)"
 
 /-- A function's role at its entry and its gas return slot. -/
 def entrySlot (gid : Option Nat) (f : SFunc) : Except String (Slot × Option Nat) :=

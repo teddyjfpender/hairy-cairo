@@ -11,8 +11,10 @@ spec/HairyCairoSpec/Cost Model
 # read from memory, no bound assumed by the theorem); the receipt's entry bound
 # gas+wallet+sum(price*token_wallet)<2^64 is a premise about the run.
 # Gas/Host names the opt-in trusted assumption STARKNET-SYSCALL-GAS-HOST
-# (SyscallGasHost: a syscall's response gas <= its request gas, the OS's cost
-# paid from the gas handed over). It is a hypothesis of
+# (SyscallGasHost: at every syscall invocation reached from the entry, the
+# record read at the System pointer it passes has response gas <= request gas,
+# the OS's cost paid from the gas handed over; look-alike cells elsewhere in
+# memory are not constrained). It is a hypothesis of
 # Compose.Composed.discharges for programs with syscalls, never an axiom; such
 # receipts have status discharged-assuming-host and name it in host_assumption,
 # and the release gate counts them only with --accept-syscall-host (default off).
@@ -45,7 +47,8 @@ spec/HairyCairoSpec/Verify FalconLane FalconPacking FalconPairs FalconPublic Fal
 checker HairyCairoChecker Main
 checker/HairyCairoChecker Certificate Check LirSierra Registry Sha256 SierraCasm TokenDecimals TokenFamily TokenMachine TokenTrace
 # Gas/Tariff decides OBL-LF-COST for the gas_composition receipt. Its named
-# residuals (receipt field lf_cost_scope, docs/spec/02-trust-base.md): the cost
+# residuals (receipt field lf_cost_scope, docs/spec/02-trust-base.md): a
+# fragment with no declared range-check base consumes no range checks; the cost
 # model's hole balance (alloc_local +size, store_local -size), and the token
 # classification: only the builtin record libfuncs (pedersen, hades_permutation,
 # bitwise, u*_bitwise, ec_op) write Pedersen/Poseidon/Bitwise/EcOp records.

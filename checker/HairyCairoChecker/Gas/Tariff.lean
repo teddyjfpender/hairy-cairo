@@ -18,7 +18,11 @@ certificate's references) fits the solver's constant for that branch:
 * `range checks` is the branch's advance of the range-check pointer, read off the branch's
   output reference against the fragment's declared range-check base (`Compiled.rcBase`).
   `Tariffed.within` proves that the run's output holds the entry pointer plus that advance. A
-  fragment without a range-check base is counted as consuming none.
+  fragment without a range-check base must declare no range-check uses (`rcUses = 0`) and is
+  counted as consuming none. That such a fragment advances no range-check pointer it receives
+  as an argument is **not** proved here: it is a named residual of the receipt's
+  `lf_cost_scope` ("no range-check base: 0 assumed"). Every fragment that relies on range-check
+  cells for its soundness declares a base (its proof needs `RcValid` at that base).
 * `holes` is the model's memory-hole term, derived here from Sierra, never from the tariff:
   `alloc_local` reserves its type's cells (`+size`), `store_local` fills them (`-size`) and
   `branch_align` pads `ap` (`+ap`); every other libfunc has none. Holes are memory, not steps
@@ -32,7 +36,15 @@ The weights `100`, `70` and `10` are upstream's `ConstCost::cost` (`HairyCairoSp
 
 `function_call` is glue, not a registry fragment: its row must charge at least the two steps of
 `call rel` and the callee's `ret` (the kernel checks both instructions). A `return` row costs
-nothing; its `ret` is the call's second step.
+nothing; its `ret` is the call's second step. This is a decided condition on the solver's row
+(`StmtWithin`), not a consequence of `Tariffed.within`, which covers registry fragments only.
+
+**What is and is not one theorem.** `Tariffed.within` (machine cost of a fragment branch ≤ its
+ledger fee) and `Compose.Composed.discharges` (the ledger fees of an execution are paid from the
+entry counter plus the wallet) are separate kernel-checked theorems, and the receipt cites them
+side by side. No Lean statement composes them into "total machine cost of an execution ≤ entry
+counter plus wallet"; that composition is the reading of the two together, with the residuals
+named in `scope`.
 
 **Builtin tokens.** The composition's priced fee of a branch adds `Σ_j price_j · tokFee(i, b, j)`
 (`Compose.tokFee`): one instance of its token for a `builtin` record libfunc (`pedersen`,
@@ -87,13 +99,19 @@ record tokens Pedersen, Poseidon, Bitwise, EcOp), or, under the host contract, `
 def constOnly (p : V1.Sierra) (host : Bool) : Bool :=
   p.types.all fun (_, d) => !(refusedBuiltins host).contains d.generic
 
-/-- Registry implementations that write builtin records the token model does not price. -/
+/-- Registry implementations that write builtin records the token model does not price. This is a
+fixed denylist of the implementations known to do so, not a generic check of which builtin
+pointers a fragment advances; that no other implementation writes such records is the token
+classification residual named in `scope`. -/
 def unpricedRecords : Impl → Bool
   | .byteReverse | .ecAddMul => true
   | _ => false
 
 /-- The composition's token fee at statement `i` is the token fee of the checked implementation,
-on each of its `n` branches (and branch `0` in any case). -/
+on each of its `n` branches (and branch `0` in any case). Both sides are `Compose.tokFee` of an
+implementation, read once through the composition's source (`sourceAt`) and once through the
+kernel's instance (`instAt`); the check only rules out the two disagreeing, it does not
+measure builtin pointers itself. -/
 def TokAgree (p : V1.Sierra) (md : Meta) (i : Nat) (impl : Impl) (n : Nat) : Bool :=
   (List.range (n + 1)).all fun b => (List.range tokenCount).all fun j => tokFeeAt p md i b j == tokFee impl b j
 
@@ -108,7 +126,7 @@ def advanceOf (cell : CellRef) (k d : Nat) (r : RefExpr) : Option Nat :=
 /-- Range-check instances branch `br` consumes: the advance of the declared pointer. -/
 def rcAdvance (comp : Compiled) (br : BranchImpl) : Option Nat :=
   match comp.rcBase with
-  | none => some 0
+  | none => if comp.rcUses = 0 then some 0 else none
   | some (cell, k) => br.outs.findSome? (advanceOf cell k br.apChange)
 
 /-- The cells of the type a `store_local` writes. -/
@@ -178,11 +196,11 @@ structure Tariffed (p : V1.Sierra) (cs : Casm) (cert : Cert) (md : Meta) (r : Re
 def theoremName : String := "HairyCairoChecker.Gas.Tariff.Tariffed.within"
 
 /-- What `lf_cost = "ok"` covers, recorded in the receipt: machine steps and range checks per
-branch; one builtin record per builtin record libfunc, priced by its token, with other libfuncs
-assumed to write none; the model's hole term as derived here, whose balance over an execution is
-assumed. -/
+branch, with a fragment that declares no range-check base assumed to consume none; one builtin
+record per builtin record libfunc, priced by its token, with other libfuncs assumed to write none;
+the model's hole term as derived here, whose balance over an execution is assumed. -/
 def scope : String :=
-  "steps+range_checks per branch; builtin records one per builtin libfunc, none elsewhere assumed; holes alloc_local+size store_local-size branch_align+ap, balance assumed"
+  "steps+range_checks per branch; no range-check base: 0 assumed; builtin records one per builtin libfunc, none elsewhere assumed; holes alloc_local+size store_local-size branch_align+ap, balance assumed"
 
 theorem compAt_build {p : V1.Sierra} {cs : Casm} {cert : Cert} {md : Meta}
     {envs : Array (Option Env)} {i : Nat} {impl : Impl} {args : List Nat} {brs : List SBranch}

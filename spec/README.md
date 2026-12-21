@@ -62,7 +62,8 @@ fit the solver's tariff (`docs/spec/mathematical-operations.md`). The runtime-pr
 (`Sierra/Libfuncs/Runner`, `Prices`) charge `k + Σ count · price` with prices read from the
 runner's `BuiltinCosts` table; `Gas/Tokens` states that sum and `Gas/Deltas` how each form moves
 the counter. `Gas/Host` names the opt-in Starknet OS host contract STARKNET-SYSCALL-GAS-HOST
-(`SyscallGasHost`: a syscall's response gas does not exceed its request gas) and derives a
+(`SyscallGasHost`: at every syscall invocation reached from the entry, the record read at the
+System pointer it passes has response gas at most its request gas) and derives a
 syscall's counter move from it (`delta_syscall`). It is a hypothesis of the whole-program
 theorem for programs with syscalls, never an axiom. `Gas/Reserve` proves that
 `gas_reserve_create` and `gas_reserve_utilize` conserve the counter plus the live reserve, the
