@@ -33,47 +33,89 @@ def exactness(row):
             for route, result in row["semantics"].items()}
 
 
-def family_signatures(program, refusals):
-    """Every refused deterministic signature is the panic payload helper's own result.
+# Declared identities of the only payload tuple. AutomaticRegistry.layoutOf
+# compares the same IDs. A debug name is untrusted and is never read.
+TUPLE_ID = [1380714691, 777545161, 640624565, 3564344830, 2506258596, 2515665124, 462026948, 49159723]
+PANIC_ID = [2208749170, 1797821712, 129214108, 2539384922, 764199911, 1378060934, 2080739472, 23743629]
 
-    Accepted.signatures proves that a family receipt covers every declared
-    signature, and that all parameters decode. The reviewed programs need this
-    only for the terminal (Panic, Array) tuple. Any other refusal is unexpected
-    under a family receipt and keeps the row open.
+
+def member(argument, kind):
+    """The sole payload of a generic argument of this kind, or None. Never coerces."""
+    if not isinstance(argument, dict) or set(argument) != {kind} or not isinstance(argument[kind], dict):
+        return None
+    identity = argument[kind].get("id")
+    if kind == "Type":
+        return identity if type(identity) is int else None
+    exact = isinstance(identity, list) and all(type(limb) is int for limb in identity)
+    return identity if exact else None
+
+
+def panic_payload(types, number):
+    """Whether a type is exactly Tuple<core::panics::Panic, Array<felt252>>."""
+    def arguments(n, generic, count):
+        declared = types.get(n)
+        if declared is None or declared["generic_id"] != generic or len(declared["generic_args"]) != count:
+            return None
+        return declared["generic_args"]
+    payload = arguments(number, "Struct", 3)
+    if payload is None or member(payload[0], "UserType") != TUPLE_ID:
+        return False
+    marker = arguments(member(payload[1], "Type"), "Struct", 1)
+    array = arguments(member(payload[2], "Type"), "Array", 1)
+    return (marker is not None and member(marker[0], "UserType") == PANIC_ID
+            and array is not None and arguments(member(array[0], "Type"), "felt252", 0) is not None)
+
+
+def family_signatures(program, refusals):
+    """Every refused deterministic signature is a panic payload helper's own result.
+
+    program and refusals must belong to the same route. Accepted.signatures
+    proves that a family receipt covers every declared signature, and that all
+    parameters decode. The reviewed programs need this only for functions whose
+    single result is the (Panic, Array<felt252>) tuple. That result must be the
+    only refused type in the signature. Anything else, including a malformed
+    report, keeps the row open.
     """
     types = {t["id"]["id"]: t["long_id"] for t in program["type_declarations"]}
     entries = [f["entry_point"] for f in program["funcs"]]
+    if not isinstance(refusals, list) or len(types) != len(program["type_declarations"]):
+        return False
     seen = set()
     for refusal in refusals:
-        if (not isinstance(refusal, dict) or set(refusal) != {"entry", "gas_only", "domains"}
+        if (not isinstance(refusal, dict) or set(refusal) != {"entry", "gas_only", "domains", "types"}
                 or refusal["gas_only"] is not False or refusal["domains"] != ["Struct"]
                 or type(refusal["entry"]) is not int or refusal["entry"] in seen
                 or entries.count(refusal["entry"]) != 1):
             return False
         seen.add(refusal["entry"])
-        results = program["funcs"][entries.index(refusal["entry"])]["signature"]["ret_types"]
-        if len(results) != 1 or types[results[0]["id"]]["generic_id"] != "Struct":
-            return False
-        members = [types[a["Type"]["id"]]["generic_id"]
-                   for a in types[results[0]["id"]]["generic_args"] if "Type" in a]
-        if len(members) != 2 or members[1] != "Array":
+        signature = program["funcs"][entries.index(refusal["entry"])]["signature"]
+        results = [t["id"] for t in signature["ret_types"]]
+        # The probe lists refused parameters too, so equality leaves none.
+        if (len(results) != 1 or auto.semantic.encoded(refusal["types"]) != auto.semantic.encoded(results)
+                or not panic_payload(types, results[0])):
             return False
     return True
 
 
-def typed_family(name, row, program, levels):
+def route_signatures(level, program, refusals):
+    """A deterministic route admits no refusal. A family route admits only its panic payload."""
+    if level == auto.semantic.DETERMINISTIC:
+        return refusals == []
+    return level == WEAKER["typed-family"] and family_signatures(program, refusals)
+
+
+def typed_family(name, row, programs, levels):
     """Both routes carry an all-functions receipt that is at least exact up to allocation."""
     for route, level in levels.items():
         result = row["semantics"][route]
         policy = auto.semantic.policy(name, route, auto.TYPED_FLOOR, auto.OUTCOME_FLOOR)
         if (level is None or policy is None or auto.semantic.EXACTNESS[policy][0] != level
                 or result.get("scope") != "all-functions"
-                or result.get("theorem") != "HairyCairoChecker.V1.Semantic.Accepted.sound"):
+                or result.get("theorem") != "HairyCairoChecker.V1.Semantic.Accepted.sound"
+                or not route_signatures(level, programs[route], row[auto.SIGNATURE_REFUSALS[route]])):
             return False
-    if row["status"] == "typed":
-        return levels["reference"] == auto.semantic.DETERMINISTIC and row["signature_refusals"] == []
-    return (row["status"] == "conditional" and levels["reference"] == WEAKER["typed-family"]
-            and family_signatures(program, row["signature_refusals"]))
+    expected = {auto.semantic.DETERMINISTIC: "typed", WEAKER["typed-family"]: "conditional"}
+    return row["status"] == expected[levels["reference"]]
 
 
 def word_gaps(version, name, route, report, paired):
@@ -177,9 +219,12 @@ def gaps(coverage, catalog, evidence, checker, rules, policies=frozenset(), weak
             # route. The weaker label never counts as complete by default.
             levels = exactness(row)
             weak = [route for route in ROUTES if levels[route] == auto.semantic.UP_TO_ALLOCATION]
-            unproved = row["status"] != "typed" or row["signature_refusals"] != []
+            # Native refusals of a weak native route are reported with that route.
+            refused = [route for route in ROUTES if row[auto.SIGNATURE_REFUSALS[route]] != []]
+            unproved = row["status"] != "typed" or not set(refused) <= set(weak)
             if unproved or weak:
-                if "typed-family" in policies and typed_family(name, row, program, levels):
+                programs = dict(reference=program, native=json.loads(row["native_sierra"]))
+                if "typed-family" in policies and typed_family(name, row, programs, levels):
                     weaker.append(f"{version}/{name}: incomplete typing discharged by opt-in typed-family "
                                   f"(exactness={WEAKER['typed-family']} on {','.join(weak)})")
                 elif unproved:

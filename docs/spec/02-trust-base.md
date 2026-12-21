@@ -99,15 +99,30 @@ only the "incomplete typing" row. The allocation, ownership, range-check and
 operation rows of the same program stay open.
 
 **Refused deterministic signatures.** The programs on the outcome floor also
-have `signature_refusals`: the deterministic domain decoder has no result
+have refused signatures: the deterministic domain decoder has no result
 domain for the `(Panic, Array<felt252>)` tuple of their panic helpers. The
-policy clears these rows too. `Accepted.signatures` proves why this is
-sound: under a family receipt every declared function, including one with no
-deterministic result domain, has decoded parameters, an admissible input,
-and a declared postcondition met by all its returns. The gate does not infer
-this from the receipt alone. It accepts a refusal only at a declared entry
-whose single result is a two-member struct ending in an array. Any other
-refusal keeps the row open.
+coverage report measures the two routes separately, each on its own Sierra:
+`signature_refusals` for the reference and `native_signature_refusals` for
+the native program. The policy clears these rows too. `Accepted.signatures`
+proves why this is sound: under a family receipt every declared function,
+including one with no deterministic result domain, has decoded parameters, an
+admissible input, and a declared postcondition met by all its returns.
+
+The gate does not infer this from the receipt alone. On a route that is exact
+up to allocation, it accepts a refusal only when all of these hold:
+
+- the entry is declared exactly once in that route's program;
+- the function has one result, and that result is the only refused type of the
+  signature, so no parameter is refused;
+- the result is a `Struct` with the declared identity of `Tuple` and exactly
+  two members. The first is the memberless `Struct` with the declared identity
+  of `core::panics::Panic`. The second is `Array<felt252>`.
+
+The gate compares the same two identities as `layoutOf` in
+[AutomaticRegistry.lean](../../checker/HairyCairoChecker/SierraCasm/AutomaticRegistry.lean)
+and never reads a debug name. A deterministic route admits no refusal at all.
+Any other shape, a malformed refusal or an ambiguous type table keeps the row
+open. A report without either route's refusals is invalid evidence.
 
 **Naming assumption of the type-driven layout.** `corePanicResult` in
 [AutomaticOutcome.lean](../../checker/HairyCairoChecker/SierraCasm/AutomaticOutcome.lean)

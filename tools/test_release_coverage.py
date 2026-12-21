@@ -46,7 +46,7 @@ class Qualification(unittest.TestCase):
                             rows=[[11, "function_call", None] if i in (20, 24) else
                                   [7, "bool_xor_impl", "hc-math/bool/v1"] for i in range(27)] + [None])
                 for route, receipt in receipts.items()}
-            row = dict(case=case, functions=2, statements=28, status="typed", signature_refusals=[],
+            row = dict(case=case, functions=2, statements=28, status="typed", signature_refusals=[], native_signature_refusals=[],
                        source_proof=report, source_receipts=receipts, operations=operations,
                        native_sierra=self.program.decode(),
                        native_lir=dict(lir_sha256=native["lir"], certificate_sha256=native["lir_certificate"]),
@@ -122,13 +122,15 @@ class Qualification(unittest.TestCase):
                 self.assertEqual((len(issues), weaker), (len(rows), []))
             for row in rows:
                 row["semantics"][route] = self.typing("exact-family")
-        # So does a refused signature that the family receipt cannot explain.
-        for row in rows:
-            row["signature_refusals"] = [dict(entry=0, gas_only=False, domains=["GasBuiltin"])]
-        issues, weaker = self.incomplete(on)
-        self.assertEqual((len(issues), weaker), (len(rows), []))
-        for row in rows:
-            row["signature_refusals"] = []
+        # So does a refused signature on either route that the family receipt cannot explain.
+        for key in gate.auto.SIGNATURE_REFUSALS.values():
+            for bad in ([dict(entry=0, gas_only=False, domains=["GasBuiltin"], types=[7])], "", None):
+                for row in rows:
+                    row[key] = bad
+                issues, weaker = self.incomplete(on)
+                self.assertEqual((len(issues), weaker), (len(rows), []))
+            for row in rows:
+                row[key] = []
         for status in ("typed", "partial", "unsupported"):
             for row in rows:
                 row["status"] = status
@@ -175,29 +177,135 @@ class Qualification(unittest.TestCase):
             row["semantics"]["native"] = self.typing("unique-raw")
         self.assertEqual(self.incomplete(modes=("unique-raw", "unique-raw")), ([], []))
 
-    def test_only_the_payload_result_may_lack_a_deterministic_domain(self):
-        def declaration(n, generic, *members):
-            return dict(id={"id": n}, long_id=dict(generic_id=generic, generic_args=[
-                {"UserType": {"id": [n]}}, *({"Type": {"id": m}} for m in members)]))
+    @staticmethod
+    def payload_program():
+        """Entry 8 returns the panic payload. Every other function returns a near miss or a felt."""
+        def user(identity, **extra):
+            return {"UserType": dict(id=identity, **extra)}
 
-        def function(entry, *results):
-            return dict(entry_point=entry, signature=dict(param_types=[], ret_types=[{"id": r} for r in results]))
+        def types(*members):
+            return [{"Type": {"id": m}} for m in members]
+
+        def declaration(n, generic, *arguments):
+            return dict(id={"id": n}, long_id=dict(generic_id=generic, generic_args=list(arguments)))
+
+        def function(entry, *results, params=()):
+            return dict(entry_point=entry, signature=dict(param_types=[{"id": t} for t in params],
+                                                          ret_types=[{"id": r} for r in results]))
+        pair, other = user(gate.TUPLE_ID), gate.PANIC_ID[:-1] + [0]
+        near = {
+            "a user struct": declaration(20, "Struct", user(other), *types(1, 2)),
+            "a struct named Tuple": declaration(21, "Struct", user(other, debug_name="Tuple"), *types(1, 2)),
+            "an enum": declaration(22, "Enum", pair, *types(1, 2)),
+            "another marker": declaration(23, "Struct", pair, *types(5, 2)),
+            "a marker with a member": declaration(24, "Struct", pair, *types(6, 2)),
+            "an enum marker": declaration(25, "Struct", pair, *types(7, 2)),
+            "a felt marker": declaration(26, "Struct", pair, *types(4, 2)),
+            "an array of integers": declaration(27, "Struct", pair, *types(1, 9)),
+            "an array of payloads": declaration(28, "Struct", pair, *types(1, 10)),
+            "a span": declaration(29, "Struct", pair, *types(1, 11)),
+            "reversed members": declaration(30, "Struct", pair, *types(2, 1)),
+            "a third member": declaration(31, "Struct", pair, *types(1, 2, 4)),
+            "a missing array": declaration(32, "Struct", pair, *types(1)),
+            "no nominal identity": declaration(33, "Struct", *types(1, 2)),
+            "a value argument": declaration(34, "Struct", pair, *types(1), {"Value": 2}),
+            "an undeclared array": declaration(35, "Struct", pair, *types(1, 99)),
+            "an array itself": declaration(36, "Array", *types(4)),
+            "an ambiguous argument": declaration(37, "Struct", dict(pair, Type={"id": 1}), *types(1, 2)),
+            "an array of generic felts": declaration(38, "Struct", pair, *types(1, 13)),
+        }
         program = dict(type_declarations=[
-            declaration(1, "Struct"), declaration(2, "Array"), declaration(3, "Struct", 1, 2),
-            declaration(4, "felt252"), declaration(5, "Struct", 4, 4), declaration(6, "GasBuiltin")],
-            funcs=[function(0, 4), function(8, 3), function(12, 3), function(16, 5), function(20, 6, 3)])
+            declaration(1, "Struct", user(gate.PANIC_ID, debug_name="core::panics::Panic")),
+            declaration(2, "Array", *types(4)), declaration(3, "Struct", user(gate.TUPLE_ID, debug_name="Tuple"),
+                                                            *types(1, 2)),
+            declaration(4, "felt252"),
+            declaration(5, "Struct", user(other, debug_name="core::panics::Panic")),
+            declaration(6, "Struct", user(gate.PANIC_ID), *types(4)),
+            declaration(7, "Enum", user(gate.PANIC_ID)), declaration(8, "u128"),
+            declaration(9, "Array", *types(8)), declaration(10, "Array", *types(3)),
+            declaration(11, "Snapshot", *types(2)), declaration(12, "felt252", *types(4)),
+            declaration(13, "Array", *types(12)), *near.values()],
+            funcs=[function(0, 4), function(8, 3), function(12, 3), function(16, 4, 3), function(17, 3, 3),
+                   function(18, 3, params=[20]), *(function(80 + t["id"]["id"], t["id"]["id"]) for t in near.values())])
+        return program, {name: t["id"]["id"] for name, t in near.items()}
 
-        def refusal(entry, *domains, gas_only=False):
-            return dict(entry=entry, gas_only=gas_only, domains=list(domains))
-        good = refusal(8, "Struct")
-        self.assertTrue(gate.family_signatures(program, []))
-        self.assertTrue(gate.family_signatures(program, [good, refusal(12, "Struct")]))
-        for bad in ([good, good], [refusal(9, "Struct")], [refusal(0, "Struct")], [refusal(16, "Struct")],
-                    [refusal(20, "Struct")], [refusal(20, "GasBuiltin", "Struct")], [refusal(8, "Array")],
-                    [refusal(8)], [refusal(8, "Struct", gas_only=True)], [dict(good, extra=1)], ["Array"],
-                    [[8, "Struct"]], [refusal(False, "Struct")]):
+    @staticmethod
+    def refused(entry, *types, domains=("Struct",), gas_only=False):
+        return dict(entry=entry, gas_only=gas_only, domains=list(domains), types=list(types))
+
+    def test_only_the_payload_result_may_lack_a_deterministic_domain(self):
+        program, near = self.payload_program()
+        refused = self.refused
+        good = refused(8, 3)
+        for fine in ([], [good], [good, refused(12, 3)]):
+            self.assertTrue(gate.family_signatures(program, fine))
+        for name, number in near.items():
+            with self.subTest(shape=name):
+                self.assertFalse(gate.panic_payload({t["id"]["id"]: t["long_id"]
+                                                     for t in program["type_declarations"]}, number))
+                self.assertFalse(gate.family_signatures(program, [refused(80 + number, number)]))
+                self.assertFalse(gate.family_signatures(program, [good, refused(80 + number, number)]))
+        for bad in ([good, good], [refused(9, 3)], [refused(0, 4)], [refused(0, 3)], [refused(16, 3)],
+                    [refused(16, 4, 3)], [refused(17, 3, 3)], [refused(18, 20, 3)], [refused(18, 20)],
+                    [refused(8, 3, domains=["Array"])], [refused(8, 3, domains=[])],
+                    [refused(8, 3, domains=["GasBuiltin", "Struct"])], [refused(8, 3, gas_only=True)],
+                    [refused(8)], [refused(8, 2)], [refused(8, 3, 3)], [refused(8, "3")], [refused(8, 3.0)],
+                    [dict(good, types=3)], [{k: v for k, v in good.items() if k != "types"}],
+                    [dict(good, extra=1)], ["Array"], [[8, "Struct"]], [refused(False, 4)],
+                    None, "", {}, (good,)):
             with self.subTest(bad=bad):
                 self.assertFalse(gate.family_signatures(program, bad))
+        # An ambiguous declaration table cannot identify the payload.
+        program["type_declarations"].append(deepcopy(program["type_declarations"][2]))
+        self.assertFalse(gate.family_signatures(program, [good]))
+
+    def test_payload_identities_are_the_ones_the_checker_compares(self):
+        text = (gate.auto.ROOT / "checker/HairyCairoChecker/SierraCasm/AutomaticRegistry.lean").read_text()
+        layout = text[text.index("private def layoutOf"):text.index("def successLayout")]
+        for binding, identity in (("userId tuple", gate.TUPLE_ID), ("userId marker", gate.PANIC_ID)):
+            self.assertIn(f"{binding} == some\n    {json.dumps(identity, separators=(',', ':'))}", layout)
+
+    def test_each_route_explains_its_own_refusals(self):
+        """A refusal is judged against its own route's program and strength, never the other route's."""
+        name, on = "div_rem", {"reference": gate.WEAKER["typed-family"], "native": gate.WEAKER["typed-family"]}
+        program, near = self.payload_program()
+        empty = dict(type_declarations=program["type_declarations"], funcs=[])
+        keys = gate.auto.SIGNATURE_REFUSALS
+        row = dict(status="conditional", signature_refusals=[], native_signature_refusals=[],
+                   semantics={route: self.typing("exact-family") for route in gate.ROUTES})
+        good, bad = [self.refused(8, 3)], [self.refused(80 + near["a user struct"], near["a user struct"])]
+        both = dict.fromkeys(gate.ROUTES, program)
+        self.assertTrue(gate.typed_family(name, dict(row, **dict.fromkeys(keys.values(), good)), both, on))
+        for route in gate.ROUTES:
+            self.assertTrue(gate.typed_family(name, dict(row, **{keys[route]: good}), both, on))
+            self.assertFalse(gate.typed_family(name, dict(row, **{keys[route]: bad}), both, on))
+            # The entry exists only in the other route's program.
+            self.assertFalse(gate.typed_family(name, dict(row, **{keys[route]: good}),
+                                               dict(both, **{route: empty}), on))
+            missing = {k: v for k, v in row.items() if k != keys[route]}
+            with self.assertRaises(KeyError):
+                gate.typed_family(name, missing, both, on)
+        # u512_divmod: the deterministic reference admits no refusal, not even the payload.
+        mixed = dict(on, reference=gate.auto.semantic.DETERMINISTIC)
+        row.update(status="typed", semantics=dict(reference=self.typing("unique-raw"),
+                                                  native=self.typing("exact-family")))
+        self.assertTrue(gate.typed_family("u512_divmod", dict(row, native_signature_refusals=good), both, mixed))
+        self.assertFalse(gate.typed_family("u512_divmod", dict(row, native_signature_refusals=bad), both, mixed))
+        self.assertFalse(gate.typed_family("u512_divmod", dict(row, signature_refusals=good), both, mixed))
+
+    def test_the_default_gate_reads_native_refusals(self):
+        """A native refusal contradicts a deterministic native receipt, and a missing report is invalid."""
+        self.report["checker_sha256"] = "f" * 64
+        rows = [p["cases"][0] for p in self.report["profiles"].values()]
+        for row in rows:
+            row["native_signature_refusals"] = [self.refused(8, 3)]
+        for policies in (frozenset(), frozenset({"typed-family"})):
+            self.assertEqual(self.incomplete(policies, ("unique-raw", "unique-raw")),
+                             ([f"{v}/boolean_ops: incomplete typing" for v in self.report["profiles"]], []))
+        for row in rows:
+            del row["native_signature_refusals"]
+        with self.assertRaises(KeyError):
+            self.incomplete()
 
     def test_weaker_contracts_are_never_trusted_assumptions(self):
         """Accepting every trusted contract at once must not reach a weaker typing contract."""
@@ -390,7 +498,8 @@ class Qualification(unittest.TestCase):
         for version, profile in self.report["profiles"].items():
             profile["summary"]["typed"] = 100
             row = profile["cases"][0]
-            for edit in (dict(status="conditional"), dict(signature_refusals=["Array"]), dict(source_proof={})):
+            for edit in (dict(status="conditional"), dict(signature_refusals=["Array"]),
+                         dict(native_signature_refusals=["Array"]), dict(source_proof={})):
                 with self.subTest(version=version, edit=edit):
                     profile["cases"][0] = {**deepcopy(row), **edit}
                     self.assertTrue(self.gaps())
