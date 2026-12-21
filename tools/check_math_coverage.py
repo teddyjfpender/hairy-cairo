@@ -37,7 +37,9 @@ RULES = {"hc-math/uint/v1": ("u", 44), "hc-math/sint/v1": ("i", 34),
          "hc-math/bounded-trim/v1": ("bounded_int_trim_", 2),
          "hc-math/withdraw/v1": ("withdraw_gas", 1),
          "hc-math/mul-guarantee/v1": ("u128_mul_guarantee_verify", 1),
-         "hc-math/mul-witness/v1": ("u128_guarantee_mul", 1)}
+         "hc-math/mul-witness/v1": ("u128_guarantee_mul", 1),
+         "hc-math/array-read/v1": ("array_", 5),
+         "hc-math/box/v1": ("", 2)}
 PACKED = {f"{domain}_{op}" for domain in ("m31", "qm31") for op in ("add", "sub", "mul", "div")}
 REPRESENTATIONS = {
     "bytes31_to_felt252", "storage_address_to_felt252", "storage_address_from_base",
@@ -106,6 +108,24 @@ LAYOUT_FAMILIES = {
     "withdraw_gas": "hc-math/withdraw/v1",
     "u128_mul_guarantee_verify": "hc-math/mul-guarantee/v1",
     "u128_guarantee_mul": "hc-math/mul-witness/v1",
+    "array_pop_front": "hc-math/array-read/v1",
+    "array_snapshot_pop_front": "hc-math/array-read/v1",
+    "array_pop_front_consume": "hc-math/array-read/v1",
+    "array_get": "hc-math/array-read/v1",
+    "array_len": "hc-math/array-read/v1",
+    "unbox": "hc-math/box/v1",
+    "into_box": "hc-math/box/v1",
+}
+ARRAY_READS = {
+    "array_pop_front": "Any element width n: branch 0 exactly when [a, b] has a != b, rest [a + n, b] and a box at a",
+    "array_snapshot_pop_front": "Any element width n: branch 0 exactly when [a, b] has a != b, rest [a + n, b] and a box at a",
+    "array_pop_front_consume": "Any element width n: branch 0 exactly when a != b, rest [a + n, b] and a box at a; nothing when empty",
+    "array_get": "Any element width n: RC advances by one; branch 0 under the Sierra in-range condition with a box at a + i * n",
+    "array_len": "One-cell elements only: b - a",
+}
+BOXES = {
+    "unbox": "Any payload width n: exactly the n memory cells at the box pointer",
+    "into_box": "Any payload width n: the returned pointer addresses exactly the n input cells (address one when empty)",
 }
 BOUNDED = {
     "bounded_int_is_zero": "BoundedInt<L,H> intervals containing zero, with NonZero<BoundedInt<L,H>>",
@@ -184,6 +204,10 @@ def report(catalog, lean):
             raise ValueError("u128 product verifier inventory changed")
         if rules == "hc-math/mul-witness/v1" and rows != {"u128_guarantee_mul"}:
             raise ValueError("raw u128 product witness inventory changed")
+        if rules == "hc-math/array-read/v1" and rows != set(ARRAY_READS):
+            raise ValueError("array descriptor read inventory changed")
+        if rules == "hc-math/box/v1" and rows != set(BOXES):
+            raise ValueError("box inventory changed")
         if rules == "hc-math/downcast/v1" and rows != {"downcast"}:
             raise ValueError("unsigned downcast inventory changed")
         if rules == "hc-math/redeposit/v1" and rows != {"redeposit_gas"}:
@@ -303,13 +327,17 @@ def report(catalog, lean):
             "scope": (
                 "Receipt-free. The meaning is proved once over every input reference list and relative "
                 "target (Impl.direct_sound). Per site only the nominal declaration, an arithmetic side "
-                "condition and agreement with the real registry are evaluated. Exact deterministic "
-                "outcome on the whole admitted domain, a total executable evaluator and a law in "
-                "integers. No operand provenance, deferred or external settlement, or claim about "
-                "cells outside the Sierra outputs."
+                "condition and agreement with the real registry are evaluated. Exact rules have a "
+                "deterministic outcome on the whole admitted domain; raw rules (the u128 product witness "
+                "and into_box) leave hint-chosen cells open. Every rule has a total executable evaluator "
+                "and a law. Heap-reading rules (box) hold in the run's own write-once memory. No operand "
+                "provenance, ownership, deferred or external settlement, or claim about cells outside the "
+                "Sierra outputs."
             ),
         },
         "trim_specializations": TRIMS,
+        "array_read_specializations": ARRAY_READS,
+        "box_specializations": BOXES,
         "withdraw_specialization": (
             "Constant metadata charge k < 2^128 with no builtin token counts. Success exactly when "
             "k <= g for a counter g < 2^128, leaving g - k. Priced withdrawals, withdraw_gas_all and "
@@ -376,6 +404,8 @@ def negative_controls(catalog, lean, snapshot):
                  "withdraw_alias", "withdraw_lost", "withdraw_stale", "withdraw_all",
                  "product_alias", "product_lost", "product_stale", "product_producer",
                  "producer_lost", "producer_stale", "producer_verifier",
+                 "array_read_alias", "array_read_lost", "array_read_stale", "array_read_append",
+                 "box_alias", "box_lost", "box_stale", "box_constant",
                  "refund_alias", "refund_lost", "refund_stale", "refund_duplicate",
                  "local_alias", "local_lost", "local_stale", "local_duplicate",
                  "array_alias", "array_lost", "array_stale", "array_duplicate",
@@ -405,7 +435,7 @@ def negative_controls(catalog, lean, snapshot):
         index = deepcopy(catalog)
         (unsigned, signed, field, literal, boolean, bounded, arithmetic,
          movement, store, struct, scalar, enum, cast, array, align, jump, raw, tracking, frame, local, refund, reads, downcast, address, view, representation, packed,
-         trim, withdraw, product, producer) = altered["groups"]
+         trim, withdraw, product, producer, array_read, box) = altered["groups"]
         if kind == "packed_lost":
             packed["witnesses"].remove("qm31_div")
         elif kind == "packed_alias":
@@ -495,6 +525,26 @@ def negative_controls(catalog, lean, snapshot):
         elif kind == "producer_verifier":
             for key in ("inventory", "witnesses"):
                 producer[key].append("u128_mul_guarantee_verify")
+        elif kind == "array_read_alias":
+            for key in ("inventory", "witnesses"):
+                array_read[key][0] = "array_pop_back"
+        elif kind == "array_read_lost":
+            array_read["witnesses"].remove("array_get")
+        elif kind == "array_read_stale":
+            array_read["rules"] = "hc-math/array-read/v0"
+        elif kind == "array_read_append":
+            for key in ("inventory", "witnesses"):
+                array_read[key].append("array_append")
+        elif kind == "box_alias":
+            for key in ("inventory", "witnesses"):
+                box[key][0] = "box_forward_snapshot"
+        elif kind == "box_lost":
+            box["witnesses"].remove("into_box")
+        elif kind == "box_stale":
+            box["rules"] = "hc-math/box/v0"
+        elif kind == "box_constant":
+            for key in ("inventory", "witnesses"):
+                box[key].append("const_as_box")
         elif kind == "refund_alias":
             refund["inventory"] = refund["witnesses"] = ["redeposit_gas_extra"]
         elif kind == "refund_lost":

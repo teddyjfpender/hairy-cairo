@@ -9,6 +9,9 @@ uncovered. Restore only the generic dispatch family: each one is covered
 again with the identical rules version. Mutated declaration tables must
 then be refused by the generic path alone. The production classifier is
 the empty withholding (`Coverage.classify_eq`, checked here on every row).
+The same is done for the trim, withdrawal, array read and box families;
+the width-generic families must also derive a different layout, or none,
+when the element's declared width changes.
 -/
 
 open HairyCairoSpec HairyCairoChecker HairyCairoChecker.Math
@@ -119,6 +122,35 @@ private def withdrawals (folder name : String) : IO Nat := do
     restored := restored + 1
   return restored
 
+/-- Withhold a width-generic family: each of its declarations becomes
+uncovered and the family alone restores the identical version. An empty
+size table, a changed element width or a wrong name is refused. -/
+private def widths (folder name key version : String) (F : Layout.Family) : IO Nat := do
+  let p ← load folder name
+  let mut restored := 0
+  for (_,d) in p.libfuncs do
+    unless F.names.contains d.generic do continue
+    let base := rule {} p d
+    require s!"{name}: {d.generic} classify differs from the empty withholding"
+      (base == (Coverage.classify p d ctx).map Subtype.val)
+    -- Rules ahead of the family keep their rows; count only family rows.
+    unless base == some version do continue
+    require s!"{name}: withheld {d.generic} still covered" (rule {rules := [key]} p d).isNone
+    require s!"{name}: {d.generic} family did not resolve" (Layout.resolve F p d ctx).isSome
+    require s!"{name}: {d.generic} accepted an empty size table"
+      (Layout.resolve F {p with sizes := []} d ctx).isNone
+    require s!"{name}: {d.generic} accepted a wrong name"
+      (Layout.resolve F p {d with generic := "array_snapshot_pop_back"} ctx).isNone
+    let some id := d.args.head?.bind V1.typeArg | throw (fail "missing element type")
+    let l := (Layout.resolve F p d ctx).map (fun x => F.Admits p d ctx x.val)
+    require s!"{name}: {d.generic} admission not decided" l.isSome
+    let wide := {p with sizes := p.sizes.map fun (n,s) => (n, if n == id then {s with size := s.size + 1} else s)}
+    require s!"{name}: {d.generic} resolved the old layout after widening"
+      ((Layout.resolve F wide d ctx).all fun x => (Layout.resolve F p d ctx).all fun y =>
+        @decide (x.val = y.val) (F.deq _ _) = false)
+    restored := restored + 1
+  return restored
+
 def main (args : List String) : IO Unit := do
   let folder := args.headD "../build/targets/2.22.0/corpus"
   let mut total := 0
@@ -137,3 +169,12 @@ def main (args : List String) : IO Unit := do
   let n ← withdrawals folder "loop_sum"
   require "loop_sum: no withdraw_gas declaration" (n > 0)
   IO.println s!"held-out withdrawal family restored {n} declarations"
+  let mut reads := 0
+  let mut boxes := 0
+  for name in ["array_ops","byte_array","struct_option"] do
+    reads := reads + (← widths folder name "arrayRead" ArrayRead.version ArrayRead.family)
+    boxes := boxes + (← widths folder name "box" Box.version Box.family)
+  require "no array read declaration" (reads > 0)
+  require "no box declaration" (boxes > 0)
+  IO.println s!"held-out array read family restored {reads} declarations"
+  IO.println s!"held-out box family restored {boxes} declarations"

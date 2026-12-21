@@ -2211,6 +2211,34 @@ private def witness : {n // Proved MulWitness.rule n} :=
   ⟨"u128_guarantee_mul", ⟨fixture, ⟨"u128_guarantee_mul",[]⟩, plain, (),
     admitted (by decide +kernel), rfl⟩, ⟨_, _, MulWitness.witness⟩, fun _ _ _ _ => Layout.complete⟩
 
+/-- One descriptor read admitted on the fixture with a one-cell element. -/
+private def read (name : String) (l : ArrayRead.Shape)
+    (h : @decide ((Direct.family ArrayRead.rule).Admits fixture ⟨name,[arg 1]⟩ plain l)
+      (Layout.instDecidableAdmits _ _ _ _ _) = true) : {n // Proved ArrayRead.rule n} :=
+  ⟨name, ⟨fixture, ⟨name,[arg 1]⟩, plain, l, admitted h, rfl⟩, ⟨_, _, ArrayRead.witness⟩,
+    fun _ _ _ _ => Layout.complete⟩
+
+private def popFront := read "array_pop_front" (.pop 1 false) (by decide +kernel)
+private def snapshotPopFront := read "array_snapshot_pop_front" (.pop 1 false) (by decide +kernel)
+private def popConsume := read "array_pop_front_consume" (.pop 1 true) (by decide +kernel)
+private def arrayGet := read "array_get" (.get 1) (by decide +kernel)
+private def arrayLen := read "array_len" (.len 1) (by decide +kernel)
+
+/-- Heap-reading families: admitted on a fixture, realized standalone in
+their own memory, and meaningful at every admitted site. -/
+private def HeapProved (D : HeapDirect.Rule) (name : String) : Prop :=
+  (∃ p d ctx l, (HeapDirect.family D).Admits p d ctx l ∧ d.generic = name) ∧
+    (∃ l xs, HeapDirect.Realized D l xs) ∧
+    ∀ p d ctx l, (HeapDirect.family D).Admits p d ctx l → (HeapDirect.family D).Meaning p d ctx l
+
+private def unbox : {n // HeapProved Box.rule n} :=
+  ⟨"unbox", ⟨fixture, ⟨"unbox",[arg 1]⟩, plain, Box.Shape.unbox 1, admitted (by decide +kernel), rfl⟩,
+    ⟨_, _, Box.witness⟩, fun _ _ _ _ => Layout.complete⟩
+
+private def intoBox : {n // HeapProved Box.rule n} :=
+  ⟨"into_box", ⟨fixture, ⟨"into_box",[arg 1]⟩, plain, Box.Shape.into 1, admitted (by decide +kernel), rfl⟩,
+    ⟨_, _, Box.witness⟩, fun _ _ _ _ => Layout.complete⟩
+
 -- Refusals through the same registry path.
 #guard (Layout.resolve Trim.family fixture ⟨"bounded_int_trim_max",[arg 2]⟩ plain).isNone
 #guard (Layout.resolve Trim.family fixture ⟨"bounded_int_trim_mid",[arg 1]⟩ plain).isNone
@@ -2228,6 +2256,26 @@ private def witness : {n // Proved MulWitness.rule n} :=
 #guard MulWitness.rule.exact == false
 #guard (Layout.resolve MulWitness.family fixture ⟨"u128_guarantee_mul",[arg 1]⟩ plain).isNone
 #guard Trim.rule.names == [trimMax.val, trimMin.val]
+#guard ArrayRead.version == "hc-math/array-read/v1"
+#guard Box.version == "hc-math/box/v1"
+#guard ArrayRead.rule.names == [popFront.val, snapshotPopFront.val, popConsume.val, arrayGet.val, arrayLen.val]
+#guard Box.rule.names == [unbox.val, intoBox.val]
+-- Allocation and append stay with the exact felt252 rule; aliases, wider
+-- lengths, a missing argument and an unknown element type are refused.
+#guard (Layout.resolve ArrayRead.family fixture ⟨"array_new",[arg 1]⟩ plain).isNone
+#guard (Layout.resolve ArrayRead.family fixture ⟨"array_append",[arg 1]⟩ plain).isNone
+#guard (Layout.resolve ArrayRead.family fixture ⟨"array_pop_back",[arg 1]⟩ plain).isNone
+#guard (Layout.resolve ArrayRead.family fixture ⟨"array_get",[]⟩ plain).isNone
+#guard (Layout.resolve ArrayRead.family fixture ⟨"array_get",[arg 2]⟩ plain).isNone
+#guard (Layout.resolve ArrayRead.family {fixture with sizes := [(1,⟨2,true⟩)]} ⟨"array_len",[arg 1]⟩ plain).isNone
+#guard (Layout.resolve ArrayRead.family {fixture with sizes := [(1,⟨2,true⟩)]}
+  ⟨"array_get",[arg 1]⟩ plain).isSome
+#guard (Layout.resolve Box.family fixture ⟨"unbox",[arg 2]⟩ plain).isNone
+#guard (Layout.resolve Box.family fixture ⟨"unbox",[arg 1, arg 1]⟩ plain).isNone
+#guard (Layout.resolve Box.family fixture ⟨"local_into_box",[arg 1]⟩ plain).isNone
+#guard (Layout.resolve Box.family fixture ⟨"const_as_box",[arg 1]⟩ plain).isNone
+#guard (Layout.resolve Box.family fixture ⟨"box_forward_snapshot",[arg 1]⟩ plain).isNone
+#guard Box.rule.exact == false
 
 private def row (rules : String) (inventory witnesses : List String) := Lean.Json.mkObj [
   ("rules", Lean.toJson rules), ("inventory", Lean.toJson inventory), ("witnesses", Lean.toJson witnesses)]
@@ -2236,6 +2284,9 @@ def trim := row Trim.version Trim.rule.names [trimMax.val, trimMin.val]
 def gas := row Withdraw.version Withdraw.rule.names [withdraw.val]
 def product := row MulVerify.version MulVerify.rule.names [verify.val]
 def producer := row MulWitness.version MulWitness.rule.names [witness.val]
+def arrayRead := row ArrayRead.version ArrayRead.rule.names
+  [popFront.val, snapshotPopFront.val, popConsume.val, arrayGet.val, arrayLen.val]
+def box := row Box.version Box.rule.names [unbox.val, intoBox.val]
 
 end FamilyRows
 
@@ -2260,7 +2311,7 @@ private def exportInventory : IO Unit := do
         ("witnesses", Lean.toJson [alignRow.val])], JumpRows.group, WordWitnessRows.group, TrackingRows.group, FrameRows.group,
         LocalStoreRows.group, RedepositRows.group, GasReadRows.group, DowncastRows.group, AddressRows.group,
         PacketRows.group, ← RepresentationRows.group, ← PackedRows.group, FamilyRows.trim,
-        FamilyRows.gas, FamilyRows.product, FamilyRows.producer]),
+        FamilyRows.gas, FamilyRows.product, FamilyRows.producer, FamilyRows.arrayRead, FamilyRows.box]),
     ("single_cell", MovementRows.group),
     ("settled", BoundedRows.combined),
     ("families", Lean.toJson (V1.families.map Prod.fst)),

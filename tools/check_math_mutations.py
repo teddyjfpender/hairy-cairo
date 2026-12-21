@@ -77,6 +77,9 @@ TRIM = CHECK.with_name("Trim.lean")
 WITHDRAW = CHECK.with_name("Withdraw.lean")
 MUL_VERIFY = CHECK.with_name("MulVerify.lean")
 MUL_WITNESS = CHECK.with_name("MulWitness.lean")
+HEAP_DIRECT = CHECK.with_name("HeapDirect.lean")
+ARRAY_READ = CHECK.with_name("ArrayRead.lean")
+BOX = CHECK.with_name("Box.lean")
 FRAME = MATH.with_name("Frame.lean")
 FRAME_BRIDGE = BRIDGE.with_name("MathFrame.lean")
 FRAME_CHECK = CHECK.with_name("Frame.lean")
@@ -890,6 +893,18 @@ MUTATIONS = [
     (MUL_VERIFY, "rule", "ys = [[rc + Felt.ofNat' 9]] ∧", "ys = [[rc + Felt.ofNat' 8]] ∧"),
     (MUL_VERIFY, "witness", "(207, 0), (208, 15)", "(207, 0), (208, 14)"),
     (MUL_WITNESS, "rule", "∃ hi lo, ys = [[hi], [lo], [a, b, hi, lo]]", "∃ hi lo, ys = [[hi], [lo], [a, b, lo, hi]]"),
+    # Heap-reading template and the width-generic array and box families.
+    (HEAP_DIRECT, "agree", "D.Nominal p d l ∧ D.Legal l ∧ p.implFor d ctx = some (D.impl l)",
+     "D.Nominal p d l ∧ D.Legal l"),
+    (HEAP_DIRECT, "agree", "(D.impl l).build T ins = some c → c.ImplementsH (D.sem l) ins\n",
+     "(D.impl l).build T ins = some c → c.ImplementsH (D.sem l) []\n"),
+    (ARRAY_READ, "det", "  | .len n => n = 1\n", "  | .len n => 0 < n\n"),
+    (ARRAY_READ, "total", "i.val < 2 ^ 32 ∧ GetCase n a b i", "i.val < 2 ^ 32"),
+    (ARRAY_READ, "witness", "[(50, 10), (51, 13)]", "[(50, 10), (51, 14)]"),
+    (BOX, "law", "∃ v, ys = [v] ∧ H.read p n = some v", "∃ v, ys = [v] ∧ H.read p (n + 1) = some v"),
+    (BOX, "dom", "xs = [v] ∧ v.length = n ∧ H.read p n = some v ∧ (n = 0 → p = 1)",
+     "xs = [v] ∧ v.length = n + 1 ∧ H.read p n = some v ∧ (n = 0 → p = 1)"),
+    (BOX, "witness", "(rs := [[.deref ⟨.fp, 0⟩]])", "(rs := [[.deref ⟨.fp, 1⟩]])"),
     (LOCAL_REPORT, "classify_eq", "independentWith w p d ctx <|> layoutFrom w p d ctx families <|> packet",
      "layoutFrom w p d ctx families <|> independentWith w p d ctx <|> packet"),
 ]

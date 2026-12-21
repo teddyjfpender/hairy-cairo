@@ -28,6 +28,8 @@ import HairyCairoChecker.Math.Trim
 import HairyCairoChecker.Math.Withdraw
 import HairyCairoChecker.Math.MulVerify
 import HairyCairoChecker.Math.MulWitness
+import HairyCairoChecker.Math.ArrayRead
+import HairyCairoChecker.Math.Box
 
 /-! # Mathematical coverage of concrete Sierra invocations
 
@@ -464,7 +466,8 @@ private def independent (p : V1.Sierra) (d : V1.Decl) (ctx : ImplCtx) :
 
 /-- Every generic layout family, in order of preference. -/
 def families : List Layout.Family :=
-  [Dispatch.family, Trim.family, Withdraw.family, MulVerify.family, MulWitness.family]
+  [Dispatch.family, Trim.family, Withdraw.family, MulVerify.family, MulWitness.family,
+    ArrayRead.family, Box.family]
 
 private def layoutFrom (w : Layout.Withhold) (p : V1.Sierra) (d : V1.Decl) (ctx : ImplCtx) :
     List Layout.Family → Option {v // Evidence p d ctx v}

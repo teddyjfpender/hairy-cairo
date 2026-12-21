@@ -2,7 +2,7 @@
 
 The [coverage report](mathematical-operations-coverage.json) records the
 versioned rules, witnesses and remaining gaps for the pinned
-[Cairo 2.22.0 catalog](../../libfuncs/index.json). **172 of the 288 generic Sierra IDs**
+[Cairo 2.22.0 catalog](../../libfuncs/index.json). **179 of the 288 generic Sierra IDs**
 have at least one specialization with an exact Sierra result or result
 family, conditional CASM soundness and a constructive execution proof for
 the standalone CASM fragment. Each ID appears once across the four
@@ -10,14 +10,14 @@ disjoint groups below.
 
 | Evidence in this version | IDs |
 | --- | ---: |
-| Exact result or family, conditional CASM soundness and a standalone VM witness | 172 |
+| Exact result or family, conditional CASM soundness and a standalone VM witness | 179 |
 | Exact result or family and conditional CASM soundness, VM existence open | 0 |
-| Local families without this mathematical bridge | 113 |
+| Local families without this mathematical bridge | 106 |
 | Whole-program calls outside this operation model | 3 |
 
 An ID counts once even when several widths use one implementation.
 Coverage of one declaration leaves other specializations open. The
-116 IDs outside these rules can have other proofs, including existing
+109 IDs outside these rules can have other proofs, including existing
 CASM refinement theorems. The catalog determines the denominator only.
 The version and counts above apply to the pinned 2.22.0 catalog. A corpus
 case from a different release does not establish coverage of that release.
@@ -100,8 +100,8 @@ invocations and the declarations they reference before changing these pins.
 
 | Profile | Reference invocations covered across 100 programs | Native invocations covered across 100 programs |
 | --- | ---: | ---: |
-| 2.19.6 | 22,359 of 25,086 | 22,811 of 25,540 |
-| 2.22.0 | 22,491 of 24,915 | 22,984 of 25,397 |
+| 2.19.6 | 22,607 of 25,086 | 23,061 of 25,540 |
+| 2.22.0 | 22,739 of 24,915 | 23,234 of 25,397 |
 
 An invocation counts once per static Sierra statement. Returns are
 excluded. The denominator includes control flow, storage operations and
@@ -929,6 +929,26 @@ and the law.
 | [Withdraw](../../checker/HairyCairoChecker/Math/Withdraw.lean) | `withdraw_gas` | `hc-math/withdraw/v1` | constant metadata charge `k < 2^128`, no token counts | branch 0 exactly when `k ≤ g`, remainder `g - k` |
 | [MulVerify](../../checker/HairyCairoChecker/Math/MulVerify.lean) | `u128_mul_guarantee_verify` | `hc-math/mul-guarantee/v1` | ordinary verifier | exactly the guarantees with `a * b = hi * 2^128 + lo`, pointer + 9 |
 | [MulWitness](../../checker/HairyCairoChecker/Math/MulWitness.lean) | `u128_guarantee_mul` | `hc-math/mul-witness/v1` | ordinary producer, raw (`exact := false`) | output shape only; the limbs are hint cells until verification |
+| [ArrayRead](../../checker/HairyCairoChecker/Math/ArrayRead.lean) | `array_pop_front`, `array_snapshot_pop_front`, `array_pop_front_consume`, `array_get`, `array_len` | `hc-math/array-read/v1` | any element width `n` from the size table; `array_len` only for `n = 1` | the Sierra descriptor relation: pop branch 0 exactly when `a ≠ b` with `[a + n, b]` and a box at `a`; get advances RC by one and boxes `a + i * n` in range; len `b - a` |
+
+[HeapDirect.lean](../../checker/HairyCairoChecker/Math/HeapDirect.lean) is
+the same template for direct builders whose relation reads the run's
+write-once memory. The domain, totality (for some allocation choice) and
+law are stated per heap and `HeapDirect.agree` is proved once; the
+refinement is `Compiled.ImplementsH` from `Impl.direct_sound`.
+
+| Family | Generic IDs | Version | Admitted layouts | Law |
+| --- | --- | --- | --- | --- |
+| [Box](../../checker/HairyCairoChecker/Math/Box.lean) | `unbox`, `into_box` | `hc-math/box/v1` | any payload width `n` from the size table; raw (`exact := false`, the `into_box` pointer is the allocation hint's choice) | `unbox` returns exactly the `n` cells at the pointer; `into_box` returns a pointer addressing exactly the `n` input cells (address one when empty) |
+
+The array family states pointer arithmetic on the two-cell descriptor
+only. It makes no claim about segment contents, descriptor well-formedness
+or ownership. `array_new` and `array_append` stay with the exact
+`hc-math/array/v1` felt252 rule: `tools/check_array_math.lean` requires
+that every other `array_new` and `array_append` declaration stays
+uncovered, so a wider allocation or append needs a reviewed change to that
+control. `const_as_box` and `local_into_box` lower through helpers and are
+not part of the box family.
 
 [Narrowed](../../checker/HairyCairoChecker/Math/Narrowed.lean) proves the
 same template for `downcast` (any `Impl.downcast F T` with
@@ -941,8 +961,9 @@ that control.
 None of these rows claims operand provenance, a value for cells outside
 the Sierra outputs, deferred or external settlement, or, for
 `withdraw_gas`, that the charge is the right one (`gas_metadata`).
-Runtime-priced withdrawals, `withdraw_gas_all`, builtin records and
-`u256_safe_divmod` remain open. [check_generic_ops.lean](../../tools/check_generic_ops.lean)
+Runtime-priced withdrawals, `withdraw_gas_all`, builtin records,
+`u256_safe_divmod`, `const_as_box`, `local_into_box` and wider
+`array_new`/`array_append` remain open. [check_generic_ops.lean](../../tools/check_generic_ops.lean)
 also withholds the trim and withdrawal families: the trim declarations
 in `small_checks` and `mutual_recursion` and the withdrawal in `loop_sum`
 become uncovered and return with the same version, while an empty type

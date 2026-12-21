@@ -32,7 +32,9 @@
     "hc-math/bounded-trim/v1": 2,
     "hc-math/withdraw/v1": 1,
     "hc-math/mul-guarantee/v1": 1,
-    "hc-math/mul-witness/v1": 1
+    "hc-math/mul-witness/v1": 1,
+    "hc-math/array-read/v1": 5,
+    "hc-math/box/v1": 2
   },
   "unit": "distinct generic Sierra IDs with a proved standalone specialization",
   "scope": "standalone operation proofs on admitted declarations only, no whole-program verdict",
@@ -190,13 +192,31 @@
       "bounded_int_trim_min": "hc-math/bounded-trim/v1",
       "withdraw_gas": "hc-math/withdraw/v1",
       "u128_mul_guarantee_verify": "hc-math/mul-guarantee/v1",
-      "u128_guarantee_mul": "hc-math/mul-witness/v1"
+      "u128_guarantee_mul": "hc-math/mul-witness/v1",
+      "array_pop_front": "hc-math/array-read/v1",
+      "array_snapshot_pop_front": "hc-math/array-read/v1",
+      "array_pop_front_consume": "hc-math/array-read/v1",
+      "array_get": "hc-math/array-read/v1",
+      "array_len": "hc-math/array-read/v1",
+      "unbox": "hc-math/box/v1",
+      "into_box": "hc-math/box/v1"
     },
-    "scope": "Receipt-free. The meaning is proved once over every input reference list and relative target (Impl.direct_sound). Per site only the nominal declaration, an arithmetic side condition and agreement with the real registry are evaluated. Exact deterministic outcome on the whole admitted domain, a total executable evaluator and a law in integers. No operand provenance, deferred or external settlement, or claim about cells outside the Sierra outputs."
+    "scope": "Receipt-free. The meaning is proved once over every input reference list and relative target (Impl.direct_sound). Per site only the nominal declaration, an arithmetic side condition and agreement with the real registry are evaluated. Exact rules have a deterministic outcome on the whole admitted domain; raw rules (the u128 product witness and into_box) leave hint-chosen cells open. Every rule has a total executable evaluator and a law. Heap-reading rules (box) hold in the run's own write-once memory. No operand provenance, ownership, deferred or external settlement, or claim about cells outside the Sierra outputs."
   },
   "trim_specializations": {
     "bounded_int_trim_max": "Any integer type with range [lo, hi), -2^128 <= lo < hi <= 2^128; removes hi - 1",
     "bounded_int_trim_min": "Any integer type with range [lo, hi), -2^128 <= lo < hi <= 2^128; removes lo"
+  },
+  "array_read_specializations": {
+    "array_pop_front": "Any element width n: branch 0 exactly when [a, b] has a != b, rest [a + n, b] and a box at a",
+    "array_snapshot_pop_front": "Any element width n: branch 0 exactly when [a, b] has a != b, rest [a + n, b] and a box at a",
+    "array_pop_front_consume": "Any element width n: branch 0 exactly when a != b, rest [a + n, b] and a box at a; nothing when empty",
+    "array_get": "Any element width n: RC advances by one; branch 0 under the Sierra in-range condition with a box at a + i * n",
+    "array_len": "One-cell elements only: b - a"
+  },
+  "box_specializations": {
+    "unbox": "Any payload width n: exactly the n memory cells at the box pointer",
+    "into_box": "Any payload width n: the returned pointer addresses exactly the n input cells (address one when empty)"
   },
   "withdraw_specialization": "Constant metadata charge k < 2^128 with no builtin token counts. Success exactly when k <= g for a counter g < 2^128, leaving g - k. Priced withdrawals, withdraw_gas_all and the gas_metadata obligation are excluded.",
   "mul_guarantee_specialization": "Ordinary verifier only. Exactly the guarantees with a, b, hi, lo < 2^128 and a * b = hi * 2^128 + lo.",
@@ -223,15 +243,20 @@
     "pinned": 288,
     "local_families": 285,
     "whole_program_calls": 3,
-    "exact_sierra_and_conditional_casm": 172,
-    "also_constructive_local_execution": 172,
-    "without_this_mathematical_bridge": 116
+    "exact_sierra_and_conditional_casm": 179,
+    "also_constructive_local_execution": 179,
+    "without_this_mathematical_bridge": 109
   },
   "disjoint_groups": {
     "bridge_and_local_witness": [
       "alloc_local",
       "array_append",
+      "array_get",
+      "array_len",
       "array_new",
+      "array_pop_front",
+      "array_pop_front_consume",
+      "array_snapshot_pop_front",
       "bool_and_impl",
       "bool_not_impl",
       "bool_or_impl",
@@ -316,6 +341,7 @@
       "i8_to_felt252",
       "i8_try_from_felt252",
       "i8_wide_mul",
+      "into_box",
       "into_u96_guarantee",
       "jump",
       "m31_add",
@@ -398,6 +424,7 @@
       "u8_to_felt252",
       "u8_try_from_felt252",
       "u8_wide_mul",
+      "unbox",
       "unwrap_non_zero",
       "upcast",
       "withdraw_gas"
@@ -405,15 +432,10 @@
     "bridge_without_local_witness": [],
     "uncovered_local_families": [
       "add_circuit_input",
-      "array_get",
-      "array_len",
-      "array_pop_front",
-      "array_pop_front_consume",
       "array_slice",
       "array_snapshot_multi_pop_back",
       "array_snapshot_multi_pop_front",
       "array_snapshot_pop_back",
-      "array_snapshot_pop_front",
       "bitwise",
       "blake2s_compress",
       "blake2s_compress_guarantees",
@@ -463,7 +485,6 @@
       "init_circuit_data",
       "int_range_pop_front",
       "int_range_try_new",
-      "into_box",
       "keccak_syscall",
       "library_call_syscall",
       "local_into_box",
@@ -514,7 +535,6 @@
       "u96_limbs_less_than_guarantee_verify",
       "u96_limbs_less_than_guarantee_verify_v2",
       "u96_single_limb_less_than_guarantee_verify",
-      "unbox",
       "unsafe_panic",
       "withdraw_gas_all"
     ],
