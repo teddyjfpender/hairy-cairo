@@ -411,7 +411,8 @@ def inspect_operations(version, raw, report, rules, backend=None):
     names = {d["id"]["id"]: d["long_id"]["generic_id"] for d in decls}
     ensure(len(names) == len(decls), "duplicate libfunc ID")
     ensure(isinstance(report, dict) and set(report) == {
-        "format", "upstream", "production", "scope", "statements", "backend", "rows", "every_invocation", "obligations"
+        "format", "upstream", "production", "scope", "statements", "backend", "rows", "every_invocation", "obligations",
+        "range_segment"
     } and report["format"] == "hc-check/operation-coverage/v2" and report["production"] is False
            and report["scope"] == "standalone-specializations" and report["upstream"] == "cairo-lang-" + version,
            "invalid operation coverage scope")
@@ -444,7 +445,28 @@ def inspect_operations(version, raw, report, rules, backend=None):
             counts[item[2]] += 1
     ensure(report["every_invocation"] is (not missing), "operation completeness differs from rows")
     inspect_obligations(sites, report["obligations"], proof["proof_scopes"])
+    inspect_range_segment(report["obligations"], report["range_segment"])
     return counts, missing
+
+
+RANGE_SEGMENT = {"theorem": "HairyCairoChecker.V1.check_rc",
+                 "receipt_theorem": "HairyCairoChecker.V1.check_range_open",
+                 "assumption": "HairyCairoChecker.V1.RcAir"}
+
+
+def inspect_range_segment(uses, segment):
+    """Bind the kernel's range-check segment verdict to the exact indexed obligations.
+
+    The open list must be the indexed list, minus exactly its range_check rows
+    when the kernel reports the segment check passed (check_range_open). The
+    verdict names the trusted AIR builtin contract it rests on. Release gates
+    still read the indexed list until they consume this verdict explicitly.
+    """
+    ensure(isinstance(segment, dict) and set(segment) == {"discharged", "open_obligations", *RANGE_SEGMENT}
+           and type(segment["discharged"]) is bool
+           and all(segment[key] == name for key, name in RANGE_SEGMENT.items()), "invalid range segment verdict")
+    expected = [u for u in uses if not (segment["discharged"] and u[1] == "range_check")]
+    ensure(segment["open_obligations"] == expected, "range segment open obligations disagree with indexed obligations")
 
 
 def return_control(checker, files, sites):

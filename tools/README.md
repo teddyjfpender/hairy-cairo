@@ -8,7 +8,7 @@ Python 3 (standard library only). Always run isolated: `python3 -I tools/<script
 | `lean-allowlist.txt` | reviewed exceptions to the Lean trust rule (empty) |
 | `axiom_audit.lean` | `make audit-axioms`: every theorem and definition in spec/ and checker/ depends only on `propext`, `Classical.choice`, `Quot.sound`; no `opaque` constants |
 | `run_checker_tests.py` | `hc-check` accepts `checker/test/accept`, rejects `checker/test/reject` |
-| `measure_rc_plan.py` | diagnostic only: run `hc-check sierra-casm-rc-plan` on every corpus case (reference and native) and split the release `range_check` rows into stage B, stage A only and neither, and count the rows whose program passes the proved check `rcValidB` (`checked`) with the statements that fail it. Discharges nothing |
+| `measure_rc_plan.py` | diagnostic only: run `hc-check sierra-casm-rc-plan` on every corpus case (reference and native) and split the release `range_check` rows into stage B, stage A only and neither, and count the rows whose program passes the proved check `rcValidB` (`checked`) with the statements that fail it, and the rows whose program passes the kernel's full segment check (`segment`, `Report.rcSegment`, consumed by `V1.check_rc`). Discharges nothing |
 | `check_lean_vm.py` | [Cross-check closed and open execution](../docs/spec/cairo-vm-lean.md) with the separate Lean Cairo VM and optionally OCaml |
 | `lean_execution.py` | produce an untrusted closed execution witness from a prepared cairo-vm-lean checkout and a hint-free CASM file |
 | `check_gas.py` | compare metered registry claims and all gas amounts against the pinned oracle and Lean, add `--check-driver` for strict publication checks |

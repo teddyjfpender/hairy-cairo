@@ -1,4 +1,4 @@
-import HairyCairoChecker.SierraCasm.Kernel
+import HairyCairoChecker.SierraCasm.RcSound
 import HairyCairoSpec.Core.Lower
 
 /-! A separate entry point that never accepts partial certificates.
@@ -76,5 +76,56 @@ theorem check_sound_core :
   obtain ⟨vs, returned, stack, _⟩ := result.resolve_right core.1
   obtain ⟨v, he, rfl⟩ := core.2 vs returned
   exact ⟨v, he, stack⟩
+
+/-! ## Range-check premise discharged
+
+When the range-check segment check passed (`Report.rcSegment`), `check_rc` replaces the per-site
+range-check hypothesis by the AIR builtin contract `RcAir` (a trusted assumption), a run shorter
+than `2^64` steps and code loaded at least `2^32` below `2^64`. -/
+
+/-- `check_sound_typed` with the range-check premise discharged by `check_rc`. -/
+theorem check_sound_typed_segment {p : Sierra} {c : Casm} {cert : Cert} {md : Meta} {r : Report}
+    (accepted : checkComplete p c cert md = .ok r) (hseg : r.rcSegment = true)
+    {f : SFunc} {e : Nat} (hfe : (f, some e) ∈ p.funcs.zip cert.entries) {args : List Refine.Value}
+    (hsizes : p.sizesOf (f.params.map (·.2)) = .ok (args.map List.length))
+    {mem : Memory} {base : Nat} {s₀ t : Registers} {N : Nat}
+    (hload : Loaded mem base c.bytecode.toList) (hbase : base + c.bytecode.size + 2 ^ 32 < 2 ^ 64)
+    (htotal : ∀ a, (mem a).isSome) (hpc₀ : s₀.pc = base + e) (hap₀ : s₀.ap = s₀.fp)
+    (hparams : RefExpr.eval mem s₀ (paramCells args.flatten.length) = some args.flatten)
+    {enabled : Bool} (hrun : RunS mem ((annotOf p c cert md r.envs).Live mem enabled base s₀.fp) N s₀ t)
+    (hfinal : (annotOf p c cert md r.envs).RetPc base t.pc) (htfp : t.fp = s₀.fp)
+    (hap : ∀ m u, RunS mem ((annotOf p c cert md r.envs).Live mem enabled base s₀.fp) m s₀ u →
+      u.ap < 2 ^ 64)
+    (hN : N < 2 ^ 64) (hair : RcAir p f mem s₀ t)
+    (τ : Typing (strictMeaning p md) ⟨mem, base + c.bytecode.toList.length⟩)
+    (initial : τ.holds f.entry (Refine.Env.ofList (f.params.map (·.1)) args)) :
+    ∃ vs, Returns (strictMeaning p md) ⟨mem, base + c.bytecode.toList.length⟩ f.entry (Refine.Env.ofList (f.params.map (·.1)) args) vs ∧
+      (stackRef vs.flatten.length).eval mem t = some vs.flatten ∧ t.fp = s₀.fp := by
+  obtain ⟨hcheck, hcomplete⟩ := checkComplete_ok accepted
+  exact check_sound_typed p c cert md r accepted f e hfe args hsizes mem base s₀ t N hload (by omega)
+    htotal hpc₀ hap₀ hparams enabled hrun hfinal htfp hap
+    (check_rc hcheck hcomplete hseg hfe hload hbase hpc₀ hap₀ hrun hfinal htfp hap hN hair) τ initial
+
+/-- `check_sound_core` with the range-check premise discharged by `check_rc`. -/
+theorem check_sound_core_segment {p : Sierra} {c : Casm} {cert : Cert} {md : Meta} {r : Report}
+    (accepted : checkComplete p c cert md = .ok r) (hseg : r.rcSegment = true)
+    {f : SFunc} {e : Nat} (hfe : (f, some e) ∈ p.funcs.zip cert.entries) {args : List Refine.Value}
+    (hsizes : p.sizesOf (f.params.map (·.2)) = .ok (args.map List.length))
+    {mem : Memory} {base : Nat} {s₀ t : Registers} {N : Nat}
+    (hload : Loaded mem base c.bytecode.toList) (hbase : base + c.bytecode.size + 2 ^ 32 < 2 ^ 64)
+    (htotal : ∀ a, (mem a).isSome) (hpc₀ : s₀.pc = base + e) (hap₀ : s₀.ap = s₀.fp)
+    (hparams : RefExpr.eval mem s₀ (paramCells args.flatten.length) = some args.flatten)
+    {enabled : Bool} (hrun : RunS mem ((annotOf p c cert md r.envs).Live mem enabled base s₀.fp) N s₀ t)
+    (hfinal : (annotOf p c cert md r.envs).RetPc base t.pc) (htfp : t.fp = s₀.fp)
+    (hap : ∀ m u, RunS mem ((annotOf p c cert md r.envs).Live mem enabled base s₀.fp) m s₀ u →
+      u.ap < 2 ^ 64)
+    (hN : N < 2 ^ 64) (hair : RcAir p f mem s₀ t) (env : List Felt) (source : Core.Expr)
+    (lower : Core.Lowered (strictMeaning p md) f.entry (Refine.Env.ofList (f.params.map (·.1)) args) env source) :
+    ∃ v, Core.evalFelt env source = some v ∧ (stackRef 1).eval mem t = some [v] := by
+  obtain ⟨hcheck, hcomplete⟩ := checkComplete_ok accepted
+  exact check_sound_core p c cert md r accepted f e hfe args hsizes mem base s₀ t N hload (by omega)
+    htotal hpc₀ hap₀ hparams enabled hrun hfinal htfp hap
+    (check_rc hcheck hcomplete hseg hfe hload hbase hpc₀ hap₀ hrun hfinal htfp hap hN hair)
+    env source lower
 
 end HairyCairoChecker.V1

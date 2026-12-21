@@ -40,7 +40,14 @@ checker/HairyCairoChecker/Opt Sim So Superopt Traces Unroll ZeroRange
 checker/HairyCairoChecker/Opt/Fold Check Code Eval Ledger Lift Merge Plan SecondOrder Sort
 checker/HairyCairoChecker/Opt/Product Check Flow Transport Window
 checker/HairyCairoChecker/SierraCasm Automatic AutomaticByte AutomaticOutcome AutomaticRegistry AutomaticRun Charged ChargedLayout ChargedNetwork ChargedNetworkLayout ChargedNetworkRun ChargedNetworkVisit ChargedRange ChargedRun ChargedVisit EntryRuns Area Funded Manhattan OutcomeRun OutcomeSteps Payload Progress Semantic SignedMix Terminal TypedRuns
-checker/HairyCairoChecker/SierraCasm Casm Cert Closed Executable Glue Guarantees Json Kernel Linear Messages Obligations RcPlan Shape Sierra Simulation
+# Trusted assumption (not a module): the AIR range-check builtin contract
+# HairyCairoChecker.V1.RcAir (SierraCasm/RcSound.lean). A run of function f
+# receives a pointer P < 2^64 in its RangeCheck parameter cell and every cell
+# from P up to the pointer returned in its RangeCheck return slot (both named by
+# V1.rcAbi) holds a value below 2^128 (Refine.RcSegment). V1.check_rc consumes it,
+# with a run of fewer than 2^64 steps and code loaded 2^32 below 2^64, only for
+# reports with rcSegment = true; receipts name it in range_segment.assumption.
+checker/HairyCairoChecker/SierraCasm Casm Cert Closed Executable Glue Guarantees Json Kernel Linear Messages Obligations RcPlan RcSound Shape Sierra Simulation
 checker/HairyCairoChecker/Source AddTranslation AddressCaller AddressChecks AddressFrames AddressLaw AddressPlan AddressReturn Addresses CallerLaw CompiledAdd CompiledAddresses CompiledConversions CompiledField CompiledGas CompiledPayload CompiledScalar CompiledSplit Constants Construct ConversionFrames ConversionLaw ConversionPlan Conversions DirectCall Equality FieldTranslation FiniteLayouts FiniteTranslation GasBalance GuaranteeFrames Guarantees InvocationPlan Invocations Leaf Metered ProgramProof RangeRun RangeTrace ScalarPrograms SplitLaw Translation Validator
 
 # Excluded from the headline size only. These modules remain in the axiom

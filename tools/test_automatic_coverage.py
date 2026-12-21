@@ -315,6 +315,21 @@ class TestAutomaticCoverage(TestCase):
             with self.subTest(key=key), self.assertRaisesRegex(ValueError, "field"):
                 coverage.verify_source_report(self.version, "felt_arith", paired, hashes, "a" * 64, changed)
 
+    def test_range_segment_verdict(self):
+        uses = [[3, "deferred"], [4, "range_check"], [9, "range_check"]]
+        good = dict(coverage.RANGE_SEGMENT, discharged=True, open_obligations=[[3, "deferred"]])
+        coverage.inspect_range_segment(uses, good)
+        kept = dict(good, discharged=False, open_obligations=uses)
+        coverage.inspect_range_segment(uses, kept)
+        bad = [dict(good, discharged=False), dict(kept, discharged=True), dict(good, discharged=1),
+               dict(good, open_obligations=[]), dict(good, open_obligations=uses[:2]),
+               dict(kept, open_obligations=[[3, "deferred"]]), dict(good, assumption="none"),
+               dict(good, theorem="HairyCairoChecker.V1.check_sound"),
+               {k: v for k, v in good.items() if k != "receipt_theorem"}, dict(good, extra=True), None]
+        for probe in bad:
+            with self.subTest(probe=probe), self.assertRaisesRegex(ValueError, "range segment"):
+                coverage.inspect_range_segment(uses, probe)
+
     def test_gas_group_bindings(self):
         case = "gas_balance"
         program = json.loads((coverage.LEGACY / case / "program.sierra.json").read_bytes())

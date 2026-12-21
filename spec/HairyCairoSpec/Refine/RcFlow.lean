@@ -65,7 +65,7 @@ def rcStep : Nat := 65536
 
 /-- The new carrier `b` at an exit with `ap` change `d` and path facts `fs`, as an offset from
 the value of the input carrier's cell `cell`. -/
-def rcMove (fs : List Fact) (cell : CellRef) (d : Nat) (b : CellRef × Nat) : Option Nat :=
+def rcMove (fs : List ExitFact) (cell : CellRef) (d : Nat) (b : CellRef × Nat) : Option Nat :=
   if toEntry d b.1 == cell then some b.2 else
   match fs.find? (fun f => f.1 == toEntry d b.1) with
   | some (_, src, n) => if src == cell then some (n + b.2) else none
@@ -77,7 +77,7 @@ def rcTarget (A : Annot) (i o : Nat) (brs : List (Nat × List Nat)) : Option Nat
     decide (t < A.n) && A.pcOf t == A.pcOf i + o && (o != 0 || t == i + 1)
 
 /-- The carrier moves from `ci` to `ct` across an exit of `c`. -/
-def rcCarOk (c : Compiled) (fs : List Fact) (d : Nat) :
+def rcCarOk (c : Compiled) (fs : List ExitFact) (d : Nat) :
     Option (CellRef × Nat) → Option (CellRef × Nat) → Bool
   | none, none => true
   | some (cell, k), some b =>
@@ -95,7 +95,7 @@ def rcOffOk (oi ot : Option Nat) (d : Nat) : Bool :=
 
 /-- One exit `(o, d, fs)` of invocation `i`. -/
 def rcExitOk (A : Annot) (R : RcCert) (i : Nat) (c : Compiled) (brs : List (Nat × List Nat))
-    (x : Nat × Nat × List Fact) : Bool :=
+    (x : Nat × Nat × List ExitFact) : Bool :=
   match rcTarget A i x.1 brs with
   | none => false
   | some t => R.owner t == R.owner i && rcOffOk (R.off i) (R.off t) x.2.1 &&
@@ -214,7 +214,7 @@ theorem pc_between {A : Annot} (layout : A.Contiguous) {i j : Nat} (hi : i < A.n
     omega
 
 theorem rcExitOk_facts {A : Annot} {R : RcCert} {i : Nat} {c : Compiled}
-    {brs : List (Nat × List Nat)} {o d : Nat} {fs : List Fact}
+    {brs : List (Nat × List Nat)} {o d : Nat} {fs : List ExitFact}
     (h : rcExitOk A R i c brs (o, d, fs) = true) :
     ∃ t, t < A.n ∧ A.pcOf t = A.pcOf i + o ∧ (o = 0 → t = i + 1) ∧ R.owner t = R.owner i ∧
       rcOffOk (R.off i) (R.off t) d = true ∧ rcCarOk c fs d (R.car i) (R.car t) = true := by
@@ -230,7 +230,7 @@ theorem rcExitOk_facts {A : Annot} {R : RcCert} {i : Nat} {c : Compiled}
     · exact absurd h0 h1
     · exact h1
 
-theorem rcMove_sound {mem : Memory} {u w : Registers} {fs : List Fact} {cell : CellRef} {d : Nat}
+theorem rcMove_sound {mem : Memory} {u w : Registers} {fs : List ExitFact} {cell : CellRef} {d : Nat}
     {b : CellRef × Nat} {k' : Nat} {p : Felt} (h : rcMove fs cell d b = some k')
     (hfs : ∀ f ∈ fs, f.Holds mem u) (hap : w.ap = u.ap + d) (hfp : w.fp = u.fp)
     (hp : cell.read mem u = some p) (hb : p.val + k' < PRIME) :
@@ -267,7 +267,7 @@ theorem rcMove_sound {mem : Memory} {u w : Registers} {fs : List Fact} {cell : C
 
 /-- **One exit.** What `rcCarOk` gives about the pointer: it moves from `q` to some `q'` no
 smaller and at most `rcStep` larger, only in code that takes a step, and past the site's window. -/
-theorem rcCarOk_step {mem : Memory} {u w : Registers} {c : Compiled} {fs : List Fact} {d : Nat}
+theorem rcCarOk_step {mem : Memory} {u w : Registers} {c : Compiled} {fs : List ExitFact} {d : Nat}
     {ci ct : Option (CellRef × Nat)} {start q : Nat} (h : rcCarOk c fs d ci ct = true)
     (hfs : ∀ f ∈ fs, f.Holds mem u) (hap : w.ap = u.ap + d) (hfp : w.fp = u.fp)
     (hptr : ∀ cell k, ci = some (cell, k) →
@@ -850,6 +850,44 @@ theorem Annot.rc_of_segment {A : Annot} {R : RcCert} (hv : A.ValidC) (hR : rcVal
     rw [hP] at hP'
     cases hP'
     exact seg.window h1 (by omega)
+
+/-- **A function without a pointer reaches no site.** For a program that passes `rcValidB`, a run
+from a function's entry where the function has no carrier never reaches an invocation that reads
+range-checked cells, so `RcHyp` holds at every reachable invocation without any premise on the
+builtin. -/
+theorem Annot.rc_of_none {A : Annot} {R : RcCert} (hv : A.ValidC) (hR : rcValidB A R = true)
+    {mem : Memory} {enabled : Bool} {base : Nat} {s₀ t : Registers} {N e₀ : Nat}
+    (hbase : base + A.words.length + 2 ^ 32 < 2 ^ 64) (hload : Loaded mem base A.words)
+    (hap : ∀ m u, RunS mem (A.Live mem enabled base s₀.fp) m s₀ u → u.ap < 2 ^ 64)
+    (hentry : e₀ < A.n) (hpc₀ : s₀.pc = base + A.pcOf e₀) (hap₀ : s₀.ap = s₀.fp)
+    (howner : R.owner e₀ = e₀) (hoff₀ : ∀ a, R.off e₀ = some a → a = 0)
+    (hrun : RunS mem (A.Live mem enabled base s₀.fp) N s₀ t) (hfinal : A.RetPc base t.pc)
+    (htfp : t.fp = s₀.fp) (hcar : R.car e₀ = none) (hbound : (N + 1) * rcStep < PRIME) :
+    ∀ m u i c, RunS mem (A.Live mem enabled base s₀.fp) m s₀ u → u.pc = base + A.pcOf i →
+      i < A.n → A.comp i = some c → RcHyp mem u c := by
+  obtain ⟨-, -, -, B, -, -, hB0, -, hgood, hgoodt⟩ :=
+    Annot.rcFlowAux hv hR (start := 0) hbase hload hap N _ e₀ s₀ s₀.fp e₀ 0 t rfl
+      (by omega)
+      { lt := hentry, pc := hpc₀, fp := rfl, apLe := by omega, owner := howner, same := rfl
+        off := fun a ha => by have := hoff₀ a ha; omega
+        ptr := by
+          intro c k' h
+          rw [hcar] at h
+          cases h
+        reached := ⟨0, .done s₀⟩ }
+      (hrun.mono fun x h => ⟨h, h⟩) hfinal (Nat.le_of_eq htfp)
+  have hB : B = 0 := hB0 hcar
+  subst hB
+  intro m u i c hu hpc hi hc
+  have hG : RcGood A mem base 0 0 u := by
+    rcases RunS.on_terminal hgood hrun (fun h => h.2 ⟨hfinal, htfp⟩) hu with h | rfl
+    · exact h
+    · exact hgoodt
+  intro cell' k' hb P hP
+  by_cases hk : k' + c.rcUses = 0
+  · intro j hj; omega
+  · obtain ⟨P', -, -, h2⟩ := hG i c hi hpc hc cell' k' hb (by omega)
+    omega
 
 /-- **Soundness with calls, range checks discharged.** `Annot.soundC` with its per-site
 range-check hypothesis replaced by the checked certificate and the AIR segment premise on the

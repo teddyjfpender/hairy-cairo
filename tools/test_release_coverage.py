@@ -43,6 +43,7 @@ class Qualification(unittest.TestCase):
                 route: dict(format="hc-check/operation-coverage/v2", scope="standalone-specializations",
                             upstream="cairo-lang-" + version, production=False, statements=28,
                             every_invocation=False, obligations=[], backend=deepcopy(receipt["backend"]),
+                            range_segment=dict(gate.auto.RANGE_SEGMENT, discharged=False, open_obligations=[]),
                             rows=[[11, "function_call", None] if i in (20, 24) else
                                   [7, "bool_xor_impl", "hc-math/bool/v1"] for i in range(27)] + [None])
                 for route, receipt in receipts.items()}

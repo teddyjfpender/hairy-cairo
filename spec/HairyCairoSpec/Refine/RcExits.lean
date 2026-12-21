@@ -133,21 +133,21 @@ theorem Felt.ofNat'_add (m n : Nat) : Felt.ofNat' (m + n) = Felt.ofNat' m + Felt
   rw [Felt.val_add, Felt.val_ofNat', Felt.val_ofNat', Felt.val_ofNat', Nat.add_mod]
 
 /-- A pointer fact in the entry's frame: cell `dst` holds `[src] + n`. -/
-abbrev Fact := CellRef × CellRef × Nat
+abbrev ExitFact := CellRef × CellRef × Nat
 
 /-- What a fact says, at the entry registers `e`. -/
-def Fact.Holds (mem : Memory) (e : Registers) (f : Fact) : Prop :=
+def ExitFact.Holds (mem : Memory) (e : Registers) (f : ExitFact) : Prop :=
   ∃ x, f.2.1.read mem e = some x ∧ f.1.read mem e = some (x + Felt.ofNat' f.2.2)
 
 /-- Record that `dst` holds `[src] + n` (both at `ap` offset `d`), resolving `src` through an
 earlier fact so that a copy of a copy names the original cell. -/
-def addFact (d : Nat) (dst src : CellRef) (n : Nat) (fs : List Fact) : List Fact :=
+def addFact (d : Nat) (dst src : CellRef) (n : Nat) (fs : List ExitFact) : List ExitFact :=
   match fs.find? (fun f => f.1 == toEntry d src) with
   | some (_, s, m) => (toEntry d dst, s, m + n) :: fs
   | none => (toEntry d dst, toEntry d src, n) :: fs
 
 /-- The facts an assertion `[a] = r` adds. -/
-def assertFacts (d : Nat) (a : CellRef) (r : ResOperand) (fs : List Fact) : List Fact :=
+def assertFacts (d : Nat) (a : CellRef) (r : ResOperand) (fs : List ExitFact) : List ExitFact :=
   match r with
   | .deref c => addFact d a c 0 fs
   | .binOp .add c (.imm n) => if 0 ≤ n then addFact d a c n.toNat fs else fs
@@ -160,7 +160,7 @@ def instrAt : List Instr → Nat → Option Instr
 
 /-- One instruction of the walk at offset `o`, `ap` offset `d` and facts `fs`: its successors,
 or `none` when the walk cannot follow it. -/
-def stepW (ins : Instr) (o d : Nat) (fs : List Fact) : Option (List (Nat × Nat × List Fact)) :=
+def stepW (ins : Instr) (o d : Nat) (fs : List ExitFact) : Option (List (Nat × Nat × List ExitFact)) :=
   if ins.valid then
     match ins.body with
     | .assertEq a r => some [(o + ins.size, d + incApBy ins.incAp, assertFacts d a r fs)]
@@ -178,7 +178,7 @@ def stepW (ins : Instr) (o d : Nat) (fs : List Fact) : Option (List (Nat × Nat 
 
 /-- **The exit walk.** Every way a run from offset `o` (with `ap` offset `d` and facts `fs`) can
 leave the code: the exit offset, the `ap` offset there and the facts on that path. -/
-def walk (code : List Instr) : Nat → Nat → Nat → List Fact → Option (List (Nat × Nat × List Fact))
+def walk (code : List Instr) : Nat → Nat → Nat → List ExitFact → Option (List (Nat × Nat × List ExitFact))
   | 0, _, _, _ => none
   | fuel + 1, o, d, fs =>
     if codeSize code ≤ o then some [(o, d, fs)] else
@@ -190,7 +190,7 @@ def walk (code : List Instr) : Nat → Nat → Nat → List Fact → Option (Lis
       | some succ => (succ.mapM fun x => walk code fuel x.1 x.2.1 x.2.2).map List.flatten
 
 /-- The exits of a whole fragment, from its entry. -/
-def exitsOf (code : List Instr) : Option (List (Nat × Nat × List Fact)) :=
+def exitsOf (code : List Instr) : Option (List (Nat × Nat × List ExitFact)) :=
   walk code (codeSize code + 1) 0 0 []
 
 /-! ## Soundness -/
@@ -226,7 +226,7 @@ theorem instrAt_loaded {mem : Memory} :
         rwa [show pc + i.size + (o - i.size) = pc + o by omega] at this
 
 theorem addFact_holds {mem : Memory} {e x : Registers} {d : Nat} (hap : x.ap = e.ap + d)
-    (hfp : x.fp = e.fp) {dst src : CellRef} {n : Nat} {fs : List Fact}
+    (hfp : x.fp = e.fp) {dst src : CellRef} {n : Nat} {fs : List ExitFact}
     (hfs : ∀ f ∈ fs, f.Holds mem e) {v : Felt} (hsrc : src.read mem x = some v)
     (hdst : dst.read mem x = some (v + Felt.ofNat' n)) :
     ∀ f ∈ addFact d dst src n fs, f.Holds mem e := by
@@ -254,7 +254,7 @@ theorem addFact_holds {mem : Memory} {e x : Registers} {d : Nat} (hap : x.ap = e
     · exact hfs f hf
 
 theorem assertFacts_holds {mem : Memory} {e x : Registers} {d : Nat} (hap : x.ap = e.ap + d)
-    (hfp : x.fp = e.fp) {a : CellRef} {r : ResOperand} {fs : List Fact}
+    (hfp : x.fp = e.fp) {a : CellRef} {r : ResOperand} {fs : List ExitFact}
     (hfs : ∀ f ∈ fs, f.Holds mem e) (h : ∃ v, a.read mem x = some v ∧ r.eval mem x = some v) :
     ∀ f ∈ assertFacts d a r fs, f.Holds mem e := by
   obtain ⟨v, ha, hr⟩ := h
@@ -289,8 +289,8 @@ theorem lt_prime_of_lt_64 {x : Nat} (h : x < 2 ^ 64) : x < PRIME := by
 
 /-- **One walked instruction.** Every VM step from a state at a walked offset lands at one of the
 walk's successors, with `ap`, `fp` and the facts as the walk says, strictly further on. -/
-theorem stepW_sound {mem : Memory} {ins : Instr} {o d pc0 : Nat} {fs : List Fact}
-    {succ : List (Nat × Nat × List Fact)} {e x y : Registers}
+theorem stepW_sound {mem : Memory} {ins : Instr} {o d pc0 : Nat} {fs : List ExitFact}
+    {succ : List (Nat × Nat × List ExitFact)} {e x y : Registers}
     (hw : stepW ins o d fs = some succ) (hl : Loaded mem x.pc ins.words) (hs : Step mem x y)
     (hpc : x.pc = pc0 + o) (hpcb : x.pc + 2 ^ 32 < 2 ^ 64) (hapb : x.ap < 2 ^ 64)
     (hap : x.ap = e.ap + d) (hfp : x.fp = e.fp) (hfs : ∀ f ∈ fs, f.Holds mem e) :
@@ -369,7 +369,7 @@ at one of the walk's exits, with the `ap` offset and facts the walk lists there;
 returns to an offset at or before the one it started from. -/
 theorem walk_sound {mem : Memory} {code : List Instr} {pc0 : Nat} {e : Registers}
     (hl : Loaded mem pc0 (wordsOf code)) (hb : pc0 + codeSize code + 2 ^ 32 < 2 ^ 64) :
-    ∀ (fuel o d : Nat) (fs : List Fact) (exits : List (Nat × Nat × List Fact)) (n : Nat)
+    ∀ (fuel o d : Nat) (fs : List ExitFact) (exits : List (Nat × Nat × List ExitFact)) (n : Nat)
       (x t : Registers),
       walk code fuel o d fs = some exits →
       x.pc = pc0 + o → x.ap = e.ap + d → x.fp = e.fp → (∀ f ∈ fs, f.Holds mem e) →
@@ -414,7 +414,7 @@ theorem walk_sound {mem : Memory} {code : List Instr} {pc0 : Nat} {e : Registers
         · exact .inr (by omega)
 
 /-- The exits of a whole fragment, from its entry: the `walk_sound` statement at offset `0`. -/
-theorem exitsOf_sound {mem : Memory} {code : List Instr} {exits : List (Nat × Nat × List Fact)}
+theorem exitsOf_sound {mem : Memory} {code : List Instr} {exits : List (Nat × Nat × List ExitFact)}
     {n : Nat} {x t : Registers} (hw : exitsOf code = some exits)
     (hl : Loaded mem x.pc (wordsOf code)) (hb : x.pc + codeSize code + 2 ^ 32 < 2 ^ 64)
     (hrun : RunS mem (fun y => InRange x.pc (codeSize code) y.pc ∧ y.ap < 2 ^ 64) n x t)

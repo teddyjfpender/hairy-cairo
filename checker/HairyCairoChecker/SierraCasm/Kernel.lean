@@ -1,4 +1,5 @@
 import HairyCairoChecker.SierraCasm.Linear
+import HairyCairoChecker.SierraCasm.RcPlan
 import HairyCairoSpec.Refine.Calls
 
 /-! # The soundness kernel
@@ -476,6 +477,46 @@ theorem obligationsAt.static {p : Sierra} {c : Casm} {cert : Cert} {md : Meta}
     scope ∈ obligationsAt p c cert md envs i := by
   simp [obligationsAt, selected, classified]
 
+/-! ## The range-check segment -/
+
+/-- The ABI cells of function `f`'s range-check pointer, when its parameters and its return
+types each contain exactly one `RangeCheck`, of size one: the parameter cell
+`[fp - n - 2 + j]` at entry (`paramCells`), and the slot `q` of the returned pointer `[ap - q]`
+at its `return` (`stackRef`). These are the cells the AIR range-check builtin contract
+(`RcAir`) speaks about. -/
+def rcAbi (p : Sierra) (f : SFunc) : Option (CellRef × Nat) :=
+  match RcPlan.summary p f, p.sizesOf (f.params.map (·.2)), p.sizesOf f.rets with
+  | some (a, r), .ok ps, .ok rs =>
+    if ps[a]? == some 1 && rs[r]? == some 1 then
+      some (⟨.fp, ((ps.take a).sum : Int) - (ps.sum : Int) - 2⟩, rs.sum - (rs.take r).sum)
+    else none
+  | _, _, _ => none
+
+/-- The range-check certificate derived from the kernel's own annotation with frame facts (the
+annotation `kernelC` validates). Untrusted: `rcSegmentB` checks it. -/
+def rcCertOf (p : Sierra) (c : Casm) (cert : Cert) (md : Meta) (envs : Array (Option Env)) :
+    RcCert :=
+  RcPlan.certOf p (annotOfF p c cert md envs (frmsOf p c cert md envs))
+
+/-- A function's entry, as `Annot.rc_of_segment` and `Annot.rc_of_none` need it: it owns
+itself, starts at offset 0 (or unknown), and either has no carrier or carries the pointer in
+its ABI parameter cell (offset 0) and returns it in its ABI return slot. -/
+def rcEntryOkB (p : Sierra) (R : RcCert) (f : SFunc) : Bool :=
+  R.owner f.entry == f.entry && (R.off f.entry == none || R.off f.entry == some 0) &&
+    match R.car f.entry, rcAbi p f with
+    | none, _ => true
+    | some (cell, k), some (cell', q) => cell == cell' && k == 0 && R.slot f.entry == some q
+    | some _, none => false
+
+/-- **The range-check segment check.** The derived certificate passes the proved check
+`rcValidB` on the kernel's annotation and every function's entry is as `rcEntryOkB` says.
+Then `check_rc` derives the per-site range-check premise of `check_sound` from the AIR builtin
+contract on the ABI cells. -/
+def rcSegmentB (p : Sierra) (c : Casm) (cert : Cert) (md : Meta) (envs : Array (Option Env)) :
+    Bool :=
+  let R := rcCertOf p c cert md envs
+  rcValidB (annotOfF p c cert md envs (frmsOf p c cert md envs)) R && p.funcs.all (rcEntryOkB p R)
+
 /-- **The checker.** The glue checks, then the entry table, then, for a `complete` certificate,
 the soundness kernel with calls and deferred checks (`kernelC`, `check_sound`), and also the
 call-free kernel (`kernel`, `check_sound_callFree`) for call-free programs. -/
@@ -495,7 +536,7 @@ def check (p : Sierra) (c : Casm) (cert : Cert) (md : Meta := {}) : Except Strin
       throw "OBL-SOUND: the soundness kernel (calls) rejects the annotation the glue accepted"
     unless decide (r.uses = obligationsFor p c cert md r.envs) do
       throw "OBL-SOUND: proof obligations disagree with the kernel annotation"
-    pure { r with kernel := true }
+    pure { r with kernel := true, rcSegment := rcSegmentB p c cert md r.envs }
   else pure r
 
 /-! ## The kernel is sound -/
@@ -606,7 +647,7 @@ private theorem check_linked {p : Sierra} {c : Casm} {cert : Cert} {md : Meta} {
     (∃ r', checkGlue p c cert md = .ok r' ∧ r.envs = r'.envs ∧ entriesOkB p cert true = true ∧
       ((p.callFree md) = true → kernel p c cert md r'.envs = true) ∧
       kernelC p c cert md r'.envs = true) ∧
-    r.uses = obligationsFor p c cert md r.envs := by
+    r.uses = obligationsFor p c cert md r.envs ∧ r.rcSegment = rcSegmentB p c cert md r.envs := by
   unfold check at h
   cases hg : checkGlue p c cert md with
   | error e => rw [hg] at h; cases h
@@ -619,7 +660,7 @@ private theorem check_linked {p : Sierra} {c : Casm} {cert : Cert} {md : Meta} {
           · by_cases linked : r'.uses = obligationsFor p c cert md r'.envs
             · simp [hcomplete, he, he', hk, hkc, linked, bind, Except.bind, pure, Except.pure] at h
               subst h
-              refine ⟨⟨r', rfl, rfl, he', ?_, hkc⟩, linked⟩
+              refine ⟨⟨r', rfl, rfl, he', ?_, hkc⟩, linked, rfl⟩
               intro hf
               simpa [hf] using hk
             · simp [hcomplete, he, he', hk, hkc, linked, bind, Except.bind] at h
@@ -640,7 +681,13 @@ Dropping, duplicating or moving any occurrence changes the checked equality. -/
 theorem check_obligations {p : Sierra} {c : Casm} {cert : Cert} {md : Meta} {r : Report}
     (h : check p c cert md = .ok r) (full : cert.complete = true) :
     r.uses = obligationsFor p c cert md r.envs :=
-  (check_linked h full).2
+  (check_linked h full).2.1
+
+/-- A complete acceptance reports the range-check segment check on the kernel's annotation. -/
+theorem check_rcSegment {p : Sierra} {c : Casm} {cert : Cert} {md : Meta} {r : Report}
+    (h : check p c cert md = .ok r) (full : cert.complete = true) :
+    r.rcSegment = rcSegmentB p c cert md r.envs :=
+  (check_linked h full).2.2
 
 /-- Read back exactly the original site's obligations, including their order.
 No use exists for a statement outside the program. -/

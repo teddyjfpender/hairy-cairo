@@ -9,7 +9,9 @@ tools/check_release_coverage.py, one per line) it splits the
 accepted), stage A only (every site locally chained, flow blocked) and
 neither, and lists the libfuncs that block each row. It also counts the rows
 whose program passes the proved check `rcValidB` (`checked`; see
-`Annot.rc_of_segment`) and the statements that fail it.
+`Annot.rc_of_segment`), the rows whose program passes the kernel's full
+range-check segment check (`segment`: `rcSegmentB`, `Report.rcSegment`, consumed
+by `V1.check_rc`), and the statements that fail `rcValidB`.
 
 Usage: python3 -I tools/measure_rc_plan.py VERSION CORPUS ORACLE CHECKER OUT
        [--hs HC_HS --rust HC] [--gaps GAPS.txt] [--jobs N]
@@ -99,6 +101,7 @@ def split(version, plans, gaps):
         stage = "B" if report["stage_b"] else "A" if report["stage_a"] else "none"
         rows[(route, stage)] += 1
         rows[(route, "checked" if report.get("checked") else "unchecked")] += 1
+        rows[(route, "segment" if report.get("range_segment") else "no-segment")] += 1
         for generic, reason in sorted({(g[1], g[2]) for g in report.get("check_gaps", [])}):
             check_blockers[f"{generic} {reason}"] += 1
         found = report["local_gaps"] if not report["stage_a"] else \

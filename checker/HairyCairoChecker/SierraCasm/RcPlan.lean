@@ -1,4 +1,5 @@
-import HairyCairoChecker.SierraCasm.Kernel
+import HairyCairoChecker.SierraCasm.Linear
+import HairyCairoSpec.Refine.Calls
 import HairyCairoSpec.Refine.RcFlow
 
 /-! # The range-check plan of a whole program (executable stage)
@@ -18,10 +19,10 @@ that a certificate passing `rcValidB` gives the range-check premise of every rea
 invocation from the AIR's segment premise, whatever the certificate's origin, so nothing in this
 file is trusted.
 
-Nothing is discharged yet: the report is marked `"discharges": false` and the obligations in
-`Report.uses` are unchanged. The kernel does not consume the check until the report and release
-gate are wired to `Annot.soundC_rc`, together with an explicit record of the AIR builtin
-contract it assumes. The stage A/B fields below are the earlier, unproved diagnostic.
+The kernel consumes `certOf` through `rcSegmentB` (`Kernel.lean`), which adds the entry and
+ABI conditions and sets `Report.rcSegment`; `V1.check_rc` (`RcSound.lean`) then discharges the
+per-site premises from the AIR builtin contract `V1.RcAir`. This file's own report stays a
+diagnostic (`"discharges": false`); the stage A/B fields below are the earlier, unproved one.
 
 The plan is purely structural, at the level of reference expressions:
 
@@ -341,7 +342,7 @@ def checkGaps (p : Sierra) (A : Annot) : List Nat :=
 
 /-- Why one exit fails the proved check, for diagnosis. -/
 def exitReason (A : Annot) (R : RcCert) (i : Nat) (c : Compiled) (brs : List (Nat × List Nat))
-    (x : Nat × Nat × List Fact) : Option String :=
+    (x : Nat × Nat × List ExitFact) : Option String :=
   if rcExitOk A R i c brs x then none else
   match rcTarget A i x.1 brs with
   | none => some s!"no-target@{x.1}"
@@ -371,8 +372,10 @@ def checkReason (p : Sierra) (A : Annot) (i : Nat) : String :=
   | some (.ret _), _ => s!"ret:car={repr (R.car i)},slot={repr (R.slot (R.owner i))},off={repr (R.off i)},ret={repr (R.ret (R.owner i))}"
   | _, _ => "missing"
 
-/-- A diagnostic summary of both stages, for measurement only. -/
-def report (p : Sierra) (A : Annot) (generic : Nat → String) : Json :=
+/-- A diagnostic summary of both stages, for measurement only. `segment` is the kernel's own
+verdict (`Report.rcSegment`, `rcSegmentB`), reported for comparison; this report itself
+discharges nothing. -/
+def report (p : Sierra) (A : Annot) (generic : Nat → String) (segment : Bool) : Json :=
   let plan := rcPlan p A
   let ss := sites A
   let stageA := ss.filterMap fun i =>
@@ -388,6 +391,7 @@ def report (p : Sierra) (A : Annot) (generic : Nat → String) : Json :=
     ("stage_a", .bool stageA.isEmpty), ("stage_b", .bool (stageA.isEmpty && flow.isEmpty)),
     ("local_gaps", .arr (stageA.map row).toArray), ("flow_gaps", .arr (flow.map row).toArray),
     ("checked", .bool (rcValidB A (certOf p A))),
+    ("range_segment", .bool segment),
     ("check_gaps", .arr ((checkGaps p A).map fun (i : Nat) =>
       Json.arr #[.num i, .str (generic i), .str (checkReason p A i)]).toArray)]
 

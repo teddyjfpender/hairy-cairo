@@ -192,6 +192,18 @@ private def receiptJson (sierraDigest : String) (casm cert : ByteArray)
     ("casm_sha256", Json.str (Sha256.hexDigest casm)),
     ("certificate_sha256", Json.str (Sha256.hexDigest cert))] ++ gas)
 
+/-- The range-check segment verdict of a complete acceptance (`Report.rcSegment`, decided by the
+kernel's `rcSegmentB`). When `discharged`, `HairyCairoChecker.V1.check_rc` derives every
+per-site `range_check` premise in `obligations` from the trusted AIR range-check builtin contract
+`HairyCairoChecker.V1.RcAir`, so `open_obligations` (`Report.openUses`, `check_range_open`)
+omits them. Otherwise `open_obligations` equals `obligations`. -/
+private def rangeSegmentJson (r : V1.Report) : Json :=
+  Json.mkObj [("discharged", .bool r.rcSegment),
+    ("theorem", .str "HairyCairoChecker.V1.check_rc"),
+    ("receipt_theorem", .str "HairyCairoChecker.V1.check_range_open"),
+    ("assumption", .str "HairyCairoChecker.V1.RcAir"),
+    ("open_obligations", .arr (r.openUses.map fun (i,o) => Json.arr #[.num i,.str o.label]).toArray)]
+
 private def readWord (s : String) : Except String HairyCairoSpec.Felt := do
   let some n := s.toNat? | throw "OBL-AUTO-RUN: invalid memory word"
   if h : n < HairyCairoSpec.PRIME then
@@ -664,13 +676,15 @@ def checkV1 (sierra casm cert : System.FilePath) (meta? : Option System.FilePath
           ("scope", .str "standalone-specializations"), ("statements", .num p.stmts.size),
           ("every_invocation", .bool (rows.all Math.Coverage.Row.covered)),
           ("obligations", .arr (r.uses.map fun (i,o) => Json.arr #[.num i,.str o.label]).toArray),
+          ("range_segment", rangeSegmentJson r),
           ("rows", .arr (rows.map Math.Coverage.Row.json).toArray)]).compress
       if analysis == .rcPlan then
         let generic := fun i => match p.stmts[i]? with
           | some (.invoke lf _ _) => ((p.libfuncs.lookup lf).map (·.generic)).getD "?"
           | some (.ret _) => "return"
           | none => "?"
-        return (V1.RcPlan.report p (V1.annotOfF p c t md r.envs (V1.frmsOf p c t md r.envs)) generic).compress
+        return (V1.RcPlan.report p (V1.annotOfF p c t md r.envs (V1.frmsOf p c t md r.envs)) generic
+          r.rcSegment).compress
       if analysis == .byteBitwise then
         return (Json.mkObj [("format", .str "hc-check/sierra-casm-byte-bitwise/v1"),
           ("upstream", .str t.upstream.marker), ("backend", backend), ("production", .bool false),
