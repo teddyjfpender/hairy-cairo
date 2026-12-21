@@ -1,16 +1,20 @@
 {
   "format": "hc-trust-policy/v1",
-  "note": "Declares the opt-in trusted contracts. Nothing here is enabled; the release gate counts a contract row only under --assume (HC_ASSUME).",
+  "note": "Declares the opt-in trusted contracts of every branch. Nothing here is enabled; the release gate counts a contract row only under --assume ID[,ID] / --assume-all (HC_ASSUME).",
   "enabled": [],
   "modules": {
-    "checker/HairyCairoChecker/SierraCasm/RcSound.lean": "977a7335d48b69e2adaad548406496278de924f364380740195a8cb07ab8fc0a",
+    "checker/HairyCairoChecker/SierraCasm/RcSound.lean": "b1db2ec3ed33ff9e3f52df3408e5cc37c4588909c441ed03ee83324df7eae6b0",
     "spec/HairyCairoSpec/Gas/Host.lean": "10a024094ae5dc2416f307efd107e57b42241b046b4adbae12122d3ae194e8c3",
-    "spec/HairyCairoSpec/Trust/Allocator.lean": "55fcb4ed1c4f2cd9f57355e78b620c24b4ac3366f27139af71df4b1096ee506d"
+    "spec/HairyCairoSpec/Trust/Allocator.lean": "55fcb4ed1c4f2cd9f57355e78b620c24b4ac3366f27139af71df4b1096ee506d",
+    "spec/HairyCairoSpec/Trust/Contracts.lean": "42e7b06260039e2bff70fe3b4627e49c93988b9443aff053c52dd4d060b472a6",
+    "spec/HairyCairoSpec/Trust/Host.lean": "e9ab9ae5c26606223d5f790abc58ac2cb7311098392ac8c21895897acd6dcabe",
+    "spec/HairyCairoSpec/Trust/Runtime.lean": "aa7a65a9830837dcd8269f4e360e0794f1a397979a907ab0dc6a9e233b1b1f21"
   },
   "contracts": [
     {
       "id": "air.range_check",
       "family": "air",
+      "lean": "HairyCairoChecker.V1.RangeContractId.range_check",
       "contract": "HairyCairoChecker.V1.RcAir",
       "module": "checker/HairyCairoChecker/SierraCasm/RcSound.lean",
       "theorem": "HairyCairoChecker.V1.check_rc",
@@ -26,6 +30,7 @@
     {
       "id": "starknet_os.syscall_gas",
       "family": "starknet_os",
+      "lean": "HairyCairoChecker.Gas.Compose.GasContractId.syscall_gas",
       "contract": "HairyCairoSpec.Gas.SyscallGasHost",
       "module": "spec/HairyCairoSpec/Gas/Host.lean",
       "theorem": "HairyCairoChecker.Gas.Compose.Composed.discharges",
@@ -44,6 +49,7 @@
     {
       "id": "alloc.segments",
       "family": "allocator",
+      "lean": "HairyCairoChecker.V1.Write.AllocatorId.segments",
       "contract": "HairyCairoSpec.Trust.AllocatorContract",
       "module": "spec/HairyCairoSpec/Trust/Allocator.lean",
       "theorem": "HairyCairoChecker.V1.Write.program_write_fresh",
@@ -57,6 +63,247 @@
         "allocations: each AllocSegment / immediate-size AllocConstantSize hint step allocates a segment based at the hint's destination (of exactly that size for AllocConstantSize), and every allocation is such a step",
         "heap: allocated segments lie at or above the floor and below 2^64, are pairwise disjoint and unread before allocation, and cover every heap cell read",
         "closes allocation rows only for into_box and array_new write sites of programs without blake2s; array_append (AppendProvenance) stays open"
+      ]
+    },
+    {
+      "id": "air.pedersen",
+      "family": "air",
+      "lean": "HairyCairoSpec.Trust.Kind.pedersen",
+      "contract": "HairyCairoSpec.Trust.AirContract",
+      "module": "spec/HairyCairoSpec/Trust/Contracts.lean",
+      "theorem": "HairyCairoChecker.V1.Provenance.contract_discharged",
+      "scopes": [
+        "external_air"
+      ],
+      "premises": [
+        "each Pedersen record's output is F.pedersen of its two inputs, for one fixed uninterpreted function (no particular hash is proved)",
+        "every instance below the returned builtin pointer satisfies Kind.Instance, with the segment pointer tracked from the entry base by Provenance.check (only store_temp, rename, store_local, init_circuit_data, the builtin libfuncs, calls and returns move it)",
+        "the instance count c is identified with the AIR stop index only modulo the field: c * width < PRIME"
+      ]
+    },
+    {
+      "id": "air.poseidon",
+      "family": "air",
+      "lean": "HairyCairoSpec.Trust.Kind.poseidon",
+      "contract": "HairyCairoSpec.Trust.AirContract",
+      "module": "spec/HairyCairoSpec/Trust/Contracts.lean",
+      "theorem": "HairyCairoChecker.V1.Provenance.contract_discharged",
+      "scopes": [
+        "external_air"
+      ],
+      "premises": [
+        "each Poseidon record's three output lanes are F.poseidon of its three input lanes, for one fixed uninterpreted function (no particular hash is proved)",
+        "every instance below the returned builtin pointer satisfies Kind.Instance, with the segment pointer tracked from the entry base by Provenance.check (only store_temp, rename, store_local, init_circuit_data, the builtin libfuncs, calls and returns move it)",
+        "the instance count c is identified with the AIR stop index only modulo the field: c * width < PRIME"
+      ]
+    },
+    {
+      "id": "air.bitwise",
+      "family": "air",
+      "lean": "HairyCairoSpec.Trust.Kind.bitwise",
+      "contract": "HairyCairoSpec.Trust.AirContract",
+      "module": "spec/HairyCairoSpec/Trust/Contracts.lean",
+      "theorem": "HairyCairoChecker.V1.Provenance.contract_discharged",
+      "scopes": [
+        "external_air"
+      ],
+      "premises": [
+        "each Bitwise record's outputs are x & y, x ^ y, x | y of its inputs (bitwiseOutputs)",
+        "every instance below the returned builtin pointer satisfies Kind.Instance, with the segment pointer tracked from the entry base by Provenance.check (only store_temp, rename, store_local, init_circuit_data, the builtin libfuncs, calls and returns move it)",
+        "the instance count c is identified with the AIR stop index only modulo the field: c * width < PRIME"
+      ]
+    },
+    {
+      "id": "air.ec_op",
+      "family": "air",
+      "lean": "HairyCairoSpec.Trust.Kind.ecOp",
+      "contract": "HairyCairoSpec.Trust.AirContract",
+      "module": "spec/HairyCairoSpec/Trust/Contracts.lean",
+      "theorem": "HairyCairoChecker.V1.Provenance.contract_discharged",
+      "scopes": [
+        "external_air"
+      ],
+      "premises": [
+        "each EC-op record's two outputs are F.ecOp of its five inputs, for one fixed uninterpreted function",
+        "every instance below the returned builtin pointer satisfies Kind.Instance, with the segment pointer tracked from the entry base by Provenance.check (only store_temp, rename, store_local, init_circuit_data, the builtin libfuncs, calls and returns move it)",
+        "the instance count c is identified with the AIR stop index only modulo the field: c * width < PRIME"
+      ]
+    },
+    {
+      "id": "air.range_check96",
+      "family": "air",
+      "lean": "HairyCairoSpec.Trust.Kind.rc96",
+      "contract": "HairyCairoSpec.Trust.AirContract",
+      "module": "spec/HairyCairoSpec/Trust/Contracts.lean",
+      "theorem": "HairyCairoChecker.V1.Provenance.contract_discharged",
+      "scopes": [
+        "external_rc96",
+        "external_circuit"
+      ],
+      "premises": [
+        "every addressed RangeCheck96 cell is below 2^96 (Contract96)",
+        "every instance below the returned builtin pointer satisfies Kind.Instance, with the segment pointer tracked from the entry base by Provenance.check (only store_temp, rename, store_local, init_circuit_data, the builtin libfuncs, calls and returns move it)",
+        "the instance count c is identified with the AIR stop index only modulo the field: c * width < PRIME"
+      ]
+    },
+    {
+      "id": "air.add_mod",
+      "family": "air",
+      "lean": "HairyCairoSpec.Trust.Kind.addMod",
+      "contract": "HairyCairoSpec.Trust.AirContract",
+      "module": "spec/HairyCairoSpec/Trust/Contracts.lean",
+      "theorem": "HairyCairoChecker.V1.Provenance.contract_discharged",
+      "scopes": [
+        "external_circuit"
+      ],
+      "premises": [
+        "each AddMod batch instance satisfies its modular addition equations (BatchContract (+))",
+        "every instance below the returned builtin pointer satisfies Kind.Instance, with the segment pointer tracked from the entry base by Provenance.check (only store_temp, rename, store_local, init_circuit_data, the builtin libfuncs, calls and returns move it)",
+        "the instance count c is identified with the AIR stop index only modulo the field: c * width < PRIME"
+      ]
+    },
+    {
+      "id": "air.mul_mod",
+      "family": "air",
+      "lean": "HairyCairoSpec.Trust.Kind.mulMod",
+      "contract": "HairyCairoSpec.Trust.AirContract",
+      "module": "spec/HairyCairoSpec/Trust/Contracts.lean",
+      "theorem": "HairyCairoChecker.V1.Provenance.contract_discharged",
+      "scopes": [
+        "external_circuit"
+      ],
+      "premises": [
+        "each MulMod batch instance satisfies its modular multiplication equations (BatchContract (*))",
+        "every instance below the returned builtin pointer satisfies Kind.Instance, with the segment pointer tracked from the entry base by Provenance.check (only store_temp, rename, store_local, init_circuit_data, the builtin libfuncs, calls and returns move it)",
+        "the instance count c is identified with the AIR stop index only modulo the field: c * width < PRIME"
+      ]
+    },
+    {
+      "id": "starknet_os.program_tail",
+      "family": "starknet_os",
+      "lean": "HairyCairoChecker.V1.Host.HostId.program_tail",
+      "contract": "HairyCairoSpec.Trust.ProgramTail",
+      "module": "spec/HairyCairoSpec/Trust/Host.lean",
+      "theorem": "HairyCairoChecker.V1.Host.program_tail_discharged",
+      "scopes": [
+        "runtime_return"
+      ],
+      "premises": [
+        "the word after the loaded bytecode is RET (ProgramTail); the builtin-costs pointer after it is not stated"
+      ]
+    },
+    {
+      "id": "starknet_os.syscall_io",
+      "family": "starknet_os",
+      "lean": "HairyCairoChecker.V1.Host.HostId.syscall_io",
+      "contract": "HairyCairoSpec.Trust.SyscallIo",
+      "module": "spec/HairyCairoSpec/Trust/Host.lean",
+      "theorem": "HairyCairoChecker.V1.Host.host_discharged",
+      "scopes": [
+        "external_system"
+      ],
+      "premises": [
+        "each logged syscall request of op at System pointer ptr is answered with the transcript's flag and data, io op ptr gas args, for one opaque transcript per run (SyscallIo); the returned gas is not constrained by this contract",
+        "applied to every syscall the run issues: the System pointer is not tracked by provenance"
+      ]
+    },
+    {
+      "id": "runtime.ec_init_alloc",
+      "family": "runtime",
+      "lean": "HairyCairoChecker.V1.Host.HostId.ec_init_alloc",
+      "contract": "HairyCairoSpec.Trust.EcInitAlloc",
+      "module": "spec/HairyCairoSpec/Trust/Host.lean",
+      "theorem": "HairyCairoChecker.V1.Host.host_discharged",
+      "scopes": [
+        "external_random"
+      ],
+      "premises": [
+        "the boxes the run's ec_state_init invocations returned are below 2^64 and pairwise disjoint (EcInitAlloc over Host.ecBoxes); the sampled point's distribution is not claimed"
+      ]
+    },
+    {
+      "id": "host.cheatcode",
+      "family": "host",
+      "lean": "HairyCairoChecker.V1.Host.HostId.cheatcode",
+      "contract": "HairyCairoSpec.Trust.CheatcodeAnswered",
+      "module": "spec/HairyCairoSpec/Trust/Host.lean",
+      "theorem": "HairyCairoChecker.V1.Host.host_discharged",
+      "scopes": [
+        "external_cheatcode"
+      ],
+      "premises": [
+        "each logged cheatcode record is a successful invocation of one fixed host relation (CheatcodeAnswered, the lift of Cheatcode.Contract)"
+      ]
+    },
+    {
+      "id": "runtime.segment_arena",
+      "family": "runtime",
+      "lean": "HairyCairoChecker.V1.Host.HostId.segment_arena",
+      "contract": "HairyCairoSpec.Trust.ArenaFresh",
+      "module": "spec/HairyCairoSpec/Trust/Runtime.lean",
+      "theorem": "HairyCairoChecker.V1.Host.host_discharged",
+      "scopes": [
+        "external_arena"
+      ],
+      "premises": [
+        "at each logged felt252_dict_new, the arena's counts and next info slot fit without wrapping, finalization does not exceed allocation, and allocated starts are distinct (ArenaFresh)"
+      ]
+    },
+    {
+      "id": "runtime.dict_access",
+      "family": "runtime",
+      "lean": "HairyCairoChecker.V1.Host.HostId.dict_access",
+      "contract": "HairyCairoSpec.Trust.DictAccessGet",
+      "module": "spec/HairyCairoSpec/Trust/Runtime.lean",
+      "theorem": "HairyCairoChecker.V1.Host.host_discharged",
+      "scopes": [
+        "external_dictionary"
+      ],
+      "premises": [
+        "each logged dictionary entry get or finalize record is one step of a contiguous, consistent access history from zero (DictAccessGet, DictAccessFinalize over Dictionary.Contract)"
+      ]
+    },
+    {
+      "id": "runtime.dict_squash",
+      "family": "runtime",
+      "lean": "HairyCairoChecker.V1.Host.HostId.dict_squash",
+      "contract": "HairyCairoSpec.Trust.SquashRuntime",
+      "module": "spec/HairyCairoSpec/Trust/Runtime.lean",
+      "theorem": "HairyCairoChecker.V1.Host.host_discharged",
+      "scopes": [
+        "external_squash"
+      ],
+      "premises": [
+        "at each logged felt252_dict_squash, the range-check, arena, input and output pointers are below 2^64 and the input is the registered arena segment ending at the squashed pointer (SquashRuntime); the range-check interval stays in scope range_check"
+      ]
+    },
+    {
+      "id": "runtime.builtin_costs",
+      "family": "runtime",
+      "lean": "HairyCairoChecker.V1.Host.HostId.builtin_costs",
+      "contract": "HairyCairoSpec.Trust.BuiltinCosts",
+      "module": "spec/HairyCairoSpec/Trust/Runtime.lean",
+      "theorem": "HairyCairoChecker.V1.Host.host_discharged",
+      "scopes": [
+        "runtime_table"
+      ],
+      "premises": [
+        "the runner stores the price pointer after its RET and every price slot is below priceCap = 2^32 (BuiltinCosts); table contents beyond the bound are not stated"
+      ]
+    },
+    {
+      "id": "host.returned_block",
+      "family": "host",
+      "lean": "HairyCairoChecker.V1.Host.HostId.returned_block",
+      "contract": "HairyCairoSpec.Trust.ReturnedBlock",
+      "module": "spec/HairyCairoSpec/Trust/Runtime.lean",
+      "theorem": "HairyCairoChecker.V1.Host.returned_discharged",
+      "scopes": [
+        "deferred",
+        "external_boxed_guarantee"
+      ],
+      "premises": [
+        "the recipient of the box a word-exporting entry returns checks its sixteen words below 2^32 (ReturnedBlock, Boxed.Checked); also closes that producer's word settlement line"
       ]
     }
   ]

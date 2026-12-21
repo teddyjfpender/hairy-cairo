@@ -224,7 +224,7 @@ private def ownershipJson (p : V1.Sierra) (c : V1.Casm) (t : V1.Cert) (md : V1.M
     ("premises", .arr #[.str "segment layout", .str "bounded addresses"]),
     ("open", .arr #[.str "write freshness"]),
     ("writes", nats (V1.Own.writeStatements p c t md)),
-    ("contract", Json.mkObj [("id", .str "alloc.segments"),
+    ("contract", Json.mkObj [("id", .str V1.Write.AllocatorId.segments.label),
       ("premise", .str "HairyCairoSpec.Trust.AllocatorContract"),
       ("theorem", .str "HairyCairoChecker.V1.Write.program_write_fresh"),
       ("discharges", .arr #[.str "write freshness"]),
@@ -700,6 +700,26 @@ def checkV1 (sierra casm cert : System.FilePath) (meta? : Option System.FilePath
       let backend := receiptJson sdigest cbytes tbytes metaFile costFile r compact arithmetic
       if analysis == .operations then
         let rows := Math.Coverage.rows p c t md verified package.2
+        -- Additive: each row is evaluated by V1.Discharge.discharges, sound by
+        -- V1.Discharge.discharges_sound on this checkComplete acceptance.
+        let found := V1.Discharge.discharges p md r
+        let cited := [V1.Discharge.DischargeId.deferred_paired, .diagnostic].filter fun d =>
+          found.any (·.2.2 == d)
+        let air := V1.Provenance.contractRows (V1.Provenance.build p md).T p md r
+        let host := V1.Host.hostRows p c t md r ++ V1.Host.returnedRows p md r
+        -- One row per (statement, scope), in `r.uses` order: AIR rows are sound by
+        -- V1.Provenance.contract_discharged, host rows by V1.Host.host_discharged
+        -- (V1.Host.program_tail_discharged for the runner footer), returned-block
+        -- rows by V1.Host.returned_discharged on this checkComplete acceptance.
+        let contracts : List (Nat × V1.ProofScope × List (String × String)) :=
+          r.uses.filterMap fun (i, o) =>
+            match air.find? (fun x => x.1 == i && x.2.1 == o) with
+            | some (_, _, ks) => some (i, o, ks.map fun K => (K.contractId, V1.Provenance.contractTheorem))
+            | none => (host.find? (fun x => x.1 == i && x.2.1 == o)).map fun (_, _, d) =>
+                (i, o, [(d.label, d.theoremName)])
+        let usedIds := (HairyCairoSpec.Trust.Kind.all.map fun K => (K.contractId, V1.Provenance.contractTheorem)) ++
+          (V1.Host.HostId.all.map fun d => (d.label, d.theoremName))
+        let usedIds := usedIds.filter fun (ident, _) => contracts.any fun x => x.2.2.any (·.1 == ident)
         let digests := match metaFile, costFile with
           | some (m, _), some (k, _) => [("meta_sha256", Json.str (Sha256.hexDigest m)),
               ("costs_sha256", Json.str (Sha256.hexDigest k))]
@@ -739,6 +759,19 @@ def checkV1 (sierra casm cert : System.FilePath) (meta? : Option System.FilePath
           ("obligations", .arr (r.uses.map fun (i,o) => Json.arr #[.num i,.str o.label]).toArray),
           ("range_segment", rangeSegmentJson r),
           ("ownership", ownershipJson p c t md r),
+          ("discharges", .arr (found.map fun (i,o,d) =>
+            Json.arr #[.num i,.str o.label,.str d.label]).toArray),
+          ("discharge_theorems", Json.mkObj (cited.map fun d => (d.label, Json.str d.theoremName))),
+          -- Additive and separate from `discharges`: rows conditional on the
+          -- opt-in AIR and host contracts (V1.Provenance.contractRows,
+          -- V1.Host.hostRows). The gate counts them only under an explicit
+          -- --assume policy.
+          ("contract_discharges", .arr (contracts.map fun (i,o,ks) =>
+            Json.arr #[.num i, .str o.label, .arr (ks.map fun k => Json.str k.1).toArray]).toArray),
+          ("contract_theorems", Json.mkObj (usedIds.map fun (ident, thm) => (ident, Json.str thm))),
+          ("assumed_contracts", Json.mkObj (usedIds.map fun (ident, _) =>
+            (ident, Json.num (contracts.filter fun x => x.2.2.any (·.1 == ident)).length))),
+          ("assurance", .str (if contracts.isEmpty then "in-model" else "conditional-on-contracts")),
           ("rows", .arr (rows.map Math.Coverage.Row.json).toArray),
           ("gas_composition", gasComposition)]).compress
       if analysis == .rcPlan then

@@ -18,6 +18,22 @@
 #                   See docs/spec/02-trust-base.md (Allocator contract).
 #                   Declared (not enabled) in tools/trust-policy.json;
 #                   opt in with --assume alloc.segments (HC_ASSUME).
+#
+# Opt-in AIR, Starknet OS, runtime and host contracts (Lean Props in
+# spec/HairyCairoSpec/Trust/Contracts.lean, Host.lean and Runtime.lean; see
+# docs/spec/02-trust-base.md section 2.4). Declared (not enabled) in
+# tools/trust-policy.json; each counts only under --assume ID (HC_ASSUME):
+#   air.pedersen air.poseidon air.bitwise air.ec_op air.range_check96
+#   air.add_mod air.mul_mod             Trust.AirContract
+#   starknet_os.program_tail            Trust.ProgramTail
+#   starknet_os.syscall_io              Trust.SyscallIo
+#   runtime.ec_init_alloc               Trust.EcInitAlloc
+#   host.cheatcode                      Trust.CheatcodeAnswered
+#   runtime.segment_arena               Trust.ArenaFresh
+#   runtime.dict_access                 Trust.DictAccessGet
+#   runtime.dict_squash                 Trust.SquashRuntime
+#   runtime.builtin_costs               Trust.BuiltinCosts
+#   host.returned_block                 Trust.ReturnedBlock
 spec HairyCairoSpec
 spec/HairyCairoSpec Felt
 spec/HairyCairoSpec/Casm Access Ast Blake Deterministic Encoding Instruction Memory Packed Reciprocal Run Semantics Step
@@ -57,7 +73,7 @@ spec/HairyCairoSpec/Sierra/Libfuncs Felt252 FieldCast FromFelt Gas Guarantee Ind
 spec/HairyCairoSpec/Sierra/Libfuncs Overflow Packed Prices QuadDiv Runner Segments Signed Slice Sqrt Squash Static Storage
 spec/HairyCairoSpec/Sierra/Libfuncs Stride System Tuples Uint Words
 spec/HairyCairoSpec/Source Addition Addresses Closed Contract Conversions Equality FieldMix FiniteSource GasBalance GuaranteeSource PlainField Policy Reader
-spec/HairyCairoSpec/Trust Allocator
+spec/HairyCairoSpec/Trust Allocator Contracts Host Runtime
 spec/HairyCairoSpec/Verify Falcon FalconAccount FalconChallenge FalconFixed FalconGraph FalconIntervals FalconInverse FalconKey
 spec/HairyCairoSpec/Verify FalconLane FalconPacking FalconPairs FalconPublic FalconRounds FalconSponge FalconTables FalconTransform
 
@@ -98,7 +114,8 @@ checker/HairyCairoChecker/SierraCasm Automatic AutomaticByte AutomaticOutcome Au
 # range_check rows only through that verdict AND only under --assume
 # air.range_check (HC_ASSUME); by default every range_check row stays open
 # (check_release_coverage.open_premises; RANGE_DISCHARGED pins the verdicts).
-checker/HairyCairoChecker/SierraCasm Casm Cert Closed Executable Glue Guarantees Json Kernel Linear Messages Obligations RcPlan RcSound Shape Sierra Simulation
+checker/HairyCairoChecker/SierraCasm Casm Cert Closed Discharge Executable Glue Guarantees Json Kernel Linear Messages Obligations RcPlan RcSound Shape Sierra Simulation
+checker/HairyCairoChecker/Trust ContractTests Host HostTests Lift Provenance
 checker/HairyCairoChecker/Source AddTranslation AddressCaller AddressChecks AddressFrames AddressLaw AddressPlan AddressReturn Addresses CallerLaw CompiledAdd CompiledAddresses CompiledConversions CompiledField CompiledGas CompiledPayload CompiledScalar CompiledSplit Constants Construct ConversionFrames ConversionLaw ConversionPlan Conversions DirectCall Equality FieldTranslation FiniteLayouts FiniteTranslation GasBalance GuaranteeFrames Guarantees InvocationPlan Invocations Leaf Metered ProgramProof RangeRun RangeTrace ScalarPrograms SplitLaw Translation Validator
 
 # Excluded from the headline size only. These modules remain in the axiom

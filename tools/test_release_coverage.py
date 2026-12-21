@@ -60,6 +60,9 @@ class Qualification(unittest.TestCase):
                             gas_composition=dict(status="open", reason="OBL-GAS-COMPOSE: test"),
                             range_segment=dict(gate.auto.RANGE_SEGMENT, discharged=False, open_obligations=[]),
                             ownership=ownership(),
+                            discharges=[], discharge_theorems={},
+                            contract_discharges=[], contract_theorems={}, assumed_contracts={},
+                            assurance="in-model",
                             rows=[[11, "function_call", None] if i in (20, 24) else
                                   [7, "bool_xor_impl", "hc-math/bool/v1"] for i in range(27)] + [None])
                 for route, receipt in receipts.items()}
@@ -85,12 +88,17 @@ class Qualification(unittest.TestCase):
              patch.object(gate.auto, "check_floor"), \
              patch.object(gate.auto, "check_scope_sites"), \
              patch.object(gate.auto, "check_range_segments"), \
+             patch.object(gate.auto, "check_discharge_sites"), \
+             patch.object(gate.auto, "check_contract_sites"), \
              patch.object(gate.auto, "check_operation_scope"), \
              patch.object(gate.auto.cursors, "verify"), \
              patch.object(gate.auto, "digest", side_effect=lambda f:
                           sha256(self.program).hexdigest() if f.name == "program.sierra.json" else "f" * 64), \
              patch.object(Path, "read_bytes", return_value=self.program):
-            return gate.gaps(self.report, self.catalog, self.math, self.checker, self.rules, assumed)
+            off, on = gate.gaps_both(self.report, self.catalog, self.math, self.checker, self.rules, assumed)
+            if not assumed:
+                self.assertEqual(off, on, "with the default policy both views coincide")
+            return on
 
     def test_funded_totals_are_checked_separately(self):
         self.report["checker_sha256"] = "f"*64
@@ -545,6 +553,75 @@ class Qualification(unittest.TestCase):
             self.assertEqual(self.gaps(ALLOC), [])
             self.assertTrue(sites.called)
 
+    def test_discharges_close_whole_lines_only(self):
+        deferred = "proved.deferred_paired"
+        uses = [[2, "deferred"], [5, "deferred"], [5, "range_check"], [7, "external_debug"]]
+        for route in ("reference", "native"):
+            def problems(discharges):
+                report = dict(rows=[None]*9, obligations=deepcopy(uses), discharges=discharges)
+                return gate.premise_gaps("2.22.0", "amm_swap", route, report, False)
+            prefix = f"2.22.0/amm_swap/{route}: unproved "
+            everything = [prefix + "deferred at statements 2,5", prefix + "range_check at statements 5",
+                          prefix + "external_debug at statements 7"]
+            self.assertEqual(problems([]), everything)
+            # A partial discharge keeps the complete line with every statement.
+            self.assertEqual(problems([[2, "deferred", deferred]]), everything)
+            self.assertEqual(problems([[2, "deferred", deferred], [5, "deferred", deferred]]), everything[1:])
+            self.assertEqual(problems([[2, "deferred", deferred], [5, "deferred", deferred],
+                                       [7, "external_debug", "proved.diagnostic"]]), everything[1:2])
+
+    def test_discharges_must_cite_reviewed_theorems(self):
+        uses = [[2, "deferred"], [7, "external_debug"]]
+        theorem = gate.auto.DISCHARGES["proved.deferred_paired"][1]
+        good = ([[2, "deferred", "proved.deferred_paired"]], {"proved.deferred_paired": theorem})
+        gate.auto.inspect_discharges(uses, *good)
+        gate.auto.inspect_discharges(uses, [], {})
+        for discharges, theorems in [
+                (good[0], {"proved.deferred_paired": theorem + "_forged"}),
+                (good[0], {}),
+                ([], good[1]),
+                ([[2, "deferred", "proved.unknown"]], {"proved.unknown": theorem}),
+                ([[2, "deferred", "air.pedersen"]], {"air.pedersen": theorem}),
+                ([[7, "external_debug", "proved.deferred_paired"]], good[1]),
+                ([[3, "deferred", "proved.deferred_paired"]], good[1]),
+                ([[2, "range_check", "proved.deferred_paired"]], good[1]),
+                (good[0] * 2, good[1]),
+                ([[2, "deferred"]], good[1]),
+                ([["2", "deferred", "proved.deferred_paired"]], good[1]),
+                ({}, good[1])]:
+            with self.subTest(discharges=discharges, theorems=theorems):
+                with self.assertRaises(ValueError):
+                    gate.auto.inspect_discharges(uses, discharges, theorems)
+        diagnostic = gate.auto.DISCHARGES["proved.diagnostic"][1]
+        gate.auto.inspect_discharges(uses, [[2, "deferred", "proved.deferred_paired"],
+                                            [7, "external_debug", "proved.diagnostic"]],
+                                     {"proved.deferred_paired": theorem, "proved.diagnostic": diagnostic})
+        with self.assertRaises(ValueError):
+            gate.auto.inspect_discharges(uses, [[7, "external_debug", "proved.diagnostic"],
+                                                [2, "deferred", "proved.deferred_paired"]],
+                                         {"proved.deferred_paired": theorem, "proved.diagnostic": diagnostic})
+
+    def test_report_discharges_are_validated_in_the_gate(self):
+        self.report["checker_sha256"] = "f" * 64
+        cases = self.report["profiles"]["2.22.0"]["cases"]
+        original = cases[0]
+        for route in ("reference", "native"):
+            for edit in ("missing", "forged", "unreported"):
+                with self.subTest(route=route, edit=edit):
+                    cases[0] = deepcopy(original)
+                    proof = cases[0]["operations"][route]
+                    if edit == "missing":
+                        del proof["discharges"]
+                    elif edit == "forged":
+                        proof["discharges"] = [[0, "external_debug", "proved.diagnostic"]]
+                        proof["discharge_theorems"] = {"proved.diagnostic": "forged"}
+                    else:
+                        proof["discharges"] = [[0, "external_debug", "proved.diagnostic"]]
+                        proof["discharge_theorems"] = {
+                            "proved.diagnostic": gate.auto.DISCHARGES["proved.diagnostic"][1]}
+                    self.assertIn("invalid operation", self.gaps()[-1])
+        cases[0] = original
+
     def test_no_implicit_source_policy_or_old_receipt(self):
         self.report["checker_sha256"] = "f" * 64
         cases = self.report["profiles"]["2.22.0"]["cases"]
@@ -790,6 +867,249 @@ class Qualification(unittest.TestCase):
             with self.subTest(versions=versions), self.assertRaises(ValueError):
                 shape(versions)
 
+
+    def test_contract_rows_count_only_under_an_explicit_policy(self):
+        uses = [[2, "external_air"], [5, "external_air"], [8, "external_circuit"], [9, "range_check"]]
+        rows = [[2, "external_air", ["air.pedersen"]], [5, "external_air", ["air.bitwise"]],
+                [8, "external_circuit", ["air.add_mod", "air.mul_mod"]]]
+        for route in ("reference", "native"):
+            def problems(contracts, assumed=frozenset()):
+                report = dict(rows=[None]*10, obligations=deepcopy(uses), discharges=[],
+                              contract_discharges=contracts)
+                return gate.premise_gaps("2.22.0", "hash_mix", route, report, False, assumed)
+            prefix = f"2.22.0/hash_mix/{route}: unproved "
+            everything = [prefix + "external_air at statements 2,5", prefix + "external_circuit at statements 8",
+                          prefix + "range_check at statements 9"]
+            # Policy off: contract rows never count.
+            self.assertEqual(problems(rows), everything)
+            self.assertEqual(problems(rows, frozenset()), everything)
+            # A partial policy keeps the whole line.
+            self.assertEqual(problems(rows, frozenset({"air.pedersen"})), everything)
+            self.assertEqual(problems(rows, frozenset({"air.pedersen", "air.bitwise"})), everything[1:])
+            # A row closes only when every id it depends on is assumed.
+            self.assertEqual(problems(rows, frozenset({"air.pedersen", "air.bitwise", "air.add_mod"})),
+                             everything[1:])
+            self.assertEqual(problems(rows, frozenset(gate.auto.trust_policy())), everything[2:])
+            # Without a row for every statement the line stays.
+            self.assertEqual(problems(rows[:1], frozenset(gate.auto.trust_policy())), everything)
+
+    def test_contract_rows_must_be_declared_and_cited(self):
+        uses = [[2, "external_air"], [8, "external_circuit"], [9, "external_rc96"]]
+        theorem = gate.auto.CONTRACT_THEOREM
+
+        def report(rows, theorems=None, counts=None, assurance=None):
+            seen = {}
+            for _, _, ids in rows:
+                for ident in ids:
+                    seen[ident] = seen.get(ident, 0) + 1
+            return dict(contract_discharges=rows,
+                        contract_theorems={i: theorem for i in seen} if theorems is None else theorems,
+                        assumed_contracts=seen if counts is None else counts,
+                        assurance=("conditional-on-contracts" if rows else "in-model")
+                        if assurance is None else assurance)
+        good = [[2, "external_air", ["air.pedersen"]], [8, "external_circuit", ["air.add_mod", "air.mul_mod"]],
+                [9, "external_rc96", ["air.range_check96"]]]
+        gate.auto.inspect_contracts(uses, report(good))
+        gate.auto.inspect_contracts(uses, report([]))
+        for bad in [
+                report(good, theorems={"air.pedersen": theorem + "_forged", "air.add_mod": theorem,
+                                       "air.mul_mod": theorem, "air.range_check96": theorem}),
+                report(good, theorems={}),
+                report(good, counts={"air.pedersen": 2}),
+                report(good, assurance="in-model"),
+                report([], assurance="conditional-on-contracts"),
+                report([[2, "external_air", ["air.unknown"]]]),
+                report([[2, "external_air", ["proved.diagnostic"]]]),
+                report([[2, "external_air", ["air.range_check96"]]]),
+                report([[8, "external_circuit", ["air.pedersen"]]]),
+                report([[3, "external_air", ["air.pedersen"]]]),
+                report([[2, "external_rc96", ["air.range_check96"]]]),
+                report([[2, "external_air", []]]),
+                report([[2, "external_air", ["air.pedersen", "air.pedersen"]]]),
+                report(good[:1] * 2),
+                report(list(reversed(good))),
+                report([[2, "external_air", "air.pedersen"]]),
+                report([["2", "external_air", ["air.pedersen"]]])]:
+            with self.subTest(report=bad):
+                with self.assertRaises((ValueError, TypeError)):
+                    gate.auto.inspect_contracts(uses, bad)
+
+    def test_host_contract_rows_cite_their_own_theorem(self):
+        uses = [[1, "runtime_return"], [4, "external_system"], [6, "external_random"],
+                [7, "external_cheatcode"]]
+        host = "HairyCairoChecker.V1.Host.host_discharged"
+        tail = "HairyCairoChecker.V1.Host.program_tail_discharged"
+        cited = {"starknet_os.program_tail": tail, "starknet_os.syscall_io": host,
+                 "runtime.ec_init_alloc": host, "host.cheatcode": host}
+
+        def report(rows, theorems=None):
+            ids = [ident for _, _, xs in rows for ident in xs]
+            return dict(contract_discharges=rows,
+                        contract_theorems={i: cited[i] for i in ids} if theorems is None else theorems,
+                        assumed_contracts={i: ids.count(i) for i in ids},
+                        assurance="conditional-on-contracts" if rows else "in-model")
+        good = [[1, "runtime_return", ["starknet_os.program_tail"]],
+                [4, "external_system", ["starknet_os.syscall_io"]],
+                [6, "external_random", ["runtime.ec_init_alloc"]],
+                [7, "external_cheatcode", ["host.cheatcode"]]]
+        gate.auto.inspect_contracts(uses, report(good))
+        for bad in [
+                # Each id must cite exactly the theorem the policy declares for it.
+                report(good, theorems=dict(cited, **{"starknet_os.program_tail": host})),
+                report(good, theorems=dict(cited, **{"starknet_os.syscall_io": tail})),
+                report(good, theorems=dict(cited, **{"host.cheatcode": gate.auto.CONTRACT_THEOREM})),
+                # An id may close only its own scope.
+                report([[1, "runtime_return", ["starknet_os.syscall_io"]]]),
+                report([[4, "external_system", ["starknet_os.program_tail"]]]),
+                report([[6, "external_random", ["host.cheatcode"]]]),
+                # The gas host id starknet_os.syscall_gas closes only gas_metadata.
+                report([[4, "external_system", ["starknet_os.syscall_gas"]]],
+                       theorems={"starknet_os.syscall_gas": host})]:
+            with self.subTest(report=bad):
+                with self.assertRaises((ValueError, TypeError, KeyError)):
+                    gate.auto.inspect_contracts(uses, bad)
+        # A policy entry citing a theorem outside the reviewed set is refused
+        # even when the report agrees with it.
+        unreviewed = "HairyCairoChecker.V1.Host.guard_lift"
+        policy = dict(gate.auto.declared_contracts())
+        policy["host.cheatcode"] = ({"external_cheatcode"}, unreviewed, policy["host.cheatcode"][2])
+        with patch.object(gate.auto, "declared_contracts", return_value=policy):
+            with self.assertRaises(ValueError):
+                gate.auto.inspect_contracts(uses, report(good, theorems=dict(cited, **{"host.cheatcode": unreviewed})))
+        for route in ("reference", "native"):
+            report_ = dict(rows=[None] * 8, obligations=deepcopy(uses), discharges=[],
+                           contract_discharges=good)
+            off = gate.premise_gaps("2.22.0", "sn_cheatcode", route, report_, False)
+            self.assertEqual(len(off), 4, "host rows never count with the policy off")
+            self.assertEqual(gate.premise_gaps("2.22.0", "sn_cheatcode", route, report_, False,
+                                               frozenset(cited) - {"host.cheatcode"}), off[3:])
+            self.assertEqual(gate.premise_gaps("2.22.0", "sn_cheatcode", route, report_, False,
+                                               frozenset(cited)), [])
+
+    def test_runtime_contract_rows_cite_their_own_theorem(self):
+        uses = [[1, "external_arena"], [2, "external_dictionary"], [3, "external_dictionary"],
+                [4, "external_squash"], [5, "runtime_table"], [6, "external_boxed_guarantee"],
+                [6, "deferred"]]
+        host = "HairyCairoChecker.V1.Host.host_discharged"
+        returned = "HairyCairoChecker.V1.Host.returned_discharged"
+        cited = {"runtime.segment_arena": host, "runtime.dict_access": host,
+                 "runtime.dict_squash": host, "runtime.builtin_costs": host,
+                 "host.returned_block": returned}
+
+        def report(rows, theorems=None):
+            ids = [ident for _, _, xs in rows for ident in xs]
+            return dict(contract_discharges=rows,
+                        contract_theorems={i: cited[i] for i in ids} if theorems is None else theorems,
+                        assumed_contracts={i: ids.count(i) for i in ids},
+                        assurance="conditional-on-contracts" if rows else "in-model")
+        good = [[1, "external_arena", ["runtime.segment_arena"]],
+                [2, "external_dictionary", ["runtime.dict_access"]],
+                [3, "external_dictionary", ["runtime.dict_access"]],
+                [4, "external_squash", ["runtime.dict_squash"]],
+                [5, "runtime_table", ["runtime.builtin_costs"]],
+                [6, "external_boxed_guarantee", ["host.returned_block"]],
+                [6, "deferred", ["host.returned_block"]]]
+        gate.auto.inspect_contracts(uses, report(good))
+        for bad in [
+                report(good, theorems=dict(cited, **{"host.returned_block": host})),
+                report(good, theorems=dict(cited, **{"runtime.dict_squash": returned})),
+                report([[1, "external_arena", ["runtime.dict_access"]]]),
+                report([[4, "external_squash", ["runtime.segment_arena"]]]),
+                report([[5, "runtime_table", ["starknet_os.program_tail"]]],
+                       theorems={"starknet_os.program_tail": "HairyCairoChecker.V1.Host.program_tail_discharged"}),
+                report([[2, "external_dictionary", ["host.returned_block"]]]),
+                report([[6, "deferred", ["runtime.builtin_costs"]]])]:
+            with self.subTest(report=bad):
+                with self.assertRaises((ValueError, TypeError, KeyError)):
+                    gate.auto.inspect_contracts(uses, bad)
+        for route in ("reference", "native"):
+            report_ = dict(rows=[None] * 8, obligations=deepcopy(uses), discharges=[],
+                           contract_discharges=good)
+            off = gate.premise_gaps("2.22.0", "dict_entry", route, report_, False)
+            self.assertEqual(len(off), 6, "runtime rows never count with the policy off")
+            self.assertEqual(gate.premise_gaps("2.22.0", "dict_entry", route, report_, False,
+                                               frozenset(cited)), [])
+            # One access without a row keeps the whole dictionary line.
+            partial = dict(report_, contract_discharges=[r for r in good if r[0] != 3])
+            self.assertEqual(gate.premise_gaps("2.22.0", "dict_entry", route, partial, False,
+                                               frozenset(cited)),
+                             [f"2.22.0/dict_entry/{route}: unproved external_dictionary at statements 2,3"])
+
+    def test_word_settlement_closes_only_under_the_returned_block(self):
+        site = [1, "u128_to_u32_guarantees", "hc-math/word-witness/v1"]
+        both = [[3, "external_boxed_guarantee", ["host.returned_block"]],
+                [3, "deferred", ["host.returned_block"]]]
+        for route in ("reference", "native"):
+            report = {"rows": [None]*3 + [site, None, site], "contract_discharges": both}
+            line = f"2.22.0/blake_guarantees/{route}: unresolved word settlement at statement "
+            everything = [line + "3", line + "5"]
+            # Policy off, or a policy without the id: nothing changes.
+            self.assertEqual(gate.word_gaps("2.22.0", "blake_guarantees", route, report, False), everything)
+            self.assertEqual(gate.word_gaps("2.22.0", "blake_guarantees", route, report, False,
+                                            frozenset({"runtime.dict_access"})), everything)
+            # Under the id only the producer with both rows closes.
+            on = frozenset({"host.returned_block"})
+            self.assertEqual(gate.word_gaps("2.22.0", "blake_guarantees", route, report, False, on),
+                             [line + "5"])
+            # A single row, or a row with another id, is not enough.
+            for rows in (both[:1], both[1:], [[3, "external_boxed_guarantee", ["host.returned_block"]],
+                                              [3, "deferred", ["host.returned_block", "air.pedersen"]]]):
+                with self.subTest(rows=rows):
+                    self.assertEqual(gate.word_gaps("2.22.0", "blake_guarantees", route,
+                                                    dict(report, contract_discharges=rows), False, on),
+                                     everything)
+
+    def test_operation_views_keep_the_policy_out_of_the_off_view(self):
+        site = [1, "u128_to_u32_guarantees", "hc-math/word-witness/v1"]
+        rows = [[3, "external_boxed_guarantee", ["host.returned_block"]],
+                [3, "deferred", ["host.returned_block"]]]
+        report = {"rows": [None]*3 + [site], "obligations": [[3, "external_boxed_guarantee"], [3, "deferred"]],
+                  "discharges": [], "contract_discharges": rows, "backend": {"casm_sha256": "x"}}
+        row = {"case": "blake_guarantees", "operations": {"reference": report, "native": report},
+               "native_sierra": "{}"}
+        with patch.object(gate.auto, "inspect_operations", return_value=({}, {})), \
+                patch.object(gate.auto, "digest", return_value="x"):
+            off = gate.operation_gaps("2.22.0", Path("base"), row, b"{}", {}, False)
+            on = gate.operation_gaps("2.22.0", Path("base"), row, b"{}", {}, False,
+                                     frozenset({"host.returned_block"}))
+        self.assertEqual(len(off), 6, "the policy-off view never uses a contract row")
+        self.assertEqual(on, [])
+
+    def test_assume_policy_is_explicit_and_declared(self):
+        declared = set(gate.auto.trust_policy())
+        self.assertEqual(gate.assumed_contracts([], False), frozenset())
+        self.assertEqual(gate.assumed_contracts([], True), frozenset(declared))
+        self.assertEqual(gate.assumed_contracts(["air.pedersen,air.bitwise", "air.ec_op"], False),
+                         frozenset({"air.pedersen", "air.bitwise", "air.ec_op"}))
+        # The merged policy declares the gas host id; a misspelling is still unknown.
+        self.assertIn("starknet_os.syscall_gas", declared)
+        for unknown in (["air.unknown"], ["air.pedersen,starknet_os.syscall_gass"], ["proved.diagnostic"]):
+            with self.subTest(unknown=unknown):
+                with self.assertRaises(SystemExit):
+                    gate.assumed_contracts(unknown, False)
+        policy = json.loads((Path(__file__).resolve().parent / "trust-policy.json").read_text())
+        self.assertEqual(policy["enabled"], [], "the trust policy must not enable any contract")
+
+    def test_report_contract_rows_are_validated_in_the_gate(self):
+        self.report["checker_sha256"] = "f" * 64
+        cases = self.report["profiles"]["2.22.0"]["cases"]
+        original = cases[0]
+        for route in ("reference", "native"):
+            for edit in ("missing", "unreported", "assurance"):
+                with self.subTest(route=route, edit=edit):
+                    cases[0] = deepcopy(original)
+                    proof = cases[0]["operations"][route]
+                    if edit == "missing":
+                        del proof["contract_discharges"]
+                    elif edit == "unreported":
+                        proof["contract_discharges"] = [[0, "external_air", ["air.pedersen"]]]
+                        proof["contract_theorems"] = {"air.pedersen": gate.auto.CONTRACT_THEOREM}
+                        proof["assumed_contracts"] = {"air.pedersen": 1}
+                        proof["assurance"] = "conditional-on-contracts"
+                    else:
+                        proof["assurance"] = "conditional-on-contracts"
+                    self.assertIn("invalid operation", self.gaps()[-1])
+        cases[0] = original
 
 if __name__ == "__main__":
     unittest.main()

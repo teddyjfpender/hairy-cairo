@@ -440,8 +440,9 @@ OWNERSHIP_CONTRACT = {
 }
 # Statements whose write obligation the contract theorem covers.
 CONTRACT_WRITES = ("array_new", "into_box")
-# The policy file and its loader trust_policy() are shared by every opt-in
-# contract and defined once below, after the range-check policy.
+# The policy file (TRUST_POLICY), its structural reader declared_contracts()
+# and the pinned loader trust_policy() are shared by every opt-in contract and
+# defined once below.
 
 
 def inspect_ownership(sites, receipt):
@@ -489,6 +490,155 @@ def inspect_obligations(sites, uses, counts):
         observed[label] += 1
     ensure(isinstance(counts, dict) and all(type(n) is int and n > 0 for n in counts.values())
            and counts == dict(observed), "backend proof counts disagree with indexed obligations")
+
+
+# In-model discharges emitted by hc-check (V1.Discharge.discharges). Each
+# identifier closes exactly one scope and cites the kernel-checked theorem
+# that V1.Discharge.discharges_sound applies to the accepted report. They
+# never require a trusted contract and are counted without any policy.
+DISCHARGES = {
+    "proved.deferred_paired": ("deferred", "HairyCairoChecker.V1.Discharge.deferred_discharged"),
+    "proved.diagnostic": ("external_debug", "HairyCairoChecker.V1.Discharge.diagnostic_discharged"),
+}
+# Pins of the reviewed discharges, separate from the obligation and operation
+# pins, which stay byte-identical. A new or lost discharge requires review.
+REFERENCE_DISCHARGES = {
+    "2.19.6": "a3a6c5ada37d42229f290e081aa5ac0c609c6ca83d4ebc4bf935d44ba3af509c",
+    "2.22.0": "5b2dd9a30b26729ab081176857c0ef5dbbc2ecd0cff5160173b1208bf862b932",
+}
+NATIVE_DISCHARGES = {
+    "2.19.6": "0765121511ad1cbe6dacc8156692f5082ce6604f3a0cacd316195f3020ac93ff",
+    "2.22.0": "9266a635d7c2c6fd9b3f56859c2c96d4cf595c320c30b2dc7d922f45efff7987",
+}
+
+
+def inspect_discharges(uses, discharges, theorems):
+    """Each discharge names a reported obligation, its own scope and the cited theorem."""
+    ensure(isinstance(discharges, list) and isinstance(theorems, dict), "malformed discharges")
+    order = {(item[0], item[1]): n for n, item in enumerate(uses)}
+    last = -1
+    cited = set()
+    for item in discharges:
+        ensure(isinstance(item, list) and len(item) == 3 and type(item[0]) is int
+               and isinstance(item[1], str) and isinstance(item[2], str), "malformed discharge")
+        i, scope, ident = item
+        ensure(ident in DISCHARGES, f"unknown discharge {ident!r}")
+        ensure(DISCHARGES[ident][0] == scope, f"discharge {ident} cannot close {scope} at {i}")
+        position = order.get((i, scope))
+        ensure(position is not None, f"discharge of an unreported obligation {scope} at {i}")
+        ensure(last < position, f"duplicate or misplaced discharge at {i}")
+        last = position
+        cited.add(ident)
+    ensure(theorems == {ident: DISCHARGES[ident][1] for ident in cited},
+           "discharge theorems differ from the reviewed citations")
+
+
+def discharge_pin(version, rows, route):
+    """Bind every discharge to the release, case, route and exact Sierra image."""
+    assignments = sorted((r["case"], r["operations"][route]["backend"]["sierra_sha256"],
+                          r["operations"][route]["discharges"]) for r in rows)
+    encoded = json.dumps([version, route, assignments], separators=(",", ":")).encode()
+    return sha256(encoded).hexdigest()
+
+
+def check_discharge_sites(version, rows):
+    for route, pins in (("reference", REFERENCE_DISCHARGES), ("native", NATIVE_DISCHARGES)):
+        actual = discharge_pin(version, rows, route)
+        ensure(actual == pins[version],
+               f"{version}: {route} discharges changed ({actual}), review each discharged statement")
+
+
+# Contract-conditional rows emitted by hc-check (V1.Provenance.contractRows,
+# sound by V1.Provenance.contract_discharged; V1.Host.hostRows, sound by
+# V1.Host.host_discharged and V1.Host.program_tail_discharged;
+# V1.Host.returnedRows, sound by V1.Host.returned_discharged). They are reported separately
+# from DISCHARGES and are counted by the release gate only under an explicit
+# --assume policy (tools/trust-policy.json declares them and enables none).
+TRUST_POLICY = ROOT / "tools/trust-policy.json"
+CONTRACT_THEOREM = "HairyCairoChecker.V1.Provenance.contract_discharged"
+# The reviewed theorems a contract row may cite. Each declared id names
+# exactly one of them in the trust policy, and the report must agree.
+CONTRACT_THEOREMS = {
+    CONTRACT_THEOREM,
+    "HairyCairoChecker.V1.Host.host_discharged",
+    "HairyCairoChecker.V1.Host.program_tail_discharged",
+    "HairyCairoChecker.V1.Host.returned_discharged",
+}
+
+
+def declared_contracts(policy=None):
+    """The declared contract ids, each with (scopes it may close, theorem, contract).
+
+    The structural reading shared by report inspection (inspect_contracts) and
+    the release gate's trust_policy(), which adds the module pins and the
+    per-id bindings. Nothing may be enabled in the file."""
+    if policy is None:
+        policy = json.loads(TRUST_POLICY.read_text(encoding="utf-8"))
+    ensure(policy["format"] == "hc-trust-policy/v1" and policy["enabled"] == [],
+           "the trust policy must declare contracts without enabling any")
+    declared = {}
+    for c in policy["contracts"]:
+        ensure(c["module"] in policy["modules"] and c["id"] not in declared, "invalid trust policy")
+        declared[c["id"]] = (set(c["scopes"]), c["theorem"], c["contract"])
+    return declared
+
+
+# Exact pins of the reviewed contract rows, separate from all other pins.
+REFERENCE_CONTRACTS = {
+    "2.19.6": "a667d820d80ea1f5b7e5f4df03a739e8413f88c69f2385478994bf5dcbedd0b9",
+    "2.22.0": "aac78ae04268f351c50d1a5c5a606d7b9dd4a374c45414fcbb1da428b765b52f",
+}
+NATIVE_CONTRACTS = {
+    "2.19.6": "4550295f92e209799c53d6ae7904de0d9759219e492260465bdb97add1dcddcd",
+    "2.22.0": "8c850d92ad46571468681c8e9e51f3be0c750027349b48e5c418d85133ad21fa",
+}
+
+
+def inspect_contracts(uses, report):
+    """Each contract row names a reported obligation, a scope its ids may
+    close, declared ids in kernel order and the cited theorem."""
+    policy = declared_contracts()
+    rows, theorems = report["contract_discharges"], report["contract_theorems"]
+    counts, assurance = report["assumed_contracts"], report["assurance"]
+    ensure(isinstance(rows, list) and isinstance(theorems, dict) and isinstance(counts, dict),
+           "malformed contract discharges")
+    order = {(item[0], item[1]): n for n, item in enumerate(uses)}
+    last = -1
+    seen = Counter()
+    for item in rows:
+        ensure(isinstance(item, list) and len(item) == 3 and type(item[0]) is int
+               and isinstance(item[1], str) and isinstance(item[2], list) and item[2]
+               and all(isinstance(x, str) for x in item[2]), "malformed contract discharge")
+        i, scope, ids = item
+        ensure(len(set(ids)) == len(ids), f"repeated contract id at {i}")
+        for ident in ids:
+            ensure(ident in policy, f"undeclared contract {ident!r}")
+            ensure(scope in policy[ident][0], f"contract {ident} cannot close {scope} at {i}")
+            seen[ident] += 1
+        position = order.get((i, scope))
+        ensure(position is not None, f"contract row for an unreported obligation {scope} at {i}")
+        ensure(last < position, f"duplicate or misplaced contract row at {i}")
+        last = position
+    ensure(theorems == {ident: policy[ident][1] for ident in seen}
+           and all(policy[ident][1] in CONTRACT_THEOREMS for ident in seen),
+           "contract theorems differ from the reviewed citation")
+    ensure(counts == dict(seen), "contract counts differ from the rows")
+    ensure(assurance == ("conditional-on-contracts" if rows else "in-model"), "wrong assurance")
+
+
+def contract_pin(version, rows, route):
+    """Bind every contract row to the release, case, route and exact Sierra image."""
+    assignments = sorted((r["case"], r["operations"][route]["backend"]["sierra_sha256"],
+                          r["operations"][route]["contract_discharges"]) for r in rows)
+    encoded = json.dumps([version, route, assignments], separators=(",", ":")).encode()
+    return sha256(encoded).hexdigest()
+
+
+def check_contract_sites(version, rows):
+    for route, pins in (("reference", REFERENCE_CONTRACTS), ("native", NATIVE_CONTRACTS)):
+        actual = contract_pin(version, rows, route)
+        ensure(actual == pins[version],
+               f"{version}: {route} contract rows changed ({actual}), review each conditional statement")
 
 
 def check_scope_sites(version, rows):
@@ -656,7 +806,9 @@ def inspect_operations(version, raw, report, rules, backend=None):
     ensure(len(names) == len(decls), "duplicate libfunc ID")
     ensure(isinstance(report, dict) and set(report) == {
         "format", "upstream", "production", "scope", "statements", "backend", "rows", "every_invocation", "obligations",
-        "gas_composition", "range_segment", "ownership"
+        "gas_composition", "range_segment", "ownership",
+        "discharges", "discharge_theorems", "contract_discharges", "contract_theorems",
+        "assumed_contracts", "assurance",
     } and report["format"] == "hc-check/operation-coverage/v3" and report["production"] is False
            and report["scope"] == "standalone-specializations" and report["upstream"] == "cairo-lang-" + version,
            "invalid operation coverage scope")
@@ -692,6 +844,8 @@ def inspect_operations(version, raw, report, rules, backend=None):
     inspect_gas_composition(program, report)
     inspect_range_segment(report["obligations"], report["range_segment"])
     inspect_ownership(sites, report["ownership"])
+    inspect_discharges(report["obligations"], report["discharges"], report["discharge_theorems"])
+    inspect_contracts(report["obligations"], report)
     return counts, missing
 
 
@@ -701,7 +855,7 @@ RANGE_SEGMENT = {"theorem": "HairyCairoChecker.V1.check_rc",
 # The opt-in trust policy (tools/trust-policy.json, hc-trust-policy/v1). It
 # declares the trusted external contracts and enables none: a contract's rows
 # count only when the release gate is run with --assume naming it (HC_ASSUME).
-TRUST_POLICY = ROOT / "tools/trust-policy.json"
+# TRUST_POLICY and declared_contracts() are defined above with the contract rows.
 # The range-check AIR contract V1.RcAir with its two companion premises (run
 # shorter than 2^64 steps, code loaded 2^32 below 2^64). Its id must name the
 # same theorem and assumption as the kernel's range_segment verdict.
@@ -714,14 +868,9 @@ def trust_policy():
     Nothing may be enabled in the file: a contract counts only when the release
     gate is run with --assume naming it. The contract module is pinned by hash."""
     policy = json.loads(TRUST_POLICY.read_text(encoding="utf-8"))
-    ensure(policy["format"] == "hc-trust-policy/v1" and policy["enabled"] == [],
-           "the trust policy must declare contracts without enabling any")
+    declared = declared_contracts(policy)
     for module, pin in policy["modules"].items():
         ensure(digest(ROOT / module) == pin, f"trusted contract module {module} changed")
-    declared = {}
-    for c in policy["contracts"]:
-        ensure(c["module"] in policy["modules"] and c["id"] not in declared, "invalid trust policy")
-        declared[c["id"]] = (set(c["scopes"]), c["theorem"], c["contract"])
     ensure(declared.get(RANGE_POLICY) == ({"range_check"}, RANGE_SEGMENT["theorem"], RANGE_SEGMENT["assumption"]),
            f"trust policy {RANGE_POLICY} must close range_check by {RANGE_SEGMENT['theorem']} "
            f"under {RANGE_SEGMENT['assumption']}")
@@ -1469,6 +1618,9 @@ def profile(checker, version, base, oracle, jobs, native=None):
     cursors.verify(version, rows, base, paired=native is not None)
     check_scope_sites(version, rows)
     check_range_segments(version, rows)
+    if native is not None:
+        check_discharge_sites(version, rows)
+        check_contract_sites(version, rows)
     semantics = semantic.verify(version, rows, TYPED_FLOOR, OUTCOME_FLOOR, native is not None)
     ensure(SOURCE_OBLIGATIONS.keys() == SOURCE_CALLS.keys() == SOURCE_PROOFS.keys(),
            "source obligation or direct call policies changed")

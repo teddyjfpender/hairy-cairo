@@ -1577,4 +1577,16 @@ def Composed.discharged {p : V1.Sierra} {md : Meta} {r : Report} (_ : Composed p
     List Nat :=
   (r.uses.filter (·.2 == .gas_metadata)).map Prod.fst
 
+/-- The trust-policy contract a `discharged-assuming-host` receipt relies on:
+`HairyCairoSpec.Gas.SyscallGasHost`, named `STARKNET-SYSCALL-GAS-HOST` in receipts
+(`tools/trust-policy.json`, default off). -/
+inductive GasContractId where
+  /-- A syscall's response gas does not exceed its request gas. -/
+  | syscall_gas
+  deriving DecidableEq, Repr
+
+/-- Public identifier of the syscall gas contract, as `tools/trust-policy.json` declares it. -/
+def GasContractId.label : GasContractId → String
+  | .syscall_gas => "starknet_os.syscall_gas"
+
 end HairyCairoChecker.Gas.Compose

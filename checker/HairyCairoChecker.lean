@@ -18,6 +18,12 @@ import HairyCairoChecker.SierraCasm.ChargedRun
 import HairyCairoChecker.SierraCasm.AutomaticOutcome
 import HairyCairoChecker.SierraCasm.AutomaticByte
 import HairyCairoChecker.SierraCasm.Obligations
+import HairyCairoChecker.SierraCasm.Discharge
+import HairyCairoChecker.Trust.Lift
+import HairyCairoChecker.Trust.Provenance
+import HairyCairoChecker.Trust.ContractTests
+import HairyCairoChecker.Trust.Host
+import HairyCairoChecker.Trust.HostTests
 import HairyCairoChecker.SierraCasm.OutcomeRun
 import HairyCairoChecker.SierraCasm.Semantic
 import HairyCairoChecker.SierraCasm.TypedRuns

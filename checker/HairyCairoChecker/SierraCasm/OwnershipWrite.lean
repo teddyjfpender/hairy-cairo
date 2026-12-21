@@ -453,4 +453,15 @@ theorem demo_blake :
       noBlake demoTable = true := by
   decide
 
+/-- The trust-policy contract `program_write_fresh` assumes: `Trust.AllocatorContract`
+(`tools/trust-policy.json`, default off). -/
+inductive AllocatorId where
+  /-- The Cairo VM segment model after relocation, `HairyCairoSpec.Trust.AllocatorContract`. -/
+  | segments
+  deriving DecidableEq, Repr
+
+/-- Public identifier of the allocator contract, as `tools/trust-policy.json` declares it. -/
+def AllocatorId.label : AllocatorId → String
+  | .segments => "alloc.segments"
+
 end HairyCairoChecker.V1.Write

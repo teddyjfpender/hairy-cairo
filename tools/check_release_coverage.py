@@ -27,9 +27,25 @@ PAIRED_CALL = "function_call"
 # the invocations it leaves uncovered (zero unless it is an operation ID).
 # route is None for a per-program gap; version and name are None for a global one.
 Gap = namedtuple("Gap", "kind version name route blockers text")
+RETURNED_BLOCK = "host.returned_block"
 
 
-def word_gap_items(version, name, route, report, paired):
+def returned_settled(report, assumed):
+    """Exported producers settled under the opt-in `host.returned_block`.
+
+    A producer counts only when it has a validated contract row with exactly
+    that id for both its `deferred` and its `external_boxed_guarantee`
+    obligation (V1.Host.returned_discharged), and the id is assumed. With the
+    default empty policy this set is empty."""
+    if RETURNED_BLOCK not in assumed:
+        return set()
+    rows = {(i, scope) for i, scope, ids in report.get("contract_discharges", [])
+            if ids == [RETURNED_BLOCK]}
+    return {i for i, scope in rows
+            if scope == "deferred" and (i, "external_boxed_guarantee") in rows}
+
+
+def word_gap_items(version, name, route, report, paired, assumed=frozenset()):
     """Raw producer coverage is insufficient to certify a canonical decomposition."""
     producers = [i for i, site in enumerate(report["rows"])
                  if site and site[1] == math.SETTLED["producer"]]
@@ -39,13 +55,32 @@ def word_gap_items(version, name, route, report, paired):
     # verifier chain in the execution that generated these words.
     if paired and name == "bounded_guarantees" and producers == [10]:
         return []
+    settled = returned_settled(report, assumed)
     return [Gap("word", version, name, route, (("word settlement", 0),),
                 f"{version}/{name}/{route}: unresolved word settlement at statement {i}")
-            for i in producers]
+            for i in producers if i not in settled]
 
 
-def word_gaps(version, name, route, report, paired):
-    return [gap.text for gap in word_gap_items(version, name, route, report, paired)]
+def word_gaps(version, name, route, report, paired, assumed=frozenset()):
+    return [gap.text for gap in word_gap_items(version, name, route, report, paired, assumed)]
+
+
+def discharged_scopes(report):
+    """Obligations closed by an in-model, kernel-checked discharge.
+
+    The operation report was validated by auto.inspect_operations, which
+    checks each identifier, its scope, its theorem and the reported
+    obligation. Kept separate from any gas composition."""
+    return {(i, scope) for i, scope, _ in report.get("discharges", [])}
+
+
+def contract_scopes(report, assumed):
+    """Obligations closed by a contract row whose every id is assumed.
+
+    Validated by auto.inspect_contracts. Rows count only under an explicit
+    opt-in policy; with the default empty policy this set is empty."""
+    return {(i, scope) for i, scope, ids in report.get("contract_discharges", [])
+            if ids and set(ids) <= assumed}
 
 
 # Rows of the gas_metadata premise removed by a validated whole-program
@@ -135,7 +170,8 @@ def contract_closed(report, assumed, sites=None):
     is verified, whose allocation sites equal those recomputed from the CASM
     when it is available (`sites`), and a program with no blake2s statement.
     With the default empty policy this set is empty."""
-    if auto.ALLOCATOR not in assumed:
+    if auto.ALLOCATOR not in assumed or "ownership" not in report:
+        # Without a receipt nothing closes (inspect_operations requires one in real reports).
         return set()
     receipt = report["ownership"]
     contract = receipt["contract"]
@@ -162,7 +198,9 @@ def premise_gap_items(version, name, route, report, paired, assumed=frozenset(),
     the range_check rows of the kernel's range-segment verdict under
     air.range_check (open_premises), and the allocation rows of into_box and
     array_new under alloc.segments (contract_closed; `sites` are the
-    allocation sites recomputed from the reference CASM).
+    allocation sites recomputed from the reference CASM). In-model discharges
+    (proved.*) always count; AIR, Starknet OS, runtime and host contract rows
+    count only when `assumed` names every id of the row.
     """
     covered = auto.SOURCE_OBLIGATIONS.get(name) if paired else None
     by_scope = {}
@@ -175,10 +213,12 @@ def premise_gap_items(version, name, route, report, paired, assumed=frozenset(),
             (COMPOSED if kind == "plain" else COMPOSED_HOST).append(f"{version}/{name}/{route}")
             del by_scope["gas_metadata"]
     # All or nothing: a line closes only when every listed statement of that
-    # scope is closed. Under the allocator contract (opt-in `alloc.segments`)
-    # Write.program_write_fresh proves the write obligation of every into_box
-    # and array_new; blake2s allocation is never closed.
-    closed = contract_closed(report, assumed, sites)
+    # scope is closed. A partial discharge keeps the whole line. In-model
+    # discharges (V1.Discharge) count without any policy; AIR, runtime and host
+    # contract rows only when every id is assumed. Under the allocator contract
+    # (opt-in `alloc.segments`) Write.program_write_fresh proves the write
+    # obligation of every into_box and array_new; blake2s allocation is never closed.
+    closed = discharged_scopes(report) | contract_scopes(report, assumed) | contract_closed(report, assumed, sites)
     by_scope = {scope: indices for scope, indices in by_scope.items()
                 if not all((i, scope) in closed for i in indices)}
     # A descriptor equation alone cannot establish that the physical write
@@ -222,7 +262,7 @@ def operation_gap_items(version, base, row, raw, rules, paired, tally=None, assu
                         "operation report for wrong reference CASM")
             if auto.ALLOCATOR in assumed and reports[route]["ownership"]["contract"]["verified"]:
                 allocs = auto.alloc_sites(casm)
-        issues.extend(word_gap_items(version, name, route, reports[route], paired))
+        issues.extend(word_gap_items(version, name, route, reports[route], paired, assumed))
         issues.extend(premise_gap_items(version, name, route, reports[route], paired, assumed, allocs))
         if paired:
             receipt = row["source_receipts"][route]
@@ -360,6 +400,8 @@ def review_profile(version, base, profile):
     auto.cursors.verify(version, rows, base, paired=True)
     auto.check_scope_sites(version, rows)
     auto.check_range_segments(version, rows)
+    auto.check_discharge_sites(version, rows)
+    auto.check_contract_sites(version, rows)
     verified = auto.semantic.verify(version, rows, auto.TYPED_FLOOR, auto.OUTCOME_FLOOR, True)
     auto.ensure(auto.semantic.encoded(profile["summary"]["semantics"]) == auto.semantic.encoded(verified),
                 f"{version}: semantic summary differs from checked routes")

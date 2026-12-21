@@ -188,4 +188,15 @@ theorem check_open_uses {p : Sierra} {c : Casm} {cert : Cert} {md : Meta} {r : R
   unfold Report.openUses
   rw [check_rcSegment h full, check_obligations h full]
 
+/-- The trust-policy contract whose premises `check_rc` assumes: `RcAir`, a run shorter than
+`2^64` steps and code loaded `2^32` below `2^64` (`tools/trust-policy.json`, default off). -/
+inductive RangeContractId where
+  /-- The AIR range-check builtin contract `RcAir` with its two companion premises. -/
+  | range_check
+  deriving DecidableEq, Repr
+
+/-- Public identifier of the range-check contract, as `tools/trust-policy.json` declares it. -/
+def RangeContractId.label : RangeContractId → String
+  | .range_check => "air.range_check"
+
 end HairyCairoChecker.V1

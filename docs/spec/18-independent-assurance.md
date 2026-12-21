@@ -951,6 +951,16 @@ and always prints the policy-off view as well. See the
 
 | Id | Contract | Scope it may close |
 | --- | --- | --- |
+| `air.pedersen`, `air.poseidon`, `air.bitwise`, `air.ec_op`, `air.range_check96`, `air.add_mod`, `air.mul_mod` | `Trust.AirContract` | `external_air`, `external_rc96`, `external_circuit` contract rows (`Provenance.contract_discharged`) |
+| `starknet_os.program_tail` | `Trust.ProgramTail` | `runtime_return` |
+| `starknet_os.syscall_io` | `Trust.SyscallIo` | `external_system` |
+| `runtime.ec_init_alloc` | `Trust.EcInitAlloc` | `external_random` |
+| `host.cheatcode` | `Trust.CheatcodeAnswered` | `external_cheatcode` |
+| `runtime.segment_arena` | `Trust.ArenaFresh` | `external_arena` |
+| `runtime.dict_access` | `Trust.DictAccessGet` | `external_dictionary` |
+| `runtime.dict_squash` | `Trust.SquashRuntime` | `external_squash` |
+| `runtime.builtin_costs` | `Trust.BuiltinCosts` | `runtime_table` |
+| `host.returned_block` | `Trust.ReturnedBlock` | `deferred`, `external_boxed_guarantee` and that producer's word settlement |
 | `air.range_check` | `V1.RcAir` | `range_check`, through the kernel's range-segment verdict |
 | `alloc.segments` | `Trust.AllocatorContract` | `allocation` of `into_box` and `array_new` in programs without `blake2s`, through the ownership receipt's verified `contract` field; array ownership stays open |
 | `starknet_os.syscall_gas` | `Gas.SyscallGasHost` (receipt name `STARKNET-SYSCALL-GAS-HOST`) | `gas_metadata` of receipts with status `discharged-assuming-host` |
