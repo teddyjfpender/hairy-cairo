@@ -386,7 +386,8 @@ choose the address of a terminal allocation.
   equal the [Starknet Keccak](../../checker/HairyCairoChecker/SierraCasm/Keccak.lean)
   of its declared debug name, no declaration may have an identical alias,
   and a panic result's name must start with `core::panics::PanicResult::<`,
-  a path no user crate can declare. The public contract (`check`, `post`,
+  a path assumed to be closed to user crates
+  ([naming assumption](02-trust-base.md#the-exactness-receipt-field)). The public contract (`check`, `post`,
   `evaluate`) still uses only the named nested policies. `Semantic.check`
   calls `checkGeneric` only to report the next refusal when no named policy
   describes the program. It never accepts through it. Admitting it as a
@@ -733,6 +734,9 @@ The complete kernel separately reconstructs all trailing constants and
 circuit tables. An omitted instruction or an unexplained trailing word
 fails verification. The `hc-check/semantic/v1` receipt explicitly leaves
 machine existence, source preservation and production approval open.
+Its `exactness` field is `deterministic` or `exact-up-to-allocation`, and
+`exactness_theorem` names the theorem behind that value
+([definition](02-trust-base.md#the-exactness-receipt-field)).
 
 The outcome checker shares completed proofs at control-flow joins.
 A cached interpreter is indexed by the actual strict semantics. Reuse

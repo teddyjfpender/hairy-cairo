@@ -42,23 +42,86 @@ Alternate lowering and optimization formats have their own obligations.
 
 ### Opt-in weaker typing contracts
 
-These are weaker contracts, not trusted assumptions. Each one is off by
-default, and the default gate in
-[check_release_coverage.py](../../tools/check_release_coverage.py) does not change.
-When a policy is enabled with `--policy NAME`, the rows it discharges are
-printed apart from the remaining issues. A run that passes only because of
-a policy still exits nonzero.
+These are weaker contracts, not trusted assumptions. Each one is opt-in and
+off by default in
+[check_release_coverage.py](../../tools/check_release_coverage.py), and only
+`--policy NAME` enables it. A switch that accepts trusted external
+contracts, including one that accepts all of them, must not enable a weaker
+contract: it changes what is claimed, not what is assumed. When a policy is
+enabled, the rows it discharges are printed apart from the remaining issues.
+A run that passes only because of a policy still exits nonzero.
 
 | Policy | Contract read | Discharges | Status |
 |--------|---------------|------------|--------|
-| `typed-family` (`sierra=exact-up-to-allocation`) | The all-functions `exact-family` receipt of `Semantic.Accepted.sound`, on both routes. `semantic.verify` has already recomputed it. Every function has exactly one typed outcome, exact up to the address of its terminal allocation. | "incomplete typing" for programs on the outcome floor | Opt-in, needs an explicit release decision |
+| `typed-family` (`exactness=exact-up-to-allocation`) | The `exactness` field of the all-functions semantic receipt, on both routes. | "incomplete typing" for programs on the outcome floor, and for a typed program whose native route is only exact up to allocation | Adopted as opt-in, off by default |
 | relational (`safe-typed-returns`) | `SafeTypedReturns` in [AutomaticRelational.lean](../../spec/HairyCairoSpec/Refine/AutomaticRelational.lean): no ill-typed invocation, and every return meets its summary. It promises no return and no uniqueness. | Nothing yet | Specification only. The checker does not apply it, and there is no gate flag. |
 
-A policy reads a receipt; it never creates one. `typed-family` refuses a
-row unless the program has the family policy and neither route has a
-refusal. A deterministic or unknown receipt does not count.
+A policy reads a receipt; it never creates one.
 `SafeTypedReturns.of_total` shows that the deterministic contract implies
 the relational one, so a relational acceptance is never the stronger claim.
+
+#### The `exactness` receipt field
+
+Every accepted `hc-check/semantic/v1` receipt carries `exactness` and
+`exactness_theorem`. The checker computes both from the accepted proof with
+`Accepted.contract` in
+[Semantic.lean](../../checker/HairyCairoChecker/SierraCasm/Semantic.lean).
+No caller supplies them. Each value has its own proposition, which holds for
+every declared function and every admissible argument vector:
+
+| `exactness` | `exactness_theorem` | Claim |
+|-------------|---------------------|-------|
+| `deterministic` | `Accepted.deterministic_returns` | No execution is ill-typed, and there is one raw return, the same in every context. |
+| `exact-up-to-allocation` | `Accepted.returns_up_to_allocation` | No execution is ill-typed, and there is one typed outcome. The raw returns are exactly that outcome with every possible address for its terminal allocation. |
+
+`Exact.not_deterministic` proves that an outcome with an allocation refutes
+the deterministic claim. The labels cannot be exchanged. The gate reads the
+field through `semantic.exactness`. A missing field, an unknown value, or a
+value that does not match the policy and theorem makes the evidence invalid,
+with or without a policy. The complete receipt is also compared with the
+one expected for the program. The checker refuses an execution batch whose
+bindings restate the field. The separate funded receipt has a restricted
+entry domain and does not carry it.
+
+The default gate requires `deterministic` on every proved route. Native
+`u512_divmod` is only exact up to allocation although its reference is
+deterministic, so the default gate lists the program as incomplete typing.
+
+**What `typed-family` guarantees.** For each declared function and each
+admissible input: the selected branch, all ordinary values, the enum
+selector, the padding and the range-check pointer are unique. Only the
+address of the terminal panic allocation is free.
+
+**What it does not guarantee.** It is not raw determinism. It says nothing
+about the contents of the panic array, a panic reason, a fresh or
+non-wrapping allocation, or the existence of a machine run. It discharges
+only the "incomplete typing" row. The allocation, ownership, range-check and
+operation rows of the same program stay open.
+
+**Refused deterministic signatures.** The programs on the outcome floor also
+have `signature_refusals`: the deterministic domain decoder has no result
+domain for the `(Panic, Array<felt252>)` tuple of their panic helpers. The
+policy clears these rows too. `Accepted.signatures` proves why this is
+sound: under a family receipt every declared function, including one with no
+deterministic result domain, has decoded parameters, an admissible input,
+and a declared postcondition met by all its returns. The gate does not infer
+this from the receipt alone. It accepts a refusal only at a declared entry
+whose single result is a two-member struct ending in an array. Any other
+refusal keeps the row open.
+
+**Naming assumption of the type-driven layout.** `corePanicResult` in
+[AutomaticOutcome.lean](../../checker/HairyCairoChecker/SierraCasm/AutomaticOutcome.lean)
+recognises a panic result by a debug name starting with
+`core::panics::PanicResult::<`, whose Starknet Keccak must equal the declared
+identifier. This assumes that no user crate can declare that path. The
+checker does not prove it, because Sierra does not record which crate
+declared a type. If it failed, a user enum could be labelled as a core panic
+result. The structure and value claims would still hold, because no proof
+reads the name. The layout is diagnostic only: `Semantic.check` never accepts
+through it, so no `exactness` value depends on this today. The named layouts
+used for acceptance compare fixed identifiers of the same core paths, so
+their nominal reading of a panic result rests on the same naming rule.
+Admitting the type-driven layout as a policy must restate this assumption.
 
 ## 2.3 Source review inventory
 

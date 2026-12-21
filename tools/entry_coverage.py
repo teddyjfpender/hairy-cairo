@@ -12,29 +12,29 @@ import subprocess
 
 from construct_entries import construct
 from outcome_image import ALLOC, P
-from semantic_coverage import encoded, require
+from semantic_coverage import EXACTNESS, encoded, require
 from typed_image import Deterministic
 
 
 # Each digest binds every case name, complete installed receipt, assignment
 # bytes, counts and independent trial digest. Reference-only CI uses the same pin.
 PINS = {
-    "2.19.6": {"reference": "8c4cee7815ea7913f4f6be51943d6662ba998524354e0eb57053650c0952a76a",
-               "native": "c2d56cad4856d92a0f11425d61722edaad6a4c25d504087b503042addacf6ab8"},
-    "2.22.0": {"reference": "e8ce9fad5b023916f53fa58bb6dfb2cf2a694f3ca7ce656a964a72a3964b9068",
-               "native": "7553e53d033ed101104b0f03404193aab09db8301cfcccb380764cf5b5e83281"},
+    "2.19.6": {"reference": "ccbd6968eb8b27e537ba2ed35188795beaaa6be77571541f3d1e2592fa528978",
+               "native": "c8bb83ea492b7630e22991e1afdc5e5d8dd1cd775baa6b9dc034c226e5eb9dbb"},
+    "2.22.0": {"reference": "67cb161907f144fcf2084577746a200b348946156732ad8a2c2d327f38671a85",
+               "native": "665113da726caec5e018f23b4871a46c3232d7332e1c0b03e663b38b5123588f"},
 }
 
 
 # Bind the separate, trial-free construction to every artifact and function.
 CONSTRUCTED = {
     "2.19.6": {
-        "reference": "2bf7a42539b68bf3845da95dd4783be6d3748e41ec38779bdf5359f594386f70",
-        "native": "200ff6c725d1a0e25b6d9ef1695576304c677724f04b8ec1e3ef7933f40894d7"
+        "reference": "222bcddd66eaa57e716a2e68f5c6cc8c15ea5fc148be3c8885426a2f50a5916f",
+        "native": "9b33400d11787873d2d5730b721f2a9f61c47ed90c149b9734b571eaba7d928a"
     },
     "2.22.0": {
-        "reference": "f1612fdf8fc25f7a839057e3ded45b6029902d55131a108b7f533e498163ffc4",
-        "native": "0baedc5f17896bf75b661082f6f00a8df3366a052e73b266b18ea53a3326f8c4"
+        "reference": "0552709d74c57129afc4ffbc04a169f4f1072825f7ad3b93d590c251289762c4",
+        "native": "4af85d113f2e4e19e78ee8c463defc81e280da3eb0c51882097e3b81d05e543a"
     }
 }
 
@@ -155,6 +155,12 @@ def corruptions(batch):
     calls = batch["calls"]
     first, *rest = calls
     yield dict(batch, bindings=dict(batch["bindings"], machine_existence=True))
+    # The installed checker must refuse a batch that restates its exactness.
+    label, source = batch["bindings"]["exactness"], batch["bindings"]["exactness_theorem"]
+    other = next(x for x in EXACTNESS.values() if x[0] != label)
+    for claim in ((other[0], source), other):
+        yield dict(batch, bindings=dict(batch["bindings"], exactness=claim[0], exactness_theorem=claim[1]))
+    yield dict(batch, bindings={k: v for k, v in batch["bindings"].items() if k != "exactness"})
     yield dict(batch, calls=[w for w in calls if w["index"] != first["index"]])
     yield dict(batch, calls=[first, *calls])
     for key in ("index", "fid", "sierra", "entry", "steps", "pc", "ap", "fp", "pointer"):

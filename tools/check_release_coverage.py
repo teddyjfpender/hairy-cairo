@@ -15,28 +15,65 @@ import check_math_coverage as math  # noqa: E402
 import check_readiness as readiness  # noqa: E402
 
 
-# Opt-in weaker typing contracts. Every policy defaults off, and the default
-# gate is unchanged. A policy never mints a receipt: it only reads a semantic
-# receipt that semantic.verify has already recomputed. Rows it discharges are
-# reported apart from the remaining issues (docs/spec/02-trust-base.md).
-WEAKER = {
-    # Semantic.Accepted.sound with Mode.family on both routes: every function
-    # has exactly one typed outcome, exact up to the address of its terminal
-    # allocation. It is not raw determinism (status "typed").
-    "typed-family": "exact-up-to-allocation",
-}
+# Opt-in weaker typing contracts. Every policy defaults off and is enabled only
+# by name with --policy. These are weaker claims, not trusted assumptions: a
+# switch that accepts trusted external contracts must never enable one of them.
+# A policy never mints a receipt. It reads the exactness field that the checker
+# derived from its proof and that semantic.verify has already compared with the
+# complete expected receipt. Rows it discharges are reported apart from the
+# remaining issues (docs/spec/02-trust-base.md).
+WEAKER = {"typed-family": auto.semantic.UP_TO_ALLOCATION}
+ROUTES = ("reference", "native")
 
 
-def typed_family(name, row):
-    """Both routes carry the all-functions exact-family receipt for this program."""
-    for route in ("reference", "native"):
-        result = row["semantics"].get(route)
-        if (auto.semantic.policy(name, route, auto.TYPED_FLOOR, auto.OUTCOME_FLOOR) != "exact-family"
-                or not isinstance(result, dict) or "refusal" in result
-                or result.get("returns") != "exact-family" or result.get("scope") != "all-functions"
+def exactness(row):
+    """The checker's own strength for each route, or None for an explicit refusal."""
+    auto.ensure(set(row["semantics"]) == set(ROUTES), "missing semantic route")
+    return {route: None if isinstance(result, dict) and "refusal" in result else auto.semantic.exactness(result)
+            for route, result in row["semantics"].items()}
+
+
+def family_signatures(program, refusals):
+    """Every refused deterministic signature is the panic payload helper's own result.
+
+    Accepted.signatures proves that a family receipt covers every declared
+    signature, and that all parameters decode. The reviewed programs need this
+    only for the terminal (Panic, Array) tuple. Any other refusal is unexpected
+    under a family receipt and keeps the row open.
+    """
+    types = {t["id"]["id"]: t["long_id"] for t in program["type_declarations"]}
+    entries = [f["entry_point"] for f in program["funcs"]]
+    seen = set()
+    for refusal in refusals:
+        if (not isinstance(refusal, dict) or set(refusal) != {"entry", "gas_only", "domains"}
+                or refusal["gas_only"] is not False or refusal["domains"] != ["Struct"]
+                or type(refusal["entry"]) is not int or refusal["entry"] in seen
+                or entries.count(refusal["entry"]) != 1):
+            return False
+        seen.add(refusal["entry"])
+        results = program["funcs"][entries.index(refusal["entry"])]["signature"]["ret_types"]
+        if len(results) != 1 or types[results[0]["id"]]["generic_id"] != "Struct":
+            return False
+        members = [types[a["Type"]["id"]]["generic_id"]
+                   for a in types[results[0]["id"]]["generic_args"] if "Type" in a]
+        if len(members) != 2 or members[1] != "Array":
+            return False
+    return True
+
+
+def typed_family(name, row, program, levels):
+    """Both routes carry an all-functions receipt that is at least exact up to allocation."""
+    for route, level in levels.items():
+        result = row["semantics"][route]
+        policy = auto.semantic.policy(name, route, auto.TYPED_FLOOR, auto.OUTCOME_FLOOR)
+        if (level is None or policy is None or auto.semantic.EXACTNESS[policy][0] != level
+                or result.get("scope") != "all-functions"
                 or result.get("theorem") != "HairyCairoChecker.V1.Semantic.Accepted.sound"):
             return False
-    return row["status"] == "conditional"
+    if row["status"] == "typed":
+        return levels["reference"] == auto.semantic.DETERMINISTIC and row["signature_refusals"] == []
+    return (row["status"] == "conditional" and levels["reference"] == WEAKER["typed-family"]
+            and family_signatures(program, row["signature_refusals"]))
 
 
 def word_gaps(version, name, route, report, paired):
@@ -136,12 +173,20 @@ def gaps(coverage, catalog, evidence, checker, rules, policies=frozenset(), weak
             program = json.loads(raw)
             auto.ensure((row["functions"], row["statements"]) ==
                         (len(program["funcs"]), len(program["statements"])), f"{name} scope differs")
-            if row["status"] != "typed" or row["signature_refusals"] != []:
-                if "typed-family" in policies and typed_family(name, row):
+            # A typed row also needs a deterministic receipt on every proved
+            # route. The weaker label never counts as complete by default.
+            levels = exactness(row)
+            weak = [route for route in ROUTES if levels[route] == auto.semantic.UP_TO_ALLOCATION]
+            unproved = row["status"] != "typed" or row["signature_refusals"] != []
+            if unproved or weak:
+                if "typed-family" in policies and typed_family(name, row, program, levels):
                     weaker.append(f"{version}/{name}: incomplete typing discharged by opt-in typed-family "
-                                  f"(sierra={WEAKER['typed-family']})")
-                else:
+                                  f"(exactness={WEAKER['typed-family']} on {','.join(weak)})")
+                elif unproved:
                     issues.append(f"{version}/{name}: incomplete typing")
+                else:
+                    issues.append(f"{version}/{name}: incomplete typing (only {auto.semantic.UP_TO_ALLOCATION} "
+                                  f"on {','.join(weak)})")
             for route, result in row["semantics"].items():
                 if "refusal" in result:
                     issues.append(f"{version}/{name}/{route}: unproved whole-program semantic typing")

@@ -27,7 +27,7 @@ class Qualification(unittest.TestCase):
             stmts[site] = {"Invocation": dict(libfunc_id={"id": 11}, args=[3, 5],
                                                branches=[dict(target="Fallthrough", results=[7])])}
         self.program = json.dumps({"funcs": [child, parent], "libfunc_declarations": [libfunc, call],
-                                   "statements": stmts}).encode()
+                                   "statements": stmts, "type_declarations": []}).encode()
         common = dict.fromkeys(["source", "sierra", "casm", "meta", "costs", "certificate"], "f" * 64)
         common["sierra"] = sha256(self.program).hexdigest()
         hashes = dict(common, observation="f" * 64)
@@ -50,12 +50,18 @@ class Qualification(unittest.TestCase):
                        source_proof=report, source_receipts=receipts, operations=operations,
                        native_sierra=self.program.decode(),
                        native_lir=dict(lir_sha256=native["lir"], certificate_sha256=native["lir_certificate"]),
-                       semantics={"reference": {}, "native": {}})
+                       semantics={route: self.typing("unique-raw") for route in receipts})
             self.report["profiles"][version] = dict(manifest_sha256=manifest, cases=[row], summary=dict(
                 semantics={}, entry_runs={}, funded={}, charged_executions={}, network_executions={}))
         ids = ["bool_xor_impl"] + [f"op_{i}" for i in range(1, 288)]
         self.catalog = dict(upstream=gate.math.VERSION, ids=ids)
         self.math = dict(upstream=gate.math.VERSION, disjoint_groups=dict(bridge_and_local_witness=ids.copy()))
+
+    @staticmethod
+    def typing(mode):
+        label, source = gate.auto.semantic.EXACTNESS[mode]
+        return dict(returns=mode, scope="all-functions", exactness=label, exactness_theorem=source,
+                    theorem="HairyCairoChecker.V1.Semantic.Accepted.sound")
 
     def gaps(self):
         with patch.object(gate.auto, "pinned", return_value=["boolean_ops"]), \
@@ -78,49 +84,127 @@ class Qualification(unittest.TestCase):
         with patch.object(gate, "gaps", lambda *a: original(*a, policies, weaker)):
             return self.gaps()
 
-    def test_weaker_typing_policy_is_opt_in_and_reads_the_family_receipt(self):
+    def incomplete(self, policies=frozenset(), modes=("exact-family", "exact-family")):
+        """Split the typing rows, with the fixture's floor read as the given policies."""
+        weaker = []
+        assigned = dict(zip(("reference", "native"), modes, strict=True))
+        with patch.object(gate.auto.semantic, "policy", lambda case, route, typed, outcomes: assigned[route]):
+            issues = self.gaps_with(policies, weaker)
+        return [i for i in issues if "incomplete typing" in i], weaker
+
+    def family_rows(self):
         self.report["checker_sha256"] = "f" * 64
-        family = dict(returns="exact-family", scope="all-functions",
-                      theorem="HairyCairoChecker.V1.Semantic.Accepted.sound")
         rows = [p["cases"][0] for p in self.report["profiles"].values()]
         for row in rows:
-            row.update(status="conditional", signature_refusals=[[0, "Array<felt252>"]],
-                       semantics=dict(reference=dict(family), native=dict(family)))
+            row.update(status="conditional", signature_refusals=[],
+                       semantics={route: self.typing("exact-family") for route in gate.ROUTES})
+        return rows
 
-        def run(policies, outcomes=("boolean_ops",)):
-            weaker = []
-            # The fixture keeps boolean_ops in TYPED_FLOOR for its source scope;
-            # the semantic policy reads it as if only the outcome floor applied.
-            real = gate.auto.semantic.policy
-            with patch.object(gate.auto.semantic, "policy", lambda c, r, t, o: real(c, r, {}, o)), \
-                 patch.object(gate.auto, "OUTCOME_FLOOR", dict.fromkeys(outcomes, (2, 28, 1))):
-                issues = self.gaps_with(policies, weaker)
-            return [i for i in issues if "incomplete typing" in i], weaker
-
-        incomplete, weaker = run(frozenset())
-        self.assertEqual(len(incomplete), len(rows))
-        self.assertEqual(weaker, [])
-        incomplete, weaker = run(frozenset({"typed-family"}))
-        self.assertEqual(incomplete, [])
-        self.assertEqual(len(weaker), len(rows))
-        self.assertTrue(all("sierra=exact-up-to-allocation" in w for w in weaker))
+    def test_weaker_typing_policy_is_opt_in_and_reads_the_exactness_field(self):
+        rows, on = self.family_rows(), frozenset({"typed-family"})
+        self.assertEqual(self.incomplete(), ([f"{v}/boolean_ops: incomplete typing"
+                                              for v in self.report["profiles"]], []))
+        issues, weaker = self.incomplete(on)
+        self.assertEqual((issues, len(weaker)), ([], len(rows)))
+        self.assertTrue(all("exactness=exact-up-to-allocation on reference,native" in w for w in weaker))
         # The receipt alone is insufficient: the program must carry the family policy.
-        incomplete, weaker = run(frozenset({"typed-family"}), outcomes=())
-        self.assertEqual((len(incomplete), weaker), (len(rows), []))
-        # A refusal on either route keeps the row open.
-        for route in ("reference", "native"):
+        for modes in ((None, None), ("exact-family", None), ("unique-raw", "unique-raw")):
+            issues, weaker = self.incomplete(on, modes)
+            self.assertEqual((len(issues), weaker), (len(rows), []))
+        # A refusal on either route keeps the row open, and so does another status or scope.
+        for route in gate.ROUTES:
+            for change in (dict(refusal="OBL-SEMANTIC: x / y"),
+                           dict(self.typing("exact-family"), scope="one-function"),
+                           dict(self.typing("exact-family"), theorem="unchecked")):
+                for row in rows:
+                    row["semantics"][route] = change
+                issues, weaker = self.incomplete(on)
+                self.assertEqual((len(issues), weaker), (len(rows), []))
             for row in rows:
-                row["semantics"][route] = dict(refusal="OBL-SEMANTIC: x / y")
-            incomplete, weaker = run(frozenset({"typed-family"}))
-            self.assertEqual((len(incomplete), weaker), (len(rows), []))
-            for row in rows:
-                row["semantics"][route] = dict(family)
-        # Only a recognised, conditional row; never a deterministic or unknown claim.
+                row["semantics"][route] = self.typing("exact-family")
+        # So does a refused signature that the family receipt cannot explain.
         for row in rows:
-            row["semantics"]["native"]["returns"] = "unique-raw"
-        self.assertEqual(len(run(frozenset({"typed-family"}))[0]), len(rows))
+            row["signature_refusals"] = [dict(entry=0, gas_only=False, domains=["GasBuiltin"])]
+        issues, weaker = self.incomplete(on)
+        self.assertEqual((len(issues), weaker), (len(rows), []))
+        for row in rows:
+            row["signature_refusals"] = []
+        for status in ("typed", "partial", "unsupported"):
+            for row in rows:
+                row["status"] = status
+            self.assertEqual(len(self.incomplete(on)[0]), len(rows))
         with self.assertRaisesRegex(ValueError, "unknown weaker typing policy"):
-            run(frozenset({"relational"}))
+            self.incomplete(frozenset({"relational"}))
+
+    def test_an_exact_family_receipt_cannot_be_reported_as_deterministic(self):
+        rows = self.family_rows()
+        strong, strong_theorem = gate.auto.semantic.EXACTNESS["unique-raw"]
+        forgeries = [("exactness", strong), ("exactness_theorem", strong_theorem), ("returns", "unique-raw"),
+                     ("exactness", None), ("exactness", "exact"), ("exactness", ["deterministic"]), ("exactness", True),
+                     ("returns", "relational"), ("returns", None), ("exactness_theorem", None)]
+        for policies in (frozenset(), frozenset({"typed-family"})):
+            for route in gate.ROUTES:
+                for key, value in forgeries:
+                    with self.subTest(route=route, key=key, value=value), self.assertRaises(ValueError):
+                        rows[0]["semantics"][route] = dict(self.typing("exact-family"), **{key: value})
+                        self.incomplete(policies)
+                for key in ("exactness", "exactness_theorem", "returns"):
+                    with self.subTest(route=route, missing=key), self.assertRaises(ValueError):
+                        rows[0]["semantics"][route] = self.typing("exact-family")
+                        del rows[0]["semantics"][route][key]
+                        self.incomplete(policies)
+                rows[0]["semantics"][route] = self.typing("exact-family")
+        # Relabelling every field consistently still conflicts with the program's policy
+        # (semantic.verify also rejects it before the gate reads any field).
+        for row in rows:
+            row["semantics"]["reference"] = self.typing("unique-raw")
+        self.assertEqual(len(self.incomplete(frozenset({"typed-family"}))[0]), len(rows))
+
+    def test_a_typed_reference_does_not_promote_its_native_route(self):
+        """u512_divmod: deterministic reference, native exact only up to allocation."""
+        rows, modes = self.family_rows(), ("unique-raw", "exact-family")
+        for row in rows:
+            row.update(status="typed")
+            row["semantics"]["reference"] = self.typing("unique-raw")
+        issues, weaker = self.incomplete(modes=modes)
+        self.assertEqual((len(issues), weaker), (len(rows), []))
+        self.assertTrue(all(i.endswith("incomplete typing (only exact-up-to-allocation on native)") for i in issues))
+        issues, weaker = self.incomplete(frozenset({"typed-family"}), modes)
+        self.assertEqual((issues, len(weaker)), ([], len(rows)))
+        for row in rows:
+            row["semantics"]["native"] = self.typing("unique-raw")
+        self.assertEqual(self.incomplete(modes=("unique-raw", "unique-raw")), ([], []))
+
+    def test_only_the_payload_result_may_lack_a_deterministic_domain(self):
+        def declaration(n, generic, *members):
+            return dict(id={"id": n}, long_id=dict(generic_id=generic, generic_args=[
+                {"UserType": {"id": [n]}}, *({"Type": {"id": m}} for m in members)]))
+
+        def function(entry, *results):
+            return dict(entry_point=entry, signature=dict(param_types=[], ret_types=[{"id": r} for r in results]))
+        program = dict(type_declarations=[
+            declaration(1, "Struct"), declaration(2, "Array"), declaration(3, "Struct", 1, 2),
+            declaration(4, "felt252"), declaration(5, "Struct", 4, 4), declaration(6, "GasBuiltin")],
+            funcs=[function(0, 4), function(8, 3), function(12, 3), function(16, 5), function(20, 6, 3)])
+
+        def refusal(entry, *domains, gas_only=False):
+            return dict(entry=entry, gas_only=gas_only, domains=list(domains))
+        good = refusal(8, "Struct")
+        self.assertTrue(gate.family_signatures(program, []))
+        self.assertTrue(gate.family_signatures(program, [good, refusal(12, "Struct")]))
+        for bad in ([good, good], [refusal(9, "Struct")], [refusal(0, "Struct")], [refusal(16, "Struct")],
+                    [refusal(20, "Struct")], [refusal(20, "GasBuiltin", "Struct")], [refusal(8, "Array")],
+                    [refusal(8)], [refusal(8, "Struct", gas_only=True)], [dict(good, extra=1)], ["Array"],
+                    [[8, "Struct"]], [refusal(False, "Struct")]):
+            with self.subTest(bad=bad):
+                self.assertFalse(gate.family_signatures(program, bad))
+
+    def test_weaker_contracts_are_never_trusted_assumptions(self):
+        """Accepting every trusted contract at once must not reach a weaker typing contract."""
+        trust = gate.auto.ROOT / "tools/trust-policy.json"
+        declared = json.loads(trust.read_text())["contracts"] if trust.exists() else []
+        names = {x for c in declared for x in (c["id"], c["family"], *c.get("aliases", ()))}
+        self.assertFalse(names & (set(gate.WEAKER) | set(gate.WEAKER.values())))
 
     def test_funded_totals_are_checked_separately(self):
         self.report["checker_sha256"] = "f"*64
