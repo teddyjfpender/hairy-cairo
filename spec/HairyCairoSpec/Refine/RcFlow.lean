@@ -18,7 +18,8 @@ executable plan in the checker's `RcPlan.lean`); nothing here trusts how.
   statement's carrier is the input cell (shifted by the exit's `ap` change) plus an offset no
   smaller than the input's, or a cell that the path wrote as `[cell] + n`; at a site that reads
   range-checked cells (`rcBase`) the carrier is exactly the site's buffer and every exit
-  advances by at least `rcUses`;
+  advances past all the cells its own path relies on (`usesOn`, decided by the zero tests the
+  path went through; a path that does not settle the test counts the larger arm);
 * a call passes the carrier at the stack top to the callee's matching parameter cell, and the
   carrier comes back in the callee's return slot; a callee without a pointer leaves a carrier
   that lives in the caller's frame (`fp`-based) untouched;
@@ -28,7 +29,7 @@ executable plan in the checker's `RcPlan.lean`); nothing here trusts how.
 `Annot.simC` but using only the code (never a libfunc's refinement theorem, which would need the
 premise being proved): the pointer value moves monotonically from the received pointer to the
 returned one, and at every state of the run whose pc is a site, the site's window
-`[P, P + k + rcUses)` lies between them (`RcGood`). `Annot.rc_of_segment` then gives `RcHyp` at
+`[P, P + k + rcUses.eval)` lies between them (`RcGood`). `Annot.rc_of_segment` then gives `RcHyp` at
 every reachable invocation from the AIR's segment premise on the received and returned
 pointers, which is exactly the `hrc` hypothesis of `Annot.simC`/`Annot.soundC`.
 
@@ -54,10 +55,11 @@ structure RcCert where
   /-- Per function entry: `ap - fp` at its returns, when known. -/
   ret : Nat → Option Nat
 
-/-- How many range-checked cells an invocation relies on: `k + rcUses` for buffer `(cell, k)`. -/
+/-- The most range-checked cells an invocation relies on over all its paths: `k + rcUses.upper`
+for buffer `(cell, k)`. Zero means the invocation is not a site. -/
 def rcWindow (c : Compiled) : Nat :=
   match c.rcBase with
-  | some (_, k) => k + c.rcUses
+  | some (_, k) => k + c.rcUses.upper
   | none => 0
 
 /-- The largest pointer advance one invocation may make. -/
@@ -67,8 +69,8 @@ def rcStep : Nat := 65536
 the value of the input carrier's cell `cell`. -/
 def rcMove (fs : List ExitFact) (cell : CellRef) (d : Nat) (b : CellRef × Nat) : Option Nat :=
   if toEntry d b.1 == cell then some b.2 else
-  match fs.find? (fun f => f.1 == toEntry d b.1) with
-  | some (_, src, n) => if src == cell then some (n + b.2) else none
+  match copyOf fs (toEntry d b.1) with
+  | some (src, n) => if src == cell then some (n + b.2) else none
   | none => none
 
 /-- The Sierra branch target of an exit at offset `o` of invocation `i`. -/
@@ -76,7 +78,8 @@ def rcTarget (A : Annot) (i o : Nat) (brs : List (Nat × List Nat)) : Option Nat
   (brs.map Prod.fst).find? fun t =>
     decide (t < A.n) && A.pcOf t == A.pcOf i + o && (o != 0 || t == i + 1)
 
-/-- The carrier moves from `ci` to `ct` across an exit of `c`. -/
+/-- The carrier moves from `ci` to `ct` across an exit of `c`. At a site the new pointer covers
+every cell the exit's own path relies on. -/
 def rcCarOk (c : Compiled) (fs : List ExitFact) (d : Nat) :
     Option (CellRef × Nat) → Option (CellRef × Nat) → Bool
   | none, none => true
@@ -84,7 +87,7 @@ def rcCarOk (c : Compiled) (fs : List ExitFact) (d : Nat) :
     match rcMove fs cell d b with
     | none => false
     | some k' => decide (k ≤ k') && decide (k' ≤ k + rcStep) && (k' == k || decide (0 < c.size)) &&
-        (rcWindow c == 0 || decide (k + c.rcUses ≤ k'))
+        (rcWindow c == 0 || decide (k + usesOn fs c.rcUses ≤ k'))
   | _, _ => false
 
 /-- A known `ap - fp` offset moves by the exit's `ap` change `d`. -/
@@ -244,16 +247,12 @@ theorem rcMove_sound {mem : Memory} {u w : Registers} {fs : List ExitFact} {cell
     refine ⟨p, ?_, Nat.le_refl _, rfl⟩
     rw [← hr, he, hp]
   · split at h
-    · rename_i dst src n hfind
+    · rename_i src n hfind
       split at h
       · rename_i hsrc
         simp only [beq_iff_eq] at hsrc
         cases h
-        have hmem := List.mem_of_find?_eq_some hfind
-        have hdst : dst = toEntry d b.1 := by
-          have := List.find?_some hfind; simpa using this
-        obtain ⟨y, hy, hdy⟩ := hfs _ hmem
-        simp only at hy hdy
+        obtain ⟨y, hy, hdy⟩ := hfs _ (copyOf_mem hfind)
         rw [hsrc, hp] at hy
         cases hy
         have hn : (Felt.ofNat' n).val = n := by
@@ -261,12 +260,13 @@ theorem rcMove_sound {mem : Memory} {u w : Registers} {fs : List ExitFact} {cell
         have hv : (p + Felt.ofNat' n).val = p.val + n := by
           rw [Felt.val_add_of_lt (by omega), hn]
         refine ⟨p + Felt.ofNat' n, ?_, by omega, by omega⟩
-        rw [← hr, ← hdst, hdy]
+        rw [← hr, hdy]
       · cases h
     · cases h
 
 /-- **One exit.** What `rcCarOk` gives about the pointer: it moves from `q` to some `q'` no
-smaller and at most `rcStep` larger, only in code that takes a step, and past the site's window. -/
+smaller and at most `rcStep` larger, only in code that takes a step, and past every cell the
+path taken from `u` relies on. -/
 theorem rcCarOk_step {mem : Memory} {u w : Registers} {c : Compiled} {fs : List ExitFact} {d : Nat}
     {ci ct : Option (CellRef × Nat)} {start q : Nat} (h : rcCarOk c fs d ci ct = true)
     (hfs : ∀ f ∈ fs, f.Holds mem u) (hap : w.ap = u.ap + d) (hfp : w.fp = u.fp)
@@ -277,7 +277,7 @@ theorem rcCarOk_step {mem : Memory} {u w : Registers} {c : Compiled} {fs : List 
       ct.isSome = ci.isSome ∧
       (∀ cell k, ct = some (cell, k) →
         ∃ p : Felt, cell.read mem w = some p ∧ start ≤ p.val ∧ p.val + k = q') ∧
-      (ci.isSome = true → rcWindow c ≠ 0 → q + c.rcUses ≤ q') := by
+      (ci.isSome = true → rcWindow c ≠ 0 → q + c.rcUses.eval mem u ≤ q') := by
   match ci, ct, h with
   | none, none, _ =>
     refine ⟨q, Nat.le_refl _, Nat.le_add_right _ _, fun h => absurd rfl h, fun _ => rfl, rfl, ?_, ?_⟩
@@ -303,7 +303,8 @@ theorem rcCarOk_step {mem : Memory} {u w : Registers} {c : Compiled} {fs : List 
     · intro _ hw
       rcases h4 with h4 | h4
       · exact absurd h4 hw
-      · omega
+      · have := usesOn_sound hfs c.rcUses
+        omega
   | none, some _, h => simp [rcCarOk] at h
   | some _, none, h => simp [rcCarOk] at h
 
@@ -367,10 +368,10 @@ theorem rcCallOk_cases {R : RcCert} {i entry : Nat} {ci ce : Option (CellRef × 
 
 /-! ## The invariant -/
 
-/-- A site's window at state `x` lies in `[start, B)`. -/
+/-- A site's window at state `x` lies in `[start, B)`: the cells the path from `x` relies on. -/
 def RcWin (mem : Memory) (start B : Nat) (x : Registers) (c : Compiled) : Prop :=
-  ∀ cell k, c.rcBase = some (cell, k) → 0 < k + c.rcUses →
-    ∃ p : Felt, cell.read mem x = some p ∧ start ≤ p.val ∧ p.val + k + c.rcUses ≤ B
+  ∀ cell k, c.rcBase = some (cell, k) → 0 < k + c.rcUses.eval mem x →
+    ∃ p : Felt, cell.read mem x = some p ∧ start ≤ p.val ∧ p.val + k + c.rcUses.eval mem x ≤ B
 
 /-- Every site at the pc of state `x` has its window in `[start, B)`. -/
 def RcGood (A : Annot) (mem : Memory) (base start B : Nat) (x : Registers) : Prop :=
@@ -386,6 +387,7 @@ theorem rcWin_of_window {mem : Memory} {start B : Nat} {x : Registers} {c : Comp
     (h : rcWindow c = 0) : RcWin mem start B x c := by
   intro cell k hb hk
   simp only [rcWindow, hb] at h
+  have := c.rcUses.eval_le_upper mem x
   omega
 
 /-- A state between a statement's first word and its end is at no site. -/
@@ -844,7 +846,7 @@ theorem Annot.rc_of_segment {A : Annot} {R : RcCert} (hv : A.ValidC) (hR : rcVal
     · exact h
     · exact hgoodt
   intro cell' k' hb P hP
-  by_cases hk : k' + c.rcUses = 0
+  by_cases hk : k' + c.rcUses.eval mem u = 0
   · intro j hj; omega
   · obtain ⟨P', hP', h1, h2⟩ := hG i c hi hpc hc cell' k' hb (by omega)
     rw [hP] at hP'
@@ -884,7 +886,7 @@ theorem Annot.rc_of_none {A : Annot} {R : RcCert} (hv : A.ValidC) (hR : rcValidB
     · exact h
     · exact hgoodt
   intro cell' k' hb P hP
-  by_cases hk : k' + c.rcUses = 0
+  by_cases hk : k' + c.rcUses.eval mem u = 0
   · intro j hj; omega
   · obtain ⟨P', -, -, h2⟩ := hG i c hi hpc hc cell' k' hb (by omega)
     omega

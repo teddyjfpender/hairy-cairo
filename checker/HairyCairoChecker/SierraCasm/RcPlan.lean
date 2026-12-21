@@ -35,17 +35,19 @@ The plan is purely structural, at the level of reference expressions:
   from `[cell] + k` to `[cell] + n`, which is the `RcChain.invoke` shape with advance `n - k`.
   The base cell of every carrier reference holds an earlier pointer of the same chain, which is
   what `RcChain.invoke`'s floor premise will need;
-* at a range-check site (`rcUses > 0`) the carrier's reference must be exactly the code's
-  `rcBase` buffer and every branch must advance by at least `rcUses` (stage A, `rcStmtB`);
+* at a range-check site (`rcUses.upper > 0`) the carrier's reference must be exactly the code's
+  `rcBase` buffer and every branch must advance past the cells it relies on (stage A,
+  `rcStmtB`);
 * at a call, the carrier must be the argument at the callee's `RangeCheck` parameter and comes
   back in the result at the callee's `RangeCheck` return position;
 * every statement reached is reached with one carrier (joins agree), and no site lies outside a
   function that carries the pointer (stage B, `rcFlowB`).
 
 Stage A is local to each site; stage B is the whole-program flow, reported only together
-with stage A. A branch that advances by less than the declared `rcUses` (`rcUses` is the
-maximum over branches) fails stage A: `RcHyp` asks for the whole window at entry, so such a
-site needs a per-branch premise before any chain can cover it (`RcChain.not_short`).
+with stage A. The count is per path (`RcUses`, `usesOn`): `RcHyp` asks only for the cells the
+executed path relies on, and each libfunc's refinement theorem is proved from those cells alone.
+A branch that relied on a cell past the pointer it hands on fails stage A, because nothing would
+oblige the builtin to have checked that cell (`RcChain.not_short`).
 -/
 
 namespace HairyCairoChecker.V1.RcPlan
@@ -72,7 +74,7 @@ def summary (p : Sierra) (f : SFunc) : Option (Nat × Nat) := do
   pure (a, r)
 
 /-- A code fragment that reads range-checked cells, or names a pointer for them. -/
-def isSite (c : Compiled) : Bool := c.rcBase.isSome || 0 < c.rcUses
+def isSite (c : Compiled) : Bool := c.rcBase.isSome || 0 < c.rcUses.upper
 
 /-- How the chain pointer leaves one branch: through result `r`, whose output is the input
 buffer's cell plus `n`, so the pointer advances by `n - k`. -/
@@ -146,7 +148,7 @@ inductive Gap where
   | baseMismatch
   /-- A branch hands the pointer to no single result of the input cell's form. -/
   | unmatchedBranch (b : Nat)
-  /-- A branch advances by less than the declared `rcUses`. -/
+  /-- A branch advances by less than the cells it relies on. -/
   | shortBranch (b : Nat) (adv uses : Nat)
   /-- The carrier is returned at the wrong position, or not at all. -/
   | badReturn
@@ -170,13 +172,24 @@ def Gap.label : Gap → String
   | .join => "join"
   | .missing => "missing"
 
+/-- The range-check cells branch `br` relies on: the most over the walked paths that leave where
+`br` does, each counted from the zero tests it went through. Without a walk, or without such a
+path, the maximum over all paths. -/
+def branchUses (c : Compiled) (br : BranchImpl) : Nat :=
+  let o : Int := match br.exit with
+    | .fallthrough => c.size
+    | .jump j v => j + v
+  match (exitsOf c.code).map (·.filter fun x => (x.1 : Int) == o) with
+  | some (x :: xs) => ((x :: xs).map fun y => usesOn y.2.2 c.rcUses).foldl max 0
+  | _ => c.rcUses.upper
+
 /-- The carrier's buffer at statement `i`. -/
 def carrierBuffer (A : Annot) (i x : Nat) : Option (CellRef × Nat) :=
   (A.env i).bind fun E => (Env.find? E x).bind RefExpr.asBuffer
 
 /-- **Stage A, one invocation.** The successor carriers of invocation `i` entered with
 carrier `x`, one per branch, or the gap. A site must read exactly the carrier's buffer and
-every branch must advance by at least `rcUses`. -/
+every branch must advance past the cells it relies on (`branchUses`). -/
 def invokeMoves (A : Annot) (i x : Nat) (args : List Nat) (brs : List (Nat × List Nat)) :
     Except Gap (List (Nat × Nat)) := do
   let some c := A.comp i | throw .missing
@@ -190,8 +203,9 @@ def invokeMoves (A : Annot) (i x : Nat) (args : List Nat) (brs : List (Nat × Li
   let mut out := []
   for ((br, t, xs), b) in (c.branches.zip brs).zipIdx do
     let some m := move (exitFacts c.code) cell k br | throw (.unmatchedBranch b)
-    if isSite c && m.offset < k + c.rcUses then
-      throw (.shortBranch b (m.offset - k) c.rcUses)
+    let uses := branchUses c br
+    if isSite c && m.offset < k + uses then
+      throw (.shortBranch b (m.offset - k) uses)
     let some y := xs[m.result]? | throw (.unmatchedBranch b)
     out := (t, y) :: out
   return out.reverse
@@ -271,12 +285,12 @@ def rcPlan (p : Sierra) (A : Annot) : Plan := Id.run do
 
 /-- **Stage A, all sites.** Each range-check site, entered with the carrier its own
 arguments determine, has the local shape: its pointer argument is the code's buffer and each
-branch advances by at least `rcUses`. The carrier is taken to be the argument whose reference
+branch advances past the cells it relies on. The carrier is taken to be the argument whose reference
 is the code's `rcBase` buffer; the flow (stage B) decides whether it is the chain's. -/
 def rcStmtB (A : Annot) (i : Nat) : Except Gap Unit :=
   match A.stmt i, A.comp i, A.env i with
   | some (.invoke _ args brs), some c, some E =>
-    if 0 < c.rcUses then
+    if 0 < c.rcUses.upper then
       match c.rcBase with
       | none => throw .baseMismatch
       | some buf =>
@@ -299,7 +313,7 @@ def returnGap (p : Sierra) (A : Annot) (plan : Plan) (i : Nat) : Option Gap :=
 /-- Every site that the walk did not reach, or reached in a function without a carrier. -/
 def unreachedSites (A : Annot) (plan : Plan) : List Nat :=
   (List.range A.n).filter fun i =>
-    (A.comp i).any (fun c => 0 < c.rcUses) && (plan.carrier[i]?.join).isNone
+    (A.comp i).any (fun c => 0 < c.rcUses.upper) && (plan.carrier[i]?.join).isNone
 
 /-- **Stage B.** The whole-program flow: the walk has no gap, every return hands the carrier
 back at its function's position, and every site was reached with a carrier. -/
@@ -309,7 +323,7 @@ def rcFlowB (p : Sierra) (A : Annot) : Bool :=
     (unreachedSites A plan).isEmpty
 
 /-- The range-check sites of the annotation: invocations whose code reads checked cells. -/
-def sites (A : Annot) : List Nat := (List.range A.n).filter fun i => (A.comp i).any (0 < ·.rcUses)
+def sites (A : Annot) : List Nat := (List.range A.n).filter fun i => (A.comp i).any (0 < ·.rcUses.upper)
 
 /-- The function a statement belongs to: the last function entry at or before it. -/
 def ownerOf (p : Sierra) (i : Nat) : Nat :=
@@ -353,7 +367,7 @@ def exitReason (A : Annot) (R : RcCert) (i : Nat) (c : Compiled) (brs : List (Na
     | some (cell, k), some b =>
       match rcMove x.2.2 cell x.2.1 b with
       | none => some s!"move->{t}:{repr cell}+{k}=>{repr b.1}+{b.2}@d{x.2.1}"
-      | some k' => some s!"bounds->{t}:k{k},k'{k'},uses{c.rcUses},size{c.size}"
+      | some k' => some s!"bounds->{t}:k{k},k'{k'},uses{usesOn x.2.2 c.rcUses},size{c.size}"
     | none, some _ => some s!"gain->{t}"
     | some _, none => some s!"lose->{t}"
     | none, none => some "?"
@@ -371,6 +385,26 @@ def checkReason (p : Sierra) (A : Annot) (i : Nat) : String :=
     s!"call:car={repr (R.car i)},entry={repr (R.car entry)},next={repr (R.car (i + 1))},slot={repr (R.slot entry)},own={R.owner (i+1)}/{R.owner i}/{R.owner entry},off={repr (R.off i)}/{repr (R.off (i+1))}/{repr (R.off entry)},ret={repr (R.ret entry)},offok={rcCallOffOk R i entry}"
   | some (.ret _), _ => s!"ret:car={repr (R.car i)},slot={repr (R.slot (R.owner i))},off={repr (R.off i)},ret={repr (R.ret (R.owner i))}"
   | _, _ => "missing"
+
+/-- The sites whose count depends on the path, for comparison with the emitted bytecode:
+statement, libfunc, pc, code size, carrier register, cell offset and consumed offset, then per
+walked exit its word offset, the cells its path relies on and the cells it hands on, both counted
+from the site's pointer. -/
+def pathSites (p : Sierra) (A : Annot) (generic : Nat → String) : List Json :=
+  let R := certOf p A
+  (List.range A.n).filterMap fun i => do
+    let .invoke _ _ brs ← A.stmt i | none
+    let c ← A.comp i
+    let .test .. := c.rcUses | none
+    let (cell, k) ← c.rcBase
+    let exits ← exitsOf c.code
+    let rows := exits.map fun (o, d, fs) =>
+      let moved := (rcTarget A i o brs).bind (R.car ·) |>.bind (rcMove fs cell d)
+      Json.arr #[.num o, .num (usesOn fs c.rcUses),
+        (moved.map fun (n : Nat) => (.num (n - k : Nat) : Json)).getD .null]
+    some (.arr #[.num i, .str (generic i), .num (A.pcOf i), .num c.size,
+      .str (if cell.register == .ap then "ap" else "fp"), .num cell.offset, .num k,
+      .arr rows.toArray])
 
 /-- A diagnostic summary of both stages, for measurement only. `segment` is the kernel's own
 verdict (`Report.rcSegment`, `rcSegmentB`), reported for comparison; this report itself
@@ -392,6 +426,7 @@ def report (p : Sierra) (A : Annot) (generic : Nat → String) (segment : Bool) 
     ("local_gaps", .arr (stageA.map row).toArray), ("flow_gaps", .arr (flow.map row).toArray),
     ("checked", .bool (rcValidB A (certOf p A))),
     ("range_segment", .bool segment),
+    ("path_sites", .arr (pathSites p A generic).toArray),
     ("check_gaps", .arr ((checkGaps p A).map fun (i : Nat) =>
       Json.arr #[.num i, .str (generic i), .str (checkReason p A i)]).toArray)]
 

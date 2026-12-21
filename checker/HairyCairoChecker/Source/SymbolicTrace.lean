@@ -31,7 +31,7 @@ private def cellsOk (m : Image) (rcStart : Nat) (s : Registers) (c : Compiled) :
   match c.rcBase with
   | none => c.rcUses == 0
   | some (cell,k) =>
-    let n := k + c.rcUses
+    let n := k + c.rcUses.upper
     match cell.addr s with
     | some a =>
       match m.cells[a]? with
@@ -63,7 +63,8 @@ private theorem rangesOk_sound {A : Annot} {m : Image} {rcStart : Nat} {s : Regi
         exact Option.some.inj hp
       subst b
       split at h
-      · have hit := List.all_eq_true.mp h j (List.mem_range.mpr hj)
+      · have hit := List.all_eq_true.mp h j (List.mem_range.mpr
+          (Nat.lt_of_lt_of_le hj (Nat.add_le_add_left (c.rcUses.eval_le_upper _ _) k)))
         cases hh : m.cells[p.val + j]? with
         | none => simp [hh] at hit
         | some x =>

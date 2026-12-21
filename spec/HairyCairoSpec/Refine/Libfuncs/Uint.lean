@@ -86,7 +86,7 @@ theorem u128OverflowingAddImpl_sound {T : Int} {ins : List RefExpr} {c : Compile
   obtain ⟨_, _, _, hpre, hxlt, hylt⟩ := hs.typed
   simp only [List.cons.injEq, and_true] at hpre
   obtain ⟨-, rfl, rfl⟩ := hpre
-  have hrcv := hs.rc rc k rfl p hp
+  have hrcv : RcValid mem p (k + 1) := hs.rc rc k rfl p hp
   -- The code.
   have hsz : ∀ brs r, Compiled.size ⟨u128AddCode rc k a b T, brs, 1, r⟩ = 9 := fun _ _ => rfl
   simp only [hsz] at hrun hout ⊢
@@ -159,7 +159,7 @@ theorem u128OverflowingAddImpl_sound {T : Int} {ins : List RefExpr} {c : Compile
     rw [addr_eq (by omega)] at hrw
     have e₃ : ((p.val : Int) + (k : Int)).toNat = p.val + k := by omega
     rw [e₃] at hrw
-    have hwlt : w.val < 2 ^ 128 := hrcv k (by dsimp only; omega) w (by simpa using hrw)
+    have hwlt : w.val < 2 ^ 128 := hrcv k (by omega) w (by simpa using hrw)
     rw [sz₃] at pc₄
     simp [incApBy] at ap₄
     -- Step 4: jmp rel (T - 6).
@@ -210,7 +210,7 @@ theorem u128OverflowingAddImpl_sound {T : Int} {ins : List RefExpr} {c : Compile
     rw [addr_eq (by omega)] at hrz
     have e₃ : ((p.val : Int) + (k : Int)).toNat = p.val + k := by omega
     rw [e₃] at hrz
-    have hzlt : (x + y).val < 2 ^ 128 := hrcv k (by dsimp only; omega) _ (by simpa using hrz)
+    have hzlt : (x + y).val < 2 ^ 128 := hrcv k (by omega) _ (by simpa using hrz)
     rw [sz₅] at pc₃
     simp [incApBy] at ap₃
     have htpc : t₃.pc = Exit.pc s.pc 9 .fallthrough := by simp only [Exit.pc]; omega
@@ -322,7 +322,7 @@ theorem uintOverflowingSubImpl_sound {L : Nat} (hL : 0 < L) (hL' : L ≤ 2 ^ 128
   obtain ⟨_, _, _, hpre, hxlt, hylt⟩ := hs.typed
   simp only [List.cons.injEq, and_true] at hpre
   obtain ⟨-, rfl, rfl⟩ := hpre
-  have hrcv := hs.rc rc k rfl p hp
+  have hrcv : RcValid mem p (k + 1) := hs.rc rc k rfl p hp
   -- The code.
   have hsz : ∀ brs r, Compiled.size ⟨subCode rc k a b T, brs, 1, r⟩ = 9 := fun _ _ => rfl
   simp only [hsz] at hrun hout ⊢
@@ -397,7 +397,7 @@ theorem uintOverflowingSubImpl_sound {L : Nat} (hL : 0 < L) (hL' : L ≤ 2 ^ 128
     rw [addr_eq (by omega)] at hrw
     have e₃ : ((p.val : Int) + (k : Int)).toNat = p.val + k := by omega
     rw [e₃] at hrw
-    have hwlt : w.val < 2 ^ 128 := hrcv k (by dsimp only; omega) w (by simpa using hrw)
+    have hwlt : w.val < 2 ^ 128 := hrcv k (by omega) w (by simpa using hrw)
     rw [sz₃] at pc₄
     simp [incApBy] at ap₄
     -- Step 4: jmp rel (T - 6).
@@ -457,7 +457,7 @@ theorem uintOverflowingSubImpl_sound {L : Nat} (hL : 0 < L) (hL' : L ≤ 2 ^ 128
     rw [addr_eq (by omega)] at hrz
     have e₃ : ((p.val : Int) + (k : Int)).toNat = p.val + k := by omega
     rw [e₃] at hrz
-    have hdlt : d.val < 2 ^ 128 := hrcv k (by dsimp only; omega) _ (by simpa using hrz)
+    have hdlt : d.val < 2 ^ 128 := hrcv k (by omega) _ (by simpa using hrz)
     rw [sz₅] at pc₃
     simp [incApBy] at ap₃
     have htpc : t₃.pc = Exit.pc s.pc 9 .fallthrough := by simp only [Exit.pc]; omega
@@ -569,7 +569,7 @@ theorem smallOverflowingAddImpl_sound {L : Nat} (hL : L ≤ 2 ^ 128) {T : Int}
   obtain ⟨_, _, _, hpre, hxlt, hylt⟩ := hs.typed
   simp only [List.cons.injEq, and_true] at hpre
   obtain ⟨-, rfl, rfl⟩ := hpre
-  have hrcv := hs.rc rc k rfl p hp
+  have hrcv : RcValid mem p (k + 1) := hs.rc rc k rfl p hp
   -- The code.
   have hsz : ∀ brs r, Compiled.size ⟨smallAddCode L rc k a b T, brs, 1, r⟩ = 12 :=
     fun _ _ => rfl
@@ -649,7 +649,7 @@ theorem smallOverflowingAddImpl_sound {L : Nat} (hL : L ≤ 2 ^ 128) {T : Int}
     rw [addr_eq (by omega)] at hrw
     have e₃ : ((p.val : Int) + (k : Int)).toNat = p.val + k := by omega
     rw [e₃] at hrw
-    have hwlt : w.val < 2 ^ 128 := hrcv k (by dsimp only; omega) w (by simpa using hrw)
+    have hwlt : w.val < 2 ^ 128 := hrcv k (by omega) w (by simpa using hrw)
     rw [sz₃] at pc₄
     simp [incApBy] at ap₄
     -- Step 4: jmp rel (T - 6).
@@ -722,7 +722,7 @@ theorem smallOverflowingAddImpl_sound {L : Nat} (hL : L ≤ 2 ^ 128) {T : Int}
     rw [addr_eq (by omega)] at hrv
     have e₄ : ((p.val : Int) + (k : Int)).toNat = p.val + k := by omega
     rw [e₄] at hrv
-    have hvlt : v.val < 2 ^ 128 := hrcv k (by dsimp only; omega) _ (by simpa using hrv)
+    have hvlt : v.val < 2 ^ 128 := hrcv k (by omega) _ (by simpa using hrv)
     simp [incApBy] at ap₄
     have htpc : t₄.pc = Exit.pc s.pc 12 .fallthrough := by
       simp only [Exit.pc]; rw [pc₄, pc₃, pc₂, pc₁]; rfl

@@ -153,6 +153,36 @@ the receipt field `range_segment` (`discharged`, `open_obligations`,
 `HairyCairoChecker.V1.RcAir`). With the policy off, every `range_check`
 row stays open even when `discharged` is true.
 
+### Range-check cells per path
+
+The builtin checks the cells below the pointer an execution returns and
+nothing above it. A branch that hands on fewer cells than another branch
+of the same libfunc therefore must not rely on the extra ones.
+`Compiled.rcUses` is a path-dependent count (`RcUses`): fixed, or selected
+by whether one entry-frame cell is zero. `RcHyp`, the premise of every
+libfunc refinement theorem, covers only the cells of the path the memory
+selects, so each theorem below is proved without the cells of the other
+arm. No assumption is added: the premise of `check_sound` became weaker.
+
+| Libfunc | Tested cell | Zero | Nonzero |
+|---|---|---|---|
+| `u128s_from_felt252` | `[ap + 0]` | 3 (split) | 1 (fits) |
+| `u8`, `u16`, `u32`, `u64`, `i8`, `i16`, `i32`, `i64` `_try_from_felt252` | `[ap + 0]` | 3 (rejected) | 2 (accepted) |
+| `i128_try_from_felt252` | `[ap + 0]` | 3 (rejected) | 1 (accepted) |
+| `downcast` from felt252 | `[ap + 0]` | 3 (rejected) | 2 (accepted) |
+| `downcast` with both bounds checked | `[ap + 0]` | 1 (rejected) | 2 (accepted) |
+| `i8` to `i64` `_overflowing_add_impl`, `_overflowing_sub_impl` | `[ap + 1]` | 1 (overflow) | 2 (in range) |
+| `u256_guarantee_inv_mod_n` | `[ap + 0]` | 9 (inverse) | 7 (no inverse) |
+| `ec_point_from_x_nz` | `[ap + 6]` | 3 (point) | 0 (no point) |
+
+In every row the count equals the advance of the pointer on that branch.
+The segment check does not trust the table. `exitsOf` walks the code and
+records the outcome of each conditional jump, `usesOn_sound` bounds the
+run's count by the count of its path, and `rcCarOk` refuses an exit whose
+pointer does not cover that count. An exit that does not settle the test
+counts the larger arm. The walk ends only at an assertion
+`[a] = [a] + n` with `n ≠ 0`, which no memory satisfies (`stuck_sound`).
+
 ### Price authority
 
 The verifier selects a local cost table, builtin token counts and,

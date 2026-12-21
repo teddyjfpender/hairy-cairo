@@ -364,41 +364,51 @@ RANGE_DISCHARGED = {
     "2.19.6": {
         "reference": [
             "amm_swap", "array_ops", "bounded_guarantees", "closures", "conversions", "div_rem",
-            "erc20_event_serde", "erc20_supply_u256", "felt_div", "generics_traits", "i128_math",
-            "insertion_sort", "integer_sqrt", "loop_break", "loop_sum", "mutual_recursion", "nested_arrays",
+            "ec_points", "erc20_event_serde", "erc20_supply_u256", "felt_compare", "felt_div",
+            "generics_traits", "i128_math", "i128_ops", "i8_math", "insertion_sort", "integer_sqrt",
+            "loop_break", "loop_sum", "multicall_calldata", "mutual_recursion", "nested_arrays",
             "option_result", "panic_path", "qm31_ops", "range_iterator", "range_signed", "recursion_fib",
-            "small_checks", "sn_addresses", "sn_calls", "sn_storage", "span_slice", "storage_roundtrip",
-            "struct_option", "u128_math", "u16_math", "u256_divmod", "u256_math", "u256_muldiv", "u32_math",
-            "u512_divmod", "u64_math", "u8_math", "wide_mul"
+            "serde_roundtrip", "sint_ops", "small_checks", "sn_addresses", "sn_calls", "sn_storage",
+            "span_slice", "storage_roundtrip", "struct_option", "tuple_struct", "u128_math", "u16_math",
+            "u256_divmod", "u256_inv_mod", "u256_math", "u256_muldiv", "u32_math", "u512_divmod",
+            "u64_math", "u8_math", "uint_narrow", "wide_mul"
         ],
         "native": [
             "amm_swap", "array_ops", "bounded_guarantees", "closures", "conversions", "div_rem",
-            "erc20_event_serde", "erc20_supply_u256", "felt_div", "generics_traits", "insertion_sort",
-            "integer_sqrt", "loop_break", "loop_sum", "mutual_recursion", "nested_arrays", "option_result",
-            "panic_path", "qm31_ops", "range_iterator", "range_signed", "recursion_fib", "small_checks",
-            "sn_addresses", "sn_calls", "sn_storage", "span_slice", "storage_roundtrip", "u128_math",
-            "u16_math", "u256_divmod", "u256_math", "u256_muldiv", "u32_math", "u512_divmod", "u64_math",
-            "u8_math", "wide_mul"
+            "ec_points", "erc20_event_serde", "erc20_supply_u256", "felt_compare", "felt_div",
+            "generics_traits", "i128_math", "i128_ops", "i8_math", "insertion_sort", "integer_sqrt",
+            "loop_break", "loop_sum", "multicall_calldata", "mutual_recursion", "nested_arrays",
+            "option_result", "panic_path", "qm31_ops", "range_iterator", "range_signed", "recursion_fib",
+            "serde_roundtrip", "sint_ops", "small_checks", "sn_addresses", "sn_calls", "sn_storage",
+            "span_slice", "storage_roundtrip", "struct_option", "tuple_struct", "u128_math", "u16_math",
+            "u256_divmod", "u256_inv_mod", "u256_math", "u256_muldiv", "u32_math", "u512_divmod",
+            "u64_math", "u8_math", "uint_narrow", "wide_mul"
         ],
     },
     "2.22.0": {
         "reference": [
-            "amm_swap", "array_ops", "bounded_guarantees", "closures", "conversions", "div_rem",
-            "enum_payloads", "erc20_event_serde", "erc20_supply_u256", "felt_div", "generics_traits",
-            "i128_math", "insertion_sort", "integer_sqrt", "loop_break", "loop_sum", "match_enum",
-            "mutual_recursion", "nested_arrays", "option_result", "panic_path", "qm31_ops", "range_iterator",
-            "range_signed", "recursion_fib", "small_checks", "sn_addresses", "sn_calls", "sn_storage",
-            "span_slice", "storage_roundtrip", "struct_option", "u128_math", "u16_math", "u256_divmod",
-            "u256_math", "u256_muldiv", "u32_math", "u512_divmod", "u64_math", "u8_math", "wide_mul"
+            "amm_swap", "array_ops", "bounded_guarantees", "byte_array", "bytes31_ops", "closures",
+            "conversions", "div_rem", "ec_points", "enum_payloads", "erc20_event_serde",
+            "erc20_supply_u256", "felt_compare", "felt_div", "generics_traits", "i128_math", "i128_ops",
+            "i8_math", "insertion_sort", "integer_sqrt", "loop_break", "loop_sum", "match_enum",
+            "multicall_calldata", "mutual_recursion", "nested_arrays", "option_result", "panic_message",
+            "panic_path", "qm31_ops", "range_iterator", "range_signed", "recursion_fib", "serde_roundtrip",
+            "sint_ops", "small_checks", "sn_addresses", "sn_calls", "sn_storage", "span_slice",
+            "storage_roundtrip", "struct_option", "tuple_struct", "u128_math", "u16_math", "u256_divmod",
+            "u256_inv_mod", "u256_math", "u256_muldiv", "u32_math", "u512_divmod", "u64_math", "u8_math",
+            "uint_narrow", "wide_mul"
         ],
         "native": [
-            "amm_swap", "array_ops", "bounded_guarantees", "closures", "conversions", "div_rem",
-            "enum_payloads", "erc20_event_serde", "erc20_supply_u256", "felt_div", "generics_traits",
-            "insertion_sort", "integer_sqrt", "loop_break", "loop_sum", "match_enum", "mutual_recursion",
-            "nested_arrays", "option_result", "panic_path", "qm31_ops", "range_iterator", "range_signed",
-            "recursion_fib", "small_checks", "sn_addresses", "sn_calls", "sn_storage", "span_slice",
-            "storage_roundtrip", "u128_math", "u16_math", "u256_divmod", "u256_math", "u256_muldiv", "u32_math",
-            "u512_divmod", "u64_math", "u8_math", "wide_mul"
+            "amm_swap", "array_ops", "bounded_guarantees", "byte_array", "bytes31_ops", "closures",
+            "conversions", "div_rem", "ec_points", "enum_payloads", "erc20_event_serde",
+            "erc20_supply_u256", "felt_compare", "felt_div", "generics_traits", "i128_math", "i128_ops",
+            "i8_math", "insertion_sort", "integer_sqrt", "loop_break", "loop_sum", "match_enum",
+            "multicall_calldata", "mutual_recursion", "nested_arrays", "option_result", "panic_message",
+            "panic_path", "qm31_ops", "range_iterator", "range_signed", "recursion_fib", "serde_roundtrip",
+            "sint_ops", "small_checks", "sn_addresses", "sn_calls", "sn_storage", "span_slice",
+            "storage_roundtrip", "struct_option", "tuple_struct", "u128_math", "u16_math", "u256_divmod",
+            "u256_inv_mod", "u256_math", "u256_muldiv", "u32_math", "u512_divmod", "u64_math", "u8_math",
+            "uint_narrow", "wide_mul"
         ],
     },
 }

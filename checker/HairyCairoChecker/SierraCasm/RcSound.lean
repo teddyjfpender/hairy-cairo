@@ -172,7 +172,7 @@ premise and no `range_check` row remains. -/
 theorem check_range_open {p : Sierra} {c : Casm} {cert : Cert} {md : Meta} {r : Report}
     (h : check p c cert md = .ok r) (full : cert.complete = true) (i : Nat) :
     (i, .range_check) ∈ r.openUses ↔ r.rcSegment = false ∧ i < p.stmts.size ∧
-      ∃ comp, compAt p c cert md r.envs i = some comp ∧ 0 < comp.rcUses := by
+      ∃ comp, compAt p c cert md r.envs i = some comp ∧ 0 < comp.rcUses.upper := by
   unfold Report.openUses
   cases hs : r.rcSegment with
   | true => simp

@@ -72,6 +72,14 @@ CONV_LAW = TRANSLATION.with_name("ConversionLaw.lean")
 CONV_RUN = TRANSLATION.with_name("CompiledConversions.lean")
 RANGE_TRACE = TRANSLATION.with_name("RangeTrace.lean")
 RANGE_RUN = TRANSLATION.with_name("RangeRun.lean")
+RC_EXITS = BASE / "Refine/RcExits.lean"
+RC_FLOW = RC_EXITS.with_name("RcFlow.lean")
+SPLIT_FELT = BASE / "Refine/Libfuncs/FromFelt.lean"
+NARROW_FELT = SPLIT_FELT.with_name("Interval.lean")
+FIELD_CAST = SPLIT_FELT.with_name("FieldCast.lean")
+SIGNED_OVERFLOW = SPLIT_FELT.with_name("Overflow.lean")
+CURVE_ROOT = SPLIT_FELT.with_name("CurveRoot.lean")
+INVERSE = SPLIT_FELT.with_name("ModInverse.lean")
 
 
 ROOM = MIX_MATH.with_name("Charged.lean")
@@ -137,6 +145,14 @@ private def probe := "{PROBE.replace(chr(10), ' ')}".toUTF8
 #guard (read (probe ++ " more".toUTF8)).toOption.isNone
 """
 APPEND = {
+    SPLIT_FELT: "",
+    NARROW_FELT: "",
+    FIELD_CAST: "",
+    SIGNED_OVERFLOW: "",
+    CURVE_ROOT: "",
+    INVERSE: "",
+    RC_EXITS: "",
+    RC_FLOW: "",
     ADDR_SPEC: """
 open HairyCairoSpec.Source.Addresses
 #guard (Input.cast .address (raw (-1))).value == 1
@@ -587,7 +603,26 @@ MUTANTS = [
     (OBLIGATIONS, "ScopeUses.collect_at", "pair.1 == i", "pair.1 == i+1"),
     (OBLIGATIONS, "ProofScope.static_only", "| .enumMatchZero => some .external_empty_enum",
      "| .enumMatchZero => some .range_check"),
-    (OBL_KERNEL, "obligationsAt.range_iff", "fun comp => 0 < comp.rcUses", "fun comp => 1 < comp.rcUses"),
+    (OBL_KERNEL, "obligationsAt.range_iff", "fun comp => 0 < comp.rcUses.upper", "fun comp => 1 < comp.rcUses.upper"),
+    # Per-path range-check counts. Claiming fewer cells than a path relies on
+    # must break the refinement theorem of that libfunc.
+    (SPLIT_FELT, "uint128sFromFeltImpl_sound", "(.test (tmp 0) 3 1)", "(.test (tmp 0) 2 1)"),
+    (SPLIT_FELT, "uint128sFromFeltImpl_sound", "(.test (tmp 0) 3 1)", "(.test (tmp 0) 3 0)"),
+    (SPLIT_FELT, "uint128sFromFeltImpl_sound", "(.test (tmp 0) 3 1)", "(.test (tmp 0) 1 3)"),
+    (NARROW_FELT, "splitTwo_bound", "atPtr x rc (k+2),", "atPtr x rc (k+3),"),
+    (NARROW_FELT, "narrow_bound", "if len = 2 ^ 128 then 1 else 2", "if len = 2 ^ 128 then 1 else 1"),
+    (FIELD_CAST, "fieldDowncastImpl_sound", "(.test (tmp 0) 3 2)", "(.test (tmp 0) 3 1)"),
+    (SIGNED_OVERFLOW, "signedOverflowImpl_sound", "(.test (tmp 1) 1 (signedChecks h))",
+     "(.test (tmp 1) 0 (signedChecks h))"),
+    (SIGNED_OVERFLOW, "downcastBothImpl_sound", "(.test (tmp 0) 1 2)", "(.test (tmp 0) 1 1)"),
+    (CURVE_ROOT, "ecFromXImpl_sound", "(.test (tmp 6) 3 0)", "(.test (tmp 6) 2 0)"),
+    (INVERSE, "inverseImpl_sound", "(.test (tmp 0) 9 7)", "(.test (tmp 0) 8 7)"),
+    (INVERSE, "inverseImpl_sound", "(.test (tmp 0) 9 7)", "(.test (tmp 0) 9 6)"),
+    (RC_EXITS, "usesOn_sound", "else max z nz", "else min z nz"),
+    (RC_EXITS, "usesOn_sound", "if fs.contains (.test cell true) then z", "if fs.contains (.test cell true) then nz"),
+    (RC_EXITS, "stuck_sound", "Felt.ofInt n != 0", "Felt.ofInt n == 0"),
+    (RC_EXITS, "stepW_sound", ".test (toEntry d c) true :: fs", ".test (toEntry d c) false :: fs"),
+    (RC_FLOW, "rcCarOk_step", "decide (k + usesOn fs c.rcUses ≤ k')", "decide (k ≤ k')"),
     (OBL_KERNEL, "obligationsAt.static", "(ProofScope.classify op).toList", "([] : List ProofScope)"),
     (OBL_KERNEL, "check_linked", "unless decide (r.uses = obligationsFor p c cert md r.envs) do",
      "unless decide (r.uses.length = (obligationsFor p c cert md r.envs).length) do"),
@@ -937,7 +972,11 @@ PROOFS = {
           "threshold", "Within.decreases", "Within.credit", "close", "Flow.credit", "Flow.debit", "Flow.ret",
           "Flow.recur", "Flow.project", "callAt", "evaluate_sound", "of_funded", "Boundary.excluded",
           "Comparison.core_correct", "Expr.fold_correct", "Expr.simulation",
-          "Policy.sound", "Policy.strict_iff"}
+          "Policy.sound", "Policy.strict_iff",
+          "uint128sFromFeltImpl_sound", "splitTwo_bound", "narrow_bound",
+          "fieldDowncastImpl_sound", "signedOverflowImpl_sound", "downcastBothImpl_sound",
+          "ecFromXImpl_sound", "inverseImpl_sound", "usesOn_sound", "stuck_sound", "stepW_sound",
+          "rcCarOk_step"}
 
 
 def trial(path, original, obligation, before, after):

@@ -56,7 +56,8 @@ def signedOk (h : Int) (rc : CellRef) (k : Nat) : Checks :=
   if h = 2 ^ 127 then [] else
     [plus (tmp 3) (tmp 0) (.imm (2 ^ 128 - h)), atPtr (tmp 3) rc (k + 1)]
 
-/-- A signed sum or difference, with both overflow targets. -/
+/-- A signed sum or difference, with both overflow targets. Each overflow arm checks one cell,
+the in-range arm `signedChecks h`. -/
 def signedOverflowImpl (sub : Bool) (h T U : Int) (ins : List RefExpr) : Option Compiled :=
   match ins with
   | [r, ra, rb] => do
@@ -70,7 +71,7 @@ def signedOverflowImpl (sub : Bool) (h T U : Int) (ins : List RefExpr) : Option 
           [rcNext rc k, [.binOp .add (tmp 0) (.imm (2*h))]]⟩
         ⟨[diff (tmp 3) (tmp 0) (.imm h), atPtr (tmp 3) rc k],
           [rcNext rc k, [.binOp .sub (tmp 0) (.imm (2*h))]]⟩).build T U (some (rc, k))
-        (signedChecks h)
+        (.test (tmp 1) 1 (signedChecks h))
     else none
   | _ => none
 
@@ -102,7 +103,8 @@ theorem signedOverflowImpl_sound {sub : Bool} {h T U : Int} {ins : List RefExpr}
     unfold machineInteger; rw [repr]; exact bounds.1
   have used : 1 ≤ signedChecks h := by unfold signedChecks; split <;> omega
   refine ⟨?_, ?_, ?_⟩
-  · intro hs
+  · intro flag hs
+    rw [RcUses.eval_nonzero (cell := tmp 1) flag] at e
     have low := range_shift (d := h) typed (by omega) (by omega)
       (check_bound e hp hs.2.1 (read_plus hs.1 hv rfl))
     have high : signedOp sub x y < h := by
@@ -117,14 +119,16 @@ theorem signedOverflowImpl_sound {sub : Bool} {h T U : Int} {ins : List RefExpr}
       ?_, p + Felt.ofInt k, x, y, rfl, Or.inl ⟨rfl, by omega, high, rfl⟩⟩
     simp [evalRefs, eval_advance k _ hp]
     simp [RefExpr.eval, CellExpr.eval, hv]
-  · intro hs
+  · intro flag hs
+    rw [RcUses.eval_zero (cell := tmp 1) flag] at e
     have lt := range_shift (d := 2 ^ 128 + h) typed (by omega) (by omega)
       (check_bound e hp hs.2.1 (read_plus hs.1 hv rfl))
     refine ⟨[[p + Felt.ofInt k + 1], [Felt.ofInt (signedOp sub x y + 2*h)]],
       ?_, p + Felt.ofInt k, x, y, rfl, Or.inr (Or.inl ⟨rfl, by omega, rfl⟩)⟩
     simp [evalRefs, rcNext_eval hp]
     simp [RefExpr.eval, CellExpr.eval, hv, DerefOrImm.eval, encode_add]
-  · intro hs
+  · intro flag hs
+    rw [RcUses.eval_zero (cell := tmp 1) flag] at e
     have rcBound := check_bound e hp hs.2.1 (read_diff hs.1 hv rfl)
     rw [sub_as_shift] at rcBound
     have ge := range_shift (d := -h) typed (by omega) (by omega) rcBound
@@ -154,7 +158,7 @@ def downcastBothImpl (lo hi T : Int) (ins : List RefExpr) : Option Compiled :=
         ⟨downcastSuccess rc a k lo hi, [advance rc k 2, [.deref a]]⟩
         ⟨[plus (tmp 2) a (.imm (2 ^ 128 - lo)), atPtr (tmp 2) rc k], [rcNext rc k]⟩
         ⟨[diff (tmp 2) a (.imm hi), atPtr (tmp 2) rc k], [rcNext rc k]⟩).build
-        T T (some (rc, k)) 2
+        T T (some (rc, k)) (.test (tmp 0) 1 2)
       ThreeWay.merge built
     else none
   | _ => none
@@ -181,7 +185,8 @@ theorem downcastBothImpl_sound {lo hi T : Int} {ins : List RefExpr} {c : Compile
   simp only [List.cons.injEq, List.reverse_nil, and_true] at he
   obtain ⟨rfl, rfl⟩ := he
   refine ⟨?_, ?_, ?_⟩
-  · intro hs
+  · intro flag hs
+    rw [RcUses.eval_nonzero (cell := tmp 0) flag] at e
     have bounds : lo ≤ asInt x ∧ asInt x < hi := by
       by_cases zero : lo = 0
       · simp only [downcastSuccess, zero, ite_true] at hs
@@ -203,12 +208,14 @@ theorem downcastBothImpl_sound {lo hi T : Int} {ins : List RefExpr} {c : Compile
       Or.inl ⟨rfl, by omega, by omega, rfl⟩⟩
     simp [evalRefs, eval_advance k _ hp]
     simp [RefExpr.eval, CellExpr.eval, hx]
-  · intro hs
+  · intro flag hs
+    rw [RcUses.eval_zero (cell := tmp 0) flag] at e
     have lt := range_shift (d := 2 ^ 128 - lo) typed (by omega) (by omega)
       (check_bound e hp hs.2.1 (read_plus hs.1 hx rfl))
     exact ⟨[[p + Felt.ofInt k + 1]], by simp [evalRefs, rcNext_eval hp],
       p + Felt.ofInt k, x, rfl, Or.inr ⟨rfl, Or.inl (by omega), rfl⟩⟩
-  · intro hs
+  · intro flag hs
+    rw [RcUses.eval_zero (cell := tmp 0) flag] at e
     have rcBound := check_bound e hp hs.2.1 (read_diff hs.1 hx rfl)
     rw [sub_as_shift] at rcBound
     have ge := range_shift (d := -hi) typed (by omega) (by omega) rcBound
@@ -233,7 +240,7 @@ private def signedBody (sub full : Bool) (h : Int) : List Instr :=
   if full then [] else
     [(plus (tmp 3) (tmp 0) (.imm (2^128 - h))).emit 3, (atPtr (tmp 3) rc 1).emit 4]
 
-private theorem signedAssemble {a : ThreeWay} {sub full : Bool} {h : Int} {uses : Nat}
+private theorem signedAssemble {a : ThreeWay} {sub full : Bool} {h : Int} {uses : RcUses}
     (shape : a.code 1000 2000 = signedBody sub full h) (j : a.j = 8) (k : a.k = 13) :
     ∃ c, a.build 1000 2000 (some (⟨.fp, 0⟩, 0)) uses = some c ∧
       c.code = signedBody sub full h ∧ c.rcBase = some (⟨.fp, 0⟩, 0) ∧
