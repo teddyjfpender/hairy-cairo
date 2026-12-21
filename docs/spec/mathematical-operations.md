@@ -100,8 +100,8 @@ invocations and the declarations they reference before changing these pins.
 
 | Profile | Reference invocations covered across 100 programs | Native invocations covered across 100 programs |
 | --- | ---: | ---: |
-| 2.19.6 | 21,446 of 25,086 | 21,901 of 25,540 |
-| 2.22.0 | 21,558 of 24,915 | 22,054 of 25,397 |
+| 2.19.6 | 22,359 of 25,086 | 22,811 of 25,540 |
+| 2.22.0 | 22,491 of 24,915 | 22,984 of 25,397 |
 
 An invocation counts once per static Sierra statement. Returns are
 excluded. The denominator includes control flow, storage operations and
@@ -428,13 +428,49 @@ traces the actual incoming slots through every predecessor, including
 joins. Its proof stops at a matching parameter or a checked producer
 signature. A producer's behavior still needs its own proof.
 
+When the exact tree refuses a type, the packet route tries the layout
+domain (`opaqueShape`, `layoutRule`). It decomposes only `Struct` and
+`Enum` nodes, the only nodes that `record` and `inject` read. Every other
+declared type is an opaque leaf. Its width comes from the checker's own
+upstream size table and its permissions from the declared flags. A
+decomposed node recomputes its width, storability, droppability, copy
+flag and zero size from its members, and must agree with both tables.
+Each operation checks its own permission at the root:
+[`layoutRule_permitted`](../../checker/HairyCairoChecker/Math/CompositeShape.lean)
+proves that a store, drop or copy needs the operand's declared
+permission. [`layout_law`](../../checker/HairyCairoChecker/Math/Composite.lean)
+proves that `Fits` is the only guard the packet law needs, so the exact
+tree's nonzero-width and linear-snapshot guards are not required there.
+An opaque leaf's declared flags are not recomputed by the checker. They
+only decide which specializations are admitted. The packet law is the
+same for every flag value.
+This domain does not remove anything else. Layout-domain rows still need
+the complete receipt, the physical placement and the nominal source
+closure, so they cover `Uninitialized`, dictionary, builtin-cost and
+handle operands only as raw cells. The producer inventory also names
+`alloc_local`, `store_local`, `get_builtin_costs`, `hades_permutation`,
+`felt252_dict_new` and `felt252_dict_entry_finalize` as typed boundaries,
+each with its exact builder. An unboxed `enum_match_v2` whose arms are
+outside the exact tree uses the same domain for its arm slots.
+
+The domain is not receipt-free. A declaration-only layout family for
+packet operations would accept the producer and parameter substitutions
+that the [controls](../../tools/check_composite.lean) must refuse. The
+[held-out test](../../tools/check_generic_packets.lean) withholds the
+independent store rules and recovers every single-field result store
+through the packet route with the same version, never without a receipt.
+It also covers `store_temp<Felt252Dict<u128>>` and
+`drop<Uninitialized<felt252>>` only through the layout domain, and
+refuses revoked permissions, widened sizes, empty permission tables and
+the same operation on another opaque type of the same width.
+
 The [bridge](../../spec/HairyCairoSpec/Refine/MathComposite.lean)
 proves the grouped Sierra result, all exit effects for the actual
 compiled fragment under its setting, and a standalone execution on
 a canonical frame. [`packet_at`](../../checker/HairyCairoChecker/Math/Coverage.lean)
 recovers the receipt, position and derivation used to award coverage.
-The [controls](../../tools/check_composite.lean) check 453 reference and
-456 native sites in six programs per release. They also change nominal
+The [controls](../../tools/check_composite.lean) check 461 reference and
+462 native sites in six programs per release. They also change nominal
 inputs without changing the physical layout. Across all 100 programs
 these rules add 2,937 reference and 2,950 native sites for 2.19.6 and
 2,930 reference and 2,947 native sites for 2.22.0. The new
@@ -845,7 +881,9 @@ makes no claim about the provenance of its operands.
 [Dispatch.lean](../../checker/HairyCairoChecker/Math/Dispatch.lean) is
 the first family. It covers `enum_match_v2` on any unboxed enum, or the
 modern snapshot spelling, whose whole type tree `Composite.shape`
-recomputes, with any number of arms. The layout is the ordered list of arm
+recomputes, with any number of arms. An unboxed enum outside the exact
+tree uses the layout domain (`Composite.opaqueShape`) for its arm slots;
+a snapshot input still needs the exact tree. The layout is the ordered list of arm
 types and widths. Payloads are opaque raw cells, the inactive prefix is
 arbitrary, and no payload validity, heap ownership or typing follows. The
 standalone frame uses jump offset 1000 for the one- and two-arm builders

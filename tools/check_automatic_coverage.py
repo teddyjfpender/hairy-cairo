@@ -48,14 +48,14 @@ MANIFESTS = {
 # Hash the classification at each pinned statement. A proof on one
 # specialization must never make up for a lost proof on another.
 REFERENCE_OPERATIONS = {
-    "2.19.6": "2f76bc2a7749b50678f0a1fd183f674bfe41ab4e448a7b8b529340243638219e",
-    "2.22.0": "c27105e51d51368dba20fc00515f99569ee6f4751a69f3dfd5ca1143dd1b9314",
+    "2.19.6": "75af9763e40cd614b6b0d88848e6b58505948a80162e15a53b7788a0cf286136",
+    "2.22.0": "6e574e71377fc627b23a804e5f8663418c6b7be70a2ae26758fa4d2d048ca586",
 }
 # Native IDs, order and declarations can differ from the reference. Bind
 # assignments to each reviewed native Sierra image under its release.
 NATIVE_OPERATIONS = {
-    "2.19.6": "299131fdba8b66a0dde64da0b026970494c252cc6403f547af3ccc7287de8996",
-    "2.22.0": "5f42918427f12afc9d92f450838dd4c5486030962e43d30da04273c66a27039d",
+    "2.19.6": "c2fad31d02f3d29fcd43f90521dee267f046de6146932e56766d6be808b5d308",
+    "2.22.0": "447b0ea622eb64417976a5fd5fcf6f6bdd83840b30c4416f28df6aeb61936181",
 }
 TYPED_FLOOR = {"ap_revocation": (2, 14), "boolean_ops": (2, 28), "bounded_guarantees": (3, 37),
                "bounded_nonzero": (2, 9),
@@ -1088,7 +1088,7 @@ def profile(checker, version, base, oracle, jobs, native=None):
             composite = subprocess.run([os.getenv("LAKE", "lake"), "env", "lean", "-DwarningAsError=true",
                                         "--run", "../tools/check_composite.lean", version, base, directory],
                                        cwd=ROOT / "checker", text=True, capture_output=True, timeout=180)
-            expect = f"{version} checked 453 reference and 456 native packet sites in six metered programs"
+            expect = f"{version} checked 461 reference and 462 native packet sites in six metered programs"
             ensure(composite.returncode == 0 and composite.stdout.strip() == expect,
                    f"{version}: composite checks failed: {composite.stdout[-300:]} {composite.stderr[:300]}")
             print(composite.stdout.strip(), flush=True)

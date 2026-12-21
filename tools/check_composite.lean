@@ -162,8 +162,8 @@ private def pin (program : String) (native : Bool) : Nat × String :=
   match program,native with
   | "enum_payloads",false => (89,"9536f76603f44c47ecc5398ec2342f074916adb0758e109f40282b54c5750d2c")
   | "enum_payloads",true => (91,"2c30c7f30971623975564ac15d4d0ad2cc238381d909dc167a0d52e49585c4b1")
-  | "array_ops",false => (62,"a8778c459f9665e4a84091a4be6eb3f7d71ccbc2f4e6317a6e2c9d923542eaa0")
-  | "array_ops",true => (63,"65d6745070eccfde7ea8dfce519e402b8fe931bea23adbfb230331946e571f86")
+  | "array_ops",false => (70,"07ea23b3c20bc7cac62b3015a9c763efd4e64650f8cde71536326b09bb067dd6")
+  | "array_ops",true => (69,"a1b74bdf6d18b66fbec5bd7e6897aee8b434e51c6f4db73b5097ea7eb30dbc38")
   | "match_enum",false => (19,"37069f0de2e3a335049c692926227ac666c6abe4df9fdb8c6c6e5fad65191ce8")
   | "match_enum",true => (19,"37069f0de2e3a335049c692926227ac666c6abe4df9fdb8c6c6e5fad65191ce8")
   | "forward_snapshots",false => (11,"9e0294b4d174399c5eaf3177077fd24c3a657a03925d5c36524f9fcbcaa46fd0")
@@ -218,4 +218,4 @@ def main (argv : List String) : IO Unit := do
     let native := dir / "native"
     route (← bundle version (System.FilePath.mk root / name) dir false) name false
     route (← bundle version native native true) name true
-  IO.println s!"{version} checked 453 reference and 456 native packet sites in six metered programs"
+  IO.println s!"{version} checked 461 reference and 462 native packet sites in six metered programs"

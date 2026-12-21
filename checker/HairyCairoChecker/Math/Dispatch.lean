@@ -5,7 +5,8 @@ import HairyCairoChecker.Math.Inspect
 
 The first layout family. A modern unboxed match on any enum whose whole
 type tree is recomputed by `Composite.shape` (every node storable and
-droppable, with exact width) is checked over all of its arms at once.
+droppable, with exact width), or by the layout domain `opaqueShape` for an
+unboxed enum with opaque arm types, is checked over all of its arms at once.
 The layout is the ordered list of arm types and widths. Arm payloads are
 opaque raw cells: inactive cells are arbitrary and no payload validity,
 heap ownership or typing follows. This is the representation meaning the
