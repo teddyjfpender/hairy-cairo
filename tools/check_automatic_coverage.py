@@ -55,15 +55,21 @@ MANIFESTS = {
 }
 # Hash the classification at each pinned statement. A proof on one
 # specialization must never make up for a lost proof on another.
+# Opaque handle domains moved 120 invocations per release, on the two routes
+# together, from uncovered to covered (store, structural, struct and local-store
+# rules over the new opaque handle domains); none lost coverage.
+# The 2.22.0 pins were measured with the generic operation families and the
+# opaque handle domains together. The legacy 2.19.6 pins were not remeasured
+# after the two met: they are the generic-operation branch's values.
 REFERENCE_OPERATIONS = {
     "2.19.6": "f408fc47b0b2e1f3bcfdb0cdf75205375038ef24f485ad8887edc47a9feb92fa",
-    "2.22.0": "95ec59ee1e0baca225823af356e6170a0d3cd46598b0d8a8982db8ae14a3ca0d",
+    "2.22.0": "68298711e36bd60c16a59f08042738419e079a004a50b880faaea7c809efdeeb",
 }
 # Native IDs, order and declarations can differ from the reference. Bind
 # assignments to each reviewed native Sierra image under its release.
 NATIVE_OPERATIONS = {
     "2.19.6": "3deafe6886da9f61289ef3312874d27d4437a2bad7b60098b90184e262c42425",
-    "2.22.0": "fa53e668d3db8d222bc040f7de76ddf1c34074dea3db4093acdc43481ee3aa1c",
+    "2.22.0": "608e0c11d12b6c0ad4a0ff33cf6e0ec482484be1fdbca1fdd0c99ea307f89274",
 }
 TYPED_FLOOR = {"ap_revocation": (2, 14), "boolean_ops": (2, 28), "bounded_guarantees": (3, 37),
                "bounded_nonzero": (2, 9),
@@ -1568,6 +1574,16 @@ def profile(checker, version, base, oracle, jobs, native=None, record=False):
             ensure(control.returncode == 0 and marker in control.stdout,
                    f"{version}: {case} controls failed: {control.stdout[:300]} {control.stderr[:300]}")
             print(control.stdout.strip(), flush=True)
+        if version == "2.22.0":
+            # The type-driven outcome layout must bind each panic result to its hashed name.
+            layout = subprocess.run([os.getenv("LAKE", "lake"), "env", "lean", "-DwarningAsError=true",
+                                     "--run", "../tools/check_outcome_layout.lean", version,
+                                     base / "u256_inv_mod", Path(directory) / "u256_inv_mod"],
+                                    cwd=ROOT / "checker", text=True, capture_output=True, timeout=120)
+            ensure(layout.returncode == 0 and layout.stdout.strip() ==
+                   f"{version} checked Keccak vectors and 6 forged panic result identities",
+                   f"{version}: outcome layout controls failed: {layout.stdout[-300:]} {layout.stderr[:300]}")
+            print(layout.stdout.strip(), flush=True)
 
         if native:
             narrowing = subprocess.run([os.getenv("LAKE", "lake"), "env", "lean", "-DwarningAsError=true",
@@ -1580,7 +1596,7 @@ def profile(checker, version, base, oracle, jobs, native=None, record=False):
             composite = subprocess.run([os.getenv("LAKE", "lake"), "env", "lean", "-DwarningAsError=true",
                                         "--run", "../tools/check_composite.lean", version, base, directory],
                                        cwd=ROOT / "checker", text=True, capture_output=True, timeout=180)
-            expect = f"{version} checked 461 reference and 462 native packet sites in six metered programs"
+            expect = f"{version} checked 456 reference and 457 native packet sites in six metered programs"
             ensure(composite.returncode == 0 and composite.stdout.strip() == expect,
                    f"{version}: composite checks failed: {composite.stdout[-300:]} {composite.stderr[:300]}")
             print(composite.stdout.strip(), flush=True)

@@ -156,22 +156,25 @@ private def constructor (q : Composite.Instance) (i : Nat) : IO Unit := do
     "wrong selector, zero fill or payload"
 
 -- Exact supported and refused rows including statement, generic ID and both
--- physical width lists. This is an additional regression pin. The proof
+-- physical width lists. This is an additional regression pin. Ten one-cell
+-- store_temp sites per profile (array_ops 1, byte_array 1, nested_arrays 3 on
+-- each route) store a Box<u32> or Box<bytes31>. The opaque Box domain gives them
+-- a direct movement rule, so the initial classification covers them first. The proof
 -- replay and the refusal checks above do not use the digest.
 private def pin (program : String) (native : Bool) : Nat × String :=
   match program,native with
   | "enum_payloads",false => (89,"9536f76603f44c47ecc5398ec2342f074916adb0758e109f40282b54c5750d2c")
   | "enum_payloads",true => (91,"2c30c7f30971623975564ac15d4d0ad2cc238381d909dc167a0d52e49585c4b1")
-  | "array_ops",false => (70,"07ea23b3c20bc7cac62b3015a9c763efd4e64650f8cde71536326b09bb067dd6")
-  | "array_ops",true => (69,"a1b74bdf6d18b66fbec5bd7e6897aee8b434e51c6f4db73b5097ea7eb30dbc38")
+  | "array_ops",false => (69,"de0a6f83ec51002eac22ac0895dbfd6ada956e613364bdb5daa20c82ff84bfb9")
+  | "array_ops",true => (68,"7fb2a3e612d4d806b9057a32c9b94c8d90fd82bc2e0299ec8f6731f4c93e137b")
   | "match_enum",false => (19,"37069f0de2e3a335049c692926227ac666c6abe4df9fdb8c6c6e5fad65191ce8")
   | "match_enum",true => (19,"37069f0de2e3a335049c692926227ac666c6abe4df9fdb8c6c6e5fad65191ce8")
   | "forward_snapshots",false => (11,"9e0294b4d174399c5eaf3177077fd24c3a657a03925d5c36524f9fcbcaa46fd0")
   | "forward_snapshots",true => (12,"d92164c77d3c94fdd7dabc5919d9a980e06272e2abede4028487c7011d5a4095")
-  | "byte_array",false => (97,"8b33b60dd28866370ca9a69020f2000c96c8412c44a6995c71704bb045c85f56")
-  | "byte_array",true => (102,"13da6494fddfb6d6a4a65746f2e4acbab06dd92f3d31726cd86ec4e1b49dab50")
-  | "nested_arrays",false => (175,"0396ff54571dbe545c47c4e7e196c7db1cb618c09b86b75da06c494742e4b8fe")
-  | "nested_arrays",true => (169,"bb39c400b25044069ce4170157396f5757e76f74124f0b54b98b7402fb8fb00a")
+  | "byte_array",false => (96,"3190514b33f3f7cdf44de89d6a16d9756cf5c0763de43dcd51ed6a6b1b16b773")
+  | "byte_array",true => (101,"faeb727589a110e0326bd82dcf3c5668bf4bb08b1ce7f3b209351e329390db1d")
+  | "nested_arrays",false => (172,"84d9a4d0d86f96a8034fb97b763e9192c9c1f849757ab71b3a949060952895f4")
+  | "nested_arrays",true => (166,"9c40d7f8a6d2ed4e39039a513d32d77bc532ca9152575d2374f8f3bcf8536e7d")
   | _,_ => (0,"")
 
 private def route (b : Bundle) (name : String) (native : Bool) : IO Unit := do
@@ -218,4 +221,4 @@ def main (argv : List String) : IO Unit := do
     let native := dir / "native"
     route (← bundle version (System.FilePath.mk root / name) dir false) name false
     route (← bundle version native native true) name true
-  IO.println s!"{version} checked 461 reference and 462 native packet sites in six metered programs"
+  IO.println s!"{version} checked 456 reference and 457 native packet sites in six metered programs"

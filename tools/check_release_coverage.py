@@ -45,6 +45,30 @@ def returned_settled(report, assumed):
             if scope == "deferred" and (i, "external_boxed_guarantee") in rows}
 
 
+# Opt-in weaker typing contracts. Every policy defaults off, and the default
+# gate is unchanged. A policy never mints a receipt: it only reads a semantic
+# receipt that semantic.verify has already recomputed. Rows it discharges are
+# reported apart from the remaining issues (docs/spec/02-trust-base.md).
+WEAKER = {
+    # Semantic.Accepted.sound with Mode.family on both routes: every function
+    # has exactly one typed outcome, exact up to the address of its terminal
+    # allocation. It is not raw determinism (status "typed").
+    "typed-family": "exact-up-to-allocation",
+}
+
+
+def typed_family(name, row):
+    """Both routes carry the all-functions exact-family receipt for this program."""
+    for route in ("reference", "native"):
+        result = row["semantics"].get(route)
+        if (auto.semantic.policy(name, route, auto.TYPED_FLOOR, auto.OUTCOME_FLOOR) != "exact-family"
+                or not isinstance(result, dict) or "refusal" in result
+                or result.get("returns") != "exact-family" or result.get("scope") != "all-functions"
+                or result.get("theorem") != "HairyCairoChecker.V1.Semantic.Accepted.sound"):
+            return False
+    return row["status"] == "conditional"
+
+
 def word_gap_items(version, name, route, report, paired, assumed=frozenset()):
     """Raw producer coverage is insufficient to certify a canonical decomposition."""
     producers = [i for i, site in enumerate(report["rows"])
@@ -299,8 +323,13 @@ def paired_relief(version, name, route, report):
     return (before - after) | {PAIRED_CALL}
 
 
-def typing_gap_items(version, row):
+def typing_gap_items(version, row, policies=frozenset(), weaker=None):
+    """A row that only an opted-in weaker policy discharges goes to `weaker`, never to silence."""
     if row["status"] != "typed" or row["signature_refusals"] != []:
+        if weaker is not None and "typed-family" in policies and typed_family(row["case"], row):
+            weaker.append(f"{version}/{row['case']}: incomplete typing discharged by opt-in typed-family "
+                          f"(sierra={WEAKER['typed-family']})")
+            return []
         return [Gap("typing", version, row["case"], None, (("typing", 0),),
                     f"{version}/{row['case']}: incomplete typing")]
     return []
@@ -316,7 +345,7 @@ def paired_gap_items(version, base, row):
     return [], True
 
 
-def row_gap_items(version, base, row, rules, tally=None, assumed=frozenset()):
+def row_gap_items(version, base, row, rules, tally=None, assumed=frozenset(), policies=frozenset(), weaker=None):
     """Every gap of one program row, in printed order.
 
     tally, when given, receives (version, name, route, sites, uncovered) for each
@@ -327,7 +356,7 @@ def row_gap_items(version, base, row, rules, tally=None, assumed=frozenset()):
     program = json.loads(raw)
     auto.ensure((row["functions"], row["statements"]) ==
                 (len(program["funcs"]), len(program["statements"])), f"{name} scope differs")
-    issues = typing_gap_items(version, row)
+    issues = typing_gap_items(version, row, policies, weaker)
     for route, result in row["semantics"].items():
         if "refusal" in result:
             issues.append(Gap("semantic", version, name, route, (("semantic typing", 0),),
@@ -369,9 +398,10 @@ def release_profiles(coverage):
     return profiles
 
 
-def gap_items(coverage, catalog, evidence, rules, review=None, tally=None, assumed=frozenset()):
+def gap_items(coverage, catalog, evidence, rules, review=None, tally=None, assumed=frozenset(),
+              policies=frozenset(), weaker=None):
     """All per-row and bridge gaps in printed order under the trust policy `assumed`
-    (default off). review(version, base, profile) runs the aggregate checks before
+    and the weaker typing `policies` (both default off). review(version, base, profile) runs the aggregate checks before
     each profile's rows."""
     issues = []
     for version, profile in release_profiles(coverage).items():
@@ -379,7 +409,7 @@ def gap_items(coverage, catalog, evidence, rules, review=None, tally=None, assum
         if review is not None:
             review(version, base, profile)
         for row in profile["cases"]:
-            issues.extend(row_gap_items(version, base, row, rules, tally, assumed))
+            issues.extend(row_gap_items(version, base, row, rules, tally, assumed, policies, weaker))
     issues.extend(bridge_gap_items(catalog, evidence))
     return issues
 
@@ -417,22 +447,29 @@ def review_profile(version, base, profile):
                     f"{version}: {key} summary differs from checked routes")
 
 
-def gaps_both(coverage, catalog, evidence, checker, rules, assumed=frozenset()):
-    """The open lines with the trust policy off, and with `assumed` on.
+def gaps_both(coverage, catalog, evidence, checker, rules, assumed=frozenset(), policies=frozenset(),
+              weaker=None):
+    """The open lines with every policy off, and with `assumed` and `policies` on.
 
+    Rows of the second view discharged only by a weaker typing policy go to
+    `weaker`. The two kinds of opt-in are independent: no trusted contract
+    enables a weaker typing policy.
     The aggregate checks run once, in the off pass. The composition tallies
     describe the last pass, which is the selected view."""
+    auto.ensure(set(policies) <= set(WEAKER), "unknown weaker typing policy")
+    weaker = [] if weaker is None else weaker
     check_header(coverage, checker)
     reset_ledger()
     off = [gap.text for gap in gap_items(coverage, catalog, evidence, rules, review_profile)]
     reset_ledger()
-    on = [gap.text for gap in gap_items(coverage, catalog, evidence, rules, assumed=assumed)]
+    on = [gap.text for gap in gap_items(coverage, catalog, evidence, rules, assumed=assumed,
+                                           policies=policies, weaker=weaker)]
     return off, on
 
 
-def gaps(coverage, catalog, evidence, checker, rules, assumed=frozenset()):
-    """The open lines under `assumed` (the default empty policy is the off view)."""
-    return gaps_both(coverage, catalog, evidence, checker, rules, assumed)[1]
+def gaps(coverage, catalog, evidence, checker, rules, assumed=frozenset(), policies=frozenset(), weaker=None):
+    """The open lines under `assumed` and `policies` (the default empty policies are the off view)."""
+    return gaps_both(coverage, catalog, evidence, checker, rules, assumed, policies, weaker)[1]
 
 
 def replay_gap_items(coverage, work):
@@ -515,6 +552,9 @@ def main():
     parser.add_argument("--assume-all", action="store_true",
                         help="count rows under every declared trusted contract")
     parser.add_argument("--summary", type=Path, help="write both views' open lines as JSON")
+    parser.add_argument("--policy", action="append", choices=sorted(WEAKER), default=[],
+                        help="opt in to a weaker typing contract (default: none). Not a trusted "
+                             "contract: --assume-all does not enable it")
     args = parser.parse_args()
     assumed = assumed_contracts(args.assume, args.assume_all)
     catalog = json.loads(math.CATALOG.read_bytes())
@@ -525,13 +565,19 @@ def main():
     coverage = json.loads(args.coverage.read_bytes())
     replays = replay_gaps(coverage, args.coverage.parent)
     # Always report both views. The selected policy decides the exit status.
-    off, on = gaps_both(coverage, catalog, evidence, args.checker, rules, assumed)
+    policies, weaker = frozenset(args.policy), []
+    off, on = gaps_both(coverage, catalog, evidence, args.checker, rules, assumed, policies, weaker)
     off, on = off + replays, on + replays
     names = ",".join(sorted(assumed)) or "none"
     print(f"Trust policy off: {len(off)} open lines, {range_rows(off)} range_check rows", file=sys.stderr)
     print(f"Trust policy on ({names}): {len(on)} open lines, {range_rows(on)} range_check rows", file=sys.stderr)
+    if policies:
+        print(f"Weaker typing policies on ({','.join(sorted(policies))}): {len(weaker)} rows discharged apart",
+              file=sys.stderr)
     if args.summary:
-        args.summary.write_text(json.dumps({"assumed": sorted(assumed), "off": off, "on": on}, indent=1))
+        args.summary.write_text(json.dumps(
+            {"assumed": sorted(assumed), "policies": sorted(policies), "off": off, "on": on, "weaker": weaker},
+            indent=1))
     print(f"gas metadata discharged by composition: {len(COMPOSED)} rows")
     print(f"gas metadata proved under {auto.GAS_HOST_ASSUMPTION} ({auto.GAS_HOST_POLICY}): "
           f"{len(COMPOSED_HOST) + len(HOST_PENDING)} rows, "
@@ -543,8 +589,13 @@ def main():
         print(f"gas composition awaiting {auto.GAS_HOST_POLICY} opt-in: {row}")
     for refusal in COMPOSITION_REFUSALS:
         print(f"gas composition open: {refusal}")
+    if weaker:
+        print("Discharged only under opt-in weaker policies " + ",".join(sorted(policies)) + "\n"
+              + "\n".join(weaker))
     if on:
         raise SystemExit("Open coverage obligations\n" + "\n".join(on))
+    if weaker:
+        raise SystemExit("Coverage holds only under opt-in weaker typing policies; the default gate fails.")
     if assumed:
         print(f"Coverage preflight passed under trusted contracts: {names}. "
               "Class-level preservation and release review remain separate.")

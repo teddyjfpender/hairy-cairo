@@ -713,8 +713,10 @@ proves the grouped Sierra result, all exit effects for the actual
 compiled fragment under its setting, and a standalone execution on
 a canonical frame. [`packet_at`](../../checker/HairyCairoChecker/Math/Coverage.lean)
 recovers the receipt, position and derivation used to award coverage.
-The [controls](../../tools/check_composite.lean) check 461 reference and
-462 native sites in six programs per release. They also change nominal
+The [controls](../../tools/check_composite.lean) check 456 reference and
+457 native sites in six programs on 2.22.0. Ten one-cell `store_temp`
+sites that a packet once covered now have a direct movement rule over
+the opaque Box domain. They also change nominal
 inputs without changing the physical layout. Across all 100 programs
 these rules add 2,937 reference and 2,950 native sites for 2.19.6 and
 2,930 reference and 2,947 native sites for 2.22.0. The new

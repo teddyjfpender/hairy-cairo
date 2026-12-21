@@ -40,6 +40,26 @@ zero wallet charges. A receipt is a replay record. Consumers still need
 the input bytes, the intended verifier and the authority for the prices.
 Alternate lowering and optimization formats have their own obligations.
 
+### Opt-in weaker typing contracts
+
+These are weaker contracts, not trusted assumptions. Each one is off by
+default, and the default gate in
+[check_release_coverage.py](../../tools/check_release_coverage.py) does not change.
+When a policy is enabled with `--policy NAME`, the rows it discharges are
+printed apart from the remaining issues. A run that passes only because of
+a policy still exits nonzero.
+
+| Policy | Contract read | Discharges | Status |
+|--------|---------------|------------|--------|
+| `typed-family` (`sierra=exact-up-to-allocation`) | The all-functions `exact-family` receipt of `Semantic.Accepted.sound`, on both routes. `semantic.verify` has already recomputed it. Every function has exactly one typed outcome, exact up to the address of its terminal allocation. | "incomplete typing" for programs on the outcome floor | Opt-in, needs an explicit release decision |
+| relational (`safe-typed-returns`) | `SafeTypedReturns` in [AutomaticRelational.lean](../../spec/HairyCairoSpec/Refine/AutomaticRelational.lean): no ill-typed invocation, and every return meets its summary. It promises no return and no uniqueness. | Nothing yet | Specification only. The checker does not apply it, and there is no gate flag. |
+
+A policy reads a receipt; it never creates one. `typed-family` refuses a
+row unless the program has the family policy and neither route has a
+refusal. A deterministic or unknown receipt does not count.
+`SafeTypedReturns.of_total` shows that the deterministic contract implies
+the relational one, so a relational acceptance is never the stronger claim.
+
 ## 2.3 Source review inventory
 
 The [reviewed file list](../../tools/trusted-sources.txt) and
