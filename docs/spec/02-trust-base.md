@@ -54,32 +54,54 @@ add no axiom, trusted assumption or opt-in policy. Everything else in the
 derived path is checked: the cover search, the call plan search and the
 declaration-to-function mapping only propose data, and
 [Derived](../../checker/HairyCairoChecker/Source/Derived.lean) replays it.
-The derived policy admits no backend proof scope (`Kind.required` is the
+The field policy admits no backend proof scope (`Kind.required` is the
 empty list), takes AP alignments from the kernel-checked certificate and
 refuses any gas statement (OBL-SRC-META). Receipts carry
 `source_model: "derived-core/v1"`. See
 [automatic proofs](automatic-proofs.md#metered-derived-programs).
 
-### Signed programs from generic laws (specification surface)
+### Integer-core source programs (specification surface)
 
-`i128_ops` is registered on 2.22.0 only, as the closed exact-source kind
-`Kind.signed128`. Its meaning is
-[SignedPrograms](../../spec/HairyCairoSpec/Source/SignedPrograms.lean): the
-exact text, the closed caller's literals and their values under the existing
-[SignedOps and SignedCast](../../spec/HairyCairoSpec/Source/SignedOps.lean)
-semantics. These are trusted **specification**. No axiom, trusted assumption
-or opt-in policy is added. The proofs are checked:
-[SignedPair](../../checker/HairyCairoChecker/Source/SignedPair.lean) (all
-ordered pairs of i128),
-[SignedConv](../../checker/HairyCairoChecker/Source/SignedConv.lean) (every
-field element, with the failure path's linear split supplied as witness atoms
-and its facts proved) and a closed caller whose frame
-[Composite](../../checker/HairyCairoChecker/Source/Composite.lean) only
-proposes and `SymbolicTrace.verify` replays. Entry offsets are read from the
-certificate and every range cursor is the fixed cell 4096 on both producer
-routes. The policy, like the derived one, takes AP alignments from the
-kernel-checked certificate; its permitted scopes are the five range-check
-sites of each route, compared exactly with the receipt.
+Units the field reader refuses are tried by a second reader. Its model,
+`derived-int/v1`, adds signed and unsigned words, Booleans, tuples and `Option`
+to the field fragment. `i128_ops` is proved this way; it has no closed kind and
+no source text of its own in the checker. The meaning is
+[Core.Int](../../spec/HairyCairoSpec/Source/Core/Int.lean) (types, evaluation
+and range consumption),
+[IntReader](../../spec/HairyCairoSpec/Source/Core/IntReader.lean) (lexing,
+parsing, name resolution and typing) and
+[IntProgram](../../spec/HairyCairoSpec/Source/Core/IntProgram.lean) (inputs,
+argument layout and the complete observation). Its signed operations are those
+of [SignedOps and SignedCast](../../spec/HairyCairoSpec/Source/SignedOps.lean).
+These files are trusted **specification**. No axiom, trusted assumption or
+opt-in policy is added.
+
+The unsigned operations are part of the specification, but no machine law uses
+them. A declaration that needs one is refused. They are tested, not proved,
+against compiled Sierra by `tools/check_int_semantics.lean`.
+
+The proofs are checked. A declaration is covered only when its resolved body
+equals the shape of one law:
+
+* [SignedPair](../../checker/HairyCairoChecker/Source/SignedPair.lean), the
+  comparison and arithmetic shape, for all ordered pairs at any of the five
+  widths (`Law.pair_eval` connects it to the source);
+* [SignedConv](../../checker/HairyCairoChecker/Source/SignedConv.lean), the
+  conversion from felt252 to i128 with any literal fallback, for every field
+  element (`Law.conv_eval`);
+* a closed caller, whose frame
+  [Composite](../../checker/HairyCairoChecker/Source/Composite.lean) only
+  proposes and `SymbolicTrace.verify` replays, and whose result must equal the
+  integer-core evaluation.
+
+The admitted range sites are computed, not listed. `IntDerived.required` gives
+exactly the statements of covered declarations whose libfunc the covering law
+justifies (theorem `justified_exact`), and the backend report must equal that
+list. Entry offsets are read from the certificate, and every range cursor is
+the fixed cell 4096 on both producer routes. Like the field policy, this one
+takes AP alignments from the kernel-checked certificate. The coverage gate
+therefore changes the certificate and the cost row together at every aligned
+statement and requires the installed checker to refuse each change.
 
 ## 2.3 Source review inventory
 

@@ -144,7 +144,8 @@ private def scopeControls : IO Unit := do
   require (uses.uses.forStatement 7 == [.runtime_return, .gas_metadata, .range_check] &&
     uses.uses.forStatement 8 == [] && uses.uses.forStatement 9 == [.range_check]) "collapsed simultaneous premises"
   require (uses.scopes == [("runtime_return", 1), ("gas_metadata", 1), ("range_check", 2)]) "scope totals"
-  let approved := Source.Metered.Kind.guarantees.required .reference
+  -- A closed file's list does not depend on the program.
+  let approved := Source.Metered.Kind.guarantees.required (program [] ⟨"felt252_add", []⟩) .reference
   let atSite := fun i => approved.forStatement i
   require (V1.ScopeUses.collect 15 atSite == approved) "lost producer or last consumer"
   for (j,k) in [(9,14), (11,13), (13,14)] do

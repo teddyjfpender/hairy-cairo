@@ -1,7 +1,7 @@
 import HairyCairoChecker.Source.SignedPair
 import HairyCairoSpec.Source.SignedCast
 
-/-! # One symbolic law for full-width signed conversion from felt252
+/-! # One symbolic law for full-width signed conversion from felt252, with any literal fallback
 
 `i128_try_from_felt252` has exactly two control shapes. On success one range
 cell holds the shifted operand. On failure the producer's linear split of the
@@ -65,12 +65,12 @@ def valuation (x : Felt) : Valuation := fun i =>
     if i = 1 then Felt.ofNat' w.1 else Felt.ofNat' w.2
 
 /-- Stack frame of either shape at range cursor `rc`. -/
-def frame (ok : Bool) (rc : Nat) : List Term :=
+def frame (ok : Bool) (rc : Nat) (k : Felt) : List Term :=
   if ok then
     [num 1, operand.add (num shift), num 0, num 0, num 0, num 0, num 0, num (rc + 1), operand]
   else
     [num 0, .minus operand (num shift), quotient, remainder, .times quotient (num scale),
-      remainder.add (num lift), .minus quotient (num top), num (rc + 3), num 77]
+      remainder.add (num lift), .minus quotient (num top), num (rc + 3), .lit k]
 
 /-- Range columns in consumption order. The statement reserves three cells on
 both branches; on success the two unconsumed cells are checked zeros. -/
@@ -91,14 +91,14 @@ def used (ok : Bool) : Nat := if ok then 1 else 3
 /-- Instructions preceding the outer RET. -/
 def steps (ok : Bool) : Nat := if ok then 6 else 12
 
-/-- Source result of the conversion entry. -/
-def value (ok : Bool) : Term := if ok then operand else num 77
+/-- Source result of the conversion entry, with the literal fallback `k`. -/
+def value (ok : Bool) (k : Felt) : Term := if ok then operand else .lit k
 
 /-- Complete template at the certified entry offset `o`. -/
-def plan (c : V1.Casm) (o : Nat) (ok : Bool) : Plan :=
+def plan (c : V1.Casm) (o : Nat) (ok : Bool) (k : Felt) : Plan :=
   let rc := SignedPair.cursor
-  let body := frame ok rc
-  ⟨[[num rc],[operand]],[[num (rc + used ok)],[value ok]],body,columns ok,facts ok,o,steps ok,
+  let body := frame ok rc k
+  ⟨[[num rc],[operand]],[[num (rc + used ok)],[value ok k]],body,columns ok,facts ok,o,steps ok,
     rc - (c.bytecode.size + 5 + body.length)⟩
 
 private theorem valid_cons (x : Fact) (xs : List Fact) (e : Valuation) :
@@ -200,13 +200,13 @@ def domains := [scalar .rc, scalar .field]
 /-- Arguments at the route-independent range cursor. -/
 def args (x : Felt) : List Sierra.Value := [[Felt.ofNat' SignedPair.cursor],[x]]
 
-/-- The advanced range pointer and the source value. -/
-def result (x : Felt) : List Sierra.Value :=
-  [[Felt.ofNat' (SignedPair.cursor + consumption .i128 (fits .i128 x))],[conversion .full x]]
+/-- The advanced range pointer and the source value with fallback `k`. -/
+def result (x k : Felt) : List Sierra.Value :=
+  [[Felt.ofNat' (SignedPair.cursor + consumption .i128 (fits .i128 x))],[choose .i128 x k]]
 
 /-- One concretization at the selected shape. -/
-def image (c : V1.Casm) (o : Nat) (x : Felt) : Array Felt :=
-  ((plan c o (accepts x)).image c).render (valuation x)
+def image (c : V1.Casm) (o : Nat) (x k : Felt) : Array Felt :=
+  ((plan c o (accepts x) k).image c).render (valuation x)
 
 /-- The checked decision coincides with the source interval test. -/
 theorem accepts_iff (x : Felt) : accepts x = fits .i128 x := by
@@ -232,7 +232,7 @@ theorem accepts_iff (x : Felt) : accepts x = fits .i128 x := by
       omega
 
 variable {p : V1.Sierra} {c : V1.Casm} {cert : Cert} {md : Meta} {r : Report}
-  {f : SFunc} {o : Nat}
+  {f : SFunc} {o : Nat} {k : Felt}
 
 /-- Discharge the semantic precondition for every field operand. -/
 theorem admissible (sig : Automatic.inputDomains p f = some domains) (x : Felt) :
@@ -240,50 +240,50 @@ theorem admissible (sig : Automatic.inputDomains p f = some domains) (x : Felt) 
   ⟨_,sig,.cons (.cons trivial .nil) (.cons (.cons trivial .nil) .nil)⟩
 
 /-- Both shapes are replayed at the certified entry offset `o`. -/
-structure Bound (o : Nat) (p : V1.Sierra) (c : V1.Casm) (cert : Cert) (md : Meta) (r : Report)
-    (f : SFunc) : Prop where
+structure Bound (o : Nat) (k : Felt) (p : V1.Sierra) (c : V1.Casm) (cert : Cert) (md : Meta)
+    (r : Report) (f : SFunc) : Prop where
   /-- A range pointer and a field operand. -/
   inputs : Automatic.inputDomains p f = some domains
   /-- Pointer followed by the field result. -/
   outputs : Automatic.outputDomains p f = some [scalar .rc, scalar .field]
   /-- Complete symbolic validation of both shapes. -/
-  all : ∀ ok : Bool, Checked (plan c o ok) p c cert md r f
+  all : ∀ ok : Bool, Checked (plan c o ok k) p c cert md r f
 
 /-- The finite checker supplies a proof on the entire field domain. -/
-def verify (fn : SFunc) (accepted : Automatic.check p c cert md = .ok r) :
-    Except String (Σ' o : Nat, Bound o p c cert md r fn) := do
+def verify (fn : SFunc) (k : Felt) (accepted : Automatic.check p c cert md = .ok r) :
+    Except String (Σ' o : Nat, Bound o k p c cert md r fn) := do
   let some ⟨o,_⟩ := Automatic.entryOf p cert fn | throw "conversion entry"
   let ⟨ins⟩ ← ProgramProof.verify (Automatic.inputDomains p fn = some domains)
     "conversion argument type"
   let ⟨outs⟩ ← ProgramProof.verify
     (Automatic.outputDomains p fn = some [scalar .rc, scalar .field]) "conversion result type"
-  let ⟨yes⟩ ← SymbolicTrace.verify (plan c o true) fn accepted
-  let ⟨no⟩ ← SymbolicTrace.verify (plan c o false) fn accepted
+  let ⟨yes⟩ ← SymbolicTrace.verify (plan c o true k) fn accepted
+  let ⟨no⟩ ← SymbolicTrace.verify (plan c o false k) fn accepted
   return ⟨o,ins,outs,fun ok => by cases ok <;> assumption⟩
 
-private theorem runs (b : Bound o p c cert md r f) (x : Felt) (ok : Bool) (hk : accepts x = ok) :
-    ∃ t, Automatic.Execution p c cert md f (args x) (((plan c o ok).image c).render (valuation x))
-      (steps ok) (result x) r o t := by
-  have ha : values (valuation x) (plan c o ok).args = args x := by
+private theorem runs (b : Bound o k p c cert md r f) (x : Felt) (ok : Bool) (hk : accepts x = ok) :
+    ∃ t, Automatic.Execution p c cert md f (args x) (((plan c o ok k).image c).render (valuation x))
+      (steps ok) (result x k) r o t := by
+  have ha : values (valuation x) (plan c o ok k).args = args x := by
     simp [plan, values, args, operand, num, Term.eval, valuation]
-  have hv : values (valuation x) (plan c o ok).result = result x := by
+  have hv : values (valuation x) (plan c o ok k).result = result x k := by
     unfold result
-    rw [conversion, choose_eq, ← accepts_iff, hk]
+    rw [choose_eq, ← accepts_iff, hk]
     cases ok <;>
       simp [plan, values, used, value, consumption, operand, valuation, num, Term.eval] <;> rfl
-  have facts_eq : (plan c o ok).facts = facts ok := rfl
+  have facts_eq : (plan c o ok k).facts = facts ok := rfl
   have checked := (b.all ok).run (valuation x) (by rw [facts_eq, ← hk]; exact valid x)
   obtain ⟨t, run⟩ := checked (ha ▸ admissible b.inputs x)
-  generalize values (valuation x) (plan c o ok).args = A at ha run
-  generalize values (valuation x) (plan c o ok).result = B at hv run
+  generalize values (valuation x) (plan c o ok k).args = A at ha run
+  generalize values (valuation x) (plan c o ok k).result = B at hv run
   subst ha hv
   exact ⟨t, run⟩
 
 /-- Every field operand, including both interval endpoints, gives the source
 result and a decoded execution through the outer return. -/
-theorem Bound.run (b : Bound o p c cert md r f) (x : Felt) :
-    ∃ t, Automatic.Execution p c cert md f (args x) (image c o x)
-      (steps (accepts x)) (result x) r o t :=
+theorem Bound.run (b : Bound o k p c cert md r f) (x : Felt) :
+    ∃ t, Automatic.Execution p c cert md f (args x) (image c o x k)
+      (steps (accepts x)) (result x k) r o t :=
   runs b x _ rfl
 
 end HairyCairoChecker.Source.SignedConv

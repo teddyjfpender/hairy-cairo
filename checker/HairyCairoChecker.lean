@@ -4,7 +4,7 @@ import HairyCairoChecker.Math.Inspect
 import HairyCairoChecker.Source.SignedPair
 import HairyCairoChecker.Source.SignedConv
 import HairyCairoChecker.Source.Composite
-import HairyCairoChecker.Source.SignedPrograms
+import HairyCairoChecker.Source.IntDerived
 /-
 HairyCairoChecker: validates certificates against HairyCairoSpec.
 -/

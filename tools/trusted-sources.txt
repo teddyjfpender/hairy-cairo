@@ -25,8 +25,8 @@ spec/HairyCairoSpec/Sierra/Libfuncs Diagnostic Dictionary Divmod Double DoubleDi
 spec/HairyCairoSpec/Sierra/Libfuncs Felt252 FieldCast FromFelt Gas Guarantee Index Limbs Locals Mem ModInverse Narrow
 spec/HairyCairoSpec/Sierra/Libfuncs Overflow Packed Prices QuadDiv Runner Segments Signed Slice Sqrt Squash Static Storage
 spec/HairyCairoSpec/Sierra/Libfuncs Stride System Tuples Uint Words
-spec/HairyCairoSpec/Source Addition Addresses Closed Contract Conversions Equality FieldMix FiniteSource GasBalance GuaranteeSource PlainField Policy Reader SignedPrograms
-spec/HairyCairoSpec/Source/Core Program
+spec/HairyCairoSpec/Source Addition Addresses Closed Contract Conversions Equality FieldMix FiniteSource GasBalance GuaranteeSource PlainField Policy Reader
+spec/HairyCairoSpec/Source/Core Int IntLaws IntProgram IntReader Program
 spec/HairyCairoSpec/Verify Falcon FalconAccount FalconChallenge FalconFixed FalconGraph FalconIntervals FalconInverse FalconKey
 spec/HairyCairoSpec/Verify FalconLane FalconPacking FalconPairs FalconPublic FalconRounds FalconSponge FalconTables FalconTransform
 
@@ -42,7 +42,7 @@ checker/HairyCairoChecker/Opt/Fold Check Code Eval Ledger Lift Merge Plan Second
 checker/HairyCairoChecker/Opt/Product Check Flow Transport Window
 checker/HairyCairoChecker/SierraCasm Automatic AutomaticByte AutomaticOutcome AutomaticRegistry AutomaticRun Charged ChargedLayout ChargedNetwork ChargedNetworkLayout ChargedNetworkRun ChargedNetworkVisit ChargedRange ChargedRun ChargedVisit EntryRuns Area Funded Manhattan OutcomeRun OutcomeSteps Payload Progress Semantic SignedMix Terminal TypedRuns
 checker/HairyCairoChecker/SierraCasm Casm Cert Closed Executable Glue Guarantees Json Kernel Linear Messages Obligations Shape Sierra Simulation
-checker/HairyCairoChecker/Source AddTranslation AddressCaller AddressChecks AddressFrames AddressLaw AddressPlan AddressReturn Addresses CallerLaw CompiledAdd CompiledAddresses CompiledConversions CompiledField CompiledGas CompiledPayload CompiledScalar CompiledSplit Composite Constants Construct ConversionFrames ConversionLaw ConversionPlan Conversions Derived DirectCall Equality FieldTranslation FiniteLayouts FiniteTranslation GasBalance GuaranteeFrames Guarantees InvocationPlan Invocations Leaf Metered ProgramProof RangeRun RangeTrace ScalarPrograms SignedConv SignedPrograms SplitLaw Translation Validator
+checker/HairyCairoChecker/Source AddTranslation AddressCaller AddressChecks AddressFrames AddressLaw AddressPlan AddressReturn Addresses CallerLaw CompiledAdd CompiledAddresses CompiledConversions CompiledField CompiledGas CompiledPayload CompiledScalar CompiledSplit Composite Constants Construct ConversionFrames ConversionLaw ConversionPlan Conversions Derived DirectCall Equality FieldTranslation FiniteLayouts FiniteTranslation GasBalance GuaranteeFrames Guarantees IntDerived InvocationPlan Invocations Leaf Metered ProgramProof RangeRun RangeTrace ScalarPrograms SignedConv SplitLaw Translation Validator
 
 # Excluded from the headline size only. These modules remain in the axiom
 # review and in the unrestricted total, including embedded implementation code.

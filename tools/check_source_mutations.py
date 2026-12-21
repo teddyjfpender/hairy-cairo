@@ -99,12 +99,18 @@ ADDR_RETURN = TRANSLATION.with_name("AddressReturn.lean")
 ADDR_CODE = TRANSLATION.with_name("CompiledAddresses.lean")
 DERIVED = TRANSLATION.with_name("Derived.lean")
 SIGNED_CONV = TRANSLATION.with_name("SignedConv.lean")
-SIGNED_PROGRAMS = TRANSLATION.with_name("SignedPrograms.lean")
+INT_DERIVED = TRANSLATION.with_name("IntDerived.lean")
+INT_CORE = BASE / "Source/Core/Int.lean"
+INT_LAWS = BASE / "Source/Core/IntLaws.lean"
+INT_PROGRAM = BASE / "Source/Core/IntProgram.lean"
 CORE_PROGRAM = BASE / "Source/Core/Program.lean"
 
 
 INDEPENDENT = {
     CORE_PROGRAM: ["Source.FieldProgram", "Source.Contract", "Sierra.Libfunc"],
+    INT_CORE: ["Source.SignedCast", "Source.Contract", "Sierra.Libfunc"],
+    INT_LAWS: ["Source.Core.Int"],
+    INT_PROGRAM: ["Source.Core.IntReader"],
     ADDR_SPEC: ["Math.Address", "Math.Field"],
     ROOM: [],
     CONV_SPEC: ["Math.Narrowing"],
@@ -154,7 +160,9 @@ open HairyCairoSpec.Source.Addresses
     ADDR_CODE: "",
     DERIVED: "",
     SIGNED_CONV: "",
-    SIGNED_PROGRAMS: "",
+    INT_DERIVED: "",
+    INT_LAWS: "",
+    INT_PROGRAM: "",
     CORE_PROGRAM: "",
     BLIND: "",
     LOCAL_FLOW: "",
@@ -276,17 +284,36 @@ open HairyCairoChecker.Source.Translation
 MUTANTS = [
     # The generic derived arm: its exact empty scope list, closed-kind
     # precedence, ABI, source model, cell encoding and entry mapping.
-    (METERED, "Kind.scopes_exact", "  | .derived _ => []\n", "  | .derived _ => [(0,.range_check)]\n"),
-    (METERED, "select_derived", "| .ok (_ :: _) => .ok ⟨.derived bytes, rfl⟩",
-     "| .ok _ => .ok ⟨.derived bytes, rfl⟩"),
-    (METERED, "distinct", "| .derived _ => fun i => Derived.cells i.args", "| .derived _ => fun _ => []"),
-    (METERED, "Kind.specification_iff", "| .derived src => Core.result src", "| .derived src => fun _ => []"),
-    (METERED, "policy_source", "| .derived src => Core.model src", "| .derived src => Core.model ByteArray.empty"),
-    # Generic signed conversion law, the signed program entry table and its scopes.
+    (METERED, "Kind.scopes_exact", "  | .derived .felt _ => []\n", "  | .derived .felt _ => [(0,.range_check)]\n"),
+    (METERED, "select_derived", "| .ok (_ :: _) => .ok ⟨.derived .felt bytes, rfl⟩",
+     "| .ok _ => .ok ⟨.derived .felt bytes, rfl⟩"),
+    (METERED, "distinct", "| .derived .felt _ => fun i => Derived.cells i.args",
+     "| .derived .felt _ => fun _ => []"),
+    (METERED, "Kind.specification_iff", "| .derived .felt src => Core.result src",
+     "| .derived .felt src => fun _ => []"),
+    (METERED, "policy_source", "| .derived .felt src => Core.model src",
+     "| .derived .felt src => Core.model ByteArray.empty"),
+    # Generic signed conversion law; the integer core's scopes, precedence, laws and laws' table.
     (SIGNED_CONV, "valid", ".nonzero (.minus quotient (num top))", ".nonzero (.minus quotient (num 0))"),
-    (SIGNED_PROGRAMS, "distinct", "| .main => [[Felt.ofNat' cursor]]", "| .main => [[Felt.ofNat' cursor], [0]]"),
-    (METERED, "Kind.scopes_exact", "(70,.range_check),\n        (128,.range_check)]",
-     "(70,.range_check)]"),
+    (METERED, "Kind.scopes_exact", "| .derived .int src => IntDerived.required src p",
+     "| .derived .int src => (0,.deferred) :: IntDerived.required src p"),
+    (METERED, "select_derived", "| .ok _ => .ok ⟨.derived .int bytes, rfl⟩",
+     "| _ => .ok ⟨.derived .int bytes, rfl⟩\n      | .ok _ => .ok ⟨.derived .int bytes, rfl⟩"),
+    (INT_DERIVED, "justified_exact", "if (law.table).contains decl.generic then some (i, .range_check) else none",
+     "some (i, .range_check)"),
+    (INT_DERIVED, "justified_exact", "if (law.table).contains decl.generic then some (i, .range_check) else none",
+     "if (law.table).contains decl.generic && i != 0 then some (i, .range_check) else none"),
+    (INT_DERIVED, "classify_pair", "if w = w' ∧ d.body = Core.Int.Law.pair w then",
+     "if w = w' ∧ d.body = Core.Int.Law.pair .i8 then"),
+    (INT_DERIVED, "classify_conv", "if d.body = Core.Int.Law.conv .i128 k then", "if d.ranged then"),
+    (INT_LAWS, "Law.pair_eval", "  | .lt | .le => 1\n", "  | .lt => 1\n  | .le => 0\n"),
+    (INT_LAWS, "Law.pair_eval", "  | .le => decide (a ≤ b)", "  | .le => decide (a < b)"),
+    (INT_LAWS, "e_try", "  | .i w => (converted w a, consumption w (fits w a))",
+     "  | .i w => (converted w a, consumption w true)"),
+    (INT_LAWS, "Law.pair_eval", "(.cmp .ne (.var 4) (.var 3)) 1000 0", "(.cmp .ne (.var 4) (.var 3)) 1001 0"),
+    (INT_LAWS, "Law.conv_eval", "(.opt (.var 0) (.into (.var 0)) (fl k))", "(.opt (.var 0) (.into (.var 0)) (fl 0))"),
+    (INT_PROGRAM, "defined", "admissible bytes := bytes = src ∧ Admitted src",
+     "admissible bytes := bytes = src ∧ Admitted src ∧ bytes ≠ src"),
     (DERIVED, "values_cells", "xs.map fun x => [x]", "xs.map fun x => [x, x]"),
     (DERIVED, "Bound.distinct", "p.funcs.getD i.entry missing", "p.funcs.getD 0 missing"),
     (CORE_PROGRAM, "Input.lookup", "    | some f => f.2.body.eval (env i.args)", "    | some f => f.2.body.eval (env [])"),
@@ -909,6 +936,7 @@ MUTANTS = [
 ]
 
 PROOFS = {
+          "Law.pair_eval", "Law.conv_eval", "e_try", "classify_pair", "classify_conv", "justified_exact",
           "resolves_iff", "constants_iff", "address_positions", "Bound.witnesses",
           "cast", "invoke", "caller", "path",
           "ordered_iff", "advance", "create", "pop",
@@ -1002,6 +1030,7 @@ def main():
     sources[MIX_BODY] = include_bridge((ROOT / MIX_MATH).read_text(), sources[MIX_BODY], "Math.SignedMix")
     sources[SCALAR_CORE] = include_bridge((ROOT / PLAIN).read_text(), sources[SCALAR_CORE], "Source.PlainField")
     sources[MIX] = include_bridge((ROOT / FIELD).read_text(), sources[MIX], "Source.FieldMix")
+    sources[INT_LAWS] = include_bridge((ROOT / INT_CORE).read_text(), sources[INT_LAWS], "Source.Core.Int")
     for path, text in sources.items():
         baseline = compile_lean(path, text)
         if baseline.returncode:
