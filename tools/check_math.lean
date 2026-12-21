@@ -292,8 +292,6 @@ private def literals : List (Int × Lean.Json) :=
   let positive : List (Nat × List Nat) :=
     [(1, [1]), (2, [2]), (7, [7]), (2^32 - 1, [4294967295]), (2^32, [0, 1]),
      (2^128, [0, 0, 0, 0, 1]),
-     (2^251 - 257, [4294967039,4294967295,4294967295,4294967295,4294967295,4294967295,4294967295,134217727]),
-     (2^251 - 256, [4294967040,4294967295,4294967295,4294967295,4294967295,4294967295,4294967295,134217727]),
      (PRIME - 1, [0, 0, 0, 0, 0, 0, 17, 134217728]),
      (PRIME, [1, 0, 0, 0, 0, 0, 17, 134217728]),
      (PRIME + 1, [2, 0, 0, 0, 0, 0, 17, 134217728]),
@@ -556,8 +554,13 @@ private def scalars : List {k // ScalarProof k} :=
 #guard scalars.length == 15
 
 private def scalarCases (p : V1.Sierra) : IO Unit := do
+  -- Exercise the storage-base endpoints in the scalar registry only.
+  -- Field immediate arithmetic has a separate, fixed operand inventory.
+  let endpoints : List (Int × Lean.Json) :=
+    [(2^251 - 257, value 1 [4294967039,4294967295,4294967295,4294967295,4294967295,4294967295,4294967295,134217727]),
+     (2^251 - 256, value 1 [4294967040,4294967295,4294967295,4294967295,4294967295,4294967295,4294967295,134217727])]
   for k in Literal.inventory do
-    for (n, arg) in literals do
+    for (n, arg) in literals ++ endpoints do
       let test := Literal.predict p ctx ⟨k.name,[arg]⟩
       let expected := if Literal.valid k n then some (Literal.answer n) else none
       requireTrue k.name (test [] == expected && (test [[0]]).isNone &&
