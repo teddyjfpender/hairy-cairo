@@ -1,11 +1,11 @@
 {
-  "checker": "94910ad70b7bcda5160bbc7889b4192d96c688dd6dfc5fa0b36fa6788b9b6849",
+  "checker": "788190605b7fb8ecffde9e2a67f23108a1da8bcae6176f7b53a073b5b26d050e",
   "seed": 60181,
   "rows": [
     {
       "profile": "2.19.6",
       "route": "native",
-      "elapsed_ns": 65573768,
+      "elapsed_ns": 123482104,
       "peak_bytes": 163315712,
       "receipt": {
         "backend": {
@@ -52,16 +52,16 @@
         "upstream": "cairo-lang-2.19.6"
       },
       "search_and_replay": {
-        "generation_ns": 663840,
+        "generation_ns": 832813,
         "nodes": 18,
-        "verification_ns": 11656203,
+        "verification_ns": 75778050,
         "withheld": "PC 0: missing rule assert_eq.mul"
       }
     },
     {
       "profile": "2.19.6",
       "route": "reference",
-      "elapsed_ns": 37562741,
+      "elapsed_ns": 123783015,
       "peak_bytes": 163315712,
       "receipt": {
         "backend": {
@@ -106,16 +106,16 @@
         "upstream": "cairo-lang-2.19.6"
       },
       "search_and_replay": {
-        "generation_ns": 438670,
+        "generation_ns": 709478,
         "nodes": 18,
-        "verification_ns": 5295866,
+        "verification_ns": 42382824,
         "withheld": "PC 0: missing rule assert_eq.mul"
       }
     },
     {
       "profile": "2.22.0",
       "route": "native",
-      "elapsed_ns": 48705672,
+      "elapsed_ns": 162167388,
       "peak_bytes": 163315712,
       "receipt": {
         "backend": {
@@ -162,16 +162,16 @@
         "upstream": "cairo-lang-2.22.0"
       },
       "search_and_replay": {
-        "generation_ns": 456788,
+        "generation_ns": 731582,
         "nodes": 18,
-        "verification_ns": 8234851,
+        "verification_ns": 20514503,
         "withheld": "PC 0: missing rule assert_eq.mul"
       }
     },
     {
       "profile": "2.22.0",
       "route": "reference",
-      "elapsed_ns": 44448543,
+      "elapsed_ns": 112914250,
       "peak_bytes": 163315712,
       "receipt": {
         "backend": {
@@ -216,16 +216,16 @@
         "upstream": "cairo-lang-2.22.0"
       },
       "search_and_replay": {
-        "generation_ns": 490178,
+        "generation_ns": 730140,
         "nodes": 18,
-        "verification_ns": 5612242,
+        "verification_ns": 24039369,
         "withheld": "PC 0: missing rule assert_eq.mul"
       }
     },
     {
       "profile": "2.19.6",
       "route": "native",
-      "elapsed_ns": 42549779,
+      "elapsed_ns": 109064102,
       "peak_bytes": 163315712,
       "receipt": {
         "backend": {
@@ -272,16 +272,16 @@
         "upstream": "cairo-lang-2.19.6"
       },
       "search_and_replay": {
-        "generation_ns": 543008,
+        "generation_ns": 614294,
         "nodes": 18,
-        "verification_ns": 5036664,
+        "verification_ns": 17374377,
         "withheld": "PC 0: missing rule assert_eq.mul"
       }
     },
     {
       "profile": "2.19.6",
       "route": "reference",
-      "elapsed_ns": 37702327,
+      "elapsed_ns": 76398371,
       "peak_bytes": 163315712,
       "receipt": {
         "backend": {
@@ -326,16 +326,16 @@
         "upstream": "cairo-lang-2.19.6"
       },
       "search_and_replay": {
-        "generation_ns": 503748,
+        "generation_ns": 702458,
         "nodes": 18,
-        "verification_ns": 5050086,
+        "verification_ns": 25332306,
         "withheld": "PC 0: missing rule assert_eq.mul"
       }
     },
     {
       "profile": "2.22.0",
       "route": "native",
-      "elapsed_ns": 59512918,
+      "elapsed_ns": 87118896,
       "peak_bytes": 163315712,
       "receipt": {
         "backend": {
@@ -382,16 +382,16 @@
         "upstream": "cairo-lang-2.22.0"
       },
       "search_and_replay": {
-        "generation_ns": 561115,
+        "generation_ns": 11437969,
         "nodes": 18,
-        "verification_ns": 5229195,
+        "verification_ns": 19447507,
         "withheld": "PC 0: missing rule assert_eq.mul"
       }
     },
     {
       "profile": "2.22.0",
       "route": "reference",
-      "elapsed_ns": 79878814,
+      "elapsed_ns": 114780930,
       "peak_bytes": 163315712,
       "receipt": {
         "backend": {
@@ -436,16 +436,16 @@
         "upstream": "cairo-lang-2.22.0"
       },
       "search_and_replay": {
-        "generation_ns": 451580,
+        "generation_ns": 8936804,
         "nodes": 18,
-        "verification_ns": 6176712,
+        "verification_ns": 17291131,
         "withheld": "PC 0: missing rule assert_eq.mul"
       }
     },
     {
       "profile": "2.19.6",
       "route": "native",
-      "elapsed_ns": 61020299,
+      "elapsed_ns": 90514324,
       "peak_bytes": 163315712,
       "receipt": {
         "backend": {
@@ -492,16 +492,16 @@
         "upstream": "cairo-lang-2.19.6"
       },
       "search_and_replay": {
-        "generation_ns": 709678,
+        "generation_ns": 5502643,
         "nodes": 27,
-        "verification_ns": 7453526,
+        "verification_ns": 40644378,
         "withheld": "PC 0: missing rule assert_eq.mul"
       }
     },
     {
       "profile": "2.19.6",
       "route": "reference",
-      "elapsed_ns": 39093898,
+      "elapsed_ns": 100131702,
       "peak_bytes": 163315712,
       "receipt": {
         "backend": {
@@ -546,16 +546,16 @@
         "upstream": "cairo-lang-2.19.6"
       },
       "search_and_replay": {
-        "generation_ns": 709990,
+        "generation_ns": 1971207,
         "nodes": 28,
-        "verification_ns": 7664242,
+        "verification_ns": 18966418,
         "withheld": "PC 0: missing rule assert_eq.mul"
       }
     },
     {
       "profile": "2.22.0",
       "route": "native",
-      "elapsed_ns": 41654760,
+      "elapsed_ns": 121844272,
       "peak_bytes": 163315712,
       "receipt": {
         "backend": {
@@ -602,16 +602,16 @@
         "upstream": "cairo-lang-2.22.0"
       },
       "search_and_replay": {
-        "generation_ns": 1357614,
+        "generation_ns": 1159807,
         "nodes": 27,
-        "verification_ns": 6980543,
+        "verification_ns": 34969669,
         "withheld": "PC 0: missing rule assert_eq.mul"
       }
     },
     {
       "profile": "2.22.0",
       "route": "reference",
-      "elapsed_ns": 45142584,
+      "elapsed_ns": 191312963,
       "peak_bytes": 163315712,
       "receipt": {
         "backend": {
@@ -656,16 +656,16 @@
         "upstream": "cairo-lang-2.22.0"
       },
       "search_and_replay": {
-        "generation_ns": 782177,
+        "generation_ns": 4367306,
         "nodes": 28,
-        "verification_ns": 7347355,
+        "verification_ns": 19224088,
         "withheld": "PC 0: missing rule assert_eq.mul"
       }
     },
     {
       "profile": "2.19.6",
       "route": "native",
-      "elapsed_ns": 51602184,
+      "elapsed_ns": 75962967,
       "peak_bytes": 163315712,
       "receipt": {
         "backend": {
@@ -712,16 +712,16 @@
         "upstream": "cairo-lang-2.19.6"
       },
       "search_and_replay": {
-        "generation_ns": 731111,
+        "generation_ns": 716980,
         "nodes": 18,
-        "verification_ns": 5248554,
+        "verification_ns": 28928501,
         "withheld": "PC 0: missing rule assert_eq.mul"
       }
     },
     {
       "profile": "2.19.6",
       "route": "reference",
-      "elapsed_ns": 73437616,
+      "elapsed_ns": 77512491,
       "peak_bytes": 163315712,
       "receipt": {
         "backend": {
@@ -766,16 +766,16 @@
         "upstream": "cairo-lang-2.19.6"
       },
       "search_and_replay": {
-        "generation_ns": 428305,
+        "generation_ns": 12600675,
         "nodes": 18,
-        "verification_ns": 5006009,
+        "verification_ns": 24385000,
         "withheld": "PC 0: missing rule assert_eq.mul"
       }
     },
     {
       "profile": "2.22.0",
       "route": "native",
-      "elapsed_ns": 52663265,
+      "elapsed_ns": 61874226,
       "peak_bytes": 163315712,
       "receipt": {
         "backend": {
@@ -822,16 +822,16 @@
         "upstream": "cairo-lang-2.22.0"
       },
       "search_and_replay": {
-        "generation_ns": 448165,
+        "generation_ns": 711262,
         "nodes": 18,
-        "verification_ns": 5087923,
+        "verification_ns": 8334980,
         "withheld": "PC 0: missing rule assert_eq.mul"
       }
     },
     {
       "profile": "2.22.0",
       "route": "reference",
-      "elapsed_ns": 35918410,
+      "elapsed_ns": 185532959,
       "peak_bytes": 163315712,
       "receipt": {
         "backend": {
@@ -876,9 +876,9 @@
         "upstream": "cairo-lang-2.22.0"
       },
       "search_and_replay": {
-        "generation_ns": 444059,
+        "generation_ns": 756930,
         "nodes": 18,
-        "verification_ns": 5155033,
+        "verification_ns": 8158155,
         "withheld": "PC 0: missing rule assert_eq.mul"
       }
     }

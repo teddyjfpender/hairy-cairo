@@ -1,3 +1,4 @@
+import HairyCairoSpec.Refine.MathArrayTrace
 import HairyCairoChecker.Math.Coverage
 import HairyCairoChecker.SierraCasm.AutomaticRun
 import Lean
@@ -153,10 +154,21 @@ private def ownership : IO Unit := do
   require "end wrap" (!owned 1 empty noneTaken (PRIME-1) 1 [] &&
     owned 1 empty noneTaken (PRIME-2) 1 [])
 
+  let ok := MathArray.Trace.permit 3 empty noneTaken 16 3
+  require "composed reservation exhausted" (ok [] && ok [0,1,2] && !ok [0,1,2,3])
+  require "composed reservation budget" (!MathArray.Trace.permit 2 empty noneTaken 16 3 [0])
+  require "aliased tail of reservation" (!MathArray.Trace.permit 3 empty (· == 18) 16 3 [0])
+  require "assigned tail of reservation"
+    (!MathArray.Trace.permit 3 (write empty 18 0) noneTaken 16 3 [0])
+  require "one-past-end wrap"
+    (!MathArray.Trace.permit 1 empty noneTaken (Felt.ofNat' (PRIME-1)) 1 [0])
+
 run_cmd do
   for decl in [``certified,``permissions,``evaluator,``check_casm,``allocation,``all_exits,
       ``MathArray.model,``allocation_iff,``MathArray.append_iff,``realized,``owned_iff,``fresh_iff,
-      ``new_owned,``append_owned,``one_owned,``Exact.owned,``Appended.contents,``reserve] do
+      ``new_owned,``append_owned,``one_owned,``Exact.owned,``Appended.contents,``reserve,
+      ``MathArray.Trace.establish,``MathArray.Trace.one,``MathArray.Trace.Settled.contents,
+      ``MathArray.Trace.Settled.no_reuse] do
     for ax in ← Lean.collectAxioms decl do
       unless [``propext,``Classical.choice,``Quot.sound].contains ax do
         throwError "{decl} depends on {ax}"

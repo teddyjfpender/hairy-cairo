@@ -282,6 +282,18 @@ The controls reject a stale descriptor, a collision in the unused suffix
 and a wrapped endpoint. The raw rule alone provides no program-wide
 ownership guarantee.
 
+[Trace.establish](../../spec/HairyCairoSpec/Refine/MathArrayTrace.lean)
+composes an allocation and an arbitrary contiguous sequence of single-cell
+appends on one immutable VM assignment. The caller supplies the prior heap,
+competing reservations and scan budget. Each executed append must use the
+previous endpoint and exit registers, with an unwrapped destination. From
+one finite reservation check the theorem derives the combined run, contents
+in order, preservation of the prior heap and exclusion of every shorter
+descriptor. `Trace.one` constructs an instance from the real instruction
+encodings. These results leave the program-level ownership obligations open
+until the compiler establishes the heap, reservations and execution links
+for each reachable path.
+
 Per release, the [declaration checks](../../checker/HairyCairoChecker/Math/Array.lean)
 cover 116 of 155 `array_new` statements and 213 of 379 `array_append`
 statements. Other element types require separate rules.
