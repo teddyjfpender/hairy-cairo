@@ -78,6 +78,19 @@ macro "derive_casm " code:term " using " law:tacticSeq : tactic =>
           | exact congrArg some (CairoPrime.sub_add _ _)
     rfl))
 
+/-- Generate the path, leaving only the opcode equations in execution
+order. This avoids expensive speculative normalization of unrelated
+arithmetic laws when the frame contains large field expressions. -/
+macro "derive_assertions " code:term : tactic =>
+  `(tactic| (
+    apply (Construct.run $code _ _ _ _ _).property
+    repeat
+      apply And.intro
+      · exact of_decide_eq_true rfl
+      refine And.intro (And.intro rfl (And.intro rfl ?_)) ?_
+      rotate_left
+    rfl))
+
 /-- Check a final restoring step from the program words and memory. -/
 macro "derive_ret " code:term : tactic =>
   `(tactic| (

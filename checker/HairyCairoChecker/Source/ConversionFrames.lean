@@ -116,9 +116,12 @@ def caller : List Instr :=
     unwrap (-7) 1 ++ unwrap (-6) 2 ++ unwrap (-5) 3 ++
     [add (-3) (-2),add (-1) (-2),push (.deref ⟨.ap,-13⟩),add (-2) (-7),retInstr]
 
+/-- Shared instruction sequence for the open helper and its caller. -/
+def conversionCode : List Instr := cast .initial (2^8) ++ cast .joined (2^32) ++
+  cast .joined (2^64) ++ finish ++ caller
+
 /-- Signed words for the two real entries, checked before modular embedding. -/
-def words : List Int := wordsOf (cast .initial (2^8) ++ cast .joined (2^32) ++
-  cast .joined (2^64) ++ finish ++ caller)
+def words : List Int := wordsOf conversionCode
 
 /-- The only hint text allowed at any PC. -/
 def hints : List (Nat × List String) :=

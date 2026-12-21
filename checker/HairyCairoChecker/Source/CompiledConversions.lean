@@ -1,3 +1,4 @@
+import HairyCairoChecker.Source.Construct
 import HairyCairoChecker.Source.ConversionFrames
 
 /-! # A symbolic VM execution of the complete open narrow helper
@@ -60,91 +61,24 @@ private def Stage.memory (j : Stage) (x : Felt) (v other last : Lane) : Memory :
   | .small => mem x other v last
   | .wide => mem x other last v
 
-private def Stage.here : Stage → Felt
-  | .byte => 147
-  | .small => 148
-  | .wide => 149
-
-private def Stage.source : Stage → CellRef
-  | .byte => ⟨.fp,-4⟩
-  | _ => ⟨.ap,-5⟩
-
-private def Stage.cursor : Stage → Nat
-  | .byte => 110
-  | .small => 116
-  | .wide => 121
-
-private def test : Instr := ⟨.jnz (.imm 7) ⟨.ap,0⟩,true⟩
-private def checkCell (j : Stage) : Instr :=
-  ⟨.assertEq ⟨.ap,-1⟩ (.doubleDeref j.source 0),false⟩
-private def advance (j : Stage) := push (.binOp .add j.source (.imm 1))
-private def jump (n : Int) : Instr := ⟨.jump (.imm n) true,false⟩
 private def shift (j : Stage) := Felt.ofInt (2^128 - (j.dst : Int))
-private def bias (j : Stage) := push (.binOp .add ⟨.fp,-3⟩ (.imm (2^128 - (j.dst : Int))))
-private def difference (j : Stage) : Instr :=
-  ⟨.assertEq ⟨.fp,-3⟩ (.binOp .add ⟨.ap,0⟩ (.imm j.dst)),true⟩
-
 private abbrev live := body.live final.ap
 
--- Supply the instruction, operand addresses and three read values.
--- The kernel unfolds the selected frame at each of the three actual sites.
-local macro "vmAt " j:ident " here " ins:term " at " dst:term ", " op0:term ", " op1:term
-    " with " values:term " proving " assertion:term : tactic =>
-  `(tactic| (
-    refine Step.mk (w := Felt.ofInt (encode (Instr.repr $ins).1)) (i := (Instr.repr $ins).1)
-      (o := $values) (dstA := $dst) (op0A := $op0) (op1A := $op1)
-      ?_ ?_ ?_ ?_ ?_ ?_ ?_ ?_ ?_ ?_ $assertion ?_ ?_ ?_
-    all_goals cases ($j) <;> first | rfl | trivial))
-
-set_option maxRecDepth 4096 in
+set_option maxRecDepth 8192 in
 set_option maxHeartbeats 1200000 in
 private theorem success (j : Stage) (x : Felt) (a b : Lane) :
     RunS (j.memory x ⟨1,x + shift j,0,x⟩ a b) live 7 (j.state 0 0) (j.state 23 5) := by
-  refine .step (t := j.state 7 1) (by cases j <;> decide) ?_ ?_
-  · vmAt j here test at (j.state 0 0).ap, 113, (j.state 1 0).pc with
-      ⟨1,137,7,none⟩ proving trivial
-  refine .step (t := j.state 9 2) (by cases j <;> decide) ?_ ?_
-  · vmAt j here bias j at (j.state 0 1).ap, 111, (j.state 8 0).pc with
-      ⟨x+shift j,x,shift j,some (x+shift j)⟩ proving rfl
-  refine .step (t := j.state 10 2) (by cases j <;> decide) ?_ ?_
-  · vmAt j here checkCell j at (j.state 0 1).ap, j.cursor, j.here.val with
-      ⟨x+shift j,j.here,x+shift j,some (x+shift j)⟩ proving rfl
-  refine .step (t := j.state 12 3) (by cases j <;> decide) ?_ ?_
-  · vmAt j here advance j at (j.state 0 2).ap, j.cursor, (j.state 11 0).pc with
-      ⟨j.here+1,j.here,1,some (j.here+1)⟩ proving rfl
-  refine .step (t := j.state 14 4) (by cases j <;> decide) ?_ ?_
-  · vmAt j here push (.imm 0) at (j.state 0 3).ap, 113, (j.state 13 0).pc with
-      ⟨0,137,0,some 0⟩ proving rfl
-  refine .step (t := j.state 15 5) (by cases j <;> decide) ?_ ?_
-  · vmAt j here push (.deref ⟨.fp,-3⟩) at (j.state 0 4).ap, 113, 111 with
-      ⟨x,137,x,some x⟩ proving rfl
-  refine .step (by cases j <;> decide) ?_ (.done _)
-  vmAt j here jump 8 at 113, 113, (j.state 16 0).pc with ⟨137,137,8,some 8⟩ proving trivial
+  cases j <;> derive_casm conversionCode using rfl
 
-set_option maxRecDepth 4096 in
+set_option maxRecDepth 8192 in
 set_option maxHeartbeats 1200000 in
 private theorem rejected (j : Stage) (x z : Felt) (a b : Lane) (eq : z + Felt.ofInt j.dst = x) :
     RunS (j.memory x ⟨0,z,1,0⟩ a b) live 7 (j.state 0 0) (j.state 23 5) := by
-  refine .step (t := j.state 2 1) (by cases j <;> decide) ?_ ?_
-  · vmAt j here test at (j.state 0 0).ap, 113, (j.state 1 0).pc with
-      ⟨0,137,7,none⟩ proving trivial
-  refine .step (t := j.state 4 2) (by cases j <;> decide) ?_ ?_
-  · vmAt j here difference j at 111, (j.state 0 1).ap, (j.state 3 0).pc with
-      ⟨x,z,Felt.ofInt j.dst,some (z + Felt.ofInt j.dst)⟩ proving (congrArg some eq)
-  refine .step (t := j.state 5 2) (by cases j <;> decide) ?_ ?_
-  · vmAt j here checkCell j at (j.state 0 1).ap, j.cursor, j.here.val with
-      ⟨z,j.here,z,some z⟩ proving rfl
-  refine .step (t := j.state 17 2) (by cases j <;> decide) ?_ ?_
-  · vmAt j here jump 12 at 113, 113, (j.state 6 0).pc with ⟨137,137,12,some 12⟩ proving trivial
-  refine .step (t := j.state 19 3) (by cases j <;> decide) ?_ ?_
-  · vmAt j here advance j at (j.state 0 2).ap, j.cursor, (j.state 18 0).pc with
-      ⟨j.here+1,j.here,1,some (j.here+1)⟩ proving rfl
-  refine .step (t := j.state 21 4) (by cases j <;> decide) ?_ ?_
-  · vmAt j here push (.imm 1) at (j.state 0 3).ap, 113, (j.state 20 0).pc with
-      ⟨1,137,1,some 1⟩ proving rfl
-  refine .step (by cases j <;> decide) ?_ (.done _)
-  vmAt j here push (.imm 0) at (j.state 0 4).ap, 113, (j.state 22 0).pc with
-    ⟨0,137,0,some 0⟩ proving rfl
+  cases j <;> (
+    derive_assertions conversionCode
+    · trivial
+    · exact congrArg some eq
+    all_goals first | rfl | trivial)
 
 private theorem stage (j : Stage) (x : Word) (a b : Lane) :
     RunS (j.memory (field x) (lane j.dst x) a b) live 7 (j.state 0 0) (j.state 23 5) := by
@@ -155,46 +89,17 @@ private theorem stage (j : Stage) (x : Word) (a b : Lane) :
   · rw [failed]
     exact rejected j _ _ _ _ eq
 
-local macro "vmStep " ins:term " at " dst:term ", " op0:term ", " op1:term
-    " with " values:term " proving " assertion:term : term =>
-  `(Step.mk (w := Felt.ofInt (encode (Instr.repr $ins).1)) (i := (Instr.repr $ins).1)
-      (o := $values) (dstA := $dst) (op0A := $op0) (op1A := $op1)
-      rfl rfl trivial (by rfl) (by rfl) rfl rfl (by rfl) rfl rfl $assertion rfl rfl rfl)
-
-set_option maxRecDepth 4096 in
+set_option maxRecDepth 8192 in
 private theorem stored (x : Felt) (a b c : Lane) :
     RunS (mem x a b c) live 8 ⟨70,129,114⟩ final := by
-  refine .step (t := ⟨71,130,114⟩) (by decide) ?_ ?_
-  · exact vmStep push (.deref ⟨.ap,-3⟩) at 129,113,126
-      with ⟨150,137,150,some 150⟩ proving rfl
-  refine .step (t := ⟨72,131,114⟩) (by decide) ?_ ?_
-  · exact vmStep push (.deref ⟨.ap,-13⟩) at 130,113,117
-      with ⟨a.tag,137,a.tag,some a.tag⟩ proving rfl
-  refine .step (t := ⟨73,132,114⟩) (by decide) ?_ ?_
-  · exact vmStep push (.deref ⟨.ap,-13⟩) at 131,113,118
-      with ⟨a.payload,137,a.payload,some a.payload⟩ proving rfl
-  refine .step (t := ⟨74,133,114⟩) (by decide) ?_ ?_
-  · exact vmStep push (.deref ⟨.ap,-10⟩) at 132,113,122
-      with ⟨b.tag,137,b.tag,some b.tag⟩ proving rfl
-  refine .step (t := ⟨75,134,114⟩) (by decide) ?_ ?_
-  · exact vmStep push (.deref ⟨.ap,-10⟩) at 133,113,123
-      with ⟨b.payload,137,b.payload,some b.payload⟩ proving rfl
-  refine .step (t := ⟨76,135,114⟩) (by decide) ?_ ?_
-  · exact vmStep push (.deref ⟨.ap,-7⟩) at 134,113,127
-      with ⟨c.tag,137,c.tag,some c.tag⟩ proving rfl
-  refine .step (t := ⟨77,136,114⟩) (by decide) ?_ ?_
-  · exact vmStep push (.deref ⟨.ap,-7⟩) at 135,113,128
-      with ⟨c.payload,137,c.payload,some c.payload⟩ proving rfl
-  refine .step (t := ⟨78,137,114⟩) (by decide) ?_ ?_
-  · exact vmStep push (.deref ⟨.fp,-3⟩) at 136,113,111
-      with ⟨x,137,x,some x⟩ proving rfl
-  exact .done _
+  derive_casm conversionCode using rfl
 
+set_option maxRecDepth 8192 in
 private theorem ret (x : Felt) (a b c : Lane) :
-    Step (mem x a b c) final (Automatic.exit final) :=
-  vmStep retInstr at 112,113,113 with ⟨137,137,137,some 137⟩ proving trivial
+    Step (mem x a b c) final (Automatic.exit final) := by
+  derive_ret conversionCode
 
-set_option maxRecDepth 4096 in
+set_option maxRecDepth 8192 in
 private theorem trace (x : Word) :
     let a := lane (2^8) x
     let b := lane (2^32) x
