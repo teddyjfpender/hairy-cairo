@@ -398,12 +398,13 @@ private def checkExactSource (version source sierra casm cert : String)
     let metered := fun (p : V1.Sierra) (proof : Source.Metered.Receipt v bytes p c t sj m.2 k.2 sh) => do
       let b := proof.checked
       let ⟨calls,_⟩ ← (Source.Invocations.certify b).mapError fun e => s!"OBL-SRC-INVOCATION: {e}"
-      return render p (Source.Metered.report b.kind b.binding) [
+      return render p (Source.Metered.report b.kind b.binding) ([
         ("format", .str "hc-check/source-metered/v2"), ("program", .str b.kind.name),
         ("direct_calls", .arr (calls.map fun (i,j) => Json.arr #[.num i, .num j]).toArray),
         ("every_invocation", .bool true),
         ("metering", .str b.kind.metering),
-        ("theorem", .str "HairyCairoChecker.Source.Invocations.sound")]
+        ("theorem", .str "HairyCairoChecker.Source.Invocations.sound")] ++
+        (b.kind.model?.map fun m => ("source_model", Json.str m)).toList)
     match lir with
     | none =>
       let ⟨p, parsed⟩ ← V1.Automatic.attach (V1.Sierra.parse sj)

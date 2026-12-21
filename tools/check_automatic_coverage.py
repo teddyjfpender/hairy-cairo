@@ -153,6 +153,15 @@ SOURCE_SUBSTITUTES = {
 }
 
 
+# A case whose proof driver is "derived" is proved by the generic
+# `Kind.derived` policy (source model derived-core/v1), not by a closed file.
+DERIVED = "derived"
+
+
+def derived(case):
+    return case in SOURCE_PROOFS and SOURCE_PROOFS[case][0] == DERIVED
+
+
 def registered(version, case):
     """A source proof applies only on the releases it is registered for."""
     return case in SOURCE_PROOFS and version in SOURCE_VERSIONS.get(case, ())
@@ -273,7 +282,8 @@ def expected_metered(version, case, hashes, native):
     for key in ("sierra", "casm", "certificate", "meta", "costs"):
         backend[key + "_sha256"] = hashes[key]
     receipt = {"format": "hc-check/source-metered/v2", "scope": "exact-source-all-entries",
-               "program": case, "source_sha256": hashes["source"], "upstream": "cairo-lang-" + version,
+               "program": DERIVED if derived(case) else case, "source_sha256": hashes["source"],
+               "upstream": "cairo-lang-" + version,
                "functions": functions, "statements": statements, "route": "lir-sierra" if native else "sierra",
                "sierra": "total-unique-on-admissible-inputs", "universal_scope": "Automatic.Run",
                "execution": "all-source-inputs-through-ret",
@@ -282,6 +292,8 @@ def expected_metered(version, case, hashes, native):
                "direct_calls": [pair.copy() for pair in route_policy(SOURCE_CALLS, case, route)],
                "every_invocation": True,
                "compatibility": "not-assessed", "producer_provenance": "not-attested", "production": False}
+    if derived(case):
+        receipt["source_model"] = "derived-core/v1"
     if native:
         receipt.update(lir_sha256=hashes["lir"], lir_certificate_sha256=hashes["lir_certificate"],
                        composition="HairyCairoChecker.Source.Metered.lowered")
@@ -314,7 +326,17 @@ def installed_metered(checker, version, case, files, work):
 
     changed = work / "changed-input"
     changed.write_bytes(files["source"].read_bytes() + b"\n")
-    refused(command(dict(files, source=changed)), "OBL-SRC-SCOPE:")
+    if derived(case):
+        # The reader accepts the edited unit. Its receipt binds the edited
+        # bytes, so it can never stand in for the registered source.
+        spaced = run(*command(dict(files, source=changed)))
+        ensure(spaced.returncode == 0, f"{version}/{case}: whitespace-edited derived source refused")
+        edited = json.loads(spaced.stdout)
+        ensure(edited.get("source_sha256") == digest(changed) != hashes["source"]
+               and json.dumps(edited, sort_keys=True) != json.dumps(expected, sort_keys=True),
+               f"{version}/{case}: derived receipt not bound to the source digest")
+    else:
+        refused(command(dict(files, source=changed)), "OBL-SRC-SCOPE:")
     # Valid file, wrong semantics. Selecting a program by supplied label would miss this.
     other, diagnostic = SOURCE_SUBSTITUTES[case]
     ensure(other != case, f"{case}: substitution control must use a different source")
@@ -880,6 +902,9 @@ def source_proof(version, case, base, work, backend, vm_runs=None, native_hashes
                    f"{proc.stderr[:500]}")
             return proc.stdout
 
+        # No corpus case uses the derived policy yet; its replay driver is
+        # tools/check_derived_source.py. Refuse rather than fall through.
+        ensure(not derived(case), f"{version}/{case}: no corpus driver for derived source proofs")
         if case == "felt_arith":
             modules = ("VmTrace", "FieldControls", "FieldVm")
             driver = [tools / "check_compiled_field.lean"]

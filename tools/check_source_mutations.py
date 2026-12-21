@@ -97,9 +97,12 @@ ADDR_LAW = TRANSLATION.with_name("AddressLaw.lean")
 ADDR_CALLER = TRANSLATION.with_name("AddressCaller.lean")
 ADDR_RETURN = TRANSLATION.with_name("AddressReturn.lean")
 ADDR_CODE = TRANSLATION.with_name("CompiledAddresses.lean")
+DERIVED = TRANSLATION.with_name("Derived.lean")
+CORE_PROGRAM = BASE / "Source/Core/Program.lean"
 
 
 INDEPENDENT = {
+    CORE_PROGRAM: ["Source.FieldProgram", "Source.Contract", "Sierra.Libfunc"],
     ADDR_SPEC: ["Math.Address", "Math.Field"],
     ROOM: [],
     CONV_SPEC: ["Math.Narrowing"],
@@ -147,6 +150,8 @@ open HairyCairoSpec.Source.Addresses
     ADDR_CALLER: "",
     ADDR_RETURN: "",
     ADDR_CODE: "",
+    DERIVED: "",
+    CORE_PROGRAM: "",
     BLIND: "",
     LOCAL_FLOW: "",
     NET: "",
@@ -265,6 +270,19 @@ open HairyCairoChecker.Source.Translation
 # A guard name identifies the independent executable obligation. Other rows
 # name the theorem that must fail when only this definition changes.
 MUTANTS = [
+    # The generic derived arm: its exact empty scope list, closed-kind
+    # precedence, ABI, source model, cell encoding and entry mapping.
+    (METERED, "Kind.scopes_exact", "  | .derived _ => []\n", "  | .derived _ => [(0,.range_check)]\n"),
+    (METERED, "select_derived", "| .ok (_ :: _) => .ok ⟨.derived bytes, rfl⟩",
+     "| .ok _ => .ok ⟨.derived bytes, rfl⟩"),
+    (METERED, "distinct", "| .derived _ => fun i => Derived.cells i.args", "| .derived _ => fun _ => []"),
+    (METERED, "Kind.specification_iff", "| .derived src => Core.result src", "| .derived src => fun _ => []"),
+    (METERED, "policy_source", "| .derived src => Core.model src", "| .derived src => Core.model ByteArray.empty"),
+    (DERIVED, "values_cells", "xs.map fun x => [x]", "xs.map fun x => [x, x]"),
+    (DERIVED, "Bound.distinct", "p.funcs.getD i.entry missing", "p.funcs.getD 0 missing"),
+    (CORE_PROGRAM, "Input.lookup", "    | some f => f.2.body.eval (env i.args)", "    | some f => f.2.body.eval (env [])"),
+    (CORE_PROGRAM, "defined", "admissible bytes := bytes = src ∧ Admitted src",
+     "admissible bytes := bytes = src ∧ Admitted src ∧ bytes ≠ src"),
     (ADDR_SPEC, "resolves_iff", "(x.val < limit ∧ y = x.val)", "(x.val ≤ limit ∧ y = x.val)"),
     (ADDR_SPEC, "resolves_iff", "(limit ≤ x.val ∧ y = k.fallback)", "(limit < x.val ∧ y = k.fallback)"),
     (ADDR_SPEC, "resolves_iff", "(embed x.val).getD k.fallback", "(embed (x.val+1)).getD k.fallback"),
@@ -937,7 +955,8 @@ PROOFS = {
           "threshold", "Within.decreases", "Within.credit", "close", "Flow.credit", "Flow.debit", "Flow.ret",
           "Flow.recur", "Flow.project", "callAt", "evaluate_sound", "of_funded", "Boundary.excluded",
           "Comparison.core_correct", "Expr.fold_correct", "Expr.simulation",
-          "Policy.sound", "Policy.strict_iff"}
+          "Policy.sound", "Policy.strict_iff",
+          "select_derived", "values_cells", "Bound.distinct", "Input.lookup", "defined"}
 
 
 def trial(path, original, obligation, before, after):

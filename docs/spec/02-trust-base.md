@@ -40,6 +40,26 @@ zero wallet charges. A receipt is a replay record. Consumers still need
 the input bytes, the intended verifier and the authority for the prices.
 Alternate lowering and optimization formats have their own obligations.
 
+### Derived source programs (specification surface)
+
+`source-check-metered` falls back to a generic policy, `Kind.derived`, for
+any unit that is not one of the closed exact-source files and that the
+field reader accepts. Its meaning is
+[Core.Program](../../spec/HairyCairoSpec/Source/Core/Program.lean): every
+declaration of the unit, in source order, is an entry over all field
+arguments, and the observation is its one field result. That module and the
+[field reader](../../spec/HairyCairoSpec/Source/FieldProgram.lean) it uses
+are trusted **specification**, reviewed like the other source models. They
+add no axiom, trusted assumption or opt-in policy. Everything else in the
+derived path is checked: the cover search, the call plan search and the
+declaration-to-function mapping only propose data, and
+[Derived](../../checker/HairyCairoChecker/Source/Derived.lean) replays it.
+The derived policy admits no backend proof scope (`Kind.required` is the
+empty list), takes AP alignments from the kernel-checked certificate and
+refuses any gas statement (OBL-SRC-META). Receipts carry
+`source_model: "derived-core/v1"`. See
+[automatic proofs](automatic-proofs.md#metered-derived-programs).
+
 ## 2.3 Source review inventory
 
 The [reviewed file list](../../tools/trusted-sources.txt) and

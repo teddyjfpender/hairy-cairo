@@ -145,6 +145,7 @@ private def controls {v : Upstream} {raw : ByteArray} {p : V1.Sierra} {c : V1.Ca
     test checked parent 49 1 [[191],[Felt.ofInt (-5)]] [[194],[2]]
     test checked parent 50 2 [] [[0xabc+0xdef]]
   | .constants | .gas => require (!p.libfuncs.any (·.2.generic == "function_call")) "unexpected call"
+  | .derived _ => pure ()
 
 private def program (sourceDir dir work : System.FilePath) (native : Bool) : IO Unit := do
   let source ← IO.FS.readBinFile (sourceDir / "program.cairo")

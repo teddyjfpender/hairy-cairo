@@ -201,6 +201,30 @@ class TestAutomaticCoverage(TestCase):
                  self.assertRaisesRegex(ValueError, "policies changed"):
                 coverage.check_source_policy()
 
+    def test_derived_receipt_names_the_generic_model(self):
+        name = "fixture"
+        tables = {"SOURCE_PROOFS": (coverage.DERIVED, 1, 1), "SOURCE_VERSIONS": ("2.22.0",),
+                  "SOURCE_METERING": "empty-gas-ledger", "TYPED_FLOOR": coverage.same_on_routes((3, 41)),
+                  "SOURCE_CALLS": coverage.same_on_routes([[14, 0]]),
+                  "SOURCE_OBLIGATIONS": coverage.same_on_routes([])}
+        hashes = dict.fromkeys(("source", "sierra", "casm", "certificate", "meta", "costs"), "a" * 64)
+        with patch.dict(coverage.SOURCE_PROOFS, {name: tables["SOURCE_PROOFS"]}), \
+                patch.dict(coverage.SOURCE_VERSIONS, {name: tables["SOURCE_VERSIONS"]}), \
+                patch.dict(coverage.SOURCE_METERING, {name: tables["SOURCE_METERING"]}), \
+                patch.dict(coverage.TYPED_FLOOR, {name: tables["TYPED_FLOOR"]}), \
+                patch.dict(coverage.SOURCE_CALLS, {name: tables["SOURCE_CALLS"]}), \
+                patch.dict(coverage.SOURCE_OBLIGATIONS, {name: tables["SOURCE_OBLIGATIONS"]}):
+            receipt = coverage.expected_metered("2.22.0", name, hashes, False)
+            self.assertEqual((receipt["program"], receipt["source_model"]), ("derived", "derived-core/v1"))
+            self.assertEqual(receipt["backend"]["proof_scopes"], {})
+            with self.assertRaisesRegex(ValueError, "unregistered"):
+                coverage.expected_metered("2.19.6", name, hashes, False)
+        # Closed programs keep their own label and carry no source model.
+        closed = coverage.expected_metered("2.22.0", "felt_arith", hashes, False)
+        self.assertEqual(closed["program"], "felt_arith")
+        self.assertNotIn("source_model", closed)
+        self.assertFalse(any(coverage.derived(case) for case in coverage.SOURCE_PROOFS))
+
     def test_address_cast_and_projection_scopes(self):
         sites = [[0, "range_check"], [11, "range_check"]]
         for route in coverage.ROUTES:

@@ -1,4 +1,5 @@
 import HairyCairoSpec.Source.FieldProgram
+import HairyCairoSpec.Source.Core.Program
 import HairyCairoSpec.Refine.SignedWitness
 import HairyCairoSpec.Refine.SymbolicStep
 import HairyCairoSpec.Refine.MathInspect

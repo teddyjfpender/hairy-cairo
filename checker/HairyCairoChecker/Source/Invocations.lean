@@ -39,6 +39,7 @@ def parent : (k : Kind) → k.Input
   | .gas => (0 : HairyCairoSpec.Source.GasBalance.Input)
   | .conversions => HairyCairoSpec.Source.Conversions.Input.caller
   | .addresses => HairyCairoSpec.Source.Addresses.Input.caller
+  | .derived src => Core.anchor src
 
 /-- Child inputs chosen by the source program. The bounded value 17 has
 index 16 in [1,42]. The signed values 0, -3 and 4 have indices 5, 2 and
@@ -69,6 +70,7 @@ def plan : (k : Kind) → List (Site k)
     [⟨33,cast .address (raw 0x123),first⟩,⟨37,cast .address (raw (-1)),first+3⟩,
      ⟨41,cast .address (raw (2^251)),first+6⟩,⟨45,cast .hash (raw 0x456),first+9⟩,
      ⟨49,cast .hash (raw (-5)),first+12⟩,⟨50,HairyCairoSpec.Source.Addresses.Input.consts,0⟩]
+  | .derived _ => []
 
 /-- The caller's observable range pointer is translated at both boundaries.
 The content and grouping of every ordinary cell are preserved. -/
@@ -171,13 +173,34 @@ def localOK (p : V1.Sierra) (rows : List Math.Coverage.Row) (i : Nat) : Bool :=
 
 variable {v : Upstream} {raw : ByteArray} {p : V1.Sierra} {c : V1.Casm} {t : Cert} {md : Meta}
 
+/-- The call plan of a checked program. A closed policy uses its fixed plan.
+A derived program uses the plan found by `Derived.calls`, which is untrusted
+search: `verify` rechecks every site against the caller's real execution. -/
+def sites (b : Metered.Checked v raw p c t md) : List (Site b.kind) :=
+  match b with
+  | ⟨.derived _, _, _, d, _⟩ => (Derived.calls d).map fun (i, _, x) => ⟨i, x, 0⟩
+  | ⟨k, _, _, _, _⟩ => plan k
+
+/-- The caller input of a site. A closed policy has one closed caller. -/
+def caller (b : Metered.Checked v raw p c t md) (e : Site b.kind) : b.kind.Input :=
+  match b, e with
+  | ⟨.derived src, _, _, d, _⟩, e =>
+    (((Derived.calls d).find? (·.1 == e.index)).map (·.2.1)).getD (Core.anchor src)
+  | ⟨k, _, _, _, _⟩, _ => parent k
+
+/-- Source inputs whose executions must reach every declared function. -/
+def exercised (b : Metered.Checked v raw p c t md) : List b.kind.Input :=
+  match b with
+  | ⟨.derived _, _, _, d, _⟩ => Derived.samples d
+  | ⟨k, _, _, _, _⟩ => parent k :: (plan k).map Site.input
+
 /-- The child is selected by the same policy and layout as a top-level
 source invocation. Neither the compiler nor the caller supplies an ID. -/
 def Nested (b : Metered.Checked v raw p c t md) (e : Site b.kind) : Prop :=
   let r := report b.kind b.binding
   let l := layout b.kind b.binding
   let d := policy v p c t md r b.kind
-  DirectCall.Checked d p c t md r l (parent b.kind) e.index (d.function l e.input) (e.args v) (e.outs v)
+  DirectCall.Checked d p c t md r l (caller b e) e.index (d.function l e.input) (e.args v) (e.outs v)
 
 /-- A source input for the closed caller and every nested entry. The
 list may repeat functions but must reach every declared entry. -/
@@ -185,14 +208,14 @@ def selectedEntries (b : Metered.Checked v raw p c t md) : List SFunc :=
   let r := report b.kind b.binding
   let l := layout b.kind b.binding
   let d := policy v p c t md r b.kind
-  (parent b.kind :: (plan b.kind).map Site.input).map (d.function l)
+  (exercised b).map (d.function l)
 
 /-- No unmatched call and no unclassified local statement. -/
 structure Complete (b : Metered.Checked v raw p c t md) : Prop where
   /-- Exact order and multiplicity, including all static calls. -/
-  exactCalls : calls p = (plan b.kind).map Site.index
+  exactCalls : calls p = (sites b).map Site.index
   /-- Child proof embedded in the designated caller's actual execution. -/
-  children : ∀ e ∈ plan b.kind, Nested b e
+  children : ∀ e ∈ sites b, Nested b e
   /-- The selected source inputs exercise every function at least once. -/
   allEntries : p.funcs.all (fun f => decide (f ∈ selectedEntries b)) = true
   /-- Independent coverage of every local specialization. -/
@@ -201,7 +224,7 @@ structure Complete (b : Metered.Checked v raw p c t md) : Prop where
 
 /-- Closed admission policy. No caller-supplied subset or outcome is trusted. -/
 def verify (b : Metered.Checked v raw p c t md) : Except String (PLift (Complete b)) := do
-  let ⟨sites⟩ ← ProgramProof.verify (calls p = (plan b.kind).map Site.index) "direct call sites"
+  let ⟨exact⟩ ← ProgramProof.verify (calls p = (sites b).map Site.index) "direct call sites"
   let ⟨entries⟩ ← ProgramProof.verify
     (p.funcs.all (fun f => decide (f ∈ selectedEntries b)) = true) "unexecuted function"
   let ⟨locals⟩ ← ProgramProof.verify
@@ -212,9 +235,9 @@ def verify (b : Metered.Checked v raw p c t md) : Except String (PLift (Complete
   let l := layout b.kind b.binding
   let d := policy v p c t md r b.kind
   let ⟨children⟩ ← ProgramProof.each (Nested b) (fun e =>
-    DirectCall.verify d p c t md r l (parent b.kind) ((evidence b).execution _)
-      e.index (d.function l e.input) (e.args v) (e.outs v)) (plan b.kind)
-  return ⟨sites,children,entries,locals⟩
+    DirectCall.verify d p c t md r l (caller b e) ((evidence b).execution _)
+      e.index (d.function l e.input) (e.args v) (e.outs v)) (sites b)
+  return ⟨exact,children,entries,locals⟩
 
 /-- Every declared function is covered by an actual, admissible source
 call. The source proof still quantifies over every legal source input. -/
@@ -229,7 +252,7 @@ theorem Complete.executions {b : Metered.Checked v raw p c t md} (h : Complete b
 /-- A call cannot be left off the plan, added twice, or replaced by a
 different site while preserving the number of calls. -/
 theorem Complete.call_iff {b : Metered.Checked v raw p c t md} (h : Complete b) (i : Nat) :
-    i < p.stmts.size ∧ callsAt p i = true ↔ ∃ e ∈ plan b.kind, e.index = i ∧ Nested b e := by
+    i < p.stmts.size ∧ callsAt p i = true ↔ ∃ e ∈ sites b, e.index = i ∧ Nested b e := by
   have sites : i ∈ calls p ↔ i < p.stmts.size ∧ callsAt p i = true := by
     simp [calls]
   rw [← sites, h.exactCalls, List.mem_map]
@@ -245,7 +268,7 @@ theorem Complete.invocation {b : Metered.Checked v raw p c t md} (h : Complete b
     {i lf args brs} (inv : p.stmts[i]? = some (.invoke lf args brs)) :
     (callsAt p i = false ∧ ∃ d version,
       p.libfuncs.lookup lf = some d ∧ Math.Coverage.Evidence p d (implCtx md c t i) version) ∨
-    (callsAt p i = true ∧ ∃ e ∈ plan b.kind, e.index = i ∧ Nested b e) := by
+    (callsAt p i = true ∧ ∃ e ∈ sites b, e.index = i ∧ Nested b e) := by
   have hi : i < p.stmts.size := (Array.getElem?_eq_some_iff.mp inv).choose
   cases hc : callsAt p i with
   | true => exact .inr ⟨rfl,(h.call_iff i).mp ⟨hi, hc⟩⟩
@@ -271,11 +294,11 @@ theorem sound {b : Metered.Checked v raw p c t md} (h : Complete b) :
       Preserves (b.kind.specification v) (d.machine p c t md r) raw l ∧
       obligationsFor p c t md r.envs = b.kind.required (Metered.Route.of c) ∧
       EntryRuns.Covered p c t md r .deterministic ∧
-      (∀ e ∈ plan b.kind, Nested b e) ∧
+      (∀ e ∈ sites b, Nested b e) ∧
       ∀ i lf args brs, p.stmts[i]? = some (.invoke lf args brs) →
         (callsAt p i = false ∧ ∃ decl version, p.libfuncs.lookup lf = some decl ∧
           Math.Coverage.Evidence p decl (implCtx md c t i) version) ∨
-        (callsAt p i = true ∧ ∃ e ∈ plan b.kind, e.index = i ∧ Nested b e) :=
+        (callsAt p i = true ∧ ∃ e ∈ sites b, e.index = i ∧ Nested b e) :=
   ⟨(Metered.sound b).1, (Metered.sound b).2, b.obligations.1, h.executions, h.children,
     fun _ _ _ _ inv => h.invocation inv⟩
 
@@ -295,7 +318,7 @@ theorem Nested.all_returns {b : Metered.Checked v raw p c t md} {e : Site b.kind
 identify two different calls or two different callee entries. -/
 def coordinates (b : Metered.Checked v raw p c t md) : List (Nat × Nat) :=
   let d := policy v p c t md (report b.kind b.binding) b.kind
-  (plan b.kind).map fun e => (e.index, (d.function (layout b.kind b.binding) e.input).entry)
+  (sites b).map fun e => (e.index, (d.function (layout b.kind b.binding) e.input).entry)
 
 /-- All reported targets are the actual direct callees in the checked Sierra. -/
 theorem Complete.coordinates_exact {b : Metered.Checked v raw p c t md} (h : Complete b) :

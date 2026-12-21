@@ -45,6 +45,48 @@ The first replay must reproduce the saved receipt byte for byte. The last comman
 * Failure to prove a valid program is possible, for example when algebraic simplification is insufficient. The JSON refusal reports function, entry and obligation, with statement and PC when available. Unknown hints, dynamic heap allocation, dictionary protocols, external calls, panic and metered outcomes have no general source construction here. No fallback to sampled execution is permitted.
 * [ERC20](token-preservation.md) has additional, separately scoped class and host proofs. These have different entry, memory, ABI, builtin and gas assumptions. No `source-prove` result authorizes deployment.
 
+## Metered derived programs
+
+`source-check-metered` first compares the source with each closed exact-source
+file of the release. Only when none matches does it try the generic policy
+`Kind.derived` (theorem `Metered.select_derived`: the derived arm never
+shadows a closed file, and the selected program is the submitted bytes).
+
+* Fragment (`derived-core/v1`): exactly the field fragment above, read by
+  [FieldProgram.readAll](../../spec/HairyCairoSpec/Source/FieldProgram.lean)
+  through [Core.read](../../spec/HairyCairoSpec/Source/Core/Program.lean).
+  There is no `use` allow-list yet: any `use` line is refused with
+  OBL-SRC-SCOPE. Every declaration is an entry, including a closed `main`.
+  Declaration `j` must be the `j`-th Sierra function, with field parameters
+  and one field result. A reordered, inlined or missing function is refused
+  (OBL-SRC-TRANSLATION).
+* Metering: the empty gas ledger. Any gas statement or nonempty metadata is
+  refused (OBL-SRC-META). AP alignments are taken from the certificate, which
+  the kernel checks.
+* Proof: for each declaration the checker runs the deterministic cover
+  search once and replays it with `Infer.checkExact`. The policy rebuilds the
+  image of each input from the same search (`Cover.select`), so every input
+  runs through the outer RET on exactly that image with the source result.
+  `Derived.Bound` collects this per artifact; `Metered.evidence`,
+  `Metered.sound` and `Invocations.sound` apply unchanged.
+* Calls: `Derived.calls` searches small argument lists for a caller input
+  that reaches each direct call and reads the child arguments at the call.
+  This is untrusted. `Invocations.verify` checks every site with
+  `DirectCall.verify` against the caller's real execution, and
+  `Derived.samples` exercises every declared function.
+* Scope: `Kind.required (.derived _) = []`. The felt fragment has no range
+  checks and no gas reads, so a backend report with any proof scope fails
+  OBL-SRC-SCOPE.
+* Controls: `tools/check_derived_source.py` proves the probes in
+  `conformance/probes/derived` on both 2.22.0 routes and runs the refusal
+  controls. For derived units the closed-kind "source plus newline" control
+  is replaced: a whitespace edit is accepted by the checker, but the receipt
+  binds the edited digest, so a gate expecting the registered bytes rejects
+  it.
+
+No corpus program is in this fragment, so this path does not change any
+release row by itself.
+
 ## Reproduce the tests
 
 ```sh
