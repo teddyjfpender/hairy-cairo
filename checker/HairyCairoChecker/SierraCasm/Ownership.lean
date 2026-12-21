@@ -3,22 +3,35 @@ import HairyCairoSpec.Refine.Ownership
 
 /-! # Executable certificate for a whole-execution ownership ledger
 
-`Own.check` decides, for a concrete memory and a concrete list of states,
-that the states form a trace, that each claimed cell is read at its claimed
-step and by no earlier step, that every reservation is above the floor and
-below `2^64`, and that no step claims two cells. `Own.check_sound` turns a
-positive answer into `Ledger.Valid`, so the generic ownership theorems of
+`Own.check` decides, for a concrete memory, a concrete list of states and a
+runner `Layout`, that the states form a trace, that each claimed cell is read
+at its claimed step and by no earlier step, that every reservation is at or
+above the layout's floor and below `2^64`, that no step claims two cells, and
+that the layout describes the trace (`SegHyp`: runner segments below the
+floor, loaded cells in the program or execution segment, and every cell a
+step addresses from `pc`, `ap` or `fp` in the program or execution segment).
+`Own.check_sound` turns a positive answer into `Ledger.Placed`, so the
+generic ownership and separation theorems of
 `HairyCairoSpec.Refine.Ownership` apply to the certified trace.
+
+`ledgerB` is the check without the layout; it certifies only `Ledger.Valid`,
+which does not separate the heap from runner memory. Whether a layout's
+program segment and loaded cells are the ones the runner used is not decided
+here: a consumer must build the layout from the artifact.
 
 The payload certificate is the one-cell instance: its `mask` is `hide` of
 the single payload address (`Payload.mask_eq_hide`), and a clean payload path
 is an untouched trace (`Payload.Path.untouched`).
 
-`demo_owned` is the non-vacuity witness: a real three-step trace with two
-reservations, one written through `ap` and one through a pointer read from
-the frame, is certified and both reservations are owned. `demo_alias` is the
-negative control: claiming the frame cell that holds the pointer fails,
-because an earlier step reads it.
+`demo_owned` is the non-vacuity witness: a real four-step trace with two
+heap reservations, each first read through a pointer held in the frame, is
+certified with its layout and both reservations are owned. The negative
+controls (`demo_unplaced_valid`, `demo_rejected`, `demo_low_floor`) take a
+code word, the frame cell holding the pointer, a stack cell written through
+`ap` and a loaded constant read only through a pointer. `Ledger.Valid` alone
+accepts each of them at floor 0; no layout of the trace places the first
+three, no layout listing the constant as loaded places the fourth, and the
+check rejects all four at the demo layout and rejects the floor-0 layout.
 -/
 
 namespace HairyCairoChecker.V1.Own
@@ -141,17 +154,86 @@ theorem distinctB_sound {L : Ledger} (h : distinctB L = true) {i j c k i' j' c' 
   rw [List.getElem?_eq_getElem hj, List.getElem?_eq_getElem hj', ek, ek'] at cell
   simpa using cell
 
-/-- The whole ledger over a listed trace of `n` steps. -/
-def check (m : Memory) (states : List Registers) (n floor : Nat) (L : Ledger) : Bool :=
+/-- The cells the instruction at `s.pc` addresses from a register: `Direct`
+as a list. -/
+def directCells (m : Memory) (s : Registers) : List Nat :=
+  s.pc :: match m s.pc with
+    | none => []
+    | some w =>
+      match decode w.val with
+      | none => []
+      | some i =>
+        (addr (s.base i.dstRegister) i.off0.val).toList ++
+          (addr (s.base i.op0Register) i.off1.val).toList ++
+          (if i.op1Addr = .op0 then [] else (op1Address i s 0).toList)
+
+theorem directCells_complete {m : Memory} {s : Registers} {c : Nat} (h : Direct m s c) :
+    c ∈ directCells m s := by
+  cases h with
+  | fetch => exact List.mem_cons_self
+  | dst hw hi hd => simp [directCells, hw, hi, hd]
+  | op0 hw hi ha => simp [directCells, hw, hi, ha]
+  | op1 hw hi ne hb => simp [directCells, hw, hi, ne, hb]
+
+theorem directCells_sound {m : Memory} {s : Registers} {c : Nat} (h : c ∈ directCells m s) :
+    Direct m s c := by
+  unfold directCells at h
+  rcases List.mem_cons.mp h with rfl | h
+  · exact .fetch
+  split at h
+  · simp at h
+  next w hw =>
+  split at h
+  · simp at h
+  next i hi =>
+  simp only [List.mem_append, Option.mem_toList] at h
+  rcases h with (hd | ha) | hb
+  · exact .dst hw hi hd
+  · exact .op0 hw hi ha
+  · split at hb
+    · simp at hb
+    · next ne => exact .op1 hw hi ne (by simpa using hb)
+
+/-- The layout is ordered and its loaded cells are program or execution cells. -/
+def layoutB (Lay : Layout) : Bool :=
+  decide (Lay.program.stop ≤ Lay.floor) && decide (Lay.execution.stop ≤ Lay.floor) &&
+    Lay.builtins.all (fun g => decide (g.stop ≤ Lay.floor)) && decide (Lay.floor < 2^64) &&
+    Lay.loaded.all Lay.direct
+
+/-- The layout describes the first `n` steps of the trace. -/
+def segB (m : Memory) (tr : Nat → Registers) (n : Nat) (Lay : Layout) : Bool :=
+  layoutB Lay && (List.range n).all fun k => (directCells m (tr k)).all Lay.direct
+
+theorem segB_sound {m : Memory} {tr : Nat → Registers} {n : Nat} {Lay : Layout}
+    (h : segB m tr n Lay = true) : SegHyp m tr n Lay := by
+  simp only [segB, layoutB, Bool.and_eq_true, decide_eq_true_eq, List.all_eq_true,
+    List.mem_range] at h
+  obtain ⟨⟨⟨⟨⟨prog, exec⟩, bs⟩, bound⟩, loaded⟩, direct⟩ := h
+  exact ⟨⟨prog, exec, bs, bound⟩, loaded,
+    fun k hk c d => direct k hk c (directCells_complete d)⟩
+
+/-- `Ledger.Valid` at a given floor, over a listed trace of `n` steps. This
+alone does not separate the heap from runner memory. -/
+def ledgerB (m : Memory) (states : List Registers) (n floor : Nat) (L : Ledger) : Bool :=
   ((List.range n).all fun j => stepB m (traceOf states j) (traceOf states (j+1))) &&
     L.all (reservationB m (traceOf states) n floor) && distinctB L
 
-theorem check_sound {m : Memory} {states : List Registers} {n floor : Nat} {L : Ledger}
-    (h : check m states n floor L = true) : L.Valid m (traceOf states) n floor := by
-  simp only [check, Bool.and_eq_true, List.all_eq_true, List.mem_range] at h
+theorem ledgerB_sound {m : Memory} {states : List Registers} {n floor : Nat} {L : Ledger}
+    (h : ledgerB m states n floor L = true) : L.Valid m (traceOf states) n floor := by
+  simp only [ledgerB, Bool.and_eq_true, List.all_eq_true, List.mem_range] at h
   obtain ⟨⟨steps, each⟩, distinct⟩ := h
   exact ⟨fun j hj => stepB_sound (steps j hj),
     fun i hi => reservationB_sound (each _ (List.getElem_mem hi)), distinctB_sound distinct⟩
+
+/-- The whole ledger over a listed trace of `n` steps, at the floor of a
+layout that describes the same trace. -/
+def check (m : Memory) (states : List Registers) (n : Nat) (Lay : Layout) (L : Ledger) : Bool :=
+  ledgerB m states n Lay.floor L && segB m (traceOf states) n Lay
+
+theorem check_sound {m : Memory} {states : List Registers} {n : Nat} {Lay : Layout} {L : Ledger}
+    (h : check m states n Lay L = true) : L.Placed m (traceOf states) n Lay := by
+  simp only [check, Bool.and_eq_true] at h
+  exact ⟨ledgerB_sound h.1, segB_sound h.2⟩
 
 /-! ## The payload certificate is the one-cell instance -/
 
@@ -170,53 +252,111 @@ theorem _root_.HairyCairoChecker.V1.Payload.Path.untouched {p : Sierra} {c : Cas
   rw [Payload.mask_eq_hide] at clean
   exact Run.untouched clean
 
-/-! ## Non-vacuity and the negative control -/
+/-! ## Non-vacuity and the negative controls -/
 
-/-- `[ap+0] = 5; ap++`. -/
+/-- `[ap+0] = 5; ap++`. Its unused first operand is `[fp-1]`. -/
 def pushFive : Instr := ⟨.assertEq ⟨.ap, 0⟩ (.imm 5), true⟩
 
-/-- `[ap+0] = [[fp+0]+0]; ap++`: copy the cell the frame pointer points at. -/
-def copyThrough : Instr := ⟨.assertEq ⟨.ap, 0⟩ (.doubleDeref ⟨.fp, 0⟩ 0), true⟩
+/-- `[ap+0] = [[fp+f]+k]; ap++`: copy the `k`-th cell after the pointer held at `fp+f`. -/
+def copyThrough (f k : Int) : Instr := ⟨.assertEq ⟨.ap, 0⟩ (.doubleDeref ⟨.fp, f⟩ k), true⟩
 
-/-- Code at 0, a frame at 5 holding the pointer 100, a stack from 10 and a
-heap cell at 100. -/
+/-- Program segment `[0, 6)`: four instructions in five words and the
+constant 42 at 5. Execution segment from 6: the frame at `fp = 8` holds the
+heap pointer 100 at 8 and the constant's address 5 at 9; the stack starts at
+10. Heap cells 100 and 101. -/
 def demoMemory : Memory := fun j =>
   match j with
   | 0 => some (Felt.ofInt (pushFive.words[0]!))
   | 1 => some (Felt.ofInt (pushFive.words[1]!))
-  | 2 => some (Felt.ofInt (copyThrough.words[0]!))
-  | 4 => some 0
-  | 5 => some 100
+  | 2 => some (Felt.ofInt ((copyThrough 0 0).words[0]!))
+  | 3 => some (Felt.ofInt ((copyThrough 0 1).words[0]!))
+  | 4 => some (Felt.ofInt ((copyThrough 1 0).words[0]!))
+  | 5 => some 42
+  | 7 => some 0
+  | 8 => some 100
+  | 9 => some 5
   | 10 => some 5
   | 11 => some 7
+  | 12 => some 9
+  | 13 => some 42
   | 100 => some 7
+  | 101 => some 9
   | _ => none
 
-/-- The computed trace: two steps. -/
-def demoStates : List Registers := [⟨0, 10, 5⟩, ⟨2, 11, 5⟩, ⟨3, 12, 5⟩]
+/-- The computed trace: four steps, five states. -/
+def demoStates : List Registers := [⟨0, 10, 8⟩, ⟨2, 11, 8⟩, ⟨3, 12, 8⟩, ⟨4, 13, 8⟩, ⟨5, 14, 8⟩]
 
-/-- The stack cell written by the first step and the heap cell read by the second. -/
-def demoLedger : Ledger := [⟨10, [5], [0]⟩, ⟨100, [7], [1]⟩]
+/-- The runner layout of the demo: program `[0, 6)`, execution `[6, 20)`, an
+empty builtin segment `[20, 24)`, the program image and the initial frame
+loaded, heap from 64. -/
+def demoLayout : Layout := ⟨⟨0, 6⟩, ⟨6, 20⟩, [⟨20, 24⟩], [0, 1, 2, 3, 4, 5, 7, 8, 9], 64⟩
 
-theorem demo_check : check demoMemory demoStates 2 10 demoLedger = true := by decide
+/-- The two heap cells, each first read through the frame's pointer. -/
+def demoLedger : Ledger := [⟨100, [7], [1]⟩, ⟨101, [9], [2]⟩]
 
-/-- **Non-vacuity.** A real trace satisfies the ledger hypotheses, and both
-reservations are owned against each other in the execution's heap. -/
+theorem demo_check : check demoMemory demoStates 4 demoLayout demoLedger = true := by decide
+
+/-- **Non-vacuity.** A real four-step trace and its layout satisfy the
+placed-ledger hypotheses, and both heap reservations are owned against each
+other and separated from every runner cell. -/
 theorem demo_owned :
-    demoLedger.Valid demoMemory (traceOf demoStates) 2 10 ∧
-      Owned (demoLedger.heap demoMemory) (demoLedger.others 0) 10 1 [5] ∧
-      Owned (demoLedger.heap demoMemory) (demoLedger.others 1) 100 1 [7] := by
+    demoLedger.Placed demoMemory (traceOf demoStates) 4 demoLayout ∧
+      Owned (demoLedger.heap demoMemory) (demoLedger.others 0) 100 1 [7] ∧
+      Owned (demoLedger.heap demoMemory) (demoLedger.others 1) 101 1 [9] := by
   have v := check_sound demo_check
-  exact ⟨v, v.owned (i := 0) (by decide) (by decide), v.owned (i := 1) (by decide) (by decide)⟩
+  exact ⟨v, v.valid.owned (i := 0) (by decide) (by decide),
+    v.valid.owned (i := 1) (by decide) (by decide)⟩
 
-/-- **Negative control.** Cell 4 (`fp-1`) is the first operand of the first
-step. A reservation that claims it at step 1, like an allocation hint that
-returns a pointer into the activation record, is rejected by the theorem and
-by the executable check. -/
-theorem demo_alias :
-    ¬Reservation.Valid demoMemory (traceOf demoStates) 2 10 ⟨4, [0], [1]⟩ ∧
-      check demoMemory demoStates 2 4 [⟨4, [0], [1]⟩] = false := by
-  refine ⟨Reservation.Valid.not_of_early_access (j := 0) (k := 0) (by decide) (by decide)
-    (accessesB_sound (by decide)), by decide⟩
+/-- A code word: cell 2 is first read when step 1 fetches it. -/
+def codeWord : Reservation := ⟨2, [Felt.ofInt ((copyThrough 0 0).words[0]!)], [1]⟩
+
+/-- The frame cell holding the heap pointer: first read by step 1 as its first operand. -/
+def framePointer : Reservation := ⟨8, [100], [1]⟩
+
+/-- A stack cell: first read by step 0 as its `ap` destination. -/
+def stackCell : Reservation := ⟨10, [5], [0]⟩
+
+/-- A loaded constant: first read by step 3, through the pointer at `fp+1`. -/
+def loadedConstant : Reservation := ⟨5, [42], [3]⟩
+
+/-- Each of the four is accepted by `Ledger.Valid` alone at a low floor:
+every cell is first read at its listed step. This is the gap a layout closes. -/
+theorem demo_unplaced_valid :
+    ledgerB demoMemory demoStates 4 0 [codeWord] = true ∧
+      ledgerB demoMemory demoStates 4 0 [framePointer] = true ∧
+      ledgerB demoMemory demoStates 4 0 [stackCell] = true ∧
+      ledgerB demoMemory demoStates 4 0 [loadedConstant] = true := by decide
+
+/-- A cell the executable check lists as directly addressed by step `k`. -/
+theorem demo_direct {k c : Nat} (h : c ∈ directCells demoMemory (traceOf demoStates k)) :
+    Direct demoMemory (traceOf demoStates k) c := directCells_sound h
+
+/-- **Negative controls.** No layout of the demo trace places the code word,
+the frame cell holding the pointer, or the stack cell; no layout that lists
+the constant among its loaded cells places it. The executable check rejects
+all four at the demo layout. -/
+theorem demo_rejected :
+    (∀ Lay : Layout, ¬Ledger.Placed demoMemory (traceOf demoStates) 4 Lay [codeWord]) ∧
+      (∀ Lay : Layout, ¬Ledger.Placed demoMemory (traceOf demoStates) 4 Lay [framePointer]) ∧
+      (∀ Lay : Layout, ¬Ledger.Placed demoMemory (traceOf demoStates) 4 Lay [stackCell]) ∧
+      (∀ Lay : Layout, 5 ∈ Lay.loaded → ¬Ledger.Placed demoMemory (traceOf demoStates) 4 Lay [loadedConstant]) ∧
+      check demoMemory demoStates 4 demoLayout [codeWord] = false ∧
+      check demoMemory demoStates 4 demoLayout [framePointer] = false ∧
+      check demoMemory demoStates 4 demoLayout [stackCell] = false ∧
+      check demoMemory demoStates 4 demoLayout [loadedConstant] = false := by
+  refine ⟨fun _ => Ledger.Placed.not_of_direct (i := 0) (c := 2) (k := 1) (by decide) (by decide)
+      (by decide) (demo_direct (by decide)),
+    fun _ => Ledger.Placed.not_of_direct (i := 0) (c := 8) (k := 1) (by decide) (by decide)
+      (by decide) (demo_direct (by decide)),
+    fun _ => Ledger.Placed.not_of_direct (i := 0) (c := 10) (k := 0) (by decide) (by decide)
+      (by decide) (demo_direct (by decide)),
+    fun _ mem => Ledger.Placed.not_of_loaded (i := 0) (by decide) (by decide) mem,
+    by decide, by decide, by decide, by decide⟩
+
+/-- A layout whose floor sits below the code is rejected by the check, so a
+caller cannot recover the four reservations by lowering the floor. -/
+theorem demo_low_floor :
+    check demoMemory demoStates 4 { demoLayout with floor := 0 } [codeWord] = false ∧
+      segB demoMemory (traceOf demoStates) 4 { demoLayout with floor := 0 } = false := by decide
 
 end HairyCairoChecker.V1.Own

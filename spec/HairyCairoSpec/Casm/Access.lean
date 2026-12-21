@@ -12,7 +12,9 @@ the payload certificate to arbitrary sets.
 `Accesses m s c` lists the cells the instruction at `s.pc` reads: the
 instruction word and the dst, op0 and op1 operands. All of them are
 determined by `m` and `s`, so the statement does not depend on which
-successor a step picks.
+successor a step picks. `Direct m s c` is the subset addressed from `pc`,
+`ap` or `fp` alone; every other access goes through a pointer held in the
+first operand (`Accesses.direct_or_deref`).
 -/
 
 namespace HairyCairoSpec.Casm
@@ -128,6 +130,49 @@ theorem Step.accesses_dst {m : Memory} {s t : Registers} (h : Step m s t) :
       addr (s.base i.dstRegister) i.off0.val = some d ∧ Accesses m s d := by
   cases h with
   | mk fetch dec _ dstAddr => exact ⟨_, _, _, fetch, dec, dstAddr, .dst fetch dec dstAddr⟩
+
+/-- The cells a step addresses from `pc`, `ap` or `fp` alone: the instruction
+word, the destination, the first operand, and the second operand unless it is
+addressed through the value of the first operand. In the runner these are
+code, constant, stack and frame cells; a heap or builtin cell is only reached
+through a pointer. -/
+inductive Direct (m : Memory) (s : Registers) : Nat → Prop where
+  /-- The instruction word. -/
+  | fetch : Direct m s s.pc
+  /-- The destination operand. -/
+  | dst {w : Felt} {i : Instruction} {d : Nat} : m s.pc = some w → decode w.val = some i →
+      addr (s.base i.dstRegister) i.off0.val = some d → Direct m s d
+  /-- The first operand. -/
+  | op0 {w : Felt} {i : Instruction} {a : Nat} : m s.pc = some w → decode w.val = some i →
+      addr (s.base i.op0Register) i.off1.val = some a → Direct m s a
+  /-- An immediate, `[ap + off2]` or `[fp + off2]` second operand. -/
+  | op1 {w : Felt} {i : Instruction} {b : Nat} : m s.pc = some w → decode w.val = some i →
+      i.op1Addr ≠ .op0 → op1Address i s 0 = some b → Direct m s b
+
+/-- A second operand that is not addressed through the first operand does not
+depend on its value. -/
+theorem op1Address_irrel {i : Instruction} {s : Registers} (ne : i.op1Addr ≠ .op0) (y y' : Felt) :
+    op1Address i s y = op1Address i s y' := by
+  unfold op1Address op1AddressOf
+  cases h : i.op1Addr <;> simp_all
+
+/-- **Every access is direct or goes through a pointer.** The only cells a
+step reads without addressing them from a register are `[op0 + off2]`
+operands, whose address is the value `y` of the first operand. -/
+theorem Accesses.direct_or_deref {m : Memory} {s : Registers} {c : Nat} (h : Accesses m s c) :
+    Direct m s c ∨ ∃ w i a y, m s.pc = some w ∧ decode w.val = some i ∧ i.op1Addr = .op0 ∧
+      addr (s.base i.op0Register) i.off1.val = some a ∧ m a = some y ∧ addr y.val i.off2.val = some c := by
+  cases h with
+  | fetch => exact .inl .fetch
+  | dst hw hi hd => exact .inl (.dst hw hi hd)
+  | op0 hw hi ha => exact .inl (.op0 hw hi ha)
+  | @op1 w i a b y hw hi ha hy hb =>
+    by_cases e : i.op1Addr = .op0
+    · refine .inr ⟨w, i, a, y, hw, hi, e, ha, hy, ?_⟩
+      unfold op1Address op1AddressOf at hb
+      rw [e] at hb
+      exact hb
+    · exact .inl (.op1 hw hi e ((op1Address_irrel e 0 y).trans hb))
 
 /-- `tr` lists the states of an `n`-step run in `m`. -/
 def Trace (m : Memory) (n : Nat) (tr : Nat → Registers) : Prop :=

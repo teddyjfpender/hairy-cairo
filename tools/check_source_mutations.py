@@ -271,8 +271,9 @@ open HairyCairoChecker.Source.Translation
 # A guard name identifies the independent executable obligation. Other rows
 # name the theorem that must fail when only this definition changes.
 MUTANTS = [
-    # Whole-execution segment ownership: freshness, exclusivity, non-wrapping
-    # and the concrete witness must each be load-bearing.
+    # Whole-execution segment ownership: freshness, exclusivity, non-wrapping,
+    # separation from the runner layout and the concrete witness must each be
+    # load-bearing.
     (ACCESS, "Step.avoids", "| fetch : Accesses m s s.pc", "| fetch : Accesses m s (s.pc + 1)"),
     (OWNERSHIP, "Reservation.Valid.not_of_early_access",
      "Accesses m (tr r.steps[j]) (r.start + j) ∧ Untouched m (only (r.start + j)) tr r.steps[j]",
@@ -282,8 +283,15 @@ MUTANTS = [
      "distinct : ∀ {i j c k i' j' c'}, L.Claims i j c k → L.Claims i' j' c' k → i = i'"),
     (OWNERSHIP, "Ledger.Valid.descriptor", "bound : r.start + r.values.length < 2^64",
      "bound : r.start + r.values.length < 2^252"),
-    (OWN_CHECK, "demo_check", "⟨100, [7], [1]⟩]", "⟨4, [0], [1]⟩]"),
-    (OWN_CHECK, "demo_check", "⟨100, [7], [1]⟩]", "⟨100, [7], [0]⟩]"),
+    (OWNERSHIP, "Layout.Ordered.below", "program : Lay.program.stop ≤ Lay.floor",
+     "program : Lay.program.base ≤ Lay.floor"),
+    (OWNERSHIP, "SegHyp.direct_runner",
+     "direct : ∀ k, k < n → ∀ c, Direct m (tr k) c → Lay.direct c = true",
+     "direct : ∀ k, k < n → ∀ c, Direct m (tr k) c → True"),
+    (OWN_CHECK, "directCells_complete", "(addr (s.base i.dstRegister) i.off0.val).toList ++", "[] ++"),
+    (OWN_CHECK, "demo_check", "⟨101, [9], [2]⟩]", "⟨10, [5], [0]⟩]"),
+    (OWN_CHECK, "demo_check", "⟨101, [9], [2]⟩]", "⟨101, [9], [1]⟩]"),
+    (OWN_CHECK, "demo_check", "[0, 1, 2, 3, 4, 5, 7, 8, 9], 64⟩", "[0, 1, 2, 3, 4, 5, 7, 8, 9], 4⟩"),
     (OWN_CHECK, "distinctB_sound", "r.steps[j]? != r'.steps[j']? || (i == i' && j == j')", "true"),
     (ADDR_SPEC, "resolves_iff", "(x.val < limit ∧ y = x.val)", "(x.val ≤ limit ∧ y = x.val)"),
     (ADDR_SPEC, "resolves_iff", "(limit ≤ x.val ∧ y = k.fallback)", "(limit < x.val ∧ y = k.fallback)"),
@@ -959,7 +967,8 @@ PROOFS = {
           "Comparison.core_correct", "Expr.fold_correct", "Expr.simulation",
           "Policy.sound", "Policy.strict_iff",
           "Step.avoids", "Reservation.Valid.not_of_early_access", "Ledger.Valid.claim_unique",
-          "Ledger.Valid.descriptor", "demo_check", "distinctB_sound"}
+          "Ledger.Valid.descriptor", "demo_check", "distinctB_sound",
+          "Layout.Ordered.below", "SegHyp.direct_runner", "directCells_complete"}
 
 
 def trial(path, original, obligation, before, after):

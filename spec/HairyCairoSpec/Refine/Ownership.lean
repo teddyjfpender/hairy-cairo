@@ -7,10 +7,15 @@ import HairyCairoSpec.Refine.Dynamic
 A ledger lists heap reservations (array buffers, boxes, segments). Each cell
 of a reservation is *claimed* by one step of a single trace over one
 write-once memory. A claim is valid when that step reads the cell and no
-earlier step of the same trace reads it, the cell lies at or above the
-`floor` of runner-owned memory (code, stack, builtins), and the whole
-reservation fits below `2^64`. A ledger is valid when every reservation is
-valid and no step claims two cells.
+earlier step of the same trace reads it, the cell lies at or above a given
+`floor`, and the whole reservation fits below `2^64`. A ledger is valid when
+every reservation is valid and no step claims two cells.
+
+`Ledger.Valid` does not by itself separate the heap from runner memory: its
+`floor` is a free parameter. `Ledger.Placed` adds a `Layout` of the runner's
+segments and `SegHyp`, which ties that layout to the same trace; only a
+placed ledger is separated from code, constants, stack, frames, builtin
+segments and loaded cells (`Ledger.Placed.separated`).
 
 From these per-write facts the theorems derive the ownership facts for the
 whole execution at once, instead of per array or per invocation:
@@ -401,6 +406,183 @@ theorem Ledger.Valid.combine {L₁ L₂ : Ledger} (h₁ : L₁.Valid m tr n floo
     · exact (apart cb ca).elim
     · obtain ⟨e1, e2⟩ := h₂.distinct ca cb
       exact ⟨by omega, e2⟩
+
+/-! ## The runner layout
+
+`Ledger.Valid` alone only says that each claimed cell is first read at its
+claimed step and lies at or above a number `floor`. Nothing in it ties
+`floor` to the memory the runner owns: with a small `floor` it accepts a
+reservation over a code word, the frame cell holding a pointer, a stack cell
+written through `ap`, or a constant loaded before the first step, because
+each of those is also read for the first time at some step.
+
+`Layout` names the runner's segments after relocation: the program segment
+(code and constants), the execution segment (stack, frames, initial
+arguments and the return frame), the builtin segments, the cells loaded
+before the first step, and the `floor` where the heap segments that hints add
+at run time begin. `SegHyp` ties a layout to one concrete trace: the
+segments lie below `floor < 2^64`, every loaded cell is a program or
+execution cell, and every cell a step addresses from `pc`, `ap` or `fp`
+(`Direct`) is a program or execution cell. `Ledger.Placed` is
+`Ledger.Valid` at the layout's floor together with `SegHyp`.
+
+From it, every reserved cell is separated from code, constants, stack,
+frames, builtin segments and loaded cells (`Ledger.Placed.separated`), no
+step ever addresses it directly (`Ledger.Placed.not_direct`), and its claim
+is an access through a pointer (`Ledger.Placed.claim_deref`).
+
+`SegHyp` is checked against the trace, but whether the program segment and
+the loaded cells of a layout are the ones the runner actually used is a
+fact about the artifact and the runner, not about the trace. A consumer must
+build the layout from the artifact; `Layout` does not establish that.
+-/
+
+/-- A half-open address range `[base, stop)`. -/
+structure Segment where
+  /-- First address. -/
+  base : Nat
+  /-- One past the last address. -/
+  stop : Nat
+  deriving DecidableEq, Repr
+
+/-- The segment contains `c`. -/
+def Segment.has (g : Segment) (c : Nat) : Bool := decide (g.base ≤ c) && decide (c < g.stop)
+
+/-- The relocated memory layout of one runner execution. -/
+structure Layout where
+  /-- Code and constants. -/
+  program : Segment
+  /-- Stack, frames, initial arguments and the return frame. -/
+  execution : Segment
+  /-- Builtin segments. -/
+  builtins : List Segment
+  /-- Cells holding a value before the first step. -/
+  loaded : List Nat
+  /-- First heap address: every segment added at run time starts here or above. -/
+  floor : Nat
+  deriving DecidableEq, Repr
+
+/-- A program or execution cell: the cells a register addresses. -/
+def Layout.direct (Lay : Layout) (c : Nat) : Bool := Lay.program.has c || Lay.execution.has c
+
+/-- Any runner-owned cell: program, execution or builtin. -/
+def Layout.runner (Lay : Layout) (c : Nat) : Bool := Lay.direct c || Lay.builtins.any (·.has c)
+
+/-- Runner segments lie below the floor, and the floor is a valid pointer. -/
+structure Layout.Ordered (Lay : Layout) : Prop where
+  /-- Code and constants below the heap. -/
+  program : Lay.program.stop ≤ Lay.floor
+  /-- Stack and frames below the heap. -/
+  execution : Lay.execution.stop ≤ Lay.floor
+  /-- Builtin segments below the heap. -/
+  builtins : ∀ g ∈ Lay.builtins, g.stop ≤ Lay.floor
+  /-- Pointers into the heap do not wrap. -/
+  bound : Lay.floor < 2^64
+
+/-- Every runner cell is below the floor. -/
+theorem Layout.Ordered.below {Lay : Layout} (h : Lay.Ordered) {c : Nat} (r : Lay.runner c = true) :
+    c < Lay.floor := by
+  simp only [Layout.runner, Layout.direct, Segment.has, Bool.or_eq_true, Bool.and_eq_true,
+    decide_eq_true_eq, List.any_eq_true] at r
+  rcases r with (⟨_, lt⟩ | ⟨_, lt⟩) | ⟨g, mem, _, lt⟩
+  · exact Nat.lt_of_lt_of_le lt h.program
+  · exact Nat.lt_of_lt_of_le lt h.execution
+  · exact Nat.lt_of_lt_of_le lt (h.builtins g mem)
+
+/-- A layout describes one trace of `n` steps. -/
+structure SegHyp (m : Memory) (tr : Nat → Registers) (n : Nat) (Lay : Layout) : Prop where
+  /-- Runner segments below the floor, floor below `2^64`. -/
+  ordered : Lay.Ordered
+  /-- Loaded cells are program or execution cells. -/
+  loaded : ∀ c ∈ Lay.loaded, Lay.direct c = true
+  /-- Every cell a step addresses from `pc`, `ap` or `fp` is a program or execution cell. -/
+  direct : ∀ k, k < n → ∀ c, Direct m (tr k) c → Lay.direct c = true
+
+/-- A ledger whose floor is the floor of a layout of the same trace. -/
+structure Ledger.Placed (m : Memory) (tr : Nat → Registers) (n : Nat) (Lay : Layout) (L : Ledger) :
+    Prop where
+  /-- Fresh, exclusive, non-wrapping claims above the layout's floor. -/
+  valid : L.Valid m tr n Lay.floor
+  /-- The layout describes the trace. -/
+  seg : SegHyp m tr n Lay
+
+section Placed
+
+variable {Lay : Layout}
+
+/-- A loaded cell is a runner cell. -/
+theorem SegHyp.loaded_runner (h : SegHyp m tr n Lay) {c : Nat} (mem : c ∈ Lay.loaded) :
+    Lay.runner c = true := by
+  simp [Layout.runner, h.loaded c mem]
+
+/-- A directly addressed cell is a runner cell. -/
+theorem SegHyp.direct_runner (h : SegHyp m tr n Lay) {k c : Nat} (hk : k < n)
+    (d : Direct m (tr k) c) : Lay.runner c = true := by
+  simp [Layout.runner, h.direct k hk c d]
+
+/-- **Separation.** A reserved cell is not a code, constant, stack, frame,
+builtin or loaded cell. -/
+theorem Ledger.Placed.separated (h : L.Placed m tr n Lay) {i c : Nat} (hi : i < L.length)
+    (cov : L[i].covers c = true) : Lay.runner c = false ∧ c ∉ Lay.loaded := by
+  have lo := (h.valid.range hi cov).1
+  have not : Lay.runner c = false := by
+    cases e : Lay.runner c
+    · rfl
+    · exact absurd (h.seg.ordered.below e) (Nat.not_lt.mpr lo)
+  exact ⟨not, fun mem => by rw [h.seg.loaded_runner mem] at not; contradiction⟩
+
+/-- **No register addresses a reserved cell.** No step of the trace fetches
+it or uses it as a destination, first operand, or register-addressed second
+operand. -/
+theorem Ledger.Placed.not_direct (h : L.Placed m tr n Lay) {i c k : Nat} (hi : i < L.length)
+    (cov : L[i].covers c = true) (hk : k < n) : ¬Direct m (tr k) c := by
+  intro d
+  have := (h.separated hi cov).1
+  rw [h.seg.direct_runner hk d] at this
+  contradiction
+
+/-- **Every claim goes through a pointer.** The step that first reads a
+reserved cell reads it as `[op0 + off2]`, with the cell's address the value of
+the first operand. -/
+theorem Ledger.Placed.claim_deref (h : L.Placed m tr n Lay) {i j : Nat} (hi : i < L.length)
+    (hj : j < L[i].steps.length) :
+    let s := tr L[i].steps[j]
+    ∃ w ins a y, m s.pc = some w ∧ decode w.val = some ins ∧ ins.op1Addr = .op0 ∧
+      addr (s.base ins.op0Register) ins.off1.val = some a ∧ m a = some y ∧
+      addr y.val ins.off2.val = some (L[i].start + j) := by
+  intro s
+  have v := h.valid.each i hi
+  have f := v.first j hj
+  have hv : j < L[i].values.length := by rw [← v.lengths]; exact hj
+  have cov : L[i].covers (L[i].start + j) = true := (Reservation.covers_iff _ _).mpr ⟨j, hv, rfl⟩
+  rcases f.2.1.direct_or_deref with d | e
+  · exact absurd d (h.not_direct hi cov f.1)
+  · exact e
+
+/-- **Negative control.** A reservation over a cell that some step addresses
+from a register (a code word, a frame or stack cell) is never placed. -/
+theorem Ledger.Placed.not_of_direct {i c k : Nat} (hi : i < L.length) (cov : L[i].covers c = true)
+    (hk : k < n) (d : Direct m (tr k) c) : ¬L.Placed m tr n Lay :=
+  fun h => h.not_direct hi cov hk d
+
+/-- **Negative control.** A reservation over a loaded cell is never placed. -/
+theorem Ledger.Placed.not_of_loaded {i c : Nat} (hi : i < L.length) (cov : L[i].covers c = true)
+    (mem : c ∈ Lay.loaded) : ¬L.Placed m tr n Lay :=
+  fun h => (h.separated hi cov).2 mem
+
+/-- A placed ledger stays placed when the same trace is followed for longer,
+provided the layout describes the longer trace. -/
+theorem Ledger.Placed.lengthen (h : L.Placed m tr n Lay) {n' : Nat} (le : n ≤ n')
+    (more : Trace m n' tr) (seg : SegHyp m tr n' Lay) : L.Placed m tr n' Lay :=
+  ⟨h.valid.lengthen le more, seg⟩
+
+/-- Placed ledgers of one trace and layout combine like valid ledgers. -/
+theorem Ledger.Placed.combine {L₁ L₂ : Ledger} (h₁ : L₁.Placed m tr n Lay) (h₂ : L₂.Placed m tr n Lay)
+    (apart : ∀ {i j c k i' j' c'}, L₁.Claims i j c k → L₂.Claims i' j' c' k → False) :
+    (L₁ ++ L₂).Placed m tr n Lay :=
+  ⟨h₁.valid.combine h₂.valid apart, h₁.seg⟩
+
+end Placed
 
 /-- The trace of a `RunS`, with every non-final state inside the predicate. -/
 theorem RunS.trace {live : Registers → Prop} : ∀ {k : Nat} {s t : Registers}, RunS m live k s t →
