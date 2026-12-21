@@ -6,15 +6,16 @@ import HairyCairoSpec.Gas.Trace
 `Gas.Tariff` reads the range checks of a fragment off its declared range-check base, and the
 builtin records off its implementation. This module supplies what makes those counts complete: it
 follows, through the whole program, the variable holding the pointer into each of the five priced
-builtin segments (range checks, Pedersen, Poseidon, Bitwise, EcOp), starting from the function
-parameters whose *declared Sierra type* is that builtin.
+builtin segments (range checks, Pedersen, Poseidon, Bitwise, EcOp) and into the segment arena,
+starting from the function parameters whose *declared Sierra type* is that builtin.
 
 `ptrMove` lists the implementations that may take such a pointer, and `ptrMove_sound` proves from
 the Sierra relation of each (the relation its CASM refines) the slot it comes back in and the exact
-number of cells it is advanced by. Any other implementation that is handed a tracked pointer is
-refused, so a fragment that declares no range-check base, or a libfunc that is not in the token
-model, provably never receives one: it is counted as consuming nothing because the pointer passes
-around it. `HairyCairoSpec.Gas.Cursors.Sound.advance` turns the decided conditions into the
+number of cells it is advanced by: a constant, except for the range checks of
+`felt252_dict_squash`, which depend on the dictionary (`Cells`). Any other implementation that is
+handed a tracked pointer is refused, so a fragment that declares no range-check base, or a libfunc
+that is not in the token model, provably never receives one: it is counted as consuming nothing
+because the pointer passes around it. `HairyCairoSpec.Gas.Cursors.Sound.advance` turns the decided conditions into the
 statement about executions: the returned pointer is the entry pointer plus the cells counted.
 -/
 
@@ -49,16 +50,31 @@ theorem strict_of_source {p : V1.Sierra} {md : Meta} {i : Nat} {impl : Impl} {ar
 
 /-! ## How each implementation moves a pointer -/
 
-/-- The builtin types whose cells are priced: range checks, then the record tokens in order. -/
-def kinds : List String := ["RangeCheck", "Pedersen", "Poseidon", "Bitwise", "EcOp"]
+/-- The builtin types whose cells are counted: range checks, then the record tokens in order, then
+the segment arena (a record per dictionary allocated and one per dictionary squashed). -/
+def kinds : List String := ["RangeCheck", "Pedersen", "Poseidon", "Bitwise", "EcOp", "SegmentArena"]
 
-/-- Cells per priced instance: one per range check, one record per token. -/
+/-- Cells per instance: one per range check, one record per token, three per arena record. -/
 def width : Nat → Nat
   | 0 => 1
   | 1 => Sierra.Builtin.pedersen.width
   | 2 => Sierra.Builtin.poseidon.width
   | 3 => Sierra.Builtin.bitwise.width
-  | _ => Sierra.Builtin.ecOp.width
+  | 4 => Sierra.Builtin.ecOp.width
+  | _ => 3
+
+/-- The cells a branch advances a pointer by. -/
+inductive Cells where
+  /-- Always this many. -/
+  | fixed (n : Nat)
+  /-- The range checks of a dictionary squash, as its related values show them. -/
+  | squash
+  deriving DecidableEq, Repr, Inhabited
+
+/-- The cells advanced on related values. -/
+def Cells.at : Cells → List Value → List Value → Nat
+  | .fixed n, _, _ => n
+  | .squash, vals, outs => HairyCairoSpec.Gas.squashChecks vals outs
 
 /-- Range checks consumed on branch `b` by an implementation that takes and returns the range-check
 pointer in slot 0. -/
@@ -88,21 +104,23 @@ def rcCells : Impl → Nat → Option Nat
 
 /-- Argument slot, result slot and cells advanced when an implementation takes the pointer of
 builtin `k` (`kinds` order) on branch `b`. -/
-def ptrMove (k : Nat) (impl : Impl) (b : Nat) : Option (Nat × Nat × Nat) :=
+def ptrMove (k : Nat) (impl : Impl) (b : Nat) : Option (Nat × Nat × Cells) :=
   match impl with
-  | .rename | .storeTemp => some (0, 0, 0)
-  | .storeLocal => some (1, 0, 0)
-  | .builtin op => if k = builtinToken op + 1 then some (0, 0, op.width) else none
-  | .byteReverse => if k = 3 then some (0, 0, 20) else none
-  | .ecAddMul => if k = 4 then some (0, 0, 7) else none
-  | impl => if k = 0 then (rcCells impl b).map fun n => (0, 0, n) else none
+  | .rename | .storeTemp => some (0, 0, .fixed 0)
+  | .storeLocal => some (1, 0, .fixed 0)
+  | .builtin op => if k = builtinToken op + 1 then some (0, 0, .fixed op.width) else none
+  | .byteReverse => if k = 3 then some (0, 0, .fixed 20) else none
+  | .ecAddMul => if k = 4 then some (0, 0, .fixed 7) else none
+  | .dictNew => if k = 5 then some (0, 0, .fixed 3) else none
+  | .dictSquash => if k = 0 then some (0, 0, .squash) else if k = 5 then some (2, 2, .fixed 3) else none
+  | impl => if k = 0 then (rcCells impl b).map fun n => (0, 0, .fixed n) else none
 
 private theorem one_cell : Felt.ofNat' 1 = 1 := rfl
 
 private theorem three_cells : Felt.ofNat' 3 = 3 := rfl
 
 theorem rcCells_sound {impl : Impl} {b n : Nat} (h : rcCells impl b = some n)
-    (H : Sierra.RunContext) : Advances (strictSem impl) H b 0 0 n := by
+    (H : Sierra.RunContext) : Advances (strictSem impl) H b 0 0 fun _ _ => n := by
   intro vals outs p rel at_a
   have z := HairyCairoSpec.Gas.add_ofNat'_zero p
   cases impl <;> simp only [rcCells, Option.some.injEq, reduceCtorEq] at h <;> subst h <;>
@@ -119,9 +137,11 @@ theorem rcCells_sound {impl : Impl} {b n : Nat} (h : rcCells impl b = some n)
       Sierra.Curve.fromX] at rel <;>
     grind [one_cell, three_cells]
 
-theorem ptrMove_sound {k : Nat} {impl : Impl} {b a o n : Nat} (h : ptrMove k impl b = some (a, o, n))
-    (H : Sierra.RunContext) : Advances (strictSem impl) H b a o n := by
+theorem ptrMove_sound {k : Nat} {impl : Impl} {b a o : Nat} {n : Cells}
+    (h : ptrMove k impl b = some (a, o, n)) (H : Sierra.RunContext) :
+    Advances (strictSem impl) H b a o n.at := by
   have z := HairyCairoSpec.Gas.add_ofNat'_zero
+  have fx : ∀ n vs ws, (Cells.fixed n).at vs ws = n := fun _ _ _ => rfl
   unfold ptrMove at h
   split at h
   · cases h
@@ -139,7 +159,7 @@ theorem ptrMove_sound {k : Nat} {impl : Impl} {b a o n : Nat} (h : ptrMove k imp
   · split at h <;> cases h
     rintro vals outs p ⟨-, q, xs, ys, rfl, rfl, -⟩ at_a
     simp only [List.getElem?_cons_zero, Option.some.injEq, List.cons.injEq, and_true] at at_a ⊢
-    rw [at_a]
+    rw [at_a, fx]
   · split at h <;> cases h
     intro vals outs p rel at_a
     simp only [strictSem, Impl.sem, Sierra.HeapSem.atRun, Sierra.byteReverse] at rel
@@ -148,13 +168,32 @@ theorem ptrMove_sound {k : Nat} {impl : Impl} {b a o n : Nat} (h : ptrMove k imp
     intro vals outs p rel at_a
     simp only [strictSem, Impl.sem, Sierra.HeapSem.atRun, Sierra.Curve.addMul] at rel
     grind
+  · split at h <;> cases h
+    rintro vals outs p ⟨-, q, _, _, _, _, _, rfl, -, -, rfl⟩ at_a
+    simp only [List.getElem?_cons_zero, Option.some.injEq, List.cons.injEq, and_true] at at_a ⊢
+    rw [at_a]; rfl
+  · split at h
+    · cases h
+      rintro vals outs p' ⟨-, r, g, a, d, r', g', a', p, q, u, rfl, rfl, -⟩ at_a
+      simp only [List.getElem?_cons_zero, Option.some.injEq, List.cons.injEq, and_true] at at_a ⊢
+      subst at_a
+      have e : Felt.ofNat' (r' - r).val = r' - r := by
+        apply Fin.ext; rw [Felt.val_ofNat', Nat.mod_eq_of_lt (r' - r).isLt]
+      show r' = r + Felt.ofNat' (r' - r).val
+      rw [e]; grind
+    · split at h <;> cases h
+      rintro vals outs p' ⟨-, r, g, a, d, r', g', a', p, q, u, rfl, rfl, tr⟩ at_a
+      obtain ⟨-, _, _, -, -, -, ha, -⟩ := tr
+      simp only [List.getElem?_cons_succ, List.getElem?_cons_zero, Option.some.injEq,
+        List.cons.injEq, and_true] at at_a ⊢
+      rw [ha, at_a]; rfl
   · split at h
     · obtain ⟨m, hm, e⟩ := Option.map_eq_some_iff.mp h
       cases e
       exact rcCells_sound hm H
     · cases h
 
-theorem not_wordWitness {k : Nat} {impl : Impl} {b : Nat} {m : Nat × Nat × Nat}
+theorem not_wordWitness {k : Nat} {impl : Impl} {b : Nat} {m : Nat × Nat × Cells}
     (h : ptrMove k impl b = some m) : impl ≠ .wordWitness := by
   rintro rfl
   simp [ptrMove, rcCells] at h
@@ -173,17 +212,17 @@ structure Track where
 
 /-- Cells of builtin `k` that branch `b` of statement `i` consumes: the table's advance if the
 statement is handed the tracked pointer, none otherwise. -/
-def advAt (p : V1.Sierra) (md : Meta) (t : Track) (k i b : Nat) : Nat :=
+def cellsAt (p : V1.Sierra) (md : Meta) (t : Track) (k i b : Nat) : Cells :=
   match ownerOf t.own i, sourceAt p md i with
   | some x, some (impl, args, _) =>
-    if x ∈ args then ((ptrMove k impl b).map (·.2.2)).getD 0 else 0
-  | _, _ => 0
+    if x ∈ args then ((ptrMove k impl b).map (·.2.2)).getD (.fixed 0) else .fixed 0
+  | _, _ => .fixed 0
 
 /-- The pointer's accounting, for `HairyCairoSpec.Gas.Cursors.Sound.advance`. -/
 def Track.cursors (p : V1.Sierra) (md : Meta) (t : Track) (k : Nat) : Cursors where
   owner := ownerOf t.own
   retPos i := (t.ret[i]?).join
-  adv := advAt p md t k
+  adv i b := (cellsAt p md t k i b).at
 
 section Checks
 
@@ -193,7 +232,7 @@ variable (p : V1.Sierra) (md : Meta) (t : Track) (k : Nat)
 def TakeOk (i x : Nat) (args : List Nat) (b j : Nat) (xs : List Nat) : Prop :=
   match (sourceAt p md i).bind fun s => ptrMove k s.1 b with
   | some (a, o, n) =>
-    args[a]? = some x ∧ advAt p md t k i b = n ∧
+    args[a]? = some x ∧ cellsAt p md t k i b = n ∧
       match xs[o]? with
       | some y => (∀ m, m < xs.length → xs[m]? = some y → m = o) ∧ ownerOf t.own j = some y
       | none => False
@@ -216,10 +255,10 @@ instance (i x : Nat) (args : List Nat) (b j : Nat) (xs : List Nat) :
 def BranchPtr (i : Nat) (args : List Nat) (b : Nat) (br : Nat × List Nat) : Prop :=
   (t.ret[br.1]?).join = (t.ret[i]?).join ∧
     match ownerOf t.own i with
-    | none => ownerOf t.own br.1 = none ∧ advAt p md t k i b = 0
+    | none => ownerOf t.own br.1 = none ∧ cellsAt p md t k i b = .fixed 0
     | some x =>
       if x ∈ args then TakeOk p md t k i x args b br.1 br.2
-      else x ∉ br.2 ∧ ownerOf t.own br.1 = some x ∧ advAt p md t k i b = 0
+      else x ∉ br.2 ∧ ownerOf t.own br.1 = some x ∧ cellsAt p md t k i b = .fixed 0
 
 instance (i : Nat) (args : List Nat) (b : Nat) (br : Nat × List Nat) :
     Decidable (BranchPtr p md t k i args b br) := by
@@ -239,7 +278,7 @@ def PtrOk (i : Nat) : Prop :=
   | some (.invoke _ args brs) =>
     ∀ b, b < brs.length → ∀ q, brs[b]? = some q → BranchPtr p md t k i args b q
   | some (.call e ps args xs) =>
-    (t.ret[i + 1]?).join = (t.ret[i]?).join ∧ advAt p md t k i 0 = 0 ∧
+    (t.ret[i + 1]?).join = (t.ret[i]?).join ∧ cellsAt p md t k i 0 = .fixed 0 ∧
       PassOk t.own t.ret i e ps args xs
   | none => False
 
@@ -282,7 +321,10 @@ theorem moves_of {p : V1.Sierra} {md : Meta} {t : Track} {k i : Nat} {H : Sierra
     | none => _
     | some x => _
   split
-  · rename_i h; rw [h] at ok; exact ok
+  · rename_i h; rw [h] at ok
+    refine ⟨ok.1, fun vals outs => ?_⟩
+    show (cellsAt p md t k i b).at vals outs = 0
+    rw [ok.2]; rfl
   · rename_i x h
     rw [h] at ok
     dsimp only at ok
@@ -301,11 +343,13 @@ theorem moves_of {p : V1.Sierra} {md : Meta} {t : Track} {k i : Nat} {H : Sierra
       cases e
       refine .inr ⟨a, o, y, at_a, at_o, fun m hm' => rest.1 m (List.getElem?_eq_some_iff.mp hm').choose hm',
         rest.2, ?_⟩
-      show Advances _ H b a o (advAt p md t k i b)
+      show Advances _ H b a o (cellsAt p md t k i b).at
       rw [ha]
       exact ptrMove_sound hm H
     · rename_i na
-      exact .inl ⟨na, ok⟩
+      refine .inl ⟨na, ok.1, ok.2.1, fun vals outs => ?_⟩
+      show (cellsAt p md t k i b).at vals outs = 0
+      rw [ok.2.2]; rfl
 
 /-- **The decided conditions are the pointer's local conditions**, in every run context. -/
 theorem cursors_sound {p : V1.Sierra} {md : Meta} {t : Track} {k : Nat} {dom : Nat → Prop}
@@ -323,7 +367,7 @@ theorem cursors_sound {p : V1.Sierra} {md : Meta} {t : Track} {k : Nat} {dom : N
     have o := ok i d
     unfold PtrOk at o
     simp only [hp] at o
-    exact ⟨o.1, o.2.1, passes_of (L := (t.cursors p md k).layout _ _) rfl rfl o.2.2⟩
+    exact ⟨o.1, (by show (cellsAt p md t k i 0).at [] [] = 0; rw [o.2.1]; rfl), passes_of (L := (t.cursors p md k).layout _ _) rfl rfl o.2.2⟩
   ret := by
     intro i args d hp
     have o := ok i d

@@ -9,7 +9,8 @@ spec/HairyCairoSpec/Core Lir Lower Syntax
 spec/HairyCairoSpec/Cost Model
 # Gas/Tokens prices builtin tokens with the runtime BuiltinCosts table (prices
 # read from memory, no bound assumed by the theorem); the receipt's entry bound
-# gas+wallet+sum(price*token_wallet)<2^64 is a premise about the run.
+# gas+credit+wallet+sum(price*token_wallet)<2^64 is a premise about the run
+# (credit: 5020 per record of the dictionaries passed to the entry).
 # Gas/Host names the opt-in trusted assumption STARKNET-SYSCALL-GAS-HOST
 # (SyscallGasHost: at every syscall invocation reached from the entry, the
 # record read at the System pointer it passes has response gas <= request gas,
@@ -21,8 +22,18 @@ spec/HairyCairoSpec/Cost Model
 # Gas/Reserve proves the reserve account's conservation (gas_reserve_create moves
 # the amount from the counter to the reserve, gas_reserve_utilize moves it back);
 # no assumption. Gas/Squash bounds felt252_dict_squash's refund by the
-# dictionary's entry count (4050*(n-1)); it is not yet used by the composition.
-spec/HairyCairoSpec/Gas Cost Deltas Host Ledger Path Reserve Squash Tokens Trace
+# dictionary's entry count (4050*(n-1)); the composition uses Gas/Arena instead.
+# Gas/Arena names the second opt-in trusted assumption SEGMENT-ARENA-VALIDATED
+# (ArenaHost: the segment arena's table is validated, each row's start <= its end
+# and the next row one cell after, and every felt252_dict_new and
+# felt252_dict_squash reached from the entry uses a row of it). It is what the
+# runner's segment-arena finalization is relied on for; it is a hypothesis of
+# Compose.Composed.discharges for programs with dictionaries, never an axiom.
+# Such receipts have status discharged-assuming-host and name it in
+# arena_assumption, and the release gate counts them only with
+# --accept-segment-arena (default off), and with --accept-syscall-host as well
+# when they name both contracts. Gas/Credit moves the credit; no assumption.
+spec/HairyCairoSpec/Gas Arena Cost Credit Deltas Host Ledger Path Reserve Squash Tokens Trace
 spec/HairyCairoSpec/Host Batch Cells ERC20 Footprint Pool Semantics Settlement Supply Token
 spec/HairyCairoSpec/Math Address Align Array Boolean Bounded BoundedArithmetic Cast Charged Composite Enumeration Field Frame GasRead Jump LocalBox LocalStore Area Manhattan Movement Narrowing PairConstant Redeposit ScalarConstant Signed SignedMix Store StoreCursor Struct Structural Tracking Unsigned WordWitness
 spec/HairyCairoSpec/Opt Bounds Compact Direct Division DivisionCost DivisorSharing Fold Ledger Lift Limbs Loop MergeCost PaidTail Poly
@@ -51,7 +62,7 @@ checker/HairyCairoChecker Certificate Check LirSierra Registry Sha256 SierraCasm
 # returning execution (Tariffed.total, on the pointer accounting of Gas/Pointers);
 # none is assumed. What the theorem does not state is in the receipt field
 # lf_cost_scope and docs/spec/02-trust-base.md.
-checker/HairyCairoChecker/Gas Compose Pointers Solve Tariff
+checker/HairyCairoChecker/Gas Compose Credits Pointers Solve Tariff
 checker/HairyCairoChecker/Math Address Align Array Boolean Bounded BoundedArithmetic Cast Composite CompositeEdges CompositeRole CompositeShape CompositeSource Coverage CursorOrigin CursorSignature CursorUse Downcast Enumeration Frame FrameLayout GasFlow GasRead Integer Jump Literal LocalBox LocalSource LocalStore LocalToken Movement NarrowSite NarrowSource PairConstant Packed Redeposit Reinterpret ScalarConstant Site Store StoreCursor StoreResult Struct Structural Tracking WordWitness
 checker/HairyCairoChecker/LirSierra Blocks Builtins Data Format Motion Numeric Placement Ranges Replay Signature System
 checker/HairyCairoChecker/Opt Canon Casm Concrete Constants Exec MulBodies O1 O2 Power Rewrite Schedule

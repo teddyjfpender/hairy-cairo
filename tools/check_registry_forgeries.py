@@ -46,6 +46,7 @@ COMPOSE = "F-GAS-COMPOSE"
 # Receipts proved under the named syscall host contract carry their own status.
 HOST_STATUS = "discharged-assuming-host"
 HOST_ASSUMPTION = "STARKNET-SYSCALL-GAS-HOST"
+ARENA_ASSUMPTION = "SEGMENT-ARENA-VALIDATED"
 COMPOSE_MODE = "operations"
 TARIFF_THEOREM = "HairyCairoChecker.Gas.Tariff.Tariffed.total"
 
@@ -532,12 +533,13 @@ def wallet(t):
     t.reject("F-GAS", "undercharge-both-arms-and-hint", t.instance(i), casm=doc)
 
 
-def composition(t, host=False):
+def composition(t, host=False, arena=False):
     """F-GAS-COMPOSE: understate one branch of the local tariff, keeping the metadata valid.
 
     The untouched operation report must discharge gas_metadata with lf_cost "ok" (for a
-    program with syscalls, `host`, under the named STARKNET-SYSCALL-GAS-HOST contract, with
-    its own status, never "discharged"). Then each
+    program with syscalls, `host`, under the named STARKNET-SYSCALL-GAS-HOST contract, and
+    for one with dictionaries, `arena`, under SEGMENT-ARENA-VALIDATED, with
+    a separate status, never "discharged"). Then each
     regular libfunc branch constant is lowered by one hole (10) in turn (a syscall's constant,
     which includes upstream's allowance for the OS side, is set to 0). Where the wallet
     check (OBL-META-SOLVE) or the fixed function_call price rejects the edit, the
@@ -549,9 +551,10 @@ def composition(t, host=False):
         return [t.checker, "sierra-casm-math-report", t.paths["sierra"], t.paths["casm"],
                 t.paths["certificate"], "--meta", t.paths["meta"], "--costs", costs, "--json"]
     untouched = json.loads(invoke(report(t.paths["costs"])))["gas_composition"]
-    expected = HOST_STATUS if host else "discharged"
+    expected = HOST_STATUS if host or arena else "discharged"
     require(untouched.get("status") == expected and untouched.get("lf_cost") == "ok"
-            and (untouched.get("host_assumption") == HOST_ASSUMPTION) == host
+            and untouched.get("host_assumption") == (HOST_ASSUMPTION if host else None)
+            and untouched.get("arena_assumption") == (ARENA_ASSUMPTION if arena else None)
             and untouched.get("lf_cost_theorem") == TARIFF_THEOREM,
             f"{t.version}/{t.name}: expected a discharged composition with checked costs, got {untouched}")
     count = 0
@@ -667,7 +670,7 @@ def summarize(rows, controls, recipes, observations, composed):
             "M0 generated mutants, other baseline recipes and optimizer certificates run in separate suites.",
             "Malformed JSON, duplicate keys and closed certificate schemas require independent parser tests.",
             "Local prices and builtin usage tables are verifier inputs. Agreement does not establish their authority.",
-            "F-GAS-COMPOSE lowers one regular branch constant at a time in five 2.22.0 programs (loop_sum, hash_mix, boxed_enum_gas with a gas reserve, and sn_storage and keccak_u256 under STARKNET-SYSCALL-GAS-HOST); an open receipt, exit 0, is the rejection.",
+            "F-GAS-COMPOSE lowers one regular branch constant at a time in six 2.22.0 programs (loop_sum, hash_mix, boxed_enum_gas with a gas reserve, sn_storage and keccak_u256 under STARKNET-SYSCALL-GAS-HOST, and dict_felt under SEGMENT-ARENA-VALIDATED); an open receipt, exit 0, is the rejection.",
         ],
     }
 
@@ -696,7 +699,7 @@ def main():
             debits = credits = 0
             # Run every distinct obligation before the remaining word edits.
             focus = ["hash_mix", "poseidon_hash", "loop_sum", "generics_traits",
-                     "circuit_modmul", "erc20_transfer", "sn_storage", "boxed_enum_gas", "keccak_u256"]
+                     "circuit_modmul", "erc20_transfer", "sn_storage", "boxed_enum_gas", "keccak_u256", "dict_felt"]
             for name in focus + sorted(names.difference(focus)):
                 t = Trial(oracle, options.checker, version, root, manifest, name, work, rows, controls)
                 replay(t, gas.get(name), observations)
@@ -722,6 +725,10 @@ def main():
                 elif name == "keccak_u256" and version == UPSTREAM_VERSION:
                     # u128_byte_reverse: four Bitwise records per invocation, and keccak_syscall.
                     composed += composition(t, host=True)
+                elif name == "dict_felt" and version == UPSTREAM_VERSION:
+                    # Dictionaries: the deposit at an access, the allowance at an allocation and
+                    # the squash's fixed cost. Conditional on SEGMENT-ARENA-VALIDATED.
+                    composed += composition(t, arena=True)
                 elif name == "generics_traits":
                     local_frame(t)
                 elif name == "circuit_modmul":

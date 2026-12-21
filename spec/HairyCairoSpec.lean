@@ -32,6 +32,8 @@ import HairyCairoSpec.Gas.Tokens
 import HairyCairoSpec.Gas.Host
 import HairyCairoSpec.Gas.Reserve
 import HairyCairoSpec.Gas.Squash
+import HairyCairoSpec.Gas.Arena
+import HairyCairoSpec.Gas.Credit
 import HairyCairoSpec.Refine.ChargedRanges
 import HairyCairoSpec.Refine.MathComposite
 import HairyCairoSpec.Refine.ChargedLocalSteps

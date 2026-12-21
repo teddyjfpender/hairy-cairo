@@ -72,7 +72,12 @@ theorem for programs with syscalls, never an axiom. `Gas/Reserve` proves that
 `gas_reserve_create` and `gas_reserve_utilize` conserve the counter plus the live reserve, the
 ledger's second account (`Gas/Ledger`, `resVal`, `resFlow`). `Gas/Squash` bounds
 `felt252_dict_squash`'s refund by the dictionary's entry count (`squash_refund_le`, by induction
-over the squash loop); the whole-program ledger does not use it yet.
+over the squash loop). `Gas/Arena` names the second opt-in contract, SEGMENT-ARENA-VALIDATED
+(`ArenaHost`: the segment arena's table is validated and every reached dictionary allocation and
+squash uses a row of it), values a dictionary pointer at `5020` per record since its segment's
+start, and proves that this credit pays for a squash's steps, range checks and refund
+(`squash_paid`). `Gas/Credit` proves how the credit moves through structs, enums, locals and
+dictionary libfuncs; it is the ledger's third account (`Layout.cred`).
 
 `Annot.soundC` (in `Refine/Calls`) extends this to `function_call`: a run from a function's entry
 (with `ap = fp`) that ends when a `return` executes in the entry's own frame is matched by a

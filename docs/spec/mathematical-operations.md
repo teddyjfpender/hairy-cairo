@@ -363,20 +363,48 @@ in `reserve_sites`; the gate requires the field exactly when the program
 invokes `gas_reserve_create`, and requires it to contain each creation's
 success target. F-GAS-COMPOSE also runs on `boxed_enum_gas`.
 
-**Dictionary squashes (not composed).** `felt252_dict_squash` returns
-the counter increased by a refund of `4050` per repeated access, which
-upstream prepays at each dictionary access.
-[Gas/Squash.lean](../../spec/HairyCairoSpec/Gas/Squash.lean) bounds that
-refund by the dictionary's entry count, by induction over the squash
-loop: with `n` access records, as registered in the segment arena, the
-returned counter is at most the counter handed in plus `4050 · (n - 1)`
-(`squash_refund_le`, `dictSquash_gas_le`). The composition does not use
-this bound yet. It would also need a dictionary account carrying the
-prepaid credit from `felt252_dict_new` through every access, call and
-join, segment-arena reads in the ledger's level, and a tariff for the
-squash fragment, whose step count is dynamic (and the tariff check still
-refuses `SegmentArena`). The checker refuses squashes that consume the
-counter, and functions with more than one gas parameter.
+**Dictionaries (a third ledger account, opt-in arena contract).**
+`felt252_dict_entry_get` prepays the squash of one record (5020: 46
+steps and 6 range checks). `felt252_dict_squash` takes a number of steps
+that depends on the records and refunds `4050` per repeated access. The
+ledger keeps the prepaid credit as a third account (`Layout.cred`) and
+bounds the counter plus the reserve plus the credit.
+
+* *The credit is a function of the pointer.* A dictionary is one cell,
+  its end pointer. Its credit is `5020` per record between it and the
+  start of its segment, read from the segment arena's table
+  (`Arena.credit`). A new dictionary has none (`Arena.credit_new`) and an
+  access adds at most one record's worth (`Arena.credit_next`).
+* *It is followed through the program.*
+  [Gas/Credits.lean](../../checker/HairyCairoChecker/Gas/Credits.lean)
+  tracks which cells hold a dictionary, through moves, locals, structs,
+  two-variant enums (`PanicResult` included), dictionary libfuncs, calls,
+  joins and loops. Every tracked cell must come from a distinct tracked
+  cell, so a duplicated pointer earns nothing twice. A statement outside
+  the table drops the credit, and the squash that needed it is refused.
+* *The squash spends it.* `squash_paid` proves, by induction over the
+  squash loop, that `n` records with `r` repeats take at most
+  `43 + 46 (n - r) + 9 r` steps and `2 + 6 (n - r) + r` range checks, and
+  that the credit plus the statement's constant covers both and the
+  refund. `Tariffed.squashed` connects this to every machine run of the
+  kernel's squash fragment. No static step count is claimed for it.
+* *An allocation* must leave `800` of its constant unspent. Upstream
+  prepays this for the runner's finalization of the segment, which runs
+  outside the program.
+
+Which arena row a squash finalizes is the prover's choice, so the proof
+relies on the named contract **SEGMENT-ARENA-VALIDATED**
+(`HairyCairoSpec.Gas.ArenaHost`,
+[02-trust-base.md](02-trust-base.md)): the table is validated, and every
+allocation and squash reached from the entry uses a row of it. It is a
+hypothesis of the theorem, vacuous for a program without dictionaries.
+A receipt that needs it has status `discharged-assuming-host` and
+carries `arena_assumption`, `arena_predicate`, `arena_contract` and
+`arena_sites`. The gate counts it only with `--accept-segment-arena`
+(`HC_ACCEPT_SEGMENT_ARENA=1`), and with `--accept-syscall-host` too when
+the program also has syscalls. A function with a dictionary parameter
+adds that dictionary's credit to its entry bound (`credit(entry)` in the
+precondition). Functions with more than one gas parameter are refused.
 
 **Syscalls (opaque calls, opt-in host contract).** A Starknet syscall
 hands the counter to the OS and reads back whatever gas the OS wrote
@@ -444,19 +472,22 @@ every statement of the composition domain and every branch of it:
   (`RecordsAgree`). The four record builtins are followed like the
   range-check pointer. `u128_byte_reverse` is charged its four Bitwise
   records and `ec_state_add_mul` its one EcOp record.
-* Fragments with a dynamic step account, statements without a kernel
-  fragment and programs that declare builtins whose tokens are not priced
-  here (RangeCheck96, AddMod, MulMod, SegmentArena) are refused. `System`
-  is admitted only when the composition already relies on
+* Fragments with a dynamic step account other than the squash's,
+  statements without a kernel fragment and programs that declare builtins
+  whose tokens are not priced here (RangeCheck96, AddMod, MulMod) are
+  refused. `SegmentArena` is admitted only when the composition already
+  relies on SEGMENT-ARENA-VALIDATED, and `System` only when it relies on
   STARKNET-SYSCALL-GAS-HOST. The caller's CASM for a syscall is measured
   like any fragment, and the OS's side is covered by that contract.
 
 `Tariffed.total` composes these with the ledger. For every returning
 execution from a function entry there is a list of the branches it takes
 (`Gas.Traced`, callees included) such that `100 · steps + 70 · range
-checks + Σ price · records + out ≤ counter + priced wallet(entry)`, and
+checks + Σ price · records + 800 · dictionaries + out ≤ counter +
+credit(entry) + priced wallet(entry)`, and
 each builtin pointer comes back advanced by exactly the cells counted.
-The theorem sums a proved step bound per branch over a Sierra execution.
+The theorem sums a proved step bound per branch over a Sierra execution
+(for a squash, a bound on the values it relates).
 It does not cover prefixes, and it does not state the step count of one
 whole CASM run. The receipt names both limits in `lf_cost_scope`.
 
@@ -476,12 +507,19 @@ with the priced ledger (`bitwise_u256`, `gas_with_builtins`, `hash_mix`,
 `merkle_claim`, `pedersen_hash`, `poseidon_hash`, `shifts_pow2`,
 `u256_checked_math`) and `boxed_enum_gas` with the reserve account. The
 count includes `gas_balance`, which its paired source proof already
-accounts for. Ten syscall programs are `discharged-assuming-host`,
-`keccak_u256` among them. With the opt-in off (the default) 16 rows
-remain per route; with `--accept-syscall-host`, 6. Those are the six
-dictionary programs (`account_multisig`, `dict_entry`, `dict_felt`,
-`erc20_allowance`, `erc20_transfer`, `tx_nonce_hash`), whose counter goes
-through `felt252_dict_squash`.
+accounts for. Ten syscall programs are `discharged-assuming-host` under
+STARKNET-SYSCALL-GAS-HOST, `keccak_u256` among them, and six dictionary
+programs (`account_multisig`, `dict_entry`, `dict_felt`,
+`erc20_allowance`, `erc20_transfer`, `tx_nonce_hash`) under
+SEGMENT-ARENA-VALIDATED. No corpus program needs both. `gas_metadata`
+rows that remain open, per route:
+
+| Opt-ins | Open rows |
+| --- | --- |
+| none (the default) | 16 |
+| `--accept-syscall-host` | 6 |
+| `--accept-segment-arena` | 10 |
+| both | 0 |
 
 ## Felt array descriptors and ownership
 

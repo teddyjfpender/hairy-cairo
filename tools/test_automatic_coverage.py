@@ -200,6 +200,47 @@ class TestAutomaticCoverage(TestCase):
         with self.assertRaises(ValueError):  # host sites need the program's statements
             coverage.inspect_gas_composition({"funcs": program["funcs"]}, report)
 
+    def test_arena_conditional_gas_receipt_is_exact_and_never_discharges(self):
+        names = ["storage_read_syscall", "felt252_dict_new", "felt252_dict_squash", "store_temp"]
+        decls = [{"id": {"id": i}, "long_id": {"generic_id": n}} for i, n in enumerate(names)]
+        call = [{"Invocation": {"libfunc_id": {"id": i}}} for i in range(4)]
+        backend = {key + "_sha256": c * 64 for key, c in (("sierra", "a"), ("meta", "b"), ("costs", "c"))}
+        plain = dict(status="discharged", theorem=coverage.GAS_COMPOSITION_THEOREM, sites=[],
+                     entries=[[0, 12000, [0] * 7]], precondition=coverage.GAS_PRECONDITION, price_cap=2**32,
+                     lf_cost="ok", lf_cost_theorem=coverage.GAS_TARIFF_THEOREM,
+                     lf_cost_scope=coverage.GAS_TARIFF_SCOPE, **backend)
+        arena = dict(arena_assumption=coverage.GAS_ARENA_ASSUMPTION, arena_predicate=coverage.GAS_ARENA_PREDICATE,
+                     arena_contract=coverage.GAS_ARENA_CONTRACT, arena_sites=[1, 2])
+        host = dict(host_assumption=coverage.GAS_HOST_ASSUMPTION, host_predicate=coverage.GAS_HOST_PREDICATE,
+                    host_contract=coverage.GAS_HOST_CONTRACT, host_sites=[3])
+        good = dict(plain, status=coverage.GAS_CONDITIONAL_STATUS, **arena)
+        dicts = {"funcs": [{"entry_point": 0}], "libfunc_declarations": decls,
+                 "statements": [call[3], call[1], call[2], {"Return": []}]}
+        mixed = dict(dicts, statements=[call[3], call[1], call[2], call[0], {"Return": []}])
+        def inspect(program, receipt):
+            return coverage.inspect_gas_composition(
+                program, dict(backend=backend, obligations=[], gas_composition=receipt))
+        self.assertIs(inspect(dicts, good), False)
+        self.assertIs(inspect(mixed, dict(good, **host)), False)
+        self.assertIs(inspect(dict(dicts, statements=[call[3], {"Return": []}]), plain), True)
+        for program, receipt in [
+                (dicts, plain),  # hides the dictionaries
+                (mixed, good),  # hides the syscall
+                (mixed, dict(plain, status=coverage.GAS_CONDITIONAL_STATUS, **host)),  # hides the dictionaries
+                (dicts, dict(good, **dict(host, host_sites=[]))),  # names a contract it does not need
+                (dicts, dict(plain, status=coverage.GAS_CONDITIONAL_STATUS)),
+                (dicts, dict(plain, **arena)), (dicts, dict(good, arena_assumption="STARKNET-SYSCALL-GAS-HOST")),
+                (dicts, dict(good, arena_predicate="True")), (dicts, dict(good, arena_contract="trusted")),
+                (dicts, dict(good, arena_sites=[])), (dicts, dict(good, arena_sites=[1])),
+                (dicts, dict(good, arena_sites=[2, 1])), (dicts, dict(good, arena_sites=[1.0, 2])),
+                (dicts, {k: v for k, v in good.items() if k != "arena_contract"}),
+                (dicts, {k: v for k, v in good.items() if k != "arena_sites"}),
+                # the entry bound before it named the dictionary credit
+                (dicts, dict(good, precondition="gas+wallet(entry)+sum(price*token_wallet(entry))<2^64; "
+                                                "BuiltinCosts parameters hold the runner's table"))]:
+            with self.subTest(receipt=receipt), self.assertRaises(ValueError):
+                inspect(program, receipt)
+
     def test_gas_reserve_sites_are_exact(self):
         decls = [{"id": {"id": 7}, "long_id": {"generic_id": "gas_reserve_create"}},
                  {"id": {"id": 8}, "long_id": {"generic_id": "gas_reserve_utilize"}}]

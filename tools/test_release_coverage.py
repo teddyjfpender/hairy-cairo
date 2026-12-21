@@ -194,7 +194,7 @@ class Qualification(unittest.TestCase):
         self.assertFalse(gate.ACCEPT_SYSCALL_HOST, "the host contract must be off by default")
         for route in ("reference", "native"):
             for accept, receipt, counted in [
-                    (False, host, None), (True, host, "host"), (True, plain, "plain"), (False, plain, "plain"),
+                    (False, host, None), (True, host, "contract"), (True, plain, "plain"), (False, plain, "plain"),
                     (True, dict(host, host_assumption="other"), None),
                     (True, dict(host, host_predicate="True"), None),
                     (True, dict(host, sites=[uses[0]]), None),
@@ -208,9 +208,43 @@ class Qualification(unittest.TestCase):
                 with self.subTest(route=route, accept=accept, receipt=receipt):
                     self.assertEqual(any("gas_metadata" in g for g in gaps), counted is None)
                     self.assertEqual(len(gate.COMPOSED) - counts[0], int(counted == "plain"))
-                    self.assertEqual(len(gate.COMPOSED_HOST) - counts[1], int(counted == "host"))
+                    self.assertEqual(len(gate.COMPOSED_HOST) - counts[1], int(counted == "contract"))
                     pending = receipt is host and not accept
                     self.assertEqual(len(gate.HOST_PENDING) - counts[2], int(pending))
+
+    def test_segment_arena_rows_need_every_named_contract(self):
+        uses = [[1, "gas_metadata"], [3, "gas_metadata"]]
+        base = dict(status=gate.auto.GAS_CONDITIONAL_STATUS, theorem=gate.auto.GAS_COMPOSITION_THEOREM,
+                    sites=deepcopy(uses), lf_cost="ok", lf_cost_theorem=gate.auto.GAS_TARIFF_THEOREM,
+                    precondition=gate.auto.GAS_PRECONDITION)
+        host = dict(host_assumption=gate.auto.GAS_HOST_ASSUMPTION, host_predicate=gate.auto.GAS_HOST_PREDICATE,
+                    host_contract=gate.auto.GAS_HOST_CONTRACT, host_sites=[2])
+        arena = dict(arena_assumption=gate.auto.GAS_ARENA_ASSUMPTION,
+                     arena_predicate=gate.auto.GAS_ARENA_PREDICATE,
+                     arena_contract=gate.auto.GAS_ARENA_CONTRACT, arena_sites=[0, 4])
+        only, both = dict(base, **arena), dict(base, **host, **arena)
+        self.assertFalse(gate.ACCEPT_SEGMENT_ARENA, "the arena contract must be off by default")
+        for syscall, segment, receipt, counted, pending in [
+                (False, False, only, False, True), (True, False, only, False, True),
+                (False, True, only, True, False), (True, True, only, True, False),
+                (False, False, both, False, True), (True, False, both, False, True),
+                (False, True, both, False, True), (True, True, both, True, False),
+                (False, True, dict(base, **host), False, True),
+                (True, True, base, False, False),  # conditional, but names no contract
+                (True, True, dict(only, arena_assumption="other"), False, False),
+                (True, True, dict(both, arena_predicate="True"), False, False),
+                (True, True, dict(both, host_assumption="other"), False, False),
+                (True, True, dict(both, sites=[uses[0]]), False, False)]:
+            report = dict(rows=[None]*6, obligations=deepcopy(uses), gas_composition=deepcopy(receipt))
+            counts = [len(gate.COMPOSED), len(gate.COMPOSED_HOST), len(gate.HOST_PENDING)]
+            with patch.object(gate, "ACCEPT_SYSCALL_HOST", syscall), \
+                 patch.object(gate, "ACCEPT_SEGMENT_ARENA", segment):
+                gaps = gate.premise_gaps("2.22.0", "dict_felt", "native", report, False)
+            with self.subTest(syscall=syscall, segment=segment, receipt=receipt):
+                self.assertEqual(any("gas_metadata" in g for g in gaps), not counted)
+                self.assertEqual(len(gate.COMPOSED), counts[0])
+                self.assertEqual(len(gate.COMPOSED_HOST) - counts[1], int(counted))
+                self.assertEqual(len(gate.HOST_PENDING) - counts[2], int(pending))
 
     def test_gas_composition_receipt_is_validated_in_the_gate(self):
         self.report["checker_sha256"] = "f" * 64

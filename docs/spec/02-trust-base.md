@@ -174,8 +174,8 @@ returning executions, not prefixes or runs that never return. It sums a
 proved step bound per branch (`Tariffed.within`) over a Sierra execution;
 no Lean statement equates that sum with the step count of one whole CASM
 run. Programs that declare builtins whose tokens are not priced here
-(RangeCheck96, AddMod, MulMod, SegmentArena) are refused. `System` is
-refused too, unless the receipt relies on the host contract below.
+(RangeCheck96, AddMod, MulMod) are refused. `System` and `SegmentArena`
+are refused too, unless the receipt relies on their contracts below.
 
 **STARKNET-SYSCALL-GAS-HOST (opt-in, off by default).** A syscall hands
 the gas counter to the Starknet OS and reads back the gas the OS wrote.
@@ -209,9 +209,37 @@ rework: leave the flag off.
 reserve; `gas_reserve_create` and `gas_reserve_utilize` conserve that
 total by their Sierra relations alone
 ([Gas/Reserve.lean](../../spec/HairyCairoSpec/Gas/Reserve.lean)).
-Dictionary squashes remain refused: the refund bound by entry count in
-[Gas/Squash.lean](../../spec/HairyCairoSpec/Gas/Squash.lean) is proved
-but not yet composed.
+
+**SEGMENT-ARENA-VALIDATED (opt-in, off by default).** Each
+`felt252_dict_entry_get` prepays the squash of one record (5020: 46
+steps and 6 range checks). `felt252_dict_squash` pays its work out of
+that and refunds 4050 per repeated key. Which segment-arena row a squash
+finalizes is the prover's choice, and the program checks only that the
+row ends at the dictionary. A row with an earlier start would summarize,
+and refund, records nobody paid for. The segment arena's validation,
+which runs outside the program, excludes this. The named contract
+`HairyCairoSpec.Gas.ArenaHost`
+([Gas/Arena.lean](../../spec/HairyCairoSpec/Gas/Arena.lean)) states what
+is relied on: there is a table whose rows each have a start at most
+their end, with the next row starting one cell after, and every
+`felt252_dict_new` and `felt252_dict_squash` that an execution reaches
+from the entry uses a row of that table. Nothing else about the arena,
+the dictionary's contents or its values is assumed. The scopes
+`external_arena`, `external_squash` and `external_dictionary` are
+unaffected and stay separate obligations. The contract is a hypothesis
+of `Composed.discharges` and `Tariffed.total`, not an axiom, and is
+required only when the composition domain allocates or squashes a
+dictionary. Such a receipt has status `discharged-assuming-host` and
+names the assumption in `arena_assumption`, with `arena_predicate`,
+`arena_contract` and `arena_sites`, which the gate checks against the
+program. The gate does not count it unless the owner passes
+`--accept-segment-arena` (`HC_ACCEPT_SEGMENT_ARENA=1`). A receipt that
+names both contracts counts only when both are accepted.
+
+At a function that takes a `Felt252Dict` parameter, the entry bound also
+contains the credit of that dictionary (`credit(entry)`: 5020 for each
+record it already holds). That is a premise about the caller, stated in
+the receipt's `precondition`.
 
 ## 2.5 Hint constraints
 

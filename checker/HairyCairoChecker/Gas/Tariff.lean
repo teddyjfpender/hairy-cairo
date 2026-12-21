@@ -7,9 +7,11 @@ import HairyCairoChecker.SierraCasm.Kernel
 branches an execution takes are covered by the counter and the wallet. This module checks that the
 model does not understate the machine, and composes the two into one statement, `Tariffed.total`:
 
-`100 · steps + 70 · range checks + Σ_j price_j · records_j + out ≤ g0 + priced wallet(entry)`
+`100 · steps + 70 · range checks + Σ_j price_j · records_j + 800 · dictionaries + out ≤
+  g0 + credit(entry) + priced wallet(entry)`
 
-for every returning execution from a function entry, summed over the branches it takes.
+for every returning execution from a function entry, summed over the branches it takes. (The credit
+is zero for a function without dictionary parameters.)
 
 **Per branch.** The CASM fragment the kernel actually checked (`compAt`, the registry build from
 the certificate's references) fits the solver's constant for that branch:
@@ -45,19 +47,34 @@ corresponding builtin pointer (`RecordsAgree`). Since the pointers are followed 
 parameters of the builtin's declared type through every statement, a libfunc that wrote records
 without being charged for them would have to be handed the pointer, and would be refused.
 
+**Dictionary squashes.** `felt252_dict_squash` has no fixed step count: its fragment carries an
+account of its own steps (`Impl.account`). `Tariffed.squashed` proves that every machine run of it
+takes at most `squashStepsAt` steps, a function of the dictionary's records and of the refund seen
+in its results, and that those steps and its range checks fit the solver's constant plus the
+statement's value-dependent cost (`Credits.dynAt`), which the ledger pays out of the prepaid credit
+(`Gas.squash_spends`). `Tariffed.total` counts the squash with those value-dependent steps and range
+checks. An access must fit its price less the deposit. An allocation must fit its price less `800`:
+that part is what upstream prepays for the runner's own finalization of the segment arena, which
+runs outside the program; the bound shows it is never spent inside.
+
 **What is not covered.** `Tariffed.total` is about returning Sierra executions under
-`strictMeaning`: it sums each branch's worst-case step count over the branches taken. It says
+`strictMeaning`: it sums each branch's worst-case step count over the branches taken (a squash's on its values). It says
 nothing about a run that never returns, and there is no Lean statement that the number of steps of
 one whole CASM run is at most that sum; the per-branch and per-call facts (`Tariffed.within`,
 `Tariffed.call`) are what ties the summands to the machine. Both limits are named in `scope`.
 
 Refused (the receipt then stays open with an `OBL-LF-COST` reason): a statement with no kernel
-fragment, a fragment with a dynamic trace account (its steps are not a fixed bound), a branch
+fragment, a fragment with a dynamic trace account other than the squash's, a branch
 count that differs from the solver's row, a range-check base without a matching output, a builtin
 pointer handed to an implementation outside the pointer table or hidden in another type, a local
 stored without a reservation, and any program that declares a builtin whose tokens this check does
-not price (RangeCheck96, AddMod, MulMod, SegmentArena, and System unless the composition relies on
-the syscall host contract).
+not price (RangeCheck96, AddMod, MulMod, System unless the composition relies on the syscall host
+contract, and SegmentArena unless it relies on the segment-arena contract).
+
+**SegmentArena.** The arena segment is written only by `felt252_dict_new` and
+`felt252_dict_squash`; its pointer is followed like the others (three cells each). A program
+declaring it is admitted only when the composition already depends on SEGMENT-ARENA-VALIDATED
+(`Composed.arena`), so its receipt names the assumption.
 
 **System.** The System segment is written only by syscall frames. The caller's side of a
 syscall (its CASM steps) is measured here like any fragment; the OS's side is paid out of the
@@ -73,8 +90,10 @@ open HairyCairoSpec HairyCairoSpec.Refine HairyCairoSpec.Casm
 open HairyCairoSpec.Gas (BCost GStmt tokenSum tokenCount)
 open HairyCairoChecker.V1
 open HairyCairoChecker.Gas.Compose
+open HairyCairoChecker.Gas.Credits
 open HairyCairoChecker.Gas.Pointers
-open HairyCairoSpec.Gas (Cursors Edges Holes Layout PinsHold Taken Traced level outLevel total)
+open HairyCairoSpec.Gas (Arena Cursors Edges Holes Layout PinsHold Taken Took Traced WidthsHold amount
+  level outLevel total)
 
 /-- `Const` gas of the machine resources of one branch: steps and range-check cells
 (`ConstCost::cost` without holes). -/
@@ -86,14 +105,16 @@ def foreignBuiltins : List String :=
   ["RangeCheck96", "AddMod", "MulMod", "SegmentArena", "System"]
 
 /-- The builtins refused for a composition; `System` is admitted when the composition relies on
-the syscall host contract (`host`). -/
-def refusedBuiltins (host : Bool) : List String :=
-  if host then foreignBuiltins.erase "System" else foreignBuiltins
+the syscall host contract (`host`), `SegmentArena` when it relies on the segment-arena contract
+(`arena`). -/
+def refusedBuiltins (host arena : Bool) : List String :=
+  foreignBuiltins.filter fun b => !(host && b == "System") && !(arena && b == "SegmentArena")
 
 /-- The program declares only builtins whose tokens are priced here (`Const`, and the builtin
-record tokens Pedersen, Poseidon, Bitwise, EcOp), or, under the host contract, `System`. -/
-def constOnly (p : V1.Sierra) (host : Bool) : Bool :=
-  p.types.all fun (_, d) => !(refusedBuiltins host).contains d.generic
+record tokens Pedersen, Poseidon, Bitwise, EcOp), or, under their contracts, `System` and
+`SegmentArena`. -/
+def constOnly (p : V1.Sierra) (host arena : Bool) : Bool :=
+  p.types.all fun (_, d) => !(refusedBuiltins host arena).contains d.generic
 
 /-- The composition's token fee at statement `i` is the token fee of the checked implementation,
 on each of its `n` branches (and branch `0` in any case). Both sides are `Compose.tokFee` of an
@@ -152,6 +173,25 @@ def stepsAt (p : V1.Sierra) (cs : Casm) (cert : Cert) (md : Meta) (envs : Array 
   | some comp => ((comp.branches[b]?).map (·.steps.upper)).getD 0
   | none => 2
 
+/-- Machine steps of a branch taken, at most: a squash's on the values it related, `stepsAt`
+otherwise. -/
+def stepsTook (p : V1.Sierra) (cs : Casm) (cert : Cert) (md : Meta) (envs : Array (Option Env))
+    (A : Arena) (H : Sierra.RunContext) (q : Took) : Nat :=
+  if squashAt p md q.stmt then HairyCairoSpec.Gas.squashStepsAt A H.heap q.vals q.outs
+  else stepsAt p cs cert md envs q.stmt q.branch
+
+/-- Upstream's price of the runner's finalization of one dictionary segment, charged by
+`felt252_dict_new`: eight steps. -/
+def arenaPrice : Int := 800
+
+/-- Dictionaries allocated by statement `i`. -/
+def newsAt (p : V1.Sierra) (md : Meta) (i : Nat) : Int := if newAt p md i then 1 else 0
+
+/-- What the solver's constant at statement `i` pays besides the machine: an access's deposit, an
+allocation's prepaid finalization. -/
+def asideAt (p : V1.Sierra) (md : Meta) (i : Nat) : Int :=
+  depositAt p md i + arenaPrice * newsAt p md i
+
 /-- What the check follows through the program, proposed by `propose` and `reserve` and decided by
 `Tariffed`. -/
 structure Flow where
@@ -164,33 +204,57 @@ structure Flow where
 def Flow.track (F : Flow) (k : Nat) : Track := F.ptr[k]?.getD ⟨#[], #[]⟩
 
 /-- Cells of builtin `k` consumed by branch `b` of statement `i`. -/
-abbrev Flow.adv (F : Flow) (p : V1.Sierra) (md : Meta) (k i b : Nat) : Nat :=
-  advAt p md (F.track k) k i b
+abbrev Flow.cells (F : Flow) (p : V1.Sierra) (md : Meta) (k i b : Nat) : Cells :=
+  cellsAt p md (F.track k) k i b
+
+/-- Cells of builtin `k` consumed by a branch taken. -/
+def Flow.took (F : Flow) (p : V1.Sierra) (md : Meta) (k : Nat) (q : Took) : Nat :=
+  (F.cells p md k q.stmt q.branch).at q.vals q.outs
 
 /-- The local cells, for `HairyCairoSpec.Gas.Holes.Sound.balance`. -/
 def Flow.holes (F : Flow) (p : V1.Sierra) (cs : Casm) (cert : Cert) (md : Meta) : Holes where
   held i := F.held[i]?.getD 0
   term := localAt p cs cert md
 
-/-- Branch `b` of a fragment, with hole term `h`, is within the solver's branch cost, and the
-range checks read off its CASM output are the cells `n` its Sierra relation advances the
+/-- Branch `b` of a fragment, with hole term `h`, is within the solver's branch cost less `x`, and
+the range checks read off its CASM output are the cells `n` its Sierra relation advances the
 function's range-check pointer by. A fragment without a range-check base has `n = 0`: it is not
 handed the pointer. -/
-def branchWithin (comp : Compiled) (h : Int) (n b : Nat) (k : BCost) : Bool :=
+def branchWithin (comp : Compiled) (h x : Int) (n : Cells) (b : Nat) (k : BCost) : Bool :=
   match comp.branches[b]? with
   | some br =>
     match rcAdvance comp br with
-    | some a => !isCall k && a == n && decide (realCost br.steps.upper a + 10 * h ≤ base k)
+    | some a => !isCall k && n == .fixed a && decide (realCost br.steps.upper a + 10 * h + x ≤ base k)
     | none => false
   | none => false
 
 /-- The builtin records charged on branch `b` are the cells its pointers advance by, for each
 builtin record token. -/
 def RecordsAgree (p : V1.Sierra) (md : Meta) (F : Flow) (i b : Nat) : Prop :=
-  ∀ j, j < 4 → (F.adv p md (j + 1) i b : Int) = width (j + 1) * tokFeeAt p md i b j
+  ∀ j, j < 4 → match F.cells p md (j + 1) i b with
+    | .fixed n => (n : Int) = width (j + 1) * tokFeeAt p md i b j
+    | .squash => False
 
 instance (p : V1.Sierra) (md : Meta) (F : Flow) (i b : Nat) : Decidable (RecordsAgree p md F i b) := by
-  unfold RecordsAgree; infer_instance
+  unfold RecordsAgree
+  have : ∀ j, Decidable (match F.cells p md (j + 1) i b with
+      | .fixed n => (n : Int) = width (j + 1) * tokFeeAt p md i b j
+      | .squash => False) := fun j => by split <;> infer_instance
+  infer_instance
+
+/-- The row of a dictionary squash: one branch whose constant covers the squash's fixed cost, whose
+range checks are the squash's, and whose fragment is the accounted one. -/
+def SquashWithin (p : V1.Sierra) (md : Meta) (F : Flow) (i : Nat) (impl : Impl) (comp : Compiled)
+    (bs : List (Nat × BCost)) : Prop :=
+  match bs with
+  | [(_, k)] => squashAt p md i = true ∧ impl = .dictSquash ∧ comp.branches.length = 1 ∧
+      isCall k = false ∧ (HairyCairoSpec.Gas.squashFixed : Int) ≤ base k ∧
+      F.cells p md 0 i 0 = .squash ∧ RecordsAgree p md F i 0 ∧ TokAgree p md i impl 1 = true
+  | _ => False
+
+instance (p : V1.Sierra) (md : Meta) (F : Flow) (i : Nat) (impl : Impl) (comp : Compiled)
+    (bs : List (Nat × BCost)) : Decidable (SquashWithin p md F i impl comp bs) := by
+  unfold SquashWithin; split <;> infer_instance
 
 /-- The real resources of a statement are within its row of the solver's graph. -/
 def StmtWithin (p : V1.Sierra) (cs : Casm) (cert : Cert) (md : Meta) (envs : Array (Option Env))
@@ -199,16 +263,18 @@ def StmtWithin (p : V1.Sierra) (cs : Casm) (cert : Cert) (md : Meta) (envs : Arr
   | some none => (instAt p cs cert md i).isNone = true
   | some (some [(_, .call _ c add)]) =>
     (instAt p cs cert md i).isNone = true ∧ add = false ∧ realCost 2 0 ≤ c ∧
-      F.adv p md 0 i 0 = 0 ∧ RecordsAgree p md F i 0
+      F.cells p md 0 i 0 = .fixed 0 ∧ RecordsAgree p md F i 0 ∧ squashAt p md i = false ∧
+      newsAt p md i = 0
   | some (some bs) =>
     match instAt p cs cert md i, compAt p cs cert md envs i with
     | some (impl, _, _), some comp =>
+      if impl.account.isSome then SquashWithin p md F i impl comp bs else
       match holeTerm p i impl with
       | some h =>
-        impl.account.isNone = true ∧ comp.branches.length = bs.length ∧
+        squashAt p md i = false ∧ comp.branches.length = bs.length ∧
           TokAgree p md i impl bs.length = true ∧
           ∀ b, b < bs.length → RecordsAgree p md F i b ∧
-            ∀ q, bs[b]? = some q → branchWithin comp h (F.adv p md 0 i b) b q.2 = true
+            ∀ q, bs[b]? = some q → branchWithin comp h (asideAt p md i) (F.cells p md 0 i b) b q.2 = true
       | none => False
     | _, _ => False
   | none => False
@@ -220,7 +286,9 @@ instance (p : V1.Sierra) (cs : Casm) (cert : Cert) (md : Meta) (envs : Array (Op
   · infer_instance
   · infer_instance
   · split
-    · split <;> infer_instance
+    · split
+      · infer_instance
+      · split <;> infer_instance
     · infer_instance
   · infer_instance
 
@@ -266,7 +334,7 @@ structure Tariffed (p : V1.Sierra) (cs : Casm) (cert : Cert) (md : Meta) (r : Re
   /-- The positions of the builtin pointers and the local cells held. -/
   flow : Flow
   /-- No resource is priced outside `Const` and the builtin record tokens. -/
-  const : constOnly p C.host = true
+  const : constOnly p C.host C.arena = true
   /-- No other type can carry a builtin pointer. -/
   bare : barePointers p = true
   /-- Every statement of the domain is within its row. -/
@@ -289,7 +357,7 @@ def theoremName : String := "HairyCairoChecker.Gas.Tariff.Tariffed.total"
 returning Sierra execution from a function entry, the machine steps (each `function_call`'s `call`
 and `ret` included), range checks and builtin records summed over the branches it takes. -/
 def scope : String :=
-  "returning executions: sum over branches taken of steps (call+ret included), range checks and builtin records = the builtin pointers' advances; holes balanced; prefixes and one whole-run VM step count not covered"
+  "returning executions: sum over branches taken of steps (call+ret included), range checks and builtin records = the builtin pointers' advances, a dictionary squash's by its records and refund; 800 per dictionary set aside for the runner's arena finalization; holes balanced; prefixes and one whole-run VM step count not covered"
 
 theorem compAt_build {p : V1.Sierra} {cs : Casm} {cert : Cert} {md : Meta}
     {envs : Array (Option Env)} {i : Nat} {impl : Impl} {args : List Nat} {brs : List SBranch}
@@ -359,17 +427,19 @@ theorem rcAdvance_value {comp : Compiled} {br : BranchImpl} {a : Nat} {cell : Ce
   · cases hra
 
 /-- **The machine does not outrun the model.** At every statement of the composition domain
-whose kernel fragment is `comp`, every run of that fragment (in any memory and from any entry
+whose kernel fragment is `comp`, with a fixed step count (every fragment but the dictionary
+squash's, for which see `Tariffed.squashed`), every run of that fragment (in any memory and from any entry
 its refinement covers) that leaves it does so through some branch `b` after `n` steps and
 advancing the range-check pointer by `a` (the output holds the entry pointer plus `a`; `a` is
 also the advance of the tracked Sierra pointer), with
 `100 · n + 70 · a + 10 · h` at most the ledger fee of branch `b`: the amount
-`Composed.discharges` sums into the modelled cost. `h` is the model's hole term (`holeTerm`). -/
+`Composed.discharges` sums into the modelled cost. `h` is the model's hole term (`holeTerm`). An
+access's fee is what is left after its deposit, and an allocation's fee has `800` to spare. -/
 theorem Tariffed.within {p : V1.Sierra} {cs : Casm} {cert : Cert} {md : Meta} {r : Report}
     {C : Composed p md r} (T : Tariffed p cs cert md r C) {i : Nat} (dom : inDom C.own i = true)
     {impl : Impl} {args : List Nat} {brs : List SBranch} {comp : Compiled}
     (hi : instAt p cs cert md i = some (impl, args, brs))
-    (hc : compAt p cs cert md r.envs i = some comp) :
+    (hc : compAt p cs cert md r.envs i = some comp) (fixed : impl.account = none) (A : Arena) :
     ∃ ins h, impl.build (jumpOffset cert i brs) ins = some comp ∧ holeTerm p i impl = some h ∧
       ∀ {mem s t n vals origin size offset ws enabled},
         impl.helper.all (fun r => r.placed size offset ws) = true →
@@ -380,10 +450,10 @@ theorem Tariffed.within {p : V1.Sierra} {cs : Casm} {cert : Cert} {md : Meta} {r
           programPc mem enabled origin size (origin + ws.length) pc) n s t →
         ¬ fragmentPc impl.helper s.pc comp.size t.pc →
         ∃ b outs a, comp.Outcome (impl.sem ⟨mem, origin + ws.length⟩) mem s t n vals b outs ∧
-          n ≤ stepsAt p cs cert md r.envs i b ∧ a = T.flow.adv p md 0 i b ∧
-          realCost n a + 10 * h +
+          n ≤ stepsAt p cs cert md r.envs i b ∧ T.flow.cells p md 0 i b = .fixed a ∧
+          realCost n a + 10 * h + arenaPrice * newsAt p md i +
               tokenSum (Sierra.RunContext.prices ⟨mem, origin + ws.length⟩) (tokFeeAt p md i b) ≤
-            (C.L ⟨mem, origin + ws.length⟩).fee i b ∧
+            (C.L ⟨mem, origin + ws.length⟩ A).fee i b ∧
           ∀ cell k x, comp.rcBase = some (cell, k) → cell.read mem s = some x →
             [x + Felt.ofInt ((k + a : Nat) : Int)] ∈ outs := by
   obtain ⟨ins, hb⟩ := compAt_build hi hc
@@ -396,6 +466,7 @@ theorem Tariffed.within {p : V1.Sierra} {cs : Casm} {cert : Cert} {md : Meta} {r
   · rename_i bs _ hrow
     rw [hi, hc] at ok
     dsimp only at ok
+    rw [fixed, ite_eq_right (by simp)] at ok
     cases hh : holeTerm p i impl with
     | none => rw [hh] at ok; exact ok.elim
     | some h =>
@@ -403,10 +474,9 @@ theorem Tariffed.within {p : V1.Sierra} {cs : Casm} {cert : Cert} {md : Meta} {r
     refine ⟨ins, h, hb, rfl, ?_⟩
     intro mem s t n vals origin size offset ws enabled place start load bounded setting frame after
       run exit
-    obtain ⟨account, len, -, all⟩ := ok
+    obtain ⟨-, len, -, all⟩ := ok
     have proof := Impl.build_sound hb
-    have hacc : impl.account = none := Option.isNone_iff_eq_none.mp account
-    rw [hacc] at proof
+    rw [fixed] at proof
     obtain ⟨b, outs, out⟩ := Compiled.Realizes.outcome (proof : comp.Realizes impl.helper impl.sem ins)
       place start load bounded setting frame after run exit
     obtain ⟨br, hbr, _, hap, hfp, steps, ev, _⟩ := id out
@@ -419,17 +489,77 @@ theorem Tariffed.within {p : V1.Sierra} {cs : Casm} {cert : Cert} {md : Meta} {r
     split at w
     case h_2 => cases w
     rename_i a adv
-    simp only [Bool.and_eq_true, Bool.not_eq_true', decide_eq_true_eq] at w
+    simp only [Bool.and_eq_true, Bool.not_eq_true', decide_eq_true_eq, beq_iff_eq] at w
     obtain ⟨⟨nc, same⟩, w⟩ := w
-    have same : a = T.flow.adv p md 0 i b := by simpa using same
     have le := StepCount.eval_le_upper br.steps mem s
     have at_ : stepsAt p cs cert md r.envs i b = br.steps.upper := by
       unfold stepsAt; rw [hc]; simp [hbr]
     refine ⟨b, outs, a, out, by omega, same, ?_, fun cell k x hbase hx => rcAdvance_value adv hbase hap hfp ev hx⟩
     have fee : feeOf C.graph C.w i b = base q.2 := feeOf_of hrow (by rw [hq]) nc
-    show _ ≤ feeOf C.graph C.w i b + _
+    show _ ≤ feeOf C.graph C.w i b - _ + _
     rw [fee]
-    unfold realCost at w ⊢
+    unfold realCost asideAt at w
+    unfold realCost
+    omega
+  · exact ok.elim
+
+/-- **The machine cost of a dictionary squash.** At every squash of the composition domain, every run
+of the kernel's fragment that leaves it does so by the squash relation, after `n` steps with `n` at
+most `squashStepsAt` of the values related, and, when the squash finalizes a row of the validated
+segment arena `A`, `100 · n + 70 · range checks` is at most the ledger's cost of the statement on
+those values: its fee and its value-dependent cost. -/
+theorem Tariffed.squashed {p : V1.Sierra} {cs : Casm} {cert : Cert} {md : Meta} {r : Report}
+    {C : Composed p md r} (T : Tariffed p cs cert md r C) {i : Nat} (dom : inDom C.own i = true)
+    {args : List Nat} {brs : List SBranch} {comp : Compiled}
+    (hi : instAt p cs cert md i = some (.dictSquash, args, brs))
+    (hc : compAt p cs cert md r.envs i = some comp) (A : Arena) :
+    ∃ ins, Impl.dictSquash.build (jumpOffset cert i brs) ins = some comp ∧
+      ∀ {limit mem s t n vals}, A.Valid mem → HairyCairoSpec.Gas.SquashBound A mem vals →
+        comp.Setting (Impl.dictSquash.sem ⟨mem, limit⟩) ins mem s vals →
+        s.pc + comp.size < 2 ^ 64 → s.fp < 2 ^ 64 →
+        RunS mem (fun u => InRange s.pc comp.size u.pc ∧ u.ap < 2 ^ 64) n s t →
+        ¬ InRange s.pc comp.size t.pc →
+        ∃ outs, (Impl.dictSquash.sem ⟨mem, limit⟩).rel 0 vals outs ∧
+          n ≤ HairyCairoSpec.Gas.squashStepsAt A mem vals outs ∧
+          realCost n (HairyCairoSpec.Gas.squashChecks vals outs) +
+              tokenSum (Sierra.RunContext.prices ⟨mem, limit⟩) (tokFeeAt p md i 0) ≤
+            (C.L ⟨mem, limit⟩ A).fee i 0 + (C.L ⟨mem, limit⟩ A).dyn i 0 vals outs := by
+  obtain ⟨ins, hb⟩ := compAt_build hi hc
+  refine ⟨ins, hb, ?_⟩
+  intro limit mem s t n vals valid bound setting fit frame run exit
+  obtain ⟨-, dynamic⟩ := Impl.build_sound hb
+  obtain ⟨b, outs, br, d, -, -, -, -, -, rel, acc⟩ :=
+    dynamic limit mem s t n vals setting fit frame run exit
+  obtain ⟨rfl, r, g, a, e, r', g', a', q, q', u, hv, ho, tr, hn, -⟩ := acc
+  have steps := HairyCairoSpec.Gas.squash_steps (H := ⟨mem, limit⟩) valid bound hv ho tr
+  have spends := (HairyCairoSpec.Gas.squash_spends (H := ⟨mem, limit⟩) valid bound rel).2
+  dsimp only at steps spends
+  refine ⟨outs, rel, by omega, ?_⟩
+  have ok := T.stmts i (C.size ▸ inDom_lt dom) dom
+  unfold StmtWithin at ok
+  split at ok
+  · rw [hi] at ok; cases ok
+  · rw [hi] at ok; cases ok.1
+  · rename_i bs _ hrow
+    rw [hi, hc] at ok
+    dsimp only at ok
+    rw [ite_eq_left (show Impl.dictSquash.account.isSome = true from rfl)] at ok
+    unfold SquashWithin at ok
+    split at ok
+    case h_2 => exact ok.elim
+    rename_i t' k _
+    obtain ⟨sq, -, -, nc, le, -⟩ := ok
+    have fee : feeOf C.graph C.w i 0 = base k := feeOf_of (t := t') hrow rfl nc
+    show _ ≤ feeOf C.graph C.w i 0 - depositAt p md i + _ + dynAt p md A ⟨mem, limit⟩ i vals outs
+    rw [fee]
+    have dep : depositAt p md i = 0 := by
+      unfold squashAt at sq
+      unfold depositAt
+      split at sq
+      · rename_i src; rw [src]
+      · cases sq
+    simp only [dynAt, sq, ↓reduceIte, dep]
+    unfold realCost
     omega
   · exact ok.elim
 
@@ -459,6 +589,7 @@ theorem Tariffed.records {p : V1.Sierra} {cs : Casm} {cert : Cert} {md : Meta} {
       rename_i impl args' brs' comp hi' hc
       rw [hi] at hi'
       cases hi'
+      rw [ite_eq_right (by simp [Impl.account])] at ok
       split at ok
       case h_2 => exact ok.elim
       obtain ⟨-, -, agree, -⟩ := ok
@@ -482,41 +613,66 @@ variable {p : V1.Sierra} {cs : Casm} {cert : Cert} {md : Meta} {r : Report} {C :
 private theorem inGraph {i : Nat} (d : inDom C.own i = true) : i < C.graph.size :=
   C.size ▸ inDom_lt d
 
-/-- One row: the machine resources of a branch that can be taken are within its ledger fee. -/
-theorem Tariffed.row (T : Tariffed p cs cert md r C) (H : Sierra.RunContext) {i b : Nat}
-    (d : inDom C.own i = true) (tk : Taken (strictMeaning p md) i b) :
-    100 * (stepsAt p cs cert md r.envs i b : Int) + 70 * (T.flow.adv p md 0 i b : Int) +
-        10 * holeAt p cs cert md i + tokenSum H.prices (tokFeeAt p md i b) ≤ (C.L H).fee i b ∧
-      RecordsAgree p md T.flow i b := by
+/-- One row: the machine resources of a branch taken at a state of `R` are within its ledger cost. -/
+theorem Tariffed.row (T : Tariffed p cs cert md r C) (H : Sierra.RunContext) (A : Arena)
+    {R : Nat → Env Value → Prop}
+    (arena : C.arena = true → HairyCairoSpec.Gas.ArenaBound (strictMeaning p md) H R A) {q : Took}
+    (d : inDom C.own q.stmt = true) (tk : Taken (strictMeaning p md) H R q) :
+    100 * (stepsTook p cs cert md r.envs A H q : Int) + 70 * (T.flow.took p md 0 q : Int) +
+        10 * holeAt p cs cert md q.stmt + arenaPrice * newsAt p md q.stmt +
+        tokenSum H.prices (tokFeeAt p md q.stmt q.branch) ≤ (C.L H A).cost q ∧
+      RecordsAgree p md T.flow q.stmt q.branch := by
+  obtain ⟨i, b, vals, outs⟩ := q
+  dsimp only at d ⊢
   have ok := T.stmts i (inGraph d) d
   have comp := (C.stmtAt d).2
   have fits : ∀ bs, C.graph[i]? = some (some bs) → b < bs.length := by
     intro bs hrow
-    rcases tk with ⟨sem, args, brs, hp, lt⟩ | ⟨e, ps, args, xs, hp, rfl⟩
-    · simp only [hp, InvokeCheck, hrow] at comp
+    rcases tk with ⟨sem, args, brs, hp, lt, -⟩ | ⟨e, ps, args, xs, hp, rfl, -⟩
+    · simp only at hp lt
+      simp only [hp, InvokeCheck, hrow] at comp
       omega
-    · simp only [hp, CallCheck, hrow] at comp
+    · simp only at hp
+      simp only [hp, CallCheck, hrow] at comp
       split at comp
       · rename_i eq; cases eq; exact Nat.zero_lt_one
       · exact comp.elim
-  show _ ≤ feeOf C.graph C.w i b + _ ∧ _
+  show _ ≤ feeOf C.graph C.w i b - depositAt p md i + _ + dynAt p md A H i vals outs ∧ _
+  unfold stepsTook Flow.took
+  dsimp only
   unfold StmtWithin at ok
   split at ok
   · rename_i hrow
-    rcases tk with ⟨sem, args, brs, hp, lt⟩ | ⟨e, ps, args, xs, hp, rfl⟩
-    · simp only [hp, InvokeCheck, hrow] at comp
-    · simp only [hp, CallCheck, hrow] at comp
+    rcases tk with ⟨sem, args, brs, hp, -⟩ | ⟨e, ps, args, xs, hp, -⟩
+    · simp only at hp; simp only [hp, InvokeCheck, hrow] at comp
+    · simp only at hp; simp only [hp, CallCheck, hrow] at comp
   · rename_i t e c add hrow
     have lt := fits _ hrow
     have b0 : b = 0 := by simpa using lt
     subst b0
-    obtain ⟨no, -, le, zero, recs⟩ := ok
+    obtain ⟨no, -, le, zero, recs, nsq, nnew⟩ := ok
     have no := Option.isNone_iff_eq_none.mp no
     have steps : stepsAt p cs cert md r.envs i 0 = 2 := by simp [stepsAt, compAt, no]
     have holes : holeAt p cs cert md i = 0 := by simp [holeAt, no]
     have fee : feeOf C.graph C.w i 0 = c := by simp [feeOf, hrow]
+    have dep : depositAt p md i = 0 := by
+      rcases tk with ⟨sem, args, brs, hp, -⟩ | ⟨e, ps, args, xs, hp, -⟩
+      · simp only at hp
+        simp only [hp, InvokeCheck, hrow] at comp
+        have := comp.2 0 (by omega)
+        unfold BranchAt at this
+        split at this
+        · rename_i e1 e2; cases e2; cases this.2.1
+        · exact this.elim
+      · simp only at hp
+        simp only [hp, CallCheck, hrow] at comp
+        split at comp
+        · exact comp.2.2.2.2.2.2.2.2.2.2.2.2
+        · exact comp.elim
     refine ⟨?_, recs⟩
-    rw [steps, holes, fee, zero]
+    simp only [nsq, dynAt, Bool.false_eq_true, ↓reduceIte]
+    rw [steps, holes, fee, zero, nnew, dep]
+    show 100 * _ + 70 * ((0 : Nat) : Int) + _ + _ + _ ≤ _
     unfold realCost at le
     omega
   · rename_i bs _ hrow
@@ -525,9 +681,46 @@ theorem Tariffed.row (T : Tariffed p cs cert md r C) (H : Sierra.RunContext) {i 
     case h_2 => exact ok.elim
     rename_i impl args brs comp' hi hc
     split at ok
+    · -- the squash
+      unfold SquashWithin at ok
+      split at ok
+      case h_2 => exact ok.elim
+      rename_i t' k _
+      have b0 : b = 0 := by simpa using lt
+      subst b0
+      obtain ⟨sq, rfl, -, nc, le, cells, recs, -⟩ := ok
+      refine ⟨?_, recs⟩
+      have fee : feeOf C.graph C.w i 0 = base k := feeOf_of (t := t') hrow rfl nc
+      have holes : holeAt p cs cert md i = 0 := by simp [holeAt, hi, holeTerm]
+      have sq' := sq
+      unfold squashAt at sq'
+      split at sq'
+      case h_2 => cases sq'
+      rename_i as bs' src
+      have dep : depositAt p md i = 0 := by unfold depositAt; rw [src]
+      have nnew : newsAt p md i = 0 := by simp [newsAt, newAt, src]
+      have spends : 100 * (HairyCairoSpec.Gas.squashStepsAt A H.heap vals outs : Int) +
+          70 * (HairyCairoSpec.Gas.squashChecks vals outs : Int) ≤
+          HairyCairoSpec.Gas.squashFixed + HairyCairoSpec.Gas.squashDyn A H.heap vals outs := by
+        rcases tk with ⟨sem, args, brs, hp, -, rel, V, rv, hv⟩ | ⟨e, ps, args, xs, hp, -⟩
+        · simp only at hp rel rv hv
+          obtain rfl := strict_of_tracked hp _ _ _ src rfl
+          have bound := arena (by simp [Composed.arena, arena_of_dict (p := p) (md := md) d (.inr sq)])
+          exact (HairyCairoSpec.Gas.squash_spends bound.valid
+            (bound.squash i V args brs vals rv hp hv) rel).2
+        · simp only at hp
+          simp only [hp, CallCheck, hrow] at comp
+          split at comp
+          · rename_i eq; cases eq; cases nc
+          · exact comp.elim
+      simp only [sq, dynAt, ↓reduceIte]
+      rw [cells, fee, holes, dep, nnew]
+      show _ + 70 * ((HairyCairoSpec.Gas.squashChecks vals outs : Nat) : Int) + _ + _ + _ ≤ _
+      omega
+    split at ok
     case h_2 => exact ok.elim
     rename_i h hh
-    obtain ⟨-, -, -, all⟩ := ok
+    obtain ⟨nsq, -, -, all⟩ := ok
     obtain ⟨recs, w⟩ := all b lt
     refine ⟨?_, recs⟩
     have w := w bs[b] (List.getElem?_eq_getElem lt)
@@ -544,8 +737,10 @@ theorem Tariffed.row (T : Tariffed p cs cert md r C) (H : Sierra.RunContext) {i 
     have holes : holeAt p cs cert md i = h := by simp [holeAt, hi, hh]
     have fee : feeOf C.graph C.w i b = base bs[b].2 :=
       feeOf_of hrow (List.getElem?_eq_getElem lt) nc
-    rw [steps, holes, fee, ← same]
-    unfold realCost at w
+    simp only [nsq, dynAt, Bool.false_eq_true, ↓reduceIte]
+    rw [steps, holes, fee, same]
+    show _ + 70 * ((a : Nat) : Int) + _ + _ + _ ≤ _
+    unfold realCost asideAt at w
     omega
   · exact ok.elim
 
@@ -559,30 +754,6 @@ theorem local_le_hole (i : Nat) : localAt p cs cert md i ≤ holeAt p cs cert md
     | some s =>
       obtain ⟨impl, args, brs⟩ := s
       cases impl <;> simp_all [holeTerm]
-
-/-- The composition domain is closed under the program's edges. -/
-theorem edges (C : Composed p md r) : Edges (strictMeaning p md) (fun i => inDom C.own i = true) where
-  invoke := by
-    intro i sem args brs d hp b t xs br
-    have ok := (C.stmtAt d).2
-    simp only [hp] at ok
-    unfold InvokeCheck at ok
-    split at ok
-    case h_2 => exact ok.elim
-    have := ok.2 b (List.getElem?_eq_some_iff.mp br).choose
-    unfold BranchAt at this
-    rw [br] at this
-    split at this
-    · rename_i e _; cases e; exact this.2.2.2.1
-    · exact this.elim
-  call := by
-    intro i e ps args xs d hp
-    have ok := (C.stmtAt d).2
-    simp only [hp] at ok
-    unfold CallCheck at ok
-    split at ok
-    case h_2 => exact ok.elim
-    exact ⟨ok.2.2.2.2.1, ok.2.2.2.2.2.1⟩
 
 /-- The pointer of each priced builtin is accounted for. -/
 theorem Tariffed.cursors (T : Tariffed p cs cert md r C) {k : Nat} (hk : k < kinds.length)
@@ -607,10 +778,10 @@ theorem Tariffed.locals (T : Tariffed p cs cert md r C) :
     exact ok
 
 /-- Cells of builtin `k` consumed along a trace. -/
-def Tariffed.uses (T : Tariffed p cs cert md r C) (k : Nat) (π : List (Nat × Nat)) : Nat :=
+def Tariffed.uses (T : Tariffed p cs cert md r C) (k : Nat) (π : List Took) : Nat :=
   ((T.flow.track k).cursors p md k).uses π
 
-private theorem total_tokenSum (ps : Nat → Int) (f : Nat → Nat → Nat → Int) (π : List (Nat × Nat)) :
+private theorem total_tokenSum (ps : Nat → Int) (f : Nat → Nat → Nat → Int) (π : List Took) :
     total (fun i b => tokenSum ps (f i b)) π = tokenSum ps fun j => total (fun i b => f i b j) π := by
   induction π with
   | nil => exact (HairyCairoSpec.Gas.tokenSum_zero ps).symm
@@ -620,50 +791,60 @@ private theorem total_tokenSum (ps : Nat → Int) (f : Nat → Nat → Nat → I
 /-- The modelled cost of a given returning execution is paid for: the second half of
 `Composed.discharges`, for the cost along its trace. -/
 theorem paid (C : Composed p md r) {f : SFunc} (hf : f ∈ p.funcs) {H : Sierra.RunContext}
-    {V : Env Value} {g0 : Int} (lv : level (C.L H) f.entry V = some g0)
-    (pins : PinsHold (C.L H) f.entry V) (budget : g0 + (C.L H).w f.entry < 2^64)
+    {A : Arena} {V : Env Value} {g0 : Int} (lv : level (C.L H A) f.entry V = some g0)
+    (pins : PinsHold (C.L H A) f.entry V) (widths : WidthsHold (C.credits.widAt f.entry) V)
+    (budget : g0 + (C.L H A).cred f.entry V + (C.L H A).w f.entry < 2^64)
     (host : C.host = true → HairyCairoSpec.Gas.SyscallGasHost (strictMeaning p md) H f.entry V)
-    {vs : List Value} {π : List (Nat × Nat)} (tr : Traced (strictMeaning p md) H f.entry V vs π) :
-    ∃ out, outLevel (C.L H) f.entry vs = some out ∧ 0 ≤ out ∧
-      out + total (C.L H).fee π ≤ g0 + (C.L H).w f.entry := by
-  have S := C.sound H (fun j W => Prefix (strictMeaning p md) H f.entry V j W)
-    (fun hh i W op args brs vals rch hp hv => host hh i W op args brs vals rch hp hv)
+    (arena : C.arena = true → HairyCairoSpec.Gas.ArenaHost (strictMeaning p md) H f.entry V A)
+    {vs : List Value} {π : List Took} (tr : Traced (strictMeaning p md) H f.entry V vs π) :
+    ∃ out, outLevel (C.L H A) f.entry vs = some out ∧ 0 ≤ out ∧
+      out + (C.L H A).credOut f.entry vs + amount (C.L H A).cost π ≤
+        g0 + (C.L H A).cred f.entry V + (C.L H A).w f.entry := by
+  have S := C.sound H A (fun j W => Prefix (strictMeaning p md) H f.entry V j W)
+    (fun j W pf => C.states hf widths pf)
+    (fun hh i W op args brs vals rch hp hv => host hh i W op args brs vals rch hp hv) arena
   have entry := C.entries f hf
-  have we : 0 ≤ (C.L H).w f.entry := by
+  have we : 0 ≤ (C.L H A).w f.entry := by
     have := HairyCairoSpec.Gas.funded.statement C.funded (C.size ▸ inDom_lt entry.1)
     have := C.tokenWallet_nonneg H entry.1
     show 0 ≤ C.w f.entry + _
     omega
-  have r0 : HairyCairoSpec.Gas.resVal (C.L H) f.entry V = 0 :=
+  have r0 : HairyCairoSpec.Gas.resVal (C.L H A) f.entry V = 0 :=
     HairyCairoSpec.Gas.resVal_none entry.2.2.2
   obtain ⟨-, out, ol, pos, le⟩ := S.costed HairyCairoSpec.Gas.closed_prefix
-    (Traced.costed (L := C.L H) tr) entry.1 lv (by rw [r0]; omega) we pins .here
+    (Traced.costed (L := C.L H A) tr (dynAt_call p md A H)) entry.1 lv (by rw [r0]; omega) we pins .here
   exact ⟨out, ol, pos, by omega⟩
 
 /-- **Machine cost of a whole execution.** For every function of the program and every returning
 execution from its entry, under the hypotheses of `Composed.discharges`, there is a list `π` of
 the branches the execution takes (callees included) such that:
 
-* `100 · steps + 70 · range checks + Σ_j price_j · records_j + out ≤ g0 + priced wallet(entry)`,
-  with `out` the returned counter. `steps` sums `stepsAt` over `π`: each fragment branch's
-  worst-case step count, which bounds the steps of every machine run of it (`Tariffed.within`),
-  and two steps for each call (`Tariffed.call`);
-* **range checks and records are pointer advances**: for each of the five builtins, a function
+* `100 · steps + 70 · range checks + Σ_j price_j · records_j + 800 · dictionaries + out +
+  returned credit ≤ g0 + credit(entry) + priced wallet(entry)`, with `out` the returned counter.
+  `steps` sums `stepsTook` over `π`: each fragment branch's worst-case step count, which bounds the
+  steps of every machine run of it (`Tariffed.within`; a dictionary squash's, on the values it
+  relates, `Tariffed.squashed`), and two steps for each call (`Tariffed.call`). `dictionaries`
+  counts the allocations. Both credits are those of dictionaries passed in and out, never negative
+  and zero for a function without them (`Composed.entry_credit`);
+* **range checks and records are pointer advances**: for each of the six builtins, a function
   that takes its pointer returns that pointer advanced by exactly the cells counted, one per range
   check and `width` per record, and the count is zero in a function whose signature has none.
 
 No memory-hole credit is left in the bound: the hole terms of `π` sum to at least zero because
 every stored local cell was reserved in its frame (`Tariffed.locals`). -/
 theorem Tariffed.total (T : Tariffed p cs cert md r C) {f : SFunc} (hf : f ∈ p.funcs)
-    {H : Sierra.RunContext} {V : Env Value} {g0 : Int} (lv : level (C.L H) f.entry V = some g0)
-    (pins : PinsHold (C.L H) f.entry V) (budget : g0 + (C.L H).w f.entry < 2^64)
+    {H : Sierra.RunContext} {A : Arena} {V : Env Value} {g0 : Int} (lv : level (C.L H A) f.entry V = some g0)
+    (pins : PinsHold (C.L H A) f.entry V) (widths : WidthsHold (C.credits.widAt f.entry) V)
+    (budget : g0 + (C.L H A).cred f.entry V + (C.L H A).w f.entry < 2^64)
     (host : C.host = true → HairyCairoSpec.Gas.SyscallGasHost (strictMeaning p md) H f.entry V)
+    (arena : C.arena = true → HairyCairoSpec.Gas.ArenaHost (strictMeaning p md) H f.entry V A)
     {vs : List Value} (ret : Returns (strictMeaning p md) H f.entry V vs) :
     ∃ π out, Traced (strictMeaning p md) H f.entry V vs π ∧
-      outLevel (C.L H) f.entry vs = some out ∧ 0 ≤ out ∧
-      100 * total (fun i b => (stepsAt p cs cert md r.envs i b : Int)) π + 70 * (T.uses 0 π : Int) +
-          tokenSum H.prices (fun j => total (fun i b => tokFeeAt p md i b j) π) + out ≤
-        g0 + (C.L H).w f.entry ∧
+      outLevel (C.L H A) f.entry vs = some out ∧ 0 ≤ out ∧
+      100 * amount (fun q => (stepsTook p cs cert md r.envs A H q : Int)) π + 70 * (T.uses 0 π : Int) +
+          tokenSum H.prices (fun j => total (fun i b => tokFeeAt p md i b j) π) +
+          arenaPrice * total (fun i _ => newsAt p md i) π + out + (C.L H A).credOut f.entry vs ≤
+        g0 + (C.L H A).cred f.entry V + (C.L H A).w f.entry ∧
       (∀ j, j < 4 → (T.uses (j + 1) π : Int) = width (j + 1) * total (fun i b => tokFeeAt p md i b j) π) ∧
       ∀ k, k < kinds.length →
         (f.params.filter (fun q => isKind p k q.2) = [] → T.uses k π = 0) ∧
@@ -671,34 +852,46 @@ theorem Tariffed.total (T : Tariffed p cs cert md r C) {f : SFunc} (hf : f ∈ p
           V.find? x = some [ptr] →
           vs[f.rets.findIdx (isKind p k)]? = some [ptr + Felt.ofNat' (T.uses k π)] := by
   obtain ⟨π, tr⟩ := Traced.of_returns ret
-  obtain ⟨out, ol, pos, le⟩ := paid C hf lv pins budget host tr
+  obtain ⟨out, ol, pos, le⟩ := paid C hf lv pins widths budget host arena tr
   have d : inDom C.own f.entry = true := (C.entries f hf).1
-  have mem := tr.mem (edges C) d
+  have mem := tr.mem C.edges (HairyCairoSpec.Gas.closed_prefix (P := strictMeaning p md) (H := H)
+    (i0 := f.entry) (V0 := V)) d .here
   have flow := T.entries f hf
   refine ⟨π, out, tr, ol, pos, ?_, fun j hj => ?_, fun k hk => ?_⟩
-  · have rows := HairyCairoSpec.Gas.total_le (π := π)
-      (f := fun i b => 100 * (stepsAt p cs cert md r.envs i b : Int) +
-        70 * (T.flow.adv p md 0 i b : Int) + 10 * holeAt p cs cert md i +
-          tokenSum H.prices (tokFeeAt p md i b))
-      (g := (C.L H).fee) fun q hq => (T.row H (mem q hq).1 (mem q hq).2).1
-    simp only [HairyCairoSpec.Gas.total_add, HairyCairoSpec.Gas.total_mul, total_tokenSum] at rows
-    have bal := T.locals.balance (edges C) tr d
+  · have rows := HairyCairoSpec.Gas.amount_le (π := π)
+      (F := fun q => 100 * (stepsTook p cs cert md r.envs A H q : Int) +
+        70 * (T.flow.took p md 0 q : Int) + 10 * holeAt p cs cert md q.stmt +
+          arenaPrice * newsAt p md q.stmt + tokenSum H.prices (tokFeeAt p md q.stmt q.branch))
+      (G := (C.L H A).cost) fun q hq => (T.row H A arena (mem q hq).1 (mem q hq).2).1
+    simp only [HairyCairoSpec.Gas.amount_add, HairyCairoSpec.Gas.amount_mul] at rows
+    have toks := total_tokenSum H.prices (fun i b j => tokFeeAt p md i b j) π
+    change amount (fun q => tokenSum H.prices (tokFeeAt p md q.stmt q.branch)) π = _ at toks
+    rw [toks] at rows
+    change _ + 10 * HairyCairoSpec.Gas.total (fun i _ => holeAt p cs cert md i) π +
+      arenaPrice * HairyCairoSpec.Gas.total (fun i _ => newsAt p md i) π + _ ≤ _ at rows
+    have bal := T.locals.balance C.edges tr d
     have zero : (T.flow.holes p cs cert md).held f.entry = 0 := flow.1
     have holes : HairyCairoSpec.Gas.total (fun i _ => localAt p cs cert md i) π ≤ HairyCairoSpec.Gas.total (fun i _ => holeAt p cs cert md i) π :=
       HairyCairoSpec.Gas.total_le fun q _ => local_le_hole q.1
     have uses := Cursors.uses_total ((T.flow.track 0).cursors p md 0) π
     rw [zero] at bal
     change 0 ≤ ((0 : Nat) : Int) + HairyCairoSpec.Gas.total (fun i _ => localAt p cs cert md i) π at bal
-    change ((T.uses 0 π : Nat) : Int) = HairyCairoSpec.Gas.total (fun i b => (T.flow.adv p md 0 i b : Int)) π at uses
+    change ((T.uses 0 π : Nat) : Int) = amount (fun q => (T.flow.took p md 0 q : Int)) π at uses
     omega
   · have uses := Cursors.uses_total ((T.flow.track (j + 1)).cursors p md (j + 1)) π
-    change ((T.uses (j + 1) π : Nat) : Int) = HairyCairoSpec.Gas.total (fun i b => (T.flow.adv p md (j + 1) i b : Int)) π at uses
+    change ((T.uses (j + 1) π : Nat) : Int) = amount (fun q => (T.flow.took p md (j + 1) q : Int)) π at uses
+    have each : ∀ q ∈ π, (T.flow.took p md (j + 1) q : Int) =
+        width (j + 1) * tokFeeAt p md q.stmt q.branch j := by
+      intro q hq
+      have recs := (T.row H A arena (mem q hq).1 (mem q hq).2).2 j hj
+      unfold Flow.took
+      split at recs
+      · rename_i n hn; rw [hn]; exact recs
+      · exact recs.elim
     rw [uses, ← HairyCairoSpec.Gas.total_mul]
-    refine Int.le_antisymm (HairyCairoSpec.Gas.total_le fun q hq => ?_)
-      (HairyCairoSpec.Gas.total_le fun q hq => ?_)
-    · exact Int.le_of_eq ((T.row H (mem q hq).1 (mem q hq).2).2 j hj)
-    · exact Int.le_of_eq ((T.row H (mem q hq).1 (mem q hq).2).2 j hj).symm
-  · obtain ⟨none_, some_⟩ := (T.cursors hk H).advance (edges C) tr d
+    exact Int.le_antisymm (HairyCairoSpec.Gas.amount_le fun q hq => Int.le_of_eq (each q hq))
+      (HairyCairoSpec.Gas.amount_le fun q hq => Int.le_of_eq (each q hq).symm)
+  · obtain ⟨none_, some_⟩ := (T.cursors hk H).advance C.edges tr d
     have e := flow.2 k hk
     unfold EntryPtr at e
     refine ⟨fun no => none_ ?_, fun x ptr hx hv => ?_⟩
@@ -724,7 +917,7 @@ statement of the domain in that frame resumes the caller at `i + 1` with its own
 the call charges both, `100` each. -/
 theorem Tariffed.call (T : Tariffed p cs cert md r C) {i e : Nat} {ps args xs : List Nat}
     (d : inDom C.own i = true) (hp : strictMeaning p md i = some (.call e ps args xs)) :
-    (∀ H, 2 * 100 ≤ (C.L H).fee i 0) ∧
+    (∀ H A, 2 * 100 ≤ (C.L H A).fee i 0) ∧
     ∀ {mem : Memory} {origin : Nat} {s t : Registers}, Loaded mem origin cs.bytecode.toList →
       origin + cs.bytecode.size < 2 ^ 64 → s.pc = origin + pcOfCert cert i → s.fp < 2 ^ 64 →
       Step mem s t →
@@ -737,7 +930,7 @@ theorem Tariffed.call (T : Tariffed p cs cert md r C) {i e : Nat} {ps args xs : 
   simp only [hp] at code
   obtain ⟨valid, slice, next, inside⟩ := code
   have words := sliceB_slice slice
-  refine ⟨fun H => ?_, ?_⟩
+  refine ⟨fun H A => ?_, ?_⟩
   · have ok := (C.stmtAt d).2
     simp only [hp] at ok
     unfold CallCheck at ok
@@ -749,8 +942,9 @@ theorem Tariffed.call (T : Tariffed p cs cert md r C) {i e : Nat} {ps args xs : 
     simp only [hrow] at w
     have fee : feeOf C.graph C.w i 0 = c := by simp [feeOf, hrow]
     have := Composed.tokenFee_nonneg (p := p) (md := md) H i 0
-    show _ ≤ feeOf C.graph C.w i 0 + _
-    rw [fee]
+    have dep : depositAt p md i = 0 := ok.2.2.2.2.2.2.2.2.2.2.2.2
+    show _ ≤ feeOf C.graph C.w i 0 - _ + _
+    rw [fee, dep]
     have := w.2.2.1
     unfold realCost at this
     omega
@@ -794,7 +988,8 @@ def explain (p : V1.Sierra) (cs : Casm) (cert : Cert) (md : Meta) (envs : Array 
     | some (impl, _, _), some comp =>
       let h := (holeTerm p i impl).getD 0
       if (holeTerm p i impl).isNone then s!"{here}: no type size for the hole term"
-      else if impl.account.isSome then s!"{here}: fragment with a dynamic step account"
+      else if impl.account.isSome then
+        s!"{here}: the dictionary squash's row or range-check pointer does not match its account"
       else if !TokAgree p md i impl bs.length then s!"{here}: token fee differs from the checked implementation"
       else if comp.branches.length != bs.length then s!"{here}: branch count differs from the solver"
       else
@@ -805,13 +1000,17 @@ def explain (p : V1.Sierra) (cs : Casm) (cert : Cert) (md : Meta) (envs : Array 
             | none => some s!"branch {b}: no output for the range-check pointer"
             | some a =>
               if isCall k then some s!"branch {b} is a call"
-              else if a != F.adv p md 0 i b then
-                some s!"branch {b}: {a} range checks in the CASM, {F.adv p md 0 i b} by the Sierra pointer"
+              else if F.cells p md 0 i b != .fixed a then
+                let sierra := match F.cells p md 0 i b with
+                  | .fixed n => toString n
+                  | .squash => "a value-dependent number"
+                some s!"branch {b}: {a} range checks in the CASM, {sierra} by the Sierra pointer"
               else if !decide (RecordsAgree p md F i b) then
                 some s!"branch {b}: builtin records differ from the pointer advance"
-              else if realCost br.steps.upper a + 10 * h ≤ base k then none
+              else if realCost br.steps.upper a + 10 * h + asideAt p md i ≤ base k then none
               else some s!"branch {b}: machine {realCost br.steps.upper a} ({br.steps.upper} \
-                steps, {a} range checks){if h != 0 then s!" + holes {10 * h}" else ""} > tariff {base k}"
+                steps, {a} range checks){if h != 0 then s!" + holes {10 * h}" else ""}\
+                {if asideAt p md i != 0 then s!" + set aside {asideAt p md i}" else ""} > tariff {base k}"
           | _, _ => some s!"branch {b} missing"
         s!"{here}: {", ".intercalate bad}"
     | _, _ => s!"{here}: no kernel fragment"
@@ -850,7 +1049,7 @@ def check (p : V1.Sierra) (cs : Casm) (cert : Cert) (md : Meta) (r : Report)
     let sites := (List.range n).filter fun i => inDom C.own i && bad i
     let more := if sites.length > 1 then s!" ({sites.length - 1} more statements)" else ""
     s!"OBL-LF-COST: {what (sites.headD 0)}{more}"
-  if hk : constOnly p C.host = true then
+  if hk : constOnly p C.host C.arena = true then
     if hb : barePointers p = true then
       let ptr ← ((List.range kinds.length).mapM (propose p md n)).mapError (s!"OBL-LF-COST: {·}")
       let F : Flow := ⟨ptr.toArray, reserve p cs cert md C.own⟩
@@ -874,7 +1073,7 @@ def check (p : V1.Sierra) (cs : Casm) (cert : Cert) (md : Meta) (r : Report)
     else throw "OBL-LF-COST: a declared type contains a builtin pointer"
   else
     let names := p.types.filterMap fun (_, d) =>
-      if (refusedBuiltins C.host).contains d.generic then some d.generic else none
+      if (refusedBuiltins C.host C.arena).contains d.generic then some d.generic else none
     throw s!"OBL-LF-COST: builtins with unpriced tokens: {", ".intercalate names.eraseDups}"
 
 end HairyCairoChecker.Gas.Tariff
