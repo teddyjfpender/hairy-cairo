@@ -227,9 +227,9 @@ CASM is a local product. No on-chain class identity is assumed or proved.
 
 [TokenFamily.check](../../checker/HairyCairoChecker/TokenFamily.lean) turns
 a proposed data layout into a family of CPU executions on each class.
-Two markers in the untrusted data propose independent limb variables.
+Markers in the untrusted data propose six limb variables and their sums.
 The code and expected ports use their own specifications. The verifier
-constructs each step again and proves that every small assignment works.
+constructs each step again for every assignment in the stated domain.
 Only checked identity laws are available. It verifies the range cells,
 external Pedersen tuples, entry frame, before/after counters, calldata,
 system requests and replies, event spans, payload and restored PC and FP
@@ -239,7 +239,16 @@ in the same memory. No PC trace is supplied.
 | --- | --- | --- |
 | `balance_of` | Both limbs of the stored value | Owner 11 or 22 on instance 12345, owner 22 on 12346 |
 | `transfer` success | Any two-limb balance, sending that entire amount | Owner 11 to empty 22 or back to 11, with the second read seeing the debit |
+| `transfer` partial | Amount, sender remainder and prior recipient balance with no limb carry or borrow | 11 to 22 or self, preserving the debit before the credit |
 | `transfer` panic | Any low limb, high limb zero | Owner 11 attempts to send 2^128 to 22 and receives the insufficient balance panic |
+
+`Family.transfer_domain` proves the two preset paths cover every assignment
+in the partial-transfer domain. The sender starts with the requested amount
+plus the remainder. Each sum must fit in a 128-bit limb. When the high limb
+of the remainder is nonzero the preset skips the low comparison, consumes
+one fewer range cell and returns 250 more gas. When the high limb is zero
+the proof checks the longer path. A self-transfer always credits the
+remainder it just wrote. The component contracts use a single cost path.
 
 [TokenTrace.balanceOf and transfer](../../checker/HairyCairoChecker/TokenTrace.lean)
 are separate host results. They use the registered footprint and canonical
@@ -252,8 +261,7 @@ The CPU theorem constructs a witness for the stated scenarios with fixed gas,
 prices and allocation. The hash answer table and pinned class identification
 are external. It does not establish uniqueness across arbitrary hints, Cairo
 source elaboration for the stateful methods, or a general source-to-deployment
-theorem. Both token addresses use the same class. Arbitrary partial transfers at
-the CPU layer, other selectors, OZ accounts and Ekubo remain open.
+theorem. Both token addresses use the same class. Carries and borrows at the CPU layer, other selectors, OZ accounts and Ekubo remain open.
 
 ### Reuse on other classes
 
@@ -264,7 +272,9 @@ selects `balance_of` and `transfer` by their selectors from the compiled
 entry tables. Five classes exercise the same `Family.checkWith` rule as the
 OZ preset, including standalone ERC20, mintable, ownable, embedded ERC20
 and the four-component contract. Each receives two open balance reads,
-one sweep to an empty recipient and one self-transfer. The transfers
+sweeps and partial transfers to self and to another account, and one
+insufficient-funds call. The latter returns `u256_sub Overflow` with a
+version-specific gas counter and no writes or events. Successful transfers
 return unit and put the two addresses in the event data. The policy
 records the expected event prefix and gas counter for each compiled ABI.
 The checker rejects missing builtin answers, swapped syscall cells,

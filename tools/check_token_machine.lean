@@ -8,7 +8,7 @@ private structure Batch where
   answers : List (List Nat)
   base : Program
   opt : Program
-  families : List Pair
+  families : List (String × Pair)
   pairs : List Pair
   deriving Lean.FromJson
 
@@ -40,13 +40,15 @@ private def check (b : Batch) : Except String Nat := do
       (p.entries.map (·.selector)).eraseDups.length == 19 &&
       p.entries.all (fun e => b.pairs.any (fun x => x.request.c.name == e.name))) "selector coverage"
   let mut covered := []
-  for q in b.families do
+  for (kind,q) in b.families do
     let c := q.request.c
-    let a : Family.Scenario ← match c.name,c.args with
-      | "balance_of",[x] => pure (.balance x)
-      | "transfer",[_,0,1] => pure .insufficient
-      | "transfer",[x,_,_] => pure (.sweep x)
-      | _,_ => throw "scenario"
+    let a : Family.Scenario ← match kind,c.name,c.args with
+      | "base","balance_of",[x] => pure (.balance x)
+      | "base","transfer",[_,0,1] => pure .insufficient
+      | "base","transfer",[x,_,_] => pure (.sweep x)
+      | "high","transfer",[x,_,_] => pure (.send x)
+      | "low","transfer",[x,_,_] => pure (.sendLow x)
+      | _,_,_ => throw "scenario"
     covered := (c.t,a) :: covered
     for (p,w) in [(b.base,q.ref),(b.opt,q.opt)] do
       let ⟨_family⟩ ← Family.check b.answers p b.keys c.t a w
@@ -54,7 +56,8 @@ private def check (b : Batch) : Except String Nat := do
           {w with tail := w.tail.setIfInBounds (2048+3*q.request.ped) (2^128)}] do
         require (Family.check b.answers p b.keys c.t a bad).toOption.isNone "symbolic forgery"
   for a in [(12345,Family.Scenario.balance 11),(12345,.balance 22),(12346,.balance 22),
-            (12345,.sweep 11),(12345,.sweep 22),(12345,.insufficient)] do
+            (12345,.sweep 11),(12345,.sweep 22),(12345,.sendLow 11),(12345,.sendLow 22),
+            (12345,.send 11),(12345,.send 22),(12345,.insufficient)] do
     require (covered.contains a) "missing symbolic scenario"
   let baseTests ← checkDecimals .stock b.base
   let optTests ← checkDecimals .optimized b.opt

@@ -1,4 +1,4 @@
-"""Replay symbolic reads and sweeps on the pinned upstream token classes."""
+"""Replay symbolic reads, sweeps and panics on the pinned upstream token classes."""
 
 import json
 from pathlib import Path
@@ -24,13 +24,13 @@ TOPIC = 271746229759260285552388728919865295615886751538523744128730118297934206
 COMPONENT = [1315179652631394294064859285368582092817875666364334119489007832181357818971]
 EMBEDDED = [1190150164469695256489056864806728873972977054475874954637603409982778368090]
 # Consumer policy for each pinned artifact. Columns give the counter before
-# GetExecutionInfo in 2.19.6, the counter in 2.22.0 and the event prefix.
+# GetExecutionInfo and at a failed subtraction for each version, then the event prefix.
 POLICIES = {
-    "erc20__erc_20": (1099511473346, 1099511473346, []),
-    "mintable__mintable_erc20_ownable": (1099511472946, 1099511472846, COMPONENT),
-    "multi_component__contract_with_4_components": (1099511472946, 1099511471446, COMPONENT),
-    "ownable_erc20__ownable_erc20_contract": (1099511472946, 1099511472946, COMPONENT),
-    "with_erc20__erc20_contract": (1099511473046, 1099511473046, EMBEDDED),
+    "erc20__erc_20": ((1099511473346, 1099511564256), (1099511473346, 1099511564256), []),
+    "mintable__mintable_erc20_ownable": ((1099511472946, 1099511564236), (1099511472846, 1099511564226), COMPONENT),
+    "multi_component__contract_with_4_components": ((1099511472946, 1099511564236), (1099511471446, 1099511564086), COMPONENT),
+    "ownable_erc20__ownable_erc20_contract": ((1099511472946, 1099511564236), (1099511472946, 1099511564236), COMPONENT),
+    "with_erc20__erc20_contract": ((1099511473046, 1099511564236), (1099511473046, 1099511564236), EMBEDDED),
 }
 
 
@@ -40,7 +40,7 @@ def hash_answer(name, cells):
     return [SLOTS[owner]]
 
 
-def witness(program, gas, prefix, owner, transfer):
+def witness(program, gas, prefix, owner, transfer, partial=False):
     # The two values only mark the cells to abstract. They do not survive
     # in the statement, whose read values and output are symbolic.
     lo, hi = 314159265358979, 271828182845904
@@ -59,10 +59,12 @@ def witness(program, gas, prefix, owner, transfer):
 
     if transfer:
         effects.append(["GetExecutionInfo", gas, gas-1000, 0])
-        pair(gas-1000, 11, lo, hi)
-        pair(gas-8830, 11, 0, 0, True)
-        pair(gas-18830, owner, 0, 0)
-        pair(gas-26570, owner, lo, hi, True)
+        a, b = (161803398874989, 141421356237309) if partial else (0, 0)
+        x, y = (173205080756887, 223606797749978) if partial and owner != 11 else (a, b)
+        pair(gas-1000, 11, lo+a, hi+b)
+        pair(gas-8830, 11, a, b, True)
+        pair(gas-18830, owner, x, y)
+        pair(gas-26570, owner, lo+x, hi+y, True)
         effects.append(["EmitEvent", gas-36570, prefix+[TOPIC], [11, owner, lo, hi], gas-37570, 0])
     else:
         pair(1099511592156, owner, lo, hi)
@@ -72,10 +74,20 @@ def witness(program, gas, prefix, owner, transfer):
     return Image(program, call, row, hash_answer).run()
 
 
+def insufficient(program, gas, panic_gas):
+    call = dict(caller=11, address=12345, name="transfer", calldata=[22, 0, 1])
+    effects = [["GetExecutionInfo", gas, gas-1000, 0],
+               ["StorageRead", gas-1000, 0, SLOTS[11], gas-6000, 0, 314159265358979],
+               ["StorageRead", gas-6000, 0, SLOTS[11]+1, gas-11000, 0, 0]]
+    row = dict(effects=effects, builtins=dict(pedersen_builtin=1, range_check_builtin=13),
+               status="panic", gas_counter=panic_gas, values=[int.from_bytes(b"u256_sub Overflow", "big")])
+    return Image(program, call, row, hash_answer).run()
+
+
 def batch(version, pins):
     root = binding.fixture_root(version)
     for name, (legacy, current, prefix) in POLICIES.items():
-        gas = legacy if version == "2.19.6" else current
+        gas, panic_gas = legacy if version == "2.19.6" else current
         path = root / (name + ".compiled_contract_class.json")
         raw = path.read_bytes()
         binding.require(binding.digest(raw) == pins[name]["compiled_sha256"], "class pin")
@@ -87,10 +99,11 @@ def batch(version, pins):
         p = dict(hints=c["hints"], words=[int(x, 16) for x in c["bytecode"]], entries=entries)
         program = dict(words=p["words"], entries=[dict(name=m, selector=s, offset=o, builtins=b)
                        for m, (s, o, b) in entries.items()])
-        yield dict(program=program, gas=gas, tag=prefix, topic=TOPIC,
+        yield dict(program=program, gas=gas, panicGas=panic_gas, tag=prefix, topic=TOPIC,
                    answers=[[DOMAIN, x, slot] for x, slot in SLOTS.items()],
                    calls=[witness(p, gas, prefix, owner, transfer)
-                          for transfer in [False, True] for owner in [11, 22]])
+                          for transfer in [False, True] for owner in [11, 22]] + [insufficient(p, gas, panic_gas)] +
+                         [witness(p, gas, prefix, owner, True, partial=True) for owner in [11, 22]])
 
 
 def main():

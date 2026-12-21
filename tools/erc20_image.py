@@ -237,5 +237,25 @@ def families(programs, hashes, checked, result):
         req = dict(c=spec, gas=number(row['gas_counter']), before=[number(e[1]) for e in row['effects']],
                    ped=sizes['pedersen_builtin'], rc=sizes['range_check_builtin'], pose=0)
         ref, opt = [Image(p, call, row, hashes).run() for p in programs]
-        rows.append(dict(request=req, ref=ref, opt=opt))
+        rows.append(["base", dict(request=req, ref=ref, opt=opt)])
+        if mode in ('sweep', 'self'):
+            for high in [0, 141421356237309]:
+                remainder = [161803398874989, high]
+                recipient = remainder if mode == 'self' else [173205080756887, 223606797749978]
+                partial, proposal = copy.deepcopy((req, row))
+                for j, amount in enumerate(limbs):
+                    for index, col, value in [(1, 6, remainder[j]+amount), (3, 4, remainder[j]),
+                                              (5, 6, recipient[j]), (7, 4, recipient[j]+amount)]:
+                        proposal['effects'][index+j][col] = partial['c']['effects'][index+j][2] = value
+                if high:
+                    partial['rc'] -= 1
+                    proposal['builtins']['range_check_builtin'] -= 1
+                    partial['gas'] += 250
+                    proposal['gas_counter'] = partial['gas']
+                    for i, e in enumerate(proposal['effects'][3:], start=3):
+                        e[1] = partial['before'][i] = number(e[1])+250
+                        k = 4 if e[0] != 'StorageWrite' else 5
+                        e[k] = number(e[k])+250
+                ref, opt = [Image(p, call, proposal, hashes).run() for p in programs]
+                rows.append(["high" if high else "low", dict(request=partial, ref=ref, opt=opt)])
     return rows
