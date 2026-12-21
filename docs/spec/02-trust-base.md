@@ -157,8 +157,8 @@ For `AllocSegment` the clause is the VM's new-segment discipline. For
 freshness and heap clauses also say that no step reads past the end of
 an earlier chunk. The contract does not record which addresses a pointer
 derived from an `AllocSegment` base may reach (the provenance of
-relocatable values); a proof that needs it must add it to this contract
-under the same id.
+relocatable values). That is a separate premise with its own id, below,
+so that opting into `alloc.segments` never opts into it.
 
 What the contract supports is proved at each write site, not read off
 the ledger of first accesses
@@ -169,7 +169,7 @@ the ledger of first accesses
 |------------|--------------------------------------|----------|
 | `into_box<n>`, `n > 0` | Proved at every store step (`AllocatorContract.intoBox_fresh`, `Fresh.box_fresh`, `Write.program_write_fresh`) | The contract, and the decidable artifact check `Fresh.boxOk` (the `AllocConstantSize { size: n, dst: [ap + 0] }` hint at the statement's first word, and the registry's code at that word) and `Write.verifyWrite` (below) |
 | `array_new` | No store (`arrayNew_no_claim`); every step at it allocates a fresh, disjoint segment (`Write.program_write_fresh`) | The contract, and `Write.newOk` (the `AllocSegment { dst: [ap + 0] }` site at the statement's first word) |
-| `array_append` | Proved only under `AppendProvenance` (`AllocatorContract.append_fresh`) | The contract and `AppendProvenance`, which is **open**: it is neither proved nor part of this contract |
+| `array_append` | Proved only under `AppendProvenance` (`AllocatorContract.append_fresh`) | The contract and `AppendProvenance`. For a run described by `Composed.Reach` it is proved (below); for a compiled artifact it is **open**, because no check yet derives such a description from the artifact |
 | `blake2s` | Open | Its opcode extension reads and writes memory outside `Accesses` |
 
 `AppendProvenance` states, at an `array_append` entry, that the end
@@ -178,7 +178,7 @@ no step since that allocation touched the segment at or beyond the end
 pointer. The first part is the provenance of relocatable values, the
 second Sierra's linear use of arrays. It fails as soon as an earlier step
 read the cell the append stores (`AppendProvenance.not_of_read`). Until it
-is discharged, array-ownership rows stay open.
+is discharged for an artifact, array-ownership rows stay open.
 
 `Fresh.box_fresh` quantifies over steps at a statement's first word. The
 control-flow check `Flow.verifyFlow`
@@ -240,6 +240,58 @@ syscalls, circuits, EC, blake2s) or data words after `ret`.
 `debug_branch` stays open because its `AddTrace` and `DebugPrint` hints
 are not on the allocator's list of hints that create no memory, so its
 sites do not derive. Both refusals are deliberate and conservative.
+
+### Segment provenance (`alloc.provenance`, used by no gate)
+
+[`Trust.SegmentProvenance`](../../spec/HairyCairoSpec/Trust/Provenance.lean)
+is a second named premise, also a `Prop` that a theorem takes as a
+hypothesis. The Cairo VM runs on relocatable values, so a pointer never
+leaves the segment it was created in; flat relocated memory loses that
+fact. The premise states only this: when a pointer cell is `Derived` from
+the base an `AllocSegment` hint returned, by executed `[a] = [b]`,
+`[a] = [[b] + k]` and `[a] = [b] + imm` instructions, a `[[p] + k]` operand
+through it reads a cell of that segment. It says nothing about freshness,
+about which pointer is an array's end, or about aliasing. It does not cover
+`AllocConstantSize`, whose chunks share one VM segment. A read outside the
+derived segment refutes it (`SegmentProvenance.not_of_escape`,
+`demo_escape`). The id is not declared in `tools/trust-policy.json`, so it
+cannot be opted into, and no receipt records it.
+
+**Append ownership.** Under the two premises, append provenance is proved
+as an invariant of composed runs. The right to append is a ghost token: an
+allocation and the array's exact end
+([`Refine/OwnershipToken.lean`](../../spec/HairyCairoSpec/Refine/OwnershipToken.lean)).
+
+| Step | Effect on tokens | Theorem |
+|------|------------------|---------|
+| `array_new` | Adds one, at the base of the new segment | `NewSite.owned` |
+| `array_append` | Moves the array's token past the stored cells | `AppendSite.owned` |
+| moves, boxes, structs, enums, `pop_front` | Carry the tokens of what they hold | `Flow.sound` |
+| branch, join, loop back edge, call, return | Carry the tokens of the frame and of all suspended frames | `Good.step` |
+| snapshot | Carries none | `Has.unowned` |
+| `dup` of an array | Refused, for every element type | `Flow.no_array_dup`, `Flow.dup?_array` |
+
+`Prog.check` decides that a typed control-flow graph uses every variable
+exactly once and that all predecessors of a join agree. For a graph that
+passes it, `Reach.append_provenance` and `Reach.append_fresh`
+([`Refine/OwnershipComposed.lean`](../../spec/HairyCairoSpec/Refine/OwnershipComposed.lean))
+prove `AppendProvenance` and the freshness of each store at every
+`array_append` the run reaches.
+[`SierraCasm/OwnershipComposed.lean`](../../checker/HairyCairoChecker/SierraCasm/OwnershipComposed.lean)
+applies them to a decided 21-step run with a loop and a call, and holds the
+negative controls.
+
+This closes no obligation of an artifact. Still missing:
+
+- nothing builds the graph and its shapes from a program's checked Sierra
+  declarations;
+- `array_new` and `array_append` are proved from their code, but for every
+  other statement the premises of `StmtStep` (it reads only runner cells and
+  cells already read, and its outputs relate to its inputs as its `Flow`
+  says) are hypotheses, not consequences of the libfunc certificates;
+- a function that receives an owned array from outside the run has no start
+  state, because no allocation of the run backs that array;
+- runs with `blake2s` steps are excluded (`Heap.Valid.plain`).
 
 ### Price authority
 

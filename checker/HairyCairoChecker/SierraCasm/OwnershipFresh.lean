@@ -204,7 +204,7 @@ theorem demo_append_fresh :
     rw [e1, e2]; exact demo_provenance
   have := hc.append_fresh ht (es := .deref ⟨.fp, 0⟩) (ee := .deref ⟨.fp, 1⟩)
     (elem := [.deref ⟨.ap, 0⟩, .deref ⟨.ap, 1⟩]) (ke := 0) demoAppend_built (by decide) hl hp
-    prov (j := 1) (by decide) (by decide)
+    prov (j := 1) (by decide) (by decide) (by decide)
   have e3 : (100 : Felt).val + (0 + 1) = 101 := by decide
   rw [e3] at this
   exact this

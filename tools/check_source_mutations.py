@@ -79,6 +79,12 @@ FRESH_SPEC = BASE / "Refine/OwnershipFresh.lean"
 FRESH_CHECK = MIX_CHECK.with_name("OwnershipFresh.lean")
 FLOW_CHECK = MIX_CHECK.with_name("OwnershipFlow.lean")
 WRITE_CHECK = MIX_CHECK.with_name("OwnershipWrite.lean")
+PROV_SPEC = BASE / "Trust/Provenance.lean"
+TOKEN_SPEC = BASE / "Refine/OwnershipToken.lean"
+SHAPE_SPEC = BASE / "Refine/OwnershipShape.lean"
+APPEND_SPEC = BASE / "Refine/OwnershipArray.lean"
+COMPOSED_SPEC = BASE / "Refine/OwnershipComposed.lean"
+COMPOSED_CHECK = MIX_CHECK.with_name("OwnershipComposed.lean")
 CONV_SPEC = BASE / "Source/Conversions.lean"
 CONV_POLICY = TRANSLATION.with_name("Conversions.lean")
 CONV_LAW = TRANSLATION.with_name("ConversionLaw.lean")
@@ -246,6 +252,12 @@ open HairyCairoSpec.Source.Addition
     FRESH_CHECK: "",
     FLOW_CHECK: "",
     WRITE_CHECK: "",
+    PROV_SPEC: "",
+    TOKEN_SPEC: "",
+    SHAPE_SPEC: "",
+    APPEND_SPEC: "",
+    COMPOSED_SPEC: "",
+    COMPOSED_CHECK: "",
     GUARANTEES: """
 open HairyCairoSpec.Source.GuaranteeSource
 #guard (Call.zero 0).values == [-5]
@@ -317,6 +329,28 @@ MUTANTS = [
     (WRITE_CHECK, "demo_guard_jump", "#[some (⟨.jump (.imm 2) true, false⟩, none)", "#[some (⟨.jump (.imm 3) true, false⟩, none)"),
     (WRITE_CHECK, "demo_blake", "    | some (ins, _) => !isBlake ins", "    | some (ins, _) => true"),
     (FRESH_CHECK, "demo_box_contractB", "[⟨0, tmp 0, some 2⟩]", "[⟨0, tmp 0, some 3⟩]"),
+    # Append tokens: the segment premise, the unread tail, exclusivity, the
+    # quiet rule, the snapshot rule, linearity of arrays, each clause of the
+    # program check, and the demo's segment must each be load-bearing.
+    (PROV_SPEC, "SegmentProvenance.not_of_escape",
+     "∀ h : i < allocs.length, allocs[i].seg.has c = true", "∀ _ : i < allocs.length, True"),
+    (TOKEN_SPEC, "Live.revoked", "t.stop ≤ c → ¬H.Touched k c", "t.stop < c → ¬H.Touched k c"),
+    (TOKEN_SPEC, "Owned.not_twice", "exclusive : (ts.map Token.id).Nodup",
+     "exclusive : (ts.map Token.id).length = ts.length"),
+    (TOKEN_SPEC, "Owned.quiet", "k₀ ≤ H.allocs[i].step ∧ H.allocs[i].seg.has c = true",
+     "0 ≤ H.allocs[i].step ∧ H.allocs[i].seg.has c = true"),
+    (SHAPE_SPEC, "Has.free", "  | array _ => true", "  | array _ => false"),
+    (SHAPE_SPEC, "Has.free", "  | .snap t, _, ws, ts => Has H k t false ws ts",
+     "  | .snap t, own, ws, ts => Has H k t own ws ts"),
+    (APPEND_SPEC, "stored", "  element : Les elem (refWords H (H.tr k) er)", "  element : Les elem elem"),
+    (COMPOSED_SPEC, "target_iff", "decide (c.env.map Prod.fst).Nodup", "true"),
+    (COMPOSED_SPEC, "uses_iff", "args.length == shapes.length && env.isPerm (args.zip shapes ++ unused env args)",
+     "args.length == shapes.length"),
+    (COMPOSED_SPEC, "Good.step", "usesB c.env args c.rets && (unused c.env args).isEmpty",
+     "usesB c.env args c.rets && true"),
+    (COMPOSED_SPEC, "check_fn", "P.at? f.entry == some ⟨f.rets, f.params⟩", "true"),
+    (COMPOSED_CHECK, "quietB_sound", "decide (c < H.floor) || (List.range j)", "true || (List.range j)"),
+    (COMPOSED_CHECK, "run_provenance", "21, [⟨0, ⟨100, 104⟩⟩]⟩", "21, [⟨0, ⟨100, 102⟩⟩]⟩"),
     # The allocator contract: the floor bound, freshness, disjointness, the
     # derived floor, the exact hint rendering, the decided freshness and the
     # degenerate-layout control must each be load-bearing.
@@ -1071,7 +1105,9 @@ PROOFS = {
           "_root_.HairyCairoSpec.Trust.AllocatorContract.append_fresh", "AppendProvenance.not_of_read", "box_fresh", "loaded_slice",
           "demo_box_contractB", "inv_step", "flow_trace", "modeledOk_at", "demo_flow",
           "guard_entry", "guard_func", "transfer_call", "fall_back", "program_write_fresh",
-          "demo_guard_jump", "demo_blake"}
+          "demo_guard_jump", "demo_blake",
+          "SegmentProvenance.not_of_escape", "Live.revoked", "Owned.not_twice", "Owned.quiet", "Has.free",
+          "stored", "target_iff", "uses_iff", "Good.step", "check_fn", "quietB_sound", "run_provenance"}
 
 
 def trial(path, original, obligation, before, after):

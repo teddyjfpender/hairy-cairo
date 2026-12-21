@@ -45,6 +45,7 @@ import HairyCairoChecker.SierraCasm.Allocator
 import HairyCairoChecker.SierraCasm.OwnershipFresh
 import HairyCairoChecker.SierraCasm.OwnershipFlow
 import HairyCairoChecker.SierraCasm.OwnershipWrite
+import HairyCairoChecker.SierraCasm.OwnershipComposed
 import HairyCairoChecker.Source.DirectCall
 import HairyCairoChecker.Source.Invocations
 import HairyCairoChecker.Source.Translation
