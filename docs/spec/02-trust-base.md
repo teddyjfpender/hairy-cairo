@@ -228,6 +228,19 @@ statement in it does. Array-ownership lines are never closed, because
 off. The gate always prints the open-line count with the policy off and
 with the selected policy on.
 
+Measured effect on Cairo 2.22.0 (coverage regenerated at c433e9c0, gate
+views from `check_release_coverage.main` with the native replay step
+omitted, since it is policy-independent): with the policy off, 161
+allocation lines (reference 80, native 81) and 157 array-ownership lines
+(78, 79), the same as before the contract. With `alloc.segments` on, 68
+allocation lines (34, 34) and 157 array-ownership lines. Each route
+still has 34 open allocation programs. 33 fail the ownership receipt
+because they have unmodeled `[[c]+k]` sites (builtins, dictionaries,
+syscalls, circuits, EC, blake2s) or data words after `ret`.
+`debug_branch` stays open because its `AddTrace` and `DebugPrint` hints
+are not on the allocator's list of hints that create no memory, so its
+sites do not derive. Both refusals are deliberate and conservative.
+
 ### Price authority
 
 The verifier selects a local cost table, builtin token counts and,
