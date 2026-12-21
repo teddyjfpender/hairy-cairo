@@ -273,12 +273,18 @@ guarantee.
   RangeCheck96 builtin pointers, the system pointer, the segment arena,
   the builtin cost table, and `Box<T>` and `Nullable<T>` by address only.
   Every cell inhabits a handle domain, so no bound is claimed for one. A
-  handle has no literal encoding and is not copyable or droppable by the
-  generic rules. Only movement (rename, temporary storage, struct packing
-  and calls) accepts it. Any operation that reads through the pointer
-  still needs its own proved rule.
-- `Snapshot<T>` has the cells and domain of `T`. A snapshot of an
-  undecoded type, such as an array, remains refused.
+  handle has no literal encoding. Builtin and system pointers are linear.
+  The cost table pointer may be copied and dropped. A box inherits the
+  drop and copy flags of its payload, so the payload must itself decode.
+  The generic copy and drop rules read these flags, and declared type
+  properties must agree with them. Otherwise only movement accepts a
+  handle: rename, temporary storage, struct packing and calls. Any
+  operation that reads through the pointer still needs its own proved
+  rule. The Bitwise pointer of the byte proof must have exactly the
+  opaque Bitwise domain.
+- `Snapshot<T>` has the cells and domain of `T`, and the declared
+  properties of a snapshot are always copyable and droppable. A snapshot
+  of an undecoded type, such as an array, remains refused.
 - Traversal allows at most 1,024 levels of nesting and 4,096 return leaves
   per function analysis. Each arm, callee and continuation spends from the
   same allowance. Only the unused portion reaches the next subtree.

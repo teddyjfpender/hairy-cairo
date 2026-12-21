@@ -10,8 +10,8 @@ in the kind, and no per-builtin case analysis.
 
 namespace HairyCairoSpec.Refine.TypedFlow
 
-/-- The Sierra generic type name of each opaque pointer. Box and Nullable take one
-type argument, which is not tracked; the builtin pointers take none. -/
+/-- The Sierra generic type name of each argument-free opaque pointer. Box and
+Nullable are decoded separately because they inherit the flags of their payload. -/
 def handleKind : String → Option HandleKind
   | "Bitwise" => some .bitwise
   | "System" => some .system
@@ -23,14 +23,34 @@ def handleKind : String → Option HandleKind
   | "MulMod" => some .mulMod
   | "RangeCheck96" => some .rangeCheck96
   | "EcOp" => some .ecOp
-  | "Box" => some .box
-  | "Nullable" => some .nullable
   | _ => none
 
-/-- Number of generic arguments of the declaration. -/
-def HandleKind.arity : HandleKind → Nat
-  | .box | .nullable => 1
-  | _ => 0
+/-- Sierra may drop a value of this kind. Builtin and system pointers are linear;
+the cost table pointer is a copyable constant; boxes inherit the payload flag. -/
+def HandleKind.droppable : HandleKind → Bool
+  | .builtinCosts => true
+  | .box drop _ | .nullable drop _ => drop
+  | _ => false
+
+/-- Sierra may duplicate a value of this kind. -/
+def HandleKind.duplicatable : HandleKind → Bool
+  | .builtinCosts => true
+  | .box _ dup | .nullable _ dup => dup
+  | _ => false
+
+/-- Drop and duplicate flags of one cell domain. Range-check and gas tokens and
+the zero padding of a verified result are linear. Ordinary values are not. -/
+def Cell.flags : Cell → Bool × Bool
+  | .rc | .gas | .zero => (false, false)
+  | .handle k => (k.droppable, k.duplicatable)
+  | _ => (true, true)
+
+/-- Drop and duplicate flags of a domain, read off its cells. The four-cell
+multiplication witness is linear; the other relational domains are plain data. -/
+def Ty.flags : Ty → Bool × Bool
+  | .product _ => (false, false)
+  | .divisor256 _ | .variant .. | .orderedRange .. => (true, true)
+  | .mk _ cs => (cs.all fun c => c.flags.1, cs.all fun c => c.flags.2)
 
 /-- Every cell inhabits every handle domain. -/
 theorem Cell.handle_ok (k : HandleKind) (x : Felt) : (Cell.handle k).ok x := trivial

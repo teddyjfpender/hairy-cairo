@@ -132,10 +132,11 @@ inductive HandleKind where
   | rangeCheck96
   /-- EC operation builtin pointer. -/
   | ecOp
-  /-- A boxed value, by address only. -/
-  | box
-  /-- A nullable box, by address only. -/
-  | nullable
+  /-- A boxed value, by address only. The flags record whether the boxed type
+  may be dropped and duplicated, which the box inherits. -/
+  | box (drop dup : Bool)
+  /-- A nullable box, by address only, with the inherited flags. -/
+  | nullable (drop dup : Bool)
   deriving DecidableEq, Repr
 
 /-- Single-cell domains used by the automatic fragment. -/
