@@ -23,6 +23,7 @@ import HairyCairoChecker.Math.StoreCursor
 import HairyCairoChecker.Math.Struct
 import HairyCairoChecker.Math.Structural
 import HairyCairoChecker.Math.Composite
+import HairyCairoChecker.Math.Dispatch
 
 /-! # Mathematical coverage of concrete Sierra invocations
 
@@ -220,6 +221,11 @@ inductive Evidence (program : V1.Sierra) (decl : V1.Decl) (context : ImplCtx) : 
       (encoded : MathPairConstant.Encoded s.inner.isSome s.lo s.hi (MathPairConstant.answer s.lo s.hi))
       (execution : MathPairConstant.Realized s.lo s.hi) :
       Evidence program decl context PairConstant.familyVersion
+  /-- A receipt-free layout family. The family's meaning is proved once
+  over all layouts; this row only evaluated its decidable admission. -/
+  | family (F : Layout.Family) (l : F.L) (admits : F.Admits program decl context l)
+      (meaning : F.Meaning program decl context l) :
+      Evidence program decl context (F.version decl)
 
 private theorem integer_total {k : Integer.Primitive} (selected : Integer.resolve p d ctx = some k)
     (xs : List Sierra.Value) (dom : Integer.Domain k xs) (placed : Integer.Placed k xs) :
@@ -452,6 +458,35 @@ private def independent (p : V1.Sierra) (d : V1.Decl) (ctx : ImplCtx) :
     representation p d ctx <|>
     (PackedArithmetic.certify p d ctx).map fun k => ⟨_, .packed k.val k.property⟩
 
+/-- Every generic layout family, in order of preference. -/
+def families : List Layout.Family := [Dispatch.family]
+
+private def layoutFrom (w : Layout.Withhold) (p : V1.Sierra) (d : V1.Decl) (ctx : ImplCtx) :
+    List Layout.Family → Option {v // Evidence p d ctx v}
+  | [] => none
+  | F :: rest =>
+    Layout.gate w F.key ((Layout.resolve F p d ctx).map fun l =>
+      ⟨_, .family F l.val l.property (Layout.complete l.property)⟩) <|> layoutFrom w p d ctx rest
+
+/-- Receipt-free family route. -/
+private def layout (p : V1.Sierra) (d : V1.Decl) (ctx : ImplCtx) : Option {v // Evidence p d ctx v} :=
+  layoutFrom {} p d ctx families
+
+private def independentWith (w : Layout.Withhold) (p : V1.Sierra) (d : V1.Decl) (ctx : ImplCtx) :
+    Option {v // Evidence p d ctx v} :=
+  if h : Align.Admitted d ctx then some ⟨_, .align (Align.complete p h)⟩ else
+  Layout.gate w "fieldArray" (fieldArray p d ctx) <|> Layout.gate w "product" (product p d ctx) <|>
+    Layout.gate w "store" (store p d ctx) <|> Layout.gate w "structural" (structural p d ctx) <|>
+    Layout.gate w "enumeration" (enumeration p d ctx) <|>
+    Layout.gate w "integer" (integer p d ctx) <|> Layout.gate w "literal" (literal p d ctx) <|>
+    Layout.gate w "boolean" (boolean p d ctx) <|> Layout.gate w "rawWord" (rawWord p d ctx) <|>
+    Layout.gate w "bounded" (bounded p d ctx) <|>
+    Layout.gate w "arithmetic" (arithmetic p d ctx) <|> Layout.gate w "conversion" (conversion p d ctx) <|>
+    Layout.gate w "scalarConstant" (scalarConstant p d ctx) <|>
+    Layout.gate w "pairConstant" (pairConstant p d ctx) <|>
+    Layout.gate w "representation" (representation p d ctx) <|>
+    Layout.gate w "packed" ((PackedArithmetic.certify p d ctx).map fun k => ⟨_, .packed k.val k.property⟩)
+
 /-- Select by exact declaration and statement context, with no default
 rule for unknown specializations or an alias of a supported builder. -/
 def classify (p : V1.Sierra) (d : V1.Decl) (ctx : ImplCtx)
@@ -469,7 +504,46 @@ def classify (p : V1.Sierra) (d : V1.Decl) (ctx : ImplCtx)
   if d.generic = "get_available_gas" ∨ d.generic = "get_unspent_gas" then gasRead p d ctx funded else
   if d.generic = "downcast" then narrowing p d ctx receipt else
   if (Address.family d.generic).isSome then address p d ctx receipt else
-  independent p d ctx <|> packet p d ctx receipt g
+  independent p d ctx <|> layout p d ctx <|> packet p d ctx receipt g
+
+/-- Generic names that `classify` routes before the independent rules. -/
+def routed (p : V1.Sierra) (d : V1.Decl) : Bool :=
+  d.generic == "jump" || (Tracking.ofName d.generic).isSome ||
+    d.generic == "alloc_local" || d.generic == "finalize_locals" || d.generic == "store_local" ||
+    d.generic == "redeposit_gas" || StoreCursor.applies p d ||
+    d.generic == "get_available_gas" || d.generic == "get_unspent_gas" ||
+    d.generic == "downcast" || (Address.family d.generic).isSome
+
+/-- The classifier with named rules or families withheld, for held-out
+tests only. Routed names are unaffected. See `classify_eq`. -/
+def classifyWith (w : Layout.Withhold) (p : V1.Sierra) (d : V1.Decl) (ctx : ImplCtx)
+    (position : Option Jump.Edge := none) (site : Option Site := none)
+    (receipt : Option (LocalStore.Bound p site) := none)
+    (funded : Option (Redeposit.Bound p site) := none)
+    (g : Composite.Graph p := Composite.graph p) :
+    Option {v // Evidence p d ctx v} :=
+  if routed p d then classify p d ctx position site receipt funded g else
+  independentWith w p d ctx <|> layoutFrom w p d ctx families <|> packet p d ctx receipt g
+
+/-- The production classifier is the empty withholding. -/
+theorem classify_eq (p : V1.Sierra) (d : V1.Decl) (ctx : ImplCtx) (position : Option Jump.Edge)
+    (site : Option Site) (receipt : Option (LocalStore.Bound p site))
+    (funded : Option (Redeposit.Bound p site)) (g : Composite.Graph p) :
+    classify p d ctx position site receipt funded g =
+      classifyWith {} p d ctx position site receipt funded g := by
+  unfold classifyWith
+  split
+  · rfl
+  · next h =>
+    simp only [routed, Bool.or_eq_true, beq_iff_eq, Option.isSome_iff_ne_none, ne_eq,
+      not_or] at h
+    obtain ⟨⟨⟨⟨⟨⟨⟨⟨⟨⟨j,t⟩,a⟩,f⟩,s⟩,r⟩,c⟩,ga⟩,gu⟩,dc⟩,ad⟩ := h
+    have t' : Tracking.ofName d.generic = none := by simpa using t
+    have c' : StoreCursor.applies p d = false := by simpa using c
+    have ad' : (Address.family d.generic).isSome = false := by simpa using ad
+    simp only [classify, j, t', a, f, s, r, c', ga, gu, dc, ad', or_self, Bool.false_eq_true,
+      ↓reduceIte]
+    rfl
 
 /-- Keep the original position and libfunc ID, including unsupported invocations. -/
 inductive Row where
@@ -845,7 +919,10 @@ theorem packet_at {lf : Nat} {args : List Nat} {brs : List SBranch} {rules : Str
   cases baseline : independent p d (implCtx m c t i) with
   | some v => simp [baseline] at ordinary
   | none =>
-    simp only [baseline,packet] at h
+  cases family : layout p d (implCtx m c t i) with
+  | some v => simp [baseline,family] at ordinary
+  | none =>
+    simp only [baseline,family,packet] at h
     cases receipt with
     | none => contradiction
     | some checked =>

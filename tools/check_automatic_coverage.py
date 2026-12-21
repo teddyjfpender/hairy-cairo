@@ -49,13 +49,13 @@ MANIFESTS = {
 # specialization must never make up for a lost proof on another.
 REFERENCE_OPERATIONS = {
     "2.19.6": "175db288132ccc174163caf559c31aa2039825d657acaca8c8525d5e502c5472",
-    "2.22.0": "034001929a26d47b2eb963d6fdc73096c6a47f2424b0a192e3397a41b8b2b8b7",
+    "2.22.0": "c3be573070eff9c23d09dbfea6909a8b8c784d201e913a80035144f5c53916e3",
 }
 # Native IDs, order and declarations can differ from the reference. Bind
 # assignments to each reviewed native Sierra image under its release.
 NATIVE_OPERATIONS = {
     "2.19.6": "c18e7d19e1b557d7be7ea89cec1560c6852c51aaf5160d34019f5ba62fa3cc91",
-    "2.22.0": "71faed430d494bd9da70804fad9be0baa2b2337aa3106a77eaaea4e5f9c26028",
+    "2.22.0": "fd5b3a54a4107e91ff38cb2b94951855dabe8b4b0c83a9c198ce6c5e8bd0903d",
 }
 TYPED_FLOOR = {"ap_revocation": (2, 14), "boolean_ops": (2, 28), "bounded_guarantees": (3, 37),
                "bounded_nonzero": (2, 9),

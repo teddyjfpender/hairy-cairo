@@ -69,6 +69,8 @@ LOCAL_CHECK = CHECK.with_name("LocalStore.lean")
 TOKEN = CHECK.with_name("LocalToken.lean")
 LOCAL_SOURCE = CHECK.with_name("LocalSource.lean")
 LOCAL_REPORT = CHECK.with_name("Coverage.lean")
+DISPATCH = CHECK.with_name("Dispatch.lean")
+LAYOUT = CHECK.with_name("Layout.lean")
 FRAME = MATH.with_name("Frame.lean")
 FRAME_BRIDGE = BRIDGE.with_name("MathFrame.lean")
 FRAME_CHECK = CHECK.with_name("Frame.lean")
@@ -842,6 +844,16 @@ MUTATIONS = [
     (PROOFS / "Overflow.lean", "signedOverflow_constructed", "[x, y, d, 0, 1, w]", "[x, y, d, 0, 0, w]"),
     (PROOFS / "Interval.lean", "signedWords_eq", "(tail.take 3).set 1 bias", "(tail.take 3).set 1 (bias + 1)"),
     (PROOFS / "Interval.lean", "narrowWords_eq", "(base.set 3 len)", "(base.set 3 (len + 1))"),
+    # Receipt-free layout families: the universal theorem needs every admission conjunct.
+    (DISPATCH, "agree", "decide (Aligned l c base k (exitOf c k)) && InspectTrace.ready l c base k",
+     "InspectTrace.ready l c base k"),
+    (DISPATCH, "agree", "Declared p d ctx (lfOf p d) l ∧ standalone ctx l = true", "standalone ctx l = true"),
+    (DISPATCH, "agree", "Observation l k v c mem a t (steps l k) (exitOf c k)",
+     "Observation l k v c mem a t (steps l k + 1) (exitOf c k)"),
+    (LAYOUT, "complete", "d.generic ∈ F.names ∧ F.specialize p d = some l ∧ F.Declared p d ctx l",
+     "d.generic ∈ F.names ∧ F.specialize p d = some l"),
+    (LOCAL_REPORT, "classify_eq", "independentWith w p d ctx <|> layoutFrom w p d ctx families <|> packet",
+     "layoutFrom w p d ctx families <|> independentWith w p d ctx <|> packet"),
 ]
 
 DECL = re.compile(r"^(?:private )?(?:theorem|def|structure|inductive) (\S+)", re.M)

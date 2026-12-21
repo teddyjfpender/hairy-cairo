@@ -101,7 +101,7 @@ invocations and the declarations they reference before changing these pins.
 | Profile | Reference invocations covered across 100 programs | Native invocations covered across 100 programs |
 | --- | ---: | ---: |
 | 2.19.6 | 21,134 of 25,086 | 21,588 of 25,540 |
-| 2.22.0 | 21,025 of 24,915 | 21,523 of 25,397 |
+| 2.22.0 | 21,312 of 24,915 | 21,807 of 25,397 |
 
 An invocation counts once per static Sierra statement. Returns are
 excluded. The denominator includes control flow, storage operations and
@@ -827,7 +827,45 @@ input. Construction is deferred and matching executes one instruction.
 padding, selector and type substitutions. Including general composite
 constructors, the reference reports cover 1,096 constructors on 2.19.6
 and 1,093 on 2.22.0, plus 111 matches on each release.
-Boxed, snapshot and multiway matches remain open.
+Boxed and legacy snapshot matches remain open.
+
+## Receipt-free layout families
+
+[Layout.lean](../../checker/HairyCairoChecker/Math/Layout.lean) adds a
+third route to `Coverage.classify`, after the independent rules and before
+the packet route. A `Family` names its generic IDs, its rules version, a
+layout type recovered from the declaration, a decidable admission and a
+meaning. The family's `agree` theorem proves the meaning once for every
+layout. At an invocation the checker only evaluates admission, and
+`Layout.complete` turns an admitted layout into the meaning. Admission
+uses the program, the declaration and the builder context. It never uses
+the kernel report, the producer graph or a source proof, so a family row
+makes no claim about the provenance of its operands.
+
+[Dispatch.lean](../../checker/HairyCairoChecker/Math/Dispatch.lean) is
+the first family. It covers `enum_match_v2` on any unboxed enum, or the
+modern snapshot spelling, whose whole type tree `Composite.shape`
+recomputes, with any number of arms. The layout is the ordered list of arm
+types and widths. Payloads are opaque raw cells, the inactive prefix is
+arbitrary, and no payload validity, heap ownership or typing follows. The
+standalone frame uses jump offset 1000 for the one- and two-arm builders
+and the program's own table words for the binary tree. One sparse trace
+per arm is replayed and lifted to every body by `InspectTrace.construct`.
+The row reports `hc-math/enum/v1`, the version the packet route already
+uses for raw constructors.
+
+`Coverage.classifyWith` withholds named independent rules or family keys
+for tests, and `Coverage.classify_eq` proves the production classifier
+is the empty withholding by `rfl`. The [held-out control](../../tools/check_generic_ops.lean)
+withholds the typed Option-like enumeration rule and the dispatch family:
+the Option-like `enum_match_v2` declarations in `struct_option` and
+`tuple_struct` become uncovered. Restoring only the dispatch family covers
+them again with the identical version, and mutated size, permission and
+type tables are refused. [test_generic_ops.py](../../tools/test_generic_ops.py)
+pins the counts. The same file exercises the family template from
+[Construct.lean](../../checker/HairyCairoChecker/Source/Construct.lean):
+`derive_family` follows a builder's code and discharges each side
+condition with `hc_side`, and `Construct.repeat` names width-indexed blocks.
 
 ## What the checker establishes
 

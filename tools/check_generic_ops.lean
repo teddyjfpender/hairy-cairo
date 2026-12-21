@@ -1,0 +1,93 @@
+import HairyCairoChecker.Math.Coverage
+import HairyCairoChecker.Source.Construct
+
+/-! Held-out test for receipt-free layout families.
+
+Withhold the typed Option-like enumeration rule and the dispatch family:
+every Option-like `enum_match_v2` declaration in the fixtures becomes
+uncovered. Restore only the generic dispatch family: each one is covered
+again with the identical rules version. Mutated declaration tables must
+then be refused by the generic path alone. The production classifier is
+the empty withholding (`Coverage.classify_eq`, checked here on every row).
+-/
+
+open HairyCairoSpec HairyCairoChecker HairyCairoChecker.Math
+
+section Template
+open HairyCairoSpec.Casm HairyCairoChecker.Source
+
+/-- The family template expands and closes a decoded step with `hc_side`. -/
+private def push : Instr := ⟨.assertEq ⟨.ap,0⟩ (.deref ⟨.fp,-3⟩),true⟩
+
+private def image : Memory := fun i => some (if i < 2 then Felt.ofInt ((0 :: wordsOf [push])[i]?.getD 0) else 7)
+
+private abbrev inside (s : Registers) : Prop := 1 ≤ s.pc ∧ s.pc < 2
+
+example : RunS image inside 1 ⟨1,9,9⟩ ⟨2,10,9⟩ := by derive_family [push]
+
+example (n : Nat) (block : List Instr) :
+    (Construct.repeat (n+1) block).length = block.length + n * block.length := by
+  rw [Construct.repeat_length,Nat.succ_mul]; hc_side
+
+end Template
+
+private def fail (s : String) : IO.Error := IO.userError s!"[OBL-LF-REFINE] generic operations: {s}"
+
+private def require (label : String) (ok : Bool) : IO Unit := unless ok do throw (fail label)
+
+/-- Two-arm modern matches do not read the program words. -/
+private def ctx : V1.ImplCtx := {align := 0, outs := [], code := fun _ => []}
+
+private def load (folder fixture : String) : IO V1.Sierra := do
+  let raw ← IO.FS.readFile (folder ++ "/" ++ fixture ++ "/program.sierra.json")
+  IO.ofExcept (V1.Sierra.parse (← IO.ofExcept (Lean.Json.parse raw)))
+
+private def rule (w : Layout.Withhold) (p : V1.Sierra) (d : V1.Decl) : Option String :=
+  (Coverage.classifyWith w p d ctx).map Subtype.val
+
+private def heldOut : Layout.Withhold := {rules := ["enumeration","dispatch"]}
+private def generic : Layout.Withhold := {rules := ["enumeration"]}
+
+/-- Claim one more cell for the operand type than its variants need. -/
+private def widen (p : V1.Sierra) (id : Nat) : V1.Sierra :=
+  {p with sizes := p.sizes.map fun (n,s) => (n, if n == id then {s with size := s.size + 1} else s)}
+
+private def mutations (p : V1.Sierra) (d : V1.Decl) : IO Unit := do
+  let some id := d.args.head?.bind V1.typeArg | throw (fail "missing operand type")
+  let some t := p.types.lookup id | throw (fail "missing operand declaration")
+  for (why,q) in [("empty size table",{p with sizes := []}),
+      ("empty permission table",{p with declared := []}),
+      ("duplicated type key",{p with types := (id,t) :: p.types}),
+      ("widened enum in the size table",widen p id)] do
+    require s!"generic dispatch accepted {why}" (rule generic q d).isNone
+  require "generic dispatch accepted a legacy spelling" (rule generic p {d with generic := "enum_match"}).isNone
+
+private def fixture (folder name : String) : IO Nat := do
+  let p ← load folder name
+  let mut restored := 0
+  for (_,d) in p.libfuncs do
+    unless d.generic == "enum_match_v2" do continue
+    let base := rule {} p d
+    require s!"{name}: classify differs from the empty withholding"
+      (base == (Coverage.classify p d ctx).map Subtype.val)
+    -- Option-like: the typed enumeration rule covers it in production.
+    unless (Enumeration.resolve p d ctx).isSome do continue
+    require s!"{name}: typed row lost its version" (base == some HairyCairoSpec.Math.Enumeration.version)
+    require s!"{name}: withholding dispatch alone changed a typed row" (rule {rules := ["dispatch"]} p d == base)
+    require s!"{name}: held-out row still covered" (rule heldOut p d).isNone
+    require s!"{name}: generic dispatch did not restore the identical version" (rule generic p d == base)
+    require s!"{name}: dispatch family did not resolve"
+      (Layout.resolve Dispatch.family p d ctx).isSome
+    mutations p d
+    restored := restored + 1
+  return restored
+
+def main (args : List String) : IO Unit := do
+  let folder := args.headD "../build/targets/2.22.0/corpus"
+  let mut total := 0
+  for name in ["struct_option","tuple_struct"] do
+    let n ← fixture folder name
+    require s!"{name}: no Option-like enum_match_v2 declaration" (n > 0)
+    IO.println s!"held-out {name}: {n} Option-like enum_match_v2 declarations withheld and restored"
+    total := total + n
+  IO.println s!"held-out dispatch restored {total} declarations with the identical version"

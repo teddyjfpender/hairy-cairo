@@ -69,7 +69,8 @@ CASTS = {
 ENUMS = {
     "enum_init": "Both variants for ordinary two-way enums with a unit alternative, plus checked success constructors",
     "enum_match": "Both branches of unboxed two-way enum matches with a unit alternative",
-    "enum_match_v2": "Both branches of unboxed two-way v2 matches with a unit alternative",
+    "enum_match_v2": ("Both branches of unboxed two-way v2 matches with a unit alternative. Any arm count on "
+                      "opaque raw arm slots through the receipt-free dispatch family"),
 }
 STRUCTS = {
     "struct_construct": "Ordinary flat member domains, exact ordered IDs and cell widths",
