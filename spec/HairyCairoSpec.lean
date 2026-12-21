@@ -57,6 +57,8 @@ import HairyCairoSpec.Refine.MathPairConstant
 import HairyCairoSpec.Refine.MathEnumeration
 import HairyCairoSpec.Refine.MathJump
 import HairyCairoSpec.Refine.MathCast
+import HairyCairoSpec.Refine.MathReinterpret
+import HairyCairoSpec.Refine.MathPacked
 import HairyCairoSpec.Refine.MathWordWitness
 import HairyCairoSpec.Refine.MathTracking
 import HairyCairoSpec.Refine.MathFrame

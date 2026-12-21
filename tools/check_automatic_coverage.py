@@ -48,14 +48,14 @@ MANIFESTS = {
 # Hash the classification at each pinned statement. A proof on one
 # specialization must never make up for a lost proof on another.
 REFERENCE_OPERATIONS = {
-    "2.19.6": "bad35021ca9cb656dc07f697c79555a84ccda9406be4dd6f442e103161679a8a",
-    "2.22.0": "ed81500e9005bde7aa950e4e0421dc16a522e675422bb66d7c22c56d8687d18f",
+    "2.19.6": "c0a764ea612fbe0f8b4dbe383dd24d2725d8409a5cd158bdca3209204e08b54d",
+    "2.22.0": "e6dead32a673cf5f82a206fdf56aa03b89066785bca8d6d072abe3b76bef7cb2",
 }
 # Native IDs, order and declarations can differ from the reference. Bind
 # assignments to each reviewed native Sierra image under its release.
 NATIVE_OPERATIONS = {
-    "2.19.6": "46abf5edae3c34f7223a4258a309e86974ea0b852d883945e790e27e379a9002",
-    "2.22.0": "2f521cfd6644a65487fa7c6ade3c0689ce436b8c2ecfece3e6e75b986316fda7",
+    "2.19.6": "8b1ab536a9eee1efebd0bd6a9a26dd475bed2df3c6617713f800ecd0042fc1d2",
+    "2.22.0": "f5abbb576c66e975f29462380ce0ee047d9e860101cfcba53b49f19d1bf49dcc",
 }
 TYPED_FLOOR = {"ap_revocation": (2, 14), "boolean_ops": (2, 28), "bounded_guarantees": (3, 37),
                "bounded_nonzero": (2, 9),

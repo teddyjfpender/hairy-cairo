@@ -116,7 +116,22 @@ PACKET_SOURCE = CHECK.with_name("CompositeSource.lean")
 PACKET_CHECK = CHECK.with_name("Composite.lean")
 
 # Each row names the obligation whose proof must fail, and the single edit.
+PACKED_BRIDGE = BRIDGE.with_name("MathPacked.lean")
+REP_BRIDGE = BRIDGE.with_name("MathReinterpret.lean")
+
 MUTATIONS = [
+    (PACKED_BRIDGE, "unique", "z.add b = a", "z.add a = b"),
+    (PACKED_BRIDGE, "unique", "z.mul b = a", "z.mul b ≠ a"),
+    (PACKED_BRIDGE, "result", "op = .div → b ≠ base 0", "op = .div → a ≠ base 0"),
+    (PACKED_BRIDGE, "result", "Qm.Domain scalar a ∧ Qm.Domain scalar b", "Qm.Domain false a ∧ Qm.Domain scalar b"),
+    (PACKED_BRIDGE, "step", "[a.pack,b.pack,z.pack]", "[b.pack,a.pack,z.pack]"),
+    (PACKED_BRIDGE, "step", "⟨1,13,10⟩", "⟨1,12,10⟩"),
+    (PACKED_BRIDGE, "realized", "c.Setting sem unary mem plain xs", "c.Setting sem unary mem plain xs.reverse"),
+    (REP_BRIDGE, "typed", ".base, [x] => x.val < 2^251 - 256", ".base, [x] => x.val ≤ 2^251"),
+    (REP_BRIDGE, "typed", ".m31, [x] => x.val < 2^31 - 1\n", ".m31, [x] => x.val < 2^31\n"),
+    (REP_BRIDGE, "typed", ".nullableBox, [x] => x ≠ 0", ".nullableBox, [x] => x = 0"),
+    (REP_BRIDGE, "conditional", "steps [v] 0 [v] := by", "steps [v] 1 [v] := by"),
+    (REP_BRIDGE, "realized", "s s 0 [v] 0 [v]", "s s 0 [v] 0 [v.reverse]"),
     (PACKET, "signedSelector", "else 2 * (count - index) - 1", "else 2 * (count - index) - 2"),
     (PACKET, "signedSelector", "if count ≤ 2 then index", "if count < 2 then index"),
     (PACKET, "Variant.recover", "List.replicate v.padding (embed 0) ++ payload",

@@ -31,7 +31,16 @@ RULES = {"hc-math/uint/v1": ("u", 44), "hc-math/sint/v1": ("i", 34),
          "hc-math/gas-read/v1": ("get_", 2),
          "hc-math/downcast/v1": ("downcast", 1),
          "hc-math/address/v1": ("", 4),
-         "hc-math/snapshot/v1": ("snapshot_take", 1)}
+         "hc-math/snapshot/v1": ("snapshot_take", 1),
+         "hc-math/reinterpret/v1": ("", 13),
+         "hc-math/packed/v1": ("", 8)}
+PACKED = {f"{domain}_{op}" for domain in ("m31", "qm31") for op in ("add", "sub", "mul", "div")}
+REPRESENTATIONS = {
+    "bytes31_to_felt252", "storage_address_to_felt252", "storage_address_from_base",
+    "qm31_from_m31", "into_u96_guarantee", "box_forward_snapshot", "nullable_forward_snapshot",
+    "nullable_from_box", "squashed_felt252_dict_entries", "sha256_state_handle_init",
+    "sha256_state_handle_digest", "sha512_state_handle_init", "sha512_state_handle_digest",
+}
 PACKETS = ["store_temp", "drop", "dup", "rename", "struct_construct", "struct_deconstruct",
            "struct_snapshot_deconstruct", "enum_init", "snapshot_take"]
 ADDRESS_IDS = {"contract_address_try_from_felt252", "class_hash_try_from_felt252",
@@ -147,6 +156,10 @@ def report(catalog, lean):
         if rules == "hc-math/snapshot/v1":
             if rows != {"snapshot_take"} or group.get("packet_families") != PACKETS:
                 raise ValueError("snapshot or composite transport signatures changed")
+        if rules == "hc-math/packed/v1" and rows != PACKED:
+            raise ValueError("packed arithmetic inventory changed")
+        if rules == "hc-math/reinterpret/v1" and rows != REPRESENTATIONS:
+            raise ValueError("nominal conversion inventory changed")
         if rules == "hc-math/downcast/v1" and rows != {"downcast"}:
             raise ValueError("unsigned downcast inventory changed")
         if rules == "hc-math/redeposit/v1" and rows != {"redeposit_gas"}:
@@ -229,6 +242,23 @@ def report(catalog, lean):
         "enum_specializations": ENUMS,
         "raw_word_specialization": "Modular four-cell family only. Canonical limbs require all four verifier obligations.",
         "cast_specializations": CASTS,
+        "packed_arithmetic": {
+            "names": sorted(PACKED),
+            "scope": (
+                "Reduced coefficients. Scalar arithmetic requires zero upper coordinates. "
+                "Both division rules require a nonzero divisor of the same nominal type. "
+                "One decoded instruction realizes each result, including the inverse equations."
+            ),
+        },
+        "representation_specializations": {
+            "names": sorted(REPRESENTATIONS),
+            "scope": (
+                "Nominal declaration and exact zero-step transport of one value. "
+                "U96 requires the full unsigned 96-bit BoundedInt, squashed entries require felt252, "
+                "and forwarded snapshots require a checked noncopyable payload. "
+                "No ownership, allocation, hash computation or deferred settlement follows."
+            ),
+        },
         "array_specializations": ARRAY_RULES,
         "frame_specializations": FRAME,
         "gas_read_specializations": GAS_READS,
@@ -288,7 +318,7 @@ def check_snapshot(data, snapshot):
 
 def negative_controls(catalog, lean, snapshot):
     # Retain cardinalities wherever possible so a count-only check cannot pass.
-    for kind in ("packet_swapped", "packet_omitted", "packet_added", "snapshot_alias",
+    for kind in ("packed_lost", "packed_alias", "representation_lost", "representation_alias", "packet_swapped", "packet_omitted", "packet_added", "snapshot_alias",
                  "snapshot_lost", "snapshot_stale", "snapshot_duplicate", "read_alias", "read_lost", "read_duplicate", "read_stale",
                  "address_alias", "address_lost", "address_stale", "address_duplicate",
                  "downcast_alias", "downcast_lost", "downcast_stale", "downcast_duplicate",
@@ -320,8 +350,18 @@ def negative_controls(catalog, lean, snapshot):
         altered = deepcopy(lean)
         index = deepcopy(catalog)
         (unsigned, signed, field, literal, boolean, bounded, arithmetic,
-         movement, store, struct, scalar, enum, cast, array, align, jump, raw, tracking, frame, local, refund, reads, downcast, address, view) = altered["groups"]
-        if kind == "packet_swapped":
+         movement, store, struct, scalar, enum, cast, array, align, jump, raw, tracking, frame, local, refund, reads, downcast, address, view, representation, packed) = altered["groups"]
+        if kind == "packed_lost":
+            packed["witnesses"].remove("qm31_div")
+        elif kind == "packed_alias":
+            for key in ("inventory", "witnesses"):
+                packed[key][0] = "qm31_is_zero"
+        elif kind == "representation_lost":
+            representation["witnesses"].pop()
+        elif kind == "representation_alias":
+            for key in ("inventory", "witnesses"):
+                representation[key][0] = "storage_address_try_from_felt252"
+        elif kind == "packet_swapped":
             view["packet_families"][3] = "reinterpret_cast"
         elif kind == "packet_omitted":
             view["packet_families"].remove("struct_snapshot_deconstruct")

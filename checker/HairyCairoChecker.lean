@@ -77,6 +77,8 @@ import HairyCairoChecker.Math.PairConstant
 import HairyCairoChecker.Math.Enumeration
 import HairyCairoChecker.Math.Jump
 import HairyCairoChecker.Math.Cast
+import HairyCairoChecker.Math.Reinterpret
+import HairyCairoChecker.Math.Packed
 import HairyCairoChecker.Math.WordWitness
 import HairyCairoChecker.Math.Tracking
 import HairyCairoChecker.Math.Frame

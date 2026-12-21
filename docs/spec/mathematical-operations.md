@@ -2,7 +2,7 @@
 
 The [coverage report](mathematical-operations-coverage.json) records the
 versioned rules, witnesses and remaining gaps for the pinned
-[Cairo 2.22.0 catalog](../../libfuncs/index.json). **145 of the 288 generic Sierra IDs**
+[Cairo 2.22.0 catalog](../../libfuncs/index.json). **166 of the 288 generic Sierra IDs**
 have at least one specialization with an exact Sierra result or result
 family, conditional CASM soundness and a constructive execution proof for
 the standalone CASM fragment. Each ID appears once across the four
@@ -10,17 +10,49 @@ disjoint groups below.
 
 | Evidence in this version | IDs |
 | --- | ---: |
-| Exact result or family, conditional CASM soundness and a standalone VM witness | 145 |
+| Exact result or family, conditional CASM soundness and a standalone VM witness | 166 |
 | Exact result or family and conditional CASM soundness, VM existence open | 0 |
-| Local families without this mathematical bridge | 140 |
+| Local families without this mathematical bridge | 119 |
 | Whole-program calls outside this operation model | 3 |
 
 An ID counts once even when several widths use one implementation.
 Coverage of one declaration leaves other specializations open. The
-143 IDs outside these rules can have other proofs, including existing
+122 IDs outside these rules can have other proofs, including existing
 CASM refinement theorems. The catalog determines the denominator only.
 The version and counts above apply to the pinned 2.22.0 catalog. A corpus
 case from a different release does not establish coverage of that release.
+
+## Packed arithmetic and representation changes
+
+[Packed arithmetic](../../spec/HairyCairoSpec/Refine/MathPacked.lean) proves a
+one-instruction execution for each of the four binary operations on M31
+and QM31. The scalar domain requires three zero upper coefficients.
+The subtraction and division proofs recover the answer by adding or
+multiplying the second operand back in. Division requires a nonzero
+divisor. The [declaration checker](../../checker/HairyCairoChecker/Math/Packed.lean)
+resolves its nominal wrapper and rejects duplicate, malformed or missing
+types. The witness constructs code, operand cells, result and registers.
+The separate conditional theorem applies to arbitrary accepted placements.
+
+[Representation changes](../../spec/HairyCairoSpec/Refine/MathReinterpret.lean)
+use a zero-step execution. The [resolver](../../checker/HairyCairoChecker/Math/Reinterpret.lean)
+checks the concrete types and permissions before reusing an input cell
+or pair. These rules cover the following specializations.
+
+* Bytes31 and storage address projections, storage base conversion, M31
+  embedding and a linear U96 token from the exact unsigned 96-bit interval.
+* Noncopyable box and nullable snapshots, non-null boxes as nullable
+  pointers, and squashed felt252 dictionary entries as a slice of triples.
+* Wrapping and recovering pointers to eight 32-bit or eight 64-bit state
+  words. Compression and the ownership of the underlying storage remain
+  separate obligations.
+
+The local theorem preserves the physical value. It cannot prove the
+allocator supplied fresh storage, that a dictionary was properly squashed,
+or that the U96 consumer discharged its token. The inventory tests require
+the verifier to specialize every new rule on an actual Sierra declaration.
+Only the test driver reads the pinned corpus. Production dispatch uses
+declarations and the actual implementation selected by the registry.
 
 ## Checking concrete invocations
 

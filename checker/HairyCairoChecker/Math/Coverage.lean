@@ -1,3 +1,5 @@
+import HairyCairoChecker.Math.Packed
+import HairyCairoChecker.Math.Reinterpret
 import HairyCairoChecker.Math.Jump
 import HairyCairoChecker.Math.Tracking
 import HairyCairoChecker.Math.Frame
@@ -182,6 +184,12 @@ inductive Evidence (program : V1.Sierra) (decl : V1.Decl) (context : ImplCtx) : 
   | address {site : Option Site} (b : LocalStore.Bound program site)
       (h : Address.Evidence program decl context b) :
       Evidence program decl context HairyCairoSpec.Math.Address.version
+  /-- M31 or QM31 arithmetic with reduced input coefficients. -/
+  | packed (k : Bool × Qm.Op) (h : PackedArithmetic.Evidence program decl context k) :
+      Evidence program decl context PackedArithmetic.version
+  /-- One value changes nominal type while retaining its full physical representation. -/
+  | representation (k : Reinterpret.Signature) (h : Reinterpret.Evidence program decl context k) :
+      Evidence program decl context Reinterpret.version
   /-- Nominal endpoint conversions with whole-interval inclusion or exact unwrapping. -/
   | conversion (s : Cast.Signature) (selected : Cast.Declared program decl s)
       (dispatch : program.implFor decl context = some .passthrough)
@@ -425,13 +433,24 @@ private def packet (p : V1.Sierra) (d : V1.Decl) (ctx : ImplCtx)
   let q ← Composite.resolve p d ctx b g
   return ⟨_, .packet b g q.val (Composite.complete q.property)⟩
 
+private def representation (p : V1.Sierra) (d : V1.Decl) (ctx : ImplCtx) :
+    Option {v // Evidence p d ctx v} := do
+  match h : Reinterpret.resolve p d with
+  | none => none
+  | some k =>
+    if dispatch : p.implFor d ctx = some .passthrough then
+      return ⟨_, .representation k (Reinterpret.complete h dispatch)⟩
+    else none
+
 private def independent (p : V1.Sierra) (d : V1.Decl) (ctx : ImplCtx) :
     Option {v // Evidence p d ctx v} :=
   if h : Align.Admitted d ctx then some ⟨_, .align (Align.complete p h)⟩ else
   fieldArray p d ctx <|> product p d ctx <|> store p d ctx <|> structural p d ctx <|> enumeration p d ctx <|>
     integer p d ctx <|> literal p d ctx <|> boolean p d ctx <|> rawWord p d ctx <|>
     bounded p d ctx <|>
-    arithmetic p d ctx <|> conversion p d ctx <|> scalarConstant p d ctx <|> pairConstant p d ctx
+    arithmetic p d ctx <|> conversion p d ctx <|> scalarConstant p d ctx <|> pairConstant p d ctx <|>
+    representation p d ctx <|>
+    (PackedArithmetic.certify p d ctx).map fun k => ⟨_, .packed k.val k.property⟩
 
 /-- Select by exact declaration and statement context, with no default
 rule for unknown specializations or an alias of a supported builder. -/

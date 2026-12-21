@@ -2085,6 +2085,76 @@ private def group := Lean.Json.mkObj [
 
 end PacketRows
 
+namespace RepresentationRows
+
+open HairyCairoChecker.Math.Reinterpret HairyCairoSpec.Refine.MathReinterpret
+
+-- Read actual input declarations only. Every name exported as witnessed
+-- must both specialize in the pinned corpus and carry the local theorem.
+private def witness (p : V1.Sierra) (d : V1.Decl) :
+    Option {k : Signature // Evidence p d ctx k} := do
+  match h : HairyCairoChecker.Math.Reinterpret.resolve p d with
+  | none => none
+  | some k =>
+    if b : p.implFor d ctx = some Impl.passthrough then
+      return ⟨k,HairyCairoChecker.Math.Reinterpret.complete h b⟩
+    else none
+
+private def group : IO Lean.Json := do
+  let mut seen : List String := []
+  for entry in ← System.FilePath.readDir "../conformance/corpus" do
+    let file := entry.path / "program.sierra.json"
+    if !(← file.pathExists) then continue
+    let json ← IO.ofExcept (Lean.Json.parse (← IO.FS.readFile file))
+    let p ← IO.ofExcept (V1.Sierra.parse json)
+    for (_,d) in p.libfuncs do
+      let some k := witness p d | continue
+      unless name k.val.op == d.generic do throw (failure "conversion name")
+      let invalid := {d with args := d.args ++ [Lean.Json.null]}
+      let forged := {p with declared := p.declared.map fun (id,b) =>
+        (id, if id == k.val.dst then [false,false,false,false] else b)}
+      let duplicate := {p with types := p.types ++ p.types}
+      unless (witness p invalid).isNone && (witness forged d).isNone &&
+          (witness duplicate d).isNone do throw (failure s!"spurious conversion {d.generic}")
+      if !seen.contains d.generic then seen := seen ++ [d.generic]
+  let names := ops.map name
+  unless names.all seen.contains do throw (failure s!"missing conversion proofs {names.filter (!seen.contains ·)}")
+  return Lean.Json.mkObj [
+    ("rules", Lean.toJson HairyCairoChecker.Math.Reinterpret.version),
+    ("inventory", Lean.toJson names),
+    ("witnesses", Lean.toJson (names.filter seen.contains))]
+
+end RepresentationRows
+
+namespace PackedRows
+
+open HairyCairoChecker.Math.PackedArithmetic
+
+private def group : IO Lean.Json := do
+  let file := "../conformance/corpus/qm31_ops/program.sierra.json"
+  let json ← IO.ofExcept (Lean.Json.parse (← IO.FS.readFile file))
+  let p ← IO.ofExcept (V1.Sierra.parse json)
+  let mut seen : List String := []
+  for (_,d) in p.libfuncs do
+    let some k := certify p d ctx | continue
+    let some (lhs,rhs) := signature p k.val | throw (failure "lost nominal operand")
+    unless name k.val == d.generic && (lhs != rhs) == (k.val.2 == .div) do
+      throw (failure "wrong packed type")
+    let bad := {p with declared := p.declared.filter (·.1 != rhs)}
+    let duplicate := {p with libfuncs := p.libfuncs ++ p.libfuncs}
+    unless (certify bad d ctx).isNone && (certify duplicate d ctx).isNone &&
+        (certify p {d with args := [.null]} ctx).isNone do
+      throw (failure s!"invalid packed declaration {d.generic}")
+    seen := seen ++ [d.generic]
+  let names := ops.map name
+  unless names.all seen.contains do throw (failure s!"missing packed arithmetic {names.filter (!seen.contains ·)}")
+  return Lean.Json.mkObj [
+    ("rules", Lean.toJson HairyCairoChecker.Math.PackedArithmetic.version),
+    ("inventory", Lean.toJson names),
+    ("witnesses", Lean.toJson (names.filter seen.contains))]
+
+end PackedRows
+
 private def exportInventory : IO Unit := do
   let data ← IO.ofExcept (Lean.Json.parse (← IO.FS.readFile "../libfuncs/index.json"))
   let ids ← IO.ofExcept (data.getObjValAs? (List String) "ids")
@@ -2105,7 +2175,7 @@ private def exportInventory : IO Unit := do
         ("inventory", Lean.toJson ["branch_align"]),
         ("witnesses", Lean.toJson [alignRow.val])], JumpRows.group, WordWitnessRows.group, TrackingRows.group, FrameRows.group,
         LocalStoreRows.group, RedepositRows.group, GasReadRows.group, DowncastRows.group, AddressRows.group,
-        PacketRows.group]),
+        PacketRows.group, ← RepresentationRows.group, ← PackedRows.group]),
     ("single_cell", MovementRows.group),
     ("settled", BoundedRows.combined),
     ("families", Lean.toJson (V1.families.map Prod.fst)),
