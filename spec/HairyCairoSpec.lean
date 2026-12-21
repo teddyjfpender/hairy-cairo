@@ -65,6 +65,7 @@ import HairyCairoSpec.Refine.MathFrame
 import HairyCairoSpec.Refine.MathArray
 import HairyCairoSpec.Refine.MathArrayTrace
 import HairyCairoSpec.Refine.Ownership
+import HairyCairoSpec.Refine.OwnershipCode
 import HairyCairoSpec.Refine.MathLocalStore
 import HairyCairoSpec.Refine.MathLocalBox
 import HairyCairoSpec.Refine.MathStoreCursor

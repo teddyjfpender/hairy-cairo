@@ -69,6 +69,8 @@ AREA_CHECK = MIX_CHECK.with_name("Area.lean")
 ACCESS = BASE / "Casm/Access.lean"
 OWNERSHIP = BASE / "Refine/Ownership.lean"
 OWN_CHECK = MIX_CHECK.with_name("Ownership.lean")
+OWN_CODE = BASE / "Refine/OwnershipCode.lean"
+OWN_SITES = MIX_CHECK.with_name("OwnershipSites.lean")
 CONV_SPEC = BASE / "Source/Conversions.lean"
 CONV_POLICY = TRANSLATION.with_name("Conversions.lean")
 CONV_LAW = TRANSLATION.with_name("ConversionLaw.lean")
@@ -226,6 +228,8 @@ open HairyCairoSpec.Source.Addition
     ACCESS: "",
     OWNERSHIP: "",
     OWN_CHECK: "",
+    OWN_CODE: "",
+    OWN_SITES: "",
     GUARANTEES: """
 open HairyCairoSpec.Source.GuaranteeSource
 #guard (Call.zero 0).values == [-5]
@@ -293,6 +297,15 @@ MUTANTS = [
     (OWN_CHECK, "demo_check", "⟨101, [9], [2]⟩]", "⟨101, [9], [1]⟩]"),
     (OWN_CHECK, "demo_check", "[0, 1, 2, 3, 4, 5, 7, 8, 9], 64⟩", "[0, 1, 2, 3, 4, 5, 7, 8, 9], 4⟩"),
     (OWN_CHECK, "distinctB_sound", "r.steps[j]? != r'.steps[j']? || (i == i' && j == j')", "true"),
+    # Compiled code to ledger claims: the pointer operand, its address and the
+    # per-site write offsets must each be load-bearing.
+    (OWN_CODE, "Instr.op1Addr_ne", "  | .assertEq _ r => r.through", "  | .assertEq _ r => none"),
+    (OWN_CODE, "Instr.repr_through", "  | .doubleDeref c k => some (c, k)", "  | .doubleDeref c k => some (c, k + 1)"),
+    (OWN_CODE, "Ledger.Placed.stackOnly", "code.all fun i => i.through.isNone", "code.all fun _ => true"),
+    (OWN_SITES, "writeSite_claim", "    | [_] => some (tmp 0, 0)", "    | [_] => some (tmp 0, 1)"),
+    (OWN_SITES, "demo_append_check", "[⟨100, [7, 9], [0, 1]⟩]", "[⟨100, [7, 9], [1, 0]⟩]"),
+    (OWN_SITES, "classify_writes", "  | .arrayAppend => .extend", "  | .arrayAppend => .stack"),
+    (OWN_SITES, "classify_allocation", "  | .arrayNew | .intoBox _ => .alloc", "  | .arrayNew | .intoBox _ => .read"),
     (ADDR_SPEC, "resolves_iff", "(x.val < limit ∧ y = x.val)", "(x.val ≤ limit ∧ y = x.val)"),
     (ADDR_SPEC, "resolves_iff", "(limit ≤ x.val ∧ y = k.fallback)", "(limit < x.val ∧ y = k.fallback)"),
     (ADDR_SPEC, "resolves_iff", "(embed x.val).getD k.fallback", "(embed (x.val+1)).getD k.fallback"),
@@ -968,7 +981,9 @@ PROOFS = {
           "Policy.sound", "Policy.strict_iff",
           "Step.avoids", "Reservation.Valid.not_of_early_access", "Ledger.Valid.claim_unique",
           "Ledger.Valid.descriptor", "demo_check", "distinctB_sound",
-          "Layout.Ordered.below", "SegHyp.direct_runner", "directCells_complete"}
+          "Layout.Ordered.below", "SegHyp.direct_runner", "directCells_complete",
+          "Instr.op1Addr_ne", "Instr.repr_through", "Ledger.Placed.stackOnly", "writeSite_claim",
+          "demo_append_check", "classify_writes", "classify_allocation"}
 
 
 def trial(path, original, obligation, before, after):
