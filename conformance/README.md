@@ -123,14 +123,15 @@ Review its diff against `conformance/registry-floor.json` before adopting it.
 
 ### Public corelib coverage
 
-`corelib-api.json` pins declarations parsed by `hc-syntax` on the two
-verified corelib trees, including configuration differences between gas
-modes. It also freezes the concrete examples linked to those declarations.
+`corelib-api.json` pins declarations parsed by `hc-syntax` on the verified
+Cairo 2.22.0 corelib tree, including configuration differences between gas
+modes. The legacy 2.19.6 tree has its own pin, `corelib-api-2.19.6.json`,
+checked only by `make legacy-2.19.6` (`--legacy --legacy-check`). It also freezes the concrete examples linked to those declarations.
 A declaration without an example is untested. A positive example covers
 the recorded call and inputs only. The conformance run repeats these
 calls through both driver CLIs with the builtin and indexed corelibs and
-writes the version delta and execution evidence to
-`build/conform/corelib-api.json`. To review an upgrade, replace `--check`
+writes the execution evidence to `build/conform/corelib-api.json` (the
+legacy run adds the version delta). To review an upgrade, replace `--check`
 in that Makefile recipe with `--freeze` and a fresh path, then inspect both
 the declaration changes and the executable examples before changing the pin.
 

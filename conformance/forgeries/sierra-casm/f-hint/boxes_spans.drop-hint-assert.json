@@ -4,25 +4,25 @@
   "reject": "OBL-GLUE-HINT",
   "operator": "drop-hint-assert",
   "case": "boxes_spans",
-  "claimed": false,
-  "description": "statement 96 (bytes31_try_from_felt252): the assertion at pc 106 (`[ap + 2] = [ap + -1] + [ap + -2], ap++`) is made a no-op; it pinned output [ap-1] of the LinearSplit hint at pc 104",
+  "claimed": true,
+  "description": "statement 96 (bytes31_try_from_felt252): the assertion at pc 117 (`[ap + 2] = [ap + -1] + [ap + -2], ap++`) is made a no-op; it pinned output [ap-1] of the LinearSplit hint at pc 115",
   "edits": [
     {
       "op": "set-word",
-      "pc": 106,
+      "pc": 117,
       "from": "5201798300658794498",
       "to": "590112282231406594"
     }
   ],
   "base_sha256": {
-    "sierra": "1d8308aafd3cb0eccac1214b05d5de476e3263e24c0e488071ad4bccd8be5241",
-    "casm": "c5d0e59fa52f7834bccef9dae02da2035a10d2fe998f850e7beecc313f6189e7",
-    "cert": "bd0f05034cae9343b1f90943ffc8eb919c5e8291cfb0c62c50c50b4b6214fcbd"
+    "sierra": "90c4d75cab303655dd0dabd4dd701ea8fd20c5c6c80321353916c8e404bed829",
+    "casm": "04fd129c47f94128b0b75ba7a4a46ce93d0edd00cd12c8bf58a37a8715a008b9",
+    "cert": "3d55c76b9aca564bf7ec4056fff1f36901fc9f8b19873a8186690f149eb31843"
   },
   "forged_sha256": {
-    "sierra": "1d8308aafd3cb0eccac1214b05d5de476e3263e24c0e488071ad4bccd8be5241",
-    "casm": "f767c76a53a9f5f80329079dff075f75e131a43c4bc13d5e31140d5433521896",
-    "cert": "bd0f05034cae9343b1f90943ffc8eb919c5e8291cfb0c62c50c50b4b6214fcbd"
+    "sierra": "90c4d75cab303655dd0dabd4dd701ea8fd20c5c6c80321353916c8e404bed829",
+    "casm": "99709434b85b8ce30191ec23e85163084b2925dddc2430f781d30d8a582023e7",
+    "cert": "3d55c76b9aca564bf7ec4056fff1f36901fc9f8b19873a8186690f149eb31843"
   },
   "execution": {
     "verdict": "same",

@@ -1,0 +1,31 @@
+{
+  "format": "hc-forgery/sierra-casm/v1",
+  "class": "F-BRANCH",
+  "reject": "OBL-GLUE-BRANCH",
+  "operator": "shrink-pc-range",
+  "case": "storage_roundtrip",
+  "claimed": true,
+  "description": "statement 12 (store_temp): certificate starts statement 13 at 39 instead of 40, inside `[ap + 0] = [ap + -4], ap++`",
+  "edits": [
+    {
+      "op": "set-cert",
+      "pointer": "/statements/13/pc",
+      "from": 40,
+      "to": 39
+    }
+  ],
+  "base_sha256": {
+    "sierra": "e2084c779178be2c520706462587f9b949b04f3cc5f445496af5ac32730daec8",
+    "casm": "e0c6e8c4ef0db22182b108a6f89bec6edc1cd446eb7793b3be86e0d93f20fdc0",
+    "cert": "e20926ab6a166b1e53e9763fb09f0391b0bafaf7175dc7c3270f291465125b6e"
+  },
+  "forged_sha256": {
+    "sierra": "e2084c779178be2c520706462587f9b949b04f3cc5f445496af5ac32730daec8",
+    "casm": "e0c6e8c4ef0db22182b108a6f89bec6edc1cd446eb7793b3be86e0d93f20fdc0",
+    "cert": "323bed34c750cc6950f1a9923469e68aeed632a162268c0459a3fb605edbc70c"
+  },
+  "execution": {
+    "verdict": "same",
+    "how": "identical-casm"
+  }
+}

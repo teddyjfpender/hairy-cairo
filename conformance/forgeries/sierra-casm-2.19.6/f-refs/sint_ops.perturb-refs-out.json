@@ -1,0 +1,31 @@
+{
+  "format": "hc-forgery/sierra-casm/v1",
+  "class": "F-REFS",
+  "reject": "OBL-GLUE-REFS",
+  "operator": "perturb-refs-out",
+  "case": "sint_ops",
+  "claimed": true,
+  "description": "statement 334 (rename) branch 0: result 0 cell 0 claimed at offset 0 instead of -1",
+  "edits": [
+    {
+      "op": "set-cert",
+      "pointer": "/statements/334/branches/0/refs_out/0/0/deref/off",
+      "from": -1,
+      "to": 0
+    }
+  ],
+  "base_sha256": {
+    "sierra": "e29d03e9c654fb7f466b09ede441202bfb9c29623e1d07e11bfa3cac2a39cf37",
+    "casm": "6d714b342a764113bddbbc9e90d8b0fff7c7ca66f3659eeeb38ad8ad3fed639c",
+    "cert": "6bcd1713a98faa48fea748eaa8211ba2ae78737aea22f68fa0435d468999fb6a"
+  },
+  "forged_sha256": {
+    "sierra": "e29d03e9c654fb7f466b09ede441202bfb9c29623e1d07e11bfa3cac2a39cf37",
+    "casm": "6d714b342a764113bddbbc9e90d8b0fff7c7ca66f3659eeeb38ad8ad3fed639c",
+    "cert": "590802c3efe90ee46c110008bd6f817934806eb44b7dd79c71455fc7dc6967be"
+  },
+  "execution": {
+    "verdict": "same",
+    "how": "identical-casm"
+  }
+}

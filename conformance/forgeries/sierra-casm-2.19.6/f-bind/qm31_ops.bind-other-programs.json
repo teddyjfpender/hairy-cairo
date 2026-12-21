@@ -1,0 +1,29 @@
+{
+  "format": "hc-forgery/sierra-casm/v1",
+  "class": "F-BIND",
+  "reject": "OBL-GLUE-INSTANCE",
+  "operator": "bind-other-programs",
+  "case": "qm31_ops",
+  "claimed": true,
+  "description": "the certificate of qm31_ops presented with the Sierra and CASM of range_iterator",
+  "edits": [
+    {
+      "op": "swap-programs",
+      "with": "range_iterator"
+    }
+  ],
+  "base_sha256": {
+    "sierra": "ab059d853ac70a5af900930e23051a7004f7498fe617c580e812747ea81ddc5b",
+    "casm": "6b2674198eb5d4fc9821fd8ae07bd1ccc96f13dcf0bd6c72119906c10ddf20f8",
+    "cert": "b57e7c613faa5683d7f4b21ac693673b33e5e507820509dfb3ad96949025ee50"
+  },
+  "forged_sha256": {
+    "sierra": "a8b9c174b853a57f18cae398961d4af349c1484edc2e36de2016e8366d7be2c6",
+    "casm": "ad9c0f76bf573dcd6ec135481c42d31c33c730d947e4f5f0ead41e4cdf638329",
+    "cert": "b57e7c613faa5683d7f4b21ac693673b33e5e507820509dfb3ad96949025ee50"
+  },
+  "execution": {
+    "verdict": "not-run",
+    "how": "programs-swapped"
+  }
+}

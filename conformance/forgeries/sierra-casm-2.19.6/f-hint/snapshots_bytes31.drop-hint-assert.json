@@ -1,0 +1,31 @@
+{
+  "format": "hc-forgery/sierra-casm/v1",
+  "class": "F-HINT",
+  "reject": "OBL-GLUE-HINT",
+  "operator": "drop-hint-assert",
+  "case": "snapshots_bytes31",
+  "claimed": false,
+  "description": "statement 72 (into_box): the assertion at pc 73 (`[ap + -2] = [[ap + 0] + 0], ap++`) is made a no-op; it pinned output [ap+0] of the AllocConstantSize hint at pc 73",
+  "edits": [
+    {
+      "op": "set-word",
+      "pc": 73,
+      "from": "5188287510366683134",
+      "to": "576601491939295230"
+    }
+  ],
+  "base_sha256": {
+    "sierra": "73bcfadcb2fbc32a92076446e44a5f1131cc8c30cbbd21d738b36894e2b3d214",
+    "casm": "40f23b2a4a5da378b4e5b7f9d73b9a9b9e91e7264c270e3012462643df9a2f6d",
+    "cert": "049a93f5d3ccdf5b121708323b3033f79d486ed5f7c8967e18040ad12bf5e847"
+  },
+  "forged_sha256": {
+    "sierra": "73bcfadcb2fbc32a92076446e44a5f1131cc8c30cbbd21d738b36894e2b3d214",
+    "casm": "6297c3a4e25a056f093f1f45217f1ebe10bdeb9c47f3c6d578114a9e8ecbd8d6",
+    "cert": "049a93f5d3ccdf5b121708323b3033f79d486ed5f7c8967e18040ad12bf5e847"
+  },
+  "execution": {
+    "verdict": "changed",
+    "how": "vm-error"
+  }
+}

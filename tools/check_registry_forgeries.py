@@ -1,7 +1,9 @@
-"""Replay gas forgeries against complete, metered claims for both Cairo profiles.
+"""Replay gas forgeries against complete, metered claims for the Cairo 2.22.0 release.
 
-Run python3 -I tools/check_registry_forgeries.py ORACLE LEGACY_ORACLE CHECKER
-[--report PATH] after materializing the release corpus. No historical fixture is
+Run python3 -I tools/check_registry_forgeries.py ORACLE CHECKER [--report PATH]
+after materializing the release corpus. --legacy ORACLE_219 also replays the
+legacy 2.19.6 profile and its historical recipes (make legacy-2.19.6, not the
+release gate). No historical fixture is
 rewritten. The oracle generates a fresh registry certificate, local cost table
 and gas metadata separately. Both hc-check modes must first accept the untouched
 artifacts. Never count a parser error, a different obligation, or an unchecked
@@ -29,7 +31,7 @@ from _common import LEGACY_VERSION, REPO, UPSTREAM_VERSION, sha256_file  # noqa:
 from release_corpus import CORPUS, HISTORICAL, PROFILE  # noqa: E402
 
 FORGERIES = REPO / "conformance/forgeries"
-RECIPES = FORGERIES / "sierra-casm"
+RECIPES = FORGERIES / "sierra-casm-2.19.6"  # legacy 2.19.6 recipes, inventoried with --legacy
 MODES = ("registry", "strict")
 PRICED = {"hash_mix", "poseidon_hash"}
 DEBITS = {"withdraw_gas", "withdraw_gas_all"}
@@ -102,7 +104,7 @@ def precursor(checker, work, rows):
 
 
 def inventory():
-    """Count definitions, not results, including the old unclaimed sites."""
+    """Count definitions, not results, including the old unclaimed sites (legacy 2.19.6)."""
     by_class = defaultdict(Counter)
     gas = {}
     for path in sorted(RECIPES.glob("*/*.json")):
@@ -527,10 +529,10 @@ def wallet(t):
 # These suites have their own entry points, fixtures and exit checks. This
 # list describes what to run. It never awards a rejection for finding a file.
 OTHER_SUITES = [
-    ("M0-generated", "hc-conform-219 forgeries", "hc-check <envelope>",
+    ("M0-generated", "hc-conform forgeries", "hc-check <envelope>",
      "F-ENCODE", "invalid word or size, exit 1"),
-    ("baseline", "hc-conform-219 forgeries", "sierra-casm",
-     "recipe inventory", "claimed sites, exit 1; unclaimed sites conditional"),
+    ("registry", "hc-conform forgeries", "sierra-casm --meta",
+     "2.22.0 recipe inventory", "claimed sites, exit 1; unclaimed sites conditional"),
     ("baseline-review", "conformance/forgeries/review/forge.py", "sierra-casm",
      "F-AP F-STACK F-ENTRY F-HINT F-INSTANCE", "OBL-GLUE-{AP,STACK,ENTRY,HINT,INSTANCE}"),
     ("strict-driver", "tools/check_strict.py", "hc compile --require-complete",
@@ -548,15 +550,16 @@ OTHER_SUITES = [
 ]
 
 
-def summarize(rows, controls, recipes, observations):
+def summarize(rows, controls, recipes, observations, versions):
     """Only reached after every individual exit code and diagnostic agreed."""
     counts = defaultdict(Counter)
     for row in rows:
         counts[row["upstream"], row["mode"], row["class"]][row["reason"].split(":")[0]] += 1
-    expected = {(None, "M0", "F-ENCODE"): 3, (None, "M0", "F-CERT"): 4,
-                (LEGACY_VERSION, "baseline-metered", "F-GAS"): 2}
+    expected = {(None, "M0", "F-ENCODE"): 3, (None, "M0", "F-CERT"): 4}
+    if LEGACY_VERSION in versions:
+        expected[LEGACY_VERSION, "baseline-metered", "F-GAS"] = 2
     sites = {}
-    for version in (LEGACY_VERSION, UPSTREAM_VERSION):
+    for version in versions:
         cases = [c for c in controls if c["upstream"] == version]
         debits = sum(len(c["debits"]) for c in cases)
         credits = sum(len(c["credits_and_queries"]) for c in cases)
@@ -579,7 +582,10 @@ def summarize(rows, controls, recipes, observations):
                 exact = [r for r in rows if r["mode"] == mode and r["test"].startswith("historical-word-")]
                 require(len(exact) == 45 and sum(r["class"] == "F-RELOC" for r in exact) == 7,
                         "expected all 45 historical edits, including seven table relocations")
-    require({r["case"] for r in observations} == PRICED, "missing historical unclaimed case")
+    if LEGACY_VERSION in versions:
+        require({r["case"] for r in observations} == PRICED, "missing historical unclaimed case")
+    else:
+        require(not observations, "historical observations outside the legacy profile")
     actual = {key: sum(c.values()) for key, c in counts.items()}
     require(actual == expected, f"test counts differ from the plan: {set(actual.items()) ^ set(expected.items())}")
     scores = [{"upstream": version, "mode": mode, "class": cls, "applicable": expected[version, mode, cls],
@@ -607,19 +613,23 @@ def summarize(rows, controls, recipes, observations):
 
 def main():
     args = argparse.ArgumentParser(description=__doc__)
-    for name in ("oracle", "legacy", "checker"):
+    for name in ("oracle", "checker"):
         args.add_argument(name, type=Path)
+    args.add_argument("--legacy", type=Path,
+                      help="also replay the legacy 2.19.6 profile and its historical recipes (not a release check)")
     args.add_argument("--report", type=Path)
     options = args.parse_args()
-    recipes, gas = inventory()
+    # The historical recipes belong to the legacy 2.19.6 corpus. The release
+    # profile's withdrawals are all mutated below from fresh statement ranges.
+    recipes, gas = inventory() if options.legacy else ({}, {})
+    profiles = [(UPSTREAM_VERSION, options.oracle, CORPUS, PROFILE)]
+    if options.legacy:
+        profiles.insert(0, (LEGACY_VERSION, options.legacy, HISTORICAL, HISTORICAL))
     rows, controls, observations = [], [], []
     with tempfile.TemporaryDirectory(prefix="hc-registry-forgeries-") as directory:
         work = Path(directory)
         precursor(options.checker, work, rows)
-        for version, oracle, root, pins in (
-            (LEGACY_VERSION, options.legacy, HISTORICAL, HISTORICAL),
-            (UPSTREAM_VERSION, options.oracle, CORPUS, PROFILE),
-        ):
+        for version, oracle, root, pins in profiles:
             manifest = {name: digest for digest, name in (s.split("  ", 1) for s in
                         (pins / "MANIFEST.sha256").read_text().splitlines())}
             names = {p.partition("/")[0] for p in manifest if p.endswith("/program.sierra.json")}
@@ -650,11 +660,12 @@ def main():
                              casm=read(root / "hash_mix/program.casm.json"))
             print(f"Cairo {version}: {len(names)} programs, {debits} withdrawals and "
                   f"{credits} credits/queries checked in each metered mode", flush=True)
-    report = summarize(rows, controls, recipes, observations)
+    report = summarize(rows, controls, recipes, observations, [version for version, *_ in profiles])
     if options.report:
         options.report.parent.mkdir(parents=True, exist_ok=True)
         options.report.write_bytes(encode(report))
-    print(f"registry forgeries: {len(controls)} complete metered controls in both modes, "
+    print(f"registry forgeries ({', '.join(v for v, *_ in profiles)}): "
+          f"{len(controls)} complete metered controls in both modes, "
           f"{len(rows)} expected rejections including M0 and metered baseline; "
           f"{len(observations)} historical unpriced observations recorded separately")
 

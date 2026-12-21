@@ -328,8 +328,9 @@ Differential tests compare the two implementations against each other and the up
 | `spec/`, `checker/` | Lean 4 | Semantics of CASM, Sierra and intermediate languages, plus the checker `hc-check` |
 
 The 2.22.0 and legacy 2.19.6 reference oracles use pinned `cairo-lang` dependencies
-in separate Cargo workspaces. A few gate checks still compare both profiles, so
-`make setup` and `make rs` still build the legacy oracle until 2.19.6 is removed.
+in separate Cargo workspaces. The release gate uses only the 2.22.0 oracle: `make setup`
+and `make rs` no longer resolve or build the legacy one. `make setup-legacy` and
+`make rs-legacy` (pulled in by `make legacy-2.19.6`) build it until 2.19.6 is removed.
 
 ## Where to read next
 

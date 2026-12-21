@@ -1,0 +1,31 @@
+{
+  "format": "hc-forgery/sierra-casm/v1",
+  "class": "F-BRANCH",
+  "reject": "OBL-GLUE-BRANCH",
+  "operator": "shrink-pc-range",
+  "case": "merkle_claim",
+  "claimed": true,
+  "description": "statement 214 (store_temp): certificate starts statement 215 at 284 instead of 285, inside `[ap + 0] = [fp + 3], ap++`",
+  "edits": [
+    {
+      "op": "set-cert",
+      "pointer": "/statements/215/pc",
+      "from": 285,
+      "to": 284
+    }
+  ],
+  "base_sha256": {
+    "sierra": "c4fb2c1638ac56a7fe0cd11bd35578d7e215c8a7f9d4cd01545e4cba296dc933",
+    "casm": "f8d5ab6dd2f16ad837b0e2562be9fb3a8d2b89949218e2cd08facf28efc611f4",
+    "cert": "96ac691fed46dcda2eb8b8f20bc0af4f58ccbbeabf9ef525af012519f58cb645"
+  },
+  "forged_sha256": {
+    "sierra": "c4fb2c1638ac56a7fe0cd11bd35578d7e215c8a7f9d4cd01545e4cba296dc933",
+    "casm": "f8d5ab6dd2f16ad837b0e2562be9fb3a8d2b89949218e2cd08facf28efc611f4",
+    "cert": "fd94140f53336ed34027b6aa789a1e8058971aaa4edd6d5d6b9ee98f9a4c5c5e"
+  },
+  "execution": {
+    "verdict": "same",
+    "how": "identical-casm"
+  }
+}

@@ -1,0 +1,31 @@
+{
+  "format": "hc-forgery/sierra-casm/v1",
+  "class": "F-BRANCH",
+  "reject": "OBL-GLUE-BRANCH",
+  "operator": "shrink-pc-range",
+  "case": "serde_roundtrip",
+  "claimed": true,
+  "description": "statement 554 (store_temp): certificate starts statement 555 at 562 instead of 563, inside `[ap + 0] = [ap + -17], ap++`",
+  "edits": [
+    {
+      "op": "set-cert",
+      "pointer": "/statements/555/pc",
+      "from": 563,
+      "to": 562
+    }
+  ],
+  "base_sha256": {
+    "sierra": "cbab07c50eee16d25cf8c6239fa0a1e82160693247af20bb0ebea77c3fcefd76",
+    "casm": "8eb0a90bf658bf6a87cf86441342049b21a2126adeddd2b8012b65d97d9d82d7",
+    "cert": "0e7215a170d4db23e870873ab0f1dcf727ec9833380c2bf58887bc98c54ce5df"
+  },
+  "forged_sha256": {
+    "sierra": "cbab07c50eee16d25cf8c6239fa0a1e82160693247af20bb0ebea77c3fcefd76",
+    "casm": "8eb0a90bf658bf6a87cf86441342049b21a2126adeddd2b8012b65d97d9d82d7",
+    "cert": "e8afe01d9f8799de426b2ee88a79c86b69417f32dc1e454ccee0f2c9ef237813"
+  },
+  "execution": {
+    "verdict": "same",
+    "how": "identical-casm"
+  }
+}

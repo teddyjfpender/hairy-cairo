@@ -75,6 +75,7 @@ CORE = [
     "conformance/forgeries/encoding",
     "conformance/forgeries/envelope",
     "conformance/forgeries/sierra-casm",
+    "conformance/forgeries/sierra-casm-2.19.6",
     "bench/README.md",
     "bench/programs",
     "bench/cost-tables",
@@ -430,14 +431,20 @@ def check_manifests() -> None:
 
 
 def check_forgeries() -> None:
-    corpus = REPO / "conformance" / "corpus"
+    # Release recipes derive from the pinned 2.22.0 corpus, legacy ones from the 2.19.6 corpus.
+    for folder, manifest in (("sierra-casm", REPO / "conformance" / "profiles" / "2.22.0"),
+                             ("sierra-casm-2.19.6", REPO / "conformance" / "corpus")):
+        check_recipes(REPO / "conformance" / "forgeries" / folder, manifest / "MANIFEST.sha256")
+
+
+def check_recipes(folder: Path, manifest: Path) -> None:
     pinned: dict[str, str] = {}
-    for line in (corpus / "MANIFEST.sha256").read_text().splitlines():
+    for line in manifest.read_text().splitlines():
         digest, _, rel = line.partition("  ")
         pinned[rel] = digest
-    recipes = sorted((REPO / "conformance" / "forgeries" / "sierra-casm").rglob("*.json"))
+    recipes = sorted(folder.rglob("*.json"))
     if len(recipes) < MIN_RECIPES:
-        fail("FORGERIES", f"{len(recipes)} Sierra->CASM recipes; at least {MIN_RECIPES} required")
+        fail("FORGERIES", f"{len(recipes)} Sierra->CASM recipes in {folder.name}; at least {MIN_RECIPES} required")
     for path in recipes:
         rel = path.relative_to(REPO)
         recipe = json.loads(path.read_text())

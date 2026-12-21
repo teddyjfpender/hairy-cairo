@@ -4,7 +4,7 @@
   "reject": "OBL-GLUE-HINT",
   "operator": "swap-hint-kind",
   "case": "sha256_words",
-  "claimed": false,
+  "claimed": true,
   "description": "statement 197 (downcast): the hint at pc 258 becomes a system call",
   "edits": [
     {
@@ -16,14 +16,14 @@
     }
   ],
   "base_sha256": {
-    "sierra": "d71a71e284da952a3b0557e6cb6c51dd925228e90b84f0f7c0e4a8770614c000",
-    "casm": "23a983839c0f9767e30b72ebc1fe8e7921ad5bfc80d65e51817630685818ea47",
-    "cert": "882e913ec735b1af61e1f4bf43f4580a9d8018adfed99ca2696568a3fc148f47"
+    "sierra": "e035639fb4cea74311a54a9d9f4f53f728282ff215e4d2e38d188675d1d0e374",
+    "casm": "345161e5eb16783a223d3145458d7ae7cce0672be1f3e2bb2dfc4073f4924539",
+    "cert": "43999c0f57e003f3d312936f14912692bb769a124ae166bd074e6753abf60230"
   },
   "forged_sha256": {
-    "sierra": "d71a71e284da952a3b0557e6cb6c51dd925228e90b84f0f7c0e4a8770614c000",
-    "casm": "5643dd9a6582d56f81864144a23026e734cb5d5ee6e5ebe8b2223dce21c180c5",
-    "cert": "882e913ec735b1af61e1f4bf43f4580a9d8018adfed99ca2696568a3fc148f47"
+    "sierra": "e035639fb4cea74311a54a9d9f4f53f728282ff215e4d2e38d188675d1d0e374",
+    "casm": "04084279e4a610bb632a1dec5f6a291231d0b7cd8f647e9bf6f85ec848688771",
+    "cert": "43999c0f57e003f3d312936f14912692bb769a124ae166bd074e6753abf60230"
   },
   "execution": {
     "verdict": "changed",

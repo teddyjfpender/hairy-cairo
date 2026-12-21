@@ -1,0 +1,31 @@
+{
+  "format": "hc-forgery/sierra-casm/v1",
+  "class": "F-INSTANCE",
+  "reject": "OBL-GLUE-INSTANCE",
+  "operator": "swap-operands",
+  "case": "u64_math",
+  "claimed": true,
+  "description": "statement 20 (u64_overflowing_sub): destination and first operand of pc 44 (`[ap + -12] = [ap + 1] + [ap + -4], ap++`) swapped",
+  "edits": [
+    {
+      "op": "set-word",
+      "pc": 44,
+      "from": "5201798292068990964",
+      "to": "5201798292068139009"
+    }
+  ],
+  "base_sha256": {
+    "sierra": "1bf838dd4046addb97ce9831fa27502acbc5e38d594a338a03cadb31f7c66b96",
+    "casm": "931691c229f53bd0ec7e040e7ae1c44f48a27994e31014c16e364bfe170f398a",
+    "cert": "578ac6de0ca7dd10ad6261ab5728f620bb09c493b9333e90eaf9d79c92f7fca2"
+  },
+  "forged_sha256": {
+    "sierra": "1bf838dd4046addb97ce9831fa27502acbc5e38d594a338a03cadb31f7c66b96",
+    "casm": "8612db47672a67d318273c0e34381562873ee1f3907981eaae326e099ff36a57",
+    "cert": "578ac6de0ca7dd10ad6261ab5728f620bb09c493b9333e90eaf9d79c92f7fca2"
+  },
+  "execution": {
+    "verdict": "changed",
+    "how": "values"
+  }
+}

@@ -1,0 +1,31 @@
+{
+  "format": "hc-forgery/sierra-casm/v1",
+  "class": "F-HINT",
+  "reject": "OBL-GLUE-HINT",
+  "operator": "cite-wrong-lemma",
+  "case": "bitwise_u256",
+  "claimed": true,
+  "description": "statement 118 (withdraw_gas): the hint at pc 145 cites `HairyCairoSpec.Refine.arrayNewImpl_sound` instead of `HairyCairoSpec.Refine.pricedWithdrawalImpl_sound`",
+  "edits": [
+    {
+      "op": "set-cert",
+      "pointer": "/statements/118/hints/0/constrained_by/lemma",
+      "from": "HairyCairoSpec.Refine.pricedWithdrawalImpl_sound",
+      "to": "HairyCairoSpec.Refine.arrayNewImpl_sound"
+    }
+  ],
+  "base_sha256": {
+    "sierra": "0c276fb3e2a2b6d1c58047f7323201dbe144ecf36e748ac1aced162da8a037df",
+    "casm": "6876136683d52696f39f746fc1752c1fb6b86249f356a79b649bc560cf313c99",
+    "cert": "aa8edc18a66e3b6849eaaccbdf26a5f2b4c6c62c915f49f0261b27f86f80ab8a"
+  },
+  "forged_sha256": {
+    "sierra": "0c276fb3e2a2b6d1c58047f7323201dbe144ecf36e748ac1aced162da8a037df",
+    "casm": "6876136683d52696f39f746fc1752c1fb6b86249f356a79b649bc560cf313c99",
+    "cert": "735e2aa79c848a7f4a144a343484cdd1ea8a9f1d3746846cfd416fc97ca3ff3b"
+  },
+  "execution": {
+    "verdict": "same",
+    "how": "identical-casm"
+  }
+}

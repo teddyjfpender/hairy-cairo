@@ -1,0 +1,31 @@
+{
+  "format": "hc-forgery/sierra-casm/v1",
+  "class": "F-REFS",
+  "reject": "OBL-GLUE-REFS",
+  "operator": "perturb-refs-out",
+  "case": "u256_inv_mod",
+  "claimed": true,
+  "description": "statement 134 (store_temp) branch 0: result 0 cell 4 claimed at offset -8 instead of -9",
+  "edits": [
+    {
+      "op": "set-cert",
+      "pointer": "/statements/134/branches/0/refs_out/0/4/deref/off",
+      "from": -9,
+      "to": -8
+    }
+  ],
+  "base_sha256": {
+    "sierra": "1158864b1f780d53ff6ea8fa387b8607472e7a89932f54180abf9ab8d6cbdc98",
+    "casm": "01edab8fef236b739f18399c76b39a49cc2f87899d6a16fa0cddb0ef94410c8d",
+    "cert": "2de64ce29a3967638163a3d0d6e30e79ab594edf396c3610b9d41a1895d7eae8"
+  },
+  "forged_sha256": {
+    "sierra": "1158864b1f780d53ff6ea8fa387b8607472e7a89932f54180abf9ab8d6cbdc98",
+    "casm": "01edab8fef236b739f18399c76b39a49cc2f87899d6a16fa0cddb0ef94410c8d",
+    "cert": "3d1e4545fead0081e1041d742562219a5926d9507011ef9af3a8261a723e23b5"
+  },
+  "execution": {
+    "verdict": "same",
+    "how": "identical-casm"
+  }
+}

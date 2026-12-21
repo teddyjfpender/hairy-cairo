@@ -4,7 +4,7 @@
   "reject": "OBL-GLUE-HINT",
   "operator": "swap-hint-kind",
   "case": "blake_guarantees",
-  "claimed": false,
+  "claimed": true,
   "description": "statement 8 (u128_to_u32_guarantees): the hint at pc 35 becomes a system call",
   "edits": [
     {
@@ -16,14 +16,14 @@
     }
   ],
   "base_sha256": {
-    "sierra": "35e6e8cae600abd8ff0aae05ded2e8fc2260dd803795e4eda15fda6cf25ca9ff",
-    "casm": "41a13c6aef267668f109042ba3ffbe164fb004f6717e4badcb9e69fa066b4fde",
-    "cert": "60afa8acb9b1695bbb599f549abb6ef0deb36fbc3f8dccf6ae8499c88aea8759"
+    "sierra": "60637bfb7642d9c436a753d574923febc2872b2db26751fb4605a510b6173210",
+    "casm": "e39e15d2de664906c5a546d5ab3c72a6ae39bcd2f781f8be208d51f43b09a555",
+    "cert": "bc93143d693366d40c5ce2096fd088a07d12195c9dece1a9de86045fd0bf9359"
   },
   "forged_sha256": {
-    "sierra": "35e6e8cae600abd8ff0aae05ded2e8fc2260dd803795e4eda15fda6cf25ca9ff",
-    "casm": "dfab125c1a51b30aca34c5f4e2dc364f314f402a6fc0219b17d4295dfbb2d761",
-    "cert": "60afa8acb9b1695bbb599f549abb6ef0deb36fbc3f8dccf6ae8499c88aea8759"
+    "sierra": "60637bfb7642d9c436a753d574923febc2872b2db26751fb4605a510b6173210",
+    "casm": "ac6993231460f43d9b57684bf5ee71b691dd5302a87a0bab89db311fffbed8da",
+    "cert": "bc93143d693366d40c5ce2096fd088a07d12195c9dece1a9de86045fd0bf9359"
   },
   "execution": {
     "verdict": "changed",

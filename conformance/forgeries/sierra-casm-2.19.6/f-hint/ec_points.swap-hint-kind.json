@@ -1,0 +1,32 @@
+{
+  "format": "hc-forgery/sierra-casm/v1",
+  "class": "F-HINT",
+  "reject": "OBL-GLUE-HINT",
+  "operator": "swap-hint-kind",
+  "case": "ec_points",
+  "claimed": false,
+  "description": "statement 5 (ec_state_init): the hint at pc 25 becomes a system call",
+  "edits": [
+    {
+      "op": "set-hint",
+      "pc": 25,
+      "index": 0,
+      "from": "Core(Core(RandomEcPoint { x: CellRef { register: AP, offset: 4 }, y: CellRef { register: AP, offset: 5 } }))",
+      "to": "Starknet(SystemCall { system: Deref(CellRef { register: FP, offset: -3 }) })"
+    }
+  ],
+  "base_sha256": {
+    "sierra": "8fe8534cef6070e1d9c43c05f9b2d21ee83c3b7ec82f5ca4b29b11ee08da42cb",
+    "casm": "c750d1c59d59257eb842c26e9e71ba2e537a1c3695440c7f4b06bfc5b9009089",
+    "cert": "3b97fbb0bca8145f81897171422870781378d5cc9661f0e70f6df899fae8e35c"
+  },
+  "forged_sha256": {
+    "sierra": "8fe8534cef6070e1d9c43c05f9b2d21ee83c3b7ec82f5ca4b29b11ee08da42cb",
+    "casm": "e510f560162dd00665d92a27b251e39c583827d431f28a1e80071c19ac10d6c6",
+    "cert": "3b97fbb0bca8145f81897171422870781378d5cc9661f0e70f6df899fae8e35c"
+  },
+  "execution": {
+    "verdict": "changed",
+    "how": "vm-error"
+  }
+}
