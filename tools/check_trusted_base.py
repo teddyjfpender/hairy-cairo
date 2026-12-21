@@ -154,6 +154,23 @@ def check_policy():
             raise ValueError(f"{ident}: cited theorem {theorem} not found")
         if not re.search(rf"^\| `{re.escape(ident)}` \|", section, re.M):
             raise ValueError(f"{ident}: missing row in docs/spec/02-trust-base.md section 2.4")
+    # A model premise implies exactly the AIR ids `contracts_of_valid` covers:
+    # its conclusion is `Contracts`, which quantifies over every `Kind`
+    # (checked against the kernel by tools/axiom_audit.lean), so `implies`
+    # must equal the Kind labels.
+    kind_ids = {i for i, (_, source, _) in labels.items() if source == LABELS}
+    for name, m in policy.get("models", {}).items():
+        if m["module"] not in modules:
+            raise ValueError(f"{name}: model module {m['module']} is not a pinned contract module")
+        if set(m["implies"]) != kind_ids:
+            raise ValueError(f"{name}: implies {sorted(m['implies'])} differs from the Kind labels {sorted(kind_ids)}")
+        for field, path in (("theorem", "spec/HairyCairoSpec/Trust/Qualify.lean"),
+                            ("checker", "checker/HairyCairoChecker/Trust/Qualify.lean")):
+            short = m[field].rpartition(".")[2]
+            if not re.search(rf"^theorem {re.escape(short)}\b", (ROOT / path).read_text(encoding="utf-8"), re.M):
+                raise ValueError(f"{name}: cited {field} {m[field]} not found in {path}")
+        if not re.search(rf"^\| `{re.escape(name)}` \|", section, re.M):
+            raise ValueError(f"{name}: missing row in docs/spec/02-trust-base.md section 2.4")
     print(f"trust policy: {len(ids)} opt-in contracts declared, none enabled; "
           f"{sum(not c['production'] for c in contracts)} test-only, never counted for production")
 

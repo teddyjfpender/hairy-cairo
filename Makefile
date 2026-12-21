@@ -213,6 +213,7 @@ test-assurance: test-source test-products test-host test-publication
 	$(PYTHON) tools/check_source_mutations.py
 	$(PYTHON) tools/test_qualification.py
 	$(PYTHON) tools/test_release_coverage.py
+	$(PYTHON) tools/test_contract_qualify.py $(HC_CHECK)
 	$(PYTHON) tools/check_automatic.py "$(HC_HS)" $(HC_CHECK) $(HC)
 	$(PYTHON) tools/check_derived.py $(CLOSED_TOOLS) --report $(SCRATCH)/derived.json
 	$(PYTHON) tools/check_token_components.py

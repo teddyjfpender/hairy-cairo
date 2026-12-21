@@ -768,6 +768,57 @@ private def checkRewrite (old new cert : String) (check : Json → Json → Json
   | .ok summary => IO.println s!"{cert}: {summary}"; return 0
   | .error reason => IO.eprintln s!"{cert}: rejected: {reason}"; return 1
 
+-- Contract qualification of one execution (issue #44). The memory image and
+-- the declared builtin segments are bound by sha256; the verdict is the
+-- proved `segmentValidB` (`HairyCairoChecker.V1.Qualify.segmentValidB_sound`).
+-- The receipt field `contract_qualification` covers this execution only and
+-- discharges no release row by itself.
+private def qualifyRun (casm execution segments : String) : IO UInt32 := do
+  let (cb, _) ← captureJson casm
+  let (wb, wj) ← captureJson execution
+  let (gb, gj) ← captureJson segments
+  let result : Except String Json := do
+    let format ← wj.getObjValAs? String "format"
+    unless (format == "hc-execution/closed/v1" || format == "hc-execution/open/v1") &&
+        (← wj.getObjValAs? String "casm_sha256") == Sha256.hexDigest cb do
+      throw "OBL-QUALIFY: wrong witness format or CASM binding"
+    let raw ← wj.getObjValAs? (Array String) "memory"
+    unless raw.size ≤ 65536 do throw "OBL-QUALIFY: image limit"
+    let image ← raw.mapM readWord
+    V1.certFields gj "segments file" ["format", "execution_sha256", "segments"]
+    unless (← gj.getObjValAs? String "format") == "hc-builtin-segments/v1" &&
+        (← gj.getObjValAs? String "execution_sha256") == Sha256.hexDigest wb do
+      throw "OBL-QUALIFY: wrong segments format or execution binding"
+    let segs ← gj.getObjVal? "segments"
+    V1.certFields segs "segments" [] (HairyCairoSpec.Trust.Kind.all.map (·.typeName))
+    let mut table : List (HairyCairoSpec.Trust.Kind × Nat × Nat) := []
+    for K in HairyCairoSpec.Trust.Kind.all do
+      match segs.getObjVal? K.typeName with
+      | .ok seg =>
+        V1.certFields seg "segment" ["base", "rows"]
+        table := table ++ [(K, ← seg.getObjValAs? Nat "base", ← seg.getObjValAs? Nat "rows")]
+      | .error _ => table := table ++ [(K, 0, 0)]
+    let b := fun K => ((table.find? (·.1 == K)).map (·.2.1)).getD 0
+    let n := fun K => ((table.find? (·.1 == K)).map (·.2.2)).getD 0
+    let ok := V1.Qualify.segmentValidB image b n
+    let kinds := HairyCairoSpec.Trust.Kind.all.filter (n · != 0) |>.map fun K =>
+      (K.typeName, Json.mkObj [("base", Json.num (b K)), ("rows", Json.num (n K)),
+        ("contract", Json.str K.contractId), ("valid", Json.bool (V1.Qualify.kindOk image b n K))])
+    return Json.mkObj [("format", .str "hc-check/contract-qualification/v1"),
+      ("casm_sha256", .str (Sha256.hexDigest cb)), ("execution_sha256", .str (Sha256.hexDigest wb)),
+      ("segments_sha256", .str (Sha256.hexDigest gb)),
+      ("contract_qualification", Json.mkObj [
+        ("model", .str V1.Qualify.modelId), ("status", .str (if ok then "pass" else "fail")),
+        ("scope", .str "this-execution"), ("discharges", Json.arr #[]),
+        ("checker", .str "HairyCairoChecker.V1.Qualify.segmentValidB_sound"),
+        ("reduction", .str "HairyCairoSpec.Trust.contracts_of_valid"),
+        ("composition", .str "HairyCairoChecker.V1.Qualify.lifted_of_model"),
+        ("implies", Json.arr (V1.Qualify.modelImplies.map Json.str).toArray),
+        ("hash_identity", .str "not-claimed"), ("segments", Json.mkObj kinds)])]
+  match result with
+  | .error reason => IO.eprintln s!"rejected: {reason}"; return 1
+  | .ok j => IO.println j.compress; return (if (j.getObjValD "contract_qualification").getObjValD "status" == .str "pass" then 0 else 1)
+
 /-- Entry point. -/
 def main (args : List String) : IO UInt32 := do
   try
@@ -799,6 +850,7 @@ def main (args : List String) : IO UInt32 := do
         | hc-check source-check-open <target> <source> <sierra> <casm> <cert> [--lir <lir> <lir-cert>] --no-gas --json \
         | hc-check source-check-metered <target> <source> <sierra> <casm> <cert> [--lir <lir> <lir-cert>] --meta <m> --costs <k> --json \
         | hc-check sierra-casm-run <sierra> <casm> <cert> <execution> --no-gas --json \
+        | hc-check qualify <casm> <execution> <segments> --json \
         | hc-check lir-sierra <lir> <sierra> <cert> [--json] \
         | hc-check sierra-casm-arithmetic <sierra> <casm> <cert> --meta <m> --costs <c> --json \
         | hc-check sierra-casm-products <sierra> <casm> <cert> --meta <m> --costs <c> --json \
@@ -843,6 +895,7 @@ def main (args : List String) : IO UInt32 := do
     | ["source-check", v, file, s, c, t, w, "--lir", l, k, "--no-gas", "--json"] =>
       checkExecution s c t w (some (v,file)) (some (l,k))
     | ["sierra-casm-run", s, c, t, w, "--no-gas", "--json"] => checkExecution s c t w none none
+    | ["qualify", c, w, g, "--json"] => qualifyRun c w g
     | "source-compare" :: v :: mode :: file :: a :: b :: opts =>
       sourceProbe v file (some (mode, opts, ← readJson a, ← readJson b))
     | "source-eval" :: _ | "source-compare" :: _ | "source-check" :: _ | "source-check-metered" :: _

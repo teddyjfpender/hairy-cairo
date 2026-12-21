@@ -11,6 +11,12 @@ Lean core only; the checker (`checker/`) depends on it and on nothing else in th
 import HairyCairoSpec.Sierra.Program
 import HairyCairoSpec.Trust.Contracts
 import HairyCairoSpec.Trust.Host
+import HairyCairoSpec.Trust.Model
+import HairyCairoSpec.Trust.Qualify
+import HairyCairoSpec.Trust.Qualify.Alloc
+import HairyCairoSpec.Trust.Qualify.Footer
+import HairyCairoSpec.Trust.Qualify.RangeCheck
+import HairyCairoSpec.Trust.Qualify.Syscall
 import HairyCairoSpec.Sierra.Types
 import HairyCairoSpec.Sierra.TypeSize
 import HairyCairoSpec.Core.Lower

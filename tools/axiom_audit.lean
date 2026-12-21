@@ -123,5 +123,26 @@ run_cmd do
       | some _ => if wantTheorem then throwError "trust policy {field} {name} is not a theorem"
       | none => throwError "trust policy {field} {name} is not a constant"
   logInfo m!"trust policy: {contracts.size} contract(s) cite existing constants"
+  -- A model premise cites its predicate, the reduction and the runtime
+  -- checker. The reduction's conclusion must be `Contracts`, which
+  -- quantifies over every `Kind`; tools/check_trusted_base.py checks that
+  -- `implies` lists exactly the Kind labels.
+  let models := (policy.getObjVal? "models").toOption.bind (·.getObj?.toOption)
+  let entries : List (String × Json) := (models.map (·.toList)).getD []
+  for (name, m) in entries do
+    for (field, wantTheorem) in [("theorem", true), ("checker", true), ("lean", false)] do
+      let some c := (m.getObjValAs? String field).toOption
+        | throwError "trust policy model {name} without {field}"
+      match env.find? c.toName with
+      | some (.thmInfo _) => pure ()
+      | some _ => if wantTheorem then throwError "trust policy model {field} {c} is not a theorem"
+      | none => throwError "trust policy model {field} {c} is not a constant"
+    let some thm := (m.getObjValAs? String "theorem").toOption | throwError "unreachable"
+    let some (.thmInfo info) := env.find? thm.toName | throwError "unreachable"
+    let head ← liftTermElabM <| Meta.forallTelescope info.type fun _ body =>
+      pure body.getAppFn.constName?
+    unless head == some `HairyCairoSpec.Trust.Contracts do
+      throwError "trust policy model {name}: {thm} does not conclude Contracts"
+    logInfo m!"trust policy: model {name} cites existing constants; {thm} concludes Contracts"
   logInfo m!"axiom audit: {count} theorem(s) and {defs} definition(s), axioms within {allowedAxioms}"
   logInfo m!"source inventory: {sources.size} modules loaded, including implementation proofs and CLI"

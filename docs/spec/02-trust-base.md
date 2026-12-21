@@ -246,11 +246,66 @@ is applied to every syscall the run issues.
 
 #### Qualification status (issue #44)
 
-No id is qualified yet: every production id has route `none` and no
-evidence, so `qualified only` equals `no contracts`. No id is retired
-from opt-in on this branch, including any proved later: the reductions
-planned for issue #44 still assume the actual run is valid in a model,
-so retiring an id is left to the maintainer. Minimisation findings:
+No id is qualified yet, so `qualified only` equals `no contracts`. The
+seven AIR ids now have route `proved-reduction` to the model premise
+below, which is `runtime-checked`; a proved reduction counts only when
+its premise is itself qualified (`trust_policy.qualified`), and no
+runtime report exists yet. No id is retired from opt-in on this branch:
+the reduction still assumes the actual run is valid in the model, so
+retiring an id is left to the maintainer.
+
+**Model premise.** [`Trust/Model.lean`](../../spec/HairyCairoSpec/Trust/Model.lean)
+restates, Mathlib-free over the flat relocated heap, the builtin
+validity rules of cairo-vm-lean at `3872c12d1f53dc989317445f3b208240f1d177c3`
+(`Builtins/Contract.lean`, `RangeCheck.lean`, `Bitwise.lean`,
+`Pedersen.lean`, `Poseidon.lean`, `EcOp.lean`,
+`Modulo/Validation.lean`, `Modulo/Arithmetic.lean`; each file's sha256
+is an evidence pin of the model, checked when `HC_CAIRO_VM_LEAN` names
+the checkout). One `Rule` per family with `check_iff`: fixed-function
+rows over an uninterpreted function (Pedersen, Poseidon, EC-op) or
+`bitwiseOutputs` (Bitwise), `rangeRule` (RangeCheck96, and 128 bits for
+the `RcSegment` mirror), and `modRule` (seven-cell headers, offsets
+table, congruence and the `ValidFinal` chain). Every rule is implied by
+the model's rule after relocation and is weaker where no contract needs
+more (a hole is valid; no felt/relocatable typing; no bitwise input
+bound, which `bitwise_canonical` relates to the model's canonical
+`embed`; no `Valid64` on modulo pointers).
+[`Trust/Qualify.lean`](../../spec/HairyCairoSpec/Trust/Qualify.lean)
+proves `contracts_of_valid`: a `ModelValid` run (bounded heap, each
+segment below `2^64` and valid under its rule) satisfies `Contracts` for
+every instance below returned indices `c K ≤ n K`, by one theorem per
+family (`fixed_of_valid`, `range96_of_valid`, `batch_of_valid`, the last
+carrying the modulus, values pointer, offsets `+3` and `n − 1` along the
+model's final chain to every gate of a batch). In the checker,
+[`Trust/Qualify.lean`](../../checker/HairyCairoChecker/Trust/Qualify.lean)
+composes it with `check_sound_under` (`lifted_of_model`,
+`lifted_of_image`) and proves the runtime decision procedure
+`segmentValidB_sound`. The uninterpreted functions are read off the
+run's own segments (`fnsOf`), so a pass establishes functional
+consistency per segment, never a hash identity. `hc-check qualify
+<casm> <execution> <segments> --json` evaluates it on one witnessed
+image and segment table (`hc-builtin-segments/v1`, bound by sha256) and
+writes the receipt field `contract_qualification` (`scope:
+this-execution`, `discharges: []`): it never removes an obligation
+stated for all runs. `QualifyTests` holds kernel-checked positive and
+negative controls.
+
+| Id | Kind | Statement | Reduction | Qualification |
+|----|------|-----------|-----------|---------------|
+| `model.builtin_segments` | model premise (policy `models`) | `ModelValid F H b n` | `contracts_of_valid` ⇒ every `air.*` id (`implies`, checked by `make audit-axioms` against the Kind labels and the kernel type of the theorem, which must conclude `Contracts`) | `runtime-checked`: `segmentValidB_sound`; qualified only with a clean, bound stage-3 report for every 2.22.0 program |
+
+**Cross-branch mirrors.** Contracts owned by unmerged branches are
+restated field for field in self-contained files with the source sha256,
+so the qualification can be wired in after the merge:
+
+| Contract (branch, file, sha256 prefix) | Mirror | Proved here |
+|---|---|---|
+| `RcSegment` (`codex/range-check-invariant`, `Refine/RcSegment.lean`, `5a9eb8bd`) | [`Qualify/RangeCheck.lean`](../../spec/HairyCairoSpec/Trust/Qualify/RangeCheck.lean) `RcSegmentMirror` | `rc_of_valid`: the 128-bit model rule over `n` rows below `2^64` gives the segment to `start + n`; `le` is free |
+| `STARKNET-SYSCALL-GAS-HOST` (`codex/gas-composition`, `Gas/Host.lean`, `10a02409`) | [`Qualify/Syscall.lean`](../../spec/HairyCairoSpec/Trust/Qualify/Syscall.lean) `SyscallGasHostMirror` | `host_of_gas_on`, `host_of_gas`: `SyscallGas` implies the host contract on the logged requests (implication, not equivalence) |
+| `runtime.builtin_costs` (`codex/gas-composition`, `Gas/Compose.lean`, `ba81c9b1`) | [`Qualify/Footer.lean`](../../spec/HairyCairoSpec/Trust/Qualify/Footer.lean) `BuiltinCostsPinned`, `Footer` | statement only, paired with `ProgramTail`: `price_lt`, `footer_pointer`, `footer_ret` |
+| `alloc.segments` (`codex/segment-ownership`, `Trust/Allocator.lean`, `55fcb4ed`) | [`Qualify/Alloc.lean`](../../spec/HairyCairoSpec/Trust/Qualify/Alloc.lean) `AllocMinimal` | statement only (the eight allocation fields of the 13); the model has no `AllocSegment` hint, so nothing is claimed |
+
+Minimisation findings:
 
 * `runtime.ec_init_alloc`. Its guard in `Host.hostGuard` is `True`, so
   the `external_random` rows do not use `EcInitAlloc` at all.

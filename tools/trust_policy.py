@@ -8,6 +8,8 @@ records how it is qualified (issue #44):
               audited | test-only
   production  false for a contract that only a test host satisfies
   reduces_to  ids of the contracts or models this one follows from
+              (a proved-reduction id qualifies only if every one of
+              these is itself qualified)
   evidence    [{repo, rev, file, sha256, theorem | check}] pins
   audit       {status: not-performed | performed, os_rev}
 
@@ -21,6 +23,17 @@ it decides the default exit status:
   production  every production id
   test-host   every declared id, including test-only hosts
 
+The optional top-level `models` table declares premises about a whole run
+that imply contracts (`model.builtin_segments`: the restated cairo-vm-lean
+builtin rules, HairyCairoSpec.Trust.ModelValid). A model has the fields
+MODEL_FIELDS; `implies` lists exactly the contract ids whose `reduces_to`
+names it. A model is qualified like a contract (route, pins, runtime
+report under its own id).
+
+An external repo pin is verifiable only where the repo is available: its
+`repos` entry gives a `local` path relative to the root, or an `env`
+variable holding an absolute path to a checkout.
+
 A broken or unverifiable pin makes an id unqualified; it never makes the
 gate pass. A missing or unbound runtime report leaves `qualified` equal to
 `off`. Run python3 -I tools/trust_policy.py to validate the policy.
@@ -30,6 +43,7 @@ from __future__ import annotations
 
 from hashlib import sha256
 import json
+import os
 from pathlib import Path
 import re
 import sys
@@ -46,6 +60,7 @@ VIEWS = ("off", "qualified", "production", "test-host")
 CONTRACT_FIELDS = {"id", "family", "lean", "contract", "module", "theorem", "scopes",
                    "route", "production", "reduces_to", "evidence", "audit"}
 EVIDENCE_FIELDS = {"repo", "rev", "file", "sha256"}
+MODEL_FIELDS = {"lean", "module", "theorem", "checker", "implies", "route", "evidence"}
 SELF = "hairy-cairo"
 HEX64 = re.compile(r"[0-9a-f]{64}")
 
@@ -74,14 +89,7 @@ def validate(policy):
                f"{ident}: route test-only exactly when production is false")
         ensure(isinstance(c["reduces_to"], list) and all(isinstance(x, str) and x != ident for x in c["reduces_to"]),
                f"{ident}: reduces_to must list other ids")
-        ensure(isinstance(c["evidence"], list), f"{ident}: evidence must be a list")
-        for e in c["evidence"]:
-            ensure(isinstance(e, dict) and EVIDENCE_FIELDS <= set(e)
-                   and len(set(e) - EVIDENCE_FIELDS) == 1 and (set(e) - EVIDENCE_FIELDS) <= {"theorem", "check"}
-                   and all(isinstance(v, str) and v for v in e.values()),
-                   f"{ident}: evidence entries need repo, rev, file, sha256 and one theorem or check")
-            ensure(HEX64.fullmatch(e["sha256"]) is not None, f"{ident}: evidence sha256 must be 64 hex digits")
-            ensure(e["repo"] == SELF or e["repo"] in policy["repos"], f"{ident}: unknown evidence repo {e['repo']}")
+        validate_evidence(policy, ident, c["evidence"])
         audit = c["audit"]
         ensure(isinstance(audit, dict) and set(audit) == {"status", "os_rev"} and audit["status"] in AUDIT_STATUS,
                f"{ident}: audit must be {{status, os_rev}}")
@@ -89,10 +97,37 @@ def validate(policy):
                f"{ident}: a performed audit pins os_rev, and only a performed audit does")
         ensure(c["route"] != "audited" or audit["status"] == "performed",
                f"{ident}: route audited requires a performed audit")
+    models = policy.get("models", {})
+    ensure(isinstance(models, dict), "models must be a table")
+    for name, m in models.items():
+        ensure(name not in ids, f"{name}: a model id must differ from every contract id")
+        ensure(isinstance(m, dict) and set(m) == MODEL_FIELDS, f"{name}: model fields differ from {sorted(MODEL_FIELDS)}")
+        ensure(m["route"] in ROUTES and m["route"] not in ("test-only", "audited"), f"{name}: invalid model route")
+        ensure(all(isinstance(m[k], str) and m[k] for k in ("lean", "module", "theorem", "checker")),
+               f"{name}: lean, module, theorem and checker must be names")
+        ensure(isinstance(m["implies"], list) and m["implies"] and set(m["implies"]) <= set(ids)
+               and len(set(m["implies"])) == len(m["implies"]), f"{name}: implies must list declared contract ids")
+        validate_evidence(policy, name, m["evidence"])
     for c in contracts:
-        unknown = set(c["reduces_to"]) - set(ids) - set(policy.get("models", {}))
+        unknown = set(c["reduces_to"]) - set(ids) - set(models)
         ensure(not unknown, f"{c['id']}: reduces_to names undeclared {sorted(unknown)}")
+        ensure(c["route"] != "proved-reduction" or c["reduces_to"], f"{c['id']}: a proved reduction names its premise")
+    for name, m in models.items():
+        reducing = {c["id"] for c in contracts if name in c["reduces_to"]}
+        ensure(reducing == set(m["implies"]), f"{name}: implies {sorted(m['implies'])} differs from the ids "
+                                              f"reducing to it {sorted(reducing)}")
     return policy
+
+
+def validate_evidence(policy, ident, evidence):
+    ensure(isinstance(evidence, list), f"{ident}: evidence must be a list")
+    for e in evidence:
+        ensure(isinstance(e, dict) and EVIDENCE_FIELDS <= set(e)
+               and len(set(e) - EVIDENCE_FIELDS) == 1 and (set(e) - EVIDENCE_FIELDS) <= {"theorem", "check"}
+               and all(isinstance(v, str) and v for v in e.values()),
+               f"{ident}: evidence entries need repo, rev, file, sha256 and one theorem or check")
+        ensure(HEX64.fullmatch(e["sha256"]) is not None, f"{ident}: evidence sha256 must be 64 hex digits")
+        ensure(e["repo"] == SELF or e["repo"] in policy["repos"], f"{ident}: unknown evidence repo {e['repo']}")
 
 
 def load(path=POLICY):
@@ -108,10 +143,14 @@ def evidence_path(policy, entry, root=ROOT):
     if entry["repo"] == SELF:
         base = root
     else:
-        local = policy["repos"][entry["repo"]].get("local")
-        if not isinstance(local, str):
+        repo = policy["repos"][entry["repo"]]
+        local, env = repo.get("local"), repo.get("env")
+        if isinstance(local, str):
+            base = root / local
+        elif isinstance(env, str) and os.environ.get(env, "").startswith("/"):
+            base = Path(os.environ[env])
+        else:
             return None
-        base = root / local
     path = (base / entry["file"]).resolve()
     if not path.is_file() or base.resolve() not in path.parents:
         return None
@@ -159,17 +198,38 @@ def load_qualification(path, coverage_digest):
     return report, failures
 
 
+def own_evidence_ok(policy, ident, entry, qualification, root):
+    """The id's own route, pins and (for runtime-checked) report qualify it."""
+    if entry["route"] not in QUALIFYING or not entry["evidence"]:
+        return False
+    if not all(pin_ok(policy, e, root) for e in entry["evidence"]):
+        return False
+    return entry["route"] != "runtime-checked" or runtime_ok(ident, qualification)
+
+
+def qualified_models(policy, qualification=None, root=ROOT):
+    return frozenset(name for name, m in policy.get("models", {}).items()
+                     if own_evidence_ok(policy, name, m, qualification, root))
+
+
 def qualified(policy, qualification=None, root=ROOT):
-    """Production ids that the evidence actually qualifies."""
+    """Production ids that the evidence actually qualifies. A proved reduction
+    counts only when every premise it reduces to is itself qualified."""
+    models = qualified_models(policy, qualification, root)
     chosen = set()
-    for c in policy["contracts"]:
-        if not c["production"] or c["route"] not in QUALIFYING or not c["evidence"]:
-            continue
-        if not all(pin_ok(policy, e, root) for e in c["evidence"]):
-            continue
-        if c["route"] == "runtime-checked" and not runtime_ok(c["id"], qualification):
-            continue
-        chosen.add(c["id"])
+    changed = True
+    while changed:
+        changed = False
+        for c in policy["contracts"]:
+            if c["id"] in chosen or not c["production"]:
+                continue
+            if not own_evidence_ok(policy, c["id"], c, qualification, root):
+                continue
+            if c["route"] == "proved-reduction" and not (
+                    c["reduces_to"] and all(r in models or r in chosen for r in c["reduces_to"])):
+                continue
+            chosen.add(c["id"])
+            changed = True
     return frozenset(chosen)
 
 
@@ -194,6 +254,8 @@ def main():
     for route in ROUTES:
         if route in routes:
             print(f"{route}: {', '.join(sorted(routes[route]))}")
+    for name, m in sorted(policy.get("models", {}).items()):
+        print(f"model {name} ({m['route']}): implies {', '.join(m['implies'])}")
     print("views: " + ", ".join(f"{name} {len(view[name])}" for name in VIEWS))
     print(f"trust policy {FORMAT}: {len(policy['contracts'])} contracts, none enabled")
 

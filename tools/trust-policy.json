@@ -4,9 +4,16 @@
   "enabled": [],
   "modules": {
     "spec/HairyCairoSpec/Trust/Contracts.lean": "42e7b06260039e2bff70fe3b4627e49c93988b9443aff053c52dd4d060b472a6",
-    "spec/HairyCairoSpec/Trust/Host.lean": "e9ab9ae5c26606223d5f790abc58ac2cb7311098392ac8c21895897acd6dcabe"
+    "spec/HairyCairoSpec/Trust/Host.lean": "e9ab9ae5c26606223d5f790abc58ac2cb7311098392ac8c21895897acd6dcabe",
+    "spec/HairyCairoSpec/Trust/Model.lean": "29845a8baed9a52ce9c4db2520384fd6d0ec0ed8ed1e61eed5265e20e443971c"
   },
-  "repos": {},
+  "repos": {
+    "cairo-vm-lean": {
+      "url": "https://github.com/starknet-innovation/cairo-vm-lean",
+      "rev": "3872c12d1f53dc989317445f3b208240f1d177c3",
+      "env": "HC_CAIRO_VM_LEAN"
+    }
+  },
   "contracts": [
     {
       "id": "air.pedersen",
@@ -18,10 +25,20 @@
       "scopes": [
         "external_air"
       ],
-      "route": "none",
+      "route": "proved-reduction",
       "production": true,
-      "reduces_to": [],
-      "evidence": [],
+      "reduces_to": [
+        "model.builtin_segments"
+      ],
+      "evidence": [
+        {
+          "repo": "hairy-cairo",
+          "rev": "worktree",
+          "file": "spec/HairyCairoSpec/Trust/Qualify.lean",
+          "sha256": "8289ba91d659dfe2dc449c7b11ac0c454aefabc2aa803c12471dd4ebf7d83e7e",
+          "theorem": "HairyCairoSpec.Trust.instance_of_valid"
+        }
+      ],
       "audit": {
         "status": "not-performed",
         "os_rev": null
@@ -37,10 +54,20 @@
       "scopes": [
         "external_air"
       ],
-      "route": "none",
+      "route": "proved-reduction",
       "production": true,
-      "reduces_to": [],
-      "evidence": [],
+      "reduces_to": [
+        "model.builtin_segments"
+      ],
+      "evidence": [
+        {
+          "repo": "hairy-cairo",
+          "rev": "worktree",
+          "file": "spec/HairyCairoSpec/Trust/Qualify.lean",
+          "sha256": "8289ba91d659dfe2dc449c7b11ac0c454aefabc2aa803c12471dd4ebf7d83e7e",
+          "theorem": "HairyCairoSpec.Trust.instance_of_valid"
+        }
+      ],
       "audit": {
         "status": "not-performed",
         "os_rev": null
@@ -56,10 +83,20 @@
       "scopes": [
         "external_air"
       ],
-      "route": "none",
+      "route": "proved-reduction",
       "production": true,
-      "reduces_to": [],
-      "evidence": [],
+      "reduces_to": [
+        "model.builtin_segments"
+      ],
+      "evidence": [
+        {
+          "repo": "hairy-cairo",
+          "rev": "worktree",
+          "file": "spec/HairyCairoSpec/Trust/Qualify.lean",
+          "sha256": "8289ba91d659dfe2dc449c7b11ac0c454aefabc2aa803c12471dd4ebf7d83e7e",
+          "theorem": "HairyCairoSpec.Trust.instance_of_valid"
+        }
+      ],
       "audit": {
         "status": "not-performed",
         "os_rev": null
@@ -75,10 +112,20 @@
       "scopes": [
         "external_air"
       ],
-      "route": "none",
+      "route": "proved-reduction",
       "production": true,
-      "reduces_to": [],
-      "evidence": [],
+      "reduces_to": [
+        "model.builtin_segments"
+      ],
+      "evidence": [
+        {
+          "repo": "hairy-cairo",
+          "rev": "worktree",
+          "file": "spec/HairyCairoSpec/Trust/Qualify.lean",
+          "sha256": "8289ba91d659dfe2dc449c7b11ac0c454aefabc2aa803c12471dd4ebf7d83e7e",
+          "theorem": "HairyCairoSpec.Trust.instance_of_valid"
+        }
+      ],
       "audit": {
         "status": "not-performed",
         "os_rev": null
@@ -95,10 +142,20 @@
         "external_rc96",
         "external_circuit"
       ],
-      "route": "none",
+      "route": "proved-reduction",
       "production": true,
-      "reduces_to": [],
-      "evidence": [],
+      "reduces_to": [
+        "model.builtin_segments"
+      ],
+      "evidence": [
+        {
+          "repo": "hairy-cairo",
+          "rev": "worktree",
+          "file": "spec/HairyCairoSpec/Trust/Qualify.lean",
+          "sha256": "8289ba91d659dfe2dc449c7b11ac0c454aefabc2aa803c12471dd4ebf7d83e7e",
+          "theorem": "HairyCairoSpec.Trust.instance_of_valid"
+        }
+      ],
       "audit": {
         "status": "not-performed",
         "os_rev": null
@@ -114,10 +171,20 @@
       "scopes": [
         "external_circuit"
       ],
-      "route": "none",
+      "route": "proved-reduction",
       "production": true,
-      "reduces_to": [],
-      "evidence": [],
+      "reduces_to": [
+        "model.builtin_segments"
+      ],
+      "evidence": [
+        {
+          "repo": "hairy-cairo",
+          "rev": "worktree",
+          "file": "spec/HairyCairoSpec/Trust/Qualify.lean",
+          "sha256": "8289ba91d659dfe2dc449c7b11ac0c454aefabc2aa803c12471dd4ebf7d83e7e",
+          "theorem": "HairyCairoSpec.Trust.instance_of_valid"
+        }
+      ],
       "audit": {
         "status": "not-performed",
         "os_rev": null
@@ -133,10 +200,20 @@
       "scopes": [
         "external_circuit"
       ],
-      "route": "none",
+      "route": "proved-reduction",
       "production": true,
-      "reduces_to": [],
-      "evidence": [],
+      "reduces_to": [
+        "model.builtin_segments"
+      ],
+      "evidence": [
+        {
+          "repo": "hairy-cairo",
+          "rev": "worktree",
+          "file": "spec/HairyCairoSpec/Trust/Qualify.lean",
+          "sha256": "8289ba91d659dfe2dc449c7b11ac0c454aefabc2aa803c12471dd4ebf7d83e7e",
+          "theorem": "HairyCairoSpec.Trust.instance_of_valid"
+        }
+      ],
       "audit": {
         "status": "not-performed",
         "os_rev": null
@@ -218,5 +295,95 @@
         "os_rev": null
       }
     }
-  ]
+  ],
+  "models": {
+    "model.builtin_segments": {
+      "lean": "HairyCairoSpec.Trust.ModelValid",
+      "module": "spec/HairyCairoSpec/Trust/Model.lean",
+      "theorem": "HairyCairoSpec.Trust.contracts_of_valid",
+      "checker": "HairyCairoChecker.V1.Qualify.segmentValidB_sound",
+      "implies": [
+        "air.pedersen",
+        "air.poseidon",
+        "air.bitwise",
+        "air.ec_op",
+        "air.range_check96",
+        "air.add_mod",
+        "air.mul_mod"
+      ],
+      "route": "runtime-checked",
+      "evidence": [
+        {
+          "repo": "hairy-cairo",
+          "rev": "worktree",
+          "file": "spec/HairyCairoSpec/Trust/Qualify.lean",
+          "sha256": "8289ba91d659dfe2dc449c7b11ac0c454aefabc2aa803c12471dd4ebf7d83e7e",
+          "theorem": "HairyCairoSpec.Trust.contracts_of_valid"
+        },
+        {
+          "repo": "hairy-cairo",
+          "rev": "worktree",
+          "file": "checker/HairyCairoChecker/Trust/Qualify.lean",
+          "sha256": "9fc4cf4d4ea249ec9ed0bbe508e592bcc2121e853000cc0c1db2abd6ed5c17ab",
+          "theorem": "HairyCairoChecker.V1.Qualify.segmentValidB_sound"
+        },
+        {
+          "repo": "cairo-vm-lean",
+          "rev": "3872c12d1f53dc989317445f3b208240f1d177c3",
+          "file": "CairoVM/Builtins/Contract.lean",
+          "sha256": "c060fad87f4f2934cc227d34a2ae112ba69cf794abf2a18f18de87b1550e1db3",
+          "check": "restated in spec/HairyCairoSpec/Trust/Model.lean"
+        },
+        {
+          "repo": "cairo-vm-lean",
+          "rev": "3872c12d1f53dc989317445f3b208240f1d177c3",
+          "file": "CairoVM/Builtins/RangeCheck.lean",
+          "sha256": "b8fa926f36ce2b6c826dcfac4b78fd0d6b33de21e3ad21e8fa1c910740183a1f",
+          "check": "restated in spec/HairyCairoSpec/Trust/Model.lean"
+        },
+        {
+          "repo": "cairo-vm-lean",
+          "rev": "3872c12d1f53dc989317445f3b208240f1d177c3",
+          "file": "CairoVM/Builtins/Bitwise.lean",
+          "sha256": "713b0a461b6b1f4de33dbe029ce3faeaa294e9361ac72e69d85fa60862a4415e",
+          "check": "restated in spec/HairyCairoSpec/Trust/Model.lean"
+        },
+        {
+          "repo": "cairo-vm-lean",
+          "rev": "3872c12d1f53dc989317445f3b208240f1d177c3",
+          "file": "CairoVM/Builtins/Pedersen.lean",
+          "sha256": "50040bcf0b0018eac9e458e087ea112e7b90528862d05d8a18d37488bf069d88",
+          "check": "restated in spec/HairyCairoSpec/Trust/Model.lean"
+        },
+        {
+          "repo": "cairo-vm-lean",
+          "rev": "3872c12d1f53dc989317445f3b208240f1d177c3",
+          "file": "CairoVM/Builtins/Poseidon.lean",
+          "sha256": "cbb61b94845221a331700099f8134722426c840a6663ba17e20387b7c0136945",
+          "check": "restated in spec/HairyCairoSpec/Trust/Model.lean"
+        },
+        {
+          "repo": "cairo-vm-lean",
+          "rev": "3872c12d1f53dc989317445f3b208240f1d177c3",
+          "file": "CairoVM/Builtins/EcOp.lean",
+          "sha256": "450cf6ed938d6eb33175cbc4ff2c08fb82a212809c71ed19865886ba21a5a39f",
+          "check": "restated in spec/HairyCairoSpec/Trust/Model.lean"
+        },
+        {
+          "repo": "cairo-vm-lean",
+          "rev": "3872c12d1f53dc989317445f3b208240f1d177c3",
+          "file": "CairoVM/Builtins/Modulo/Validation.lean",
+          "sha256": "840068125aaaa17df9a09a9274e888a1762f2feb37a33d288d1e490c01339830",
+          "check": "restated in spec/HairyCairoSpec/Trust/Model.lean"
+        },
+        {
+          "repo": "cairo-vm-lean",
+          "rev": "3872c12d1f53dc989317445f3b208240f1d177c3",
+          "file": "CairoVM/Builtins/Modulo/Arithmetic.lean",
+          "sha256": "6731781950e2b6ec14a81d04d5ab61a3dfc58d53f583869b5b170be653770ad3",
+          "check": "restated in spec/HairyCairoSpec/Trust/Model.lean"
+        }
+      ]
+    }
+  }
 }

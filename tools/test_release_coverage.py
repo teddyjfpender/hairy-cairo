@@ -675,8 +675,66 @@ class ContractViews(unittest.TestCase):
             route="air-derived", evidence=[dict(self.pin, repo="cairo-vm-lean", rev="3872c12d")])
         self.assertEqual(self.tp.qualified(self.tp.validate(policy)), frozenset())
         # No evidence, or route none, never qualifies.
-        self.assertEqual(self.tp.qualified(self.edited("air.bitwise", route="air-derived")), frozenset())
-        self.assertEqual(self.tp.qualified(self.edited("air.bitwise", evidence=[self.pin])), frozenset())
+        self.assertEqual(self.tp.qualified(self.edited("air.bitwise", route="air-derived", evidence=[])),
+                         frozenset())
+        self.assertEqual(self.tp.qualified(self.edited("air.bitwise", route="none", evidence=[self.pin])),
+                         frozenset())
+
+    def model_policy(self, **fields):
+        policy = deepcopy(self.policy)
+        policy["models"]["model.builtin_segments"].update(fields)
+        return self.tp.validate(policy)
+
+    def test_proved_reduction_needs_a_qualified_model(self):
+        air = frozenset(c["id"] for c in self.policy["contracts"] if c["id"].startswith("air."))
+        model = self.policy["models"]["model.builtin_segments"]
+        self.assertEqual(set(model["implies"]), set(air))
+        self.assertEqual({c["route"] for c in self.policy["contracts"] if c["id"] in air}, {"proved-reduction"})
+        good = dict(programs=3, passed=3, failed=0, unexplained_skips=0)
+        report = {"contracts": {"model.builtin_segments": good}}
+        # The real policy: the external model pins need a checkout and there is no report.
+        self.assertEqual(self.tp.qualified(self.policy), frozenset())
+        # Positive control: verifiable model pins and a clean report qualify all seven, and only them.
+        policy = self.model_policy(evidence=[self.pin])
+        self.assertEqual(self.tp.qualified(policy, report), air)
+        self.assertEqual(self.tp.qualified_models(policy, report), frozenset({"model.builtin_segments"}))
+        # No report, a failing row, a skip, or a broken model pin: nothing.
+        self.assertEqual(self.tp.qualified(policy), frozenset())
+        for row in (dict(good, passed=2, failed=1), dict(good, unexplained_skips=1)):
+            with self.subTest(row=row):
+                self.assertEqual(self.tp.qualified(policy, {"contracts": {"model.builtin_segments": row}}),
+                                 frozenset())
+        broken = self.model_policy(evidence=[self.pin, dict(self.pin, sha256="0" * 64)])
+        self.assertEqual(self.tp.qualified(broken, report), frozenset())
+        # A clean report under a contract id does not qualify the model.
+        self.assertEqual(self.tp.qualified(policy, {"contracts": {"air.bitwise": good}}), frozenset())
+        # A broken pin on the reduction itself leaves that id out.
+        bad = deepcopy(policy)
+        next(c for c in bad["contracts"] if c["id"] == "air.bitwise")["evidence"] = [dict(self.pin, sha256="0" * 64)]
+        self.assertEqual(self.tp.qualified(bad, report), air - {"air.bitwise"})
+
+    def test_model_schema_refusals(self):
+        def bad(edit):
+            policy = deepcopy(self.policy)
+            edit(policy)
+            with self.assertRaises((ValueError, KeyError, TypeError)):
+                self.tp.validate(policy)
+        model = lambda p: p["models"]["model.builtin_segments"]  # noqa: E731
+        bad(lambda p: model(p).update(implies=model(p)["implies"][1:]))
+        bad(lambda p: model(p).update(implies=model(p)["implies"] + ["host.cheatcode"]))
+        bad(lambda p: model(p).update(implies=["air.unknown"]))
+        bad(lambda p: model(p).update(route="test-only"))
+        bad(lambda p: model(p).pop("checker"))
+        bad(lambda p: p["models"].update({"air.bitwise": deepcopy(model(p))}))
+        bad(lambda p: next(c for c in p["contracts"] if c["id"] == "air.bitwise").update(reduces_to=[]))
+        # A proved reduction must name its premise even outside any model.
+        bad(lambda p: next(c for c in p["contracts"] if c["id"] == "starknet_os.program_tail").update(
+            route="proved-reduction", evidence=[self.pin]))
+
+        def collide(p):
+            p["models"]["air.bitwise"] = dict(deepcopy(model(p)), implies=["air.pedersen"])
+            next(c for c in p["contracts"] if c["id"] == "air.pedersen")["reduces_to"].append("air.bitwise")
+        bad(collide)
 
     def test_runtime_checked_needs_a_clean_bound_report(self):
         policy = self.edited("air.bitwise", route="runtime-checked", evidence=[self.pin])
