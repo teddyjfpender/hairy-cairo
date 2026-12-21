@@ -29,6 +29,11 @@ def word_gaps(version, name, route, report, paired):
             for i in producers]
 
 
+# Rules over the two-cell array descriptor. None of them proves that the
+# descriptor is well formed or that the program owns the segment.
+DESCRIPTOR_OPERATIONS = frozenset({"array_new", "array_append", *math.ARRAY_READS})
+
+
 def premise_gaps(version, name, route, report, paired):
     """Only an exact paired source policy can account for its indexed premises."""
     covered = auto.SOURCE_OBLIGATIONS.get(name) if paired else None
@@ -37,9 +42,10 @@ def premise_gaps(version, name, route, report, paired):
         for index, scope in report["obligations"]:
             by_scope.setdefault(scope, []).append(index)
     # A descriptor equation alone cannot establish that the physical write
-    # is fresh, nonwrapping, exclusive or in the same composed execution.
+    # is fresh, nonwrapping, exclusive or in the same composed execution. A
+    # read of an input descriptor has the same open premise without a write.
     for i, site in enumerate(report["rows"]):
-        if site is not None and site[1] in ("array_new", "array_append"):
+        if site is not None and site[1] in DESCRIPTOR_OPERATIONS:
             by_scope.setdefault("array ownership", []).append(i)
     return [f"{version}/{name}/{route}: unproved {scope} at statements {','.join(map(str, indices))}"
             for scope, indices in by_scope.items()]
