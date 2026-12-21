@@ -113,6 +113,115 @@ class TestAutomaticCoverage(TestCase):
             with self.subTest(count=n), self.assertRaises(ValueError):
                 coverage.inspect_obligations(sites, good, dict(counts, range_check=n))
 
+    def test_gas_composition_receipt_is_exact(self):
+        program = {"funcs": [{"entry_point": 0}, {"entry_point": 9}]}
+        backend = {key + "_sha256": c * 64 for key, c in (("sierra", "a"), ("meta", "b"), ("costs", "c"))}
+        uses = [[2, "gas_metadata"], [2, "range_check"], [5, "gas_metadata"]]
+        good = dict(status="discharged", theorem=coverage.GAS_COMPOSITION_THEOREM, sites=[uses[0], uses[2]],
+                    entries=[[0, 3200, [2, 1, 0, 0, 0, 0, 0]], [9, 0, [0] * 7]],
+                    precondition=coverage.GAS_PRECONDITION, price_cap=2**32, lf_cost="ok",
+                    lf_cost_theorem=coverage.GAS_TARIFF_THEOREM, lf_cost_scope=coverage.GAS_TARIFF_SCOPE, **backend)
+        report = dict(backend=backend, obligations=uses, gas_composition=good)
+        self.assertTrue(coverage.inspect_gas_composition(program, report))
+        opened = dict(report, gas_composition=dict(status="open", reason="OBL-GAS-COMPOSE: syscall"))
+        self.assertFalse(coverage.inspect_gas_composition(program, opened))
+        costly = dict(report, gas_composition=dict(status="open", reason=(
+            "OBL-GAS-COMPOSE: OBL-LF-COST: statement 4 (enum_match_v2): branch 1: machine 100 > tariff 90")))
+        self.assertFalse(coverage.inspect_gas_composition(program, costly))
+        forged = [dict(good, theorem="HairyCairoChecker.Gas.Compose.Composed.sound"),
+                  dict(good, sites=[uses[0]]), dict(good, sites=[uses[0], [7, "gas_metadata"], uses[2]]),
+                  dict(good, sites=[uses[2], uses[0]]), dict(good, meta_sha256="d" * 64),
+                  dict(good, entries=[[0, 3200, [0] * 7]]),
+                  dict(good, entries=[[9, 0, [0] * 7], [0, 3200, [0] * 7]]),
+                  dict(good, entries=[[0, 2**64, [0] * 7], [9, 0, [0] * 7]]),
+                  dict(good, entries=[[0, -1, [0] * 7], [9, 0, [0] * 7]]),
+                  dict(good, entries=[[0, 3200], [9, 0]]),
+                  dict(good, entries=[[0, 3200, [0] * 6], [9, 0, [0] * 7]]),
+                  dict(good, entries=[[0, 3200, [-1] + [0] * 6], [9, 0, [0] * 7]]),
+                  dict(good, entries=[[0, 3200, [1.0] + [0] * 6], [9, 0, [0] * 7]]),
+                  dict(good, entries=[[0, 2**64 - 2**32, [1] + [0] * 6], [9, 0, [0] * 7]]),
+                  dict(good, precondition="none"), dict(good, precondition="gas+wallet(entry)<2^64"),
+                  dict(good, price_cap=2**64), dict(good, price_cap=float(2**32)),
+                  {k: v for k, v in good.items() if k != "price_cap"}, dict(good, lf_cost="ok?"), dict(good, lf_cost="exceeds"),
+                  dict(good, lf_cost="unchecked"), dict(good, lf_cost_theorem="HairyCairoChecker.Gas.Tariff.check"),
+                  {k: v for k, v in good.items() if k != "lf_cost_theorem"},
+                  {k: v for k, v in good.items() if k != "lf_cost_scope"}, dict(good, lf_cost_scope="steps"),
+                  dict({k: v for k, v in good.items() if k != "lf_cost_theorem"}, lf_cost="unchecked"),
+                  dict(good, status="Discharged"),
+                  dict(good, extra=True), {k: v for k, v in good.items() if k != "costs_sha256"},
+                  dict(status="open"), dict(status="open", reason="unrelated"), None]
+        for receipt in forged:
+            with self.subTest(receipt=receipt), self.assertRaises(ValueError):
+                coverage.inspect_gas_composition(program, dict(report, gas_composition=receipt))
+
+    def test_host_conditional_gas_receipt_is_exact_and_never_discharges(self):
+        decls = [{"id": {"id": 7}, "long_id": {"generic_id": "storage_read_syscall"}},
+                 {"id": {"id": 8}, "long_id": {"generic_id": "store_temp"}}]
+        stmts = [{"Invocation": {"libfunc_id": {"id": 8}}}, {"Invocation": {"libfunc_id": {"id": 7}}},
+                 {"Return": []}]
+        program = {"funcs": [{"entry_point": 0}], "statements": stmts, "libfunc_declarations": decls}
+        backend = {key + "_sha256": c * 64 for key, c in (("sierra", "a"), ("meta", "b"), ("costs", "c"))}
+        uses = [[1, "external_system"]]
+        plain = dict(status="discharged", theorem=coverage.GAS_COMPOSITION_THEOREM, sites=[],
+                     entries=[[0, 12000, [0] * 7]], precondition=coverage.GAS_PRECONDITION, price_cap=2**32,
+                     lf_cost="ok", lf_cost_theorem=coverage.GAS_TARIFF_THEOREM,
+                     lf_cost_scope=coverage.GAS_TARIFF_SCOPE, **backend)
+        host = dict(host_assumption=coverage.GAS_HOST_ASSUMPTION, host_predicate=coverage.GAS_HOST_PREDICATE,
+                    host_contract=coverage.GAS_HOST_CONTRACT, host_sites=[1])
+        good = dict(plain, status=coverage.GAS_CONDITIONAL_STATUS, **host)
+        report = dict(backend=backend, obligations=uses, gas_composition=good)
+        # Validated, but never reported as discharging without the host assumption.
+        self.assertIs(coverage.inspect_gas_composition(program, report), False)
+        with self.assertRaisesRegex(ValueError, "program with syscalls"):
+            coverage.inspect_gas_composition(program, dict(report, gas_composition=plain))
+        quiet = dict(program, statements=[stmts[0], stmts[0], stmts[2]])
+        self.assertIs(coverage.inspect_gas_composition(quiet, dict(report, gas_composition=plain)), True)
+        with self.assertRaises(ValueError):  # no syscall, so nothing to be conditional on
+            coverage.inspect_gas_composition(quiet, report)
+        forged = [dict(plain, **host),  # host fields on an unconditional receipt
+                  dict(plain, status=coverage.GAS_CONDITIONAL_STATUS),  # conditional without the host fields
+                  dict(good, host_assumption="STARKNET-OS"), dict(good, host_predicate="True"),
+                  dict(good, host_contract="trusted"), dict(good, host_sites=[]), dict(good, host_sites=[0]),
+                  dict(good, host_sites=[2]), dict(good, host_sites=[1, 1]), dict(good, host_sites=[3]),
+                  dict(good, host_sites=[1.0]), dict(good, host_sites="1"),
+                  {k: v for k, v in good.items() if k != "host_sites"},
+                  dict(good, lf_cost="unchecked"), dict(good, theorem="HairyCairoChecker.Gas.Compose.Composed.sound"),
+                  dict(good, status="discharged-assuming-Host"), dict(good, extra=True)]
+        for receipt in forged:
+            with self.subTest(receipt=receipt), self.assertRaises(ValueError):
+                coverage.inspect_gas_composition(program, dict(report, gas_composition=receipt))
+        with self.assertRaises(ValueError):  # host sites need the program's statements
+            coverage.inspect_gas_composition({"funcs": program["funcs"]}, report)
+
+    def test_gas_reserve_sites_are_exact(self):
+        decls = [{"id": {"id": 7}, "long_id": {"generic_id": "gas_reserve_create"}},
+                 {"id": {"id": 8}, "long_id": {"generic_id": "gas_reserve_utilize"}}]
+        create = {"Invocation": {"libfunc_id": {"id": 7}, "branches": [
+            {"target": "Fallthrough", "results": []}, {"target": {"Statement": 3}, "results": []}]}}
+        stmts = [create, {"Invocation": {"libfunc_id": {"id": 8}, "branches": [
+            {"target": "Fallthrough", "results": []}]}}, {"Return": []}, {"Return": []}]
+        program = {"funcs": [{"entry_point": 0}], "statements": stmts, "libfunc_declarations": decls}
+        backend = {key + "_sha256": c * 64 for key, c in (("sierra", "a"), ("meta", "b"), ("costs", "c"))}
+        plain = dict(status="discharged", theorem=coverage.GAS_COMPOSITION_THEOREM, sites=[],
+                     entries=[[0, 900, [0] * 7]], precondition=coverage.GAS_PRECONDITION, price_cap=2**32,
+                     lf_cost="ok", lf_cost_theorem=coverage.GAS_TARIFF_THEOREM,
+                     lf_cost_scope=coverage.GAS_TARIFF_SCOPE, **backend)
+        good = dict(plain, reserve_sites=[1])
+        report = dict(backend=backend, obligations=[], gas_composition=good)
+        self.assertIs(coverage.inspect_gas_composition(program, report), True)
+        quiet = dict(program, statements=[stmts[1], stmts[1], stmts[2], stmts[3]])
+        self.assertIs(coverage.inspect_gas_composition(quiet, dict(report, gas_composition=plain)), True)
+        with self.assertRaises(ValueError):  # no creation, so no reserve to report
+            coverage.inspect_gas_composition(quiet, report)
+        forged = [plain, dict(good, reserve_sites=[]), dict(good, reserve_sites=[2]),
+                  dict(good, reserve_sites=[3]), dict(good, reserve_sites=[1, 1]),
+                  dict(good, reserve_sites=[2, 1]), dict(good, reserve_sites=[1, 4]),
+                  dict(good, reserve_sites=[1.0]), dict(good, reserve_sites="1"),
+                  dict(good, reserve_sites=[-1, 1])]
+        for receipt in forged:
+            with self.subTest(receipt=receipt), self.assertRaises(ValueError):
+                coverage.inspect_gas_composition(program, dict(report, gas_composition=receipt))
+
     def test_scope_sites_are_bound_to_each_program(self):
         assignments = [("left", "a"*64, [[1, "range_check"]]), ("right", "b"*64, [[4, "range_check"]])]
         rows = [dict(case=name, operations={"reference": {

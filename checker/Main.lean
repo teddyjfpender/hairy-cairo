@@ -657,12 +657,45 @@ def checkV1 (sierra casm cert : System.FilePath) (meta? : Option System.FilePath
       let backend := receiptJson sdigest cbytes tbytes metaFile costFile r compact arithmetic
       if analysis == .operations then
         let rows := Math.Coverage.rows p c t md verified package.2
-        return (Json.mkObj [("format", .str "hc-check/operation-coverage/v2"),
+        let digests := match metaFile, costFile with
+          | some (m, _), some (k, _) => [("meta_sha256", Json.str (Sha256.hexDigest m)),
+              ("costs_sha256", Json.str (Sha256.hexDigest k))]
+          | _, _ => []
+        let gasComposition : Json := match package.2 with
+          | none => Json.mkObj [("status", .str "open"), ("reason", .str "OBL-GAS-COMPOSE: no pricing receipt")]
+          | some paid => match Gas.Compose.check p md r paid with
+            | .error reason => Json.mkObj [("status", .str "open"), ("reason", .str reason)]
+            | .ok composed => match Gas.Tariff.check p c t md r composed with
+              | .error reason => Json.mkObj [("status", .str "open"),
+                  ("reason", .str s!"OBL-GAS-COMPOSE: {reason}")]
+              | .ok _ => Json.mkObj ([("status", .str (if composed.host then Gas.Compose.conditionalStatus else "discharged")),
+                ("theorem", .str Gas.Compose.theoremName), ("sierra_sha256", .str sdigest)] ++ digests ++
+                [("sites", .arr (composed.discharged.map fun (i : Nat) =>
+                    Json.arr #[.num (i : Lean.JsonNumber), .str "gas_metadata"]).toArray),
+                ("entries", .arr (composed.entryWallets.map fun ((e : Nat), (v : Int), (tw : List Int)) =>
+                    Json.arr #[.num (e : Lean.JsonNumber), .num (v : Lean.JsonNumber),
+                      .arr (tw.map fun (x : Int) => Json.num (x : Lean.JsonNumber)).toArray]).toArray),
+                ("precondition", .str Gas.Compose.precondition),
+                ("price_cap", .num (Gas.Compose.priceCap : Lean.JsonNumber)),
+                ("lf_cost", .str "ok"), ("lf_cost_theorem", .str Gas.Tariff.theoremName),
+                ("lf_cost_scope", .str Gas.Tariff.scope)] ++
+                (if composed.host then
+                  [("host_assumption", .str HairyCairoSpec.Gas.syscallGasHostName),
+                   ("host_predicate", .str Gas.Compose.hostPredicate),
+                   ("host_contract", .str Gas.Compose.hostContract),
+                   ("host_sites", .arr (composed.hostAt.map fun (i : Nat) =>
+                      Json.num (i : Lean.JsonNumber)).toArray)]
+                 else []) ++
+                (if composed.reserveAt.isEmpty then [] else
+                  [("reserve_sites", .arr (composed.reserveAt.map fun (i : Nat) =>
+                      Json.num (i : Lean.JsonNumber)).toArray)]))
+        return (Json.mkObj [("format", .str "hc-check/operation-coverage/v3"),
           ("upstream", .str t.upstream.marker), ("backend", backend), ("production", .bool false),
           ("scope", .str "standalone-specializations"), ("statements", .num p.stmts.size),
           ("every_invocation", .bool (rows.all Math.Coverage.Row.covered)),
           ("obligations", .arr (r.uses.map fun (i,o) => Json.arr #[.num i,.str o.label]).toArray),
-          ("rows", .arr (rows.map Math.Coverage.Row.json).toArray)]).compress
+          ("rows", .arr (rows.map Math.Coverage.Row.json).toArray),
+          ("gas_composition", gasComposition)]).compress
       if analysis == .byteBitwise then
         return (Json.mkObj [("format", .str "hc-check/sierra-casm-byte-bitwise/v1"),
           ("upstream", .str t.upstream.marker), ("backend", backend), ("production", .bool false),

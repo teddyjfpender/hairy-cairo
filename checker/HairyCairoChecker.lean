@@ -87,5 +87,7 @@ import HairyCairoChecker.Math.LocalStore
 import HairyCairoChecker.Math.LocalBox
 import HairyCairoChecker.Math.StoreCursor
 import HairyCairoChecker.Math.Redeposit
+import HairyCairoChecker.Gas.Compose
+import HairyCairoChecker.Gas.Tariff
 import HairyCairoChecker.Math.GasRead
 import HairyCairoChecker.Opt.Concrete

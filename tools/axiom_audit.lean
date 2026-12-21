@@ -110,3 +110,26 @@ run_cmd do
     throwError "axiom audit failed:\n{String.intercalate "\n" bad.toList}"
   logInfo m!"axiom audit: {count} theorem(s) and {defs} definition(s), axioms within {allowedAxioms}"
   logInfo m!"source inventory: {sources.size} modules loaded, including implementation proofs and CLI"
+
+/-! The whole-program gas composition (the `gas_metadata` discharge) is named
+explicitly so that its axioms appear in the log next to the totals. -/
+#print axioms HairyCairoChecker.Gas.Compose.Composed.discharges
+#print axioms HairyCairoChecker.Gas.Tariff.Tariffed.within
+#print axioms HairyCairoSpec.Gas.Sound.costed
+#print axioms HairyCairoSpec.Gas.Sound.reach
+#print axioms HairyCairoChecker.Gas.Tariff.Tariffed.records
+#print axioms HairyCairoChecker.Gas.Compose.Composed.sound
+#print axioms HairyCairoSpec.Gas.charge_eq
+#print axioms HairyCairoSpec.Gas.delta_priced_ok
+#print axioms HairyCairoSpec.Gas.delta_refund
+#print axioms HairyCairoSpec.Gas.delta_all_ok
+#print axioms HairyCairoSpec.Gas.pins_step
+#print axioms HairyCairoSpec.Gas.delta_syscall
+#print axioms HairyCairoSpec.Gas.syscallGasHost_empty
+#print axioms HairyCairoChecker.Gas.Compose.host_of_syscall
+#print axioms HairyCairoSpec.Gas.resFlow
+#print axioms HairyCairoSpec.Gas.delta_reserve_ok
+#print axioms HairyCairoSpec.Gas.delta_reserve_utilize
+#print axioms HairyCairoChecker.Gas.Compose.deltaR_of_impl
+#print axioms HairyCairoSpec.Gas.squash_refund_le
+#print axioms HairyCairoSpec.Gas.dictSquash_gas_le

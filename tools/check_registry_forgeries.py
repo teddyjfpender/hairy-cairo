@@ -42,6 +42,14 @@ CLASSES = {"F-" + suffix for suffix in (
 )}
 # Classified under F-STACK in §9.3, recorded separately by review 2.
 FRAME = "F-FRAME"
+# Whole-program gas composition (hc-check sierra-casm-math-report): an understated
+# local tariff must leave the gas_composition receipt open with OBL-LF-COST.
+COMPOSE = "F-GAS-COMPOSE"
+# Receipts proved under the named syscall host contract carry their own status.
+HOST_STATUS = "discharged-assuming-host"
+HOST_ASSUMPTION = "STARKNET-SYSCALL-GAS-HOST"
+COMPOSE_MODE = "operations"
+TARIFF_THEOREM = "HairyCairoChecker.Gas.Tariff.Tariffed.within"
 
 
 def require(condition, message):
@@ -526,6 +534,61 @@ def wallet(t):
     t.reject("F-GAS", "undercharge-both-arms-and-hint", t.instance(i), casm=doc)
 
 
+def composition(t, host=False):
+    """F-GAS-COMPOSE: understate one branch of the local tariff, keeping the metadata valid.
+
+    The untouched operation report must discharge gas_metadata with lf_cost "ok" (for a
+    program with syscalls, `host`, under the named STARKNET-SYSCALL-GAS-HOST contract, with
+    its own status, never "discharged"). Then each
+    regular libfunc branch constant is lowered by one hole (10) in turn (a syscall's constant,
+    which includes upstream's allowance for the OS side, is set to 0). Where the wallet
+    check (OBL-META-SOLVE) or the fixed function_call price rejects the edit, the
+    understatement is visible to the solver and belongs to another class. Every edit the
+    checker accepts is one only the machine cost check can see: its composition receipt must
+    be open with OBL-LF-COST. A single discharged receipt fails the run. Returns the count.
+    """
+    def report(costs):
+        return [t.checker, "sierra-casm-math-report", t.paths["sierra"], t.paths["casm"],
+                t.paths["certificate"], "--meta", t.paths["meta"], "--costs", costs, "--json"]
+    untouched = json.loads(invoke(report(t.paths["costs"])))["gas_composition"]
+    expected = HOST_STATUS if host else "discharged"
+    require(untouched.get("status") == expected and untouched.get("lf_cost") == "ok"
+            and (untouched.get("host_assumption") == HOST_ASSUMPTION) == host
+            and untouched.get("lf_cost_theorem") == TARIFF_THEOREM,
+            f"{t.version}/{t.name}: expected a discharged composition with checked costs, got {untouched}")
+    count = 0
+    for li, lf in enumerate(t.costs["libfuncs"]):
+        for bi, constant in enumerate(lf["branches"]):
+            if constant < 10:
+                continue
+            forged = deepcopy(t.costs)
+            # A syscall's constant also carries upstream's allowance for the OS side
+            # (SYSTEM_CALL_COST), which the tariff does not measure: under
+            # STARKNET-SYSCALL-GAS-HOST the OS is paid from the gas handed over. Lowering it by
+            # one hole stays above the caller's CASM, so drop the whole constant instead.
+            syscall = lf["generic"].endswith("_syscall")
+            forged["libfuncs"][li]["branches"][bi] = 0 if syscall else constant - 10
+            data = encode(forged)
+            path = t.work / "changed-costs.json"
+            path.write_bytes(data)
+            test = f"{'zero' if syscall else 'understate'}-{lf['generic']}-{lf['id']}-branch-{bi}"
+            result = subprocess.run(report(path), capture_output=True, text=True)
+            if result.returncode:
+                require(result.returncode == 1 and ("rejected: OBL-META-SOLVE:" in result.stderr
+                                                    or "function_call costs" in result.stderr),
+                        f"{t.version}/{t.name}/{test}: unexpected rejection {result.stderr[:300]!r}")
+                continue
+            receipt = json.loads(result.stdout)["gas_composition"]
+            reason = receipt.get("reason", "")
+            require(receipt.get("status") == "open" and reason.startswith("OBL-GAS-COMPOSE: OBL-LF-COST: "),
+                    f"{t.version}/{t.name}/{test}: understated tariff not refused: {receipt}")
+            record(t.rows, t.version, COMPOSE_MODE, t.name, COMPOSE, test, reason.split(": ", 1)[1],
+                   status=0, changed_sha256={"costs": sha256(data).hexdigest()})
+            count += 1
+    require(count > 0, f"{t.version}/{t.name}: no understated tariff the metadata still agrees with")
+    return count
+
+
 # These suites have their own entry points, fixtures and exit checks. This
 # list describes what to run. It never awards a rejection for finding a file.
 OTHER_SUITES = [
@@ -550,7 +613,7 @@ OTHER_SUITES = [
 ]
 
 
-def summarize(rows, controls, recipes, observations, versions):
+def summarize(rows, controls, recipes, observations, versions, composed):
     """Only reached after every individual exit code and diagnostic agreed."""
     counts = defaultdict(Counter)
     for row in rows:
@@ -582,6 +645,9 @@ def summarize(rows, controls, recipes, observations, versions):
                 exact = [r for r in rows if r["mode"] == mode and r["test"].startswith("historical-word-")]
                 require(len(exact) == 45 and sum(r["class"] == "F-RELOC" for r in exact) == 7,
                         "expected all 45 historical edits, including seven table relocations")
+    # Derived from the untouched tariff: every accepted understatement is one test.
+    require(composed > 0, "missing gas composition forgeries")
+    expected[(UPSTREAM_VERSION, COMPOSE_MODE, COMPOSE)] = composed
     if LEGACY_VERSION in versions:
         require({r["case"] for r in observations} == PRICED, "missing historical unclaimed case")
     else:
@@ -607,6 +673,7 @@ def summarize(rows, controls, recipes, observations, versions):
             "M0 generated mutants, other baseline recipes and optimizer certificates run in separate suites.",
             "Malformed JSON, duplicate keys and closed certificate schemas require independent parser tests.",
             "Local prices and builtin usage tables are verifier inputs. Agreement does not establish their authority.",
+            "F-GAS-COMPOSE lowers one regular branch constant at a time in four 2.22.0 programs (loop_sum, hash_mix, boxed_enum_gas with a gas reserve, and sn_storage under STARKNET-SYSCALL-GAS-HOST); an open receipt, exit 0, is the rejection.",
         ],
     }
 
@@ -626,6 +693,7 @@ def main():
     if options.legacy:
         profiles.insert(0, (LEGACY_VERSION, options.legacy, HISTORICAL, HISTORICAL))
     rows, controls, observations = [], [], []
+    composed = 0
     with tempfile.TemporaryDirectory(prefix="hc-registry-forgeries-") as directory:
         work = Path(directory)
         precursor(options.checker, work, rows)
@@ -638,7 +706,7 @@ def main():
             debits = credits = 0
             # Run every distinct obligation before the remaining word edits.
             focus = ["hash_mix", "poseidon_hash", "loop_sum", "generics_traits",
-                     "circuit_modmul", "erc20_transfer"]
+                     "circuit_modmul", "erc20_transfer", "sn_storage", "boxed_enum_gas"]
             for name in focus + sorted(names.difference(focus)):
                 t = Trial(oracle, options.checker, version, root, manifest, name, work, rows, controls)
                 replay(t, gas.get(name), observations)
@@ -648,8 +716,19 @@ def main():
                     prices(t)
                 if name == "hash_mix":
                     glue(t)
+                    if version == UPSTREAM_VERSION:
+                        # Runtime-priced: withdraw_gas_all with Pedersen and Poseidon tokens.
+                        composed += composition(t)
                 elif name == "loop_sum":
                     wallet(t)
+                    if version == UPSTREAM_VERSION:
+                        composed += composition(t)
+                elif name == "boxed_enum_gas" and version == UPSTREAM_VERSION:
+                    # Gas reserves: the ledger's second account (create, utilize).
+                    composed += composition(t)
+                elif name == "sn_storage" and version == UPSTREAM_VERSION:
+                    # Syscalls: the receipt is conditional on STARKNET-SYSCALL-GAS-HOST.
+                    composed += composition(t, host=True)
                 elif name == "generics_traits":
                     local_frame(t)
                 elif name == "circuit_modmul":
@@ -660,7 +739,7 @@ def main():
                              casm=read(root / "hash_mix/program.casm.json"))
             print(f"Cairo {version}: {len(names)} programs, {debits} withdrawals and "
                   f"{credits} credits/queries checked in each metered mode", flush=True)
-    report = summarize(rows, controls, recipes, observations, [version for version, *_ in profiles])
+    report = summarize(rows, controls, recipes, observations, [version for version, *_ in profiles], composed)
     if options.report:
         options.report.parent.mkdir(parents=True, exist_ok=True)
         options.report.write_bytes(encode(report))

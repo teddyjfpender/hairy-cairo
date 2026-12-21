@@ -125,7 +125,7 @@ the external declarations are fixed by the verifier for this file.
 
 ## Statement-level proof obligations
 
-The `hc-check/operation-coverage/v2` diagnostic includes an ordered list
+The `hc-check/operation-coverage/v3` diagnostic includes an ordered list
 of `[statement, label]` pairs under `obligations`. A statement may need
 several premises. For example, the runtime return, gas computation and
 range check on a single invocation have different meanings. Statements
@@ -264,6 +264,210 @@ Per release, the reference route covers 549 of 587 refunds (246 zero
 and 303 positive). The native route covers 546 of 586 (245 zero and
 301 positive). Runtime-priced sites remain open. Every original
 `gas_metadata` premise stays visible to release preflight.
+
+## Whole-program gas composition
+
+The local gas theorems above leave `gas_metadata` open. Nothing in them
+ties the charges at different statements into one execution.
+[Gas/Compose.lean](../../checker/HairyCairoChecker/Gas/Compose.lean)
+discharges that premise for whole programs with the ledger in
+[Gas/Ledger.lean](../../spec/HairyCairoSpec/Gas/Ledger.lean).
+
+The checker computes which variable owns the gas counter at every
+statement reachable from a function entry. It then decides the ledger's
+local conditions at each such statement. It checks them against the
+Sierra meaning `strictMeaning p md`, and against the solver's graph and
+solution retained by `Math.Redeposit.Pricing`. The conditions are:
+
+* An invocation either leaves the owner untouched and fits its fee into
+  the wallet difference, or moves the counter through one of
+  `store_temp`, `rename`, `store_local`, `get_available_gas`,
+  `get_unspent_gas`, `withdraw_gas` or `redeposit_gas` (constant or
+  runtime-priced), or `withdraw_gas_all`. Each of these has a `Delta`
+  lemma in [Gas/Deltas.lean](../../spec/HairyCairoSpec/Gas/Deltas.lean).
+* A call passes the owner through the callee's single gas parameter and
+  return slot, or leaves it untouched for a callee without gas.
+* A return returns the owner in the function's gas slot.
+
+`Gas.Sound.costed` composes these conditions over every returning
+execution, including recursive ones. The returned counter plus the
+modelled cost `s` does not exceed the entry counter plus the entry
+wallet, and `s ≥ 0`. Here `s` is the sum of the solver's fees along the
+branches taken, callees included. It is an index of the `Costed`
+derivation, not a free witness. `Gas.Sound.reach` covers every finite
+prefix, including runs that panic or never return. At every
+`gas_metadata` site that a prefix reaches, the counter `g` satisfies
+`g + wallet < 2^64`. So a refund cannot wrap, an unspent reading fits,
+and a withdrawal meets its typing precondition `g < 2^128`. The
+precondition is `counter + wallet(entry) < 2^64`. Every entry wallet is
+checked to be below `2^64`, so the precondition can be satisfied.
+
+**Builtin tokens.** Upstream also charges builtins in their own cost
+tokens (Pedersen, Poseidon, Bitwise, EcOp, AddMod, MulMod, RangeCheck96).
+A runtime-priced withdrawal or refund moves the counter by
+`k + Σ count · price`, with the counts from the solver and the prices
+read at run time from the `BuiltinCosts` table, whose pointer the runner
+stores after its `ret`
+([Gas/Tokens.lean](../../spec/HairyCairoSpec/Gas/Tokens.lean),
+`charge_eq`). The ledger is priced accordingly. The checker computes a
+token wallet `tw(i, j)` for every statement and token (proposed by
+relaxation, then decided). For a run context, the ledger's wallet is
+`w(i) + Σ price_j · tw(i, j)` and a branch's fee is
+`base + Σ price_j · tokFee(i, b, j)`. A builtin record libfunc's token
+fee is one instance of its token; every other libfunc's is zero. The
+decided token conditions are componentwise. A branch's token fee plus
+its token transfer plus its target's token wallet fits the statement's
+token wallet. A priced withdrawal credits its counts on success, and a
+priced refund debits them. A call fits the callee's and the
+continuation's token wallets, and token wallets are nonnegative. A loop
+that writes builtin records its withdrawals do not pay for has no
+finite token wallet and is refused. A priced refund or unspent reading
+must have its counts within the site's token wallet, which makes the
+refunded amount fit the priced wallet.
+
+`withdraw_gas_all` reads the price table from its third argument. Its
+`Delta` lemma needs that argument to hold the runner's table pointer.
+The ledger carries *pinned* variables for this, an invariant alongside
+the counter. They are produced by `get_builtin_costs`, copied by
+`store_temp`, `rename` and `dup`, and passed to a callee's `BuiltinCosts`
+parameter only from pinned arguments. A `withdraw_gas_all` whose table
+is not pinned is refused.
+
+The operation report carries the outcome under `gas_composition`. A
+discharged receipt cites `HairyCairoChecker.Gas.Compose.Composed.discharges`.
+It also lists the program's `gas_metadata` obligations in order, the
+Sierra, metadata and tariff digests, and every entry as
+`[entry, Const wallet, seven token wallets]`. It states the priced
+precondition and `price_cap`, the price below which every entry bound
+is checked to be satisfiable. Release
+preflight removes a program's `gas_metadata` row only when such a
+receipt validates and covers every one of that program's sites. The
+`obligations` list itself is unchanged. An open receipt records its
+refusal.
+
+**Gas reserves (a second ledger account).** `gas_reserve_create` sets a
+runtime amount aside from the counter into a `GasReserve` value and
+`gas_reserve_utilize`, which lowers to a field addition, adds it back.
+The ledger (`Layout.res`, `Gas.resVal`) keeps the live reserve as a
+second account: every bound is on the counter plus the reserve.
+[Gas/Reserve.lean](../../spec/HairyCairoSpec/Gas/Reserve.lean) proves
+the conservation law: a successful create moves the amount from the
+counter to the reserve (`delta_reserve_ok`), a failed one moves nothing
+(`delta_reserve_fail`), and utilize returns at most the reserve to the
+counter (`delta_reserve_utilize`). `Gas.resFlow` carries the account
+across steps. The checker tracks at most one live reserve per statement,
+none at function and callee entries. A reserve passed anywhere else, or
+across a call, leaves the account, which only lowers the total. A
+utilize whose second argument is not the live reserve is refused. The
+amount needs no static wallet and no assumption. A discharged receipt
+for a program that creates a reserve lists the statements holding one
+in `reserve_sites`; the gate requires the field exactly when the program
+invokes `gas_reserve_create`, and requires it to contain each creation's
+success target. F-GAS-COMPOSE also runs on `boxed_enum_gas`.
+
+**Dictionary squashes (not composed).** `felt252_dict_squash` returns
+the counter increased by a refund of `4050` per repeated access, which
+upstream prepays at each dictionary access.
+[Gas/Squash.lean](../../spec/HairyCairoSpec/Gas/Squash.lean) bounds that
+refund by the dictionary's entry count, by induction over the squash
+loop: with `n` access records, as registered in the segment arena, the
+returned counter is at most the counter handed in plus `4050 · (n - 1)`
+(`squash_refund_le`, `dictSquash_gas_le`). The composition does not use
+this bound yet. It would also need a dictionary account carrying the
+prepaid credit from `felt252_dict_new` through every access, call and
+join, segment-arena reads in the ledger's level, and a tariff for the
+squash fragment, whose step count is dynamic (and the tariff check still
+refuses `SegmentArena`). The checker refuses squashes that consume the
+counter, and functions with more than one gas parameter.
+
+**Syscalls (opaque calls, opt-in host contract).** A Starknet syscall
+hands the counter to the OS and reads back whatever gas the OS wrote
+into the System segment (`Sierra.syscallFrame`, slot 0 to slot 0 on
+both branches). The VM proof does not bound that value. The ledger
+treats the syscall as an opaque call: its static fee is charged from the
+wallet, as for any statement, and its counter must not increase. The
+last fact is the named host contract **STARKNET-SYSCALL-GAS-HOST**
+(`HairyCairoSpec.Gas.SyscallGasHost` in
+[Gas/Host.lean](../../spec/HairyCairoSpec/Gas/Host.lean)): at every
+System record the caller wrote, the response gas is at most the request
+gas, so the OS's own cost is paid from the gas handed over.
+`Gas.delta_syscall` derives the syscall's `Delta` from it. It is a
+hypothesis, not an axiom: `Composed.sound` and `Composed.discharges`
+take `c.host = true → SyscallGasHost H`, where `c.host` says the
+composition domain contains a syscall (`hostSites`). For a program
+without syscalls the hypothesis is vacuous and the receipt is
+unchanged. A program with syscalls gets the distinct status
+`discharged-assuming-host`, with `host_assumption`
+`STARKNET-SYSCALL-GAS-HOST`, `host_predicate`, `host_contract` and
+`host_sites`, the syscall statements, which the gate checks against the
+program. Release preflight counts such a row only when the owner opts in
+with `--accept-syscall-host` (`HC_ACCEPT_SYSCALL_HOST=1` for
+`make production-preflight`). It reports these rows separately either
+way. An unconditional receipt for a program with syscalls is malformed.
+
+The composition theorem is about the solver's modelled costs. A receipt
+is discharged only when the machine does not outrun that model
+(OBL-LF-COST), decided by
+[Gas/Tariff.lean](../../checker/HairyCairoChecker/Gas/Tariff.lean) for
+every statement of the composition domain and every branch of it:
+
+* The CASM is the fragment the kernel checked (`compAt`). Its worst-case
+  step count, including a helper's `call` and `ret`, bounds every run
+  through that branch (`Impl.build_sound`, `Compiled.Realizes.outcome`).
+* The range checks are the branch's advance of the declared range-check
+  pointer. `Tariff.Tariffed.within` proves that the run's output holds the
+  entry pointer plus that advance.
+* `100 · steps + 70 · range checks + 10 · holes` must not exceed the
+  solver's constant for that branch. The hole term comes from Sierra, not
+  from the tariff: `alloc_local` adds its type's size, `store_local`
+  subtracts it and `branch_align` adds its `ap` padding.
+* A `function_call` row must charge at least the two steps of `call` and
+  the callee's `ret`.
+* The composition's token fee at each statement must equal the token
+  fee of the implementation the kernel checked. `Tariff.Tariffed.records`
+  proves that a builtin record libfunc's relation, which its CASM
+  refines, advances the builtin pointer by exactly one record. That no
+  other implementation writes Pedersen, Poseidon, Bitwise or EcOp records
+  is assumed from upstream's libfunc signatures. The receipt names this
+  assumption in `lf_cost_scope`. `u128_byte_reverse` and
+  `ec_state_add_mul`, which write such records outside the model, are
+  refused.
+* Fragments with a dynamic step account, statements without a kernel
+  fragment and programs that declare builtins whose tokens are not priced
+  here (RangeCheck96, AddMod, MulMod, SegmentArena) are refused. `System`
+  is admitted only when the composition already relies on
+  STARKNET-SYSCALL-GAS-HOST. The caller's CASM for a syscall is measured
+  like any fragment, and the OS's side is covered by that contract.
+
+Holes are memory, not steps or builtin instances. The hole term only
+moves the model's charge for a local cell from the `store_local` that
+fills it to the `alloc_local` that reserved it. That the hole terms of an
+execution sum to at least zero is a property of the cost model and of
+Sierra's linear `Uninitialized` type. It is not proved. The receipt names
+it in `lf_cost_scope`.
+
+A discharged receipt carries `lf_cost` `ok`, `lf_cost_theorem`
+`HairyCairoChecker.Gas.Tariff.Tariffed.within` and that scope. Where a
+branch exceeds its tariff the receipt is open with an `OBL-LF-COST`
+reason, and the release gate requires `lf_cost` `ok` for discharge.
+`tools/check_registry_forgeries.py` (F-GAS-COMPOSE) lowers each regular
+branch constant of `loop_sum` by one hole. Every edit the metadata check
+cannot see must leave the receipt open with `OBL-LF-COST`.
+
+Measured on Cairo 2.22.0 through the release gate's `premise_gaps`, on
+the reference and native routes with the same results, 54 programs have
+gas sites (53 `gas_metadata` rows per route before composition). 38
+discharge unconditionally: 29 under the constant cost model, eight more
+with the priced ledger (`bitwise_u256`, `gas_with_builtins`, `hash_mix`,
+`merkle_claim`, `pedersen_hash`, `poseidon_hash`, `shifts_pow2`,
+`u256_checked_math`) and `boxed_enum_gas` with the reserve account. The
+count includes `gas_balance`, which its paired source proof already
+accounts for. Nine syscall programs are `discharged-assuming-host`. With
+the opt-in off (the default) 16 rows remain per route; with
+`--accept-syscall-host`, 7. Still open: the six dictionary programs
+(`account_multisig`, `dict_entry`, `dict_felt`, `erc20_allowance`,
+`erc20_transfer`, `tx_nonce_hash`) and `keccak_u256` (`u128_byte_reverse`,
+OBL-LF-COST).
 
 ## Felt array descriptors and ownership
 

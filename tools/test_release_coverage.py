@@ -43,9 +43,10 @@ class Qualification(unittest.TestCase):
             receipts = dict(reference=gate.auto.expected_metered(version, case, hashes, False),
                             native=gate.auto.expected_metered(version, case, native, True))
             operations = {
-                route: dict(format="hc-check/operation-coverage/v2", scope="standalone-specializations",
+                route: dict(format="hc-check/operation-coverage/v3", scope="standalone-specializations",
                             upstream="cairo-lang-" + version, production=False, statements=28,
                             every_invocation=False, obligations=[], backend=deepcopy(receipt["backend"]),
+                            gas_composition=dict(status="open", reason="OBL-GAS-COMPOSE: test"),
                             rows=[[11, "function_call", None] if i in (20, 24) else
                                   [7, "bool_xor_impl", "hc-math/bool/v1"] for i in range(27)] + [None])
                 for route, receipt in receipts.items()}
@@ -157,6 +158,100 @@ class Qualification(unittest.TestCase):
                 report = dict(rows=[None]*6, obligations=[[site, "gas_metadata"]])
                 gaps = gate.premise_gaps("2.22.0", name, route, report, paired)
                 self.assertEqual(gaps == [], paired and name == "gas_balance" and site == 1)
+
+    def test_gas_composition_discharges_only_its_exact_scope(self):
+        uses = [[1, "gas_metadata"], [3, "gas_metadata"], [3, "range_check"]]
+        full = dict(status="discharged", theorem=gate.auto.GAS_COMPOSITION_THEOREM,
+                    sites=[uses[0], uses[1]], lf_cost="ok", lf_cost_theorem=gate.auto.GAS_TARIFF_THEOREM,
+                    precondition=gate.auto.GAS_PRECONDITION)
+        for route in ("reference", "native"):
+            for name, receipt, discharged in [
+                    ("loop_sum", full, True),
+                    ("loop_sum", dict(full, sites=[uses[0]]), False),
+                    ("loop_sum", dict(full, sites=[uses[1], uses[0]]), False),
+                    ("loop_sum", dict(full, theorem="other"), False),
+                    ("loop_sum", dict(full, lf_cost="unchecked"), False),
+                    ("loop_sum", dict(full, precondition="gas+wallet(entry)<2^64"), False),
+                    ("loop_sum", {k: v for k, v in full.items() if k != "lf_cost_theorem"}, False),
+                    ("loop_sum", dict(status="open", reason="OBL-GAS-COMPOSE: OBL-LF-COST: statement 4"), False),
+                    ("loop_sum", dict(status="open", reason="OBL-GAS-COMPOSE: syscall"), False),
+                    ("loop_sum", None, False)]:
+                report = dict(rows=[None]*6, obligations=deepcopy(uses))
+                if receipt is not None:
+                    report["gas_composition"] = deepcopy(receipt)
+                before = len(gate.COMPOSED)
+                gaps = gate.premise_gaps("2.22.0", name, route, report, False)
+                with self.subTest(route=route, receipt=receipt):
+                    self.assertEqual(report["obligations"], uses)
+                    self.assertIn(f"2.22.0/{name}/{route}: unproved range_check at statements 3", gaps)
+                    self.assertEqual(any("gas_metadata" in g for g in gaps), not discharged)
+                    self.assertEqual(len(gate.COMPOSED) - before, int(discharged))
+
+    def test_syscall_host_rows_count_only_on_opt_in(self):
+        uses = [[1, "gas_metadata"], [3, "gas_metadata"]]
+        plain = dict(status="discharged", theorem=gate.auto.GAS_COMPOSITION_THEOREM,
+                     sites=deepcopy(uses), lf_cost="ok", lf_cost_theorem=gate.auto.GAS_TARIFF_THEOREM,
+                     precondition=gate.auto.GAS_PRECONDITION)
+        host = dict(plain, status=gate.auto.GAS_CONDITIONAL_STATUS,
+                    host_assumption=gate.auto.GAS_HOST_ASSUMPTION, host_predicate=gate.auto.GAS_HOST_PREDICATE,
+                    host_contract=gate.auto.GAS_HOST_CONTRACT, host_sites=[2])
+        self.assertFalse(gate.ACCEPT_SYSCALL_HOST, "the host contract must be off by default")
+        for route in ("reference", "native"):
+            for accept, receipt, counted in [
+                    (False, host, None), (True, host, "host"), (True, plain, "plain"), (False, plain, "plain"),
+                    (True, dict(host, host_assumption="other"), None),
+                    (True, dict(host, host_predicate="True"), None),
+                    (True, dict(host, sites=[uses[0]]), None),
+                    (True, dict(host, lf_cost="unchecked"), None),
+                    (True, dict(host, theorem="other"), None),
+                    (True, dict(host, status="discharged-assuming-Host"), None)]:
+                report = dict(rows=[None]*6, obligations=deepcopy(uses), gas_composition=deepcopy(receipt))
+                counts = [len(gate.COMPOSED), len(gate.COMPOSED_HOST), len(gate.HOST_PENDING)]
+                with patch.object(gate, "ACCEPT_SYSCALL_HOST", accept):
+                    gaps = gate.premise_gaps("2.22.0", "sn_storage", route, report, False)
+                with self.subTest(route=route, accept=accept, receipt=receipt):
+                    self.assertEqual(any("gas_metadata" in g for g in gaps), counted is None)
+                    self.assertEqual(len(gate.COMPOSED) - counts[0], int(counted == "plain"))
+                    self.assertEqual(len(gate.COMPOSED_HOST) - counts[1], int(counted == "host"))
+                    pending = receipt is host and not accept
+                    self.assertEqual(len(gate.HOST_PENDING) - counts[2], int(pending))
+
+    def test_gas_composition_receipt_is_validated_in_the_gate(self):
+        self.report["checker_sha256"] = "f" * 64
+        cases = self.report["profiles"]["2.22.0"]["cases"]
+        original = deepcopy(cases[0])
+        for route in ("reference", "native"):
+            backend = original["operations"][route]["backend"]
+            good = dict(status="discharged", theorem=gate.auto.GAS_COMPOSITION_THEOREM, sites=[],
+                        entries=[[0, 0, [0] * 7], [13, 0, [0] * 7]], precondition=gate.auto.GAS_PRECONDITION,
+                        price_cap=gate.auto.GAS_PRICE_CAP, lf_cost="ok",
+                        lf_cost_theorem=gate.auto.GAS_TARIFF_THEOREM, lf_cost_scope=gate.auto.GAS_TARIFF_SCOPE,
+                        **{k: backend[k] for k in ("sierra_sha256", "meta_sha256", "costs_sha256")})
+            cases[0] = deepcopy(original)
+            cases[0]["operations"][route]["gas_composition"] = good
+            self.assertFalse(any("invalid operation" in i for i in self.gaps()))
+            for edit in ("theorem", "digest", "extra_site", "status", "v2", "unchecked_cost", "no_cost_theorem"):
+                cases[0] = deepcopy(original)
+                proof = cases[0]["operations"][route]
+                forged = deepcopy(good)
+                if edit == "theorem":
+                    forged["theorem"] = "HairyCairoChecker.Gas.Compose.Composed.sound"
+                elif edit == "digest":
+                    forged["costs_sha256"] = "0" * 64
+                elif edit == "extra_site":
+                    forged["sites"] = [[0, "gas_metadata"]]
+                elif edit == "status":
+                    forged = dict(status="discharged")
+                elif edit == "unchecked_cost":
+                    forged["lf_cost"] = "unchecked"
+                elif edit == "no_cost_theorem":
+                    del forged["lf_cost_theorem"]
+                else:
+                    proof["format"] = "hc-check/operation-coverage/v2"
+                proof["gas_composition"] = forged
+                with self.subTest(route=route, edit=edit):
+                    self.assertTrue(any("invalid operation" in i for i in self.gaps()))
+        cases[0] = original
 
     def test_conversion_range_cells_require_all_three_exact_sites(self):
         sites = [[i, "range_check"] for i in (1, 13, 25)]

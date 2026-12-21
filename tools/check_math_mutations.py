@@ -57,6 +57,14 @@ REDEPOSIT = MATH.with_name("Redeposit.lean")
 REFUND_BRIDGE = BRIDGE.with_name("MathRedeposit.lean")
 REFUND_CHECK = CHECK.with_name("Redeposit.lean")
 GAS_FLOW = CHECK.with_name("GasFlow.lean")
+GAS_LEDGER = Path("spec/HairyCairoSpec/Gas/Ledger.lean")
+GAS_DELTAS = GAS_LEDGER.with_name("Deltas.lean")
+GAS_TOKENS = GAS_LEDGER.with_name("Tokens.lean")
+GAS_COMPOSE = Path("checker/HairyCairoChecker/Gas/Compose.lean")
+GAS_HOST = Path("spec/HairyCairoSpec/Gas/Host.lean")
+GAS_RESERVE = GAS_HOST.with_name("Reserve.lean")
+GAS_SQUASH = GAS_HOST.with_name("Squash.lean")
+GAS_TARIFF = GAS_COMPOSE.with_name("Tariff.lean")
 GAS_READ = MATH.with_name("GasRead.lean")
 READ_BRIDGE = BRIDGE.with_name("MathGasRead.lean")
 READ_CHECK = CHECK.with_name("GasRead.lean")
@@ -842,6 +850,73 @@ MUTATIONS = [
     (PROOFS / "Overflow.lean", "signedOverflow_constructed", "[x, y, d, 0, 1, w]", "[x, y, d, 0, 0, w]"),
     (PROOFS / "Interval.lean", "signedWords_eq", "(tail.take 3).set 1 bias", "(tail.take 3).set 1 (bias + 1)"),
     (PROOFS / "Interval.lean", "narrowWords_eq", "(base.set 3 len)", "(base.set 3 (len + 1))"),
+    # Whole-program gas composition: every decided or assumed condition is load-bearing.
+    (GAS_LEDGER, "Sound.costed", "L.retPos (i + 1) = L.retPos i ∧ L.w e + L.fee i 0 + L.w (i + 1) ≤ L.w i",
+     "L.retPos (i + 1) = L.retPos i ∧ L.fee i 0 + L.w (i + 1) ≤ L.w i"),
+    (GAS_LEDGER, "Sound.step", "(x ∉ args ∧ x ∉ xs ∧ L.owner t = some x ∧ L.fee i b + L.w t ≤ L.w i ∧",
+     "(x ∉ args ∧ L.owner t = some x ∧ L.fee i b + L.w t ≤ L.w i ∧"),
+    (GAS_DELTAS, "delta_redeposit", "(fit : (k : Int) + wt + c ≤ wi)", "(fit : wt + c ≤ wi)"),
+    (GAS_DELTAS, "delta_withdraw_ok", "(fit : wt + c - k ≤ wi)", "(fit : wt + c - k ≤ wi + 1)"),
+    (GAS_COMPOSE, "delta_of_impl", "| 0, .withdraw true _ => amount == n", "| 0, .withdraw true _ => true"),
+    (GAS_COMPOSE, "delta_of_impl", "| .redeposit _ => amount == n", "| .redeposit _ => true"),
+    (GAS_COMPOSE, "sound", "t' = t ∧ isCall k = false ∧ 0 ≤ base k ∧",
+     "t' = t ∧ isCall k = false ∧"),
+    (GAS_COMPOSE, "sound", "else x ∉ xs ∧ ownerOf own t = some x ∧ zeroTransfer k = true",
+     "else ownerOf own t = some x ∧ zeroTransfer k = true"),
+    (GAS_COMPOSE, "discharges", "| some (.redepositGas k, _, _) => (k : Int) ≤ w j",
+     "| some (.redepositGas k, _, _) => (k : Int) ≤ w j + 1"),
+    (GAS_TARIFF, "Tariffed.within", "| some a => !isCall k && decide (realCost br.steps.upper a + 10 * h ≤ base k)",
+     "| some a => decide (realCost br.steps.upper a + 10 * h ≤ base k)"),
+    (GAS_TARIFF, "Tariffed.within", "| some a => !isCall k && decide (realCost br.steps.upper a + 10 * h ≤ base k)",
+     "| some a => !isCall k && decide (realCost br.steps.upper a + 10 * h ≤ base k + 1)"),
+    (GAS_TARIFF, "rcAdvance_value", "then some (v.toNat - k) else none",
+     "then some (v.toNat - k - 1) else none"),
+    # Runtime-priced gas: builtin tokens, the runtime table and pinned table variables.
+    (GAS_LEDGER, "pins_enter", "args[a]? = some x ∧ x ∈ L.pin i) ∧", "args[a]? = some x) ∧"),
+    (GAS_LEDGER, "pins_step", "(y ∈ L.pin i ∧ y ∉ args ∧ y ∉ xs) ∨", "(y ∈ L.pin i ∧ y ∉ args) ∨"),
+    (GAS_LEDGER, "argsPinned_of", "x ∈ L.pin i → vals[q]? = some [L.table]", "x ∈ L.pin i → vals[q]? = some [0]"),
+    (GAS_DELTAS, "delta_priced_ok", "(fit : wt + c - H.charge k counts ≤ wi) :\n    Delta (pricedWithdrawal",
+     "(fit : wt + c - H.charge k counts ≤ wi + 1) :\n    Delta (pricedWithdrawal"),
+    (GAS_DELTAS, "delta_refund", "(fit : (H.charge k counts : Int) + wt + c ≤ wi)", "(fit : wt + c ≤ wi)"),
+    (GAS_DELTAS, "delta_all_ok", "(vals : List Value) : Prop := vals[2]? = some [H.priceTable]",
+     "(vals : List Value) : Prop := vals[2]? = some [H.priceTable + 1]"),
+    (GAS_TOKENS, "total_eq", "((Price.read H table (Price.slots.getD j 0)).val : Int)",
+     "((Price.read H table (Price.slots.getD (j + 1) 0)).val : Int)"),
+    (GAS_COMPOSE, "delta_of_impl", "| .pricedRefund false _ _ cs, _, j => (cs.getD j 0 : Int)",
+     "| .pricedRefund false _ _ cs, _, j => -(cs.getD j 0 : Int)"),
+    (GAS_COMPOSE, "delta_of_impl", "| .pricedWithdrawal _ n cs => shaped cs && withdrawFits n amount b k",
+     "| .pricedWithdrawal _ n cs => withdrawFits n amount b k"),
+    (GAS_COMPOSE, "sound", "  | .withdrawGasAll _ _ =>\n    match args[2]? with",
+     "  | .withdrawGasAll _ _ =>\n    match args[1]? with"),
+    (GAS_COMPOSE, "sound", "def NoCredit (i b : Nat) : Prop := ∀ j, j < tokenCount → 0 ≤ tokMoveAt p md i b j",
+     "def NoCredit (i b : Nat) : Prop := ∀ j, j < tokenCount → -1 ≤ tokMoveAt p md i b j"),
+    (GAS_COMPOSE, "pinOut_of_src", "    (o = 0 ∨ o = 1) ∧ match args[0]? with", "    (o = 0 ∨ o = 2) ∧ match args[0]? with"),
+    (GAS_COMPOSE, "charge_le", "(cs.getD jj 0 : Int) ≤ twOf tw j jj", "(cs.getD jj 0 : Int) ≤ twOf tw j jj + 1"),
+    (GAS_TARIFF, "Tariffed.records", "tokFeeAt p md i b j == tokFee impl b j", "tokFeeAt p md i b j == tokFeeAt p md i b j"),
+    # Syscalls as opaque calls under STARKNET-SYSCALL-GAS-HOST: the contract, its slots and the
+    # host-site flag that makes the theorem require it are each load-bearing.
+    (GAS_HOST, "delta_syscall", "op.OutputAt H.heap a r → r.gas.val ≤ gas.val",
+     "op.OutputAt H.heap a r → r.gas.val ≤ gas.val + 1"),
+    (GAS_HOST, "delta_syscall", "(host : SyscallGasHost H) (fit : c + wt ≤ wi)",
+     "(host : SyscallGasHost H) (fit : c + wt ≤ wi + 1)"),
+    (GAS_COMPOSE, "delta_of_impl", "  | .syscallFrame _ => some (0, 0)", "  | .syscallFrame _ => some (0, 1)"),
+    (GAS_COMPOSE, "host_of_syscall", "(List.range own.size).filter fun i => inDom own i && syscallAt p md i",
+     "(List.range own.size).filter fun i => inDom own i && syscallAt p md (i + 1)"),
+    # Gas reserves as the ledger's second account: conservation from create to utilize, the
+    # reserve's bookkeeping across steps, calls and entries, and the decided reserve slots.
+    (GAS_LEDGER, "resKeep_le", "  L.res t = none ∨ ∃ r, L.res t = some r ∧ L.res i = some r ∧ r ∉ args ∧ r ∉ xs",
+     "  L.res t = none ∨ ∃ r, L.res t = some r ∧ L.res i = some r ∧ r ∉ xs"),
+    (GAS_LEDGER, "resFlow", "      (rin = none ∧ ∃ r, L.res t = some r ∧", "      (∃ r, L.res t = some r ∧"),
+    (GAS_LEDGER, "Sound.costed", "CallPins L i e ps args xs ∧ L.res e = none ∧", "CallPins L i e ps args xs ∧"),
+    (GAS_RESERVE, "delta_reserve_ok", "(fit : wt + c ≤ wi) :\n    DeltaR (fun _ => gasReserveCreate) H ok 0 1 1 none (some 2)",
+     "(fit : wt + c ≤ wi + 1) :\n    DeltaR (fun _ => gasReserveCreate) H ok 0 1 1 none (some 2)"),
+    (GAS_RESERVE, "delta_reserve_utilize", "H ok b 0 0 (some 1) none wi wt c", "H ok b 0 0 none none wi wt c"),
+    (GAS_COMPOSE, "deltaR_of_impl", "  | .gasReserveCreate, 0 => (none, some 2)", "  | .gasReserveCreate, 0 => (none, none)"),
+    (GAS_COMPOSE, "resIn_of", "    | some r => resOf res i = some r\n    | none => False",
+     "    | some _ => True\n    | none => False"),
+    (GAS_COMPOSE, "discharges", "EntryOwner p pin own rp f ∧ resOf res f.entry = none", "EntryOwner p pin own rp f"),
+    (GAS_SQUASH, "squash_refund_le", "      endGas.val ≤ gas.val + 4050 * (n - 1) := by",
+     "      endGas.val ≤ gas.val + 4050 * (n - 2) := by"),
 ]
 
 DECL = re.compile(r"^(?:private )?(?:theorem|def|structure|inductive) (\S+)", re.M)

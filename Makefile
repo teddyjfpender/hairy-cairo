@@ -214,6 +214,7 @@ test-assurance: test-source test-products test-host test-publication
 	cd checker && $(LAKE) env lean -DwarningAsError=true --run ../tools/check_local_store_math.lean
 	cd checker && $(LAKE) env lean -DwarningAsError=true --run ../tools/check_store_cursor.lean
 	cd checker && $(LAKE) env lean -DwarningAsError=true --run ../tools/check_operation_coverage.lean
+	cd checker && $(LAKE) env lean -DwarningAsError=true --run ../tools/check_gas_composition.lean
 	$(PYTHON) tools/check_math_coverage.py
 	$(PYTHON) tools/check_math_mutations.py
 	$(PYTHON) tools/check_source_mutations.py
@@ -446,8 +447,11 @@ obligation-frontier:
 
 .PHONY: production-preflight
 ## Necessary coverage gate only. No archive, certificate or deployment is produced.
+## HC_ACCEPT_SYSCALL_HOST=1 is the owner opt-in for the named host contract
+## STARKNET-SYSCALL-GAS-HOST (docs/spec/02-trust-base.md). Off by default.
 production-preflight: check
-	$(PYTHON) tools/check_release_coverage.py $(SCRATCH)/metered-coverage.json $(HC_CHECK)
+	$(PYTHON) tools/check_release_coverage.py $(SCRATCH)/metered-coverage.json $(HC_CHECK) \
+	  $(if $(filter 1,$(HC_ACCEPT_SYSCALL_HOST)),--accept-syscall-host)
 
 ## ci: require the complete test gate before creating an isolated preview.
 ci: check

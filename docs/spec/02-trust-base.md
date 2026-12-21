@@ -127,6 +127,68 @@ remain external authorities. The `gas_metadata`, `runtime_table` and
 `runtime_return` scopes describe counter updates, runner-supplied tables
 and runtime return steps. See [ADR 0021](../adr/0021-priced-gas.md).
 Checking the wallet alone leaves OBL-LF-COST for actual branch resources.
+Where an operation report's `gas_composition` receipt is discharged,
+[Gas/Compose.lean](../../checker/HairyCairoChecker/Gas/Compose.lean)
+discharges `gas_metadata` for the whole program. Its counters never wrap
+and its modelled cost is paid for, under the priced entry precondition
+`counter + wallet(entry) + Σ price · token_wallet(entry) < 2^64`, where
+the builtin token prices are whatever the runtime `BuiltinCosts` table
+holds ([Gas/Tokens.lean](../../spec/HairyCairoSpec/Gas/Tokens.lean)).
+That bound is a premise about the run, not an assumption about the
+table: the theorem holds for any prices, and the checker only verifies
+that every entry satisfies it for all prices below `price_cap` (2^32).
+Functions with a `BuiltinCosts` parameter also need that parameter to
+hold the runner's table pointer at entry; inside the program the checker
+tracks such variables itself. A discharged receipt also requires
+[Gas/Tariff.lean](../../checker/HairyCairoChecker/Gas/Tariff.lean)
+(`lf_cost` `ok`). Every branch of the domain, as compiled by the kernel,
+fits the tariff in steps and range checks. Three residual inputs remain
+external. The `Const` weights 100, 70 and 10 are upstream's
+`ConstCost::cost`. The second is the cost model's hole balance: holes
+are charged at `alloc_local` and credited at `store_local`. The third is
+the **token classification**. The composition charges one builtin token
+instance for each builtin record libfunc (`pedersen`,
+`hades_permutation`, `bitwise`, `u*_bitwise`, `ec_op`), and
+`Tariffed.records` proves that each of these writes exactly one record.
+That no *other* registry implementation writes Pedersen, Poseidon,
+Bitwise or EcOp records is assumed from upstream's libfunc signatures,
+not proved. The two implementations known to write such records outside
+the model (`u128_byte_reverse`, `ec_state_add_mul`) are refused. The
+receipt names the hole balance and the classification in
+`lf_cost_scope`. Programs that declare builtins whose tokens are not
+priced here (RangeCheck96, AddMod, MulMod, SegmentArena) are refused.
+`System` is refused too, unless the receipt relies on the host contract
+below.
+
+**STARKNET-SYSCALL-GAS-HOST (opt-in, off by default).** A syscall hands
+the gas counter to the Starknet OS and reads back the gas the OS wrote.
+Nothing in the VM proof bounds that value. The named host contract
+`HairyCairoSpec.Gas.SyscallGasHost`
+([Gas/Host.lean](../../spec/HairyCairoSpec/Gas/Host.lean)) states that,
+at every System record the caller wrote, the response gas does not
+exceed the request gas. The OS's execution of the syscall (steps,
+builtins, protocol fee) is therefore paid out of the gas handed over,
+and the counter never goes negative or grows. This is the only fact
+about the handler the ledger uses. Replies, effects and the
+`external_system` scope are unaffected and stay separate obligations.
+The contract is a hypothesis of `Composed.discharges`, not an axiom. It
+is required only when the composition domain contains a syscall. Such
+a receipt has status `discharged-assuming-host` and names the
+assumption in `host_assumption`, together with `host_predicate`,
+`host_contract` and `host_sites`. The release gate does not count it
+unless the owner passes `--accept-syscall-host`
+(`HC_ACCEPT_SYSCALL_HOST=1`). The gate reports those rows separately
+whether or not the owner opts in. Rejecting the assumption needs no
+rework: leave the flag off.
+
+**Gas reserves need no assumption.** The ledger keeps a live
+`GasReserve` as a second account and bounds the counter plus the
+reserve; `gas_reserve_create` and `gas_reserve_utilize` conserve that
+total by their Sierra relations alone
+([Gas/Reserve.lean](../../spec/HairyCairoSpec/Gas/Reserve.lean)).
+Dictionary squashes remain refused: the refund bound by entry count in
+[Gas/Squash.lean](../../spec/HairyCairoSpec/Gas/Squash.lean) is proved
+but not yet composed.
 
 ## 2.5 Hint constraints
 

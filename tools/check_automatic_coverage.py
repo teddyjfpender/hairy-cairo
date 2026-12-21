@@ -411,6 +411,139 @@ def check_source_sites(case, report):
            f"{case}: incorrect source proof obligations")
 
 
+GAS_COMPOSITION_THEOREM = "HairyCairoChecker.Gas.Compose.Composed.discharges"
+# OBL-LF-COST: every branch's machine steps and range checks fit the modelled tariff, and each
+# builtin record libfunc writes exactly the one record its token fee prices.
+GAS_TARIFF_THEOREM = "HairyCairoChecker.Gas.Tariff.Tariffed.within"
+# Named residuals of that check (docs/spec/02-trust-base.md): libfuncs other than the builtin
+# record libfuncs write no Pedersen/Poseidon/Bitwise/EcOp records, and the model's hole term.
+GAS_TARIFF_SCOPE = ("steps+range_checks per branch; builtin records one per builtin libfunc, none elsewhere assumed; "
+                    "holes alloc_local+size store_local-size branch_align+ap, balance assumed")
+# The priced entry bound: prices come from the runtime BuiltinCosts table.
+GAS_PRECONDITION = ("gas+wallet(entry)+sum(price*token_wallet(entry))<2^64; "
+                    "BuiltinCosts parameters hold the runner's table")
+# Every entry bound must be satisfiable for all prices below this cap.
+GAS_PRICE_CAP = 2**32
+GAS_TOKENS = 7
+GAS_COMPOSITION_KEYS = {"status", "theorem", "sierra_sha256", "meta_sha256", "costs_sha256", "sites",
+                        "entries", "precondition", "price_cap", "lf_cost", "lf_cost_theorem", "lf_cost_scope"}
+# A composition whose domain contains a Starknet syscall is proved only under the named host
+# contract STARKNET-SYSCALL-GAS-HOST (HairyCairoSpec.Gas.SyscallGasHost, a hypothesis of the
+# theorem, not an axiom): the syscall's response gas does not exceed its request gas. Such a
+# receipt carries its own status and names the assumption; it never counts as "discharged".
+# The release gate counts it only on the explicit opt-in --accept-syscall-host.
+GAS_CONDITIONAL_STATUS = "discharged-assuming-host"
+GAS_HOST_ASSUMPTION = "STARKNET-SYSCALL-GAS-HOST"
+GAS_HOST_PREDICATE = "HairyCairoSpec.Gas.SyscallGasHost"
+GAS_HOST_CONTRACT = ("at every System record the caller wrote, the syscall's response gas <= its request gas "
+                     "(the OS's cost is paid from the gas handed over)")
+GAS_HOST_KEYS = {"host_assumption", "host_predicate", "host_contract", "host_sites"}
+# Statements where the ledger holds a live gas reserve (its second account, between
+# gas_reserve_create and gas_reserve_utilize). Present exactly when the program creates one.
+GAS_RESERVE_KEY = "reserve_sites"
+
+
+def gas_entry(e):
+    """[entry, wallet, token wallets]: satisfiable for every price below GAS_PRICE_CAP."""
+    if not (isinstance(e, list) and len(e) == 3 and type(e[0]) is int and type(e[1]) is int
+            and isinstance(e[2], list) and len(e[2]) == GAS_TOKENS
+            and all(type(x) is int and x >= 0 for x in e[2])):
+        return None
+    if not (0 <= e[1] and e[1] + GAS_PRICE_CAP * sum(e[2]) < 2**64):
+        return None
+    return e[0]
+
+
+def syscall_statements(program):
+    """Indices of the program's Starknet syscall invocations, read independently."""
+    names = {d["id"]["id"]: d["long_id"]["generic_id"] for d in program["libfunc_declarations"]}
+    return [i for i, st in enumerate(program["statements"])
+            if set(st) == {"Invocation"} and names[st["Invocation"]["libfunc_id"]["id"]].endswith("_syscall")]
+
+
+def host_sites(program, sites):
+    """The receipt's host sites are exactly the program's syscall invocations, at least one."""
+    return (isinstance(sites, list) and sites and all(type(i) is int for i in sites)
+            and "statements" in program and sites == syscall_statements(program))
+
+
+def reserve_creations(program):
+    """Indices of the program's gas_reserve_create invocations, read independently."""
+    names = {d["id"]["id"]: d["long_id"]["generic_id"] for d in program["libfunc_declarations"]}
+    return [i for i, st in enumerate(program["statements"])
+            if set(st) == {"Invocation"} and names[st["Invocation"]["libfunc_id"]["id"]] == "gas_reserve_create"]
+
+
+def reserve_sites(program, sites):
+    """Reserve sites: increasing statement indices, each the target of a gas_reserve_create
+    success branch or a later statement; at least the success target of every creation."""
+    if not (isinstance(sites, list) and sites and all(type(i) is int for i in sites)
+            and sites == sorted(set(sites)) and "statements" in program
+            and all(0 <= i < len(program["statements"]) for i in sites)):
+        return False
+    stmts = program["statements"]
+    for i in reserve_creations(program):
+        target = stmts[i]["Invocation"]["branches"][0]["target"]
+        nxt = i + 1 if target == "Fallthrough" else target["Statement"]
+        if nxt not in sites:
+            return False
+    return True
+
+
+def inspect_gas_composition(program, report):
+    """Validate the whole-program gas receipt against this exact report.
+
+    A discharged receipt must cite the composition theorem, carry the backend's
+    Sierra, metadata and tariff digests, list exactly the report's gas_metadata
+    obligations in order and one entry per function ([entry, Const wallet, seven
+    builtin token wallets], satisfiable for every runtime price below the cap),
+    state the priced precondition, and carry the checked machine cost (lf_cost
+    "ok" under Gas.Tariff.Tariffed.within). The checker
+    leaves a receipt open, with an OBL-LF-COST reason, where a branch's machine
+    cost exceeds the tariff. Anything else is a malformed receipt, never an open
+    one.
+
+    A receipt with status GAS_CONDITIONAL_STATUS is the same proof under the named
+    host contract STARKNET-SYSCALL-GAS-HOST: it must also carry exactly the host
+    fields, and its host_sites must be syscall invocations of this program. It is
+    validated here but never reported as discharging. Returns whether the receipt
+    discharges without any host assumption.
+    """
+    gc = report["gas_composition"]
+    ensure(isinstance(gc, dict) and gc.get("status") in ("discharged", GAS_CONDITIONAL_STATUS, "open"),
+           "invalid gas composition")
+    if gc["status"] == "open":
+        ensure(set(gc) == {"status", "reason"} and isinstance(gc["reason"], str)
+               and gc["reason"].startswith("OBL-GAS-COMPOSE:"), "invalid open gas composition")
+        return False
+    proof = report["backend"]
+    entries = gc.get("entries")
+    conditional = gc["status"] == GAS_CONDITIONAL_STATUS
+    if conditional:
+        ensure(GAS_HOST_KEYS <= set(gc) and gc["host_assumption"] == GAS_HOST_ASSUMPTION
+               and gc["host_predicate"] == GAS_HOST_PREDICATE and gc["host_contract"] == GAS_HOST_CONTRACT
+               and host_sites(program, gc["host_sites"]), "invalid host-conditional gas composition receipt")
+        gc = {k: v for k, v in gc.items() if k not in GAS_HOST_KEYS}
+    creates = "statements" in program and bool(reserve_creations(program))
+    ensure((GAS_RESERVE_KEY in gc) == creates
+           and (not creates or reserve_sites(program, gc[GAS_RESERVE_KEY])),
+           "invalid gas reserve sites in gas composition receipt")
+    gc = {k: v for k, v in gc.items() if k != GAS_RESERVE_KEY}
+    ensure(set(gc) == GAS_COMPOSITION_KEYS and gc["theorem"] == GAS_COMPOSITION_THEOREM
+           and all(gc[key] == proof[key] for key in ("sierra_sha256", "meta_sha256", "costs_sha256"))
+           and gc["sites"] == [o for o in report["obligations"] if o[1] == "gas_metadata"]
+           and gc["precondition"] == GAS_PRECONDITION
+           and type(gc["price_cap"]) is int and gc["price_cap"] == GAS_PRICE_CAP and gc["lf_cost"] == "ok"
+           and gc["lf_cost_theorem"] == GAS_TARIFF_THEOREM and gc["lf_cost_scope"] == GAS_TARIFF_SCOPE
+           and isinstance(entries, list)
+           and [gas_entry(e) for e in entries] == [f["entry_point"] for f in program["funcs"]],
+           "invalid gas composition receipt")
+    # An unconditional receipt cannot hide a syscall: its theorem would need the host contract.
+    ensure(conditional or "statements" not in program or not syscall_statements(program),
+           "unconditional gas composition receipt for a program with syscalls")
+    return not conditional
+
+
 def inspect_operations(version, raw, report, rules, backend=None):
     """Read statements independently and retain every unresolved concrete use."""
     program = json.loads(raw)
@@ -419,8 +552,9 @@ def inspect_operations(version, raw, report, rules, backend=None):
     names = {d["id"]["id"]: d["long_id"]["generic_id"] for d in decls}
     ensure(len(names) == len(decls), "duplicate libfunc ID")
     ensure(isinstance(report, dict) and set(report) == {
-        "format", "upstream", "production", "scope", "statements", "backend", "rows", "every_invocation", "obligations"
-    } and report["format"] == "hc-check/operation-coverage/v2" and report["production"] is False
+        "format", "upstream", "production", "scope", "statements", "backend", "rows", "every_invocation", "obligations",
+        "gas_composition"
+    } and report["format"] == "hc-check/operation-coverage/v3" and report["production"] is False
            and report["scope"] == "standalone-specializations" and report["upstream"] == "cairo-lang-" + version,
            "invalid operation coverage scope")
     proof = report["backend"]
@@ -452,6 +586,7 @@ def inspect_operations(version, raw, report, rules, backend=None):
             counts[item[2]] += 1
     ensure(report["every_invocation"] is (not missing), "operation completeness differs from rows")
     inspect_obligations(sites, report["obligations"], proof["proof_scopes"])
+    inspect_gas_composition(program, report)
     return counts, missing
 
 

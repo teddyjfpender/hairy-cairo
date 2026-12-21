@@ -24,6 +24,13 @@ import HairyCairoSpec.Source.GasBalance
 import HairyCairoSpec.Source.PlainField
 import HairyCairoSpec.Source.Policy
 import HairyCairoSpec.Refine.ExecutionTree
+import HairyCairoSpec.Refine.Prefix
+import HairyCairoSpec.Gas.Ledger
+import HairyCairoSpec.Gas.Deltas
+import HairyCairoSpec.Gas.Tokens
+import HairyCairoSpec.Gas.Host
+import HairyCairoSpec.Gas.Reserve
+import HairyCairoSpec.Gas.Squash
 import HairyCairoSpec.Refine.ChargedRanges
 import HairyCairoSpec.Refine.MathComposite
 import HairyCairoSpec.Refine.ChargedLocalSteps
