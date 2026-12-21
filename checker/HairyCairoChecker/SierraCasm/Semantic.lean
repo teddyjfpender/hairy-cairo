@@ -115,6 +115,17 @@ theorem Accepted.sound (h : Accepted p c t md r mode)
       cases Except.ok.inj (ev.symm.trans eq)
       exact ⟨ptr,result⟩
 
+-- Project the frame invariant directly from each accepted backend.
+-- This keeps downstream proofs independent of the metadata projection.
+private theorem Accepted.frames (h : Accepted p c t md r mode) : Linear.verify p md r.envs := by
+  cases h with
+  | deterministic typed =>
+    obtain ⟨ok,full⟩ := checkComplete_ok (Automatic.complete typed)
+    exact check_linear ok full
+  | family typed =>
+    obtain ⟨ok,full⟩ := checkComplete_ok (AutomaticOutcome.complete typed)
+    exact check_linear ok full
+
 /-- Every admitted outcome is realized with exact variable consumption
 at each activation. Conversely, such a derivation must belong to the
 checked family. Nothing here assumes a particular heap assignment. -/
@@ -130,10 +141,9 @@ theorem Accepted.linear (h : Accepted p c t md r mode)
   have n := congrArg List.length typed.sizes
   have k := mapM_length params
   simp only [List.length_map] at n k
-  obtain ⟨ok,full⟩ := checkComplete_ok h.complete.1
   refine ⟨o,allowed,machine,fun H => ⟨(exactness H).1,fun vs => ⟨?_,?_⟩⟩⟩
   · exact fun run => ((exactness H).2 vs).mp run.returns
-  · exact fun ret => Linear.at_entry (check_linear ok full) hf (by omega)
+  · exact fun ret => Linear.at_entry h.frames hf (by omega)
       (((exactness H).2 vs).mpr ret)
 
 /-- Each reachable invocation has a complete, nonrepeated operand vector
@@ -151,8 +161,7 @@ theorem Accepted.ready {H : RunContext} {i : Nat} {V : Refine.Env Refine.Value}
   have n := congrArg List.length typed.sizes
   have k := mapM_length params
   simp only [List.length_map] at n k
-  obtain ⟨ok,full⟩ := checkComplete_ok h.complete.1
-  obtain ⟨st,vals,atSite,get,_,nd,_⟩ := path.ready (check_linear ok full) hf (by omega)
+  obtain ⟨st,vals,atSite,get,_,nd,_⟩ := path.ready h.frames hf (by omega)
   cases Option.some.inj (atSite.symm.trans code)
   refine ⟨nd,vals,get,?_⟩
   exact Classical.byContradiction fun bad => path.safe (runs H).1 (.here code get bad)
