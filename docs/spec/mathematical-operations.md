@@ -311,13 +311,50 @@ refusal.
 
 The checker refuses runtime-priced charges, `withdraw_gas_all`, gas
 reserves, syscalls and dictionary squashes that consume the counter. It
-also refuses functions with more than one gas parameter. The theorem is
-about the solver's modelled costs. Whether the machine's actual branch
-costs match them is OBL-LF-COST, which stays open. The receipt's
-`lf_cost` field is `unchecked`.
+also refuses functions with more than one gas parameter.
+
+The composition theorem is about the solver's modelled costs. A receipt
+is discharged only when the machine does not outrun that model
+(OBL-LF-COST), decided by
+[Gas/Tariff.lean](../../checker/HairyCairoChecker/Gas/Tariff.lean) for
+every statement of the composition domain and every branch of it:
+
+* The CASM is the fragment the kernel checked (`compAt`). Its worst-case
+  step count, including a helper's `call` and `ret`, bounds every run
+  through that branch (`Impl.build_sound`, `Compiled.Realizes.outcome`).
+* The range checks are the branch's advance of the declared range-check
+  pointer. `Tariff.Tariffed.within` proves that the run's output holds the
+  entry pointer plus that advance.
+* `100 · steps + 70 · range checks + 10 · holes` must not exceed the
+  solver's constant for that branch. The hole term comes from Sierra, not
+  from the tariff: `alloc_local` adds its type's size, `store_local`
+  subtracts it and `branch_align` adds its `ap` padding.
+* A `function_call` row must charge at least the two steps of `call` and
+  the callee's `ret`.
+* Fragments with a dynamic step account, statements without a kernel
+  fragment and programs that declare builtins priced outside the `Const`
+  token (Pedersen, Poseidon, Bitwise, EcOp, RangeCheck96, AddMod, MulMod,
+  SegmentArena, System) are refused.
+
+Holes are memory, not steps or builtin instances. The hole term only
+moves the model's charge for a local cell from the `store_local` that
+fills it to the `alloc_local` that reserved it. That the hole terms of an
+execution sum to at least zero is a property of the cost model and of
+Sierra's linear `Uninitialized` type. It is not proved. The receipt names
+it in `lf_cost_scope`.
+
+A discharged receipt carries `lf_cost` `ok`, `lf_cost_theorem`
+`HairyCairoChecker.Gas.Tariff.Tariffed.within` and that scope. Where a
+branch exceeds its tariff the receipt is open with an `OBL-LF-COST`
+reason, and the release gate requires `lf_cost` `ok` for discharge.
+`tools/check_registry_forgeries.py` (F-GAS-COMPOSE) lowers each regular
+branch constant of `loop_sum` by one hole. Every edit the metadata check
+cannot see must leave the receipt open with `OBL-LF-COST`.
 
 Measured on both releases and both routes with the PR's checker, 29 of
-the 54 programs with gas sites discharge per release and route. That
+the 54 programs with gas sites discharge per release and route. With
+the machine cost check, the same 29 programs still discharge on Cairo
+2.22.0, on the reference and native routes. That
 includes `gas_balance`, which its paired source proof already accounts
 for. The `gas_metadata` category falls from 212 rows to 100. The open
 programs are the runtime-priced withdrawals and refunds, `withdraw_gas_all`,

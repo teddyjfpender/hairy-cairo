@@ -113,18 +113,26 @@ class TestAutomaticCoverage(TestCase):
         backend = {key + "_sha256": c * 64 for key, c in (("sierra", "a"), ("meta", "b"), ("costs", "c"))}
         uses = [[2, "gas_metadata"], [2, "range_check"], [5, "gas_metadata"]]
         good = dict(status="discharged", theorem=coverage.GAS_COMPOSITION_THEOREM, sites=[uses[0], uses[2]],
-                    entries=[[0, 3200], [9, 0]], precondition="gas+wallet(entry)<2^64", lf_cost="unchecked",
-                    **backend)
+                    entries=[[0, 3200], [9, 0]], precondition="gas+wallet(entry)<2^64", lf_cost="ok",
+                    lf_cost_theorem=coverage.GAS_TARIFF_THEOREM, lf_cost_scope=coverage.GAS_TARIFF_SCOPE, **backend)
         report = dict(backend=backend, obligations=uses, gas_composition=good)
         self.assertTrue(coverage.inspect_gas_composition(program, report))
         opened = dict(report, gas_composition=dict(status="open", reason="OBL-GAS-COMPOSE: syscall"))
         self.assertFalse(coverage.inspect_gas_composition(program, opened))
+        costly = dict(report, gas_composition=dict(status="open", reason=(
+            "OBL-GAS-COMPOSE: OBL-LF-COST: statement 4 (enum_match_v2): branch 1: machine 100 > tariff 90")))
+        self.assertFalse(coverage.inspect_gas_composition(program, costly))
         forged = [dict(good, theorem="HairyCairoChecker.Gas.Compose.Composed.sound"),
                   dict(good, sites=[uses[0]]), dict(good, sites=[uses[0], [7, "gas_metadata"], uses[2]]),
                   dict(good, sites=[uses[2], uses[0]]), dict(good, meta_sha256="d" * 64),
                   dict(good, entries=[[0, 3200]]), dict(good, entries=[[9, 0], [0, 3200]]),
                   dict(good, entries=[[0, 2**64], [9, 0]]), dict(good, entries=[[0, -1], [9, 0]]),
-                  dict(good, precondition="none"), dict(good, lf_cost="ok?"), dict(good, lf_cost="exceeds"), dict(good, status="Discharged"),
+                  dict(good, precondition="none"), dict(good, lf_cost="ok?"), dict(good, lf_cost="exceeds"),
+                  dict(good, lf_cost="unchecked"), dict(good, lf_cost_theorem="HairyCairoChecker.Gas.Tariff.check"),
+                  {k: v for k, v in good.items() if k != "lf_cost_theorem"},
+                  {k: v for k, v in good.items() if k != "lf_cost_scope"}, dict(good, lf_cost_scope="steps"),
+                  dict({k: v for k, v in good.items() if k != "lf_cost_theorem"}, lf_cost="unchecked"),
+                  dict(good, status="Discharged"),
                   dict(good, extra=True), {k: v for k, v in good.items() if k != "costs_sha256"},
                   dict(status="open"), dict(status="open", reason="unrelated"), None]
         for receipt in forged:

@@ -29,7 +29,7 @@ Only constant-priced gas libfuncs are accepted (`withdraw_gas`, `redeposit_gas`,
 Runtime-priced charges, `withdraw_gas_all`, gas reserves, syscalls and dictionary squashes that
 consume the counter are refused, as are calls to functions with more than one gas parameter.
 The relation between these amounts and the machine's actual branch costs (OBL-LF-COST) is not
-part of this theorem.
+part of this theorem; `Gas.Tariff` decides it separately, and a receipt needs both.
 -/
 
 namespace HairyCairoChecker.Gas.Compose

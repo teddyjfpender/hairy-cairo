@@ -131,8 +131,15 @@ Where an operation report's `gas_composition` receipt is discharged,
 [Gas/Compose.lean](../../checker/HairyCairoChecker/Gas/Compose.lean)
 discharges `gas_metadata` for the whole program. Its counters never wrap
 and its modelled cost is paid for, under the entry precondition
-`counter + wallet(entry) < 2^64`. That receipt does not touch
-OBL-LF-COST.
+`counter + wallet(entry) < 2^64`. A discharged receipt also requires
+[Gas/Tariff.lean](../../checker/HairyCairoChecker/Gas/Tariff.lean)
+(`lf_cost` `ok`). Every branch of the domain, as compiled by the kernel,
+fits the tariff in steps and range checks. Two residual inputs remain
+external. The `Const` weights 100, 70 and 10 are upstream's
+`ConstCost::cost`. The cost model's hole balance is the second: holes
+are charged at `alloc_local` and credited at `store_local`. The receipt
+names this balance in `lf_cost_scope`. Builtins priced by other tokens
+are refused.
 
 ## 2.5 Hint constraints
 

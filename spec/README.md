@@ -55,8 +55,10 @@ What is proved about gas (`Sierra/Libfuncs/Gas`, `Refine/Libfuncs/Gas`): `withdr
 branch 1 exactly when `g < k` and returns `g` unchanged (given `g < 2^128`, the counter's type
 invariant); `redeposit_gas` returns `g + k`. That is a cost *relation* between the counter
 values; `k` is the constant in the emitted code (or certificate), and that it equals upstream's
-gas metadata for the statement (OBL-LF-COST, OBL-GLUE-GAS) is **not** proved. Neither is any
-claim that the counter bounds execution steps.
+gas metadata for the statement (OBL-LF-COST, OBL-GLUE-GAS) is **not** proved here. Neither is any
+claim that the counter bounds execution steps. The checker's `Gas/Tariff` decides, for the
+whole-program gas receipt only, that every kernel fragment's per-branch steps and range checks
+fit the solver's tariff (`docs/spec/mathematical-operations.md`).
 
 `Annot.soundC` (in `Refine/Calls`) extends this to `function_call`: a run from a function's entry
 (with `ap = fp`) that ends when a `return` executes in the entry's own frame is matched by a

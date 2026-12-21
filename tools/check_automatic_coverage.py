@@ -404,8 +404,12 @@ def check_source_sites(case, report):
 
 
 GAS_COMPOSITION_THEOREM = "HairyCairoChecker.Gas.Compose.Composed.discharges"
+# OBL-LF-COST: every branch's machine steps and range checks fit the modelled tariff.
+GAS_TARIFF_THEOREM = "HairyCairoChecker.Gas.Tariff.Tariffed.within"
+# Named residual of that check (docs/spec/02-trust-base.md): the model's hole term.
+GAS_TARIFF_SCOPE = ("steps+range_checks per branch; holes alloc_local+size store_local-size branch_align+ap, balance assumed")
 GAS_COMPOSITION_KEYS = {"status", "theorem", "sierra_sha256", "meta_sha256", "costs_sha256", "sites",
-                        "entries", "precondition", "lf_cost"}
+                        "entries", "precondition", "lf_cost", "lf_cost_theorem", "lf_cost_scope"}
 
 
 def inspect_gas_composition(program, report):
@@ -413,8 +417,11 @@ def inspect_gas_composition(program, report):
 
     A discharged receipt must cite the composition theorem, carry the backend's
     Sierra, metadata and tariff digests, list exactly the report's gas_metadata
-    obligations in order and one entry wallet per function. Anything else is a
-    malformed receipt, never an open one. Returns whether it discharges.
+    obligations in order and one entry wallet per function, and carry the checked
+    machine cost (lf_cost "ok" under Gas.Tariff.Tariffed.within). The checker
+    leaves a receipt open, with an OBL-LF-COST reason, where a branch's machine
+    cost exceeds the tariff. Anything else is a malformed receipt, never an open
+    one. Returns whether it discharges.
     """
     gc = report["gas_composition"]
     ensure(isinstance(gc, dict) and gc.get("status") in ("discharged", "open"), "invalid gas composition")
@@ -427,7 +434,8 @@ def inspect_gas_composition(program, report):
     ensure(set(gc) == GAS_COMPOSITION_KEYS and gc["theorem"] == GAS_COMPOSITION_THEOREM
            and all(gc[key] == proof[key] for key in ("sierra_sha256", "meta_sha256", "costs_sha256"))
            and gc["sites"] == [o for o in report["obligations"] if o[1] == "gas_metadata"]
-           and gc["precondition"] == "gas+wallet(entry)<2^64" and gc["lf_cost"] in ("ok", "unchecked")
+           and gc["precondition"] == "gas+wallet(entry)<2^64" and gc["lf_cost"] == "ok"
+           and gc["lf_cost_theorem"] == GAS_TARIFF_THEOREM and gc["lf_cost_scope"] == GAS_TARIFF_SCOPE
            and isinstance(entries, list)
            and [e[0] if isinstance(e, list) and len(e) == 2 else None for e in entries]
                == [f["entry_point"] for f in program["funcs"]]

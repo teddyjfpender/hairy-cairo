@@ -48,6 +48,8 @@ def composed_gas(version, name, route, report, indices):
         COMPOSITION_REFUSALS.append(f"{version}/{name}/{route}: {receipt.get('reason')}")
         return False
     return (receipt.get("theorem") == auto.GAS_COMPOSITION_THEOREM
+            and receipt.get("lf_cost") == "ok"
+            and receipt.get("lf_cost_theorem") == auto.GAS_TARIFF_THEOREM
             and [site[0] for site in receipt.get("sites", [])] == indices
             and all(site[1] == "gas_metadata" for site in receipt["sites"]))
 
@@ -56,7 +58,8 @@ def premise_gaps(version, name, route, report, paired):
     """Only an exact paired source policy can account for its indexed premises.
 
     The one other discharge is the gas_metadata scope of a program whose
-    validated composition receipt (HairyCairoChecker.Gas.Compose.Composed.discharges)
+    validated composition receipt (HairyCairoChecker.Gas.Compose.Composed.discharges,
+    with the machine cost checked by HairyCairoChecker.Gas.Tariff.Tariffed.within)
     covers every one of its gas_metadata sites.
     """
     covered = auto.SOURCE_OBLIGATIONS.get(name) if paired else None

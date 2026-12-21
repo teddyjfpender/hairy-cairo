@@ -60,6 +60,7 @@ GAS_FLOW = CHECK.with_name("GasFlow.lean")
 GAS_LEDGER = Path("spec/HairyCairoSpec/Gas/Ledger.lean")
 GAS_DELTAS = GAS_LEDGER.with_name("Deltas.lean")
 GAS_COMPOSE = Path("checker/HairyCairoChecker/Gas/Compose.lean")
+GAS_TARIFF = GAS_COMPOSE.with_name("Tariff.lean")
 GAS_READ = MATH.with_name("GasRead.lean")
 READ_BRIDGE = BRIDGE.with_name("MathGasRead.lean")
 READ_CHECK = CHECK.with_name("GasRead.lean")
@@ -860,6 +861,12 @@ MUTATIONS = [
      "else ownerOf own t = some x ∧ zeroTransfer k = true"),
     (GAS_COMPOSE, "discharges", "| some (.redepositGas k, _, _) => (k : Int) ≤ w j",
      "| some (.redepositGas k, _, _) => (k : Int) ≤ w j + 1"),
+    (GAS_TARIFF, "Tariffed.within", "| some a => !isCall k && decide (realCost br.steps.upper a + 10 * h ≤ base k)",
+     "| some a => decide (realCost br.steps.upper a + 10 * h ≤ base k)"),
+    (GAS_TARIFF, "Tariffed.within", "| some a => !isCall k && decide (realCost br.steps.upper a + 10 * h ≤ base k)",
+     "| some a => !isCall k && decide (realCost br.steps.upper a + 10 * h ≤ base k + 1)"),
+    (GAS_TARIFF, "rcAdvance_value", "then some (v.toNat - k) else none",
+     "then some (v.toNat - k - 1) else none"),
 ]
 
 DECL = re.compile(r"^(?:private )?(?:theorem|def|structure|inductive) (\S+)", re.M)

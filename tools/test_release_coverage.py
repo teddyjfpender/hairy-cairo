@@ -158,13 +158,16 @@ class Qualification(unittest.TestCase):
     def test_gas_composition_discharges_only_its_exact_scope(self):
         uses = [[1, "gas_metadata"], [3, "gas_metadata"], [3, "range_check"]]
         full = dict(status="discharged", theorem=gate.auto.GAS_COMPOSITION_THEOREM,
-                    sites=[uses[0], uses[1]])
+                    sites=[uses[0], uses[1]], lf_cost="ok", lf_cost_theorem=gate.auto.GAS_TARIFF_THEOREM)
         for route in ("reference", "native"):
             for name, receipt, discharged in [
                     ("loop_sum", full, True),
                     ("loop_sum", dict(full, sites=[uses[0]]), False),
                     ("loop_sum", dict(full, sites=[uses[1], uses[0]]), False),
                     ("loop_sum", dict(full, theorem="other"), False),
+                    ("loop_sum", dict(full, lf_cost="unchecked"), False),
+                    ("loop_sum", {k: v for k, v in full.items() if k != "lf_cost_theorem"}, False),
+                    ("loop_sum", dict(status="open", reason="OBL-GAS-COMPOSE: OBL-LF-COST: statement 4"), False),
                     ("loop_sum", dict(status="open", reason="OBL-GAS-COMPOSE: syscall"), False),
                     ("loop_sum", None, False)]:
                 report = dict(rows=[None]*6, obligations=deepcopy(uses))
@@ -185,12 +188,13 @@ class Qualification(unittest.TestCase):
         for route in ("reference", "native"):
             backend = original["operations"][route]["backend"]
             good = dict(status="discharged", theorem=gate.auto.GAS_COMPOSITION_THEOREM, sites=[],
-                        entries=[[0, 0], [13, 0]], precondition="gas+wallet(entry)<2^64", lf_cost="unchecked",
+                        entries=[[0, 0], [13, 0]], precondition="gas+wallet(entry)<2^64", lf_cost="ok",
+                        lf_cost_theorem=gate.auto.GAS_TARIFF_THEOREM, lf_cost_scope=gate.auto.GAS_TARIFF_SCOPE,
                         **{k: backend[k] for k in ("sierra_sha256", "meta_sha256", "costs_sha256")})
             cases[0] = deepcopy(original)
             cases[0]["operations"][route]["gas_composition"] = good
             self.assertFalse(any("invalid operation" in i for i in self.gaps()))
-            for edit in ("theorem", "digest", "extra_site", "status", "v2"):
+            for edit in ("theorem", "digest", "extra_site", "status", "v2", "unchecked_cost", "no_cost_theorem"):
                 cases[0] = deepcopy(original)
                 proof = cases[0]["operations"][route]
                 forged = deepcopy(good)
@@ -202,6 +206,10 @@ class Qualification(unittest.TestCase):
                     forged["sites"] = [[0, "gas_metadata"]]
                 elif edit == "status":
                     forged = dict(status="discharged")
+                elif edit == "unchecked_cost":
+                    forged["lf_cost"] = "unchecked"
+                elif edit == "no_cost_theorem":
+                    del forged["lf_cost_theorem"]
                 else:
                     proof["format"] = "hc-check/operation-coverage/v2"
                 proof["gas_composition"] = forged

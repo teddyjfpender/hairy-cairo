@@ -40,6 +40,11 @@ CLASSES = {"F-" + suffix for suffix in (
 )}
 # Classified under F-STACK in §9.3, recorded separately by review 2.
 FRAME = "F-FRAME"
+# Whole-program gas composition (hc-check sierra-casm-math-report): an understated
+# local tariff must leave the gas_composition receipt open with OBL-LF-COST.
+COMPOSE = "F-GAS-COMPOSE"
+COMPOSE_MODE = "operations"
+TARIFF_THEOREM = "HairyCairoChecker.Gas.Tariff.Tariffed.within"
 
 
 def require(condition, message):
@@ -524,6 +529,51 @@ def wallet(t):
     t.reject("F-GAS", "undercharge-both-arms-and-hint", t.instance(i), casm=doc)
 
 
+def composition(t):
+    """F-GAS-COMPOSE: understate one branch of the local tariff, keeping the metadata valid.
+
+    The untouched operation report must discharge gas_metadata with lf_cost "ok". Then each
+    regular libfunc branch constant is lowered by one hole (10) in turn. Where the wallet
+    check (OBL-META-SOLVE) or the fixed function_call price rejects the edit, the
+    understatement is visible to the solver and belongs to another class. Every edit the
+    checker accepts is one only the machine cost check can see: its composition receipt must
+    be open with OBL-LF-COST. A single discharged receipt fails the run. Returns the count.
+    """
+    def report(costs):
+        return [t.checker, "sierra-casm-math-report", t.paths["sierra"], t.paths["casm"],
+                t.paths["certificate"], "--meta", t.paths["meta"], "--costs", costs, "--json"]
+    untouched = json.loads(invoke(report(t.paths["costs"])))["gas_composition"]
+    require(untouched.get("status") == "discharged" and untouched.get("lf_cost") == "ok"
+            and untouched.get("lf_cost_theorem") == TARIFF_THEOREM,
+            f"{t.version}/{t.name}: expected a discharged composition with checked costs, got {untouched}")
+    count = 0
+    for li, lf in enumerate(t.costs["libfuncs"]):
+        for bi, constant in enumerate(lf["branches"]):
+            if constant < 10:
+                continue
+            forged = deepcopy(t.costs)
+            forged["libfuncs"][li]["branches"][bi] = constant - 10
+            data = encode(forged)
+            path = t.work / "changed-costs.json"
+            path.write_bytes(data)
+            test = f"understate-{lf['generic']}-{lf['id']}-branch-{bi}"
+            result = subprocess.run(report(path), capture_output=True, text=True)
+            if result.returncode:
+                require(result.returncode == 1 and ("rejected: OBL-META-SOLVE:" in result.stderr
+                                                    or "function_call costs" in result.stderr),
+                        f"{t.version}/{t.name}/{test}: unexpected rejection {result.stderr[:300]!r}")
+                continue
+            receipt = json.loads(result.stdout)["gas_composition"]
+            reason = receipt.get("reason", "")
+            require(receipt.get("status") == "open" and reason.startswith("OBL-GAS-COMPOSE: OBL-LF-COST: "),
+                    f"{t.version}/{t.name}/{test}: understated tariff not refused: {receipt}")
+            record(t.rows, t.version, COMPOSE_MODE, t.name, COMPOSE, test, reason.split(": ", 1)[1],
+                   status=0, changed_sha256={"costs": sha256(data).hexdigest()})
+            count += 1
+    require(count > 0, f"{t.version}/{t.name}: no understated tariff the metadata still agrees with")
+    return count
+
+
 # These suites have their own entry points, fixtures and exit checks. This
 # list describes what to run. It never awards a rejection for finding a file.
 OTHER_SUITES = [
@@ -548,7 +598,7 @@ OTHER_SUITES = [
 ]
 
 
-def summarize(rows, controls, recipes, observations):
+def summarize(rows, controls, recipes, observations, composed):
     """Only reached after every individual exit code and diagnostic agreed."""
     counts = defaultdict(Counter)
     for row in rows:
@@ -579,6 +629,9 @@ def summarize(rows, controls, recipes, observations):
                 exact = [r for r in rows if r["mode"] == mode and r["test"].startswith("historical-word-")]
                 require(len(exact) == 45 and sum(r["class"] == "F-RELOC" for r in exact) == 7,
                         "expected all 45 historical edits, including seven table relocations")
+    # Derived from the untouched tariff: every accepted understatement is one test.
+    require(composed > 0, "missing gas composition forgeries")
+    expected[(UPSTREAM_VERSION, COMPOSE_MODE, COMPOSE)] = composed
     require({r["case"] for r in observations} == PRICED, "missing historical unclaimed case")
     actual = {key: sum(c.values()) for key, c in counts.items()}
     require(actual == expected, f"test counts differ from the plan: {set(actual.items()) ^ set(expected.items())}")
@@ -601,6 +654,7 @@ def summarize(rows, controls, recipes, observations):
             "M0 generated mutants, other baseline recipes and optimizer certificates run in separate suites.",
             "Malformed JSON, duplicate keys and closed certificate schemas require independent parser tests.",
             "Local prices and builtin usage tables are verifier inputs. Agreement does not establish their authority.",
+            "F-GAS-COMPOSE lowers one regular branch constant at a time in one 2.22.0 program; an open receipt, exit 0, is the rejection.",
         ],
     }
 
@@ -613,6 +667,7 @@ def main():
     options = args.parse_args()
     recipes, gas = inventory()
     rows, controls, observations = [], [], []
+    composed = 0
     with tempfile.TemporaryDirectory(prefix="hc-registry-forgeries-") as directory:
         work = Path(directory)
         precursor(options.checker, work, rows)
@@ -640,6 +695,8 @@ def main():
                     glue(t)
                 elif name == "loop_sum":
                     wallet(t)
+                    if version == UPSTREAM_VERSION:
+                        composed = composition(t)
                 elif name == "generics_traits":
                     local_frame(t)
                 elif name == "circuit_modmul":
@@ -650,7 +707,7 @@ def main():
                              casm=read(root / "hash_mix/program.casm.json"))
             print(f"Cairo {version}: {len(names)} programs, {debits} withdrawals and "
                   f"{credits} credits/queries checked in each metered mode", flush=True)
-    report = summarize(rows, controls, recipes, observations)
+    report = summarize(rows, controls, recipes, observations, composed)
     if options.report:
         options.report.parent.mkdir(parents=True, exist_ok=True)
         options.report.write_bytes(encode(report))

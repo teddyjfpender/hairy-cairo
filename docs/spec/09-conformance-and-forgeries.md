@@ -82,6 +82,7 @@ Classes:
 | F-ENTRY | Parameter or return layout mismatch | OBL-GLUE-ENTRY | caught (perturb-params, resplit-params; review case `entry-unknown-size`) |
 | F-BIND | A genuine certificate presented with a different Sierra or CASM program than the one it was made for | OBL-GLUE-INSTANCE, OBL-GLUE-DECODE (v1 reads the programs, §4.1 principle 2) | caught (bind-other-programs): v1 reads the programs |
 | F-COST | A claimed cost below the measured or proved one | OBL-LF-COST, OBL-GLUE-GAS | not generated |
+| F-GAS-COMPOSE | A local tariff branch lowered below the kernel fragment's steps and range checks, with metadata that still agrees | OBL-LF-COST in the `gas_composition` receipt | caught (registry replay: every such edit of one 2.22.0 program leaves the receipt open) |
 | F-CERT | Non-canonical JSON, unknown format version, wrong stage, malformed or empty body, duplicate keys | parser | **caught** for version, stage, digest shape and empty claims; canonical-JSON checks TODO(M1) |
 
 A class is marked caught only together with forgeries that exercise it. Mutations that
@@ -115,6 +116,12 @@ control or missing planned mutation fails the run.
   Every refund and remaining-gas query is checked against unchanged local costs.
   F-COST checks the wallet and supplied prices. A measured instruction cost
   or a proved per-branch resource bound is a separate obligation.
+* F-GAS-COMPOSE runs `sierra-casm-math-report` on `loop_sum` (2.22.0). The
+  untouched receipt must be discharged with `lf_cost` `ok`. Each regular
+  branch constant is then lowered by 10 in turn. An edit the wallet check
+  rejects belongs to another class. Every accepted edit must leave the
+  receipt open with `OBL-LF-COST`. The open receipt, with exit status 0,
+  is the rejection.
 * The two unpriced, partial historical observations are retained separately.
   Neither earns rejection credit. The generated M0 cases, other historical
   recipes and optimization certificates have their own harnesses. Their
