@@ -41,6 +41,7 @@ import HairyCairoChecker.Source.CompiledPayload
 import HairyCairoChecker.SierraCasm.Ownership
 import HairyCairoChecker.SierraCasm.OwnershipSites
 import HairyCairoChecker.SierraCasm.OwnershipRun
+import HairyCairoChecker.SierraCasm.Allocator
 import HairyCairoChecker.Source.DirectCall
 import HairyCairoChecker.Source.Invocations
 import HairyCairoChecker.Source.Translation

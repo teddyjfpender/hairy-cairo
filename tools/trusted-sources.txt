@@ -2,6 +2,20 @@
 # exact Lean module names without ".lean". No globs or implicit additions.
 # Only the named implementation proof modules under Refine/Libfuncs are
 # reported separately. Every module remains in the axiom audit.
+#
+# Named trusted assumptions (stated as Lean `Prop`s, never postulated; a
+# theorem that relies on one takes it as a hypothesis, and the release gate
+# counts it only under an explicit opt-in policy that defaults off):
+#   alloc.segments  HairyCairoSpec.Trust.AllocatorContract
+#                   spec/HairyCairoSpec/Trust/Allocator.lean
+#                   Cairo VM segment model after relocation: consecutive
+#                   program/execution/builtin segments from the image base,
+#                   register-addressed cells in the program or execution
+#                   segment, every read address below 2^64, and each
+#                   AllocSegment / AllocConstantSize hint returns a fresh
+#                   segment, disjoint from all others, at or above the
+#                   runner floor, covering every heap cell read.
+#                   See docs/spec/02-trust-base.md (Allocator contract).
 spec HairyCairoSpec
 spec/HairyCairoSpec Felt
 spec/HairyCairoSpec/Casm Access Ast Blake Encoding Instruction Memory Packed Reciprocal Run Semantics Step
@@ -26,6 +40,7 @@ spec/HairyCairoSpec/Sierra/Libfuncs Felt252 FieldCast FromFelt Gas Guarantee Ind
 spec/HairyCairoSpec/Sierra/Libfuncs Overflow Packed Prices QuadDiv Runner Segments Signed Slice Sqrt Squash Static Storage
 spec/HairyCairoSpec/Sierra/Libfuncs Stride System Tuples Uint Words
 spec/HairyCairoSpec/Source Addition Addresses Closed Contract Conversions Equality FieldMix FiniteSource GasBalance GuaranteeSource PlainField Policy Reader
+spec/HairyCairoSpec/Trust Allocator
 spec/HairyCairoSpec/Verify Falcon FalconAccount FalconChallenge FalconFixed FalconGraph FalconIntervals FalconInverse FalconKey
 spec/HairyCairoSpec/Verify FalconLane FalconPacking FalconPairs FalconPublic FalconRounds FalconSponge FalconTables FalconTransform
 
@@ -39,7 +54,7 @@ checker/HairyCairoChecker/Opt SierraBranches SierraHash SierraInline SierraNarro
 checker/HairyCairoChecker/Opt Sim So Superopt Traces Unroll ZeroRange
 checker/HairyCairoChecker/Opt/Fold Check Code Eval Ledger Lift Merge Plan SecondOrder Sort
 checker/HairyCairoChecker/Opt/Product Check Flow Transport Window
-checker/HairyCairoChecker/SierraCasm Automatic AutomaticByte AutomaticOutcome AutomaticRegistry AutomaticRun Ownership OwnershipSites OwnershipRun Charged ChargedLayout ChargedNetwork ChargedNetworkLayout ChargedNetworkRun ChargedNetworkVisit ChargedRange ChargedRun ChargedVisit EntryRuns Area Funded Manhattan OutcomeRun OutcomeSteps Payload Progress Semantic SignedMix Terminal TypedRuns
+checker/HairyCairoChecker/SierraCasm Automatic AutomaticByte AutomaticOutcome AutomaticRegistry AutomaticRun Ownership OwnershipSites OwnershipRun Allocator Charged ChargedLayout ChargedNetwork ChargedNetworkLayout ChargedNetworkRun ChargedNetworkVisit ChargedRange ChargedRun ChargedVisit EntryRuns Area Funded Manhattan OutcomeRun OutcomeSteps Payload Progress Semantic SignedMix Terminal TypedRuns
 checker/HairyCairoChecker/SierraCasm Casm Cert Closed Executable Glue Guarantees Json Kernel Linear Messages Obligations Shape Sierra Simulation
 checker/HairyCairoChecker/Source AddTranslation AddressCaller AddressChecks AddressFrames AddressLaw AddressPlan AddressReturn Addresses CallerLaw CompiledAdd CompiledAddresses CompiledConversions CompiledField CompiledGas CompiledPayload CompiledScalar CompiledSplit Constants Construct ConversionFrames ConversionLaw ConversionPlan Conversions DirectCall Equality FieldTranslation FiniteLayouts FiniteTranslation GasBalance GuaranteeFrames Guarantees InvocationPlan Invocations Leaf Metered ProgramProof RangeRun RangeTrace ScalarPrograms SplitLaw Translation Validator
 

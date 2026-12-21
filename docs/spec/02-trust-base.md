@@ -116,6 +116,55 @@ the allocator, `range_check` identifies the standard range-check
 premise, and `deferred` and `comparison_token` describe obligations
 that depend on their consumers.
 
+### Allocator contract (`alloc.segments`, opt-in)
+
+Freshness of heap writes is a property of the runner, not of the
+compiled code: an allocation hint may return any pointer. The ownership
+proofs therefore name one trusted premise,
+[`Trust.AllocatorContract`](../../spec/HairyCairoSpec/Trust/Allocator.lean).
+It is a Lean `Prop`, never postulated: every theorem that uses it takes
+it as a hypothesis. It restates the Cairo VM segment model after
+relocation for one trace:
+
+| Clause | Statement |
+|--------|-----------|
+| relocation | Program, execution and builtin segments are consecutive from the address where the image is loaded. The image fits the program segment, the initial `fp` is in the execution segment, and the end of the runner segments (the floor) is below `2^64` |
+| registers | Every cell a step addresses from `pc`, `ap` or `fp` is in the program or execution segment |
+| bounded | Every cell a step reads, and the cell after it, is below `2^64` |
+| allocations | Every step at an `AllocSegment` or immediate-size `AllocConstantSize` hint allocates a segment whose base is the value of the hint's destination (of exactly that size for `AllocConstantSize`), and every allocation is such a step |
+| heap | Allocated segments lie at or above the floor and below `2^64`, are pairwise disjoint, and no step before the allocation reads any of their cells. Every cell at or above the floor that a step reads is in an allocated segment |
+
+The layout of the run is derived, not trusted: `Relocation.layout`
+builds it from the relocation, the image and the entry `fp`, its floor
+is the end of the runner segments, and `AllocatorContract.seg` proves
+`SegHyp` for it. A relocation whose floor lies above a pointer the run
+receives from an allocation hint, overlapping allocations, an
+allocation over a cell an earlier step read and an allocation below the
+floor are each rejected (`not_of_low_alloc`, `not_of_overlap`,
+`not_of_early`, `not_of_below_floor`, and the concrete controls in
+[`SierraCasm/Allocator.lean`](../../checker/HairyCairoChecker/SierraCasm/Allocator.lean)).
+
+The allocation sites come from the artifact's hint table
+(`Alloc.allocSites`). An allocation hint is accepted only when its exact
+text re-renders from the parsed destination and size. Any hint that is
+neither an allocation nor on the explicit list of hints that create no
+memory (dictionary allocation, system calls, cheatcodes, unknown text)
+makes the derivation fail, because the heap clause would not hold for
+memory such a hint creates.
+
+For `AllocSegment` the clause is the VM's new-segment discipline. For
+`AllocConstantSize`, which hands out chunks of one bump segment, the
+freshness and heap clauses also say that no step reads past the end of
+an earlier chunk. The contract does not record which addresses a pointer
+derived from an `AllocSegment` base may reach (the provenance of
+relocatable values); a proof that needs it must add it to this contract
+under the same id.
+
+The id `alloc.segments` follows the opt-in vocabulary of the trusted
+contracts policy: the release gate may count an allocation or array
+ownership row as discharged by it only under an explicit policy that
+names the id, and the default is off.
+
 ### Price authority
 
 The verifier selects a local cost table, builtin token counts and,

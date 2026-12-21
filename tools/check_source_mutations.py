@@ -73,6 +73,8 @@ OWN_CODE = BASE / "Refine/OwnershipCode.lean"
 OWN_SITES = MIX_CHECK.with_name("OwnershipSites.lean")
 OWN_RUN = BASE / "Refine/OwnershipRun.lean"
 OWN_VERIFY = MIX_CHECK.with_name("OwnershipRun.lean")
+ALLOC_SPEC = BASE / "Trust/Allocator.lean"
+ALLOC_CHECK = MIX_CHECK.with_name("Allocator.lean")
 CONV_SPEC = BASE / "Source/Conversions.lean"
 CONV_POLICY = TRANSLATION.with_name("Conversions.lean")
 CONV_LAW = TRANSLATION.with_name("ConversionLaw.lean")
@@ -234,6 +236,8 @@ open HairyCairoSpec.Source.Addition
     OWN_SITES: "",
     OWN_RUN: "",
     OWN_VERIFY: "",
+    ALLOC_SPEC: "",
+    ALLOC_CHECK: "",
     GUARANTEES: """
 open HairyCairoSpec.Source.GuaranteeSource
 #guard (Call.zero 0).values == [-5]
@@ -279,6 +283,25 @@ open HairyCairoChecker.Source.Translation
 # A guard name identifies the independent executable obligation. Other rows
 # name the theorem that must fail when only this definition changes.
 MUTANTS = [
+    # The allocator contract: the floor bound, freshness, disjointness, the
+    # derived floor, the exact hint rendering, the decided freshness and the
+    # degenerate-layout control must each be load-bearing.
+    (ALLOC_SPEC, "alloc_above",
+     "above : ∀ a ∈ allocs, R.floor ≤ a.seg.base ∧ a.seg.base ≤ a.seg.stop",
+     "above : ∀ a ∈ allocs, a.seg.base ≤ a.seg.stop"),
+    (ALLOC_SPEC, "no_early",
+     "fresh : ∀ a ∈ allocs, Untouched m a.seg.has tr a.step",
+     "fresh : ∀ a ∈ allocs, Trace m a.step tr"),
+    (ALLOC_SPEC, "apart",
+     "disjoint : allocs.Pairwise fun a b => a.seg.Disjoint b.seg",
+     "disjoint : allocs.Pairwise fun _ _ => True"),
+    (ALLOC_SPEC, "layout_floor", "  floor := R.floor", "  floor := R.execBase"),
+    (ALLOC_SPEC, "layout_loaded",
+     "List.range' R.execBase (fp - R.execBase)", "List.range' R.execBase (fp + 1 - R.execBase)"),
+    (ALLOC_CHECK, "classify_alloc",
+     "if renderAlloc d size == s then some (some (d, size)) else none", "some (some (d, size))"),
+    (ALLOC_CHECK, "contractB_sound", "      untouchedB m a.seg.has tr a.step) &&", "      true) &&"),
+    (ALLOC_CHECK, "demo_degenerate", "⟨0, 2, 2^64 - 3, []⟩", "⟨0, 2, 62, []⟩"),
     # Whole-execution segment ownership: freshness, exclusivity, non-wrapping,
     # separation from the runner layout and the concrete witness must each be
     # load-bearing.
@@ -1008,7 +1031,9 @@ PROOFS = {
           "Instr.op1Addr_ne", "Instr.repr_through", "Ledger.Placed.stackOnly", "writeSite_claim",
           "demo_append_check", "classify_writes", "classify_allocation",
           "realize_claims", "realizeAt_valid", "Execution.suffix", "verify_allowed",
-          "demo_unlisted", "demo_sites", "mem_writeStatements"}
+          "demo_unlisted", "demo_sites", "mem_writeStatements",
+          "alloc_above", "no_early", "apart", "layout_floor", "layout_loaded", "classify_alloc",
+          "contractB_sound", "demo_degenerate"}
 
 
 def trial(path, original, obligation, before, after):
