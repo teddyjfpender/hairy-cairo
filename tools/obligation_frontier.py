@@ -373,6 +373,11 @@ def parse_gate(returncode, stdout, stderr):
     head = "Open coverage obligations\n"
     if returncode == 0 and "Coverage preflight passed" in stdout:
         return []
+    # The gate first prints its two trust-policy view summaries on stderr.
+    views = re.match(r"Trust policy off: \d+ open lines[^\n]*\nTrust policy on \([^\n]*\): \d+ open lines[^\n]*\n",
+                     stderr)
+    if views:
+        stderr = stderr[views.end():]
     if returncode != 0 and stderr.startswith(head):
         return stderr[len(head):].rstrip("\n").split("\n")
     raise ValueError(f"gate aborted without a gap list: {(stderr or stdout).strip()[:500]}")
