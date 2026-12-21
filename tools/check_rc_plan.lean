@@ -68,3 +68,26 @@ def branchTo (n : Int) : BranchImpl :=
 #guard exitsOf [⟨.jump (.deref ⟨.ap, -1⟩) true, false⟩] == none
 #guard exitsOf [⟨.call (.imm 4) true, false⟩] == none
 #guard exitsOf [⟨.ret, false⟩] == none
+
+/-! ### Mutation controls for the proved per-exit check (`rcCarOk`)
+
+A site that relies on `k + rcUses` range-checked cells must hand on a pointer advanced by at
+least `rcUses` on every exit. A branch that under-advances (the shape of the short branch of
+`u128s_from_felt252`, which advances 1 against `rcUses` 3) fails the check, so `rcValidB`,
+`Report.rcSegment` and the release gate keep that program's range_check obligations. -/
+
+/-- A one-instruction site reading `[[fp - 3] + j]` for `j < uses`. -/
+def rcSite (uses : Nat) : Compiled :=
+  { code := storeTemp, branches := [], rcUses := uses, rcBase := some (rcCell, 0) }
+
+-- `store_temp` hands on `[fp - 3] + 2`: enough for two cells, not for three.
+#guard rcCarOk (rcSite 2) [(⟨.ap, 0⟩, rcCell, 2)] 1 (some (rcCell, 0)) (some (⟨.ap, -1⟩, 0))
+#guard !rcCarOk (rcSite 3) [(⟨.ap, 0⟩, rcCell, 2)] 1 (some (rcCell, 0)) (some (⟨.ap, -1⟩, 0))
+-- An exit that hands the pointer on unchanged under-advances any site that reads a cell.
+#guard !rcCarOk (rcSite 1) [] 0 (some (rcCell, 0)) (some (rcCell, 0))
+#guard rcCarOk (rcSite 0) [] 0 (some (rcCell, 0)) (some (rcCell, 0))
+-- A pointer that moves backwards, or is dropped, is refused.
+#guard !rcCarOk (rcSite 0) [] 0 (some (rcCell, 2)) (some (rcCell, 1))
+#guard !rcCarOk (rcSite 0) [] 0 (some (rcCell, 0)) none
+-- An advance beyond one invocation's step bound is refused.
+#guard !rcCarOk (rcSite 0) [] 0 (some (rcCell, 0)) (some (rcCell, rcStep + 1))

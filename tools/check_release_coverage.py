@@ -29,12 +29,31 @@ def word_gaps(version, name, route, report, paired):
             for i in producers]
 
 
+def open_premises(report):
+    """The indexed premises the kernel left open for this artifact.
+
+    Range-check rows leave only through the kernel's own range-segment verdict:
+    `range_segment.discharged` is `Report.rcSegment`, so V1.check_rc derives
+    every per-site range-check premise from the trusted AIR builtin contract
+    V1.RcAir, and `open_obligations` is `Report.openUses`
+    (V1.check_range_open). inspect_range_segment re-derives that list from the
+    indexed obligations and the exact theorem and assumption names, so a
+    forged or detached verdict fails closed. A report without a verdict
+    discharges nothing.
+    """
+    uses = report["obligations"]
+    if "range_segment" not in report:
+        return uses
+    auto.inspect_range_segment(uses, report["range_segment"])
+    return report["range_segment"]["open_obligations"]
+
+
 def premise_gaps(version, name, route, report, paired):
     """Only an exact paired source policy can account for its indexed premises."""
     covered = auto.SOURCE_OBLIGATIONS.get(name) if paired else None
     by_scope = {}
     if covered is None or json.dumps(covered) != json.dumps(report["obligations"]):
-        for index, scope in report["obligations"]:
+        for index, scope in open_premises(report):
             by_scope.setdefault(scope, []).append(index)
     # A descriptor equation alone cannot establish that the physical write
     # is fresh, nonwrapping, exclusive or in the same composed execution.
@@ -90,6 +109,7 @@ def gaps(coverage, catalog, evidence, checker, rules):
         auto.check_operation_scope(version, rows, paired=True)
         auto.cursors.verify(version, rows, base, paired=True)
         auto.check_scope_sites(version, rows)
+        auto.check_range_segments(version, rows)
         verified = auto.semantic.verify(version, rows, auto.TYPED_FLOOR, auto.OUTCOME_FLOOR, True)
         auto.ensure(auto.semantic.encoded(profile["summary"]["semantics"]) == auto.semantic.encoded(verified),
                     f"{version}: semantic summary differs from checked routes")

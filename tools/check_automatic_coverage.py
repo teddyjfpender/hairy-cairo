@@ -357,6 +357,51 @@ REFERENCE_OBLIGATIONS = {
     "2.19.6": "2682fd2be0e10cd2cb82a3d2428f257f3e02cd954ae57ad98d303c56b0cd9097",
     "2.22.0": "cbc4b71c535c2d94607ed535440adacaf5e2ab3dedd42bfa88ef1fcbe1542730",
 }
+# Programs whose range_check rows the kernel's range-segment verdict removes
+# (Report.rcSegment, V1.check_rc), per release and route. Exact in both
+# directions: see check_range_segments.
+RANGE_DISCHARGED = {
+    "2.19.6": {
+        "reference": [
+            "amm_swap", "array_ops", "bounded_guarantees", "closures", "conversions", "div_rem",
+            "erc20_event_serde", "erc20_supply_u256", "felt_div", "generics_traits", "i128_math",
+            "insertion_sort", "integer_sqrt", "loop_break", "loop_sum", "mutual_recursion", "nested_arrays",
+            "option_result", "panic_path", "qm31_ops", "range_iterator", "range_signed", "recursion_fib",
+            "small_checks", "sn_addresses", "sn_calls", "sn_storage", "span_slice", "storage_roundtrip",
+            "struct_option", "u128_math", "u16_math", "u256_divmod", "u256_math", "u256_muldiv", "u32_math",
+            "u512_divmod", "u64_math", "u8_math", "wide_mul"
+        ],
+        "native": [
+            "amm_swap", "array_ops", "bounded_guarantees", "closures", "conversions", "div_rem",
+            "erc20_event_serde", "erc20_supply_u256", "felt_div", "generics_traits", "insertion_sort",
+            "integer_sqrt", "loop_break", "loop_sum", "mutual_recursion", "nested_arrays", "option_result",
+            "panic_path", "qm31_ops", "range_iterator", "range_signed", "recursion_fib", "small_checks",
+            "sn_addresses", "sn_calls", "sn_storage", "span_slice", "storage_roundtrip", "u128_math",
+            "u16_math", "u256_divmod", "u256_math", "u256_muldiv", "u32_math", "u512_divmod", "u64_math",
+            "u8_math", "wide_mul"
+        ],
+    },
+    "2.22.0": {
+        "reference": [
+            "amm_swap", "array_ops", "bounded_guarantees", "closures", "conversions", "div_rem",
+            "enum_payloads", "erc20_event_serde", "erc20_supply_u256", "felt_div", "generics_traits",
+            "i128_math", "insertion_sort", "integer_sqrt", "loop_break", "loop_sum", "match_enum",
+            "mutual_recursion", "nested_arrays", "option_result", "panic_path", "qm31_ops", "range_iterator",
+            "range_signed", "recursion_fib", "small_checks", "sn_addresses", "sn_calls", "sn_storage",
+            "span_slice", "storage_roundtrip", "struct_option", "u128_math", "u16_math", "u256_divmod",
+            "u256_math", "u256_muldiv", "u32_math", "u512_divmod", "u64_math", "u8_math", "wide_mul"
+        ],
+        "native": [
+            "amm_swap", "array_ops", "bounded_guarantees", "closures", "conversions", "div_rem",
+            "enum_payloads", "erc20_event_serde", "erc20_supply_u256", "felt_div", "generics_traits",
+            "insertion_sort", "integer_sqrt", "loop_break", "loop_sum", "match_enum", "mutual_recursion",
+            "nested_arrays", "option_result", "panic_path", "qm31_ops", "range_iterator", "range_signed",
+            "recursion_fib", "small_checks", "sn_addresses", "sn_calls", "sn_storage", "span_slice",
+            "storage_roundtrip", "u128_math", "u16_math", "u256_divmod", "u256_math", "u256_muldiv", "u32_math",
+            "u512_divmod", "u64_math", "u8_math", "wide_mul"
+        ],
+    },
+}
 SOURCE_OBLIGATIONS = {
     "legacy_constants": [], "felt_arith": [], "boolean_ops": [], "bounded_nonzero": [],
     "bounded_guarantees": [[10, "deferred"], *[[i, "range_check"] for i in range(11, 15)]],
@@ -459,14 +504,42 @@ def inspect_range_segment(uses, segment):
 
     The open list must be the indexed list, minus exactly its range_check rows
     when the kernel reports the segment check passed (check_range_open). The
-    verdict names the trusted AIR builtin contract it rests on. Release gates
-    still read the indexed list until they consume this verdict explicitly.
+    verdict names the trusted AIR builtin contract it rests on. The release
+    gate reads only this open list (check_release_coverage.open_premises), and
+    check_range_segments pins which programs it discharges.
     """
     ensure(isinstance(segment, dict) and set(segment) == {"discharged", "open_obligations", *RANGE_SEGMENT}
            and type(segment["discharged"]) is bool
            and all(segment[key] == name for key, name in RANGE_SEGMENT.items()), "invalid range segment verdict")
     expected = [u for u in uses if not (segment["discharged"] and u[1] == "range_check")]
     ensure(segment["open_obligations"] == expected, "range segment open obligations disagree with indexed obligations")
+
+
+def range_discharges(version, rows):
+    """Per route, the cases whose kernel verdict removes at least one range_check row."""
+    found = {}
+    for row in rows:
+        for route, report in row["operations"].items():
+            ensure(isinstance(report, dict) and isinstance(report.get("range_segment"), dict),
+                   f"{version}/{row['case']}/{route}: missing range segment verdict")
+            inspect_range_segment(report["obligations"], report["range_segment"])
+            if report["range_segment"]["discharged"] and any(u[1] == "range_check" for u in report["obligations"]):
+                found.setdefault(route, []).append(row["case"])
+    return {route: sorted(cases) for route, cases in sorted(found.items())}
+
+
+def check_range_segments(version, rows):
+    """Pin, per release and route, exactly which programs the range segment discharges.
+
+    The verdict itself comes only from the kernel (Report.rcSegment, V1.check_rc).
+    This pin is stricter: a lost discharge or a new one both fail until the
+    affected program is reviewed and the pin is updated deliberately.
+    """
+    actual = range_discharges(version, rows)
+    routes = {route for row in rows for route in row["operations"]}
+    expected = {route: cases for route, cases in RANGE_DISCHARGED[version].items() if route in routes and cases}
+    ensure(actual == expected,
+           f"{version}: range segment discharges changed ({json.dumps(actual)}), review each affected program")
 
 
 def return_control(checker, files, sites):
@@ -1160,6 +1233,7 @@ def profile(checker, version, base, oracle, jobs, native=None):
     check_operation_scope(version, rows, paired=native is not None)
     cursors.verify(version, rows, base, paired=native is not None)
     check_scope_sites(version, rows)
+    check_range_segments(version, rows)
     semantics = semantic.verify(version, rows, TYPED_FLOOR, OUTCOME_FLOOR, native is not None)
     ensure(SOURCE_OBLIGATIONS.keys() == SOURCE_CALLS.keys() == SOURCE_PROOFS.keys(),
            "source obligation or direct call policies changed")

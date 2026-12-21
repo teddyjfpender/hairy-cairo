@@ -330,6 +330,39 @@ class TestAutomaticCoverage(TestCase):
             with self.subTest(probe=probe), self.assertRaisesRegex(ValueError, "range segment"):
                 coverage.inspect_range_segment(uses, probe)
 
+    def test_range_segment_discharges_are_pinned(self):
+        uses = [[2, "range_check"]]
+        def report(discharged, obligations=uses):
+            return dict(obligations=deepcopy(obligations), range_segment=dict(
+                coverage.RANGE_SEGMENT, discharged=discharged,
+                open_obligations=[u for u in obligations if not (discharged and u[1] == "range_check")]))
+        rows = [dict(case="left", operations=dict(reference=report(True), native=report(False))),
+                dict(case="right", operations=dict(reference=report(True), native=report(True))),
+                dict(case="plain", operations=dict(reference=report(True, []), native=report(False, [])))]
+        pin = {"reference": ["left", "right"], "native": ["right"]}
+        self.assertEqual(coverage.range_discharges(self.version, rows), pin)
+        with patch.object(coverage, "RANGE_DISCHARGED", {self.version: pin}):
+            coverage.check_range_segments(self.version, rows[::-1])
+            # A program without range rows changes nothing either way.
+            changed = deepcopy(rows)
+            changed[2]["operations"]["native"] = report(True, [])
+            coverage.check_range_segments(self.version, changed)
+            for edit in ("lost", "gained", "renamed", "forged", "missing"):
+                changed = deepcopy(rows)
+                ops = changed[0]["operations"]
+                if edit == "lost":
+                    changed[1]["operations"]["native"] = report(False)
+                elif edit == "gained":
+                    ops["native"] = report(True)
+                elif edit == "renamed":
+                    changed[1]["case"] = "other"
+                elif edit == "forged":
+                    ops["native"]["range_segment"]["open_obligations"] = []
+                else:
+                    del ops["native"]["range_segment"]
+                with self.subTest(edit=edit), self.assertRaisesRegex(ValueError, "range segment"):
+                    coverage.check_range_segments(self.version, changed)
+
     def test_gas_group_bindings(self):
         case = "gas_balance"
         program = json.loads((coverage.LEGACY / case / "program.sierra.json").read_bytes())

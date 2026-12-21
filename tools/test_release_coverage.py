@@ -67,6 +67,7 @@ class Qualification(unittest.TestCase):
              patch.object(gate.auto.charged_network, "review", return_value={}), \
              patch.object(gate.auto, "check_floor"), \
              patch.object(gate.auto, "check_scope_sites"), \
+             patch.object(gate.auto, "check_range_segments"), \
              patch.object(gate.auto, "check_operation_scope"), \
              patch.object(gate.auto.cursors, "verify"), \
              patch.object(gate.auto, "digest", side_effect=lambda f:
@@ -182,6 +183,57 @@ class Qualification(unittest.TestCase):
                 self.assertEqual(problems(True), [
                     f"2.22.0/bounded_guarantees/{route}: unproved array ownership at statements 0"])
             report["rows"][0] = None
+
+    def test_range_rows_leave_only_with_the_kernel_verdict(self):
+        uses = [[3, "deferred"], [4, "range_check"], [9, "range_check"]]
+        verdict = dict(gate.auto.RANGE_SEGMENT, discharged=True, open_obligations=[[3, "deferred"]])
+        kept = dict(verdict, discharged=False, open_obligations=deepcopy(uses))
+        for route in ("reference", "native"):
+            def problems(segment, name="unpaired_program", paired=False):
+                report = dict(rows=[None]*10, obligations=deepcopy(uses))
+                if segment is not None:
+                    report["range_segment"] = deepcopy(segment)
+                return gate.premise_gaps("2.22.0", name, route, report, paired)
+            deferred = f"2.22.0/unpaired_program/{route}: unproved deferred at statements 3"
+            ranged = f"2.22.0/unpaired_program/{route}: unproved range_check at statements 4,9"
+            self.assertEqual(problems(verdict), [deferred])
+            # A branch that under-advances the pointer fails rcValidB, so the kernel reports
+            # discharged=false and every range_check row stays open.
+            self.assertEqual(problems(kept), [deferred, ranged])
+            # A report without a verdict discharges nothing.
+            self.assertEqual(problems(None), [deferred, ranged])
+            # Forged or detached verdicts fail closed instead of dropping rows.
+            for forged in (dict(kept, open_obligations=[[3, "deferred"]]),
+                           dict(verdict, open_obligations=[]),
+                           dict(verdict, open_obligations=deepcopy(uses)),
+                           dict(verdict, open_obligations=[[3, "deferred"], [9, "range_check"]]),
+                           dict(verdict, discharged="true"),
+                           dict(verdict, theorem="HairyCairoChecker.V1.check_sound"),
+                           dict(verdict, receipt_theorem="HairyCairoChecker.V1.check_open_uses"),
+                           dict(verdict, assumption=None),
+                           {k: v for k, v in verdict.items() if k != "assumption"},
+                           dict(verdict, exempt=True)):
+                with self.subTest(route=route, forged=forged), self.assertRaisesRegex(ValueError, "range segment"):
+                    problems(forged)
+            # The verdict never touches other scopes or the descriptor ownership rows.
+            report = dict(rows=[[0, "array_new", "hc-math/array/v1"]] + [None]*9, obligations=deepcopy(uses),
+                          range_segment=deepcopy(verdict))
+            self.assertEqual(gate.premise_gaps("2.22.0", "unpaired_program", route, report, False),
+                             [deferred, f"2.22.0/unpaired_program/{route}: unproved array ownership at statements 0"])
+
+    def test_release_gate_consumes_the_operation_verdict(self):
+        self.report["checker_sha256"] = "f" * 64
+        cases = self.report["profiles"]["2.22.0"]["cases"]
+        for route in ("reference", "native"):
+            operation = cases[0]["operations"][route]
+            original = deepcopy(operation)
+            operation["range_segment"]["open_obligations"] = [[0, "range_check"]]
+            self.assertTrue(any("invalid operation coverage" in i and "range segment" in i for i in self.gaps()))
+            operation["range_segment"] = dict(original["range_segment"], discharged=True)
+            self.assertFalse(any("boolean_ops/" + route in i and "range" in i for i in self.gaps()))
+            del operation["range_segment"]
+            self.assertTrue(any("invalid operation coverage" in i for i in self.gaps()))
+            cases[0]["operations"][route] = original
 
     def test_no_implicit_source_policy_or_old_receipt(self):
         self.report["checker_sha256"] = "f" * 64

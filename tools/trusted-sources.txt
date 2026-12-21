@@ -47,6 +47,8 @@ checker/HairyCairoChecker/SierraCasm Automatic AutomaticByte AutomaticOutcome Au
 # V1.rcAbi) holds a value below 2^128 (Refine.RcSegment). V1.check_rc consumes it,
 # with a run of fewer than 2^64 steps and code loaded 2^32 below 2^64, only for
 # reports with rcSegment = true; receipts name it in range_segment.assumption.
+# The release gate drops range_check rows only through that verdict
+# (check_release_coverage.open_premises, pinned by RANGE_DISCHARGED).
 checker/HairyCairoChecker/SierraCasm Casm Cert Closed Executable Glue Guarantees Json Kernel Linear Messages Obligations RcPlan RcSound Shape Sierra Simulation
 checker/HairyCairoChecker/Source AddTranslation AddressCaller AddressChecks AddressFrames AddressLaw AddressPlan AddressReturn Addresses CallerLaw CompiledAdd CompiledAddresses CompiledConversions CompiledField CompiledGas CompiledPayload CompiledScalar CompiledSplit Constants Construct ConversionFrames ConversionLaw ConversionPlan Conversions DirectCall Equality FieldTranslation FiniteLayouts FiniteTranslation GasBalance GuaranteeFrames Guarantees InvocationPlan Invocations Leaf Metered ProgramProof RangeRun RangeTrace ScalarPrograms SplitLaw Translation Validator
 
