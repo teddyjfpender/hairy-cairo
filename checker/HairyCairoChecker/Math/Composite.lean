@@ -225,6 +225,17 @@ theorem complete (ok : Supported u d ctx q) : Evidence u d ctx q := by
   rw [sem_eq,build_eq]
   exact MathComposite.agree fit shape
 
+/-- The layout domain needs no width or copy guard beyond `Fits`. The
+packet law holds for every rule it resolves, including the zero-width
+payloads and duplicatable snapshots that the exact tree refuses, because
+every cell is opaque to every operation except a selector and its fill. -/
+theorem layout_law {p : V1.Sierra} {d : V1.Decl} {r : Rule} (_ : layoutRule p d = some r)
+    (fit : r.Fits) {ms : List (Packet Felt)} (shape : ms.map stamp = r.fields) (R : RunContext) :
+    MathComposite.Agreement ((impl r).sem R) ((impl r).build 0) ((r.arguments ms).map Prod.snd)
+      (MathComposite.effect r ms) := by
+  rw [sem_eq,build_eq]
+  exact MathComposite.agree fit shape
+
 /-- All exits of the actual fragment agree, including every physical store
 cell. The memory and starting registers may differ from the standalone frame. -/
 theorem actual (ok : Evidence u d ctx q) {ms : List (Packet Felt)} (shape : ms.map stamp = q.rule.fields)

@@ -56,14 +56,14 @@ MANIFESTS = {
 # Hash the classification at each pinned statement. A proof on one
 # specialization must never make up for a lost proof on another.
 REFERENCE_OPERATIONS = {
-    "2.19.6": "175db288132ccc174163caf559c31aa2039825d657acaca8c8525d5e502c5472",
-    "2.22.0": "034001929a26d47b2eb963d6fdc73096c6a47f2424b0a192e3397a41b8b2b8b7",
+    "2.19.6": "f408fc47b0b2e1f3bcfdb0cdf75205375038ef24f485ad8887edc47a9feb92fa",
+    "2.22.0": "95ec59ee1e0baca225823af356e6170a0d3cd46598b0d8a8982db8ae14a3ca0d",
 }
 # Native IDs, order and declarations can differ from the reference. Bind
 # assignments to each reviewed native Sierra image under its release.
 NATIVE_OPERATIONS = {
-    "2.19.6": "c18e7d19e1b557d7be7ea89cec1560c6852c51aaf5160d34019f5ba62fa3cc91",
-    "2.22.0": "71faed430d494bd9da70804fad9be0baa2b2337aa3106a77eaaea4e5f9c26028",
+    "2.19.6": "3deafe6886da9f61289ef3312874d27d4437a2bad7b60098b90184e262c42425",
+    "2.22.0": "fa53e668d3db8d222bc040f7de76ddf1c34074dea3db4093acdc43481ee3aa1c",
 }
 TYPED_FLOOR = {"ap_revocation": (2, 14), "boolean_ops": (2, 28), "bounded_guarantees": (3, 37),
                "bounded_nonzero": (2, 9),
@@ -1580,7 +1580,7 @@ def profile(checker, version, base, oracle, jobs, native=None, record=False):
             composite = subprocess.run([os.getenv("LAKE", "lake"), "env", "lean", "-DwarningAsError=true",
                                         "--run", "../tools/check_composite.lean", version, base, directory],
                                        cwd=ROOT / "checker", text=True, capture_output=True, timeout=180)
-            expect = f"{version} checked 453 reference and 456 native packet sites in six metered programs"
+            expect = f"{version} checked 461 reference and 462 native packet sites in six metered programs"
             ensure(composite.returncode == 0 and composite.stdout.strip() == expect,
                    f"{version}: composite checks failed: {composite.stdout[-300:]} {composite.stderr[:300]}")
             print(composite.stdout.strip(), flush=True)

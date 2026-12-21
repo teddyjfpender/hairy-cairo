@@ -2,7 +2,7 @@
 
 The [coverage report](mathematical-operations-coverage.json) records the
 versioned rules, witnesses and remaining gaps for the pinned
-[Cairo 2.22.0 catalog](../../libfuncs/index.json). **167 of the 288 generic Sierra IDs**
+[Cairo 2.22.0 catalog](../../libfuncs/index.json). **179 of the 288 generic Sierra IDs**
 have at least one specialization with an exact Sierra result or result
 family, conditional CASM soundness and a constructive execution proof for
 the standalone CASM fragment. Each ID appears once across the four
@@ -10,14 +10,14 @@ disjoint groups below.
 
 | Evidence in this version | IDs |
 | --- | ---: |
-| Exact result or family, conditional CASM soundness and a standalone VM witness | 167 |
+| Exact result or family, conditional CASM soundness and a standalone VM witness | 179 |
 | Exact result or family and conditional CASM soundness, VM existence open | 0 |
-| Local families without this mathematical bridge | 118 |
+| Local families without this mathematical bridge | 106 |
 | Whole-program calls outside this operation model | 3 |
 
 An ID counts once even when several widths use one implementation.
 Coverage of one declaration leaves other specializations open. The
-121 IDs outside these rules can have other proofs, including existing
+109 IDs outside these rules can have other proofs, including existing
 CASM refinement theorems. The catalog determines the denominator only.
 The version and counts above apply to the pinned 2.22.0 catalog. A corpus
 case from a different release does not establish coverage of that release.
@@ -102,8 +102,8 @@ invocations and the declarations they reference before changing these pins.
 
 | Profile | Reference invocations covered across 100 programs | Native invocations covered across 100 programs |
 | --- | ---: | ---: |
-| 2.19.6 | 21,134 of 25,086 | 21,588 of 25,540 |
-| 2.22.0 | 21,025 of 24,915 | 21,523 of 25,397 |
+| 2.19.6 | 22,607 of 25,086 | 23,061 of 25,540 |
+| 2.22.0 | 22,739 of 24,915 | 23,234 of 25,397 |
 
 An invocation counts once per static Sierra statement. Returns are
 excluded. The denominator includes control flow, storage operations and
@@ -672,13 +672,49 @@ traces the actual incoming slots through every predecessor, including
 joins. Its proof stops at a matching parameter or a checked producer
 signature. A producer's behavior still needs its own proof.
 
+When the exact tree refuses a type, the packet route tries the layout
+domain (`opaqueShape`, `layoutRule`). It decomposes only `Struct` and
+`Enum` nodes, the only nodes that `record` and `inject` read. Every other
+declared type is an opaque leaf. Its width comes from the checker's own
+upstream size table and its permissions from the declared flags. A
+decomposed node recomputes its width, storability, droppability, copy
+flag and zero size from its members, and must agree with both tables.
+Each operation checks its own permission at the root:
+[`layoutRule_permitted`](../../checker/HairyCairoChecker/Math/CompositeShape.lean)
+proves that a store, drop or copy needs the operand's declared
+permission. [`layout_law`](../../checker/HairyCairoChecker/Math/Composite.lean)
+proves that `Fits` is the only guard the packet law needs, so the exact
+tree's nonzero-width and linear-snapshot guards are not required there.
+An opaque leaf's declared flags are not recomputed by the checker. They
+only decide which specializations are admitted. The packet law is the
+same for every flag value.
+This domain does not remove anything else. Layout-domain rows still need
+the complete receipt, the physical placement and the nominal source
+closure, so they cover `Uninitialized`, dictionary, builtin-cost and
+handle operands only as raw cells. The producer inventory also names
+`alloc_local`, `store_local`, `get_builtin_costs`, `hades_permutation`,
+`felt252_dict_new` and `felt252_dict_entry_finalize` as typed boundaries,
+each with its exact builder. An unboxed `enum_match_v2` whose arms are
+outside the exact tree uses the same domain for its arm slots.
+
+The domain is not receipt-free. A declaration-only layout family for
+packet operations would accept the producer and parameter substitutions
+that the [controls](../../tools/check_composite.lean) must refuse. The
+[held-out test](../../tools/check_generic_packets.lean) withholds the
+independent store rules and recovers every single-field result store
+through the packet route with the same version, never without a receipt.
+It also covers `store_temp<Felt252Dict<u128>>` and
+`drop<Uninitialized<felt252>>` only through the layout domain, and
+refuses revoked permissions, widened sizes, empty permission tables and
+the same operation on another opaque type of the same width.
+
 The [bridge](../../spec/HairyCairoSpec/Refine/MathComposite.lean)
 proves the grouped Sierra result, all exit effects for the actual
 compiled fragment under its setting, and a standalone execution on
 a canonical frame. [`packet_at`](../../checker/HairyCairoChecker/Math/Coverage.lean)
 recovers the receipt, position and derivation used to award coverage.
-The [controls](../../tools/check_composite.lean) check 453 reference and
-456 native sites in six programs per release. They also change nominal
+The [controls](../../tools/check_composite.lean) check 461 reference and
+462 native sites in six programs per release. They also change nominal
 inputs without changing the physical layout. Across all 100 programs
 these rules add 2,937 reference and 2,950 native sites for 2.19.6 and
 2,930 reference and 2,947 native sites for 2.22.0. The new
@@ -1071,7 +1107,111 @@ input. Construction is deferred and matching executes one instruction.
 padding, selector and type substitutions. Including general composite
 constructors, the reference reports cover 1,096 constructors on 2.19.6
 and 1,093 on 2.22.0, plus 111 matches on each release.
-Boxed, snapshot and multiway matches remain open.
+Boxed and legacy snapshot matches remain open.
+
+## Receipt-free layout families
+
+[Layout.lean](../../checker/HairyCairoChecker/Math/Layout.lean) adds a
+third route to `Coverage.classify`, after the independent rules and before
+the packet route. A `Family` names its generic IDs, its rules version, a
+layout type recovered from the declaration, a decidable admission and a
+meaning. The family's `agree` theorem proves the meaning once for every
+layout. At an invocation the checker only evaluates admission, and
+`Layout.complete` turns an admitted layout into the meaning. Admission
+uses the program, the declaration and the builder context. It never uses
+the kernel report, the producer graph or a source proof, so a family row
+makes no claim about the provenance of its operands.
+
+[Dispatch.lean](../../checker/HairyCairoChecker/Math/Dispatch.lean) is
+the first family. It covers `enum_match_v2` on any unboxed enum, or the
+modern snapshot spelling, whose whole type tree `Composite.shape`
+recomputes, with any number of arms. An unboxed enum outside the exact
+tree uses the layout domain (`Composite.opaqueShape`) for its arm slots;
+a snapshot input still needs the exact tree. The layout is the ordered list of arm
+types and widths. Payloads are opaque raw cells, the inactive prefix is
+arbitrary, and no payload validity, heap ownership or typing follows. The
+standalone frame uses jump offset 1000 for the one- and two-arm builders
+and the program's own table words for the binary tree. One sparse trace
+per arm is replayed and lifted to every body by `InspectTrace.construct`.
+The row reports `hc-math/enum/v1`, the version the packet route already
+uses for raw constructors.
+
+`Coverage.classifyWith` withholds named independent rules or family keys
+for tests, and `Coverage.classify_eq` proves the production classifier
+is the empty withholding by `rfl`. The [held-out control](../../tools/check_generic_ops.lean)
+withholds the typed Option-like enumeration rule and the dispatch family:
+the Option-like `enum_match_v2` declarations in `struct_option` and
+`tuple_struct` become uncovered. Restoring only the dispatch family covers
+them again with the identical version, and mutated size, permission and
+type tables are refused. [test_generic_ops.py](../../tools/test_generic_ops.py)
+pins the counts. The same file exercises the family template from
+[Construct.lean](../../checker/HairyCairoChecker/Source/Construct.lean):
+`derive_family` follows a builder's code and discharges each side
+condition with `hc_side`, and `Construct.repeat` names width-indexed blocks.
+
+## Fixed-layout families
+
+[Direct.lean](../../checker/HairyCairoChecker/Math/Direct.lean) is the
+template for builders with a direct lowering. A `Direct.Rule` gives the
+names, version, layout, a decidable nominal check, an arithmetic side
+condition, the registry implementation and its relation, and five small
+facts: determinism (only for `exact` rules), the input domain, an
+inhabitant, totality of the executable evaluator and a law in integers.
+`Direct.agree` is proved once for every rule. The refinement of every
+built fragment comes from `Impl.direct_sound`, which quantifies over every
+input reference list and relative target, so FP/AP offsets, range-check
+cells and buffer offsets and displacements are all covered. Per site the
+checker evaluates only the nominal check, the side condition and agreement
+with the real registry. [DirectRun.lean](../../checker/HairyCairoChecker/Math/DirectRun.lean)
+turns one concrete frame into a standalone execution: `derive_family`
+follows the builder output and the generic theorem supplies the outcome
+and the law.
+
+| Family | Generic IDs | Version | Admitted layouts | Law |
+| --- | --- | --- | --- | --- |
+| [Trim](../../checker/HairyCairoChecker/Math/Trim.lean) | `bounded_int_trim_max`, `bounded_int_trim_min` | `hc-math/bounded-trim/v1` | range `[lo, hi)`, `-2^128 ≤ lo < hi ≤ 2^128` | branch 0 exactly at the trimmed end, otherwise the operand in the remaining interval |
+| [Withdraw](../../checker/HairyCairoChecker/Math/Withdraw.lean) | `withdraw_gas` | `hc-math/withdraw/v1` | constant metadata charge `k < 2^128`, no token counts | branch 0 exactly when `k ≤ g`, remainder `g - k` |
+| [MulVerify](../../checker/HairyCairoChecker/Math/MulVerify.lean) | `u128_mul_guarantee_verify` | `hc-math/mul-guarantee/v1` | ordinary verifier | exactly the guarantees with `a * b = hi * 2^128 + lo`, pointer + 9 |
+| [MulWitness](../../checker/HairyCairoChecker/Math/MulWitness.lean) | `u128_guarantee_mul` | `hc-math/mul-witness/v1` | ordinary producer, raw (`exact := false`) | output shape only; the limbs are hint cells until verification |
+| [ArrayRead](../../checker/HairyCairoChecker/Math/ArrayRead.lean) | `array_pop_front`, `array_snapshot_pop_front`, `array_pop_front_consume`, `array_get`, `array_len` | `hc-math/array-read/v1` | any element width `n` from the size table; `array_len` only for `n = 1` | the Sierra descriptor relation: pop branch 0 exactly when `a ≠ b` with `[a + n, b]` and a box at `a`; get advances RC by one and boxes `a + i * n` in range; len `b - a` |
+
+[HeapDirect.lean](../../checker/HairyCairoChecker/Math/HeapDirect.lean) is
+the same template for direct builders whose relation reads the run's
+write-once memory. The domain, totality (for some allocation choice) and
+law are stated per heap and `HeapDirect.agree` is proved once; the
+refinement is `Compiled.ImplementsH` from `Impl.direct_sound`.
+
+| Family | Generic IDs | Version | Admitted layouts | Law |
+| --- | --- | --- | --- | --- |
+| [Box](../../checker/HairyCairoChecker/Math/Box.lean) | `unbox`, `into_box` | `hc-math/box/v1` | any payload width `n` from the size table; raw (`exact := false`, the `into_box` pointer is the allocation hint's choice) | `unbox` returns exactly the `n` cells at the pointer; `into_box` returns a pointer addressing exactly the `n` input cells (address one when empty) |
+
+The array family states pointer arithmetic on the two-cell descriptor
+only. It makes no claim about segment contents, descriptor well-formedness
+or ownership. `array_new` and `array_append` stay with the exact
+`hc-math/array/v1` felt252 rule: `tools/check_array_math.lean` requires
+that every other `array_new` and `array_append` declaration stays
+uncovered, so a wider allocation or append needs a reviewed change to that
+control. `const_as_box` and `local_into_box` lower through helpers and are
+not part of the box family.
+
+[Narrowed](../../checker/HairyCairoChecker/Math/Narrowed.lean) proves the
+same template for `downcast` (any `Impl.downcast F T` with
+`0 < T < F ≤ 2^128`, branch `x < T`, pointer + 1) but is deliberately not
+in `Coverage.families`: `downcast` rows still require the checked receipt,
+and `tools/check_narrowing.lean` keeps rejecting a receipt-free downcast
+row. Applying it needs a separate rules version and a reviewed change to
+that control.
+
+None of these rows claims operand provenance, a value for cells outside
+the Sierra outputs, deferred or external settlement, or, for
+`withdraw_gas`, that the charge is the right one (`gas_metadata`).
+Runtime-priced withdrawals, `withdraw_gas_all`, builtin records,
+`u256_safe_divmod`, `const_as_box`, `local_into_box` and wider
+`array_new`/`array_append` remain open. [check_generic_ops.lean](../../tools/check_generic_ops.lean)
+also withholds the trim and withdrawal families: the trim declarations
+in `small_checks` and `mutual_recursion` and the withdrawal in `loop_sum`
+become uncovered and return with the same version, while an empty type
+table, a wrong name, a missing metadata charge or token counts are refused.
 
 ## What the checker establishes
 

@@ -131,5 +131,5 @@ spec/HairyCairoSpec/Refine/Libfuncs Storage Stride System Tuples Uint Words
 spec/HairyCairoSpec/Math Inspect
 spec/HairyCairoSpec/Refine MathInspect SignedWitness SymbolicStep
 spec/HairyCairoSpec/Source SignedCast SignedOps FieldProgram
-checker/HairyCairoChecker/Math Inspect InspectDispatch InspectSite InspectTrace
+checker/HairyCairoChecker/Math Dispatch Inspect InspectDispatch InspectSite InspectTrace Layout Direct DirectRun Narrowed Trim Withdraw MulVerify MulWitness HeapDirect ArrayRead Box
 checker/HairyCairoChecker/Source SignedPair SymbolicTrace Infer Derive Invert Polynomial Products Factor

@@ -77,6 +77,17 @@ LOCAL_CHECK = CHECK.with_name("LocalStore.lean")
 TOKEN = CHECK.with_name("LocalToken.lean")
 LOCAL_SOURCE = CHECK.with_name("LocalSource.lean")
 LOCAL_REPORT = CHECK.with_name("Coverage.lean")
+DISPATCH = CHECK.with_name("Dispatch.lean")
+LAYOUT = CHECK.with_name("Layout.lean")
+DIRECT = CHECK.with_name("Direct.lean")
+NARROWED = CHECK.with_name("Narrowed.lean")
+TRIM = CHECK.with_name("Trim.lean")
+WITHDRAW = CHECK.with_name("Withdraw.lean")
+MUL_VERIFY = CHECK.with_name("MulVerify.lean")
+MUL_WITNESS = CHECK.with_name("MulWitness.lean")
+HEAP_DIRECT = CHECK.with_name("HeapDirect.lean")
+ARRAY_READ = CHECK.with_name("ArrayRead.lean")
+BOX = CHECK.with_name("Box.lean")
 FRAME = MATH.with_name("Frame.lean")
 FRAME_BRIDGE = BRIDGE.with_name("MathFrame.lean")
 FRAME_CHECK = CHECK.with_name("Frame.lean")
@@ -157,6 +168,17 @@ MUTATIONS = [
     (PACKET_SHAPE, "flags", "p.declared.lookup n == some [true,true,copy,width == 0]",
      "p.declared.lookup n == some [true,true,true,width == 0]"),
     (PACKET_SHAPE, "sem_eq", ".snapshot .. => .dup", ".snapshot .. => .drop"),
+    # Layout domain: each operation needs the root's own declared permission.
+    (PACKET_SHAPE, "layoutOp_store", '| "store_temp",[] => if store then some (.store s.slot) else none',
+     '| "store_temp",[] => some (.store s.slot)'),
+    (PACKET_SHAPE, "layoutOp_drop", '| "drop",[] => if drop then some (.move .drop s.slot) else none',
+     '| "drop",[] => some (.move .drop s.slot)'),
+    (PACKET_SHAPE, "layoutOp_dup", "if copy && s.copy then some (.move .dup s.slot)",
+     "if s.copy then some (.move .dup s.slot)"),
+    (PACKET_SHAPE, "opaqueShape_slot", "(opaqueTree p 64 4096 id).filter fun s => s.slot.1 == id",
+     "(opaqueTree p 64 4096 id).filter fun s => s.slot.2 == id"),
+    (PACKET_SHAPE, "layoutRule_permitted", "let (store,drop,copy,_) ← permissions p id",
+     "let (store,drop,copy,_) ← permissions p (id+1)"),
     (PACKET_SHAPE, "build_eq", ".enumInit (selector v.count v.index) v.padding",
      ".enumInit (selector v.count v.index) (v.padding + 1)"),
     (PACKET_EDGES, "included", "List.range bs.length", "List.range 1"),
@@ -169,6 +191,8 @@ MUTATIONS = [
     (PACKET_SOURCE, "origin", "then entry u i a && prev.isEmpty", "then entry u i a"),
     (PACKET_CHECK, "actual", "(impl q.rule).build 0 q.inputs = some c",
      "(impl q.rule).build 0 q.outputs = some c"),
+    (PACKET_CHECK, "layout_law", "(fit : r.Fits) {ms : List (Packet Felt)}",
+     "(fit : r.Fits ∨ True) {ms : List (Packet Felt)}"),
     (LOCAL_REPORT, "packet_at", "compAt p c t m checked.val.envs i = some q.compiled",
      "compAt p c t m checked.val.envs (i+1) = some q.compiled"),
     (CURSOR_SIGNATURE, "call_positions", "f.rets.count ty == 1", "f.rets.count ty == 2"),
@@ -924,6 +948,47 @@ MUTATIONS = [
     (GAS_COMPOSE, "discharges", "EntryOwner p pin own rp f ∧ resOf res f.entry = none", "EntryOwner p pin own rp f"),
     (GAS_SQUASH, "squash_refund_le", "      endGas.val ≤ gas.val + 4050 * (n - 1) := by",
      "      endGas.val ≤ gas.val + 4050 * (n - 2) := by"),
+    # Receipt-free layout families: the universal theorem needs every admission conjunct.
+    (DISPATCH, "agree", "decide (Aligned l c base k (exitOf c k)) && InspectTrace.ready l c base k",
+     "InspectTrace.ready l c base k"),
+    (DISPATCH, "agree", "Declared p d ctx (lfOf p d) l ∧ standalone ctx l = true", "standalone ctx l = true"),
+    (DISPATCH, "agree", "Observation l k v c mem a t (steps l k) (exitOf c k)",
+     "Observation l k v c mem a t (steps l k + 1) (exitOf c k)"),
+    (LAYOUT, "complete", "d.generic ∈ F.names ∧ F.specialize p d ctx = some l ∧ F.Declared p d ctx l",
+     "d.generic ∈ F.names ∧ F.specialize p d ctx = some l"),
+    # Fixed-layout template: admission must include the real registry, and the
+    # meaning must hold at the actual references of every build.
+    (DIRECT, "agree", "D.Nominal p d l ∧ D.Legal l ∧ p.implFor d ctx = some (D.impl l)",
+     "D.Nominal p d l ∧ D.Legal l"),
+    (DIRECT, "agree", "(D.impl l).build T ins = some c → c.Implements (D.sem l) ins\n",
+     "(D.impl l).build T ins = some c → c.Implements (D.sem l) []\n"),
+    (DIRECT, "agree", "(D.exact = true → ∀ b' ys', (D.sem l).rel b' xs ys' → b' = b ∧ ys' = ys)",
+     "(∀ b' ys', (D.sem l).rel b' xs ys' → b' = b ∧ ys' = ys)"),
+    (NARROWED, "rule", "b = branch l.2 x.val", "b = branch l.1 x.val"),
+    (TRIM, "encode", "def Legal (l : Shape) : Prop := -(2^128) ≤ l.lo",
+     "def Legal (l : Shape) : Prop := -(2^129) ≤ l.lo"),
+    (TRIM, "rule", "if l.max then l.lo ≤ z ∧ z < l.hi - 1", "if l.max then l.lo ≤ z ∧ z < l.hi - 2"),
+    (TRIM, "witness_max", "(t := ⟨1001, 13, 10⟩)", "(t := ⟨1001, 12, 10⟩)"),
+    (WITHDRAW, "rule", "r.val = if k ≤ g.val then g.val - k else g.val",
+     "r.val = if k ≤ g.val then g.val - k + 1 else g.val"),
+    (WITHDRAW, "witness", "(61, 7), (100, 7)", "(61, 7), (100, 8)"),
+    (MUL_VERIFY, "rule", "ys = [[rc + Felt.ofNat' 9]] ∧", "ys = [[rc + Felt.ofNat' 8]] ∧"),
+    (MUL_VERIFY, "witness", "(207, 0), (208, 15)", "(207, 0), (208, 14)"),
+    (MUL_WITNESS, "rule", "∃ hi lo, ys = [[hi], [lo], [a, b, hi, lo]]", "∃ hi lo, ys = [[hi], [lo], [a, b, lo, hi]]"),
+    # Heap-reading template and the width-generic array and box families.
+    (HEAP_DIRECT, "agree", "D.Nominal p d l ∧ D.Legal l ∧ p.implFor d ctx = some (D.impl l)",
+     "D.Nominal p d l ∧ D.Legal l"),
+    (HEAP_DIRECT, "agree", "(D.impl l).build T ins = some c → c.ImplementsH (D.sem l) ins\n",
+     "(D.impl l).build T ins = some c → c.ImplementsH (D.sem l) []\n"),
+    (ARRAY_READ, "det", "  | .len n => n = 1\n", "  | .len n => 0 < n\n"),
+    (ARRAY_READ, "total", "i.val < 2 ^ 32 ∧ GetCase n a b i", "i.val < 2 ^ 32"),
+    (ARRAY_READ, "witness", "[(50, 10), (51, 13)]", "[(50, 10), (51, 14)]"),
+    (BOX, "law", "∃ v, ys = [v] ∧ H.read p n = some v", "∃ v, ys = [v] ∧ H.read p (n + 1) = some v"),
+    (BOX, "dom", "xs = [v] ∧ v.length = n ∧ H.read p n = some v ∧ (n = 0 → p = 1)",
+     "xs = [v] ∧ v.length = n + 1 ∧ H.read p n = some v ∧ (n = 0 → p = 1)"),
+    (BOX, "witness", "(rs := [[.deref ⟨.fp, 0⟩]])", "(rs := [[.deref ⟨.fp, 1⟩]])"),
+    (LOCAL_REPORT, "classify_eq", "independentWith w p d ctx <|> layoutFrom w p d ctx families <|> packet",
+     "layoutFrom w p d ctx families <|> independentWith w p d ctx <|> packet"),
 ]
 
 DECL = re.compile(r"^(?:private )?(?:theorem|def|structure|inductive) (\S+)", re.M)
