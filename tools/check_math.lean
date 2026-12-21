@@ -20,6 +20,7 @@ import HairyCairoChecker.Math.Cast
 import HairyCairoChecker.Math.WordWitness
 import HairyCairoChecker.Math.Boolean
 import HairyCairoChecker.Math.Literal
+import HairyCairoChecker.Math.Narrowed
 import HairyCairoChecker.SierraCasm.AutomaticRegistry
 
 /-! Standalone controls. Run from checker/ after building the checker.
@@ -2160,6 +2161,84 @@ private def group : IO Lean.Json := do
 
 end PackedRows
 
+namespace FamilyRows
+
+open HairyCairoChecker.Math
+
+/-! Receipt-free fixed-layout families. The universal meaning is
+`Direct.agree`, proved once for every layout. Each witnessed ID needs a
+fixture whose declaration the family admits through the real registry and
+a constructive standalone execution of the builder output. -/
+
+private def arg (n : Nat) : Lean.Json :=
+  Lean.Json.mkObj [("Type", Lean.Json.mkObj [("id", Lean.toJson n)])]
+
+private def fixture : V1.Sierra :=
+  { types := [(1, ⟨"u8",[]⟩)], sizes := [(1,⟨1,true⟩)], declared := [(1,[true,true,true,false])],
+    libfuncs := [], funcs := [], stmts := #[] }
+
+private def plain : V1.ImplCtx := {align := 0, outs := [], code := fun _ => []}
+
+/-- Admitted on a fixture, realized standalone, and meaningful at every admitted site. -/
+private def Proved (D : Direct.Rule) (name : String) : Prop :=
+  (∃ p d ctx l, (Direct.family D).Admits p d ctx l ∧ d.generic = name) ∧
+    (∃ l xs, Direct.Realized D l xs) ∧
+    ∀ p d ctx l, (Direct.family D).Admits p d ctx l → (Direct.family D).Meaning p d ctx l
+
+/-- Evaluate admission through the family's own decision procedure. -/
+private theorem admitted {F : Layout.Family} {p : V1.Sierra} {d : V1.Decl} {ctx : V1.ImplCtx} {l : F.L}
+    (h : @decide (F.Admits p d ctx l) (Layout.instDecidableAdmits F p d ctx l) = true) :
+    F.Admits p d ctx l :=
+  @of_decide_eq_true _ (Layout.instDecidableAdmits F p d ctx l) h
+
+private def trimMax : {n // Proved Trim.rule n} :=
+  ⟨"bounded_int_trim_max", ⟨fixture, ⟨"bounded_int_trim_max",[arg 1]⟩, plain, ⟨0,256,true⟩,
+    admitted (by decide +kernel), rfl⟩, ⟨_, _, Trim.witness_max⟩, fun _ _ _ _ => Layout.complete⟩
+
+private def trimMin : {n // Proved Trim.rule n} :=
+  ⟨"bounded_int_trim_min", ⟨fixture, ⟨"bounded_int_trim_min",[arg 1]⟩, plain, ⟨0,256,false⟩,
+    admitted (by decide +kernel), rfl⟩, ⟨_, _, Trim.witness_min⟩, fun _ _ _ _ => Layout.complete⟩
+
+private def withdraw : {n // Proved Withdraw.rule n} :=
+  ⟨"withdraw_gas", ⟨fixture, ⟨"withdraw_gas",[]⟩, {plain with gas := some 3}, (3 : Nat),
+    admitted (by decide +kernel), rfl⟩, ⟨_, _, Withdraw.witness⟩, fun _ _ _ _ => Layout.complete⟩
+
+private def verify : {n // Proved MulVerify.rule n} :=
+  ⟨"u128_mul_guarantee_verify", ⟨fixture, ⟨"u128_mul_guarantee_verify",[]⟩, plain, (),
+    admitted (by decide +kernel), rfl⟩, ⟨_, _, MulVerify.witness⟩, fun _ _ _ _ => Layout.complete⟩
+
+private def witness : {n // Proved MulWitness.rule n} :=
+  ⟨"u128_guarantee_mul", ⟨fixture, ⟨"u128_guarantee_mul",[]⟩, plain, (),
+    admitted (by decide +kernel), rfl⟩, ⟨_, _, MulWitness.witness⟩, fun _ _ _ _ => Layout.complete⟩
+
+-- Refusals through the same registry path.
+#guard (Layout.resolve Trim.family fixture ⟨"bounded_int_trim_max",[arg 2]⟩ plain).isNone
+#guard (Layout.resolve Trim.family fixture ⟨"bounded_int_trim_mid",[arg 1]⟩ plain).isNone
+#guard (Layout.resolve Withdraw.family fixture ⟨"withdraw_gas",[]⟩ plain).isNone
+#guard (Layout.resolve Withdraw.family fixture ⟨"withdraw_gas",[]⟩
+  {plain with gas := some 3, tokens := [1,0,0,0,0,0,0]}).isNone
+#guard (Layout.resolve MulVerify.family {fixture with compactProducts := true}
+  ⟨"u128_mul_guarantee_verify",[]⟩ plain).isNone
+#guard (Layout.resolve MulVerify.family fixture ⟨"u128_mul_guarantee_verify",[arg 1]⟩ plain).isNone
+
+#guard Trim.version == "hc-math/bounded-trim/v1"
+#guard Withdraw.version == "hc-math/withdraw/v1"
+#guard MulVerify.version == "hc-math/mul-guarantee/v1"
+#guard MulWitness.version == "hc-math/mul-witness/v1"
+#guard MulWitness.rule.exact == false
+#guard (Layout.resolve MulWitness.family fixture ⟨"u128_guarantee_mul",[arg 1]⟩ plain).isNone
+#guard Trim.rule.names == [trimMax.val, trimMin.val]
+
+private def row (rules : String) (inventory witnesses : List String) := Lean.Json.mkObj [
+  ("rules", Lean.toJson rules), ("inventory", Lean.toJson inventory), ("witnesses", Lean.toJson witnesses)]
+
+def trim := row Trim.version Trim.rule.names [trimMax.val, trimMin.val]
+def gas := row Withdraw.version Withdraw.rule.names [withdraw.val]
+def product := row MulVerify.version MulVerify.rule.names [verify.val]
+def producer := row MulWitness.version MulWitness.rule.names [witness.val]
+
+end FamilyRows
+
 private def exportInventory : IO Unit := do
   let data ← IO.ofExcept (Lean.Json.parse (← IO.FS.readFile "../libfuncs/index.json"))
   let ids ← IO.ofExcept (data.getObjValAs? (List String) "ids")
@@ -2180,7 +2259,8 @@ private def exportInventory : IO Unit := do
         ("inventory", Lean.toJson ["branch_align"]),
         ("witnesses", Lean.toJson [alignRow.val])], JumpRows.group, WordWitnessRows.group, TrackingRows.group, FrameRows.group,
         LocalStoreRows.group, RedepositRows.group, GasReadRows.group, DowncastRows.group, AddressRows.group,
-        PacketRows.group, ← RepresentationRows.group, ← PackedRows.group]),
+        PacketRows.group, ← RepresentationRows.group, ← PackedRows.group, FamilyRows.trim,
+        FamilyRows.gas, FamilyRows.product, FamilyRows.producer]),
     ("single_cell", MovementRows.group),
     ("settled", BoundedRows.combined),
     ("families", Lean.toJson (V1.families.map Prod.fst)),

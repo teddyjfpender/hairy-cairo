@@ -30,8 +30,9 @@ structure Family where
   L : Type
   /-- Layouts are compared exactly. -/
   deq : DecidableEq L
-  /-- Recover the layout from the nominal declaration. -/
-  specialize : V1.Sierra → V1.Decl → Option L
+  /-- Recover the layout from the nominal declaration and, for amounts only
+  the metadata knows (a constant gas charge), the builder's statement context. -/
+  specialize : V1.Sierra → V1.Decl → V1.ImplCtx → Option L
   /-- Per-site admission, including the selected builder and any standalone trace. -/
   Declared : V1.Sierra → V1.Decl → V1.ImplCtx → L → Prop
   /-- The checker evaluates admission. -/
@@ -45,7 +46,7 @@ variable {F : Family} {p : V1.Sierra} {d : V1.Decl} {ctx : V1.ImplCtx}
 
 /-- The exact name, the recovered layout and the family's admission. -/
 def Family.Admits (F : Family) (p : V1.Sierra) (d : V1.Decl) (ctx : V1.ImplCtx) (l : F.L) : Prop :=
-  d.generic ∈ F.names ∧ F.specialize p d = some l ∧ F.Declared p d ctx l
+  d.generic ∈ F.names ∧ F.specialize p d ctx = some l ∧ F.Declared p d ctx l
 
 instance (F : Family) (p : V1.Sierra) (d : V1.Decl) (ctx : V1.ImplCtx) (l : F.L) :
     Decidable (F.Admits p d ctx l) :=
@@ -56,7 +57,7 @@ instance (F : Family) (p : V1.Sierra) (d : V1.Decl) (ctx : V1.ImplCtx) (l : F.L)
 /-- Fail closed on an unknown name, an unrecovered layout or a failed admission. -/
 def resolve (F : Family) (p : V1.Sierra) (d : V1.Decl) (ctx : V1.ImplCtx) :
     Option {l // F.Admits p d ctx l} := do
-  let l ← F.specialize p d
+  let l ← F.specialize p d ctx
   if ok : F.Admits p d ctx l then some ⟨l,ok⟩ else none
 
 /-- A covered row carries the family's universal meaning. -/

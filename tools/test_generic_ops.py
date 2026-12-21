@@ -3,8 +3,9 @@
 Runs tools/check_generic_ops.lean and requires the exact number of
 Option-like enum_match_v2 declarations that disappear when the typed
 enumeration rule and the dispatch family are withheld and that the generic
-dispatch family alone restores with the identical rules version. A change
-in either count needs review: it means the fixtures or a rule changed.
+dispatch family alone restores with the identical rules version, then the
+same for the interval trim family and the constant withdrawal family. A
+change in any count needs review: it means the fixtures or a rule changed.
 """
 from pathlib import Path
 import subprocess
@@ -16,6 +17,8 @@ EXPECTED = [
     "held-out struct_option: 1 Option-like enum_match_v2 declarations withheld and restored",
     "held-out tuple_struct: 1 Option-like enum_match_v2 declarations withheld and restored",
     "held-out dispatch restored 2 declarations with the identical version",
+    "held-out trim family restored 4 declarations",
+    "held-out withdrawal family restored 1 declarations",
 ]
 
 

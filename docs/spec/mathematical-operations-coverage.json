@@ -28,7 +28,11 @@
     "hc-math/address/v1": 4,
     "hc-math/snapshot/v1": 1,
     "hc-math/reinterpret/v1": 13,
-    "hc-math/packed/v1": 8
+    "hc-math/packed/v1": 8,
+    "hc-math/bounded-trim/v1": 2,
+    "hc-math/withdraw/v1": 1,
+    "hc-math/mul-guarantee/v1": 1,
+    "hc-math/mul-witness/v1": 1
   },
   "unit": "distinct generic Sierra IDs with a proved standalone specialization",
   "scope": "standalone operation proofs on admitted declarations only, no whole-program verdict",
@@ -180,6 +184,23 @@
   },
   "address_specializations": "ContractAddress and ClassHash below 2^251. Checked field casts use FP\u22124 RC and FP\u22123 field input with failure displacement 28. All three RC cells satisfy the integer split relation, which can admit more than one witness. Projections preserve an exact typed FP\u22123 result or a matching raw literal. Heap references are excluded.",
   "downcast_specialization": "Strict unsigned narrowing across 8, 16, 32, 64 and 128 bits. Requires a checked receipt, an FP\u22123 input, RC at FP\u22124 or AP\u22123, and a failure displacement of 17. All incoming paths must resolve the two operands through supported nominal producers. Both arms, exact RC word and real signed code are checked.",
+  "layout_families": {
+    "names": {
+      "bounded_int_trim_max": "hc-math/bounded-trim/v1",
+      "bounded_int_trim_min": "hc-math/bounded-trim/v1",
+      "withdraw_gas": "hc-math/withdraw/v1",
+      "u128_mul_guarantee_verify": "hc-math/mul-guarantee/v1",
+      "u128_guarantee_mul": "hc-math/mul-witness/v1"
+    },
+    "scope": "Receipt-free. The meaning is proved once over every input reference list and relative target (Impl.direct_sound). Per site only the nominal declaration, an arithmetic side condition and agreement with the real registry are evaluated. Exact deterministic outcome on the whole admitted domain, a total executable evaluator and a law in integers. No operand provenance, deferred or external settlement, or claim about cells outside the Sierra outputs."
+  },
+  "trim_specializations": {
+    "bounded_int_trim_max": "Any integer type with range [lo, hi), -2^128 <= lo < hi <= 2^128; removes hi - 1",
+    "bounded_int_trim_min": "Any integer type with range [lo, hi), -2^128 <= lo < hi <= 2^128; removes lo"
+  },
+  "withdraw_specialization": "Constant metadata charge k < 2^128 with no builtin token counts. Success exactly when k <= g for a counter g < 2^128, leaving g - k. Priced withdrawals, withdraw_gas_all and the gas_metadata obligation are excluded.",
+  "mul_guarantee_specialization": "Ordinary verifier only. Exactly the guarantees with a, b, hi, lo < 2^128 and a * b = hi * 2^128 + lo.",
+  "mul_witness_specialization": "Raw producer only: operands below 2^128 and the exact output shape, with the guarantee carrying both operands and the two returned limb cells. The limbs are hint-supplied. No product, settlement or uniqueness follows without the verifier.",
   "redeposit_specialization": "Exact solved constant transfer on a direct gas cell with zero builtin counts and a complete receipt. Its function preserves one nominal gas variable through every branch and return. Calls use the callee signature. The caller must establish input plus credit below 2^64. Runtime-priced refunds are excluded. The gas_metadata obligation remains.",
   "local_store_specialization": "One AP-relative cell or a full multi-cell unbox through an FP-relative pointer. Both require an ordinary typed payload, exact allocation, single-entry source suffix, path-sensitive token accounting and a complete receipt. Heap placement and ownership are separate.",
   "ap_tracking_specialization": "Zero-step empty fallthrough with an unknown AP marker only for revocation. Reference liveness is separate.",
@@ -202,9 +223,9 @@
     "pinned": 288,
     "local_families": 285,
     "whole_program_calls": 3,
-    "exact_sierra_and_conditional_casm": 167,
-    "also_constructive_local_execution": 167,
-    "without_this_mathematical_bridge": 121
+    "exact_sierra_and_conditional_casm": 172,
+    "also_constructive_local_execution": 172,
+    "without_this_mathematical_bridge": 116
   },
   "disjoint_groups": {
     "bridge_and_local_witness": [
@@ -221,6 +242,8 @@
       "bounded_int_is_zero",
       "bounded_int_mul",
       "bounded_int_sub",
+      "bounded_int_trim_max",
+      "bounded_int_trim_min",
       "bounded_int_wrap_non_zero",
       "box_forward_snapshot",
       "branch_align",
@@ -325,7 +348,9 @@
       "struct_snapshot_deconstruct",
       "u128_const",
       "u128_eq",
+      "u128_guarantee_mul",
       "u128_is_zero",
+      "u128_mul_guarantee_verify",
       "u128_overflowing_add",
       "u128_overflowing_sub",
       "u128_safe_divmod",
@@ -374,7 +399,8 @@
       "u8_try_from_felt252",
       "u8_wide_mul",
       "unwrap_non_zero",
-      "upcast"
+      "upcast",
+      "withdraw_gas"
     ],
     "bridge_without_local_witness": [],
     "uncovered_local_families": [
@@ -395,8 +421,6 @@
       "blake2s_finalize_guarantees",
       "bounded_int_constrain",
       "bounded_int_div_rem",
-      "bounded_int_trim_max",
-      "bounded_int_trim_min",
       "bytes31_try_from_felt252",
       "call_contract_syscall",
       "cheatcode",
@@ -477,8 +501,6 @@
       "try_into_circuit_modulus",
       "tuple_from_span",
       "u128_byte_reverse",
-      "u128_guarantee_mul",
-      "u128_mul_guarantee_verify",
       "u16_bitwise",
       "u256_guarantee_inv_mod_n",
       "u256_is_zero",
@@ -494,7 +516,6 @@
       "u96_single_limb_less_than_guarantee_verify",
       "unbox",
       "unsafe_panic",
-      "withdraw_gas",
       "withdraw_gas_all"
     ],
     "uncovered_whole_program_calls": [

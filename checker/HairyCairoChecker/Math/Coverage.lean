@@ -24,6 +24,10 @@ import HairyCairoChecker.Math.Struct
 import HairyCairoChecker.Math.Structural
 import HairyCairoChecker.Math.Composite
 import HairyCairoChecker.Math.Dispatch
+import HairyCairoChecker.Math.Trim
+import HairyCairoChecker.Math.Withdraw
+import HairyCairoChecker.Math.MulVerify
+import HairyCairoChecker.Math.MulWitness
 
 /-! # Mathematical coverage of concrete Sierra invocations
 
@@ -459,7 +463,8 @@ private def independent (p : V1.Sierra) (d : V1.Decl) (ctx : ImplCtx) :
     (PackedArithmetic.certify p d ctx).map fun k => ⟨_, .packed k.val k.property⟩
 
 /-- Every generic layout family, in order of preference. -/
-def families : List Layout.Family := [Dispatch.family]
+def families : List Layout.Family :=
+  [Dispatch.family, Trim.family, Withdraw.family, MulVerify.family, MulWitness.family]
 
 private def layoutFrom (w : Layout.Withhold) (p : V1.Sierra) (d : V1.Decl) (ctx : ImplCtx) :
     List Layout.Family → Option {v // Evidence p d ctx v}
@@ -820,6 +825,32 @@ theorem gas_read_at {lf : Nat} {args : List Nat} {brs : List SBranch} {rules : S
           q.property.2.1 inv decl,
         GasRead.source (s := ⟨c,t,i,args,brs⟩) (r := checked.val) (md := m)
           q.property.2.1 q.property.2.2 inv decl⟩
+
+private theorem orElse_some {α : Type} {a b : Option α} {v : α} (h : (a <|> b) = some v) :
+    a = some v ∨ b = some v := by
+  cases a with
+  | none => exact .inr h
+  | some _ => exact .inl h
+
+private theorem gate_some {α : Type} {w : Layout.Withhold} {name : String} {x : Option α} {v : α}
+    (h : Layout.gate w name x = some v) : x = some v := by
+  unfold Layout.gate at h
+  split at h
+  · cases h
+  · exact h
+
+/-- A family row names the family that admitted the declaration and its version. -/
+theorem layoutFrom_sound {w : Layout.Withhold} {ctx : ImplCtx} {fs : List Layout.Family}
+    {v : {v // Evidence p d ctx v}} (h : layoutFrom w p d ctx fs = some v) :
+    ∃ F ∈ fs, ∃ l, F.Admits p d ctx l ∧ v.val = F.version d := by
+  induction fs with
+  | nil => cases h
+  | cons F rest ih =>
+    rcases orElse_some h with hg | hr
+    · obtain ⟨l, _, rfl⟩ := Option.map_eq_some_iff.mp (gate_some hg)
+      exact ⟨F, .head _, l.val, l.property, rfl⟩
+    · obtain ⟨G, mem, l, ad, e⟩ := ih hr
+      exact ⟨G, .tail _ mem, l, ad, e⟩
 
 /-- The report identifies the precise unsigned cast at this statement,
 including the sharing of its receipt, branch positions and RC observations. -/

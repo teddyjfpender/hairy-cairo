@@ -71,6 +71,12 @@ LOCAL_SOURCE = CHECK.with_name("LocalSource.lean")
 LOCAL_REPORT = CHECK.with_name("Coverage.lean")
 DISPATCH = CHECK.with_name("Dispatch.lean")
 LAYOUT = CHECK.with_name("Layout.lean")
+DIRECT = CHECK.with_name("Direct.lean")
+NARROWED = CHECK.with_name("Narrowed.lean")
+TRIM = CHECK.with_name("Trim.lean")
+WITHDRAW = CHECK.with_name("Withdraw.lean")
+MUL_VERIFY = CHECK.with_name("MulVerify.lean")
+MUL_WITNESS = CHECK.with_name("MulWitness.lean")
 FRAME = MATH.with_name("Frame.lean")
 FRAME_BRIDGE = BRIDGE.with_name("MathFrame.lean")
 FRAME_CHECK = CHECK.with_name("Frame.lean")
@@ -850,8 +856,27 @@ MUTATIONS = [
     (DISPATCH, "agree", "Declared p d ctx (lfOf p d) l ∧ standalone ctx l = true", "standalone ctx l = true"),
     (DISPATCH, "agree", "Observation l k v c mem a t (steps l k) (exitOf c k)",
      "Observation l k v c mem a t (steps l k + 1) (exitOf c k)"),
-    (LAYOUT, "complete", "d.generic ∈ F.names ∧ F.specialize p d = some l ∧ F.Declared p d ctx l",
-     "d.generic ∈ F.names ∧ F.specialize p d = some l"),
+    (LAYOUT, "complete", "d.generic ∈ F.names ∧ F.specialize p d ctx = some l ∧ F.Declared p d ctx l",
+     "d.generic ∈ F.names ∧ F.specialize p d ctx = some l"),
+    # Fixed-layout template: admission must include the real registry, and the
+    # meaning must hold at the actual references of every build.
+    (DIRECT, "agree", "D.Nominal p d l ∧ D.Legal l ∧ p.implFor d ctx = some (D.impl l)",
+     "D.Nominal p d l ∧ D.Legal l"),
+    (DIRECT, "agree", "(D.impl l).build T ins = some c → c.Implements (D.sem l) ins\n",
+     "(D.impl l).build T ins = some c → c.Implements (D.sem l) []\n"),
+    (DIRECT, "agree", "(D.exact = true → ∀ b' ys', (D.sem l).rel b' xs ys' → b' = b ∧ ys' = ys)",
+     "(∀ b' ys', (D.sem l).rel b' xs ys' → b' = b ∧ ys' = ys)"),
+    (NARROWED, "rule", "b = branch l.2 x.val", "b = branch l.1 x.val"),
+    (TRIM, "encode", "def Legal (l : Shape) : Prop := -(2^128) ≤ l.lo",
+     "def Legal (l : Shape) : Prop := -(2^129) ≤ l.lo"),
+    (TRIM, "rule", "if l.max then l.lo ≤ z ∧ z < l.hi - 1", "if l.max then l.lo ≤ z ∧ z < l.hi - 2"),
+    (TRIM, "witness_max", "(t := ⟨1001, 13, 10⟩)", "(t := ⟨1001, 12, 10⟩)"),
+    (WITHDRAW, "rule", "r.val = if k ≤ g.val then g.val - k else g.val",
+     "r.val = if k ≤ g.val then g.val - k + 1 else g.val"),
+    (WITHDRAW, "witness", "(61, 7), (100, 7)", "(61, 7), (100, 8)"),
+    (MUL_VERIFY, "rule", "ys = [[rc + Felt.ofNat' 9]] ∧", "ys = [[rc + Felt.ofNat' 8]] ∧"),
+    (MUL_VERIFY, "witness", "(207, 0), (208, 15)", "(207, 0), (208, 14)"),
+    (MUL_WITNESS, "rule", "∃ hi lo, ys = [[hi], [lo], [a, b, hi, lo]]", "∃ hi lo, ys = [[hi], [lo], [a, b, lo, hi]]"),
     (LOCAL_REPORT, "classify_eq", "independentWith w p d ctx <|> layoutFrom w p d ctx families <|> packet",
      "layoutFrom w p d ctx families <|> independentWith w p d ctx <|> packet"),
 ]

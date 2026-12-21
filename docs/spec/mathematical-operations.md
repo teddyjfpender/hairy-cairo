@@ -2,7 +2,7 @@
 
 The [coverage report](mathematical-operations-coverage.json) records the
 versioned rules, witnesses and remaining gaps for the pinned
-[Cairo 2.22.0 catalog](../../libfuncs/index.json). **167 of the 288 generic Sierra IDs**
+[Cairo 2.22.0 catalog](../../libfuncs/index.json). **172 of the 288 generic Sierra IDs**
 have at least one specialization with an exact Sierra result or result
 family, conditional CASM soundness and a constructive execution proof for
 the standalone CASM fragment. Each ID appears once across the four
@@ -10,14 +10,14 @@ disjoint groups below.
 
 | Evidence in this version | IDs |
 | --- | ---: |
-| Exact result or family, conditional CASM soundness and a standalone VM witness | 167 |
+| Exact result or family, conditional CASM soundness and a standalone VM witness | 172 |
 | Exact result or family and conditional CASM soundness, VM existence open | 0 |
-| Local families without this mathematical bridge | 118 |
+| Local families without this mathematical bridge | 113 |
 | Whole-program calls outside this operation model | 3 |
 
 An ID counts once even when several widths use one implementation.
 Coverage of one declaration leaves other specializations open. The
-121 IDs outside these rules can have other proofs, including existing
+116 IDs outside these rules can have other proofs, including existing
 CASM refinement theorems. The catalog determines the denominator only.
 The version and counts above apply to the pinned 2.22.0 catalog. A corpus
 case from a different release does not establish coverage of that release.
@@ -100,8 +100,8 @@ invocations and the declarations they reference before changing these pins.
 
 | Profile | Reference invocations covered across 100 programs | Native invocations covered across 100 programs |
 | --- | ---: | ---: |
-| 2.19.6 | 21,134 of 25,086 | 21,588 of 25,540 |
-| 2.22.0 | 21,312 of 24,915 | 21,807 of 25,397 |
+| 2.19.6 | 21,446 of 25,086 | 21,901 of 25,540 |
+| 2.22.0 | 21,558 of 24,915 | 22,054 of 25,397 |
 
 An invocation counts once per static Sierra statement. Returns are
 excluded. The denominator includes control flow, storage operations and
@@ -866,6 +866,49 @@ pins the counts. The same file exercises the family template from
 [Construct.lean](../../checker/HairyCairoChecker/Source/Construct.lean):
 `derive_family` follows a builder's code and discharges each side
 condition with `hc_side`, and `Construct.repeat` names width-indexed blocks.
+
+## Fixed-layout families
+
+[Direct.lean](../../checker/HairyCairoChecker/Math/Direct.lean) is the
+template for builders with a direct lowering. A `Direct.Rule` gives the
+names, version, layout, a decidable nominal check, an arithmetic side
+condition, the registry implementation and its relation, and five small
+facts: determinism (only for `exact` rules), the input domain, an
+inhabitant, totality of the executable evaluator and a law in integers.
+`Direct.agree` is proved once for every rule. The refinement of every
+built fragment comes from `Impl.direct_sound`, which quantifies over every
+input reference list and relative target, so FP/AP offsets, range-check
+cells and buffer offsets and displacements are all covered. Per site the
+checker evaluates only the nominal check, the side condition and agreement
+with the real registry. [DirectRun.lean](../../checker/HairyCairoChecker/Math/DirectRun.lean)
+turns one concrete frame into a standalone execution: `derive_family`
+follows the builder output and the generic theorem supplies the outcome
+and the law.
+
+| Family | Generic IDs | Version | Admitted layouts | Law |
+| --- | --- | --- | --- | --- |
+| [Trim](../../checker/HairyCairoChecker/Math/Trim.lean) | `bounded_int_trim_max`, `bounded_int_trim_min` | `hc-math/bounded-trim/v1` | range `[lo, hi)`, `-2^128 ≤ lo < hi ≤ 2^128` | branch 0 exactly at the trimmed end, otherwise the operand in the remaining interval |
+| [Withdraw](../../checker/HairyCairoChecker/Math/Withdraw.lean) | `withdraw_gas` | `hc-math/withdraw/v1` | constant metadata charge `k < 2^128`, no token counts | branch 0 exactly when `k ≤ g`, remainder `g - k` |
+| [MulVerify](../../checker/HairyCairoChecker/Math/MulVerify.lean) | `u128_mul_guarantee_verify` | `hc-math/mul-guarantee/v1` | ordinary verifier | exactly the guarantees with `a * b = hi * 2^128 + lo`, pointer + 9 |
+| [MulWitness](../../checker/HairyCairoChecker/Math/MulWitness.lean) | `u128_guarantee_mul` | `hc-math/mul-witness/v1` | ordinary producer, raw (`exact := false`) | output shape only; the limbs are hint cells until verification |
+
+[Narrowed](../../checker/HairyCairoChecker/Math/Narrowed.lean) proves the
+same template for `downcast` (any `Impl.downcast F T` with
+`0 < T < F ≤ 2^128`, branch `x < T`, pointer + 1) but is deliberately not
+in `Coverage.families`: `downcast` rows still require the checked receipt,
+and `tools/check_narrowing.lean` keeps rejecting a receipt-free downcast
+row. Applying it needs a separate rules version and a reviewed change to
+that control.
+
+None of these rows claims operand provenance, a value for cells outside
+the Sierra outputs, deferred or external settlement, or, for
+`withdraw_gas`, that the charge is the right one (`gas_metadata`).
+Runtime-priced withdrawals, `withdraw_gas_all`, builtin records and
+`u256_safe_divmod` remain open. [check_generic_ops.lean](../../tools/check_generic_ops.lean)
+also withholds the trim and withdrawal families: the trim declarations
+in `small_checks` and `mutual_recursion` and the withdrawal in `loop_sum`
+become uncovered and return with the same version, while an empty type
+table, a wrong name, a missing metadata charge or token counts are refused.
 
 ## What the checker establishes
 

@@ -82,6 +82,43 @@ private def fixture (folder name : String) : IO Nat := do
     restored := restored + 1
   return restored
 
+/-- Withhold the interval trim family: every trim declaration becomes
+uncovered, and restoring the generic family alone covers it again with
+the same version. A corrupted type table or name is refused. -/
+private def trims (folder name : String) : IO Nat := do
+  let p ← load folder name
+  let mut restored := 0
+  for (_,d) in p.libfuncs do
+    unless d.generic == "bounded_int_trim_max" || d.generic == "bounded_int_trim_min" do continue
+    let base := rule {} p d
+    require s!"{name}: trim not covered by the family version" (base == some Trim.version)
+    require s!"{name}: classify differs from the empty withholding"
+      (base == (Coverage.classify p d ctx).map Subtype.val)
+    require s!"{name}: withheld trim still covered" (rule {rules := ["trim"]} p d).isNone
+    require s!"{name}: trim family did not resolve" (Layout.resolve Trim.family p d ctx).isSome
+    require s!"{name}: trim accepted an empty type table" (rule {} {p with types := []} d).isNone
+    require s!"{name}: trim accepted a wrong name"
+      (Layout.resolve Trim.family p {d with generic := "bounded_int_constrain"} ctx).isNone
+    restored := restored + 1
+  return restored
+
+/-- Constant withdrawal needs the metadata charge and no token counts. -/
+private def withdrawals (folder name : String) : IO Nat := do
+  let p ← load folder name
+  let mut restored := 0
+  for (_,d) in p.libfuncs do
+    unless d.generic == "withdraw_gas" do continue
+    let charged : V1.ImplCtx := {ctx with gas := some 2470}
+    require s!"{name}: withdrawal without metadata covered" (rule {} p d).isNone
+    require s!"{name}: withdrawal not covered"
+      ((Coverage.classifyWith {} p d charged).map Subtype.val == some Withdraw.version)
+    require s!"{name}: withheld withdrawal still covered"
+      ((Coverage.classifyWith {rules := ["withdraw"]} p d charged).map Subtype.val).isNone
+    require s!"{name}: priced withdrawal covered"
+      ((Coverage.classifyWith {} p d {charged with tokens := [1,0,0,0,0,0,0]}).map Subtype.val).isNone
+    restored := restored + 1
+  return restored
+
 def main (args : List String) : IO Unit := do
   let folder := args.headD "../build/targets/2.22.0/corpus"
   let mut total := 0
@@ -91,3 +128,12 @@ def main (args : List String) : IO Unit := do
     IO.println s!"held-out {name}: {n} Option-like enum_match_v2 declarations withheld and restored"
     total := total + n
   IO.println s!"held-out dispatch restored {total} declarations with the identical version"
+  let mut trimmed := 0
+  for name in ["small_checks","mutual_recursion"] do
+    let n ← trims folder name
+    require s!"{name}: no trim declaration" (n > 0)
+    trimmed := trimmed + n
+  IO.println s!"held-out trim family restored {trimmed} declarations"
+  let n ← withdrawals folder "loop_sum"
+  require "loop_sum: no withdraw_gas declaration" (n > 0)
+  IO.println s!"held-out withdrawal family restored {n} declarations"

@@ -120,7 +120,7 @@ def family : Layout.Family where
   version := version
   L := HairyCairoSpec.Math.Inspect.Layout
   deq := inferInstance
-  specialize := specialize
+  specialize := fun p d _ => specialize p d
   Declared := Admitted
   decidable := fun _ _ _ _ => inferInstance
   Meaning := Meaning

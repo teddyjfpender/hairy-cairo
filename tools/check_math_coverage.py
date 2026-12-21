@@ -33,7 +33,11 @@ RULES = {"hc-math/uint/v1": ("u", 44), "hc-math/sint/v1": ("i", 34),
          "hc-math/address/v1": ("", 4),
          "hc-math/snapshot/v1": ("snapshot_take", 1),
          "hc-math/reinterpret/v1": ("", 13),
-         "hc-math/packed/v1": ("", 8)}
+         "hc-math/packed/v1": ("", 8),
+         "hc-math/bounded-trim/v1": ("bounded_int_trim_", 2),
+         "hc-math/withdraw/v1": ("withdraw_gas", 1),
+         "hc-math/mul-guarantee/v1": ("u128_mul_guarantee_verify", 1),
+         "hc-math/mul-witness/v1": ("u128_guarantee_mul", 1)}
 PACKED = {f"{domain}_{op}" for domain in ("m31", "qm31") for op in ("add", "sub", "mul", "div")}
 REPRESENTATIONS = {
     "bytes31_to_felt252", "storage_address_to_felt252", "storage_address_from_base",
@@ -92,6 +96,17 @@ ARITHMETIC = {
     for name in ("bounded_int_add", "bounded_int_sub", "bounded_int_mul")
 }
 MOVES = {"store_temp", "dup", "drop", "rename"}
+TRIMS = {
+    "bounded_int_trim_max": "Any integer type with range [lo, hi), -2^128 <= lo < hi <= 2^128; removes hi - 1",
+    "bounded_int_trim_min": "Any integer type with range [lo, hi), -2^128 <= lo < hi <= 2^128; removes lo",
+}
+LAYOUT_FAMILIES = {
+    "bounded_int_trim_max": "hc-math/bounded-trim/v1",
+    "bounded_int_trim_min": "hc-math/bounded-trim/v1",
+    "withdraw_gas": "hc-math/withdraw/v1",
+    "u128_mul_guarantee_verify": "hc-math/mul-guarantee/v1",
+    "u128_guarantee_mul": "hc-math/mul-witness/v1",
+}
 BOUNDED = {
     "bounded_int_is_zero": "BoundedInt<L,H> intervals containing zero, with NonZero<BoundedInt<L,H>>",
     "bounded_int_wrap_non_zero": "BoundedInt<L,H> intervals excluding zero, with NonZero<BoundedInt<L,H>>",
@@ -161,6 +176,14 @@ def report(catalog, lean):
             raise ValueError("packed arithmetic inventory changed")
         if rules == "hc-math/reinterpret/v1" and rows != REPRESENTATIONS:
             raise ValueError("nominal conversion inventory changed")
+        if rules == "hc-math/bounded-trim/v1" and rows != set(TRIMS):
+            raise ValueError("interval trim inventory changed")
+        if rules == "hc-math/withdraw/v1" and rows != {"withdraw_gas"}:
+            raise ValueError("constant gas withdrawal inventory changed")
+        if rules == "hc-math/mul-guarantee/v1" and rows != {"u128_mul_guarantee_verify"}:
+            raise ValueError("u128 product verifier inventory changed")
+        if rules == "hc-math/mul-witness/v1" and rows != {"u128_guarantee_mul"}:
+            raise ValueError("raw u128 product witness inventory changed")
         if rules == "hc-math/downcast/v1" and rows != {"downcast"}:
             raise ValueError("unsigned downcast inventory changed")
         if rules == "hc-math/redeposit/v1" and rows != {"redeposit_gas"}:
@@ -275,6 +298,32 @@ def report(catalog, lean):
             "paths must resolve the two operands through supported nominal producers. Both arms, "
             "exact RC word and real signed code are checked."
         ),
+        "layout_families": {
+            "names": LAYOUT_FAMILIES,
+            "scope": (
+                "Receipt-free. The meaning is proved once over every input reference list and relative "
+                "target (Impl.direct_sound). Per site only the nominal declaration, an arithmetic side "
+                "condition and agreement with the real registry are evaluated. Exact deterministic "
+                "outcome on the whole admitted domain, a total executable evaluator and a law in "
+                "integers. No operand provenance, deferred or external settlement, or claim about "
+                "cells outside the Sierra outputs."
+            ),
+        },
+        "trim_specializations": TRIMS,
+        "withdraw_specialization": (
+            "Constant metadata charge k < 2^128 with no builtin token counts. Success exactly when "
+            "k <= g for a counter g < 2^128, leaving g - k. Priced withdrawals, withdraw_gas_all and "
+            "the gas_metadata obligation are excluded."
+        ),
+        "mul_guarantee_specialization": (
+            "Ordinary verifier only. Exactly the guarantees with a, b, hi, lo < 2^128 and "
+            "a * b = hi * 2^128 + lo."
+        ),
+        "mul_witness_specialization": (
+            "Raw producer only: operands below 2^128 and the exact output shape, with the guarantee "
+            "carrying both operands and the two returned limb cells. The limbs are hint-supplied. "
+            "No product, settlement or uniqueness follows without the verifier."
+        ),
         "redeposit_specialization": (
             "Exact solved constant transfer on a direct gas cell with zero builtin counts and a complete "
             "receipt. Its function preserves one nominal gas variable through every branch and return. "
@@ -323,6 +372,10 @@ def negative_controls(catalog, lean, snapshot):
                  "snapshot_lost", "snapshot_stale", "snapshot_duplicate", "read_alias", "read_lost", "read_duplicate", "read_stale",
                  "address_alias", "address_lost", "address_stale", "address_duplicate",
                  "downcast_alias", "downcast_lost", "downcast_stale", "downcast_duplicate",
+                 "trim_alias", "trim_lost", "trim_stale", "trim_duplicate",
+                 "withdraw_alias", "withdraw_lost", "withdraw_stale", "withdraw_all",
+                 "product_alias", "product_lost", "product_stale", "product_producer",
+                 "producer_lost", "producer_stale", "producer_verifier",
                  "refund_alias", "refund_lost", "refund_stale", "refund_duplicate",
                  "local_alias", "local_lost", "local_stale", "local_duplicate",
                  "array_alias", "array_lost", "array_stale", "array_duplicate",
@@ -351,7 +404,8 @@ def negative_controls(catalog, lean, snapshot):
         altered = deepcopy(lean)
         index = deepcopy(catalog)
         (unsigned, signed, field, literal, boolean, bounded, arithmetic,
-         movement, store, struct, scalar, enum, cast, array, align, jump, raw, tracking, frame, local, refund, reads, downcast, address, view, representation, packed) = altered["groups"]
+         movement, store, struct, scalar, enum, cast, array, align, jump, raw, tracking, frame, local, refund, reads, downcast, address, view, representation, packed,
+         trim, withdraw, product, producer) = altered["groups"]
         if kind == "packed_lost":
             packed["witnesses"].remove("qm31_div")
         elif kind == "packed_alias":
@@ -406,6 +460,41 @@ def negative_controls(catalog, lean, snapshot):
         elif kind == "downcast_duplicate":
             for key in ("inventory", "witnesses"):
                 downcast[key].append("downcast")
+        elif kind == "trim_alias":
+            for key in ("inventory", "witnesses"):
+                trim[key][0] = "bounded_int_constrain"
+        elif kind == "trim_lost":
+            trim["witnesses"].remove("bounded_int_trim_min")
+        elif kind == "trim_stale":
+            trim["rules"] = "hc-math/bounded-trim/v0"
+        elif kind == "trim_duplicate":
+            for key in ("inventory", "witnesses"):
+                trim[key][1] = trim[key][0]
+        elif kind == "withdraw_alias":
+            withdraw["inventory"] = withdraw["witnesses"] = ["withdraw_gas_extra"]
+        elif kind == "withdraw_lost":
+            withdraw["witnesses"] = []
+        elif kind == "withdraw_stale":
+            withdraw["rules"] = "hc-math/withdraw/v0"
+        elif kind == "withdraw_all":
+            for key in ("inventory", "witnesses"):
+                withdraw[key].append("withdraw_gas_all")
+        elif kind == "product_alias":
+            product["inventory"] = product["witnesses"] = ["u128_mul_guarantee_verify_extra"]
+        elif kind == "product_lost":
+            product["witnesses"] = []
+        elif kind == "product_stale":
+            product["rules"] = "hc-math/mul-guarantee/v0"
+        elif kind == "product_producer":
+            for key in ("inventory", "witnesses"):
+                product[key].append("u128_guarantee_mul")
+        elif kind == "producer_lost":
+            producer["witnesses"] = []
+        elif kind == "producer_stale":
+            producer["rules"] = "hc-math/mul-witness/v0"
+        elif kind == "producer_verifier":
+            for key in ("inventory", "witnesses"):
+                producer[key].append("u128_mul_guarantee_verify")
         elif kind == "refund_alias":
             refund["inventory"] = refund["witnesses"] = ["redeposit_gas_extra"]
         elif kind == "refund_lost":
