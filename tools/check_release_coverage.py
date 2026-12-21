@@ -50,6 +50,7 @@ def composed_gas(version, name, route, report, indices):
     return (receipt.get("theorem") == auto.GAS_COMPOSITION_THEOREM
             and receipt.get("lf_cost") == "ok"
             and receipt.get("lf_cost_theorem") == auto.GAS_TARIFF_THEOREM
+            and receipt.get("precondition") == auto.GAS_PRECONDITION
             and [site[0] for site in receipt.get("sites", [])] == indices
             and all(site[1] == "gas_metadata" for site in receipt["sites"]))
 

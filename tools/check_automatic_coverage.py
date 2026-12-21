@@ -404,12 +404,32 @@ def check_source_sites(case, report):
 
 
 GAS_COMPOSITION_THEOREM = "HairyCairoChecker.Gas.Compose.Composed.discharges"
-# OBL-LF-COST: every branch's machine steps and range checks fit the modelled tariff.
+# OBL-LF-COST: every branch's machine steps and range checks fit the modelled tariff, and each
+# builtin record libfunc writes exactly the one record its token fee prices.
 GAS_TARIFF_THEOREM = "HairyCairoChecker.Gas.Tariff.Tariffed.within"
-# Named residual of that check (docs/spec/02-trust-base.md): the model's hole term.
-GAS_TARIFF_SCOPE = ("steps+range_checks per branch; holes alloc_local+size store_local-size branch_align+ap, balance assumed")
+# Named residuals of that check (docs/spec/02-trust-base.md): libfuncs other than the builtin
+# record libfuncs write no Pedersen/Poseidon/Bitwise/EcOp records, and the model's hole term.
+GAS_TARIFF_SCOPE = ("steps+range_checks per branch; builtin records one per builtin libfunc, none elsewhere assumed; "
+                    "holes alloc_local+size store_local-size branch_align+ap, balance assumed")
+# The priced entry bound: prices come from the runtime BuiltinCosts table.
+GAS_PRECONDITION = ("gas+wallet(entry)+sum(price*token_wallet(entry))<2^64; "
+                    "BuiltinCosts parameters hold the runner's table")
+# Every entry bound must be satisfiable for all prices below this cap.
+GAS_PRICE_CAP = 2**32
+GAS_TOKENS = 7
 GAS_COMPOSITION_KEYS = {"status", "theorem", "sierra_sha256", "meta_sha256", "costs_sha256", "sites",
-                        "entries", "precondition", "lf_cost", "lf_cost_theorem", "lf_cost_scope"}
+                        "entries", "precondition", "price_cap", "lf_cost", "lf_cost_theorem", "lf_cost_scope"}
+
+
+def gas_entry(e):
+    """[entry, wallet, token wallets]: satisfiable for every price below GAS_PRICE_CAP."""
+    if not (isinstance(e, list) and len(e) == 3 and type(e[0]) is int and type(e[1]) is int
+            and isinstance(e[2], list) and len(e[2]) == GAS_TOKENS
+            and all(type(x) is int and x >= 0 for x in e[2])):
+        return None
+    if not (0 <= e[1] and e[1] + GAS_PRICE_CAP * sum(e[2]) < 2**64):
+        return None
+    return e[0]
 
 
 def inspect_gas_composition(program, report):
@@ -417,8 +437,10 @@ def inspect_gas_composition(program, report):
 
     A discharged receipt must cite the composition theorem, carry the backend's
     Sierra, metadata and tariff digests, list exactly the report's gas_metadata
-    obligations in order and one entry wallet per function, and carry the checked
-    machine cost (lf_cost "ok" under Gas.Tariff.Tariffed.within). The checker
+    obligations in order and one entry per function ([entry, Const wallet, seven
+    builtin token wallets], satisfiable for every runtime price below the cap),
+    state the priced precondition, and carry the checked machine cost (lf_cost
+    "ok" under Gas.Tariff.Tariffed.within). The checker
     leaves a receipt open, with an OBL-LF-COST reason, where a branch's machine
     cost exceeds the tariff. Anything else is a malformed receipt, never an open
     one. Returns whether it discharges.
@@ -434,12 +456,11 @@ def inspect_gas_composition(program, report):
     ensure(set(gc) == GAS_COMPOSITION_KEYS and gc["theorem"] == GAS_COMPOSITION_THEOREM
            and all(gc[key] == proof[key] for key in ("sierra_sha256", "meta_sha256", "costs_sha256"))
            and gc["sites"] == [o for o in report["obligations"] if o[1] == "gas_metadata"]
-           and gc["precondition"] == "gas+wallet(entry)<2^64" and gc["lf_cost"] == "ok"
+           and gc["precondition"] == GAS_PRECONDITION
+           and type(gc["price_cap"]) is int and gc["price_cap"] == GAS_PRICE_CAP and gc["lf_cost"] == "ok"
            and gc["lf_cost_theorem"] == GAS_TARIFF_THEOREM and gc["lf_cost_scope"] == GAS_TARIFF_SCOPE
            and isinstance(entries, list)
-           and [e[0] if isinstance(e, list) and len(e) == 2 else None for e in entries]
-               == [f["entry_point"] for f in program["funcs"]]
-           and all(type(e[1]) is int and 0 <= e[1] < 2**64 for e in entries),
+           and [gas_entry(e) for e in entries] == [f["entry_point"] for f in program["funcs"]],
            "invalid gas composition receipt")
     return True
 

@@ -158,7 +158,8 @@ class Qualification(unittest.TestCase):
     def test_gas_composition_discharges_only_its_exact_scope(self):
         uses = [[1, "gas_metadata"], [3, "gas_metadata"], [3, "range_check"]]
         full = dict(status="discharged", theorem=gate.auto.GAS_COMPOSITION_THEOREM,
-                    sites=[uses[0], uses[1]], lf_cost="ok", lf_cost_theorem=gate.auto.GAS_TARIFF_THEOREM)
+                    sites=[uses[0], uses[1]], lf_cost="ok", lf_cost_theorem=gate.auto.GAS_TARIFF_THEOREM,
+                    precondition=gate.auto.GAS_PRECONDITION)
         for route in ("reference", "native"):
             for name, receipt, discharged in [
                     ("loop_sum", full, True),
@@ -166,6 +167,7 @@ class Qualification(unittest.TestCase):
                     ("loop_sum", dict(full, sites=[uses[1], uses[0]]), False),
                     ("loop_sum", dict(full, theorem="other"), False),
                     ("loop_sum", dict(full, lf_cost="unchecked"), False),
+                    ("loop_sum", dict(full, precondition="gas+wallet(entry)<2^64"), False),
                     ("loop_sum", {k: v for k, v in full.items() if k != "lf_cost_theorem"}, False),
                     ("loop_sum", dict(status="open", reason="OBL-GAS-COMPOSE: OBL-LF-COST: statement 4"), False),
                     ("loop_sum", dict(status="open", reason="OBL-GAS-COMPOSE: syscall"), False),
@@ -188,7 +190,8 @@ class Qualification(unittest.TestCase):
         for route in ("reference", "native"):
             backend = original["operations"][route]["backend"]
             good = dict(status="discharged", theorem=gate.auto.GAS_COMPOSITION_THEOREM, sites=[],
-                        entries=[[0, 0], [13, 0]], precondition="gas+wallet(entry)<2^64", lf_cost="ok",
+                        entries=[[0, 0, [0] * 7], [13, 0, [0] * 7]], precondition=gate.auto.GAS_PRECONDITION,
+                        price_cap=gate.auto.GAS_PRICE_CAP, lf_cost="ok",
                         lf_cost_theorem=gate.auto.GAS_TARIFF_THEOREM, lf_cost_scope=gate.auto.GAS_TARIFF_SCOPE,
                         **{k: backend[k] for k in ("sierra_sha256", "meta_sha256", "costs_sha256")})
             cases[0] = deepcopy(original)

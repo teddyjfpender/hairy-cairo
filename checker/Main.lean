@@ -672,9 +672,11 @@ def checkV1 (sierra casm cert : System.FilePath) (meta? : Option System.FilePath
                 ("theorem", .str Gas.Compose.theoremName), ("sierra_sha256", .str sdigest)] ++ digests ++
                 [("sites", .arr (composed.discharged.map fun (i : Nat) =>
                     Json.arr #[.num (i : Lean.JsonNumber), .str "gas_metadata"]).toArray),
-                ("entries", .arr (composed.entryWallets.map fun ((e : Nat), (v : Int)) =>
-                    Json.arr #[.num (e : Lean.JsonNumber), .num (v : Lean.JsonNumber)]).toArray),
-                ("precondition", .str "gas+wallet(entry)<2^64"),
+                ("entries", .arr (composed.entryWallets.map fun ((e : Nat), (v : Int), (tw : List Int)) =>
+                    Json.arr #[.num (e : Lean.JsonNumber), .num (v : Lean.JsonNumber),
+                      .arr (tw.map fun (x : Int) => Json.num (x : Lean.JsonNumber)).toArray]).toArray),
+                ("precondition", .str Gas.Compose.precondition),
+                ("price_cap", .num (Gas.Compose.priceCap : Lean.JsonNumber)),
                 ("lf_cost", .str "ok"), ("lf_cost_theorem", .str Gas.Tariff.theoremName),
                 ("lf_cost_scope", .str Gas.Tariff.scope)])
         return (Json.mkObj [("format", .str "hc-check/operation-coverage/v3"),

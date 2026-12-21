@@ -130,16 +130,34 @@ Checking the wallet alone leaves OBL-LF-COST for actual branch resources.
 Where an operation report's `gas_composition` receipt is discharged,
 [Gas/Compose.lean](../../checker/HairyCairoChecker/Gas/Compose.lean)
 discharges `gas_metadata` for the whole program. Its counters never wrap
-and its modelled cost is paid for, under the entry precondition
-`counter + wallet(entry) < 2^64`. A discharged receipt also requires
+and its modelled cost is paid for, under the priced entry precondition
+`counter + wallet(entry) + Σ price · token_wallet(entry) < 2^64`, where
+the builtin token prices are whatever the runtime `BuiltinCosts` table
+holds ([Gas/Tokens.lean](../../spec/HairyCairoSpec/Gas/Tokens.lean)).
+That bound is a premise about the run, not an assumption about the
+table: the theorem holds for any prices, and the checker only verifies
+that every entry satisfies it for all prices below `price_cap` (2^32).
+Functions with a `BuiltinCosts` parameter also need that parameter to
+hold the runner's table pointer at entry; inside the program the checker
+tracks such variables itself. A discharged receipt also requires
 [Gas/Tariff.lean](../../checker/HairyCairoChecker/Gas/Tariff.lean)
 (`lf_cost` `ok`). Every branch of the domain, as compiled by the kernel,
-fits the tariff in steps and range checks. Two residual inputs remain
+fits the tariff in steps and range checks. Three residual inputs remain
 external. The `Const` weights 100, 70 and 10 are upstream's
-`ConstCost::cost`. The cost model's hole balance is the second: holes
-are charged at `alloc_local` and credited at `store_local`. The receipt
-names this balance in `lf_cost_scope`. Builtins priced by other tokens
-are refused.
+`ConstCost::cost`. The second is the cost model's hole balance: holes
+are charged at `alloc_local` and credited at `store_local`. The third is
+the **token classification**. The composition charges one builtin token
+instance for each builtin record libfunc (`pedersen`,
+`hades_permutation`, `bitwise`, `u*_bitwise`, `ec_op`), and
+`Tariffed.records` proves that each of these writes exactly one record.
+That no *other* registry implementation writes Pedersen, Poseidon,
+Bitwise or EcOp records is assumed from upstream's libfunc signatures,
+not proved. The two implementations known to write such records outside
+the model (`u128_byte_reverse`, `ec_state_add_mul`) are refused. The
+receipt names the hole balance and the classification in
+`lf_cost_scope`. Programs that declare builtins whose tokens are not
+priced here (RangeCheck96, AddMod, MulMod, SegmentArena, System) are
+refused.
 
 ## 2.5 Hint constraints
 

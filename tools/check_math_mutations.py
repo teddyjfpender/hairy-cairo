@@ -59,6 +59,7 @@ REFUND_CHECK = CHECK.with_name("Redeposit.lean")
 GAS_FLOW = CHECK.with_name("GasFlow.lean")
 GAS_LEDGER = Path("spec/HairyCairoSpec/Gas/Ledger.lean")
 GAS_DELTAS = GAS_LEDGER.with_name("Deltas.lean")
+GAS_TOKENS = GAS_LEDGER.with_name("Tokens.lean")
 GAS_COMPOSE = Path("checker/HairyCairoChecker/Gas/Compose.lean")
 GAS_TARIFF = GAS_COMPOSE.with_name("Tariff.lean")
 GAS_READ = MATH.with_name("GasRead.lean")
@@ -867,6 +868,28 @@ MUTATIONS = [
      "| some a => !isCall k && decide (realCost br.steps.upper a + 10 * h ≤ base k + 1)"),
     (GAS_TARIFF, "rcAdvance_value", "then some (v.toNat - k) else none",
      "then some (v.toNat - k - 1) else none"),
+    # Runtime-priced gas: builtin tokens, the runtime table and pinned table variables.
+    (GAS_LEDGER, "pins_enter", "args[a]? = some x ∧ x ∈ L.pin i) ∧", "args[a]? = some x) ∧"),
+    (GAS_LEDGER, "pins_step", "(y ∈ L.pin i ∧ y ∉ args ∧ y ∉ xs) ∨", "(y ∈ L.pin i ∧ y ∉ args) ∨"),
+    (GAS_LEDGER, "argsPinned_of", "x ∈ L.pin i → vals[q]? = some [L.table]", "x ∈ L.pin i → vals[q]? = some [0]"),
+    (GAS_DELTAS, "delta_priced_ok", "(fit : wt + c - H.charge k counts ≤ wi) :\n    Delta (pricedWithdrawal",
+     "(fit : wt + c - H.charge k counts ≤ wi + 1) :\n    Delta (pricedWithdrawal"),
+    (GAS_DELTAS, "delta_refund", "(fit : (H.charge k counts : Int) + wt + c ≤ wi)", "(fit : wt + c ≤ wi)"),
+    (GAS_DELTAS, "delta_all_ok", "(vals : List Value) : Prop := vals[2]? = some [H.priceTable]",
+     "(vals : List Value) : Prop := vals[2]? = some [H.priceTable + 1]"),
+    (GAS_TOKENS, "total_eq", "((Price.read H table (Price.slots.getD j 0)).val : Int)",
+     "((Price.read H table (Price.slots.getD (j + 1) 0)).val : Int)"),
+    (GAS_COMPOSE, "delta_of_impl", "| .pricedRefund false _ _ cs, _, j => (cs.getD j 0 : Int)",
+     "| .pricedRefund false _ _ cs, _, j => -(cs.getD j 0 : Int)"),
+    (GAS_COMPOSE, "delta_of_impl", "| .pricedWithdrawal _ n cs => shaped cs && withdrawFits n amount b k",
+     "| .pricedWithdrawal _ n cs => withdrawFits n amount b k"),
+    (GAS_COMPOSE, "sound", "  | .withdrawGasAll _ _ =>\n    match args[2]? with",
+     "  | .withdrawGasAll _ _ =>\n    match args[1]? with"),
+    (GAS_COMPOSE, "sound", "def NoCredit (i b : Nat) : Prop := ∀ j, j < tokenCount → 0 ≤ tokMoveAt p md i b j",
+     "def NoCredit (i b : Nat) : Prop := ∀ j, j < tokenCount → -1 ≤ tokMoveAt p md i b j"),
+    (GAS_COMPOSE, "pinOut_of_src", "    (o = 0 ∨ o = 1) ∧ match args[0]? with", "    (o = 0 ∨ o = 2) ∧ match args[0]? with"),
+    (GAS_COMPOSE, "charge_le", "(cs.getD jj 0 : Int) ≤ twOf tw j jj", "(cs.getD jj 0 : Int) ≤ twOf tw j jj + 1"),
+    (GAS_TARIFF, "Tariffed.records", "tokFeeAt p md i b j == tokFee impl b j", "tokFeeAt p md i b j == tokFeeAt p md i b j"),
 ]
 
 DECL = re.compile(r"^(?:private )?(?:theorem|def|structure|inductive) (\S+)", re.M)

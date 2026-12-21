@@ -27,6 +27,7 @@ import HairyCairoSpec.Refine.ExecutionTree
 import HairyCairoSpec.Refine.Prefix
 import HairyCairoSpec.Gas.Ledger
 import HairyCairoSpec.Gas.Deltas
+import HairyCairoSpec.Gas.Tokens
 import HairyCairoSpec.Refine.ChargedRanges
 import HairyCairoSpec.Refine.MathComposite
 import HairyCairoSpec.Refine.ChargedLocalSteps

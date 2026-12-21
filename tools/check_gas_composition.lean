@@ -27,7 +27,7 @@ def L : Layout where
   owner i := if i = 0 then some 0 else if i = 1 then some 1 else none
   retPos _ := some 0
 
-theorem sound : Sound L := by
+theorem sound (H : Sierra.RunContext) : Sound L H := by
   refine ⟨?_, ?_, ?_⟩
   · intro i sem args brs dom hp b t xs br
     have : i = 0 := by
@@ -41,7 +41,7 @@ theorem sound : Sound L := by
     | zero =>
       simp only [List.getElem?_cons_zero, Option.some.injEq, Prod.mk.injEq] at br
       obtain ⟨rfl, rfl⟩ := br
-      refine ⟨by simp [L], by simp [L], by simp [L], rfl, ?_⟩
+      refine ⟨by simp [L], by simp [L], by simp [L], rfl, ?_, fun y hy => by simp [L] at hy⟩
       unfold Moves
       simp only [L, ↓reduceIte]
       refine Or.inr ⟨0, 0, 1, rfl, rfl, ?_, by simp, ?_⟩
@@ -70,16 +70,20 @@ example (H : Sierra.RunContext) :
       (b := 0) (t := 1) (xs := [1]) (outs := [[3 + Felt.ofNat' 5]]) (vals := [[3]])
       (by simp [L]) rfl ⟨_, rfl⟩ ⟨rfl, 3, rfl, rfl⟩ rfl rfl ?_
     exact .ret (args := [1]) (by simp [L]) rfl
-  exact sound.returns run (by simp [L]) (g := 3) rfl (by simp [L]) (by simp [L])
+  exact (sound H).returns run (by simp [L]) (g := 3) rfl (by simp [L]) (by simp [L])
+    (fun x hx => by simp [L] at hx)
 
 /-- The site itself is reached, with headroom, by the empty prefix. -/
 example (H : Sierra.RunContext) :
     L.dom 0 ∧ 0 ≤ L.w 0 ∧ ∃ g', level L 0 [(0, [3])] = some g' ∧ 0 ≤ g' ∧ g' + L.w 0 ≤ 3 + 5 :=
-  sound.reach (H := H) .here (by simp [L]) rfl (by simp [L]) (by simp [L])
+  have h := (sound H).reach (H := H) .here (by simp [L]) rfl (by simp [L]) (by simp [L])
+    (fun x hx => by simp [L] at hx)
+  ⟨h.1, h.2.1, h.2.2.2⟩
 
 end Vacuity
 
-private def gasTypes : List (Nat × V1.Decl) := [(1, ⟨"GasBuiltin", []⟩), (2, ⟨"RangeCheck", []⟩)]
+private def gasTypes : List (Nat × V1.Decl) := [(1, ⟨"GasBuiltin", []⟩), (2, ⟨"RangeCheck", []⟩),
+  (3, ⟨"Pedersen", []⟩), (4, ⟨"felt252", []⟩), (5, ⟨"BuiltinCosts", []⟩)]
 
 private def program (stmts : Array V1.SStmt) (libs : List (Nat × V1.Decl))
     (funcs : List V1.SFunc) : V1.Sierra :=
@@ -96,7 +100,7 @@ private def report (sites : List Nat) : V1.Report :=
     reversedUses := (sites.map fun i => (i, V1.ProofScope.gas_metadata)).reverse }
 
 private def run (p : V1.Sierra) (c : Gas.Costs) (sites : List Nat) :
-    Except String (List Nat × List (Nat × Int)) := do
+    Except String (List Nat × List (Nat × Int × List Int)) := do
   let ⟨md, a⟩ ← Math.Redeposit.price p c "x"
   let composed ← Gas.Compose.check p md (report sites) a
   return (composed.discharged, composed.entryWallets)
@@ -105,7 +109,7 @@ private def require (ok : Bool) (label : String) : IO Unit :=
   unless ok do throw (IO.userError s!"[OBL-GAS-COMPOSE] gas composition: {label}")
 
 private def accepts (label : String) (p : V1.Sierra) (c : Gas.Costs) (sites : List Nat)
-    (entries : List (Nat × Int)) : IO Unit :=
+    (entries : List (Nat × Int × List Int)) : IO Unit :=
   match run p c sites with
   | .ok (got, wallets) => require (got == sites && wallets == entries)
       s!"{label}: sites {got} wallets {wallets}"
@@ -141,16 +145,57 @@ private def loopCosts (jump : Int) : Gas.Costs :=
   ⟨"x", [(11, "function_call", [Gas.constCost 2 0 0 0]), (12, "jump", [jump])], [],
     [(0, zeros)], []⟩
 
+/-- A loop that hashes once per iteration and withdraws at its head:
+`0: withdraw_gas(rc, gas) {ft(rc, g) 4: (rc, g')}; 1: pedersen(ped, a, b) -> (ped, h);
+2: rename(g) -> (gas); 3: jump 0; 4: return(rc, g', ped)`. -/
+private def hashLoop : V1.Sierra :=
+  program #[
+      .invoke 10 [4, 5] [⟨none, [4, 6]⟩, ⟨some 4, [4, 7]⟩],
+      .invoke 13 [8, 9, 10] [⟨none, [8, 11]⟩],
+      .invoke 14 [6] [⟨none, [5]⟩],
+      .invoke 12 [] [⟨some 0, []⟩],
+      .ret [4, 7, 8]]
+    [(10, ⟨"withdraw_gas", []⟩), (12, ⟨"jump", []⟩), (13, ⟨"pedersen", []⟩), (14, ⟨"rename", []⟩)]
+    [⟨0, 0, [(4, 2), (5, 1), (8, 3), (9, 4), (10, 4)], [2, 1, 3]⟩]
+
+/-- The loop's costs; `paid` Pedersen tokens are withdrawn per iteration. -/
+private def hashCosts (paid : Nat) : Gas.Costs :=
+  ⟨"x", [(12, "jump", [100]), (13, "pedersen", [200]), (14, "rename", [0])], [],
+    [(0, [paid, 0, 0, 0, 0, 0, 0])], []⟩
+
+/-- `0: get_builtin_costs() -> (t); 1: withdraw_gas_all(rc, gas, table) {ft 2 | 3}; 2, 3: return`,
+with the table from `get_builtin_costs` (`pinned`) or from a felt parameter. -/
+private def withdrawAll (pinned : Bool) : V1.Sierra :=
+  program #[
+      .invoke 15 [] [⟨none, [9]⟩],
+      .invoke 16 [4, 5, if pinned then 9 else 8] [⟨none, [4, 6]⟩, ⟨some 3, [4, 7]⟩],
+      .ret [4, 6],
+      .ret [4, 7]]
+    [(15, ⟨"get_builtin_costs", []⟩), (16, ⟨"withdraw_gas_all", []⟩)]
+    [⟨0, 0, [(4, 2), (5, 1), (8, 4)], [2, 1]⟩]
+
+private def withdrawAllCosts : Gas.Costs :=
+  ⟨"x", [(15, "get_builtin_costs", [Gas.constCost 3 0 0 0])], [], [(1, [0, 1, 0, 0, 0, 0, 0])], []⟩
+
 def main : IO Unit := do
   let refundCosts : Gas.Costs := ⟨"x", [], [], [(0, zeros)], []⟩
-  accepts "refund" (refund) refundCosts [0] [(0, 0)]
+  accepts "refund" (refund) refundCosts [0] [(0, 0, zeros.map Int.ofNat)]
   refuses "returned gas slot" (refund (ret := [5])) refundCosts [0]
   refuses "second gas parameter" (refund (params := [(5, 1), (7, 1)])) refundCosts [0]
   refuses "site outside the gas libfuncs" (refund) refundCosts [0, 1]
-  refuses "runtime-priced refund" (refund) ⟨"x", [], [], [(0, [1, 0, 0, 0, 0, 0, 0])], []⟩ [0]
+  -- A runtime-priced refund of one Pedersen token needs one token in the entry's token wallet.
+  accepts "runtime-priced refund" (refund) ⟨"x", [], [], [(0, [1, 0, 0, 0, 0, 0, 0])], []⟩ [0]
+    [(0, 600, [1, 0, 0, 0, 0, 0, 0])]
   -- The entry wallet is the failure branch (470); success withdraws the call and jump.
-  accepts "withdraw, call, jump" (loop) (loopCosts 100) [0] [(0, 470), (5, 0)]
-  accepts "withdraw, zero jump" (loop) (loopCosts 0) [0] [(0, 470), (5, 0)]
+  let z : List Int := zeros.map Int.ofNat
+  accepts "withdraw, call, jump" (loop) (loopCosts 100) [0] [(0, 470, z), (5, 0, z)]
+  accepts "withdraw, zero jump" (loop) (loopCosts 0) [0] [(0, 470, z), (5, 0, z)]
+  -- Each iteration's withdrawal pays for the Pedersen record the iteration writes.
+  accepts "hash loop paid per iteration" hashLoop (hashCosts 1) [0] [(0, 1170, z)]
+  refuses "hash loop without builtin tokens" hashLoop (hashCosts 0) [0]
+  accepts "withdraw_gas_all on the runner's table" (withdrawAll true) withdrawAllCosts [1]
+    [(0, 1070, z)]
+  refuses "withdraw_gas_all on an unpinned table" (withdrawAll false) withdrawAllCosts [1]
   refuses "negative regular constant" (loop) (loopCosts (-5)) [0]
   refuses "gas passed to a gasless callee" (loop (extraCall := true)) (loopCosts 100) [0]
   let reserve := program #[.invoke 3 [4, 5, 8] [⟨none, [4, 6, 9]⟩, ⟨some 2, [4, 6]⟩], .ret [4, 6],
@@ -161,4 +206,4 @@ def main : IO Unit := do
     [⟨0, 0, [], []⟩, ⟨1, 2, [(5, 1)], [1]⟩]
   refuses "gasless caller of a gas function" caller
     ⟨"x", [(11, "function_call", [Gas.constCost 2 0 0 0])], [], [(2, zeros)], []⟩ [2]
-  IO.println "gas composition: 4 accepted, 8 refused"
+  IO.println "gas composition: 7 accepted, 9 refused"

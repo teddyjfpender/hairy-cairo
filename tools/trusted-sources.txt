@@ -7,7 +7,10 @@ spec/HairyCairoSpec Felt
 spec/HairyCairoSpec/Casm Ast Blake Encoding Instruction Memory Packed Reciprocal Run Semantics Step
 spec/HairyCairoSpec/Core Lir Lower Syntax
 spec/HairyCairoSpec/Cost Model
-spec/HairyCairoSpec/Gas Cost Deltas Ledger Path
+# Gas/Tokens prices builtin tokens with the runtime BuiltinCosts table (prices
+# read from memory, no bound assumed by the theorem); the receipt's entry bound
+# gas+wallet+sum(price*token_wallet)<2^64 is a premise about the run.
+spec/HairyCairoSpec/Gas Cost Deltas Ledger Path Tokens
 spec/HairyCairoSpec/Host Batch Cells ERC20 Footprint Pool Semantics Settlement Supply Token
 spec/HairyCairoSpec/Math Address Align Array Boolean Bounded BoundedArithmetic Cast Charged Composite Enumeration Field Frame GasRead Jump LocalBox LocalStore Area Manhattan Movement Narrowing PairConstant Redeposit ScalarConstant Signed SignedMix Store StoreCursor Struct Structural Tracking Unsigned WordWitness
 spec/HairyCairoSpec/Opt Bounds Compact Direct Division DivisionCost DivisorSharing Fold Ledger Lift Limbs Loop MergeCost PaidTail Poly
@@ -32,8 +35,10 @@ spec/HairyCairoSpec/Verify FalconLane FalconPacking FalconPairs FalconPublic Fal
 checker HairyCairoChecker Main
 checker/HairyCairoChecker Certificate Check LirSierra Registry Sha256 SierraCasm TokenDecimals TokenFamily TokenMachine TokenTrace
 # Gas/Tariff decides OBL-LF-COST for the gas_composition receipt. Its named
-# residual is the cost model's hole balance (alloc_local +size, store_local
-# -size): receipt field lf_cost_scope, docs/spec/02-trust-base.md.
+# residuals (receipt field lf_cost_scope, docs/spec/02-trust-base.md): the cost
+# model's hole balance (alloc_local +size, store_local -size), and the token
+# classification: only the builtin record libfuncs (pedersen, hades_permutation,
+# bitwise, u*_bitwise, ec_op) write Pedersen/Poseidon/Bitwise/EcOp records.
 checker/HairyCairoChecker/Gas Compose Solve Tariff
 checker/HairyCairoChecker/Math Address Align Array Boolean Bounded BoundedArithmetic Cast Composite CompositeEdges CompositeRole CompositeShape CompositeSource Coverage CursorOrigin CursorSignature CursorUse Downcast Enumeration Frame FrameLayout GasFlow GasRead Integer Jump Literal LocalBox LocalSource LocalStore LocalToken Movement NarrowSite NarrowSource PairConstant Packed Redeposit Reinterpret ScalarConstant Site Store StoreCursor StoreResult Struct Structural Tracking WordWitness
 checker/HairyCairoChecker/LirSierra Blocks Builtins Data Format Motion Numeric Placement Ranges Replay Signature System

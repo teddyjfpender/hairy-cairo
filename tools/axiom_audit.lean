@@ -117,3 +117,10 @@ explicitly so that its axioms appear in the log next to the totals. -/
 #print axioms HairyCairoChecker.Gas.Tariff.Tariffed.within
 #print axioms HairyCairoSpec.Gas.Sound.costed
 #print axioms HairyCairoSpec.Gas.Sound.reach
+#print axioms HairyCairoChecker.Gas.Tariff.Tariffed.records
+#print axioms HairyCairoChecker.Gas.Compose.Composed.sound
+#print axioms HairyCairoSpec.Gas.charge_eq
+#print axioms HairyCairoSpec.Gas.delta_priced_ok
+#print axioms HairyCairoSpec.Gas.delta_refund
+#print axioms HairyCairoSpec.Gas.delta_all_ok
+#print axioms HairyCairoSpec.Gas.pins_step

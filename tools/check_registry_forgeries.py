@@ -693,10 +693,13 @@ def main():
                     prices(t)
                 if name == "hash_mix":
                     glue(t)
+                    if version == UPSTREAM_VERSION:
+                        # Runtime-priced: withdraw_gas_all with Pedersen and Poseidon tokens.
+                        composed += composition(t)
                 elif name == "loop_sum":
                     wallet(t)
                     if version == UPSTREAM_VERSION:
-                        composed = composition(t)
+                        composed += composition(t)
                 elif name == "generics_traits":
                     local_frame(t)
                 elif name == "circuit_modmul":

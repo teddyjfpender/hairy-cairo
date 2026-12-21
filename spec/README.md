@@ -58,7 +58,10 @@ values; `k` is the constant in the emitted code (or certificate), and that it eq
 gas metadata for the statement (OBL-LF-COST, OBL-GLUE-GAS) is **not** proved here. Neither is any
 claim that the counter bounds execution steps. The checker's `Gas/Tariff` decides, for the
 whole-program gas receipt only, that every kernel fragment's per-branch steps and range checks
-fit the solver's tariff (`docs/spec/mathematical-operations.md`).
+fit the solver's tariff (`docs/spec/mathematical-operations.md`). The runtime-priced forms
+(`Sierra/Libfuncs/Runner`, `Prices`) charge `k + Σ count · price` with prices read from the
+runner's `BuiltinCosts` table; `Gas/Tokens` states that sum and `Gas/Deltas` how each form moves
+the counter.
 
 `Annot.soundC` (in `Refine/Calls`) extends this to `function_call`: a run from a function's entry
 (with `ap = fp`) that ends when a `return` executes in the entry's own frame is matched by a

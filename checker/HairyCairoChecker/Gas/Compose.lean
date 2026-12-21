@@ -1,5 +1,6 @@
 import HairyCairoChecker.Math.Redeposit
 import HairyCairoSpec.Gas.Deltas
+import HairyCairoSpec.Gas.Tokens
 
 /-! # Whole-program gas composition
 
@@ -24,10 +25,32 @@ plus the modelled cost does not exceed the entry counter plus the entry wallet. 
 is the entry bound `counter + wallet(entry) < 2^64`, satisfiable because every entry wallet is
 checked to be below `2^64`.
 
-Only constant-priced gas libfuncs are accepted (`withdraw_gas`, `redeposit_gas`,
-`get_unspent_gas`, `get_available_gas`) and the moves `store_temp`, `rename`, `store_local`.
-Runtime-priced charges, `withdraw_gas_all`, gas reserves, syscalls and dictionary squashes that
-consume the counter are refused, as are calls to functions with more than one gas parameter.
+**Builtin tokens.** Upstream also charges builtins (Pedersen, Poseidon, Bitwise, EcOp, ...) in
+their own cost tokens, priced at run time from the `BuiltinCosts` table (`Gas.Tokens`). The
+ledger here is priced: the checker computes a *token wallet* `tw(i, j)` for every statement and
+token, and for a run context `H` the ledger's wallet is `w(i) + Σ_j price_j · tw(i, j)` and the
+fee of a branch `base + Σ_j price_j · tokFee(i, b, j)`, with `price_j` read from the runner's
+table in `H`. The decided token conditions are componentwise: every branch's token fee plus its
+token transfer plus the target's token wallet fits the statement's token wallet (a runtime-priced
+withdrawal credits its token counts on success, a runtime-priced refund debits them), every call
+fits the callee's and the continuation's token wallets, and every token wallet is nonnegative.
+The token fee of a `builtin` record libfunc (`pedersen`, `hades_permutation`, `bitwise`,
+`u*_bitwise`, `ec_op`) is one instance of its token; every other libfunc's is zero.
+
+Accepted gas libfuncs: `withdraw_gas`, `redeposit_gas`, `get_unspent_gas`, their runtime-priced
+forms (builtin token counts priced through the runner's table pointer), `withdraw_gas_all` (the
+table passed as an argument, which must be a variable *pinned* to the runner's table: produced by
+`get_builtin_costs`, copied by `store_temp`/`rename`/`dup`, or a `BuiltinCosts` parameter whose
+callers pass pinned arguments), `get_available_gas`, and the moves `store_temp`, `rename`,
+`store_local`. Gas reserves, syscalls and dictionary squashes that consume the counter are
+refused, as are calls to functions with more than one gas parameter.
+
+The precondition of `Composed.discharges` is the priced entry bound
+`counter + w(entry) + Σ_j price_j · tw(entry, j) < 2^64` (and, for a function with a
+`BuiltinCosts` parameter, that the parameter holds the runner's table pointer). Prices are read
+from memory, so the bound is a premise about the run; every entry is checked to satisfy it for
+all prices below `priceCap = 2^32`.
+
 The relation between these amounts and the machine's actual branch costs (OBL-LF-COST) is not
 part of this theorem; `Gas.Tariff` decides it separately, and a receipt needs both.
 -/
@@ -35,7 +58,8 @@ part of this theorem; `Gas.Tariff` decides it separately, and a receipt needs bo
 namespace HairyCairoChecker.Gas.Compose
 
 open HairyCairoSpec HairyCairoSpec.Refine
-open HairyCairoSpec.Gas (BCost GStmt Layout Delta level outLevel Costed Sound)
+open HairyCairoSpec.Gas (BCost GStmt Layout Delta level outLevel Costed Sound tokenSum tokenCount
+  PinsHold)
 open HairyCairoChecker.V1
 
 /-! ## Data -/
@@ -66,9 +90,16 @@ def zeroTransfer : BCost → Bool
 
 /-- The slots an implementation moves the counter between, if it may. -/
 def moveOf : Impl → Option (Nat × Nat)
-  | .rename | .storeTemp | .dup | .redepositGas _ | .unspentGas _ => some (0, 0)
+  | .rename => some (0, 0)
+  | .storeTemp => some (0, 0)
+  | .dup => some (0, 0)
+  | .redepositGas _ => some (0, 0)
+  | .unspentGas _ => some (0, 0)
+  | .pricedRefund _ _ _ _ => some (0, 0)
   | .storeLocal => some (1, 0)
   | .withdrawGas _ => some (1, 1)
+  | .pricedWithdrawal _ _ _ => some (1, 1)
+  | .withdrawGasAll _ _ => some (1, 1)
   | _ => none
 
 /-- The two branches of a constant withdrawal: success transfers the amount. -/
@@ -82,12 +113,74 @@ def redepositFits (n : Nat) (amount : Int) : BCost → Bool
   | .redeposit _ => amount == n
   | _ => false
 
-/-- The solver's branch kind agrees with the implementation and the transferred amount. -/
+/-- A token count vector is empty or has one count per builtin token. -/
+def shaped (cs : List Nat) : Bool := cs.isEmpty || cs.length == tokenCount
+
+theorem shaped_sound {cs : List Nat} (h : shaped cs = true) : HairyCairoSpec.Gas.Shaped cs := by
+  unfold shaped at h
+  unfold HairyCairoSpec.Gas.Shaped
+  simp only [Bool.or_eq_true, List.isEmpty_iff, beq_iff_eq] at h
+  exact h
+
+/-- The solver's branch kind agrees with the implementation and the transferred amount. A
+runtime-priced form carries one count per builtin token (or none). -/
 def kindFits (impl : Impl) (amount : Int) (b : Nat) (k : BCost) : Bool :=
   match impl with
   | .withdrawGas n => withdrawFits n amount b k
+  | .pricedWithdrawal _ n cs => shaped cs && withdrawFits n amount b k
+  | .withdrawGasAll n cs => shaped cs && withdrawFits n amount b k
   | .redepositGas n => redepositFits n amount k
+  | .pricedRefund false _ n cs => shaped cs && redepositFits n amount k
+  | .pricedRefund true _ _ cs => shaped cs && zeroTransfer k
   | _ => zeroTransfer k
+
+/-! ## Builtin tokens -/
+
+/-- The cost token of a builtin record, in precost order (Pedersen, Poseidon, Bitwise, EcOp). -/
+def builtinToken : Sierra.Builtin → Nat
+  | .pedersen => 0
+  | .poseidon => 1
+  | .bitwise => 2
+  | .ecOp => 3
+
+/-- The modelled token fee of branch `b`: one instance of a builtin record's token. -/
+def tokFee : Impl → Nat → Nat → Int
+  | .builtin op, _, j => if j = builtinToken op then 1 else 0
+  | _, _, _ => 0
+
+/-- The token transfer of branch `b`: a priced withdrawal's success credits its counts, a priced
+refund debits them. -/
+def tokMove : Impl → Nat → Nat → Int
+  | .pricedWithdrawal _ _ cs, 0, j => -(cs.getD j 0 : Int)
+  | .withdrawGasAll _ cs, 0, j => -(cs.getD j 0 : Int)
+  | .pricedRefund false _ _ cs, _, j => (cs.getD j 0 : Int)
+  | _, _, _ => 0
+
+/-- Token wallet of statement `i` for token `j`. -/
+def twOf (tw : Array (List Int)) (i j : Nat) : Int := ((tw[i]?).bind (·[j]?)).getD 0
+
+/-- Variables pinned to the runner's table at statement `i`. -/
+def pinOf (pin : Array (List Nat)) (i : Nat) : List Nat := (pin[i]?).getD []
+
+/-- The token fee at statement `i`, branch `b`. -/
+def tokFeeAt (p : V1.Sierra) (md : Meta) (i b j : Nat) : Int :=
+  match sourceAt p md i with
+  | some (impl, _, _) => tokFee impl b j
+  | none => 0
+
+/-- The token transfer at statement `i`, branch `b`. -/
+def tokMoveAt (p : V1.Sierra) (md : Meta) (i b j : Nat) : Int :=
+  match sourceAt p md i with
+  | some (impl, _, _) => tokMove impl b j
+  | none => 0
+
+/-- The price every entry bound is checked against (satisfiability only; the theorem holds for
+the actual prices of the run). -/
+def priceCap : Int := 2^32
+
+/-- The `BuiltinCosts` parameters of a function. -/
+def costParams (p : V1.Sierra) (f : SFunc) : List Nat :=
+  (f.params.filter fun (_, ty) => (p.types.lookup ty).any (·.generic == "BuiltinCosts")).map (·.1)
 
 /-- The owner at a statement. -/
 def ownerOf (own : Array Slot) (i : Nat) : Option Nat :=
@@ -111,22 +204,40 @@ def feeOf (G : Array GStmt) (w : Nat → Int) (i b : Nat) : Int :=
     | none => 0
   | _ => 0
 
-/-- The ledger view of the checked program. -/
-def layout (p : V1.Sierra) (md : Meta) (G : Array GStmt) (w : Nat → Int) (own : Array Slot)
-    (rp : Array (Option Nat)) : Layout where
+/-- The ledger view of the checked program in run context `H`: wallets and fees priced with the
+runner's table. -/
+def layout (p : V1.Sierra) (md : Meta) (G : Array GStmt) (w : Nat → Int) (tw : Array (List Int))
+    (pin : Array (List Nat)) (own : Array Slot) (rp : Array (Option Nat)) (H : Sierra.RunContext) :
+    Layout where
   P := strictMeaning p md
   dom i := inDom own i = true
-  w := w
-  fee := feeOf G w
+  w i := w i + tokenSum H.prices (twOf tw i)
+  fee i b := feeOf G w i b + tokenSum H.prices (tokFeeAt p md i b)
   owner := ownerOf own
   retPos i := (rp[i]?).join
+  pin := pinOf pin
+  table := H.priceTable
 
 /-! ## Decided local conditions -/
 
 section Checks
 
-variable (p : V1.Sierra) (md : Meta) (G : Array GStmt) (w amt : Nat → Int) (own : Array Slot)
-  (rp : Array (Option Nat))
+variable (p : V1.Sierra) (md : Meta) (G : Array GStmt) (w amt : Nat → Int) (tw : Array (List Int))
+  (pin : Array (List Nat)) (own : Array Slot) (rp : Array (Option Nat))
+
+/-- `withdraw_gas_all`'s table argument is pinned to the runner's table. -/
+def TableOk (impl : Impl) (args : List Nat) (i : Nat) : Prop :=
+  match impl with
+  | .withdrawGasAll _ _ =>
+    match args[2]? with
+    | some x => x ∈ pinOf pin i
+    | none => False
+  | _ => True
+
+instance (impl : Impl) (args : List Nat) (i : Nat) : Decidable (TableOk pin impl args i) := by
+  unfold TableOk; split
+  · split <;> infer_instance
+  · infer_instance
 
 /-- The owner after branch `b` when it is an argument: it moves through a gas implementation. -/
 def MoveOk (i : Nat) (args : List Nat) (b t : Nat) (xs : List Nat) (k : BCost) (x : Nat) : Prop :=
@@ -134,7 +245,7 @@ def MoveOk (i : Nat) (args : List Nat) (b t : Nat) (xs : List Nat) (k : BCost) (
   | some (impl, _, _) =>
     match moveOf impl with
     | some (a, o) =>
-      args[a]? = some x ∧ kindFits impl (amt i) b k = true ∧
+      args[a]? = some x ∧ kindFits impl (amt i) b k = true ∧ TableOk pin impl args i ∧
         match xs[o]? with
         | some y => (∀ j, j < xs.length → xs[j]? = some y → j = o) ∧ ownerOf own t = some y
         | none => False
@@ -142,7 +253,7 @@ def MoveOk (i : Nat) (args : List Nat) (b t : Nat) (xs : List Nat) (k : BCost) (
   | none => False
 
 instance (i : Nat) (args : List Nat) (b t : Nat) (xs : List Nat) (k : BCost) (x : Nat) :
-    Decidable (MoveOk p md amt own i args b t xs k x) := by
+    Decidable (MoveOk p md amt pin own i args b t xs k x) := by
   unfold MoveOk
   split
   · split
@@ -150,40 +261,98 @@ instance (i : Nat) (args : List Nat) (b t : Nat) (xs : List Nat) (k : BCost) (x 
     · infer_instance
   · infer_instance
 
+/-- A branch that leaves the counter alone transfers no tokens out of the wallet. -/
+def NoCredit (i b : Nat) : Prop := ∀ j, j < tokenCount → 0 ≤ tokMoveAt p md i b j
+
+instance (i b : Nat) : Decidable (NoCredit p md i b) := by unfold NoCredit; infer_instance
+
 /-- How the owner continues on one branch. -/
 def OwnerOk (i : Nat) (args : List Nat) (b t : Nat) (xs : List Nat) (k : BCost) : Prop :=
   match ownerOf own i with
-  | none => ownerOf own t = none ∧ zeroTransfer k = true
+  | none => ownerOf own t = none ∧ zeroTransfer k = true ∧ NoCredit p md i b
   | some x =>
-    if x ∈ args then MoveOk p md amt own i args b t xs k x
-    else x ∉ xs ∧ ownerOf own t = some x ∧ zeroTransfer k = true
+    if x ∈ args then MoveOk p md amt pin own i args b t xs k x
+    else x ∉ xs ∧ ownerOf own t = some x ∧ zeroTransfer k = true ∧ NoCredit p md i b
 
 instance (i : Nat) (args : List Nat) (b t : Nat) (xs : List Nat) (k : BCost) :
-    Decidable (OwnerOk p md amt own i args b t xs k) := by
+    Decidable (OwnerOk p md amt pin own i args b t xs k) := by
   unfold OwnerOk
   split
   · infer_instance
   · split <;> infer_instance
 
+/-- The token condition of one branch: fee plus transfer plus the target's token wallet fits. -/
+def TokCheck (i b t : Nat) : Prop :=
+  ∀ j, j < tokenCount → tokFeeAt p md i b j + tokMoveAt p md i b j + twOf tw t j ≤ twOf tw i j
+
+instance (i b t : Nat) : Decidable (TokCheck p md tw i b t) := by unfold TokCheck; infer_instance
+
+/-- How an implementation produces a pinned result in slot `o`. -/
+def PinSrc (impl : Impl) (args : List Nat) (i o : Nat) : Prop :=
+  match impl with
+  | .getBuiltinCosts _ => o = 0
+  | .rename | .storeTemp =>
+    o = 0 ∧ match args[0]? with
+      | some x => x ∈ pinOf pin i
+      | none => False
+  | .dup =>
+    (o = 0 ∨ o = 1) ∧ match args[0]? with
+      | some x => x ∈ pinOf pin i
+      | none => False
+  | _ => False
+
+instance (impl : Impl) (args : List Nat) (i o : Nat) : Decidable (PinSrc pin impl args i o) := by
+  unfold PinSrc; split
+  · infer_instance
+  · split <;> infer_instance
+  · split <;> infer_instance
+  · split <;> infer_instance
+  · infer_instance
+
+/-- The source of a pinned result of statement `i`. -/
+def PinFrom (i : Nat) (args : List Nat) (o : Nat) : Prop :=
+  match sourceAt p md i with
+  | some (impl, _, _) => PinSrc pin impl args i o
+  | none => False
+
+instance (i : Nat) (args : List Nat) (o : Nat) : Decidable (PinFrom p md pin i args o) := by
+  unfold PinFrom; split <;> infer_instance
+
+/-- One pinned variable after a branch. -/
+def PinAfter (i : Nat) (args xs : List Nat) (y : Nat) : Prop :=
+  (y ∈ pinOf pin i ∧ y ∉ args ∧ y ∉ xs) ∨
+    (xs[xs.idxOf y]? = some y ∧ (∀ j, j < xs.length → xs[j]? = some y → j = xs.idxOf y) ∧
+      PinFrom p md pin i args (xs.idxOf y))
+
+instance (i : Nat) (args xs : List Nat) (y : Nat) : Decidable (PinAfter p md pin i args xs y) := by
+  unfold PinAfter; infer_instance
+
+/-- Every variable pinned after a branch. -/
+def PinsCheck (i : Nat) (args : List Nat) (t : Nat) (xs : List Nat) : Prop :=
+  ∀ y ∈ pinOf pin t, PinAfter p md pin i args xs y
+
+instance (i : Nat) (args : List Nat) (t : Nat) (xs : List Nat) :
+    Decidable (PinsCheck p md pin i args t xs) := by unfold PinsCheck; infer_instance
+
 /-- One branch of an invocation against one branch of the solver's graph. -/
 def BranchOk (i : Nat) (args : List Nat) (b t : Nat) (xs : List Nat) (t' : Nat) (k : BCost) :
     Prop :=
   t' = t ∧ isCall k = false ∧ 0 ≤ base k ∧ inDom own t = true ∧ (rp[t]?).join = (rp[i]?).join ∧
-    OwnerOk p md amt own i args b t xs k
+    OwnerOk p md amt pin own i args b t xs k ∧ TokCheck p md tw i b t ∧ PinsCheck p md pin i args t xs
 
 instance (i : Nat) (args : List Nat) (b t : Nat) (xs : List Nat) (t' : Nat) (k : BCost) :
-    Decidable (BranchOk p md amt own rp i args b t xs t' k) := by
+    Decidable (BranchOk p md amt tw pin own rp i args b t xs t' k) := by
   unfold BranchOk; infer_instance
 
 /-- Branch `b` of an invocation. -/
 def BranchAt (i : Nat) (args : List Nat) (brs : List (Nat × List Nat)) (bs : List (Nat × BCost))
     (b : Nat) : Prop :=
   match brs[b]?, bs[b]? with
-  | some (t, xs), some (t', k) => BranchOk p md amt own rp i args b t xs t' k
+  | some (t, xs), some (t', k) => BranchOk p md amt tw pin own rp i args b t xs t' k
   | _, _ => False
 
 instance (i : Nat) (args : List Nat) (brs : List (Nat × List Nat)) (bs : List (Nat × BCost))
-    (b : Nat) : Decidable (BranchAt p md amt own rp i args brs bs b) := by
+    (b : Nat) : Decidable (BranchAt p md amt tw pin own rp i args brs bs b) := by
   unfold BranchAt; split <;> infer_instance
 
 /-- The owner across a call. -/
@@ -212,6 +381,25 @@ instance (i e : Nat) (ps args xs : List Nat) : Decidable (PassOk own rp i e ps a
     · infer_instance
   · infer_instance
 
+/-- One pinned parameter of a callee receives a pinned argument. -/
+def ParamPinned (i : Nat) (ps args : List Nat) (z : Nat) : Prop :=
+  ps[ps.idxOf z]? = some z ∧ (∀ j, j < ps.length → ps[j]? = some z → j = ps.idxOf z) ∧
+    match args[ps.idxOf z]? with
+    | some x => x ∈ pinOf pin i
+    | none => False
+
+instance (i : Nat) (ps args : List Nat) (z : Nat) : Decidable (ParamPinned pin i ps args z) := by
+  unfold ParamPinned
+  split <;> infer_instance
+
+/-- Pinned variables across a call. -/
+def CallPinsCheck (i e : Nat) (ps args xs : List Nat) : Prop :=
+  (∀ z ∈ pinOf pin e, ParamPinned pin i ps args z) ∧
+    (∀ y ∈ pinOf pin (i + 1), y ∈ pinOf pin i ∧ y ∉ args ∧ y ∉ xs)
+
+instance (i e : Nat) (ps args xs : List Nat) : Decidable (CallPinsCheck pin i e ps args xs) := by
+  unfold CallPinsCheck; infer_instance
+
 /-- The returned values carry the owner in the function's gas slot. -/
 def RetCheck (i : Nat) (args : List Nat) : Prop :=
   match ownerOf own i with
@@ -229,60 +417,87 @@ instance (i : Nat) (args : List Nat) : Decidable (RetCheck own rp i args) := by
 /-- An invocation against the solver's row. -/
 def InvokeCheck (i : Nat) (args : List Nat) (brs : List (Nat × List Nat)) : Prop :=
   match G[i]? with
-  | some (some bs) => bs.length = brs.length ∧ ∀ b, b < brs.length → BranchAt p md amt own rp i args brs bs b
+  | some (some bs) =>
+    bs.length = brs.length ∧ ∀ b, b < brs.length → BranchAt p md amt tw pin own rp i args brs bs b
   | _ => False
 
 instance (i : Nat) (args : List Nat) (brs : List (Nat × List Nat)) :
-    Decidable (InvokeCheck p md G amt own rp i args brs) := by
+    Decidable (InvokeCheck p md G amt tw pin own rp i args brs) := by
   unfold InvokeCheck; split <;> infer_instance
+
+/-- The token condition of a call: the callee's and the continuation's token wallets fit. -/
+def CallTok (i e : Nat) : Prop :=
+  ∀ j, j < tokenCount → tokFeeAt p md i 0 j + twOf tw e j + twOf tw (i + 1) j ≤ twOf tw i j
+
+instance (i e : Nat) : Decidable (CallTok p md tw i e) := by unfold CallTok; infer_instance
 
 /-- A call against the solver's row. -/
 def CallCheck (i e : Nat) (ps args xs : List Nat) : Prop :=
   match G[i]? with
   | some (some [(t', .call e' c false)]) =>
     t' = i + 1 ∧ e' = e ∧ e < G.size ∧ 0 ≤ c ∧ inDom own e = true ∧ inDom own (i + 1) = true ∧
-      (rp[i + 1]?).join = (rp[i]?).join ∧ PassOk own rp i e ps args xs
+      (rp[i + 1]?).join = (rp[i]?).join ∧ PassOk own rp i e ps args xs ∧ CallTok p md tw i e ∧
+      CallPinsCheck pin i e ps args xs
   | _ => False
 
-instance (i e : Nat) (ps args xs : List Nat) : Decidable (CallCheck G own rp i e ps args xs) := by
+instance (i e : Nat) (ps args xs : List Nat) :
+    Decidable (CallCheck p md G tw pin own rp i e ps args xs) := by
   unfold CallCheck; split <;> infer_instance
 
 /-- **The decided local condition at statement `i`.** -/
 def StmtOk (i : Nat) : Prop :=
+  (∀ j, j < tokenCount → 0 ≤ twOf tw i j) ∧
   match strictMeaning p md i with
   | some (.ret args) => G[i]? = some none ∧ RetCheck own rp i args
-  | some (.invoke _ args brs) => InvokeCheck p md G amt own rp i args brs
-  | some (.call e ps args xs) => CallCheck G own rp i e ps args xs
+  | some (.invoke _ args brs) => InvokeCheck p md G amt tw pin own rp i args brs
+  | some (.call e ps args xs) => CallCheck p md G tw pin own rp i e ps args xs
   | none => False
 
-instance (i : Nat) : Decidable (StmtOk p md G amt own rp i) := by
-  unfold StmtOk; split <;> infer_instance
+instance (i : Nat) : Decidable (StmtOk p md G amt tw pin own rp i) := by
+  unfold StmtOk
+  have : ∀ (P : Prop) (Q : Prop), Decidable P → Decidable Q → Decidable (P ∧ Q) := fun _ _ _ _ =>
+    inferInstance
+  apply this
+  · infer_instance
+  · split <;> infer_instance
 
 /-- Every statement of the domain. -/
-def AllOk : Prop := ∀ i, i < G.size → inDom own i = true → StmtOk p md G amt own rp i
+def AllOk : Prop := ∀ i, i < G.size → inDom own i = true → StmtOk p md G amt tw pin own rp i
 
-instance : Decidable (AllOk p md G amt own rp) := by unfold AllOk; infer_instance
+instance : Decidable (AllOk p md G amt tw pin own rp) := by unfold AllOk; infer_instance
 
-/-- The kind of a `gas_metadata` site: a constant gas libfunc whose amount fits the wallet. -/
+/-- A runtime-priced refund or query's counts fit the token wallet. -/
+def CountsFit (j : Nat) (cs : List Nat) : Prop :=
+  shaped cs = true ∧ ∀ jj, jj < tokenCount → (cs.getD jj 0 : Int) ≤ twOf tw j jj
+
+instance (j : Nat) (cs : List Nat) : Decidable (CountsFit tw j cs) := by
+  unfold CountsFit; infer_instance
+
+/-- The kind of a `gas_metadata` site: a gas libfunc whose amount fits the wallet. -/
 def SiteKind (j : Nat) : Prop :=
   match sourceAt p md j with
   | some (.withdrawGas _, _, _) => True
+  | some (.pricedWithdrawal _ _ _, _, _) => True
+  | some (.withdrawGasAll _ _, _, _) => True
   | some (.redepositGas k, _, _) => (k : Int) ≤ w j
   | some (.unspentGas k, _, _) => (k : Int) ≤ w j
+  | some (.pricedRefund _ _ k cs, _, _) => (k : Int) ≤ w j ∧ CountsFit tw j cs
   | _ => False
 
-instance (j : Nat) : Decidable (SiteKind p md w j) := by
+instance (j : Nat) : Decidable (SiteKind p md w tw j) := by
   unfold SiteKind; split <;> infer_instance
 
-/-- A `gas_metadata` site: a constant gas libfunc on the owner, whose amount fits the wallet. -/
+/-- A `gas_metadata` site: a gas libfunc on the owner, whose amount fits the wallet. -/
 def SiteOk (j : Nat) : Prop :=
-  inDom own j = true ∧ (ownerOf own j).isSome = true ∧ SiteKind p md w j
+  inDom own j = true ∧ (ownerOf own j).isSome = true ∧ SiteKind p md w tw j
 
-instance (j : Nat) : Decidable (SiteOk p md w own j) := by
+instance (j : Nat) : Decidable (SiteOk p md w tw own j) := by
   unfold SiteOk; infer_instance
 
-/-- The owner at an entry is the function's unique gas parameter, or it has none. -/
+/-- The owner at an entry is the function's unique gas parameter, or it has none; the pinned
+variables are its `BuiltinCosts` parameters. -/
 def EntryOwner (f : SFunc) : Prop :=
+  pinOf pin f.entry = costParams p f ∧
   match ownerOf own f.entry, Automatic.gasId p with
   | some x, some ty => f.params.filter (·.2 == ty) = [(x, ty)] ∧ f.rets.count ty = 1 ∧
       (rp[f.entry]?).join = some (f.rets.idxOf ty)
@@ -290,15 +505,21 @@ def EntryOwner (f : SFunc) : Prop :=
   | none, none => True
   | some _, none => False
 
-instance (f : SFunc) : Decidable (EntryOwner p own rp f) := by
-  unfold EntryOwner; split <;> infer_instance
+instance (f : SFunc) : Decidable (EntryOwner p pin own rp f) := by
+  unfold EntryOwner
+  have : ∀ (P : Prop) (Q : Prop), Decidable P → Decidable Q → Decidable (P ∧ Q) := fun _ _ _ _ =>
+    inferInstance
+  apply this
+  · infer_instance
+  · split <;> infer_instance
 
-/-- A function entry: in the domain, with a satisfiable entry bound and the owner its unique
-gas parameter (or no gas parameter at all). -/
+/-- A function entry: in the domain, with an entry bound satisfiable for all prices below
+`priceCap`, and the owner its unique gas parameter (or no gas parameter at all). -/
 def EntryOk (f : SFunc) : Prop :=
-  inDom own f.entry = true ∧ w f.entry < 2^64 ∧ EntryOwner p own rp f
+  inDom own f.entry = true ∧ w f.entry + tokenSum (fun _ => priceCap) (twOf tw f.entry) < 2^64 ∧
+    EntryOwner p pin own rp f
 
-instance (f : SFunc) : Decidable (EntryOk p w own rp f) := by
+instance (f : SFunc) : Decidable (EntryOk p w tw pin own rp f) := by
   unfold EntryOk; infer_instance
 
 end Checks
@@ -313,15 +534,19 @@ structure Composed (p : V1.Sierra) (md : Meta) (r : Report) where
   own : Array Slot
   /-- The gas slot among the enclosing function's returned values. -/
   rp : Array (Option Nat)
+  /-- The token wallet of every statement. -/
+  tw : Array (List Int)
+  /-- The variables pinned to the runner's table at every statement. -/
+  pin : Array (List Nat)
   /-- One role per statement of the graph. -/
   size : own.size = pricing.settlement.graph.size
   /-- The local conditions hold at every statement of the domain. -/
-  stmts : AllOk p md pricing.settlement.graph pricing.settlement.solution.amount own rp
-  /-- Every `gas_metadata` obligation is a covered constant gas site. -/
+  stmts : AllOk p md pricing.settlement.graph pricing.settlement.solution.amount tw pin own rp
+  /-- Every `gas_metadata` obligation is a covered gas site. -/
   sites : ∀ x ∈ r.uses, x.2 = .gas_metadata →
-    SiteOk p md pricing.settlement.solution.reserve own x.1
+    SiteOk p md pricing.settlement.solution.reserve tw own x.1
   /-- Every function entry is covered. -/
-  entries : ∀ f ∈ p.funcs, EntryOk p pricing.settlement.solution.reserve own rp f
+  entries : ∀ f ∈ p.funcs, EntryOk p pricing.settlement.solution.reserve tw pin own rp f
 
 namespace Composed
 
@@ -329,12 +554,13 @@ variable {p : V1.Sierra} {md : Meta} {r : Report}
 
 /-- The solver's graph. -/
 abbrev graph (c : Composed p md r) : Array GStmt := c.pricing.settlement.graph
-/-- The solved wallet. -/
+/-- The solved wallet (`Const` token). -/
 abbrev w (c : Composed p md r) : Nat → Int := c.pricing.settlement.solution.reserve
 /-- The solved transfer amounts. -/
 abbrev amt (c : Composed p md r) : Nat → Int := c.pricing.settlement.solution.amount
-/-- The ledger view. -/
-abbrev L (c : Composed p md r) : Layout := layout p md c.graph c.w c.own c.rp
+/-- The ledger view in run context `H`. -/
+abbrev L (c : Composed p md r) (H : Sierra.RunContext) : Layout :=
+  layout p md c.graph c.w c.tw c.pin c.own c.rp H
 
 theorem funded (c : Composed p md r) : HairyCairoSpec.Gas.funded c.graph c.w c.amt = true :=
   HairyCairoChecker.Gas.solve_funded c.pricing.settlement.solved
@@ -347,16 +573,24 @@ section Proofs
 
 variable {p : V1.Sierra} {md : Meta}
 
-theorem plain_of_move {impl : Impl} {a o : Nat} (h : moveOf impl = some (a, o)) :
-    impl ≠ .mulWitness ∧ impl ≠ .wordWitness ∧ impl ≠ .doubleDiv ∧ impl ≠ .quadDiv ∧
-      impl ≠ .inverse := by
-  refine ⟨?_, ?_, ?_, ?_, ?_⟩ <;> (rintro rfl; simp [moveOf] at h)
+/-- Implementations whose strict meaning is their relation. -/
+def plainImpl : Impl → Bool
+  | .mulWitness | .wordWitness | .doubleDiv | .quadDiv | .inverse => false
+  | _ => true
 
-/-- At a gas-moving implementation the strict meaning is the implementation's relation. -/
-theorem strict_of_move {i : Nat} {impl : Impl} {args : List Nat} {brs : List SBranch} {a o : Nat}
-    (h : sourceAt p md i = some (impl, args, brs)) (mv : moveOf impl = some (a, o)) :
+theorem plain_of_move {impl : Impl} {a o : Nat} (h : moveOf impl = some (a, o)) :
+    plainImpl impl = true := by
+  cases impl <;> simp_all [moveOf, plainImpl]
+
+/-- At a plain implementation the strict meaning is the implementation's relation. -/
+theorem strict_of_plain {i : Nat} {impl : Impl} {args : List Nat} {brs : List SBranch}
+    (h : sourceAt p md i = some (impl, args, brs)) (pl : plainImpl impl = true) :
     strictMeaning p md i = some (.invoke impl.sem args (branchTargets i brs)) := by
-  obtain ⟨n1, n2, n3, n4, n5⟩ := plain_of_move mv
+  have n1 : impl ≠ .mulWitness := by rintro rfl; simp [plainImpl] at pl
+  have n2 : impl ≠ .wordWitness := by rintro rfl; simp [plainImpl] at pl
+  have n3 : impl ≠ .doubleDiv := by rintro rfl; simp [plainImpl] at pl
+  have n4 : impl ≠ .quadDiv := by rintro rfl; simp [plainImpl] at pl
+  have n5 : impl ≠ .inverse := by rintro rfl; simp [plainImpl] at pl
   have hm := meaning_of_sourceAt h
   have hd : deferredAt p md i = none := by
     unfold deferredAt; rw [h]; split <;> simp_all
@@ -389,21 +623,49 @@ theorem net_zero {w amt : Nat → Int} {i t : Nat} {k : BCost} (z : zeroTransfer
   | _ => simp_all [zeroTransfer, base, HairyCairoSpec.Gas.net, HairyCairoSpec.Gas.fee,
       HairyCairoSpec.Gas.transfer]
 
-/-- The relation of a gas-moving implementation moves the counter as the solved graph allows. -/
+theorem tokFee_nonneg (impl : Impl) (b j : Nat) : 0 ≤ tokFee impl b j := by
+  unfold tokFee; split
+  · split <;> decide
+  · decide
+
+theorem tokFeeAt_nonneg (i b j : Nat) : 0 ≤ tokFeeAt p md i b j := by
+  unfold tokFeeAt; split
+  · exact tokFee_nonneg _ _ _
+  · decide
+
+private theorem prices_nonneg (H : Sierra.RunContext) : ∀ j, 0 ≤ H.prices j :=
+  HairyCairoSpec.Gas.price_nonneg _ _
+
+private theorem tokMove_sum_zero {ps : Nat → Int} {impl : Impl} {b : Nat}
+    (h : ∀ j, tokMove impl b j = 0) : tokenSum ps (tokMove impl b) = 0 := by
+  rw [HairyCairoSpec.Gas.tokenSum_congr h, HairyCairoSpec.Gas.tokenSum_zero]
+
+/-- The relation of a gas-moving implementation moves the counter as the solved graph allows,
+priced with the run's table. -/
 theorem delta_of_impl {impl : Impl} {a o b t : Nat} {k : BCost} {w amt : Nat → Int} {i : Nat}
+    {H : Sierra.RunContext} {ok : List Value → Prop} {Ti Tt Tf : Int}
     (mv : moveOf impl = some (a, o)) (fits : kindFits impl (amt i) b k = true)
     (priced : HairyCairoSpec.Gas.priced w amt i (t, k) = true)
-    (edge : HairyCairoSpec.Gas.net w amt (i, t, k) + w t ≤ w i) (pos : 0 ≤ base k) (wt : 0 ≤ w t) :
-    Delta impl.sem b a o (w i) (w t) (base k) := by
-  have copy : zeroTransfer k = true → base k + w t ≤ w i := fun z => by
-    rw [net_zero z] at edge; exact edge
+    (edge : HairyCairoSpec.Gas.net w amt (i, t, k) + w t ≤ w i) (pos : 0 ≤ base k) (wt : 0 ≤ w t)
+    (tok : Tf + tokenSum H.prices (tokMove impl b) + Tt ≤ Ti) (tf : 0 ≤ Tf) (tt : 0 ≤ Tt)
+    (tbl : ∀ n cs, impl = .withdrawGasAll n cs → ∀ vals, ok vals → HairyCairoSpec.Gas.TableArg H vals) :
+    Delta impl.sem H ok b a o (w i + Ti) (w t + Tt) (base k + Tf) := by
+  have copy : zeroTransfer k = true → (∀ j, tokMove impl b j = 0) →
+      base k + Tf + (w t + Tt) ≤ w i + Ti := fun z m => by
+    rw [net_zero z] at edge
+    rw [tokMove_sum_zero m] at tok
+    omega
   unfold moveOf at mv
   split at mv
-  · cases mv; exact HairyCairoSpec.Gas.copies_identity.delta (copy (by simpa [kindFits] using fits))
-  · cases mv; exact HairyCairoSpec.Gas.copies_identity.delta (copy (by simpa [kindFits] using fits))
-  · cases mv; exact HairyCairoSpec.Gas.copies_duplicate.delta (copy (by simpa [kindFits] using fits))
+  · cases mv
+    exact HairyCairoSpec.Gas.copies_identity.delta (copy (by simpa [kindFits] using fits) (fun _ => rfl))
+  · cases mv
+    exact HairyCairoSpec.Gas.copies_identity.delta (copy (by simpa [kindFits] using fits) (fun _ => rfl))
+  · cases mv
+    exact HairyCairoSpec.Gas.copies_duplicate.delta (copy (by simpa [kindFits] using fits) (fun _ => rfl))
   · rename_i n
     cases mv
+    rw [tokMove_sum_zero (fun _ => rfl)] at tok
     simp only [kindFits] at fits
     unfold redepositFits at fits
     split at fits
@@ -411,16 +673,36 @@ theorem delta_of_impl {impl : Impl} {a o b t : Nat} {k : BCost} {w amt : Nat →
       simp only [beq_iff_eq] at fits
       simp only [HairyCairoSpec.Gas.priced, HairyCairoSpec.Gas.fee, fits, beq_iff_eq] at priced
       simp only [base] at pos ⊢
-      exact HairyCairoSpec.Gas.delta_redeposit (k := n) (wi := w i) (wt := w t) (c := c)
-        (by omega) (by omega)
+      exact HairyCairoSpec.Gas.delta_redeposit (k := n) (by omega) (by omega)
     · contradiction
   · rename_i n
     cases mv
-    exact (HairyCairoSpec.Gas.copies_unspent n).delta (copy (by simpa [kindFits] using fits))
+    exact (HairyCairoSpec.Gas.copies_unspent n).delta (copy (by simpa [kindFits] using fits) (fun _ => rfl))
+  · rename_i q d n cs
+    cases mv
+    cases q with
+    | true =>
+      simp only [kindFits, Bool.and_eq_true] at fits
+      exact (HairyCairoSpec.Gas.copies_query n cs).delta (copy fits.2 (fun _ => rfl))
+    | false =>
+      simp only [kindFits, Bool.and_eq_true] at fits
+      obtain ⟨len, fits⟩ := fits
+      unfold redepositFits at fits
+      split at fits
+      · rename_i c
+        simp only [beq_iff_eq] at fits
+        simp only [HairyCairoSpec.Gas.priced, HairyCairoSpec.Gas.fee, fits, beq_iff_eq] at priced
+        simp only [base] at pos ⊢
+        have ch := HairyCairoSpec.Gas.charge_eq H n (shaped_sound len)
+        have hm : tokMove (.pricedRefund false d n cs) b = fun j => (cs.getD j 0 : Int) := rfl
+        rw [hm] at tok
+        exact HairyCairoSpec.Gas.delta_refund (by omega) (by omega)
+      · contradiction
   · cases mv
-    exact HairyCairoSpec.Gas.copies_storeLocal.delta (copy (by simpa [kindFits] using fits))
+    exact HairyCairoSpec.Gas.copies_storeLocal.delta (copy (by simpa [kindFits] using fits) (fun _ => rfl))
   · rename_i n
     cases mv
+    rw [tokMove_sum_zero (fun _ => rfl)] at tok
     simp only [kindFits] at fits
     unfold withdrawFits at fits
     split at fits
@@ -428,13 +710,86 @@ theorem delta_of_impl {impl : Impl} {a o b t : Nat} {k : BCost} {w amt : Nat →
       simp only [beq_iff_eq] at fits
       simp only [HairyCairoSpec.Gas.priced, HairyCairoSpec.Gas.fee, fits, beq_iff_eq] at priced
       simp only [base]
-      exact HairyCairoSpec.Gas.delta_withdraw_ok (k := n) (wi := w i) (wt := w t) (c := c) (by omega)
+      exact HairyCairoSpec.Gas.delta_withdraw_ok (k := n) (by omega)
     · rename_i c
       simp only [HairyCairoSpec.Gas.net, HairyCairoSpec.Gas.fee, HairyCairoSpec.Gas.transfer] at edge
       simp only [base]
-      exact HairyCairoSpec.Gas.delta_withdraw_fail (k := n) (wi := w i) (wt := w t) (c := c) (by omega)
+      exact HairyCairoSpec.Gas.delta_withdraw_fail (k := n) (by omega)
+    · contradiction
+  · rename_i d n cs
+    cases mv
+    simp only [kindFits, Bool.and_eq_true] at fits
+    obtain ⟨len, fits⟩ := fits
+    unfold withdrawFits at fits
+    split at fits
+    · rename_i c
+      simp only [beq_iff_eq] at fits
+      simp only [HairyCairoSpec.Gas.priced, HairyCairoSpec.Gas.fee, fits, beq_iff_eq] at priced
+      simp only [base]
+      have ch := HairyCairoSpec.Gas.charge_eq H n (shaped_sound len)
+      have hm : tokMove (.pricedWithdrawal d n cs) 0 = fun j => -(cs.getD j 0 : Int) := rfl
+      rw [hm, HairyCairoSpec.Gas.tokenSum_neg] at tok
+      exact HairyCairoSpec.Gas.delta_priced_ok (by omega)
+    · rename_i c
+      rw [tokMove_sum_zero (fun _ => rfl)] at tok
+      simp only [HairyCairoSpec.Gas.net, HairyCairoSpec.Gas.fee, HairyCairoSpec.Gas.transfer] at edge
+      simp only [base]
+      exact HairyCairoSpec.Gas.delta_priced_fail (by omega)
+    · contradiction
+  · rename_i n cs
+    cases mv
+    simp only [kindFits, Bool.and_eq_true] at fits
+    obtain ⟨len, fits⟩ := fits
+    unfold withdrawFits at fits
+    split at fits
+    · rename_i c
+      simp only [beq_iff_eq] at fits
+      simp only [HairyCairoSpec.Gas.priced, HairyCairoSpec.Gas.fee, fits, beq_iff_eq] at priced
+      simp only [base]
+      have ch := HairyCairoSpec.Gas.charge_eq H n (shaped_sound len)
+      have hm : tokMove (.withdrawGasAll n cs) 0 = fun j => -(cs.getD j 0 : Int) := rfl
+      rw [hm, HairyCairoSpec.Gas.tokenSum_neg] at tok
+      exact (HairyCairoSpec.Gas.delta_all_ok (by omega)).mono (tbl n cs rfl)
+    · rename_i c
+      rw [tokMove_sum_zero (fun _ => rfl)] at tok
+      simp only [HairyCairoSpec.Gas.net, HairyCairoSpec.Gas.fee, HairyCairoSpec.Gas.transfer] at edge
+      simp only [base]
+      exact HairyCairoSpec.Gas.delta_all_fail (by omega)
     · contradiction
   · cases mv
+
+/-- The relation of a pin source produces the runner's table in its slot. -/
+theorem pinOut_of_src {impl : Impl} {args : List Nat} {pin : Array (List Nat)} {i o b : Nat}
+    {H : Sierra.RunContext} {ok : List Value → Prop} (src : PinSrc pin impl args i o)
+    (hok : ∀ vals, ok vals → ∀ x, args[0]? = some x → x ∈ pinOf pin i →
+      vals[0]? = some [H.priceTable]) :
+    HairyCairoSpec.Gas.PinOut impl.sem H ok b o H.priceTable := by
+  unfold PinSrc at src
+  split at src
+  · subst src; exact (HairyCairoSpec.Gas.pin_getBuiltinCosts : HairyCairoSpec.Gas.PinOut
+      Sierra.getBuiltinCosts H ok b 0 H.priceTable)
+  · obtain ⟨rfl, src⟩ := src
+    split at src
+    · rename_i x hx
+      exact HairyCairoSpec.Gas.copies_identity.pin.mono fun vals h => hok vals h x hx src
+    · exact src.elim
+  · obtain ⟨rfl, src⟩ := src
+    split at src
+    · rename_i x hx
+      exact HairyCairoSpec.Gas.copies_identity.pin.mono fun vals h => hok vals h x hx src
+    · exact src.elim
+  · obtain ⟨ho, src⟩ := src
+    split at src
+    · rename_i x hx
+      rcases ho with rfl | rfl
+      · exact HairyCairoSpec.Gas.copies_duplicate.pin.mono fun vals h => hok vals h x hx src
+      · exact HairyCairoSpec.Gas.copies_duplicate_second.pin.mono fun vals h => hok vals h x hx src
+    · exact src.elim
+  · exact src.elim
+
+theorem plain_of_src {impl : Impl} {args : List Nat} {pin : Array (List Nat)} {i o : Nat}
+    (src : PinSrc pin impl args i o) : plainImpl impl = true := by
+  cases impl <;> simp_all [PinSrc, plainImpl]
 
 end Proofs
 
@@ -442,19 +797,34 @@ namespace Composed
 
 variable {p : V1.Sierra} {md : Meta} {r : Report}
 
-/-- **The decided conditions are the ledger's local conditions.** -/
-theorem sound (c : Composed p md r) : Sound c.L := by
+theorem stmtAt (c : Composed p md r) {i : Nat} (d : inDom c.own i = true) :
+    StmtOk p md c.graph c.amt c.tw c.pin c.own c.rp i :=
+  c.stmts _ (c.size ▸ inDom_lt d) d
+
+theorem tokenWallet_nonneg (c : Composed p md r) (H : Sierra.RunContext) {i : Nat}
+    (d : inDom c.own i = true) : 0 ≤ tokenSum H.prices (twOf c.tw i) :=
+  HairyCairoSpec.Gas.tokenSum_nonneg (prices_nonneg H) (c.stmtAt d).1
+
+theorem tokenFee_nonneg (H : Sierra.RunContext) (i b : Nat) :
+    0 ≤ tokenSum H.prices (tokFeeAt p md i b) :=
+  HairyCairoSpec.Gas.tokenSum_nonneg (prices_nonneg H) fun j _ => tokFeeAt_nonneg i b j
+
+/-- **The decided conditions are the ledger's local conditions**, in every run context. -/
+theorem sound (c : Composed p md r) (H : Sierra.RunContext) : Sound (c.L H) H := by
   have F := c.funded
-  have stmtAt : ∀ {i}, inDom c.own i = true → StmtOk p md c.graph c.amt c.own c.rp i := fun d =>
-    c.stmts _ (c.size ▸ inDom_lt d) d
   have wAt : ∀ {i}, inDom c.own i = true → 0 ≤ c.w i := fun d =>
     HairyCairoSpec.Gas.funded.statement F (c.size ▸ inDom_lt d)
+  have hw : ∀ j, (c.L H).w j = c.w j + tokenSum H.prices (twOf c.tw j) := fun _ => rfl
+  have ho' : ∀ j, (c.L H).owner j = ownerOf c.own j := fun _ => rfl
+  have hpin : ∀ j, (c.L H).pin j = pinOf c.pin j := fun _ => rfl
+  have htab : (c.L H).table = H.priceTable := rfl
+  have pos := prices_nonneg H
   refine ⟨?_, ?_, ?_⟩
   · -- invocations
     intro i sem args brs dom hp b t xs br
-    have ok := stmtAt dom
+    have ok := (c.stmtAt dom).2
     simp only [layout] at hp
-    simp only [StmtOk, hp] at ok
+    simp only [hp] at ok
     unfold InvokeCheck at ok
     split at ok
     case h_2 => exact ok.elim
@@ -467,23 +837,36 @@ theorem sound (c : Composed p md r) : Sound c.L := by
     obtain ⟨⟨t', k⟩, hb⟩ : ∃ q, bs[b]? = some q :=
       ⟨_, List.getElem?_eq_getElem (len ▸ bl)⟩
     rw [hb] at at_b
-    obtain ⟨rfl, nc, pos, dt, rpEq, owner⟩ := at_b
+    obtain ⟨ht', nc, bpos, dt, rpEq, owner, tokc, pinc⟩ := at_b
+    subst t'
     have hi : i < c.graph.size := c.size ▸ inDom_lt dom
     obtain ⟨priced, edge⟩ := HairyCairoSpec.Gas.funded.edge F hi row (List.mem_of_getElem? hb)
-    have fee : c.L.fee i b = base k := feeOf_of row hb nc
-    have hw : ∀ j, c.L.w j = c.w j := fun _ => rfl
-    have ho' : ∀ j, c.L.owner j = ownerOf c.own j := fun _ => rfl
-    refine ⟨dt, ?_, wAt dt, rpEq, ?_⟩
-    · rw [fee]; exact pos
-    · unfold HairyCairoSpec.Gas.Moves
+    dsimp only at edge priced
+    have fee : (c.L H).fee i b = base k + tokenSum H.prices (tokFeeAt p md i b) := by
+      show feeOf c.graph c.w i b + _ = _
+      rw [feeOf_of row hb nc]
+    have tsum := HairyCairoSpec.Gas.tokenSum_split pos tokc
+    have tt := c.tokenWallet_nonneg H dt
+    have tf := tokenFee_nonneg (p := p) (md := md) H i b
+    refine ⟨dt, ?_, ?_, rpEq, ?_, ?_⟩
+    · rw [fee]; omega
+    · rw [hw]; have := wAt dt; omega
+    · -- the owner
+      unfold HairyCairoSpec.Gas.Moves
       simp only [fee, hw, ho']
+      have silent : NoCredit p md i b → zeroTransfer k = true →
+          base k + tokenSum H.prices (tokFeeAt p md i b) +
+            (c.w t + tokenSum H.prices (twOf c.tw t)) ≤ c.w i + tokenSum H.prices (twOf c.tw i) := by
+        intro nocr z
+        rw [net_zero z] at edge
+        have := HairyCairoSpec.Gas.tokenSum_nonneg pos nocr
+        omega
       unfold OwnerOk at owner
       split
       · rename_i ho
         rw [ho] at owner
-        obtain ⟨ht, z⟩ := owner
-        rw [net_zero z] at edge
-        exact ⟨ht, edge⟩
+        obtain ⟨ht, z, nocr⟩ := owner
+        exact ⟨ht, silent nocr z⟩
       · rename_i x ho
         rw [ho] at owner
         simp only at owner
@@ -497,45 +880,80 @@ theorem sound (c : Composed p md r) : Sound c.L := by
           split at owner
           case h_2 => exact owner.elim
           rename_i a o mv
-          obtain ⟨at_a, fits, rest⟩ := owner
+          obtain ⟨at_a, fits, tbl, rest⟩ := owner
           split at rest
           case h_2 => exact rest.elim
           rename_i y at_o
           obtain ⟨only, ht⟩ := rest
-          have strict := strict_of_move src mv
+          have strict := strict_of_plain src (plain_of_move mv)
           rw [hp] at strict
           simp only [Option.some.injEq, PStmt.invoke.injEq] at strict
-          obtain ⟨rfl, -, -⟩ := strict
+          obtain ⟨rfl, rfl, -⟩ := strict
+          have hmv : tokMoveAt p md i b = tokMove impl b := by
+            funext j; simp only [tokMoveAt, src]
+          rw [hmv] at tsum
           refine ⟨a, o, y, at_a, at_o, fun j hj => only j
             (List.getElem?_eq_some_iff.mp hj).choose hj, ht, ?_⟩
-          exact delta_of_impl mv fits priced edge pos (wAt dt)
+          refine delta_of_impl mv fits priced edge bpos (wAt dt) tsum tf tt ?_
+          rintro n cs rfl vals hok
+          simp only [TableOk] at tbl
+          split at tbl
+          · rename_i x2 hx2
+            have := hok 2 x2 hx2 (by rw [hpin]; exact tbl)
+            rw [htab] at this
+            exact this
+          · exact tbl.elim
         · rename_i mem
-          obtain ⟨nx, ht, z⟩ := owner
-          rw [net_zero z] at edge
-          exact Or.inl ⟨mem, nx, ht, edge⟩
+          obtain ⟨nx, ht, z, nocr⟩ := owner
+          exact Or.inl ⟨mem, nx, ht, silent nocr z⟩
+    · -- the pinned variables
+      intro y hy
+      rw [hpin] at hy
+      rcases pinc y hy with ⟨mi, na, nx⟩ | ⟨at_o, only, from_⟩
+      · exact Or.inl ⟨by rw [hpin]; exact mi, na, nx⟩
+      · right
+        refine ⟨xs.idxOf y, at_o, fun j hj => only j (List.getElem?_eq_some_iff.mp hj).choose hj, ?_⟩
+        unfold PinFrom at from_
+        split at from_
+        case h_2 => exact from_.elim
+        rename_i impl args' sbrs src
+        have strict := strict_of_plain src (plain_of_src from_)
+        rw [hp] at strict
+        simp only [Option.some.injEq, PStmt.invoke.injEq] at strict
+        obtain ⟨rfl, rfl, -⟩ := strict
+        rw [htab]
+        exact pinOut_of_src from_ fun vals h x hx mem => by
+          have := h 0 x hx (by rw [hpin]; exact mem)
+          rw [htab] at this
+          exact this
   · -- calls
     intro i e ps args xs dom hp
-    have ok := stmtAt dom
+    have ok := (c.stmtAt dom).2
     simp only [layout] at hp
-    simp only [StmtOk, hp] at ok
+    simp only [hp] at ok
     unfold CallCheck at ok
     split at ok
     case h_2 => exact ok.elim
     rename_i t' e' cst row
-    obtain ⟨ht', he', elt, cpos, de, dn, rpEq, pass⟩ := ok
+    obtain ⟨ht', he', elt, cpos, de, dn, rpEq, pass, ctok, cpins⟩ := ok
     subst t'
     subst e'
     have hi : i < c.graph.size := c.size ▸ inDom_lt dom
     obtain ⟨-, edge⟩ := HairyCairoSpec.Gas.funded.edge F hi row (List.mem_singleton_self _)
     simp only [HairyCairoSpec.Gas.net, HairyCairoSpec.Gas.fee, HairyCairoSpec.Gas.transfer,
       Bool.false_eq_true, ↓reduceIte] at edge
-    have fee : c.L.fee i 0 = cst := by
-      show feeOf c.graph c.w i 0 = cst
+    have fee : (c.L H).fee i 0 = cst + tokenSum H.prices (tokFeeAt p md i 0) := by
+      show feeOf c.graph c.w i 0 + _ = _
       unfold feeOf; rw [row]; rfl
-    have hw : ∀ j, c.L.w j = c.w j := fun _ => rfl
-    have ho' : ∀ j, c.L.owner j = ownerOf c.own j := fun _ => rfl
-    refine ⟨de, dn, ?_, HairyCairoSpec.Gas.funded.statement F elt, wAt dn, rpEq, ?_, ?_⟩
-    · rw [fee]; exact cpos
+    have tsum := HairyCairoSpec.Gas.tokenSum_split pos ctok
+    have te := c.tokenWallet_nonneg H de
+    have tn := c.tokenWallet_nonneg H dn
+    have tf := tokenFee_nonneg (p := p) (md := md) H i 0
+    have we := HairyCairoSpec.Gas.funded.statement F elt
+    refine ⟨de, dn, ?_, ?_, ?_, rpEq, ?_, ?_, ?_⟩
+    · rw [fee]; omega
+    · rw [hw]; omega
+    · rw [hw]; have := wAt dn; omega
     · rw [fee, hw, hw, hw]; omega
     · unfold HairyCairoSpec.Gas.Passes
       unfold PassOk at pass
@@ -557,11 +975,23 @@ theorem sound (c : Composed p md r) : Sound c.L := by
           fun j hj => onlyP j (List.getElem?_eq_some_iff.mp hj).choose hj, hro, at_o,
           fun j hj => onlyX j (List.getElem?_eq_some_iff.mp hj).choose hj, ht⟩
       · rename_i z hi he; rw [hi, he] at pass; exact pass
+    · obtain ⟨enter, after⟩ := cpins
+      refine ⟨fun z hz => ?_, fun y hy => ?_⟩
+      · rw [hpin] at hz
+        obtain ⟨at_p, only, arg⟩ := enter z hz
+        split at arg
+        case h_2 => exact arg.elim
+        rename_i x hx
+        exact ⟨ps.idxOf z, x, at_p, fun j hj => only j (List.getElem?_eq_some_iff.mp hj).choose hj,
+          hx, by rw [hpin]; exact arg⟩
+      · rw [hpin] at hy
+        obtain ⟨mi, na, nx⟩ := after y hy
+        exact ⟨by rw [hpin]; exact mi, na, nx⟩
   · -- returns
     intro i args dom hp
-    have ok := stmtAt dom
+    have ok := (c.stmtAt dom).2
     simp only [layout] at hp
-    simp only [StmtOk, hp] at ok
+    simp only [hp] at ok
     obtain ⟨-, ret⟩ := ok
     unfold RetCheck at ret
     unfold HairyCairoSpec.Gas.RetOk
@@ -577,69 +1007,105 @@ theorem sound (c : Composed p md r) : Sound c.L := by
       · rename_i o hro; exact ⟨o, hro, ret⟩
       · exact ret.elim
 
-/-- What a reachable `gas_metadata` site satisfies. -/
-def SiteSafe (p : V1.Sierra) (md : Meta) (w : Nat → Int) (owner : Nat → Option Nat) (j : Nat)
-    (W : Env Value) : Prop :=
-  ∃ x, ∃ g : Felt, owner j = some x ∧ W.find? x = some [g] ∧ (g.val : Int) + w j < 2^64 ∧
+/-- What a reachable `gas_metadata` site satisfies, with the wallet `W` of the run. -/
+def SiteSafe (p : V1.Sierra) (md : Meta) (H : Sierra.RunContext) (W : Nat → Int)
+    (owner : Nat → Option Nat) (j : Nat) (Wv : Env Value) : Prop :=
+  ∃ x, ∃ g : Felt, owner j = some x ∧ Wv.find? x = some [g] ∧ (g.val : Int) + W j < 2^64 ∧
     match sourceAt p md j with
     | some (.withdrawGas _, _, _) => g.val < 2^128
+    | some (.pricedWithdrawal _ _ _, _, _) => g.val < 2^128
+    | some (.withdrawGasAll _ _, _, _) => g.val < 2^128
     | some (.redepositGas k, _, _) =>
       HairyCairoSpec.Math.Redeposit.Admits k g.val ∧ (g + Felt.ofNat' k).val = g.val + k
     | some (.unspentGas k, _, _) => g.val + k < 2^64
+    | some (.pricedRefund false _ k cs, _, _) =>
+      HairyCairoSpec.Math.Redeposit.Admits (H.charge k cs) g.val ∧
+        (g + Felt.ofNat' (H.charge k cs)).val = g.val + H.charge k cs
+    | some (.pricedRefund true _ k cs, _, _) => g.val + H.charge k cs < 2^64
     | _ => False
 
-/-- **Whole-program discharge of `gas_metadata`.** For every function of the program, every
-execution started at its entry with counter `g0` and `g0 + wallet(entry) < 2^64`:
+/-- A priced amount within the site's wallet. -/
+private theorem charge_le (c : Composed p md r) (H : Sierra.RunContext) {j k : Nat} {cs : List Nat}
+    (kw : (k : Int) ≤ c.w j) (fit : CountsFit c.tw j cs) :
+    (H.charge k cs : Int) ≤ c.w j + tokenSum H.prices (twOf c.tw j) := by
+  rw [HairyCairoSpec.Gas.charge_eq H k (shaped_sound fit.1)]
+  have := HairyCairoSpec.Gas.tokenSum_mono (ps := H.prices) (prices_nonneg H) fit.2
+  omega
+
+/-- **Whole-program discharge of `gas_metadata`.** For every function of the program and every
+run context `H`, every execution started at its entry with counter `g0`, with its
+`BuiltinCosts` parameters holding the runner's table pointer, and with the priced entry bound
+`g0 + wallet(entry) + Σ_j price_j · token_wallet(entry, j) < 2^64`:
 
 1. every finite prefix that reaches a statement carrying a `gas_metadata` obligation reaches it
-   with the owner holding a counter `g` with `g + wallet < 2^64`; there a refund does not wrap
-   (`g + k < 2^64` and the field sum is the integer sum), an unspent reading fits, and a
-   withdrawal's typing precondition `g < 2^128` holds;
-2. every returning execution, with its modelled cost `s ≥ 0` (the sum of the solver's fees of
+   with the owner holding a counter `g` with `g + priced wallet < 2^64`; there a refund
+   (constant or runtime-priced) does not wrap (`g + amount < 2^64` and the field sum is the
+   integer sum), an unspent reading fits, and a withdrawal's typing precondition `g < 2^128`
+   holds;
+2. every returning execution, with its modelled cost `s ≥ 0` (the sum of the priced fees of
    every branch taken, callees included), returns a counter `out` with
-   `out + s ≤ g0 + wallet(entry)`. -/
+   `out + s ≤ g0 + priced wallet(entry)`. -/
 theorem discharges (c : Composed p md r) {f : SFunc} (hf : f ∈ p.funcs) {H : Sierra.RunContext}
-    {V : Env Value} {g0 : Int} (lv : level c.L f.entry V = some g0)
-    (budget : g0 + c.w f.entry < 2^64) :
+    {V : Env Value} {g0 : Int} (lv : level (c.L H) f.entry V = some g0)
+    (pins : PinsHold (c.L H) f.entry V) (budget : g0 + (c.L H).w f.entry < 2^64) :
     (∀ j W, (j, ProofScope.gas_metadata) ∈ r.uses → Prefix (strictMeaning p md) H f.entry V j W →
-      SiteSafe p md c.w (ownerOf c.own) j W) ∧
+      SiteSafe p md H (c.L H).w (ownerOf c.own) j W) ∧
     (∀ vs, Returns (strictMeaning p md) H f.entry V vs →
-      ∃ s, Costed c.L H f.entry V vs s ∧ 0 ≤ s ∧
-        ∃ out, outLevel c.L f.entry vs = some out ∧ 0 ≤ out ∧ out + s ≤ g0 + c.w f.entry) := by
-  have S := c.sound
+      ∃ s, Costed (c.L H) H f.entry V vs s ∧ 0 ≤ s ∧
+        ∃ out, outLevel (c.L H) f.entry vs = some out ∧ 0 ≤ out ∧
+          out + s ≤ g0 + (c.L H).w f.entry) := by
+  have S := c.sound H
   have entry := c.entries f hf
-  have dom : c.L.dom f.entry := entry.1
-  have we : 0 ≤ c.w f.entry :=
-    HairyCairoSpec.Gas.funded.statement c.funded (c.size ▸ inDom_lt entry.1)
-  refine ⟨fun j W use pf => ?_, fun vs ret => S.returns ret dom lv budget we⟩
-  obtain ⟨dj, wj, g', lj, gpos, bound⟩ := S.reach pf dom lv budget we
-  have hw : ∀ j, c.L.w j = c.w j := fun _ => rfl
-  simp only [hw] at bound wj
+  have dom : (c.L H).dom f.entry := entry.1
+  have we : 0 ≤ (c.L H).w f.entry := by
+    have := HairyCairoSpec.Gas.funded.statement c.funded (c.size ▸ inDom_lt entry.1)
+    have := c.tokenWallet_nonneg H entry.1
+    show 0 ≤ c.w f.entry + _
+    omega
+  refine ⟨fun j W use pf => ?_, fun vs ret => S.returns ret dom lv budget we pins⟩
+  obtain ⟨dj, wj, -, g', lj, gpos, bound⟩ := S.reach pf dom lv budget we pins
   have site := c.sites (j, .gas_metadata) use rfl
   simp only at site
   obtain ⟨_, owned, kind⟩ := site
-  unfold SiteKind at kind
   obtain ⟨x, hx⟩ := Option.isSome_iff_exists.mp owned
-  obtain ⟨cell, hc, rfl⟩ := (HairyCairoSpec.Gas.level_some (L := c.L) hx).mp lj
-  have room : (cell.val : Int) + c.w j < 2^64 := by omega
+  obtain ⟨cell, hc, rfl⟩ := (HairyCairoSpec.Gas.level_some (L := c.L H) hx).mp lj
+  have room : (cell.val : Int) + (c.L H).w j < 2^64 := by omega
+  have hwj : (c.L H).w j = c.w j + tokenSum H.prices (twOf c.tw j) := rfl
+  have tj := c.tokenWallet_nonneg H dj
   refine ⟨x, cell, hx, hc, room, ?_⟩
+  unfold SiteKind at kind
   split at kind
-  next => omega
-  next k _ _ _ =>
+  next _ _ _ hs => simp only [hs]; omega
+  next _ _ _ _ hs => simp only [hs]; omega
+  next _ _ _ _ hs => simp only [hs]; omega
+  next k _ _ hs =>
+    simp only [hs]
     have fit : (k : Int) ≤ c.w j := kind
     have admits : HairyCairoSpec.Math.Redeposit.Admits k cell.val := by
       unfold HairyCairoSpec.Math.Redeposit.Admits; omega
     exact ⟨admits, (HairyCairoSpec.Refine.MathRedeposit.no_wrap admits).1⟩
-  next k _ _ _ =>
+  next k _ _ hs =>
+    simp only [hs]
     have fit : (k : Int) ≤ c.w j := kind
     omega
+  next q d k cs _ _ hs =>
+    have le := c.charge_le H kind.1 kind.2
+    cases q with
+    | false =>
+      simp only [hs]
+      have admits : HairyCairoSpec.Math.Redeposit.Admits (H.charge k cs) cell.val := by
+        unfold HairyCairoSpec.Math.Redeposit.Admits; omega
+      exact ⟨admits, (HairyCairoSpec.Refine.MathRedeposit.no_wrap admits).1⟩
+    | true =>
+      simp only [hs]
+      omega
   next => exact kind.elim
 
 /-- The level at an entry is the gas argument (or `0` without gas). -/
-theorem entry_level (c : Composed p md r) {e x : Nat} {V : Env Value} {g : Felt}
-    (owner : ownerOf c.own e = some x) (bound : V.find? x = some [g]) :
-    level c.L e V = some (g.val : Int) :=
-  (HairyCairoSpec.Gas.level_some (L := c.L) owner).mpr ⟨g, bound, rfl⟩
+theorem entry_level (c : Composed p md r) (H : Sierra.RunContext) {e x : Nat} {V : Env Value}
+    {g : Felt} (owner : ownerOf c.own e = some x) (bound : V.find? x = some [g]) :
+    level (c.L H) e V = some (g.val : Int) :=
+  (HairyCairoSpec.Gas.level_some (L := c.L H) owner).mpr ⟨g, bound, rfl⟩
 
 end Composed
 
@@ -647,6 +1113,11 @@ end Composed
 
 /-- The theorem a receipt cites. -/
 def theoremName : String := "HairyCairoChecker.Gas.Compose.Composed.discharges"
+
+/-- The precondition a receipt states: the priced entry bound, with prices read from the runtime
+`BuiltinCosts` table, and `BuiltinCosts` parameters holding the runner's table pointer. -/
+def precondition : String :=
+  "gas+wallet(entry)+sum(price*token_wallet(entry))<2^64; BuiltinCosts parameters hold the runner's table"
 
 /-- A function's role at its entry and its gas return slot. -/
 def entrySlot (gid : Option Nat) (f : SFunc) : Except String (Slot × Option Nat) :=
@@ -663,13 +1134,28 @@ private def libName (p : V1.Sierra) (i : Nat) : String :=
   | some (.invoke lf _ _) => ((p.libfuncs.lookup lf).map (·.generic)).getD "undeclared"
   | _ => "return"
 
-/-- The roles after statement `i`. -/
+/-- The pinned variables after branch `(t, xs)` of an invocation of `impl` on `args`. -/
+def pinsAfter (impl : Option Impl) (args xs : List Nat) (ps : List Nat) : List Nat :=
+  let kept := ps.filter fun y => !args.contains y && !xs.contains y
+  let pinnedArg := match args[0]? with
+    | some x => ps.contains x
+    | none => false
+  let fresh : List Nat := match impl with
+    | some (.getBuiltinCosts _) => xs.take 1
+    | some .rename | some .storeTemp => if pinnedArg then xs.take 1 else []
+    | some .dup => if pinnedArg then xs.take 2 else []
+    | _ => []
+  kept ++ fresh.filter fun y => !kept.contains y
+
+/-- The roles (and pinned variables) after statement `i`. -/
 def successors (p : V1.Sierra) (md : Meta) (own : Array Slot) (rp : Array (Option Nat)) (i : Nat)
-    (s : Slot) : Except String (List (Nat × Slot)) :=
+    (s : Slot) (ps : List Nat) : Except String (List (Nat × Slot × List Nat)) :=
   match strictMeaning p md i with
   | some (.ret _) => pure []
   | some (.invoke _ args brs) =>
-    brs.mapM fun (t, xs) =>
+    let impl := (sourceAt p md i).map (·.1)
+    brs.mapM fun (t, xs) => do
+      let ps' := pinsAfter impl args xs ps
       match s with
       | .gas x =>
         if x ∈ args then
@@ -678,33 +1164,37 @@ def successors (p : V1.Sierra) (md : Meta) (own : Array Slot) (rp : Array (Optio
             match moveOf impl with
             | some (_, o) =>
               match xs[o]? with
-              | some y => pure (t, .gas y)
+              | some y => pure (t, .gas y, ps')
               | none => throw s!"statement {i}: {libName p i} has no gas result"
             | none => throw s!"statement {i}: gas counter consumed by {libName p i}"
           | none => throw s!"statement {i}: gas counter consumed by {libName p i}"
-        else pure (t, s)
-      | _ => pure (t, s)
-  | some (.call e _ _ xs) =>
+        else pure (t, s, ps')
+      | _ => pure (t, s, ps')
+  | some (.call e _ args xs) =>
+    let ps' := ps.filter fun y => !args.contains y && !xs.contains y
     match s, own[e]?.getD .out with
     | .gas _, .gas _ =>
       match (rp[e]?).join with
       | some o =>
         match xs[o]? with
-        | some y => pure [(i + 1, .gas y)]
+        | some y => pure [(i + 1, .gas y, ps')]
         | none => throw s!"statement {i}: call without the gas result"
       | none => throw s!"statement {i}: callee without a gas return"
-    | .gas x, .gasless => pure [(i + 1, .gas x)]
-    | .gasless, .gasless => pure [(i + 1, .gasless)]
+    | .gas x, .gasless => pure [(i + 1, .gas x, ps')]
+    | .gasless, .gasless => pure [(i + 1, .gasless, ps')]
     | _, _ => throw s!"statement {i}: call into a function outside the composition"
   | none => throw s!"statement {i}: no Sierra meaning for {libName p i}"
 
-/-- Assign the role of every statement reachable from a function entry. Only the decided
-conditions (`AllOk`) carry authority; this computation proposes. -/
+private def sameSet (a b : List Nat) : Bool := a.all b.contains && b.all a.contains
+
+/-- Assign the role and the pinned variables of every statement reachable from a function
+entry. Only the decided conditions (`AllOk`) carry authority; this computation proposes. -/
 def propagate (p : V1.Sierra) (md : Meta) (n : Nat) :
-    Except String (Array Slot × Array (Option Nat)) := do
+    Except String (Array Slot × Array (Option Nat) × Array (List Nat)) := do
   let gid := Automatic.gasId p
   let mut own : Array Slot := Array.replicate n .out
   let mut rp : Array (Option Nat) := Array.replicate n none
+  let mut pin : Array (List Nat) := Array.replicate n []
   let mut work : List Nat := []
   for f in p.funcs do
     let (s, q) ← entrySlot gid f
@@ -712,6 +1202,7 @@ def propagate (p : V1.Sierra) (md : Meta) (n : Nat) :
     unless own[f.entry]! == .out do throw s!"function {f.id}: shared entry"
     own := own.set! f.entry s
     rp := rp.set! f.entry q
+    pin := pin.set! f.entry (costParams p f)
     work := f.entry :: work
   for _ in [0:n + 1] do
     match work with
@@ -719,16 +1210,55 @@ def propagate (p : V1.Sierra) (md : Meta) (n : Nat) :
     | i :: rest =>
       work := rest
       let q := rp[i]!
-      for (t, s') in ← successors p md own rp i own[i]! do
+      for (t, s', ps') in ← successors p md own rp i own[i]! pin[i]! do
         unless t < n do throw s!"statement {i}: target out of range"
         if own[t]! == .out then
           own := own.set! t s'
           rp := rp.set! t q
+          pin := pin.set! t ps'
           work := t :: work
-        else unless own[t]! == s' && rp[t]! == q do
-          throw s!"statement {t}: inconsistent gas owner across joins or functions"
+        else
+          unless own[t]! == s' && rp[t]! == q do
+            throw s!"statement {t}: inconsistent gas owner across joins or functions"
+          unless sameSet pin[t]! ps' do
+            throw s!"statement {t}: inconsistent BuiltinCosts variables across joins"
   unless work.isEmpty do throw "unbounded propagation"
-  return (own, rp)
+  return (own, rp, pin)
+
+/-- The least token wallets meeting every token condition, by repeated relaxation (proposed,
+then decided by `AllOk`). Unbounded wallets (a loop that consumes builtins its withdrawals do
+not pay for) are refused. -/
+def tokenWallets (p : V1.Sierra) (md : Meta) (own : Array Slot) (n : Nat) :
+    Except String (Array (List Int)) := do
+  let zero : List Int := List.replicate tokenCount 0
+  let mut tw : Array (List Int) := Array.replicate n zero
+  let get := fun (tw : Array (List Int)) (k : Nat) => (tw[k]?).getD zero
+  let rounds := 2 * n + 8
+  let mut stable := false
+  for _ in [0:rounds] do
+    unless stable do
+      stable := true
+      for idx in [0:n] do
+        let i := n - 1 - idx
+        if inDom own i then
+          let reqs : List (List Int) := match strictMeaning p md i with
+            | some (.invoke _ _ brs) =>
+              (brs.zipIdx).map fun ((t, _), b) =>
+                (List.range tokenCount).map fun j =>
+                  tokFeeAt p md i b j + tokMoveAt p md i b j + (get tw t).getD j 0
+            | some (.call e _ _ _) =>
+              [(List.range tokenCount).map fun j =>
+                tokFeeAt p md i 0 j + (get tw e).getD j 0 + (get tw (i + 1)).getD j 0]
+            | _ => []
+          let cur := get tw i
+          let next := (List.range tokenCount).map fun j =>
+            reqs.foldl (fun m r => max m (r.getD j 0)) (cur.getD j 0)
+          if next != cur then
+            tw := tw.set! i next
+            stable := false
+  unless stable do
+    throw "builtin token wallets do not converge (a loop consumes builtin tokens its withdrawals do not pay for)"
+  return tw
 
 /-- **Decide the receipt.** Every refusal is reported with its reason. -/
 def check (p : V1.Sierra) (md : Meta) (r : Report) (a : Math.Redeposit.Pricing p md) :
@@ -736,30 +1266,32 @@ def check (p : V1.Sierra) (md : Meta) (r : Report) (a : Math.Redeposit.Pricing p
   let G := a.settlement.graph
   let w := a.settlement.solution.reserve
   let amt := a.settlement.solution.amount
-  let (own, rp) ← (propagate p md G.size).mapError (s!"OBL-GAS-COMPOSE: {·}")
+  let (own, rp, pin) ← (propagate p md G.size).mapError (s!"OBL-GAS-COMPOSE: {·}")
+  let tw ← (tokenWallets p md own G.size).mapError (s!"OBL-GAS-COMPOSE: {·}")
   if hs : own.size = G.size then
-    if hok : AllOk p md G amt own rp then
-      if hsite : ∀ x ∈ r.uses, x.2 = .gas_metadata → SiteOk p md w own x.1 then
-        if hent : ∀ f ∈ p.funcs, EntryOk p w own rp f then
-          return ⟨a, own, rp, hs, hok, hsite, hent⟩
+    if hok : AllOk p md G amt tw pin own rp then
+      if hsite : ∀ x ∈ r.uses, x.2 = .gas_metadata → SiteOk p md w tw own x.1 then
+        if hent : ∀ f ∈ p.funcs, EntryOk p w tw pin own rp f then
+          return ⟨a, own, rp, tw, pin, hs, hok, hsite, hent⟩
         else
-          let bad := (p.funcs.find? fun f => !decide (EntryOk p w own rp f)).map (·.id)
+          let bad := (p.funcs.find? fun f => !decide (EntryOk p w tw pin own rp f)).map (·.id)
           throw s!"OBL-GAS-COMPOSE: function {bad.getD 0}: entry wallet or signature"
       else
-        let bad := (r.uses.find? fun x => x.2 == .gas_metadata && !decide (SiteOk p md w own x.1))
+        let bad := (r.uses.find? fun x =>
+          x.2 == .gas_metadata && !decide (SiteOk p md w tw own x.1))
         let at_ := (bad.map Prod.fst).getD 0
         throw s!"OBL-GAS-COMPOSE: statement {at_}: unsupported gas site {libName p at_}"
     else
       let bad := (List.range G.size).find? fun i =>
-        inDom own i && !decide (StmtOk p md G amt own rp i)
+        inDom own i && !decide (StmtOk p md G amt tw pin own rp i)
       let at_ := bad.getD 0
       throw s!"OBL-GAS-COMPOSE: statement {at_}: local ledger condition fails at {libName p at_}"
   else throw "OBL-GAS-COMPOSE: statement roles differ from the graph"
 
-/-- `[entry, wallet]` for every function, for the receipt. -/
+/-- `[entry, wallet, token wallets]` for every function, for the receipt. -/
 def Composed.entryWallets {p : V1.Sierra} {md : Meta} {r : Report} (c : Composed p md r) :
-    List (Nat × Int) :=
-  p.funcs.map fun f => (f.entry, c.w f.entry)
+    List (Nat × Int × List Int) :=
+  p.funcs.map fun f => (f.entry, c.w f.entry, (List.range tokenCount).map (twOf c.tw f.entry))
 
 /-- The `gas_metadata` obligations the receipt discharges, in order. -/
 def Composed.discharged {p : V1.Sierra} {md : Meta} {r : Report} (_ : Composed p md r) :

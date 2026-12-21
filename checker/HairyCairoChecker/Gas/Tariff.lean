@@ -34,17 +34,29 @@ The weights `100`, `70` and `10` are upstream's `ConstCost::cost` (`HairyCairoSp
 `call rel` and the callee's `ret` (the kernel checks both instructions). A `return` row costs
 nothing; its `ret` is the call's second step.
 
+**Builtin tokens.** The composition's priced fee of a branch adds `Σ_j price_j · tokFee(i, b, j)`
+(`Compose.tokFee`): one instance of its token for a `builtin` record libfunc (`pedersen`,
+`hades_permutation`, `bitwise`, `u*_bitwise`, `ec_op`), nothing for any other libfunc. Here the
+check requires the composition's token fee to be the token fee of the implementation the kernel
+checked (`TokAgree`), and `Tariffed.records` proves that a builtin record libfunc's relation (the
+one its CASM refines) advances the builtin pointer by exactly one record (`op.width` cells). That
+every *other* implementation writes no Pedersen, Poseidon, Bitwise or EcOp records is an
+assumption about the registry's classification of libfuncs by upstream signature, named in the
+receipt's `lf_cost_scope` and in `docs/spec/02-trust-base.md`; the two registry implementations
+known to write such records outside the model (`u128_byte_reverse`, `ec_state_add_mul`) are
+refused.
+
 Refused (the receipt then stays open with an `OBL-LF-COST` reason): a statement with no kernel
-fragment, a fragment with a dynamic trace account (its steps are not a fixed bound), a branch count that differs from the solver's row, a range-check base without a
-matching output, and any program that declares a builtin whose resources are not `Const`
-tokens (Pedersen, Poseidon, Bitwise, EcOp, RangeCheck96, AddMod, MulMod, SegmentArena, System):
-those are priced by other cost tokens that this check does not measure.
+fragment, a fragment with a dynamic trace account (its steps are not a fixed bound), a branch
+count that differs from the solver's row, a range-check base without a matching output,
+`u128_byte_reverse` and `ec_state_add_mul`, and any program that declares a builtin whose tokens
+this check does not price (RangeCheck96, AddMod, MulMod, SegmentArena, System).
 -/
 
 namespace HairyCairoChecker.Gas.Tariff
 
 open HairyCairoSpec HairyCairoSpec.Refine HairyCairoSpec.Casm
-open HairyCairoSpec.Gas (BCost GStmt)
+open HairyCairoSpec.Gas (BCost GStmt tokenSum tokenCount)
 open HairyCairoChecker.V1
 open HairyCairoChecker.Gas.Compose
 
@@ -52,15 +64,25 @@ open HairyCairoChecker.Gas.Compose
 (`ConstCost::cost` without holes). -/
 def realCost (steps rc : Nat) : Int := 100 * (steps : Int) + 70 * (rc : Int)
 
-/-- Builtins priced by cost tokens other than `Const`. A program declaring none of them cannot
-hold a pointer to one, so no fragment can consume one. -/
+/-- Builtins priced by cost tokens this check does not measure. A program declaring none of them
+cannot hold a pointer to one, so no fragment can consume one. -/
 def foreignBuiltins : List String :=
-  ["Pedersen", "Poseidon", "Bitwise", "EcOp", "RangeCheck96", "AddMod", "MulMod", "SegmentArena",
-    "System"]
+  ["RangeCheck96", "AddMod", "MulMod", "SegmentArena", "System"]
 
-/-- The program declares only `Const`-priced builtins. -/
+/-- The program declares only builtins whose tokens are priced here (`Const`, and the builtin
+record tokens Pedersen, Poseidon, Bitwise, EcOp). -/
 def constOnly (p : V1.Sierra) : Bool :=
   p.types.all fun (_, d) => !foreignBuiltins.contains d.generic
+
+/-- Registry implementations that write builtin records the token model does not price. -/
+def unpricedRecords : Impl → Bool
+  | .byteReverse | .ecAddMul => true
+  | _ => false
+
+/-- The composition's token fee at statement `i` is the token fee of the checked implementation,
+on each of its `n` branches (and branch `0` in any case). -/
+def TokAgree (p : V1.Sierra) (md : Meta) (i : Nat) (impl : Impl) (n : Nat) : Bool :=
+  (List.range (n + 1)).all fun b => (List.range tokenCount).all fun j => tokFeeAt p md i b j == tokFee impl b j
 
 /-- The advance of a range-check pointer based at `[cell] + k`, if `r` is that pointer after
 `ap` moved by `d`. -/
@@ -114,6 +136,7 @@ def StmtWithin (p : V1.Sierra) (cs : Casm) (cert : Cert) (md : Meta) (envs : Arr
       match holeTerm p i impl with
       | some h =>
         impl.account.isNone = true ∧ comp.branches.length = bs.length ∧
+          unpricedRecords impl = false ∧ TokAgree p md i impl bs.length = true ∧
           ∀ b, b < bs.length → ∀ q, bs[b]? = some q → branchWithin comp h b q.2 = true
       | none => False
     | _, _ => False
@@ -142,9 +165,11 @@ structure Tariffed (p : V1.Sierra) (cs : Casm) (cert : Cert) (md : Meta) (r : Re
 def theoremName : String := "HairyCairoChecker.Gas.Tariff.Tariffed.within"
 
 /-- What `lf_cost = "ok"` covers, recorded in the receipt: machine steps and range checks per
-branch; the model's hole term as derived here, whose balance over an execution is assumed. -/
+branch; one builtin record per builtin record libfunc, priced by its token, with other libfuncs
+assumed to write none; the model's hole term as derived here, whose balance over an execution is
+assumed. -/
 def scope : String :=
-  "steps+range_checks per branch; holes alloc_local+size store_local-size branch_align+ap, balance assumed"
+  "steps+range_checks per branch; builtin records one per builtin libfunc, none elsewhere assumed; holes alloc_local+size store_local-size branch_align+ap, balance assumed"
 
 theorem compAt_build {p : V1.Sierra} {cs : Casm} {cert : Cert} {md : Meta}
     {envs : Array (Option Env)} {i : Nat} {impl : Impl} {args : List Nat} {brs : List SBranch}
@@ -234,7 +259,9 @@ theorem Tariffed.within {p : V1.Sierra} {cs : Casm} {cert : Cert} {md : Meta} {r
           programPc mem enabled origin size (origin + ws.length) pc) n s t →
         ¬ fragmentPc impl.helper s.pc comp.size t.pc →
         ∃ b outs a, comp.Outcome (impl.sem ⟨mem, origin + ws.length⟩) mem s t n vals b outs ∧
-          realCost n a + 10 * h ≤ C.L.fee i b ∧
+          realCost n a + 10 * h +
+              tokenSum (Sierra.RunContext.prices ⟨mem, origin + ws.length⟩) (tokFeeAt p md i b) ≤
+            (C.L ⟨mem, origin + ws.length⟩).fee i b ∧
           ∀ cell k x, comp.rcBase = some (cell, k) → cell.read mem s = some x →
             [x + Felt.ofInt ((k + a : Nat) : Int)] ∈ outs := by
   obtain ⟨ins, hb⟩ := compAt_build hi hc
@@ -254,7 +281,7 @@ theorem Tariffed.within {p : V1.Sierra} {cs : Casm} {cert : Cert} {md : Meta} {r
     refine ⟨ins, h, hb, rfl, ?_⟩
     intro mem s t n vals origin size offset ws enabled place start load bounded setting frame after
       run exit
-    obtain ⟨account, len, all⟩ := ok
+    obtain ⟨account, len, -, -, all⟩ := ok
     have proof := Impl.build_sound hb
     have hacc : impl.account = none := Option.isNone_iff_eq_none.mp account
     rw [hacc] at proof
@@ -273,12 +300,53 @@ theorem Tariffed.within {p : V1.Sierra} {cs : Casm} {cert : Cert} {md : Meta} {r
     simp only [Bool.and_eq_true, Bool.not_eq_true', decide_eq_true_eq] at w
     obtain ⟨nc, w⟩ := w
     refine ⟨b, outs, a, out, ?_, fun cell k x hbase hx => rcAdvance_value adv hbase hap hfp ev hx⟩
-    have fee : C.L.fee i b = base q.2 := feeOf_of hrow (by rw [hq]) nc
+    have fee : feeOf C.graph C.w i b = base q.2 := feeOf_of hrow (by rw [hq]) nc
+    show _ ≤ feeOf C.graph C.w i b + _
     rw [fee]
     have le := StepCount.eval_le_upper br.steps mem s
     unfold realCost at w ⊢
     omega
   · exact ok.elim
+
+/-- **One builtin record per builtin record libfunc.** At a statement of the composition domain
+whose checked implementation is a builtin record libfunc, the composition charges one instance
+of its token on its (single) branch, and every run of its relation (which its CASM refines,
+`Tariffed.within`) leaves through branch `0` advancing the builtin pointer by exactly one
+record of `op.width` cells. -/
+theorem Tariffed.records {p : V1.Sierra} {cs : Casm} {cert : Cert} {md : Meta} {r : Report}
+    {C : Composed p md r} (T : Tariffed p cs cert md r C) {i : Nat} (dom : inDom C.own i = true)
+    {op : Sierra.Builtin} {args : List Nat} {brs : List SBranch}
+    (hi : instAt p cs cert md i = some (.builtin op, args, brs)) :
+    tokFeeAt p md i 0 (builtinToken op) = 1 ∧
+      ∀ H b vals outs, ((Impl.builtin op).sem H).rel b vals outs →
+        b = 0 ∧ ∃ ptr rest rest', vals = [ptr] :: rest ∧
+          outs = [ptr + Felt.ofNat' op.width] :: rest' := by
+  refine ⟨?_, ?_⟩
+  · have lt : i < C.graph.size := C.size ▸ inDom_lt dom
+    have ok := T.stmts i lt dom
+    unfold StmtWithin at ok
+    split at ok
+    · rw [hi] at ok; cases ok
+    · rw [hi] at ok; cases ok.1
+    · rename_i bs _ hrow
+      split at ok
+      case h_2 => exact ok.elim
+      rename_i impl args' brs' comp hi' hc
+      rw [hi] at hi'
+      cases hi'
+      split at ok
+      case h_2 => exact ok.elim
+      obtain ⟨-, -, -, agree, -⟩ := ok
+      unfold TokAgree at agree
+      have := List.all_eq_true.mp agree 0 (List.mem_range.mpr (Nat.succ_pos _))
+      have := List.all_eq_true.mp this (builtinToken op)
+        (List.mem_range.mpr (by cases op <;> decide))
+      simp only [beq_iff_eq] at this
+      rw [this]
+      simp [tokFee]
+    · exact ok.elim
+  · rintro H b vals outs ⟨rfl, ptr, xs, ys, rfl, rfl, -⟩
+    exact ⟨rfl, ptr, _, _, rfl, rfl⟩
 
 /-! ## Deciding the check (untrusted diagnostics, decided acceptance) -/
 
@@ -301,6 +369,8 @@ def explain (p : V1.Sierra) (cs : Casm) (cert : Cert) (md : Meta) (envs : Array 
       let h := (holeTerm p i impl).getD 0
       if (holeTerm p i impl).isNone then s!"{here}: no type size for the hole term"
       else if impl.account.isSome then s!"{here}: fragment with a dynamic step account"
+      else if unpricedRecords impl then s!"{here}: writes builtin records the token model does not price"
+      else if !TokAgree p md i impl bs.length then s!"{here}: token fee differs from the checked implementation"
       else if comp.branches.length != bs.length then s!"{here}: branch count differs from the solver"
       else
         let bad := (List.range bs.length).filterMap fun b =>
@@ -334,6 +404,6 @@ def check (p : V1.Sierra) (cs : Casm) (cert : Cert) (md : Meta) (r : Report)
   else
     let names := p.types.filterMap fun (_, d) =>
       if foreignBuiltins.contains d.generic then some d.generic else none
-    .error s!"OBL-LF-COST: builtins priced outside Const: {", ".intercalate names.eraseDups}"
+    .error s!"OBL-LF-COST: builtins with unpriced tokens: {", ".intercalate names.eraseDups}"
 
 end HairyCairoChecker.Gas.Tariff
