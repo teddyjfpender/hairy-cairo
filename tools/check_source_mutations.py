@@ -326,6 +326,9 @@ MUTANTS = [
     (OWN_VERIFY, "demo_unlisted", "  | .through f => f != .unmodeled", "  | .through _ => true"),
     (OWN_VERIFY, "demo_sites", "      (if ins.through.isSome then [(o, .through f)] else []) ++",
      "      (if ins.through.isSome then [(o + 1, .through f)] else []) ++"),
+    (OWN_VERIFY, "mem_writeStatements",
+     "filter fun i => ((footprintAt p c cert md i).map Footprint.writes) == some true",
+     "filter fun i => ((footprintAt p c cert md i).map (· == .alloc)) == some true"),
     (ADDR_SPEC, "resolves_iff", "(x.val < limit ∧ y = x.val)", "(x.val ≤ limit ∧ y = x.val)"),
     (ADDR_SPEC, "resolves_iff", "(limit ≤ x.val ∧ y = k.fallback)", "(limit < x.val ∧ y = k.fallback)"),
     (ADDR_SPEC, "resolves_iff", "(embed x.val).getD k.fallback", "(embed (x.val+1)).getD k.fallback"),
@@ -1005,7 +1008,7 @@ PROOFS = {
           "Instr.op1Addr_ne", "Instr.repr_through", "Ledger.Placed.stackOnly", "writeSite_claim",
           "demo_append_check", "classify_writes", "classify_allocation",
           "realize_claims", "realizeAt_valid", "Execution.suffix", "verify_allowed",
-          "demo_unlisted", "demo_sites"}
+          "demo_unlisted", "demo_sites", "mem_writeStatements"}
 
 
 def trial(path, original, obligation, before, after):

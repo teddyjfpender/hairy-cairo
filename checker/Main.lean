@@ -192,6 +192,17 @@ private def receiptJson (sierraDigest : String) (casm cert : ByteArray)
     ("casm_sha256", Json.str (Sha256.hexDigest casm)),
     ("certificate_sha256", Json.str (Sha256.hexDigest cert))] ++ gas)
 
+/-- The ownership receipt of an accepted program. `verified` is `Own.verifyProgram`;
+`program_sound` then gives every live run a placed ledger of first heap accesses.
+Write freshness stays open, so this receipt discharges no proof scope. -/
+private def ownershipJson (p : V1.Sierra) (c : V1.Casm) (t : V1.Cert) (md : V1.Meta) (r : V1.Report) : Json :=
+  Json.mkObj [("format", .str "hc-check/ownership/v1"),
+    ("theorem", .str "HairyCairoChecker.V1.Own.program_sound"),
+    ("verified", .bool (V1.Own.verifyProgram p c t md r.envs)),
+    ("premises", .arr #[.str "segment layout", .str "bounded addresses"]),
+    ("open", .arr #[.str "write freshness"]),
+    ("writes", .arr ((V1.Own.writeStatements p c t md).map fun i => Json.num (i : Nat)).toArray)]
+
 private def readWord (s : String) : Except String HairyCairoSpec.Felt := do
   let some n := s.toNat? | throw "OBL-AUTO-RUN: invalid memory word"
   if h : n < HairyCairoSpec.PRIME then
@@ -662,6 +673,7 @@ def checkV1 (sierra casm cert : System.FilePath) (meta? : Option System.FilePath
           ("scope", .str "standalone-specializations"), ("statements", .num p.stmts.size),
           ("every_invocation", .bool (rows.all Math.Coverage.Row.covered)),
           ("obligations", .arr (r.uses.map fun (i,o) => Json.arr #[.num i,.str o.label]).toArray),
+          ("ownership", ownershipJson p c t md r),
           ("rows", .arr (rows.map Math.Coverage.Row.json).toArray)]).compress
       if analysis == .byteBitwise then
         return (Json.mkObj [("format", .str "hc-check/sierra-casm-byte-bitwise/v1"),

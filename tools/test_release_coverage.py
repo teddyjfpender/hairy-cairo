@@ -43,6 +43,7 @@ class Qualification(unittest.TestCase):
                 route: dict(format="hc-check/operation-coverage/v2", scope="standalone-specializations",
                             upstream="cairo-lang-" + version, production=False, statements=28,
                             every_invocation=False, obligations=[], backend=deepcopy(receipt["backend"]),
+                            ownership=dict(deepcopy(gate.auto.OWNERSHIP), verified=True, writes=[]),
                             rows=[[11, "function_call", None] if i in (20, 24) else
                                   [7, "bool_xor_impl", "hc-math/bool/v1"] for i in range(27)] + [None])
                 for route, receipt in receipts.items()}
@@ -182,6 +183,21 @@ class Qualification(unittest.TestCase):
                     f"2.22.0/bounded_guarantees/{route}: unproved array ownership at statements 0"])
             report["rows"][0] = None
 
+    def test_ownership_receipt_discharges_nothing(self):
+        """A verified receipt leaves write freshness open, so every row stays."""
+        receipt = dict(deepcopy(gate.auto.OWNERSHIP), verified=True, writes=[0, 1, 2])
+        rows = [[0, "array_new", None], [1, "array_append", None], [2, "into_box", None]]
+        gate.auto.inspect_ownership(rows, receipt)
+        report = dict(rows=rows, obligations=[[0, "allocation"], [2, "allocation"]], ownership=receipt)
+        for paired in (True, False):
+            self.assertEqual(gate.premise_gaps("2.22.0", "array_ops", "reference", report, paired), [
+                "2.22.0/array_ops/reference: unproved allocation at statements 0,2",
+                "2.22.0/array_ops/reference: unproved array ownership at statements 0,1"])
+        for key, value in (("open", []), ("open", ["write freshness", "allocation"]), ("writes", [0, 1]),
+                           ("premises", []), ("format", "hc-check/ownership/v2"), ("extra", True)):
+            with self.subTest(key=key), self.assertRaisesRegex(ValueError, "ownership receipt"):
+                gate.auto.inspect_ownership(rows, dict(receipt, **{key: value}))
+
     def test_no_implicit_source_policy_or_old_receipt(self):
         self.report["checker_sha256"] = "f" * 64
         cases = self.report["profiles"]["2.22.0"]["cases"]
@@ -207,7 +223,8 @@ class Qualification(unittest.TestCase):
         original = cases[0]
         for route in ("reference", "native"):
             for edit in ("unsupported", "missing", "short", "as_return", "as_invocation", "id", "name", "rule",
-                         "stale", "production", "profile", "partial", "detached", "summary", "scope"):
+                         "stale", "production", "profile", "partial", "detached", "summary", "scope",
+                         "no_ownership", "fresh_claimed", "premise_dropped", "theorem", "verified", "writes"):
                 with self.subTest(route=route, edit=edit):
                     cases[0] = row = deepcopy(original)
                     proof = row["operations"][route]
@@ -243,6 +260,18 @@ class Qualification(unittest.TestCase):
                         proof["every_invocation"] = True
                     elif edit == "scope":
                         proof["scope"] = "whole-program"
+                    elif edit == "no_ownership":
+                        del proof["ownership"]
+                    elif edit == "fresh_claimed":
+                        proof["ownership"]["open"] = []
+                    elif edit == "premise_dropped":
+                        proof["ownership"]["premises"] = ["bounded addresses"]
+                    elif edit == "theorem":
+                        proof["ownership"]["theorem"] = "HairyCairoChecker.V1.Own.sound"
+                    elif edit == "verified":
+                        proof["ownership"]["verified"] = 1
+                    elif edit == "writes":
+                        proof["ownership"]["writes"] = [0]
                     issues = self.gaps()
                     self.assertEqual(len(issues), 2 if edit == "missing" else 1)
                     if edit == "missing":

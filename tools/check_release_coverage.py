@@ -38,6 +38,10 @@ def premise_gaps(version, name, route, report, paired):
             by_scope.setdefault(scope, []).append(index)
     # A descriptor equation alone cannot establish that the physical write
     # is fresh, nonwrapping, exclusive or in the same composed execution.
+    # The ownership receipt (checked by auto.inspect_ownership) proves the
+    # first-access ledger of each run is placed, exclusive and nonwrapping,
+    # but it pins "write freshness" as open, so it discharges neither
+    # allocation nor array ownership and no row is skipped on it.
     for i, site in enumerate(report["rows"]):
         if site is not None and site[1] in ("array_new", "array_append"):
             by_scope.setdefault("array ownership", []).append(i)

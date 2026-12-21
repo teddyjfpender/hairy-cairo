@@ -366,6 +366,26 @@ SOURCE_OBLIGATIONS = {
 }
 
 
+# The ownership receipt applies one theorem under two named premises. Write
+# freshness stays open, so it discharges neither allocation nor array ownership.
+OWNERSHIP = {
+    "format": "hc-check/ownership/v1",
+    "theorem": "HairyCairoChecker.V1.Own.program_sound",
+    "premises": ["segment layout", "bounded addresses"],
+    "open": ["write freshness"],
+}
+OWNERSHIP_WRITES = ("array_new", "array_append", "into_box")
+
+
+def inspect_ownership(sites, receipt):
+    """Pin the receipt and recompute its write statements from the Sierra rows."""
+    ensure(isinstance(receipt, dict) and set(receipt) == {*OWNERSHIP, "verified", "writes"}
+           and all(json.dumps(receipt[key]) == json.dumps(value) for key, value in OWNERSHIP.items())
+           and type(receipt["verified"]) is bool, "invalid ownership receipt")
+    writes = [i for i, site in enumerate(sites) if site is not None and site[1] in OWNERSHIP_WRITES]
+    ensure(receipt["writes"] == writes, "ownership receipt write sites differ from the statements")
+
+
 def inspect_obligations(sites, uses, counts):
     """Check exact statement order, scope vocabulary, multiplicity and backend totals."""
     ensure(isinstance(uses, list), "missing indexed proof obligations")
@@ -411,7 +431,8 @@ def inspect_operations(version, raw, report, rules, backend=None):
     names = {d["id"]["id"]: d["long_id"]["generic_id"] for d in decls}
     ensure(len(names) == len(decls), "duplicate libfunc ID")
     ensure(isinstance(report, dict) and set(report) == {
-        "format", "upstream", "production", "scope", "statements", "backend", "rows", "every_invocation", "obligations"
+        "format", "upstream", "production", "scope", "statements", "backend", "rows", "every_invocation", "obligations",
+        "ownership"
     } and report["format"] == "hc-check/operation-coverage/v2" and report["production"] is False
            and report["scope"] == "standalone-specializations" and report["upstream"] == "cairo-lang-" + version,
            "invalid operation coverage scope")
@@ -444,6 +465,7 @@ def inspect_operations(version, raw, report, rules, backend=None):
             counts[item[2]] += 1
     ensure(report["every_invocation"] is (not missing), "operation completeness differs from rows")
     inspect_obligations(sites, report["obligations"], proof["proof_scopes"])
+    inspect_ownership(sites, report["ownership"])
     return counts, missing
 
 

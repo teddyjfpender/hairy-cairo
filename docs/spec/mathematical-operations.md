@@ -160,6 +160,24 @@ array operations without compositional ownership evidence. In particular,
 a complete backend receipt may still require a host transition or a
 fresh allocation.
 
+The diagnostic also carries an `ownership` receipt (`hc-check/ownership/v1`).
+`verified` is the result of [`Own.verifyProgram`](../../checker/HairyCairoChecker/SierraCasm/OwnershipRun.lean)
+on the accepted program. When it is true, `Own.program_sound` gives every
+live run of `Automatic.Run` a placed ledger of its first heap accesses:
+each claimed cell is claimed once, does not wrap, lies above every runner
+segment and is never addressed from a register, and every claim is made at
+a listed site of a modeled statement or at an immediate slot. The receipt
+names its two premises, `segment layout` (the layout of the run's trace
+satisfies `SegHyp`) and `bounded addresses` (`Bounded`). `writes` lists
+the `array_new`, `into_box` and `array_append` statements
+(`Own.mem_writeStatements`); the gate recomputes this list from the Sierra
+rows. The receipt pins `write freshness` as open: that each store at a
+write site is the first access to its cell is not proved. The receipt
+therefore discharges neither `allocation` nor array ownership, and the
+preflight keeps every such row. On the 2.22.0 reference route,
+`verifyProgram` accepts 61 of the 100 corpus programs; the others contain
+`[[c] + k]` words in statements whose footprint is not modeled.
+
 ## Local allocation and reservation
 
 The [frame specification](../../spec/HairyCairoSpec/Math/Frame.lean)

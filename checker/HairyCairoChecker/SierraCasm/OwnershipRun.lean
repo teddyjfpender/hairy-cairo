@@ -314,4 +314,41 @@ theorem demo_sound :
     have := verify_allowed demo_verify d
     simpa using this
 
+/-! ## The per-artifact ownership receipt
+
+`hc-check --operations` reports, for an accepted program, whether
+`verifyProgram` accepts it and which statements write heap cells. The writes
+are listed so that a reader can compare them with the Sierra statements
+independently. The receipt names `program_sound` as the theorem it applies.
+It does not discharge `allocation` or array ownership: write freshness
+(`HeapFirst` at each write site) is not proved. -/
+
+/-- The footprint of statement `i`, when the registry builds it. -/
+def footprintAt (p : Sierra) (c : Casm) (cert : Cert) (md : Meta) (i : Nat) : Option Footprint :=
+  (instAt p c cert md i).map fun (impl, _, _) => Footprint.classify impl
+
+/-- Statements whose footprint writes heap cells, in order. -/
+def writeStatements (p : Sierra) (c : Casm) (cert : Cert) (md : Meta) : List Nat :=
+  (List.range p.stmts.size).filter fun i => ((footprintAt p c cert md i).map Footprint.writes) == some true
+
+/-- The listed statements are exactly the registry's `array_new`, `into_box`
+and `array_append` invocations. -/
+theorem mem_writeStatements {p : Sierra} {c : Casm} {cert : Cert} {md : Meta} {i : Nat} :
+    i ∈ writeStatements p c cert md ↔ i < p.stmts.size ∧ ∃ impl args brs,
+      instAt p c cert md i = some (impl, args, brs) ∧
+        (impl = .arrayNew ∨ (∃ n, impl = .intoBox n) ∨ impl = .arrayAppend) := by
+  simp only [writeStatements, footprintAt, List.mem_filter, List.mem_range]
+  constructor
+  · rintro ⟨hi, h⟩
+    refine ⟨hi, ?_⟩
+    cases e : instAt p c cert md i with
+    | none => simp [e] at h
+    | some x =>
+      obtain ⟨impl, args, brs⟩ := x
+      simp only [e, Option.map_some, beq_iff_eq, Option.some.injEq] at h
+      exact ⟨impl, args, brs, rfl, (classify_writes impl).mp h⟩
+  · rintro ⟨hi, impl, args, brs, e, w⟩
+    refine ⟨hi, ?_⟩
+    simp [e, (classify_writes impl).mpr w]
+
 end HairyCairoChecker.V1.Own
