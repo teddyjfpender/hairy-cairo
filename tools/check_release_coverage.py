@@ -13,6 +13,7 @@ import sys
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import check_automatic_coverage as auto  # noqa: E402
+import check_contracts  # noqa: E402
 import check_math_coverage as math  # noqa: E402
 import check_readiness as readiness  # noqa: E402
 
@@ -120,8 +121,22 @@ def gaps(coverage, catalog, evidence, checker, rules, assumed=frozenset()):
     return off, on
 
 
+def versioned(policy, version):
+    """The contract set a policy counts for one Cairo version."""
+    return policy.get(version, frozenset()) if isinstance(policy, dict) else policy
+
+
+def qualified_policy(policy, qualification):
+    """The qualified view, per version. The runtime report ran one version, so
+    it is no evidence for another: there only the other routes can qualify."""
+    qualified = auto.trust_policy_v2.qualified
+    ran = qualification.get("version") if qualification else None
+    return {version: qualified(policy, qualification if version == ran else None) for version in auto.MANIFESTS}
+
+
 def policy_gaps(coverage, catalog, evidence, checker, rules, policies):
-    """gaps() for each contract set in `policies`, one list per set, in order.
+    """gaps() for each policy in `policies`, one list per policy, in order. A
+    policy is a contract set, or a table of them by version.
 
     The evidence is validated once; only premise lines can differ."""
     auto.ensure(coverage["format"] == "hc-automatic-coverage/v2" and coverage["mode"] == "metered"
@@ -134,6 +149,7 @@ def policy_gaps(coverage, catalog, evidence, checker, rules, policies):
             lines.append(line)
     for version, profile in coverage["profiles"].items():
         base = auto.LEGACY if version == "2.19.6" else auto.CURRENT
+        current = [versioned(policy, version) for policy in policies]
         cases = auto.pinned(version, base)
         auto.ensure(profile["manifest_sha256"] == auto.MANIFESTS[version][0], "profile identity")
         rows = profile["cases"]
@@ -174,7 +190,7 @@ def policy_gaps(coverage, catalog, evidence, checker, rules, policies):
             except ValueError as exc:
                 both(f"{version}/{name}: missing paired source proof ({exc})")
             try:
-                found = policy_operation_gaps(version, base, row, raw, rules, paired, policies)
+                found = policy_operation_gaps(version, base, row, raw, rules, paired, current)
                 for lines, more in zip(views, found):
                     lines.extend(more)
             except (KeyError, TypeError, ValueError) as exc:
@@ -253,7 +269,7 @@ def assumed_contracts(assume, assume_all):
     return frozenset(named)
 
 
-VIEW_TITLES = {"off": "no contracts", "qualified": "qualified only",
+VIEW_TITLES = {"off": "no contracts", "qualified": "qualified only (checked on tested runs, not proved for all)",
                "production": "all contracts (production)", "test-host": "test host (informational)"}
 # Recognised line shapes, in match order. Unrecognised lines count as "other".
 _SCOPE_PATTERNS = [
@@ -327,11 +343,18 @@ def main():
     qpath = args.qualification or args.coverage.parent / "contract-qualification.json"
     qualification, failures = auto.trust_policy_v2.load_qualification(
         qpath, sha256(raw_coverage).hexdigest())
+    if qualification is None and qpath.is_file():
+        print(f"Contract report {qpath} is for another coverage file and qualifies nothing", file=sys.stderr)
+    if qualification is not None:
+        for defect in (defects := check_contracts.review(qualification, coverage, policy)):
+            print(f"Contract report qualifies nothing: {defect}", file=sys.stderr)
+        qualification = None if defects else qualification
     views = auto.trust_policy_v2.views(policy, qualification)
     replays = replay_gaps(coverage, args.coverage.parent)
     # Always report every view. The selected policy decides the exit status.
     order = list(auto.trust_policy_v2.VIEWS)
-    policies = [frozenset(), assumed] + [views[name] for name in order]
+    by_version = qualified_policy(policy, qualification)
+    policies = [frozenset(), assumed] + [by_version if name == "qualified" else views[name] for name in order]
     found = policy_gaps(coverage, catalog, evidence, args.checker, rules, policies)
     # A failed runtime contract check blocks in every view.
     off, on, *rest = [lines + replays + failures for lines in found]
@@ -342,6 +365,8 @@ def main():
     for name in order:
         ids = ",".join(sorted(views[name])) or "none"
         print(f"View {VIEW_TITLES[name]} ({ids}): {len(named[name])} open lines", file=sys.stderr)
+    for version, ids in by_version.items():
+        print(f"Qualified for {version}: {','.join(sorted(ids)) or 'none'}", file=sys.stderr)
     for row in scope_table(named):
         print(row, file=sys.stderr)
     if args.view:
@@ -352,6 +377,10 @@ def main():
         raise SystemExit("Open coverage obligations\n" + "\n".join(issues))
     if args.view == "test-host":
         print("Coverage preflight passed under the test-host view only. It never qualifies a production release.")
+    elif args.view == "qualified" and chosen:
+        print(f"Coverage preflight passed under contracts checked on the tested runs only: {','.join(sorted(chosen))}. "
+              "That is evidence for those runs, not a proof for all runs. "
+              "Class-level preservation and release review remain separate.")
     elif chosen:
         print(f"Coverage preflight passed under trusted contracts: {','.join(sorted(chosen))}. "
               "Class-level preservation and release review remain separate.")

@@ -8,22 +8,33 @@ row. On every execution:
 
 * the o2-run checks (bench/o2/runner/src/checks.rs) run, and the result must
   equal the corpus `run.json` (reference) or the reference result (native);
+* the hc-builtin-segments/v1 table and the relocated memory o2-run writes must
+  equal the ones derived here from its unrelocated store. `hc-check qualify`
+  cannot see an omitted segment or row, so this comparison refuses it;
 * `hc-check qualify` evaluates the proved checker
-  (HairyCairoChecker.V1.Qualify.segmentValidB_sound) on the relocated image
-  of every run with an AIR builtin segment;
+  (HairyCairoChecker.V1.Qualify.segmentValidB_sound) on that memory and table
+  for every run with an AIR builtin segment;
 * with `--cairo-vm-lean`, the separately pinned model evaluates its own
-  builtin `validate` on the same memory (a differential against the
-  restatement in spec/HairyCairoSpec/Trust/Model.lean) and executes the
-  hint-free images with `Dispatch.runProgram` (secure end checkpoint);
+  builtin `validate`, the builtin clause of its `validateEnd`, on the same
+  memory (a differential against segmentValidB and the restatement in
+  spec/HairyCairoSpec/Trust/Model.lean). It executes the hint-free images
+  with `Dispatch.runProgram`, which ends in the full `validateEnd`;
 * with `--ocaml`, the OCaml VM executes the same hint-free images with
   `--secure_run true` in layout all_cairo.
 
+SCOPE: a pass is evidence for the listed runs (`::main`, no arguments, one gas
+budget), and not a proof about any other run. An id it qualifies counts only
+in the opt-in `qualified` release view.
+
 A skip has an enumerated reason (`SKIPS`). An id counts as runtime-checked
 only if every execution that uses it passed every check it depends on. A
-skip leaves the execution unpassed. Any failure exits 1 and, through
+skip leaves the execution unpassed. An air.* id is therefore qualified only if
+every program using it reaches an instance of that builtin, and it and
+`model.builtin_segments` also need the cairo-vm-lean differential. Any failure exits 1 and, through
 `load_qualification`, blocks every release view. The report
 (hc-contract-qualification/v1) is bound to the coverage file and corpus
-manifest by sha256 and keyed by (version, case, route, id, engine).
+manifest by sha256 and keyed by (version, case, route, id, engine). The gate
+validates it again with `review`.
 
 Usage:
   python3 -I tools/check_contracts.py COVERAGE --o2-run BIN --checker BIN \\
@@ -43,6 +54,7 @@ import struct
 import subprocess
 import sys
 import tempfile
+import threading
 
 TOOLS = Path(__file__).resolve().parent
 ROOT = TOOLS.parent
@@ -63,10 +75,10 @@ OCAML = "ocaml-vm"
 
 # The o2-run checks each id depends on. `qualify` is hc-check's proved checker.
 ID_CHECKS = {
-    "model.builtin_segments": ("final_stack", "secure_runner", "builtin_recompute", "qualify"),
+    "model.builtin_segments": ("final_stack", "secure_runner", "builtin_recompute", "segment_table", "qualify"),
     "starknet_os.program_tail": ("artifact_binding", "cost_table"),
     "starknet_os.syscall_io": ("syscall_shape",),
-    "runtime.ec_init_alloc": ("segments_disjoint",),
+    "runtime.ec_init_alloc": ("segments_disjoint", "const_allocations"),
     "host.cheatcode": ("cheatcodes",),
 }
 # Contracts declared on other branches (docs/spec/02-trust-base.md, mirror
@@ -76,10 +88,36 @@ MIRRORS = {
     "RcSegment": ("final_stack", "secure_runner", "range_check_recompute"),
     "runtime.builtin_costs": ("cost_table",),
     "STARKNET-SYSCALL-GAS-HOST": ("syscall_gas",),
-    "alloc.segments": ("segments_disjoint",),
+    "alloc.segments": ("segments_disjoint", "segment_allocations"),
 }
-AIR = frozenset(c for c in ("air.pedersen", "air.poseidon", "air.bitwise", "air.ec_op",
-                            "air.range_check96", "air.add_mod", "air.mul_mod"))
+# Each AIR id with its segment kind (Kind.typeName), its o2-run and
+# cairo-vm-lean builtin name and the cells of one instance.
+KINDS = {
+    "air.pedersen": ("Pedersen", "pedersen", 3),
+    "air.poseidon": ("Poseidon", "poseidon", 6),
+    "air.bitwise": ("Bitwise", "bitwise", 5),
+    "air.ec_op": ("EcOp", "ec_op", 7),
+    "air.range_check96": ("RangeCheck96", "range_check96", 1),
+    "air.add_mod": ("AddMod", "add_mod", 7),
+    "air.mul_mod": ("MulMod", "mul_mod", 7),
+}
+AIR = frozenset(KINDS)
+MODEL = "model.builtin_segments"
+# Kinds whose function segmentValidB leaves uninterpreted: it accepts a wrong
+# but consistent output. The recompute and cairo-vm-lean refuse it.
+UNINTERPRETED = ("Pedersen", "Poseidon", "EcOp")
+# An air.* id follows from the model premise, and needs runs that reach its kind.
+ID_CHECKS.update({ident: ID_CHECKS[MODEL] for ident in KINDS})
+SCOPE = "tested-runs"
+CLAIM = ("Checked on the listed executions only. A pass is evidence for those runs, not a proof for all runs.")
+REQUIRED_CONTROLS = frozenset({
+    "production-refuses-cheatcode", "table-refuses-omitted-kind", "table-refuses-dropped-row",
+    "table-refuses-added-row", "table-refuses-shifted-base", "table-refuses-swapped-kinds",
+    "memory-refuses-changed-cell", "qualify-refuses-other-execution", "qualify-refuses-unknown-kind",
+    "qualify-refuses-rows-past-image", "qualify-refuses-wrong-Bitwise", "qualify-refuses-wrong-RangeCheck96",
+    "qualify-refuses-wrong-AddMod", "qualify-refuses-wrong-MulMod"})
+LEAN_CONTROLS = frozenset({f"cairo-vm-lean-refuses-wrong-{kind}" for kind, _, _ in KINDS.values()} | {
+    "cairo-vm-lean-refuses-undeclared-builtin", "cairo-vm-lean-return-mismatch-detected"})
 # Every skip names one of these reasons. Anything else is unexplained.
 SKIPS = {
     "artifact-unavailable": "the coverage row's artifact is not on disk with the bound sha256",
@@ -88,7 +126,7 @@ SKIPS = {
     "cost-table": "the program reads the runner-installed cost table, which a CairoZero image cannot hold",
     "parameter": "main takes a parameter the independent wrapper does not supply",
     "engine-unavailable": "the engine was not given (--cairo-vm-lean / --ocaml)",
-    "not-exercised": "the run never reaches the contract (e.g. no System pointer)",
+    "not-exercised": "the run never reaches the contract (no System pointer, or no instance of the builtin)",
 }
 
 
@@ -128,14 +166,118 @@ class LeanEngine:
 
     def __init__(self, process):
         self.process = process
+        # One request at a time. Interleaved workers would read the answer
+        # about another run.
+        self.lock = threading.Lock()
 
     def ask(self, request):
+        with self.lock:
+            return self.exchange(request)
+
+    def exchange(self, request):
         self.process.stdin.write(json.dumps(request, separators=(",", ":")) + "\n")
         self.process.stdin.flush()
         ensure(select.select([self.process.stdout], [], [], 600)[0], "cairo-vm-lean timed out")
         answer = self.process.stdout.readline(100_000_000)
         ensure(answer.endswith("\n"), "truncated cairo-vm-lean response")
         return json.loads(answer)
+
+
+def derive(store):
+    """The builtin table and dense relocated memory of an unrelocated store.
+
+    Written from the layout rule alone (segment 0 starts at 1, each next
+    segment where the previous one ends, builtin segments extended to whole
+    instances), independently of o2-run's table."""
+    cells, sizes = {}, {}
+    for seg, off, value in store["cells"]:
+        ensure((seg, off) not in cells, "repeated cell")
+        cells[seg, off] = value
+        sizes[seg] = max(sizes.get(seg, 0), off + 1)
+    names = {builtin: (kind, width) for kind, builtin, width in KINDS.values()}
+    widths = {seg: names[b][1] for b, seg in store["builtins"] if b in names}
+    base, at = {}, 1
+    for seg in range(max([*sizes, *(s for _, s in store["builtins"])], default=-1) + 1):
+        base[seg] = at
+        at += -(-sizes.get(seg, 0) // widths.get(seg, 1)) * widths.get(seg, 1)
+    memory = ["0"] * at
+    for (seg, off), value in cells.items():
+        memory[base[seg] + off] = str(base[value[0]] + value[1]) if isinstance(value, list) else value
+    table = {}
+    for builtin, seg in store["builtins"]:
+        if builtin in names and sizes.get(seg):
+            kind, width = names[builtin]
+            table[kind] = {"base": base[seg], "rows": -(-sizes[seg] // width)}
+    return table, memory
+
+
+def table_defect(claimed, table):
+    """Why a claimed segment table is not the derived one, or None."""
+    if not isinstance(claimed, dict) or set(claimed) != set(table):
+        return f"segment kinds {sorted(claimed) if isinstance(claimed, dict) else claimed} != {sorted(table)}"
+    for kind in sorted(table):
+        if claimed[kind] != table[kind]:
+            return f"{kind}: {claimed[kind]} != {table[kind]}"
+    return None
+
+
+def memory_defect(claimed, memory):
+    """Why a claimed dense memory is not the derived one, or None. A segment
+    may end in reserved cells that were never written: those must be 0."""
+    if claimed[:len(memory)] != memory or any(x != "0" for x in claimed[len(memory):]):
+        return f"relocated memory of {len(claimed)} cells differs from the store's {len(memory)}"
+    return None
+
+
+def write_witness(folder, name, casm, memory, segments, execution_sha=None):
+    """The two files `hc-check qualify` reads, bound by sha256."""
+    execution, table = folder / f"{name}.execution.json", folder / f"{name}.segments.json"
+    execution.write_text(json.dumps({"format": "hc-execution/closed/v1", "casm_sha256": digest(casm),
+                                     "steps": 0, "memory": memory}))
+    table.write_text(json.dumps({"format": "hc-builtin-segments/v1",
+                                 "execution_sha256": execution_sha or digest(execution), "segments": segments}))
+    return execution, table
+
+
+def qualify(checker, casm, execution, segments):
+    """(receipt field or None, stderr) of hc-check qualify."""
+    run = subprocess.run([str(checker), "qualify", str(casm), str(execution), str(segments), "--json"],
+                         capture_output=True, text=True, timeout=600)
+    if not run.stdout:
+        ensure(run.returncode != 0, "hc-check qualify accepted without a receipt")
+        return None, run.stderr.strip()[:300]
+    field = json.loads(run.stdout)["contract_qualification"]
+    ensure(field["discharges"] == [] and field["scope"] == "this-execution", "qualify receipt scope")
+    ensure((field["status"] == "pass") == (run.returncode == 0), "qualify exit status differs from its receipt")
+    return field, run.stderr.strip()[:300]
+
+
+def observe(o2_run, sierra, casm, profile, folder, name):
+    """One o2-run check-contracts run. Returns (report or None, stderr, paths)."""
+    paths = {k: folder / f"{name}.{k}.json" for k in ("execution", "segments", "store")}
+    run = subprocess.run([str(o2_run), "check-contracts", str(sierra), "--artifact", str(casm),
+                          "--available-gas", str(GAS), "--profile", profile,
+                          *(x for k, p in paths.items() for x in (f"--{k}", str(p)))],
+                         capture_output=True, text=True, timeout=600)
+    if run.returncode != 0:
+        return None, run.stderr.strip()[-400:] or f"exit {run.returncode}", paths
+    report = json.loads(run.stdout)
+    ensure(report.get("format") == "contract-checks/v1", f"{name}: o2-run report format")
+    return report, "", paths
+
+
+def lean_verdicts(answer, table, builtins):
+    """Compare cairo-vm-lean's builtin validity with the table. It must answer
+    for exactly the run's builtins and see the same number of instances."""
+    if "error" in answer:
+        return {"status": "fail", "detail": answer["error"]}
+    valid = {b: v["valid"] for b, v in answer.items()}
+    if set(answer) != set(builtins):
+        return {"status": "fail", "detail": f"answer for {sorted(answer)}, run has {sorted(builtins)}"}
+    rows = {kind: answer[b]["rows"] for kind, b, _ in KINDS.values() if b in answer and answer[b]["rows"]}
+    if rows != {kind: seg["rows"] for kind, seg in table.items()}:
+        return {"status": "fail", "detail": f"instances {rows} differ from the table", "valid": valid}
+    return {"status": "pass" if all(valid.values()) else "fail", "valid": valid}
 
 
 def ocaml_run(vm: Path, image: dict) -> dict:
@@ -168,12 +310,16 @@ def same_returns(ours, theirs):
         o is None or o == t for o, t in zip(ours, theirs))
 
 
+def used_ids(operations):
+    """The ids one route's operation report depends on, with the model premise."""
+    uses = set(operations.get("assumed_contracts") or {})
+    return uses | {MODEL} if uses & AIR else uses
+
+
 def execute(case, route, row, args, work, reference_results):
     """Run every engine on one execution. Returns the execution record."""
     ops = row["operations"][route]
-    uses = set(ops.get("assumed_contracts") or {})
-    if uses & AIR:
-        uses.add("model.builtin_segments")
+    uses = used_ids(ops)
     record = {"case": case, "route": route, "uses": sorted(uses), "checks": {}, "engines": {}, "skips": {}}
     located = locate(case, route, ops["backend"], args.native)
     if located is None:
@@ -183,15 +329,10 @@ def execute(case, route, row, args, work, reference_results):
     record.update(sierra_sha256=digest(sierra), casm_sha256=digest(casm))
     profile = "test" if "host.cheatcode" in uses else "production"
     record["profile"] = profile
-    raw, store = work / f"{case}.{route}.raw.json", work / f"{case}.{route}.store.json"
-    proc = subprocess.run([str(args.o2_run), "check-contracts", str(sierra), "--artifact", str(casm),
-                           "--available-gas", str(GAS), "--profile", profile, "--image", str(raw),
-                           "--store", str(store)], capture_output=True, text=True, timeout=600)
-    if proc.returncode != 0:
-        record["error"] = proc.stderr.strip()[-400:]
+    report, error, paths = observe(args.o2_run, sierra, casm, profile, work, f"{case}.{route}")
+    if report is None:
+        record["error"] = error
         return record
-    report = json.loads(proc.stdout)
-    ensure(report.get("format") == "contract-checks/v1", f"{case}/{route}: o2-run report format")
     for c in report["checks"]:
         record["checks"][c["id"]] = c["status"]
         if c["status"] == "fail":
@@ -205,32 +346,29 @@ def execute(case, route, row, args, work, reference_results):
     record["builtins"] = report["builtins"]
     record["cost_pointer_accessed"] = report["cost_pointer_accessed"]
 
-    # hc-check qualify on the image of every run with an AIR segment.
-    if report["segments"]:
-        if report["image"] is None:
-            record["skips"]["qualify"] = "image-limit"
-        else:
-            image = json.loads(raw.read_text())
-            execution = work / f"{case}.{route}.execution.json"
-            execution.write_text(json.dumps({"format": "hc-execution/closed/v1", "casm_sha256": digest(casm),
-                                             "steps": image["steps"], "memory": image["memory"]}))
-            segments = work / f"{case}.{route}.segments.json"
-            segments.write_text(json.dumps({"format": "hc-builtin-segments/v1",
-                                            "execution_sha256": digest(execution),
-                                            "segments": report["segments"]}))
-            q = subprocess.run([str(args.checker), "qualify", str(casm), str(execution), str(segments), "--json"],
-                               capture_output=True, text=True, timeout=600)
-            if q.stdout:
-                field = json.loads(q.stdout)["contract_qualification"]
-                ensure(field["discharges"] == [] and field["scope"] == "this-execution",
-                       f"{case}/{route}: qualify receipt scope")
-                record["checks"]["qualify"] = field["status"]
-                record["qualify_kinds"] = {k: v["valid"] for k, v in field["segments"].items()}
-            else:
-                record["checks"]["qualify"] = "fail"
-                record.setdefault("details", {})["qualify"] = q.stderr.strip()[:300]
+    # The table and memory against the store, then hc-check qualify on them.
+    store = json.loads(paths["store"].read_text())
+    table, memory = derive(store)
+    record["segments"] = table
+    if not report["image_written"]:
+        record["skips"]["segment_table"] = record["skips"]["qualify"] = "image-limit"
     else:
-        record["checks"]["qualify"] = "not-applicable"
+        defect = table_defect(json.loads(paths["segments"].read_text())["segments"], table) or memory_defect(
+            json.loads(paths["execution"].read_text())["memory"], memory)
+        record["checks"]["segment_table"] = "fail" if defect else "pass"
+        if defect:
+            record.setdefault("details", {})["segment_table"] = defect[:300]
+        if table:
+            field, error = qualify(args.checker, casm, paths["execution"], paths["segments"])
+            record["checks"]["qualify"] = field["status"] if field else "fail"
+            if field:
+                record["qualify_kinds"] = {k: v["valid"] for k, v in field["segments"].items()}
+            if record["checks"]["qualify"] == "fail":
+                record.setdefault("details", {})["qualify"] = error
+        else:
+            record["checks"]["qualify"] = "not-applicable"
+    for path in paths.values():
+        path.unlink(missing_ok=True)
 
     # Independent engines.
     image = report["independent_image"]
@@ -238,17 +376,7 @@ def execute(case, route, row, args, work, reference_results):
     if lean is None:
         record["engines"][LEAN_DIFF] = record["engines"][LEAN_RUN] = {"skip": "engine-unavailable"}
     else:
-        answer = lean.ask(json.loads(store.read_text()))
-        if "error" in answer:
-            record["engines"][LEAN_DIFF] = {"status": "fail", "detail": answer["error"]}
-        else:
-            kinds = record.get("qualify_kinds", {})
-            names = {"pedersen": "Pedersen", "poseidon": "Poseidon", "bitwise": "Bitwise", "ec_op": "EcOp",
-                     "range_check96": "RangeCheck96", "add_mod": "AddMod", "mul_mod": "MulMod"}
-            agree = all(v["valid"] for v in answer.values()) and all(
-                answer[b]["valid"] == kinds[k] for b, k in names.items() if b in answer and k in kinds)
-            record["engines"][LEAN_DIFF] = {"status": "pass" if agree else "fail",
-                                            "valid": {b: v["valid"] for b, v in answer.items()}}
+        record["engines"][LEAN_DIFF] = lean_verdicts(lean.ask(store), table, report["builtins"])
         if "skip" in image:
             record["engines"][LEAN_RUN] = {"skip": image["skip"].split(" ")[0]}
         else:
@@ -283,18 +411,31 @@ def verdict(record, ident, needs):
         return "fail", f"result {record.get('result')} differs"
     if ident == "host.cheatcode" and record.get("profile") != "test":
         return "fail", "cheatcode run outside the test profile"
+    bad = engines_failed(record)
+    if bad:
+        return "fail", "engine " + ",".join(bad)
+    # An unexpected cheatcode invalidates the run for every id.
+    if record["checks"].get("cheatcodes") != "pass":
+        return "fail", "cheatcodes: " + str(record.get("details", {}).get("cheatcodes"))
+    for check in needs:
+        if record["checks"].get(check) == "fail":
+            return "fail", f"{check}: {record.get('details', {}).get(check, 'fail')}"
+    if ident == MODEL or ident in AIR:
+        # Zero rows say nothing about a contract. The pinned model must also
+        # have judged the same memory.
+        if not record["segments"] or (ident in AIR and KINDS[ident][0] not in record["segments"]):
+            return "skip", "not-exercised"
+        if record["engines"][LEAN_DIFF].get("status") != "pass":
+            return "skip", "engine-unavailable"
     for check in needs:
         status = record["checks"].get(check)
-        if status == "pass" or (status == "not-applicable" and check == "qualify"):
+        if status == "pass":
             continue
         if status is None and check in record["skips"]:
             return "skip", record["skips"][check]
         if status == "not-applicable":
             return "skip", "not-exercised"
         return "fail", f"{check}: {record.get('details', {}).get(check, status)}"
-    bad = engines_failed(record)
-    if bad:
-        return "fail", "engine " + ",".join(bad)
     return "pass", ""
 
 
@@ -315,11 +456,15 @@ def applies(record, ident):
 
 def aggregate(records, policy):
     production = {c["id"]: c["production"] for c in policy["contracts"]}
+    routes = {c["id"]: c["route"] for c in policy["contracts"]}
     contracts, rows = {}, []
     for ident, needs in [*ID_CHECKS.items(), *MIRRORS.items()]:
         entry = {"programs": 0, "passed": 0, "failed": 0, "skipped": 0, "unexplained_skips": 0,
                  "checks": list(needs), "mirror": ident in MIRRORS,
-                 "production": production.get(ident, ident in MIRRORS), "failures": [], "skips": []}
+                 "production": production.get(ident, ident in MIRRORS or ident == MODEL),
+                 "qualifiable": ident in policy["models"] or (ident in routes and ident not in trust_policy.NOT_MODELLED
+                                                   and routes[ident] in trust_policy.QUALIFYING),
+                 "scope": SCOPE, "failures": [], "skips": []}
         for r in records:
             if not applies(r, ident):
                 continue
@@ -339,7 +484,7 @@ def aggregate(records, policy):
         contracts[ident] = entry
     engines = {}
     for r in records:
-        for engine, v in r.get("engines", {}).items():
+        for engine, v in sorted(r.get("engines", {}).items()):
             e = engines.setdefault(engine, {"executions": 0, "passed": 0, "failed": 0, "skipped": {}})
             e["executions"] += 1
             if "skip" in v:
@@ -353,55 +498,165 @@ def aggregate(records, policy):
     return contracts, engines, rows
 
 
-def controls(args, work):
-    """Negative controls: each mutation must be refused by the engine that owns it."""
-    out = {}
-    casm = CORPUS / "bitwise_ops/program.casm.json"
-    raw, store = work / "control.raw.json", work / "control.store.json"
-    proc = subprocess.run([str(args.o2_run), "check-contracts", str(CORPUS / "bitwise_ops/program.sierra.json"),
-                           "--artifact", str(casm), "--available-gas", str(GAS), "--image", str(raw),
-                           "--store", str(store)], capture_output=True, text=True, timeout=600, check=True)
-    report = json.loads(proc.stdout)
-    base = report["segments"]["Bitwise"]["base"]
-    image = json.loads(raw.read_text())
-    image["memory"][base + 2] = str(int(image["memory"][base + 2]) ^ 1)  # first x & y output
-    execution = work / "control.execution.json"
-    execution.write_text(json.dumps({"format": "hc-execution/closed/v1", "casm_sha256": digest(casm),
-                                     "steps": image["steps"], "memory": image["memory"]}))
-    segments = work / "control.segments.json"
-    segments.write_text(json.dumps({"format": "hc-builtin-segments/v1", "execution_sha256": digest(execution),
-                                    "segments": report["segments"]}))
-    q = subprocess.run([str(args.checker), "qualify", str(casm), str(execution), str(segments), "--json"],
-                       capture_output=True, text=True, timeout=600)
-    out["qualify-refuses-wrong-bitwise"] = q.returncode == 1 and json.loads(q.stdout)[
-        "contract_qualification"]["status"] == "fail"
+def forged_tables(table):
+    """Tables that misstate a run's segments. All are well formed."""
+    kind = next(k for k in sorted(table) if table[k]["rows"] > 1)
+    first, second = sorted(table)[:2]
+
+    def edit(**fields):
+        return dict(table, **{kind: dict(table[kind], **fields)})
+    return {
+        "omitted-kind": {k: v for k, v in table.items() if k != kind},
+        "dropped-row": edit(rows=table[kind]["rows"] - 1),
+        "added-row": edit(rows=table[kind]["rows"] + 1),
+        "shifted-base": edit(base=table[kind]["base"] + 1),
+        "swapped-kinds": dict(table, **{first: table[second], second: table[first]}),
+    }
+
+
+def corrupt(store, kind):
+    """The store with one cell of the kind's segment changed to an invalid value."""
+    _, builtin, width = next(k for k in KINDS.values() if k[0] == kind)
+    seg = dict(store["builtins"])[builtin]
+    cells = [c for c in store["cells"] if c[0] == seg]
+    size = max(c[1] for c in cells) + 1
+    if kind == "RangeCheck96":
+        at, value = 0, str(2**96)
+    elif kind in ("AddMod", "MulMod"):
+        at, value = size - 1, "2"  # the last header must have n = 1
+    else:
+        at = {"Pedersen": 2, "Poseidon": 3, "Bitwise": 2, "EcOp": 5}[kind]
+        value = str(int(next(c[2] for c in cells if c[1] == at)) ^ 1)
+    ensure(kind not in ("AddMod", "MulMod") or size % width == 0, f"{kind}: partial last row")
+    return dict(store, cells=[[s, o, value] if (s, o) == (seg, at) else [s, o, v] for s, o, v in store["cells"]])
+
+
+def controls(args, work, records):
+    """Negative controls on real runs: each mutation must be refused by the
+    component that owns it. Returns (results, what hc-check alone says)."""
+    out, alone = {}, {}
+    passed = [r for r in records if r["route"] == "reference" and r.get("segments")
+              and r["checks"].get("qualify") == "pass"]
+
+    def rerun(record):
+        base = CORPUS / record["case"]
+        report, error, paths = observe(args.o2_run, base / "program.sierra.json", base / "program.casm.json",
+                                       record["profile"], work, "control")
+        ensure(report is not None, f"control run: {error}")
+        return report, base / "program.casm.json", {k: json.loads(p.read_text()) for k, p in paths.items()}
+
+    # Wrong builtin values, per kind.
+    for kind, builtin, _ in KINDS.values():
+        record = next((r for r in passed if kind in r["segments"]), None)
+        if record is None:
+            continue
+        _, casm, files = rerun(record)
+        wrong = corrupt(files["store"], kind)
+        table, memory = derive(wrong)
+        field, _ = qualify(args.checker, casm, *write_witness(work, "wrong", casm, memory, table))
+        refused = field is not None and field["status"] == "fail" and field["segments"][kind]["valid"] is False
+        if kind in UNINTERPRETED:
+            alone[f"wrong-{kind}"] = "refused" if refused else "accepted (hash identity not claimed)"
+        else:
+            out[f"qualify-refuses-wrong-{kind}"] = refused
+        if args.lean_engine is not None:
+            answer = args.lean_engine.ask(wrong)
+            out[f"cairo-vm-lean-refuses-wrong-{kind}"] = answer.get(builtin, {}).get("valid") is False
+
+    # Forged tables and memory.
+    record = next((r for r in passed if len(r["segments"]) > 1
+                   and any(s["rows"] > 1 for s in r["segments"].values())), None)
+    if record is not None:
+        _, casm, files = rerun(record)
+        table, memory = derive(files["store"])
+        for name, forged in forged_tables(table).items():
+            out[f"table-refuses-{name}"] = table_defect(forged, table) is not None
+            field, _ = qualify(args.checker, casm, *write_witness(work, "forged", casm, memory, forged))
+            alone[f"table-{name}"] = "refused" if field is None or field["status"] == "fail" else "accepted"
+        changed = list(memory)
+        changed[-1] = str(int(changed[-1]) + 1)
+        out["memory-refuses-changed-cell"] = memory_defect(changed, memory) is not None
+
+        def rejected(segments, sha=None):
+            return qualify(args.checker, casm, *write_witness(work, "bad", casm, memory, segments, sha))[0] is None
+        out["qualify-refuses-other-execution"] = rejected(table, "0" * 64)
+        out["qualify-refuses-unknown-kind"] = rejected(dict(table, Keccak={"base": 1, "rows": 1}))
+        kind = sorted(table)[0]
+        field, _ = qualify(args.checker, casm, *write_witness(work, "long", casm, memory, dict(
+            table, **{kind: dict(table[kind], rows=len(memory))})))
+        out["qualify-refuses-rows-past-image"] = field is not None and field["status"] == "fail"
+
     cheat = CORPUS / "sn_cheatcode"
-    proc = subprocess.run([str(args.o2_run), "check-contracts", str(cheat / "program.sierra.json"), "--artifact",
-                           str(cheat / "program.casm.json"), "--available-gas", str(GAS), "--profile", "production",
-                           "--image", str(work / "cheat.raw.json")], capture_output=True, text=True, timeout=600)
-    checks = {c["id"]: c["status"] for c in json.loads(proc.stdout)["checks"]}
-    out["production-refuses-cheatcode"] = checks.get("cheatcodes") == "fail"
+    report, _, _ = observe(args.o2_run, cheat / "program.sierra.json", cheat / "program.casm.json", "production",
+                           work, "cheat")
+    out["production-refuses-cheatcode"] = report is not None and {
+        c["id"]: c["status"] for c in report["checks"]}.get("cheatcodes") == "fail"
+
+    # The independent executions of a hint-free image.
+    plain = {"case": "bitwise_ops", "profile": "production"}
+    report, _, _ = rerun(plain)
     wrapped = report["independent_image"]
     tampered = list(report["return_cells"])
     tampered[-1] = str((int(tampered[-1]) + 1) % PRIME)
     if args.lean_engine is not None:
-        cells = json.loads(store.read_text())
-        for cell in cells["cells"]:
-            if cell[0] == report["builtins"]["bitwise"]["segment"] and cell[1] == 2:
-                cell[2] = str(int(cell[2]) ^ 1)
-        answer = args.lean_engine.ask(cells)
-        out["cairo-vm-lean-refuses-wrong-bitwise"] = answer.get("bitwise", {}).get("valid") is False
-        run = args.lean_engine.ask({"run": {"words": wrapped["words"], "declared": [], "fuel": 100000,
-                                            "returns": wrapped["returns"]}})
-        out["cairo-vm-lean-refuses-undeclared-builtin"] = run.get("end") != "ok"
-        good = args.lean_engine.ask({"run": {"words": wrapped["words"], "declared": wrapped["declared"],
-                                             "fuel": 100000, "returns": wrapped["returns"]}})
-        out["cairo-vm-lean-return-mismatch-detected"] = not same_returns(tampered, good.get("return_cells"))
+        def lean_run(declared):
+            return args.lean_engine.ask({"run": {"words": wrapped["words"], "declared": declared, "fuel": 100000,
+                                                 "returns": wrapped["returns"]}})
+        out["cairo-vm-lean-refuses-undeclared-builtin"] = lean_run([]).get("end") != "ok"
+        good = lean_run(wrapped["declared"])
+        out["cairo-vm-lean-return-mismatch-detected"] = same_returns(
+            report["return_cells"], good.get("return_cells")) and not same_returns(tampered, good.get("return_cells"))
     if args.ocaml is not None:
         out["ocaml-refuses-undeclared-builtin"] = ocaml_run(args.ocaml, dict(wrapped, declared=[]))["end"] != "ok"
-        out["ocaml-return-mismatch-detected"] = not same_returns(tampered, ocaml_run(args.ocaml, wrapped).get(
-            "return_cells"))
-    return out
+        good = ocaml_run(args.ocaml, wrapped)
+        out["ocaml-return-mismatch-detected"] = same_returns(
+            report["return_cells"], good.get("return_cells")) and not same_returns(tampered, good.get("return_cells"))
+    return out, alone
+
+
+def review(report, coverage, policy):
+    """Why this report is not evidence for this coverage file. The gate calls
+    it, and any defect leaves every id unqualified.
+
+    The per-id summary is computed again from the execution records, and the
+    records must be exactly the coverage file's 2.22.0 executions."""
+    defects = []
+
+    def need(ok, message):
+        if not ok:
+            defects.append(message)
+    try:
+        profile = coverage["profiles"][VERSION]
+        need(report["format"] == FORMAT and report["version"] == VERSION, "format or version")
+        need(report["scope"] == SCOPE and report["claim"] == CLAIM, "scope statement")
+        need(report["subset"] is None, "a subset run qualifies nothing")
+        need(report["corpus_manifest_sha256"] == profile["manifest_sha256"], "corpus manifest")
+        need(report["tools"]["checker_sha256"] == coverage["checker_sha256"], "checked with another hc-check")
+        need(report["tools"]["checks_source_sha256"] == digest(CHECKS_SOURCE), "o2-run checks source changed")
+        need(report["tools"]["driver_sha256"] == digest(Path(__file__)), "tools/check_contracts.py changed")
+        records = report["executions"]
+        found = {(r["case"], r["route"]): r for r in records}
+        wanted = {(row["case"], route): ops for row in profile["cases"] for route, ops in row["operations"].items()}
+        need(len(found) == len(records) and set(found) == set(wanted), "executions are not the coverage file's")
+        for key in sorted(set(found) & set(wanted)):
+            record, ops = found[key], wanted[key]
+            need(record["uses"] == sorted(used_ids(ops)), f"{'/'.join(key)}: contract ids differ")
+            if "skip" not in record:
+                need(all(record[k] == ops["backend"][k] for k in ("sierra_sha256", "casm_sha256")),
+                     f"{'/'.join(key)}: another artifact")
+        contracts, engines, rows = aggregate(records, policy)
+
+        def plain(value):
+            return json.dumps(value, sort_keys=True)
+        need(plain([contracts, engines, rows]) == plain([report["contracts"], report["engines"], report["rows"]]),
+             "summary differs from the execution records")
+        control = report["controls"]
+        lean = engines.get(LEAN_DIFF, {}).get("passed", 0) > 0
+        need(REQUIRED_CONTROLS | (LEAN_CONTROLS if lean else set()) <= set(control)
+             and all(v is True for v in control.values()), "negative controls missing or not refused")
+    except (KeyError, TypeError, AttributeError, ValueError) as exc:
+        defects.append(f"malformed report ({type(exc).__name__}: {exc})")
+    return defects
 
 
 def main():
@@ -450,7 +705,7 @@ def main():
                     if "result" in rec:
                         reference_results[rec["case"]] = rec["result"]
                 records.extend(pool.map(one, [p for p in pairs if p[1] == "native"]))
-            control = controls(args, work)
+            control, alone = controls(args, work, records)
     finally:
         if lean_ctx is not None:
             lean_ctx.__exit__(None, None, None)
@@ -458,24 +713,26 @@ def main():
     report = {
         "format": FORMAT,
         "version": VERSION,
+        "scope": SCOPE,
+        "claim": CLAIM,
         "coverage_sha256": sha256(raw_coverage).hexdigest(),
         "corpus_manifest_sha256": profile["manifest_sha256"],
         "subset": sorted(set(args.cases.split(","))) if args.cases else None,
         "tools": {"o2_run_sha256": digest(args.o2_run), "checker_sha256": digest(args.checker),
-                  "checks_source_sha256": digest(CHECKS_SOURCE)},
+                  "checks_source_sha256": digest(CHECKS_SOURCE), "driver_sha256": digest(Path(__file__))},
         "engines": engines,
         "controls": control,
+        "hc_check_alone": alone,
         "contracts": contracts,
         "rows": keyed,
         "executions": records,
     }
-    if args.cases:
-        # A subset never qualifies anything: mark every id unchecked.
-        for entry in contracts.values():
-            entry["unexplained_skips"] += 1
     report_path.write_text(json.dumps(report, indent=1, sort_keys=True) + "\n", encoding="utf-8")
     failed = {i: e["failed"] for i, e in contracts.items() if e["failed"]}
     bad_controls = [k for k, v in control.items() if not v]
+    wanted = REQUIRED_CONTROLS | (LEAN_CONTROLS if args.lean_engine is not None else set())
+    if not args.cases:
+        bad_controls += sorted(wanted - set(control))
     unexplained = {i: e["unexplained_skips"] for i, e in contracts.items() if e["unexplained_skips"]}
     for ident, e in contracts.items():
         print(f"{ident}: {e['passed']}/{e['programs']} passed, {e['failed']} failed, {e['skipped']} skipped"
@@ -485,7 +742,11 @@ def main():
     print(f"controls: {sum(control.values())}/{len(control)} refused as required", file=sys.stderr)
     if failed or bad_controls:
         raise SystemExit(f"contract qualification failed: {failed} controls {bad_controls}")
-    print(f"contract qualification: no failures; unexplained skips {unexplained or 'none'}; report {report_path}")
+    if not args.cases:
+        for defect in review(json.loads(report_path.read_text()), coverage, policy):
+            raise SystemExit(f"contract qualification report is not usable: {defect}")
+    print(f"contract qualification: no failures on the tested runs; unexplained skips {unexplained or 'none'}; "
+          f"{CLAIM} Report {report_path}")
 
 
 if __name__ == "__main__":

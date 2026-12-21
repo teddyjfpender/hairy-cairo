@@ -62,6 +62,16 @@ class Qualification(unittest.TestCase):
         self.math = dict(upstream=gate.math.VERSION, disjoint_groups=dict(bridge_and_local_witness=ids.copy()))
 
     def gaps(self):
+        def default(*inputs):
+            off, on = gate.gaps(*inputs)
+            self.assertEqual(off, on, "with the default policy both views coincide")
+            return off
+        return self.under_fixture(default)
+
+    def gaps_for(self, policies):
+        return self.under_fixture(lambda *inputs: gate.policy_gaps(*inputs, policies))
+
+    def under_fixture(self, decide):
         with patch.object(gate.auto, "pinned", return_value=["boolean_ops"]), \
              patch.object(gate.auto.semantic, "verify", return_value={}), \
              patch.object(gate.auto.entry_coverage, "review", return_value={}), \
@@ -77,9 +87,7 @@ class Qualification(unittest.TestCase):
              patch.object(gate.auto, "digest", side_effect=lambda f:
                           sha256(self.program).hexdigest() if f.name == "program.sierra.json" else "f" * 64), \
              patch.object(Path, "read_bytes", return_value=self.program):
-            off, on = gate.gaps(self.report, self.catalog, self.math, self.checker, self.rules)
-            self.assertEqual(off, on, "with the default policy both views coincide")
-            return off
+            return decide(self.report, self.catalog, self.math, self.checker, self.rules)
 
     def test_funded_totals_are_checked_separately(self):
         self.report["checker_sha256"] = "f"*64
@@ -652,6 +660,52 @@ class ContractViews(unittest.TestCase):
         self.assertEqual(gate.premise_gaps("2.22.0", "sn_cheatcode", "native", report, False,
                                            views["test-host"]), [])
 
+    def test_contracts_without_a_host_model_never_qualify(self):
+        good = dict(programs=3, passed=3, failed=0, unexplained_skips=0)
+        self.assertEqual(self.tp.NOT_MODELLED, {"starknet_os.syscall_io", "host.cheatcode"})
+        for ident in self.tp.NOT_MODELLED:
+            for route in sorted(self.tp.QUALIFYING):
+                with self.subTest(ident=ident, route=route):
+                    forged = deepcopy(self.policy)
+                    next(c for c in forged["contracts"] if c["id"] == ident).update(
+                        route=route, production=True, evidence=[self.pin])
+                    with self.assertRaises(ValueError):
+                        self.tp.validate(forged)
+                    # Defence in depth, without validation.
+                    self.assertNotIn(ident, self.tp.qualified(forged, {"contracts": {ident: good}}))
+
+    def test_a_runtime_report_counts_only_for_its_version(self):
+        air = frozenset(c["id"] for c in self.policy["contracts"] if c["id"].startswith("air."))
+        good = dict(programs=3, passed=3, failed=0, unexplained_skips=0)
+        report = {"version": "2.22.0", "contracts": dict.fromkeys([*air, "model.builtin_segments"], good)}
+        policy = self.model_policy(evidence=[self.pin])
+        self.assertEqual(gate.qualified_policy(policy, report), {"2.19.6": frozenset(), "2.22.0": air})
+        self.assertEqual(gate.qualified_policy(policy, None), {"2.19.6": frozenset(), "2.22.0": frozenset()})
+        # An independent proof route is not tied to the version that ran.
+        derived = self.edited("air.bitwise", route="air-derived", evidence=[self.pin])
+        self.assertEqual(gate.qualified_policy(derived, None)["2.19.6"], frozenset({"air.bitwise"}))
+        self.assertEqual(gate.versioned(frozenset({"a"}), "2.19.6"), {"a"})
+        self.assertEqual(gate.versioned({"2.22.0": frozenset({"a"})}, "2.19.6"), frozenset())
+
+    def test_policy_gaps_apply_the_version(self):
+        """The gate itself, not only the helper, separates the versions."""
+        seen = []
+
+        def record(version, base, row, raw, rules, paired, policies):
+            seen.append((version, policies))
+            return [[] for _ in policies]
+        fixture = Qualification("test_rows_override_summary")
+        fixture.setUp()
+        self.addCleanup(fixture.doCleanups)
+        fixture.report["checker_sha256"] = "f" * 64
+        only = {"2.22.0": frozenset({"air.bitwise"})}
+        with patch.object(gate, "policy_operation_gaps", side_effect=record):
+            fixture.gaps_for([frozenset(), only])
+        self.assertEqual({v: p[1] for v, p in seen}, {"2.19.6": frozenset(), "2.22.0": frozenset({"air.bitwise"})})
+
+    def test_qualified_title_states_its_scope(self):
+        self.assertIn("tested runs, not proved for all", gate.VIEW_TITLES["qualified"])
+
     def test_valid_pin_qualifies(self):
         """Positive control: a production id with a valid pin and a qualifying route."""
         policy = self.edited("air.bitwise", route="air-derived", evidence=[self.pin])
@@ -691,7 +745,8 @@ class ContractViews(unittest.TestCase):
         self.assertEqual(set(model["implies"]), set(air))
         self.assertEqual({c["route"] for c in self.policy["contracts"] if c["id"] in air}, {"proved-reduction"})
         good = dict(programs=3, passed=3, failed=0, unexplained_skips=0)
-        report = {"contracts": {"model.builtin_segments": good}}
+        clean = dict.fromkeys(air, good)
+        report = {"contracts": {"model.builtin_segments": good, **clean}}
         # The real policy: the external model pins need a checkout and there is no report.
         self.assertEqual(self.tp.qualified(self.policy), frozenset())
         # Positive control: verifiable model pins and a clean report qualify all seven, and only them.
@@ -702,8 +757,13 @@ class ContractViews(unittest.TestCase):
         self.assertEqual(self.tp.qualified(policy), frozenset())
         for row in (dict(good, passed=2, failed=1), dict(good, unexplained_skips=1)):
             with self.subTest(row=row):
-                self.assertEqual(self.tp.qualified(policy, {"contracts": {"model.builtin_segments": row}}),
+                self.assertEqual(self.tp.qualified(policy, {"contracts": {**clean, "model.builtin_segments": row}}),
                                  frozenset())
+        # An id also needs its own clean row: runs that reach its builtin.
+        for row in (None, dict(good, passed=2)):
+            with self.subTest(own=row):
+                edited = {k: v for k, v in dict(report["contracts"], **{"air.add_mod": row}).items() if v}
+                self.assertEqual(self.tp.qualified(policy, {"contracts": edited}), air - {"air.add_mod"})
         broken = self.model_policy(evidence=[self.pin, dict(self.pin, sha256="0" * 64)])
         self.assertEqual(self.tp.qualified(broken, report), frozenset())
         # A clean report under a contract id does not qualify the model.

@@ -172,7 +172,11 @@ is available, its sha256 matches and a cited theorem is declared in it)
 and, for `runtime-checked`, the blocking runtime report
 (`contract-qualification.json`, `hc-contract-qualification/v1`, bound to
 the coverage file by sha256) shows every program passed with zero
-failures and no unexplained skips. A broken or unverifiable pin leaves
+failures and no unexplained skips. The gate validates that report again
+(`check_contracts.review`): it must cover exactly the coverage file's
+2.22.0 executions and artifacts, use the same `hc-check`, summarise its
+own records correctly and hold every negative control. A report with a
+defect qualifies nothing. A broken or unverifiable pin leaves
 the id unqualified; a missing report leaves `qualified only` equal to
 `no contracts`; a runtime failure in the report blocks every view.
 `host.cheatcode` is `production: false` (route `test-only`): it never
@@ -246,11 +250,21 @@ is applied to every syscall the run issues.
 
 #### Qualification status (issue #44)
 
-No id is qualified yet, so `qualified only` equals `no contracts`. The
-seven AIR ids now have route `proved-reduction` to the model premise
-below, which is `runtime-checked`; a proved reduction counts only when
-its premise is itself qualified (`trust_policy.qualified`), and no
-runtime report exists yet. No id is retired from opt-in on this branch:
+**A qualified id is checked on the tested runs, not proved for all
+runs.** The `qualified only` view closes a line because the contract was
+checked on one run of that program (`::main`, no arguments, one gas
+budget) with the pinned VM. The seven AIR ids have route
+`proved-reduction` to the model premise below, which is
+`runtime-checked`. Such an id counts only when the premise is itself
+qualified (`trust_policy.qualified`) and the id's own report row is
+clean, which needs every program that uses it to reach an instance of
+that builtin. The report counts only for the version it ran, 2.22.0
+(`check_release_coverage.qualified_policy`). Without `HC_CAIRO_VM_LEAN` the model pins cannot be
+checked, so no id qualifies and `qualified only` equals `no contracts`.
+`starknet_os.syscall_io` and `host.cheatcode` have no host model that
+gives their statement content: `trust_policy.NOT_MODELLED` refuses every
+qualifying route for them, and their runtime checks only look for
+failures. No id is retired from opt-in on this branch:
 the reduction still assumes the actual run is valid in the model, so
 retiring an id is left to the maintainer.
 
@@ -292,7 +306,52 @@ negative controls.
 
 | Id | Kind | Statement | Reduction | Qualification |
 |----|------|-----------|-----------|---------------|
-| `model.builtin_segments` | model premise (policy `models`) | `ModelValid F H b n` | `contracts_of_valid` ⇒ every `air.*` id (`implies`, checked by `make audit-axioms` against the Kind labels and the kernel type of the theorem, which must conclude `Contracts`) | `runtime-checked`: `segmentValidB_sound`; qualified only with a clean, bound stage-3 report for every 2.22.0 program |
+| `model.builtin_segments` | model premise (policy `models`) | `ModelValid F H b n` | `contracts_of_valid` ⇒ every `air.*` id (`implies`, checked by `make audit-axioms` against the Kind labels and the kernel type of the theorem, which must conclude `Contracts`) | `runtime-checked`: `segmentValidB_sound`; qualified only with a clean, bound `contract-qualification.json` for every 2.22.0 program that uses it. Evidence for those runs, not for all runs |
+
+**Runtime checks** (`make contract-qualification`, run by
+`make production-preflight`).
+[`tools/check_contracts.py`](../../tools/check_contracts.py) runs every
+2.22.0 execution of the coverage file once, on both routes, and writes
+`contract-qualification.json` (`scope: tested-runs`).
+
+1. `o2-run check-contracts`
+   ([`checks.rs`](../../bench/o2/runner/src/checks.rs)) runs the bound
+   CASM on cairo-vm 3.2.0, calls `verify_secure_runner`, recomputes every
+   builtin instance outside the VM and writes the relocated memory and
+   the segment table (`hc-builtin-segments/v1`).
+2. The driver derives the table and the memory again from the
+   unrelocated store and refuses any difference. This is needed:
+   `hc-check qualify` accepts a table that omits a segment or a row,
+   since it judges only the rows it is given.
+3. `hc-check qualify` evaluates `segmentValidB` on both files.
+4. With `HC_CAIRO_VM_LEAN`, the pinned cairo-vm-lean evaluates its own
+   builtin validity on the same store. That is the builtin clause of its
+   `validateEnd`. Hint-free programs also run through
+   `Dispatch.runProgram`, which ends in the complete `validateEnd`.
+   Programs with hints have only the builtin clause.
+
+The memory extends each builtin segment to whole instances, as a prover
+lays it out. The VM ends a segment at its last accessed cell, so when a
+program never reads the last instance's final outputs, that row would
+overlap the next segment in the VM's own relocation. The checked image is
+therefore the run's memory in that layout, with the unread outputs
+recomputed. Other unwritten cells are 0.
+
+Limits. All of `o2-run`'s output is an untrusted witness from one VM, and
+the store has no second producer for programs with hints.
+`segmentValidB` accepts a wrong but consistent Pedersen, Poseidon or
+EC-op output (hash identity is not claimed). The recomputation in step 1
+and cairo-vm-lean refuse it. Each run also repeats negative controls:
+wrong values per builtin, forged tables, changed memory and a cheatcode
+under the production profile.
+
+Measured with the pinned cairo-vm-lean on the 200 executions of 100
+programs: no check failed. `air.pedersen`, `air.poseidon`,
+`air.bitwise`, `air.ec_op`, `air.range_check96` and `air.mul_mod` qualify
+for 2.22.0. `air.add_mod` does not: `circuit_failure` and
+`circuit_inverse` use it but their runs end before any AddMod instance.
+Every `external_circuit` line needs it, so all eight stay open. The
+complete `validateEnd` covered 16 executions; the other 184 have hints.
 
 **Cross-branch mirrors.** Contracts owned by unmerged branches are
 restated field for field in self-contained files with the source sha256,

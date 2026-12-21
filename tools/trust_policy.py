@@ -17,7 +17,8 @@ The gate prints four views (`VIEWS`). Only `off` is the default and only
 it decides the default exit status:
 
   off         no contract counts
-  qualified   production ids whose route qualifies, whose every evidence
+  qualified   (checked on the tested runs, not proved for all runs)
+              production ids whose route qualifies, whose every evidence
               pin validates, and, for runtime-checked ids, whose blocking
               runtime report shows zero failures and no unexplained skips
   production  every production id
@@ -62,6 +63,10 @@ CONTRACT_FIELDS = {"id", "family", "lean", "contract", "module", "theorem", "sco
 EVIDENCE_FIELDS = {"repo", "rev", "file", "sha256"}
 MODEL_FIELDS = {"lean", "module", "theorem", "checker", "implies", "route", "evidence"}
 SELF = "hairy-cairo"
+# Contracts whose statement no host model gives content to: one opaque
+# transcript or relation satisfies them. A clean runtime report says little,
+# so no route may ever qualify them.
+NOT_MODELLED = frozenset({"starknet_os.syscall_io", "host.cheatcode"})
 HEX64 = re.compile(r"[0-9a-f]{64}")
 
 
@@ -87,6 +92,8 @@ def validate(policy):
         # A test-only host is never production, and a production id is never test-only.
         ensure((c["route"] == "test-only") == (not c["production"]),
                f"{ident}: route test-only exactly when production is false")
+        ensure(ident not in NOT_MODELLED or c["route"] not in QUALIFYING,
+               f"{ident}: has no host model, so no route may qualify it")
         ensure(isinstance(c["reduces_to"], list) and all(isinstance(x, str) and x != ident for x in c["reduces_to"]),
                f"{ident}: reduces_to must list other ids")
         validate_evidence(policy, ident, c["evidence"])
@@ -214,16 +221,23 @@ def qualified_models(policy, qualification=None, root=ROOT):
 
 def qualified(policy, qualification=None, root=ROOT):
     """Production ids that the evidence actually qualifies. A proved reduction
-    counts only when every premise it reduces to is itself qualified."""
+    counts only when every premise it reduces to is itself qualified, and, for
+    a runtime-checked model, when the id has its own clean report row."""
     models = qualified_models(policy, qualification, root)
     chosen = set()
     changed = True
     while changed:
         changed = False
         for c in policy["contracts"]:
-            if c["id"] in chosen or not c["production"]:
+            if c["id"] in chosen or not c["production"] or c["id"] in NOT_MODELLED:
                 continue
             if not own_evidence_ok(policy, c["id"], c, qualification, root):
+                continue
+            # A model checked at run time covers an id only through runs that
+            # reach that id's builtin, which the report records per id.
+            if c["route"] == "proved-reduction" and any(
+                    policy["models"][m]["route"] == "runtime-checked" and not runtime_ok(c["id"], qualification)
+                    for m in c["reduces_to"] if m in policy.get("models", {})):
                 continue
             if c["route"] == "proved-reduction" and not (
                     c["reduces_to"] and all(r in models or r in chosen for r in c["reduces_to"])):

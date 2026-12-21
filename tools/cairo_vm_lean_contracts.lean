@@ -22,9 +22,13 @@ relocatable. The process builds the store by `Store.write` and evaluates
 the model's own builtin validity, `Binding.validate` of
 `Instance.bindingWithExtent` (the binding `Plan.bindings` gives an execution
 runner, with the measured extent), for every named builtin segment. It reports
-one Boolean per builtin. The caller compares them with `hc-check qualify`,
-whose restatement (spec/HairyCairoSpec/Trust/Model.lean) must not accept a
-segment this model rejects. The request supplies no verdict.
+one Boolean per builtin. `Secure`, and so `validateEnd`, requires exactly this
+validity of every binding. The other clauses of `validateEnd` (registers,
+image, return stack) need a `Plan`, so only the execution request covers them.
+The caller compares the answers with `hc-check qualify`. Its restatement
+(spec/HairyCairoSpec/Trust/Model.lean) is weaker: it leaves the hash and
+EC-op functions uninterpreted, so it accepts a wrong output this model
+rejects. Every other rejection must agree. The request supplies no verdict.
 -/
 
 open CairoVM CairoVM.Runner CairoVM.Builtin CairoVM.Builtin.Registry Lean

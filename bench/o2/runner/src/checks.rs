@@ -27,15 +27,23 @@
 //! * `const_allocations`: the executed AllocConstantSize results (the
 //!   ec_state_init boxes among them), read from the relocated trace, are
 //!   pairwise disjoint and end below 2^64.
-//! * `segment_allocations`: the executed AllocSegment results are distinct
-//!   bases of segments created after the runner's own.
+//! * `segment_allocations`: each executed AllocSegment result is the base of
+//!   its own segment created after the runner's. Segments are contiguous after
+//!   relocation, so equal bases mean that all but the last are empty, and the
+//!   segments still share no address (`AllocMinimal.disjoint`).
 //! * `cheatcodes`: number of executed cheatcode hints; zero is required in
 //!   the production profile.
 //!
-//! The dense relocated image, with absent builtin outputs filled by the
-//! recomputed values (holes elsewhere written as 0), is written for
-//! `hc-check qualify`. The report is an
-//! untrusted witness: `hc-check qualify` evaluates the proved checker on it.
+//! The dense relocated memory, with absent builtin outputs filled by the
+//! recomputed values (holes elsewhere written as 0) and every builtin segment
+//! extended to whole instances (`whole_instances`), is written as
+//! `hc-execution/closed/v1`, bound to the artifact by sha256. The builtin
+//! segments (base and rows after relocation) are written as
+//! `hc-builtin-segments/v1`, bound to that file by sha256. All output is an
+//! untrusted witness of this one run. `hc-check qualify` evaluates the proved
+//! checker on both files, and tools/check_contracts.py derives the table
+//! again from the unrelocated store, since a table that omits a segment or a
+//! row would otherwise pass. Nothing here speaks for any other run.
 
 use std::path::PathBuf;
 
@@ -55,6 +63,7 @@ use cairo_vm::vm::runners::cairo_runner::CairoRunner;
 use cairo_vm::vm::security::verify_secure_runner;
 use num_bigint::BigUint;
 use serde_json::{Value, json};
+use sha2::{Digest, Sha256};
 use starknet_types_core::curve::ProjectivePoint;
 use starknet_types_core::felt::Felt;
 use starknet_types_core::hash::{Pedersen, Poseidon, StarkHash};
@@ -250,6 +259,42 @@ fn int(v: &Felt) -> BigUint {
     v.to_biguint()
 }
 
+/// AllocSegment results that no fresh segment of their own accounts for.
+fn unowned_allocations(results: &[BigUint], bases: &[usize], first: usize) -> Vec<String> {
+    let mut sorted = results.to_vec();
+    sorted.sort();
+    sorted
+        .chunk_by(|a, b| a == b)
+        .filter_map(|same| {
+            let owners = bases.iter().skip(first).filter(|b| BigUint::from(**b) == same[0]).count();
+            (same.len() > owners).then(|| {
+                format!("{} AllocSegment results at {}, {owners} fresh segments start there", same.len(), same[0])
+            })
+        })
+        .collect()
+}
+
+/// Segment bases from address 1, with every builtin segment `(segment, width)`
+/// extended to whole instances, as a prover lays them out, and the end.
+///
+/// The VM's own relocation ends a segment at its last accessed cell. If main
+/// never reads the last instance's final outputs, that row would run into the
+/// next segment, and no instance rule could be stated for it.
+fn whole_instances(sizes: &[usize], widths: &[(usize, usize)]) -> (Vec<usize>, usize) {
+    let mut at = 1;
+    let mut bases = Vec::with_capacity(sizes.len());
+    for (i, size) in sizes.iter().enumerate() {
+        bases.push(at);
+        let width = widths.iter().find(|(seg, _)| *seg == i).map_or(1, |(_, w)| *w);
+        at += size.div_ceil(width) * width;
+    }
+    (bases, at)
+}
+
+fn hex(bytes: &[u8]) -> String {
+    Sha256::digest(bytes).iter().map(|b| format!("{b:02x}")).collect()
+}
+
 /// Memory access by segment and offset.
 struct Mem<'a>(&'a CairoRunner);
 
@@ -398,7 +443,7 @@ fn modulo(mem: &Mem<'_>, name: BuiltinName, seg: usize, cells: usize, out: &mut 
         let limbs = |r: Relocatable| -> Option<BigUint> {
             let mut v = BigUint::from(0u8);
             for j in (0..4usize).rev() {
-                let x = int(&mem.felt_at((r + j as usize).ok()?)?);
+                let x = int(&mem.felt_at((r + j).ok()?)?);
                 if x >= limb_bound {
                     return None;
                 }
@@ -468,7 +513,8 @@ pub fn run(
     artifact: PathBuf,
     available_gas: Option<usize>,
     profile: Profile,
-    image: PathBuf,
+    execution: PathBuf,
+    segment_table: PathBuf,
     store: Option<PathBuf>,
 ) -> Result<()> {
     let program = load(&path)?;
@@ -482,7 +528,8 @@ pub fn run(
     let main_entry = builder.casm_program().debug_info.sierra_statement_info[function.entry_point.0].start_offset;
 
     // The executed bytecode is header ++ artifact ++ RET.
-    let checked = words(&serde_json::from_slice(&std::fs::read(&artifact)?)?)?;
+    let artifact_bytes = std::fs::read(&artifact)?;
+    let checked = words(&serde_json::from_slice(&artifact_bytes)?)?;
     let bytecode: Vec<Felt> = ctx.bytecode.iter().map(Felt::from).collect();
     let header = bytecode.len().checked_sub(checked.len() + 1);
     let bound = header.is_some_and(|h| {
@@ -624,6 +671,11 @@ pub fn run(
     // Independent builtin recompute.
     let mem = Mem(&vm);
     let table = vm.vm.segments.relocate_segments().map_err(|e| anyhow!("relocation table: {e}"))?;
+    let n = vm.vm.segments.num_segments();
+    let widths: Vec<(usize, usize)> =
+        vm.vm.builtin_runners.iter().map(|b| (b.base(), b.cells_per_instance() as usize)).collect();
+    let sizes: Vec<usize> = (0..n).map(|i| vm.vm.get_segment_size(i).unwrap_or(0)).collect();
+    let (layout, layout_end) = whole_instances(&sizes, &widths);
     let mut rc = Recompute { fills: vec![], errors: vec![] };
     let mut segments = serde_json::Map::new();
     let mut builtins = serde_json::Map::new();
@@ -635,7 +687,7 @@ pub fn run(
         let rows = cells.div_ceil(width);
         builtins.insert(
             b.name().to_str().to_owned(),
-            json!({ "segment": seg, "base": table[seg], "cells": cells, "instances": rows }),
+            json!({ "segment": seg, "base": layout[seg], "cells": cells, "instances": rows }),
         );
         if b.name() == BuiltinName::range_check {
             recompute(&mem, b.name(), seg, cells, &mut rc128);
@@ -645,7 +697,7 @@ pub fn run(
         if let Some(kind) = kind_of(b.name())
             && rows > 0
         {
-            segments.insert(kind.to_owned(), json!({ "base": table[seg], "rows": rows }));
+            segments.insert(kind.to_owned(), json!({ "base": layout[seg], "rows": rows }));
         }
     }
     checks.push(Check {
@@ -717,11 +769,9 @@ pub fn run(
     });
 
     // Disjoint segments after relocation, below 2^64.
-    let n = vm.vm.segments.num_segments();
     let mut seg_errors = vec![];
     for i in 0..n {
-        let size = vm.vm.get_segment_size(i).unwrap_or(0);
-        let end = table[i] + size;
+        let end = table[i] + sizes[i];
         if i + 1 < n && end != table[i + 1] {
             seg_errors.push(format!("segment {i} ends at {end}, next starts at {}", table[i + 1]));
         }
@@ -798,56 +848,65 @@ pub fn run(
         },
         contracts: &["runtime.ec_init_alloc"],
     });
-    let bases: Vec<BigUint> = table.iter().map(|b| BigUint::from(*b)).collect();
+    // Fresh segments come after the runner's own.
     let mut seg_alloc_errors = alloc_errors;
-    let mut seen = fresh.clone();
-    seen.sort();
-    seen.dedup();
-    if seen.len() != fresh.len() {
-        seg_alloc_errors.push("two AllocSegment results coincide".to_owned());
-    }
-    // A fresh segment starts at a segment base, after the runner's own segments.
-    let first = 2 + vm.vm.builtin_runners.len() + 1;
-    for ptr in &fresh {
-        match bases.iter().position(|b| b == ptr) {
-            Some(i) if i >= first => {}
-            _ => seg_alloc_errors.push(format!("AllocSegment result {ptr} is not a fresh segment base")),
-        }
-    }
+    seg_alloc_errors.extend(unowned_allocations(&fresh, &table, 2 + vm.vm.builtin_runners.len() + 1));
     checks.push(Check {
         id: "segment_allocations",
         ok: Some(seg_alloc_errors.is_empty()),
         detail: if seg_alloc_errors.is_empty() {
-            format!("{} executed AllocSegment results are distinct fresh segment bases", fresh.len())
+            format!("{} executed AllocSegment results are bases of their own fresh, disjoint segments", fresh.len())
         } else {
             seg_alloc_errors.join("; ")
         },
         contracts: &["alloc.segments"],
     });
 
-    // Dense relocated image with recomputed outputs.
-    let mut dense: Vec<Option<Felt>> = vm.relocated_memory.clone();
+    // Dense memory in the whole-instance layout, with recomputed outputs.
+    let mut dense: Vec<Option<Felt>> = vec![None; layout_end];
+    for seg in 0..n {
+        for off in 0..sizes[seg] {
+            dense[layout[seg] + off] = match mem.get(seg, off) {
+                Some(MaybeRelocatable::Int(x)) => Some(x),
+                Some(MaybeRelocatable::RelocatableValue(r)) => {
+                    let segment = usize::try_from(r.segment_index).context("temporary segment")?;
+                    Some(Felt::from(layout.get(segment).context("unknown segment")? + r.offset))
+                }
+                None => None,
+            };
+        }
+    }
     let holes_before = dense.iter().skip(1).filter(|x| x.is_none()).count();
     for (seg, off, v) in &rc.fills {
-        let at = table[*seg] + off;
-        if at >= dense.len() {
-            dense.resize(at + 1, None);
-        }
+        let end = layout.get(seg + 1).copied().unwrap_or(layout_end);
+        let at = layout[*seg] + off;
+        ensure!(at < end && dense[at].is_none(), "a recomputed output leaves its segment");
         dense[at] = Some(*v);
     }
     let written = dense.len() <= IMAGE_LIMIT;
     if written {
         let memory: Vec<String> = dense.iter().map(|x| x.unwrap_or(Felt::ZERO).to_string()).collect();
-        // The driver binds the image to the artifact digest (hc-execution/closed/v1).
-        let doc = json!({ "steps": steps, "memory": memory });
-        std::fs::write(&image, serde_json::to_string(&doc)? + "\n")?;
+        let doc = json!({
+            "format": "hc-execution/closed/v1",
+            "casm_sha256": hex(&artifact_bytes),
+            "steps": steps,
+            "memory": memory,
+        });
+        let bytes = serde_json::to_string(&doc)? + "\n";
+        std::fs::write(&execution, &bytes)?;
+        let doc = json!({
+            "format": "hc-builtin-segments/v1",
+            "execution_sha256": hex(bytes.as_bytes()),
+            "segments": segments,
+        });
+        std::fs::write(&segment_table, serde_json::to_string(&doc)? + "\n")?;
     }
     // The unrelocated store with the same fills, for the cairo-vm-lean
     // differential (tools/cairo_vm_lean_contracts.lean).
     if let Some(store) = &store {
         let mut cells = vec![];
         for seg in 0..n {
-            for off in 0..vm.vm.get_segment_size(seg).unwrap_or(0) {
+            for off in 0..layout.get(seg + 1).copied().unwrap_or(layout_end) - layout[seg] {
                 let v = match mem.get(seg, off) {
                     Some(MaybeRelocatable::Int(x)) => json!(x.to_string()),
                     Some(MaybeRelocatable::RelocatableValue(r)) => json!([r.segment_index, r.offset]),
@@ -911,7 +970,7 @@ pub fn run(
         "syscalls": calls,
         "builtins": builtins,
         "segments": segments,
-        "image": if written { json!(image.display().to_string()) } else { Value::Null },
+        "image_written": written,
         "image_cells": dense.len(),
         "image_holes": holes_before,
         "recomputed_fills": rc.fills.len(),
@@ -963,4 +1022,121 @@ fn syscalls(mem: &Mem<'_>, stop: Relocatable) -> (Option<bool>, String, usize) {
         return (Some(false), format!("records end at {a}, System pointer at {}", stop.offset), count);
     }
     (Some(true), format!("{count} records of the pinned widths, gas_out <= gas_in on each"), count)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// A fresh VM holding the given segments; only its memory is used.
+    fn vm(segments: &[Vec<Option<MaybeRelocatable>>]) -> CairoRunner {
+        let mut runner = build_cairo_runner(vec![], vec![], Default::default()).unwrap();
+        for cells in segments {
+            let base = runner.vm.add_memory_segment();
+            for (i, cell) in cells.iter().enumerate() {
+                if let Some(v) = cell {
+                    runner.vm.insert_value((base + i).unwrap(), v.clone()).unwrap();
+                }
+            }
+        }
+        runner
+    }
+
+    fn felts(xs: &[u128]) -> Vec<Option<MaybeRelocatable>> {
+        xs.iter().map(|x| Some(Felt::from(*x).into())).collect()
+    }
+
+    fn check(name: BuiltinName, segments: &[Vec<Option<MaybeRelocatable>>], cells: usize) -> Recompute {
+        let mut out = Recompute { fills: vec![], errors: vec![] };
+        recompute(&Mem(&vm(segments)), name, 0, cells, &mut out);
+        out
+    }
+
+    #[test]
+    fn a_partial_last_instance_keeps_its_own_cells() {
+        // Segment 1 is Bitwise and its last OR output was never read.
+        assert_eq!(whole_instances(&[3, 9, 4], &[(1, 5)]), (vec![1, 4, 14], 18));
+        assert_eq!(whole_instances(&[3, 10, 4], &[(1, 5)]), (vec![1, 4, 14], 18));
+        assert_eq!(whole_instances(&[3, 0, 4], &[(1, 5)]), (vec![1, 4, 4], 8));
+    }
+
+    #[test]
+    fn allocations_have_their_own_segments() {
+        let run = |xs: &[u32]| {
+            let results: Vec<BigUint> = xs.iter().map(|x| BigUint::from(*x)).collect();
+            unowned_allocations(&results, &[1, 5, 9, 9, 12], 2).len()
+        };
+        // Segments 2 (empty) and 3 both start at 9.
+        assert_eq!(run(&[9, 12, 9]), 0);
+        assert_eq!(run(&[9, 9, 9]), 1);
+        assert_eq!(run(&[12, 12]), 1);
+        assert_eq!(run(&[5, 10]), 2);
+    }
+
+    #[test]
+    fn records_are_recomputed() {
+        let good = check(BuiltinName::bitwise, &[felts(&[12, 10, 8, 6, 14])], 5);
+        assert!(good.errors.is_empty() && good.fills.is_empty());
+        assert_eq!(check(BuiltinName::bitwise, &[felts(&[12, 10, 9, 6, 14])], 5).errors.len(), 1);
+        // An absent output is filled with the recomputed value, an absent input is an error.
+        let mut hole = felts(&[12, 10, 8, 6, 14]);
+        hole[3] = None;
+        let filled = check(BuiltinName::bitwise, &[hole.clone()], 5);
+        assert!(filled.errors.is_empty());
+        assert_eq!(filled.fills, vec![(0, 3, Felt::from(6))]);
+        hole[1] = None;
+        assert_eq!(check(BuiltinName::bitwise, &[hole], 5).errors.len(), 1);
+        // The hash identity is checked here, unlike in `hc-check qualify`.
+        let hash = Pedersen::hash(&Felt::from(1), &Felt::from(2));
+        let row = |out: Felt| vec![Some(Felt::from(1).into()), Some(Felt::from(2).into()), Some(out.into())];
+        assert!(check(BuiltinName::pedersen, &[row(hash)], 3).errors.is_empty());
+        assert_eq!(check(BuiltinName::pedersen, &[row(hash + Felt::ONE)], 3).errors.len(), 1);
+    }
+
+    #[test]
+    fn ranges_are_bounded() {
+        assert!(check(BuiltinName::range_check96, &[felts(&[(1 << 96) - 1])], 1).errors.is_empty());
+        assert_eq!(check(BuiltinName::range_check96, &[felts(&[1 << 96])], 1).errors.len(), 1);
+        assert!(check(BuiltinName::range_check, &[felts(&[u128::MAX])], 1).errors.is_empty());
+        let wide = vec![Some((Felt::from(u128::MAX) + Felt::ONE).into())];
+        assert_eq!(check(BuiltinName::range_check, &[wide], 1).errors.len(), 1);
+    }
+
+    /// One AddMod batch over 7: 3 + 5 = 1, with `n` in its header.
+    fn add_mod(n: u128, sum: u128) -> Recompute {
+        let at = |segment: isize| Some(MaybeRelocatable::from((segment, 0)));
+        let mut header = felts(&[7, 0, 0, 0]);
+        header.extend([at(1), at(2)]);
+        header.extend(felts(&[n]));
+        let values = felts(&[3, 0, 0, 0, 5, 0, 0, 0, sum, 0, 0, 0]);
+        check(BuiltinName::add_mod, &[header, values, felts(&[0, 4, 8])], 7)
+    }
+
+    #[test]
+    fn modular_batches_are_congruent_and_complete() {
+        assert!(add_mod(1, 1).errors.is_empty());
+        assert_eq!(add_mod(1, 2).errors.len(), 1);
+        assert_eq!(add_mod(2, 1).errors.len(), 1);
+    }
+
+    #[test]
+    fn syscall_records_keep_their_shape() {
+        let selector = |name: &str| Felt::from_bytes_be_slice(name.as_bytes());
+        // GetBlockHash: selector, gas, block | gas, flag, hash.
+        let record = |gas_out: u128, flag: u128| {
+            let mut cells = vec![Some(selector("GetBlockHash").into())];
+            cells.extend(felts(&[100, 7, gas_out, flag, 9]));
+            cells
+        };
+        let run = |cells: Vec<Option<MaybeRelocatable>>, stop: usize| {
+            syscalls(&Mem(&vm(&[cells])), Relocatable::from((0, stop))).0
+        };
+        assert_eq!(run(record(90, 0), 6), Some(true));
+        assert_eq!(run(record(101, 0), 6), Some(false));
+        assert_eq!(run(record(90, 2), 6), Some(false));
+        assert_eq!(run(record(90, 0), 5), Some(false));
+        let mut unknown = record(90, 0);
+        unknown[0] = Some(selector("Unknown").into());
+        assert_eq!(run(unknown, 6), Some(false));
+    }
 }

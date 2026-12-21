@@ -73,7 +73,7 @@ CERTS      := $(SCRATCH)/certs
         corpus conform bench check ci readiness proof-gaps package libfuncs pin-corpus forge clean runners fuzz-o2
 
 help:
-	@echo "targets: setup lean audit-axioms hs rs lint test test-runners test-source test-products test-assurance test-ocaml test-cairo-vm-lean test-host test-publication assurance-coverage conform bench check ci readiness package libfuncs pin-corpus forge clean runners fuzz-o2"
+	@echo "targets: setup lean audit-axioms hs rs lint test test-runners test-source test-products test-assurance test-ocaml test-cairo-vm-lean test-host test-publication assurance-coverage contract-qualification conform bench check ci readiness package libfuncs pin-corpus forge clean runners fuzz-o2"
 
 ## setup: warm the caches for the offline gate. Resolve both compiler profiles
 ## under the same rs/rust-toolchain.toml, including the independent VM runners.
@@ -214,6 +214,7 @@ test-assurance: test-source test-products test-host test-publication
 	$(PYTHON) tools/test_qualification.py
 	$(PYTHON) tools/test_release_coverage.py
 	$(PYTHON) tools/test_contract_qualify.py $(HC_CHECK)
+	$(PYTHON) tools/test_contract_report.py
 	$(PYTHON) tools/check_automatic.py "$(HC_HS)" $(HC_CHECK) $(HC)
 	$(PYTHON) tools/check_derived.py $(CLOSED_TOOLS) --report $(SCRATCH)/derived.json
 	$(PYTHON) tools/check_token_components.py
@@ -381,7 +382,15 @@ proof-gaps: corpus
 check: lint lean audit-axioms hs rs test conform assurance-coverage
 	@echo "make check: all green"
 
-.PHONY: production-preflight
+.PHONY: contract-qualification production-preflight
+## contract-qualification: check the opt-in contracts on every 2.22.0 corpus run (docs/spec/02-trust-base.md).
+## Evidence for those runs only. Needs the coverage report of make assurance-coverage. The air.* ids can
+## qualify only when HC_CAIRO_VM_LEAN names the pinned checkout. HC_OCAML_VM adds another engine.
+contract-qualification: lean runners corpus
+	$(PYTHON) tools/check_contracts.py $(SCRATCH)/metered-coverage.json --o2-run $(RUNNERS)/release/o2-run \
+	  --checker $(HC_CHECK) $(if $(strip $(HC_CAIRO_VM_LEAN)),--cairo-vm-lean "$(HC_CAIRO_VM_LEAN)") \
+	  $(if $(strip $(HC_OCAML_VM)),--ocaml "$(HC_OCAML_VM)")
+
 # Opt-in trusted contracts (tools/trust-policy.json), comma-separated ids.
 # Empty by default: contract-conditional rows are reported but not counted.
 HC_ASSUME ?=
@@ -390,6 +399,7 @@ HC_ASSUME ?=
 HC_VIEW ?=
 ## Necessary coverage gate only. No archive, certificate or deployment is produced.
 production-preflight: check
+	$(MAKE) contract-qualification
 	$(PYTHON) tools/check_release_coverage.py $(SCRATCH)/metered-coverage.json $(HC_CHECK) \
 	  $(if $(strip $(HC_ASSUME)),--assume $(HC_ASSUME)) $(if $(strip $(HC_VIEW)),--view $(HC_VIEW))
 
