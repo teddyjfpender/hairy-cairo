@@ -141,6 +141,16 @@ private def seek (m : Memory) (hit : Registers → Bool) :
     let ⟨(n,u),path⟩ ← seek m hit fuel t
     return ⟨(n+1,u),.step trivial step path⟩
 
+/-- Untrusted search for a call plan: the `width` cells below AP at the first
+visit of `site` in the frame of `s`. Nothing returned here carries authority;
+`verify` rechecks the cells, the frame and the call against the parent run. -/
+def observe (cert : Cert) (img : Array Felt) (s : Registers) (steps site width : Nat) :
+    Option (List Felt) := do
+  let mem := Automatic.memoryAt img
+  let here := fun u : Registers => u.pc == 1 + pcOfCert cert site && u.fp == s.fp
+  let ⟨(_,before),_⟩ ← seek mem here steps s
+  (stackRef width).eval mem before
+
 private def firstRC (img : Array Felt) (s : Registers) : Nat :=
   ((img[s.fp-1]?).getD 0).val
 

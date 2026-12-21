@@ -226,7 +226,8 @@ def premise_gap_items(version, name, route, report, paired, assumed=frozenset(),
     (proved.*) always count; AIR, Starknet OS, runtime and host contract rows
     count only when `assumed` names every id of the row.
     """
-    covered = auto.SOURCE_OBLIGATIONS.get(name) if paired else None
+    covered = (auto.route_policy(auto.SOURCE_OBLIGATIONS, name, route)
+               if paired and auto.registered(version, name) else None)
     by_scope = {}
     if covered is None or json.dumps(covered) != json.dumps(report["obligations"]):
         for index, scope in open_premises(report, assumed):
@@ -290,7 +291,7 @@ def operation_gap_items(version, base, row, raw, rules, paired, tally=None, assu
         issues.extend(premise_gap_items(version, name, route, reports[route], paired, assumed, allocs))
         if paired:
             receipt = row["source_receipts"][route]
-            pairs = auto.check_calls(name, json.loads(raw), receipt)
+            pairs = auto.check_calls(name, route, json.loads(raw), receipt)
             marked = [i for i, site in enumerate(reports[route]["rows"]) if site and site[1] == PAIRED_CALL]
             auto.ensure(marked == [i for i, _ in pairs] and missing[PAIRED_CALL] == len(marked),
                         "direct and local coverage must be disjoint")
@@ -435,7 +436,7 @@ def review_profile(version, base, profile):
     verified = auto.semantic.verify(version, rows, auto.TYPED_FLOOR, auto.OUTCOME_FLOOR, True)
     auto.ensure(auto.semantic.encoded(profile["summary"]["semantics"]) == auto.semantic.encoded(verified),
                 f"{version}: semantic summary differs from checked routes")
-    executions = auto.entry_coverage.review(version, rows, True, auto.SOURCE_PROOFS)
+    executions = auto.entry_coverage.review(version, rows, True, auto.source_cases(version))
     auto.ensure(auto.semantic.encoded(profile["summary"]["entry_runs"]) == auto.semantic.encoded(executions),
                 f"{version}: execution summary differs from checked routes")
     funded = auto.funded_coverage.review(version, base, rows, True)
@@ -459,6 +460,7 @@ def gaps_both(coverage, catalog, evidence, checker, rules, assumed=frozenset(), 
     auto.ensure(set(policies) <= set(WEAKER), "unknown weaker typing policy")
     weaker = [] if weaker is None else weaker
     check_header(coverage, checker)
+    auto.check_source_policy()
     reset_ledger()
     off = [gap.text for gap in gap_items(coverage, catalog, evidence, rules, review_profile)]
     reset_ledger()
@@ -495,7 +497,7 @@ def replay_gap_items(coverage, work):
             issues.append(Gap("replay", version, name, None, (("replay:complete native replay", 0),),
                               f"{version}/{name}: missing complete native replay"))
             continue
-        if name in auto.SOURCE_PROOFS:
+        if auto.registered(version, name):
             source = row["source_receipts"]["native"]
             source_digest = source["source_sha256"]
             native = source["backend"]

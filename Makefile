@@ -227,6 +227,8 @@ test-assurance: test-source test-products test-host test-publication
 	$(PYTHON) tools/test_obligation_frontier.py
 	$(PYTHON) tools/check_automatic.py "$(HC_HS)" $(HC_CHECK) $(HC)
 	$(PYTHON) tools/check_derived.py $(CLOSED_TOOLS) --report $(SCRATCH)/derived.json
+	$(PYTHON) tools/check_derived_source.py --checker $(abspath $(HC_CHECK)) --oracle $(abspath $(HC_ORACLE)) \
+	  --hs "$(abspath $(HC_HS))" --rust $(abspath $(HC)) --report $(SCRATCH)/derived-source.json
 	$(PYTHON) tools/check_token_components.py
 	cd checker && $(LAKE) env lean -DwarningAsError=true --run ../tools/check_typed_option.lean
 	$(PYTHON) tools/test_automatic_coverage.py

@@ -345,8 +345,9 @@ class Qualification(unittest.TestCase):
                     self.assertEqual(gaps == [], program == "conversions" and paired and uses == sites)
 
     def test_only_paired_indexed_obligations_can_be_discharged(self):
-        report = {"rows": [None]*15, "obligations": deepcopy(gate.auto.SOURCE_OBLIGATIONS["bounded_guarantees"])}
         for route in ["reference", "native"]:
+            report = {"rows": [None]*15,
+                      "obligations": deepcopy(gate.auto.SOURCE_OBLIGATIONS["bounded_guarantees"][route])}
             def problems(paired, name="bounded_guarantees"):
                 return gate.premise_gaps("2.22.0", name, route, report, paired)
             self.assertEqual(problems(True), [])
@@ -862,7 +863,39 @@ class Qualification(unittest.TestCase):
                     p["statements"][18] = p["statements"][20]
                 elif edit == "call_family":
                     d["generic_id"] = "coupon_call"
-                gate.auto.check_calls("boolean_ops", p, original["source_receipts"]["native"])
+                gate.auto.check_calls("boolean_ops", "native", p, original["source_receipts"]["native"])
+
+    def test_route_swapped_obligations_are_not_discharged(self):
+        name = "bounded_guarantees"
+        reference = [[10, "deferred"], [11, "range_check"]]
+        native = [[10, "deferred"], [12, "range_check"]]
+        policy = dict(gate.auto.SOURCE_OBLIGATIONS, **{name: {"reference": reference, "native": native}})
+        with patch.object(gate.auto, "SOURCE_OBLIGATIONS", policy):
+            for route, own, other in (("reference", reference, native), ("native", native, reference)):
+                with self.subTest(route=route):
+                    self.assertEqual(gate.premise_gaps("2.22.0", name, route,
+                                                       {"rows": [None]*15, "obligations": own}, True), [])
+                    self.assertEqual(len(gate.premise_gaps("2.22.0", name, route,
+                                                           {"rows": [None]*15, "obligations": other}, True)), 2)
+
+    def test_version_mismatched_registration_is_not_paired(self):
+        self.report["checker_sha256"] = "f" * 64
+        self.assertEqual(self.gaps(), [])
+        with patch.dict(gate.auto.SOURCE_VERSIONS, {"boolean_ops": ("2.22.0",)}):
+            # The release report has no 2.19.6 rows, so ask for the legacy row directly.
+            row = self.report["profiles"]["2.22.0"]["cases"][0]
+            legacy, paired = gate.paired_gap_items("2.19.6", gate.auto.LEGACY, row)
+            self.assertEqual(self.gaps(), [])
+        self.assertFalse(paired)
+        self.assertEqual([gap.text for gap in legacy],
+                         ["2.19.6/boolean_ops: missing paired source proof (no registered source proof)"])
+        with patch.dict(gate.auto.SOURCE_VERSIONS, {"boolean_ops": ("2.19.6",)}):
+            issues = self.gaps()
+        self.assertIn("2.22.0/boolean_ops: missing paired source proof (no registered source proof)", issues)
+        self.assertFalse(any(x.startswith("2.19.6/") for x in issues), issues)
+        with patch.dict(gate.auto.SOURCE_VERSIONS, {"boolean_ops": ("2.22.1",)}), \
+             self.assertRaisesRegex(ValueError, "releases"):
+            self.gaps()
 
     def test_stale_or_missing(self):
         with self.assertRaisesRegex(ValueError, "checker"):

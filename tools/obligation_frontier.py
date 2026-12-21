@@ -330,9 +330,10 @@ def recount(coverage, catalog, evidence, fmt, items=()):
     out["semantic"] = (semantic, semantic)
     # verify_source_evidence refuses every case without a registered proof
     # or without receipts. Registered cases with receipts may go either way.
-    surely = sum(1 for _, row in rows if row["case"] not in auto.SOURCE_PROOFS or "source_receipts" not in row)
+    surely = sum(1 for version, row in rows if not auto.registered(version, row["case"])
+                 or "source_receipts" not in row)
     out["paired"] = (surely, len(rows) if surely == len(rows) else surely + sum(
-        1 for _, row in rows if row["case"] in auto.SOURCE_PROOFS and "source_receipts" in row))
+        1 for version, row in rows if auto.registered(version, row["case"]) and "source_receipts" in row))
     broken = sum(1 for _, row in rows if not isinstance(row.get("operations"), dict)
                  or set(row["operations"]) != set(ROUTES) or not isinstance(row.get("native_sierra"), str))
     out["invalid"] = (broken, len(rows))
@@ -353,7 +354,8 @@ def recount(coverage, catalog, evidence, fmt, items=()):
             producers = [i for i, site in enumerate(sites) if site and site[1] == math.SETTLED["producer"]]
             if not (paired and name == "bounded_guarantees" and producers == [10]):
                 counts["word"] += len(producers)
-            policy = auto.SOURCE_OBLIGATIONS.get(name) if paired else None
+            policy = (auto.route_policy(auto.SOURCE_OBLIGATIONS, name, route)
+                      if paired and auto.registered(version, name) else None)
             scopes = set()
             if policy is None or json.dumps(policy) != json.dumps(report["obligations"]):
                 scopes.update(scope for _, scope in report["obligations"])

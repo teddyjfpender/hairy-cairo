@@ -110,9 +110,14 @@ ADDR_LAW = TRANSLATION.with_name("AddressLaw.lean")
 ADDR_CALLER = TRANSLATION.with_name("AddressCaller.lean")
 ADDR_RETURN = TRANSLATION.with_name("AddressReturn.lean")
 ADDR_CODE = TRANSLATION.with_name("CompiledAddresses.lean")
+DERIVED = TRANSLATION.with_name("Derived.lean")
+SIGNED_CONV = TRANSLATION.with_name("SignedConv.lean")
+SIGNED_PROGRAMS = TRANSLATION.with_name("SignedPrograms.lean")
+CORE_PROGRAM = BASE / "Source/Core/Program.lean"
 
 
 INDEPENDENT = {
+    CORE_PROGRAM: ["Source.FieldProgram", "Source.Contract", "Sierra.Libfunc"],
     ADDR_SPEC: ["Math.Address", "Math.Field"],
     ROOM: [],
     CONV_SPEC: ["Math.Narrowing"],
@@ -160,6 +165,10 @@ open HairyCairoSpec.Source.Addresses
     ADDR_CALLER: "",
     ADDR_RETURN: "",
     ADDR_CODE: "",
+    DERIVED: "",
+    SIGNED_CONV: "",
+    SIGNED_PROGRAMS: "",
+    CORE_PROGRAM: "",
     BLIND: "",
     LOCAL_FLOW: "",
     NET: "",
@@ -386,6 +395,24 @@ MUTANTS = [
     (OWN_VERIFY, "mem_writeStatements",
      "filter fun i => ((footprintAt p c cert md i).map Footprint.writes) == some true",
      "filter fun i => ((footprintAt p c cert md i).map (· == .alloc)) == some true"),
+    # The generic derived arm: its exact empty scope list, closed-kind
+    # precedence, ABI, source model, cell encoding and entry mapping.
+    (METERED, "Kind.scopes_exact", "  | .derived _ => []\n", "  | .derived _ => [(0,.range_check)]\n"),
+    (METERED, "select_derived", "| .ok (_ :: _) => .ok ⟨.derived bytes, rfl⟩",
+     "| .ok _ => .ok ⟨.derived bytes, rfl⟩"),
+    (METERED, "distinct", "| .derived _ => fun i => Derived.cells i.args", "| .derived _ => fun _ => []"),
+    (METERED, "Kind.specification_iff", "| .derived src => Core.result src", "| .derived src => fun _ => []"),
+    (METERED, "policy_source", "| .derived src => Core.model src", "| .derived src => Core.model ByteArray.empty"),
+    # Generic signed conversion law, the signed program entry table and its scopes.
+    (SIGNED_CONV, "valid", ".nonzero (.minus quotient (num top))", ".nonzero (.minus quotient (num 0))"),
+    (SIGNED_PROGRAMS, "distinct", "| .main => [[Felt.ofNat' cursor]]", "| .main => [[Felt.ofNat' cursor], [0]]"),
+    (METERED, "Kind.scopes_exact", "(70,.range_check),\n        (128,.range_check)]",
+     "(70,.range_check)]"),
+    (DERIVED, "values_cells", "xs.map fun x => [x]", "xs.map fun x => [x, x]"),
+    (DERIVED, "Bound.distinct", "p.funcs.getD i.entry missing", "p.funcs.getD 0 missing"),
+    (CORE_PROGRAM, "Input.lookup", "    | some f => f.2.body.eval (env i.args)", "    | some f => f.2.body.eval (env [])"),
+    (CORE_PROGRAM, "defined", "admissible bytes := bytes = src ∧ Admitted src",
+     "admissible bytes := bytes = src ∧ Admitted src ∧ bytes ≠ src"),
     (ADDR_SPEC, "resolves_iff", "(x.val < limit ∧ y = x.val)", "(x.val ≤ limit ∧ y = x.val)"),
     (ADDR_SPEC, "resolves_iff", "(limit ≤ x.val ∧ y = k.fallback)", "(limit < x.val ∧ y = k.fallback)"),
     (ADDR_SPEC, "resolves_iff", "(embed x.val).getD k.fallback", "(embed (x.val+1)).getD k.fallback"),
@@ -1071,7 +1098,9 @@ PROOFS = {
           "_root_.HairyCairoSpec.Trust.AllocatorContract.append_fresh", "AppendProvenance.not_of_read", "box_fresh", "loaded_slice",
           "demo_box_contractB", "inv_step", "flow_trace", "modeledOk_at", "demo_flow",
           "guard_entry", "guard_func", "transfer_call", "fall_back", "program_write_fresh",
-          "demo_guard_jump", "demo_blake"}
+          "demo_guard_jump", "demo_blake",
+          "select_derived", "values_cells", "Bound.distinct", "Input.lookup", "defined",
+          "valid"}
 
 
 def trial(path, original, obligation, before, after):

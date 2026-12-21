@@ -45,6 +45,108 @@ The first replay must reproduce the saved receipt byte for byte. The last comman
 * Failure to prove a valid program is possible, for example when algebraic simplification is insufficient. The JSON refusal reports function, entry and obligation, with statement and PC when available. Unknown hints, dynamic heap allocation, dictionary protocols, external calls, panic and metered outcomes have no general source construction here. No fallback to sampled execution is permitted.
 * [ERC20](token-preservation.md) has additional, separately scoped class and host proofs. These have different entry, memory, ABI, builtin and gas assumptions. No `source-prove` result authorizes deployment.
 
+## Metered derived programs
+
+`source-check-metered` first compares the source with each closed exact-source
+file of the release. Only when none matches does it try the generic policy
+`Kind.derived` (theorem `Metered.select_derived`: the derived arm never
+shadows a closed file, and the selected program is the submitted bytes).
+
+* Fragment (`derived-core/v1`): exactly the field fragment above, read by
+  [FieldProgram.readAll](../../spec/HairyCairoSpec/Source/FieldProgram.lean)
+  through [Core.read](../../spec/HairyCairoSpec/Source/Core/Program.lean).
+  There is no `use` allow-list yet: any `use` line is refused with
+  OBL-SRC-SCOPE. Every declaration is an entry, including a closed `main`.
+  Declaration `j` must be the `j`-th Sierra function, with field parameters
+  and one field result. A reordered, inlined or missing function is refused
+  (OBL-SRC-TRANSLATION).
+* Metering: the empty gas ledger. Any gas statement or nonempty metadata is
+  refused (OBL-SRC-META). AP alignments are taken from the certificate, which
+  the kernel checks.
+* Proof: for each declaration the checker runs the deterministic cover
+  search once and replays it with `Infer.checkExact`. The policy rebuilds the
+  image of each input from the same search (`Cover.select`), so every input
+  runs through the outer RET on exactly that image with the source result.
+  `Derived.Bound` collects this per artifact; `Metered.evidence`,
+  `Metered.sound` and `Invocations.sound` apply unchanged.
+* Calls: `Derived.calls` searches small argument lists for a caller input
+  that reaches each direct call and reads the child arguments at the call.
+  This is untrusted. `Invocations.verify` checks every site with
+  `DirectCall.verify` against the caller's real execution, and
+  `Derived.samples` exercises every declared function.
+* Scope: `Kind.required (.derived _) = []`. The felt fragment has no range
+  checks and no gas reads, so a backend report with any proof scope fails
+  OBL-SRC-SCOPE.
+* Controls: `tools/check_derived_source.py` proves the probes in
+  `conformance/probes/derived` on both 2.22.0 routes and runs the refusal
+  controls. For derived units the closed-kind "source plus newline" control
+  is replaced: a whitespace edit is accepted by the checker, but the receipt
+  binds the edited digest, so a gate expecting the registered bytes rejects
+  it.
+
+No corpus program is in this fragment, so this path does not change any
+release row by itself.
+
+## Signed programs from generic laws
+
+`i128_ops` is a closed exact-source kind (`Kind.signed128`) registered on
+2.22.0 only. Its proof is assembled from generic, kernel-checked laws rather
+than a fixed CASM layout:
+
+* `SignedPair` proves the comparison entry for every ordered i128 pair, at the
+  entry offset the certificate reports.
+* `SignedConv` proves `felt252 → Option<i128>` for every field element. The
+  failure path's linear split (quotient and remainder of `x - 2^127`) is
+  computed by the law as witness atoms, and its facts are proved (`valid`,
+  `accepts_iff`).
+* `Composite` proposes the closed caller's frame by walking `main` and
+  inserting each callee frame; `SymbolicTrace.verify` replays the whole plan.
+  The call plan (`SignedPrograms.sites`) is untrusted and every site is
+  rechecked by `Invocations.verify` and `tools/check_direct_calls.lean`.
+* Range cells: the cursor is the fixed cell 4096 on both producer routes, so
+  source arguments and results do not depend on the route. Required scopes
+  are the five range-check statements of each route, compared exactly.
+* Metering: the empty gas ledger, with AP alignments taken from the
+  kernel-checked certificate. Because the solver reads certified alignments,
+  the generic coordinated-alignment control is replaced in
+  `tools/check_signed_programs.lean` by a check that the complete policy
+  refuses the coordinated change.
+
+`sint_ops` is not registered yet: its entries are proved by `SignedPair`, but
+the narrower conversion blocks and its caller are open.
+
+## Panic and u256 programs: not yet provable
+
+No source proof covers a panicking or u256 program. A paired proof needs the
+whole-program Sierra typing first, and `Automatic.outputDomains` has no
+domain for `PanicResult`. The panic outcome layouts in
+[automatic typing](automatic-typing.md) give an `exact-family` receipt,
+which leaves the program `conditional`, not `typed`.
+`tools/check_derived.py` checks that two panic forms are refused with
+`OBL-AUTO-TYPE ... callee return type` on both routes of 2.22.0 (and of
+2.19.6 under `--legacy`):
+`panic_with_felt252` in the entry, and `assert` in a non-inlined callee.
+Each refusal records a missing rule. Neither counts as a proof.
+
+On 2.22.0 all six corpus programs below are refused with `OBL-SRC-SCOPE` by
+`hc-check source-check-metered`. Each is also blocked by another category,
+so none is registered:
+
+| Program | Blockers outside this category (2.22.0 gate lines) |
+|---|---|
+| panic_path | incomplete typing; allocation and array ownership of the panic data |
+| div_rem | incomplete typing; allocation and array ownership |
+| u32_math, u64_math | incomplete typing; allocation and array ownership |
+| tuple_struct | incomplete typing; allocation and array ownership |
+| u512_divmod | deferred guarantees on both routes; allocation and array ownership on native |
+
+Each also has uncovered invocations. A paired proof clears only the
+`function_call` sites, so the other operation IDs still need rules.
+
+The u256 laws (`U128GuaranteeMul`, `U512DivRem`, `U256IsZero`) are not
+written. A law is useful only once the checker applies it to an artifact,
+and the gate cannot apply them while these blockers remain.
+
 ## Reproduce the tests
 
 ```sh
@@ -60,7 +162,7 @@ The last command evaluates only the 2.22.0 release profile and should block unti
 python3 -I tools/check_derived.py --hs "$(cd hs && cabal list-bin --offline hc-hs)" --rust rs/target/release/hc --checker checker/.lake/build/bin/hc-check --legacy rs/oracle-219/target/release/hc-oracle-219 --current rs/target/release/hc-oracle --seed 60181 --report build/conform/held-out.json
 ```
 
-The generator freezes the checker digest before choosing fresh identifiers and constants for four program shapes. They exercise nested calls, stack allocation, branching on a computed difference and branches within branches. Each is compiled on both routes and both versions. With multiplication withheld all four must report the missing rule and a PC. Restoring that one synthesis rule must suffice without changing the programs. A fifth unit with a panic arm must be refused at a specific Sierra statement on both profiles and routes. This control records a missing typing rule. It does not count as a proof of panic behavior. The replay tests inject malformed covers, bad entry selection, changed source with stale output, changed branch words and hints. Separate assurance tests cover Cairo #10394, gas mutations, dictionary histories, aliasing and ordered effects.
+The generator freezes the checker digest before choosing fresh identifiers and constants for four program shapes. They exercise nested calls, stack allocation, branching on a computed difference and branches within branches. Each is compiled on both routes and both versions. With multiplication withheld all four must report the missing rule and a PC. Restoring that one synthesis rule must suffice without changing the programs. Two panic units, one with a panic arm in the entry and one with `assert` in a non-inlined callee, must each be refused at a specific Sierra statement on both routes of each checked profile. These controls record a missing typing rule. It does not count as a proof of panic behavior. The replay tests inject malformed covers, bad entry selection, changed source with stale output, changed branch words and hints. Separate assurance tests cover Cairo #10394, gas mutations, dictionary histories, aliasing and ordered effects.
 
 `build/conform/derived.json` contains the default run's source receipts and resource measurements. `generation_ns` times search. `verification_ns` times automatic typing and cover replay in an already loaded Lean process. `elapsed_ns` and `peak_bytes` measure the separate source checker process via the OS. They exclude compilation. These measurements characterize the generated cases only.
 

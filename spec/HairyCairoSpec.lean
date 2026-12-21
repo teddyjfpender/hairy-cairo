@@ -1,4 +1,5 @@
 import HairyCairoSpec.Source.FieldProgram
+import HairyCairoSpec.Source.Core.Program
 import HairyCairoSpec.Refine.SignedWitness
 import HairyCairoSpec.Refine.SymbolicStep
 import HairyCairoSpec.Refine.MathInspect
@@ -26,6 +27,7 @@ import HairyCairoSpec.Source.GuaranteeSource
 import HairyCairoSpec.Source.GasBalance
 import HairyCairoSpec.Source.PlainField
 import HairyCairoSpec.Source.Policy
+import HairyCairoSpec.Source.SignedPrograms
 import HairyCairoSpec.Refine.ExecutionTree
 import HairyCairoSpec.Refine.Prefix
 import HairyCairoSpec.Gas.Ledger

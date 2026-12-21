@@ -184,7 +184,7 @@ class Coupling(unittest.TestCase):
     def test_gate_relief_names_the_coupled_blockers(self):
         site = [10, "u128_to_u32_guarantees", "hc-math/word-witness/v1"]
         report = {"rows": [None] * 10 + [site] + [None] * 4,
-                  "obligations": deepcopy(frontier.auto.SOURCE_OBLIGATIONS["bounded_guarantees"])}
+                  "obligations": deepcopy(frontier.auto.SOURCE_OBLIGATIONS["bounded_guarantees"]["native"])}
         relieved = frontier.gate.paired_relief(V, "bounded_guarantees", "native", report)
         self.assertEqual(relieved, {"function_call", "word settlement", "scope:deferred", "scope:range_check"})
         # Without a registered policy the scopes stay, as in the gate.
@@ -401,7 +401,7 @@ class Agreement(unittest.TestCase):
         self.assertFalse(result["self_check"]["gate_run"])
         head = result["headline"]
         # Unpaired, the two direct calls in each 2.22.0 route are uncovered.
-        self.assertEqual(head["kinds"], {"bridge": 121, "operations": 2, "paired": 1})
+        self.assertEqual(head["kinds"], {"bridge": 109, "operations": 2, "paired": 1})
         self.assertEqual((head["invocation_sites"], head["invocations_uncovered"]), (54, 4))
         self.assertEqual((head["rows_total"], head["rows_clean"]), (2, 0))
         self.assertEqual(result["source"]["unevaluated"], ["replay"])

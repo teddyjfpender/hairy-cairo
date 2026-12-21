@@ -330,34 +330,121 @@ class TestAutomaticCoverage(TestCase):
         name = "bounded_guarantees"
         uses = [[10, "deferred"], [11, "range_check"], [12, "range_check"],
                 [13, "range_check"], [14, "range_check"]]
-        coverage.check_source_sites(name, {"obligations": uses})
-        for i in range(5):
-            for delta in (-1, 1):
-                wrong = deepcopy(uses)
-                wrong[i][0] += delta
+        for route in coverage.ROUTES:
+            coverage.check_source_sites(name, route, {"obligations": uses})
+            for i in range(5):
+                for delta in (-1, 1):
+                    wrong = deepcopy(uses)
+                    wrong[i][0] += delta
+                    with self.assertRaisesRegex(ValueError, "source proof obligations"):
+                        coverage.check_source_sites(name, route, {"obligations": wrong})
+            for case, changed in [(name, []), (name, uses[::-1]), ("unknown", []), ("felt_arith", uses)]:
                 with self.assertRaisesRegex(ValueError, "source proof obligations"):
-                    coverage.check_source_sites(name, {"obligations": wrong})
-        for case, changed in [(name, []), (name, uses[::-1]), ("unknown", []), ("felt_arith", uses)]:
+                    coverage.check_source_sites(case, route, {"obligations": changed})
+        for route in ("lir-sierra", "sierra", None):
             with self.assertRaisesRegex(ValueError, "source proof obligations"):
-                coverage.check_source_sites(case, {"obligations": changed})
+                coverage.check_source_sites(name, route, {"obligations": uses})
+
+    def test_route_swapped_source_policy_fails(self):
+        # A future program can have different reference and native lists.
+        # Each route must match its own list, never the other route's.
+        name = "bounded_guarantees"
+        reference = [[10, "deferred"], [11, "range_check"]]
+        native = [[11, "deferred"], [12, "range_check"]]
+        policy = dict(coverage.SOURCE_OBLIGATIONS, **{name: {"reference": reference, "native": native}})
+        calls = dict(coverage.SOURCE_CALLS, **{name: {"reference": [[20, 10]], "native": [[21, 10]]}})
+        with patch.object(coverage, "SOURCE_OBLIGATIONS", policy), patch.object(coverage, "SOURCE_CALLS", calls):
+            coverage.check_source_sites(name, "reference", {"obligations": reference})
+            coverage.check_source_sites(name, "native", {"obligations": native})
+            for route, uses in (("reference", native), ("native", reference)):
+                with self.subTest(route=route), self.assertRaisesRegex(ValueError, "source proof obligations"):
+                    coverage.check_source_sites(name, route, {"obligations": uses})
+            coverage.check_source_scopes(name, "native", {"deferred": 1, "range_check": 1})
+            for single in ([], {"reference": reference}, reference):
+                with patch.dict(policy, {name: single}), self.assertRaisesRegex(ValueError, "proof scopes"):
+                    coverage.check_source_scopes(name, "reference", {"deferred": 1, "range_check": 1})
+            coverage.check_source_policy()
+            program = {"libfunc_declarations": [], "funcs": [], "statements": []}
+            with self.assertRaisesRegex(ValueError, "direct call"):
+                coverage.check_calls(name, "native", program, {"direct_calls": [], "every_invocation": True})
+
+    def test_version_mismatched_registration_fails(self):
+        name = "boolean_ops"
+        rows = [{"case": c, "source_proof": {}} for c in coverage.SOURCE_PROOFS]
+        # Cases already registered on a single release (e.g. i128_ops on 2.22.0).
+        single = {c for c in coverage.SOURCE_PROOFS if not all(
+            coverage.registered(v, c) for v in coverage.MANIFESTS)}
+        for version in coverage.MANIFESTS:
+            coverage.check_source_rows(version, [r for r in rows if coverage.registered(version, r["case"])])
+            if any(not coverage.registered(version, c) for c in single):
+                with self.assertRaisesRegex(ValueError, "unexpected source proof"):
+                    coverage.check_source_rows(version, rows)
+        old = [r for r in rows if r["case"] not in single]
+        only = dict(coverage.SOURCE_VERSIONS, **{name: ("2.22.0",)})
+        with patch.object(coverage, "SOURCE_VERSIONS", only):
+            coverage.check_source_policy()
+            coverage.check_source_rows("2.22.0", rows)
+            self.assertFalse(coverage.registered("2.19.6", name))
+            with self.assertRaisesRegex(ValueError, "unexpected source proof"):
+                coverage.check_source_rows("2.19.6", old)
+            coverage.check_source_rows("2.19.6", [r for r in old if r["case"] != name])
+            with self.assertRaisesRegex(ValueError, "unexpected source proof"):
+                coverage.check_source_rows("2.22.0", [r for r in rows if r["case"] != name])
+            with self.assertRaisesRegex(ValueError, "unregistered"):
+                coverage.expected_metered("2.19.6", name, {}, False)
+        for versions in [(), ("2.20.0",), ("2.22.0", "2.22.0"), ["2.22.0"]]:
+            with patch.dict(coverage.SOURCE_VERSIONS, {name: versions}), \
+                 self.subTest(versions=versions), self.assertRaisesRegex(ValueError, "releases"):
+                coverage.check_source_policy()
+        for table in ("SOURCE_VERSIONS", "SOURCE_METERING", "SOURCE_SUBSTITUTES"):
+            reduced = {k: v for k, v in getattr(coverage, table).items() if k != name}
+            with patch.object(coverage, table, reduced), self.subTest(table=table), \
+                 self.assertRaisesRegex(ValueError, "policies changed"):
+                coverage.check_source_policy()
+
+    def test_derived_receipt_names_the_generic_model(self):
+        name = "fixture"
+        tables = {"SOURCE_PROOFS": (coverage.DERIVED, 1, 1), "SOURCE_VERSIONS": ("2.22.0",),
+                  "SOURCE_METERING": "empty-gas-ledger", "TYPED_FLOOR": coverage.same_on_routes((3, 41)),
+                  "SOURCE_CALLS": coverage.same_on_routes([[14, 0]]),
+                  "SOURCE_OBLIGATIONS": coverage.same_on_routes([])}
+        hashes = dict.fromkeys(("source", "sierra", "casm", "certificate", "meta", "costs"), "a" * 64)
+        with patch.dict(coverage.SOURCE_PROOFS, {name: tables["SOURCE_PROOFS"]}), \
+                patch.dict(coverage.SOURCE_VERSIONS, {name: tables["SOURCE_VERSIONS"]}), \
+                patch.dict(coverage.SOURCE_METERING, {name: tables["SOURCE_METERING"]}), \
+                patch.dict(coverage.TYPED_FLOOR, {name: tables["TYPED_FLOOR"]}), \
+                patch.dict(coverage.SOURCE_CALLS, {name: tables["SOURCE_CALLS"]}), \
+                patch.dict(coverage.SOURCE_OBLIGATIONS, {name: tables["SOURCE_OBLIGATIONS"]}):
+            receipt = coverage.expected_metered("2.22.0", name, hashes, False)
+            self.assertEqual((receipt["program"], receipt["source_model"]), ("derived", "derived-core/v1"))
+            self.assertEqual(receipt["backend"]["proof_scopes"], {})
+            with self.assertRaisesRegex(ValueError, "unregistered"):
+                coverage.expected_metered("2.19.6", name, hashes, False)
+        # Closed programs keep their own label and carry no source model.
+        closed = coverage.expected_metered("2.22.0", "felt_arith", hashes, False)
+        self.assertEqual(closed["program"], "felt_arith")
+        self.assertNotIn("source_model", closed)
+        self.assertFalse(any(coverage.derived(case) for case in coverage.SOURCE_PROOFS))
 
     def test_address_cast_and_projection_scopes(self):
         sites = [[0, "range_check"], [11, "range_check"]]
-        coverage.check_source_sites("sn_addresses", {"obligations": sites})
-        coverage.check_source_scopes("sn_addresses", {"range_check": 2})
-        for wrong in [sites[::-1], [[2, "range_check"], [13, "range_check"]],
-                      [[0, "range_check"], [0, "range_check"]]]:
-            with self.assertRaisesRegex(ValueError, "source proof obligations"):
-                coverage.check_source_sites("sn_addresses", {"obligations": wrong})
+        for route in coverage.ROUTES:
+            coverage.check_source_sites("sn_addresses", route, {"obligations": sites})
+            coverage.check_source_scopes("sn_addresses", route, {"range_check": 2})
+            for wrong in [sites[::-1], [[2, "range_check"], [13, "range_check"]],
+                          [[0, "range_check"], [0, "range_check"]]]:
+                with self.assertRaisesRegex(ValueError, "source proof obligations"):
+                    coverage.check_source_sites("sn_addresses", route, {"obligations": wrong})
 
     def test_three_conversions_in_order(self):
         sites = [[i, "range_check"] for i in (1, 13, 25)]
-        coverage.check_source_sites("conversions", {"obligations": sites})
-        coverage.check_source_scopes("conversions", {"range_check": 3})
-        for wrong in [sites[::-1], sites[:2], [sites[0], sites[0], sites[2]],
-                      [[True, "range_check"], *sites[1:]], [*sites[:2], [24, "range_check"]]]:
-            with self.subTest(wrong=wrong), self.assertRaisesRegex(ValueError, "source proof obligations"):
-                coverage.check_source_sites("conversions", {"obligations": wrong})
+        for route in coverage.ROUTES:
+            coverage.check_source_sites("conversions", route, {"obligations": sites})
+            coverage.check_source_scopes("conversions", route, {"range_check": 3})
+            for wrong in [sites[::-1], sites[:2], [sites[0], sites[0], sites[2]],
+                          [[True, "range_check"], *sites[1:]], [*sites[:2], [24, "range_check"]]]:
+                with self.subTest(wrong=wrong), self.assertRaisesRegex(ValueError, "source proof obligations"):
+                    coverage.check_source_sites("conversions", route, {"obligations": wrong})
 
     def test_specializations_cannot_trade_coverage(self):
         # The generic ID and all summary counts stay the same.
@@ -565,10 +652,11 @@ class TestAutomaticCoverage(TestCase):
         rows = [[s["id"]["id"], s["long_id"]["generic_id"], f"hc-math/{rule}/v1"]
                 for s, rule in zip(program["libfunc_declarations"], rules, strict=True)] + [None]
         report = dict(rows=rows, every_invocation=True, backend=dict(proof_scopes=scopes))
-        coverage.check_gas_observations(program, report)
+        for route in coverage.ROUTES:
+            coverage.check_gas_observations(program, report, route)
         for bad in [{}, {"gas_metadata": True}, {"gas_metadata": 2}, {"gas_metadata": 1, "deferred": 1}]:
             with self.subTest(scopes=bad), self.assertRaisesRegex(ValueError, "proof scopes"):
-                coverage.check_gas_observations(program, dict(report, backend=dict(proof_scopes=bad)))
+                coverage.check_gas_observations(program, dict(report, backend=dict(proof_scopes=bad)), "native")
         for i in range(5):
             for key in ("args", "results", "rule"):
                 code, probe = deepcopy(program), deepcopy(report)
@@ -579,47 +667,51 @@ class TestAutomaticCoverage(TestCase):
                     items = inv[key] if key == "args" else inv["branches"][0][key]
                     items[0]["id"] += 1
                 with self.subTest(i=i, field=key), self.assertRaisesRegex(ValueError, "gas observation"):
-                    coverage.check_gas_observations(code, probe)
+                    coverage.check_gas_observations(code, probe, "reference")
         program["statements"][-1]["Return"].reverse()
         with self.assertRaisesRegex(ValueError, "gas result order"):
-            coverage.check_gas_observations(program, report)
+            coverage.check_gas_observations(program, report, "reference")
 
     def test_closed_and_open_scalar_calls(self):
         for case in ("ap_revocation", "int_consts", "conversions", "sn_addresses"):
             program = json.loads((coverage.LEGACY / case / "program.sierra.json").read_bytes())
-            calls = coverage.SOURCE_CALLS[case]
+            calls = coverage.SOURCE_CALLS[case]["reference"]
             proof = dict(every_invocation=True, direct_calls=calls)
-            self.assertEqual(coverage.check_calls(case, program, proof), calls)
+            for route in coverage.ROUTES:
+                self.assertEqual(coverage.check_calls(case, route, program, proof), calls)
+            with self.assertRaisesRegex(ValueError, "targets"):
+                coverage.check_calls(case, "lir-sierra", program, proof)
             for i, (site, _) in enumerate(calls):
                 changed = deepcopy(program)
                 inv = changed["statements"][site]["Invocation"]
                 inv["args"].append({"id": 1})
                 with self.subTest(case=case, site=site), self.assertRaisesRegex(ValueError, "arity"):
-                    coverage.check_calls(case, changed, proof)
+                    coverage.check_calls(case, "reference", changed, proof)
                 other = deepcopy(proof)
                 other["direct_calls"][i][1] += 1
                 with self.subTest(case=case, site=site), self.assertRaisesRegex(ValueError, "targets"):
-                    coverage.check_calls(case, program, other)
+                    coverage.check_calls(case, "native", program, other)
             if case == "int_consts":
                 swapped = deepcopy(program)
                 first = swapped["statements"][54]["Invocation"]
                 second = swapped["statements"][55]["Invocation"]
                 first["libfunc_id"], second["libfunc_id"] = second["libfunc_id"], first["libfunc_id"]
                 with self.assertRaisesRegex(ValueError, "targets"):
-                    coverage.check_calls(case, swapped, proof)
+                    coverage.check_calls(case, "reference", swapped, proof)
 
     def test_exact_source_scopes(self):
         case = "bounded_guarantees"
         scopes = {"deferred": 1, "range_check": 4}
-        coverage.check_source_scopes(case, scopes)
+        for route in coverage.ROUTES:
+            coverage.check_source_scopes(case, route, scopes)
         for bad in [{}, {"range_check": 4}, dict(scopes, range_check=3), dict(scopes, deferred=True),
                     dict(scopes, external_system=1)]:
             with self.subTest(scopes=bad), self.assertRaisesRegex(ValueError, "proof scopes"):
-                coverage.check_source_scopes(case, bad)
+                coverage.check_source_scopes(case, "native", bad)
         for other in ["boolean_ops", "bounded_nonzero", "felt_arith", "legacy_constants",
                       "ap_revocation", "int_consts", "gas_balance", "conversions", "sn_addresses", "unknown"]:
             with self.subTest(case=other), self.assertRaisesRegex(ValueError, "proof scopes"):
-                coverage.check_source_scopes(other, scopes)
+                coverage.check_source_scopes(other, "reference", scopes)
 
     def test_address_alternates_are_mandatory_on_each_route(self):
         case = "sn_addresses"
@@ -717,7 +809,7 @@ class ReleaseProfile(TestCase):
     def produce(self, *argv):
         measured = []
 
-        def fake(checker, version, base, oracle, jobs, native=None):
+        def fake(checker, version, base, oracle, jobs, native=None, record=False):
             measured.append((version, base, oracle))
             return {"manifest_sha256": coverage.MANIFESTS[version][0], "summary": {}, "cases": []}
 
