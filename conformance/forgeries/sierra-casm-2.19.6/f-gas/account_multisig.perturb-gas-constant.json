@@ -1,0 +1,31 @@
+{
+  "format": "hc-forgery/sierra-casm/v1",
+  "class": "F-GAS",
+  "reject": "OBL-GLUE-INSTANCE",
+  "operator": "perturb-gas-constant",
+  "case": "account_multisig",
+  "claimed": false,
+  "description": "statement 575 (withdraw_gas): gas constant at pc 559 (`[ap + 0] = [ap + -1] + 528, ap++`) changed from 528 to 527",
+  "edits": [
+    {
+      "op": "set-word",
+      "pc": 560,
+      "from": "528",
+      "to": "527"
+    }
+  ],
+  "base_sha256": {
+    "sierra": "c7784d44bc7a9de8fb7ff4c7c77ad88644f2753cfc86acf0bf9b749a22d75a70",
+    "casm": "488f807a3cdab15c00b525d0fbe7c44579f18c252171794059d3d7a923cf33f3",
+    "cert": "336499fc66a8e68d69d88262a8d2ee81b2535ccc6149ea9787e4e101cb0bf7f7"
+  },
+  "forged_sha256": {
+    "sierra": "c7784d44bc7a9de8fb7ff4c7c77ad88644f2753cfc86acf0bf9b749a22d75a70",
+    "casm": "9ca181d7cd9e8ef8d3823c89cfe07bec2fe14ac73fde36b154385b80230be9cb",
+    "cert": "336499fc66a8e68d69d88262a8d2ee81b2535ccc6149ea9787e4e101cb0bf7f7"
+  },
+  "execution": {
+    "verdict": "changed",
+    "how": "vm-error"
+  }
+}

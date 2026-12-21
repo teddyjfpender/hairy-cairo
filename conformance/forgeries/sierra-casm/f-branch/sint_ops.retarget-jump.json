@@ -5,27 +5,27 @@
   "operator": "retarget-jump",
   "case": "sint_ops",
   "claimed": true,
-  "description": "statement 271 (jump): the jump at pc 380 (`jmp rel 4`) now lands on pc 386 instead of 384",
+  "description": "statement 231 (i32_overflowing_sub_impl): the jump at pc 325 (`jmp rel 21`) now lands on pc 348 instead of 346",
   "edits": [
     {
       "op": "set-word",
-      "pc": 381,
-      "from": "4",
-      "to": "6"
+      "pc": 326,
+      "from": "21",
+      "to": "23"
     }
   ],
   "base_sha256": {
-    "sierra": "e29d03e9c654fb7f466b09ede441202bfb9c29623e1d07e11bfa3cac2a39cf37",
-    "casm": "6d714b342a764113bddbbc9e90d8b0fff7c7ca66f3659eeeb38ad8ad3fed639c",
-    "cert": "6bcd1713a98faa48fea748eaa8211ba2ae78737aea22f68fa0435d468999fb6a"
+    "sierra": "64e21707ddfeae45a69d378f7b630076a58f3681f30e449d93fa5afed383b801",
+    "casm": "eccde592b9d4a805d16067e18d815c3a11113265c2e66f19c7692e8b5efc7ac5",
+    "cert": "4c15bda8d5f4e7b760013d3db805b791de1731d3e961195cc100a243e73ae03f"
   },
   "forged_sha256": {
-    "sierra": "e29d03e9c654fb7f466b09ede441202bfb9c29623e1d07e11bfa3cac2a39cf37",
-    "casm": "2f03fed422cb627e9d132f503a304f73773f22ab69b59411e1ce9a358f3c8e01",
-    "cert": "6bcd1713a98faa48fea748eaa8211ba2ae78737aea22f68fa0435d468999fb6a"
+    "sierra": "64e21707ddfeae45a69d378f7b630076a58f3681f30e449d93fa5afed383b801",
+    "casm": "c5be9084c4a2fd55dc36c96749fac59b73e5c55c4f49531f2b8421d3f4f05402",
+    "cert": "4c15bda8d5f4e7b760013d3db805b791de1731d3e961195cc100a243e73ae03f"
   },
   "execution": {
-    "verdict": "changed",
-    "how": "values"
+    "verdict": "same",
+    "how": "identical-result"
   }
 }

@@ -1,4 +1,7 @@
-"""Exercise exact native Lowered → Sierra → CASM publication for both pinned targets."""
+"""Exercise exact native Lowered → Sierra → CASM publication for the Cairo 2.22.0 release.
+
+--legacy ORACLE_219 also exercises the legacy 2.19.6 profile (make legacy-2.19.6, not the gate).
+"""
 from __future__ import annotations
 
 import argparse
@@ -147,12 +150,16 @@ def exercise(args, oracle, target, gas, tmp):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    for k in ("oracle", "legacy", "rust", "hs", "checker"):
+    for k in ("oracle", "rust", "hs", "checker"):
         parser.add_argument(k, type=Path)
+    parser.add_argument("--legacy", type=Path, help="also exercise the legacy 2.19.6 oracle (not a release check)")
     parser.add_argument("--report", type=Path)
     args = parser.parse_args()
     rows = []
-    for target, oracle in [(LEGACY_VERSION, args.legacy), (UPSTREAM_VERSION, args.oracle)]:
+    targets = [(UPSTREAM_VERSION, args.oracle)]
+    if args.legacy:
+        targets.insert(0, (LEGACY_VERSION, args.legacy))
+    for target, oracle in targets:
         for gas in (False, True):
             with tempfile.TemporaryDirectory(prefix="hc lir chain ") as tmp:
                 rows.append(exercise(args, oracle, target, gas, Path(tmp)))

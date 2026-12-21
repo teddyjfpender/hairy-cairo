@@ -1,0 +1,31 @@
+{
+  "format": "hc-forgery/sierra-casm/v1",
+  "class": "F-HINT",
+  "reject": "OBL-GLUE-HINT",
+  "operator": "cite-wrong-lemma",
+  "case": "tuple_struct",
+  "claimed": true,
+  "description": "statement 47 (i64_overflowing_sub_impl): the hint at pc 95 cites `HairyCairoSpec.Refine.arrayNewImpl_sound` instead of `HairyCairoSpec.Refine.signedOverflowImpl_sound`",
+  "edits": [
+    {
+      "op": "set-cert",
+      "pointer": "/statements/47/hints/0/constrained_by/lemma",
+      "from": "HairyCairoSpec.Refine.signedOverflowImpl_sound",
+      "to": "HairyCairoSpec.Refine.arrayNewImpl_sound"
+    }
+  ],
+  "base_sha256": {
+    "sierra": "d397e959383db0d0184c7bc57806c827987272a2c2f02ceb2e85308035807815",
+    "casm": "b323ef42697822f1ecedb3913684cd7fbd1175d3da7837421e96b1e2b6eafa1d",
+    "cert": "9b71032bc0b864792ecc47a311f7dc83685c7dbf65649988f42b8ddbb5efa4df"
+  },
+  "forged_sha256": {
+    "sierra": "d397e959383db0d0184c7bc57806c827987272a2c2f02ceb2e85308035807815",
+    "casm": "b323ef42697822f1ecedb3913684cd7fbd1175d3da7837421e96b1e2b6eafa1d",
+    "cert": "dd61360d02ff62b4e434c4173216d98a32345b2e5172e7cb6387a33d9d8f4c28"
+  },
+  "execution": {
+    "verdict": "same",
+    "how": "identical-casm"
+  }
+}

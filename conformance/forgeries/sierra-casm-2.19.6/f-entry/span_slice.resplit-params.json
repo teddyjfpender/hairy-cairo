@@ -1,0 +1,92 @@
+{
+  "format": "hc-forgery/sierra-casm/v1",
+  "class": "F-ENTRY",
+  "reject": "OBL-GLUE-ENTRY",
+  "operator": "resplit-params",
+  "case": "span_slice",
+  "claimed": true,
+  "description": "function 2: the first cell of parameter 1 is claimed as the last of                      parameter 0",
+  "edits": [
+    {
+      "op": "set-cert",
+      "pointer": "/functions/2/params",
+      "from": [
+        [
+          {
+            "deref": {
+              "off": -6,
+              "reg": "fp"
+            }
+          }
+        ],
+        [
+          {
+            "deref": {
+              "off": -5,
+              "reg": "fp"
+            }
+          }
+        ],
+        [
+          {
+            "deref": {
+              "off": -4,
+              "reg": "fp"
+            }
+          },
+          {
+            "deref": {
+              "off": -3,
+              "reg": "fp"
+            }
+          }
+        ]
+      ],
+      "to": [
+        [
+          {
+            "deref": {
+              "off": -6,
+              "reg": "fp"
+            }
+          },
+          {
+            "deref": {
+              "off": -5,
+              "reg": "fp"
+            }
+          }
+        ],
+        [],
+        [
+          {
+            "deref": {
+              "off": -4,
+              "reg": "fp"
+            }
+          },
+          {
+            "deref": {
+              "off": -3,
+              "reg": "fp"
+            }
+          }
+        ]
+      ]
+    }
+  ],
+  "base_sha256": {
+    "sierra": "534b40f9db02fd6a8be03d6e6cb9258aa72104913c948cd3e907003ce192d259",
+    "casm": "7b32545e1dead7b2ce396b0fe402c38b8429d193de94c4f219ca94bb2173dc19",
+    "cert": "d50e45239eea7fea1d7acccd91d656a9f47ab399cdebb8a0dc4894f17ac84975"
+  },
+  "forged_sha256": {
+    "sierra": "534b40f9db02fd6a8be03d6e6cb9258aa72104913c948cd3e907003ce192d259",
+    "casm": "7b32545e1dead7b2ce396b0fe402c38b8429d193de94c4f219ca94bb2173dc19",
+    "cert": "fe599f56c6bf12e72eca12c2efd0ba52578baa28275e80a64bb5cea1ec634cde"
+  },
+  "execution": {
+    "verdict": "same",
+    "how": "identical-casm"
+  }
+}

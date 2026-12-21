@@ -1,8 +1,11 @@
 """Fail closed on missing proofs, detached execution or unresolved VM differences.
 
-Run through make production-preflight, which rebuilds both coverage reports
-first. This is a necessary coverage condition only. Passing cannot mint a
-source, class or deployment certificate.
+Run through make production-preflight, which rebuilds the coverage report
+first. Cairo 2.22.0 is the only release profile: the report must be labelled as
+the 2.22.0 release report and contain exactly that profile. The legacy 2.19.6
+profile is outside the release gate, and a report that includes it is refused.
+This is a necessary coverage condition only. Passing cannot mint a source,
+class or deployment certificate.
 """
 import argparse
 import json
@@ -76,13 +79,27 @@ def operation_gaps(version, base, row, raw, rules, paired):
     return issues
 
 
+def release_profiles(coverage):
+    """Exactly the 2.22.0 profile, under its own label. Never fewer, never the legacy one."""
+    profiles = coverage["profiles"]
+    auto.ensure(coverage.get("release") == auto.RELEASE,
+                f"not a release coverage report: release must be {auto.RELEASE}, "
+                f"got {coverage.get('release')!r}")
+    auto.ensure(isinstance(profiles, dict) and list(profiles) == [auto.RELEASE],
+                f"release coverage report must contain exactly the {auto.RELEASE} profile, "
+                f"got {sorted(profiles) if isinstance(profiles, dict) else profiles!r}")
+    auto.ensure(profiles[auto.RELEASE]["manifest_sha256"] == auto.MANIFESTS[auto.RELEASE][0],
+                f"{auto.RELEASE}: mislabelled profile identity")
+    return profiles
+
+
 def gaps(coverage, catalog, evidence, checker, rules):
     auto.ensure(coverage["format"] == "hc-automatic-coverage/v2" and coverage["mode"] == "metered"
-                and coverage["production"] is False and coverage["checker_sha256"] == auto.digest(checker)
-                and set(coverage["profiles"]) == set(auto.MANIFESTS), "missing or stale checker or profile")
+                and coverage["production"] is False and coverage["checker_sha256"] == auto.digest(checker),
+                "missing or stale checker or profile")
     issues = []
-    for version, profile in coverage["profiles"].items():
-        base = auto.LEGACY if version == "2.19.6" else auto.CURRENT
+    for version, profile in release_profiles(coverage).items():
+        base = auto.CURRENT
         cases = auto.pinned(version, base)
         auto.ensure(profile["manifest_sha256"] == auto.MANIFESTS[version][0], "profile identity")
         rows = profile["cases"]
@@ -136,18 +153,18 @@ def replay_gaps(coverage, work):
     """Bind every native route to the current replay and require strict measured compatibility.
 
     Always reconcile the artifacts again. The saved readiness summary is not evidence.
-    This profile has actual paired VM budget probes. The legacy profile still has
-    its own static and paired source obligations in gaps().
+    The release profile has actual paired VM budget probes.
     """
     live = readiness.reconcile(work)
     version = readiness.UPSTREAM_VERSION
+    auto.ensure(version == auto.RELEASE, "readiness and release profiles differ")
     auto.ensure(live["cairo"] == version, "unexpected replay profile")
     issues = []
     for criterion in ("complete", "gas"):
         for key in readiness.POLICIES[criterion]:
             for name in live["issues"][key]:
                 issues.append(f"{version}/{name}: unresolved {key}")
-    for row in coverage["profiles"][version]["cases"]:
+    for row in release_profiles(coverage)[version]["cases"]:
         name = row["case"]
         replay = live["programs"]["corpus/" + name]["metered"]
         if replay["status"] != "pass" or replay["scope"] != "complete":

@@ -1,0 +1,32 @@
+{
+  "format": "hc-forgery/sierra-casm/v1",
+  "class": "F-HINT",
+  "reject": "OBL-GLUE-HINT",
+  "operator": "swap-hint-kind",
+  "case": "sn_calls",
+  "claimed": false,
+  "description": "statement 253 (replace_class_syscall): the hint at pc 293 becomes a system call",
+  "edits": [
+    {
+      "op": "set-hint",
+      "pc": 293,
+      "index": 0,
+      "from": "Starknet(SystemCall { system: Deref(CellRef { register: FP, offset: -4 }) })",
+      "to": "Starknet(SystemCall { system: Deref(CellRef { register: FP, offset: -3 }) })"
+    }
+  ],
+  "base_sha256": {
+    "sierra": "2426c94e174cf1515466a197c90997ece5b67ee1334145101e3b6bd9c3554c32",
+    "casm": "99a6374b75ee04c69cf07b04f424ac56afbfb9f315ecbde73c44eb732e803f35",
+    "cert": "2bdae48aa3d7bf8af1b04696a5c3fb0bcec26908576a75934c24cad1a6e49108"
+  },
+  "forged_sha256": {
+    "sierra": "2426c94e174cf1515466a197c90997ece5b67ee1334145101e3b6bd9c3554c32",
+    "casm": "8007456c5218735bd16020ce50cb20ac7798a85912769a113411fc10a9ec42d3",
+    "cert": "2bdae48aa3d7bf8af1b04696a5c3fb0bcec26908576a75934c24cad1a6e49108"
+  },
+  "execution": {
+    "verdict": "changed",
+    "how": "vm-error"
+  }
+}

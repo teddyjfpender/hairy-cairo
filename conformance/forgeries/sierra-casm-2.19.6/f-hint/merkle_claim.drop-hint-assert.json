@@ -1,0 +1,31 @@
+{
+  "format": "hc-forgery/sierra-casm/v1",
+  "class": "F-HINT",
+  "reject": "OBL-GLUE-HINT",
+  "operator": "drop-hint-assert",
+  "case": "merkle_claim",
+  "claimed": true,
+  "description": "statement 38 (u128_overflowing_sub): the assertion at pc 99 (`[ap + -1] = [[ap + -9] + 1]`) is made a no-op; it is the range check that justifies the branch at pc 95 on output [ap-1] of the TestLessThan hint at pc 95",
+  "edits": [
+    {
+      "op": "set-word",
+      "pc": 99,
+      "from": "4611826762357637119",
+      "to": "140743930249215"
+    }
+  ],
+  "base_sha256": {
+    "sierra": "c4fb2c1638ac56a7fe0cd11bd35578d7e215c8a7f9d4cd01545e4cba296dc933",
+    "casm": "f8d5ab6dd2f16ad837b0e2562be9fb3a8d2b89949218e2cd08facf28efc611f4",
+    "cert": "96ac691fed46dcda2eb8b8f20bc0af4f58ccbbeabf9ef525af012519f58cb645"
+  },
+  "forged_sha256": {
+    "sierra": "c4fb2c1638ac56a7fe0cd11bd35578d7e215c8a7f9d4cd01545e4cba296dc933",
+    "casm": "dda392dcfd7a5cd7538e91e5a7928c29e11a148c00e0e5a6a3faa0c152cf544c",
+    "cert": "96ac691fed46dcda2eb8b8f20bc0af4f58ccbbeabf9ef525af012519f58cb645"
+  },
+  "execution": {
+    "verdict": "same",
+    "how": "identical-result"
+  }
+}

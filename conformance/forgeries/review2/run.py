@@ -2,8 +2,10 @@
 
 Each section reproduced a finding at 8e1dd38 (34 counterexamples standing, README.md). After
 the fixes every section checks the fixed behaviour and counts what still stands; the runner
-exits 1 if anything does. `make conform` runs all sections. A-E use the checked-in
-corpus and its legacy tools. F compiles fresh inputs with the current O1 runner.
+exits 1 if anything does. `make conform` runs all sections. A-E use the Cairo 2.22.0
+release corpus (build/targets/2.22.0/corpus, from `make corpus`), the 2.22.0 oracle and
+hc-conform, with registry-claimed genuine certificates (the only claims a 2.22.0 program
+with enum_match_v2 may carry). F compiles fresh inputs with the current O1 runner.
 
     make rs hs lean
     python3 -I conformance/forgeries/review2/run.py --only ABCDE
@@ -11,12 +13,13 @@ corpus and its legacy tools. F compiles fresh inputs with the current O1 runner.
     python3 -I conformance/forgeries/review2/run.py --write              # regenerate recipes/ first
 
 A  (findings 1, 3) claimed forgeries of a gas amount or a local's slot (recipes/): rejected by
-   `hc-conform forgeries` (no metadata: the gas libfuncs are not certifiable) and by `hc-check
-   --meta <upstream gas metadata>` for the expected reason; the same claims on the genuine
-   programs are accepted with the metadata (positive control).
-B  (finding 4) replay every unclaimed edit with both the historical and the current
-   registry, with verifier-supplied gas metadata. Each genuine triple must pass and
-   every mutation must fail, including instruction removals.
+   `hc-conform forgeries` (registry-claimed genuine certificates, upstream's gas metadata as the
+   verifier's input) and by `hc-check --meta <upstream gas metadata>` for the expected reason;
+   the same claims on the genuine programs are accepted with the metadata (positive control).
+B  (finding 4) replay every unclaimed edit (if the registry-claimed recipes leave none, every
+   F-GAS recipe, the class whose unclaimed forgeries were accepted) with the oracle's registry
+   claims and with the Python registry's claims, with verifier-supplied gas metadata. Each
+   genuine triple must pass and every mutation must fail, including instruction removals.
 C  (finding 5) a `complete` certificate with calls and no `entry_pc` is rejected (OBL-GLUE-ENTRY);
    the same certificate with its entry table is accepted.
 D  (finding 6) a Rust compiler that declines every program fails `hc-conform differential
@@ -48,7 +51,7 @@ REPO = HERE.parents[2]
 sys.path.insert(0, str(HERE))
 import review_pins as pins  # noqa: E402
 
-CORPUS = REPO / "conformance" / "corpus"
+CORPUS = REPO / "build" / "targets" / pins.UPSTREAM_VERSION / "corpus"
 RECIPES = HERE / "recipes"
 FORMAT = "hc-forgery/sierra-casm/v1"
 
@@ -82,7 +85,7 @@ def digests(sierra: str, casm: dict, cert: dict) -> dict:
             "cert": sha(canonical(cert))}
 
 
-def oracle_cert(tools, case: str, scratch: Path, claims: str = "baseline") -> dict:
+def oracle_cert(tools, case: str, scratch: Path, claims: str = "registry") -> dict:
     out = scratch / f"{case}.{claims}.oracle.json"
     subprocess.run([tools.hc_oracle, "cert", "--claims", claims, str(CORPUS / case / "program.sierra.json"),
                     "-o", str(out)], check=True)
@@ -327,7 +330,7 @@ def section_a(tools, scratch: Path) -> int:
     accepted = re.findall(r"ACCEPTED FORGERY \(([^,]+), expected ([^)]+)\): (\S+)", out)
     stale = re.findall(r"STALE .*", out)
     standing = len(accepted) + len(stale)
-    print("A  claimed forgeries: hc-conform forgeries (no metadata), then hc-check --meta (upstream's):")
+    print("A  claimed forgeries: hc-conform forgeries (registry claims, --meta), then hc-check --meta (upstream's):")
     for path in sorted(RECIPES.rglob("*.json")):
         r = json.loads(path.read_text())
         hit = any(Path(a[2]).resolve() == path.resolve() for a in accepted)
@@ -366,24 +369,31 @@ FALSE_CLAIM = "becomes claimed, and must then be rejected, once the producers"
 
 
 def section_b(tools, scratch: Path) -> int:
-    cases = {}
+    cases, gas, recipes = {}, {}, 0
     for path in sorted((REPO / "conformance/forgeries/sierra-casm").rglob("*.json")):
         recipe = json.loads(path.read_text())
+        recipes += 1
         if not recipe["claimed"]:
             cases.setdefault(recipe["case"], []).append((path.stem, recipe))
+        if recipe["class"] == "F-GAS":
+            gas.setdefault(recipe["case"], []).append((path.stem, recipe))
+    unclaimed = sum(map(len, cases.values()))
     if not cases:
-        raise RuntimeError("missing unclaimed mutation tests")
+        # Every recipe is claimed, so hc-conform forgeries already requires each rejection.
+        # Replay the class whose unclaimed forgeries were once accepted under both claim tables.
+        cases = gas
+    if not cases:
+        raise RuntimeError("missing unclaimed or gas mutation tests")
 
     def check_case(case):
         local = scratch / "B" / case
         local.mkdir(parents=True, exist_ok=True)
-        baseline = oracle_cert(tools, case, local)
-        current = oracle_cert(tools, case, local, "registry")
+        current = oracle_cert(tools, case, local)
         problems = []
-        for table, cert in [("historical", baseline), ("registry", current)]:
+        for table, cert in [("python-registry", current), ("registry", current)]:
             for name, recipe in [("genuine", {"case": case, "edits": []}), *cases[case]]:
                 result = replay(tools, recipe, local, name + "." + table,
-                                claim=table == "historical", registry_cert=cert)
+                                claim=table == "python-registry", registry_cert=cert)
                 expected = 0 if name == "genuine" else 1
                 if result is None or result[0] != expected:
                     problems.append(f"BAD {case} {table} {name}: {result}")
@@ -392,8 +402,9 @@ def section_b(tools, scratch: Path) -> int:
     with ThreadPoolExecutor(max_workers=int(os.getenv("HC_CHECK_JOBS", "4"))) as pool:
         problems = [p for row in pool.map(check_case, sorted(cases)) for p in row]
     count = sum(map(len, cases.values()))
-    print(f"B  {count} unclaimed mutations and {len(cases)} genuine controls per claim table "
-          f"(historical and current, --meta): {len(problems)} unexpected verdicts")
+    kind = "unclaimed" if unclaimed else f"F-GAS ({recipes} recipes, none unclaimed)"
+    print(f"B  {count} {kind} mutations and {len(cases)} genuine controls per claim table "
+          f"(oracle and Python registry, --meta): {len(problems)} unexpected verdicts")
     for problem in problems:
         print(problem)
     m1 = (REPO / "docs/milestones/M1-status.md").read_text()
@@ -584,11 +595,11 @@ def section_f(tools, scratch: Path) -> int:
 
 class Tools:
     def __init__(self):
-        legacy = REPO / "rs/oracle-219/target/release"
+        release = REPO / "rs/target/release"
         self.hc_check = str(REPO / "checker/.lake/build/bin/hc-check")
-        self.hc_oracle = str(legacy / "hc-oracle-219")
-        self.hc_conform = str(legacy / "hc-conform-219")
-        self.current_oracle = str(REPO / "rs/target/release/hc-oracle")
+        self.hc_oracle = str(release / "hc-oracle")
+        self.hc_conform = str(release / "hc-conform")
+        self.current_oracle = str(release / "hc-oracle")
         self.hc_hs = hs_bin("hc-hs")
         self.hc_opt = hs_bin("hc-opt:exe:hc-opt")
 
@@ -600,7 +611,7 @@ def main() -> int:
     args = ap.parse_args()
     tools = Tools()
     if args.write or set(args.only) & set("ABDE"):
-        pins.require_legacy(tools.hc_oracle, CORPUS)
+        pins.require_release(tools.hc_oracle, CORPUS)
     with tempfile.TemporaryDirectory(prefix="review2-") as tmp:
         scratch = Path(tmp)
         if args.write:

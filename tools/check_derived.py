@@ -1,4 +1,4 @@
-"""Generate fresh Cairo units after freezing hc-check, then replay both profiles."""
+"""Generate fresh Cairo units after freezing hc-check, then replay the 2.22.0 profile (--legacy adds 2.19.6)."""
 
 import argparse
 import hashlib
@@ -179,11 +179,15 @@ def panic_control(tools, work, version, oracle, payload):
 
 def main():
     parser = argparse.ArgumentParser()
-    for name in ("checker", "hs", "rust", "current", "legacy"):
+    for name in ("checker", "hs", "rust", "current"):
         parser.add_argument("--" + name, type=Path, required=True)
+    parser.add_argument("--legacy", type=Path, help="also prove on the legacy 2.19.6 profile (not a release check)")
     parser.add_argument("--seed", type=int, default=3517)
     parser.add_argument("--report", type=Path)
     tools = parser.parse_args()
+    profiles = [("2.22.0", tools.current)]
+    if tools.legacy:
+        profiles.insert(0, ("2.19.6", tools.legacy))
     os.environ.update(HC_HS=str(tools.hs.resolve()), HC_CHECK=str(tools.checker.resolve()))
     frozen = digest(tools.checker)
     rng = random.Random(tools.seed)
@@ -191,14 +195,14 @@ def main():
     with tempfile.TemporaryDirectory() as tmp:
         for i in range(4):
             src = generate(rng, i)
-            for version, reference in [("2.19.6", tools.legacy), ("2.22.0", tools.current)]:
+            for version, reference in profiles:
                 for oracle in (None, reference):
                     p = Path(tmp) / str(len(rows))
                     rows.append(check(tools, p, version, oracle, src))
                     paths.append(p)
         payload = rng.randrange(2, 100000)
         refused = [panic_control(tools, Path(tmp) / (version + str(bool(oracle))), version, oracle, payload)
-                   for version, ref in [("2.19.6", tools.legacy), ("2.22.0", tools.current)]
+                   for version, ref in profiles
                    for oracle in (None, ref)]
         lines = invoke("lake", "env", "lean", "-DwarningAsError=true", "--run",
                        "../tools/check_derived.lean", *paths, cwd=ROOT / "checker").splitlines()

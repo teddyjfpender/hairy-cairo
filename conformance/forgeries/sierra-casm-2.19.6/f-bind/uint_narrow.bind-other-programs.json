@@ -1,0 +1,29 @@
+{
+  "format": "hc-forgery/sierra-casm/v1",
+  "class": "F-BIND",
+  "reject": "OBL-GLUE-INSTANCE",
+  "operator": "bind-other-programs",
+  "case": "uint_narrow",
+  "claimed": true,
+  "description": "the certificate of uint_narrow presented with the Sierra and CASM of unreachable_branch",
+  "edits": [
+    {
+      "op": "swap-programs",
+      "with": "unreachable_branch"
+    }
+  ],
+  "base_sha256": {
+    "sierra": "489d78e945d12b83c5d3eb56ea81f5e0f6c89f133c69c306c301b893cfddb581",
+    "casm": "1a97d5d8fef512c651de2a43389a4ca1a4a9e6768929c6b54b46b253f1094a88",
+    "cert": "4eaf0bb24b862224f31d2e8016e17ef1f2bb44d4fff6ff8394143e58e881581e"
+  },
+  "forged_sha256": {
+    "sierra": "775a55d6146c10c10a3158d3e7686df8d7d8b36dccb6a53f8eb273d2de9b3ce1",
+    "casm": "4c9b5b34a905d5fbe08b597a49b58d9d0e09ca85d47932f548d166451fd1642f",
+    "cert": "4eaf0bb24b862224f31d2e8016e17ef1f2bb44d4fff6ff8394143e58e881581e"
+  },
+  "execution": {
+    "verdict": "not-run",
+    "how": "programs-swapped"
+  }
+}

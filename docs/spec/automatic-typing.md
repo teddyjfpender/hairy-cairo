@@ -1,5 +1,10 @@
 # Automatic semantic typing and execution
 
+> **Supported target.** Cairo 2.22.0 is the only supported target and the only profile in the
+> release gate (`make check`, `make production-preflight`). Cairo 2.19.6 is legacy: it is no longer
+> part of the release gate and is pending removal. Its 2.19.6-only checks run only under the opt-in
+> `make legacy-2.19.6`. 2.19.6 rows below are legacy measurements.
+
 [Generated proofs](automatic-proofs.md) build on the checks here to construct executions for whole input domains.
 
 Four checks address different parts of the [source assurance contract](17-source-assurance.md).
@@ -1087,12 +1092,14 @@ gas-only signature gaps. `boxed_enum_gas` still has a boxed parameter
 at entry 0. The diagnostic keeps every parameter and all gas obligations intact.
 
 To reproduce the [measurement](../../tools/check_automatic_coverage.py)
-with the built release oracles and checker, run the first command for the
-committed profile or the second after `make corpus` has materialized 2.22.0.
+with the built release oracles and checker, run `make corpus` to materialize
+2.22.0, then the first command for the release report. The second adds the
+legacy 2.19.6 profile; its report is not a release report and
+`make production-preflight` refuses it.
 
 ```sh
-python3 -I tools/check_automatic_coverage.py --report build/automatic/legacy.json
-python3 -I tools/check_automatic_coverage.py --current --report build/automatic/metered-coverage.json
+python3 -I tools/check_automatic_coverage.py --report build/automatic/metered-coverage.json
+python3 -I tools/check_automatic_coverage.py --legacy --report build/automatic/legacy.json
 make assurance-coverage
 ```
 

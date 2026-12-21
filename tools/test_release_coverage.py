@@ -15,7 +15,7 @@ class Qualification(unittest.TestCase):
     def setUp(self):
         self.checker = Path(__file__)
         self.report = dict(format="hc-automatic-coverage/v2", mode="metered", production=False,
-                           checker_sha256=gate.auto.digest(self.checker), profiles={})
+                           release="2.22.0", checker_sha256=gate.auto.digest(self.checker), profiles={})
         case = "boolean_ops"
         libfunc = {"id": {"id": 7}, "long_id": {"generic_id": "bool_xor_impl", "generic_args": []}}
         call = {"id": {"id": 11}, "long_id": {"generic_id": "function_call",
@@ -33,6 +33,9 @@ class Qualification(unittest.TestCase):
         hashes = dict(common, observation="f" * 64)
         native = dict(common, lir="b" * 64, lir_certificate="c" * 64)
         self.rules = {"bool_xor_impl": "hc-math/bool/v1"}
+        # The release report holds the single 2.22.0 profile. Build the legacy
+        # one too, only so tests can show that it is refused.
+        self.profiles = {}
         for version, (manifest, _) in gate.auto.MANIFESTS.items():
             report = dict(format="hc-test/source-boolean/v1", upstream="cairo-lang-" + version,
                           production=False, replays=5, refused=123, sha256=hashes.copy(),
@@ -51,8 +54,9 @@ class Qualification(unittest.TestCase):
                        native_sierra=self.program.decode(),
                        native_lir=dict(lir_sha256=native["lir"], certificate_sha256=native["lir_certificate"]),
                        semantics={"reference": {}, "native": {}})
-            self.report["profiles"][version] = dict(manifest_sha256=manifest, cases=[row], summary=dict(
+            self.profiles[version] = dict(manifest_sha256=manifest, cases=[row], summary=dict(
                 semantics={}, entry_runs={}, funded={}, charged_executions={}, network_executions={}))
+        self.report["profiles"]["2.22.0"] = self.profiles["2.22.0"]
         ids = ["bool_xor_impl"] + [f"op_{i}" for i in range(1, 288)]
         self.catalog = dict(upstream=gate.math.VERSION, ids=ids)
         self.math = dict(upstream=gate.math.VERSION, disjoint_groups=dict(bridge_and_local_witness=ids.copy()))
@@ -267,7 +271,7 @@ class Qualification(unittest.TestCase):
 
     def test_matching_source_hashes_are_insufficient(self):
         self.report["checker_sha256"] = "f" * 64
-        cases = self.report["profiles"]["2.19.6"]["cases"]
+        cases = self.report["profiles"]["2.22.0"]["cases"]
         original = cases[0]
         for path, changed in [
                 ("case", "unregistered"),
@@ -352,9 +356,60 @@ class Qualification(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "checker"):
             self.gaps()
         self.report["checker_sha256"] = "f" * 64
-        del self.report["profiles"]["2.19.6"]
-        with self.assertRaisesRegex(ValueError, "profile"):
+        self.assertEqual(self.gaps(), [])
+        del self.report["profiles"]["2.22.0"]
+        with self.assertRaisesRegex(ValueError, "exactly the 2.22.0 profile"):
             self.gaps()
+
+    def test_release_report_requires_exactly_2_22_0(self):
+        self.report["checker_sha256"] = "f" * 64
+        self.assertEqual(gate.auto.RELEASE, "2.22.0")
+        self.assertEqual(gate.readiness.UPSTREAM_VERSION, gate.auto.RELEASE)
+        self.assertEqual(self.gaps(), [])
+        release, legacy = self.profiles["2.22.0"], self.profiles["2.19.6"]
+        refused = {
+            # Claims to be the release report but omits or mislabels 2.22.0.
+            "omitted": (dict(release="2.22.0", profiles={}), "exactly the 2.22.0 profile"),
+            "legacy only": (dict(release="2.22.0", profiles={"2.19.6": legacy}), "exactly the 2.22.0 profile"),
+            "legacy data as 2.22.0": (dict(release="2.22.0", profiles={"2.22.0": legacy}), "mislabelled"),
+            "2.22.0 data as legacy": (dict(release="2.22.0", profiles={"2.19.6": release}),
+                                      "exactly the 2.22.0 profile"),
+            "other version key": (dict(release="2.22.0", profiles={"2.22.1": release}),
+                                  "exactly the 2.22.0 profile"),
+            # Fewer or more profiles are never accepted in general.
+            "both profiles": (dict(release="2.22.0", profiles={"2.19.6": legacy, "2.22.0": release}),
+                              "exactly the 2.22.0 profile"),
+            "legacy release label": (dict(release="2.19.6"), "not a release coverage report"),
+            "non-release report": (dict(release=None), "not a release coverage report"),
+            "unlabelled report": (dict(release=gate.auto.ensure), "not a release coverage report"),
+        }
+        for name, (edit, message) in refused.items():
+            with self.subTest(name=name):
+                report = deepcopy(self.report)
+                if edit.get("release") is gate.auto.ensure:
+                    del report["release"]
+                else:
+                    report.update(edit)
+                saved, self.report = self.report, report
+                try:
+                    with self.assertRaisesRegex(ValueError, message):
+                        self.gaps()
+                    with patch.object(gate.readiness, "reconcile",
+                                      return_value=dict(cairo="2.22.0", issues={}, programs={})), \
+                         patch.object(gate.readiness, "POLICIES", {"complete": [], "gas": []}), \
+                         self.assertRaisesRegex(ValueError, message):
+                        gate.replay_gaps(report, Path("work"))
+                finally:
+                    self.report = saved
+
+    def test_release_shape_of_the_producer(self):
+        shape = gate.auto.release_shape
+        self.assertEqual(shape(["2.22.0"])["release"], "2.22.0")
+        self.assertIsNone(shape(["2.19.6", "2.22.0"])["release"])
+        self.assertIsNone(shape(["2.19.6"])["release"])
+        for versions in ([], ["2.22.0", "2.22.0"], ["2.22.1"]):
+            with self.subTest(versions=versions), self.assertRaises(ValueError):
+                shape(versions)
 
 
 if __name__ == "__main__":

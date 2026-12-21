@@ -1,0 +1,31 @@
+{
+  "format": "hc-forgery/sierra-casm/v1",
+  "class": "F-BRANCH",
+  "reject": "OBL-GLUE-BRANCH",
+  "operator": "retarget-jump",
+  "case": "integer_sqrt",
+  "claimed": true,
+  "description": "statement 7 (u128_overflowing_add): the jump at pc 71 (`jmp rel 7 if [ap + -1] != 0, ap++`) now lands on pc 79 instead of 78",
+  "edits": [
+    {
+      "op": "set-word",
+      "pc": 72,
+      "from": "7",
+      "to": "8"
+    }
+  ],
+  "base_sha256": {
+    "sierra": "ebaea5556ef14e164eb9e765716b705fdd059ebe1637c88d0be895e8a62ef0f3",
+    "casm": "bebea72ce73608b314ea7148fda93372c85633afa921bcfd7c34b1a302eaf8ca",
+    "cert": "18ef9ef735eb9ecb97d599014a96b057d8d01a8fee52146e1902be7776c22be8"
+  },
+  "forged_sha256": {
+    "sierra": "ebaea5556ef14e164eb9e765716b705fdd059ebe1637c88d0be895e8a62ef0f3",
+    "casm": "fa04f7e66ada5e7f1df5be413b56d70152fd9f0aa41abccc6e976608347898dc",
+    "cert": "18ef9ef735eb9ecb97d599014a96b057d8d01a8fee52146e1902be7776c22be8"
+  },
+  "execution": {
+    "verdict": "same",
+    "how": "identical-result"
+  }
+}

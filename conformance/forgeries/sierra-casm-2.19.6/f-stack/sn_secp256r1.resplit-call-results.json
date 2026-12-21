@@ -1,0 +1,136 @@
+{
+  "format": "hc-forgery/sierra-casm/v1",
+  "class": "F-STACK",
+  "reject": "OBL-GLUE-STACK",
+  "operator": "resplit-call-results",
+  "case": "sn_secp256r1",
+  "claimed": true,
+  "description": "statement 359 (function_call): the first cell of result 1 is claimed as                      the last of result 0",
+  "edits": [
+    {
+      "op": "set-cert",
+      "pointer": "/statements/359/branches/0/refs_out",
+      "from": [
+        [
+          {
+            "deref": {
+              "off": -7,
+              "reg": "ap"
+            }
+          }
+        ],
+        [
+          {
+            "deref": {
+              "off": -6,
+              "reg": "ap"
+            }
+          }
+        ],
+        [
+          {
+            "deref": {
+              "off": -5,
+              "reg": "ap"
+            }
+          }
+        ],
+        [
+          {
+            "deref": {
+              "off": -4,
+              "reg": "ap"
+            }
+          }
+        ],
+        [
+          {
+            "deref": {
+              "off": -3,
+              "reg": "ap"
+            }
+          },
+          {
+            "deref": {
+              "off": -2,
+              "reg": "ap"
+            }
+          },
+          {
+            "deref": {
+              "off": -1,
+              "reg": "ap"
+            }
+          }
+        ]
+      ],
+      "to": [
+        [
+          {
+            "deref": {
+              "off": -7,
+              "reg": "ap"
+            }
+          },
+          {
+            "deref": {
+              "off": -6,
+              "reg": "ap"
+            }
+          }
+        ],
+        [],
+        [
+          {
+            "deref": {
+              "off": -5,
+              "reg": "ap"
+            }
+          }
+        ],
+        [
+          {
+            "deref": {
+              "off": -4,
+              "reg": "ap"
+            }
+          }
+        ],
+        [
+          {
+            "deref": {
+              "off": -3,
+              "reg": "ap"
+            }
+          },
+          {
+            "deref": {
+              "off": -2,
+              "reg": "ap"
+            }
+          },
+          {
+            "deref": {
+              "off": -1,
+              "reg": "ap"
+            }
+          }
+        ]
+      ]
+    }
+  ],
+  "base_sha256": {
+    "sierra": "e6abff8cfb3dbb9d4636f2acd71ac5a39b68671d154217c0031c49f7f7b61bdf",
+    "casm": "a32d13d476a6d4f82e8d719a527ae4f20bc137cb7c23597570bb9f5567770067",
+    "cert": "737a1689ca93551aaf464f1b771ccb863292ab28ef8120cda3bd2d1c628cd233"
+  },
+  "forged_sha256": {
+    "sierra": "e6abff8cfb3dbb9d4636f2acd71ac5a39b68671d154217c0031c49f7f7b61bdf",
+    "casm": "a32d13d476a6d4f82e8d719a527ae4f20bc137cb7c23597570bb9f5567770067",
+    "cert": "7f90b64a2e2a81d2aa575517f7f7e2813bc2ddb94b5dbbc809bc9dca043fe7fb"
+  },
+  "execution": {
+    "verdict": "same",
+    "how": "identical-casm"
+  }
+}

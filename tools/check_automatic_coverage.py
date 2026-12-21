@@ -1,10 +1,13 @@
 #!/usr/bin/env python3
 """Measure typed-checker coverage on pinned metered Sierra/CASM pairs, read-only.
 
-The default is the committed 2.19.6 corpus. Add --current after make corpus
-to include the generated and hash-pinned 2.22.0 corpus. A successful checker
-receipt is required for every positive classification. Loss of a previous
-proof fails the regression gate. This never authorizes an artifact.
+The default is the release profile: the generated and hash-pinned 2.22.0
+corpus (run make corpus first). Cairo 2.22.0 is the only supported target and
+the only profile in a release report. --legacy adds the committed 2.19.6
+corpus, which is legacy, outside the release gate and pending removal; such a
+report is not a release report. A successful checker receipt is required for
+every positive classification. Loss of a previous proof fails the regression
+gate. This never authorizes an artifact.
 """
 
 from __future__ import annotations
@@ -35,6 +38,11 @@ import charged_runs  # noqa: E402
 import charged_network  # noqa: E402
 import check_cursor_coverage as cursors  # noqa: E402
 
+# The only supported target. A release report contains exactly this profile.
+RELEASE = "2.22.0"
+# Legacy profile, outside the release gate and pending removal. Kept for
+# make legacy-2.19.6 and for tests that use its committed corpus as fixtures.
+LEGACY_VERSION = "2.19.6"
 LEGACY = ROOT / "conformance/corpus"
 CURRENT = ROOT / "build/targets/2.22.0/corpus"
 PROFILE = ROOT / "conformance/profiles/2.22.0"
@@ -279,7 +287,7 @@ def installed_metered(checker, version, case, files, work):
 
 def pinned(version, base):
     """No silent denominator changes from missing directories or stale materializations."""
-    pins = LEGACY if version == "2.19.6" else PROFILE
+    pins = LEGACY if version == LEGACY_VERSION else PROFILE
     ensure(digest(pins / "MANIFEST.sha256") == MANIFESTS[version][0],
            f"{version}: manifest changed, review the semantic typing floor")
     for name in ("MANIFEST.sha256", "PROVENANCE.json"):
@@ -1173,6 +1181,14 @@ def profile(checker, version, base, oracle, jobs, native=None):
     return {"manifest_sha256": digest(base / "MANIFEST.sha256"), "summary": summary, "cases": rows}
 
 
+def release_shape(versions):
+    """Label only a report of exactly the release profile as a release report."""
+    ensure(versions and len(set(versions)) == len(versions) and set(versions) <= MANIFESTS.keys(),
+           "unknown or duplicate coverage profile")
+    return {"format": "hc-automatic-coverage/v2", "mode": "metered", "production": False,
+            "release": RELEASE if versions == [RELEASE] else None, "profiles": {}}
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--checker", type=Path, default=ROOT / "checker/.lake/build/bin/hc-check")
@@ -1180,18 +1196,19 @@ def main():
     parser.add_argument("--rust", type=Path, help="native hc binary for paired source proofs")
     parser.add_argument("--legacy-oracle", type=Path, default=ROOT / "rs/oracle-219/target/release/hc-oracle-219")
     parser.add_argument("--current-oracle", type=Path, default=ROOT / "rs/target/release/hc-oracle")
-    parser.add_argument("--current", type=Path, nargs="?", const=CURRENT, metavar="CORPUS",
-                        help="also verify 2.22.0, defaulting to build/targets/2.22.0/corpus")
+    parser.add_argument("--current", type=Path, nargs="?", const=CURRENT, default=CURRENT, metavar="CORPUS",
+                        help="2.22.0 release corpus (default build/targets/2.22.0/corpus); always measured")
+    parser.add_argument("--legacy", action="store_true",
+                        help="also measure the legacy 2.19.6 profile; the report is then not a release report")
     parser.add_argument("--jobs", type=int, default=int(os.getenv("HC_CHECK_JOBS", "4")))
     parser.add_argument("--report", type=Path, help="write a per-program JSON report")
     args = parser.parse_args()
     ensure((args.hs is None) == (args.rust is None), "native proof requires both --hs and --rust")
     native = (args.hs, args.rust) if args.hs else None
     ensure(1 <= args.jobs <= 64, "expected 1 to 64 concurrent checks")
-    profiles = [("2.19.6", LEGACY, args.legacy_oracle)]
-    if args.current is not None:
-        profiles.append(("2.22.0", args.current, args.current_oracle))
-    report = {"format": "hc-automatic-coverage/v2", "mode": "metered", "production": False, "profiles": {}}
+    profiles = [(LEGACY_VERSION, LEGACY, args.legacy_oracle)] if args.legacy else []
+    profiles.append((RELEASE, args.current, args.current_oracle))
+    report = release_shape([version for version, _, _ in profiles])
     if args.report:
         for base in [PROFILE, *(root for _, root, _ in profiles)]:
             ensure(not args.report.resolve().is_relative_to(base.resolve()), "report path inside pinned data")

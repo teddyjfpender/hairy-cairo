@@ -1,0 +1,32 @@
+{
+  "format": "hc-forgery/sierra-casm/v1",
+  "class": "F-HINT",
+  "reject": "OBL-GLUE-HINT",
+  "operator": "swap-hint-kind",
+  "case": "forward_snapshots",
+  "claimed": false,
+  "description": "statement 34 (array_new): the hint at pc 36 becomes a system call",
+  "edits": [
+    {
+      "op": "set-hint",
+      "pc": 36,
+      "index": 0,
+      "from": "Core(Core(AllocSegment { dst: CellRef { register: AP, offset: 0 } }))",
+      "to": "Starknet(SystemCall { system: Deref(CellRef { register: FP, offset: -3 }) })"
+    }
+  ],
+  "base_sha256": {
+    "sierra": "c44e6c704aaf99ede046205e1f9e59d083d00cae33bab5c289a892b6c30b3ad2",
+    "casm": "7bb15ef446f3e02840c6aab4a42b50864ebc33a3172db2103e5bf66155847299",
+    "cert": "f3893d99704a9fc9d010e88ebeac68ec0554af1096152e4fc2e471d786e710d4"
+  },
+  "forged_sha256": {
+    "sierra": "c44e6c704aaf99ede046205e1f9e59d083d00cae33bab5c289a892b6c30b3ad2",
+    "casm": "d93a34d68c22b63b724c4e82b4d9d805832cc44db318e6af5ac96a26ffc4765c",
+    "cert": "f3893d99704a9fc9d010e88ebeac68ec0554af1096152e4fc2e471d786e710d4"
+  },
+  "execution": {
+    "verdict": "changed",
+    "how": "vm-error"
+  }
+}

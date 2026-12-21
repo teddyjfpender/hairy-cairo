@@ -9,7 +9,7 @@ use std::process::Command;
 
 use anyhow::{Context, Result, anyhow};
 
-use super::TRIPLE_FILES;
+use super::{META_FILE, TRIPLE_FILES};
 
 /// Subcommand of `hc-check` that reads a Sierra→CASM triple.
 pub const SUBCOMMAND: &str = "sierra-casm";
@@ -38,9 +38,15 @@ impl Checker {
     }
 
     /// Judges the triple stored in `dir`.
+    /// With upstream's gas metadata beside it ([`META_FILE`]), that is passed as `--meta`.
     pub fn judge(&self, dir: &Path) -> Result<Verdict> {
         let [sierra, casm, cert] = TRIPLE_FILES.map(|f| dir.join(f));
-        self.invoke(SUBCOMMAND, &sierra, &casm, &cert, &[])
+        let meta = dir.join(META_FILE);
+        if meta.is_file() {
+            self.invoke(SUBCOMMAND, &sierra, &casm, &cert, &[Path::new("--meta"), &meta])
+        } else {
+            self.invoke(SUBCOMMAND, &sierra, &casm, &cert, &[])
+        }
     }
 
     /// Require the complete kernel, including recomputation of the gas

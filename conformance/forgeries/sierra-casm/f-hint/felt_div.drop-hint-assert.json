@@ -4,7 +4,7 @@
   "reject": "OBL-GLUE-HINT",
   "operator": "drop-hint-assert",
   "case": "felt_div",
-  "claimed": false,
+  "claimed": true,
   "description": "statement 37 (withdraw_gas): the assertion at pc 37 (`[ap + -1] = [[fp + -7] + 0]`) is made a no-op; it is the range check that justifies the branch at pc 33 on output [ap+0] of the TestLessThanOrEqual hint at pc 33",
   "edits": [
     {
@@ -15,14 +15,14 @@
     }
   ],
   "base_sha256": {
-    "sierra": "ba66a685e19994fca73fe012f90dcf14ad14ccba304ba5f6761125138ac57273",
-    "casm": "a4cebfd1dd6516956dd00afe6a05362b8833b93db58f09b9bf4090bded8f742b",
-    "cert": "6f498b4bdd9b3bfd5e942cc220dca29b95312a9d8350665a775f7dca11ebb5ae"
+    "sierra": "f12aca17e606a87b826bed15be96780f005b8fc7dca53069de2590c9737e15dc",
+    "casm": "9e3a26475be9aa692e4925d472b5d1677098f1052166f59a8bd28648fc7ee1e6",
+    "cert": "ac9b9b85425a1ad4666feaf2417adc91380278809cad4e131a865bd1bc1a5814"
   },
   "forged_sha256": {
-    "sierra": "ba66a685e19994fca73fe012f90dcf14ad14ccba304ba5f6761125138ac57273",
-    "casm": "8ee1c0a786a762d44a1c553f131003dea78b19c51b5ce2533ea2a9eafbcb5cc8",
-    "cert": "6f498b4bdd9b3bfd5e942cc220dca29b95312a9d8350665a775f7dca11ebb5ae"
+    "sierra": "f12aca17e606a87b826bed15be96780f005b8fc7dca53069de2590c9737e15dc",
+    "casm": "7c6c3d3506ce59e9dca7f8b2f8dbb9a08a1dfc28ea554ef5372cdaa650d59118",
+    "cert": "ac9b9b85425a1ad4666feaf2417adc91380278809cad4e131a865bd1bc1a5814"
   },
   "execution": {
     "verdict": "same",

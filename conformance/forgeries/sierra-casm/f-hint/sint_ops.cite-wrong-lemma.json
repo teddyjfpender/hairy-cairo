@@ -1,0 +1,31 @@
+{
+  "format": "hc-forgery/sierra-casm/v1",
+  "class": "F-HINT",
+  "reject": "OBL-GLUE-HINT",
+  "operator": "cite-wrong-lemma",
+  "case": "sint_ops",
+  "claimed": true,
+  "description": "statement 253 (i32_diff): the hint at pc 353 cites `HairyCairoSpec.Refine.narrowIntervalImpl_sound` instead of `HairyCairoSpec.Refine.intDiffImpl_sound`",
+  "edits": [
+    {
+      "op": "set-cert",
+      "pointer": "/statements/253/hints/0/constrained_by/lemma",
+      "from": "HairyCairoSpec.Refine.intDiffImpl_sound",
+      "to": "HairyCairoSpec.Refine.narrowIntervalImpl_sound"
+    }
+  ],
+  "base_sha256": {
+    "sierra": "64e21707ddfeae45a69d378f7b630076a58f3681f30e449d93fa5afed383b801",
+    "casm": "eccde592b9d4a805d16067e18d815c3a11113265c2e66f19c7692e8b5efc7ac5",
+    "cert": "4c15bda8d5f4e7b760013d3db805b791de1731d3e961195cc100a243e73ae03f"
+  },
+  "forged_sha256": {
+    "sierra": "64e21707ddfeae45a69d378f7b630076a58f3681f30e449d93fa5afed383b801",
+    "casm": "eccde592b9d4a805d16067e18d815c3a11113265c2e66f19c7692e8b5efc7ac5",
+    "cert": "9f37d9f0f235e8882196133c1bd3fa985dfae4334506266cfd03d2864b777fb0"
+  },
+  "execution": {
+    "verdict": "same",
+    "how": "identical-casm"
+  }
+}

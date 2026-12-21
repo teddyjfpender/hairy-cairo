@@ -5,24 +5,24 @@
   "operator": "branch-ap-change",
   "case": "boolean_ops",
   "claimed": true,
-  "description": "statement 16 (enum_init) branch 0: certificate claims ap change 1 instead of 0",
+  "description": "statement 13 (struct_construct) branch 0: certificate claims ap change 1 instead of 0",
   "edits": [
     {
       "op": "set-cert",
-      "pointer": "/statements/16/branches/0/ap_change",
+      "pointer": "/statements/13/branches/0/ap_change",
       "from": 0,
       "to": 1
     }
   ],
   "base_sha256": {
-    "sierra": "c3c2a3d5a79cc4d82ed017d7f40dea7b517d4088e494052e54a199383cc8333e",
-    "casm": "6cb1e35866d8ef84b94c62945be7a30748da0ada2a4fcfd3b6002ed00a6cd61e",
-    "cert": "76bde76c996bc0e5ab175201d2df638371800f4970648fb5498988274be5726c"
+    "sierra": "3f0a928b355e75914134e4bffc097d15ef2565876e3439d8294d7089356f5a52",
+    "casm": "60f5871870fda531ac091e062da06949a8c917a18a4af0bc602221de9a79fb36",
+    "cert": "daec03589614e56229e600be212e66980906f99d7c34b39f4fa0ef84da8f95cc"
   },
   "forged_sha256": {
-    "sierra": "c3c2a3d5a79cc4d82ed017d7f40dea7b517d4088e494052e54a199383cc8333e",
-    "casm": "6cb1e35866d8ef84b94c62945be7a30748da0ada2a4fcfd3b6002ed00a6cd61e",
-    "cert": "44dd027425e96332de7e0ce83de4906ab8024ec65d84125cec6980997b420b2f"
+    "sierra": "3f0a928b355e75914134e4bffc097d15ef2565876e3439d8294d7089356f5a52",
+    "casm": "60f5871870fda531ac091e062da06949a8c917a18a4af0bc602221de9a79fb36",
+    "cert": "90b9e69a481ed9fb36ad70aef29bee3952845f85987b4b4e398700efebc5544c"
   },
   "execution": {
     "verdict": "same",

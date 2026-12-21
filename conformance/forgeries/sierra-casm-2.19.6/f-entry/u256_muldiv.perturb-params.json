@@ -1,0 +1,31 @@
+{
+  "format": "hc-forgery/sierra-casm/v1",
+  "class": "F-ENTRY",
+  "reject": "OBL-GLUE-ENTRY",
+  "operator": "perturb-params",
+  "case": "u256_muldiv",
+  "claimed": true,
+  "description": "function 2: first parameter claimed at [fp-6] instead of [fp-7]",
+  "edits": [
+    {
+      "op": "set-cert",
+      "pointer": "/functions/2/params/0/0/deref/off",
+      "from": -7,
+      "to": -6
+    }
+  ],
+  "base_sha256": {
+    "sierra": "c327fc34fa0a97598d76d935dce2ad3ab82a413bfb822a2062f87c66d335d9b0",
+    "casm": "386fd665efd6549ae960aecf8cce7c37e0b2e3b895a0ef1690aea72d9031858e",
+    "cert": "2d3988391116fd643e93a82dc176111e4f9231abff8046255090cd3f868cab8d"
+  },
+  "forged_sha256": {
+    "sierra": "c327fc34fa0a97598d76d935dce2ad3ab82a413bfb822a2062f87c66d335d9b0",
+    "casm": "386fd665efd6549ae960aecf8cce7c37e0b2e3b895a0ef1690aea72d9031858e",
+    "cert": "2c5d3394ccc03b7a87df7e79cee625cff9183344df6aba10801480e1ba2f3398"
+  },
+  "execution": {
+    "verdict": "same",
+    "how": "identical-casm"
+  }
+}

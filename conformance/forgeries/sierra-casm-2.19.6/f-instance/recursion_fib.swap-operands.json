@@ -1,0 +1,31 @@
+{
+  "format": "hc-forgery/sierra-casm/v1",
+  "class": "F-INSTANCE",
+  "reject": "OBL-GLUE-INSTANCE",
+  "operator": "swap-operands",
+  "case": "recursion_fib",
+  "claimed": true,
+  "description": "statement 50 (store_temp): destination and first operand of pc 51 (`[fp + -3] = [ap + 0] + 2, ap++`) swapped",
+  "edits": [
+    {
+      "op": "set-word",
+      "pc": 51,
+      "from": "5198702088799944701",
+      "to": "5198983563776458752"
+    }
+  ],
+  "base_sha256": {
+    "sierra": "c3a52f209399a75e48e5d1f5ed48c54ab767783bcc5d539baae0ad2d096f28a0",
+    "casm": "be0a0a6e377d21a197db2a194ef72a44efe2913a325fee2f85f1634a664dbce9",
+    "cert": "9d7240dca7951e8ef045af2203ad171b84038d8c3cc21d1fa8564246460cd4e2"
+  },
+  "forged_sha256": {
+    "sierra": "c3a52f209399a75e48e5d1f5ed48c54ab767783bcc5d539baae0ad2d096f28a0",
+    "casm": "489cb30a4271ab7916518fec99004eb20027c5d6bf6fa5f8a9dbc7f6479111d8",
+    "cert": "9d7240dca7951e8ef045af2203ad171b84038d8c3cc21d1fa8564246460cd4e2"
+  },
+  "execution": {
+    "verdict": "changed",
+    "how": "step-limit"
+  }
+}

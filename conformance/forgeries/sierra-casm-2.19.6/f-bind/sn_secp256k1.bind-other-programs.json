@@ -1,0 +1,29 @@
+{
+  "format": "hc-forgery/sierra-casm/v1",
+  "class": "F-BIND",
+  "reject": "OBL-GLUE-INSTANCE",
+  "operator": "bind-other-programs",
+  "case": "sn_secp256k1",
+  "claimed": true,
+  "description": "the certificate of sn_secp256k1 presented with the Sierra and CASM of sn_secp256r1",
+  "edits": [
+    {
+      "op": "swap-programs",
+      "with": "sn_secp256r1"
+    }
+  ],
+  "base_sha256": {
+    "sierra": "b942234d05d900767fba404bf66e41e11affd6fdf97f4bb505a8d4322a9dc592",
+    "casm": "1ea06df548e35ecf3aaa805f22b85c6ae1fd8ef7cd1b1765f4f7c83ed211d82e",
+    "cert": "8a7e8ecee4863dca123946c6d85ca3dd12fdfff474ccf6d97ca43fece5db3605"
+  },
+  "forged_sha256": {
+    "sierra": "e6abff8cfb3dbb9d4636f2acd71ac5a39b68671d154217c0031c49f7f7b61bdf",
+    "casm": "a32d13d476a6d4f82e8d719a527ae4f20bc137cb7c23597570bb9f5567770067",
+    "cert": "8a7e8ecee4863dca123946c6d85ca3dd12fdfff474ccf6d97ca43fece5db3605"
+  },
+  "execution": {
+    "verdict": "not-run",
+    "how": "programs-swapped"
+  }
+}

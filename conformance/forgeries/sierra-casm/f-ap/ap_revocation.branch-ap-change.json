@@ -5,24 +5,24 @@
   "operator": "branch-ap-change",
   "case": "ap_revocation",
   "claimed": true,
-  "description": "statement 5 (store_temp) branch 0: certificate claims ap change 2 instead of 1",
+  "description": "statement 7 (disable_ap_tracking) branch 0: certificate claims ap change 1 instead of 0",
   "edits": [
     {
       "op": "set-cert",
-      "pointer": "/statements/5/branches/0/ap_change",
-      "from": 1,
-      "to": 2
+      "pointer": "/statements/7/branches/0/ap_change",
+      "from": 0,
+      "to": 1
     }
   ],
   "base_sha256": {
-    "sierra": "0e5b3eb3c5d1e67efe99574c06620aaf2f13d77f00b2a3515b8aa86303f9eafb",
-    "casm": "7c7f9de0352c6a21864c2e29b72e34814c51183c6ae8cfb9070e7dbbe75228b5",
-    "cert": "d1cb0042f53306f908c8816e783632242f0723ea189ea17b1a2ef026c23e55f1"
+    "sierra": "b8ce7168c619074cb275517773bc9a5bd017aabb90c5ed08e07db2cc9d993e84",
+    "casm": "51bed83b3f38513ce044a6f6c0b64975ae3969e2b3cdf2ae105a26912d10d5ae",
+    "cert": "ebfa017df3417aab98c49f9641ab8e33334a1f3ba49753eb2aa9cd3a4169f2f2"
   },
   "forged_sha256": {
-    "sierra": "0e5b3eb3c5d1e67efe99574c06620aaf2f13d77f00b2a3515b8aa86303f9eafb",
-    "casm": "7c7f9de0352c6a21864c2e29b72e34814c51183c6ae8cfb9070e7dbbe75228b5",
-    "cert": "7008a15e2c8b8c0614597c5df775dec8c391d22b248a35c157c457a567ee751e"
+    "sierra": "b8ce7168c619074cb275517773bc9a5bd017aabb90c5ed08e07db2cc9d993e84",
+    "casm": "51bed83b3f38513ce044a6f6c0b64975ae3969e2b3cdf2ae105a26912d10d5ae",
+    "cert": "4023fa26441a0e2203358060979eef968a3af839f1ebc8dae2f00baa00b320e6"
   },
   "execution": {
     "verdict": "same",

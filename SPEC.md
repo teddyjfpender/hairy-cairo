@@ -5,6 +5,11 @@ specification was produced by a command recorded next to it, or is marked
 UNMEASURED. Claims about Starknet protocol behaviour, security or regulation are
 marked NEEDS-VERIFICATION until checked against a primary source.
 
+> **Supported target.** Cairo 2.22.0 is the only supported target and the only profile in the
+> release gate (`make check`, `make production-preflight`). Cairo 2.19.6 is legacy: it is no longer
+> part of the release gate and is pending removal. Its 2.19.6-only checks run only under the opt-in
+> `make legacy-2.19.6`. References to 2.19.6 below record the original M0 oracle.
+
 ## 1. Purpose
 
 hairy-cairo is a certifying compiler for Cairo. It compiles

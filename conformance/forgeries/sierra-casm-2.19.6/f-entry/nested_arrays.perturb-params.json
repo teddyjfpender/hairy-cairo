@@ -1,0 +1,31 @@
+{
+  "format": "hc-forgery/sierra-casm/v1",
+  "class": "F-ENTRY",
+  "reject": "OBL-GLUE-ENTRY",
+  "operator": "perturb-params",
+  "case": "nested_arrays",
+  "claimed": true,
+  "description": "function 4: first parameter claimed at [fp-10] instead of [fp-11]",
+  "edits": [
+    {
+      "op": "set-cert",
+      "pointer": "/functions/4/params/0/0/deref/off",
+      "from": -11,
+      "to": -10
+    }
+  ],
+  "base_sha256": {
+    "sierra": "6239e1bcb1cff3e54cc35cf6f9a3d4f2d57b1a74f95853d0ab5bf93ee451760d",
+    "casm": "e060816734b1850d4902c8857074ff8b603f224223df0c3c4d4d01c220e08796",
+    "cert": "ca78843d4435ddb05d542a1cfe949b34ce83a773af167bc2cb3ec8dccf1d2516"
+  },
+  "forged_sha256": {
+    "sierra": "6239e1bcb1cff3e54cc35cf6f9a3d4f2d57b1a74f95853d0ab5bf93ee451760d",
+    "casm": "e060816734b1850d4902c8857074ff8b603f224223df0c3c4d4d01c220e08796",
+    "cert": "5330a6666fc4fac6a2392d9863075cd1f84ee363f627899028b43257b8aafe6e"
+  },
+  "execution": {
+    "verdict": "same",
+    "how": "identical-casm"
+  }
+}

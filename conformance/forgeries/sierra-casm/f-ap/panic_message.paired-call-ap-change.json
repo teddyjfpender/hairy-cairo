@@ -5,17 +5,17 @@
   "operator": "paired-call-ap-change",
   "case": "panic_message",
   "claimed": true,
-  "description": "statement 608 (function_call): ap change claimed one larger than the callee's, and the code after it compiled to match",
+  "description": "statement 684 (function_call): ap change claimed one larger than the callee's, and the code after it compiled to match",
   "edits": [
     {
       "op": "set-word",
-      "pc": 758,
-      "from": "5193353986932965376",
-      "to": "5193353982637998080"
+      "pc": 995,
+      "from": "5193353956868194304",
+      "to": "5193353952573227008"
     },
     {
       "op": "set-cert",
-      "pointer": "/statements/608",
+      "pointer": "/statements/684",
       "from": {
         "branches": [
           {
@@ -40,7 +40,7 @@
         ],
         "hints": [],
         "impl": "function_call",
-        "pc": 754
+        "pc": 991
       },
       "to": {
         "branches": [
@@ -66,19 +66,19 @@
         ],
         "hints": [],
         "impl": "function_call",
-        "pc": 754
+        "pc": 991
       }
     }
   ],
   "base_sha256": {
-    "sierra": "882c0b641a51e7db98fdf59d22b17e4198c36e168d7de121d9685806e58e2fe0",
-    "casm": "86317d4c35a266904d02bcb6161078812006c69b8430b354ad181e886c9787c7",
-    "cert": "d436da0adb723ca45fb344367e8d0a5ed00b6ee715f78a826ae33618ccac52bc"
+    "sierra": "b3240d8f0ef498fd69aed906faddddc9079625f16e907b05533b51490cda31ab",
+    "casm": "14f5f8e0b41b5141bb2a696779594b4307efd4aace0db9063fc9d44c9fd3c154",
+    "cert": "ef8fe71f9167054bed46c95cf212e2359e3a41b759afa2bfefc8313083ed4ac2"
   },
   "forged_sha256": {
-    "sierra": "882c0b641a51e7db98fdf59d22b17e4198c36e168d7de121d9685806e58e2fe0",
-    "casm": "81e42bed78aa5e743d4b5080dc18cd4216bbd0e01b62cc570524b27524f886de",
-    "cert": "ebd2f4fd95bf33bcc9eecce48d57d857aab2b31abf4e11345e12fc087bf25efe"
+    "sierra": "b3240d8f0ef498fd69aed906faddddc9079625f16e907b05533b51490cda31ab",
+    "casm": "87d58a2d4f139d8dcb438ee1e9a0ee6f741abb14003221c44f229fc7635f34d8",
+    "cert": "ff712a556c4156e862c601566df17dd14d09a152a78e788b81e58a800b2f62a5"
   },
   "execution": {
     "verdict": "same",

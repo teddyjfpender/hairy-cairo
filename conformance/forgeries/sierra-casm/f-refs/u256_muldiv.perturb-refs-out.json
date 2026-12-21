@@ -5,24 +5,24 @@
   "operator": "perturb-refs-out",
   "case": "u256_muldiv",
   "claimed": true,
-  "description": "statement 192 (enum_init) branch 0: result 0 cell 2 claimed at offset -530 instead of -531",
+  "description": "statement 186 (enum_match_v2) branch 0: result 0 cell 1 claimed at offset 0 instead of -1",
   "edits": [
     {
       "op": "set-cert",
-      "pointer": "/statements/192/branches/0/refs_out/0/2/deref/off",
-      "from": -531,
-      "to": -530
+      "pointer": "/statements/186/branches/0/refs_out/0/1/deref/off",
+      "from": -1,
+      "to": 0
     }
   ],
   "base_sha256": {
-    "sierra": "c327fc34fa0a97598d76d935dce2ad3ab82a413bfb822a2062f87c66d335d9b0",
-    "casm": "386fd665efd6549ae960aecf8cce7c37e0b2e3b895a0ef1690aea72d9031858e",
-    "cert": "2d3988391116fd643e93a82dc176111e4f9231abff8046255090cd3f868cab8d"
+    "sierra": "beef906be50a33de6e2b0f93383c25724948cea0d0d71067c4c4abc1f7c5c4d8",
+    "casm": "ec8d27d3e503dbf2fb6aa4e593e647b3f69cb3b66bf653913d90d49e5a43aa29",
+    "cert": "f9c5fc685ec42b28d5d9abf20d4b5e00db3770d9b5bba4683b76d4b9c61b4c3c"
   },
   "forged_sha256": {
-    "sierra": "c327fc34fa0a97598d76d935dce2ad3ab82a413bfb822a2062f87c66d335d9b0",
-    "casm": "386fd665efd6549ae960aecf8cce7c37e0b2e3b895a0ef1690aea72d9031858e",
-    "cert": "08a77e2340c5fd6ca6589499a411da70ed7db8e9e60fe9d3ee97e29f156df2aa"
+    "sierra": "beef906be50a33de6e2b0f93383c25724948cea0d0d71067c4c4abc1f7c5c4d8",
+    "casm": "ec8d27d3e503dbf2fb6aa4e593e647b3f69cb3b66bf653913d90d49e5a43aa29",
+    "cert": "57f08fc3ac67150adf733167c4cef48ea4cea2db6b2eea2349f06ce955be7df9"
   },
   "execution": {
     "verdict": "same",

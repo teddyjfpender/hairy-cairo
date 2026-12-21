@@ -4,7 +4,7 @@
   "reject": "OBL-GLUE-HINT",
   "operator": "drop-hint-assert",
   "case": "i128_ops",
-  "claimed": false,
+  "claimed": true,
   "description": "statement 70 (i128_overflowing_sub_impl): the assertion at pc 110 (`[ap + -1] = [[ap + -7] + 0]`) is made a no-op; it is the range check that justifies the branch at pc 104 on output [ap+0] of the TestLessThan hint at pc 104",
   "edits": [
     {
@@ -15,14 +15,14 @@
     }
   ],
   "base_sha256": {
-    "sierra": "390552342a83df1ef81687a2085cb4cf93d7422084f45be08cd3df6f728e4e15",
-    "casm": "67db9f29d12470d8de4f86fa7905deb439abf48e77a459efd3e18e03066d8ba2",
-    "cert": "6a7e644bdf387a07e912271f6fa99cb8d230d0832c5340c4915d227c61838869"
+    "sierra": "c8b9ee46492b046414e4f56a4b5ccb1ecd989c5bc247766f89cebbcf068eaec2",
+    "casm": "e53847f0d1b1165a60b94078cc3bf64935a20885720eac3ab8536083987e3543",
+    "cert": "b9283ba936fd76806eac5b14d791bb02ab7bfb12c25af51c2741ddbe24bc0ed7"
   },
   "forged_sha256": {
-    "sierra": "390552342a83df1ef81687a2085cb4cf93d7422084f45be08cd3df6f728e4e15",
-    "casm": "a9e155e409f1692e0179fc300ea3b0ac9889fa7a9904a0900f56df3e66a30aa1",
-    "cert": "6a7e644bdf387a07e912271f6fa99cb8d230d0832c5340c4915d227c61838869"
+    "sierra": "c8b9ee46492b046414e4f56a4b5ccb1ecd989c5bc247766f89cebbcf068eaec2",
+    "casm": "dace7c98f1983ef0bb1932b38699866e592d616ca894b8d0a2098fa38aa01bb8",
+    "cert": "b9283ba936fd76806eac5b14d791bb02ab7bfb12c25af51c2741ddbe24bc0ed7"
   },
   "execution": {
     "verdict": "changed",

@@ -5,25 +5,25 @@
   "operator": "swap-hint-kind",
   "case": "option_result",
   "claimed": true,
-  "description": "statement 14 (u8_overflowing_sub): the hint at pc 25 becomes a system call",
+  "description": "statement 151 (u32_overflowing_add): the hint at pc 161 becomes a system call",
   "edits": [
     {
       "op": "set-hint",
-      "pc": 25,
+      "pc": 161,
       "index": 0,
-      "from": "Core(Core(TestLessThan { lhs: Deref(CellRef { register: AP, offset: 0 }), rhs: Immediate(BigIntAsHex { value: 256 }), dst: CellRef { register: AP, offset: -1 } }))",
+      "from": "Core(Core(TestLessThan { lhs: BinOp(BinOpOperand { op: Add, a: CellRef { register: FP, offset: 0 }, b: Deref(CellRef { register: AP, offset: -1 }) }), rhs: Immediate(BigIntAsHex { value: 4294967296 }), dst: CellRef { register: AP, offset: 0 } }))",
       "to": "Starknet(SystemCall { system: Deref(CellRef { register: FP, offset: -3 }) })"
     }
   ],
   "base_sha256": {
-    "sierra": "284315cebb75bc7941baf9f31d7d9dbe63771817a3170ffcf3bccbb8115bb7b5",
-    "casm": "c4305fab33db0e379ab43860d6efba03dbd51ffdd61a37ab6ffdc16c11b2fe42",
-    "cert": "b9caca116027e5ce23e45c42bc4db9e15cc80f40ff55f93964ad0c3776f8c046"
+    "sierra": "b4e6508f8e04807ce1e9fec01e7f93842876b3d17f563f34eab1cb587696f467",
+    "casm": "7c2e16d81911577433309ed62e0a07753e3277cadac15288c985c5583da51c0d",
+    "cert": "e29b43689083661d7fdba80cb85032c573b57b196a418ed45d8acb8392639082"
   },
   "forged_sha256": {
-    "sierra": "284315cebb75bc7941baf9f31d7d9dbe63771817a3170ffcf3bccbb8115bb7b5",
-    "casm": "d0ea4faa76b7d10a40e524db86e6b82b3ba267377169dfb9e543b8e07c6ab193",
-    "cert": "b9caca116027e5ce23e45c42bc4db9e15cc80f40ff55f93964ad0c3776f8c046"
+    "sierra": "b4e6508f8e04807ce1e9fec01e7f93842876b3d17f563f34eab1cb587696f467",
+    "casm": "708315ec732b876d05e06c47603de91ed80be455c5fa190323f699a86ac68925",
+    "cert": "e29b43689083661d7fdba80cb85032c573b57b196a418ed45d8acb8392639082"
   },
   "execution": {
     "verdict": "changed",

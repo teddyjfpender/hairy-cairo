@@ -4,7 +4,7 @@
   "reject": "OBL-GLUE-HINT",
   "operator": "drop-hint-assert",
   "case": "serde_roundtrip",
-  "claimed": false,
+  "claimed": true,
   "description": "statement 495 (u128s_from_felt252): the assertion at pc 426 (`[ap + 3] = [[fp + -6] + 3], ap++`) is made a no-op; it pinned output [ap+4] of the DivMod hint at pc 425",
   "edits": [
     {
@@ -15,14 +15,14 @@
     }
   ],
   "base_sha256": {
-    "sierra": "cbab07c50eee16d25cf8c6239fa0a1e82160693247af20bb0ebea77c3fcefd76",
-    "casm": "8eb0a90bf658bf6a87cf86441342049b21a2126adeddd2b8012b65d97d9d82d7",
-    "cert": "0e7215a170d4db23e870873ab0f1dcf727ec9833380c2bf58887bc98c54ce5df"
+    "sierra": "9bb2f6dbd84e70eddf64f7ec4108706f8eee5308d6a35485cf93ce01cf1cb3b2",
+    "casm": "4ab61080ad99ca3ae38c0bd541d2deeaf7a7d3fb63f531f1cbfbcb0e25ed9e34",
+    "cert": "4e610a6a7f8a63b5d037da2b0cb8f8c92ed2c14ffc399887400964dc16b16099"
   },
   "forged_sha256": {
-    "sierra": "cbab07c50eee16d25cf8c6239fa0a1e82160693247af20bb0ebea77c3fcefd76",
-    "casm": "4725e9f7f3d3c620fd4f73ace30de3ea7b81f2d534d6067074e7f3bf5672ce69",
-    "cert": "0e7215a170d4db23e870873ab0f1dcf727ec9833380c2bf58887bc98c54ce5df"
+    "sierra": "9bb2f6dbd84e70eddf64f7ec4108706f8eee5308d6a35485cf93ce01cf1cb3b2",
+    "casm": "97d013f7060b932f3ead0962b57ad808c2a1257e4100e1bfc9bb5e337ffafe94",
+    "cert": "4e610a6a7f8a63b5d037da2b0cb8f8c92ed2c14ffc399887400964dc16b16099"
   },
   "execution": {
     "verdict": "same",

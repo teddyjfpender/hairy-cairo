@@ -1,0 +1,31 @@
+{
+  "format": "hc-forgery/sierra-casm/v1",
+  "class": "F-INSTANCE",
+  "reject": "OBL-GLUE-INSTANCE",
+  "operator": "swap-operands",
+  "case": "erc20_transfer",
+  "claimed": true,
+  "description": "statement 149 (store_temp): destination and first operand of pc 171 (`[ap + 0] = [fp + -4] + 3, ap++`) swapped",
+  "edits": [
+    {
+      "op": "set-word",
+      "pc": 171,
+      "from": "5198983563776393216",
+      "to": "5198702088799944700"
+    }
+  ],
+  "base_sha256": {
+    "sierra": "4fc522568dccf8e5fbf4f1aa634446af483e35c14e0191175c5b1b6dadb5ab60",
+    "casm": "288b560bac800fcb8147c502658333f9975d1744f84e957eaa2c32e295403cd1",
+    "cert": "5012187e2a95a229f91973aa6bc11201ba9d47bc552059b4c6d3a47f24b40185"
+  },
+  "forged_sha256": {
+    "sierra": "4fc522568dccf8e5fbf4f1aa634446af483e35c14e0191175c5b1b6dadb5ab60",
+    "casm": "f6dcfa00b452a52ff47f9480e6ddd77315c25befdbd5d08edb0ad0270ab16dd2",
+    "cert": "5012187e2a95a229f91973aa6bc11201ba9d47bc552059b4c6d3a47f24b40185"
+  },
+  "execution": {
+    "verdict": "changed",
+    "how": "vm-error"
+  }
+}

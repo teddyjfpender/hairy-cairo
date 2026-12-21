@@ -1,0 +1,31 @@
+{
+  "format": "hc-forgery/sierra-casm/v1",
+  "class": "F-AP",
+  "reject": "OBL-GLUE-INSTANCE",
+  "operator": "drop-ap-increment",
+  "case": "storage_roundtrip",
+  "claimed": true,
+  "description": "statement 12 (store_temp): `ap++` removed from pc 38 (`[ap + 0] = [ap + -4], ap++`)",
+  "edits": [
+    {
+      "op": "set-word",
+      "pc": 38,
+      "from": "5193354042767540224",
+      "to": "4616893290464116736"
+    }
+  ],
+  "base_sha256": {
+    "sierra": "e2084c779178be2c520706462587f9b949b04f3cc5f445496af5ac32730daec8",
+    "casm": "e0c6e8c4ef0db22182b108a6f89bec6edc1cd446eb7793b3be86e0d93f20fdc0",
+    "cert": "e20926ab6a166b1e53e9763fb09f0391b0bafaf7175dc7c3270f291465125b6e"
+  },
+  "forged_sha256": {
+    "sierra": "e2084c779178be2c520706462587f9b949b04f3cc5f445496af5ac32730daec8",
+    "casm": "3e39957de4fead06f26e1b663d3ee6c33d30edd915294ac3b3f92c51d9eb6836",
+    "cert": "e20926ab6a166b1e53e9763fb09f0391b0bafaf7175dc7c3270f291465125b6e"
+  },
+  "execution": {
+    "verdict": "same",
+    "how": "identical-result"
+  }
+}

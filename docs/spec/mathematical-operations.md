@@ -85,7 +85,9 @@ name and reject out-of-range literals and field-zero divisors. Unknown
 declarations and a missing producer proof count as gaps.
 
 `make assurance-coverage` checks all 100 reference programs and all 100
-native compilations per release. The per-program `operations` entries
+native compilations of the 2.22.0 release profile. 2.19.6 figures in this
+chapter are legacy measurements (`make legacy-2.19.6`); 2.19.6 is no longer
+part of the release gate and is pending removal. The per-program `operations` entries
 in `build/conform/metered-coverage.json` retain the rows and the full
 backend bindings. The report retains the exact native Sierra text because
 native declaration IDs can differ from the reference. For the pinned

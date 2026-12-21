@@ -1,0 +1,31 @@
+{
+  "format": "hc-forgery/sierra-casm/v1",
+  "class": "F-HINT",
+  "reject": "OBL-GLUE-HINT",
+  "operator": "cite-wrong-lemma",
+  "case": "account_multisig",
+  "claimed": true,
+  "description": "statement 68 (u32_overflowing_sub): the hint at pc 81 cites `HairyCairoSpec.Refine.felt252BinOpImpl_sound` instead of `HairyCairoSpec.Refine.uintOverflowingSubImpl_sound`",
+  "edits": [
+    {
+      "op": "set-cert",
+      "pointer": "/statements/68/hints/0/constrained_by/lemma",
+      "from": "HairyCairoSpec.Refine.uintOverflowingSubImpl_sound",
+      "to": "HairyCairoSpec.Refine.felt252BinOpImpl_sound"
+    }
+  ],
+  "base_sha256": {
+    "sierra": "c7784d44bc7a9de8fb7ff4c7c77ad88644f2753cfc86acf0bf9b749a22d75a70",
+    "casm": "488f807a3cdab15c00b525d0fbe7c44579f18c252171794059d3d7a923cf33f3",
+    "cert": "336499fc66a8e68d69d88262a8d2ee81b2535ccc6149ea9787e4e101cb0bf7f7"
+  },
+  "forged_sha256": {
+    "sierra": "c7784d44bc7a9de8fb7ff4c7c77ad88644f2753cfc86acf0bf9b749a22d75a70",
+    "casm": "488f807a3cdab15c00b525d0fbe7c44579f18c252171794059d3d7a923cf33f3",
+    "cert": "8027ea4f5360f24afd22f06faffad55f32e67c305ff76357d80c6fbf35edffe4"
+  },
+  "execution": {
+    "verdict": "same",
+    "how": "identical-casm"
+  }
+}

@@ -1,6 +1,8 @@
 # 18 Independent assurance for Cairo
 
-**Status on 19 December 2026**. Experimental, for Cairo 2.19.6 and 2.22.0.
+**Status on 19 December 2026**. Experimental, for Cairo 2.22.0, the only supported
+target. Cairo 2.19.6 is legacy, no longer part of the release gate and pending
+removal; 2.19.6 results below are legacy measurements from `make legacy-2.19.6`.
 A small closed language, five exact open addition templates and ten
 metered programs have a checked path from original source bytes
 through an actual VM return.
@@ -178,10 +180,14 @@ programs require an empty gas ledger. The gas balance proof checks fixed gas rea
 and reports `fixed-gas-reads`. These proofs do not establish pricing
 parity, general parsing, compiler provenance or production readiness.
 `make assurance-coverage` runs the installed command and the test drivers
-on both pipelines for both releases. Look for `source_receipts` and
+on both pipelines for the 2.22.0 release profile. Look for `source_receipts` and
 `source_proof` in each supported row of `build/conform/metered-coverage.json`.
+That file is the release report: it is labelled `"release": "2.22.0"` and holds
+exactly the 2.22.0 profile. `make legacy-2.19.6` writes the legacy profile to a
+separate, unlabelled report.
 
-`make production-preflight` requires a fresh run and checks each registered
+`make production-preflight` requires a fresh run, refuses a report that omits,
+mislabels or adds to the 2.22.0 profile, and checks each registered
 proof against both installed receipts. This comparison includes the full
 report schemas, release, entry counts, proof scopes, rejection counts and
 all artifact digests. It checks reference source, Sierra, CASM and observation
@@ -892,7 +898,8 @@ remains a separate proof obligation.
 | P2 | Prove byte decoding, ABI and entry dispatch, class identity and deployment binding against the actual consumer. Relate the tariff to executed resources, failure thresholds and refunds. Require a separate proof for a changed pricing policy. |
 | P2 | Isolate the optimization producer from the verifier, gate all proposed rewrites and artifacts, calibrate performance objectives and commission independent release review. No score can override a rejected obligation. |
 
-For changes to a rule, rerun both profiles, check the [trusted inventory](../../tools/trusted-sources.txt)
+For changes to a rule, rerun the 2.22.0 gate (and `make legacy-2.19.6` while the
+legacy profile remains), check the [trusted inventory](../../tools/trusted-sources.txt)
 and axiom audit, regenerate the affected traces with new seeds, inspect
 every altered assumption and keep the old counterexamples. A changed
 meaning or observation scope needs a new version and an explicit migration.

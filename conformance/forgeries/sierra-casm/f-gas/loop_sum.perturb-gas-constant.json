@@ -4,7 +4,7 @@
   "reject": "OBL-GLUE-INSTANCE",
   "operator": "perturb-gas-constant",
   "case": "loop_sum",
-  "claimed": false,
+  "claimed": true,
   "description": "statement 40 (withdraw_gas): gas constant at pc 56 (`[fp + -4] = [ap + 0] + 1840, ap++`) changed from 1840 to 1839",
   "edits": [
     {
@@ -15,14 +15,14 @@
     }
   ],
   "base_sha256": {
-    "sierra": "ea8d19406b75393808e1189d4bb73956b7639fe018b0aeb3c2c847581de87e63",
-    "casm": "36f23c6cc83b0254efa369ca9bd5253544404cc12536accf1adb657e0619b56f",
-    "cert": "2241f7d8f34ba7edcd16c2e95b2e377e92a2aaee0e0dc4be8387504d2c58d59e"
+    "sierra": "c501684dcde956b37fcac33d1755996885cc694d1779bf0401a082e043c4815a",
+    "casm": "5c6c4e9a19d9fdf09e1366c44385fe24a2006a2850f4c5e3e2106abcb4345428",
+    "cert": "3e0782daec970ca4d98851cb6e263434b4c93a9c51c6f7e738db63120d6bedb7"
   },
   "forged_sha256": {
-    "sierra": "ea8d19406b75393808e1189d4bb73956b7639fe018b0aeb3c2c847581de87e63",
-    "casm": "4a200fdafeea18af66b5d65ca13780bac42771b520397a069d0bb7ce0f4075a6",
-    "cert": "2241f7d8f34ba7edcd16c2e95b2e377e92a2aaee0e0dc4be8387504d2c58d59e"
+    "sierra": "c501684dcde956b37fcac33d1755996885cc694d1779bf0401a082e043c4815a",
+    "casm": "8855a3d6713e460a49bd2c00ed0f65633db22a9cdfdfd9d01dfb76ca91e59171",
+    "cert": "3e0782daec970ca4d98851cb6e263434b4c93a9c51c6f7e738db63120d6bedb7"
   },
   "execution": {
     "verdict": "changed",

@@ -5,24 +5,24 @@
   "operator": "swap-operands",
   "case": "bitwise_u256",
   "claimed": true,
-  "description": "statement 166 (store_temp): destination and first operand of pc 189 (`[ap + 0] = [fp + -9] + 30, ap++`) swapped",
+  "description": "statement 118 (withdraw_gas): destination and first operand of pc 147 (`[fp + -10] = [ap + 0] + [ap + -2], ap++`) swapped",
   "edits": [
     {
       "op": "set-word",
-      "pc": 189,
-      "from": "5198983563776065536",
-      "to": "5198702088799944695"
+      "pc": 147,
+      "from": "5202079775635570678",
+      "to": "5202361250611625984"
     }
   ],
   "base_sha256": {
-    "sierra": "c4fa737d5205515d974507aec7f60becc19e8d71cad5f623cb78a0abb6ea90ff",
-    "casm": "1173d1e11b11dc7563fcff7c6a5f4c0fddb00140d078d73c953c8126961ffd26",
-    "cert": "26ed69a940a8aa313fac966fde43db2a9964d4d47fed6cecefc92ce497fa3a79"
+    "sierra": "0c276fb3e2a2b6d1c58047f7323201dbe144ecf36e748ac1aced162da8a037df",
+    "casm": "6876136683d52696f39f746fc1752c1fb6b86249f356a79b649bc560cf313c99",
+    "cert": "aa8edc18a66e3b6849eaaccbdf26a5f2b4c6c62c915f49f0261b27f86f80ab8a"
   },
   "forged_sha256": {
-    "sierra": "c4fa737d5205515d974507aec7f60becc19e8d71cad5f623cb78a0abb6ea90ff",
-    "casm": "b1b1107eaf8ccc539a533031885a0dbcdd29d5293f040c19db679aa8a8cf464e",
-    "cert": "26ed69a940a8aa313fac966fde43db2a9964d4d47fed6cecefc92ce497fa3a79"
+    "sierra": "0c276fb3e2a2b6d1c58047f7323201dbe144ecf36e748ac1aced162da8a037df",
+    "casm": "327635b4d0e6b4dfcc006eefe5ef1b03c42bce5368066d0b2300745841031ac4",
+    "cert": "aa8edc18a66e3b6849eaaccbdf26a5f2b4c6c62c915f49f0261b27f86f80ab8a"
   },
   "execution": {
     "verdict": "same",

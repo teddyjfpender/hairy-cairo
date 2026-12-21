@@ -5,23 +5,23 @@
   "operator": "truncate-body",
   "case": "erc20_allowance",
   "claimed": true,
-  "description": "statement 209 (store_temp): last instruction of the body (pc 221, `[ap + 0] = 1868899570801179321890127489015923883185183260545431910485693286998885, ap++`) removed; jumps and certificate pcs shifted to match",
+  "description": "statement 239 (hades_permutation): last instruction of the body (pc 263, `[ap + -1] = [[fp + -3] + 2]`) removed; jumps and certificate pcs shifted to match",
   "edits": [
     {
       "op": "remove-instruction",
-      "pc": 221,
-      "size": 2
+      "pc": 263,
+      "size": 1
     }
   ],
   "base_sha256": {
-    "sierra": "f1ac13c51b2a304c2946a47fca6aae1807012b7e292f27912f01e3b06b920b7b",
-    "casm": "25118a47f72f736c4f52dd1951e67bc3508e5267f43b15a43a98f6bd4fe9c2d3",
-    "cert": "304d1108009b47b319855678ba726b6d3abb5c7f7d6c306b845825f5a434fd2a"
+    "sierra": "a2c697a3989072e49cafa1f1d22c5e8bc58f99289e222fcf52c644e8282911b2",
+    "casm": "fac5ba26d23882a194833aca7eb8d7af189e2982626563d8c747c307541fc3e7",
+    "cert": "992dab54459f51d083c1c2c887c7d9da25c617f10cd2e713edfa069abacaab4c"
   },
   "forged_sha256": {
-    "sierra": "f1ac13c51b2a304c2946a47fca6aae1807012b7e292f27912f01e3b06b920b7b",
-    "casm": "98742f1445ada33cc6af7b0fa33eb8acc9f0dc4b9d78cd1c1d6dd5e31e276ab7",
-    "cert": "7273fc213f00b8015bf7fc735cbf13cb48001b28be0f3cb5e1545d319346ae42"
+    "sierra": "a2c697a3989072e49cafa1f1d22c5e8bc58f99289e222fcf52c644e8282911b2",
+    "casm": "c004bdd2be40778e52a5f6db1d65c7f4ad24e17b64177f4a5d356797b707494b",
+    "cert": "fd72e581040665dc4668e6dcd1ae8ebfad3dd02a864d52e6d82aa601ab4ab891"
   },
   "execution": {
     "verdict": "changed",

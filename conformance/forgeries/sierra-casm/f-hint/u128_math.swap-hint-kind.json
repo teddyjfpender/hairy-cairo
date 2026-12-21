@@ -5,28 +5,28 @@
   "operator": "swap-hint-kind",
   "case": "u128_math",
   "claimed": true,
-  "description": "statement 17 (u128_overflowing_add): the hint at pc 26 becomes a system call",
+  "description": "statement 32 (u128_safe_divmod): the hint at pc 76 becomes a system call",
   "edits": [
     {
       "op": "set-hint",
-      "pc": 26,
+      "pc": 76,
       "index": 0,
-      "from": "Core(Core(TestLessThan { lhs: Deref(CellRef { register: AP, offset: 0 }), rhs: Immediate(BigIntAsHex { value: 340282366920938463463374607431768211456 }), dst: CellRef { register: AP, offset: -1 } }))",
+      "from": "Core(Core(DivMod { lhs: Deref(CellRef { register: AP, offset: -29 }), rhs: Deref(CellRef { register: AP, offset: -1 }), quotient: CellRef { register: AP, offset: 5 }, remainder: CellRef { register: AP, offset: 6 } }))",
       "to": "Starknet(SystemCall { system: Deref(CellRef { register: FP, offset: -3 }) })"
     }
   ],
   "base_sha256": {
-    "sierra": "839f1d5c40aade45500ebc473ee3bcecc9effbeb8029389f9fa018812bee1386",
-    "casm": "2ef0433f80ec8b0ddf230e9b2bf4490465cf5e4e50231fb06011d608b93d5dc0",
-    "cert": "8a07f49b3b7d3a6b4f77e2bfc3957b7b9dad5eafb049fed460cce3de66be95bd"
+    "sierra": "13f28bae7f7e8f0eff363c7c074d7d3b563e1e0ff9879723bd02b35318926bfa",
+    "casm": "a90271a7cbc29c18e9c38e369f5bd7f56bc40f77511df410e574be1e90f4b625",
+    "cert": "611a9e7e81aed30a8155161cb8dcb7aafd29071c9f5e1b0ed8f36d5a4b495626"
   },
   "forged_sha256": {
-    "sierra": "839f1d5c40aade45500ebc473ee3bcecc9effbeb8029389f9fa018812bee1386",
-    "casm": "288f339d43e9ad127dc0dce4aa5caa03a35999b206dfacc5f77b882df83432fe",
-    "cert": "8a07f49b3b7d3a6b4f77e2bfc3957b7b9dad5eafb049fed460cce3de66be95bd"
+    "sierra": "13f28bae7f7e8f0eff363c7c074d7d3b563e1e0ff9879723bd02b35318926bfa",
+    "casm": "7a60399b88ffaa41033dd942ba10e3a3093bf37a2e0165b669352f2774f82337",
+    "cert": "611a9e7e81aed30a8155161cb8dcb7aafd29071c9f5e1b0ed8f36d5a4b495626"
   },
   "execution": {
-    "verdict": "changed",
-    "how": "vm-error"
+    "verdict": "same",
+    "how": "identical-result"
   }
 }

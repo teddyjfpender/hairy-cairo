@@ -5,27 +5,27 @@
   "operator": "drop-ap-increment",
   "case": "conversions",
   "claimed": true,
-  "description": "statement 39 (store_temp): `ap++` removed from pc 70 (`[ap + 0] = [ap + -13], ap++`)",
+  "description": "statement 29 (store_temp): `ap++` removed from pc 60 (`[ap + 0] = [fp + -3], ap++`)",
   "edits": [
     {
       "op": "set-word",
-      "pc": 70,
-      "from": "5193354004112834560",
-      "to": "4616893251809411072"
+      "pc": 60,
+      "from": "5191102247248822272",
+      "to": "4614641494945398784"
     }
   ],
   "base_sha256": {
-    "sierra": "9a3051ebeb3cfbe55ddbb132ccc2fe4e76741933697baa183fc2460d9358bed3",
-    "casm": "6a738b23f40a753e65abe04ec67b2fe08cf64eef2be04fb99a94de065ac0cc82",
-    "cert": "7a52f0afd783745b8a81356ac945662d7444efb03c64c9bdcf30259949ec653b"
+    "sierra": "2412c4acccacb746009fed0f5d3d6c3f08c8bdbb52c74662c6aa21e3fe1787c0",
+    "casm": "73738c1e67ad650843313d7ae2fd7252167a9fdae78025c3006db38ec84433a3",
+    "cert": "67138a54232c5eb8cc0eb164c1577625b28bf8b1e2a803a64d30e21b220e3ebb"
   },
   "forged_sha256": {
-    "sierra": "9a3051ebeb3cfbe55ddbb132ccc2fe4e76741933697baa183fc2460d9358bed3",
-    "casm": "a3ed75d48b3774395928dfdb3d83f9bdec7ccb74c4bdb18915b9517fae4a86f2",
-    "cert": "7a52f0afd783745b8a81356ac945662d7444efb03c64c9bdcf30259949ec653b"
+    "sierra": "2412c4acccacb746009fed0f5d3d6c3f08c8bdbb52c74662c6aa21e3fe1787c0",
+    "casm": "ace8fa5d592d118fdb9c3875c79f605c6b7023c9628c56e31b721086542c42a3",
+    "cert": "67138a54232c5eb8cc0eb164c1577625b28bf8b1e2a803a64d30e21b220e3ebb"
   },
   "execution": {
     "verdict": "changed",
-    "how": "values"
+    "how": "vm-error"
   }
 }

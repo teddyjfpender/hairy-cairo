@@ -1,4 +1,9 @@
-"""Negative controls for the two pinned automatic semantic typing floors."""
+"""Negative controls for the pinned automatic semantic typing floors.
+
+Most controls use the committed legacy 2.19.6 corpus as a fixture: it needs no
+build. 2.19.6 is outside the release gate; ReleaseProfile checks the shape of
+the report make production-preflight consumes.
+"""
 
 import json
 from copy import deepcopy
@@ -467,6 +472,42 @@ class TestAutomaticCoverage(TestCase):
                 self.check(loop_sum={field: self.baseline["loop_sum"][field] + 1})
         with self.assertRaisesRegex(ValueError, "invalid program size"):
             self.check(loop_sum=dict(functions=True))
+
+
+class ReleaseProfile(TestCase):
+    """The default report is the 2.22.0 release report. Legacy is explicit and unlabelled."""
+
+    def produce(self, *argv):
+        measured = []
+
+        def fake(checker, version, base, oracle, jobs, native=None):
+            measured.append((version, base, oracle))
+            return {"manifest_sha256": coverage.MANIFESTS[version][0], "summary": {}, "cases": []}
+
+        out = Path("/nonexistent/hc-report.json")
+        written = {}
+        with patch.object(coverage, "profile", side_effect=fake), \
+             patch.object(coverage, "digest", return_value="f" * 64), \
+             patch.object(Path, "mkdir"), \
+             patch.object(Path, "write_text", lambda path, text: written.update({path: text})), \
+             patch.object(sys, "argv", ["check_automatic_coverage.py", "--report", str(out), *argv]):
+            coverage.main()
+        return measured, json.loads(written[out])
+
+    def test_default_is_release_only(self):
+        for argv in ((), ("--current",), ("--current", str(coverage.CURRENT))):
+            with self.subTest(argv=argv):
+                measured, report = self.produce(*argv)
+                self.assertEqual([v for v, _, _ in measured], ["2.22.0"])
+                self.assertEqual(measured[0][1], coverage.CURRENT)
+                self.assertEqual(report["release"], "2.22.0")
+                self.assertEqual(list(report["profiles"]), ["2.22.0"])
+
+    def test_legacy_is_opt_in_and_not_a_release_report(self):
+        measured, report = self.produce("--legacy")
+        self.assertEqual([v for v, _, _ in measured], ["2.19.6", "2.22.0"])
+        self.assertIsNone(report["release"])
+        self.assertEqual(list(report["profiles"]), ["2.19.6", "2.22.0"])
 
 
 if __name__ == "__main__":
