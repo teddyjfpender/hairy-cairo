@@ -90,6 +90,15 @@ The [comparison tool](../../tools/check_sierra_sim.py) distinguishes
 three-way observations from narrower comparisons and explicit simulator
 gaps. The latter leave REQ-FID-3 open.
 
+The [type permission rules](../../spec/HairyCairoSpec/Sierra/TypeInfo.lean)
+restate upstream's `TypeInfo` for each generic type, in the same way as
+the [type sizes](../../spec/HairyCairoSpec/Sierra/TypeSize.lean). The
+layout domain of the [packet rules](mathematical-operations.md) uses them
+to decide which stores, drops and copies it admits. Review that table
+against upstream. The producer's `declared_type_info` grants nothing
+there: it must equal the recomputed permissions or the operation is
+refused. The packet law itself holds for every permission value.
+
 ### Runtime and host contracts
 
 The checker derives counts in `proof_scopes` from the checked sites.

@@ -198,6 +198,7 @@ test-assurance: test-source test-products test-host test-publication
 	cd checker && $(LAKE) env lean -DwarningAsError=true --run ../tools/check_scalar_constants.lean
 	cd checker && $(LAKE) env lean -DwarningAsError=true --run ../tools/check_pair_constants.lean
 	cd checker && $(LAKE) env lean -DwarningAsError=true --run ../tools/check_enumeration_math.lean
+	cd checker && $(LAKE) env lean -DwarningAsError=true --run ../tools/check_type_info.lean $(abspath $(CORPUS))
 	$(PYTHON) tools/test_generic_ops.py
 	HC_ORACLE=$(abspath $(HC_ORACLE)) $(PYTHON) tools/test_generic_packets.py
 	cd checker && $(LAKE) env lean -DwarningAsError=true --run ../tools/check_jump_math.lean

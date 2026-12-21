@@ -432,18 +432,31 @@ When the exact tree refuses a type, the packet route tries the layout
 domain (`opaqueShape`, `layoutRule`). It decomposes only `Struct` and
 `Enum` nodes, the only nodes that `record` and `inject` read. Every other
 declared type is an opaque leaf. Its width comes from the checker's own
-upstream size table and its permissions from the declared flags. A
-decomposed node recomputes its width, storability, droppability, copy
-flag and zero size from its members, and must agree with both tables.
-Each operation checks its own permission at the root:
-[`layoutRule_permitted`](../../checker/HairyCairoChecker/Math/CompositeShape.lean)
-proves that a store, drop or copy needs the operand's declared
-permission. [`layout_law`](../../checker/HairyCairoChecker/Math/Composite.lean)
+upstream size table. Its permissions are recomputed from the type
+declarations with upstream's 2.22.0 type rules
+([`declInfo`](../../spec/HairyCairoSpec/Sierra/TypeInfo.lean), a
+restatement of each generic type's `TypeInfo` in
+`cairo-lang-sierra/src/extensions/modules`; the rules are unchanged from
+2.19.6). The producer's `declared_type_info` is only cross-checked: a
+disagreement is refused, and so is a type the rules cannot derive: a
+cycle, a misplaced argument kind, `Const`, or a circuit component or
+instance type. A decomposed node recomputes its width,
+storability, droppability, copy flag and zero size from its members, and
+must agree with both tables. Each operation checks its own permission at
+the root:
+[`layoutRule_upstream`](../../checker/HairyCairoChecker/Math/CompositeShape.lean)
+proves that a store, drop or copy needs the permission that upstream's
+type info (`HasInfo`, a derivation from the concrete declarations alone)
+grants the operand, and `HasInfo.unique` that this info is unique.
+[`layout_law`](../../checker/HairyCairoChecker/Math/Composite.lean)
 proves that `Fits` is the only guard the packet law needs, so the exact
 tree's nonzero-width and linear-snapshot guards are not required there.
-An opaque leaf's declared flags are not recomputed by the checker. They
-only decide which specializations are admitted. The packet law is the
-same for every flag value.
+The permissions only decide which specializations are admitted; the
+packet law is the same for every flag value. The
+[type-info control](../../tools/check_type_info.lean) refuses a linear
+leaf falsely declared duplicatable and a non-droppable leaf falsely
+declared droppable, and checks the recomputation against every declared
+vector in the 2.22.0 corpus (1,941 equal, none different).
 This domain does not remove anything else. Layout-domain rows still need
 the complete receipt, the physical placement and the nominal source
 closure, so they cover `Uninitialized`, dictionary, builtin-cost and
@@ -461,8 +474,9 @@ independent store rules and recovers every single-field result store
 through the packet route with the same version, never without a receipt.
 It also covers `store_temp<Felt252Dict<u128>>` and
 `drop<Uninitialized<felt252>>` only through the layout domain, and
-refuses revoked permissions, widened sizes, empty permission tables and
-the same operation on another opaque type of the same width.
+refuses revoked or falsely granted permissions, widened sizes, empty
+permission tables and the same operation on another opaque type of the
+same width.
 
 The [bridge](../../spec/HairyCairoSpec/Refine/MathComposite.lean)
 proves the grouped Sierra result, all exit effects for the actual

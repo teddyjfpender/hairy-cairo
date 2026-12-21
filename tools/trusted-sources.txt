@@ -18,7 +18,7 @@ spec/HairyCairoSpec/Refine Field Flow Glue Golden Guarded Implements Join Mersen
 spec/HairyCairoSpec/Refine Reference Reserved ReturnCall Runner Soundness Test ThreeWay Tower TupleChecks Typing
 spec/HairyCairoSpec/Refine/Boxed Settlement
 spec/HairyCairoSpec/Refine/Squash Arena Block Body Bounds Chain Compare Control Group Inputs Steps Summary Wrapper
-spec/HairyCairoSpec/Sierra CircuitLayout Libfunc Program TypeSize Types
+spec/HairyCairoSpec/Sierra CircuitLayout Libfunc Program TypeInfo TypeSize Types
 spec/HairyCairoSpec/Sierra/Dictionary Replay Summary
 spec/HairyCairoSpec/Sierra/Libfuncs Arith Array Blake Boolean Bounded Box BoxedEnum ByteReverse Cheatcode Circuit Curve
 spec/HairyCairoSpec/Sierra/Libfuncs Diagnostic Dictionary Divmod Double DoubleDiv DoubleRoot Enum EnumV2 Evaluate Failure

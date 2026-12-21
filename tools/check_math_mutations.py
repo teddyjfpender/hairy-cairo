@@ -80,6 +80,7 @@ MUL_WITNESS = CHECK.with_name("MulWitness.lean")
 HEAP_DIRECT = CHECK.with_name("HeapDirect.lean")
 ARRAY_READ = CHECK.with_name("ArrayRead.lean")
 BOX = CHECK.with_name("Box.lean")
+TYPE_INFO = Path("spec/HairyCairoSpec/Sierra/TypeInfo.lean")
 FRAME = MATH.with_name("Frame.lean")
 FRAME_BRIDGE = BRIDGE.with_name("MathFrame.lean")
 FRAME_CHECK = CHECK.with_name("Frame.lean")
@@ -171,6 +172,15 @@ MUTATIONS = [
      "(opaqueTree p 64 4096 id).filter fun s => s.slot.2 == id"),
     (PACKET_SHAPE, "layoutRule_permitted", "let (store,drop,copy,_) ← permissions p id",
      "let (store,drop,copy,_) ← permissions p (id+1)"),
+    # Opaque-leaf permissions are recomputed from the declarations, never
+    # taken from the producer's declared flags alone.
+    (PACKET_SHAPE, "permissions_upstream", "if recompute p n == some ⟨store,drop,copy,empty⟩ then",
+     "if (recompute p n).isSome then"),
+    (PACKET_SHAPE, "infoTree_sound", "    HairyCairoSpec.Sierra.declInfo (declOf p) d cs\n",
+     "    HairyCairoSpec.Sierra.declInfo (declOf p) d cs <|> some ⟨true,true,true,false⟩\n"),
+    (PACKET_SHAPE, "layoutRule_upstream", "(declOf p) s.1 i ∧ i.storable = true) ∧",
+     "(declOf p) s.1 i ∧ i.duplicatable = true) ∧"),
+    (TYPE_INFO, "HasInfo.unique", "(step : declInfo decl d cs = some i)", "(step : (declInfo decl d cs).isSome)"),
     (PACKET_SHAPE, "build_eq", ".enumInit (selector v.count v.index) v.padding",
      ".enumInit (selector v.count v.index) (v.padding + 1)"),
     (PACKET_EDGES, "included", "List.range bs.length", "List.range 1"),
