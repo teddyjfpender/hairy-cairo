@@ -18,7 +18,25 @@ import check_math_coverage as math  # noqa: E402
 import check_readiness as readiness  # noqa: E402
 
 
-def word_gaps(version, name, route, report, paired):
+RETURNED_BLOCK = "host.returned_block"
+
+
+def returned_settled(report, assumed):
+    """Exported producers settled under the opt-in `host.returned_block`.
+
+    A producer counts only when it has a validated contract row with exactly
+    that id for both its `deferred` and its `external_boxed_guarantee`
+    obligation (V1.Host.returned_discharged), and the id is assumed. With the
+    default empty policy this set is empty."""
+    if RETURNED_BLOCK not in assumed:
+        return set()
+    rows = {(i, scope) for i, scope, ids in report.get("contract_discharges", [])
+            if ids == [RETURNED_BLOCK]}
+    return {i for i, scope in rows
+            if scope == "deferred" and (i, "external_boxed_guarantee") in rows}
+
+
+def word_gaps(version, name, route, report, paired, assumed=frozenset()):
     """Raw producer coverage is insufficient to certify a canonical decomposition."""
     producers = [i for i, site in enumerate(report["rows"])
                  if site and site[1] == math.SETTLED["producer"]]
@@ -28,8 +46,9 @@ def word_gaps(version, name, route, report, paired):
     # verifier chain in the execution that generated these words.
     if paired and name == "bounded_guarantees" and producers == [10]:
         return []
+    settled = returned_settled(report, assumed)
     return [f"{version}/{name}/{route}: unresolved word settlement at statement {i}"
-            for i in producers]
+            for i in producers if i not in settled]
 
 
 def discharged_scopes(report):
@@ -96,9 +115,8 @@ def policy_operation_gaps(version, base, row, raw, rules, paired, policies):
         if route == "reference":
             auto.ensure(reports[route]["backend"]["casm_sha256"] == auto.digest(base / name / "program.casm.json"),
                         "operation report for wrong reference CASM")
-        words = word_gaps(version, name, route, reports[route], paired)
         for lines, assumed in zip(views, policies):
-            lines.extend(words)
+            lines.extend(word_gaps(version, name, route, reports[route], paired, assumed))
             lines.extend(premise_gaps(version, name, route, reports[route], paired, assumed))
         if paired:
             receipt = row["source_receipts"][route]

@@ -663,10 +663,11 @@ def checkV1 (sierra casm cert : System.FilePath) (meta? : Option System.FilePath
         let cited := [V1.Discharge.DischargeId.deferred_paired, .diagnostic].filter fun d =>
           found.any (·.2.2 == d)
         let air := V1.Provenance.contractRows (V1.Provenance.build p md).T p md r
-        let host := V1.Host.hostRows p c t md r
+        let host := V1.Host.hostRows p c t md r ++ V1.Host.returnedRows p md r
         -- One row per (statement, scope), in `r.uses` order: AIR rows are sound by
         -- V1.Provenance.contract_discharged, host rows by V1.Host.host_discharged
-        -- (V1.Host.program_tail_discharged for the runner footer).
+        -- (V1.Host.program_tail_discharged for the runner footer), returned-block
+        -- rows by V1.Host.returned_discharged on this checkComplete acceptance.
         let contracts : List (Nat × V1.ProofScope × List (String × String)) :=
           r.uses.filterMap fun (i, o) =>
             match air.find? (fun x => x.1 == i && x.2.1 == o) with

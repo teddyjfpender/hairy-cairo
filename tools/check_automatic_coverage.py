@@ -443,7 +443,8 @@ def check_discharge_sites(version, rows):
 
 # Contract-conditional rows emitted by hc-check (V1.Provenance.contractRows,
 # sound by V1.Provenance.contract_discharged; V1.Host.hostRows, sound by
-# V1.Host.host_discharged and V1.Host.program_tail_discharged). They are reported separately
+# V1.Host.host_discharged and V1.Host.program_tail_discharged;
+# V1.Host.returnedRows, sound by V1.Host.returned_discharged). They are reported separately
 # from DISCHARGES and are counted by the release gate only under an explicit
 # --assume policy (tools/trust-policy.json declares them and enables none).
 TRUST_POLICY = ROOT / "tools/trust-policy.json"
@@ -454,6 +455,7 @@ CONTRACT_THEOREMS = {
     CONTRACT_THEOREM,
     "HairyCairoChecker.V1.Host.host_discharged",
     "HairyCairoChecker.V1.Host.program_tail_discharged",
+    "HairyCairoChecker.V1.Host.returned_discharged",
 }
 
 
@@ -468,12 +470,12 @@ def trust_policy():
 
 # Exact pins of the reviewed contract rows, separate from all other pins.
 REFERENCE_CONTRACTS = {
-    "2.19.6": "92d675dcbcbb674fa843cc90994b68d0c9dd1192fda8dff4d19699322cce8eae",
-    "2.22.0": "f2c7fe56423ca59483d10d841aec16c1a75db01d6151e869417df5a86063682b",
+    "2.19.6": "ef618bf357a5c91c9e439078424c70d718c34ec3373448608220b5cfc6c2f308",
+    "2.22.0": "3552ca5bdc488165c5410f470ab7ff6f091649aa7db3e7316c4bcc34e80b8985",
 }
 NATIVE_CONTRACTS = {
-    "2.19.6": "06b6576e6e9d4f390cae79543090f478b0c928c4b5a8ef5df39fa4105597befa",
-    "2.22.0": "e074de68242c1f76b2289b10e0759f807a6efea7ff6896df10b74dce68af54f1",
+    "2.19.6": "3e81ab4ae987a1c10a298a7eca4704328676bc8bff219bf9f018c4f7940ff126",
+    "2.22.0": "700fd820765afbea86c9f3f6b999e3b8490db31b7dff4b7467d8275f6829148b",
 }
 
 
@@ -517,11 +519,21 @@ def contract_pin(version, rows, route):
     return sha256(encoded).hexdigest()
 
 
-def check_contract_sites(version, rows):
+# With --record-contract-pins, the measured pins are written out and a
+# mismatch is reported only after the report is saved; the run still fails.
+RECORDED_CONTRACTS = {}
+DEFERRED_CONTRACT_ERRORS = []
+
+
+def check_contract_sites(version, rows, record=False):
     for route, pins in (("reference", REFERENCE_CONTRACTS), ("native", NATIVE_CONTRACTS)):
         actual = contract_pin(version, rows, route)
-        ensure(actual == pins[version],
-               f"{version}: {route} contract rows changed ({actual}), review each conditional statement")
+        RECORDED_CONTRACTS[f"{version}/{route}"] = actual
+        message = f"{version}: {route} contract rows changed ({actual}), review each conditional statement"
+        if record and actual != pins[version]:
+            DEFERRED_CONTRACT_ERRORS.append(message)
+        else:
+            ensure(actual == pins[version], message)
 
 
 def check_scope_sites(version, rows):
@@ -1192,7 +1204,7 @@ def check_funded_policy():
            "missing or overlapping funded execution policy")
 
 
-def profile(checker, version, base, oracle, jobs, native=None):
+def profile(checker, version, base, oracle, jobs, native=None, record=False):
     base = base.resolve()
     cases = pinned(version, base)
     operation_rules()
@@ -1284,7 +1296,7 @@ def profile(checker, version, base, oracle, jobs, native=None):
     check_scope_sites(version, rows)
     if native is not None:
         check_discharge_sites(version, rows)
-        check_contract_sites(version, rows)
+        check_contract_sites(version, rows, record)
     semantics = semantic.verify(version, rows, TYPED_FLOOR, OUTCOME_FLOOR, native is not None)
     ensure(SOURCE_OBLIGATIONS.keys() == SOURCE_CALLS.keys() == SOURCE_PROOFS.keys(),
            "source obligation or direct call policies changed")
@@ -1331,6 +1343,9 @@ def main():
                         help="also verify 2.22.0, defaulting to build/targets/2.22.0/corpus")
     parser.add_argument("--jobs", type=int, default=int(os.getenv("HC_CHECK_JOBS", "4")))
     parser.add_argument("--report", type=Path, help="write a per-program JSON report")
+    parser.add_argument("--record-contract-pins", type=Path, metavar="FILE",
+                        help="write the measured REFERENCE/NATIVE_CONTRACTS pins to FILE; "
+                             "a mismatch still fails the run after the report is written")
     args = parser.parse_args()
     ensure((args.hs is None) == (args.rust is None), "native proof requires both --hs and --rust")
     native = (args.hs, args.rust) if args.hs else None
@@ -1344,12 +1359,17 @@ def main():
             ensure(not args.report.resolve().is_relative_to(base.resolve()), "report path inside pinned data")
     checker_id = digest(args.checker)
     for version, base, oracle in profiles:
-        report["profiles"][version] = profile(args.checker, version, base, oracle, args.jobs, native=native)
+        report["profiles"][version] = profile(args.checker, version, base, oracle, args.jobs, native=native,
+                                              record=args.record_contract_pins is not None)
     ensure(digest(args.checker) == checker_id, "checker changed during coverage measurement")
     report["checker_sha256"] = checker_id
     if args.report:
         args.report.parent.mkdir(parents=True, exist_ok=True)
         args.report.write_text(json.dumps(report, indent=2) + "\n")
+    if args.record_contract_pins:
+        args.record_contract_pins.parent.mkdir(parents=True, exist_ok=True)
+        args.record_contract_pins.write_text(json.dumps(RECORDED_CONTRACTS, indent=2, sort_keys=True) + "\n")
+    ensure(not DEFERRED_CONTRACT_ERRORS, "; ".join(DEFERRED_CONTRACT_ERRORS))
 
 
 if __name__ == "__main__":

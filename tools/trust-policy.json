@@ -4,8 +4,9 @@
   "enabled": [],
   "modules": {
     "spec/HairyCairoSpec/Trust/Contracts.lean": "42e7b06260039e2bff70fe3b4627e49c93988b9443aff053c52dd4d060b472a6",
-    "spec/HairyCairoSpec/Trust/Host.lean": "e9ab9ae5c26606223d5f790abc58ac2cb7311098392ac8c21895897acd6dcabe",
-    "spec/HairyCairoSpec/Trust/Model.lean": "29845a8baed9a52ce9c4db2520384fd6d0ec0ed8ed1e61eed5265e20e443971c"
+    "spec/HairyCairoSpec/Trust/Host.lean": "0143db87a47ee5fd873bf66847389b0da94063591fc606a14efb411705d9eb89",
+    "spec/HairyCairoSpec/Trust/Model.lean": "29845a8baed9a52ce9c4db2520384fd6d0ec0ed8ed1e61eed5265e20e443971c",
+    "spec/HairyCairoSpec/Trust/Runtime.lean": "f750dbfed0404a8c6018c8972e4501e9d5375f9ed4f204becc36775e5bee678f"
   },
   "repos": {
     "cairo-vm-lean": {
@@ -288,6 +289,83 @@
       ],
       "route": "test-only",
       "production": false,
+      "reduces_to": [],
+      "evidence": [],
+      "audit": {
+        "status": "not-performed",
+        "os_rev": null
+      }
+    },
+    {
+      "id": "runtime.segment_arena",
+      "family": "runtime",
+      "lean": "HairyCairoChecker.V1.Host.HostId.segment_arena",
+      "contract": "HairyCairoSpec.Trust.ArenaFresh",
+      "module": "spec/HairyCairoSpec/Trust/Runtime.lean",
+      "theorem": "HairyCairoChecker.V1.Host.host_discharged",
+      "scopes": [
+        "external_arena"
+      ],
+      "route": "none",
+      "production": true,
+      "reduces_to": [],
+      "evidence": [],
+      "audit": {
+        "status": "not-performed",
+        "os_rev": null
+      }
+    },
+    {
+      "id": "runtime.dict_squash",
+      "family": "runtime",
+      "lean": "HairyCairoChecker.V1.Host.HostId.dict_squash",
+      "contract": "HairyCairoSpec.Trust.SquashRuntime",
+      "module": "spec/HairyCairoSpec/Trust/Runtime.lean",
+      "theorem": "HairyCairoChecker.V1.Host.host_discharged",
+      "scopes": [
+        "external_squash"
+      ],
+      "route": "none",
+      "production": true,
+      "reduces_to": [],
+      "evidence": [],
+      "audit": {
+        "status": "not-performed",
+        "os_rev": null
+      }
+    },
+    {
+      "id": "runtime.builtin_costs",
+      "family": "runtime",
+      "lean": "HairyCairoChecker.V1.Host.HostId.builtin_costs",
+      "contract": "HairyCairoSpec.Trust.BuiltinCosts",
+      "module": "spec/HairyCairoSpec/Trust/Runtime.lean",
+      "theorem": "HairyCairoChecker.V1.Host.host_discharged",
+      "scopes": [
+        "runtime_table"
+      ],
+      "route": "none",
+      "production": true,
+      "reduces_to": [],
+      "evidence": [],
+      "audit": {
+        "status": "not-performed",
+        "os_rev": null
+      }
+    },
+    {
+      "id": "host.returned_block",
+      "family": "host",
+      "lean": "HairyCairoChecker.V1.Host.HostId.returned_block",
+      "contract": "HairyCairoSpec.Trust.ReturnedBlock",
+      "module": "spec/HairyCairoSpec/Trust/Runtime.lean",
+      "theorem": "HairyCairoChecker.V1.Host.returned_discharged",
+      "scopes": [
+        "deferred",
+        "external_boxed_guarantee"
+      ],
+      "route": "none",
+      "production": true,
       "reduces_to": [],
       "evidence": [],
       "audit": {

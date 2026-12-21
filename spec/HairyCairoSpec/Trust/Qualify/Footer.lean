@@ -1,4 +1,5 @@
 import HairyCairoSpec.Trust.Host
+import HairyCairoSpec.Trust.Runtime
 import HairyCairoSpec.Sierra.Libfuncs.Runner
 
 /-! # Mirror: the runner footer (`runtime.builtin_costs` with `ProgramTail`, issue #44)
@@ -12,6 +13,11 @@ word (`RunContext.priceTable`). The gas branch (`codex/gas-composition`,
 `priceCap = 2^32`. `BuiltinCostsPinned` states exactly that over the
 priced slots, and `Footer` pairs it with `ProgramTail` and the end address.
 
+The contract this repository declares under that id is `BuiltinCosts`
+(`Trust/Runtime.lean`, same `priceCap`), which also states that the word
+after the RET is present. It implies the gas branch's statement
+(`pinned_of_costs`), and `costs_iff` gives the exact difference.
+
 Nothing here is proved about the actual runner: these are the statements
 the stage-3 runtime check evaluates (the pointer is the word after RET and
 every price is below `2^32`; the table equals the pinned 2.22.0
@@ -23,13 +29,18 @@ namespace HairyCairoSpec.Trust
 open HairyCairoSpec.Casm HairyCairoSpec.Sierra
 open HairyCairoSpec.Refine (retInstr)
 
-/-- The gas branch's bound on every runtime price. -/
-def priceCap : Nat := 2 ^ 32
-
 /-- **Builtin costs, pinned.** Every priced slot of the table the runner's
 pointer names holds a price below `priceCap`. -/
 def BuiltinCostsPinned (R : RunContext) : Prop :=
   ∀ s ∈ Price.slots, ∃ v : Felt, R.heap (R.priceTable.val + s) = some v ∧ v.val < priceCap
+
+/-- The declared `runtime.builtin_costs` contract is the gas branch's
+statement together with the presence of the pointer word. -/
+theorem costs_iff {R : RunContext} :
+    BuiltinCosts R ↔ (∃ t, R.heap (R.limit + 1) = some t) ∧ BuiltinCostsPinned R := Iff.rfl
+
+/-- The declared contract implies the gas branch's statement. -/
+theorem pinned_of_costs {R : RunContext} (h : BuiltinCosts R) : BuiltinCostsPinned R := h.2
 
 /-- **The runner footer.** The end address is the first word after the
 bytecode `ws` loaded at `base`, the RET is there, and the prices are pinned. -/

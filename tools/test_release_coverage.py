@@ -560,6 +560,101 @@ class Qualification(unittest.TestCase):
             self.assertEqual(gate.premise_gaps("2.22.0", "sn_cheatcode", route, report_, False,
                                                frozenset(cited)), [])
 
+    def test_runtime_contract_rows_cite_their_own_theorem(self):
+        uses = [[1, "external_arena"], [2, "external_arena"], [3, "external_dictionary"],
+                [4, "external_squash"], [5, "runtime_table"], [6, "external_boxed_guarantee"],
+                [6, "deferred"]]
+        host = "HairyCairoChecker.V1.Host.host_discharged"
+        returned = "HairyCairoChecker.V1.Host.returned_discharged"
+        cited = {"runtime.segment_arena": host,
+                 "runtime.dict_squash": host, "runtime.builtin_costs": host,
+                 "host.returned_block": returned}
+
+        def report(rows, theorems=None):
+            ids = [ident for _, _, xs in rows for ident in xs]
+            return dict(contract_discharges=rows,
+                        contract_theorems={i: cited.get(i, host) for i in ids} if theorems is None else theorems,
+                        assumed_contracts={i: ids.count(i) for i in ids},
+                        assurance="conditional-on-contracts" if rows else "in-model")
+        good = [[1, "external_arena", ["runtime.segment_arena"]],
+                [2, "external_arena", ["runtime.segment_arena"]],
+                [4, "external_squash", ["runtime.dict_squash"]],
+                [5, "runtime_table", ["runtime.builtin_costs"]],
+                [6, "external_boxed_guarantee", ["host.returned_block"]],
+                [6, "deferred", ["host.returned_block"]]]
+        gate.auto.inspect_contracts(uses, report(good))
+        self.assertNotIn("runtime.dict_access", gate.auto.trust_policy(),
+                         "no per-access dictionary contract is declared")
+        for bad in [
+                report(good, theorems=dict(cited, **{"host.returned_block": host})),
+                report(good, theorems=dict(cited, **{"runtime.dict_squash": returned})),
+                # The retired per-access contract is undeclared and closes nothing.
+                report([[3, "external_dictionary", ["runtime.dict_access"]]]),
+                report([[1, "external_arena", ["runtime.dict_access"]]]),
+                report([[3, "external_dictionary", ["runtime.segment_arena"]]]),
+                report([[4, "external_squash", ["runtime.segment_arena"]]]),
+                report([[5, "runtime_table", ["starknet_os.program_tail"]]],
+                       theorems={"starknet_os.program_tail": "HairyCairoChecker.V1.Host.program_tail_discharged"}),
+                report([[3, "external_dictionary", ["host.returned_block"]]]),
+                report([[6, "deferred", ["runtime.builtin_costs"]]])]:
+            with self.subTest(report=bad):
+                with self.assertRaises((ValueError, TypeError, KeyError)):
+                    gate.auto.inspect_contracts(uses, bad)
+        dictionary = lambda route: f"2.22.0/dict_entry/{route}: unproved external_dictionary at statements 3"
+        for route in ("reference", "native"):
+            report_ = dict(rows=[None] * 8, obligations=deepcopy(uses), discharges=[],
+                           contract_discharges=good)
+            off = gate.premise_gaps("2.22.0", "dict_entry", route, report_, False)
+            self.assertEqual(len(off), 6, "runtime rows never count with the policy off")
+            # The dictionary line has no row and stays open under every policy.
+            self.assertEqual(gate.premise_gaps("2.22.0", "dict_entry", route, report_, False,
+                                               frozenset(cited)), [dictionary(route)])
+            # One allocation without a row keeps the whole arena line.
+            partial = dict(report_, contract_discharges=[r for r in good if r[0] != 2])
+            self.assertEqual(gate.premise_gaps("2.22.0", "dict_entry", route, partial, False,
+                                               frozenset(cited)),
+                             [f"2.22.0/dict_entry/{route}: unproved external_arena at statements 1,2",
+                              dictionary(route)])
+
+    def test_word_settlement_closes_only_under_the_returned_block(self):
+        site = [1, "u128_to_u32_guarantees", "hc-math/word-witness/v1"]
+        both = [[3, "external_boxed_guarantee", ["host.returned_block"]],
+                [3, "deferred", ["host.returned_block"]]]
+        for route in ("reference", "native"):
+            report = {"rows": [None]*3 + [site, None, site], "contract_discharges": both}
+            line = f"2.22.0/blake_guarantees/{route}: unresolved word settlement at statement "
+            everything = [line + "3", line + "5"]
+            # Policy off, or a policy without the id: nothing changes.
+            self.assertEqual(gate.word_gaps("2.22.0", "blake_guarantees", route, report, False), everything)
+            self.assertEqual(gate.word_gaps("2.22.0", "blake_guarantees", route, report, False,
+                                            frozenset({"runtime.dict_squash"})), everything)
+            # Under the id only the producer with both rows closes.
+            on = frozenset({"host.returned_block"})
+            self.assertEqual(gate.word_gaps("2.22.0", "blake_guarantees", route, report, False, on),
+                             [line + "5"])
+            # A single row, or a row with another id, is not enough.
+            for rows in (both[:1], both[1:], [[3, "external_boxed_guarantee", ["host.returned_block"]],
+                                              [3, "deferred", ["host.returned_block", "air.pedersen"]]]):
+                with self.subTest(rows=rows):
+                    self.assertEqual(gate.word_gaps("2.22.0", "blake_guarantees", route,
+                                                    dict(report, contract_discharges=rows), False, on),
+                                     everything)
+
+    def test_operation_views_keep_the_policy_out_of_the_off_view(self):
+        site = [1, "u128_to_u32_guarantees", "hc-math/word-witness/v1"]
+        rows = [[3, "external_boxed_guarantee", ["host.returned_block"]],
+                [3, "deferred", ["host.returned_block"]]]
+        report = {"rows": [None]*3 + [site], "obligations": [[3, "external_boxed_guarantee"], [3, "deferred"]],
+                  "discharges": [], "contract_discharges": rows, "backend": {"casm_sha256": "x"}}
+        row = {"case": "blake_guarantees", "operations": {"reference": report, "native": report},
+               "native_sierra": "{}"}
+        with patch.object(gate.auto, "inspect_operations", return_value=({}, {})), \
+                patch.object(gate.auto, "digest", return_value="x"):
+            off, on = gate.operation_gaps("2.22.0", Path("base"), row, b"{}", {}, False,
+                                          frozenset({"host.returned_block"}))
+        self.assertEqual(len(off), 6, "the policy-off view never uses a contract row")
+        self.assertEqual(on, [])
+
     def test_assume_policy_is_explicit_and_declared(self):
         declared = set(gate.auto.trust_policy())
         self.assertEqual(gate.assumed_contracts([], False), frozenset())

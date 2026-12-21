@@ -33,7 +33,7 @@ LABEL_SOURCES = (
     (HOST_LABELS, "def HostId.label", "HairyCairoChecker.V1.Host.HostId.", "HairyCairoChecker.V1.Host"),
 )
 CONTRACT_SCOPES = {"external_air", "external_rc96", "external_circuit", "external_system",
-                   "external_random", "external_cheatcode", "external_arena", "external_dictionary",
+                   "external_random", "external_cheatcode", "external_arena",
                    "external_squash", "runtime_table", "runtime_return", "external_boxed_guarantee",
                    "deferred"}
 

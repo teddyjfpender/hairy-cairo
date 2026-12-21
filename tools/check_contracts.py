@@ -79,14 +79,17 @@ ID_CHECKS = {
     "starknet_os.program_tail": ("artifact_binding", "cost_table"),
     "starknet_os.syscall_io": ("syscall_shape",),
     "runtime.ec_init_alloc": ("segments_disjoint", "const_allocations"),
+    "runtime.builtin_costs": ("cost_table",),
     "host.cheatcode": ("cheatcodes",),
 }
+# Policy ids no o2-run check evaluates: they are assumed on every run. Each
+# execution that uses one is an enumerated skip, so it can never qualify.
+UNCHECKED = frozenset({"runtime.segment_arena", "runtime.dict_squash", "host.returned_block"})
 # Contracts declared on other branches (docs/spec/02-trust-base.md, mirror
 # files in spec/HairyCairoSpec/Trust/Qualify/). Reported, and a failure
 # blocks, but they are not ids of this branch's policy.
 MIRRORS = {
     "RcSegment": ("final_stack", "secure_runner", "range_check_recompute"),
-    "runtime.builtin_costs": ("cost_table",),
     "STARKNET-SYSCALL-GAS-HOST": ("syscall_gas",),
     "alloc.segments": ("segments_disjoint", "segment_allocations"),
 }
@@ -126,6 +129,7 @@ SKIPS = {
     "cost-table": "the program reads the runner-installed cost table, which a CairoZero image cannot hold",
     "parameter": "main takes a parameter the independent wrapper does not supply",
     "engine-unavailable": "the engine was not given (--cairo-vm-lean / --ocaml)",
+    "no-runtime-check": "no check evaluates this contract; it is assumed on every run",
     "not-exercised": "the run never reaches the contract (no System pointer, or no instance of the builtin)",
 }
 
@@ -403,6 +407,8 @@ def engines_failed(record):
 
 def verdict(record, ident, needs):
     """(status, reason) of one id on one execution."""
+    if ident in UNCHECKED:
+        return "skip", "no-runtime-check"
     if "skip" in record:
         return "skip", record["skip"]
     if "error" in record:
@@ -441,14 +447,12 @@ def verdict(record, ident, needs):
 
 def applies(record, ident):
     """Which executions use an id. Mirrors use the run's own features."""
-    if ident in ID_CHECKS:
+    if ident in ID_CHECKS or ident in UNCHECKED:
         return ident in record["uses"]
     if "skip" in record or "error" in record:
         return True
     if ident == "RcSegment":
         return record.get("builtins", {}).get("range_check", {}).get("cells", 0) > 0
-    if ident == "runtime.builtin_costs":
-        return bool(record.get("cost_pointer_accessed"))
     if ident == "STARKNET-SYSCALL-GAS-HOST":
         return "starknet_os.syscall_io" in record["uses"]
     return True  # alloc.segments: every execution's segments
@@ -458,7 +462,11 @@ def aggregate(records, policy):
     production = {c["id"]: c["production"] for c in policy["contracts"]}
     routes = {c["id"]: c["route"] for c in policy["contracts"]}
     contracts, rows = {}, []
-    for ident, needs in [*ID_CHECKS.items(), *MIRRORS.items()]:
+    # Every declared id is either checked or listed as unchecked, never dropped.
+    listed = (set(ID_CHECKS) - {MODEL}) | UNCHECKED
+    if listed != set(routes):
+        raise ValueError(f"contract ids without a declared run check status: {sorted(listed ^ set(routes))}")
+    for ident, needs in [*ID_CHECKS.items(), *((i, ()) for i in sorted(UNCHECKED)), *MIRRORS.items()]:
         entry = {"programs": 0, "passed": 0, "failed": 0, "skipped": 0, "unexplained_skips": 0,
                  "checks": list(needs), "mirror": ident in MIRRORS,
                  "production": production.get(ident, ident in MIRRORS or ident == MODEL),

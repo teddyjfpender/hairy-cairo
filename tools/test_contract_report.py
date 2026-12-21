@@ -168,6 +168,53 @@ class Reports(unittest.TestCase):
             with self.subTest(name=name):
                 self.assertTrue(cc.review(self.report(records), self.coverage, self.policy))
 
+    def test_ids_without_a_run_check_are_listed_and_never_pass(self):
+        self.assertFalse(cc.UNCHECKED & set(cc.ID_CHECKS))
+        records = deepcopy(self.records)
+        for record in records:
+            record["uses"] = sorted([*record["uses"], *cc.UNCHECKED])
+        contracts = self.report(records)["contracts"]
+        for ident in cc.UNCHECKED:
+            entry = contracts[ident]
+            self.assertEqual((entry["programs"], entry["passed"], entry["skipped"], entry["unexplained_skips"]),
+                             (2, 0, 2, 0))
+            self.assertFalse(cc.trust_policy.runtime_ok(ident, {"contracts": contracts}))
+            # Even a route change with valid evidence cannot qualify it.
+            forged = deepcopy(self.policy)
+            path = "tools/check_contracts.py"
+            next(c for c in forged["contracts"] if c["id"] == ident).update(route="runtime-checked", evidence=[
+                dict(repo="hairy-cairo", rev="worktree", file=path, sha256=cc.digest(cc.ROOT / path), check="x")])
+            self.assertNotIn(ident, cc.trust_policy.qualified(
+                cc.trust_policy.validate(forged), {"contracts": contracts}))
+        # A declared id in neither list is an error, not a silent omission.
+        unlisted = deepcopy(self.policy)
+        unlisted["contracts"].append(dict(unlisted["contracts"][-1], id="runtime.new"))
+        with self.assertRaises(ValueError):
+            cc.aggregate(self.records, unlisted)
+        self.assertTrue(cc.review(self.report(), self.coverage, unlisted))
+
+    def test_the_documented_evidence_levels_match_the_driver(self):
+        text = (cc.ROOT / "docs/spec/02-trust-base.md").read_text(encoding="utf-8")
+        section = text.split("#### Evidence level of each id", 1)[1].split("**Cross-branch mirrors.**", 1)[0]
+        rows = [[cell.strip() for cell in line.strip("|").split(" | ")]
+                for line in section.splitlines() if line.startswith("| `")]
+        table = {row[0].strip("| `"): row for row in rows}
+        declared = {c["id"]: c for c in self.policy["contracts"]}
+        self.assertEqual(len(table), len(rows))
+        self.assertEqual(set(table), set(declared) | set(self.policy["models"]))
+        for ident, row in table.items():
+            with self.subTest(ident=ident):
+                self.assertEqual(len(row), 5)
+                self.assertEqual(row[2] == "none", ident in cc.UNCHECKED)
+                if ident in cc.AIR:
+                    self.assertTrue(row[2].startswith("as the model premise"))
+                elif ident not in cc.UNCHECKED:
+                    for check in cc.ID_CHECKS[ident]:
+                        self.assertIn(f"`{check}`", row[2])
+                if ident in declared and declared[ident]["route"] not in cc.trust_policy.QUALIFYING:
+                    self.assertRegex(row[4], "^(no|never)")
+                self.assertEqual(row[4].startswith("never"), ident in cc.trust_policy.NOT_MODELLED)
+
     def test_vacuous_contracts_are_not_qualifiable(self):
         contracts = self.report()["contracts"]
         for ident in ("starknet_os.syscall_io", "host.cheatcode"):
