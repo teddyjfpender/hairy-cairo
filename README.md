@@ -108,6 +108,12 @@ for metered programs. This also requires `--require-complete`. The stronger
 check proves progress and eliminates the failed-precondition alternative
 for admitted Sierra inputs. Machine execution still has explicit premises.
 
+For an unmetered field function, add `--prove-entry NAME --proof-id ID`
+and `--proof-receipt FILE` to a typed `compile-cairo` build with `--casm FILE`.
+The [automatic proof workflow](docs/spec/automatic-proofs.md) constructs
+executions for every field input and checks the returned cell against
+the supplied source. It refuses when a rule or obligation is missing.
+
 To check a **closed source** and a concrete execution, supply a new directory
 and the original file. The second command works with the checker alone.
 

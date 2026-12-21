@@ -198,4 +198,44 @@ def build_batch(checked, result):
         return dict(words=p['words'], entries=[dict(name=name, selector=s, offset=o, builtins=b)
                     for name, (s, o, b) in p['entries'].items()])
     return dict(keys=checked['keys'], answers=[list(map(int, k.split(','))) + v for k, v in table.items()],
-                base=program(programs[0]), opt=program(programs[1]), pairs=pairs)
+                base=program(programs[0]), opt=program(programs[1]), pairs=pairs,
+                families=families(programs, hashes, checked, result))
+
+
+def families(programs, hashes, checked, result):
+    """Propose layouts with distinct limb markers. Lean replaces the markers
+    with independent variables and checks the whole execution again."""
+    import copy
+    from check_token_storage import scenario
+    lo, hi = 314159265358979, 271828182845904
+    rows = []
+    for inp, c, original in zip(scenario()['calls'], checked['calls'], result['calls'], strict=True):
+        name = inp['name']
+        if name == 'balance_of':
+            mode = 'read'
+        elif name == 'transfer' and inp['calldata'] == [22, 125, 0]:
+            mode = 'sweep'
+        elif name == 'transfer' and inp['calldata'] == [11, 835, 0]:
+            mode = 'self'
+        elif name == 'transfer' and inp['calldata'] == [22, 0, 1]:
+            mode = 'short'
+        else:
+            continue
+        row, call, spec = copy.deepcopy((original, inp, c))
+        limbs = [lo, 0 if mode == 'short' else hi]
+        first = 0 if mode == 'read' else 1
+        for j, limb in enumerate(limbs):
+            row['effects'][first+j][6] = spec['effects'][first+j][2] = limb
+            if mode == 'read':
+                row['values'][j] = spec['output'][j] = limb
+            elif mode != 'short':
+                call['calldata'][1+j] = spec['args'][1+j] = limb
+                row['effects'][3+j][4] = spec['effects'][3+j][2] = 0
+                row['effects'][7+j][4] = spec['effects'][7+j][2] = limb
+                row['effects'][9][3][j] = spec['effects'][9][4+j] = limb
+        sizes = row['builtins']
+        req = dict(c=spec, gas=number(row['gas_counter']), before=[number(e[1]) for e in row['effects']],
+                   ped=sizes['pedersen_builtin'], rc=sizes['range_check_builtin'], pose=0)
+        ref, opt = [Image(p, call, row, hashes).run() for p in programs]
+        rows.append(dict(request=req, ref=ref, opt=opt))
+    return rows

@@ -208,6 +208,7 @@ test-assurance: test-source test-host test-publication
 	$(PYTHON) tools/test_qualification.py
 	$(PYTHON) tools/test_release_coverage.py
 	$(PYTHON) tools/check_automatic.py "$(HC_HS)" $(HC_CHECK) $(HC)
+	$(PYTHON) tools/check_derived.py $(CLOSED_TOOLS) --report $(SCRATCH)/derived.json
 	cd checker && $(LAKE) env lean -DwarningAsError=true --run ../tools/check_typed_option.lean
 	cd checker && $(LAKE) env lean -DwarningAsError=true --run ../tools/check_signed.lean ../$(LEGACY_CORPUS)
 	$(PYTHON) tools/test_automatic_coverage.py

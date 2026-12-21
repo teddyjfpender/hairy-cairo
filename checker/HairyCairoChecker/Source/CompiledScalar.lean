@@ -1,3 +1,4 @@
+import HairyCairoChecker.Source.Construct
 import HairyCairoChecker.Source.Leaf
 import HairyCairoSpec.Source.PlainField
 import HairyCairoSpec.Refine.MathField
@@ -143,7 +144,6 @@ def preserveStack (x y : Felt) : List Felt := [x,y,17,17,x*y,retained x y]
 /-- Parameter, saved links and the seven expression temporaries. -/
 def constStack (x : Felt) : List Felt := [x,60,60] ++ values x
 
-private def k (i : Fin 7) := keepCode[i.val]'i.isLt
 private def c (i : Fin 28) := constCode[i.val]'i.isLt
 
 local macro "scalarStep " ins:term " at " dst:term ", " op0:term ", " op1:term
@@ -160,15 +160,16 @@ private theorem one {m : Memory} {pc : Nat} (ok : m pc = some (Felt.ofInt 234510
   subst i
   exact ok
 
+local instance (b : Leaf.Body) (n : Nat) (s : Registers) : Decidable (b.live n s) := by
+  unfold Leaf.Body.live
+  infer_instance
+
 /-- The retained product remains intact across the revocation. -/
 theorem preserve_trace (x y : Felt) :
     Leaf.Trace keep [[x],[y]] [[retained x y]] (preserveStack x y) 2 ⟨3,17,15⟩ := by
   refine ⟨?_,⟨rfl,rfl,by decide⟩,rfl,rfl,one rfl,rfl,rfl,?_⟩
-  · refine .step (t := ⟨2,16,15⟩) (by change 1 ≤ 1 ∧ 1 < 3 ∧ 15 ≤ 17; decide) ?_ ?_
-    · exact scalarStep k 0 at 15,11,12 with ⟨x*y,x,y,some (x*y)⟩ proving rfl
-    refine .step (by unfold Leaf.Body.live; decide) ?_ (.done _)
-    exact scalarStep k 1 at 16,15,11 with ⟨retained x y,x*y,x,some (x*y+x)⟩ proving rfl
-  · exact scalarStep k 2 at 13,14,14 with ⟨17,17,17,some 17⟩ proving trivial
+  · derive_casm keepCode using rfl
+  · derive_ret keepCode
 
 /-- The reverse addition and multiplication constraints are satisfied
 for every input, including the input whose numerator is zero. -/
@@ -198,6 +199,6 @@ theorem constants_trace (x : Felt) :
     · exact scalarStep c 17 at 58,57,34 with ⟨u,e,Felt.ofInt (-1),some u⟩ proving rfl
     refine .step (by unfold Leaf.Body.live; decide) ?_ (.done _)
     exact scalarStep c 18 at 59,58,36 with ⟨u+0,u,0,some (u+0)⟩ proving rfl
-  · exact scalarStep c 19 at 51,52,52 with ⟨60,60,60,some 60⟩ proving trivial
+  · derive_ret constCode
 
 end HairyCairoChecker.Source.CompiledScalar

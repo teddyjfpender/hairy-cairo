@@ -242,8 +242,59 @@ private def executionLayout (j : Json) (c : V1.Casm) (signedImmediates := false)
   -- segment after codeSize. The execution-only callers require pure text.
   unless pc == codeSize && codeSize ≤ c.bytecode.size do throw "incomplete instruction list"
 
+-- A consumer supplies the source name and numerical target id independently.
+-- Debug names, path names and artifact digests never select a proof.
+private def checkDerived (version fid sierra casm cert : String) (source : Option (String × String))
+    (lowered : Option (String × String)) : IO UInt32 := do
+  let src ← source.mapM fun (path,name) => do pure (← IO.FS.readBinFile path,name)
+  let (sb,sj) ← captureJson sierra
+  let (cb,cj) ← captureJson casm
+  let (tb,tj) ← captureJson cert
+  let lir ← lowered.mapM fun (l,w) => do pure (← captureJson l, ← captureJson w)
+  let sh := Sha256.hexDigest sb
+  let result : Except String Json := do
+    let v := Source.Translation.target (← profile version)
+    let some id := fid.toNat? | throw "expected numeric Sierra function id"
+    checkVersion sj
+    V1.certFields cj "CASM" ["bytecode","instructions"] ["producer"]
+    let c ← V1.Casm.parse cj
+    let t ← V1.Cert.parse tj
+    unless t.upstream == v && c.upstream.all (· == v) do throw "profile mismatch"
+    executionLayout cj c true t.codeSize
+    let (p,extra) ← match lir with
+      | none => pure (← V1.Sierra.parse sj, [])
+      | some ((lb,lj),(wb,wj)) => do
+        let lh := Sha256.hexDigest lb
+        let tr ← LirSierra.check lj sj wj lh sh
+        unless tr.source.upstream == v && !tr.source.metered do throw "LIR profile or gas mismatch"
+        pure (tr.target,[("lir_sha256",Json.str lh),("lir_certificate_sha256",Json.str (Sha256.hexDigest wb))])
+    let [f] := p.funcs.filter (·.id == id) | throw "expected one function with requested id"
+    let md : V1.Meta := { gas := ← Gas.amountRows p (fun _ => pure 0) }
+    let ⟨r,h⟩ ← V1.Automatic.attach (V1.Automatic.check p c t md)
+    unless t.complete && r.kernel && r.uncertified.isEmpty do throw "incomplete backend"
+    let scope : Except String (Nat × List (String × Json)) := do
+      match src with
+      | none =>
+        let proof ← Source.Infer.sierra h f
+        return (proof.val,[("scope",.str "all-admissible-sierra-inputs")])
+      | some (bytes,name) =>
+        let proof ← Source.Infer.derive h f bytes name
+        return (proof.val,[("scope",.str "all-source-field-inputs"),("entry",.str name),
+          ("source_sha256",.str (Sha256.hexDigest bytes))])
+    let (nodes,fields) ← scope.mapError fun e => s!"statement {f.entry}: {e}"
+    return Json.mkObj (fields ++ extra ++ [
+      ("format",.str "hc-check/derived/v1"),("upstream",.str v.marker),("function_id",.num id),
+      ("search_nodes",.num nodes),("execution",.str "constructed-through-ret"),
+      ("soundness",.str "Automatic.Run"),("production",.bool false),
+      ("backend",receiptJson sh cb tb none none r false false)])
+  match result with
+  | .ok j => IO.println j.compress; return 0
+  | .error e =>
+    IO.eprintln (Json.mkObj [("scope",.str "refused"),("function",.str fid),
+      ("entry",.str (source.map Prod.snd |>.getD fid)),("obligation",.str e)]).compress
+    return 1
+
 -- The unmetered and metered proof families use the same input reader.
--- This adapter binds the parsed inputs and reported digests to single reads.
 private def checkExactSource (version source sierra casm cert : String)
     (pricing lowered : Option (String × String)) : IO UInt32 := do
   let bytes ← IO.FS.readBinFile source
@@ -637,8 +688,16 @@ private def checkRewrite (old new cert : String) (check : Json → Json → Json
 def main (args : List String) : IO UInt32 := do
   try
     match args with
+    | ["source-prove",v,src,name,id,s,c,t,"--no-gas","--json"] =>
+      checkDerived v id s c t (some (src,name)) none
+    | ["source-prove",v,src,name,id,s,c,t,"--lir",l,w,"--no-gas","--json"] =>
+      checkDerived v id s c t (some (src,name)) (some (l,w))
+    | ["sierra-casm-prove",v,id,s,c,t,"--no-gas","--json"] =>
+      checkDerived v id s c t none none
     | [] =>
       IO.eprintln "usage: hc-check [--meta <m>] <certificate.json>... \
+        | hc-check source-prove <target> <source> <entry> <id> <sierra> <casm> <cert> [--lir <l> <w>] --no-gas --json \
+        | hc-check sierra-casm-prove <target> <id> <sierra> <casm> <cert> --no-gas --json \
         | hc-check source-eval <target> <source> \
         | hc-check source-compare <target> <policy> <source> <candidate-run> <reference-run> [--allow=snapshot-constant-2.19.6] \
         | hc-check source-check <target> <source> <sierra> <casm> <cert> <execution> [--lir <lir> <lir-cert>] --no-gas --json \

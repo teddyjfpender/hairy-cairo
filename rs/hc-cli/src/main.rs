@@ -8,6 +8,7 @@ mod bundle;
 mod checked;
 mod closed;
 mod compare;
+mod derive;
 mod lir;
 mod output;
 mod project;
@@ -147,6 +148,8 @@ enum Frontend {
 
 #[derive(Debug, clap::Args)]
 struct SourceOptions {
+    #[command(flatten)]
+    proof: derive::Options,
     /// Also write textual Sierra.
     #[arg(long)]
     text: Option<PathBuf>,
@@ -373,6 +376,7 @@ fn compile_cairo(
         .into());
     }
     let target = options.target_cairo.unwrap_or(CairoTarget::DEFAULT);
+    let proof_input = source_options.proof.snapshot(source)?;
     let capture = source_options.lir.capture(frontend, options)?;
     let FrontInput { bytes, mut sources } =
         frontend_bytes(source, frontend, !options.no_gas, target, capture.as_ref())?;
@@ -399,6 +403,13 @@ fn compile_cairo(
     };
     if let Some(capture) = capture {
         files.extend(capture.collect(&bytes, &program, target, !options.no_gas)?);
+    }
+    if let Some(src) = proof_input {
+        let receipt = source_options.prove(&src, &bytes, options, target, &files)?;
+        if std::fs::read(source).context("rechecking source")? != src {
+            return Err(anyhow!("source changed during compilation").into());
+        }
+        files.push(receipt);
     }
     if let Some(path) = text {
         files.push((path.to_owned(), hc_sierra::render(&program).into_bytes()));

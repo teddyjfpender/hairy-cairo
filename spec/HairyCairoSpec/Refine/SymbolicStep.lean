@@ -103,13 +103,24 @@ theorem Image.read {m : Image} {i : Nat} {x : Term}
     (h : m.cells[i]? = some x) (e : Valuation) : m.memory e i = some (x.eval e) := by
   simp [memory,render,h]
 
-/-- A condition can only be asserted by exact matching or an explicit fact. -/
+-- Fully concrete arithmetic can occur inside an otherwise symbolic trace.
+-- In particular, hashing an address includes constant limb reconstruction.
+private def constantProduct (x y : Term) :
+    Option (PLift (∀ e, x.eval e = y.eval e)) :=
+  match x,y with
+  | .times (.lit a) (.lit b),.lit c =>
+    if h : a*b = c then some ⟨fun _ => h⟩ else none
+  | _,_ => none
+
+/-- A condition requires exact matching, checked computation or an explicit fact. -/
 def Image.equal (m : Image) (x y : Term) :
     Option (PLift (∀ e, Valid m.facts e → x.eval e = y.eval e)) :=
   if h : x = y then some ⟨fun e _ => congrArg (Term.eval e) h⟩
   else if h : Fact.same x y ∈ m.facts then some ⟨fun _ valid => valid _ h⟩
   else if h : Fact.same y x ∈ m.facts then some ⟨fun _ valid => (valid _ h).symm⟩
-  else none
+  else do
+    let ⟨eq⟩ ← constantProduct x y
+    return ⟨fun e _ => eq e⟩
 
 /-- A complete checked decision for one zero-test. Unresolved tests fail closed. -/
 def Image.zero (m : Image) (x : Term) :

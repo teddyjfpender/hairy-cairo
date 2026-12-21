@@ -30,7 +30,7 @@ spec/HairyCairoSpec/Verify Falcon FalconAccount FalconChallenge FalconFixed Falc
 spec/HairyCairoSpec/Verify FalconLane FalconPacking FalconPairs FalconPublic FalconRounds FalconSponge FalconTables FalconTransform
 
 checker HairyCairoChecker Main
-checker/HairyCairoChecker Certificate Check LirSierra Registry Sha256 SierraCasm TokenDecimals TokenMachine TokenTrace
+checker/HairyCairoChecker Certificate Check LirSierra Registry Sha256 SierraCasm TokenDecimals TokenFamily TokenMachine TokenTrace
 checker/HairyCairoChecker/Gas Solve
 checker/HairyCairoChecker/Math Address Align Array Boolean Bounded BoundedArithmetic Cast Composite CompositeEdges CompositeRole CompositeShape CompositeSource Coverage CursorOrigin CursorSignature CursorUse Downcast Enumeration Frame FrameLayout GasFlow GasRead Integer Jump Literal LocalBox LocalSource LocalStore LocalToken Movement NarrowSite NarrowSource PairConstant Redeposit ScalarConstant Site Store StoreCursor StoreResult Struct Structural Tracking WordWitness
 checker/HairyCairoChecker/LirSierra Blocks Builtins Data Format Motion Numeric Placement Ranges Replay Signature System
@@ -41,7 +41,7 @@ checker/HairyCairoChecker/Opt/Fold Check Code Eval Ledger Lift Merge Plan Second
 checker/HairyCairoChecker/Opt/Product Check Flow Transport Window
 checker/HairyCairoChecker/SierraCasm Automatic AutomaticByte AutomaticOutcome AutomaticRegistry AutomaticRun Charged ChargedLayout ChargedNetwork ChargedNetworkLayout ChargedNetworkRun ChargedNetworkVisit ChargedRange ChargedRun ChargedVisit EntryRuns Area Funded Manhattan OutcomeRun OutcomeSteps Progress Semantic SignedMix TypedRuns
 checker/HairyCairoChecker/SierraCasm Casm Cert Closed Executable Glue Guarantees Json Kernel Messages Obligations Shape Sierra Simulation
-checker/HairyCairoChecker/Source AddTranslation AddressCaller AddressChecks AddressFrames AddressLaw AddressPlan AddressReturn Addresses CallerLaw CompiledAdd CompiledAddresses CompiledConversions CompiledField CompiledGas CompiledPayload CompiledScalar CompiledSplit Constants ConversionFrames ConversionLaw ConversionPlan Conversions DirectCall Equality FieldTranslation FiniteLayouts FiniteTranslation GasBalance GuaranteeFrames Guarantees InvocationPlan Invocations Leaf Metered ProgramProof RangeRun RangeTrace ScalarPrograms SplitLaw Translation Validator
+checker/HairyCairoChecker/Source AddTranslation AddressCaller AddressChecks AddressFrames AddressLaw AddressPlan AddressReturn Addresses CallerLaw CompiledAdd CompiledAddresses CompiledConversions CompiledField CompiledGas CompiledPayload CompiledScalar CompiledSplit Constants Construct ConversionFrames ConversionLaw ConversionPlan Conversions DirectCall Equality FieldTranslation FiniteLayouts FiniteTranslation GasBalance GuaranteeFrames Guarantees InvocationPlan Invocations Leaf Metered ProgramProof RangeRun RangeTrace ScalarPrograms SplitLaw Translation Validator
 
 # Excluded from the headline size only. These modules remain in the axiom
 # review and in the unrestricted total, including embedded implementation code.
@@ -53,6 +53,6 @@ spec/HairyCairoSpec/Refine/Libfuncs Overflow Packed Prices QuadDiv Runner Scalar
 spec/HairyCairoSpec/Refine/Libfuncs Storage Stride System Tuples Uint Words
 spec/HairyCairoSpec/Math Inspect
 spec/HairyCairoSpec/Refine MathInspect SignedWitness SymbolicStep
-spec/HairyCairoSpec/Source SignedCast SignedOps
+spec/HairyCairoSpec/Source SignedCast SignedOps FieldProgram
 checker/HairyCairoChecker/Math Inspect InspectDispatch InspectSite InspectTrace
-checker/HairyCairoChecker/Source SignedPair SymbolicTrace
+checker/HairyCairoChecker/Source SignedPair SymbolicTrace Infer Derive Invert

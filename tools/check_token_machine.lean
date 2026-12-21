@@ -1,4 +1,5 @@
 import HairyCairoChecker.TokenDecimals
+import HairyCairoChecker.TokenFamily
 
 open HairyCairoChecker.TokenTrace HairyCairoSpec.Host.Token
 
@@ -7,6 +8,7 @@ private structure Batch where
   answers : List (List Nat)
   base : Program
   opt : Program
+  families : List Pair
   pairs : List Pair
   deriving Lean.FromJson
 
@@ -37,6 +39,23 @@ private def check (b : Batch) : Except String Nat := do
     require (p.entries.length == 19 && (p.entries.map (·.name)).eraseDups.length == 19 &&
       (p.entries.map (·.selector)).eraseDups.length == 19 &&
       p.entries.all (fun e => b.pairs.any (fun x => x.request.c.name == e.name))) "selector coverage"
+  let mut covered := []
+  for q in b.families do
+    let c := q.request.c
+    let a : Family.Scenario ← match c.name,c.args with
+      | "balance_of",[x] => pure (.balance x)
+      | "transfer",[_,0,1] => pure .insufficient
+      | "transfer",[x,_,_] => pure (.sweep x)
+      | _,_ => throw "scenario"
+    covered := (c.t,a) :: covered
+    for (p,w) in [(b.base,q.ref),(b.opt,q.opt)] do
+      let ⟨_family⟩ ← Family.check b.answers p b.keys c.t a w
+      for bad in [{w with steps := w.steps-1}, {w with tail := w.tail.setIfInBounds 2 0},
+          {w with tail := w.tail.setIfInBounds (2048+3*q.request.ped) (2^128)}] do
+        require (Family.check b.answers p b.keys c.t a bad).toOption.isNone "symbolic forgery"
+  for a in [(12345,Family.Scenario.balance 11),(12345,.balance 22),(12346,.balance 22),
+            (12345,.sweep 11),(12345,.sweep 22),(12345,.insufficient)] do
+    require (covered.contains a) "missing symbolic scenario"
   let baseTests ← checkDecimals .stock b.base
   let optTests ← checkDecimals .optimized b.opt
   require (baseTests + optTests == 64) "missing open-input checks"
@@ -76,6 +95,7 @@ def main (args : List String) : IO Unit := do
   let b : Batch ← IO.ofExcept (Lean.fromJson? (← IO.ofExcept (Lean.Json.parse (← IO.FS.readFile path))))
   let n ← IO.ofExcept (check b)
   IO.println "ERC20 decimals, both layouts checked, 64 rejected dispatch and word mutations"
+  IO.println s!"ERC20 symbolic CPU constructions {2*b.families.length}, rejected {6*b.families.length} mutations"
   match extra with
   | [] => pure ()
   | [preset,component] =>

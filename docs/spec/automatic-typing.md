@@ -1,5 +1,7 @@
 # Automatic semantic typing and execution
 
+[Generated proofs](automatic-proofs.md) build on the checks here to construct executions for whole input domains.
+
 Four checks address different parts of the [source assurance contract](17-source-assurance.md).
 Each operates on the parsed Sierra program, CASM and certificate. The CLI labels
 each receipt `production: false`.

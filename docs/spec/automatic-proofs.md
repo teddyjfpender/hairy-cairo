@@ -1,0 +1,71 @@
+# Automatic construction and replay
+
+Use `--prove-entry` when the claim must start at a source function and cover every field input. The checker reads the original unit, derives the function's meaning, constructs a finite family of machine executions and checks the return against that meaning. Adding another accepted program takes no Lean edits or hand-authored trace. This is a translation validator for a restricted fragment. The result is always `production: false`.
+
+## Try a new function
+
+Run from the repository root after `make setup lean hs rs`. The source entry and numerical Sierra ID are consumer inputs. For this single declaration the native ID is zero.
+
+```sh
+set -e
+export HC_HS="$(cd hs && cabal list-bin --offline hc-hs)" HC_CHECK="$PWD/checker/.lake/build/bin/hc-check"
+d=$(mktemp -d)
+echo 'fn main(x: felt252, y: felt252) -> felt252 { if x == 0 { y * y } else { x - y } }' > "$d/example.cairo"
+rs/target/release/hc compile-cairo "$d/example.cairo" --target-cairo 2.22.0 --frontend native \
+  --no-gas --require-complete --require-typed -o "$d/s" --casm "$d/c" \
+  --cert-v1 "$d/t" --receipt "$d/typed" --require-lir --lir "$d/l" \
+  --lir-cert "$d/w" --lir-receipt "$d/placed" \
+  --prove-entry main --proof-id 0 --proof-receipt "$d/proof"
+"$HC_CHECK" source-prove 2.22.0 "$d/example.cairo" main 0 "$d/s" "$d/c" "$d/t" \
+  --lir "$d/l" "$d/w" --no-gas --json | cmp "$d/proof" -
+"$HC_CHECK" sierra-casm-prove 2.22.0 0 "$d/s" "$d/c" "$d/t" --no-gas --json
+```
+
+The first replay must reproduce the saved receipt byte for byte. The last command demonstrates the separate Sierra-only claim. For a reference lowering, use the reference Sierra, CASM and registry certificate and omit `--lir L W`. Supply the intended ID for that lowering. Debug names carry no authority. Two extensionally identical functions with the same type may satisfy the same specification. Acceptance proves the selected pair agrees, without asserting a unique compilation history.
+
+## What is proved
+
+* `source-prove` returns `all-source-field-inputs`. [FieldProgram.read](../../spec/HairyCairoSpec/Source/FieldProgram.lean) reads all UTF-8 bytes, resolves names and calls, and defines a source expression over the Cairo field. [Infer.derive](../../checker/HairyCairoChecker/Source/Derive.lean) produces a proof that this reader succeeded and that `Preserves` holds. Every valuation of the arguments is admitted, including zero. Branch facts are local to one continuation and absent at the root.
+* `sierra-casm-prove` returns `all-admissible-sierra-inputs`. `Infer.sierra` proves `Total` by flattening an arbitrary well-typed input into a valuation and proving regrouping recovers the original values. No source or deployment claim follows.
+* Both return `Realizes` for each input. Its construction supplies memory, offset, execution length, machine evidence and a restoring final RET. `Realizes.progress` covers every prefix on the constructed image. `Realizes.termination` obtains Sierra termination and machine correspondence from the existing deterministic semantic gate. `Realizes.sound` quantifies separately over every returning `Automatic.Run`, including other memories and relocations satisfying its premises. It identifies the stack result and restored frame. Arbitrary inconsistent partial memories need not make progress.
+
+### How the rules compose
+
+1. The [automatic registry](automatic-typing.md) checks specialization, argument and result domains, continuation environments and the supported ownership and verification obligations. The backend must be complete and kernel checked. `AllPaths` and `ExecutionTree` supply semantic path coverage and finite evaluation behind `Semantic.Accepted.progress`. They do not supply an assigned CASM memory.
+2. [Infer.propose](../../checker/HairyCairoChecker/Source/Infer.lean) decodes CASM, follows AP/FP-relative operands, solves immutable assignments including reversed subtraction, constructs saved links and follows calls and returns. It forks at unresolved zero tests. Joins can be revisited in different branches. Search yields stacks, step counts and a binary cover. The checker accepts no assumed facts or step trace from the producer.
+3. `checkCover` splits on an exhaustive field equality at every fork. [SymbolicTrace.verify](../../checker/HairyCairoChecker/Source/SymbolicTrace.lean) checks the actual dispatch, code, frame, range obligations, CPU steps and final return on every leaf. The source interpreter separately reduces the selected branch. Only proved algebraic identities or established equalities can reconcile it with the returned cell. Neither compiler serves as a semantic oracle.
+4. The CLI recomputes digests from the captured inputs. Native runs with `--require-lir` also replay the supplied LIR-to-Sierra witness. The source-to-return argument compares meanings directly. There is no theorem about every internal compiler pass. The CLI withholds outputs until the complete receipt matches the selected profile, source, entry, ID, backend and optional LIR artifacts. Receipts are unsigned. Replay them with a trusted build. Lean checks the generic proof-producing definitions at build time and the executable evaluates them on the artifacts.
+
+## Scope and refusal
+
+* Cairo 2.19.6 and 2.22.0, one self-contained file, unmetered execution. Supported declarations use `fn`, optional `#[inline(never)]`, scalar `felt252` parameters, one `felt252` result, leading immutable `let` bindings and an expression. Expressions can use canonical unsigned decimal literals below the field modulus, parentheses, addition, subtraction, multiplication, direct calls to earlier helpers and `if x == 0 { y } else { z }`. Line comments are allowed. Helpers expand by positional substitution. Unsupported syntax, modules, shadowing and unresolved names fail closed.
+* Search requires compatible typed lowering, supported Stone instructions, resolvable pointers, stack allocation and finite control flow. It permits 4,096 visited instructions across the tree. The proposed stack capacity is four times the code word count clamped to 16–16,384. The source token and expression expansion limits are 4,096. These are search limits. They never restrict the quantified inputs.
+* Failure to prove a valid program is possible, for example when algebraic simplification is insufficient. The JSON refusal reports function, entry and obligation, with statement and PC when available. Unknown hints, dynamic heap allocation, dictionary protocols, external calls, panic and metered outcomes have no general source construction here. No fallback to sampled execution is permitted.
+* [ERC20](token-preservation.md) has additional, separately scoped class and host proofs. These have different entry, memory, ABI, builtin and gas assumptions. No `source-prove` result authorizes deployment.
+
+## Reproduce the tests
+
+```sh
+make audit-axioms
+make test-assurance
+make assurance-coverage
+make production-preflight
+```
+
+The last command should block until the outstanding release requirements are proved. No new coverage categories are enabled by these commands. To run an independent held-out seed after building the binaries, use
+
+```sh
+python3 -I tools/check_derived.py --hs "$(cd hs && cabal list-bin --offline hc-hs)" --rust rs/target/release/hc --checker checker/.lake/build/bin/hc-check --legacy rs/oracle-219/target/release/hc-oracle-219 --current rs/target/release/hc-oracle --seed 60181 --report build/conform/held-out.json
+```
+
+The generator freezes the checker digest before choosing fresh identifiers and constants for two distinct program shapes. Each uses nested calls, stack allocation and two branches. Each is compiled on both routes and both versions. With multiplication withheld both must report the missing rule and a PC. Restoring that one synthesis rule must suffice without changing either program. The replay tests inject malformed covers, bad entry selection, changed source with stale output, changed branch words and hints. Separate assurance tests cover Cairo #10394, gas mutations, dictionary histories, aliasing and ordered effects.
+
+`build/conform/derived.json` contains the default run's source receipts and resource measurements. `generation_ns` times search. `verification_ns` times automatic typing and cover replay in an already loaded Lean process. `elapsed_ns` and `peak_bytes` measure the separate source checker process via the OS. They exclude compilation. These measurements characterize the generated cases only.
+
+## Existing hand-written proofs
+
+[Construct.run](../../checker/HairyCairoChecker/Source/Construct.lean) generates a sufficient condition for a fixed-length execution in a symbolic memory. The `derive_casm` tactic uses the instruction table to compute addresses and successors, then checks the fetch, decode, liveness and assertions against memory. `derive_ret` checks a restoring step. The field mix, gas reads and retained scalar product use these rules. Their independent arithmetic laws, exact layouts and metered caller arguments remain in place. The longer scalar constants proof retains its intermediate steps to bound Lean reduction.
+
+[Invert.expand](../../checker/HairyCairoChecker/Source/Invert.lean) handles the separate question of what **any** returning execution must satisfy. The decimals proof now reduces both word layouts to common constraints using this rule. Stopping expansion preserves the unresolved execution as a premise. It cannot discharge the premise by exhausting fuel.
+
+[Example receipts and timings](automatic-proofs-run.json) record seed 60181. Rebuilding may change the executable digest and timings. The report is evidence for review and is never read by the verifier.
