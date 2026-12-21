@@ -1,3 +1,4 @@
+import HairyCairoChecker.Sha256
 import HairyCairoChecker.Opt.Rewrite
 import HairyCairoChecker.Opt.ZeroRange
 import HairyCairoSpec.Opt.Power
@@ -67,13 +68,16 @@ private def readStack (s : Stack) (c : CellR) : Except String Poly := do
   pure v
 
 private def evalStraight (initial : Stack) (code : List Ins)
-    (home : Option (Int × Poly) := none) : Except String Stack := do
+    (home : Option (Int × Poly) := none) (args : Nat := 0) : Except String Stack := do
   let mut s := initial
   for i in code do
     let .assert dst r := i.body | throw "non-arithmetic instruction in a power block"
     unless i.incAp && i.hints.isEmpty do throw "expected one pure push"
     let readCell := fun (c : CellR) => match c.reg, home with
       | .fp, some (k, p) => if c.off == k then pure p else throw "other fp operand"
+      | .fp, none => do
+        unless c.off ≤ -3 && -c.off ≤ (args : Int) + 2 do throw "outside scalar inputs"
+        pure (Poly.atom (.arg (-c.off - 3).toNat))
       | _, _ => readStack s c
     let op := fun (b : DoI) => match b with
       | .cell c => readCell c
@@ -306,16 +310,57 @@ private def checkParams (p : V1.Sierra) (entry : Nat) (f : Fn) : Except String U
     pure n
   unless ret.sum == f.returns do throw "Sierra return layout differs"
 
+-- No internal caller can rely on a particular AP displacement. Each
+-- argument has an independent atom; the top return cells stay in ABI order.
+private def checkScalar (p : V1.Sierra) (entry : Nat) (f : Fn) (a b : List Ins) :
+    Except String Unit := do
+  let [sf] := p.funcs | throw "expected a single scalar entry"
+  unless sf.entry == entry && f.returns > 0 && f.params ≤ 1024 do throw "scalar signature"
+  for ty in sf.params.map Prod.snd ++ sf.rets do
+    let some d := p.types.lookup ty | throw "unknown argument"
+    unless d.generic == "felt252" && d.args.isEmpty do throw "expected felt252"
+  checkParams p entry f
+  unless b.length < a.length && words b ≤ words a && a.length ≤ 1025 do
+    throw "expected fewer pushes and no growth"
+  let replay := fun (code : List Ins) => do
+    let ⟨.ret, false, []⟩ :: rev := code.reverse | throw "missing scalar ret"
+    unless f.returns ≤ rev.length do throw "short return"
+    for i in rev do
+      let .assert dst _ := i.body | throw "non-scalar instruction"
+      unless dst == ap 0 do throw "expected fresh AP cell"
+    let stack ← evalStraight [] rev.reverse none f.params
+    pure (vector f.returns stack)
+  unless matchesVec (← replay a) (← replay b) do throw "changed scalar result"
+
 /-- Check the binary powering pass against the supplied unmetered Sierra
 signature and CASM input. No filename in the certificate is authoritative. -/
 def check (s old new cert : Json) : Except String String := do
   let checked ← Rewrite.check "hc-cert/casm-power/v1" (fun p entry f a b j => do
-      if (j.getObjValAs? String "kind").toOption == some "zero_range" then
+      if (j.getObjValAs? String "kind").toOption == some "algebra" then
+        checkScalar p entry f a b
+      else if (j.getObjValAs? String "kind").toOption == some "zero_range" then
         ZeroRange.check p entry f a b j cert
       else
         checkParams p entry f
         checkBlock f a b j) s old new cert
   pure s!"accepted: casm-power, {checked} function(s), canonical digits and squared transitions \
     (refine_countdown, matchesVec_sound). Unmetered, typed inputs, CASM lift and return-cell ABI trusted."
+
+/-- Bind the caller-selected profile and exact input and output bytes before
+replaying the ordinary structural witness. A bare v1 proof cannot be used here. -/
+def checkBound (target : String) (source old new : ByteArray) (cert : Json) :
+    Except String String := do
+  unless ["2.19.6", "2.22.0"].contains target do throw "unsupported Cairo target"
+  let witness ← cert.getObjVal? "witness"
+  let expected := Json.mkObj [
+    ("format", .str "hc-cert/algebra/v1"), ("target", .str target),
+    ("field", .str "felt252"), ("gas", .bool false),
+    ("source", .str (Sha256.hexDigest source)), ("old", .str (Sha256.hexDigest old)),
+    ("new", .str (Sha256.hexDigest new)), ("witness", witness)]
+  unless cert == expected do throw "algebra certificate binding mismatch"
+  let parse := fun (bytes : ByteArray) => do
+    let some text := String.fromUTF8? bytes | throw "invalid UTF-8"
+    Json.parse text
+  check (← parse source) (← parse old) (← parse new) witness
 
 end HairyCairoChecker.Opt.Power
