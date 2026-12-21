@@ -244,15 +244,15 @@ private def executionLayout (j : Json) (c : V1.Casm) (signedImmediates := false)
 
 -- A consumer supplies the source name and numerical target id independently.
 -- Debug names, path names and artifact digests never select a proof.
-private def checkDerived (version fid sierra casm cert : String) (source : Option (String × String))
-    (lowered : Option (String × String)) : IO UInt32 := do
-  let src ← source.mapM fun (path,name) => do pure (← IO.FS.readBinFile path,name)
+private def readProduct (version fid sierra casm cert : String)
+    (lowered : Option (String × String)) :
+    IO (Except String (Source.Infer.Product × List (String × Json))) := do
   let (sb,sj) ← captureJson sierra
   let (cb,cj) ← captureJson casm
   let (tb,tj) ← captureJson cert
   let lir ← lowered.mapM fun (l,w) => do pure (← captureJson l, ← captureJson w)
   let sh := Sha256.hexDigest sb
-  let result : Except String Json := do
+  return do
     let v := Source.Translation.target (← profile version)
     let some id := fid.toNat? | throw "expected numeric Sierra function id"
     checkVersion sj
@@ -272,6 +272,19 @@ private def checkDerived (version fid sierra casm cert : String) (source : Optio
     let md : V1.Meta := { gas := ← Gas.amountRows p (fun _ => pure 0) }
     let ⟨r,h⟩ ← V1.Automatic.attach (V1.Automatic.check p c t md)
     unless t.complete && r.kernel && r.uncertified.isEmpty do throw "incomplete backend"
+    return (⟨p,c,t,md,r,f,h⟩,extra ++ [
+      ("upstream",.str v.marker),("function_id",.num id),
+      ("execution",.str "constructed-through-ret"),("soundness",.str "Automatic.Run"),
+      ("backend",receiptJson sh cb tb none none r false false)])
+
+private def checkDerived (version fid sierra casm cert : String) (source : Option (String × String))
+    (lowered : Option (String × String)) : IO UInt32 := do
+  let src ← source.mapM fun (path,name) => do pure (← IO.FS.readBinFile path,name)
+  let product ← readProduct version fid sierra casm cert lowered
+  let result : Except String Json := do
+    let (a,extra) ← product
+    let f := a.f
+    let h := a.accepted
     let scope : Except String (Nat × List (String × Json)) := do
       match src with
       | none =>
@@ -283,15 +296,51 @@ private def checkDerived (version fid sierra casm cert : String) (source : Optio
           ("source_sha256",.str (Sha256.hexDigest bytes))])
     let (nodes,fields) ← scope.mapError fun e => s!"statement {f.entry}: {e}"
     return Json.mkObj (fields ++ extra ++ [
-      ("format",.str "hc-check/derived/v1"),("upstream",.str v.marker),("function_id",.num id),
-      ("search_nodes",.num nodes),("execution",.str "constructed-through-ret"),
-      ("soundness",.str "Automatic.Run"),("production",.bool false),
-      ("backend",receiptJson sh cb tb none none r false false)])
+      ("format",.str "hc-check/derived/v1"),("search_nodes",.num nodes),("production",.bool false)])
   match result with
   | .ok j => IO.println j.compress; return 0
   | .error e =>
     IO.eprintln (Json.mkObj [("scope",.str "refused"),("function",.str fid),
       ("entry",.str (source.map Prod.snd |>.getD fid)),("obligation",.str e)]).compress
+    return 1
+
+private def compareSourceProducts (whole : Bool) (version path entry policy lhs left rhs right : String) :
+    IO UInt32 := do
+  let bytes ← IO.FS.readBinFile path
+  let load := fun id (dir : String) => readProduct version id (dir ++ "/sierra.json")
+    (dir ++ "/casm.json") (dir ++ "/cert.json") (some (dir ++ "/lir.json",dir ++ "/lir-cert.json"))
+  let baseline ← load lhs left
+  let candidate ← load rhs right
+  let describe := fun (fields : List (String × Json)) (res : Source.Infer.Cover × Nat) =>
+    let (lo,hi) := res.1.bounds
+    Json.mkObj (fields ++ [("search_nodes",.num res.2),("min_steps",.num lo),("max_steps",.num hi)])
+  let result : Except String Json := do
+    let mode : Source.Infer.Policy ← match policy with
+      | "equivalent" => pure .equivalent
+      | "non-increasing" => pure .nonIncreasing
+      | "strict" => pure .strict
+      | _ => throw "unknown step policy"
+    let (a,x) ← baseline.mapError ("baseline: " ++ ·)
+    let (b,y) ← candidate.mapError ("candidate: " ++ ·)
+    let common := [("format",Json.str "hc-check/products/v1"),
+      ("source_sha256",.str (Sha256.hexDigest bytes)),("policy",.str policy),
+      ("metric",.str "constructed-vm-steps-including-ret"),("production",.bool false)]
+    if whole then
+      let ⟨rows,_⟩ ← Source.Infer.compareAll a b bytes mode
+      let table := rows.map fun (name,i,l,r) => Json.mkObj [
+        ("entry",.str name),("function_id",.num i),
+        ("baseline",describe [] l),("candidate",describe [] r)]
+      let backend := fun (fields : List (String × Json)) =>
+        Json.mkObj (fields.filter (·.1 != "function_id"))
+      return Json.mkObj (common ++ [("scope",.str "all-declarations-all-field-inputs"),
+        ("entries",.arr table.toArray),("baseline",backend x),("candidate",backend y)])
+    let ⟨(l,r),_⟩ ← Source.Infer.compareProducts a b bytes entry mode
+    return Json.mkObj (common ++ [("scope",.str "all-source-field-inputs"),("entry",.str entry),
+      ("baseline",describe x l),("candidate",describe y r)])
+  match result with
+  | .ok j => IO.println j.compress; return 0
+  | .error e =>
+    IO.eprintln (Json.mkObj [("scope",.str "refused"),("entry",.str entry),("obligation",.str e)]).compress
     return 1
 
 -- The unmetered and metered proof families use the same input reader.
@@ -688,6 +737,14 @@ private def checkRewrite (old new cert : String) (check : Json → Json → Json
 def main (args : List String) : IO UInt32 := do
   try
     match args with
+    | ["suggest-field",src] =>
+      match Source.Factor.suggest (← IO.FS.readBinFile src) with
+      | .ok proposal => IO.println proposal; return 0
+      | .error e => IO.eprintln e; return 1
+    | ["entry-compare",v,src,name,policy,a,x,b,y,"--no-gas","--json"] =>
+      compareSourceProducts false v src name policy a x b y
+    | ["unit-compare",v,src,policy,x,y,"--no-gas","--json"] =>
+      compareSourceProducts true v src "*" policy "0" x "0" y
     | ["source-prove",v,src,name,id,s,c,t,"--no-gas","--json"] =>
       checkDerived v id s c t (some (src,name)) none
     | ["source-prove",v,src,name,id,s,c,t,"--lir",l,w,"--no-gas","--json"] =>
@@ -696,6 +753,9 @@ def main (args : List String) : IO UInt32 := do
       checkDerived v id s c t none none
     | [] =>
       IO.eprintln "usage: hc-check [--meta <m>] <certificate.json>... \
+        | hc-check suggest-field <source> \
+        | hc-check unit-compare <target> <source> <policy> <dir> <dir> --no-gas --json \
+        | hc-check entry-compare <target> <source> <entry> <policy> <id> <dir> <id> <dir> --no-gas --json \
         | hc-check source-prove <target> <source> <entry> <id> <sierra> <casm> <cert> [--lir <l> <w>] --no-gas --json \
         | hc-check sierra-casm-prove <target> <id> <sierra> <casm> <cert> --no-gas --json \
         | hc-check source-eval <target> <source> \

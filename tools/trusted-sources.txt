@@ -55,4 +55,4 @@ spec/HairyCairoSpec/Math Inspect
 spec/HairyCairoSpec/Refine MathInspect SignedWitness SymbolicStep
 spec/HairyCairoSpec/Source SignedCast SignedOps FieldProgram
 checker/HairyCairoChecker/Math Inspect InspectDispatch InspectSite InspectTrace
-checker/HairyCairoChecker/Source SignedPair SymbolicTrace Infer Derive Invert
+checker/HairyCairoChecker/Source SignedPair SymbolicTrace Infer Derive Invert Polynomial Products Factor

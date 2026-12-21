@@ -23,6 +23,7 @@ inductive Expr where
   | mul (x y : Expr)
   /-- Cairo equality with zero and both continuations. -/
   | test (x yes no : Expr)
+  deriving DecidableEq
 
 /-- Source evaluation has no dependency on either IR or the CASM evaluator. -/
 def Expr.eval (e : Nat → Felt) : Expr → Felt
@@ -71,6 +72,7 @@ private def lex : List Char → String → List String → Bool → Except Strin
   | c :: cs, _, a, true => lex cs "" a (c != '\n')
   | '/' :: '/' :: cs, s, a, false => lex cs "" (flush s a) true
   | '-' :: '>' :: cs, s, a, false => lex cs "" ("->" :: flush s a) false
+  | '!' :: '=' :: cs, s, a, false => lex cs "" ("!=" :: flush s a) false
   | '=' :: '=' :: cs, s, a, false => lex cs "" ("==" :: flush s a) false
   | c :: cs, s, a, false =>
     if c.isAlphanum || c == '_' then lex cs (s.push c) a false
@@ -129,8 +131,9 @@ private def expr (fs : Functions) : Nat → Scope → Nat → Parser Expr
         pure y
       else if ← eat "if" then
         let c ← expr fs n env 1
-        expect "=="
-        expect "0"
+        let ne ← eat "!="
+        unless ne do expect "=="
+        let rhs ← expr fs n env 1
         expect "{"
         let y ← expr fs n env 1
         expect "}"
@@ -138,7 +141,10 @@ private def expr (fs : Functions) : Nat → Scope → Nat → Parser Expr
         expect "{"
         let z ← expr fs n env 1
         expect "}"
-        pure (.test c y z)
+        let test := match rhs with
+          | .num v => if v == 0 then c else Expr.sub c rhs
+          | _ => Expr.sub c rhs
+        pure (if ne then .test test z y else .test test y z)
       else if let some k := (← peek).toNat? then
         unless k < PRIME && toString k == (← peek) do throw "noncanonical field literal"
         discard next
@@ -164,7 +170,7 @@ private def expr (fs : Functions) : Nat → Scope → Nat → Parser Expr
     unless fits 4096 [x] do throw "expression expansion bound"
     return x
 
-private def program (entry : String) (fuel : Nat) : Parser Function := do
+private def program (fuel : Nat) : Parser Functions := do
   let mut fs : Functions := []
   for _ in [:fuel] do
     if (← get).isEmpty then break
@@ -196,15 +202,20 @@ private def program (entry : String) (fuel : Nat) : Parser Function := do
     let body ← expr fs fuel env 1
     expect "}"
     fs := (id,⟨params.length,body⟩) :: fs
-  let some f := fs.lookup entry | throw s!"unknown entry {entry}"
+  return fs.reverse
+
+/-- Resolve all declarations, in source order, before selecting any entry. -/
+def readAll (bytes : ByteArray) : Except String (List (String × Function)) := do
+  let some s := String.fromUTF8? bytes | throw "invalid UTF-8"
+  let ts ← lex s.toList "" [] false
+  unless ts.length ≤ 4096 do throw "source token bound"
+  let (f,[]) ← (program (ts.length+1)).run ts | throw "trailing tokens"
   return f
 
 /-- Parse one complete unit. Unsupported syntax and ambiguous bindings fail closed. -/
 def read (bytes : ByteArray) (entry : String) : Except String Function := do
-  let some s := String.fromUTF8? bytes | throw "invalid UTF-8"
-  let ts ← lex s.toList "" [] false
-  unless ts.length ≤ 4096 do throw "source token bound"
-  let (f,[]) ← (program entry (ts.length+1)).run ts | throw "trailing tokens"
+  let fs ← readAll bytes
+  let some f := fs.lookup entry | throw s!"unknown entry {entry}"
   return f
 
 end HairyCairoSpec.Source.FieldProgram

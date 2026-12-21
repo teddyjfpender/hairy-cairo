@@ -1,5 +1,6 @@
 import HairyCairoChecker.SierraCasm.Progress
 import HairyCairoChecker.Source.Infer
+import HairyCairoChecker.Source.Polynomial
 import HairyCairoSpec.Source.FieldProgram
 
 /-! # Replay an arbitrary proposal and eliminate every path premise
@@ -34,7 +35,12 @@ private def reduce (m : Image) : (x : Expr) →
     return ⟨.times a b,fun e ok => by rw [Expr.eval,h e ok,k e ok,Term.eval]⟩
   | .test x y z => do
     let ⟨a,h⟩ ← reduce m x
-    let ⟨b,k⟩ ← m.zero a
+    let some ⟨b,k⟩ := decideTest m a | do
+      -- A target may eliminate a branch only if both source outcomes agree.
+      let ⟨l,hl⟩ ← reduce m y
+      let ⟨r,hr⟩ ← reduce m z
+      let ⟨same⟩ ← sameValue m l r
+      return ⟨r,fun e ok => by simp [Expr.eval,hl e ok,hr e ok,same e ok]⟩
     if hb : b then
       let ⟨r,hr⟩ ← reduce m y
       return ⟨r,fun e ok => by rw [Expr.eval,h e ok,ite_eq_left ((k e ok).mpr hb),hr e ok]⟩
@@ -77,34 +83,6 @@ theorem Realizes.progress (proof : Realizes p c cert md r f args vs) :
   obtain ⟨image,steps,offset,t,run⟩ := proof.constructed
   exact ⟨image,steps,offset,t,run,fun _ _ path => run.progress path⟩
 
--- Normalize the same elementary identities on both sides. Only a proved
--- equality can change the expression compared at the return boundary.
-private def normal : (x : Term) → {v : Term // ∀ e, x.eval e = v.eval e}
-  | .atom i => ⟨.atom i,fun _ => rfl⟩
-  | .lit v => ⟨.lit v,fun _ => rfl⟩
-  | .plus x y =>
-    let ⟨a,h⟩ := normal x
-    let ⟨b,k⟩ := normal y
-    if hz : a = .lit 0 then ⟨b,fun e => by simp [Term.eval,h e,k e,hz]⟩
-    else if hz : b = .lit 0 then ⟨a,fun e => by simp [Term.eval,h e,k e,hz]⟩
-    else ⟨a.add b,fun e => by rw [Term.eval,h e,k e,Term.eval_add]⟩
-  | .minus x y =>
-    let ⟨a,h⟩ := normal x
-    let ⟨b,k⟩ := normal y
-    if hz : b = .lit 0 then ⟨a,fun e => by
-      rw [Term.eval,h e,k e,hz,Term.eval]
-      simpa [Fin.add_zero] using CairoPrime.sub_add (a.eval e) 0⟩
-    else if eq : a = b then ⟨.lit 0,fun e => by simp [Term.eval,h e,k e,eq]⟩
-    else ⟨.minus a b,fun e => by rw [Term.eval,h e,k e,Term.eval]⟩
-  | .times x y =>
-    let ⟨a,h⟩ := normal x
-    let ⟨b,k⟩ := normal y
-    if hz : a = .lit 0 then ⟨.lit 0,fun e => by simp [Fin.zero_mul,Term.eval,h e,hz]⟩
-    else if hz : b = .lit 0 then ⟨.lit 0,fun e => by simp [Fin.mul_zero,Term.eval,k e,hz]⟩
-    else if ho : a = .lit 1 then ⟨b,fun e => by simp [Fin.one_mul,Term.eval,h e,ho,k e]⟩
-    else if ho : b = .lit 1 then ⟨a,fun e => by simp [Fin.mul_one,Term.eval,k e,ho,h e]⟩
-    else ⟨.times a b,fun e => by rw [Term.eval,h e,k e,Term.eval]⟩
-
 private def Agrees (src : Option Expr) (e : Valuation) (vs : List Sierra.Value) : Prop :=
   ∀ x, src = some x → vs = [[x.eval e]]
 
@@ -116,22 +94,31 @@ private def compareSource (m : Image) (out : List (List Term)) (src : Option Exp
     let some ⟨v,h⟩ := reduce m x | throw "unresolved source branch"
     match ho : out with
     | [[y]] => do
-      let ⟨a,ha⟩ := normal v
-      let ⟨b,hb⟩ := normal y
-      let some ⟨eq⟩ := m.equal a b | throw "source result disagrees with return cell"
+      let some ⟨eq⟩ := sameValue m v y | throw "source result disagrees with return cell"
       return ⟨by
         intro e ok z hz
         rw [hs] at hz
         cases hz
         rw [ho]
-        rw [h e ok,ha e,eq e ok,← hb e]
+        rw [h e ok,eq e ok]
         rfl⟩
     | _ => throw "expected one scalar return"
 
+/-- Length before the restoring RET, evaluated on the actual branch of each input. -/
+def Cover.cost (e : Valuation) : Cover → Nat
+  | .leaf _ steps => steps
+  | .branch x l r => if x.eval e = 0 then l.cost e else r.cost e
+
+/-- Pin the length of the constructed run. Soundness still covers all permitted runs. -/
+def Timed (p : V1.Sierra) (c : V1.Casm) (cert : Cert) (md : Meta) (r : Report)
+    (f : SFunc) (args vs : List Sierra.Value) (n : Nat) : Prop :=
+  Realizes p c cert md r f args vs ∧
+    ∃ image offset t, Automatic.Execution p c cert md f args image n vs r offset t
+
 private def Complete (p : V1.Sierra) (c : V1.Casm) (cert : Cert) (md : Meta)
-    (r : Report) (f : SFunc) (args : List (List Term)) (src : Option Expr) (facts : List Fact) :=
+    (r : Report) (f : SFunc) (args : List (List Term)) (src : Option Expr) (facts : List Fact) (tree : Cover) :=
   ∀ e, Valid facts e → Automatic.Admissible p f (values e args) →
-    ∃ vs, Realizes p c cert md r f (values e args) vs ∧ Agrees src e vs
+    ∃ vs, Timed p c cert md r f (values e args) vs (tree.cost e) ∧ Agrees src e vs
 
 private theorem extend {e : Valuation} {fs : List Fact} {x : Fact}
     (h : Valid fs e) (k : x.Holds e) : Valid (x :: fs) e := by
@@ -142,16 +129,18 @@ private theorem extend {e : Valuation} {fs : List Fact} {x : Fact}
 
 private def replay (accepted : Automatic.check p c cert md = .ok r) (f : SFunc)
     (args : List (List Term)) (widths : List Nat) (o : Nat) (src : Option Expr) :
-    (facts : List Fact) → Cover →
-    Except String (PLift (Complete p c cert md r f args src facts))
+    (facts : List Fact) → (tree : Cover) →
+    Except String (PLift (Complete p c cert md r f args src facts tree))
   | facts, .branch x zero nonzero => do
     let ⟨left⟩ ← replay accepted f args widths o src (.same x (.lit 0) :: facts) zero
     let ⟨right⟩ ← replay accepted f args widths o src (.nonzero x :: facts) nonzero
     return ⟨by
       intro e valid adm
       by_cases h : x.eval e = 0
-      · exact left e (extend valid h) adm
-      · exact right e (extend valid h) adm⟩
+      · rw [Cover.cost,ite_eq_left h]
+        exact left e (extend valid h) adm
+      · rw [Cover.cost,ite_eq_right h]
+        exact right e (extend valid h) adm⟩
   | facts, .leaf frame steps => do
     let out := Sierra.splitBy widths (frame.drop (frame.length - widths.sum))
     let q : Plan := ⟨args,out,frame,[],facts,o,steps⟩
@@ -160,8 +149,8 @@ private def replay (accepted : Automatic.check p c cert md = .ok r) (f : SFunc)
     return ⟨by
       intro e valid adm
       obtain ⟨t,run⟩ := checked.run e valid adm
-      exact ⟨_,⟨⟨_,_,_,t,run⟩,fun _ _ _ _ other =>
-        Automatic.check_evaluated_sound accepted run.evaluated other⟩,same e valid⟩⟩
+      exact ⟨_,⟨⟨⟨_,_,_,t,run⟩,fun _ _ _ _ other =>
+        Automatic.check_evaluated_sound accepted run.evaluated other⟩,⟨_,_,_,run⟩⟩,same e valid⟩⟩
 
 private theorem fields (n k : Nat) (e : Valuation) :
     Typed (List.replicate n (scalar .field)) (values e (inputs k (List.replicate n 1))) := by
@@ -178,9 +167,10 @@ def Preserves (p : V1.Sierra) (c : V1.Casm) (cert : Cert) (md : Meta) (r : Repor
   ∀ e, Realizes p c cert md r f (values e (inputs 0 (List.replicate fn.arity 1))) [[fn.body.eval e]]
 
 /-- Independent replay for an arbitrary source, program, certificate and cover. -/
-def checkCover (accepted : Automatic.check p c cert md = .ok r) (f : SFunc)
+def checkTimed (accepted : Automatic.check p c cert md = .ok r) (f : SFunc)
     (fn : Function) (o : Nat) (tree : Cover) :
-    Except String (PLift (Preserves p c cert md r f fn)) := do
+    Except String (PLift (∀ e, Timed p c cert md r f
+      (values e (inputs 0 (List.replicate fn.arity 1))) [[fn.body.eval e]] (tree.cost e))) := do
   let ⟨ins⟩ ← verify (Automatic.inputDomains p f = some (List.replicate fn.arity (scalar .field)))
     "source parameter domains"
   let ⟨_⟩ ← verify (Automatic.outputDomains p f = some [scalar .field]) "source result domain"
@@ -190,6 +180,13 @@ def checkCover (accepted : Automatic.check p c cert md = .ok r) (f : SFunc)
     intro e
     obtain ⟨vs,run,eq⟩ := full e (by simp [Valid]) ⟨_,ins,fields _ _ e⟩
     exact eq _ rfl ▸ run⟩
+
+/-- Project the existing source theorem from checked timed replay. -/
+def checkCover (accepted : Automatic.check p c cert md = .ok r) (f : SFunc)
+    (fn : Function) (o : Nat) (tree : Cover) :
+    Except String (PLift (Preserves p c cert md r f fn)) := do
+  let ⟨proof⟩ ← checkTimed accepted f fn o tree
+  return ⟨fun e => (proof e).1⟩
 
 /-- All bindings are obtained from the consumer's source bytes and the actual
 checked entry. Search produces data, replay supplies the proof. -/
@@ -250,6 +247,6 @@ def sierra (accepted : Automatic.check p c cert md = .ok r) (f : SFunc)
     have all := full e (by simp [Valid])
     rw [eq] at all
     obtain ⟨vs,run,_⟩ := all ⟨_,h,ok⟩
-    exact ⟨vs,run⟩⟩
+    exact ⟨vs,run.1⟩⟩
 
 end HairyCairoChecker.Source.Infer

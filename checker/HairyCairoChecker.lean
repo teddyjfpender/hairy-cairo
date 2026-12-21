@@ -1,4 +1,5 @@
-import HairyCairoChecker.Source.Derive
+import HairyCairoChecker.Source.Products
+import HairyCairoChecker.Source.Factor
 import HairyCairoChecker.Math.Inspect
 import HairyCairoChecker.Source.SignedPair
 /-
