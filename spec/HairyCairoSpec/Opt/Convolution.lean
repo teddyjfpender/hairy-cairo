@@ -1,3 +1,4 @@
+import HairyCairoSpec.Opt.Poly
 import HairyCairoSpec.Felt
 
 /-! # A finite certificate for cyclic convolution over the Cairo field
@@ -57,6 +58,55 @@ def row (n : Nat) (a : Nat → Nat → Felt) (x : Nat → Felt) (r : Nat) : Felt
 def cyclic (n : Nat) (x y : Nat → Felt) (k : Nat) : Felt :=
   total (List.range n) fun i => total (List.range n) fun j =>
     (if (i+j)%n = k then 1 else 0 : Felt) * (x i * y j)
+
+/-- Sparse form used by the checker to recognize original code. -/
+def coefficient (n : Nat) (x y : Nat → Atom) (k : Nat) : Poly :=
+  (List.range n).map fun i => (1, [x i, y ((k+n-i)%n)])
+
+private theorem rotate {i j k n : Nat} (hi : i < n) (hj : j < n) (hk : k < n) :
+    (i+j)%n = k ↔ j = (k+n-i)%n := by
+  by_cases a : i+j < n
+  · rw [Nat.mod_eq_of_lt a]
+    by_cases b : k+n-i < n
+    · rw [Nat.mod_eq_of_lt b]; omega
+    · rw [Nat.mod_eq_sub_mod (show n ≤ k+n-i by omega), Nat.mod_eq_of_lt (by omega)]; omega
+  · rw [Nat.mod_eq_sub_mod (show n ≤ i+j by omega), Nat.mod_eq_of_lt (by omega)]
+    by_cases b : k+n-i < n
+    · rw [Nat.mod_eq_of_lt b]; omega
+    · rw [Nat.mod_eq_sub_mod (show n ≤ k+n-i by omega), Nat.mod_eq_of_lt (by omega)]; omega
+
+private theorem select (is : List Nat) (r : Nat) (f : Nat → Felt) (hd : is.Nodup) :
+    total is (fun j => (if j = r then 1 else 0 : Felt) * f j) = if r ∈ is then f r else 0 := by
+  induction is with
+  | nil => simp [total]
+  | cons i is ih =>
+    obtain ⟨h,hd⟩ := List.nodup_cons.mp hd
+    rw [total, ih hd]
+    by_cases e : i = r
+    · subst i; simp [h] <;> grind
+    · simp [e, Ne.symm e] <;> grind
+
+/-- The polynomial compared against each input root denotes exactly the
+coefficient used in the transform theorem, in every valuation of the frame. -/
+theorem coefficient_eval (ρ : Val) (n : Nat) (x y : Nat → Atom) (k : Nat) (hk : k < n) :
+    Poly.eval ρ (coefficient n x y k) = cyclic n (ρ ∘ x) (ρ ∘ y) k := by
+  have expand (is : List Nat) :
+      Poly.eval ρ (is.map fun i => (1, [x i, y ((k+n-i)%n)])) =
+      total is (fun i => ρ (x i) * ρ (y ((k+n-i)%n))) := by
+    induction is with
+    | nil => rfl
+    | cons i is ih => simp only [List.map_cons, Poly.eval, Mono.eval, total, ih]; grind
+  rw [coefficient, expand, cyclic]
+  apply congrTotal
+  intro i hi
+  have hi' := List.mem_range.mp hi
+  let r := (k+n-i)%n
+  have hr : r ∈ List.range n := List.mem_range.mpr (Nat.mod_lt _ (by omega))
+  rw [← ite_eq_left hr (t := ρ (x i) * ρ (y r)) (e := (0 : Felt)),
+      ← select (List.range n) r (fun j => ρ (x i) * ρ (y j)) List.nodup_range]
+  apply congrTotal
+  intro j hj
+  simp only [rotate hi' (List.mem_range.mp hj) hk, Function.comp_apply, r]
 
 /-- Finite matrix obligations. The inverse matrix includes normalization. -/
 def valid (n : Nat) (a b : Nat → Nat → Felt) : Bool :=

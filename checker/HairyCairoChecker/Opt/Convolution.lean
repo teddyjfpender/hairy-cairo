@@ -1,3 +1,4 @@
+import HairyCairoChecker.Opt.Casm
 import HairyCairoSpec.Opt.Convolution
 import HairyCairoSpec.Casm.Encoding
 import HairyCairoChecker.Sha256
@@ -115,6 +116,61 @@ private def matrix (n : Nat) (w scale : Felt) : Array (Array Felt) :=
 
 private def entry (m : Array (Array Felt)) (i j : Nat) : Felt :=
   ((m[i]?.getD #[])[j]?).getD 0
+
+-- Re-index only the declared arguments. All temporary references remain
+-- relative to the new kernel. No scratch cell preceding the kernel is visible.
+private def lowerPush (slots : List Int) (i : Ins) : Except String (Instruction × Nat) := do
+  let .assert dst rhs := i.body | throw "expected arithmetic push"
+  unless i.incAp && i.hints.isEmpty do throw "expected fresh unhinted cell"
+  let cell := fun (c : CellR) => do
+    if c.reg == .ap then
+      unless -32768 ≤ c.off && c.off ≤ 0 do throw "bad temporary"
+      pure (Register.ap, Offset.ofInt c.off)
+    else
+      let index := slots.idxOf (c.off+2)
+      unless index < slots.length do throw "unknown transform argument"
+      pure (Register.fp, Offset.ofInt (index - (slots.length : Int) - 2))
+  let (reg, off) ← cell dst
+  let (a, b, op) ← match rhs with
+    | .cell v => pure (none, DoI.cell v, Res.op1)
+    | .bin mul a b => pure (some a, b, if mul then Res.mul else Res.add)
+    | _ => throw "unsupported transform operand"
+  let (r, u) ← match a with
+    | none => pure (Register.fp, Offset.ofInt (-1))
+    | some v => cell v
+  let (addr, v, imm) ← match b with
+    | .imm k => do
+      unless 0 ≤ k && k < (PRIME : Int) do throw "noncanonical twiddle"
+      pure (Op1Addr.imm, Offset.ofInt 1, k.toNat)
+    | .cell c => do
+      let (s,t) ← cell c
+      pure (if s == .ap then Op1Addr.ap else Op1Addr.fp, t, 0)
+  return (⟨off,u,v,reg,r,addr,op,.regular,.add1,.assertEq,.stone⟩, imm)
+
+/-- Validate a transform embedded in a larger straight-line entry. Reuse the
+standalone symbolic interpreter and the same all-input matrix certificate. -/
+def checkRegion (n : Nat) (slots : List Int) (code : List Ins) : Except String Unit := do
+  unless [4,8,16,32,64,128].contains n && slots.length == 2*n &&
+      code.length > n && code.length ≤ 4096 do throw "invalid transform dimensions"
+  let root := power 3 ((PRIME-1)/n) 252
+  let some inv := Felt.inverse? root | throw "noninvertible root"
+  let some scale := Felt.inverse? (Felt.ofNat' n) | throw "noninvertible length"
+  unless power root n 8 == 1 && power root (n/2) 8 == -1 do throw "wrong order"
+  let a := matrix n root 1
+  let b := matrix n inv scale
+  let mut freq := 0
+  let mut stack := #[]
+  let stop := code.length - n
+  for ins in code do
+    let (i, imm) ← lowerPush slots ins
+    let (v, next) ← step n a stack freq i imm
+    unless (i.res == .op1) == decide (stack.size ≥ stop) do throw "bad kernel boundary"
+    if stack.size ≥ stop then
+      let some coeff := b[stack.size-stop]? | throw "unexpected output"
+      unless v == ⟨.product, coeff⟩ do throw "changed inverse or coefficient order"
+    stack := stack.push v
+    freq := next
+  unless freq == n && compact n (entry a) (entry b) do throw "invalid transform identity"
 
 private def check (full : Bool) (target : String) (n : Nat) (raw : ByteArray) (cert : Json) :
     Except String Unit := do

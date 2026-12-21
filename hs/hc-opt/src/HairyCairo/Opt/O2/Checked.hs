@@ -4,7 +4,7 @@
 -- the exact bytes we emit. Refusal leaves both output files untouched.
 module HairyCairo.Opt.O2.Checked (runChecked, runPlanned, runLocalPlan, withScratch, verdict) where
 
-import Control.Exception (bracket)
+import Control.Exception (bracket, evaluate)
 import Control.Monad (unless)
 import Data.Aeson (Value, eitherDecodeStrict', encode, object, (.=))
 import qualified Data.ByteString.Lazy.Char8 as BL
@@ -89,7 +89,11 @@ runPass name pass = do
   prog <- either (abort 2) pure (decodeProgram sourceBytes)
   doc <- either (abort 2) pure (eitherDecodeStrict' inputBytes)
   inputDoc <- either (abort 2) pure (decodeDoc doc)
-  (result, witness) <- pass checker sierra input prog inputDoc >>= either (abort 3) pure
+  let propose = pass checker sierra input prog inputDoc >>= evaluate
+  proposal <- if name == "power"
+    then timeout 30000000 propose >>= maybe (abort 3 "cyclic: search timed out") pure
+    else propose
+  (result, witness) <- either (abort 3) pure proposal
   let output = encode (encodeDoc (tool <> " 1") result) <> "\n"
       digest = showDigest . sha256
       envelope = case flags of

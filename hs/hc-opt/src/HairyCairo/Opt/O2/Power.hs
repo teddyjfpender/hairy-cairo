@@ -7,6 +7,7 @@ module HairyCairo.Opt.O2.Power
   , digitCheck
   ) where
 
+import Control.Applicative ((<|>))
 import Control.Monad (foldM, forM, forM_, guard, zipWithM)
 import Control.Monad.Trans.State.Strict (State, get, put, runState)
 import Data.Aeson (Value, object, (.=))
@@ -14,6 +15,7 @@ import Data.List (find)
 import qualified Data.Map.Strict as Map
 import qualified Data.Set as Set
 import qualified HairyCairo.Opt.O2.Algebra as Algebra
+import qualified HairyCairo.Opt.O2.Convolution as Convolution
 import HairyCairo.Opt.O2.Casm
 import HairyCairo.Opt.O2.Rewrite
 import HairyCairo.Opt.O2.ZeroRange (zeroRange)
@@ -323,10 +325,13 @@ powerProgram prog doc = do
     [_, _] -> apply withRange
     _ -> pure standard
   where
-    apply plan = rewriteProgram "hc-cert/casm-power/v1" "no pure affine counter loop" plan prog doc
+    reason = case docFunctions doc of
+      [f] | fParams f >= 8 -> "cyclic: no complete supported group with fewer steps and no word growth"
+      _ -> "no pure affine counter loop"
+    apply plan = rewriteProgram "hc-cert/casm-power/v1" reason plan prog doc
     withScalar p fn block = case candidate p fn block of
       Just pair -> Just pair
-      Nothing -> Algebra.standalone p fn block
+      Nothing -> Convolution.candidate p fn block <|> Algebra.standalone p fn block
     withRange p fn block = case zeroRange p fn block of
       Just pair -> Just pair
       Nothing -> candidate p fn block
