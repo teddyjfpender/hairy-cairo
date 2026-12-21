@@ -37,7 +37,7 @@ LABEL_SOURCES = (
      "HairyCairoChecker.Gas.Compose.GasContractId.", "HairyCairoChecker.Gas.Compose.Composed"),
 )
 CONTRACT_SCOPES = {"external_air", "external_rc96", "external_circuit", "external_system",
-                   "external_random", "external_cheatcode", "external_arena", "external_dictionary",
+                   "external_random", "external_cheatcode", "external_arena",
                    "external_squash", "runtime_table", "runtime_return", "external_boxed_guarantee",
                    "deferred", "range_check", "allocation", "gas_metadata"}
 

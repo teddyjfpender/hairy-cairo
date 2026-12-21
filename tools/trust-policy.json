@@ -7,8 +7,8 @@
     "spec/HairyCairoSpec/Gas/Host.lean": "0667332c1cceed646957a7b8c02c08cb430bed969d01aa0bc9a09b54a3d8a5bc",
     "spec/HairyCairoSpec/Trust/Allocator.lean": "55fcb4ed1c4f2cd9f57355e78b620c24b4ac3366f27139af71df4b1096ee506d",
     "spec/HairyCairoSpec/Trust/Contracts.lean": "42e7b06260039e2bff70fe3b4627e49c93988b9443aff053c52dd4d060b472a6",
-    "spec/HairyCairoSpec/Trust/Host.lean": "e9ab9ae5c26606223d5f790abc58ac2cb7311098392ac8c21895897acd6dcabe",
-    "spec/HairyCairoSpec/Trust/Runtime.lean": "aa7a65a9830837dcd8269f4e360e0794f1a397979a907ab0dc6a9e233b1b1f21"
+    "spec/HairyCairoSpec/Trust/Host.lean": "0143db87a47ee5fd873bf66847389b0da94063591fc606a14efb411705d9eb89",
+    "spec/HairyCairoSpec/Trust/Runtime.lean": "f750dbfed0404a8c6018c8972e4501e9d5375f9ed4f204becc36775e5bee678f"
   },
   "contracts": [
     {
@@ -218,7 +218,7 @@
         "external_random"
       ],
       "premises": [
-        "the boxes the run's ec_state_init invocations returned are below 2^64 and pairwise disjoint (EcInitAlloc over Host.ecBoxes); the sampled point's distribution is not claimed"
+        "the boxes the run's ec_state_init invocations returned, taken from the exact log Host.Traced (none omitted), are below 2^64 and pairwise disjoint (EcInitAlloc over Host.ecBoxes); the sampled point's distribution is not claimed"
       ]
     },
     {
@@ -247,20 +247,6 @@
       ],
       "premises": [
         "at each logged felt252_dict_new, the arena's counts and next info slot fit without wrapping, finalization does not exceed allocation, and allocated starts are distinct (ArenaFresh)"
-      ]
-    },
-    {
-      "id": "runtime.dict_access",
-      "family": "runtime",
-      "lean": "HairyCairoChecker.V1.Host.HostId.dict_access",
-      "contract": "HairyCairoSpec.Trust.DictAccessGet",
-      "module": "spec/HairyCairoSpec/Trust/Runtime.lean",
-      "theorem": "HairyCairoChecker.V1.Host.host_discharged",
-      "scopes": [
-        "external_dictionary"
-      ],
-      "premises": [
-        "each logged dictionary entry get or finalize record is one step of a contiguous, consistent access history from zero (DictAccessGet, DictAccessFinalize over Dictionary.Contract)"
       ]
     },
     {

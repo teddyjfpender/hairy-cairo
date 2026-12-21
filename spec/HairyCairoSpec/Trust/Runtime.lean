@@ -20,14 +20,13 @@ returns.
 * `ArenaFresh` (`runtime.segment_arena`). At an actual `felt252_dict_new`
   allocation, the segment arena's counters and info slot fit without
   wrapping and its allocated starts are distinct (`ArenaContract`).
-* `DictAccess` (`runtime.dict_access`). The three-cell access at an actual
-  `felt252_dict_entry_get` or `felt252_dict_entry_finalize` record is a
-  step of a contiguous, consistent access history from zero
-  (`Dictionary.Contract`). This is the fallback for the in-model route: the
-  squash summary already proves such a history for the whole squashed
-  segment (`Squash.core_summary`, `Squash.contract_at`); retiring this
-  contract needs a whole-path dictionary ghost state linking each access to
-  the segment that is later squashed.
+* No `runtime.dict_access` contract is declared. A premise stated per
+  access (`∃ before after, Dictionary.Contract …` at each get or finalize)
+  lets every access choose its own history start, so it does not imply
+  that a read returns the last value written to its key in the same
+  dictionary. `external_dictionary` stays open until each access is linked
+  to its arena segment, from which `Squash.core_summary` and
+  `Squash.contract_at` already give the single history.
 * `SquashRuntime` (`runtime.dict_squash`). At an actual squash, the runner's
   pointers are canonical, the dictionary is the registered arena segment
   that ends at the squashed pointer (`Squash.Registered`), and the output
@@ -59,20 +58,6 @@ inputs `vs` performed satisfies the arena conditions. -/
 def ArenaFresh (H : Heap) (vs : List Value) : Prop :=
   ∀ p a info count finalized start, vs = [[p]] → Address p a →
     Allocation H a info count finalized start → ArenaContract H info count finalized
-
-/-! ## `runtime.dict_access` -/
-
-/-- **Dictionary access, entry get.** The access opened by the record with
-inputs `vs` is a step of a consistent history. -/
-def DictAccessGet (H : Heap) (vs : List Value) : Prop :=
-  ∀ p key a previous, vs = [[p], [key]] → Address p a → Open H a key previous →
-    ∃ before after, Contract H a (a + 3) before after
-
-/-- **Dictionary access, entry finalize.** The access closed by the record
-with inputs `vs` is a step of a consistent history. -/
-def DictAccessFinalize (H : Heap) (vs : List Value) : Prop :=
-  ∀ p value b, vs = [[p], [value]] → Address p b → Close H b value →
-    3 ≤ b ∧ ∃ before after, Contract H (b - 3) b before after
 
 /-! ## `runtime.dict_squash` -/
 

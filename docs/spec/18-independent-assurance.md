@@ -957,7 +957,6 @@ and always prints the policy-off view as well. See the
 | `runtime.ec_init_alloc` | `Trust.EcInitAlloc` | `external_random` |
 | `host.cheatcode` | `Trust.CheatcodeAnswered` | `external_cheatcode` |
 | `runtime.segment_arena` | `Trust.ArenaFresh` | `external_arena` |
-| `runtime.dict_access` | `Trust.DictAccessGet` | `external_dictionary` |
 | `runtime.dict_squash` | `Trust.SquashRuntime` | `external_squash` |
 | `runtime.builtin_costs` | `Trust.BuiltinCosts` | `runtime_table` |
 | `host.returned_block` | `Trust.ReturnedBlock` | `deferred`, `external_boxed_guarantee` and that producer's word settlement |
