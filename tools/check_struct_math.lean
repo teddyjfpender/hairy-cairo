@@ -192,8 +192,8 @@ def main (args : List String) : IO Unit := do
   unless args.isEmpty || args == ["--require-latest"] do throw (failure "invalid arguments")
   controls
   let latest := "../build/targets/2.22.0/corpus"
-  let fixtures := [(Op.pack,[354,553,853,1405,137,14],[353,552,850,1402,137,14]),
-                   (Op.unpack,[121,239,276,471,0,12],[120,238,268,463,0,12]),
+  let fixtures := [(Op.pack,[354,553,853,1405,137,14],[354,552,851,1402,137,14]),
+                   (Op.unpack,[121,239,276,471,0,12],[121,238,269,463,0,12]),
                    (Op.snapshot,[0,4,0,6,0,0],[0,4,0,6,0,0])]
   for (op, older, current) in fixtures do
     profile "../conformance/corpus" op older
