@@ -224,30 +224,38 @@ private def mem (w : Case) : Memory := fun i =>
 private abbrev live (w : Case) (s : Registers) : Prop :=
   1 ≤ s.pc ∧ s.pc ≤ 21 ∧ s.ap ≤ w.final.ap ∧ ¬ ((s.pc = 14 ∨ s.pc = 21) ∧ s.fp = base w)
 
+-- The body must also prove the return to its caller. Computing the
+-- instruction prefix alone does not constrain the saved return address.
 set_option maxRecDepth 6000 in
 set_option maxHeartbeats 1000000 in
 private theorem body (w : Case) :
     let k := inner w
-    RunS (mem w) (live w) 9 ⟨1, k, k⟩ ⟨14, k + 9, k⟩ := by
+    RunS (mem w) (live w) 9 ⟨1, k, k⟩ ⟨14, k + 9, k⟩ ∧
+    Step (mem w) ⟨14, k + 9, k⟩
+      (if w.offset = 0 then V1.Automatic.exit w.final else w.final) := by
   let a := w.pair.1
   let b := w.pair.2
   have sub := congrArg some (CairoPrime.sub_add (a*b+a) b)
   have mul := congrArg some (product a b)
   have zero := congrArg some (Fin.zero_add (a*b+a-b))
   have last := congrArg some (Fin.zero_add (quotient a b))
-  cases w <;> derive_casm program using assumption
+  constructor
+  · cases w <;> derive_casm program using assumption
+  · cases w <;> derive_ret program
 
 private theorem trace (w : Case) : RunS (mem w) (live w) w.steps (start w) w.final := by
   cases w with
-  | mix a b => exact body (.mix a b)
+  | mix a b => exact (body (.mix a b)).1
   | caller =>
     refine RunS.append (n := 3) (m := 10) ?_
-      (RunS.append (n := 9) (m := 1) (body .caller) ?_)
-    · derive_casm program using rfl
-    · derive_casm program using rfl
+      (RunS.append (n := 9) (m := 1) (body .caller).1
+        (.step (by decide) (body .caller).2 (.done _)))
+    derive_casm program using rfl
 
 private theorem ret (w : Case) : Step (mem w) w.final (V1.Automatic.exit w.final) := by
-  cases w <;> derive_ret program
+  cases w with
+  | mix a b => exact (body (.mix a b)).2
+  | caller => derive_ret program
 
 /-- All return PCs in the loaded code segment, and no builtins in this program. -/
 def ready (A : Annot) : Bool :=
