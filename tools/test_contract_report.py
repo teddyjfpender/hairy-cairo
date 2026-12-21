@@ -215,6 +215,32 @@ class Reports(unittest.TestCase):
                     self.assertRegex(row[4], "^(no|never)")
                 self.assertEqual(row[4].startswith("never"), ident in cc.trust_policy.NOT_MODELLED)
 
+    def test_dictionary_ids_have_run_checks_but_do_not_qualify(self):
+        records = deepcopy(self.records)
+        for record in records:
+            record["uses"] = sorted([*record["uses"], "runtime.segment_arena", "runtime.dict_squash"])
+            record["checks"].update(dictionary_arena="pass", dictionary_squash="pass", segments_disjoint="pass")
+        records[1]["checks"]["dictionary_squash"] = "fail"
+        records[1]["checks"]["dictionary_arena"] = "not-applicable"
+        contracts = self.report(records)["contracts"]
+        arena, squash = contracts["runtime.segment_arena"], contracts["runtime.dict_squash"]
+        self.assertEqual((arena["passed"], arena["skipped"], arena["skips"]), (1, 1, ["mix/native: not-exercised"]))
+        self.assertEqual((squash["passed"], squash["failed"]), (1, 1))
+        self.assertFalse(arena["qualifiable"] or squash["qualifiable"])
+
+    def test_the_empty_dictionary_control(self):
+        checks = ("artifact_binding", "dictionary_arena", "dictionary_squash", "segments_disjoint")
+        good = {"status": "success", "values": ["5"], "checks": [{"id": c, "status": "pass"} for c in checks],
+                "dictionaries": {"allocations": 4, "squashes": 4, "empty": 3, "shared_starts": 3}}
+        self.assertTrue(cc.empties_accepted(good))
+        # Without repeated starts the program no longer tests the layout.
+        for bad in (None, dict(good, dictionaries=dict(good["dictionaries"], shared_starts=0)),
+                    dict(good, values=["4"]), dict(good, checks=good["checks"][:-1]),
+                    dict(good, checks=[*good["checks"], {"id": "dictionary_arena", "status": "fail"}])):
+            with self.subTest(bad=bad):
+                self.assertFalse(cc.empties_accepted(bad))
+        self.assertIn("empty-dictionaries-accepted", cc.REQUIRED_CONTROLS)
+
     def test_vacuous_contracts_are_not_qualifiable(self):
         contracts = self.report()["contracts"]
         for ident in ("starknet_os.syscall_io", "host.cheatcode"):

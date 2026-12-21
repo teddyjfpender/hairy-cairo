@@ -285,7 +285,15 @@ budget) with the pinned VM. The seven AIR ids have route
 `runtime-checked`. Such an id counts only when the premise is itself
 qualified (`trust_policy.qualified`) and the id's own report row is
 clean, which needs every program that uses it to reach an instance of
-that builtin. The report counts only for the version it ran, 2.22.0
+that builtin.
+
+**The evidence is per program, not per statement.** A closed line lists
+Sierra statements, and the view closes it once the program's one run
+reaches some instance of the builtin. Nothing checks or records that each
+listed statement was executed. Statements in branches not taken and in
+functions not called are counted without any evidence that they ran.
+
+The report counts only for the version it ran, 2.22.0
 (`check_release_coverage.qualified_policy`). Without `HC_CAIRO_VM_LEAN` the model pins cannot be
 checked, so no id qualifies and `qualified only` equals `no contracts`.
 `starknet_os.syscall_io` and `host.cheatcode` have no host model that
@@ -365,12 +373,14 @@ therefore the run's memory in that layout, with the unread outputs
 recomputed. Other unwritten cells are 0.
 
 Limits. All of `o2-run`'s output is an untrusted witness from one VM, and
-the store has no second producer for programs with hints.
+the store has no second producer for programs with hints. The dictionary
+checks compare the arena with the executed hints of the same run.
 `segmentValidB` accepts a wrong but consistent Pedersen, Poseidon or
 EC-op output (hash identity is not claimed). The recomputation in step 1
 and cairo-vm-lean refuse it. Each run also repeats negative controls:
 wrong values per builtin, forged tables, changed memory and a cheatcode
-under the production profile.
+under the production profile. One positive control must pass: the
+empty-dictionary program below.
 
 Measured with the pinned cairo-vm-lean on the 200 executions of 100
 programs: no check failed. `air.pedersen`, `air.poseidon`,
@@ -406,8 +416,8 @@ declared id and names the checks the driver uses.
 | `starknet_os.syscall_io` | `SyscallIo` on the logged requests gives `hostMeaning` (`host_discharged`) | `syscall_shape` only: record shape, not the reply's meaning | `SyscallIo`, over an opaque transcript | never: no host model |
 | `runtime.ec_init_alloc` | Without any contract: the exact log, and an on-curve point stored at each box (`ec_init_holds`, `ec_init_discharged`). Under `EcInitAlloc`: disjoint boxes | `segments_disjoint`, `const_allocations` | `EcInitAlloc` | no: route `none` |
 | `runtime.builtin_costs` | `BuiltinCosts` gives the runtime table and every price below `2^32` (`guarded_prices`) | `cost_table`: the whole statement, and equality with the pinned 2.22.0 prices | `BuiltinCosts` | no: route `none` |
-| `runtime.segment_arena` | `ArenaFresh` gives a fresh start and exact counters (`guarded_dict_new`) | none | `ArenaFresh` | no: no check |
-| `runtime.dict_squash` | `SquashRuntime` with the range-check interval and counter bound gives the squash result (`guarded_squash`) | none | `SquashRuntime` | no: no check |
+| `runtime.segment_arena` | `ArenaFresh` gives a fresh start and exact counters (`guarded_dict_new`). An earlier slot with the same start is an empty segment | `dictionary_arena`, `segments_disjoint` | `ArenaFresh` | no: route `none` |
+| `runtime.dict_squash` | `SquashRuntime` with the range-check interval and counter bound gives the squash result on the slot whose index it stored (`guarded_squash`) | `dictionary_squash`, `segments_disjoint`. The check also compares VM segments, which the contract cannot state | `SquashRuntime`, and that the stored slot is the squashed dictionary's when it is empty | no: route `none` |
 | `host.returned_block` | `ReturnedBlock` settles the exported words (`returned_discharged`) | none | the external recipient checks the sixteen words | no: no check |
 | `host.cheatcode` | `CheatcodeAnswered` on the logged records gives `hostMeaning` (`host_discharged`) | `cheatcodes`: which cheatcodes ran, under the test profile | `CheatcodeAnswered`, over an opaque relation | never: test host only |
 
@@ -416,8 +426,12 @@ that uses it (`no-runtime-check`), so it cannot qualify. `external_dictionary`
 has no contract and no id: `runtime.dict_access` was retired because a
 per-access premise does not give read-after-write consistency. Its lines
 stay open in every view. `host.returned_block` is an obligation on
-whoever calls the entry, not a property of the Cairo runtime. It is
-`production: true` because a deployed caller must meet it.
+whoever calls the entry, not a property of the Cairo runtime, and no run
+of the program can check it. It is `production: true` because a deployed
+caller must meet it, and it closes 12 lines per version in the
+all-contracts view (8 `word settlement`, 2 `deferred`, 2
+`external_boxed_guarantee`). Whether it belongs in that view is an open
+decision for the maintainer.
 
 Open lines after merging the two contract branches, measured on the
 regenerated coverage file. Only the first column is the release criterion:
@@ -496,10 +510,34 @@ canonical word relation.
 
 | Id | Scopes | Interface | Contract |
 |----|--------|-----------|----------|
-| `runtime.segment_arena` | `external_arena` | Segment arena at `felt252_dict_new` | At each logged allocation, the arena's counts and next info slot fit without wrapping, finalization does not exceed allocation, and allocated starts are distinct (`ArenaFresh`, the lift of `ArenaContract`) |
-| `runtime.dict_squash` | `external_squash` | Runner pointers at `felt252_dict_squash` | At each logged squash, the range-check, arena, input and output pointers are below `2^64` and the input is the registered arena segment ending at the squashed pointer (`SquashRuntime`). The range-check interval stays in scope `range_check`, and squash gas, its refund and the counter bound belong to the gas branch |
+| `runtime.segment_arena` | `external_arena` | Segment arena at `felt252_dict_new` | At each logged allocation, the arena's counts and next info slot fit without wrapping, finalization does not exceed allocation, and a slot whose start a later slot shares is an empty segment (`ArenaFresh`, the lift of `ArenaContract`) |
+| `runtime.dict_squash` | `external_squash` | Runner pointers at `felt252_dict_squash` | At each logged squash, the range-check, arena, input and output pointers are below `2^64`, the input is the arena slot whose index the squash stored, and no other nonempty slot ends at the squashed pointer unless that slot is empty (`SquashRuntime`). The range-check interval stays in scope `range_check`, and squash gas, its refund and the counter bound belong to the gas branch |
 | `runtime.builtin_costs` | `runtime_table` | Runner `BuiltinCosts` table | The runner stores the price pointer after its RET and every price slot is below `priceCap = 2^32` (`BuiltinCosts`), the same `price_cap` the gas branch checks entries against. Table contents beyond the bound, priced withdrawals and refunds are not stated |
 | `host.returned_block` | `deferred`, `external_boxed_guarantee` | Direct recipient of a returned word block | The recipient of the box a word-exporting entry returns checks its sixteen words below `2^32` (`ReturnedBlock`, `Boxed.Checked`). Callers inside the program discharge it from their BLAKE consumer. The release gate also closes that producer's `word settlement` line under this id only |
+
+**Empty dictionaries.** Both dictionary contracts are stated over the
+relocated heap, where an empty segment has the base of the next one.
+A run that creates four dictionaries and uses only the third has the
+slots `(758, 758)`, `(758, 758)`, `(758, 764)` and `(764, 764)`. The
+first versions of these contracts required distinct starts and one start
+per end. Ordinary runs like this one refute both
+(`HostTests.empties_refute_distinct_starts`), so their rows said nothing
+about such runs. No corpus program showed it. The current statements hold
+in that heap (`HostTests.empties_arena`, `HostTests.empties_squash`), and
+overlapping nonempty segments still refute them
+(`HostTests.arena_refutes_aliases`, `HostTests.squash_refutes_overlap`).
+Every contract run repeats the program
+[`empty-dictionaries`](../../conformance/regressions/empty-dictionaries/program.cairo)
+on the pinned VM and requires both checks to pass.
+
+The corrected squash contract is weaker in one respect. A relocated heap
+does not record which segment a pointer came from. If the stored index
+selects an empty slot, a nonempty dictionary may end at the same address,
+and the contract does not exclude that this one was meant
+(`HostTests.empties_do_not_identify`). The check `dictionary_squash`
+compares the segments before relocation and refuses it on the tested
+runs. For other runs it is assumed, and closing it in the model needs the
+same link from access to segment as `external_dictionary`.
 
 No contract is declared for `external_dictionary`, so those lines stay
 open under every policy. A per-access premise (`∃ before after,

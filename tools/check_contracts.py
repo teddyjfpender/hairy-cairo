@@ -23,7 +23,9 @@ row. On every execution:
   `--secure_run true` in layout all_cairo.
 
 SCOPE: a pass is evidence for the listed runs (`::main`, no arguments, one gas
-budget), and not a proof about any other run. An id it qualifies counts only
+budget), and not a proof about any other run. It is per program, not per Sierra
+statement: a statement in a branch or function the run never entered was not
+exercised, and nothing here records which ones were. An id it qualifies counts only
 in the opt-in `qualified` release view.
 
 A skip has an enumerated reason (`SKIPS`). An id counts as runtime-checked
@@ -67,6 +69,9 @@ GAS = 1 << 40
 PRIME = 2**251 + 17 * 2**192 + 1
 CORPUS = ROOT / "build/targets/2.22.0/corpus"
 NATIVE = ROOT / "build/conform/native-programs/metered/corpus"
+# Four dictionaries, three of them empty: after relocation starts and ends of
+# arena slots repeat, which no corpus program shows.
+EMPTY_DICTIONARIES = ROOT / "conformance/regressions/empty-dictionaries"
 CHECKS_SOURCE = ROOT / "bench/o2/runner/src/checks.rs"
 O2 = "cairo-vm-3.2.0"
 LEAN_DIFF = "cairo-vm-lean-validate"
@@ -80,11 +85,13 @@ ID_CHECKS = {
     "starknet_os.syscall_io": ("syscall_shape",),
     "runtime.ec_init_alloc": ("segments_disjoint", "const_allocations"),
     "runtime.builtin_costs": ("cost_table",),
+    "runtime.segment_arena": ("dictionary_arena", "segments_disjoint"),
+    "runtime.dict_squash": ("dictionary_squash", "segments_disjoint"),
     "host.cheatcode": ("cheatcodes",),
 }
 # Policy ids no o2-run check evaluates: they are assumed on every run. Each
 # execution that uses one is an enumerated skip, so it can never qualify.
-UNCHECKED = frozenset({"runtime.segment_arena", "runtime.dict_squash", "host.returned_block"})
+UNCHECKED = frozenset({"host.returned_block"})
 # Contracts declared on other branches (docs/spec/02-trust-base.md, mirror
 # files in spec/HairyCairoSpec/Trust/Qualify/). Reported, and a failure
 # blocks, but they are not ids of this branch's policy.
@@ -112,9 +119,10 @@ UNINTERPRETED = ("Pedersen", "Poseidon", "EcOp")
 # An air.* id follows from the model premise, and needs runs that reach its kind.
 ID_CHECKS.update({ident: ID_CHECKS[MODEL] for ident in KINDS})
 SCOPE = "tested-runs"
-CLAIM = ("Checked on the listed executions only. A pass is evidence for those runs, not a proof for all runs.")
+CLAIM = ("Checked on the listed executions only. A pass is evidence for those runs, not a proof for all runs, "
+         "and does not show that every listed statement of a program was executed.")
 REQUIRED_CONTROLS = frozenset({
-    "production-refuses-cheatcode", "table-refuses-omitted-kind", "table-refuses-dropped-row",
+    "production-refuses-cheatcode", "empty-dictionaries-accepted", "table-refuses-omitted-kind", "table-refuses-dropped-row",
     "table-refuses-added-row", "table-refuses-shifted-base", "table-refuses-swapped-kinds",
     "memory-refuses-changed-cell", "qualify-refuses-other-execution", "qualify-refuses-unknown-kind",
     "qualify-refuses-rows-past-image", "qualify-refuses-wrong-Bitwise", "qualify-refuses-wrong-RangeCheck96",
@@ -539,9 +547,19 @@ def corrupt(store, kind):
     return dict(store, cells=[[s, o, value] if (s, o) == (seg, at) else [s, o, v] for s, o, v in store["cells"]])
 
 
+def empties_accepted(report):
+    """Whether the empty-dictionary run is the intended layout and passes."""
+    if report is None or [report["status"], report["values"]] != ["success", ["5"]]:
+        return False
+    checks = {c["id"]: c["status"] for c in report["checks"]}
+    needs = {*ID_CHECKS["runtime.segment_arena"], *ID_CHECKS["runtime.dict_squash"], "artifact_binding"}
+    return report["dictionaries"] == {"allocations": 4, "squashes": 4, "empty": 3, "shared_starts": 3} and all(
+        checks.get(check) == "pass" for check in needs)
+
+
 def controls(args, work, records):
-    """Negative controls on real runs: each mutation must be refused by the
-    component that owns it. Returns (results, what hc-check alone says)."""
+    """Controls on real runs. The empty-dictionary run must pass. Each
+    mutation must be refused by the component that owns it. Returns (results, what hc-check alone says)."""
     out, alone = {}, {}
     passed = [r for r in records if r["route"] == "reference" and r.get("segments")
               and r["checks"].get("qualify") == "pass"]
@@ -599,6 +617,11 @@ def controls(args, work, records):
                            work, "cheat")
     out["production-refuses-cheatcode"] = report is not None and {
         c["id"]: c["status"] for c in report["checks"]}.get("cheatcodes") == "fail"
+
+    # The dictionary contracts must hold on an ordinary run with empty dictionaries.
+    report, _, _ = observe(args.o2_run, EMPTY_DICTIONARIES / "program.sierra.json",
+                           EMPTY_DICTIONARIES / "program.casm.json", "production", work, "empty")
+    out["empty-dictionaries-accepted"] = empties_accepted(report)
 
     # The independent executions of a hint-free image.
     plain = {"case": "bitwise_ops", "profile": "production"}
@@ -661,7 +684,7 @@ def review(report, coverage, policy):
         control = report["controls"]
         lean = engines.get(LEAN_DIFF, {}).get("passed", 0) > 0
         need(REQUIRED_CONTROLS | (LEAN_CONTROLS if lean else set()) <= set(control)
-             and all(v is True for v in control.values()), "negative controls missing or not refused")
+             and all(v is True for v in control.values()), "controls missing or not as required")
     except (KeyError, TypeError, AttributeError, ValueError) as exc:
         defects.append(f"malformed report ({type(exc).__name__}: {exc})")
     return defects
@@ -747,7 +770,7 @@ def main():
               f"{' (mirror)' if e['mirror'] else ''}", file=sys.stderr)
     for engine, e in sorted(engines.items()):
         print(f"engine {engine}: {e['passed']} passed, {e['failed']} failed, skipped {e['skipped']}", file=sys.stderr)
-    print(f"controls: {sum(control.values())}/{len(control)} refused as required", file=sys.stderr)
+    print(f"controls: {sum(control.values())}/{len(control)} as required", file=sys.stderr)
     if failed or bad_controls:
         raise SystemExit(f"contract qualification failed: {failed} controls {bad_controls}")
     if not args.cases:

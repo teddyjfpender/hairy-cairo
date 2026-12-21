@@ -633,15 +633,16 @@ theorem guarded_cheatcode {selector : Int} {A : HostAnswers} {G : Guard}
 
 /-! ## The guarded dictionary, squash and price sites -/
 
-/-- In `hostMeaning`, an allocation record has exact natural counters and a
-start no earlier info slot holds (`Allocation.fresh`). -/
+/-- In `hostMeaning`, an allocation record has exact natural counters, and an
+earlier info slot with the new start is an empty segment (`Allocation.fresh`). -/
 theorem guarded_dict_new {A : HostAnswers} {G : Guard} (hG : hostGuard A .dictNew = some G)
     {ctx : RunContext} {br : Nat} {vs ws : List Value}
     (h : (guardSem Impl.dictNew.sem G ctx).rel br vs ws) :
     ∃ (p info count finalized start : Felt), vs = [[p]] ∧ ws = [[p + Felt.ofNat' 3], [start]] ∧
       ctx.heap (info.val + count.val * 3) = some start ∧
       (count + Felt.ofInt 1).val = count.val + 1 ∧ finalized.val ≤ count.val ∧
-      ∀ j, j < count.val → ctx.heap (info.val + j * 3) ≠ some start := by
+      ∀ j, j < count.val → ctx.heap (info.val + j * 3) = some start →
+        ctx.heap (info.val + j * 3 + 1) = some start := by
   simp only [hostGuard, Option.some.injEq] at hG
   subst hG
   obtain ⟨⟨-, p, a, info, count, finalized, start, rfl, addr, alloc, rfl⟩, fresh⟩ := h
@@ -649,7 +650,9 @@ theorem guarded_dict_new {A : HostAnswers} {G : Guard} (hG : hostGuard A .dictNe
     Sierra.Dictionary.Allocation.fresh alloc (fresh p a info count finalized start rfl addr alloc)⟩
 
 /-- In `hostMeaning`, a squash with its range-check interval and a
-representable counter has the map-level result (`dict_squash_correct`). -/
+representable counter has the map-level result (`dict_squash_correct`) on the
+segment of the info slot whose index it stored. By `Squash.Indexed`, another
+nonempty segment ends at `last` only if that one is empty. -/
 theorem guarded_squash {A : HostAnswers} {G : Guard} (hG : hostGuard A .dictSquash = some G)
     {ctx : RunContext} {rc gas arena last endRc endGas endArena out stop : Felt}
     (h : (guardSem Impl.dictSquash.sem G ctx).rel 0 [[rc], [gas], [arena], [last]]

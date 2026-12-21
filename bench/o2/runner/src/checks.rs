@@ -31,6 +31,15 @@
 //!   its own segment created after the runner's. Segments are contiguous after
 //!   relocation, so equal bases mean that all but the last are empty, and the
 //!   segments still share no address (`AllocMinimal.disjoint`).
+//! * `dictionary_arena`: at each allocation in the segment arena the counts
+//!   grow by one and do not wrap, the new segment is its own VM segment, and
+//!   after relocation a slot whose start a later slot shares is empty
+//!   (`ArenaContract`).
+//! * `dictionary_squash`: each squash closed the slot whose index its hint
+//!   stored, and that slot is the VM segment of the squashed pointer. After
+//!   relocation no other nonempty slot ends there, unless the closed one is
+//!   empty (`Squash.Registered`). The segment identity is read from the
+//!   unrelocated memory. The relocated contract cannot state it.
 //! * `cheatcodes`: number of executed cheatcode hints; zero is required in
 //!   the production profile.
 //!
@@ -72,7 +81,7 @@ use super::{load, metadata};
 use cairo_lang_casm::instructions::{
     AssertEqInstruction, CallInstruction, Instruction, InstructionBody, RetInstruction,
 };
-use cairo_lang_casm::operand::{CellRef, DerefOrImmediate, Register, ResOperand};
+use cairo_lang_casm::operand::{BinOpOperand, CellRef, DerefOrImmediate, Operation, Register, ResOperand};
 use cairo_lang_utils::bigint::BigIntAsHex;
 
 fn push(b: ResOperand) -> Instruction {
@@ -272,6 +281,113 @@ fn unowned_allocations(results: &[BigUint], bases: &[usize], first: usize) -> Ve
             })
         })
         .collect()
+}
+
+/// The dictionaries of one run, read back from its segment arena.
+#[derive(Debug, Default)]
+struct Dictionaries {
+    allocations: usize,
+    squashes: usize,
+    /// Slots that start and end at the same cell.
+    empty: usize,
+    /// Pairs of slots with the same start after relocation.
+    shared_starts: usize,
+    arena_errors: Vec<String>,
+    squash_errors: Vec<String>,
+}
+
+/// Replays the arena segment up to the pointer main returned: triples
+/// `(infos, allocated, finalized)`, one more per allocation or squash.
+/// `closed` lists the executed `GetSegmentArenaIndex` hints in order, as the
+/// squashed pointer and the stored index. `layouts` are the segment bases to
+/// evaluate the relocated statements under.
+fn dictionaries(
+    mem: &Mem<'_>,
+    layouts: &[&[usize]],
+    stop: Relocatable,
+    closed: &[(Option<Relocatable>, Option<Felt>)],
+) -> Dictionaries {
+    let mut out = Dictionaries::default();
+    let seg = stop.segment_index as usize;
+    let count = |off: usize| mem.felt(seg, off).and_then(|x| usize::try_from(int(&x)).ok());
+    let triple = |off: usize| Some((mem.ptr(seg, off)?, count(off + 1)?, count(off + 2)?));
+    let Some(first) = triple(0).filter(|t| t.1 == 0 && t.2 == 0 && stop.offset.is_multiple_of(3) && stop.offset >= 3) else {
+        out.arena_errors.push(format!("malformed initial arena record, pointer at {}", stop.offset));
+        return out;
+    };
+    let infos = first.0;
+    let slot = |i: usize| -> Option<(Relocatable, Relocatable)> {
+        let at = infos.offset + 3 * i;
+        Some((mem.ptr(infos.segment_index as usize, at)?, mem.ptr(infos.segment_index as usize, at + 1)?))
+    };
+    let mut before = first;
+    for off in (3..stop.offset).step_by(3) {
+        let Some(now) = triple(off) else {
+            out.arena_errors.push(format!("malformed arena record at {off}"));
+            return out;
+        };
+        let (_, n, done) = before;
+        if now == (infos, n + 1, done) {
+            out.allocations += 1;
+        } else if now == (infos, n, done + 1) && done < n {
+            out.squashes += 1;
+            // The slot this squash closed carries the ordinal `done`.
+            let ordinal = |i: usize| mem.felt(infos.segment_index as usize, infos.offset + 3 * i + 2);
+            let picked: Vec<usize> = (0..n).filter(|i| ordinal(*i) == Some(Felt::from(done))).collect();
+            let [index] = picked[..] else {
+                out.squash_errors.push(format!("squash {done} closed the slots {picked:?}"));
+                return out;
+            };
+            let Some((start, end)) = slot(index) else {
+                out.squash_errors.push(format!("squash {done}: unreadable slot {index}"));
+                return out;
+            };
+            if closed.get(done) != Some(&(Some(end), Some(Felt::from(index)))) {
+                out.squash_errors.push(format!("squash {done}: slot {index} is not the one of the squashed pointer"));
+            }
+            if start.segment_index != end.segment_index || start.offset != 0 {
+                out.squash_errors.push(format!("squash {done}: slot {index} is not one segment"));
+            }
+            for bases in layouts {
+                let flat = |r: Relocatable| bases[r.segment_index as usize] + r.offset;
+                let (start, end) = (flat(start), flat(end));
+                for (i, other) in (0..n).filter_map(|i| Some((i, slot(i)?))) {
+                    let (s, e) = (flat(other.0), flat(other.1));
+                    if e == end && s != start && s != end && start != end {
+                        out.squash_errors.push(format!("squash {done}: slots {index} and {i} both end at {end}"));
+                    }
+                }
+            }
+        } else {
+            out.arena_errors.push(format!("arena record at {off} is neither an allocation nor a squash"));
+            return out;
+        }
+        before = now;
+    }
+    let slots: Option<Vec<_>> = (0..before.1).map(slot).collect();
+    let Some(slots) = slots else {
+        out.arena_errors.push("unreadable dictionary slot".to_owned());
+        return out;
+    };
+    out.empty = slots.iter().filter(|(s, e)| s == e).count();
+    for (j, (start, _)) in slots.iter().enumerate() {
+        if start.offset != 0 || slots[..j].iter().any(|(s, _)| s.segment_index == start.segment_index) {
+            out.arena_errors.push(format!("slot {j} does not start its own segment"));
+        }
+        for (n, bases) in layouts.iter().enumerate() {
+            let flat = |r: Relocatable| bases[r.segment_index as usize] + r.offset;
+            for (i, (s, e)) in slots[..j].iter().enumerate().filter(|(_, (s, _))| flat(*s) == flat(*start)) {
+                out.shared_starts += usize::from(n == 0);
+                if flat(*e) != flat(*s) {
+                    out.arena_errors.push(format!("nonempty slot {i} and slot {j} both start at {}", flat(*s)));
+                }
+            }
+        }
+    }
+    if closed.len() != out.squashes {
+        out.squash_errors.push(format!("{} squash hints, {} squashes", closed.len(), out.squashes));
+    }
+    out
 }
 
 /// Segment bases from address 1, with every builtin segment `(segment, width)`
@@ -622,11 +738,14 @@ pub fn run(
     let mut offset = ap.offset.checked_sub(total).context("return frame")?;
     let mut returned = vec![];
     let mut system = None;
+    let mut arena = None;
     for (ty, size) in &returns {
         if let Some(name) = builtin_of(ty.0.as_str()) {
             returned.push((name, Relocatable::from((ap.segment_index, offset))));
         } else if ty.0.as_str() == "System" {
             system = Some(Relocatable::from((ap.segment_index, offset)));
+        } else if ty.0.as_str() == "SegmentArena" {
+            arena = Some(Relocatable::from((ap.segment_index, offset)));
         }
         offset += *size as usize;
     }
@@ -801,6 +920,12 @@ pub fn run(
     let mut boxes: Vec<(BigUint, BigUint)> = vec![];
     let mut fresh: Vec<BigUint> = vec![];
     let mut alloc_errors = vec![];
+    // Executed dictionary hints, over the unrelocated memory: relocation loses
+    // which segment a pointer belongs to when some segments are empty.
+    let mut new_dicts = 0;
+    let mut closed: Vec<(Option<Relocatable>, Option<Felt>)> = vec![];
+    let stack = ap.segment_index as usize;
+    let raw = |c: &CellRef, ap: usize, fp: usize| cell(c, ap, fp).and_then(|a| a.checked_sub(table[stack]));
     for row in trace.iter().filter(|r| r.pc >= 1) {
         let Some(hs) = ctx.hints_dict.get(&(row.pc - 1)) else { continue };
         for h in hs {
@@ -821,6 +946,19 @@ pub fn run(
                         Some(ptr) => fresh.push(ptr),
                         None => alloc_errors.push(format!("AllocSegment at pc {}: unreadable", row.pc - 1)),
                     }
+                }
+                Some(Hint::Core(CoreHintBase::Core(CoreHint::AllocFelt252Dict { .. }))) => new_dicts += 1,
+                Some(Hint::Core(CoreHintBase::Core(CoreHint::GetSegmentArenaIndex { dict_end_ptr, dict_index }))) => {
+                    let (base, shift) = match dict_end_ptr {
+                        ResOperand::Deref(c) => (Some(c), Some(0)),
+                        ResOperand::BinOp(BinOpOperand { op: Operation::Add, a, b: DerefOrImmediate::Immediate(b) }) => {
+                            (Some(a), usize::try_from(b.value.clone()).ok())
+                        }
+                        _ => (None, None),
+                    };
+                    let ptr = base.and_then(|c| raw(c, row.ap, row.fp)).and_then(|off| mem.ptr(stack, off));
+                    let ptr = ptr.zip(shift).and_then(|(p, d)| (p + d).ok());
+                    closed.push((ptr, raw(dict_index, row.ap, row.fp).and_then(|off| mem.felt(stack, off))));
                 }
                 _ => {}
             }
@@ -861,6 +999,51 @@ pub fn run(
         },
         contracts: &["alloc.segments"],
     });
+
+    // Every dictionary allocation and squash, from the segment arena.
+    let found = match arena.and_then(|c| mem.ptr(c.segment_index as usize, c.offset)) {
+        Some(stop) => {
+            let mut found = dictionaries(&mem, &[&table, &layout], stop, &closed);
+            if found.allocations != new_dicts {
+                found.arena_errors.push(format!("{new_dicts} allocation hints, {} allocations", found.allocations));
+            }
+            found
+        }
+        None if new_dicts + closed.len() == 0 => Dictionaries::default(),
+        None => {
+            let missing = vec!["dictionary hints ran, but main returns no arena pointer".to_owned()];
+            Dictionaries { arena_errors: missing.clone(), squash_errors: missing, ..Default::default() }
+        }
+    };
+    // A malformed arena stops the replay, so no squash after it was checked.
+    let squash_errors = [&found.arena_errors[..], &found.squash_errors[..]].concat();
+    for (id, errors, seen, what, contracts) in [
+        (
+            "dictionary_arena",
+            &found.arena_errors,
+            found.allocations,
+            "allocations have exact counts and their own segments",
+            &["runtime.segment_arena"],
+        ),
+        (
+            "dictionary_squash",
+            &squash_errors,
+            found.squashes,
+            "squashes closed the slot of the squashed pointer",
+            &["runtime.dict_squash"],
+        ),
+    ] {
+        checks.push(Check {
+            id,
+            ok: (seen > 0 || !errors.is_empty()).then_some(errors.is_empty()),
+            detail: if errors.is_empty() {
+                format!("{seen} {what}; {} empty, {} shared starts", found.empty, found.shared_starts)
+            } else {
+                errors.join("; ")
+            },
+            contracts,
+        });
+    }
 
     // Dense memory in the whole-instance layout, with recomputed outputs.
     let mut dense: Vec<Option<Felt>> = vec![None; layout_end];
@@ -968,6 +1151,12 @@ pub fn run(
         "gas_counter": gas.as_ref().map(ToString::to_string),
         "steps": steps,
         "syscalls": calls,
+        "dictionaries": {
+            "allocations": found.allocations,
+            "squashes": found.squashes,
+            "empty": found.empty,
+            "shared_starts": found.shared_starts,
+        },
         "builtins": builtins,
         "segments": segments,
         "image_written": written,
@@ -1071,6 +1260,61 @@ mod tests {
         assert_eq!(run(&[9, 9, 9]), 1);
         assert_eq!(run(&[12, 12]), 1);
         assert_eq!(run(&[5, 10]), 2);
+    }
+
+    /// Four dictionaries, of which only the third is used, squashed in order.
+    /// Segment 0 is the arena, 1 the slots, 2 to 5 the dictionaries. `edit`
+    /// changes the slots and the executed hints.
+    fn four(edit: impl FnOnce(&mut Vec<Option<MaybeRelocatable>>, &mut Vec<(Option<Relocatable>, Option<Felt>)>)) -> Dictionaries {
+        let at = |segment: isize, off: usize| Relocatable::from((segment, off));
+        let mut arena = vec![];
+        for (n, done) in (0..=4).map(|n| (n, 0)).chain((1..=4).map(|done| (4, done))) {
+            arena.push(Some(at(1, 0).into()));
+            arena.extend(felts(&[n, done]));
+        }
+        let ends = [at(2, 0), at(3, 0), at(4, 6), at(5, 0)];
+        let mut slots = vec![];
+        for (i, end) in ends.iter().enumerate() {
+            slots.extend([Some(at(2 + i as isize, 0).into()), Some((*end).into())]);
+            slots.extend(felts(&[i as u128]));
+        }
+        let mut closed: Vec<_> = ends.iter().enumerate().map(|(i, e)| (Some(*e), Some(Felt::from(i)))).collect();
+        edit(&mut slots, &mut closed);
+        let bases = [1, 28, 40, 40, 40, 46, 46];
+        let stop = at(0, arena.len());
+        dictionaries(&Mem(&vm(&[arena, slots])), &[&bases], stop, &closed)
+    }
+
+    #[test]
+    fn empty_dictionaries_share_starts_and_ends() {
+        let good = four(|_, _| {});
+        assert!(good.arena_errors.is_empty() && good.squash_errors.is_empty(), "{good:?}");
+        // Slots (40, 40), (40, 40), (40, 46), (46, 46) after relocation.
+        assert_eq!((good.allocations, good.squashes, good.empty, good.shared_starts), (4, 4, 3, 3));
+    }
+
+    #[test]
+    fn dictionary_records_are_refused() {
+        let at = |segment: isize, off: usize| Some(MaybeRelocatable::from((segment, off)));
+        // Closing the empty fourth slot instead of the third is a valid relocated
+        // record (same end), and is refused by the segment of the pointer.
+        let swapped = four(|slots, closed| {
+            slots.swap(8, 11);
+            closed[2].1 = Some(Felt::from(3));
+            closed[3].1 = Some(Felt::from(2));
+        });
+        assert_eq!((swapped.arena_errors.len(), swapped.squash_errors.len()), (0, 2), "{swapped:?}");
+        // Two slots over one nonempty segment.
+        let aliased = four(|slots, _| (slots[9], slots[10]) = (at(4, 0), at(4, 6)));
+        assert!(!aliased.arena_errors.is_empty());
+        // A slot that starts inside another nonempty one and ends with it.
+        let nested = four(|slots, closed| {
+            (slots[9], slots[10]) = (at(4, 3), at(4, 6));
+            closed[3].0 = Some(Relocatable::from((4, 6)));
+        });
+        assert!(nested.squash_errors.iter().any(|e| e.contains("both end at 46")), "{nested:?}");
+        assert!(!four(|slots, _| slots[2] = slots[5].clone()).squash_errors.is_empty());
+        assert!(!four(|_, closed| closed.truncate(3)).squash_errors.is_empty());
     }
 
     #[test]

@@ -20,7 +20,9 @@ it decides the default exit status:
   qualified   (checked on the tested runs, not proved for all runs)
               production ids whose route qualifies, whose every evidence
               pin validates, and, for runtime-checked ids, whose blocking
-              runtime report shows zero failures and no unexplained skips
+              runtime report shows zero failures and no unexplained skips.
+              The evidence is per program: a listed statement may lie in a
+              branch or function that the checked run never entered
   production  every production id
   test-host   every declared id, including test-only hosts
 
