@@ -401,7 +401,8 @@ unchanged. A program with syscalls gets the distinct status
 `STARKNET-SYSCALL-GAS-HOST`, `host_predicate`, `host_contract` and
 `host_sites`, the syscall statements, which the gate checks against the
 program. Release preflight counts such a row only when the owner opts in
-with `--accept-syscall-host` (`HC_ACCEPT_SYSCALL_HOST=1` for
+with the trust-policy id `starknet_os.syscall_gas`
+(`--assume starknet_os.syscall_gas`, `HC_ASSUME=starknet_os.syscall_gas` for
 `make production-preflight`). It reports these rows separately either
 way. An unconditional receipt for a program with syscalls is malformed.
 
@@ -464,7 +465,7 @@ with the priced ledger (`bitwise_u256`, `gas_with_builtins`, `hash_mix`,
 count includes `gas_balance`, which its paired source proof already
 accounts for. Nine syscall programs are `discharged-assuming-host`. With
 the opt-in off (the default) 16 rows remain per route; with
-`--accept-syscall-host`, 7. Still open: the six dictionary programs
+`--assume starknet_os.syscall_gas`, 7. Still open: the six dictionary programs
 (`account_multisig`, `dict_entry`, `dict_felt`, `erc20_allowance`,
 `erc20_transfer`, `tx_nonce_hash`) and `keccak_u256` (`u128_byte_reverse`,
 OBL-LF-COST).

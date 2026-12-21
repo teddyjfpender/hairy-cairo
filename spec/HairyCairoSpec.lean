@@ -32,6 +32,9 @@ import HairyCairoSpec.Gas.Host
 import HairyCairoSpec.Gas.Reserve
 import HairyCairoSpec.Gas.Squash
 import HairyCairoSpec.Refine.ChargedRanges
+import HairyCairoSpec.Refine.RcSegment
+import HairyCairoSpec.Refine.RcExits
+import HairyCairoSpec.Refine.RcFlow
 import HairyCairoSpec.Refine.MathComposite
 import HairyCairoSpec.Refine.ChargedLocalSteps
 import HairyCairoSpec.Refine.ChargedNetworkCalls

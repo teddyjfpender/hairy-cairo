@@ -4,7 +4,7 @@
 # reported separately. Every module remains in the axiom audit.
 spec HairyCairoSpec
 spec/HairyCairoSpec Felt
-spec/HairyCairoSpec/Casm Ast Blake Encoding Instruction Memory Packed Reciprocal Run Semantics Step
+spec/HairyCairoSpec/Casm Ast Blake Deterministic Encoding Instruction Memory Packed Reciprocal Run Semantics Step
 spec/HairyCairoSpec/Core Lir Lower Syntax
 spec/HairyCairoSpec/Cost Model
 # Gas/Tokens prices builtin tokens with the runtime BuiltinCosts table (prices
@@ -15,7 +15,9 @@ spec/HairyCairoSpec/Cost Model
 # paid from the gas handed over). It is a hypothesis of
 # Compose.Composed.discharges for programs with syscalls, never an axiom; such
 # receipts have status discharged-assuming-host and name it in host_assumption,
-# and the release gate counts them only with --accept-syscall-host (default off).
+# and the release gate counts them only under the trust-policy id
+# starknet_os.syscall_gas (contract Gas.SyscallGasHost; --assume / HC_ASSUME,
+# default off).
 # Gas/Reserve proves the reserve account's conservation (gas_reserve_create moves
 # the amount from the counter to the reserve, gas_reserve_utilize moves it back);
 # no assumption. Gas/Squash bounds felt252_dict_squash's refund by the
@@ -27,7 +29,7 @@ spec/HairyCairoSpec/Opt Bounds Compact Direct Division DivisionCost DivisorShari
 spec/HairyCairoSpec/Opt Power Product Recurrence Rules Schedule SecondOrder Sort SquareCost Unroll Wide WideFold WideLower ZeroRange
 spec/HairyCairoSpec/Refine AllPaths Automatic AutomaticVariant AutomaticOption AutomaticOutcome AutomaticByte AutomaticOutcomeMatch AutomaticRules AutomaticSigned AutomaticTrim AutomaticWide Area Charged ChargedCalls ChargedLocal ChargedLocalSteps ChargedNetwork ChargedNetworkCalls ChargedNetworkSteps ChargedRanges ChargedSteps ChargedWidths ExecutionTree Manhattan MathAddress MathComposite MathDowncast MathNarrowing OutcomeSteps SignedMix LocalWitness MathAlign MathArray MathArrayTrace MathBoolean MathBounded MathBoundedArithmetic MathCast MathPacked MathReinterpret MathEnumeration MathField MathFrame MathGasRead MathJump MathLocalBox MathLocalStore MathPairConstant MathRedeposit MathScalarConstant MathSigned MathStore MathStoreCursor MathStoreResult MathStruct MathStructural MathTracking MathUnsigned MathWordWitness
 spec/HairyCairoSpec/Refine Block Boxed Calls Chain Choice Curve Decision Deferred Dynamic Env Equations Exec Extended Fermat
-spec/HairyCairoSpec/Refine Field Flow Glue Golden Guarded Implements Join Mersenne ModArithmetic PackedValue Paths Quotient
+spec/HairyCairoSpec/Refine Field Flow Glue Golden Guarded Implements Join Mersenne ModArithmetic PackedValue Paths Quotient RcSegment RcExits RcFlow
 spec/HairyCairoSpec/Refine Prefix Reference Reserved ReturnCall Runner Soundness Test ThreeWay Tower TupleChecks Typing
 spec/HairyCairoSpec/Refine/Boxed Settlement
 spec/HairyCairoSpec/Refine/Squash Arena Block Body Bounds Chain Compare Control Group Inputs Steps Summary Wrapper
@@ -58,7 +60,28 @@ checker/HairyCairoChecker/Opt Sim So Superopt Traces Unroll ZeroRange
 checker/HairyCairoChecker/Opt/Fold Check Code Eval Ledger Lift Merge Plan SecondOrder Sort
 checker/HairyCairoChecker/Opt/Product Check Flow Transport Window
 checker/HairyCairoChecker/SierraCasm Automatic AutomaticByte AutomaticOutcome AutomaticRegistry AutomaticRun Charged ChargedLayout ChargedNetwork ChargedNetworkLayout ChargedNetworkRun ChargedNetworkVisit ChargedRange ChargedRun ChargedVisit EntryRuns Area Funded Manhattan OutcomeRun OutcomeSteps Payload Progress Semantic SignedMix Terminal TypedRuns
-checker/HairyCairoChecker/SierraCasm Casm Cert Closed Executable Glue Guarantees Json Kernel Linear Messages Obligations Shape Sierra Simulation
+# Trusted assumption (not a module), opt-in policy air.range_check, DEFAULT OFF
+# (tools/trust-policy.json declares it and enables nothing). Three premises of
+# HairyCairoChecker.V1.check_rc (SierraCasm/RcSound.lean), counted together:
+#  1. The AIR range-check builtin contract HairyCairoChecker.V1.RcAir. A run of
+#     function f receives a pointer P < 2^64 in its RangeCheck parameter cell
+#     and every cell from P up to the pointer returned in its RangeCheck return
+#     slot (both named by V1.rcAbi) holds a value below 2^128 (Refine.RcSegment).
+#     The AIR justifies this ONLY for the top-level entry function of the
+#     execution, and only when the runner, Starknet OS or bootloader passes the
+#     range-check segment base as P and ties the returned RC pointer to the
+#     public stop_ptr. Instantiating RcAir for a non-entry function, or without
+#     that binding, is not covered by the AIR and not by this assumption.
+#  2. Run length N < 2^64 steps (check_rc hN). Justification: the proved trace
+#     is bounded by the proof system's maximum trace length, far below 2^64.
+#  3. Code placement base + |bytecode| + 2^32 < 2^64 (check_rc hbase): the
+#     loader places the program at least 2^32 below 2^64.
+# V1.check_rc consumes them only for reports with rcSegment = true; receipts
+# name the contract in range_segment.assumption. The release gate drops
+# range_check rows only through that verdict AND only under --assume
+# air.range_check (HC_ASSUME); by default every range_check row stays open
+# (check_release_coverage.open_premises; RANGE_DISCHARGED pins the verdicts).
+checker/HairyCairoChecker/SierraCasm Casm Cert Closed Executable Glue Guarantees Json Kernel Linear Messages Obligations RcPlan RcSound Shape Sierra Simulation
 checker/HairyCairoChecker/Source AddTranslation AddressCaller AddressChecks AddressFrames AddressLaw AddressPlan AddressReturn Addresses CallerLaw CompiledAdd CompiledAddresses CompiledConversions CompiledField CompiledGas CompiledPayload CompiledScalar CompiledSplit Constants Construct ConversionFrames ConversionLaw ConversionPlan Conversions DirectCall Equality FieldTranslation FiniteLayouts FiniteTranslation GasBalance GuaranteeFrames Guarantees InvocationPlan Invocations Leaf Metered ProgramProof RangeRun RangeTrace ScalarPrograms SplitLaw Translation Validator
 
 # Excluded from the headline size only. These modules remain in the axiom

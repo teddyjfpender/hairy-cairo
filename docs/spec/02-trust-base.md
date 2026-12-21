@@ -116,6 +116,44 @@ the allocator, `range_check` identifies the standard range-check
 premise, and `deferred` and `comparison_token` describe obligations
 that depend on their consumers.
 
+### Opt-in trusted contracts
+
+A trusted external contract never counts by default.
+[`tools/trust-policy.json`](../../tools/trust-policy.json)
+(`hc-trust-policy/v1`) declares each contract by a dotted id, pins the
+hash of the Lean module that states it and enables none. The release
+gate (`tools/check_release_coverage.py`) counts the rows a contract
+discharges only under an explicit policy: `--assume ID[,ID]` or
+`--assume-all` (`make production-preflight HC_ASSUME=ID,ID`). It always
+prints the open lines and `range_check` rows with the policy off and with
+the requested policy on, and a pass under a policy says `Coverage
+preflight passed under trusted contracts: <ids>`. `make audit-axioms`
+(`tools/check_trusted_base.py`) checks that the file enables nothing,
+that each module hash matches and that every id and contract is named in
+`tools/trusted-sources.txt`, this page and
+[the assurance page](18-independent-assurance.md).
+
+| Id | Scopes | Contract | Premises, all assumed together |
+|----|--------|----------|--------------------------------|
+| `starknet_os.syscall_gas` | `gas_metadata` | `Gas.SyscallGasHost` ([`Gas/Host.lean`](../../spec/HairyCairoSpec/Gas/Host.lean)), a hypothesis of `Gas.Compose.Composed.discharges`; the receipt names it `STARKNET-SYSCALL-GAS-HOST` | (1) At every System record the caller wrote, the handler's response gas is at most its request gas, the OS's own cost paid from the gas handed over. (2) Used only by receipts with status `discharged-assuming-host`. (3) The receipt's priced entry bound holds |
+| `air.range_check` | `range_check` | `V1.RcAir` ([`RcSound.lean`](../../checker/HairyCairoChecker/SierraCasm/RcSound.lean)), consumed by `V1.check_rc` | (1) `RcAir`: the received `RangeCheck` pointer `P` is below `2^64` and every cell from `P` to the returned `RangeCheck` pointer is below `2^128`. (2) The run has fewer than `2^64` steps (`hN`). (3) The code is loaded with `base + \|bytecode\| + 2^32 < 2^64` (`hbase`) |
+
+**Scope of `air.range_check`.** The AIR constrains the range-check
+builtin segment of the whole execution, from its base to the public
+`stop_ptr`. That justifies `RcAir` only for the **top-level entry
+function**, and only when the runner, Starknet OS or bootloader passes the
+segment base as the received pointer and ties the pointer the entry
+function returns in its `RangeCheck` slot to the public `stop_ptr`.
+Instantiating `RcAir` for a non-entry function, or for a run in which the
+returned pointer is not bound to `stop_ptr`, is not covered by the AIR or
+by this policy. Premise (2) rests on the proof system's maximum trace
+length, which is far below `2^64` steps. Premise (3) is a placement fact
+that the loader must supply. The kernel's verdict and its open list are
+the receipt field `range_segment` (`discharged`, `open_obligations`,
+`theorem`, `receipt_theorem` and `assumption`, which names
+`HairyCairoChecker.V1.RcAir`). With the policy off, every `range_check`
+row stays open even when `discharged` is true.
+
 ### Price authority
 
 The verifier selects a local cost table, builtin token counts and,
@@ -176,10 +214,11 @@ is required only when the composition domain contains a syscall. Such
 a receipt has status `discharged-assuming-host` and names the
 assumption in `host_assumption`, together with `host_predicate`,
 `host_contract` and `host_sites`. The release gate does not count it
-unless the owner passes `--accept-syscall-host`
-(`HC_ACCEPT_SYSCALL_HOST=1`). The gate reports those rows separately
+unless the trust policy names its id `starknet_os.syscall_gas`
+(`--assume starknet_os.syscall_gas`, `HC_ASSUME=starknet_os.syscall_gas`;
+see the opt-in contracts above). The gate reports those rows separately
 whether or not the owner opts in. Rejecting the assumption needs no
-rework: leave the flag off.
+rework: leave the id out.
 
 **Gas reserves need no assumption.** The ledger keeps a live
 `GasReserve` as a second account and bounds the counter plus the

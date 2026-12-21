@@ -52,16 +52,22 @@ def word_gaps(version, name, route, report, paired):
 # composition receipt, and the recorded reasons where the receipt is open.
 COMPOSED = []
 COMPOSITION_REFUSALS = []
-# Owner policy for the named host contract STARKNET-SYSCALL-GAS-HOST (a syscall's
-# response gas does not exceed its request gas). Off by default: a receipt proved
-# under it stays an open gas_metadata row unless --accept-syscall-host is given.
-# Rows proved under it are reported separately, whether or not they are accepted.
-ACCEPT_SYSCALL_HOST = False
+# The named host contract STARKNET-SYSCALL-GAS-HOST (a syscall's response gas
+# does not exceed its request gas) is the trust-policy id auto.GAS_HOST_POLICY
+# (starknet_os.syscall_gas). Off by default: a receipt proved under it stays an
+# open gas_metadata row unless the gate runs with --assume naming that id.
+# Rows proved under it are reported separately, whether or not they are counted.
 COMPOSED_HOST = []
 HOST_PENDING = []
 
 
-def composed_gas(version, name, route, report, indices):
+def reset_ledger():
+    """Forget the composition tallies of an earlier pass (the gate runs one per view)."""
+    for tally in (COMPOSED, COMPOSITION_REFUSALS, COMPOSED_HOST, HOST_PENDING):
+        tally.clear()
+
+
+def composed_gas(version, name, route, report, indices, assumed=frozenset()):
     """All-or-nothing: the receipt must discharge exactly these gas_metadata sites.
 
     inspect_operations has already validated the receipt (theorem, digests,
@@ -77,7 +83,7 @@ def composed_gas(version, name, route, report, indices):
         if not (receipt.get("host_assumption") == auto.GAS_HOST_ASSUMPTION
                 and receipt.get("host_predicate") == auto.GAS_HOST_PREDICATE and exact_gas(receipt, indices)):
             return None
-        if not ACCEPT_SYSCALL_HOST:
+        if auto.GAS_HOST_POLICY not in assumed:
             HOST_PENDING.append(f"{version}/{name}/{route}: syscalls at statements "
                                 f"{','.join(map(str, receipt.get('host_sites', [])))}")
             return None
@@ -98,21 +104,48 @@ def exact_gas(receipt, indices):
             and all(site[1] == "gas_metadata" for site in receipt["sites"]))
 
 
-def premise_gap_items(version, name, route, report, paired):
+def open_premises(report, assumed=frozenset()):
+    """The indexed premises left open for this artifact under the trust policy `assumed`.
+
+    Range-check rows leave only through the kernel's own range-segment verdict
+    and only under the opt-in policy `air.range_check` (default off):
+    `range_segment.discharged` is `Report.rcSegment`, so V1.check_rc derives
+    every per-site range-check premise from the trusted AIR builtin contract
+    named in `range_segment.assumption` (V1.RcAir, with a run shorter than
+    2^64 steps and code loaded 2^32 below 2^64), and `open_obligations` is
+    `Report.openUses` (V1.check_range_open). inspect_range_segment re-derives
+    that list from the indexed obligations and the exact theorem and
+    assumption names, so a forged or detached verdict fails closed even with
+    the policy off. With the policy off, or without a verdict, every indexed
+    obligation stays open.
+    """
+    uses = report["obligations"]
+    if "range_segment" not in report:
+        return uses
+    auto.inspect_range_segment(uses, report["range_segment"])
+    if auto.RANGE_POLICY not in assumed:
+        return uses
+    return report["range_segment"]["open_obligations"]
+
+
+def premise_gap_items(version, name, route, report, paired, assumed=frozenset()):
     """Only an exact paired source policy can account for its indexed premises.
 
-    The one other discharge is the gas_metadata scope of a program whose
-    validated composition receipt (HairyCairoChecker.Gas.Compose.Composed.discharges,
+    The other discharges: the gas_metadata scope of a program whose validated
+    composition receipt (HairyCairoChecker.Gas.Compose.Composed.discharges,
     with the machine cost checked by HairyCairoChecker.Gas.Tariff.Tariffed.within)
-    covers every one of its gas_metadata sites.
+    covers every one of its gas_metadata sites (a receipt proved under
+    STARKNET-SYSCALL-GAS-HOST only when `assumed` names starknet_os.syscall_gas),
+    and the range_check rows of the kernel's range-segment verdict under
+    air.range_check (open_premises).
     """
     covered = auto.SOURCE_OBLIGATIONS.get(name) if paired else None
     by_scope = {}
     if covered is None or json.dumps(covered) != json.dumps(report["obligations"]):
-        for index, scope in report["obligations"]:
+        for index, scope in open_premises(report, assumed):
             by_scope.setdefault(scope, []).append(index)
     if "gas_metadata" in by_scope:
-        kind = composed_gas(version, name, route, report, by_scope["gas_metadata"])
+        kind = composed_gas(version, name, route, report, by_scope["gas_metadata"], assumed)
         if kind is not None:
             (COMPOSED if kind == "plain" else COMPOSED_HOST).append(f"{version}/{name}/{route}")
             del by_scope["gas_metadata"]
@@ -126,14 +159,15 @@ def premise_gap_items(version, name, route, report, paired):
             for scope, indices in by_scope.items()]
 
 
-def premise_gaps(version, name, route, report, paired):
-    return [gap.text for gap in premise_gap_items(version, name, route, report, paired)]
+def premise_gaps(version, name, route, report, paired, assumed=frozenset()):
+    return [gap.text for gap in premise_gap_items(version, name, route, report, paired, assumed)]
 
 
-def operation_gap_items(version, base, row, raw, rules, paired, tally=None):
+def operation_gap_items(version, base, row, raw, rules, paired, tally=None, assumed=frozenset()):
     """Require the same builder and declaration at each reference and native statement.
 
     tally, when given, receives (route, invocation sites, uncovered invocations).
+    `assumed` is the trust policy: only premise and word lines depend on it.
     """
     name = row["case"]
     reports = row.get("operations")
@@ -151,7 +185,7 @@ def operation_gap_items(version, base, row, raw, rules, paired, tally=None):
             auto.ensure(reports[route]["backend"]["casm_sha256"] == auto.digest(base / name / "program.casm.json"),
                         "operation report for wrong reference CASM")
         issues.extend(word_gap_items(version, name, route, reports[route], paired))
-        issues.extend(premise_gap_items(version, name, route, reports[route], paired))
+        issues.extend(premise_gap_items(version, name, route, reports[route], paired, assumed))
         if paired:
             receipt = row["source_receipts"][route]
             pairs = auto.check_calls(name, json.loads(raw), receipt)
@@ -168,8 +202,8 @@ def operation_gap_items(version, base, row, raw, rules, paired, tally=None):
     return issues
 
 
-def operation_gaps(version, base, row, raw, rules, paired):
-    return [gap.text for gap in operation_gap_items(version, base, row, raw, rules, paired)]
+def operation_gaps(version, base, row, raw, rules, paired, assumed=frozenset()):
+    return [gap.text for gap in operation_gap_items(version, base, row, raw, rules, paired, assumed=assumed)]
 
 
 def paired_relief(version, name, route, report):
@@ -204,7 +238,7 @@ def paired_gap_items(version, base, row):
     return [], True
 
 
-def row_gap_items(version, base, row, rules, tally=None):
+def row_gap_items(version, base, row, rules, tally=None, assumed=frozenset()):
     """Every gap of one program row, in printed order.
 
     tally, when given, receives (version, name, route, sites, uncovered) for each
@@ -224,7 +258,7 @@ def row_gap_items(version, base, row, rules, tally=None):
     issues.extend(missing)
     routes = []
     try:
-        issues.extend(operation_gap_items(version, base, row, raw, rules, paired, routes))
+        issues.extend(operation_gap_items(version, base, row, raw, rules, paired, routes, assumed))
     except (KeyError, TypeError, ValueError) as exc:
         issues.append(Gap("invalid", version, name, None, (("operation report", 0),),
                           f"{version}/{name}: invalid operation coverage ({exc})"))
@@ -257,16 +291,17 @@ def release_profiles(coverage):
     return profiles
 
 
-def gap_items(coverage, catalog, evidence, rules, review=None, tally=None):
-    """All per-row and bridge gaps in printed order. review(version, base, profile)
-    runs the aggregate checks before each profile's rows."""
+def gap_items(coverage, catalog, evidence, rules, review=None, tally=None, assumed=frozenset()):
+    """All per-row and bridge gaps in printed order under the trust policy `assumed`
+    (default off). review(version, base, profile) runs the aggregate checks before
+    each profile's rows."""
     issues = []
     for version, profile in release_profiles(coverage).items():
         base = auto.CURRENT
         if review is not None:
             review(version, base, profile)
         for row in profile["cases"]:
-            issues.extend(row_gap_items(version, base, row, rules, tally))
+            issues.extend(row_gap_items(version, base, row, rules, tally, assumed))
     issues.extend(bridge_gap_items(catalog, evidence))
     return issues
 
@@ -286,6 +321,7 @@ def review_profile(version, base, profile):
     auto.check_operation_scope(version, rows, paired=True)
     auto.cursors.verify(version, rows, base, paired=True)
     auto.check_scope_sites(version, rows)
+    auto.check_range_segments(version, rows)
     verified = auto.semantic.verify(version, rows, auto.TYPED_FLOOR, auto.OUTCOME_FLOOR, True)
     auto.ensure(auto.semantic.encoded(profile["summary"]["semantics"]) == auto.semantic.encoded(verified),
                 f"{version}: semantic summary differs from checked routes")
@@ -301,9 +337,22 @@ def review_profile(version, base, profile):
                     f"{version}: {key} summary differs from checked routes")
 
 
-def gaps(coverage, catalog, evidence, checker, rules):
+def gaps_both(coverage, catalog, evidence, checker, rules, assumed=frozenset()):
+    """The open lines with the trust policy off, and with `assumed` on.
+
+    The aggregate checks run once, in the off pass. The composition tallies
+    describe the last pass, which is the selected view."""
     check_header(coverage, checker)
-    return [gap.text for gap in gap_items(coverage, catalog, evidence, rules, review_profile)]
+    reset_ledger()
+    off = [gap.text for gap in gap_items(coverage, catalog, evidence, rules, review_profile)]
+    reset_ledger()
+    on = [gap.text for gap in gap_items(coverage, catalog, evidence, rules, assumed=assumed)]
+    return off, on
+
+
+def gaps(coverage, catalog, evidence, checker, rules, assumed=frozenset()):
+    """The open lines under `assumed` (the default empty policy is the off view)."""
+    return gaps_both(coverage, catalog, evidence, checker, rules, assumed)[1]
 
 
 def replay_gap_items(coverage, work):
@@ -358,39 +407,69 @@ def replay_gaps(coverage, work):
     return [gap.text for gap in replay_gap_items(coverage, work)]
 
 
+def assumed_contracts(assume, assume_all):
+    """The opt-in policy: explicitly named declared ids only. Default off."""
+    declared = set(auto.trust_policy())
+    if assume_all:
+        return frozenset(declared)
+    named = {ident for group in assume for ident in group.split(",") if ident}
+    unknown = sorted(named - declared)
+    if unknown:
+        raise SystemExit(f"unknown trusted contract {', '.join(unknown)}; declared: {', '.join(sorted(declared))}")
+    return frozenset(named)
+
+
+def range_rows(lines):
+    """The number of range_check statements named by open lines."""
+    marker = ": unproved range_check at statements "
+    return sum(len(line.split(marker, 1)[1].split(",")) for line in lines if marker in line)
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("coverage", type=Path)
     parser.add_argument("checker", type=Path)
-    parser.add_argument("--accept-syscall-host", action="store_true",
-                        help="owner opt-in: count gas_metadata rows proved under the named host contract "
-                             "STARKNET-SYSCALL-GAS-HOST (docs/spec/02-trust-base.md); off by default")
+    parser.add_argument("--assume", action="append", default=[], metavar="ID[,ID]",
+                        help="count rows that depend only on these declared trusted contracts "
+                             "(tools/trust-policy.json, docs/spec/02-trust-base.md); off by default")
+    parser.add_argument("--assume-all", action="store_true",
+                        help="count rows under every declared trusted contract")
+    parser.add_argument("--summary", type=Path, help="write both views' open lines as JSON")
     args = parser.parse_args()
-    global ACCEPT_SYSCALL_HOST
-    ACCEPT_SYSCALL_HOST = args.accept_syscall_host
+    assumed = assumed_contracts(args.assume, args.assume_all)
     catalog = json.loads(math.CATALOG.read_bytes())
     inventory = math.lean_inventory()
     evidence = math.report(catalog, inventory)
     math.check_snapshot(evidence, math.REPORT.read_text())
     rules = {name: group["rules"] for group in inventory["groups"] for name in group["witnesses"]}
     coverage = json.loads(args.coverage.read_bytes())
-    issues = gaps(coverage, catalog, evidence, args.checker, rules)
-    issues.extend(replay_gaps(coverage, args.coverage.parent))
+    replays = replay_gaps(coverage, args.coverage.parent)
+    # Always report both views. The selected policy decides the exit status.
+    off, on = gaps_both(coverage, catalog, evidence, args.checker, rules, assumed)
+    off, on = off + replays, on + replays
+    names = ",".join(sorted(assumed)) or "none"
+    print(f"Trust policy off: {len(off)} open lines, {range_rows(off)} range_check rows", file=sys.stderr)
+    print(f"Trust policy on ({names}): {len(on)} open lines, {range_rows(on)} range_check rows", file=sys.stderr)
+    if args.summary:
+        args.summary.write_text(json.dumps({"assumed": sorted(assumed), "off": off, "on": on}, indent=1))
     print(f"gas metadata discharged by composition: {len(COMPOSED)} rows")
-    print(f"gas metadata proved under {auto.GAS_HOST_ASSUMPTION}: "
+    print(f"gas metadata proved under {auto.GAS_HOST_ASSUMPTION} ({auto.GAS_HOST_POLICY}): "
           f"{len(COMPOSED_HOST) + len(HOST_PENDING)} rows, "
-          + (f"{len(COMPOSED_HOST)} counted (--accept-syscall-host)" if ACCEPT_SYSCALL_HOST
-             else f"not counted ({len(HOST_PENDING)} remain open; opt in with --accept-syscall-host)"))
+          + (f"{len(COMPOSED_HOST)} counted (--assume {auto.GAS_HOST_POLICY})" if auto.GAS_HOST_POLICY in assumed
+             else f"not counted ({len(HOST_PENDING)} remain open; opt in with --assume {auto.GAS_HOST_POLICY})"))
     for row in COMPOSED_HOST:
         print(f"gas composition accepted under {auto.GAS_HOST_ASSUMPTION}: {row}")
     for row in HOST_PENDING:
-        print(f"gas composition awaiting {auto.GAS_HOST_ASSUMPTION} opt-in: {row}")
+        print(f"gas composition awaiting {auto.GAS_HOST_POLICY} opt-in: {row}")
     for refusal in COMPOSITION_REFUSALS:
         print(f"gas composition open: {refusal}")
-    if issues:
-        raise SystemExit("Open coverage obligations\n" + "\n".join(issues))
-    print("Coverage preflight passed. Class-level preservation and release review remain separate.")
-
+    if on:
+        raise SystemExit("Open coverage obligations\n" + "\n".join(on))
+    if assumed:
+        print(f"Coverage preflight passed under trusted contracts: {names}. "
+              "Class-level preservation and release review remain separate.")
+    else:
+        print("Coverage preflight passed. Class-level preservation and release review remain separate.")
 
 if __name__ == "__main__":
     try:

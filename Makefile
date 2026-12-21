@@ -160,6 +160,7 @@ test-hs: hs rs lean check-corelib
 
 test-lean: lean
 	cd checker && $(LAKE) env lean -DwarningAsError=true ../tools/check_source_contract.lean
+	cd checker && $(LAKE) env lean -DwarningAsError=true ../tools/check_rc_plan.lean
 	cd checker && lake env lean --run ../tools/check_vm_operations.lean
 	$(PYTHON) tools/run_checker_tests.py $(HC_CHECK)
 	$(PYTHON) $(FORGERIES)/review/forge.py --check $(HC_CHECK)
@@ -446,12 +447,15 @@ obligation-frontier:
 	$(PYTHON) tools/obligation_frontier.py $(OBLIGATION_REPORT) $(OBLIGATION_FRONTIER_ARGS)
 
 .PHONY: production-preflight
+## HC_ASSUME=ID[,ID] opts in to declared trusted contracts (tools/trust-policy.json). Default off:
+## contract-conditional rows (for example range_check under air.range_check) are reported but not counted.
+HC_ASSUME ?=
 ## Necessary coverage gate only. No archive, certificate or deployment is produced.
-## HC_ACCEPT_SYSCALL_HOST=1 is the owner opt-in for the named host contract
-## STARKNET-SYSCALL-GAS-HOST (docs/spec/02-trust-base.md). Off by default.
+## The named host contract STARKNET-SYSCALL-GAS-HOST is the policy id
+## starknet_os.syscall_gas (HC_ASSUME=starknet_os.syscall_gas). Off by default.
 production-preflight: check
 	$(PYTHON) tools/check_release_coverage.py $(SCRATCH)/metered-coverage.json $(HC_CHECK) \
-	  $(if $(filter 1,$(HC_ACCEPT_SYSCALL_HOST)),--accept-syscall-host)
+	  $(if $(strip $(HC_ASSUME)),--assume $(HC_ASSUME))
 
 ## ci: require the complete test gate before creating an isolated preview.
 ci: check

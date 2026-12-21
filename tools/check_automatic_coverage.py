@@ -365,6 +365,51 @@ REFERENCE_OBLIGATIONS = {
     "2.19.6": "2682fd2be0e10cd2cb82a3d2428f257f3e02cd954ae57ad98d303c56b0cd9097",
     "2.22.0": "cbc4b71c535c2d94607ed535440adacaf5e2ab3dedd42bfa88ef1fcbe1542730",
 }
+# Programs whose range_check rows the kernel's range-segment verdict removes
+# (Report.rcSegment, V1.check_rc), per release and route. Exact in both
+# directions: see check_range_segments.
+RANGE_DISCHARGED = {
+    "2.19.6": {
+        "reference": [
+            "amm_swap", "array_ops", "bounded_guarantees", "closures", "conversions", "div_rem",
+            "erc20_event_serde", "erc20_supply_u256", "felt_div", "generics_traits", "i128_math",
+            "insertion_sort", "integer_sqrt", "loop_break", "loop_sum", "mutual_recursion", "nested_arrays",
+            "option_result", "panic_path", "qm31_ops", "range_iterator", "range_signed", "recursion_fib",
+            "small_checks", "sn_addresses", "sn_calls", "sn_storage", "span_slice", "storage_roundtrip",
+            "struct_option", "u128_math", "u16_math", "u256_divmod", "u256_math", "u256_muldiv", "u32_math",
+            "u512_divmod", "u64_math", "u8_math", "wide_mul"
+        ],
+        "native": [
+            "amm_swap", "array_ops", "bounded_guarantees", "closures", "conversions", "div_rem",
+            "erc20_event_serde", "erc20_supply_u256", "felt_div", "generics_traits", "insertion_sort",
+            "integer_sqrt", "loop_break", "loop_sum", "mutual_recursion", "nested_arrays", "option_result",
+            "panic_path", "qm31_ops", "range_iterator", "range_signed", "recursion_fib", "small_checks",
+            "sn_addresses", "sn_calls", "sn_storage", "span_slice", "storage_roundtrip", "u128_math",
+            "u16_math", "u256_divmod", "u256_math", "u256_muldiv", "u32_math", "u512_divmod", "u64_math",
+            "u8_math", "wide_mul"
+        ],
+    },
+    "2.22.0": {
+        "reference": [
+            "amm_swap", "array_ops", "bounded_guarantees", "closures", "conversions", "div_rem",
+            "enum_payloads", "erc20_event_serde", "erc20_supply_u256", "felt_div", "generics_traits",
+            "i128_math", "insertion_sort", "integer_sqrt", "loop_break", "loop_sum", "match_enum",
+            "mutual_recursion", "nested_arrays", "option_result", "panic_path", "qm31_ops", "range_iterator",
+            "range_signed", "recursion_fib", "small_checks", "sn_addresses", "sn_calls", "sn_storage",
+            "span_slice", "storage_roundtrip", "struct_option", "u128_math", "u16_math", "u256_divmod",
+            "u256_math", "u256_muldiv", "u32_math", "u512_divmod", "u64_math", "u8_math", "wide_mul"
+        ],
+        "native": [
+            "amm_swap", "array_ops", "bounded_guarantees", "closures", "conversions", "div_rem",
+            "enum_payloads", "erc20_event_serde", "erc20_supply_u256", "felt_div", "generics_traits",
+            "insertion_sort", "integer_sqrt", "loop_break", "loop_sum", "match_enum", "mutual_recursion",
+            "nested_arrays", "option_result", "panic_path", "qm31_ops", "range_iterator", "range_signed",
+            "recursion_fib", "small_checks", "sn_addresses", "sn_calls", "sn_storage", "span_slice",
+            "storage_roundtrip", "u128_math", "u16_math", "u256_divmod", "u256_math", "u256_muldiv", "u32_math",
+            "u512_divmod", "u64_math", "u8_math", "wide_mul"
+        ],
+    },
+}
 SOURCE_OBLIGATIONS = {
     "legacy_constants": [], "felt_arith": [], "boolean_ops": [], "bounded_nonzero": [],
     "bounded_guarantees": [[10, "deferred"], *[[i, "range_check"] for i in range(11, 15)]],
@@ -431,10 +476,14 @@ GAS_COMPOSITION_KEYS = {"status", "theorem", "sierra_sha256", "meta_sha256", "co
 # contract STARKNET-SYSCALL-GAS-HOST (HairyCairoSpec.Gas.SyscallGasHost, a hypothesis of the
 # theorem, not an axiom): the syscall's response gas does not exceed its request gas. Such a
 # receipt carries its own status and names the assumption; it never counts as "discharged".
-# The release gate counts it only on the explicit opt-in --accept-syscall-host.
+# The release gate counts it only under --assume starknet_os.syscall_gas (GAS_HOST_POLICY).
 GAS_CONDITIONAL_STATUS = "discharged-assuming-host"
 GAS_HOST_ASSUMPTION = "STARKNET-SYSCALL-GAS-HOST"
 GAS_HOST_PREDICATE = "HairyCairoSpec.Gas.SyscallGasHost"
+# The trust-policy id of STARKNET-SYSCALL-GAS-HOST (tools/trust-policy.json).
+# Receipts keep the Lean name GAS_HOST_ASSUMPTION; the release gate counts them
+# only under --assume naming this id.
+GAS_HOST_POLICY = "starknet_os.syscall_gas"
 GAS_HOST_CONTRACT = ("at every System record the caller wrote, the syscall's response gas <= its request gas "
                      "(the OS's cost is paid from the gas handed over)")
 GAS_HOST_KEYS = {"host_assumption", "host_predicate", "host_contract", "host_sites"}
@@ -553,7 +602,7 @@ def inspect_operations(version, raw, report, rules, backend=None):
     ensure(len(names) == len(decls), "duplicate libfunc ID")
     ensure(isinstance(report, dict) and set(report) == {
         "format", "upstream", "production", "scope", "statements", "backend", "rows", "every_invocation", "obligations",
-        "gas_composition"
+        "gas_composition", "range_segment"
     } and report["format"] == "hc-check/operation-coverage/v3" and report["production"] is False
            and report["scope"] == "standalone-specializations" and report["upstream"] == "cairo-lang-" + version,
            "invalid operation coverage scope")
@@ -587,7 +636,87 @@ def inspect_operations(version, raw, report, rules, backend=None):
     ensure(report["every_invocation"] is (not missing), "operation completeness differs from rows")
     inspect_obligations(sites, report["obligations"], proof["proof_scopes"])
     inspect_gas_composition(program, report)
+    inspect_range_segment(report["obligations"], report["range_segment"])
     return counts, missing
+
+
+RANGE_SEGMENT = {"theorem": "HairyCairoChecker.V1.check_rc",
+                 "receipt_theorem": "HairyCairoChecker.V1.check_range_open",
+                 "assumption": "HairyCairoChecker.V1.RcAir"}
+# The opt-in trust policy (tools/trust-policy.json, hc-trust-policy/v1). It
+# declares the trusted external contracts and enables none: a contract's rows
+# count only when the release gate is run with --assume naming it (HC_ASSUME).
+TRUST_POLICY = ROOT / "tools/trust-policy.json"
+# The range-check AIR contract V1.RcAir with its two companion premises (run
+# shorter than 2^64 steps, code loaded 2^32 below 2^64). Its id must name the
+# same theorem and assumption as the kernel's range_segment verdict.
+RANGE_POLICY = "air.range_check"
+
+
+def trust_policy():
+    """The declared contract ids, each with the scopes it may close, its theorem and contract.
+
+    Nothing may be enabled in the file: a contract counts only when the release
+    gate is run with --assume naming it. The contract module is pinned by hash."""
+    policy = json.loads(TRUST_POLICY.read_text(encoding="utf-8"))
+    ensure(policy["format"] == "hc-trust-policy/v1" and policy["enabled"] == [],
+           "the trust policy must declare contracts without enabling any")
+    for module, pin in policy["modules"].items():
+        ensure(digest(ROOT / module) == pin, f"trusted contract module {module} changed")
+    declared = {}
+    for c in policy["contracts"]:
+        ensure(c["module"] in policy["modules"] and c["id"] not in declared, "invalid trust policy")
+        declared[c["id"]] = (set(c["scopes"]), c["theorem"], c["contract"])
+    ensure(declared.get(RANGE_POLICY) == ({"range_check"}, RANGE_SEGMENT["theorem"], RANGE_SEGMENT["assumption"]),
+           f"trust policy {RANGE_POLICY} must close range_check by {RANGE_SEGMENT['theorem']} "
+           f"under {RANGE_SEGMENT['assumption']}")
+    ensure(declared.get(GAS_HOST_POLICY) == ({"gas_metadata"}, GAS_COMPOSITION_THEOREM, GAS_HOST_PREDICATE),
+           f"trust policy {GAS_HOST_POLICY} must close gas_metadata by {GAS_COMPOSITION_THEOREM} "
+           f"under {GAS_HOST_PREDICATE}")
+    return declared
+
+
+def inspect_range_segment(uses, segment):
+    """Bind the kernel's range-check segment verdict to the exact indexed obligations.
+
+    The open list must be the indexed list, minus exactly its range_check rows
+    when the kernel reports the segment check passed (check_range_open). The
+    verdict names the trusted AIR builtin contract it rests on. The release
+    gate reads only this open list (check_release_coverage.open_premises), and
+    check_range_segments pins which programs it discharges.
+    """
+    ensure(isinstance(segment, dict) and set(segment) == {"discharged", "open_obligations", *RANGE_SEGMENT}
+           and type(segment["discharged"]) is bool
+           and all(segment[key] == name for key, name in RANGE_SEGMENT.items()), "invalid range segment verdict")
+    expected = [u for u in uses if not (segment["discharged"] and u[1] == "range_check")]
+    ensure(segment["open_obligations"] == expected, "range segment open obligations disagree with indexed obligations")
+
+
+def range_discharges(version, rows):
+    """Per route, the cases whose kernel verdict removes at least one range_check row."""
+    found = {}
+    for row in rows:
+        for route, report in row["operations"].items():
+            ensure(isinstance(report, dict) and isinstance(report.get("range_segment"), dict),
+                   f"{version}/{row['case']}/{route}: missing range segment verdict")
+            inspect_range_segment(report["obligations"], report["range_segment"])
+            if report["range_segment"]["discharged"] and any(u[1] == "range_check" for u in report["obligations"]):
+                found.setdefault(route, []).append(row["case"])
+    return {route: sorted(cases) for route, cases in sorted(found.items())}
+
+
+def check_range_segments(version, rows):
+    """Pin, per release and route, exactly which programs the range segment discharges.
+
+    The verdict itself comes only from the kernel (Report.rcSegment, V1.check_rc).
+    This pin is stricter: a lost discharge or a new one both fail until the
+    affected program is reviewed and the pin is updated deliberately.
+    """
+    actual = range_discharges(version, rows)
+    routes = {route for row in rows for route in row["operations"]}
+    expected = {route: cases for route, cases in RANGE_DISCHARGED[version].items() if route in routes and cases}
+    ensure(actual == expected,
+           f"{version}: range segment discharges changed ({json.dumps(actual)}), review each affected program")
 
 
 def return_control(checker, files, sites):
@@ -1281,6 +1410,7 @@ def profile(checker, version, base, oracle, jobs, native=None):
     check_operation_scope(version, rows, paired=native is not None)
     cursors.verify(version, rows, base, paired=native is not None)
     check_scope_sites(version, rows)
+    check_range_segments(version, rows)
     semantics = semantic.verify(version, rows, TYPED_FLOOR, OUTCOME_FLOOR, native is not None)
     ensure(SOURCE_OBLIGATIONS.keys() == SOURCE_CALLS.keys() == SOURCE_PROOFS.keys(),
            "source obligation or direct call policies changed")

@@ -1,0 +1,44 @@
+{
+  "format": "hc-trust-policy/v1",
+  "note": "Declares the opt-in trusted contracts. Nothing here is enabled; the release gate counts a contract row only under --assume (HC_ASSUME).",
+  "enabled": [],
+  "modules": {
+    "checker/HairyCairoChecker/SierraCasm/RcSound.lean": "977a7335d48b69e2adaad548406496278de924f364380740195a8cb07ab8fc0a",
+    "spec/HairyCairoSpec/Gas/Host.lean": "10a024094ae5dc2416f307efd107e57b42241b046b4adbae12122d3ae194e8c3"
+  },
+  "contracts": [
+    {
+      "id": "air.range_check",
+      "family": "air",
+      "contract": "HairyCairoChecker.V1.RcAir",
+      "module": "checker/HairyCairoChecker/SierraCasm/RcSound.lean",
+      "theorem": "HairyCairoChecker.V1.check_rc",
+      "scopes": [
+        "range_check"
+      ],
+      "premises": [
+        "HairyCairoChecker.V1.RcAir instantiated only for the top-level entry function, with the runner/OS/bootloader passing the range-check segment base and binding the returned RangeCheck pointer to the public stop_ptr",
+        "run length N < 2^64 (check_rc hN)",
+        "code placement base + |bytecode| + 2^32 < 2^64 (check_rc hbase)"
+      ]
+    },
+    {
+      "id": "starknet_os.syscall_gas",
+      "family": "starknet_os",
+      "contract": "HairyCairoSpec.Gas.SyscallGasHost",
+      "module": "spec/HairyCairoSpec/Gas/Host.lean",
+      "theorem": "HairyCairoChecker.Gas.Compose.Composed.discharges",
+      "scopes": [
+        "gas_metadata"
+      ],
+      "aliases": [
+        "STARKNET-SYSCALL-GAS-HOST"
+      ],
+      "premises": [
+        "HairyCairoSpec.Gas.SyscallGasHost: at every System record the caller wrote, the Starknet OS handler's response gas is at most its request gas, with the OS's own syscall cost paid from the gas handed over",
+        "required only for programs whose composed gas receipt has status discharged-assuming-host and names STARKNET-SYSCALL-GAS-HOST in host_assumption",
+        "receipt entry bound gas+wallet(entry)+sum(price*token_wallet(entry))<2^64 (Compose.Composed.discharges precondition)"
+      ]
+    }
+  ]
+}

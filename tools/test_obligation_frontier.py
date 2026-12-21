@@ -341,6 +341,8 @@ class Agreement(unittest.TestCase):
         ops["rows"][3] = [7, "bool_xor_impl", None]
         ops["every_invocation"] = False
         ops["obligations"] = [[1, "allocation"], [2, "range_check"]]
+        # The kernel's range-segment verdict (not discharged) lists every indexed obligation.
+        ops["range_segment"]["open_obligations"] = deepcopy(ops["obligations"])
         ops["backend"]["proof_scopes"] = {"allocation": 1, "range_check": 1}
         self.fixture.math["disjoint_groups"]["bridge_and_local_witness"].remove("op_1")
         # The release report holds only the 2.22.0 profile, so the invalid row is a
