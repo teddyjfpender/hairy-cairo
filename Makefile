@@ -76,11 +76,11 @@ CERTS      := $(SCRATCH)/certs
 
 .PHONY: help setup check-corelib lean audit-axioms hs rs lint lint-rs lint-hs lint-structure test test-rs \
         test-hs test-lean test-runners test-source test-products test-assurance test-ocaml test-cairo-vm-lean test-host test-publication assurance-coverage \
-        corpus conform bench check ci readiness proof-gaps package libfuncs pin-corpus forge clean runners fuzz-o2 \
+        obligation-frontier corpus conform bench check ci readiness proof-gaps package libfuncs pin-corpus forge clean runners fuzz-o2 \
         legacy-2.19.6 setup-legacy rs-legacy forge-legacy
 
 help:
-	@echo "targets: setup lean audit-axioms hs rs lint test test-runners test-source test-products test-assurance test-ocaml test-cairo-vm-lean test-host test-publication assurance-coverage conform bench check ci readiness package libfuncs pin-corpus forge clean runners fuzz-o2 legacy-2.19.6 setup-legacy rs-legacy forge-legacy"
+	@echo "targets: setup lean audit-axioms hs rs lint test test-runners test-source test-products test-assurance test-ocaml test-cairo-vm-lean test-host test-publication assurance-coverage obligation-frontier conform bench check ci readiness package libfuncs pin-corpus forge clean runners fuzz-o2 legacy-2.19.6 setup-legacy rs-legacy forge-legacy"
 
 ## setup: warm the caches for the offline gate. Resolve the 2.22.0 compiler under
 ## rs/rust-toolchain.toml, including the independent VM runners. setup-legacy also
@@ -219,6 +219,7 @@ test-assurance: test-source test-products test-host test-publication
 	$(PYTHON) tools/check_source_mutations.py
 	$(PYTHON) tools/test_qualification.py
 	$(PYTHON) tools/test_release_coverage.py
+	$(PYTHON) tools/test_obligation_frontier.py
 	$(PYTHON) tools/check_automatic.py "$(HC_HS)" $(HC_CHECK) $(HC)
 	$(PYTHON) tools/check_derived.py $(CLOSED_TOOLS) --report $(SCRATCH)/derived.json
 	$(PYTHON) tools/check_token_components.py
@@ -434,6 +435,14 @@ proof-gaps: corpus
 ## check: the gate
 check: lint lean audit-axioms hs rs test conform assurance-coverage
 	@echo "make check: all green"
+
+## obligation-frontier: rank the blockers behind production-preflight from an
+## existing report. Reads only; reuses the gate's gap functions and fails if its
+## recounts differ. Add --checker $(HC_CHECK) to compare with the real gate.
+## Example: make obligation-frontier OBLIGATION_FRONTIER_ARGS=--json
+OBLIGATION_REPORT ?= $(SCRATCH)/metered-coverage.json
+obligation-frontier:
+	$(PYTHON) tools/obligation_frontier.py $(OBLIGATION_REPORT) $(OBLIGATION_FRONTIER_ARGS)
 
 .PHONY: production-preflight
 ## Necessary coverage gate only. No archive, certificate or deployment is produced.

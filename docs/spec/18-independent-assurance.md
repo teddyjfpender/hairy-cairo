@@ -202,6 +202,59 @@ proof remains a gap even if a report lists two matching source hashes.
 These consistency checks depend on the fresh build and replay. A copied
 report by itself cannot certify a submission.
 
+### Obligation frontier
+
+`make obligation-frontier` (or `python3 -I tools/obligation_frontier.py REPORT`)
+reads an existing `metered-coverage.json` and shows which proofs would clear
+the most preflight rows. It calls the same structured gap functions as
+[the gate](../../tools/check_release_coverage.py). A row is one version,
+program and route, and it is clean only when it has no gap. Blockers come in
+two granularities. A generic operation ID (with its uncovered invocations) or
+a premise scope is one shared blocker across all programs and both versions.
+Every other gap is one blocker per program instance, for example
+`typing @ 2.22.0/sn_storage` or `semantic typing @ 2.19.6/felt_arith/native`.
+A per-program gap blocks both routes of that program. Each missing bridge is a
+global blocker and blocks no row. Shared premise scopes are a planning
+assumption: the gate itself discharges a scope only per program, through an
+exact paired `SOURCE_OBLIGATIONS` policy. Whole-program call IDs
+(`uncovered_whole_program_calls` in the bridge evidence) are never shared
+blockers. Their `function_call` sites belong to the program's paired-proof
+blocker, and any other whole-program call is one blocker per program route.
+Replay issues attach by their readiness names: native_partial
+(`MODE/corpus/NAME`) and the per-row native replay lines block the native
+route, `pinned_partial` the reference route, `optimized_partial` the side it
+names, and gas and transition issues both routes. Issues of the `o1/*` loop
+workloads are global.
+
+The gate couples some blockers, and the tool models this through
+`paired_relief` in the gate. An exact paired source proof also discharges the
+indexed premise scopes when the registered `SOURCE_OBLIGATIONS` policy
+matches, and it settles the `bounded_guarantees` word. A program without a
+registered policy keeps its scopes. This credit is optimistic: the gate also
+requires the operation backend to match the proof's receipt and the direct
+calls to check. For each blocker the tool lists the rows it blocks, the program
+instances, the invocations it leaves uncovered, what a paired proof also
+clears, and the rows it would finish alone. It then gives a greedy order. At
+each step it picks the blocker that finishes the most rows given the earlier
+picks. Ties go to rows still blocked, then invocations still uncovered, then
+name. Blockers that earlier picks have cleared are listed separately.
+
+The self-check recounts the typing and bridge lines directly from the
+report. For a v2 report it also recounts the semantic typing, operation,
+premise and word lines exactly, and the paired proof and invalid operation
+lines within bounds. Replay lines are not recounted. It also classifies every line from its text
+and requires each per-program gap to name a report row. With `--checker` and
+a v2 report, it also runs the real gate in a fresh interpreter and requires
+identical printed lines. Any failure exits nonzero. Without `--checker` the
+gate is not run, and the output says so. With the default `--rules lean`, the
+tool rebuilds the bridge evidence from the live Lean inventory, as the gate
+does. With `--rules report` or a v1 report, it reads the committed snapshot
+instead. Use `--current-corpus` to read a pinned 2.22.0 corpus from another
+checkout. A v1 report has only typing, paired proof and bridge gaps, so its
+count of clean rows is an upper bound. The latest run is in
+[obligation-frontier.md](obligation-frontier.md). It is a planning aid and
+certifies nothing.
+
 ## Complete invocation coverage
 
 The installed command requires [`Invocations.sound`](../../checker/HairyCairoChecker/Source/Invocations.lean).
