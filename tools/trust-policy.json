@@ -4,7 +4,8 @@
   "enabled": [],
   "modules": {
     "spec/HairyCairoSpec/Trust/Contracts.lean": "42e7b06260039e2bff70fe3b4627e49c93988b9443aff053c52dd4d060b472a6",
-    "spec/HairyCairoSpec/Trust/Host.lean": "e9ab9ae5c26606223d5f790abc58ac2cb7311098392ac8c21895897acd6dcabe"
+    "spec/HairyCairoSpec/Trust/Host.lean": "e9ab9ae5c26606223d5f790abc58ac2cb7311098392ac8c21895897acd6dcabe",
+    "spec/HairyCairoSpec/Trust/Runtime.lean": "aa7a65a9830837dcd8269f4e360e0794f1a397979a907ab0dc6a9e233b1b1f21"
   },
   "contracts": [
     {
@@ -127,6 +128,62 @@
       "theorem": "HairyCairoChecker.V1.Host.host_discharged",
       "scopes": [
         "external_cheatcode"
+      ]
+    },
+    {
+      "id": "runtime.segment_arena",
+      "family": "runtime",
+      "lean": "HairyCairoChecker.V1.Host.HostId.segment_arena",
+      "contract": "HairyCairoSpec.Trust.ArenaFresh",
+      "module": "spec/HairyCairoSpec/Trust/Runtime.lean",
+      "theorem": "HairyCairoChecker.V1.Host.host_discharged",
+      "scopes": [
+        "external_arena"
+      ]
+    },
+    {
+      "id": "runtime.dict_access",
+      "family": "runtime",
+      "lean": "HairyCairoChecker.V1.Host.HostId.dict_access",
+      "contract": "HairyCairoSpec.Trust.DictAccessGet",
+      "module": "spec/HairyCairoSpec/Trust/Runtime.lean",
+      "theorem": "HairyCairoChecker.V1.Host.host_discharged",
+      "scopes": [
+        "external_dictionary"
+      ]
+    },
+    {
+      "id": "runtime.dict_squash",
+      "family": "runtime",
+      "lean": "HairyCairoChecker.V1.Host.HostId.dict_squash",
+      "contract": "HairyCairoSpec.Trust.SquashRuntime",
+      "module": "spec/HairyCairoSpec/Trust/Runtime.lean",
+      "theorem": "HairyCairoChecker.V1.Host.host_discharged",
+      "scopes": [
+        "external_squash"
+      ]
+    },
+    {
+      "id": "runtime.builtin_costs",
+      "family": "runtime",
+      "lean": "HairyCairoChecker.V1.Host.HostId.builtin_costs",
+      "contract": "HairyCairoSpec.Trust.BuiltinCosts",
+      "module": "spec/HairyCairoSpec/Trust/Runtime.lean",
+      "theorem": "HairyCairoChecker.V1.Host.host_discharged",
+      "scopes": [
+        "runtime_table"
+      ]
+    },
+    {
+      "id": "host.returned_block",
+      "family": "host",
+      "lean": "HairyCairoChecker.V1.Host.HostId.returned_block",
+      "contract": "HairyCairoSpec.Trust.ReturnedBlock",
+      "module": "spec/HairyCairoSpec/Trust/Runtime.lean",
+      "theorem": "HairyCairoChecker.V1.Host.returned_discharged",
+      "scopes": [
+        "deferred",
+        "external_boxed_guarantee"
       ]
     }
   ]

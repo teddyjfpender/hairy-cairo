@@ -442,7 +442,8 @@ def check_discharge_sites(version, rows):
 
 # Contract-conditional rows emitted by hc-check (V1.Provenance.contractRows,
 # sound by V1.Provenance.contract_discharged; V1.Host.hostRows, sound by
-# V1.Host.host_discharged and V1.Host.program_tail_discharged). They are reported separately
+# V1.Host.host_discharged and V1.Host.program_tail_discharged;
+# V1.Host.returnedRows, sound by V1.Host.returned_discharged). They are reported separately
 # from DISCHARGES and are counted by the release gate only under an explicit
 # --assume policy (tools/trust-policy.json declares them and enables none).
 TRUST_POLICY = ROOT / "tools/trust-policy.json"
@@ -453,6 +454,7 @@ CONTRACT_THEOREMS = {
     CONTRACT_THEOREM,
     "HairyCairoChecker.V1.Host.host_discharged",
     "HairyCairoChecker.V1.Host.program_tail_discharged",
+    "HairyCairoChecker.V1.Host.returned_discharged",
 }
 
 
@@ -466,12 +468,12 @@ def trust_policy():
 
 # Exact pins of the reviewed contract rows, separate from all other pins.
 REFERENCE_CONTRACTS = {
-    "2.19.6": "92d675dcbcbb674fa843cc90994b68d0c9dd1192fda8dff4d19699322cce8eae",
-    "2.22.0": "f2c7fe56423ca59483d10d841aec16c1a75db01d6151e869417df5a86063682b",
+    "2.19.6": "a667d820d80ea1f5b7e5f4df03a739e8413f88c69f2385478994bf5dcbedd0b9",
+    "2.22.0": "aac78ae04268f351c50d1a5c5a606d7b9dd4a374c45414fcbb1da428b765b52f",
 }
 NATIVE_CONTRACTS = {
-    "2.19.6": "06b6576e6e9d4f390cae79543090f478b0c928c4b5a8ef5df39fa4105597befa",
-    "2.22.0": "e074de68242c1f76b2289b10e0759f807a6efea7ff6896df10b74dce68af54f1",
+    "2.19.6": "4550295f92e209799c53d6ae7904de0d9759219e492260465bdb97add1dcddcd",
+    "2.22.0": "8c850d92ad46571468681c8e9e51f3be0c750027349b48e5c418d85133ad21fa",
 }
 
 

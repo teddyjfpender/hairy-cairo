@@ -229,6 +229,30 @@ as shared vocabulary but is not declared here: the gas branch owns it.
 for the handler `syscallHandler`, so `syscall_result` and
 `Host.guarded_syscall_gas` apply once both are assumed.
 
+Dictionary, price and returned-block contracts are stated in
+[`Trust/Runtime.lean`](../../spec/HairyCairoSpec/Trust/Runtime.lean). The
+first four reuse `Host.guard_lift` and `host_discharged`: each
+`felt252_dict_new`, `felt252_dict_entry_get`, `felt252_dict_entry_finalize`,
+`felt252_dict_squash` and `get_builtin_costs` invocation the run performed
+is strengthened with its contract over that record's actual inputs and
+outputs. The per-site consequences are proved: `guarded_dict_new`
+(`Allocation.fresh`), `guarded_dict_get` and `guarded_dict_finalize`
+(`Contract.lookup`), `guarded_squash` (`dict_squash_correct`, given the
+range-check interval and the counter bound) and `guarded_prices`.
+`host.returned_block` rests on `returned_discharged`, which applies
+`check_settles` on the `checkComplete` acceptance: at an exported word
+producer, a returning run whose direct recipient checks the returned box
+is an execution of `arithmeticMeaning`, where the producer has the
+canonical word relation.
+
+| Id | Scopes | Interface | Contract |
+|----|--------|-----------|----------|
+| `runtime.segment_arena` | `external_arena` | Segment arena at `felt252_dict_new` | At each logged allocation, the arena's counts and next info slot fit without wrapping, finalization does not exceed allocation, and allocated starts are distinct (`ArenaFresh`, the lift of `ArenaContract`) |
+| `runtime.dict_access` | `external_dictionary` | Dictionary access history | Each logged entry get or finalize record is one step of a contiguous, consistent access history from zero (`DictAccessGet`, `DictAccessFinalize`, over `Dictionary.Contract`). Fallback contract: retiring it needs a whole-path dictionary ghost state linking each access to the segment later squashed, from which `Squash.core_summary` and `Squash.contract_at` already give the history |
+| `runtime.dict_squash` | `external_squash` | Runner pointers at `felt252_dict_squash` | At each logged squash, the range-check, arena, input and output pointers are below `2^64` and the input is the registered arena segment ending at the squashed pointer (`SquashRuntime`). The range-check interval stays in scope `range_check`, and squash gas, its refund and the counter bound belong to the gas branch |
+| `runtime.builtin_costs` | `runtime_table` | Runner `BuiltinCosts` table | The runner stores the price pointer after its RET and every price slot is below `priceCap = 2^32` (`BuiltinCosts`), the same `price_cap` the gas branch checks entries against. Table contents beyond the bound, priced withdrawals and refunds are not stated |
+| `host.returned_block` | `deferred`, `external_boxed_guarantee` | Direct recipient of a returned word block | The recipient of the box a word-exporting entry returns checks its sixteen words below `2^32` (`ReturnedBlock`, `Boxed.Checked`). Callers inside the program discharge it from their BLAKE consumer. The release gate also closes that producer's `word settlement` line under this id only |
+
 Not in any contract here: syscall gas (`starknet_os.syscall_gas`, owned
 by the gas branch, which composes with `starknet_os.syscall_io`), the
 squash gas loop, priced withdrawals and refunds, and the contents of the

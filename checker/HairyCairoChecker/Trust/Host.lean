@@ -1,11 +1,14 @@
 import HairyCairoChecker.Trust.Provenance
 import HairyCairoSpec.Trust.Host
+import HairyCairoSpec.Trust.Runtime
 
 /-! # Runner and host contracts for the checked Sierra program
 
-Four opt-in contracts of `HairyCairoSpec.Trust.Host` close the indexed
-obligations `runtime_return`, `external_system`, `external_cheatcode` and
-`external_random`. As for the AIR contracts, rows are computed by
+Opt-in contracts of `HairyCairoSpec.Trust.Host` and
+`HairyCairoSpec.Trust.Runtime` close the indexed obligations
+`runtime_return`, `external_system`, `external_cheatcode`, `external_random`,
+`external_arena`, `external_dictionary`, `external_squash`, `runtime_table`,
+and, at exported word producers, `deferred` and `external_boxed_guarantee`. As for the AIR contracts, rows are computed by
 evaluating Boolean tests over the accepted report, no per-site proof term is
 produced, and the release gate counts a row only under the explicit
 `--assume` policy.
@@ -29,8 +32,26 @@ produced, and the release gate counts a row only under the explicit
   each cheatcode site `CheatcodeAnswered`; `ecBoxes` lists the boxes the
   logged `ec_state_init` invocations returned, which `EcInitAlloc` is about.
 
-Executions that end at an ill-typed invocation are not lifted. Syscall gas
-is not part of any contract here (`SyscallGas`, owned by the gas branch).
+* `runtime.segment_arena`, `runtime.dict_access`, `runtime.dict_squash`,
+  `runtime.builtin_costs` (`host_discharged`, `HairyCairoSpec.Trust.Runtime`).
+  The same guarded lift strengthens each `felt252_dict_new`,
+  `felt252_dict_entry_get`/`_finalize`, `felt252_dict_squash` and
+  `get_builtin_costs` site with its contract on that record's actual inputs
+  and outputs. The per-site consequences are `guarded_dict_new`
+  (`Allocation.fresh`), `guarded_dict_get` and `guarded_dict_finalize`
+  (`Contract.lookup`), `guarded_squash` (`dict_squash_correct`, given the
+  range-check interval and the counter bound, which stay in their own
+  scopes) and `guarded_prices`.
+* `host.returned_block` (`returned_discharged`). At an exported word
+  producer, the `deferred` and `external_boxed_guarantee` obligations are
+  closed by `check_settles`: a returning run whose direct recipient checks
+  the returned block (`ReturnedBlock`, needed only from a tracked entry) is
+  an execution of `arithmeticMeaning`, where the producer has the canonical
+  word relation.
+
+Executions that end at an ill-typed invocation are not lifted. Syscall gas,
+squash gas, priced withdrawals and refunds are not part of any contract
+here (`SyscallGas` and the ledger are owned by the gas branch).
 -/
 
 namespace HairyCairoChecker.V1.Host
@@ -54,6 +75,16 @@ inductive HostId where
   | ec_init_alloc
   /-- The test host's cheatcode replies. -/
   | cheatcode
+  /-- Arena counters and distinct starts at a dictionary allocation. -/
+  | segment_arena
+  /-- A consistent access history at a dictionary entry access. -/
+  | dict_access
+  /-- Registered segment and canonical pointers at a squash. -/
+  | dict_squash
+  /-- The runner's price table and its bound. -/
+  | builtin_costs
+  /-- The external recipient checks a returned word block. -/
+  | returned_block
   deriving DecidableEq, Repr
 
 /-- Public identifier of a host contract. -/
@@ -62,24 +93,38 @@ def HostId.label : HostId → String
   | .syscall_io => "starknet_os.syscall_io"
   | .ec_init_alloc => "runtime.ec_init_alloc"
   | .cheatcode => "host.cheatcode"
+  | .segment_arena => "runtime.segment_arena"
+  | .dict_access => "runtime.dict_access"
+  | .dict_squash => "runtime.dict_squash"
+  | .builtin_costs => "runtime.builtin_costs"
+  | .returned_block => "host.returned_block"
 
 theorem HostId.label_injective {a b : HostId} (h : a.label = b.label) : a = b := by
   cases a <;> cases b <;> first | rfl | (simp [HostId.label] at h)
 
-/-- The only obligation each identifier may close. -/
+/-- The obligation each guard identifier may close. `returned_block` also
+closes `deferred` at the same statement (`returnedAt`). -/
 def HostId.scope : HostId → ProofScope
   | .program_tail => .runtime_return
   | .syscall_io => .external_system
   | .ec_init_alloc => .external_random
   | .cheatcode => .external_cheatcode
+  | .segment_arena => .external_arena
+  | .dict_access => .external_dictionary
+  | .dict_squash => .external_squash
+  | .builtin_costs => .runtime_table
+  | .returned_block => .external_boxed_guarantee
 
 /-- The theorem cited for the rows of each identifier. -/
 def HostId.theoremName : HostId → String
   | .program_tail => "HairyCairoChecker.V1.Host.program_tail_discharged"
+  | .returned_block => "HairyCairoChecker.V1.Host.returned_discharged"
   | _ => "HairyCairoChecker.V1.Host.host_discharged"
 
 /-- Every identifier, in report order. -/
-def HostId.all : List HostId := [.program_tail, .syscall_io, .ec_init_alloc, .cheatcode]
+def HostId.all : List HostId :=
+  [.program_tail, .syscall_io, .ec_init_alloc, .cheatcode, .segment_arena, .dict_access,
+    .dict_squash, .builtin_costs, .returned_block]
 
 /-! ## `starknet_os.program_tail` -/
 
@@ -226,6 +271,11 @@ def hostGuard (A : HostAnswers) : Impl → Option Guard
       ∀ gas ptr args, vs = [gas] :: [ptr] :: args → SyscallIo op ctx.heap ptr A.io
   | .cheatcode selector => some fun ctx _ vs ws => CheatcodeAnswered A.cheat ctx.heap selector vs ws
   | .ecInit => some fun _ _ _ _ => True
+  | .dictNew => some fun ctx _ vs _ => ArenaFresh ctx.heap vs
+  | .dictGet => some fun ctx _ vs _ => DictAccessGet ctx.heap vs
+  | .dictFinalize => some fun ctx _ vs _ => DictAccessFinalize ctx.heap vs
+  | .dictSquash => some fun ctx _ vs ws => SquashRuntime ctx.heap vs ws
+  | .getBuiltinCosts _ => some fun ctx _ _ _ => BuiltinCosts ctx
   | _ => none
 
 /-- The host guard of statement `i`. -/
@@ -272,6 +322,10 @@ def hostIdOf : Impl → Option HostId
   | .syscallFrame _ => some .syscall_io
   | .cheatcode _ => some .cheatcode
   | .ecInit => some .ec_init_alloc
+  | .dictNew => some .segment_arena
+  | .dictGet | .dictFinalize => some .dict_access
+  | .dictSquash => some .dict_squash
+  | .getBuiltinCosts _ => some .builtin_costs
   | _ => none
 
 theorem hostGuard_of_id {impl : Impl} {d : HostId} (h : hostIdOf impl = some d) (A : HostAnswers) :
@@ -364,9 +418,14 @@ theorem host_discharged {p : Sierra} {c : Casm} {cert : Cert} {md : Meta} {r : R
           refine ⟨sc.symm, ?_⟩
           cases e with
           | program_tail => simp [hostIdOf] at hid; split at hid <;> simp_all
+          | returned_block => simp [hostIdOf] at hid; split at hid <;> simp_all
           | syscall_io => exact body
           | ec_init_alloc => exact body
           | cheatcode => exact body
+          | segment_arena => exact body
+          | dict_access => exact body
+          | dict_squash => exact body
+          | builtin_costs => exact body
         · cases sel'
       · cases sel'
     · cases sel'
@@ -418,5 +477,146 @@ theorem guarded_cheatcode {selector : Int} {A : HostAnswers} {G : Guard}
   subst hG
   obtain ⟨⟨-, req, rec⟩, ans⟩ := h
   exact rec.handled (ans req rec)
+
+/-! ## The guarded dictionary, squash and price sites -/
+
+/-- In `hostMeaning`, an allocation record has exact natural counters and a
+start no earlier info slot holds (`Allocation.fresh`). -/
+theorem guarded_dict_new {A : HostAnswers} {G : Guard} (hG : hostGuard A .dictNew = some G)
+    {ctx : RunContext} {br : Nat} {vs ws : List Value}
+    (h : (guardSem Impl.dictNew.sem G ctx).rel br vs ws) :
+    ∃ (p info count finalized start : Felt), vs = [[p]] ∧ ws = [[p + Felt.ofNat' 3], [start]] ∧
+      ctx.heap (info.val + count.val * 3) = some start ∧
+      (count + Felt.ofInt 1).val = count.val + 1 ∧ finalized.val ≤ count.val ∧
+      ∀ j, j < count.val → ctx.heap (info.val + j * 3) ≠ some start := by
+  simp only [hostGuard, Option.some.injEq] at hG
+  subst hG
+  obtain ⟨⟨-, p, a, info, count, finalized, start, rfl, addr, alloc, rfl⟩, fresh⟩ := h
+  exact ⟨p, info, count, finalized, start, rfl, rfl,
+    Sierra.Dictionary.Allocation.fresh alloc (fresh p a info count finalized start rfl addr alloc)⟩
+
+/-- In `hostMeaning`, an entry get returns the most recent value at its key
+in a consistent history ending at its own record. -/
+theorem guarded_dict_get {A : HostAnswers} {G : Guard} (hG : hostGuard A .dictGet = some G)
+    {ctx : RunContext} {br : Nat} {vs ws : List Value}
+    (h : (guardSem Impl.dictGet.sem G ctx).rel br vs ws) :
+    ∃ (p key : Felt) (a : Nat) (previous : Felt) (before after : Sierra.Dictionary.State), vs = [[p], [key]] ∧ ws = [[p + Felt.ofNat' 3], [previous]] ∧
+      Sierra.Dictionary.Contract ctx.heap a (a + 3) before after ∧ previous = before key := by
+  simp only [hostGuard, Option.some.injEq] at hG
+  subst hG
+  obtain ⟨⟨-, p, key, a, previous, rfl, addr, opened, rfl⟩, ok⟩ := h
+  obtain ⟨before, after, ctr⟩ := ok p key a previous rfl addr opened
+  refine ⟨p, key, a, previous, before, after, rfl, rfl, ctr, ?_⟩
+  obtain ⟨start, j, ha, -, prior, nxt⟩ := ctr
+  cases nxt with
+  | next prior' opened' _ =>
+    rw [← ha] at opened'
+    have k := Option.some.inj (opened.1.symm.trans opened'.1)
+    have x := Option.some.inj (opened.2.symm.trans opened'.2)
+    rw [x, k, prior.unique prior']
+
+/-- In `hostMeaning`, an entry finalize closes a step of a consistent
+history: the next state is the update at the opened key. -/
+theorem guarded_dict_finalize {A : HostAnswers} {G : Guard} (hG : hostGuard A .dictFinalize = some G)
+    {ctx : RunContext} {br : Nat} {vs ws : List Value}
+    (h : (guardSem Impl.dictFinalize.sem G ctx).rel br vs ws) :
+    ∃ (p value : Felt) (b : Nat) (before after : Sierra.Dictionary.State), vs = [[p], [value]] ∧ ws = [[p]] ∧ 3 ≤ b ∧
+      Sierra.Dictionary.Contract ctx.heap (b - 3) b before after ∧
+      ∀ key previous, Sierra.Dictionary.Open ctx.heap (b - 3) key previous →
+        previous = before key ∧ after = Sierra.Dictionary.update before key value := by
+  simp only [hostGuard, Option.some.injEq] at hG
+  subst hG
+  obtain ⟨⟨-, p, value, b, rfl, addr, closed, rfl⟩, ok⟩ := h
+  obtain ⟨le, before, after, ctr⟩ := ok p value b rfl addr closed
+  exact ⟨p, value, b, before, after, rfl, rfl, le, ctr, fun _ _ opened => ctr.lookup opened closed⟩
+
+/-- In `hostMeaning`, a squash with its range-check interval and a
+representable counter has the map-level result (`dict_squash_correct`). -/
+theorem guarded_squash {A : HostAnswers} {G : Guard} (hG : hostGuard A .dictSquash = some G)
+    {ctx : RunContext} {rc gas arena last endRc endGas endArena out stop : Felt}
+    (h : (guardSem Impl.dictSquash.sem G ctx).rel 0 [[rc], [gas], [arena], [last]]
+      [[endRc], [endGas], [endArena], [out, stop]])
+    (valid : Refine.Squash.Checked ctx.heap rc.val endRc.val) (gasBound : gas.val < 2 ^ 128) :
+    ∃ start u, Sierra.Dictionary.Trace ctx.heap rc gas arena last endRc endGas endArena out stop u ∧
+      Refine.Squash.Indexed ctx.heap rc arena last start ∧ endArena.val = arena.val + 3 ∧
+      Refine.Squash.Correct ctx.heap start last out stop u := by
+  simp only [hostGuard, Option.some.injEq] at hG
+  subst hG
+  obtain ⟨rel, ok⟩ := h
+  obtain ⟨start, cond⟩ := SquashRuntime.conditions ok valid gasBound
+  obtain ⟨u, trace, idx, -, arenaEq, -, correct⟩ := Refine.Squash.dict_squash_correct rel cond
+  exact ⟨start, u, trace, idx, arenaEq, correct⟩
+
+/-- In `hostMeaning`, the price pointer is the runner's table and every
+price slot is below the cap shared with the gas branch. -/
+theorem guarded_prices {d : Nat} {A : HostAnswers} {G : Guard}
+    (hG : hostGuard A (.getBuiltinCosts d) = some G) {ctx : RunContext} {br : Nat}
+    {vs ws : List Value} (h : (guardSem (Impl.getBuiltinCosts d).sem G ctx).rel br vs ws) :
+    ws = [[ctx.priceTable]] ∧ ∀ s ∈ Sierra.Price.slots, (Sierra.Price.read ctx.heap ctx.priceTable s).val < priceCap := by
+  simp only [hostGuard, Option.some.injEq] at hG
+  subst hG
+  obtain ⟨⟨-, -, rfl⟩, ok⟩ := h
+  exact ⟨rfl, fun s hs => (ok.read hs).2⟩
+
+/-! ## `host.returned_block` -/
+
+/-- Evaluated test: statement `i` produces a word group that leaves its
+frame (`exportsAt`), so its words are checked only by the box's recipient. -/
+def returnedB (p : Sierra) (md : Meta) (i : Nat) : Bool :=
+  match sourceAt p md i with
+  | some (.wordWitness, _, _) => exportsAt p md i
+  | _ => false
+
+/-- What a `host.returned_block` row asserts at statement `i`: every
+returning execution of the semantics of `check_sound` whose direct recipient
+checks the returned block (only needed from a tracked entry) is an execution
+of `arithmeticMeaning`, where statement `i` has the canonical word relation. -/
+def ReturnedHolds (p : Sierra) (md : Meta) (i : Nat) : Prop :=
+  (∀ (ctx : RunContext) (e : Nat) (V : Refine.Env Value) (vs : List Value),
+    Returns (strictMeaning p md) ctx e V vs →
+    (Messages.tracked p md e = true → ReturnedBlock ctx vs) →
+    Returns (arithmeticMeaning p md) ctx e V vs) ∧
+  ∃ args brs, sourceAt p md i = some (.wordWitness, args, brs) ∧
+    arithmeticMeaning p md i = some (.invoke (fun _ => wordDeferred.strong) args (branchTargets i brs))
+
+/-- Select `host.returned_block` for one indexed obligation, if any. -/
+def returnedAt (p : Sierra) (md : Meta) : Nat × ProofScope → Option HostId
+  | (i, .deferred) | (i, .external_boxed_guarantee) =>
+    if returnedB p md i then some .returned_block else none
+  | _ => none
+
+/-- Returned-block rows: statement, scope and identifier, in `r.uses` order. -/
+def returnedRows (p : Sierra) (md : Meta) (r : Report) : List (Nat × ProofScope × HostId) :=
+  r.uses.filterMap fun u => (returnedAt p md u).map fun d => (u.1, u.2, d)
+
+/-- **`returned_discharged`.** On complete acceptance, each returned-block
+row names an obligation the kernel reported, at an exported word producer,
+and the settlement under the recipient's check (`check_settles`). -/
+theorem returned_discharged {p : Sierra} {c : Casm} {cert : Cert} {md : Meta} {r : Report}
+    {i : Nat} {s : ProofScope} {d : HostId}
+    (accepted : checkComplete p c cert md = .ok r) (mem : (i, s, d) ∈ returnedRows p md r) :
+    (i, s) ∈ r.uses ∧ d = .returned_block ∧ (s = .deferred ∨ s = .external_boxed_guarantee) ∧
+      ReturnedHolds p md i := by
+  obtain ⟨⟨j, t⟩, used, h⟩ := List.mem_filterMap.mp mem
+  obtain ⟨e, sel, same⟩ := Option.map_eq_some_iff.mp h
+  simp only [Prod.mk.injEq] at same
+  obtain ⟨rfl, rfl, rfl⟩ := same
+  obtain ⟨ok, full⟩ := checkComplete_ok accepted
+  have site : ∀ {k}, returnedB p md k = true → ∃ args brs,
+      sourceAt p md k = some (.wordWitness, args, brs) ∧
+      arithmeticMeaning p md k = some (.invoke (fun _ => wordDeferred.strong) args (branchTargets k brs)) := by
+    intro k hk
+    unfold returnedB at hk
+    split at hk
+    · rename_i args brs src
+      exact ⟨args, brs, src, by simp [arithmeticMeaning, deferredAt, src]⟩
+    · cases hk
+  have settle : ∀ (ctx : RunContext) (e : Nat) (V : Refine.Env Value) (vs : List Value),
+      Returns (strictMeaning p md) ctx e V vs →
+      (Messages.tracked p md e = true → ReturnedBlock ctx vs) →
+      Returns (arithmeticMeaning p md) ctx e V vs :=
+    fun _ _ _ _ run rcv => check_settles ok full run rcv
+  cases t <;> simp only [returnedAt] at sel <;> (try cases sel) <;> split at sel <;>
+    (try cases sel) <;> rename_i hb <;> exact ⟨used, rfl, by simp, settle, site hb⟩
 
 end HairyCairoChecker.V1.Host
