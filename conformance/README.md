@@ -2,6 +2,12 @@
 
 Everything hairy-cairo emits is compared against something it does not control.
 
+> **Supported target.** Cairo 2.22.0 is the only supported target and the only profile in the
+> release gate (`make check`, `make production-preflight`). Cairo 2.19.6 is legacy: it is no longer
+> part of the release gate and is pending removal. Its 2.19.6-only checks run only under the opt-in
+> `make legacy-2.19.6`. The committed `corpus/` below is the legacy 2.19.6 corpus; the release corpus is
+> `build/targets/2.22.0/corpus`, pinned by `profiles/2.22.0`.
+
 * `corpus/` — 100 Cairo programs, one directory each (`<name>/program.cairo`), with the
   pinned output of the upstream oracle (cairo-lang 2.19.6, see `corpus/PROVENANCE.json`):
   `program.sierra.json` (upstream versioned JSON), `program.sierra` (upstream text),

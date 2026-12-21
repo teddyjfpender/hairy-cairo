@@ -40,7 +40,7 @@ The first replay must reproduce the saved receipt byte for byte. The last comman
 
 ## Scope and refusal
 
-* Cairo 2.19.6 and 2.22.0, one self-contained file, unmetered execution. Supported declarations use `fn`, optional `#[inline(never)]`, scalar `felt252` parameters, one `felt252` result, leading immutable `let` bindings and an expression. Expressions can use canonical unsigned decimal literals below the field modulus, parentheses, addition, subtraction, multiplication, direct calls to earlier helpers and field equality or inequality in `if x == y { a } else { b }` or `if x != y { a } else { b }`. Line comments are allowed. Helpers expand by positional substitution. Unsupported syntax, modules, shadowing and unresolved names fail closed.
+* Cairo 2.22.0 (supported) and legacy 2.19.6 (outside the release gate, pending removal), one self-contained file, unmetered execution. Supported declarations use `fn`, optional `#[inline(never)]`, scalar `felt252` parameters, one `felt252` result, leading immutable `let` bindings and an expression. Expressions can use canonical unsigned decimal literals below the field modulus, parentheses, addition, subtraction, multiplication, direct calls to earlier helpers and field equality or inequality in `if x == y { a } else { b }` or `if x != y { a } else { b }`. Line comments are allowed. Helpers expand by positional substitution. Unsupported syntax, modules, shadowing and unresolved names fail closed.
 * Search requires compatible typed lowering, supported Stone instructions, resolvable pointers, stack allocation and finite control flow. It permits 4,096 visited instructions across the tree. The proposed stack capacity is four times the code word count clamped to 16–16,384. The source token and expression expansion limits are 4,096. These are search limits. They never restrict the quantified inputs.
 * Failure to prove a valid program is possible, for example when algebraic simplification is insufficient. The JSON refusal reports function, entry and obligation, with statement and PC when available. Unknown hints, dynamic heap allocation, dictionary protocols, external calls, panic and metered outcomes have no general source construction here. No fallback to sampled execution is permitted.
 * [ERC20](token-preservation.md) has additional, separately scoped class and host proofs. These have different entry, memory, ABI, builtin and gas assumptions. No `source-prove` result authorizes deployment.
@@ -54,7 +54,7 @@ make assurance-coverage
 make production-preflight
 ```
 
-The last command should block until the outstanding release requirements are proved. No new coverage categories are enabled by these commands. To run an independent held-out seed after building the binaries, use
+The last command evaluates only the 2.22.0 release profile and should block until the outstanding release requirements are proved. No new coverage categories are enabled by these commands. To run an independent held-out seed after building the binaries, use
 
 ```sh
 python3 -I tools/check_derived.py --hs "$(cd hs && cabal list-bin --offline hc-hs)" --rust rs/target/release/hc --checker checker/.lake/build/bin/hc-check --legacy rs/oracle-219/target/release/hc-oracle-219 --current rs/target/release/hc-oracle --seed 60181 --report build/conform/held-out.json
