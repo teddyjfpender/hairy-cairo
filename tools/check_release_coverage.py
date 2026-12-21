@@ -29,6 +29,15 @@ def word_gaps(version, name, route, report, paired):
             for i in producers]
 
 
+def discharged_scopes(report):
+    """Obligations closed by an in-model, kernel-checked discharge.
+
+    The operation report was validated by auto.inspect_operations, which
+    checks each identifier, its scope, its theorem and the reported
+    obligation. Kept separate from any gas composition."""
+    return {(i, scope) for i, scope, _ in report.get("discharges", [])}
+
+
 def premise_gaps(version, name, route, report, paired):
     """Only an exact paired source policy can account for its indexed premises."""
     covered = auto.SOURCE_OBLIGATIONS.get(name) if paired else None
@@ -36,6 +45,11 @@ def premise_gaps(version, name, route, report, paired):
     if covered is None or json.dumps(covered) != json.dumps(report["obligations"]):
         for index, scope in report["obligations"]:
             by_scope.setdefault(scope, []).append(index)
+    # All or nothing: a line closes only when every listed statement of
+    # that scope is discharged. A partial discharge keeps the whole line.
+    closed = discharged_scopes(report)
+    by_scope = {scope: indices for scope, indices in by_scope.items()
+                if not all((i, scope) in closed for i in indices)}
     # A descriptor equation alone cannot establish that the physical write
     # is fresh, nonwrapping, exclusive or in the same composed execution.
     for i, site in enumerate(report["rows"]):
@@ -90,6 +104,7 @@ def gaps(coverage, catalog, evidence, checker, rules):
         auto.check_operation_scope(version, rows, paired=True)
         auto.cursors.verify(version, rows, base, paired=True)
         auto.check_scope_sites(version, rows)
+        auto.check_discharge_sites(version, rows)
         verified = auto.semantic.verify(version, rows, auto.TYPED_FLOOR, auto.OUTCOME_FLOOR, True)
         auto.ensure(auto.semantic.encoded(profile["summary"]["semantics"]) == auto.semantic.encoded(verified),
                     f"{version}: semantic summary differs from checked routes")

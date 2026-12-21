@@ -132,6 +132,34 @@ class TestAutomaticCoverage(TestCase):
                 with self.subTest(edit=edit), self.assertRaisesRegex(ValueError, "indexed proof obligations"):
                     coverage.check_scope_sites(self.version, mutated)
 
+    def test_discharges_are_bound_to_each_route_and_program(self):
+        rows = [dict(case=name, operations={route: {
+            "backend": {"sierra_sha256": digest + route[0]},
+            "discharges": [[i, "deferred", "proved.deferred_paired"]]} for route in ("reference", "native")})
+            for name, digest, i in (("left", "a"*63, 1), ("right", "b"*63, 4))]
+        pins = {route: {self.version: coverage.discharge_pin(self.version, rows, route)}
+                for route in ("reference", "native")}
+        with patch.object(coverage, "REFERENCE_DISCHARGES", pins["reference"]), \
+             patch.object(coverage, "NATIVE_DISCHARGES", pins["native"]):
+            coverage.check_discharge_sites(self.version, rows[::-1])
+            for route in ("reference", "native"):
+                for edit in ("site", "case", "digest", "drop", "add"):
+                    mutated = deepcopy(rows)
+                    proof = mutated[0]["operations"][route]
+                    if edit == "site":
+                        proof["discharges"][0][0] += 1
+                    elif edit == "case":
+                        mutated[0]["case"] = "other"
+                    elif edit == "digest":
+                        proof["backend"]["sierra_sha256"] = "c"*64
+                    elif edit == "drop":
+                        proof["discharges"] = []
+                    else:
+                        proof["discharges"].append([9, "external_debug", "proved.diagnostic"])
+                    with self.subTest(route=route, edit=edit), \
+                         self.assertRaisesRegex(ValueError, ("" if edit == "case" else route) + " discharges changed"):
+                        coverage.check_discharge_sites(self.version, mutated)
+
     def test_source_policy_is_an_exact_list(self):
         name = "bounded_guarantees"
         uses = [[10, "deferred"], [11, "range_check"], [12, "range_check"],

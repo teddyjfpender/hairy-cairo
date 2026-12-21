@@ -40,7 +40,7 @@ checker/HairyCairoChecker/Opt Sim So Superopt Traces Unroll ZeroRange
 checker/HairyCairoChecker/Opt/Fold Check Code Eval Ledger Lift Merge Plan SecondOrder Sort
 checker/HairyCairoChecker/Opt/Product Check Flow Transport Window
 checker/HairyCairoChecker/SierraCasm Automatic AutomaticByte AutomaticOutcome AutomaticRegistry AutomaticRun Charged ChargedLayout ChargedNetwork ChargedNetworkLayout ChargedNetworkRun ChargedNetworkVisit ChargedRange ChargedRun ChargedVisit EntryRuns Area Funded Manhattan OutcomeRun OutcomeSteps Payload Progress Semantic SignedMix Terminal TypedRuns
-checker/HairyCairoChecker/SierraCasm Casm Cert Closed Executable Glue Guarantees Json Kernel Linear Messages Obligations Shape Sierra Simulation
+checker/HairyCairoChecker/SierraCasm Casm Cert Closed Discharge Executable Glue Guarantees Json Kernel Linear Messages Obligations Shape Sierra Simulation
 checker/HairyCairoChecker/Source AddTranslation AddressCaller AddressChecks AddressFrames AddressLaw AddressPlan AddressReturn Addresses CallerLaw CompiledAdd CompiledAddresses CompiledConversions CompiledField CompiledGas CompiledPayload CompiledScalar CompiledSplit Constants Construct ConversionFrames ConversionLaw ConversionPlan Conversions DirectCall Equality FieldTranslation FiniteLayouts FiniteTranslation GasBalance GuaranteeFrames Guarantees InvocationPlan Invocations Leaf Metered ProgramProof RangeRun RangeTrace ScalarPrograms SplitLaw Translation Validator
 
 # Excluded from the headline size only. These modules remain in the axiom

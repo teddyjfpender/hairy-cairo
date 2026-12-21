@@ -657,11 +657,19 @@ def checkV1 (sierra casm cert : System.FilePath) (meta? : Option System.FilePath
       let backend := receiptJson sdigest cbytes tbytes metaFile costFile r compact arithmetic
       if analysis == .operations then
         let rows := Math.Coverage.rows p c t md verified package.2
+        -- Additive: each row is evaluated by V1.Discharge.discharges, sound by
+        -- V1.Discharge.discharges_sound on this checkComplete acceptance.
+        let found := V1.Discharge.discharges p md r
+        let cited := [V1.Discharge.DischargeId.deferred_paired, .diagnostic].filter fun d =>
+          found.any (·.2.2 == d)
         return (Json.mkObj [("format", .str "hc-check/operation-coverage/v2"),
           ("upstream", .str t.upstream.marker), ("backend", backend), ("production", .bool false),
           ("scope", .str "standalone-specializations"), ("statements", .num p.stmts.size),
           ("every_invocation", .bool (rows.all Math.Coverage.Row.covered)),
           ("obligations", .arr (r.uses.map fun (i,o) => Json.arr #[.num i,.str o.label]).toArray),
+          ("discharges", .arr (found.map fun (i,o,d) =>
+            Json.arr #[.num i,.str o.label,.str d.label]).toArray),
+          ("discharge_theorems", Json.mkObj (cited.map fun d => (d.label, Json.str d.theoremName))),
           ("rows", .arr (rows.map Math.Coverage.Row.json).toArray)]).compress
       if analysis == .byteBitwise then
         return (Json.mkObj [("format", .str "hc-check/sierra-casm-byte-bitwise/v1"),

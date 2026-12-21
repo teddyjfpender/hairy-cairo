@@ -384,6 +384,62 @@ def inspect_obligations(sites, uses, counts):
            and counts == dict(observed), "backend proof counts disagree with indexed obligations")
 
 
+# In-model discharges emitted by hc-check (V1.Discharge.discharges). Each
+# identifier closes exactly one scope and cites the kernel-checked theorem
+# that V1.Discharge.discharges_sound applies to the accepted report. They
+# never require a trusted contract and are counted without any policy.
+DISCHARGES = {
+    "proved.deferred_paired": ("deferred", "HairyCairoChecker.V1.Discharge.deferred_discharged"),
+    "proved.diagnostic": ("external_debug", "HairyCairoChecker.V1.Discharge.diagnostic_discharged"),
+}
+# Pins of the reviewed discharges, separate from the obligation and operation
+# pins, which stay byte-identical. A new or lost discharge requires review.
+REFERENCE_DISCHARGES = {
+    "2.19.6": "a3a6c5ada37d42229f290e081aa5ac0c609c6ca83d4ebc4bf935d44ba3af509c",
+    "2.22.0": "5b2dd9a30b26729ab081176857c0ef5dbbc2ecd0cff5160173b1208bf862b932",
+}
+NATIVE_DISCHARGES = {
+    "2.19.6": "0765121511ad1cbe6dacc8156692f5082ce6604f3a0cacd316195f3020ac93ff",
+    "2.22.0": "9266a635d7c2c6fd9b3f56859c2c96d4cf595c320c30b2dc7d922f45efff7987",
+}
+
+
+def inspect_discharges(uses, discharges, theorems):
+    """Each discharge names a reported obligation, its own scope and the cited theorem."""
+    ensure(isinstance(discharges, list) and isinstance(theorems, dict), "malformed discharges")
+    order = {(item[0], item[1]): n for n, item in enumerate(uses)}
+    last = -1
+    cited = set()
+    for item in discharges:
+        ensure(isinstance(item, list) and len(item) == 3 and type(item[0]) is int
+               and isinstance(item[1], str) and isinstance(item[2], str), "malformed discharge")
+        i, scope, ident = item
+        ensure(ident in DISCHARGES, f"unknown discharge {ident!r}")
+        ensure(DISCHARGES[ident][0] == scope, f"discharge {ident} cannot close {scope} at {i}")
+        position = order.get((i, scope))
+        ensure(position is not None, f"discharge of an unreported obligation {scope} at {i}")
+        ensure(last < position, f"duplicate or misplaced discharge at {i}")
+        last = position
+        cited.add(ident)
+    ensure(theorems == {ident: DISCHARGES[ident][1] for ident in cited},
+           "discharge theorems differ from the reviewed citations")
+
+
+def discharge_pin(version, rows, route):
+    """Bind every discharge to the release, case, route and exact Sierra image."""
+    assignments = sorted((r["case"], r["operations"][route]["backend"]["sierra_sha256"],
+                          r["operations"][route]["discharges"]) for r in rows)
+    encoded = json.dumps([version, route, assignments], separators=(",", ":")).encode()
+    return sha256(encoded).hexdigest()
+
+
+def check_discharge_sites(version, rows):
+    for route, pins in (("reference", REFERENCE_DISCHARGES), ("native", NATIVE_DISCHARGES)):
+        actual = discharge_pin(version, rows, route)
+        ensure(actual == pins[version],
+               f"{version}: {route} discharges changed ({actual}), review each discharged statement")
+
+
 def check_scope_sites(version, rows):
     """Pin every use with the release, case, and exact Sierra specialization."""
     assignments = []
@@ -411,7 +467,8 @@ def inspect_operations(version, raw, report, rules, backend=None):
     names = {d["id"]["id"]: d["long_id"]["generic_id"] for d in decls}
     ensure(len(names) == len(decls), "duplicate libfunc ID")
     ensure(isinstance(report, dict) and set(report) == {
-        "format", "upstream", "production", "scope", "statements", "backend", "rows", "every_invocation", "obligations"
+        "format", "upstream", "production", "scope", "statements", "backend", "rows", "every_invocation", "obligations",
+        "discharges", "discharge_theorems",
     } and report["format"] == "hc-check/operation-coverage/v2" and report["production"] is False
            and report["scope"] == "standalone-specializations" and report["upstream"] == "cairo-lang-" + version,
            "invalid operation coverage scope")
@@ -444,6 +501,7 @@ def inspect_operations(version, raw, report, rules, backend=None):
             counts[item[2]] += 1
     ensure(report["every_invocation"] is (not missing), "operation completeness differs from rows")
     inspect_obligations(sites, report["obligations"], proof["proof_scopes"])
+    inspect_discharges(report["obligations"], report["discharges"], report["discharge_theorems"])
     return counts, missing
 
 
@@ -1138,6 +1196,8 @@ def profile(checker, version, base, oracle, jobs, native=None):
     check_operation_scope(version, rows, paired=native is not None)
     cursors.verify(version, rows, base, paired=native is not None)
     check_scope_sites(version, rows)
+    if native is not None:
+        check_discharge_sites(version, rows)
     semantics = semantic.verify(version, rows, TYPED_FLOOR, OUTCOME_FLOOR, native is not None)
     ensure(SOURCE_OBLIGATIONS.keys() == SOURCE_CALLS.keys() == SOURCE_PROOFS.keys(),
            "source obligation or direct call policies changed")

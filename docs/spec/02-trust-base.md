@@ -116,6 +116,24 @@ the allocator, `range_check` identifies the standard range-check
 premise, and `deferred` and `comparison_token` describe obligations
 that depend on their consumers.
 
+#### In-model discharges
+
+The operation report keeps `obligations` and `proof_scopes` unchanged
+and adds `discharges` (`[statement, scope, id]`) and
+`discharge_theorems`. Each row is computed by
+[`Discharge.discharges`](../../checker/HairyCairoChecker/SierraCasm/Discharge.lean)
+over the `checkComplete` report, and `discharges_sound` proves the named
+Prop at that statement. These ids add no trusted assumption and are
+counted by the release gate without a policy, one whole
+(version, case, route, scope) line at a time.
+
+| Id | Scope | Theorem | What is proved |
+|----|-------|---------|----------------|
+| `proved.deferred_paired` | `deferred` | `deferred_discharged` | For a producer that does not export its words, `strictMeaning` (the semantics of `check_sound`) is the strong relation, and the kernel proved `Strengthens meaning strictMeaning` |
+| `proved.diagnostic` | `external_debug` | `diagnostic_discharged` | `strictMeaning` is `Diagnostic.meaning`: one branch, no outputs, deterministic. Hints have no semantics in the step model, so host output is the only external part and is not claimed |
+
+An exported word group keeps `deferred` and `external_boxed_guarantee`.
+
 ### Price authority
 
 The verifier selects a local cost table, builtin token counts and,

@@ -42,7 +42,8 @@ class Qualification(unittest.TestCase):
             operations = {
                 route: dict(format="hc-check/operation-coverage/v2", scope="standalone-specializations",
                             upstream="cairo-lang-" + version, production=False, statements=28,
-                            every_invocation=False, obligations=[], backend=deepcopy(receipt["backend"]),
+                            every_invocation=False, obligations=[], discharges=[], discharge_theorems={},
+                            backend=deepcopy(receipt["backend"]),
                             rows=[[11, "function_call", None] if i in (20, 24) else
                                   [7, "bool_xor_impl", "hc-math/bool/v1"] for i in range(27)] + [None])
                 for route, receipt in receipts.items()}
@@ -66,6 +67,7 @@ class Qualification(unittest.TestCase):
              patch.object(gate.auto.charged_network, "review", return_value={}), \
              patch.object(gate.auto, "check_floor"), \
              patch.object(gate.auto, "check_scope_sites"), \
+             patch.object(gate.auto, "check_discharge_sites"), \
              patch.object(gate.auto, "check_operation_scope"), \
              patch.object(gate.auto.cursors, "verify"), \
              patch.object(gate.auto, "digest", side_effect=lambda f:
@@ -181,6 +183,75 @@ class Qualification(unittest.TestCase):
                 self.assertEqual(problems(True), [
                     f"2.22.0/bounded_guarantees/{route}: unproved array ownership at statements 0"])
             report["rows"][0] = None
+
+    def test_discharges_close_whole_lines_only(self):
+        deferred = "proved.deferred_paired"
+        uses = [[2, "deferred"], [5, "deferred"], [5, "range_check"], [7, "external_debug"]]
+        for route in ("reference", "native"):
+            def problems(discharges):
+                report = dict(rows=[None]*9, obligations=deepcopy(uses), discharges=discharges)
+                return gate.premise_gaps("2.22.0", "amm_swap", route, report, False)
+            prefix = f"2.22.0/amm_swap/{route}: unproved "
+            everything = [prefix + "deferred at statements 2,5", prefix + "range_check at statements 5",
+                          prefix + "external_debug at statements 7"]
+            self.assertEqual(problems([]), everything)
+            # A partial discharge keeps the complete line with every statement.
+            self.assertEqual(problems([[2, "deferred", deferred]]), everything)
+            self.assertEqual(problems([[2, "deferred", deferred], [5, "deferred", deferred]]), everything[1:])
+            self.assertEqual(problems([[2, "deferred", deferred], [5, "deferred", deferred],
+                                       [7, "external_debug", "proved.diagnostic"]]), everything[1:2])
+
+    def test_discharges_must_cite_reviewed_theorems(self):
+        uses = [[2, "deferred"], [7, "external_debug"]]
+        theorem = gate.auto.DISCHARGES["proved.deferred_paired"][1]
+        good = ([[2, "deferred", "proved.deferred_paired"]], {"proved.deferred_paired": theorem})
+        gate.auto.inspect_discharges(uses, *good)
+        gate.auto.inspect_discharges(uses, [], {})
+        for discharges, theorems in [
+                (good[0], {"proved.deferred_paired": theorem + "_forged"}),
+                (good[0], {}),
+                ([], good[1]),
+                ([[2, "deferred", "proved.unknown"]], {"proved.unknown": theorem}),
+                ([[2, "deferred", "air.pedersen"]], {"air.pedersen": theorem}),
+                ([[7, "external_debug", "proved.deferred_paired"]], good[1]),
+                ([[3, "deferred", "proved.deferred_paired"]], good[1]),
+                ([[2, "range_check", "proved.deferred_paired"]], good[1]),
+                (good[0] * 2, good[1]),
+                ([[2, "deferred"]], good[1]),
+                ([["2", "deferred", "proved.deferred_paired"]], good[1]),
+                ({}, good[1])]:
+            with self.subTest(discharges=discharges, theorems=theorems):
+                with self.assertRaises(ValueError):
+                    gate.auto.inspect_discharges(uses, discharges, theorems)
+        diagnostic = gate.auto.DISCHARGES["proved.diagnostic"][1]
+        gate.auto.inspect_discharges(uses, [[2, "deferred", "proved.deferred_paired"],
+                                            [7, "external_debug", "proved.diagnostic"]],
+                                     {"proved.deferred_paired": theorem, "proved.diagnostic": diagnostic})
+        with self.assertRaises(ValueError):
+            gate.auto.inspect_discharges(uses, [[7, "external_debug", "proved.diagnostic"],
+                                                [2, "deferred", "proved.deferred_paired"]],
+                                         {"proved.deferred_paired": theorem, "proved.diagnostic": diagnostic})
+
+    def test_report_discharges_are_validated_in_the_gate(self):
+        self.report["checker_sha256"] = "f" * 64
+        cases = self.report["profiles"]["2.22.0"]["cases"]
+        original = cases[0]
+        for route in ("reference", "native"):
+            for edit in ("missing", "forged", "unreported"):
+                with self.subTest(route=route, edit=edit):
+                    cases[0] = deepcopy(original)
+                    proof = cases[0]["operations"][route]
+                    if edit == "missing":
+                        del proof["discharges"]
+                    elif edit == "forged":
+                        proof["discharges"] = [[0, "external_debug", "proved.diagnostic"]]
+                        proof["discharge_theorems"] = {"proved.diagnostic": "forged"}
+                    else:
+                        proof["discharges"] = [[0, "external_debug", "proved.diagnostic"]]
+                        proof["discharge_theorems"] = {
+                            "proved.diagnostic": gate.auto.DISCHARGES["proved.diagnostic"][1]}
+                    self.assertIn("invalid operation", self.gaps()[-1])
+        cases[0] = original
 
     def test_no_implicit_source_policy_or_old_receipt(self):
         self.report["checker_sha256"] = "f" * 64
