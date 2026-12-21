@@ -124,7 +124,7 @@ class TestAutomaticCoverage(TestCase):
                   dict(good, sites=[uses[2], uses[0]]), dict(good, meta_sha256="d" * 64),
                   dict(good, entries=[[0, 3200]]), dict(good, entries=[[9, 0], [0, 3200]]),
                   dict(good, entries=[[0, 2**64], [9, 0]]), dict(good, entries=[[0, -1], [9, 0]]),
-                  dict(good, precondition="none"), dict(good, lf_cost="ok?"), dict(good, status="Discharged"),
+                  dict(good, precondition="none"), dict(good, lf_cost="ok?"), dict(good, lf_cost="exceeds"), dict(good, status="Discharged"),
                   dict(good, extra=True), {k: v for k, v in good.items() if k != "costs_sha256"},
                   dict(status="open"), dict(status="open", reason="unrelated"), None]
         for receipt in forged:

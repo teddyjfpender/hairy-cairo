@@ -427,7 +427,7 @@ def inspect_gas_composition(program, report):
     ensure(set(gc) == GAS_COMPOSITION_KEYS and gc["theorem"] == GAS_COMPOSITION_THEOREM
            and all(gc[key] == proof[key] for key in ("sierra_sha256", "meta_sha256", "costs_sha256"))
            and gc["sites"] == [o for o in report["obligations"] if o[1] == "gas_metadata"]
-           and gc["precondition"] == "gas+wallet(entry)<2^64" and gc["lf_cost"] in ("ok", "exceeds", "unchecked")
+           and gc["precondition"] == "gas+wallet(entry)<2^64" and gc["lf_cost"] in ("ok", "unchecked")
            and isinstance(entries, list)
            and [e[0] if isinstance(e, list) and len(e) == 2 else None for e in entries]
                == [f["entry_point"] for f in program["funcs"]]
