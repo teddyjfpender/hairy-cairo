@@ -75,6 +75,8 @@ OWN_RUN = BASE / "Refine/OwnershipRun.lean"
 OWN_VERIFY = MIX_CHECK.with_name("OwnershipRun.lean")
 ALLOC_SPEC = BASE / "Trust/Allocator.lean"
 ALLOC_CHECK = MIX_CHECK.with_name("Allocator.lean")
+FRESH_SPEC = BASE / "Refine/OwnershipFresh.lean"
+FRESH_CHECK = MIX_CHECK.with_name("OwnershipFresh.lean")
 CONV_SPEC = BASE / "Source/Conversions.lean"
 CONV_POLICY = TRANSLATION.with_name("Conversions.lean")
 CONV_LAW = TRANSLATION.with_name("ConversionLaw.lean")
@@ -238,6 +240,8 @@ open HairyCairoSpec.Source.Addition
     OWN_VERIFY: "",
     ALLOC_SPEC: "",
     ALLOC_CHECK: "",
+    FRESH_SPEC: "",
+    FRESH_CHECK: "",
     GUARANTEES: """
 open HairyCairoSpec.Source.GuaranteeSource
 #guard (Call.zero 0).values == [-5]
@@ -283,6 +287,14 @@ open HairyCairoChecker.Source.Translation
 # A guard name identifies the independent executable obligation. Other rows
 # name the theorem that must fail when only this definition changes.
 MUTANTS = [
+    # Write-site freshness: the untouched tail of AppendProvenance, the
+    # artifact's into_box hint and code checks, and the decided demo contract
+    # must each be load-bearing.
+    (FRESH_SPEC, "_root_.HairyCairoSpec.Trust.AllocatorContract.append_fresh", "a.seg.has c && decide (e ≤ c)", "a.seg.has c && decide (e < c)"),
+    (FRESH_SPEC, "AppendProvenance.not_of_read", "∀ k, a.step ≤ k → k < k₀ →", "∀ k, a.step < k → k < k₀ →"),
+    (FRESH_CHECK, "box_fresh", "sites.contains ⟨pcOfCert cert i, tmp 0, some nc⟩ &&", "true &&"),
+    (FRESH_CHECK, "loaded_slice", "(ws.drop o).take L.length == L", "(ws.drop o).take (L.length - 1) == L"),
+    (FRESH_CHECK, "demo_box_contractB", "[⟨0, tmp 0, some 2⟩]", "[⟨0, tmp 0, some 3⟩]"),
     # The allocator contract: the floor bound, freshness, disjointness, the
     # derived floor, the exact hint rendering, the decided freshness and the
     # degenerate-layout control must each be load-bearing.
@@ -1033,7 +1045,9 @@ PROOFS = {
           "realize_claims", "realizeAt_valid", "Execution.suffix", "verify_allowed",
           "demo_unlisted", "demo_sites", "mem_writeStatements",
           "alloc_above", "no_early", "apart", "layout_floor", "layout_loaded", "classify_alloc",
-          "contractB_sound", "demo_degenerate"}
+          "contractB_sound", "demo_degenerate",
+          "_root_.HairyCairoSpec.Trust.AllocatorContract.append_fresh", "AppendProvenance.not_of_read", "box_fresh", "loaded_slice",
+          "demo_box_contractB"}
 
 
 def trial(path, original, obligation, before, after):

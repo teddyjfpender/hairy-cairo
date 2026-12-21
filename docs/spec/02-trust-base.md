@@ -160,6 +160,31 @@ derived from an `AllocSegment` base may reach (the provenance of
 relocatable values); a proof that needs it must add it to this contract
 under the same id.
 
+What the contract supports is proved at each write site, not read off
+the ledger of first accesses
+([`Refine/OwnershipFresh.lean`](../../spec/HairyCairoSpec/Refine/OwnershipFresh.lean),
+[`SierraCasm/OwnershipFresh.lean`](../../checker/HairyCairoChecker/SierraCasm/OwnershipFresh.lean)):
+
+| Write site | Freshness (`HeapFirst` at the store) | Premises |
+|------------|--------------------------------------|----------|
+| `into_box<n>`, `n > 0` | Proved (`AllocatorContract.intoBox_fresh`, `Fresh.box_fresh`, `Fresh.program_box_fresh`) | The contract, and the decidable artifact check `Fresh.boxOk` (the `AllocConstantSize { size: n, dst: [ap + 0] }` hint at the statement's first word, and the registry's code at that word) |
+| `array_new` | No store (`arrayNew_no_claim`) | None |
+| `array_append` | Proved only under `AppendProvenance` (`AllocatorContract.append_fresh`) | The contract and `AppendProvenance`, which is **open**: it is neither proved nor part of this contract |
+| `blake2s` | Open | Its opcode extension reads and writes memory outside `Accesses` |
+
+`AppendProvenance` states, at an `array_append` entry, that the end
+pointer lies in one allocated segment with room for the stores, and that
+no step since that allocation touched the segment at or beyond the end
+pointer. The first part is the provenance of relocatable values, the
+second Sierra's linear use of arrays. It fails as soon as an earlier step
+read the cell the append stores (`AppendProvenance.not_of_read`). Until it
+is discharged, array-ownership rows stay open.
+
+These theorems quantify over steps at a statement's first word. That
+every step at a store's word was preceded by that entry step (no jump
+into the middle of the block) is a control-flow fact these theorems do
+not use.
+
 The id `alloc.segments` follows the opt-in vocabulary of the trusted
 contracts policy: the release gate may count an allocation or array
 ownership row as discharged by it only under an explicit policy that
