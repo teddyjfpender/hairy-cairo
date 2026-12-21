@@ -115,6 +115,36 @@ than a fixed CASM layout:
 `sint_ops` is not registered yet: its entries are proved by `SignedPair`, but
 the narrower conversion blocks and its caller are open.
 
+## Panic and u256 programs: not yet provable
+
+No source proof covers a panicking or u256 program. A paired proof needs the
+whole-program Sierra typing first, and `Automatic.outputDomains` has no
+domain for `PanicResult`. Panic outcome typing is being built on
+`codex/whole-program-typing` and is not duplicated here.
+`tools/check_derived.py` checks that two panic forms are refused with
+`OBL-AUTO-TYPE ... callee return type` on both routes of both releases:
+`panic_with_felt252` in the entry, and `assert` in a non-inlined callee.
+Each refusal records a missing rule. Neither counts as a proof.
+
+On 2.22.0 all six corpus programs below are refused with `OBL-SRC-SCOPE` by
+`hc-check source-check-metered`. Each is also blocked by another category,
+so none is registered:
+
+| Program | Blockers outside this category (2.22.0 gate lines) |
+|---|---|
+| panic_path | incomplete typing; allocation and array ownership of the panic data |
+| div_rem | incomplete typing; allocation and array ownership |
+| u32_math, u64_math | incomplete typing; allocation and array ownership |
+| tuple_struct | incomplete typing; allocation and array ownership |
+| u512_divmod | deferred guarantees on both routes; allocation and array ownership on native |
+
+Each also has uncovered invocations. A paired proof clears only the
+`function_call` sites, so the other operation IDs still need rules.
+
+The u256 laws (`U128GuaranteeMul`, `U512DivRem`, `U256IsZero`) are not
+written. A law is useful only once the checker applies it to an artifact,
+and the gate cannot apply them while these blockers remain.
+
 ## Reproduce the tests
 
 ```sh
@@ -130,7 +160,7 @@ The last command should block until the outstanding release requirements are pro
 python3 -I tools/check_derived.py --hs "$(cd hs && cabal list-bin --offline hc-hs)" --rust rs/target/release/hc --checker checker/.lake/build/bin/hc-check --legacy rs/oracle-219/target/release/hc-oracle-219 --current rs/target/release/hc-oracle --seed 60181 --report build/conform/held-out.json
 ```
 
-The generator freezes the checker digest before choosing fresh identifiers and constants for four program shapes. They exercise nested calls, stack allocation, branching on a computed difference and branches within branches. Each is compiled on both routes and both versions. With multiplication withheld all four must report the missing rule and a PC. Restoring that one synthesis rule must suffice without changing the programs. A fifth unit with a panic arm must be refused at a specific Sierra statement on both profiles and routes. This control records a missing typing rule. It does not count as a proof of panic behavior. The replay tests inject malformed covers, bad entry selection, changed source with stale output, changed branch words and hints. Separate assurance tests cover Cairo #10394, gas mutations, dictionary histories, aliasing and ordered effects.
+The generator freezes the checker digest before choosing fresh identifiers and constants for four program shapes. They exercise nested calls, stack allocation, branching on a computed difference and branches within branches. Each is compiled on both routes and both versions. With multiplication withheld all four must report the missing rule and a PC. Restoring that one synthesis rule must suffice without changing the programs. Two panic units, one with a panic arm in the entry and one with `assert` in a non-inlined callee, must each be refused at a specific Sierra statement on both profiles and routes. These controls record a missing typing rule. It does not count as a proof of panic behavior. The replay tests inject malformed covers, bad entry selection, changed source with stale output, changed branch words and hints. Separate assurance tests cover Cairo #10394, gas mutations, dictionary histories, aliasing and ordered effects.
 
 `build/conform/derived.json` contains the default run's source receipts and resource measurements. `generation_ns` times search. `verification_ns` times automatic typing and cover replay in an already loaded Lean process. `elapsed_ns` and `peak_bytes` measure the separate source checker process via the OS. They exclude compilation. These measurements characterize the generated cases only.
 

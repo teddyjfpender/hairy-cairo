@@ -153,12 +153,25 @@ def check(tools, work, version, oracle, src):
     return row
 
 
-def panic_control(tools, work, version, oracle, payload):
-    """Both routes must refuse the unsupported panic result, even with complete CASM."""
+PANIC_SOURCES = {
+    # Direct panic in the entry.
+    "panic": lambda payload: ("fn main(x: felt252) -> felt252 { if x == 0 { "
+                              f"panic_with_felt252({payload}) }} else {{ x * x }} }}"),
+    # `assert` in a non-inlined callee: the PanicResult reaches the entry through a direct call.
+    "assert": lambda payload: ("#[inline(never)]\nfn guard(x: felt252) -> felt252 { "
+                               f"assert(x != {payload}, 'guard'); x * x }}\n"
+                               "fn main(x: felt252) -> felt252 { guard(x) + 1 }\n"),
+}
+
+
+def panic_control(tools, work, version, oracle, payload, form="panic"):
+    """Both routes must refuse each unsupported panic form, even with complete CASM.
+
+    The source fragment has no PanicResult outcome yet: Automatic.outputDomains
+    has no domain for it, so the refusal is the Sierra typing obligation."""
     work.mkdir()
     source, s, c, t = [work / n for n in ("failed.cairo", "s", "c", "t")]
-    source.write_text("fn main(x: felt252) -> felt252 { if x == 0 { "
-                      f"panic_with_felt252({payload}) }} else {{ x * x }} }}")
+    source.write_text(PANIC_SOURCES[form](payload))
     if oracle:
         invoke(oracle, "compile", source, "--no-gas", "-o", s)
         invoke(oracle, "casm", s, "--no-gas", "-o", c)
@@ -173,7 +186,7 @@ def panic_control(tools, work, version, oracle, payload):
                                 s, c, t, "--no-gas", "--json", refusal="callee return type"))
     require(failure["scope"] == "refused" and failure["entry"] == "main" and
             failure["function"] == fid and "statement " in failure["obligation"], failure)
-    return dict(profile=version, route="reference" if oracle else "native",
+    return dict(profile=version, route="reference" if oracle else "native", form=form,
                 source_sha256=digest(source), diagnostic=failure)
 
 
@@ -197,7 +210,9 @@ def main():
                     rows.append(check(tools, p, version, oracle, src))
                     paths.append(p)
         payload = rng.randrange(2, 100000)
-        refused = [panic_control(tools, Path(tmp) / (version + str(bool(oracle))), version, oracle, payload)
+        refused = [panic_control(tools, Path(tmp) / (form + version + str(bool(oracle))), version, oracle,
+                                 payload, form)
+                   for form in PANIC_SOURCES
                    for version, ref in [("2.19.6", tools.legacy), ("2.22.0", tools.current)]
                    for oracle in (None, ref)]
         lines = invoke("lake", "env", "lean", "-DwarningAsError=true", "--run",
