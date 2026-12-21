@@ -71,6 +71,8 @@ OWNERSHIP = BASE / "Refine/Ownership.lean"
 OWN_CHECK = MIX_CHECK.with_name("Ownership.lean")
 OWN_CODE = BASE / "Refine/OwnershipCode.lean"
 OWN_SITES = MIX_CHECK.with_name("OwnershipSites.lean")
+OWN_RUN = BASE / "Refine/OwnershipRun.lean"
+OWN_VERIFY = MIX_CHECK.with_name("OwnershipRun.lean")
 CONV_SPEC = BASE / "Source/Conversions.lean"
 CONV_POLICY = TRANSLATION.with_name("Conversions.lean")
 CONV_LAW = TRANSLATION.with_name("ConversionLaw.lean")
@@ -230,6 +232,8 @@ open HairyCairoSpec.Source.Addition
     OWN_CHECK: "",
     OWN_CODE: "",
     OWN_SITES: "",
+    OWN_RUN: "",
+    OWN_VERIFY: "",
     GUARANTEES: """
 open HairyCairoSpec.Source.GuaranteeSource
 #guard (Call.zero 0).values == [-5]
@@ -306,6 +310,22 @@ MUTANTS = [
     (OWN_SITES, "demo_append_check", "[⟨100, [7, 9], [0, 1]⟩]", "[⟨100, [7, 9], [1, 0]⟩]"),
     (OWN_SITES, "classify_writes", "  | .arrayAppend => .extend", "  | .arrayAppend => .stack"),
     (OWN_SITES, "classify_allocation", "  | .arrayNew | .intoBox _ => .alloc", "  | .arrayNew | .intoBox _ => .read"),
+    # The realized ledger of every run and the static site check: freshness,
+    # the floor, the bound, the frame split and the listed sites must each be
+    # load-bearing.
+    (OWN_RUN, "realizeAt_valid", "  k < n ∧ Lay.floor ≤ c ∧ Accesses m (tr k) c ∧ Untouched m (only c) tr k",
+     "  k < n ∧ Lay.floor ≤ c ∧ Accesses m (tr k) c"),
+    (OWN_RUN, "realize_claims", "  k < n ∧ Lay.floor ≤ c ∧ Accesses m (tr k) c ∧ Untouched m (only c) tr k",
+     "  k < n ∧ Lay.floor ≤ c + 1 ∧ Accesses m (tr k) c ∧ Untouched m (only c) tr k"),
+    (OWN_RUN, "realizeAt_valid", "  ∀ k, k < n → ∀ c, Accesses m (tr k) c → c + 1 < 2^64",
+     "  ∀ k, k < n → ∀ c, Accesses m (tr k) c → c < 2^64"),
+    (OWN_RUN, "Execution.suffix", "fun k hk c d => e.seg.direct (n₁ + k) (by omega) c d",
+     "fun k hk c d => e.seg.direct k (by omega) c d"),
+    (OWN_VERIFY, "verify_allowed", "  (List.range ws.length).all fun k => !deref ws k || allowed k",
+     "  (List.range ws.length).all fun k => !deref ws k || allowed (k + 1)"),
+    (OWN_VERIFY, "demo_unlisted", "  | .through f => f != .unmodeled", "  | .through _ => true"),
+    (OWN_VERIFY, "demo_sites", "      (if ins.through.isSome then [(o, .through f)] else []) ++",
+     "      (if ins.through.isSome then [(o + 1, .through f)] else []) ++"),
     (ADDR_SPEC, "resolves_iff", "(x.val < limit ∧ y = x.val)", "(x.val ≤ limit ∧ y = x.val)"),
     (ADDR_SPEC, "resolves_iff", "(limit ≤ x.val ∧ y = k.fallback)", "(limit < x.val ∧ y = k.fallback)"),
     (ADDR_SPEC, "resolves_iff", "(embed x.val).getD k.fallback", "(embed (x.val+1)).getD k.fallback"),
@@ -983,7 +1003,9 @@ PROOFS = {
           "Ledger.Valid.descriptor", "demo_check", "distinctB_sound",
           "Layout.Ordered.below", "SegHyp.direct_runner", "directCells_complete",
           "Instr.op1Addr_ne", "Instr.repr_through", "Ledger.Placed.stackOnly", "writeSite_claim",
-          "demo_append_check", "classify_writes", "classify_allocation"}
+          "demo_append_check", "classify_writes", "classify_allocation",
+          "realize_claims", "realizeAt_valid", "Execution.suffix", "verify_allowed",
+          "demo_unlisted", "demo_sites"}
 
 
 def trial(path, original, obligation, before, after):
