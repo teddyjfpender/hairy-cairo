@@ -128,7 +128,30 @@ def open_premises(report, assumed=frozenset()):
     return report["range_segment"]["open_obligations"]
 
 
-def premise_gap_items(version, name, route, report, paired, assumed=frozenset()):
+def contract_closed(report, assumed, sites=None):
+    """Allocation statements the allocator contract closes, under the opt-in policy only.
+
+    Requires a verified, pinned receipt (auto.inspect_ownership) whose contract
+    is verified, whose allocation sites equal those recomputed from the CASM
+    when it is available (`sites`), and a program with no blake2s statement.
+    With the default empty policy this set is empty."""
+    if auto.ALLOCATOR not in assumed:
+        return set()
+    receipt = report["ownership"]
+    contract = receipt["contract"]
+    scopes, theorem, premise = auto.trust_policy()[auto.ALLOCATOR]
+    auto.ensure(theorem == contract["theorem"] and premise == contract["premise"],
+                "ownership receipt contract differs from the trust policy")
+    if not (receipt["verified"] and contract["verified"] and contract["sites"] is not None):
+        return set()
+    if sites is not None and sorted(contract["sites"]) != sites:
+        return set()
+    if any(site is not None and site[1].startswith("blake2s") for site in report["rows"]):
+        return set()
+    return {(i, scope) for i in contract["fresh"] for scope in scopes}
+
+
+def premise_gap_items(version, name, route, report, paired, assumed=frozenset(), sites=None):
     """Only an exact paired source policy can account for its indexed premises.
 
     The other discharges: the gas_metadata scope of a program whose validated
@@ -136,8 +159,10 @@ def premise_gap_items(version, name, route, report, paired, assumed=frozenset())
     with the machine cost checked by HairyCairoChecker.Gas.Tariff.Tariffed.within)
     covers every one of its gas_metadata sites (a receipt proved under
     STARKNET-SYSCALL-GAS-HOST only when `assumed` names starknet_os.syscall_gas),
-    and the range_check rows of the kernel's range-segment verdict under
-    air.range_check (open_premises).
+    the range_check rows of the kernel's range-segment verdict under
+    air.range_check (open_premises), and the allocation rows of into_box and
+    array_new under alloc.segments (contract_closed; `sites` are the
+    allocation sites recomputed from the reference CASM).
     """
     covered = auto.SOURCE_OBLIGATIONS.get(name) if paired else None
     by_scope = {}
@@ -149,8 +174,17 @@ def premise_gap_items(version, name, route, report, paired, assumed=frozenset())
         if kind is not None:
             (COMPOSED if kind == "plain" else COMPOSED_HOST).append(f"{version}/{name}/{route}")
             del by_scope["gas_metadata"]
+    # All or nothing: a line closes only when every listed statement of that
+    # scope is closed. Under the allocator contract (opt-in `alloc.segments`)
+    # Write.program_write_fresh proves the write obligation of every into_box
+    # and array_new; blake2s allocation is never closed.
+    closed = contract_closed(report, assumed, sites)
+    by_scope = {scope: indices for scope, indices in by_scope.items()
+                if not all((i, scope) in closed for i in indices)}
     # A descriptor equation alone cannot establish that the physical write
     # is fresh, nonwrapping, exclusive or in the same composed execution.
+    # array_append freshness needs AppendProvenance, which is open even under
+    # the allocator contract, so array ownership is never skipped.
     for i, site in enumerate(report["rows"]):
         if site is not None and site[1] in ("array_new", "array_append"):
             by_scope.setdefault("array ownership", []).append(i)
@@ -159,8 +193,8 @@ def premise_gap_items(version, name, route, report, paired, assumed=frozenset())
             for scope, indices in by_scope.items()]
 
 
-def premise_gaps(version, name, route, report, paired, assumed=frozenset()):
-    return [gap.text for gap in premise_gap_items(version, name, route, report, paired, assumed)]
+def premise_gaps(version, name, route, report, paired, assumed=frozenset(), sites=None):
+    return [gap.text for gap in premise_gap_items(version, name, route, report, paired, assumed, sites)]
 
 
 def operation_gap_items(version, base, row, raw, rules, paired, tally=None, assumed=frozenset()):
@@ -181,11 +215,15 @@ def operation_gap_items(version, base, row, raw, rules, paired, tally=None, assu
         backend = row["source_receipts"][route]["backend"] if paired else None
         counts, missing = auto.inspect_operations(version, raw, reports[route], rules, backend)
         sites = sum(counts.values()) + sum(missing.values())
+        allocs = None
         if route == "reference":
-            auto.ensure(reports[route]["backend"]["casm_sha256"] == auto.digest(base / name / "program.casm.json"),
+            casm = base / name / "program.casm.json"
+            auto.ensure(reports[route]["backend"]["casm_sha256"] == auto.digest(casm),
                         "operation report for wrong reference CASM")
+            if auto.ALLOCATOR in assumed and reports[route]["ownership"]["contract"]["verified"]:
+                allocs = auto.alloc_sites(casm)
         issues.extend(word_gap_items(version, name, route, reports[route], paired))
-        issues.extend(premise_gap_items(version, name, route, reports[route], paired, assumed))
+        issues.extend(premise_gap_items(version, name, route, reports[route], paired, assumed, allocs))
         if paired:
             receipt = row["source_receipts"][route]
             pairs = auto.check_calls(name, json.loads(raw), receipt)

@@ -419,6 +419,60 @@ SOURCE_OBLIGATIONS = {
 }
 
 
+# The ownership receipt applies one theorem under two named premises. Without
+# a trusted premise write freshness stays open. The separate `contract` field
+# records what the opt-in allocator contract `alloc.segments` discharges; the
+# release gate counts it only when the trust policy names that id.
+OWNERSHIP = {
+    "format": "hc-check/ownership/v2",
+    "theorem": "HairyCairoChecker.V1.Own.program_sound",
+    "premises": ["segment layout", "bounded addresses"],
+    "open": ["write freshness"],
+}
+OWNERSHIP_WRITES = ("array_new", "array_append", "into_box")
+ALLOCATOR = "alloc.segments"
+OWNERSHIP_CONTRACT = {
+    "id": ALLOCATOR,
+    "premise": "HairyCairoSpec.Trust.AllocatorContract",
+    "theorem": "HairyCairoChecker.V1.Write.program_write_fresh",
+    "discharges": ["write freshness"],
+    "open": ["array_append provenance", "blake2s accesses"],
+}
+# Statements whose write obligation the contract theorem covers.
+CONTRACT_WRITES = ("array_new", "into_box")
+# The policy file and its loader trust_policy() are shared by every opt-in
+# contract and defined once below, after the range-check policy.
+
+
+def inspect_ownership(sites, receipt):
+    """Pin the receipt and recompute its write statements from the Sierra rows."""
+    ensure(isinstance(receipt, dict) and set(receipt) == {*OWNERSHIP, "verified", "writes", "contract"}
+           and all(json.dumps(receipt[key]) == json.dumps(value) for key, value in OWNERSHIP.items())
+           and type(receipt["verified"]) is bool, "invalid ownership receipt")
+    writes = [i for i, site in enumerate(sites) if site is not None and site[1] in OWNERSHIP_WRITES]
+    ensure(receipt["writes"] == writes, "ownership receipt write sites differ from the statements")
+    contract = receipt["contract"]
+    ensure(isinstance(contract, dict) and set(contract) == {*OWNERSHIP_CONTRACT, "verified", "sites", "fresh"}
+           and all(json.dumps(contract[key]) == json.dumps(value) for key, value in OWNERSHIP_CONTRACT.items())
+           and type(contract["verified"]) is bool, "invalid ownership receipt contract")
+    pcs = contract["sites"]
+    ensure(pcs is None or (isinstance(pcs, list) and all(type(pc) is int and pc >= 0 for pc in pcs)),
+           "invalid ownership receipt contract sites")
+    ensure(not contract["verified"] or pcs is not None, "ownership receipt contract verified without sites")
+    fresh = [i for i, site in enumerate(sites) if site is not None and site[1] in CONTRACT_WRITES]
+    ensure(contract["fresh"] == fresh, "ownership receipt contract sites differ from the statements")
+
+
+ALLOC_HINTS = ("Core(Core(AllocSegment { ", "Core(Core(AllocConstantSize { ")
+
+
+def alloc_sites(casm):
+    """The word offsets of every allocation hint of a CASM artifact, one per hint."""
+    program = json.loads(Path(casm).read_bytes())
+    return sorted(ins["pc"] for ins in program["instructions"]
+                  for hint in ins["hints"] if hint.startswith(ALLOC_HINTS))
+
+
 def inspect_obligations(sites, uses, counts):
     """Check exact statement order, scope vocabulary, multiplicity and backend totals."""
     ensure(isinstance(uses, list), "missing indexed proof obligations")
@@ -602,7 +656,7 @@ def inspect_operations(version, raw, report, rules, backend=None):
     ensure(len(names) == len(decls), "duplicate libfunc ID")
     ensure(isinstance(report, dict) and set(report) == {
         "format", "upstream", "production", "scope", "statements", "backend", "rows", "every_invocation", "obligations",
-        "gas_composition", "range_segment"
+        "gas_composition", "range_segment", "ownership"
     } and report["format"] == "hc-check/operation-coverage/v3" and report["production"] is False
            and report["scope"] == "standalone-specializations" and report["upstream"] == "cairo-lang-" + version,
            "invalid operation coverage scope")
@@ -637,6 +691,7 @@ def inspect_operations(version, raw, report, rules, backend=None):
     inspect_obligations(sites, report["obligations"], proof["proof_scopes"])
     inspect_gas_composition(program, report)
     inspect_range_segment(report["obligations"], report["range_segment"])
+    inspect_ownership(sites, report["ownership"])
     return counts, missing
 
 
@@ -673,6 +728,9 @@ def trust_policy():
     ensure(declared.get(GAS_HOST_POLICY) == ({"gas_metadata"}, GAS_COMPOSITION_THEOREM, GAS_HOST_PREDICATE),
            f"trust policy {GAS_HOST_POLICY} must close gas_metadata by {GAS_COMPOSITION_THEOREM} "
            f"under {GAS_HOST_PREDICATE}")
+    ensure(declared.get(ALLOCATOR) == ({"allocation"}, OWNERSHIP_CONTRACT["theorem"], OWNERSHIP_CONTRACT["premise"]),
+           f"trust policy {ALLOCATOR} must close allocation by {OWNERSHIP_CONTRACT['theorem']} "
+           f"under {OWNERSHIP_CONTRACT['premise']}")
     return declared
 
 

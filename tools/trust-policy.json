@@ -4,7 +4,8 @@
   "enabled": [],
   "modules": {
     "checker/HairyCairoChecker/SierraCasm/RcSound.lean": "977a7335d48b69e2adaad548406496278de924f364380740195a8cb07ab8fc0a",
-    "spec/HairyCairoSpec/Gas/Host.lean": "10a024094ae5dc2416f307efd107e57b42241b046b4adbae12122d3ae194e8c3"
+    "spec/HairyCairoSpec/Gas/Host.lean": "10a024094ae5dc2416f307efd107e57b42241b046b4adbae12122d3ae194e8c3",
+    "spec/HairyCairoSpec/Trust/Allocator.lean": "55fcb4ed1c4f2cd9f57355e78b620c24b4ac3366f27139af71df4b1096ee506d"
   },
   "contracts": [
     {
@@ -38,6 +39,24 @@
         "HairyCairoSpec.Gas.SyscallGasHost: at every System record the caller wrote, the Starknet OS handler's response gas is at most its request gas, with the OS's own syscall cost paid from the gas handed over",
         "required only for programs whose composed gas receipt has status discharged-assuming-host and names STARKNET-SYSCALL-GAS-HOST in host_assumption",
         "receipt entry bound gas+wallet(entry)+sum(price*token_wallet(entry))<2^64 (Compose.Composed.discharges precondition)"
+      ]
+    },
+    {
+      "id": "alloc.segments",
+      "family": "allocator",
+      "contract": "HairyCairoSpec.Trust.AllocatorContract",
+      "module": "spec/HairyCairoSpec/Trust/Allocator.lean",
+      "theorem": "HairyCairoChecker.V1.Write.program_write_fresh",
+      "scopes": [
+        "allocation"
+      ],
+      "premises": [
+        "HairyCairoSpec.Trust.AllocatorContract relocation: program, execution and builtin segments are consecutive from the image base; the image fits the program segment, the initial fp is in the execution segment and the runner floor is below 2^64",
+        "registers: every cell a step addresses from pc, ap or fp is in the program or execution segment",
+        "bounded: every cell a step reads, and the cell after it, is below 2^64",
+        "allocations: each AllocSegment / immediate-size AllocConstantSize hint step allocates a segment based at the hint's destination (of exactly that size for AllocConstantSize), and every allocation is such a step",
+        "heap: allocated segments lie at or above the floor and below 2^64, are pairwise disjoint and unread before allocation, and cover every heap cell read",
+        "closes allocation rows only for into_box and array_new write sites of programs without blake2s; array_append (AppendProvenance) stays open"
       ]
     }
   ]

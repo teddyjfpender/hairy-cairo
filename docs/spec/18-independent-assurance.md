@@ -952,6 +952,7 @@ and always prints the policy-off view as well. See the
 | Id | Contract | Scope it may close |
 | --- | --- | --- |
 | `air.range_check` | `V1.RcAir` | `range_check`, through the kernel's range-segment verdict |
+| `alloc.segments` | `Trust.AllocatorContract` | `allocation` of `into_box` and `array_new` in programs without `blake2s`, through the ownership receipt's verified `contract` field; array ownership stays open |
 | `starknet_os.syscall_gas` | `Gas.SyscallGasHost` (receipt name `STARKNET-SYSCALL-GAS-HOST`) | `gas_metadata` of receipts with status `discharged-assuming-host` |
 
 ## Work remaining before a production decision
