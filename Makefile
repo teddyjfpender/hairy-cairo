@@ -357,6 +357,15 @@ runners:
 	cd rs && CARGO_TARGET_DIR=$(abspath $(RUNNERS)) $(CARGO) build $(CARGO_OFFLINE) --locked --release --manifest-path ../bench/o1/runner/Cargo.toml
 	cd rs && CARGO_TARGET_DIR=$(abspath $(RUNNERS)) $(CARGO) build $(CARGO_OFFLINE) --locked --release --manifest-path ../bench/o2/runner/Cargo.toml
 
+.PHONY: bench-convolution
+## bench-convolution: opt-in unmetered experiment. Results stay in build/.
+bench-convolution: runners hs lean
+	mkdir -p build/convolution
+	HC_CONVOLUTION="$(shell cd hs && $(HS_ENV) $(CABAL) list-bin --offline exe:hc-convolution)" \
+	  HC_HS=$(HC_HS) HC_CHECK=$(HC_CHECK) O2_RUN=$(RUNNERS)/release/o2-run \
+	  $(PYTHON) bench/algebra/convolution/run.py >build/convolution/results.jsonl
+	$(PYTHON) bench/algebra/convolution/survey.py >build/convolution/survey.json
+
 ## fuzz-o2: the long O1/O2 differential fuzz run over generated loops (make check replays the
 ## fixed-seed corpus in hc-opt-test); FUZZ_SEEDS=a:b, report in build/o2fuzz.json
 FUZZ_SEEDS ?= 1000:1300

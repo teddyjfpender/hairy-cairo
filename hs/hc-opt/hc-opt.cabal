@@ -115,3 +115,10 @@ executable hc-product
   hs-source-dirs: app
   main-is:        Product.hs
   build-depends:  base, hc-opt
+
+-- Standalone cyclic convolution experiment. Not part of the optimizer pipeline.
+executable hc-convolution
+  import:         warnings
+  hs-source-dirs: app
+  main-is:        Convolution.hs
+  build-depends:  base, hc-opt, aeson, bytestring, transformers

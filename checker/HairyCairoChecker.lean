@@ -84,3 +84,4 @@ import HairyCairoChecker.Math.StoreCursor
 import HairyCairoChecker.Math.Redeposit
 import HairyCairoChecker.Math.GasRead
 import HairyCairoChecker.Opt.Concrete
+import HairyCairoChecker.Opt.Convolution

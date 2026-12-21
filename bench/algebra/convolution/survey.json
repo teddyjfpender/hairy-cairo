@@ -1,0 +1,106 @@
+{
+  "calls": [
+    {
+      "contract": "ekubo",
+      "calls": 180,
+      "successes": 166,
+      "shapes": 0,
+      "matches": [],
+      "recorded_steps": 253509
+    },
+    {
+      "contract": "prediction-market-clob",
+      "calls": 67,
+      "successes": 67,
+      "shapes": 0,
+      "matches": [],
+      "recorded_steps": 176163
+    },
+    {
+      "contract": "prediction-market-controller",
+      "calls": 29,
+      "successes": 29,
+      "shapes": 0,
+      "matches": [],
+      "recorded_steps": 145037
+    },
+    {
+      "contract": "death-mountain-renderer",
+      "calls": 9,
+      "successes": 9,
+      "shapes": 0,
+      "matches": [],
+      "recorded_steps": 13044
+    },
+    {
+      "contract": "golden-token",
+      "calls": 11,
+      "successes": 11,
+      "shapes": 0,
+      "matches": [],
+      "recorded_steps": 3048
+    },
+    {
+      "contract": "number-guess",
+      "calls": 10,
+      "successes": 10,
+      "shapes": 0,
+      "matches": [],
+      "recorded_steps": 6443
+    },
+    {
+      "contract": "openzeppelin",
+      "calls": 11,
+      "successes": 11,
+      "shapes": 0,
+      "matches": [],
+      "recorded_steps": 2455
+    },
+    {
+      "contract": "openzeppelin-account",
+      "calls": 5,
+      "successes": 5,
+      "shapes": 0,
+      "matches": [],
+      "recorded_steps": 857
+    },
+    {
+      "contract": "openzeppelin-erc721",
+      "calls": 12,
+      "successes": 12,
+      "shapes": 0,
+      "matches": [],
+      "recorded_steps": 7578
+    },
+    {
+      "contract": "openzeppelin-multisig",
+      "calls": 14,
+      "successes": 14,
+      "shapes": 0,
+      "matches": [],
+      "recorded_steps": 3710
+    },
+    {
+      "contract": "vesu",
+      "calls": 14,
+      "successes": 14,
+      "shapes": 0,
+      "matches": [],
+      "recorded_steps": 5982
+    },
+    {
+      "contract": "vesu-v2",
+      "calls": 15,
+      "successes": 15,
+      "shapes": 0,
+      "matches": [],
+      "recorded_steps": 6077
+    }
+  ],
+  "sources": {
+    "files": 282,
+    "benchmarks": 71,
+    "named_candidates": [],
+    "tuple_candidates": []
+  }
+}
