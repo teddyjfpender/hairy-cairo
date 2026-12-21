@@ -497,6 +497,34 @@ def inspect_operations(version, raw, report, rules, backend=None):
 RANGE_SEGMENT = {"theorem": "HairyCairoChecker.V1.check_rc",
                  "receipt_theorem": "HairyCairoChecker.V1.check_range_open",
                  "assumption": "HairyCairoChecker.V1.RcAir"}
+# The opt-in trust policy (tools/trust-policy.json, hc-trust-policy/v1). It
+# declares the trusted external contracts and enables none: a contract's rows
+# count only when the release gate is run with --assume naming it (HC_ASSUME).
+TRUST_POLICY = ROOT / "tools/trust-policy.json"
+# The range-check AIR contract V1.RcAir with its two companion premises (run
+# shorter than 2^64 steps, code loaded 2^32 below 2^64). Its id must name the
+# same theorem and assumption as the kernel's range_segment verdict.
+RANGE_POLICY = "air.range_check"
+
+
+def trust_policy():
+    """The declared contract ids, each with the scopes it may close, its theorem and contract.
+
+    Nothing may be enabled in the file: a contract counts only when the release
+    gate is run with --assume naming it. The contract module is pinned by hash."""
+    policy = json.loads(TRUST_POLICY.read_text(encoding="utf-8"))
+    ensure(policy["format"] == "hc-trust-policy/v1" and policy["enabled"] == [],
+           "the trust policy must declare contracts without enabling any")
+    for module, pin in policy["modules"].items():
+        ensure(digest(ROOT / module) == pin, f"trusted contract module {module} changed")
+    declared = {}
+    for c in policy["contracts"]:
+        ensure(c["module"] in policy["modules"] and c["id"] not in declared, "invalid trust policy")
+        declared[c["id"]] = (set(c["scopes"]), c["theorem"], c["contract"])
+    ensure(declared.get(RANGE_POLICY) == ({"range_check"}, RANGE_SEGMENT["theorem"], RANGE_SEGMENT["assumption"]),
+           f"trust policy {RANGE_POLICY} must close range_check by {RANGE_SEGMENT['theorem']} "
+           f"under {RANGE_SEGMENT['assumption']}")
+    return declared
 
 
 def inspect_range_segment(uses, segment):

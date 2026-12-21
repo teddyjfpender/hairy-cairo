@@ -19,6 +19,9 @@ ROOT = Path(__file__).resolve().parents[1]
 LIST = ROOT / "tools/trusted-sources.txt"
 PROOFS = Path("spec/HairyCairoSpec/Refine/Libfuncs")
 PACKAGES = ("spec", "checker")
+POLICY = ROOT / "tools/trust-policy.json"
+TRUST_DOC = ROOT / "docs/spec/02-trust-base.md"
+ASSURANCE_DOC = ROOT / "docs/spec/18-independent-assurance.md"
 
 
 def inventory():
@@ -89,12 +92,45 @@ def measure():
             "inventory_sha256": sha256(LIST.read_bytes()).hexdigest(), "files": rows}
 
 
+def check_policy():
+    """tools/trust-policy.json declares, and never enables, the opt-in contracts.
+
+    Each contract module is pinned by hash, and every declared id, contract and
+    theorem is named in tools/trusted-sources.txt and in the trust-base and
+    assurance docs, so a new trusted assumption cannot enter silently."""
+    policy = json.loads(POLICY.read_bytes())
+    if policy.get("format") != "hc-trust-policy/v1" or policy.get("enabled") != []:
+        raise ValueError("trust policy must be hc-trust-policy/v1 and enable nothing")
+    modules = policy.get("modules")
+    if not isinstance(modules, dict) or not modules:
+        raise ValueError("trust policy names no contract module")
+    for path, digest in modules.items():
+        if sha256((ROOT / path).read_bytes()).hexdigest() != digest:
+            raise ValueError(f"trusted contract module {path} changed; review it and the policy")
+    contracts = policy.get("contracts")
+    ids = [c.get("id") for c in contracts]
+    if not contracts or len(set(ids)) != len(ids):
+        raise ValueError("trust policy declares no contract or repeats an id")
+    listed = LIST.read_text(encoding="utf-8")
+    docs = {path: path.read_text(encoding="utf-8") for path in (TRUST_DOC, ASSURANCE_DOC)}
+    for c in contracts:
+        if c.get("module") not in modules or not c.get("scopes") or not c.get("premises"):
+            raise ValueError(f"trust policy entry {c.get('id')} lacks a pinned module, scopes or premises")
+        short = c["contract"].rsplit(".", 2)[-2:]
+        for text, where in [(listed, LIST), *[(t, p) for p, t in docs.items()]]:
+            if f"`{c['id']}`" not in text and c["id"] not in text:
+                raise ValueError(f"{where.name} does not name trusted contract {c['id']}")
+            if ".".join(short) not in text:
+                raise ValueError(f"{where.name} does not name {c['contract']}")
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     snapshots = parser.add_mutually_exclusive_group()
     snapshots.add_argument("--record", type=Path)
     snapshots.add_argument("--compare", type=Path)
     options = parser.parse_args()
+    check_policy()
     measurement = measure()
     for key, counts in measurement["totals"].items():
         print(f"{key} {counts['files']} files, {counts['lines']} physical lines, {counts['bytes']} bytes")

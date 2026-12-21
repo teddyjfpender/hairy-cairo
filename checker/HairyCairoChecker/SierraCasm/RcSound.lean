@@ -16,22 +16,41 @@ length:
 * `check_range_open`: the receipt's open premises (`Report.openUses`) contain a `range_check`
   row exactly when the segment check failed and the site uses range-checked cells.
 
-**Trusted assumption.** `RcAir` is the AIR's range-check builtin contract, stated on the
-function's ABI cells (`rcAbi`): the caller passes a range-check pointer `P < 2^64` in the
-function's `RangeCheck` parameter cell, and every cell of the segment from `P` to the pointer
-the function returns in its `RangeCheck` return slot holds a value below `2^128`
-(`RcSegment`). The prover's AIR enforces this for the builtin segment of the whole execution;
-the theorem takes it as a hypothesis, and `tools/trusted-sources.txt` records it.
+**Trusted assumption (opt-in policy `air.range_check`, default off).** `RcAir` is the AIR's
+range-check builtin contract, stated on the function's ABI cells (`rcAbi`): the caller passes a
+range-check pointer `P < 2^64` in the function's `RangeCheck` parameter cell, and every cell of the
+segment from `P` to the pointer the function returns in its `RangeCheck` return slot holds a value
+below `2^128` (`RcSegment`). The theorem takes it as a hypothesis; nothing here proves it.
+
+*Scope of the justification.* The AIR constrains only the range-check builtin segment of the whole
+execution: every cell from the segment's base up to the public `stop_ptr` is below `2^128`. That
+justifies `RcAir` for `f` only when `f` is the **top-level entry function** of the execution and
+the runner, Starknet OS or bootloader (a) passes the segment base as the received pointer `P` and
+(b) ties the pointer `f` returns in its `RangeCheck` slot to the public `stop_ptr` (the runner's
+final builtin-pointer check). Instantiating `RcAir` for a non-entry function, or for an entry
+function whose returned pointer is not so bound, is not covered by the AIR and is outside this
+assumption. `check_rc` itself is stated for every function entry; only the entry instantiation
+is justified.
+
+*Companion premises of the same policy.* `check_rc` also assumes (`hN`) a run of fewer than
+`2^64` steps, justified by the prover's trace bound (a proved Cairo trace is far shorter than
+`2^64` steps), and (`hbase`) code loaded so that `base + |bytecode| + 2^32 < 2^64`, a placement
+fact the loader must supply. `tools/trusted-sources.txt`, `docs/spec/02-trust-base.md` and
+`tools/trust-policy.json` record all three; the release gate counts the rows they discharge only
+under `--assume air.range_check` (`HC_ASSUME`).
 -/
 
 namespace HairyCairoChecker.V1
 
 open HairyCairoSpec HairyCairoSpec.Casm HairyCairoSpec.Refine HairyCairoSpec.Sierra
 
-/-- **The AIR range-check builtin contract (trusted assumption).** For a run of function `f`
-from `s₀` to its `return` at `t`: if `f` has a range-check pointer at the ABI cells `rcAbi p f`,
-its parameter cell holds a pointer `P` below `2^64`, and the segment from `P` to the pointer `Q`
-returned in its return slot is range-checked (`RcSegment mem P Q`). -/
+/-- **The AIR range-check builtin contract (trusted assumption, opt-in policy `air.range_check`,
+default off).** For a run of function `f` from `s₀` to its `return` at `t`: if `f` has a
+range-check pointer at the ABI cells `rcAbi p f`, its parameter cell holds a pointer `P` below
+`2^64`, and the segment from `P` to the pointer `Q` returned in its return slot is range-checked
+(`RcSegment mem P Q`). The AIR justifies this only for the top-level entry function, and only when
+the runner/OS/bootloader passes the builtin segment base as `P` and binds `Q` to the public
+`stop_ptr`; a non-entry function, or a run without that binding, is not covered. -/
 def RcAir (p : Sierra) (f : SFunc) (mem : Memory) (s₀ t : Registers) : Prop :=
   ∀ cell q, rcAbi p f = some (cell, q) → ∃ P : Felt, cell.read mem s₀ = some P ∧ P.val < 2 ^ 64 ∧
     ∀ Q : Felt, CellRef.read mem t ⟨.ap, -(q : Int)⟩ = some Q → RcSegment mem P.val Q.val

@@ -4,6 +4,7 @@ from hashlib import sha256
 import json
 from pathlib import Path
 import sys
+import tempfile
 import unittest
 from unittest.mock import patch
 
@@ -188,15 +189,22 @@ class Qualification(unittest.TestCase):
         uses = [[3, "deferred"], [4, "range_check"], [9, "range_check"]]
         verdict = dict(gate.auto.RANGE_SEGMENT, discharged=True, open_obligations=[[3, "deferred"]])
         kept = dict(verdict, discharged=False, open_obligations=deepcopy(uses))
+        policy = frozenset({gate.auto.RANGE_POLICY})
         for route in ("reference", "native"):
-            def problems(segment, name="unpaired_program", paired=False):
+            def problems(segment, name="unpaired_program", paired=False, assumed=policy):
                 report = dict(rows=[None]*10, obligations=deepcopy(uses))
                 if segment is not None:
                     report["range_segment"] = deepcopy(segment)
-                return gate.premise_gaps("2.22.0", name, route, report, paired)
+                return gate.premise_gaps("2.22.0", name, route, report, paired, assumed)
             deferred = f"2.22.0/unpaired_program/{route}: unproved deferred at statements 3"
             ranged = f"2.22.0/unpaired_program/{route}: unproved range_check at statements 4,9"
             self.assertEqual(problems(verdict), [deferred])
+            # With the opt-in policy off (the default) a passing verdict drops nothing.
+            self.assertEqual(problems(verdict, assumed=frozenset()), [deferred, ranged])
+            self.assertEqual(problems(verdict, assumed=frozenset({"air.pedersen"})), [deferred, ranged])
+            report = dict(rows=[None]*10, obligations=deepcopy(uses), range_segment=deepcopy(verdict))
+            self.assertEqual(gate.premise_gaps("2.22.0", "unpaired_program", route, report, False),
+                             [deferred, ranged])
             # A branch that under-advances the pointer fails rcValidB, so the kernel reports
             # discharged=false and every range_check row stays open.
             self.assertEqual(problems(kept), [deferred, ranged])
@@ -215,11 +223,73 @@ class Qualification(unittest.TestCase):
                            dict(verdict, exempt=True)):
                 with self.subTest(route=route, forged=forged), self.assertRaisesRegex(ValueError, "range segment"):
                     problems(forged)
+                # Even with the policy off a forged verdict fails closed.
+                with self.subTest(route=route, forged=forged, policy="off"), \
+                        self.assertRaisesRegex(ValueError, "range segment"):
+                    problems(forged, assumed=frozenset())
             # The verdict never touches other scopes or the descriptor ownership rows.
             report = dict(rows=[[0, "array_new", "hc-math/array/v1"]] + [None]*9, obligations=deepcopy(uses),
                           range_segment=deepcopy(verdict))
-            self.assertEqual(gate.premise_gaps("2.22.0", "unpaired_program", route, report, False),
+            self.assertEqual(gate.premise_gaps("2.22.0", "unpaired_program", route, report, False, policy),
                              [deferred, f"2.22.0/unpaired_program/{route}: unproved array ownership at statements 0"])
+
+    def test_range_policy_views_in_the_release_gate(self):
+        """Policy off reports the original range_check rows; air.range_check drops them."""
+        self.report["checker_sha256"] = "f" * 64
+        for profile in self.report["profiles"].values():
+            for route, operation in profile["cases"][0]["operations"].items():
+                operation["obligations"] = [[0, "range_check"], [1, "range_check"]]
+                operation["backend"]["proof_scopes"] = {"range_check": 2}
+                operation["range_segment"] = dict(gate.auto.RANGE_SEGMENT, discharged=True, open_obligations=[])
+        off = self.gaps()
+        lines = [i for i in off if "range_check" in i]
+        self.assertEqual(len(lines), 4, off)  # two releases, two routes
+        self.assertEqual(gate.range_rows(off), 8)
+        policy = frozenset({gate.auto.RANGE_POLICY})
+        gaps_both = gate.gaps_both
+        with patch.object(gate, "gaps", lambda *a: gaps_both(*a, policy)[1]):
+            both = self.gaps()
+        self.assertEqual(both, [i for i in off if "range_check" not in i])
+        self.assertEqual(gate.range_rows(both), 0)
+
+    def test_range_policy_is_declared_and_off_by_default(self):
+        policy = json.loads(gate.auto.TRUST_POLICY.read_text())
+        self.assertEqual(policy["format"], "hc-trust-policy/v1")
+        self.assertEqual(policy["enabled"], [])
+        declared = gate.auto.trust_policy()
+        self.assertEqual(declared[gate.auto.RANGE_POLICY],
+                         ({"range_check"}, gate.auto.RANGE_SEGMENT["theorem"], gate.auto.RANGE_SEGMENT["assumption"]))
+        entry = next(c for c in policy["contracts"] if c["id"] == gate.auto.RANGE_POLICY)
+        self.assertEqual(len(entry["premises"]), 3)
+        # The default selection (no --assume, no HC_ASSUME) is empty, and only declared ids are accepted.
+        self.assertEqual(gate.assumed_contracts([], False), frozenset())
+        self.assertEqual(gate.assumed_contracts(["air.range_check"], False), frozenset({"air.range_check"}))
+        self.assertEqual(gate.assumed_contracts([], True), frozenset(declared))
+        with self.assertRaises(SystemExit):
+            gate.assumed_contracts(["air.range_chek"], False)
+        # Mutations: enabling the policy in the file, or rebinding it, is refused.
+        original = gate.auto.TRUST_POLICY.read_text()
+        for mutate in (lambda d: d.__setitem__("enabled", [gate.auto.RANGE_POLICY]),
+                       lambda d: d["contracts"][0].__setitem__("contract", "HairyCairoChecker.V1.RcHyp"),
+                       lambda d: d["contracts"][0].__setitem__("theorem", "HairyCairoChecker.V1.check_sound"),
+                       lambda d: d["contracts"][0].__setitem__("scopes", ["range_check", "allocation"]),
+                       lambda d: d["modules"].__setitem__(next(iter(d["modules"])), "0" * 64)):
+            mutated = json.loads(original)
+            mutate(mutated)
+            with tempfile.TemporaryDirectory() as tmp, self.subTest(mutated=mutated):
+                path = Path(tmp) / "trust-policy.json"
+                path.write_text(json.dumps(mutated))
+                with patch.object(gate.auto, "TRUST_POLICY", path), self.assertRaises(ValueError):
+                    gate.auto.trust_policy()
+        # Mutation: a gate whose default view drops range rows would fail here.
+        uses = [[4, "range_check"]]
+        report = dict(rows=[None]*5, obligations=uses,
+                      range_segment=dict(gate.auto.RANGE_SEGMENT, discharged=True, open_obligations=[]))
+        self.assertEqual(gate.open_premises(report), uses)
+        self.assertEqual(gate.open_premises(report, frozenset({gate.auto.RANGE_POLICY})), [])
+        defaults = [gate.open_premises.__defaults__, gate.premise_gaps.__defaults__,
+                    gate.operation_gaps.__defaults__, gate.gaps.__defaults__, gate.gaps_both.__defaults__]
+        self.assertTrue(all(d == (frozenset(),) for d in defaults), defaults)
 
     def test_release_gate_consumes_the_operation_verdict(self):
         self.report["checker_sha256"] = "f" * 64

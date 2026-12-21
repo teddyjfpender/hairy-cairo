@@ -1,0 +1,25 @@
+{
+  "format": "hc-trust-policy/v1",
+  "note": "Declares the opt-in trusted contracts. Nothing here is enabled; the release gate counts a contract row only under --assume (HC_ASSUME).",
+  "enabled": [],
+  "modules": {
+    "checker/HairyCairoChecker/SierraCasm/RcSound.lean": "977a7335d48b69e2adaad548406496278de924f364380740195a8cb07ab8fc0a"
+  },
+  "contracts": [
+    {
+      "id": "air.range_check",
+      "family": "air",
+      "contract": "HairyCairoChecker.V1.RcAir",
+      "module": "checker/HairyCairoChecker/SierraCasm/RcSound.lean",
+      "theorem": "HairyCairoChecker.V1.check_rc",
+      "scopes": [
+        "range_check"
+      ],
+      "premises": [
+        "HairyCairoChecker.V1.RcAir instantiated only for the top-level entry function, with the runner/OS/bootloader passing the range-check segment base and binding the returned RangeCheck pointer to the public stop_ptr",
+        "run length N < 2^64 (check_rc hN)",
+        "code placement base + |bytecode| + 2^32 < 2^64 (check_rc hbase)"
+      ]
+    }
+  ]
+}

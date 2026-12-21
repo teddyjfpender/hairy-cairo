@@ -40,15 +40,27 @@ checker/HairyCairoChecker/Opt Sim So Superopt Traces Unroll ZeroRange
 checker/HairyCairoChecker/Opt/Fold Check Code Eval Ledger Lift Merge Plan SecondOrder Sort
 checker/HairyCairoChecker/Opt/Product Check Flow Transport Window
 checker/HairyCairoChecker/SierraCasm Automatic AutomaticByte AutomaticOutcome AutomaticRegistry AutomaticRun Charged ChargedLayout ChargedNetwork ChargedNetworkLayout ChargedNetworkRun ChargedNetworkVisit ChargedRange ChargedRun ChargedVisit EntryRuns Area Funded Manhattan OutcomeRun OutcomeSteps Payload Progress Semantic SignedMix Terminal TypedRuns
-# Trusted assumption (not a module): the AIR range-check builtin contract
-# HairyCairoChecker.V1.RcAir (SierraCasm/RcSound.lean). A run of function f
-# receives a pointer P < 2^64 in its RangeCheck parameter cell and every cell
-# from P up to the pointer returned in its RangeCheck return slot (both named by
-# V1.rcAbi) holds a value below 2^128 (Refine.RcSegment). V1.check_rc consumes it,
-# with a run of fewer than 2^64 steps and code loaded 2^32 below 2^64, only for
-# reports with rcSegment = true; receipts name it in range_segment.assumption.
-# The release gate drops range_check rows only through that verdict
-# (check_release_coverage.open_premises, pinned by RANGE_DISCHARGED).
+# Trusted assumption (not a module), opt-in policy air.range_check, DEFAULT OFF
+# (tools/trust-policy.json declares it and enables nothing). Three premises of
+# HairyCairoChecker.V1.check_rc (SierraCasm/RcSound.lean), counted together:
+#  1. The AIR range-check builtin contract HairyCairoChecker.V1.RcAir. A run of
+#     function f receives a pointer P < 2^64 in its RangeCheck parameter cell
+#     and every cell from P up to the pointer returned in its RangeCheck return
+#     slot (both named by V1.rcAbi) holds a value below 2^128 (Refine.RcSegment).
+#     The AIR justifies this ONLY for the top-level entry function of the
+#     execution, and only when the runner, Starknet OS or bootloader passes the
+#     range-check segment base as P and ties the returned RC pointer to the
+#     public stop_ptr. Instantiating RcAir for a non-entry function, or without
+#     that binding, is not covered by the AIR and not by this assumption.
+#  2. Run length N < 2^64 steps (check_rc hN). Justification: the proved trace
+#     is bounded by the proof system's maximum trace length, far below 2^64.
+#  3. Code placement base + |bytecode| + 2^32 < 2^64 (check_rc hbase): the
+#     loader places the program at least 2^32 below 2^64.
+# V1.check_rc consumes them only for reports with rcSegment = true; receipts
+# name the contract in range_segment.assumption. The release gate drops
+# range_check rows only through that verdict AND only under --assume
+# air.range_check (HC_ASSUME); by default every range_check row stays open
+# (check_release_coverage.open_premises; RANGE_DISCHARGED pins the verdicts).
 checker/HairyCairoChecker/SierraCasm Casm Cert Closed Executable Glue Guarantees Json Kernel Linear Messages Obligations RcPlan RcSound Shape Sierra Simulation
 checker/HairyCairoChecker/Source AddTranslation AddressCaller AddressChecks AddressFrames AddressLaw AddressPlan AddressReturn Addresses CallerLaw CompiledAdd CompiledAddresses CompiledConversions CompiledField CompiledGas CompiledPayload CompiledScalar CompiledSplit Constants Construct ConversionFrames ConversionLaw ConversionPlan Conversions DirectCall Equality FieldTranslation FiniteLayouts FiniteTranslation GasBalance GuaranteeFrames Guarantees InvocationPlan Invocations Leaf Metered ProgramProof RangeRun RangeTrace ScalarPrograms SplitLaw Translation Validator
 

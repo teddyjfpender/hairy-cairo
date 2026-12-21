@@ -116,6 +116,43 @@ the allocator, `range_check` identifies the standard range-check
 premise, and `deferred` and `comparison_token` describe obligations
 that depend on their consumers.
 
+### Opt-in trusted contracts
+
+A trusted external contract never counts by default.
+[`tools/trust-policy.json`](../../tools/trust-policy.json)
+(`hc-trust-policy/v1`) declares each contract by a dotted id, pins the
+hash of the Lean module that states it and enables none. The release
+gate (`tools/check_release_coverage.py`) counts the rows a contract
+discharges only under an explicit policy: `--assume ID[,ID]` or
+`--assume-all` (`make production-preflight HC_ASSUME=ID,ID`). It always
+prints the open lines and `range_check` rows with the policy off and with
+the requested policy on, and a pass under a policy says `Coverage
+preflight passed under trusted contracts: <ids>`. `make audit-axioms`
+(`tools/check_trusted_base.py`) checks that the file enables nothing,
+that each module hash matches and that every id and contract is named in
+`tools/trusted-sources.txt`, this page and
+[the assurance page](18-independent-assurance.md).
+
+| Id | Scopes | Contract | Premises, all assumed together |
+|----|--------|----------|--------------------------------|
+| `air.range_check` | `range_check` | `V1.RcAir` ([`RcSound.lean`](../../checker/HairyCairoChecker/SierraCasm/RcSound.lean)), consumed by `V1.check_rc` | (1) `RcAir`: the received `RangeCheck` pointer `P` is below `2^64` and every cell from `P` to the returned `RangeCheck` pointer is below `2^128`. (2) The run has fewer than `2^64` steps (`hN`). (3) The code is loaded with `base + \|bytecode\| + 2^32 < 2^64` (`hbase`) |
+
+**Scope of `air.range_check`.** The AIR constrains the range-check
+builtin segment of the whole execution, from its base to the public
+`stop_ptr`. That justifies `RcAir` only for the **top-level entry
+function**, and only when the runner, Starknet OS or bootloader passes the
+segment base as the received pointer and ties the pointer the entry
+function returns in its `RangeCheck` slot to the public `stop_ptr`.
+Instantiating `RcAir` for a non-entry function, or for a run in which the
+returned pointer is not bound to `stop_ptr`, is not covered by the AIR or
+by this policy. Premise (2) rests on the proof system's maximum trace
+length, which is far below `2^64` steps. Premise (3) is a placement fact
+that the loader must supply. The kernel's verdict and its open list are
+the receipt field `range_segment` (`discharged`, `open_obligations`,
+`theorem`, `receipt_theorem` and `assumption`, which names
+`HairyCairoChecker.V1.RcAir`). With the policy off, every `range_check`
+row stays open even when `discharged` is true.
+
 ### Price authority
 
 The verifier selects a local cost table, builtin token counts and,

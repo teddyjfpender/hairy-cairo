@@ -382,9 +382,13 @@ check: lint lean audit-axioms hs rs test conform assurance-coverage
 	@echo "make check: all green"
 
 .PHONY: production-preflight
+## HC_ASSUME=ID[,ID] opts in to declared trusted contracts (tools/trust-policy.json). Default off:
+## contract-conditional rows (for example range_check under air.range_check) are reported but not counted.
+HC_ASSUME ?=
 ## Necessary coverage gate only. No archive, certificate or deployment is produced.
 production-preflight: check
-	$(PYTHON) tools/check_release_coverage.py $(SCRATCH)/metered-coverage.json $(HC_CHECK)
+	$(PYTHON) tools/check_release_coverage.py $(SCRATCH)/metered-coverage.json $(HC_CHECK) \
+	  $(if $(strip $(HC_ASSUME)),--assume $(HC_ASSUME))
 
 ## ci: require the complete test gate before creating an isolated preview.
 ci: check
