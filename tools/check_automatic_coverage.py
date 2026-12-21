@@ -34,6 +34,7 @@ import funded_coverage  # noqa: E402
 import charged_runs  # noqa: E402
 import charged_network  # noqa: E402
 import check_cursor_coverage as cursors  # noqa: E402
+import trust_policy as trust_policy_v2  # noqa: E402
 
 LEGACY = ROOT / "conformance/corpus"
 CURRENT = ROOT / "build/targets/2.22.0/corpus"
@@ -457,10 +458,11 @@ CONTRACT_THEOREMS = {
 
 
 def trust_policy():
-    """The declared contract ids and the scopes each may appear in."""
-    policy = json.loads(TRUST_POLICY.read_text(encoding="utf-8"))
-    ensure(policy["format"] == "hc-trust-policy/v1" and policy["enabled"] == [],
-           "the trust policy must declare contracts without enabling any")
+    """The declared contract ids and the scopes each may appear in.
+
+    The schema, including the enabled == [] rule, is validated by
+    tools/trust_policy.py (hc-trust-policy/v2)."""
+    policy = trust_policy_v2.load(TRUST_POLICY)
     return {c["id"]: (set(c["scopes"]), c["theorem"]) for c in policy["contracts"]}
 
 

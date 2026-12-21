@@ -384,10 +384,13 @@ check: lint lean audit-axioms hs rs test conform assurance-coverage
 # Opt-in trusted contracts (tools/trust-policy.json), comma-separated ids.
 # Empty by default: contract-conditional rows are reported but not counted.
 HC_ASSUME ?=
+# Or decide the exit status by a named view (off, qualified, production);
+# test-host is informational and never qualifies a production release.
+HC_VIEW ?=
 ## Necessary coverage gate only. No archive, certificate or deployment is produced.
 production-preflight: check
 	$(PYTHON) tools/check_release_coverage.py $(SCRATCH)/metered-coverage.json $(HC_CHECK) \
-	  $(if $(strip $(HC_ASSUME)),--assume $(HC_ASSUME))
+	  $(if $(strip $(HC_ASSUME)),--assume $(HC_ASSUME)) $(if $(strip $(HC_VIEW)),--view $(HC_VIEW))
 
 ## ci: require the complete test gate before creating an isolated preview.
 ci: check

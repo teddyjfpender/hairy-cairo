@@ -1,0 +1,205 @@
+"""Validate the opt-in contract policy and compute the release views.
+
+tools/trust-policy.json (hc-trust-policy/v2) declares every external
+contract a release row may depend on and enables none of them. Each id
+records how it is qualified (issue #44):
+
+  route       none | proved-reduction | air-derived | runtime-checked |
+              audited | test-only
+  production  false for a contract that only a test host satisfies
+  reduces_to  ids of the contracts or models this one follows from
+  evidence    [{repo, rev, file, sha256, theorem | check}] pins
+  audit       {status: not-performed | performed, os_rev}
+
+The gate prints four views (`VIEWS`). Only `off` is the default and only
+it decides the default exit status:
+
+  off         no contract counts
+  qualified   production ids whose route qualifies, whose every evidence
+              pin validates, and, for runtime-checked ids, whose blocking
+              runtime report shows zero failures and no unexplained skips
+  production  every production id
+  test-host   every declared id, including test-only hosts
+
+A broken or unverifiable pin makes an id unqualified; it never makes the
+gate pass. A missing or unbound runtime report leaves `qualified` equal to
+`off`. Run python3 -I tools/trust_policy.py to validate the policy.
+"""
+
+from __future__ import annotations
+
+from hashlib import sha256
+import json
+from pathlib import Path
+import re
+import sys
+
+ROOT = Path(__file__).resolve().parents[1]
+POLICY = ROOT / "tools/trust-policy.json"
+FORMAT = "hc-trust-policy/v2"
+QUALIFICATION_FORMAT = "hc-contract-qualification/v1"
+ROUTES = ("none", "proved-reduction", "air-derived", "runtime-checked", "audited", "test-only")
+# Routes that may place a production id in the qualified view.
+QUALIFYING = frozenset({"proved-reduction", "air-derived", "runtime-checked", "audited"})
+AUDIT_STATUS = ("not-performed", "performed")
+VIEWS = ("off", "qualified", "production", "test-host")
+CONTRACT_FIELDS = {"id", "family", "lean", "contract", "module", "theorem", "scopes",
+                   "route", "production", "reduces_to", "evidence", "audit"}
+EVIDENCE_FIELDS = {"repo", "rev", "file", "sha256"}
+SELF = "hairy-cairo"
+HEX64 = re.compile(r"[0-9a-f]{64}")
+
+
+def ensure(condition, message):
+    if not condition:
+        raise ValueError(message)
+
+
+def validate(policy):
+    """Schema of the whole policy. Raises ValueError on the first defect."""
+    ensure(isinstance(policy, dict) and policy.get("format") == FORMAT, f"trust policy must be {FORMAT}")
+    ensure(policy.get("enabled") == [], "the trust policy must declare contracts without enabling any")
+    ensure(isinstance(policy.get("repos"), dict), "trust policy needs a repos table")
+    contracts = policy.get("contracts")
+    ensure(isinstance(contracts, list) and contracts, "trust policy declares no contracts")
+    ids = [c.get("id") if isinstance(c, dict) else None for c in contracts]
+    ensure(all(isinstance(i, str) for i in ids) and len(set(ids)) == len(ids), "repeated or missing contract id")
+    for c in contracts:
+        ident = c["id"]
+        ensure(set(c) == CONTRACT_FIELDS, f"{ident}: fields {sorted(set(c) ^ CONTRACT_FIELDS)} differ")
+        ensure(c["route"] in ROUTES, f"{ident}: unknown route {c['route']!r}")
+        ensure(type(c["production"]) is bool, f"{ident}: production must be a boolean")
+        # A test-only host is never production, and a production id is never test-only.
+        ensure((c["route"] == "test-only") == (not c["production"]),
+               f"{ident}: route test-only exactly when production is false")
+        ensure(isinstance(c["reduces_to"], list) and all(isinstance(x, str) and x != ident for x in c["reduces_to"]),
+               f"{ident}: reduces_to must list other ids")
+        ensure(isinstance(c["evidence"], list), f"{ident}: evidence must be a list")
+        for e in c["evidence"]:
+            ensure(isinstance(e, dict) and EVIDENCE_FIELDS <= set(e)
+                   and len(set(e) - EVIDENCE_FIELDS) == 1 and (set(e) - EVIDENCE_FIELDS) <= {"theorem", "check"}
+                   and all(isinstance(v, str) and v for v in e.values()),
+                   f"{ident}: evidence entries need repo, rev, file, sha256 and one theorem or check")
+            ensure(HEX64.fullmatch(e["sha256"]) is not None, f"{ident}: evidence sha256 must be 64 hex digits")
+            ensure(e["repo"] == SELF or e["repo"] in policy["repos"], f"{ident}: unknown evidence repo {e['repo']}")
+        audit = c["audit"]
+        ensure(isinstance(audit, dict) and set(audit) == {"status", "os_rev"} and audit["status"] in AUDIT_STATUS,
+               f"{ident}: audit must be {{status, os_rev}}")
+        ensure((audit["status"] == "performed") == isinstance(audit["os_rev"], str),
+               f"{ident}: a performed audit pins os_rev, and only a performed audit does")
+        ensure(c["route"] != "audited" or audit["status"] == "performed",
+               f"{ident}: route audited requires a performed audit")
+    for c in contracts:
+        unknown = set(c["reduces_to"]) - set(ids) - set(policy.get("models", {}))
+        ensure(not unknown, f"{c['id']}: reduces_to names undeclared {sorted(unknown)}")
+    return policy
+
+
+def load(path=POLICY):
+    return validate(json.loads(Path(path).read_text(encoding="utf-8")))
+
+
+def digest(path):
+    return sha256(Path(path).read_bytes()).hexdigest()
+
+
+def evidence_path(policy, entry, root=ROOT):
+    """The local file an evidence pin names, or None if it is not available."""
+    if entry["repo"] == SELF:
+        base = root
+    else:
+        local = policy["repos"][entry["repo"]].get("local")
+        if not isinstance(local, str):
+            return None
+        base = root / local
+    path = (base / entry["file"]).resolve()
+    if not path.is_file() or base.resolve() not in path.parents:
+        return None
+    return path
+
+
+def pin_ok(policy, entry, root=ROOT):
+    """A pin validates when the file is available, its sha256 matches and,
+    for a theorem, the file declares it."""
+    path = evidence_path(policy, entry, root)
+    if path is None or digest(path) != entry["sha256"]:
+        return False
+    if "theorem" in entry:
+        short = entry["theorem"].rpartition(".")[2]
+        return re.search(rf"^\s*(private\s+)?theorem {re.escape(short)}\b", path.read_text(encoding="utf-8"),
+                         re.M) is not None
+    return True
+
+
+def runtime_ok(ident, qualification):
+    """Every 2.22.0 program using the id was checked with zero failures and no
+    unexplained skips. A missing report qualifies nothing."""
+    if not qualification:
+        return False
+    row = qualification.get("contracts", {}).get(ident)
+    return (isinstance(row, dict) and type(row.get("programs")) is int and row["programs"] > 0
+            and row.get("passed") == row["programs"] and row.get("failed") == 0
+            and row.get("unexplained_skips") == 0)
+
+
+def load_qualification(path, coverage_digest):
+    """The blocking runtime report, if present and bound to this coverage
+    file. Returns (report or None, failures). Failures always block."""
+    if path is None or not Path(path).is_file():
+        return None, []
+    report = json.loads(Path(path).read_text(encoding="utf-8"))
+    if not isinstance(report, dict) or report.get("format") != QUALIFICATION_FORMAT \
+            or report.get("coverage_sha256") != coverage_digest:
+        return None, []
+    failures = []
+    for ident, row in sorted(report.get("contracts", {}).items()):
+        if not isinstance(row, dict) or row.get("failed") != 0:
+            failures.append(f"contract qualification: runtime check of {ident} failed "
+                            f"({row.get('failed') if isinstance(row, dict) else 'malformed'})")
+    return report, failures
+
+
+def qualified(policy, qualification=None, root=ROOT):
+    """Production ids that the evidence actually qualifies."""
+    chosen = set()
+    for c in policy["contracts"]:
+        if not c["production"] or c["route"] not in QUALIFYING or not c["evidence"]:
+            continue
+        if not all(pin_ok(policy, e, root) for e in c["evidence"]):
+            continue
+        if c["route"] == "runtime-checked" and not runtime_ok(c["id"], qualification):
+            continue
+        chosen.add(c["id"])
+    return frozenset(chosen)
+
+
+def views(policy, qualification=None, root=ROOT):
+    """The contract sets of the four release views, in VIEWS order."""
+    every = frozenset(c["id"] for c in policy["contracts"])
+    production = frozenset(c["id"] for c in policy["contracts"] if c["production"])
+    return {"off": frozenset(), "qualified": qualified(policy, qualification, root),
+            "production": production, "test-host": every}
+
+
+def production_ids(policy):
+    return frozenset(c["id"] for c in policy["contracts"] if c["production"])
+
+
+def main():
+    policy = load()
+    view = views(policy)
+    routes = {}
+    for c in policy["contracts"]:
+        routes.setdefault(c["route"], []).append(c["id"])
+    for route in ROUTES:
+        if route in routes:
+            print(f"{route}: {', '.join(sorted(routes[route]))}")
+    print("views: " + ", ".join(f"{name} {len(view[name])}" for name in VIEWS))
+    print(f"trust policy {FORMAT}: {len(policy['contracts'])} contracts, none enabled")
+
+
+if __name__ == "__main__":
+    try:
+        main()
+    except (KeyError, TypeError, ValueError, OSError) as exc:
+        sys.exit(f"invalid trust policy ({exc})")

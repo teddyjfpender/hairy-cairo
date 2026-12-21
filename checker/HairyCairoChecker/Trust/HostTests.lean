@@ -8,7 +8,7 @@ axiom audit.
 * **Program tail.** A memory with the RET after a three-word image satisfies
   `ProgramTail`; a memory without it does not.
 * **EC allocation.** Two disjoint boxes satisfy `EcInitAlloc`; two
-  overlapping boxes do not.
+  overlapping boxes do not, and the `ec_state_init` guard holds regardless.
 * **Syscall I/O.** The existing per-pointer premise `SystemCall.Contract`
   implies `SyscallIo` for the handler's flag and data, so the contract is
   satisfiable whenever that premise is. An actual reply whose flag differs
@@ -64,6 +64,15 @@ theorem ec_alloc_refutable : ¬ EcInitAlloc [0, 1] := by
     List.Pairwise.nil, and_true, BoxesApart] at pw
   revert pw
   decide
+
+/-- **Unused contract.** The `ec_state_init` guard holds even for a run whose
+boxes overlap, where `EcInitAlloc` fails (`ec_alloc_refutable`): the
+`external_random` rows do not depend on it (`ec_init_discharged`). -/
+theorem ec_guard_without_alloc (A : HostAnswers) :
+    ¬ EcInitAlloc [0, 1] ∧ ∃ G, hostGuard A .ecInit = some G ∧ ∀ ctx b vs ws, G ctx b vs ws := by
+  refine ⟨ec_alloc_refutable, ?_⟩
+  obtain ⟨G, hG, -⟩ := ec_init_guard_trivial A
+  exact ⟨G, hG, ec_init_answered hG⟩
 
 /-- **Satisfiable** wherever the established per-pointer premise is. -/
 theorem syscall_io_of_contract {op : SystemCall} {H : Heap} {ptr : Felt}

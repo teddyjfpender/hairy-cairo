@@ -5,8 +5,10 @@ first. This is a necessary coverage condition only. Passing cannot mint a
 source, class or deployment certificate.
 """
 import argparse
+from hashlib import sha256
 import json
 from pathlib import Path
+import re
 import sys
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
@@ -73,11 +75,17 @@ def operation_gaps(version, base, row, raw, rules, paired, assumed=frozenset()):
 
     Returns the open lines with the trust policy off and with `assumed` on,
     in the same order. Only premise lines can differ between the views."""
+    off, on = policy_operation_gaps(version, base, row, raw, rules, paired, [frozenset(), assumed])
+    return off, on
+
+
+def policy_operation_gaps(version, base, row, raw, rules, paired, policies):
+    """operation_gaps for each contract set in `policies`, one list per set."""
     name = row["case"]
     reports = row.get("operations")
     routes = ["reference", "native"]
     auto.ensure(isinstance(reports, dict) and set(reports) == set(routes), "missing operation report")
-    off, on = [], []
+    views = [[] for _ in policies]
     for route in routes:
         if route == "native":
             auto.ensure(isinstance(row.get("native_sierra"), str), "missing native Sierra")
@@ -88,10 +96,9 @@ def operation_gaps(version, base, row, raw, rules, paired, assumed=frozenset()):
             auto.ensure(reports[route]["backend"]["casm_sha256"] == auto.digest(base / name / "program.casm.json"),
                         "operation report for wrong reference CASM")
         words = word_gaps(version, name, route, reports[route], paired)
-        off.extend(words)
-        on.extend(words)
-        off.extend(premise_gaps(version, name, route, reports[route], paired))
-        on.extend(premise_gaps(version, name, route, reports[route], paired, assumed))
+        for lines, assumed in zip(views, policies):
+            lines.extend(words)
+            lines.extend(premise_gaps(version, name, route, reports[route], paired, assumed))
         if paired:
             receipt = row["source_receipts"][route]
             pairs = auto.check_calls(name, json.loads(raw), receipt)
@@ -102,20 +109,29 @@ def operation_gaps(version, base, row, raw, rules, paired, assumed=frozenset()):
         if missing:
             line = (f"{version}/{name}/{route}: {sum(missing.values())} uncovered invocations "
                     f"across {len(missing)} operation IDs")
-            off.append(line)
-            on.append(line)
-    return off, on
+            for lines in views:
+                lines.append(line)
+    return views
 
 
 def gaps(coverage, catalog, evidence, checker, rules, assumed=frozenset()):
+    """The open lines with the trust policy off and with `assumed` on."""
+    off, on = policy_gaps(coverage, catalog, evidence, checker, rules, [frozenset(), assumed])
+    return off, on
+
+
+def policy_gaps(coverage, catalog, evidence, checker, rules, policies):
+    """gaps() for each contract set in `policies`, one list per set, in order.
+
+    The evidence is validated once; only premise lines can differ."""
     auto.ensure(coverage["format"] == "hc-automatic-coverage/v2" and coverage["mode"] == "metered"
                 and coverage["production"] is False and coverage["checker_sha256"] == auto.digest(checker)
                 and set(coverage["profiles"]) == set(auto.MANIFESTS), "missing or stale checker or profile")
-    issues, issues_on = [], []  # policy off and policy on, in the same order
+    views = [[] for _ in policies]  # one list per policy, in the same order
 
     def both(line):
-        issues.append(line)
-        issues_on.append(line)
+        for lines in views:
+            lines.append(line)
     for version, profile in coverage["profiles"].items():
         base = auto.LEGACY if version == "2.19.6" else auto.CURRENT
         cases = auto.pinned(version, base)
@@ -158,9 +174,9 @@ def gaps(coverage, catalog, evidence, checker, rules, assumed=frozenset()):
             except ValueError as exc:
                 both(f"{version}/{name}: missing paired source proof ({exc})")
             try:
-                off, on = operation_gaps(version, base, row, raw, rules, paired, assumed)
-                issues.extend(off)
-                issues_on.extend(on)
+                found = policy_operation_gaps(version, base, row, raw, rules, paired, policies)
+                for lines, more in zip(views, found):
+                    lines.extend(more)
             except (KeyError, TypeError, ValueError) as exc:
                 both(f"{version}/{name}: invalid operation coverage ({exc})")
     ids = math.names("catalog", catalog["ids"])
@@ -168,7 +184,7 @@ def gaps(coverage, catalog, evidence, checker, rules, assumed=frozenset()):
     auto.ensure(catalog["upstream"] == evidence["upstream"] == math.VERSION and
                 len(ids) == 288 and proved <= ids, "wrong mathematical inventory")
     bridges = [f"{name}: missing bridge" for name in sorted(ids - proved)]
-    return issues + bridges, issues_on + bridges
+    return [lines + bridges for lines in views]
 
 
 def replay_gaps(coverage, work):
@@ -217,15 +233,70 @@ def replay_gaps(coverage, work):
 
 
 def assumed_contracts(assume, assume_all):
-    """The opt-in policy: explicitly named declared ids only. Default off."""
+    """The opt-in policy: explicitly named declared production ids only. Default off.
+
+    A test-only host (production false, e.g. host.cheatcode) never counts
+    here; it appears only in the informational test-host view."""
+    policy = auto.trust_policy_v2.load(auto.TRUST_POLICY)
     declared = set(auto.trust_policy())
+    production = auto.trust_policy_v2.production_ids(policy)
     if assume_all:
-        return frozenset(declared)
+        return frozenset(production)
     named = {ident for group in assume for ident in group.split(",") if ident}
     unknown = sorted(named - declared)
     if unknown:
         raise SystemExit(f"unknown trusted contract {', '.join(unknown)}; declared: {', '.join(sorted(declared))}")
+    test_only = sorted(named - production)
+    if test_only:
+        raise SystemExit(f"test-only contract {', '.join(test_only)} never counts for a production release; "
+                         "see the test-host view")
     return frozenset(named)
+
+
+VIEW_TITLES = {"off": "no contracts", "qualified": "qualified only",
+               "production": "all contracts (production)", "test-host": "test host (informational)"}
+# Recognised line shapes, in match order. Unrecognised lines count as "other".
+_SCOPE_PATTERNS = [
+    (re.compile(r": unproved (.+) at statements "), None),
+    (re.compile(r": \d+ uncovered invocations "), "uncovered invocations"),
+    (re.compile(r": unresolved word settlement "), "word settlement"),
+    (re.compile(r": incomplete typing$"), "incomplete typing"),
+    (re.compile(r": unproved whole-program semantic typing$"), "whole-program semantic typing"),
+    (re.compile(r": missing paired source proof "), "missing paired source proof"),
+    (re.compile(r": invalid operation coverage "), "invalid operation coverage"),
+    (re.compile(r": missing bridge$"), "missing bridge"),
+    (re.compile(r": missing complete native replay$"), "native replay"),
+    (re.compile(r": native replay differs "), "native replay"),
+    (re.compile(r": unresolved "), "replay issue"),
+    (re.compile(r"^contract qualification: "), "contract qualification"),
+]
+
+
+def line_scope(line):
+    for pattern, scope in _SCOPE_PATTERNS:
+        found = pattern.search(line)
+        if found:
+            return scope or found.group(1)
+    return "other"
+
+
+def line_version(line):
+    head = line.split("/", 1)[0]
+    return head if re.fullmatch(r"\d+\.\d+\.\d+", head) else "unversioned"
+
+
+def scope_table(named):
+    """Per-version, per-scope counts of each view's open lines."""
+    counts = {}
+    for name, lines in named.items():
+        for line in lines:
+            key = (line_version(line), line_scope(line))
+            counts.setdefault(key, dict.fromkeys(named, 0))[name] += 1
+    out = ["version | scope | " + " | ".join(VIEW_TITLES.get(n, n) for n in named)]
+    for (version, scope) in sorted(counts):
+        out.append(f"{version} | {scope} | " + " | ".join(str(counts[(version, scope)][n]) for n in named))
+    out.append("total | | " + " | ".join(str(len(named[n])) for n in named))
+    return out
 
 
 def main():
@@ -233,29 +304,56 @@ def main():
     parser.add_argument("coverage", type=Path)
     parser.add_argument("checker", type=Path)
     parser.add_argument("--assume", action="append", default=[], metavar="ID[,ID]",
-                        help="count rows that depend only on these declared trusted contracts")
+                        help="count rows that depend only on these declared production contracts")
     parser.add_argument("--assume-all", action="store_true",
-                        help="count rows under every declared trusted contract")
+                        help="count rows under every declared production contract")
+    parser.add_argument("--view", choices=auto.trust_policy_v2.VIEWS,
+                        help="decide the exit status by this view instead of --assume (default: off)")
+    parser.add_argument("--qualification", type=Path, default=None,
+                        help="blocking runtime contract report (default: contract-qualification.json "
+                             "next to the coverage file, if present)")
     args = parser.parse_args()
+    if args.view and (args.assume or args.assume_all):
+        raise SystemExit("--view and --assume select the exit policy; give only one")
     assumed = assumed_contracts(args.assume, args.assume_all)
+    policy = auto.trust_policy_v2.load(auto.TRUST_POLICY)
     catalog = json.loads(math.CATALOG.read_bytes())
     inventory = math.lean_inventory()
     evidence = math.report(catalog, inventory)
     math.check_snapshot(evidence, math.REPORT.read_text())
     rules = {name: group["rules"] for group in inventory["groups"] for name in group["witnesses"]}
-    coverage = json.loads(args.coverage.read_bytes())
+    raw_coverage = args.coverage.read_bytes()
+    coverage = json.loads(raw_coverage)
+    qpath = args.qualification or args.coverage.parent / "contract-qualification.json"
+    qualification, failures = auto.trust_policy_v2.load_qualification(
+        qpath, sha256(raw_coverage).hexdigest())
+    views = auto.trust_policy_v2.views(policy, qualification)
     replays = replay_gaps(coverage, args.coverage.parent)
-    # Always report both views. The selected policy decides the exit status.
-    off, on = gaps(coverage, catalog, evidence, args.checker, rules, assumed)
-    off, on = off + replays, on + replays
+    # Always report every view. The selected policy decides the exit status.
+    order = list(auto.trust_policy_v2.VIEWS)
+    policies = [frozenset(), assumed] + [views[name] for name in order]
+    found = policy_gaps(coverage, catalog, evidence, args.checker, rules, policies)
+    # A failed runtime contract check blocks in every view.
+    off, on, *rest = [lines + replays + failures for lines in found]
+    named = dict(zip(order, rest))
     names = ",".join(sorted(assumed)) or "none"
     print(f"Trust policy off: {len(off)} open lines", file=sys.stderr)
     print(f"Trust policy on ({names}): {len(on)} open lines", file=sys.stderr)
-    issues = on
+    for name in order:
+        ids = ",".join(sorted(views[name])) or "none"
+        print(f"View {VIEW_TITLES[name]} ({ids}): {len(named[name])} open lines", file=sys.stderr)
+    for row in scope_table(named):
+        print(row, file=sys.stderr)
+    if args.view:
+        issues, chosen = named[args.view], views[args.view]
+    else:
+        issues, chosen = on, assumed
     if issues:
         raise SystemExit("Open coverage obligations\n" + "\n".join(issues))
-    if assumed:
-        print(f"Coverage preflight passed under trusted contracts: {names}. "
+    if args.view == "test-host":
+        print("Coverage preflight passed under the test-host view only. It never qualifies a production release.")
+    elif chosen:
+        print(f"Coverage preflight passed under trusted contracts: {','.join(sorted(chosen))}. "
               "Class-level preservation and release review remain separate.")
     else:
         print("Coverage preflight passed. Class-level preservation and release review remain separate.")

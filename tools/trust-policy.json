@@ -1,11 +1,12 @@
 {
-  "format": "hc-trust-policy/v1",
-  "note": "Declares the opt-in trusted contracts. Nothing here is enabled; the release gate counts a contract row only under --assume (HC_ASSUME).",
+  "format": "hc-trust-policy/v2",
+  "note": "Declares the opt-in trusted contracts and how each is qualified (issue #44). Nothing here is enabled; the release gate counts a contract row only under --assume (HC_ASSUME) or a named --view. Validated by tools/trust_policy.py.",
   "enabled": [],
   "modules": {
     "spec/HairyCairoSpec/Trust/Contracts.lean": "42e7b06260039e2bff70fe3b4627e49c93988b9443aff053c52dd4d060b472a6",
     "spec/HairyCairoSpec/Trust/Host.lean": "e9ab9ae5c26606223d5f790abc58ac2cb7311098392ac8c21895897acd6dcabe"
   },
+  "repos": {},
   "contracts": [
     {
       "id": "air.pedersen",
@@ -16,7 +17,15 @@
       "theorem": "HairyCairoChecker.V1.Provenance.contract_discharged",
       "scopes": [
         "external_air"
-      ]
+      ],
+      "route": "none",
+      "production": true,
+      "reduces_to": [],
+      "evidence": [],
+      "audit": {
+        "status": "not-performed",
+        "os_rev": null
+      }
     },
     {
       "id": "air.poseidon",
@@ -27,7 +36,15 @@
       "theorem": "HairyCairoChecker.V1.Provenance.contract_discharged",
       "scopes": [
         "external_air"
-      ]
+      ],
+      "route": "none",
+      "production": true,
+      "reduces_to": [],
+      "evidence": [],
+      "audit": {
+        "status": "not-performed",
+        "os_rev": null
+      }
     },
     {
       "id": "air.bitwise",
@@ -38,7 +55,15 @@
       "theorem": "HairyCairoChecker.V1.Provenance.contract_discharged",
       "scopes": [
         "external_air"
-      ]
+      ],
+      "route": "none",
+      "production": true,
+      "reduces_to": [],
+      "evidence": [],
+      "audit": {
+        "status": "not-performed",
+        "os_rev": null
+      }
     },
     {
       "id": "air.ec_op",
@@ -49,7 +74,15 @@
       "theorem": "HairyCairoChecker.V1.Provenance.contract_discharged",
       "scopes": [
         "external_air"
-      ]
+      ],
+      "route": "none",
+      "production": true,
+      "reduces_to": [],
+      "evidence": [],
+      "audit": {
+        "status": "not-performed",
+        "os_rev": null
+      }
     },
     {
       "id": "air.range_check96",
@@ -61,7 +94,15 @@
       "scopes": [
         "external_rc96",
         "external_circuit"
-      ]
+      ],
+      "route": "none",
+      "production": true,
+      "reduces_to": [],
+      "evidence": [],
+      "audit": {
+        "status": "not-performed",
+        "os_rev": null
+      }
     },
     {
       "id": "air.add_mod",
@@ -72,7 +113,15 @@
       "theorem": "HairyCairoChecker.V1.Provenance.contract_discharged",
       "scopes": [
         "external_circuit"
-      ]
+      ],
+      "route": "none",
+      "production": true,
+      "reduces_to": [],
+      "evidence": [],
+      "audit": {
+        "status": "not-performed",
+        "os_rev": null
+      }
     },
     {
       "id": "air.mul_mod",
@@ -83,7 +132,15 @@
       "theorem": "HairyCairoChecker.V1.Provenance.contract_discharged",
       "scopes": [
         "external_circuit"
-      ]
+      ],
+      "route": "none",
+      "production": true,
+      "reduces_to": [],
+      "evidence": [],
+      "audit": {
+        "status": "not-performed",
+        "os_rev": null
+      }
     },
     {
       "id": "starknet_os.program_tail",
@@ -94,7 +151,15 @@
       "theorem": "HairyCairoChecker.V1.Host.program_tail_discharged",
       "scopes": [
         "runtime_return"
-      ]
+      ],
+      "route": "none",
+      "production": true,
+      "reduces_to": [],
+      "evidence": [],
+      "audit": {
+        "status": "not-performed",
+        "os_rev": null
+      }
     },
     {
       "id": "starknet_os.syscall_io",
@@ -105,7 +170,15 @@
       "theorem": "HairyCairoChecker.V1.Host.host_discharged",
       "scopes": [
         "external_system"
-      ]
+      ],
+      "route": "none",
+      "production": true,
+      "reduces_to": [],
+      "evidence": [],
+      "audit": {
+        "status": "not-performed",
+        "os_rev": null
+      }
     },
     {
       "id": "runtime.ec_init_alloc",
@@ -116,7 +189,15 @@
       "theorem": "HairyCairoChecker.V1.Host.host_discharged",
       "scopes": [
         "external_random"
-      ]
+      ],
+      "route": "none",
+      "production": true,
+      "reduces_to": [],
+      "evidence": [],
+      "audit": {
+        "status": "not-performed",
+        "os_rev": null
+      }
     },
     {
       "id": "host.cheatcode",
@@ -127,7 +208,15 @@
       "theorem": "HairyCairoChecker.V1.Host.host_discharged",
       "scopes": [
         "external_cheatcode"
-      ]
+      ],
+      "route": "test-only",
+      "production": false,
+      "reduces_to": [],
+      "evidence": [],
+      "audit": {
+        "status": "not-performed",
+        "os_rev": null
+      }
     }
   ]
 }

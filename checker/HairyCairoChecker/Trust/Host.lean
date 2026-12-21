@@ -258,7 +258,13 @@ def ecBoxes (p : Sierra) (md : Meta) (L : List Inst) : List Felt :=
     | _, _ => none
 
 /-- Under `runtime.ec_init_alloc`, the boxes of two different logged
-`ec_state_init` positions share no cell. -/
+`ec_state_init` positions share no cell.
+
+Minimisation finding (issue #44): no discharge calls this theorem, and no
+theorem uses the `< 2^64` conjunct of `EcInitAlloc`. The `external_random`
+rows rest on `ec_init_discharged`, which needs no contract at all. Both are
+kept, and documented in `docs/spec/02-trust-base.md` §2.4, until the
+maintainer decides the fate of the opt-in id. -/
 theorem ec_boxes_apart {p : Sierra} {md : Meta} {L : List Inst}
     (fresh : EcInitAlloc (ecBoxes p md L)) {j k : Nat} (lt : j < k)
     (hk : k < (ecBoxes p md L).length) :
@@ -320,6 +326,41 @@ theorem hostMeaning_at {p : Sierra} {md : Meta} {i : Nat} {impl : Impl} {args : 
   refine ⟨G, hG, ?_⟩
   have ga : guardAt p md A i = some G := by simp [guardAt, src, hG]
   exact guardP_invoke strict ga
+
+/-! ## `ec_state_init` needs no contract -/
+
+/-- The `ec_state_init` guard holds of every invocation. -/
+theorem ec_init_answered {A : HostAnswers} {G : Guard} (h : hostGuard A .ecInit = some G)
+    (ctx : RunContext) (b : Nat) (vs ws : List Value) : G ctx b vs ws := by
+  simp only [hostGuard, Option.some.injEq] at h
+  subst h
+  trivial
+
+/-- **Trivial guard.** Strengthening any relation by the `ec_state_init`
+guard changes nothing. -/
+theorem ec_init_guard_trivial (A : HostAnswers) :
+    ∃ G, hostGuard A .ecInit = some G ∧
+      ∀ (sem : ExecSem) ctx b vs ws, (guardSem sem G ctx).rel b vs ws ↔ (sem ctx).rel b vs ws :=
+  ⟨_, rfl, fun _ _ _ _ _ => and_iff_left trivial⟩
+
+/-- **`ec_init_discharged`.** At an `ec_state_init` statement the checked
+semantics of `check_sound` (`strictMeaning`) is the registry relation, and
+for every host answer the guarded semantics `hostMeaning` there is the same
+relation, cell for cell. No premise about the host is used: in particular
+neither conjunct of `EcInitAlloc`. A row this theorem justifies is
+therefore not conditional on `runtime.ec_init_alloc`; whether to move such
+rows out of `contract_discharges` is left to the maintainer (issue #44). -/
+theorem ec_init_discharged {p : Sierra} {md : Meta} {i : Nat} {args : List Nat}
+    {brs : List SBranch} (src : sourceAt p md i = some (.ecInit, args, brs)) :
+    strictMeaning p md i = some (.invoke Impl.ecInit.sem args (branchTargets i brs)) ∧
+    ∀ A, ∃ G, hostMeaning p md A i = some (.invoke (guardSem Impl.ecInit.sem G) args (branchTargets i brs)) ∧
+      ∀ ctx b vs ws, (guardSem Impl.ecInit.sem G ctx).rel b vs ws ↔ (Impl.ecInit.sem ctx).rel b vs ws := by
+  have hid : hostIdOf .ecInit = some .ec_init_alloc := rfl
+  obtain ⟨sem, strict, same⟩ := Provenance.strict_inv src
+  cases same (plain_of_host hid)
+  refine ⟨strict, fun A => ?_⟩
+  obtain ⟨G, hG, hm⟩ := hostMeaning_at src hid A
+  exact ⟨G, hm, fun ctx b vs ws => and_iff_left (ec_init_answered hG ctx b vs ws)⟩
 
 /-- **`host_discharged`.** Each host row names an obligation the kernel
 reported, the scope its identifier covers, and either the footer fact or

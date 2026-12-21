@@ -15,6 +15,9 @@ from pathlib import Path
 import re
 import sys
 
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+import trust_policy  # noqa: E402
+
 ROOT = Path(__file__).resolve().parents[1]
 LIST = ROOT / "tools/trusted-sources.txt"
 PROOFS = Path("spec/HairyCairoSpec/Refine/Libfuncs")
@@ -123,9 +126,7 @@ def lean_labels():
 
 def check_policy():
     """tools/trust-policy.json declares, and never enables, the opt-in contracts."""
-    policy = json.loads(POLICY.read_bytes())
-    if policy.get("format") != "hc-trust-policy/v1" or policy.get("enabled") != []:
-        raise ValueError("trust policy must be hc-trust-policy/v1 and enable nothing")
+    policy = trust_policy.load(POLICY)
     modules = policy.get("modules")
     if not isinstance(modules, dict) or not modules:
         raise ValueError("trust policy names no contract module")
@@ -153,7 +154,8 @@ def check_policy():
             raise ValueError(f"{ident}: cited theorem {theorem} not found")
         if not re.search(rf"^\| `{re.escape(ident)}` \|", section, re.M):
             raise ValueError(f"{ident}: missing row in docs/spec/02-trust-base.md section 2.4")
-    print(f"trust policy: {len(ids)} opt-in contracts declared, none enabled")
+    print(f"trust policy: {len(ids)} opt-in contracts declared, none enabled; "
+          f"{sum(not c['production'] for c in contracts)} test-only, never counted for production")
 
 
 def main():

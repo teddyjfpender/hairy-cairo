@@ -4,6 +4,7 @@ from hashlib import sha256
 import json
 from pathlib import Path
 import sys
+import tempfile
 import unittest
 from unittest.mock import patch
 
@@ -554,10 +555,12 @@ class Qualification(unittest.TestCase):
     def test_assume_policy_is_explicit_and_declared(self):
         declared = set(gate.auto.trust_policy())
         self.assertEqual(gate.assumed_contracts([], False), frozenset())
-        self.assertEqual(gate.assumed_contracts([], True), frozenset(declared))
+        # --assume-all means every production contract; a test host never counts.
+        self.assertEqual(gate.assumed_contracts([], True), frozenset(declared - {"host.cheatcode"}))
         self.assertEqual(gate.assumed_contracts(["air.pedersen,air.bitwise", "air.ec_op"], False),
                          frozenset({"air.pedersen", "air.bitwise", "air.ec_op"}))
-        for unknown in (["air.unknown"], ["air.pedersen,starknet_os.syscall_gas"], ["proved.diagnostic"]):
+        for unknown in (["air.unknown"], ["air.pedersen,starknet_os.syscall_gas"], ["proved.diagnostic"],
+                        ["host.cheatcode"], ["air.pedersen,host.cheatcode"]):
             with self.subTest(unknown=unknown):
                 with self.assertRaises(SystemExit):
                     gate.assumed_contracts(unknown, False)
@@ -584,6 +587,162 @@ class Qualification(unittest.TestCase):
                         proof["assurance"] = "conditional-on-contracts"
                     self.assertIn("invalid operation", self.gaps()[-1])
         cases[0] = original
+
+class ContractViews(unittest.TestCase):
+    """Issue #44: the qualified view, its evidence pins and the test host."""
+
+    def setUp(self):
+        self.tp = gate.auto.trust_policy_v2
+        self.policy = self.tp.load()
+        self.root = Path(__file__).resolve().parents[1]
+        # A real file in this tree with a theorem it declares, used as evidence.
+        self.file = "checker/HairyCairoChecker/Trust/Host.lean"
+        self.pin = dict(repo="hairy-cairo", rev="worktree", file=self.file,
+                        sha256=sha256((self.root / self.file).read_bytes()).hexdigest(),
+                        theorem="HairyCairoChecker.V1.Host.ec_init_discharged")
+
+    def edited(self, ident, **fields):
+        policy = deepcopy(self.policy)
+        for c in policy["contracts"]:
+            if c["id"] == ident:
+                c.update(fields)
+        return self.tp.validate(policy)
+
+    def test_default_views(self):
+        views = self.tp.views(self.policy)
+        declared = set(gate.auto.trust_policy())
+        self.assertEqual(list(views), list(self.tp.VIEWS))
+        self.assertEqual(views["off"], frozenset())
+        self.assertEqual(views["qualified"], frozenset(), "nothing is qualified on this branch yet")
+        self.assertEqual(views["production"], frozenset(declared - {"host.cheatcode"}))
+        self.assertEqual(views["test-host"], frozenset(declared))
+        self.assertEqual(self.policy["enabled"], [])
+
+    def test_cheatcode_never_counts_for_production(self):
+        cheat = next(c for c in self.policy["contracts"] if c["id"] == "host.cheatcode")
+        self.assertEqual((cheat["production"], cheat["route"]), (False, "test-only"))
+        # Even with valid evidence it stays out of the qualified and production views.
+        policy = self.edited("host.cheatcode", evidence=[self.pin])
+        views = self.tp.views(policy)
+        self.assertNotIn("host.cheatcode", views["qualified"])
+        self.assertNotIn("host.cheatcode", views["production"])
+        self.assertIn("host.cheatcode", views["test-host"])
+        # It cannot be relabelled as production while test-only, nor qualified as production.
+        for fields in (dict(production=True), dict(route="air-derived"), dict(route="none")):
+            with self.subTest(fields=fields):
+                bad = deepcopy(self.policy)
+                next(c for c in bad["contracts"] if c["id"] == "host.cheatcode").update(fields)
+                with self.assertRaises(ValueError):
+                    self.tp.validate(bad)
+        # Defence in depth: even an unvalidated policy that marks the test host
+        # air-derived with valid evidence never qualifies it while production is false.
+        forged = deepcopy(self.policy)
+        next(c for c in forged["contracts"] if c["id"] == "host.cheatcode").update(
+            route="air-derived", evidence=[self.pin])
+        self.assertNotIn("host.cheatcode", self.tp.qualified(forged))
+        with self.assertRaises(SystemExit):
+            gate.assumed_contracts(["host.cheatcode"], False)
+        # The production view keeps the cheatcode line open.
+        uses = [[6, "external_random"], [7, "external_cheatcode"]]
+        rows = [[6, "external_random", ["runtime.ec_init_alloc"]], [7, "external_cheatcode", ["host.cheatcode"]]]
+        report = dict(rows=[None] * 8, obligations=uses, discharges=[], contract_discharges=rows)
+        views = self.tp.views(self.policy)
+        prod = gate.premise_gaps("2.22.0", "sn_cheatcode", "native", report, False, views["production"])
+        self.assertEqual(prod, ["2.22.0/sn_cheatcode/native: unproved external_cheatcode at statements 7"])
+        self.assertEqual(gate.premise_gaps("2.22.0", "sn_cheatcode", "native", report, False,
+                                           views["test-host"]), [])
+
+    def test_valid_pin_qualifies(self):
+        """Positive control: a production id with a valid pin and a qualifying route."""
+        policy = self.edited("air.bitwise", route="air-derived", evidence=[self.pin])
+        self.assertEqual(self.tp.qualified(policy), frozenset({"air.bitwise"}))
+
+    def test_broken_pin_does_not_count(self):
+        broken = [
+            dict(self.pin, sha256="0" * 64),
+            dict(self.pin, file="checker/HairyCairoChecker/Trust/Missing.lean"),
+            dict(self.pin, file="../outside.lean"),
+            dict(self.pin, theorem="HairyCairoChecker.V1.Host.not_a_theorem"),
+        ]
+        for pin in broken:
+            with self.subTest(pin=pin):
+                policy = self.edited("air.bitwise", route="air-derived", evidence=[self.pin, pin])
+                self.assertEqual(self.tp.qualified(policy), frozenset())
+        # An external repo without a local checkout is unverifiable, so unqualified.
+        policy = deepcopy(self.policy)
+        policy["repos"]["cairo-vm-lean"] = {"url": "https://example.invalid/cairo-vm-lean"}
+        next(c for c in policy["contracts"] if c["id"] == "air.bitwise").update(
+            route="air-derived", evidence=[dict(self.pin, repo="cairo-vm-lean", rev="3872c12d")])
+        self.assertEqual(self.tp.qualified(self.tp.validate(policy)), frozenset())
+        # No evidence, or route none, never qualifies.
+        self.assertEqual(self.tp.qualified(self.edited("air.bitwise", route="air-derived")), frozenset())
+        self.assertEqual(self.tp.qualified(self.edited("air.bitwise", evidence=[self.pin])), frozenset())
+
+    def test_runtime_checked_needs_a_clean_bound_report(self):
+        policy = self.edited("air.bitwise", route="runtime-checked", evidence=[self.pin])
+        self.assertEqual(self.tp.qualified(policy), frozenset(), "a missing report qualifies nothing")
+        good = dict(programs=3, passed=3, failed=0, unexplained_skips=0)
+        for row, expect in [(good, {"air.bitwise"}), (dict(good, passed=2, failed=1), set()),
+                            (dict(good, unexplained_skips=1), set()), (dict(good, programs=0, passed=0), set())]:
+            with self.subTest(row=row):
+                self.assertEqual(self.tp.qualified(policy, {"contracts": {"air.bitwise": row}}), frozenset(expect))
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / "contract-qualification.json"
+            path.write_text(json.dumps(dict(format=self.tp.QUALIFICATION_FORMAT, coverage_sha256="a" * 64,
+                                            contracts={"air.bitwise": dict(good, passed=2, failed=1)})))
+            report, failures = self.tp.load_qualification(path, "a" * 64)
+            self.assertIsNotNone(report)
+            self.assertEqual(len(failures), 1, "a runtime failure blocks every view")
+            # Bound to another coverage file: ignored, so qualified equals off.
+            self.assertEqual(self.tp.load_qualification(path, "b" * 64), (None, []))
+            self.assertEqual(self.tp.load_qualification(Path(tmp) / "absent.json", "a" * 64), (None, []))
+
+    def test_schema_refusals(self):
+        def bad(edit):
+            policy = deepcopy(self.policy)
+            edit(policy)
+            with self.assertRaises((ValueError, KeyError, TypeError)):
+                self.tp.validate(policy)
+        bad(lambda p: p.update(format="hc-trust-policy/v1"))
+        bad(lambda p: p.update(enabled=["air.pedersen"]))
+        bad(lambda p: p.pop("repos"))
+        first = lambda p: p["contracts"][0]  # noqa: E731
+        bad(lambda p: first(p).update(route="proved"))
+        bad(lambda p: first(p).update(route="audited"))
+        bad(lambda p: first(p).update(audit=dict(status="performed", os_rev=None)))
+        bad(lambda p: first(p).update(audit=dict(status="not-performed", os_rev="4e8183bc")))
+        bad(lambda p: first(p).update(reduces_to=["model.unknown"]))
+        bad(lambda p: first(p).update(reduces_to=[first(p)["id"]]))
+        bad(lambda p: first(p).update(evidence=[dict(self.pin, sha256="xyz")]))
+        bad(lambda p: first(p).update(evidence=[dict(self.pin, check="also")]))
+        bad(lambda p: first(p).update(evidence=[{k: v for k, v in self.pin.items() if k != "theorem"}]))
+        bad(lambda p: first(p).update(evidence=[dict(self.pin, repo="unknown-repo")]))
+        bad(lambda p: first(p).pop("route"))
+        bad(lambda p: first(p).update(production="yes"))
+
+    def test_off_view_is_unchanged_by_the_other_views(self):
+        uses = [[2, "external_air"], [4, "external_system"], [7, "external_cheatcode"], [9, "range_check"]]
+        rows = [[2, "external_air", ["air.pedersen"]], [4, "external_system", ["starknet_os.syscall_io"]],
+                [7, "external_cheatcode", ["host.cheatcode"]]]
+        report = dict(rows=[None] * 10, obligations=uses, discharges=[], contract_discharges=rows)
+        views = self.tp.views(self.policy)
+        off = gate.premise_gaps("2.22.0", "mix", "reference", report, False)
+        self.assertEqual(off, gate.premise_gaps("2.22.0", "mix", "reference", report, False, views["off"]))
+        self.assertEqual(off, gate.premise_gaps("2.22.0", "mix", "reference", report, False, views["qualified"]))
+        self.assertEqual(len(off), 4)
+        self.assertEqual(len(gate.premise_gaps("2.22.0", "mix", "reference", report, False,
+                                               views["production"])), 2)
+        self.assertEqual(len(gate.premise_gaps("2.22.0", "mix", "reference", report, False,
+                                               views["test-host"])), 1)
+
+    def test_scope_table_counts_each_view(self):
+        named = {"off": ["2.22.0/a/native: unproved external_air at statements 1", "op_1: missing bridge"],
+                 "qualified": ["op_1: missing bridge"]}
+        table = gate.scope_table(named)
+        self.assertIn("2.22.0 | external_air | 1 | 0", table)
+        self.assertIn("unversioned | missing bridge | 1 | 1", table)
+        self.assertEqual(table[-1], "total | | 2 | 1")
+
 
 if __name__ == "__main__":
     unittest.main()

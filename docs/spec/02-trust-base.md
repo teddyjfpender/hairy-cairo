@@ -147,17 +147,38 @@ contract would discharge in a separate receipt field,
 `obligations` and `proof_scopes` are unchanged.
 
 The release gate (`tools/check_release_coverage.py`) counts a contract
-row only under an explicit policy: `--assume ID[,ID]` or `--assume-all`
-(`make … HC_ASSUME=ID,ID`). The default is off. The gate always prints
-the open lines with the policy off and with the requested policy on. A
-pass under a policy says `Coverage preflight passed under trusted
-contracts: <ids>`. A line closes only when every statement of that
+row only under an explicit policy: `--assume ID[,ID]`, `--assume-all`
+(every production id) or `--view NAME` (`make … HC_ASSUME=ID,ID`). The
+default is off. The gate always prints the open lines with the policy
+off and with the requested policy on, and per-scope counts for four
+views (issue #44): `no contracts` (the default exit criterion),
+`qualified only`, `all contracts (production)` and `test host`
+(informational). A pass under a policy says `Coverage preflight passed
+under trusted contracts: <ids>`. A line closes only when every statement of that
 scope on that (version, case, route) is discharged, and a statement
 counts only when all of its ids are assumed.
-[`tools/trust-policy.json`](../../tools/trust-policy.json) declares the
+[`tools/trust-policy.json`](../../tools/trust-policy.json)
+(`hc-trust-policy/v2`, validated by
+[`tools/trust_policy.py`](../../tools/trust_policy.py)) declares the
 ids and enables none. `make audit-axioms` checks it against the Lean
 labels, the cited theorems, the hash of the contract module and the
-table below.
+table below. Each id also records its qualification: `route` (`none`,
+`proved-reduction`, `air-derived`, `runtime-checked`, `audited` or
+`test-only`), `production`, `reduces_to`, sha256-pinned `evidence`
+(`{repo, rev, file, sha256, theorem | check}`) and `audit` (`status`,
+`os_rev`). An id enters the `qualified only` view only if it is
+production, its route qualifies, every evidence pin validates (the file
+is available, its sha256 matches and a cited theorem is declared in it)
+and, for `runtime-checked`, the blocking runtime report
+(`contract-qualification.json`, `hc-contract-qualification/v1`, bound to
+the coverage file by sha256) shows every program passed with zero
+failures and no unexplained skips. A broken or unverifiable pin leaves
+the id unqualified; a missing report leaves `qualified only` equal to
+`no contracts`; a runtime failure in the report blocks every view.
+`host.cheatcode` is `production: false` (route `test-only`): it never
+counts in `--assume`, `--assume-all`, `qualified only` or
+`all contracts (production)`, only in the informational `test host`
+view.
 
 Every AIR row rests on
 [`Provenance.contract_discharged`](../../checker/HairyCairoChecker/Trust/Provenance.lean).
@@ -222,6 +243,37 @@ is applied to every syscall the run issues.
 | `starknet_os.syscall_io` | `external_system` | Starknet OS syscall handler, gas excluded | Each logged request of `op` at System pointer `ptr` is answered with the transcript's flag and data, `io op ptr gas args`, for one opaque transcript per run (`SyscallIo`). The returned gas is free |
 | `runtime.ec_init_alloc` | `external_random` | Runner allocation of `ec_state_init` boxes | The boxes the run's `ec_state_init` invocations returned are below `2^64` and pairwise disjoint (`EcInitAlloc` over `Host.ecBoxes`). The sampled point is constrained in-model; its distribution is not claimed. Allocation freshness against other allocations belongs to the allocator contract of the ownership work |
 | `host.cheatcode` | `external_cheatcode` | Test host | Each logged cheatcode record is a successful invocation of one fixed host relation (`CheatcodeAnswered`, the lift of `Cheatcode.Contract`) |
+
+#### Qualification status (issue #44)
+
+No id is qualified yet: every production id has route `none` and no
+evidence, so `qualified only` equals `no contracts`. No id is retired
+from opt-in on this branch, including any proved later: the reductions
+planned for issue #44 still assume the actual run is valid in a model,
+so retiring an id is left to the maintainer. Minimisation findings:
+
+* `runtime.ec_init_alloc`. Its guard in `Host.hostGuard` is `True`, so
+  the `external_random` rows do not use `EcInitAlloc` at all.
+  `Host.ec_init_discharged` proves, with no premise about the host, that
+  at an `ec_state_init` statement `strictMeaning` is the registry
+  relation and `hostMeaning` is the same relation for every host answer
+  (`ec_init_guard_trivial`, `ec_init_answered`). Neither conjunct of
+  `EcInitAlloc` is used by any theorem: the `< 2^64` bound is unused
+  and `Host.ec_boxes_apart`, the only consumer of disjointness, is never
+  called. Both are kept, unchanged, and the id stays opt-in: moving its
+  `external_random` rows (4 open lines on 2.22.0) into the unconditional `discharges` field would be
+  justified by a kernel theorem the checker applies, but it removes rows
+  from the default view and needs maintainer sign-off.
+* `air.add_mod`, `air.mul_mod`. `Circuit.Equation` no longer requires
+  the output operand to be `Small` (`LimbCells` instead of `LimbValue`):
+  no consumer used it. The left operand keeps `Small`
+  (`Failure.invalid` needs it for `Strict.lt`), and so does the right
+  operand, which `Failure.invalid` and `failed_gate` return.
+* `starknet_os.program_tail`, `starknet_os.syscall_io`, `host.cheatcode`
+  are already minimal: each conjunct is consumed by its discharge.
+  `AirContract` is unchanged. Two statements remain hypotheses, not
+  proved: that `SyscallIo` reduces to the response shape, and the
+  `c · width < PRIME` caveat above.
 
 `SyscallGas` (`starknet_os.syscall_gas`) is defined in the same module
 as shared vocabulary but is not declared here: the gas branch owns it.
