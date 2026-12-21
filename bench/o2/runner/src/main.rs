@@ -9,6 +9,7 @@
 //!   `main`'s signature and the entry code, and binds constant data to a fresh lowering.
 //!   It prints status, values and resources as one JSON line.
 
+mod checks;
 mod constants;
 mod profile;
 #[cfg(feature = "contract")]
@@ -97,6 +98,26 @@ enum Command {
         #[arg(short, long)]
         out: PathBuf,
     },
+    /// Run `::main` once and check the opt-in external contracts on that execution
+    /// (issue #44). Prints a contract-checks/v1 report and writes the dense image.
+    CheckContracts {
+        path: PathBuf,
+        /// The checked CASM artifact (`program.casm.json` shape) the run must execute.
+        #[arg(long)]
+        artifact: PathBuf,
+        /// Gas to provide, for a program lowered with gas metadata.
+        #[arg(long)]
+        available_gas: Option<usize>,
+        /// production (no cheatcode may execute) or test.
+        #[arg(long, default_value = "production")]
+        profile: checks::Profile,
+        /// Where to write the relocated image for `hc-check qualify`.
+        #[arg(long)]
+        image: PathBuf,
+        /// Also write the unrelocated memory (for the cairo-vm-lean differential).
+        #[arg(long)]
+        store: Option<PathBuf>,
+    },
     /// Run `::main` of a Sierra JSON program, on upstream's CASM or on `--casm`.
     Run {
         path: PathBuf,
@@ -136,6 +157,8 @@ fn main() -> Result<()> {
         Command::Run { path, casm, args, available_gas, label, memory_profile, standalone } =>
             run(path, casm, args, available_gas, label, memory_profile, standalone),
         Command::Artifact { path, out } => artifact(path, out),
+        Command::CheckContracts { path, artifact, available_gas, profile, image, store } =>
+            checks::run(path, artifact, available_gas, profile, image, store),
     }
 }
 
