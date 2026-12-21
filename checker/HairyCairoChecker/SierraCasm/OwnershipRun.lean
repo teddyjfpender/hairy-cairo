@@ -40,12 +40,13 @@ are all at listed sites of modeled statements, or at immediate slots.
 
 **What this does not prove.**
 - An immediate slot is allowed because a small immediate decodes as an
-  `[op0 + off2]` instruction. Ruling out a jump into an immediate slot needs
-  the control-flow invariant of the backend proof, which is not used here.
-- The realized ledger is the ledger of the run. That each write site's store
-  is a *first* access (fresh) is `HeapFirst` at that step. It depends on the
-  allocator returning fresh segments and on Sierra arrays being used
-  linearly, and is not proved here.
+  `[op0 + off2]` instruction. `verifyProgram` does not rule out a jump into
+  one; `HairyCairoChecker.V1.Flow.verifyFlow` does, with a control-flow
+  check and a frame-chain invariant (`Flow.program_flow_sound`).
+- The realized ledger is the ledger of the run, fresh by construction. That
+  each write site's store is a first access is proved separately, at the
+  write site, in `HeapFirst`-form (`HairyCairoSpec.Refine.OwnershipFresh`,
+  `HairyCairoChecker.V1.Fresh`).
 - `SegHyp` and `Bounded` remain premises about the run's layout.
 
 `demo_sound` is the non-vacuity witness on the real `array_append` code of

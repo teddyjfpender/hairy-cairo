@@ -183,7 +183,14 @@ is discharged, array-ownership rows stay open.
 These theorems quantify over steps at a statement's first word. That
 every step at a store's word was preceded by that entry step (no jump
 into the middle of the block) is a control-flow fact these theorems do
-not use.
+not use. The separate control-flow check `Flow.verifyFlow`
+([`SierraCasm/OwnershipFlow.lean`](../../checker/HairyCairoChecker/SierraCasm/OwnershipFlow.lean))
+proves, without new trust, that every live step is at a listed
+instruction start (relative jumps, `jnz` and `call` with immediate
+targets, `ret` only at return statements, with a frame-chain invariant
+for return addresses). So no heap access is made by executing an
+immediate slot (`Flow.program_flow_sound`). It does not yet exclude a
+jump to a later instruction of the same block.
 
 The id `alloc.segments` follows the opt-in vocabulary of the trusted
 contracts policy: the release gate may count an allocation or array

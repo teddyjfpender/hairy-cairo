@@ -77,6 +77,7 @@ ALLOC_SPEC = BASE / "Trust/Allocator.lean"
 ALLOC_CHECK = MIX_CHECK.with_name("Allocator.lean")
 FRESH_SPEC = BASE / "Refine/OwnershipFresh.lean"
 FRESH_CHECK = MIX_CHECK.with_name("OwnershipFresh.lean")
+FLOW_CHECK = MIX_CHECK.with_name("OwnershipFlow.lean")
 CONV_SPEC = BASE / "Source/Conversions.lean"
 CONV_POLICY = TRANSLATION.with_name("Conversions.lean")
 CONV_LAW = TRANSLATION.with_name("ConversionLaw.lean")
@@ -242,6 +243,7 @@ open HairyCairoSpec.Source.Addition
     ALLOC_CHECK: "",
     FRESH_SPEC: "",
     FRESH_CHECK: "",
+    FLOW_CHECK: "",
     GUARANTEES: """
 open HairyCairoSpec.Source.GuaranteeSource
 #guard (Call.zero 0).values == [-5]
@@ -294,6 +296,14 @@ MUTANTS = [
     (FRESH_SPEC, "AppendProvenance.not_of_read", "∀ k, a.step ≤ k → k < k₀ →", "∀ k, a.step < k → k < k₀ →"),
     (FRESH_CHECK, "box_fresh", "sites.contains ⟨pcOfCert cert i, tmp 0, some nc⟩ &&", "true &&"),
     (FRESH_CHECK, "loaded_slice", "(ws.drop o).take L.length == L", "(ws.drop o).take (L.length - 1) == L"),
+    # Control flow: the return-site rule, fallthrough closure, function
+    # entries, the modeled-statement rule and the demo table are load-bearing.
+    (FLOW_CHECK, "inv_step", "  | .ret => rets o", "  | .ret => true"),
+    (FLOW_CHECK, "inv_step", "| .assertEq .. | .qm31 .. | .blake .. | .addAp _ => t.start (o + ins.size)",
+     "| .assertEq .. | .qm31 .. | .blake .. | .addAp _ => true"),
+    (FLOW_CHECK, "flow_trace", "entries.all t.start", "true"),
+    (FLOW_CHECK, "modeledOk_at", "f.any fun g => g != .unmodeled", "true"),
+    (FLOW_CHECK, "demo_flow", "demoAppend.code ++ [retInstr]", "demoAppend.code"),
     (FRESH_CHECK, "demo_box_contractB", "[⟨0, tmp 0, some 2⟩]", "[⟨0, tmp 0, some 3⟩]"),
     # The allocator contract: the floor bound, freshness, disjointness, the
     # derived floor, the exact hint rendering, the decided freshness and the
@@ -1047,7 +1057,7 @@ PROOFS = {
           "alloc_above", "no_early", "apart", "layout_floor", "layout_loaded", "classify_alloc",
           "contractB_sound", "demo_degenerate",
           "_root_.HairyCairoSpec.Trust.AllocatorContract.append_fresh", "AppendProvenance.not_of_read", "box_fresh", "loaded_slice",
-          "demo_box_contractB"}
+          "demo_box_contractB", "inv_step", "flow_trace", "modeledOk_at", "demo_flow"}
 
 
 def trial(path, original, obligation, before, after):
