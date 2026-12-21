@@ -21,6 +21,31 @@ inductive Scenario where
   | insufficient
   deriving DecidableEq
 
+/-- A consumer-selected contract interface. Both styles share the same
+storage and machine obligations. Only the ABI, prices and keys vary. -/
+inductive Interface where
+  /-- OpenZeppelin returns a boolean and indexes both addresses. -/
+  | preset
+  /-- Component contracts return unit and include addresses in event data. -/
+  | component (gasAtInfo : Nat) (eventPrefix : List Nat)
+
+private def Interface.gas : Interface → Nat
+  | .preset => 1099511469006
+  | .component gas _ => gas
+
+-- The component uses the balances storage domain. These are external
+-- Pedersen answers for the two owners in the independently reviewed table.
+private def Interface.slot (token owner : Nat) : Interface → Nat
+  | .preset => layout.base token (.balance owner)
+  | .component .. =>
+    if owner = 11 then 1118994648577487846009015800113346904264199550682836122339826182666443777326
+    else 1632080829842339107731745306002228038552842356843646059685476685594605025747
+
+private def count (iface : Interface) : Scenario → Nat
+  | .balance _ => 9
+  | .insufficient => 12
+  | .sweep _ => match iface with | .preset => 28 | .component .. => 26
+
 private def lit (v : Nat) := Term.lit (Felt.ofNat' v)
 private def lo := Term.atom 0
 private def hi := Term.atom 1
@@ -64,34 +89,39 @@ private def two (op : Bool) (g k : Nat) (x y : Term) :=
 
 /-- Complete entry and exit frames, caller info, calldata, emitted data,
 ordered system segment and returned span for a single allocation policy. -/
-def ports (p : Program) (k : Keys) (token : Nat) (a : Scenario)
+def ports (iface : Interface) (p : Program) (topic : Nat) (token : Nat) (a : Scenario)
     (entry : Entry) (t : Registers) : List Block :=
   let stack := p.words.size + 11
   let ped := stack+2048
-  let rc := ped + (if a = .insufficient then 3 else match a with | .sweep _ => 12 | _ => 3)
-  let sys := rc + (match a with | .balance _ => 9 | .sweep _ => 28 | .insufficient => 12)
+  let rc := ped + (match a with | .sweep _ => 12 | _ => 3)
+  let sys := rc + count iface a
   let data := sys+256
-  let slot := fun x => layout.base token (.balance x)
+  let slot := fun x => iface.slot token x
   let abi := fun (args syscalls : List Term) (gas tag start : Nat) (out : List Term) =>
     [(stack,[ped,rc,2^40-10000,sys,data,data+args.length,0,0].map lit),
      (data,args),(sys,syscalls),(start,out),
      (t.ap-7,[rc,sys,gas,sys+syscalls.length,tag,start,start+out.length].map lit)]
-  let info := [short "GetExecutionInfo",1099511469006,1099511468006,0,data+3].map lit
+  let g := iface.gas
+  let info := [short "GetExecutionInfo",g,g-1000,0,data+3].map lit
   let ctx := (data+3,[0,0,11,token,entry.selector].map lit)
   match a with
   | .balance owner =>
     abi [lit owner] (two false 1099511592156 (slot owner) lo hi) 1099511584236 0 (data+1) [lo,hi]
   | .insufficient =>
-    ctx :: abi [lit 22,lit 0,lit 1] (info ++ two false 1099511468006 (slot 11) lo (lit 0))
+    ctx :: abi [lit 22,lit 0,lit 1] (info ++ two false (g-1000) (slot 11) lo (lit 0))
       1099511564836 1 (data+8) [lit (short "ERC20: insufficient balance")]
   | .sweep to =>
-    let event := [short "EmitEvent",1099511432436,data+8,data+11,data+72,data+74,1099511431436,0].map lit
-    let syscalls := info ++ two false 1099511468006 (slot 11) lo hi ++
-      two true 1099511460176 (slot 11) (lit 0) (lit 0) ++
-      two false 1099511450176 (slot to) (lit 0) (lit 0) ++
-      two true 1099511442436 (slot to) lo hi ++ event
-    ctx :: (data+8,[k.transfer,11,to].map lit) :: (data+72,[lo,hi]) ::
-      abi [lit to,lo,hi] syscalls 1099511431446 0 (data+136) [lit 1]
+    let (keys,fields,result) := match iface with
+      | .preset => ([topic,11,to],[lo,hi],[lit 1])
+      | .component _ tag => (tag ++ [topic],[lit 11,lit to,lo,hi],[])
+    let event := [short "EmitEvent",g-36570,data+8,data+8+keys.length,
+      data+72,data+72+fields.length,g-37570,0].map lit
+    let syscalls := info ++ two false (g-1000) (slot 11) lo hi ++
+      two true (g-8830) (slot 11) (lit 0) (lit 0) ++
+      two false (g-18830) (slot to) (lit 0) (lit 0) ++
+      two true (g-26570) (slot to) lo hi ++ event
+    ctx :: (data+8,keys.map lit) :: (data+72,fields) ::
+      abi [lit to,lo,hi] syscalls (g-37560) 0 (data+136) result
 
 private def agrees (m : Image) (b : Block) :=
   b.2.zipIdx.all fun (x,i) => m.cells[b.1+i]? == some x
@@ -113,19 +143,14 @@ private def small (x : Term) : Bool :=
   | .lit v => decide (v.val < 2^128)
   | _ => false
 
-private def count : Scenario → Nat
-  | .balance _ => 9
-  | .insufficient => 12
-  | .sweep _ => 28
-
 private def base (p : Program) (a : Scenario) :=
   p.words.size + 11 + 2048 + (match a with | .sweep _ => 12 | _ => 3)
 
-private def ranges (m : Image) (p : Program) (a : Scenario) :=
-  (List.range (count a)).all fun i => m.cells[base p a + i]?.any small
+private def ranges (iface : Interface) (m : Image) (p : Program) (a : Scenario) :=
+  (List.range (count iface a)).all fun i => m.cells[base p a + i]?.any small
 
-private theorem bounded {m : Image} {p : Program} {a : Scenario} (ok : ranges m p a)
-    {e : Valuation} (h : ∀ i, (e i).val < 2^128) (i : Nat) (hi : i < count a) :
+private theorem bounded {iface : Interface} {m : Image} {p : Program} {a : Scenario} (ok : ranges iface m p a)
+    {e : Valuation} (h : ∀ i, (e i).val < 2^128) (i : Nat) (hi : i < count iface a) :
     ∃ v, m.memory e (base p a+i) = some v ∧ v.val < 2^128 := by
   have b := List.all_eq_true.mp ok i (List.mem_range.mpr hi)
   cases he : m.cells[base p a+i]? with
@@ -137,7 +162,7 @@ private theorem bounded {m : Image} {p : Program} {a : Scenario} (ok : ranges m 
 
 /-- One checked execution family. Builtin hashes still depend on an external
 table. No successful VM execution or arithmetic side condition is an input. -/
-structure Runs (answers : List (List Nat)) (p : Program) (k : Keys) (token : Nat)
+structure Runs (iface : Interface) (answers : List (List Nat)) (p : Program) (topic token : Nat)
     (a : Scenario) (entry : Entry) (t : Registers) (n : Nat) (hashes : List (List Nat)) : Prop where
   /-- Resolve the requested method through the class entry table. -/
   dispatch : p.entries.find? (fun x => x.name == (match a with | .balance _ => "balance_of" | _ => "transfer")) = some entry
@@ -150,14 +175,21 @@ structure Runs (answers : List (List Nat)) (p : Program) (k : Keys) (token : Nat
   run : ∀ e : Valuation, (∀ i, (e i).val < 2^128) → ∃ mem,
     Loaded mem 1 (p.words.toList.map Int.ofNat) ∧
     RunIn mem (inside p) n (startAt p entry) t ∧
-    (∀ b ∈ ports p k token a entry t, Sees mem e b) ∧
+    (∀ b ∈ ports iface p topic token a entry t, Sees mem e b) ∧
     Sees mem e (p.words.size+11+2048, hashes.flatten.map lit) ∧
-    ∀ i, i < count a → ∃ v, mem (base p a+i) = some v ∧ v.val < 2^128
+    ∀ i, i < count iface a → ∃ v, mem (base p a+i) = some v ∧ v.val < 2^128
 
 /-- Recompute the CPU path from dispatch, without reading a trace or a PC list. -/
-def check (answers : List (List Nat)) (p : Program) (k : Keys) (token : Nat)
+def checkWith (iface : Interface) (answers : List (List Nat)) (p : Program) (topic token : Nat)
     (a : Scenario) (w : Witness) :
-    Except String (PLift (∃ entry t hashes, Runs answers p k token a entry t w.steps hashes)) := do
+    Except String (PLift (∃ entry t hashes, Runs iface answers p topic token a entry t w.steps hashes)) := do
+  match a with
+  | .balance x | .sweep x => unless x == 11 || x == 22 do throw "outside holder footprint"
+  | .insufficient =>
+    if let .component .. := iface then throw "component panic policy unavailable"
+  if let .component _ tag := iface then
+    unless tag.length ≤ 1 && tag.all (· < PRIME) && iface.gas ≥ 37570 && iface.gas ≤ 2^40 do
+      throw "component event or gas domain"
   let some ⟨entry,dispatch⟩ := (p.entries.find? (fun x => x.name ==
     (match a with | .balance _ => "balance_of" | _ => "transfer"))).attach | throw "entry"
   unless entry.builtins == ["pedersen","range_check"] && w.steps ≤ 2000 do throw "ABI or steps"
@@ -168,10 +200,10 @@ def check (answers : List (List Nat)) (p : Program) (k : Keys) (token : Nat)
   let hashes := (List.range n).map fun i => ((image p w).extract (start+3*i) (start+3*i+3)).toList
   if hs : hashes.length = n ∧ ∀ xs ∈ hashes, xs.length = 3 ∧ xs ∈ answers then
     if hb : agrees m (start,hashes.flatten.map lit) then
-      if hr : ranges m p a then
+      if hr : ranges iface m p a then
         if done : t.pc = 0 ∧ t.fp = 0 then
           if hc : agrees m (1,p.words.toList.map lit) then
-            if obs : (ports p k token a entry t).all (agrees m) then
+            if obs : (ports iface p topic token a entry t).all (agrees m) then
               return ⟨entry,t,hashes,dispatch,hs,done,by
                 intro e bound
                 refine ⟨_,?_,run e,fun b h => observe (List.all_eq_true.mp obs b h) e,
@@ -185,5 +217,10 @@ def check (answers : List (List Nat)) (p : Program) (k : Keys) (token : Nat)
       else throw "ranges"
     else throw "hash cells"
   else throw "hash table"
+
+/-- Specialize the shared verifier to the preset's ABI and gas policy. -/
+def check (answers : List (List Nat)) (p : Program) (k : Keys) (token : Nat)
+    (a : Scenario) (w : Witness) :=
+  checkWith .preset answers p k.transfer token a w
 
 end HairyCairoChecker.TokenTrace.Family

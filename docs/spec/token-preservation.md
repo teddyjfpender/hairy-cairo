@@ -252,8 +252,26 @@ The CPU theorem constructs a witness for the stated scenarios with fixed gas,
 prices and allocation. The hash answer table and pinned class identification
 are external. It does not establish uniqueness across arbitrary hints, Cairo
 source elaboration for the stateful methods, or a general source-to-deployment
-theorem. Both token addresses use the same class. Reuse on a different class,
-arbitrary partial transfers, other selectors, OZ accounts and Ekubo remain open.
+theorem. Both token addresses use the same class. Arbitrary partial transfers at
+the CPU layer, other selectors, OZ accounts and Ekubo remain open.
+
+### Reuse on other classes
+
+Run `python3 -I tools/check_token_components.py` after building Lean and
+preparing the locked Rust dependencies. The test validates the compiled
+class bytes against the existing class binding pins for both releases. It
+selects `balance_of` and `transfer` by their selectors from the compiled
+entry tables. Five classes exercise the same `Family.checkWith` rule as the
+OZ preset, including standalone ERC20, mintable, ownable, embedded ERC20
+and the four-component contract. Each receives two open balance reads,
+one sweep to an empty recipient and one self-transfer. The transfers
+return unit and put the two addresses in the event data. The policy
+records the expected event prefix and gas counter for each compiled ABI.
+The checker rejects missing builtin answers, swapped syscall cells,
+reordered reads and writes, aliasing in event spans and stale interface
+parameters. These are class executions, with the hash tuples and ABI
+policy as explicit inputs. Source and deployment identity are outside
+this result.
 
 ### Ordered host storage and events
 
