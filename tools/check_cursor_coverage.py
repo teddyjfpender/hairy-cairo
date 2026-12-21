@@ -16,7 +16,8 @@ ROOT = Path(__file__).resolve().parents[1]
 KINDS = {"System", "SegmentArena", "Poseidon", "Pedersen", "Bitwise", "RangeCheck96",
          "AddMod", "MulMod", "EcOp"}
 FLAGS = dict(storable=True, droppable=False, duplicatable=False, zero_sized=False)
-RULE = "hc-math/store/v1"
+# Receipt-bound. A declaration-only store reports hc-math/store/v1, which is refused here.
+RULE = "hc-math/cursor-store/v1"
 # Pins include the case, input and output variable IDs, type and libfunc
 # declarations, consumed slot, and the five actual artifact digests.
 PINS = {

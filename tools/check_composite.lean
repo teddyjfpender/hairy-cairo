@@ -149,7 +149,7 @@ private def constructor (q : Composite.Instance) (i : Nat) : IO Unit := do
   require (v.count == 4 && v.index == index && v.member.2 == cells.length && v.capacity == 1)
     "variant or nominal payload changed"
   let xs := [(v.member.1,cells.map Felt.ofNat')]
-  let admits := fun (n data : Nat) => Composite.check "hc-math/enum/v1" q.rule xs
+  let admits := fun (n data : Nat) => Composite.check "hc-math/packet-enum/v1" q.rule xs
     ⟨0,[(v.id,[Felt.ofNat' n,Felt.ofNat' data])],[],0,0⟩
   let payload := cells.headD 0
   require (admits tag payload && !admits (tag+1) payload && !admits tag (payload+1))
@@ -191,13 +191,16 @@ private def route (b : Bundle) (name : String) (native : Bool) : IO Unit := do
     let receipt : LocalStore.Bound p (some s) := ⟨s,rfl,b.m,r⟩
     let position := Jump.edge p b.t i args bs
     let initial := Coverage.classify p d ctx position (some s) none none graph
-    if initial.isSome then continue
+    if let some free := initial then
+      require (!Coverage.receiptBound.contains free.val) s!"receipt-free row reported as receipt-bound at {i}"
+      continue
     let credited := Coverage.classify p d ctx position (some s) (some receipt) none graph
     let some row := credited | do
       profile := profile ++ s!"MISS {i} {d.generic}\n"
       continue
     let some q := Composite.resolve p d ctx receipt graph | throw (IO.userError "unbound row")
     require (row.val == Composite.version q.val.rule) s!"wrong version at {i}"
+    require (Coverage.receiptBound.contains row.val) s!"packet row reported as receipt-free at {i}"
     if name == "enum_payloads" then
       if [29,37,45,49].contains i then constructor q.val i
       if [4,9,30,52,54].contains i then physical b r.val q.val s

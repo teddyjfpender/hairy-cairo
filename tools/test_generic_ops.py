@@ -17,7 +17,7 @@ CORPUS = ROOT / "build/targets/2.22.0/corpus"
 EXPECTED = [
     "held-out struct_option: 1 Option-like enum_match_v2 declarations withheld and restored",
     "held-out tuple_struct: 1 Option-like enum_match_v2 declarations withheld and restored",
-    "held-out dispatch restored 2 declarations with the identical version",
+    "held-out dispatch restored 2 declarations with its own receipt-free version",
     "held-out trim family restored 4 declarations",
     "held-out withdrawal family restored 1 declarations",
     "held-out array read family restored 4 declarations",

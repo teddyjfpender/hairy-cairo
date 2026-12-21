@@ -915,6 +915,15 @@ MUTATIONS = [
     (BOX, "dom", "xs = [v] ∧ v.length = n ∧ H.read p n = some v ∧ (n = 0 → p = 1)",
      "xs = [v] ∧ v.length = n + 1 ∧ H.read p n = some v ∧ (n = 0 → p = 1)"),
     (BOX, "witness", "(rs := [[.deref ⟨.fp, 0⟩]])", "(rs := [[.deref ⟨.fp, 1⟩]])"),
+    # A receipt-bound rule must not share a version with a receipt-free one.
+    (PACKET_CHECK, "version_mem", '| .store _ => "hc-math/packet-store/v1"', "| .store _ => Math.Store.version"),
+    (LOCAL_REPORT, "families_free", "receiptBound : List String :=\n  [", "receiptBound : List String :=\n  [Dispatch.version, "),
+    (LOCAL_REPORT, "independent_free", "receiptBound : List String :=\n  [",
+     "receiptBound : List String :=\n  [HairyCairoSpec.Math.Enumeration.version, "),
+    (LOCAL_REPORT, "classify_strength", "GasRead.version, StoreCursor.version,\n", "GasRead.version,\n"),
+    (LOCAL_REPORT, "classify_strength", "independent p d ctx <|> layout p d ctx <|> packet p d ctx receipt g\n",
+     "packet p d ctx receipt g <|> independent p d ctx <|> layout p d ctx\n"),
+    (LOCAL_REPORT, "receiptless", "(some rules))) : rules ∉ receiptBound", "(some rules))) : rules ∈ receiptBound"),
     (LOCAL_REPORT, "classify_eq", "independentWith w p d ctx <|> layoutFrom w p d ctx families <|> packet",
      "layoutFrom w p d ctx families <|> independentWith w p d ctx <|> packet"),
 ]

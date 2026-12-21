@@ -471,7 +471,8 @@ packet operations would accept the producer and parameter substitutions
 that the [controls](../../tools/check_composite.lean) must refuse. The
 [held-out test](../../tools/check_generic_packets.lean) withholds the
 independent store rules and recovers every single-field result store
-through the packet route with the same version, never without a receipt.
+through the packet route under `hc-math/packet-store/v1`, never without a
+receipt.
 It also covers `store_temp<Felt252Dict<u128>>` and
 `drop<Uninitialized<felt252>>` only through the layout domain, and
 refuses revoked or falsely granted permissions, widened sizes, empty
@@ -879,6 +880,35 @@ constructors, the reference reports cover 1,096 constructors on 2.19.6
 and 1,093 on 2.22.0, plus 111 matches on each release.
 Boxed and legacy snapshot matches remain open.
 
+## Evidence strength
+
+A rules version also says what kind of evidence stands behind a row.
+Receipt-bound rules hold the complete kernel receipt of the measured
+program: `packet-store`, `packet-move`, `packet-struct`, `packet-enum`,
+`snapshot`, `cursor-store`, `local-store`, `redeposit`, `gas-read`,
+`downcast` and `address`. Every other version, including every layout
+family, is receipt-free: it rests on the declaration and the builder
+context and claims no operand provenance.
+
+The packet and cursor rules used to report `hc-math/store/v1`,
+`hc-math/structural/v1`, `hc-math/struct/v1` and `hc-math/enum/v1`, the
+strings of the declaration-only rules for the same generic IDs, and the
+dispatch family reported `hc-math/enum/v1` as well. A reader could not tell
+which evidence a row had. They now have their own strings. This changed
+labels only: no invocation gained or lost coverage.
+
+[`Coverage.receiptBound`](../../checker/HairyCairoChecker/Math/Coverage.lean)
+lists the receipt-bound versions. `strength_at` proves, for every program
+and row, that the reported version is in that list exactly when the same
+program without a receipt has no rule at that statement. `receiptless`
+follows: without a receipt no row reports a receipt-bound version.
+`families_free` proves that no layout family can report one on any
+declaration. The gate pins the same list in
+[check_math_coverage.py](../../tools/check_math_coverage.py) and accepts for
+each generic ID only its reviewed versions. The per-statement digests bind
+each row to its version, so relabelling a row fails the gate. The summary's
+`by_evidence` field counts both kinds.
+
 ## Receipt-free layout families
 
 [Layout.lean](../../checker/HairyCairoChecker/Math/Layout.lean) adds a
@@ -903,8 +933,9 @@ arbitrary, and no payload validity, heap ownership or typing follows. The
 standalone frame uses jump offset 1000 for the one- and two-arm builders
 and the program's own table words for the binary tree. One sparse trace
 per arm is replayed and lifted to every body by `InspectTrace.construct`.
-The row reports `hc-math/enum/v1`, the version the packet route already
-uses for raw constructors.
+The row reports `hc-math/enum-dispatch/v1`. The typed two-way rule keeps
+`hc-math/enum/v1`, and no receipt-bound rule uses either string
+([evidence strength](#evidence-strength)).
 
 `Coverage.classifyWith` withholds named independent rules or family keys
 for tests, and `Coverage.classify_eq` proves the production classifier
@@ -912,7 +943,7 @@ is the empty withholding by `rfl`. The [held-out control](../../tools/check_gene
 withholds the typed Option-like enumeration rule and the dispatch family:
 the Option-like `enum_match_v2` declarations in `struct_option` and
 `tuple_struct` become uncovered. Restoring only the dispatch family covers
-them again with the identical version, and mutated size, permission and
+them again under its own version, never the typed one, and mutated size, permission and
 type tables are refused. [test_generic_ops.py](../../tools/test_generic_ops.py)
 pins the counts. The same file exercises the family template from
 [Construct.lean](../../checker/HairyCairoChecker/Source/Construct.lean):

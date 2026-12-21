@@ -40,6 +40,22 @@ RULES = {"hc-math/uint/v1": ("u", 44), "hc-math/sint/v1": ("i", 34),
          "hc-math/mul-witness/v1": ("u128_guarantee_mul", 1),
          "hc-math/array-read/v1": ("array_", 5),
          "hc-math/box/v1": ("", 2)}
+# Versions beyond the canonical one per ID. Receipt-free and receipt-bound
+# evidence never share a string: Coverage.strength_at proves that a row has a
+# receipt-bound version exactly when no rule covers it without the receipt.
+ADDITIONAL = {
+    "hc-math/enum-dispatch/v1": ["enum_match_v2"],
+    "hc-math/cursor-store/v1": ["store_temp"],
+    "hc-math/packet-store/v1": ["store_temp"],
+    "hc-math/packet-move/v1": ["drop", "dup", "rename"],
+    "hc-math/packet-struct/v1": ["struct_construct", "struct_deconstruct", "struct_snapshot_deconstruct"],
+    "hc-math/packet-enum/v1": ["enum_init"],
+}
+RECEIPT_BOUND = [
+    "hc-math/local-store/v1", "hc-math/redeposit/v1", "hc-math/gas-read/v1", "hc-math/cursor-store/v1",
+    "hc-math/downcast/v1", "hc-math/address/v1", "hc-math/packet-store/v1", "hc-math/packet-move/v1",
+    "hc-math/snapshot/v1", "hc-math/packet-struct/v1", "hc-math/packet-enum/v1",
+]
 PACKED = {f"{domain}_{op}" for domain in ("m31", "qm31") for op in ("add", "sub", "mul", "div")}
 REPRESENTATIONS = {
     "bytes31_to_felt252", "storage_address_to_felt252", "storage_address_from_base",
@@ -76,7 +92,7 @@ ENUMS = {
     "enum_init": "Both variants for ordinary two-way enums with a unit alternative, plus checked success constructors",
     "enum_match": "Both branches of unboxed two-way enum matches with a unit alternative",
     "enum_match_v2": ("Both branches of unboxed two-way v2 matches with a unit alternative. Any arm count on "
-                      "opaque raw arm slots through the receipt-free dispatch family"),
+                      "opaque raw arm slots through the receipt-free dispatch family, under its own version"),
 }
 STRUCTS = {
     "struct_construct": "Ordinary flat member domains, exact ordered IDs and cell widths",
@@ -145,6 +161,38 @@ def names(label, rows):
     if len(rows) != len(set(rows)):
         raise ValueError(f"duplicate IDs in {label}")
     return set(rows)
+
+
+def strength(rules):
+    """Name the kind of evidence behind a reviewed version. Unknown versions fail."""
+    if rules not in RULES and rules not in ADDITIONAL:
+        raise ValueError(f"unreviewed rules version {rules}")
+    return "receipt-bound" if rules in RECEIPT_BOUND else "receipt-free"
+
+
+def site_rules(lean):
+    """Every version that may be reported for each generic ID."""
+    allowed = {}
+    for group in lean["groups"]:
+        for name in group["witnesses"]:
+            allowed.setdefault(name, set()).add(group["rules"])
+    for route in lean["strength"]["additional"]:
+        for name in route["names"]:
+            allowed.setdefault(name, set()).add(route["rules"])
+    return {name: frozenset(rules) for name, rules in allowed.items()}
+
+
+def check_strength(lean, witnesses):
+    """Pin the proved receipt-bound versions and every version outside the canonical inventory."""
+    data = lean.get("strength", {})
+    if data.get("receipt_bound") != RECEIPT_BOUND:
+        raise ValueError("receipt-bound rules versions changed")
+    if data.get("additional") != [dict(rules=rules, names=ids) for rules, ids in ADDITIONAL.items()]:
+        raise ValueError("additional rules versions changed")
+    if ADDITIONAL.keys() & RULES.keys() or not set(RECEIPT_BOUND) <= ADDITIONAL.keys() | RULES.keys():
+        raise ValueError("one version names two kinds of evidence")
+    if not {name for ids in ADDITIONAL.values() for name in ids} <= witnesses:
+        raise ValueError("additional version without a standalone operation")
 
 
 def report(catalog, lean):
@@ -237,6 +285,7 @@ def report(catalog, lean):
         witnesses.update(proofs)
     if not set(PACKETS) <= witnesses:
         raise ValueError("missing standalone packet operation")
+    check_strength(lean, witnesses)
     # The FP-relative constructions supplement the typed movement proofs.
     # One canonical rule per ID determines the count and every site label.
     cell = lean.get("single_cell", {})
@@ -259,6 +308,17 @@ def report(catalog, lean):
         "catalog": "libfuncs/index.json",
         "upstream": VERSION,
         "rules": counts,
+        "evidence_strength": {
+            "receipt_bound": RECEIPT_BOUND,
+            "receipt_free": [rules for rules in [*RULES, *ADDITIONAL] if strength(rules) == "receipt-free"],
+            "additional_rules": ADDITIONAL,
+            "scope": (
+                "Receipt-bound rows rest on the complete kernel receipt of the measured program. "
+                "Receipt-free rows rest on the declaration and builder context alone and claim no operand "
+                "provenance. Coverage.strength_at proves that a row reports a receipt-bound version exactly "
+                "when the same program without a receipt has no rule at that statement."
+            ),
+        },
         "unit": "distinct generic Sierra IDs with a proved standalone specialization",
         "scope": "standalone operation proofs on admitted declarations only, no whole-program verdict",
         "const_as_immediate_specializations": {
@@ -430,7 +490,8 @@ def negative_controls(catalog, lean, snapshot):
                  "enum_alias", "enum_lost", "enum_stale",
                  "struct_alias", "struct_lost", "struct_stale",
                  "store_alias", "store_lost", "store_stale",
-                 "bounded_stale", "deferred_claim", "fewer_verifiers", "wrong_verifier", "wrong_producer"):
+                 "bounded_stale", "deferred_claim", "fewer_verifiers", "wrong_verifier", "wrong_producer",
+                 "strength_missing", "strength_promoted", "strength_demoted", "route_lost", "route_shared", "route_alias"):
         altered = deepcopy(lean)
         index = deepcopy(catalog)
         (unsigned, signed, field, literal, boolean, bounded, arithmetic,
@@ -790,6 +851,20 @@ def negative_controls(catalog, lean, snapshot):
             signed["rules"] = "hc-math/sint/v0"
         elif kind == "dropped_family":
             altered["groups"].pop()
+        elif kind == "strength_missing":
+            del altered["strength"]
+        elif kind == "strength_promoted":
+            # A receipt-free family listed as receipt-bound.
+            altered["strength"]["receipt_bound"].append("hc-math/enum-dispatch/v1")
+        elif kind == "strength_demoted":
+            altered["strength"]["receipt_bound"].remove("hc-math/packet-enum/v1")
+        elif kind == "route_lost":
+            altered["strength"]["additional"].pop()
+        elif kind == "route_shared":
+            # The former shared string for dispatch, typed matches and packets.
+            altered["strength"]["additional"][0]["rules"] = "hc-math/enum/v1"
+        elif kind == "route_alias":
+            altered["strength"]["additional"][0]["names"] = ["enum_match"]
         try:
             check_snapshot(report(index, altered), snapshot)
         except ValueError:

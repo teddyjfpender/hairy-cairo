@@ -2061,7 +2061,7 @@ private def yes : List (Nat × List Felt) := [(1,[9,17]),(2,[9,17])]
 
 private def inject (count index : Nat) (cells : List Felt) : Bool :=
   let r := HairyCairoSpec.Math.Composite.Rule.inject ⟨8,count,index,3,(1,2)⟩
-  Composite.check "hc-math/enum/v1" r [(1,[9,17])] ⟨0,[(8,cells)],[],0,0⟩
+  Composite.check "hc-math/packet-enum/v1" r [(1,[9,17])] ⟨0,[(8,cells)],[],0,0⟩
 
 #guard inject 1 0 [0,0,9,17]
 #guard inject 2 1 [1,0,9,17]
@@ -2081,6 +2081,9 @@ private def names := ["snapshot_take"]
 private def witnessed := [proved.val.generic]
 
 #guard snapshotVersion == "hc-math/snapshot/v1"
+-- The typed enumeration version is not a packet version.
+#guard !Composite.check HairyCairoSpec.Math.Enumeration.version (.inject ⟨8,1,0,3,(1,2)⟩)
+  [(1,[9,17])] ⟨0,[(8,[0,0,9,17])],[],0,0⟩
 #guard witnessed == names
 
 private def group := Lean.Json.mkObj [
@@ -2090,6 +2093,40 @@ private def group := Lean.Json.mkObj [
   ("packet_families", Lean.toJson Composite.families)]
 
 end PacketRows
+
+namespace StrengthRows
+
+/-- Versions reported in addition to the canonical one per generic ID. -/
+private def additional : List (String × List String) :=
+  [(HairyCairoChecker.Math.Dispatch.version, HairyCairoChecker.Math.Dispatch.names),
+    (HairyCairoChecker.Math.StoreCursor.version, ["store_temp"]),
+    (HairyCairoChecker.Math.Composite.version (.store (0,0)), ["store_temp"]),
+    (HairyCairoChecker.Math.Composite.version (.move .drop (0,0)), ["drop", "dup", "rename"]),
+    (HairyCairoChecker.Math.Composite.version (.record .pack ⟨0,[],false⟩),
+      ["struct_construct", "struct_deconstruct", "struct_snapshot_deconstruct"]),
+    (HairyCairoChecker.Math.Composite.version (.inject ⟨0,1,0,0,(0,0)⟩), ["enum_init"])]
+
+#guard HairyCairoChecker.Math.Dispatch.version == "hc-math/enum-dispatch/v1"
+#guard HairyCairoChecker.Math.StoreCursor.version == "hc-math/cursor-store/v1"
+#guard additional.map Prod.fst == ["hc-math/enum-dispatch/v1", "hc-math/cursor-store/v1",
+  "hc-math/packet-store/v1", "hc-math/packet-move/v1", "hc-math/packet-struct/v1", "hc-math/packet-enum/v1"]
+-- Every packet name has exactly one receipt-bound packet version.
+#guard ((additional.drop 2).flatMap Prod.snd ++ ["snapshot_take"]) == HairyCairoChecker.Math.Composite.families
+#guard HairyCairoChecker.Math.Coverage.receiptBound.eraseDups == HairyCairoChecker.Math.Coverage.receiptBound
+
+/-- The exported list is the one the classifier's separation theorem is about. -/
+private theorem separated {p : V1.Sierra} {c : V1.Casm} {t : V1.Cert} {m : V1.Meta} {i lf : Nat}
+    {name rules : String} (h : (HairyCairoChecker.Math.Coverage.rows p c t m)[i]? =
+      some (.invoked lf name (some rules))) :
+    HairyCairoChecker.Math.Coverage.receiptBound.contains rules = false := by
+  simpa using HairyCairoChecker.Math.Coverage.receiptless h
+
+private def group := Lean.Json.mkObj [
+  ("receipt_bound", Lean.toJson HairyCairoChecker.Math.Coverage.receiptBound),
+  ("additional", Lean.Json.arr (additional.map fun (v,ns) => Lean.Json.mkObj [
+    ("rules", Lean.toJson v), ("names", Lean.toJson ns)]).toArray)]
+
+end StrengthRows
 
 namespace RepresentationRows
 
@@ -2314,6 +2351,7 @@ private def exportInventory : IO Unit := do
         FamilyRows.gas, FamilyRows.product, FamilyRows.producer, FamilyRows.arrayRead, FamilyRows.box]),
     ("single_cell", MovementRows.group),
     ("settled", BoundedRows.combined),
+    ("strength", StrengthRows.group),
     ("families", Lean.toJson (V1.families.map Prod.fst)),
     ("calls", Lean.toJson calls)]).compress
 

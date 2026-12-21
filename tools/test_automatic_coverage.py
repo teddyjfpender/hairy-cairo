@@ -177,6 +177,53 @@ class TestAutomaticCoverage(TestCase):
             with self.assertRaisesRegex(ValueError, "concrete operation coverage changed"):
                 coverage.check_operation_scope(self.version, rows)
 
+    def test_receipt_free_rows_cannot_claim_a_receipt(self):
+        # The relabelled version is legal for the same ID, so only the exact
+        # per-statement assignment separates the two kinds of evidence.
+        lean = dict(groups=[dict(rules="hc-math/store/v1", witnesses=["store_temp"]),
+                            dict(rules="hc-math/enum/v1", witnesses=["enum_match_v2"])],
+                    strength=dict(additional=[dict(rules=rules, names=ids)
+                                              for rules, ids in coverage.math.ADDITIONAL.items()]))
+        rules = coverage.math.site_rules(lean)
+        self.assertEqual(rules["enum_match_v2"], {"hc-math/enum/v1", "hc-math/enum-dispatch/v1"})
+        self.assertEqual({v for v in rules["store_temp"] if coverage.math.strength(v) == "receipt-bound"},
+                         {"hc-math/cursor-store/v1", "hc-math/packet-store/v1"})
+        site = [8, "store_temp", "hc-math/store/v1"]
+        rows = [dict(case="fixture", operations={"reference": {"rows": [site, None]}})]
+        encoded = json.dumps([["fixture", [site, None]]], separators=(",", ":")).encode()
+        self.assertEqual(coverage.operation_counts(rows, "reference")["by_evidence"], {"receipt-free": 1})
+        with patch.dict(coverage.REFERENCE_OPERATIONS, {self.version: coverage.sha256(encoded).hexdigest()}):
+            coverage.check_operation_scope(self.version, rows)
+            for claim in ("hc-math/packet-store/v1", "hc-math/cursor-store/v1"):
+                site[2] = claim
+                self.assertEqual(coverage.operation_counts(rows, "reference")["by_evidence"], {"receipt-bound": 1})
+                with self.subTest(claim=claim), self.assertRaisesRegex(ValueError, "operation coverage changed"):
+                    coverage.check_operation_scope(self.version, rows)
+        for unknown in ("hc-math/store/v2", "hc-math/packet-store/v0", ""):
+            with self.subTest(unknown=unknown), self.assertRaisesRegex(ValueError, "unreviewed rules version"):
+                coverage.math.strength(unknown)
+
+    def test_rule_must_belong_to_the_operation(self):
+        """A packet or dispatch version on another operation is refused before any pin."""
+        program = dict(statements=[{"Invocation": {"libfunc_id": {"id": 4}}}, {"Return": []}],
+                       libfunc_declarations=[dict(id={"id": 4}, long_id=dict(generic_id="enum_match_v2"))])
+        raw = json.dumps(program).encode()
+        proof = dict(kernel=True, scope="complete", format="hc-check/sierra-casm/v1", mode="metered",
+                     proof_scopes={}, sierra_sha256=coverage.sha256(raw).hexdigest(),
+                     **{k + "_sha256": "a" * 64 for k in ("casm", "certificate", "meta", "costs")})
+        rules = {"enum_match_v2": frozenset(["hc-math/enum/v1", "hc-math/enum-dispatch/v1"])}
+
+        def inspect(version):
+            return coverage.inspect_operations(self.version, raw, dict(
+                format="hc-check/operation-coverage/v2", upstream="cairo-lang-" + self.version, production=False,
+                scope="standalone-specializations", statements=2, backend=proof, every_invocation=True,
+                obligations=[], rows=[[4, "enum_match_v2", version], None]), rules)
+
+        self.assertEqual(inspect("hc-math/enum-dispatch/v1")[0], {"hc-math/enum-dispatch/v1": 1})
+        for wrong in ("hc-math/packet-enum/v1", "hc-math/packet-match/v1", "hc-math/enum", 7):
+            with self.subTest(wrong=wrong), self.assertRaisesRegex(ValueError, "unsupported mathematical rule"):
+                inspect(wrong)
+
     def test_native_assignments_bind_sierra_and_each_site_independently(self):
         yes = [25, "store_temp", "hc-math/store/v1"]
         no = [31, "store_temp", None]

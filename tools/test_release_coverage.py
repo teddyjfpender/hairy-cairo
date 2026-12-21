@@ -32,7 +32,7 @@ class Qualification(unittest.TestCase):
         common["sierra"] = sha256(self.program).hexdigest()
         hashes = dict(common, observation="f" * 64)
         native = dict(common, lir="b" * 64, lir_certificate="c" * 64)
-        self.rules = {"bool_xor_impl": "hc-math/bool/v1"}
+        self.rules = {"bool_xor_impl": frozenset(["hc-math/bool/v1"])}
         for version, (manifest, _) in gate.auto.MANIFESTS.items():
             report = dict(format="hc-test/source-boolean/v1", upstream="cairo-lang-" + version,
                           production=False, replays=5, refused=123, sha256=hashes.copy(),

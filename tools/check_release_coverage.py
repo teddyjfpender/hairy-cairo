@@ -186,7 +186,7 @@ def main():
     inventory = math.lean_inventory()
     evidence = math.report(catalog, inventory)
     math.check_snapshot(evidence, math.REPORT.read_text())
-    rules = {name: group["rules"] for group in inventory["groups"] for name in group["witnesses"]}
+    rules = math.site_rules(inventory)
     coverage = json.loads(args.coverage.read_bytes())
     issues = gaps(coverage, catalog, evidence, args.checker, rules)
     issues.extend(replay_gaps(coverage, args.coverage.parent))
