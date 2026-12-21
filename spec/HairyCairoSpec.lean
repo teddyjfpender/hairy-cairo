@@ -25,6 +25,7 @@ import HairyCairoSpec.Source.PlainField
 import HairyCairoSpec.Source.Policy
 import HairyCairoSpec.Refine.ExecutionTree
 import HairyCairoSpec.Refine.ChargedRanges
+import HairyCairoSpec.Refine.RcSegment
 import HairyCairoSpec.Refine.MathComposite
 import HairyCairoSpec.Refine.ChargedLocalSteps
 import HairyCairoSpec.Refine.ChargedNetworkCalls
