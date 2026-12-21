@@ -6,15 +6,19 @@ module HairyCairo.Opt.O2.Checked (runChecked, runPlanned, runLocalPlan, withScra
 
 import Control.Exception (bracket)
 import Control.Monad (unless)
-import Data.Aeson (Value, eitherDecodeFileStrict, eitherDecodeStrict', encode, object, (.=))
+import Data.Aeson (Value, eitherDecodeStrict', encode, object, (.=))
 import qualified Data.ByteString.Lazy.Char8 as BL
+import qualified Data.ByteString as BS
+import Data.Digest.Pure.SHA (sha256, showDigest)
+import System.Timeout (timeout)
 import Data.List (isPrefixOf, stripPrefix)
 import qualified Data.Text as T
 import Data.Text.Encoding (encodeUtf8)
 import HairyCairo.Core.Output (writeArtifacts)
 import HairyCairo.Opt.O2.Casm (CasmDoc, decodeDoc, encodeDoc)
 import HairyCairo.Sierra.Program (Program)
-import HairyCairo.Sierra.Json (readProgramFile)
+import HairyCairo.Sierra.Json (decodeProgram)
+import HairyCairo.Sierra.Target (parseTarget)
 import System.Directory (getTemporaryDirectory, removeFile)
 import System.Environment (getArgs, lookupEnv)
 import System.Exit (ExitCode (..), exitWith)
@@ -67,7 +71,11 @@ runPass name pass = do
   let tool = "hc-" <> name
       stage = "casm-" <> name
       usage = tool <> " <program.sierra.json> <in.casm.json> -o <out.casm.json> --cert <proof.json> [--checker <hc-check>]"
-  args <- getArgs
+  rawArgs <- getArgs
+  let (args, flags) = case reverse rawArgs of
+        t : "--target-cairo" : rest | name == "power", Just _ <- parseTarget t ->
+          (reverse rest, ["--target-cairo",t])
+        _ -> (rawArgs,[])
   (sierra, input, out, cert, checker) <- case args of
     s : i : "-o" : o : "--cert" : c : rest -> do
       exe <- case rest of
@@ -76,18 +84,34 @@ runPass name pass = do
         _ -> abort 2 usage
       pure (s, i, o, c, exe)
     _ -> abort 2 usage
-  prog <- readProgramFile sierra >>= either (abort 2) pure
-  doc <- eitherDecodeFileStrict input >>= either (abort 2) pure
+  sourceBytes <- BS.readFile sierra
+  inputBytes <- BS.readFile input
+  prog <- either (abort 2) pure (decodeProgram sourceBytes)
+  doc <- either (abort 2) pure (eitherDecodeStrict' inputBytes)
   inputDoc <- either (abort 2) pure (decodeDoc doc)
   (result, witness) <- pass checker sierra input prog inputDoc >>= either (abort 3) pure
   let output = encode (encodeDoc (tool <> " 1") result) <> "\n"
-      proof = encode witness <> "\n"
+      digest = showDigest . sha256
+      envelope = case flags of
+        [_,target] -> object
+          [ "format" .= ("hc-cert/algebra/v1" :: String), "target" .= target
+          , "field" .= ("felt252" :: String), "gas" .= False
+          , "source" .= digest (BL.fromStrict sourceBytes), "old" .= digest (BL.fromStrict inputBytes)
+          , "new" .= digest output, "witness" .= witness ]
+        _ -> witness
+      proof = encode envelope <> "\n"
   dir <- getTemporaryDirectory
   withScratch dir output $ \candidate -> withScratch dir proof $ \claim -> do
-    (code, msg, err) <- readProcessWithExitCode checker [stage, sierra, input, candidate, claim] ""
+    let replay = readProcessWithExitCode checker ([stage, sierra, input, candidate, claim] ++ flags) ""
+    (code, msg, err) <- if name == "power"
+      then timeout 30000000 replay >>= maybe (abort 3 "power replay timed out") pure
+      else replay
     let (ok, detail) = verdict claim stage code msg err
     unless ok (abort 3 ("refused: " <> detail))
+  currentS <- BS.readFile sierra
+  currentI <- BS.readFile input
+  unless (currentS == sourceBytes && currentI == inputBytes) (abort 3 "rewrite input changed")
   writeArtifacts [sierra, input, checker] [(out, output), (cert, proof)]
   let report :: Value
-      report = object ["checked" .= True, "gas" .= False, "certificate" .= witness]
+      report = object ["checked" .= True, "gas" .= False, "certificate" .= envelope]
   BL.putStrLn (encode report)

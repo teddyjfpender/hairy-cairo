@@ -21,6 +21,7 @@ library
     HairyCairo.Opt.Cost
     HairyCairo.Opt.Driver
     HairyCairo.Opt.Loop
+    HairyCairo.Opt.O2.Algebra
     HairyCairo.Opt.O2.Casm
     HairyCairo.Opt.O2.Certificate
     HairyCairo.Opt.O2.Driver
