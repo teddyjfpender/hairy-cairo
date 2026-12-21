@@ -153,7 +153,7 @@ SOURCE_CALLS = {
 }
 
 
-def check_calls(case, program, receipt):
+def direct_calls(case, program):
     """Resolve every actual call independently of the checker and producer's labels."""
     declared = {d["id"]["id"]: d["long_id"] for d in program["libfunc_declarations"]}
     functions = {f["id"]["id"]: f for f in program["funcs"]}
@@ -179,6 +179,12 @@ def check_calls(case, program, receipt):
                and len(branches[0]["results"]) == len(callee["signature"]["ret_types"]),
                f"{case}: wrong direct call arity at {index}")
         pairs.append([index, callee["entry_point"]])
+    return pairs
+
+
+def check_calls(case, program, receipt):
+    """Only the reviewed calls of a registered program may support its source proof."""
+    pairs = direct_calls(case, program)
     ensure(case in SOURCE_CALLS and json.dumps(SOURCE_CALLS[case]) == json.dumps(pairs)
            and json.dumps(receipt.get("direct_calls")) == json.dumps(pairs)
            and receipt.get("every_invocation") is True, f"{case}: unexpected direct call sites or targets")

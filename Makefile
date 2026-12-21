@@ -70,10 +70,10 @@ CERTS      := $(SCRATCH)/certs
 
 .PHONY: help setup check-corelib lean audit-axioms hs rs lint lint-rs lint-hs lint-structure test test-rs \
         test-hs test-lean test-runners test-source test-products test-assurance test-ocaml test-cairo-vm-lean test-host test-publication assurance-coverage \
-        corpus conform bench check ci readiness proof-gaps package libfuncs pin-corpus forge clean runners fuzz-o2
+        corpus conform bench check ci readiness proof-gaps call-ready package libfuncs pin-corpus forge clean runners fuzz-o2
 
 help:
-	@echo "targets: setup lean audit-axioms hs rs lint test test-runners test-source test-products test-assurance test-ocaml test-cairo-vm-lean test-host test-publication assurance-coverage conform bench check ci readiness package libfuncs pin-corpus forge clean runners fuzz-o2"
+	@echo "targets: setup lean audit-axioms hs rs lint test test-runners test-source test-products test-assurance test-ocaml test-cairo-vm-lean test-host test-publication assurance-coverage conform bench check ci readiness call-ready package libfuncs pin-corpus forge clean runners fuzz-o2"
 
 ## setup: warm the caches for the offline gate. Resolve both compiler profiles
 ## under the same rs/rust-toolchain.toml, including the independent VM runners.
@@ -216,6 +216,7 @@ test-assurance: test-source test-products test-host test-publication
 	$(PYTHON) tools/check_source_mutations.py
 	$(PYTHON) tools/test_qualification.py
 	$(PYTHON) tools/test_release_coverage.py
+	$(PYTHON) tools/test_call_ready.py
 	$(PYTHON) tools/check_automatic.py "$(HC_HS)" $(HC_CHECK) $(HC)
 	$(PYTHON) tools/check_derived.py $(CLOSED_TOOLS) --report $(SCRATCH)/derived.json
 	$(PYTHON) tools/check_token_components.py
@@ -378,6 +379,12 @@ fuzz-o2: runners hs lean
 ## proof-gaps: explain uncovered positions in the pinned Sierra regression floor
 proof-gaps: corpus
 	$(PYTHON) tools/proof_gaps.py
+
+## call-ready: list the programs where only paired source proofs leave operations uncovered.
+## Needs the reports of make conform assurance-coverage from the current checker.
+call-ready:
+	$(PYTHON) tools/call_ready.py $(SCRATCH)/metered-coverage.json $(HC_CHECK) \
+	  --output $(SCRATCH)/call-ready-programs.json $(CALL_READY_ARGS)
 
 ## check: the gate
 check: lint lean audit-axioms hs rs test conform assurance-coverage
