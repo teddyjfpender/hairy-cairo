@@ -69,11 +69,11 @@ SCRATCH    := build/conform
 CERTS      := $(SCRATCH)/certs
 
 .PHONY: help setup check-corelib lean audit-axioms hs rs lint lint-rs lint-hs lint-structure test test-rs \
-        test-hs test-lean test-runners test-source test-assurance test-ocaml test-cairo-vm-lean test-host test-publication assurance-coverage \
+        test-hs test-lean test-runners test-source test-products test-assurance test-ocaml test-cairo-vm-lean test-host test-publication assurance-coverage \
         corpus conform bench check ci readiness proof-gaps package libfuncs pin-corpus forge clean runners fuzz-o2
 
 help:
-	@echo "targets: setup lean audit-axioms hs rs lint test test-runners test-source test-assurance test-ocaml test-cairo-vm-lean test-host test-publication assurance-coverage conform bench check ci readiness package libfuncs pin-corpus forge clean runners fuzz-o2"
+	@echo "targets: setup lean audit-axioms hs rs lint test test-runners test-source test-products test-assurance test-ocaml test-cairo-vm-lean test-host test-publication assurance-coverage conform bench check ci readiness package libfuncs pin-corpus forge clean runners fuzz-o2"
 
 ## setup: warm the caches for the offline gate. Resolve both compiler profiles
 ## under the same rs/rust-toolchain.toml, including the independent VM runners.
@@ -172,7 +172,12 @@ endif
 ## Trusted inputs come from this checkout. No external VM, Node or network is needed by default.
 CLOSED_TOOLS = --checker $(abspath $(HC_CHECK)) --hs "$(abspath $(HC_HS))" --rust $(abspath $(HC)) \
   --legacy $(abspath $(HC_LEGACY)) --current $(abspath $(HC_ORACLE))
-test-assurance: test-source test-host test-publication
+## test-products: check Haskell and Rust releases against the same independent source.
+test-products: hs rs lean check-corelib
+	$(PYTHON) tools/check_products.py --checker $(HC_CHECK) --hs "$(HC_HS)" --rust $(HC) \
+	  --report $(SCRATCH)/products.json
+
+test-assurance: test-source test-products test-host test-publication
 	cd checker && $(LAKE) env lean -DwarningAsError=true --run ../tools/check_forwarding.lean
 	cd checker && $(LAKE) env lean -DwarningAsError=true ../tools/check_resources.lean
 	$(PYTHON) tools/check_gas_model.py

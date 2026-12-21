@@ -1,4 +1,4 @@
-import HairyCairoChecker.SierraCasm.AutomaticRun
+import HairyCairoChecker.Source.Construct
 
 /-! # A complete unmetered unsigned-add run
 
@@ -74,117 +74,47 @@ private abbrev live (wide : Bool) (s : Registers) : Prop :=
   1 ≤ s.pc ∧ s.pc < size wide ∧ s.pc ≠ size wide - 6 ∧
     s.fp = size wide + 6 ∧ s.ap ≤ size wide + 12
 
--- One ordinary VM instruction. Spell out the three addresses and values
--- at each step. Each use builds the full Step witness, including its fetch
--- and decode from this particular program image.
-local macro "vmStep " ins:term " at " dst:term ", " op0:term ", " op1:term
-    " with " values:term " proving " assertion:term : term =>
-  `(Step.mk (w := Felt.ofInt (encode (Instr.repr $ins).1)) (i := (Instr.repr $ins).1)
-      (o := $values) (dstA := $dst) (op0A := $op0) (op1A := $op1)
-      rfl rfl trivial (by rfl) (by rfl) rfl rfl (by rfl) rfl rfl $assertion rfl rfl rfl)
-
--- Every small width has the same instruction headers. The header can
--- therefore come from the 8-bit instance, while each immediate must
--- independently match the current image through the named op1 address.
-private def narrowOp (i : Fin 16) : Instr := (program 256 false)[i.val]'i.isLt
-private def wideOp (i : Fin 15) : Instr := (program (2^128) true)[i.val]'i.isLt
-
--- At either exit, store the next pointer, result and carry bit.
-private def store (wide carry : Bool) : Registers :=
-  ⟨(returned wide carry).pc - 5, size wide + 9, size wide + 6⟩
-
-private theorem epilogue (n : Nat) (wide carry : Bool) (x y z rc : Felt) :
-    RunS (mem n wide carry x y z rc) (live wide) 3
-      (store wide carry) (returned wide carry) := by
-  let p := (store wide carry).pc
-  let k := size wide
-  let saved := Felt.ofNat' (k + 12)
-  let v : Felt := if carry then 1 else 0
-  refine .step (t := ⟨p + 2, k + 10, k + 6⟩) (by cases wide <;> cases carry <;> decide) ?_
-    (.step (t := ⟨p + 3, k + 11, k + 6⟩) (by cases wide <;> cases carry <;> decide) ?_
-      (.step (by cases wide <;> cases carry <;> decide) ?_ (.done _)))
-  · cases wide <;> cases carry <;>
-      exact vmStep narrowOp 8 at k + 9, k + 1, p + 1 with ⟨129, 128, 1, some 129⟩ proving rfl
-  · cases wide <;> cases carry
-    case true.false =>
-      exact vmStep wideOp 8 at k + 10, k + 5, k + 7 with ⟨z, saved, z, some z⟩ proving rfl
-    all_goals
-      exact vmStep narrowOp 9 at k + 10, k + 5, k + 8 with ⟨z, saved, z, some z⟩ proving rfl
-  · cases wide <;> cases carry <;>
-      exact vmStep narrowOp 10 at k + 11, k + 5, p + 4 with ⟨v, saved, v, some v⟩ proving rfl
+-- The narrow instruction headers are independent of width. Only the operand
+-- comes from the immediate in the actual parameterized memory.
+set_option maxRecDepth 8192
 
 private theorem ret (n : Nat) (wide carry : Bool) (x y z rc : Felt) :
     Step (mem n wide carry x y z rc) (returned wide carry) (Automatic.exit (returned wide carry)) := by
-  let k := size wide
-  let a := Felt.ofNat' (k + 12)
-  cases wide <;> cases carry <;>
-    exact vmStep retInstr at k + 4, k + 5, k + 5 with ⟨a, a, a, some a⟩ proving trivial
+  cases wide
+  · cases carry <;> derive_ret (program 256 false)
+  · cases carry <;> derive_ret (program n true)
 
 private def entry (wide : Bool) : Registers := ⟨1, size wide + 6, size wide + 6⟩
 
-private def middle (wide carry : Bool) : Registers :=
-  ⟨if carry then 4 else if wide then 9 else 10, size wide + 8, size wide + 6⟩
-
--- The two layouts reverse the order of the conditional and the addition.
-private theorem first (n : Nat) (wide carry : Bool) (x y z rc : Felt)
-    (plain : carry = false → z = x + y) :
-    RunS (mem n wide carry x y z rc) (live wide) 2 (entry wide) (middle wide carry) := by
-  let flag : Felt := if carry then 0 else 1
-  cases wide
-  · refine .step (t := ⟨if carry then 3 else 9, 31, 30⟩) (by decide) ?_
-      (.step (by cases carry <;> decide) ?_ (.done _))
-    · cases carry <;>
-        exact vmStep narrowOp 0 at 30, 29, 2 with ⟨flag, 36, 8, none⟩ proving trivial
-    · cases carry
-      · rw [plain rfl]
-        exact vmStep narrowOp 5 at 32, 26, 27 with ⟨x + y, x, y, some (x + y)⟩ proving rfl
-      · exact vmStep narrowOp 1 at 31, 26, 27 with ⟨x + y, x, y, some (x + y)⟩ proving rfl
-  · refine .step (t := ⟨2, 30, 29⟩) (by decide) ?_ (.step (by decide) ?_ (.done _))
-    · cases carry
-      case' false => rw [plain rfl]
-      all_goals exact vmStep wideOp 0 at 30, 25, 26 with ⟨x + y, x, y, some (x + y)⟩ proving rfl
-    · cases carry <;>
-        exact vmStep wideOp 1 at 29, 28, 3 with ⟨flag, 35, 7, none⟩ proving trivial
-
+set_option maxHeartbeats 600000 in
 private theorem ordinary (n : Nat) (wide : Bool) (x y : Felt) :
     let z := x + y
     let rc := if wide then z else shifted n z
     RunS (mem n wide false x y z rc) (live wide) 7 (entry wide) (returned wide false) := by
   intro z rc
-  have beginPath := first n wide false x y z rc (fun _ => rfl)
-  refine RunS.append (n := 2) (m := 5) beginPath ?_
-  refine RunS.append (n := 2) (m := 3) ?_ (epilogue n wide false x y z rc)
   cases wide
-  · refine .step (t := ⟨12, 33, 30⟩) (by decide) ?_ (.step (by decide) ?_ (.done _))
-    · exact vmStep narrowOp 6 at 31, 32, 11 with
-        ⟨rc, z, Felt.ofInt (2^128 - (n : Int)), some rc⟩ proving rfl
-    · exact vmStep narrowOp 7 at 31, 25, 128 with ⟨rc, 128, rc, some rc⟩ proving rfl
-  · refine .step (t := ⟨10, 31, 29⟩) (by decide) ?_ (.step (by decide) ?_ (.done _))
-    · exact vmStep wideOp 5 at 30, 24, 128 with ⟨z, 128, z, some z⟩ proving rfl
-    · exact vmStep wideOp 6 at 28, 28, 11 with ⟨35, 35, 1, some 1⟩ proving trivial
+  · derive_assertions (program 256 false)
+    all_goals first | rfl | trivial
+  · derive_assertions (program n true)
+    all_goals first | rfl | trivial
 
+set_option maxHeartbeats 600000 in
 private theorem overflow (n : Nat) (wide : Bool) (x y z : Felt)
     (limit : wide = true → n = 2^128) (wrap : z + Felt.ofInt n = x + y) :
     RunS (mem n wide true x y z z) (live wide) 8 (entry wide) (returned wide true) := by
-  let k := size wide
-  refine RunS.append (n := 2) (m := 6) (first n wide true x y z z (by simp)) ?_
-  refine RunS.append (n := 3) (m := 3) ?_ (epilogue n wide true x y z z)
-  refine .step (t := ⟨6, k + 9, k + 6⟩) (by cases wide <;> decide) ?_
-    (.step (t := ⟨7, k + 9, k + 6⟩) (by cases wide <;> decide) ?_
-      (.step (by cases wide <;> decide) ?_ (.done _)))
-  · cases wide
-    · exact vmStep narrowOp 2 at k + 7, k + 8, 5 with
-        ⟨x + y, z, Felt.ofInt n, some (z + Felt.ofInt n)⟩ proving (congrArg some wrap)
-    · have eq := limit rfl
-      subst n
-      exact vmStep wideOp 2 at k + 7, k + 8, 5 with
-        ⟨x + y, z, Felt.ofInt (2^128), some (z + Felt.ofInt (2^128))⟩ proving (congrArg some wrap)
-  · cases wide <;>
-      exact vmStep narrowOp 3 at k + 8, k + 1, 128 with ⟨z, 128, z, some z⟩ proving rfl
-  · let a := Felt.ofNat' (k + 12)
-    let d := Felt.ofNat' (k - 12)
-    cases wide <;>
-      exact vmStep narrowOp 4 at k + 5, k + 5, 8 with ⟨a, a, d, some d⟩ proving trivial
+  cases wide
+  · derive_assertions (program 256 false)
+    · trivial
+    · rfl
+    · exact congrArg some wrap
+    all_goals first | rfl | trivial
+  · have eq := limit rfl
+    subst n
+    derive_assertions (program (2^128) true)
+    · rfl
+    · trivial
+    · exact congrArg some wrap
+    all_goals first | rfl | trivial
 
 -- The only range-check use in this fragment reads one cell via [fp-5].
 -- Check all annotations, including zero-length statements at shared PCs.
