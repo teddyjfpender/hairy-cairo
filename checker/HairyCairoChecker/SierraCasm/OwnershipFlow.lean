@@ -138,8 +138,38 @@ theorem read_fp (m : Memory) (x : Registers) (k : Int) :
     CellRef.read m x ⟨.fp, k⟩ = frameRead m x.fp k := by
   simp [frameRead, CellRef.read, CellRef.addr, Registers.base]
 
-/-- A value is the address of an entry. -/
-def Good (base : Nat) (t : Table) (v : Nat) : Prop := ∃ o, v = base + o ∧ t.start o = true
+/-- The instruction is a `call`. -/
+def isCall (ins : Instr) : Bool :=
+  match ins.body with
+  | .call _ _ => true
+  | _ => false
+
+/-- Offset `o` is the return site of a `call` entry: the offset right after it. -/
+def Table.retSite (t : Table) (o : Nat) : Bool :=
+  (List.range t.size).any fun o' =>
+    match t.at o' with
+    | some (ins, _) => isCall ins && o' + ins.size == o
+    | none => false
+
+theorem Table.retSite_of {t : Table} {o : Nat} {tg : DerefOrImm} {rel inc : Bool}
+    {f : Option Footprint} (e : t.at o = some (⟨.call tg rel, inc⟩, f)) :
+    t.retSite (o + Instr.size ⟨.call tg rel, inc⟩) = true := by
+  simp only [Table.retSite, List.any_eq_true, List.mem_range]
+  exact ⟨o, Table.at_lt e, by simp [e, isCall]⟩
+
+theorem Table.retSite_call {t : Table} {o : Nat} (h : t.retSite o = true) :
+    ∃ o' ins f, t.at o' = some (ins, f) ∧ isCall ins = true ∧ o' + ins.size = o := by
+  simp only [Table.retSite, List.any_eq_true, List.mem_range] at h
+  obtain ⟨o', _, h⟩ := h
+  split at h
+  · next ins f e =>
+    simp only [Bool.and_eq_true, beq_iff_eq] at h
+    exact ⟨o', ins, f, e, h.1, h.2⟩
+  · contradiction
+
+/-- A value is the address of an entry that is the return site of a `call`. -/
+def Good (base : Nat) (t : Table) (v : Nat) : Prop :=
+  ∃ o, v = base + o ∧ t.start o = true ∧ t.retSite o = true
 
 /-- The frame chain: the entry frame, or a saved return address at an entry
 and a saved frame pointer that is again in the chain. -/
@@ -182,7 +212,7 @@ theorem rel_target {pc : Nat} {v : Int} (h0 : 0 ≤ (pc : Int) + v) (h1 : (pc : 
 /-- A `ret` with a `call` frame returns to an entry, in a frame of the chain. -/
 theorem ret_step {m : Memory} {base : Nat} {ws : List Int} {t : Table} {F₀ : Nat} {x y : Registers}
     (cal : Callee m base t F₀ x.fp) (sem : retInstr.Sem m x y) : Inv m base ws t F₀ y := by
-  obtain ⟨r, g, h1, ⟨o, ho, hs⟩, h3, h4⟩ := cal
+  obtain ⟨r, g, h1, ⟨o, ho, hs, _⟩, h3, h4⟩ := cal
   obtain ⟨r', g', e1, e2, hpc, _, hfp⟩ := sem
   rw [read_fp, h1] at e1
   rw [read_fp, h3] at e2
@@ -285,7 +315,7 @@ theorem inv_step {m : Memory} {base : Nat} {ws : List Int} {t : Table} {rets : N
             rw [addr_eq (by omega)]
             simpa [show ((x.ap : Int) + 2 + -2).toNat = x.ap by omega] using m0
           have g1 : Good base t (Felt.ofNat' (x.pc + Instr.size ⟨.call (.imm v) true, inc⟩)).val := by
-            refine ⟨o + Instr.size ⟨.call (.imm v) true, inc⟩, ?_, s1⟩
+            refine ⟨o + Instr.size ⟨.call (.imm v) true, inc⟩, ?_, s1, Table.retSite_of e⟩
             rw [Felt.val_ofNat', Nat.mod_eq_of_lt (by omega)]
             omega
           have v2 : (Felt.ofNat' x.fp).val = x.fp := by
@@ -408,7 +438,9 @@ theorem flow_trace {p : Sierra} {c : Casm} {cert : Cert} {md : Meta} {r : Report
     (run : Automatic.Run p c cert md r f args m base s₀ t) :
     ∃ N, ∃ tr : Nat → Registers, tr 0 = s₀ ∧ tr N = t ∧ Trace m N tr ∧
       (∀ j, j < N → base + c.bytecode.toList.length ≤ (tr j).pc → Loaded m (tr j).pc retInstr.words) ∧
-      ∀ j, j ≤ N → Inv m base c.bytecode.toList (table p c cert md r.envs) s₀.fp (tr j) := by
+      (∀ j, j ≤ N → Inv m base c.bytecode.toList (table p c cert md r.envs) s₀.fp (tr j)) ∧
+      (∀ j, j < N → ∀ o, retAt p cert o = true → (tr j).pc = base + o → (tr j).fp ≠ s₀.fp) ∧
+      ∃ e ∈ entriesOf cert, s₀.pc = base + e := by
   obtain ⟨enabled, N, hr, hap, _⟩ := run.trace
   obtain ⟨tr, h0, hn, ht, hlive⟩ := RunS.trace hr
   have pre := RunS.of_trace ht hlive
@@ -422,7 +454,12 @@ theorem flow_trace {p : Sierra} {c : Casm} {cert : Cert} {md : Meta} {r : Report
       omega
     · exact ret
   have bd : base + c.bytecode.toList.length < 2 ^ 64 := by simpa using run.bound
-  refine ⟨N, tr, h0, hn, ht, rt, fun j => ?_⟩
+  have rp : ∀ j, j < N → ∀ o, retAt p cert o = true → (tr j).pc = base + o → (tr j).fp ≠ s₀.fp :=
+    fun j hj o h pc e => (hlive j hj).2 ⟨pc ▸ retAt_sound h base, h0 ▸ e⟩
+  have en : ∃ e ∈ entriesOf cert, s₀.pc = base + e := by
+    obtain ⟨e, hfe, pc⟩ := run.entry
+    exact ⟨e, List.mem_filterMap.mpr ⟨some e, (List.of_mem_zip hfe).2, rfl⟩, pc⟩
+  refine ⟨N, tr, h0, hn, ht, rt, fun j => ?_, rp, en⟩
   induction j with
   | zero =>
     intro _
@@ -456,7 +493,7 @@ theorem program_flow_sound {p : Sierra} {c : Casm} {cert : Cert} {md : Meta} {r 
           g ≠ .unmodeled ∧ ins.throughCell m (tr k) = some cell := by
   simp only [verifyFlow, Bool.and_eq_true, decide_eq_true_eq] at ok
   obtain ⟨⟨fits, flow⟩, modeled⟩ := ok
-  obtain ⟨N, tr, h0, hn, ht, rt, inv⟩ := flow_trace fits flow run
+  obtain ⟨N, tr, h0, hn, ht, rt, inv, _⟩ := flow_trace fits flow run
   refine ⟨N, tr, h0, hn, ht, fun Lay seg cell k hf => ?_⟩
   obtain ⟨hk, lo, acc, _⟩ := hf
   rcases (inv k (by omega)).pc with ⟨o, pc, st⟩ | ⟨rtk, _⟩

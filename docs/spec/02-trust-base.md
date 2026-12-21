@@ -167,8 +167,8 @@ the ledger of first accesses
 
 | Write site | Freshness (`HeapFirst` at the store) | Premises |
 |------------|--------------------------------------|----------|
-| `into_box<n>`, `n > 0` | Proved (`AllocatorContract.intoBox_fresh`, `Fresh.box_fresh`, `Fresh.program_box_fresh`) | The contract, and the decidable artifact check `Fresh.boxOk` (the `AllocConstantSize { size: n, dst: [ap + 0] }` hint at the statement's first word, and the registry's code at that word) |
-| `array_new` | No store (`arrayNew_no_claim`) | None |
+| `into_box<n>`, `n > 0` | Proved at every store step (`AllocatorContract.intoBox_fresh`, `Fresh.box_fresh`, `Write.program_write_fresh`) | The contract, and the decidable artifact check `Fresh.boxOk` (the `AllocConstantSize { size: n, dst: [ap + 0] }` hint at the statement's first word, and the registry's code at that word) and `Write.verifyWrite` (below) |
+| `array_new` | No store (`arrayNew_no_claim`); every step at it allocates a fresh, disjoint segment (`Write.program_write_fresh`) | The contract, and `Write.newOk` (the `AllocSegment { dst: [ap + 0] }` site at the statement's first word) |
 | `array_append` | Proved only under `AppendProvenance` (`AllocatorContract.append_fresh`) | The contract and `AppendProvenance`, which is **open**: it is neither proved nor part of this contract |
 | `blake2s` | Open | Its opcode extension reads and writes memory outside `Accesses` |
 
@@ -180,22 +180,53 @@ second Sierra's linear use of arrays. It fails as soon as an earlier step
 read the cell the append stores (`AppendProvenance.not_of_read`). Until it
 is discharged, array-ownership rows stay open.
 
-These theorems quantify over steps at a statement's first word. That
-every step at a store's word was preceded by that entry step (no jump
-into the middle of the block) is a control-flow fact these theorems do
-not use. The separate control-flow check `Flow.verifyFlow`
+`Fresh.box_fresh` quantifies over steps at a statement's first word. The
+control-flow check `Flow.verifyFlow`
 ([`SierraCasm/OwnershipFlow.lean`](../../checker/HairyCairoChecker/SierraCasm/OwnershipFlow.lean))
 proves, without new trust, that every live step is at a listed
 instruction start (relative jumps, `jnz` and `call` with immediate
 targets, `ret` only at return statements, with a frame-chain invariant
-for return addresses). So no heap access is made by executing an
-immediate slot (`Flow.program_flow_sound`). It does not yet exclude a
-jump to a later instruction of the same block.
+whose saved return addresses are return sites of `call` entries). So no
+heap access is made by executing an immediate slot
+(`Flow.program_flow_sound`).
+
+`Write.verifyWrite`
+([`SierraCasm/OwnershipWrite.lean`](../../checker/HairyCairoChecker/SierraCasm/OwnershipWrite.lean))
+adds the guard check `guardOk`: every instruction of an `into_box` block
+but the first is guarded, may be entered only by falling through from
+the previous instruction, and is no jump, `jnz` or `call` target, no
+`call` return site and no function entry. `back_step` and `chain` then
+show that every step at the `j`-th store is `j` steps after a step at
+the block's first word, so `Write.program_write_fresh` states freshness
+at every store step, not only at entry. `verifyWrite` also refuses any
+program with a `blake2s` instruction (`noBlake`), because `Accesses`
+does not model the memory of that opcode extension. Controls:
+`demo_guard`, `demo_guard_jump`, `demo_blake`.
 
 The id `alloc.segments` follows the opt-in vocabulary of the trusted
-contracts policy: the release gate may count an allocation or array
-ownership row as discharged by it only under an explicit policy that
-names the id, and the default is off.
+contracts policy ([`tools/trust-policy.json`](../../tools/trust-policy.json),
+format `hc-trust-policy/v1`, which declares the id, pins the contract
+module by hash and enables nothing). The ownership receipt
+(`hc-check/ownership/v2`) keeps `open: ["write freshness"]` and records
+the contract in a separate `contract` field: the id, the premise
+`HairyCairoSpec.Trust.AllocatorContract`, the theorem
+`HairyCairoChecker.V1.Write.program_write_fresh`, `verified`
+(`Write.contractOk`: the artifact's sites derive and `verifyWrite`
+holds), the allocation sites and the `fresh` statements (every
+`into_box` and `array_new`). It still lists `array_append provenance`
+and `blake2s accesses` as open.
+
+The release gate (`tools/check_release_coverage.py`) closes an
+allocation line under the contract only when it is run with
+`--assume alloc.segments` (`make production-preflight
+HC_ASSUME=alloc.segments`), the receipt is verified, pinned and its
+`fresh` list matches the statements, the contract is verified, its
+sites equal the allocation hints recomputed from the reference CASM, and
+the program has no `blake2s` statement. A line closes only when every
+statement in it does. Array-ownership lines are never closed, because
+`array_append` freshness depends on `AppendProvenance`. The default is
+off. The gate always prints the open-line count with the policy off and
+with the selected policy on.
 
 ### Price authority
 

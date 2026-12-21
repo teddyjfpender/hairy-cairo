@@ -11,6 +11,16 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 import check_release_coverage as gate  # noqa: E402
 
 
+def ownership(writes=(), fresh=(), verified=True, contract=False, sites=()):
+    """A pinned ownership receipt with its allocator-contract field."""
+    return dict(deepcopy(gate.auto.OWNERSHIP), verified=verified, writes=list(writes),
+                contract=dict(deepcopy(gate.auto.OWNERSHIP_CONTRACT), verified=contract,
+                              sites=list(sites), fresh=list(fresh)))
+
+
+ALLOC = frozenset({gate.auto.ALLOCATOR})
+
+
 class Qualification(unittest.TestCase):
     def setUp(self):
         self.checker = Path(__file__)
@@ -43,7 +53,7 @@ class Qualification(unittest.TestCase):
                 route: dict(format="hc-check/operation-coverage/v2", scope="standalone-specializations",
                             upstream="cairo-lang-" + version, production=False, statements=28,
                             every_invocation=False, obligations=[], backend=deepcopy(receipt["backend"]),
-                            ownership=dict(deepcopy(gate.auto.OWNERSHIP), verified=True, writes=[]),
+                            ownership=ownership(),
                             rows=[[11, "function_call", None] if i in (20, 24) else
                                   [7, "bool_xor_impl", "hc-math/bool/v1"] for i in range(27)] + [None])
                 for route, receipt in receipts.items()}
@@ -58,7 +68,7 @@ class Qualification(unittest.TestCase):
         self.catalog = dict(upstream=gate.math.VERSION, ids=ids)
         self.math = dict(upstream=gate.math.VERSION, disjoint_groups=dict(bridge_and_local_witness=ids.copy()))
 
-    def gaps(self):
+    def gaps(self, assumed=frozenset()):
         with patch.object(gate.auto, "pinned", return_value=["boolean_ops"]), \
              patch.object(gate.auto.semantic, "verify", return_value={}), \
              patch.object(gate.auto.entry_coverage, "review", return_value={}), \
@@ -72,7 +82,7 @@ class Qualification(unittest.TestCase):
              patch.object(gate.auto, "digest", side_effect=lambda f:
                           sha256(self.program).hexdigest() if f.name == "program.sierra.json" else "f" * 64), \
              patch.object(Path, "read_bytes", return_value=self.program):
-            return gate.gaps(self.report, self.catalog, self.math, self.checker, self.rules)
+            return gate.gaps(self.report, self.catalog, self.math, self.checker, self.rules, assumed)
 
     def test_funded_totals_are_checked_separately(self):
         self.report["checker_sha256"] = "f"*64
@@ -184,19 +194,130 @@ class Qualification(unittest.TestCase):
             report["rows"][0] = None
 
     def test_ownership_receipt_discharges_nothing(self):
-        """A verified receipt leaves write freshness open, so every row stays."""
-        receipt = dict(deepcopy(gate.auto.OWNERSHIP), verified=True, writes=[0, 1, 2])
+        """Without the opt-in policy a verified receipt leaves every row."""
+        receipt = ownership([0, 1, 2], [0, 2], contract=True, sites=[5, 9])
         rows = [[0, "array_new", None], [1, "array_append", None], [2, "into_box", None]]
         gate.auto.inspect_ownership(rows, receipt)
         report = dict(rows=rows, obligations=[[0, "allocation"], [2, "allocation"]], ownership=receipt)
+        expected = ["2.22.0/array_ops/reference: unproved allocation at statements 0,2",
+                    "2.22.0/array_ops/reference: unproved array ownership at statements 0,1"]
         for paired in (True, False):
-            self.assertEqual(gate.premise_gaps("2.22.0", "array_ops", "reference", report, paired), [
-                "2.22.0/array_ops/reference: unproved allocation at statements 0,2",
-                "2.22.0/array_ops/reference: unproved array ownership at statements 0,1"])
+            self.assertEqual(gate.premise_gaps("2.22.0", "array_ops", "reference", report, paired), expected)
+            self.assertEqual(gate.premise_gaps("2.22.0", "array_ops", "reference", report, paired,
+                                               frozenset(), [5, 9]), expected)
         for key, value in (("open", []), ("open", ["write freshness", "allocation"]), ("writes", [0, 1]),
-                           ("premises", []), ("format", "hc-check/ownership/v2"), ("extra", True)):
+                           ("premises", []), ("format", "hc-check/ownership/v1"), ("extra", True)):
             with self.subTest(key=key), self.assertRaisesRegex(ValueError, "ownership receipt"):
                 gate.auto.inspect_ownership(rows, dict(receipt, **{key: value}))
+
+    def test_allocator_contract_is_opt_in(self):
+        """Under alloc.segments the allocation line closes; array ownership never does."""
+        rows = [[0, "array_new", None], [1, "array_append", None], [2, "into_box", None]]
+        receipt = ownership([0, 1, 2], [0, 2], contract=True, sites=[9, 5])
+        report = dict(rows=rows, obligations=[[0, "allocation"], [2, "allocation"]], ownership=receipt)
+        ownership_line = "2.22.0/array_ops/reference: unproved array ownership at statements 0,1"
+        allocation_line = "2.22.0/array_ops/reference: unproved allocation at statements 0,2"
+
+        def on(report, sites=None):
+            gate.auto.inspect_ownership(report["rows"], report["ownership"])
+            return gate.premise_gaps("2.22.0", "array_ops", "reference", report, True, ALLOC, sites)
+        self.assertEqual(on(report), [ownership_line])
+        self.assertEqual(on(report, [5, 9]), [ownership_line])
+        # Policy off, by default and with an unrelated id.
+        self.assertEqual(gate.premise_gaps("2.22.0", "array_ops", "reference", report, True),
+                         [allocation_line, ownership_line])
+        self.assertEqual(gate.premise_gaps("2.22.0", "array_ops", "reference", report, True,
+                                           frozenset({"air.pedersen"})), [allocation_line, ownership_line])
+        # Extra (or missing) site against the CASM keeps the line.
+        self.assertEqual(on(report, [5, 9, 12]), [allocation_line, ownership_line])
+        self.assertEqual(on(report, [5]), [allocation_line, ownership_line])
+        # Contract not verified, or the receipt not verified, keeps the line.
+        for edit in (dict(contract=False), dict(verified=False)):
+            with self.subTest(edit=edit):
+                forged = dict(report, ownership=ownership([0, 1, 2], [0, 2], **{
+                    "contract": True, "sites": [5, 9], **edit}))
+                self.assertEqual(on(forged), [allocation_line, ownership_line])
+        # Unverifiable sites.
+        forged = dict(report, ownership=ownership([0, 1, 2], [0, 2], contract=False))
+        forged["ownership"]["contract"]["sites"] = None
+        self.assertEqual(on(forged), [allocation_line, ownership_line])
+        # A blake2s program: its allocation is never closed, nor are the others.
+        blake = dict(rows=rows + [[3, "blake2s_compress", None]],
+                     obligations=[[0, "allocation"], [2, "allocation"], [3, "allocation"]],
+                     ownership=ownership([0, 1, 2], [0, 2], contract=True, sites=[5, 9]))
+        self.assertEqual(on(blake), ["2.22.0/array_ops/reference: unproved allocation at statements 0,2,3",
+                                     ownership_line])
+        # Partial closure keeps the whole line: a forged smaller fresh list is refused.
+        partial = dict(report, ownership=ownership([0, 1, 2], [0], contract=True, sites=[5, 9]))
+        with self.assertRaisesRegex(ValueError, "contract sites differ"):
+            on(partial)
+
+    def test_allocator_contract_receipt_mutants(self):
+        rows = [[0, "array_new", None], [1, "array_append", None], [2, "into_box", None]]
+        receipt = ownership([0, 1, 2], [0, 2], contract=True, sites=[5, 9])
+        gate.auto.inspect_ownership(rows, receipt)
+        mutants = {
+            "forged_id": ("id", "alloc.all"),
+            "forged_premise": ("premise", "HairyCairoSpec.Trust.Anything"),
+            "stale_theorem": ("theorem", "HairyCairoChecker.V1.Fresh.program_box_fresh"),
+            "nothing_open": ("open", []),
+            "more_discharged": ("discharges", ["write freshness", "array ownership"]),
+            "extra_fresh_site": ("fresh", [0, 1, 2]),
+            "missing_fresh_site": ("fresh", [2]),
+            "verified_type": ("verified", 1),
+            "bad_sites": ("sites", [-1]),
+            "string_sites": ("sites", "5,9"),
+            "extra_key": ("assumed", True),
+        }
+        for name, (key, value) in mutants.items():
+            with self.subTest(name=name), self.assertRaisesRegex(ValueError, "ownership receipt"):
+                gate.auto.inspect_ownership(rows, dict(receipt, contract=dict(receipt["contract"], **{key: value})))
+        with self.assertRaisesRegex(ValueError, "ownership receipt"):
+            gate.auto.inspect_ownership(rows, dict(receipt, contract=dict(receipt["contract"], sites=None)))
+        missing = dict(receipt)
+        del missing["contract"]
+        with self.assertRaisesRegex(ValueError, "invalid ownership receipt"):
+            gate.auto.inspect_ownership(rows, missing)
+
+    def test_trust_policy_declares_without_enabling(self):
+        declared = gate.auto.trust_policy()
+        self.assertEqual(set(declared), {gate.auto.ALLOCATOR})
+        scopes, theorem, premise = declared[gate.auto.ALLOCATOR]
+        self.assertEqual((scopes, theorem, premise), ({"allocation"}, gate.auto.OWNERSHIP_CONTRACT["theorem"],
+                                                      gate.auto.OWNERSHIP_CONTRACT["premise"]))
+        self.assertEqual(gate.assumed_contracts([], False), frozenset())
+        self.assertEqual(gate.assumed_contracts(["alloc.segments"], False), ALLOC)
+        self.assertEqual(gate.assumed_contracts([], True), ALLOC)
+        with self.assertRaises(SystemExit):
+            gate.assumed_contracts(["alloc.everything"], False)
+        policy = json.loads(gate.auto.TRUST_POLICY.read_text())
+        for edit in (dict(enabled=["alloc.segments"]),
+                     dict(modules={k: "0" * 64 for k in policy["modules"]})):
+            with self.subTest(edit=edit), patch.object(Path, "read_text", return_value=json.dumps({**policy, **edit})), \
+                    self.assertRaises(ValueError):
+                gate.auto.trust_policy()
+        # The receipt's contract must match the declared policy.
+        rows = [[2, "into_box", None]]
+        report = dict(rows=rows, obligations=[[0, "allocation"]],
+                      ownership=ownership([0], [0], contract=True, sites=[3]))
+        report["ownership"]["contract"]["theorem"] = "HairyCairoChecker.V1.Write.other"
+        with self.assertRaisesRegex(ValueError, "trust policy"):
+            gate.premise_gaps("2.22.0", "boxes", "reference", report, True, ALLOC)
+
+    def test_gate_reports_both_views(self):
+        self.report["checker_sha256"] = "f" * 64
+        for profile in self.report["profiles"].values():
+            for route in ("reference", "native"):
+                proof = profile["cases"][0]["operations"][route]
+                proof["ownership"]["contract"]["verified"] = True
+        # gaps() patches digest, so load the pinned policy before it does.
+        declared = gate.auto.trust_policy()
+        with patch.object(gate.auto, "alloc_sites", return_value=[]) as sites, \
+                patch.object(gate.auto, "trust_policy", return_value=declared):
+            self.assertEqual(self.gaps(), [])
+            sites.assert_not_called()
+            self.assertEqual(self.gaps(ALLOC), [])
+            self.assertTrue(sites.called)
 
     def test_no_implicit_source_policy_or_old_receipt(self):
         self.report["checker_sha256"] = "f" * 64
@@ -224,7 +345,8 @@ class Qualification(unittest.TestCase):
         for route in ("reference", "native"):
             for edit in ("unsupported", "missing", "short", "as_return", "as_invocation", "id", "name", "rule",
                          "stale", "production", "profile", "partial", "detached", "summary", "scope",
-                         "no_ownership", "fresh_claimed", "premise_dropped", "theorem", "verified", "writes"):
+                         "no_ownership", "fresh_claimed", "premise_dropped", "theorem", "verified", "writes",
+                         "no_contract", "contract_forged", "contract_fresh"):
                 with self.subTest(route=route, edit=edit):
                     cases[0] = row = deepcopy(original)
                     proof = row["operations"][route]
@@ -272,6 +394,12 @@ class Qualification(unittest.TestCase):
                         proof["ownership"]["verified"] = 1
                     elif edit == "writes":
                         proof["ownership"]["writes"] = [0]
+                    elif edit == "no_contract":
+                        del proof["ownership"]["contract"]
+                    elif edit == "contract_forged":
+                        proof["ownership"]["contract"]["id"] = "air.pedersen"
+                    elif edit == "contract_fresh":
+                        proof["ownership"]["contract"]["fresh"] = [0]
                     issues = self.gaps()
                     self.assertEqual(len(issues), 2 if edit == "missing" else 1)
                     if edit == "missing":

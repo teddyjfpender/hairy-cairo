@@ -78,6 +78,7 @@ ALLOC_CHECK = MIX_CHECK.with_name("Allocator.lean")
 FRESH_SPEC = BASE / "Refine/OwnershipFresh.lean"
 FRESH_CHECK = MIX_CHECK.with_name("OwnershipFresh.lean")
 FLOW_CHECK = MIX_CHECK.with_name("OwnershipFlow.lean")
+WRITE_CHECK = MIX_CHECK.with_name("OwnershipWrite.lean")
 CONV_SPEC = BASE / "Source/Conversions.lean"
 CONV_POLICY = TRANSLATION.with_name("Conversions.lean")
 CONV_LAW = TRANSLATION.with_name("ConversionLaw.lean")
@@ -244,6 +245,7 @@ open HairyCairoSpec.Source.Addition
     FRESH_SPEC: "",
     FRESH_CHECK: "",
     FLOW_CHECK: "",
+    WRITE_CHECK: "",
     GUARANTEES: """
 open HairyCairoSpec.Source.GuaranteeSource
 #guard (Call.zero 0).values == [-5]
@@ -304,6 +306,16 @@ MUTANTS = [
     (FLOW_CHECK, "flow_trace", "entries.all t.start", "true"),
     (FLOW_CHECK, "modeledOk_at", "f.any fun g => g != .unmodeled", "true"),
     (FLOW_CHECK, "demo_flow", "demoAppend.code ++ [retInstr]", "demoAppend.code"),
+    # Write freshness at every write site: the guard clauses, the blake2s
+    # refusal, the into_box artifact check and the jump control are load-bearing.
+    (WRITE_CHECK, "guard_entry", "entries.all (fun e => !prot g e) &&", "true &&"),
+    (WRITE_CHECK, "guard_func", "e.1 != e'.1 || e.2 == e'.2", "true"),
+    (WRITE_CHECK, "transfer_call", "| .call tg _ => !prot g (o + ins.size) && tgtOk g o tg",
+     "| .call tg _ => tgtOk g o tg"),
+    (WRITE_CHECK, "fall_back", "!prot g (o + ins.size) || g.contains (o + ins.size, o)", "true"),
+    (WRITE_CHECK, "program_write_fresh", "Fresh.boxOk p c cert md envs sites && newOk", "newOk"),
+    (WRITE_CHECK, "demo_guard_jump", "#[some (⟨.jump (.imm 2) true, false⟩, none)", "#[some (⟨.jump (.imm 3) true, false⟩, none)"),
+    (WRITE_CHECK, "demo_blake", "    | some (ins, _) => !isBlake ins", "    | some (ins, _) => true"),
     (FRESH_CHECK, "demo_box_contractB", "[⟨0, tmp 0, some 2⟩]", "[⟨0, tmp 0, some 3⟩]"),
     # The allocator contract: the floor bound, freshness, disjointness, the
     # derived floor, the exact hint rendering, the decided freshness and the
@@ -1057,7 +1069,9 @@ PROOFS = {
           "alloc_above", "no_early", "apart", "layout_floor", "layout_loaded", "classify_alloc",
           "contractB_sound", "demo_degenerate",
           "_root_.HairyCairoSpec.Trust.AllocatorContract.append_fresh", "AppendProvenance.not_of_read", "box_fresh", "loaded_slice",
-          "demo_box_contractB", "inv_step", "flow_trace", "modeledOk_at", "demo_flow"}
+          "demo_box_contractB", "inv_step", "flow_trace", "modeledOk_at", "demo_flow",
+          "guard_entry", "guard_func", "transfer_call", "fall_back", "program_write_fresh",
+          "demo_guard_jump", "demo_blake"}
 
 
 def trial(path, original, obligation, before, after):

@@ -194,14 +194,32 @@ private def receiptJson (sierraDigest : String) (casm cert : ByteArray)
 
 /-- The ownership receipt of an accepted program. `verified` is `Own.verifyProgram`;
 `program_sound` then gives every live run a placed ledger of first heap accesses.
-Write freshness stays open, so this receipt discharges no proof scope. -/
+Without a trusted premise write freshness stays open (`open`). The separate
+`contract` field records what the opt-in allocator contract `alloc.segments`
+(`HairyCairoSpec.Trust.AllocatorContract`) discharges: when `verified`
+(`Write.contractOk`: the artifact's allocation sites derive and the program
+passes `Write.verifyWrite` for them), `Write.program_write_fresh` proves the
+write obligation of each statement in `fresh` (every `into_box` and
+`array_new`) under the contract. `array_append` and `blake2s` stay open. -/
 private def ownershipJson (p : V1.Sierra) (c : V1.Casm) (t : V1.Cert) (md : V1.Meta) (r : V1.Report) : Json :=
-  Json.mkObj [("format", .str "hc-check/ownership/v1"),
+  let nats (xs : List Nat) : Json := .arr (xs.map fun i => Json.num (i : Nat)).toArray
+  let sites := match V1.Alloc.allocSites c with
+    | some s => nats (s.map (·.pc))
+    | none => .null
+  Json.mkObj [("format", .str "hc-check/ownership/v2"),
     ("theorem", .str "HairyCairoChecker.V1.Own.program_sound"),
     ("verified", .bool (V1.Own.verifyProgram p c t md r.envs)),
     ("premises", .arr #[.str "segment layout", .str "bounded addresses"]),
     ("open", .arr #[.str "write freshness"]),
-    ("writes", .arr ((V1.Own.writeStatements p c t md).map fun i => Json.num (i : Nat)).toArray)]
+    ("writes", nats (V1.Own.writeStatements p c t md)),
+    ("contract", Json.mkObj [("id", .str "alloc.segments"),
+      ("premise", .str "HairyCairoSpec.Trust.AllocatorContract"),
+      ("theorem", .str "HairyCairoChecker.V1.Write.program_write_fresh"),
+      ("discharges", .arr #[.str "write freshness"]),
+      ("open", .arr #[.str "array_append provenance", .str "blake2s accesses"]),
+      ("verified", .bool (V1.Write.contractOk p c t md r.envs)),
+      ("sites", sites),
+      ("fresh", nats (V1.Write.freshStatements p c t md))])]
 
 private def readWord (s : String) : Except String HairyCairoSpec.Felt := do
   let some n := s.toNat? | throw "OBL-AUTO-RUN: invalid memory word"

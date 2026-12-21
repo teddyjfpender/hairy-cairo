@@ -29,19 +29,47 @@ def word_gaps(version, name, route, report, paired):
             for i in producers]
 
 
-def premise_gaps(version, name, route, report, paired):
+def contract_closed(report, assumed, sites=None):
+    """Allocation statements the allocator contract closes, under the opt-in policy only.
+
+    Requires a verified, pinned receipt (auto.inspect_ownership) whose contract
+    is verified, whose allocation sites equal those recomputed from the CASM
+    when it is available (`sites`), and a program with no blake2s statement.
+    With the default empty policy this set is empty."""
+    if auto.ALLOCATOR not in assumed:
+        return set()
+    receipt = report["ownership"]
+    contract = receipt["contract"]
+    scopes, theorem, premise = auto.trust_policy()[auto.ALLOCATOR]
+    auto.ensure(theorem == contract["theorem"] and premise == contract["premise"],
+                "ownership receipt contract differs from the trust policy")
+    if not (receipt["verified"] and contract["verified"] and contract["sites"] is not None):
+        return set()
+    if sites is not None and sorted(contract["sites"]) != sites:
+        return set()
+    if any(site is not None and site[1].startswith("blake2s") for site in report["rows"]):
+        return set()
+    return {(i, scope) for i in contract["fresh"] for scope in scopes}
+
+
+def premise_gaps(version, name, route, report, paired, assumed=frozenset(), sites=None):
     """Only an exact paired source policy can account for its indexed premises."""
     covered = auto.SOURCE_OBLIGATIONS.get(name) if paired else None
     by_scope = {}
     if covered is None or json.dumps(covered) != json.dumps(report["obligations"]):
         for index, scope in report["obligations"]:
             by_scope.setdefault(scope, []).append(index)
+    # All or nothing: a line closes only when every listed statement of that
+    # scope is closed. Under the allocator contract (opt-in `alloc.segments`)
+    # Write.program_write_fresh proves the write obligation of every into_box
+    # and array_new; blake2s allocation is never closed.
+    closed = contract_closed(report, assumed, sites)
+    by_scope = {scope: indices for scope, indices in by_scope.items()
+                if not all((i, scope) in closed for i in indices)}
     # A descriptor equation alone cannot establish that the physical write
     # is fresh, nonwrapping, exclusive or in the same composed execution.
-    # The ownership receipt (checked by auto.inspect_ownership) proves the
-    # first-access ledger of each run is placed, exclusive and nonwrapping,
-    # but it pins "write freshness" as open, so it discharges neither
-    # allocation nor array ownership and no row is skipped on it.
+    # array_append freshness needs AppendProvenance, which is open even under
+    # the allocator contract, so array ownership is never skipped.
     for i, site in enumerate(report["rows"]):
         if site is not None and site[1] in ("array_new", "array_append"):
             by_scope.setdefault("array ownership", []).append(i)
@@ -49,24 +77,34 @@ def premise_gaps(version, name, route, report, paired):
             for scope, indices in by_scope.items()]
 
 
-def operation_gaps(version, base, row, raw, rules, paired):
-    """Require the same builder and declaration at each reference and native statement."""
+def operation_gaps(version, base, row, raw, rules, paired, assumed=frozenset()):
+    """Require the same builder and declaration at each reference and native statement.
+
+    Returns the open lines with the trust policy off and with `assumed` on,
+    in the same order. Only premise lines can differ between the views."""
     name = row["case"]
     reports = row.get("operations")
     routes = ["reference", "native"]
     auto.ensure(isinstance(reports, dict) and set(reports) == set(routes), "missing operation report")
-    issues = []
+    off, on = [], []
     for route in routes:
         if route == "native":
             auto.ensure(isinstance(row.get("native_sierra"), str), "missing native Sierra")
             raw = row["native_sierra"].encode("utf-8")
         backend = row["source_receipts"][route]["backend"] if paired else None
         _, missing = auto.inspect_operations(version, raw, reports[route], rules, backend)
+        sites = None
         if route == "reference":
-            auto.ensure(reports[route]["backend"]["casm_sha256"] == auto.digest(base / name / "program.casm.json"),
+            casm = base / name / "program.casm.json"
+            auto.ensure(reports[route]["backend"]["casm_sha256"] == auto.digest(casm),
                         "operation report for wrong reference CASM")
-        issues.extend(word_gaps(version, name, route, reports[route], paired))
-        issues.extend(premise_gaps(version, name, route, reports[route], paired))
+            if auto.ALLOCATOR in assumed and reports[route]["ownership"]["contract"]["verified"]:
+                sites = auto.alloc_sites(casm)
+        words = word_gaps(version, name, route, reports[route], paired)
+        off.extend(words)
+        on.extend(words)
+        off.extend(premise_gaps(version, name, route, reports[route], paired))
+        on.extend(premise_gaps(version, name, route, reports[route], paired, assumed, sites))
         if paired:
             receipt = row["source_receipts"][route]
             pairs = auto.check_calls(name, json.loads(raw), receipt)
@@ -75,16 +113,24 @@ def operation_gaps(version, base, row, raw, rules, paired):
                         "direct and local coverage must be disjoint")
             del missing["function_call"]
         if missing:
-            issues.append(f"{version}/{name}/{route}: {sum(missing.values())} uncovered invocations "
-                          f"across {len(missing)} operation IDs")
-    return issues
+            line = (f"{version}/{name}/{route}: {sum(missing.values())} uncovered invocations "
+                    f"across {len(missing)} operation IDs")
+            off.append(line)
+            on.append(line)
+    return off, on
 
 
-def gaps(coverage, catalog, evidence, checker, rules):
+def gaps_both(coverage, catalog, evidence, checker, rules, assumed=frozenset()):
+    """The open lines with the trust policy off, and with `assumed` on."""
     auto.ensure(coverage["format"] == "hc-automatic-coverage/v2" and coverage["mode"] == "metered"
                 and coverage["production"] is False and coverage["checker_sha256"] == auto.digest(checker)
                 and set(coverage["profiles"]) == set(auto.MANIFESTS), "missing or stale checker or profile")
-    issues = []
+    issues, issues_on = [], []
+
+    def both(line):
+        issues.append(line)
+        issues_on.append(line)
+
     for version, profile in coverage["profiles"].items():
         base = auto.LEGACY if version == "2.19.6" else auto.CURRENT
         cases = auto.pinned(version, base)
@@ -114,26 +160,33 @@ def gaps(coverage, catalog, evidence, checker, rules):
             auto.ensure((row["functions"], row["statements"]) ==
                         (len(program["funcs"]), len(program["statements"])), f"{name} scope differs")
             if row["status"] != "typed" or row["signature_refusals"] != []:
-                issues.append(f"{version}/{name}: incomplete typing")
+                both(f"{version}/{name}: incomplete typing")
             for route, result in row["semantics"].items():
                 if "refusal" in result:
-                    issues.append(f"{version}/{name}/{route}: unproved whole-program semantic typing")
+                    both(f"{version}/{name}/{route}: unproved whole-program semantic typing")
             paired = False
             try:
                 auto.verify_source_evidence(version, base, row, paired=True)
                 paired = True
             except ValueError as exc:
-                issues.append(f"{version}/{name}: missing paired source proof ({exc})")
+                both(f"{version}/{name}: missing paired source proof ({exc})")
             try:
-                issues.extend(operation_gaps(version, base, row, raw, rules, paired))
+                off, on = operation_gaps(version, base, row, raw, rules, paired, assumed)
+                issues.extend(off)
+                issues_on.extend(on)
             except (KeyError, TypeError, ValueError) as exc:
-                issues.append(f"{version}/{name}: invalid operation coverage ({exc})")
+                both(f"{version}/{name}: invalid operation coverage ({exc})")
     ids = math.names("catalog", catalog["ids"])
     proved = math.names("constructive witnesses", evidence["disjoint_groups"]["bridge_and_local_witness"])
     auto.ensure(catalog["upstream"] == evidence["upstream"] == math.VERSION and
                 len(ids) == 288 and proved <= ids, "wrong mathematical inventory")
-    issues.extend(f"{name}: missing bridge" for name in sorted(ids - proved))
-    return issues
+    bridges = [f"{name}: missing bridge" for name in sorted(ids - proved)]
+    return issues + bridges, issues_on + bridges
+
+
+def gaps(coverage, catalog, evidence, checker, rules, assumed=frozenset()):
+    """The open lines under `assumed` (the default empty policy is the off view)."""
+    return gaps_both(coverage, catalog, evidence, checker, rules, assumed)[1]
 
 
 def replay_gaps(coverage, work):
@@ -181,22 +234,51 @@ def replay_gaps(coverage, work):
     return issues
 
 
+def assumed_contracts(assume, assume_all):
+    """The opt-in policy: explicitly named declared ids only. Default off."""
+    declared = set(auto.trust_policy())
+    if assume_all:
+        return frozenset(declared)
+    named = {ident for group in assume for ident in group.split(",") if ident}
+    unknown = sorted(named - declared)
+    if unknown:
+        raise SystemExit(f"unknown trusted contract {', '.join(unknown)}; declared: {', '.join(sorted(declared))}")
+    return frozenset(named)
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("coverage", type=Path)
     parser.add_argument("checker", type=Path)
+    parser.add_argument("--assume", action="append", default=[], metavar="ID[,ID]",
+                        help="count rows that depend only on these declared trusted contracts")
+    parser.add_argument("--assume-all", action="store_true",
+                        help="count rows under every declared trusted contract")
+    parser.add_argument("--summary", type=Path, help="write both views' open lines as JSON")
     args = parser.parse_args()
+    assumed = assumed_contracts(args.assume, args.assume_all)
     catalog = json.loads(math.CATALOG.read_bytes())
     inventory = math.lean_inventory()
     evidence = math.report(catalog, inventory)
     math.check_snapshot(evidence, math.REPORT.read_text())
     rules = {name: group["rules"] for group in inventory["groups"] for name in group["witnesses"]}
     coverage = json.loads(args.coverage.read_bytes())
-    issues = gaps(coverage, catalog, evidence, args.checker, rules)
-    issues.extend(replay_gaps(coverage, args.coverage.parent))
-    if issues:
-        raise SystemExit("Open coverage obligations\n" + "\n".join(issues))
-    print("Coverage preflight passed. Class-level preservation and release review remain separate.")
+    replays = replay_gaps(coverage, args.coverage.parent)
+    # Always report both views. The selected policy decides the exit status.
+    off, on = gaps_both(coverage, catalog, evidence, args.checker, rules, assumed)
+    off, on = off + replays, on + replays
+    names = ",".join(sorted(assumed)) or "none"
+    print(f"Trust policy off: {len(off)} open lines", file=sys.stderr)
+    print(f"Trust policy on ({names}): {len(on)} open lines", file=sys.stderr)
+    if args.summary:
+        args.summary.write_text(json.dumps({"assumed": sorted(assumed), "off": off, "on": on}, indent=1))
+    if on:
+        raise SystemExit("Open coverage obligations\n" + "\n".join(on))
+    if assumed:
+        print(f"Coverage preflight passed under trusted contracts: {names}. "
+              "Class-level preservation and release review remain separate.")
+    else:
+        print("Coverage preflight passed. Class-level preservation and release review remain separate.")
 
 
 if __name__ == "__main__":

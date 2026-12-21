@@ -366,24 +366,74 @@ SOURCE_OBLIGATIONS = {
 }
 
 
-# The ownership receipt applies one theorem under two named premises. Write
-# freshness stays open, so it discharges neither allocation nor array ownership.
+# The ownership receipt applies one theorem under two named premises. Without
+# a trusted premise write freshness stays open. The separate `contract` field
+# records what the opt-in allocator contract `alloc.segments` discharges; the
+# release gate counts it only when the trust policy names that id.
 OWNERSHIP = {
-    "format": "hc-check/ownership/v1",
+    "format": "hc-check/ownership/v2",
     "theorem": "HairyCairoChecker.V1.Own.program_sound",
     "premises": ["segment layout", "bounded addresses"],
     "open": ["write freshness"],
 }
 OWNERSHIP_WRITES = ("array_new", "array_append", "into_box")
+ALLOCATOR = "alloc.segments"
+OWNERSHIP_CONTRACT = {
+    "id": ALLOCATOR,
+    "premise": "HairyCairoSpec.Trust.AllocatorContract",
+    "theorem": "HairyCairoChecker.V1.Write.program_write_fresh",
+    "discharges": ["write freshness"],
+    "open": ["array_append provenance", "blake2s accesses"],
+}
+# Statements whose write obligation the contract theorem covers.
+CONTRACT_WRITES = ("array_new", "into_box")
+TRUST_POLICY = ROOT / "tools/trust-policy.json"
+
+
+def trust_policy():
+    """The declared contract ids, each with the scopes it may close and its theorem.
+
+    Nothing may be enabled in the file: a contract counts only when the release
+    gate is run with --assume naming it. The contract module is pinned by hash."""
+    policy = json.loads(TRUST_POLICY.read_text(encoding="utf-8"))
+    ensure(policy["format"] == "hc-trust-policy/v1" and policy["enabled"] == [],
+           "the trust policy must declare contracts without enabling any")
+    for module, pin in policy["modules"].items():
+        ensure(digest(ROOT / module) == pin, f"trusted contract module {module} changed")
+    declared = {}
+    for c in policy["contracts"]:
+        ensure(c["module"] in policy["modules"] and c["id"] not in declared, "invalid trust policy")
+        declared[c["id"]] = (set(c["scopes"]), c["theorem"], c["contract"])
+    return declared
 
 
 def inspect_ownership(sites, receipt):
     """Pin the receipt and recompute its write statements from the Sierra rows."""
-    ensure(isinstance(receipt, dict) and set(receipt) == {*OWNERSHIP, "verified", "writes"}
+    ensure(isinstance(receipt, dict) and set(receipt) == {*OWNERSHIP, "verified", "writes", "contract"}
            and all(json.dumps(receipt[key]) == json.dumps(value) for key, value in OWNERSHIP.items())
            and type(receipt["verified"]) is bool, "invalid ownership receipt")
     writes = [i for i, site in enumerate(sites) if site is not None and site[1] in OWNERSHIP_WRITES]
     ensure(receipt["writes"] == writes, "ownership receipt write sites differ from the statements")
+    contract = receipt["contract"]
+    ensure(isinstance(contract, dict) and set(contract) == {*OWNERSHIP_CONTRACT, "verified", "sites", "fresh"}
+           and all(json.dumps(contract[key]) == json.dumps(value) for key, value in OWNERSHIP_CONTRACT.items())
+           and type(contract["verified"]) is bool, "invalid ownership receipt contract")
+    pcs = contract["sites"]
+    ensure(pcs is None or (isinstance(pcs, list) and all(type(pc) is int and pc >= 0 for pc in pcs)),
+           "invalid ownership receipt contract sites")
+    ensure(not contract["verified"] or pcs is not None, "ownership receipt contract verified without sites")
+    fresh = [i for i, site in enumerate(sites) if site is not None and site[1] in CONTRACT_WRITES]
+    ensure(contract["fresh"] == fresh, "ownership receipt contract sites differ from the statements")
+
+
+ALLOC_HINTS = ("Core(Core(AllocSegment { ", "Core(Core(AllocConstantSize { ")
+
+
+def alloc_sites(casm):
+    """The word offsets of every allocation hint of a CASM artifact, one per hint."""
+    program = json.loads(Path(casm).read_bytes())
+    return sorted(ins["pc"] for ins in program["instructions"]
+                  for hint in ins["hints"] if hint.startswith(ALLOC_HINTS))
 
 
 def inspect_obligations(sites, uses, counts):

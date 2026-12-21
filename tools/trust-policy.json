@@ -1,0 +1,20 @@
+{
+  "format": "hc-trust-policy/v1",
+  "note": "Declares the opt-in trusted contracts. Nothing here is enabled; the release gate counts a contract row only under --assume (HC_ASSUME).",
+  "enabled": [],
+  "modules": {
+    "spec/HairyCairoSpec/Trust/Allocator.lean": "55fcb4ed1c4f2cd9f57355e78b620c24b4ac3366f27139af71df4b1096ee506d"
+  },
+  "contracts": [
+    {
+      "id": "alloc.segments",
+      "family": "allocator",
+      "contract": "HairyCairoSpec.Trust.AllocatorContract",
+      "module": "spec/HairyCairoSpec/Trust/Allocator.lean",
+      "theorem": "HairyCairoChecker.V1.Write.program_write_fresh",
+      "scopes": [
+        "allocation"
+      ]
+    }
+  ]
+}
