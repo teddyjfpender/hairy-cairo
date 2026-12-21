@@ -114,6 +114,10 @@ The [automatic proof workflow](docs/spec/automatic-proofs.md) constructs
 executions for every field input and checks the returned cell against
 the supplied source. It refuses when a rule or obligation is missing.
 
+Run `make test-products` to check both native products against the independent
+Lean semantics. The [whole-unit workflow](docs/spec/product-proofs.md) can also
+compare compiler revisions or require fewer VM steps for every input.
+
 To check a **closed source** and a concrete execution, supply a new directory
 and the original file. The second command works with the checker alone.
 

@@ -2,6 +2,8 @@
 
 Use `--prove-entry` when the claim must start at a source function and cover every field input. The checker reads the original unit, derives the function's meaning, constructs a finite family of machine executions and checks the return against that meaning. Adding another accepted program takes no Lean edits or hand-authored trace. This is a translation validator for a restricted fragment. The result is always `production: false`.
 
+For both native compilers, use the [whole-unit workflow](product-proofs.md). It also checks proposed optimizations and changes to compiler binaries.
+
 ## Try a new function
 
 Run from the repository root after `make setup lean hs rs`. The source entry and numerical Sierra ID are consumer inputs. For this single declaration the native ID is zero.
@@ -38,7 +40,7 @@ The first replay must reproduce the saved receipt byte for byte. The last comman
 
 ## Scope and refusal
 
-* Cairo 2.19.6 and 2.22.0, one self-contained file, unmetered execution. Supported declarations use `fn`, optional `#[inline(never)]`, scalar `felt252` parameters, one `felt252` result, leading immutable `let` bindings and an expression. Expressions can use canonical unsigned decimal literals below the field modulus, parentheses, addition, subtraction, multiplication, direct calls to earlier helpers and `if x == 0 { y } else { z }`. Line comments are allowed. Helpers expand by positional substitution. Unsupported syntax, modules, shadowing and unresolved names fail closed.
+* Cairo 2.19.6 and 2.22.0, one self-contained file, unmetered execution. Supported declarations use `fn`, optional `#[inline(never)]`, scalar `felt252` parameters, one `felt252` result, leading immutable `let` bindings and an expression. Expressions can use canonical unsigned decimal literals below the field modulus, parentheses, addition, subtraction, multiplication, direct calls to earlier helpers and field equality or inequality in `if x == y { a } else { b }` or `if x != y { a } else { b }`. Line comments are allowed. Helpers expand by positional substitution. Unsupported syntax, modules, shadowing and unresolved names fail closed.
 * Search requires compatible typed lowering, supported Stone instructions, resolvable pointers, stack allocation and finite control flow. It permits 4,096 visited instructions across the tree. The proposed stack capacity is four times the code word count clamped to 16–16,384. The source token and expression expansion limits are 4,096. These are search limits. They never restrict the quantified inputs.
 * Failure to prove a valid program is possible, for example when algebraic simplification is insufficient. The JSON refusal reports function, entry and obligation, with statement and PC when available. Unknown hints, dynamic heap allocation, dictionary protocols, external calls, panic and metered outcomes have no general source construction here. No fallback to sampled execution is permitted.
 * [ERC20](token-preservation.md) has additional, separately scoped class and host proofs. These have different entry, memory, ABI, builtin and gas assumptions. No `source-prove` result authorizes deployment.
@@ -62,9 +64,11 @@ The generator freezes the checker digest before choosing fresh identifiers and c
 
 `build/conform/derived.json` contains the default run's source receipts and resource measurements. `generation_ns` times search. `verification_ns` times automatic typing and cover replay in an already loaded Lean process. `elapsed_ns` and `peak_bytes` measure the separate source checker process via the OS. They exclude compilation. These measurements characterize the generated cases only.
 
-## Existing hand-written proofs
+## Migrating fixed-layout proofs
 
 [Construct.run](../../checker/HairyCairoChecker/Source/Construct.lean) generates a sufficient condition for a fixed-length execution in a symbolic memory. The `derive_casm` tactic uses the instruction table to compute addresses and successors, then checks the fetch, decode, liveness and assertions against memory. `derive_ret` checks a restoring step. The field mix, gas reads and retained scalar product use these rules. Their independent arithmetic laws, exact layouts and metered caller arguments remain in place. For scalar constants and narrowing conversions, `derive_assertions` computes the intermediate states and leaves only arithmetic obligations. Both outcomes of each narrowing check and the final stack writes are replayed on the same memory.
+
+Unsigned addition on both layouts, both open address conversions and the four-limb split also use generated instruction obligations. The split shares one verifier rule across four range-check lanes. Explicit block boundaries keep reduction local. Independent range, carry, frame and memory obligations remain checked.
 
 [Invert.expand](../../checker/HairyCairoChecker/Source/Invert.lean) handles the separate question of what **any** returning execution must satisfy. The decimals proof now reduces both word layouts to common constraints using this rule. Stopping expansion preserves the unresolved execution as a premise. It cannot discharge the premise by exhausting fuel.
 
