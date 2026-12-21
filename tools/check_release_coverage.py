@@ -29,27 +29,45 @@ def word_gaps(version, name, route, report, paired):
             for i in producers]
 
 
-def contract_closed(report, assumed, sites=None):
-    """Allocation statements the allocator contract closes, under the opt-in policy only.
+def contract_holds(report, sites=None):
+    """The receipt's allocator contract is verified for this artifact.
 
     Requires a verified, pinned receipt (auto.inspect_ownership) whose contract
     is verified, whose allocation sites equal those recomputed from the CASM
-    when it is available (`sites`), and a program with no blake2s statement.
-    With the default empty policy this set is empty."""
-    if auto.ALLOCATOR not in assumed:
-        return set()
+    when it is available (`sites`), and a program with no blake2s statement."""
     receipt = report["ownership"]
     contract = receipt["contract"]
-    scopes, theorem, premise = auto.trust_policy()[auto.ALLOCATOR]
+    _, theorem, premise = auto.trust_policy()[auto.ALLOCATOR]
     auto.ensure(theorem == contract["theorem"] and premise == contract["premise"],
                 "ownership receipt contract differs from the trust policy")
     if not (receipt["verified"] and contract["verified"] and contract["sites"] is not None):
-        return set()
+        return False
     if sites is not None and sorted(contract["sites"]) != sites:
+        return False
+    return not any(site is not None and site[1].startswith("blake2s") for site in report["rows"])
+
+
+def contract_closed(report, assumed, sites=None):
+    """The (statement, scope) pairs closed under the opt-in policy only.
+
+    `alloc.segments` closes the scopes it declares at every into_box and
+    array_new. Array ownership needs `alloc.provenance` as well, and a verified
+    append check: Append.program_append_fresh then covers every array_append,
+    and the same contract covers array_new. `alloc.provenance` alone closes
+    nothing. With the default empty policy this set is empty."""
+    if auto.ALLOCATOR not in assumed or not contract_holds(report, sites):
         return set()
-    if any(site is not None and site[1].startswith("blake2s") for site in report["rows"]):
-        return set()
-    return {(i, scope) for i in contract["fresh"] for scope in scopes}
+    policy = auto.trust_policy()
+    contract, append = report["ownership"]["contract"], report["ownership"]["append"]
+    closed = {(i, scope) for i in contract["fresh"] for scope in policy[auto.ALLOCATOR][0]}
+    if auto.PROVENANCE in assumed:
+        scopes, theorem, premise = policy[auto.PROVENANCE]
+        auto.ensure(theorem == append["theorem"] and premise == append["premise"],
+                    "ownership receipt append differs from the trust policy")
+        if append["verified"]:
+            arrays = [i for i in contract["fresh"] if report["rows"][i][1] == "array_new"]
+            closed |= {(i, scope) for i in arrays + append["fresh"] for scope in scopes}
+    return closed
 
 
 def premise_gaps(version, name, route, report, paired, assumed=frozenset(), sites=None):
@@ -63,16 +81,16 @@ def premise_gaps(version, name, route, report, paired, assumed=frozenset(), site
     # scope is closed. Under the allocator contract (opt-in `alloc.segments`)
     # Write.program_write_fresh proves the write obligation of every into_box
     # and array_new; blake2s allocation is never closed.
-    closed = contract_closed(report, assumed, sites)
-    by_scope = {scope: indices for scope, indices in by_scope.items()
-                if not all((i, scope) in closed for i in indices)}
     # A descriptor equation alone cannot establish that the physical write
     # is fresh, nonwrapping, exclusive or in the same composed execution.
-    # array_append freshness needs AppendProvenance, which is open even under
-    # the allocator contract, so array ownership is never skipped.
+    # Append.program_append_fresh proves it for every append of a program, in
+    # one run, only under alloc.segments and alloc.provenance together.
     for i, site in enumerate(report["rows"]):
         if site is not None and site[1] in ("array_new", "array_append"):
             by_scope.setdefault("array ownership", []).append(i)
+    closed = contract_closed(report, assumed, sites)
+    by_scope = {scope: indices for scope, indices in by_scope.items()
+                if not all((i, scope) in closed for i in indices)}
     return [f"{version}/{name}/{route}: unproved {scope} at statements {','.join(map(str, indices))}"
             for scope, indices in by_scope.items()]
 

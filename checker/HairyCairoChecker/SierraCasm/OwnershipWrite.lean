@@ -401,7 +401,7 @@ theorem program_write_fresh {p : Sierra} {c : Casm} {cert : Cert} {md : Meta} {r
   have vf' := vf
   simp only [verifyFlow, Bool.and_eq_true, decide_eq_true_eq] at vf'
   obtain ⟨⟨fits, flow⟩, _⟩ := vf'
-  obtain ⟨N, tr, h0, hn, ht, rt, inv, rp, e, emem, epc⟩ := flow_trace fits flow run
+  obtain ⟨N, tr, h0, hn, ht, rt, inv, rp, _, e, emem, epc⟩ := flow_trace fits flow run
   have bd : base + c.bytecode.toList.length < 2 ^ 64 := by simpa using run.bound
   have back : ∀ k, k < N → ∀ a, (tr (k + 1)).pc = base + a → prot (guardsOf p c cert md r.envs) a = true →
       ∃ b, (a, b) ∈ guardsOf p c cert md r.envs ∧ (tr k).pc = base + b :=

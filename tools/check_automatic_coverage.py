@@ -369,9 +369,10 @@ SOURCE_OBLIGATIONS = {
 # The ownership receipt applies one theorem under two named premises. Without
 # a trusted premise write freshness stays open. The separate `contract` field
 # records what the opt-in allocator contract `alloc.segments` discharges; the
-# release gate counts it only when the trust policy names that id.
+# release gate counts it only when the trust policy names that id. The `append`
+# field records what the second opt-in contract `alloc.provenance` adds to it.
 OWNERSHIP = {
-    "format": "hc-check/ownership/v2",
+    "format": "hc-check/ownership/v3",
     "theorem": "HairyCairoChecker.V1.Own.program_sound",
     "premises": ["segment layout", "bounded addresses"],
     "open": ["write freshness"],
@@ -387,6 +388,14 @@ OWNERSHIP_CONTRACT = {
 }
 # Statements whose write obligation the contract theorem covers.
 CONTRACT_WRITES = ("array_new", "into_box")
+PROVENANCE = "alloc.provenance"
+OWNERSHIP_APPEND = {
+    "id": PROVENANCE,
+    "premise": "HairyCairoSpec.Trust.SegmentProvenance",
+    "requires": [ALLOCATOR],
+    "theorem": "HairyCairoChecker.V1.Append.program_append_fresh",
+    "discharges": ["array_append provenance"],
+}
 TRUST_POLICY = ROOT / "tools/trust-policy.json"
 
 
@@ -409,7 +418,7 @@ def trust_policy():
 
 def inspect_ownership(sites, receipt):
     """Pin the receipt and recompute its write statements from the Sierra rows."""
-    ensure(isinstance(receipt, dict) and set(receipt) == {*OWNERSHIP, "verified", "writes", "contract"}
+    ensure(isinstance(receipt, dict) and set(receipt) == {*OWNERSHIP, "verified", "writes", "contract", "append"}
            and all(json.dumps(receipt[key]) == json.dumps(value) for key, value in OWNERSHIP.items())
            and type(receipt["verified"]) is bool, "invalid ownership receipt")
     writes = [i for i, site in enumerate(sites) if site is not None and site[1] in OWNERSHIP_WRITES]
@@ -424,6 +433,14 @@ def inspect_ownership(sites, receipt):
     ensure(not contract["verified"] or pcs is not None, "ownership receipt contract verified without sites")
     fresh = [i for i, site in enumerate(sites) if site is not None and site[1] in CONTRACT_WRITES]
     ensure(contract["fresh"] == fresh, "ownership receipt contract sites differ from the statements")
+    append = receipt["append"]
+    ensure(isinstance(append, dict) and set(append) == {*OWNERSHIP_APPEND, "verified", "fresh"}
+           and all(json.dumps(append[key]) == json.dumps(value) for key, value in OWNERSHIP_APPEND.items())
+           and type(append["verified"]) is bool, "invalid ownership receipt append")
+    # Append.ownedOk contains Write.verifyWrite, so one cannot hold without the other.
+    ensure(contract["verified"] or not append["verified"], "ownership receipt append verified without its contract")
+    appends = [i for i, site in enumerate(sites) if site is not None and site[1] == "array_append"]
+    ensure(append["fresh"] == appends, "ownership receipt append sites differ from the statements")
 
 
 ALLOC_HINTS = ("Core(Core(AllocSegment { ", "Core(Core(AllocConstantSize { ")

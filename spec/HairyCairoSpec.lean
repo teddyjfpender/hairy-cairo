@@ -74,6 +74,7 @@ import HairyCairoSpec.Refine.OwnershipToken
 import HairyCairoSpec.Refine.OwnershipShape
 import HairyCairoSpec.Refine.OwnershipArray
 import HairyCairoSpec.Refine.OwnershipComposed
+import HairyCairoSpec.Refine.OwnershipAbstract
 import HairyCairoSpec.Refine.MathLocalStore
 import HairyCairoSpec.Refine.MathLocalBox
 import HairyCairoSpec.Refine.MathStoreCursor

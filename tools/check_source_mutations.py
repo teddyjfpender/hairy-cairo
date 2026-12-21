@@ -85,6 +85,9 @@ SHAPE_SPEC = BASE / "Refine/OwnershipShape.lean"
 APPEND_SPEC = BASE / "Refine/OwnershipArray.lean"
 COMPOSED_SPEC = BASE / "Refine/OwnershipComposed.lean"
 COMPOSED_CHECK = MIX_CHECK.with_name("OwnershipComposed.lean")
+RIGHTS_SPEC = BASE / "Refine/OwnershipAbstract.lean"
+RIGHTS_CHECK = MIX_CHECK.with_name("OwnershipAppend.lean")
+RIGHTS_DEMO = MIX_CHECK.with_name("OwnershipAppendControls.lean")
 CONV_SPEC = BASE / "Source/Conversions.lean"
 CONV_POLICY = TRANSLATION.with_name("Conversions.lean")
 CONV_LAW = TRANSLATION.with_name("ConversionLaw.lean")
@@ -258,6 +261,9 @@ open HairyCairoSpec.Source.Addition
     APPEND_SPEC: "",
     COMPOSED_SPEC: "",
     COMPOSED_CHECK: "",
+    RIGHTS_SPEC: "",
+    RIGHTS_CHECK: "",
+    RIGHTS_DEMO: "",
     GUARANTEES: """
 open HairyCairoSpec.Source.GuaranteeSource
 #guard (Call.zero 0).values == [-5]
@@ -351,6 +357,23 @@ MUTANTS = [
     (COMPOSED_SPEC, "check_fn", "P.at? f.entry == some ⟨f.rets, f.params⟩", "true"),
     (COMPOSED_CHECK, "quietB_sound", "decide (c < H.floor) || (List.range j)", "true || (List.range j)"),
     (COMPOSED_CHECK, "run_provenance", "21, [⟨0, ⟨100, 104⟩⟩]⟩", "21, [⟨0, ⟨100, 102⟩⟩]⟩"),
+    # Append rights read off the bytecode: the end test, its advance, the loss
+    # of rights at an unknown pointer, the offset bound, the hint kind, the ap
+    # bound, the join, and each clause of the invariant and store checks.
+    (RIGHTS_SPEC, "Rep.atEnd", "  decide (0 ≤ off) && t.contains", "  true && t.contains"),
+    (RIGHTS_SPEC, "Rep.advance", "t.map fun e => (e.1, e.2 + 1)", "t.map fun e => (e.1, e.2)"),
+    (RIGHTS_SPEC, "Holds.access", "(grow b off s).getD [] else []", "(grow b off s).getD s else []"),
+    (RIGHTS_SPEC, "Holds.access", "(grow b off s).getD [] else []", "(grow b off s).getD [] else s"),
+    (RIGHTS_SPEC, "Rep.learned", "decide (0 ≤ v) && decide (v ≤ e.2)", "decide (0 ≤ v) && true"),
+    (RIGHTS_SPEC, "Holds.mint", "a.pc == o && a.size == none", "a.pc == o && true"),
+    (RIGHTS_SPEC, "moves_sound", "if 0 ≤ v ∧ v < 2 ^ 64 then", "if 0 ≤ v ∧ v < 2 ^ 256 then"),
+    (RIGHTS_SPEC, "Reps.covers", "(t'.all (fun e => t.contains e) && covers ts ts')", "(true && covers ts ts')"),
+    (RIGHTS_CHECK, "rights_trace", "entries.all (fun e => (σ.at e).isEmpty) &&", "true &&"),
+    (RIGHTS_CHECK, "rightsOk_retSite", "    (σ.at (o + ins.size)).isEmpty && (target", "    true && (target"),
+    (RIGHTS_CHECK, "edge_holds", "(target o v).all fun x => (σ.at x).isEmpty", "true"),
+    (RIGHTS_CHECK, "program_append_fresh", "(fun e => e.1 == ins) && ins.isAssert &&", "(fun e => e.1 == ins) && true &&"),
+    (RIGHTS_DEMO, "demo_rights", "top 2 1, top 3 1, []", "top 2 1, top 3 0, []"),
+    (RIGHTS_DEMO, "demo_second_store", "top 1 0, top 2 0, top 1 0, top 1 1", "top 1 0, top 2 0, [], []"),
     # The allocator contract: the floor bound, freshness, disjointness, the
     # derived floor, the exact hint rendering, the decided freshness and the
     # degenerate-layout control must each be load-bearing.
@@ -1107,7 +1130,9 @@ PROOFS = {
           "guard_entry", "guard_func", "transfer_call", "fall_back", "program_write_fresh",
           "demo_guard_jump", "demo_blake",
           "SegmentProvenance.not_of_escape", "Live.revoked", "Owned.not_twice", "Owned.quiet", "Has.free",
-          "stored", "target_iff", "uses_iff", "Good.step", "check_fn", "quietB_sound", "run_provenance"}
+          "stored", "target_iff", "uses_iff", "Good.step", "check_fn", "quietB_sound", "run_provenance",
+          "Rep.atEnd", "Rep.advance", "Holds.access", "Rep.learned", "Holds.mint", "moves_sound", "Reps.covers",
+          "rights_trace", "rightsOk_retSite", "edge_holds", "program_append_fresh", "demo_rights", "demo_second_store"}
 
 
 def trial(path, original, obligation, before, after):

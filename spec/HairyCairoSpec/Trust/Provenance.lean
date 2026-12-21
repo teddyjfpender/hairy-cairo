@@ -8,7 +8,8 @@ moves it to another one. This file states the one consequence of that fact
 which the flat model loses, as a second trusted premise,
 `SegmentProvenance` (id `alloc.provenance`). Like the allocator contract it is
 a `Prop`, never postulated: a theorem that uses it takes it as a hypothesis.
-No receipt and no release gate uses it at present.
+The ownership receipt names it in its own `append` field, and the release gate
+counts it only when the opt-in policy names it together with `alloc.segments`.
 
 * `Opens i d`: allocation `i` was made by an `AllocSegment` hint, and `d` is
   the cell the hint wrote the new segment's base to.

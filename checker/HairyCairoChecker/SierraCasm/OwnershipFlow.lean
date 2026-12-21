@@ -440,6 +440,7 @@ theorem flow_trace {p : Sierra} {c : Casm} {cert : Cert} {md : Meta} {r : Report
       (∀ j, j < N → base + c.bytecode.toList.length ≤ (tr j).pc → Loaded m (tr j).pc retInstr.words) ∧
       (∀ j, j ≤ N → Inv m base c.bytecode.toList (table p c cert md r.envs) s₀.fp (tr j)) ∧
       (∀ j, j < N → ∀ o, retAt p cert o = true → (tr j).pc = base + o → (tr j).fp ≠ s₀.fp) ∧
+      (∀ j, j ≤ N → (tr j).ap < 2 ^ 64) ∧
       ∃ e ∈ entriesOf cert, s₀.pc = base + e := by
   obtain ⟨enabled, N, hr, hap, _⟩ := run.trace
   obtain ⟨tr, h0, hn, ht, hlive⟩ := RunS.trace hr
@@ -459,7 +460,7 @@ theorem flow_trace {p : Sierra} {c : Casm} {cert : Cert} {md : Meta} {r : Report
   have en : ∃ e ∈ entriesOf cert, s₀.pc = base + e := by
     obtain ⟨e, hfe, pc⟩ := run.entry
     exact ⟨e, List.mem_filterMap.mpr ⟨some e, (List.of_mem_zip hfe).2, rfl⟩, pc⟩
-  refine ⟨N, tr, h0, hn, ht, rt, fun j => ?_, rp, en⟩
+  refine ⟨N, tr, h0, hn, ht, rt, fun j => ?_, rp, fun j hj => hap _ _ (h0 ▸ pre j hj), en⟩
   induction j with
   | zero =>
     intro _

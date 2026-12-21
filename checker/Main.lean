@@ -200,13 +200,18 @@ Without a trusted premise write freshness stays open (`open`). The separate
 (`Write.contractOk`: the artifact's allocation sites derive and the program
 passes `Write.verifyWrite` for them), `Write.program_write_fresh` proves the
 write obligation of each statement in `fresh` (every `into_box` and
-`array_new`) under the contract. `array_append` and `blake2s` stay open. -/
+`array_new`) under the contract. `array_append` and `blake2s` stay open there.
+The `append` field records what the second opt-in contract `alloc.provenance`
+(`HairyCairoSpec.Trust.SegmentProvenance`) adds to `alloc.segments`: when
+`verified` (`Append.appendOk`), `Append.program_append_fresh` proves, under both
+contracts, that every store of every `array_append` in `fresh` has append
+provenance and is the first access of its cell, in every run. -/
 private def ownershipJson (p : V1.Sierra) (c : V1.Casm) (t : V1.Cert) (md : V1.Meta) (r : V1.Report) : Json :=
   let nats (xs : List Nat) : Json := .arr (xs.map fun i => Json.num (i : Nat)).toArray
   let sites := match V1.Alloc.allocSites c with
     | some s => nats (s.map (·.pc))
     | none => .null
-  Json.mkObj [("format", .str "hc-check/ownership/v2"),
+  Json.mkObj [("format", .str "hc-check/ownership/v3"),
     ("theorem", .str "HairyCairoChecker.V1.Own.program_sound"),
     ("verified", .bool (V1.Own.verifyProgram p c t md r.envs)),
     ("premises", .arr #[.str "segment layout", .str "bounded addresses"]),
@@ -219,7 +224,14 @@ private def ownershipJson (p : V1.Sierra) (c : V1.Casm) (t : V1.Cert) (md : V1.M
       ("open", .arr #[.str "array_append provenance", .str "blake2s accesses"]),
       ("verified", .bool (V1.Write.contractOk p c t md r.envs)),
       ("sites", sites),
-      ("fresh", nats (V1.Write.freshStatements p c t md))])]
+      ("fresh", nats (V1.Write.freshStatements p c t md))]),
+    ("append", Json.mkObj [("id", .str "alloc.provenance"),
+      ("premise", .str "HairyCairoSpec.Trust.SegmentProvenance"),
+      ("requires", .arr #[.str "alloc.segments"]),
+      ("theorem", .str "HairyCairoChecker.V1.Append.program_append_fresh"),
+      ("discharges", .arr #[.str "array_append provenance"]),
+      ("verified", .bool (V1.Append.appendOk p c t md r.envs)),
+      ("fresh", nats (V1.Append.appendStatements p c t md))])]
 
 private def readWord (s : String) : Except String HairyCairoSpec.Felt := do
   let some n := s.toNat? | throw "OBL-AUTO-RUN: invalid memory word"

@@ -169,16 +169,17 @@ the ledger of first accesses
 |------------|--------------------------------------|----------|
 | `into_box<n>`, `n > 0` | Proved at every store step (`AllocatorContract.intoBox_fresh`, `Fresh.box_fresh`, `Write.program_write_fresh`) | The contract, and the decidable artifact check `Fresh.boxOk` (the `AllocConstantSize { size: n, dst: [ap + 0] }` hint at the statement's first word, and the registry's code at that word) and `Write.verifyWrite` (below) |
 | `array_new` | No store (`arrayNew_no_claim`); every step at it allocates a fresh, disjoint segment (`Write.program_write_fresh`) | The contract, and `Write.newOk` (the `AllocSegment { dst: [ap + 0] }` site at the statement's first word) |
-| `array_append` | Proved only under `AppendProvenance` (`AllocatorContract.append_fresh`) | The contract and `AppendProvenance`. For a run described by `Composed.Reach` it is proved (below); for a compiled artifact it is **open**, because no check yet derives such a description from the artifact |
+| `array_append` | Proved only under `AppendProvenance` (`AllocatorContract.append_fresh`) | Both contracts, and the decidable artifact check `Append.ownedOk` (below), which gives `AppendProvenance` at every store step (`Append.program_append_fresh`). For an artifact that fails the check it is **open** |
 | `blake2s` | Open | Its opcode extension reads and writes memory outside `Accesses` |
 
 `AppendProvenance` states, at an `array_append` entry, that the end
 pointer lies in one allocated segment with room for the stores, and that
 no step since that allocation touched the segment at or beyond the end
 pointer. The first part is the provenance of relocatable values, the
-second Sierra's linear use of arrays. It fails as soon as an earlier step
-read the cell the append stores (`AppendProvenance.not_of_read`). Until it
-is discharged for an artifact, array-ownership rows stay open.
+second the array's sole use of its tail. It fails as soon as an earlier step
+read the cell the append stores (`AppendProvenance.not_of_read`). It is
+never assumed for an artifact: the append check below proves it, or the
+artifact's array-ownership row stays open.
 
 `Fresh.box_fresh` quantifies over steps at a statement's first word. The
 control-flow check `Flow.verifyFlow`
@@ -207,14 +208,15 @@ The id `alloc.segments` follows the opt-in vocabulary of the trusted
 contracts policy ([`tools/trust-policy.json`](../../tools/trust-policy.json),
 format `hc-trust-policy/v1`, which declares the id, pins the contract
 module by hash and enables nothing). The ownership receipt
-(`hc-check/ownership/v2`) keeps `open: ["write freshness"]` and records
+(`hc-check/ownership/v3`) keeps `open: ["write freshness"]` and records
 the contract in a separate `contract` field: the id, the premise
 `HairyCairoSpec.Trust.AllocatorContract`, the theorem
 `HairyCairoChecker.V1.Write.program_write_fresh`, `verified`
 (`Write.contractOk`: the artifact's sites derive and `verifyWrite`
 holds), the allocation sites and the `fresh` statements (every
-`into_box` and `array_new`). It still lists `array_append provenance`
-and `blake2s accesses` as open.
+`into_box` and `array_new`). It lists `array_append provenance` and
+`blake2s accesses` as open under this contract alone. A second field,
+`append`, records `alloc.provenance` (below).
 
 The release gate (`tools/check_release_coverage.py`) closes an
 allocation line under the contract only when it is run with
@@ -223,9 +225,8 @@ HC_ASSUME=alloc.segments`), the receipt is verified, pinned and its
 `fresh` list matches the statements, the contract is verified, its
 sites equal the allocation hints recomputed from the reference CASM, and
 the program has no `blake2s` statement. A line closes only when every
-statement in it does. Array-ownership lines are never closed, because
-`array_append` freshness depends on `AppendProvenance`. The default is
-off. The gate always prints the open-line count with the policy off and
+statement in it does. Array-ownership lines never close under
+`alloc.segments` alone. The default is off. The gate always prints the open-line count with the policy off and
 with the selected policy on.
 
 Measured effect on Cairo 2.22.0 (coverage regenerated at c433e9c0, gate
@@ -241,7 +242,7 @@ syscalls, circuits, EC, blake2s) or data words after `ret`.
 are not on the allocator's list of hints that create no memory, so its
 sites do not derive. Both refusals are deliberate and conservative.
 
-### Segment provenance (`alloc.provenance`, used by no gate)
+### Segment provenance (`alloc.provenance`, opt-in)
 
 [`Trust.SegmentProvenance`](../../spec/HairyCairoSpec/Trust/Provenance.lean)
 is a second named premise, also a `Prop` that a theorem takes as a
@@ -254,11 +255,71 @@ through it reads a cell of that segment. It says nothing about freshness,
 about which pointer is an array's end, or about aliasing. It does not cover
 `AllocConstantSize`, whose chunks share one VM segment. A read outside the
 derived segment refutes it (`SegmentProvenance.not_of_escape`,
-`demo_escape`). The id is not declared in `tools/trust-policy.json`, so it
-cannot be opted into, and no receipt records it.
+`demo_escape`). Like `alloc.segments`, it describes the memory of a run of
+the Cairo VM. It is not a property of every flat memory a prover could
+commit to.
 
-**Append ownership.** Under the two premises, append provenance is proved
-as an invariant of composed runs. The right to append is a ghost token: an
+The id is declared, pinned and not enabled in `tools/trust-policy.json`.
+The receipt records it in its own `append` field. It closes nothing by
+itself: the gate counts it only with `alloc.segments`, that is with
+`--assume alloc.segments,alloc.provenance`.
+
+**The append check.** `Append.ownedOk`
+([`SierraCasm/OwnershipAppend.lean`](../../checker/HairyCairoChecker/SierraCasm/OwnershipAppend.lean))
+decides, for one artifact, that every store of every `array_append` is at
+the end of an array the run alone may extend. It works on the instruction
+table that `Flow.verifyFlow` validated, and it runs on both routes.
+
+- An untrusted search proposes, for each offset, the append *rights* held
+  there: the stack and frame cells that hold an array's end, each with its
+  distance from the end.
+- `rightsOk` checks the proposal. Function entries and `call` return sites
+  claim no right. Along every other edge the target claims at most what
+  the instruction leaves: an `AllocSegment` hint adds a right, a store at
+  a right's end advances it, copies and immediate offsets add cells to it,
+  and an access through any pointer that is not a held end drops every
+  right
+  ([`Refine/OwnershipAbstract.lean`](../../spec/HairyCairoSpec/Refine/OwnershipAbstract.lean)).
+- `appendsOk` checks that each append store is at the end of a right
+  claimed at its own offset.
+
+`Append.program_append_fresh` then proves, for every run of the backend
+theorem under the two contracts, that every step at any of these stores
+satisfies `AppendProvenance` and is the first access of its cell, in any
+branch, iteration or call depth. Exclusivity is proved from the executed
+instructions. Neither the Sierra types nor a producer's linearity flag is a
+premise. `demo_second_store` applies the theorem's core to a decided run
+with a loop, and the `refuse_*` theorems and the source mutations are the
+negative controls.
+
+The check refuses, and the row stays open, when an append extends an array
+that a function received or that a callee returned, or when a read through an unplaced
+pointer (a range check, for example) comes between the allocation and the
+append. A function that receives an owned array cannot be accepted under
+these contracts in any case: it may be the root of a run, and then no
+allocation of the run backs its argument.
+
+Measured on Cairo 2.22.0 (coverage regenerated with this checker, gate
+views from `check_release_coverage.gaps_both`, so without the
+policy-independent native replay step):
+
+| Policy | Array-ownership lines (reference, native) | Allocation lines | All open lines |
+|--------|------------------------------------------|------------------|----------------|
+| off (default) | 157 (78, 79) | 161 | 1281 |
+| `alloc.segments` | 157 (78, 79) | 68 | 1188 |
+| `alloc.provenance` alone | 157 (78, 79) | 161 | 1281 |
+| both | 80 (40, 40) | 68 | 1111 |
+
+Of the 40 lines left on each route under both, 32 belong to programs whose
+allocator contract is not verified, so no append of theirs is considered.
+The other 8 (`array_ops`, `byte_array`, `enum_payloads`,
+`erc20_event_serde`, `insertion_sort`, `multicall_calldata`,
+`panic_message`, `serde_roundtrip`) fail the append check. Each has a
+function with an owned array among its parameters.
+
+**Append ownership of typed graphs.** Separately, under the two premises,
+append provenance is proved as an invariant of composed runs of a typed
+graph. The right to append is a ghost token: an
 allocation and the array's exact end
 ([`Refine/OwnershipToken.lean`](../../spec/HairyCairoSpec/Refine/OwnershipToken.lean)).
 
@@ -281,7 +342,8 @@ prove `AppendProvenance` and the freshness of each store at every
 applies them to a decided 21-step run with a loop and a call, and holds the
 negative controls.
 
-This closes no obligation of an artifact. Still missing:
+This typed route closes no obligation of an artifact. It would extend the
+append check to rights that cross calls. Still missing:
 
 - nothing builds the graph and its shapes from a program's checked Sierra
   declarations;
