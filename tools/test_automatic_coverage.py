@@ -160,6 +160,23 @@ class TestAutomaticCoverage(TestCase):
                          self.assertRaisesRegex(ValueError, route + " contract rows changed"):
                         coverage.check_contract_sites(self.version, mutated)
 
+    def test_recording_contract_pins_still_fails_on_a_mismatch(self):
+        rows = [dict(case="only", operations={route: {
+            "backend": {"sierra_sha256": "a"*63 + route[0]},
+            "contract_discharges": [[1, "external_air", ["air.pedersen"]]]} for route in ("reference", "native")})]
+        stale = {self.version: "0"*64}
+        with patch.object(coverage, "REFERENCE_CONTRACTS", stale), \
+             patch.object(coverage, "NATIVE_CONTRACTS", stale), \
+             patch.object(coverage, "RECORDED_CONTRACTS", {}), \
+             patch.object(coverage, "DEFERRED_CONTRACT_ERRORS", []):
+            with self.assertRaisesRegex(ValueError, "contract rows changed"):
+                coverage.check_contract_sites(self.version, rows)
+            coverage.check_contract_sites(self.version, rows, record=True)
+            self.assertEqual(coverage.RECORDED_CONTRACTS[f"{self.version}/reference"],
+                             coverage.contract_pin(self.version, rows, "reference"))
+            self.assertEqual(len(coverage.DEFERRED_CONTRACT_ERRORS), 2,
+                             "a recorded mismatch is deferred, never dropped")
+
     def test_discharges_are_bound_to_each_route_and_program(self):
         rows = [dict(case=name, operations={route: {
             "backend": {"sierra_sha256": digest + route[0]},

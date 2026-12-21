@@ -4,8 +4,8 @@
   "enabled": [],
   "modules": {
     "spec/HairyCairoSpec/Trust/Contracts.lean": "42e7b06260039e2bff70fe3b4627e49c93988b9443aff053c52dd4d060b472a6",
-    "spec/HairyCairoSpec/Trust/Host.lean": "e9ab9ae5c26606223d5f790abc58ac2cb7311098392ac8c21895897acd6dcabe",
-    "spec/HairyCairoSpec/Trust/Runtime.lean": "aa7a65a9830837dcd8269f4e360e0794f1a397979a907ab0dc6a9e233b1b1f21"
+    "spec/HairyCairoSpec/Trust/Host.lean": "0143db87a47ee5fd873bf66847389b0da94063591fc606a14efb411705d9eb89",
+    "spec/HairyCairoSpec/Trust/Runtime.lean": "f750dbfed0404a8c6018c8972e4501e9d5375f9ed4f204becc36775e5bee678f"
   },
   "contracts": [
     {
@@ -139,17 +139,6 @@
       "theorem": "HairyCairoChecker.V1.Host.host_discharged",
       "scopes": [
         "external_arena"
-      ]
-    },
-    {
-      "id": "runtime.dict_access",
-      "family": "runtime",
-      "lean": "HairyCairoChecker.V1.Host.HostId.dict_access",
-      "contract": "HairyCairoSpec.Trust.DictAccessGet",
-      "module": "spec/HairyCairoSpec/Trust/Runtime.lean",
-      "theorem": "HairyCairoChecker.V1.Host.host_discharged",
-      "scopes": [
-        "external_dictionary"
       ]
     },
     {

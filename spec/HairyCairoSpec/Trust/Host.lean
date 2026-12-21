@@ -25,6 +25,14 @@ receipt field and counted by the release gate only under the explicit
   by `HairyCairoChecker.V1.Host.guard_lift` only to the invocations a
   returning execution actually performed, with their actual inputs and
   outputs. They never quantify over arbitrary memory.
+* `SyscallIo` and `CheatcodeAnswered` are stated over the opaque host data
+  `HostAnswers` (a transcript indexed by System pointer, gas and arguments,
+  and a cheatcode relation). They add only that each reply is a function of
+  the request; the in-model frame already reads the reply from memory. The
+  guarantee becomes substantive only once `HostAnswers` is tied to a model
+  of the Starknet OS or test host, which is outside this contract. The
+  System pointer has no provenance tracking: `SyscallIo` applies to every
+  syscall the run issues.
 
 ## Syscall vocabulary shared with the gas branch
 

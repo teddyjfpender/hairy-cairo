@@ -7,11 +7,14 @@ import HairyCairoSpec.Trust.Runtime
 Opt-in contracts of `HairyCairoSpec.Trust.Host` and
 `HairyCairoSpec.Trust.Runtime` close the indexed obligations
 `runtime_return`, `external_system`, `external_cheatcode`, `external_random`,
-`external_arena`, `external_dictionary`, `external_squash`, `runtime_table`,
+`external_arena`, `external_squash`, `runtime_table`,
 and, at exported word producers, `deferred` and `external_boxed_guarantee`. As for the AIR contracts, rows are computed by
 evaluating Boolean tests over the accepted report, no per-site proof term is
 produced, and the release gate counts a row only under the explicit
-`--assume` policy.
+`--assume` policy. `external_dictionary` has **no** contract row: a
+per-access history premise does not imply consistency across accesses of
+one dictionary (each access could pick its own history), so the scope stays
+open until each access is linked to the arena segment later squashed.
 
 * `starknet_os.program_tail` (`program_tail_discharged`). The certified
   image does **not** bind the runtime RET: `Automatic.Run.loaded` loads only
@@ -21,25 +24,28 @@ produced, and the release gate counts a row only under the explicit
   helpers enabled (`programPc mem true …`) and holds the loaded RET, which is
   what the backend theorem (`check_sound`, whose trace is `∃ enabled`) and
   the helper proof (`helperPc`) need there.
-* `starknet_os.syscall_io`, `host.cheatcode`, `runtime.ec_init_alloc`
-  (`host_discharged`). `guard_lift` proves, by induction on `Returns`, that
-  every returning execution of `strictMeaning` (the semantics of
-  `check_sound`) records a finite log of exactly the host invocations it
-  performed, each with its actual inputs and outputs, and is an execution of
-  `hostMeaning` once those logged invocations are answered by the host. The
-  contracts therefore only ever constrain requests the run made. In
-  `hostMeaning` each syscall site additionally satisfies `SyscallIo`, and
-  each cheatcode site `CheatcodeAnswered`; `ecBoxes` lists the boxes the
-  logged `ec_state_init` invocations returned, which `EcInitAlloc` is about.
-
-* `runtime.segment_arena`, `runtime.dict_access`, `runtime.dict_squash`,
-  `runtime.builtin_costs` (`host_discharged`, `HairyCairoSpec.Trust.Runtime`).
-  The same guarded lift strengthens each `felt252_dict_new`,
-  `felt252_dict_entry_get`/`_finalize`, `felt252_dict_squash` and
+* `starknet_os.syscall_io`, `host.cheatcode` (`host_discharged`).
+  `guard_lift` proves, by induction on `Returns`, that every returning
+  execution of `strictMeaning` (the semantics of `check_sound`) records a
+  finite log of the host invocations it performed, each with its actual
+  inputs and outputs, and is an execution of `hostMeaning` once those logged
+  invocations are answered by the host. The contracts therefore only ever
+  constrain requests the run made. In `hostMeaning` each syscall site
+  additionally satisfies `SyscallIo`, and each cheatcode site
+  `CheatcodeAnswered`.
+* `runtime.ec_init_alloc` (`host_discharged`, `EcHolds`). The contract is
+  about all boxes of a run together, so it is not a per-site guard. `Traced`
+  records the **exact** log of a run's `ec_state_init` invocations (none
+  omitted, in execution order); `ec_init_holds` proves each logged
+  invocation returned an on-curve point stored at its box and that, under
+  `EcInitAlloc` for exactly those boxes (`ecBoxes`), any two different
+  invocations returned disjoint boxes below `2^64`.
+* `runtime.segment_arena`, `runtime.dict_squash`, `runtime.builtin_costs`
+  (`host_discharged`, `HairyCairoSpec.Trust.Runtime`). The same guarded lift
+  strengthens each `felt252_dict_new`, `felt252_dict_squash` and
   `get_builtin_costs` site with its contract on that record's actual inputs
   and outputs. The per-site consequences are `guarded_dict_new`
-  (`Allocation.fresh`), `guarded_dict_get` and `guarded_dict_finalize`
-  (`Contract.lookup`), `guarded_squash` (`dict_squash_correct`, given the
+  (`Allocation.fresh`), `guarded_squash` (`dict_squash_correct`, given the
   range-check interval and the counter bound, which stay in their own
   scopes) and `guarded_prices`.
 * `host.returned_block` (`returned_discharged`). At an exported word
@@ -77,8 +83,6 @@ inductive HostId where
   | cheatcode
   /-- Arena counters and distinct starts at a dictionary allocation. -/
   | segment_arena
-  /-- A consistent access history at a dictionary entry access. -/
-  | dict_access
   /-- Registered segment and canonical pointers at a squash. -/
   | dict_squash
   /-- The runner's price table and its bound. -/
@@ -94,7 +98,6 @@ def HostId.label : HostId → String
   | .ec_init_alloc => "runtime.ec_init_alloc"
   | .cheatcode => "host.cheatcode"
   | .segment_arena => "runtime.segment_arena"
-  | .dict_access => "runtime.dict_access"
   | .dict_squash => "runtime.dict_squash"
   | .builtin_costs => "runtime.builtin_costs"
   | .returned_block => "host.returned_block"
@@ -110,7 +113,6 @@ def HostId.scope : HostId → ProofScope
   | .ec_init_alloc => .external_random
   | .cheatcode => .external_cheatcode
   | .segment_arena => .external_arena
-  | .dict_access => .external_dictionary
   | .dict_squash => .external_squash
   | .builtin_costs => .runtime_table
   | .returned_block => .external_boxed_guarantee
@@ -123,8 +125,8 @@ def HostId.theoremName : HostId → String
 
 /-- Every identifier, in report order. -/
 def HostId.all : List HostId :=
-  [.program_tail, .syscall_io, .ec_init_alloc, .cheatcode, .segment_arena, .dict_access,
-    .dict_squash, .builtin_costs, .returned_block]
+  [.program_tail, .syscall_io, .ec_init_alloc, .cheatcode, .segment_arena, .dict_squash,
+    .builtin_costs, .returned_block]
 
 /-! ## `starknet_os.program_tail` -/
 
@@ -262,18 +264,98 @@ theorem guard_lift {P : Nat → Option PStmt} {g : Nat → Option Guard} {H : Ru
         (r₁ fun x m => ans x (List.mem_append_left _ m)) len
         (r₂ fun x m => ans x (List.mem_append_right _ m))
 
+/-! ## Exact invocation logs -/
+
+/-- An execution together with the **exact** list of its guarded
+invocations, in execution order: an invocation at statement `i` enters the
+log iff `g i` is a guard, with its actual branch, inputs and outputs. -/
+inductive Traced (P : Nat → Option PStmt) (g : Nat → Option Guard) (H : RunContext) :
+    Nat → Refine.Env Value → List Value → List Inst → Prop where
+  /-- `return(args)`: nothing is logged. -/
+  | ret {i : Nat} {V : Refine.Env Value} {args : List Nat} {vs : List Value} :
+      P i = some (.ret args) → V.get args = some vs → Traced P g H i V vs []
+  /-- An invocation, logged iff its statement is guarded, then the rest. -/
+  | invoke {i : Nat} {V : Refine.Env Value} {sem : ExecSem} {args : List Nat}
+      {brs : List (Nat × List Nat)} {b : Nat} {vals outs : List Value} {t : Nat}
+      {xs : List Nat} {vs : List Value} {L : List Inst} :
+      P i = some (.invoke sem args brs) → V.get args = some vals → (sem H).pre vals →
+      (sem H).rel b vals outs → brs[b]? = some (t, xs) → outs.length = xs.length →
+      Traced P g H t ((V.drop args).setAll xs outs) vs L →
+      Traced P g H i V vs ((if (g i).isSome then [(i, b, vals, outs)] else []) ++ L)
+  /-- A call: the callee's log, then the caller's. -/
+  | call {i : Nat} {V : Refine.Env Value} {entry : Nat} {ps args xs : List Nat}
+      {vals rets : List Value} {vs : List Value} {L₁ L₂ : List Inst} :
+      P i = some (.call entry ps args xs) → V.get args = some vals →
+      Traced P g H entry (Refine.Env.ofList ps vals) rets L₁ → rets.length = xs.length →
+      Traced P g H (i + 1) ((V.drop args).setAll xs rets) vs L₂ → Traced P g H i V vs (L₁ ++ L₂)
+
+/-- Every returning execution has its exact log. -/
+theorem traced_of_returns {P : Nat → Option PStmt} {g : Nat → Option Guard} {H : RunContext}
+    {i : Nat} {V : Refine.Env Value} {vs : List Value} (run : Returns P H i V vs) :
+    ∃ L, Traced P g H i V vs L := by
+  induction run with
+  | ret stmt get => exact ⟨[], .ret stmt get⟩
+  | invoke stmt get typed rel target len _ ih =>
+    obtain ⟨L, t⟩ := ih
+    exact ⟨_, .invoke stmt get typed rel target len t⟩
+  | call stmt get _ len _ ih₁ ih₂ =>
+    obtain ⟨L₁, t₁⟩ := ih₁
+    obtain ⟨L₂, t₂⟩ := ih₂
+    exact ⟨_, .call stmt get t₁ len t₂⟩
+
+/-- Every entry of an exact log is a real guarded invocation. -/
+theorem Traced.logged {P : Nat → Option PStmt} {g : Nat → Option Guard} {H : RunContext}
+    {i : Nat} {V : Refine.Env Value} {vs : List Value} {L : List Inst}
+    (t : Traced P g H i V vs L) : ∀ x ∈ L, Logged P g H x := by
+  induction t with
+  | ret => simp
+  | @invoke i V sem args brs b vals outs t xs vs L stmt _ _ rel _ _ _ ih =>
+    intro x mem
+    rcases List.mem_append.mp mem with m | m
+    · cases hg : g i with
+      | none => simp [hg] at m
+      | some G =>
+        simp only [hg, Option.isSome_some, ite_true, List.mem_singleton] at m
+        subst m
+        exact ⟨sem, args, brs, G, stmt, hg, rel⟩
+    · exact ih x m
+  | call _ _ _ _ _ ih₁ ih₂ =>
+    intro x mem
+    rcases List.mem_append.mp mem with m | m
+    · exact ih₁ x m
+    · exact ih₂ x m
+
+/-- An exact log whose entries are answered gives the guarded execution. -/
+theorem Traced.guarded {P : Nat → Option PStmt} {g : Nat → Option Guard} {H : RunContext}
+    {i : Nat} {V : Refine.Env Value} {vs : List Value} {L : List Inst}
+    (t : Traced P g H i V vs L) (ans : Answered g H L) : Returns (guardP P g) H i V vs := by
+  induction t with
+  | ret stmt get => exact .ret (by rw [guardP_ret stmt]; exact stmt) get
+  | @invoke i V sem args brs b vals outs t xs vs L stmt get typed rel target len _ ih =>
+    have rest : Answered g H L := fun x m => ans x (List.mem_append_right _ m)
+    cases hg : g i with
+    | none =>
+      exact .invoke (by rw [guardP_none hg]; exact stmt) get typed rel target len (ih rest)
+    | some G =>
+      have here := ans (i, b, vals, outs) (List.mem_append_left _ (by simp [hg])) G hg
+      exact .invoke (sem := guardSem sem G) (guardP_invoke stmt hg) get typed ⟨rel, here⟩ target len
+        (ih rest)
+  | call stmt get _ len _ ih₁ ih₂ =>
+    exact .call (by rw [guardP_call stmt]; exact stmt) get
+      (ih₁ fun x m => ans x (List.mem_append_left _ m)) len
+      (ih₂ fun x m => ans x (List.mem_append_right _ m))
+
 /-! ## Host guards -/
 
-/-- The host premise of each site kind. `ec_state_init` is logged with no
-local premise: its contract is about the run's boxes together. -/
+/-- The per-site host premise of each site kind. `ec_state_init` has no
+per-site premise: its contract is about the run's boxes together and is
+applied over an exact log (`EcHolds`). Dictionary entry accesses carry no
+guard: no per-access contract is declared (see `docs/spec/02-trust-base.md`). -/
 def hostGuard (A : HostAnswers) : Impl → Option Guard
   | .syscallFrame op => some fun ctx _ vs _ =>
       ∀ gas ptr args, vs = [gas] :: [ptr] :: args → SyscallIo op ctx.heap ptr A.io
   | .cheatcode selector => some fun ctx _ vs ws => CheatcodeAnswered A.cheat ctx.heap selector vs ws
-  | .ecInit => some fun _ _ _ _ => True
   | .dictNew => some fun ctx _ vs _ => ArenaFresh ctx.heap vs
-  | .dictGet => some fun ctx _ vs _ => DictAccessGet ctx.heap vs
-  | .dictFinalize => some fun ctx _ vs _ => DictAccessFinalize ctx.heap vs
   | .dictSquash => some fun ctx _ vs ws => SquashRuntime ctx.heap vs ws
   | .getBuiltinCosts _ => some fun ctx _ _ _ => BuiltinCosts ctx
   | _ => none
@@ -300,20 +382,69 @@ def HostLifted (p : Sierra) (md : Meta) : Prop :=
 theorem host_lift (p : Sierra) (md : Meta) : HostLifted p md :=
   fun _ _ _ _ _ run => guard_lift run
 
-/-- The boxes the logged `ec_state_init` invocations returned, in order. -/
-def ecBoxes (p : Sierra) (md : Meta) (L : List Inst) : List Felt :=
-  L.filterMap fun x =>
-    match sourceAt p md x.1, x.2.2.2 with
-    | some (.ecInit, _, _), [[_, _, b]] => some b
-    | _, _ => none
+/-! ## `runtime.ec_init_alloc` over the exact log -/
 
-/-- Under `runtime.ec_init_alloc`, the boxes of two different logged
-`ec_state_init` positions share no cell. -/
-theorem ec_boxes_apart {p : Sierra} {md : Meta} {L : List Inst}
-    (fresh : EcInitAlloc (ecBoxes p md L)) {j k : Nat} (lt : j < k)
-    (hk : k < (ecBoxes p md L).length) :
-    BoxesApart ((ecBoxes p md L)[j]'(Nat.lt_trans lt hk)) ((ecBoxes p md L)[k]'hk) :=
-  List.pairwise_iff_getElem.mp fresh.2 j k (Nat.lt_trans lt hk) hk lt
+/-- Logging-only guard at exactly the `ec_state_init` statements. -/
+def ecGuard (p : Sierra) (md : Meta) (i : Nat) : Option Guard :=
+  match sourceAt p md i with
+  | some (.ecInit, _, _) => some fun _ _ _ _ => True
+  | _ => none
+
+/-- The box an `ec_state_init` record returned (its third output cell). -/
+def boxOf (x : Inst) : Felt :=
+  match x.2.2.2 with
+  | [[_, _, q]] => q
+  | _ => 0
+
+/-- The boxes of a log, in execution order. -/
+def ecBoxes (L : List Inst) : List Felt := L.map boxOf
+
+/-- What a `runtime.ec_init_alloc` row asserts at statement `i`: `i` is an
+`ec_state_init` site, and every returning execution of the semantics of
+`check_sound` has an exact log of its `ec_state_init` invocations (`Traced`,
+so none is omitted) in which each returned an on-curve point stored at its
+box, and, under `EcInitAlloc` for exactly those boxes, any two different
+invocations of the run returned disjoint boxes below `2^64`. -/
+def EcHolds (p : Sierra) (md : Meta) (i : Nat) : Prop :=
+  (∃ args brs, sourceAt p md i = some (.ecInit, args, brs)) ∧
+  ∀ (ctx : RunContext) (e : Nat) (V : Refine.Env Value) (vs : List Value),
+    Returns (strictMeaning p md) ctx e V vs →
+    ∃ L : List Inst, Traced (strictMeaning p md) (ecGuard p md) ctx e V vs L ∧
+      (∀ x ∈ L, ∃ a b q : Felt, x.2.2.2 = [[a, b, q]] ∧ Sierra.Curve.On a b ∧
+        ctx.heap.Cells q.val [a, b]) ∧
+      (EcInitAlloc (ecBoxes L) →
+        ∀ (j k : Nat) (lt : j < k) (hk : k < L.length),
+          (boxOf (L[j]'(Nat.lt_trans lt hk))).val + 2 ≤ 2 ^ 64 ∧
+          BoxesApart (boxOf (L[j]'(Nat.lt_trans lt hk))) (boxOf L[k]))
+
+private theorem ec_plain : Provenance.Plain .ecInit := by
+  refine ⟨?_, ?_, ?_, ?_, ?_⟩ <;> intro h <;> cases h
+
+/-- An `ec_state_init` site satisfies `EcHolds`. The contract is used only
+for the boxes of the run's own invocations. -/
+theorem ec_init_holds {p : Sierra} {md : Meta} {i : Nat} {args : List Nat} {brs : List SBranch}
+    (src : sourceAt p md i = some (.ecInit, args, brs)) : EcHolds p md i := by
+  refine ⟨⟨args, brs, src⟩, fun ctx e V vs run => ?_⟩
+  obtain ⟨L, t⟩ := traced_of_returns (g := ecGuard p md) run
+  refine ⟨L, t, fun x mem => ?_, fun fresh j k lt hk => ?_⟩
+  · obtain ⟨sem, args', brs', G, stmt, hg, rel⟩ := t.logged x mem
+    unfold ecGuard at hg
+    split at hg
+    · rename_i a' b' src'
+      obtain ⟨sem', strict, same⟩ := Provenance.strict_inv src'
+      rw [stmt] at strict
+      cases strict
+      cases same ec_plain
+      obtain ⟨-, -, a, b, q, hw, on, cells⟩ := rel
+      exact ⟨a, b, q, hw, on, cells⟩
+    · cases hg
+  · have hj : j < L.length := Nat.lt_trans lt hk
+    have hjm : j < (ecBoxes L).length := by simpa [ecBoxes] using hj
+    have hkm : k < (ecBoxes L).length := by simpa [ecBoxes] using hk
+    have bound := fresh.1 _ (List.getElem_mem hjm)
+    have apart := List.pairwise_iff_getElem.mp fresh.2 j k hjm hkm lt
+    simp only [ecBoxes, List.getElem_map] at bound apart
+    exact ⟨bound, apart⟩
 
 /-! ## Rows -/
 
@@ -323,14 +454,13 @@ def hostIdOf : Impl → Option HostId
   | .cheatcode _ => some .cheatcode
   | .ecInit => some .ec_init_alloc
   | .dictNew => some .segment_arena
-  | .dictGet | .dictFinalize => some .dict_access
   | .dictSquash => some .dict_squash
   | .getBuiltinCosts _ => some .builtin_costs
   | _ => none
 
-theorem hostGuard_of_id {impl : Impl} {d : HostId} (h : hostIdOf impl = some d) (A : HostAnswers) :
-    ∃ G, hostGuard A impl = some G := by
-  cases impl <;> simp [hostIdOf] at h <;> simp [hostGuard]
+theorem hostGuard_of_id {impl : Impl} {d : HostId} (h : hostIdOf impl = some d)
+    (ne : d ≠ .ec_init_alloc) (A : HostAnswers) : ∃ G, hostGuard A impl = some G := by
+  cases impl <;> simp [hostIdOf] at h <;> (try subst h) <;> simp_all [hostGuard]
 
 /-- Select the host contract for one indexed obligation, if any. -/
 def hostAt (p : Sierra) (c : Casm) (cert : Cert) (md : Meta) : Nat × ProofScope → Option HostId
@@ -354,6 +484,7 @@ def SiteHolds (p : Sierra) (c : Casm) (cert : Cert) (md : Meta) (i : Nat) (s : P
   s = d.scope ∧
   match d with
   | .program_tail => FooterHolds p c cert md i
+  | .ec_init_alloc => EcHolds p md i
   | _ => HostLifted p md ∧ ∃ impl args brs, sourceAt p md i = some (impl, args, brs) ∧
       ProofScope.classify impl = some s ∧ hostIdOf impl = some d ∧
       ∀ A, ∃ G, hostGuard A impl = some G ∧
@@ -365,10 +496,10 @@ private theorem plain_of_host {impl : Impl} {d : HostId} (h : hostIdOf impl = so
 
 theorem hostMeaning_at {p : Sierra} {md : Meta} {i : Nat} {impl : Impl} {args : List Nat}
     {brs : List SBranch} {d : HostId} (src : sourceAt p md i = some (impl, args, brs))
-    (hid : hostIdOf impl = some d) (A : HostAnswers) :
+    (hid : hostIdOf impl = some d) (ne : d ≠ .ec_init_alloc) (A : HostAnswers) :
     ∃ G, hostGuard A impl = some G ∧
       hostMeaning p md A i = some (.invoke (guardSem impl.sem G) args (branchTargets i brs)) := by
-  obtain ⟨G, hG⟩ := hostGuard_of_id hid A
+  obtain ⟨G, hG⟩ := hostGuard_of_id hid ne A
   obtain ⟨sem, strict, same⟩ := Provenance.strict_inv src
   cases same (plain_of_host hid)
   refine ⟨G, hG, ?_⟩
@@ -410,22 +541,24 @@ theorem host_discharged {p : Sierra} {c : Casm} {cert : Cert} {md : Meta} {r : R
           cases sel'
           simp only [Bool.and_eq_true, beq_iff_eq] at cond
           obtain ⟨cls, sc⟩ := cond
-          have body : HostLifted p md ∧ ∃ impl args brs, sourceAt p md j = some (impl, args, brs) ∧
+          have body : e ≠ .ec_init_alloc → HostLifted p md ∧ ∃ impl args brs,
+              sourceAt p md j = some (impl, args, brs) ∧
               ProofScope.classify impl = some t ∧ hostIdOf impl = some e ∧
               ∀ A, ∃ G, hostGuard A impl = some G ∧
                 hostMeaning p md A j = some (.invoke (guardSem impl.sem G) args (branchTargets j brs)) :=
-            ⟨host_lift p md, impl, args, brs, src, cls, hid, fun A => hostMeaning_at src hid A⟩
+            fun ne => ⟨host_lift p md, impl, args, brs, src, cls, hid, fun A => hostMeaning_at src hid ne A⟩
           refine ⟨sc.symm, ?_⟩
           cases e with
           | program_tail => simp [hostIdOf] at hid; split at hid <;> simp_all
           | returned_block => simp [hostIdOf] at hid; split at hid <;> simp_all
-          | syscall_io => exact body
-          | ec_init_alloc => exact body
-          | cheatcode => exact body
-          | segment_arena => exact body
-          | dict_access => exact body
-          | dict_squash => exact body
-          | builtin_costs => exact body
+          | ec_init_alloc =>
+            obtain rfl : impl = .ecInit := by cases impl <;> simp_all [hostIdOf]
+            exact ec_init_holds src
+          | syscall_io => exact body (by decide)
+          | cheatcode => exact body (by decide)
+          | segment_arena => exact body (by decide)
+          | dict_squash => exact body (by decide)
+          | builtin_costs => exact body (by decide)
         · cases sel'
       · cases sel'
     · cases sel'
@@ -494,41 +627,6 @@ theorem guarded_dict_new {A : HostAnswers} {G : Guard} (hG : hostGuard A .dictNe
   obtain ⟨⟨-, p, a, info, count, finalized, start, rfl, addr, alloc, rfl⟩, fresh⟩ := h
   exact ⟨p, info, count, finalized, start, rfl, rfl,
     Sierra.Dictionary.Allocation.fresh alloc (fresh p a info count finalized start rfl addr alloc)⟩
-
-/-- In `hostMeaning`, an entry get returns the most recent value at its key
-in a consistent history ending at its own record. -/
-theorem guarded_dict_get {A : HostAnswers} {G : Guard} (hG : hostGuard A .dictGet = some G)
-    {ctx : RunContext} {br : Nat} {vs ws : List Value}
-    (h : (guardSem Impl.dictGet.sem G ctx).rel br vs ws) :
-    ∃ (p key : Felt) (a : Nat) (previous : Felt) (before after : Sierra.Dictionary.State), vs = [[p], [key]] ∧ ws = [[p + Felt.ofNat' 3], [previous]] ∧
-      Sierra.Dictionary.Contract ctx.heap a (a + 3) before after ∧ previous = before key := by
-  simp only [hostGuard, Option.some.injEq] at hG
-  subst hG
-  obtain ⟨⟨-, p, key, a, previous, rfl, addr, opened, rfl⟩, ok⟩ := h
-  obtain ⟨before, after, ctr⟩ := ok p key a previous rfl addr opened
-  refine ⟨p, key, a, previous, before, after, rfl, rfl, ctr, ?_⟩
-  obtain ⟨start, j, ha, -, prior, nxt⟩ := ctr
-  cases nxt with
-  | next prior' opened' _ =>
-    rw [← ha] at opened'
-    have k := Option.some.inj (opened.1.symm.trans opened'.1)
-    have x := Option.some.inj (opened.2.symm.trans opened'.2)
-    rw [x, k, prior.unique prior']
-
-/-- In `hostMeaning`, an entry finalize closes a step of a consistent
-history: the next state is the update at the opened key. -/
-theorem guarded_dict_finalize {A : HostAnswers} {G : Guard} (hG : hostGuard A .dictFinalize = some G)
-    {ctx : RunContext} {br : Nat} {vs ws : List Value}
-    (h : (guardSem Impl.dictFinalize.sem G ctx).rel br vs ws) :
-    ∃ (p value : Felt) (b : Nat) (before after : Sierra.Dictionary.State), vs = [[p], [value]] ∧ ws = [[p]] ∧ 3 ≤ b ∧
-      Sierra.Dictionary.Contract ctx.heap (b - 3) b before after ∧
-      ∀ key previous, Sierra.Dictionary.Open ctx.heap (b - 3) key previous →
-        previous = before key ∧ after = Sierra.Dictionary.update before key value := by
-  simp only [hostGuard, Option.some.injEq] at hG
-  subst hG
-  obtain ⟨⟨-, p, value, b, rfl, addr, closed, rfl⟩, ok⟩ := h
-  obtain ⟨le, before, after, ctr⟩ := ok p value b rfl addr closed
-  exact ⟨p, value, b, before, after, rfl, rfl, le, ctr, fun _ _ opened => ctr.lookup opened closed⟩
 
 /-- In `hostMeaning`, a squash with its range-check interval and a
 representable counter has the map-level result (`dict_squash_correct`). -/

@@ -16,14 +16,15 @@ axiom audit.
 * **Cheatcode.** An actual record whose host relation fails refutes
   `CheatcodeAnswered`.
 * **Runtime contracts.** `BuiltinCosts` and `ReturnedBlock` hold in a
-  concrete zero memory and fail in a memory of large values. `DictAccessGet`
-  holds for a concrete one-access history, and an access record with no
-  closing cell refutes it. `ArenaFresh` holds for a concrete first
+  concrete zero memory and fail in a memory of large values. Dictionary entry
+  accesses carry no guard and no row, and a concrete stale read shows why:
+  a per-access history premise holds at an access that ignores an earlier
+  write to its key (`per_access_admits_stale_read`). `ArenaFresh` holds for a concrete first
   allocation, and an actual allocation with disordered counters refutes it.
   `SquashRuntime` holds wherever the spec's squash `Conditions` do, and a
   non-canonical arena pointer refutes it.
-* **Scope.** Only syscall, cheatcode, `ec_state_init`, dictionary and price
-  sites are guarded, and the guarded lift logs only invocations of the run.
+* **Scope.** Only syscall, cheatcode, dictionary allocation, squash and price
+  sites are guarded (`ec_state_init` is logged by `ecGuard`), and the guarded lift logs only invocations of the run.
 -/
 
 namespace HairyCairoChecker.V1.HostTests
@@ -150,42 +151,40 @@ theorem returned_block_refutable : ¬ ReturnedBlock ⟨fun _ => some (Felt.ofNat
   revert big
   decide
 
-/-- One access to key `7`, from zero to `5`, at addresses `0..2`. -/
-def accessHeap : Heap := fun n => if n = 0 then some 7 else if n = 1 then some 0 else
-  if n = 2 then some 5 else none
+/-- Two accesses to key `7`: the first writes `5` at `0..2`; the second, at
+`3..5`, reads previous `0` (stale) and writes `9`. -/
+def staleHeap : Heap := fun n =>
+  if n = 0 then some 7 else if n = 1 then some 0 else if n = 2 then some 5 else
+  if n = 3 then some 7 else if n = 4 then some 0 else if n = 5 then some 9 else none
 
-theorem accessHeap_small : ∀ n, 10 < n → accessHeap n = none := by
-  intro n h
-  simp only [accessHeap]
-  split <;> (try omega)
-  split <;> (try omega)
-  split <;> (try omega)
-  rfl
+/-- **Why `external_dictionary` has no row.** At the second access a
+per-access premise (`∃ before after, Dictionary.Contract …`) holds by
+starting a fresh history at that access, although the dictionary's own
+history from `0` has `5` at key `7`, so the read of `0` is stale. -/
+theorem per_access_admits_stale_read :
+    (∃ before after, Sierra.Dictionary.Contract staleHeap 3 (3 + 3) before after) ∧
+      Sierra.Dictionary.Open staleHeap 3 7 0 ∧
+      ∀ st, Sierra.Dictionary.History staleHeap 0 1 st → st 7 = 5 := by
+  refine ⟨⟨fun _ => 0, Sierra.Dictionary.update (fun _ => 0) 7 9, 3, 0, rfl, rfl, .empty,
+    .next .empty ⟨rfl, rfl⟩ ⟨by decide, rfl⟩⟩, ⟨rfl, rfl⟩, fun st h => ?_⟩
+  have own : Sierra.Dictionary.History staleHeap 0 1 (Sierra.Dictionary.update (fun _ => 0) 7 5) :=
+    .next .empty ⟨rfl, rfl⟩ ⟨by decide, rfl⟩
+  rw [h.unique own]
+  simp [Sierra.Dictionary.update]
 
-/-- **Satisfiable** by a real record of a one-access history. -/
-theorem dict_access_satisfiable : DictAccessGet accessHeap [[0], [7]] := by
-  intro p key a previous hv addr opened
-  simp only [List.cons.injEq, and_true] at hv
-  obtain ⟨rfl, rfl⟩ := hv
-  have ha := canonical_of_small addr opened.1 accessHeap_small
-  obtain rfl : a = 0 := ha
-  have prev : previous = 0 := Option.some.inj (opened.2.symm.trans rfl)
-  subst prev
-  refine ⟨fun _ => 0, Sierra.Dictionary.update (fun _ => 0) 7 5, 0, 0, rfl, rfl, .empty, ?_⟩
-  exact .next .empty ⟨rfl, rfl⟩ ⟨by decide, rfl⟩
+/-- **Scope.** Dictionary entry accesses are neither guarded nor given a row. -/
+theorem dict_access_unguarded (A : HostAnswers) :
+    hostGuard A .dictGet = none ∧ hostGuard A .dictFinalize = none ∧
+      hostIdOf .dictGet = none ∧ hostIdOf .dictFinalize = none :=
+  ⟨rfl, rfl, rfl, rfl⟩
 
-/-- **Refutable.** An access whose closing cell is absent is no history step. -/
-theorem dict_access_refutable {H : Heap} {p key previous : Felt} {a : Nat}
-    (addr : Sierra.Dictionary.Address p a) (opened : Sierra.Dictionary.Open H a key previous)
-    (open_end : H (a + 2) = none) : ¬ DictAccessGet H [[p], [key]] := by
-  intro h
-  obtain ⟨_, _, start, j, rfl, -, -, nxt⟩ := h p key a previous rfl addr opened
-  cases nxt with
-  | next _ _ closed =>
-    obtain ⟨-, last⟩ := closed
-    have e : start + j * 3 + 3 - 1 = start + j * 3 + 2 := by omega
-    rw [e, open_end] at last
-    cases last
+/-- **Scope.** `ec_state_init` has no per-site guard; its contract is
+applied over the exact log (`EcHolds`). -/
+theorem ec_init_unguarded (A : HostAnswers) : hostGuard A .ecInit = none := rfl
+
+/-- The box of an actual `ec_state_init` record is its third output cell. -/
+theorem boxOf_record (i b : Nat) (vs : List Value) (x y q : Felt) :
+    boxOf (i, b, vs, [[x, y, q]]) = q := rfl
 
 /-- A first allocation: the arena triple `(10, 0, 0)` at `0..2`, its
 successor at `3..5`, and the start `100` in info slot `10`. -/
