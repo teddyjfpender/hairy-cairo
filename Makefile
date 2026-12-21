@@ -204,6 +204,7 @@ test-assurance: test-source test-products test-host test-publication
 	cd checker && $(LAKE) env lean -DwarningAsError=true --run ../tools/check_tracking_math.lean
 	cd checker && $(LAKE) env lean -DwarningAsError=true --run ../tools/check_frame_math.lean
 	cd checker && $(LAKE) env lean -DwarningAsError=true --run ../tools/check_array_math.lean
+	cd checker && $(LAKE) env lean -DwarningAsError=true --run ../tools/check_linear.lean
 	cd checker && $(LAKE) env lean -DwarningAsError=true --run ../tools/check_local_store_math.lean
 	cd checker && $(LAKE) env lean -DwarningAsError=true --run ../tools/check_store_cursor.lean
 	cd checker && $(LAKE) env lean -DwarningAsError=true --run ../tools/check_operation_coverage.lean

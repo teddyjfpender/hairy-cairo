@@ -190,6 +190,7 @@ private def integerRange (name : String) : Option (Int × Int) := wordRanges.loo
 private def literalRange (g : String) : Option (Int × Int) :=
   match g with
   | "ClassHash" | "ContractAddress" | "class_hash" | "contract_address" => some (0, 2 ^ 251)
+  | "StorageBaseAddress" | "storage_base_address" => some (0, 2 ^ 251 - 256)
   | "bytes31" => some (0, 2 ^ 248)
   | _ => integerRange g
 

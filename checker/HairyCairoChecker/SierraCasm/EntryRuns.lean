@@ -1,3 +1,4 @@
+import HairyCairoChecker.SierraCasm.Payload
 import HairyCairoChecker.SierraCasm.Semantic
 import HairyCairoChecker.SierraCasm.TypedRuns
 
@@ -85,6 +86,7 @@ structure Claim extends TypedRuns.Trial where
   pointer : Felt
   /-- Exact panic or payload word when present. -/
   word : Option Felt
+  deriving DecidableEq
 
 /-- No unverified rows can be hidden behind a successful existential check. -/
 structure Checked (p : Sierra) (c : Casm) (cert : Cert) (md : Meta) (r : Report)
@@ -142,6 +144,60 @@ def checkOne (accepted : Semantic.Accepted p c cert md r mode) (w : Claim) :
       rw [same]
       exact family realized⟩
 
+/-- Every claimed invocation, through its top-level RET, with the payload
+isolated from all other CPU accesses in that very assignment. -/
+def Isolated (p : Sierra) (c : Casm) (cert : Cert) (md : Meta) (w : Claim) : Prop :=
+  Payload.Path p c cert md (Automatic.memoryAt w.image) w.pointer w.word (w.steps+1)
+    (Automatic.start c w.entry w.args) (Automatic.exit w.stop)
+
+/-- Recover the first return of the initial frame. The fuel limits search,
+never the meaning of a successful proof. The machine verifier subsequently
+checks the entire prefix, all builtin premises and the actual final RET. -/
+private def discover (A : Annot) (image rcImage : Array Felt) (fp : Nat) :
+    Nat → Nat → Registers → Option (Nat × Registers)
+  | 0, _, _ => none
+  | fuel+1, steps, s => do
+    guard (s.pc < 4096 && s.ap < 4096 && s.fp < 4096)
+    -- Exclude the payload even for the maximum branch consumption.
+    guard (Automatic.rangesOk A rcImage 4096 s)
+    if s.fp == fp && Automatic.atReturn A s.pc then return (steps,s)
+    let ⟨u,_⟩ ← Automatic.hop (Automatic.memoryAt image) s
+    discover A image rcImage fp fuel (steps+1) u
+
+/-- Only a table index, grouped arguments and the finite assignment are
+proposed. Compute the result through the strict Sierra interpreter, never
+by cutting values from the final machine stack. -/
+def derive (p : Sierra) (c : Casm) (cert : Cert) (md : Meta) (r : Report)
+    (mode : Semantic.Mode) (index : Nat) (args : List Sierra.Value) (image : Array Felt) :
+    Except String Claim := do
+  let some f := p.funcs[index]? | throw "unknown function position"
+  let some (some offset) := cert.entries[index]? | throw "missing entry offset"
+  let o ← match mode with
+    | .deterministic => Outcome.success <$> Automatic.evaluate p md f args
+    | .family => AutomaticOutcome.evaluate p md f args
+  let word := image[Payload.address]?
+  match o with
+  | .success _ => unless word.isNone do throw "unexpected allocation on a success"
+  | _ => unless word.isSome do throw "absent allocation on a payload"
+  let pointer := if word.isSome then Felt.ofNat' Payload.address else 0
+  let initial := Automatic.start c offset args
+  let some (steps,stop) := discover (annotOf p c cert md r.envs) image
+      (image.extract 0 Payload.address) initial.fp 4097 0 initial
+    | throw "could not construct a returning run"
+  return ⟨⟨index,f.id,f.entry,offset,args,o.render pointer,image,steps,stop⟩,pointer,word⟩
+
+/-- A fixed point of independent construction, with no supplied results,
+control-flow decisions, pointers or lengths as inputs to the algorithm. -/
+def Generated (p : Sierra) (c : Casm) (cert : Cert) (md : Meta) (r : Report)
+    (mode : Semantic.Mode) (w : Claim) : Prop :=
+  derive p c cert md r mode w.index w.args w.image = .ok w
+
+private def reconstruct (p : Sierra) (c : Casm) (cert : Cert) (md : Meta) (r : Report)
+    (mode : Semantic.Mode) (w : Claim) : Except String (PLift (Generated p c cert md r mode w)) := do
+  let ⟨guess,h⟩ ← Automatic.attach (derive p c cert md r mode w.index w.args w.image)
+  if equal : guess = w then return ⟨h.trans (congrArg Except.ok equal)⟩
+  else throw "generated claim differs from the supplied observation"
+
 /-- Evidence is bound to the complete ordered list of claims. -/
 structure Batch (p : Sierra) (c : Casm) (cert : Cert) (md : Meta)
     (r : Report) (mode : Semantic.Mode) (rows : List Claim) : Prop where
@@ -155,6 +211,10 @@ structure Batch (p : Sierra) (c : Casm) (cert : Cert) (md : Meta)
   covered : ∀ i < p.funcs.length, ∃ w ∈ rows, w.index = i
   /-- All proposed results really occur. -/
   every : ∀ w ∈ rows, ∃ f, Checked p c cert md r mode w f
+  /-- No row can borrow a separate, more convenient allocation witness. -/
+  isolated : ∀ w ∈ rows, Isolated p c cert md w
+  /-- Each result is reconstructed using only the independent seed. -/
+  generated : ∀ w ∈ rows, Generated p c cert md r mode w
 
 /-- The only path to batch acceptance validates all rows for the same
 program, solver data, certificate and return policy. -/
@@ -162,12 +222,16 @@ def check (accepted : Semantic.Accepted p c cert md r mode)
     (release : Release cert.upstream p c) (rows : List Claim) :
     Except String (PLift (Batch p c cert md r mode rows)) := do
   let ⟨distinct,covers⟩ ← TypedRuns.checkCoverage p (rows.map Claim.toTrial)
+  let ⟨made⟩ ← each (Generated p c cert md r mode) (reconstruct p c cert md r mode) rows
   let ⟨all⟩ ← each (fun w => ∃ f, Checked p c cert md r mode w f) (checkOne accepted) rows
+  let ⟨isolated⟩ ← each (Isolated p c cert md) (fun w =>
+    Payload.certify p c cert md w.image w.pointer w.word (w.steps+1)
+      (Automatic.start c w.entry w.args) (Automatic.exit w.stop)) rows
   return ⟨release,accepted,by simpa [List.map_map] using distinct,by
     intro i hi
     obtain ⟨w,hw,e⟩ := covers i hi
     obtain ⟨x,member,rfl⟩ := List.mem_map.mp hw
-    exact ⟨x,member,e⟩,all⟩
+    exact ⟨x,member,e⟩,all,isolated,made⟩
 
 /-- Kernel proof of execution existence for each function, with no
 externally supplied assumptions concerning its actual machine trace. -/
@@ -181,6 +245,32 @@ theorem Batch.sound {rows : List Claim} (b : Batch p c cert md r mode rows) :
   rw [eq,hi] at same
   cases same
   exact ⟨_,_,_,_,_,_,trace.live⟩
+
+/-- Connect each typed execution, its control-flow ownership proof, and the
+physical payload proof. The returned data, program and same frame are fixed
+by the one batch row. Includes every helper, even without a call from main. -/
+theorem Batch.owned {rows : List Claim} (b : Batch p c cert md r mode rows) :
+    ∀ f ∈ p.funcs, ∃ w ∈ rows, Generated p c cert md r mode w ∧ Checked p c cert md r mode w f ∧
+      Isolated p c cert md w ∧
+      ∀ H, let V := Refine.Env.ofList (f.params.map Prod.fst) w.args
+           ¬ IllTyped (strictMeaning p md) H f.entry V ∧
+           Linear.Execution (strictMeaning p md) H f.entry V w.results := by
+  intro f member
+  obtain ⟨i,hi⟩ := List.mem_iff_getElem?.mp member
+  obtain ⟨w,hw,eq⟩ := b.covered i (List.getElem?_eq_some_iff.mp hi).choose
+  obtain ⟨g,trace⟩ := b.every w hw
+  have same := trace.selected
+  rw [eq,hi] at same
+  cases same
+  refine ⟨w,hw,b.generated w hw,trace,b.isolated w hw,fun H => ?_⟩
+  obtain ⟨ha,_,_,_,_,_,o,ptr,_,exactness,_,out⟩ := trace.live
+  obtain ⟨ins,params,typed⟩ := ha
+  have n := congrArg List.length typed.sizes
+  have k := mapM_length params
+  simp only [List.length_map] at n k
+  obtain ⟨ok,full⟩ := checkComplete_ok b.accepted.complete.1
+  exact ⟨(exactness H).1,Linear.at_entry (check_linear ok full) member (by omega)
+    (((exactness H).2 _).mpr ⟨ptr,out⟩)⟩
 
 -- Sparse, canonical, zero-default images. The input format bounds one
 -- trial and the enclosing file. These are reader limits, not VM theorems.
@@ -200,6 +290,31 @@ private structure Proposal where
   word : Option Nat
   deriving Lean.FromJson
 
+private def assignment (cells : List (Nat × Nat)) : Except String (Array Felt) := do
+  let size := if cells.any (·.1 == Payload.address) then Payload.address+1 else Payload.address
+  let mut image := Array.replicate size (0 : Felt)
+  let mut last := 0
+  for (i,v) in cells do
+    unless last < i && i < size && v < PRIME do throw "noncanonical cell"
+    last := i
+    image := image.setIfInBounds i (Felt.ofNat' v)
+  return image
+
+private structure Seed where
+  index : Nat
+  args : List (List Nat)
+  cells : List (Nat × Nat)
+  deriving Lean.FromJson
+
+/-- Minimal generator input. Check exact fields and canonical field elements
+before any conversion. An explicit zero payload differs from an absent one. -/
+def seed (p : Sierra) (c : Casm) (cert : Cert) (md : Meta) (r : Report)
+    (mode : Semantic.Mode) (j : Lean.Json) : Except String Claim := do
+  certFields j "seed" ["index","args","cells"]
+  let x : Seed ← Lean.fromJson? j
+  unless x.args.flatten.all (· < PRIME) do throw "noncanonical arguments"
+  derive p c cert md r mode x.index (x.args.map (·.map Felt.ofNat')) (← assignment x.cells)
+
 /-- A claimed payload must occur explicitly even if its value is zero. -/
 def decode (j : Lean.Json) : Except String Claim := do
   certFields j "execution" ["index","fid","sierra","entry","args","results",
@@ -207,18 +322,14 @@ def decode (j : Lean.Json) : Except String Claim := do
   let x : Proposal ← Lean.fromJson? j
   unless x.args.flatten.all (· < PRIME) && x.results.flatten.all (· < PRIME) &&
     x.steps ≤ 4096 && x.fp ≤ x.ap && x.ap < 4096 && x.pc < 4096 &&
-    (x.pointer == if x.word.isSome then 5120 else 0) && x.word.all (· < PRIME) do throw "argument, result or frame bounds"
+    (x.pointer == if x.word.isSome then Payload.address else 0) && x.word.all (· < PRIME) do throw "argument, result or frame bounds"
   if let some v := x.word then
     unless x.cells.contains (x.pointer,v) do throw "missing explicit payload"
   -- v1 reserves [4096,5120) for range cells. The VM checks the maximum
   -- branch consumption even if the chosen path writes fewer cells.
-  let size := if x.word.isSome then 5121 else 5120
-  let mut image := Array.replicate size (0 : Felt)
-  let mut last := 0
-  for (i,v) in x.cells do
-    unless last < i && i < size && v < PRIME do throw "noncanonical cell"
-    last := i
-    image := image.setIfInBounds i (Felt.ofNat' v)
+  let image ← assignment x.cells
+  unless image.size == (if x.word.isSome then Payload.address+1 else Payload.address) do
+    throw "payload slot does not match observation"
   return ⟨⟨x.index,x.fid,x.sierra,x.entry,x.args.map (·.map Felt.ofNat'),
     x.results.map (·.map Felt.ofNat'),image,x.steps,⟨x.pc,x.ap,x.fp⟩⟩,
     Felt.ofNat' x.pointer,x.word.map Felt.ofNat'⟩
@@ -229,11 +340,14 @@ def certify (accepted : Semantic.Accepted p c cert md r mode)
     (release : Release cert.upstream p c) (expected j : Lean.Json) :
     Except String {rows // Batch p c cert md r mode rows} := do
   certFields j "batch" ["format","bindings","calls"]
-  unless (← j.getObjValAs? String "format") == "hc-executions/v1" &&
+  let format ← j.getObjValAs? String "format"
+  unless (format == "hc-executions/v1" || format == "hc-execution-seeds/v1") &&
     (← j.getObjVal? "bindings") == expected do throw "wrong binding or format"
   let all ← j.getObjValAs? (Array Lean.Json) "calls"
   unless 0 < all.size && all.size ≤ 1024 do throw "empty or oversized invocation set"
-  let rows ← all.toList.mapM decode
+  let rows ← if format == "hc-execution-seeds/v1" then
+    all.toList.mapM (seed p c cert md r mode)
+  else all.toList.mapM decode
   let ⟨proof⟩ ← check accepted release rows
   return ⟨rows,proof⟩
 

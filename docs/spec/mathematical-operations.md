@@ -2,7 +2,7 @@
 
 The [coverage report](mathematical-operations-coverage.json) records the
 versioned rules, witnesses and remaining gaps for the pinned
-[Cairo 2.22.0 catalog](../../libfuncs/index.json). **166 of the 288 generic Sierra IDs**
+[Cairo 2.22.0 catalog](../../libfuncs/index.json). **167 of the 288 generic Sierra IDs**
 have at least one specialization with an exact Sierra result or result
 family, conditional CASM soundness and a constructive execution proof for
 the standalone CASM fragment. Each ID appears once across the four
@@ -10,14 +10,14 @@ disjoint groups below.
 
 | Evidence in this version | IDs |
 | --- | ---: |
-| Exact result or family, conditional CASM soundness and a standalone VM witness | 166 |
+| Exact result or family, conditional CASM soundness and a standalone VM witness | 167 |
 | Exact result or family and conditional CASM soundness, VM existence open | 0 |
-| Local families without this mathematical bridge | 119 |
+| Local families without this mathematical bridge | 118 |
 | Whole-program calls outside this operation model | 3 |
 
 An ID counts once even when several widths use one implementation.
 Coverage of one declaration leaves other specializations open. The
-122 IDs outside these rules can have other proofs, including existing
+121 IDs outside these rules can have other proofs, including existing
 CASM refinement theorems. The catalog determines the denominator only.
 The version and counts above apply to the pinned 2.22.0 catalog. A corpus
 case from a different release does not establish coverage of that release.
@@ -100,8 +100,8 @@ invocations and the declarations they reference before changing these pins.
 
 | Profile | Reference invocations covered across 100 programs | Native invocations covered across 100 programs |
 | --- | ---: | ---: |
-| 2.19.6 | 21,133 of 25,086 | 21,587 of 25,540 |
-| 2.22.0 | 21,024 of 24,915 | 21,522 of 25,397 |
+| 2.19.6 | 21,134 of 25,086 | 21,588 of 25,540 |
+| 2.22.0 | 21,025 of 24,915 | 21,523 of 25,397 |
 
 An invocation counts once per static Sierra statement. Returns are
 excluded. The denominator includes control flow, storage operations and
@@ -1056,7 +1056,11 @@ specification errors will be detected.
 
 [Literal.lean](../../checker/HairyCairoChecker/Math/Literal.lean) checks
 standalone declarations for unsigned and signed integers at all five widths,
-`bytes31`, `class_hash`, `contract_address` and `felt252`. The table specifies
+`bytes31`, `class_hash`, `contract_address`, `storage_base_address` and `felt252`.
+A storage base must lie in `[0, 2^251 − 256)`. The checker applies that bound
+to the generic operation and to the wrapped type-level literal. This rule
+covers the deferred scalar in `sn_storage`. It leaves the conversion from
+an arbitrary field element and the storage syscall separate. The table specifies
 half-open intervals before reduction. The field case accepts signed integers
 and computes their residues. The checker requires exactly one generic value
 and zero runtime operands.

@@ -292,6 +292,8 @@ private def literals : List (Int × Lean.Json) :=
   let positive : List (Nat × List Nat) :=
     [(1, [1]), (2, [2]), (7, [7]), (2^32 - 1, [4294967295]), (2^32, [0, 1]),
      (2^128, [0, 0, 0, 0, 1]),
+     (2^251 - 257, [4294967039,4294967295,4294967295,4294967295,4294967295,4294967295,4294967295,134217727]),
+     (2^251 - 256, [4294967040,4294967295,4294967295,4294967295,4294967295,4294967295,4294967295,134217727]),
      (PRIME - 1, [0, 0, 0, 0, 0, 0, 17, 134217728]),
      (PRIME, [1, 0, 0, 0, 0, 0, 17, 134217728]),
      (PRIME + 1, [2, 0, 0, 0, 0, 0, 17, 134217728]),
@@ -551,7 +553,7 @@ private def scalars : List {k // ScalarProof k} :=
     ⟨k, Literal.inhabited member, fun p layout args n read ok =>
       ⟨Literal.total p layout k member args n read ok, Literal.exact_result n, Literal.realized n⟩⟩
 
-#guard scalars.length == 14
+#guard scalars.length == 15
 
 private def scalarCases (p : V1.Sierra) : IO Unit := do
   for k in Literal.inventory do

@@ -108,8 +108,8 @@ private def cellsOk (image : Array Felt) (rcStart : Nat) (s : Registers) (c : Co
       else false
     | _, _ => false
 
--- A PC can label several statements, including zero-width fragments.
-private def rangesOk (A : Annot) (image : Array Felt) (rcStart : Nat) (s : Registers) : Bool :=
+/-- A PC can label several statements, including zero-width fragments. -/
+def rangesOk (A : Annot) (image : Array Felt) (rcStart : Nat) (s : Registers) : Bool :=
   s.ap ≤ rcStart && rcStart ≤ image.size && (List.range A.n).all fun i =>
     if s.pc = 1 + A.pcOf i then (A.comp i).all (cellsOk image rcStart s) else true
 

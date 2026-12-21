@@ -10,6 +10,7 @@ from hashlib import sha256
 import json
 import subprocess
 
+from construct_entries import construct
 from outcome_image import ALLOC, P
 from semantic_coverage import encoded, require
 from typed_image import Deterministic
@@ -18,10 +19,23 @@ from typed_image import Deterministic
 # Each digest binds every case name, complete installed receipt, assignment
 # bytes, counts and independent trial digest. Reference-only CI uses the same pin.
 PINS = {
-    "2.19.6": {"reference": "b11645d2f1ccd8322162d8e6bb0d85005793dd60a31b23753fd56cb85c3bff3c",
-               "native": "290d29b71a0623c5ca4ed297fa53e9675587ce4184298eceda02a35dc3f50e83"},
-    "2.22.0": {"reference": "4666077038df49de2f180bf94b51b398b9d41112a85af7dfd49d820e9d1c5d2b",
-               "native": "e6668fbe3224f934b9f08c7810523a7f6c959c8a7dedf1abf7007c34c1fd9628"},
+    "2.19.6": {"reference": "8c4cee7815ea7913f4f6be51943d6662ba998524354e0eb57053650c0952a76a",
+               "native": "c2d56cad4856d92a0f11425d61722edaad6a4c25d504087b503042addacf6ab8"},
+    "2.22.0": {"reference": "e8ce9fad5b023916f53fa58bb6dfb2cf2a694f3ca7ce656a964a72a3964b9068",
+               "native": "7553e53d033ed101104b0f03404193aab09db8301cfcccb380764cf5b5e83281"},
+}
+
+
+# Bind the separate, trial-free construction to every artifact and function.
+CONSTRUCTED = {
+    "2.19.6": {
+        "reference": "2bf7a42539b68bf3845da95dd4783be6d3748e41ec38779bdf5359f594386f70",
+        "native": "200ff6c725d1a0e25b6d9ef1695576304c677724f04b8ec1e3ef7933f40894d7"
+    },
+    "2.22.0": {
+        "reference": "f1612fdf8fc25f7a839057e3ded45b6029902d55131a108b7f533e498163ffc4",
+        "native": "0baedc5f17896bf75b661082f6f00a8df3366a052e73b266b18ea53a3326f8c4"
+    }
 }
 
 
@@ -41,7 +55,13 @@ def trial_digest(trace):
 def expected(bindings, digest, trace):
     require(trace["entries"] == bindings["functions"] and trace["runs"] >= trace["entries"] > 0
             and trace["steps"] >= trace["runs"], "missing function or return")
-    return dict(format="hc-check/entry-runs/v1", bindings=bindings,
+    count = trace.get("allocations", 0)
+    require(type(count) is int and 0 <= count <= trace["runs"] and
+            ((bindings["returns"] == "exact-family" and "allocations" in trace) or
+             (bindings["returns"] == "unique-raw" and count == 0)), "invalid payload count")
+    return dict(format="hc-check/entry-runs/v2", bindings=bindings,
+                ownership="HairyCairoChecker.V1.EntryRuns.Batch.owned",
+                linear="HairyCairoChecker.V1.Semantic.Accepted.linear", isolated_payloads=count,
                 executions_sha256=digest, calls=trace["runs"], entries=bindings["functions"],
                 steps_including_ret=trace["steps"], scope="at-least-one-input-per-entry",
                 production=False, theorem="HairyCairoChecker.V1.EntryRuns.Batch.sound",
@@ -187,9 +207,28 @@ def certify(checker, base, scratch, row, route):
     receipt = json.loads(proc.stdout)
     require(encoded(receipt) == encoded(expected(bindings, sha256(data).hexdigest(), trace)),
             f"{case}/{route}: detached installed execution")
+    # Do this independently with no submitted outputs, frame or step count.
+    # Both modes bind to the same target. Only the input file digest may differ.
+    seeds = [{k: call[k] for k in ("index", "args", "cells")} for call in calls]
+    proposal = dict(format="hc-execution-seeds/v1", bindings=bindings, calls=seeds)
+    seed_path = work / "entry-seeds.json"
+    seed_bytes = encoded(proposal)
+    seed_path.write_bytes(seed_bytes)
+    generated = subprocess.run([*args, "--runs", seed_path, *flags], capture_output=True, text=True, timeout=120)
+    require(generated.returncode == 0, f"{case}/{route}: generation refused {generated.stderr[:400]}")
+    require(encoded(json.loads(generated.stdout)) ==
+            encoded(dict(receipt, executions_sha256=sha256(seed_bytes).hexdigest())),
+            f"{case}/{route}: construction changed the execution scope")
     if case in ("ap_revocation", "panic_path"):
         bad = work / "bad-entry-runs.json"
-        for i, forgery in enumerate(corruptions(batch)):
+        first, *rest = seeds
+        mutations = [dict(proposal, calls=[dict(first, **{key: calls[0][key]}), *rest])
+                     for key in ("steps", "results", "pc", "pointer", "word")]
+        mutations.extend([dict(proposal, calls=[first, *seeds]),
+                          dict(proposal, calls=[w for w in seeds if w["index"] != first["index"]]),
+                          dict(proposal, calls=[dict(first, args=[[P]]), *rest]),
+                          dict(proposal, calls=[dict(first, cells=[]), *rest])])
+        for i, forgery in enumerate([*corruptions(batch), *mutations]):
             bad.write_bytes(encoded(forgery))
             rejected = subprocess.run([*args, "--runs", bad, *flags], capture_output=True, timeout=60)
             require(rejected.returncode == 1 and b": rejected: OBL-ENTRY-RUN: " in rejected.stderr
@@ -197,7 +236,46 @@ def certify(checker, base, scratch, row, route):
     return receipt
 
 
+def automatic(checker, base, scratch, row, route):
+    """Require fresh construction from artifacts alone, even for paired sources."""
+    case = row["case"]
+    work = scratch / case
+    program = base / case
+    lir = ()
+    if route == "native":
+        program = work = work / "native"
+        lir = (work / "lir.json", work / "lir-cert.json")
+    proposal, receipt = construct(checker, program / "program.sierra.json", program / "program.casm.json",
+                                  work / "cert.json", work / "meta.json", work / "costs.json", lir)
+    inputs = proposal["calls"]
+    bindings = row["semantics"][route]
+    require([call["index"] for call in inputs] == list(range(bindings["functions"])),
+            f"{case}/{route}: constructor omitted an entry")
+    trace = dict(entries=len(inputs), runs=len(inputs), steps=receipt["steps_including_ret"],
+                 allocations=sum(any(i == ALLOC for i, _ in call["cells"]) for call in inputs))
+    digest = sha256(encoded(proposal)).hexdigest()
+    require(encoded(receipt) == encoded(expected(bindings, digest, trace)),
+            f"{case}/{route}: detached generated receipt")
+    return receipt
+
+
+def verify_automatic(checker, version, base, scratch, rows, paired, jobs):
+    routes = ("reference", "native") if paired else ("reference",)
+    for route in routes:
+        supported = [row for row in rows if "refusal" not in row["semantics"][route]]
+        with ThreadPoolExecutor(max_workers=jobs) as pool:
+            proofs = list(pool.map(lambda row: automatic(checker, base, scratch, row, route), supported))
+        ledger = [(r["case"], proof) for r, proof in zip(supported, proofs, strict=True)]
+        actual = pin(version, route, ledger)
+        require(actual == CONSTRUCTED[version][route],
+                f"{version}/{route}: generated entry proofs changed ({actual})")
+        print(f"{version}/{route}: constructed {sum(r['entries'] for r in proofs)} entries, "
+              f"{sum(r['isolated_payloads'] for r in proofs)} payloads, "
+              f"{sum(r['steps_including_ret'] for r in proofs)} steps from artifacts alone.", flush=True)
+
+
 def verify(checker, version, base, scratch, rows, paired, source_cases, jobs):
+    verify_automatic(checker, version, base, scratch, rows, paired, jobs)
     work = [(row, route) for row in rows if row["case"] not in source_cases
             for route, live in row["semantics"].items() if "refusal" not in live]
     with ThreadPoolExecutor(max_workers=jobs) as pool:

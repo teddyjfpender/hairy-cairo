@@ -1,4 +1,4 @@
-import HairyCairoChecker.SierraCasm.Messages
+import HairyCairoChecker.SierraCasm.Linear
 import HairyCairoSpec.Refine.Calls
 
 /-! # The soundness kernel
@@ -419,7 +419,7 @@ def entryOkCB (p : Sierra) (c : Casm) (cert : Cert) (md : Meta) (envs : Array (O
 /-- **The kernel, calls included.** -/
 def kernelC (p : Sierra) (c : Casm) (cert : Cert) (md : Meta) (envs : Array (Option Env)) : Bool :=
   let frms := frmsOf p c cert md envs
-  Messages.linked p md &&
+  Linear.verify p md envs && Messages.linked p md &&
   (List.range p.stmts.size).all (stmtOkCB p c cert md (annotOfF p c cert md envs frms)) &&
     pcOfCert cert p.stmts.size ≤ c.bytecode.size &&
     p.funcs.length == cert.params.length &&
@@ -962,6 +962,15 @@ theorem check_return_shape {p : Sierra} {c : Casm} {cert : Cert} {md : Meta} {r 
     refine ⟨st, rfl, ?_⟩
     simpa [hs] using shape
 
+/-- Complete acceptance proves exact binding ownership on every return path.
+Partial certificates supply no such fact. -/
+theorem check_linear {p : Sierra} {c : Casm} {cert : Cert} {md : Meta} {r : Report}
+    (ok : check p c cert md = .ok r) (full : cert.complete = true) :
+    Linear.verify p md r.envs := by
+  have h := (check_kernelC ok full).1
+  simp only [kernelC, Bool.and_eq_true] at h
+  exact h.1.1.1.1.1
+
 theorem kernelC_valid {p : Sierra} {c : Casm} {cert : Cert} {md : Meta} {envs : Array (Option Env)}
     (h : kernelC p c cert md envs = true) :
     (annotOfF p c cert md envs (frmsOf p c cert md envs)).ValidC := by
@@ -1008,7 +1017,7 @@ theorem kernelC_strengthens {p : Sierra} {c : Casm} {cert : Cert} {md : Meta}
     {envs : Array (Option Env)} (h : kernelC p c cert md envs = true) :
     Strengthens (meaning p md) (strictMeaning p md) := by
   simp only [kernelC, Bool.and_eq_true] at h
-  exact Messages.strengthens h.1.1.1.1
+  exact Messages.strengthens h.1.1.1.1.2
 
 /-- A successful Sierra execution from the checked result recovers every
 canonical word. A recipient invoking an exporting entry directly must
@@ -1022,7 +1031,7 @@ theorem check_settles {p : Sierra} {c : Casm} {cert : Cert} {md : Meta} {r : Rep
     Returns (arithmeticMeaning p md) H i V vs := by
   have h := (check_kernelC hcheck hcomplete).1
   simp only [kernelC, Bool.and_eq_true] at h
-  exact (Messages.links h.1.1.1.1).settle run recipient
+  exact (Messages.links h.1.1.1.1.2).settle run recipient
 
 /-- Entry into an ordinary caller recovers the full arithmetic
 postcondition without any assumption on the returned block. -/

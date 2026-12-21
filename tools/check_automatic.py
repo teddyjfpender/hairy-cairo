@@ -172,6 +172,31 @@ def exercise(hs, checker, rust, work):
                             ("2.22.0", ROOT / "build/targets/2.22.0/corpus")]:
         if version == "2.22.0" and not corpus.exists():
             continue
+        # Test both spellings before field reduction. The top 256 storage
+        # addresses cannot be used as bases for an arbitrary u8 offset.
+        storage = json.loads((corpus / "sn_storage/program.sierra.json").read_text())
+        base_id, = [d["id"] for d in storage["type_declarations"]
+                    if d["long_id"]["generic_id"] == "StorageBaseAddress"]
+        limit = 2**251 - 256
+        for value in (0, limit - 1, -1, limit, 2**251 - 1, PRIME):
+            direct = copy.deepcopy(storage)
+            op = "storage_base_address_const"
+            change_constant(direct, value, op)
+            raw, = [d["long_id"]["generic_args"][0] for d in direct["libfunc_declarations"]
+                    if d["long_id"]["generic_id"] == op]
+            wrapped = copy.deepcopy(storage)
+            types = wrapped["type_declarations"]
+            types.append({"id": {"id": max(d["id"]["id"] for d in types) + 1},
+                          "long_id": {"generic_id": "Const", "generic_args": [{"Type": base_id}, raw]},
+                          "declared_type_info": None})
+            reason = None if 0 <= value < limit else "OBL-SIERRA-CONST: constant outside type range"
+            for data in (direct, wrapped):
+                run(checker, "type-sizes", write_json(work / "storage.json", data), refusal=reason)
+            if reason:
+                for compiler, verb in [(hs, "compile-sierra"), (rust, "compile")]:
+                    run(compiler, verb, write_json(work / "storage.json", direct),
+                        "-o", work / "storage.casm", "--no-gas", "--target-cairo", version,
+                        refusal="constant outside type range")
         for program, count in [("int_consts", 4), ("sn_addresses", 4), ("legacy_constants", 1),
                                ("conversions", 2)]:
             name = f"stock-{program}-{version}"

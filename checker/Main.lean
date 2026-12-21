@@ -615,11 +615,14 @@ def checkV1 (sierra casm cert : System.FilePath) (meta? : Option System.FilePath
         let placementTheorem := if placement.isSome then
           Json.str "HairyCairoChecker.V1.EntryRuns.Covered.placed" else Json.null
         return (Json.mkObj [
-          ("format",.str "hc-check/entry-runs/v1"), ("bindings",semantic),
+          ("format",.str "hc-check/entry-runs/v2"), ("bindings",semantic),
           ("executions_sha256",.str (Sha256.hexDigest wb)), ("calls",.num rows.length),
           ("entries",.num program.funcs.length), ("steps_including_ret",.num steps),
           ("scope",.str "at-least-one-input-per-entry"), ("production",.bool false),
           ("theorem",.str "HairyCairoChecker.V1.EntryRuns.Batch.sound"),
+          ("ownership",.str "HairyCairoChecker.V1.EntryRuns.Batch.owned"),
+          ("linear",.str "HairyCairoChecker.V1.Semantic.Accepted.linear"),
+          ("isolated_payloads",.num (rows.filter (·.word.isSome)).length),
           ("placement",placementTheorem)]).compress
       match placement with
       | none =>

@@ -33,6 +33,7 @@ structure Trial where
   steps : Nat
   /-- Returning frame immediately before RET. -/
   stop : Registers
+  deriving DecidableEq
 
 /-- Alternative memory images of the same call do not add input coverage. -/
 def Trial.key (w : Trial) := (w.index, w.args)

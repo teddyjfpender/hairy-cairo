@@ -16,7 +16,7 @@ CATALOG = ROOT / "libfuncs/index.json"
 REPORT = ROOT / "docs/spec/mathematical-operations-coverage.json"
 VERSION = "cairo-lang-sierra 2.22.0"
 RULES = {"hc-math/uint/v1": ("u", 44), "hc-math/sint/v1": ("i", 34),
-         "hc-math/felt252/v1": ("felt252_", 9), "hc-math/literal/v1": ("", 14),
+         "hc-math/felt252/v1": ("felt252_", 9), "hc-math/literal/v1": ("", 15),
          "hc-math/bool/v1": ("bool_", 5), "hc-math/bounded/v1": ("bounded_int_", 3),
          "hc-math/bounded-arithmetic/v2": ("bounded_int_", 3),
          "hc-math/structural/v1": ("", 3), "hc-math/store/v1": ("store_temp", 1),
@@ -100,7 +100,7 @@ SETTLED = {"entry": "bounded_guarantees::split", "producer": "u128_to_u32_guaran
            "consumer": "bounded_int_guarantee_verify", "uses": 4}
 BOOLEANS = {"bool_and_impl", "bool_or_impl", "bool_xor_impl", "bool_not_impl", "bool_to_felt252"}
 LITERALS = {f"{sign}{width}_const" for sign in ("u", "i") for width in (8, 16, 32, 64, 128)} | {
-    "class_hash_const", "contract_address_const", "bytes31_const", "felt252_const"}
+    "class_hash_const", "contract_address_const", "storage_base_address_const", "bytes31_const", "felt252_const"}
 
 
 def names(label, rows):

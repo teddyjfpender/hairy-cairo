@@ -115,6 +115,48 @@ theorem Accepted.sound (h : Accepted p c t md r mode)
       cases Except.ok.inj (ev.symm.trans eq)
       exact ⟨ptr,result⟩
 
+/-- Every admitted outcome is realized with exact variable consumption
+at each activation. Conversely, such a derivation must belong to the
+checked family. Nothing here assumes a particular heap assignment. -/
+theorem Accepted.linear (h : Accepted p c t md r mode)
+    (hf : f ∈ p.funcs) (ha : Automatic.Admissible p f args) :
+    ∃ o, Allowed p f o mode ∧ Machine p c t md r f args o ∧
+      ∀ H, let P := strictMeaning p md
+           let V := Refine.Env.ofList (f.params.map Prod.fst) args
+           ¬ IllTyped P H f.entry V ∧
+           ∀ vs, Linear.Execution P H f.entry V vs ↔ ∃ ptr, vs = o.render ptr := by
+  obtain ⟨_,o,allowed,exactness,machine⟩ := h.sound hf ha
+  obtain ⟨ins,params,typed⟩ := ha
+  have n := congrArg List.length typed.sizes
+  have k := mapM_length params
+  simp only [List.length_map] at n k
+  obtain ⟨ok,full⟩ := checkComplete_ok h.complete.1
+  refine ⟨o,allowed,machine,fun H => ⟨(exactness H).1,fun vs => ⟨?_,?_⟩⟩⟩
+  · exact fun run => ((exactness H).2 vs).mp run.returns
+  · exact fun ret => Linear.at_entry (check_linear ok full) hf (by omega)
+      (((exactness H).2 vs).mpr ret)
+
+/-- Each reachable invocation has a complete, nonrepeated operand vector
+and satisfies its actual libfunc precondition. Even paths through nested
+calls are covered, without assuming a later return. -/
+theorem Accepted.ready {H : RunContext} {i : Nat} {V : Refine.Env Refine.Value}
+    {sem : ExecSem} {xs : List Nat} {brs : List (Nat × List Nat)}
+    (h : Accepted p c t md r mode) (hf : f ∈ p.funcs) (ha : Automatic.Admissible p f args)
+    (path : Linear.Prefix (strictMeaning p md) H f.entry
+      (Refine.Env.ofList (f.params.map Prod.fst) args) i V)
+    (code : strictMeaning p md i = some (.invoke sem xs brs)) :
+    xs.Nodup ∧ ∃ vals, V.get xs = some vals ∧ (sem H).pre vals := by
+  obtain ⟨_,_,_,runs⟩ := h.linear hf ha
+  obtain ⟨ins,params,typed⟩ := ha
+  have n := congrArg List.length typed.sizes
+  have k := mapM_length params
+  simp only [List.length_map] at n k
+  obtain ⟨ok,full⟩ := checkComplete_ok h.complete.1
+  obtain ⟨st,vals,atSite,get,_,nd,_⟩ := path.ready (check_linear ok full) hf (by omega)
+  cases Option.some.inj (atSite.symm.trans code)
+  refine ⟨nd,vals,get,?_⟩
+  exact Classical.byContradiction fun bad => path.safe (runs H).1 (.here code get bad)
+
 /-- Every typed explanation of any legal return has to be the same one,
 even for different execution contexts and different choices of address. -/
 theorem Exact.unique {z : Outcome} {H : RunContext} {x : Felt}

@@ -5,7 +5,7 @@
     "hc-math/uint/v1": 44,
     "hc-math/sint/v1": 34,
     "hc-math/felt252/v1": 9,
-    "hc-math/literal/v1": 14,
+    "hc-math/literal/v1": 15,
     "hc-math/bool/v1": 5,
     "hc-math/bounded/v1": 3,
     "hc-math/bounded-arithmetic/v2": 3,
@@ -202,9 +202,9 @@
     "pinned": 288,
     "local_families": 285,
     "whole_program_calls": 3,
-    "exact_sierra_and_conditional_casm": 166,
-    "also_constructive_local_execution": 166,
-    "without_this_mathematical_bridge": 122
+    "exact_sierra_and_conditional_casm": 167,
+    "also_constructive_local_execution": 167,
+    "without_this_mathematical_bridge": 121
   },
   "disjoint_groups": {
     "bridge_and_local_witness": [
@@ -317,6 +317,7 @@
       "squashed_felt252_dict_entries",
       "storage_address_from_base",
       "storage_address_to_felt252",
+      "storage_base_address_const",
       "store_local",
       "store_temp",
       "struct_construct",
@@ -468,7 +469,6 @@
       "span_from_tuple",
       "storage_address_from_base_and_offset",
       "storage_address_try_from_felt252",
-      "storage_base_address_const",
       "storage_base_address_from_felt252",
       "storage_read_syscall",
       "storage_write_syscall",

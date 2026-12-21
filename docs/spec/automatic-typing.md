@@ -648,6 +648,63 @@ This permits all 511 statements of the inlined native `i128_math` to be
 checked within the existing limits. Each reference image has a separate
 multiplication function and 230 statements.
 
+### Ownership at every reachable statement
+
+[Linear.verify](../../checker/HairyCairoChecker/SierraCasm/Linear.lean)
+uses the backend’s live environments and the actual strict Sierra meaning.
+It compares **multisets** of names. Operands and suspended bindings must
+partition the incoming frame. Each successor must carry the same remainder
+and its exact branch results. Calls also check the callee entry, the
+continuation and the extra consumed coupon when present. All names in a
+live frame must be distinct. Even names with zero memory cells count.
+
+`check_linear` makes this check mandatory for complete certificates.
+`Linear.Prefix.ready` constructs the operand vector and proves disjoint use
+after any finite prefix from a declared entry with the correct argument
+count. This includes recursive calls and prefixes with no later return.
+`Linear.at_entry` lifts a terminating derivation to one that consumes every
+frame. These theorems concern binding ownership. Two different names may
+still contain equal pointers.
+
+[Semantic.Accepted.ready](../../checker/HairyCairoChecker/SierraCasm/Semantic.lean)
+adds the actual libfunc precondition at each reachable invocation on
+admissible inputs. `Accepted.linear` proves both directions between linear
+executions and the checked return family for every execution context.
+Neither result assumes termination of the compiled machine.
+
+### Construct a proof batch directly from metered artifacts
+
+Run the following from the project root. Append `--lir lir.json lir-cert.json`
+for the native route to bind the exact LIR and placement proof as well.
+
+```sh
+python3 -I tools/construct_entries.py checker/.lake/build/bin/hc-check \
+  program.sierra.json program.casm.json cert.json meta.json costs.json
+```
+
+The command prints JSON containing `seeds` and the installed checker's
+`receipt`. The digest in the receipt covers the seeds serialized with
+sorted keys and compact separators, without a trailing newline. The
+[constructor](../../tools/construct_entries.py) uses the ordered entry
+table and the types of the actual arguments. It chooses an inhabitant,
+executes the supported hint and CPU operations to propose memory, then
+invokes Lean. There is no case-name table, expected result, known step
+count or prewritten trial. An unsupported type or hint, inconsistent
+assignment or failed Lean check stops the batch.
+
+The coverage gate separately pins the generated receipts for every
+program with a successful semantic proof, including the ten paired source
+programs. The 500 automatically chosen calls below overlap the other
+evidence and should be counted separately. This additional test makes
+no claim of exhaustive input coverage.
+
+| Configuration | Programs | Entries | Isolated payloads | Steps through RET |
+| --- | ---: | ---: | ---: | ---: |
+| 2.19.6 reference | 29 | 124 | 56 | 6,572 |
+| 2.19.6 native | 29 | 126 | 61 | 6,467 |
+| 2.22.0 reference | 29 | 124 | 56 | 6,580 |
+| 2.22.0 native | 29 | 126 | 61 | 6,475 |
+
 ### Execution through RET at every proved entry
 
 Add `--runs entry-runs.json` just before `--meta` in either command above.
@@ -662,7 +719,17 @@ same result cells before and after it. The grouped result belongs to the
 exact Sierra family in every context. For placed code `Covered.placed`
 also gives an LIR execution returning that result.
 
-The batch has format `hc-executions/v1`. Its `bindings` field is the
+The smaller input format `hc-execution-seeds/v1` takes `bindings` and
+`calls`. Each call supplies exactly `index`, grouped `args` and sorted
+sparse `cells`. Memory includes the program, stack and proposed hint
+assignments. Lean recomputes the semantic outcome, resolves the entry
+and finds the first certified RET of the initial frame. It derives the
+word, pointer, registers, instruction count and rendered result. The
+search bound is 4,096 steps before RET. Failure to construct any row
+rejects the entire batch.
+
+The full observation format `hc-executions/v1` additionally requires
+exact equality with the reconstructed claim. Its `bindings` field is the
 full `hc-check/semantic/v1` receipt without `--runs`. Each row of `calls`
 binds the ordered index, function id, Sierra statement, certified word
 offset, grouped parameters and results, sparse zero-default memory,
@@ -673,8 +740,20 @@ explicit cell even when its value is zero. Repeating an input with a
 different memory assignment cannot increase the count. An omitted
 entry, changed result group or misplaced return fails the whole batch.
 
-The [coverage gate](../../tools/entry_coverage.py) replays both producers
-separately and pins each `hc-check/entry-runs/v1` receipt, including
+[Batch.owned](../../checker/HairyCairoChecker/SierraCasm/EntryRuns.lean)
+ties the entry proof to this reconstruction and to a second
+[CPU replay](../../checker/HairyCairoChecker/SierraCasm/Payload.lean)
+with cell 5120 absent. For a payload, the checker identifies an adjacent
+allocation and append in Sierra and matches their exact CASM locations,
+frames and operands. The prefix, allocation and suffix through RET execute
+even without the cell. The append settles a fresh one-word array in that
+same execution. The checker separately bounds the largest range-check
+consumption at each visited PC below the payload region. The proof concerns
+the CPU and the supplied assignments. It does not verify an external hint
+implementation or establish freshness in an arbitrary caller heap.
+
+The [coverage gate](../../tools/entry_coverage.py) checks both input
+formats against both producers and pins each full `hc-check/entry-runs/v2` receipt, including
 the exact batch digest. Preflight recomputes this ledger. The ten
 source proofs supply `EntryRuns.Covered` via `Complete.executions`
 directly from their source executions. Their rows stay separate from
@@ -687,6 +766,8 @@ the finite samples. Counts below separate both releases.
 | 2.22.0 reference | 23 | 101 | 209 | 11,267 |
 | 2.22.0 native | 23 | 103 | 214 | 12,259 |
 
+The four routes total 408 entry positions, 846 calls and 47,008 machine
+steps including RET. Of those calls, 490 exercise the isolated append.
 The 19 sampled programs on each route have all-input **Sierra** proofs.
 Their sampled machine runs establish existence on those inputs. They
 leave general machine progress, source preservation, and fresh allocation

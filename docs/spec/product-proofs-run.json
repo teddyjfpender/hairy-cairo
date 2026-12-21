@@ -1,6 +1,6 @@
 {
   "seed": 3521,
-  "checker": "788190605b7fb8ecffde9e2a67f23108a1da8bcae6176f7b53a073b5b26d050e",
+  "checker": "43a5200dd80640781e0b9485a2352141cb74d62c505ad2173bec7b929ea11365",
   "cases": {
     "factor": {
       "original": "fn main(x: felt252, y: felt252, z: felt252) -> felt252 { y * x + z * y }",
