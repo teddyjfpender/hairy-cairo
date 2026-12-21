@@ -66,6 +66,9 @@ VARIANT = BASE / "Refine/AutomaticVariant.lean"
 AREA_MATH = MIX_MATH.with_name("Area.lean")
 AREA = MIX_BODY.with_name("Area.lean")
 AREA_CHECK = MIX_CHECK.with_name("Area.lean")
+ACCESS = BASE / "Casm/Access.lean"
+OWNERSHIP = BASE / "Refine/Ownership.lean"
+OWN_CHECK = MIX_CHECK.with_name("Ownership.lean")
 CONV_SPEC = BASE / "Source/Conversions.lean"
 CONV_POLICY = TRANSLATION.with_name("Conversions.lean")
 CONV_LAW = TRANSLATION.with_name("ConversionLaw.lean")
@@ -220,6 +223,9 @@ open HairyCairoSpec.Source.Addition
     VARIANT: "",
     AREA: "",
     AREA_CHECK: "",
+    ACCESS: "",
+    OWNERSHIP: "",
+    OWN_CHECK: "",
     GUARANTEES: """
 open HairyCairoSpec.Source.GuaranteeSource
 #guard (Call.zero 0).values == [-5]
@@ -265,6 +271,20 @@ open HairyCairoChecker.Source.Translation
 # A guard name identifies the independent executable obligation. Other rows
 # name the theorem that must fail when only this definition changes.
 MUTANTS = [
+    # Whole-execution segment ownership: freshness, exclusivity, non-wrapping
+    # and the concrete witness must each be load-bearing.
+    (ACCESS, "Step.avoids", "| fetch : Accesses m s s.pc", "| fetch : Accesses m s (s.pc + 1)"),
+    (OWNERSHIP, "Reservation.Valid.not_of_early_access",
+     "Accesses m (tr r.steps[j]) (r.start + j) ∧ Untouched m (only (r.start + j)) tr r.steps[j]",
+     "Accesses m (tr r.steps[j]) (r.start + j) ∧ Trace m r.steps[j] tr"),
+    (OWNERSHIP, "Ledger.Valid.claim_unique",
+     "distinct : ∀ {i j c k i' j' c'}, L.Claims i j c k → L.Claims i' j' c' k → i = i' ∧ j = j'",
+     "distinct : ∀ {i j c k i' j' c'}, L.Claims i j c k → L.Claims i' j' c' k → i = i'"),
+    (OWNERSHIP, "Ledger.Valid.descriptor", "bound : r.start + r.values.length < 2^64",
+     "bound : r.start + r.values.length < 2^252"),
+    (OWN_CHECK, "demo_check", "⟨100, [7], [1]⟩]", "⟨4, [0], [1]⟩]"),
+    (OWN_CHECK, "demo_check", "⟨100, [7], [1]⟩]", "⟨100, [7], [0]⟩]"),
+    (OWN_CHECK, "distinctB_sound", "r.steps[j]? != r'.steps[j']? || (i == i' && j == j')", "true"),
     (ADDR_SPEC, "resolves_iff", "(x.val < limit ∧ y = x.val)", "(x.val ≤ limit ∧ y = x.val)"),
     (ADDR_SPEC, "resolves_iff", "(limit ≤ x.val ∧ y = k.fallback)", "(limit < x.val ∧ y = k.fallback)"),
     (ADDR_SPEC, "resolves_iff", "(embed x.val).getD k.fallback", "(embed (x.val+1)).getD k.fallback"),
@@ -937,7 +957,9 @@ PROOFS = {
           "threshold", "Within.decreases", "Within.credit", "close", "Flow.credit", "Flow.debit", "Flow.ret",
           "Flow.recur", "Flow.project", "callAt", "evaluate_sound", "of_funded", "Boundary.excluded",
           "Comparison.core_correct", "Expr.fold_correct", "Expr.simulation",
-          "Policy.sound", "Policy.strict_iff"}
+          "Policy.sound", "Policy.strict_iff",
+          "Step.avoids", "Reservation.Valid.not_of_early_access", "Ledger.Valid.claim_unique",
+          "Ledger.Valid.descriptor", "demo_check", "distinctB_sound"}
 
 
 def trial(path, original, obligation, before, after):

@@ -38,6 +38,7 @@ import HairyCairoChecker.Source.GasBalance
 import HairyCairoChecker.Source.ScalarPrograms
 import HairyCairoChecker.Source.Metered
 import HairyCairoChecker.Source.CompiledPayload
+import HairyCairoChecker.SierraCasm.Ownership
 import HairyCairoChecker.Source.DirectCall
 import HairyCairoChecker.Source.Invocations
 import HairyCairoChecker.Source.Translation
