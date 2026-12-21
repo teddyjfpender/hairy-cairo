@@ -33,20 +33,44 @@ def word_gaps(version, name, route, report, paired):
 # composition receipt, and the recorded reasons where the receipt is open.
 COMPOSED = []
 COMPOSITION_REFUSALS = []
+# Owner policy for the named host contract STARKNET-SYSCALL-GAS-HOST (a syscall's
+# response gas does not exceed its request gas). Off by default: a receipt proved
+# under it stays an open gas_metadata row unless --accept-syscall-host is given.
+# Rows proved under it are reported separately, whether or not they are accepted.
+ACCEPT_SYSCALL_HOST = False
+COMPOSED_HOST = []
+HOST_PENDING = []
 
 
 def composed_gas(version, name, route, report, indices):
     """All-or-nothing: the receipt must discharge exactly these gas_metadata sites.
 
     inspect_operations has already validated the receipt (theorem, digests,
-    site list equal to the report's own gas_metadata obligations).
+    site list equal to the report's own gas_metadata obligations). Returns
+    "plain" for a receipt without assumptions, "host" for one proved under
+    STARKNET-SYSCALL-GAS-HOST when the owner has opted in, and None otherwise.
     """
     receipt = report.get("gas_composition")
     if not isinstance(receipt, dict):
-        return False
-    if receipt.get("status") != "discharged":
+        return None
+    status = receipt.get("status")
+    if status == auto.GAS_CONDITIONAL_STATUS:
+        if not (receipt.get("host_assumption") == auto.GAS_HOST_ASSUMPTION
+                and receipt.get("host_predicate") == auto.GAS_HOST_PREDICATE and exact_gas(receipt, indices)):
+            return None
+        if not ACCEPT_SYSCALL_HOST:
+            HOST_PENDING.append(f"{version}/{name}/{route}: syscalls at statements "
+                                f"{','.join(map(str, receipt.get('host_sites', [])))}")
+            return None
+        return "host"
+    if status != "discharged":
         COMPOSITION_REFUSALS.append(f"{version}/{name}/{route}: {receipt.get('reason')}")
-        return False
+        return None
+    return "plain" if exact_gas(receipt, indices) else None
+
+
+def exact_gas(receipt, indices):
+    """The receipt cites the theorem, the checked tariff and exactly these sites."""
     return (receipt.get("theorem") == auto.GAS_COMPOSITION_THEOREM
             and receipt.get("lf_cost") == "ok"
             and receipt.get("lf_cost_theorem") == auto.GAS_TARIFF_THEOREM
@@ -68,9 +92,11 @@ def premise_gaps(version, name, route, report, paired):
     if covered is None or json.dumps(covered) != json.dumps(report["obligations"]):
         for index, scope in report["obligations"]:
             by_scope.setdefault(scope, []).append(index)
-    if "gas_metadata" in by_scope and composed_gas(version, name, route, report, by_scope["gas_metadata"]):
-        COMPOSED.append(f"{version}/{name}/{route}")
-        del by_scope["gas_metadata"]
+    if "gas_metadata" in by_scope:
+        kind = composed_gas(version, name, route, report, by_scope["gas_metadata"])
+        if kind is not None:
+            (COMPOSED if kind == "plain" else COMPOSED_HOST).append(f"{version}/{name}/{route}")
+            del by_scope["gas_metadata"]
     # A descriptor equation alone cannot establish that the physical write
     # is fresh, nonwrapping, exclusive or in the same composed execution.
     for i, site in enumerate(report["rows"]):
@@ -216,7 +242,12 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("coverage", type=Path)
     parser.add_argument("checker", type=Path)
+    parser.add_argument("--accept-syscall-host", action="store_true",
+                        help="owner opt-in: count gas_metadata rows proved under the named host contract "
+                             "STARKNET-SYSCALL-GAS-HOST (docs/spec/02-trust-base.md); off by default")
     args = parser.parse_args()
+    global ACCEPT_SYSCALL_HOST
+    ACCEPT_SYSCALL_HOST = args.accept_syscall_host
     catalog = json.loads(math.CATALOG.read_bytes())
     inventory = math.lean_inventory()
     evidence = math.report(catalog, inventory)
@@ -226,6 +257,14 @@ def main():
     issues = gaps(coverage, catalog, evidence, args.checker, rules)
     issues.extend(replay_gaps(coverage, args.coverage.parent))
     print(f"gas metadata discharged by composition: {len(COMPOSED)} rows")
+    print(f"gas metadata proved under {auto.GAS_HOST_ASSUMPTION}: "
+          f"{len(COMPOSED_HOST) + len(HOST_PENDING)} rows, "
+          + (f"{len(COMPOSED_HOST)} counted (--accept-syscall-host)" if ACCEPT_SYSCALL_HOST
+             else f"not counted ({len(HOST_PENDING)} remain open; opt in with --accept-syscall-host)"))
+    for row in COMPOSED_HOST:
+        print(f"gas composition accepted under {auto.GAS_HOST_ASSUMPTION}: {row}")
+    for row in HOST_PENDING:
+        print(f"gas composition awaiting {auto.GAS_HOST_ASSUMPTION} opt-in: {row}")
     for refusal in COMPOSITION_REFUSALS:
         print(f"gas composition open: {refusal}")
     if issues:

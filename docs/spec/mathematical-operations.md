@@ -343,9 +343,33 @@ receipt validates and covers every one of that program's sites. The
 `obligations` list itself is unchanged. An open receipt records its
 refusal.
 
-The checker refuses gas reserves, syscalls and dictionary squashes that
-consume the counter. It also refuses functions with more than one gas
-parameter.
+The checker refuses gas reserves and dictionary squashes that consume
+the counter. It also refuses functions with more than one gas parameter.
+
+**Syscalls (opaque calls, opt-in host contract).** A Starknet syscall
+hands the counter to the OS and reads back whatever gas the OS wrote
+into the System segment (`Sierra.syscallFrame`, slot 0 to slot 0 on
+both branches). The VM proof does not bound that value. The ledger
+treats the syscall as an opaque call: its static fee is charged from the
+wallet, as for any statement, and its counter must not increase. The
+last fact is the named host contract **STARKNET-SYSCALL-GAS-HOST**
+(`HairyCairoSpec.Gas.SyscallGasHost` in
+[Gas/Host.lean](../../spec/HairyCairoSpec/Gas/Host.lean)): at every
+System record the caller wrote, the response gas is at most the request
+gas, so the OS's own cost is paid from the gas handed over.
+`Gas.delta_syscall` derives the syscall's `Delta` from it. It is a
+hypothesis, not an axiom: `Composed.sound` and `Composed.discharges`
+take `c.host = true → SyscallGasHost H`, where `c.host` says the
+composition domain contains a syscall (`hostSites`). For a program
+without syscalls the hypothesis is vacuous and the receipt is
+unchanged. A program with syscalls gets the distinct status
+`discharged-assuming-host`, with `host_assumption`
+`STARKNET-SYSCALL-GAS-HOST`, `host_predicate`, `host_contract` and
+`host_sites`, the syscall statements, which the gate checks against the
+program. Release preflight counts such a row only when the owner opts in
+with `--accept-syscall-host` (`HC_ACCEPT_SYSCALL_HOST=1` for
+`make production-preflight`). It reports these rows separately either
+way. An unconditional receipt for a program with syscalls is malformed.
 
 The composition theorem is about the solver's modelled costs. A receipt
 is discharged only when the machine does not outrun that model
@@ -376,7 +400,10 @@ every statement of the composition domain and every branch of it:
   refused.
 * Fragments with a dynamic step account, statements without a kernel
   fragment and programs that declare builtins whose tokens are not priced
-  here (RangeCheck96, AddMod, MulMod, SegmentArena, System) are refused.
+  here (RangeCheck96, AddMod, MulMod, SegmentArena) are refused. `System`
+  is admitted only when the composition already relies on
+  STARKNET-SYSCALL-GAS-HOST. The caller's CASM for a syscall is measured
+  like any fragment, and the OS's side is covered by that contract.
 
 Holes are memory, not steps or builtin instances. The hole term only
 moves the model's charge for a local cell from the `store_local` that

@@ -83,7 +83,7 @@ example (H : Sierra.RunContext) :
 end Vacuity
 
 private def gasTypes : List (Nat × V1.Decl) := [(1, ⟨"GasBuiltin", []⟩), (2, ⟨"RangeCheck", []⟩),
-  (3, ⟨"Pedersen", []⟩), (4, ⟨"felt252", []⟩), (5, ⟨"BuiltinCosts", []⟩)]
+  (3, ⟨"Pedersen", []⟩), (4, ⟨"felt252", []⟩), (5, ⟨"BuiltinCosts", []⟩), (6, ⟨"System", []⟩)]
 
 private def program (stmts : Array V1.SStmt) (libs : List (Nat × V1.Decl))
     (funcs : List V1.SFunc) : V1.Sierra :=
@@ -100,19 +100,22 @@ private def report (sites : List Nat) : V1.Report :=
     reversedUses := (sites.map fun i => (i, V1.ProofScope.gas_metadata)).reverse }
 
 private def run (p : V1.Sierra) (c : Gas.Costs) (sites : List Nat) :
-    Except String (List Nat × List (Nat × Int × List Int)) := do
+    Except String (List Nat × List (Nat × Int × List Int) × List Nat) := do
   let ⟨md, a⟩ ← Math.Redeposit.price p c "x"
   let composed ← Gas.Compose.check p md (report sites) a
-  return (composed.discharged, composed.entryWallets)
+  unless composed.host == !composed.hostAt.isEmpty do throw "host flag differs from the host sites"
+  return (composed.discharged, composed.entryWallets, composed.hostAt)
 
 private def require (ok : Bool) (label : String) : IO Unit :=
   unless ok do throw (IO.userError s!"[OBL-GAS-COMPOSE] gas composition: {label}")
 
+/-- An accepted program must cite exactly its gas sites, entry wallets and the syscall statements
+where it relies on STARKNET-SYSCALL-GAS-HOST (`host`, none by default). -/
 private def accepts (label : String) (p : V1.Sierra) (c : Gas.Costs) (sites : List Nat)
-    (entries : List (Nat × Int × List Int)) : IO Unit :=
+    (entries : List (Nat × Int × List Int)) (host : List Nat := []) : IO Unit :=
   match run p c sites with
-  | .ok (got, wallets) => require (got == sites && wallets == entries)
-      s!"{label}: sites {got} wallets {wallets}"
+  | .ok (got, wallets, hs) => require (got == sites && wallets == entries && hs == host)
+      s!"{label}: sites {got} wallets {wallets} host sites {hs}"
   | .error e => throw (IO.userError s!"[OBL-GAS-COMPOSE] {label}: unexpected refusal {e}")
 
 private def refuses (label : String) (p : V1.Sierra) (c : Gas.Costs) (sites : List Nat)
@@ -177,6 +180,36 @@ private def withdrawAll (pinned : Bool) : V1.Sierra :=
 private def withdrawAllCosts : Gas.Costs :=
   ⟨"x", [(15, "get_builtin_costs", [Gas.constCost 3 0 0 0])], [], [(1, [0, 1, 0, 0, 0, 0, 0])], []⟩
 
+/-- `0: storage_read_syscall(gas, system, domain, key) {ft(g, s, v) | 2: (g, s, err)}`, then
+return the syscall's gas result (`keep`) or the gas it consumed. -/
+private def syscall (keep : Bool) : V1.Sierra :=
+  program #[
+      .invoke 17 [5, 8, 9, 10] [⟨none, [6, 8, 11]⟩, ⟨some 2, [6, 8, 12]⟩],
+      .ret [if keep then 6 else 5, 8],
+      .ret [6, 8]]
+    [(17, ⟨"storage_read_syscall", []⟩)]
+    [⟨0, 0, [(5, 1), (8, 6), (9, 4), (10, 4)], [1, 6]⟩]
+
+private def syscallCosts : Gas.Costs :=
+  ⟨"x", [(17, "storage_read_syscall", [Gas.constCost 10 0 0 0, Gas.constCost 10 0 0 0])], [], [], []⟩
+
+/-- A syscall inside a loop whose withdrawal pays for it:
+`0: withdraw_gas(rc, gas) {ft(rc, g) | 3: (rc, g')}; 1: storage_read_syscall(g, sys, d, k)
+{ft(gas, sys, v) | 4: (gas2, sys, err)}; 2: jump 0; 3, 4: return`. -/
+private def syscallLoop : V1.Sierra :=
+  program #[
+      .invoke 10 [4, 5] [⟨none, [4, 6]⟩, ⟨some 3, [4, 7]⟩],
+      .invoke 17 [6, 8, 9, 10] [⟨none, [5, 8, 11]⟩, ⟨some 4, [13, 8, 12]⟩],
+      .invoke 12 [] [⟨some 0, []⟩],
+      .ret [4, 7, 8],
+      .ret [4, 13, 8]]
+    [(10, ⟨"withdraw_gas", []⟩), (12, ⟨"jump", []⟩), (17, ⟨"storage_read_syscall", []⟩)]
+    [⟨0, 0, [(4, 2), (5, 1), (8, 6), (9, 4), (10, 4)], [2, 1, 6]⟩]
+
+private def syscallLoopCosts : Gas.Costs :=
+  ⟨"x", [(12, "jump", [100]),
+    (17, "storage_read_syscall", [Gas.constCost 10 0 0 0, Gas.constCost 10 0 0 0])], [], [(0, zeros)], []⟩
+
 def main : IO Unit := do
   let refundCosts : Gas.Costs := ⟨"x", [], [], [(0, zeros)], []⟩
   accepts "refund" (refund) refundCosts [0] [(0, 0, zeros.map Int.ofNat)]
@@ -206,4 +239,11 @@ def main : IO Unit := do
     [⟨0, 0, [], []⟩, ⟨1, 2, [(5, 1)], [1]⟩]
   refuses "gasless caller of a gas function" caller
     ⟨"x", [(11, "function_call", [Gas.constCost 2 0 0 0])], [], [(2, zeros)], []⟩ [2]
-  IO.println "gas composition: 7 accepted, 9 refused"
+  -- Syscalls are opaque calls: accepted only as host sites (STARKNET-SYSCALL-GAS-HOST).
+  accepts "syscall under the host contract" (syscall true) syscallCosts [] [(0, 1000, z)] [0]
+  refuses "syscall gas result dropped" (syscall false) syscallCosts []
+  accepts "syscall in a paid loop" syscallLoop syscallLoopCosts [0] [(0, 470, z)] [1]
+  refuses "syscall loop with a negative jump" syscallLoop
+    ⟨"x", [(12, "jump", [-5]),
+      (17, "storage_read_syscall", [Gas.constCost 10 0 0 0, Gas.constCost 10 0 0 0])], [], [(0, zeros)], []⟩ [0]
+  IO.println "gas composition: 9 accepted, 11 refused"

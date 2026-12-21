@@ -149,6 +149,45 @@ class TestAutomaticCoverage(TestCase):
             with self.subTest(receipt=receipt), self.assertRaises(ValueError):
                 coverage.inspect_gas_composition(program, dict(report, gas_composition=receipt))
 
+    def test_host_conditional_gas_receipt_is_exact_and_never_discharges(self):
+        decls = [{"id": {"id": 7}, "long_id": {"generic_id": "storage_read_syscall"}},
+                 {"id": {"id": 8}, "long_id": {"generic_id": "store_temp"}}]
+        stmts = [{"Invocation": {"libfunc_id": {"id": 8}}}, {"Invocation": {"libfunc_id": {"id": 7}}},
+                 {"Return": []}]
+        program = {"funcs": [{"entry_point": 0}], "statements": stmts, "libfunc_declarations": decls}
+        backend = {key + "_sha256": c * 64 for key, c in (("sierra", "a"), ("meta", "b"), ("costs", "c"))}
+        uses = [[1, "external_system"]]
+        plain = dict(status="discharged", theorem=coverage.GAS_COMPOSITION_THEOREM, sites=[],
+                     entries=[[0, 12000, [0] * 7]], precondition=coverage.GAS_PRECONDITION, price_cap=2**32,
+                     lf_cost="ok", lf_cost_theorem=coverage.GAS_TARIFF_THEOREM,
+                     lf_cost_scope=coverage.GAS_TARIFF_SCOPE, **backend)
+        host = dict(host_assumption=coverage.GAS_HOST_ASSUMPTION, host_predicate=coverage.GAS_HOST_PREDICATE,
+                    host_contract=coverage.GAS_HOST_CONTRACT, host_sites=[1])
+        good = dict(plain, status=coverage.GAS_CONDITIONAL_STATUS, **host)
+        report = dict(backend=backend, obligations=uses, gas_composition=good)
+        # Validated, but never reported as discharging without the host assumption.
+        self.assertIs(coverage.inspect_gas_composition(program, report), False)
+        with self.assertRaisesRegex(ValueError, "program with syscalls"):
+            coverage.inspect_gas_composition(program, dict(report, gas_composition=plain))
+        quiet = dict(program, statements=[stmts[0], stmts[0], stmts[2]])
+        self.assertIs(coverage.inspect_gas_composition(quiet, dict(report, gas_composition=plain)), True)
+        with self.assertRaises(ValueError):  # no syscall, so nothing to be conditional on
+            coverage.inspect_gas_composition(quiet, report)
+        forged = [dict(plain, **host),  # host fields on an unconditional receipt
+                  dict(plain, status=coverage.GAS_CONDITIONAL_STATUS),  # conditional without the host fields
+                  dict(good, host_assumption="STARKNET-OS"), dict(good, host_predicate="True"),
+                  dict(good, host_contract="trusted"), dict(good, host_sites=[]), dict(good, host_sites=[0]),
+                  dict(good, host_sites=[2]), dict(good, host_sites=[1, 1]), dict(good, host_sites=[3]),
+                  dict(good, host_sites=[1.0]), dict(good, host_sites="1"),
+                  {k: v for k, v in good.items() if k != "host_sites"},
+                  dict(good, lf_cost="unchecked"), dict(good, theorem="HairyCairoChecker.Gas.Compose.Composed.sound"),
+                  dict(good, status="discharged-assuming-Host"), dict(good, extra=True)]
+        for receipt in forged:
+            with self.subTest(receipt=receipt), self.assertRaises(ValueError):
+                coverage.inspect_gas_composition(program, dict(report, gas_composition=receipt))
+        with self.assertRaises(ValueError):  # host sites need the program's statements
+            coverage.inspect_gas_composition({"funcs": program["funcs"]}, report)
+
     def test_scope_sites_are_bound_to_each_program(self):
         assignments = [("left", "a"*64, [[1, "range_check"]]), ("right", "b"*64, [[4, "range_check"]])]
         rows = [dict(case=name, operations={"reference": {

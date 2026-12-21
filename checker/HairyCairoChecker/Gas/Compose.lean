@@ -1,6 +1,7 @@
 import HairyCairoChecker.Math.Redeposit
 import HairyCairoSpec.Gas.Deltas
 import HairyCairoSpec.Gas.Tokens
+import HairyCairoSpec.Gas.Host
 
 /-! # Whole-program gas composition
 
@@ -42,8 +43,18 @@ forms (builtin token counts priced through the runner's table pointer), `withdra
 table passed as an argument, which must be a variable *pinned* to the runner's table: produced by
 `get_builtin_costs`, copied by `store_temp`/`rename`/`dup`, or a `BuiltinCosts` parameter whose
 callers pass pinned arguments), `get_available_gas`, and the moves `store_temp`, `rename`,
-`store_local`. Gas reserves, syscalls and dictionary squashes that consume the counter are
-refused, as are calls to functions with more than one gas parameter.
+`store_local`, and the Starknet syscalls (below). Gas reserves and dictionary squashes that
+consume the counter are refused, as are calls to functions with more than one gas parameter.
+
+**Syscalls (opaque calls).** A syscall hands the counter to the Starknet OS and receives back
+whatever gas the OS leaves (`Sierra.syscallFrame`, slot `0` to slot `0` on both branches). The
+ledger treats it as an opaque call whose static fee is charged from the wallet and whose
+counter does not increase. That last fact is not provable from the VM: it is the named host
+contract `HairyCairoSpec.Gas.SyscallGasHost` (STARKNET-SYSCALL-GAS-HOST). It is a *hypothesis*
+of `Composed.sound` and `Composed.discharges`, needed only when the domain contains a syscall
+(`Composed.host`; the statements are `hostSites`). For a program without syscalls the
+hypothesis is vacuous. A receipt that needs it carries a distinct status naming the
+assumption, and the release gate counts it only on an explicit opt-in.
 
 The precondition of `Composed.discharges` is the priced entry bound
 `counter + w(entry) + Σ_j price_j · tw(entry, j) < 2^64` (and, for a function with a
@@ -100,6 +111,7 @@ def moveOf : Impl → Option (Nat × Nat)
   | .withdrawGas _ => some (1, 1)
   | .pricedWithdrawal _ _ _ => some (1, 1)
   | .withdrawGasAll _ _ => some (1, 1)
+  | .syscallFrame _ => some (0, 0)
   | _ => none
 
 /-- The two branches of a constant withdrawal: success transfers the amount. -/
@@ -524,6 +536,18 @@ instance (f : SFunc) : Decidable (EntryOk p w tw pin own rp f) := by
 
 end Checks
 
+/-! ## Syscall statements (STARKNET-SYSCALL-GAS-HOST) -/
+
+/-- Statement `i` is a Starknet syscall. -/
+def syscallAt (p : V1.Sierra) (md : Meta) (i : Nat) : Bool :=
+  match sourceAt p md i with
+  | some (.syscallFrame _, _, _) => true
+  | _ => false
+
+/-- The syscall statements of the domain: where the ledger relies on the host contract. -/
+def hostSites (p : V1.Sierra) (md : Meta) (own : Array Slot) : List Nat :=
+  (List.range own.size).filter fun i => inDom own i && syscallAt p md i
+
 /-! ## The receipt -/
 
 /-- The decided composition, bound to the solver's actual graph and solution. -/
@@ -558,6 +582,8 @@ abbrev graph (c : Composed p md r) : Array GStmt := c.pricing.settlement.graph
 abbrev w (c : Composed p md r) : Nat → Int := c.pricing.settlement.solution.reserve
 /-- The solved transfer amounts. -/
 abbrev amt (c : Composed p md r) : Nat → Int := c.pricing.settlement.solution.amount
+/-- The composition relies on the syscall host contract: its domain contains a syscall. -/
+def host (c : Composed p md r) : Bool := !(hostSites p md c.own).isEmpty
 /-- The ledger view in run context `H`. -/
 abbrev L (c : Composed p md r) (H : Sierra.RunContext) : Layout :=
   layout p md c.graph c.w c.tw c.pin c.own c.rp H
@@ -607,6 +633,19 @@ theorem inDom_lt {own : Array Slot} {i : Nat} (h : inDom own i = true) : i < own
   · rename_i hs; exact (Array.getElem?_eq_some_iff.mp hs).choose
   · cases h
 
+/-- A syscall of the domain is a host site. -/
+theorem host_of_syscall {own : Array Slot} {i : Nat} {op : Sierra.SystemCall} {args : List Nat}
+    {brs : List SBranch} (d : inDom own i = true)
+    (src : sourceAt p md i = some (.syscallFrame op, args, brs)) :
+    (hostSites p md own).isEmpty = false := by
+  have mem : i ∈ hostSites p md own := by
+    unfold hostSites
+    simp only [List.mem_filter, List.mem_range, Bool.and_eq_true]
+    exact ⟨inDom_lt d, d, by simp [syscallAt, src]⟩
+  cases h : hostSites p md own with
+  | nil => rw [h] at mem; cases mem
+  | cons _ _ => rfl
+
 theorem feeOf_of {G : Array GStmt} {w : Nat → Int} {i b t : Nat} {bs : List (Nat × BCost)}
     {k : BCost} (row : G[i]? = some (some bs)) (hb : bs[b]? = some (t, k)) (nc : isCall k = false) :
     feeOf G w i b = base k := by
@@ -648,7 +687,8 @@ theorem delta_of_impl {impl : Impl} {a o b t : Nat} {k : BCost} {w amt : Nat →
     (priced : HairyCairoSpec.Gas.priced w amt i (t, k) = true)
     (edge : HairyCairoSpec.Gas.net w amt (i, t, k) + w t ≤ w i) (pos : 0 ≤ base k) (wt : 0 ≤ w t)
     (tok : Tf + tokenSum H.prices (tokMove impl b) + Tt ≤ Ti) (tf : 0 ≤ Tf) (tt : 0 ≤ Tt)
-    (tbl : ∀ n cs, impl = .withdrawGasAll n cs → ∀ vals, ok vals → HairyCairoSpec.Gas.TableArg H vals) :
+    (tbl : ∀ n cs, impl = .withdrawGasAll n cs → ∀ vals, ok vals → HairyCairoSpec.Gas.TableArg H vals)
+    (host : ∀ op, impl = .syscallFrame op → HairyCairoSpec.Gas.SyscallGasHost H) :
     Delta impl.sem H ok b a o (w i + Ti) (w t + Tt) (base k + Tf) := by
   have copy : zeroTransfer k = true → (∀ j, tokMove impl b j = 0) →
       base k + Tf + (w t + Tt) ≤ w i + Ti := fun z m => by
@@ -756,6 +796,12 @@ theorem delta_of_impl {impl : Impl} {a o b t : Nat} {k : BCost} {w amt : Nat →
       simp only [base]
       exact HairyCairoSpec.Gas.delta_all_fail (by omega)
     · contradiction
+  · rename_i op
+    cases mv
+    rw [tokMove_sum_zero (fun _ => rfl)] at tok
+    have z : zeroTransfer k = true := by simpa [kindFits] using fits
+    rw [net_zero z] at edge
+    exact HairyCairoSpec.Gas.delta_syscall (host op rfl) (by omega)
   · cases mv
 
 /-- The relation of a pin source produces the runner's table in its slot. -/
@@ -810,7 +856,8 @@ theorem tokenFee_nonneg (H : Sierra.RunContext) (i b : Nat) :
   HairyCairoSpec.Gas.tokenSum_nonneg (prices_nonneg H) fun j _ => tokFeeAt_nonneg i b j
 
 /-- **The decided conditions are the ledger's local conditions**, in every run context. -/
-theorem sound (c : Composed p md r) (H : Sierra.RunContext) : Sound (c.L H) H := by
+theorem sound (c : Composed p md r) (H : Sierra.RunContext)
+    (host : c.host = true → HairyCairoSpec.Gas.SyscallGasHost H) : Sound (c.L H) H := by
   have F := c.funded
   have wAt : ∀ {i}, inDom c.own i = true → 0 ≤ c.w i := fun d =>
     HairyCairoSpec.Gas.funded.statement F (c.size ▸ inDom_lt d)
@@ -895,6 +942,7 @@ theorem sound (c : Composed p md r) (H : Sierra.RunContext) : Sound (c.L H) H :=
           refine ⟨a, o, y, at_a, at_o, fun j hj => only j
             (List.getElem?_eq_some_iff.mp hj).choose hj, ht, ?_⟩
           refine delta_of_impl mv fits priced edge bpos (wAt dt) tsum tf tt ?_
+            (fun op hop => host (by subst hop; simp [Composed.host, host_of_syscall dom src]))
           rintro n cs rfl vals hok
           simp only [TableOk] at tbl
           split at tbl
@@ -1044,17 +1092,22 @@ run context `H`, every execution started at its entry with counter `g0`, with it
    holds;
 2. every returning execution, with its modelled cost `s ≥ 0` (the sum of the priced fees of
    every branch taken, callees included), returns a counter `out` with
-   `out + s ≤ g0 + priced wallet(entry)`. -/
+   `out + s ≤ g0 + priced wallet(entry)`.
+
+When the domain contains a syscall (`c.host`), the run must also satisfy the named host contract
+STARKNET-SYSCALL-GAS-HOST (`HairyCairoSpec.Gas.SyscallGasHost H`); otherwise that hypothesis is
+vacuous. -/
 theorem discharges (c : Composed p md r) {f : SFunc} (hf : f ∈ p.funcs) {H : Sierra.RunContext}
     {V : Env Value} {g0 : Int} (lv : level (c.L H) f.entry V = some g0)
-    (pins : PinsHold (c.L H) f.entry V) (budget : g0 + (c.L H).w f.entry < 2^64) :
+    (pins : PinsHold (c.L H) f.entry V) (budget : g0 + (c.L H).w f.entry < 2^64)
+    (host : c.host = true → HairyCairoSpec.Gas.SyscallGasHost H) :
     (∀ j W, (j, ProofScope.gas_metadata) ∈ r.uses → Prefix (strictMeaning p md) H f.entry V j W →
       SiteSafe p md H (c.L H).w (ownerOf c.own) j W) ∧
     (∀ vs, Returns (strictMeaning p md) H f.entry V vs →
       ∃ s, Costed (c.L H) H f.entry V vs s ∧ 0 ≤ s ∧
         ∃ out, outLevel (c.L H) f.entry vs = some out ∧ 0 ≤ out ∧
           out + s ≤ g0 + (c.L H).w f.entry) := by
-  have S := c.sound H
+  have S := c.sound H host
   have entry := c.entries f hf
   have dom : (c.L H).dom f.entry := entry.1
   have we : 0 ≤ (c.L H).w f.entry := by
@@ -1118,6 +1171,17 @@ def theoremName : String := "HairyCairoChecker.Gas.Compose.Composed.discharges"
 `BuiltinCosts` table, and `BuiltinCosts` parameters holding the runner's table pointer. -/
 def precondition : String :=
   "gas+wallet(entry)+sum(price*token_wallet(entry))<2^64; BuiltinCosts parameters hold the runner's table"
+
+/-- The receipt status of a composition that relies on the syscall host contract. A gate that
+does not opt into STARKNET-SYSCALL-GAS-HOST must not count it as discharged. -/
+def conditionalStatus : String := "discharged-assuming-host"
+
+/-- The Lean predicate a conditional receipt's theorem takes as a hypothesis. -/
+def hostPredicate : String := "HairyCairoSpec.Gas.SyscallGasHost"
+
+/-- What the host contract states, recorded in a conditional receipt. -/
+def hostContract : String :=
+  "at every System record the caller wrote, the syscall's response gas <= its request gas (the OS's cost is paid from the gas handed over)"
 
 /-- A function's role at its entry and its gas return slot. -/
 def entrySlot (gid : Option Nat) (f : SFunc) : Except String (Slot × Option Nat) :=
@@ -1292,6 +1356,10 @@ def check (p : V1.Sierra) (md : Meta) (r : Report) (a : Math.Redeposit.Pricing p
 def Composed.entryWallets {p : V1.Sierra} {md : Meta} {r : Report} (c : Composed p md r) :
     List (Nat × Int × List Int) :=
   p.funcs.map fun f => (f.entry, c.w f.entry, (List.range tokenCount).map (twOf c.tw f.entry))
+
+/-- The syscall statements where the receipt relies on the host contract, in order. -/
+def Composed.hostAt {p : V1.Sierra} {md : Meta} {r : Report} (c : Composed p md r) : List Nat :=
+  hostSites p md c.own
 
 /-- The `gas_metadata` obligations the receipt discharges, in order. -/
 def Composed.discharged {p : V1.Sierra} {md : Meta} {r : Report} (_ : Composed p md r) :

@@ -43,6 +43,9 @@ FRAME = "F-FRAME"
 # Whole-program gas composition (hc-check sierra-casm-math-report): an understated
 # local tariff must leave the gas_composition receipt open with OBL-LF-COST.
 COMPOSE = "F-GAS-COMPOSE"
+# Receipts proved under the named syscall host contract carry their own status.
+HOST_STATUS = "discharged-assuming-host"
+HOST_ASSUMPTION = "STARKNET-SYSCALL-GAS-HOST"
 COMPOSE_MODE = "operations"
 TARIFF_THEOREM = "HairyCairoChecker.Gas.Tariff.Tariffed.within"
 
@@ -529,11 +532,14 @@ def wallet(t):
     t.reject("F-GAS", "undercharge-both-arms-and-hint", t.instance(i), casm=doc)
 
 
-def composition(t):
+def composition(t, host=False):
     """F-GAS-COMPOSE: understate one branch of the local tariff, keeping the metadata valid.
 
-    The untouched operation report must discharge gas_metadata with lf_cost "ok". Then each
-    regular libfunc branch constant is lowered by one hole (10) in turn. Where the wallet
+    The untouched operation report must discharge gas_metadata with lf_cost "ok" (for a
+    program with syscalls, `host`, under the named STARKNET-SYSCALL-GAS-HOST contract, with
+    its own status, never "discharged"). Then each
+    regular libfunc branch constant is lowered by one hole (10) in turn (a syscall's constant,
+    which includes upstream's allowance for the OS side, is set to 0). Where the wallet
     check (OBL-META-SOLVE) or the fixed function_call price rejects the edit, the
     understatement is visible to the solver and belongs to another class. Every edit the
     checker accepts is one only the machine cost check can see: its composition receipt must
@@ -543,7 +549,9 @@ def composition(t):
         return [t.checker, "sierra-casm-math-report", t.paths["sierra"], t.paths["casm"],
                 t.paths["certificate"], "--meta", t.paths["meta"], "--costs", costs, "--json"]
     untouched = json.loads(invoke(report(t.paths["costs"])))["gas_composition"]
-    require(untouched.get("status") == "discharged" and untouched.get("lf_cost") == "ok"
+    expected = HOST_STATUS if host else "discharged"
+    require(untouched.get("status") == expected and untouched.get("lf_cost") == "ok"
+            and (untouched.get("host_assumption") == HOST_ASSUMPTION) == host
             and untouched.get("lf_cost_theorem") == TARIFF_THEOREM,
             f"{t.version}/{t.name}: expected a discharged composition with checked costs, got {untouched}")
     count = 0
@@ -552,11 +560,16 @@ def composition(t):
             if constant < 10:
                 continue
             forged = deepcopy(t.costs)
-            forged["libfuncs"][li]["branches"][bi] = constant - 10
+            # A syscall's constant also carries upstream's allowance for the OS side
+            # (SYSTEM_CALL_COST), which the tariff does not measure: under
+            # STARKNET-SYSCALL-GAS-HOST the OS is paid from the gas handed over. Lowering it by
+            # one hole stays above the caller's CASM, so drop the whole constant instead.
+            syscall = lf["generic"].endswith("_syscall")
+            forged["libfuncs"][li]["branches"][bi] = 0 if syscall else constant - 10
             data = encode(forged)
             path = t.work / "changed-costs.json"
             path.write_bytes(data)
-            test = f"understate-{lf['generic']}-{lf['id']}-branch-{bi}"
+            test = f"{'zero' if syscall else 'understate'}-{lf['generic']}-{lf['id']}-branch-{bi}"
             result = subprocess.run(report(path), capture_output=True, text=True)
             if result.returncode:
                 require(result.returncode == 1 and ("rejected: OBL-META-SOLVE:" in result.stderr
@@ -654,7 +667,7 @@ def summarize(rows, controls, recipes, observations, composed):
             "M0 generated mutants, other baseline recipes and optimizer certificates run in separate suites.",
             "Malformed JSON, duplicate keys and closed certificate schemas require independent parser tests.",
             "Local prices and builtin usage tables are verifier inputs. Agreement does not establish their authority.",
-            "F-GAS-COMPOSE lowers one regular branch constant at a time in one 2.22.0 program; an open receipt, exit 0, is the rejection.",
+            "F-GAS-COMPOSE lowers one regular branch constant at a time in three 2.22.0 programs (loop_sum, hash_mix, and sn_storage under STARKNET-SYSCALL-GAS-HOST); an open receipt, exit 0, is the rejection.",
         ],
     }
 
@@ -683,7 +696,7 @@ def main():
             debits = credits = 0
             # Run every distinct obligation before the remaining word edits.
             focus = ["hash_mix", "poseidon_hash", "loop_sum", "generics_traits",
-                     "circuit_modmul", "erc20_transfer"]
+                     "circuit_modmul", "erc20_transfer", "sn_storage"]
             for name in focus + sorted(names.difference(focus)):
                 t = Trial(oracle, options.checker, version, root, manifest, name, work, rows, controls)
                 replay(t, gas.get(name), observations)
@@ -700,6 +713,9 @@ def main():
                     wallet(t)
                     if version == UPSTREAM_VERSION:
                         composed += composition(t)
+                elif name == "sn_storage" and version == UPSTREAM_VERSION:
+                    # Syscalls: the receipt is conditional on STARKNET-SYSCALL-GAS-HOST.
+                    composed += composition(t, host=True)
                 elif name == "generics_traits":
                     local_frame(t)
                 elif name == "circuit_modmul":

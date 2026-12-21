@@ -156,8 +156,30 @@ not proved. The two implementations known to write such records outside
 the model (`u128_byte_reverse`, `ec_state_add_mul`) are refused. The
 receipt names the hole balance and the classification in
 `lf_cost_scope`. Programs that declare builtins whose tokens are not
-priced here (RangeCheck96, AddMod, MulMod, SegmentArena, System) are
-refused.
+priced here (RangeCheck96, AddMod, MulMod, SegmentArena) are refused.
+`System` is refused too, unless the receipt relies on the host contract
+below.
+
+**STARKNET-SYSCALL-GAS-HOST (opt-in, off by default).** A syscall hands
+the gas counter to the Starknet OS and reads back the gas the OS wrote.
+Nothing in the VM proof bounds that value. The named host contract
+`HairyCairoSpec.Gas.SyscallGasHost`
+([Gas/Host.lean](../../spec/HairyCairoSpec/Gas/Host.lean)) states that,
+at every System record the caller wrote, the response gas does not
+exceed the request gas. The OS's execution of the syscall (steps,
+builtins, protocol fee) is therefore paid out of the gas handed over,
+and the counter never goes negative or grows. This is the only fact
+about the handler the ledger uses. Replies, effects and the
+`external_system` scope are unaffected and stay separate obligations.
+The contract is a hypothesis of `Composed.discharges`, not an axiom. It
+is required only when the composition domain contains a syscall. Such
+a receipt has status `discharged-assuming-host` and names the
+assumption in `host_assumption`, together with `host_predicate`,
+`host_contract` and `host_sites`. The release gate does not count it
+unless the owner passes `--accept-syscall-host`
+(`HC_ACCEPT_SYSCALL_HOST=1`). The gate reports those rows separately
+whether or not the owner opts in. Rejecting the assumption needs no
+rework: leave the flag off.
 
 ## 2.5 Hint constraints
 

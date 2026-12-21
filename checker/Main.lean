@@ -668,7 +668,7 @@ def checkV1 (sierra casm cert : System.FilePath) (meta? : Option System.FilePath
             | .ok composed => match Gas.Tariff.check p c t md r composed with
               | .error reason => Json.mkObj [("status", .str "open"),
                   ("reason", .str s!"OBL-GAS-COMPOSE: {reason}")]
-              | .ok _ => Json.mkObj ([("status", .str "discharged"),
+              | .ok _ => Json.mkObj ([("status", .str (if composed.host then Gas.Compose.conditionalStatus else "discharged")),
                 ("theorem", .str Gas.Compose.theoremName), ("sierra_sha256", .str sdigest)] ++ digests ++
                 [("sites", .arr (composed.discharged.map fun (i : Nat) =>
                     Json.arr #[.num (i : Lean.JsonNumber), .str "gas_metadata"]).toArray),
@@ -678,7 +678,14 @@ def checkV1 (sierra casm cert : System.FilePath) (meta? : Option System.FilePath
                 ("precondition", .str Gas.Compose.precondition),
                 ("price_cap", .num (Gas.Compose.priceCap : Lean.JsonNumber)),
                 ("lf_cost", .str "ok"), ("lf_cost_theorem", .str Gas.Tariff.theoremName),
-                ("lf_cost_scope", .str Gas.Tariff.scope)])
+                ("lf_cost_scope", .str Gas.Tariff.scope)] ++
+                (if composed.host then
+                  [("host_assumption", .str HairyCairoSpec.Gas.syscallGasHostName),
+                   ("host_predicate", .str Gas.Compose.hostPredicate),
+                   ("host_contract", .str Gas.Compose.hostContract),
+                   ("host_sites", .arr (composed.hostAt.map fun (i : Nat) =>
+                      Json.num (i : Lean.JsonNumber)).toArray)]
+                 else []))
         return (Json.mkObj [("format", .str "hc-check/operation-coverage/v3"),
           ("upstream", .str t.upstream.marker), ("backend", backend), ("production", .bool false),
           ("scope", .str "standalone-specializations"), ("statements", .num p.stmts.size),

@@ -61,6 +61,7 @@ GAS_LEDGER = Path("spec/HairyCairoSpec/Gas/Ledger.lean")
 GAS_DELTAS = GAS_LEDGER.with_name("Deltas.lean")
 GAS_TOKENS = GAS_LEDGER.with_name("Tokens.lean")
 GAS_COMPOSE = Path("checker/HairyCairoChecker/Gas/Compose.lean")
+GAS_HOST = Path("spec/HairyCairoSpec/Gas/Host.lean")
 GAS_TARIFF = GAS_COMPOSE.with_name("Tariff.lean")
 GAS_READ = MATH.with_name("GasRead.lean")
 READ_BRIDGE = BRIDGE.with_name("MathGasRead.lean")
@@ -890,6 +891,15 @@ MUTATIONS = [
     (GAS_COMPOSE, "pinOut_of_src", "    (o = 0 ∨ o = 1) ∧ match args[0]? with", "    (o = 0 ∨ o = 2) ∧ match args[0]? with"),
     (GAS_COMPOSE, "charge_le", "(cs.getD jj 0 : Int) ≤ twOf tw j jj", "(cs.getD jj 0 : Int) ≤ twOf tw j jj + 1"),
     (GAS_TARIFF, "Tariffed.records", "tokFeeAt p md i b j == tokFee impl b j", "tokFeeAt p md i b j == tokFeeAt p md i b j"),
+    # Syscalls as opaque calls under STARKNET-SYSCALL-GAS-HOST: the contract, its slots and the
+    # host-site flag that makes the theorem require it are each load-bearing.
+    (GAS_HOST, "delta_syscall", "op.OutputAt H.heap a r → r.gas.val ≤ gas.val",
+     "op.OutputAt H.heap a r → r.gas.val ≤ gas.val + 1"),
+    (GAS_HOST, "delta_syscall", "(host : SyscallGasHost H) (fit : c + wt ≤ wi)",
+     "(host : SyscallGasHost H) (fit : c + wt ≤ wi + 1)"),
+    (GAS_COMPOSE, "delta_of_impl", "  | .syscallFrame _ => some (0, 0)", "  | .syscallFrame _ => some (0, 1)"),
+    (GAS_COMPOSE, "host_of_syscall", "(List.range own.size).filter fun i => inDom own i && syscallAt p md i",
+     "(List.range own.size).filter fun i => inDom own i && syscallAt p md (i + 1)"),
 ]
 
 DECL = re.compile(r"^(?:private )?(?:theorem|def|structure|inductive) (\S+)", re.M)

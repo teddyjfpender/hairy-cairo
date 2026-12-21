@@ -61,7 +61,10 @@ whole-program gas receipt only, that every kernel fragment's per-branch steps an
 fit the solver's tariff (`docs/spec/mathematical-operations.md`). The runtime-priced forms
 (`Sierra/Libfuncs/Runner`, `Prices`) charge `k + Σ count · price` with prices read from the
 runner's `BuiltinCosts` table; `Gas/Tokens` states that sum and `Gas/Deltas` how each form moves
-the counter.
+the counter. `Gas/Host` names the opt-in Starknet OS host contract STARKNET-SYSCALL-GAS-HOST
+(`SyscallGasHost`: a syscall's response gas does not exceed its request gas) and derives a
+syscall's counter move from it (`delta_syscall`). It is a hypothesis of the whole-program
+theorem for programs with syscalls, never an axiom.
 
 `Annot.soundC` (in `Refine/Calls`) extends this to `function_call`: a run from a function's entry
 (with `ap = fp`) that ends when a `return` executes in the entry's own frame is matched by a

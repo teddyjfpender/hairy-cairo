@@ -383,8 +383,11 @@ check: lint lean audit-axioms hs rs test conform assurance-coverage
 
 .PHONY: production-preflight
 ## Necessary coverage gate only. No archive, certificate or deployment is produced.
+## HC_ACCEPT_SYSCALL_HOST=1 is the owner opt-in for the named host contract
+## STARKNET-SYSCALL-GAS-HOST (docs/spec/02-trust-base.md). Off by default.
 production-preflight: check
-	$(PYTHON) tools/check_release_coverage.py $(SCRATCH)/metered-coverage.json $(HC_CHECK)
+	$(PYTHON) tools/check_release_coverage.py $(SCRATCH)/metered-coverage.json $(HC_CHECK) \
+	  $(if $(filter 1,$(HC_ACCEPT_SYSCALL_HOST)),--accept-syscall-host)
 
 ## ci: require the complete test gate before creating an isolated preview.
 ci: check

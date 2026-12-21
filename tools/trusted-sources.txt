@@ -10,7 +10,13 @@ spec/HairyCairoSpec/Cost Model
 # Gas/Tokens prices builtin tokens with the runtime BuiltinCosts table (prices
 # read from memory, no bound assumed by the theorem); the receipt's entry bound
 # gas+wallet+sum(price*token_wallet)<2^64 is a premise about the run.
-spec/HairyCairoSpec/Gas Cost Deltas Ledger Path Tokens
+# Gas/Host names the opt-in trusted assumption STARKNET-SYSCALL-GAS-HOST
+# (SyscallGasHost: a syscall's response gas <= its request gas, the OS's cost
+# paid from the gas handed over). It is a hypothesis of
+# Compose.Composed.discharges for programs with syscalls, never an axiom; such
+# receipts have status discharged-assuming-host and name it in host_assumption,
+# and the release gate counts them only with --accept-syscall-host (default off).
+spec/HairyCairoSpec/Gas Cost Deltas Host Ledger Path Tokens
 spec/HairyCairoSpec/Host Batch Cells ERC20 Footprint Pool Semantics Settlement Supply Token
 spec/HairyCairoSpec/Math Address Align Array Boolean Bounded BoundedArithmetic Cast Charged Composite Enumeration Field Frame GasRead Jump LocalBox LocalStore Area Manhattan Movement Narrowing PairConstant Redeposit ScalarConstant Signed SignedMix Store StoreCursor Struct Structural Tracking Unsigned WordWitness
 spec/HairyCairoSpec/Opt Bounds Compact Direct Division DivisionCost DivisorSharing Fold Ledger Lift Limbs Loop MergeCost PaidTail Poly

@@ -50,7 +50,15 @@ Refused (the receipt then stays open with an `OBL-LF-COST` reason): a statement 
 fragment, a fragment with a dynamic trace account (its steps are not a fixed bound), a branch
 count that differs from the solver's row, a range-check base without a matching output,
 `u128_byte_reverse` and `ec_state_add_mul`, and any program that declares a builtin whose tokens
-this check does not price (RangeCheck96, AddMod, MulMod, SegmentArena, System).
+this check does not price (RangeCheck96, AddMod, MulMod, SegmentArena, and System unless the
+composition relies on the syscall host contract).
+
+**System.** The System segment is written only by syscall frames. The caller's side of a
+syscall (its CASM steps) is measured here like any fragment; the OS's side is paid out of the
+gas the caller hands over, which is exactly the named host contract STARKNET-SYSCALL-GAS-HOST
+(`HairyCairoSpec.Gas.SyscallGasHost`). A program declaring `System` is therefore admitted only
+when the composition already depends on that contract (`Composed.host`), so its receipt names
+the assumption; otherwise it is refused as before.
 -/
 
 namespace HairyCairoChecker.Gas.Tariff
@@ -69,10 +77,15 @@ cannot hold a pointer to one, so no fragment can consume one. -/
 def foreignBuiltins : List String :=
   ["RangeCheck96", "AddMod", "MulMod", "SegmentArena", "System"]
 
+/-- The builtins refused for a composition; `System` is admitted when the composition relies on
+the syscall host contract (`host`). -/
+def refusedBuiltins (host : Bool) : List String :=
+  if host then foreignBuiltins.erase "System" else foreignBuiltins
+
 /-- The program declares only builtins whose tokens are priced here (`Const`, and the builtin
-record tokens Pedersen, Poseidon, Bitwise, EcOp). -/
-def constOnly (p : V1.Sierra) : Bool :=
-  p.types.all fun (_, d) => !foreignBuiltins.contains d.generic
+record tokens Pedersen, Poseidon, Bitwise, EcOp), or, under the host contract, `System`. -/
+def constOnly (p : V1.Sierra) (host : Bool) : Bool :=
+  p.types.all fun (_, d) => !(refusedBuiltins host).contains d.generic
 
 /-- Registry implementations that write builtin records the token model does not price. -/
 def unpricedRecords : Impl → Bool
@@ -157,7 +170,7 @@ instance (p : V1.Sierra) (cs : Casm) (cert : Cert) (md : Meta) (envs : Array (Op
 structure Tariffed (p : V1.Sierra) (cs : Casm) (cert : Cert) (md : Meta) (r : Report)
     (C : Composed p md r) : Prop where
   /-- No resource is priced outside `Const`. -/
-  const : constOnly p = true
+  const : constOnly p C.host = true
   /-- Every statement of the domain is within its row. -/
   stmts : ∀ i, i < C.graph.size → inDom C.own i = true → StmtWithin p cs cert md r.envs C.graph i
 
@@ -391,7 +404,7 @@ def explain (p : V1.Sierra) (cs : Casm) (cert : Cert) (md : Meta) (envs : Array 
 /-- **Decide the tariff check** for an accepted composition. -/
 def check (p : V1.Sierra) (cs : Casm) (cert : Cert) (md : Meta) (r : Report)
     (C : Composed p md r) : Except String (PLift (Tariffed p cs cert md r C)) :=
-  if hk : constOnly p = true then
+  if hk : constOnly p C.host = true then
     if hs : ∀ i, i < C.graph.size → inDom C.own i = true →
         StmtWithin p cs cert md r.envs C.graph i then
       .ok ⟨⟨hk, hs⟩⟩
@@ -403,7 +416,7 @@ def check (p : V1.Sierra) (cs : Casm) (cert : Cert) (md : Meta) (r : Report)
       .error s!"OBL-LF-COST: {first}{more}"
   else
     let names := p.types.filterMap fun (_, d) =>
-      if foreignBuiltins.contains d.generic then some d.generic else none
+      if (refusedBuiltins C.host).contains d.generic then some d.generic else none
     .error s!"OBL-LF-COST: builtins with unpriced tokens: {", ".intercalate names.eraseDups}"
 
 end HairyCairoChecker.Gas.Tariff
