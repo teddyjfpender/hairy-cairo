@@ -47,15 +47,18 @@ MANIFESTS = {
 }
 # Hash the classification at each pinned statement. A proof on one
 # specialization must never make up for a lost proof on another.
+# Opaque handle domains moved 120 invocations per release, on the two routes
+# together, from uncovered to covered (store, structural, struct and local-store
+# rules over the new opaque handle domains); none lost coverage.
 REFERENCE_OPERATIONS = {
-    "2.19.6": "175db288132ccc174163caf559c31aa2039825d657acaca8c8525d5e502c5472",
-    "2.22.0": "034001929a26d47b2eb963d6fdc73096c6a47f2424b0a192e3397a41b8b2b8b7",
+    "2.19.6": "dbcfad5025118b73c5f467876bcd70c76594bc1e2844b8574f23178118671c50",
+    "2.22.0": "1550697006bb73f2b9df0d7cec4c7259e2ec40cb4f3f42ee6094bab9c2e18b44",
 }
 # Native IDs, order and declarations can differ from the reference. Bind
 # assignments to each reviewed native Sierra image under its release.
 NATIVE_OPERATIONS = {
-    "2.19.6": "c18e7d19e1b557d7be7ea89cec1560c6852c51aaf5160d34019f5ba62fa3cc91",
-    "2.22.0": "71faed430d494bd9da70804fad9be0baa2b2337aa3106a77eaaea4e5f9c26028",
+    "2.19.6": "b54271b613e6b19bcbac425d163426029a08f7f75e62fd5ed6bf9a2eb908a27e",
+    "2.22.0": "4e67962635d982e4f08a2cd1e8308437138e8462f2bb633fd94fcf28d03a496d",
 }
 TYPED_FLOOR = {"ap_revocation": (2, 14), "boolean_ops": (2, 28), "bounded_guarantees": (3, 37),
                "bounded_nonzero": (2, 9),
