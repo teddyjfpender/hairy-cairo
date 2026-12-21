@@ -196,6 +196,32 @@ proof remains a gap even if a report lists two matching source hashes.
 These consistency checks depend on the fresh build and replay. A copied
 report by itself cannot certify a submission.
 
+### Obligation frontier
+
+`make obligation-frontier` (or `python3 -I tools/obligation_frontier.py REPORT`)
+reads an existing `metered-coverage.json` and shows which proofs would clear
+the most preflight rows. It calls the same structured gap functions as
+[the gate](../../tools/check_release_coverage.py). A row is one version,
+program and route, and it is clean only when it has no gap. A blocker is one
+generic operation ID with its uncovered invocations, one premise scope, or
+one of the other gap kinds: typing, semantic typing, paired source proof,
+word settlement, operation report, replay or a single missing bridge. A
+per-program gap blocks both routes of that program. Bridges block no row.
+For each blocker the tool lists the rows it blocks, the invocations it leaves
+uncovered and the rows it would finish alone. It then gives a greedy order:
+at each step it picks the blocker that finishes the most rows given the
+earlier picks, breaking ties by rows blocked, then invocations, then name.
+
+Before printing, the tool checks its line total and per-kind counts against
+the gate's printed lines, classified from the text alone, and exits nonzero
+if they differ. By default it skips the gate's aggregate checks. Pass
+`--checker` to run the full gate as well. Use `--rules report` when the Lean
+inventory is stale and `--current-corpus` to read a pinned 2.22.0 corpus from
+another checkout. A v1 report only has typing, paired proof and bridge gaps,
+so its count of clean rows is an upper bound. The latest run is in
+[obligation-frontier.md](obligation-frontier.md). It is a planning aid and
+certifies nothing.
+
 ## Complete invocation coverage
 
 The installed command requires [`Invocations.sound`](../../checker/HairyCairoChecker/Source/Invocations.lean).
