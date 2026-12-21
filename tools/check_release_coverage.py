@@ -31,7 +31,8 @@ def word_gaps(version, name, route, report, paired):
 
 def premise_gaps(version, name, route, report, paired):
     """Only an exact paired source policy can account for its indexed premises."""
-    covered = auto.SOURCE_OBLIGATIONS.get(name) if paired else None
+    covered = (auto.route_policy(auto.SOURCE_OBLIGATIONS, name, route)
+               if paired and auto.registered(version, name) else None)
     by_scope = {}
     if covered is None or json.dumps(covered) != json.dumps(report["obligations"]):
         for index, scope in report["obligations"]:
@@ -65,7 +66,7 @@ def operation_gaps(version, base, row, raw, rules, paired):
         issues.extend(premise_gaps(version, name, route, reports[route], paired))
         if paired:
             receipt = row["source_receipts"][route]
-            pairs = auto.check_calls(name, json.loads(raw), receipt)
+            pairs = auto.check_calls(name, route, json.loads(raw), receipt)
             marked = [i for i, site in enumerate(reports[route]["rows"]) if site and site[1] == "function_call"]
             auto.ensure(marked == [i for i, _ in pairs] and missing["function_call"] == len(marked),
                         "direct and local coverage must be disjoint")
@@ -80,6 +81,7 @@ def gaps(coverage, catalog, evidence, checker, rules):
     auto.ensure(coverage["format"] == "hc-automatic-coverage/v2" and coverage["mode"] == "metered"
                 and coverage["production"] is False and coverage["checker_sha256"] == auto.digest(checker)
                 and set(coverage["profiles"]) == set(auto.MANIFESTS), "missing or stale checker or profile")
+    auto.check_source_policy()
     issues = []
     for version, profile in coverage["profiles"].items():
         base = auto.LEGACY if version == "2.19.6" else auto.CURRENT
@@ -93,7 +95,7 @@ def gaps(coverage, catalog, evidence, checker, rules):
         verified = auto.semantic.verify(version, rows, auto.TYPED_FLOOR, auto.OUTCOME_FLOOR, True)
         auto.ensure(auto.semantic.encoded(profile["summary"]["semantics"]) == auto.semantic.encoded(verified),
                     f"{version}: semantic summary differs from checked routes")
-        executions = auto.entry_coverage.review(version, rows, True, auto.SOURCE_PROOFS)
+        executions = auto.entry_coverage.review(version, rows, True, auto.source_cases(version))
         auto.ensure(auto.semantic.encoded(profile["summary"]["entry_runs"]) == auto.semantic.encoded(executions),
                     f"{version}: execution summary differs from checked routes")
         funded = auto.funded_coverage.review(version, base, rows, True)
@@ -153,7 +155,7 @@ def replay_gaps(coverage, work):
         if replay["status"] != "pass" or replay["scope"] != "complete":
             issues.append(f"{version}/{name}: missing complete native replay")
             continue
-        if name in auto.SOURCE_PROOFS:
+        if auto.registered(version, name):
             source = row["source_receipts"]["native"]
             source_digest = source["source_sha256"]
             native = source["backend"]

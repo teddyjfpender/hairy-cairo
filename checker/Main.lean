@@ -402,7 +402,7 @@ private def checkExactSource (version source sierra casm cert : String)
         ("format", .str "hc-check/source-metered/v2"), ("program", .str b.kind.name),
         ("direct_calls", .arr (calls.map fun (i,j) => Json.arr #[.num i, .num j]).toArray),
         ("every_invocation", .bool true),
-        ("metering", .str (if b.kind = .gas then "fixed-gas-reads" else "empty-gas-ledger")),
+        ("metering", .str b.kind.metering),
         ("theorem", .str "HairyCairoChecker.Source.Invocations.sound")]
     match lir with
     | none =>

@@ -69,9 +69,36 @@ def Kind.text (v : Upstream) : Kind → ByteArray
   | .conversions => HairyCairoSpec.Source.Conversions.text
   | .addresses => HairyCairoSpec.Source.Addresses.text
 
+/-- The producer route of a checked artifact. Reference CASM carries the
+upstream release label; the native route is placed through LIR and has none.
+See `Release`: the label alone distinguishes the two constructors. -/
+inductive Route where
+  /-- Upstream Sierra and reference CASM. -/
+  | reference
+  /-- Native Sierra placed through verified LIR. -/
+  | native
+  deriving DecidableEq
+
+/-- Route of a CASM artifact, computed from its release label. -/
+def Route.of (c : V1.Casm) : Route :=
+  match c.upstream with
+  | some _ => .reference
+  | none => .native
+
+/-- A pinned release is the reference route. -/
+theorem Route.of_pinned {version : Upstream} {c : V1.Casm} (label : c.upstream = some version) :
+    Route.of c = .reference := by
+  simp [Route.of, label]
+
+/-- A placed release is the native route. -/
+theorem Route.of_placed {c : V1.Casm} (label : c.upstream = none) : Route.of c = .native := by
+  simp [Route.of, label]
+
 /-- The split proof covers the witness and range cells. The gas proof
-requires the solved reserve on the unspent reading alone. -/
-def Kind.required : Kind → ScopeUses
+requires the solved reserve on the unspent reading alone. The policy is keyed
+by producer route; every closed program has the same list on both routes. -/
+def Kind.required (k : Kind) (_route : Route) : ScopeUses :=
+  match k with
   | .guarantees => [(10,.deferred), (11,.range_check), (12,.range_check),
                      (13,.range_check), (14,.range_check)]
   | .gas => [(1,.gas_metadata)]
@@ -79,13 +106,19 @@ def Kind.required : Kind → ScopeUses
   | .addresses => [(0,.range_check), (11,.range_check)]
   | .field | .boolean | .bounded | .constants | .ap | .integers => []
 
+/-- Verifier-owned metering mode for receipts. -/
+def Kind.metering : Kind → String
+  | .gas => "fixed-gas-reads"
+  | .field | .boolean | .bounded | .guarantees | .constants | .ap | .integers | .conversions
+    | .addresses => "empty-gas-ledger"
+
 /-- The aggregate is a consequence of the exact site policy. -/
-def Kind.scopes (k : Kind) : List (String × Nat) := ScopeUses.summary k.required
+def Kind.scopes (k : Kind) (route : Route) : List (String × Nat) := ScopeUses.summary (k.required route)
 
 /-- A matching total never substitutes for a different statement.
 Use a separate expression for the four consecutive consumers. -/
-theorem Kind.scopes_exact (k : Kind) (r : Report) (h : r.uses = k.required) :
-    r.scopes = k.scopes ∧
+theorem Kind.scopes_exact (k : Kind) (route : Route) (r : Report) (h : r.uses = k.required route) :
+    r.scopes = k.scopes route ∧
       (if k = .guarantees then
         r.uses = (10,.deferred) :: (List.range 4).map (fun n => (11+n, .range_check)) ∧
         r.scopes = [("deferred", 1), ("range_check", 4)]
@@ -97,7 +130,7 @@ theorem Kind.scopes_exact (k : Kind) (r : Report) (h : r.uses = k.required) :
         r.uses = [(0,.range_check), (11,.range_check)] ∧ r.scopes = [("range_check",2)]
       else r.uses = []) := by
   rw [Report.scopes, h]
-  cases k <;> exact ⟨rfl,by decide +kernel⟩
+  cases route <;> cases k <;> exact ⟨rfl,by decide +kernel⟩
 
 /-- Reject any program outside the supported files, including partial matches. -/
 def select (v : Upstream) (bytes : ByteArray) : Except String {k : Kind // bytes = k.text v} :=
@@ -262,7 +295,7 @@ structure Checked (version : Upstream) (raw : ByteArray) (program : V1.Sierra) (
   binding : Binding version raw program code receipt metadata kind
   /-- No partial acceptance and no external scope outside the selected proof. -/
   complete : let r := report kind binding
-    receipt.complete ∧ r.kernel ∧ r.uncertified = [] ∧ r.uses = kind.required
+    receipt.complete ∧ r.kernel ∧ r.uncertified = [] ∧ r.uses = kind.required (Route.of code)
 
 /-- Common proof of source definedness, nominal ABI and an actual execution
 with exactly the expected result for every admissible source input. -/
@@ -286,16 +319,17 @@ theorem Checked.accepted (b : Checked v bytes p c t md) :
 kernel. Quantity alone cannot authorize a restriction on any other row. -/
 theorem Checked.obligations (b : Checked v bytes p c t md) :
     let r := report b.kind b.binding
-    obligationsFor p c t md r.envs = b.kind.required ∧ r.scopes = b.kind.scopes := by
+    obligationsFor p c t md r.envs = b.kind.required (Route.of c) ∧
+      r.scopes = b.kind.scopes (Route.of c) := by
   obtain ⟨ok,full⟩ := checkComplete_ok b.accepted
   have sites := b.complete.2.2.2
-  exact ⟨(check_obligations ok full).symm.trans sites, (Kind.scopes_exact _ _ sites).1⟩
+  exact ⟨(check_obligations ok full).symm.trans sites, (Kind.scopes_exact _ _ _ sites).1⟩
 
 /-- Every compiled fragment with a positive range use occurs at exactly
 one of the range sites authorized by the source proof, and conversely. -/
 theorem Checked.range_sites (b : Checked v bytes p c t md) (i : Nat) :
     let r := report b.kind b.binding
-    (i, ProofScope.range_check) ∈ b.kind.required ↔ i < p.stmts.size ∧
+    (i, ProofScope.range_check) ∈ b.kind.required (Route.of c) ↔ i < p.stmts.size ∧
       ∃ comp, compAt p c t md r.envs i = some comp ∧ 0 < comp.rcUses := by
   obtain ⟨ok,full⟩ := checkComplete_ok b.accepted
   simpa only [b.complete.2.2.2] using check_range_site ok full i
@@ -306,7 +340,7 @@ theorem Checked.static_site (b : Checked v bytes p c t md)
     {i : Nat} {op : Impl} {args : List Nat} {bs : List SBranch} {scope : ProofScope}
     (selected : instAt p c t md i = some (op, args, bs))
     (classified : ProofScope.classify op = some scope) :
-    (i, scope) ∈ b.kind.required := by
+    (i, scope) ∈ b.kind.required (Route.of c) := by
   obtain ⟨ok,full⟩ := checkComplete_ok b.accepted
   rw [← b.complete.2.2.2]
   exact check_static_site ok full selected classified
@@ -339,7 +373,7 @@ theorem Checked.local_requirements (b : Checked v bytes p c t md)
   have limited (s : ProofScope)
       (occurs : s ∈ obligationsAt p c t md (report b.kind b.binding).envs i) :
       s = .deferred ∨ s = .range_check ∨ s = .gas_metadata := by
-    have site : (i,s) ∈ b.kind.required := by
+    have site : (i,s) ∈ b.kind.required (Route.of c) := by
       rw [← b.obligations.1, obligationsFor, ScopeUses.mem_collect]
       exact ⟨hi, occurs⟩
     cases h : b.kind <;> simp [h,Kind.required] at site
@@ -569,7 +603,7 @@ def check (version : Upstream) (raw : ByteArray) (program : V1.Sierra) (code : V
   let ⟨binding,same⟩ ← (build version raw program code receipt metadata pin k paid).mapError
     fun msg => s!"OBL-SRC-TRANSLATION: {msg}"
   let r := report k binding
-  let ⟨scope⟩ ← verify (receipt.complete ∧ r.kernel ∧ r.uncertified = [] ∧ r.uses = k.required)
+  let ⟨scope⟩ ← verify (receipt.complete ∧ r.kernel ∧ r.uncertified = [] ∧ r.uses = k.required (Route.of code))
     "OBL-SRC-SCOPE: incomplete kernel proof or unexpected proof scopes"
   let b : Checked version raw program code receipt metadata := ⟨k,source,selected,binding,scope⟩
   return ⟨parsed,metadata,b,by

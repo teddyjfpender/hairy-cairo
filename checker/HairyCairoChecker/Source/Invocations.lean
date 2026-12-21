@@ -269,7 +269,7 @@ theorem sound {b : Metered.Checked v raw p c t md} (h : Complete b) :
     let l := layout b.kind b.binding
     (∀ H, Preserves (b.kind.specification v) (d.sierra p md H) raw l) ∧
       Preserves (b.kind.specification v) (d.machine p c t md r) raw l ∧
-      obligationsFor p c t md r.envs = b.kind.required ∧
+      obligationsFor p c t md r.envs = b.kind.required (Metered.Route.of c) ∧
       EntryRuns.Covered p c t md r .deterministic ∧
       (∀ e ∈ plan b.kind, Nested b e) ∧
       ∀ i lf args brs, p.stmts[i]? = some (.invoke lf args brs) →

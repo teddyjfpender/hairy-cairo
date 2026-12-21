@@ -12,6 +12,7 @@ from __future__ import annotations
 import argparse
 from collections import Counter
 from concurrent.futures import ThreadPoolExecutor
+from copy import deepcopy
 from functools import cache
 from hashlib import sha256
 import json
@@ -57,12 +58,25 @@ NATIVE_OPERATIONS = {
     "2.19.6": "c18e7d19e1b557d7be7ea89cec1560c6852c51aaf5160d34019f5ba62fa3cc91",
     "2.22.0": "71faed430d494bd9da70804fad9be0baa2b2337aa3106a77eaaea4e5f9c26028",
 }
-TYPED_FLOOR = {"ap_revocation": (2, 14), "boolean_ops": (2, 28), "bounded_guarantees": (3, 37),
-               "bounded_nonzero": (2, 9),
-               "conversions": (2, 81), "felt_arith": (2, 28), "gas_balance": (1, 6),
-               "i128_ops": (3, 177), "int_consts": (4, 62),
-               "legacy_constants": (1, 5), "sint_ops": (6, 589), "sn_addresses": (4, 63),
-               "u512_divmod": (3, 120)}
+ROUTES = ("reference", "native")
+
+
+def same_on_routes(value):
+    """One reviewed value for each producer route, as separate exact copies."""
+    return {route: deepcopy(value) for route in ROUTES}
+
+
+# Functions and statements on each producer route. Native Sierra can have
+# a different shape, so a receipt is compared with its own route's floor.
+TYPED_FLOOR = {"ap_revocation": same_on_routes((2, 14)), "boolean_ops": same_on_routes((2, 28)),
+               "bounded_guarantees": same_on_routes((3, 37)), "bounded_nonzero": same_on_routes((2, 9)),
+               "conversions": same_on_routes((2, 81)), "felt_arith": same_on_routes((2, 28)),
+               "gas_balance": same_on_routes((1, 6)),
+               "i128_ops": {"reference": (3, 177), "native": (3, 179)},
+               "int_consts": same_on_routes((4, 62)), "legacy_constants": same_on_routes((1, 5)),
+               "sint_ops": {"reference": (6, 589), "native": (6, 597)},
+               "sn_addresses": same_on_routes((4, 63)),
+               "u512_divmod": {"reference": (3, 120), "native": (4, 133)}}
 
 # Separate proofs of a complete Sierra return family. These cases stay
 # conditional under the existing deterministic, raw-uniqueness checker.
@@ -110,6 +124,42 @@ SOURCE_PROOFS = {
     "conversions": ("conversions", 14, 453),
     "sn_addresses": ("addresses", 32, 674),
 }
+# Releases on which each source proof is registered. A case outside a
+# release's set must have no source evidence there, and vice versa.
+SOURCE_VERSIONS = dict.fromkeys(
+    ["legacy_constants", "felt_arith", "boolean_ops", "bounded_nonzero", "bounded_guarantees",
+     "ap_revocation", "int_consts", "gas_balance", "conversions", "sn_addresses"], ("2.19.6", "2.22.0"))
+# Metering mode the installed checker reports for each source proof.
+SOURCE_METERING = {
+    "legacy_constants": "empty-gas-ledger", "felt_arith": "empty-gas-ledger", "boolean_ops": "empty-gas-ledger",
+    "bounded_nonzero": "empty-gas-ledger", "bounded_guarantees": "empty-gas-ledger",
+    "ap_revocation": "empty-gas-ledger", "int_consts": "empty-gas-ledger", "gas_balance": "fixed-gas-reads",
+    "conversions": "empty-gas-ledger", "sn_addresses": "empty-gas-ledger",
+}
+# Substitution control: a different valid corpus source submitted against
+# this program's artifacts, and the diagnostic the checker must give.
+SOURCE_SUBSTITUTES = {
+    "legacy_constants": ("boolean_ops", "OBL-SRC-TRANSLATION:"),
+    "felt_arith": ("boolean_ops", "OBL-SRC-TRANSLATION:"),
+    "boolean_ops": ("felt_arith", "OBL-SRC-TRANSLATION:"),
+    "bounded_nonzero": ("boolean_ops", "OBL-SRC-TRANSLATION:"),
+    "bounded_guarantees": ("boolean_ops", "OBL-SRC-TRANSLATION:"),
+    "ap_revocation": ("boolean_ops", "OBL-SRC-TRANSLATION:"),
+    "int_consts": ("boolean_ops", "OBL-SRC-TRANSLATION:"),
+    # A gas ledger cannot be used for an empty-ledger source.
+    "gas_balance": ("boolean_ops", "OBL-SRC-META:"),
+    "conversions": ("boolean_ops", "OBL-SRC-TRANSLATION:"),
+    "sn_addresses": ("boolean_ops", "OBL-SRC-META:"),
+}
+
+
+def registered(version, case):
+    """A source proof applies only on the releases it is registered for."""
+    return case in SOURCE_PROOFS and version in SOURCE_VERSIONS.get(case, ())
+
+
+def source_cases(version):
+    return {case for case in SOURCE_PROOFS if registered(version, case)}
 
 
 # External traces are optional. Both routes must reject every changed register
@@ -126,31 +176,41 @@ def digest(path):
     return sha256(path.read_bytes()).hexdigest()
 
 
-def source_scopes(case):
+def route_policy(table, case, route, message=None):
+    """Look up an exact per-route policy. A missing route is never inherited."""
+    ensure(case in table and isinstance(table[case], dict) and set(table[case]) == set(ROUTES)
+           and route in ROUTES, message or f"{case}/{route}: no exact per-route policy")
+    return table[case][route]
+
+
+def source_scopes(case, route):
     """Only the exact program's indexed obligations may appear in a backend receipt."""
-    ensure(case in SOURCE_OBLIGATIONS, f"{case}: no policy for proof scopes")
-    return dict(Counter(scope for _, scope in SOURCE_OBLIGATIONS[case]))
+    policy = route_policy(SOURCE_OBLIGATIONS, case, route, f"{case}: unexpected proof scopes")
+    return dict(Counter(scope for _, scope in policy))
 
 
-def check_source_scopes(case, scopes):
-    expected = source_scopes(case)
+def check_source_scopes(case, route, scopes):
+    expected = source_scopes(case, route)
     ensure(case in SOURCE_PROOFS and json.dumps(scopes, sort_keys=True) == json.dumps(expected, sort_keys=True),
            f"{case}: unexpected proof scopes")
 
 
 # Each row is [call statement, callee entry statement]. The two compilers
 # may use unrelated libfunc and function identifiers.
+# Keyed by producer route; each route has its own exact list.
 SOURCE_CALLS = {
-    "legacy_constants": [], "felt_arith": [[26, 0]], "boolean_ops": [[20, 0], [24, 0]],
-    "bounded_nonzero": [[7, 0]],
-    "bounded_guarantees": [[20, 10], [23, 10], [26, 0], [29, 0], [32, 0]],
-    "ap_revocation": [[12, 0]], "int_consts": [[54, 0], [55, 20], [58, 40]], "gas_balance": [],
-    "conversions": [[44, 0]],
-    "sn_addresses": [[33, 0], [37, 0], [41, 0], [45, 11], [49, 11], [50, 22]],
+    "legacy_constants": same_on_routes([]), "felt_arith": same_on_routes([[26, 0]]),
+    "boolean_ops": same_on_routes([[20, 0], [24, 0]]),
+    "bounded_nonzero": same_on_routes([[7, 0]]),
+    "bounded_guarantees": same_on_routes([[20, 10], [23, 10], [26, 0], [29, 0], [32, 0]]),
+    "ap_revocation": same_on_routes([[12, 0]]), "int_consts": same_on_routes([[54, 0], [55, 20], [58, 40]]),
+    "gas_balance": same_on_routes([]),
+    "conversions": same_on_routes([[44, 0]]),
+    "sn_addresses": same_on_routes([[33, 0], [37, 0], [41, 0], [45, 11], [49, 11], [50, 22]]),
 }
 
 
-def check_calls(case, program, receipt):
+def check_calls(case, route, program, receipt):
     """Resolve every actual call independently of the checker and producer's labels."""
     declared = {d["id"]["id"]: d["long_id"] for d in program["libfunc_declarations"]}
     functions = {f["id"]["id"]: f for f in program["funcs"]}
@@ -176,17 +236,18 @@ def check_calls(case, program, receipt):
                and len(branches[0]["results"]) == len(callee["signature"]["ret_types"]),
                f"{case}: wrong direct call arity at {index}")
         pairs.append([index, callee["entry_point"]])
-    ensure(case in SOURCE_CALLS and json.dumps(SOURCE_CALLS[case]) == json.dumps(pairs)
+    expected = route_policy(SOURCE_CALLS, case, route, f"{case}: unexpected direct call sites or targets")
+    ensure(json.dumps(expected) == json.dumps(pairs)
            and json.dumps(receipt.get("direct_calls")) == json.dumps(pairs)
            and receipt.get("every_invocation") is True, f"{case}: unexpected direct call sites or targets")
     return pairs
 
 
-def whole_program_counts(rows, route):
+def whole_program_counts(version, rows, route):
     """Count child calls only in the exact programs with checked source evidence."""
     programs = invocations = standalone = embedded = 0
     for row in rows:
-        if row["case"] not in SOURCE_PROOFS or route not in row["operations"]:
+        if not registered(version, row["case"]) or route not in row["operations"]:
             continue
         proof = row["source_receipts"][route]
         uses = row["operations"][route]["rows"]
@@ -204,10 +265,11 @@ def whole_program_counts(rows, route):
 
 def expected_metered(version, case, hashes, native):
     """Reconstruct the full installed-checker receipt independently of its output."""
-    ensure(case in SOURCE_PROOFS and version in MANIFESTS, "unregistered metered source proof")
-    functions, statements = TYPED_FLOOR[case]
+    ensure(registered(version, case) and version in MANIFESTS, "unregistered metered source proof")
+    route = "native" if native else "reference"
+    functions, statements = route_policy(TYPED_FLOOR, case, route)
     backend = {"format": "hc-check/sierra-casm/v1", "mode": "metered", "scope": "complete", "kernel": True,
-               "proof_scopes": source_scopes(case)}
+               "proof_scopes": source_scopes(case, route)}
     for key in ("sierra", "casm", "certificate", "meta", "costs"):
         backend[key + "_sha256"] = hashes[key]
     receipt = {"format": "hc-check/source-metered/v2", "scope": "exact-source-all-entries",
@@ -215,9 +277,10 @@ def expected_metered(version, case, hashes, native):
                "functions": functions, "statements": statements, "route": "lir-sierra" if native else "sierra",
                "sierra": "total-unique-on-admissible-inputs", "universal_scope": "Automatic.Run",
                "execution": "all-source-inputs-through-ret",
-               "metering": "fixed-gas-reads" if case == "gas_balance" else "empty-gas-ledger",
+               "metering": SOURCE_METERING[case],
                "theorem": "HairyCairoChecker.Source.Invocations.sound", "backend": backend,
-               "direct_calls": [pair.copy() for pair in SOURCE_CALLS[case]], "every_invocation": True,
+               "direct_calls": [pair.copy() for pair in route_policy(SOURCE_CALLS, case, route)],
+               "every_invocation": True,
                "compatibility": "not-assessed", "producer_provenance": "not-attested", "production": False}
     if native:
         receipt.update(lir_sha256=hashes["lir"], lir_certificate_sha256=hashes["lir_certificate"],
@@ -238,7 +301,7 @@ def installed_metered(checker, version, case, files, work):
     proc = run(*command(files))
     ensure(proc.returncode == 0, f"{version}/{case}: installed source proof failed: {proc.stderr[:400]}")
     receipt = json.loads(proc.stdout)
-    check_calls(case, json.loads(files["sierra"].read_bytes()), receipt)
+    check_calls(case, "native" if native else "reference", json.loads(files["sierra"].read_bytes()), receipt)
     hashes = {key: digest(path) for key, path in files.items()}
     expected = expected_metered(version, case, hashes, native)
     ensure(json.dumps(receipt, sort_keys=True) == json.dumps(expected, sort_keys=True),
@@ -252,12 +315,14 @@ def installed_metered(checker, version, case, files, work):
     changed = work / "changed-input"
     changed.write_bytes(files["source"].read_bytes() + b"\n")
     refused(command(dict(files, source=changed)), "OBL-SRC-SCOPE:")
-    # A gas ledger cannot be used for an empty-ledger source.
     # Valid file, wrong semantics. Selecting a program by supplied label would miss this.
-    other = "felt_arith" if case == "boolean_ops" else "boolean_ops"
-    refused(command(dict(files, source=files["source"].parents[1] / other / "program.cairo")),
-            "OBL-SRC-META:" if case in ("gas_balance", "sn_addresses") else "OBL-SRC-TRANSLATION:")
-    refused(command(files, "2.19.6" if version == "2.22.0" else "2.22.0"), "OBL-SRC-PROFILE:")
+    other, diagnostic = SOURCE_SUBSTITUTES[case]
+    ensure(other != case, f"{case}: substitution control must use a different source")
+    refused(command(dict(files, source=files["source"].parents[1] / other / "program.cairo")), diagnostic)
+    profiles = [release for release in MANIFESTS if release != version]
+    ensure(profiles, f"{version}: no other release for the profile control")
+    for release in profiles:
+        refused(command(files, release), "OBL-SRC-PROFILE:")
     for key in ["meta", "costs"]:
         data = json.loads(files[key].read_bytes())
         data["sierra_sha256"] = "0" * 64
@@ -303,7 +368,9 @@ def pinned(version, base):
 
 
 def check_floor(version, cases, rows):
-    """Check individual obligations before computing or publishing aggregates."""
+    """Check individual obligations before computing or publishing aggregates.
+
+    Native shapes are checked whenever the row carries native Sierra."""
     ensure(len(set(cases)) == len(cases) == len(rows) == 100
            and {r["case"] for r in rows} == set(cases) and TYPED_FLOOR.keys() <= set(cases),
            f"{version}: missing, duplicate or unexpected coverage case")
@@ -313,8 +380,13 @@ def check_floor(version, cases, rows):
         ensure(all(type(k) is int and k > 0 for k in size), f"{version}/{case}: invalid program size")
         ensure(row["status"] in ("conditional", "typed"), f"{version}/{case}: lost complete backend proof")
         if case in TYPED_FLOOR:
-            ensure(row["status"] == "typed" and size == TYPED_FLOOR[case],
+            ensure(row["status"] == "typed" and size == route_policy(TYPED_FLOOR, case, "reference"),
                    f"{version}/{case}: lost all-functions typing proof or changed scope")
+            if isinstance(row.get("native_sierra"), str):
+                native = json.loads(row["native_sierra"])
+                ensure((len(native["funcs"]), len(native["statements"]))
+                       == route_policy(TYPED_FLOOR, case, "native"),
+                       f"{version}/{case}: changed native typing scope")
     ensure(sum(r["functions"] for r in rows) == 650
            and sum(r["statements"] for r in rows) == MANIFESTS[version][1],
            f"{version}: changed coverage denominator")
@@ -357,13 +429,36 @@ REFERENCE_OBLIGATIONS = {
     "2.19.6": "2682fd2be0e10cd2cb82a3d2428f257f3e02cd954ae57ad98d303c56b0cd9097",
     "2.22.0": "cbc4b71c535c2d94607ed535440adacaf5e2ab3dedd42bfa88ef1fcbe1542730",
 }
+# Keyed by producer route. Each list must equal the receipt's indexed
+# obligations on that route, which the kernel ties to the selected proof.
 SOURCE_OBLIGATIONS = {
-    "legacy_constants": [], "felt_arith": [], "boolean_ops": [], "bounded_nonzero": [],
-    "bounded_guarantees": [[10, "deferred"], *[[i, "range_check"] for i in range(11, 15)]],
-    "ap_revocation": [], "int_consts": [], "gas_balance": [[1, "gas_metadata"]],
-    "conversions": [[i, "range_check"] for i in (1, 13, 25)],
-    "sn_addresses": [[0, "range_check"], [11, "range_check"]],
+    "legacy_constants": same_on_routes([]), "felt_arith": same_on_routes([]), "boolean_ops": same_on_routes([]),
+    "bounded_nonzero": same_on_routes([]),
+    "bounded_guarantees": same_on_routes([[10, "deferred"], *[[i, "range_check"] for i in range(11, 15)]]),
+    "ap_revocation": same_on_routes([]), "int_consts": same_on_routes([]),
+    "gas_balance": same_on_routes([[1, "gas_metadata"]]),
+    "conversions": same_on_routes([[i, "range_check"] for i in (1, 13, 25)]),
+    "sn_addresses": same_on_routes([[0, "range_check"], [11, "range_check"]]),
 }
+
+
+def check_source_policy():
+    """Every registry is keyed by the same cases, routes and known releases."""
+    tables = (SOURCE_OBLIGATIONS, SOURCE_CALLS, SOURCE_PROOFS, SOURCE_VERSIONS, SOURCE_METERING, SOURCE_SUBSTITUTES)
+    ensure(all(table.keys() == SOURCE_PROOFS.keys() for table in tables),
+           "source obligation or direct call policies changed")
+    for case in SOURCE_PROOFS:
+        for table in (SOURCE_OBLIGATIONS, SOURCE_CALLS):
+            for route in ROUTES:
+                ensure(isinstance(route_policy(table, case, route), list), f"{case}/{route}: no exact list")
+        versions = SOURCE_VERSIONS[case]
+        ensure(isinstance(versions, tuple) and versions and len(set(versions)) == len(versions)
+               and set(versions) <= MANIFESTS.keys(), f"{case}: unknown or empty source releases")
+        ensure(case in TYPED_FLOOR and SOURCE_METERING[case] in ("empty-gas-ledger", "fixed-gas-reads"),
+               f"{case}: no typed floor or unknown metering")
+        other, diagnostic = SOURCE_SUBSTITUTES[case]
+        ensure(other != case and diagnostic in ("OBL-SRC-TRANSLATION:", "OBL-SRC-META:"),
+               f"{case}: invalid substitution control")
 
 
 def inspect_obligations(sites, uses, counts):
@@ -396,10 +491,16 @@ def check_scope_sites(version, rows):
            f"{version}: indexed proof obligations changed ({actual}), review each affected statement")
 
 
-def check_source_sites(case, report):
-    """No future source proof can inherit an implicit policy."""
-    ensure(isinstance(report, dict) and case in SOURCE_OBLIGATIONS
-           and json.dumps(report.get("obligations")) == json.dumps(SOURCE_OBLIGATIONS[case]),
+def check_source_rows(version, rows):
+    """Source evidence appears exactly on the cases registered for this release."""
+    ensure({r["case"] for r in rows if "source_proof" in r or "source_receipts" in r} == source_cases(version),
+           f"{version}: missing or unexpected source proof")
+
+
+def check_source_sites(case, route, report):
+    """No future source proof can inherit an implicit policy, also across routes."""
+    expected = route_policy(SOURCE_OBLIGATIONS, case, route, f"{case}: incorrect source proof obligations")
+    ensure(isinstance(report, dict) and json.dumps(report.get("obligations")) == json.dumps(expected),
            f"{case}: incorrect source proof obligations")
 
 
@@ -588,7 +689,7 @@ def native_program(version, case, source, work, checker, oracle, native):
     build(oracle, "gas-costs", price_input, "-o", files["costs"])
     typed = semantic.policy(case, "native", TYPED_FLOOR, OUTCOME_FLOOR) == "unique-raw"
     safety = ["--require-typed"] if typed else []
-    if case in SOURCE_PROOFS:
+    if registered(version, case):
         safety.append("--reject-external")
     build(*raw, "-o", files["sierra"], "--casm", files["casm"], "--cert-v1", files["certificate"],
           "--gas-meta", files["meta"], "--costs", files["costs"], "--receipt", upper,
@@ -618,8 +719,8 @@ def native_program(version, case, source, work, checker, oracle, native):
     files.update(lir=lir, lir_certificate=witness, source=source)
     accepted = semantic_attempt(checker, version, case, files, native=True)
     receipt = None
-    if case in SOURCE_PROOFS:
-        check_source_scopes(case, backend["proof_scopes"])
+    if registered(version, case):
+        check_source_scopes(case, "native", backend["proof_scopes"])
         receipt = installed_metered(checker, version, case, files, work)
     return {key: digest(path) for key, path in files.items()}, receipt, sites, replay, accepted
 
@@ -654,7 +755,7 @@ def check_constant_operations(report):
            "legacy_constants lost complete operation coverage")
 
 
-def check_gas_observations(program, report):
+def check_gas_observations(program, report, route):
     """Check the gas read locations and exact input/output groups of both readings."""
     expected = [
         ("get_available_gas", "hc-math/gas-read/v1", [0], [1, 2]),
@@ -665,7 +766,7 @@ def check_gas_observations(program, report):
     ]
     uses = report["rows"]
     code = program["statements"]
-    check_source_scopes("gas_balance", report["backend"]["proof_scopes"])
+    check_source_scopes("gas_balance", route, report["backend"]["proof_scopes"])
     ensure(report["every_invocation"] is True and len(uses) == len(code) == 6 and uses[-1] is None,
            "incomplete gas observations")
     decls = {d["id"]["id"]: d["long_id"] for d in program["libfunc_declarations"]}
@@ -725,10 +826,11 @@ def check_word_settlement(program, report):
 def verify_source_evidence(version, base, row, paired):
     """Cross-check both readers, the pinned files and the exact scope of each route."""
     case = row["case"]
-    ensure(case in SOURCE_PROOFS, "no registered source proof")
+    ensure(registered(version, case), "no registered source proof")
     report = row.get("source_proof")
     ensure(isinstance(report, dict), "missing source proof")
-    ensure((row["functions"], row["statements"]) == TYPED_FLOOR[case], "changed source scope")
+    ensure((row["functions"], row["statements"]) == route_policy(TYPED_FLOOR, case, "reference"),
+           "changed source scope")
     common = {"source", "sierra", "casm", "certificate", "meta", "costs"}
 
     def bindings(data, extra):
@@ -750,16 +852,16 @@ def verify_source_evidence(version, base, row, paired):
         receipts["native"] = expected_metered(version, case, native, True)
     for route in receipts:
         checked = row["operations"].get(route, {})
-        check_source_sites(case, checked)
+        check_source_sites(case, route, checked)
         sierra = row["native_sierra"] if route == "native" else (base / case / "program.sierra.json").read_bytes()
         parsed = json.loads(sierra)
-        check_calls(case, parsed, receipts[route])
+        check_calls(case, route, parsed, receipts[route])
         if case == "bounded_guarantees":
             check_word_settlement(parsed, checked)
         if case == "legacy_constants":
             check_constant_operations(checked)
         if case == "gas_balance":
-            check_gas_observations(parsed, checked)
+            check_gas_observations(parsed, checked, route)
     verify_source_report(version, case, report, reference, native_hashes=native)
     ensure(json.dumps(row.get("source_receipts"), sort_keys=True) == json.dumps(receipts, sort_keys=True),
            "missing or detached installed source receipts")
@@ -868,8 +970,8 @@ def measure(checker, oracle, version, base, scratch, case, *, vm_runs=None, nati
                and result["casm"] == "conditional-on-Automatic.Run"
                and result["functions"] == row["functions"] > 0,
                f"{case}: invalid typed receipt")
-        if case in SOURCE_PROOFS:
-            check_source_scopes(case, result["backend"]["proof_scopes"])
+        if registered(version, case):
+            check_source_scopes(case, "reference", result["backend"]["proof_scopes"])
             source = base / case / "program.cairo"
             installed = installed_metered(checker, version, case, dict(files, source=source), work)
             row["source_receipts"] = {"reference": installed}
@@ -1103,7 +1205,8 @@ def profile(checker, version, base, oracle, jobs, native=None):
                                  "--run", "../tools/check_direct_calls.lean", base, directory,
                                  "--paired" if native else "--reference"],
                                 cwd=ROOT / "checker", text=True, capture_output=True, timeout=180)
-        count = sum(len(x) for x in SOURCE_CALLS.values()) * (2 if native else 1)
+        count = sum(len(route_policy(SOURCE_CALLS, case, route)) for case in source_cases(version)
+                    for route in (ROUTES if native else ROUTES[:1]))
         ensure(direct.returncode == 0 and sum(x.startswith("call ") for x in direct.stdout.splitlines()) == count,
                f"{version}: call checks failed: {direct.stdout[-350:]} {direct.stderr[:350]}")
         print(f"{version}: verified {count} direct calls in the original caller images.", flush=True)
@@ -1127,7 +1230,7 @@ def profile(checker, version, base, oracle, jobs, native=None):
         if native:
             placed = native_outcomes.verify(version, base, Path(directory), rows)
         executions = entry_coverage.verify(checker, version, base, Path(directory), rows, native is not None,
-                                          SOURCE_PROOFS, jobs)
+                                          source_cases(version), jobs)
     scalar = subprocess.run([os.getenv("LAKE", "lake"), "env", "lean", "-DwarningAsError=true",
                              "--run", "../tools/check_wide_scalars.lean", base],
                             cwd=ROOT / "checker", text=True, capture_output=True, timeout=120)
@@ -1139,12 +1242,10 @@ def profile(checker, version, base, oracle, jobs, native=None):
     cursors.verify(version, rows, base, paired=native is not None)
     check_scope_sites(version, rows)
     semantics = semantic.verify(version, rows, TYPED_FLOOR, OUTCOME_FLOOR, native is not None)
-    ensure(SOURCE_OBLIGATIONS.keys() == SOURCE_CALLS.keys() == SOURCE_PROOFS.keys(),
-           "source obligation or direct call policies changed")
-    ensure({r["case"] for r in rows if "source_proof" in r or "source_receipts" in r} == set(SOURCE_PROOFS),
-           f"{version}: missing or unexpected source proof")
+    check_source_policy()
+    check_source_rows(version, rows)
     for row in rows:
-        if row["case"] in SOURCE_PROOFS:
+        if registered(version, row["case"]):
             verify_source_evidence(version, base, row, paired=native is not None)
     buckets = {status: sum(r["status"] == status for r in rows) for status in CLASSES}
     reasons = Counter(re.sub(r"^OBL-AUTO-TYPE: (statement [0-9]+: )?", "", r["reason"])
@@ -1162,7 +1263,7 @@ def profile(checker, version, base, oracle, jobs, native=None):
                "functions_with_outcome_proof": sum(r["functions"] for r in outcomes),
                "statements_with_outcome_proof": sum(r["statements"] for r in outcomes),
                "first_refusals": dict(sorted(reasons.items())), "abi": signatures(base, rows),
-               "source_invocations": {route: whole_program_counts(rows, route)
+               "source_invocations": {route: whole_program_counts(version, rows, route)
                                       for route in (("reference", "native") if native else ("reference",))},
                "operations": {route: operation_counts(rows, route) for route in
                               (["reference", "native"] if native else ["reference"])}}
