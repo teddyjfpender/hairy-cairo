@@ -1,0 +1,402 @@
+{
+ "account_multisig": {
+  "haskell": "none",
+  "rust": "none"
+ },
+ "amm_swap": {
+  "haskell": "none",
+  "rust": "none"
+ },
+ "ap_revocation": {
+  "haskell": "exact",
+  "rust": "exact"
+ },
+ "array_ops": {
+  "haskell": "none",
+  "rust": "none"
+ },
+ "bitwise_ops": {
+  "haskell": "none",
+  "rust": "none"
+ },
+ "bitwise_u256": {
+  "haskell": "none",
+  "rust": "none"
+ },
+ "blake_blocks": {
+  "haskell": "none",
+  "rust": "none"
+ },
+ "blake_guarantees": {
+  "haskell": "none",
+  "rust": "none"
+ },
+ "boolean_ops": {
+  "haskell": "exact",
+  "rust": "exact"
+ },
+ "bounded_guarantees": {
+  "haskell": "sound only",
+  "rust": "sound only"
+ },
+ "bounded_nonzero": {
+  "haskell": "exact",
+  "rust": "exact"
+ },
+ "boxed_enum_gas": {
+  "haskell": "none",
+  "rust": "none"
+ },
+ "boxes_spans": {
+  "haskell": "none",
+  "rust": "none"
+ },
+ "byte_array": {
+  "haskell": "none",
+  "rust": "none"
+ },
+ "bytes31_ops": {
+  "haskell": "none",
+  "rust": "none"
+ },
+ "circuit_failure": {
+  "haskell": "none",
+  "rust": "none"
+ },
+ "circuit_inverse": {
+  "haskell": "none",
+  "rust": "none"
+ },
+ "circuit_modmul": {
+  "haskell": "none",
+  "rust": "none"
+ },
+ "circuit_shared": {
+  "haskell": "none",
+  "rust": "none"
+ },
+ "closures": {
+  "haskell": "none",
+  "rust": "none"
+ },
+ "conversions": {
+  "haskell": "exact",
+  "rust": "exact"
+ },
+ "debug_branch": {
+  "haskell": "none",
+  "rust": "none"
+ },
+ "dict_entries": {
+  "haskell": "none",
+  "rust": "none"
+ },
+ "dict_entry": {
+  "haskell": "none",
+  "rust": "none"
+ },
+ "dict_felt": {
+  "haskell": "none",
+  "rust": "none"
+ },
+ "div_rem": {
+  "haskell": "up to panic data",
+  "rust": "up to panic data"
+ },
+ "ec_ops": {
+  "haskell": "none",
+  "rust": "none"
+ },
+ "ec_points": {
+  "haskell": "none",
+  "rust": "none"
+ },
+ "enum_payloads": {
+  "haskell": "none",
+  "rust": "none"
+ },
+ "erc20_allowance": {
+  "haskell": "none",
+  "rust": "none"
+ },
+ "erc20_event_serde": {
+  "haskell": "none",
+  "rust": "none"
+ },
+ "erc20_supply_u256": {
+  "haskell": "none",
+  "rust": "none"
+ },
+ "erc20_transfer": {
+  "haskell": "none",
+  "rust": "none"
+ },
+ "felt_arith": {
+  "haskell": "exact",
+  "rust": "exact"
+ },
+ "felt_compare": {
+  "haskell": "none",
+  "rust": "none"
+ },
+ "felt_div": {
+  "haskell": "none",
+  "rust": "none"
+ },
+ "forward_snapshots": {
+  "haskell": "none",
+  "rust": "none"
+ },
+ "gas_balance": {
+  "haskell": "exact",
+  "rust": "exact"
+ },
+ "gas_with_builtins": {
+  "haskell": "none",
+  "rust": "none"
+ },
+ "generics_traits": {
+  "haskell": "none",
+  "rust": "none"
+ },
+ "hash_mix": {
+  "haskell": "none",
+  "rust": "none"
+ },
+ "i128_math": {
+  "haskell": "none",
+  "rust": "none"
+ },
+ "i128_ops": {
+  "haskell": "none",
+  "rust": "none"
+ },
+ "i8_math": {
+  "haskell": "none",
+  "rust": "none"
+ },
+ "insertion_sort": {
+  "haskell": "none",
+  "rust": "none"
+ },
+ "int_consts": {
+  "haskell": "exact",
+  "rust": "exact"
+ },
+ "integer_sqrt": {
+  "haskell": "sound only",
+  "rust": "sound only"
+ },
+ "keccak_u256": {
+  "haskell": "none",
+  "rust": "none"
+ },
+ "legacy_constants": {
+  "haskell": "exact",
+  "rust": "exact"
+ },
+ "loop_break": {
+  "haskell": "none",
+  "rust": "none"
+ },
+ "loop_sum": {
+  "haskell": "none",
+  "rust": "none"
+ },
+ "match_enum": {
+  "haskell": "up to panic data",
+  "rust": "up to panic data"
+ },
+ "merkle_claim": {
+  "haskell": "none",
+  "rust": "none"
+ },
+ "multicall_calldata": {
+  "haskell": "none",
+  "rust": "none"
+ },
+ "mutual_recursion": {
+  "haskell": "none",
+  "rust": "none"
+ },
+ "nested_arrays": {
+  "haskell": "none",
+  "rust": "none"
+ },
+ "nullable_box": {
+  "haskell": "none",
+  "rust": "none"
+ },
+ "option_result": {
+  "haskell": "none",
+  "rust": "none"
+ },
+ "panic_message": {
+  "haskell": "none",
+  "rust": "none"
+ },
+ "panic_path": {
+  "haskell": "up to panic data",
+  "rust": "up to panic data"
+ },
+ "pedersen_hash": {
+  "haskell": "none",
+  "rust": "none"
+ },
+ "poseidon_hash": {
+  "haskell": "none",
+  "rust": "none"
+ },
+ "qm31_ops": {
+  "haskell": "none",
+  "rust": "none"
+ },
+ "range_iterator": {
+  "haskell": "none",
+  "rust": "none"
+ },
+ "range_signed": {
+  "haskell": "none",
+  "rust": "none"
+ },
+ "recursion_fib": {
+  "haskell": "none",
+  "rust": "none"
+ },
+ "serde_roundtrip": {
+  "haskell": "none",
+  "rust": "none"
+ },
+ "sha256_words": {
+  "haskell": "none",
+  "rust": "none"
+ },
+ "sha512_block": {
+  "haskell": "none",
+  "rust": "none"
+ },
+ "shifts_pow2": {
+  "haskell": "none",
+  "rust": "none"
+ },
+ "sint_ops": {
+  "haskell": "none",
+  "rust": "none"
+ },
+ "small_checks": {
+  "haskell": "up to panic data",
+  "rust": "up to panic data"
+ },
+ "sn_addresses": {
+  "haskell": "exact",
+  "rust": "exact"
+ },
+ "sn_calls": {
+  "haskell": "none",
+  "rust": "none"
+ },
+ "sn_cheatcode": {
+  "haskell": "none",
+  "rust": "none"
+ },
+ "sn_events": {
+  "haskell": "none",
+  "rust": "none"
+ },
+ "sn_exec_info": {
+  "haskell": "none",
+  "rust": "none"
+ },
+ "sn_secp256k1": {
+  "haskell": "none",
+  "rust": "none"
+ },
+ "sn_secp256r1": {
+  "haskell": "none",
+  "rust": "none"
+ },
+ "sn_storage": {
+  "haskell": "none",
+  "rust": "none"
+ },
+ "snapshots_bytes31": {
+  "haskell": "none",
+  "rust": "none"
+ },
+ "span_slice": {
+  "haskell": "none",
+  "rust": "none"
+ },
+ "storage_roundtrip": {
+  "haskell": "up to panic data",
+  "rust": "up to panic data"
+ },
+ "struct_option": {
+  "haskell": "none",
+  "rust": "none"
+ },
+ "tuple_struct": {
+  "haskell": "none",
+  "rust": "none"
+ },
+ "tx_nonce_hash": {
+  "haskell": "none",
+  "rust": "none"
+ },
+ "u128_math": {
+  "haskell": "up to panic data",
+  "rust": "up to panic data"
+ },
+ "u16_math": {
+  "haskell": "none",
+  "rust": "none"
+ },
+ "u256_checked_math": {
+  "haskell": "none",
+  "rust": "none"
+ },
+ "u256_divmod": {
+  "haskell": "none",
+  "rust": "none"
+ },
+ "u256_inv_mod": {
+  "haskell": "none",
+  "rust": "none"
+ },
+ "u256_math": {
+  "haskell": "sound only",
+  "rust": "sound only"
+ },
+ "u256_muldiv": {
+  "haskell": "sound only",
+  "rust": "sound only"
+ },
+ "u32_math": {
+  "haskell": "up to panic data",
+  "rust": "up to panic data"
+ },
+ "u512_divmod": {
+  "haskell": "sound only",
+  "rust": "sound only"
+ },
+ "u64_math": {
+  "haskell": "up to panic data",
+  "rust": "up to panic data"
+ },
+ "u8_math": {
+  "haskell": "none",
+  "rust": "none"
+ },
+ "uint_narrow": {
+  "haskell": "none",
+  "rust": "none"
+ },
+ "unreachable_branch": {
+  "haskell": "none",
+  "rust": "none"
+ },
+ "wide_mul": {
+  "haskell": "up to panic data",
+  "rust": "up to panic data"
+ }
+}

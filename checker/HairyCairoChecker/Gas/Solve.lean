@@ -386,6 +386,14 @@ def settle (p : Sierra) (c : Costs) (sierraDigest : String) :
     pure v.toNat
   return ⟨stmts,sol,rows,built,solved⟩
 
+/-- A solved table names the digest it was checked against. -/
+theorem settle_digest {p : Sierra} {c : Costs} {digest : String} {s : Settlement p c}
+    (h : settle p c digest = .ok s) : c.sierraSha256 = digest := by
+  unfold settle at h
+  by_cases same : c.sierraSha256 = digest
+  · exact same
+  · simp [same, bind, Except.bind, throw, throwThe, MonadExceptOf.throw] at h
+
 /-- Compute the metadata from verifier-supplied local costs, in statement order. -/
 def solveMeta (p : Sierra) (c : Costs) (sierraDigest : String) :
     Except String (List (Nat × Nat)) :=

@@ -18,6 +18,8 @@ are implemented. [Chapter 18](18-independent-assurance.md) describes a
 machine-checked path from original source bytes through execution for
 unmetered, closed comparisons. The general production claim remains
 unavailable. This chapter specifies its requirements.
+The claim that joins source, artifact and machine is defined in
+[chapter 19](19-end-to-end.md).
 See [ADR 0049](../adr/0049-source-assurance.md) and
 [ADR 0050](../adr/0050-independent-assurance.md).
 

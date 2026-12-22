@@ -435,7 +435,10 @@ choose the address of a terminal allocation.
   and a panic result's name must start with `core::panics::PanicResult::<`,
   a path assumed to be closed to user crates
   ([naming assumption](02-trust-base.md#the-exactness-receipt-field)).
-  The
+  The type argument in that name is not compared with the declared type, which
+  alone gives the values their meaning. Sierra without debug names has no such
+  layout. The whole-program claims of [chapter 21](21-target-progress.md) accept
+  through the same `check` (`Target/Typing`). The
   [layout controls](../../tools/check_outcome_layout.lean) check the hash
   against fixed vectors. On the metered `u256_inv_mod` artifact they check
   acceptance, and that a changed identifier, a changed name or a missing name

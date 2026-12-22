@@ -173,6 +173,16 @@ INT_DERIVED = TRANSLATION.with_name("IntDerived.lean")
 INT_CORE = BASE / "Source/Core/Int.lean"
 INT_PROGRAM = BASE / "Source/Core/IntProgram.lean"
 CORE_PROGRAM = BASE / "Source/Core/Program.lean"
+CONTRACT = BASE / "Source/Contract.lean"
+E2E_VIEW = BASE / "EndToEnd/Observation.lean"
+E2E_CLAIM = BASE / "EndToEnd/Statement.lean"
+E2E_DIRECT = BASE / "EndToEnd/Direct.lean"
+E2E_ADD = Path("checker/HairyCairoChecker/EndToEnd/Addition.lean")
+LEVELS = BASE / "Target/Levels.lean"
+PLATFORM = BASE / "Target/Platform.lean"
+WHOLE_E2E = BASE / "Target/EndToEnd.lean"
+LENGTH = Path("checker/HairyCairoChecker/Target/Length.lean")
+WHOLE_PASS = Path("checker/HairyCairoChecker/Target/Pass.lean")
 
 
 INDEPENDENT = {
@@ -182,7 +192,7 @@ INDEPENDENT = {
     ADDR_SPEC: ["Math.Address", "Math.Field"],
     ROOM: [],
     CONV_SPEC: ["Math.Narrowing"],
-    BASE / "Source/Contract.lean": [],
+    CONTRACT: [],
     ADDITION: ["Felt", "Math.Unsigned", "Source.Contract"],
     FIELD: ["Math.Field"],
     PLAIN: ["Math.Field"],
@@ -245,6 +255,49 @@ open HairyCairoSpec.Source.Addresses
     INT_DERIVED: "",
     INT_PROGRAM: "",
     CORE_PROGRAM: "",
+    CONTRACT: "",
+    E2E_VIEW: """
+open HairyCairoSpec.EndToEnd
+#guard !decide (Ending.Settled .malformed)
+#guard !decide (Ending.Settled .diverged)
+theorem gas_kept : ¬ (hosted (I := Unit) (fun _ _ _ _ => True) 1).ok () [] ⟨0, 1, []⟩ ⟨2, .failed []⟩ :=
+  fun h => absurd h.1 (by decide)
+theorem short_reason :
+    ¬ (hosted (I := Unit) (fun _ _ _ _ => True) 1).ok () [] ⟨0, 1, []⟩ ⟨1, .failed [0, 0]⟩ :=
+  fun h => absurd h.2 (by decide)
+theorem no_garbled : ¬ (hosted (I := Unit) (fun _ _ _ _ => True) 1).ok () [] ⟨0, 1, []⟩ ⟨1, .garbled⟩ :=
+  fun h => h.2
+theorem exact_count : ¬ Allowance.exact.Holds 1 2 := (by decide : ¬ 1 = 2)
+theorem at_most : ¬ Allowance.atMost.Holds 2 1 := (by decide : ¬ 2 ≤ 1)
+""",
+    E2E_CLAIM: "",
+    # The range rule on three cells: pointer 10, returned pointer 11 and one unchecked value.
+    E2E_DIRECT: """
+open HairyCairoSpec HairyCairoSpec.Casm HairyCairoSpec.EndToEnd
+private def segment (first checked : Felt) : Memory := fun a =>
+  some (if a = 0 then first else if a = 1 then 11 else checked)
+theorem rule_checks : ¬ RangeRule (segment 10 (Felt.ofNat' (2 ^ 128))) (some (⟨.fp, 0⟩, 1))
+    ⟨0, 0, 0⟩ ⟨0, 2, 0⟩ := by
+  intro h
+  obtain ⟨P, hP, -, rest⟩ := h _ _ rfl
+  have same : (10 : Felt) = P := Option.some.inj (Eq.trans (by decide +kernel) hP)
+  subst same
+  obtain ⟨-, -, cells⟩ := rest 11 (by decide +kernel)
+  exact absurd (cells 10 (by decide) (by decide) (Felt.ofNat' (2 ^ 128)) rfl) (by decide +kernel)
+theorem rule_bounds : ¬ RangeRule (segment (Felt.ofNat' (2 ^ 64)) 0) (some (⟨.fp, 0⟩, 1))
+    ⟨0, 0, 0⟩ ⟨0, 2, 0⟩ := by
+  intro h
+  obtain ⟨P, hP, low, -⟩ := h _ _ rfl
+  have same : Felt.ofNat' (2 ^ 64) = P := Option.some.inj (Eq.trans (by decide +kernel) hP)
+  subst same
+  exact absurd low (by decide +kernel)
+""",
+    E2E_ADD: "",
+    LEVELS: "",
+    PLATFORM: "",
+    WHOLE_E2E: "",
+    LENGTH: "",
+    WHOLE_PASS: "",
     BLIND: "",
     LOCAL_FLOW: "",
     NET: "",
@@ -419,6 +472,50 @@ open HairyCairoChecker.Source.Translation
 # A guard name identifies the independent executable obligation. Other rows
 # name the theorem that must fail when only this definition changes.
 MUTANTS = [
+    # The contract, and the end-to-end claim with its controls. Statement and Direct are compiled
+    # together with their control modules, so a control may be what refuses the change.
+    (CONTRACT, "Preserves.target", "  total : ∀ i, ∃ o, s.honest a i (some o)", "  total : ∀ i, ∃ o, s.possible a i o"),
+    (CONTRACT, "Preserves.honest_iff", "  safe : ∀ i, ¬ t.honest b i none", "  safe : Nonempty I → True"),
+    (CONTRACT, "Preserves.possible_iff", "  reflect : ∀ i o, t.possible b i o → s.possible a i o", "  reflect : ∀ i o, t.honest b i (some o) → s.possible a i o"),
+    (CONTRACT, "Preserves.map", "    | some v => ∃ o, s.honest a i (some o) ∧ f o = v\n    | none => s.honest a i none", "    | some v => ∃ o, s.honest a i (some o) ∧ f o = v\n    | none => False"),
+    (E2E_VIEW, "settled", "  | .diverged | .malformed => False", "  | .diverged | .malformed => True"),
+    (E2E_VIEW, "gas_kept", "r.gas ≤ q.gas ∧ match", "r.gas ≤ q.gas + 1 ∧ match"),
+    (E2E_VIEW, "short_reason", "| .failed reason => reason.length ≤ limit", "| .failed reason => reason.length ≤ limit + 1"),
+    (E2E_VIEW, "no_garbled", "    | .garbled => False\n  answer", "    | .garbled => True\n  answer"),
+    (E2E_VIEW, "exact_count", "| .exact, target, source => target = source", "| .exact, target, source => target ≤ source"),
+    (E2E_VIEW, "at_most", "| .atMost, target, source => target ≤ source", "| .atMost, target, source => target ≤ source + 1"),
+    (E2E_CLAIM, "partial_memory", "  total : ∀ a, (mem a).isSome\n", "  total : ∀ a, (mem a).isSome ∨ True\n"),
+    (E2E_CLAIM, "no_rules", "  rules : m.rules b i l mem n t\n", "  rules : m.rules b i l mem n t ∨ True\n"),
+    (E2E_CLAIM, "no_room", "Nonempty I ∧ ∀ i, ∃ l, m.fits b i l\n", "Nonempty I ∧ ∀ i, (∃ l, m.fits b i l) ∨ True\n"),
+    (E2E_DIRECT, "rule_checks", "= some Q → RcSegment mem P.val Q.val", "= some Q → P.val ≤ Q.val ∧ Q.val < 2 ^ 64 ∧\n      ∀ k : Nat, P.val ≤ k → k < Q.val → ∀ v : Felt, mem k = some v → True"),
+    (E2E_DIRECT, "rule_bounds", "= some P ∧ P.val < 2 ^ 64 ∧", "= some P ∧ P.val ≤ 2 ^ 64 ∧"),
+    (E2E_DIRECT, "Accepts.returns", "outside : l.halt < l.base ∨ l.base + words ≤ l.halt", "outside : l.halt < l.base ∨ l.base < l.halt"),
+    (E2E_DIRECT, "Calls.correct", "fun | .steps => n | .rangeChecks => e.used", "fun | .steps => n + 1 | .rangeChecks => e.used"),
+    (E2E_DIRECT, "dropped_entry", ":= b.entries[k]?.join", ":= b.entries[k]?.map (·.getD 0)"),
+    (E2E_ADD, "shown", "    | q :: _ => q.val - cursor", "    | q :: _ => q.val - cursor + 1"),
+    (E2E_ADD, "meets", "  | .steps => 9\n", "  | .steps => 8\n"),
+    (E2E_ADD, "fit", "  pointer _ := some (⟨.fp, -5⟩, 3)", "  pointer _ := some (⟨.fp, -5⟩, 2)"),
+    # The connections between the simulation library, Target and the end-to-end platforms.
+    (LEVELS, "sierra_level", "id (fun _ _ _ => []) fun _ vs r => r = vs.flatten", "id (fun _ _ _ => []) fun _ vs r => r = vs.reverse.flatten"),
+    (LEVELS, "trace_steps", "    t.clock = s.clock + 1\n", "    t.clock = s.clock\n"),
+    (LEVELS, "completes_iff", "  Tight σ.mem σ.reg (abi.base i) (abi.slot i) ∧ (result", "  True ∧ (result"),
+    (LEVELS, "casm_level", "    | .fixed _ m => ∀ a, (m a).isSome\n", "    | .fixed _ m => ∀ a, (m a).isSome ∨ True\n"),
+    (LEVELS, "fixed_possible", "(fun b i w => (∀ a, (w.mem a).isSome) ∧", "(fun b i w => (∀ a, (w.mem a).isSome ∨ True) ∧"),
+    (PLATFORM, "cells_iff", "[(l.fp - 2, Felt.ofNat' l.old),", "[(l.fp - 2, Felt.ofNat' l.fin),"),
+    (PLATFORM, "accepts_iff", "    s.layout.fp + n * maxGrowth < 2 ^ 64\n", "    s.layout.fp + n < 2 ^ 64\n"),
+    (PLATFORM, "accepts_iff", "  room : (abi.args i).length + 2 ≤ s.layout.fp\n", "  room : (abi.args i).length + 1 ≤ s.layout.fp\n"),
+    (PLATFORM, "legal_iff", "⟨l.base, l.fp, l.halt, l.saved⟩", "⟨l.base, l.fp, l.saved, l.halt⟩"),
+    (PLATFORM, "direct_iff", "  base i := i.2\n", "  base i := i.2 + 1\n"),
+    # Whole programs as passes of the end-to-end statement.
+    (WHOLE_E2E, "atMost_trans", ": Prop := target ≤ source", ": Prop := target ≤ source + 1"),
+    (WHOLE_E2E, "Finishes.shows", "    Tight σ.mem σ.reg (abi.base i) (abi.slot i) ∧ (result abi i σ.mem σ.reg).isSome\n", "    True ∧ (result abi i σ.mem σ.reg).isSome\n"),
+    (WHOLE_E2E, "shows_finishes", "h.choose.mem.fill else fun _ => none", "h.choose.mem.fill else fun _ => some 0"),
+    (WHOLE_E2E, "blur_iff", "  | .panicked _ => .panicked o.gas\n", "  | .panicked _ => .panicked 0\n"),
+    (LENGTH, "pace_step", ".all fun x => w x + w (o + i.size) + 1 ≤ w o", ".all fun x => w x + 1 ≤ w o"),
+    (LENGTH, "pace_step", "(target o v).all fun x => w x + 1 ≤ w o\n  | .call", "true\n  | .call"),
+    (LENGTH, "pace_pos", "  | .ret => decide (1 ≤ w o)\n", "  | .ret => true\n"),
+    (WHOLE_PASS, "settled_blurred", "  | .outcome _ => .panicked 0\n", "  | .outcome _ => .exactly ⟨.panicked [], 0⟩\n"),
+    (WHOLE_PASS, "blurred_exactly", "⟨.returned (returned p mode i.f vs), gasLeft p i.f vs⟩", "⟨.returned (returned p mode i.f vs), 0⟩"),
     # Write-site freshness: the untouched tail of AppendProvenance, the
     # artifact's into_box hint and code checks, and the decided demo contract
     # must each be load-bearing.
@@ -1465,6 +1562,14 @@ PROOFS = {
           "paths_sound", "entails", "recheck", "chosen_some", "classify_closed", "typed_domains",
           "Pinned.registered", "indexed", "loop", "Log.closes", "Log.validated", "dict_refused",
           "accessCells_complete", "append_stores", "Chained.lt", "provB_sound", "twice_reflect", "dict_contracts",
+          "sierra_level", "trace_steps", "completes_iff", "casm_level", "fixed_possible", "cells_iff",
+          "accepts_iff", "legal_iff", "direct_iff",
+          "atMost_trans", "Finishes.shows", "shows_finishes", "blur_iff", "pace_step", "pace_pos",
+          "settled_blurred", "blurred_exactly",
+          "Preserves.target", "Preserves.honest_iff", "Preserves.possible_iff", "Preserves.map",
+          "gas_kept", "short_reason", "no_garbled", "exact_count", "at_most", "partial_memory",
+          "no_rules", "no_room", "rule_checks", "rule_bounds", "Accepts.returns", "Calls.correct",
+          "dropped_entry", "shown", "meets", "fit",
           "resolves_iff", "constants_iff", "address_positions", "Bound.witnesses",
           "cast", "invoke", "caller", "path",
           "ordered_iff", "advance", "create", "pop",
@@ -1606,6 +1711,9 @@ def main():
     sources[POINT] = include_bridge((ROOT / DISTANCE).read_text(), sources[POINT], "Math.Manhattan")
     sources[MIX_BODY] = include_bridge((ROOT / MIX_MATH).read_text(), sources[MIX_BODY], "Math.SignedMix")
     sources[SCALAR_CORE] = include_bridge((ROOT / PLAIN).read_text(), sources[SCALAR_CORE], "Source.PlainField")
+    for path, controls in ((E2E_CLAIM, "Controls"), (E2E_DIRECT, "DirectControls")):
+        sources[path] = include_bridge(sources[path], (ROOT / path.with_name(f"{controls}.lean")).read_text(),
+                                       f"EndToEnd.{path.stem}")
     sources[MIX] = include_bridge((ROOT / FIELD).read_text(), sources[MIX], "Source.FieldMix")
     sources[INT_PATHS] = include_bridge((ROOT / INT_CORE).read_text(), sources[INT_PATHS], "Source.Core.Int")
     sources[FRAME_SOUND] = include_bridge((ROOT / FRAME_SPEC).read_text(), sources[FRAME_SOUND], "Refine.OwnershipFrame")

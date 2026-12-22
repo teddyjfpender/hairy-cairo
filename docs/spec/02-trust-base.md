@@ -393,6 +393,57 @@ the receipt field `range_segment` (`discharged`, `open_obligations`,
 `HairyCairoChecker.V1.RcAir`, and `runtime_return`, described next). With the policy off, every `range_check`
 row stays open even when `discharged` is true.
 
+[Chapter 21](21-target-progress.md) states accepted runs of whole
+programs with the same rule, in the field `Accepts.checked` of
+[`Target/Semantics.lean`](../../spec/HairyCairoSpec/Target/Semantics.lean),
+and only for the top-level call. It adds no contract. Any claim built on
+that definition relies on `air.range_check` and must name it. This
+includes `Covered.reflect`, `Metered.reflect` and `Covered.whole`.
+
+The same claims have these premises, which are fields of `Accepts` and
+not axioms:
+
+- **Trace length** (`Accepts.short`). A run of `n` steps satisfies
+  `fp + n * 2^16 < 2^64`. This is stronger than premise (2) of
+  `air.range_check`, which asks for fewer than `2^64` steps. Any trace of
+  up to `2^47` steps satisfies it.
+- **Placement** (`Accepts.ok`). The code ends at least `2^32` below
+  `2^64`, `2 <= fp < 2^63`, and the caller's address is neither in the
+  code nor the word after it. The loader or the public memory fixes these.
+- **Public memory** (`loaded`, `params`, `ret`, `saved`). The code, the
+  arguments and the saved frame are the claimed ones.
+- **Metered programs only.** The gas counter plus the published headroom
+  is below `2^64`.
+
+`Target.accepts_iff` proves that these fields are a `Platform` of the
+end-to-end statement, and `Target.direct_iff` compares them with the
+platform `direct` ([chapter 21](21-target-progress.md), section 21.11).
+Neither adds an assumption. The end-to-end claims for whole programs
+(section 21.12) are conditional on the same fields, because they are the
+rules of that platform. Two weaker claims have their own names.
+`UpToPanicData` does not compare the words of a panic, and `SoundOnly`
+does not say that an accepted run exists.
+
+These claims are also indexed by the gas cost table. The table fixes the
+gas amounts of the source program, so the reader of a claim must supply
+it, as for `hc-check --costs`. The amounts themselves are computed by the
+checked solver (`Priced`). An artifact cannot propose them.
+
+The end-to-end platform `direct` states clause (1) again as
+[`EndToEnd.RangeRule`](../../spec/HairyCairoSpec/EndToEnd/Direct.lean), on the pointer cells named by
+the entry convention. It is a clause of the platform's rules, so a claim on `direct` is conditional
+on this contract, with all of its clauses. No release gate reads such a claim. The theorem for compiled
+addition ([`Addition.endToEnd`](../../checker/HairyCairoChecker/EndToEnd/Addition.lean)) is one.
+
+Such a claim also assumes that `Casm.Step` has every run that the AIR accepts. This is not proved: `Step`
+has no successor for a wrapped address or a malformed instruction, and the AIR may have one
+([chapter 19](19-end-to-end.md), section 19.7).
+
+A claim about linked contracts ([`EndToEnd.Linked`](../../spec/HairyCairoSpec/EndToEnd/Link.lean)) is
+about the `Host` it names: who runs a called contract, what the caller is told, and which writes
+survive. That a real system behaves like this host is an assumption. No contract in this chapter covers
+it, no such host is defined outside test data, and no receipt makes a linked claim.
+
 ### Contract entry points receive a mid-segment pointer
 
 > **Pending human review.** This argument is informal. No Lean theorem
