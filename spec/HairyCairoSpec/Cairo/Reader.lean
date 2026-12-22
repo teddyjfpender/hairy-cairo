@@ -1,6 +1,7 @@
 import HairyCairoSpec.Cairo.Parser
 import HairyCairoSpec.Cairo.Elaborate
-import HairyCairoSpec.Cairo.Meaning
+import HairyCairoSpec.Cairo.Sound
+import HairyCairoSpec.Cairo.Halts
 
 /-!
 # The meaning of source bytes
@@ -129,5 +130,40 @@ theorem meaning_unique {src b : ByteArray} {m : Mode} {τ : Tariff} {i : SourceI
   rw [p] at q; cases q
   have e := Option.some.inj (a.unique a')
   cases x; cases y; simp_all
+
+/-! ## Every accepted file -/
+
+/-- **Every accepted file is defined**, in both gas modes and under every tariff, as soon as it has
+one admitted input. No program needs a proof of its own. -/
+theorem source_defined_iff {src : ByteArray} {m : Mode} {τ : Tariff} :
+    Source.Defined (meaning src m τ) src ↔ Nonempty (SourceInput src m) := by
+  constructor
+  · exact fun d => d.inhabited
+  · rintro ⟨i, P, r, a⟩
+    exact (meaning_defined_iff r).mpr (Program.defined (read_sound r).typed a τ)
+
+/-- `source_defined_iff` for a file whose program is known. -/
+theorem source_defined {src : ByteArray} {P : Program} {m : Mode} (r : read src = .ok P)
+    {i : Invocation} (a : P.admits m i = true) (τ : Tariff) :
+    Source.Defined (meaning src m τ) src := source_defined_iff.mpr ⟨i, P, r, a⟩
+
+/-- Why no run of a program diverges: it has no loop and no call cycle, or a gas counter stops
+it. -/
+def Program.Ends (P : Program) (m : Mode) (τ : Tariff) : Prop :=
+  P.halts .unmetered = true ∨ m = .metered ∧ τ.Finite
+
+/-- **Every admitted run shows exactly one ending, and it is not divergence.** `Source.Defined`
+alone allows divergence. -/
+theorem source_ends {src : ByteArray} {P : Program} {m : Mode} {τ : Tariff}
+    (r : read src = .ok P) (ends : P.Ends m τ) (i : SourceInput src m) :
+    ∃ o, o.ending ≠ .diverged ∧ ∀ x, (meaning src m τ).possible src i x ↔ x = o := by
+  obtain ⟨o, run⟩ := (source_defined_iff (τ := τ).mpr ⟨i⟩).total i
+  have run := (meaning src m τ).honest_possible run
+  refine ⟨o, fun d => ?_, fun x => ⟨fun y => meaning_unique y run, fun e => e ▸ run⟩⟩
+  obtain ⟨-, Q, q, -, b⟩ := run
+  rw [r] at q; cases q
+  rcases ends with h | ⟨rfl, finite⟩
+  · exact b.ends h d
+  · exact b.ends_metered (read_sound r).typed finite d
 
 end HairyCairoSpec.Cairo

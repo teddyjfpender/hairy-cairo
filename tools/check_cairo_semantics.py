@@ -6,8 +6,10 @@ operations and probes, compiles everything with the oracle, and runs the same ca
 resolves every corelib item that the operation table names. Then the Lean reader gets the same
 texts, every corpus program, texts that Cairo refuses, random programs and mutants of all of
 them. What it accepts must compile and give the same results, and what it calls invalid must not
-compile. A stuck run, a warning in a generated program and an unknown function are failures,
-never skips. Run after `make lean rs corpus`:
+compile. Accepted corpus and random programs are compiled again with automatic gas withdrawal and
+run at many budgets: each run is refused, out of gas or equal to the unmetered one, in this order.
+A stuck run, a warning in a generated program and an unknown function are failures, never skips.
+Run after `make lean rs corpus`:
 
   python3 -I tools/check_cairo_semantics.py --oracle rs/target/release/hc-oracle
       [--items] [--source-only] [--programs N] [--mutants N] [--seed N]
@@ -126,6 +128,13 @@ ORDER = {
                    "let mut s = 0; loop { if x == 5 { break s; } x += 1; s += x; }"),
 }
 
+OUT_OF_GAS = ("panic", [str(int.from_bytes(b"Out of gas"))])
+# No settled call of these tests needs so much gas.
+PLENTY = 10**12
+# This starts every function of these tests. It cannot pay for a call without a result in the fuel,
+# because such a run passes thousands of gas sites.
+SMALL = 10**6
+
 # Functions of the two tables that use snapshots or `Array::append`, which the reader refuses.
 UNREAD = {"operations/desnap_u8", "operations/panic_append", "order/snapshot_late",
           "order/desnap_strict"}
@@ -228,9 +237,10 @@ def check_items(items):
     return found
 
 
-def run(oracle, sierra, call):
+def run(oracle, sierra, call, *mode):
+    """A run without a budget. `--no-gas` in `mode` fits Sierra compiled without withdrawals."""
     done = subprocess.run(
-        [oracle, "run", sierra, "--no-gas", "--entry", f"::{call['name']}",
+        [oracle, "run", sierra, *mode, "--entry", f"::{call['name']}",
          *(f"--arg={x}" for x in call["args"])], capture_output=True, text=True, timeout=120)
     require(done.returncode == 0, f"{call['unit']}::{call['name']}: {done.stderr.strip()[:300]}")
     result = json.loads(done.stdout)
@@ -258,8 +268,8 @@ def lean(*args):
     return [json.loads(line) for line in text.splitlines()]
 
 
-def read_files(paths, cap, fuel):
-    """The verdict of the reader and the settled calls for each file."""
+def read_files(paths, cap, fuel, keep=False):
+    """The verdict of the reader and the settled calls for each file, with `keep` all calls."""
     verdicts, calls, unsettled = {}, {}, 0
     # Long argument lists are cut, because the system limits a command line.
     for start in range(0, len(paths), 200):
@@ -267,9 +277,9 @@ def read_files(paths, cap, fuel):
             if "file" in row:
                 verdicts[row["file"]] = (row["verdict"], row["reason"])
                 calls[row["file"]] = []
-            elif row["status"] == "unsettled":
-                unsettled += 1
-            else:
+                continue
+            unsettled += row["status"] == "unsettled"
+            if keep or row["status"] != "unsettled":
                 calls[row["unit"]].append(row)
     require(set(verdicts) == set(map(str, paths)), "the reader skipped a file")
     return verdicts, calls, unsettled
@@ -296,7 +306,7 @@ def judge(oracle, paths, cap, fuel, jobs):
             return upstream, 0, 0, bad
         bad, panics = [], 0
         for call in calls[str(path)]:
-            observed = run(oracle, path.with_suffix(".json"), call)
+            observed = run(oracle, path.with_suffix(".json"), call, "--no-gas")
             panics += observed[0] == "panic"
             if differs(call, observed):
                 bad.append(f"{path.name}::{call['name']}({', '.join(call['args'])}): Lean "
@@ -319,11 +329,140 @@ def differs(call, observed):
     return (call["status"], call["values"]) != observed
 
 
+def metered_run(oracle, sierra, call, budget):
+    """The ending with a gas counter, or `None` if the runner refuses the entry."""
+    done = subprocess.run(
+        [oracle, "run", sierra, f"--available-gas={budget}", "--entry", f"::{call['name']}",
+         *(f"--arg={x}" for x in call["args"])], capture_output=True, text=True, timeout=120)
+    if done.returncode and "Not enough gas to call function." in done.stderr:
+        return None
+    require(done.returncode == 0, f"{call['unit']}::{call['name']}: {done.stderr.strip()[:300]}")
+    result = json.loads(done.stdout)
+    return result["status"], result["values"]
+
+
+def has_counter(oracle, sierra, call):
+    """The Sierra function has a gas counter. The runner takes no budget for the others."""
+    done = subprocess.run(
+        [oracle, "run", sierra, f"--available-gas={SMALL}", "--entry", f"::{call['name']}",
+         *(f"--arg={x}" for x in call["args"])], capture_output=True, text=True, timeout=120)
+    if done.returncode == 0:
+        return True
+    require("expected an implicit gas result" in done.stderr,
+            f"{call['unit']}::{call['name']}: {done.stderr.strip()[:300]}")
+    return False
+
+
+def least(low, high, holds):
+    """The least number for which `holds`. It fails at `low` and holds at `high`."""
+    while high - low > 1:
+        middle = (low + high) // 2
+        low, high = (low, middle) if holds(middle) else (middle, high)
+    return high
+
+
+def check_metered_call(oracle, sierra, call, rng):
+    """Finds both boundaries of one call. Gives them, or the reason why the call is wrong."""
+    expected = (call["status"], call["values"])
+
+    def at(budget):
+        return metered_run(oracle, sierra, call, budget)
+
+    if call["status"] == "unsettled":
+        seen = at(SMALL)
+        return None if seen == OUT_OF_GAS else f"{seen} for a run without a result"
+    if at(0) is not None or at(PLENTY) != expected:
+        return f"budgets 0 and {PLENTY} give {at(0)} and {at(PLENTY)}"
+    enter = least(0, PLENTY, lambda g: at(g) is not None)
+    enough = least(enter - 1, PLENTY, lambda g: at(g) == expected)
+    if enough > enter and call["sites"] == 0:
+        return f"out of gas at {enough - 1}, but the run passes no gas site"
+    # The search assumes this order, so it is tested at the boundaries and at random budgets.
+    for low, high, wanted in ((0, enter - 1, None), (enter, enough - 1, OUT_OF_GAS),
+                              (enough, PLENTY, expected)):
+        for budget in {low, high, rng.randint(low, high)} if low <= high else ():
+            seen = at(budget)
+            if seen != wanted:
+                return f"budget {budget} gives {seen}, expected {wanted}"
+    return enter, enough
+
+
+def check_metered(oracle, folder, paths, cap, fuel, jobs, seed):
+    """Compiles accepted programs with gas withdrawal and compares their runs."""
+    folder.mkdir()
+    _, calls, _ = read_files(paths, cap, fuel, keep=True)
+
+    def one(path):
+        rng = random.Random(f"{seed}/{path.name}")
+        sierra = folder / f"{path.stem}.json"
+        done = subprocess.run([oracle, "compile", "-o", sierra, path.name], cwd=path.parent,
+                              capture_output=True, text=True, timeout=300)
+        require(done.returncode == 0, f"{path.name}: {done.stderr.strip()[:300]}")
+        counts, bad = Counter(), []
+        for call in calls[str(path)]:
+            where = f"{path.name}::{call['name']}({', '.join(call['args'])})"
+            if not has_counter(oracle, sierra, call):
+                # Upstream may fold a branch and drop its gas sites. The reverse is a mistake.
+                counts["folded" if call["metered"] else "plain"] += 1
+                if call["status"] == "unsettled" or differs(call, run(oracle, sierra, call)):
+                    bad.append(f"{where}: another result without a gas counter")
+                continue
+            if not call["metered"]:
+                bad.append(f"{where}: Cairo has a gas counter, but Lean has no gas site")
+                continue
+            found = check_metered_call(oracle, sierra, call, rng)
+            if isinstance(found, str):
+                bad.append(f"{where}: {found}")
+            elif found is None:
+                counts["endless"] += 1
+            else:
+                counts["metered"] += 1
+                counts["starved"] += found[1] > found[0]
+        return counts, bad
+
+    with ThreadPoolExecutor(jobs) as pool:
+        results = list(pool.map(one, paths))
+    total = sum((r[0] for r in results), Counter())
+    bad = [m for r in results for m in r[1]]
+    line = (f"{len(paths)} programs; {total['metered']} calls with both boundaries, "
+            f"{total['starved']} of them out of gas below the second, {total['endless']} calls "
+            f"without a result in the fuel out of gas, {total['plain']} calls without a gas "
+            f"counter, {total['folded']} calls where only Lean has a gas site; "
+            f"{len(bad)} mismatches")
+    return line, bad
+
+
+def check_countdown(oracle, tmp):
+    """Lean puts one gas site in each round of a loop. So upstream has to charge the same amount
+    for each more round, at every one of 13 starts."""
+    path = tmp / "countdown.cairo"
+    path.write_text("fn count(mut n: u8) -> u8 { while n != 0 { n -= 1; } n }\n", encoding="utf-8")
+    subprocess.run([oracle, "compile", "-o", "countdown.json", path.name], cwd=tmp, check=True)
+    needs = []
+    for n in (*range(1, 12), 254, 255):
+        call = {"unit": "countdown", "name": "count", "args": [str(n)], "status": "success",
+                "values": ["0"], "sites": n + 1}
+        found = check_metered_call(oracle, tmp / "countdown.json", call, random.Random(n))
+        require(isinstance(found, tuple), f"countdown({n}): {found}")
+        needs.append((n, found[1]))
+    # Controls: a wrong claim about the gas sites or the result is found.
+    for wrong in ({"sites": 0}, {"values": ["1"]}):
+        require(isinstance(check_metered_call(oracle, tmp / "countdown.json", {**call, **wrong},
+                                              random.Random(0)), str), f"{wrong} is accepted")
+    price = needs[1][1] - needs[0][1]
+    require(price > 0 and all(b - needs[0][1] == price * (n - 1) for n, b in needs),
+            f"the countdown is not linear in its gas sites: {needs}")
+    print(f"countdown: {needs[0][1]} gas for 1 round, {price} for each more, "
+          f"{needs[-1][1]} for 255", flush=True)
+
+
 def check_tables(oracle, tmp, jobs, show_items):
     """The programs written by hand: operations, corpus helpers and order probes."""
     rows = lean("table")
     items = [row for row in rows if "item" in row]
     calls = [row for row in rows if "unit" in row]
+    require([row["gas"] for row in rows if "gas" in row] == [OUT_OF_GAS[1]],
+            "Lean has another gas message")
     for row in rows:
         if "embedded" in row:
             path = CORPUS_DIR / row["embedded"] / "program.cairo"
@@ -360,7 +499,8 @@ def check_tables(oracle, tmp, jobs, show_items):
         verdict, message = compiles(oracle, tmp / f"{unit}.cairo")
         require(verdict == "ok", f"{unit} does not compile: {message}")
     with ThreadPoolExecutor(jobs) as pool:
-        observed = list(pool.map(lambda c: run(oracle, tmp / f"{c['unit']}.json", c), calls))
+        observed = list(pool.map(
+            lambda c: run(oracle, tmp / f"{c['unit']}.json", c, "--no-gas"), calls))
     bad = [f"{c['unit']}::{c['name']}({', '.join(c['args'])}): Lean {c['status']} {c['values']}, "
            f"Cairo {o[0]} {o[1]}" for c, o in zip(calls, observed) if differs(c, o)]
     # The comparison must notice an answer that reads tuples strictly from left to right.
@@ -443,6 +583,10 @@ def main():
               "and no two have the same", flush=True)
         found, accepted = check_corpus(oracle, tmp / "corpus", jobs, args.verdicts)
         bad += found
+        check_countdown(oracle, tmp)
+        line, found = check_metered(oracle, tmp / "corpus_gas", accepted, 6, 4000, jobs, args.seed)
+        print(f"corpus with gas: {line}", flush=True)
+        bad += found
 
         illegal = write_all(tmp / "illegal", ILLEGAL)
         verdicts, line, found = judge(oracle, illegal, 1, 100, jobs)
@@ -458,6 +602,10 @@ def main():
         found += [f"{Path(p).name}: a random program is {v}" for p, v in verdicts.items()
                   if v[0] != "accepted"]
         print(f"random programs: {line}", flush=True)
+        bad += found
+        line, found = check_metered(oracle, tmp / "generated_gas", generated, 2, 3000, jobs,
+                                    args.seed)
+        print(f"random programs with gas: {line}", flush=True)
         bad += found
 
         parents = [p.read_text(encoding="utf-8") for p in accepted + generated]

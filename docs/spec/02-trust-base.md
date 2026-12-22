@@ -112,11 +112,15 @@ The same holds for the reader that connects it to source bytes. Its lexer, the
 rule that writes a tree as text (`toks`, with the precedence table) and its
 elaborator are trusted specification. Its parser is not trusted: the tree must
 write back exactly the tokens of the file. The output of the elaborator is typed
-a second time by `Program.check`, which finds ill-typed programs but not a wrong
-program of the right type.
+a second time by `Program.check`. A proof shows that no admitted run of a program
+that passes is stuck. The check does not find a wrong program of the right type.
+
+`Ty.cells` and `Ending.fold`, the cells that a runner sees, are specification too.
+Gas is not derived from the source: a `Tariff` is an input of each metered claim,
+and no proof here says that a given tariff is the one of a real artifact.
 
 The evidence for both is a differential run against the pinned 2.22.0 compiler,
-which covers only the texts and inputs tested. No receipt or checker uses this
+which covers only the texts, inputs and budgets tested. No receipt or checker uses this
 semantics yet.
 
 ## 2.3 Source review inventory

@@ -7,13 +7,14 @@ import HairyCairoSpec.Cairo.Equal
 
 Each text below is a corpus file. `tools/check_cairo_semantics.py` compares it with the file. The
 reader gives exactly the core program that `Examples.lean` has written by hand, so the two
-translations check each other, and `panic_path_source` is a statement about the bytes of a file.
-The refusals at the end are controls. The kernel computes everything.
+translations check each other. All six files are defined and end by the general theorems of
+`Reader.lean`: the only facts about each program are its text and one admitted input. The refusals
+at the end are controls. The kernel computes everything.
 -/
 
 namespace HairyCairoSpec.Cairo.SourceExamples
 
-open Examples
+open Examples Expr
 
 /-! ## Texts -/
 
@@ -175,12 +176,70 @@ theorem read_struct_option : read (bytes structOptionText) = .ok structOption :=
 theorem read_u128_math : read (bytes u128MathText) = .ok u128Math :=
   read_of_readsAs (by decide +kernel)
 
-/-- **The bytes of `panic_path` are defined** over every function and every argument. -/
-theorem panic_path_source : Source.Defined (meaning (bytes panicPathText) .unmetered .free)
-    (bytes panicPathText) := (meaning_defined_iff read_panic_path).mpr panic_path_defined
+/-! ## The files are defined and end
 
-/-- Every admitted run of the file returns or panics, so none diverges. -/
-theorem panic_path_source_ends (i : SourceInput (bytes panicPathText) .unmetered) :
+Each statement is about the exact bytes of a file. It covers every function, every argument, every
+budget, both gas modes and every tariff. The only input to the general theorems is that the
+reader accepts the text and that `main` takes no arguments. -/
+
+/-- `main` of each file, without arguments. It is admitted in both modes. -/
+abbrev mainCall : Invocation := ⟨1, [], [], 0⟩
+
+/-- `panic_path` is defined. -/
+theorem panic_path_source (m : Mode) (τ : Tariff) :
+    Source.Defined (meaning (bytes panicPathText) m τ) (bytes panicPathText) :=
+  source_defined read_panic_path (i := mainCall) (by cases m <;> decide +kernel) τ
+
+/-- `div_rem` is defined. -/
+theorem div_rem_source (m : Mode) (τ : Tariff) :
+    Source.Defined (meaning (bytes divRemText) m τ) (bytes divRemText) :=
+  source_defined read_div_rem (i := mainCall) (by cases m <;> decide +kernel) τ
+
+/-- `small_checks` is defined. -/
+theorem small_checks_source (m : Mode) (τ : Tariff) :
+    Source.Defined (meaning (bytes smallChecksText) m τ) (bytes smallChecksText) :=
+  source_defined read_small_checks (i := mainCall) (by cases m <;> decide +kernel) τ
+
+/-- `tuple_struct` is defined. -/
+theorem tuple_struct_source (m : Mode) (τ : Tariff) :
+    Source.Defined (meaning (bytes tupleStructText) m τ) (bytes tupleStructText) :=
+  source_defined read_tuple_struct (i := mainCall) (by cases m <;> decide +kernel) τ
+
+/-- `struct_option` is defined. -/
+theorem struct_option_source (m : Mode) (τ : Tariff) :
+    Source.Defined (meaning (bytes structOptionText) m τ) (bytes structOptionText) :=
+  source_defined read_struct_option (i := mainCall) (by cases m <;> decide +kernel) τ
+
+/-- `u128_math` is defined. -/
+theorem u128_math_source (m : Mode) (τ : Tariff) :
+    Source.Defined (meaning (bytes u128MathText) m τ) (bytes u128MathText) :=
+  source_defined read_u128_math (i := mainCall) (by cases m <;> decide +kernel) τ
+
+/-- None of the six programs has a loop or a call cycle. -/
+theorem six_halt : [panicPath, divRem, smallChecks, tupleStruct, structOption, u128Math].all
+    (·.halts .unmetered) = true := by decide +kernel
+
+/-- **Each run of the six files shows exactly one ending, and none diverges.** -/
+theorem six_end {s : String} {P : Program} (r : read (bytes s) = .ok P)
+    (h : P ∈ [panicPath, divRem, smallChecks, tupleStruct, structOption, u128Math]) {m : Mode}
+    {τ : Tariff} (i : SourceInput (bytes s) m) : ∃ o, o.ending ≠ .diverged ∧
+      ∀ x, (meaning (bytes s) m τ).possible (bytes s) i x ↔ x = o :=
+  source_ends r (.inl (List.all_eq_true.mp six_halt P h)) i
+
+/-- `six_end` for `panic_path`. -/
+theorem panic_path_source_ends {m : Mode} {τ : Tariff}
+    (i : SourceInput (bytes panicPathText) m) : ∃ o, o.ending ≠ .diverged ∧
+      ∀ x, (meaning (bytes panicPathText) m τ).possible (bytes panicPathText) i x ↔ x = o :=
+  six_end read_panic_path (by simp) i
+
+/-- `six_end` for `div_rem`. -/
+theorem div_rem_source_ends {m : Mode} {τ : Tariff}
+    (i : SourceInput (bytes divRemText) m) : ∃ o, o.ending ≠ .diverged ∧
+      ∀ x, (meaning (bytes divRemText) m τ).possible (bytes divRemText) i x ↔ x = o :=
+  six_end read_div_rem (by simp) i
+
+/-- Without a gas counter, every admitted run of `panic_path` returns or panics. -/
+theorem panic_path_source_result (i : SourceInput (bytes panicPathText) .unmetered) :
     ∃ o, (meaning (bytes panicPathText) .unmetered .free).possible (bytes panicPathText) i o ∧
       ((∃ d, o.ending = .panicked d) ∨ ∃ x, o.ending = .returned x []) := by
   obtain ⟨i, P, r, a⟩ := i
@@ -188,6 +247,14 @@ theorem panic_path_source_ends (i : SourceInput (bytes panicPathText) .unmetered
   rcases panic_path_ends a with ⟨d, b⟩ | ⟨x, b⟩
   · exact ⟨⟨_, 0⟩, ⟨rfl, _, read_panic_path, rfl, b⟩, .inl ⟨d, rfl⟩⟩
   · exact ⟨⟨_, 0⟩, ⟨rfl, _, read_panic_path, rfl, b⟩, .inr ⟨x, rfl⟩⟩
+
+/-! Both endings occur, so the statements are not about an empty case: `checked_div(7, 2)` returns,
+`checked_div(7, 0)` panics, and `mix(8, 9, 10)` of `div_rem` returns. -/
+
+example : go panicPath 0 [.int u32 7, .int u32 2] = returns (.int u32 3) ∧
+    go panicPath 0 [.int u32 7, .int u32 0] = panics "division by zero" ∧
+    go divRem 0 [.int u32 8, .int u64 9, .int u128 10] = returns (.int u128 21) := by
+  decide +kernel
 
 /-! ## Controls -/
 
@@ -239,6 +306,12 @@ example : broken "#[derive(Copy, Drop)] struct A { a: u8 }\n\
 example : ¬ Source.Defined (meaning (bytes "const N: u8 = 1;") .unmetered .free)
     (bytes "const N: u8 = 1;") :=
   refused_undefined (r := .unsupported "`const` declaration") (by rfl)
+
+/-- An ill-typed core program does not pass the check, and neither does a call cycle without a gas
+site. -/
+example : (single .felt (brk (f 1))).check = false ∧ (single (.int u8) (n u16 1)).check = false ∧
+    triangle.check = true ∧ Program.check (triangle.map ({ · with site := false })) = false := by
+  decide +kernel
 
 /-! ## The text of a tree -/
 

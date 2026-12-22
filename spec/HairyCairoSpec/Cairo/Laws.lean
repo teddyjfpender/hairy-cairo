@@ -16,11 +16,12 @@ variable {α β : Type}
 
 /-! ## Computations without a gas site -/
 
-/-- The computation passes no gas site, and so it cannot run out of gas. -/
+/-- The computation ends and passes no gas site, and so it cannot run out of gas. -/
 def Quiet (m : M α) : Prop := ∀ s, match m s with
+  | .timeout => False
+  | .stuck => True
   | .halt h n => h ≠ .outOfGas ∧ n = s.visits
   | .jump _ t | .ok _ t => t.visits = s.visits
-  | _ => True
 
 namespace Quiet
 
@@ -32,8 +33,7 @@ theorem seq {m : M α} {k : Flow α → M β} (hm : Quiet m) (hk : ∀ x, Quiet 
   cases r : m s with
   | ok x t => rw [r] at a; have b := hk (.val x) t; simp only at a; rw [a] at b; exact b
   | jump x t => rw [r] at a; have b := hk (.jump x) t; simp only at a; rw [a] at b; exact b
-  | halt h n => rw [r] at a; exact a
-  | _ => trivial
+  | _ => rw [r] at a; exact a
 
 theorem pure (a : α) : Quiet (Pure.pure a : M α) := fun _ => rfl
 theorem jump (j : Jump) : Quiet (M.jump j : M α) := fun _ => rfl

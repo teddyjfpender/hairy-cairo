@@ -1,38 +1,21 @@
-import HairyCairoSpec.Cairo.SourceExamples
+import HairyCairoSpec.Cairo.Cells
+import HairyCairoSpec.Cairo.LoopExamples
 import Lean.Data.Json
 
 /-!
 Evaluates the Cairo source semantics on finite inputs for `check_cairo_semantics.py`. Each output
-line is one JSON object. Values are flattened to felts as the runner prints them. The modes are:
+line is one JSON object. `Ty.cells` and `Ending.fold` write the values as the runner prints them.
+The modes are:
 
 - `table`: the corelib items behind the operations, and calls of the programs written by hand;
 - `texts DIR`: the same calls through the reader, for each function whose text is in `DIR`. The
   reader's program must give the same results as the one written by hand;
-- `files CAP FUEL FILE...`: reads each file, and runs its functions on at most `CAP` inputs;
+- `files CAP FUEL FILE...`: reads each file, and runs its functions on at most `CAP` inputs. Each
+  row has the gas sites that the run passed, and says whether the function can reach one;
 - `trees`: checks that no two small trees have the same text.
 -/
 
 open HairyCairoSpec HairyCairoSpec.Cairo Lean
-
-/-- The cells of a value. An enum has its tag, padding up to the longest payload, and the payload.
-The tag is the index of the variant, or with more than two variants its jump offset. -/
-partial def cells : Ty → Val → List Felt
-  | .felt, .felt x => [x]
-  | .int _, .int _ z | .nonzero _, .int _ z => [Felt.ofInt z]
-  | .tup ts, .tup vs => (ts.zip vs).flatMap fun (t, v) => cells t v
-  | .enm ts, .enm k v =>
-    let size := (ts.map width).foldl max 0
-    let payload := (ts[k]?.map (cells · v)).getD []
-    let tag := if ts.length ≤ 2 then k else 2 * (ts.length - k) - 1
-    Felt.ofNat' tag :: (List.replicate (size - payload.length) 0 ++ payload)
-  | _, _ => []
-where
-  /-- The number of cells. -/
-  width : Ty → Nat
-    | .tup ts => (ts.map width).sum
-    | .enm ts => 1 + (ts.map width).foldl max 0
-    | .arr _ => 2
-    | _ => 1
 
 /-- At most `cap` members, spread over the list. The step is a prime above every list length's
 prime factors, so no member repeats. -/
@@ -87,10 +70,12 @@ structure Case where
   inputs : List (List Val)
 
 /-- One result as JSON. -/
-def shown (unit name status : String) (ts : List Ty) (args : List Val) (xs : List Felt) : Json :=
-  Json.mkObj [("unit", unit), ("name", name), ("status", status),
-    ("args", toJson (((ts.zip args).flatMap fun (t, v) => cells t v).map (toString ·.val))),
+def shown (unit name status : String) (ts : List Ty) (args : List Val) (xs : List Felt)
+    (more : List (String × Json) := []) : Json :=
+  let fields : List (String × Json) := [("unit", unit), ("name", name), ("status", status),
+    ("args", toJson ((Ty.cellsAll ts args).map (toString ·.val))),
     ("values", toJson (xs.map (toString ·.val)))]
+  Json.mkObj (fields ++ more)
 
 /-- Runs one call. A call that needs more fuel is `unsettled`. -/
 def call (unit name : String) (P : Program) (entry : Nat) (args : List Val) (fuel : Nat := 200) :
@@ -99,13 +84,17 @@ def call (unit name : String) (P : Program) (entry : Nat) (args : List Val) (fue
   let invocation : Invocation := ⟨entry, args, [], 0⟩
   unless P.admits .unmetered invocation do
     throw (IO.userError s!"{name}: input outside the domain")
-  let shown := shown unit name
-  match (exec P none fuel invocation).ending? with
-  | some (some (.returned v _)) => return shown "success" d.args args (cells d.out v)
-  | some (some (.panicked xs)) => return shown "panic" d.args args xs
+  let run := exec P none fuel invocation
+  let metered := !(P.settled .unmetered P.length).contains entry
+  let shown (status : String) (xs : List Felt) : Json := shown unit name status d.args args xs
+    [("metered", metered), ("sites", toJson run.visits)]
+  match run.ending? with
+  | some (some e) =>
+    let some row := e.fold d (some <| shown "success" ·) (some <| shown "panic" ·) none none
+      | throw (IO.userError s!"{unit} {name}: an ending that unmetered runs cannot have")
+    return row
   | some none => throw (IO.userError s!"{unit} {name}: stuck on an admitted input")
-  | none => return shown "unsettled" d.args args []
-  | _ => throw (IO.userError s!"{unit} {name}: an ending that unmetered runs cannot have")
+  | none => return shown "unsettled" []
 
 /-- Runs one call of a program written by hand. -/
 def report (c : Case) (args : List Val) : IO Json := do
@@ -202,8 +191,9 @@ def table : IO Unit := do
     for item in p.upstream do
       IO.println (Json.mkObj [("item", c.name), ("file", item.file), ("text", item.text)]).compress
   for c in all do for args in c.inputs do IO.println (← report c args).compress
-  for (name, text) in SourceExamples.texts do
+  for (name, text) in SourceExamples.texts ++ LoopExamples.texts do
     IO.println (Json.mkObj [("embedded", name), ("text", text)]).compress
+  IO.println (Json.mkObj [("gas", toJson (gasMessage.map (toString ·.val)))]).compress
 
 /-- The verdict of the reader as JSON. -/
 def verdict (unit : String) (r : Except Refusal (List String × Program)) : Json :=

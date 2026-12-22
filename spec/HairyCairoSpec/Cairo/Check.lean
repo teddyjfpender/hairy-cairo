@@ -8,8 +8,10 @@ core carries the types it needs. Jumps have every type, since control never reac
 them. The check does not trust the elaborator: it runs on its output and recomputes which
 functions lie on a call cycle.
 
-That a checked program is never stuck is the type soundness theorem of the next stage. It is not
-proved yet, so nothing here may be read as that claim. See docs/spec/20-cairo-source-semantics.md.
+Nothing here is trusted. `Sound.lean` proves that a checked program is never stuck, and `Halts.lean`
+that a run of it ends when its gas counter is finite or when `Program.halts` holds without one.
+Whether the sites are where upstream withdraws gas is tested, not proved. See
+docs/spec/20-cairo-source-semantics.md.
 -/
 
 namespace HairyCairoSpec.Cairo
@@ -112,14 +114,58 @@ def Program.cyclic (P : Program) (f : Nat) : Bool :=
   | some d => (P.reach P.length d.body.calls.eraseDups).contains f
   | none => false
 
+/-! ## Termination -/
+
+mutual
+/-- The expression ends if the calls in `done` end. With a gas counter a loop ends too, because
+each round withdraws gas. -/
+def Expr.settles (m : Mode) (done : Nat → Bool) : Expr → Bool
+  | .lit _ | .place _ | .cont => true
+  | .tuple es | .prim _ es => Expr.settlesAll m done es
+  | .struct fs => Expr.settlesFields m done fs
+  | .call f as _ => done f && Expr.settlesAll m done as
+  | .mat _ e arms => e.settles m done && Expr.settlesAll m done arms
+  | .letE _ a b | .seq _ a b => a.settles m done && b.settles m done
+  | .assign _ e | .brk e | .ret e => e.settles m done
+  | .loop _ b => decide (m = .metered) && b.settles m done
+/-- `Expr.settles` for each expression. -/
+def Expr.settlesAll (m : Mode) (done : Nat → Bool) : List Expr → Bool
+  | [] => true
+  | e :: es => e.settles m done && Expr.settlesAll m done es
+/-- `Expr.settles` for each field. -/
+def Expr.settlesFields (m : Mode) (done : Nat → Bool) : List (Nat × Expr) → Bool
+  | [] => true
+  | (_, e) :: es => e.settles m done && Expr.settlesFields m done es
+end
+
+/-- A call needs no other reason to end: its function is in `fs`, or it withdraws gas first. -/
+def Program.free (P : Program) (m : Mode) (fs : List Nat) (f : Nat) : Bool :=
+  fs.contains f || (decide (m = .metered) && match P[f]? with | some d => d.site | none => false)
+
+/-- The functions that are known to end after `n` rounds. Each round adds those that call only
+functions known before. -/
+def Program.settled (P : Program) (m : Mode) : Nat → List Nat
+  | 0 => []
+  | n + 1 =>
+      let fs := P.settled m n
+      (List.range P.length).filter fun f => match P[f]? with
+        | some d => d.body.settles m (P.free m fs)
+        | none => false
+
+/-- Every function is known to end. Without a gas counter this needs a program without loops and
+without call cycles. With one it needs a gas site on each call cycle. -/
+def Program.halts (P : Program) (m : Mode) : Bool :=
+  (List.range P.length).all (P.settled m P.length).contains
+
 /-! ## Programs -/
 
 /-- The declaration at index `f` is well typed, and its gas site is where a cycle needs it. -/
 def Decl.ok (P : Program) (f : Nat) (d : Decl) : Bool :=
   Expr.ok ⟨P, d.out, none⟩ (d.args ++ d.refs) d.body d.out && d.site == P.cyclic f
 
-/-- Every declaration is well typed. -/
+/-- Every declaration is well typed, and a gas counter ends every run. -/
 def Program.check (P : Program) : Bool :=
-  (List.range P.length).all fun f => match P[f]? with | some d => d.ok P f | none => false
+  ((List.range P.length).all fun f => match P[f]? with | some d => d.ok P f | none => false) &&
+    P.halts .metered
 
 end HairyCairoSpec.Cairo

@@ -141,4 +141,5 @@ import HairyCairoSpec.Opt.Compact
 import HairyCairoSpec.Opt.Ledger
 import HairyCairoSpec.Gas.Path
 import HairyCairoSpec.Refine.AutomaticRelational
-import HairyCairoSpec.Cairo.SourceExamples
+import HairyCairoSpec.Cairo.Cells
+import HairyCairoSpec.Cairo.LoopExamples

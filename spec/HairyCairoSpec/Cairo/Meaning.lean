@@ -92,6 +92,12 @@ theorem Res.ending?_eq_none {r : Res Opd} : r.ending? = none ↔ r = .timeout :=
 theorem Res.timeout_of_ending {r : Res Opd} {x : Option Ending} (h : r.ending? = some x) :
     r ≠ .timeout := fun t => by rw [t] at h; exact nomatch h
 
+/-- A result that was computed never shows divergence. -/
+theorem Res.ending?_ne_diverged {r : Res Opd} : r.ending? ≠ some (some .diverged) := by
+  cases r with
+  | halt h => cases h <;> simp [Res.ending?]
+  | _ => simp [Res.ending?]
+
 /-- More fuel does not change what a run shows. -/
 theorem exec_mono {cut : Option Nat} {n m : Nat} (h : exec P cut n i ≠ .timeout) (le : n ≤ m) :
     exec P cut m i = exec P cut n i := eval_mono h le

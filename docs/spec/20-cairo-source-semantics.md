@@ -1,9 +1,10 @@
 # 20 Cairo source semantics
 
-**Status on 21 December 2026.** Stage 2 of 3, for Cairo 2.22.0. Lean has a typed core
+**Status on 22 December 2026.** Stage 3 of 3, for Cairo 2.22.0. Lean has a typed core
 language, one evaluator, the relation that says what a program may show, and a reader from
-the bytes of a file to the core. `meaning` is the source semantics of those bytes. The reader
-is **specification**: that it agrees with the upstream compiler is tested, not proved (20.7).
+the bytes of a file to the core. `meaning` is the source semantics of those bytes. Every accepted
+file with an admitted input satisfies `Source.Defined`, by one theorem for all files (20.5). The
+reader is **specification**: that it agrees with the upstream compiler is tested, not proved (20.7).
 No release count changes. [Chapter 17](17-source-assurance.md) defines the contract,
 and issue 46 tracks the end-to-end theorem.
 
@@ -21,11 +22,16 @@ and issue 46 tracks the end-to-end theorem.
 | [Lexer](../../spec/HairyCairoSpec/Cairo/Lexer.lean) | Bytes to tokens | Trusted specification, with a proof that no character is lost |
 | [Parser](../../spec/HairyCairoSpec/Cairo/Parser.lean) | Tokens to a tree | Not trusted |
 | [Elaborate](../../spec/HairyCairoSpec/Cairo/Elaborate.lean) | Names, types and the core program | Trusted specification |
-| [Check](../../spec/HairyCairoSpec/Cairo/Check.lean) | Types a core program again | Cross-check, soundness not proved |
+| [Check](../../spec/HairyCairoSpec/Cairo/Check.lean) | Types a core program again | Cross-check. `Sound` and `Halts` prove what it gives |
+| [Sound](../../spec/HairyCairoSpec/Cairo/Sound.lean) | A checked program is never stuck | Theorems |
+| [Halts](../../spec/HairyCairoSpec/Cairo/Halts.lean) | When a run ends | Theorems |
+| [Gas](../../spec/HairyCairoSpec/Cairo/Gas.lean) | `Enough`, a linear tariff | Definitions of claims, theorems |
+| [Cells](../../spec/HairyCairoSpec/Cairo/Cells.lean) | Values and endings as lists of felts | Trusted specification, with theorems |
 | [Reader](../../spec/HairyCairoSpec/Cairo/Reader.lean) | `read`, `meaning` | Trusted specification, with theorems |
 | [Equal](../../spec/HairyCairoSpec/Cairo/Equal.lean) | Decides equality of programs | Theorems |
 | [Examples](../../spec/HairyCairoSpec/Cairo/Examples.lean) | Six corpus programs written by hand, order probes, controls | Tests |
 | [SourceExamples](../../spec/HairyCairoSpec/Cairo/SourceExamples.lean) | The same six programs from their text, refusals | Tests |
+| [LoopExamples](../../spec/HairyCairoSpec/Cairo/LoopExamples.lean) | Two corpus files with a loop or recursion, a countdown over `u8`, gas | Tests |
 
 - The integers are `u8` to `u128` and `i8` to `i128`. `usize` is `u32`.
 - A struct is a tuple. An enum value is an index and a payload. `bool`, `Option`, `Result`
@@ -55,7 +61,7 @@ No named assumption is added.
 - **Low fuel** gives `Res.timeout`. No constructor of `Behaves` accepts it as an answer.
 - A program can panic with the data `'Out of gas'` itself. That is `panicked`.
 - `Source.Defined` allows `diverged`. A claim that a program ends must exclude it separately,
-  as `panic_path_ends` does.
+  with `source_ends` (20.5).
 
 `Program.admits` is the input domain: every function that the unit declares and that is not
 generic, all arguments of the declared types, and all budgets below `2^64` (0 in unmetered
@@ -141,14 +147,59 @@ integers they show the `u8` or `i8` item; the tool finds the item of each width.
 | `countdown_den`, `spin_diverges` | A loop that ends for every field element, and one that does not end |
 
 `Behaves.typed` holds because a call checks its arguments and results against the declaration.
-A program that breaks its declaration is stuck. That no accepted program is stuck is the
-type soundness theorem of stage 3. It is **not proved**.
+A program that breaks its declaration is stuck, and the next theorems exclude that.
 
-**Gas.** The source text does not determine gas. A `Tariff` is published with the artifact and
-says which invocations are refused, which gas site fails first and what is left. Unmetered
-mode ignores it (`Program.meaning_unmetered`). A tariff that refuses everything satisfies
-`Source.Defined` (`refusing_defined`), so useful metered claims also need a proof that a stated
-budget is enough. That proof is open.
+### Every accepted file
+
+| Theorem | Statement |
+| --- | --- |
+| `Program.sound` | No admitted run of a program that passes `Program.check` is stuck, in both gas modes and under every tariff |
+| `source_defined_iff` | `Source.Defined` of a file holds **exactly** when the file is accepted and has an admitted input |
+| `Behaves.ends` | A program without loops and call cycles never diverges, under any tariff |
+| `Behaves.ends_metered` | A checked program never diverges in a run whose tariff stops it after some number of gas sites |
+| `source_ends` | Under one of these two conditions each input of an accepted file shows exactly one ending, and it is not `diverged` |
+| `panic_path_source`, `div_rem_source` and four more | `Source.Defined` for the bytes of the six corpus files, in both modes and under every tariff |
+| `panic_path_source_ends`, `div_rem_source_ends`, `six_end` | Each input of these files has exactly one ending, not divergence |
+| `loop_sum_source`, `recursion_fib_source`, `recursion_fib_ends` | The same for a loop and for recursion. They end under a finite tariff. No theorem says that their unmetered runs end |
+
+The proofs about single files contain only the text, the core program that the reader gives and
+one admitted input. The soundness proof has one case analysis over the language (`step_sound`),
+and so has termination (`den_ends`).
+
+- `Program.check` now also refuses a call cycle without a gas site, because `Program.halts` fails.
+- `Program.halts` can fail for a program that does end. A loop always needs a gas counter there,
+  also `loop { break; }`.
+- Unmetered runs of files with loops or recursion are defined, and they may diverge. A
+  claim that such a run ends needs its own proof, like `countdown_loop`.
+
+### Gas
+
+The source text does not determine gas. A `Tariff` is published with the artifact and says which
+invocations are refused, which gas site fails first and what is left. Unmetered mode ignores it
+(`Program.meaning_unmetered`). A finite tariff names a site for every invocation. A budget is
+finite and each withdrawal costs gas, so an artifact should have one. That a given tariff is the
+one of a given artifact is a claim about the target and is not proved here.
+
+A tariff that refuses everything satisfies `Source.Defined` (`refusing_defined`). So a useful
+metered claim has a second part:
+
+| Theorem | Statement |
+| --- | --- |
+| `Enough P τ e need` | Definition: some admitted budget of entry `e` is at least `need`, and all such budgets give the behaviour without a gas counter |
+| `Enough.linear` | If no run of an entry passes more than `v` gas sites, `entry + v * site` is enough under a tariff with these two prices |
+| `loop_sum_enough` | 201 gas sites are enough for the bytes of `loop_sum`. With prices 100 and 10, one unit of gas less is out of gas |
+| `countdown_enough` | 256 gas sites are enough for a countdown at every `u8` |
+| `not_enough_of_refuses`, `not_enough_of_starves` | Controls: for a tariff that refuses or starves every run no amount is enough |
+
+The linear tariff is a model with invented prices. It is not the price list of upstream.
+
+### Cells
+
+`Ty.cells` writes a value as a runner shows it, and `Ending.fold` maps an ending into any type with
+lists of felts. Final `ref` values come first and the result last. `Ty.cells_inj` proves that two
+values of one type with the same cells are equal, for types without arrays.
+`Ending.fold_injective` proves that the cells of an ending determine it, with one exception:
+`outOfGas` becomes a panic with `'Out of gas'`, as the machine shows it.
 
 ## 20.6 The reader
 
@@ -189,10 +240,9 @@ because the source lint of this repository reserves the Cairo keyword that start
 
 - That no two trees have the same tokens. If two had, the untrusted parser could choose. The
   tool checks this on small trees only (20.7).
-- That `Program.check` implies that no run is stuck. This is the type soundness of stage 3.
-  `Source.Defined` needs a proof for each program until then.
 - That a call cycle has gas sites exactly where upstream puts them. The reader marks every
-  function on a cycle, which can be more than upstream. Unmetered runs are not affected.
+  function on a cycle, which can be more than upstream. More sites do no harm: an ending `outOfGas`
+  does not say at which site it happened, so a tariff can name the site where upstream stops.
 - That upstream accepts what `read` accepts, and gives it the same meaning. This is tested.
 
 ## 20.7 Check against upstream
@@ -220,7 +270,9 @@ These are the counts for `--programs 400 --mutants 6000 --seed 3`. In that run o
 programs was only `unsupported`. It was dropped from the list. The final tool then passed as a whole with its default
 settings, which use 60 random programs and 300 mutants.
 Of the accepted mutants 8 compile only with warnings. The oracle gives no program for those, so
-their calls are not compared. Earlier mutant runs found legal programs that the reader called
+their calls are not compared. The tool as of 22 December 2026 passed as a whole with
+`--programs 100 --mutants 1000 --seed 4`: the first three parts and the trees gave the same counts,
+and 3681 calls of random programs and 1492 calls of mutants had no mismatch. Earlier mutant runs found legal programs that the reader called
 `invalid`, and those cases are now `unsupported`.
 
 The accepted corpus programs are `bitwise_ops`, `boolean_ops`, `conversions`, `div_rem`,
@@ -255,7 +307,35 @@ a `toks` that drops semicolons. This was a manual run and is not part of the too
 generator missed strict tuples and the early read in `x += e`. Every random program now has
 functions that show these orders and the final `ref` values.
 
-The comparison is unmetered. It is evidence for the texts and inputs tested, and no proof about
+### Runs with a gas counter
+
+Accepted corpus programs and random programs are compiled again with automatic gas withdrawal. For
+each call the tool finds two budgets by bisection: the least one with which the runner starts the
+function, and the least one with which the result is the unmetered result. Then it tests both
+boundaries, the budget below each, and random budgets in the three ranges. They must give a
+refusal, `'Out of gas'` and the unmetered result. The run of 22 December 2026 with
+`--programs 100 --seed 4` gave:
+
+| Part | Programs | Calls with both budgets | No result in the fuel | No gas counter | Only Lean has a site | Mismatches |
+| --- | --- | --- | --- | --- | --- | --- |
+| Corpus | 23 | 33, and 32 of them can run out of gas | 8 | 138 | 0 | 0 |
+| Random programs | 100 | 148, and 143 of them can run out of gas | 0 | 771 | 22 | 0 |
+
+- **No result in the fuel.** Lean has no result with the fuel of the tool. Upstream must run out
+  of gas with a budget of `10^6`.
+- **No gas counter.** Upstream gives a function a counter only if it can withdraw gas. Such a
+  function must also have no loop and no call cycle in Lean, or upstream has removed one. The last
+  case is counted as "only Lean has a site": upstream folds constants and drops code that is
+  never reached. A counter that only upstream has would be a mismatch, and none was found.
+- **Gas sites.** If a run passes no gas site in Lean, upstream must not run out of gas at any tested
+  budget. For the countdown over `u8` the needed budget was 5110 for one round and exactly 1070
+  more for each further round, at 13 starts up to 255. So upstream also has one site in each round.
+- **Controls.** The tool must reject a wrong number of sites and a wrong result.
+
+This tests the shape of metered endings. It does not check a `Tariff`, because the gas that is
+left and the site that fails first are not compared.
+
+All these comparisons are evidence for the texts, inputs and budgets tested, and no proof about
 upstream. The tool is not part of `make check` yet.
 
 ## 20.8 Interfaces
@@ -264,17 +344,18 @@ upstream. The tool is not part of `make check` yet.
   no witness, so its possible and honest observations agree. The quantifier over adversarial
   witnesses is on the target side of `Source.Preserves`. `meaning` is the instance whose programs
   are source bytes. There `admissible` says that the reader accepts the file.
-- **End-to-end statement.** Its endings carry lists of felts and split differently. The mapping
-  must be written once, at that boundary. `outOfGas` becomes a panic with `'Out of gas'`, which
-  is what the VM shows. It is not the host's `exhausted`. Values need an encoding that is
-  proved injective for each type.
+- **End-to-end statement.** Its endings carry lists of felts and split differently. The mapping is
+  `Ending.fold` with its constructors `returned`, `panicked` and `diverged`, and `refused` with a
+  reason that the platform fixes. The gas is copied. `outOfGas` becomes a panic, which is what
+  the VM shows. It is not the host's `exhausted`. That statement excludes `diverged`, which
+  `source_ends` provides. The branch of that track is not merged here, so no theorem connects both.
 - **Simulation library.** It reports divergence of a machine as a stuck run. Here `diverged` is
   an ending. Only functions that are proved to end can be connected.
 
 ## 20.9 Not covered
 
-- Type soundness, termination and gas sufficiency (stage 3), and any translation proof to
-  Sierra.
+- Any translation proof to Sierra or CASM, and any proof that a tariff is the one of an artifact.
+- Termination of loops and recursion without a gas counter, except in the examples.
 - `u256`, `NonZero<felt252>`, `felt252_div`, `~`, `Sqrt`, `checked_*` and `saturating_*`.
 - In the reader: snapshots, `extern`, `const`, traits, explicit type arguments, arrays except in
   `panic`, literal patterns, and code that is never reached.
