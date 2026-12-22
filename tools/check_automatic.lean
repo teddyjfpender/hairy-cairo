@@ -178,6 +178,8 @@ private def unaryWords (root : String) : IO Unit := do
 -- Count the declarations actually refused by the executable domain decoder.
 -- The predicate for a gas-only gap requires an ordinary one-cell GasBuiltin.
 -- The program is never modified and no signature assumption is introduced.
+-- `types` lists every refused declaration ID in order, parameters first, so a
+-- reader can tell a refused parameter from a refused result of the same kind.
 private def signatures (path : String) : IO Unit := do
   let .ok p := Lean.Json.parse (← IO.FS.readFile path) >>= Sierra.parse
     | throw (IO.userError s!"could not parse {path}")
@@ -191,7 +193,8 @@ private def signatures (path : String) : IO Unit := do
       let gasOnly := bad.all fun n => plainType p n "GasBuiltin" && p.typeSize n == some 1
       let names := bad.map fun n => ((p.types.lookup n).map (·.generic)).getD "<missing>"
       failures := failures.push (Lean.Json.mkObj [("entry", Lean.toJson f.entry),
-        ("gas_only", Lean.toJson gasOnly), ("domains", Lean.toJson names.eraseDups)])
+        ("gas_only", Lean.toJson gasOnly), ("domains", Lean.toJson names.eraseDups),
+        ("types", Lean.toJson bad)])
   IO.println (Lean.Json.mkObj [("path", .str path), ("functions", Lean.toJson p.funcs.length),
     ("refusals", .arr failures)]).compress
 

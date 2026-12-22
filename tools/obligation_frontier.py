@@ -71,7 +71,8 @@ PATTERNS = [
     ("paired", re.compile(r": missing paired source proof \(.*\)$", re.S)),
     ("paired-v1", re.compile(r": unevaluable paired source proof \(.*\)$", re.S)),
     ("invalid", re.compile(r": invalid operation coverage \(.*\)$", re.S)),
-    ("typing", re.compile(r": incomplete typing$")),
+    ("typing", re.compile(r": incomplete typing( \(only exact-up-to-allocation on "
+                          r"(reference,native|reference|native)\))?$")),
     ("semantic", re.compile(ROUTE + r"unproved whole-program semantic typing$")),
     ("word", re.compile(ROUTE + r"unresolved word settlement at statement \d+$")),
     ("operations", re.compile(ROUTE + r"\d+ uncovered invocations across \d+ operation IDs$")),
@@ -329,6 +330,22 @@ def closed_by_default(report):
     return closed
 
 
+def untyped_v1(row):
+    """A v1 row records one status and the reference route's refused signatures."""
+    return row.get("status") != "typed" or row.get("signature_refusals") != []
+
+
+def untyped(row):
+    """A v2 row is typed only when both routes are deterministic and refuse no signature.
+
+    Read straight from the report, not through the gate. A refused semantic
+    proof has no strength of its own, and has its own semantic line.
+    """
+    return (untyped_v1(row) or row.get("native_signature_refusals") != []
+            or any("refusal" not in result and result.get("exactness") != "deterministic"
+                   for result in row["semantics"].values()))
+
+
 def recount(coverage, catalog, evidence, fmt, items=()):
     """Expected line counts per kind, read straight from the report without the gate.
 
@@ -341,7 +358,7 @@ def recount(coverage, catalog, evidence, fmt, items=()):
     discharge that holds with every policy off (closed_by_default).
     """
     rows = [(version, row) for version, profile in coverage["profiles"].items() for row in profile["cases"]]
-    typing = sum(1 for _, row in rows if row.get("status") != "typed" or row.get("signature_refusals") != [])
+    typing = sum(1 for _, row in rows if (untyped_v1 if fmt == V1 else untyped)(row))
     bridges = len(set(catalog["ids"]) - set(evidence["disjoint_groups"]["bridge_and_local_witness"]))
     out = {"typing": (typing, typing), "bridge": (bridges, bridges)}
     if fmt == V1:
@@ -488,7 +505,10 @@ def legacy_items(coverage, catalog, evidence):
             program = json.loads((base / name / "program.sierra.json").read_bytes())
             auto.ensure((row["functions"], row["statements"]) ==
                         (len(program["funcs"]), len(program["statements"])), f"{name} scope differs")
-            items.extend(gate.typing_gap_items(version, row))
+            if untyped_v1(row):
+                # The gate's own reading needs both routes' receipts, which v1 rows lack.
+                items.append(gate.Gap("typing", version, name, None, (("typing", 0),),
+                                      f"{version}/{name}: incomplete typing"))
             try:
                 missing, _ = gate.paired_gap_items(version, base, row)
             except KeyError as exc:

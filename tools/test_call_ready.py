@@ -76,6 +76,14 @@ class CallReady(unittest.TestCase):
         self.assertEqual(last["call_sites"][0], dict(statement=2, caller="program::program::f1",
                          callee="program::program::f0", callee_entry=0, recursive=False))
 
+    def test_reads_every_typing_line(self):
+        """The gate names the routes that are only exact up to allocation. Nothing else is accepted."""
+        for routes in ("reference", "native", "reference,native"):
+            line = f"{V}/few: incomplete typing (only exact-up-to-allocation on {routes})"
+            self.assertEqual(ready.read_line(line)[:3], ("few", None, "typing"))
+        with self.assertRaisesRegex(ValueError, "unclassified gate line"):
+            ready.read_line(f"{V}/few: incomplete typing (discharged)")
+
     def test_other_operations_are_not_ready(self):
         item = row("mixed", program({2: 0}, [0, 2], 4), uncovered=(0,))
         lines = [line.replace("1 uncovered invocations across 1", "2 uncovered invocations across 2")

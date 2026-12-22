@@ -40,7 +40,8 @@ BEGIN, END = "<!-- call-ready:begin -->\n", "<!-- call-ready:end -->\n"
 KINDS = [
     ("paired", re.compile(r"missing paired source proof \(.*\)", re.S)),
     ("invalid", re.compile(r"invalid operation coverage \(.*\)", re.S)),
-    ("typing", re.compile(r"incomplete typing")),
+    ("typing", re.compile(r"incomplete typing( \(only exact-up-to-allocation on "
+                          r"(reference,native|reference|native)\))?")),
     ("semantic", re.compile(r"unproved whole-program semantic typing")),
     ("word", re.compile(r"unresolved word settlement at statement \d+")),
     ("operations", re.compile(r"(?P<sites>\d+) uncovered invocations across (?P<ids>\d+) operation IDs")),

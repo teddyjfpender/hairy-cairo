@@ -36,9 +36,12 @@ class JointProof(unittest.TestCase):
                             native=dict(backend=target, rows=[None]*3, obligations=sites)),
             semantics=dict(
                 reference=dict(claims, backend=deepcopy(source), functions=1, statements=2,
-                               returns="unique-raw", route="sierra"),
+                               returns="unique-raw", route="sierra", exactness="deterministic",
+                               exactness_theorem="HairyCairoChecker.V1.Semantic.Accepted.deterministic_returns"),
                 native=dict(claims, backend=deepcopy(target), functions=2, statements=3,
-                            returns="exact-family", route="lir-sierra", lir_sha256="a"*64,
+                            returns="exact-family", route="lir-sierra", exactness="exact-up-to-allocation",
+                            exactness_theorem="HairyCairoChecker.V1.Semantic.Accepted.returns_up_to_allocation",
+                            lir_sha256="a"*64,
                             lir_certificate_sha256="b"*64,
                             composition="HairyCairoChecker.V1.Semantic.Accepted.placed")))
         artifact = sha256(semantic.encoded([version, [(self.name, lir, target)]])).hexdigest()
@@ -78,6 +81,31 @@ class JointProof(unittest.TestCase):
                     results[side] = {"refusal": "OBL-SEMANTIC: OBL-AUTO-TYPE: x / OBL-AUTO-OUTCOME: y"}
                 with self.assertRaises(ValueError):
                     self.verify(q)
+
+    def test_exactness_is_read_from_the_receipt_and_never_promoted(self):
+        family, raw = (self.row["semantics"][route] for route in ("native", "reference"))
+        self.assertEqual(semantic.exactness(family), "exact-up-to-allocation")
+        self.assertEqual(semantic.exactness(raw), "deterministic")
+        fields = ("returns", "exactness", "exactness_theorem")
+        # Every partial relabelling is inconsistent; the full one names the wrong policy.
+        for changed in [fields[:1], fields[1:2], fields[2:], fields[1:], fields[:2], fields]:
+            q = deepcopy(self.row)
+            claim = q["semantics"]["native"]
+            claim.update({key: raw[key] for key in changed})
+            with self.subTest(changed=changed), self.assertRaises(ValueError):
+                self.verify(q)
+            if changed != fields:
+                with self.assertRaises(ValueError):
+                    semantic.exactness(claim)
+        for key in fields:
+            for value in (None, "", "exact", True, ["deterministic"], {}):
+                with self.subTest(key=key, value=value), self.assertRaises(ValueError):
+                    semantic.exactness(dict(family, **{key: value}))
+            with self.assertRaises(ValueError):
+                semantic.exactness({k: v for k, v in family.items() if k != key})
+        for other in (None, {}, [], {"refusal": "x"}, dict(family, refusal="x")):
+            with self.assertRaises(ValueError):
+                semantic.exactness(other)
 
     def test_rebinding_every_receipt_cannot_move_a_pinned_artifact_or_site(self):
         for table in ["native_lir", "backend"]:

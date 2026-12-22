@@ -644,7 +644,9 @@ def checkV1 (sierra casm cert : System.FilePath) (meta? : Option System.FilePath
         let result := match mode with
           | .deterministic => "unique-raw"
           | .family => "exact-family"
-        let semantic := Json.mkObj (fields ++ [
+        -- The exactness label comes from the proof, not from the mode string.
+        let contract : V1.Semantic.Contract program md := accepted.contract
+        let semantic := Json.mkObj (fields ++ contract.fields ++ [
           ("format", .str "hc-check/semantic/v1"), ("upstream", .str t.upstream.marker),
           ("backend", receiptJson sdigest cbytes tbytes metaFile costFile r false false),
           ("scope", .str "all-functions"), ("functions", .num program.funcs.length),

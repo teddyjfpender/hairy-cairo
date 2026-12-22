@@ -33,6 +33,10 @@
 #   runtime.dict_squash                 Trust.SquashRuntime
 #   runtime.builtin_costs               Trust.BuiltinCosts
 #   host.returned_block                 Trust.ReturnedBlock
+#
+# Naming assumption (not an axiom): SierraCasm/AutomaticOutcome reads a
+# core::panics::PanicResult name as the core type. No proof depends on the
+# name. See the exactness section of docs/spec/02-trust-base.md.
 spec HairyCairoSpec
 spec/HairyCairoSpec Felt
 spec/HairyCairoSpec/Casm Access Ast Blake Deterministic Encoding Instruction Memory Packed Reciprocal Run Semantics Step

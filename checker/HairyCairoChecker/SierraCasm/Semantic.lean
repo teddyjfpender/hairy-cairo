@@ -211,4 +211,117 @@ theorem Accepted.placed {lir s w : Lean.Json} {lh sh : String} {tr : LirSierra.T
     exact LirSierra.backward replay (md := md) (entry := f.entry)
       (params := f.params.map Prod.fst) (args := args) (((eq H).2 ys).mpr possible)
 
+/-! ## Exactness of the receipt
+
+A receipt prints one of two labels. Each label has its own proposition over
+all declared functions and all admissible arguments, and `Accepted.contract`
+is the only source of the printed label. The weaker label never implies the
+stronger proposition (`Exact.not_deterministic`). -/
+
+/-- How exactly the typed returns of every function are determined. -/
+inductive Exactness where
+  /-- One raw return, including every pointer. -/
+  | deterministic
+  /-- One typed outcome. Only the address of its terminal allocation is free. -/
+  | exactUpToAllocation
+  deriving DecidableEq
+
+/-- The value of the receipt field `exactness`. -/
+def Exactness.label : Exactness → String
+  | .deterministic => "deterministic"
+  | .exactUpToAllocation => "exact-up-to-allocation"
+
+theorem Exactness.label_injective {a b : Exactness} (h : a.label = b.label) : a = b := by
+  cases a <;> cases b <;> first | rfl | (exact absurd h (by decide))
+
+/-- The proposition behind each label, for one function and one argument vector. -/
+def Exactness.Claim (p : Sierra) (md : Meta) (f : SFunc) (args : List Sierra.Value) :
+    Exactness → Prop
+  | .deterministic => ∃ vs, ∀ H,
+      let V := Refine.Env.ofList (f.params.map Prod.fst) args
+      ¬ IllTyped (strictMeaning p md) H f.entry V ∧
+        ∀ ys, Returns (strictMeaning p md) H f.entry V ys ↔ ys = vs
+  | .exactUpToAllocation => ∃ o, Allowed p f o .family ∧ Exact p md f args o
+
+/-- Every declared function has decoded parameter domains, and the claim holds
+on all of them. No signature is skipped. -/
+def Exactness.Certified (p : Sierra) (md : Meta) (e : Exactness) : Prop :=
+  ∀ f ∈ p.funcs, (∃ ins, Automatic.inputDomains p f = some ins) ∧
+    ∀ args, Automatic.Admissible p f args → e.Claim p md f args
+
+theorem Accepted.inputs (h : Accepted p c t md r mode) (hf : f ∈ p.funcs) :
+    ∃ ins, Automatic.inputDomains p f = some ins := by
+  obtain ⟨_,ins,params,_⟩ := h.complete.2.2 f hf
+  exact ⟨ins,params⟩
+
+/-- The deterministic label: a single raw return in every context. -/
+theorem Accepted.deterministic_returns (h : Accepted p c t md r .deterministic) :
+    Exactness.deterministic.Certified p md := by
+  refine fun f hf => ⟨h.inputs hf,fun args ha => ?_⟩
+  obtain ⟨_,o,⟨vs,_,rfl,_⟩,eq,_⟩ := h.sound hf ha
+  refine ⟨vs,fun H => ⟨(eq H).1,fun ys => ((eq H).2 ys).trans ?_⟩⟩
+  exact ⟨fun ⟨_,same⟩ => same,fun same => ⟨0,same⟩⟩
+
+/-- The weaker label: one outcome, rendered at every allocation address. -/
+theorem Accepted.returns_up_to_allocation (h : Accepted p c t md r .family) :
+    Exactness.exactUpToAllocation.Certified p md := by
+  refine fun f hf => ⟨h.inputs hf,fun args ha => ?_⟩
+  obtain ⟨_,o,allowed,eq,_⟩ := h.sound hf ha
+  exact ⟨o,allowed,eq⟩
+
+/-- A family receipt covers every declared signature, including one whose
+result has no deterministic domain (`outputDomains p f = none`). Its
+parameters decode, its inputs are inhabited, and its result has a declared
+postcondition which every return on every legal input meets. -/
+theorem Accepted.signatures (h : Accepted p c t md r .family) (hf : f ∈ p.funcs) :
+    (∃ ins, Automatic.inputDomains p f = some ins) ∧
+    (∃ args, Automatic.Admissible p f args) ∧
+    ∃ goal, AutomaticOutcome.post p f = some goal ∧
+      ∀ args, Automatic.Admissible p f args → ∃ o, goal.Admit o ∧ Exact p md f args o := by
+  obtain ⟨args,ha⟩ := h.complete.2.2 f hf
+  obtain ⟨_,_,⟨goal,post,_⟩,_⟩ := h.sound hf ha
+  refine ⟨h.inputs hf,⟨args,ha⟩,goal,post,fun xs hx => ?_⟩
+  obtain ⟨_,o,⟨other,same,good⟩,eq,_⟩ := h.sound hf hx
+  cases Option.some.inj (post.symm.trans same)
+  exact ⟨o,good,eq⟩
+
+/-- An outcome that carries an allocation refutes the deterministic claim, so
+the weaker label can never be read as the stronger one. -/
+theorem Exact.not_deterministic (eq : Exact p md f args o) (free : ∀ vs, o ≠ .success vs) :
+    ¬ Exactness.deterministic.Claim p md f args := by
+  rintro ⟨vs,single⟩
+  have at0 := ((single ⟨fun _ => none,0⟩).2 _).mp (((eq ⟨fun _ => none,0⟩).2 _).mpr ⟨0,rfl⟩)
+  have at1 := ((single ⟨fun _ => none,0⟩).2 _).mp (((eq ⟨fun _ => none,0⟩).2 _).mpr ⟨1,rfl⟩)
+  have same := at0.trans at1.symm
+  cases o with
+  | success ys => exact free ys rfl
+  | payload =>
+    simp only [Outcome.render,List.cons.injEq,and_true] at same
+    exact absurd same.1 (by decide)
+  | failure rc n =>
+    simp only [Outcome.render,List.append_cancel_left_eq,List.cons.injEq,and_true,true_and] at same
+    exact absurd same.1 (by decide)
+
+/-- What a receipt says about exactness, with its proof. -/
+structure Contract (p : Sierra) (md : Meta) where
+  /-- The printed strength. -/
+  exactness : Exactness
+  /-- The proposition named by that strength, for every declared function. -/
+  certified : exactness.Certified p md
+
+/-- The theorem that proves each label. The names are resolved by the compiler. -/
+def Exactness.source : Exactness → Lean.Name
+  | .deterministic => ``Accepted.deterministic_returns
+  | .exactUpToAllocation => ``Accepted.returns_up_to_allocation
+
+/-- The strength is computed from the accepted policy, never chosen by a caller. -/
+def Accepted.contract : {mode : Mode} → Accepted p c t md r mode → Contract p md
+  | .deterministic, h => ⟨.deterministic,h.deterministic_returns⟩
+  | .family, h => ⟨.exactUpToAllocation,h.returns_up_to_allocation⟩
+
+/-- The receipt fields for a contract. No other code prints these fields. -/
+def Contract.fields (x : Contract p md) : List (String × Lean.Json) :=
+  [("exactness",.str x.exactness.label),
+   ("exactness_theorem",.str x.exactness.source.toString)]
+
 end HairyCairoChecker.V1.Semantic

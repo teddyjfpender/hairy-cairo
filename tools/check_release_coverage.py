@@ -45,28 +45,106 @@ def returned_settled(report, assumed):
             if scope == "deferred" and (i, "external_boxed_guarantee") in rows}
 
 
-# Opt-in weaker typing contracts. Every policy defaults off, and the default
-# gate is unchanged. A policy never mints a receipt: it only reads a semantic
-# receipt that semantic.verify has already recomputed. Rows it discharges are
-# reported apart from the remaining issues (docs/spec/02-trust-base.md).
-WEAKER = {
-    # Semantic.Accepted.sound with Mode.family on both routes: every function
-    # has exactly one typed outcome, exact up to the address of its terminal
-    # allocation. It is not raw determinism (status "typed").
-    "typed-family": "exact-up-to-allocation",
-}
+# Opt-in weaker typing contracts. Every policy defaults off and is enabled only
+# by name with --policy. These are weaker claims, not trusted assumptions: a
+# switch that accepts trusted external contracts must never enable one of them.
+# A policy never mints a receipt. It reads the exactness field that the checker
+# derived from its proof and that semantic.verify has already compared with the
+# complete expected receipt. Rows it discharges are reported apart from the
+# remaining issues (docs/spec/02-trust-base.md).
+WEAKER = {"typed-family": auto.semantic.UP_TO_ALLOCATION}
 
 
-def typed_family(name, row):
-    """Both routes carry the all-functions exact-family receipt for this program."""
-    for route in ("reference", "native"):
-        result = row["semantics"].get(route)
-        if (auto.semantic.policy(name, route, auto.TYPED_FLOOR, auto.OUTCOME_FLOOR) != "exact-family"
-                or not isinstance(result, dict) or "refusal" in result
-                or result.get("returns") != "exact-family" or result.get("scope") != "all-functions"
-                or result.get("theorem") != "HairyCairoChecker.V1.Semantic.Accepted.sound"):
+def exactness(row):
+    """The checker's own strength for each route, or None for an explicit refusal."""
+    auto.ensure(set(row["semantics"]) == set(ROUTES), "missing semantic route")
+    return {route: None if isinstance(result, dict) and "refusal" in result else auto.semantic.exactness(result)
+            for route, result in row["semantics"].items()}
+
+
+# Declared identities of the only payload tuple. AutomaticRegistry.layoutOf
+# compares the same IDs. A debug name is untrusted and is never read.
+TUPLE_ID = [1380714691, 777545161, 640624565, 3564344830, 2506258596, 2515665124, 462026948, 49159723]
+PANIC_ID = [2208749170, 1797821712, 129214108, 2539384922, 764199911, 1378060934, 2080739472, 23743629]
+
+
+def member(argument, kind):
+    """The sole payload of a generic argument of this kind, or None. Never coerces."""
+    if not isinstance(argument, dict) or set(argument) != {kind} or not isinstance(argument[kind], dict):
+        return None
+    identity = argument[kind].get("id")
+    if kind == "Type":
+        return identity if type(identity) is int else None
+    exact = isinstance(identity, list) and all(type(limb) is int for limb in identity)
+    return identity if exact else None
+
+
+def panic_payload(types, number):
+    """Whether a type is exactly Tuple<core::panics::Panic, Array<felt252>>."""
+    def arguments(n, generic, count):
+        declared = types.get(n)
+        if declared is None or declared["generic_id"] != generic or len(declared["generic_args"]) != count:
+            return None
+        return declared["generic_args"]
+    payload = arguments(number, "Struct", 3)
+    if payload is None or member(payload[0], "UserType") != TUPLE_ID:
+        return False
+    marker = arguments(member(payload[1], "Type"), "Struct", 1)
+    array = arguments(member(payload[2], "Type"), "Array", 1)
+    return (marker is not None and member(marker[0], "UserType") == PANIC_ID
+            and array is not None and arguments(member(array[0], "Type"), "felt252", 0) is not None)
+
+
+def family_signatures(program, refusals):
+    """Every refused deterministic signature is a panic payload helper's own result.
+
+    program and refusals must belong to the same route. Accepted.signatures
+    proves that a family receipt covers every declared signature, and that all
+    parameters decode. The reviewed programs need this only for functions whose
+    single result is the (Panic, Array<felt252>) tuple. That result must be the
+    only refused type in the signature. Anything else, including a malformed
+    report, keeps the row open.
+    """
+    types = {t["id"]["id"]: t["long_id"] for t in program["type_declarations"]}
+    entries = [f["entry_point"] for f in program["funcs"]]
+    if not isinstance(refusals, list) or len(types) != len(program["type_declarations"]):
+        return False
+    seen = set()
+    for refusal in refusals:
+        if (not isinstance(refusal, dict) or set(refusal) != {"entry", "gas_only", "domains", "types"}
+                or refusal["gas_only"] is not False or refusal["domains"] != ["Struct"]
+                or type(refusal["entry"]) is not int or refusal["entry"] in seen
+                or entries.count(refusal["entry"]) != 1):
             return False
-    return row["status"] == "conditional"
+        seen.add(refusal["entry"])
+        signature = program["funcs"][entries.index(refusal["entry"])]["signature"]
+        results = [t["id"] for t in signature["ret_types"]]
+        # The probe lists refused parameters too, so equality leaves none.
+        if (len(results) != 1 or auto.semantic.encoded(refusal["types"]) != auto.semantic.encoded(results)
+                or not panic_payload(types, results[0])):
+            return False
+    return True
+
+
+def route_signatures(level, program, refusals):
+    """A deterministic route admits no refusal. A family route admits only its panic payload."""
+    if level == auto.semantic.DETERMINISTIC:
+        return refusals == []
+    return level == WEAKER["typed-family"] and family_signatures(program, refusals)
+
+
+def typed_family(name, row, programs, levels):
+    """Both routes carry an all-functions receipt that is at least exact up to allocation."""
+    for route, level in levels.items():
+        result = row["semantics"][route]
+        policy = auto.semantic.policy(name, route, auto.TYPED_FLOOR, auto.OUTCOME_FLOOR)
+        if (level is None or policy is None or auto.semantic.EXACTNESS[policy][0] != level
+                or result.get("scope") != "all-functions"
+                or result.get("theorem") != "HairyCairoChecker.V1.Semantic.Accepted.sound"
+                or not route_signatures(level, programs[route], row[auto.SIGNATURE_REFUSALS[route]])):
+            return False
+    expected = {auto.semantic.DETERMINISTIC: "typed", WEAKER["typed-family"]: "conditional"}
+    return row["status"] == expected[levels["reference"]]
 
 
 def word_gap_items(version, name, route, report, paired, assumed=frozenset()):
@@ -330,16 +408,33 @@ def paired_relief(version, name, route, report):
     return (before - after) | {PAIRED_CALL}
 
 
-def typing_gap_items(version, row, policies=frozenset(), weaker=None):
-    """A row that only an opted-in weaker policy discharges goes to `weaker`, never to silence."""
-    if row["status"] != "typed" or row["signature_refusals"] != []:
-        if weaker is not None and "typed-family" in policies and typed_family(row["case"], row):
-            weaker.append(f"{version}/{row['case']}: incomplete typing discharged by opt-in typed-family "
-                          f"(sierra={WEAKER['typed-family']})")
+def typing_gap_items(version, row, program, policies=frozenset(), weaker=None):
+    """The one typing line of a row, unless every proved route is deterministic.
+
+    The default gate needs a typed row with a deterministic receipt on every
+    proved route and no refused signature on either route. The weaker label
+    never counts as complete by default. A row that only an opted-in weaker
+    policy discharges goes to `weaker`, never to silence. program is the
+    reference Sierra. The native one is read from the row, under the policy only.
+    """
+    name = row["case"]
+    levels = exactness(row)
+    weak = [route for route in ROUTES if levels[route] == auto.semantic.UP_TO_ALLOCATION]
+    # Native refusals of a weak native route are reported with that route.
+    refused = [route for route in ROUTES if row[auto.SIGNATURE_REFUSALS[route]] != []]
+    unproved = row["status"] != "typed" or not set(refused) <= set(weak)
+    if not unproved and not weak:
+        return []
+    if weaker is not None and "typed-family" in policies:
+        programs = dict(reference=program, native=json.loads(row["native_sierra"]))
+        if typed_family(name, row, programs, levels):
+            weaker.append(f"{version}/{name}: incomplete typing discharged by opt-in typed-family "
+                          f"(exactness={WEAKER['typed-family']} on {','.join(weak)})")
             return []
-        return [Gap("typing", version, row["case"], None, (("typing", 0),),
-                    f"{version}/{row['case']}: incomplete typing")]
-    return []
+    text = f"{version}/{name}: incomplete typing"
+    if not unproved:
+        text += f" (only {auto.semantic.UP_TO_ALLOCATION} on {','.join(weak)})"
+    return [Gap("typing", version, name, None, (("typing", 0),), text)]
 
 
 def paired_gap_items(version, base, row):
@@ -363,7 +458,7 @@ def row_gap_items(version, base, row, rules, tally=None, assumed=frozenset(), po
     program = json.loads(raw)
     auto.ensure((row["functions"], row["statements"]) ==
                 (len(program["funcs"]), len(program["statements"])), f"{name} scope differs")
-    issues = typing_gap_items(version, row, policies, weaker)
+    issues = typing_gap_items(version, row, program, policies, weaker)
     for route, result in row["semantics"].items():
         if "refusal" in result:
             issues.append(Gap("semantic", version, name, route, (("semantic typing", 0),),
@@ -533,15 +628,16 @@ def replay_gaps(coverage, work):
 
 
 def assumed_contracts(assume, assume_all):
-    """The opt-in policy: explicitly named declared ids only. Default off."""
+    """The opt-in policy: explicitly named declared ids only. Default off.
+
+    An unknown name is refused even beside --assume-all. A weaker typing policy
+    is not a contract, so its name is unknown here."""
     declared = set(auto.trust_policy())
-    if assume_all:
-        return frozenset(declared)
     named = {ident for group in assume for ident in group.split(",") if ident}
     unknown = sorted(named - declared)
     if unknown:
         raise SystemExit(f"unknown trusted contract {', '.join(unknown)}; declared: {', '.join(sorted(declared))}")
-    return frozenset(named)
+    return frozenset(declared if assume_all else named)
 
 
 def range_rows(lines):

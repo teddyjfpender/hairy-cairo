@@ -47,6 +47,8 @@ def expected(version, name, backend, raw, lir):
     if lir is not None:
         check_lir(version, lir, backend, len(functions), len(statements))
     result = contract(version, "exact-family", backend, len(functions), len(statements), lir)
+    # The funded theorem has its own guarded domain and prints no exactness claim.
+    del result["exactness"], result["exactness_theorem"]
     if lir is not None:
         result["composition"] = THEOREM+"placed"
     limits = []

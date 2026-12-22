@@ -1562,9 +1562,23 @@ def measure(checker, oracle, version, base, scratch, case, *, vm_runs=None, nati
     return dict(row, status="unsupported", reason=reason)
 
 
-def signatures(base, rows):
-    """Explain signature gaps without weakening or re-running the program with altered types."""
-    paths = [(base / row["case"] / "program.sierra.json").resolve() for row in rows]
+# Each route has its own signatures, so each route has its own refusals.
+SIGNATURE_REFUSALS = {"reference": "signature_refusals", "native": "native_signature_refusals"}
+
+
+def signatures(base, rows, route):
+    """Explain one route's signature gaps without weakening or re-running the program with altered types."""
+    if route == "reference":
+        return signature_probe(rows, route, [(base / row["case"] / "program.sierra.json").resolve() for row in rows],
+                               [row["functions"] for row in rows])
+    with tempfile.TemporaryDirectory(prefix="hc-signatures-") as directory:
+        paths = [Path(directory).resolve() / (row["case"] + ".sierra.json") for row in rows]
+        for path, row in zip(paths, rows):
+            path.write_bytes(row["native_sierra"].encode("utf-8"))
+        return signature_probe(rows, route, paths, [len(json.loads(row["native_sierra"])["funcs"]) for row in rows])
+
+
+def signature_probe(rows, route, paths, functions):
     proc = subprocess.run([os.getenv("LAKE", "lake"), "env", "lean", "-DwarningAsError=true",
                            "--run", "../tools/check_automatic.lean", "--signatures", *paths],
                           cwd=ROOT / "checker", text=True, capture_output=True, timeout=120)
@@ -1572,19 +1586,20 @@ def signatures(base, rows):
     probes = [json.loads(line) for line in proc.stdout.splitlines()]
     ensure(len(probes) == len(rows), "incomplete signature diagnostics")
     gas_cases = []
-    for path, row, probe in zip(paths, rows, probes):
-        ensure(probe["path"] == str(path) and probe["functions"] == row["functions"],
+    key = SIGNATURE_REFUSALS[route]
+    for path, row, probe, count in zip(paths, rows, probes, functions, strict=True):
+        ensure(probe["path"] == str(path) and probe["functions"] == count,
                f"signature diagnostics disagree on {path}")
         bad = probe["refusals"]
-        if row["status"] == "typed":
+        if row["semantics"][route].get("returns") == "unique-raw" or (route, row["status"]) == ("reference", "typed"):
             ensure(not bad, f"typed receipt and executable domain check disagree for {path}")
-        if row.get("reason", "").endswith("unsupported parameter or return type"):
+        if route == "reference" and row.get("reason", "").endswith("unsupported parameter or return type"):
             ensure(bad, f"typed refusal has no signature diagnostic for {path}")
         if bad and all(item["gas_only"] for item in bad):
             gas_cases.append(row["case"])
-        row["signature_refusals"] = bad
-    all_bad = [r for row in rows for r in row["signature_refusals"]]
-    return {"programs_with_signature_refusals": sum(bool(row["signature_refusals"]) for row in rows),
+        row[key] = bad
+    all_bad = [r for row in rows for r in row[key]]
+    return {"programs_with_signature_refusals": sum(bool(row[key]) for row in rows),
             "signatures_refused": len(all_bad),
             "including_gas_builtin": sum("GasBuiltin" in r["domains"] for r in all_bad),
             "gas_only_signatures": sum(r["gas_only"] for r in all_bad),
@@ -1825,13 +1840,14 @@ def profile(checker, version, base, oracle, jobs, native=None, record=False):
                                       for key in ("entries", "runs", "steps", "allocations")},
                "functions_with_outcome_proof": sum(r["functions"] for r in outcomes),
                "statements_with_outcome_proof": sum(r["statements"] for r in outcomes),
-               "first_refusals": dict(sorted(reasons.items())), "abi": signatures(base, rows),
+               "first_refusals": dict(sorted(reasons.items())), "abi": signatures(base, rows, "reference"),
                "source_invocations": {route: whole_program_counts(version, rows, route)
                                       for route in (("reference", "native") if native else ("reference",))},
                "operations": {route: operation_counts(rows, route) for route in
                               (["reference", "native"] if native else ["reference"])}}
     if native:
         summary["native_outcome_executions"] = placed
+        summary["native_abi"] = signatures(base, rows, "native")
     print(version, json.dumps(summary, sort_keys=True), flush=True)
     print("  typed programs", [r["case"] for r in rows if r["status"] == "typed"], flush=True)
     return {"manifest_sha256": digest(base / "MANIFEST.sha256"), "summary": summary, "cases": rows}

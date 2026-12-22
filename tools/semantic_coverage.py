@@ -48,12 +48,38 @@ def check_lir(version, lir, backend, functions, statements):
     require(encoded(lir) == encoded(expected), "placement differs from metered target")
 
 
+# The checker derives the exactness label from the accepted policy, together with
+# the theorem that proves it for every declared function. `returns` names the
+# policy; `exactness` is the strength of the resulting typing contract.
+DETERMINISTIC = "deterministic"
+UP_TO_ALLOCATION = "exact-up-to-allocation"
+EXACTNESS = {
+    "unique-raw": (DETERMINISTIC, "HairyCairoChecker.V1.Semantic.Accepted.deterministic_returns"),
+    "exact-family": (UP_TO_ALLOCATION, "HairyCairoChecker.V1.Semantic.Accepted.returns_up_to_allocation"),
+}
+
+
+def exactness(receipt):
+    """Read the checker's own exactness field. Refuse a missing, unknown or mismatched value."""
+    require(isinstance(receipt, dict) and "refusal" not in receipt, "no semantic receipt")
+    require("exactness" in receipt and "exactness_theorem" in receipt, "receipt has no exactness field")
+    label = receipt["exactness"]
+    require(isinstance(label, str) and label in {value for value, _ in EXACTNESS.values()},
+            f"unknown exactness {label!r}")
+    mode = receipt.get("returns")
+    require(isinstance(mode, str) and mode in EXACTNESS, f"unknown return policy {mode!r}")
+    require((label, receipt["exactness_theorem"]) == EXACTNESS[mode],
+            f"exactness {label} does not match the {mode} proof")
+    return label
+
+
 def contract(version, mode, backend, functions, statements, lir=None):
     result = dict(format="hc-check/semantic/v1", upstream="cairo-lang-" + version, backend=backend,
                   scope="all-functions", functions=functions, statements=statements, returns=mode,
                   theorem="HairyCairoChecker.V1.Semantic.Accepted.sound",
                   casm="conditional-on-Automatic.Run", machine_existence=False,
                   source_preservation=False, production=False, route="sierra")
+    result["exactness"], result["exactness_theorem"] = EXACTNESS[mode]
     if lir is not None:
         result.update(route="lir-sierra", lir_sha256=lir["lir_sha256"],
                       lir_certificate_sha256=lir["certificate_sha256"],
@@ -123,7 +149,7 @@ def verify(version, rows, typed, outcomes, paired):
                 continue
             expected = contract(version, mode, backend, functions, statements, lir)
             require(encoded(result) == encoded(expected), f"{tag}: missing or invalid semantic receipt")
-            metrics["deterministic" if mode == "unique-raw" else "families"] += 1
+            metrics["deterministic" if exactness(result) == DETERMINISTIC else "families"] += 1
             metrics.update(proved_functions=functions, proved_statements=statements)
     if paired:
         native = counts["native"]

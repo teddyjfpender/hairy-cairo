@@ -1,8 +1,13 @@
 """Check the final coverage decision independently of compiler availability."""
+from contextlib import contextmanager, redirect_stderr, redirect_stdout
 from copy import deepcopy
 from hashlib import sha256
+import io
 import json
+import os
 from pathlib import Path
+import shlex
+import subprocess
 import sys
 import tempfile
 import unittest
@@ -38,7 +43,7 @@ class Qualification(unittest.TestCase):
             stmts[site] = {"Invocation": dict(libfunc_id={"id": 11}, args=[3, 5],
                                                branches=[dict(target="Fallthrough", results=[7])])}
         self.program = json.dumps({"funcs": [child, parent], "libfunc_declarations": [libfunc, call],
-                                   "statements": stmts}).encode()
+                                   "statements": stmts, "type_declarations": []}).encode()
         common = dict.fromkeys(["source", "sierra", "casm", "meta", "costs", "certificate"], "f" * 64)
         common["sierra"] = sha256(self.program).hexdigest()
         hashes = dict(common, observation="f" * 64)
@@ -66,11 +71,12 @@ class Qualification(unittest.TestCase):
                             rows=[[11, "function_call", None] if i in (20, 24) else
                                   [7, "bool_xor_impl", "hc-math/bool/v1"] for i in range(27)] + [None])
                 for route, receipt in receipts.items()}
-            row = dict(case=case, functions=2, statements=28, status="typed", signature_refusals=[],
+            row = dict(case=case, functions=2, statements=28, status="typed",
+                       signature_refusals=[], native_signature_refusals=[],
                        source_proof=report, source_receipts=receipts, operations=operations,
                        native_sierra=self.program.decode(),
                        native_lir=dict(lir_sha256=native["lir"], certificate_sha256=native["lir_certificate"]),
-                       semantics={"reference": {}, "native": {}})
+                       semantics={route: self.typing("unique-raw") for route in receipts})
             self.profiles[version] = dict(manifest_sha256=manifest, cases=[row], summary=dict(
                 semantics={}, entry_runs={}, funded={}, charged_executions={}, network_executions={}))
         self.report["profiles"]["2.22.0"] = self.profiles["2.22.0"]
@@ -78,7 +84,15 @@ class Qualification(unittest.TestCase):
         self.catalog = dict(upstream=gate.math.VERSION, ids=ids)
         self.math = dict(upstream=gate.math.VERSION, disjoint_groups=dict(bridge_and_local_witness=ids.copy()))
 
-    def gaps(self, assumed=frozenset(), policies=frozenset(), weaker=None):
+    @staticmethod
+    def typing(mode):
+        label, source = gate.auto.semantic.EXACTNESS[mode]
+        return dict(returns=mode, scope="all-functions", exactness=label, exactness_theorem=source,
+                    theorem="HairyCairoChecker.V1.Semantic.Accepted.sound")
+
+    @contextmanager
+    def isolated(self, digest, **read_bytes):
+        """Run the gate on the fixture report: only its aggregate artifact reviews are replaced."""
         with patch.object(gate.auto, "pinned", return_value=["boolean_ops"]), \
              patch.object(gate.auto.semantic, "verify", return_value={}), \
              patch.object(gate.auto.entry_coverage, "review", return_value={}), \
@@ -92,69 +106,383 @@ class Qualification(unittest.TestCase):
              patch.object(gate.auto, "check_contract_sites"), \
              patch.object(gate.auto, "check_operation_scope"), \
              patch.object(gate.auto.cursors, "verify"), \
-             patch.object(gate.auto, "digest", side_effect=lambda f:
-                          sha256(self.program).hexdigest() if f.name == "program.sierra.json" else "f" * 64), \
-             patch.object(Path, "read_bytes", return_value=self.program):
+             patch.object(gate.auto, "digest", side_effect=digest), \
+             patch.object(Path, "read_bytes", **read_bytes):
+            yield
+
+    def gaps(self, assumed=frozenset(), policies=frozenset(), weaker=None):
+        with self.isolated(lambda f: sha256(self.program).hexdigest() if f.name == "program.sierra.json"
+                           else "f" * 64, return_value=self.program):
             off, on = gate.gaps_both(self.report, self.catalog, self.math, self.checker, self.rules, assumed,
                                      policies, weaker)
             if not assumed and not policies:
                 self.assertEqual(off, on, "with the default policy both views coincide")
             return on
 
+    def command(self, *options):
+        """Run the gate's own main with these options: (final message, stderr, written summary)."""
+        real_digest, real_read = gate.auto.digest, Path.read_bytes
+        catalog = json.loads(gate.math.CATALOG.read_bytes())
+        evidence = dict(upstream=gate.math.VERSION,
+                        disjoint_groups=dict(bridge_and_local_witness=list(catalog["ids"])))
+        inventory = dict(groups=[dict(rules=rule, witnesses=[name]) for name, rules in self.rules.items()
+                                 for rule in rules], strength=dict(additional=[]))
+
+        def digest(path):
+            if path.name == "program.sierra.json":
+                return sha256(self.program).hexdigest()
+            return "f" * 64 if path == self.checker or path.name == "program.casm.json" else real_digest(path)
+
+        def read(path):
+            return self.program if path.name == "program.sierra.json" else real_read(path)
+
+        with tempfile.TemporaryDirectory() as tmp:
+            coverage, summary = Path(tmp) / "metered-coverage.json", Path(tmp) / "summary.json"
+            coverage.write_text(json.dumps(self.report))
+            argv = ["check_release_coverage.py", str(coverage), str(self.checker), "--summary", str(summary), *options]
+            message, out, err = None, io.StringIO(), io.StringIO()
+            with self.isolated(digest, autospec=True, side_effect=read), \
+                 patch.object(gate.math, "lean_inventory", return_value=inventory), \
+                 patch.object(gate.math, "report", return_value=evidence), \
+                 patch.object(gate.math, "check_snapshot"), patch.object(gate, "replay_gaps", return_value=[]), \
+                 patch.object(sys, "argv", argv), redirect_stdout(out), redirect_stderr(err):
+                try:
+                    gate.main()
+                except SystemExit as stop:
+                    message = stop.code
+            return message, err.getvalue(), json.loads(summary.read_text()) if summary.exists() else None
+
     def gaps_with(self, policies, weaker, assumed=frozenset()):
         return self.gaps(assumed, policies, weaker)
 
-    def test_weaker_typing_policy_is_opt_in_and_reads_the_family_receipt(self):
+    def incomplete(self, policies=frozenset(), modes=("exact-family", "exact-family")):
+        """Split the typing rows, with the fixture's floor read as the given policies."""
+        weaker = []
+        assigned = dict(zip(("reference", "native"), modes, strict=True))
+        with patch.object(gate.auto.semantic, "policy", lambda case, route, typed, outcomes: assigned[route]):
+            issues = self.gaps_with(policies, weaker)
+        return [i for i in issues if "incomplete typing" in i], weaker
+
+    def family_rows(self):
         self.report["checker_sha256"] = "f" * 64
-        family = dict(returns="exact-family", scope="all-functions",
-                      theorem="HairyCairoChecker.V1.Semantic.Accepted.sound")
         rows = [p["cases"][0] for p in self.report["profiles"].values()]
         for row in rows:
-            row.update(status="conditional", signature_refusals=[[0, "Array<felt252>"]],
-                       semantics=dict(reference=dict(family), native=dict(family)))
+            row.update(status="conditional", signature_refusals=[],
+                       semantics={route: self.typing("exact-family") for route in gate.ROUTES})
+        return rows
 
-        def run(policies, outcomes=("boolean_ops",), assumed=frozenset()):
-            weaker = []
-            # The fixture keeps boolean_ops in TYPED_FLOOR for its source scope;
-            # the semantic policy reads it as if only the outcome floor applied.
-            real = gate.auto.semantic.policy
-            with patch.object(gate.auto.semantic, "policy", lambda c, r, t, o: real(c, r, {}, o)), \
-                 patch.object(gate.auto, "OUTCOME_FLOOR", dict.fromkeys(outcomes, (2, 28, 1))):
-                issues = self.gaps_with(policies, weaker, assumed)
-            return [i for i in issues if "incomplete typing" in i], weaker
-
-        incomplete, weaker = run(frozenset())
-        self.assertEqual(len(incomplete), len(rows))
-        self.assertEqual(weaker, [])
-        incomplete, weaker = run(frozenset({"typed-family"}))
-        self.assertEqual(incomplete, [])
-        self.assertEqual(len(weaker), len(rows))
-        self.assertTrue(all("sierra=exact-up-to-allocation" in w for w in weaker))
-        # The weaker policy is not a trusted contract: --assume-all never enables it, and it
-        # cannot be named as one.
-        everything = gate.assumed_contracts([], True)
-        self.assertFalse(everything & set(gate.WEAKER))
-        incomplete, weaker = run(frozenset(), assumed=everything)
-        self.assertEqual((len(incomplete), weaker), (len(rows), []))
-        with self.assertRaisesRegex(SystemExit, "unknown trusted contract typed-family"):
-            gate.assumed_contracts(["typed-family"], False)
+    def test_weaker_typing_policy_is_opt_in_and_reads_the_exactness_field(self):
+        rows, on = self.family_rows(), frozenset({"typed-family"})
+        self.assertEqual(self.incomplete(), ([f"{v}/boolean_ops: incomplete typing"
+                                              for v in self.report["profiles"]], []))
+        issues, weaker = self.incomplete(on)
+        self.assertEqual((issues, len(weaker)), ([], len(rows)))
+        self.assertTrue(all("exactness=exact-up-to-allocation on reference,native" in w for w in weaker))
         # The receipt alone is insufficient: the program must carry the family policy.
-        incomplete, weaker = run(frozenset({"typed-family"}), outcomes=())
-        self.assertEqual((len(incomplete), weaker), (len(rows), []))
-        # A refusal on either route keeps the row open.
-        for route in ("reference", "native"):
+        for modes in ((None, None), ("exact-family", None), ("unique-raw", "unique-raw")):
+            issues, weaker = self.incomplete(on, modes)
+            self.assertEqual((len(issues), weaker), (len(rows), []))
+        # A refusal on either route keeps the row open, and so does another status or scope.
+        for route in gate.ROUTES:
+            for change in (dict(refusal="OBL-SEMANTIC: x / y"),
+                           dict(self.typing("exact-family"), scope="one-function"),
+                           dict(self.typing("exact-family"), theorem="unchecked")):
+                for row in rows:
+                    row["semantics"][route] = change
+                issues, weaker = self.incomplete(on)
+                self.assertEqual((len(issues), weaker), (len(rows), []))
             for row in rows:
-                row["semantics"][route] = dict(refusal="OBL-SEMANTIC: x / y")
-            incomplete, weaker = run(frozenset({"typed-family"}))
-            self.assertEqual((len(incomplete), weaker), (len(rows), []))
+                row["semantics"][route] = self.typing("exact-family")
+        # So does a refused signature on either route that the family receipt cannot explain.
+        for key in gate.auto.SIGNATURE_REFUSALS.values():
+            for bad in ([dict(entry=0, gas_only=False, domains=["GasBuiltin"], types=[7])], "", None):
+                for row in rows:
+                    row[key] = bad
+                issues, weaker = self.incomplete(on)
+                self.assertEqual((len(issues), weaker), (len(rows), []))
             for row in rows:
-                row["semantics"][route] = dict(family)
-        # Only a recognised, conditional row; never a deterministic or unknown claim.
-        for row in rows:
-            row["semantics"]["native"]["returns"] = "unique-raw"
-        self.assertEqual(len(run(frozenset({"typed-family"}))[0]), len(rows))
+                row[key] = []
+        for status in ("typed", "partial", "unsupported"):
+            for row in rows:
+                row["status"] = status
+            self.assertEqual(len(self.incomplete(on)[0]), len(rows))
         with self.assertRaisesRegex(ValueError, "unknown weaker typing policy"):
-            run(frozenset({"relational"}))
+            self.incomplete(frozenset({"relational"}))
+
+    def test_an_exact_family_receipt_cannot_be_reported_as_deterministic(self):
+        rows = self.family_rows()
+        strong, strong_theorem = gate.auto.semantic.EXACTNESS["unique-raw"]
+        forgeries = [("exactness", strong), ("exactness_theorem", strong_theorem), ("returns", "unique-raw"),
+                     ("exactness", None), ("exactness", "exact"), ("exactness", ["deterministic"]), ("exactness", True),
+                     ("returns", "relational"), ("returns", None), ("exactness_theorem", None)]
+        for policies in (frozenset(), frozenset({"typed-family"})):
+            for route in gate.ROUTES:
+                for key, value in forgeries:
+                    with self.subTest(route=route, key=key, value=value), self.assertRaises(ValueError):
+                        rows[0]["semantics"][route] = dict(self.typing("exact-family"), **{key: value})
+                        self.incomplete(policies)
+                for key in ("exactness", "exactness_theorem", "returns"):
+                    with self.subTest(route=route, missing=key), self.assertRaises(ValueError):
+                        rows[0]["semantics"][route] = self.typing("exact-family")
+                        del rows[0]["semantics"][route][key]
+                        self.incomplete(policies)
+                rows[0]["semantics"][route] = self.typing("exact-family")
+        # Relabelling every field consistently still conflicts with the program's policy
+        # (semantic.verify also rejects it before the gate reads any field).
+        for row in rows:
+            row["semantics"]["reference"] = self.typing("unique-raw")
+        self.assertEqual(len(self.incomplete(frozenset({"typed-family"}))[0]), len(rows))
+
+    def test_a_typed_reference_does_not_promote_its_native_route(self):
+        """u512_divmod: deterministic reference, native exact only up to allocation."""
+        rows, modes = self.family_rows(), ("unique-raw", "exact-family")
+        for row in rows:
+            row.update(status="typed")
+            row["semantics"]["reference"] = self.typing("unique-raw")
+        issues, weaker = self.incomplete(modes=modes)
+        self.assertEqual((len(issues), weaker), (len(rows), []))
+        self.assertTrue(all(i.endswith("incomplete typing (only exact-up-to-allocation on native)") for i in issues))
+        issues, weaker = self.incomplete(frozenset({"typed-family"}), modes)
+        self.assertEqual((issues, len(weaker)), ([], len(rows)))
+        for row in rows:
+            row["semantics"]["native"] = self.typing("unique-raw")
+        self.assertEqual(self.incomplete(modes=("unique-raw", "unique-raw")), ([], []))
+
+    @staticmethod
+    def payload_program():
+        """Entry 8 returns the panic payload. Every other function returns a near miss or a felt."""
+        def user(identity, **extra):
+            return {"UserType": dict(id=identity, **extra)}
+
+        def types(*members):
+            return [{"Type": {"id": m}} for m in members]
+
+        def declaration(n, generic, *arguments):
+            return dict(id={"id": n}, long_id=dict(generic_id=generic, generic_args=list(arguments)))
+
+        def function(entry, *results, params=()):
+            return dict(entry_point=entry, signature=dict(param_types=[{"id": t} for t in params],
+                                                          ret_types=[{"id": r} for r in results]))
+        pair, other = user(gate.TUPLE_ID), gate.PANIC_ID[:-1] + [0]
+        near = {
+            "a user struct": declaration(20, "Struct", user(other), *types(1, 2)),
+            "a struct named Tuple": declaration(21, "Struct", user(other, debug_name="Tuple"), *types(1, 2)),
+            "an enum": declaration(22, "Enum", pair, *types(1, 2)),
+            "another marker": declaration(23, "Struct", pair, *types(5, 2)),
+            "a marker with a member": declaration(24, "Struct", pair, *types(6, 2)),
+            "an enum marker": declaration(25, "Struct", pair, *types(7, 2)),
+            "a felt marker": declaration(26, "Struct", pair, *types(4, 2)),
+            "an array of integers": declaration(27, "Struct", pair, *types(1, 9)),
+            "an array of payloads": declaration(28, "Struct", pair, *types(1, 10)),
+            "a span": declaration(29, "Struct", pair, *types(1, 11)),
+            "reversed members": declaration(30, "Struct", pair, *types(2, 1)),
+            "a third member": declaration(31, "Struct", pair, *types(1, 2, 4)),
+            "a missing array": declaration(32, "Struct", pair, *types(1)),
+            "no nominal identity": declaration(33, "Struct", *types(1, 2)),
+            "a value argument": declaration(34, "Struct", pair, *types(1), {"Value": 2}),
+            "an undeclared array": declaration(35, "Struct", pair, *types(1, 99)),
+            "an array itself": declaration(36, "Array", *types(4)),
+            "an ambiguous argument": declaration(37, "Struct", dict(pair, Type={"id": 1}), *types(1, 2)),
+            "an array of generic felts": declaration(38, "Struct", pair, *types(1, 13)),
+        }
+        program = dict(type_declarations=[
+            declaration(1, "Struct", user(gate.PANIC_ID, debug_name="core::panics::Panic")),
+            declaration(2, "Array", *types(4)), declaration(3, "Struct", user(gate.TUPLE_ID, debug_name="Tuple"),
+                                                            *types(1, 2)),
+            declaration(4, "felt252"),
+            declaration(5, "Struct", user(other, debug_name="core::panics::Panic")),
+            declaration(6, "Struct", user(gate.PANIC_ID), *types(4)),
+            declaration(7, "Enum", user(gate.PANIC_ID)), declaration(8, "u128"),
+            declaration(9, "Array", *types(8)), declaration(10, "Array", *types(3)),
+            declaration(11, "Snapshot", *types(2)), declaration(12, "felt252", *types(4)),
+            declaration(13, "Array", *types(12)), *near.values()],
+            funcs=[function(0, 4), function(8, 3), function(12, 3), function(16, 4, 3), function(17, 3, 3),
+                   function(18, 3, params=[20]), *(function(80 + t["id"]["id"], t["id"]["id"]) for t in near.values())])
+        return program, {name: t["id"]["id"] for name, t in near.items()}
+
+    @staticmethod
+    def refused(entry, *types, domains=("Struct",), gas_only=False):
+        return dict(entry=entry, gas_only=gas_only, domains=list(domains), types=list(types))
+
+    def test_only_the_payload_result_may_lack_a_deterministic_domain(self):
+        program, near = self.payload_program()
+        refused = self.refused
+        good = refused(8, 3)
+        for fine in ([], [good], [good, refused(12, 3)]):
+            self.assertTrue(gate.family_signatures(program, fine))
+        for name, number in near.items():
+            with self.subTest(shape=name):
+                self.assertFalse(gate.panic_payload({t["id"]["id"]: t["long_id"]
+                                                     for t in program["type_declarations"]}, number))
+                self.assertFalse(gate.family_signatures(program, [refused(80 + number, number)]))
+                self.assertFalse(gate.family_signatures(program, [good, refused(80 + number, number)]))
+        for bad in ([good, good], [refused(9, 3)], [refused(0, 4)], [refused(0, 3)], [refused(16, 3)],
+                    [refused(16, 4, 3)], [refused(17, 3, 3)], [refused(18, 20, 3)], [refused(18, 20)],
+                    [refused(8, 3, domains=["Array"])], [refused(8, 3, domains=[])],
+                    [refused(8, 3, domains=["GasBuiltin", "Struct"])], [refused(8, 3, gas_only=True)],
+                    [refused(8)], [refused(8, 2)], [refused(8, 3, 3)], [refused(8, "3")], [refused(8, 3.0)],
+                    [dict(good, types=3)], [{k: v for k, v in good.items() if k != "types"}],
+                    [dict(good, extra=1)], ["Array"], [[8, "Struct"]], [refused(False, 4)],
+                    None, "", {}, (good,)):
+            with self.subTest(bad=bad):
+                self.assertFalse(gate.family_signatures(program, bad))
+        # An ambiguous declaration table cannot identify the payload.
+        program["type_declarations"].append(deepcopy(program["type_declarations"][2]))
+        self.assertFalse(gate.family_signatures(program, [good]))
+
+    def test_payload_identities_are_the_ones_the_checker_compares(self):
+        text = (gate.auto.ROOT / "checker/HairyCairoChecker/SierraCasm/AutomaticRegistry.lean").read_text()
+        layout = text[text.index("private def layoutOf"):text.index("def successLayout")]
+        for binding, identity in (("userId tuple", gate.TUPLE_ID), ("userId marker", gate.PANIC_ID)):
+            self.assertIn(f"{binding} == some\n    {json.dumps(identity, separators=(',', ':'))}", layout)
+
+    def test_each_route_explains_its_own_refusals(self):
+        """A refusal is judged against its own route's program and strength, never the other route's."""
+        name, on = "div_rem", {"reference": gate.WEAKER["typed-family"], "native": gate.WEAKER["typed-family"]}
+        program, near = self.payload_program()
+        empty = dict(type_declarations=program["type_declarations"], funcs=[])
+        keys = gate.auto.SIGNATURE_REFUSALS
+        row = dict(status="conditional", signature_refusals=[], native_signature_refusals=[],
+                   semantics={route: self.typing("exact-family") for route in gate.ROUTES})
+        good, bad = [self.refused(8, 3)], [self.refused(80 + near["a user struct"], near["a user struct"])]
+        both = dict.fromkeys(gate.ROUTES, program)
+        self.assertTrue(gate.typed_family(name, dict(row, **dict.fromkeys(keys.values(), good)), both, on))
+        for route in gate.ROUTES:
+            self.assertTrue(gate.typed_family(name, dict(row, **{keys[route]: good}), both, on))
+            self.assertFalse(gate.typed_family(name, dict(row, **{keys[route]: bad}), both, on))
+            # The entry exists only in the other route's program.
+            self.assertFalse(gate.typed_family(name, dict(row, **{keys[route]: good}),
+                                               dict(both, **{route: empty}), on))
+            missing = {k: v for k, v in row.items() if k != keys[route]}
+            with self.assertRaises(KeyError):
+                gate.typed_family(name, missing, both, on)
+        # u512_divmod: the deterministic reference admits no refusal, not even the payload.
+        mixed = dict(on, reference=gate.auto.semantic.DETERMINISTIC)
+        row.update(status="typed", semantics=dict(reference=self.typing("unique-raw"),
+                                                  native=self.typing("exact-family")))
+        self.assertTrue(gate.typed_family("u512_divmod", dict(row, native_signature_refusals=good), both, mixed))
+        self.assertFalse(gate.typed_family("u512_divmod", dict(row, native_signature_refusals=bad), both, mixed))
+        self.assertFalse(gate.typed_family("u512_divmod", dict(row, signature_refusals=good), both, mixed))
+
+    def test_the_default_gate_reads_native_refusals(self):
+        """A native refusal contradicts a deterministic native receipt, and a missing report is invalid."""
+        self.report["checker_sha256"] = "f" * 64
+        rows = [p["cases"][0] for p in self.report["profiles"].values()]
+        for row in rows:
+            row["native_signature_refusals"] = [self.refused(8, 3)]
+        for policies in (frozenset(), frozenset({"typed-family"})):
+            self.assertEqual(self.incomplete(policies, ("unique-raw", "unique-raw")),
+                             ([f"{v}/boolean_ops: incomplete typing" for v in self.report["profiles"]], []))
+        for row in rows:
+            del row["native_signature_refusals"]
+        with self.assertRaises(KeyError):
+            self.incomplete()
+
+    def test_weaker_contracts_are_never_trusted_assumptions(self):
+        """No trusted contract carries the name of a weaker typing contract."""
+        declared = json.loads(gate.auto.TRUST_POLICY.read_text())["contracts"]
+        self.assertTrue(declared)
+        names = {x for c in declared for x in (c["id"], c["family"], *c.get("aliases", ()))}
+        self.assertFalse(names & (set(gate.WEAKER) | set(gate.WEAKER.values())))
+        self.assertFalse(set(gate.auto.trust_policy()) & set(gate.WEAKER))
+
+    def opt_in_rows(self):
+        """Two rows only typed-family can close and, on each route, one line only a contract can."""
+        self.report["checker_sha256"] = "f" * 64
+        cases = self.report["profiles"]["2.22.0"]["cases"]
+        for operation in cases[0]["operations"].values():
+            operation["obligations"] = [[0, "range_check"], [1, "range_check"]]
+            operation["backend"]["proof_scopes"] = {"range_check": 2}
+            operation["range_segment"] = dict(gate.auto.RANGE_SEGMENT, discharged=True, open_obligations=[])
+        cases[0].update(status="conditional", semantics={r: self.typing("exact-family") for r in gate.ROUTES})
+        # As native u512_divmod: only the native route is weaker.
+        cases.append(dict(deepcopy(cases[0]), case="mixed_ops", status="typed", semantics=dict(
+            reference=self.typing("unique-raw"), native=self.typing("exact-family"))))
+        modes = {("mixed_ops", "reference"): "unique-raw"}
+        return patch.object(gate.auto.semantic, "policy",
+                            lambda case, route, typed, outcomes: modes.get((case, route), "exact-family"))
+
+    def test_trusted_contracts_and_typed_family_are_independent_switches(self):
+        """Run the real command under each switch, alone and together."""
+        typing = ["2.22.0/boolean_ops: incomplete typing",
+                  "2.22.0/mixed_ops: incomplete typing (only exact-up-to-allocation on native)"]
+        ranges = [f"2.22.0/{case}/{route}: unproved range_check at statements 0,1"
+                  for case in ("boolean_ops", "mixed_ops") for route in gate.ROUTES]
+        contracts = sorted(gate.auto.trust_policy())
+        with self.opt_in_rows():
+            views = {key: self.command(*options) for key, options in dict(
+                default=(), contracts=("--assume-all",), family=("--policy", "typed-family"),
+                both=("--assume-all", "--policy", "typed-family"),
+                swapped=("--policy", "typed-family", "--assume-all"),
+                named=("--assume", ",".join(contracts))).items()}
+        for key, (message, err, summary) in views.items():
+            with self.subTest(view=key):
+                # Every view reports the same policy-off lines and still fails on the open ones.
+                self.assertEqual(summary["off"], views["default"][2]["off"])
+                self.assertEqual(message, "Open coverage obligations\n" + "\n".join(summary["on"]))
+                self.assertIn(f"Trust policy off: {len(summary['off'])} open lines", err)
+                self.assertEqual("Weaker typing policies on" in err, key in ("family", "both", "swapped"))
+        off, trusted, family, both = (views[k][2] for k in ("default", "contracts", "family", "both"))
+        self.assertEqual((off["assumed"], off["policies"], off["weaker"]), ([], [], []))
+        self.assertEqual(off["on"], off["off"])
+        self.assertLessEqual({*typing, *ranges}, set(off["on"]))
+        # --assume-all enables every contract, never typed-family. Its rows stay open.
+        self.assertEqual((trusted["assumed"], trusted["policies"], trusted["weaker"]), (contracts, [], []))
+        self.assertEqual(trusted["on"], [line for line in off["on"] if line not in ranges])
+        self.assertEqual([line for line in trusted["on"] if "incomplete typing" in line], typing)
+        self.assertEqual(views["named"][2], trusted)
+        # typed-family enables no contract. The range_check rows stay open.
+        self.assertEqual((family["assumed"], family["policies"]), ([], ["typed-family"]))
+        self.assertEqual(family["on"], [line for line in off["on"] if line not in typing])
+        self.assertEqual([line.split(": ")[0] for line in family["weaker"]], ["2.22.0/boolean_ops", "2.22.0/mixed_ops"])
+        # Together they close exactly what each closes alone, in either order.
+        self.assertEqual(both["on"], [line for line in off["on"] if line in trusted["on"] and line in family["on"]])
+        self.assertEqual(both, dict(off, on=both["on"], assumed=contracts, policies=["typed-family"],
+                                    weaker=family["weaker"]))
+        self.assertEqual(views["swapped"][2], both)
+
+    def test_typed_family_cannot_be_named_as_a_contract(self):
+        """The command refuses the name before it reports any view, alone or beside real contracts."""
+        with self.opt_in_rows():
+            for options in (("--assume", "typed-family"), ("--assume=typed-family",),
+                            ("--assume", "air.range_check,typed-family"),
+                            ("--assume", "air.range_check", "--assume", "typed-family"),
+                            ("--assume-all", "--assume", "typed-family"),
+                            ("--policy", "typed-family", "--assume", "typed-family")):
+                with self.subTest(options=options):
+                    message, err, summary = self.command(*options)
+                    self.assertRegex(str(message), "^unknown trusted contract typed-family; declared: ")
+                    self.assertEqual((err, summary), ("", None))
+            message, _, summary = self.command("--assume", gate.WEAKER["typed-family"])
+            self.assertRegex(str(message), "^unknown trusted contract exact-up-to-allocation;")
+            self.assertIsNone(summary)
+            # The converse: a contract is not a typing policy.
+            for name in ("air.range_check", "all", ""):
+                with self.subTest(policy=name):
+                    message, err, summary = self.command("--policy", name)
+                    self.assertEqual((message, summary), (2, None))
+                    self.assertIn("invalid choice", err)
+
+    def preflight(self, *settings):
+        """The options make production-preflight passes to the gate. Prints the recipe, runs nothing."""
+        env = {k: v for k, v in os.environ.items() if k not in ("MAKEFLAGS", "MFLAGS", "MAKELEVEL", "HC_ASSUME")}
+        proc = subprocess.run(["make", "--no-print-directory", "-n", "-o", "check", "production-preflight", *settings],
+                              cwd=gate.auto.ROOT, env=env, text=True, capture_output=True, timeout=60, check=True)
+        words = shlex.split(proc.stdout.replace("\\\n", " "))
+        self.assertEqual(words[:3], ["python3", "-I", "tools/check_release_coverage.py"])
+        return words[5:]
+
+    def test_hc_assume_cannot_enable_typed_family(self):
+        """HC_ASSUME reaches only --assume, so make refuses the name as the command does."""
+        self.assertEqual(self.preflight(), [])
+        self.assertEqual(self.preflight("HC_ASSUME=air.range_check"), ["--assume", "air.range_check"])
+        with self.opt_in_rows():
+            for value in ("typed-family", "air.range_check,typed-family"):
+                options = self.preflight("HC_ASSUME=" + value)
+                self.assertEqual(options, ["--assume", value])
+                message, _, summary = self.command(*options)
+                self.assertRegex(str(message), "^unknown trusted contract typed-family;")
+                self.assertIsNone(summary)
 
     def test_funded_totals_are_checked_separately(self):
         self.report["checker_sha256"] = "f"*64
@@ -777,7 +1105,8 @@ class Qualification(unittest.TestCase):
         for version, profile in self.report["profiles"].items():
             profile["summary"]["typed"] = 100
             row = profile["cases"][0]
-            for edit in (dict(status="conditional"), dict(signature_refusals=["Array"]), dict(source_proof={})):
+            for edit in (dict(status="conditional"), dict(signature_refusals=["Array"]),
+                         dict(native_signature_refusals=["Array"]), dict(source_proof={})):
                 with self.subTest(version=version, edit=edit):
                     profile["cases"][0] = {**deepcopy(row), **edit}
                     self.assertTrue(self.gaps())
