@@ -5,7 +5,7 @@ import VMAgreement.Differences
 /-!
 # Builtins, hints, and the ends of a run
 
-The witnesses for the parts of the map in chapter 20 that are not about one step. The definitions of the
+The witnesses for the parts of the map in chapter 23 that are not about one step. The definitions of the
 main build that they refer to need more of its sources than this package compiles, so `Window` restates
 the third field of `Refine.RcSegment`.
 -/

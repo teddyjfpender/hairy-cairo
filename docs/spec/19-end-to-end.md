@@ -332,7 +332,7 @@ memory is read and how registers move. They say nothing about the flag table, th
 compression function. An error there is on both sides. `Step.cpu` shares no such definition, except the field
 arithmetic of `Felt`.
 
-An optional build with Mathlib closes part of this gap ([chapter 20](20-machine-models.md)). There `Step.cpu` is
+An optional build with Mathlib closes part of this gap ([chapter 23](23-machine-models.md)). There `Step.cpu` is
 **proved equal** to the published `NextState`, and the flag table, the packed arithmetic and the
 compression function are compared with the separate definitions of cairo-vm-lean. `make check` does not
 run it.

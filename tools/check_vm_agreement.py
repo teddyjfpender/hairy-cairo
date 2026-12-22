@@ -2,8 +2,9 @@
 
 The two projects use different Lean releases, and cairo-vm-lean needs Mathlib. This script compiles the
 unchanged sources of `Casm` and `Air.Step` with the external toolchain, next to the digest-pinned
-sources of the other model, and then the proofs in tools/vm_agreement. Nothing is transcribed. Every
-output goes to a temporary directory. Mutants of our sources must break the proofs.
+sources of the other model and the unchanged bridge cairo_vm_lean.lean, and then the proofs in
+tools/vm_agreement. Nothing is transcribed. Every output goes to a temporary directory. Mutants of our
+sources must break the proofs.
 """
 
 import argparse
@@ -16,12 +17,13 @@ import tempfile
 
 TOOLS = Path(__file__).resolve().parent
 sys.path.insert(0, str(TOOLS))
-from lean_execution import prepare  # noqa: E402
+from lean_execution import BRIDGE, prepare  # noqa: E402
 
 VM_ROOTS = ("CairoVM.Execution.Deduction", "CairoVM.Runner.Execute", "CairoVM.Memory.Relocation",
             "CairoVM.Execution.Dispatch", "CairoVM.Refinement.Base", "CairoVM.Hints.Relation")
 VM_SHA256 = "8344ca3bc5f9f4b4913eac71f0bf8d1d0e9bb6c413c1df1dd33a31f1511261f1"
-FOLDERS = {"HairyCairoSpec": TOOLS.parent / "spec", "VMAgreement": TOOLS / "vm_agreement"}
+FOLDERS = {"HairyCairoSpec": TOOLS.parent / "spec", "VMAgreement": TOOLS / "vm_agreement",
+           BRIDGE.stem: BRIDGE.parent}
 MODULES = tuple(f"VMAgreement.{p.stem}" for p in sorted((TOOLS / "vm_agreement/VMAgreement").glob("*.lean")))
 OPTIONS = ("-DwarningAsError=true", "-DautoImplicit=false")
 
@@ -92,7 +94,10 @@ def check_mutant(lean, env, graph, work, mutant):
     with tempfile.TemporaryDirectory(prefix="mutant-", dir=work) as tmp:
         box = Path(tmp)
         for name in FOLDERS:
-            shutil.copytree(work / name, box / name)
+            if (work / name).is_dir():
+                shutil.copytree(work / name, box / name)
+            else:
+                shutil.copyfile(work / f"{name}.olean", box / f"{name}.olean")
         changed = box / "changed"
         (changed / path_of(module)).parent.mkdir(parents=True)
         (changed / path_of(module)).write_text(text.replace(old, new))

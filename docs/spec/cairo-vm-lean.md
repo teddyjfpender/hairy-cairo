@@ -76,8 +76,8 @@ object files or a toolchain.
    each step including the caller, establishes `Automatic.Run` for the
    original function and applies the typed return theorem.
 6. The [field suite](18-independent-assurance.md#field-arithmetic-and-a-nested-call)
-   runs the original `felt_arith` caller on each pin. For nine additional
-   pairs per release it appends a separate caller after the entire signed
+   runs the original `felt_arith` caller on each profile. For nine additional
+   pairs per profile it appends a separate caller after the entire signed
    program, encoding signed immediates as canonical field words. The
    [local proof](../../tools/FieldVm.lean) checks every register transition
    through both returns. It establishes `Automatic.Run` for the original
@@ -100,23 +100,43 @@ object files or a toolchain.
 
 ## Plain executions
 
-| Workload | Images executed | Required evidence |
-| --- | ---: | --- |
-| Closed comparisons | 76 | Verified source result and independent execution |
-| Four deliberately shared incorrect translations | 8 | Both producers execute successfully and both fail source validation |
-| Open control flow | 32 | Two compiler images and all 16 pairs of arguments, covering calls, joins and every branch pair |
-| Field arithmetic | 20 | Both pinned profiles, nine open calls and the exact closed caller on each |
-| Boolean operations | 10 | All four ordered pairs and the caller on each release |
-| Positive bounded integers | 86 | Each input from 1 to 42 and the caller on each release |
-| Legacy constants | 2 | Both signed immediates and the entire returned tuple on each release |
-| Total | 234 | 4,104 executed instructions including returns and 11,936 populated cells |
+The default run covers Cairo 2.22.0, the only release target.
+
+| Workload, 2.22.0 | Images executed | Instructions including returns | Populated cells | Required evidence |
+| --- | ---: | ---: | ---: | --- |
+| Open control flow | 32 | 656 | 1,504 | Two compiler images and all 16 pairs of arguments, covering calls, joins and every branch pair |
+| Closed comparisons | 36 | 1,221 | 3,557 | 18 sources from two producers, each with a verified source result and independent execution |
+| Field arithmetic | 10 | 140 | 423 | Nine open calls and the exact closed caller |
+| Boolean operations | 5 | 71 | 224 | All four ordered pairs and the caller |
+| Positive bounded integers | 43 | 215 | 769 | Each input from 1 to 42 and the caller |
+| Legacy constants | 1 | 3 | 9 | Both signed immediates and the entire returned tuple |
+| Total | 127 | 2,306 | 6,486 | |
+
+The counts follow from the case lists, except for the instructions and cells of the closed comparisons. Those
+depend on the compiled code. They are the measured sums, and each image must also agree with the Rust witness and
+with the step count of the stock runner:
+
+| Closed source, 2.22.0 | Sources | Native instructions and cells, each | Upstream instructions and cells, each |
+| --- | ---: | --- | --- |
+| `builtin` | 1 | 25, 79 | 5, 15 |
+| `runtime`, `declared` | 2 | 15, 45 | 3, 9 |
+| `scalar`, one for each width | 5 | 8, 25 | 4, 11 |
+| `projected` with `==`, one for each width | 5 | 80, 240 | 17, 44 |
+| `projected` with `!=`, one for each width | 5 | 94, 278 | 28, 73 |
+
+With `--legacy ORACLE_219`, which no make target passes to this script, 107 images of the legacy 2.19.6 profile run
+as well. They have 1,798 instructions and 5,450 cells: 48 closed images (1,369 and 4,025), and the same numbers as
+above for the field and finite suites. The 48 include four corrected images and eight executions of deliberately
+shared incorrect translations, which must fail source validation. Together the two profiles give the 234 images,
+4,104 instructions and 11,936 cells that this suite required before the release gate dropped 2.19.6. So the smaller
+default totals lost no 2.22.0 case.
 
 The [VM controls](../../tools/check_lean_vm.py) also check seven refusals
 for fuel, entry, limits, noncanonical input and CPU errors. The open suite
-adds 736 altered VM traces. The field suite requires 1,746 more refusals,
+adds 736 altered VM traces. The field suite requires 873 more refusals per profile,
 changing each register and cell in turn and checking truncated and
-noncanonical images. The three finite suites require another 4,434
-refusals per producer across both releases. These include changed frame
+noncanonical images. The three finite suites require another 2,217
+refusals per producer and profile. These include changed frame
 links, altered trace lengths, missing and surplus calls, and substituting
 a trace for another input with the same result. Neither VM's agreement can override a source
 failure or produce a production receipt.
@@ -145,18 +165,44 @@ end checkpoint succeeds exactly when the builtin succeeds and the
 return base is 14. Both outcomes require a valid stop pointer.
 
 Both producers compile `overflowing_add` for widths 8, 16, 32, 64 and
-128 under 2.19.6 and 2.22.0. The [comparison](../../tools/check_lean_vm.py)
+128 under 2.22.0. The native compiler needs no oracle and also compiles them
+under 2.19.6. The [comparison](../../tools/check_lean_vm.py)
 checks each callee PC through RET, the step count, returned value, carry,
-pointer advance, range-check cell and validation outcome. The 20 images
-give **80 accepted runs and 40 wrong branches rejected after CPU return**,
-with 1,740 instructions including the caller. A separate 16 controls
+pointer advance, range-check cell and validation outcome. Each image has
+four legal runs and two with the wrong branch. A run has 14 instructions on
+the ordinary arm and 15 on the carry arm, including six of the caller, so an
+image has 87. The script requires this exact matrix by image and run:
+
+| Images | Accepted | Wrong branches rejected after CPU return | Instructions |
+| --- | ---: | ---: | ---: |
+| 10 for 2.22.0, native and upstream | 40 | 20 | 870 |
+| 5 for 2.19.6, native | 20 | 10 | 435 |
+| **15 in the default run** | **60** | **30** | **1,305** |
+| 5 for 2.19.6, upstream, only with `--legacy` | 20 | 10 | 435 |
+
+A separate 16 controls
 require specific request, code, CPU or return errors. Such failures cannot
 count as range-check refusals. The local checker also rejects missing
 range cells and [exhausts the four byte programs](automatic-typing.md#regression-checks).
 The external runner never accepts a supplied memory image in this suite.
 
-These tests establish agreement for the listed runs. [Chapter 20](20-machine-models.md) compares
-the two models themselves. It proves that every successful run of this runner,
-with arbitrary hints, is a run of `Casm.Step` on the relocated memory.
+## Relation to `Casm.Step`
+
+These tests establish agreement for the listed runs. [Chapter 23](23-machine-models.md#235-steps-and-runs) compares
+the two models themselves, in the separate `make test-vm-agreement`. It has two theorems about the runs of this
+bridge, for the unchanged file `tools/cairo_vm_lean.lean`:
+
+- `Bridge.execute_flat`: every plain run that `VMComparison.execute` accepts is a run of `Casm.Step` with as many steps
+  as recorded rows.
+- `Bridge.range_flat`: so is every range-check run whose cell passes the builtin check. The runs with a wrong
+  branch, which the end checkpoint refuses, are not covered.
+
+Both hold on every flat memory that covers the final store of the run, at a placement that satisfies `Fits`. The run
+goes from the registers of the runner to its end address with the same final `ap`. **The last `fp` can differ**, because
+cairo-vm-lean keeps only the offset of the value that the first frame saved. The bridge
+only makes plans in execution mode. The theorems do not cover its JSON output: no theorem says that the memory it
+prints is such a flat memory. `runner_flat` is the same statement for `Dispatch.runProgram`, the runner of
+cairo-vm-lean itself, with arbitrary hints and in execution mode. This bridge does not call that function.
+
 Serialization, Starknet host behavior, resource accounting and AIR constraints
 remain open.

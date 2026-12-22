@@ -120,8 +120,8 @@ The coverage gate also requires standalone proofs for all four invocations
 on both routes. This closed example exercises the full set of checks for
 one fixed file with an empty gas ledger.
 The [external VM suite](cairo-vm-lean.md#plain-executions) checks the entire
-image and all three CPU steps on each release, with 26 additional
-rejections per release and producer.
+image and all three CPU steps on 2.22.0, and on 2.19.6 if the legacy oracle
+is given, with 26 additional rejections per release and producer.
 
 ## Direct metered source check
 
@@ -651,8 +651,9 @@ source model and machine proof. Each must break its named proof obligation.
 
 The [external VM test](cairo-vm-lean.md#plain-executions) feeds
 `cairo-vm-lean` only program words, an entry and a step limit. It checks
-the resulting images against the same typed theorem, with 20 executions
-and 1,746 altered traces across both profiles. The optional OCaml VM
+the resulting images against the same typed theorem, with 10 executions
+and 873 altered traces on 2.22.0, and as many on 2.19.6 if the legacy oracle
+is given. The optional OCaml VM
 must agree on every populated cell and pre-instruction register triple.
 
 ## Finite input domains
@@ -701,7 +702,8 @@ of the declared external function and general source parsing remain
 outside these proofs.
 
 The [external VM suite](cairo-vm-lean.md#plain-executions) also executes
-all 96 Boolean and bounded calls across the two releases. Both metered
+all 48 Boolean and bounded calls on 2.22.0, and again on 2.19.6 if the
+legacy oracle is given. Both metered
 proofs must accept the same CPU trace and relocated memory for each input.
 [Lean](../../tools/FiniteVm.lean) checks completeness against the source
 enumeration and proves that each input determines exactly one accepted
@@ -851,7 +853,7 @@ The separately pinned Lean VM also exercises its range-check builtin.
 | [Mathematical operations](mathematical-operations.md) | 167 of 288 generic 2.22.0 IDs have at least one proved specialization with an exact result or result family and a constructive standalone VM run. Both signed and unsigned byte pairs are exhausted, with 5,189 boundary replays. | 121 lack this bridge. Other specializations, composition in whole programs and independent mathematical review remain open. |
 | [Whole-program ownership](automatic-typing.md#ownership-at-every-reachable-statement) | Every complete backend acceptance checks linear Sierra frames. The semantic checker proves operand preconditions for every reachable invocation on 29 programs per route. Entry construction covers 846 calls across both versions and routes, including 490 payloads checked in the same CPU execution. | The frame invariant alone gives no guarantee about an operation’s domain or about heap separation. Physical payload isolation applies to the checked runs. |
 | [Open VM replay](automatic-typing.md#cli-and-witness-format) | 80 runs from 20 native and upstream images. All 60 wrong-arm or incomplete witnesses pass raw steps but fail range validation. All 65,536 ordered inputs pass for each of four compiled `u8` programs. | Unmetered addition at a fixed initial range-check pointer. The universal backend theorem still requires `Automatic.Run` for other images. |
-| [Independent range validation](cairo-vm-lean.md#range-check-builtin) | The external Lean VM executes 1,740 CPU instructions in 120 runs, accepts 80 and rejects 40 wrong branches at the builtin. Another 16 malformed requests or VM errors must fail separately. | One untrusted hint bit and one standard range-check cell. No general equivalence between the two VM models. |
+| [Independent range validation](cairo-vm-lean.md#range-check-builtin) | The external Lean VM executes 1,305 CPU instructions in 90 runs, accepts 60 and rejects 30 wrong branches at the builtin. Of these, 60 runs are for 2.22.0 and 30 for native 2.19.6. Another 16 malformed requests or VM errors must fail separately. | One untrusted hint bit and one standard range-check cell. The two VM models are not equivalent. [Chapter 23](23-machine-models.md) proves one direction. |
 | [Control flow](control-flow.md) | Two compiler outputs, 32 typed paths, 496 Sierra steps per compiler, 264 upstream instruction PCs and 798 negative checks. External replay verifies 656 register rows and adds 736 negative checks. | One unmetered acyclic program with one suspended Sierra caller. The test caller is outside its Sierra certificate. |
 | [Common semantic contract](automatic-typing.md#common-semantic-contract-on-both-routes) | 400 backend checks across both producers and releases. Each group of 100 proves semantic typing for the same 29 programs. The native theorem also covers placed LIR. | 71 still require proofs on each route. Machine existence, source preservation and allocation remain separate obligations. |
 | [Charged programs](automatic-typing.md#explicit-counter-domains-for-charged-calls) | Eight additional programs have a checked counter domain and guarded return theorem at all 62 entries on each route. There are 148 admitted executions and six first-excluded controls per release and route. | The ordinary gate continues to refuse these eight programs. Enforcement of the external budget by a deployed runner remains open. |

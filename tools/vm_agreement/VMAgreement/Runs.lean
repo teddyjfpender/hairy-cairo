@@ -7,7 +7,8 @@ import VMAgreement.Steps
 `reaches_flat` lifts `step_flat` to the runs of cairo-vm-lean, with hints and builtin deduction. No condition on
 the frames inside a run is needed: every `call` checks the saved frame pointer, and memory is written once. So
 only a `ret` from the *first* frame can leave the execution segment. If the return address of that frame is the
-end address, this `ret` is the last step. `runner_flat` applies this to the runner, where it always holds.
+end address, this `ret` is the last step. In execution mode it always is: `plan_flat` says this for any loop over the
+steps, `runner_flat` for `Dispatch.runProgram`, and `Bridge` for the loop of this repository.
 
 `bases` and `flatten` turn a layout of cairo-vm-lean into the placement and the flat memory of these theorems.
 -/
@@ -181,23 +182,24 @@ theorem entry_cells (q : Plan) (mode : q.config.mode = .execution) :
   rw [fp]
   exact ⟨by omega, cell _ _ (by rw [stack]; simp), cell _ _ (by rw [stack]; simp)⟩
 
-/-- **Every successful run of the runner in execution mode is a run of `Casm`**, with hints, builtin deduction and
-all instructions. It starts in the state that the runner prepares and ends at its end address. The flat memory
-holds the program and the entry stack. -/
-theorem runner_flat (fits : Fits β) {q : Plan} (mode : q.config.mode = .execution) {p : ExecutionProfile}
-    {fuel : Nat} {signatures : CairoVM.Builtin.Ecdsa.Registry} {opts : CairoVM.Runner.EndOptions}
-    {propose : MachineState Store → CairoVM.Hints.Proposal} {result : CairoVM.Runner.Finished}
-    (ok : Dispatch.runProgram q p fuel signatures opts propose = .ok result) {mem : Casm.Memory}
-    (cover : Covers β result.state.memory.read mem) :
-    (∀ c ∈ q.writes, mem (loc β c.1) = some (val β c.2)) ∧ ∃ n ≤ fuel, ∃ x,
-      Casm.Run mem n (regs β q.registers) ⟨loc β q.endPC, loc β result.state.regs.apAddr, x⟩ ∧
-      (x = loc β result.state.regs.fpAddr ∨ x = β (2 + q.instances.length)) := by
-  obtain ⟨s, n, start, le, run, final⟩ := Dispatch.runProgram_sound ok
+/-- What a completed run of plan `q` gives in `Casm`. The flat memory holds the program and the entry stack. A run
+of `n` steps leads from the registers that the runner prepares to its end address, with the final `ap`. The last
+`fp` is the one of cairo-vm-lean, or the base of the empty segment to which the first frame returns. -/
+def FlatRun (β : Bases) (mem : Casm.Memory) (q : Plan) (n : Nat) (last : CairoVM.Registers) : Prop :=
+  (∀ c ∈ q.writes, mem (loc β c.1) = some (val β c.2)) ∧ ∃ x,
+    Casm.Run mem n (regs β q.registers) ⟨loc β q.endPC, loc β last.apAddr, x⟩ ∧
+    (x = loc β last.fpAddr ∨ x = β (2 + q.instances.length))
+
+/-- **A completed run in execution mode is a run of `Casm`**, for every rule that takes steps of the dispatcher. -/
+theorem plan_flat (fits : Fits β) {rule : CpuTransition Store} (follows : Follows rule) {q : Plan}
+    (mode : q.config.mode = .execution) {p : ExecutionProfile} {n : Nat} {s u : MachineState Store}
+    (start : q.startState = .ok s) (run : Reaches rule p q.endPC n s u)
+    {signatures : CairoVM.Builtin.Ecdsa.Registry} {opts : CairoVM.Runner.EndOptions} {base : Nat}
+    (final : CairoVM.Runner.EndValid q u signatures opts base) {mem : Casm.Memory}
+    (cover : Covers β u.memory.read mem) : FlatRun β mem q n u.regs := by
   obtain ⟨regs', image⟩ := Plan.initialize_exact start
   obtain ⟨-, saved, back⟩ := entry_cells q mode
-  have follows := follows_hints (builtin := fun _ _ _ => True)
-    (follows_registered fun _ => Dispatch.staticBindings q signatures)
-  refine ⟨fun c h => cover _ _ (final.2.2.2.2.1 c h), n, le, ?_⟩
+  refine ⟨fun c h => cover _ _ (final.2.2.2.2.1 c h), ?_⟩
   obtain ⟨x, flat, last⟩ := reaches_flat fits follows run cover (base := q.registers.fp) (regs' ▸ .base)
     ((image _ _).mpr back)
   rw [regs', final.1] at flat
@@ -205,6 +207,17 @@ theorem runner_flat (fits : Fits β) {q : Plan} (mode : q.config.mode = .executi
   rintro ⟨d, read, rfl⟩
   obtain rfl := Option.some.inj (read.symm.trans (final.2.2.2.2.1 _ saved))
   exact fits.loc_val (show 0 < 2 ^ 64 by decide)
+
+/-- **Every successful `Dispatch.runProgram` in execution mode is a run of `Casm`**, with hints, builtin deduction
+and all instructions. -/
+theorem runner_flat (fits : Fits β) {q : Plan} (mode : q.config.mode = .execution) {p : ExecutionProfile}
+    {fuel : Nat} {signatures : CairoVM.Builtin.Ecdsa.Registry} {opts : CairoVM.Runner.EndOptions}
+    {propose : MachineState Store → CairoVM.Hints.Proposal} {result : CairoVM.Runner.Finished}
+    (ok : Dispatch.runProgram q p fuel signatures opts propose = .ok result) {mem : Casm.Memory}
+    (cover : Covers β result.state.memory.read mem) : ∃ n ≤ fuel, FlatRun β mem q n result.state.regs :=
+  let ⟨_, n, start, le, run, final⟩ := Dispatch.runProgram_sound ok
+  ⟨n, le, plan_flat fits (follows_hints (builtin := fun _ _ _ => True)
+    (follows_registered fun _ => Dispatch.staticBindings q signatures)) mode start run final cover⟩
 
 /-! ## Layouts of cairo-vm-lean -/
 
@@ -287,16 +300,14 @@ theorem value_eq {l : Layout} {v : Value} {x : CairoVM.Felt} (h : l.value v = so
         rw [Felt.val_ofNat', loc, bases_eq row, ← eq]
         exact (Nat.mod_eq_of_lt x.isLt).symm
 
-/-- `runner_flat` on the relocated memory. The one premise about the layout is a finite check of cairo-vm-lean. -/
+/-- `runner_flat` on the relocated memory, with all its conclusions. The one premise about the layout is a finite
+check of cairo-vm-lean. -/
 theorem runner_layout {l : Layout} {q : Plan} (mode : q.config.mode = .execution) {p : ExecutionProfile}
     {fuel : Nat} {signatures : CairoVM.Builtin.Ecdsa.Registry} {opts : CairoVM.Runner.EndOptions}
     {propose : MachineState Store → CairoVM.Hints.Proposal} {result : CairoVM.Runner.Finished}
     (ok : Dispatch.runProgram q p fuel signatures opts propose = .ok result)
     (inside : CairoVM.Refinement.memoryFits l result.state.memory = true) :
-    ∃ n ≤ fuel, ∃ x, Casm.Run (flatten l result.state.memory) n (regs (bases l) q.registers)
-      ⟨loc (bases l) q.endPC, loc (bases l) result.state.regs.apAddr, x⟩ :=
-  have bound := (CairoVM.Refinement.memoryFits_iff ..).mp inside
-  let ⟨_, n, le, x, run, _⟩ := runner_flat (bases_fits l) mode ok (flatten_covers bound.cells)
-  ⟨n, le, x, run⟩
+    ∃ n ≤ fuel, FlatRun (bases l) (flatten l result.state.memory) q n result.state.regs :=
+  runner_flat (bases_fits l) mode ok (flatten_covers ((CairoVM.Refinement.memoryFits_iff ..).mp inside).cells)
 
 end VMAgreement
