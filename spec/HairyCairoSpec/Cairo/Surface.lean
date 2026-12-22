@@ -269,6 +269,9 @@ def sy (s : String) : Toks := some [.sym s]
 /-- A word. -/
 def wd (s : String) : Toks := some [.word s]
 
+/-- A name. A keyword is none, so a tree cannot hide `return (x)` in a call of `return`. -/
+def nm (s : String) : Toks := if s ∈ keywords then none else wd s
+
 /-- One piece of text after the other. -/
 instance : Append Toks where
   append a b := match a, b with
@@ -287,15 +290,15 @@ def commas : List Toks → Bool → Toks
 /-- `a::b::c`. -/
 def pathToks : List String → Toks
   | [] => none
-  | [x] => wd x
-  | x :: xs => wd x ++ sy "::" ++ pathToks xs
+  | [x] => nm x
+  | x :: xs => nm x ++ sy "::" ++ pathToks xs
 
 mutual
 /-- The tokens of a type. -/
 def TyS.toks : TyS → Toks
   | .name x ts trail =>
-      if ts.isEmpty then need (!trail) (wd x)
-      else wd x ++ sy "<" ++ commas (TyS.all ts) trail ++ sy ">"
+      if ts.isEmpty then need (!trail) (nm x)
+      else nm x ++ sy "<" ++ commas (TyS.all ts) trail ++ sy ">"
   | .tuple ts trail =>
       need (ts.length != 1 || trail) (sy "(" ++ commas (TyS.all ts) trail ++ sy ")")
 /-- The tokens of each type. -/
@@ -308,20 +311,20 @@ mutual
 /-- The tokens of a pattern. -/
 def Pat.toks : Pat → Toks
   | .wild => wd "_"
-  | .bind m x => if m then wd "mut" ++ wd x else wd x
+  | .bind m x => if m then wd "mut" ++ nm x else nm x
   | .tuple ps trail =>
       need (ps.length != 1 || trail) (sy "(" ++ commas (Pat.all ps) trail ++ sy ")")
   | .variant path => need (decide (2 ≤ path.length)) (pathToks path)
   | .payload path p => pathToks path ++ sy "(" ++ p.toks ++ sy ")"
-  | .struct x fs trail => wd x ++ sy "{" ++ commas (PatField.all fs) trail ++ sy "}"
+  | .struct x fs trail => nm x ++ sy "{" ++ commas (PatField.all fs) trail ++ sy "}"
 /-- The tokens of each pattern. -/
 def Pat.all : List Pat → List Toks
   | [] => []
   | p :: ps => p.toks :: Pat.all ps
 /-- The tokens of a field pattern. -/
 def PatField.toks : PatField → Toks
-  | .short x => wd x
-  | .full x p => wd x ++ sy ":" ++ p.toks
+  | .short x => nm x
+  | .full x p => nm x ++ sy ":" ++ p.toks
 /-- The tokens of each field pattern. -/
 def PatField.all : List PatField → List Toks
   | [] => []
@@ -342,10 +345,10 @@ def Ex.toks : Ex → Toks
       need (es.length != 1 || trail) (sy "(" ++ commas (Ex.all es) trail ++ sy ")")
   | .call f args trail => pathToks f ++ sy "(" ++ commas (Arg.all args) trail ++ sy ")"
   | .method e m args trail => need (e.level == 0)
-      (e.toks ++ sy "." ++ wd m ++ sy "(" ++ commas (Ex.all args) trail ++ sy ")")
-  | .field e x => need (e.level == 0) (e.toks ++ sy "." ++ wd x)
+      (e.toks ++ sy "." ++ nm m ++ sy "(" ++ commas (Ex.all args) trail ++ sy ")")
+  | .field e x => need (e.level == 0) (e.toks ++ sy "." ++ nm x)
   | .try e => need (e.level == 0) (e.toks ++ sy "?")
-  | .struct x fs trail => wd x ++ sy "{" ++ commas (Init.all fs) trail ++ sy "}"
+  | .struct x fs trail => nm x ++ sy "{" ++ commas (Init.all fs) trail ++ sy "}"
   | .array es trail => wd "array" ++ sy "!" ++ sy "[" ++ commas (Ex.all es) trail ++ sy "]"
   | .block b => sy "{" ++ Stmt.all b ++ sy "}"
   | .when c a => wd "if" ++ c.toks ++ sy "{" ++ Stmt.all a ++ sy "}"
@@ -370,8 +373,8 @@ def Arg.all : List Arg → List Toks
   | a :: as => a.toks :: Arg.all as
 /-- The tokens of a field initialiser. -/
 def Init.toks : Init → Toks
-  | .short x => wd x
-  | .full x e => wd x ++ sy ":" ++ e.toks
+  | .short x => nm x
+  | .full x e => nm x ++ sy ":" ++ e.toks
   | .rest e => sy ".." ++ e.toks
 /-- The tokens of each field initialiser. -/
 def Init.all : List Init → List Toks
@@ -416,27 +419,27 @@ end
 def Attr.all : List Attr → Toks
   | [] => some []
   | ⟨x, args⟩ :: rest =>
-      sy "#" ++ sy "[" ++ wd x ++
-        (if args.isEmpty then some [] else sy "(" ++ commas (args.map wd) false ++ sy ")") ++
+      sy "#" ++ sy "[" ++ nm x ++
+        (if args.isEmpty then some [] else sy "(" ++ commas (args.map nm) false ++ sy ")") ++
         sy "]" ++ Attr.all rest
 
 /-- The tokens of a parameter. -/
 def Param.toks (p : Param) : Toks :=
   (match p.how with | .val => some [] | .mut => wd "mut" | .ref => wd "ref") ++
-    wd p.name ++ sy ":" ++ p.ty.toks
+    nm p.name ++ sy ":" ++ p.ty.toks
 
 /-- The tokens of a declaration. -/
 def ItemS.toks : ItemS → Toks
   | .use path => wd "use" ++ pathToks path ++ sy ";"
   | .useMany path names trail =>
-      wd "use" ++ pathToks path ++ sy "::" ++ sy "{" ++ commas (names.map wd) trail ++ sy "}" ++
+      wd "use" ++ pathToks path ++ sy "::" ++ sy "{" ++ commas (names.map nm) trail ++ sy "}" ++
         sy ";"
-  | .struct attrs x fs trail => Attr.all attrs ++ wd "struct" ++ wd x ++ sy "{" ++
-      commas (fs.map fun f => wd f.1 ++ sy ":" ++ f.2.toks) trail ++ sy "}"
-  | .enum attrs x vs trail => Attr.all attrs ++ wd "enum" ++ wd x ++ sy "{" ++
+  | .struct attrs x fs trail => Attr.all attrs ++ wd "struct" ++ nm x ++ sy "{" ++
+      commas (fs.map fun f => nm f.1 ++ sy ":" ++ f.2.toks) trail ++ sy "}"
+  | .enum attrs x vs trail => Attr.all attrs ++ wd "enum" ++ nm x ++ sy "{" ++
       commas (vs.map fun v => match v.2 with
-        | none => wd v.1 | some t => wd v.1 ++ sy ":" ++ t.toks) trail ++ sy "}"
-  | .fn attrs x ps trail out body => Attr.all attrs ++ wd "fn" ++ wd x ++ sy "(" ++
+        | none => nm v.1 | some t => nm v.1 ++ sy ":" ++ t.toks) trail ++ sy "}"
+  | .fn attrs x ps trail out body => Attr.all attrs ++ wd "fn" ++ nm x ++ sy "(" ++
       commas (ps.map Param.toks) trail ++ sy ")" ++
       (match out with | none => some [] | some t => sy "->" ++ t.toks) ++
       sy "{" ++ Stmt.all body ++ sy "}"

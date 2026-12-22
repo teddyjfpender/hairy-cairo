@@ -302,6 +302,39 @@ example : broken "#[derive(Copy, Drop)] struct A { a: u8 }\n\
     #[derive(Copy, Drop)] struct B { a: u8 }\n\
     fn f(x: A) -> B { x }" = true := by decide +kernel
 
+/-! `inline(always)` cannot stand on a call cycle, and `derive` declares an `impl` whose name can
+collide. The same texts without the mistake are read. -/
+
+/-- A function that calls itself, with an attribute. -/
+abbrev again (attr : String) : String :=
+  attr ++ " fn f(x: u8) -> u8 { if x == 0 { 0 } else { f(x - 1) } }"
+/-- A type with an `impl` for each trait, and another declaration. -/
+abbrev beside (other : String) : String := "#[derive(Copy, Drop)] struct A { a: u8 }\n" ++ other
+
+example : broken (again "#[inline(always)]") = true ∧
+    refusal (again "#[inline(never)]") = none := by decide +kernel
+example : broken ("#[inline(always)] fn g(x: u8) -> u8 { f(x) }\n\
+    fn f(x: u8) -> u8 { if x == 0 { 0 } else { g(x - 1) } }") = true := by decide +kernel
+/-- Only a function on the cycle itself is refused. -/
+example : refusal ("#[inline(always)] fn g(x: u8) -> u8 { f(x) }\n" ++ again "") = none := by
+  decide +kernel
+example : broken (beside "fn ACopy() {}") = true ∧ broken (beside "fn ADrop() {}") = true ∧
+    refusal (beside "fn APartialEq() {}") = none := by decide +kernel
+example : broken "#[derive] #[derive(Copy, Drop)] struct A { a: u8 }" = true := by decide +kernel
+
+/-! Names that the elaborator resolves itself cannot be declared. -/
+
+example : ["core", "assert", "panic"].map (fun x => refusal ("fn " ++ x ++ "() {}")) =
+    ["core", "assert", "panic"].map (fun x =>
+      some (.unsupported ("a declaration of `" ++ x ++ "`"))) := by decide +kernel
+
+/-! A variant inside another pattern is legal in `match` and `if let`, but not in `let`. -/
+
+example : refusal "fn f(x: Option<Option<u8>>) -> u8 { match x { Some(Some(y)) => y, _ => 0 } }" =
+    some (.unsupported "an enum variant inside another pattern") := by decide +kernel
+example : broken "fn f(x: Option<u8>) -> u8 { let (Some(y), _) = (x, 1_u8); y }" = true := by
+  decide +kernel
+
 /-- A refused text has no meaning. -/
 example : ¬ Source.Defined (meaning (bytes "const N: u8 = 1;") .unmetered .free)
     (bytes "const N: u8 = 1;") :=
@@ -332,6 +365,13 @@ example : Stmt.all [.expr (.block []) false, .expr (.un "-" (name "x")) false] =
   decide +kernel
 /-- A struct cannot stand in the head of an `if`. -/
 example : (Ex.when (.test (.struct "S" [] false)) []).toks = none := by decide +kernel
+/-- A keyword is no name. So `return (x);` is not also the text of a call, and `if (x) {}` not that
+of a call and a block. -/
+example : (Ex.path ["true"]).toks = none ∧ (Pat.bind false "_").toks = none ∧
+    (Ex.call ["return"] [.val (name "x")] false).toks = none ∧
+    (Ex.call ["if"] [.val (name "x")] false).toks = none ∧
+    (Ex.struct "loop" [] false).toks = none ∧ (Ex.flag true).toks = some [.word "true"] := by
+  decide +kernel
 /-- `ref`, `mut`, semicolons and trailing commas are part of the text. -/
 example : (Arg.ref (name "x")).toks ≠ (Arg.val (name "x")).toks ∧
     (Pat.bind true "x").toks ≠ (Pat.bind false "x").toks ∧

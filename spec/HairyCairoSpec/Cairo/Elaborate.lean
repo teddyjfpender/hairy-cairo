@@ -325,10 +325,14 @@ def tryInto (c : Ctx) (e : Expr) (s t : T) : M Expr := do
 
 /-! ## Structs, enums and patterns -/
 
+/-- The corelib gives longer tuples no `Copy`, `Drop` or `PartialEq` (`tuple.cairo:32`, `280`). -/
+def narrow (members : Nat) : M Unit := do
+  if 16 < members then unsupported "a tuple with more than 16 members"
+
 mutual
 /-- The type that an annotation names. -/
 def annotation (types : List TypeDecl) : TyS → M T
-  | .tuple ts _ => return .tup (← annotations types ts)
+  | .tuple ts _ => do narrow ts.length; return .tup (← annotations types ts)
   | .name x ts _ => do
       match x, ← annotations types ts with
       | "felt252", [] => return .felt
@@ -404,8 +408,9 @@ def nameable (x : String) : M Unit := do
   if x.toList.take 5 = ['e', 'x', 't', 'e', 'r'] then
     unsupported "a name that starts with `exter`, like a Cairo keyword"
 
-/-- The variables of a pattern for a value of type `t` at `p`. The pattern must always match. -/
-def bindings (g : Globals) : Nat → Pat → T → Place → M (List Var)
+/-- The variables of a pattern for a value of type `t` at `p`. The pattern must always match. Cairo
+allows others only inside `match`, `if let` and `while let`, which is what `nested` says. -/
+def bindings (g : Globals) (nested : Bool) : Nat → Pat → T → Place → M (List Var)
   | 0, _, _, _ => unsupported "a pattern that is too deep"
   | n + 1, pat, t, p => do
       match pat with
@@ -415,7 +420,7 @@ def bindings (g : Globals) : Nat → Pat → T → Place → M (List Var)
           let ts ← ps.mapM fun _ => fresh
           same t (.tup ts)
           let parts ← ((ps.zip ts).zipIdx).mapM fun ((q, s), k) =>
-            bindings g n q s { p with path := p.path ++ [k] }
+            bindings g nested n q s { p with path := p.path ++ [k] }
           return parts.flatten
       | .struct x fs _ =>
           let some k := g.types.findIdx? (·.name = x) | invalid s!"unknown struct `{x}`"
@@ -425,16 +430,18 @@ def bindings (g : Globals) : Nat → Pat → T → Place → M (List Var)
           let parts ← fs.mapM fun f => do
             let (y, q) := match f with | .short y => (y, Pat.bind false y) | .full y q => (y, q)
             match members.findIdx? (·.1 = y), members.lookup y with
-            | some k, some s => bindings g n q s { p with path := p.path ++ [k] }
+            | some k, some s => bindings g nested n q s { p with path := p.path ++ [k] }
             | _, _ => invalid s!"`{x}` has no field `{y}`"
           let names := fs.map fun | .short y | .full y _ => y
           unless decide names.Nodup do invalid "a field twice in a pattern"
           return parts.flatten
-      | .variant _ | .payload .. => invalid "a pattern that may not match"
+      | .variant _ | .payload .. =>
+          if nested then unsupported "an enum variant inside another pattern"
+          invalid "a pattern that may not match"
 
 /-- `bindings` with distinct names. -/
-def binders (c : Ctx) (p : Pat) (t : T) (place : Place) : M (List Var) := do
-  let vs ← bindings c.globals 60 p t place
+def binders (c : Ctx) (nested : Bool) (p : Pat) (t : T) (place : Place) : M (List Var) := do
+  let vs ← bindings c.globals nested 60 p t place
   unless decide ((vs.map (·.name)).Nodup) do invalid "a name twice in a pattern"
   return vs
 
@@ -494,7 +501,7 @@ def expr (n : Nat) (c : Ctx) (e : Ex) : M (Expr × T) :=
       match e with
       | .num s => match numeral s with
           | some (v, suffix) => literal c v suffix
-          | none => invalid s!"number `{s}`"
+          | none => unsupported s!"number `{s}`"
       | .chars s => match shortString s with
           | some (v, suffix) => literal c v suffix
           | none => invalid s!"short string {s}"
@@ -517,6 +524,7 @@ def expr (n : Nat) (c : Ctx) (e : Ex) : M (Expr × T) :=
               return (.prim (.proj (← fs.mapM fun f => ty c f.2) k) [e], s)
           | _, _ => invalid s!"no field `{x}`"
       | .tuple es _ =>
+          narrow es.length
           let parts ← es.mapM (expr n c)
           for (_, t) in parts do
             if let .never ← head t then unsupported "a jump inside a tuple"
@@ -526,7 +534,7 @@ def expr (n : Nat) (c : Ctx) (e : Ex) : M (Expr × T) :=
       | .un op e => match op, e with
           | "-", .num s => match numeral s with
               | some (v, suffix) => literal c (-v) suffix
-              | none => invalid s!"number `{s}`"
+              | none => unsupported s!"number `{s}`"
           | "-", _ =>
               let (e, t) ← expr n c e
               let p ← pick c "prefix `-`" t fun
@@ -746,7 +754,7 @@ def branch (n : Nat) (c : Ctx) (q : Cond) (yes no : Ctx → M (Expr × T)) : M (
       | .bind p e =>
           let (e, t) ← expr n c e
           let (k, s, p) ← refutable c.globals t p
-          let vs ← binders c p s ⟨c.depth, []⟩
+          let vs ← binders c true p s ⟨c.depth, []⟩
           let (a, s) ← yes (c.enter vs)
           let (b, r) ← no (c.enter [])
           let ts ← payloads c t
@@ -774,7 +782,7 @@ def matching (n : Nat) (c : Ctx) (e : Ex) (arms : List Arm) : M (Expr × T) :=
         | _ =>
             let (k, s, p) ← refutable c.globals t p
             if (done.lookup k).isSome then unsupported "two arms for one variant"
-            let xs ← binders c p s ⟨c.depth, []⟩
+            let xs ← binders c true p s ⟨c.depth, []⟩
             let (a, r) ← expr n (c.enter xs) a
             done := (k, a) :: done
             out ← join out r
@@ -795,7 +803,7 @@ def block (n : Nat) (c : Ctx) (b : List Stmt) : M (Expr × T) :=
         let (e, s) ← expr n c e
         if let .never ← head s then unsupported "`let` with a value that never exists"
         if let some t := t then same s t
-        let vs ← binders c p s ⟨c.depth, []⟩
+        let vs ← binders c false p s ⟨c.depth, []⟩
         let (r, u) ← block n (c.enter vs) rest
         return (.letE (← ty c s) e r, u)
       match b with
@@ -858,7 +866,9 @@ def typeDecl (types : List TypeDecl) (name : String) (attrs : List Attr) (isEnum
     (members : List (String × Option TyS)) : M TypeDecl := do
   nameable name
   let derived := attrs.flatMap (·.args)
-  for a in attrs do unless a.name = "derive" do unsupported s!"attribute `{a.name}`"
+  for a in attrs do
+    unless a.name = "derive" do unsupported s!"attribute `{a.name}`"
+    if a.args.isEmpty then invalid "`derive` without a trait"
   for x in derived do
     unless x ∈ ["Copy", "Drop", "PartialEq"] do unsupported s!"`derive({x})`"
   unless derived.contains "Copy" && derived.contains "Drop" do
@@ -870,9 +880,10 @@ def typeDecl (types : List TypeDecl) (name : String) (attrs : List Attr) (isEnum
     return (x, ← match t with | none => pure T.unit | some t => annotation types t)
   return ⟨name, isEnum, members, derived.contains "PartialEq"⟩
 
-/-- Names that the fragment uses itself. A file cannot declare them again. -/
+/-- Names that the elaborator or the text of a macro resolves itself. A file cannot declare them
+again. Cairo allows some of these declarations, and then the name means something else. -/
 def taken : List String :=
-  ["Option", "Result", "NonZero", "DivRem", "felt252", "bool", "usize", "OverflowingAdd",
+  ["core", "assert", "panic", "Option", "Result", "NonZero", "DivRem", "felt252", "bool", "usize", "OverflowingAdd",
     "OverflowingSub", "OverflowingMul", "WrappingAdd", "WrappingSub", "WrappingMul", "WideMul"] ++
     IntTy.all.map IntTy.name
 
@@ -891,11 +902,16 @@ def imports (u : SourceUnit) : M (List String) := do
     | _ => return []
   return found.flatten
 
+/-- The names that a declaration adds to the file. `derive` adds an `impl` for each trait, with the
+name of the type before that of the trait. -/
+def declared : ItemS → List String
+  | .struct as x _ _ | .enum as x _ _ => x :: (as.flatMap (·.args)).map (x ++ ·)
+  | .fn _ x _ _ _ _ => [x]
+  | .use .. | .useMany .. => []
+
 /-- The declarations of a file. -/
 def globals (u : SourceUnit) : M Globals := do
-  let names := u.filterMap fun
-    | .struct _ x _ _ | .enum _ x _ _ | .fn _ x _ _ _ _ => some x
-    | _ => none
+  let names := u.flatMap declared
   let traits ← imports u
   unless decide ((names ++ traits).Nodup) do invalid "a name declared twice"
   for x in names do if x ∈ taken then unsupported s!"a declaration of `{x}`"
@@ -929,11 +945,16 @@ def globals (u : SourceUnit) : M Globals := do
     | _ => return none
   return { g with fns }
 
-/-- The core program of a file. Functions keep their order. -/
+/-- The core program of a file. Functions keep their order. Upstream cannot inline a function on a
+call cycle (`cairo-lang-lowering/src/inline/mod.rs:43`). -/
 def program (u : SourceUnit) (fuel : Nat) : Except Refusal Program := do
   let (g, _) ← (globals u).run {}
-  let bodies := u.filterMap fun | .fn _ _ _ _ _ b => some b | _ => none
-  let ds ← (g.fns.zip bodies).mapM fun (d, b) => function g d b fuel
-  return ds.zipIdx.map fun (d, k) => { d with site := Program.cyclic ds k }
+  let bodies := u.filterMap fun | .fn as _ _ _ _ b => some (as, b) | _ => none
+  let ds ← (g.fns.zip bodies).mapM fun (d, _, b) => function g d b fuel
+  let P := ds.zipIdx.map fun (d, k) => { d with site := Program.cyclic ds k }
+  for (d, as, _) in P.zip bodies do
+    if d.site && as.any (·.args = ["always"]) then
+      throw (.invalid "`inline(always)` on a function that may call itself")
+  return P
 
 end HairyCairoSpec.Cairo.Elab

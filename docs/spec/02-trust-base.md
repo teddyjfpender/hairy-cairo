@@ -110,8 +110,11 @@ claim means. They add no axiom, trusted assumption or opt-in policy.
 
 The same holds for the reader that connects it to source bytes. Its lexer, the
 rule that writes a tree as text (`toks`, with the precedence table) and its
-elaborator are trusted specification. Its parser is not trusted: the tree must
-write back exactly the tokens of the file. The output of the elaborator is typed
+elaborator are trusted specification. Its parser is not trusted, with one caveat:
+the tree must write back exactly the tokens of the file, but no proof says that only
+one tree does. Were there two that elaborate differently, the parser would choose.
+A tree cannot use a keyword as a name, which excludes the pairs that were found, and
+a tool checks small trees ([20.6](20-cairo-source-semantics.md)). The output of the elaborator is typed
 a second time by `Program.check`. A proof shows that no admitted run of a program
 that passes is stuck. The check does not find a wrong program of the right type.
 
