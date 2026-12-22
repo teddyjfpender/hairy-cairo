@@ -71,12 +71,16 @@ import HairyCairoSpec.Trust.Allocator
 import HairyCairoSpec.Refine.OwnershipFresh
 import HairyCairoSpec.Refine.OwnershipCell
 import HairyCairoSpec.Trust.Provenance
+import HairyCairoSpec.Trust.Entry
 import HairyCairoSpec.Trust.Arena
 import HairyCairoSpec.Refine.OwnershipToken
 import HairyCairoSpec.Refine.OwnershipShape
 import HairyCairoSpec.Refine.OwnershipArray
 import HairyCairoSpec.Refine.OwnershipComposed
 import HairyCairoSpec.Refine.OwnershipAbstract
+import HairyCairoSpec.Refine.OwnershipRegion
+import HairyCairoSpec.Refine.OwnershipFrame
+import HairyCairoSpec.Refine.OwnershipFrameSound
 import HairyCairoSpec.Refine.WriteOnce
 import HairyCairoSpec.Refine.ArenaCheck
 import HairyCairoSpec.Refine.ArenaLog

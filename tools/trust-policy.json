@@ -1,10 +1,11 @@
 {
   "format": "hc-trust-policy/v1",
-  "note": "Declares the opt-in trusted contracts. Nothing here is enabled; the release gate counts a contract row only under --assume (HC_ASSUME). Each `status` says what the premise is about: honest runs of the Cairo VM, or the caller. No proof of the program alone enforces any of them. `modules` pins every module the meaning of a root depends on (tools/check_trust_policy.lean derives the list).",
+  "note": "Declares the opt-in trusted contracts. Nothing here is enabled; the release gate counts a contract row only under --assume (HC_ASSUME). Each `status` says what the premise is about: honest runs of the Cairo VM, the caller, or both. No proof of the program alone enforces any of them. `modules` pins every module the meaning of a root depends on (tools/check_trust_policy.lean derives the list).",
   "enabled": [],
   "roots": [
     "HairyCairoSpec.Trust.AllocatorContract",
     "HairyCairoSpec.Trust.SegmentProvenance",
+    "HairyCairoSpec.Trust.EntryContract",
     "HairyCairoSpec.Trust.ArenaCondition",
     "HairyCairoChecker.V1.Alloc.allocSites",
     "HairyCairoChecker.V1.Alloc.makerSites"
@@ -35,6 +36,7 @@
     "spec/HairyCairoSpec/Sierra/Libfunc.lean": "2e3f6be565f3cd3046dff630d3566c57ec351b1f86c57ba23b5f8a70062da1d6",
     "spec/HairyCairoSpec/Trust/Allocator.lean": "0d9159a3f504169e38d920bd904869f3d21d745a460151831ad17f66ea44d313",
     "spec/HairyCairoSpec/Trust/Arena.lean": "ca11d99682ad0f0249cc5fe203302a7797bb607371d67a6c5bbf3f3c385a314f",
+    "spec/HairyCairoSpec/Trust/Entry.lean": "1075b77bc100c2f304956e0bd31e9d8efe8cee6941993dd4f72618d7a6acba77",
     "spec/HairyCairoSpec/Trust/Provenance.lean": "e40717ad47d0e143b29770459184133698d7ed85b5defed56770c4c0ae803ee3"
   },
   "contracts": [
@@ -62,6 +64,31 @@
         "alloc.segments"
       ],
       "status": "assumed for honest Cairo VM runs, not enforced by a proof"
+    },
+    {
+      "id": "alloc.entry",
+      "family": "allocator",
+      "contract": "HairyCairoSpec.Trust.EntryContract",
+      "module": "spec/HairyCairoSpec/Trust/Entry.lean",
+      "theorem": "HairyCairoChecker.V1.Memory.calls_sound",
+      "scopes": [
+        "array ownership"
+      ],
+      "requires": [
+        "alloc.segments",
+        "alloc.provenance"
+      ],
+      "status": "assumed of the caller and of honest Cairo VM runs, not enforced by this program",
+      "assumes": [
+        "count: each array argument the entry function owns has one segment",
+        "prior: the caller made these segments before the first step, outside program, stack and code",
+        "apart: no two array arguments share a cell",
+        "ends: each array ends inside its segment, a whole number of elements after its start",
+        "held: every other pointer argument is in the entry frame",
+        "arrays: a read through a pointer into an array argument stays in its segment",
+        "opened: a read through a pointer into a segment the run allocated stays in that segment",
+        "others: a read through any other pointer stays in memory made before the run and off the array arguments"
+      ]
     },
     {
       "id": "arena.validated",

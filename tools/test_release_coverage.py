@@ -12,18 +12,21 @@ import check_release_coverage as gate  # noqa: E402
 
 
 def ownership(writes=(), fresh=(), verified=True, contract=False, sites=(), appends=(), append=False,
-              makers=(), arena=False, dictionary=(), entries=()):
-    """A pinned ownership receipt with its three contract fields."""
+              makers=(), arena=False, dictionary=(), entries=(), calls=False, callers=()):
+    """A pinned ownership receipt with its four contract fields."""
     return dict(deepcopy(gate.auto.OWNERSHIP), verified=verified, writes=list(writes),
                 contract=dict(deepcopy(gate.auto.OWNERSHIP_CONTRACT), verified=contract,
                               sites=list(sites), makers=list(makers), fresh=list(fresh)),
                 append=dict(deepcopy(gate.auto.OWNERSHIP_APPEND), verified=append, fresh=list(appends)),
+                calls=dict(deepcopy(gate.auto.OWNERSHIP_CALLS), verified=calls, entries=list(callers),
+                           fresh=list(appends)),
                 arena=dict(deepcopy(gate.auto.OWNERSHIP_ARENA), verified=arena, entries=list(entries),
                            sites=list(dictionary)))
 
 
 ALLOC = frozenset({gate.auto.ALLOCATOR})
 BOTH = ALLOC | {gate.auto.PROVENANCE}
+ENTRY = frozenset({gate.auto.ENTRY})
 ARENA = frozenset({gate.auto.ARENA})
 
 
@@ -61,7 +64,7 @@ class Qualification(unittest.TestCase):
                 route: dict(format="hc-check/operation-coverage/v2", scope="standalone-specializations",
                             upstream="cairo-lang-" + version, production=False, statements=28,
                             every_invocation=False, obligations=[], backend=deepcopy(receipt["backend"]),
-                            ownership=ownership(),
+                            ownership=ownership(callers=[[101, [], []], [702, [], []]]),
                             rows=[[11, "function_call", None] if i in (20, 24) else
                                   [7, "bool_xor_impl", "hc-math/bool/v1"] for i in range(27)] + [None])
                 for route, receipt in receipts.items()}
@@ -317,6 +320,73 @@ class Qualification(unittest.TestCase):
             gate.premise_gaps("2.22.0", "array_ops", "reference",
                               dict(rows=rows, obligations=[], ownership=receipt), True, BOTH)
 
+    def test_arrays_across_calls_need_the_entry_contract(self):
+        """A verified calls check closes array ownership only under all three memory ids."""
+        rows = [[0, "array_new", None], [1, "array_append", None], [2, "into_box", None]]
+        line = "2.22.0/array_ops/reference: unproved array ownership at statements 0,1"
+        allocation = "2.22.0/array_ops/reference: unproved allocation at statements 0,2"
+        callers = [[7, [[-5, -4, 1]], [-3]]]
+
+        def on(assumed, sites=(5, 9), extra=(), **edit):
+            receipt = ownership([0, 1, 2], [0, 2] + [3] * len(extra), **{
+                "contract": True, "sites": [5, 9], "appends": [1], "calls": True, "callers": callers, **edit})
+            gate.auto.inspect_ownership(rows + list(extra), receipt)
+            report = dict(rows=rows + list(extra), obligations=[[0, "allocation"], [2, "allocation"]],
+                          ownership=receipt)
+            return gate.premise_gaps("2.22.0", "array_ops", "reference", report, True, assumed, list(sites))
+        self.assertEqual(on(BOTH | ENTRY), [])
+        # Off by default, and never without the ids it requires.
+        self.assertEqual(on(frozenset()), [allocation, line])
+        self.assertEqual(on(ENTRY), [allocation, line])
+        self.assertEqual(on(ENTRY | (BOTH - ALLOC)), [allocation, line])
+        self.assertEqual(on(ENTRY | ALLOC), [line])
+        # The caller's promise is not counted silently: without its id the line stays open.
+        self.assertEqual(on(BOTH), [line])
+        self.assertEqual(on(BOTH | ENTRY, calls=False), [line])
+        self.assertEqual(on(BOTH | ENTRY, sites=[5]), [allocation, line])
+        self.assertEqual(on(BOTH | ENTRY, verified=False), [allocation, line])
+        self.assertEqual(on(BOTH | ENTRY, extra=[[3, "blake2s_compress", None]]), [line])
+        # The entry contract adds nothing to an append check that passes without it.
+        self.assertEqual(on(BOTH | ENTRY, append=True, calls=False), [])
+        with self.assertRaisesRegex(ValueError, "calls verified without its contract"):
+            on(BOTH | ENTRY, contract=False)
+        for bad in (None, [[7, [], []], 3], [[7, []]], [["7", [], []]], [[7, [[-5, -3, 1]], []]],
+                    [[7, [[-5, -4]], []]], [[7, [[-3, -2, 1]], []]], [[7, [], [0]]],
+                    [[7, [[-5, -4, 1], [-5, -4, 1]], []]], [[7, [[-5, -4, 1]], [-4]]]):
+            receipt = ownership([0, 1, 2], [0, 2], contract=True, sites=[5, 9], appends=[1], calls=True)
+            receipt["calls"]["entries"] = bad
+            with self.subTest(entries=bad), self.assertRaisesRegex(ValueError, "ownership receipt calls"):
+                gate.auto.inspect_ownership(rows, receipt)
+        receipt = ownership([0, 1, 2], [0, 2], contract=True, sites=[5, 9], appends=[1], calls=True)
+        for key, value in (("id", "alloc.provenance"), ("premise", "HairyCairoSpec.Trust.Anything"),
+                           ("requires", []), ("requires", ["alloc.segments"]), ("assumes", []),
+                           ("assumes", gate.auto.ENTRY_ASSUMES[5:]), ("discharges", []), ("verified", 1),
+                           ("theorem", "HairyCairoChecker.V1.Memory.memory_sound"), ("extra", True),
+                           ("status", gate.auto.CONTRACT_STATUS), ("status", "proved"), ("fresh", [0])):
+            with self.subTest(key=key), self.assertRaisesRegex(ValueError, "ownership receipt calls"):
+                gate.auto.inspect_ownership(rows, dict(receipt, calls=dict(receipt["calls"], **{key: value})))
+        missing = dict(receipt)
+        del missing["calls"]
+        with self.assertRaisesRegex(ValueError, "invalid ownership receipt"):
+            gate.auto.inspect_ownership(rows, missing)
+        receipt["calls"]["theorem"] = "HairyCairoChecker.V1.Calls.other"
+        with self.assertRaisesRegex(ValueError, "trust policy"):
+            gate.premise_gaps("2.22.0", "array_ops", "reference",
+                              dict(rows=rows, obligations=[], ownership=receipt), True, BOTH | ENTRY, [5, 9])
+
+    def test_entry_arrays_follow_the_signature(self):
+        """Owned arrays are parameters and struct fields, not snapshots, boxes or enums."""
+        def decl(ident, generic, *args):
+            return {"id": {"id": ident}, "long_id": {"generic_id": generic, "generic_args":
+                    [{"Type": {"id": a}} for a in args]}}
+        types = [decl(0, "felt252"), decl(1, "Array", 0), decl(2, "Snapshot", 1), decl(3, "Struct", 1, 0, 1),
+                 decl(4, "Enum", 1), decl(5, "Box", 1), decl(6, "Struct", 3, 2)]
+        program = {"type_declarations": types, "funcs": [
+            {"id": {"id": i}, "signature": {"param_types": [{"id": t} for t in params], "ret_types": []}}
+            for i, params in enumerate([[], [0], [1], [1, 1], [2], [3], [4, 5], [6, 1]])]}
+        self.assertEqual(gate.auto.entry_arrays(program),
+                         [[0, 0], [1, 0], [2, 1], [3, 2], [4, 0], [5, 2], [6, 0], [7, 3]])
+
     def test_allocator_contract_receipt_mutants(self):
         rows = [[0, "array_new", None], [1, "array_append", None], [2, "into_box", None]]
         receipt = ownership([0, 1, 2], [0, 2], contract=True, sites=[5, 9], appends=[1])
@@ -415,7 +485,7 @@ class Qualification(unittest.TestCase):
 
     def test_trust_policy_declares_without_enabling(self):
         declared = gate.auto.trust_policy()
-        self.assertEqual(set(declared), BOTH | ARENA)
+        self.assertEqual(set(declared), BOTH | ENTRY | ARENA)
         self.assertEqual(declared[gate.auto.ARENA], (
             {"external_arena", "external_dictionary", "external_squash"},
             gate.auto.OWNERSHIP_ARENA["theorem"], gate.auto.OWNERSHIP_ARENA["premise"]))
@@ -424,10 +494,13 @@ class Qualification(unittest.TestCase):
                                                       gate.auto.OWNERSHIP_CONTRACT["premise"]))
         self.assertEqual(declared[gate.auto.PROVENANCE], (
             {"array ownership"}, gate.auto.OWNERSHIP_APPEND["theorem"], gate.auto.OWNERSHIP_APPEND["premise"]))
+        self.assertEqual(declared[gate.auto.ENTRY], (
+            {"array ownership"}, gate.auto.OWNERSHIP_CALLS["theorem"], gate.auto.OWNERSHIP_CALLS["premise"]))
         self.assertEqual(gate.assumed_contracts([], False), frozenset())
         self.assertEqual(gate.assumed_contracts(["alloc.segments"], False), ALLOC)
         self.assertEqual(gate.assumed_contracts(["arena.validated"], False), ARENA)
-        self.assertEqual(gate.assumed_contracts([], True), BOTH | ARENA)
+        self.assertEqual(gate.assumed_contracts(["alloc.entry"], False), ENTRY)
+        self.assertEqual(gate.assumed_contracts([], True), BOTH | ENTRY | ARENA)
         with self.assertRaises(SystemExit):
             gate.assumed_contracts(["alloc.everything"], False)
         policy = json.loads(gate.auto.TRUST_POLICY.read_text())
@@ -439,6 +512,11 @@ class Qualification(unittest.TestCase):
                      # The extra bounds of the arena condition cannot be left out.
                      dict(contracts=[{k: v for k, v in c.items() if k != "assumes"} for c in policy["contracts"]]),
                      dict(contracts=[dict(c, assumes=c["assumes"][:-1]) if "assumes" in c else c
+                                     for c in policy["contracts"]]),
+                     # Nor can the caller's part of the entry contract, or the ids it needs.
+                     dict(contracts=[dict(c, assumes=c["assumes"][5:]) if c["id"] == gate.auto.ENTRY else c
+                                     for c in policy["contracts"]]),
+                     dict(contracts=[dict(c, requires=[]) if c["id"] == gate.auto.ENTRY else c
                                      for c in policy["contracts"]]),
                      # Each premise keeps its own status: neither text stands for the other.
                      dict(contracts=[dict(c, status=gate.auto.ARENA_STATUS) for c in policy["contracts"]]),
@@ -541,7 +619,8 @@ class Qualification(unittest.TestCase):
             for edit in ("unsupported", "missing", "short", "as_return", "as_invocation", "id", "name", "rule",
                          "stale", "production", "profile", "partial", "detached", "summary", "scope",
                          "no_ownership", "fresh_claimed", "premise_dropped", "theorem", "verified", "writes",
-                         "no_contract", "contract_forged", "contract_fresh", "no_append", "append_forged"):
+                         "no_contract", "contract_forged", "contract_fresh", "no_append", "append_forged",
+                         "no_calls", "calls_forged", "calls_entries"):
                 with self.subTest(route=route, edit=edit):
                     cases[0] = row = deepcopy(original)
                     proof = row["operations"][route]
@@ -599,6 +678,13 @@ class Qualification(unittest.TestCase):
                         del proof["ownership"]["append"]
                     elif edit == "append_forged":
                         proof["ownership"]["append"]["verified"] = True
+                    elif edit == "no_calls":
+                        del proof["ownership"]["calls"]
+                    elif edit == "calls_forged":
+                        proof["ownership"]["calls"]["verified"] = True
+                    elif edit == "calls_entries":
+                        # An array the signature does not have.
+                        proof["ownership"]["calls"]["entries"][0][1] = [[-4, -3, 1]]
                     issues = self.gaps()
                     self.assertEqual(len(issues), 2 if edit == "missing" else 1)
                     if edit == "missing":

@@ -107,6 +107,15 @@ COMPOSED_CHECK = MIX_CHECK.with_name("OwnershipComposed.lean")
 RIGHTS_SPEC = BASE / "Refine/OwnershipAbstract.lean"
 RIGHTS_CHECK = MIX_CHECK.with_name("OwnershipAppend.lean")
 RIGHTS_DEMO = MIX_CHECK.with_name("OwnershipAppendControls.lean")
+ENTRY_SPEC = BASE / "Trust/Entry.lean"
+REGION_SPEC = BASE / "Refine/OwnershipRegion.lean"
+FRAME_SPEC = BASE / "Refine/OwnershipFrame.lean"
+FRAME_SOUND = BASE / "Refine/OwnershipFrameSound.lean"
+CALLS_CHECK = MIX_CHECK.with_name("OwnershipCalls.lean")
+CALLS_SOUND = MIX_CHECK.with_name("OwnershipCallsSound.lean")
+CALLS_MEMORY = MIX_CHECK.with_name("OwnershipCallsMemory.lean")
+CALLS_DEMO = MIX_CHECK.with_name("OwnershipCallsControls.lean")
+ENTRY_CHECK = MIX_CHECK.with_name("OwnershipEntry.lean")
 CONV_SPEC = BASE / "Source/Conversions.lean"
 CONV_POLICY = TRANSLATION.with_name("Conversions.lean")
 CONV_LAW = TRANSLATION.with_name("ConversionLaw.lean")
@@ -283,6 +292,13 @@ open HairyCairoSpec.Source.Addition
     RIGHTS_SPEC: "",
     RIGHTS_CHECK: "",
     RIGHTS_DEMO: "",
+    ENTRY_SPEC: "",
+    REGION_SPEC: "",
+    FRAME_SOUND: "",
+    CALLS_SOUND: "",
+    CALLS_MEMORY: "",
+    CALLS_DEMO: "",
+    ENTRY_CHECK: "",
     CELL_SPEC: "",
     MEMORY_CHECK: "",
     ONCE_SPEC: "",
@@ -501,6 +517,41 @@ MUTANTS = [
     (RIGHTS_CHECK, "rightsOk_retSite", "    (σ.at (o + ins.size)).isEmpty && (target", "    true && (target"),
     (RIGHTS_CHECK, "edge_holds", "(target o v).all fun x => (σ.at x).isEmpty", "true"),
     (RIGHTS_CHECK, "append_fresh", "(fun e => e.1 == ins) && ins.isAssert &&", "(fun e => e.1 == ins) && true &&"),
+    # Rights across calls. The frame domain and the check are elaborated again
+    # with their proofs: one right for one parameter, the caller's share, the
+    # unclean callee, every edge of the plan and the entry contract are load-bearing.
+    (FRAME_SOUND, "take_count", "if follows u s t then some ss else", "if follows u s t then some (s :: ss) else"),
+    (FRAME_SOUND, "Frame.give_unclean", "let k := Frame.release (fun t => !clean ||", "let k := Frame.release (fun t => false ||"),
+    (FRAME_SOUND, "growAt_ok", "some (advance t :: ts)", "some (t :: ts)"),
+    (FRAME_SOUND, "Holds.read", "s.any fun e => e.1 == c && e.2.fits off", "s.any fun e => e.1 == c && e.2.fits (off - off)"),
+    (FRAME_SOUND, "Holds.resume", "Kind.code back)]", "Kind.code (back + 1))]"),
+    (FRAME_SOUND, "dead_ok", "a == b && decide (0 < v) &&", "a == b && true &&"),
+    (CALLS_SOUND, "at_arrive", "π.fn a == x && s.coversAny (π.at a)", "π.fn a == x && true"),
+    (CALLS_SOUND, "at_call", "  | none => false\n  | some k => c.posts", "  | none => true\n  | some k => c.posts"),
+    (CALLS_SOUND, "at_step", "      ((π.claim t y).clean || !(π.claim t x).clean) &&\n        (!t.start y ||",
+     "      true &&\n        (!t.start y ||"),
+    (CALLS_SOUND, "at_step", "  | .ret => (π.at o).all (returnOk (π.claim t x))", "  | .ret => true"),
+    (CALLS_SOUND, "at_step", "  (r.2 || !(π.claim t x).clean) &&", "  true &&"),
+    (CALLS_SOUND, "At.store", "r.contains (norm s.up b, .at off.toNat)", "r.any fun e => e.1 == norm s.up b"),
+    (CALLS_SOUND, "stores_fresh", "arrives π e e (shapeFrame (shapeOf p f))\n", "true\n"),
+    (CALLS_SOUND, "stores_fresh", "m tr N allocs (shapeOf p f) lent) :\n    StoresFresh",
+     "m tr N allocs ⟨[], []⟩ lent) :\n    StoresFresh"),
+    (CALLS_SOUND, "Stack.unclean", "∨ mine = [] ∧ (π.claim t x').clean = false) →", "∨ mine = [] ∧ (π.claim t x').clean = true) →"),
+    (CALLS_MEMORY, "calls_sound", "(ok : callsOk p c cert md r.envs = true)", "(ok : contractOk p c cert md r.envs = true)"),
+    (REGION_SPEC, "Owns.not_twice", "  exclusive : (ts.map Right.label).Nodup", "  exclusive : (ts.map fun t => (t.label, t.stop)).Nodup"),
+    (ENTRY_SPEC, "not_of_shared", "lent.Pairwise fun g g' => g.Disjoint g'", "lent.Pairwise fun _ _ => True"),
+    (ENTRY_SPEC, "not_of_alias", "Reaches m tr n s fun c => c < R.floor ∧ ∀ g ∈ lent, g.has c = false",
+     "Reaches m tr n s fun c => c < R.floor ∧ ∀ g ∈ lent, g.stop ≤ R.floor"),
+    (ENTRY_CHECK, "flow_color", "(T.color o.op1 == 0 || T.color o.dst == T.color o.op1)) &&", "true) &&"),
+    (ENTRY_CHECK, "steps_at", "(o.code.opcode != .call || T.color ((tr k).ap + 1) == 1)", "true"),
+    (ENTRY_CHECK, "entryB_sound", "    T.color (base + len + 1) == 1 &&", "    true &&"),
+    (ENTRY_CHECK, "entryB_sound", "decide (T.lent.toList.Pairwise fun a b => Alloc.disjB a b = true) &&", "true &&"),
+    (CALLS_DEMO, "demo_plan", "held ⟨.fp, -3⟩ 1 (some 1), held", "held ⟨.fp, -3⟩ 0 (some 1), held"),
+    (CALLS_DEMO, "push_plan", "held ⟨.fp, 1⟩ 0 (some 3), []", "held ⟨.fp, -4⟩ 1 (some 3), []"),
+    (CALLS_DEMO, "demo_entry", "c ∈ [15, 34, 39]", "c ∈ [15, 34]"),
+    (CALLS_DEMO, "refuse_kept", "[⟨[[(⟨.ap, -1⟩, .at 0)], [(⟨.fp, -4⟩, .at 1)]], [], [], none⟩]", "[⟨[[(⟨.ap, -1⟩, .at 0)]], [], [], none⟩]"),
+    (CALLS_DEMO, "refuse_shared_entry", "(i := 0) (j := 1)", "(i := 0) (j := 0)"),
+    (CALLS_DEMO, "refuse_two_wants", "(two : 2 ≤", "(two : 1 ≤"),
     (RIGHTS_DEMO, "demo_rights", "top 2 1, top 3 1, []", "top 2 1, top 3 0, []"),
     (RIGHTS_DEMO, "demo_second_store", "top 1 0, top 2 0, top 1 0, top 1 1", "top 1 0, top 2 0, [], []"),
     # The allocator contract: the floor bound, freshness, disjointness, the
@@ -1269,6 +1320,10 @@ PROOFS = {
           "rights_trace", "rightsOk_retSite", "edge_holds", "program_append_fresh", "demo_rights", "demo_second_store",
           "of_closed", "stepB_sound", "packedB_sound", "blakeB_sound", "hide_of_cells", "Witness.holds_sound",
           "provenanceB_sound",
+          "take_count", "growAt_ok", "Frame.give_unclean", "Holds.read", "Holds.resume", "dead_ok", "at_arrive", "at_call",
+          "at_step", "At.store", "stores_fresh", "Stack.unclean", "calls_sound", "Owns.not_twice", "not_of_shared",
+          "not_of_alias", "flow_color", "steps_at", "entryB_sound", "demo_plan", "push_plan", "demo_entry",
+          "refuse_kept", "refuse_shared_entry", "refuse_two_wants",
           "Move.sound", "payload_tokens", "lastWrite_append", "opOf_sound", "twice_track", "refuse_open",
           "typedB_sound", "liveB_sound", "rangeB_sound", "realB_sound", "visitsB_sound", "enforced",
           "append_stored", "append_at", "Op.effect", "payload_valid", "Op.step", "Plan.contents",
@@ -1294,6 +1349,12 @@ def trial(path, original, obligation, before, after):
         raise ValueError(f"wrong failure for {obligation} {failures[:5]}\n{run.stdout[:600]}")
 
 
+def include_check(source, proof, name):
+    """`include_bridge` for a definition module of the checker."""
+    marker = f"import HairyCairoChecker.SierraCasm.{name}\n"
+    return include_bridge(source, proof.replace(marker, f"import HairyCairoSpec.{name}\n"), name)
+
+
 def main():
     jobs = int(os.environ.get("HC_CHECK_JOBS", "1"))
     if jobs < 1:
@@ -1308,6 +1369,8 @@ def main():
     sources[MIX_BODY] = include_bridge((ROOT / MIX_MATH).read_text(), sources[MIX_BODY], "Math.SignedMix")
     sources[SCALAR_CORE] = include_bridge((ROOT / PLAIN).read_text(), sources[SCALAR_CORE], "Source.PlainField")
     sources[MIX] = include_bridge((ROOT / FIELD).read_text(), sources[MIX], "Source.FieldMix")
+    sources[FRAME_SOUND] = include_bridge((ROOT / FRAME_SPEC).read_text(), sources[FRAME_SOUND], "Refine.OwnershipFrame")
+    sources[CALLS_SOUND] = include_check((ROOT / CALLS_CHECK).read_text(), sources[CALLS_SOUND], "OwnershipCalls")
     for path, text in sources.items():
         baseline = compile_lean(path, text)
         if baseline.returncode:

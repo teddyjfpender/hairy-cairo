@@ -73,8 +73,10 @@ def contract_closed(report, assumed, sites=None, makers=None):
     `alloc.segments` closes the scopes it declares at every into_box,
     array_new and blake2s (Memory.writes_sound). Array ownership needs
     `alloc.provenance` as well, and a verified append check: Memory.memory_sound
-    then covers every array_append and array_new of one run. The append check
-    refuses blake2s programs. `alloc.provenance` alone closes nothing.
+    then covers every array_append and array_new of one run. With `alloc.entry`
+    as well, a verified calls check does the same for arrays that cross calls
+    (Memory.calls_sound). Both checks refuse blake2s programs. `alloc.provenance`
+    and `alloc.entry` close nothing without the ids they require.
     `arena.validated` is independent of both (arena_closed). With the default
     empty policy this set is empty."""
     arena = arena_closed(report, assumed)
@@ -91,6 +93,14 @@ def contract_closed(report, assumed, sites=None, makers=None):
         if append["verified"] and not blake:
             arrays = [i for i in contract["fresh"] if report["rows"][i][1] == "array_new"]
             closed |= {(i, scope) for i in arrays + append["fresh"] for scope in scopes}
+        if auto.ENTRY in assumed:
+            calls = report["ownership"]["calls"]
+            scopes, theorem, premise = policy[auto.ENTRY]
+            auto.ensure(theorem == calls["theorem"] and premise == calls["premise"],
+                        "ownership receipt calls differs from the trust policy")
+            if calls["verified"] and not blake:
+                arrays = [i for i in contract["fresh"] if report["rows"][i][1] == "array_new"]
+                closed |= {(i, scope) for i in arrays + calls["fresh"] for scope in scopes}
     return closed | arena
 
 
@@ -108,7 +118,8 @@ def premise_gaps(version, name, route, report, paired, assumed=frozenset(), site
     # A descriptor equation alone cannot establish that the physical write
     # is fresh, nonwrapping, exclusive or in the same composed execution.
     # Memory.memory_sound proves it for every array_new and array_append of a
-    # program, in one run, only under alloc.segments and alloc.provenance together.
+    # program, in one run, only under alloc.segments and alloc.provenance together,
+    # and Memory.calls_sound when arrays cross calls, only with alloc.entry as well.
     for i, site in enumerate(report["rows"]):
         if site is not None and site[1] in ("array_new", "array_append"):
             by_scope.setdefault("array ownership", []).append(i)

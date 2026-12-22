@@ -296,7 +296,7 @@ of the functions that read their sites and makers from an artifact.
 [`check_trust_policy.lean`](../../tools/check_trust_policy.lean) derives that
 list from the definitions and refuses a missing or an unneeded pin. The
 ownership receipt
-(`hc-check/ownership/v7`) keeps `open: ["write freshness"]` and records
+(`hc-check/ownership/v8`) keeps `open: ["write freshness"]` and records
 the contract in a separate `contract` field: the id, the premise
 `HairyCairoSpec.Trust.AllocatorContract`, its `status`, the theorem
 `HairyCairoChecker.V1.Memory.writes_sound`, `verified`
@@ -311,7 +311,11 @@ enforced by a proof`. A third field, `arena`, records `arena.validated`
 ([below](#what-ties-a-dictionary-to-its-own-values)), whose status is `assumed of
 the caller, not enforced by this program`. That field and the policy also carry
 `assumes`, a line for each clause of `ArenaCondition`. The gate requires the text that
-belongs to each id, and prints it whenever that id is on.
+belongs to each id, and prints it whenever that id is on. A fourth field, `calls`,
+records `alloc.entry` ([below](#arrays-that-cross-calls-allocentry-opt-in)), whose status is
+`assumed of the caller and of honest Cairo VM runs, not enforced by this
+program`. It also carries `assumes`, and `entries` lists the pointer arguments of
+each function, which is what a caller of that function promises about.
 
 The release gate (`tools/check_release_coverage.py`) closes an
 allocation line under the contract only when it is run with
@@ -385,8 +389,9 @@ The check refuses, and the row stays open, when an append extends an array
 that a function received or that a callee returned, or when a read through an unplaced
 pointer (a range check, for example) comes between the allocation and the
 append. A function that receives an owned array cannot be accepted under
-these contracts in any case: it may be the root of a run, and then no
-allocation of the run backs its argument.
+these two contracts in any case: it may be the root of a run, and then no
+allocation of the run backs its argument. [The next section](#arrays-that-cross-calls-allocentry-opt-in)
+covers these programs under a third premise.
 
 Measured on both releases with `hc-check/ownership/v7` receipts (coverage regenerated with this checker, gate
 views from `check_release_coverage.gaps_both`, so without the
@@ -436,8 +441,9 @@ prove `AppendProvenance` and the freshness of each store at every
 applies them to a decided 21-step run with a loop and a call, and holds the
 negative controls.
 
-This typed route closes no obligation of an artifact. It would extend the
-append check to rights that cross calls. Still missing:
+This typed route closes no obligation of an artifact. The check that does so for
+arrays that cross calls works on the instruction table instead
+([below](#arrays-that-cross-calls-allocentry-opt-in)). Still missing in the typed route:
 
 - nothing builds the graph and its shapes from a program's checked Sierra
   declarations;
@@ -449,9 +455,97 @@ append check to rights that cross calls. Still missing:
   state, because no allocation of the run backs that array;
 - runs with `blake2s` steps are excluded (`Heap.Valid.plain`).
 
+### Arrays that cross calls (`alloc.entry`, opt-in)
+
+The append check above lets no right cross a call. A second check,
+`Memory.callsOk`, does: **an array parameter carries an append right that
+every call site must supply, and rights come back with the return.** It runs
+on both routes and leaves the first check, its field and its policy meaning as they were.
+
+An untrusted search proposes a plan. For each function the plan has a claim: the rights and
+pointers it wants from every caller, what it gives back in each way of returning
+(a value or a panic, told apart by the cell that is zero in one of them), and whether it, and every
+function it calls, can place all its reads. For each offset it has
+the alternatives of which one holds. `Calls.planOk`
+([`SierraCasm/OwnershipCalls.lean`](../../checker/HairyCairoChecker/SierraCasm/OwnershipCalls.lean))
+decides that the plan is an invariant of the code:
+
+- at a `call`, each right the callee wants is taken from the caller, one for
+  one, and the caller keeps only the others;
+- at a `ret`, one of the claimed alternatives holds, and the caller's kept rights with
+  the returned ones cover the return site;
+- a read keeps the append rights when its target is bounded: it is through a
+  pointer that reaches no owned array, a known distance before an array's end,
+  or in the array at an unknown distance (that gives up this one right and keeps the others). A read
+  that cannot be placed drops every right of the function and, through its claim, of
+  every suspended caller;
+- a function's first frame follows from its signature alone, because it may
+  be the root of a run. `shapeOf` reads the signature. An array in a
+  snapshot is not owned. An array in an enum or a box parameter gives no right;
+- every store of every `array_append` is at the end of an owned right, in
+  every alternative.
+
+`Calls.at_all`
+([`SierraCasm/OwnershipCallsSound.lean`](../../checker/HairyCairoChecker/SierraCasm/OwnershipCallsSound.lean))
+proves the plan at every state of a composed run by induction over its steps, with the
+rights of all suspended callers, so at any call depth and through recursion.
+`Memory.calls_sound` is the theorem of the receipt: for every certified entry and every
+run of the backend theorem, one trace satisfies `Allocated`, `Located`,
+`Written` and `StoresFresh`. The last says that every appended cell is unread
+before, below `2^64`, and in an array the run owns: an allocation of the run, or an array
+argument at or past the end that the caller passed.
+
+**What the caller of the entry function guarantees.**
+[`Trust.EntryContract`](../../spec/HairyCairoSpec/Trust/Entry.lean) is the third named
+premise. It is a hypothesis of the theorem, for the arguments in the signature
+of the function in which the run starts. It has two parts.
+
+| Clause | About | Content |
+|--------|-------|---------|
+| `count`, `prior` | caller | Each owned array argument has one segment, made before the first step |
+| `apart` | caller | No two array arguments share a cell |
+| `ends` | caller | Each end is in its segment, a whole number of elements after the start |
+| `held` | caller | The other pointer arguments are in the entry frame |
+| `arrays`, `opened` | honest VM | A read through a pointer into an array argument, or into a segment the run allocated, stays in that segment |
+| `others` | honest VM and caller | A read through any other pointer (another argument, a stored return address, the builtin-cost cell) stays in memory made before the run, and off the array arguments. So no other argument points into an array that the caller hands over |
+
+A pointer flows by executed copies, immediate offsets and additions (`Flow`).
+The clause `opened` implies `SegmentProvenance` (`EntryContract.provenance`). The premise
+speaks of reads by the run. It cannot say that the caller wrote nothing past the end
+before the call, and the theorem does not claim it.
+
+The id is declared, pinned and not enabled. It counts only with both
+other memory ids: `--assume alloc.segments,alloc.provenance,alloc.entry`.
+**A line closed under it is closed for honest runs only**, as for the
+other two, and only if the caller keeps its part. The accepted execution
+`shared_run` [below](#honest-runs-and-accepted-executions) breaks it wherever
+`alloc.segments` holds, because it breaks `alloc.provenance` there.
+
+Controls, in
+[`SierraCasm/OwnershipCallsControls.lean`](../../checker/HairyCairoChecker/SierraCasm/OwnershipCallsControls.lean):
+
+| Theorem | What it shows |
+|---------|---------------|
+| `demo_callee` | The callee's append in the decided run with a loop and a call is fresh. The first check refuses it (`Append.refuse_callee`) |
+| `demo_entry`, `demo_recursive` | A recursive function that receives its array from outside the run: the entry contract is decided for that run, and the appends of both activations are fresh |
+| `refuse_shared_entry` | The caller passes one array for two parameters: no choice of segments satisfies the contract |
+| `refuse_two_wants` | A call site passes one array for two owned parameters: refused in every plan |
+| `refuse_reuse`, `refuse_kept` | An array used after it was given away: refused in every plan, and for a plan that claims both the old and the returned array |
+| `refuse_unsupplied`, `refuse_dropped_claim` | A call site without the right, and a callee that appends without asking for it |
+| `refuse_entry_claim` | The entry's promise left out of its shape |
+| `refuse_unclean` | A callee that may read anywhere, with a caller that keeps a right |
+
+`tools/check_vm_contracts.py` decides the entry contract on each recorded
+corpus run ([below](#real-runs-of-the-corpus)). The entry function of every corpus program
+receives builtin pointers and gas, never an array. So those runs test the
+clauses about pointers, and `demo_entry` alone tests the promise about arrays.
+
+The check refuses programs with `blake2s`, and code that `verifyWrite` refuses
+(`boxed_enum_gas`, which jumps through a register).
+
 ### Honest runs and accepted executions
 
-Both memory contracts are facts about a run of the honest Cairo VM. Neither
+The memory contracts are facts about a run of the honest Cairo VM. None
 is a fact about every execution that a proof can show. `Casm.Step` reads one
 fixed memory, and a prover chooses that whole memory, including every value a
 hint returns. Nothing in the step relation says that two allocations differ.
@@ -523,6 +617,7 @@ function: every run in every memory returns two arrays that denote `[x]`
 | bounded, below `2^64` | Not a matter of honesty if the proof system bounds addresses (see below). The model does not prove it |
 | heap: at or above the floor, unread before, disjoint, covering, and the exact size of `AllocConstantSize` | Honest VM only (`framed_contract`, `boxed_contract`) |
 | `alloc.provenance` | Honest VM only (`shared_contracts`) |
+| `alloc.entry` | Honest VM only for the clauses about pointers, since it implies `alloc.provenance`. The rest is the caller's promise |
 
 **Which theorem admits these runs.** `Automatic.machineRun` meets the premises
 of `V1.check_sound`. That theorem ends in two alternatives: the values returned
@@ -814,14 +909,17 @@ policy off, 2607 under `arena.validated` and 2039 under all three.
 ### Real runs of the corpus
 
 [`tools/check_vm_contracts.py`](../../tools/check_vm_contracts.py) runs every
-Cairo 2.22.0 corpus program on the Cairo VM, on both routes, and checks both
-contracts on the recorded run. `hc-oracle vm-run` writes the memory, registers
+Cairo 2.22.0 corpus program on the Cairo VM, on both routes, and checks the three
+memory contracts on the recorded run. `hc-oracle vm-run` writes the memory, registers
 and segments as the VM held them, before relocation.
 [`check_vm_contracts.lean`](../../tools/check_vm_contracts.lean) relocates them
 in the VM's way, proposes the allocations, and applies `Traced.check`
 ([`SierraCasm/OwnershipTrace.lean`](../../checker/HairyCairoChecker/SierraCasm/OwnershipTrace.lean)).
 By `Traced.check_sound`, a pass gives the loaded image, a `Trace`,
-`AllocatorContract` and `SegmentProvenance` for that run. The check covers
+`AllocatorContract` and `SegmentProvenance` for that run. `Entry.entryB_sound`
+([`SierraCasm/OwnershipEntry.lean`](../../checker/HairyCairoChecker/SierraCasm/OwnershipEntry.lean))
+gives `EntryContract`, for the shape of the signature of `main` and a color for
+each cell read off the VM's own pointers. The check covers
 `blake2s` and QM31 steps, which `Alloc.contractB` does not read. The older
 checks were compared on the 75 runs per route that are short enough and use only the
 original opcodes, and they agree. The model's memory is total: a cell the VM
@@ -847,6 +945,7 @@ Every forgery was refused:
 | The same, with the moved segment declared empty | 23, 24 |
 | Late allocation; segment one cell short; allocation listed twice; floor above an allocation | 42, 42 each |
 | Empty pointer map | 36, 36 |
+| Entry contract: a pointer argument without a color; one argument claimed as two owned arrays | 88, 89 each |
 | Execution segment one cell short; one register changed | 100, 100 each |
 
 The first and fourth rows are executions of the corpus programs that the step
@@ -857,6 +956,8 @@ What this does not show:
 - It is evidence for these runs, not a proof about the VM. Each program runs
   once, from `main` without arguments, so branches that the run does not take
   are not covered.
+- No entry function of the corpus receives an array, so no run tests what
+  `alloc.entry` asks of a caller about arrays.
 - The test runner gives each dictionary its own segment
   (`no_temporary_segments`). Both contracts were not tested with a runner that
   merges dictionaries through temporary segments. The runs behind the

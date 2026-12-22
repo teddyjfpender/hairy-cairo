@@ -373,11 +373,14 @@ SOURCE_OBLIGATIONS = {
 # field records what the second opt-in contract `alloc.provenance` adds to it.
 # Both are premises about honest VM runs. Accepted executions can break them
 # (docs/spec/02-trust-base.md), so each field carries CONTRACT_STATUS.
+# The `calls` field records what the third opt-in contract `alloc.entry` adds to
+# both: appends to arrays that functions pass to each other. Part of it is a
+# promise of the entry function's caller, and `entries` lists the arguments it is about.
 # The `arena` field records what the opt-in arena condition discharges. It is a
 # premise about the caller, so it has a status of its own.
 CONTRACT_STATUS = "assumed for honest Cairo VM runs, not enforced by a proof"
 OWNERSHIP = {
-    "format": "hc-check/ownership/v7",
+    "format": "hc-check/ownership/v8",
     "theorem": "HairyCairoChecker.V1.Own.program_sound",
     "premises": ["segment layout", "bounded addresses"],
     "open": ["write freshness"],
@@ -404,6 +407,28 @@ OWNERSHIP_APPEND = {
     "theorem": "HairyCairoChecker.V1.Memory.memory_sound",
     "discharges": ["array_append provenance"],
 }
+ENTRY = "alloc.entry"
+ENTRY_STATUS = "assumed of the caller and of honest Cairo VM runs, not enforced by this program"
+# Every clause of EntryContract. The first five are the caller's guarantee.
+ENTRY_ASSUMES = [
+    "count: each array argument the entry function owns has one segment",
+    "prior: the caller made these segments before the first step, outside program, stack and code",
+    "apart: no two array arguments share a cell",
+    "ends: each array ends inside its segment, a whole number of elements after its start",
+    "held: every other pointer argument is in the entry frame",
+    "arrays: a read through a pointer into an array argument stays in its segment",
+    "opened: a read through a pointer into a segment the run allocated stays in that segment",
+    "others: a read through any other pointer stays in memory made before the run and off the array arguments",
+]
+OWNERSHIP_CALLS = {
+    "id": ENTRY,
+    "premise": "HairyCairoSpec.Trust.EntryContract",
+    "status": ENTRY_STATUS,
+    "assumes": ENTRY_ASSUMES,
+    "requires": [ALLOCATOR, PROVENANCE],
+    "theorem": "HairyCairoChecker.V1.Memory.calls_sound",
+    "discharges": ["array_append provenance"],
+}
 ARENA = "arena.validated"
 ARENA_STATUS = "assumed of the caller, not enforced by this program"
 # Every clause of ArenaCondition. Only `accepted` is what the wrapper checks.
@@ -427,8 +452,10 @@ OWNERSHIP_ARENA = {
 # Each dictionary statement and the scope of its obligation.
 ARENA_SITES = {"felt252_dict_new": "external_arena", "felt252_dict_entry_get": "external_dictionary",
                "felt252_dict_entry_finalize": "external_dictionary", "felt252_dict_squash": "external_squash"}
-POLICY_STATUS = {ALLOCATOR: CONTRACT_STATUS, PROVENANCE: CONTRACT_STATUS, ARENA: ARENA_STATUS}
-POLICY_ASSUMES = {ARENA: ARENA_ASSUMES}
+POLICY_STATUS = {ALLOCATOR: CONTRACT_STATUS, PROVENANCE: CONTRACT_STATUS, ENTRY: ENTRY_STATUS,
+                 ARENA: ARENA_STATUS}
+POLICY_REQUIRES = {PROVENANCE: [ALLOCATOR], ENTRY: [ALLOCATOR, PROVENANCE]}
+POLICY_ASSUMES = {ENTRY: ENTRY_ASSUMES, ARENA: ARENA_ASSUMES}
 TRUST_POLICY = ROOT / "tools/trust-policy.json"
 
 
@@ -447,6 +474,7 @@ def trust_policy():
     for c in policy["contracts"]:
         ensure(c["module"] in policy["modules"] and c["contract"] in policy["roots"] and c["id"] not in declared
                and c["status"] == POLICY_STATUS.get(c["id"])
+               and c.get("requires") == POLICY_REQUIRES.get(c["id"])
                and c.get("assumes") == POLICY_ASSUMES.get(c["id"]), "invalid trust policy")
         declared[c["id"]] = (set(c["scopes"]), c["theorem"], c["contract"])
     return declared
@@ -454,7 +482,7 @@ def trust_policy():
 
 def inspect_ownership(sites, receipt):
     """Pin the receipt and recompute its write statements from the Sierra rows."""
-    ensure(isinstance(receipt, dict) and set(receipt) == {*OWNERSHIP, "verified", "writes", "contract", "append", "arena"}
+    ensure(isinstance(receipt, dict) and set(receipt) == {*OWNERSHIP, "verified", "writes", "contract", "append", "calls", "arena"}
            and all(json.dumps(receipt[key]) == json.dumps(value) for key, value in OWNERSHIP.items())
            and type(receipt["verified"]) is bool, "invalid ownership receipt")
     writes = [i for i, site in enumerate(sites) if site is not None and site[1] in OWNERSHIP_WRITES]
@@ -478,6 +506,20 @@ def inspect_ownership(sites, receipt):
     ensure(contract["verified"] or not append["verified"], "ownership receipt append verified without its contract")
     appends = [i for i, site in enumerate(sites) if site is not None and site[1] == "array_append"]
     ensure(append["fresh"] == appends, "ownership receipt append sites differ from the statements")
+    calls = receipt["calls"]
+    ensure(isinstance(calls, dict) and set(calls) == {*OWNERSHIP_CALLS, "verified", "entries", "fresh"}
+           and all(json.dumps(calls[key]) == json.dumps(value) for key, value in OWNERSHIP_CALLS.items())
+           and type(calls["verified"]) is bool and isinstance(calls["entries"], list), "invalid ownership receipt calls")
+    for entry in calls["entries"]:
+        ensure(isinstance(entry, list) and len(entry) == 3 and type(entry[0]) is int and isinstance(entry[1], list)
+               and all(isinstance(a, list) and len(a) == 3 and all(type(x) is int for x in a)
+                       and a[1] == a[0] + 1 and a[1] < -2 and a[2] >= 0 for a in entry[1])
+               and isinstance(entry[2], list) and all(type(x) is int and x < -2 for x in entry[2]),
+               "invalid ownership receipt calls entries")
+        cells = [x for a in entry[1] for x in a[:2]] + entry[2]
+        ensure(len(cells) == len(set(cells)), "invalid ownership receipt calls entries")
+    ensure(contract["verified"] or not calls["verified"], "ownership receipt calls verified without its contract")
+    ensure(calls["fresh"] == appends, "ownership receipt calls sites differ from the statements")
     arena = receipt["arena"]
     ensure(isinstance(arena, dict) and set(arena) == {*OWNERSHIP_ARENA, "verified", "entries", "sites"}
            and all(json.dumps(arena[key]) == json.dumps(value) for key, value in OWNERSHIP_ARENA.items())
@@ -503,6 +545,24 @@ def arena_entries(program):
         return [holds[t["id"]] for t in types if holds[t["id"]]] == [1]
     return [f["id"]["id"] for f in program["funcs"]
             if only(f["signature"]["param_types"]) and only(f["signature"]["ret_types"])]
+
+
+def entry_arrays(program):
+    """For each function, its id and how many arrays it receives and owns.
+
+    An array counts if it is a parameter or a field of a tuple or struct
+    parameter. One in a snapshot is not owned. One in an enum or a box is not followed
+    by the check, which then gives the function no right to it."""
+    decls = {d["id"]["id"]: d["long_id"] for d in program["type_declarations"]}
+
+    def count(ident, depth):
+        kind = decls[ident]["generic_id"]
+        if depth == 0 or kind not in ("Array", "Struct"):
+            return 0
+        if kind == "Array":
+            return 1
+        return sum(count(a["Type"]["id"], depth - 1) for a in decls[ident]["generic_args"] if "Type" in a)
+    return [[f["id"]["id"], sum(count(t["id"], 8) for t in f["signature"]["param_types"])] for f in program["funcs"]]
 
 
 ALLOC_HINTS = ("Core(Core(AllocSegment { ", "Core(Core(AllocConstantSize { ")
@@ -610,6 +670,8 @@ def inspect_operations(version, raw, report, rules, backend=None):
     inspect_ownership(sites, report["ownership"])
     ensure(report["ownership"]["arena"]["entries"] == arena_entries(program),
            "ownership receipt arena entries differ from the signatures")
+    ensure([[ident, len(arrays)] for ident, arrays, _ in report["ownership"]["calls"]["entries"]]
+           == entry_arrays(program), "ownership receipt calls entries differ from the signatures")
     return counts, missing
 
 

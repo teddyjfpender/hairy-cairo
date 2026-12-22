@@ -49,6 +49,12 @@ import HairyCairoChecker.SierraCasm.OwnershipComposed
 import HairyCairoChecker.SierraCasm.OwnershipAppend
 import HairyCairoChecker.SierraCasm.OwnershipAppendControls
 import HairyCairoChecker.SierraCasm.OwnershipMemory
+import HairyCairoChecker.SierraCasm.OwnershipCalls
+import HairyCairoChecker.SierraCasm.OwnershipCallsSearch
+import HairyCairoChecker.SierraCasm.OwnershipCallsSound
+import HairyCairoChecker.SierraCasm.OwnershipCallsMemory
+import HairyCairoChecker.SierraCasm.OwnershipCallsControls
+import HairyCairoChecker.SierraCasm.OwnershipEntry
 import HairyCairoChecker.SierraCasm.OwnershipProvenance
 import HairyCairoChecker.SierraCasm.OwnershipTrace
 import HairyCairoChecker.SierraCasm.OwnershipAdversary
