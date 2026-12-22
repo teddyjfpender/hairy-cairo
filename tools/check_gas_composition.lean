@@ -277,6 +277,12 @@ private def dictCall (forged : Bool) : V1.Sierra :=
       squashOf 21) dictLibs
     [dictFunc, ⟨1, 5, [(4, 2), (5, 1), (20, 7), (21, 8)], [2, 1, 7]⟩]
 
+/-- `0: entry_get(d, key) -> (e, v); 1: entry_finalize(e, v) -> (d'); 2: return d'` on a
+dictionary parameter: no allocation and no squash. -/
+private def dictParam : V1.Sierra :=
+  program #[.invoke 31 [21, 9] [⟨none, [22, 23]⟩], .invoke 32 [22, 23] [⟨none, [24]⟩], .ret [4, 5, 24]]
+    dictLibs [⟨0, 0, [(4, 2), (5, 1), (21, 8), (9, 4)], [2, 1, 8]⟩]
+
 /-- Follow the pointer of builtin `k` and decide its conditions at every reached statement, as
 `Gas.Tariff.check` does. -/
 private def track (p : V1.Sierra) (c : Gas.Costs) (k : Nat) : Except String Unit := do
@@ -355,14 +361,17 @@ def main : IO Unit := do
     ⟨"x", [(12, "jump", [-5]),
       (17, "storage_read_syscall", [Gas.constCost 10 0 0 0, Gas.constCost 10 0 0 0])], [], [(0, zeros)], []⟩ [0]
   -- Dictionaries: the ledger's third account, credited at each access and drawn at the squash,
-  -- under SEGMENT-ARENA-VALIDATED (the arena sites are the allocation and the squash).
-  accepts "dictionary accessed and squashed" dictOnce (dictCosts) [] [(0, 12830, z)] [] [0, 3]
+  -- under SEGMENT-ARENA-VALIDATED (the arena sites are the dictionary statements).
+  accepts "dictionary accessed and squashed" dictOnce (dictCosts) [] [(0, 12830, z)] [] [0, 1, 2, 3]
   let noDeposit := "OBL-GAS-COMPOSE:"
   refuses "access that does not prepay its squash" dictOnce (dictCosts 5010) [] noDeposit
   accepts "dictionary around a paid loop" dictLoop
-    { dictCosts with libfuncs := (36, "rename", [0]) :: (dictCosts).libfuncs, usages := [(1, zeros)] } [1] [(0, 8080, z)] [] [0, 6]
+    { dictCosts with libfuncs := (36, "rename", [0]) :: (dictCosts).libfuncs, usages := [(1, zeros)] } [1] [(0, 8080, z)] [] [0, 2, 3, 6]
   accepts "dictionary squashed by a callee" (dictCall false) (dictCosts) []
-    [(0, 13030, z), (5, 5910, z)] [] [0, 5]
+    [(0, 13030, z), (5, 5910, z)] [] [0, 1, 2, 5]
+  -- A dictionary parameter that is only accessed still names the contract: its credit is read off
+  -- the arena's table, at the entry and in the returned value.
+  accepts "dictionary parameter only accessed" dictParam (dictCosts) [] [(0, 5220, z)] [] [0, 1]
   let credit := "dictionary credit is not accounted for"
   refuses "callee handed a value that is no dictionary" (dictCall true) (dictCosts) [] credit
   refuses "squash of a computed value" (program (#[newDict, .invoke 19 [21, 9] [⟨none, [24]⟩]] ++

@@ -1,5 +1,6 @@
 import HairyCairoChecker.Trust.Host
 import HairyCairoChecker.Gas.Compose
+import HairyCairoSpec.Trust.Qualify.Arena
 import HairyCairoSpec.Trust.Qualify.Footer
 
 /-! # Non-vacuity and refusal tests for the runner and host contracts
@@ -319,6 +320,12 @@ theorem empties_refute_distinct_starts :
     have a := h 2 (by decide) (by decide)
     have b := h 3 (by decide) (by decide)
     exact absurd (a.trans b.symm) (by decide)
+
+/-- **The gas contract is a different one.** The same heap satisfies `ArenaContract`
+(`empties_arena`) and is not a validated table: each segment starts where the previous one ends,
+not one cell after it. So `runtime.segment_arena` does not give `runtime.segment_arena_gas`. -/
+theorem empties_refute_gas_arena : ¬ (⟨10, 4⟩ : Gas.Arena).Valid emptyHeap :=
+  Gas.Arena.not_valid_of_adjacent (i := 0) (e := Felt.ofNat' 758) (by decide) (by decide) (by decide)
 
 /-- **Refutable.** A nonempty segment whose start a later slot shares breaks
 the arena conditions. -/

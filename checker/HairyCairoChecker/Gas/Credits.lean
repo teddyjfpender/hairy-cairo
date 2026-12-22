@@ -229,6 +229,12 @@ def newAt (i : Nat) : Bool :=
   | some (.dictNew, _, _) => true
   | _ => false
 
+/-- Statement `i` opens or closes a dictionary entry. -/
+def accessAt (i : Nat) : Bool :=
+  match sourceAt p md i with
+  | some (.dictGet, _, _) | some (.dictFinalize, _, _) => true
+  | _ => false
+
 /-- The credit statement `i` deposits: that of one record at an access. -/
 def depositAt (i : Nat) : Int :=
   match sourceAt p md i with

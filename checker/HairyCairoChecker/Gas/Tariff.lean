@@ -705,7 +705,7 @@ theorem Tariffed.row (T : Tariffed p cs cert md r C) (H : Sierra.RunContext) (A 
         rcases tk with ⟨sem, args, brs, hp, -, rel, V, rv, hv⟩ | ⟨e, ps, args, xs, hp, -⟩
         · simp only at hp rel rv hv
           obtain rfl := strict_of_tracked hp _ _ _ src rfl
-          have bound := arena (by simp [Composed.arena, arena_of_dict (p := p) (md := md) d (.inr sq)])
+          have bound := arena (by simp [Composed.arena, arena_of_dict (p := p) (md := md) d (.inl (.inr sq))])
           exact (HairyCairoSpec.Gas.squash_spends bound.valid
             (bound.squash i V args brs vals rv hp hv) rel).2
         · simp only at hp

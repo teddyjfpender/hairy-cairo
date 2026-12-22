@@ -898,7 +898,7 @@ GAS_HOST_POLICY = "starknet_os.syscall_gas"
 GAS_HOST_CONTRACT = ("at every syscall invocation reached from the entry, the record read at the System pointer "
                      "it passes has response gas <= request gas (the OS's cost is paid from the gas handed over)")
 GAS_HOST_KEYS = {"host_assumption", "host_predicate", "host_contract", "host_sites"}
-# A composition whose domain allocates or squashes a dictionary is proved only under the named
+# A composition whose domain allocates, accesses or squashes a dictionary is proved only under the named
 # contract SEGMENT-ARENA-VALIDATED (HairyCairoSpec.Gas.ArenaHost, likewise a hypothesis): the
 # builtin's table is validated and each reached allocation and squash uses a row of it. It has its
 # own fields and its own trust-policy id, GAS_ARENA_POLICY. A receipt that needs both contracts
@@ -934,11 +934,17 @@ def syscall_statements(program):
             if set(st) == {"Invocation"} and names[st["Invocation"]["libfunc_id"]["id"]].endswith("_syscall")]
 
 
+ARENA_LIBFUNCS = frozenset({"felt252_dict_new", "felt252_dict_entry_get", "felt252_dict_entry_finalize",
+                            "felt252_dict_squash"})
+
+
 def arena_statements(program):
-    """Indices of the program's dictionary allocations and squashes, read independently."""
+    """Indices of the program's dictionary statements, read independently.
+
+    An access counts too: the credit of a dictionary parameter is read off the same table."""
     names = {d["id"]["id"]: d["long_id"]["generic_id"] for d in program["libfunc_declarations"]}
     return [i for i, st in enumerate(program["statements"]) if set(st) == {"Invocation"}
-            and names[st["Invocation"]["libfunc_id"]["id"]] in ("felt252_dict_new", "felt252_dict_squash")]
+            and names[st["Invocation"]["libfunc_id"]["id"]] in ARENA_LIBFUNCS]
 
 
 def arena_sites(program, sites):
@@ -992,7 +998,7 @@ def inspect_gas_composition(program, report):
     A receipt with status GAS_CONDITIONAL_STATUS is the same proof under the named
     contracts STARKNET-SYSCALL-GAS-HOST, SEGMENT-ARENA-VALIDATED or both: it must
     also carry exactly the fields of each contract it needs, and their sites must
-    be this program's syscalls, and its dictionary allocations and squashes. It is
+    be this program's syscalls, and its dictionary statements. It is
     validated here but never reported as discharging. Returns whether the receipt
     discharges without any such assumption.
     """

@@ -420,7 +420,9 @@ relies on the named contract **SEGMENT-ARENA-VALIDATED**
 (`HairyCairoSpec.Gas.ArenaHost`,
 [02-trust-base.md](02-trust-base.md)): the table is validated, and every
 allocation and squash reached from the entry uses a row of it. It is a
-hypothesis of the theorem, vacuous for a program without dictionaries.
+hypothesis of the theorem, vacuous for a program without dictionary
+statements. A program that only accesses a dictionary parameter needs it
+too, because the parameter's credit is read off that table.
 A receipt that needs it has status `discharged-assuming-host` and
 carries `arena_assumption`, `arena_predicate`, `arena_contract` and
 `arena_sites`. The gate counts it only with the trust-policy id

@@ -95,8 +95,11 @@ ID_CHECKS = {
 }
 # Policy ids no o2-run check evaluates: they are assumed on every run. Each
 # execution that uses one is an enumerated skip, so it can never qualify.
-# dictionary_arena does not check that arena rows are adjacent, which
-# runtime.segment_arena_gas (ArenaHost) states. No check follows the pointers
+# runtime.segment_arena_gas (ArenaHost) describes the arena table after its
+# validation, where a segment starts one cell after the previous one. The pinned
+# runner does not run that step: there it starts where the previous one ends, so
+# the contract is false of a run with adjacent dictionaries and no check of this
+# runner could support it. No check follows the pointers
 # derived from an allocation, which alloc.provenance is about.
 UNCHECKED = frozenset({"host.returned_block", "runtime.segment_arena_gas", "alloc.provenance"})
 # Each AIR id with its segment kind (Kind.typeName), its o2-run and

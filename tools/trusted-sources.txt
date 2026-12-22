@@ -80,7 +80,8 @@ spec/HairyCairoSpec/Cost Model
 # and the next row one cell after, and every felt252_dict_new and
 # felt252_dict_squash reached from the entry uses a row of it). It is what the
 # runner's segment-arena finalization is relied on for; it is a hypothesis of
-# Compose.Composed.discharges for programs with dictionaries, never an axiom.
+# Compose.Composed.discharges for programs with a dictionary statement (a program
+# that only accesses a dictionary parameter included), never an axiom.
 # Such receipts have status discharged-assuming-host and name it in
 # arena_assumption, and the release gate counts them only under the
 # trust-policy id runtime.segment_arena_gas (contract Gas.ArenaHost; --assume /
@@ -107,7 +108,7 @@ spec/HairyCairoSpec/Sierra/Libfuncs Stride System Tuples Uint Words
 spec/HairyCairoSpec/Source Addition Addresses Closed Contract Conversions Equality FieldMix FiniteSource GasBalance GuaranteeSource PlainField Policy Reader SignedPrograms
 spec/HairyCairoSpec/Source/Core Program
 spec/HairyCairoSpec/Trust Allocator Contracts Host Model Qualify Runtime Provenance
-spec/HairyCairoSpec/Trust/Qualify Alloc Footer RangeCheck Syscall
+spec/HairyCairoSpec/Trust/Qualify Alloc Arena Footer RangeCheck Syscall
 spec/HairyCairoSpec/Verify Falcon FalconAccount FalconChallenge FalconFixed FalconGraph FalconIntervals FalconInverse FalconKey
 spec/HairyCairoSpec/Verify FalconLane FalconPacking FalconPairs FalconPublic FalconRounds FalconSponge FalconTables FalconTransform
 

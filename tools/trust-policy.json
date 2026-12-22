@@ -4,7 +4,7 @@
   "enabled": [],
   "modules": {
     "checker/HairyCairoChecker/SierraCasm/RcSound.lean": "b5b85570659d835ef300ef7289005fe45346ab1de3eccec11f8432a003c9a881",
-    "spec/HairyCairoSpec/Gas/Arena.lean": "3b0598e8f39338be8d656f4f433d9d71db7abf9e2cd6e981a4fd33f07920fe91",
+    "spec/HairyCairoSpec/Gas/Arena.lean": "7200e4ed58f8893d922a4aba13ed8e40f9010b94682c20f3ab43a8b6fa5d5083",
     "spec/HairyCairoSpec/Gas/Host.lean": "0667332c1cceed646957a7b8c02c08cb430bed969d01aa0bc9a09b54a3d8a5bc",
     "spec/HairyCairoSpec/Trust/Allocator.lean": "bb835ee0388e89903ce5adb22990fcf405a4807619b7bac178e156f67a144bea",
     "spec/HairyCairoSpec/Trust/Contracts.lean": "42e7b06260039e2bff70fe3b4627e49c93988b9443aff053c52dd4d060b472a6",
@@ -87,7 +87,8 @@
       ],
       "premises": [
         "HairyCairoSpec.Gas.ArenaHost: the segment arena's table is validated (each row's start is at most its end, and the next row starts one cell after it), and every felt252_dict_new and felt252_dict_squash reached from the entry uses a row of it",
-        "required only for programs whose composed gas receipt has status discharged-assuming-host and names SEGMENT-ARENA-VALIDATED in arena_assumption",
+        "the table is the one after the segment arena's validation, which places each segment one cell after the previous one; the pinned cairo-lang-runner does not run it, so its runs with adjacent dictionary segments do not satisfy the contract (HairyCairoSpec.Gas.Arena.not_valid_of_adjacent)",
+        "required only for programs whose composed gas receipt has status discharged-assuming-host and names SEGMENT-ARENA-VALIDATED in arena_assumption; every program with a dictionary statement does, also one that only accesses a dictionary parameter",
         "receipt entry bound gas+credit(entry)+wallet(entry)+sum(price*token_wallet(entry))<2^64, with credit(entry) = 5020 per record of the dictionaries passed to the entry (Compose.Composed.discharges precondition)"
       ],
       "route": "none",
@@ -492,7 +493,8 @@
         "external_arena"
       ],
       "premises": [
-        "at each logged felt252_dict_new, the arena's counts and next info slot fit without wrapping, finalization does not exceed allocation, and an allocated slot whose start a later slot shares is an empty segment (ArenaFresh)"
+        "at each logged felt252_dict_new, the arena's counts and next info slot fit without wrapping, finalization does not exceed allocation, and an allocated slot whose start a later slot shares is an empty segment (ArenaFresh)",
+        "a different contract from runtime.segment_arena_gas: that one with the counter bounds gives ArenaFresh (HairyCairoSpec.Trust.arenaFresh_of_valid), and ArenaFresh does not give it"
       ],
       "route": "none",
       "production": true,

@@ -77,8 +77,10 @@ loops. An access deposits 5020 of its 5120 (its own fee is the remaining 100); t
 of its dictionary's credit, and what the refund leaves is its value-dependent cost (`dynAt`), which
 is never negative. How many records a dictionary has is read off the segment arena's table, so this
 rests on the named contract `HairyCairoSpec.Gas.ArenaHost` (SEGMENT-ARENA-VALIDATED): a
-*hypothesis* of `Composed.sound` and `Composed.discharges`, needed only when the domain allocates
-or squashes a dictionary (`Composed.arena`; the statements are `arenaSites`). It is separate from
+*hypothesis* of `Composed.sound` and `Composed.discharges`, needed only when the domain has a
+dictionary statement (`Composed.arena`; the statements are `arenaSites`). That includes a program
+that only accesses a dictionary it was given: its credit, in the entry bound and in the returned
+value, counts records only if the table is the validated one. It is separate from
 the syscall contract: a receipt names each one it needs, and the release gate has a separate
 opt-in for each.
 
@@ -666,9 +668,11 @@ def hostSites (p : V1.Sierra) (md : Meta) (own : Array Slot) : List Nat :=
 
 /-! ## Dictionary statements (SEGMENT-ARENA-VALIDATED) -/
 
-/-- The allocations and squashes of the domain: where the ledger relies on the arena contract. -/
+/-- The dictionary statements of the domain: allocations and squashes, where the ledger uses the
+arena contract, and entry accesses, whose credit is read off the same table. -/
 def arenaSites (p : V1.Sierra) (md : Meta) (own : Array Slot) : List Nat :=
-  (List.range own.size).filter fun i => inDom own i && (newAt p md i || squashAt p md i)
+  (List.range own.size).filter fun i =>
+    inDom own i && (newAt p md i || squashAt p md i || accessAt p md i)
 
 /-! ## The receipt -/
 
@@ -714,8 +718,8 @@ abbrev w (c : Composed p md r) : Nat → Int := c.pricing.settlement.solution.re
 abbrev amt (c : Composed p md r) : Nat → Int := c.pricing.settlement.solution.amount
 /-- The composition relies on the syscall host contract: its domain contains a syscall. -/
 def host (c : Composed p md r) : Bool := !(hostSites p md c.own).isEmpty
-/-- The composition relies on the segment-arena contract: its domain allocates or squashes a
-dictionary. -/
+/-- The composition relies on the segment-arena contract: its domain allocates, accesses or
+squashes a dictionary. -/
 def arena (c : Composed p md r) : Bool := !(arenaSites p md c.own).isEmpty
 /-- The ledger view in run context `H` with segment arena `A`. -/
 abbrev L (c : Composed p md r) (H : Sierra.RunContext) (A : Arena) : Layout :=
@@ -779,9 +783,9 @@ theorem host_of_syscall {own : Array Slot} {i : Nat} {op : Sierra.SystemCall} {a
   | nil => rw [h] at mem; cases mem
   | cons _ _ => rfl
 
-/-- An allocation or squash of the domain is an arena site. -/
+/-- An allocation, squash or access of the domain is an arena site. -/
 theorem arena_of_dict {own : Array Slot} {i : Nat} (d : inDom own i = true)
-    (h : newAt p md i = true ∨ squashAt p md i = true) : (arenaSites p md own).isEmpty = false := by
+    (h : (newAt p md i = true ∨ squashAt p md i = true) ∨ accessAt p md i = true) : (arenaSites p md own).isEmpty = false := by
   have mem : i ∈ arenaSites p md own := by
     unfold arenaSites
     simp only [List.mem_filter, List.mem_range, Bool.and_eq_true, Bool.or_eq_true]
@@ -789,6 +793,13 @@ theorem arena_of_dict {own : Array Slot} {i : Nat} (d : inDom own i = true)
   cases h : arenaSites p md own with
   | nil => rw [h] at mem; cases mem
   | cons _ _ => rfl
+
+/-- **Accesses alone need the contract.** A composition whose domain opens or closes an entry of a
+dictionary relies on the segment-arena contract, also when the program neither allocates nor
+squashes one. -/
+theorem Composed.arena_of_access {r : Report} (c : Composed p md r) {i : Nat}
+    (d : inDom c.own i = true) (h : accessAt p md i = true) : c.arena = true := by
+  simp [Composed.arena, arena_of_dict (p := p) (md := md) d (.inr h)]
 
 theorem plain_of_tracked {impl : Impl} (h : tracked impl = true) : plainImpl impl = true := by
   cases impl <;> simp_all [tracked, plainImpl]
@@ -1238,7 +1249,7 @@ theorem dyn_nonneg (c : Composed p md r) (H : Sierra.RunContext) (A : Arena)
   split
   case isFalse => exact Int.le_refl _
   rename_i sq
-  have site := arena_of_dict (p := p) (md := md) d (.inr sq)
+  have site := arena_of_dict (p := p) (md := md) d (.inl (.inr sq))
   have bound := arena (by simp [Composed.arena, site])
   unfold squashAt at sq
   split at sq
@@ -1263,7 +1274,7 @@ theorem invoke_credit (c : Composed p md r) (H : Sierra.RunContext) (A : Arena)
   intro V vals outs rv hv rel len'
   refine ⟨c.dyn_nonneg H A arena dom hp rv hv rel, ?_⟩
   refine branch_credit credit (strict_of_tracked hp) (fun nw => ?_) (widths i V rv) hv rel len'
-  have site := arena_of_dict (p := p) (md := md) dom (.inl nw)
+  have site := arena_of_dict (p := p) (md := md) dom (.inl (.inl nw))
   have bound := arena (by simp [Composed.arena, site])
   unfold newAt at nw
   split at nw
@@ -1591,8 +1602,8 @@ When the domain contains a syscall (`c.host`), the run must also satisfy the nam
 STARKNET-SYSCALL-GAS-HOST at this entry
 (`HairyCairoSpec.Gas.SyscallGasHost (strictMeaning p md) H f.entry V`: every syscall invocation
 reached from `(f.entry, V)` reads, at the System pointer it passes, a record whose response gas is
-at most its request gas); otherwise that hypothesis is vacuous. When it allocates or squashes a
-dictionary (`c.arena`), the run must satisfy the named segment-arena contract
+at most its request gas); otherwise that hypothesis is vacuous. When it allocates, accesses or
+squashes a dictionary (`c.arena`), the run must satisfy the named segment-arena contract
 SEGMENT-ARENA-VALIDATED for the table `A`
 (`HairyCairoSpec.Gas.ArenaHost (strictMeaning p md) H f.entry V A`); otherwise that hypothesis is
 vacuous too and `A` is irrelevant. -/

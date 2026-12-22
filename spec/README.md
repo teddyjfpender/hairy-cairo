@@ -74,7 +74,7 @@ ledger's second account (`Gas/Ledger`, `resVal`, `resFlow`). `Gas/Squash` bounds
 `felt252_dict_squash`'s refund by the dictionary's entry count (`squash_refund_le`, by induction
 over the squash loop). `Gas/Arena` names the second opt-in contract, SEGMENT-ARENA-VALIDATED
 (`ArenaHost`: the segment arena's table is validated and every reached dictionary allocation and
-squash uses a row of it), values a dictionary pointer at `5020` per record since its segment's
+squash uses a row of it; a program that only accesses a dictionary parameter names it too), values a dictionary pointer at `5020` per record since its segment's
 start, and proves that this credit pays for a squash's steps, range checks and refund
 (`squash_paid`). `Gas/Credit` proves how the credit moves through structs, enums, locals and
 dictionary libfuncs; it is the ledger's third account (`Layout.cred`).

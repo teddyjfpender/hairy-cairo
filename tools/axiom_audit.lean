@@ -190,4 +190,6 @@ explicitly so that its axioms appear in the log next to the totals. -/
 #print axioms HairyCairoChecker.Gas.Credits.ret_credit
 #print axioms HairyCairoChecker.Gas.Credits.widths_reach
 #print axioms HairyCairoChecker.Gas.Compose.arena_of_dict
+#print axioms HairyCairoChecker.Gas.Compose.Composed.arena_of_access
+#print axioms HairyCairoSpec.Trust.arenaFresh_of_valid
 #print axioms HairyCairoChecker.Gas.Tariff.Tariffed.squashed

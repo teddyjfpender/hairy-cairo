@@ -25,9 +25,14 @@ the segment arena's validation, which runs outside the program. `ArenaHost` stat
 contract: `Arena.Valid` (every row's start is at most its end, and the next row starts one cell
 after it) and, at every `felt252_dict_new` and `felt252_dict_squash` reached from the entry, the
 row used is a row of that table. It is **not** an axiom and is never assumed globally: it is a
-hypothesis of the whole-program theorem, required only when the composed program allocates or
-squashes a dictionary, named in the receipt, and counted by the release gate only on an explicit
+hypothesis of the whole-program theorem, required only when the composed program allocates,
+accesses or squashes a dictionary, named in the receipt, and counted by the release gate only on an explicit
 opt-in. It says nothing about keys, values, the number of records or gas.
+
+`Arena.Valid` describes the table after that validation, which places each segment one cell after
+the previous one. The pinned `cairo-lang-runner` does not run it: there a segment starts where the
+previous one ends, so a run with two adjacent dictionary segments does not satisfy the contract
+(`Arena.not_valid_of_adjacent`). `Trust/Qualify/Arena.lean` relates it to `Trust.ArenaFresh`.
 -/
 
 namespace HairyCairoSpec.Gas
@@ -325,6 +330,14 @@ def ArenaHost (P : Nat → Option PStmt) (H : RunContext) (i0 : Nat) (V0 : Env V
 /-- The empty table is validated in every memory. -/
 theorem Arena.valid_empty (info : Felt) (H : Sierra.Heap) : (⟨info, 0⟩ : Arena).Valid H :=
   ⟨fun _ h => absurd h (Nat.not_lt_zero _), fun _ _ _ h => absurd h (Nat.not_lt_zero _)⟩
+
+/-- **Unvalidated layout.** A table in which a segment starts exactly where the previous one ends,
+as an ordinary runner lays segments out, is not validated. -/
+theorem Arena.not_valid_of_adjacent {A : Arena} {H : Sierra.Heap} {i : Nat} {e : Felt}
+    (lt : i + 1 < A.size) (stop : H (A.row i + 1) = some e) (start : H (A.row (i + 1)) = some e) :
+    ¬ A.Valid H := fun ok => by
+  have := ok.next i e e lt stop start
+  omega
 
 /-- The contract constrains only reached allocations and squashes: a program with neither satisfies
 it in every run, whatever its memory holds. -/

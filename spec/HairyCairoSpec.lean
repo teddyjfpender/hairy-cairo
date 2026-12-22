@@ -15,6 +15,7 @@ import HairyCairoSpec.Trust.Host
 import HairyCairoSpec.Trust.Model
 import HairyCairoSpec.Trust.Qualify
 import HairyCairoSpec.Trust.Qualify.Alloc
+import HairyCairoSpec.Trust.Qualify.Arena
 import HairyCairoSpec.Trust.Qualify.Footer
 import HairyCairoSpec.Trust.Qualify.RangeCheck
 import HairyCairoSpec.Trust.Qualify.Syscall

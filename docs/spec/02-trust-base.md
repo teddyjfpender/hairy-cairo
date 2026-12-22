@@ -293,7 +293,7 @@ below. `make audit-axioms` also checks every id against its Lean label
 | Id | Scopes | Contract | Premises, all assumed together |
 |----|--------|----------|--------------------------------|
 | `starknet_os.syscall_gas` | `gas_metadata` | `Gas.SyscallGasHost` ([`Gas/Host.lean`](../../spec/HairyCairoSpec/Gas/Host.lean)), a hypothesis of `Gas.Compose.Composed.discharges`; the receipt names it `STARKNET-SYSCALL-GAS-HOST` | (1) At every syscall invocation reached from the entry, the record read at the System pointer it passes has response gas at most its request gas, the OS's own cost paid from the gas handed over. (2) Used only by receipts with status `discharged-assuming-host`. (3) The receipt's priced entry bound holds |
-| `runtime.segment_arena_gas` | `gas_metadata` | `Gas.ArenaHost` ([`Gas/Arena.lean`](../../spec/HairyCairoSpec/Gas/Arena.lean)), a hypothesis of `Gas.Compose.Composed.discharges`; the receipt names it `SEGMENT-ARENA-VALIDATED` | (1) The segment arena's table is validated: each row's start is at most its end and the next row starts one cell after it. (2) Every `felt252_dict_new` and `felt252_dict_squash` reached from the entry uses a row of that table. (3) Used only by receipts with status `discharged-assuming-host`. (4) The receipt's priced entry bound holds, including the credit of dictionaries passed in |
+| `runtime.segment_arena_gas` | `gas_metadata` | `Gas.ArenaHost` ([`Gas/Arena.lean`](../../spec/HairyCairoSpec/Gas/Arena.lean)), a hypothesis of `Gas.Compose.Composed.discharges`; the receipt names it `SEGMENT-ARENA-VALIDATED` | (1) The segment arena's table is validated: each row's start is at most its end and the next row starts one cell after it. (2) Every `felt252_dict_new` and `felt252_dict_squash` reached from the entry uses a row of that table. A program that only accesses a dictionary parameter needs premise (1) as well. (3) Used only by receipts with status `discharged-assuming-host`. (4) The receipt's priced entry bound holds, including the credit of dictionaries passed in |
 | `alloc.segments` | `allocation` | `Trust.AllocatorContract` ([`Trust/Allocator.lean`](../../spec/HairyCairoSpec/Trust/Allocator.lean)), consumed by `V1.Memory.writes_sound`; see the allocator contract below | The relocation, registers, bounded, allocations and heap clauses of the table below, assumed together for one trace |
 | `alloc.provenance` | `array ownership` | `Trust.SegmentProvenance` ([`Trust/Provenance.lean`](../../spec/HairyCairoSpec/Trust/Provenance.lean)), consumed with `Trust.AllocatorContract` by `V1.Memory.memory_sound`; see segment provenance below | Counts only together with `alloc.segments`. A `[[p] + k]` operand whose pointer was derived by executed copies and immediate offsets from the base an `AllocSegment` hint returned reads a cell of that segment |
 | `air.range_check` | `range_check` | `V1.RcAir` ([`RcSound.lean`](../../checker/HairyCairoChecker/SierraCasm/RcSound.lean)), consumed by `V1.check_rc` | (1) `RcAir`: the received `RangeCheck` pointer `P` is below `2^64` and every cell from `P` to the returned `RangeCheck` pointer is below `2^128`. (2) The run has fewer than `2^64` steps (`hN`). (3) The code is loaded with `base + \|bytecode\| + 2^32 < 2^64` (`hbase`) |
@@ -925,7 +925,7 @@ declared id and names the checks the driver uses.
 | `alloc.segments` | `AllocatorContract` gives freshness at every `into_box`, `array_new` and `blake2s` output write (`Memory.writes_sound`) | `segments_disjoint`, `segment_allocations`, on every run. The relocation, register and read-coverage clauses are not checked | `AllocatorContract` | no: route `none` |
 | `alloc.provenance` | `SegmentProvenance` with `AllocatorContract` gives freshness at every `array_append` store of a program that passes the append check (`Memory.memory_sound`) | none | `SegmentProvenance`. No check follows the pointers derived from an allocation | no: no check |
 | `starknet_os.syscall_gas` | `SyscallGasHost` with the entry bound gives the gas composition of programs with syscalls (`Composed.discharges`) | `syscall_gas`, on every run with a logged syscall | `SyscallGasHost` | no: route `none` |
-| `runtime.segment_arena_gas` | `ArenaHost` with the entry bound gives the gas composition of programs with dictionaries (`Composed.discharges`) | none | `ArenaHost`. `dictionary_arena` does not check that arena rows are adjacent | no: no check |
+| `runtime.segment_arena_gas` | `ArenaHost` with the entry bound gives the gas composition of programs with dictionaries (`Composed.discharges`) | none | `ArenaHost`. It describes the validated table, which the pinned runner does not produce: its runs with adjacent dictionaries do not satisfy it | no: no check |
 
 An id with no check is listed in the report as skipped on every execution
 that uses it (`no-runtime-check`), so it cannot qualify. `external_dictionary`
@@ -1254,8 +1254,11 @@ the dictionary's contents or its values is assumed. The scopes
 `external_arena`, `external_squash` and `external_dictionary` are
 unaffected and stay separate obligations. The contract is a hypothesis
 of `Composed.discharges` and `Tariffed.total`, not an axiom, and is
-required only when the composition domain allocates or squashes a
-dictionary. Such a receipt has status `discharged-assuming-host` and
+required only when the composition domain has a dictionary statement
+(allocation, entry access or squash). A program that only accesses a
+dictionary parameter needs it too (`Composed.arena_of_access`): the
+credit in its entry bound and in its returned value is read off the
+table. Such a receipt has status `discharged-assuming-host` and
 names the assumption in `arena_assumption`, with `arena_predicate`,
 `arena_contract` and `arena_sites`, which the gate checks against the
 program. The gate does not count it unless the trust policy names its id
@@ -1263,8 +1266,20 @@ program. The gate does not count it unless the trust policy names its id
 `HC_ASSUME=runtime.segment_arena_gas`). A receipt that names both
 contracts counts only when both ids are assumed. This id is separate
 from `runtime.segment_arena` (`Trust.ArenaFresh`), which closes only
-`external_arena` rows. No lemma relates the two contracts, and assuming
-one never counts the other's rows.
+`external_arena` rows, and assuming one never counts the other's rows.
+[`Trust/Qualify/Arena.lean`](../../spec/HairyCairoSpec/Trust/Qualify/Arena.lean)
+relates them. A validated table gives the slot condition of `ArenaFresh`,
+because its starts strictly increase. The counter bounds are not part of
+`ArenaHost`, so `arenaFresh_of_valid` takes them as a premise. The
+converse fails (`HostTests.empties_refute_gas_arena`).
+
+**Which runs satisfy it.** `Arena.Valid` requires the next segment to
+start one cell after the previous one ends. The segment arena's
+validation arranges that. The pinned `cairo-lang-runner` does not run
+it and lays segments out end to end, so the four-dictionary program of
+the contract runs does not satisfy `ArenaHost`. A `gas_metadata` row
+counted under this id says nothing about such a run. The id has no
+runtime check and cannot qualify.
 
 At a function that takes a `Felt252Dict` parameter, the entry bound also
 contains the credit of that dictionary (`credit(entry)`: 5020 for each

@@ -256,6 +256,28 @@ class TestAutomaticCoverage(TestCase):
             with self.subTest(receipt=receipt), self.assertRaises(ValueError):
                 inspect(program, receipt)
 
+    def test_a_program_that_only_accesses_a_dictionary_names_the_arena_contract(self):
+        names = ["felt252_dict_entry_get", "felt252_dict_entry_finalize", "store_temp"]
+        decls = [{"id": {"id": i}, "long_id": {"generic_id": n}} for i, n in enumerate(names)]
+        program = {"funcs": [{"entry_point": 0}], "libfunc_declarations": decls, "statements": [
+            *({"Invocation": {"libfunc_id": {"id": i}}} for i in range(3)), {"Return": []}]}
+        backend = {key + "_sha256": c * 64 for key, c in (("sierra", "a"), ("meta", "b"), ("costs", "c"))}
+        plain = dict(status="discharged", theorem=coverage.GAS_COMPOSITION_THEOREM, sites=[],
+                     entries=[[0, 5220, [0] * 7]], precondition=coverage.GAS_PRECONDITION, price_cap=2**32,
+                     lf_cost="ok", lf_cost_theorem=coverage.GAS_TARIFF_THEOREM,
+                     lf_cost_scope=coverage.GAS_TARIFF_SCOPE, **backend)
+        named = dict(plain, status=coverage.GAS_CONDITIONAL_STATUS, arena_assumption=coverage.GAS_ARENA_ASSUMPTION,
+                     arena_predicate=coverage.GAS_ARENA_PREDICATE, arena_contract=coverage.GAS_ARENA_CONTRACT,
+                     arena_sites=[0, 1])
+        def inspect(receipt):
+            return coverage.inspect_gas_composition(
+                program, dict(backend=backend, obligations=[], gas_composition=receipt))
+        self.assertIs(inspect(named), False)
+        # Neither an unconditional receipt nor one that omits an access is accepted.
+        for bad in (plain, dict(named, arena_sites=[0]), dict(named, arena_sites=[1])):
+            with self.subTest(receipt=bad), self.assertRaises(ValueError):
+                inspect(bad)
+
     def test_gas_reserve_sites_are_exact(self):
         decls = [{"id": {"id": 7}, "long_id": {"generic_id": "gas_reserve_create"}},
                  {"id": {"id": 8}, "long_id": {"generic_id": "gas_reserve_utilize"}}]
