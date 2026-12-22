@@ -1,5 +1,5 @@
 import HairyCairoChecker.Registry
-import HairyCairoSpec.Target.DutyHints
+import HairyCairoSpec.Target.DutyProducts
 
 /-! # What the reference prover writes at each libfunc
 
@@ -48,7 +48,35 @@ def duty : Impl → Option Adviser
   | .intDiff _ => some intDiffAdvice
   | .constrainInt 0 => some signAdvice
   | .downcastNonnegative _ => some nonnegativeAdvice
+  | .mulWitness => some productAdvice
+  | .verifyMul => some verifyAdvice
   | _ => none
+
+/-- The meaning in a finished program. A later verifier fixes the product of a guarantee. -/
+def settled : Impl → ExecSem
+  | .mulWitness => fun _ => guaranteedMul
+  | impl => impl.sem
+
+/-- What the outputs satisfy beyond the refinement theorem. -/
+def claimOf : Impl → List Sierra.Value → Nat → List Sierra.Value → Prop
+  | .mulWitness => ProductClaim
+  | _ => NoClaim
+
+/-- What the duty assumes of the arguments. -/
+def assumes : Impl → RunContext → List Sierra.Value → Prop
+  | .verifyMul => fun _ => VerifyPre
+  | impl => fun H => (impl.sem H).pre
+
+theorem settled_pre (impl : Impl) (H : RunContext) (vals : List Sierra.Value) :
+    (settled impl H).pre vals ↔ (impl.sem H).pre vals := by
+  cases impl <;> exact Iff.rfl
+
+theorem settled_rel {impl : Impl} {H : RunContext} {vals outs : List Sierra.Value} {b : Nat}
+    (rel : (impl.sem H).rel b vals outs) (claim : claimOf impl vals b outs) : (settled impl H).rel b vals outs := by
+  cases impl <;> first
+    | exact rel
+    | (obtain ⟨x, y, hi, lo, e₁, e₂, ok⟩ := claim
+       exact ⟨rel.1, x, y, hi, lo, e₁, e₂, ok⟩)
 
 variable {impl : Impl} {c : Compiled} {ins : List RefExpr} {T : Int} {adv : Adviser}
 
@@ -81,7 +109,7 @@ private theorem limitBounds {L : Nat} (h : limitOk L = true) : 0 < L ∧ L ≤ 2
 
 /-- **The code runs with this advice.** -/
 theorem duty_serves (h : duty impl = some adv) (b : impl.build T ins = some c) (H : RunContext) :
-    Serves c (impl.sem H).pre ins adv NoClaim := by
+    Serves c (assumes impl H) ins adv (claimOf impl) := by
   unfold duty at h
   split at h
   case h_24 => split at h <;> cases h; obtain ⟨ok, b⟩ := guard_eq b; exact wide_serves ok ‹_› b _ _
@@ -115,5 +143,7 @@ theorem duty_serves (h : duty impl = some adv) (b : impl.build T ins = some c) (
   · exact intDiff_serves b
   · exact sign_serves b
   · exact nonnegative_serves b _
+  · exact product_serves b
+  · exact verify_serves b
 
 end HairyCairoChecker.V1.Target

@@ -70,26 +70,47 @@ def openings (p : V1.Sierra) (A : Artifact) : Array (Option (Nat × Nat)) :=
       | _, _ => after
     os.setIfInBounds i own) (.replicate ann.n none)
 
+/-- Which variables must hold a correct product token. Computed backward from each verifier. -/
+def tokens (p : V1.Sierra) (A : Artifact) : Array (List Nat) :=
+  let ann := annotA p A
+  (List.range ann.n).foldr (fun i ts =>
+    let after : List Nat := match ann.stmt i with
+      | some (.invoke _ _ brs) => (brs.flatMap fun (t, _) => ts.getD t []).eraseDups
+      | _ => []
+    let own : List Nat := match implAt p A i, after with
+      | some (.verifyMul, [_, v], _), _ => v :: after.erase v
+      | some (.storeTemp, [x], [⟨_, [y]⟩]), _ => (after.map fun v => if v == y then x else v).eraseDups
+      | some (.mulWitness, _, brs), _ => after.filter fun v => !(brs.flatMap (·.results)).contains v
+      | _, _ => after
+    ts.setIfInBounds i own) (.replicate ann.n [])
+
 /-- The bookkeeping for an artifact. -/
 def script (p : V1.Sierra) (A : Artifact) : Script :=
   let ws := weights p A
   let os := openings p A
+  let ts := tokens p A
   { adv := adviceAt p A
     car := rcCertOf p A.casm A.cert A.md A.report.envs
     weight := fun i => ((ws[i]?).bind id).getD 0
-    opens := fun i => (os[i]?).bind id }
+    opens := fun i => (os[i]?).bind id
+    claims := fun i => (ts[i]?).getD [] }
 
 /-- **The reference prover.** One definition for all artifacts. It never sees the input. -/
 def prover (p : V1.Sierra) : Prover Artifact := fun A base => plan (annotA p A) (script p A) base
 
 /-! ## The check -/
 
-/-- The meaning at a statement does not depend on a later one. -/
-def plain (p : V1.Sierra) (md : Meta) (i : Nat) : Bool :=
-  match sourceAt p md i with
-  | some (.mulWitness, _, _) | some (.wordWitness, _, _) | some (.doubleDiv, _, _)
-  | some (.quadDiv, _, _) | some (.inverse, _, _) => false
-  | _ => true
+/-- A 128-bit product with a hinted result. -/
+def isProduct : Impl → Bool
+  | .mulWitness => true
+  | _ => false
+
+/-- The meaning at a statement depends on a later one at most for a product. -/
+def plain (p : V1.Sierra) (A : Artifact) (i : Nat) : Bool :=
+  (match sourceAt p A.md i with
+    | some (.wordWitness, _, _) | some (.doubleDiv, _, _) | some (.quadDiv, _, _) | some (.inverse, _, _) => false
+    | _ => true) &&
+  (sourceAt p A.md i).any (isProduct ·.1) == (implAt p A i).any (isProduct ·.1)
 
 /-- The open array is used as recorded. `ns` are the sizes of the arguments. -/
 def arraysOk (Q : Script) (i : Nat) (impl : Impl) (args ns : List Nat) (brs : List (Nat × List Nat)) :
@@ -101,6 +122,20 @@ def arraysOk (Q : Script) (i : Nat) (impl : Impl) (args ns : List Nat) (brs : Li
   | .arrayAppend, _, _ => false
   | _, _, _ => brs.all fun (t, xs) => (Q.opens t).all fun (v, r') => (Q.opens i).any fun (w, r) =>
       w == v && decide (r' ≤ r) && !args.contains v && !xs.contains v
+
+/-- Each claimed token was claimed before, or is a copy of one, or comes from a product. A verifier
+needs its token. -/
+def claimsOk (Q : Script) (i : Nat) (impl : Impl) (args : List Nat) (brs : List (Nat × List Nat)) : Bool :=
+  (match impl, args with
+    | .verifyMul, [_, v] => (Q.claims i).contains v
+    | .verifyMul, _ => false
+    | _, _ => true) &&
+  brs.all fun (t, xs) => (Q.claims t).all fun v =>
+    ((Q.claims i).contains v && !args.contains v && !xs.contains v) ||
+      match impl, args, xs with
+      | .storeTemp, [x], [y] => y == v && (Q.claims i).contains x
+      | .mulWitness, _, [_, _, y] => y == v
+      | _, _, _ => false
 
 /-- The range-check pointer moves with the used cells. -/
 def pointerOk (A : Annot) (Q : Script) (i : Nat) (c : Compiled) (brs : List (Nat × List Nat)) : Bool :=
@@ -122,14 +157,14 @@ def invokeOk (A : Annot) (Q : Script) (i : Nat) (impl : Impl) (args : List Nat)
     c.code.all Instr.valid && decide (c.size ≤ Q.weight i) &&
     ((c.branches.zip brs).all fun (br, t, _) => decide (Q.weight t + c.size + br.apChange ≤ Q.weight i)) &&
     decide ((brs.map (A.pcOf ·.1)).Nodup) && pointerOk A Q i c brs &&
-    arraysOk Q i impl args (ins.map List.length) brs
+    arraysOk Q i impl args (ins.map List.length) brs && claimsOk Q i impl args brs
 
 /-- The check at a statement. -/
 def siteOk (p : V1.Sierra) (A : Artifact) (Q : Script) (i : Nat) : Bool :=
-  plain p A.md i && match V1.meaning p A.md i with
+  plain p A i && match V1.meaning p A.md i with
     | some (.ret _) => true
     | some (.call entry _ _ _) => decide (Q.weight entry + Q.weight (i + 1) + 2 ≤ Q.weight i) &&
-        Q.opens entry == none && Q.opens (i + 1) == none
+        Q.opens entry == none && Q.opens (i + 1) == none && Q.claims entry == [] && Q.claims (i + 1) == []
     | some (.invoke _ _ _) => match implAt p A i with
       | some (impl, args, brs) => ((annotA p A).comp i).any fun c => ((annotA p A).env i).any fun E =>
           (E.get args).any fun ins => invokeOk (annotA p A) Q i impl args (branchTargets i brs) c ins
@@ -138,7 +173,7 @@ def siteOk (p : V1.Sierra) (A : Artifact) (Q : Script) (i : Nat) : Bool :=
 
 /-- The check at a function. -/
 def entryOk (p : V1.Sierra) (Q : Script) (f : SFunc) : Bool :=
-  decide (Q.weight f.entry < depth) && Q.opens f.entry == none &&
+  decide (Q.weight f.entry < depth) && (Q.opens f.entry == none && Q.claims f.entry == []) &&
     (!(rcAbi p f).isSome || (Q.car.car f.entry).isSome) &&
     match p.sizesOf (f.params.map Prod.snd) with
     | .ok ns => decide (ns.sum < room)
@@ -154,15 +189,35 @@ def planned (p : V1.Sierra) (A : Artifact) : Bool :=
 
 variable {p : V1.Sierra} {A : Artifact} {Q : Script} {i : Nat}
 
-theorem plain_strict {md : Meta} (h : plain p md i = true) : strictMeaning p md i = V1.meaning p md i := by
-  have deferred : deferredAt p md i = none ∧ withInversion p md i = V1.meaning p md i := by
-    unfold plain at h
-    unfold deferredAt withInversion
-    split at h
-    all_goals first
+theorem plain_strict {impl : Impl} {args : List Nat} {brs : List SBranch} (h : plain p A i = true)
+    (at_ : implAt p A i = some (impl, args, brs)) :
+    strictMeaning p A.md i = some (.invoke (settled impl) args (branchTargets i brs)) := by
+  have own := meaning_of_instAt at_
+  simp only [plain, at_, Bool.and_eq_true, beq_iff_eq, Option.any_some] at h
+  obtain ⟨h, same⟩ := h
+  have keep : isProduct impl = false → settled impl = impl.sem := by cases impl <;> first | (intro _; rfl) | simp [isProduct]
+  cases hs : sourceAt p A.md i with
+  | none =>
+    rw [hs] at same
+    rw [keep same.symm, ← own]
+    simp [strictMeaning, exportsAt, arithmeticMeaning, deferredAt, withInversion, hs]
+  | some x =>
+    obtain ⟨impl', args', brs'⟩ := x
+    have own' := meaning_of_sourceAt hs
+    have eq := own.symm.trans own'
+    rw [hs] at h same
+    simp only [strictMeaning, exportsAt, arithmeticMeaning, deferredAt, withInversion, hs]
+    cases impl' <;> first
       | (cases h; done)
-      | (constructor <;> split <;> simp_all)
-  simp [strictMeaning, arithmeticMeaning, deferred.1, deferred.2]
+      | exact own.trans (by rw [keep same.symm])
+      | (have : impl = .mulWitness := by cases impl <;> first | rfl | cases same
+         subst this
+         simp only [Option.some.injEq, PStmt.invoke.injEq] at eq
+         rw [eq.2.1, eq.2.2]
+         rfl)
+
+theorem plain_other {md : Meta} (none_ : sourceAt p md i = none) : strictMeaning p md i = V1.meaning p md i := by
+  simp [strictMeaning, exportsAt, arithmeticMeaning, deferredAt, withInversion, none_]
 
 private theorem duty_heap {impl : Impl} {adv : Adviser} (h : duty impl = some adv) (no : impl ≠ .arrayAppend)
     (vals : List Sierra.Value) (ap : Nat) : (adv vals ap).heap.2 = [] := by
@@ -173,7 +228,7 @@ private theorem duty_heap {impl : Impl} {adv : Adviser} (h : duty impl = some ad
     | (exact absurd rfl no)
     | (simp only [divAdvice, boolAdvice, eqAdvice, trimAdvice, u128AddAdvice, smallAddAdvice, subAdvice, divmodAdvice,
         downcastAdvice, splitDivAdvice, sqrtAdvice, wideAdvice, intDiffAdvice, signAdvice, nonnegativeAdvice,
-        shiftAdvice]; (repeat' split) <;> rfl)
+        shiftAdvice, productAdvice, verifyAdvice, verifyCells]; (repeat' split) <;> rfl)
 
 theorem find?_setAll_ne {α : Type} {v : Nat} : ∀ {xs : List Nat} {ys : List α} {e : Refine.Env α},
     xs.contains v = false → (e.setAll xs ys).find? v = e.find? v
@@ -210,13 +265,13 @@ private theorem find?_one {α : Type} (e : Refine.Env α) (v : Nat) (a : α) :
 /-- The bookkeeping check gives the two array fields of `InvokeSite`. -/
 theorem arraysOk_sound {impl : Impl} {args ns : List Nat} {brs : List (Nat × List Nat)}
     (ok : arraysOk Q i impl args ns brs = true) {H : RunContext} {V : Refine.Env Sierra.Value}
-    {vals : List Sierra.Value} {ap : Nat} (hv : V.get args = some vals) (pre : (impl.sem H).pre vals)
+    {vals : List Sierra.Value} {ap : Nat} (hv : V.get args = some vals) (pre : (settled impl H).pre vals)
     (shape : vals.map List.length = ns) :
     let a := (duty impl).getD (fun _ _ => {}) vals ap
     (a.heap.2 = [] ∨ ∃ (v r : Nat) (s e : Felt), Q.opens i = some (v, r) ∧ V.find? v = some [s, e] ∧
         a.heap.1 = e.val ∧ a.heap.2.length ≤ r) ∧
       ((∀ v r, Q.opens i = some (v, r) → ∃ s e : Felt, V.find? v = some [s, e]) →
-      ∀ (b : Nat) outs t xs, brs[b]? = some (t, xs) → (impl.sem H).rel b vals outs → outs.length = xs.length →
+      ∀ (b : Nat) outs t xs, brs[b]? = some (t, xs) → (settled impl H).rel b vals outs → outs.length = xs.length →
         (∀ p, a.fresh = some p → outs = [[p, p]]) → Opens Q i args V a b outs t xs) := by
   intro a
   -- Everything except the two array operations.
@@ -282,13 +337,58 @@ private theorem zip_get {α β : Type} {xs : List α} {ys : List β} {q : α × 
     q (x, y) = true :=
   List.all_eq_true.mp h _ (List.mem_of_getElem? (List.getElem?_zip_eq_some.mpr ⟨hx, hy⟩))
 
+/-- The bookkeeping check gives the claims. -/
+theorem claimsOk_sound {impl : Impl} {args : List Nat} {brs : List (Nat × List Nat)}
+    (ok : claimsOk Q i impl args brs = true) {H : RunContext} {V : Refine.Env Sierra.Value}
+    {vals : List Sierra.Value} (hv : V.get args = some vals) (claimed : Claimed Q i V) :
+    ((settled impl H).pre vals → assumes impl H vals) ∧
+      ∀ (b : Nat) outs t xs, brs[b]? = some (t, xs) → (settled impl H).rel b vals outs → outs.length = xs.length →
+        Claimed Q t ((V.drop args).setAll xs outs) := by
+  simp only [claimsOk, Bool.and_eq_true] at ok
+  obtain ⟨own, all⟩ := ok
+  constructor
+  · intro pre
+    split at own
+    · rename_i r v
+      obtain ⟨rc, a, b, hi, lo, rfl, ha, hb⟩ := pre
+      obtain ⟨a', b', hi', lo', hf, ok⟩ := claimed v (List.contains_iff_mem.mp own)
+      simp only [Refine.Env.get, List.mapM_cons, List.mapM_nil, hf, Option.bind_eq_bind, Option.bind_some,
+        Option.bind_eq_some_iff, Option.pure_def, Option.some.injEq, List.cons.injEq, and_true] at hv
+      obtain ⟨_, -, -, rfl, rfl, rfl, rfl⟩ := hv
+      exact ⟨rc, _, _, _, _, rfl, ha, hb, ok⟩
+    · cases own
+    · cases impl <;> first
+        | exact pre
+        | simp_all
+  · intro b outs t xs hb rel len v hv'
+    have row := List.all_eq_true.mp (List.all_eq_true.mp all _ (List.mem_of_getElem? hb)) v hv'
+    simp only [Bool.or_eq_true, Bool.and_eq_true, Bool.not_eq_true'] at row
+    rcases row with ⟨⟨now, na⟩, nx⟩ | row
+    · obtain ⟨a, b, hi, lo, hf, ok⟩ := claimed v (List.contains_iff_mem.mp now)
+      exact ⟨a, b, hi, lo, by rw [find?_setAll_ne nx, Refine.Env.find?_drop, na]; exact hf, ok⟩
+    · split at row
+      · simp only [Bool.and_eq_true, beq_iff_eq] at row
+        obtain ⟨rfl, now⟩ := row
+        obtain ⟨a, b, hi, lo, hf, ok⟩ := claimed _ (List.contains_iff_mem.mp now)
+        simp only [Refine.Env.get, List.mapM_cons, List.mapM_nil, hf, Option.bind_eq_bind, Option.bind_some,
+          Option.pure_def, Option.some.injEq] at hv
+        subst hv
+        obtain ⟨-, _, same, rfl⟩ := rel
+        cases same
+        exact ⟨a, b, hi, lo, find?_one _ _ _, ok⟩
+      · simp only [beq_iff_eq] at row
+        subst row
+        obtain ⟨-, a, b, hi, lo, -, rfl, ok⟩ := rel
+        exact ⟨a, b, hi, lo, by simp [Refine.Env.setAll, Refine.Env.find?_set], ok⟩
+      · cases row
+
 /-- The check at an invocation gives everything that `World.invoke` needs. -/
 theorem invokeOk_sound {B : Annot} {impl : Impl} {args : List Nat} {brs : List (Nat × List Nat)}
     {c : Compiled} {ins : List RefExpr} {T : Int} (ok : invokeOk B Q i impl args brs c ins = true)
     (adv : Q.adv i = (duty impl).getD fun _ _ => {}) (built : impl.build T ins = some c) :
-    InvokeSite B Q i args brs impl.sem impl.sem c ins NoClaim := by
+    InvokeSite B Q i args brs impl.sem (settled impl) c ins (assumes impl) (claimOf impl) := by
   simp only [invokeOk, Bool.and_eq_true, decide_eq_true_eq, Option.isNone_iff_eq_none] at ok
-  obtain ⟨⟨⟨⟨⟨⟨⟨⟨noHelper, noAccount⟩, known⟩, valid⟩, own⟩, bound⟩, distinct⟩, pointer⟩, arrays⟩ := ok
+  obtain ⟨⟨⟨⟨⟨⟨⟨⟨⟨noHelper, noAccount⟩, known⟩, valid⟩, own⟩, bound⟩, distinct⟩, pointer⟩, arrays⟩, claims⟩ := ok
   have quiet : silent impl = true ∨ (duty impl).isSome = true := by
     rcases Bool.or_eq_true _ _ |>.mp known with h | h
     · exact .inl (Bool.and_eq_true _ _ |>.mp h).1
@@ -297,9 +397,11 @@ theorem invokeOk_sound {B : Annot} {impl : Impl} {args : List Nat} {brs : List (
     valid := valid
     heapless := heapless quiet
     sound := fun H mem s t n vals set run out => ?_
-    pre := fun _ _ h => h
+    pre := fun H vals h => (settled_pre impl H vals).mp h
+    known := fun H V vals hv pre claimed => (claimsOk_sound claims hv claimed).1 pre
+    claims := fun H V vals b outs t xs hv hb rel len claimed => (claimsOk_sound claims hv claimed).2 b outs t xs hb rel len
     serves := fun H => ?_
-    strong := fun _ _ _ _ _ h _ => h
+    strong := fun _ _ _ _ _ => settled_rel
     own := own
     weight := fun b br t xs hb hbrs => of_decide_eq_true (zip_get bound hb hbrs)
     distinct := fun b b' t t' xs xs' h h' eq => ?_
@@ -316,6 +418,8 @@ theorem invokeOk_sound {B : Annot} {impl : Impl} {args : List Nat} {brs : List (
     | none =>
       rw [hd] at known
       simp only [Option.isSome_none, Bool.or_false, Bool.and_eq_true] at known
+      have : claimOf impl = NoClaim := by cases impl <;> first | rfl | (cases known.1; done)
+      rw [this]
       exact silent_serves known.2 _
   · have at_ : ∀ {b t : Nat} {xs : List Nat}, brs[b]? = some (t, xs) → (brs.map (B.pcOf ·.1))[b]? = some (B.pcOf t) := by
       intro b t xs h; simp [h]
@@ -342,19 +446,32 @@ theorem siteOk_sound (ok : siteOk p A Q i = true) (adv : ∀ i, Q.adv i = advice
     Site (annotA p A) (strictMeaning p A.md) Q i := by
   simp only [siteOk, Bool.and_eq_true] at ok
   obtain ⟨strict, ok⟩ := ok
-  have strict := plain_strict strict
   have stmt : (annotA p A).stmt i = V1.meaning p A.md i := rfl
   unfold Site
-  rw [strict, stmt]
+  rw [stmt]
   cases hm : V1.meaning p A.md i with
   | none => trivial
   | some st =>
     rw [hm] at ok
+    -- Only a registry implementation has a meaning of its own.
+    have source : ∀ x, sourceAt p A.md i = some x → ∃ sem args brs, st = .invoke sem args brs := by
+      intro ⟨impl, args, brs⟩ h
+      have := meaning_of_sourceAt h
+      rw [hm] at this
+      cases this
+      exact ⟨_, _, _, rfl⟩
     cases st with
-    | ret => rfl
+    | ret =>
+      refine (plain_other ?_).trans hm
+      cases h : sourceAt p A.md i with
+      | none => rfl
+      | some x => obtain ⟨_, _, _, e⟩ := source x h; cases e
     | call =>
       simp only [Bool.and_eq_true, decide_eq_true_eq, beq_iff_eq] at ok
-      exact ⟨rfl, ok.1.1, ok.1.2, ok.2⟩
+      refine ⟨(plain_other ?_).trans hm, ok.1.1.1.1, ok.1.1.1.2, ok.1.1.2, ok.1.2, ok.2⟩
+      cases h : sourceAt p A.md i with
+      | none => rfl
+      | some x => obtain ⟨_, _, _, e⟩ := source x h; cases e
     | invoke sem args brs =>
       simp only at ok ⊢
       cases hi : implAt p A i with
@@ -363,7 +480,7 @@ theorem siteOk_sound (ok : siteOk p A Q i = true) (adv : ∀ i, Q.adv i = advice
         obtain ⟨impl, args', bs⟩ := x
         have own := meaning_of_instAt hi
         rw [hm] at own; cases own
-        refine ⟨_, rfl, fun E c ins hE hc hins => ⟨NoClaim, ?_⟩⟩
+        refine ⟨_, plain_strict strict hi, fun E c ins hE hc hins => ⟨assumes impl, claimOf impl, ?_⟩⟩
         simp only [hi, hc, hE, hins, Option.any_some] at ok
         have built : impl.build (jumpOffset A.cert i bs) ins = some c := by
           have : compAt p A.casm A.cert A.md A.report.envs i = some c := hc
@@ -457,7 +574,8 @@ theorem planned_start (h : Contained p A) (ok : planned p A = true)
     link := ⟨by omega, by rw [initial_ret honest]; rfl, by rw [initial_saved honest]; rfl⟩
     loaded := initial_loaded l
     free := ?_
-    opened := fun v r ho => by rw [entryOk.1.1.2] at ho; cases ho }⟩
+    opened := fun v r ho => by rw [entryOk.1.1.2.1] at ho; cases ho
+    claimed := fun v h => by rw [entryOk.1.1.2.2] at h; cases h }⟩
   · rcases car with none_ | ⟨cell', q, some_, found, -⟩
     · cases none_.symm.trans hc
     · cases some_.symm.trans hc

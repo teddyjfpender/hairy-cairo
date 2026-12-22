@@ -121,6 +121,8 @@ structure Script where
   weight : Nat → Nat
   /-- An array that still has unset cells at its end, and how many. -/
   opens : Nat → Option (Nat × Nat)
+  /-- Variables that hold a correct product token. -/
+  claims : Nat → List Nat
 
 /-- The statement whose code starts at `pc`. -/
 def startAt (A : Annot) (base pc : Nat) : Option Nat :=

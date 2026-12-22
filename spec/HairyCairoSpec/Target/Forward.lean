@@ -30,11 +30,16 @@ structure Opens (Q : Script) (i : Nat) (args : List Nat) (V : Env Sierra.Value) 
           (e₀.val + r₀ < 2 ^ 64 → e.val = e₀.val + k) ∧ k + r ≤ r₀ ∧
           (a.heap.2 = [] ∨ a.heap.1 = e₀.val ∧ a.heap.2.length ≤ k))
 
+/-- Every claimed token holds the product of its operands. -/
+def Claimed (Q : Script) (i : Nat) (V : Env Sierra.Value) : Prop :=
+  ∀ v ∈ Q.claims i, ∃ a b hi lo : Felt, V.find? v = some [a, b, hi, lo] ∧ MulOK a b hi lo
+
 /-- **The checks at an invocation** whose Sierra meaning is `sem'`. The backend theorem knows it as
 `sem`. The two differ only where a later statement proves the result. -/
 structure InvokeSite (A : Annot) (Q : Script) (i : Nat) (args : List Nat) (brs : List (Nat × List Nat))
     (sem sem' : ExecSem) (c : Compiled) (ins : List RefExpr)
-    (G : List Sierra.Value → Nat → List Sierra.Value → Prop) : Prop where
+    (Pre : RunContext → List Sierra.Value → Prop) (G : List Sierra.Value → Nat → List Sierra.Value → Prop) :
+    Prop where
   /-- The assembler accepts the code. -/
   valid : c.code.all Instr.valid = true
   /-- The meaning does not read the heap. -/
@@ -43,8 +48,10 @@ structure InvokeSite (A : Annot) (Q : Script) (i : Nat) (args : List Nat) (brs :
   sound : ∀ H, c.Implements (sem H) ins
   /-- The premise is at least as strong. -/
   pre : ∀ H vals, (sem' H).pre vals → (sem H).pre vals
+  /-- What the duty assumes of the arguments. -/
+  known : ∀ H V vals, V.get args = some vals → (sem' H).pre vals → Claimed Q i V → Pre H vals
   /-- The local duty. -/
-  serves : ∀ H, Serves c (sem' H).pre ins (Q.adv i) G
+  serves : ∀ H, Serves c (Pre H) ins (Q.adv i) G
   /-- The two facts about the outputs give the Sierra meaning. -/
   strong : ∀ H vals b outs, (sem' H).pre vals → (sem H).rel b vals outs → G vals b outs →
     (sem' H).rel b vals outs
@@ -75,16 +82,20 @@ structure InvokeSite (A : Annot) (Q : Script) (i : Nat) (args : List Nat) (brs :
     (∀ v r, Q.opens i = some (v, r) → ∃ s e : Felt, V.find? v = some [s, e]) → brs[b]? = some (t, xs) → (sem' H).rel b vals outs → outs.length = xs.length →
     (∀ p, (Q.adv i vals ap).fresh = some p → outs = [[p, p]]) →
     Opens Q i args V (Q.adv i vals ap) b outs t xs
+  /-- Bookkeeping of the claims. -/
+  claims : ∀ (H : RunContext) (V : Env Sierra.Value) vals b outs t xs, V.get args = some vals →
+    brs[b]? = some (t, xs) → (sem' H).rel b vals outs → outs.length = xs.length → Claimed Q i V →
+    Claimed Q t ((V.drop args).setAll xs outs)
 
 /-- **The checks at one statement** of the program with meaning `S`. -/
 def Site (A : Annot) (S : Nat → Option PStmt) (Q : Script) (i : Nat) : Prop :=
   match A.stmt i with
   | some (.invoke sem args brs) => ∃ sem', S i = some (.invoke sem' args brs) ∧
       ∀ E c ins, A.env i = some E → A.comp i = some c → E.get args = some ins →
-        ∃ G, InvokeSite A Q i args brs sem sem' c ins G
+        ∃ Pre G, InvokeSite A Q i args brs sem sem' c ins Pre G
   | some (.call entry ps args xs) => S i = some (.call entry ps args xs) ∧
       Q.weight entry + Q.weight (i + 1) + 2 ≤ Q.weight i ∧ Q.opens entry = none ∧
-      Q.opens (i + 1) = none
+      Q.opens (i + 1) = none ∧ Q.claims entry = [] ∧ Q.claims (i + 1) = []
   | some (.ret args) => S i = some (.ret args)
   | none => True
 
@@ -139,6 +150,8 @@ structure At (A : Annot) (Q : Script) (base F₀ rc : Nat) (m : Memory) (u : Reg
   /-- The open array. -/
   opened : ∀ v r, Q.opens i = some (v, r) →
     ∃ s e : Felt, V.find? v = some [s, e] ∧ Tail F₀ m u.ap e.val r
+  /-- The tokens. -/
+  claimed : Claimed Q i V
 
 variable {A : Annot} {S : Nat → Option PStmt} {Q : Script} {base fin F₀ rc : Nat} {H : RunContext}
 
@@ -178,7 +191,7 @@ theorem World.invoke (w : World A S Q base fin F₀ rc) {m : Memory} {u : Regist
       cur' + Q.weight t ≤ cur + Q.weight i ∧ f'.ret = f.ret ∧ f'.apRet = f.apRet ∧
       (Q.car.car e = none → cur' = cur) := by
   obtain ⟨hi, hpc, hfp, hapLe, ⟨E, hE, hag⟩, hfrm, hoff, howner, hsame, hptr, hknown, hlink, hload,
-    hfree, hopen⟩ := at_
+    hfree, hopen, hclaim⟩ := at_
   have big := PRIME_eq
   have hv := w.valid
   have region := w.region
@@ -195,7 +208,8 @@ theorem World.invoke (w : World A S Q base fin F₀ rc) {m : Memory} {u : Regist
   rw [stmt] at hsite
   obtain ⟨sem₁, strict₁, hsite⟩ := hsite
   rw [strict] at strict₁; cases strict₁
-  obtain ⟨G, site⟩ := hsite E c ins hE hc hins
+  obtain ⟨Pre, G, site⟩ := hsite E c ins hE hc hins
+  have hlocal := site.known H V vals hvals hpre hclaim
   have hsize : A.size i = c.size := by simp [Annot.size, stmt, hc]
   have hend := hv.end_le hi
   rw [hsize] at hend
@@ -216,7 +230,7 @@ theorem World.invoke (w : World A S Q base fin F₀ rc) {m : Memory} {u : Regist
     obtain ⟨p, hp, _, e⟩ := hptr cell k this
     exact ⟨p, hp, e⟩
   generalize hadv : Q.adv i vals u.ap = a
-  have fits : a.Fits c u.ap := hadv ▸ (site.serves H).fits vals u.ap hpre (evalRefs_shape hevals) apSmall
+  have fits : a.Fits c u.ap := hadv ▸ (site.serves H).fits vals u.ap hlocal (evalRefs_shape hevals) apSmall
   have own := site.own
   have l1 := fits.stack
   have l2 := fits.checks
@@ -247,7 +261,7 @@ theorem World.invoke (w : World A S Q base fin F₀ rc) {m : Memory} {u : Regist
     obtain ⟨h1, h2, -⟩ := hlink
     obtain ⟨x, hx⟩ := Option.isSome_iff_exists.mp h2
     exact ⟨by omega, by rw [hfp, le _ _ hx]; rfl⟩
-  have walk := (site.serves H).walks m' u vals cur evals' hpre apSmall (by omega) curSmall
+  have walk := (site.serves H).walks m' u vals cur evals' hlocal apSmall (by omega) curSmall
     (fun cell k h => by obtain ⟨P, hP, e⟩ := hcur cell k h; exact ⟨P, read_mono le hP, e⟩)
     (hadv ▸ cells)
   rw [hadv] at walk
@@ -428,7 +442,8 @@ theorem World.invoke (w : World A S Q base fin F₀ rc) {m : Memory} {u : Regist
   refine ⟨m', t, n, b, outs, t', xs, cur + a.checks.length, f', plays, hbrs, hrel', outsLen, {
     lt := ht', pc := hwpc, fp := tfp.trans hfp, apLe := by omega, agree := ⟨E', hE', hag'⟩, frm := hf'
     off := ?_, owner := hown.trans howner, same := hsome.trans hsame, ptr := ?_, known := ?_
-    link := ?_, loaded := hload', free := hfree' _ (by omega), opened := ?_ }, by omega, by omega, by omega,
+    link := ?_, loaded := hload', free := hfree' _ (by omega), opened := ?_
+    claimed := site.claims H V vals b outs t' xs hvals hbrs hrel' outsLen hclaim }, by omega, by omega, by omega,
     hret', hapr', cur_eq⟩
   · intro x hx
     rcases hoffs with h | ⟨a₀, e, ha₀, he, h⟩
@@ -519,7 +534,7 @@ theorem World.forward (w : World A S Q base fin F₀ rc) {i : Nat} {V : Env Sier
   | @ret i V args vs hst hvs =>
     intro m u F e cur f at_ deep more
     obtain ⟨hi, hpc, hfp, hapLe, ⟨E, hE, hag⟩, hfrm, hoff, howner, hsame, hptr, hknown, hlink, hload,
-      hfree, hopen⟩ := at_
+      hfree, hopen, hclaim⟩ := at_
     have hsite := w.sites i hi
     have hok := hv.stmts i hi
     have hall := rcValidB_stmt w.flow hi
@@ -608,10 +623,10 @@ theorem World.forward (w : World A S Q base fin F₀ rc) {i : Nat} {V : Env Sier
     | ret args' => rw [hst] at hsite; cases hsite
     | invoke sem args' brs' => obtain ⟨_, h, _⟩ := hsite; rw [hst] at h; cases h
     | call entry' ps' args' xs' =>
-    obtain ⟨same, heavy, noOpen, noOpen'⟩ := hsite
+    obtain ⟨same, heavy, noOpen, noOpen', noClaim, noClaim'⟩ := hsite
     rw [hst] at same; cases same
     obtain ⟨hi, hpc, hfp, hapLe, ⟨E, hE, hag⟩, hfrm, hoff, howner, hsame, hptr, hknown, hlink, hload,
-      hfree, hopen⟩ := at_
+      hfree, hopen, hclaim⟩ := at_
     simp only [Bool.and_eq_true, beq_iff_eq] at hall
     obtain ⟨⟨⟨⟨-, hown1⟩, hownE⟩, hoffc⟩, hcallb⟩ := hall
     obtain ⟨hoffE, hoff1⟩ := rcCallOffOk_facts hoffc
@@ -685,7 +700,8 @@ theorem World.forward (w : World A S Q base fin F₀ rc) {i : Nat} {V : Env Sier
           by rw [show u.ap + 2 - 2 = u.ap by omega, c0]; rfl⟩
         loaded := loaded_mono le₀ hload
         free := by simpa [a] using hfree₀ w₀.ap (by simp [a]; omega)
-        opened := fun v r h => by rw [noOpen] at h; cases h } (by omega) (by omega)
+        opened := fun v r h => by rw [noOpen] at h; cases h
+        claimed := fun v h => by rw [noClaim] at h; cases h } (by omega) (by omega)
     have le₁ : m₀.Le m₁ := home.plays.le
     have le₀₁ : m.Le m₁ := fun x v h => le₁ x v (le₀ x v h)
     -- The callee returns.
@@ -781,7 +797,8 @@ theorem World.forward (w : World A S Q base fin F₀ rc) {i : Nat} {V : Env Sier
           exact ⟨h1, by rw [le₀₁ _ _ hx]; rfl, by rw [le₀₁ _ _ hy]; rfl⟩
         loaded := loaded_mono le₀₁ hload
         free := by rw [hvap]; exact home.free
-        opened := fun v r h => by rw [noOpen'] at h; cases h } (by omega) (by omega)
+        opened := fun v r h => by rw [noOpen'] at h; cases h
+        claimed := fun v h => by rw [noClaim'] at h; cases h } (by omega) (by omega)
     have s1 := home.steps
     have s2 := back.steps
     refine ⟨m₂, y, (n₁ + (n₂ + 1)) + 1, cur₂, vs, {

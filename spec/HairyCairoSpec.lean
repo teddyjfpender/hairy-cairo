@@ -143,5 +143,5 @@ import HairyCairoSpec.Gas.Path
 import HairyCairoSpec.Refine.AutomaticRelational
 import HairyCairoSpec.Target.Controls
 import HairyCairoSpec.Target.ControlsRange
-import HairyCairoSpec.Target.DutyHints
+import HairyCairoSpec.Target.DutyProducts
 import HairyCairoSpec.Target.Forward
