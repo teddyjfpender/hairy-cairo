@@ -71,6 +71,7 @@ import HairyCairoSpec.Trust.Allocator
 import HairyCairoSpec.Refine.OwnershipFresh
 import HairyCairoSpec.Refine.OwnershipCell
 import HairyCairoSpec.Trust.Provenance
+import HairyCairoSpec.Trust.Arena
 import HairyCairoSpec.Refine.OwnershipToken
 import HairyCairoSpec.Refine.OwnershipShape
 import HairyCairoSpec.Refine.OwnershipArray
@@ -79,6 +80,9 @@ import HairyCairoSpec.Refine.OwnershipAbstract
 import HairyCairoSpec.Refine.WriteOnce
 import HairyCairoSpec.Refine.ArenaCheck
 import HairyCairoSpec.Refine.ArenaLog
+import HairyCairoSpec.Refine.DictFlow
+import HairyCairoSpec.Refine.DictRun
+import HairyCairoSpec.Refine.Sized
 import HairyCairoSpec.Refine.MathLocalStore
 import HairyCairoSpec.Refine.MathLocalBox
 import HairyCairoSpec.Refine.MathStoreCursor

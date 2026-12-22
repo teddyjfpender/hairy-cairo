@@ -373,9 +373,11 @@ SOURCE_OBLIGATIONS = {
 # field records what the second opt-in contract `alloc.provenance` adds to it.
 # Both are premises about honest VM runs. Accepted executions can break them
 # (docs/spec/02-trust-base.md), so each field carries CONTRACT_STATUS.
+# The `arena` field records what the opt-in arena condition discharges. It is a
+# premise about the caller, so it has a status of its own.
 CONTRACT_STATUS = "assumed for honest Cairo VM runs, not enforced by a proof"
 OWNERSHIP = {
-    "format": "hc-check/ownership/v5",
+    "format": "hc-check/ownership/v6",
     "theorem": "HairyCairoChecker.V1.Own.program_sound",
     "premises": ["segment layout", "bounded addresses"],
     "open": ["write freshness"],
@@ -402,6 +404,21 @@ OWNERSHIP_APPEND = {
     "theorem": "HairyCairoChecker.V1.Memory.memory_sound",
     "discharges": ["array_append provenance"],
 }
+ARENA = "arena.validated"
+ARENA_STATUS = "assumed of the caller, not enforced by this program"
+OWNERSHIP_ARENA = {
+    "id": ARENA,
+    "name": "SEGMENT-ARENA-VALIDATED",
+    "premise": "HairyCairoSpec.Trust.ArenaCondition",
+    "status": ARENA_STATUS,
+    "theorem": "HairyCairoChecker.V1.Dictionaries.run_sound",
+    "discharges": ["dictionary identity"],
+    "alternative": "ill-typed execution",
+}
+# Each dictionary statement and the scope of its obligation.
+ARENA_SITES = {"felt252_dict_new": "external_arena", "felt252_dict_entry_get": "external_dictionary",
+               "felt252_dict_entry_finalize": "external_dictionary", "felt252_dict_squash": "external_squash"}
+POLICY_STATUS = {ALLOCATOR: CONTRACT_STATUS, PROVENANCE: CONTRACT_STATUS, ARENA: ARENA_STATUS}
 TRUST_POLICY = ROOT / "tools/trust-policy.json"
 
 
@@ -419,14 +436,14 @@ def trust_policy():
     declared = {}
     for c in policy["contracts"]:
         ensure(c["module"] in policy["modules"] and c["contract"] in policy["roots"] and c["id"] not in declared
-               and c["status"] == CONTRACT_STATUS, "invalid trust policy")
+               and c["status"] == POLICY_STATUS.get(c["id"]), "invalid trust policy")
         declared[c["id"]] = (set(c["scopes"]), c["theorem"], c["contract"])
     return declared
 
 
 def inspect_ownership(sites, receipt):
     """Pin the receipt and recompute its write statements from the Sierra rows."""
-    ensure(isinstance(receipt, dict) and set(receipt) == {*OWNERSHIP, "verified", "writes", "contract", "append"}
+    ensure(isinstance(receipt, dict) and set(receipt) == {*OWNERSHIP, "verified", "writes", "contract", "append", "arena"}
            and all(json.dumps(receipt[key]) == json.dumps(value) for key, value in OWNERSHIP.items())
            and type(receipt["verified"]) is bool, "invalid ownership receipt")
     writes = [i for i, site in enumerate(sites) if site is not None and site[1] in OWNERSHIP_WRITES]
@@ -450,6 +467,31 @@ def inspect_ownership(sites, receipt):
     ensure(contract["verified"] or not append["verified"], "ownership receipt append verified without its contract")
     appends = [i for i, site in enumerate(sites) if site is not None and site[1] == "array_append"]
     ensure(append["fresh"] == appends, "ownership receipt append sites differ from the statements")
+    arena = receipt["arena"]
+    ensure(isinstance(arena, dict) and set(arena) == {*OWNERSHIP_ARENA, "verified", "entries", "sites"}
+           and all(json.dumps(arena[key]) == json.dumps(value) for key, value in OWNERSHIP_ARENA.items())
+           and type(arena["verified"]) is bool and isinstance(arena["entries"], list)
+           and all(type(i) is int and i >= 0 for i in arena["entries"]), "invalid ownership receipt arena")
+    dictionary = [i for i, site in enumerate(sites) if site is not None and site[1] in ARENA_SITES]
+    ensure(arena["sites"] == dictionary, "ownership receipt arena sites differ from the statements")
+    ensure(not arena["verified"] or (dictionary and arena["entries"]),
+           "ownership receipt arena verified without a dictionary or an entry")
+
+
+def arena_entries(program):
+    """The functions that take one arena, return one, and take and return no dictionary."""
+    holds = {}
+    for decl in program["type_declarations"]:
+        name, args = decl["long_id"]["generic_id"], decl["long_id"]["generic_args"]
+        inner = [holds.get(a["Type"]["id"], 0) for a in args if "Type" in a] if name in ("Struct", "Enum") else []
+        special = name in ("SegmentArena", "Felt252Dict", "Felt252DictEntry")
+        # 1 for the arena pointer itself, 2 for anything else that holds a pointer.
+        holds[decl["id"]["id"]] = 1 if name == "SegmentArena" else 2 if special or any(inner) else 0
+
+    def only(types):
+        return [holds[t["id"]] for t in types if holds[t["id"]]] == [1]
+    return [f["id"]["id"] for f in program["funcs"]
+            if only(f["signature"]["param_types"]) and only(f["signature"]["ret_types"])]
 
 
 ALLOC_HINTS = ("Core(Core(AllocSegment { ", "Core(Core(AllocConstantSize { ")
@@ -555,6 +597,8 @@ def inspect_operations(version, raw, report, rules, backend=None):
     ensure(report["every_invocation"] is (not missing), "operation completeness differs from rows")
     inspect_obligations(sites, report["obligations"], proof["proof_scopes"])
     inspect_ownership(sites, report["ownership"])
+    ensure(report["ownership"]["arena"]["entries"] == arena_entries(program),
+           "ownership receipt arena entries differ from the signatures")
     return counts, missing
 
 

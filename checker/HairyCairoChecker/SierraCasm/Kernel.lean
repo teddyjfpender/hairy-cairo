@@ -982,6 +982,21 @@ theorem kernelC_valid {p : Sierra} {c : Casm} {cert : Cert} {md : Meta} {envs : 
     inWords := by simpa [annotOfF, annotOf] using hwords
     stmts := fun i hi => (stmtOkCB_ok (hstmts i hi)).1 }
 
+/-- A function's entry has frame facts, and they start at offset 0 or claim nothing. -/
+theorem entry_frame {p : Sierra} {c : Casm} {cert : Cert} {md : Meta} {envs : Array (Option Env)}
+    {frms : Array (Option Frm)} (hlen : p.funcs.length = cert.params.length)
+    (hentries : ∀ x ∈ p.funcs.zip cert.params, entryOkCB p c cert md envs frms x.1 x.2 = true)
+    {f : SFunc} (hf : f ∈ p.funcs) :
+    ∃ fe, frmAt frms f.entry = some fe ∧ (fe.apOff = none ∨ fe.apOff = some 0) := by
+  obtain ⟨_, paired⟩ := pairedRow hlen hf
+  have h1 := hentries _ paired
+  simp only [entryOkCB, Bool.and_eq_true] at h1
+  have h2 := h1.2
+  split at h2
+  · rename_i fe hfe
+    exact ⟨fe, hfe, by simpa using h2⟩
+  · cases h2
+
 /-- Local statement semantics for every program, including calls and recursion. -/
 theorem check_sound_local : CheckSoundFor meaning := by
   intro p c cert md r hcheck hcomplete f e hfe args hsizes mem base s₀ t N hload hbase htotal
@@ -997,16 +1012,7 @@ theorem check_sound_local : CheckSoundFor meaning := by
       have := hentries x hx
       simp only [entryOkCB, Bool.and_eq_true] at this
       exact this.1) hf hsizes hparams
-  obtain ⟨fe, hfe', hoff⟩ : ∃ fe, frmAt (frmsOf p c cert md r.envs) f.entry = some fe ∧
-      (fe.apOff = none ∨ fe.apOff = some 0) := by
-    obtain ⟨_, paired⟩ := pairedRow hlen hf
-    have h1 := hentries _ paired
-    simp only [entryOkCB, Bool.and_eq_true] at h1
-    have h2 := h1.2
-    split at h2
-    · rename_i fe hfe
-      exact ⟨fe, hfe, by simpa using h2⟩
-    · cases h2
+  obtain ⟨fe, hfe', hoff⟩ := entry_frame hlen hentries hf
   exact Annot.soundC (A := annotOfF p c cert md r.envs (frmsOf p c cert md r.envs)) hv hload
     (by simpa [annotOfF, annotOf] using hbase) htotal hentry hpc₀ hap₀ ⟨E, hE, hag⟩ hfe' hoff hrun
     hfinal htfp hap hrc

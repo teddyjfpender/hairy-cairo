@@ -113,6 +113,34 @@ theorem trace_correct (trace : Trace H rc gas arena last endRc endGas endArena o
     show (4050 : Felt).val = 4050 by decide, Nat.mod_eq_of_lt (show v.repeated < PRIME by omega),
     Nat.mod_eq_of_lt (show v.repeated*4050 < PRIME by omega), Nat.mod_eq_of_lt (by omega)]
 
+/-- A squash consumes at least the two cells of its table index. -/
+theorem trace_advance (trace : Trace H rc gas arena last endRc endGas endArena out stop u)
+    (rcBound : rc.val < 2^64) : rc.val + 2 ≤ endRc.val := by
+  obtain ⟨bound, _, v, _, core, _, _, rfl⟩ := trace
+  dsimp only at bound
+  have prime := PRIME_eq
+  have next := plus_two (x := rc) (by omega)
+  have room : (rc+2).val + v.space < PRIME := by omega
+  have := (used core room).1
+  omega
+
+/-- The accesses of a squashed dictionary, from the arena link of its own
+start. The gas counter and the arena address play no part. -/
+theorem trace_history (trace : Trace H rc gas arena last endRc endGas endArena out stop u)
+    (rcBound : rc.val < 2^64) (inputBound : start.val < 2^64) (outputBound : out.val < 2^64)
+    (link : Registered H arena last start) (valid : Checked H rc.val endRc.val) :
+    Correct H start last out stop u := by
+  obtain ⟨bound, actual, v, final, core, _, _, rfl⟩ := trace
+  dsimp only at bound
+  have prime := PRIME_eq
+  have next := plus_two (x := rc) (by omega)
+  have room : (rc+2).val + v.space < PRIME := by omega
+  obtain ⟨lo, _, _⟩ := used core room
+  obtain ⟨rfl, _⟩ := indexed final link (valid.sub (by omega) (by omega))
+  have complete := core_summary core inputBound outputBound (by omega) room
+    (valid.sub (by omega) (Nat.le_refl _))
+  exact complete
+
 /-- Every index of the checked interval supplies the two adjacent
 prefixes required by the separate entry-get and entry-finalize proofs. -/
 private theorem history_prefix {n i : Nat} {state : State}

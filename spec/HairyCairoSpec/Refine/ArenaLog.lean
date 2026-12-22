@@ -32,7 +32,9 @@ The premises that are left, none of which speaks of the honest VM's segments:
   dictionary values gives. It is about the program and not about the prover.
 * The table's address and the number of steps are below `2^64`.
 
-None is discharged here for a compiled artifact, so no receipt changes.
+`Refine/DictFlow.lean` and `Refine/DictRun.lean` derive `Log` and `Paired` for
+every checked program. The loop, the range-check cells and the address bounds
+stay premises (`Trust.ArenaCondition`).
 -/
 
 namespace HairyCairoSpec.Refine.WriteOnce.Arena

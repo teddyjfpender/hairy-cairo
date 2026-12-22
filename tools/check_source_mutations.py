@@ -75,6 +75,10 @@ ONCE_SPEC = BASE / "Refine/WriteOnce.lean"
 ARENA_CHECK = BASE / "Refine/ArenaCheck.lean"
 ARENA_LOG = BASE / "Refine/ArenaLog.lean"
 ARENA_DEMO = MIX_CHECK.with_name("ArenaControls.lean")
+DICT_FLOW = BASE / "Refine/DictFlow.lean"
+DICT_RUN = BASE / "Refine/DictRun.lean"
+DICT_CHECK = MIX_CHECK.with_name("Dictionaries.lean")
+DICT_DEMO = MIX_CHECK.with_name("DictionaryControls.lean")
 PROV_CHECK = MIX_CHECK.with_name("OwnershipProvenance.lean")
 ADVERSARY = MIX_CHECK.with_name("OwnershipAdversary.lean")
 TRACE_CHECK = MIX_CHECK.with_name("OwnershipTrace.lean")
@@ -279,6 +283,10 @@ open HairyCairoSpec.Source.Addition
     ARENA_CHECK: "",
     ARENA_LOG: "",
     ARENA_DEMO: "",
+    DICT_FLOW: "",
+    DICT_RUN: "",
+    DICT_CHECK: "",
+    DICT_DEMO: "",
     PROV_CHECK: "",
     ADVERSARY: "",
     TRACE_CHECK: "",
@@ -387,6 +395,17 @@ MUTANTS = [
     (ARENA_LOG, "Log.validated", "fin d = fin e → d = e", "fin d = fin e → d = d"),
     (ARENA_LOG, "Log.validated", "∃ m, m < 2 ^ 64 ∧ ends[fin d].2", "∃ m, m < PRIME ∧ ends[fin d].2"),
     (ARENA_DEMO, "dict_refused", "mem 543 = dictMemory 543)", "mem 544 = dictMemory 544)"),
+    # Whole-run dictionaries: linear use, the shapes a move hands on, the
+    # ledger's own dictionary, each clause of the arena condition, the live
+    # slots at a call and a return, and the operation of each libfunc.
+    (DICT_FLOW, "Move.sound", "| .other, _, _ => if ins.all tokenless then", "| .other, _, _ => if true then"),
+    (DICT_FLOW, "Move.sound", "if tokenless u ∧ v.1 = w then", "if v.1 = w then"),
+    (DICT_FLOW, "payload_tokens", "if p = pad then some a else none", "some a"),
+    (DICT_RUN, "lastWrite_append", "((log.reverse.find? fun a", "((log.find? fun a"),
+    (DICT_CHECK, "opOf_sound", "  | .storeLocal => .move .store", "  | .storeLocal => .move .keep"),
+    (DICT_CHECK, "opOf_sound", "  | .dictGet => .get", "  | .dictGet => .finalize"),
+    (DICT_DEMO, "twice_track", "[⟨7, 0, 5⟩, ⟨7, 5, 9⟩], .done 0⟩]", "[⟨7, 0, 5⟩, ⟨7, 0, 9⟩], .done 0⟩]"),
+    (DICT_DEMO, "refuse_open", "(1, .cell .arena), (1, .cell .entry)]", "(1, .cell .arena), (1, .cell .dict)]"),
     (PROV_CHECK, "of_closed", "!T o.op0 || seg.has o.op1)", "!T o.op0 || seg.has o.op1 || true)"),
     (PROV_CHECK, "of_closed", "T o.dst == T o.op1)", "T o.dst == T o.op1 || true)"),
     # Both contracts on a recorded VM run: the opcode extensions, the words a
@@ -1212,7 +1231,8 @@ PROOFS = {
           "Rep.atEnd", "Rep.advance", "Holds.access", "Rep.learned", "Holds.mint", "moves_sound", "Reps.covers",
           "rights_trace", "rightsOk_retSite", "edge_holds", "program_append_fresh", "demo_rights", "demo_second_store",
           "of_closed", "stepB_sound", "packedB_sound", "blakeB_sound", "hide_of_cells", "Witness.holds_sound",
-          "provenanceB_sound"}
+          "provenanceB_sound",
+          "Move.sound", "payload_tokens", "lastWrite_append", "opOf_sound", "twice_track", "refuse_open"}
 
 
 def trial(path, original, obligation, before, after):

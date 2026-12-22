@@ -53,6 +53,8 @@ import HairyCairoChecker.SierraCasm.OwnershipProvenance
 import HairyCairoChecker.SierraCasm.OwnershipTrace
 import HairyCairoChecker.SierraCasm.OwnershipAdversary
 import HairyCairoChecker.SierraCasm.ArenaControls
+import HairyCairoChecker.SierraCasm.Dictionaries
+import HairyCairoChecker.SierraCasm.DictionaryControls
 import HairyCairoChecker.Source.DirectCall
 import HairyCairoChecker.Source.Invocations
 import HairyCairoChecker.Source.Translation

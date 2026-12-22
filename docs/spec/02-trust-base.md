@@ -291,12 +291,12 @@ proved of those reads. Only the `blake2s` row stays `unmodeled` there.
 The id `alloc.segments` follows the opt-in vocabulary of the trusted
 contracts policy ([`tools/trust-policy.json`](../../tools/trust-policy.json),
 format `hc-trust-policy/v1`, which declares the id and enables nothing). The
-policy pins by hash all 19 modules that fix the meaning of the two premises and
+policy pins by hash all 26 modules that fix the meaning of the declared premises and
 of the functions that read their sites and makers from an artifact.
 [`check_trust_policy.lean`](../../tools/check_trust_policy.lean) derives that
 list from the definitions and refuses a missing or an unneeded pin. The
 ownership receipt
-(`hc-check/ownership/v5`) keeps `open: ["write freshness"]` and records
+(`hc-check/ownership/v6`) keeps `open: ["write freshness"]` and records
 the contract in a separate `contract` field: the id, the premise
 `HairyCairoSpec.Trust.AllocatorContract`, its `status`, the theorem
 `HairyCairoChecker.V1.Memory.writes_sound`, `verified`
@@ -306,8 +306,11 @@ holds), the allocation sites, the makers and the `fresh` statements (every
 open under this contract alone. A second field, `append`, records
 `alloc.provenance` (below), with the theorem
 `HairyCairoChecker.V1.Memory.memory_sound`. The `status` of both fields, and of
-both ids in the policy, is `assumed for honest Cairo VM runs, not enforced by a
-proof`. The gate requires that text, and prints it whenever a policy is on.
+both memory contracts in the policy, is `assumed for honest Cairo VM runs, not
+enforced by a proof`. A third field, `arena`, records `arena.validated`
+([below](#what-ties-a-dictionary-to-its-own-values)), whose status is `assumed of
+the caller, not enforced by this program`. The gate requires the text that
+belongs to each id, and prints it whenever that id is on.
 
 The release gate (`tools/check_release_coverage.py`) closes an
 allocation line under the contract only when it is run with
@@ -384,7 +387,7 @@ append. A function that receives an owned array cannot be accepted under
 these contracts in any case: it may be the root of a run, and then no
 allocation of the run backs its argument.
 
-Measured on both releases with `hc-check/ownership/v5` receipts (coverage regenerated with this checker, gate
+Measured on both releases with `hc-check/ownership/v6` receipts (coverage regenerated with this checker, gate
 views from `check_release_coverage.gaps_both`, so without the
 policy-independent native replay step). Line counts are totals, with the
 reference and native routes in parentheses:
@@ -588,9 +591,8 @@ arbitrary, and the first start needs no bound. Its premises are:
 - the table's address and the number of steps are below `2^64`.
 
 `Log` and `Paired` are facts about the checked program, not about an honest
-prover, but nothing derives them from an artifact yet. The wrapper is not in
-the certified artifact either. **So no receipt changes and no line of the gate
-closes.** An executable assembled with the wrapper runs the loop. The wrapper
+prover. The next section derives them from an artifact. The wrapper is not in
+the certified artifact, so its check stays a premise. An executable assembled with the wrapper runs the loop. The wrapper
 of upstream's test configuration (`EntryCodeConfig::testing`), which the
 runs in this repository use, does not. A program run without the loop has no
 such protection.
@@ -616,6 +618,96 @@ of rows, which is the same condition. What was not done:
   OS program the verifier on a given network accepts;
 - a sequencer's own execution (blockifier) is no proof and was not read;
 - deprecated Cairo 0 classes take another path and were not read.
+
+### Whole runs with dictionaries (`arena.validated`, opt-in)
+
+`Dictionaries.run_sound`
+([`SierraCasm/Dictionaries.lean`](../../checker/HairyCairoChecker/SierraCasm/Dictionaries.lean))
+is one statement about a whole returning run of an accepted artifact. If the
+arena condition holds of that run, then for every dictionary the run made:
+
+- each read returns the last value written to that key in that dictionary, or
+  zero if there was none (`Dict.Keeps`);
+- each pointer belongs to one dictionary at one position, and its squash looked
+  up that dictionary's own start (`Accounted`);
+- every `felt252_dict` statement the run performed meets its relation at that
+  dictionary, including `Squash.Correct` and the exact gas refund for the
+  squash (`Explained`).
+
+| Step | What is proved | Premise |
+|------|----------------|---------|
+| Follow the pointers | `Plan.track`: a program that passes `Plan.Ok` never loses, makes or copies a dictionary, entry or arena pointer, so each invocation acts on one known dictionary ([`Refine/DictFlow.lean`](../../spec/HairyCairoSpec/Refine/DictFlow.lean)) | none |
+| Widths | The Sierra relations do not fix the width of every output. `Certified.sized` takes the widths from the certified code ([`Refine/Sized.lean`](../../spec/HairyCairoSpec/Refine/Sized.lean)) | none |
+| Values | `Plan.consistent` ([`Refine/DictRun.lean`](../../spec/HairyCairoSpec/Refine/DictRun.lean)) | `ArenaCondition` |
+
+[`Trust.ArenaCondition`](../../spec/HairyCairoSpec/Trust/Arena.lean) is the
+premise. It is a `Prop`, never postulated, and has four parts:
+
+- `opened`: the caller passed an arena whose first record has a table and two
+  zero counters;
+- `accepted`: `arenaCheck` ran to its exit on the arena pointer the program
+  returned, in the same memory;
+- `field`: memory is indexed by field elements;
+- `real`: the pointers the dictionary libfuncs take and give are below `2^64`,
+  and the gas counter of each squash and the range-check cells it consumed are
+  below `2^128`. The program's other checks may imply the gas bound, but
+  nothing here derives it.
+
+It says nothing about an honest prover. The table indices and all other hint
+values stay arbitrary, and neither memory contract is used. The condition can
+hold (`twice_enforced`, a run that reads back 5 after writing it), and the
+dishonest run `dict_read` cannot meet it (`dict_not_enforced`).
+
+What the statement does not cover:
+
+- A program alone does not enforce the condition. The caller must run the check.
+  For upstream's executable wrapper, the words are those of `arenaCheck`. For the
+  Starknet OS nothing is proved (see above).
+- The theorem has a second outcome, an ill-typed execution (`IllTyped`), which
+  the gate counts on a line of its own.
+- It covers runs that start at a function in the receipt's `entries`: one arena
+  pointer in, one out, and no dictionary in its signature. It says nothing about
+  a run that starts at an inner function that receives a dictionary.
+- `Consistent` is about runs that return. Runs that do not return get nothing.
+
+The receipt's `arena` field has the id, the premise, the theorem, `verified`
+(`Dictionaries.verify`), `entries` and `sites`. The gate recomputes `entries`
+from the signatures and `sites` from the statements. With
+`--assume arena.validated` it closes the `external_arena`,
+`external_dictionary` and `external_squash` lines of a program whose field is
+verified. No other id closes them, and this id closes nothing else. It is off
+by default.
+
+The name `SEGMENT-ARENA-VALIDATED` is that of the condition on the
+`codex/gas-composition` branch. The id differs from `runtime.segment_arena` and
+`runtime.dict_squash` of `codex/contract-qualification` on purpose: those
+premises assume more, for example that each squash uses a row of a validated
+table. When the branches meet, one id must not stand for both.
+
+Measured on both releases (coverage regenerated with this checker, gate views
+from `gaps_both`, so without the native replay step). The field is verified for
+all 7 programs with dictionaries, on both routes and both releases:
+`account_multisig`, `dict_entries`, `dict_entry`, `dict_felt`,
+`erc20_allowance`, `erc20_transfer`, `tx_nonce_hash`. Totals have the reference
+and native routes in parentheses. Dictionary lines are the three scopes above.
+
+| Policy | 2.22.0 dictionary lines | 2.22.0 all open lines | 2.19.6 dictionary lines | 2.19.6 all open lines |
+|--------|-------------------------|-----------------------|-------------------------|-----------------------|
+| off (default) | 42 (21, 21) | 1281 (386, 388) | 42 (21, 21) | 1289 (390, 392) |
+| `alloc.segments` | 42 (21, 21) | 1120 (306, 307) | 42 (21, 21) | 1144 (318, 319) |
+| `alloc.provenance` | 42 (21, 21) | 1281 (386, 388) | 42 (21, 21) | 1289 (390, 392) |
+| `arena.validated` | 0 | 1239 (365, 367) | 0 | 1247 (369, 371) |
+| `alloc.segments`, `alloc.provenance` | 42 (21, 21) | 985 (239, 239) | 42 (21, 21) | 1017 (255, 255) |
+| `alloc.segments`, `arena.validated` | 0 | 1078 (285, 286) | 0 | 1102 (297, 298) |
+| `alloc.provenance`, `arena.validated` | 0 | 1239 (365, 367) | 0 | 1247 (369, 371) |
+| all three | 0 | 943 (218, 218) | 0 | 975 (234, 234) |
+
+The totals include lines of a program that belong to no route, such as a missing
+paired source proof, so they exceed the sum of the routes. The gate prints 121
+more lines without a release prefix, in every view: libfunc families whose
+evidence is missing, for example `array_get: missing bridge`. They are in
+neither release's column. With them the gate has 2691 open lines with every
+policy off, 2607 under `arena.validated` and 2039 under all three.
 
 ### Real runs of the corpus
 

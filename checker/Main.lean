@@ -197,6 +197,11 @@ execution that the step relation accepts can break both (`HairyCairoChecker.V1.A
 so a statement listed as `fresh` under them is discharged for honest runs only. -/
 private def contractStatus : String := "assumed for honest Cairo VM runs, not enforced by a proof"
 
+/-- What the arena condition is: a premise about the caller. The program's own code does not
+contain the check, so an accepted run of it alone can break the condition
+(`HairyCairoChecker.V1.Adversary.dict_read`). -/
+private def arenaStatus : String := "assumed of the caller, not enforced by this program"
+
 /-- The ownership receipt of an accepted program. `verified` is `Own.verifyProgram`;
 `program_sound` then gives every live run a placed ledger of first heap accesses.
 Without a trusted premise write freshness stays open (`open`). The separate
@@ -213,11 +218,17 @@ The `append` field records what the second opt-in contract `alloc.provenance`
 `verified` is true, which is `Append.appendOk`, `Memory.memory_sound` proves, under both
 contracts and in the same run, that every store of every `array_append` in
 `fresh` is also to a fresh, non-wrapping, exclusively owned cell.
-Both fields carry `contractStatus`. -/
+Both fields carry `contractStatus`.
+The `arena` field records what the opt-in condition `arena.validated`
+(`HairyCairoSpec.Trust.ArenaCondition`) discharges: when `verified` is true, which is
+`Dictionaries.verify`, `Dictionaries.run_sound` proves for every halting run from the
+functions in `entries` that each invocation in `sites` is explained by one ledger of
+the run's dictionaries. The theorem's other outcome is an execution with an ill-typed
+libfunc input (`alternative`). The condition is about the caller (`arenaStatus`). -/
 private def ownershipJson (p : V1.Sierra) (c : V1.Casm) (t : V1.Cert) (md : V1.Meta) (r : V1.Report) : Json :=
   let nats (xs : List Nat) : Json := .arr (xs.map fun i => Json.num (i : Nat)).toArray
   let sites := V1.Alloc.allocSites c
-  Json.mkObj [("format", .str "hc-check/ownership/v5"),
+  Json.mkObj [("format", .str "hc-check/ownership/v6"),
     ("theorem", .str "HairyCairoChecker.V1.Own.program_sound"),
     ("verified", .bool (V1.Own.verifyProgram p c t md r.envs)),
     ("premises", .arr #[.str "segment layout", .str "bounded addresses"]),
@@ -240,7 +251,17 @@ private def ownershipJson (p : V1.Sierra) (c : V1.Casm) (t : V1.Cert) (md : V1.M
       ("theorem", .str "HairyCairoChecker.V1.Memory.memory_sound"),
       ("discharges", .arr #[.str "array_append provenance"]),
       ("verified", .bool (V1.Append.appendOk p c t md r.envs)),
-      ("fresh", nats (V1.Append.appendStatements p c t md))])]
+      ("fresh", nats (V1.Append.appendStatements p c t md))]),
+    ("arena", Json.mkObj [("id", .str "arena.validated"),
+      ("name", .str "SEGMENT-ARENA-VALIDATED"),
+      ("premise", .str "HairyCairoSpec.Trust.ArenaCondition"),
+      ("status", .str arenaStatus),
+      ("theorem", .str "HairyCairoChecker.V1.Dictionaries.run_sound"),
+      ("discharges", .arr #[.str "dictionary identity"]),
+      ("alternative", .str "ill-typed execution"),
+      ("verified", .bool (V1.Dictionaries.verify p c t md r.envs)),
+      ("entries", nats ((V1.Dictionaries.entries p).map (·.id))),
+      ("sites", nats (V1.Dictionaries.sites p md))])]
 
 private def readWord (s : String) : Except String HairyCairoSpec.Felt := do
   let some n := s.toNat? | throw "OBL-AUTO-RUN: invalid memory word"

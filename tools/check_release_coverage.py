@@ -47,6 +47,26 @@ def contract_holds(report, sites=None, makers=None):
             and (makers is None or sorted(contract["makers"]) == makers))
 
 
+def arena_closed(report, assumed):
+    """The dictionary statements closed under the opt-in arena condition only.
+
+    A verified `arena` field means that Dictionaries.run_sound applies: every
+    run from the listed entries has one ledger that explains every dictionary
+    statement, if the caller checked the arena. Each statement closes in its
+    own scope. The theorem's other outcome, an ill-typed execution, keeps its
+    own line (whole-program semantic typing)."""
+    if auto.ARENA not in assumed:
+        return set()
+    scopes, theorem, premise = auto.trust_policy()[auto.ARENA]
+    arena = report["ownership"]["arena"]
+    auto.ensure(theorem == arena["theorem"] and premise == arena["premise"]
+                and scopes == set(auto.ARENA_SITES.values()),
+                "ownership receipt arena differs from the trust policy")
+    if not arena["verified"]:
+        return set()
+    return {(i, auto.ARENA_SITES[report["rows"][i][1]]) for i in arena["sites"]}
+
+
 def contract_closed(report, assumed, sites=None, makers=None):
     """The (statement, scope) pairs closed under the opt-in policy only.
 
@@ -54,10 +74,12 @@ def contract_closed(report, assumed, sites=None, makers=None):
     array_new and blake2s (Memory.writes_sound). Array ownership needs
     `alloc.provenance` as well, and a verified append check: Memory.memory_sound
     then covers every array_append and array_new of one run. The append check
-    refuses blake2s programs. `alloc.provenance` alone closes nothing. With the
-    default empty policy this set is empty."""
+    refuses blake2s programs. `alloc.provenance` alone closes nothing.
+    `arena.validated` is independent of both (arena_closed). With the default
+    empty policy this set is empty."""
+    arena = arena_closed(report, assumed)
     if auto.ALLOCATOR not in assumed or not contract_holds(report, sites, makers):
-        return set()
+        return arena
     policy = auto.trust_policy()
     contract, append = report["ownership"]["contract"], report["ownership"]["append"]
     closed = {(i, scope) for i in contract["fresh"] for scope in policy[auto.ALLOCATOR][0]}
@@ -69,7 +91,7 @@ def contract_closed(report, assumed, sites=None, makers=None):
         if append["verified"] and not blake:
             arrays = [i for i in contract["fresh"] if report["rows"][i][1] == "array_new"]
             closed |= {(i, scope) for i in arrays + append["fresh"] for scope in scopes}
-    return closed
+    return closed | arena
 
 
 def premise_gaps(version, name, route, report, paired, assumed=frozenset(), sites=None, makers=None):
@@ -299,16 +321,17 @@ def main():
     print(f"Trust policy off: {len(off)} open lines", file=sys.stderr)
     print(f"Trust policy on ({names}): {len(on)} open lines", file=sys.stderr)
     if assumed:
-        print(f"The trusted contracts are {auto.CONTRACT_STATUS}. A line closed under them is closed "
-              "for honest runs only.", file=sys.stderr)
+        for ident in sorted(assumed):
+            print(f"{ident} is {auto.POLICY_STATUS[ident]}. A line closed under it is closed only for "
+                  "runs that meet it.", file=sys.stderr)
     if args.summary:
         args.summary.write_text(json.dumps(
-            {"assumed": sorted(assumed), "status": auto.CONTRACT_STATUS if assumed else None,
+            {"assumed": sorted(assumed), "status": {ident: auto.POLICY_STATUS[ident] for ident in sorted(assumed)} or None,
              "off": off, "on": on}, indent=1))
     if on:
         raise SystemExit("Open coverage obligations\n" + "\n".join(on))
     if assumed:
-        print(f"Coverage preflight passed under trusted contracts: {names}, {auto.CONTRACT_STATUS}. "
+        print(f"Coverage preflight passed under trusted contracts: {names}. None is enforced by a proof. "
               "Class-level preservation and release review remain separate.")
     else:
         print("Coverage preflight passed. Class-level preservation and release review remain separate.")
