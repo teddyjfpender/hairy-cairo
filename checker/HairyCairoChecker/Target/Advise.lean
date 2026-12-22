@@ -1,5 +1,5 @@
 import HairyCairoChecker.Registry
-import HairyCairoSpec.Target.DutyFlow
+import HairyCairoSpec.Target.DutyChecks
 
 /-! # What the reference prover writes at each libfunc
 
@@ -37,6 +37,11 @@ def duty : Impl → Option Adviser
   | .trim t => some (trimAdvice t)
   | .arrayNew => some newAdvice
   | .arrayAppend => some appendAdvice
+  | .u128Add => some u128AddAdvice
+  | .smallAdd L => some (smallAddAdvice L)
+  | .sub _ => some subAdvice
+  | .divmod _ => some divmodAdvice
+  | .downcast _ L | .positiveCast _ _ L => some (downcastAdvice L)
   | _ => none
 
 variable {impl : Impl} {c : Compiled} {ins : List RefExpr} {T : Int} {adv : Adviser}
@@ -58,6 +63,16 @@ theorem heapless (h : silent impl = true ∨ (duty impl).isSome = true) (H H' : 
   | true, _ :: _ :: _ :: _, h => simp [silent, duty] at h
   | false, _ :: _ :: _ :: _, h => simp [silent, duty] at h
 
+/-- A guarded builder succeeds only when its guard holds. -/
+private theorem guard_eq {ok : Prop} [Decidable ok] {o : Option Compiled} (h : (if ok then o else none) = some c) :
+    ok ∧ o = some c := by
+  split at h
+  · exact ⟨‹ok›, h⟩
+  · cases h
+
+private theorem limitBounds {L : Nat} (h : limitOk L = true) : 0 < L ∧ L ≤ 2 ^ 128 := by
+  simpa [limitOk] using h
+
 /-- **The code runs with this advice.** -/
 theorem duty_serves (h : duty impl = some adv) (b : impl.build T ins = some c) (H : RunContext) :
     Serves c (impl.sem H).pre ins adv NoClaim := by
@@ -78,5 +93,14 @@ theorem duty_serves (h : duty impl = some adv) (b : impl.build T ins = some c) (
   · exact trim_serves b
   · exact arrayNew_serves b
   · exact arrayAppend_serves b
+  · exact u128Add_serves b
+  · obtain ⟨ok, b⟩ := guard_eq b; exact smallAdd_serves (limitBounds ok).2 b
+  · obtain ⟨ok, b⟩ := guard_eq b; exact sub_serves (limitBounds ok).2 b
+  · obtain ⟨ok, b⟩ := guard_eq b
+    exact divmod_serves b fun _ ⟨p, x, y, e, hx, hy, pos⟩ => ⟨p, x, y, e, by omega, by omega, pos⟩
+  · obtain ⟨ok, b⟩ := guard_eq b
+    exact downcast_serves ok.2 b fun _ ⟨p, x, e, hx⟩ => ⟨p, x, e, by omega⟩
+  · obtain ⟨ok, b⟩ := guard_eq b
+    exact downcast_serves ok.2 b fun _ ⟨p, x, e, _, hx⟩ => ⟨p, x, e, by omega⟩
 
 end HairyCairoChecker.V1.Target

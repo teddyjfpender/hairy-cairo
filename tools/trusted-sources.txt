@@ -83,8 +83,8 @@ spec/HairyCairoSpec/Trust Allocator Contracts Host Runtime
 # ONLY describe the reference prover. Controls and ControlsRange hold examples and
 # counterexamples and are imported by no other module.
 # Script and Zones define the reference prover's plan and its regions, for honest runs only. Duty,
-# DutyFlow, Forward and Walk prove that the plan runs.
-spec/HairyCairoSpec/Target Controls ControlsRange Duty DutyFlow Forward Prover Script Semantics Steps Walk Zones
+# DutyChecks, DutyFlow, Forward and Walk prove that the plan runs.
+spec/HairyCairoSpec/Target Controls ControlsRange Duty DutyChecks DutyFlow Forward Prover Script Semantics Steps Walk Zones
 spec/HairyCairoSpec/Verify Falcon FalconAccount FalconChallenge FalconFixed FalconGraph FalconIntervals FalconInverse FalconKey
 spec/HairyCairoSpec/Verify FalconLane FalconPacking FalconPairs FalconPublic FalconRounds FalconSponge FalconTables FalconTransform
 
