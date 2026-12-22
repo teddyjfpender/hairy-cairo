@@ -67,11 +67,17 @@ structure Placed where
   /-- Registers before the first step. -/
   start : Registers
 
-/-- The CASM level. `enforced` is what the verifier checks about a witness. `reference` is HONEST
-ONLY: the witnesses of the reference runner. -/
+/-- The CASM level with a memory that is fixed before the run. `enforced` is what the verifier
+checks about a witness. `reference` is HONEST ONLY: the witnesses of the reference runner.
+
+Use it for accepted runs. A `reference` made of finished memories cannot say that a prover got
+stuck, so it is **not** the honest side of a claim about compiled code. That one is `Target.casm`,
+where the prover writes during the run. `Target.fixed_possible`, `fixed_honest` and `fixed_never_fails`
+compare them. -/
 def casmMachine (legal : Q → Prop) (enforced reference : Q → I → Placed → Prop)
     (sub : ∀ {q i w}, reference q i w → enforced q i w)
-    (emit : Q → Placed → Registers → List E) (final : Q → Placed → Registers → R → Prop) :
+    (emit : Q → I → Placed → Registers → List E)
+    (final : Q → I → Placed → Registers → R → Prop) :
     Machine Q I E R where
   State := Registers
   Choice := Placed
@@ -80,7 +86,7 @@ def casmMachine (legal : Q → Prop) (enforced reference : Q → I → Placed �
   honest := reference
   honest_accepts := sub
   start _ _ w s := s = w.start
-  sys q _ w := casm w.mem (emit q w) (final q w)
+  sys q i w := casm w.mem (emit q i w) (final q i w)
 
 /-- Progress at every state of every prefix, from one finished run in the same memory. It says
 nothing about other accepted memories. -/

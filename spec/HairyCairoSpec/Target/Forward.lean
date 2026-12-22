@@ -345,17 +345,17 @@ theorem World.invoke (w : World A S Q base fin F₀ rc) {m : Memory} {u : Regist
       simp only [List.length_nil]
       omega
   -- The result, from the refinement theorem on the filled memory.
-  have set : c.Setting (sem H) ins (fill m') u vals := {
-    loaded := loaded_mono (fill_le m') hcode'
+  have set : c.Setting (sem H) ins m'.fill u vals := {
+    loaded := loaded_mono m'.fill_le hcode'
     pcBound := by omega
     apBound := apSmall
     exitsOutside := outside
-    inputs := refs_mono (fill_le m') evals'
+    inputs := refs_mono m'.fill_le evals'
     typed := site.pre H vals hpre
     rc := by
       intro cell k hb₀ p hp j hj v hv'
       obtain ⟨P, hP, e⟩ := hcur cell k hb₀
-      obtain rfl := Option.some.inj ((read_mono (fill_le m') (read_mono le hP)).symm.trans hp)
+      obtain rfl := Option.some.inj ((read_mono m'.fill_le (read_mono le hP)).symm.trans hp)
       by_cases hz : rcWindow c = 0
       · simp only [rcWindow, hb₀] at hz; omega
       · have hci := (site.site (by rw [hb₀]; rfl)).1
@@ -365,17 +365,17 @@ theorem World.invoke (w : World A S Q base fin F₀ rc) {m : Memory} {u : Regist
         obtain ⟨p₂, hp₂, low, -⟩ := hptr cell k (hci.trans hb₀)
         obtain rfl := Option.some.inj (hP.symm.trans hp₂)
         obtain ⟨x, hx₁, hx₂⟩ := (hfree' _ (Nat.le_refl _)).used (P.val + j) (by omega) (by omega)
-        rw [fill_le m' _ _ hx₁] at hv'; cases hv'
+        rw [m'.fill_le _ _ hx₁] at hv'; cases hv'
         exact hx₂
-    total := fill_total m' }
-  obtain ⟨b₁, outs₁, br₁, hb₁, hpc₁, hap₁, hfp₁, -, houts₁, hrel⟩ := site.sound H (fill m') u t n vals set
-    ((run_mono (fill_le m') frag).toRunIn fun _ h => h.1) tout
+    total := m'.fill_total }
+  obtain ⟨b₁, outs₁, br₁, hb₁, hpc₁, hap₁, hfp₁, -, houts₁, hrel⟩ := site.sound H m'.fill u t n vals set
+    ((frag.extend m'.fill_le).toRunIn fun _ h => h.1) tout
   have same_b : b = b₁ := by
     obtain ⟨t₁, xs₁, hbrs₁, hpct₁⟩ := hexit b₁ br₁ hb₁
     exact site.distinct b b₁ t' t₁ xs xs₁ hbrs hbrs₁ (by omega)
   subst same_b
   rw [hb] at hb₁; cases hb₁
-  rw [refs_mono (fill_le m') houts] at houts₁; cases houts₁
+  rw [refs_mono m'.fill_le houts] at houts₁; cases houts₁
   have hrel' := site.strong H vals b outs hpre hrel hG
   -- The run of the prover.
   have plays : Plays (plan A Q base) fin n ⟨m, u⟩ ⟨m', t⟩ := by

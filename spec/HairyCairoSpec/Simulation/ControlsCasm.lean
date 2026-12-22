@@ -47,7 +47,7 @@ def finished (ins : Instr) (w : Placed) (s : Registers) (r : Felt) : Prop :=
 /-- One instruction on the VM. The honest runner writes 5. -/
 def vm : Machine Instr Unit Empty Felt :=
   casmMachine (fun ins => ins.valid = true) (fun ins _ => Enforced ins)
-    (fun ins _ w => Enforced ins w ∧ w.mem = image ins 5) And.left (fun _ _ _ => []) finished
+    (fun ins _ w => Enforced ins w ∧ w.mem = image ins 5) And.left (fun _ _ _ _ => []) fun ins _ => finished ins
 
 theorem finished_det {ins w s r r'} (h : finished ins w s r) (h' : finished ins w s r') : r = r' :=
   Option.some.inj (h.2.symm.trans h'.2)

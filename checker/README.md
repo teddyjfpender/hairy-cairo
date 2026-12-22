@@ -28,6 +28,7 @@ exit 0 = all accepted, 1 = some rejected, 2 = usage / I/O error
 | `Target/{Artifact,Typing,Readout,Sierra}` | [Whole-program claim for one artifact](../docs/spec/21-target-progress.md): inputs, the typing gate, the view of returned cells, and the Sierra side derived from the gate |
 | `Target/{Contain,Reflect,Metered}` | [Soundness for every accepted memory](../docs/spec/21-target-progress.md), and the checks that decide the two classes of programs |
 | `Target/{Advise,Realize}` | [The reference prover for compiled code](../docs/spec/21-target-progress.md), and the check from which `Whole` follows |
+| `Target/Joined` | [Connections](../docs/spec/21-target-progress.md) of the whole-program claim with the simulation library, the passes from Lowered and the end-to-end receipt for addition |
 | `Target/{Replay,ContainControls}` | Decide whether a finite memory is an accepted run, and counterexamples for each control-flow check |
 | `Source/Translation.lean` | [Closed comparison artifacts](../docs/spec/18-independent-assurance.md) from original bytes through a VM return and cross-compiler equivalence |
 | `Main` | the executable |

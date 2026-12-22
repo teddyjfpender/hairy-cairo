@@ -259,7 +259,7 @@ theorem stale_unsound (view : View Felt O) (π : Prover (List Instr)) (x : Felt)
   obtain ⟨l, h⟩ : ∃ l : Layout, l.Honest 4 2 rc :=
     Layout.Honest.exists (by decide) (by decide) (by decide)
   obtain ⟨σ, _, _, _, _, stop, accepted⟩ := guard_run (k := 0) (Nat.zero_le _) x h
-  refine ⟨_, l, fill σ.mem, fill_total _, 0, 3, σ.reg, rfl, (accepted nofun).fill ?_, rfl⟩
+  refine ⟨_, l, σ.mem.fill, σ.mem.fill_total, 0, 3, σ.reg, rfl, (accepted nofun).fill ?_, rfl⟩
   intro q hq
   cases hq
   exact Option.isSome_iff_exists.mpr ⟨_, stop⟩

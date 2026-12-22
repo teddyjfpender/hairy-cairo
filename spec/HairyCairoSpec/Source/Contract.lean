@@ -118,6 +118,31 @@ def Semantics.map (s : Semantics A I O) (f : O → V) : Semantics A I V where
     | none => s.honest a i none
   honest_possible := fun ⟨o, run, eq⟩ => ⟨o, s.honest_possible run, eq⟩
 
+/-- The same program seen through a reader that also knows the input. `map` is the case where it
+ignores the input. -/
+def Semantics.through (s : Semantics A I O) (f : I → O → V) : Semantics A I V where
+  admissible := s.admissible
+  possible a i v := ∃ o, s.possible a i o ∧ f i o = v
+  honest a i
+    | some v => ∃ o, s.honest a i (some o) ∧ f i o = v
+    | none => s.honest a i none
+  honest_possible := fun ⟨o, run, eq⟩ => ⟨o, s.honest_possible run, eq⟩
+
+/-- Two meanings with the same clauses are equal, so one may replace the other in any claim. -/
+theorem Semantics.ext {s t : Semantics A I O} (legal : ∀ a, s.admissible a ↔ t.admissible a)
+    (possible : ∀ a i o, s.possible a i o ↔ t.possible a i o)
+    (honest : ∀ a i o, s.honest a i (some o) ↔ t.honest a i (some o))
+    (fails : ∀ a i, s.honest a i none ↔ t.honest a i none) : s = t := by
+  obtain ⟨_, _, h, _⟩ := s
+  obtain ⟨_, _, k, _⟩ := t
+  obtain rfl := funext fun a => propext (legal a)
+  obtain rfl := funext fun a => funext fun i => funext fun o => propext (possible a i o)
+  obtain rfl : h = k := funext fun a => funext fun i => funext fun o => propext (by
+    cases o with
+    | none => exact fails a i
+    | some o => exact honest a i o)
+  rfl
+
 /-- Preservation holds on every nonempty family of inputs. -/
 theorem Preserves.comap (h : Preserves s t a b) (g : J → I) (one : Nonempty J) :
     Preserves (s.comap g) (t.comap g) a b :=
@@ -131,6 +156,18 @@ theorem Preserves.map (h : Preserves s t a b) (f : O → V) :
   · intro i
     obtain ⟨o, run⟩ := h.source.total i
     exact ⟨f o, o, run, rfl⟩
+  · rintro i _ ⟨o, run, eq⟩
+    exact ⟨o, h.reflect i o run, eq⟩
+  · rintro i _ ⟨o, run, eq⟩
+    exact ⟨o, h.realize i o run, eq⟩
+
+/-- The same for a reader that knows the input. -/
+theorem Preserves.through (h : Preserves s t a b) (f : I → O → V) :
+    Preserves (s.through f) (t.through f) a b := by
+  refine ⟨⟨h.source.inhabited, h.source.legal, ?_, h.source.safe⟩, h.legal, h.safe, ?_, ?_⟩
+  · intro i
+    obtain ⟨o, run⟩ := h.source.total i
+    exact ⟨f i o, o, run, rfl⟩
   · rintro i _ ⟨o, run, eq⟩
     exact ⟨o, h.reflect i o run, eq⟩
   · rintro i _ ⟨o, run, eq⟩

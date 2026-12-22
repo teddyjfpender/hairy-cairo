@@ -119,6 +119,8 @@ E2E_VIEW = BASE / "EndToEnd/Observation.lean"
 E2E_CLAIM = BASE / "EndToEnd/Statement.lean"
 E2E_DIRECT = BASE / "EndToEnd/Direct.lean"
 E2E_ADD = Path("checker/HairyCairoChecker/EndToEnd/Addition.lean")
+LEVELS = BASE / "Target/Levels.lean"
+PLATFORM = BASE / "Target/Platform.lean"
 
 
 INDEPENDENT = {
@@ -212,6 +214,8 @@ theorem rule_bounds : ¬ RangeRule (segment (Felt.ofNat' (2 ^ 64)) 0) (some (⟨
   exact absurd low (by decide +kernel)
 """,
     E2E_ADD: "",
+    LEVELS: "",
+    PLATFORM: "",
     BLIND: "",
     LOCAL_FLOW: "",
     NET: "",
@@ -366,6 +370,17 @@ MUTANTS = [
     (E2E_ADD, "shown", "    | q :: _ => q.val - cursor", "    | q :: _ => q.val - cursor + 1"),
     (E2E_ADD, "meets", "  | .steps => 9\n", "  | .steps => 8\n"),
     (E2E_ADD, "fit", "  pointer _ := some (⟨.fp, -5⟩, 3)", "  pointer _ := some (⟨.fp, -5⟩, 2)"),
+    # The connections between the simulation library, Target and the end-to-end platforms.
+    (LEVELS, "sierra_level", "id (fun _ _ _ => []) fun _ vs r => r = vs.flatten", "id (fun _ _ _ => []) fun _ vs r => r = vs.reverse.flatten"),
+    (LEVELS, "trace_steps", "    t.clock = s.clock + 1\n", "    t.clock = s.clock\n"),
+    (LEVELS, "completes_iff", "  Tight σ.mem σ.reg (abi.base i) (abi.slot i) ∧ (result", "  True ∧ (result"),
+    (LEVELS, "casm_level", "    | .fixed _ m => ∀ a, (m a).isSome\n", "    | .fixed _ m => ∀ a, (m a).isSome ∨ True\n"),
+    (LEVELS, "fixed_possible", "(fun b i w => (∀ a, (w.mem a).isSome) ∧", "(fun b i w => (∀ a, (w.mem a).isSome ∨ True) ∧"),
+    (PLATFORM, "cells_iff", "[(l.fp - 2, Felt.ofNat' l.old),", "[(l.fp - 2, Felt.ofNat' l.fin),"),
+    (PLATFORM, "accepts_iff", "    s.layout.fp + n * maxGrowth < 2 ^ 64\n", "    s.layout.fp + n < 2 ^ 64\n"),
+    (PLATFORM, "accepts_iff", "  room : (abi.args i).length + 2 ≤ s.layout.fp\n", "  room : (abi.args i).length + 1 ≤ s.layout.fp\n"),
+    (PLATFORM, "legal_iff", "⟨l.base, l.fp, l.halt, l.saved⟩", "⟨l.base, l.fp, l.saved, l.halt⟩"),
+    (PLATFORM, "direct_iff", "  base i := i.2\n", "  base i := i.2 + 1\n"),
     # Write-site freshness: the untouched tail of AppendProvenance, the
     # artifact's into_box hint and code checks, and the decided demo contract
     # must each be load-bearing.
@@ -1096,6 +1111,8 @@ MUTANTS = [
 ]
 
 PROOFS = {
+          "sierra_level", "trace_steps", "completes_iff", "casm_level", "fixed_possible", "cells_iff",
+          "accepts_iff", "legal_iff", "direct_iff",
           "Preserves.target", "Preserves.honest_iff", "Preserves.possible_iff", "Preserves.map",
           "gas_kept", "short_reason", "no_garbled", "exact_count", "at_most", "partial_memory",
           "no_rules", "no_room", "rule_checks", "rule_bounds", "Accepts.returns", "Calls.correct",

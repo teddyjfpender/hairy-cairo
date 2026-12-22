@@ -1,3 +1,4 @@
+import HairyCairoSpec.EndToEnd.Arrival
 import HairyCairoSpec.Refine.Calls
 import HairyCairoSpec.Refine.ExecutionTree
 import HairyCairoSpec.Refine.RcSegment
@@ -162,20 +163,7 @@ def Completes (abi : Abi P I) (view : View I O) (π : Prover P) (b : P) (i : I) 
 /-! ## Unset cells
 
 The proof system has a total memory. A prover leaves cells unset. Giving them the value zero
-keeps an accepted run accepted. -/
-
-/-- Give every unset cell the value zero. -/
-def fill (m : Memory) : Memory := fun a => some ((m a).getD 0)
-
-theorem fill_total (m : Memory) (a : Nat) : (fill m a).isSome := rfl
-
-theorem fill_le (m : Memory) : m.Le (fill m) := fun a v h => by simp [fill, h]
-
-theorem run_mono {m m' : Memory} (le : m.Le m') {inside : Registers → Prop} {n : Nat}
-    {s t : Registers} (h : RunS m inside n s t) : RunS m' inside n s t := by
-  induction h with
-  | done s => exact .done s
-  | step q st _ ih => exact .step q (st.mono le) ih
+(`Memory.fill`) keeps an accepted run accepted. -/
 
 theorem eval_mono {m m' : Memory} (le : m.Le m') {s : Registers} {cs : List CellRef}
     {vs : List Felt} (h : RefExpr.eval m s (cs.map .deref) = some vs) :
@@ -212,31 +200,31 @@ variable {abi : Abi P I} {view : View I O} {π : Prover P} {b : P} {i : I} {l : 
 pointer is set: a hole there could be filled with any value. -/
 theorem Accepts.fill (h : Accepts abi b i l e m n z)
     (set : ∀ q, abi.slot i = some q → (CellRef.read m z ⟨.ap, -(q : Int)⟩).isSome) :
-    Accepts abi b i l e (fill m) n z where
+    Accepts abi b i l e m.fill n z where
   ok := h.ok
-  loaded k hk := fill_le m _ _ (h.loaded k hk)
-  params := paramCells_mono (fill_le m) h.params
-  ret := fill_le m _ _ h.ret
-  saved := fill_le m _ _ h.saved
-  run := run_mono (fill_le m) h.run
+  loaded k hk := m.fill_le _ _ (h.loaded k hk)
+  params := paramCells_mono m.fill_le h.params
+  ret := m.fill_le _ _ h.ret
+  saved := m.fill_le _ _ h.saved
+  run := h.run.fill
   done := h.done
   checked := by
     intro q hq Q read
     obtain ⟨R, own⟩ := Option.isSome_iff_exists.mp (set q hq)
     obtain ⟨a, address, cell⟩ := Option.bind_eq_some_iff.mp own
-    have same : CellRef.read (Target.fill m) z ⟨.ap, -(q : Int)⟩ = some R := by
+    have same : CellRef.read m.fill z ⟨.ap, -(q : Int)⟩ = some R := by
       simp only [CellRef.read, address, Option.bind_some]
-      exact fill_le m _ _ cell
+      exact m.fill_le _ _ cell
     cases read.symm.trans same
     have seg := h.checked q hq Q own
     refine ⟨seg.le, seg.bound, fun a lo hi v hv => ?_⟩
     cases old : m a with
     | none =>
-      simp only [Target.fill, old, Option.getD_none, Option.some.injEq] at hv
+      simp only [Memory.fill, old, Option.getD_none, Option.some.injEq] at hv
       subst hv
       decide
     | some w =>
-      simp only [Target.fill, old, Option.getD_some, Option.some.injEq] at hv
+      simp only [Memory.fill, old, Option.getD_some, Option.some.injEq] at hv
       subst hv
       exact seg.valid a lo hi _ old
   short := h.short
@@ -255,10 +243,10 @@ def casm (abi : Abi P I) (view : View I O) (π : Prover P) : Source.Semantics P 
         ((∀ e, ¬ abi.entry b i e) ∨ ∃ e, abi.entry b i e ∧ ∀ o, ¬ Completes abi view π b i l e o)
   honest_possible := by
     rintro b i o ⟨l, e, _, entry, n, σ, cells, _, accepted, tight, read, rfl⟩
-    refine ⟨l, fill σ.mem, fill_total _, e, n, σ.reg, entry, accepted.fill fun q hq => ?_, ?_⟩
+    refine ⟨l, σ.mem.fill, σ.mem.fill_total, e, n, σ.reg, entry, accepted.fill fun q hq => ?_, ?_⟩
     · obtain ⟨Q, own, _⟩ := tight q hq
       simp [own]
-    · rw [result, stackRef_mono (fill_le _) read]
+    · rw [result, stackRef_mono σ.mem.fill_le read]
 
 /-- What a Sierra program means: its statements, and how an input enters it. -/
 structure Meaning (P I : Type) where

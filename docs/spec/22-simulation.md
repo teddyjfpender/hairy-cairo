@@ -129,21 +129,21 @@ These belong to the end-to-end statement.
 
 ### Other definitions of the same levels
 
-Two tracks of issue #46 work in parallel on their own branches. This was read at commit `bb3c97a4` of
-`codex/target-progress` and commit `612fa116` of the end-to-end track. Neither is merged here, so
-no theorem connects them to this library.
+[Chapter 21](21-target-progress.md) and [chapter 19](19-end-to-end.md) define Sierra and CASM too. Theorems
+in [`Target/Levels`](../../spec/HairyCairoSpec/Target/Levels.lean) connect them to this library.
 
 | Definition there | Relation to this library |
 | --- | --- |
-| `Target.sierra`: results are `Returns` in some context, failure is a context without `Finishes` | The same two clauses. `sierraMachine_meaning` proves that `sierraMachine` without events is this, for a total `decode`. The bridge should be short after a merge. |
-| `Target.casm`, accepted runs: any total memory with public cells, a range-check rule and a length bound | Expressible as `accepts` of `casmMachine`. Not proved. |
-| `Target.casm`, honest runs: a `Prover` writes memory during the run | **Different.** `casmMachine` chooses a whole memory before the run. A plan that is stuck half way has no counterpart, so `honest … none` does not agree. |
-| `Target.Failure.refused`: the run arrives and the verifier or the runner refuses it | **Different.** `Machine.Failure.refused` means that the run cannot start. |
+| `Target.sierra` | **Equal** to a `sierraMachine` with all contexts, no events and the returned cells as result (`sierra_level`, from `sierraMachine_meaning`) |
+| `Target.casm` | **Equal** to the machine `Abi.machine`, whose states contain the memory written so far (`casm_level`). An adversary fixes the memory. The honest prover writes it during the run. |
+| `Target.casm`, accepted runs | The same as those of `casmMachine` (`fixed_possible`) |
+| `Target.casm`, honest runs | `casmMachine` has the same answers (`fixed_honest`) but **no failures** (`fixed_never_fails`) |
+| `Target.Failure.refused`: the run arrives and the verifier or the runner refuses it | A stuck state of `Abi.machine`. `Machine.Failure.refused` means that the run cannot start. |
 | `EndToEnd/Forward.lean`: a check that a CASM body only runs forward and stays in its frame | Another subject. Its results could discharge the premise of `casm_contained`. |
 
-Until the honest side of CASM has one definition, a result for `casmMachine` is not a result for
-`Target.casm`. The staged prover of that track is the more faithful one. It would be a `Machine`
-whose states contain the memory written so far.
+**There is one honest side of CASM: the staged prover.** Use `casmMachine` for accepted runs. Do not use
+it to claim that a prover never gets stuck: `fixed_hides` proves such a claim for a prover that does.
+Section 21.11 has the full list.
 
 ## 22.6 From local checks to a whole program
 

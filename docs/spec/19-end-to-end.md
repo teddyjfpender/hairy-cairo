@@ -453,6 +453,10 @@ These use the words of the accepted `u8` artifact and are in
   within one fixed memory, because `Casm.Step.det` fixes the memory and the prover chooses it. The
   pattern suggested in section 3 of the issue therefore needs a separate argument for every accepted
   memory.
+- **Other definitions of accepted runs.** `Target.platform` states the accepted runs of
+  [chapter 21](21-target-progress.md) as a `Platform`, and `accepts_iff` proves that they are the same.
+  `direct_iff` compares them with `direct` (section 21.11). There is no `EndToEnd` instance for
+  `Target.platform` yet.
 - **Linking.** The claim for a contract that calls others is conditional on its interface. Section
   19.8 discharges the interface, for a given host and given callees.
 

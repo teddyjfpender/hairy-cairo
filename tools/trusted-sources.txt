@@ -102,7 +102,10 @@ spec/HairyCairoSpec/Trust Allocator Contracts Host Runtime
 # counterexamples and are imported by no other module.
 # Script and Zones define the reference prover's plan and its regions, for honest runs only. The
 # modules named Duty, Forward and Walk prove that the plan runs.
-spec/HairyCairoSpec/Target Controls ControlsDuty ControlsRange Duty DutyChecks DutyFlow DutyForks DutyHints DutyProducts DutySigned DutyTree Forward Prover Script Semantics Steps Walk Zones
+# Levels proves that sierra and casm are machines of the simulation library. Platform states Accepts
+# as a Platform of the end-to-end statement (definitions platform, Abi.cells and Loading.Legal) and
+# proves that it is the same, and compares it with EndToEnd.direct. Neither assumes anything.
+spec/HairyCairoSpec/Target Controls ControlsDuty ControlsLevels ControlsRange Duty DutyChecks DutyFlow DutyForks DutyHints DutyProducts DutySigned DutyTree Forward Levels Platform Prover Script Semantics Steps Walk Zones
 spec/HairyCairoSpec/Verify Falcon FalconAccount FalconChallenge FalconFixed FalconGraph FalconIntervals FalconInverse FalconKey
 spec/HairyCairoSpec/Verify FalconLane FalconPacking FalconPairs FalconPublic FalconRounds FalconSponge FalconTables FalconTransform
 
@@ -154,7 +157,7 @@ checker/HairyCairoChecker/SierraCasm Casm Cert Closed Discharge Executable Glue 
 # RangeRule (air.range_check) and on Casm.Step as the machine (docs/spec/19-end-to-end.md, 19.7).
 checker/HairyCairoChecker/EndToEnd Addition AdditionControls AdditionRun Receipt
 checker/HairyCairoChecker/Trust ContractTests Host HostTests Lift Provenance
-checker/HairyCairoChecker/Target Advise Artifact Contain ContainControls Metered Readout Realize Reflect Replay Sierra Typing
+checker/HairyCairoChecker/Target Advise Artifact Contain ContainControls Joined Metered Readout Realize Reflect Replay Sierra Typing
 checker/HairyCairoChecker/Source AddTranslation AddressCaller AddressChecks AddressFrames AddressLaw AddressPlan AddressReturn Addresses CallerLaw CompiledAdd CompiledAddresses CompiledConversions CompiledField CompiledGas CompiledPayload CompiledScalar CompiledSplit Composite Constants Construct ConversionFrames ConversionLaw ConversionPlan Conversions Derived DirectCall Equality FieldTranslation FiniteLayouts FiniteTranslation GasBalance GuaranteeFrames Guarantees InvocationPlan Invocations Leaf Metered ProgramProof RangeRun RangeTrace ScalarPrograms SignedConv SignedPrograms SplitLaw Translation Validator
 
 # Excluded from the headline size only. These modules remain in the axiom

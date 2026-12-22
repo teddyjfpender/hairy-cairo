@@ -38,6 +38,8 @@ No receipt uses this chapter and no release count changes.
 | [`Target/Walk`](../../spec/HairyCairoSpec/Target/Walk.lean), [`Forward`](../../spec/HairyCairoSpec/Target/Forward.lean) | A run through one fragment, and the run of a whole program along a tree of Sierra computations |
 | `Target/Duty*` | For each libfunc with code, the advice and the proof that its fragment runs |
 | [`Target/Controls`](../../spec/HairyCairoSpec/Target/Controls.lean), [`ControlsRange`](../../spec/HairyCairoSpec/Target/ControlsRange.lean), [`ControlsDuty`](../../spec/HairyCairoSpec/Target/ControlsDuty.lean) | Examples and counterexamples on encoded instructions, and for the advice |
+| [`Target/Levels`](../../spec/HairyCairoSpec/Target/Levels.lean), [`Platform`](../../spec/HairyCairoSpec/Target/Platform.lean), [`ControlsLevels`](../../spec/HairyCairoSpec/Target/ControlsLevels.lean) | `sierra` and `casm` as machines of the [simulation library](22-simulation.md), and `Accepts` as a platform of the [end-to-end statement](19-end-to-end.md) (section 21.11) |
+| [`Target/Joined`](../../checker/HairyCairoChecker/Target/Joined.lean) | The same connections for `Whole`, for the passes from Lowered, and for compiled addition |
 | [`Target/Artifact`](../../checker/HairyCairoChecker/Target/Artifact.lean) | Artifacts, inputs, `Whole`, and the link to `air.range_check` |
 | [`Target/Typing`](../../checker/HairyCairoChecker/Target/Typing.lean) | The typing gate: every function has one outcome per call, with result types read from the declarations |
 | [`Target/Readout`](../../checker/HairyCairoChecker/Target/Readout.lean) | From returned cells to an outcome |
@@ -475,3 +477,50 @@ python3 -I tools/check_target.py --hs "$(cd hs && cabal list-bin --offline hc-hs
    distinguish two panics.
 6. **An instance in the kernel.** Prove that the hash map lookups equal list lookups, or check a small program
    by a route that does not use them.
+
+## 21.11 One set of definitions
+
+This chapter, the [simulation library](22-simulation.md) and the [end-to-end statement](19-end-to-end.md)
+were written separately. Theorems now connect their definitions. No premise is added to any claim. The
+instance of `EndToEnd` for a whole program is **not** stated yet.
+
+| Connection | Theorem | Form |
+| --- | --- | --- |
+| `Target.sierra` and `sierraMachine` | `sierra_level` | Equal |
+| `Target.casm` and a library machine with the staged prover | `casm_level` | Equal: accepted runs, honest answers and honest failures |
+| `Target.casm` and `casmMachine` | `fixed_possible`, `fixed_honest` | The same accepted runs and honest answers. **Not** the same failures. |
+| `Target.Accepts` and `EndToEnd.Accepts` | `accepts_iff`, `platform_accepts` | Equivalent for `Target.platform`: placement, public cells, range checks and trace bound |
+| `Target.Accepts` and the platform `direct` | `direct_iff`, `legal_iff` | Equivalent under the premises below |
+| `Whole` and the library | `whole_machines` | Equivalent |
+| `Matching.target`, where the passes from Lowered end, and `Target.sierra` | `lowest_level`, `Whole.after` | The same outcomes and failures, for the amounts of the cost table |
+
+**The honest side of CASM is the staged prover.** `casmMachine` receives a finished memory before the
+run. A prover that got stuck left no such memory, so an honest failure cannot be stated
+(`fixed_never_fails`). `fixed_hides` has a prover that is stuck at most load addresses. The claim
+with fixed memories holds for it and the claim with the staged prover is false. A result about
+`casmMachine` may be used for accepted runs only. `fixed_of_staged` is the direction that holds.
+
+**Placements.** `direct` and this chapter do not admit the same placements. For code below `2^32` words
+`legal_iff` gives the exact difference.
+
+| | `direct` | `Target` |
+| --- | --- | --- |
+| Order | Code, frame, range checks | Any (`low_stack`) |
+| Return to the word after the code | Allowed | Not allowed (`tail_return`) |
+| Return address, saved `fp`, first range-check cell | Below `2^63` | The first two below `2^64`. The last is part of the input. |
+| Bound on the trace | None | `short`. It is a premise of `direct_iff`. |
+
+At a placement that both admit, the public cells are the same list (`direct_cells`). The range-check
+rules are equivalent if the pointer cell of the entry convention is a range-check argument (`Pointed`).
+Without that they are not (`wrong_pointer`).
+
+`Addition.target_run` applies this to the end-to-end receipt for compiled addition: its accepted
+runs are those of `Target`, in the same memory. `short` is a conclusion there, because the program
+makes at most nine steps.
+
+`platform` has a parameter `place`. `Correct` asks for an accepted run at every placement that the
+platform admits, and the reference prover is shown to complete at honest placements only
+(`Layout.Honest`). A claim must therefore name the placements it admits.
+
+Only one definition was removed. `Target.fill` was the same as `Memory.fill`, by definition. The other
+pairs stay, because each form is the readable one in its chapter and the theorems above connect them.

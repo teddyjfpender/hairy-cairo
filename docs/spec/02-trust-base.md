@@ -245,6 +245,11 @@ not axioms:
 - **Metered programs only.** The gas counter plus the published headroom
   is below `2^64`.
 
+`Target.accepts_iff` proves that these fields are a `Platform` of the
+end-to-end statement, and `Target.direct_iff` compares them with the
+platform `direct` ([chapter 21](21-target-progress.md), section 21.11).
+Neither adds an assumption.
+
 These claims are also indexed by the gas cost table. The table fixes the
 gas amounts of the source program, so the reader of a claim must supply
 it, as for `hc-check --costs`. The amounts themselves are computed by the
