@@ -669,6 +669,85 @@ from the two stronger levels, and it fails if a reviewed program is lost.
 [What the other programs need](semantic-needs.md#safe-typed-returns) lists the
 blockers.
 
+### Programs that read arrays and boxes
+
+**Neither accepted exactness level can hold for a function whose result comes
+out of an array or a box, and no premise about memory repairs that.** Their
+gate rows stay open. What array contents can give is a weaker statement, which
+no receipt or gate uses. The proofs are in
+[`HeapChoice.lean`](../../checker/HairyCairoChecker/SierraCasm/HeapChoice.lean).
+
+`deterministic` and `exact-up-to-allocation` both fix one outcome first and then
+say, for **every** heap, that the function returns that outcome and nothing
+else. In `strictMeaning` the relation of `array_append` relates pointers and
+does not mention the stored element, and `unbox` returns what the heap holds.
+Two heaps therefore give two results.
+
+| Statement | Theorem |
+|---|---|
+| Returns of different shapes in two heaps disprove both levels for that function and those arguments | `no_exactness` |
+| The executable search for two such runs is sound | `refutes_sound` |
+| If the arguments are in the declared domains, the whole program has neither level | `refutes_program` |
+
+The shape of a return leaves out the address of a final allocation, so results
+that differ only in that address are not counted as different (`shape_render`).
+
+[`check_heap_choice.py`](../../tools/check_heap_choice.py) runs the search on the
+reference route of the 14 programs whose only blocker is memory contents, array
+length or the refund of a squash:
+
+| Result | Programs |
+|---|---|
+| The whole program has neither level | `array_ops`, `enum_payloads`, `erc20_supply_u256`, `generics_traits`, `insertion_sort`, `multicall_calldata`, `nested_arrays`, `option_result`, `serde_roundtrip`, `snapshots_bytes31`, `span_slice` |
+| Some functions have neither level, at arguments that hold an array or a box. Such parameters have no declared domain today | `forward_snapshots`, `nullable_box` |
+| No disproof found, which proves nothing | `dict_felt`, which waits for the refund of its squash |
+
+For the first row no new rule or domain can produce an accepted level, unless
+the meaning of the level changes. The native route was not searched.
+
+**Why premises do not help.** `echo` is a five-statement program that puts its
+argument into a new array, takes it out and returns it. Its append can record
+the stored element, as in `recordedStrict`.
+
+| Premises | Result | Theorem |
+|---|---|---|
+| Recorded append, total memory indexed by field elements | Every return is the argument, and nothing is ill-typed | `echo_selects` |
+| The same | No outcome is returned in all such heaps: a heap without the argument in it allows no return | `echo_not_exact` |
+| Append not recorded | Different heaps return different values | `echo_unrecorded` |
+| Memory not indexed by field elements | The argument is stored in one cell and another is read | `echo_needs_field` |
+
+The second row is the gap. The accepted levels also say that a return exists in
+every heap. With recorded stores that is false, because most heaps do not hold
+what the program stores.
+
+**What can hold.** `Selects` says that in each admitted context nothing is
+ill-typed and every return renders one outcome. It does not say that a return
+exists. `Selects.of_exact` derives it from an exact claim, and
+`Selects.machine` applies it to a qualifying machine run of an accepted
+artifact, which does leave a rendering of the outcome on the stack. It is proved
+here for `echo` only, not for a corpus program.
+
+A proof of `Selects` for a compiled program from
+`ArrayContents.run_sound` needs these premises:
+
+1. The recorded meaning. Backend acceptance gives it (`check_sound_recorded`),
+   so it is not an assumption about the runner.
+2. Memory indexed by field elements (`FieldMemory`). This is a fact about the
+   Cairo memory model and is not checked by the artifact.
+3. Fewer than `2^128` cells in the arrays of the run and its caller
+   (`World.bound`). No receipt establishes it.
+4. For parameters that hold arrays, the lists the caller passed. The outcome is
+   then a function of those lists, not of the argument cells.
+
+It does not need the allocator contracts. `run_sound` as stated is not yet
+enough: its second alternative is an ill-typed execution of `strictMeaning`,
+where a value read from an array is arbitrary. The alternative must be stated for
+the recorded meaning, so that the contents can be used to exclude it.
+
+A program that uses arrays may still have an accepted level if no result or
+branch depends on a cell it read. `array_len` alone reads no cell, but its result
+is the difference of two pointers, which has no `u32` bound without premise 3.
+
 ## Byte arithmetic with a bitwise segment
 
 ```sh

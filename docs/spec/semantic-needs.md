@@ -38,7 +38,7 @@ Rules fall into three groups by what the Sierra relation says.
 |---|---|---|
 | Deterministic, or free only in values that nothing can read | interval arithmetic, casts, locals, modular inversion | Proved here. No level changes. |
 | Free choice of an address | `array_new`, `into_box`, dictionaries | At most `exact-up-to-allocation`. |
-| Reads the heap | `bitwise`, `uN_bitwise`, `pedersen`, `hades_permutation`, `unbox`, `ec_state_*` | No unconditional rule exists. On a heap without the expected builtin cells the relation admits no return, so both current levels, which quantify over every heap, would be false. These need a level conditional on the heap. |
+| Reads the heap | `bitwise`, `uN_bitwise`, `pedersen`, `hades_permutation`, `unbox`, `ec_state_*` | No unconditional rule exists. On a heap without the expected builtin cells the relation admits no return, so both current levels, which quantify over every heap, would be false. These need a level conditional on the heap. For arrays and boxes this is [proved](automatic-typing.md#programs-that-read-arrays-and-boxes). |
 
 `unsafe_panic` has no return at all, so a program that reaches it is outside
 both levels too.

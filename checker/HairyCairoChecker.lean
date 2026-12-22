@@ -72,6 +72,7 @@ import HairyCairoChecker.SierraCasm.DictionaryControls
 import HairyCairoChecker.SierraCasm.Recorded
 import HairyCairoChecker.SierraCasm.ArrayContents
 import HairyCairoChecker.SierraCasm.ArrayControls
+import HairyCairoChecker.SierraCasm.HeapChoice
 import HairyCairoChecker.Source.DirectCall
 import HairyCairoChecker.Source.Invocations
 import HairyCairoChecker.Source.Translation
