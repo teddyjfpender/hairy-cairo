@@ -240,6 +240,11 @@ Such a claim also needs a premise about the machine ([chapter 19](19-end-to-end.
   it assumes a trace of at most `2^64` steps. For a pointer from memory at a negative offset it has the
   premise `Deep`.
 
+`Air.Step` is not a second opinion on the opcode extensions. `Step.ext` takes `Casm.decode`,
+`Casm.extUpdates`, `Packed.Holds` and `Blake.compress` from the machine model, so an error in one of them is
+on both sides and no theorem of `Air/Bridge` can find it. Only `Step.cpu`, the original instruction set, is
+written separately.
+
 `Addition.fieldCorrect` has the second form. No receipt field, trust policy or release gate reads either
 premise, so neither can reduce a count.
 

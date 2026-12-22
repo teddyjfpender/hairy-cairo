@@ -324,6 +324,12 @@ What the sources cover:
 - The Cairo whitepaper (ePrint 2021/1063) is the source that Avigad et al. formalise. Its text was not
   available for this comparison, so no clause is cited from it directly.
 
+**`Step.ext` shares definitions with `Casm.Step`**: `Casm.decode`, `Casm.extUpdates`, `Packed.Holds` and
+`Blake.compress`. For the extensions the theorems below therefore compare how operands are addressed, how
+memory is read and how registers move. They say nothing about the flag table, the packed arithmetic or the
+compression function. An error there is on both sides. `Step.cpu` shares no such definition, except the field
+arithmetic of `Felt`.
+
 An instruction of the model is any combination of fifteen flags. Where the flags contradict each other,
 the source leaves a register undefined, and then **every** value is allowed (`free_pc`, `free_ap`, `free_fp`).
 

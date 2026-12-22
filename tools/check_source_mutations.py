@@ -378,6 +378,14 @@ MUTANTS = [
     (AIR_STEP, "call_ret", "  | _, _, _ => none\n\n/-- `nextFp`", "  | _, _, _ => some s.ap\n\n/-- `nextFp`"),
     (AIR_STEP, "Word.nextFp_of", "| false, true, false => some (i.dst m s)", "| false, true, false => some s.fp"),
     (AIR_STEP, "extension_iff", "i.opcode = .assertEq ∧ i.op1Addr ≠ .op0 ∧", "i.opcode = .assertEq ∧"),
+    (AIR_STEP, "blake_iff", "(m.at (s.base i.dstRegister) i.off0).val = t.toNat", "(m.at (s.base i.op0Register) i.off0).val = t.toNat"),
+    (AIR_STEP, "blake_iff", "Words m (m s.ap) (Casm.Blake.compress", "Words m (m s.fp) (Casm.Blake.compress"),
+    (AIR_STEP, "blake_iff", "(Casm.Blake.compress h b t last)", "(Casm.Blake.compress h b t true)"),
+    (AIR_STEP, "extension_iff", "| .blake2sFinalize => Blake m i s true", "| .blake2sFinalize => Blake m i s false"),
+    (AIR_STEP, "extended_of", "ap := s.ap + if i.apUpdate = .add1 then 1 else 0", "ap := s.ap + 1"),
+    (AIR_STEP, "extended_of", "pc := s.pc + Felt.ofNat' i.size", "pc := s.pc + 1"),
+    (AIR_STEP, "Step.to_casm", "(upd : Casm.extUpdates i) (holds", "(upd : i.pcUpdate = .regular) (holds"),
+    (AIR_STEP, "Step.to_casm", "(upd : Casm.extUpdates i) (holds", "(upd : i.apUpdate = .regular ∨ i.apUpdate = .add1) (holds"),
     # The code check of Air/Code must imply each condition of a step, and the field-level claim must keep
     # the public cells, the rules and the reader.
     (AIR_CODE, "listed", "decide (Determined i) && c.reads i o &&", "c.reads i o &&"),
@@ -1128,7 +1136,7 @@ PROOFS = {
           "dropped_entry", "shown", "meets", "fit",
           "listed", "conditions", "keep", "FieldAccepts.casm", "Correct.field",
           "Word.dst_of", "Word.flags_of", "Word.op0_of", "Word.asserts_of", "jnz_assert", "two_jumps",
-          "call_ret", "Word.nextFp_of", "extension_iff",
+          "call_ret", "Word.nextFp_of", "extension_iff", "blake_iff", "extended_of", "Step.to_casm",
           "resolves_iff", "constants_iff", "address_positions", "Bound.witnesses",
           "cast", "invoke", "caller", "path",
           "ordered_iff", "advance", "create", "pop",

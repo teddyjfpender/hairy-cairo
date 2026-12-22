@@ -215,6 +215,10 @@ end Word
 Words from `2^63` are not instructions in the first source: its AIR has no step for them. S-two has
 two more components. They accept fixed combinations of flags, which `Casm.decode` can name.
 
+**This part is not independent of `Casm.Step`.** `Step.ext` uses the same `Casm.decode`,
+`Casm.extUpdates`, `Casm.Packed.Holds` and `Casm.Blake.compress`. An error in one of them is on both
+sides, and no theorem of `Air/Bridge` can show it. `Step.cpu` shares only the field arithmetic of `Felt`.
+
 Two differences from the components are deliberate and need review:
 * They also bound pointers by `2^29` and fix the offset of an immediate. Leaving this out allows more.
 * They compute with registers modulo `2^31 - 1`, not in the Cairo field. For the other opcodes,

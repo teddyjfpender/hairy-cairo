@@ -344,8 +344,8 @@ theorem extension_iff {m : Memory} {i : Instruction} {s : Registers}
   unfold Casm.extensionHolds Extension
   cases h : i.opcodeExtension
   · exact (not h).elim
-  · exact blake_iff m i s false dst op0 op1
-  · exact blake_iff m i s true dst op0 op1
+  · simp only [blake_iff m i s false dst op0 op1]
+  · simp only [blake_iff m i s true dst op0 op1]
   · simp only [dst, op0, op1, operands]
 
 /-- Every step of an extended instruction updates the registers in the same simple way. -/
