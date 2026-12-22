@@ -30,6 +30,7 @@ other package in this repository). Every certificate claim is stated against the
 | `Refine/Soundness` | whole-function refinement: annotated programs (`Annot`, `Annot.Valid`), the Sierra meaning (`Returns`, `IllTyped`), and `Annot.sound` |
 | `Refine/Glue` | `call`/`ret` frame lemmas for `function_call` and `return` |
 | `Refine/Calls` | whole-program refinement with calls and recursion: runs over register predicates (`RunS`), frames told apart by `fp` (`Annot.Live`), frame facts (`Frm`), `Annot.ValidC` and `Annot.soundC` |
+| `Refine/CallSite` | one executed call of a valid annotation, whatever led to it: if the callee returns, the caller holds results of the callee's Sierra body (`docs/spec/call-sites.md`) |
 | `Refine/Golden` | templates instantiated as in corpus programs equal upstream's words (`decide`) |
 
 Rules (enforced by `tools/lint_structure.py`): no `sorry`, `admit`, `axiom`, `native_decide`,

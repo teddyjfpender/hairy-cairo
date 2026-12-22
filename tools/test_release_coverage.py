@@ -71,7 +71,7 @@ class Qualification(unittest.TestCase):
             receipts = dict(reference=gate.auto.expected_metered(version, case, hashes, False),
                             native=gate.auto.expected_metered(version, case, native, True))
             operations = {
-                route: dict(format="hc-check/operation-coverage/v3", scope="standalone-specializations",
+                route: dict(format="hc-check/operation-coverage/v4", scope="standalone-specializations",
                             upstream="cairo-lang-" + version, production=False, statements=28,
                             every_invocation=False, obligations=[], backend=deepcopy(receipt["backend"]),
                             gas_composition=dict(status="open", reason="OBL-GAS-COMPOSE: test"),
@@ -81,6 +81,7 @@ class Qualification(unittest.TestCase):
                             discharges=[], discharge_theorems={},
                             contract_discharges=[], contract_theorems={}, assumed_contracts={},
                             assurance="in-model",
+                            returned_calls=gate.returned_calls.field([[20, 0], [24, 0]], "unique-raw"),
                             rows=[[11, "function_call", None] if i in (20, 24) else
                                   [7, "bool_xor_impl", "hc-math/bool/v1"] for i in range(27)] + [None])
                 for route, receipt in receipts.items()}
@@ -412,6 +413,9 @@ class Qualification(unittest.TestCase):
         # As native u512_divmod: only the native route is weaker.
         cases.append(dict(deepcopy(cases[0]), case="mixed_ops", status="typed", semantics=dict(
             reference=self.typing("unique-raw"), native=self.typing("exact-family"))))
+        for row in cases:
+            for route, operation in row["operations"].items():
+                operation["returned_calls"] = gate.returned_calls.field([[20, 0], [24, 0]], row["semantics"][route]["returns"])
         modes = {("mixed_ops", "reference"): "unique-raw"}
         return patch.object(gate.auto.semantic, "policy",
                             lambda case, route, typed, outcomes: modes.get((case, route), "exact-family"))
@@ -750,9 +754,12 @@ class Qualification(unittest.TestCase):
             self.assertEqual(len(problems(True)), 2)
             report["obligations"][-1][0] += 1
             reads = ("array_pop_front", "array_snapshot_pop_front", "array_pop_front_consume", "array_get", "array_len")
-            self.assertEqual(gate.DESCRIPTOR_OPERATIONS, {"array_new", "array_append", *reads})
+            spans = ("array_slice", "array_snapshot_pop_back", "array_snapshot_multi_pop_front",
+                     "array_snapshot_multi_pop_back", "span_from_tuple", "tuple_from_span", "struct_boxed_deconstruct")
+            self.assertEqual(gate.DESCRIPTOR_OPERATIONS, {"array_new", "array_append", *reads, *spans})
             for operation, rules in [("array_new", "hc-math/array/v1"), ("array_append", "hc-math/array/v1"),
-                                     *((name, "hc-math/array-read/v1") for name in reads)]:
+                                     *((name, "hc-math/array-read/v1") for name in reads),
+                                     *((name, "hc-math/array-span/v1") for name in spans)]:
                 report["rows"][0] = [0, operation, rules]
                 self.assertEqual(problems(True), [
                     f"2.22.0/bounded_guarantees/{route}: unproved array ownership at statements 0"])
@@ -1394,6 +1401,7 @@ class Qualification(unittest.TestCase):
 
         def on(row, digest=good, sites=(0,), makers=(3, 6, 9)):
             reports = {route: dict(backend=dict(casm_sha256="f" * 64 if route == "reference" else digest), rows=rows,
+                                   returned_calls=gate.returned_calls.field([]),
                                    obligations=[[0, "allocation"]], ownership=ownership(
                                        [0], [0], contract=route == "native", sites=sites, makers=makers))
                        for route in ("reference", "native")}
@@ -1402,7 +1410,8 @@ class Qualification(unittest.TestCase):
                     patch.object(gate.auto, "digest", return_value="f" * 64), \
                     patch.object(gate.auto, "trust_policy", return_value=declared):
                 lines = gate.operation_gaps("2.22.0", Path("base"), dict(
-                    row, case="boxes", operations=reports, native_sierra="{}"), b"{}", {}, False, ALLOC)
+                    row, case="boxes", operations=reports, native_sierra="{}",
+                    semantics=dict.fromkeys(gate.ROUTES, dict(refusal="x"))), b"{}", {}, False, ALLOC)
             return [line for line in lines if "/native: unproved allocation" in line]
         declared = gate.auto.trust_policy()
         self.assertEqual(on(dict(native_casm=casm)), [])
@@ -1913,9 +1922,10 @@ class Qualification(unittest.TestCase):
         rows = [[3, "external_boxed_guarantee", ["host.returned_block"]],
                 [3, "deferred", ["host.returned_block"]]]
         report = {"rows": [None]*3 + [site], "obligations": [[3, "external_boxed_guarantee"], [3, "deferred"]],
-                  "discharges": [], "contract_discharges": rows, "backend": {"casm_sha256": "x"}}
+                  "discharges": [], "contract_discharges": rows, "backend": {"casm_sha256": "x"},
+                  "returned_calls": gate.returned_calls.field([])}
         row = {"case": "blake_guarantees", "operations": {"reference": report, "native": report},
-               "native_sierra": "{}"}
+               "semantics": dict.fromkeys(gate.ROUTES, {"refusal": "x"}), "native_sierra": "{}"}
         with patch.object(gate.auto, "inspect_operations", return_value=({}, {})), \
                 patch.object(gate.auto, "digest", return_value="x"):
             off = gate.operation_gaps("2.22.0", Path("base"), row, b"{}", {}, False)

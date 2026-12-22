@@ -36,6 +36,7 @@ import HairyCairoSpec.Source.GasBalance
 import HairyCairoSpec.Source.PlainField
 import HairyCairoSpec.Source.Policy
 import HairyCairoSpec.Source.Core.IntProgram
+import HairyCairoSpec.Refine.CallSite
 import HairyCairoSpec.Refine.ExecutionTree
 import HairyCairoSpec.Refine.Prefix
 import HairyCairoSpec.Gas.Ledger

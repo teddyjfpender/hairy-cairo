@@ -882,7 +882,10 @@ def checkV1 (sierra casm cert : System.FilePath) (meta? : Option System.FilePath
                 (if composed.reserveAt.isEmpty then [] else
                   [("reserve_sites", .arr (composed.reserveAt.map fun (i : Nat) =>
                       Json.num (i : Lean.JsonNumber)).toArray)]))
-        return (Json.mkObj [("format", .str "hc-check/operation-coverage/v3"),
+        -- A separate field. No row of a direct call becomes covered by it.
+        let some checked := verified | throw "OBL-COMPLETE: missing complete replay"
+        let calls := (V1.CallReceipt.collect (V1.checkComplete_ok checked.property)).json
+        return (Json.mkObj [("format", .str "hc-check/operation-coverage/v4"),
           ("upstream", .str t.upstream.marker), ("backend", backend), ("production", .bool false),
           ("scope", .str "standalone-specializations"), ("statements", .num p.stmts.size),
           ("every_invocation", .bool (rows.all Math.Coverage.Row.covered)),
@@ -903,7 +906,7 @@ def checkV1 (sierra casm cert : System.FilePath) (meta? : Option System.FilePath
             (ident, Json.num (contracts.filter fun x => x.2.2.any (·.1 == ident)).length))),
           ("assurance", .str (if contracts.isEmpty then "in-model" else "conditional-on-contracts")),
           ("rows", .arr (rows.map Math.Coverage.Row.json).toArray),
-          ("gas_composition", gasComposition)]).compress
+          ("gas_composition", gasComposition), ("returned_calls", calls)]).compress
       if analysis == .rcPlan then
         let generic := fun i => match p.stmts[i]? with
           | some (.invoke lf _ _) => ((p.libfuncs.lookup lf).map (·.generic)).getD "?"

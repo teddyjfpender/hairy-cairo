@@ -40,6 +40,7 @@ import charged_runs  # noqa: E402
 import charged_network  # noqa: E402
 import check_cursor_coverage as cursors  # noqa: E402
 import trust_policy as trust_policy_v2  # noqa: E402
+import returned_calls  # noqa: E402
 
 # The only supported target. A release report contains exactly this profile.
 RELEASE = "2.22.0"
@@ -69,6 +70,8 @@ MANIFESTS = {
 # gained or lost coverage. The legacy 2.19.6 pins were measured later on the same
 # merged branch. Compared by row with the reports of the merged branches, some
 # rows gain a rule or change their rule version, and none loses one.
+# Review every change of a pin row by row. If a change only covers open rows,
+# clearing the rows of its new rules must give the previous digests.
 REFERENCE_OPERATIONS = {
     "2.19.6": "44b0de9c3c75689b780d9a709bbaa316677681c736c0bd68e4e0b87a4621d641",
     "2.22.0": "9d3e8498cbac8c1acee1b909fe444382e26ce0c3187158bc85ffc583961e4fc3",
@@ -1284,8 +1287,8 @@ def inspect_operations(version, raw, report, rules, backend=None):
         "format", "upstream", "production", "scope", "statements", "backend", "rows", "every_invocation", "obligations",
         "gas_composition", "range_segment", "ownership",
         "discharges", "discharge_theorems", "contract_discharges", "contract_theorems",
-        "assumed_contracts", "assurance",
-    } and report["format"] == "hc-check/operation-coverage/v3" and report["production"] is False
+        "assumed_contracts", "assurance", "returned_calls",
+    } and report["format"] == "hc-check/operation-coverage/v4" and report["production"] is False
            and report["scope"] == "standalone-specializations" and report["upstream"] == "cairo-lang-" + version,
            "invalid operation coverage scope")
     proof = report["backend"]
@@ -1327,6 +1330,8 @@ def inspect_operations(version, raw, report, rules, backend=None):
            "ownership receipt arena entries differ from the signatures")
     ensure([[ident, len(arrays)] for ident, arrays, _ in report["ownership"]["calls"]["entries"]]
            == entry_arrays(program), "ownership receipt calls entries differ from the signatures")
+    # A separate, weaker claim. It is checked here and never counted as coverage.
+    returned_calls.inspect(report, direct_calls("operation report", program))
     return counts, missing
 
 
@@ -2226,6 +2231,9 @@ def profile(checker, version, base, oracle, jobs, native=None, record=False):
         check_discharge_sites(version, rows)
         check_contract_sites(version, rows, record)
     semantics = semantic.verify(version, rows, TYPED_FLOOR, OUTCOME_FLOOR, native is not None)
+    for row in rows:
+        for route, result in row["semantics"].items():
+            returned_calls.check_typing(row["operations"][route], result)
     check_source_policy()
     check_source_rows(version, rows)
     for row in rows:

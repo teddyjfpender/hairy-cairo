@@ -228,6 +228,9 @@ test-assurance: test-source test-products test-host test-publication
 	cd checker && $(LAKE) env lean -DwarningAsError=true --run ../tools/check_store_cursor.lean
 	cd checker && $(LAKE) env lean -DwarningAsError=true --run ../tools/check_operation_coverage.lean
 	cd checker && $(LAKE) env lean -DwarningAsError=true --run ../tools/check_gas_composition.lean
+	$(PYTHON) tools/check_call_sites.py $(HC_ORACLE) --corpus $(CORPUS) --checker $(HC_CHECK) \
+	  --hs "$(HC_HS)" --rust $(HC)
+	$(PYTHON) tools/test_returned_calls.py
 	$(PYTHON) tools/check_math_coverage.py
 	$(PYTHON) tools/check_math_mutations.py
 	$(PYTHON) tools/check_source_mutations.py
@@ -458,6 +461,7 @@ proof-gaps: corpus
 
 ## call-ready: list the programs where only paired source proofs leave operations uncovered.
 ## Needs the reports of make conform assurance-coverage from the current checker.
+## CALL_READY_ARGS=--show-returned-calls adds the uncounted view of docs/spec/call-sites.md.
 call-ready:
 	$(PYTHON) tools/call_ready.py $(SCRATCH)/metered-coverage.json $(HC_CHECK) \
 	  --output $(SCRATCH)/call-ready-programs.json $(CALL_READY_ARGS)
@@ -492,11 +496,12 @@ HC_VIEW ?=
 ## Necessary coverage gate only. No archive, certificate or deployment is produced.
 ## The named gas contracts are policy ids: STARKNET-SYSCALL-GAS-HOST is
 ## starknet_os.syscall_gas and SEGMENT-ARENA-VALIDATED is runtime.segment_arena_gas. Off by default.
+## PREFLIGHT_ARGS=--show-returned-calls also prints an uncounted view. The verdict stays the same.
 production-preflight: check
 	$(MAKE) contract-qualification
 	$(PYTHON) tools/check_release_coverage.py $(SCRATCH)/metered-coverage.json $(HC_CHECK) \
 	  --o2-run $(RUNNERS)/release/o2-run \
-	  $(if $(strip $(HC_ASSUME)),--assume $(HC_ASSUME)) $(if $(strip $(HC_VIEW)),--view $(HC_VIEW))
+	  $(if $(strip $(HC_ASSUME)),--assume $(HC_ASSUME)) $(if $(strip $(HC_VIEW)),--view $(HC_VIEW)) $(PREFLIGHT_ARGS)
 
 ## ci: require the complete test gate before creating an isolated preview.
 ci: check

@@ -32,8 +32,10 @@ def callsOk (p : Sierra) (c : Casm) (cert : Cert) (md : Meta) (envs : Array (Opt
   | some sites => planOk p c cert md envs sites (Search.planOf p c cert md envs sites)
   | none => false
 
-/-- **Every allocation and every append of an accepted run is fresh,
-non-wrapping and exclusively owned**, when arrays cross calls. -/
+/-- **Every allocation and every append of an accepted run is fresh and does not
+wrap**, when arrays cross calls. The conclusion speaks about the written cells.
+It does not say that the appending array is the only holder of its segment: the
+proof uses that fact inside `stores_fresh`, and this statement does not export it. -/
 theorem calls_sound {p : Sierra} {c : Casm} {cert : Cert} {md : Meta} {r : Report}
     (ok : callsOk p c cert md r.envs = true) {f : SFunc} {args : List Sierra.Value}
     {m : Memory} {base : Nat} {s₀ t : Registers}

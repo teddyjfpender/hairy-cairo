@@ -20,6 +20,7 @@ import check_automatic_coverage as auto  # noqa: E402
 import check_contracts  # noqa: E402
 import check_math_coverage as math  # noqa: E402
 import check_readiness as readiness  # noqa: E402
+import returned_calls  # noqa: E402
 
 ROUTES = ["reference", "native"]
 # The generic ID whose uncovered sites an exact paired source proof accounts for.
@@ -321,7 +322,8 @@ def contract_holds(report, sites=None, makers=None):
 
 # Rules over the two-cell array descriptor. None of them proves that the
 # descriptor is well formed or that the program owns the segment.
-DESCRIPTOR_OPERATIONS = frozenset({"array_new", "array_append", *math.ARRAY_READS})
+DESCRIPTOR_OPERATIONS = frozenset({"array_new", "array_append", *math.ARRAY_READS,
+                                   *math.RELATIONS["hc-math/array-span/v1"]})
 
 
 def arena_closed(report, assumed):
@@ -464,6 +466,7 @@ def operation_gap_items(version, base, row, raw, rules, paired, tally=None, assu
         total = sum(counts.values()) + sum(missing.values())
         sites = makers = None
         used = auto.ALLOCATOR in assumed and reports[route]["ownership"]["contract"]["verified"]
+        returned_calls.check_typing(reports[route], row["semantics"][route])
         if route == "reference":
             path = base / name / "program.casm.json"
             auto.ensure(reports[route]["backend"]["casm_sha256"] == auto.digest(path),
@@ -879,6 +882,9 @@ def main():
     parser.add_argument("--policy", action="append", choices=sorted(WEAKER), default=[],
                         help="opt in to a weaker typing contract (default: none). Not a trusted "
                              "contract: neither --assume-all nor --view enables it")
+    parser.add_argument("--show-returned-calls", action="store_true",
+                        help="also print what returned direct calls would close (docs/spec/call-sites.md). "
+                             "Off by default. It never changes the verdict or the open lines")
     args = parser.parse_args()
     if args.view and (args.assume or args.assume_all):
         raise SystemExit("--view and --assume select the exit policy; give only one")
@@ -962,6 +968,8 @@ def main():
     if weaker:
         print("Discharged only under opt-in weaker policies " + ",".join(sorted(policies)) + "\n"
               + "\n".join(weaker))
+    if args.show_returned_calls:
+        print(returned_calls.display(returned_calls.view(coverage, off)))
     if on:
         raise SystemExit("Open coverage obligations\n" + "\n".join(on))
     if weaker:

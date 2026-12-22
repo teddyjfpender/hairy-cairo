@@ -15,8 +15,11 @@ permissions of its type arguments. `declInfo` is one step of that rule. Upstream
 also lets a type argument resolve through the program's own declared info,
 which a recursive type needs; this restatement does not. A type has
 permissions here only when every type argument has them recursively, so a
-cyclic type, or a generic type this table does not know (`Const`, the
-circuit gates and circuit value types), has none, and callers refuse it.
+cyclic type, or a generic type this table does not know (`Const`), has none,
+and callers refuse it. For a circuit this checks that the outputs are a
+struct of circuit components. It does not repeat upstream's analysis of the
+gate order (`get_circuit_info`), which decides whether the circuit exists and
+not which permissions its types have.
 
 The flags are in the order of a program's `declared_type_info`: storable,
 droppable, duplicatable, zero-sized.
@@ -79,7 +82,19 @@ def rangeInner (decl : Nat → Option TypeDecl) (w : Nat) : Bool :=
   | some ⟨_, "BoundedInt", [.value _, .value _]⟩ => true
   | _ => false
 
-/-- Types with exactly one type argument (`GenericTypeArgGenericType::calc_info`). -/
+/-- `CIRCUIT_COMPONENTS`. A component validates its own operands. -/
+def circuitComponents : List String :=
+  ["CircuitInput", "AddModGate", "SubModGate", "MulModGate", "InverseGate"]
+
+/-- `is_circuit_component`. -/
+def isComponent (decl : Nat → Option TypeDecl) (n : Nat) : Bool :=
+  (decl n).any fun d => circuitComponents.contains d.generic
+
+/-- `circuit_component_type_info`, shared by a circuit itself: never a value. -/
+def componentInfo : TypeInfo := ⟨false, false, false, true⟩
+
+/-- Types with exactly one type argument (`GenericTypeArgGenericType::calc_info`,
+and in `circuit.rs` the inverse gate, a circuit and its data types). -/
 def wrappedInfo (decl : Nat → Option TypeDecl) (g : String) (w : Nat) (c : TypeInfo) :
     Option TypeInfo :=
   match g with
@@ -102,6 +117,17 @@ def wrappedInfo (decl : Nat → Option TypeDecl) (g : String) (w : Nat) (c : Typ
     if rangeInner decl w && c.storable && c.duplicatable && c.droppable && !c.zeroSized then
       some ⟨true, true, true, false⟩
     else none
+  | "InverseGate" => if isComponent decl w then some componentInfo else none
+  | "Circuit" =>
+    match decl w with
+    | some ⟨_, "Struct", .other :: outs⟩ =>
+      if !outs.isEmpty && outs.all (fun a => a.typeId?.any (isComponent decl)) then some componentInfo
+      else none
+    | _ => none
+  | "CircuitInputAccumulator" | "CircuitData" | "CircuitPartialOutputs" =>
+    if (decl w).any (·.generic == "Circuit") then some ⟨true, true, false, false⟩ else none
+  | "CircuitOutputs" | "CircuitDescriptor" =>
+    if (decl w).any (·.generic == "Circuit") then some ⟨true, true, true, false⟩ else none
   | _ => none
 
 /-- `BoundedInt`'s range condition. -/
@@ -135,6 +161,11 @@ def declInfo (decl : Nat → Option TypeDecl) (d : TypeDecl) (cs : List TypeInfo
     if guaranteeRange lo hi then some ⟨true, false, false, false⟩ else none
   | "U96LimbsLtGuarantee", [.value k], [] =>
     if 1 ≤ k && k ≤ 4 then some ⟨true, false, false, false⟩ else none
+  | "CircuitInput", [.value i], [] => if 0 ≤ i then some componentInfo else none
+  | g, [.type a, .type b], [_, _] =>
+    if ["AddModGate", "SubModGate", "MulModGate"].contains g && isComponent decl a && isComponent decl b then
+      some componentInfo
+    else none
   | g, [], [] => fixedInfo g
   | _, _, _ => none
 

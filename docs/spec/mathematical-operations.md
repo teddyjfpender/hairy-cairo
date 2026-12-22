@@ -2,7 +2,7 @@
 
 The [coverage report](mathematical-operations-coverage.json) records the
 versioned rules, witnesses and remaining gaps for the pinned
-[Cairo 2.22.0 catalog](../../libfuncs/index.json). **179 of the 288 generic Sierra IDs**
+[Cairo 2.22.0 catalog](../../libfuncs/index.json). **284 of the 288 generic Sierra IDs**
 have at least one specialization with an exact Sierra result or result
 family, conditional CASM soundness and a constructive execution proof for
 the standalone CASM fragment. Each ID appears once across the four
@@ -10,14 +10,14 @@ disjoint groups below.
 
 | Evidence in this version | IDs |
 | --- | ---: |
-| Exact result or family, conditional CASM soundness and a standalone VM witness | 179 |
+| Exact result or family, conditional CASM soundness and a standalone VM witness | 284 |
 | Exact result or family and conditional CASM soundness, VM existence open | 0 |
-| Local families without this mathematical bridge | 106 |
+| Local families without this mathematical bridge | 1 |
 | Whole-program calls outside this operation model | 3 |
 
 An ID counts once even when several widths use one implementation.
 Coverage of one declaration leaves other specializations open. The
-109 IDs outside these rules can have other proofs, including existing
+4 IDs outside these rules can have other proofs, including existing
 CASM refinement theorems. The catalog determines the denominator only.
 The version and counts above apply to the pinned 2.22.0 catalog. A corpus
 case from a different release does not establish coverage of that release.
@@ -102,8 +102,15 @@ invocations and the declarations they reference before changing these pins.
 
 | Profile | Reference invocations covered across 100 programs | Native invocations covered across 100 programs |
 | --- | ---: | ---: |
-| 2.19.6 | 22,607 of 25,086 | 23,061 of 25,540 |
-| 2.22.0 | 22,739 of 24,915 | 23,234 of 25,397 |
+| 2.19.6 | 23,767 of 25,086 | 24,213 of 25,540 |
+| 2.22.0 | 23,869 of 24,915 | 24,355 of 25,397 |
+
+A covered invocation need not complete its program. On 2.22.0, 98 of
+the 100 programs still have an uncovered `function_call` in this measurement. Apart from
+`function_call`, 13 of the 100 programs have an uncovered invocation on
+each route. The remaining generic IDs are `redeposit_gas`, `withdraw_gas`
+and `get_unspent_gas`, which need token accounting of gas, and one
+`unsafe_panic`, which never returns.
 
 An invocation counts once per static Sierra statement. Returns are
 excluded. The denominator includes control flow, storage operations and
@@ -115,7 +122,9 @@ The separate [whole-program theorem](18-independent-assurance.md#complete-invoca
 covers all 307 sites in the ten paired programs for each producer and
 release. Its 20 additional proofs use the actual nested calls and
 returns. They count only in the source receipt. A `function_call`
-elsewhere needs its own proof in context.
+elsewhere needs its own proof in context. [What a direct call means](call-sites.md)
+proves a general, weaker statement about returned calls. The report carries it in the
+separate field `returned_calls`. It is not counted here.
 
 For `legacy_constants`, both releases and both routes have evidence at
 every invocation. Its two literals, product construction and stack store
@@ -125,7 +134,7 @@ the external declarations are fixed by the verifier for this file.
 
 ## Statement-level proof obligations
 
-The `hc-check/operation-coverage/v3` diagnostic includes an ordered list
+The `hc-check/operation-coverage/v4` diagnostic includes an ordered list
 of `[statement, label]` pairs under `obligations`. A statement may need
 several premises. For example, the runtime return, gas computation and
 range check on a single invocation have different meanings. Statements
@@ -209,7 +218,8 @@ words, including a backward branch into the prefix.
 A reservation alone does not authorize a write.
 [`Coverage.local_store_at`](../../checker/HairyCairoChecker/Math/Coverage.lean)
 recovers the complete kernel receipt, the allocation and the exact
-compiled fragment for each credited `store_local`. The [token
+compiled fragment for each `store_local` credited under
+`hc-math/local-store/v1`. For that rule the [token
 check](../../checker/HairyCairoChecker/Math/LocalToken.lean) conserves
 the uninitialized slot across every incoming branch. It checks the
 identity and multiplicity of the consumed variable. The
@@ -225,7 +235,10 @@ region. It preserves the cell order and checks the FP-relative pointer,
 slot extent, every instruction and final registers. Both rules require
 typed input and valid placement. On each route per release, 27 direct
 and five boxed stores qualify out of 137. The reference controls keep
-53 other multi-cell, 30 opaque and 21 deferred sources and a join open.
+53 other multi-cell, 30 opaque and 21 deferred sources and a join outside
+this rule. A [layout rule at the statement](#layout-rules-at-a-checked-statement)
+covers the other 105 under `hc-math/local-cells/v1`, without the token
+accounting.
 
 ## Builtin pointer stores
 
@@ -583,7 +596,8 @@ for each reachable path.
 
 Per release, the [declaration checks](../../checker/HairyCairoChecker/Math/Array.lean)
 cover 116 of 155 `array_new` statements and 213 of 379 `array_append`
-statements. Other element types require separate rules.
+statements. The [width-generic rule](#arrays-of-any-element) covers the
+others under a separate version.
 
 ## AP tracking controls
 
@@ -743,11 +757,23 @@ packet law is the same for every flag value. The
 [type-info control](../../tools/check_type_info.lean) refuses a linear
 leaf falsely declared duplicatable and a non-droppable leaf falsely
 declared droppable, and checks the recomputation against every declared
-vector in the 2.22.0 corpus (1,941 equal, none different).
+vector in the 2.22.0 corpus (1,986 equal, none different).
 This domain does not remove anything else. Layout-domain rows still need
 the complete receipt, the physical placement and the nominal source
 closure, so they cover `Uninitialized`, dictionary, builtin-cost and
-handle operands only as raw cells. The producer inventory also names
+handle operands only as raw cells.
+
+The nominal types of a producer come from
+[ProducerSignature.lean](../../checker/HairyCairoChecker/Math/ProducerSignature.lean):
+the signatures of 160 generic operations, transcribed from upstream and
+resolved against the program's own type table. A table entry counts only if
+the registry selects an implementation and the permissions of every type it
+names are recomputed. It types an operand's origin and makes no claim about
+its value. The [comparison](../../tools/check_producer_types.lean) checks
+every row against the types that the pinned compiler computes for each
+declaration of the 2.22.0 corpus, requires that each row occurs there, and
+refuses renamed, duplicated and falsely permitted types.
+The older producer inventory also names
 `alloc_local`, `store_local`, `get_builtin_costs`, `hades_permutation`,
 `felt252_dict_new` and `felt252_dict_entry_finalize` as typed boundaries,
 each with its exact builder. An unboxed `enum_match_v2` whose arms are
@@ -1269,7 +1295,7 @@ share their executions.
 | [Withdraw](../../checker/HairyCairoChecker/Math/Withdraw.lean) | `withdraw_gas` | `hc-math/withdraw/v1` | constant metadata charge `k < 2^128`, no token counts | branch 0 exactly when `k ≤ g`, remainder `g - k` |
 | [MulVerify](../../checker/HairyCairoChecker/Math/MulVerify.lean) | `u128_mul_guarantee_verify` | `hc-math/mul-guarantee/v1` | ordinary verifier | exactly the guarantees with `a * b = hi * 2^128 + lo`, pointer + 9 |
 | [MulWitness](../../checker/HairyCairoChecker/Math/MulWitness.lean) | `u128_guarantee_mul` | `hc-math/mul-witness/v1` | ordinary producer, raw (`exact := false`) | output shape only; the limbs are hint cells until verification |
-| [ArrayRead](../../checker/HairyCairoChecker/Math/ArrayRead.lean) | `array_pop_front`, `array_snapshot_pop_front`, `array_pop_front_consume`, `array_get`, `array_len` | `hc-math/array-read/v1` | any element width `n` from the size table; `array_len` only for `n = 1` | the Sierra descriptor relation: pop branch 0 exactly when `a ≠ b` with `[a + n, b]` and a box at `a`; get advances RC by one and boxes `a + i * n` in range; len `b - a` |
+| [ArrayRead](../../checker/HairyCairoChecker/Math/ArrayRead.lean) | `array_pop_front`, `array_snapshot_pop_front`, `array_pop_front_consume`, `array_get`, `array_len` | `hc-math/array-read/v1` | any element width `n` from the size table; `array_len` for `0 < n < PRIME` | the Sierra descriptor relation: pop branch 0 exactly when `a ≠ b` with `[a + n, b]` and a box at `a`; get advances RC by one and boxes `a + i * n` in range; len is the only `q` with `q * n = b - a` in the field |
 
 [HeapDirect.lean](../../checker/HairyCairoChecker/Math/HeapDirect.lean) is
 the same template for direct builders whose relation reads the run's
@@ -1281,24 +1307,163 @@ refinement is `Compiled.ImplementsH` from `Impl.direct_sound`.
 | --- | --- | --- | --- | --- |
 | [Box](../../checker/HairyCairoChecker/Math/Box.lean) | `unbox`, `into_box` | `hc-math/box/v1` | any payload width `n` from the size table; raw (`exact := false`, the `into_box` pointer is the allocation hint's choice) | `unbox` returns exactly the `n` cells at the pointer; `into_box` returns a pointer addressing exactly the `n` input cells (address one when empty) |
 
+### Operations read as their own relation
+
+[Relation.lean](../../checker/HairyCairoChecker/Math/Relation.lean) and
+[HeapRelation.lean](../../checker/HairyCairoChecker/Math/HeapRelation.lean)
+build the two templates above for operations whose mathematical reading is
+the Sierra relation itself. An entry names the operation, the registry
+implementation, a determinism proof (for heap-independent operations) and
+an evaluator that answers every admitted input with an outcome. The domain
+is defined by the relation, so an evaluator that gives up on an input fails
+the proof instead of narrowing the claim. Admission fixes the exact name
+and number of arguments, which separates operations that share a builder.
+
+| Family | Generic IDs | Version | Open premises |
+| --- | --- | --- | --- |
+| [ArraySpan](../../checker/HairyCairoChecker/Math/ArraySpan.lean) | `array_slice`, `array_snapshot_pop_back`, `array_snapshot_multi_pop_front`, `array_snapshot_multi_pop_back`, `span_from_tuple`, `tuple_from_span`, `struct_boxed_deconstruct` | `hc-math/array-span/v1` | descriptor ownership and contents |
+| [Interval](../../checker/HairyCairoChecker/Math/Interval.lean) | `int_range_try_new`, `int_range_pop_front`, `bounded_int_constrain`, `enum_from_bounded_int` | `hc-math/integer-interval/v1` | operand ranges |
+| [Division](../../checker/HairyCairoChecker/Math/Division.lean) | `bounded_int_div_rem` (three lowerings) | `hc-math/bounded-division/v1` | dividend below `N`, divisor in `(0, D)` |
+| [WordPair](../../checker/HairyCairoChecker/Math/WordPair.lean) | `u256_is_zero`, `u256_sqrt` | `hc-math/word-pair/v1` | limbs below `2^128` for the root |
+| [CurvePoint](../../checker/HairyCairoChecker/Math/CurvePoint.lean) | `ec_point_zero`, `ec_neg`, `ec_neg_nz`, `ec_point_is_zero`, `ec_point_unwrap`, `ec_point_try_new_nz`, `ec_state_add` | `hc-math/curve-point/v1` | operands on the curve; the secant formula is not proved to be the group law |
+| [Token](../../checker/HairyCairoChecker/Math/Token.lean) | `null`, `match_nullable`, `qm31_is_zero`, `qm31_const`, `coupon_buy`, `coupon_refund` | `hc-math/cell-token/v1` | box validity, coupon prices |
+| [StorageKey](../../checker/HairyCairoChecker/Math/StorageKey.lean) | `storage_address_try_from_felt252`, `bytes31_try_from_felt252`, `storage_base_address_from_felt252`, `storage_address_from_base_and_offset` | `hc-math/storage-key/v1` | bounds of base and offset |
+| [Reserve](../../checker/HairyCairoChecker/Math/Reserve.lean) | `gas_reserve_create`, `gas_reserve_utilize` | `hc-math/gas-reserve/v1` | counters below `2^128`, gas balance |
+| [SnapshotMatch](../../checker/HairyCairoChecker/Math/SnapshotMatch.lean) | `enum_snapshot_match` | `hc-math/snapshot-match/v1` | payload validity |
+| [BuiltinRecord](../../checker/HairyCairoChecker/Math/BuiltinRecord.lean) | `bitwise`, `u8_bitwise` to `u64_bitwise`, `pedersen`, `hades_permutation` | `hc-math/builtin-record/v1` | `Builtin.Contract` (`external_air`) |
+| [DictAccess](../../checker/HairyCairoChecker/Math/DictAccess.lean) | `felt252_dict_new`, `felt252_dict_entry_get`, `felt252_dict_entry_finalize` | `hc-math/dictionary-record/v1` | access history and arena (`external_dictionary`, `external_arena`) |
+| [BoxedMatch](../../checker/HairyCairoChecker/Math/BoxedMatch.lean) | `enum_boxed_match` | `hc-math/boxed-match/v1` | payload validity and ownership |
+| [Accumulator](../../checker/HairyCairoChecker/Math/Accumulator.lean) | `ec_state_init`, `ec_state_add_mul`, `ec_state_try_finalize_nz` | `hc-math/curve-accumulator/v1` | builtin arithmetic, random start (`external_air`, `external_random`) |
+| [CircuitData](../../checker/HairyCairoChecker/Math/CircuitData.lean) | `u96_single_limb_less_than_guarantee_verify`, `u96_limbs_less_than_guarantee_verify`, `u96_limbs_less_than_guarantee_verify_v2`, `u96_guarantee_verify`, `try_into_circuit_modulus`, `init_circuit_data`, `add_circuit_input`, `get_circuit_output` | `hc-math/circuit-data/v1` | `Contract96`, bounded limbs, the evaluated buffer (`external_circuit` at `eval_circuit`) |
+| [Coefficients](../../checker/HairyCairoChecker/Math/Coefficients.lean) | `qm31_pack`, `qm31_unpack` | `hc-math/qm31-coefficients/v1` | reduced operands |
+| [HostRequest](../../checker/HairyCairoChecker/Math/HostRequest.lean) | `print`, `trace` | `hc-math/host-request/v1` | what the host does |
+| [WideDivision](../../checker/HairyCairoChecker/Math/WideDivision.lean) | `u256_safe_divmod`, `u512_safe_divmod_by_u256` | `hc-math/wide-division/v1` | the returned product guarantees |
+| [BlakeRound](../../checker/HairyCairoChecker/Math/BlakeRound.lean) | `blake2s_compress`, `blake2s_finalize` and both `_guarantees` variants | `hc-math/blake-round/v1` | box validity |
+| [ByteOrder](../../checker/HairyCairoChecker/Math/ByteOrder.lean) | `u128_byte_reverse` | `hc-math/byte-order/v1` | the bitwise contract at four records (`external_air`) |
+| [PricedGas](../../checker/HairyCairoChecker/Math/PricedGas.lean) | `withdraw_gas_all` | `hc-math/priced-withdraw/v1` | the declared charge (`gas_metadata`), the price table |
+| [SyscallRecord](../../checker/HairyCairoChecker/Math/SyscallRecord.lean) | the 27 `*_syscall` IDs | `hc-math/syscall-record/v1` | `SystemCall.Contract`: what the handler does (the external syscall obligation) |
+| [CircuitRun](../../checker/HairyCairoChecker/Math/CircuitRun.lean) | `eval_circuit`, `circuit_failure_guarantee_verify` | `hc-math/circuit-run/v1` | `BatchContract` of both modular builtins, strictness of the nullifier (`external_circuit`) |
+| [CurveRoot](../../checker/HairyCairoChecker/Math/CurveRoot.lean) | `ec_point_from_x_nz` | `hc-math/curve-root/v1` | none beyond the range-check builtin |
+| [ModularInverse](../../checker/HairyCairoChecker/Math/ModularInverse.lean) | `u256_guarantee_inv_mod_n` | `hc-math/modular-inverse/v1` | the eight or two returned product guarantees |
+| [HostReply](../../checker/HairyCairoChecker/Math/HostReply.lean) | `cheatcode` | `hc-math/host-reply/v1` | what the host writes (`external_cheatcode`) |
+
+The families from BuiltinRecord on use `HeapRelation`. They state equations
+between operands, results and cells of the run's memory. They discharge no external obligation: the checker
+derives those from the selected implementation (`ProofScope.classify`), not
+from the rule that covers the row, and lists them at the same statement.
+A covered syscall therefore says that the request cells hold the caller's own
+gas and arguments and that the results are the response cells of the branch
+the error flag selects. It says nothing about the state transition.
+
+The curve root is computed by Tonelli and Shanks, and `CurveRoot.unique`
+proves that no hint can choose the branch or the ordinate. The inverse comes
+from the extended Euclidean algorithm. `ModularInverse.reading` states the
+number-theoretic result under the products that the verifiers still owe.
+
+`Unwrap` (`hc-math/unwrap/v1`) covers `unwrap_non_zero<EcPoint>`. It proves
+only that the two cells are unchanged. The numeric types stay with
+`hc-math/cast/v1`, and a wrapper without values has no rule.
+
+### Squashing a dictionary
+
+[DictSquash.lean](../../checker/HairyCairoChecker/Math/DictSquash.lean)
+covers `felt252_dict_squash` with `hc-math/dict-squash/v1`. The fragment
+loops, so the contract is `Compiled.Dynamic`: a completed run satisfies the
+squash protocol of its own memory, with exactly the steps and stack growth of
+the protocol's usage record. `Meaning.reading` gives the result on maps, each
+key once with its last value, under `Squash.Conditions`. Those conditions
+stay external (`external_squash`, `external_arena`, `range_check`). The two
+standalone executions squash an empty dictionary and two accesses of one key.
+
+### Pointers obtained through a return
+
+[ProgramPointer.lean](../../checker/HairyCairoChecker/Math/ProgramPointer.lean)
+covers the four builders that `call` a `ret` at a fixed distance and compute a
+pointer from what the call saved. Their local run leaves the statement's own
+words, so their contract is `Compiled.Realizes` with the return as part of
+the run. For a constant or a circuit it includes that the declared words are
+in the loaded bytecode at the distance the registry computed.
+
+| Generic ID | Result | Open premises |
+| --- | --- | --- |
+| `get_builtin_costs` | the word after the runner's `ret` | the contents of the price table (`runtime_table`) |
+| `local_into_box` | the address of the `n > 0` local cells, from the saved frame pointer | ownership of the box |
+| `const_as_box` | an address whose cells are the declared constant | none about the cells |
+| `get_circuit_descriptor` | the address of the gate table and both gate counts | the circuit itself (`external_circuit` at `eval_circuit`) |
+
+All four report `hc-math/program-pointer/v1`, and each has a standalone
+execution that includes the call and the return.
+
+### Arrays of any element
+
+[ArrayBuild.lean](../../checker/HairyCairoChecker/Math/ArrayBuild.lean)
+covers `array_new<T>` and `array_append<T>` for every element type whose
+permissions the checker recomputes from upstream's rules and whose width is
+in the size table (`hc-math/array-build/v1`). An append advances the end by
+the declared width, and `ArrayBuild.stored` proves that every completed run
+finds the element's cells in memory from the old end on. The felt252 rule
+`hc-math/array/v1` keeps its rows.
+
+### What a missing bridge line means
+
+The release gate prints `<ID>: missing bridge` when the generic ID is not in
+the group with both an exact reading and a standalone execution. The line
+makes no statement about soundness of the compiled fragment: every local
+family already has a refinement theorem in the registry. It is closed only
+by a rule that `Coverage.classify` applies, with the ID in its inventory
+and a constructive execution at a layout admitted for that ID.
+
+| Kind of proof missing | IDs |
+| --- | --- |
+| No exiting execution exists | `unsafe_panic` |
+| Whole-program calls | `function_call`, `coupon_call`, `dummy_function_call` |
+
+`unsafe_panic` asserts that a cell equals its own successor. No run leaves
+it, so the exiting witness this criterion asks for cannot exist. Its rows stay
+uncovered.
+
 The array family states pointer arithmetic on the two-cell descriptor
 only. It makes no claim about segment contents, descriptor well-formedness
-or ownership. `array_new` and `array_append` stay with the exact
-`hc-math/array/v1` felt252 rule: `tools/check_array_math.lean` requires
-that every other `array_new` and `array_append` declaration stays
-uncovered, so a wider allocation or append needs a reviewed change to that
-control. `const_as_box` and `local_into_box` lower through helpers and are
-not part of the box family.
+or ownership. `tools/check_array_math.lean` requires that a felt252
+`array_new` or `array_append` keeps `hc-math/array/v1` and that every other
+one reports exactly `hc-math/array-build/v1`, disappears when that family is
+withheld, and is refused under a forged width, permission or type table.
 
 [Narrowed](../../checker/HairyCairoChecker/Math/Narrowed.lean) proves the
 same template for `downcast` (any `Impl.downcast F T` with
 `0 < T < F ≤ 2^128`, branch `x < T`, pointer + 1) but is deliberately not
 in `Coverage.families`: `downcast` rows still require the checked receipt,
 and `tools/check_narrowing.lean` keeps rejecting a receipt-free downcast
-row. Applying it needs a separate rules version and a reviewed change to
-that control.
+row. The receipt-bound version is a [site rule](#layout-rules-at-a-checked-statement).
 
-A covered row of these families also does not claim that a CASM execution
+### Layout rules at a checked statement
+
+`store_local`, `downcast` and the four address conversions need evidence from
+the statement itself. Their exact rules recognize fixed shapes of the
+surrounding program. When none applies,
+[Sited.lean](../../checker/HairyCairoChecker/Math/Sited.lean) admits a layout
+rule under a separate, receipt-bound version. A row then requires the complete
+receipt, the unique declaration with operand and result types resolved from
+the program, the kernel's own references, fragment and words at this
+statement, widths equal to those types, the consumption of every operand, and
+a finite typed derivation of every operand over all incoming edges.
+`Coverage.local_store_at`, `downcast_at` and `address_at` recover this
+evidence from a reported row.
+
+| Rule in [SiteRules.lean](../../checker/HairyCairoChecker/Math/SiteRules.lean) | Generic IDs | Version | Law |
+| --- | --- | --- | --- |
+| LocalCells | `store_local` | `hc-math/local-cells/v1` | the local reads back as every cell of the source value |
+| ShortCast | `downcast` between ranges with one check at each nontrivial end | `hc-math/short-cast/v1` | branch 0 exactly for a value in the target range, value unchanged |
+| AddressSite | both address conversions and both projections | `hc-math/address-site/v1` | branch 0 exactly below `2^251`; a projection keeps the cell |
+
+A derivation fixes the nominal type of an operand and not its numerical
+range. That the source value of a cast lies in its declared range is a
+premise of the relation, not a result of the row. The `hc-math/local-store/v1`
+rule also proves the token accounting of the slot; a LocalCells row does not.
+
+### What a family row does not claim
+
+A covered row of a layout family does not claim that a CASM execution
 exists at its own layout. It carries refinement of every run of the built
 fragment, the domain, a total evaluator and the law. The constructed
 executions are the single layouts above, one or two per generic ID. The
@@ -1308,12 +1473,10 @@ The release gate reports `array ownership` at every array descriptor
 operation, reads included, since no rule here establishes a well-formed
 or owned descriptor.
 
-None of these rows claims operand provenance, a value for cells outside
+No receipt-free family row claims operand provenance, a value for cells outside
 the Sierra outputs, deferred or external settlement, or, for
 `withdraw_gas`, that the charge is the right one (`gas_metadata`).
-Runtime-priced withdrawals, `withdraw_gas_all`, builtin records,
-`u256_safe_divmod`, `const_as_box`, `local_into_box` and wider
-`array_new`/`array_append` remain open. [check_generic_ops.lean](../../tools/check_generic_ops.lean)
+Runtime-priced `withdraw_gas` remains open. [check_generic_ops.lean](../../tools/check_generic_ops.lean)
 also withholds the trim and withdrawal families: the trim declarations
 in `small_checks` and `mutual_recursion` and the withdrawal in `loop_sum`
 become uncovered and return with the same version, while an empty type

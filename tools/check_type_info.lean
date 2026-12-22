@@ -113,9 +113,29 @@ private def synthetic : IO Unit := do
     ("snapshot of a duplicatable type",⟨"Snapshot",[ty 1]⟩),
     ("self-referential box",⟨"Box",[ty 8]⟩),
     ("unknown generic type",⟨"Mystery",[]⟩)]
+  -- A circuit of real components, and the same declarations over anything else.
+  let outputs : Lean.Json := user 9
+  let circuit : List (Nat × V1.Decl) := [(20,⟨"CircuitInput",[value 0]⟩),(21,⟨"AddModGate",[ty 20,ty 20]⟩),
+    (22,⟨"InverseGate",[ty 21]⟩),(23,⟨"Struct",[outputs,ty 22]⟩),(24,⟨"Circuit",[ty 23]⟩)]
+  let gates (d : V1.Decl) : Option (List Bool) :=
+    (Composite.recompute { program honest with types := types ++ circuit ++ [(8,d)] } 8).map (·.flags)
+  for (label,d,flags) in [
+      ("gate",(⟨"MulModGate",[ty 20,ty 22]⟩ : V1.Decl),[false,false,false,true]),
+      ("circuit",⟨"Circuit",[ty 23]⟩,[false,false,false,true]),
+      ("circuit data",⟨"CircuitData",[ty 24]⟩,[true,true,false,false]),
+      ("circuit outputs",⟨"CircuitOutputs",[ty 24]⟩,[true,true,true,false]),
+      ("circuit descriptor",⟨"CircuitDescriptor",[ty 24]⟩,[true,true,true,false])] do
+    require s!"{label}: recomputed {gates d}" (gates d == some flags)
+  for (label,d) in [
+      ("gate of a felt",(⟨"AddModGate",[ty 20,ty 1]⟩ : V1.Decl)),
+      ("inverse of a felt",⟨"InverseGate",[ty 1]⟩),
+      ("circuit of a bare gate",⟨"Circuit",[ty 21]⟩),
+      ("data of something other than a circuit",⟨"CircuitData",[ty 23]⟩),
+      ("descriptor of a felt",⟨"CircuitDescriptor",[ty 1]⟩)] do
+    require s!"{label} received permissions" (gates d).isNone
   for (label,d) in malformed do
     require s!"{label} received permissions" (info d).isNone
-  IO.println "synthetic permission controls refused: 4 false duplicatable, 3 false droppable, 2 aggregate, 10 malformed declarations"
+  IO.println "synthetic permission controls refused: 4 false duplicatable, 3 false droppable, 2 aggregate, 15 malformed declarations"
 
 private def corpus (folder : System.FilePath) : IO Unit := do
   let mut agree := 0
