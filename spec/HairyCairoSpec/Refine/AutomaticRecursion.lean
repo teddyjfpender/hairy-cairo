@@ -162,6 +162,9 @@ structure Measured (P : Nat → Option PStmt) (M : Measure) (i : Nat) (T : Env T
   /-- Correct for every admissible bound, implementation and input. -/
   valid : ∀ n f, n < 2 ^ 64 → M.Below P n f → ∀ V, Fits T V → m.Holds n V →
     Typed post (run f V) ∧ ∀ H, Total P H i V (run f V)
+  /-- The contents of slots and tokens cannot influence the return. -/
+  blind : ∀ n f, n < 2 ^ 64 → M.Below P n f → ∀ {V W}, Fits T V → Fits T W → m.Holds n V →
+    Alike T V W → run f V = run f W
 
 /-- Continuations for all branches, each with its own meter. -/
 structure MRoutes (P : Nat → Option PStmt) (M : Measure) (T : Env Ty) (post : List Ty)
@@ -173,6 +176,11 @@ structure MRoutes (P : Nat → Option PStmt) (M : Measure) (T : Env Ty) (post : 
     Typed ts ys → (∀ t xs, brs[b]? = some (t, xs) → (Meter.at ms b).Holds n (V.setAll xs ys)) →
     Typed post (run f b V ys) ∧ ∃ t xs, brs[b]? = some (t, xs) ∧ ys.length = xs.length ∧
       ∀ H, Total P H t (V.setAll xs ys) (run f b V ys)
+  /-- No branch depends on the contents of a slot or token. -/
+  blind : ∀ n f, n < 2 ^ 64 → M.Below P n f → ∀ {b ts V W ys zs}, sigs[b]? = some ts →
+    Fits T V → Fits T W → Typed ts ys → Typed ts zs →
+    (∀ t xs, brs[b]? = some (t, xs) → (Meter.at ms b).Holds n (V.setAll xs ys)) →
+    Alike T V W → Same ts ys zs → run f b V ys = run f b W zs
 
 variable {M : Measure} {i : Nat} {T : Env Ty} {m : Meter} {post : List Ty}
 
@@ -180,16 +188,20 @@ variable {M : Measure} {i : Nat} {T : Env Ty} {m : Meter} {post : List Ty}
 def Measured.ofRunner (r : Runner P i T post) : Measured P M i T m post where
   run _ V := r.run V
   valid _ _ _ _ V hv _ := r.valid V hv
+  blind _ _ _ _ _ _ hv hw _ same := r.blind hv hw same
 
 /-- With no meter, the bound zero makes the hypothesis vacuous. -/
 def Measured.toRunner (r : Measured P M i T none post) : Runner P i T post where
   run V := r.run (fun _ => []) V
   valid V hv := r.valid 0 _ (by decide) (fun _ _ h => absurd h (Nat.not_lt_zero _)) V hv trivial
+  blind hv hw same :=
+    r.blind 0 _ (by decide) (fun _ _ h => absurd h (Nat.not_lt_zero _)) hv hw trivial same
 
 /-- Empty branch table. -/
 def MRoutes.nil : MRoutes P M T post [] [] [] where
   run _ _ _ _ := []
   valid := by intro _ _ _ _ b _ _ _ h; cases b <;> cases h
+  blind := by intros; rfl
 
 /-- Check one branch with its meter, then the rest. -/
 def MRoutes.cons {t : Nat} {xs : List Nat} {ts : List Ty} {mb : Meter}
@@ -206,6 +218,12 @@ def MRoutes.cons {t : Nat} {xs : List Nat} {ts : List Ty} {mb : Meter}
       obtain ⟨ht, hr⟩ := head.valid n f hn hf _ (hv.setAll xs hy) (hm t xs rfl)
       exact ⟨ht, _, _, rfl, hy.length.trans len, hr⟩
     · exact tail.valid n f hn hf hb hv hy fun t xs h => hm t xs h
+  blind := by
+    rintro n f hn hf (_ | b) _ V W ys zs hb hv hw hy hz hm same eq
+    · cases hb
+      exact head.blind n f hn hf (hv.setAll xs hy) (hw.setAll xs hz) (hm t xs rfl)
+        (same.setAll xs hy.length hz.length eq)
+    · exact tail.blind n f hn hf hb hv hw hy hz (fun t xs h => hm t xs h) same eq
 
 /-- How the meter of each branch follows from the meter before an invocation. -/
 def Transfer {sem : ExecSem} (r : Rule sem) (args : List Nat) (brs : List (Nat × List Nat))
@@ -225,7 +243,7 @@ theorem Transfer.after {sem : ExecSem} (r : Rule sem) (args : List Nat)
 /-- One invocation whose branch meters follow by a transfer. -/
 def Measured.invoke {sem : ExecSem} {args : List Nat} {brs : List (Nat × List Nat)}
     {ms : List Meter} (hp : P i = some (.invoke sem args brs)) (r : Rule sem)
-    (ht : T.get args = some r.inputs) (tr : Transfer r args brs m ms)
+    (ht : T.get args = some r.inputs) (read : r.inputs.all Ty.readable) (tr : Transfer r args brs m ms)
     (tail : MRoutes P M (T.drop args) post brs r.outputs ms) : Measured P M i T m post where
   run f V :=
     let o := r.eval ((V.get args).getD [])
@@ -238,12 +256,61 @@ def Measured.invoke {sem : ExecSem} {args : List Nat} {brs : List (Nat × List N
     obtain ⟨ho, _, _, hbr, hlen, hn'⟩ :=
       tail.valid n f hn hf hb (hv.drop args) hy fun t xs hbr => tr n V vs he hs hm t xs hbr
     exact ⟨ho, fun H => .invoke hp he (h H).1 (h H).2.1 (h H).2.2 hbr hlen (hn' H)⟩
+  blind := by
+    intro n f hn hf V W hv hw hm same
+    obtain ⟨vs, he, hs⟩ := hv.get ht
+    obtain ⟨_, hb, hy, _⟩ := r.valid vs hs
+    rw [← same.get ht read, he]
+    exact tail.blind n f hn hf hb (hv.drop args) (hw.drop args) hy hy
+      (fun t xs hbr => tr n V vs he hs hm t xs hbr) (same.drop args) .refl
+
+/-- One step with free unreadable results. It never measures the gas counter. -/
+def Measured.take {sem : ExecSem} {args : List Nat} {brs : List (Nat × List Nat)}
+    (hp : P i = some (.invoke sem args brs)) (r : Step sem) (ht : T.get args = some r.inputs)
+    (tail : MRoutes P M (T.drop args) post brs r.outputs (brs.map fun br => m.after args br.2)) :
+    Measured P M i T m post where
+  run f V :=
+    let o := r.eval ((V.get args).getD [])
+    tail.run f o.1 (V.drop args) o.2
+  valid := by
+    intro n f hn hf V hv hm
+    obtain ⟨vs, he, hs⟩ := hv.get ht
+    simp only [he, Option.getD_some]
+    obtain ⟨ts, hb, hy, h⟩ := r.valid vs hs
+    have live := hv.drop args
+    have hold (b : Nat) (ys : List Value) t xs (br : brs[b]? = some (t, xs)) :
+        (Meter.at (brs.map fun br => m.after args br.2) b).Holds n ((V.drop args).setAll xs ys) := by
+      simp only [Meter.at, List.getElem?_map, br, Option.map_some, Option.getD_some]
+      exact Meter.after_holds args xs _ hm
+    refine ⟨(tail.valid n f hn hf hb live hy (hold _ _)).1,
+      fun H => .choose hp he (h H).1 ⟨_, _, (h H).2.1⟩ ?_ ?_⟩
+    · intro b ys rel
+      obtain ⟨rfl, typed, _⟩ := (h H).2.2 b ys rel
+      obtain ⟨_, t, xs, br, len, _⟩ := tail.valid n f hn hf hb live typed (hold _ _)
+      exact ⟨t, xs, br, len⟩
+    · intro b ys t xs rel br
+      obtain ⟨rfl, typed, same⟩ := (h H).2.2 b ys rel
+      obtain ⟨_, _, _, br', _, runs⟩ := tail.valid n f hn hf hb live typed (hold _ _)
+      cases Option.some.inj (br.symm.trans br')
+      rw [tail.blind n f hn hf hb live live hy typed (hold _ _) Alike.refl same]
+      exact runs H
+  blind := by
+    intro n f hn hf V W hv hw hm same
+    obtain ⟨vs, he, hs⟩ := hv.get ht
+    obtain ⟨ws, hg, hr⟩ := hw.get ht
+    obtain ⟨_, hb, hy, _⟩ := r.valid vs hs
+    simp only [he, hg, Option.getD_some]
+    rw [← r.blind vs ws hs hr (same.values ht he hg)]
+    refine tail.blind n f hn hf hb (hv.drop args) (hw.drop args) hy hy ?_ (same.drop args) .refl
+    intro t xs br
+    simp only [Meter.at, List.getElem?_map, br, Option.map_some, Option.getD_some]
+    exact Meter.after_holds args xs _ hm
 
 /-- A call to an independently derived callee. The meter survives when the
 call neither consumes nor rebinds its variable. -/
 def Measured.call {entry : Nat} {ps args xs : List Nat} {ts rets : List Ty}
     (hp : P i = some (.call entry ps args xs)) (ht : T.get args = some ts)
-    (len : rets.length = xs.length) (callee : Runner P entry (Env.ofList ps ts) rets)
+    (read : ts.all Ty.readable) (len : rets.length = xs.length) (callee : Runner P entry (Env.ofList ps ts) rets)
     (resume : Measured P M (i + 1) ((T.drop args).setAll xs rets) (m.after args xs) post) :
     Measured P M i T m post where
   run f V := resume.run f
@@ -256,12 +323,30 @@ def Measured.call {entry : Nat} {ps args xs : List Nat} {ts rets : List Ty}
     obtain ⟨ho, hn'⟩ := resume.valid n f hn hf _ ((hv.drop args).setAll xs hr)
       (Meter.after_holds args xs _ hm)
     exact ⟨ho, fun H => .call hp he (hc H) (hr.length.trans len) (hn' H)⟩
+  blind := by
+    intro n f hn hf V W hv hw hm same
+    obtain ⟨vs, he, hs⟩ := hv.get ht
+    have hr := (callee.valid _ (hs.env ps)).1
+    rw [← same.get ht read, he]
+    exact resume.blind n f hn hf ((hv.drop args).setAll xs hr) ((hw.drop args).setAll xs hr)
+      (Meter.after_holds args xs _ hm) ((same.drop args).setAll xs hr.length hr.length .refl)
+
+/-- Positive slack puts the gas argument strictly below the bound. -/
+theorem spent_below {n x s : Nat} {args : List Nat} {V : Env Value} {vs : List Value}
+    (he : V.get args = some vs) (hx : args[M.gas]? = some x) (slack : 0 < s)
+    (hm : Meter.Holds n V (some (x, s))) : gasAt vs M.gas < n := by
+  obtain ⟨g, hg, hb⟩ := hm
+  have hi := get_index he hx
+  rw [hg] at hi
+  simp only [gasAt, List.getD_eq_getElem?_getD, hi, Option.getD_some, part,
+    List.getElem?_cons_zero]
+  omega
 
 /-- A recursive call: the measured gas argument has slack, so it is below the
 bound and the hypothesis applies. The meter is spent. -/
 def Measured.recurse {args xs : List Nat} {x s : Nat}
     (hp : P i = some (.call M.entry M.params args xs)) (ht : T.get args = some M.ins)
-    (len : M.rets.length = xs.length) (hx : args[M.gas]? = some x) (slack : 0 < s)
+    (read : M.ins.all Ty.readable) (len : M.rets.length = xs.length) (hx : args[M.gas]? = some x) (slack : 0 < s)
     (resume : Measured P M (i + 1) ((T.drop args).setAll xs M.rets) none post) :
     Measured P M i T (some (x, s)) post where
   run f V := resume.run f ((V.drop args).setAll xs (f ((V.get args).getD [])))
@@ -269,16 +354,17 @@ def Measured.recurse {args xs : List Nat} {x s : Nat}
     intro n f hn hf V hv hm
     obtain ⟨vs, he, hs⟩ := hv.get ht
     simp only [he, Option.getD_some]
-    obtain ⟨g, hg, hb⟩ := hm
-    have below : gasAt vs M.gas < n := by
-      have hi := get_index he hx
-      rw [hg] at hi
-      simp only [gasAt, List.getD_eq_getElem?_getD, hi, Option.getD_some, part,
-        List.getElem?_cons_zero]
-      omega
+    have below := spent_below he hx slack hm
     obtain ⟨hr, hc⟩ := hf vs hs below
     obtain ⟨ho, hn'⟩ := resume.valid n f hn hf _ ((hv.drop args).setAll xs hr) trivial
     exact ⟨ho, fun H => .call hp he (hc H) (hr.length.trans len) (hn' H)⟩
+  blind := by
+    intro n f hn hf V W hv hw hm same
+    obtain ⟨vs, he, hs⟩ := hv.get ht
+    have hr := (hf vs hs (spent_below he hx slack hm)).1
+    rw [← same.get ht read, he]
+    exact resume.blind n f hn hf ((hv.drop args).setAll xs hr) ((hw.drop args).setAll xs hr) trivial
+      ((same.drop args).setAll xs hr.length hr.length .refl)
 
 /-! ## Gas steps -/
 
@@ -363,6 +449,21 @@ theorem Transfer.move {x t₀ y s : Nat} :
   show (((V.drop [x]).set y [g]).find? y) = _
   rw [Env.find?_set, ite_eq_left rfl]
 
+/-- A refund within the slack stays inside the bound and the gas domain. -/
+theorem redeposited {n k x y s : Nat} {V : Env Value} (hn : n < 2 ^ 64) (hk : k ≤ s)
+    (hm : Meter.Holds n V (some (x, s))) : ∃ g : Felt, V.find? x = some [g] ∧
+      Typed [scalar .gas] [[g + Felt.ofNat' k]] ∧
+      Meter.Holds n ((V.drop [x]).setAll [y] [[g + Felt.ofNat' k]]) (some (y, s - k)) := by
+  obtain ⟨g, hfx, hle⟩ := hm
+  have hP : 2 ^ 64 < PRIME := by decide
+  have sum : (g + Felt.ofNat' k).val = g.val + k := by
+    have hkv : (Felt.ofNat' k).val = k := small_val (by omega)
+    rw [Felt.val_add_of_lt (by omega), hkv]
+  refine ⟨g, hfx, .cons (.cons (show (g + Felt.ofNat' k).val < 2 ^ 64 by omega) .nil) .nil,
+    g + Felt.ofNat' k, ?_, by omega⟩
+  show (((V.drop [x]).set y _).find? y) = _
+  rw [Env.find?_set, ite_eq_left rfl]
+
 /-- `redeposit_gas k` refunds part of the slack. The refunded counter stays
 below the bound, hence inside the gas domain. -/
 def Measured.redeposit {k x y t s : Nat}
@@ -373,28 +474,19 @@ def Measured.redeposit {k x y t s : Nat}
   run f V := tail.run f ((V.drop [x]).setAll [y] [[part ((V.find? x).getD []) 0 + Felt.ofNat' k]])
   valid := by
     intro n f hn hf V hv hm
-    obtain ⟨vs, he, hs⟩ := hv.get hx
-    obtain ⟨v, rfl, hgv⟩ := oneValid hs
-    obtain ⟨g, rfl, _⟩ := gas_value hgv
-    obtain ⟨g', hfx, hle⟩ := hm
-    have hfind : V.find? x = some [g] := by
-      have := get_index (k := 0) he rfl
-      exact this.symm
-    rw [hfx] at hfind
-    cases Option.some.inj hfind
-    have hP : 2 ^ 64 < PRIME := by decide
-    have sum : (g + Felt.ofNat' k).val = g.val + k := by
-      have hkv : (Felt.ofNat' k).val = k := small_val (by omega)
-      rw [Felt.val_add_of_lt (by omega), hkv]
-    have typed : Typed [scalar .gas] [[g + Felt.ofNat' k]] :=
-      .cons (.cons (show (g + Felt.ofNat' k).val < 2 ^ 64 by omega) .nil) .nil
+    obtain ⟨g, hfx, typed, holds⟩ := redeposited hn hk hm (y := y)
+    have he : V.get [x] = some [[g]] := by simp [Env.get, hfx]
     simp only [hfx, Option.getD_some, part, List.getElem?_cons_zero, Option.getD_some]
-    obtain ⟨ho, hn'⟩ := tail.valid n f hn hf _ ((hv.drop [x]).setAll [y] typed)
-      ⟨g + Felt.ofNat' k, by
-        show (((V.drop [x]).set y _).find? y) = _
-        rw [Env.find?_set, ite_eq_left rfl], by omega⟩
+    obtain ⟨ho, hn'⟩ := tail.valid n f hn hf _ ((hv.drop [x]).setAll [y] typed) holds
     exact ⟨ho, fun H => .invoke hp he ⟨_, rfl⟩ (redepositGas_det k)
       ⟨rfl, g, rfl, rfl⟩ rfl rfl (hn' H)⟩
+  blind := by
+    intro n f hn hf V W hv hw hm same
+    obtain ⟨g, hfx, typed, holds⟩ := redeposited hn hk hm (y := y)
+    have ht : T.find? x = some (scalar .gas) := (get_index (k := 0) hx rfl).symm
+    rw [← same _ _ ht rfl, hfx]
+    exact tail.blind n f hn hf ((hv.drop [x]).setAll [y] typed) ((hw.drop [x]).setAll [y] typed)
+      holds ((same.drop [x]).setAll [y] typed.length typed.length .refl)
 
 /-! ## The fixpoint -/
 
@@ -435,6 +527,14 @@ theorem Measured.iter_below {gx : Nat} (hgx : M.params[M.gas]? = some gx)
     exact body.valid (gasAt vs M.gas) (body.iter m) (by omega) ih _ (ht.env M.params)
       ⟨g, hf, by omega⟩
 
+/-- The gas parameter has the gas domain in the entry environment. -/
+theorem gas_param {gx : Nat} (hgx : M.params[M.gas]? = some gx) (nodup : M.params.Nodup)
+    (hgas : M.ins[M.gas]? = some (scalar .gas)) (hlen : M.ins.length = M.params.length) :
+    (Env.ofList M.params M.ins).find? gx = some (scalar .gas) := by
+  have hk : M.gas < M.ins.length := by
+    rw [hlen]; exact (List.getElem?_eq_some_iff.mp hgx).1
+  rw [Env.ofList, find?_setAll_index [] M.params M.ins nodup hgx hk, hgas]
+
 /-- Tie the knot: a body checked against the hypothesis, with the gas
 parameter metered at zero slack, is a total derivation for every typed input. -/
 def Measured.fix {gx : Nat} (hgx : M.params[M.gas]? = some gx) (nodup : M.params.Nodup)
@@ -444,14 +544,19 @@ def Measured.fix {gx : Nat} (hgx : M.params[M.gas]? = some gx) (nodup : M.params
   run V := body.run (body.iter ((part ((V.find? gx).getD []) 0).val)) V
   valid := by
     intro V hv
-    have hT : (Env.ofList M.params M.ins).find? gx = some (scalar .gas) := by
-      have hk : M.gas < M.ins.length := by
-        rw [hlen]; exact (List.getElem?_eq_some_iff.mp hgx).1
-      rw [Env.ofList, find?_setAll_index [] M.params M.ins nodup hgx hk, hgas]
+    have hT := gas_param hgx nodup hgas hlen
     obtain ⟨v, hfv, hval⟩ := hv gx _ hT
     obtain ⟨g, rfl, hg⟩ := gas_value hval
     simp only [hfv, Option.getD_some, part, List.getElem?_cons_zero, Option.getD_some]
     exact body.valid g.val (body.iter g.val) hg
       (body.iter_below hgx nodup hgas hlen g.val) V hv ⟨g, hfv, by omega⟩
+  blind := by
+    intro V W hv hw same
+    have hT := gas_param hgx nodup hgas hlen
+    obtain ⟨v, hfv, hval⟩ := hv gx _ hT
+    obtain ⟨g, rfl, hg⟩ := gas_value hval
+    rw [← same _ _ hT rfl, hfv]
+    exact body.blind g.val (body.iter g.val) hg
+      (body.iter_below hgx nodup hgas hlen g.val) hv hw ⟨g, hfv, by omega⟩ same
 
 end HairyCairoSpec.Refine.TypedFlow

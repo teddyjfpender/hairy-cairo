@@ -52,6 +52,9 @@ WIDE = BASE / "Refine/AutomaticWide.lean"
 OUTCOME = BASE / "Refine/AutomaticOutcome.lean"
 OUTCOME_MATCH = BASE / "Refine/AutomaticOutcomeMatch.lean"
 TRIM = BASE / "Refine/AutomaticTrim.lean"
+AUTOMATIC = BASE / "Refine/Automatic.lean"
+INTERVAL = BASE / "Refine/AutomaticInterval.lean"
+INVERSE = BASE / "Refine/AutomaticInverse.lean"
 BYTE = BASE / "Refine/AutomaticByte.lean"
 SIGNED = BASE / "Refine/AutomaticSigned.lean"
 MIX_MATH = BASE / "Math/SignedMix.lean"
@@ -231,6 +234,9 @@ open HairyCairoSpec.Source.Addition
     OUTCOME: "",
     OUTCOME_MATCH: "",
     TRIM: "",
+    AUTOMATIC: "",
+    INTERVAL: "",
+    INVERSE: "",
     BYTE: "",
     SIGNED: "",
     MIX_BODY: "",
@@ -756,7 +762,25 @@ MUTANTS = [
     (TRIM, "belowMaxTo16", "coerce belowMax16 (.word 16)", "coerce belowMax16 (.word 8)"),
     (OUTCOME_MATCH, "Flow.callOrdinary", "setAll xs values)", "setAll xs values.reverse)"),
     (OUTCOME_MATCH, "Flow.callOrdinary", "resume.run ((V.drop args)", "resume.run ((V.drop ps)"),
-    (OUTCOME, "Post.Admit.length", "| .ordinary _ | .result", "| .ordinary _ => 1\n  | .result"),
+    (OUTCOME, "Post.Admit.length", "| .ordinary ts => ts.length", "| .ordinary _ => 2"),
+    # General interval rules: each output range must contain every result.
+    (INTERVAL, "Cell.span_iff", "| .nonzeroCarry hi _ => some ⟨0, hi, true⟩", "| .nonzeroCarry hi _ => some ⟨0, hi, false⟩"),
+    (INTERVAL, "widen", "(fit : t.covers s.lo s.hi s.nonzero) : Rule", "(fit : t.covers s.lo (s.hi-1) s.nonzero) : Rule"),
+    (INTERVAL, "trimSpan", "then (0, []) else (1, vs)", "then (1, vs) else (0, [])"),
+    (INTERVAL, "SpanOp.bounds", "op.int s.hi t.lo, op.int s.hi t.hi]", "op.int s.hi t.lo]"),
+    (INTERVAL, "splitSpan", "(if asInt x < k then 0 else 1", "(if asInt x ≤ k then 0 else 1"),
+    (INTERVAL, "Span.narrows.keeps", "t.covers s.lo ((dst : Int) - 1)", "t.covers s.lo ((dst : Int) - 2)"),
+    (INTERVAL, "narrowField", "else (1, [[p + Felt.ofNat' 3]])", "else (1, [[p + Felt.ofNat' 2]])"),
+    (INTERVAL, "divisionRule", "r.covers 0 (t.hi - 1) false", "r.covers 0 (t.hi - 2) false"),
+    # Free tokens and inverses.
+    (INVERSE, "modInverse_some", "if 1 < n ∧ Nat.gcd a n = 1", "if 0 < n ∧ Nat.gcd a n = 1"),
+    (INVERSE, "invertPair", "[digit r 0, digit r 1] :: List.replicate 8", "[digit r 1, digit r 0] :: List.replicate 8"),
+    (INVERSE, "invertPair", "(1, [p + Felt.ofNat' 7]", "(1, [p + Felt.ofNat' 9]"),
+    # Uninitialized locals: unreadable, of the declared width and overwritten by the value.
+    (AUTOMATIC, "slot_blind", "| t => !t.cells.contains .hole", "| _ => true"),
+    (AUTOMATIC, "allocSlot", "eval _ := (0, [List.replicate n 0])", "eval _ := (0, [List.replicate (n+1) 0])"),
+    (AUTOMATIC, "fillSlot", "eval vs := (0, [vs[1]?.getD []])", "eval vs := (0, [vs[0]?.getD []])"),
+    (AUTOMATIC, "Rule.step", "eval := r.eval\n  valid vs hv", "eval vs := (0, (r.eval vs).2)\n  valid vs hv"),
     (OUTCOME_MATCH, "FailurePath.dropSaved", "(fun _ => dropValue) [z]", "(fun _ => dropValue) [bad]"),
     (OUTCOME_MATCH, "ResultMatch.success", "[(i+1,[good]),(j,[bad])]", "[(i+1,[bad]),(j,[good])]"),
     (OUTCOME_MATCH, "ResultMatch.failure", "enumMatch2 (max w 2) w 2", "enumMatch2 (max w 2) w 1"),
@@ -1100,6 +1124,9 @@ PROOFS = {
           "guard_entry", "guard_func", "transfer_call", "fall_back", "program_write_fresh",
           "demo_guard_jump", "demo_blake",
           "select_derived", "values_cells", "Bound.distinct", "Input.lookup", "defined",
+          "Cell.span_iff", "widen", "trimSpan", "SpanOp.bounds", "splitSpan", "Span.narrows.keeps",
+          "narrowField", "divisionRule", "modInverse_some", "invertPair", "slot_blind", "allocSlot",
+          "fillSlot", "Rule.step",
           "valid"}
 
 

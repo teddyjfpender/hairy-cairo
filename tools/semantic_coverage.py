@@ -87,6 +87,14 @@ def contract(version, mode, backend, functions, statements, lir=None):
     return result
 
 
+# Programs whose result types come from the declarations alone. Functions and
+# statements on each route. No case here has a hand-written profile: its
+# execution evidence is one run per entry, constructed from the artifacts.
+STRUCTURAL = {
+    "u256_inv_mod": {"reference": (8, 297), "native": (5, 273)},
+}
+
+
 def policy(case, route, typed, outcomes):
     # Native mulmod has an additional nonzero test and a reachable panic
     # helper. No deterministic claim is transferred from the reference.
@@ -94,7 +102,7 @@ def policy(case, route, typed, outcomes):
         return "exact-family"
     if case in typed:
         return "unique-raw"
-    if case in outcomes:
+    if case in outcomes or case in STRUCTURAL:
         return "exact-family"
     return None
 
@@ -102,7 +110,8 @@ def policy(case, route, typed, outcomes):
 def verify(version, rows, typed, outcomes, paired):
     """Recompute every positive claim and the combined denominator."""
     routes = ("reference", "native") if paired else ("reference",)
-    require(not set(typed).intersection(outcomes), "ambiguous semantic policies")
+    require(not set(typed).intersection(outcomes) and not set(STRUCTURAL).intersection([*typed, *outcomes]),
+            "ambiguous semantic policies")
     require(len({r["case"] for r in rows}) == len(rows), "repeated semantic case")
     artifacts, obligations = [], []
     counts = {route: Counter(programs=0, functions=0, statements=0, unproved=0,
@@ -147,6 +156,8 @@ def verify(version, rows, typed, outcomes, paired):
                             f"{tag}: inconsistent deterministic refusal")
                 metrics["unproved"] += 1
                 continue
+            require(name not in STRUCTURAL or STRUCTURAL[name][route] == (functions, statements),
+                    f"{tag}: changed structural scope {(functions, statements)}")
             expected = contract(version, mode, backend, functions, statements, lir)
             require(encoded(result) == encoded(expected), f"{tag}: missing or invalid semantic receipt")
             metrics["deterministic" if exactness(result) == DETERMINISTIC else "families"] += 1

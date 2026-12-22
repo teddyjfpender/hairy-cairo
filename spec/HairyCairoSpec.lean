@@ -57,6 +57,8 @@ import HairyCairoSpec.Refine.Manhattan
 import HairyCairoSpec.Refine.SignedMix
 import HairyCairoSpec.Refine.AutomaticSigned
 import HairyCairoSpec.Refine.AutomaticTrim
+import HairyCairoSpec.Refine.AutomaticInterval
+import HairyCairoSpec.Refine.AutomaticInverse
 import HairyCairoSpec.Math.Movement
 import HairyCairoSpec.Refine.MathAlign
 import HairyCairoSpec.Refine.MathBoolean

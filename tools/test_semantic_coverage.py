@@ -107,6 +107,16 @@ class JointProof(unittest.TestCase):
             with self.assertRaises(ValueError):
                 semantic.exactness(other)
 
+    def test_structural_policy_is_exact_family_with_a_pinned_scope(self):
+        name = "u256_inv_mod"
+        for route in ("reference", "native"):
+            self.assertEqual(semantic.policy(name, route, {}, {}), "exact-family")
+            self.assertIsNone(semantic.policy("other", route, {}, {}))
+        with self.assertRaisesRegex(ValueError, "ambiguous"):
+            semantic.verify(self.version, [], {name: (1, 2)}, {}, True)
+        with self.assertRaisesRegex(ValueError, "ambiguous"):
+            semantic.verify(self.version, [], {}, {name: (1, 2)}, True)
+
     def test_rebinding_every_receipt_cannot_move_a_pinned_artifact_or_site(self):
         for table in ["native_lir", "backend"]:
             original = (self.row["native_lir"] if table == "native_lir"

@@ -136,6 +136,36 @@ class Executions(unittest.TestCase):
                 row["source_receipts"]["native"][key] = value
                 self.check(self.row, row)
 
+    def test_structural_case_needs_one_constructed_run_per_entry(self):
+        row = deepcopy(self.row)
+        del row["typed_executions"], row["entry_runs"]
+        row.update(constructed_runs={}, entry_runs={})
+        pins = {}
+        for route, target in row["semantics"].items():
+            target["returns"] = "exact-family"
+            trace = dict(entries=2, runs=2, steps=9, allocations=1, sha256="5"*64)
+            receipt = runs.expected(target, "5"*64, trace)
+            row["constructed_runs"][route], row["entry_runs"][route] = trace, receipt
+            pins[route] = runs.pin(self.version, route, [("sample", receipt, runs.trial_digest(trace))])
+
+        def check(changed, table):
+            with patch.dict(runs.PINS, {self.version: pins}), patch.object(runs, "STRUCTURAL", table):
+                return runs.review(self.version, [changed], True, set())
+        self.assertEqual(check(row, {"sample": {}})["native"]["calls"], 2)
+        # Constructed runs cannot stand in for the samples of a named policy.
+        with self.assertRaises((ValueError, KeyError)):
+            check(row, {})
+        for route in ("reference", "native"):
+            for key, value in (("runs", 1), ("runs", 3), ("sha256", "6"*64)):
+                with self.subTest(route=route, key=key), self.assertRaises(ValueError):
+                    bad = deepcopy(row)
+                    bad["constructed_runs"][route][key] = value
+                    check(bad, {"sample": {}})
+            bad = deepcopy(row)
+            bad["constructed_runs"]["other"] = bad["constructed_runs"][route]
+            with self.assertRaises(ValueError):
+                check(bad, {"sample": {}})
+
 
 if __name__ == "__main__":
     unittest.main()

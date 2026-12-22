@@ -39,12 +39,8 @@ def check (p : Sierra) (c : Casm) (t : Cert) (md : Meta) :
     match g : AutomaticOutcome.check p c t md with
     | .ok r => return ⟨(.family,r),.family g⟩
     | .error family =>
-      -- When no named policy describes the program, report how far the
-      -- type-driven layout gets. It never accepts here.
-      let family := if !family.endsWith "unsupported result layout" then family else
-        match AutomaticOutcome.checkGeneric p c t md with
-        | .error e => if e.startsWith "OBL-AUTO-OUTCOME: " then e else s!"OBL-AUTO-OUTCOME: {e}"
-        | .ok _ => "OBL-AUTO-OUTCOME: the type-driven layout types every function; not a semantic policy yet"
+      -- The family traversal shares the rules of the first, and their refusals.
+      let family := if family.startsWith "OBL-AUTO-OUTCOME: " then family else s!"OBL-AUTO-OUTCOME: {family}"
       throw s!"OBL-SEMANTIC: {unique} / {family}"
 
 variable {p : Sierra} {c : Casm} {t : Cert} {md : Meta} {r : Report} {mode : Mode}

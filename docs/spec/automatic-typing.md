@@ -329,6 +329,48 @@ the VM model and an external prover. A successful check of all declared
 function entries does not imply that unreachable declarations are useful or
 that the whole upstream language is supported.
 
+### Interval rules
+
+[AutomaticInterval.lean](../../spec/HairyCairoSpec/Refine/AutomaticInterval.lean)
+has one theorem per operation for all bounded integers. A one-cell type
+denotes a range of integers, `Cell.span`, and possibly excludes zero. A rule
+applies when the exact range of its result is inside the declared output type.
+That inclusion is decided, so no rule names a program or a constant.
+
+| Rule | Operations |
+|---|---|
+| `trimSpan` | `bounded_int_trim_min`, `bounded_int_trim_max` |
+| `combineSpans` | `bounded_int_add`, `bounded_int_sub`, `bounded_int_mul` |
+| `splitSpan` | `bounded_int_constrain` |
+| `divideSpans`, `divideWideSpans`, `divideConstantSpan` | `bounded_int_div_rem` |
+| `widen` | `upcast` |
+| `narrowSpan`, `narrowPositive`, `narrowField` | `downcast` |
+
+The registry looks up the output type by its computed bounds and requires a
+unique declaration with matching properties. An `upcast` from a range without a
+positive member is still refused.
+
+### Free values that nothing can read
+
+`alloc_local` returns a slot with arbitrary contents, and
+`u256_guarantee_inv_mod_n` returns multiplication tokens whose factors its
+relation leaves open. Neither relation is deterministic. A slot has the cell
+`hole` and a token has the type `product`. Both are *unreadable*: no rule may
+take one as an ordinary operand, and none can be a parameter or a return value.
+Only `store_local` and `drop` accept a slot, and only
+`u128_mul_guarantee_verify` accepts a token.
+
+Every typed continuation carries a proof (`blind`) that its return does not
+depend on unreadable values. A `Step` proves that all permitted results take the
+same branch and agree on readable data. `Total.choose` combines the two: every
+choice reaches the same return. The deterministic label is therefore still
+exact, because `Total.unique` holds for every choice.
+
+[The step controls](../../tools/check_step_rules.lean) compare each rule with
+integer results at its endpoints and refuse damaged declarations, reads of an
+uninitialized slot and forged identities. Source mutations change each range,
+branch and width.
+
 ## Exact return families for panic paths
 
 The Sierra relation for `array_new` permits any field element as the start
@@ -377,34 +419,32 @@ choose the address of a terminal allocation.
   exact continuation. Its ordinary return cannot introduce a selector or
   a free pointer. The wide cases check the nominal two- and four-limb
   types, the Boolean, the option and the tuple member order.
-* **Type-driven layout (diagnostic entry point).** `AutomaticOutcome.checkGeneric`
-  runs the same proof-carrying interpreter under one generic layout. Every
-  `PanicResult<(T,)>` whose success tuple decodes is a result. Every
-  `[RangeCheck, X]` helper with a decodable `X` is an ordinary helper.
-  Parameters come from `Automatic.inputDomains`. A saved value dropped on a
-  failure path takes its type from the drop declaration, which `dropAt`
-  still checks. The layout is adopted only if it types every declared
-  function, so a signature is never read apart from its body.
-  `evaluateGeneric_sound` and `checkGeneric_progress` give the same `Family`
-  guarantee as the named policies. The proofs never read a nominal
+* **Type-driven layout.** When no named policy describes a program, the
+  declarations determine the layout. Every `PanicResult<(T,)>` whose success
+  tuple decodes is a result. A function without a panic result is an ordinary
+  helper if all its return types decode, in any number and with any implicit
+  arguments. Parameters come from `Automatic.inputDomains`. A saved value
+  dropped on a failure path takes its type from the drop declaration, which
+  `dropAt` still checks. A named policy takes precedence, so its programs keep
+  their contract. The theorems are the same as for the named policies, and the
+  receipt says `exact-up-to-allocation`. The proofs never read a nominal
   identifier. Nominal integrity is checked instead: every `UserType` id must
   equal the [Starknet Keccak](../../checker/HairyCairoChecker/SierraCasm/Keccak.lean)
   of its declared debug name, no declaration may have an identical alias,
   and a panic result's name must start with `core::panics::PanicResult::<`,
   a path assumed to be closed to user crates
-  ([naming assumption](02-trust-base.md#the-exactness-receipt-field)). The public contract (`check`, `post`,
-  `evaluate`) still uses only the named nested policies. `Semantic.check`
-  calls `checkGeneric` only to report the next refusal when no named policy
-  describes the program. It never accepts through it. Admitting it as a
-  policy needs a semantic mode and entry-run integration. The
+  ([naming assumption](02-trust-base.md#the-exactness-receipt-field)).
+  The
   [layout controls](../../tools/check_outcome_layout.lean) check the hash
-  against fixed vectors. On the metered `u256_inv_mod` artifact they also
-  check that a changed identifier, a changed name or a missing name removes
-  the layout.
-* The result ABI is still `[RangeCheck?, PanicResult]`. A function that
-  threads `GasBuiltin`, `System` or another builtin pointer in front of its
-  result has no `Post` form yet. This is the next refusal for most
-  remaining programs (`unsupported signature`, `unsupported result layout`).
+  against fixed vectors. On the metered `u256_inv_mod` artifact they check
+  acceptance, and that a changed identifier, a changed name or a missing name
+  removes it.
+* A panic result's ABI is still `[RangeCheck?, PanicResult]`. A function that
+  threads `GasBuiltin`, `System` or another builtin pointer in front of a
+  panic result has no `Post` form yet. A payload must come from one shared
+  helper: a program that builds it inline has no layout yet. These are the next
+  refusals for most remaining programs (`unsupported signature`, `unsupported
+  result layout`). [What each program needs](semantic-needs.md) lists the rest.
 
 ```sh
 hc-check sierra-casm-outcomes program.sierra.json program.casm.json cert.json \
@@ -920,12 +960,14 @@ last two columns include only programs with one of these proofs.
 
 | Release and route | Unique raw | Exact family | No proof | Functions | Statements |
 | --- | ---: | ---: | ---: | ---: | ---: |
-| 2.19.6 reference | 13 | 16 | 71 | 124 of 650 | 3,356 of 26,612 |
-| 2.19.6 native | 12 | 17 | 71 | 126 of 649 | 3,833 of 27,050 |
-| 2.22.0 reference | 13 | 16 | 71 | 124 of 650 | 3,356 of 26,441 |
-| 2.22.0 native | 12 | 17 | 71 | 126 of 649 | 3,833 of 26,907 |
+| 2.19.6 reference | 13 | 17 | 70 | 132 of 650 | 3,653 of 26,612 |
+| 2.19.6 native | 12 | 18 | 70 | 131 of 649 | 4,106 of 27,050 |
+| 2.22.0 reference | 13 | 17 | 70 | 132 of 650 | 3,653 of 26,441 |
+| 2.22.0 native | 12 | 18 | 70 | 131 of 649 | 4,106 of 26,907 |
 
-The same 29 files qualify on all four configurations. Native
+The same 30 files qualify on all four configurations. `u256_inv_mod` is the only
+one accepted through the type-driven layout. Its runs are constructed, one for
+each entry, because it has no hand-written profile. Native
 `u512_divmod` inlines the product, tests both divisor limbs and has
 a panic helper. It needs the exact-family policy. The [native controls](../../tools/check_native_wide_division.lean)
 check that branch, nonzero propagation, all nine verifier links and

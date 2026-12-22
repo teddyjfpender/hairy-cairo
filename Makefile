@@ -204,6 +204,7 @@ test-assurance: test-source test-products test-host test-publication
 	cd checker && $(LAKE) env lean -DwarningAsError=true --run ../tools/check_struct_math.lean
 	cd checker && $(LAKE) env lean -DwarningAsError=true --run ../tools/check_structural_math.lean
 	cd checker && $(LAKE) env lean -DwarningAsError=true --run ../tools/check_scalar_constants.lean
+	cd checker && $(LAKE) env lean -DwarningAsError=true --run ../tools/check_step_rules.lean
 	cd checker && $(LAKE) env lean -DwarningAsError=true --run ../tools/check_pair_constants.lean
 	cd checker && $(LAKE) env lean -DwarningAsError=true --run ../tools/check_enumeration_math.lean
 	$(PYTHON) tools/test_generic_ops.py

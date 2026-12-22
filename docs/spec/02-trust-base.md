@@ -134,11 +134,13 @@ identifier. This assumes that no user crate can declare that path. The
 checker does not prove it, because Sierra does not record which crate
 declared a type. If it failed, a user enum could be labelled as a core panic
 result. The structure and value claims would still hold, because no proof
-reads the name. The layout is diagnostic only: `Semantic.check` never accepts
-through it, so no `exactness` value depends on this today. The named layouts
-used for acceptance compare fixed identifiers of the same core paths, so
-their nominal reading of a panic result rests on the same naming rule.
-Admitting the type-driven layout as a policy must restate this assumption.
+reads the name. `Semantic.check` accepts
+programs through this layout when no named policy describes them. The receipt
+does not rely on the assumption: it claims an exact return family for the
+declared types and never that a type is Cairo's own `PanicResult`. A reader who
+draws that conclusion from the declared name relies on the assumption. The named
+layouts compare fixed identifiers of the same core paths, so reading one of
+their results as a core panic result rests on the same naming rule.
 
 ### Derived source programs (specification surface)
 

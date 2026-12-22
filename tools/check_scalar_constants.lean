@@ -135,8 +135,9 @@ private def intervalControls : IO Unit := do
         (V1.Automatic.ruleFor p d .passthrough).isNone
     require "unproved zero test" (V1.Automatic.ruleFor p
       ⟨"bounded_int_is_zero", [arg 7]⟩ .feltIsZero).isNone
-    require "unproved addition" (V1.Automatic.ruleFor p
-      ⟨"bounded_int_add", [arg 7, arg 7]⟩ (.feltBinOp .add)).isNone
+    -- The sum needs its own declared interval. Only 0 + 0 stays inside [lo, hi].
+    require "addition without its result interval" ((V1.Automatic.ruleFor p
+      ⟨"bounded_int_add", [arg 7, arg 7]⟩ (.feltBinOp .add)).isSome == (lo == 0 && hi == 0))
   for hi in [1, 127, 2^31-2, 2^128-1] do
     intervalData 0 hi true
     let p := make [(7, bounded 0 hi), (23, ⟨"NonZero", [arg 7]⟩),

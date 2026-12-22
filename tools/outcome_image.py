@@ -3,7 +3,7 @@
 Only the pinned Stone subset is supported. No hint text is executable.
 """
 import json
-from math import isqrt
+from math import gcd, isqrt
 from pathlib import Path
 import re
 
@@ -78,6 +78,18 @@ class Arithmetic(Stone):
             y = self.read(outputs.pop(0)) + K * self.read(outputs.pop(0))
             q, r = divmod(x, y)
             values = [q // K**i % K for i in range(limbs)] + [r % K, r // K]
+        elif kind == 'U256InvModN':
+            b, n = (self.read(outputs.pop(0)) + K * self.read(outputs.pop(0)) for _ in range(2))
+            g = gcd(b, n)
+            if n != 1 and g == 1:
+                r = pow(b, -1, n)
+                k = (r * b - 1) // n
+                values = [0, r % K, r // K, k % K, k // K]
+                outputs.pop(1)  # No divisor, so its high limb stays free.
+            else:
+                # The first cell doubles as a flag: a divisor needs a nonzero low limb.
+                g = 2 if g % 2 == 0 else g
+                values = [x // K**i % K for x in (g, b // g, n // g) for i in range(2)]
         else:
             raise ValueError(kind)
         for dst, x in zip(outputs, values, strict=True):
