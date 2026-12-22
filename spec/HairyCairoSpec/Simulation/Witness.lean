@@ -59,7 +59,7 @@ structure Node (A : Type) where
   edges : List Edge
   /-- The pass's description of related states. -/
   data : A
-deriving Repr
+deriving DecidableEq, Repr
 
 /-- The rank for one side. -/
 def Node.rank {A : Type} (n : Node A) : Side → Nat

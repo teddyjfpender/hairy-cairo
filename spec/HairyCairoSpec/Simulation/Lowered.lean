@@ -83,8 +83,8 @@ def loweredMachine (legal : P → Prop) (code : P → Code)
     (entry : P → I → Option (Scope × Point × Store))
     (enforced reference : P → I → RunContext → Prop)
     (sub : ∀ {p i H}, reference p i H → enforced p i H)
-    (emit : P → RunContext → Lowered.State → Lowered.State → List E)
-    (decode : P → RunContext → List Refine.Value → R → Prop) : Machine P I E R where
+    (emit : P → Lowered.State → Lowered.State → List E)
+    (decode : P → List Refine.Value → R → Prop) : Machine P I E R where
   State := Lowered.State
   Choice := RunContext
   admissible := legal
@@ -92,15 +92,15 @@ def loweredMachine (legal : P → Prop) (code : P → Code)
   honest := reference
   honest_accepts := sub
   start p i _ s := ∃ e, entry p i = some e ∧ s = .running e.1 e.2.1 e.2.2 []
-  sys p _ H := lowered (code p) H (emit p H) (decode p H)
+  sys p _ H := lowered (code p) H (emit p) (decode p)
 
 /-- Events of the same primitives, read from Lowered states. -/
-def Events.lowered {E : Type} (ev : Events E) (code : Code) (H : RunContext) :
+def Events.lowered {E : Type} (ev : Events E) (code : Code) :
     Lowered.State → Lowered.State → List E
   | .running g i s _, .select _ b _ _ outs _ =>
     match code g i with
     | some (.apply _ args _) => match read s args with
-      | some ins => ev H i.1 ins b outs
+      | some ins => ev i.1 ins b outs
       | none => []
     | _ => []
   | _, _ => []
@@ -418,7 +418,7 @@ theorem Twin.Rel.ill {x y} (m : Twin.Rel l x y) :
 
 theorem Twin.Rel.emit {x y x' y'} (m : Twin.Rel l x y) (m' : Twin.Rel l x' y')
     (ev : Events E) :
-    ev.lowered (resolve l p) H x x' = ev.sierra p H y y' := by
+    ev.lowered (resolve l p) x x' = ev.sierra p y y' := by
   cases m with
   | running hi hs _ =>
     subst hi hs
@@ -436,8 +436,8 @@ theorem Twin.Rel.emit {x y x' y'} (m : Twin.Rel l x y) (m' : Twin.Rel l x' y')
 
 /-- **Every move in step**, for any layout, any primitive relations and any recursion depth. -/
 theorem lockstep {ev : Events E} {decode : List Refine.Value → R → Prop} :
-    Lockstep (lowered (resolve l p) H (ev.lowered (resolve l p) H) decode)
-      (sierra p H (ev.sierra p H) decode) (Twin.Rel l) where
+    Lockstep (lowered (resolve l p) H (ev.lowered (resolve l p)) decode)
+      (sierra p H (ev.sierra p) decode) (Twin.Rel l) where
   final m := by
     constructor
     · rintro ⟨vs, rfl, d⟩; cases m with | reply st => cases st; exact ⟨vs, rfl, d⟩
@@ -455,13 +455,13 @@ theorem lockstep {ev : Events E} {decode : List Refine.Value → R → Prop} :
 theorem returns_iff {g : Scope} {pc : Nat} {V : Env Refine.Value} {vs : List Refine.Value} :
     Core.Lir.Returns (resolve l p) H g (l.point pc) (related g V) vs ↔
       Refine.Returns p H pc V vs := by
-  let ev : Events Empty := fun _ _ _ _ _ => []
+  let ev : Events Empty := fun _ _ _ _ => []
   have step := lockstep (l := l) (p := p) (H := H) (ev := ev) (decode := Eq)
   have m : Twin.Rel l (.running g (l.point pc) (related g V) []) (.running pc V []) :=
     .running rfl rfl .nil
   have a := lowered_returns (code := resolve l p) (H := H) (g := g) (i := l.point pc)
-    (s := related g V) (emit := ev.lowered (resolve l p) H) (decode := Eq) vs
-  have b := sierra_returns (P := p) (H := H) (i := pc) (V := V) (emit := ev.sierra p H)
+    (s := related g V) (emit := ev.lowered (resolve l p)) (decode := Eq) vs
+  have b := sierra_returns (P := p) (H := H) (i := pc) (V := V) (emit := ev.sierra p)
     (decode := Eq) vs
   simp only [exists_eq_right] at a b
   rw [← a, ← b]
@@ -473,12 +473,12 @@ theorem returns_iff {g : Scope} {pc : Nat} {V : Env Refine.Value} {vs : List Ref
 theorem ill_iff {g : Scope} {pc : Nat} {V : Env Refine.Value} :
     Core.Lir.IllTyped (resolve l p) H g (l.point pc) (related g V) ↔
       Refine.IllTyped p H pc V := by
-  let ev : Events Empty := fun _ _ _ _ _ => []
+  let ev : Events Empty := fun _ _ _ _ => []
   have step := lockstep (l := l) (p := p) (H := H) (ev := ev) (decode := Eq)
   have m : Twin.Rel l (.running g (l.point pc) (related g V) []) (.running pc V []) :=
     .running rfl rfl .nil
-  rw [lowered_ill (emit := ev.lowered (resolve l p) H) (decode := Eq),
-    sierra_ill (emit := ev.sierra p H) (decode := Eq)]
+  rw [lowered_ill (emit := ev.lowered (resolve l p)) (decode := Eq),
+    sierra_ill (emit := ev.sierra p) (decode := Eq)]
   constructor
   · rintro ⟨n, es, t, run, bad⟩
     obtain ⟨u, run, m⟩ := step.steps run m
@@ -503,17 +503,18 @@ theorem lowered_twin {legal : P → Prop} {legal' : Q → Prop} {code : P → Co
     {code' : Q → Nat → Option PStmt} {layout : P → Layout}
     {entry : P → I → Option Entry} {entry' : Q → I → Option Entry}
     {enforced reference : I → RunContext → Prop} {sub : ∀ {i H}, reference i H → enforced i H}
-    {ev : Events E} {decode : RunContext → List Refine.Value → R → Prop} {p : P} {q : Q}
-    (image : code p = resolve (layout p) (code' q)) (invoked : entry p = entry' q) :
+    {ev : P → Events E} {ev' : Q → Events E} {decode : List Refine.Value → R → Prop} {p : P} {q : Q}
+    (image : code p = resolve (layout p) (code' q)) (invoked : entry p = entry' q)
+    (shown : ev p = ev' q) :
     Twin
       (loweredMachine legal code (fun p i => (entry p i).map fun e =>
           let g := (layout p).scope e.1
           (g, (layout p).point e.1, parameters (names g e.2.1) e.2.2))
-        (fun _ => enforced) (fun _ => reference) sub (fun p => ev.lowered (code p))
+        (fun _ => enforced) (fun _ => reference) sub (fun p => (ev p).lowered (code p))
         fun _ => decode)
       (sierraMachine legal' code'
         (fun q i => (entry' q i).map fun e => (e.1, Env.ofList e.2.1 e.2.2))
-        (fun _ => enforced) (fun _ => reference) sub (fun q => ev.sierra (code' q)) fun _ => decode)
+        (fun _ => enforced) (fun _ => reference) sub (fun q => (ev' q).sierra (code' q)) fun _ => decode)
       p q (fun _ v w => v = w) (fun _ _ _ => Lowered.Twin.Rel (layout p)) where
   accepts_left _ v h := ⟨v, h, rfl⟩
   accepts_right _ w h := ⟨w, h, rfl⟩
@@ -531,8 +532,8 @@ theorem lowered_twin {legal : P → Prop} {legal' : Q → Prop} {code : P → Co
       .running rfl (parameters_related ..) .nil⟩
   step := by
     rintro i v w rfl
-    show Lockstep (lowered (code p) v (ev.lowered (code p) v) (decode v)) _ _
-    rw [image]
+    show Lockstep (lowered (code p) v ((ev p).lowered (code p)) decode) _ _
+    rw [image, shown]
     exact Lowered.lockstep
 
 end HairyCairoSpec.Simulation

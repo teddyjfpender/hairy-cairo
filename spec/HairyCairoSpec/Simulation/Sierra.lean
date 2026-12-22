@@ -22,31 +22,31 @@ def sierra (P : Nat → Option PStmt) (H : RunContext) (emit : State → State �
   final s r := ∃ vs, s = .reply vs [] ∧ decode vs r
   halted := by rintro s r e t ⟨_, rfl, _⟩ ⟨_, h⟩; cases h
 
-/-- What each invocation shows: a function of the context, the statement, the inputs, the branch and
-the outputs. The context is needed because event data lies in the heap. -/
-abbrev Events (E : Type) :=
-  RunContext → Nat → List Sierra.Value → Nat → List Sierra.Value → List E
+/-- What each invocation shows: a function of the statement, the inputs, the branch and the outputs.
+It cannot read the heap. `arrayAppend` does not relate the appended value to a cell, so the heap says
+nothing about what the program wrote (`ControlsRelocate.any_data`). -/
+abbrev Events (E : Type) := Nat → List Sierra.Value → Nat → List Sierra.Value → List E
 
 /-- The events of a move. Only invocations have any. -/
-def Events.sierra (ev : Events E) (P : Nat → Option PStmt) (H : RunContext) :
-    State → State → List E
+def Events.sierra (ev : Events E) (P : Nat → Option PStmt) : State → State → List E
   | .running i V _, .select _ b _ outs _ =>
     match P i with
     | some (.invoke _ args _) => match V.get args with
-      | some ins => ev H i ins b outs
+      | some ins => ev i ins b outs
       | none => []
     | _ => []
   | _, _ => []
 
 /-- The Sierra level. `enforced` and `reference` restrict the context. `reference` is HONEST
-ONLY. An invocation without an entry has no start. Events and outcomes may read the heap of the
-run, since event data and panic data are arrays. -/
+ONLY. An invocation without an entry has no start.
+
+Events and outcomes see returned cells only. An array is seen as its two pointers, never its
+contents: panic data and event payloads are NOT observed at this level. -/
 def sierraMachine (legal : Q → Prop) (code : Q → Nat → Option PStmt)
     (entry : Q → I → Option (Nat × Env Sierra.Value))
     (enforced reference : Q → I → RunContext → Prop)
     (sub : ∀ {q i H}, reference q i H → enforced q i H)
-    (emit : Q → RunContext → State → State → List E)
-    (decode : Q → RunContext → List Sierra.Value → R → Prop) : Machine Q I E R where
+    (emit : Q → State → State → List E) (decode : Q → List Sierra.Value → R → Prop) : Machine Q I E R where
   State := State
   Choice := RunContext
   admissible := legal
@@ -54,7 +54,7 @@ def sierraMachine (legal : Q → Prop) (code : Q → Nat → Option PStmt)
   honest := reference
   honest_accepts := sub
   start q i _ s := ∃ e, entry q i = some e ∧ s = .running e.1 e.2 []
-  sys q _ H := sierra (code q) H (emit q H) (decode q H)
+  sys q _ H := sierra (code q) H (emit q) (decode q)
 
 variable {P : Nat → Option PStmt} {H : RunContext} {emit : State → State → List E}
   {decode : List Sierra.Value → R → Prop}
@@ -199,5 +199,55 @@ theorem sierra_ill {i V} : IllTyped P H i V ↔
     · cases rest with
       | refl => exact bad.elim
       | cons a _ => rcases a with ⟨_, a⟩; cases a
+
+/-- Safety and termination together are the existing `Finishes`. -/
+theorem sierra_finishes {s} (total : ∀ vs, ∃ r, decode vs r) :
+    (sierra P H emit decode).Safe s ∧ (sierra P H emit decode).Terminates s ↔
+      Finishes P H (fun _ => True) s := by
+  refine ⟨fun h => ?_, fun h => sierra_settles h fun vs _ => total vs⟩
+  obtain ⟨safe, fin⟩ := h
+  induction fin with
+  | intro s _ ih =>
+    by_cases stop : ∃ r, (sierra P H emit decode).final s r
+    · obtain ⟨_, vs, rfl, _⟩ := stop; exact .done trivial
+    · have go : ∃ t, SierraSteps.Step P H s t := Classical.byContradiction fun no =>
+        safe 0 [] s (.refl s) ⟨fun r f => stop ⟨r, f⟩, fun _ t a => no ⟨t, a.2⟩⟩
+      exact .more go fun t a => ih t ⟨_, rfl, a⟩ (safe.after (.one ⟨rfl, a⟩))
+
+/-- **The machine in big-step terms**, for a level without events: results are `Returns` in an
+accepted context, and an honest failure is a context in which some path does not finish. A
+definition of Sierra semantics by these two clauses is therefore this machine. -/
+theorem sierraMachine_meaning {legal : Q → Prop} {code : Q → Nat → Option PStmt}
+    {entry : Q → I → Option (Nat × Env Sierra.Value)} {enforced reference : Q → I → RunContext → Prop}
+    {sub : ∀ {q i H}, reference q i H → enforced q i H} {emit : Q → State → State → List E}
+    {decode : Q → List Sierra.Value → R → Prop} {q : Q} {i : I} {e : Nat × Env Sierra.Value}
+    (invoked : entry q i = some e) (mute : ∀ s t, emit q s t = [])
+    (total : ∀ vs, ∃ r, decode q vs r) :
+    let m := (sierraMachine legal code entry enforced reference sub emit decode).semantics
+    (∀ es r, m.possible q i (es, r) ↔
+      es = [] ∧ ∃ H vs, enforced q i H ∧ Returns (code q) H e.1 e.2 vs ∧ decode q vs r) ∧
+    (m.honest q i none ↔
+      ∃ H, reference q i H ∧ ¬ Finishes (code q) H (fun _ => True) (.running e.1 e.2 [])) := by
+  have quiet {H n s es t} (h : (sierra (code q) H (emit q) (decode q)).Steps n s es t) : es = [] := by
+    induction h with
+    | refl => rfl
+    | cons a _ ih => rw [a.1, ih, mute]; rfl
+  refine ⟨fun es r => ⟨?_, ?_⟩, ⟨?_, ?_⟩⟩
+  · rintro ⟨H, _, n, hH, ⟨_, h, rfl⟩, run⟩
+    cases invoked.symm.trans h
+    obtain ⟨vs, ret, d⟩ := (sierra_returns r).mp ⟨n, es, run⟩
+    obtain ⟨_, steps, _⟩ := run
+    exact ⟨quiet steps, H, vs, hH, ret, d⟩
+  · rintro ⟨rfl, H, vs, hH, ret, d⟩
+    obtain ⟨n, es, run⟩ := (sierra_returns (emit := emit q) r).mpr ⟨vs, ret, d⟩
+    obtain ⟨_, steps, _⟩ := id run
+    obtain rfl := quiet steps
+    exact ⟨H, _, n, hH, ⟨e, invoked, rfl⟩, run⟩
+  · rintro ⟨H, hH, none | ⟨_, ⟨_, h, rfl⟩, bad⟩⟩
+    · exact (none _ ⟨e, invoked, rfl⟩).elim
+    · cases invoked.symm.trans h
+      exact ⟨H, hH, fun fin => bad ((sierra_finishes total).mpr fin)⟩
+  · rintro ⟨H, hH, bad⟩
+    exact ⟨H, hH, .inr ⟨_, ⟨e, invoked, rfl⟩, fun ok => bad ((sierra_finishes total).mp ok)⟩⟩
 
 end HairyCairoSpec.Simulation

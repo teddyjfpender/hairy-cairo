@@ -48,6 +48,9 @@ def Safe (s : S) : Prop := ∀ n es t, m.Steps n s es t → ¬ m.Stuck t
 /-- Every sequence of moves from here is finite. -/
 def Terminates (s : S) : Prop := Acc (fun t s => ∃ e, m.step s e t) s
 
+/-- An infinite run from here. -/
+def Diverges (s : S) : Prop := ∃ f : Nat → S, f 0 = s ∧ ∀ n, ∃ e, m.step (f n) e (f (n + 1))
+
 /-- The next move, its events and the outcome are functions of the state. For CASM this holds
 only once the memory is fixed (`Casm.Step.det`). -/
 structure Determinate : Prop where
@@ -75,6 +78,28 @@ theorem Terminates.after {n s es t} (h : m.Terminates s) (p : m.Steps n s es t) 
   induction p with
   | refl => exact h
   | cons a _ ih => exact ih (h.inv ⟨_, a⟩)
+
+/-- What does not terminate runs for ever. -/
+theorem not_terminates {s} : ¬ m.Terminates s ↔ m.Diverges s := by
+  constructor
+  · intro h
+    have next : ∀ x : {x // ¬ m.Terminates x}, ∃ y : {y // ¬ m.Terminates y}, ∃ e, m.step x.1 e y.1 :=
+      fun ⟨x, hx⟩ => Classical.byContradiction fun no => hx (.intro x fun y ⟨e, a⟩ =>
+        Classical.byContradiction fun hy => no ⟨⟨y, hy⟩, e, a⟩)
+    let f : Nat → {x // ¬ m.Terminates x} := Nat.rec ⟨s, h⟩ fun _ x => (next x).choose
+    exact ⟨fun n => (f n).1, rfl, fun n => (next (f n)).choose_spec⟩
+  · rintro ⟨f, rfl, run⟩ h
+    suffices ∀ x, m.Terminates x → ∀ n, f n ≠ x from this _ h 0 rfl
+    intro x h
+    induction h with
+    | intro x _ ih => rintro n rfl; exact ih _ (run n) (n + 1) rfl
+
+/-- Under determinism a run that gets stuck cannot also go on for ever. -/
+theorem Determinate.stuck_terminates (d : m.Determinate) {n s es t} (p : m.Steps n s es t)
+    (h : m.Stuck t) : m.Terminates s := by
+  induction p with
+  | refl => exact .intro _ fun _ ⟨_, a⟩ => (h.2 _ _ a).elim
+  | cons a _ ih => exact .intro _ fun _ ⟨_, a'⟩ => (d.step a a').2 ▸ ih h
 
 /-- Progress and termination together give a finished run. -/
 theorem Safe.completes {s} (safe : m.Safe s) (h : m.Terminates s) :

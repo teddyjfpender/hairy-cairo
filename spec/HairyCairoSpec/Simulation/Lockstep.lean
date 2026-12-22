@@ -140,6 +140,10 @@ theorem defined (h : Twin S T p q pair rel) (legal : T.admissible q)
   total i := by obtain ⟨b, r⟩ := d.total i; exact ⟨b, h.honest r⟩
   safe i bad := d.safe i (h.flip.honest bad)
 
+/-- So does `Settled`. -/
+theorem settled (h : Twin S T p q pair rel) (s : S.Settled p) : T.Settled q :=
+  fun i b k => h.honest (s i b (h.flip.possible k))
+
 theorem preserves (h : Twin S T p q pair rel) (legal : T.admissible q)
     (d : Defined S.semantics p) (settled : S.Settled p) :
     Preserves S.semantics T.semantics p q :=

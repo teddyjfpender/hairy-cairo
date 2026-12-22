@@ -3,7 +3,9 @@
 Compile every corpus program with the native compiler, produce a witness, and require that both
 `LirSierra.check` and the relocation checker accept the pair (docs/spec/22-simulation.md section
 22.9). Then forge the witness and the Sierra program in every accepted pair, and replay the
-program forgeries of check_lir.py. This suite is not part of `make check` and changes no receipt.
+program forgeries of check_lir.py. Without gas metering, also run `certify`, which combines the
+semantic gate with the witness, and compare the control program with the one proved in Lean. This
+suite is not part of `make check` and changes no receipt.
 """
 
 from __future__ import annotations
@@ -23,6 +25,11 @@ from _common import REPO, UPSTREAM_VERSION  # noqa: E402
 import check_lir  # noqa: E402
 from check_lir import data, inventory, require, run, sha  # noqa: E402
 
+# The source of `ControlsCompiled`.
+CONTROL = b"""#[inline(never)]
+fn pick(a: felt252, b: felt252) -> felt252 { if a == 0 { a + b } else { a - b } }
+fn main(a: felt252, b: felt252) -> felt252 { pick(a, b) + pick(b, a) }
+"""
 # These change the blocks and the Sierra program alike, so one still translates the other. What they
 # break is typing, linearity or stack placement of both. LirSierra.check refuses them. Relocation
 # makes no claim about those properties, and a run that depends on them fails `Defined`.
@@ -65,13 +72,23 @@ def compile_all(args, names, mode, work):
         lir, sierra, cert = (folder / f"{k}.json" for k in ("lir", "sierra", "cert"))
         cmd = [args.hs, "compile-cairo", source, "-o", sierra, "--frontend", "native", "--lir", lir,
                "--lir-cert", cert, "--target-cairo", UPSTREAM_VERSION,
-               *([] if mode == "metered" else ["--no-gas"])]
+               *([] if mode == "metered" else ["--no-gas", "--casm", folder / "casm.json",
+                                               "--cert-v1", folder / "casm-cert.json"])]
         if name == "boxed_enum_gas" and mode == "unmetered":
             run(*cmd, reject=True, native=True)
             continue
         run(*cmd, native=True)
         result[name] = folder
     return result
+
+
+def check_control(args, work):
+    """The Lean control must still be what the compiler produces."""
+    folder = compile_all(args, {"pick": CONTROL}, "unmetered", work)["pick"]
+    result = subprocess.run(
+        ["lake", "env", "lean", "--run", "../tools/check_matching.lean", "--control", folder],
+        cwd=REPO / "checker", capture_output=True, text=True, timeout=600, env=os.environ)
+    require(result.returncode == 0, f"control program: {result.stderr[-800:] or result.stdout[-800:]}")
 
 
 def program_forgeries(case, folder, work):
@@ -108,6 +125,7 @@ def main():
     failures, seen, totals, rows, digest = [], Counter(), Counter(), [], sha256()
     with tempfile.TemporaryDirectory(prefix="hc-matching-") as tmp:
         work = Path(tmp)
+        check_control(args, work)
         for mode in ("metered", "unmetered"):
             folders = compile_all(args, names, mode, work)
             for (name, folder), row in zip(folders.items(), examine(folders.values())):
@@ -117,8 +135,13 @@ def main():
                     failures.append(f"{name} {mode}: {row}")
                     continue
                 seen.update(row["refused"])
-                totals.update({k: row[k] for k in ("rows", "nodes", "live", "still", "calls", "micros")})
+                totals.update({k: row[k] for k in ("rows", "nodes", "live", "still", "calls",
+                                               "exported", "micros")})
                 totals["programs"] += 1
+                if verdict := row.get("certified"):
+                    totals["certified" if verdict == "yes" else "gate_refused"] += 1
+                    if verdict != "yes" and not verdict.startswith("OBL-SEMANTIC"):
+                        failures.append(f"{name} {mode}: certify: {verdict}")
                 for k in ("lir", "sierra"):
                     digest.update((folder / f"{k}.json").read_bytes())
             forged = [f for name in check_lir.FOCUS if name in folders
@@ -132,6 +155,8 @@ def main():
                 if accepted != (label in CHANGED_ALIKE):
                     failures.append(f"{label} {mode}: {'accepted' if accepted else 'refused'}, "
                                     f"LirSierra says {row['replay'][:120]!r}")
+    if not totals["certified"]:
+        failures.append("no program was certified")
     if missing := sorted(FORGERIES - seen.keys()):
         failures.append(f"never exercised: {missing}")
     report = {"target": UPSTREAM_VERSION, "suite": args.suite, "totals": dict(sorted(totals.items())),

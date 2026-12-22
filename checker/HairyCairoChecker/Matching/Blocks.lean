@@ -1,4 +1,5 @@
 import HairyCairoChecker.LirSierra
+import HairyCairoChecker.Matching.Operations
 import HairyCairoChecker.Matching.Placed
 import HairyCairoSpec.Simulation.RelocateSound
 
@@ -9,9 +10,10 @@ blocks have a meaning of their own, in their own order and with their own variab
 relation to the linear Sierra program is checked against an untrusted witness. `replay`, its slot
 numbering and its fallthrough, jump and alignment choices are not trusted for this result.
 
-Still shared by both sides: the reader of the declarations and blocks, the identity of each
-operation, and the relation that applies to an operation at its statement, since gas amounts and
-guarantee pairing are given per statement.
+What an operation does follows from its own declaration (`Declarations.operation`), so a block that
+adds is not preserved by Sierra that subtracts (`ControlsCompiled.miscompiled_wrong`). Still shared
+by both sides: the reader of the declarations and blocks, and the metadata of each site, which is
+given per statement address.
 -/
 
 namespace HairyCairoChecker.Matching
@@ -48,12 +50,6 @@ def listing (p : V1.Sierra) : Listing where
   rows := p.stmts.mapIdx (row p)
   funcs := (p.funcs.map fun f => (f.entry, f.params.map (·.1))).toArray
 
-/-- The relation of each operation under given metadata. -/
-def relations (p : V1.Sierra) (md : Meta) (i : Nat) : Option ExecSem :=
-  match strictMeaning p md i with
-  | some (.invoke sem _ _) => some sem
-  | _ => none
-
 private theorem silent_meaning {p : V1.Sierra} {md : Meta} {i lf : Nat} {args : List Nat}
     {brs : List SBranch} {d : Decl} (hs : p.stmts[i]? = some (.invoke lf args brs))
     (hd : p.libfuncs.lookup lf = some d) (h : silent d = true) :
@@ -71,6 +67,14 @@ private theorem silent_meaning {p : V1.Sierra} {md : Meta} {i lf : Nat} {args : 
   have m := meaning_of_sourceAt hi
   rcases plain with rfl | ⟨k, rfl⟩ <;>
     simp [strictMeaning, exportsAt, arithmeticMeaning, deferredAt, withInversion, hi, m, Impl.sem]
+
+private theorem silent_local {p : V1.Sierra} {d : Decl} (h : silent d = true) :
+    calleeOf p d = none := by
+  have : d.calls = false := by
+    unfold silent at h
+    rcases (Bool.or_eq_true _ _).mp h with g | g <;> rw [Decl.calls, beq_iff_eq.mp g] <;> decide
+  simp only [calleeOf, calleeFrom, this]
+  rfl
 
 private def callOf (f : SFunc) (args : List Nat) : List SBranch → Option PStmt
   | [⟨none, xs⟩] => some (.call f.entry (f.params.map (·.1)) args xs)
@@ -113,51 +117,9 @@ private theorem call_meaning {p : V1.Sierra} {md : Meta} {i lf : Nat} {args : Li
     · rename_i xs; exact (no' f xs rfl rfl).elim
     · rfl
 
-private theorem op_meaning {p : V1.Sierra} {md : Meta} {i lf : Nat} {args : List Nat}
-    {brs : List SBranch} (hs : p.stmts[i]? = some (.invoke lf args brs))
-    (h : ∀ d, p.libfuncs.lookup lf = some d → calleeOf p d = none) :
-    strictMeaning p md i = none ∨
-      ∃ sem, strictMeaning p md i = some (.invoke sem args (branchTargets i brs)) := by
-  cases src : sourceAt p md i with
-  | none =>
-    left
-    simp only [strictMeaning, exportsAt, arithmeticMeaning, deferredAt, withInversion, src]
-    simp only [meaning, hs]
-    cases hd : p.libfuncs.lookup lf with
-    | none => rfl
-    | some d =>
-      have : p.implFor d (metaCtx md i) = none := by
-        cases hi : p.implFor d (metaCtx md i) with
-        | none => rfl
-        | some => simp [sourceAt, hs, hd, hi] at src
-      simp [this, h d hd]
-  | some a =>
-    right
-    obtain ⟨impl, args', brs'⟩ := a
-    obtain ⟨rfl, rfl⟩ : args' = args ∧ brs' = brs := by
-      simp only [sourceAt, hs, Option.bind_eq_bind, Option.bind_some, Option.bind_eq_some_iff,
-        Option.pure_def, Option.some.injEq, Prod.mk.injEq] at src
-      obtain ⟨_, _, _, _, _, rfl, rfl⟩ := src
-      exact ⟨rfl, rfl⟩
-    have m := meaning_of_sourceAt src
-    unfold strictMeaning
-    split
-    · exact ⟨_, m⟩
-    · unfold arithmeticMeaning
-      split
-      · rename_i d a b hd
-        unfold deferredAt at hd
-        rw [src] at hd
-        split at hd <;> cases hd <;> rename_i e <;> cases e <;> exact ⟨_, rfl⟩
-      · unfold withInversion
-        rw [src]
-        split
-        · rename_i e; cases e; exact ⟨_, rfl⟩
-        · exact ⟨_, m⟩
-
 /-- The listing keeps the meaning used by the downstream kernel, for all metadata. -/
 theorem listing_code (p : V1.Sierra) (md : Meta) :
-    (listing p).code (relations p md) = strictMeaning p md := by
+    (listing p).code ((declarationsOf p).operation (sitesOf p md)) = strictMeaning p md := by
   funext i
   have hr : (listing p).rows[i]? = p.stmts[i]?.map (row p i) := by simp [listing]
   unfold Listing.code
@@ -167,19 +129,12 @@ theorem listing_code (p : V1.Sierra) (md : Meta) :
     simp [strictMeaning, exportsAt, arithmeticMeaning, deferredAt, withInversion, sourceAt,
       meaning, hs]
   | some s =>
-    show (row p i s).code (relations p md) = _
+    show (row p i s).code ((declarationsOf p).operation (sitesOf p md)) = _
     cases s with
     | ret args => exact (strictRet hs).symm
     | invoke lf args brs =>
-      have asOp (h : ∀ d, p.libfuncs.lookup lf = some d →
-          calleeOf p d = none ∨ strictMeaning p md i = none) :
-          (Row.op lf i args (branchTargets i brs)).code (relations p md) =
-            strictMeaning p md i := by
-        by_cases none : strictMeaning p md i = none
-        · simp [Row.code, relations, none]
-        · rcases op_meaning hs fun d hd => (h d hd).resolve_right none with h | ⟨sem, h⟩
-          · exact (none h).elim
-          · simp [Row.code, relations, h]
+      have asOp : (∀ d, p.libfuncs.lookup lf = some d →
+          calleeOf p d = none ∨ strictMeaning p md i = none) → _ := operation_meaning (md := md) hs
       unfold row
       dsimp only
       split
@@ -191,7 +146,9 @@ theorem listing_code (p : V1.Sierra) (md : Meta) :
           have m := silent_meaning (md := md) hs hd quiet
           split
           · rw [m]; rfl
-          · simp [Row.code, relations, m]
+          · refine asOp fun d' h => .inl ?_
+            rw [hd] at h; cases h
+            exact silent_local quiet
         · split
           · rename_i f xs hf
             exact (call_meaning (md := md) hs hd hf).symm
@@ -208,51 +165,96 @@ theorem listing_code (p : V1.Sierra) (md : Meta) :
               · exact (no f _ hf rfl).elim
               · rfl
 
+/-! ## The two levels -/
+
+/-- The Lowered blocks: declarations, and statements in their own order with their own names. -/
+structure Blocks where
+  /-- What the operations refer to. -/
+  decls : Declarations
+  /-- The statements and functions. -/
+  code : Listing
+
+variable {I E R : Type}
+
+/-- The level of blocks. Nothing here refers to a Sierra program, so the target of an earlier pass
+can be a program of this level. -/
+def blockMachine (sites : Sites) (inv : I → Nat × List Refine.Value)
+    (enforced reference : I → RunContext → Prop) (sub : ∀ i H, reference i H → enforced i H)
+    (shown : Decl → Events E) (decode : List Refine.Value → R → Prop) : Machine Blocks I E R :=
+  sierraMachine (fun _ => True) (fun b => b.code.code (b.decls.operation sites))
+    (fun b i => b.code.funcs[(inv i).1]?.map fun f => (f.1, Env.ofList f.2 (inv i).2))
+    (fun _ => enforced) (fun _ => reference) (sub _ _)
+    (fun b => b.code.emit (b.decls.events shown)) fun _ => decode
+
 section Target
 
-variable {I E R : Type} {inv : I → Nat × List Refine.Value} {enforced reference : I → RunContext → Prop}
-  {sub : ∀ i H, reference i H → enforced i H} {ev : Events E}
-  {decode : RunContext → List Refine.Value → R → Prop} {p : V1.Sierra} {md : Meta}
+variable {inv : I → Nat × List Refine.Value} {enforced reference : I → RunContext → Prop}
+  {sub : ∀ i H, reference i H → enforced i H} {shown : Decl → Events E}
+  {decode : List Refine.Value → R → Prop} {p : V1.Sierra} {md : Meta} {legal : V1.Sierra → Prop}
 
-private theorem emit_eq (quiet : ∀ H i t, (listing p).rows[i]? = some (.skip t) → ev H i [] 0 [] = [])
+/-- With the declarations fixed, blocks are a listing. -/
+private abbrev listed (d : Declarations) (sites : Sites) (inv : I → Nat × List Refine.Value)
+    (enforced reference : I → RunContext → Prop) (sub : ∀ i H, reference i H → enforced i H)
+    (shown : Decl → Events E) (decode : List Refine.Value → R → Prop) : Machine Listing I E R :=
+  Listing.machine (d.operation sites) inv enforced reference sub (d.events shown) decode
+
+private theorem emit_eq (quiet : ∀ d, silent d = true → ∀ i, shown d i [] 0 [] = [])
     {H : RunContext} {s t : SierraSteps.State} (a : SierraSteps.Step (strictMeaning p md) H s t) :
-    (listing p).emit ev H s t = ev.sierra (strictMeaning p md) H s t := by
+    (listing p).emit ((declarationsOf p).events shown) s t =
+      (statementEvents shown p).sierra (strictMeaning p md) s t := by
   cases a with
   | @invoke pc V sem args brs vals b outs k hp hv _ rel =>
     have hc := hp
     rw [← listing_code] at hc
     unfold Listing.code at hc
     simp only [Listing.emit, Events.sierra, hp, hv]
-    cases hr : (listing p).rows[pc]? with
-    | none => rw [hr] at hc; cases hc
-    | some r =>
-      rw [hr] at hc
-      cases r with
-      | op lib site args' brs' =>
-        have site : site = pc := by
-          have hr' : p.stmts[pc]?.map (row p pc) = some (.op lib site args' brs') := by
-            rw [← hr]; simp [listing]
-          obtain ⟨st, _, h⟩ := Option.map_eq_some_iff.mp hr'
-          unfold row at h
-          repeat' split at h
-          all_goals cases h
-          all_goals rfl
-        obtain ⟨_, _, h⟩ := Option.map_eq_some_iff.mp hc
-        cases h
-        simp only [hv, site]
-      | skip t =>
-        cases hc
-        cases hv
-        obtain ⟨rfl, _, rfl⟩ := rel
-        exact (quiet H pc t hr).symm
-      | _ => cases hc
+    have hr : (listing p).rows[pc]? = p.stmts[pc]?.map (row p pc) := by simp [listing]
+    rw [hr] at hc ⊢
+    cases hs : p.stmts[pc]? with
+    | none => rw [hs] at hc; cases hc
+    | some st =>
+      rw [hs] at hc
+      simp only [Option.map_some, Option.bind_some] at hc ⊢
+      cases st with
+      | ret => cases hc
+      | invoke lf args' brs' =>
+        have key : statementEvents shown p pc = (declarationsOf p).events shown lf pc := by
+          simp only [statementEvents, hs]
+        unfold row at hc ⊢
+        dsimp only at hc ⊢
+        rw [key]
+        split at hc
+        · obtain ⟨_, _, h⟩ := Option.map_eq_some_iff.mp hc
+          cases h
+          simp only [*]
+        · rename_i d hd
+          split at hc
+          · rename_i still
+            split at hc
+            · cases hc
+              cases hv
+              obtain ⟨rfl, _, rfl⟩ := rel
+              simp only [hd, still, ite_true, Declarations.events, declarationsOf]
+              exact (quiet d still pc).symm
+            · obtain ⟨_, _, h⟩ := Option.map_eq_some_iff.mp hc
+              cases h
+              simp only [*, ite_true]
+          · split at hc
+            · cases hc
+            · obtain ⟨_, _, h⟩ := Option.map_eq_some_iff.mp hc
+              cases h
+              simp only [*]
+              show (match V.get args with
+                | some ins => (declarationsOf p).events shown lf pc ins b outs
+                | none => []) = _
+              rw [hv]
   | _ => rfl
 
 /-- The listing and the program have the same meaning, if silent statements are given no events. -/
-theorem listing_twin
-    (quiet : ∀ H i t, (listing p).rows[i]? = some (.skip t) → ev H i [] 0 [] = []) :
-    Twin (Listing.machine (relations p md) inv enforced reference sub ev decode)
-      (target md inv enforced reference sub ev decode) (listing p) p (fun _ v w => v = w)
+theorem listing_twin (quiet : ∀ d, silent d = true → ∀ i, shown d i [] 0 [] = []) :
+    Twin (Listing.machine ((declarationsOf p).operation (sitesOf p md)) inv enforced reference sub
+        ((declarationsOf p).events shown) decode)
+      (target legal md inv enforced reference sub shown decode) (listing p) p (fun _ v w => v = w)
       (fun _ _ _ x y => x = y) := by
   have entries : ∀ i : I, ((listing p).funcs[(inv i).1]?.map
       fun f => (f.1, Env.ofList f.2 (inv i).2)) =
@@ -270,18 +272,44 @@ theorem listing_twin
     · rintro x y e x' rfl ⟨he, a⟩
       exact ⟨x', ⟨he.trans (emit_eq quiet a).symm, (listing_code p md).symm ▸ a⟩, rfl⟩
 
+variable {b : Blocks} {w : Witness Place}
+
 /-- **Block-level Lowered programs are preserved by the Sierra program**, for every witness the
-checker accepts, all metadata, invocations, arguments and prover contexts, and any call depth. -/
-theorem blocks_preserved {s : Listing} {w : Witness Place} {j : Json}
-    (ok : Relocate.checker.refusals s (listing p) w = []) (parsed : V1.Sierra.parse j = .ok p)
-    (quiet : ∀ H i t, (listing p).rows[i]? = some (.skip t) → ev H i [] 0 [] = [])
-    (d : Defined (Listing.machine (relations p md) inv enforced reference sub ev decode).semantics s)
-    (settled : (Listing.machine (relations p md) inv enforced reference sub ev decode).Settled s) :
-    Preserves (Listing.machine (relations p md) inv enforced reference sub ev decode).semantics
-      (target md inv enforced reference sub ev decode).semantics s p :=
+checker accepts, all metadata, invocations, arguments and prover contexts, and any call depth. Both
+programs use one declaration table. -/
+theorem blocks_preserved (ok : Relocate.checker.refusals b.code (listing p) w = [])
+    (table : b.decls = declarationsOf p) (readable : legal p)
+    (quiet : ∀ d, silent d = true → ∀ i, shown d i [] 0 [] = [])
+    (d : Defined (blockMachine (sitesOf p md) inv enforced reference sub shown decode).semantics b)
+    (settled : (blockMachine (sitesOf p md) inv enforced reference sub shown decode).Settled b) :
+    Preserves (blockMachine (sitesOf p md) inv enforced reference sub shown decode).semantics
+      (target legal md inv enforced reference sub shown decode).semantics b p := by
+  obtain ⟨_, code⟩ := b
+  cases table
+  have d : Defined (listed (declarationsOf p) (sitesOf p md) inv enforced reference sub shown
+      decode).semantics code := ⟨d.inhabited, trivial, d.total, d.safe⟩
   have first := Relocate.relocated ok d settled
-  first.trans ((listing_twin quiet).preserves ⟨j, parsed⟩ first.target
+  have whole := first.trans ((listing_twin quiet).preserves readable first.target
     (Machine.settled_of_preserves first))
+  exact ⟨⟨d.inhabited, trivial, d.total, d.safe⟩, whole.legal, whole.safe, whole.reflect, whole.realize⟩
+
+/-- **The same from facts about the Sierra program alone.** `Accepted.lean` supplies them for every
+program that the semantic gate accepts. -/
+theorem blocks_preserved_back (ok : Relocate.checker.refusals b.code (listing p) w = [])
+    (table : b.decls = declarationsOf p)
+    (quiet : ∀ d, silent d = true → ∀ i, shown d i [] 0 [] = [])
+    (d : Defined (target legal md inv enforced reference sub shown decode).semantics p)
+    (settled : (target legal md inv enforced reference sub shown decode).Settled p) :
+    Preserves (blockMachine (sitesOf p md) inv enforced reference sub shown decode).semantics
+      (target legal md inv enforced reference sub shown decode).semantics b p := by
+  obtain ⟨_, code⟩ := b
+  cases table
+  have twin := (listing_twin (legal := legal) (md := md) (inv := inv) (enforced := enforced)
+    (reference := reference) (sub := sub) (decode := decode) (p := p) quiet).flip
+  have q := twin.defined trivial d
+  have back := Relocate.defined_back ok q
+  exact blocks_preserved ok rfl d.legal quiet ⟨back.inhabited, trivial, back.total, back.safe⟩
+    (Relocate.settled_back ok q (twin.settled settled))
 
 end Target
 
@@ -341,8 +369,9 @@ def blocks (tab : Table) (fs : Array Body) : Except String Listing := do
           (← arms.mapM fun a => do return (← find a.dest, a.outputs)))
   return ⟨rows, (at_.zip params).map fun ((first, _), ps) => (first, ps)⟩
 
-/-- Read both programs. Only the declarations and the blocks are used. -/
-def read (lir sierra : Json) : Except String (V1.Sierra × Array Body × Listing) := do
+/-- Read both programs. The operations of the blocks are resolved by name and arguments in the
+declaration table, which `declarations` compares with the types of the Lowered document. -/
+def read (lir sierra : Json) : Except String (V1.Sierra × Array Body × Blocks) := do
   let p ← V1.Sierra.parse sierra
   certFields lir "LIR" ["format", "upstream", "metered", "types", "functions"]
   unless (← lir.getObjValAs? String "format") == "hc-lir/placed/v1" do throw "LIR: format mismatch"
@@ -358,6 +387,6 @@ def read (lir sierra : Json) : Except String (V1.Sierra × Array Body × Listing
     if let some b := fn.blocks.back? then
       start := fn.starts.getD b.id start + (if fn.aligned.contains b.id then 1 else 0) +
         b.body.length + 1
-  return (p, fs, ← blocks tab fs)
+  return (p, fs, ⟨declarationsOf p, ← blocks tab fs⟩)
 
 end HairyCairoChecker.Matching

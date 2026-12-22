@@ -99,9 +99,10 @@ checker/HairyCairoChecker Certificate Check LirSierra Registry Sha256 SierraCasm
 checker/HairyCairoChecker/Gas Compose Solve Tariff
 checker/HairyCairoChecker/Math Address Align Array Boolean Bounded BoundedArithmetic Cast Composite CompositeEdges CompositeRole CompositeShape CompositeSource Coverage CursorOrigin CursorSignature CursorUse Downcast Enumeration Frame FrameLayout GasFlow GasRead Integer Jump Literal LocalBox LocalSource LocalStore LocalToken Movement NarrowSite NarrowSource PairConstant Packed Redeposit Reinterpret ScalarConstant Site Store StoreCursor StoreResult Struct Structural Tracking WordWitness
 # Matching: Lowered blocks through the simulation library. No receipt uses it. To review: entry,
-# target and placed in Placed, and row, listing, relations, blocks and read in Blocks
-# (docs/spec/22-simulation.md section 22.9).
-checker/HairyCairoChecker/Matching Blocks Placed
+# target and placed in Placed, operation and events in Operations, row, listing, Blocks, blockMachine
+# and read in Blocks, and Covers, Plain and Certified in Accepted. ControlsCompiled is an example and
+# a counterexample (docs/spec/22-simulation.md section 22.9).
+checker/HairyCairoChecker/Matching Accepted Blocks ControlsCompiled Operations Placed
 checker/HairyCairoChecker/LirSierra Blocks Builtins Data Format Motion Numeric Placement Ranges Replay Signature System
 checker/HairyCairoChecker/Opt Canon Casm Concrete Constants Exec MulBodies O1 O2 Power Rewrite Schedule
 checker/HairyCairoChecker/Opt SierraBranches SierraHash SierraInline SierraNarrow SierraShare SierraTail SierraTraces SierraWidths

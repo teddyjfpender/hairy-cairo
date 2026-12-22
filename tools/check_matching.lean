@@ -1,4 +1,4 @@
-import HairyCairoChecker.Matching.Blocks
+import HairyCairoChecker.Matching.ControlsCompiled
 import HairyCairoChecker.Sha256
 
 /-! Produce relocation witnesses for native Lowered artifacts, check them, and forge them.
@@ -6,7 +6,10 @@ import HairyCairoChecker.Sha256
 The producer below is untrusted. Every folder holds lir.json, sierra.json and cert.json. For each one
 a JSON line reports the verdict of `LirSierra.check`, the verdict of the witness checker and, unless
 `--verdicts` is given, the fate of every forged witness and target. A forgery must be refused with
-the named obligation. -/
+the named obligation. Forged targets are changed after reading, as a `Listing`. If the folder has
+casm.json and casm-cert.json, `certify` is run without gas metadata: success is a proof that the
+blocks are preserved at every typed call. `--control` compares one folder with the program that
+`ControlsCompiled` proves correct in the kernel. -/
 
 open Lean (Json toJson)
 open HairyCairoChecker HairyCairoChecker.V1 HairyCairoChecker.LirSierra HairyCairoChecker.Matching
@@ -116,7 +119,7 @@ private def swapped : List Nat → List Nat
   | a :: b :: rest => b :: a :: rest
   | xs => xs
 
-/-- One change each, of the witness or of the Sierra program. -/
+/-- One change each, of the witness or of the converted Sierra program. -/
 private def forgeries (s t : Listing) (w : Graph) : List Forgery :=
   let at_ := Forgery.of t w
   let missing := w.nodes.size
@@ -198,6 +201,19 @@ private def readJson (path : System.FilePath) : IO (Json × String) := do
 
 private def names (rs : List Refusal) : List String := (rs.map (·.obligation.id)).eraseDups
 
+/-- The gate and the witness together, as one proof-bearing check. -/
+private def certified (dir : System.FilePath) (sierra : Json) (code : Listing) (w : Graph) :
+    IO (List (String × Json)) := do
+  unless ← (dir / "casm-cert.json").pathExists do return []
+  let (casm, _) ← readJson (dir / "casm.json")
+  let (cert, _) ← readJson (dir / "casm-cert.json")
+  let result := do certify sierra (← V1.Casm.parse casm) (← V1.Cert.parse cert) {} code w
+  return [("certified", toJson (match result with | .ok _ => "yes" | .error e => e))]
+
+/-- Statements whose guarantee leaves its frame: the only use of the statements by `sitesOf`. -/
+private def exportedSites (p : V1.Sierra) : Nat :=
+  ((List.range p.stmts.size).filter (exportsAt p {})).length
+
 private def examine (dir : System.FilePath) (forge : Bool) : IO Json := do
   let (lir, lh) ← readJson (dir / "lir.json")
   let (sierra, sh) ← readJson (dir / "sierra.json")
@@ -208,7 +224,8 @@ private def examine (dir : System.FilePath) (forge : Bool) : IO Json := do
   let base := [("dir", toJson dir.toString), ("replay", toJson replay)]
   match read lir sierra with
   | .error e => return Json.mkObj (base ++ [("unreadable", toJson e)])
-  | .ok (p, fs, s) =>
+  | .ok (p, fs, b) =>
+  let s := b.code
   let t := listing p
   match produce fs s with
   | .error e => return Json.mkObj (base ++ [("unproduced", toJson e)])
@@ -223,7 +240,9 @@ private def examine (dir : System.FilePath) (forge : Bool) : IO Json := do
       (if k.edges.any fun e => !e.source || !e.target then 1 else 0)) 0)),
     ("calls", toJson (w.nodes.foldl (fun n k => n +
       (if k.edges.any (· matches ⟨.call _ _, _, _⟩) then 1 else 0)) 0)),
-    ("micros", toJson (took / 1000)), ("refusals", toJson verdict)]
+    ("exported", toJson (exportedSites p)),
+    ("micros", toJson (took / 1000)), ("refusals", toJson verdict)] ++
+    (← if forge then certified dir sierra s w else pure [])
   if !forge || !bad.isEmpty then return Json.mkObj (base ++ size)
   let mut refused := #[]
   let mut wrong := #[]
@@ -233,8 +252,31 @@ private def examine (dir : System.FilePath) (forge : Bool) : IO Json := do
     else wrong := wrong.push (toJson [f.label, " ".intercalate got])
   return Json.mkObj (base ++ size ++ [("refused", toJson refused), ("wrong", toJson wrong)])
 
-/-- `[--verdicts] DIR...` -/
+/-- The compiled program is the one in `ControlsCompiled`, field by field. -/
+private def compareControl (dir : System.FilePath) : IO UInt32 := do
+  let (lir, _) ← readJson (dir / "lir.json")
+  let (sierra, _) ← readJson (dir / "sierra.json")
+  let (p, fs, b) ← IO.ofExcept (read lir sierra)
+  let w ← IO.ofExcept (produce fs b.code)
+  let q := ControlsCompiled.compiled
+  let table := fun (ds : List (Nat × Decl)) => ds.map fun (i, d) => (i, d.generic, d.args)
+  let same := [("types", table p.types == table q.types),
+    ("libfuncs", table p.libfuncs == table q.libfuncs), ("statements", decide (p.stmts = q.stmts)),
+    ("functions", decide (p.funcs = q.funcs)),
+    ("sizes", p.types.all fun (i, _) => p.typeSize i == q.typeSize i),
+    ("properties", p.declared == q.declared),
+    ("rows", decide (b.code.rows = ControlsCompiled.blocks.code.rows)),
+    ("entries", decide (b.code.funcs = ControlsCompiled.blocks.code.funcs)),
+    ("witness", decide (w.format = ControlsCompiled.witness.format ∧
+      w.entries = ControlsCompiled.witness.entries ∧
+      w.nodes.toList = ControlsCompiled.witness.nodes.toList))]
+  for (name, ok) in same do
+    unless ok do IO.eprintln s!"control program differs: {name}"
+  return if same.all (·.2) then 0 else 1
+
+/-- `[--verdicts] DIR...` or `--control DIR` -/
 def main (args : List String) : IO UInt32 := do
+  if let ["--control", dir] := args then return ← compareControl dir
   let (forge, dirs) := match args with
     | "--verdicts" :: rest => (false, rest)
     | dirs => (true, dirs)

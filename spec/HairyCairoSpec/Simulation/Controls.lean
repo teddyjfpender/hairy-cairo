@@ -518,6 +518,38 @@ theorem refusing_refuted : (∀ i b, ¬ refusing.semantics.possible good i b) �
   have none : ∀ i b, ¬ refusing.semantics.possible good i b := fun _ _ ⟨_, _, _, h, _⟩ => h
   exact ⟨none, fun h => none _ _ (h.possible_iff _ _ |>.mpr ret_run)⟩
 
+/-! ## Ways to fail -/
+
+/-- Program 0 has no start, program 1 is stuck at its start, and any other runs for ever. -/
+def failing : Machine Nat Unit Nat Outcome where
+  State := Unit
+  Choice := Unit
+  admissible _ := True
+  accepts _ _ _ := True
+  honest _ _ _ := True
+  honest_accepts := id
+  start p _ _ _ := p ≠ 0
+  sys p _ _ :=
+    { step := fun _ e _ => 1 < p ∧ e = []
+      final := fun _ _ => False
+      halted := False.elim }
+
+/-- **All three are the same honest failure, and `Failure` tells them apart.** -/
+theorem failures_differ : (∀ p, failing.semantics.honest p () none) ∧
+    (∀ s, ¬ failing.start 0 () () s) ∧
+    ((failing.sys 1 () ()).Stuck () ∧ ¬ (failing.sys 1 () ()).Diverges ()) ∧
+    ((failing.sys 2 () ()).Diverges () ∧ (failing.sys 2 () ()).Safe ()) := by
+  have still : (failing.sys 1 () ()).Stuck () := ⟨fun _ => id, fun _ _ h => absurd h.1 (by decide)⟩
+  have runs (n) : (failing.sys (n + 2) () ()).Diverges () :=
+    ⟨fun _ => (), rfl, fun _ => ⟨[], Nat.succ_lt_succ (Nat.succ_pos n), rfl⟩⟩
+  refine ⟨fun p => ⟨(), trivial, Machine.fails_iff.mpr ?_⟩, fun _ h => h rfl, ⟨still, fun ⟨_, _, h⟩ => ?_⟩,
+    runs 0, fun _ _ _ _ h => h.2 [] () ⟨by decide, rfl⟩⟩
+  · match p with
+    | 0 => exact .refused fun _ h => h rfl
+    | 1 => exact .stuck (m := failing) (s := ()) Nat.one_ne_zero (.refl _) still
+    | n + 2 => exact .diverges (m := failing) (s := ()) (Nat.succ_ne_zero _) (runs n)
+  · obtain ⟨_, h, _⟩ := h 0; exact absurd h (by decide)
+
 /-! ## Hidden runs and free responses -/
 
 /-- Count to 2 inside a region. -/

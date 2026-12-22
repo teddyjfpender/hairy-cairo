@@ -22,15 +22,22 @@ def pred : LibfuncSem where
   pre ins := ∃ a, ins = [[a]]
   rel b ins outs := b = 0 ∧ ∃ a, ins = [[a]] ∧ outs = [[a - 1]]
 
-/-- The operations, by their statement in the linear program. -/
-def sem : Nat → Option ExecSem
-  | 2 => some fun _ => felt252IsZero
-  | 4 => some fun _ => arrayNew
-  | 7 => some fun _ => pred
-  | _ => none
+/-- Return a slice of one cell. -/
+def slice : LibfuncSem where
+  branches := 1
+  pre ins := ins = []
+  rel b ins outs := b = 0 ∧ ins = [] ∧ outs = [[0, 1]]
+
+/-- The declarations. No program below should use `slice`. -/
+def sem : Operations
+  | 0, _ => some fun _ => felt252IsZero
+  | 1, _ => some fun _ => arrayNew
+  | 2, _ => some fun _ => pred
+  | 3, _ => some fun _ => slice
+  | _, _ => none
 
 /-- `pred` shows its operand. -/
-def ev : Events Sierra.Value := fun _ site ins _ _ => if site = 7 then ins else []
+def ev : Nat → Events Sierra.Value := fun lib _ ins _ _ => if lib = 2 then ins else []
 
 /-- Blocks: `main(x) = count(x)`, and `count(n)` recurses until zero and returns a new array. -/
 def source : Listing where
@@ -83,9 +90,8 @@ def witness : Witness Place where
 theorem accepted : Relocate.checker.refusals source linear witness = [] := by decide +kernel
 
 /-- The level, with every heap allowed and the returned cells as the outcome. -/
-abbrev level (ev : Events Sierra.Value) : Machine Listing Felt Sierra.Value (List Sierra.Value) :=
-  Listing.machine sem (fun a => (0, [[a]])) (fun _ _ => True) (fun _ _ => True) (fun _ _ => id) ev
-    fun _ => Eq
+abbrev level (ev : Nat → Events Sierra.Value) : Machine Listing Felt Sierra.Value (List Sierra.Value) :=
+  Listing.machine sem (fun a => (0, [[a]])) (fun _ _ => True) (fun _ _ => True) (fun _ _ => id) ev Eq
 
 /-- A context to exhibit runs in. -/
 def context : RunContext := ⟨fun _ => none, 0⟩
@@ -194,6 +200,10 @@ jump. Every premise of `relocated` is met. -/
 theorem preserved : Preserves (level ev).semantics (level ev).semantics source linear :=
   Relocate.relocated accepted defined settled
 
+/-- The same from facts about the linear program alone. -/
+theorem preserved_back : Preserves (level ev).semantics (level ev).semantics source linear :=
+  Relocate.relocated_back accepted preserved.target (Machine.settled_of_preserves preserved)
+
 /-- A run whose events complete `seen` to `all`. -/
 private def Run (m : Lts State Sierra.Value (List Sierra.Value)) (seen all : List Sierra.Value)
     (s t : State) : Prop :=
@@ -224,7 +234,7 @@ local macro "advance" : tactic => `(tactic| first
 
 /-- The events are not trivial: argument 2 shows 2, then 1. -/
 theorem shows_levels : (level ev).semantics.possible linear 2 ⟨[[2], [1]], [[0, 0]]⟩ := by
-  have run : Run (sierra (linear.code sem) context (linear.emit ev context) Eq) [] [[2], [1]]
+  have run : Run (sierra (linear.code sem) context (linear.emit ev) Eq) [] [[2], [1]]
       (.running 0 (Env.ofList [0] [[2]]) []) (.reply [[0, 0]] []) := by
     repeat advance
   obtain ⟨n, _, run, rfl⟩ := run
@@ -260,7 +270,7 @@ def spinning : Listing := { linear with rows := linear.rows.set! 3 (.skip 3) }
 def spinWitness : Witness Place := at_ 3 fun n => { n with edges := [⟨.jump 3, false, true⟩] }
 
 private theorem spins {H : RunContext} {s : State}
-    (fin : (sierra (spinning.code sem) H (spinning.emit ev H) Eq).Terminates s) :
+    (fin : (sierra (spinning.code sem) H (spinning.emit ev) Eq).Terminates s) :
     (∀ V k, s ≠ .running 3 V k) ∧ ∀ V k, s ≠ .select [(3, [])] 0 V [] k := by
   induction fin with
   | intro s _ ih =>
@@ -287,7 +297,7 @@ def echoing : Listing := { linear with rows := linear.rows.set! 0 (.call 1 [1] [
 
 theorem echoing_wrong : ¬ Preserves (level ev).semantics (level ev).semantics source echoing := by
   intro h
-  have run : Run (sierra (echoing.code sem) context (echoing.emit ev context) Eq) [] []
+  have run : Run (sierra (echoing.code sem) context (echoing.emit ev) Eq) [] []
       (.running 0 (Env.ofList [0] [[1]]) []) (.reply [[1]] []) := by
     repeat advance
   obtain ⟨n, _, run, rfl⟩ := run
@@ -304,6 +314,81 @@ theorem echoing_refused (w : Witness Place) :
     Relocate.checker.refusals source echoing w ≠ [] :=
   fun ok => echoing_wrong (Relocate.relocated ok defined settled)
 
+/-- The callee returns a slice of one cell where it should return a new array. -/
+def slicing : Listing := { linear with rows := linear.rows.set! 4 (.op 3 4 [] [(5, [1])]) }
+
+/-- **What an operation does belongs to the claim.** Only its declaration differs. -/
+theorem slicing_wrong : ¬ Preserves (level ev).semantics (level ev).semantics source slicing := by
+  intro h
+  have run : Run (sierra (slicing.code sem) context (slicing.emit ev) Eq) [] []
+      (.running 0 (Env.ofList [0] [[0]]) []) (.reply [[0, 1]] []) := by
+    advance; advance; advance; advance; advance
+    refine Run.more ⟨rfl, .invoke (sem := fun _ => slice) rfl rfl rfl ⟨rfl, rfl, rfl⟩⟩ ?_
+    repeat advance
+  obtain ⟨n, _, run, rfl⟩ := run
+  have run : (level ev).semantics.possible slicing 0 ⟨[], [[0, 1]]⟩ :=
+    ⟨context, _, n, trivial, ⟨_, rfl, rfl⟩, _, run, _, rfl, rfl⟩
+  obtain ⟨H, _, n, _, ⟨_, e, rfl⟩, run⟩ := h.reflect _ _ run
+  cases e
+  obtain ⟨_, ret, rfl⟩ := (sierra_returns _).mp ⟨n, _, run⟩
+  obtain ⟨p, h⟩ := (main_good H 0).2 _ ret
+  simp only [List.cons.injEq, and_true] at h
+  exact absurd (h.1.trans h.2.symm) (by decide +kernel)
+
+/-- The checker names the reason, and no other witness helps. -/
+theorem slicing_refused : names slicing witness = ["OBL-MOVE-OPERATION"] ∧
+    ∀ w, Relocate.checker.refusals source slicing w ≠ [] :=
+  ⟨by decide +kernel, fun _ ok => slicing_wrong (Relocate.relocated ok defined settled)⟩
+
+/-! ## Array contents
+
+`Events` and the outcomes of `sierraMachine` cannot read the heap. This program shows why. -/
+
+/-- `main(x)` returns an array holding `x`. -/
+def writing : Listing :=
+  ⟨#[.op 0 0 [] [(1, [1])], .op 1 1 [1, 0] [(2, [2])], .ret [2]], #[(0, [0])]⟩
+
+/-- A level whose outcome is the last cell of the returned array, read from the heap. -/
+def peeking : Machine Listing Felt _root_.Empty Sierra.Value where
+  State := State
+  Choice := RunContext
+  admissible _ := True
+  accepts _ _ _ := True
+  honest _ _ _ := True
+  honest_accepts := id
+  start _ a _ s := s = .running 0 (Env.ofList [0] [[a]]) []
+  sys p _ H := sierra
+    (p.code fun lib _ => if lib = 0 then some fun _ => arrayNew else some fun _ => arrayAppend) H
+    (fun _ _ => []) fun vs r => ∃ a b, vs = [[a, b]] ∧ H.heap.read a (b - a).val = some r
+
+private theorem writes (H : RunContext) : ∃ n es, (peeking.sys writing 1 H).Steps n
+    (.running 0 (Env.ofList [0] [[1]]) []) es (.reply [[0, 1]] []) := by
+  refine sierra_reaches.mpr ?_
+  refine .cons (.invoke (sem := fun _ => arrayNew) rfl rfl rfl ⟨rfl, rfl, 0, rfl⟩) ?_
+  refine .cons (.select rfl rfl) (.cons (.invoke (outs := [[0, 1]]) (sem := fun _ => arrayAppend)
+    rfl rfl ⟨_, _, _, rfl⟩ ⟨rfl, _, _, _, rfl, by decide +kernel⟩) ?_)
+  exact .cons (.select rfl rfl) (.cons (.ret rfl rfl) .refl)
+
+/-- **The relations do not fix what an array holds.** After appending 1, an honest run may show any
+value, and on an empty heap it shows none. So a level that reads the heap observes nothing that the
+program computed. -/
+theorem any_data : (∀ y : Felt, peeking.semantics.honest writing 1 (some ([], [y]))) ∧
+    peeking.semantics.honest writing 1 none := by
+  have quiet {H n s es t} (h : (peeking.sys writing 1 H).Steps n s es t) : es = [] := by
+    induction h with
+    | refl => rfl
+    | cons a _ ih => rw [a.1, ih]; rfl
+  constructor
+  · intro y
+    obtain ⟨n, _, run⟩ := writes ⟨fun _ => some y, 0⟩
+    obtain rfl := quiet run
+    exact ⟨_, _, n, trivial, rfl, _, run, _, rfl, 0, 1, rfl, rfl⟩
+  · obtain ⟨n, _, run⟩ := writes ⟨fun _ => none, 0⟩
+    refine ⟨_, trivial, .inr ⟨_, rfl, fun ok => ok.1 _ _ _ run ⟨?_, fun _ _ ⟨_, a⟩ => nomatch a⟩⟩⟩
+    rintro r ⟨_, e, _, _, rfl, read⟩
+    cases e
+    cases read
+
 /-! ## A Lowered program -/
 
 /-- Positions and scopes for `linear`. -/
@@ -313,6 +398,9 @@ def layout : Core.Lir.Layout where
     ⟨1, 2, 3, "return"⟩]
   scopes := #[#[], #[]]
 
+/-- Statement 7 shows its operand. -/
+def shown : Events Sierra.Value := fun site ins _ _ => if site = 7 then ins else []
+
 /-- The level of resolved Lowered code, for `linear`. -/
 abbrev lowered : Machine Unit Felt Sierra.Value (List Sierra.Value) :=
   loweredMachine (fun _ => True) (fun _ => Core.Lir.resolve layout (linear.code sem))
@@ -320,20 +408,20 @@ abbrev lowered : Machine Unit Felt Sierra.Value (List Sierra.Value) :=
       let g := layout.scope e.1
       (g, layout.point e.1, Core.Lir.parameters (Core.Lir.names g e.2.1) e.2.2))
     (fun _ _ _ => True) (fun _ _ _ => True) id
-    (fun _ => ev.lowered (Core.Lir.resolve layout (linear.code sem))) fun _ _ => Eq
+    (fun _ => shown.lowered (Core.Lir.resolve layout (linear.code sem))) fun _ => Eq
 
 /-- The same code as Sierra, with events named by statement. -/
 abbrev placed : Machine Unit Felt Sierra.Value (List Sierra.Value) :=
   sierraMachine (fun _ => True) (fun _ => linear.code sem)
     (fun _ a => (some (0, [0], [[a]])).map fun e : Entry => (e.1, Env.ofList e.2.1 e.2.2))
     (fun _ _ _ => True) (fun _ _ _ => True) id
-    (fun _ => ev.sierra (linear.code sem)) fun _ _ => Eq
+    (fun _ => shown.sierra (linear.code sem)) fun _ => Eq
 
 theorem lowered_same : Twin lowered placed () () (fun _ v w => v = w)
     (fun _ _ _ => Lowered.Twin.Rel layout) :=
   lowered_twin (P := Unit) (Q := Unit) (layout := fun _ => layout)
     (code := fun _ => Core.Lir.resolve layout (linear.code sem)) (code' := fun _ => linear.code sem)
     (entry := fun _ a => some (0, [0], [[a]])) (entry' := fun _ a => some (0, [0], [[a]]))
-    (sub := id) rfl rfl
+    (ev := fun _ => shown) (ev' := fun _ => shown) (sub := id) rfl rfl rfl
 
 end HairyCairoSpec.Simulation.ControlsRelocate

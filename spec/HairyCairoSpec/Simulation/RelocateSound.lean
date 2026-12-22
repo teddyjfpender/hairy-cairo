@@ -107,22 +107,22 @@ def meaning (d : Side) (w : Witness Place) (same : Prop) : Meaning State State w
 
 section Steps
 
-variable {E R : Type} {sem : Nat → Option ExecSem} {ev : Events E}
+variable {E R : Type} {sem : Operations} {ev : Nat → Events E}
   {decode : List Sierra.Value → R → Prop} {H : RunContext} {p : Listing}
   {pc : Nat} {V : Env Sierra.Value} {k : List SierraSteps.Frame} {e : List E} {s : State}
 
 /-- One listing in one context. -/
-abbrev sys (sem : Nat → Option ExecSem) (ev : Events E) (decode : List Sierra.Value → R → Prop)
-    (H : RunContext) (p : Listing) : Lts State E R := sierra (p.code sem) H (p.emit ev H) decode
+abbrev sys (sem : Operations) (ev : Nat → Events E) (decode : List Sierra.Value → R → Prop)
+    (H : RunContext) (p : Listing) : Lts State E R := sierra (p.code sem) H (p.emit ev) decode
 
 private theorem op_iff {l site args brs} (h : p.rows[pc]? = some (.op l site args brs)) :
-    (sys sem ev decode H p).step (.running pc V k) e s ↔ ∃ S ins b outs, sem site = some S ∧
-      V.get args = some ins ∧ (S H).pre ins ∧ (S H).rel b ins outs ∧ e = ev H site ins b outs ∧
+    (sys sem ev decode H p).step (.running pc V k) e s ↔ ∃ S ins b outs, sem l site = some S ∧
+      V.get args = some ins ∧ (S H).pre ins ∧ (S H).rel b ins outs ∧ e = ev l site ins b outs ∧
       s = .select brs b (V.drop args) outs k := by
-  have hc : p.code sem pc = (sem site).map (.invoke · args brs) := by simp [Listing.code, Row.code, h]
+  have hc : p.code sem pc = (sem l site).map (.invoke · args brs) := by simp [Listing.code, Row.code, h]
   constructor
   · rintro ⟨rfl, a⟩
-    cases hs : sem site with
+    cases hs : sem l site with
     | none => rw [hs] at hc; cases a <;> simp_all
     | some S =>
       rw [hs] at hc
@@ -242,7 +242,7 @@ end Steps
 
 section Local
 
-variable {E R : Type} {sem : Nat → Option ExecSem} {ev : Events E}
+variable {E R : Type} {sem : Operations} {ev : Nat → Events E}
   {decode : List Sierra.Value → R → Prop} {H : RunContext} {P F : Listing} {d : Side}
   {w : Witness Place} {same : Prop}
 
@@ -371,9 +371,9 @@ end Local
 
 /-! ## Whole programs -/
 
-variable {I E R : Type} {sem : Nat → Option ExecSem} {inv : I → Nat × List Sierra.Value}
+variable {I E R : Type} {sem : Operations} {inv : I → Nat × List Sierra.Value}
   {enforced reference : I → RunContext → Prop} {sub : ∀ i H, reference i H → enforced i H}
-  {ev : Events E} {decode : RunContext → List Sierra.Value → R → Prop}
+  {ev : Nat → Events E} {decode : List Sierra.Value → R → Prop}
 
 private theorem starts {p q : Listing} {w : Witness Place} (ok : checker.refusals p q w = [])
     (i : I) (H : RunContext) :
@@ -442,5 +442,64 @@ theorem relocated {p q : Listing} {w : Witness Place} (ok : checker.refusals p q
     Preserves (Listing.machine sem inv enforced reference sub ev decode).semantics
       (Listing.machine sem inv enforced reference sub ev decode).semantics p q :=
   forward.sound ok d settled
+
+/-! ## From the target back to the source
+
+The witness is symmetric, so what an existing analysis proves about the target program also holds
+for the source, and the premises of `relocated` need not be proved again. -/
+
+section Back
+
+variable {p q : Listing} {w : Witness Place} (ok : checker.refusals p q w = [])
+
+include ok in
+/-- An accepted witness carries `Defined` from the target to the source. -/
+theorem defined_back
+    (d : Defined (Listing.machine sem inv enforced reference sub ev decode).semantics q) :
+    Defined (Listing.machine sem inv enforced reference sub ev decode).semantics p := by
+  refine Machine.defined_of_ok d.inhabited trivial (fun i => ?_) (fun i H hH => ?_) ?_
+  · obtain ⟨_, H, _, _, hH, _⟩ := d.total i; exact ⟨H, hH⟩
+  · rcases starts (inv := inv) ok i H with ⟨_, b⟩ | ⟨a, _, ha, _⟩
+    · exact (d.safe i ⟨H, hH, .inl fun _ ⟨_, h, _⟩ => nomatch b.symm.trans h⟩).elim
+    · exact ⟨_, a, ha, rfl⟩
+  · rintro i H _ hH ⟨e, h, rfl⟩
+    rcases starts (inv := inv) ok i H with ⟨a, _⟩ | ⟨a, b, ha, hb, rel, _⟩
+    · cases a.symm.trans h
+    · cases Option.some.inj (ha.symm.trans h)
+      have good := Machine.honest_ok d hH ⟨b, hb, rfl⟩
+      obtain ⟨k, rel⟩ := rel.related (Checker.graph_ok ok)
+      exact Meaning.AllLocal.settle (Honest := True)
+        (guard := (sys sem ev decode H q).Safe) (Checker.graph_ok ok) (fun g p => g.after p)
+        (fun k n _ _ _ _ hn _ rel g => local_of_fit hn (node_fit (k := k) (Checker.node_ok ok hn)) rel
+          fun _ => g) trivial rel good.1 good.2
+
+include ok in
+/-- It carries `Settled` back as well. -/
+theorem settled_back
+    (d : Defined (Listing.machine sem inv enforced reference sub ev decode).semantics q)
+    (h : (Listing.machine sem inv enforced reference sub ev decode).Settled q) :
+    (Listing.machine sem inv enforced reference sub ev decode).Settled p := by
+  rintro i o ⟨H, _, n, hH, ⟨e, he, rfl⟩, run⟩
+  rcases starts (inv := inv) ok i H with ⟨a, _⟩ | ⟨a, b, ha, hb, rel, _⟩
+  · cases a.symm.trans he
+  · cases Option.some.inj (ha.symm.trans he)
+    obtain ⟨k, rel⟩ := rel.related (Checker.graph_ok ok)
+    obtain ⟨j, run⟩ := ((forward.step ok i H H).matches (Checker.graph_ok ok)
+      fun _ _ => trivial).transfer (w.rank_wf .source) n k _ _ o ⟨rel, trivial⟩ run
+    obtain ⟨H', y, n', hH', st, run⟩ := h i o ⟨H, _, j, hH, ⟨b, hb, rfl⟩, run⟩
+    obtain ⟨v, x, _, sx, hon, rel⟩ := justification.init ok i H' y (sub i H' hH') st
+    obtain ⟨j, run⟩ := justification.follow ok (defined_back ok d) sx rel run
+    exact ⟨v, x, j, hon hH', sx, run⟩
+
+include ok in
+/-- **Whole programs, from facts about the target only.** -/
+theorem relocated_back
+    (d : Defined (Listing.machine sem inv enforced reference sub ev decode).semantics q)
+    (h : (Listing.machine sem inv enforced reference sub ev decode).Settled q) :
+    Preserves (Listing.machine sem inv enforced reference sub ev decode).semantics
+      (Listing.machine sem inv enforced reference sub ev decode).semantics p q :=
+  relocated ok (defined_back ok d) (settled_back ok d h)
+
+end Back
 
 end HairyCairoSpec.Simulation.Relocate

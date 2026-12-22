@@ -17,8 +17,8 @@ open HairyCairoSpec.Sierra HairyCairoSpec.Refine HairyCairoSpec.Refine.SierraSte
 
 /-- One statement of a listing. -/
 inductive Row where
-  /-- An operation. `lib` is its declaration. `site` selects the relation that applies there, since
-  gas prices and guarantee pairing depend on the place. -/
+  /-- An operation. `lib` is its declaration, which fixes what it does. `site` selects the metadata
+  that applies there: gas prices and guarantee pairing depend on the place. -/
   | op (lib site : Nat) (args : List Nat) (branches : List (Nat × List Nat))
   /-- A direct call, resuming at the next statement. -/
   | call (entry : Nat) (params args results : List Nat)
@@ -28,9 +28,12 @@ inductive Row where
   | skip (to : Nat)
 deriving DecidableEq, Repr, Inhabited
 
-/-- The meaning of one statement. A site without a relation is stuck. -/
-def Row.code (sem : Nat → Option ExecSem) : Row → Option PStmt
-  | .op _ site args brs => (sem site).map (.invoke · args brs)
+/-- What each declaration does at each site. -/
+abbrev Operations := Nat → Nat → Option ExecSem
+
+/-- The meaning of one statement. An operation without a relation is stuck. -/
+def Row.code (sem : Operations) : Row → Option PStmt
+  | .op lib site args brs => (sem lib site).map (.invoke · args brs)
   | .call entry ps args xs => some (.call entry ps args xs)
   | .ret args => some (.ret args)
   | .skip to => some (.invoke (fun _ => nothing) [] [(to, [])])
@@ -45,24 +48,24 @@ deriving Repr
 
 namespace Listing
 
-/-- The meaning, given the relation at each site. -/
-def code (sem : Nat → Option ExecSem) (p : Listing) (pc : Nat) : Option PStmt :=
+/-- The meaning, given what the declarations do. -/
+def code (sem : Operations) (p : Listing) (pc : Nat) : Option PStmt :=
   p.rows[pc]?.bind (·.code sem)
 
-/-- Operations show events, named by their site. Silent moves show nothing. -/
-def emit {E : Type} (ev : Events E) (p : Listing) (H : RunContext) : State → State → List E
+/-- Operations show the events of their declaration. Silent moves show nothing. -/
+def emit {E : Type} (ev : Nat → Events E) (p : Listing) : State → State → List E
   | .running pc V _, .select _ b _ outs _ =>
     match p.rows[pc]? with
-    | some (.op _ site args _) => match V.get args with
-      | some ins => ev H site ins b outs
+    | some (.op lib site args _) => match V.get args with
+      | some ins => ev lib site ins b outs
       | none => []
     | _ => []
   | _, _ => []
 
 /-- The level of listings. An invocation selects a function by its position. -/
-def machine {I E R : Type} (sem : Nat → Option ExecSem) (inv : I → Nat × List Sierra.Value)
+def machine {I E R : Type} (sem : Operations) (inv : I → Nat × List Sierra.Value)
     (enforced reference : I → RunContext → Prop) (sub : ∀ i H, reference i H → enforced i H)
-    (ev : Events E) (decode : RunContext → List Sierra.Value → R → Prop) : Machine Listing I E R :=
+    (ev : Nat → Events E) (decode : List Sierra.Value → R → Prop) : Machine Listing I E R :=
   sierraMachine (fun _ => True) (code sem)
     (fun p i => p.funcs[(inv i).1]?.map fun f => (f.1, Env.ofList f.2 (inv i).2))
     (fun _ => enforced) (fun _ => reference) (sub _ _) (emit ev) fun _ => decode

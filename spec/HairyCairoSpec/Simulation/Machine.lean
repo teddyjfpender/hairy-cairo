@@ -42,6 +42,33 @@ def Fails (m : Machine P I E R) (p : P) (i : I) (w : m.Choice) : Prop :=
   (∀ s, ¬ m.start p i w s) ∨
     ∃ s, m.start p i w s ∧ ¬ ((m.sys p i w).Safe s ∧ (m.sys p i w).Terminates s)
 
+/-- Why a choice fails. `honest … none` does not say which case it was. -/
+inductive Failure (m : Machine P I E R) (p : P) (i : I) (w : m.Choice) : Prop
+  /-- There is no initial configuration, for example because the function does not exist. -/
+  | refused : (∀ s, ¬ m.start p i w s) → Failure m p i w
+  /-- A run reaches a state that is neither final nor able to move. -/
+  | stuck {s n es t} : m.start p i w s → (m.sys p i w).Steps n s es t → (m.sys p i w).Stuck t →
+      Failure m p i w
+  /-- A run goes on for ever. -/
+  | diverges {s} : m.start p i w s → (m.sys p i w).Diverges s → Failure m p i w
+
+/-- The failure clause contains these three cases and nothing else. -/
+theorem fails_iff {m : Machine P I E R} {p : P} {i : I} {w : m.Choice} :
+    m.Fails p i w ↔ m.Failure p i w := by
+  constructor
+  · rintro (none | ⟨s, st, bad⟩)
+    · exact .refused none
+    · by_cases safe : (m.sys p i w).Safe s
+      · exact .diverges st (Lts.not_terminates.mp fun fin => bad ⟨safe, fin⟩)
+      · obtain ⟨n, es, t, run, stuck⟩ : ∃ n es t, (m.sys p i w).Steps n s es t ∧
+            (m.sys p i w).Stuck t := Classical.byContradiction fun no =>
+          safe fun n es t run stuck => no ⟨n, es, t, run, stuck⟩
+        exact .stuck st run stuck
+  · rintro (none | ⟨st, run, stuck⟩ | ⟨st, run⟩)
+    · exact .inl none
+    · exact .inr ⟨_, st, fun ok => ok.1 _ _ _ run stuck⟩
+    · exact .inr ⟨_, st, fun ok => Lts.not_terminates.mpr run ok.2⟩
+
 /-- The meaning used by `Preserves`. `possible` ranges over every accepted choice. -/
 def semantics (m : Machine P I E R) : Semantics P I (Behaviour E R) where
   admissible := m.admissible
