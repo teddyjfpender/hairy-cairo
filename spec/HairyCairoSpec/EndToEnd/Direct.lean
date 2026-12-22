@@ -1,21 +1,26 @@
 import HairyCairoSpec.EndToEnd.Arrival
 import HairyCairoSpec.EndToEnd.Closed
+import HairyCairoSpec.EndToEnd.Enabled
 import HairyCairoSpec.EndToEnd.Forward
 import HairyCairoSpec.EndToEnd.Observation
 import HairyCairoSpec.EndToEnd.Statement
 import HairyCairoSpec.Refine.Calls
+import HairyCairoSpec.Refine.OwnershipCode
 import HairyCairoSpec.Refine.RcSegment
 
 /-!
-# Running one function directly
+# Calling one function
 
-The first concrete platform that executes real compiler output. The loader writes the bytecode,
-the arguments, a saved frame and a halting loop, and starts at an entry point of the program. The
-artifact is its list of words. Nothing here mentions Sierra, a certificate or a compiler.
+The first concrete platform that executes real compiler output. Some caller has loaded the
+bytecode, written the arguments and the two saved words of a frame, and jumped to an entry point.
+The platform observes the call until control first arrives at the saved return address. The caller
+can be the entry code of `cairo-lang-runner` 2.22.0, which calls the function in this way, or a
+sentinel frame as in the images of the existing receipts. The claim covers every legal placement.
 
-This is the execution model of the existing receipts for closed programs. It has no system
-calls and no gas, and it does not load the word after the code, so programs that call the
-runtime helper there are out of scope. A Starknet entry point needs another platform.
+The artifact is the list of words and the table of entry points, both compiler output. Nothing here
+mentions Sierra or a certificate. There are no system calls and no gas, and the word after the code
+is not public, so programs that call the runtime helper there are out of scope. A Starknet entry
+point needs another platform.
 -/
 
 namespace HairyCairoSpec.EndToEnd
@@ -24,39 +29,69 @@ open HairyCairoSpec.Source HairyCairoSpec.Casm HairyCairoSpec.Refine
 
 /-- What a program can use without being able to read it. -/
 inductive Counter where
-  /-- Executed instructions, the last `ret` included. -/
+  /-- Executed instructions, from the entry point to the last `ret`, which is included. The entry
+  code of the caller is not counted. -/
   | steps
   /-- Range-check cells between the received and the returned pointer. -/
   | rangeChecks
   deriving DecidableEq, Repr
 
-/-- Where the loader puts one invocation. -/
+/-- What a compiler delivers. -/
+structure Artifact where
+  /-- The bytecode. -/
+  words : List Int
+  /-- Entry points in declaration order, in words from the start of the code. -/
+  entries : List Nat
+  deriving DecidableEq, Repr
+
+/-- The entry point of a function. -/
+def Artifact.offset (b : Artifact) (k : Nat) : Nat := b.entries[k]?.getD 0
+
+/-- What the caller and the loader choose for one call. -/
 structure Placement where
   /-- First word of the code. -/
   base : Nat
   /-- Entry value of `fp` and `ap`. -/
   fp : Nat
-  /-- The saved return address. -/
+  /-- The saved `fp` of the caller. -/
+  saved : Nat
+  /-- The return address. -/
   halt : Nat
+  /-- The first free range-check cell. -/
+  cursor : Nat
   deriving DecidableEq, Repr
 
-/-- The calling convention of each invocation. The verifier fixes it. -/
+/-- An argument cell. -/
+inductive Arg where
+  /-- A word of the invocation. -/
+  | word (x : Felt)
+  /-- The range-check pointer, which the loader chooses. -/
+  | rangeCheck
+  deriving DecidableEq, Repr
+
+/-- The word in an argument cell. -/
+def Arg.cell (cursor : Nat) : Arg → Felt
+  | .word x => x
+  | .rangeCheck => Felt.ofNat' cursor
+
+/-- How each invocation calls the program, and how its result is read. The verifier fixes it, so a
+compiler cannot adapt it to an artifact. -/
 structure Entry (I : Type) where
-  /-- Entry point in words from the start of the code. -/
-  offset : I → Nat
+  /-- The called function, by its position in the program. -/
+  index : I → Nat
   /-- Argument cells, in order. Builtin pointers are included. -/
-  args : I → List Felt
+  args : I → List Arg
   /-- Number of result cells. -/
   width : I → Nat
   /-- The cell that receives the range-check pointer, and the distance below the final `ap` of
   the returned one. -/
   pointer : I → Option (CellRef × Nat)
-  /-- The placement. -/
-  place : List Int → I → Placement
+  /-- Stack cells above `fp` that the loader leaves before the range-check segment. -/
+  room : I → Nat
   /-- The outcome shown by the result cells. -/
-  finish : List Felt → Outcome
-  /-- The range-check cells used, from the result cells. -/
-  used : List Felt → Nat
+  finish : I → List Felt → Outcome
+  /-- The range-check cells used, from the received cursor and the result cells. -/
+  used : I → Nat → List Felt → Nat
 
 /-- Consecutive public cells. -/
 def block (base : Nat) (xs : List Felt) : List (Nat × Felt) :=
@@ -67,69 +102,93 @@ theorem block_cell {base : Nat} {xs : List Felt} {k : Nat} (h : k < xs.length) :
   simp only [block, List.mem_map, List.mem_range, Prod.mk.injEq]
   exact ⟨k, h, rfl, by simp [h]⟩
 
-/-- **AIR rule, opt-in contract `air.range_check`.** The received pointer is an address, and all
-cells from it to the returned pointer hold values below `2^128`. The proof system enforces this
-for an entry function whose received and returned pointers are tied to the public bounds of the
-builtin segment. It is the only fact about the machine that `direct` assumes. -/
+theorem block_mem {base : Nat} {xs : List Felt} {c : Nat × Felt} (h : c ∈ block base xs) :
+    ∃ k, ∃ lt : k < xs.length, c = (base + k, xs[k]) := by
+  simp only [block, List.mem_map, List.mem_range] at h
+  obtain ⟨k, lt, rfl⟩ := h
+  exact ⟨k, lt, by simp [lt]⟩
+
+/-- **Machine rule, opt-in contract `air.range_check`.** It assumes four things, for the received
+pointer `P` and the returned pointer `Q`: `P < 2^64`, `P ≤ Q`, `Q < 2^64`, and that every cell from
+`P` up to but excluding `Q` holds a value below `2^128`. The proof system enforces this for an entry
+function whose two pointers are tied to the public bounds of the builtin segment. A run that breaks
+any of the four is not covered by a claim on `direct`.
+
+It is the only entry of `rules`. A claim also rests on `Casm.Step` as the description of the
+machine, which accepts fewer runs than the AIR in two cases (chapter 19, section 19.7). -/
 def RangeRule (mem : Memory) (pointer : Option (CellRef × Nat)) (s t : Registers) : Prop :=
   ∀ cell q, pointer = some (cell, q) → ∃ P : Felt, cell.read mem s = some P ∧ P.val < 2 ^ 64 ∧
     ∀ Q : Felt, CellRef.read mem t ⟨.ap, -(q : Int)⟩ = some Q → RcSegment mem P.val Q.val
 
-/-- The words of the padding loop. -/
-def padding : List Felt := spin.words.map Felt.ofInt
-
-/-- What a result shows. Cells without a value cannot occur in a total memory. -/
-def Entry.show {I : Type} (e : Entry I) (n : Nat) :
-    Option (List Felt) → Trace Request Reply × Outcome × Usage Counter
-  | some v => ([], e.finish v, fun | .steps => n | .rangeChecks => e.used v)
-  | none => ([], ⟨.malformed, 0⟩, fun _ => n)
-
-/-- The execution system for one directly started function. -/
-def direct {I : Type} (e : Entry I) :
-    Platform (List Int) I Request Reply Outcome (Usage Counter) Placement where
-  admissible ws := ws.length < 2 ^ 32
-  refuses _ _ := none
-  fits ws i l := l = e.place ws i
-  start _ i l := ⟨l.base + e.offset i, l.fp, l.fp⟩
-  cells ws i l := block l.base (ws.map Felt.ofInt) ++
-    block (l.fp - 2 - (e.args i).length) (e.args i) ++
-    [(l.fp - 2, Felt.ofNat' l.halt), (l.fp - 1, Felt.ofNat' l.halt)] ++ block l.halt padding
-  halt l := l.halt
-  rules _ i l mem _ t := RangeRule mem (e.pointer i) ⟨l.base + e.offset i, l.fp, l.fp⟩ t
-  read _ i _ mem n t := e.show n ((stackRef (e.width i)).eval mem t)
-
-/-- Addresses do not overlap or wrap. Decidable for a concrete placement. -/
-structure Placement.Sound (l : Placement) (size words low room args : Nat) : Prop where
+/-- **Placements the claim covers.** Code, then the frame with its arguments, then the range-check
+segment, in the order in which the runner of 2.22.0 relocates its segments. The caller continues
+anywhere outside the code. The first four bounds keep addresses from overlapping or wrapping. -/
+structure Placement.Legal (l : Placement) (words args room : Nat) : Prop where
   /-- The code ends in the address range. -/
   code : l.base + words < 2 ^ 63
-  /-- The instructions are a part of it. -/
-  long : size ≤ words
-  /-- The frame does too. -/
-  frame : l.fp + room < 2 ^ 63
-  /-- Arguments and the saved frame lie above the code. -/
+  /-- Arguments and the two saved words lie above the code. -/
   above : l.base + words + args + 2 ≤ l.fp
-  /-- Operands below `fp` are arguments or the saved frame. -/
-  low : low ≤ args + 2
-  /-- The return address is the first cell after the frame. -/
-  halt : l.halt = l.fp + room
+  /-- The return address is not in the code. -/
+  outside : l.halt < l.base ∨ l.base + words ≤ l.halt
+  /-- The stack ends before the range-check segment. -/
+  stack : l.fp + room ≤ l.cursor
+  /-- All three are addresses. -/
+  small : l.halt < 2 ^ 63 ∧ l.saved < 2 ^ 63 ∧ l.cursor < 2 ^ 63
 
-variable {I P : Type} {e : Entry I} {ws : List Int} {i : I} {l : Placement} {mem : Memory}
-  {n : Nat} {t : Registers} {b : Bounds} {fuel : Nat}
+/-- What a result shows. Cells without a value cannot occur in a total memory. -/
+def Entry.show {I : Type} (e : Entry I) (i : I) (cursor n : Nat) :
+    Option (List Felt) → Trace Request Reply × Outcome × Usage Counter
+  | some v => ([], e.finish i v, fun | .steps => n | .rangeChecks => e.used i cursor v)
+  | none => ([], ⟨.malformed, 0⟩, fun _ => n)
+
+/-- Argument cells at a placement. -/
+def Entry.cells {I : Type} (e : Entry I) (i : I) (l : Placement) : List Felt :=
+  (e.args i).map (Arg.cell l.cursor)
+
+/-- Entry registers. -/
+def Entry.start {I : Type} (e : Entry I) (b : Artifact) (i : I) (l : Placement) : Registers :=
+  ⟨l.base + b.offset (e.index i), l.fp, l.fp⟩
+
+/-- The execution system for one directly called function. A function that the artifact does not
+have is refused, so a dropped entry point shows (`Correct.refusal`). -/
+def direct {I : Type} (e : Entry I) :
+    Platform Artifact I Request Reply Outcome (Usage Counter) Placement where
+  admissible b := b.words.length < 2 ^ 32
+  refuses b i := if e.index i < b.entries.length then none else some (⟨.refused [], 0⟩, fun _ => 0)
+  fits b i l := l.Legal b.words.length (e.args i).length (e.room i)
+  start := e.start
+  cells b i l := block l.base (b.words.map Felt.ofInt) ++
+    block (l.fp - 2 - (e.args i).length) (e.cells i l) ++
+    [(l.fp - 2, Felt.ofNat' l.saved), (l.fp - 1, Felt.ofNat' l.halt)]
+  halt l := l.halt
+  rules b i l mem _ t := RangeRule mem (e.pointer i) (e.start b i l) t
+  read _ i l mem n t := e.show i l.cursor n ((stackRef (e.width i)).eval mem t)
+
+/-- Every invocation has a legal placement, for any artifact of admissible size. -/
+theorem legal_exists {words args room : Nat} (h : words < 2 ^ 32) (g : args + room < 2 ^ 62) :
+    ∃ l : Placement, l.Legal words args room :=
+  ⟨⟨1, words + args + 3, 0, 0, words + args + 3 + room⟩, by
+    constructor <;> simp only <;> omega⟩
+
+variable {I P : Type} {e : Entry I} {b : Artifact} {i : I} {l : Placement} {mem : Memory}
+  {n : Nat} {t : Registers} {f : Bounds} {fuel : Nat}
 
 /-- The code is loaded in every accepted memory. -/
-theorem Accepts.code (acc : Accepts (direct e) ws i l mem n t) : Loaded mem l.base ws := by
+theorem Accepts.code (acc : Accepts (direct e) b i l mem n t) : Loaded mem l.base b.words := by
   intro k hk
-  have := acc.loaded (l.base + k, (ws.map Felt.ofInt)[k]'(by simpa using hk))
+  have := acc.loaded (l.base + k, (b.words.map Felt.ofInt)[k]'(by simpa using hk))
     (by simp only [direct, List.append_assoc, List.mem_append]
         exact .inl (block_cell (by simpa using hk)))
   simpa using this
 
 /-- So are the arguments. -/
-theorem Accepts.args (acc : Accepts (direct e) ws i l mem n t) {s : Registers} (fp : s.fp = l.fp)
+theorem Accepts.args (acc : Accepts (direct e) b i l mem n t) {s : Registers} (fp : s.fp = l.fp)
     (room : (e.args i).length + 2 ≤ l.fp) :
-    (paramCells (e.args i).length).eval mem s = some (e.args i) := by
-  have cell : ∀ k (h : k < (e.args i).length),
-      CellRef.read mem s ⟨.fp, (k : Int) - ((e.args i).length : Int) - 2⟩ = some ((e.args i)[k]) := by
+    (paramCells (e.args i).length).eval mem s = some (e.cells i l) := by
+  have len : (e.cells i l).length = (e.args i).length := List.length_map _
+  have cell : ∀ k (h : k < (e.cells i l).length),
+      CellRef.read mem s ⟨.fp, (k : Int) - ((e.args i).length : Int) - 2⟩ =
+        some ((e.cells i l)[k]) := by
     intro k h
     have := acc.loaded _
       (by simp only [direct, List.append_assoc, List.mem_append]
@@ -138,9 +197,9 @@ theorem Accepts.args (acc : Accepts (direct e) ws i l mem n t) {s : Registers} (
     rw [addr_eq (by omega), Option.bind_some, ← this]
     exact congrArg mem (by omega)
   simp only [paramCells, RefExpr.eval, List.mapM_map]
-  have go : ∀ m (_ : m ≤ (e.args i).length), (List.range m).mapM (fun k : Nat =>
+  have go : ∀ m (_ : m ≤ (e.cells i l).length), (List.range m).mapM (fun k : Nat =>
       CellExpr.eval mem s (.deref ⟨.fp, (k : Int) - ((e.args i).length : Int) - 2⟩)) =
-        some ((e.args i).take m) := by
+        some ((e.cells i l).take m) := by
     intro m
     induction m with
     | zero => exact fun _ => rfl
@@ -148,31 +207,46 @@ theorem Accepts.args (acc : Accepts (direct e) ws i l mem n t) {s : Registers} (
       intro h
       rw [List.range_succ, List.mapM_append, ih (by omega)]
       simp only [List.mapM_cons, List.mapM_nil, CellExpr.eval, cell m (by omega)]
-      rw [List.take_add_one, List.getElem?_eq_getElem (show m < (e.args i).length by omega)]
+      rw [List.take_add_one, List.getElem?_eq_getElem (show m < (e.cells i l).length by omega)]
       rfl
-  exact (go _ (Nat.le_refl _)).trans (congrArg some (List.take_length))
+  exact (go _ (Nat.le_of_eq len.symm)).trans (congrArg some (len ▸ List.take_length))
 
-/-- **An accepted run is the function's body and one `ret` in its own frame.** This needs the
-control-flow check and the public cells, and nothing about the prover. -/
-theorem Accepts.returns (acc : Accepts (direct e) ws i l mem n t)
-    (ok : l.Sound b.size ws.length b.low b.room (e.args i).length)
-    (fwd : forward b ws fuel (e.offset i) 0 = true) :
-    ∃ k o d, n = k + 1 ∧ k < fuel ∧ o ∈ b.rets ∧ d ≤ b.room ∧ ws[o]? = retInstr.words[0]? ∧
-      RunS mem (b.Inside l.base l.fp) k ⟨l.base + e.offset i, l.fp, l.fp⟩
-        ⟨l.base + o, l.fp + d, l.fp⟩ ∧ t = ⟨l.halt, l.fp + d, l.halt⟩ := by
-  have small : (2 : Nat) ^ 63 < PRIME := by rw [PRIME_eq]; decide
-  obtain ⟨code, long, frame, above, low, halt⟩ := ok
-  have load := acc.code
-  have saved : mem (l.fp - 2) = some (Felt.ofNat' l.halt) ∧
-      mem (l.fp - 1) = some (Felt.ofNat' l.halt) :=
-    ⟨acc.loaded (l.fp - 2, Felt.ofNat' l.halt) (List.mem_append_left _ (List.mem_append_right _
-        List.mem_cons_self)),
-      acc.loaded (l.fp - 1, Felt.ofNat' l.halt) (List.mem_append_left _ (List.mem_append_right _
-        (List.mem_cons_of_mem _ List.mem_cons_self)))⟩
-  obtain ⟨k, o, d, lt, le, listed, room, word, body, tail⟩ :=
-    forward_leaves (fp := l.fp) load long (by omega) (by omega) fwd acc.run
-      (by have := acc.halted; simp only [direct, InRange] at *; omega)
-  refine ⟨k, o, d, ?_⟩
+/-- The saved words of the frame. -/
+theorem Accepts.frame (acc : Accepts (direct e) b i l mem n t) :
+    mem (l.fp - 2) = some (Felt.ofNat' l.saved) ∧ mem (l.fp - 1) = some (Felt.ofNat' l.halt) :=
+  ⟨acc.loaded (l.fp - 2, Felt.ofNat' l.saved) (List.mem_append_right _ List.mem_cons_self),
+    acc.loaded (l.fp - 1, Felt.ofNat' l.halt) (List.mem_append_right _
+      (List.mem_cons_of_mem _ List.mem_cons_self))⟩
+
+private theorem small : (2 : Nat) ^ 64 < PRIME := by rw [PRIME_eq]; decide
+
+private theorem address {a : Nat} (h : a < 2 ^ 63) : (Felt.ofNat' a).val = a := by
+  rw [Felt.val_ofNat', Nat.mod_eq_of_lt (by have := small; omega)]
+
+/-- **A run that has left the code went through the body and one `ret` of its own frame.** The run
+may be a part of a longer trace, and it may continue after the return. -/
+theorem leaves (legal : l.Legal b.words.length (e.args i).length (e.room i))
+    (long : f.size ≤ b.words.length) (room : f.room ≤ e.room i)
+    (fwd : forward f b.words fuel (b.offset (e.index i)) 0 = true)
+    (load : Loaded mem l.base b.words)
+    (frame : mem (l.fp - 2) = some (Felt.ofNat' l.saved) ∧
+      mem (l.fp - 1) = some (Felt.ofNat' l.halt))
+    {Q : Registers → Prop} (run : RunS mem Q n (e.start b i l) t)
+    (out : ¬ InRange l.base b.words.length t.pc) :
+    ∃ k o d, k + 1 ≤ n ∧ k < fuel ∧ o ∈ f.rets ∧ o < f.size ∧ d ≤ f.room ∧
+      RunS mem (f.Inside l.base l.fp) k (e.start b i l) ⟨l.base + o, l.fp + d, l.fp⟩ ∧
+      Step mem ⟨l.base + o, l.fp + d, l.fp⟩ ⟨l.halt, l.fp + d, l.saved⟩ ∧
+      RunS mem Q (n - (k + 1)) ⟨l.halt, l.fp + d, l.saved⟩ t := by
+  have := small
+  obtain ⟨code, above, outside, stack, hh, hs, hc⟩ := legal
+  obtain ⟨k, o, d, lt, le, listed, dle, word, body, tail⟩ :=
+    forward_leaves (fp := l.fp) load long (by omega) (by omega) fwd run
+      (by simp only [InRange] at *; omega)
+  have inside : o < f.size := by
+    obtain ⟨_, _, _, _, x, h⟩ := forward_run (d := 0) load long (by omega) (by omega) body rfl fwd
+    obtain ⟨_, _, lt, _⟩ := forward_here h
+    simp only [Registers.mk.injEq] at x
+    omega
   have loaded : Loaded mem (l.base + o) retInstr.words := by
     intro j hj
     have j0 : j = 0 := by have : retInstr.words.length = 1 := rfl; omega
@@ -180,162 +254,223 @@ theorem Accepts.returns (acc : Accepts (direct e) ws i l mem n t)
     obtain ⟨lt, eq⟩ := List.getElem?_eq_some_iff.mp (word.trans (List.getElem?_eq_getElem hj))
     rw [← eq]
     exact load o lt
-  have inside : o < b.size := by
-    obtain ⟨_, _, _, _, e, h⟩ := forward_run (d := 0) load long (by omega) (by omega) body rfl fwd
-    obtain ⟨_, _, lt, _⟩ := forward_here h
-    simp only [Registers.mk.injEq] at e
-    omega
   generalize hr : n - k = r at tail
-  have last := acc.halted
-  simp only [direct] at last
   cases tail with
-  | done => simp only at last; omega
+  | done => exact (out ⟨by simp only; omega, by simp only; omega⟩).elim
   | @step r _ u _ _ st rest =>
     obtain ⟨x, y, hx, hy, pc, ap, fp⟩ := Instr.sem_of_step (ins := retInstr) rfl loaded st
-    have val : (Felt.ofNat' l.halt).val = l.halt := by
-      rw [Felt.val_ofNat', Nat.mod_eq_of_lt (by omega)]
     simp only [CellRef.read, CellRef.addr, Registers.base] at hx hy
     rw [addr_eq (by omega), Option.bind_some,
-      show ((l.fp : Int) + -1).toNat = l.fp - 1 by omega, saved.2] at hx
+      show ((l.fp : Int) + -1).toNat = l.fp - 1 by omega, frame.2] at hx
     rw [addr_eq (by omega), Option.bind_some,
-      show ((l.fp : Int) + -2).toNat = l.fp - 2 by omega, saved.1] at hy
+      show ((l.fp : Int) + -2).toNat = l.fp - 2 by omega, frame.1] at hy
     cases hx
     cases hy
-    rw [val] at pc fp
-    cases rest with
-    | done =>
-      refine ⟨by omega, lt, listed, room, word, body, ?_⟩
-      cases t
+    rw [address hh] at pc
+    rw [address hs] at fp
+    have eq : u = ⟨l.halt, l.fp + d, l.saved⟩ := by
+      cases u
       simp_all
-    | step more => exact (more pc).elim
+    subst eq
+    exact ⟨k, o, d, by omega, lt, listed, inside, dle, body, st,
+      by rw [show n - (k + 1) = r by omega]; exact rest⟩
+
+/-- **An accepted run is the function's body and one `ret` in its own frame.** This needs the
+control-flow check and the public cells, and nothing about the prover. -/
+theorem Accepts.returns (acc : Accepts (direct e) b i l mem n t)
+    (legal : l.Legal b.words.length (e.args i).length (e.room i))
+    (long : f.size ≤ b.words.length) (room : f.room ≤ e.room i)
+    (fwd : forward f b.words fuel (b.offset (e.index i)) 0 = true) :
+    ∃ k o d, n = k + 1 ∧ k < fuel ∧ o ∈ f.rets ∧ o < f.size ∧ d ≤ f.room ∧
+      RunS mem (f.Inside l.base l.fp) k (e.start b i l) ⟨l.base + o, l.fp + d, l.fp⟩ ∧
+      t = ⟨l.halt, l.fp + d, l.saved⟩ := by
+  obtain ⟨k, o, d, le, lt, listed, inside, dle, body, -, rest⟩ :=
+    leaves legal long room fwd acc.code acc.frame acc.run (by
+      have := acc.halted
+      have := legal.outside
+      simp only [direct, InRange] at *
+      omega)
+  generalize hr : n - (k + 1) = r at rest
+  cases rest with
+  | done => exact ⟨k, o, d, by omega, lt, listed, inside, dle, body, rfl⟩
+  | step more => exact (more rfl).elim
+
+/-- **From a longer trace to an accepted call.** Take any trace that enters the function in a frame
+of a caller and is outside the code at its end, for example the whole run of the runner's entry
+code. Then the call returned to its caller, and that part of the trace is an accepted run. -/
+theorem direct_part (legal : l.Legal b.words.length (e.args i).length (e.room i))
+    (long : f.size ≤ b.words.length) (room : f.room ≤ e.room i)
+    (fwd : forward f b.words fuel (b.offset (e.index i)) 0 = true) (total : ∀ a, (mem a).isSome)
+    (cells : ∀ c ∈ (direct e).cells b i l, mem c.1 = some c.2) {u : Registers}
+    (trace : Run mem n (e.start b i l) u) (out : ¬ InRange l.base b.words.length u.pc)
+    (rule : ∀ d, RangeRule mem (e.pointer i) (e.start b i l) ⟨l.halt, l.fp + d, l.saved⟩) :
+    ∃ k t, k ≤ n ∧ Accepts (direct e) b i l mem k t ∧ Run mem (n - k) t u := by
+  have load : Loaded mem l.base b.words := by
+    intro k hk
+    have := cells (l.base + k, (b.words.map Felt.ofInt)[k]'(by simpa using hk))
+      (by simp only [direct, List.append_assoc, List.mem_append]
+          exact .inl (block_cell (by simpa using hk)))
+    simpa using this
+  have frame : mem (l.fp - 2) = some (Felt.ofNat' l.saved) ∧
+      mem (l.fp - 1) = some (Felt.ofNat' l.halt) :=
+    ⟨cells (l.fp - 2, Felt.ofNat' l.saved) (List.mem_append_right _ List.mem_cons_self),
+      cells (l.fp - 1, Felt.ofNat' l.halt) (List.mem_append_right _
+        (List.mem_cons_of_mem _ List.mem_cons_self))⟩
+  have whole : RunS mem (fun _ => True) n (e.start b i l) u := by
+    clear out rule cells
+    generalize e.start b i l = s at trace
+    induction trace with
+    | refl => exact .done _
+    | step st _ ih => exact .step trivial st ih
+  obtain ⟨k, o, d, le, -, -, inside, -, body, last, rest⟩ :=
+    leaves legal long room fwd load frame whole out
+  refine ⟨k + 1, _, le, ⟨total, cells, (body.mono ?_).append (.step ?_ last (.done _)), rfl,
+    rule d⟩, ?_⟩
+  · intro x h
+    have := h.1.2
+    have := h.1.1
+    have := legal.outside
+    simp only [direct]
+    omega
+  · have := legal.outside
+    simp only [direct]
+    omega
+  · clear whole trace last body
+    generalize n - (k + 1) = r at rest
+    revert rest
+    generalize (⟨l.halt, l.fp + d, l.saved⟩ : Registers) = s
+    intro rest
+    clear out
+    induction rest with
+    | done => exact .refl _
+    | step _ st _ ih => exact .step st ih
 
 /-! ## Building an accepted memory -/
 
-/-- Write the halting loop into a memory. -/
-def padded (mem : Memory) (halt : Nat) : Memory := fun a =>
-  if a = halt then padding[0]? else if a = halt + 1 then padding[1]? else mem a
+/-- The memory of an honest prover: code, the frame with its arguments, saved words and
+`locals`, and the range-check cells. Everything else is zero. -/
+def image (words : List Int) (l : Placement) (args locals checked : List Felt) : Memory := fun a =>
+  let frame := args ++ [Felt.ofNat' l.saved, Felt.ofNat' l.halt] ++ locals
+  let low := l.fp - 2 - args.length
+  some (if a < l.base + words.length then
+      if l.base ≤ a then Felt.ofInt (words[a - l.base]?.getD 0) else 0
+    else if a < l.fp + locals.length then
+      if low ≤ a then frame[a - low]?.getD 0 else 0
+    else if l.cursor ≤ a then checked[a - l.cursor]?.getD 0 else 0)
 
-theorem padded_other {halt a : Nat} (h : a ≠ halt) (h' : a ≠ halt + 1) :
-    padded mem halt a = mem a := by
-  simp [padded, h, h']
+section Image
 
-theorem block_mem {base : Nat} {xs : List Felt} {c : Nat × Felt} (h : c ∈ block base xs) :
-    ∃ k, ∃ lt : k < xs.length, c = (base + k, xs[k]) := by
-  simp only [block, List.mem_map, List.mem_range] at h
-  obtain ⟨k, lt, rfl⟩ := h
-  exact ⟨k, lt, by simp [lt]⟩
+variable {words : List Int} {args locals checked : List Felt} {room : Nat}
 
-private theorem mapM_range {α : Type} {f : Nat → Option α} : ∀ {n : Nat} {ys : List α},
-    (List.range n).mapM f = some ys → ys.length = n ∧ ∀ k (h : k < ys.length), f k = some ys[k] := by
-  intro n
-  induction n with
-  | zero => intro ys h; cases h; exact ⟨rfl, fun _ h => absurd h (Nat.not_lt_zero _)⟩
-  | succ n ih =>
-    intro ys h
-    rw [List.range_succ, List.mapM_append] at h
-    obtain ⟨xs, hx, h⟩ := Option.bind_eq_some_iff.mp h
-    obtain ⟨zs, hz, h⟩ := Option.bind_eq_some_iff.mp h
-    cases h
-    obtain ⟨len, cells⟩ := ih hx
-    simp only [List.mapM_cons, List.mapM_nil] at hz
-    obtain ⟨z, value, h⟩ := Option.bind_eq_some_iff.mp hz
-    cases h
-    refine ⟨by simp [len], ?_⟩
-    intro k h
-    simp only [List.length_append, List.length_cons, List.length_nil] at h
-    by_cases lt : k < xs.length
-    · rw [List.getElem_append_left lt]; exact cells k lt
-    · have : k = n := by omega
-      subst this
-      rw [value, List.getElem_append_right (by omega)]
-      simp [len]
+theorem image_code :
+    Loaded (image words l args locals checked) l.base words := by
+  intro k hk
+  simp [image, hk]
 
-/-- A single result cell. -/
-theorem stack_cell {n k : Nat} {xs : List Felt} (h : (stackRef n).eval mem t = some xs)
-    (lt : k < xs.length) : CellRef.read mem t ⟨.ap, (k : Int) - (n : Int)⟩ = some xs[k] := by
-  simp only [stackRef, RefExpr.eval, List.mapM_map] at h
-  exact (mapM_range h).2 k lt
+/-- A cell of the frame, counted from the first argument. -/
+theorem image_frame (legal : l.Legal words.length args.length room) {a k : Nat}
+    (at_ : a + 2 + args.length = l.fp + k) (h : k < args.length + 2 + locals.length) :
+    image words l args locals checked a =
+      (args ++ [Felt.ofNat' l.saved, Felt.ofNat' l.halt] ++ locals)[k]? := by
+  have := legal.above
+  have len : (args ++ [Felt.ofNat' l.saved, Felt.ofNat' l.halt] ++ locals).length =
+    args.length + 2 + locals.length := by simp; omega
+  simp only [image]
+  rw [ite_eq_right (by omega), ite_eq_left (by omega), ite_eq_left (by omega),
+    show a - (l.fp - 2 - args.length) = k by omega, List.getElem?_eq_getElem (by omega)]
+  rfl
 
-/-- Arguments that can be read from the frame are the public argument cells. -/
-theorem args_block {s : Registers} {xs : List Felt}
-    (h : (paramCells xs.length).eval mem s = some xs) (room : xs.length + 2 ≤ s.fp) :
-    ∀ c ∈ block (s.fp - 2 - xs.length) xs, mem c.1 = some c.2 := by
-  intro c hc
-  obtain ⟨k, lt, rfl⟩ := block_mem hc
-  simp only [paramCells, RefExpr.eval, List.mapM_map] at h
-  have cell := (mapM_range h).2 k lt
-  simp only [Function.comp, CellExpr.eval, CellRef.read, CellRef.addr, Registers.base] at cell
-  rw [addr_eq (by omega), Option.bind_some] at cell
-  rw [← cell]
-  exact congrArg mem (by omega)
+/-- A range-check cell. -/
+theorem image_checked (legal : l.Legal words.length args.length room)
+    (fits : locals.length ≤ room) (k : Nat) :
+    image words l args locals checked (l.cursor + k) = some (checked[k]?.getD 0) := by
+  have := legal.above
+  have := legal.stack
+  simp only [image]
+  rw [ite_eq_right (by omega), ite_eq_right (by omega), ite_eq_left (by omega),
+    Nat.add_sub_cancel_left]
 
-/-- A run through the body and the last `ret`, in a memory without the halting loop, gives an
-accepted memory. Checked code never reads the loop, so writing it changes nothing. -/
-theorem direct_real (legal : l.Sound b.size ws.length b.low b.room (e.args i).length)
-    (place : l = e.place ws i) (fwd : forward b ws fuel (e.offset i) 0 = true)
-    (total : ∀ a, (mem a).isSome) (load : Loaded mem l.base ws)
-    (args : (paramCells (e.args i).length).eval mem ⟨l.base + e.offset i, l.fp, l.fp⟩ =
-      some (e.args i))
-    (frame : mem (l.fp - 2) = some (Felt.ofNat' l.halt) ∧ mem (l.fp - 1) = some (Felt.ofNat' l.halt))
-    (away : ∀ q ∈ b.pointers, ∀ a y c, addr l.fp q.1 = some a → mem a = some y →
-      addr y.val q.2 = some c → c ≠ l.halt ∧ c ≠ l.halt + 1)
-    {u : Registers} (body : RunS mem (b.Inside l.base l.fp) n ⟨l.base + e.offset i, l.fp, l.fp⟩ u)
-    (last : Step mem u t) (halted : t.pc = l.halt)
-    (rule : RangeRule (padded mem l.halt) (e.pointer i) ⟨l.base + e.offset i, l.fp, l.fp⟩ t) :
-    Accepts (direct e) ws i (e.place ws i) (padded mem l.halt) (n + 1) t := by
-  have small : (2 : Nat) ^ 63 < PRIME := by rw [PRIME_eq]; decide
-  rw [← place]
-  obtain ⟨code, long, hf, above, low, halt⟩ := legal
-  let S : Nat → Bool := fun a => a == l.halt || a == l.halt + 1
-  have le : (mem.hide S).Le (padded mem l.halt) := by
-    intro a v h
-    obtain ⟨h, out⟩ := Memory.hide_some h
-    simp only [S, Bool.or_eq_false_iff, beq_eq_false_iff_ne] at out
-    rw [padded_other out.1 out.2, h]
-  obtain ⟨path, final⟩ := forward_patch (d := 0) S load long (by omega) (by omega) (by omega) le
-    (by intro c hc; simp only [S, Bool.or_eq_true, beq_iff_eq] at hc; omega)
-    (by intro q hq a y c ha hy hc
-        have := away q hq a y c ha hy hc
-        simp [S, this.1, this.2]) body rfl fwd
-  have outside : ∀ x, b.Inside l.base l.fp x → x.pc ≠ l.halt := by
+/-- An operand in the frame. `k` counts from the first argument, as in `image_frame`. -/
+theorem image_read (legal : l.Legal words.length args.length room) {o d : Nat} {c : CellRef}
+    (k : Nat) (h : k < args.length + 2 + locals.length)
+    (at_ : (match c.register with | .ap => (d : Int) | .fp => 0) + c.offset + 2 + args.length = k) :
+    c.read (image words l args locals checked) ⟨l.base + o, l.fp + d, l.fp⟩ =
+      (args ++ [Felt.ofNat' l.saved, Felt.ofNat' l.halt] ++ locals)[k]? := by
+  have := legal.above
+  obtain ⟨r, off⟩ := c
+  cases r <;> simp only [CellRef.read, CellRef.addr, Registers.base] at at_ ⊢ <;>
+    rw [addr_eq (by omega), Option.bind_some] <;>
+    exact image_frame legal (by omega) h
+
+end Image
+
+/-- A run through the body, with the last `ret`, in the honest memory is accepted. -/
+theorem image_accepts {locals checked : List Felt}
+    (legal : l.Legal b.words.length (e.args i).length (e.room i)) (size : f.size ≤ b.words.length)
+    {o d : Nat} (body : RunS (image b.words l (e.cells i l) locals checked)
+      (f.Inside l.base l.fp) n (e.start b i l) ⟨l.base + o, l.fp + d, l.fp⟩)
+    (last : o < b.words.length ∧ b.words[o]? = retInstr.words[0]?)
+    (rule : RangeRule (image b.words l (e.cells i l) locals checked) (e.pointer i) (e.start b i l)
+      ⟨l.halt, l.fp + d, l.saved⟩) :
+    Accepts (direct e) b i l (image b.words l (e.cells i l) locals checked) (n + 1)
+      ⟨l.halt, l.fp + d, l.saved⟩ := by
+  have len : (e.cells i l).length = (e.args i).length := List.length_map _
+  rw [← len] at legal
+  have := legal.above
+  have load := image_code (l := l) (args := e.cells i l) (locals := locals) (checked := checked)
+    (words := b.words)
+  have cell : ∀ {a k : Nat} (_ : a + 2 + (e.cells i l).length = l.fp + k)
+      (_ : k < (e.cells i l).length + 2), image b.words l (e.cells i l) locals checked a =
+        ((e.cells i l) ++ [Felt.ofNat' l.saved, Felt.ofNat' l.halt])[k]? := by
+    intro a k h lt
+    rw [image_frame legal h (by omega), List.getElem?_append_left (by simp; omega)]
+  have fpCell : image b.words l (e.cells i l) locals checked (l.fp - 2) =
+      some (Felt.ofNat' l.saved) := by
+    rw [cell (k := (e.cells i l).length) (by omega) (by omega)]
+    simp
+  have pcCell : image b.words l (e.cells i l) locals checked (l.fp - 1) =
+      some (Felt.ofNat' l.halt) := by
+    rw [cell (k := (e.cells i l).length + 1) (by omega) (by omega)]
+    simp
+  have outside : ∀ x : Registers, InRange l.base b.words.length x.pc → x.pc ≠ l.halt := by
     intro x h
-    have := h.1.2
+    have := legal.outside
+    simp only [InRange] at h
     omega
-  have stop : u.pc ≠ l.halt := by
-    obtain ⟨_, _, _, _, e', h⟩ := forward_run (d := 0) load long (by omega) (by omega) body rfl fwd
-    obtain ⟨_, _, lt, _⟩ := forward_here h
-    rw [e']
-    simp only
-    omega
-  refine ⟨?_, ?_, ?_, halted, rule⟩
-  · intro a
-    unfold padded
-    split
-    · rfl
-    · split
-      · rfl
-      · exact total a
+  refine ⟨fun _ => rfl, ?_, ?_, rfl, rule⟩
   · intro c hc
     simp only [direct, List.append_assoc, List.mem_append] at hc
-    have len : padding.length = 2 := rfl
-    rcases hc with hc | hc | hc | hc
+    rcases hc with hc | hc | hc
     · obtain ⟨k, lt, rfl⟩ := block_mem hc
       simp only [List.length_map] at lt
-      rw [padded_other (by simp only; omega) (by simp only; omega)]
       simpa using load k lt
-    · have cell := args_block (s := ⟨l.base + e.offset i, l.fp, l.fp⟩) args
-        (by simp only; omega) c hc
-      obtain ⟨k, lt, rfl⟩ := block_mem hc
-      rw [padded_other (by simp only; omega) (by simp only; omega)]
-      exact cell
+    · obtain ⟨k, lt, rfl⟩ := block_mem hc
+      rw [cell (k := k) (by simp only; omega) (by omega), List.getElem?_append_left lt,
+        List.getElem?_eq_getElem lt]
     · simp only [List.mem_cons, List.not_mem_nil, or_false] at hc
       rcases hc with rfl | rfl
-      · rw [padded_other (by simp only; omega) (by simp only; omega)]; exact frame.1
-      · rw [padded_other (by simp only; omega) (by simp only; omega)]; exact frame.2
-    · obtain ⟨k, lt, rfl⟩ := block_mem hc
-      have : k = 0 ∨ k = 1 := by omega
-      rcases this with rfl | rfl <;> simp [padded, lt]
-  · exact (path.mono outside).append (.step stop (final _ last) (.done _))
+      · exact fpCell
+      · exact pcCell
+  · refine (body.mono fun x h => ?_).append (.step ?_ ?_ (.done _))
+    · exact outside x ⟨h.1.1, Nat.lt_of_lt_of_le h.1.2 (Nat.add_le_add_left size _)⟩
+    · exact outside _ ⟨Nat.le_add_right _ _, by simp only; omega⟩
+    · have word : Loaded (image b.words l (e.cells i l) locals checked) (l.base + o)
+          retInstr.words := by
+        intro j hj
+        have j0 : j = 0 := by have : retInstr.words.length = 1 := rfl; omega
+        subst j0
+        obtain ⟨lt, eq⟩ := List.getElem?_eq_some_iff.mp
+          (last.2.trans (List.getElem?_eq_getElem hj))
+        rw [← eq]
+        exact load o lt
+      refine Instr.step_of_sem (ins := retInstr) rfl word rfl (fun _ => rfl) (by simp only; omega)
+        ⟨Felt.ofNat' l.halt, Felt.ofNat' l.saved, ?_, ?_, (address legal.small.1).symm, rfl,
+          (address legal.small.2.1).symm⟩ <;>
+      · simp only [CellRef.read, CellRef.addr, Registers.base]
+        rw [addr_eq (by omega), Option.bind_some]
+        first
+          | exact (congrArg _ (by omega)).trans pcCell
+          | exact (congrArg _ (by omega)).trans fpCell
 
 /-! ## From local facts to the claim -/
 
@@ -344,59 +479,85 @@ def allowance {I : Type} (_ : I) : Counter → Allowance
   | .steps => .atMost
   | .rangeChecks => .exact
 
-/-- The readable claim from two facts: every accepted run ends with cells that the source allows,
-within the printed price, and one accepted run exists. -/
-theorem direct_correct {s : Semantics P I (List Felt)} {a : P} (A : Interface I Request Reply)
-    (price : I → Usage Counter) (legal : ws.length < 2 ^ 32) (d : Defined s a)
-    (settled : ∀ i v, s.possible a i v → (e.finish v).Settled ∧ e.used v = price i .rangeChecks)
-    (sound : ∀ {i mem n t}, Accepts (direct e) ws i (e.place ws i) mem n t →
-      n ≤ price i .steps ∧ ∃ v, (stackRef (e.width i)).eval mem t = some v ∧ s.possible a i v)
-    (real : ∀ i, ∃ mem n t, Accepts (direct e) ws i (e.place ws i) mem n t) :
-    Correct A (within allowance) Outcome.Settled (tariff (s.map e.finish) fun i _ => price i)
-      (direct e) a ws := by
-  have shows : ∀ {i mem tr o k}, Shows (direct e) ws i (e.place ws i) mem tr o k →
-      ∃ n t v, Accepts (direct e) ws i (e.place ws i) mem n t ∧ n ≤ price i .steps ∧
-        s.possible a i v ∧ e.show n (some v) = (tr, o, k) := by
-    intro i mem tr o k run
-    cases run with
-    | refused no => cases no
-    | ran _ acc eq =>
-      obtain ⟨le, v, cells, p⟩ := sound acc
-      simp only [direct, cells] at eq
-      exact ⟨_, _, v, acc, le, p, eq⟩
-  refine ⟨⟨d.legal, legal, d.inhabited, fun i => ⟨_, rfl⟩⟩, ?_, ?_⟩
-  · rintro i l mem tr o k - rfl run
-    obtain ⟨n, t, v, -, le, p, eq⟩ := shows run
-    cases eq
-    obtain ⟨good, checks⟩ := settled i v p
-    refine ⟨good, _, ⟨⟨rfl, v, p, rfl⟩, rfl⟩, ?_⟩
-    intro c
-    cases c
-    · exact le
-    · exact checks
-  · rintro i l e' - rfl
-    obtain ⟨mem, n, t, acc⟩ := real i
-    obtain ⟨-, v, cells, -⟩ := sound acc
-    exact ⟨mem, [], e.finish v, (e.show n (some v)).2.2, .ran rfl acc
-      (by simp only [direct, cells]; rfl), trivial⟩
+/-- What must be shown about an artifact and a source for calls on `direct`. -/
+structure Calls (e : Entry I) (s : Semantics P I Outcome) (a : P) (b : Artifact)
+    (price : I → Usage Counter) : Prop where
+  /-- The artifact is not too large. -/
+  legal : b.words.length < 2 ^ 32
+  /-- Arguments and stack fit into the address range. -/
+  room : ∀ i, (e.args i).length + e.room i < 2 ^ 62
+  /-- The source is defined. -/
+  defined : Defined s a
+  /-- It prescribes a settled outcome. -/
+  settled : ∀ i o, s.possible a i o → o.Settled
+  /-- The source refuses what the artifact has no entry point for. -/
+  missing : ∀ i, b.entries.length ≤ e.index i →
+    s.possible a i ⟨.refused [], 0⟩ ∧ price i .rangeChecks = 0
+  /-- Every accepted run ends with cells that the source allows, within the price. -/
+  sound : ∀ {i l mem n t}, e.index i < b.entries.length →
+    l.Legal b.words.length (e.args i).length (e.room i) → Accepts (direct e) b i l mem n t →
+    n ≤ price i .steps ∧ ∃ v, (stackRef (e.width i)).eval mem t = some v ∧
+      s.possible a i (e.finish i v) ∧ e.used i l.cursor v = price i .rangeChecks
+  /-- At every legal placement one accepted run exists. -/
+  real : ∀ i l, e.index i < b.entries.length →
+    l.Legal b.words.length (e.args i).length (e.room i) →
+    ∃ mem n t, Accepts (direct e) b i l mem n t
 
-/-- The same facts give the composable form when the source has one answer per invocation. -/
-theorem direct_receipt {s : Semantics P I (List Felt)} {a : P} (A : Interface I Request Reply)
-    (price : I → Usage Counter) (legal : ws.length < 2 ^ 32) (d : Defined s a)
-    (one : ∀ i v w, s.possible a i v → s.possible a i w → v = w)
-    (settled : ∀ i v, s.possible a i v → (e.finish v).Settled ∧ e.used v = price i .rangeChecks)
-    (sound : ∀ {i mem n t}, Accepts (direct e) ws i (e.place ws i) mem n t →
-      n ≤ price i .steps ∧ ∃ v, (stackRef (e.width i)).eval mem t = some v ∧ s.possible a i v)
-    (real : ∀ i, ∃ mem n t, Accepts (direct e) ws i (e.place ws i) mem n t) :
-    EndToEnd A (within allowance) Outcome.Settled (tariff (s.map e.finish) fun i _ => price i)
-      (direct e) a ws := by
-  refine (direct_correct A price legal d settled sound real).endToEnd ?_ ?_
-  · refine ⟨d.inhabited.elim fun i => ⟨⟨(i, A.answer i), A.answer_ok i⟩⟩, d.legal, ?_,
-      fun x => d.safe x.1.1⟩
+/-- The readable claim. -/
+theorem Calls.correct {s : Semantics P I Outcome} {a : P} {price : I → Usage Counter}
+    (c : Calls e s a b price) (A : Interface I Request Reply) :
+    Correct A (within allowance) Outcome.Settled (tariff s fun i _ => price i) (direct e) a b := by
+  refine ⟨⟨c.defined.legal, c.legal, c.defined.inhabited, fun i => legal_exists c.legal (c.room i)⟩,
+    ?_, ?_⟩
+  · intro i l mem tr o k _ fits run
+    cases run with
+    | refused no =>
+      simp only [direct] at no
+      split at no
+      · cases no
+      · rename_i out
+        cases no
+        obtain ⟨p, zero⟩ := c.missing i (Nat.le_of_not_gt out)
+        refine ⟨trivial, _, ⟨⟨rfl, p⟩, rfl⟩, ?_⟩
+        intro x
+        cases x
+        · exact Nat.zero_le _
+        · exact zero.symm
+    | ran known acc eq =>
+      have known : e.index i < b.entries.length := by
+        simp only [direct] at known
+        split at known
+        · assumption
+        · cases known
+      obtain ⟨le, v, cells, p, checks⟩ := c.sound known fits acc
+      simp only [direct, cells] at eq
+      cases eq
+      refine ⟨c.settled _ _ p, _, ⟨⟨rfl, p⟩, rfl⟩, ?_⟩
+      intro x
+      cases x
+      · exact le
+      · exact checks
+  · intro i l e' _ fits
+    by_cases known : e.index i < b.entries.length
+    · obtain ⟨mem, n, t, acc⟩ := c.real i l known fits
+      obtain ⟨-, v, cells, -⟩ := c.sound known fits acc
+      exact ⟨mem, [], e.finish i v, (e.show i l.cursor n (some v)).2.2,
+        .ran (by simp [direct, known]) acc (by simp only [direct, cells]; rfl), trivial⟩
+    · exact ⟨fun _ => none, [], _, _, .refused (by simp only [direct, known, ite_false]; rfl),
+        trivial⟩
+
+/-- The composable form, when the source has one outcome per invocation. -/
+theorem Calls.receipt {s : Semantics P I Outcome} {a : P} {price : I → Usage Counter}
+    (c : Calls e s a b price) (A : Interface I Request Reply)
+    (one : ∀ i v w, s.possible a i v → s.possible a i w → v = w) :
+    EndToEnd A (within allowance) Outcome.Settled (tariff s fun i _ => price i) (direct e) a b := by
+  refine (c.correct A).endToEnd ?_ ?_
+  · refine ⟨c.defined.inhabited.elim fun i => ⟨⟨(i, A.answer i), A.answer_ok i⟩⟩, c.defined.legal,
+      ?_, fun x => c.defined.safe x.1.1⟩
     intro x
-    obtain ⟨v, run⟩ := d.total x.1.1
-    exact ⟨([], e.finish v), rfl, v, run, rfl⟩
-  · rintro x ⟨_, _⟩ ⟨_, _⟩ ⟨⟨rfl, v, hv, rfl⟩, -⟩ ⟨⟨rfl, w, hw, rfl⟩, -⟩
-    rw [one _ _ _ hv hw]
+    obtain ⟨v, run⟩ := c.defined.total x.1.1
+    exact ⟨([], v), rfl, run⟩
+  · rintro x ⟨_, _⟩ ⟨_, _⟩ ⟨⟨rfl, hv⟩, -⟩ ⟨⟨rfl, hw⟩, -⟩
+    exact congrArg _ (one _ _ _ hv hw)
 
 end HairyCairoSpec.EndToEnd

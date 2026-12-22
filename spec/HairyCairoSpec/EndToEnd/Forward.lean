@@ -275,21 +275,6 @@ theorem forward_leaves (load : Loaded mem base ws) (long : b.size ≤ ws.length)
 
 /-! ## What checked code can read -/
 
-/-- A step reads only what it accesses, so hiding other cells keeps it. Hash steps are left
-out, because they read buffers. -/
-theorem Step.hide {S : Nat → Bool} {s t : Registers} (h : Step mem s t)
-    (stone : ∀ w i, mem s.pc = some w → decode w.val = some i → i.opcodeExtension = .stone)
-    (away : ∀ c, Accesses mem s c → S c = false) : Step (mem.hide S) s t := by
-  have keep : ∀ {c v}, Accesses mem s c → mem c = some v → mem.hide S c = some v := by
-    intro c v acc e
-    simp [Memory.hide, away c acc, e]
-  cases h with
-  | mk fetch dec ext dstAddr op0Addr dstVal op0Val op1Addr op1Val resDef asserts pc ap fp =>
-    refine .mk (keep .fetch fetch) dec ?_ dstAddr op0Addr (keep (.dst fetch dec dstAddr) dstVal)
-      (keep (.op0 fetch dec op0Addr) op0Val) op1Addr
-      (keep (.op1 fetch dec op0Addr op0Val op1Addr) op1Val) resDef asserts pc ap fp
-    simp [extensionHolds, stone _ _ fetch dec]
-
 private theorem inFrame_cell {d c : Nat} {r : Register} {off : Int} (low : b.low ≤ fp)
     (ok : b.inFrame d r off = true)
     (at1 : addr (Registers.base ⟨base, fp + d, fp⟩ r) off = some c) :
@@ -346,41 +331,5 @@ theorem forward_reads (load : Loaded mem base ws) (long : b.size ≤ ws.length) 
     · simp only [Bool.and_eq_true, beq_iff_eq, List.contains_eq_mem, decide_eq_true_eq] at r
       rw [r.1] at ha
       exact .inr (.inr ⟨_, r.2, a, y, ha, hy, hb⟩)
-
-/-- Checked code runs the same way when other cells change. -/
-theorem forward_patch {mem' : Memory} (S : Nat → Bool) (load : Loaded mem base ws)
-    (long : b.size ≤ ws.length) (code : base + ws.length < PRIME) (frame : fp + b.room < PRIME)
-    (low : b.low ≤ fp) (same : (mem.hide S).Le mem')
-    (away : ∀ c, S c = true → ¬ (base ≤ c ∧ c < base + ws.length) ∧
-      ¬ (fp ≤ c + b.low ∧ c < fp + b.room))
-    (ptrs : ∀ p ∈ b.pointers, ∀ a y c, addr fp p.1 = some a → mem a = some y →
-      addr y.val p.2 = some c → S c = false) {k : Nat} {s u : Registers}
-    (run : RunS mem (b.Inside base fp) k s u) {n o d : Nat} (e : s = ⟨base + o, fp + d, fp⟩)
-    (h : forward b ws n o d = true) :
-    RunS mem' (b.Inside base fp) k s u ∧ ∀ t, Step mem u t → Step mem' u t := by
-  have move : ∀ {n o d t}, forward b ws n o d = true → Step mem ⟨base + o, fp + d, fp⟩ t →
-      Step mem' ⟨base + o, fp + d, fp⟩ t := by
-    intro n o d t h st
-    refine (Step.hide st ?_ ?_).mono same
-    · intro w i hw hi
-      obtain ⟨k, rfl, lt, -⟩ := forward_here h
-      simp only [forward, Bool.and_eq_true, fetched load hw hi (by omega), beq_iff_eq] at h
-      exact h.2.1.1
-    · intro c acc
-      cases hc : S c with
-      | false => rfl
-      | true =>
-        rcases forward_reads load long low h acc with x | x | ⟨p, m, a, y, ha, hy, hc'⟩
-        · exact ((away c hc).1 x).elim
-        · exact ((away c hc).2 x).elim
-        · exact hc.symm.trans (ptrs p m a y c ha hy hc')
-  induction run generalizing n o d with
-  | done s => subst e; exact ⟨.done _, fun t st => move h st⟩
-  | step inside st rest ih =>
-    subst e
-    obtain ⟨m, rfl, -⟩ := forward_here h
-    obtain ⟨o', d', e', h'⟩ := forward_step load long code frame h ((forward_inside h).mp inside) st
-    obtain ⟨tail, last⟩ := ih e' h'
-    exact ⟨.step inside (move h st) tail, last⟩
 
 end HairyCairoSpec.EndToEnd

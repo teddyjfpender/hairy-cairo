@@ -46,7 +46,7 @@ spec/HairyCairoSpec/Cost Model
 # EndToEnd/Link takes the host that runs called contracts as an argument. A claim about linked
 # contracts is about that host, and no release gate reads one.
 # EndToEnd/Controls, DirectControls and LinkControls are test data.
-spec/HairyCairoSpec/EndToEnd Arrival Closed Controls Direct DirectControls Forward Link LinkControls Observation Open Statement
+spec/HairyCairoSpec/EndToEnd Arrival Closed Controls Direct DirectControls Enabled Forward Link LinkControls Observation Open Statement
 # Gas/Tokens prices builtin tokens with the runtime BuiltinCosts table (prices
 # read from memory, no bound assumed by the theorem); the receipt's entry bound
 # gas+wallet+sum(price*token_wallet)<2^64 is a premise about the run.

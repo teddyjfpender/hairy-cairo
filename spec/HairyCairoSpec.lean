@@ -147,6 +147,7 @@ import HairyCairoSpec.EndToEnd.Statement
 import HairyCairoSpec.EndToEnd.Arrival
 import HairyCairoSpec.EndToEnd.Closed
 import HairyCairoSpec.EndToEnd.Forward
+import HairyCairoSpec.EndToEnd.Enabled
 import HairyCairoSpec.EndToEnd.Direct
 import HairyCairoSpec.EndToEnd.Controls
 import HairyCairoSpec.EndToEnd.DirectControls
