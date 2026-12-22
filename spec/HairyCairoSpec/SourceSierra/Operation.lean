@@ -5,9 +5,9 @@ import HairyCairoSpec.SourceSierra.Symbolic
 
 `apply` runs one operation of the reference semantics on symbolic values. It gives the value, the
 exact panic data, a fact that must be decided first, or a refusal. `apply_sound` compares it with
-`Prim.eval`, so the table here cannot disagree with the specification. Division takes the quotient
-and remainder that Sierra computed as a hint and checks them. Signed division, bitwise operations
-and products that wrap are refused. See docs/spec/24-source-to-sierra.md.
+`Prim.eval`, so the table here cannot disagree with the specification. Division and wrapped products
+take the quotient and remainder that Sierra computed as a hint and check them. Bitwise operations
+are refused. See docs/spec/24-source-to-sierra.md.
 -/
 
 namespace HairyCairoSpec.SourceSierra
@@ -263,44 +263,6 @@ theorem checkedReply_of (h : Holds w fs) (o : Ar) (t : IntTy) (r : Term) :
   · rw [has_false (.inl q), side _ (t.lo - 1) (by omega)]; rfl
   · rw [has_false (.inr q), side _ (t.hi + 1) (by omega)]; rfl
 
-/-- The wrapped result, if it is at most one turn away. -/
-def wrapped (fs : List Fact) (t : IntTy) (r : Term) (out : Term → Bool → SV) : SReply :=
-  let turn : Term := .num (2 ^ t.width.bits : Nat)
-  let shown := fun (x : Term) (b : Bool) =>
-    if SV.has fs (.int t) (.int t x) then .value (out x b) else .refuse "a result wraps twice"
-  ranged fs t r (.value (out r false)) (shown (.add r turn) true) (shown (.sub r turn) true)
-
-theorem wrap_eq {t : IntTy} {r x k : Int} (h : t.has x = true)
-    (e : r = x + ((2 ^ t.width.bits : Nat) : Int) * k) : t.wrap r = x := by
-  have size : t.hi = t.lo + ((2 ^ t.width.bits : Nat) : Int) - 1 := by
-    obtain ⟨s, w⟩ := t; cases s <;> cases w <;> decide
-  have h := IntTy.has_iff.mp h
-  rw [IntTy.wrap, e, show x + ((2 ^ t.width.bits : Nat) : Int) * k - t.lo =
-    x - t.lo + ((2 ^ t.width.bits : Nat) : Int) * k by omega, Int.add_mul_emod_self_left,
-    Int.emod_eq_of_lt (by omega) (by omega)]
-  omega
-
-theorem wrapped_of (h : Holds w fs) {t : IntTy} {r : Term} {out : Term → Bool → SV}
-    {x : Int → Bool → Val} (same : ∀ y b, (out y b).den w = x (y.eval w) b) :
-    (wrapped fs t r out).Of w (.value (x (t.wrap (r.eval w)) (!t.has (r.eval w)))) := by
-  have inner : ∀ (y : Term) (k : Int),
-      r.eval w = y.eval w + ((2 ^ t.width.bits : Nat) : Int) * k → t.has (r.eval w) = false →
-      (if SV.has fs (.int t) (.int t y) then SReply.value (out y true)
-        else .refuse "a result wraps twice").Of w
-        (.value (x (t.wrap (r.eval w)) (!t.has (r.eval w)))) := by
-    intro y k e no
-    split
-    · next q =>
-      have q := SV.has_sound h q
-      simp only [SV.den, Ty.has, decide_true, Bool.true_and] at q
-      simp only [SReply.Of, same, wrap_eq q e, no, Bool.not_false]
-    · trivial
-  refine ranged_of h (fun q => ?_) (fun q => ?_) fun q => ?_
-  · have e : t.wrap (r.eval w) = r.eval w := wrap_eq (k := 0) q (by simp)
-    simp only [SReply.Of, same, e, q, Bool.not_true]
-  · exact inner _ (-1) (by simp only [Term.eval]; omega) (has_false (.inl q))
-  · exact inner _ 1 (by simp only [Term.eval]; omega) (has_false (.inr q))
-
 /-! ## Division -/
 
 /-- A division that Sierra computed: divisor, quotient and remainder. Untrusted. -/
@@ -311,45 +273,180 @@ structure Division where
   quot : Term
   /-- The remainder. -/
   rem : Term
+  /-- The dividend. -/
+  whole : Term
+
+/-- Two terms are shown to be the same integer. -/
+def equals (fs : List Fact) (a b : Term) : Bool :=
+  Term.same a b || (atLeast fs (.sub a b) && atLeast fs (.sub b a))
+
+theorem equals_sound (h : Holds w fs) {a b : Term} (ok : equals fs a b = true) :
+    a.eval w = b.eval w := by
+  simp only [equals, Bool.or_eq_true, Bool.and_eq_true] at ok
+  rcases ok with e | ⟨x, y⟩
+  · exact Term.same_sound e w
+  · have x := atLeast_sound h x
+    have y := atLeast_sound h y
+    simp only [Term.eval] at x y; omega
+
+/-! ## Wrapping -/
+
+/-- The integers of the type start at `lo` and there are `2 ^ bits` of them. -/
+theorem IntTy.size (t : IntTy) : t.hi = t.lo + ((2 ^ t.width.bits : Nat) : Int) - 1 := by
+  obtain ⟨s, w⟩ := t; cases s <;> cases w <;> decide
+
+theorem wrap_eq {t : IntTy} {r x k : Int} (h : t.has x = true)
+    (e : r = x + ((2 ^ t.width.bits : Nat) : Int) * k) : t.wrap r = x := by
+  have size := IntTy.size t
+  have h := IntTy.has_iff.mp h
+  rw [IntTy.wrap, e, show x + ((2 ^ t.width.bits : Nat) : Int) * k - t.lo =
+    x - t.lo + ((2 ^ t.width.bits : Nat) : Int) * k by omega, Int.add_mul_emod_self_left,
+    Int.emod_eq_of_lt (by omega) (by omega)]
+  omega
+
+/-- A value `x` of the type and a number `k` of turns with `r = x + 2 ^ bits * k`. The candidates
+are no turn, one turn either way, and the divisions of Sierra. -/
+def unwind (fs : List Fact) (hints : List Division) (t : IntTy) (r : Term) : Option (Term × Term) :=
+  let turn : Term := .num (2 ^ t.width.bits : Nat)
+  let near : List (Term × Term) := [(r, .num 0), (.add r turn, .num (-1)), (.sub r turn, .num 1)]
+  (near ++ hints.map fun d => (d.rem, d.quot)).find? fun x =>
+      SV.has fs (.int t) (.int t x.1) && equals fs r (.add x.1 (.mul turn x.2))
+
+theorem unwind_sound (h : Holds w fs) {hints : List Division} {t : IntTy} {r : Term}
+    {x : Term × Term} (ok : unwind fs hints t r = some x) : t.wrap (r.eval w) = x.1.eval w := by
+  have ok := List.find?_some ok
+  simp only [Bool.and_eq_true] at ok
+  have q := SV.has_sound h ok.1
+  simp only [SV.den, Ty.has, decide_true, Bool.true_and] at q
+  exact wrap_eq q (equals_sound h ok.2)
+
+/-- The wrapped result. The flag does not matter. -/
+def wrappedReply (fs : List Fact) (hints : List Division) (t : IntTy) (r : Term) : SReply :=
+  match unwind fs hints t r with
+  | some x => .value (.int t x.1)
+  | none => let no := .refuse "a result wraps more than once"; ranged fs t r no no no
+
+theorem wrappedReply_of (h : Holds w fs) {hints : List Division} {t : IntTy} {r : Term} :
+    (wrappedReply fs hints t r).Of w (.value (.int t (t.wrap (r.eval w)))) := by
+  unfold wrappedReply; split
+  · next x e => simp only [SReply.Of, unwind_sound h e, SV.den]
+  · exact ranged_of h (fun _ => trivial) (fun _ => trivial) fun _ => trivial
+
+/-- The wrapped result, and whether it differs from the exact one. -/
+def overflowingReply (fs : List Fact) (hints : List Division) (t : IntTy) (r : Term) : SReply :=
+  let out := match unwind fs hints t r with
+    | some x => .value (.tup [.int t x.1, .bool true])
+    | none => .refuse "a result wraps more than once"
+  ranged fs t r (.value (.tup [.int t r, .bool false])) out out
+
+theorem overflowingReply_of (h : Holds w fs) {hints : List Division} {t : IntTy} {r : Term} :
+    (overflowingReply fs hints t r).Of w
+      (.value (.tup [.int t (t.wrap (r.eval w)), .bool (!t.has (r.eval w))])) := by
+  have outer : t.has (r.eval w) = false →
+      (match unwind fs hints t r with
+        | some x => SReply.value (.tup [.int t x.1, .bool true])
+        | none => .refuse "a result wraps more than once").Of w
+      (.value (.tup [.int t (t.wrap (r.eval w)), .bool (!t.has (r.eval w))])) := by
+    intro no
+    split
+    · next x e => simp only [SReply.Of, unwind_sound h e, no, Bool.not_false]; rfl
+    · trivial
+  refine ranged_of h (fun q => ?_) (fun q => outer (has_false (.inl q)))
+    fun q => outer (has_false (.inr q))
+  have e : t.wrap (r.eval w) = r.eval w := wrap_eq (k := 0) q (by simp)
+  simp only [SReply.Of, e, q, Bool.not_true]; rfl
 
 /-- The constant that a term is. -/
 def constant? (t : Term) : Option Int :=
   match t.toPoly with | .num k => some k | _ => none
 
-/-- Is this the quotient and the remainder of `a` by `b` in the type? -/
-def divides (fs : List Fact) (t : IntTy) (a b : Term) (d : Division) : Bool :=
-  let r := Lean.Grind.CommRing.Expr.add (.mul d.quot b) d.rem
-  atLeast fs a && atLeast fs d.rem && atLeast fs (.sub (.sub b d.rem) (.num 1)) &&
-    (Term.same a r || (atLeast fs (.sub a r) && atLeast fs (.sub r a))) &&
-    SV.has fs (.int t) (.int t d.quot)
+/-- Are these the quotient and the remainder of `a` by `b`, rounded to zero? The remainder has the
+sign of `a` and is smaller than `b` in size. -/
+def divides (fs : List Fact) (a b : Term) (x : Term × Term) : Bool :=
+  let less := fun (b : Term) =>
+    atLeast fs (.sub (.sub b x.2) (.num 1)) && atLeast fs (.sub (.add b x.2) (.num 1))
+  ((atLeast fs a && atLeast fs x.2) || (atLeast fs (.neg a) && atLeast fs (.neg x.2))) &&
+    (less b || less (.neg b)) && equals fs a (.add (.mul x.1 b) x.2)
 
-/-- Looks for a division among the hints, and divides constants. -/
-def findDivision (fs : List Fact) (hints : List Division) (t : IntTy) (a b : Term) :
-    Option Division :=
-  let known := match constant? a, constant? b with
-    | some x, some y => [⟨b, .num (x.tdiv y), .num (x.tmod y)⟩]
+/-- Looks for quotient and remainder among the hints with every sign, and divides constants. -/
+def findDivision (fs : List Fact) (hints : List Division) (a b : Term) : Option (Term × Term) :=
+  let known : List (Term × Term) := match constant? a, constant? b with
+    | some x, some y => [(.num (x.tdiv y), .num (x.tmod y))]
     | _, _ => []
-  (known ++ hints).find? (divides fs t a b)
+  let signs := fun (d : Division) => ([(d.quot, d.rem), (.neg d.quot, .neg d.rem),
+    (.neg d.quot, d.rem), (d.quot, .neg d.rem)] : List (Term × Term))
+  (known ++ hints.flatMap signs).find? (divides fs a b)
 
-theorem divides_sound (h : Holds w fs) {t : IntTy} {a b : Term} {d : Division}
-    (ok : divides fs t a b d = true) : (a.eval w).tdiv (b.eval w) = d.quot.eval w ∧
-      (a.eval w).tmod (b.eval w) = d.rem.eval w ∧ t.has (d.quot.eval w) = true := by
+/-- `quotient` for all signs. -/
+theorem signed_quotient {a b q r : Int} (e : a = q * b + r)
+    (s : (0 ≤ a ∧ 0 ≤ r) ∨ (a ≤ 0 ∧ r ≤ 0))
+    (m : (r < b ∧ -r < b) ∨ (r < -b ∧ -r < -b)) : a.tdiv b = q ∧ a.tmod b = r := by
+  have key : ∀ {a b q r : Int}, a = q * b + r → 0 ≤ a → 0 ≤ r →
+      ((r < b ∧ -r < b) ∨ (r < -b ∧ -r < -b)) → a.tdiv b = q ∧ a.tmod b = r := by
+    intro a b q r e a0 r0 m
+    rcases m with m | m
+    · exact quotient e r0 m.1 a0
+    · have := quotient (a := a) (b := -b) (q := -q) (r := r)
+        (by rw [Int.neg_mul_neg]; exact e) r0 m.1 a0
+      rw [Int.tdiv_neg, Int.tmod_neg] at this
+      exact ⟨by omega, this.2⟩
+  rcases s with ⟨a0, r0⟩ | ⟨a0, r0⟩
+  · exact key e a0 r0 m
+  · have := key (a := -a) (b := b) (q := -q) (r := -r) (by rw [Int.neg_mul]; omega)
+      (by omega) (by omega) (by omega)
+    rw [Int.neg_tdiv, Int.neg_tmod] at this
+    exact ⟨by omega, by omega⟩
+
+theorem divides_sound (h : Holds w fs) {a b : Term} {x : Term × Term}
+    (ok : divides fs a b x = true) : (a.eval w).tdiv (b.eval w) = x.1.eval w ∧
+      (a.eval w).tmod (b.eval w) = x.2.eval w := by
   simp only [divides, Bool.and_eq_true, Bool.or_eq_true] at ok
-  obtain ⟨⟨⟨⟨a0, r0⟩, rb⟩, e⟩, q⟩ := ok
-  have a0 := atLeast_sound h a0
-  have r0 := atLeast_sound h r0
-  have rb := atLeast_sound h rb
-  have q := SV.has_sound h q
-  simp only [SV.den, Ty.has, decide_true, Bool.true_and] at q
-  have e : a.eval w = d.quot.eval w * b.eval w + d.rem.eval w := by
-    rcases e with e | ⟨x, y⟩
-    · exact Term.same_sound e w
-    · have x := atLeast_sound h x
-      have y := atLeast_sound h y
-      simp only [Term.eval] at x y; omega
-  simp only [Term.eval] at rb
-  obtain ⟨x, y⟩ := quotient e r0 (by omega) a0
-  exact ⟨x, y, q⟩
+  obtain ⟨⟨s, m⟩, e⟩ := ok
+  refine signed_quotient (equals_sound h e) (s.imp (fun s => ?_) fun s => ?_)
+    (m.imp (fun m => ?_) fun m => ?_)
+  · exact ⟨atLeast_sound h s.1, atLeast_sound h s.2⟩
+  all_goals first | have p := atLeast_sound h s.1 | have p := atLeast_sound h m.1
+  all_goals first | have q := atLeast_sound h s.2 | have q := atLeast_sound h m.2
+  all_goals simp only [Term.eval] at p q ⊢; omega
+
+/-- The remainders that equal their dividend, because the quotient is zero. -/
+def remainders (fs : List Fact) (hints : List Division) : List (Nat × Term) :=
+  hints.filterMap fun d => match d.rem with
+    | .var i => if equals fs (.var i) d.whole then some (i, d.whole) else none
+    | _ => none
+
+/-- Replaces variables. -/
+def expand (defs : List (Nat × Term)) : Term → Term
+  | .var i => (defs.lookup i).getD (.var i)
+  | .add a b => .add (expand defs a) (expand defs b)
+  | .sub a b => .sub (expand defs a) (expand defs b)
+  | .mul a b => .mul (expand defs a) (expand defs b)
+  | .neg a => .neg (expand defs a)
+  | t => t
+
+theorem expand_eval {defs : List (Nat × Term)}
+    (h : ∀ x ∈ defs, w x.1 = x.2.eval w) : ∀ t : Term, (expand defs t).eval w = t.eval w
+  | .var i => by
+    simp only [expand]
+    cases e : defs.lookup i with
+    | none => rfl
+    | some x =>
+      obtain ⟨a, b, rfl, _⟩ := List.lookup_eq_some_iff.mp e
+      exact (h (i, x) (by simp)).symm
+  | .add a b | .sub a b | .mul a b => by
+    simp only [expand, Term.eval, expand_eval h a, expand_eval h b]
+  | .neg a => by simp only [expand, Term.eval, expand_eval h a]
+  | .num _ | .natCast _ | .intCast _ | .pow _ _ => rfl
+
+theorem remainders_sound (h : Holds w fs) (hints : List Division) :
+    ∀ x ∈ remainders fs hints, w x.1 = x.2.eval w := by
+  intro x m
+  obtain ⟨d, _, e⟩ := List.mem_filterMap.mp m
+  split at e
+  · split at e
+    · next ok => cases e; exact equals_sound h ok
+    · cases e
+  · cases e
 
 /-- Two divisions with the same dividend and the same divisor. -/
 def sameDivision (fs : List Fact) (d e : Division) : Bool :=
@@ -397,11 +494,14 @@ theorem uniteDivisions_sound (h : Holds w fs) (new old : List Division) :
   simp only [equalFacts, List.mem_append, List.mem_cons, List.not_mem_nil, or_false] at m
   rcases m with (rfl | rfl) | rfl | rfl <;> simp only [Fact.holds, Term.eval] <;> omega
 
-/-- Division by a divisor that is not zero. -/
+/-- Division by a divisor that is not zero. Only the least signed integer by `-1` leaves the type.
+-/
 def dividedReply (fs : List Fact) (hints : List Division) (t : IntTy) (a b : Term)
     (out : Term → Term → SV) : SReply :=
-  match findDivision fs hints t a b with
-  | some d => .value (out d.quot d.rem)
+  match findDivision fs hints a b with
+  | some x =>
+    let no := .panic [message "attempt to divide with overflow"]
+    ranged fs t x.1 (.value (out x.1 x.2)) no no
   | none => .refuse "no quotient is known"
 
 theorem dividedReply_of (h : Holds w fs) {hints : List Division} {t : IntTy} {a b : Term}
@@ -410,8 +510,75 @@ theorem dividedReply_of (h : Holds w fs) {hints : List Division} {t : IntTy} {a 
     (dividedReply fs hints t a b out).Of w (divided t (a.eval w) (b.eval w) x) := by
   unfold dividedReply; split
   · next d e =>
-    obtain ⟨q, r, i⟩ := divides_sound h (List.find?_some e)
-    simp only [SReply.Of, divided, q, r, i, ite_true, same]
+    obtain ⟨q, r⟩ := divides_sound h (List.find?_some e)
+    simp only [divided, q, r]
+    refine ranged_of h (fun i => ?_) (fun i => ?_) fun i => ?_
+    · simp only [SReply.Of, i, ite_true, same]
+    · simp only [SReply.Of, has_false (.inl i), Bool.false_eq_true, ite_false, message_eval]
+    · simp only [SReply.Of, has_false (.inr i), Bool.false_eq_true, ite_false, message_eval]
+  · trivial
+
+/-! ## Felts that hold an integer -/
+
+/-- Integers that can have the residue of `x`: itself, one prime away, and those that a fact of the
+path names. Untrusted. -/
+def representatives (fs : List Fact) (x : Term) : List Term :=
+  [x, .add x primeTerm, .sub x primeTerm] ++ fs.filterMap fun
+    | .same (.sub _ c) => some c
+    | _ => none
+
+/-- `c` is the integer from `lo` on, below one turn of the prime, that has the residue of `x`. -/
+def stands (fs : List Fact) (lo : Int) (x c : Term) : Bool :=
+  sameResidue fs (.sub x c) && atLeast fs (.sub c (.num lo)) &&
+    atLeast fs (.sub (.num (lo + PRIME - 1)) c)
+
+theorem stands_sound (h : Holds w fs) {lo : Int} {x c : Term} (ok : stands fs lo x c = true) :
+    Felt.ofInt (x.eval w) = Felt.ofInt (c.eval w) ∧ lo ≤ c.eval w ∧ c.eval w < lo + PRIME := by
+  simp only [stands, Bool.and_eq_true] at ok
+  have a := sameResidue_sound h ok.1.1
+  have b := atLeast_sound h ok.1.2
+  have d := atLeast_sound h ok.2
+  simp only [Term.eval] at a b d
+  exact ⟨ofInt_eq_iff.mpr a, by omega, by omega⟩
+
+/-- **The conversion from a felt reads that integer.** -/
+theorem ofFelt_stands {t : IntTy} {c : Int} (lo : t.lo ≤ c) (hi : c < t.lo + PRIME) :
+    t.ofFelt (Felt.ofInt c) = if t.has c then some c else none := by
+  have size := IntTy.size t
+  have small : ((2 ^ t.width.bits : Nat) : Int) < PRIME := by
+    rw [PRIME_eq]; obtain ⟨s, w⟩ := t; cases s <;> cases w <;> decide
+  have l0 := t.lo_le_zero
+  have h0 := t.zero_le_hi
+  unfold IntTy.ofFelt
+  by_cases p : 0 ≤ c
+  · have v : ((Felt.ofInt c).val : Int) = c := by
+      rw [val_int, Int.emod_eq_of_lt p (by omega)]
+    rw [v]
+    cases e : t.has c with
+    | true => rfl
+    | false => rw [has_false (t := t) (z := c - PRIME) (.inl (by omega))]; rfl
+  · have v : ((Felt.ofInt c).val : Int) = c + PRIME := by
+      rw [val_int, ← Int.add_emod_right, Int.emod_eq_of_lt (by omega) (by omega)]
+    rw [v, has_false (t := t) (z := c + PRIME) (.inr (by omega)), Int.add_sub_cancel]
+    rfl
+
+/-- `try_into` from `felt252`. -/
+def ofFeltReply (fs : List Fact) (t : IntTy) (x : Term) : SReply :=
+  match (representatives fs x).find? (stands fs t.lo x) with
+  | some c => ranged fs t c (.value (.enm 0 (.int t c))) (.value (.enm 1 .unit))
+      (.value (.enm 1 .unit))
+  | none => .refuse "a felt without a range"
+
+theorem ofFeltReply_of (h : Holds w fs) (t : IntTy) (x : Term) : (ofFeltReply fs t x).Of w
+    (.value (Val.option ((t.ofFelt (Felt.ofInt (x.eval w))).map (.int t)))) := by
+  unfold ofFeltReply; split
+  · next c e =>
+    obtain ⟨same, lo, hi⟩ := stands_sound h (List.find?_some e)
+    rw [same, ofFelt_stands lo hi]
+    refine ranged_of h (fun q => ?_) (fun q => ?_) fun q => ?_
+    · simp only [SReply.Of, q, ite_true, SV.den, Option.map_some]
+    · simp only [SReply.Of, has_false (.inl q), Bool.false_eq_true, ite_false]; rfl
+    · simp only [SReply.Of, has_false (.inr q), Bool.false_eq_true, ite_false]; rfl
   · trivial
 
 /-! ## The table -/
@@ -444,9 +611,12 @@ def SV.row (fs : List Fact) (hints : List Division) : Prim → List SV → SRepl
       (dividedReply fs hints t a b fun _ r => .int t r)
   | .divRem t, [.int _ a, .int _ b] =>
       dividedReply fs hints t a b fun q r => .tup [.int t q, .int t r]
+  | .neg t, [.int _ a] =>
+      let no := .panic [message (t.name ++ "_neg Underflow")]
+      ranged fs t (.neg a) (.value (.int t (.neg a))) no no
   | .overflowing o t, [.int _ a, .int _ b] =>
-      wrapped fs t (arTerm o a b) fun r b => .tup [.int t r, .bool b]
-  | .wrapping o t, [.int _ a, .int _ b] => wrapped fs t (arTerm o a b) fun r _ => .int t r
+      overflowingReply fs hints t (arTerm o a b)
+  | .wrapping o t, [.int _ a, .int _ b] => wrappedReply fs hints t (arTerm o a b)
   | .wideMul t, [.int _ a, .int _ b] => match t.double with
       | some w => .value (.int w (.mul a b))
       | none => .refuse "no wider type"
@@ -470,11 +640,7 @@ def SV.row (fs : List Fact) (hints : List Division) : Prim → List SV → SRepl
       (.value .none_)
   | .toFelt _, [.int _ x] => .value (.felt x)
   | .boolToFelt, [.enm k _] => .value (.felt (.num (if k = 0 then 0 else 1)))
-  | .ofFelt t, [.felt x] =>
-      if t.signed then .refuse "a signed integer from a felt"
-      else if canonical fs x then
-        ranged fs t x (.value (.some_ (.int t x))) (.refuse "a negative residue") (.value .none_)
-      else .refuse "a felt without a range"
+  | .ofFelt t, [.felt x] => ofFeltReply fs t x
   | .toNonZero t, [.int _ x] =>
       (equal fs x (.num 0)).pick (.value .none_) (.value (.some_ (.int t x)))
   | .ofNonZero _, [v] => .value v
@@ -499,17 +665,6 @@ def SV.apply (fs : List Fact) (hints : List Division) (p : Prim) (vs : List SV) 
 
 theorem bool_den (b : Bool) : (SV.bool b).den w = .bool b := rfl
 
-theorem ofFelt_unsigned {t : IntTy} (u : t.signed = false) {x : Felt} :
-    t.ofFelt x = if t.has x.val then some (x.val : Int) else none := by
-  unfold IntTy.ofFelt
-  split
-  · rfl
-  · have : t.has ((x.val : Int) - PRIME) = false := by
-      refine has_false (.inl ?_)
-      simp only [IntTy.lo, u, Bool.false_eq_true, ite_false]
-      have := x.isLt; omega
-    simp only [this, Bool.false_eq_true, ite_false]
-
 /-- The rows agree with the specification. The proof is long because it has one short case for each
 operation. -/
 theorem SV.row_of (h : Holds w fs) (hints : List Division) (p : Prim) (vs : List SV) :
@@ -525,56 +680,48 @@ theorem SV.row_of (h : Holds w fs) (hints : List Division) (p : Prim) (vs : List
     · simp only [dividedChecked, e, ite_false]
       exact dividedReply_of h fun _ _ => rfl
   case h_4 => exact dividedReply_of h fun _ _ => rfl
-  case h_5 o t _ a _ b =>
-    have := wrapped_of h (t := t) (r := arTerm o a b)
-      (out := fun r b => .tup [.int t r, .bool b]) (x := fun r b => .tup [.int t r, .bool b])
-      fun _ _ => rfl
-    rwa [arTerm_eval] at this
+  case h_5 t _ a =>
+    refine ranged_of h (fun q => ?_) (fun q => ?_) fun q => ?_ <;> simp only [Term.eval] at q
+    · simp only [SReply.Of, checked, q, ite_true, den, Term.eval]
+    · simp only [SReply.Of, checked, has_false (.inl q), message_eval]; rfl
+    · simp only [SReply.Of, checked, has_false (.inr q), message_eval]; rfl
   case h_6 o t _ a _ b =>
-    have := wrapped_of h (t := t) (r := arTerm o a b)
-      (out := fun r _ => .int t r) (x := fun r _ => .int t r) fun _ _ => rfl
+    have := overflowingReply_of h (hints := hints) (t := t) (r := arTerm o a b)
     rwa [arTerm_eval] at this
-  case h_7 => split <;> simp only [SReply.Of, den, Term.eval, *]
-  case h_8 | h_9 | h_10 | h_11 =>
+  case h_7 o t _ a _ b =>
+    have := wrappedReply_of h (hints := hints) (t := t) (r := arTerm o a b)
+    rwa [arTerm_eval] at this
+  case h_8 => split <;> simp only [SReply.Of, den, Term.eval, *]
+  case h_9 | h_10 | h_11 | h_12 =>
     refine Test.pick_of (sign_sound h _) (fun e => ?_) fun e => ?_ <;>
       simp only [Term.eval] at e <;>
       simp only [SReply.Of, bool_den, Cmp.eval, Reply.value.injEq] <;>
       congr 1 <;> first | exact decide_eq_true (by omega) | exact decide_eq_false (by omega)
-  case h_12 => simp only [SReply.Of, den, arTerm_felt]
-  case h_13 => simp only [SReply.Of, den, Term.eval, ofInt_sub]; rfl
-  case h_14 a b =>
+  case h_13 => simp only [SReply.Of, den, arTerm_felt]
+  case h_14 => simp only [SReply.Of, den, Term.eval, ofInt_sub]; rfl
+  case h_15 a b =>
     split
     · next e =>
       refine Test.pick_of (equalValues_sound h e) (fun e => ?_) fun e => ?_ <;>
         simp only [SReply.Of, bool_den, e, decide_true, decide_false]
     · trivial
-  case h_18 =>
+  case h_19 =>
     refine ranged_of h (fun q => ?_) (fun q => ?_) fun q => ?_
     · simp only [SReply.Of, q, ite_true, den]
     · simp only [SReply.Of, has_false (.inl q), Bool.false_eq_true, ite_false]; rfl
     · simp only [SReply.Of, has_false (.inr q), Bool.false_eq_true, ite_false]; rfl
-  case h_20 k _ => simp only [SReply.Of, den, Term.eval]; split <;> rfl
-  case h_21 t x =>
-    split
-    · trivial
-    split
-    · next u c =>
-      obtain ⟨pos, val⟩ := canonical_sound h c
-      rw [ofFelt_unsigned (by simpa using u), val]
-      refine ranged_of h (fun q => ?_) (fun _ => trivial) fun q => ?_
-      · simp only [SReply.Of, q, ite_true, den, Option.map_some]
-      · simp only [SReply.Of, has_false (.inr q), Bool.false_eq_true, ite_false]; rfl
-    · trivial
-  case h_22 =>
+  case h_21 k _ => simp only [SReply.Of, den, Term.eval]; split <;> rfl
+  case h_22 t x => exact ofFeltReply_of h t x
+  case h_23 =>
     refine Test.pick_of (equal_sound h _ _) (fun e => ?_) fun e => ?_ <;>
       simp only [Term.eval] at e <;> simp only [SReply.Of, e, ite_true, ite_false] <;> rfl
-  case h_28 => split <;> rfl
-  case h_30 =>
+  case h_29 => split <;> rfl
+  case h_31 =>
     split
     · next e => simp only [SV.dens_get e]; rfl
     · trivial
-  case h_33 => simp only [SReply.Of, den, dens_eq, List.map_append, List.map_cons, List.map_nil]
-  case h_34 =>
+  case h_34 => simp only [SReply.Of, den, dens_eq, List.map_append, List.map_cons, List.map_nil]
+  case h_35 =>
     split
     · next e => simp only [feltTerms_sound e]; rfl
     · trivial
@@ -604,6 +751,30 @@ example : (SV.apply word [] (.ar .sub u32) [.int u32 x, .int u32 y] matches .ask
       .value (.int _ _)) = true ∧
     (SV.apply (.nonneg (.sub (.sub y x) (.num 1)) :: word) [] (.ar .sub u32)
       [.int u32 x, .int u32 y] matches .panic [_]) = true := by decide +kernel
+
+private def i8 : IntTy := ⟨true, .w8⟩
+private def byte : List Fact :=
+  [.nonneg (.add x (.num 128)), .nonneg (.sub (.num (-1)) x), .nonneg y,
+    .nonneg (.sub (.num 1) y), .nonneg (.sub (.neg x) (.add (.mul (.var 2) (.num 2)) y)),
+    .nonneg (.sub (.add (.mul (.var 2) (.num 2)) y) (.neg x))]
+
+/-- Division rounds to zero: Sierra divides `-x` by 2, and the quotient of `x` is the negative one.
+The rounded-down quotient of a constant is refused. Negation of the least value is open. -/
+example : (SV.apply byte [⟨.num 2, .var 2, y, .neg x⟩] (.div i8)
+      [.int i8 x, .int i8 (.num 2)] matches .value (.int _ (.neg (.var 2)))) = true ∧
+    divides [] (.num (-7)) (.num 2) (.num (-3), .num (-1)) = true ∧
+    divides [] (.num (-7)) (.num 2) (.num (-4), .num 1) = false ∧
+    (SV.apply [] [] (.div i8) [.int i8 (.num (-128)), .int i8 (.num (-1))] matches
+      .panic _) = true ∧
+    (SV.apply byte [] (.neg i8) [.int i8 x] matches .ask _) = true := by decide +kernel
+
+/-- A felt gives an integer only with a fact that names it. A fact about another range is refused.
+-/
+example : (SV.apply [.same (.sub x y), .nonneg y, .nonneg (.sub (.num 255) y)] [] (.ofFelt u32)
+      [.felt x] matches .value (.enm 0 (.int _ (.var 1)))) = true ∧
+    (SV.apply [.same (.sub x y), .nonneg y] [] (.ofFelt u32) [.felt x] matches .refuse _) = true ∧
+    (SV.apply [.same (.sub x y), .nonneg y, .nonneg (.sub (.num 255) y)] [] (.ofFelt i8)
+      [.felt x] matches .ask _) = true := by decide +kernel
 
 /-- A quotient without a hint is refused, and so is an operand of the wrong type. -/
 example : (SV.apply word [] (.div u32) [.int u32 x, .int u32 (.num 7)] matches .refuse _) = true ∧

@@ -33,10 +33,10 @@
  },
  "bitwise_ops": {
   "native": {
-   "sierra": "refused: function 0: an entry with a gas counter, an array argument or an unknown result type"
+   "sierra": "refused: function 0: the parameters do not match the source arguments"
   },
   "upstream": {
-   "sierra": "refused: function 0: an entry with a gas counter, an array argument or an unknown result type"
+   "sierra": "refused: function 0: the parameters do not match the source arguments"
   }
  },
  "bitwise_u256": {
@@ -65,12 +65,54 @@
  },
  "boolean_ops": {
   "native": {
-   "casm": "exact",
-   "sierra": "exact"
+   "casm": {
+    "haskell": "exact",
+    "rust": "exact"
+   },
+   "run": {
+    "status": "success",
+    "values": [
+     "0",
+     "1",
+     "1",
+     "1",
+     "1",
+     "0"
+    ]
+   },
+   "sierra": "exact",
+   "survivors": {
+    "statement 2 bool_and_impl: operands": "same run",
+    "statement 20 function_call<user@program::program::mix>: operands": "invalid Sierra",
+    "statement 24 function_call<user@program::program::mix>: operands": "invalid Sierra",
+    "statement 6 bool_or_impl: operands": "same run",
+    "statement 8 bool_xor_impl: operands": "same run"
+   }
   },
   "upstream": {
-   "casm": "exact",
-   "sierra": "exact"
+   "casm": {
+    "haskell": "exact",
+    "rust": "exact"
+   },
+   "run": {
+    "status": "success",
+    "values": [
+     "0",
+     "1",
+     "1",
+     "1",
+     "1",
+     "0"
+    ]
+   },
+   "sierra": "exact",
+   "survivors": {
+    "statement 2 bool_and_impl: operands": "same run",
+    "statement 20 function_call<user@program::program::mix>: operands": "invalid Sierra",
+    "statement 24 function_call<user@program::program::mix>: operands": "invalid Sierra",
+    "statement 6 bool_or_impl: operands": "same run",
+    "statement 8 bool_xor_impl: operands": "same run"
+   }
   }
  },
  "bounded_guarantees": {
@@ -163,12 +205,40 @@
  },
  "conversions": {
   "native": {
-   "casm": "exact",
-   "sierra": "exact"
+   "casm": {
+    "haskell": "exact",
+    "rust": "exact"
+   },
+   "run": {
+    "status": "success",
+    "values": [
+     "12827635657"
+    ]
+   },
+   "sierra": "exact",
+   "survivors": {
+    "line 10 column 34: 2 now 3": "same run",
+    "line 11 column 34: 3 now 2": "same run",
+    "statement 54 u8_to_felt252: now u32_to_felt252": "invalid Sierra"
+   }
   },
   "upstream": {
-   "casm": "exact",
-   "sierra": "exact"
+   "casm": {
+    "haskell": "exact",
+    "rust": "exact"
+   },
+   "run": {
+    "status": "success",
+    "values": [
+     "12827635657"
+    ]
+   },
+   "sierra": "exact",
+   "survivors": {
+    "line 10 column 34: 2 now 3": "same run",
+    "line 11 column 34: 3 now 2": "same run",
+    "statement 64 enum_match_v2<core::option::Option::<core::integer::u64>>: now enum_match_v2<core::option::Option::<core::integer::u32>>": "invalid Sierra"
+   }
   }
  },
  "debug_branch": {
@@ -205,12 +275,39 @@
  },
  "div_rem": {
   "native": {
-   "casm": "panic-results",
-   "sierra": "exact"
+   "casm": {
+    "haskell": "panic-results",
+    "rust": "panic-results"
+   },
+   "run": {
+    "status": "success",
+    "values": [
+     "36319607808179287520"
+    ]
+   },
+   "sierra": "exact",
+   "survivors": {
+    "statement 19 u128_overflowing_add: operands": "same run",
+    "statement 71 const_as_immediate<Const<felt252, 39878429859757942499084499860145094553463>>: now array_new<felt252>": "invalid Sierra"
+   }
   },
   "upstream": {
-   "casm": "panic-results",
-   "sierra": "exact"
+   "casm": {
+    "haskell": "panic-results",
+    "rust": "panic-results"
+   },
+   "run": {
+    "status": "success",
+    "values": [
+     "36319607808179287520"
+    ]
+   },
+   "sierra": "exact",
+   "survivors": {
+    "statement 19 u128_overflowing_add: operands": "same run",
+    "statement 57 function_call<user@core::panic_with_const_felt252::<39878429859757942499084499860145094553463>>: now const_as_immediate<Const<felt252, 39878429859757942499084499860145094553463>>": "invalid Sierra",
+    "statement 75 array_new<felt252>: now function_call<user@core::panic_with_const_felt252::<39878429859757942499084499860145094553463>>": "invalid Sierra"
+   }
   }
  },
  "ec_ops": {
@@ -335,26 +432,126 @@
  },
  "i128_math": {
   "native": {
-   "sierra": "refused: function 0: at Sierra statement 104: library function HairyCairoChecker.Impl.mulWitness"
+   "casm": {
+    "haskell": "refused: OBL-TARGET: range-check segment",
+    "rust": "refused: OBL-TARGET: range-check segment"
+   },
+   "run": {
+    "status": "success",
+    "values": [
+     "4572470699606098477207812"
+    ]
+   },
+   "sierra": "panic-results",
+   "survivors": {
+    "statement 141 enum_match_v2<core::bool>: now enum_match_v2<core::panics::PanicResult::<(core::integer::i128,)>>": "invalid Sierra",
+    "statement 481 enum_init<core::panics::PanicResult::<(core::integer::i128,)>, 1>: now function_call<user@core::panic_with_felt252>": "invalid Sierra"
+   }
   },
   "upstream": {
-   "sierra": "refused: function 0: at Sierra statement 161: library function HairyCairoChecker.Impl.mulWitness"
+   "casm": {
+    "haskell": "panic-results",
+    "rust": "panic-results"
+   },
+   "run": {
+    "status": "success",
+    "values": [
+     "4572470699606098477207812"
+    ]
+   },
+   "sierra": "panic-results",
+   "survivors": {
+    "statement 105 function_call<user@core::panic_with_const_felt252::<9163530612918341685758827355588318787825527>>: now const_as_immediate<Const<felt252, 9163530612918341685758827355588318787825527>>": "invalid Sierra",
+    "statement 131 bounded_int_mul<BoundedInt<-170141183460469231731687303715884105728, -1>, BoundedInt<-1, -1>>: operands": "invalid Sierra",
+    "statement 38 function_call<user@core::panic_with_const_felt252::<9163530612916910320006255273874725024853879>>: now const_as_immediate<Const<felt252, 9163530612916910320006255273874725024853879>>": "invalid Sierra"
+   }
   }
  },
  "i128_ops": {
   "native": {
-   "sierra": "refused: function 0: an entry with a gas counter, an array argument or an unknown result type"
+   "casm": {
+    "haskell": "refused: OBL-TARGET: range-check segment",
+    "rust": "refused: OBL-TARGET: range-check segment"
+   },
+   "run": {
+    "status": "success",
+    "values": [
+     "21011",
+     "120",
+     "998",
+     "170141183460469231731687303715884105727",
+     "77",
+     "3618502788666131213697322783095070105452966031871127468241404752419987914753",
+     "77"
+    ]
+   },
+   "sierra": "exact",
+   "survivors": {
+    "line 27 column 55: 170141183460469231731687303715884105727 now 170141183460469231731687303715884105726": "same run",
+    "line 29 column 18: 2 now 3": "same run",
+    "statement 152 function_call<user@program::program::cmp>: operands": "invalid Sierra",
+    "type Const<i128, 170141183460469231731687303715884105727>: value": "same run"
+   }
   },
   "upstream": {
-   "sierra": "refused: function 0: an entry with a gas counter, an array argument or an unknown result type"
+   "casm": {
+    "haskell": "refused: OBL-TARGET: range-check segment",
+    "rust": "refused: OBL-TARGET: range-check segment"
+   },
+   "run": {
+    "status": "success",
+    "values": [
+     "21011",
+     "120",
+     "998",
+     "170141183460469231731687303715884105727",
+     "77",
+     "3618502788666131213697322783095070105452966031871127468241404752419987914753",
+     "77"
+    ]
+   },
+   "sierra": "exact",
+   "survivors": {
+    "line 27 column 55: 170141183460469231731687303715884105727 now 170141183460469231731687303715884105726": "same run",
+    "line 29 column 18: 2 now 3": "same run",
+    "type Const<i128, 170141183460469231731687303715884105727>: value": "same run"
+   }
   }
  },
  "i8_math": {
   "native": {
-   "sierra": "refused: function 0: at Sierra statement 157: library function HairyCairoChecker.Impl.narrowInterval 128 256 on these arguments"
+   "casm": {
+    "haskell": "refused: OBL-TARGET: range-check segment",
+    "rust": "refused: OBL-TARGET: range-check segment"
+   },
+   "run": {
+    "status": "success",
+    "values": [
+     "79"
+    ]
+   },
+   "sierra": "panic-results",
+   "survivors": {
+    "statement 255 enum_init<core::panics::PanicResult::<(core::integer::i8,)>, 1>: now enum_init<core::bool, 0>": "invalid Sierra",
+    "statement 305 struct_construct<Tuple<core::panics::Panic, Array<felt252>>>: operands": "invalid Sierra"
+   }
   },
   "upstream": {
-   "sierra": "refused: function 0: at Sierra statement 32: this operation"
+   "casm": {
+    "haskell": "refused: OBL-TARGET: range-check segment",
+    "rust": "refused: OBL-TARGET: range-check segment"
+   },
+   "run": {
+    "status": "success",
+    "values": [
+     "79"
+    ]
+   },
+   "sierra": "panic-results",
+   "survivors": {
+    "statement 126 enum_init<core::panics::PanicResult::<(core::integer::i8,)>, 1>: now function_call<user@core::panic_with_felt252>": "invalid Sierra",
+    "statement 62 bounded_int_div_rem<BoundedInt<0, 127>, BoundedInt<0, 127>>: now bounded_int_div_rem<BoundedInt<1, 128>, BoundedInt<0, 127>>": "invalid Sierra"
+   }
   }
  },
  "insertion_sort": {
@@ -399,26 +596,59 @@
  },
  "loop_break": {
   "native": {
-   "sierra": "refused: function 0: an entry with a gas counter, an array argument or an unknown result type"
+   "sierra": "refused: function 0: at Sierra entry 201: a recursive call"
   },
   "upstream": {
-   "sierra": "refused: function 0: an entry with a gas counter, an array argument or an unknown result type"
+   "sierra": "refused: function 0: at Sierra entry 201: a recursive call"
   }
  },
  "loop_sum": {
   "native": {
-   "sierra": "refused: function 0: an entry with a gas counter, an array argument or an unknown result type"
+   "sierra": "refused: function 0: at Sierra entry 71: a recursive call"
   },
   "upstream": {
-   "sierra": "refused: function 0: an entry with a gas counter, an array argument or an unknown result type"
+   "sierra": "refused: function 0: at Sierra entry 71: a recursive call"
   }
  },
  "match_enum": {
   "native": {
-   "sierra": "refused: function 0: the arguments do not have the declared Sierra types"
+   "casm": {
+    "haskell": "panic-results",
+    "rust": "panic-results"
+   },
+   "run": {
+    "status": "success",
+    "values": [
+     "64"
+    ]
+   },
+   "sierra": "panic-results",
+   "survivors": {
+    "line 19 column 56: + now -": "same run",
+    "statement 116 struct_construct<Tuple<core::panics::Panic, Array<felt252>>>: operands": "invalid Sierra",
+    "statement 3 u32_wide_mul: operands": "same run",
+    "statement 59 u32_overflowing_add: operands": "same run",
+    "statement 96 enum_init<core::panics::PanicResult::<(core::integer::u32,)>, 1>: now enum_init<program::program::Shape, 0>": "invalid Sierra"
+   }
   },
   "upstream": {
-   "sierra": "refused: function 0: the arguments do not have the declared Sierra types"
+   "casm": {
+    "haskell": "panic-results",
+    "rust": "panic-results"
+   },
+   "run": {
+    "status": "success",
+    "values": [
+     "64"
+    ]
+   },
+   "sierra": "panic-results",
+   "survivors": {
+    "line 19 column 56: + now -": "same run",
+    "statement 116 struct_construct<Tuple<core::panics::Panic, Array<felt252>>>: operands": "invalid Sierra",
+    "statement 3 u32_wide_mul: operands": "same run",
+    "statement 89 function_call<user@core::panic_with_const_felt252::<155785504323917466144735657540098748279>>: now const_as_immediate<Const<felt252, 155785504323917466144735657540098748279>>": "invalid Sierra"
+   }
   }
  },
  "merkle_claim": {
@@ -439,10 +669,10 @@
  },
  "mutual_recursion": {
   "native": {
-   "sierra": "refused: function 0: an entry with a gas counter, an array argument or an unknown result type"
+   "sierra": "refused: function 0: an entry with a gas counter"
   },
   "upstream": {
-   "sierra": "refused: function 0: an entry with a gas counter, an array argument or an unknown result type"
+   "sierra": "refused: function 0: an entry with a gas counter"
   }
  },
  "nested_arrays": {
@@ -479,12 +709,50 @@
  },
  "panic_path": {
   "native": {
-   "casm": "panic-results",
-   "sierra": "panic-results"
+   "casm": {
+    "haskell": "panic-results",
+    "rust": "panic-results"
+   },
+   "run": {
+    "status": "panic",
+    "values": [
+     "133470392427646278640911107583063192175"
+    ]
+   },
+   "sierra": "panic-results",
+   "survivors": {
+    "line 8 column 17: 10 now 11": "same run",
+    "line 8 column 21: 2 now 3": "same run",
+    "line 8 column 24: + now -": "same run",
+    "line 8 column 38: 1 now 0": "same run",
+    "statement 15 function_call<user@core::panic_with_const_felt252::<5420154128225384396790819266608>>: now const_as_immediate<Const<u32, 2>>": "invalid Sierra",
+    "statement 28 const_as_immediate<Const<u32, 2>>: now const_as_immediate<Const<u32, 0>>": "same run",
+    "statement 57 const_as_immediate<Const<u32, 1>>: now const_as_immediate<Const<u32, 5>>": "same run",
+    "statement 66 enum_init<core::panics::PanicResult::<(core::integer::u32,)>, 0>: now function_call<user@core::panic_with_felt252>": "invalid Sierra",
+    "statement 81 const_as_immediate<Const<felt252, 5420154128225384396790819266608>>: now const_as_immediate<Const<felt252, 155785504323917466144735657540098748279>>": "same run",
+    "type Const<felt252, 5420154128225384396790819266608>: value": "same run"
+   }
   },
   "upstream": {
-   "casm": "panic-results",
-   "sierra": "panic-results"
+   "casm": {
+    "haskell": "panic-results",
+    "rust": "panic-results"
+   },
+   "run": {
+    "status": "panic",
+    "values": [
+     "133470392427646278640911107583063192175"
+    ]
+   },
+   "sierra": "panic-results",
+   "survivors": {
+    "line 8 column 17: 10 now 11": "same run",
+    "line 8 column 21: 2 now 3": "same run",
+    "line 8 column 24: + now -": "same run",
+    "line 8 column 38: 1 now 0": "same run",
+    "statement 19 return: operands": "invalid Sierra",
+    "statement 43 struct_construct<Tuple<core::panics::Panic, Array<felt252>>>: operands": "invalid Sierra"
+   }
   }
  },
  "pedersen_hash": {
@@ -529,10 +797,10 @@
  },
  "recursion_fib": {
   "native": {
-   "sierra": "refused: function 0: an entry with a gas counter, an array argument or an unknown result type"
+   "sierra": "refused: function 0: an entry with a gas counter"
   },
   "upstream": {
-   "sierra": "refused: function 0: an entry with a gas counter, an array argument or an unknown result type"
+   "sierra": "refused: function 0: an entry with a gas counter"
   }
  },
  "serde_roundtrip": {
@@ -561,28 +829,117 @@
  },
  "shifts_pow2": {
   "native": {
-   "sierra": "refused: function 0: an entry with a gas counter, an array argument or an unknown result type"
+   "sierra": "refused: function 0: the parameters do not match the source arguments"
   },
   "upstream": {
-   "sierra": "refused: function 0: an entry with a gas counter, an array argument or an unknown result type"
+   "sierra": "refused: function 0: the parameters do not match the source arguments"
   }
  },
  "sint_ops": {
   "native": {
-   "sierra": "refused: function 0: an entry with a gas counter, an array argument or an unknown result type"
+   "casm": {
+    "haskell": "refused: OBL-TARGET: range-check segment",
+    "rust": "refused: OBL-TARGET: range-check segment"
+   },
+   "run": {
+    "status": "success",
+    "values": [
+     "3618502788666131213697322783095070105623107215331596699973092056135872020427",
+     "59",
+     "3618502788666131213697322783095070105623107215331596699973092056134972014947",
+     "16",
+     "2147483646",
+     "3618502788666131213697322783095070105623107215331596699973092056129429569540",
+     "3618502788666131213697322783095070105623107215331596699890081707804179038223",
+     "64",
+     "508",
+     "3618502788666131213697322783095070105623107215331596699973092056135872020095",
+     "65547",
+     "3618502788666131213697322783095070105623107215331596699973092056131577053196",
+     "1111",
+     "1111"
+    ]
+   },
+   "sierra": "exact",
+   "survivors": {
+    "statement 193 i16_to_felt252: now i32_to_felt252": "invalid Sierra",
+    "statement 2 i8_overflowing_add_impl: operands": "same run"
+   }
   },
   "upstream": {
-   "sierra": "refused: function 0: an entry with a gas counter, an array argument or an unknown result type"
+   "casm": {
+    "haskell": "refused: OBL-TARGET: range-check segment",
+    "rust": "refused: OBL-TARGET: range-check segment"
+   },
+   "run": {
+    "status": "success",
+    "values": [
+     "3618502788666131213697322783095070105623107215331596699973092056135872020427",
+     "59",
+     "3618502788666131213697322783095070105623107215331596699973092056134972014947",
+     "16",
+     "2147483646",
+     "3618502788666131213697322783095070105623107215331596699973092056129429569540",
+     "3618502788666131213697322783095070105623107215331596699890081707804179038223",
+     "64",
+     "508",
+     "3618502788666131213697322783095070105623107215331596699973092056135872020095",
+     "65547",
+     "3618502788666131213697322783095070105623107215331596699973092056131577053196",
+     "1111",
+     "1111"
+    ]
+   },
+   "sierra": "exact",
+   "survivors": {
+    "statement 191 i32_to_felt252: now i64_to_felt252": "invalid Sierra",
+    "statement 2 i8_overflowing_add_impl: operands": "same run",
+    "statement 374 i64_eq: operands": "same run",
+    "statement 502 felt252_add: operands": "same run",
+    "statement 93 felt252_add: operands": "same run"
+   }
   }
  },
  "small_checks": {
   "native": {
-   "casm": "panic-results",
-   "sierra": "panic-results"
+   "casm": {
+    "haskell": "panic-results",
+    "rust": "panic-results"
+   },
+   "run": {
+    "status": "success",
+    "values": [
+     "60209",
+     "654"
+    ]
+   },
+   "sierra": "panic-results",
+   "survivors": {
+    "line 7 column 46: 0 now 1": "same run",
+    "statement 0 u8_eq: operands": "same run",
+    "statement 58 function_call<user@program::program::score>: operands": "invalid Sierra",
+    "statement 91 return: operands": "invalid Sierra",
+    "type Const<u8, 255>: value": "same run"
+   }
   },
   "upstream": {
-   "casm": "panic-results",
-   "sierra": "panic-results"
+   "casm": {
+    "haskell": "panic-results",
+    "rust": "panic-results"
+   },
+   "run": {
+    "status": "success",
+    "values": [
+     "60209",
+     "654"
+    ]
+   },
+   "sierra": "panic-results",
+   "survivors": {
+    "line 7 column 46: 0 now 1": "same run",
+    "statement 0 u8_eq: operands": "same run",
+    "type Const<u8, 255>: value": "same run"
+   }
   }
  },
  "sn_addresses": {
@@ -675,20 +1032,84 @@
  },
  "struct_option": {
   "native": {
-   "sierra": "refused: function 0: at Sierra statement 9: library function HairyCairoChecker.Impl.narrowInterval 0 18446744073709551616 on these arguments"
+   "casm": {
+    "haskell": "refused: OBL-TARGET: range-check segment",
+    "rust": "refused: OBL-TARGET: range-check segment"
+   },
+   "run": {
+    "status": "success",
+    "values": [
+     "49"
+    ]
+   },
+   "sierra": "panic-results",
+   "survivors": {
+    "line 10 column 28: 0 now 1": "same run",
+    "line 15 column 26: < now <=": "same run",
+    "statement 115 struct_construct<program::program::Point>: operands": "same run",
+    "statement 156 function_call<user@core::panic_with_const_felt252::<155801121779312277930962096923588980599>>: now function_call<user@core::panic_with_const_felt252::<35801698773482960813348621808902645510007>>": "same run",
+    "statement 68 enum_init<core::panics::PanicResult::<(core::option::Option::<core::integer::u64>,)>, 1>: now enum_init<core::option::Option::<core::integer::u64>, 1>": "invalid Sierra"
+   }
   },
   "upstream": {
-   "sierra": "refused: function 0: at Sierra statement 59: this operation"
+   "casm": {
+    "haskell": "panic-results",
+    "rust": "panic-results"
+   },
+   "run": {
+    "status": "success",
+    "values": [
+     "49"
+    ]
+   },
+   "sierra": "panic-results",
+   "survivors": {
+    "line 10 column 28: 0 now 1": "same run",
+    "line 15 column 26: < now <=": "same run",
+    "statement 130 const_as_immediate<Const<u64, 0>>: now const_as_immediate<Const<i64, 3>>": "invalid Sierra",
+    "statement 148 enum_init<core::panics::PanicResult::<(core::integer::u64,)>, 1>: now function_call<user@core::panic_with_felt252>": "invalid Sierra",
+    "statement 168 struct_construct<Tuple<core::panics::Panic, Array<felt252>>>: operands": "invalid Sierra",
+    "statement 62 bounded_int_mul<BoundedInt<-9223372036854775807, 9223372036854775807>, BoundedInt<-1, -1>>: operands": "invalid Sierra"
+   }
   }
  },
  "tuple_struct": {
   "native": {
-   "casm": "refused: OBL-TARGET: range-check segment",
-   "sierra": "panic-results"
+   "casm": {
+    "haskell": "refused: OBL-TARGET: range-check segment",
+    "rust": "refused: OBL-TARGET: range-check segment"
+   },
+   "run": {
+    "status": "success",
+    "values": [
+     "22"
+    ]
+   },
+   "sierra": "panic-results",
+   "survivors": {
+    "line 11 column 21: > now >=": "same run",
+    "statement 120 return: operands": "invalid Sierra",
+    "statement 177 function_call<user@program::program::manhattan>: operands": "invalid Sierra",
+    "statement 200 enum_init<core::panics::PanicResult::<(core::integer::i64,)>, 1>: now function_call<user@core::panic_with_felt252>": "invalid Sierra",
+    "statement 95 i64_eq: operands": "same run"
+   }
   },
   "upstream": {
-   "casm": "refused: OBL-TARGET: range-check segment",
-   "sierra": "panic-results"
+   "casm": {
+    "haskell": "refused: OBL-TARGET: range-check segment",
+    "rust": "refused: OBL-TARGET: range-check segment"
+   },
+   "run": {
+    "status": "success",
+    "values": [
+     "22"
+    ]
+   },
+   "sierra": "panic-results",
+   "survivors": {
+    "line 11 column 21: > now >=": "same run",
+    "statement 205 return: operands": "invalid Sierra"
+   }
   }
  },
  "tx_nonce_hash": {
@@ -701,18 +1122,46 @@
  },
  "u128_math": {
   "native": {
-   "sierra": "refused: function 0: at Sierra statement 21: library function HairyCairoChecker.Impl.mulWitness"
+   "casm": {
+    "haskell": "panic-results",
+    "rust": "panic-results"
+   },
+   "run": {
+    "status": "success",
+    "values": [
+     "402969124290185155160749"
+    ]
+   },
+   "sierra": "panic-results",
+   "survivors": {
+    "statement 1 u128_overflowing_add: operands": "same run",
+    "statement 17 u128_overflowing_add: operands": "same run"
+   }
   },
   "upstream": {
-   "sierra": "refused: function 0: at Sierra statement 21: library function HairyCairoChecker.Impl.mulWitness"
+   "casm": {
+    "haskell": "panic-results",
+    "rust": "panic-results"
+   },
+   "run": {
+    "status": "success",
+    "values": [
+     "402969124290185155160749"
+    ]
+   },
+   "sierra": "panic-results",
+   "survivors": {
+    "statement 1 u128_overflowing_add: operands": "same run",
+    "statement 17 u128_overflowing_add: operands": "same run"
+   }
   }
  },
  "u16_math": {
   "native": {
-   "sierra": "refused: function 0: an entry with a gas counter, an array argument or an unknown result type"
+   "sierra": "refused: function 0: at Sierra entry 27: a recursive call"
   },
   "upstream": {
-   "sierra": "refused: function 0: an entry with a gas counter, an array argument or an unknown result type"
+   "sierra": "refused: function 0: at Sierra entry 27: a recursive call"
   }
  },
  "u256_checked_math": {
@@ -757,12 +1206,41 @@
  },
  "u32_math": {
   "native": {
-   "casm": "panic-results",
-   "sierra": "panic-results"
+   "casm": {
+    "haskell": "panic-results",
+    "rust": "panic-results"
+   },
+   "run": {
+    "status": "success",
+    "values": [
+     "4001508"
+    ]
+   },
+   "sierra": "panic-results",
+   "survivors": {
+    "statement 25 function_call<user@core::panic_with_const_felt252::<155785504323917466144735657540098748279>>: now function_call<user@core::panic_with_const_felt252::<155785504327651875780457110017927835511>>": "same run",
+    "statement 36 return: operands": "invalid Sierra",
+    "type Const<felt252, 155785504323917466144735657540098748279>: value": "same run"
+   }
   },
   "upstream": {
-   "casm": "panic-results",
-   "sierra": "panic-results"
+   "casm": {
+    "haskell": "panic-results",
+    "rust": "panic-results"
+   },
+   "run": {
+    "status": "success",
+    "values": [
+     "4001508"
+    ]
+   },
+   "sierra": "panic-results",
+   "survivors": {
+    "statement 16 u32_overflowing_add: operands": "same run",
+    "statement 29 return: operands": "invalid Sierra",
+    "statement 53 function_call<user@core::panic_with_felt252>: now enum_init<core::panics::PanicResult::<(core::integer::u32,)>, 0>": "invalid Sierra",
+    "type Const<felt252, 155785504327651875780457110017927835511>: value": "same run"
+   }
   }
  },
  "u512_divmod": {
@@ -775,20 +1253,50 @@
  },
  "u64_math": {
   "native": {
-   "casm": "panic-results",
-   "sierra": "panic-results"
+   "casm": {
+    "haskell": "panic-results",
+    "rust": "panic-results"
+   },
+   "run": {
+    "status": "success",
+    "values": [
+     "1"
+    ]
+   },
+   "sierra": "panic-results",
+   "survivors": {
+    "line 8 column 10: > now >=": "same run",
+    "line 9 column 11: - now +": "same run",
+    "statement 0 u64_wide_mul: operands": "same run",
+    "statement 43 function_call<user@core::panic_with_const_felt252::<155801121784903550401946791117314617207>>: now function_call<user@core::panic_with_const_felt252::<155801121783046687566683549401418067831>>": "same run"
+   }
   },
   "upstream": {
-   "casm": "panic-results",
-   "sierra": "panic-results"
+   "casm": {
+    "haskell": "panic-results",
+    "rust": "panic-results"
+   },
+   "run": {
+    "status": "success",
+    "values": [
+     "1"
+    ]
+   },
+   "sierra": "panic-results",
+   "survivors": {
+    "line 8 column 10: > now >=": "same run",
+    "line 9 column 11: - now +": "same run",
+    "statement 0 u64_wide_mul: operands": "same run",
+    "statement 7 u64_overflowing_add: operands": "same run"
+   }
   }
  },
  "u8_math": {
   "native": {
-   "sierra": "refused: function 0: at Sierra statement 44: a result wraps twice"
+   "sierra": "refused: function 1: the parameters do not match the source arguments"
   },
   "upstream": {
-   "sierra": "refused: function 0: at Sierra statement 49: a result wraps twice"
+   "sierra": "refused: function 1: the parameters do not match the source arguments"
   }
  },
  "uint_narrow": {

@@ -94,10 +94,12 @@ theorem source_covered {s : State} {ss : List State} (e : s.source cx = .ok ss) 
     cases e
     rcases Fact.holds_or f w with t | t
     · exact ⟨_, .head _, w, v, fun _ _ => rfl, Nat.le_refl _,
-        Known.append (hs := []) ⟨Fact.learn_sound kn.1 t, nofun⟩ kn, V, tr, ⟨k, le, run⟩,
+        Known.append (hs := []) ⟨novel_sound (Fact.learn_sound kn.1 t), nofun⟩ kn, V, tr,
+        ⟨k, le, run⟩,
         fun r h => h⟩
     · exact ⟨_, .tail _ (.head _), w, v, fun _ _ => rfl, Nat.le_refl _,
-        Known.append (hs := []) ⟨Fact.learn_sound kn.1 t, nofun⟩ kn, V, tr, ⟨k, le, run⟩,
+        Known.append (hs := []) ⟨novel_sound (Fact.learn_sound kn.1 t), nofun⟩ kn, V, tr,
+        ⟨k, le, run⟩,
         fun r h => h⟩
   · cases e
 
@@ -163,12 +165,18 @@ theorem exits_sound {s : State} {op : Impl} {args : List Cells} {es : List Exit}
     (kn : Known full H w s.facts s.heap)
     (fit : (args.all fun c => c.all (Term.below s.ints)) = true)
     (pre : (op.sem H).pre (args.map (cellsDen w)))
-    (rel : ((if op = .arrayAppend then recordSem full op.sem else op.sem) H).rel b
-      (args.map (cellsDen w)) outs) :
+    (rel : (relation full op H).rel b (args.map (cellsDen w)) outs) :
     ∃ x ∈ es, x.Of full H.heap s.ints w b outs := by
   unfold exits at e
+  unfold relation at rel
   split at e
   · next q => subst q; exact append_sound e kn (by simpa using rel)
+  next q =>
+  rw [ite_eq_right q] at rel
+  split at e
+  · next q =>
+    subst q
+    exact productRule_sound s.hints full H.heap s.facts s.ints args es w b outs e kn.1 fit pre rel
   · next q =>
     rw [ite_eq_right q] at rel
     obtain ⟨r, _, e⟩ := Option.bind_eq_some_iff.mp e
@@ -192,16 +200,19 @@ theorem invoke_covered {s : State} {op : Impl} {args : List Nat} {brs : List SBr
   case h_2 => cases e
   next es he =>
   cases e
-  simp only [Bool.or_eq_true, decide_eq_true_eq, not_or, Bool.not_eq_true,
-    Option.isSome_eq_false_iff, Option.isNone_iff_eq_none] at plain
+  simp only [Bool.or_eq_true, decide_eq_true_eq, not_or, Bool.not_eq_true] at plain
   simp only [Bool.and_eq_true] at ok
-  have code : recorded full cx.p cx.md s.pc = some (.invoke
-      (if op = .arrayAppend then recordSem full op.sem else op.sem) args (branchTargets s.pc brs))
-        :=
-    by
+  have code : recorded full cx.p cx.md s.pc = some (.invoke (relation full op) args
+      (branchTargets s.pc brs)) := by
+    have free : op ≠ .mulWitness → deferredAt cx.p cx.md s.pc = none := fun no => by
+      simpa [no] using plain.2
+    unfold relation
     split
-    · next q => subst q; exact recorded_append src plain.2
-    · next q => exact recorded_invoke src plain.2 plain.1 q
+    · next q => subst q; exact recorded_append src (free (by decide))
+    · next q =>
+      split
+      · next m => subst m; exact recorded_product src
+      · next m => exact recorded_invoke src (free m) plain.1 q
   have have_ := tr.get (get_map (cellsDen w) got)
   cases run with
   | ret a => rw [code] at a; cases a
@@ -210,15 +221,22 @@ theorem invoke_covered {s : State} {op : Impl} {args : List Nat} {brs : List SBr
     rw [code] at a; cases a
     rw [have_] at g; cases g
     have pre' : (op.sem H).pre (cells.map (cellsDen w)) := by
-      revert pre; split <;> exact id
+      revert pre; unfold relation
+      split
+      · exact id
+      · split
+        · next m => subst m; exact id
+        · exact id
     obtain ⟨x, mem, br', w', old, facts, stored, same⟩ := exits_sound he kn ok.2 pre' rel
     have scope := ok.1
     simp only [State.within, Bool.and_eq_true] at scope
-    have known : Known full H w' (x.facts ++ s.facts) (x.stored ++ s.heap) :=
-      Known.append ⟨facts, stored⟩ ⟨Holds.agree old scope.1.1.1 kn.1,
+    have known : Known full H w' (novel s.facts x.facts ++ s.facts) (x.stored ++ s.heap) :=
+      Known.append ⟨novel_sound facts, stored⟩ ⟨Holds.agree old scope.1.1.1 kn.1,
         fun h m => Stored.agree old (List.all_eq_true.mp scope.1.1.2 h m) (kn.2 h m)⟩
     refine ⟨_, List.mem_filterMap.mpr ⟨x, mem, by simp only [State.after, br', br]; rfl⟩, w', v,
-      old, Nat.le_add_right _ _, Known.append (hs := []) ⟨uniteDivisions_sound known.1 _ _,
+      old, Nat.le_add_right _ _, Known.append (hs := []) ⟨novel_sound fun f m =>
+        (List.mem_append.mp m).elim (uniteDivisions_sound known.1 _ _ f)
+          (sharpened_sound known.1 f),
         nofun⟩ known,
       _, ?_, ⟨n, by omega, rest⟩, ?_⟩
     · rw [map_set_all, map_drop, ← store_agree old scope.1.2, ← same]
@@ -405,16 +423,25 @@ theorem call_covered {gs : Guess} {T : List Point} {s : State} {f : SFunc} {args
 
 /-! ## The whole exploration -/
 
-theorem gather_ok {f : State → Except Stop (List Alt)} : ∀ {ss : List State} {as : List Alt},
-    gather f ss = .ok as → ∀ s ∈ ss, refuted s.facts = true ∨ ∃ bs, f s = .ok bs ∧ ∀ a ∈ bs, a ∈ as
+theorem results_den {s : State} (h : Holds w s.facts) (outs : List Cells) :
+    (s.results outs).map (cellsDen w) = outs.map (cellsDen w) := by
+  simp only [State.results, List.map_map]
+  refine List.map_congr_left fun x _ => ?_
+  simp only [Function.comp, cellsDen, words, List.map_map]
+  exact List.map_congr_left fun t _ => by
+    simp only [Function.comp, expand_eval (remainders_sound h s.hints) t]
+
+theorem gatherAll_ok {f : State → Except Stop (List Alt)} : ∀ {ss : List State} {as : List Alt},
+    gatherAll f ss = .ok as → ∀ s ∈ ss, refuted s.facts = true ∨
+      ∃ bs, f s = .ok bs ∧ ∀ a ∈ bs, a ∈ as
   | [], _, _, _, m => by cases m
   | t :: ts, as, e, s, m => by
-    simp only [gather] at e
+    simp only [gatherAll] at e
     split at e
     · next no =>
       rcases List.mem_cons.mp m with rfl | m
       · exact .inl no
-      · exact gather_ok e s m
+      · exact gatherAll_ok e s m
     · split at e
       · cases e
       · next bs hb =>
@@ -424,8 +451,15 @@ theorem gather_ok {f : State → Except Stop (List Alt)} : ∀ {ss : List State}
           cases e
           rcases List.mem_cons.mp m with rfl | m
           · exact .inr ⟨bs, hb, fun a h => List.mem_append_left _ h⟩
-          · refine (gather_ok hc s m).imp_right fun ⟨ds, a, b⟩ => ⟨ds, a, fun x h => ?_⟩
+          · refine (gatherAll_ok hc s m).imp_right fun ⟨ds, a, b⟩ => ⟨ds, a, fun x h => ?_⟩
             exact List.mem_append_right _ (b x h)
+
+theorem gather_ok {f : State → Except Stop (List Alt)} {ss : List State} {as : List Alt}
+    (e : gather f ss = .ok as) (s : State) (m : s ∈ ss) :
+    refuted s.facts = true ∨ ∃ bs, f s = .ok bs ∧ ∀ a ∈ bs, a ∈ as := by
+  unfold gather at e; split at e
+  · cases List.mem_singleton.mp m; exact .inr ⟨_, e, fun _ h => h⟩
+  · exact gatherAll_ok e s m
 
 /-- One step and then the claims of the next states. -/
 theorem Covered.goal {s : State} {ss : List State} {as : List Alt} (h : s.Covered cx full H N ss)
@@ -481,7 +515,8 @@ theorem explore_sound {gs : Guess} {T : List Point}
           cases code.symm.trans a
           rw [tr.get (get_map (cellsDen w) got)] at b; cases b
           have fin := fun cut => SCfg.ending_sound (P := cx.P) (cut := cut) done w v
-          exact ⟨x.den w v, ⟨_, .head _, w, v, fun _ _ => rfl, kn, rfl, rfl⟩,
+          exact ⟨x.den w v, ⟨_, .head _, w, v, fun _ _ => rfl, kn,
+              (results_den kn.1 _).symm, rfl⟩,
             Shows.congr (fun cut => (fin cut).1) (ending_shows x w v (fin none).2)⟩
     · split at e
       · next src => exact go (fun _ => invoke_covered src) e

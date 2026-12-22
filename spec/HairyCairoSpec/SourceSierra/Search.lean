@@ -110,37 +110,60 @@ def cert (names : List (List Nat)) : List Rat × Rat → Cert
       prods := (xs.zip names).filterMap fun (x, is) =>
         if x = 0 then none else some ((x * den).num.toNat, is) }
 
-/-- Looks for a certificate. With `all` every fact takes part, as a contradiction needs. -/
-def bound (fs : List Fact) (t : Term) (all : Bool := false) : Option Cert :=
+/-- Facts that share no monomial with the others in groups of their own. -/
+def groups : Nat → List (Nat × Row) → List (List (Nat × Row))
+  | 0, rows => [rows]
+  | _, [] => []
+  | fuel + 1, r :: rows =>
+    let own := reach 8 (r :: rows) (r.2.coeffs.map (·.1))
+    let rest := rows.filter fun x => !own.any (·.1 == x.1)
+    own :: groups fuel rest
+
+/-- Looks for a certificate from the rows `near`. The second attempt multiplies facts. -/
+def attempt (fs : List Fact) (rows near : List (Nat × Row)) (goal : Row) : Option Cert :=
+  let ones := near.map fun r => ([r.1], r.2)
+  match combine (ones.map (·.2)).toArray goal with
+  | some x => some (cert (ones.map (·.1)) x)
+  | none =>
+    let hard := ((goal :: near.map (·.2)).flatMap fun r => r.coeffs.map (·.1)).filter nonlinear
+    if hard.isEmpty then none else
+    let xs := (hard.flatMap vars).eraseDups
+    let close := rows.filter fun r => r.2.coeffs.any fun c => (vars c.1).any xs.contains
+    let terms : List (Nat × Term) := close.filterMap fun r => match fs[r.1]? with
+      | some (Fact.nonneg f) => some (r.1, f)
+      | _ => none
+    let monos := ((goal :: close.map (·.2)).flatMap fun r => r.coeffs.map (·.1)).eraseDups
+    let pairs := terms.flatMap fun a => terms.filterMap fun b =>
+      if a.1 ≤ b.1 then
+        let r := row (Lean.Grind.CommRing.Expr.mul a.2 b.2).toPoly
+        if r.coeffs.all fun c => monos.contains c.1 then some ([a.1, b.1], r) else none
+      else none
+    let rows := close.map (fun r => ([r.1], r.2)) ++ pairs
+    (combine (rows.map (·.2)).toArray goal).map (cert (rows.map (·.1)))
+
+/-- The facts with their positions. -/
+def rowsOf (fs : List Fact) : List (Nat × Row) := fs.zipIdx.filterMap fun
+  | (.nonneg f, i) => some (i, row f.toPoly)
+  | _ => none
+
+/-- Looks for a certificate that a term is not negative. -/
+def bound (fs : List Fact) (t : Term) : Option Cert :=
   let goal := row t.toPoly
   if goal.coeffs.isEmpty && decide (0 ≤ goal.const) then some { slack := goal.const.toNat } else
-  let rows := fs.zipIdx.filterMap fun
-    | (.nonneg f, i) => some (i, row f.toPoly)
-    | _ => none
+  let rows := rowsOf fs
   match rows.find? fun r => r.2.coeffs == goal.coeffs && decide (r.2.const ≤ goal.const) with
   | some (i, r) => some { slack := (goal.const - r.const).toNat, prods := [(1, [i])] }
+  | none => attempt fs rows (reach 8 rows (goal.coeffs.map (·.1))) goal
+
+/-- Looks for a contradiction. A constant fact that is false gives it at once. Otherwise it comes
+from one group, because no factor connects two groups. -/
+def contradiction (fs : List Fact) : Option Cert :=
+  let rows := rowsOf fs
+  match rows.find? fun r => r.2.coeffs.isEmpty && decide (r.2.const < 0) with
+  | some (i, r) => some { scale := (-r.const - 1).toNat, prods := [(1, [i])] }
   | none =>
-    let near := if all then rows else reach 8 rows (goal.coeffs.map (·.1))
-    let ones := near.map fun r => ([r.1], r.2)
-    let first := combine (ones.map (·.2)).toArray goal
-    match first with
-    | some x => some (cert (ones.map (·.1)) x)
-    | none =>
-      let hard := ((goal :: near.map (·.2)).flatMap fun r => r.coeffs.map (·.1)).filter nonlinear
-      if hard.isEmpty then none else
-      let xs := (hard.flatMap vars).eraseDups
-      let close := rows.filter fun r => r.2.coeffs.any fun c => (vars c.1).any xs.contains
-      let terms : List (Nat × Term) := close.filterMap fun r => match fs[r.1]? with
-        | some (Fact.nonneg f) => some (r.1, f)
-        | _ => none
-      let monos := ((goal :: close.map (·.2)).flatMap fun r => r.coeffs.map (·.1)).eraseDups
-      let pairs := terms.flatMap fun a => terms.filterMap fun b =>
-        if a.1 ≤ b.1 then
-          let r := row (Lean.Grind.CommRing.Expr.mul a.2 b.2).toPoly
-          if r.coeffs.all fun c => monos.contains c.1 then some ([a.1, b.1], r) else none
-        else none
-      let rows := close.map (fun r => ([r.1], r.2)) ++ pairs
-      (combine (rows.map (·.2)).toArray goal).map (cert (rows.map (·.1)))
+    let open_ := rows.filter fun r => !r.2.coeffs.isEmpty
+    (groups open_.length open_).findSome? fun near => attempt fs rows near ⟨[], -1⟩
 
 /-- A monomial as a term. -/
 def ofMon : Mon → Term
@@ -186,7 +209,7 @@ def refuted (fs : List Fact) : Bool :=
       | _ => false
     | .differ t => Search.related t (.num 0) 0
     | _ => false) ||
-  match Search.bound fs (.num (-1)) true with
+  match Search.contradiction fs with
   | some c => proves fs (.num (-1)) c
   | none => false
 
@@ -216,23 +239,32 @@ theorem refuted_sound (ok : refuted fs = true) : ¬ Holds w fs := by
     · exact absurd_sound ok h
     · cases ok
 
-/-- The residue of `t` is shown to be zero. -/
-def vanishes (fs : List Fact) (t : Term) : Bool :=
+/-- The residue of `t` is zero by itself or by one fact. This is the fast part of `vanishes`. -/
+def sameResidue (fs : List Fact) (t : Term) : Bool :=
   Search.related t (.num 0) 0 ||
   fs.any (fun
     | .same y => Search.related t y 1 || Search.related t y (-1)
-    | _ => false) ||
-  (atLeast fs t && atLeast fs (.neg t))
+    | _ => false)
 
-theorem vanishes_sound (h : Holds w fs) (ok : vanishes fs t = true) :
+theorem sameResidue_sound (h : Holds w fs) (ok : sameResidue fs t = true) :
     Felt.ofInt (t.eval w) = 0 := by
-  simp only [vanishes, Bool.or_eq_true, List.any_eq_true, Bool.and_eq_true] at ok
-  rcases ok with (ok | ⟨f, mem, ok⟩) | ⟨a, b⟩
+  simp only [sameResidue, Bool.or_eq_true, List.any_eq_true] at ok
+  rcases ok with ok | ⟨f, mem, ok⟩
   · exact related_sound ok (by simp only [Term.eval]; rfl)
   · have own := h f mem
     split at ok
     · rcases (Bool.or_eq_true _ _ |>.mp ok) with ok | ok <;> exact related_sound ok own
     · cases ok
+
+/-- The residue of `t` is shown to be zero. -/
+def vanishes (fs : List Fact) (t : Term) : Bool :=
+  sameResidue fs t || (atLeast fs t && atLeast fs (.neg t))
+
+theorem vanishes_sound (h : Holds w fs) (ok : vanishes fs t = true) :
+    Felt.ofInt (t.eval w) = 0 := by
+  simp only [vanishes, Bool.or_eq_true, Bool.and_eq_true] at ok
+  rcases ok with ok | ⟨a, b⟩
+  · exact sameResidue_sound h ok
   · have a := atLeast_sound h a
     have b := atLeast_sound h b
     simp only [Term.eval] at b

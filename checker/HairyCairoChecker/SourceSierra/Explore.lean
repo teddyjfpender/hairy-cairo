@@ -52,6 +52,8 @@ structure Alt where
   outs : List Cells
   /-- How the source ends. -/
   ending : SEnd
+  /-- Divisions that Sierra computed. Untrusted. -/
+  hints : List Division := []
 
 /-- What holds in a world. -/
 def Known (full : Prop) (H : RunContext) (w : World) (fs : List Fact) (hs : List Stored) : Prop :=
@@ -117,6 +119,18 @@ noncomputable def Point.goal (P : Cairo.Program) (full : Prop) (H : RunContext) 
 
 /-! ## Exploration -/
 
+/-- A constant fact that is true. It says nothing, and a long program collects many. -/
+def idle : Fact → Bool
+  | .nonneg t => match t.toPoly with | .num k => decide (0 ≤ k) | _ => false
+  | .same t => match t.toPoly with | .num k => decide (k % PRIME = 0) | _ => false
+  | .differ _ => false
+
+/-- The facts of `new` that add something to `old`. -/
+def novel (old new : List Fact) : List Fact := new.filter fun f => !old.contains f && !idle f
+
+theorem novel_sound {w : World} {old new : List Fact} (h : Holds w new) : Holds w (novel old new) :=
+  fun f m => h f (List.mem_filter.mp m).1
+
 /-- What an exploration works on. -/
 structure Context where
   /-- The Sierra program. -/
@@ -136,22 +150,47 @@ inductive Stop where
   | refuse (pc : Nat) (why : String)
 
 /-- Explores several states and drops the impossible ones. -/
-def gather (f : State → Except Stop (List Alt)) : List State → Except Stop (List Alt)
+def gatherAll (f : State → Except Stop (List Alt)) : List State → Except Stop (List Alt)
   | [] => .ok []
   | s :: ss =>
-    if refuted s.facts then gather f ss
+    if refuted s.facts then gatherAll f ss
     else match f s with
       | .error e => .error e
-      | .ok as => match gather f ss with
+      | .ok as => match gatherAll f ss with
         | .error e => .error e
         | .ok bs => .ok (as ++ bs)
+
+/-- `gatherAll`. The only next state is not tested, because a test costs more than a step. -/
+def gather (f : State → Except Stop (List Alt)) : List State → Except Stop (List Alt)
+  | [s] => f s
+  | ss => gatherAll f ss
+
+/-- Bounds that a new fact gives to a term that is not zero. -/
+def sharpened (new old : List Fact) : List Fact :=
+  if new.isEmpty then [] else old.flatMap fun
+    | .differ t => if new.any fun f => f matches .nonneg _ then apartFacts (new ++ old) t else []
+    | _ => []
+
+theorem sharpened_sound {w : World} {new old : List Fact} (h : Holds w (new ++ old)) :
+    Holds w (sharpened new old) := by
+  unfold sharpened
+  split
+  · nofun
+  · intro f m
+    obtain ⟨g, mem, m⟩ := List.mem_flatMap.mp m
+    split at m
+    · split at m
+      · exact apartFacts_sound h (h _ (List.mem_append_right _ mem)) f m
+      · cases m
+    · cases m
 
 /-- The state after one exit of a library function. -/
 def State.after (s : State) (targets : List (Nat × List Nat)) (args : List Nat) (e : Exit) :
     Option State :=
   (targets[e.branch]?).map fun t =>
-    let facts := e.facts ++ s.facts
-    { ints := s.ints + e.fresh, facts := uniteDivisions facts e.hints s.hints ++ facts,
+    let facts := novel s.facts e.facts ++ s.facts
+    let more := uniteDivisions facts e.hints s.hints ++ sharpened (novel s.facts e.facts) s.facts
+    { ints := s.ints + e.fresh, facts := novel facts more ++ facts,
       heap := e.stored ++ s.heap,
       hints := e.hints ++ s.hints, pc := t.1, store := (s.store.drop args).setAll t.2 e.outs,
       src := s.src }
@@ -169,6 +208,7 @@ def appendExits (s : State) : List Cells → Option (List Exit)
 /-- The exits of a statement. -/
 def exits (s : State) (op : Impl) (args : List Cells) : Option (List Exit) :=
   if op = .arrayAppend then appendExits s args
+  else if op = .mulWitness then productRule s.hints s.facts s.ints args
   else (ruleFor op).bind fun r => r.1 s.facts s.ints args
 
 /-- A fact is shown. -/
@@ -220,8 +260,10 @@ def State.back (s : State) (c : Point) (vals : List Term) (args xs : List Nat) (
   let g := c.names' s vals
   { s with
     ints := s.ints + (a.ints - c.ints)
-    facts := (a.facts.map (Fact.subst g)).filter (fun f => !s.facts.contains f) ++ s.facts
+    facts := novel s.facts (a.facts.map (Fact.subst g)) ++ s.facts
     heap := (a.heap.map fun h => ⟨h.start.subst g, h.cells.map (Term.subst g)⟩) ++ s.heap
+    hints := (a.hints.map fun d =>
+      ⟨d.by_.subst g, d.quot.subst g, d.rem.subst g, d.whole.subst g⟩) ++ s.hints
     pc := s.pc + 1
     store := (s.store.drop args).setAll xs (a.outs.map fun x => x.map (Term.subst g))
     src := resumeAt s.src (a.ending.subst g) c.fn }
@@ -237,8 +279,8 @@ structure Guess where
 def State.source (cx : Context) (s : State) : Except Stop (List State) :=
   match s.src.step cx.P s.facts s.hints with
   | .go c => .ok [{ s with src := c }]
-  | .ask f => .ok [{ s with facts := f.learn s.facts ++ s.facts },
-      { s with facts := f.neg.learn s.facts ++ s.facts }]
+  | .ask f => .ok [{ s with facts := novel s.facts (f.learn s.facts) ++ s.facts },
+      { s with facts := novel s.facts (f.neg.learn s.facts) ++ s.facts }]
   | .refuse why => .error (.refuse s.pc why)
 
 /-- The states after a call through the table. -/
@@ -255,19 +297,27 @@ def State.call (gs : Guess) (cx : Context) (T : List Point) (s : State) (f : SFu
       | none => .error (.need (gs.propose cx s f g cells))
     else .error (.refuse s.pc "a variable out of scope")
 
-/-- The states after a library function. -/
+/-- The states after a library function. A product counts only if its token is verified in the same
+function. The other deferred relations are refused. -/
 def State.invoke (cx : Context) (s : State) (op : Impl) (args : List Nat) (brs : List SBranch) :
     Except Stop (List State) :=
   match s.store.get args with
   | none => .error (.refuse s.pc "a missing variable")
   | some cells =>
     if s.within && cells.all (fun c => c.all (Term.below s.ints)) then
-      if op = .inverse || (deferredAt cx.p cx.md s.pc).isSome then
+      if op = .inverse || ((deferredAt cx.p cx.md s.pc).isSome &&
+          !(op = .mulWitness && pairedAt cx.p cx.md s.pc)) then
         .error (.refuse s.pc s!"library function {repr op}")
       else match exits s op cells with
         | some es => .ok (es.filterMap (s.after (branchTargets s.pc brs) args))
         | none => .error (.refuse s.pc s!"library function {repr op} on these arguments")
     else .error (.refuse s.pc "a variable out of scope")
+
+/-- Results that are the lower limb of a product without an upper limb are written as the product.
+The caller then sees them in terms of its arguments. -/
+def State.results (s : State) (outs : List Cells) : List Cells :=
+  let known := remainders s.facts s.hints
+  outs.map fun x => x.map (expand known)
 
 /-- **All endings from a state on.** -/
 def explore (gs : Guess) (cx : Context) (T : List Point) : Nat → State → Except Stop (List Alt)
@@ -281,7 +331,7 @@ def explore (gs : Guess) (cx : Context) (T : List Point) : Nat → State → Exc
     | some (.ret args) => match s.src.ending? with
       | none => go (s.source cx)
       | some e => match s.store.get args with
-        | some outs => .ok [⟨s.ints, s.facts, s.heap, outs, e⟩]
+        | some outs => .ok [⟨s.ints, s.facts, s.heap, s.results outs, e, s.hints⟩]
         | none => .error (.refuse s.pc "a missing variable")
     | some (.invoke ..) => match sourceAt cx.p cx.md s.pc with
       | some (op, args, brs) => go (s.invoke cx op args brs)

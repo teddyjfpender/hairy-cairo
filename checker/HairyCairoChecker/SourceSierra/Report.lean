@@ -66,7 +66,9 @@ def accept (src : ByteArray) (sierra : Json) : Except String (Accepted src) := d
   | .ok a => .ok a
   | .error exact => match run .family with
     | .ok a => .ok a
-    | .error e => .error s!"{e} (exact policy: {exact})"
+    | .error e =>
+      let unread := (e.splitOn unreadable).length > 1
+      .error (if unread then s!"{exact} (other policy: {e})" else s!"{e} (other policy: {exact})")
 
 /-- The report. -/
 def Accepted.json {src : ByteArray} (a : Accepted src) : Json :=

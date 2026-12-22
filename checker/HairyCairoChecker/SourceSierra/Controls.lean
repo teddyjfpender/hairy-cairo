@@ -9,6 +9,7 @@ import HairyCairoSpec.Cairo.SourceExamples
   not true of everything.
 * The refusals: exchanged operands, another constant, another operation, another parameter order,
   and two functions of equal type exchanged in the table.
+* `unverified_refused`: a 128-bit product whose token is not verified in the same function.
 * `contradiction_refused`: a proposed cut point with a false fact applies to no call.
 * `stop_runs`: a run of a panicking program that records its appends, so a claim with
   `full := True` is not empty. It ends with the exact words of the panic in memory.
@@ -90,6 +91,21 @@ theorem table_checked :
     (check two {} .deterministic (bytes twoText) [(0, 0), (1, 1)] []).isOk = true ∧
     (check two {} .deterministic (bytes twoText) [(0, 1), (1, 0)] []).isOk = false := by
   decide +kernel
+
+/-! ## Products -/
+
+/-- **A product needs its verifier.** The machine relation of `u128_guarantee_mul` alone does not
+bind the two limbs, so the check refuses a token that no statement of the same function verifies. -/
+theorem unverified_refused {cx : Context} {s : State} {args : List Nat} {brs : List SBranch}
+    (deferred : (deferredAt cx.p cx.md s.pc).isSome = true)
+    (unpaired : pairedAt cx.p cx.md s.pc = false) :
+    (s.invoke cx .mulWitness args brs).isOk = false := by
+  unfold State.invoke
+  split
+  · rfl
+  · simp only [deferred, unpaired, Bool.and_false, Bool.not_false, Bool.and_true, Bool.or_true,
+      ite_true]
+    split <;> rfl
 
 /-! ## Cut points -/
 

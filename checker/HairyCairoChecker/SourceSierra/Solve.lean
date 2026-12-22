@@ -105,17 +105,20 @@ def generaliseAll : List SV → Nat → List SV × Nat × List Fact
     (r.1 :: q.1, q.2.1, r.2.2 ++ q.2.2)
 end
 
-/-- The range of a Sierra integer type. -/
-def intType (p : V1.Sierra) (t : Nat) : Option Cairo.IntTy :=
-  (p.types.lookup t).bind fun d => Cairo.IntTy.all.find? fun i =>
-    d.generic == (if i.signed then "i" else "u") ++ toString i.width.bits
+/-- The range of a Sierra integer type, also under `NonZero`. -/
+def typeFacts (p : V1.Sierra) (t : Nat) (c : Term) : Option (List Fact) :=
+  let range := fun t => (p.rangeOf t).map fun (lo, hi) =>
+    [Fact.nonneg (.sub c (.num lo)), .nonneg (.sub (.num (hi - 1)) c)]
+  match p.types.lookup t with
+  | some ⟨"NonZero", [a]⟩ => (typeArg a).bind fun t => (range t).map (.differ c :: ·)
+  | _ => range t
 
-/-- A new variable for a cell, with the least range that the caller can show. A constant tag of a
-larger value stays. -/
+/-- A new variable for a cell, with the range of its type or else the least range that the caller
+can show. A constant tag of a larger value stays. -/
 def generaliseCell (p : V1.Sierra) (fs : List Fact) (type : Nat) (single : Bool) (c : Term)
     (n : Nat) : Term × Nat × List Fact :=
-  match (if single then intType p type else none) with
-  | some i => (.var n, n + 1, rangeOf i (.var n))
+  match (if single then (typeFacts p type c).filter fun r => r.all (shows fs) else none) with
+  | some _ => (.var n, n + 1, (typeFacts p type (.var n)).getD [])
   | none => match c, single with
     | .num k, false => (.num k, n, [])
     | c, _ =>

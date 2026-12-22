@@ -75,6 +75,21 @@ theorem recorded_invoke {op : Impl} {args : List Nat} {brs : List SBranch}
   simp only [recorded, Automatic.ordinary src hd hi, Option.map_some, this, Bool.false_eq_true,
     ite_false]
 
+/-- A product. Its relation holds the arithmetic that the verifier of the token enforces. -/
+theorem recorded_product {args : List Nat} {brs : List SBranch}
+    (src : sourceAt p md i = some (.mulWitness, args, brs)) :
+    recorded full p md i = some (.invoke (fun _ => guaranteedMul) args (branchTargets i brs)) := by
+  have no : isAppend p md i = false := by unfold isAppend; rw [src]
+  have code : strictMeaning p md i =
+      some (.invoke (fun _ => guaranteedMul) args (branchTargets i brs)) := by
+    simp [strictMeaning, exportsAt, arithmeticMeaning, deferredAt, src, Refine.productDeferred]
+  simp only [recorded, code, Option.map_some, no, Bool.false_eq_true, ite_false]
+
+/-- **The accepted relation of a library function**, with recorded appends and checked products. -/
+def relation (full : Prop) (op : Impl) : ExecSem :=
+  if op = .arrayAppend then recordSem full op.sem
+  else if op = .mulWitness then fun _ => guaranteedMul else op.sem
+
 /-- An append. -/
 theorem recorded_append {args : List Nat} {brs : List SBranch}
     (src : sourceAt p md i = some (.arrayAppend, args, brs)) (hd : deferredAt p md i = none) :

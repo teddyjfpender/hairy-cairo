@@ -1,20 +1,23 @@
 """Run the source-to-Sierra check on the corpus, and require that it refuses wrong programs.
 
-For each corpus program and front end this compiles the Cairo file without gas, and runs
-`hc-check source-sierra` on the file and the Sierra. If the check accepts, the Sierra is compiled to
-CASM and `hc-check source-casm` decides the claim from the source bytes to the CASM.
+For each corpus program this compiles the Cairo file without gas with both front ends (the pinned
+2.22.0 compiler and `hc-hs`), and runs `hc-check source-sierra` on the file and the Sierra. If the check
+accepts, both backends (`hc` and `hc-hs`) compile the Sierra to CASM, `hc-check source-casm` decides the
+claim from the source bytes to each CASM, and `main` runs once, so that the claim speaks about a run.
+That makes four routes. A result is `exact` (equal outcomes), `panic-results` (equal outcomes up to the
+words of a panic) or a refusal with its reason.
 
-| Route | Front end | Backend |
-| --- | --- | --- |
-| upstream | the pinned 2.22.0 compiler | `hc` (Rust) |
-| native | `hc-hs` | `hc-hs` |
+Wrong programs must be refused:
 
-`CONTROLS` are pairs of texts that differ in one place. The Sierra of each text must be accepted for
-its own text and refused for the other one. `edits` changes the Sierra itself.
+* `CONTROLS` are pairs of texts that differ in one place. The Sierra of each text must be accepted for
+  its own text and refused for the other one. `edits` changes the Sierra itself.
+* `REFUSED` are texts whose own Sierra must be refused, because a rule of the check excludes them.
+* `sierra_mutants` and `source_mutants` change one place in an accepted corpus program or its text. An
+  accepted mutant must be in `survivors` of tools/source_sierra.json, which lists them for review.
 
-tools/source_sierra.json records the result for each program, and a full run fails if anything
-differs. Use --update after a review. This tool only reports. The proofs are in
-checker/HairyCairoChecker/SourceSierra. Needs `make corpus lean hs rs`.
+tools/source_sierra.json records everything, and a full run fails if anything differs. Use --update after
+a review. This tool only reports. The proofs are in checker/HairyCairoChecker/SourceSierra. Needs
+`make corpus lean hs rs`.
 """
 import argparse
 from collections import Counter
@@ -22,6 +25,7 @@ from concurrent.futures import ThreadPoolExecutor
 import json
 import os
 from pathlib import Path
+import re
 import subprocess
 import sys
 import tempfile
@@ -31,12 +35,24 @@ ROOT = Path(__file__).resolve().parents[1]
 CORPUS = ROOT / "build/targets/2.22.0/corpus"
 EXPECTED = ROOT / "tools/source_sierra.json"
 ROUTES = ("upstream", "native")
+BACKENDS = ("rust", "haskell")
 SUB = "fn f(x: u8, y: u8) -> u8 {\n    x - y\n}\n"
 WORD = "fn f(x: u8, y: u8) -> u8 {\n    assert(x < y, 'zero');\n    x\n}\n"
 CALLS = ("fn a(x: felt252) -> felt252 {\n    x + 1\n}\nfn b(x: felt252) -> felt252 {\n    x + 2\n}\n"
          "fn f(x: felt252) -> felt252 {\n    a(x) * 3 + b(x)\n}\n")
 CHECKED = "use core::num::traits::WrappingAdd;\nfn f(x: u32, y: u32) -> u32 {\n    x + y\n}\n"
 SIGNED = "fn f(x: i64, y: i64) -> i64 {\n    x - y\n}\n"
+# The typing gate has one enum with payloads as an argument type, the `Shape` of the corpus.
+MATCH = ("#[derive(Drop, Copy)]\nenum Shape {\n    Square: u32,\n    Rect: (u32, u32),\n    Empty,\n}\n"
+         "fn f(s: Shape) -> u32 {\n    match s {\n        Shape::Square(x) => x,\n"
+         "        Shape::Rect((x, y)) => x / 2 + y / 4,\n        Shape::Empty => 7,\n    }\n}\n")
+FIELDS = ("#[derive(Copy, Drop)]\nstruct S {\n    a: felt252,\n    b: felt252,\n}\n"
+          "fn f(s: S) -> S {\n    S { a: s.b, b: s.a + 1 }\n}\n")
+CHOICE = "fn f(x: Option<u8>, y: u8) -> u8 {\n    match x {\n        Some(v) => v - y,\n        None => y,\n    }\n}\n"
+NEGATE = "fn f(x: i8, y: i8) -> i8 {\n    -x + y\n}\n"
+SIGNS = "fn f(x: i32, y: i32) -> i32 {\n    x / y\n}\n"
+WIDE = "fn f(x: u128, y: u128) -> u128 {\n    x * y + x\n}\n"
+NARROW = "fn f(x: felt252) -> Option<i16> {\n    x.try_into()\n}\n"
 # The first text of each pair is the original.
 CONTROLS = {
     "swapped operands": (SUB, SUB.replace("x - y", "y - x")),
@@ -48,8 +64,24 @@ CONTROLS = {
     "dropped assertion": (WORD, WORD.replace("    assert(x < y, 'zero');\n", "")),
     "weaker comparison": ("fn f(x: u8, y: u8) -> bool {\n    x < y\n}\n",
                           "fn f(x: u8, y: u8) -> bool {\n    x <= y\n}\n"),
+    "another match arm": (MATCH, MATCH.replace("Empty => 7", "Empty => 6")),
+    "exchanged payload fields": (MATCH, MATCH.replace("x / 2 + y / 4", "y / 2 + x / 4")),
+    "exchanged struct fields": (FIELDS, FIELDS.replace("a: s.b, b: s.a + 1", "a: s.a + 1, b: s.b")),
+    "another option arm": (CHOICE, CHOICE.replace("None => y", "None => 0")),
+    "dropped negation": (NEGATE, NEGATE.replace("-x", "x")),
+    "remainder for quotient": (SIGNS, SIGNS.replace("x / y", "x % y")),
+    "swapped signed division": (SIGNS, SIGNS.replace("x / y", "y / x")),
+    "other product": (WIDE, WIDE.replace("x * y + x", "x * x + y")),
+    "other target type": (NARROW, NARROW.replace("i16", "i8")),
     "exchanged functions of equal type": (CALLS, CALLS.replace("fn a", "fn c").replace(
         "fn b", "fn a").replace("fn c", "fn b")),
+}
+
+
+# Texts that the check must refuse with their own Sierra, and a part of the reason.
+REFUSED = {
+    "value and `ref` parameters": ("fn f(x: felt252, ref y: felt252) {\n    y = y - x;\n}\n", "written order"),
+    "bitwise operation": ("fn f(x: u8, y: u8) -> u8 {\n    x & y\n}\n", "parameters"),
 }
 
 
@@ -84,18 +116,63 @@ def verdict(options, command, *files):
 def short(answer):
     if answer["result"] == "accepted":
         return answer["policy"]
-    return "refused: " + answer["reason"].split(" (exact policy")[0].replace("\n", " ")[:160]
+    return "refused: " + answer["reason"].split(" (other policy")[0].replace("\n", " ")[:160]
 
 
-def casm(route, source, program, scratch, options):
+def casm(backend, source, program, scratch, options):
     """From the bytes to the CASM of one backend."""
     out, cert, costs = (scratch / x for x in ("casm.json", "cert.json", "costs.json"))
-    if route == "upstream":
+    if backend == "rust":
         run(options.rust, "compile", program, "-o", out, "--cert-v1", cert, "--no-gas", "--claims", "registry")
     else:
         run(options.hs, "compile-sierra", program, "-o", out, "--cert-v1", cert, "--no-gas", "--claims", "registry")
     run(options.oracle, "gas-costs", program, "-o", costs)
     return verdict(options, "source-casm", source, program, out, cert, costs)
+
+
+def witness(program, options):
+    """Runs `main`. An accepted program without a run would have an empty claim."""
+    done = subprocess.run(list(map(str, (options.oracle, "run", program, "--no-gas"))),
+                          text=True, capture_output=True, timeout=600)
+    require(done.returncode == 0, f"no run: {done.stderr[-400:]}")
+    row = json.loads(done.stdout)
+    return {"status": row["status"], "values": row["values"]}
+
+
+def same_run(expected, changed, options, route, scratch):
+    """Compares the run of an accepted mutant. A mutant can be Sierra that the pinned compiler refuses."""
+    kind, content = changed
+    path = scratch / "survivor.json"
+    if kind == "sierra":
+        path.write_text(json.dumps(content))
+    else:
+        (scratch / "survivor.cairo").write_text(content)
+        sierra(route, scratch / "survivor.cairo", path, options)
+    try:
+        return "same run" if witness(path, options) == expected else ""
+    except ValueError:
+        return "invalid Sierra"
+
+
+def mutate(row, options, route, source, program, scratch):
+    """Checks mutants of an accepted program. Records the accepted ones and returns the number of all."""
+    count, accepted = 0, []
+    text = source.read_text()
+    sierras = spread(list(sierra_mutants(json.loads(program.read_bytes()))), options.mutants)
+    for label, changed in sierras:
+        (scratch / "mutant.json").write_text(json.dumps(changed))
+        answer = verdict(options, "source-sierra", source, scratch / "mutant.json")
+        accepted += [(label, ("sierra", changed))] if answer["result"] == "accepted" else []
+        count += 1
+    for label, changed in spread(list(source_mutants(text)), options.mutants):
+        (scratch / "mutant.cairo").write_text(changed)
+        answer = verdict(options, "source-sierra", scratch / "mutant.cairo", program)
+        accepted += [(label, ("source", changed))] if answer["result"] == "accepted" else []
+        count += 1
+    # An accepted mutant must also give the results of the original when `main` runs.
+    row["survivors"] = {label: same_run(row["run"], files, options, route, scratch) for label, files in accepted}
+    require(all(row["survivors"].values()), f"an accepted mutant of {source.parent.name} runs differently")
+    return count
 
 
 def check(job):
@@ -108,14 +185,98 @@ def check(job):
             sierra(route, source, program, options)
         except ValueError:
             # A program can need gas. The recorded result shows any other failure.
-            return name, route, {"sierra": "refused: the compiler refuses it without gas"}, 0.0
+            return name, route, {"sierra": "refused: the compiler refuses it without gas"}, 0.0, 0
         start = time.monotonic()
         answer = verdict(options, "source-sierra", source, program)
         seconds = time.monotonic() - start
-        result = {"sierra": short(answer)}
+        result, mutants = {"sierra": short(answer)}, 0
         if answer["result"] == "accepted":
-            result["casm"] = short(casm(route, source, program, scratch, options))
-    return name, route, result, seconds
+            result["casm"] = {b: short(casm(b, source, program, scratch, options)) for b in BACKENDS}
+            result["run"] = witness(program, options)
+            mutants = mutate(result, options, route, source, program, scratch)
+    return name, route, result, seconds, mutants
+
+
+def spread(rows, most):
+    """At most `most` rows, evenly spaced. Zero means all."""
+    if most == 0 or len(rows) <= most:
+        return rows
+    return [rows[i * len(rows) // most] for i in range(most)]
+
+
+# These give their cells on, so an exchange changes nothing or only the types of Sierra.
+COPIES = {"store_temp", "store_local", "dup", "drop", "rename", "snapshot_take", "branch_align", "jump",
+          "struct_construct", "struct_deconstruct", "upcast", "bool_to_felt252", "disable_ap_tracking"}
+
+
+def sierra_mutants(program):
+    """Programs that differ in one place: exchanged operands or results, exchanged branch targets,
+    another library function of the same shape, or another constant."""
+    generic = {d["id"]["id"]: d["long_id"]["generic_id"] for d in program["libfunc_declarations"]}
+    shapes = {}
+    for s in program["statements"]:
+        if (call := s.get("Invocation")) and generic[call["libfunc_id"]["id"]] not in COPIES:
+            shape = (len(call["args"]), tuple(len(b["results"]) for b in call["branches"]))
+            shapes.setdefault(shape, {}).setdefault(call["libfunc_id"]["id"], call["libfunc_id"])
+
+    def copy():
+        return json.loads(json.dumps(program))
+
+    for i, s in enumerate(program["statements"]):
+        if call := s.get("Invocation"):
+            label = f"statement {i} {call['libfunc_id'].get('debug_name')}"
+            if len(call["args"]) > 1 and call["args"][-1] != call["args"][-2]:
+                new = copy()
+                row = new["statements"][i]["Invocation"]["args"]
+                row[-1], row[-2] = row[-2], row[-1]
+                yield f"{label}: operands", new
+            if len(call["branches"]) == 2:
+                new = copy()
+                row = new["statements"][i]["Invocation"]["branches"]
+                row[0]["target"], row[1]["target"] = row[1]["target"], row[0]["target"]
+                yield f"{label}: branches", new
+            shape = (len(call["args"]), tuple(len(b["results"]) for b in call["branches"]))
+            own = generic[call["libfunc_id"]["id"]]
+            others = shapes.get(shape, {}) if own not in COPIES else {}
+            other = next((others[k] for k in sorted(others) if k > call["libfunc_id"]["id"]), None)
+            if other:
+                new = copy()
+                new["statements"][i]["Invocation"]["libfunc_id"] = other
+                yield f"{label}: now {other.get('debug_name')}", new
+        elif len(s["Return"]) > 1:
+            new = copy()
+            row = new["statements"][i]["Return"]
+            row[-1], row[-2] = row[-2], row[-1]
+            yield f"statement {i} return: operands", new
+    for i, t in enumerate(program["type_declarations"]):
+        args = t["long_id"]["generic_args"]
+        if t["long_id"]["generic_id"] == "Const" and len(args) == 2 and "Value" in args[1]:
+            new = copy()
+            value = new["type_declarations"][i]["long_id"]["generic_args"][1]["Value"]
+            sign, words = value
+            value[1] = [words[0] ^ 1, *words[1:]] if words else [1]
+            value[0] = sign or 1
+            yield f"type {t['id'].get('debug_name')}: value", new
+
+
+# One text replaced by another. The first group is what is replaced.
+EDITS = ((r" (\+) ", "-"), (r" (-) ", "+"), (r" (\*) ", "+"), (r" (/) ", "%"), (r" (%) ", "/"), (r" (<) ", "<="),
+         (r" (>) ", ">="), (r" (==) ", "!="), (r" (&&) ", "||"), (r" (\|\|) ", "&&"), (r"\b(true)\b", "false"),
+         (r"\b(false)\b", "true"), (r"\b(overflowing_add)\(", "overflowing_sub"),
+         (r"\b(wrapping_add)\(", "wrapping_sub"), (r"(?<![\w'])(\d+)(?![\w.'])", None))
+
+
+def source_mutants(text):
+    """Texts with one operator, literal or method changed. Comments and imports stay."""
+    for pattern, new in EDITS:
+        for m in re.finditer(pattern, text):
+            line = text[text.rfind("\n", 0, m.start()) + 1:m.start()]
+            if "//" in line or line.startswith("use "):
+                continue
+            word = new or str(int(m[1]) ^ 1)
+            number = text.count("\n", 0, m.start()) + 1
+            yield (f"line {number} column {m.start(1) - text.rfind(chr(10), 0, m.start(1))}: {m[1]} now {word}",
+                   text[:m.start(1)] + word + text[m.end(1):])
 
 
 def edits(program):
@@ -176,11 +337,35 @@ def control(job):
     return count
 
 
-def summarize(results, route):
-    rows = [r[route] for r in results.values() if route in r]
-    kept = [r for r in rows if "casm" in r]
-    return dict(programs=len(rows), sierra=Counter(r["sierra"].split(":")[0] for r in rows),
-                casm=Counter(r["casm"].split(":")[0] for r in kept))
+def refusal(job):
+    """A text whose own Sierra is refused, for the expected reason."""
+    name, route, options = job
+    text, why = REFUSED[name]
+    with tempfile.TemporaryDirectory(dir=options.scratch) as directory:
+        source, program = Path(directory) / "program.cairo", Path(directory) / "program.json"
+        source.write_text(text)
+        sierra(route, source, program, options)
+        answer = verdict(options, "source-sierra", source, program)
+        require(answer["result"] == "refused" and why in answer["reason"], f"{name} {route}: {answer}")
+    return 1
+
+
+def cause(text):
+    """The part of the check that a reason comes from."""
+    if not text.startswith("refused"):
+        return text
+    return "refused by the source reader" if "source reader" in text else (
+        "refused by the compiler" if "compiler refuses" in text else "refused")
+
+
+def summarize(results):
+    out = {}
+    for route in ROUTES:
+        rows = [r[route] for r in results.values() if route in r]
+        out[route] = {"source to Sierra": Counter(cause(r["sierra"]) for r in rows)}
+        for backend in BACKENDS:
+            out[route][f"source to CASM, {backend}"] = Counter(cause(r["casm"][backend]) for r in rows if "casm" in r)
+    return out
 
 
 def main():
@@ -188,6 +373,8 @@ def main():
     parser.add_argument("programs", nargs="*", help="corpus programs. The default is all of them")
     parser.add_argument("--jobs", type=int, default=int(os.environ.get("HC_CHECK_JOBS", "2")))
     parser.add_argument("--update", action="store_true", help="rewrite tools/source_sierra.json")
+    parser.add_argument("--mutants", type=int, default=8,
+                        help="Sierra and source mutants for each accepted program and front end. 0: all, not compared")
     parser.add_argument("--checker", type=Path, default=ROOT / "checker/.lake/build/bin/hc-check")
     parser.add_argument("--oracle", type=Path, default=ROOT / "rs/target/release/hc-oracle")
     parser.add_argument("--rust", type=Path, default=ROOT / "rs/target/release/hc")
@@ -196,14 +383,17 @@ def main():
     options = parser.parse_args()
     names = options.programs or sorted(p.name for p in CORPUS.iterdir() if p.is_dir())
     require(names, "no corpus")
-    require(not options.update or not options.programs, "--update needs the whole corpus")
-    results, failures, refused, slowest = {}, [], 0, 0.0
+    require(not options.update or not options.programs and options.mutants == parser.get_default("mutants"),
+            "--update needs the whole corpus and the default mutants")
+    results, failures, refused, slowest, mutants = {}, [], 0, 0.0, 0
     with ThreadPoolExecutor(options.jobs) as pool:
         rows = [pool.submit(check, (n, r, options)) for n in names for r in ROUTES]
         tests = [pool.submit(control, (n, r, options)) for n in (*CONTROLS, "edits") for r in ROUTES]
+        tests += [pool.submit(refusal, (n, r, options)) for n in REFUSED for r in ROUTES]
         for future in rows:
             try:
-                name, route, result, seconds = future.result()
+                name, route, result, seconds, tried = future.result()
+                mutants += tried
                 results.setdefault(name, {})[route] = result
                 slowest = max(slowest, seconds)
             except (ValueError, subprocess.SubprocessError, OSError) as error:
@@ -218,10 +408,13 @@ def main():
     expected = json.loads(EXPECTED.read_bytes()) if EXPECTED.exists() else {}
     if not options.programs and set(expected) != set(results):
         failures.append("the programs differ from tools/source_sierra.json")
-    failures += [f"{n}: {results[n]}, recorded {expected.get(n)}"
-                 for n in sorted(results) if results[n] != expected.get(n)]
-    print(json.dumps(dict(summary={r: summarize(results, r) for r in ROUTES}, wrong_programs_refused=refused,
-                          slowest_seconds=round(slowest, 2), failures=len(failures)), indent=1, sort_keys=True))
+    survivors = {f"{n} {r}": x["survivors"] for n in results for r, x in results[n].items() if x.get("survivors")}
+    if options.mutants == parser.get_default("mutants"):
+        failures += [f"{n}: {results[n]}, recorded {expected.get(n)}"
+                     for n in sorted(results) if results[n] != expected.get(n)]
+    print(json.dumps(dict(summary=summarize(results), wrong_programs_refused=refused, mutants=mutants,
+                          accepted_mutants=survivors, slowest_seconds=round(slowest, 2),
+                          failures=len(failures)), indent=1, sort_keys=True))
     if failures:
         raise SystemExit("\n".join(["source-to-Sierra check failed", *failures]))
 

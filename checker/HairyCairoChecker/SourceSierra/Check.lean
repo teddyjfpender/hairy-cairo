@@ -73,7 +73,11 @@ theorem hasAll_join {ts us : List Cairo.Ty} {vs ws : List Cairo.Val}
     (a : Cairo.Ty.hasAll ts vs = true) (b : Cairo.Ty.hasAll us ws = true) :
     Cairo.Ty.hasAll (ts ++ us) (vs ++ ws) = true := by rw [Cairo.Ty.hasAll_append a]; exact b
 
-/-- Checks one entry. -/
+/-- The refusal of a result type that the policy cannot read. -/
+def unreadable : String := "a result type that cannot be read"
+
+/-- Checks one entry. The reader keeps the values before the `ref` parameters and not the order in
+the file, so an entry with both is refused. -/
 def checkEntry (cx : Context) (mode : Semantic.Mode) (table : List (Nat × Nat)) (lim : Limits)
     (d : Cairo.Decl) (e : Nat) (known : cx.P[e]? = some d) (T : Table cx) :
     Except String { _T : Table cx // ∃ f, EntryRight cx mode table d e f } :=
@@ -84,16 +88,20 @@ def checkEntry (cx : Context) (mode : Semantic.Mode) (table : List (Nat × Nat))
     | some f =>
       if ok : readable cx.p mode f = true ∧ d.site = false ∧
           (f.rets.all fun t => !isGas cx.p t) = true ∧
-          Cairo.Ty.allFlat (d.args ++ d.refs) = true then
+          Cairo.Ty.allFlat (d.args ++ d.refs) = true ∧
+          (d.args.isEmpty || d.refs.isEmpty) = true then
         match checkShapes cx mode f d e lim T (shapesAll (d.args ++ d.refs) 0) with
         | .error e => .error e
         | .ok r => .ok ⟨r.1, f, ⟨k, l, g⟩, ok.1, fun i h ta tr rc => by
             subst h
             obtain ⟨s, m, _, vals, scope, w, _, holds, same⟩ := shapesAll_cover (d.args ++ d.refs) 0
-              (fun _ => 0) (i.args ++ i.refs) ok.2.2.2 (hasAll_join ta tr)
+              (fun _ => 0) (i.args ++ i.refs) ok.2.2.2.1 (hasAll_join ta tr)
             obtain ⟨args, alts, c⟩ := r.2 s m
             exact c.sound known ok.2.1 ok.2.2.1 ta tr scope vals holds same rc⟩
-      else .error "an entry with a gas counter, an array argument or an unknown result type"
+      else .error (if readable cx.p mode f = false then unreadable
+        else if d.site || !(f.rets.all fun t => !isGas cx.p t) then "an entry with a gas counter"
+        else if !Cairo.Ty.allFlat (d.args ++ d.refs) then "an array argument"
+        else "value and `ref` parameters together, whose written order the reader does not keep")
 
 /-- Checks the entries from position `e` on. -/
 def checkEntries (cx : Context) (mode : Semantic.Mode) (table : List (Nat × Nat)) (lim : Limits) :

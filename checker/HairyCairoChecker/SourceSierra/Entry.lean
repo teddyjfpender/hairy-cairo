@@ -144,11 +144,30 @@ theorem cellsOk_sound {w : World} {fs : List Fact} (h : Holds w fs) :
     simp only [cellsOk, Bool.and_eq_true] at e
     exact .cons (cellOk_sound h e.1) (cellsOk_sound h e.2)
 
-/-- The arguments are shown to have the declared types. A type with a relation between its cells is
-refused. -/
+/-- `VariantOK` on terms: the tag and the payload fit one of the three variants. -/
+def variantOk (fs : List Fact) (s x y : Term) : Bool :=
+  (vanishes fs (.sub s (.num 5)) && vanishes fs x) || vanishes fs (.sub s (.num 3)) ||
+    (vanishes fs (.sub s (.num 1)) && vanishes fs x && vanishes fs y)
+
+theorem variantOk_sound {w : World} {fs : List Fact} (h : Holds w fs) {s x y : Term}
+    (ok : variantOk fs s x y = true) : Refine.TypedFlow.VariantOK (Felt.ofInt (s.eval w))
+      (Felt.ofInt (x.eval w)) (Felt.ofInt (y.eval w)) := by
+  have tag : ∀ {k : Int}, vanishes fs (.sub s (.num k)) = true →
+      Felt.ofInt (s.eval w) = Felt.ofInt k := fun e => ofInt_eq_iff.mpr (vanishes_sound h e)
+  simp only [variantOk, Bool.or_eq_true, Bool.and_eq_true] at ok
+  rcases ok with (⟨a, b⟩ | a) | ⟨⟨a, b⟩, c⟩
+  · exact .inl ⟨tag a, vanishes_sound h b⟩
+  · exact .inr (.inl (tag a))
+  · exact .inr (.inr ⟨tag a, vanishes_sound h b, vanishes_sound h c⟩)
+
+/-- The arguments are shown to have the declared types. Of the types with a relation between their
+cells only the enum is accepted. -/
 def argsOk (fs : List Fact) : List Refine.TypedFlow.Ty → List Cells → Bool
   | [], [] => true
   | .mk _ cs :: ts, v :: vs => cellsOk fs cs v && argsOk fs ts vs
+  | .variant id bits :: ts, [s, x, y] :: vs =>
+    cellsOk fs (Refine.TypedFlow.Ty.variant id bits).cells [s, x, y] && variantOk fs s x y &&
+      argsOk fs ts vs
   | _, _ => false
 
 theorem argsOk_sound {w : World} {fs : List Fact} (h : Holds w fs) :
@@ -157,11 +176,17 @@ theorem argsOk_sound {w : World} {fs : List Fact} (h : Holds w fs) :
   | [], [], _ => .nil
   | [], _ :: _, e => by cases e
   | t :: _, [], e => by cases t <;> cases e
-  | t :: _, _ :: _, e => by
+  | t :: _, v :: _, e => by
     cases t with
     | mk tag cs =>
       simp only [argsOk, Bool.and_eq_true] at e
       exact .cons (cellsOk_sound h e.1) (argsOk_sound h e.2)
+    | variant id bits =>
+      match v, e with
+      | [], e | [_], e | [_, _], e | _ :: _ :: _ :: _ :: _, e => cases e
+      | [s, x, y], e =>
+        simp only [argsOk, Bool.and_eq_true] at e
+        exact .cons ⟨cellsOk_sound h e.1.1, variantOk_sound h e.1.2⟩ (argsOk_sound h e.2)
     | _ => cases e
 
 /-! ## Comparing one ending -/

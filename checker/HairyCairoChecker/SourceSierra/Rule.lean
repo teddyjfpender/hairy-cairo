@@ -618,7 +618,7 @@ def divRule (checks : Nat) : Rule := fun fs n args => match args with
       some [{ fresh := 2
               facts := [.nonneg (.sub a back), .nonneg (.sub back a), .nonneg q, .nonneg r,
                 .nonneg (.sub (.sub b r) (.num 1)), .nonneg (.sub a q)]
-              hints := [⟨b, q, r⟩]
+              hints := [⟨b, q, r, a⟩]
               outs := [[.add p (.num (checks : Nat))], [q], [r]] }]
     else none
   | _ => none
@@ -720,6 +720,277 @@ theorem castRule_positive (lo F T : Nat) : (castRule T).Sound (Sierra.positiveCa
   obtain ⟨p, x, e, _, small⟩ := pre
   obtain ⟨p', x', e', _, rel⟩ := rel
   exact castRule_sound F T full H fs n args es w b outs r h fits ⟨p, x, e, small⟩ ⟨p', x', e', rel⟩
+
+/-- The two limbs of a product, under the relation that the verifier of the token enforces. A factor
+that is itself the lower limb of a product without an upper limb is written as that product, so
+that the search meets a power of the inputs and not a product of new variables. -/
+def productRule (hints : List Division) : Rule := fun fs n args => match args with
+  | [[a], [b]] =>
+    let known := remainders fs hints
+    let a := expand known a
+    let b := expand known b
+    if canonical fs a && canonical fs b && a.below n && b.below n then
+      let turn : Term := .num (2 ^ 128 : Nat)
+      let top : Term := .num (2 ^ 128 - 1)
+      let hi : Term := .var n
+      let lo : Term := .var (n + 1)
+      let back : Term := .add (.mul hi turn) lo
+      some [{ fresh := 2
+              facts := [.nonneg (.sub (.mul a b) back), .nonneg (.sub back (.mul a b)),
+                .nonneg hi, .nonneg (.sub top hi), .nonneg lo, .nonneg (.sub top lo)]
+              hints := [⟨turn, hi, lo, .mul a b⟩]
+              outs := [[hi], [lo], [a, b, hi, lo]] }]
+    else none
+  | _ => none
+
+theorem productRule_sound (hints : List Division) : (productRule hints).Sound guaranteedMul := by
+  intro full H fs n args es w b outs r h _ _ rel
+  unfold productRule at r; split at r
+  · next a₀ d₀ _ _ =>
+    have ea₀ := expand_eval (remainders_sound h hints) a₀
+    have ed₀ := expand_eval (remainders_sound h hints) d₀
+    dsimp only at r
+    generalize expand (remainders fs hints) a₀ = a at *
+    generalize expand (remainders fs hints) d₀ = d at *
+    split at r
+    · next ok =>
+      cases r
+      simp only [Bool.and_eq_true] at ok
+      obtain ⟨⟨⟨ka, kd⟩, fa⟩, fd⟩ := ok
+      have va := val_of h ka
+      have vd := val_of h kd
+      obtain ⟨rfl, _, _, u, v, e, rfl, hu, hv, prod⟩ := rel
+      cases e
+      obtain ⟨w', old, eu, ev⟩ : ∃ w' : World, (∀ i < n, w i = w' i) ∧ w' n = u.val ∧
+          w' (n + 1) = v.val :=
+        ⟨World.extend w n [(u.val : Int), (v.val : Int)], World.extend_old _ _ _,
+          World.extend_new w n 0 _, World.extend_new w n 1 _⟩
+      have ea := Term.eval_congr old fa
+      have ed := Term.eval_congr old fd
+      have prod : a.eval w * d.eval w = (u.val : Int) * ((2 ^ 128 : Nat) : Int) + v.val := by
+        rw [← va, ← vd, ea₀, ed₀]; exact_mod_cast prod
+      refine ⟨_, .head _, rfl, w', old, ?_, nofun, ?_⟩
+      · intro f m
+        simp only [List.mem_cons, List.not_mem_nil, or_false] at m
+        rcases m with rfl | rfl | rfl | rfl | rfl | rfl <;>
+          simp only [Fact.holds, Term.eval, eu, ev, ← ea, ← ed] <;> omega
+      · simp only [List.map_cons, List.map_nil, words, Term.eval, eu, ev, ← ea, ← ed, ← ea₀, ← ed₀,
+          ofInt_val]
+    · cases r
+  · cases r
+
+/-- The verifier of a product token. The producer already gave the arithmetic. -/
+def verifyRule (checks : Nat) : Rule := fun _ _ args => match args with
+  | [[p], [_, _, _, _]] => plain [[.add p (.num (checks : Nat))]]
+  | _ => none
+
+theorem verifyRule_core {checks : Nat} {args : List Cells} {es : List Exit}
+    (r : verifyRule checks fs n args = some es) (br : b = 0)
+    (rel : ∃ p a c d e, args.map (cellsDen w) = [[p], [a, c, d, e]] ∧
+      outs = [[p + Felt.ofNat' checks]]) : ∃ e ∈ es, e.Of full H n w b outs := by
+  unfold verifyRule at r; split at r
+  · obtain ⟨_, _, _, _, _, e, rfl⟩ := rel
+    cases e
+    refine plain_of r br ?_
+    simp only [List.map_cons, List.map_nil, words, Term.eval, next_check, Felt.ofInt_natCast]
+  · cases r
+
+theorem verifyRule_sound : (verifyRule 9).Sound Sierra.verifyMul := by
+  intro full H fs n args es w b outs r _ _ _ rel
+  obtain ⟨br, p, a, c, d, e, same, out, _⟩ := rel
+  exact verifyRule_core r br ⟨p, a, c, d, e, same, out⟩
+
+theorem verifyRule_compact : (verifyRule (Refine.compactVerifyMulUses true)).Sound
+    (Refine.compactVerifyMulSem true) := by
+  intro full H fs n args es w b outs r _ _ _ rel
+  obtain ⟨br, p, a, c, d, e, same, out, _⟩ := rel
+  exact verifyRule_core r br ⟨p, a, c, d, e, same, out⟩
+
+/-! ## Conversions from felts -/
+
+/-- `c` has the residue of `a`, and any integer of `[lo, hi)` with that residue is `c`. -/
+def near (fs : List Fact) (lo hi : Int) (a c : Term) : Bool :=
+  sameResidue fs (.sub a c) && atLeast fs (.sub c (.num (hi - PRIME))) &&
+    atLeast fs (.sub (.num (lo + PRIME - 1)) c)
+
+/-- Conversion of a felt into `[lo, hi)`. If the facts have an integer with this residue within one
+turn of the prime, that integer is compared. Otherwise a new variable stands for the only integer
+from `lo` on, below one turn, with this residue. -/
+def residueRule (lo hi : Int) (yes no : Nat) : Rule := fun fs n args => match args with
+  | [[p], [a]] =>
+    let done : Term := .add p (.num (yes : Nat))
+    let left : Term := .add p (.num (no : Nat))
+    match (representatives fs a).find? (near fs lo hi a) with
+    | some c =>
+      some [{ facts := [.nonneg (.sub c (.num lo)), .nonneg (.sub (.num (hi - 1)) c)],
+              outs := [[done], [c]] },
+        { branch := 1, facts := [.nonneg (.sub (.num (lo - 1)) c)], outs := [[left]] },
+        { branch := 1, facts := [.nonneg (.sub c (.num hi))], outs := [[left]] }]
+    | none =>
+      let c : Term := .var n
+      some [{ fresh := 1, outs := [[done], [c]]
+              facts := [.same (.sub a c), .nonneg (.sub c (.num lo)),
+                .nonneg (.sub (.num (hi - 1)) c)] },
+        { branch := 1, fresh := 1, outs := [[left]]
+          facts := [.same (.sub a c), .nonneg (.sub c (.num lo)), .nonneg (.sub c (.num hi)),
+            .nonneg (.sub (.num (lo + PRIME - 1)) c)] }]
+  | _ => none
+
+theorem near_same {a b : Int} (h : Felt.ofInt a = Felt.ofInt b) (lo : -(PRIME : Int) < a - b)
+    (hi : a - b < PRIME) : a = b := by
+  have := small (ofInt_eq_iff.mp h) lo hi; omega
+
+theorem residueRule_sound (lo hi : Int) (yes no : Nat) {sem : LibfuncSem}
+    (means : ∀ {b : Nat} {vs ws : List Sierra.Value}, sem.rel b vs ws → ∃ rc x, vs = [[rc], [x]] ∧
+      ((b = 0 ∧ ws = [[rc + Felt.ofNat' yes], [x]] ∧ Sierra.represents x lo hi) ∨
+        (b = 1 ∧ ws = [[rc + Felt.ofNat' no]] ∧ ¬ Sierra.represents x lo hi))) :
+    (residueRule lo hi yes no).Sound sem := by
+  intro full H fs n args es w b outs r h fits _ rel
+  obtain ⟨_, _, e, rel⟩ := means rel
+  unfold residueRule at r; split at r
+  case h_2 => cases r
+  next p a _ =>
+  cases e
+  simp only [List.all_cons, List.all_nil, Bool.and_true, Bool.and_eq_true] at fits
+  dsimp only at r
+  split at r
+  · next c e =>
+    cases r
+    have ok := List.find?_some e
+    simp only [near, Bool.and_eq_true] at ok
+    have eq := sameResidue_sound h ok.1.1
+    have low := atLeast_sound h ok.1.2
+    have high := atLeast_sound h ok.2
+    simp only [Term.eval] at eq low high
+    have eq := ofInt_eq_iff.mpr eq
+    simp only [eq] at rel
+    rcases rel with ⟨rfl, rfl, i, i0, i1, same⟩ | ⟨rfl, rfl, out⟩
+    · have same := near_same same (by omega) (by omega)
+      refine ⟨_, .head _, .plain rfl (fun g m => ?_) rfl ?_⟩
+      · rcases List.mem_cons.mp m with rfl | m
+        · simp only [Fact.holds, Term.eval]; omega
+        · cases List.mem_singleton.mp m
+          simp only [Fact.holds, Term.eval]; omega
+      · simp only [List.map_cons, List.map_nil, words, Term.eval, next_check, Felt.ofInt_natCast]
+    · by_cases l : c.eval w < lo
+      · refine ⟨_, .tail _ (.head _), .plain rfl (one_fact ?_) rfl ?_⟩
+        · simp only [Fact.holds, Term.eval]; omega
+        · simp only [List.map_cons, List.map_nil, words, Term.eval, next_check, Felt.ofInt_natCast]
+      · have : ¬ c.eval w < hi := fun q => out ⟨_, by omega, q, rfl⟩
+        refine ⟨_, .tail _ (.tail _ (.head _)), .plain rfl (one_fact ?_) rfl ?_⟩
+        · simp only [Fact.holds, Term.eval]; omega
+        · simp only [List.map_cons, List.map_nil, words, Term.eval, next_check, Felt.ofInt_natCast]
+  · cases r
+    have fresh : ∀ c : Int, World.extend w n [c] n = c := fun c => World.extend_new w n 0 _
+    have kept : ∀ c : Int, a.eval (World.extend w n [c]) = a.eval w ∧
+        p.eval (World.extend w n [c]) = p.eval w := fun c =>
+      ⟨(Term.eval_congr (World.extend_old w n [c]) fits.2).symm,
+        (Term.eval_congr (World.extend_old w n [c]) fits.1).symm⟩
+    rcases rel with ⟨rfl, rfl, i, i0, i1, same⟩ | ⟨rfl, rfl, out⟩
+    · refine ⟨_, .head _, rfl, World.extend w n [i], World.extend_old _ _ _, ?_, nofun, ?_⟩
+      · intro f m
+        simp only [List.mem_cons, List.not_mem_nil, or_false] at m
+        rcases m with rfl | rfl | rfl <;> simp only [Fact.holds, Term.eval, fresh, (kept i).1]
+        · exact ofInt_eq_iff.mp same
+        all_goals omega
+      · simp only [List.map_cons, List.map_nil, words, Term.eval, next_check, Felt.ofInt_natCast,
+          fresh, (kept i).2, same]
+    · have pos : (0 : Int) < PRIME := by rw [PRIME_eq]; decide
+      let c := lo + (a.eval w - lo) % PRIME
+      have c0 : lo ≤ c := by have := Int.emod_nonneg (a.eval w - lo) (Int.ne_of_gt pos); omega
+      have c1 : c < lo + PRIME := by have := Int.emod_lt_of_pos (a.eval w - lo) pos; omega
+      have same : Felt.ofInt (a.eval w) = Felt.ofInt c := by
+        rw [ofInt_eq_iff, ofInt_zero_iff]
+        have := Int.dvd_self_sub_emod (x := a.eval w - lo) (m := PRIME)
+        rwa [show a.eval w - lo - (a.eval w - lo) % PRIME = a.eval w - c by omega] at this
+      have c2 : ¬ c < hi := fun q => out ⟨c, c0, q, same⟩
+      refine ⟨_, .tail _ (.head _), rfl, World.extend w n [c], World.extend_old _ _ _,
+        ?_, nofun, ?_⟩
+      · intro f m
+        simp only [List.mem_cons, List.not_mem_nil, or_false] at m
+        rcases m with rfl | rfl | rfl | rfl <;>
+          simp only [Fact.holds, Term.eval, fresh, (kept c).1]
+        · exact ofInt_eq_iff.mp same
+        all_goals omega
+      · simp only [List.map_cons, List.map_nil, words, Term.eval, next_check, Felt.ofInt_natCast,
+          (kept c).2]
+
+theorem residueRule_downcast (lo hi : Int) :
+    (residueRule lo hi 2 3).Sound (Sierra.fieldDowncast lo hi) :=
+  residueRule_sound lo hi 2 3 id
+
+theorem residueRule_interval {shift len : Nat} (size : len ≤ PRIME) (yes no : Nat) :
+    (residueRule (-shift) (len - shift) yes no).Sound (Sierra.intoInterval shift len yes no) := by
+  refine residueRule_sound _ _ yes no fun {b vs ws} rel => ?_
+  obtain ⟨rc, x, e, rel⟩ := rel
+  have iff := Sierra.represents_iff (lo := -(shift : Int)) (hi := len - shift) (x := x) (by omega)
+  rw [Int.neg_neg, show ((len : Int) - shift - -shift).toNat = len by omega] at iff
+  refine ⟨rc, x, e, rel.imp (fun ⟨b, c, d⟩ => ⟨b, c, iff.mpr d⟩)
+    fun ⟨b, c, d⟩ => ⟨b, c, fun r => ?_⟩⟩
+  have := iff.mp r; omega
+
+/-- `u128s_from_felt252`: one limb, or two limbs of which the upper one is not zero. -/
+def limbsRule : Rule := fun fs n args => match args with
+  | [[p], [a]] =>
+    let turn : Term := .num (2 ^ 128 : Nat)
+    let c : Term := if canonical fs a then a else .var n
+    let hi : Term := .var (n + 1)
+    let lo : Term := .var (n + 2)
+    let back : Term := .add (.mul hi turn) lo
+    let whole : List Fact := [.same (.sub a c), .nonneg c,
+      .nonneg (.sub (.sub primeTerm c) (.num 1))]
+    some [{ fresh := 3, outs := [[.add p (.num (1 : Nat))], [c]]
+            facts := whole ++ [.nonneg (.sub (.sub turn (.num 1)) c)] },
+      { branch := 1, fresh := 3, hints := [⟨turn, hi, lo, c⟩]
+        outs := [[.add p (.num (3 : Nat))], [hi], [lo]]
+        facts := whole ++ [.nonneg (.sub c turn), .nonneg (.sub c back), .nonneg (.sub back c),
+          .nonneg (.sub hi (.num 1)), .nonneg lo, .nonneg (.sub (.sub turn (.num 1)) lo)] }]
+  | _ => none
+
+theorem limbsRule_sound : limbsRule.Sound Sierra.uint128sFromFelt := by
+  intro full H fs n args es w b outs r h fits _ rel
+  unfold limbsRule at r; split at r
+  case h_2 => cases r
+  next p a _ =>
+  cases r
+  simp only [List.all_cons, List.all_nil, Bool.and_true, Bool.and_eq_true] at fits
+  obtain ⟨_, x, e, rel⟩ := rel
+  cases e
+  obtain ⟨x, ex⟩ : ∃ x, x = Felt.ofInt (a.eval w) := ⟨_, rfl⟩
+  simp only [← ex] at rel
+  have lt := x.isLt
+  have whole : ∀ y : Felt, Felt.ofNat' y.val = y := fun y => by rw [← Felt.ofInt_natCast, ofInt_val]
+  -- The canonical integer of the felt, in a world with values for the limbs.
+  have canon : ∀ (u v : Int), let w' := World.extend w n [x.val, u, v]
+      (if canonical fs a then a else (.var n : Term)).eval w' = x.val ∧ a.eval w' = a.eval w ∧
+      p.eval w' = p.eval w ∧ w' (n + 1) = u ∧ w' (n + 2) = v := by
+    intro u v
+    have old := World.extend_old w n [(x.val : Int), u, v]
+    refine ⟨?_, (Term.eval_congr old fits.2).symm, (Term.eval_congr old fits.1).symm,
+      World.extend_new w n 1 _, World.extend_new w n 2 _⟩
+    split
+    · next ok => rw [← Term.eval_congr old fits.2, ← val_of h ok, ← ex]
+    · exact World.extend_new w n 0 _
+  have same : Felt.ofInt (a.eval w - x.val) = 0 := by
+    rw [← ofInt_eq_iff, ofInt_val, ex]
+  rcases rel with ⟨rfl, rfl, small⟩ | ⟨rfl, u, v, rfl, un, vs, split⟩
+  · obtain ⟨c, ea, ep, _, _⟩ := canon 0 0
+    refine ⟨_, .head _, rfl, _, World.extend_old w n [(x.val : Int), 0, 0], ?_, nofun, ?_⟩
+    · intro f m
+      simp only [List.cons_append, List.nil_append, List.mem_cons, List.not_mem_nil, or_false] at m
+      rcases m with rfl | rfl | rfl | rfl <;>
+        simp only [Fact.holds, Term.eval, c, ea, same] <;> omega
+    · simp only [List.map_cons, List.map_nil, words, Term.eval, next_check, Felt.ofInt_natCast, c,
+        ep, whole]
+  · obtain ⟨c, ea, ep, eu, ev⟩ := canon u.val v.val
+    refine ⟨_, .tail _ (.head _), rfl, _, World.extend_old w n [(x.val : Int), u.val, v.val], ?_,
+      nofun, ?_⟩
+    · intro f m
+      simp only [List.cons_append, List.nil_append, List.mem_cons, List.not_mem_nil, or_false] at m
+      rcases m with rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl <;>
+        simp only [Fact.holds, Term.eval, c, ea, same, eu, ev] <;> omega
+    · simp only [List.map_cons, List.map_nil, words, Term.eval, next_check, Felt.ofInt_natCast, ep,
+        eu, ev, whole]
 
 /-! ## Booleans and enums -/
 
@@ -891,6 +1162,15 @@ def ruleFor : (op : Impl) → Option { r : Rule // ∀ H, r.Sound (op.sem H) }
   | .wideDiv N D _ _ => some ⟨_, fun _ => divRule_wide N D⟩
   | .downcast F T => some ⟨_, fun _ => castRule_sound F T⟩
   | .positiveCast lo F T => some ⟨_, fun _ => castRule_positive lo F T⟩
+  | .verifyMul => some ⟨_, fun _ => verifyRule_sound⟩
+  | .compactMul => some ⟨_, fun _ => verifyRule_compact⟩
+  | .fieldDowncast lo hi => some ⟨_, fun _ => residueRule_downcast lo hi⟩
+  | .narrowInterval _ len =>
+    if size : len ≤ PRIME then some ⟨_, fun _ => residueRule_interval size _ _⟩ else none
+  | .wideInterval len =>
+    if size : len ≤ PRIME then some ⟨residueRule (-(0 : Nat)) (len - (0 : Nat)) 3 3,
+      fun _ => residueRule_interval size 3 3⟩ else none
+  | .uint128sFromFelt => some ⟨_, fun _ => limbsRule_sound⟩
   | .boolBinary op => some ⟨_, fun _ => boolRule_sound op⟩
   | .boolNot => some ⟨_, fun _ => notRule_sound⟩
   | .enumInit sel pad => some ⟨_, fun _ => initRule_sound sel pad⟩
@@ -917,6 +1197,15 @@ example : ((addRule (2 ^ 32) small 3 pair).map (·.map (·.branch))) = some [0, 
     (addRule (2 ^ 32) [] 3 pair).isNone = true := by decide +kernel
 
 private def ones : List Cells := [[.num 0], [.num 1], [.num 1]]
+
+/-- A felt without a range gets a new variable. A signed integer is compared itself, and both ways
+to be negative or too large are listed. -/
+example : ((residueRule 0 (2 ^ 64) 2 3 [] 2 [[.var 0], [.var 1]]).map (·.map (·.fresh))) =
+      some [1, 1] ∧
+    ((residueRule 0 (2 ^ 64) 2 3 [.nonneg (.add (.var 1) (.num (2 ^ 63))),
+      .nonneg (.sub (.num (2 ^ 63 - 1)) (.var 1))] 2 [[.var 0], [.var 1]]).map (·.map (·.fresh))) =
+      some [0, 0, 0] ∧
+    (productRule [] [] 3 (pair.drop 1)).isNone = true := by decide +kernel
 
 /-- **A rule that forgets the overflow branch is not sound**: `1 + 1` overflows below 2. -/
 theorem forgotten_refused : ¬ Rule.Sound (fun fs n args => (addRule 2 fs n args).map (·.take 1))
