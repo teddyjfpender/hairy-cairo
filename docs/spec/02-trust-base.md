@@ -205,7 +205,7 @@ below. `make audit-axioms` also checks every id against its Lean label
 |----|--------|----------|--------------------------------|
 | `starknet_os.syscall_gas` | `gas_metadata` | `Gas.SyscallGasHost` ([`Gas/Host.lean`](../../spec/HairyCairoSpec/Gas/Host.lean)), a hypothesis of `Gas.Compose.Composed.discharges`; the receipt names it `STARKNET-SYSCALL-GAS-HOST` | (1) At every syscall invocation reached from the entry, the record read at the System pointer it passes has response gas at most its request gas, the OS's own cost paid from the gas handed over. (2) Used only by receipts with status `discharged-assuming-host`. (3) The receipt's priced entry bound holds |
 | `alloc.segments` | `allocation` | `Trust.AllocatorContract` ([`Trust/Allocator.lean`](../../spec/HairyCairoSpec/Trust/Allocator.lean)), consumed by `V1.Write.program_write_fresh`; see the allocator contract below | The relocation, registers, bounded, allocations and heap clauses of the table below, assumed together for one trace |
-| `air.range_check` | `range_check` | `V1.RcAir` ([`RcSound.lean`](../../checker/HairyCairoChecker/SierraCasm/RcSound.lean)), consumed by `V1.check_rc` | (1) `RcAir`: the received `RangeCheck` pointer `P` is below `2^64` and every cell from `P` to the returned `RangeCheck` pointer is below `2^128`. (2) The run has fewer than `2^64` steps (`hN`). (3) The code is loaded with `base + \|bytecode\| + 2^32 < 2^64` (`hbase`) |
+| `air.range_check` | `range_check` | `V1.RcAir` ([`RcSound.lean`](../../checker/HairyCairoChecker/SierraCasm/RcSound.lean)), consumed by `V1.check_rc` | (1) `RcAir`: the received `RangeCheck` pointer `P` is below `2^64`; the returned `RangeCheck` pointer `Q` satisfies `P ≤ Q` and `Q < 2^64`; and every cell from `P` up to but excluding `Q` is below `2^128`. (2) The run has fewer than `2^64` steps (`hN`). (3) The code is loaded with `base + \|bytecode\| + 2^32 < 2^64` (`hbase`) |
 
 **Scope of `air.range_check`.** The AIR constrains the range-check
 builtin segment of the whole execution, from its base to the public
@@ -249,6 +249,21 @@ These claims are also indexed by the gas cost table. The table fixes the
 gas amounts of the source program, so the reader of a claim must supply
 it, as for `hc-check --costs`. The amounts themselves are computed by the
 checked solver (`Priced`). An artifact cannot propose them.
+
+The end-to-end platform `direct` states clause (1) again as
+[`EndToEnd.RangeRule`](../../spec/HairyCairoSpec/EndToEnd/Direct.lean), on the pointer cells named by
+the entry convention. It is a clause of the platform's rules, so a claim on `direct` is conditional
+on this contract, with all of its clauses. No release gate reads such a claim. The theorem for compiled
+addition ([`Addition.endToEnd`](../../checker/HairyCairoChecker/EndToEnd/Addition.lean)) is one.
+
+Such a claim also assumes that `Casm.Step` has every run that the AIR accepts. This is not proved: `Step`
+has no successor for a wrapped address or a malformed instruction, and the AIR may have one
+([chapter 19](19-end-to-end.md), section 19.7).
+
+A claim about linked contracts ([`EndToEnd.Linked`](../../spec/HairyCairoSpec/EndToEnd/Link.lean)) is
+about the `Host` it names: who runs a called contract, what the caller is told, and which writes
+survive. That a real system behaves like this host is an assumption. No contract in this chapter covers
+it, no such host is defined outside test data, and no receipt makes a linked claim.
 
 ### Allocator contract (`alloc.segments`, opt-in)
 
