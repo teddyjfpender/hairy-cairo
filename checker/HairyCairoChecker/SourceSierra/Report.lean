@@ -34,6 +34,24 @@ def tableOf (names debug : List String) : List (Nat × Nat) :=
     | [(_, k)] => some (e, k)
     | _ => none
 
+/-- What the debug name of a Sierra function says. The compiler names a loop `f::{loop#0}`, and a
+copy with some arguments built in `f{15, }`. -/
+def roleOf (names : List String) (debug : String) : Option Role :=
+  match debug.splitOn "{" with
+  | [] => none
+  | path :: parts => if path.startsWith "core::" then none else
+    let special := parts.dropWhile (·.startsWith "loop#")
+    if special.length < parts.length then some .loop
+    else match shortName path with
+      | none => none
+      | some x => match names.zipIdx.filter (·.1 == x) with
+        | [(_, e)] => some (.fn e !special.isEmpty)
+        | _ => none
+
+/-- The roles of all Sierra functions. -/
+def rolesOf (names debug : List String) : List (Nat × Role) :=
+  debug.zipIdx.filterMap fun (d, k) => (roleOf names d).map (k, ·)
+
 /-- An accepted program with everything that its claim names. -/
 structure Accepted (src : ByteArray) where
   /-- The Sierra program. -/
@@ -47,20 +65,22 @@ structure Accepted (src : ByteArray) where
   /-- The claim. -/
   valid : Validated p md mode src table
 
-/-- The table that the names suggest. -/
-def suggested (src : ByteArray) (sierra : Json) : Except String (List (Nat × Nat)) := do
+/-- The table and the roles that the names suggest. -/
+def suggested (src : ByteArray) (sierra : Json) :
+    Except String (List (Nat × Nat) × List (Nat × Role)) := do
   let (names, _) ← match Cairo.readFile src with
     | .ok r => .ok r
     | .error e => .error s!"the source reader refuses the file: {repr e}"
-  return tableOf names (← debugNames sierra)
+  let debug ← debugNames sierra
+  return (tableOf names debug, rolesOf names debug)
 
 /-- Checks a file against an unmetered Sierra program. The exact policy is tried first. A program
 that can panic needs the one for panic results. -/
 def accept (src : ByteArray) (sierra : Json) : Except String (Accepted src) := do
   let p ← V1.Sierra.parse sierra
   let md : Meta := { gas := ← Gas.amountRows p (fun _ => pure 0) }
-  let table ← suggested src sierra
-  let run := fun mode => (check p md mode src table table).map fun ⟨v⟩ =>
+  let (table, roles) ← suggested src sierra
+  let run := fun mode => (check p md mode src table roles).map fun ⟨v⟩ =>
     (⟨p, md, mode, table, v⟩ : Accepted src)
   match run .deterministic with
   | .ok a => .ok a

@@ -19,7 +19,7 @@ namespace HairyCairoChecker.V1.SourceSierra
 
 open HairyCairoSpec HairyCairoSpec.Source
 open HairyCairoSpec.Cairo (Observation SourceInput)
-open HairyCairoChecker.V1.Target (Input isRc isGas wrapped returned gasLeft widths)
+open HairyCairoChecker.V1.Target (Input isRc isGas wrapped unwrap gasLeft widths)
 
 /-! ## The source side -/
 
@@ -102,10 +102,36 @@ theorem Link.only {p : Sierra} {src : ByteArray} {table : List (Nat × Nat)} (L 
 
 /-! ## How results are compared -/
 
+/-- The size of the value in a panic result of the corelib, or `none` for another type. The name must
+hash to the identifier of the type, and no other crate can declare a name in `core::panics`. -/
+def panicResult (p : Sierra) (t : Nat) : Option Nat := do
+  let d ← p.types.lookup t
+  let u ← ((← d.args.head?).getObjVal? "UserType").toOption
+  let name ← (u.getObjValAs? String "debug_name").toOption
+  guard (name.startsWith "core::panics::PanicResult::<" &&
+    Automatic.userId d == some (Keccak.userId name))
+  (Automatic.successLayout p t).map (·.1.cells.length)
+
+/-- The size of the value in the result `t` when `t` is a panic result, and `none` otherwise. The
+CASM pass reads the results of its class. Loops and functions without a range check are outside that
+class, and their panic results are found by name. -/
+def valueSize (p : Sierra) (mode : Semantic.Mode) (f : SFunc) (t : Nat) : Option Nat :=
+  match mode with
+  | .deterministic => wrapped p .deterministic f t
+  | .family => match AutomaticOutcome.declaredPost p f with
+    | some _ => wrapped p .family f t
+    | none => panicResult p t
+
+/-- The returned value: without the range-check pointer, the gas counter and the wrapper of a panic
+result. It is `Target.returned` for the class of the CASM pass (`results_covered`). -/
+def results (p : Sierra) (mode : Semantic.Mode) (f : SFunc) (vs : List Sierra.Value) : List Felt :=
+  (f.rets.zip vs).flatMap fun x =>
+    if isRc p x.1 || isGas p x.1 then [] else unwrap (valueSize p mode f x.1) x.2
+
 /-- The selector of a panic result. It is 0 for a function that has no such result. -/
 def selector (p : Sierra) (mode : Semantic.Mode) (f : SFunc) (vs : List Sierra.Value) : Felt :=
   match f.rets.getLast?, vs.getLast? with
-  | some t, some v => if (wrapped p mode f t).isSome then v.headD 0 else 0
+  | some t, some v => if (valueSize p mode f t).isSome then v.headD 0 else 0
   | _, _ => 0
 
 /-- The last two cells point at an array in memory with exactly these words. -/
@@ -119,7 +145,7 @@ inductive Reads (full : Prop) (p : Sierra) (mode : Semantic.Mode) (f : SFunc) (h
     (vs : List Sierra.Value) : EndToEnd.Outcome → Prop where
   /-- A return. -/
   | returned : selector p mode f vs = 0 →
-      Reads full p mode f heap vs ⟨.returned (returned p mode f vs), gasLeft p f vs⟩
+      Reads full p mode f heap vs ⟨.returned (results p mode f vs), gasLeft p f vs⟩
   /-- A panic. Only the policy for panic results can read it, and such a result has no gas cell. -/
   | panicked {words : List Felt} : mode = .family → selector p mode f vs = 1 →
       (full → PanicWords heap vs.flatten words) →
@@ -136,14 +162,20 @@ def Follows (full : Prop) (p : Sierra) (md : Meta) (mode : Semantic.Mode) (src :
     vs.map List.length = widths p (L.place j).f ∧
     ∃ o, (source src).possible src j o ∧ Reads full p mode (L.place j).f H.heap vs o
 
-/-- The return type of an entry can be read: an ordinary result, or a panic result at the end. -/
+/-- The range check and the gas counter come before every other type, as in the calling convention. -/
+def implicitsFirst (p : Sierra) (ts : List Nat) : Bool :=
+  (ts.dropWhile fun t => isRc p t || isGas p t).all fun t => !(isRc p t || isGas p t)
+
+/-- The return type of an entry can be read: an ordinary result, or one panic result at the end. -/
 def readable (p : Sierra) (mode : Semantic.Mode) (f : SFunc) : Bool :=
   match mode with
   | .deterministic => true
   | .family => match AutomaticOutcome.declaredPost p f with
     | some (.ordinary _) => true
     | some (.result id _ _) => f.rets.getLast? == some id
-    | _ => false
+    | some _ => false
+    | none => implicitsFirst p (f.params.map Prod.snd) && implicitsFirst p f.rets &&
+        f.rets.dropLast.all fun t => (panicResult p t).isNone
 
 /-- **What an accepted check gives.** -/
 structure Validated (p : Sierra) (md : Meta) (mode : Semantic.Mode) (src : ByteArray)

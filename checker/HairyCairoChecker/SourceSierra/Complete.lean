@@ -90,6 +90,13 @@ theorem source_covered {s : State} {ss : List State} (e : s.source cx = .ok ss) 
     simp only [q, Move.Of] at step
     exact ⟨_, .head _, w, v, fun _ _ => rfl, Nat.le_refl _, kn, V, tr, ⟨k, le, run⟩,
       fun r h => h.congr step⟩
+  · next c q =>
+    split at e
+    case isFalse => cases e
+    cases e
+    simp only [q, Move.Of] at step
+    exact ⟨_, .head _, w, v + 1, fun _ _ => rfl, Nat.le_refl _, kn, V, tr, ⟨k, le, run⟩,
+      fun r h => Shows.visit step h⟩
   · next f _ =>
     cases e
     rcases Fact.holds_or f w with t | t
@@ -276,44 +283,54 @@ theorem sameValues_sound {fs : List Fact} (h : Holds w fs) : ∀ {a b : List Cel
 theorem ending_shows (e : SEnd) (w : World) (v : Nat) (h : (e.den w v).visits = some v) :
     Shows v (fun _ => e.den w v) (e.den w v) := by
   obtain ⟨f, env⟩ := e
-  cases f <;> first | exact ⟨v, rfl, Nat.le_refl _, fun _ _ => rfl⟩ | cases h
+  cases f <;> first
+    | exact ⟨v, rfl, Nat.le_refl _, fun _ _ => rfl⟩ | exact ⟨Nat.le_refl _, rfl⟩ | cases h
 
 /-- After a call the source goes on from the ending of the callee. -/
-theorem back_shows {P : Cairo.Program} {src : SCfg} {f : Nat} {env : List SV} {v v' : Nat}
-    {x : SEnd} {w₀ : World} (at_ : src.focus = .enter f)
-    (h : Shows v (fun cut => ((startCfg (some (f, env))).den w₀ v).den P cut) (x.den w' v'))
+theorem back_shows {P : Cairo.Program} {src : SCfg} {b : Start} {env : List SV} {v v' : Nat}
+    {x : SEnd} {w₀ : World} (at_ : src.focus = b.focus)
+    (h : Shows v (fun cut => ((startCfg (some (b, env))).den w₀ v).den P cut) (x.den w' v'))
     (same : SV.dens w src.env = SV.dens w₀ env) (keep : SFrame.dens w src.stack =
       SFrame.dens w' src.stack) (r : Cairo.Res Cairo.Opd)
-    (rest : Shows v' (fun cut => ((resumeAt src x (some (f, env))).den w' v').den P cut) r) :
+    (rest : Shows v' (fun cut => ((resumeAt src x (some (b, env))).den w' v').den P cut) r) :
     Shows v (fun cut => (src.den w v).den P cut) r := by
   obtain ⟨g, stack, env'⟩ := src
   simp only at at_ same keep; subst at_
-  have go : ∀ cut, ((⟨.enter f, stack, env'⟩ : SCfg).den w v).den P cut =
-      resume P cut (SFrame.dens w stack) (((startCfg (some (f, env))).den w₀ v).den P cut) := by
+  have go : ∀ cut, ((⟨b.focus, stack, env'⟩ : SCfg).den w v).den P cut =
+      resume P cut (SFrame.dens w stack) (((startCfg (some (b, env))).den w₀ v).den P cut) := by
     intro cut
-    simp only [SCfg.den, startCfg, same]; rfl
+    have free : b.focus.den w = b.focus.den w₀ := by cases b <;> rfl
+    simp only [SCfg.den, startCfg, same, free]; rfl
   refine Shows.congr go (Shows.seq h ?_ ?_)
   · intro hl m e
     refine ⟨?_, fun cut => by rw [e]; exact resume_halt⟩
     obtain ⟨g, ev⟩ := x
     cases g <;> simp only [SEnd.den, reduceCtorEq] at e
     next d =>
-    simp only [resumeAt, SEnd.den] at rest ⊢
-    unfold Shows at rest
-    split at rest
-    · have := rest.2; simp only [SCfg.den, SFocus.den, stop_den] at this; cases this
-    · obtain ⟨_, _, _, c⟩ := rest
-      rw [← c none nofun]; exact stop_den
+      simp only [resumeAt, SEnd.den] at rest ⊢
+      unfold Shows at rest
+      split at rest
+      · have := rest.2; simp only [SCfg.den, SFocus.den, stop_den] at this; cases this
+      · obtain ⟨_, _, _, c⟩ := rest
+        rw [← c none nofun]; exact stop_den
+    next =>
+      simp only [resumeAt, SEnd.den] at rest ⊢
+      unfold Shows at rest
+      split at rest
+      · have := rest.2; simp only [SCfg.den, SFocus.den, out_den] at this; rw [← this]
+      · obtain ⟨_, _, _, c⟩ := rest
+        rw [← c none nofun]; exact out_den
   · intro m e no
     obtain ⟨g, ev⟩ := x
     cases g <;> simp only [SEnd.den, Cairo.Res.visits, Option.some.injEq, reduceCtorEq] at e <;>
       subst e
     case stop d => exact absurd rfl (no _)
+    case out => exact absurd rfl (no _)
     all_goals
       rw [keep]; exact rest
 
 theorem call_covered {gs : Guess} {T : List Point} {s : State} {f : SFunc} {args xs : List Nat}
-    {g : Option Nat} {ss : List State} (none : sourceAt cx.p cx.md s.pc = none)
+    {g : Option Role} {ss : List State} (none : sourceAt cx.p cx.md s.pc = none)
     (call : directCallAt cx.p cx.md s.pc = some (f, args, xs))
     (table : ∀ c ∈ T, ∀ m < N, (c.goal cx.P full H).Upto (recorded full cx.p cx.md) H m)
     (e : s.call gs cx T f args xs g = .ok ss) : s.Covered cx full H N ss := by
@@ -334,7 +351,7 @@ theorem call_covered {gs : Guess} {T : List Point} {s : State} {f : SFunc} {args
   have ok := List.find?_some found
   generalize gs.instantiate c s cells = vals at ok ⊢
   simp only [Point.applies, Bool.and_eq_true, beq_iff_eq] at ok
-  obtain ⟨linked, ⟨⟨⟨⟨pc, names⟩, small⟩, params⟩, facts⟩, source⟩ := ok
+  obtain ⟨_, ⟨⟨⟨⟨pc, names⟩, small⟩, params⟩, facts⟩, source⟩ := ok
   have code := recorded_call (full := full) none call
   have have_ := tr.get (get_map (cellsDen w) got)
   cases run with
@@ -405,16 +422,12 @@ theorem call_covered {gs : Guess} {T : List Point} {s : State} {f : SFunc} {args
       obtain ⟨g₀, env⟩ := x
       refine ⟨v', keep, Nat.le_add_right _ _, facts', _, track, on, fun r h => ?_⟩
       simp only [State.back, resumeAt, fn] at h
-      simp only [fn, sameSource] at source
-      split at source
-      case h_2 => cases source
-      next h' at_ =>
-      simp only [Bool.and_eq_true, beq_iff_eq] at source
-      obtain ⟨rfl, same⟩ := source
+      simp only [fn, sameSource, Bool.and_eq_true] at source
+      obtain ⟨at_, same⟩ := source
       have sc := scope.2
       simp only [SCfg.within, Bool.and_eq_true] at sc
       refine back_shows (x := a.ending.subst (c.names' s vals)) (w' := w₂) (w₀ := w₀) (env := env)
-        at_ ?_ ?_ ?_ r h
+        (Start.here_sound at_) ?_ ?_ ?_ r h
       · rw [SEnd.den_subst, seen]
         simpa only [Point.goal, State.goal, Point.start, fn] using sh
       · rw [SV.agrees_sound kn.1 same, SV.dens_substs]
@@ -527,9 +540,7 @@ theorem explore_sound {gs : Guess} {T : List Point}
           split at e
           · exact go (fun _ => call_covered none call table) e
           · split at e
-            · split at e
-              · exact go (fun _ => call_covered none call table) e
-              · exact go (fun _ => source_covered) e
+            · exact go (fun _ => call_covered none call table) e
             · split at e
               · exact go (fun _ => source_covered) e
               · cases e

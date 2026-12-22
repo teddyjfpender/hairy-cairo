@@ -175,10 +175,10 @@ checker/HairyCairoChecker/SierraCasm Casm Cert Closed Discharge Executable Glue 
 checker/HairyCairoChecker/EndToEnd Addition AdditionControls AdditionRun Receipt
 checker/HairyCairoChecker/Trust ContractTests Host HostTests Lift Provenance
 # SourceSierra checks Sierra against the bytes of a Cairo file. To review: every definition in Claim
-# (Call, declOf, userArgs, shown, source, Link, selector, PanicWords, Reads, Follows, readable and
-# Validated) and recorded in Recorded. The other modules are the checker and its proof. The table of
+# (Call, declOf, userArgs, shown, source, Link, panicResult, valueSize, results, selector, PanicWords,
+# Reads, Follows, implicitsFirst, readable and Validated) and recorded in Recorded. The other modules are the checker and its proof. The table of
 # functions is part of the claim, and debug names only propose it. Nothing here is assumed.
-checker/HairyCairoChecker/SourceSierra Check Claim Complete Controls EndToEnd Entry Explore Recorded Report Rule Solve Whole
+checker/HairyCairoChecker/SourceSierra Check Claim Complete Controls EndToEnd Entry Explore Fit Recorded Report Rule Solve Whole Widen
 checker/HairyCairoChecker/Target Advise Artifact Contain ContainControls Joined Length Metered Pass Readout Realize Reflect Replay Sierra Typing
 checker/HairyCairoChecker/Source AddTranslation AddressCaller AddressChecks AddressFrames AddressLaw AddressPlan AddressReturn Addresses CallerLaw CompiledAdd CompiledAddresses CompiledConversions CompiledField CompiledGas CompiledPayload CompiledScalar CompiledSplit Composite Constants Construct ConversionFrames ConversionLaw ConversionPlan Conversions Derived DirectCall Equality FieldTranslation FiniteLayouts FiniteTranslation GasBalance GuaranteeFrames Guarantees InvocationPlan Invocations Leaf Metered ProgramProof RangeRun RangeTrace ScalarPrograms SignedConv SignedPrograms SplitLaw Translation Validator
 

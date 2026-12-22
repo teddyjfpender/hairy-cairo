@@ -14,7 +14,7 @@ namespace HairyCairoChecker.V1.SourceSierra
 
 open HairyCairoSpec HairyCairoSpec.SourceSierra
 open HairyCairoSpec.Sierra (RunContext)
-open HairyCairoChecker.V1.Target (isRc isGas wrapped returned gasLeft widths unwrap)
+open HairyCairoChecker.V1.Target (isRc isGas gasLeft widths unwrap)
 
 /-! ## Placing the arguments -/
 
@@ -194,13 +194,13 @@ theorem argsOk_sound {w : World} {fs : List Fact} (h : Holds w fs) :
 /-- `selector` on terms. -/
 def selectorTerm (p : V1.Sierra) (mode : Semantic.Mode) (f : SFunc) (outs : List Cells) : Term :=
   match f.rets.getLast?, outs.getLast? with
-  | some t, some v => if (wrapped p mode f t).isSome then v.headD (.num 0) else .num 0
+  | some t, some v => if (valueSize p mode f t).isSome then v.headD (.num 0) else .num 0
   | _, _ => .num 0
 
-/-- `returned` on terms. -/
+/-- `results` on terms. -/
 def returnedCells (p : V1.Sierra) (mode : Semantic.Mode) (f : SFunc) (outs : List Cells) : Cells :=
   (f.rets.zip outs).flatMap fun x =>
-    if isRc p x.1 || isGas p x.1 then [] else match wrapped p mode f x.1 with
+    if isRc p x.1 || isGas p x.1 then [] else match valueSize p mode f x.1 with
       | some n => x.2.drop (x.2.length - n)
       | none => x.2
 
@@ -217,8 +217,8 @@ theorem selectorTerm_den (w : World) (mode : Semantic.Mode) (f : SFunc) (outs : 
   all_goals rfl
 
 theorem returnedCells_den (w : World) (mode : Semantic.Mode) (f : SFunc) (outs : List Cells) :
-    returned p mode f (outs.map (cellsDen w)) = cellsDen w (returnedCells p mode f outs) := by
-  unfold returned returnedCells
+    results p mode f (outs.map (cellsDen w)) = cellsDen w (returnedCells p mode f outs) := by
+  unfold results returnedCells
   generalize f.rets = rets
   induction rets generalizing outs with
   | nil => rfl
@@ -231,7 +231,7 @@ theorem returnedCells_den (w : World) (mode : Semantic.Mode) (f : SFunc) (outs :
       split
       · rfl
       · unfold unwrap
-        cases wrapped p mode f t <;> simp only [words, List.length_map, List.map_drop]
+        cases valueSize p mode f t <;> simp only [words, List.length_map, List.map_drop]
 
 /-- The heap holds the words of the panic, and the last two cells point at them. -/
 def showsWords (fs : List Fact) (heap : List Stored) (cells : Cells) (d : List Term) : Bool :=
@@ -361,7 +361,7 @@ def outer (d : Cairo.Decl) (e : Nat) (vals : List SV) : SCfg :=
   ⟨.enter e, [.leave d (vals.drop d.args.length) (Cairo.Place.slots 0 d.refs.length)], vals⟩
 
 theorem outer_start {P : Cairo.Program} {i : Cairo.Invocation} {d : Cairo.Decl} {w : World}
-    {vals : List SV} (known : P[i.entry]? = some d) (free : d.site = false)
+    {vals : List SV} (known : P[i.entry]? = some d)
     (ta : Cairo.Ty.hasAll d.args i.args = true) (tr : Cairo.Ty.hasAll d.refs i.refs = true)
     (same : SV.dens w vals = i.args ++ i.refs) (cut : Option Nat) :
     start P i cut = ((outer d i.entry vals).den w 0).den P cut := by
@@ -369,7 +369,7 @@ theorem outer_start {P : Cairo.Program} {i : Cairo.Invocation} {d : Cairo.Decl} 
   have lr := Cairo.Ty.hasAll_length tr
   have refs : SV.dens w (vals.drop d.args.length) = i.refs := by
     rw [SV.dens_eq, List.map_drop, ← SV.dens_eq, same, ← la, List.drop_left]
-  have := call_lits (P := P) (cut := cut) (fs := []) (s := ⟨i.refs, 0⟩) (vs := i.args) known free
+  have := call_lits (P := P) (cut := cut) (fs := []) (s := ⟨i.refs, 0⟩) (vs := i.args) known
     (read_slots [] i.refs) (by rw [ta, tr]; rfl)
   simp only [outer, SCfg.den, SFocus.den, SFrame.dens, List.map_cons, List.map_nil, SFrame.den,
     same, refs, ← lr]
@@ -408,10 +408,10 @@ structure ShapeCheck (cx : Context) (mode : Semantic.Mode) (f : SFunc) (d : Cair
   /-- The endings are complete. -/
   right : Point.Right cx
     { ints := s.ints + 1, facts := s.facts, pc := f.entry, names := f.params.map Prod.fst,
-      params := args, fn := some (e, s.vals), alts }
+      params := args, fn := some (.fn e, s.vals), alts }
   /-- Each ending is right. -/
   endings : (alts.all fun a => (finish cx.P a.facts (resumeAt (outer d e s.vals) a.ending
-    (some (e, s.vals)))).any fun x => endingOk cx.p mode f d a x) = true
+    (some (.fn e, s.vals)))).any fun x => endingOk cx.p mode f d a x) = true
 
 theorem finish_sound {P : Cairo.Program} {w : World} {fs : List Fact} (h : Holds w fs) {c : SCfg}
     {e : SEnd} (ok : finish P fs c = some e) (v : Nat) (cut : Option Nat) :
@@ -453,7 +453,7 @@ theorem withins_drop {n : Nat} : ∀ {k : Nat} {vs : List SV}, SV.withins n vs =
 theorem ShapeCheck.sound {cx : Context} {mode : Semantic.Mode} {f : SFunc} {d : Cairo.Decl}
     {i : Cairo.Invocation} {s : Shape} {args : List Cells} {alts : List Alt} {w : World}
     (c : ShapeCheck cx mode f d i.entry s args alts) (known : cx.P[i.entry]? = some d)
-    (free : d.site = false) (gas : (f.rets.all fun t => !isGas cx.p t) = true)
+    (gas : (f.rets.all fun t => !isGas cx.p t) = true)
     (ta : Cairo.Ty.hasAll d.args i.args = true) (tr : Cairo.Ty.hasAll d.refs i.refs = true)
     (scope : (s.facts.all fun x => x.term.below s.ints) = true)
     (vals : SV.withins s.ints s.vals = true) (holds : Holds w s.facts)
@@ -489,7 +489,7 @@ theorem ShapeCheck.sound {cx : Context} {mode : Semantic.Mode} {f : SFunc} {d : 
     split at whole
     · next q => rw [q] at last; cases last; exact absurd rfl (shownAs_gas shown_)
     · obtain ⟨_, _, _, all⟩ := whole
-      exact behaves_of_run ((outer_start known free ta tr same none).trans (all none nofun)) last
+      exact behaves_of_run ((outer_start known ta tr same none).trans (all none nofun)) last
   · cases List.mem_singleton.mp m
     exact SFrame.den_congr keep' (withins_drop vals)
 

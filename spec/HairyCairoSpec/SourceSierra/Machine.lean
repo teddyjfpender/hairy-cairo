@@ -102,12 +102,14 @@ def Frame.run : Frame → Flow Opd → M Opd
 inductive Focus where
   /-- An expression. -/
   | eval (e : Expr)
-  /-- The body of a function that was just entered. -/
+  /-- A function whose frame is in place. Its gas site, if it has one, comes first. -/
   | enter (f : Nat)
   /-- A result or a jump. -/
   | give (x : Flow Opd)
   /-- A panic. No context can catch it. -/
   | stop (data : List Felt)
+  /-- A withdrawal of gas failed. No context can catch it. -/
+  | out
 
 /-- A configuration. -/
 structure Cfg where
@@ -122,11 +124,12 @@ structure Cfg where
 def Focus.mean : Focus → M Opd
   | .eval e => den P cut e
   | .enter f => match P[f]? with
-    | some d => den P cut d.body
+    | some d => do Cairo.enter (visit cut) d.site; den P cut d.body
     | none => stuck
   | .give (.val o) => pure o
   | .give (.jump j) => M.jump j
   | .stop d => panic d
+  | .out => fun s => .halt .outOfGas s.visits
 
 /-- A context receives a result. -/
 def Frame.after (f : Frame) (r : Res Opd) : Res Opd := M.seq (fun _ => r) (f.run P cut) ⟨[], 0⟩
@@ -163,9 +166,29 @@ theorem give_den {x : Flow Opd} {f : Frame} {fs : List Frame} {s : St} :
 theorem stop_den {d : List Felt} {fs : List Frame} {s : St} :
     (⟨.stop d, fs, s⟩ : Cfg).den P cut = .halt (.panic d) s.visits := resume_halt
 
-theorem enter_den {f : Nat} {d : Decl} {fs : List Frame} {s : St} (h : P[f]? = some d) :
+theorem out_den {fs : List Frame} {s : St} :
+    (⟨.out, fs, s⟩ : Cfg).den P cut = .halt .outOfGas s.visits := resume_halt
+
+/-- The body of a function without a gas site. -/
+theorem enter_den {f : Nat} {d : Decl} {fs : List Frame} {s : St} (h : P[f]? = some d)
+    (free : d.site = false) :
     (⟨.enter f, fs, s⟩ : Cfg).den P cut = (⟨.eval d.body, fs, s⟩ : Cfg).den P cut := by
-  simp only [Cfg.den, Focus.mean, h]
+  simp only [Cfg.den, Focus.mean, h, free]; rfl
+
+/-- The body of a function on a call cycle, after a withdrawal that does not fail. -/
+theorem enter_site {f : Nat} {d : Decl} {fs : List Frame} {s : St} (h : P[f]? = some d)
+    (site : d.site = true) (here : cut ≠ some s.visits) :
+    (⟨.enter f, fs, s⟩ : Cfg).den P cut =
+      (⟨.eval d.body, fs, { s with visits := s.visits + 1 }⟩ : Cfg).den P cut := by
+  simp only [Cfg.den, Focus.mean, h, site, Cairo.enter, ite_true, bind, M.seq, visit, here,
+    ite_false]
+
+/-- The withdrawal that fails. -/
+theorem enter_fail {f : Nat} {d : Decl} {fs : List Frame} {s : St} (h : P[f]? = some d)
+    (site : d.site = true) :
+    (⟨.enter f, fs, s⟩ : Cfg).den P (some s.visits) = .halt .outOfGas s.visits := by
+  simp only [Cfg.den, Focus.mean, h, site, Cairo.enter, ite_true, bind, M.seq, visit,
+    resume_halt]
 
 /-! ## Entering an expression -/
 
@@ -244,7 +267,6 @@ theorem env_run {k : List Val → M β} : (getEnv >>= k) t = k t.env t := rfl
 theorem set_run {k : Unit → M β} {e : List Val} :
     (setEnv e >>= k) t = k () { t with env := e } := rfl
 theorem require_run {k : Unit → M β} : (require true >>= k) t = k () t := rfl
-theorem enter_run {k : Unit → M β} {m : M Unit} : (enter m false >>= k) t = k () t := rfl
 
 end Run
 
@@ -287,29 +309,54 @@ theorem args_prim {p : Prim} {done : List Val} (r : o.force s.env = some v) :
   simp only [values, Head.run, pure_run]
   cases p.eval (done ++ [v]) <;> rfl
 
-/-- A call with all its values. The function has no gas site. -/
+/-- The gas site does not look at the frame. -/
+theorem enter_env {β : Type} (site : Bool) (e : List Val) (k : M β) (t : St) :
+    (Cairo.enter (visit cut) site >>= fun _ => setEnv e >>= fun _ => k) t =
+      (Cairo.enter (visit cut) site >>= fun _ => k) { t with env := e } := by
+  cases site with
+  | false => rfl
+  | true =>
+    simp only [Cairo.enter, ite_true, bind, M.seq, visit]
+    by_cases h : cut = some t.visits <;> simp only [h, ite_true, ite_false] <;> rfl
+
+/-- A call with all its values. -/
 theorem head_call {f : Nat} {rs : List Place} {vs ws : List Val} {d : Decl}
-    (known : P[f]? = some d) (free : d.site = false) (refs : Place.readAll s.env rs = some ws)
+    (known : P[f]? = some d) (refs : Place.readAll s.env rs = some ws)
     (typed : (Ty.hasAll d.args vs && Ty.hasAll d.refs ws) = true) :
     resume P cut fs (Head.run P cut (.call f rs) vs s) =
       (⟨.enter f, .leave d s.env rs :: fs, ⟨vs ++ ws, s.visits⟩⟩ : Cfg).den P cut := by
-  rw [enter_den known]
-  show _ = resume P cut fs (M.seq (den P cut d.body) (Frame.run P cut _) _)
+  show _ = resume P cut fs (M.seq (Focus.mean P cut (.enter f)) (Frame.run P cut _) _)
   refine congrArg _ ?_
-  simp only [Frame.run, Head.run, known, lift_run, env_run, refs, typed, require_run, free,
-    enter_run, set_run]
-  refine congrFun ?_ _
-  simp only [value, bind]
-  steps
+  simp only [Frame.run, Head.run, Focus.mean, known, lift_run, env_run, refs, typed, require_run,
+    enter_env]
+  cases d.site with
+  | false =>
+    refine congrFun (f := M.seq (value (den P cut d.body)) returned >>= fun out =>
+      leaveCall d s.env rs out) ?_ _
+    simp only [value, bind]
+    steps
+  | true =>
+    by_cases h : cut = some s.visits
+    · simp only [Cairo.enter, ite_true, bind, M.seq, visit, h]
+    · have go : ∀ {β : Type} (k : M β), (Cairo.enter (visit cut) true >>= fun _ => k)
+          ⟨vs ++ ws, s.visits⟩ = k ⟨vs ++ ws, s.visits + 1⟩ := fun k => by
+        simp only [Cairo.enter, ite_true, bind, M.seq, visit, h, ite_false]
+      have seq : ∀ {β : Type} (m : M Opd) (k : Flow Opd → M β),
+          M.seq (Cairo.enter (visit cut) true >>= fun _ => m) k ⟨vs ++ ws, s.visits⟩ =
+            M.seq m k ⟨vs ++ ws, s.visits + 1⟩ := fun m k => by simp only [M.seq, go]
+      rw [go, seq]
+      refine congrFun ?_ _
+      simp only [value, bind]
+      steps
 
 /-- The last operand of a call. -/
 theorem args_call {f : Nat} {rs : List Place} {done ws : List Val} {d : Decl}
-    (r : o.force s.env = some v) (known : P[f]? = some d) (free : d.site = false)
+    (r : o.force s.env = some v) (known : P[f]? = some d)
     (refs : Place.readAll s.env rs = some ws)
     (typed : (Ty.hasAll d.args (done ++ [v]) && Ty.hasAll d.refs ws) = true) :
     (⟨.give (.val o), .args (.call f rs) done [] :: fs, s⟩ : Cfg).den P cut =
       (⟨.enter f, .leave d s.env rs :: fs, ⟨done ++ [v] ++ ws, s.visits⟩⟩ : Cfg).den P cut := by
-  rw [give_den, ← head_call known free refs typed]
+  rw [give_den, ← head_call known refs typed]
   refine congrArg _ ?_
   simp only [Frame.run, onVal]
   rw [bind_ok (force_ok r)]
@@ -323,11 +370,11 @@ theorem values_lits : ∀ vs : List Val, values (den P cut) (vs.map .lit) = pure
 
 /-- A call with literal arguments. The runner starts an entry like this. -/
 theorem call_lits {f : Nat} {rs : List Place} {vs ws : List Val} {d : Decl}
-    (known : P[f]? = some d) (free : d.site = false) (refs : Place.readAll s.env rs = some ws)
+    (known : P[f]? = some d) (refs : Place.readAll s.env rs = some ws)
     (typed : (Ty.hasAll d.args vs && Ty.hasAll d.refs ws) = true) :
     (⟨.eval (.call f (vs.map .lit) rs), fs, s⟩ : Cfg).den P cut =
       (⟨.enter f, .leave d s.env rs :: fs, ⟨vs ++ ws, s.visits⟩⟩ : Cfg).den P cut := by
-  rw [← head_call known free refs typed]
+  rw [← head_call known refs typed]
   refine congrArg (resume P cut fs) ?_
   simp only [Focus.mean]
   rw [den_unfold]
@@ -525,6 +572,23 @@ theorem loop_den {t : Ty} {b : Expr} {fs : List Frame} {s : St} (here : cut ≠ 
   | ok => rfl
   | jump j => cases j <;> rfl
   | _ => rfl
+
+/-- The next round, and the end of a loop by `break`. -/
+theorem loop_next {t : Ty} {b : Expr} {fs : List Frame} {s : St} {x : Flow Opd}
+    (go : (∃ o, x = .val o) ∨ x = .jump .cont) :
+    (⟨.give x, .loop t b :: fs, s⟩ : Cfg).den P cut =
+      (⟨.eval (.loop t b), fs, s⟩ : Cfg).den P cut := by
+  rw [give_den]; rcases go with ⟨o, rfl⟩ | rfl <;> rfl
+
+theorem loop_break {t : Ty} {b : Expr} {fs : List Frame} {s : St} {v : Val} :
+    (⟨.give (.jump (.brk v)), .loop t b :: fs, s⟩ : Cfg).den P cut =
+      (⟨.give (.val (.val v)), fs, s⟩ : Cfg).den P cut := by
+  rw [give_den]; rfl
+
+theorem loop_return {t : Ty} {b : Expr} {fs : List Frame} {s : St} {v : Val} :
+    (⟨.give (.jump (.ret v)), .loop t b :: fs, s⟩ : Cfg).den P cut =
+      (⟨.give (.jump (.ret v)), fs, s⟩ : Cfg).den P cut := by
+  rw [give_den]; rfl
 
 /-- The withdrawal that fails. -/
 theorem loop_fail {t : Ty} {b : Expr} {fs : List Frame} {s : St} :

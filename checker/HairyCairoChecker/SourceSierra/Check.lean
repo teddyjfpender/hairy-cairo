@@ -5,8 +5,8 @@ import HairyCairoChecker.SourceSierra.Entry
 
 `check` takes the bytes of a Cairo file and a Sierra program. It reads the source with the reader of
 the reference semantics, checks every shape of every entry, and returns a proof of `Validated`. So
-an accepted program needs no trust in the search, in the cut points or in the list of helper
-functions. A refusal says what was missing, and proves nothing about the program.
+an accepted program needs no trust in the search, in the cut points or in the roles of the
+Sierra functions. A refusal says what was missing, and proves nothing about the program.
 See docs/spec/24-source-to-sierra.md.
 -/
 
@@ -21,11 +21,11 @@ variable {cx : Context} {mode : Semantic.Mode} {f : SFunc} {d : Cairo.Decl} {e :
 def ShapeRight (cx : Context) (mode : Semantic.Mode) (f : SFunc) (d : Cairo.Decl) (e : Nat)
     (s : Shape) : Prop := ∃ args alts, ShapeCheck cx mode f d e s args alts
 
-/-- Bounds for the search: steps on one path, and cut points for one shape. -/
+/-- Bounds for the search: steps on one path, and rounds for one shape. -/
 structure Limits where
   /-- Steps on one path. -/
   steps : Nat := 20000
-  /-- Cut points for one shape. -/
+  /-- Rounds of the search for the cut points of one shape. -/
   points : Nat := 400
 
 /-- Checks one shape. -/
@@ -36,13 +36,13 @@ def checkShape (cx : Context) (mode : Semantic.Mode) (f : SFunc) (d : Cairo.Decl
   | none => .error "the parameters do not match the source arguments"
   | some args =>
     if typed : ((Automatic.inputDomains cx.p f).any fun ts => argsOk s.facts ts args) = true then
-      match solve guess cx lim.steps lim.points [] T
+      match solve guess cx lim.steps lim.points T
           { ints := s.ints + 1, facts := s.facts, pc := f.entry, names := f.params.map Prod.fst,
-            params := args, fn := some (e, s.vals), alts := [] } with
+            params := args, fn := some (.fn e, s.vals), alts := [] } with
       | .error e => .error e
       | .ok r =>
         if ends : (r.alts.all fun a => (finish cx.P a.facts (resumeAt (outer d e s.vals) a.ending
-            (some (e, s.vals)))).any fun x => endingOk cx.p mode f d a x) = true then
+            (some (.fn e, s.vals)))).any fun x => endingOk cx.p mode f d a x) = true then
           .ok ⟨r.table, args, r.alts, ⟨placed, typed, r.right, ends⟩⟩
         else .error "an ending of the source differs from the Sierra result"
     else .error "the arguments do not have the declared Sierra types"
@@ -86,7 +86,7 @@ def checkEntry (cx : Context) (mode : Semantic.Mode) (table : List (Nat × Nat))
   | some k => match g : cx.p.funcs[k]? with
     | none => .error "the table names an unknown Sierra function"
     | some f =>
-      if ok : readable cx.p mode f = true ∧ d.site = false ∧
+      if ok : readable cx.p mode f = true ∧
           (f.rets.all fun t => !isGas cx.p t) = true ∧
           Cairo.Ty.allFlat (d.args ++ d.refs) = true ∧
           (d.args.isEmpty || d.refs.isEmpty) = true then
@@ -95,11 +95,11 @@ def checkEntry (cx : Context) (mode : Semantic.Mode) (table : List (Nat × Nat))
         | .ok r => .ok ⟨r.1, f, ⟨k, l, g⟩, ok.1, fun i h ta tr rc => by
             subst h
             obtain ⟨s, m, _, vals, scope, w, _, holds, same⟩ := shapesAll_cover (d.args ++ d.refs) 0
-              (fun _ => 0) (i.args ++ i.refs) ok.2.2.2.1 (hasAll_join ta tr)
+              (fun _ => 0) (i.args ++ i.refs) ok.2.2.1 (hasAll_join ta tr)
             obtain ⟨args, alts, c⟩ := r.2 s m
-            exact c.sound known ok.2.1 ok.2.2.1 ta tr scope vals holds same rc⟩
+            exact c.sound known ok.2.1 ta tr scope vals holds same rc⟩
       else .error (if readable cx.p mode f = false then unreadable
-        else if d.site || !(f.rets.all fun t => !isGas cx.p t) then "an entry with a gas counter"
+        else if !(f.rets.all fun t => !isGas cx.p t) then "an entry with a gas counter"
         else if !Cairo.Ty.allFlat (d.args ++ d.refs) then "an array argument"
         else "value and `ref` parameters together, whose written order the reader does not keep")
 
@@ -139,10 +139,10 @@ theorem admits_iff {P : Cairo.Program} {i : Cairo.Invocation} :
 
 /-- From the entries to the claim. -/
 theorem validated {p : V1.Sierra} {md : Meta} {src : ByteArray} {table : List (Nat × Nat)}
-    {P : Cairo.Program} {links : List (Nat × Nat)} (r : Cairo.read src = .ok P)
+    {P : Cairo.Program} {roles : List (Nat × Role)} {cycles : List (Nat × Nat)} (r : Cairo.read src = .ok P)
     {i : Cairo.Invocation} (sampled : P.admits .unmetered i = true)
     (all : ∀ x ∈ P.zipIdx, x.1.entry = true →
-      ∃ f, EntryRight ⟨p, md, P, links⟩ mode table x.1 x.2 f) :
+      ∃ f, EntryRight ⟨p, md, P, roles, cycles⟩ mode table x.1 x.2 f) :
     Validated p md mode src table := by
   refine ⟨⟨⟨⟨i, P, r, sampled⟩, 0, by decide⟩⟩, ?_⟩
   -- The Sierra call of each source call.
@@ -176,10 +176,10 @@ theorem validated {p : V1.Sierra} {md : Meta} {src : ByteArray} {table : List (N
     fun j => (one j).choose_spec.1, fun j => (one j).choose_spec.2.2.1⟩,
     fun full j => (one j).choose_spec.2.2.2.2 full, fun j => (one j).choose_spec.2.2.2.1⟩
 
-/-- **The validator.** `table` is part of the claim. `links` lists helper functions of the source
-with their Sierra functions, and is not trusted. -/
+/-- **The validator.** `table` is part of the claim. `roles` says for Sierra functions, by position,
+what they stand for in the source, and is not trusted. -/
 def check (p : V1.Sierra) (md : Meta) (mode : Semantic.Mode) (src : ByteArray)
-    (table links : List (Nat × Nat)) (lim : Limits := {}) :
+    (table : List (Nat × Nat)) (roles : List (Nat × Role)) (lim : Limits := {}) :
     Except String (PLift (Validated p md mode src table)) :=
   match r : Cairo.read src with
   | .error _ => .error "the source reader refuses the file"
@@ -187,8 +187,8 @@ def check (p : V1.Sierra) (md : Meta) (mode : Semantic.Mode) (src : ByteArray)
     | none => .error "no entry with a typed call"
     | some i =>
       if sampled : P.admits .unmetered i = true then
-        let starts := links.filterMap fun x => (p.funcs[x.2]?).map fun f => (x.1, f.entry)
-        match checkEntries ⟨p, md, P, starts⟩ mode table lim ⟨[], nofun⟩ P.zipIdx
+        let starts := roles.filterMap fun x => (p.funcs[x.1]?).map fun f => (f.entry, x.2)
+        match checkEntries ⟨p, md, P, starts, cyclesOf p md⟩ mode table lim ⟨[], nofun⟩ P.zipIdx
             (fun x m => by rwa [List.mem_zipIdx_iff_getElem?] at m) with
         | .error e => .error e
         | .ok ⟨all⟩ => .ok ⟨validated r sampled all⟩
@@ -196,9 +196,9 @@ def check (p : V1.Sierra) (md : Meta) (mode : Semantic.Mode) (src : ByteArray)
 
 /-- **An accepted check proves the claim about the bytes.** -/
 theorem check_sound {p : V1.Sierra} {md : Meta} {mode : Semantic.Mode} {src : ByteArray}
-    {table links : List (Nat × Nat)} {lim : Limits}
-    (h : (check p md mode src table links lim).isOk = true) : Validated p md mode src table :=
-  match check p md mode src table links lim, h with
+    {table : List (Nat × Nat)} {roles : List (Nat × Role)} {lim : Limits}
+    (h : (check p md mode src table roles lim).isOk = true) : Validated p md mode src table :=
+  match check p md mode src table roles lim, h with
   | .ok ⟨v⟩, _ => v
 
 end HairyCairoChecker.V1.SourceSierra

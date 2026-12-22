@@ -175,12 +175,29 @@ theorem readout_render_eq {i : Input p} {vs : List Sierra.Value} {o : TypedFlow.
     exact ⟨_, same_groups (ok.1.2.trans sizes.symm) ok.2⟩
   · cases h
 
+/-- The class of the CASM pass has one reader. -/
+theorem size_covered {f : SFunc} (h : mode = .family → AutomaticOutcome.declaredPost p f ≠ none)
+    (t : Nat) : valueSize p mode f t = wrapped p mode f t := by
+  cases mode with
+  | deterministic => rfl
+  | family =>
+    simp only [valueSize]
+    split
+    · rfl
+    · next no => exact absurd no (h rfl)
+
+theorem results_covered {f : SFunc}
+    (h : mode = .family → AutomaticOutcome.declaredPost p f ≠ none) (vs : List Sierra.Value) :
+    results p mode f vs = returned p mode f vs := by
+  unfold results returned
+  simp only [size_covered h]
+
 /-- The last value of a panic result begins with its selector. -/
 theorem selector_result {f : SFunc} {id : Nat} {data : TypedFlow.Ty} {rc : Bool}
     (post : AutomaticOutcome.declaredPost p f = some (.result id data rc))
     (last : f.rets.getLast? = some id) {vs : List Sierra.Value} {v : Sierra.Value}
     (tail : vs.getLast? = some v) : selector p .family f vs = v.headD 0 := by
-  simp only [selector, last, tail, wrapped, post, ite_true, Option.isSome_some]
+  simp only [selector, last, tail, valueSize, wrapped, post, ite_true, Option.isSome_some]
 
 /-- A success result has the selector 0. -/
 theorem success_selector {id : Nat} {data : TypedFlow.Ty} {rc : Bool} {vs : List Sierra.Value}
@@ -216,17 +233,19 @@ theorem Reads.blurred {i : Input p} {vs : List Sierra.Value} {o : EndToEnd.Outco
   | family =>
     obtain ⟨goal, post, allows⟩ := allowed
     simp only [readable, post] at plain
+    have same_ := results_covered (p := p) (mode := .family) (f := i.f) (fun _ => by
+      rw [post]; nofun) vs
     cases goal with
     | payload => cases plain
     | ordinary data =>
       have zero : selector p .family i.f vs = 0 := by
-        simp only [selector, wrapped, post, Option.isSome_none, Bool.false_eq_true, ite_false]
+        simp only [selector, valueSize, wrapped, post, Option.isSome_none, Bool.false_eq_true, ite_false]
         split <;> rfl
       cases seen with
       | success us =>
         cases show us = vs from same
         cases reads with
-        | returned => rfl
+        | returned => rw [same_]; rfl
         | panicked _ one => exact absurd (zero.symm.trans one) (by decide +kernel)
       | _ => exact absurd allows id
     | result id data rc =>
@@ -237,7 +256,7 @@ theorem Reads.blurred {i : Input p} {vs : List Sierra.Value} {o : EndToEnd.Outco
         cases show us = vs from same
         obtain ⟨v, tail, zero⟩ := success_selector allows
         cases reads with
-        | returned => rfl
+        | returned => rw [same_]; rfl
         | panicked _ one =>
           rw [selector_result post last tail, zero] at one
           exact absurd one (by decide +kernel)

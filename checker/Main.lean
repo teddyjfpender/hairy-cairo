@@ -343,9 +343,9 @@ private def checkSourceCasm (source sierra casm cert costs : String) : IO UInt32
   let result : Except String Json := do
     let p ← V1.Sierra.parse s
     let cert ← V1.Cert.parse t
-    let table ← V1.SourceSierra.suggested src s
+    let (table, roles) ← V1.SourceSierra.suggested src s
     return (← V1.SourceSierra.acceptWhole src p (← Gas.Costs.parse k cert.upstream)
-      (← V1.Casm.parse c) cert table).json
+      (← V1.Casm.parse c) cert table roles).json
   match result with
   | .ok j => IO.println (j.mergeObj (Json.mkObj digests)).compress; return 0
   | .error e =>

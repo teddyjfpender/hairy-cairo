@@ -51,12 +51,13 @@ theorem Whole.upToPanicData (w : Whole src p costs casm) (H : Interface (Call sr
       src w.A :=
   Validated.upToPanicData w.passes w.valid H
 
-/-- Decides the premises. `table` is part of the claim. -/
+/-- Decides the premises. `table` is part of the claim, and `roles` is not trusted. -/
 def acceptWhole (src : ByteArray) (p : V1.Sierra) (costs : Gas.Costs) (casm : V1.Casm)
-    (cert : Cert) (table : List (Nat × Nat)) : Except String (Whole src p costs casm) := do
+    (cert : Cert) (table : List (Nat × Nat)) (roles : List (Nat × Role)) :
+    Except String (Whole src p costs casm) := do
   let ⟨(mode, A), same, covered⟩ ← enroll p casm cert costs
   let ⟨ns, passes⟩ ← covered.passes
-  let ⟨valid⟩ ← check p A.md mode src table table
+  let ⟨valid⟩ ← check p A.md mode src table roles
   return ⟨A, same, mode, ns, table, passes, valid⟩
 
 /-- The report. -/

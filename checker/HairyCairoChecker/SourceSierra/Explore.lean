@@ -1,5 +1,6 @@
 import HairyCairoChecker.SourceSierra.Recorded
 import HairyCairoChecker.SourceSierra.Rule
+import HairyCairoSpec.Cairo.Equal
 import HairyCairoSpec.SourceSierra.CutPoint
 import HairyCairoSpec.SourceSierra.Execute
 
@@ -8,7 +9,8 @@ import HairyCairoSpec.SourceSierra.Execute
 
 `explore` follows every path of a Sierra function on symbolic cells and runs the source next to it.
 The source moves only when Sierra returns or calls, because the facts of the path then decide most
-tests. A test that stays open splits the path. A call uses a cut point of the table. The result is
+tests. A test that stays open splits the path. A call uses a cut point of the table. A Sierra loop is
+a function that calls itself, so a cut point may also start at a loop of the source. The result is
 the list of all endings, each with its facts, the Sierra results and the ending of the source.
 
 `explore_sound` says that the list is complete: every finished Sierra run shows one of these
@@ -39,6 +41,11 @@ structure State where
   store : Refine.Env Cells
   /-- The source. -/
   src : SCfg
+  /-- The source has left its start. Before that, a call to the function of the path itself is the
+  next round and not this one. Untrusted. -/
+  moved : Bool := false
+  /-- Gas sites that the source passed since the last step of Sierra. Untrusted. -/
+  sites : Nat := 0
 
 /-- One ending of a function on both sides. -/
 structure Alt where
@@ -85,6 +92,28 @@ def State.within (s : State) : Bool :=
 
 /-! ## The table -/
 
+/-- Where the source of a cut point starts. -/
+inductive Start where
+  /-- At the entry of a function. -/
+  | fn (f : Nat)
+  /-- At a loop. -/
+  | loop (e : Cairo.Expr)
+
+/-- The part of the source that runs there. -/
+def Start.focus : Start → SFocus
+  | .fn f => .enter f
+  | .loop e => .eval e
+
+/-- The source is there. -/
+def Start.here : Start → SFocus → Bool
+  | .fn f, .enter g => f == g
+  | .loop e, .eval e' => e.same e'
+  | _, _ => false
+
+theorem Start.here_sound : ∀ {b : Start} {g : SFocus}, b.here g = true → g = b.focus
+  | .fn _, .enter _, h => by rw [show _ = _ from beq_iff_eq.mp h]; rfl
+  | .loop _, .eval _, h => by rw [Cairo.Expr.eq_of_same h]; rfl
+
 /-- **A cut point**: a function for one shape of its arguments. -/
 structure Point where
   /-- The number of variables in the arguments. -/
@@ -97,14 +126,15 @@ structure Point where
   names : List Nat
   /-- Their cells. -/
   params : List Cells
-  /-- The source function and its frame. A Sierra helper that the source does not have gets none. -/
-  fn : Option (Nat × List SV)
+  /-- The start of the source and its frame. A Sierra helper that the source does not have gets
+  none. -/
+  fn : Option (Start × List SV)
   /-- All endings. -/
   alts : List Alt
 
 /-- The source configuration at the start. A helper runs next to a source that does nothing. -/
-def startCfg : Option (Nat × List SV) → SCfg
-  | some (f, env) => ⟨.enter f, [], env⟩
+def startCfg : Option (Start × List SV) → SCfg
+  | some (b, env) => ⟨b.focus, [], env⟩
   | none => ⟨.give (.val .unit), [], []⟩
 
 /-- The state at the start. -/
@@ -131,6 +161,13 @@ def novel (old new : List Fact) : List Fact := new.filter fun f => !old.contains
 theorem novel_sound {w : World} {old new : List Fact} (h : Holds w new) : Holds w (novel old new) :=
   fun f m => h f (List.mem_filter.mp m).1
 
+/-- What a Sierra function stands for in the source. -/
+inductive Role where
+  /-- A source function. A special copy has some arguments built in. -/
+  | fn (f : Nat) (special : Bool)
+  /-- A loop. -/
+  | loop
+
 /-- What an exploration works on. -/
 structure Context where
   /-- The Sierra program. -/
@@ -139,13 +176,15 @@ structure Context where
   md : Meta
   /-- The source program. -/
   P : Cairo.Program
-  /-- Source functions with the entry of their Sierra counterpart. Untrusted. -/
-  links : List (Nat × Nat)
+  /-- Entries of Sierra functions with their roles. The others are helpers. Untrusted. -/
+  roles : List (Nat × Role)
+  /-- Entries of Sierra functions on a call cycle, with a name of the cycle. Untrusted. -/
+  cycles : List (Nat × Nat) := []
 
 /-- Why an exploration stopped. -/
 inductive Stop where
-  /-- The table has no cut point for this call. The point has no endings yet. -/
-  | need (c : Point)
+  /-- The table has no cut point for this call, with these arguments. The point has no endings yet. -/
+  | need (c : Point) (s : State) (args : List Cells)
   /-- Refused at a Sierra statement. -/
   | refuse (pc : Nat) (why : String)
 
@@ -193,7 +232,7 @@ def State.after (s : State) (targets : List (Nat × List Nat)) (args : List Nat)
     { ints := s.ints + e.fresh, facts := novel facts more ++ facts,
       heap := e.stored ++ s.heap,
       hints := e.hints ++ s.hints, pc := t.1, store := (s.store.drop args).setAll t.2 e.outs,
-      src := s.src }
+      src := s.src, moved := s.moved }
 
 /-- The exits of an append. With `full` the element is in memory. -/
 def appendExits (s : State) : List Cells → Option (List Exit)
@@ -230,11 +269,9 @@ def sameValues (fs : List Fact) : List Cells → List Cells → Bool
   | _, _ => false
 
 /-- The source is where the cut point starts. -/
-def sameSource (fs : List Fact) (g : Nat → Term) (src : SCfg) : Option (Nat × List SV) → Bool
+def sameSource (fs : List Fact) (g : Nat → Term) (src : SCfg) : Option (Start × List SV) → Bool
   | none => true
-  | some (f, env) => match src.focus with
-    | .enter h => h == f && SV.agrees fs src.env (SV.substs g env)
-    | _ => false
+  | some (b, env) => b.here src.focus && SV.agrees fs src.env (SV.substs g env)
 
 /-- The cut point applies to these arguments, with these values of its variables. -/
 def Point.applies (c : Point) (s : State) (pc : Nat) (names : List Nat) (args : List Cells)
@@ -249,10 +286,11 @@ def Point.names' (c : Point) (s : State) (vals : List Term) : Nat → Term :=
   fun i => if i < c.ints then vals.getD i (.num 0) else .var (s.ints + (i - c.ints))
 
 /-- The source after the call. -/
-def resumeAt (src : SCfg) (e : SEnd) : Option (Nat × List SV) → SCfg
+def resumeAt (src : SCfg) (e : SEnd) : Option (Start × List SV) → SCfg
   | none => src
   | some _ => match e.focus with
     | .stop d => ⟨.stop d, [], []⟩
+    | .out => ⟨.out, [], []⟩
     | f => ⟨f, src.stack, e.env⟩
 
 /-- The state after a call that ended like this. -/
@@ -266,35 +304,44 @@ def State.back (s : State) (c : Point) (vals : List Term) (args xs : List Nat) (
       ⟨d.by_.subst g, d.quot.subst g, d.rem.subst g, d.whole.subst g⟩) ++ s.hints
     pc := s.pc + 1
     store := (s.store.drop args).setAll xs (a.outs.map fun x => x.map (Term.subst g))
-    src := resumeAt s.src (a.ending.subst g) c.fn }
+    src := resumeAt s.src (a.ending.subst g) c.fn
+    moved := s.moved || c.fn.isSome
+    sites := 0 }
 
 /-- Untrusted choices: the values of the variables of a cut point, and a new cut point. -/
 structure Guess where
   /-- Values for the variables. -/
   instantiate : Point → State → List Cells → List Term
   /-- A cut point for a call that the table does not cover. -/
-  propose : Context → State → SFunc → Option Nat → List Cells → Point
+  propose : Context → State → SFunc → Option Role → List Cells → Point
+
+/-- Gas sites that the source may pass without a step of Sierra. It stops a search along a loop
+that Sierra does not run. -/
+def patience : Nat := 32
 
 /-- A step of the source, with the states after it. -/
 def State.source (cx : Context) (s : State) : Except Stop (List State) :=
   match s.src.step cx.P s.facts s.hints with
-  | .go c => .ok [{ s with src := c }]
+  | .go c => .ok [{ s with src := c, moved := true }]
+  | .tick c => if s.sites < patience then
+      .ok [{ s with src := c, moved := true, sites := s.sites + 1 }]
+    else .error (.refuse s.pc "a source loop that Sierra does not run")
   | .ask f => .ok [{ s with facts := novel s.facts (f.learn s.facts) ++ s.facts },
       { s with facts := novel s.facts (f.neg.learn s.facts) ++ s.facts }]
   | .refuse why => .error (.refuse s.pc why)
 
 /-- The states after a call through the table. -/
 def State.call (gs : Guess) (cx : Context) (T : List Point) (s : State) (f : SFunc)
-    (args xs : List Nat) (g : Option Nat) : Except Stop (List State) :=
+    (args xs : List Nat) (g : Option Role) : Except Stop (List State) :=
   match s.store.get args with
   | none => .error (.refuse s.pc "a missing variable")
   | some cells =>
     let names := f.params.map (·.1)
     if s.within then
-      match T.find? fun c => (c.fn.map (·.1) == g) &&
+      match T.find? fun c => c.pc == f.entry &&
           c.applies s f.entry names cells (gs.instantiate c s cells) with
       | some c => .ok (c.alts.map (s.back c (gs.instantiate c s cells) args xs))
-      | none => .error (.need (gs.propose cx s f g cells))
+      | none => .error (.need (gs.propose cx s f g cells) s cells)
     else .error (.refuse s.pc "a variable out of scope")
 
 /-- The states after a library function. A product counts only if its token is verified in the same
@@ -319,6 +366,12 @@ def State.results (s : State) (outs : List Cells) : List Cells :=
   let known := remainders s.facts s.hints
   outs.map fun x => x.map (expand known)
 
+/-- The source is about to do what the role says. -/
+def Role.next : Role → SFocus → Bool
+  | .fn f _, .enter g => f == g
+  | .loop, .eval (.loop _ _) => true
+  | _, _ => false
+
 /-- **All endings from a state on.** -/
 def explore (gs : Guess) (cx : Context) (T : List Point) : Nat → State → Except Stop (List Alt)
   | 0, s => .error (.refuse s.pc "too many steps")
@@ -337,11 +390,11 @@ def explore (gs : Guess) (cx : Context) (T : List Point) : Nat → State → Exc
       | some (op, args, brs) => go (s.invoke cx op args brs)
       | none => match directCallAt cx.p cx.md s.pc with
         | none => .error (.refuse s.pc "a library function without a meaning")
-        | some (f, args, xs) => match cx.links.find? (·.2 == f.entry) with
+        | some (f, args, xs) => match cx.roles.lookup f.entry with
           | none => go (s.call gs cx T f args xs none)
-          | some (g, _) => match s.src.focus with
-            | .enter h => if h = g then go (s.call gs cx T f args xs (some g)) else go (s.source cx)
-            | _ => match s.src.ending? with
+          | some r =>
+            if s.moved && r.next s.src.focus then go (s.call gs cx T f args xs (some r))
+            else match s.src.ending? with
               | none => go (s.source cx)
               | some _ => .error (.refuse s.pc "a call that the source does not make")
 

@@ -11,6 +11,8 @@ import HairyCairoSpec.Cairo.SourceExamples
   and two functions of equal type exchanged in the table.
 * `unverified_refused`: a 128-bit product whose token is not verified in the same function.
 * `contradiction_refused`: a proposed cut point with a false fact applies to no call.
+* `down_validated`: the kernel runs the whole check on a recursive function.
+* `false_invariant_refused`: wrong assumed endings of that function do not close.
 * `stop_runs`: a run of a panicking program that records its appends, so a claim with
   `full := True` is not empty. It ends with the exact words of the panic in memory.
 
@@ -56,7 +58,7 @@ abbrev checkLess (p : V1.Sierra) := check p {} .deterministic (bytes lessText) [
 /-- **From the bytes to the claim, in the kernel.** -/
 theorem less_validated :
     Validated (binary "felt252_sub" [0, 1]) {} .deterministic (bytes lessText) [(0, 0)] :=
-  check_sound (links := []) (lim := {}) (by decide +kernel)
+  check_sound (roles := []) (lim := {}) (by decide +kernel)
 
 /-- Exchanged operands. -/
 theorem swapped_refused : (checkLess (binary "felt252_sub" [1, 0])).isOk = false := by
@@ -125,6 +127,65 @@ theorem contradiction_refused :
     (helper [.nonneg (.num 1)]).applies (helper []).start 8 [0] [[.num 28271]] [] = true ∧
     (helper [.nonneg (.num (-1))]).applies (helper []).start 8 [0] [[.num 28271]] [] = false := by
   decide +kernel
+
+/-! ## Recursion -/
+
+/-- A recursive function, with one constant for its result. -/
+def down (result : Nat) : V1.Sierra where
+  types := [(0, ⟨"felt252", []⟩), (1, ⟨"NonZero", [felt]⟩),
+    (2, ⟨"Const", [felt, .mkObj [("Value", .arr #[1, .arr #[.num result]])]]⟩),
+    (3, ⟨"Const", [felt, json% {"Value": [1, [1]]}]⟩)]
+  libfuncs := [(0, ⟨"dup", [felt]⟩), (1, ⟨"felt252_is_zero", []⟩), (2, ⟨"drop", [felt]⟩),
+    (3, ⟨"const_as_immediate", [json% {"Type": {"id": 2}}]⟩), (4, ⟨"store_temp", [felt]⟩),
+    (5, ⟨"drop", [json% {"Type": {"id": 1}}]⟩),
+    (6, ⟨"const_as_immediate", [json% {"Type": {"id": 3}}]⟩), (7, ⟨"felt252_sub", []⟩),
+    (8, ⟨"function_call", [json% {"UserFunc": {"id": 0}}]⟩), (9, ⟨"branch_align", []⟩)]
+  stmts := #[.invoke 0 [0] [⟨none, [0, 1]⟩], .invoke 1 [1] [⟨none, []⟩, ⟨some 7, [2]⟩],
+    .invoke 9 [] [⟨none, []⟩], .invoke 2 [0] [⟨none, []⟩], .invoke 3 [] [⟨none, [3]⟩],
+    .invoke 4 [3] [⟨none, [3]⟩], .ret [3],
+    .invoke 9 [] [⟨none, []⟩], .invoke 5 [2] [⟨none, []⟩], .invoke 6 [] [⟨none, [4]⟩],
+    .invoke 7 [0, 4] [⟨none, [5]⟩], .invoke 4 [5] [⟨none, [5]⟩], .invoke 8 [5] [⟨none, [6]⟩],
+    .ret [6]]
+  funcs := [⟨0, 0, [(0, 0)], [0]⟩]
+  sizes := sizesOf [(0, ⟨"felt252", []⟩), (1, ⟨"NonZero", [felt]⟩),
+    (2, ⟨"Const", [felt, .mkObj [("Value", .arr #[1, .arr #[.num result]])]]⟩),
+    (3, ⟨"Const", [felt, json% {"Value": [1, [1]]}]⟩)]
+  declared := [(0, [true, true, true, false]), (1, [true, true, false, false])]
+
+/-- The file of `down 7`. -/
+def downText : String := "fn down(x: felt252) -> felt252 {
+    if x == 0 {
+        7
+    } else {
+        down(x - 1)
+    }
+}
+"
+
+/-- **A recursive function, checked by the kernel.** It has no gas counter, so the claim speaks about
+the runs that end. -/
+theorem down_validated :
+    Validated (down 7) {} .deterministic (bytes downText) [(0, 0)] :=
+  check_sound (roles := [(0, .fn 0 false)]) (lim := {}) (by decide +kernel)
+
+/-- Another result in the base case. -/
+theorem down_refused : (check (down 8) {} .deterministic (bytes downText) [(0, 0)]
+    [(0, .fn 0 false)]).isOk = false := by decide +kernel
+
+/-- Tries assumed endings of `down 7`, each with a Sierra result and a source result. -/
+def assumed (ends : List (Int × Int)) : Bool :=
+  match Cairo.read (bytes downText) with
+  | .error _ => false
+  | .ok P =>
+    let alts := ends.map fun (a, b) =>
+      (⟨1, [], [], [[.num a]], ⟨.give (.val (.felt (.num b))), [.felt (.var 0)]⟩, []⟩ : Alt)
+    let c : Point := ⟨1, [], 0, [0], [[.var 0]], some (.fn 0, [.felt (.var 0)]), alts⟩
+    (closeEach guess ⟨down 7, {}, P, [(0, .fn 0 false)], [(0, 0)]⟩ 200 [c] [c]).isOk
+
+/-- **A false invariant does not close.** The recursive call alone supports every ending, because it
+assumes what is claimed. The base case refutes a wrong result, and an empty list of endings. -/
+theorem false_invariant_refused : assumed [(7, 7)] = true ∧ assumed [(7, 8)] = false ∧
+    assumed [(8, 8)] = false ∧ assumed [] = false := by decide +kernel
 
 /-! ## The claim is false for a wrong program -/
 

@@ -53,6 +53,24 @@ NEGATE = "fn f(x: i8, y: i8) -> i8 {\n    -x + y\n}\n"
 SIGNS = "fn f(x: i32, y: i32) -> i32 {\n    x / y\n}\n"
 WIDE = "fn f(x: u128, y: u128) -> u128 {\n    x * y + x\n}\n"
 NARROW = "fn f(x: felt252) -> Option<i16> {\n    x.try_into()\n}\n"
+# Loops and recursion. A loop is a Sierra function that calls itself.
+SUM = ("fn f(n: u8) -> u8 {\n    let mut i: u8 = 0;\n    let mut s: u8 = 1;\n    while i != n {\n        s += i;\n"
+       "        i += 1;\n    }\n    s\n}\n")
+SKIP = ("fn f(n: u8) -> u8 {\n    let mut i: u8 = 0;\n    let mut s: u8 = 0;\n    loop {\n        if i == n {\n"
+        "            break;\n        }\n        i += 1;\n        if i == 3 {\n            continue;\n        }\n"
+        "        s += 2;\n    }\n    s\n}\n")
+EARLY = ("fn f(n: u8, m: u8) -> u8 {\n    let mut i: u8 = 0;\n    while i != n {\n        if i == m {\n"
+         "            return 7;\n        }\n        i += 1;\n    }\n    i\n}\n")
+NEVER = ("fn f(n: u8) -> u8 {\n    let mut i: u8 = n;\n    loop {\n        if i == 5 {\n            return i;\n        }\n"
+         "        i += 1;\n    }\n}\n")
+REFS = ("fn step(ref a: u8, ref b: u8) {\n    a += 1;\n    b += a;\n}\nfn f(n: u8) -> u8 {\n    let mut x: u8 = 0;\n"
+        "    let mut y: u8 = n;\n    while x != 4 {\n        step(ref x, ref y);\n    }\n    y\n}\n")
+NESTED = ("fn f(n: u8) -> u8 {\n    let mut i: u8 = 0;\n    let mut s: u8 = 0;\n    while i != n {\n"
+          "        let mut j: u8 = 0;\n        while j != i {\n            s += 1;\n            j += 1;\n        }\n"
+          "        i += 1;\n    }\n    s\n}\n")
+POWER = "fn f(x: felt252, n: felt252) -> felt252 {\n    if n == 0 {\n        1\n    } else {\n        x * f(x, n - 1)\n    }\n}\n"
+PARITY = ("fn even(n: u8) -> bool {\n    if n == 0 {\n        true\n    } else {\n        odd(n - 1)\n    }\n}\n"
+          "fn odd(n: u8) -> bool {\n    if n == 0 {\n        false\n    } else {\n        even(n - 1)\n    }\n}\n")
 # The first text of each pair is the original.
 CONTROLS = {
     "swapped operands": (SUB, SUB.replace("x - y", "y - x")),
@@ -73,11 +91,24 @@ CONTROLS = {
     "swapped signed division": (SIGNS, SIGNS.replace("x / y", "y / x")),
     "other product": (WIDE, WIDE.replace("x * y + x", "x * x + y")),
     "other target type": (NARROW, NARROW.replace("i16", "i8")),
+    "loop: other start value": (SUM, SUM.replace("s: u8 = 1", "s: u8 = 0")),
+    "loop: other step": (SUM, SUM.replace("s += i;\n        i += 1", "i += 1;\n        s += i")),
+    "loop: other bound": (SUM, SUM.replace("i != n", "i < n")),
+    "loop: `continue` for `break`": (SKIP, SKIP.replace("i == 3 {\n            continue", "i == 3 {\n            break")),
+    "loop: other early `return`": (EARLY, EARLY.replace("return 7", "return i")),
+    "loop: `return` for `break`": (EARLY, EARLY.replace("return 7", "break")),
+    "loop: of type never": (NEVER, NEVER.replace("i == 5", "i == 6")),
+    "loop: exchanged `ref`s": (REFS, REFS.replace("ref x, ref y", "ref y, ref x")),
+    "loop: nested": (NESTED, NESTED.replace("s += 1", "s += 2")),
+    "recursion: other base": (POWER, POWER.replace("        1\n", "        x\n")),
+    "recursion: other argument": (POWER, POWER.replace("n - 1", "n - 2")),
+    "recursion: mutual": (PARITY, PARITY.replace("odd(n - 1)", "even(n - 1)")),
     "exchanged functions of equal type": (CALLS, CALLS.replace("fn a", "fn c").replace(
         "fn b", "fn a").replace("fn c", "fn b")),
 }
 
 
+NO_PRICE = "a call cycle without gas has no price for the CASM pass"
 # Texts that the check must refuse with their own Sierra, and a part of the reason.
 REFUSED = {
     "value and `ref` parameters": ("fn f(x: felt252, ref y: felt252) {\n    y = y - x;\n}\n", "written order"),
@@ -126,7 +157,12 @@ def casm(backend, source, program, scratch, options):
         run(options.rust, "compile", program, "-o", out, "--cert-v1", cert, "--no-gas", "--claims", "registry")
     else:
         run(options.hs, "compile-sierra", program, "-o", out, "--cert-v1", cert, "--no-gas", "--claims", "registry")
-    run(options.oracle, "gas-costs", program, "-o", costs)
+    try:
+        run(options.oracle, "gas-costs", program, "-o", costs)
+    except ValueError as error:
+        # A call cycle without a gas counter has no price, so no CASM pass speaks about it.
+        require("unexpected cycle" in str(error), str(error))
+        return {"result": "refused", "reason": NO_PRICE}
     return verdict(options, "source-casm", source, program, out, cert, costs)
 
 

@@ -5,8 +5,8 @@ import HairyCairoSpec.SourceSierra.Operation
 
 `SCfg.step` makes one step of the source machine on a symbolic configuration. `step_sound` says that
 the step does not change the meaning in the reference semantics, in a world where the facts hold.
-A test that the facts leave open is returned as a question. Loops and functions with a gas site are
-refused here. See docs/spec/24-source-to-sierra.md.
+A test that the facts leave open is returned as a question. A step over a gas site is marked
+(`Move.tick`): it holds when the withdrawal there does not fail. See docs/spec/24-source-to-sierra.md.
 -/
 
 namespace HairyCairoSpec.SourceSierra
@@ -35,6 +35,8 @@ inductive SFrame where
   | seqB (b : Expr)
   /-- See `Frame.assign`. -/
   | assign (p : Place)
+  /-- See `Frame.loop`. -/
+  | loop (t : Ty) (b : Expr)
   /-- See `Frame.brk`. -/
   | brk
   /-- See `Frame.ret`. -/
@@ -57,6 +59,7 @@ def SFrame.den (w : World) : SFrame → Frame
   | .scope n => .scope n
   | .seqB b => .seqB b
   | .assign p => .assign p
+  | .loop t b => .loop t b
   | .brk => .brk
   | .ret => .ret
   | .leave d c r => .leave d (SV.dens w c) r
@@ -106,6 +109,8 @@ inductive SFocus where
   | ret (v : SV)
   /-- A panic with this data. -/
   | stop (d : List Term)
+  /-- A withdrawal of gas failed. -/
+  | out
 
 /-- The focus in a world. -/
 def SFocus.den (w : World) : SFocus → Focus
@@ -116,6 +121,7 @@ def SFocus.den (w : World) : SFocus → Focus
   | .cont => .give (.jump .cont)
   | .ret v => .give (.jump (.ret (v.den w)))
   | .stop d => .stop (words w d)
+  | .out => .out
 
 /-- Replaces the variables. -/
 def SFocus.subst (g : Nat → Term) : SFocus → SFocus
@@ -126,10 +132,11 @@ def SFocus.subst (g : Nat → Term) : SFocus → SFocus
   | .cont => .cont
   | .ret v => .ret (v.subst g)
   | .stop d => .stop (d.map (Term.subst g))
+  | .out => .out
 
 /-- All variables are below `n`. -/
 def SFocus.within (n : Nat) : SFocus → Bool
-  | .eval _ | .enter _ | .cont => true
+  | .eval _ | .enter _ | .cont | .out => true
   | .give o => o.within n
   | .brk v | .ret v => v.within n
   | .stop d => d.all (Term.below n)
@@ -195,6 +202,7 @@ def SEnd.den (w : World) (v : Nat) (e : SEnd) : Res Opd :=
   | .cont => .jump .cont ⟨SV.dens w e.env, v⟩
   | .ret x => .jump (.ret (x.den w)) ⟨SV.dens w e.env, v⟩
   | .stop d => .halt (.panic (words w d)) v
+  | .out => .halt .outOfGas v
   | .eval _ | .enter _ => .stuck
 
 /-- Replaces the variables. -/
@@ -264,6 +272,8 @@ theorem SCfg.push_of {e : Expr} {g : SFocus} {fs : List SFrame} (h : SCfg.push e
 inductive Move where
   /-- Go on. -/
   | go (c : SCfg)
+  /-- Go on after a gas site. -/
+  | tick (c : SCfg)
   /-- This fact must be decided first. -/
   | ask (f : Fact)
   /-- Not supported, with the reason. -/
@@ -282,8 +292,7 @@ def SCfg.callMove (P : Program) (facts : List Fact) (f : Nat) (rs : List Place) 
     (fs : List SFrame) (env : List SV) : Move :=
   match P[f]?, SOpd.readPlaces env rs with
   | some d, some ws =>
-    if d.site then .refuse "a function with a gas site"
-    else if SV.hasAll facts d.args vs && SV.hasAll facts d.refs ws then
+    if SV.hasAll facts d.args vs && SV.hasAll facts d.refs ws then
       .go ⟨.enter f, .leave d env rs :: fs, vs ++ ws⟩
     else .refuse "argument types"
   | _, _ => .refuse "an unknown function or place"
@@ -337,7 +346,7 @@ def SCfg.receive (P : Program) (facts : List Fact) (hints : List Division) (v : 
   | .brk => .go ⟨.brk v, fs, env⟩
   | .ret => .go ⟨.ret v, fs, env⟩
   | .leave d caller rs => SCfg.leaveMove facts v d caller rs fs env
-  | .tup .. | .scope _ | .seqB _ => .refuse "a context that does not read"
+  | .tup .. | .scope _ | .seqB _ | .loop .. => .refuse "a context that does not read"
 
 /-- A jump leaves a context. -/
 def SCfg.jumpMove (facts : List Fact) (j : SFocus) (env : List SV) (fs : List SFrame) :
@@ -346,30 +355,37 @@ def SCfg.jumpMove (facts : List Fact) (j : SFocus) (env : List SV) (fs : List SF
   | .leave d caller rs => match j with
       | .ret v => SCfg.leaveMove facts v d caller rs fs env
       | _ => .refuse "a stray jump"
+  | .loop t b => match j with
+      | .brk v => .go ⟨.give (.val v), fs, env⟩
+      | .cont => .go ⟨.eval (.loop t b), fs, env⟩
+      | _ => .go ⟨j, fs, env⟩
   | _ => .go ⟨j, fs, env⟩
 
 /-- **One step.** -/
 def SCfg.step (P : Program) (facts : List Fact) (hints : List Division) (c : SCfg) : Move :=
   match c.focus with
-  | .stop _ => .refuse "the run ended"
+  | .stop _ | .out => .refuse "the run ended"
   | .enter f => match P[f]? with
-    | some d => .go { c with focus := .eval d.body }
+    | some d => if d.site then .tick { c with focus := .eval d.body }
+        else .go { c with focus := .eval d.body }
     | none => .refuse "an unknown function"
   | .eval (.call f [] rs) => SCfg.callMove P facts f rs [] c.stack c.env
   | .eval (.prim p []) => (SV.apply facts hints p []).move c.stack c.env
   | .eval (.struct []) => .go { c with focus := .give (.val (.tup [])) }
+  | .eval (.loop t b) => .tick { c with focus := .eval b, stack := .loop t b :: c.stack }
   | .eval e => match SCfg.push e with
     | some (g, fs) =>
       match e with
       | .call f _ _ => if (P[f]?).isSome then .go ⟨g, fs ++ c.stack, c.env⟩
           else .refuse "an unknown function"
       | _ => .go ⟨g, fs ++ c.stack, c.env⟩
-    | none => .refuse "a loop"
+    | none => .refuse "an expression"
   | .give o => match c.stack with
     | [] => .refuse "the run ended"
     | .tup done (e :: es) :: fs => .go ⟨.eval e, .tup (done ++ [o]) es :: fs, c.env⟩
     | .tup done [] :: fs => .go ⟨.give (.tup (done ++ [o])), fs, c.env⟩
     | .seqB b :: fs => .go ⟨.eval b, fs, c.env⟩
+    | .loop t b :: fs => .go ⟨.eval (.loop t b), fs, c.env⟩
     | .scope n :: fs => match o.close c.env n with
       | some p => .go ⟨.give p, fs, c.env.take n⟩
       | none => .refuse "a place"
@@ -387,6 +403,7 @@ variable {P : Program} {cut : Option Nat} {w : World} {facts : List Fact} {hints
 /-- What a step claims about the meaning. -/
 def Move.Of (P : Program) (cut : Option Nat) (w : World) (v : Nat) (r : Res Opd) : Move → Prop
   | .go c => r = (c.den w v).den P cut
+  | .tick c => cut ≠ some v → r = (c.den w (v + 1)).den P cut
   | .ask _ | .refuse _ => True
 
 theorem SReply.move_of {r : SReply} {x : Reply} (h : r.Of w x) (fs : List SFrame) (env : List SV)
@@ -406,17 +423,14 @@ theorem SCfg.callMove_of (h : Holds w facts) (f : Nat) (rs : List Place) (vs : L
   split
   · next d ws hd hw =>
     split
+    · next t =>
+      simp only [Bool.and_eq_true] at t
+      have refs := SOpd.readPlaces_sound (w := w) hw
+      simp only [Move.Of]
+      rw [head_call (s := ⟨SV.dens w env, v⟩) hd refs
+        (by rw [SV.hasAll_sound h t.1, SV.hasAll_sound h t.2]; rfl)]
+      simp only [den, SFocus.den, SFrame.dens_cons, SFrame.den, SV.dens_eq, List.map_append]
     · trivial
-    · next free =>
-      split
-      · next t =>
-        simp only [Bool.and_eq_true] at t
-        have refs := SOpd.readPlaces_sound (w := w) hw
-        simp only [Move.Of]
-        rw [head_call (s := ⟨SV.dens w env, v⟩) hd (by simpa using free) refs
-          (by rw [SV.hasAll_sound h t.1, SV.hasAll_sound h t.2]; rfl)]
-        simp only [den, SFocus.den, SFrame.dens_cons, SFrame.den, SV.dens_eq, List.map_append]
-      · trivial
   · trivial
 
 theorem ordered_sound {n : Nat} {fs : List (Nat × SV)} {vs : List SV}
@@ -566,10 +580,21 @@ theorem SCfg.jumpMove_of (h : Holds w facts) {j : SFocus} (jump : j.isJump = tru
   · split
     · exact leaveMove_of h (.inr rfl)
     · trivial
-  · next no no' =>
+  · next t b =>
+    split
+    · exact loop_break
+    · exact loop_next (.inr rfl)
+    · next no no' =>
+      cases j with
+      | brk v => exact (no v rfl).elim
+      | cont => exact (no' rfl).elim
+      | ret v => exact loop_return
+      | _ => cases jump
+  · next no no' no'' =>
     simp only [Move.Of, den, e, SFrame.dens_cons]
     refine jump_pass ?_
-    cases f <;> first | rfl | exact (no _ rfl).elim | exact (no' _ _ _ rfl).elim
+    cases f <;> first
+      | rfl | exact (no _ rfl).elim | exact (no' _ _ _ rfl).elim | exact (no'' _ _ rfl).elim
 
 /-- **A step is an equation of the reference semantics.** -/
 theorem SCfg.step_sound (h : Holds w facts) (c : SCfg) (v : Nat) :
@@ -578,10 +603,14 @@ theorem SCfg.step_sound (h : Holds w facts) (c : SCfg) (v : Nat) :
   unfold step
   split
   · trivial
+  · trivial
   · next f e =>
     simp only at e; subst e
     split
-    · next d hd => exact enter_den hd
+    · next d hd =>
+      split
+      · next site => exact fun here => enter_site (s := ⟨SV.dens w env, v⟩) hd site here
+      · next site => exact enter_den hd (by simpa using site)
     · trivial
   · next f rs e =>
     simp only at e; subst e
@@ -600,7 +629,8 @@ theorem SCfg.step_sound (h : Holds w facts) (c : SCfg) (v : Nat) :
     have := SReply.move_of (P := P) (cut := cut) (SV.apply_of h hints p []) stack env v
     rwa [SV.dens, ← prim_nil] at this
   · next e => simp only at e; subst e; exact struct_nil
-  · next e _ _ _ eq =>
+  · next t b e => simp only at e; subst e; exact fun here => loop_den (s := ⟨SV.dens w env, v⟩) here
+  · next e _ _ _ _ eq =>
     simp only at eq; subst eq
     split
     · next g fs q =>
@@ -628,6 +658,7 @@ theorem SCfg.step_sound (h : Holds w facts) (c : SCfg) (v : Nat) :
       simp only [den, SFocus.den, SOpd.den, SOpd.dens_append, SOpd.dens]
       rfl
     · exact seq_next
+    · exact loop_next (.inl ⟨_, rfl⟩)
     · split
       · next p q =>
         refine (scope_val (SOpd.close_sound q)).trans ?_
@@ -637,7 +668,7 @@ theorem SCfg.step_sound (h : Holds w facts) (c : SCfg) (v : Nat) :
     · split
       · next x q => exact receive_of h q _ _ v
       · trivial
-  · next no₁ no₂ _ _ _ no₃ no₄ =>
+  · next no₁ no₅ no₂ _ _ _ _ no₃ no₄ =>
     simp only
     split
     · trivial
@@ -647,11 +678,33 @@ theorem SCfg.step_sound (h : Holds w facts) (c : SCfg) (v : Nat) :
       · exact (no₂ _ rfl).elim
       · exact (no₄ _ rfl).elim
       · exact (no₁ _ rfl).elim
+      · exact (no₅ rfl).elim
+
+/-- The next step is a gas site. -/
+def SCfg.atSite (P : Program) (c : SCfg) : Bool :=
+  match c.focus with
+  | .enter f => (P[f]?).any (·.site)
+  | .eval (.loop _ _) => true
+  | _ => false
+
+/-- **A withdrawal that fails there ends the run.** -/
+theorem SCfg.atSite_fail {c : SCfg} (h : c.atSite P = true) (v : Nat) :
+    (c.den w v).den P (some v) = .halt .outOfGas v := by
+  obtain ⟨g, stack, env⟩ := c
+  unfold atSite at h
+  split at h
+  · next f e =>
+    simp only at e; subst e
+    obtain ⟨d, hd, site⟩ := Option.any_eq_true .. |>.mp h
+    exact enter_fail (s := ⟨SV.dens w env, v⟩) hd site
+  · next t b e => simp only at e; subst e; exact loop_fail (s := ⟨SV.dens w env, v⟩)
+  · cases h
 
 /-- The ending of a configuration that has nothing left to do. -/
 def SCfg.ending? (c : SCfg) : Option SEnd :=
   match c.focus, c.stack with
   | .stop d, _ => some ⟨.stop d, []⟩
+  | .out, _ => some ⟨.out, []⟩
   | .give o, [] => some ⟨.give o, c.env⟩
   | .brk x, [] => some ⟨.brk x, c.env⟩
   | .cont, [] => some ⟨.cont, c.env⟩
@@ -665,6 +718,7 @@ theorem SCfg.ending_sound {c : SCfg} {e : SEnd} (h : c.ending? = some e) (w : Wo
   unfold ending? at h
   split at h <;> cases h
   · next q => simp only at q; subst q; exact ⟨stop_den, rfl⟩
+  · next q => simp only at q; subst q; exact ⟨out_den, rfl⟩
   all_goals
     next q q' => simp only at q q'; subst q q'; exact ⟨rfl, rfl⟩
 
@@ -673,7 +727,9 @@ theorem SCfg.ending_sound {c : SCfg} {e : SEnd} (h : c.ending? = some e) (w : Wo
 /-- Runs until the end or the first question. -/
 def SCfg.run (P : Program) (facts : List Fact) : Nat → SCfg → SCfg
   | 0, c => c
-  | n + 1, c => match c.step P facts [] with | .go c' => SCfg.run P facts n c' | _ => c
+  | n + 1, c => match c.step P facts [] with
+    | .go c' | .tick c' => SCfg.run P facts n c'
+    | _ => c
 
 private def seven : Expr := .seq .unit (.assign ⟨0, []⟩ (.lit (.felt 7))) (.place ⟨0, []⟩)
 
@@ -684,5 +740,17 @@ example : ((SCfg.run [] [] 30 ⟨.eval (.letE .unit (.tuple [.place ⟨0, []⟩,
     ((SCfg.run [] [] 30 ⟨.eval (.prim (.feltAr .sub) [.place ⟨0, []⟩, seven]), [],
       [.felt (.num 1)]⟩).ending? matches
         some ⟨.give (.val (.felt (.sub (.num 1) (.num 7)))), _⟩) = true := by decide +kernel
+
+private def rounds : Expr := .loop .unit (.seq .never (.mat [.unit, .unit]
+  (.prim (.eq .felt) [.place ⟨0, []⟩, .lit (.felt 2)])
+  [.assign ⟨0, []⟩ (.prim (.feltAr .add) [.place ⟨0, []⟩, .lit (.felt 1)]), .brk (.lit .unit)])
+  (.lit .unit))
+
+/-- A loop runs round by round, and `break` leaves it. A failed withdrawal is an ending of its own,
+different from a panic. -/
+example : ((SCfg.run [] [] 60 ⟨.eval rounds, [], [.felt (.num 0)]⟩).ending? matches
+      some ⟨.give (.val (.tup [])), [.felt (.add (.add (.num 0) (.num 1)) (.num 1))]⟩) = true ∧
+    (⟨.eval rounds, [], [.felt (.num 0)]⟩ : SCfg).atSite [] = true ∧
+    ((⟨.out, [.read], []⟩ : SCfg).ending? matches some ⟨.out, _⟩) = true := by decide +kernel
 
 end HairyCairoSpec.SourceSierra
