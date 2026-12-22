@@ -230,7 +230,7 @@ theorem showsWords_sound {full : Prop} {H : RunContext} {w : World} {fs : List F
   refine ⟨cellsDen w front.reverse, Felt.ofInt (a.eval w), Felt.ofInt (b.eval w), ?_, ?_, ?_⟩
   · rw [e]; exact SV.words_append
   · rw [ofInt_eq_iff.mpr (vanishes_sound k.1 last)]
-    simp only [Term.eval, ofInt_add, SV.ofInt_nat, words, List.length_map]
+    simp only [Term.eval, ofInt_add, Felt.ofInt_natCast, words, List.length_map]
   · intro i x at_
     rw [← show cellsDen w h.cells = words w d from sameCells_sound k.1 same] at at_
     obtain ⟨t, ht, rfl⟩ := Option.map_eq_some_iff.mp ((List.getElem?_map ..).symm.trans at_)
@@ -440,7 +440,7 @@ theorem ShapeCheck.sound {cx : Context} {mode : Semantic.Mode} {f : SFunc} {d : 
   have same : SV.dens u s.vals = i.args ++ i.refs := (SV.dens_congr old vals).symm.trans same
   have base : cellsDen u [.var s.ints] = [Felt.ofNat' rc] := by
     simp only [cellsDen, words, List.map_cons, List.map_nil, Term.eval, u, World.put_new,
-      SV.ofInt_nat]
+      Felt.ofInt_natCast]
   have placed := fill_map (cellsDen u) c.placed
   rw [base, shapeArgs_den same] at placed
   refine ⟨_, placed, ?_, fun full H vs run => ?_⟩

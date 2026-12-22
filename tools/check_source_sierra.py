@@ -36,9 +36,11 @@ WORD = "fn f(x: u8, y: u8) -> u8 {\n    assert(x < y, 'zero');\n    x\n}\n"
 CALLS = ("fn a(x: felt252) -> felt252 {\n    x + 1\n}\nfn b(x: felt252) -> felt252 {\n    x + 2\n}\n"
          "fn f(x: felt252) -> felt252 {\n    a(x) * 3 + b(x)\n}\n")
 CHECKED = "use core::num::traits::WrappingAdd;\nfn f(x: u32, y: u32) -> u32 {\n    x + y\n}\n"
+SIGNED = "fn f(x: i64, y: i64) -> i64 {\n    x - y\n}\n"
 # The first text of each pair is the original.
 CONTROLS = {
     "swapped operands": (SUB, SUB.replace("x - y", "y - x")),
+    "swapped signed operands": (SIGNED, SIGNED.replace("x - y", "y - x")),
     "changed constant": (CALLS, CALLS.replace("x + 2", "x + 4")),
     "wrong panic word": (WORD, WORD.replace("zero", "Zero")),
     "wrong operation": (CHECKED, CHECKED.replace("+", "-")),
@@ -102,7 +104,11 @@ def check(job):
     with tempfile.TemporaryDirectory(dir=options.scratch) as directory:
         scratch = Path(directory)
         program = scratch / "program.sierra.json"
-        sierra(route, source, program, options)
+        try:
+            sierra(route, source, program, options)
+        except ValueError:
+            # A program can need gas. The recorded result shows any other failure.
+            return name, route, {"sierra": "refused: the compiler refuses it without gas"}, 0.0
         start = time.monotonic()
         answer = verdict(options, "source-sierra", source, program)
         seconds = time.monotonic() - start

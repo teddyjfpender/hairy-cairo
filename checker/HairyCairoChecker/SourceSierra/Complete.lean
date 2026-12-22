@@ -103,7 +103,7 @@ theorem source_covered {s : State} {ss : List State} (e : s.source cx = .ok ss) 
 
 /-! ## Library functions -/
 
-theorem ofInt_nat (n : Nat) : Felt.ofInt (n : Int) = Felt.ofNat' n := by
+theorem Felt.ofInt_natCast (n : Nat) : Felt.ofInt (n : Int) = Felt.ofNat' n := by
   refine Fin.ext ?_
   rw [Felt.val_ofInt]
   show _ = n % PRIME
@@ -147,14 +147,14 @@ theorem append_sound {s : State} {args : List Cells} {es : List Exit} {b : Nat}
           have cell : (Felt.ofInt (c.eval w)).val =
               ((Felt.ofInt (h.start.eval w)).val + h.cells.length) % PRIME := by
             rw [Term.same_sound ok.2 w]
-            simp only [Term.eval, ofInt_add, ofInt_nat]
+            simp only [Term.eval, ofInt_add, Felt.ofInt_natCast]
             exact Nat.add_mod_mod _ _ _
           rw [← cell]
           exact read_one here
       · cases m
     · simp only [List.map_cons, List.map_nil, words, List.cons.injEq, and_true] at q
       obtain ⟨⟨rfl, rfl⟩, rfl⟩ := q
-      simp only [List.map_cons, List.map_nil, words, Term.eval, ofInt_add, ofInt_nat,
+      simp only [List.map_cons, List.map_nil, words, Term.eval, ofInt_add, Felt.ofInt_natCast,
         List.length_map]
   · cases e
 

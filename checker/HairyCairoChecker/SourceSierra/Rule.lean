@@ -391,6 +391,170 @@ theorem diffRule_sound (L : Nat) : (diffRule L).Sound (intDiff L) := by
     · cases r
   · cases r
 
+/-- The sum or the difference. -/
+def signedTerm (sub : Bool) (a b : Term) : Term := if sub then .sub a b else .add a b
+
+/-- `iN_overflowing_add_impl`, `iN_overflowing_sub_impl`: in range, below it and above it. -/
+def signedRule (sub : Bool) (h : Int) : Rule := fun fs _ args => match args with
+  | [[p], [a], [b]] =>
+    if signedCell fs a && signedCell fs b then
+      let z := signedTerm sub a b
+      some [{ facts := [.nonneg (.add z (.num h)), .nonneg (.sub (.num (h - 1)) z)],
+              outs := [[.add p (.num (signedChecks h : Nat))], [z]] },
+        { branch := 1, facts := [.nonneg (.sub (.num (-h - 1)) z)],
+          outs := [[.add p (.num 1)], [.add z (.num (2 * h))]] },
+        { branch := 2, facts := [.nonneg (.sub z (.num h))],
+          outs := [[.add p (.num 1)], [.sub z (.num (2 * h))]] }]
+    else none
+  | _ => none
+
+theorem signedRule_sound (sub : Bool) (k : Int) :
+    (signedRule sub k).Sound (signedOverflow sub k) := by
+  intro full H fs n args es w b outs r h _ _ rel
+  unfold signedRule at r; split at r
+  · next p a d _ _ =>
+    split at r
+    · next ok =>
+      cases r
+      simp only [Bool.and_eq_true] at ok
+      have va := signedCell_sound h ok.1
+      have vd := signedCell_sound h ok.2
+      obtain ⟨_, _, _, e, rel⟩ := rel
+      cases e
+      have op : signedOp sub (Felt.ofInt (a.eval w)) (Felt.ofInt (d.eval w)) =
+          (signedTerm sub a d).eval w := by
+        cases sub <;> simp only [signedOp, signedTerm, va, vd] <;> rfl
+      dsimp only at rel
+      rw [op] at rel
+      rcases rel with ⟨rfl, low, high, rfl⟩ | ⟨rfl, low, rfl⟩ | ⟨rfl, high, rfl⟩
+      · refine ⟨_, .head _, .plain rfl (fun g m => ?_) rfl ?_⟩
+        · rcases List.mem_cons.mp m with rfl | m
+          · simp only [Fact.holds, Term.eval]; omega
+          · cases List.mem_singleton.mp m
+            simp only [Fact.holds, Term.eval]; omega
+        · simp only [List.map_cons, List.map_nil, words, Term.eval, next_check, Felt.ofInt_natCast]
+      · refine ⟨_, .tail _ (.head _), .plain rfl (one_fact ?_) rfl ?_⟩
+        · simp only [Fact.holds, Term.eval]; omega
+        · simp only [List.map_cons, List.map_nil, words, Term.eval, next_check]; rfl
+      · refine ⟨_, .tail _ (.tail _ (.head _)), .plain rfl (one_fact ?_) rfl ?_⟩
+        · simp only [Fact.holds, Term.eval]; omega
+        · simp only [List.map_cons, List.map_nil, words, Term.eval, next_check]; rfl
+    · cases r
+  · cases r
+
+/-- `bounded_int_constrain`. -/
+def constrainRule (k : Int) : Rule := fun fs _ args => match args with
+  | [[p], [a]] =>
+    if signedCell fs a then
+      some [{ facts := [.nonneg (.sub (.num (k - 1)) a)], outs := [[.add p (.num 1)], [a]] },
+        { branch := 1, facts := [.nonneg (.sub a (.num k))], outs := [[.add p (.num 1)], [a]] }]
+    else none
+  | _ => none
+
+theorem constrainRule_sound (k : Int) : (constrainRule k).Sound (constrainInt k) := by
+  intro full H fs n args es w b outs r h _ _ rel
+  unfold constrainRule at r; split at r
+  · split at r
+    · next ok =>
+      cases r
+      have va := signedCell_sound h ok
+      obtain ⟨_, _, e, rfl, rel⟩ := rel
+      cases e
+      rw [va] at rel
+      rcases rel with ⟨rfl, small⟩ | ⟨rfl, big⟩
+      · refine ⟨_, .head _, .plain rfl (one_fact ?_) rfl ?_⟩
+        · simp only [Fact.holds, Term.eval]; omega
+        · simp only [List.map_cons, List.map_nil, words, Term.eval, next_check]; rfl
+      · refine ⟨_, .tail _ (.head _), .plain rfl (one_fact ?_) rfl ?_⟩
+        · simp only [Fact.holds, Term.eval]; omega
+        · simp only [List.map_cons, List.map_nil, words, Term.eval, next_check]; rfl
+    · cases r
+  · cases r
+
+/-- `downcast` from a signed type to an unsigned one that has room for each positive value. -/
+def signRule : Rule := fun fs _ args => match args with
+  | [[p], [a]] =>
+    if signedCell fs a then
+      some [{ facts := [.nonneg a], outs := [[.add p (.num 1)], [a]] },
+        { branch := 1, facts := [.nonneg (.sub (.num (-1)) a)], outs := [[.add p (.num 1)]] }]
+    else none
+  | _ => none
+
+theorem signRule_sound (k : Int) : signRule.Sound (downcastNonnegative k) := by
+  intro full H fs n args es w b outs r h _ _ rel
+  unfold signRule at r; split at r
+  · split at r
+    · next ok =>
+      cases r
+      have va := signedCell_sound h ok
+      obtain ⟨_, _, e, rel⟩ := rel
+      cases e
+      rw [va] at rel
+      rcases rel with ⟨rfl, big, _, rfl⟩ | ⟨rfl, small, rfl⟩
+      · refine ⟨_, .head _, .plain rfl (one_fact big) rfl ?_⟩
+        simp only [List.map_cons, List.map_nil, words, Term.eval, next_check]; rfl
+      · refine ⟨_, .tail _ (.head _), .plain rfl (one_fact ?_) rfl ?_⟩
+        · simp only [Fact.holds, Term.eval]; omega
+        · simp only [List.map_cons, List.map_nil, words, Term.eval, next_check]; rfl
+    · cases r
+  · cases r
+
+/-- `downcast` with a check at both ends of `[lo, hi)`. The two failures share a branch. -/
+def intervalRule (lo hi : Int) : Rule := fun fs _ args => match args with
+  | [[p], [a]] =>
+    if signedCell fs a then
+      some [{ facts := [.nonneg (.sub a (.num lo)), .nonneg (.sub (.num (hi - 1)) a)],
+              outs := [[.add p (.num (2 : Nat))], [a]] },
+        { branch := 1, facts := [.nonneg (.sub (.num (lo - 1)) a)], outs := [[.add p (.num 1)]] },
+        { branch := 1, facts := [.nonneg (.sub a (.num hi))], outs := [[.add p (.num 1)]] }]
+    else none
+  | _ => none
+
+theorem intervalRule_sound (lo hi : Int) : (intervalRule lo hi).Sound (downcastBoth lo hi) := by
+  intro full H fs n args es w b outs r h _ _ rel
+  unfold intervalRule at r; split at r
+  · split at r
+    · next ok =>
+      cases r
+      have va := signedCell_sound h ok
+      obtain ⟨_, _, e, rel⟩ := rel
+      cases e
+      rw [va] at rel
+      rcases rel with ⟨rfl, low, high, rfl⟩ | ⟨rfl, low | high, rfl⟩
+      · refine ⟨_, .head _, .plain rfl (fun g m => ?_) rfl ?_⟩
+        · rcases List.mem_cons.mp m with rfl | m
+          · simp only [Fact.holds, Term.eval]; omega
+          · cases List.mem_singleton.mp m
+            simp only [Fact.holds, Term.eval]; omega
+        · simp only [List.map_cons, List.map_nil, words, Term.eval, next_check, Felt.ofInt_natCast]
+      · refine ⟨_, .tail _ (.head _), .plain rfl (one_fact ?_) rfl ?_⟩
+        · simp only [Fact.holds, Term.eval]; omega
+        · simp only [List.map_cons, List.map_nil, words, Term.eval, next_check]; rfl
+      · refine ⟨_, .tail _ (.tail _ (.head _)), .plain rfl (one_fact ?_) rfl ?_⟩
+        · simp only [Fact.holds, Term.eval]; omega
+        · simp only [List.map_cons, List.map_nil, words, Term.eval, next_check]; rfl
+    · cases r
+  · cases r
+
+/-- `iN_wide_mul`. -/
+def signedMulRule : Rule := fun fs _ args => match args with
+  | [[a], [b]] => if signedCell fs a && signedCell fs b then plain [[.mul a b]] else none
+  | _ => none
+
+theorem signedMulRule_sound : signedMulRule.Sound intWideMul := by
+  intro full H fs n args es w b outs r h _ _ rel
+  unfold signedMulRule at r; split at r
+  · split at r
+    · next ok =>
+      simp only [Bool.and_eq_true] at ok
+      obtain ⟨rfl, _, _, e, rfl⟩ := rel
+      cases e
+      refine plain_of r rfl ?_
+      rw [signedCell_sound h ok.1, signedCell_sound h ok.2]
+      rfl
+    · cases r
+  · cases r
+
 /-- `uN_eq`. -/
 def eqRule : Rule := fun fs _ args => match args with
   | [[a], [b]] => some [{ facts := apartFacts fs (.sub a b), outs := [] },
@@ -713,6 +877,11 @@ def ruleFor : (op : Impl) → Option { r : Rule // ∀ H, r.Sound (op.sem H) }
   | .smallAdd L => some ⟨_, fun _ => addRule_sound L⟩
   | .sub L => some ⟨_, fun _ => subRule_sound L⟩
   | .intDiff L => some ⟨_, fun _ => diffRule_sound L⟩
+  | .signedOverflow sub h _ => some ⟨_, fun _ => signedRule_sound sub h⟩
+  | .constrainInt k => some ⟨_, fun _ => constrainRule_sound k⟩
+  | .downcastNonnegative k => some ⟨_, fun _ => signRule_sound k⟩
+  | .intWideMul => some ⟨_, fun _ => signedMulRule_sound⟩
+  | .downcastBoth lo hi => some ⟨_, fun _ => intervalRule_sound lo hi⟩
   | .eq => some ⟨_, fun _ => eqRule_sound⟩
   | .wideMul L => some ⟨_, fun _ => mulRule_sound L⟩
   | .divmod L => some ⟨_, fun _ => divRule_sound L L⟩

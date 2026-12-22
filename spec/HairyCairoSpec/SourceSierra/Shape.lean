@@ -44,12 +44,6 @@ end
 theorem words_append {w : World} {a b : List Term} : words w (a ++ b) = words w a ++ words w b :=
   List.map_append
 
-theorem ofInt_nat (n : Nat) : Felt.ofInt (n : Int) = Felt.ofNat' n := by
-  refine Fin.ext ?_
-  rw [Felt.val_ofInt]
-  show _ = n % PRIME
-  omega
-
 mutual
 theorem cells_den {w : World} : ∀ (t : Ty) (v : SV), words w (cells t v) = t.cells (v.den w)
   | .felt, .felt _ | .int _, .int _ _ | .nonzero _, .int _ _ => by
@@ -63,7 +57,7 @@ theorem cells_den {w : World} : ∀ (t : Ty) (v : SV), words w (cells t v) = t.c
     simp only [cells, den, Ty.cells, ← l]
     rw [← e]
     simp only [words, List.map_cons, List.map_append, List.map_replicate, z]
-    simp only [Term.eval, ofInt_nat]
+    simp only [Term.eval, Felt.ofInt_natCast]
   | .felt, .int .. | .felt, .tup _ | .felt, .enm .. | .felt, .arr _
   | .int _, .felt _ | .int _, .tup _ | .int _, .enm .. | .int _, .arr _
   | .nonzero _, .felt _ | .nonzero _, .tup _ | .nonzero _, .enm .. | .nonzero _, .arr _
