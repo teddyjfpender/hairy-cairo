@@ -6,7 +6,8 @@ python3 -I tools/obligation_frontier.py build/conform/metered-coverage.pr36-v2.j
   --checker checker/.lake/build/bin/hc-check
 -->
 
-**Which report this is.** An `hc-automatic-coverage/v2` metered report for
+**Which report this is.** A historical one, older than the merges that
+followed: its counts are not the current totals. It is an `hc-automatic-coverage/v2` metered report for
 PR #36, built in the `codex/obligation-frontier` worktree at 2b23301e with
 `make -j3 HC_CHECK_JOBS=3 assurance-coverage`. The 2.19.6 and 2.22.0 profiles
 are both included. Relative to f17d5307 that commit changes no checker,

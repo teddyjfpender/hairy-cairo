@@ -57,7 +57,7 @@ open until each access is linked to the arena segment later squashed.
 
 Executions that end at an ill-typed invocation are not lifted. Syscall gas,
 squash gas, priced withdrawals and refunds are not part of any contract
-here (`SyscallGas` and the ledger are owned by the gas branch).
+here: the gas composition (`Gas/Compose.lean`) names its own contracts.
 -/
 
 namespace HairyCairoChecker.V1.Host
@@ -81,7 +81,7 @@ inductive HostId where
   | ec_init_alloc
   /-- The test host's cheatcode replies. -/
   | cheatcode
-  /-- Arena counters and distinct starts at a dictionary allocation. -/
+  /-- Arena counters, and shared starts only for empty segments, at a dictionary allocation. -/
   | segment_arena
   /-- Registered segment and canonical pointers at a squash. -/
   | dict_squash
@@ -604,7 +604,7 @@ theorem guarded_syscall {op : SystemCall} {A : HostAnswers} {G : Guard}
   cases output.unique out'
   exact ⟨r, rfl, rfl, flag, data⟩
 
-/-- With the gas branch's `SyscallGas` as well, a guarded syscall site is
+/-- With `SyscallGas` as well, a guarded syscall site is
 exactly the composed handler's answer (`syscall_contract`, `syscall_result`). -/
 theorem guarded_syscall_gas {op : SystemCall} {A : HostAnswers} {G : Guard}
     (hG : hostGuard A (.syscallFrame op) = some G) {ctx : RunContext} {br : Nat} {gas ptr : Felt}
@@ -669,7 +669,7 @@ theorem guarded_squash {A : HostAnswers} {G : Guard} (hG : hostGuard A .dictSqua
   exact ⟨start, u, trace, idx, arenaEq, correct⟩
 
 /-- In `hostMeaning`, the price pointer is the runner's table and every
-price slot is below the cap shared with the gas branch. -/
+price slot is below the cap the gas composition checks against. -/
 theorem guarded_prices {d : Nat} {A : HostAnswers} {G : Guard}
     (hG : hostGuard A (.getBuiltinCosts d) = some G) {ctx : RunContext} {br : Nat}
     {vs ws : List Value} (h : (guardSem (Impl.getBuiltinCosts d).sem G ctx).rel br vs ws) :

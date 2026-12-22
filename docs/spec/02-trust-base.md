@@ -252,7 +252,7 @@ One site can contribute several counts. The
 | `external_system`, `external_debug`, `external_cheatcode` | Handler replies and host effects, logging or test-host transcripts, buffer validity and freshness as applicable |
 | `external_air`, `external_random` | Builtin equations for the addressed records, or the EC sampling and allocation contract |
 | `external_rc96`, `external_circuit` | RangeCheck96, modular builtin segment equations, limb bounds and the applicable comparison contract |
-| `external_arena`, `external_dictionary`, `external_squash` | Arena counters and distinct starts, contiguous consistent accesses, squash address, gas, registration and range-check bounds |
+| `external_arena`, `external_dictionary`, `external_squash` | Arena counters and segment starts (only an empty segment may share its start), contiguous consistent accesses, squash address, gas, registration and range-check bounds |
 | `external_empty_enum` | Uninhabited input on the dead path |
 | `external_boxed_guarantee` | Direct helper entry needs the canonical returned block contract. The checker follows the in-program consumers separately. |
 
@@ -552,9 +552,9 @@ append. A function that receives an owned array cannot be accepted under
 these contracts in any case: it may be the root of a run, and then no
 allocation of the run backs its argument.
 
-Measured on the ownership branch, before the merge that added array reads to
-the array-ownership lines, so the array-ownership counts below are lower than
-the merged gate's (coverage regenerated with that checker, gate views from
+Historical: measured on the ownership branch alone. The array-ownership
+counts below are lower than the current gate's, which also counts array
+reads (coverage regenerated with that checker, gate views from
 `check_release_coverage.gaps_both`, without the policy-independent native
 replay step). Line counts are totals, with the
 reference and native routes in parentheses:
@@ -759,7 +759,7 @@ arguments, and a cheatcode relation) that the row quantifies over. The
 in-model frame already reads each reply from memory, so these contracts
 add little beyond "the reply is a function of the request". They become
 a substantive guarantee only once `HostAnswers` is tied to a model of
-the Starknet OS or of the test host, which is outside this branch.
+the Starknet OS or of the test host, which no contract here is.
 
 `runtime.ec_init_alloc` is about all boxes of one run together, so it is
 not a per-site guard. `Host.ec_init_holds` (cited through
@@ -801,7 +801,7 @@ checked, so no id qualifies and `qualified only` equals `no contracts`.
 `starknet_os.syscall_io` and `host.cheatcode` have no host model that
 gives their statement content: `trust_policy.NOT_MODELLED` refuses every
 qualifying route for them, and their runtime checks only look for
-failures. No remaining id is moved out of opt-in on this branch:
+failures. No id has been moved out of opt-in:
 the reduction still assumes the actual run is valid in the model, so
 retiring an id is left to the maintainer.
 
@@ -939,15 +939,17 @@ not a production contract. The lines that rest on it (`word settlement`,
 `deferred` and `external_boxed_guarantee` of a word-exporting entry) stay
 open in the all-contracts view, and the gate names the program routes.
 
-Open lines on the contract branch before the third integration pass (two
-versions, without the later discharges), kept as its own record. Only the first column is the release criterion:
+Historical: open lines of the contract branch alone, before the merges that
+added the later discharges. They are not the current totals, which
+`make production-preflight` prints. Only the first column is the release
+criterion:
 
 | Version | No contracts (default) | Qualified only | All contracts (production) | Test host |
 |---------|------------------------|----------------|----------------------------|-----------|
 | 2.22.0 | 1,253 | 1,201 | 1,087 | 1,085 |
 | 2.19.6 | 1,261 | 1,261 | 1,095 | 1,093 |
 
-The four ids added by the merge lower the production view by 48 lines
+The four ids that branch added lower the production view by 48 lines
 per version and change neither the default nor the qualified view. The
 121 `missing bridge` lines belong to no version and are open in every
 view.
@@ -1020,7 +1022,7 @@ canonical word relation.
 | Id | Scopes | Interface | Contract |
 |----|--------|-----------|----------|
 | `runtime.segment_arena` | `external_arena` | Segment arena at `felt252_dict_new` | At each logged allocation, the arena's counts and next info slot fit without wrapping, finalization does not exceed allocation, and a slot whose start a later slot shares is an empty segment (`ArenaFresh`, the lift of `ArenaContract`) |
-| `runtime.dict_squash` | `external_squash` | Runner pointers at `felt252_dict_squash` | At each logged squash, the range-check, arena, input and output pointers are below `2^64`, the input is the arena slot whose index the squash stored, and no other nonempty slot ends at the squashed pointer unless that slot is empty (`SquashRuntime`). The range-check interval is not stated here and has no `range_check` row, so the gate keeps the `external_squash` line open under every policy (below). Squash gas, its refund and the counter bound belong to the gas branch |
+| `runtime.dict_squash` | `external_squash` | Runner pointers at `felt252_dict_squash` | At each logged squash, the range-check, arena, input and output pointers are below `2^64`, the input is the arena slot whose index the squash stored, and no other nonempty slot ends at the squashed pointer unless that slot is empty (`SquashRuntime`). The range-check interval is not stated here and has no `range_check` row, so the gate keeps the `external_squash` line open under every policy (below). Squash gas, its refund and the counter bound are part of the gas composition |
 | `runtime.builtin_costs` | `runtime_table` | Runner `BuiltinCosts` table | The runner stores the price pointer after its RET and every price slot is below `Price.cap = 2^32` (`BuiltinCosts`), the bound the gas composition checks entries against. Table contents beyond the bound, priced withdrawals and refunds are not stated |
 | `host.returned_block` | `deferred`, `external_boxed_guarantee` | Direct recipient of a returned word block | The recipient of the box a word-exporting entry returns checks its sixteen words below `2^32` (`ReturnedBlock`, `Boxed.Checked`). Callers inside the program discharge it from their BLAKE consumer. The release gate also closes that producer's `word settlement` line under this id only. A caller requirement: `--assume-all` does not include it |
 

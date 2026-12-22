@@ -32,7 +32,7 @@ returns.
   pointers are canonical, the input is the arena segment in the info slot
   whose index the squash stored, no other nonempty segment ends at the
   squashed pointer (`Squash.Registered`), and the output is canonical. The range-check interval (`Checked`, scope `range_check`)
-  and the gas counter bound (gas branch) are **not** stated.
+  and the gas counter bound (`Gas/Squash.lean`) are **not** stated.
   **Limit.** If the stored index selects an empty segment, the contract does
   not exclude that a nonempty dictionary ending at the same address was the
   one squashed. A flat heap cannot express which was meant.

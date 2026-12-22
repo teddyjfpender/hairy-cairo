@@ -522,7 +522,8 @@ A discharged receipt carries `lf_cost` `ok`, `lf_cost_theorem`
 branch exceeds its tariff the receipt is open with an `OBL-LF-COST`
 reason, and the release gate requires `lf_cost` `ok` for discharge.
 `tools/check_registry_forgeries.py` (F-GAS-COMPOSE) lowers each regular
-branch constant of `loop_sum` by one hole. Every edit the metadata check
+branch constant of six programs by one hole, with a pinned number of
+edits per program. Every edit the metadata check
 cannot see must leave the receipt open with `OBL-LF-COST`.
 
 Measured on Cairo 2.22.0 through the release gate's `premise_gaps`, on

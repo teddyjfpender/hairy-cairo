@@ -8,6 +8,7 @@ Usage: python3 -I tools/test_contract_report.py
 from copy import deepcopy
 import json
 from pathlib import Path
+import re
 import sys
 import tempfile
 import unittest
@@ -231,6 +232,16 @@ class Reports(unittest.TestCase):
                 if ident in declared and declared[ident]["route"] not in cc.trust_policy.QUALIFYING:
                     self.assertRegex(row[4], "^(no|never)")
                 self.assertEqual(row[4].startswith("never"), ident in cc.trust_policy.NOT_MODELLED)
+
+    def test_no_document_defers_to_an_unmerged_branch(self):
+        """The contracts live here now, and only empty dictionary segments may share a start."""
+        for name in ("spec/HairyCairoSpec/Trust", "spec/HairyCairoSpec/Gas", "checker/HairyCairoChecker/Trust",
+                     "docs/spec/02-trust-base.md"):
+            path = cc.ROOT / name
+            for file in sorted(path.rglob("*.lean")) if path.is_dir() else [path]:
+                text = " ".join(file.read_text(encoding="utf-8").split())
+                with self.subTest(file=file.name):
+                    self.assertEqual(re.findall(r"(?i)gas branch|codex/|counters and distinct starts", text), [])
 
     def test_dictionary_ids_have_run_checks_but_do_not_qualify(self):
         records = deepcopy(self.records)

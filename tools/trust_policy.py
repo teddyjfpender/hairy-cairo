@@ -72,8 +72,8 @@ AUDIT_STATUS = ("not-performed", "performed")
 VIEWS = ("off", "qualified", "production", "test-host")
 CONTRACT_FIELDS = {"id", "family", "lean", "contract", "module", "theorem", "scopes", "premises",
                    "route", "production", "reduces_to", "evidence", "audit"}
-# Receipt names of a contract whose rows other receipt fields carry.
-# Ids a contract never counts without.
+# aliases: receipt names of a contract whose rows other receipt fields carry.
+# requires: ids a contract never counts without.
 OPTIONAL_FIELDS = {"aliases", "requires"}
 EVIDENCE_FIELDS = {"repo", "rev", "file", "sha256"}
 MODEL_FIELDS = {"lean", "module", "theorem", "checker", "implies", "route", "evidence"}
