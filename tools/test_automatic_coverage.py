@@ -547,7 +547,8 @@ class TestAutomaticCoverage(TestCase):
                 gas_composition=dict(status="open", reason="OBL-GAS-COMPOSE: test"),
                 range_segment=dict(coverage.RANGE_SEGMENT, discharged=False, open_obligations=[]),
                 ownership=dict(coverage.OWNERSHIP, verified=False, writes=[], contract=dict(
-                    coverage.OWNERSHIP_CONTRACT, verified=False, sites=None, fresh=[])),
+                    coverage.OWNERSHIP_CONTRACT, verified=False, sites=None, makers=None, fresh=[]),
+                    append=dict(coverage.OWNERSHIP_APPEND, verified=False, fresh=[])),
                 discharges=[], discharge_theorems={}, contract_discharges=[], contract_theorems={},
                 assumed_contracts={}, assurance="in-model",
                 obligations=[], rows=[[4, "enum_match_v2", version], None]), rules)

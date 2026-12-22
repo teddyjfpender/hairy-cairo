@@ -27,7 +27,8 @@ TRUST_DOC = ROOT / "docs/spec/02-trust-base.md"
 ASSURANCE_DOC = ROOT / "docs/spec/18-independent-assurance.md"
 LABELS = ROOT / "checker/HairyCairoChecker/Trust/Provenance.lean"
 HOST_LABELS = ROOT / "checker/HairyCairoChecker/Trust/Host.lean"
-# Where each family's labels and cited theorems live: (file, label def, Lean prefix, namespace).
+# Where each family's labels and cited theorems live: (file, label def, Lean prefix, namespace),
+# with the theorems' file last when it is not the labels' file.
 LABEL_SOURCES = (
     (LABELS, "def _root_.HairyCairoSpec.Trust.Kind.contractId", "HairyCairoSpec.Trust.Kind.",
      "HairyCairoChecker.V1.Provenance"),
@@ -35,14 +36,15 @@ LABEL_SOURCES = (
     (ROOT / "checker/HairyCairoChecker/SierraCasm/RcSound.lean", "def RangeContractId.label",
      "HairyCairoChecker.V1.RangeContractId.", "HairyCairoChecker.V1"),
     (ROOT / "checker/HairyCairoChecker/SierraCasm/OwnershipWrite.lean", "def AllocatorId.label",
-     "HairyCairoChecker.V1.Write.AllocatorId.", "HairyCairoChecker.V1.Write"),
+     "HairyCairoChecker.V1.Write.AllocatorId.", "HairyCairoChecker.V1.Memory",
+     ROOT / "checker/HairyCairoChecker/SierraCasm/OwnershipMemory.lean"),
     (ROOT / "checker/HairyCairoChecker/Gas/Compose.lean", "def GasContractId.label",
      "HairyCairoChecker.Gas.Compose.GasContractId.", "HairyCairoChecker.Gas.Compose.Composed"),
 )
 CONTRACT_SCOPES = {"external_air", "external_rc96", "external_circuit", "external_system",
                    "external_random", "external_cheatcode", "external_arena",
                    "external_squash", "runtime_table", "runtime_return", "external_boxed_guarantee",
-                   "deferred", "range_check", "allocation", "gas_metadata"}
+                   "deferred", "range_check", "allocation", "array ownership", "gas_metadata"}
 
 
 def inventory():
@@ -117,7 +119,7 @@ def lean_labels():
     """The public ids exactly as Lean spells them, with the constructor's full
     name, the file of the cited theorems and its namespace."""
     labels = {}
-    for path, marker, prefix, namespace in LABEL_SOURCES:
+    for path, marker, prefix, namespace, *theorems in LABEL_SOURCES:
         text = path.read_text(encoding="utf-8")
         start = text.index(marker)
         block = text[start:text.index("\n\n", start)]
@@ -127,7 +129,7 @@ def lean_labels():
         for ctor, ident in pairs:
             if ident in labels:
                 raise ValueError(f"contract label {ident} is declared twice")
-            labels[ident] = (prefix + ctor, path, namespace)
+            labels[ident] = (prefix + ctor, *(theorems or [path]), namespace)
     return labels
 
 

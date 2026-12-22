@@ -26,6 +26,12 @@ without the ownership types:
 `AllocSegment` hint, so no model theorem implies this statement; it is
 qualified, if at all, by the stage-3 runtime check (fresh segment indices,
 disjoint after relocation, relocated end below `2^64`).
+
+**Older than the merged contract.** `AllocatorContract` now also takes the
+artifact's makers (dictionary, system-call and cheatcode hints), and its `exact`
+admits an allocation at one of them. `AllocMinimal.exact` still describes the
+version pinned above, so it is stronger than the merged field for programs with
+makers.
 -/
 
 namespace HairyCairoSpec.Trust

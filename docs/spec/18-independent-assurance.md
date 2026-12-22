@@ -958,11 +958,12 @@ and always prints the policy-off view as well. See the
 | `runtime.ec_init_alloc` | `Trust.EcInitAlloc` | `external_random` |
 | `host.cheatcode` | `Trust.CheatcodeAnswered` | `external_cheatcode` |
 | `runtime.segment_arena` | `Trust.ArenaFresh` | `external_arena` |
-| `runtime.dict_squash` | `Trust.SquashRuntime` | `external_squash` |
+| `runtime.dict_squash` | `Trust.SquashRuntime` | none in the gate: the `external_squash` receipt row leaves the squash's range checks out, so its line stays open |
 | `runtime.builtin_costs` | `Trust.BuiltinCosts` | `runtime_table` |
 | `host.returned_block` | `Trust.ReturnedBlock` | `deferred`, `external_boxed_guarantee` and that producer's word settlement |
 | `air.range_check` | `V1.RcAir` | `range_check`, through the kernel's range-segment verdict |
-| `alloc.segments` | `Trust.AllocatorContract` | `allocation` of `into_box` and `array_new` in programs without `blake2s`, through the ownership receipt's verified `contract` field; array ownership stays open |
+| `alloc.segments` | `Trust.AllocatorContract` | `allocation` of `into_box`, `array_new` and `blake2s`, through the ownership receipt's verified `contract` field |
+| `alloc.provenance` | `Trust.SegmentProvenance` | `array ownership` of `array_new` and `array_append`, only together with `alloc.segments` and through the receipt's verified `append` field; a line that lists an array read stays open |
 | `starknet_os.syscall_gas` | `Gas.SyscallGasHost` (receipt name `STARKNET-SYSCALL-GAS-HOST`) | `gas_metadata` of receipts with status `discharged-assuming-host` |
 | `runtime.segment_arena_gas` | `Gas.ArenaHost` (receipt name `SEGMENT-ARENA-VALIDATED`) | `gas_metadata` of receipts with status `discharged-assuming-host` that have dictionaries |
 

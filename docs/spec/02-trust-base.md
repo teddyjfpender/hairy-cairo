@@ -294,7 +294,8 @@ below. `make audit-axioms` also checks every id against its Lean label
 |----|--------|----------|--------------------------------|
 | `starknet_os.syscall_gas` | `gas_metadata` | `Gas.SyscallGasHost` ([`Gas/Host.lean`](../../spec/HairyCairoSpec/Gas/Host.lean)), a hypothesis of `Gas.Compose.Composed.discharges`; the receipt names it `STARKNET-SYSCALL-GAS-HOST` | (1) At every syscall invocation reached from the entry, the record read at the System pointer it passes has response gas at most its request gas, the OS's own cost paid from the gas handed over. (2) Used only by receipts with status `discharged-assuming-host`. (3) The receipt's priced entry bound holds |
 | `runtime.segment_arena_gas` | `gas_metadata` | `Gas.ArenaHost` ([`Gas/Arena.lean`](../../spec/HairyCairoSpec/Gas/Arena.lean)), a hypothesis of `Gas.Compose.Composed.discharges`; the receipt names it `SEGMENT-ARENA-VALIDATED` | (1) The segment arena's table is validated: each row's start is at most its end and the next row starts one cell after it. (2) Every `felt252_dict_new` and `felt252_dict_squash` reached from the entry uses a row of that table. (3) Used only by receipts with status `discharged-assuming-host`. (4) The receipt's priced entry bound holds, including the credit of dictionaries passed in |
-| `alloc.segments` | `allocation` | `Trust.AllocatorContract` ([`Trust/Allocator.lean`](../../spec/HairyCairoSpec/Trust/Allocator.lean)), consumed by `V1.Write.program_write_fresh`; see the allocator contract below | The relocation, registers, bounded, allocations and heap clauses of the table below, assumed together for one trace |
+| `alloc.segments` | `allocation` | `Trust.AllocatorContract` ([`Trust/Allocator.lean`](../../spec/HairyCairoSpec/Trust/Allocator.lean)), consumed by `V1.Memory.writes_sound`; see the allocator contract below | The relocation, registers, bounded, allocations and heap clauses of the table below, assumed together for one trace |
+| `alloc.provenance` | `array ownership` | `Trust.SegmentProvenance` ([`Trust/Provenance.lean`](../../spec/HairyCairoSpec/Trust/Provenance.lean)), consumed with `Trust.AllocatorContract` by `V1.Memory.memory_sound`; see segment provenance below | Counts only together with `alloc.segments`. A `[[p] + k]` operand whose pointer was derived by executed copies and immediate offsets from the base an `AllocSegment` hint returned reads a cell of that segment |
 | `air.range_check` | `range_check` | `V1.RcAir` ([`RcSound.lean`](../../checker/HairyCairoChecker/SierraCasm/RcSound.lean)), consumed by `V1.check_rc` | (1) `RcAir`: the received `RangeCheck` pointer `P` is below `2^64` and every cell from `P` to the returned `RangeCheck` pointer is below `2^128`. (2) The run has fewer than `2^64` steps (`hN`). (3) The code is loaded with `base + \|bytecode\| + 2^32 < 2^64` (`hbase`) |
 
 **Scope of `air.range_check`.** The AIR constrains the range-check
@@ -325,10 +326,10 @@ relocation for one trace:
 
 | Clause | Statement |
 |--------|-----------|
-| relocation | Program, execution and builtin segments are consecutive from the address where the image is loaded. The image fits the program segment, the initial `fp` is in the execution segment, and the end of the runner segments (the floor) is below `2^64` |
+| relocation | Program, execution, builtin and prior segments are consecutive from the address where the image is loaded. `prior` lists the other segments made before the first step: the system segment, the segment arena, the builtin-cost table and the memory of the arguments. The image fits the program segment, the initial `fp` is in the execution segment, and the end of the runner segments (the floor) is below `2^64` |
 | registers | Every cell a step addresses from `pc`, `ap` or `fp` is in the program or execution segment |
 | bounded | Every cell a step reads, and the cell after it, is below `2^64` |
-| allocations | Every step at an `AllocSegment` or immediate-size `AllocConstantSize` hint allocates a segment whose base is the value of the hint's destination (of exactly that size for `AllocConstantSize`), and every allocation is such a step |
+| allocations | Every step at an `AllocSegment` or immediate-size `AllocConstantSize` hint allocates a segment whose base is the value of the hint's destination (of exactly that size for `AllocConstantSize`). Every allocation is such a step, or a step at a *maker*: a dictionary, system-call or cheatcode hint of the artifact |
 | heap | Allocated segments lie at or above the floor and below `2^64`, are pairwise disjoint, and no step before the allocation reads any of their cells. Every cell at or above the floor that a step reads is in an allocated segment |
 
 The layout of the run is derived, not trusted: `Relocation.layout`
@@ -344,18 +345,34 @@ floor are each rejected (`not_of_low_alloc`, `not_of_overlap`,
 The allocation sites come from the artifact's hint table
 (`Alloc.allocSites`). An allocation hint is accepted only when its exact
 text re-renders from the parsed destination and size. Any hint that is
-neither an allocation nor on the explicit list of hints that create no
-memory (dictionary allocation, system calls, cheatcodes, unknown text)
-makes the derivation fail, because the heap clause would not hold for
-memory such a hint creates.
+neither an allocation, a maker, nor on the explicit list of hints that
+create no memory makes the derivation fail, because the heap clause would
+not be known to hold. `AddRelocationRule` and `WriteRunParam` are refused
+for this reason.
+
+**Makers.** `AllocFelt252Dict`, `SystemCall` and `Cheatcode` may create
+memory at a place the artifact does not name (a dictionary's base goes into
+the segment arena, a system call's reply is behind a pointer in its
+response). The artifact's maker words (`Alloc.makerSites`) are an input of
+the contract, and the receipt lists them. The contract says of such memory
+only what it says of every allocation: it is fresh when made, disjoint from
+all other segments, at or above the floor and below `2^64`. It does not say
+where the pointer is stored or what the memory holds. This follows the
+Cairo 2.22.0 runner. Its `AllocFelt252Dict` may use a temporary segment that
+relocation later places directly after an earlier dictionary's segment, and
+the ranges stay disjoint. One case does not fit: when a dictionary made
+before the entry step is extended this way, a new dictionary lands in memory
+below the floor, and that run does not satisfy the contract.
+`AddTrace` records a flag, and `EvalCircuit` and the dictionary access hints
+create no memory.
 
 For `AllocSegment` the clause is the VM's new-segment discipline. For
 `AllocConstantSize`, which hands out chunks of one bump segment, the
 freshness and heap clauses also say that no step reads past the end of
 an earlier chunk. The contract does not record which addresses a pointer
 derived from an `AllocSegment` base may reach (the provenance of
-relocatable values); a proof that needs it must add it to this contract
-under the same id.
+relocatable values). That is a separate premise with its own id, below,
+so that opting into `alloc.segments` never opts into it.
 
 What the contract supports is proved at each write site, not read off
 the ledger of first accesses
@@ -365,27 +382,39 @@ the ledger of first accesses
 | Write site | Freshness (`HeapFirst` at the store) | Premises |
 |------------|--------------------------------------|----------|
 | `into_box<n>`, `n > 0` | Proved at every store step (`AllocatorContract.intoBox_fresh`, `Fresh.box_fresh`, `Write.program_write_fresh`) | The contract, and the decidable artifact check `Fresh.boxOk` (the `AllocConstantSize { size: n, dst: [ap + 0] }` hint at the statement's first word, and the registry's code at that word) and `Write.verifyWrite` (below) |
+| `into_box<0>` | No store. Its code reads no heap cell (`Fresh.box_empty`) | The contract's floor, and `Fresh.boxOk` |
 | `array_new` | No store (`arrayNew_no_claim`); every step at it allocates a fresh, disjoint segment (`Write.program_write_fresh`) | The contract, and `Write.newOk` (the `AllocSegment { dst: [ap + 0] }` site at the statement's first word) |
-| `array_append` | Proved only under `AppendProvenance` (`AllocatorContract.append_fresh`) | The contract and `AppendProvenance`, which is **open**: it is neither proved nor part of this contract |
-| `blake2s` | Open | Its opcode extension reads and writes memory outside `Accesses` |
+| `array_append` | Proved only under `AppendProvenance` (`AllocatorContract.append_fresh`) | Both contracts, and the decidable artifact check `Append.ownedOk` (below), which gives `AppendProvenance` at every store step (`Append.program_append_fresh`). For an artifact that fails the check it is **open** |
+| `blake2s` | The eight output words are owned cells (`AllocatorContract.blake_owned`, `Write.program_write_fresh`) | The contract, and `Write.blakeOk` (one instruction with the `AllocConstantSize { size: 8, dst: [ap + 0] }` hint). Not stated: that the instruction's own state and message lie outside its output |
 
 `AppendProvenance` states, at an `array_append` entry, that the end
 pointer lies in one allocated segment with room for the stores, and that
 no step since that allocation touched the segment at or beyond the end
 pointer. The first part is the provenance of relocatable values, the
-second Sierra's linear use of arrays. It fails as soon as an earlier step
-read the cell the append stores (`AppendProvenance.not_of_read`). Until it
-is discharged, array-ownership rows stay open.
+second the array's sole use of its tail. It fails as soon as an earlier step
+read the cell the append stores (`AppendProvenance.not_of_read`). It is
+never assumed for an artifact: the append check below proves it, or the
+artifact's array-ownership row stays open.
 
 `Fresh.box_fresh` quantifies over steps at a statement's first word. The
 control-flow check `Flow.verifyFlow`
 ([`SierraCasm/OwnershipFlow.lean`](../../checker/HairyCairoChecker/SierraCasm/OwnershipFlow.lean))
 proves, without new trust, that every live step is at a listed
-instruction start (relative jumps, `jnz` and `call` with immediate
-targets, `ret` only at return statements, with a frame-chain invariant
-whose saved return addresses are return sites of `call` entries). So no
-heap access is made by executing an immediate slot
-(`Flow.program_flow_sound`).
+instruction start: relative jumps, `jnz` and `call` with immediate targets,
+and a frame-chain invariant whose saved return addresses are return sites
+of `call` entries. So no heap access is made by executing an immediate slot
+(`Flow.program_flow_sound`). Two shapes need more than a `ret` at a return
+statement:
+
+- *Inner code.* `felt252_dict_squash` contains functions of its own. An
+  untrusted search proposes the offsets that only a `call` inside a
+  statement reaches, and `innerOk` checks that no function entry, jump or
+  fallthrough enters them and that `ap` never decreases. `Depth` then proves
+  that inner code never runs in the entry frame, so its `ret` returns to its
+  own `call`. Controls: `demo_inner`, `demo_inner_refused`.
+- *Constant segments.* The words after the last statement (a `ret` and its
+  data) are runtime code, not statements. The checks run over the code up
+  to the last statement (`Own.codeWords`), and a call past it returns at once.
 
 `Write.verifyWrite`
 ([`SierraCasm/OwnershipWrite.lean`](../../checker/HairyCairoChecker/SierraCasm/OwnershipWrite.lean))
@@ -395,48 +424,194 @@ the previous instruction, and is no jump, `jnz` or `call` target, no
 `call` return site and no function entry. `back_step` and `chain` then
 show that every step at the `j`-th store is `j` steps after a step at
 the block's first word, so `Write.program_write_fresh` states freshness
-at every store step, not only at entry. `verifyWrite` also refuses any
-program with a `blake2s` instruction (`noBlake`), because `Accesses`
-does not model the memory of that opcode extension. Controls:
-`demo_guard`, `demo_guard_jump`, `demo_blake`.
+at every store step, not only at entry. Controls: `demo_guard`,
+`demo_guard_jump`.
+
+**One theorem for a run.**
+[`SierraCasm/OwnershipMemory.lean`](../../checker/HairyCairoChecker/SierraCasm/OwnershipMemory.lean)
+states the result for one trace of any run of the backend theorem, with the
+sites and makers of the artifact. An `OwnedCell`
+([`Refine/OwnershipCell.lean`](../../spec/HairyCairoSpec/Refine/OwnershipCell.lean))
+has no earlier reader, an address below `2^64`, exactly one owning
+allocation, and no second first reader.
+
+| Clause | Statement | `Memory.writes_sound` | `Memory.memory_sound` |
+|--------|-----------|-----------------------|-----------------------|
+| `Allocated` | Every allocation of the run, makers included, is fresh, below `2^64`, and disjoint from every other | yes | yes |
+| `Located` | Every heap cell a step reads as an operand is in exactly one allocation, made no later than the read | yes | yes |
+| `Written` | Every `into_box` store and `blake2s` output word is an owned cell, and every step at an `array_new` allocates | yes | yes |
+| `Appended` | Every `array_append` store is an owned cell, at the end of an array the run allocated | no | yes |
+| Premise | | `alloc.segments` | both contracts |
+| Artifact check | | `Write.contractOk` | `Append.appendOk` |
+
+`demo_owned` and `demo_not_owned` are the witness and the negative control.
+
+**What `verified` means at the other heap reads.** The ledger check
+`Own.verifyProgram` requires every `[[c] + k]` operand to belong to a statement
+whose footprint is classified (`Own.classify`). Builtin segments, circuits,
+dictionaries and system requests are now classes of their own (`record`,
+`dict`, `request`). They were previously reported as unmodeled. The class
+is a label, not a claim about the statement's memory: `Located` is what is
+proved of those reads. Only the `blake2s` row stays `unmodeled` there.
 
 The id `alloc.segments` follows the opt-in vocabulary of the trusted
 contracts policy ([`tools/trust-policy.json`](../../tools/trust-policy.json),
 format `hc-trust-policy/v2`, which declares the id, pins the contract
 module by hash and enables nothing). The ownership receipt
-(`hc-check/ownership/v2`) keeps `open: ["write freshness"]` and records
+(`hc-check/ownership/v4`) keeps `open: ["write freshness"]` and records
 the contract in a separate `contract` field: the id, the premise
 `HairyCairoSpec.Trust.AllocatorContract`, the theorem
-`HairyCairoChecker.V1.Write.program_write_fresh`, `verified`
+`HairyCairoChecker.V1.Memory.writes_sound`, `verified`
 (`Write.contractOk`: the artifact's sites derive and `verifyWrite`
-holds), the allocation sites and the `fresh` statements (every
-`into_box` and `array_new`). It still lists `array_append provenance`
-and `blake2s accesses` as open.
+holds), the allocation sites, the makers and the `fresh` statements (every
+`into_box`, `array_new` and `blake2s`). It lists `array_append provenance` as
+open under this contract alone. A second field, `append`, records
+`alloc.provenance` (below), with the theorem
+`HairyCairoChecker.V1.Memory.memory_sound`.
 
 The release gate (`tools/check_release_coverage.py`) closes an
 allocation line under the contract only when it is run with
 `--assume alloc.segments` (`make production-preflight
 HC_ASSUME=alloc.segments`), the receipt is verified, pinned and its
-`fresh` list matches the statements, the contract is verified, its
-sites equal the allocation hints recomputed from the reference CASM, and
-the program has no `blake2s` statement. A line closes only when every
-statement in it does. Array-ownership lines are never closed, because
-`array_append` freshness depends on `AppendProvenance`. The default is
-off. The gate always prints the open-line count with the policy off and
-with the selected policy on.
+`fresh` list matches the statements, the contract is verified, and its
+sites and makers equal the hints recomputed from the CASM. For the reference
+route that is the pinned artifact. For the native route the coverage carries
+the CASM bytes, and their digest must be the one in the backend receipt.
+A line closes only when every statement in it does. Array-ownership lines
+never close under `alloc.segments` alone. The default is off. The gate
+always prints the open-line count with the policy off and with the
+selected policy on.
 
-Measured effect on Cairo 2.22.0 (coverage regenerated at c433e9c0, gate
-views from `check_release_coverage.main` with the native replay step
-omitted, since it is policy-independent): with the policy off, 161
-allocation lines (reference 80, native 81) and 157 array-ownership lines
-(78, 79), the same as before the contract. With `alloc.segments` on, 68
-allocation lines (34, 34) and 157 array-ownership lines. Each route
-still has 34 open allocation programs. 33 fail the ownership receipt
-because they have unmodeled `[[c]+k]` sites (builtins, dictionaries,
-syscalls, circuits, EC, blake2s) or data words after `ret`.
-`debug_branch` stays open because its `AddTrace` and `DebugPrint` hints
-are not on the allocator's list of hints that create no memory, so its
-sites do not derive. Both refusals are deliberate and conservative.
+**Array reads.** The gate also lists every operation that reads through an
+array descriptor in the program's array-ownership line. `Located` puts each
+cell such a read touches in one allocation. It does not say that this is the
+allocation of the array whose descriptor the operation was given, or that the
+descriptor's bounds are those of that array. No contract closes a read, so a
+line that lists one stays open under both ids.
+
+The measured effect on the ownership branch is in the table under the append
+check below.
+
+### Segment provenance (`alloc.provenance`, opt-in)
+
+[`Trust.SegmentProvenance`](../../spec/HairyCairoSpec/Trust/Provenance.lean)
+is a second named premise, also a `Prop` that a theorem takes as a
+hypothesis. The Cairo VM runs on relocatable values, so a pointer never
+leaves the segment it was created in; flat relocated memory loses that
+fact. The premise states only this: when a pointer cell is `Derived` from
+the base an `AllocSegment` hint returned, by executed `[a] = [b]`,
+`[a] = [[b] + k]` and `[a] = [b] + imm` instructions, a `[[p] + k]` operand
+through it reads a cell of that segment. It says nothing about freshness,
+about which pointer is an array's end, or about aliasing. It does not cover
+`AllocConstantSize`, whose chunks share one VM segment. A read outside the
+derived segment refutes it (`SegmentProvenance.not_of_escape`,
+`demo_escape`). Like `alloc.segments`, it describes the memory of a run of
+the Cairo VM. It is not a property of every flat memory a prover could
+commit to.
+
+The id is declared, pinned and not enabled in `tools/trust-policy.json`.
+The receipt records it in its own `append` field. It closes nothing by
+itself: the gate counts it only with `alloc.segments`, that is with
+`--assume alloc.segments,alloc.provenance`.
+
+**The append check.** `Append.ownedOk`
+([`SierraCasm/OwnershipAppend.lean`](../../checker/HairyCairoChecker/SierraCasm/OwnershipAppend.lean))
+decides, for one artifact, that every store of every `array_append` is at
+the end of an array the run alone may extend. It works on the instruction
+table that `Flow.verifyFlow` validated, and it runs on both routes.
+
+- An untrusted search proposes, for each offset, the append *rights* held
+  there: the stack and frame cells that hold an array's end, each with its
+  distance from the end.
+- `rightsOk` checks the proposal. Function entries and `call` return sites
+  claim no right. Along every other edge the target claims at most what
+  the instruction leaves: an `AllocSegment` hint adds a right, a store at
+  a right's end advances it, copies and immediate offsets add cells to it,
+  and an access through any pointer that is not a held end drops every
+  right
+  ([`Refine/OwnershipAbstract.lean`](../../spec/HairyCairoSpec/Refine/OwnershipAbstract.lean)).
+- `appendsOk` checks that each append store is at the end of a right
+  claimed at its own offset.
+
+A program with a `blake2s` instruction is refused, because the abstract
+step does not model that opcode's memory.
+
+`Append.program_append_fresh` then proves, for every run of the backend
+theorem under the two contracts, that every step at any of these stores
+satisfies `AppendProvenance` and is the first access of its cell, in any
+branch, iteration or call depth. Exclusivity is proved from the executed
+instructions. Neither the Sierra types nor a producer's linearity flag is a
+premise. `demo_second_store` applies the theorem's core to a decided run
+with a loop, and the `refuse_*` theorems and the source mutations are the
+negative controls.
+
+The check refuses, and the row stays open, when an append extends an array
+that a function received or that a callee returned, or when a read through an unplaced
+pointer (a range check, for example) comes between the allocation and the
+append. A function that receives an owned array cannot be accepted under
+these contracts in any case: it may be the root of a run, and then no
+allocation of the run backs its argument.
+
+Measured on the ownership branch, before the merge that added array reads to
+the array-ownership lines, so the array-ownership counts below are lower than
+the merged gate's (coverage regenerated with that checker, gate views from
+`check_release_coverage.gaps_both`, without the policy-independent native
+replay step). Line counts are totals, with the
+reference and native routes in parentheses:
+
+| Release | Policy | Allocation lines | Array-ownership lines | All open lines |
+|---------|--------|------------------|-----------------------|----------------|
+| 2.22.0 | off (default) | 161 (80, 81) | 157 (78, 79) | 1281 |
+| 2.22.0 | `alloc.segments` | 0 | 157 (78, 79) | 1120 |
+| 2.22.0 | `alloc.provenance` alone | 161 (80, 81) | 157 (78, 79) | 1281 |
+| 2.22.0 | both | 0 | 22 (11, 11) | 985 |
+| 2.19.6 | off (default) | 161 (80, 81) | 157 (78, 79) | 1289 |
+| 2.19.6 | both | 16 (8, 8) | 30 (15, 15) | 1017 |
+
+The 11 programs left on each 2.22.0 route (`array_ops`, `byte_array`,
+`enum_payloads`, `erc20_event_serde`, `insertion_sort`, `keccak_u256`,
+`multicall_calldata`, `panic_message`, `serde_roundtrip`, `sha256_words`,
+`sha512_block`) fail the append check. In addition, `boxed_enum_gas` does not pass
+`Write.contractOk`: it jumps through a register (a jump table), which
+`flowOk` refuses. It has no write site, so no line depends on it.
+
+**Append ownership of typed graphs.** Separately, under the two premises,
+append provenance is proved as an invariant of composed runs of a typed
+graph. The right to append is a ghost token: an
+allocation and the array's exact end
+([`Refine/OwnershipToken.lean`](../../spec/HairyCairoSpec/Refine/OwnershipToken.lean)).
+
+| Step | Effect on tokens | Theorem |
+|------|------------------|---------|
+| `array_new` | Adds one, at the base of the new segment | `NewSite.owned` |
+| `array_append` | Moves the array's token past the stored cells | `AppendSite.owned` |
+| moves, boxes, structs, enums, `pop_front` | Carry the tokens of what they hold | `Flow.sound` |
+| branch, join, loop back edge, call, return | Carry the tokens of the frame and of all suspended frames | `Good.step` |
+| snapshot | Carries none | `Has.unowned` |
+| `dup` of an array | Refused, for every element type | `Flow.no_array_dup`, `Flow.dup?_array` |
+
+`Prog.check` decides that a typed control-flow graph uses every variable
+exactly once and that all predecessors of a join agree. For a graph that
+passes it, `Reach.append_provenance` and `Reach.append_fresh`
+([`Refine/OwnershipComposed.lean`](../../spec/HairyCairoSpec/Refine/OwnershipComposed.lean))
+prove `AppendProvenance` and the freshness of each store at every
+`array_append` the run reaches.
+[`SierraCasm/OwnershipComposed.lean`](../../checker/HairyCairoChecker/SierraCasm/OwnershipComposed.lean)
+applies them to a decided 21-step run with a loop and a call, and holds the
+negative controls.
+
+This typed route closes no obligation of an artifact. It would extend the
+append check to rights that cross calls. Still missing:
+
+- nothing builds the graph and its shapes from a program's checked Sierra
+  declarations;
+- `array_new` and `array_append` are proved from their code, but for every
+  other statement the premises of `StmtStep` (it reads only runner cells and
+  cells already read, and its outputs relate to its inputs as its `Flow`
+  says) are hypotheses, not consequences of the libfunc certificates;
+- a function that receives an owned array from outside the run has no start
+  state, because no allocation of the run backs that array;
+- runs with `blake2s` steps are excluded (`Heap.Valid.plain`).
 
 #### In-model discharges
 
@@ -743,7 +918,8 @@ declared id and names the checks the driver uses.
 | `host.returned_block` | `ReturnedBlock` settles the exported words (`returned_discharged`) | none | the external recipient checks the sixteen words | no: no check |
 | `host.cheatcode` | `CheatcodeAnswered` on the logged records gives `hostMeaning` (`host_discharged`) | `cheatcodes`: which cheatcodes ran, under the test profile | `CheatcodeAnswered`, over an opaque relation | never: test host only |
 | `air.range_check` | `RcAir` with its two companion premises closes the range rows of a passing range-segment verdict (`check_rc`) | `final_stack`, `secure_runner`, `range_check_recompute`, on every run that uses the builtin | `RcAir` with its companion premises, for the top-level entry only | no: route `none` |
-| `alloc.segments` | `AllocatorContract` gives freshness at every `into_box` and `array_new` store (`program_write_fresh`) | `segments_disjoint`, `segment_allocations`, on every run. The relocation, register and read-coverage clauses are not checked | `AllocatorContract` | no: route `none` |
+| `alloc.segments` | `AllocatorContract` gives freshness at every `into_box`, `array_new` and `blake2s` output write (`Memory.writes_sound`) | `segments_disjoint`, `segment_allocations`, on every run. The relocation, register and read-coverage clauses are not checked | `AllocatorContract` | no: route `none` |
+| `alloc.provenance` | `SegmentProvenance` with `AllocatorContract` gives freshness at every `array_append` store of a program that passes the append check (`Memory.memory_sound`) | none | `SegmentProvenance`. No check follows the pointers derived from an allocation | no: no check |
 | `starknet_os.syscall_gas` | `SyscallGasHost` with the entry bound gives the gas composition of programs with syscalls (`Composed.discharges`) | `syscall_gas`, on every run with a logged syscall | `SyscallGasHost` | no: route `none` |
 | `runtime.segment_arena_gas` | `ArenaHost` with the entry bound gives the gas composition of programs with dictionaries (`Composed.discharges`) | none | `ArenaHost`. `dictionary_arena` does not check that arena rows are adjacent | no: no check |
 
@@ -784,7 +960,7 @@ to the declared ids. The gas branch and this one both name
 | `RcSegment` (`codex/range-check-invariant`, `Refine/RcSegment.lean`, `5a9eb8bd`) | [`Qualify/RangeCheck.lean`](../../spec/HairyCairoSpec/Trust/Qualify/RangeCheck.lean) `RcSegmentMirror` | `rc_of_valid`: the 128-bit model rule over `n` rows below `2^64` gives the segment to `start + n`; `le` is free |
 | `STARKNET-SYSCALL-GAS-HOST` (`codex/gas-composition`, `Gas/Host.lean`, `10a02409`) | [`Qualify/Syscall.lean`](../../spec/HairyCairoSpec/Trust/Qualify/Syscall.lean) `SyscallGasHostMirror` | `host_of_gas_on`, `host_of_gas`: `SyscallGas` implies the host contract on the logged requests (implication, not equivalence) |
 | `runtime.builtin_costs` (`codex/gas-composition`, `Gas/Compose.lean`, `ba81c9b1`) | [`Qualify/Footer.lean`](../../spec/HairyCairoSpec/Trust/Qualify/Footer.lean) `BuiltinCostsPinned`, `Footer` | `pinned_of_costs`: the declared `BuiltinCosts` implies the gas branch's statement; `costs_iff`: the difference is only that the pointer word is present. With `ProgramTail`: `price_lt`, `footer_pointer`, `footer_ret` |
-| `alloc.segments` (`codex/segment-ownership`, `Trust/Allocator.lean`, `55fcb4ed`) | [`Qualify/Alloc.lean`](../../spec/HairyCairoSpec/Trust/Qualify/Alloc.lean) `AllocMinimal` | statement only (the eight allocation fields of the 13); the model has no `AllocSegment` hint, so nothing is claimed |
+| `alloc.segments` (`codex/segment-ownership`, `Trust/Allocator.lean`, `55fcb4ed`) | [`Qualify/Alloc.lean`](../../spec/HairyCairoSpec/Trust/Qualify/Alloc.lean) `AllocMinimal` | statement only (the eight allocation fields of the 13, at that commit); the merged contract also admits allocations made at a maker, which the mirror does not; the model has no `AllocSegment` hint, so nothing is claimed |
 
 Minimisation findings:
 

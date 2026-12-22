@@ -63,7 +63,8 @@ VIEWS = ("off", "qualified", "production", "test-host")
 CONTRACT_FIELDS = {"id", "family", "lean", "contract", "module", "theorem", "scopes", "premises",
                    "route", "production", "reduces_to", "evidence", "audit"}
 # Receipt names of a contract whose rows other receipt fields carry.
-OPTIONAL_FIELDS = {"aliases"}
+# Ids a contract never counts without.
+OPTIONAL_FIELDS = {"aliases", "requires"}
 EVIDENCE_FIELDS = {"repo", "rev", "file", "sha256"}
 MODEL_FIELDS = {"lean", "module", "theorem", "checker", "implies", "route", "evidence"}
 SELF = "hairy-cairo"
@@ -126,6 +127,7 @@ def validate(policy):
     for c in contracts:
         unknown = set(c["reduces_to"]) - set(ids) - set(models)
         ensure(not unknown, f"{c['id']}: reduces_to names undeclared {sorted(unknown)}")
+        ensure(set(c.get("requires", ())) <= set(ids) - {c["id"]}, f"{c['id']}: requires must name other declared ids")
         ensure(c["route"] != "proved-reduction" or c["reduces_to"], f"{c['id']}: a proved reduction names its premise")
     for name, m in models.items():
         reducing = {c["id"] for c in contracts if name in c["reduces_to"]}

@@ -142,7 +142,7 @@ theorem block_states (tr_ok : Trace m n tr) {code : List Instr} {s : Registers}
 
 /-- **Freshness inside a block.** If the `j`-th assertion of a block reads
 `[[p] + k]` at cell `P + j`, every cell `P + j` lies at or above the floor,
-and no step before the block's entry touched any of them, then the `j`-th
+and no step before the block's entry touched `P + j`, then the `j`-th
 store is the first access of its cell: `HeapFirst` at step `k₀ + j`. -/
 theorem block_fresh (tr_ok : Trace m n tr) (seg : SegHyp m tr n Lay) {code : List Instr}
     {s : Registers} (hl : Loaded m s.pc (wordsOf code)) (hv : code.all Instr.valid = true)
@@ -150,8 +150,7 @@ theorem block_fresh (tr_ok : Trace m n tr) (seg : SegHyp m tr n Lay) {code : Lis
     (lo : Lay.floor ≤ P)
     (cells : ∀ j (hj : j < code.length),
       code[j].throughCell m (s.afterAsserts (code.take j)) = some (P + j))
-    (entry : ∀ j, j < code.length → Untouched m (only (P + j)) tr k₀)
-    {j : Nat} (hj : j < code.length) (hn : k₀ + j < n) :
+    {j : Nat} (entry : Untouched m (only (P + j)) tr k₀) (hj : j < code.length) (hn : k₀ + j < n) :
     HeapFirst m tr n Lay (P + j) (k₀ + j) := by
   have states := block_states tr_ok hl hv ha h0
   have at_j : ∀ j' (hj' : j' < code.length), k₀ + j' < n →
@@ -166,7 +165,7 @@ theorem block_fresh (tr_ok : Trace m n tr) (seg : SegHyp m tr n Lay) {code : Lis
   obtain ⟨lj, vj, cj, _⟩ := at_j j hj hn
   refine ⟨hn, by omega, Step.accesses_through (tr_ok _ hn) lj vj cj, fun i hi => ?_⟩
   by_cases before : i < k₀
-  · exact entry j hj i before
+  · exact entry i before
   · obtain ⟨j', rfl⟩ : ∃ j', i = k₀ + j' := ⟨i - k₀, by omega⟩
     have hj' : j' < code.length := by omega
     have hn' : k₀ + j' < n := by omega
@@ -245,8 +244,8 @@ then the hint's pointer `P` is in `[ap]` at entry and every store `j` the
 trace executes is the first access of cell `P + j`, under the layout derived
 from the relocation. -/
 theorem _root_.HairyCairoSpec.Trust.AllocatorContract.intoBox_fresh {R : Relocation} {base : Nat}
-    {ws : List Int} {sites : List AllocSite} {allocs : List Allocation}
-    (hc : AllocatorContract R base ws sites m tr n allocs) (tr_ok : Trace m n tr)
+    {ws : List Int} {sites : List AllocSite} {makers : List Nat} {allocs : List Allocation}
+    (hc : AllocatorContract R base ws sites makers m tr n allocs) (tr_ok : Trace m n tr)
     {nc : Nat} {r : RefExpr} {c : Compiled} (built : intoBoxImpl nc [r] = some c) (pos : 0 < nc)
     {off : Nat} (site : ⟨off, tmp 0, some nc⟩ ∈ sites) {k₀ : Nat} (hk : k₀ < n)
     (pc : (tr k₀).pc = base + off) (hl : Loaded m (tr k₀).pc (wordsOf c.code)) :
@@ -263,7 +262,7 @@ theorem _root_.HairyCairoSpec.Trust.AllocatorContract.intoBox_fresh {R : Relocat
     refine ⟨P, rfl, fun j hj hn => ?_⟩
     have ab := hc.above a ha'
     refine block_fresh tr_ok hc.seg hl hv ha rfl (by simp only [Relocation.layout]; omega)
-      (fun j hj => cells e j hj) (fun j' hj' => ?_) (by omega) hn
+      (fun j hj => cells e j hj) ?_ (by omega) hn
     refine (step ▸ hc.fresh a ha').mono fun x hx => ?_
     simp only [only, beq_iff_eq] at hx
     subst hx
@@ -291,17 +290,18 @@ structure AppendProvenance (allocs : List Allocation) (m : Memory) (tr : Nat →
 
 /-- **`array_append` stores are fresh, from the contract and
 `AppendProvenance`.** If step `k₀` is at the first word of `array_append`,
-whose end pointer `pe` (with offset `ke`) satisfies `AppendProvenance`, every
-store `j` the trace executes is the first access of cell `pe + ke + j`. -/
+whose end pointer `pe` (with offset `ke`) satisfies `AppendProvenance` for the
+first `len` stores, each of those the trace executes is the first access of its
+cell `pe + ke + j`. -/
 theorem _root_.HairyCairoSpec.Trust.AllocatorContract.append_fresh {R : Relocation} {base : Nat}
-    {ws : List Int} {sites : List AllocSite} {allocs : List Allocation}
-    (hc : AllocatorContract R base ws sites m tr n allocs) (tr_ok : Trace m n tr)
+    {ws : List Int} {sites : List AllocSite} {makers : List Nat} {allocs : List Allocation}
+    (hc : AllocatorContract R base ws sites makers m tr n allocs) (tr_ok : Trace m n tr)
     {es ee : CellExpr} {elem : RefExpr} {c : Compiled} {ce : CellRef} {ke : Nat}
     (built : arrayAppendImpl [[es, ee], elem] = some c) (he : RefExpr.asBuffer [ee] = some (ce, ke))
     {k₀ : Nat} (hl : Loaded m (tr k₀).pc (wordsOf c.code)) {pe : Felt}
     (hp : ce.read m (tr k₀) = some pe)
-    (prov : AppendProvenance allocs m tr k₀ (pe.val + ke) c.code.length)
-    {j : Nat} (hj : j < c.code.length) (hn : k₀ + j < n) :
+    {len : Nat} (prov : AppendProvenance allocs m tr k₀ (pe.val + ke) len)
+    {j : Nat} (hlen : j < len) (hj : j < c.code.length) (hn : k₀ + j < n) :
     HeapFirst m tr n (R.layout ws (tr 0).fp) (pe.val + (ke + j)) (k₀ + j) := by
   obtain ⟨hv, ha, ap0, thr⟩ := arrayAppendImpl_cells built he
   obtain ⟨a, mem, le, room, tail⟩ := prov.owner
@@ -320,8 +320,8 @@ theorem _root_.HairyCairoSpec.Trust.AllocatorContract.append_fresh {R : Relocati
   simp only [Segment.has, Bool.and_eq_true, decide_eq_true_eq, Nat.add_zero] at r0
   rw [← Nat.add_assoc]
   refine block_fresh tr_ok hc.seg hl hv ha rfl (by simp only [Relocation.layout]; omega) cells
-    (fun j' hj' i hi => ?_) hj hn
-  have inseg := room j' hj'
+    (fun i hi => ?_) hj hn
+  have inseg := room j hlen
   by_cases early : i < a.step
   · refine (hc.fresh a mem i early).mono (Memory.hide_anti (fun x hx => ?_) m)
     simp only [only, beq_iff_eq] at hx
@@ -334,8 +334,8 @@ theorem _root_.HairyCairoSpec.Trust.AllocatorContract.append_fresh {R : Relocati
 /-- **Negative control.** `AppendProvenance` fails, under the contract,
 as soon as any step before the append read the first cell it stores. -/
 theorem AppendProvenance.not_of_read {R : Relocation} {base : Nat} {ws : List Int}
-    {sites : List AllocSite} {allocs : List Allocation}
-    (hc : AllocatorContract R base ws sites m tr n allocs) {k₀ e len : Nat} (pos : 0 < len)
+    {sites : List AllocSite} {makers : List Nat} {allocs : List Allocation}
+    (hc : AllocatorContract R base ws sites makers m tr n allocs) {k₀ e len : Nat} (pos : 0 < len)
     {k : Nat} (lt : k < k₀) (acc : Accesses m (tr k) e) :
     ¬AppendProvenance allocs m tr k₀ e len := by
   rintro ⟨a, mem, _, room, tail⟩

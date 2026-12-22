@@ -6,10 +6,11 @@
     "checker/HairyCairoChecker/SierraCasm/RcSound.lean": "b5b85570659d835ef300ef7289005fe45346ab1de3eccec11f8432a003c9a881",
     "spec/HairyCairoSpec/Gas/Arena.lean": "3b0598e8f39338be8d656f4f433d9d71db7abf9e2cd6e981a4fd33f07920fe91",
     "spec/HairyCairoSpec/Gas/Host.lean": "0667332c1cceed646957a7b8c02c08cb430bed969d01aa0bc9a09b54a3d8a5bc",
-    "spec/HairyCairoSpec/Trust/Allocator.lean": "55fcb4ed1c4f2cd9f57355e78b620c24b4ac3366f27139af71df4b1096ee506d",
+    "spec/HairyCairoSpec/Trust/Allocator.lean": "bb835ee0388e89903ce5adb22990fcf405a4807619b7bac178e156f67a144bea",
     "spec/HairyCairoSpec/Trust/Contracts.lean": "42e7b06260039e2bff70fe3b4627e49c93988b9443aff053c52dd4d060b472a6",
     "spec/HairyCairoSpec/Trust/Host.lean": "0143db87a47ee5fd873bf66847389b0da94063591fc606a14efb411705d9eb89",
     "spec/HairyCairoSpec/Trust/Model.lean": "29845a8baed9a52ce9c4db2520384fd6d0ec0ed8ed1e61eed5265e20e443971c",
+    "spec/HairyCairoSpec/Trust/Provenance.lean": "744f314722b6b88cc525280b8996e7c1aba2740a5b4a0206b9bc4cb24eead02e",
     "spec/HairyCairoSpec/Trust/Runtime.lean": "541c71d8780d0020a57e2b090251644658d63ff9844a7025b4de58cb111ae6bf"
   },
   "repos": {
@@ -104,17 +105,44 @@
       "lean": "HairyCairoChecker.V1.Write.AllocatorId.segments",
       "contract": "HairyCairoSpec.Trust.AllocatorContract",
       "module": "spec/HairyCairoSpec/Trust/Allocator.lean",
-      "theorem": "HairyCairoChecker.V1.Write.program_write_fresh",
+      "theorem": "HairyCairoChecker.V1.Memory.writes_sound",
       "scopes": [
         "allocation"
       ],
       "premises": [
-        "HairyCairoSpec.Trust.AllocatorContract relocation: program, execution and builtin segments are consecutive from the image base; the image fits the program segment, the initial fp is in the execution segment and the runner floor is below 2^64",
+        "HairyCairoSpec.Trust.AllocatorContract relocation: program, execution, builtin and prior segments (every other segment made before the entry step) are consecutive from the image base; the image fits the program segment, the initial fp is in the execution segment and the runner floor is below 2^64",
         "registers: every cell a step addresses from pc, ap or fp is in the program or execution segment",
         "bounded: every cell a step reads, and the cell after it, is below 2^64",
-        "allocations: each AllocSegment / immediate-size AllocConstantSize hint step allocates a segment based at the hint's destination (of exactly that size for AllocConstantSize), and every allocation is such a step",
+        "allocations: each AllocSegment / immediate-size AllocConstantSize hint step allocates a segment based at the hint's destination (of exactly that size for AllocConstantSize), and every allocation is such a step or a step at a maker (a dictionary, system-call or cheatcode hint of the artifact, listed in the receipt)",
         "heap: allocated segments lie at or above the floor and below 2^64, are pairwise disjoint and unread before allocation, and cover every heap cell read",
-        "closes allocation rows only for into_box and array_new write sites of programs without blake2s; array_append (AppendProvenance) stays open"
+        "closes allocation rows only: into_box, array_new and blake2s output writes of programs whose receipt contract is verified; array ownership also needs alloc.provenance"
+      ],
+      "route": "none",
+      "production": true,
+      "reduces_to": [],
+      "evidence": [],
+      "audit": {
+        "status": "not-performed",
+        "os_rev": null
+      }
+    },
+    {
+      "id": "alloc.provenance",
+      "family": "allocator",
+      "lean": "HairyCairoChecker.V1.Write.AllocatorId.provenance",
+      "contract": "HairyCairoSpec.Trust.SegmentProvenance",
+      "module": "spec/HairyCairoSpec/Trust/Provenance.lean",
+      "theorem": "HairyCairoChecker.V1.Memory.memory_sound",
+      "scopes": [
+        "array ownership"
+      ],
+      "requires": [
+        "alloc.segments"
+      ],
+      "premises": [
+        "HairyCairoSpec.Trust.SegmentProvenance: an operand [[p] + k] whose pointer cell was derived, by executed copies and immediate offsets, from the base an AllocSegment hint returned reads a cell of that segment",
+        "counts only together with alloc.segments: memory_sound takes both contracts",
+        "closes array_new and array_append rows of programs without blake2s whose receipt append check is verified; a line that lists an array read stays open"
       ],
       "route": "none",
       "production": true,

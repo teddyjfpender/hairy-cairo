@@ -96,8 +96,9 @@ ID_CHECKS = {
 # Policy ids no o2-run check evaluates: they are assumed on every run. Each
 # execution that uses one is an enumerated skip, so it can never qualify.
 # dictionary_arena does not check that arena rows are adjacent, which
-# runtime.segment_arena_gas (ArenaHost) states.
-UNCHECKED = frozenset({"host.returned_block", "runtime.segment_arena_gas"})
+# runtime.segment_arena_gas (ArenaHost) states. No check follows the pointers
+# derived from an allocation, which alloc.provenance is about.
+UNCHECKED = frozenset({"host.returned_block", "runtime.segment_arena_gas", "alloc.provenance"})
 # Each AIR id with its segment kind (Kind.typeName), its o2-run and
 # cairo-vm-lean builtin name and the cells of one instance.
 KINDS = {
@@ -332,9 +333,12 @@ def receipt_ids(operations):
     if (operations.get("range_segment") or {}).get("discharged") is True and any(
             scope == "range_check" for _, scope in operations["obligations"]):
         uses.add("air.range_check")
-    contract = (operations.get("ownership") or {}).get("contract") or {}
+    ownership = operations.get("ownership") or {}
+    contract, append = ownership.get("contract") or {}, ownership.get("append") or {}
     if contract.get("verified") is True and contract.get("fresh"):
         uses.add("alloc.segments")
+    if append.get("verified") is True and append.get("fresh"):
+        uses |= {"alloc.segments", "alloc.provenance"}
     gas = operations.get("gas_composition") or {}
     return uses | {ident for field, ident in (("host_assumption", "starknet_os.syscall_gas"),
                                               ("arena_assumption", "runtime.segment_arena_gas")) if gas.get(field)}

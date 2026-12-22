@@ -176,9 +176,12 @@ the `array_new`, `into_box` and `array_append` statements
 rows. The receipt pins `write freshness` as open: that each store at a
 write site is the first access to its cell is not proved. The receipt
 therefore discharges neither `allocation` nor array ownership, and the
-preflight keeps every such row. On the 2.22.0 reference route,
-`verifyProgram` accepts 61 of the 100 corpus programs; the others contain
-`[[c] + k]` words in statements whose footprint is not modeled.
+preflight keeps every such row by default. The opt-in contracts of the
+[trust base](02-trust-base.md) can close them. On the 2.22.0 corpus
+`verifyProgram` accepts all 100 programs on each route. A `[[c] + k]` word
+of a builtin, dictionary, circuit or system statement is accepted under a
+class that names its kind; the ledger makes no claim about such a
+statement beyond the listed access.
 
 ## Local allocation and reservation
 
