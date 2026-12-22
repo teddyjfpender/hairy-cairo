@@ -1584,6 +1584,7 @@ dependencies = [
  "cairo-lang-runner",
  "cairo-lang-semantic",
  "cairo-lang-sierra",
+ "cairo-lang-sierra-ap-change",
  "cairo-lang-sierra-gas",
  "cairo-lang-sierra-generator",
  "cairo-lang-sierra-to-casm",

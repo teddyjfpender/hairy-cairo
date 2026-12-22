@@ -237,8 +237,7 @@ pub fn build(
     relocations: Vec<Reloc>,
     outputs: Vec<Vec<Vec<CellExpr>>>,
 ) -> Invoked<Compiled> {
-    let changes = libfunc_ap_changes(ctx.reg, |t| token_usage(ctx, t), ctx.lf)
-        .map_err(InvocationError::Internal)?;
+    let changes = libfunc_ap_changes(|t| token_usage(ctx, t), ctx.lf);
     build_with_changes(ctx, instructions, relocations, outputs, changes)
 }
 
@@ -338,8 +337,7 @@ pub fn build_from_casm_pre(
 ) -> Invoked<Compiled> {
     let names: Vec<&'static str> = exits.iter().map(|(n, _, _)| *n).collect();
     let result = builder.build(&names)?;
-    let expected = libfunc_ap_changes(ctx.reg, |t| token_usage(ctx, t), ctx.lf)
-        .map_err(InvocationError::Internal)?;
+    let expected = libfunc_ap_changes(|t| token_usage(ctx, t), ctx.lf);
     let actual = result.branches.iter().map(|b| LibApChange::Known(b.state.ap_change));
     if expected.iter().copied().ne(actual.clone()) {
         let actual: Vec<_> = actual.collect();

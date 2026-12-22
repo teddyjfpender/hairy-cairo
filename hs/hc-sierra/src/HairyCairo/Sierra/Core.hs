@@ -233,7 +233,6 @@ data Step
   | SJump !String
   | SLabel !String
   | SFail
-  | SUnreachable
   | SAddAp !Int
   | SHint !String ![(String, Int)] ![(String, Int)]
   | SPad ![Step]

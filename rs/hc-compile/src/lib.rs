@@ -19,6 +19,7 @@ pub mod builder;
 pub mod certificate;
 pub mod compiler;
 mod decl_cache;
+pub mod describe;
 pub mod dict;
 mod edges;
 pub mod execution;

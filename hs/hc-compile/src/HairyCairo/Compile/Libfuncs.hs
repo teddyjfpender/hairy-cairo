@@ -35,21 +35,21 @@ compileInvocation ctx = case lfBody (cxLibfunc ctx) of
     ("alloc_local", [VInt n]) -> allocLocal ctx (fromInteger n)
     ("finalize_locals", _) -> finalizeLocals ctx
     ("branch_align", _) -> branchAlign ctx
-    ("call", [VFun f, VInt checked]) -> functionCall ctx f (checked /= 0)
+    ("call", [VFun f, VBool checked]) -> functionCall ctx f checked
     ("enum_match", [sizes]) -> ints sizes >>= enumMatch ctx
     ("boxed_enum", [sizes]) -> ints sizes >>= boxedEnum ctx
-    ("enum_search", [VInt boxed, sizes, depths]) -> do
+    ("enum_search", [VBool boxed, sizes, depths]) -> do
       ns <- ints sizes
-      ints depths >>= enumSearch ctx (boxed /= 0) ns
+      ints depths >>= enumSearch ctx boxed ns
     ("boxed_struct", [sizes]) -> ints sizes >>= boxedFields ctx
     ("unbox", [VInt n]) -> unbox ctx (fromInteger n)
     ("local_box", _) -> localBox ctx
     ("const_box", [VInt segment, VType t]) -> constAsBox ctx (fromInteger segment) t
-    ("withdraw_gas", [VInt table]) -> if table /= 0 then withdrawGasAll ctx else withdrawGas ctx
-    ("redeposit_gas", [VInt query]) -> redepositGas ctx (query /= 0)
+    ("withdraw_gas", [VBool table]) -> if table then withdrawGasAll ctx else withdrawGas ctx
+    ("redeposit_gas", [VBool query]) -> redepositGas ctx query
     ("builtin_costs", _) -> getBuiltinCosts ctx
     ("dict_squash", _) -> dictSquash ctx
-    ("blake", [VInt finalize]) -> blake ctx (finalize /= 0)
+    ("blake", [VBool finalize]) -> blake ctx finalize
     ("circuit_descriptor", [VType t, VInt adds, VInt muls, _]) -> circuitDescriptor ctx t adds muls
     _ -> Left (Internal ("unknown algorithm " <> name))
   where
@@ -123,7 +123,6 @@ steps env (s : rest) = step >>= (`steps` rest)
       SJump l -> run (jump l)
       SLabel l -> run (label l)
       SFail -> run fail'
-      SUnreachable -> run markUnreachable
       SAddAp n -> run (addAp n)
       SHint name ins outs -> run $ do
         xs <- traverse (traverse var) ins

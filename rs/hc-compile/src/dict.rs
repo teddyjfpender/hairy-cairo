@@ -1,5 +1,4 @@
-//! The `Felt252Dict` libfuncs: `felt252_dict_new`, `felt252_dict_entry_get`,
-//! `felt252_dict_entry_finalize` and `felt252_dict_squash`.
+//! `felt252_dict_squash`. The other dictionary libfuncs need no code of their own.
 //!
 //! Follows `cairo-lang-sierra-to-casm-2.19.6/src/invocations/felt252_dict.rs` (cited, not copied)
 //! statement for statement, as the Haskell reference does (`hs/hc-compile/src/HairyCairo/Compile/
@@ -12,9 +11,7 @@
 #![allow(clippy::many_single_char_names, clippy::similar_names)]
 use crate::builder::{Built, CasmBuilder, Var};
 use crate::expression::{CellExpr, CellOperator};
-use crate::invocation::{
-    Compiled, Ctx, InvocationError, Invoked, build, build_from_casm, internal,
-};
+use crate::invocation::{Compiled, Ctx, InvocationError, Invoked, build, internal};
 use crate::libfuncs::{input_buffer, input_deref, singles};
 use hc_casm::CellRef;
 
@@ -66,54 +63,6 @@ fn call_with(b: &mut CasmBuilder, label: &'static str, n: i16) -> Built<Vec<Var>
 
 fn args<const N: usize>(ctx: &Ctx<'_>) -> Invoked<[CellExpr; N]> {
     singles(ctx, N)?.try_into().map_err(|_| InvocationError::Internal("argument count".into()))
-}
-
-/// Upstream `build_felt252_dict_new`.
-pub fn dict_new(ctx: &Ctx<'_>) -> Invoked<Compiled> {
-    let [ptr0] = args::<1>(ctx)?;
-    let mut b = CasmBuilder::default();
-    let ptr = input_buffer(&mut b, 2, &ptr0)?;
-    b.hint("AllocFelt252Dict", &[("segment_arena_ptr", ptr)], &[])?;
-    let e = b.double_deref(ptr, -3)?;
-    let infos_start = tempvar_of(&mut b, e)?;
-    let e = b.double_deref(ptr, -2)?;
-    let n_segments = tempvar_of(&mut b, e)?;
-    let e = b.double_deref(ptr, -1)?;
-    let n_finalized = tempvar_of(&mut b, e)?;
-    b.buffer_write_and_inc(ptr, infos_start)?;
-    let imm1 = b.constant(1);
-    let new_n_segments = temp_op(&mut b, n_segments, Add, imm1)?;
-    b.buffer_write_and_inc(ptr, new_n_segments)?;
-    b.buffer_write_and_inc(ptr, n_finalized)?;
-    let imm3 = b.constant(3);
-    let offset = temp_op(&mut b, n_segments, Mul, imm3)?;
-    let new_dict_end_ptr = temp_op(&mut b, infos_start, Add, offset)?;
-    let new_dict_end = b.double_deref(new_dict_end_ptr, 0)?;
-    build_from_casm(ctx, b, vec![("Fallthrough", vec![vec![ptr], vec![new_dict_end]], None)])
-}
-
-/// Upstream `build_felt252_dict_entry_get`.
-pub fn dict_entry_get(ctx: &Ctx<'_>) -> Invoked<Compiled> {
-    let [ptr0, key0] = args::<2>(ctx)?;
-    let mut b = CasmBuilder::default();
-    let dict_ptr = input_buffer(&mut b, 2, &ptr0)?;
-    let key = input_deref(&mut b, &key0)?;
-    b.hint("Felt252DictEntryInit", &[("dict_ptr", dict_ptr), ("key", key)], &[])?;
-    b.buffer_write_and_inc(dict_ptr, key)?;
-    let prev_value = b.get_ref_and_inc(dict_ptr)?;
-    b.get_ref_and_inc(dict_ptr)?;
-    build_from_casm(ctx, b, vec![("Fallthrough", vec![vec![dict_ptr], vec![prev_value]], None)])
-}
-
-/// Upstream `build_felt252_dict_entry_finalize`.
-pub fn dict_entry_finalize(ctx: &Ctx<'_>) -> Invoked<Compiled> {
-    let [entry0, value0] = args::<2>(ctx)?;
-    let mut b = CasmBuilder::default();
-    let entry = input_buffer(&mut b, 0, &entry0)?;
-    let value = input_deref(&mut b, &value0)?;
-    b.hint("Felt252DictEntryUpdate", &[("dict_ptr", entry), ("value", value)], &[])?;
-    assert_at(&mut b, value, entry, -1)?;
-    build_from_casm(ctx, b, vec![("Fallthrough", vec![vec![entry]], None)])
 }
 
 /// Upstream `build_felt252_dict_squash`. Upstream builds the result with `builder.build`, not

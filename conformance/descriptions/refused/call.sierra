@@ -1,0 +1,16 @@
+// The argument is not on top of the stack.
+type felt252 = felt252 [storable: true, drop: true, dup: true, zero_sized: false];
+
+libfunc call = function_call<user@demo::copy>;
+libfunc store = store_temp<felt252>;
+
+start:
+call(x) -> (out);
+store(out) -> (out);
+return(out);
+copy:
+store(x) -> (out);
+return(out);
+
+demo::main@start(x: felt252) -> (felt252);
+demo::copy@copy(x: felt252) -> (felt252);

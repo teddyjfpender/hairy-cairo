@@ -106,7 +106,6 @@ data Stmt
   | Goto !Expr
   | At !Expr
   | Fail
-  | Unreachable
   | AddAp !Expr
   | EmitHint !String ![(String, Expr)] ![(String, Expr)]
   | When !Expr ![Stmt] ![Stmt]
@@ -481,7 +480,6 @@ statement w = case w of
   "goto" -> advance >> Goto <$> additive
   "at" -> advance >> At <$> additive
   "fail" -> Fail <$ advance
-  "unreachable" -> Unreachable <$ advance
   "ap" -> advance >> AddAp <$> expr
   "hint" -> do
     advance

@@ -224,7 +224,6 @@ specialise ds layouts r name (LongId g args) = do
         | otherwise -> Just (bad "slice out of range")
       ("ceil_sqrt", [VInt n]) -> Just (pure (VInt (let s = isqrt n in if s * s /= n then s + 1 else s)))
       ("ascii", [VStr s]) -> Just (pure (VInt (foldl (\acc c -> acc * 256 + toInteger (fromEnum c)) 0 s)))
-      ("numbered", [VStr s, VInt n]) -> Just (pure (VStr (s <> show n)))
       ("imm", [VInt n]) -> Just (pure (VImm n))
       ("same", [VInt n]) -> Just (pure (VRef (SameAsParam (fromInteger n))))
       ("part_of", [VInt n]) -> Just (pure (VRef (PartialParam (fromInteger n))))
@@ -388,7 +387,6 @@ specialise ds layouts r name (LongId g args) = do
       Goto l -> label l >>= emit . SJump
       At l -> label l >>= emit . SLabel
       Fail -> emit SFail
-      Unreachable -> emit SUnreachable
       AddAp e -> value e >>= lift . int >>= emit . SAddAp . fromInteger
       EmitHint k ins outs -> SHint k <$> traverse named ins <*> traverse named outs >>= emit
       When c yes no -> value c >>= lift . bool >>= \x -> mapM_ statement (if x then yes else no)

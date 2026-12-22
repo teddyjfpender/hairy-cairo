@@ -19,6 +19,7 @@ pub mod corelib;
 pub mod gas_costs;
 pub mod libfuncs;
 pub mod lowered;
+pub mod operations;
 pub mod run;
 pub mod sierra;
 pub mod simulation;

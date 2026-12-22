@@ -1127,8 +1127,8 @@ code
 done
 
 for NAME M LAST in
-  blake2s_compress u32 0 ; blake2s_finalize u32 1 ;
-  blake2s_compress_guarantees guarantee32 0 ; blake2s_finalize_guarantees guarantee32 1
+  blake2s_compress u32 false ; blake2s_finalize u32 true ;
+  blake2s_compress_guarantees guarantee32 false ; blake2s_finalize_guarantees guarantee32 true
 op {NAME}()
   in state: words(u32, 8), count: u32, message: words({M}, 16)
   out _: words(u32, 8) tmp(0) ; ap 1 ; cost 0 blake 1 ; newvars
@@ -1163,7 +1163,7 @@ code
   goto NoPoint
   at Canonical
   s, t, st, tf = tmp
-  do under1((P + 1) / 2, y, rc, s, t, st, tf)
+  do under1(P / 2 + 1, y, rc, s, t, st, tf)
 op ec_point_unwrap()
   in [x, y]: NonZero(EcPoint)
   out x: felt252 part_of(0), y: felt252 part_of(0) ; newvars
@@ -1294,13 +1294,12 @@ op jump()
 code
   goto Target
 op unsafe_panic()
-  nofall
 code
   fail
 op function_call(&f)
   in *params(f)
   out each i rets(f) => _: rets(f)[i] returned(rets(f), i) ; ap @call f ; cost @call 2 f
-native call f 1
+native call f true
 op coupon_buy(T)
   out []: T none ; cost @call 0 function(T) ; newvars
 op coupon_refund(T)
@@ -1309,7 +1308,7 @@ op coupon_refund(T)
 op coupon_call(&f)
   in *params(f), x: Coupon(f)
   out each i rets(f) => _: rets(f)[i] returned(rets(f), i) ; ap @call f ; cost 2
-native call f 1
+native call f true
 # A size estimate: the target, whether ap is lost, then the counted parameter and return types.
 op dummy_function_call(&f, unknown, *rest)
   let n = rest[0]
@@ -1318,7 +1317,7 @@ op dummy_function_call(&f, unknown, *rest)
   need count(rest) == n + rest[n + 1] + 2 && count(filter(t, ps, !is_type(t))) + count(filter(t, rs, !is_type(t))) == 0, "invalid dummy signature"
   in *ps
   out each i rs => _: rs[i] returned(rs, i) ; ap if(unknown != 0, @unknown, 2) ; cost 2
-native call f 0
+native call f false
 
 # --- Structs, enums and boxes -----------------------------------------------------------------
 
@@ -1374,13 +1373,13 @@ op enum_match_v2(T)
   let n = count(vs)
   in x: T
   branch each i vs => _: if(boxed, Box(vs[i]), vs[i]) if(boxed, add, part(vs[i])) ; ap depth[i] ; cost if(n < 2, 0, if(n == 2, 1 + b2i(boxed), depth[i] + 1 + b2i(i != 0))) ; newvars n < if(boxed, 2, 3)
-native enum_search b2i(boxed) map(v, vs, size(v)) depth
+native enum_search boxed map(v, vs, size(v)) depth
 op enum_from_bounded_int(T)
   let n = count(variants(T))
   in v: BoundedInt(0, n - 1)
   out if(n <= 2, v, r): T if(n <= 2, same(0), gen) ; ap b2i(n > 2) ; cost b2i(n > 2) ; newvars n <= 2
 code if n > 2
-  t := v - ((2 * n - 1) * ((P + 1) / 2) % P)
+  t := v - ((2 * n - 1) * (P / 2 + 1) % P)
   let r = t * (-2)
 
 op into_box(T)
@@ -1583,22 +1582,22 @@ native dict_squash
 
 op withdraw_gas()
   in rc: RangeCheck, gas: GasBuiltin
-  out _: RangeCheck add, _: GasBuiltin tmp(0) ; ap @withdraw 0 0 ; cost @withdraw 1 0
-  out _: RangeCheck add, _: GasBuiltin same(1) ; ap @withdraw 1 0 ; cost @withdraw 0 0
-native withdraw_gas 0
+  out _: RangeCheck add, _: GasBuiltin tmp(0) ; ap @withdraw 0 false ; cost @withdraw true false
+  out _: RangeCheck add, _: GasBuiltin same(1) ; ap @withdraw 1 false ; cost @withdraw false false
+native withdraw_gas false
 op withdraw_gas_all()
   in rc: RangeCheck, gas: GasBuiltin, costs: BuiltinCosts
-  out _: RangeCheck add, _: GasBuiltin tmp(0) ; ap @withdraw 0 1 ; cost @withdraw 1 1
-  out _: RangeCheck add, _: GasBuiltin same(1) ; ap @withdraw 1 1 ; cost @withdraw 0 1
-native withdraw_gas 1
+  out _: RangeCheck add, _: GasBuiltin tmp(0) ; ap @withdraw 0 true ; cost @withdraw true true
+  out _: RangeCheck add, _: GasBuiltin same(1) ; ap @withdraw 1 true ; cost @withdraw false true
+native withdraw_gas true
 op redeposit_gas()
   in gas: GasBuiltin
   out _: GasBuiltin gen ; ap @tokens ; cost @redeposit
-native redeposit_gas 0
+native redeposit_gas false
 op get_unspent_gas()
   in gas: GasBuiltin
   out _: GasBuiltin same(0), _: u128 gen ; ap @tokens ; cost @unspent
-native redeposit_gas 1
+native redeposit_gas true
 op get_available_gas()
   fact dup
   in gas: GasBuiltin
@@ -1646,7 +1645,7 @@ op {NAME}_syscall()
   let m = sum(map(t, rets, size(t)))
   in gas: GasBuiltin, sys+(n + max(m, 2) + 4): System, each t args => x*: t
   out left: GasBuiltin gen, ok: System add, each i rets => slice(reply, sum(map(j, range(i), size(rets[j]))), size(rets[i])): rets[i] gen ; ap 2 ; cost 105 + n
-  out @Failure left: GasBuiltin gen, bad: System add, slice(reply, 0, 2): Array(felt252) gen ; ap 2 ; cost 105 + n
+  out @Failure left: GasBuiltin gen, bad: System add, [e0, e1]: Array(felt252) gen ; ap 2 ; cost 105 + n
 code
   let start = sys
   selector := ascii("{SELECTOR}")
@@ -1657,18 +1656,14 @@ code
   hint SystemCall(system=start)
   get sys left, failed
   failed := failed
+  let ok = sys + m
+  let bad = sys + 2
   let reply = []
-  each i in range(max(m, 2) + 1)
-    when i == m
-      let ok = sys
-    end
-    when i == 2
-      let bad = sys
-    end
-    when i < max(m, 2)
-      get sys cell
-      let reply = [*reply, cell]
-    end
+  let e0 = sys[0]
+  let e1 = sys[1]
+  each i in range(m)
+    let cell = sys[i]
+    let reply = [*reply, cell]
   end
   ifnz failed Failure
 done
@@ -1768,7 +1763,6 @@ code
   ifnz c Nonzero
   ifnz d Nonzero
   one == zero
-  unreachable
   at Nonzero
   let next = mul + 7
 op u96_guarantee_verify()
@@ -1802,12 +1796,12 @@ code
   each j in range(n)
     const i = n - 1 - j
     ds[i] == x[n + i] - x[i]
-    ifnz ds[i] numbered("Limb", i)
+    ifnz ds[i] ["Limb0", "Limb1", "Limb2", "Limb3"][i]
   end
   fail
   each j in range(n)
     const i = n - 1 - j
-    at numbered("Limb", i)
+    at ["Limb0", "Limb1", "Limb2", "Limb3"][i]
     put rc ds[i]
     when i != 0
       goto End

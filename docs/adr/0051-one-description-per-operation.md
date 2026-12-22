@@ -22,8 +22,14 @@ each backend, written twice.
 ## Consequences
 
 - The two backends no longer check each other's tables: a wrong price or template in the shared
-  file is wrong in both. Comparison with the pinned upstream compiler replaces that check, and
-  mutated descriptions show that the comparison can fail.
+  file is wrong in both. `make check-descriptions` replaces that check. For every operation
+  instance of the corpus and of `conformance/descriptions` it compares parameter and output types,
+  reference kinds, `ap` changes and prices with the pinned upstream compiler, then the program's
+  words and hints. It also makes every single change of a fixed list to every description, and
+  fails if a change goes unnoticed.
+- That comparison does not cover the facts, the requirements on generic arguments (`need`), the
+  slack of buffers, the types' tags or the off-chain variants, and it reads the file with the
+  Rust evaluator. The Haskell evaluator is compared through its CASM and certificates.
 - The two backends still check each other's parser, evaluator, algorithms and CASM builder.
 - The file is not trusted for soundness. The Lean checker does not read it.
 - A mistake in the file's syntax is found when a backend first uses it, and by the test suites.

@@ -76,7 +76,7 @@ CERTS      := $(SCRATCH)/certs
 
 .PHONY: help setup check-corelib lean audit-axioms hs rs lint lint-rs lint-hs lint-structure test test-rs \
         test-hs front-passes test-lean test-runners test-source test-products test-assurance test-ocaml test-cairo-vm-lean test-host test-publication assurance-coverage \
-        obligation-frontier corpus conform bench check ci readiness proof-gaps call-ready package libfuncs pin-corpus forge clean runners fuzz-o2 \
+        obligation-frontier corpus check-descriptions conform bench check ci readiness proof-gaps call-ready package libfuncs pin-corpus forge clean runners fuzz-o2 \
         legacy-2.19.6 setup-legacy rs-legacy forge-legacy
 
 help:
@@ -297,6 +297,14 @@ assurance-coverage: hs lean corpus
 	$(PYTHON) tools/check_class_binding.py --oracle $(HC_ORACLE) --checker $(HC_CHECK) \
 	  --report $(SCRATCH)/class-binding.json
 
+## check-descriptions: the shared operation descriptions against upstream, and every mutation of
+## them. DESCRIPTION_ARGS may add programs, e.g. --sierra input.sierra.json.
+check-descriptions: rs corpus
+	$(HC_CONFORM) descriptions --corpus $(CORPUS) --mutants \
+	  $(foreach f,$(wildcard conformance/descriptions/*.sierra conformance/sierra/*.sierra) \
+	    $(patsubst %,conformance/corpus/%/program.sierra.json,span_slice snapshots_bytes31 circuit_inverse),--sierra $(f)) \
+	  $(foreach f,$(wildcard conformance/descriptions/refused/*.sierra),--refused $(f)) $(DESCRIPTION_ARGS)
+
 ## conform: oracle byte-equality; the checker's type sizes against upstream's; differential (each implementation's CASM against the oracle's,
 ## its v1 certificate against the oracle's byte for byte, and through hc-check); M0 envelopes;
 ## forgeries (every claimed one must be rejected); the fixed review counterexamples (review 2-4;
@@ -304,6 +312,7 @@ assurance-coverage: hs lean corpus
 ## programs outside its subset UNSUPPORTED, both reported, not failed (conformance/README.md).
 conform: rs hs lean runners check-corelib corpus
 	$(PYTHON) tools/check_type_sizes.py $(HC_CHECK) $(HC_ORACLE)
+	$(MAKE) check-descriptions
 	$(PYTHON) tools/check_sierra.py $(HC_ORACLE) $(HC) $(HC_HS) $(HC_CHECK)
 	$(PYTHON) tools/test_proof_gaps.py
 	$(PYTHON) tools/test_external_proofs.py

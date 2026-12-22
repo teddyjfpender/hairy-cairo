@@ -34,6 +34,7 @@ conformance/corpus/
 | Test | Compares | Milestone |
 |------|----------|-----------|
 | D-ORACLE-CASM | `hs` and `rs` CASM vs the pinned `program.casm.json` byte for byte. At M0 `hc-conform verify` checks the oracle against its own pins and round-trips every instruction word through `rs/hc-casm`. | M1 |
+| D-DESCRIPTIONS | The shared operation descriptions (ADR 0051) vs upstream: signatures, reference kinds, `ap` changes, prices, words and hints, with mutated descriptions that must be caught (`make check-descriptions`). | M1 |
 | D-HS-RS | `hs` vs `rs`: CASM, hints, certificates (canonical bytes). At M0 `hc-conform differential` compares the two Sierra readers (`hc sierra-sections`, `hc-hs sierra-sections`). | M1 |
 | D-EXEC | Execution results and resource counts of our CASM vs oracle CASM on declared inputs and on generated inputs | M1 (identical while byte-identical), M3 (results equal, costs reported) |
 | D-SIERRA-SIM | Lean Sierra evaluator vs upstream Sierra simulator vs CASM runner results | M2 |

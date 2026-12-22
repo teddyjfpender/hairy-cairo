@@ -20,6 +20,8 @@ from check_downcasts import check as check_downcasts  # noqa: E402
 
 ROOT = Path(__file__).resolve().parents[1]
 CASES = ROOT / "conformance/sierra"
+DESCRIPTIONS = ROOT / "conformance/descriptions"
+LIBRARIES = {"limbs", "ranges"}  # typed entry points, no zero-argument main
 INITIAL_GAS = 1 << 40
 RESULTS = {
     "coupons": ("success", [14]),
@@ -76,8 +78,10 @@ def compare(source: Path, oracle: Path, compilers: list[Path], checker: Path) ->
     cert = source.with_suffix(".cert.json")
     run(oracle, "assemble", source, "-o", sierra)
     run(oracle, "casm", sierra, "-o", reference)
-    run(oracle, "cert", sierra, "-o", cert)
-    if name != "limbs":  # library with four typed entry points, no zero-argument main
+    # The search trees of enum_match_v2 need the registry's claims.
+    registry = ["--claims", "registry"] if name == "ranges" else []
+    run(oracle, "cert", sierra, "-o", cert, *registry)
+    if name not in LIBRARIES:
         report = json.loads(run(oracle, "run", sierra))
         actual = (report["status"], [int(x) for x in report["values"]])
         if actual != RESULTS[name]:
@@ -86,7 +90,7 @@ def compare(source: Path, oracle: Path, compilers: list[Path], checker: Path) ->
         for path in (source, sierra):
             out = path.with_name(f"{path.name}.{compiler.name}.casm.json")
             claims = path.with_name(f"{path.name}.{compiler.name}.cert.json")
-            run(compiler, "compile-sierra", path, "-o", out, "--cert-v1", claims)
+            run(compiler, "compile-sierra", path, "-o", out, "--cert-v1", claims, *registry, *(["--target-cairo", "2.22.0"] if registry else []))
             if casm(out) != casm(reference):
                 raise ValueError(f"{compiler.name}: CASM mismatch on {path.name}")
             if claims.read_bytes() != cert.read_bytes():
@@ -109,18 +113,21 @@ def reject_malformed(work: Path, compilers: list[Path]) -> None:
         ("limbs", "verify_v2<4>", "verify_v2<5>"),
         ("limbs", "verify_v2<1>", "verify_v2<0>"),
     ]
+    texts = [p.read_text() for p in sorted((DESCRIPTIONS / "refused").glob("*.sierra"))]
     for i, (case, old, new) in enumerate(edits):
         source = (CASES / f"{case}.sierra").read_text()
         if source.count(old) != 1:
             raise ValueError(f"stale negative case {i}")
+        texts.append(source.replace(old, new))
+    for i, text in enumerate(texts):
         broken = work / f"invalid-{i}.sierra"
-        broken.write_text(source.replace(old, new))
+        broken.write_text(text)
         for compiler in compilers:
             out = work / f"invalid-{i}-{compiler.name}.json"
             attempt = subprocess.run([compiler, "compile-sierra", broken, "-o", out], capture_output=True)
             if attempt.returncode not in (1, 3) or out.exists() or not attempt.stderr:
                 raise ValueError(f"{compiler.name}: malformed case {i} exited {attempt.returncode} {attempt.stderr!r}")
-    print(f"direct Sierra: {len(edits)} malformed inputs refused by both compilers")
+    print(f"direct Sierra: {len(texts)} malformed inputs refused by both compilers")
 
 
 def main() -> None:
@@ -139,14 +146,14 @@ def main() -> None:
     direct: set[str] = set()
     with tempfile.TemporaryDirectory(prefix="hc-sierra-") as directory:
         work = Path(directory)
-        sources = {s.stem: s.read_text() for s in CASES.glob("*.sierra")}
+        sources = {s.stem: s.read_text() for s in [*CASES.glob("*.sierra"), DESCRIPTIONS / "ranges.sierra"]}
         # New Cairo stops emitting the original enum and limb verification IDs.
         # Replay these real Sierra programs on the current oracle and both backends.
         for case in ("circuit_inverse", "snapshots_bytes31"):
             sources[case] = (HISTORICAL / case / "program.sierra").read_text()
         sources["circuit_v2"] = circuit_v2()
         sources["circuit_v2_failure"] = sources["circuit_v2"].replace(", 7919>", ", 16>")
-        if set(sources) != set(RESULTS) | {"limbs"}:
+        if set(sources) != set(RESULTS) | LIBRARIES:
             raise ValueError("missing or extra direct Sierra fixtures")
         for name, text in sorted(sources.items()):
             source = work / f"{name}.sierra"

@@ -17,6 +17,9 @@ Everything hairy-cairo emits is compared against something it does not control.
 * [Direct Sierra](sierra/README.md) exercises coupons, size-estimation calls and
   all widths of the second limb verifier. Together the suites invoke the 287
   generic IDs that the pinned oracle reports.
+* `descriptions/ranges.sierra` holds operation instances that no Cairo program of the corpus
+  reaches, and `descriptions/refused/` holds programs that upstream and both backends refuse. `make check-descriptions`
+  uses them to compare the [shared descriptions](../libfuncs/README.md) with upstream.
 * `forgeries/` — inputs the checker must reject; see `forgeries/README.md`.
 * [Memory probes](probes/memory/README.md) preserve exploratory inputs outside the pinned corpus.
 * `dishonest-memory/` holds the sources of the executions with a dishonest allocator in the

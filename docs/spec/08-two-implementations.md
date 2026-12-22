@@ -31,6 +31,7 @@ Not by porting code. Through shared, reviewed artefacts:
 | Artefact | Location | Consumed by |
 |----------|----------|-------------|
 | Libfunc implementations and variants | `spec/…/Refine/Libfuncs/` (definition), `libfuncs/<id>/` (metadata) | Both producers emit the same instructions; the checker verifies |
+| Operation descriptions | `libfuncs/operations.sierra-ops` | Both producers, each with its own reader and evaluator |
 | Rewrite rules | `hs/hc-opt/rules/` (data + Lean justification; created at M3) | Rust reads the same rule files from M6 |
 | Cost tables | `bench/cost-tables/` | Both optimisers |
 | Certificate formats | `docs/spec/04-certificates.md`, `checker/` parsers | Both emitters |
@@ -43,7 +44,9 @@ variants, rules and cost tables.
 
 - **Independent producers catch producer bugs before the checker has to.** The checker
   catches unsoundness; it does not catch "both compile the same wrong but sound program".
-  Two independent producers that agree byte for byte make that unlikely.
+  Two independent producers that agree byte for byte make that unlikely. The operation
+  descriptions are shared, so this does not hold for them; they are compared with upstream
+  instead ([ADR 0051](../adr/0051-one-description-per-operation.md)).
 - **Haskell is where we search** (algebraic data types, rewriting, property testing);
   **Rust is where users are** (Scarb, the language server, upstream crate ecosystem).
 - Maintenance cost is the real risk (R-05 in [14-risks](14-risks.md)). The mitigation is

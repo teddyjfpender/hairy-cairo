@@ -10,15 +10,12 @@
 use std::collections::BTreeMap;
 
 use hc_sierra::{FunctionId, SierraProgram, Statement, next_statement};
-use num_bigint::BigInt;
-use num_traits::{One, Zero};
 
 use crate::decl_cache::DeclCache;
+use crate::describe::ApRule;
 use crate::edges::Edges;
 use crate::gas::{GasGraph, GasInfo, Token, cost_computation_steps};
-use crate::registry::{
-    DivRemAlgorithm, Kind, Libfunc, Registry, UintWidth, div_rem_algorithm, u128_bound,
-};
+use crate::registry::{Libfunc, Registry};
 
 /// Upstream `cairo_lang_sierra_ap_change::ApChange` for the supported libfuncs.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -42,191 +39,19 @@ pub enum LibApChange {
 }
 
 /// One entry per branch (upstream `core_libfunc_ap_change`), given the invocation's pre-cost
-/// token usages (which only the gas libfuncs consult). One arm per upstream libfunc family.
-#[allow(clippy::too_many_lines, clippy::match_same_arms)]
-pub fn libfunc_ap_changes(
-    reg: &Registry,
-    usage: impl Fn(Token) -> i64,
-    lf: &Libfunc,
-) -> Result<Vec<LibApChange>, String> {
-    use crate::registry::CircuitOp as C;
-    use LibApChange::Known;
-    let known = |xs: &[usize]| xs.iter().map(|&x| Known(x)).collect::<Vec<_>>();
-    let size = |t| reg.type_size(t).ok_or_else(|| "unsized element type".to_owned());
+/// token usages, which only the gas libfuncs consult.
+pub fn libfunc_ap_changes(usage: impl Fn(Token) -> i64, lf: &Libfunc) -> Vec<LibApChange> {
     let steps = |table: bool| usize::try_from(cost_computation_steps(table, &usage)).unwrap_or(0);
-    Ok(match &lf.kind {
-        Kind::Circuit(c) => match c {
-            C::Modulus | C::Compare(2..) => known(&[1, 1]),
-            C::Init(..) | C::Compare(_) | C::Verify => known(&[0]),
-            C::Input => known(&[2, 2]),
-            C::Descriptor(..) => known(&[6]),
-            C::Eval(..) => known(&[4, 4]),
-            C::Output(_) => known(&[5]),
-            C::Failure => known(&[12]),
-            C::CompareAll(n) => known(&[*n]),
-        },
-        Kind::FeltBinOp(op) | Kind::FeltBinOpConst(op, _) => {
-            vec![Known(usize::from(*op == crate::registry::FeltOp::Div))]
-        }
-        Kind::FeltIsZero | Kind::UintIsZero | Kind::MatchNullable => known(&[0, 0]),
-        Kind::StoreTemp(t) => {
-            vec![Known(reg.type_size(*t).ok_or("store_temp of an unsized type")?)]
-        }
-        Kind::FeltConst(_)
-        | Kind::Rename
-        | Kind::Drop
-        | Kind::Dup
-        | Kind::Jump
-        | Kind::ConstAsImmediate(_)
-        | Kind::StructConstruct
-        | Kind::StructDeconstruct(_)
-        | Kind::EnumInit(..)
-        | Kind::UintConst(_)
-        | Kind::UintToFelt
-        | Kind::UintWideMul
-        | Kind::Upcast
-        | Kind::SnapshotTake
-        | Kind::UnwrapNonZero
-        | Kind::ArrayAppend(_)
-        | Kind::StoreLocal(_)
-        | Kind::BoundedIntOp(_)
-        | Kind::Bitwise
-        | Kind::Pedersen
-        | Kind::HadesPermutation
-        | Kind::Unbox
-        | Kind::Null
-        | Kind::NullableFromBox => vec![Known(0)],
-        Kind::BranchAlign => vec![LibApChange::FromMetadata],
-        Kind::EnableApTracking => vec![LibApChange::EnableApTracking],
-        Kind::DisableApTracking => vec![LibApChange::DisableApTracking],
-        Kind::RevokeApTracking => vec![LibApChange::Unknown],
-        Kind::FunctionCall(f) | Kind::CouponCall(f) => vec![LibApChange::FunctionCall(*f)],
-        Kind::EnumMatchV2 { deltas, .. } => known(deltas),
-        Kind::EnumMatch(_) => vec![Known(0); lf.sig.branches.len()],
-        Kind::UintOverflowingAdd(UintWidth::U128) | Kind::UintOverflowingSub(_) => known(&[2, 3]),
-        Kind::UintOverflowingAdd(_) => known(&[3, 3]),
-        Kind::UintEq => known(&[1, 1]),
-        Kind::UintDivmod(UintWidth::U128) => vec![Known(7)],
-        Kind::UintDivmod(_) => vec![Known(5)],
-        Kind::U128GuaranteeMul => vec![Known(2)],
-        Kind::U128MulGuaranteeVerify => vec![Known(if reg.compact_products { 10 } else { 15 })],
-        Kind::FeltDowncast(to) => {
-            let success =
-                1 + usize::from(!to.lower.is_zero()) + usize::from(to.upper != u128_bound());
-            known(&[success, 6 + usize::from(!to.upper.is_zero())])
-        }
-        Kind::Downcast(to, above, below) => {
-            let extra_below = usize::from(!to.lower.is_zero());
-            let extra_above = usize::from(!to.upper.is_zero());
-            match (above, below) {
-                (false, false) => known(&[0, 0]),
-                (true, false) => known(&[2, 1 + extra_above]),
-                (false, true) => known(&[1 + extra_below, 2]),
-                (true, true) => known(&[2 + extra_below, 3]),
-            }
-        }
-        Kind::ArrayNew | Kind::BoolNot => vec![Known(1)],
-        Kind::WithdrawGas => {
-            let c = steps(false);
-            if c == 0 { known(&[2, 2]) } else { known(&[c + 2, c + 3]) }
-        }
-        Kind::WithdrawGasAll => {
-            let c = steps(true);
-            known(&[c + 2, c + 3])
-        }
-        Kind::RedepositGas => vec![Known(steps(false))],
-        Kind::GetBuiltinCosts | Kind::ConstAsBox(..) => vec![Known(3)],
-        Kind::AllocLocal(t) => vec![LibApChange::AtLocalsFinalization(
-            reg.type_size(*t).ok_or("alloc_local of an unsized type")?,
-        )],
-        Kind::FinalizeLocals => vec![LibApChange::FinalizeLocals],
-        Kind::BoundedIntTrim(v) => {
-            let k = usize::from(!v.is_zero());
-            known(&[k, k])
-        }
-        Kind::BoundedIntDivRem(lhs, rhs) => match div_rem_algorithm(lhs, rhs) {
-            Some(DivRemAlgorithm::KnownSmallRhs) => {
-                vec![Known(if reg.compact_divisions && rhs.positive_singleton() { 4 } else { 5 })]
-            }
-            Some(DivRemAlgorithm::KnownSmallQuotient(_)) => vec![Known(6)],
-            Some(DivRemAlgorithm::KnownSmallLhs(_)) => vec![Known(7)],
-            None => return Err("bounded_int_div_rem without an algorithm".into()),
-        },
-        Kind::BoundedIntConstrain(b) => {
-            known(&[1 + usize::from(*b != u128_bound()), 1 + usize::from(!b.is_zero())])
-        }
-        Kind::EnumFromBoundedInt(n) => vec![Known(usize::from(*n > 2))],
-        Kind::SintOverflowing(_, lo, hi) => {
-            let h = BigInt::one() << 127_u32;
-            if *lo == -h.clone() && *hi == h - 1 { known(&[3, 4, 4]) } else { known(&[4, 4, 4]) }
-        }
-        Kind::SintDiff(_) => known(&[2, 3]),
-        Kind::U256Divmod => vec![Known(19)],
-        Kind::U512DivmodU256 => vec![Known(43)],
-        Kind::U128sFromFelt => known(&[1, 6]),
-        Kind::ArrayPopFront(_) | Kind::ArrayPopBack(_) => known(&[1, 1]),
-        Kind::ArrayGet(t) => {
-            if size(*t)? == 1 {
-                known(&[4, 3])
-            } else {
-                known(&[5, 4])
-            }
-        }
-        Kind::ArrayLen(t) => vec![Known(usize::from(size(*t)? != 1))],
-        Kind::ArraySlice(t) => {
-            if size(*t)? == 1 {
-                known(&[4, 5])
-            } else {
-                known(&[6, 6])
-            }
-        }
-        Kind::StorageBase => known(&[7]),
-        Kind::SintTryFromFelt(range) => {
-            known(&[if range.size() == u128_bound() { 2 } else { 3 }, 7])
-        }
-        Kind::SplitU32 => known(&[9]),
-        Kind::VerifyU32 => known(&[1]),
-        Kind::IntoBox(_) => known(&[1]),
-        Kind::LocalIntoBox | Kind::Cheatcode(_) => known(&[2]),
-        Kind::SpanFromTuple(_) => known(&[0]),
-        Kind::TupleFromSpan(_) => known(&[2, 2]),
-        Kind::U256Inv => known(&[46, 14]),
-        Kind::BoolAnd | Kind::StructBoxed(_) => vec![Known(0)],
-        Kind::BoolOr => vec![Known(2)],
-        Kind::BoolXor => vec![Known(1)],
-        Kind::ArrayPopConsume(_) => known(&[1, 1]),
-        Kind::UnspentGas => vec![Known(steps(false))],
-        Kind::ReserveGas => known(&[2, 3]),
-        Kind::UtilizeGas | Kind::DebugPrint | Kind::Trace(_) => known(&[0]),
-        Kind::UnsafePanic => vec![],
-        Kind::EnumBoxed(fields) => vec![Known(usize::from(fields.len() > 1)); fields.len()],
-        Kind::RangeNew => known(&[2, 3]),
-        Kind::RangePop => known(&[1, 1]),
-        Kind::EcZero | Kind::EcNeg => known(&[0]),
-        Kind::EcIsZero => known(&[0, 0]),
-        Kind::EcFromX => known(&[11, 7]),
-        Kind::EcAdd => known(&[9]),
-        Kind::Blake(_) | Kind::QmBinary(_) => known(&[1]),
-        Kind::QmPack => known(&[6]),
-        Kind::QmUnpack => known(&[13]),
-        Kind::CouponBuy(_) | Kind::CouponRefund(_) => vec![Known(0)],
-        Kind::DummyCall(_, unknown) => vec![if *unknown { LibApChange::Unknown } else { Known(2) }],
-        Kind::WideTryFromFelt(_) => known(&[5, 6]),
-        Kind::UintSqrt => vec![Known(6)],
-        Kind::U256Sqrt => vec![Known(25)],
-        Kind::U256IsZero => known(&[0, 0]),
-        Kind::UintTryFromFelt(_) => known(&[2, 7]),
-        Kind::EcTryNew => known(&[6, 6]),
-        Kind::EcUnwrap | Kind::EcStateAddMul => vec![Known(0)],
-        Kind::Syscall(..) => known(&[2, 2]),
-        Kind::ArrayMultiPop(..) => known(&[3, 3]),
-        Kind::U128ByteReverse => vec![Known(16)],
-        Kind::EcStateInit => vec![Known(7)],
-        Kind::EcStateFinalize => known(&[11, 3]),
-        Kind::DictNew => vec![Known(6)],
-        Kind::DictSquash => vec![LibApChange::Unknown],
-        Kind::DictEntryGet | Kind::DictEntryFinalize => vec![Known(0)],
-    })
+    let change = |rule: &ApRule| match *rule {
+        ApRule::Fixed(change) => change,
+        ApRule::Tokens => LibApChange::Known(steps(false)),
+        // A failed withdrawal computes one more cell, unless its cost is a constant.
+        ApRule::Withdraw { failed, table } => LibApChange::Known(match steps(table) {
+            0 if !table => 2,
+            n => n + 2 + failed,
+        }),
+    };
+    lf.ap.iter().map(change).collect()
 }
 
 // AP effects are fixed for a concrete libfunc except where computing
@@ -239,12 +64,8 @@ enum DeclaredAp<'a> {
 impl<'a> DeclaredAp<'a> {
     fn new(reg: &'a Registry, id: hc_sierra::LibfuncId) -> Result<Self, String> {
         let lf = reg.libfunc(id).ok_or("unknown libfunc")?;
-        match lf.kind {
-            Kind::WithdrawGas | Kind::WithdrawGasAll | Kind::RedepositGas | Kind::UnspentGas => {
-                Ok(Self::Priced(lf))
-            }
-            _ => libfunc_ap_changes(reg, |_| 0, lf).map(Self::Fixed),
-        }
+        let fixed = lf.ap.iter().all(|rule| matches!(rule, ApRule::Fixed(_)));
+        Ok(if fixed { Self::Fixed(libfunc_ap_changes(|_| 0, lf)) } else { Self::Priced(lf) })
     }
 }
 
@@ -403,7 +224,7 @@ fn compute_ap_changes(
                 let changes = match rule {
                     DeclaredAp::Fixed(changes) => changes,
                     DeclaredAp::Priced(lf) => {
-                        priced = libfunc_ap_changes(reg, |t| pre.value(i, t), lf)?;
+                        priced = libfunc_ap_changes(|t| pre.value(i, t), lf);
                         &priced
                     }
                 };

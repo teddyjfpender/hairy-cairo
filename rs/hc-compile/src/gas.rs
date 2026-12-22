@@ -19,15 +19,11 @@ use std::collections::BTreeMap;
 use std::rc::Rc;
 
 use hc_sierra::{FunctionId, SierraProgram, Statement, next_statement};
-use num_bigint::BigInt;
-use num_traits::Zero;
 
 use crate::ap_change::reverse_topological;
 use crate::decl_cache::DeclCache;
 use crate::edges::Edges;
-use crate::registry::{
-    DivRemAlgorithm, FeltOp, Kind, Libfunc, Registry, UintWidth, div_rem_algorithm, u128_bound,
-};
+use crate::registry::{Libfunc, Registry};
 
 /// Upstream `CostTokenType`: [`Token::Const`] (the post-cost) and the pre-cost builtin tokens.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
@@ -78,10 +74,10 @@ pub fn token_offset(t: Token) -> Option<i16> {
 /// Upstream `ConstCost`.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
 pub struct ConstCost {
-    steps: i64,
-    holes: i64,
-    range_checks: i64,
-    range_checks96: i64,
+    pub(crate) steps: i64,
+    pub(crate) holes: i64,
+    pub(crate) range_checks: i64,
+    pub(crate) range_checks96: i64,
 }
 
 impl ConstCost {
@@ -95,13 +91,9 @@ fn steps(n: i64) -> ConstCost {
     ConstCost { steps: n, ..ConstCost::default() }
 }
 
-fn rcs(s: i64, r: i64) -> ConstCost {
-    ConstCost { steps: s, range_checks: r, ..ConstCost::default() }
-}
-
 /// Upstream `BranchCost`, with a separate variant for negative function costs.
 #[derive(Debug, Clone, PartialEq, Eq)]
-enum BranchCost {
+pub(crate) enum BranchCost {
     Regular(ConstCost, Pre),
     /// Constant part, and the callee's entry statement.
     Function(ConstCost, usize),
@@ -113,12 +105,15 @@ enum BranchCost {
     Unspent,
 }
 
-fn regular(c: ConstCost) -> BranchCost {
-    BranchCost::Regular(c, Pre::zero())
-}
-
-fn builtin(t: Token, n: i64, c: ConstCost) -> BranchCost {
-    BranchCost::Regular(c, Pre::from([(t, n)]))
+impl BranchCost {
+    /// A fixed price.
+    pub(crate) fn regular(c: ConstCost, tokens: Vec<(Token, i64)>) -> Self {
+        let mut pre = Pre::zero();
+        for (token, n) in tokens {
+            pre = pre.add(&Pre::from([(token, n)]));
+        }
+        Self::Regular(c, pre)
+    }
 }
 
 /// Upstream `BuiltinCostsType::cost_computation_steps`.
@@ -147,244 +142,21 @@ fn withdraw_const_cost(success: bool, with_table: bool, usage: impl Fn(Token) ->
     ConstCost { steps: 3 + computation + extra, holes: 0, range_checks: 1, range_checks96: 0 }
 }
 
-/// The branch costs of a libfunc (upstream `core_libfunc_cost`). One arm per upstream libfunc
-/// family.
-#[allow(clippy::too_many_lines, clippy::match_same_arms)]
-fn libfunc_costs(reg: &Registry, lf: &Libfunc) -> Result<Vec<BranchCost>, String> {
-    let size = |t| {
-        reg.type_size(t)
-            .and_then(|s| i64::try_from(s).ok())
-            .ok_or_else(|| "cost of an unsized type".to_owned())
+/// Each branch's price by token before the gas solver runs. `None` where only the solver
+/// knows it.
+pub fn local_prices(lf: &Libfunc) -> Vec<Option<BTreeMap<Token, i64>>> {
+    let price = |cost: &BranchCost| match cost {
+        BranchCost::Regular(fixed, tokens) => {
+            let tokens = PRECOST_TOKENS.into_iter().zip(tokens.0);
+            let all = tokens.chain([(Token::Const, fixed.value())]);
+            Some(all.filter(|(_, n)| *n != 0).collect())
+        }
+        BranchCost::Function(fixed, _) if fixed.value() != 0 => {
+            Some(BTreeMap::from([(Token::Const, fixed.value())]))
+        }
+        _ => None,
     };
-    let zero = || vec![regular(ConstCost::default())];
-    let r = |c: ConstCost| vec![regular(c)];
-    let two = |a: ConstCost, b: ConstCost| vec![regular(a), regular(b)];
-    Ok(match &lf.kind {
-        Kind::Circuit(op) => {
-            use crate::registry::CircuitOp as C;
-            let count = |n: usize| i64::try_from(n).map_err(|_| "oversized circuit".to_owned());
-            let with_rc = |n, rc| r(ConstCost { range_checks96: rc, ..steps(n) });
-            match op {
-                C::Modulus => two(steps(6), steps(7)),
-                C::Init(_, n) => with_rc(0, count(*n)?),
-                C::Input => two(steps(7), steps(7)),
-                C::Descriptor(..) => r(steps(6)),
-                C::Eval(_, a, m) => {
-                    let c = BranchCost::Regular(
-                        steps(if *a == 0 { 15 } else { 22 }),
-                        Pre::from([(Token::AddMod, count(*a)?), (Token::MulMod, count(*m)?)]),
-                    );
-                    vec![c.clone(), c]
-                }
-                C::Output(_) => r(steps(5)),
-                C::Failure => with_rc(32, 6),
-                C::Verify => with_rc(1, 1),
-                C::Compare(1) => zero(),
-                C::Compare(_) => two(steps(2), steps(2)),
-                C::CompareAll(n) => with_rc(count(2 * n + 1)?, 1),
-            }
-        }
-        Kind::FeltBinOp(op) | Kind::FeltBinOpConst(op, _) => {
-            r(steps(if *op == FeltOp::Div { 5 } else { 0 }))
-        }
-        Kind::FeltIsZero | Kind::UintIsZero => two(steps(1), steps(1)),
-        Kind::StoreTemp(t) | Kind::ArrayAppend(t) => r(steps(size(*t)?)),
-        Kind::FeltConst(_)
-        | Kind::Rename
-        | Kind::Drop
-        | Kind::Dup
-        | Kind::EnableApTracking
-        | Kind::DisableApTracking
-        | Kind::RevokeApTracking
-        | Kind::ConstAsImmediate(_)
-        | Kind::StructConstruct
-        | Kind::StructDeconstruct(_)
-        | Kind::EnumInit(..)
-        | Kind::UintConst(_)
-        | Kind::UintToFelt
-        | Kind::UintWideMul
-        | Kind::Upcast
-        | Kind::SnapshotTake
-        | Kind::UnwrapNonZero
-        | Kind::BoundedIntOp(_)
-        | Kind::Unbox
-        | Kind::Null
-        | Kind::NullableFromBox => zero(),
-        Kind::Jump | Kind::ArrayNew | Kind::FinalizeLocals | Kind::U128GuaranteeMul => r(steps(1)),
-        Kind::BranchAlign => vec![BranchCost::BranchAlign],
-        Kind::FunctionCall(f) => {
-            vec![BranchCost::Function(steps(2), reg.function_entry(*f).ok_or("unknown function")?)]
-        }
-        Kind::EnumMatchV2 { boxed, deltas, .. } => match deltas.len() {
-            0 => vec![],
-            1 => zero(),
-            2 => vec![regular(steps(1 + i64::from(*boxed))); 2],
-            _ => deltas
-                .iter()
-                .enumerate()
-                .map(|(i, &depth)| {
-                    let split_steps = i64::try_from(depth).map_err(|_| "enum match depth")?;
-                    Ok(regular(steps(split_steps + 1 + i64::from(i != 0))))
-                })
-                .collect::<Result<Vec<_>, String>>()?,
-        },
-        Kind::EnumMatch(_) => match lf.sig.branches.len() {
-            0 => vec![],
-            1 => zero(),
-            2 => two(steps(1), steps(1)),
-            n => {
-                let mut v = vec![regular(steps(1))];
-                v.extend(std::iter::repeat_n(regular(steps(2)), n - 1));
-                v
-            }
-        },
-        Kind::UintOverflowingAdd(UintWidth::U128) | Kind::UintOverflowingSub(_) => {
-            two(rcs(3, 1), rcs(5, 1))
-        }
-        Kind::UintOverflowingAdd(_) => two(rcs(4, 1), rcs(5, 1)),
-        Kind::UintEq => two(steps(2), steps(3)),
-        Kind::UintDivmod(UintWidth::U128) => r(rcs(11, 4)),
-        Kind::UintDivmod(_) => r(rcs(7, 3)),
-        Kind::U128MulGuaranteeVerify => r(rcs(23, 9)),
-        Kind::FeltDowncast(to) => {
-            let success = 3 + i64::from(!to.lower.is_zero()) + i64::from(to.upper != u128_bound());
-            two(rcs(success, 2), rcs(9 + i64::from(!to.upper.is_zero()), 3))
-        }
-        Kind::Downcast(to, above, below) => {
-            let extra_below = i64::from(!to.lower.is_zero());
-            let extra_above = i64::from(!to.upper.is_zero());
-            match (above, below) {
-                (false, false) => two(ConstCost::default(), ConstCost::default()),
-                (true, false) => two(rcs(3, 1), rcs(3 + extra_above, 1)),
-                (false, true) => two(rcs(2 + extra_below, 1), rcs(4, 1)),
-                (true, true) => two(rcs(4 + extra_below, 2), rcs(5, 1)),
-            }
-        }
-        Kind::WithdrawGas => {
-            vec![BranchCost::Withdraw(true, false), BranchCost::Withdraw(false, false)]
-        }
-        Kind::WithdrawGasAll => {
-            vec![BranchCost::Withdraw(true, true), BranchCost::Withdraw(false, true)]
-        }
-        Kind::RedepositGas => vec![BranchCost::Redeposit],
-        Kind::GetBuiltinCosts | Kind::ConstAsBox(..) => r(steps(3)),
-        Kind::AllocLocal(t) => r(ConstCost { holes: size(*t)?, ..ConstCost::default() }),
-        Kind::StoreLocal(t) => {
-            let s = size(*t)?;
-            r(ConstCost { steps: s, holes: -s, ..ConstCost::default() })
-        }
-        Kind::BoundedIntTrim(v) => {
-            let c = steps(if v.is_zero() { 1 } else { 2 });
-            two(c, c)
-        }
-        Kind::BoundedIntDivRem(lhs, rhs) => match div_rem_algorithm(lhs, rhs) {
-            Some(DivRemAlgorithm::KnownSmallRhs) => r(rcs(7, 3)),
-            Some(DivRemAlgorithm::KnownSmallQuotient(_)) => r(rcs(9, 4)),
-            Some(DivRemAlgorithm::KnownSmallLhs(_)) => r(rcs(11, 4)),
-            None => return Err("bounded_int_div_rem without an algorithm".into()),
-        },
-        Kind::BoundedIntConstrain(b) => {
-            two(rcs(2 + i64::from(*b != u128_bound()), 1), rcs(3 + i64::from(!b.is_zero()), 1))
-        }
-        Kind::EnumFromBoundedInt(n) => r(steps(i64::from(*n > 2))),
-        Kind::SintOverflowing(_, lo, hi) => {
-            let h = BigInt::from(1) << 127_u32;
-            if *lo == -h.clone() && *hi == h - 1 {
-                vec![regular(rcs(4, 1)), regular(rcs(6, 1)), regular(rcs(6, 1))]
-            } else {
-                vec![regular(rcs(6, 2)), regular(rcs(6, 1)), regular(rcs(6, 1))]
-            }
-        }
-        Kind::SintDiff(_) => two(rcs(3, 1), rcs(5, 1)),
-        Kind::Bitwise => vec![builtin(Token::Bitwise, 1, steps(2))],
-        Kind::Pedersen => vec![builtin(Token::Pedersen, 1, steps(2))],
-        Kind::HadesPermutation => vec![builtin(Token::Poseidon, 1, steps(3))],
-        Kind::U256Divmod => r(rcs(26, 6)),
-        Kind::U512DivmodU256 => r(rcs(47, 12)),
-        Kind::U128sFromFelt => two(rcs(2, 1), rcs(11, 3)),
-        Kind::BoolNot => r(steps(1)),
-        Kind::ArrayPopFront(_) | Kind::ArrayPopBack(_) => two(steps(2), steps(3)),
-        Kind::ArrayGet(t) => {
-            let c = rcs(if size(*t)? == 1 { 5 } else { 6 }, 1);
-            two(c, c)
-        }
-        Kind::ArrayLen(t) => r(steps(i64::from(size(*t)? != 1))),
-        Kind::ArraySlice(t) => {
-            if size(*t)? == 1 {
-                two(rcs(5, 1), rcs(7, 1))
-            } else {
-                two(rcs(7, 1), rcs(8, 1))
-            }
-        }
-        Kind::MatchNullable => two(steps(1), steps(1)),
-        Kind::StorageBase => r(rcs(10, 3)),
-        Kind::SintTryFromFelt(range) => {
-            two(if range.size() == u128_bound() { rcs(3, 1) } else { rcs(5, 2) }, rcs(10, 3))
-        }
-        Kind::SplitU32 => r(steps(7)),
-        Kind::VerifyU32 => r(rcs(3, 2)),
-        Kind::IntoBox(t) => r(steps(size(*t)?.max(1))),
-        Kind::LocalIntoBox => r(steps(2)),
-        Kind::Cheatcode(_) => r(steps(1)),
-        Kind::SpanFromTuple(_) => r(steps(0)),
-        Kind::TupleFromSpan(_) => two(steps(3), steps(3)),
-        Kind::U256Inv => two(rcs(40, 9), rcs(25, 7)),
-        Kind::BoolAnd | Kind::StructBoxed(_) => r(steps(0)),
-        Kind::BoolOr => r(steps(2)),
-        Kind::BoolXor => r(steps(1)),
-        Kind::ArrayPopConsume(_) => two(steps(2), steps(3)),
-        Kind::UnspentGas => vec![BranchCost::Unspent],
-        Kind::ReserveGas => two(rcs(3, 1), rcs(5, 1)),
-        Kind::UtilizeGas => zero(),
-        Kind::DebugPrint | Kind::Trace(_) => r(steps(1)),
-        Kind::UnsafePanic => vec![],
-        Kind::EnumBoxed(fields) => match fields.len() {
-            0 => vec![],
-            1 => zero(),
-            2 => two(steps(2), steps(2)),
-            n => (0..n).map(|i| regular(steps(if i == 0 { 2 } else { 3 }))).collect(),
-        },
-        Kind::RangeNew => two(rcs(3, 1), rcs(5, 1)),
-        Kind::RangePop => two(steps(2), steps(2)),
-        Kind::EcZero | Kind::EcNeg => zero(),
-        Kind::EcIsZero => two(steps(1), steps(1)),
-        Kind::EcFromX => two(rcs(14, 3), steps(9)),
-        Kind::EcAdd => r(steps(10)),
-        Kind::Blake(_) => vec![builtin(Token::Blake, 1, steps(0))],
-        Kind::QmBinary(_) => r(steps(1)),
-        Kind::QmPack => r(steps(6)),
-        Kind::QmUnpack => r(rcs(15, 5)),
-        Kind::CouponBuy(f) => {
-            vec![BranchCost::Function(steps(0), reg.function_entry(*f).ok_or("unknown function")?)]
-        }
-        Kind::CouponRefund(f) => {
-            vec![BranchCost::Refund(reg.function_entry(*f).ok_or("unknown function")?)]
-        }
-        Kind::CouponCall(_) | Kind::DummyCall(..) => r(steps(2)),
-        Kind::WideTryFromFelt(_) => two(rcs(7, 3), rcs(9, 3)),
-        Kind::UintSqrt => r(rcs(9, 4)),
-        Kind::U256Sqrt => r(rcs(30, 7)),
-        Kind::U256IsZero => two(steps(2), steps(2)),
-        Kind::UintTryFromFelt(_) => two(rcs(4, 2), rcs(10, 3)),
-        Kind::EcTryNew => two(steps(7), steps(7)),
-        Kind::EcUnwrap => zero(),
-        // Upstream `syscall_cost`: `SYSTEM_CALL_STEPS + 5 + arg_size` on both branches.
-        Kind::Syscall(_, _, _, arg_size) => {
-            two(steps(100 + 5 + arg_size), steps(100 + 5 + arg_size))
-        }
-        Kind::ArrayMultiPop(..) => two(rcs(4, 1), rcs(5, 1)),
-        Kind::U128ByteReverse => vec![builtin(Token::Bitwise, 4, steps(24))],
-        Kind::EcStateInit => r(steps(7)),
-        Kind::EcStateAddMul => vec![builtin(Token::EcOp, 1, steps(5))],
-        Kind::EcStateFinalize => two(steps(12), steps(6)),
-        // Upstream `core_libfunc_cost_base` with `SEGMENT_ARENA_ALLOCATION_COST` (8 steps),
-        // `DICT_SQUASH_FIXED_COST` (57 steps, 3 range checks) and `DICT_SQUASH_UNIQUE_KEY_COST`
-        // (46 steps, 6 range checks).
-        Kind::DictNew => r(steps(9 + 8)),
-        Kind::DictSquash => r(rcs(57, 3)),
-        Kind::DictEntryGet => r(rcs(1 + 46, 6)),
-        Kind::DictEntryFinalize => r(steps(1)),
-    })
+    lf.price.iter().map(price).collect()
 }
 
 /// The two cost domains upstream instantiates `compute_costs` with.
@@ -425,7 +197,7 @@ impl CostValue for Post {
 /// Seven builtin tokens. Zero represents an absent key in the upstream
 /// sparse map. These are token discriminants, not builtin table offsets.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-struct Pre([i64; PRECOST_TOKENS.len()]);
+pub(crate) struct Pre([i64; PRECOST_TOKENS.len()]);
 
 impl<const N: usize> From<[(Token, i64); N]> for Pre {
     fn from(items: [(Token, i64); N]) -> Self {
@@ -648,13 +420,11 @@ impl GasGraph {
                     targets.push([]);
                 }
                 Statement::Invoke(inv) => {
-                    let cs: &Rc<[BranchCost]> =
-                        declarations.get_or_try_init(inv.libfunc, || {
-                            let lf = reg
-                                .libfunc(inv.libfunc)
-                                .ok_or_else(|| format!("unknown libfunc at statement {i}"))?;
-                            libfunc_costs(reg, lf).map(Rc::from)
-                        })?;
+                    let cs = declarations.get_or_try_init(inv.libfunc, || {
+                        let lf = reg.libfunc(inv.libfunc);
+                        lf.map(|lf| Rc::<[BranchCost]>::from(lf.price.as_slice()))
+                            .ok_or_else(|| format!("unknown libfunc at statement {i}"))
+                    })?;
                     if cs.len() != inv.branches.len() {
                         return Err(format!("gas branch count mismatch at statement {i}"));
                     }
@@ -899,15 +669,16 @@ mod tests {
 
     #[test]
     fn wallet_checks_all_paths_and_rejects_unfunded_branches() {
-        use super::{
-            BranchCost, GasGraph, Post, PostContext, PreContext, check_wallets, regular, steps,
-        };
+        use super::{BranchCost, GasGraph, Post, PostContext, PreContext, check_wallets, steps};
         use std::collections::BTreeMap;
         use std::rc::Rc;
         // Split, burn a different amount on each branch, then rejoin.
         let graph = GasGraph {
             costs: vec![
-                Rc::from([regular(steps(0)), regular(steps(1))]),
+                Rc::from([
+                    BranchCost::regular(steps(0), vec![]),
+                    BranchCost::regular(steps(1), vec![]),
+                ]),
                 Rc::from([BranchCost::BranchAlign]),
                 Rc::from([BranchCost::BranchAlign]),
                 Rc::from([]),

@@ -19,7 +19,7 @@ use std::collections::{BTreeMap, BTreeSet, btree_map::Entry};
 use std::ops::Range;
 
 use anyhow::{Context, Result, anyhow, ensure};
-use hc_compile::registry::{CoreType, Kind, Libfunc, Registry};
+use hc_compile::registry::{CoreType, Libfunc, Registry};
 use hc_sierra::{
     BranchTarget, Function, GenericArg, SierraProgram, Statement, TypeId, VarId, next_statement,
 };
@@ -154,7 +154,7 @@ impl<'a> Analysis<'a> {
     }
 
     fn candidate(&self, lf: &Libfunc) -> bool {
-        matches!(lf.kind, Kind::FunctionCall(_)) && lf.sig.params == [self.rc, self.wide, self.wide]
+        lf.generic == "function_call" && lf.sig.params == [self.rc, self.wide, self.wide]
     }
 
     fn limb_literal(&self, id: TypeId) -> Option<Bound> {
@@ -197,34 +197,39 @@ impl<'a> Analysis<'a> {
         live: &mut Live,
         results: &mut [Fact],
     ) {
-        match (&lf.kind, args, results) {
-            (Kind::StoreTemp(_) | Kind::Rename, [v], [out])
-            | (Kind::StoreLocal(_), [_, v], [out])
+        match (lf.generic.as_str(), args, results) {
+            ("store_temp" | "rename", [v], [out]) | ("store_local", [_, v], [out])
                 if v.ty == out.ty =>
             {
                 *out = *v;
             }
-            (Kind::Dup, [v], [a, b]) => {
+            ("dup", [v], [a, b]) => {
                 *a = *v;
                 a.witness = Some(v.witness.unwrap_or(pc));
                 *b = *a;
             }
-            (Kind::ConstAsImmediate(id), [], [out]) => {
-                (out.low, out.high) = self.literal(*id, out.ty).unwrap_or((out.low, out.high));
+            ("const_as_immediate", [], [out]) => {
+                if let [GenericArg::Type(id)] = lf.args[..]
+                    && let Some(literal) = self.literal(id, out.ty)
+                {
+                    (out.low, out.high) = literal;
+                }
             }
-            (Kind::UintConst(n), [], [out]) if out.ty == self.limb => {
-                out.low = u128::try_from(n).map_or(Bound::Unknown, Bound::literal);
+            ("u128_const", [], [out]) => {
+                if let [GenericArg::Value(n)] = lf.args.as_slice() {
+                    out.low = u128::try_from(n).map_or(Bound::Unknown, Bound::literal);
+                }
             }
-            (Kind::StructConstruct, [lo, hi], [out]) if out.ty == self.wide => {
+            ("struct_construct", [lo, hi], [out]) if out.ty == self.wide => {
                 out.low = lo.low;
                 out.high = hi.low;
             }
-            (Kind::StructDeconstruct(_), [v], [lo, hi]) if v.ty == self.wide => {
+            ("struct_deconstruct", [v], [lo, hi]) if v.ty == self.wide => {
                 lo.low = v.low;
                 hi.low = v.high;
             }
             // The first (fallthrough) arm means zero. No inference on the other arm.
-            (Kind::UintIsZero | Kind::U256IsZero, [tested], [])
+            ("u128_is_zero" | "bounded_int_is_zero" | "u256_is_zero", [tested], [])
                 if edge == 0 && (tested.ty == self.limb || tested.ty == self.wide) =>
             {
                 for v in live.values_mut().filter(|v| v.same(*tested)) {
@@ -237,7 +242,7 @@ impl<'a> Analysis<'a> {
             // For B = 2^128, high <= 1 and low < B give n < 2*B. With exact divisor
             // NonZero<u256>(2, 0), floor(n/2) < B. Only result 1 is the quotient.
             // The original division and its guarantee verification must remain intact.
-            (Kind::U256Divmod, [_, n, d], [_, quotient, _, _])
+            ("u256_safe_divmod", [_, n, d], [_, quotient, _, _])
                 if n.high.bit() && d.low == Bound::Two && d.high == Bound::Zero =>
             {
                 quotient.high = Bound::Zero;

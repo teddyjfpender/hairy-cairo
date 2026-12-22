@@ -127,7 +127,7 @@ libfuncCosts reg lf = traverse cost (lfPrice lf)
         ("@call", [VInt overhead, VFun f]) -> BCFunction (steps (fromInteger overhead)) <$> function f
         ("@refund", [VFun f]) -> BCRefund <$> function f
         ("@align", _) -> Right BCBranchAlign
-        ("@withdraw", [VInt success, VInt table]) -> Right (BCWithdraw (success /= 0) (table /= 0))
+        ("@withdraw", [VBool success, VBool table]) -> Right (BCWithdraw success table)
         ("@redeposit", _) -> Right BCRedeposit
         ("@unspent", _) -> Right BCUnspent
         _ -> Left ("unknown price rule " <> rule)

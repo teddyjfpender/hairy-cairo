@@ -33,6 +33,7 @@ files are preserved).
 `operations.sierra-ops` describes each operation once: generic arguments, signature, branches,
 reference layout, builtins, `ap` change, price and code template. Each backend reads it with its
 own parser and evaluator ([ADR 0051](../docs/adr/0051-one-description-per-operation.md)).
+`make check-descriptions` compares the file with the pinned upstream compiler.
 
 A statement ends at the end of its line, except inside brackets. `#` starts a comment.
 
@@ -73,7 +74,7 @@ steps followed by pairs such as `rc 2` or `hole 1`. Words that start with `@` na
 | `let x = e` | Names a value, a sum of two variables or the cell `p[k]`, without code. |
 | `put b x, y` / `get b x, y` | Writes to or reads from a buffer and advances it. |
 | `ifnz x L`, `goto L`, `at L` | Control flow. |
-| `fail`, `unreachable`, `ap n` | An unsatisfiable assertion, the end of a dead path and an `ap` advance. |
+| `fail`, `ap n` | An unsatisfiable assertion and an `ap` advance. |
 | `hint Name(a=e) -> b=x` | A hint. |
 | `when c` .. `else` .. `end`, `each x in xs` .. `end` | Compile-time choice and repetition. |
 | `pad` .. `end` | Allocates a cell if the block left `ap` unchanged. |

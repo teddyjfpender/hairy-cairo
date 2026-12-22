@@ -7,12 +7,15 @@
 //! - `differential`: run the Rust (`hc`) and Haskell (`hc-hs`) implementations on every corpus
 //!   program and compare with the oracle and with each other, stage by stage (PENDING where an
 //!   implementation lacks a stage).
+//! - `descriptions`: compare the shared operation descriptions with upstream, operation by
+//!   operation, and require the comparison to reject mutated descriptions.
 //! - `forge`: write Sierra→CASM forgery recipes derived from the corpus.
 //! - `forgeries`: require the checker to reject every forgery: precursor `casm-encoding`
 //!   certificates and their mutants, and the replayed Sierra→CASM recipes (PENDING until
 //!   `hc-check sierra-casm` exists).
 
 mod corpus;
+mod descriptions;
 mod differential;
 mod forgeries;
 mod sierra_casm;
@@ -66,6 +69,21 @@ enum Command {
         #[arg(long)]
         expect: Option<PathBuf>,
     },
+    /// Compare the shared operation descriptions with upstream's signatures, `ap` changes, prices
+    /// and code.
+    Descriptions {
+        #[arg(long)]
+        corpus: PathBuf,
+        /// Further Sierra programs, whose declarations are compared.
+        #[arg(long)]
+        sierra: Vec<PathBuf>,
+        /// Programs that upstream refuses to lower, as the descriptions must.
+        #[arg(long)]
+        refused: Vec<PathBuf>,
+        /// Also mutate every description and require the corpus to expose each mutant.
+        #[arg(long)]
+        mutants: bool,
+    },
     /// Write Sierra->CASM forgery recipes for every corpus case (replaces existing recipes).
     Forge {
         #[arg(long)]
@@ -116,6 +134,9 @@ fn main() -> Result<ExitCode> {
                 &scratch,
                 expected.as_ref(),
             )?
+        }
+        Command::Descriptions { corpus, sierra, refused, mutants } => {
+            descriptions::run(&corpus, &sierra, &refused, mutants)?
         }
         Command::Forge { corpus, out, per_operator } => {
             sierra_casm::recipes::forge(&corpus, &out, per_operator)?;

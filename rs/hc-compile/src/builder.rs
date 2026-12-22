@@ -499,13 +499,6 @@ impl CasmBuilder {
         Ok(self.add_var(CellExpr::DoubleDeref(c, k)))
     }
 
-    /// Emit a contradiction for a path excluded by the circuit relation.
-    pub fn contradict(&mut self, one: Var, zero: Var) -> Built<()> {
-        self.assert_eq(one, zero)?;
-        self.reachable = false;
-        Ok(())
-    }
-
     /// `fail;`: an unsatisfiable `[fp - 1] = [fp - 1] + 1`, then unreachable.
     pub fn fail(&mut self) -> Built<()> {
         let c = CellRef::fp(-1);

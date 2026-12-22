@@ -56,9 +56,9 @@ libfuncApChanges usage lf = traverse change (lfAp lf)
         ("@call", [VFun f]) -> Right (LFunctionCall f)
         ("@tokens", _) -> Right (LKnown (costComputationSteps False usage))
         -- A failed withdrawal computes one more cell, unless its cost is a constant.
-        ("@withdraw", [VInt failed, VInt table]) ->
-          let c = costComputationSteps (table /= 0) usage
-           in Right (LKnown (if c == 0 && table == 0 then 2 else c + 2 + fromInteger failed))
+        ("@withdraw", [VInt failed, VBool table]) ->
+          let c = costComputationSteps table usage
+           in Right (LKnown (if c == 0 && not table then 2 else c + 2 + fromInteger failed))
         _ -> Left ("unknown ap change rule " <> rule)
 
 -- | The solved metadata the compiler consumes.
