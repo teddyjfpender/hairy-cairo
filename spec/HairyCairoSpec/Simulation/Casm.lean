@@ -59,7 +59,7 @@ theorem casm_contained {inside : Registers → Prop} {s}
       (ih fun k t p => contained (k + 1) t (.step a b p))
 
 /-- What the prover of a CASM run chooses. -/
-structure Witness where
+structure Placed where
   /-- The complete write-once memory, hint cells included. -/
   mem : Memory
   /-- Where the program was loaded. -/
@@ -69,12 +69,12 @@ structure Witness where
 
 /-- The CASM level. `enforced` is what the verifier checks about a witness. `reference` is HONEST
 ONLY: the witnesses of the reference runner. -/
-def casmMachine (legal : Q → Prop) (enforced reference : Q → I → Witness → Prop)
+def casmMachine (legal : Q → Prop) (enforced reference : Q → I → Placed → Prop)
     (sub : ∀ {q i w}, reference q i w → enforced q i w)
-    (emit : Q → Witness → Registers → List E) (final : Q → Witness → Registers → R → Prop) :
+    (emit : Q → Placed → Registers → List E) (final : Q → Placed → Registers → R → Prop) :
     Machine Q I E R where
   State := Registers
-  Choice := Witness
+  Choice := Placed
   admissible := legal
   accepts := enforced
   honest := reference

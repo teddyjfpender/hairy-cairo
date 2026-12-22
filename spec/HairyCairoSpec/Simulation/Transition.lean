@@ -135,6 +135,72 @@ theorem Determinate.unique (d : m.Determinate) {n k s b c} (h : m.Completes n s 
       have := ih f _ q
       cases this; rfl
 
+/-- Being safe and terminating is a property of the state and its successors. -/
+theorem settle_of_next {s : S} (live : ¬ m.Stuck s)
+    (next : ∀ e t, m.step s e t → m.Safe t ∧ m.Terminates t) : m.Safe s ∧ m.Terminates s := by
+  refine ⟨?_, .intro _ fun t ⟨e, a⟩ => (next e t a).2⟩
+  intro n es t p
+  cases p with
+  | refl => exact live
+  | cons a p => exact (next _ _ a).1 _ _ _ p
+
 end Lts
+
+/-- What an executable machine does in one state. -/
+inductive Next (S E R : Type) where
+  /-- Move, emitting events. -/
+  | go (events : List E) (next : S)
+  /-- Finish. -/
+  | done (outcome : R)
+  /-- Neither. -/
+  | stuck
+deriving DecidableEq
+
+/-- The transition system of an executable machine. -/
+def Lts.ofNext {S E R : Type} (f : S → Next S E R) : Lts S E R where
+  step s e t := f s = .go e t
+  final s r := f s = .done r
+  halted h h' := by rw [h] at h'; cases h'
+
+theorem Lts.ofNext_determinate {S E R : Type} (f : S → Next S E R) : (ofNext f).Determinate where
+  step h h' := by cases h.symm.trans h'; exact ⟨rfl, rfl⟩
+  final h h' := by cases h.symm.trans h'; rfl
+
+theorem Lts.ofNext_stuck {S E R : Type} {f : S → Next S E R} {s : S} :
+    (ofNext f).Stuck s ↔ f s = .stuck := by
+  constructor
+  · rintro ⟨a, b⟩
+    cases h : f s with
+    | go e t => exact (b e t h).elim
+    | done r => exact (a r h).elim
+    | stuck => rfl
+  · intro h
+    exact ⟨fun _ h' => (nomatch h.symm.trans h'), fun _ _ h' => (nomatch h.symm.trans h')⟩
+
+/-- Run an executable machine for at most `fuel` moves. -/
+def runNext {S E R : Type} (f : S → Next S E R) : Nat → S → Option (Behaviour E R)
+  | 0, _ => none
+  | fuel + 1, s =>
+    match f s with
+    | .go e t => (runNext f fuel t).map fun b => ⟨e ++ b.1, b.2⟩
+    | .done r => some ⟨[], r⟩
+    | .stuck => none
+
+theorem runNext_sound {S E R : Type} {f : S → Next S E R} {fuel : Nat} {s : S}
+    {b : Behaviour E R} (h : runNext f fuel s = some b) :
+    ∃ n, (Lts.ofNext f).Completes n s b := by
+  induction fuel generalizing s b with
+  | zero => cases h
+  | succ fuel ih =>
+    simp only [runNext] at h
+    split at h
+    · rename_i e t a
+      obtain ⟨b, h', rfl⟩ := Option.map_eq_some_iff.mp h
+      obtain ⟨n, u, p, g⟩ := ih h'
+      exact ⟨n + 1, u, .cons a p, g⟩
+    · rename_i r a
+      cases h
+      exact ⟨0, s, .refl s, a⟩
+    · cases h
 
 end HairyCairoSpec.Simulation

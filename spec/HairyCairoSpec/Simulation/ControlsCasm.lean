@@ -37,11 +37,11 @@ def image (ins : Instr) (v : Felt) : Memory := fun a =>
   some (if a = 10 then v else Felt.ofInt (ins.words[a]?.getD 0))
 
 /-- Loaded code, total memory and the entry registers. Nothing about the cell at `ap`. -/
-def Enforced (ins : Instr) (w : Witness) : Prop :=
+def Enforced (ins : Instr) (w : Placed) : Prop :=
   Loaded w.mem w.base ins.words ∧ (∀ a, (w.mem a).isSome) ∧ w.base = 0 ∧ w.start = entry
 
 /-- The result is the cell below `ap` once the instruction has run. -/
-def finished (ins : Instr) (w : Witness) (s : Registers) (r : Felt) : Prop :=
+def finished (ins : Instr) (w : Placed) (s : Registers) (r : Felt) : Prop :=
   s.pc = ins.size ∧ w.mem (s.ap - 1) = some r
 
 /-- One instruction on the VM. The honest runner writes 5. -/
@@ -79,7 +79,7 @@ theorem step_free (v : Felt) : Step (image free v) entry ⟨1, 11, 10⟩ :=
   Step.mk (w := Felt.ofInt free.words[0]) (i := free.repr.1) (o := ⟨v, 0, v, some v⟩)
     (dstA := 10) (op0A := 9) (op1A := 10) rfl rfl trivial rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl
 
-theorem run_checked {w : Witness} (m : w.mem = image checked 5) :
+theorem run_checked {w : Placed} (m : w.mem = image checked 5) :
     (vm.sys checked () w).Completes 1 entry ⟨[], 5⟩ := by
   refine ⟨⟨2, 11, 10⟩, .one ⟨?_, rfl, m ▸ step_checked⟩, rfl, by rw [m]; rfl⟩
   rintro r ⟨h, _⟩; cases h
@@ -116,7 +116,7 @@ theorem up : Reflection constant vm () checked (fun _ _ : Unit => False)
         | refl => exact finished_det f done
         | cons a' _ => exact (a'.1 _ done).elim
 
-theorem forward (v : Unit) (w : Witness) :
+theorem forward (v : Unit) (w : Placed) :
     Matches (constant.sys () () v) (vm.sys checked () w)
       (fun (_ : Unit) _ y => w.mem = image checked 5 ∧ y = entry) (fun _ _ => False) := by
   rintro - x y n ⟨tr, r⟩ ⟨m, rfl⟩ ⟨t, _, rfl⟩

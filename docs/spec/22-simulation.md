@@ -5,10 +5,11 @@ local matching facts about one pass into `Preserves` from the
 [source contract](17-source-assurance.md) for a whole program. It knows nothing about Cairo. CASM
 and Sierra are instances.
 
-**Status.** The transition systems, both directions, composition, the CASM and Sierra instances and
-the controls are proved. No existing validator has been moved to the library, no receipt depends on
-it, and it changes no release count. Witness formats, local checks at a program point and rules for
-calls are later stages.
+**Status.** The transition systems, both directions, composition, the CASM and Sierra instances, the
+theorem from local checks to whole programs, and the controls are proved. The witness envelope is
+defined and checked in Lean. No parser reads it, and neither the Haskell nor the Rust compiler emits
+it. No existing validator has been moved to the library, no receipt depends on it, and it changes no
+release count.
 
 This is unrelated to the test interpreter `HairyCairoChecker.Simulation`, which runs Sierra to
 compare results.
@@ -115,10 +116,140 @@ The library does not express infinite behaviour as an observation, bounds such a
 much gas”, results that may legally vary between runs, or linking of separately compiled programs.
 These belong to the end-to-end statement.
 
-## 22.6 Controls
+## 22.6 From local checks to a whole program
 
-All are theorems in [`Controls`](../../spec/HairyCairoSpec/Simulation/Controls.lean) or
-[`ControlsCasm`](../../spec/HairyCairoSpec/Simulation/ControlsCasm.lean).
+A pass validates a pair of programs with a **witness**: a finite graph whose nodes are pairs of
+program points. The pass writes two things, once for all programs.
+
+- A `Checker`: a total function on both programs and the witness. It returns a list of refusals. The
+  empty list means acceptance.
+- A `Justification`: the meaning of an accepted witness, and a proof of the **local obligation** at
+  each node.
+
+`Justification.sound` then gives `Preserves` for every accepted triple.
+
+```lean
+theorem Justification.sound (ok : c.refusals p q w = []) (d : Defined S.semantics p)
+    (settled : S.Settled p) (det : ∀ i v, S.honest p i v → (S.sys p i v).Determinate) :
+    Preserves S.semantics T.semantics p q
+```
+
+**One direction is enough.** The local obligation follows the target, whose prover choice is
+arbitrary. This gives `reflect`. Under honest choices the same obligation also gives safety and
+termination. The honest run then finishes, `reflect` finds its behaviour in the source, and a source
+with one behaviour per choice has no other. That is `realize`.
+
+This is the mirror image of the pattern in 22.3. It uses determinism of the *source*, not of the
+target, so it needs no second proof and no coverage argument. If the source may answer differently
+under one choice, `det` is false and cannot be dropped (`determinacy_needed`). Then either move the
+choice into the prover's choice (22.4) or prove the same kind of obligation with the source driving
+(`Justification.Forward`).
+
+### The local obligation
+
+`Meaning.Local` concerns one node and one pair of related states. Either
+
+- the target stands still, and the source moves along a listed edge or does nothing; or
+- the target runs a **block**: it finishes, or it moves until it leaves an interior that the proof
+  chooses. For each such run the source answers with the same events, along a listed edge, and the
+  states are related at the node reached. If both choices are honest, no state of the block is stuck
+  and the block has a bounded length.
+
+The obligation never mentions the rest of the run, the depth of the stack or termination of the
+program. A block that no accepted run can complete, because an assertion fails, needs no answer.
+
+### Loops, calls, recursion and outcomes
+
+| Feature | Treatment |
+| --- | --- |
+| Loop | A cycle in the graph. The relation at its head is the invariant. |
+| A side that stands still | Its **rank** falls along the edge. There is one rank for each side. The target's makes `reflect` terminate. The source's excludes a target that runs for ever while the source waits. |
+| Call | An edge that suspends the current activation at a resume node. The facts of the caller are kept in a ghost frame. |
+| Return | An edge that resumes the activation below. Its target depends on the caller, so it names no node. Both sides have to move. |
+| Recursion | A cycle through a call edge. `Chain` relates neighbouring frames only, so depth plays no role. |
+| Panic, out of gas | Outcomes, which may be reached with frames still suspended. A panic that Cairo code returns to its caller is an ordinary return value. |
+
+The frames exist only in the proof. The two programs may lay out their stacks differently, or one of
+them may have none. Facts linking a frame to memory survive the call because memory is written once.
+
+Inlining would use `jump` edges for the inlined call, since only one side has a frame there. This
+follows from the definitions but has no example yet.
+
+## 22.7 Witness format
+
+A witness is untrusted. The checker reads both programs itself and believes nothing in the witness.
+The envelope is the same for every pass. The payload `data` belongs to the pass. This is the shared
+part of the format asked for by [issue #49](https://github.com/teddyjfpender/hairy-cairo/issues/49),
+following the principles of [chapter 4](04-certificates.md).
+
+| Field | Content | Checked |
+| --- | --- | --- |
+| `format` | `hc-cert/<stage>/v<N>` | Equal to the one the checker knows. |
+| `entries` | Nodes at which an invocation may start | They exist. The pass checks that they are the entry points. |
+| `nodes` | Array. A node's number is its position. | |
+| `data` | The pass's description of related states | By the pass. |
+| `edges` | Array, in the order of the branches of the source statement | The pass checks that all ways to leave are listed. |
+| `source_rank`, `target_rank` | Natural numbers | Fall along edges on which that side does not move. |
+| `control` | `{"jump":k}`, `{"call":{"resume":r,"to":k}}` or `"return"` | Nodes exist. |
+| `source_moves`, `target_moves` | Whether that side moves | A true claim is checked by the pass. A false one needs a falling rank and is not allowed on a return. |
+
+The encoding is canonical JSON as in chapter 4: keys sorted, no whitespace, no optional fields.
+`Witness.render` is the reference encoder. The first node of `callWitness` is
+
+```json
+{"data":{"places":[[0,0]],"src":0,"tgt":0},"edges":[{"control":{"call":{"resume":1,"to":4}},"source_moves":true,"target_moves":true}],"source_rank":0,"target_rank":0}
+```
+
+A `#guard` in `ControlsProgram` fixes the bytes of the complete witness.
+
+**Rules for producers.** The checker does not need these. They make two correct producers emit
+identical bytes.
+
+1. There is one node for each cut point that the stage defines, sorted by source point, then target
+   point.
+2. `entries` is sorted and has no duplicates.
+3. A flag is true exactly when that side moves in the block.
+4. A rank is the length of the longest path of edges on which that side does not move. Such a path is
+   finite in any valid witness, so the rank is unique.
+
+**No hashes.** The witness contains no digest of its inputs. The checker receives the programs as
+separate files, as chapter 4 requires, and checks every claim against them. A stale witness is either
+refused or happens to be valid for the programs at hand, which is harmless. Receipts bind the bytes.
+
+**Refusals** name the node, the edge and the obligation.
+
+| Id | Meaning |
+| --- | --- |
+| `OBL-SIM-FORMAT` | Unknown format or version |
+| `OBL-SIM-ENTRY` | An entry node does not exist |
+| `OBL-SIM-TARGET`, `OBL-SIM-RESUME` | An edge names a node that does not exist |
+| `OBL-SIM-RANK-SOURCE`, `OBL-SIM-RANK-TARGET` | That side stands still and its rank does not fall |
+| Defined by the pass | A failed check of the payload or of the programs |
+
+### Draft payload for Sierra→CASM
+
+This is a proposal for `hc-cert/sierra-casm/v2`. It has no Lean type, no checker and no producer, and
+it may change when the first consumer is written. Cut points are the starts of Sierra statements.
+`RefExpr` is the grammar of section 4.2.
+
+| Field of `data` | Content | Item of issue #49 |
+| --- | --- | --- |
+| `statement`, `pc` | The two points | Statement boundaries |
+| `variables` | `[variable, RefExpr]`, sorted. The type, and so the representation, comes from the Sierra program. | Matching relation |
+| `ap` | `ap - fp`, or `"unknown"`. The change on a branch is a difference of two nodes. | Frame and layout |
+| `locals` | Allocated `fp` slots, including those not yet written | Frame and layout |
+| `range_check`, `gas`, `builtins` | The cell that holds each current counter | Resource accounting |
+| `branches` | For each edge, the advance of each builtin and the gas cost | Resource accounting |
+| `segments` | Allocation site, size, and the array descriptors that point into it | Memory |
+
+Jump tables, calls and returns are in `edges`. A loop invariant is the payload at the loop head. A
+grammar for further proposed invariants is not defined.
+
+## 22.8 Controls
+
+All are theorems in [`Controls`](../../spec/HairyCairoSpec/Simulation/Controls.lean),
+[`ControlsCasm`](../../spec/HairyCairoSpec/Simulation/ControlsCasm.lean) or
+[`ControlsProgram`](../../spec/HairyCairoSpec/Simulation/ControlsProgram.lean).
 
 | Theorem | What it shows |
 | --- | --- |
@@ -134,7 +265,23 @@ All are theorems in [`Controls`](../../spec/HairyCairoSpec/Simulation/Controls.l
 | `missing_statement_stuck` | A Sierra program point without a statement is stuck |
 | `ControlsCasm.preserved`, `free_honest`, `free_refuted` | On encoded instructions and the VM's `Step`: a checked constant is preserved for every accepted memory. An unchecked cell has a correct honest run and an accepted run returning 6. |
 
-The loop and the constant are small programs written for these controls. They show that the
+The program layer is exercised by two small languages, one checker and one justification for all their
+programs (`Programs`, `ProgramCheck`). The source has variables, a call stack and metering. The target
+has registers and hinted decrements, and keeps its frames in the prover's memory.
+
+| Theorem | What it shows |
+| --- | --- |
+| `validated` | Every accepted witness gives `Preserves`, for all inputs, budgets and memories |
+| `loop_preserved` | A loop with a zero-step edge on each side |
+| `call_preserved` | One function called from two places |
+| `rec_preserved`, `rec_outcomes` | Recursion of any depth. Honest target runs return through two suspended frames, panic inside a callee, and run out of gas inside a callee. |
+| `flat_rank`, `flipped_moves`, `dangling`, `misdirected`, `incomplete`, `misplaced`, `stale` | Single changes of a witness are refused, with node, edge and obligation |
+| `dropped_refused`, `skipping_refused`, `free_refused` | A target without an event, with a wrong return address, or that skips a payment is refused with **every** witness |
+| `rank_needed` | A witness that only the rank check refuses, for a target that runs for ever |
+| `idle_local` | Without the rank checks an idle graph would match any two systems |
+| `determinacy_needed`, `forward_preserved` | A source with two answers: one direction is not enough, both are |
+
+All these programs and languages were written for the controls. They show that the
 definitions can be satisfied and that they discriminate. They are not evidence about the compiler.
 
 ```sh

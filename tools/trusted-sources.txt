@@ -74,11 +74,13 @@ spec/HairyCairoSpec/Sierra/Libfuncs Felt252 FieldCast FromFelt Gas Guarantee Ind
 spec/HairyCairoSpec/Sierra/Libfuncs Overflow Packed Prices QuadDiv Runner Segments Signed Slice Sqrt Squash Static Storage
 spec/HairyCairoSpec/Sierra/Libfuncs Stride System Tuples Uint Words
 # Simulation: the statements to review are the definitions in Transition, Machine, Casm and
-# Sierra. Transfer, Pass and Resolver are proofs about them. Controls and ControlsCasm hold
-# witnesses and counterexamples and are imported by no other module. Nothing here is assumed;
+# Sierra. Transfer, Pass, Resolver, Local and Validate are proofs about them. Witness is untrusted
+# data with its graph checks. Controls, ControlsCasm, ControlsProgram, Programs and ProgramCheck
+# hold examples and counterexamples and are imported by no other module. Nothing here is assumed;
 # an instance's `accepts` predicate is where an assumption about the verifier would enter
 # (docs/spec/22-simulation.md section 22.5).
-spec/HairyCairoSpec/Simulation Casm Controls ControlsCasm Machine Pass Resolver Sierra Transfer Transition
+spec/HairyCairoSpec/Simulation Casm Controls ControlsCasm ControlsProgram Local Machine Pass ProgramCheck Programs Resolver Sierra Transfer Transition
+spec/HairyCairoSpec/Simulation Validate Witness
 spec/HairyCairoSpec/Source Addition Addresses Closed Contract Conversions Equality FieldMix FiniteSource GasBalance GuaranteeSource PlainField Policy Reader SignedPrograms
 spec/HairyCairoSpec/Source/Core Program
 spec/HairyCairoSpec/Trust Allocator Contracts Host Runtime

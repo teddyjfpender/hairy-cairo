@@ -281,6 +281,9 @@ Soundness for this stage: every Sierra execution of the generated function corre
 to an LIR execution with related values (backward simulation), using
 `HairyCairoSpec.Core.Lir` semantics.
 
+The graph, ranks and call structure shared by witnesses of all stages are specified in
+[chapter 22, section 22.7](22-simulation.md#227-witness-format). No producer emits that form yet.
+
 ## 4.6 Front end (M5 onward)
 
 Not certified until a Cairo semantics exists. The front end emits a **Core lint report**
