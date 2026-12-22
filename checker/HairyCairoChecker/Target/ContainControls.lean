@@ -1,4 +1,4 @@
-import HairyCairoChecker.Target.Contain
+import HairyCairoChecker.Target.Length
 import HairyCairoChecker.SierraCasm.AutomaticRun
 
 /-! # Controls for containment
@@ -125,5 +125,17 @@ theorem away_escapes :
   obtain ⟨n, run, _⟩ := walk_run (m := awayMemory) (fin := 20) (n := 5) (s := ⟨1, 8, 8⟩)
     (z := ⟨20, 8, 8⟩) (by decide)
   exact ⟨n, run⟩
+
+/-! ## The bound on the length -/
+
+/-- `nested` runs the call and two returns. Its table has the bound 3, and 2 is refused. -/
+theorem nested_paced : paceOk nestedTable (fun o => if o = 0 then 3 else 1) = true ∧
+    paceOk nestedTable (fun o => if o = 0 then 2 else 1) = false := by decide
+
+/-- `jump rel 0`, which never leaves. **No numbers fit**: code with a loop has no such bound. -/
+theorem loop_unpaced (w : Nat → Nat) :
+    paceOk #[some (⟨.jump (.imm 0) true, false⟩, none), none] w = false := by
+  have : ¬ w 0 + 1 ≤ w 0 := by omega
+  simp [paceOk, Table.at, paceAt, target, List.range_succ, this]
 
 end HairyCairoChecker.V1.Target.Controls

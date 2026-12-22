@@ -449,6 +449,12 @@ The accepted ones change the blocks and the Sierra program in the same way, so o
 translation of the other. They break typing, linearity or stack placement in both. The script lists
 them by name and fails if the list changes.
 
+**On to CASM.** `Covered.blocks` in [`Target/Pass`](../../checker/HairyCairoChecker/Target/Pass.lean) discharges
+`Defined` from the typing gate of chapter 21, with the gas amounts of the cost table, so metered builds
+are included. `--suite chain` checks which programs then have one claim from these blocks to accepted
+runs of the machine (section 21.12). Programs with gas withdrawals in a loop or a recursion have none:
+`Covers` asks for an answer at every input, and theirs exists only with the gas headroom.
+
 ### Controls
 
 In [`ControlsRelocate`](../../spec/HairyCairoSpec/Simulation/ControlsRelocate.lean), a recursive

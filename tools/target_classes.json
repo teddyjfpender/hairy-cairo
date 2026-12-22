@@ -27,11 +27,13 @@
   "ap_revocation": {
    "haskell": {
     "class": "deterministic",
-    "planned": true
+    "planned": true,
+    "segment": "exact"
    },
    "rust": {
     "class": "deterministic",
-    "planned": true
+    "planned": true,
+    "segment": "exact"
    }
   },
   "array_ops": {
@@ -97,31 +99,37 @@
   "boolean_ops": {
    "haskell": {
     "class": "deterministic",
-    "planned": true
+    "planned": true,
+    "segment": "exact"
    },
    "rust": {
     "class": "deterministic",
-    "planned": true
+    "planned": true,
+    "segment": "exact"
    }
   },
   "bounded_guarantees": {
    "haskell": {
     "class": "deterministic",
-    "planned": false
+    "planned": false,
+    "segment": "sound only: OBL-TARGET: no advice"
    },
    "rust": {
     "class": "deterministic",
-    "planned": false
+    "planned": false,
+    "segment": "sound only: OBL-TARGET: no advice"
    }
   },
   "bounded_nonzero": {
    "haskell": {
     "class": "deterministic",
-    "planned": true
+    "planned": true,
+    "segment": "exact"
    },
    "rust": {
     "class": "deterministic",
-    "planned": true
+    "planned": true,
+    "segment": "exact"
    }
   },
   "boxed_enum_gas": {
@@ -231,7 +239,8 @@
      "class": "refused",
      "planned": false
     },
-    "planned": false
+    "planned": false,
+    "segment": "sound only, with headroom"
    },
    "rust": {
     "class": "metered-network",
@@ -243,17 +252,20 @@
      "class": "refused",
      "planned": false
     },
-    "planned": false
+    "planned": false,
+    "segment": "sound only, with headroom"
    }
   },
   "conversions": {
    "haskell": {
     "class": "deterministic",
-    "planned": true
+    "planned": true,
+    "segment": "exact"
    },
    "rust": {
     "class": "deterministic",
-    "planned": true
+    "planned": true,
+    "segment": "exact"
    }
   },
   "debug_branch": {
@@ -311,7 +323,8 @@
      "class": "refused",
      "planned": false
     },
-    "planned": true
+    "planned": true,
+    "segment": "up to panic data"
    },
    "rust": {
     "class": "family",
@@ -319,7 +332,8 @@
      "class": "refused",
      "planned": false
     },
-    "planned": true
+    "planned": true,
+    "segment": "up to panic data"
    }
   },
   "ec_ops": {
@@ -409,11 +423,13 @@
   "felt_arith": {
    "haskell": {
     "class": "deterministic",
-    "planned": true
+    "planned": true,
+    "segment": "exact"
    },
    "rust": {
     "class": "deterministic",
-    "planned": true
+    "planned": true,
+    "segment": "exact"
    }
   },
   "felt_compare": {
@@ -439,7 +455,8 @@
      "class": "refused",
      "planned": false
     },
-    "planned": false
+    "planned": false,
+    "segment": "sound only, with headroom"
    },
    "rust": {
     "class": "metered-loop",
@@ -451,7 +468,8 @@
      "class": "refused",
      "planned": false
     },
-    "planned": false
+    "planned": false,
+    "segment": "sound only, with headroom"
    }
   },
   "forward_snapshots": {
@@ -470,12 +488,14 @@
    "haskell": {
     "class": "deterministic",
     "planned": true,
-    "repriced": true
+    "repriced": true,
+    "segment": "exact"
    },
    "rust": {
     "class": "deterministic",
     "planned": true,
-    "repriced": true
+    "repriced": true,
+    "segment": "exact"
    }
   },
   "gas_with_builtins": {
@@ -521,7 +541,8 @@
      "class": "refused",
      "planned": false
     },
-    "planned": true
+    "planned": true,
+    "segment": "up to panic data"
    },
    "rust": {
     "class": "family",
@@ -529,7 +550,8 @@
      "class": "refused",
      "planned": false
     },
-    "planned": true
+    "planned": true,
+    "segment": "up to panic data"
    }
   },
   "i128_ops": {
@@ -571,11 +593,13 @@
   "int_consts": {
    "haskell": {
     "class": "deterministic",
-    "planned": true
+    "planned": true,
+    "segment": "exact"
    },
    "rust": {
     "class": "deterministic",
-    "planned": true
+    "planned": true,
+    "segment": "exact"
    }
   },
   "integer_sqrt": {
@@ -585,7 +609,8 @@
      "class": "refused",
      "planned": false
     },
-    "planned": false
+    "planned": false,
+    "segment": "sound only: OBL-TARGET: no advice"
    },
    "rust": {
     "class": "family",
@@ -593,7 +618,8 @@
      "class": "refused",
      "planned": false
     },
-    "planned": false
+    "planned": false,
+    "segment": "sound only: OBL-TARGET: no advice"
    }
   },
   "keccak_u256": {
@@ -611,11 +637,13 @@
   "legacy_constants": {
    "haskell": {
     "class": "deterministic",
-    "planned": true
+    "planned": true,
+    "segment": "exact"
    },
    "rust": {
     "class": "deterministic",
-    "planned": true
+    "planned": true,
+    "segment": "exact"
    }
   },
   "loop_break": {
@@ -629,7 +657,8 @@
      "class": "refused",
      "planned": false
     },
-    "planned": false
+    "planned": false,
+    "segment": "sound only, with headroom"
    },
    "rust": {
     "class": "metered-network",
@@ -641,7 +670,8 @@
      "class": "refused",
      "planned": false
     },
-    "planned": false
+    "planned": false,
+    "segment": "sound only, with headroom"
    }
   },
   "loop_sum": {
@@ -655,7 +685,8 @@
      "class": "refused",
      "planned": false
     },
-    "planned": false
+    "planned": false,
+    "segment": "sound only, with headroom"
    },
    "rust": {
     "class": "metered-network",
@@ -667,7 +698,8 @@
      "class": "refused",
      "planned": false
     },
-    "planned": false
+    "planned": false,
+    "segment": "sound only, with headroom"
    }
   },
   "match_enum": {
@@ -681,7 +713,8 @@
     "renamed": {
      "class": "refused",
      "planned": false
-    }
+    },
+    "segment": "up to panic data"
    },
    "rust": {
     "class": "family",
@@ -693,7 +726,8 @@
     "renamed": {
      "class": "refused",
      "planned": false
-    }
+    },
+    "segment": "up to panic data"
    }
   },
   "merkle_claim": {
@@ -731,7 +765,8 @@
      "class": "refused",
      "planned": false
     },
-    "planned": false
+    "planned": false,
+    "segment": "sound only, with headroom"
    },
    "rust": {
     "class": "metered-network",
@@ -743,7 +778,8 @@
      "class": "refused",
      "planned": false
     },
-    "planned": false
+    "planned": false,
+    "segment": "sound only, with headroom"
    }
   },
   "nested_arrays": {
@@ -801,7 +837,8 @@
      "class": "refused",
      "planned": false
     },
-    "planned": true
+    "planned": true,
+    "segment": "up to panic data"
    },
    "rust": {
     "class": "family",
@@ -809,7 +846,8 @@
      "class": "refused",
      "planned": false
     },
-    "planned": true
+    "planned": true,
+    "segment": "up to panic data"
    }
   },
   "pedersen_hash": {
@@ -883,7 +921,8 @@
      "class": "refused",
      "planned": false
     },
-    "planned": false
+    "planned": false,
+    "segment": "sound only, with headroom"
    },
    "rust": {
     "class": "metered-network",
@@ -895,7 +934,8 @@
      "class": "refused",
      "planned": false
     },
-    "planned": false
+    "planned": false,
+    "segment": "sound only, with headroom"
    }
   },
   "serde_roundtrip": {
@@ -965,7 +1005,8 @@
      "class": "refused",
      "planned": false
     },
-    "planned": true
+    "planned": true,
+    "segment": "up to panic data"
    },
    "rust": {
     "class": "family",
@@ -973,17 +1014,20 @@
      "class": "refused",
      "planned": false
     },
-    "planned": true
+    "planned": true,
+    "segment": "up to panic data"
    }
   },
   "sn_addresses": {
    "haskell": {
     "class": "deterministic",
-    "planned": true
+    "planned": true,
+    "segment": "exact"
    },
    "rust": {
     "class": "deterministic",
-    "planned": true
+    "planned": true,
+    "segment": "exact"
    }
   },
   "sn_calls": {
@@ -1101,7 +1145,8 @@
      "class": "refused",
      "planned": false
     },
-    "planned": true
+    "planned": true,
+    "segment": "up to panic data"
    },
    "rust": {
     "class": "family",
@@ -1109,7 +1154,8 @@
      "class": "refused",
      "planned": false
     },
-    "planned": true
+    "planned": true,
+    "segment": "up to panic data"
    }
   },
   "struct_option": {
@@ -1119,7 +1165,8 @@
      "class": "refused",
      "planned": false
     },
-    "planned": true
+    "planned": true,
+    "segment": "up to panic data"
    },
    "rust": {
     "class": "family",
@@ -1127,7 +1174,8 @@
      "class": "refused",
      "planned": false
     },
-    "planned": true
+    "planned": true,
+    "segment": "up to panic data"
    }
   },
   "tuple_struct": {
@@ -1161,7 +1209,8 @@
      "class": "refused",
      "planned": false
     },
-    "planned": true
+    "planned": true,
+    "segment": "up to panic data"
    },
    "rust": {
     "class": "family",
@@ -1169,7 +1218,8 @@
      "class": "refused",
      "planned": false
     },
-    "planned": true
+    "planned": true,
+    "segment": "up to panic data"
    }
   },
   "u16_math": {
@@ -1183,7 +1233,8 @@
      "class": "refused",
      "planned": false
     },
-    "planned": false
+    "planned": false,
+    "segment": "sound only, with headroom"
    },
    "rust": {
     "class": "metered-loop",
@@ -1195,7 +1246,8 @@
      "class": "refused",
      "planned": false
     },
-    "planned": false
+    "planned": false,
+    "segment": "sound only, with headroom"
    }
   },
   "u256_checked_math": {
@@ -1221,7 +1273,8 @@
      "class": "refused",
      "planned": false
     },
-    "planned": false
+    "planned": false,
+    "segment": "sound only, with headroom"
    },
    "rust": {
     "class": "metered-loop",
@@ -1233,7 +1286,8 @@
      "class": "refused",
      "planned": false
     },
-    "planned": false
+    "planned": false,
+    "segment": "sound only, with headroom"
    }
   },
   "u256_inv_mod": {
@@ -1255,7 +1309,8 @@
      "class": "refused",
      "planned": false
     },
-    "planned": false
+    "planned": false,
+    "segment": "sound only: OBL-TARGET: no advice"
    },
    "rust": {
     "class": "family",
@@ -1263,7 +1318,8 @@
      "class": "refused",
      "planned": false
     },
-    "planned": false
+    "planned": false,
+    "segment": "sound only: OBL-TARGET: no advice"
    }
   },
   "u256_muldiv": {
@@ -1273,7 +1329,8 @@
      "class": "refused",
      "planned": false
     },
-    "planned": false
+    "planned": false,
+    "segment": "sound only: OBL-TARGET: no advice"
    },
    "rust": {
     "class": "family",
@@ -1281,7 +1338,8 @@
      "class": "refused",
      "planned": false
     },
-    "planned": false
+    "planned": false,
+    "segment": "sound only: OBL-TARGET: no advice"
    }
   },
   "u32_math": {
@@ -1291,7 +1349,8 @@
      "class": "refused",
      "planned": false
     },
-    "planned": true
+    "planned": true,
+    "segment": "up to panic data"
    },
    "rust": {
     "class": "family",
@@ -1299,17 +1358,20 @@
      "class": "refused",
      "planned": false
     },
-    "planned": true
+    "planned": true,
+    "segment": "up to panic data"
    }
   },
   "u512_divmod": {
    "haskell": {
     "class": "deterministic",
-    "planned": false
+    "planned": false,
+    "segment": "sound only: OBL-TARGET: no advice"
    },
    "rust": {
     "class": "deterministic",
-    "planned": false
+    "planned": false,
+    "segment": "sound only: OBL-TARGET: no advice"
    }
   },
   "u64_math": {
@@ -1319,7 +1381,8 @@
      "class": "refused",
      "planned": false
     },
-    "planned": true
+    "planned": true,
+    "segment": "up to panic data"
    },
    "rust": {
     "class": "family",
@@ -1327,7 +1390,8 @@
      "class": "refused",
      "planned": false
     },
-    "planned": true
+    "planned": true,
+    "segment": "up to panic data"
    }
   },
   "u8_math": {
@@ -1373,7 +1437,8 @@
      "class": "refused",
      "planned": false
     },
-    "planned": true
+    "planned": true,
+    "segment": "up to panic data"
    },
    "rust": {
     "class": "family",
@@ -1381,7 +1446,8 @@
      "class": "refused",
      "planned": false
     },
-    "planned": true
+    "planned": true,
+    "segment": "up to panic data"
    }
   }
  },
@@ -1521,11 +1587,13 @@
   "i128 * i128": {
    "haskell": {
     "class": "family",
-    "planned": true
+    "planned": true,
+    "segment": "up to panic data"
    },
    "rust": {
     "class": "family",
-    "planned": true
+    "planned": true,
+    "segment": "up to panic data"
    }
   },
   "i128 + 1": {
@@ -1543,31 +1611,37 @@
   "i128 + i128": {
    "haskell": {
     "class": "family",
-    "planned": true
+    "planned": true,
+    "segment": "up to panic data"
    },
    "rust": {
     "class": "family",
-    "planned": true
+    "planned": true,
+    "segment": "up to panic data"
    }
   },
   "i128 - i128": {
    "haskell": {
     "class": "family",
-    "planned": true
+    "planned": true,
+    "segment": "up to panic data"
    },
    "rust": {
     "class": "family",
-    "planned": true
+    "planned": true,
+    "segment": "up to panic data"
    }
   },
   "i128 < i128": {
    "haskell": {
     "class": "deterministic",
-    "planned": true
+    "planned": true,
+    "segment": "exact"
    },
    "rust": {
     "class": "deterministic",
-    "planned": true
+    "planned": true,
+    "segment": "exact"
    }
   },
   "i16 * i16": {
@@ -1633,11 +1707,13 @@
   "i16 < i16": {
    "haskell": {
     "class": "deterministic",
-    "planned": true
+    "planned": true,
+    "segment": "exact"
    },
    "rust": {
     "class": "deterministic",
-    "planned": true
+    "planned": true,
+    "segment": "exact"
    }
   },
   "i32 * i32": {
@@ -1691,11 +1767,13 @@
   "i32 < i32": {
    "haskell": {
     "class": "deterministic",
-    "planned": true
+    "planned": true,
+    "segment": "exact"
    },
    "rust": {
     "class": "deterministic",
-    "planned": true
+    "planned": true,
+    "segment": "exact"
    }
   },
   "i64 * i64": {
@@ -1749,11 +1827,13 @@
   "i64 < i64": {
    "haskell": {
     "class": "deterministic",
-    "planned": true
+    "planned": true,
+    "segment": "exact"
    },
    "rust": {
     "class": "deterministic",
-    "planned": true
+    "planned": true,
+    "segment": "exact"
    }
   },
   "i8 * i8": {
@@ -1807,31 +1887,37 @@
   "i8 < i8": {
    "haskell": {
     "class": "deterministic",
-    "planned": true
+    "planned": true,
+    "segment": "exact"
    },
    "rust": {
     "class": "deterministic",
-    "planned": true
+    "planned": true,
+    "segment": "exact"
    }
   },
   "u128 % u128": {
    "haskell": {
     "class": "family",
-    "planned": true
+    "planned": true,
+    "segment": "up to panic data"
    },
    "rust": {
     "class": "family",
-    "planned": true
+    "planned": true,
+    "segment": "up to panic data"
    }
   },
   "u128 * u128": {
    "haskell": {
     "class": "family",
-    "planned": true
+    "planned": true,
+    "segment": "up to panic data"
    },
    "rust": {
     "class": "family",
-    "planned": true
+    "planned": true,
+    "segment": "up to panic data"
    }
   },
   "u128 + 1": {
@@ -1849,61 +1935,73 @@
   "u128 + u128": {
    "haskell": {
     "class": "family",
-    "planned": true
+    "planned": true,
+    "segment": "up to panic data"
    },
    "rust": {
     "class": "family",
-    "planned": true
+    "planned": true,
+    "segment": "up to panic data"
    }
   },
   "u128 - u128": {
    "haskell": {
     "class": "family",
-    "planned": true
+    "planned": true,
+    "segment": "up to panic data"
    },
    "rust": {
     "class": "family",
-    "planned": true
+    "planned": true,
+    "segment": "up to panic data"
    }
   },
   "u128 / u128": {
    "haskell": {
     "class": "family",
-    "planned": true
+    "planned": true,
+    "segment": "up to panic data"
    },
    "rust": {
     "class": "family",
-    "planned": true
+    "planned": true,
+    "segment": "up to panic data"
    }
   },
   "u128 < u128": {
    "haskell": {
     "class": "deterministic",
-    "planned": true
+    "planned": true,
+    "segment": "exact"
    },
    "rust": {
     "class": "deterministic",
-    "planned": true
+    "planned": true,
+    "segment": "exact"
    }
   },
   "u16 % u16": {
    "haskell": {
     "class": "family",
-    "planned": true
+    "planned": true,
+    "segment": "up to panic data"
    },
    "rust": {
     "class": "family",
-    "planned": true
+    "planned": true,
+    "segment": "up to panic data"
    }
   },
   "u16 * u16": {
    "haskell": {
     "class": "family",
-    "planned": true
+    "planned": true,
+    "segment": "up to panic data"
    },
    "rust": {
     "class": "family",
-    "planned": true
+    "planned": true,
+    "segment": "up to panic data"
    }
   },
   "u16 + 1": {
@@ -1921,61 +2019,73 @@
   "u16 + u16": {
    "haskell": {
     "class": "family",
-    "planned": true
+    "planned": true,
+    "segment": "up to panic data"
    },
    "rust": {
     "class": "family",
-    "planned": true
+    "planned": true,
+    "segment": "up to panic data"
    }
   },
   "u16 - u16": {
    "haskell": {
     "class": "family",
-    "planned": true
+    "planned": true,
+    "segment": "up to panic data"
    },
    "rust": {
     "class": "family",
-    "planned": true
+    "planned": true,
+    "segment": "up to panic data"
    }
   },
   "u16 / u16": {
    "haskell": {
     "class": "family",
-    "planned": true
+    "planned": true,
+    "segment": "up to panic data"
    },
    "rust": {
     "class": "family",
-    "planned": true
+    "planned": true,
+    "segment": "up to panic data"
    }
   },
   "u16 < u16": {
    "haskell": {
     "class": "deterministic",
-    "planned": true
+    "planned": true,
+    "segment": "exact"
    },
    "rust": {
     "class": "deterministic",
-    "planned": true
+    "planned": true,
+    "segment": "exact"
    }
   },
   "u256 % u256": {
    "haskell": {
     "class": "family",
-    "planned": false
+    "planned": false,
+    "segment": "sound only: OBL-TARGET: no advice"
    },
    "rust": {
     "class": "family",
-    "planned": false
+    "planned": false,
+    "segment": "sound only: OBL-TARGET: no advice"
    }
   },
   "u256 * u256": {
    "haskell": {
     "class": "family",
-    "planned": true
+    "planned": true,
+    "segment": "up to panic data"
    },
    "rust": {
     "class": "family",
-    "planned": true
+    "planned": true,
+    "segment": "up to panic data"
    }
   },
   "u256 + 1": {
@@ -1993,11 +2103,13 @@
   "u256 + u256": {
    "haskell": {
     "class": "family",
-    "planned": true
+    "planned": true,
+    "segment": "up to panic data"
    },
    "rust": {
     "class": "family",
-    "planned": true
+    "planned": true,
+    "segment": "up to panic data"
    }
   },
   "u256 - u256": {
@@ -2015,41 +2127,49 @@
   "u256 / u256": {
    "haskell": {
     "class": "family",
-    "planned": false
+    "planned": false,
+    "segment": "sound only: OBL-TARGET: no advice"
    },
    "rust": {
     "class": "family",
-    "planned": false
+    "planned": false,
+    "segment": "sound only: OBL-TARGET: no advice"
    }
   },
   "u256 < u256": {
    "haskell": {
     "class": "deterministic",
-    "planned": true
+    "planned": true,
+    "segment": "exact"
    },
    "rust": {
     "class": "deterministic",
-    "planned": true
+    "planned": true,
+    "segment": "exact"
    }
   },
   "u32 % u32": {
    "haskell": {
     "class": "family",
-    "planned": true
+    "planned": true,
+    "segment": "up to panic data"
    },
    "rust": {
     "class": "family",
-    "planned": true
+    "planned": true,
+    "segment": "up to panic data"
    }
   },
   "u32 * u32": {
    "haskell": {
     "class": "family",
-    "planned": true
+    "planned": true,
+    "segment": "up to panic data"
    },
    "rust": {
     "class": "family",
-    "planned": true
+    "planned": true,
+    "segment": "up to panic data"
    }
   },
   "u32 + 1": {
@@ -2067,11 +2187,13 @@
   "u32 + u32": {
    "haskell": {
     "class": "family",
-    "planned": true
+    "planned": true,
+    "segment": "up to panic data"
    },
    "rust": {
     "class": "family",
-    "planned": true
+    "planned": true,
+    "segment": "up to panic data"
    }
   },
   "u32 + u32 -> ()": {
@@ -2089,111 +2211,133 @@
   "u32 + u32 -> (u32, u32)": {
    "haskell": {
     "class": "family",
-    "planned": true
+    "planned": true,
+    "segment": "up to panic data"
    },
    "rust": {
     "class": "family",
-    "planned": true
+    "planned": true,
+    "segment": "up to panic data"
    }
   },
   "u32 + u32 -> (u8, u64)": {
    "haskell": {
     "class": "family",
-    "planned": true
+    "planned": true,
+    "segment": "up to panic data"
    },
    "rust": {
     "class": "family",
-    "planned": true
+    "planned": true,
+    "segment": "up to panic data"
    }
   },
   "u32 + u32 -> Option<u32>": {
    "haskell": {
     "class": "family",
-    "planned": true
+    "planned": true,
+    "segment": "up to panic data"
    },
    "rust": {
     "class": "family",
-    "planned": true
+    "planned": true,
+    "segment": "up to panic data"
    }
   },
   "u32 + u32 -> bool": {
    "haskell": {
     "class": "family",
-    "planned": true
+    "planned": true,
+    "segment": "up to panic data"
    },
    "rust": {
     "class": "family",
-    "planned": true
+    "planned": true,
+    "segment": "up to panic data"
    }
   },
   "u32 + u32 -> felt252": {
    "haskell": {
     "class": "family",
-    "planned": true
+    "planned": true,
+    "segment": "up to panic data"
    },
    "rust": {
     "class": "family",
-    "planned": true
+    "planned": true,
+    "segment": "up to panic data"
    }
   },
   "u32 - u32": {
    "haskell": {
     "class": "family",
-    "planned": true
+    "planned": true,
+    "segment": "up to panic data"
    },
    "rust": {
     "class": "family",
-    "planned": true
+    "planned": true,
+    "segment": "up to panic data"
    }
   },
   "u32 -> Option<u8>": {
    "haskell": {
     "class": "deterministic",
-    "planned": true
+    "planned": true,
+    "segment": "exact"
    },
    "rust": {
     "class": "deterministic",
-    "planned": true
+    "planned": true,
+    "segment": "exact"
    }
   },
   "u32 / u32": {
    "haskell": {
     "class": "family",
-    "planned": true
+    "planned": true,
+    "segment": "up to panic data"
    },
    "rust": {
     "class": "family",
-    "planned": true
+    "planned": true,
+    "segment": "up to panic data"
    }
   },
   "u32 < u32": {
    "haskell": {
     "class": "deterministic",
-    "planned": true
+    "planned": true,
+    "segment": "exact"
    },
    "rust": {
     "class": "deterministic",
-    "planned": true
+    "planned": true,
+    "segment": "exact"
    }
   },
   "u64 % u64": {
    "haskell": {
     "class": "family",
-    "planned": true
+    "planned": true,
+    "segment": "up to panic data"
    },
    "rust": {
     "class": "family",
-    "planned": true
+    "planned": true,
+    "segment": "up to panic data"
    }
   },
   "u64 * u64": {
    "haskell": {
     "class": "family",
-    "planned": true
+    "planned": true,
+    "segment": "up to panic data"
    },
    "rust": {
     "class": "family",
-    "planned": true
+    "planned": true,
+    "segment": "up to panic data"
    }
   },
   "u64 + 1": {
@@ -2211,61 +2355,73 @@
   "u64 + u64": {
    "haskell": {
     "class": "family",
-    "planned": true
+    "planned": true,
+    "segment": "up to panic data"
    },
    "rust": {
     "class": "family",
-    "planned": true
+    "planned": true,
+    "segment": "up to panic data"
    }
   },
   "u64 - u64": {
    "haskell": {
     "class": "family",
-    "planned": true
+    "planned": true,
+    "segment": "up to panic data"
    },
    "rust": {
     "class": "family",
-    "planned": true
+    "planned": true,
+    "segment": "up to panic data"
    }
   },
   "u64 / u64": {
    "haskell": {
     "class": "family",
-    "planned": true
+    "planned": true,
+    "segment": "up to panic data"
    },
    "rust": {
     "class": "family",
-    "planned": true
+    "planned": true,
+    "segment": "up to panic data"
    }
   },
   "u64 < u64": {
    "haskell": {
     "class": "deterministic",
-    "planned": true
+    "planned": true,
+    "segment": "exact"
    },
    "rust": {
     "class": "deterministic",
-    "planned": true
+    "planned": true,
+    "segment": "exact"
    }
   },
   "u8 % u8": {
    "haskell": {
     "class": "family",
-    "planned": true
+    "planned": true,
+    "segment": "up to panic data"
    },
    "rust": {
     "class": "family",
-    "planned": true
+    "planned": true,
+    "segment": "up to panic data"
    }
   },
   "u8 * u8": {
    "haskell": {
     "class": "family",
-    "planned": true
+    "planned": true,
+    "segment": "up to panic data"
    },
    "rust": {
     "class": "family",
-    "planned": true
+    "planned": true,
+    "segment": "up to panic data"
    }
   },
   "u8 + 1": {
@@ -2283,41 +2439,49 @@
   "u8 + u8": {
    "haskell": {
     "class": "family",
-    "planned": true
+    "planned": true,
+    "segment": "up to panic data"
    },
    "rust": {
     "class": "family",
-    "planned": true
+    "planned": true,
+    "segment": "up to panic data"
    }
   },
   "u8 - u8": {
    "haskell": {
     "class": "family",
-    "planned": true
+    "planned": true,
+    "segment": "up to panic data"
    },
    "rust": {
     "class": "family",
-    "planned": true
+    "planned": true,
+    "segment": "up to panic data"
    }
   },
   "u8 / u8": {
    "haskell": {
     "class": "family",
-    "planned": true
+    "planned": true,
+    "segment": "up to panic data"
    },
    "rust": {
     "class": "family",
-    "planned": true
+    "planned": true,
+    "segment": "up to panic data"
    }
   },
   "u8 < u8": {
    "haskell": {
     "class": "deterministic",
-    "planned": true
+    "planned": true,
+    "segment": "exact"
    },
    "rust": {
     "class": "deterministic",
-    "planned": true
+    "planned": true,
+    "segment": "exact"
    }
   }
  }

@@ -121,6 +121,9 @@ E2E_DIRECT = BASE / "EndToEnd/Direct.lean"
 E2E_ADD = Path("checker/HairyCairoChecker/EndToEnd/Addition.lean")
 LEVELS = BASE / "Target/Levels.lean"
 PLATFORM = BASE / "Target/Platform.lean"
+WHOLE_E2E = BASE / "Target/EndToEnd.lean"
+LENGTH = Path("checker/HairyCairoChecker/Target/Length.lean")
+WHOLE_PASS = Path("checker/HairyCairoChecker/Target/Pass.lean")
 
 
 INDEPENDENT = {
@@ -216,6 +219,9 @@ theorem rule_bounds : ¬ RangeRule (segment (Felt.ofNat' (2 ^ 64)) 0) (some (⟨
     E2E_ADD: "",
     LEVELS: "",
     PLATFORM: "",
+    WHOLE_E2E: "",
+    LENGTH: "",
+    WHOLE_PASS: "",
     BLIND: "",
     LOCAL_FLOW: "",
     NET: "",
@@ -381,6 +387,16 @@ MUTANTS = [
     (PLATFORM, "accepts_iff", "  room : (abi.args i).length + 2 ≤ s.layout.fp\n", "  room : (abi.args i).length + 1 ≤ s.layout.fp\n"),
     (PLATFORM, "legal_iff", "⟨l.base, l.fp, l.halt, l.saved⟩", "⟨l.base, l.fp, l.saved, l.halt⟩"),
     (PLATFORM, "direct_iff", "  base i := i.2\n", "  base i := i.2 + 1\n"),
+    # Whole programs as passes of the end-to-end statement.
+    (WHOLE_E2E, "atMost_trans", ": Prop := target ≤ source", ": Prop := target ≤ source + 1"),
+    (WHOLE_E2E, "Finishes.shows", "    Tight σ.mem σ.reg (abi.base i) (abi.slot i) ∧ (result abi i σ.mem σ.reg).isSome\n", "    True ∧ (result abi i σ.mem σ.reg).isSome\n"),
+    (WHOLE_E2E, "shows_finishes", "h.choose.mem.fill else fun _ => none", "h.choose.mem.fill else fun _ => some 0"),
+    (WHOLE_E2E, "blur_iff", "  | .panicked _ => .panicked o.gas\n", "  | .panicked _ => .panicked 0\n"),
+    (LENGTH, "pace_step", ".all fun x => w x + w (o + i.size) + 1 ≤ w o", ".all fun x => w x + 1 ≤ w o"),
+    (LENGTH, "pace_step", "(target o v).all fun x => w x + 1 ≤ w o\n  | .call", "true\n  | .call"),
+    (LENGTH, "pace_pos", "  | .ret => decide (1 ≤ w o)\n", "  | .ret => true\n"),
+    (WHOLE_PASS, "settled_blurred", "  | .outcome _ => .panicked 0\n", "  | .outcome _ => .exactly ⟨.panicked [], 0⟩\n"),
+    (WHOLE_PASS, "blurred_exactly", "⟨.returned (returned p mode i.f vs), gasLeft p i.f vs⟩", "⟨.returned (returned p mode i.f vs), 0⟩"),
     # Write-site freshness: the untouched tail of AppendProvenance, the
     # artifact's into_box hint and code checks, and the decided demo contract
     # must each be load-bearing.
@@ -1113,6 +1129,8 @@ MUTANTS = [
 PROOFS = {
           "sierra_level", "trace_steps", "completes_iff", "casm_level", "fixed_possible", "cells_iff",
           "accepts_iff", "legal_iff", "direct_iff",
+          "atMost_trans", "Finishes.shows", "shows_finishes", "blur_iff", "pace_step", "pace_pos",
+          "settled_blurred", "blurred_exactly",
           "Preserves.target", "Preserves.honest_iff", "Preserves.possible_iff", "Preserves.map",
           "gas_kept", "short_reason", "no_garbled", "exact_count", "at_most", "partial_memory",
           "no_rules", "no_room", "rule_checks", "rule_bounds", "Accepts.returns", "Calls.correct",

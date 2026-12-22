@@ -18,6 +18,9 @@ Three further tests use the pinned 2.22.0 implementation:
   several result types. The corpus cannot show that a class depends on the type.
   The reference prover runs on those that are planned.
 
+For each program of a class the report also names the strongest end-to-end claim
+that Lean established (`segment`), and the bound on the number of steps.
+
 tools/target_classes.json records the result for each program. A full run
 fails if anything differs. Use --update after a reviewed change.
 
@@ -356,7 +359,7 @@ def recorded(result):
     """What tools/target_classes.json keeps about one program on one route."""
     if result["class"] == "refused":
         return {"class": "refused", "control": result["control"], "typed": result["view"] != "none"}
-    keep = {"class": result["class"], "planned": result.get("planned", False)}
+    keep = {"class": result["class"], "planned": result.get("planned", False), "segment": result["segment"]}
     # The result of the repriced artifact exists for the classes without a counter premise.
     if result.get("repriced"):
         keep["repriced"] = True
@@ -396,6 +399,9 @@ def summarize(results, route):
     return dict(programs=len(rows), classes=Counter(r["class"] for r in rows),
                 refused_control=Counter(r["control"] for r in rows if "control" in r),
                 planned=sum(r.get("planned", False) for r in rows),
+                segments=Counter(r.get("segment", "none") for r in rows),
+                bounded=sum(r.get("bounded", False) for r in rows),
+                longest=max((x for r in rows for x in r.get("bounds", ())), default=0),
                 repriced=sum(r.get("repriced", False) for r in rows),
                 redeclared=sum(r.get("redeclared", 0) for r in rows),
                 runner_calls=sum(r.get("calls", 0) for r in rows),

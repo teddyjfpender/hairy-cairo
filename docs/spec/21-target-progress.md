@@ -40,6 +40,9 @@ No receipt uses this chapter and no release count changes.
 | [`Target/Controls`](../../spec/HairyCairoSpec/Target/Controls.lean), [`ControlsRange`](../../spec/HairyCairoSpec/Target/ControlsRange.lean), [`ControlsDuty`](../../spec/HairyCairoSpec/Target/ControlsDuty.lean) | Examples and counterexamples on encoded instructions, and for the advice |
 | [`Target/Levels`](../../spec/HairyCairoSpec/Target/Levels.lean), [`Platform`](../../spec/HairyCairoSpec/Target/Platform.lean), [`ControlsLevels`](../../spec/HairyCairoSpec/Target/ControlsLevels.lean) | `sierra` and `casm` as machines of the [simulation library](22-simulation.md), and `Accepts` as a platform of the [end-to-end statement](19-end-to-end.md) (section 21.11) |
 | [`Target/Joined`](../../checker/HairyCairoChecker/Target/Joined.lean) | The same connections for `Whole`, for the passes from Lowered, and for compiled addition |
+| [`Target/EndToEnd`](../../spec/HairyCairoSpec/Target/EndToEnd.lean), [`ControlsEndToEnd`](../../spec/HairyCairoSpec/Target/ControlsEndToEnd.lean) | A whole-program result as a pass of the end-to-end statement, two weaker claims with their own names, and why they are weaker (section 21.12) |
+| [`Target/Length`](../../checker/HairyCairoChecker/Target/Length.lean) | A bound on the steps of every accepted run, from the code |
+| [`Target/Pass`](../../checker/HairyCairoChecker/Target/Pass.lean) | The claims for compiled programs, from Sierra and from Lowered blocks |
 | [`Target/Artifact`](../../checker/HairyCairoChecker/Target/Artifact.lean) | Artifacts, inputs, `Whole`, and the link to `air.range_check` |
 | [`Target/Typing`](../../checker/HairyCairoChecker/Target/Typing.lean) | The typing gate: every function has one outcome per call, with result types read from the declarations |
 | [`Target/Readout`](../../checker/HairyCairoChecker/Target/Readout.lean) | From returned cells to an outcome |
@@ -412,11 +415,14 @@ artifact it checks the following.
    with its id, must be accepted.
 8. An artifact that proposes its own gas amounts is refused, although the typing gate accepts it. This
    needs a program without gas withdrawals that returns an amount: `gas_balance`.
-9. Each program of a class is compiled again in the three variants, and the 86 programs of one line are
+9. The strongest claim of section 21.12 is reported. Every run of point 6 must be within the bound `stepBound`,
+   the reader `returned` must give exactly the values of the runner, and setting the bound of any
+   instruction to zero must be refused.
+10. Each program of a class is compiled again in the three variants, and the 86 programs of one line are
    classified (section 21.6).
 
 `make test-target` runs all of this as part of `make check`. It fails if a program changes its class, its
-`planned` result or its behaviour in a variant, or if a program of one line does.
+`planned` result, its claim or its behaviour in a variant, or if a program of one line does.
 
 | Memories, 33 programs | `rust` | `haskell` |
 | --- | --- | --- |
@@ -446,7 +452,7 @@ python3 -I tools/check_target.py --hs "$(cd hs && cabal list-bin --offline hc-hs
 ## 21.9 Limits
 
 - Programs outside the two classes are not covered. For metered programs `Defined` over the restricted
-  inputs and a reader like `readout` are not stated yet. `Metered.reflect` holds for every view, so also
+  inputs and a reader like `readout` are not stated yet. `Metered.soundOnly` is what they have instead. `Metered.reflect` holds for every view, so also
   for the raw cells.
 - A run that never returns shows nothing, so backward preservation says nothing about it.
 - Exhaustion inside a program is an ordinary return here, and looks like any other panic. Refusal of an entry belongs to
@@ -482,7 +488,7 @@ python3 -I tools/check_target.py --hs "$(cd hs && cabal list-bin --offline hc-hs
 
 This chapter, the [simulation library](22-simulation.md) and the [end-to-end statement](19-end-to-end.md)
 were written separately. Theorems now connect their definitions. No premise is added to any claim. The
-instance of `EndToEnd` for a whole program is **not** stated yet.
+next section uses this to state whole programs as passes.
 
 | Connection | Theorem | Form |
 | --- | --- | --- |
@@ -524,3 +530,88 @@ platform admits, and the reference prover is shown to complete at honest placeme
 
 Only one definition was removed. `Target.fill` was the same as `Memory.fill`, by definition. The other
 pairs stay, because each form is the readable one in its chapter and the theorems above connect them.
+
+## 21.12 A pass of the end-to-end statement
+
+[`Target/EndToEnd`](../../spec/HairyCairoSpec/Target/EndToEnd.lean) turns a result of this chapter into a
+pass of the [end-to-end statement](19-end-to-end.md), whose definitions are unchanged.
+[`Target/Pass`](../../checker/HairyCairoChecker/Target/Pass.lean) applies it to compiled programs. A program
+gets one of three claims. The weaker two have their own names.
+
+| Claim | Theorem | Meaning |
+| --- | --- | --- |
+| `EndToEnd`, exact outcomes | `Passes.exact` | Both directions, for a program that never panics. Values, returned gas counter and steps. |
+| `UpToPanicData` | `Passes.upToPanicData` | The same statement over `Blurred` outcomes. **That a call panics is compared. The words of the panic are not.** A program with a wrong panic message satisfies it. |
+| `SoundOnly` | `Covered.soundOnly`, `Metered.soundOnly` | Every accepted run shows a source outcome. **It does not say that an accepted run exists** (`Controls.idle_sound`). |
+
+**From Lowered.** `Covered.blocks` proves `Preserves` from Lowered blocks to Sierra for every program in
+`Covered`. It uses the relocation witness of [chapter 22](22-simulation.md) and the typing gate of this
+chapter. `Passes.blocksExact`, `Passes.blocksUpToPanicData` and `Covered.blocksSoundOnly` are the
+compositions, down to accepted runs of the machine. The two costs are the same number in this pass, so it
+says nothing about costs.
+
+### Premises
+
+| Premise | Where it comes from |
+| --- | --- |
+| `Covered` or `Metered` | Decided by `enroll` or `enrollMetered` for this code, certificate and cost table |
+| `planned` | Decided. The reference prover has advice for every statement. Not needed for `SoundOnly`. |
+| `paced` | Decided by `paceOk`. It gives the bound on the steps. |
+| `clear` | Decided. No result is an address or an opaque pointer. The theorems do not use it. Without it a returned box would be compared by its address. |
+| `Related`, from Lowered only | Decided by the relocation checker, for the blocks that the reader made from the Lowered file |
+| The rules of `Target.platform` | Not proved: the range-check rule `air.range_check`, the trace bound `short`, the placement and the public memory ([chapter 2](02-trust-base.md)) |
+| `Admits`, metered only | A premise on the input: the gas counter has its headroom |
+
+- **Placements.** The first two claims are for `Abi.honestly`, where the reference prover completes. The
+  verifier also accepts others, for example packed ones. `SoundOnly` holds at all of them (`anywhere`), and
+  every program with one of the first two claims has it too (`Covered.soundOnly`,
+  `Covered.soundOnlyExact`). A claim of existence at every placement is false: `Controls.overlap_unprovable`.
+- **Steps.** `Contained.paced` bounds the length of **every** accepted run, also of a dishonest prover's, by
+  a number computed from the code (`stepBound`). It is a bound for the longest path of the function, not a
+  measurement. Code with a loop has none (`Controls.loop_unpaced`). `Metered.soundOnly` has only
+  `2^48`, which follows from `short` and says nothing about the program.
+- **What the readers drop.** `exactly` and `blurred` drop the returned range-check pointer, and the selector
+  and padding of a panic result that did not panic. On the tested calls the cells left are the values that
+  the 2.22.0 runner prints. For programs that never panic `Passes.raw` proves the claim for all cells.
+- **Interface.** The claims hold against every host interface, because these programs call no host.
+- `Metered` programs observe the list of returned cells. Their panics have no reader yet.
+
+### Which program gets which claim
+
+From Sierra to CASM, on 22 December 2026, with the 2.22.0 corpus. The two routes gave the same result for
+every program. The first column has 100 corpus programs and the second 86 programs of one line.
+[target_classes.json](../../tools/target_classes.json) records each.
+
+| Strongest claim, per route | Corpus | One line |
+| --- | --- | --- |
+| `EndToEnd`, exact outcomes | 9 | 12 |
+| `UpToPanicData` | 11 | 35 |
+| `SoundOnly`, no advice for the reference prover | 5 | 2 |
+| `SoundOnly`, only with the gas headroom | 8 | 0 |
+| None | 67 | 37 |
+
+The step bound is computed for all 25 `Covered` corpus programs. The largest is 1097 steps.
+
+From Lowered to CASM, on the blocks and the Sierra program of the **native** compiler. Every witness is
+accepted. [pass_chain.json](../../tools/pass_chain.json) records each program, and the routes agree.
+
+| Strongest claim, per route | Corpus programs |
+| --- | --- |
+| `EndToEnd`, exact outcomes: `ap_revocation`, `boolean_ops`, `bounded_nonzero`, `conversions`, `felt_arith`, `gas_balance`, `int_consts`, `legacy_constants`, `sn_addresses` | 9 |
+| `UpToPanicData`: `div_rem`, `match_enum`, `panic_path`, `small_checks`, `storage_roundtrip`, `u128_math`, `u32_math`, `u64_math`, `wide_mul` | 9 |
+| `SoundOnly`: `bounded_guarantees`, `integer_sqrt`, `u256_math`, `u256_muldiv`, `u512_divmod` | 5 |
+| None | 77 |
+
+The two tables are about different Sierra programs. The first uses the Sierra of the 2.22.0 compiler. Up to
+the numbers of its declarations, the native compiler emits the same for 52 of the 100 programs. For `i128_math`
+and `struct_option` it emits another program, whose range-check segment check fails, so they are in the
+first table only. The 77 also contain the 8 metered programs. Their passage from Lowered needs an answer
+at every input, which holds only with the headroom.
+
+The classes are evaluated by Lean's interpreter, as in the rest of this chapter. No receipt and no release
+count uses a claim of this section.
+
+```sh
+python3 -I tools/check_target.py --hs <hc-hs> --jobs 2
+python3 -I tools/check_matching.py --hs <hc-hs> --suite chain
+```

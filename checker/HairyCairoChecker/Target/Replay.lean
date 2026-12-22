@@ -45,15 +45,15 @@ def arrive (m : Memory) (fin : Nat) : Nat → (s : Registers) →
 
 /-- Execute a plan to the first arrival at `fin`, with a proof that this is its run. -/
 def follow (π : Plan) (fin : Nat) : Nat → (σ : Config) →
-    Option {τ : Config // (∃ n, Plays π fin n σ τ) ∧ τ.reg.pc = fin}
-  | 0, σ => if there : σ.reg.pc = fin then some ⟨σ, ⟨0, .refl σ⟩, there⟩ else none
+    Option {x : Nat × Config // Plays π fin x.1 σ x.2 ∧ x.2.reg.pc = fin}
+  | 0, σ => if there : σ.reg.pc = fin then some ⟨(0, σ), .refl σ, there⟩ else none
   | fuel + 1, σ =>
-    if there : σ.reg.pc = fin then some ⟨σ, ⟨0, .refl σ⟩, there⟩ else do
+    if there : σ.reg.pc = fin then some ⟨(0, σ), .refl σ, there⟩ else do
       let ⟨ws, planned⟩ ← (π σ.mem σ.reg).attach
       let ⟨m, written⟩ ← (writeAll σ.mem ws).attach
       let ⟨t, one⟩ ← hop m σ.reg
-      let ⟨τ, rest, last⟩ ← follow π fin fuel ⟨m, t⟩
-      return ⟨τ, rest.elim fun n run => ⟨n + 1, .step there ⟨ws, planned, written, one⟩ run⟩, last⟩
+      let ⟨(n, τ), rest, last⟩ ← follow π fin fuel ⟨m, t⟩
+      return ⟨(n + 1, τ), .step there ⟨ws, planned, written, one⟩ rest, last⟩
 
 /-- The range-check rule on an image. Cells after the image are zero. -/
 def checkedOk (image : Array Felt) (z : Registers) (rc : Nat) (slot : Option Nat) : Bool :=

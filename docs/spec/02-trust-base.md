@@ -248,7 +248,11 @@ not axioms:
 `Target.accepts_iff` proves that these fields are a `Platform` of the
 end-to-end statement, and `Target.direct_iff` compares them with the
 platform `direct` ([chapter 21](21-target-progress.md), section 21.11).
-Neither adds an assumption.
+Neither adds an assumption. The end-to-end claims for whole programs
+(section 21.12) are conditional on the same fields, because they are the
+rules of that platform. Two weaker claims have their own names.
+`UpToPanicData` does not compare the words of a panic, and `SoundOnly`
+does not say that an accepted run exists.
 
 These claims are also indexed by the gas cost table. The table fixes the
 gas amounts of the source program, so the reader of a claim must supply

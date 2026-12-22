@@ -1,5 +1,6 @@
 import HairyCairoChecker.Matching.ControlsCompiled
 import HairyCairoChecker.Sha256
+import HairyCairoChecker.Target.Pass
 
 /-! Produce relocation witnesses for native Lowered artifacts, check them, and forge them.
 
@@ -9,7 +10,9 @@ a JSON line reports the verdict of `LirSierra.check`, the verdict of the witness
 the named obligation. Forged targets are changed after reading, as a `Listing`. If the folder has
 casm.json and casm-cert.json, `certify` is run without gas metadata: success is a proof that the
 blocks are preserved at every typed call. `--control` compares one folder with the program that
-`ControlsCompiled` proves correct in the kernel. -/
+`ControlsCompiled` proves correct in the kernel. `--chain` joins the pass to CASM behind the witness:
+for each folder with costs.json and the CASM of both routes it reports which claim from Lowered to CASM
+follows (docs/spec/21-target-progress.md section 21.12). -/
 
 open Lean (Json toJson)
 open HairyCairoChecker HairyCairoChecker.V1 HairyCairoChecker.LirSierra HairyCairoChecker.Matching
@@ -274,9 +277,43 @@ private def compareControl (dir : System.FilePath) : IO UInt32 := do
     unless ok do IO.eprintln s!"control program differs: {name}"
   return if same.all (·.2) then 0 else 1
 
-/-- `[--verdicts] DIR...` or `--control DIR` -/
+/-- What the premises of `Target.Pass` give for one route. -/
+private def chainRoute (p : V1.Sierra) (code : Listing) (w : Graph) (costs casm cert : Json) :
+    Except String (List (String × Json)) := do
+  let c ← V1.Casm.parse casm
+  let t ← V1.Cert.parse cert
+  let table ← Gas.Costs.parse costs t.upstream
+  match V1.Target.enroll p c t table with
+  | .error e => return [("segment", "none"), ("why", toJson (e.take 200).toString)]
+  | .ok ⟨(mode, _), _, covered⟩ =>
+    -- The three claims need `Related` for some assignment of inputs. This value is its proof.
+    let related ← V1.Target.relate p code w
+    let _ : ∃ inv, V1.Target.Related p ⟨declarationsOf p, code⟩ inv := related.down
+    return [("segment", match covered.passes, mode with
+      | .ok _, .deterministic => "exact"
+      | .ok _, .family => "up to panic data"
+      | .error _, _ => "sound only")]
+
+private def chain (dir : System.FilePath) : IO Json := do
+  let (lir, _) ← readJson (dir / "lir.json")
+  let (sierra, _) ← readJson (dir / "sierra.json")
+  let (costs, _) ← readJson (dir / "costs.json")
+  let (p, fs, b) ← IO.ofExcept (read lir sierra)
+  let w ← IO.ofExcept (produce fs b.code)
+  let mut row := [("dir", toJson dir.toString),
+    ("witness", toJson (Relocate.checker.refusals b.code (listing p) w).isEmpty)]
+  for route in ["rust", "haskell"] do
+    let (casm, _) ← readJson (dir / s!"{route}.casm.json")
+    let (cert, _) ← readJson (dir / s!"{route}.cert.json")
+    row := row ++ [(route, Json.mkObj (← IO.ofExcept (chainRoute p b.code w costs casm cert)))]
+  return Json.mkObj row
+
+/-- `[--verdicts] DIR...`, `--chain DIR...` or `--control DIR` -/
 def main (args : List String) : IO UInt32 := do
   if let ["--control", dir] := args then return ← compareControl dir
+  if let "--chain" :: dirs := args then
+    for dir in dirs do IO.println (← chain dir).compress
+    return 0
   let (forge, dirs) := match args with
     | "--verdicts" :: rest => (false, rest)
     | dirs => (true, dirs)

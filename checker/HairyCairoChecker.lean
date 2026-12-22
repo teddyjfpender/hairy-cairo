@@ -114,6 +114,8 @@ import HairyCairoChecker.Math.GasRead
 import HairyCairoChecker.Opt.Concrete
 import HairyCairoChecker.Target.ContainControls
 import HairyCairoChecker.Target.Joined
+import HairyCairoChecker.Target.Length
 import HairyCairoChecker.Target.Metered
+import HairyCairoChecker.Target.Pass
 import HairyCairoChecker.Target.Realize
 import HairyCairoChecker.Target.Replay

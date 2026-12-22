@@ -1,4 +1,5 @@
 import HairyCairoChecker.Target.Metered
+import HairyCairoChecker.Target.Pass
 import HairyCairoChecker.Target.Realize
 import HairyCairoChecker.Target.Replay
 import HairyCairoChecker.Math.Redeposit
@@ -20,7 +21,10 @@ import HairyCairoChecker.Sha256
    return the same values or the same panic words, and use as many range checks.
 7. A program that can panic is refused if a panic result has another name, identifier, module or
    order of variants, no name, or a second declaration. Another type argument in the name is accepted.
-8. An artifact with other gas amounts, changed alike in the code, the certificate and the proposed
+8. Which end-to-end claim holds (`segment`), with the bound on the steps that `paces` computes. The
+   runs of point 6 must stay below it, and `returned` must read the values that the runner reports.
+   A bound that is one too small somewhere must be refused.
+9. An artifact with other gas amounts, changed alike in the code, the certificate and the proposed
    metadata, passes the typing gate but not the class, which computes the amounts.
 
   cd checker && lake env lean --run ../tools/check_target.lean SIERRA CASM CERT COSTS RUN [TESTS]
@@ -163,6 +167,7 @@ example (p : V1.Sierra) (A : Artifact) (base : Nat) :
 /-- Execute the reference prover on each call and compare it with the runner. -/
 def rehearse (p : V1.Sierra) (mode : Semantic.Mode) (A : Artifact) (calls : List Call) :
     Except String Nat := do
+  let ns := paces p A
   let ann := annotA p A
   let Q := script p A
   for x in calls do
@@ -174,12 +179,13 @@ def rehearse (p : V1.Sierra) (mode : Semantic.Mode) (A : Artifact) (calls : List
     -- An honest placement: code, stack and range checks in this order, far apart.
     let l : HairyCairoSpec.Target.Layout := ⟨1, 2 ^ 61, 2 ^ 63, 2 ^ 63 + 1⟩
     unless x.rc == 2 ^ 62 do fail "range-check base"
-    let some ⟨τ, _⟩ := follow (HairyCairoSpec.Target.plan ann Q l.base) l.fin 20000 ((abi p).begin A i l e)
+    let some ⟨(n, τ), _⟩ := follow (HairyCairoSpec.Target.plan ann Q l.base) l.fin 20000 ((abi p).begin A i l e)
       | fail "the reference prover does not complete"
+    unless !paced p A ns || n ≤ stepBound p A ns f do fail s!"{n} steps"
     let some cells := HairyCairoSpec.Target.result (abi p) i τ.mem τ.reg | fail "no result"
     let values ← match decode p mode f (some cells) with
-      | .outcome (.success _) =>
-        if x.panics then fail "only the runner panics" else pure (cells.map (·.val))
+      | .outcome (.success vs) =>
+        if x.panics then fail "only the runner panics" else pure ((returned p mode f vs).map (·.val))
       | .outcome _ => do
         unless x.panics do fail "only the reference prover panics"
         let [lo, hi] := cells.drop (cells.length - 2) | fail "no payload"
@@ -187,11 +193,28 @@ def rehearse (p : V1.Sierra) (mode : Semantic.Mode) (A : Artifact) (calls : List
           | fail "unset payload"
         pure (words.map (·.val))
       | _ => fail "unreadable result"
-    let same := if x.panics then values == x.values else x.values.isSuffixOf values
-    unless same do fail s!"values {values}, runner {x.values}"
+    unless values == x.values do fail s!"values {values}, runner {x.values}"
     let used := ((abi p).slot i).bind fun q => (cells[cells.length - q]?).map (·.val - x.rc)
     unless used.getD 0 == x.checks do fail s!"range checks {used}, runner {x.checks}"
   return calls.length
+
+/-- The strongest end-to-end claim for a covered artifact, and the bounds for its functions. -/
+def segment (p : V1.Sierra) (A : Artifact) (mode : Semantic.Mode) (table : Gas.Costs)
+    (h : Covered p table A mode) : Except String (List (String × Json)) := do
+  let ns := paces p A
+  let bounded := paced p A ns
+  -- Lower one bound at a time. The bound of an instruction that nothing needs may fall.
+  let starts := (List.range ns.size).filter (tableOf p A).start
+  if bounded then
+    for o in starts do
+      if paceOk (tableOf p A) (fun x => if x == o then 0 else ns[x]?.getD 0) then
+        throw s!"no steps needed at {o}"
+  let name ← match h.passes, mode with
+    | .ok _, .deterministic => pure "exact"
+    | .ok _, .family => pure "up to panic data"
+    | .error e, _ => pure s!"sound only: {e}"
+  return [("segment", .str name), ("bounded", .bool bounded),
+    ("bounds", Lean.toJson (if bounded then p.funcs.map (stepBound p A ns) else []))]
 
 /-- Replace a decimal string everywhere. -/
 partial def rewrite (old new : String) : Json → Json
@@ -341,10 +364,12 @@ def one (s c t k r : String) (tests : Option String) : Except String Json := do
       let run ← Json.parse r
       compare p md mode (← entry p (← Json.parse s) run) run
   match enroll p c t table with
-  | .ok ⟨(mode, A), _⟩ =>
+  | .ok ⟨(mode, A), _, covered⟩ =>
+    let claim ← segment p A mode table covered
     let forged ← if mode = Semantic.Mode.family then redeclared p c t md else pure 0
     let row ← finish (if mode = Semantic.Mode.deterministic then "deterministic" else "family") A view
       fun f args => (call p md mode f args).toOption.map fun o x => o.render x
+    let row := claim.foldl (fun r x => r.setObjVal! x.1 x.2) row
     return ((row.setObjVal! "calls" (.num (← rehearse p mode A tests.calls))).setObjVal!
       "repriced" (.bool (← repriced p casm cert table md))).setObjVal! "redeclared" (.num forged)
   | .error typing =>
@@ -353,7 +378,7 @@ def one (s c t k r : String) (tests : Option String) : Except String Json := do
       let ⟨(k, r), _⟩ ← enrollMetered p c t md rates
       let A : Artifact := ⟨c, t, md, r⟩
       let name := match k with | .netRefund => "metered-loop" | .entryReserve => "metered-network"
-      return finish name A view fun f args =>
+      return (·.setObjVal! "segment" (.str "sound only, with headroom")) <$> finish name A view fun f args =>
         if Admits (headroom (A := A) rates k f) (counter args) then
           match k with
           | .netRefund => (Charged.evaluate rates f args).toOption.map (·.render)

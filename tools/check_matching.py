@@ -6,6 +6,10 @@ Compile every corpus program with the native compiler, produce a witness, and re
 program forgeries of check_lir.py. Without gas metering, also run `certify`, which combines the
 semantic gate with the witness, and compare the control program with the one proved in Lean. This
 suite is not part of `make check` and changes no receipt.
+
+`--suite chain` compiles the same Sierra on to CASM with both backends and reports, for every corpus
+program and route, which claim from Lowered to CASM follows from `Target/Pass.lean`. The result is
+compared with tools/pass_chain.json. Use --update after a reviewed change.
 """
 
 from __future__ import annotations
@@ -82,6 +86,47 @@ def compile_all(args, names, mode, work):
     return result
 
 
+def named(x):
+    """A Sierra document with declarations referred to by name. The two compilers number them differently."""
+    if isinstance(x, list):
+        return [named(y) for y in x]
+    if not isinstance(x, dict):
+        return x
+    if x.keys() == {"id", "debug_name"} and x["debug_name"] is not None and isinstance(x["id"], int):
+        return x["debug_name"]
+    return {k: named(y) for k, y in x.items()}
+
+
+def check_chain(args, names):
+    """Which programs have one claim from native Lowered blocks to CASM, on each route."""
+    result, same = {}, []
+    with tempfile.TemporaryDirectory(prefix="hc-chain-") as tmp:
+        folders = compile_all(args, names, "metered", Path(tmp))
+        for name, folder in folders.items():
+            sierra = folder / "sierra.json"
+            run(args.oracle, "gas-costs", sierra, "-o", folder / "costs.json")
+            for route, tool in (("rust", [args.rust, "compile"]), ("haskell", [args.hs, "compile-sierra"])):
+                run(*tool, sierra, "-o", folder / f"{route}.casm.json", "--cert-v1", folder / f"{route}.cert.json",
+                    "--claims", "registry", "--target-cairo", UPSTREAM_VERSION)
+            corpus = REPO / f"build/targets/{UPSTREAM_VERSION}/corpus/{name}/program.sierra.json"
+            if named(json.loads(sierra.read_bytes())) == named(json.loads(corpus.read_bytes())):
+                same.append(name)
+        for name, row in zip(folders, examine(folders.values(), "--chain")):
+            print(name, json.dumps(row), file=sys.stderr)
+            require(row["witness"], f"{name}: witness refused")
+            result[name] = {route: row[route]["segment"] for route in ("rust", "haskell")}
+    record = REPO / "tools/pass_chain.json"
+    if args.update:
+        record.write_text(json.dumps(result, indent=1, sort_keys=True) + "\n")
+    print(json.dumps({"programs": len(result), "witnesses": len(result), "same_sierra_as_corpus_up_to_ids": len(same),
+                      **{route: dict(sorted(Counter(x[route] for x in result.values()).items()))
+                         for route in ("rust", "haskell")}}, indent=1))
+    expected = json.loads(record.read_bytes())
+    wrong = [f"{n}: {result.get(n)}, recorded {expected.get(n)}" for n in sorted(expected.keys() | result.keys())
+             if result.get(n) != expected.get(n)]
+    require(not wrong, "\n".join(["the chain differs from tools/pass_chain.json", *wrong]))
+
+
 def check_control(args, work):
     """The Lean control must still be what the compiler produces."""
     folder = compile_all(args, {"pick": CONTROL}, "unmetered", work)["pick"]
@@ -116,11 +161,17 @@ def program_forgeries(case, folder, work):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--hs", required=True, type=Path)
-    parser.add_argument("--suite", choices=["focused", "corpus"], default="focused")
+    parser.add_argument("--suite", choices=["focused", "corpus", "chain"], default="focused")
+    parser.add_argument("--oracle", type=Path, default=REPO / "rs/target/release/hc-oracle")
+    parser.add_argument("--rust", type=Path, default=REPO / "rs/target/release/hc")
+    parser.add_argument("--update", action="store_true", help="with --suite chain, rewrite tools/pass_chain.json")
     parser.add_argument("--report", type=Path)
     args = parser.parse_args()
     args.hs = args.hs.resolve()
     sources = inventory(UPSTREAM_VERSION)
+    if args.suite == "chain":
+        corpus = REPO / f"build/targets/{UPSTREAM_VERSION}/corpus"
+        return check_chain(args, {n: x for n, x in sources.items() if (corpus / n).is_dir()})
     names = {n: sources[n] for n in (check_lir.FOCUS if args.suite == "focused" else sorted(sources))}
     failures, seen, totals, rows, digest = [], Counter(), Counter(), [], sha256()
     with tempfile.TemporaryDirectory(prefix="hc-matching-") as tmp:

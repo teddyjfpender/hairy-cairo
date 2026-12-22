@@ -455,8 +455,9 @@ These use the words of the accepted `u8` artifact and are in
   memory.
 - **Other definitions of accepted runs.** `Target.platform` states the accepted runs of
   [chapter 21](21-target-progress.md) as a `Platform`, and `accepts_iff` proves that they are the same.
-  `direct_iff` compares them with `direct` (section 21.11). There is no `EndToEnd` instance for
-  `Target.platform` yet.
+  `direct_iff` compares them with `direct` (section 21.11). Section 21.12 has
+  `EndToEnd` instances for `Target.platform`, and two weaker claims with their own names:
+  `UpToPanicData` and `SoundOnly`.
 - **Linking.** The claim for a contract that calls others is conditional on its interface. Section
   19.8 discharges the interface, for a given host and given callees.
 

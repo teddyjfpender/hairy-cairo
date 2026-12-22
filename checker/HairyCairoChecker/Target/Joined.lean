@@ -90,19 +90,24 @@ theorem lowest_level {inv : Input p → Nat × List Refine.Value} (names : Names
   | some o => exact answers o
   | none => exact fails
 
+/-- What is preserved down to the lowest level is preserved down to the meaning used by `Whole`. -/
+theorem to_meaning {B : Type} {s : Semantics B (Input p) O} {b : B}
+    {inv : Input p → Nat × List Refine.Value} (names : Names p inv)
+    (priced : gasOf p table = .ok md)
+    (up : Preserves s ((lowest legal md inv).semantics.through fun i b => view i (some b.2)) b p)
+    (d : Defined (sierra (meaning p) view) table) : Preserves s (sierra (meaning p) view) b table :=
+  have same := lowest_level (legal := legal) (view := view) names priced
+  ⟨up.source, d.legal, d.safe, fun i o run => up.reflect i o (((same i).1 o).mpr run),
+    fun i o run => ((same i).2 (some o)).mp (up.realize i o run)⟩
+
 /-- **A pass in front of `Whole`.** What is preserved down to the Sierra program is preserved down to
 the machine. `up` can come from `Matching.covered_blocks` by `Preserves.through`. -/
 theorem Whole.after {B : Type} {s : Semantics B (Input p) O} {b : B}
     {inv : Input p → Nat × List Refine.Value} (names : Names p inv)
     (priced : gasOf p table = .ok md)
     (up : Preserves s ((lowest legal md inv).semantics.through fun i b => view i (some b.2)) b p)
-    (h : Whole p table A view π) : Preserves s (casm (abi p) view π) b A := by
-  have same := lowest_level (legal := legal) (view := view) names priced
-  have mid : Preserves s (sierra (meaning p) view) b table :=
-    ⟨up.source, h.source.legal, h.source.safe,
-      fun i o run => up.reflect i o (((same i).1 o).mpr run),
-      fun i o run => ((same i).2 (some o)).mp (up.realize i o run)⟩
-  exact mid.trans h
+    (h : Whole p table A view π) : Preserves s (casm (abi p) view π) b A :=
+  (to_meaning names priced up h.source).trans h
 
 end HairyCairoChecker.V1.Target
 
