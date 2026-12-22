@@ -113,6 +113,10 @@ def head (t : T) : M T := do let s ← get; return follow s.sub (s.sub.length + 
 /-- Solves one unknown. -/
 def solve (k : Nat) (t : T) : M Unit := modify fun s => { s with sub := (k, t) :: s.sub }
 
+/-- The unknown `k` is the type of a number without a suffix. -/
+def number (k : Nat) : M Bool := do
+  return (← get).lits.any fun | .var j => j = k | _ => false
+
 /-- Makes two types equal. -/
 def unify : Nat → T → T → M Unit
   | 0, _, _ => unsupported "a type that is too deep"
@@ -121,7 +125,9 @@ def unify : Nat → T → T → M Unit
       | .never, .never => return ()
       -- Upstream lets a jump stand for a value in more places than this reader.
       | .never, _ | _, .never => unsupported "a jump where a value is needed"
-      | .var i, .var j => if i = j then return () else solve i (.var j)
+      -- The unknown of a number stays, so that `number` can recognise it.
+      | .var i, .var j =>
+          if i = j then return () else if ← number i then solve j (.var i) else solve i (.var j)
       | .var i, t | t, .var i => solve i t
       | .felt, .felt | .bool, .bool => return ()
       | .int s, .int t => unless s = t do invalid s!"`{s.name}` where `{t.name}` is needed"
@@ -148,6 +154,43 @@ def join (a b : T) : M T := do
   | .never, _ => return b
   | _, .never => return a
   | _, _ => same a b; return a
+
+/-! ## Open types
+
+Upstream infers types with a solver that looks for impls, and it looks at some types before their
+unknowns are solved. `unify` cannot copy that. So an unknown type has to be solved inside the
+expression that made it. Only the type of a number may stay unknown for longer, and then the reader
+looks at no method and no conversion of that number. -/
+
+/-- The type has an unknown part that is not the type of a number. -/
+def isOpen : Nat → T → M Bool
+  | 0, _ => return true
+  | n + 1, t => do
+      match ← head t with
+      | .var k => return !(← number k)
+      | .nonzero t | .option t => isOpen n t
+      | .result t e => return (← isOpen n t) || (← isOpen n e)
+      | .tup ts => return (← ts.mapM (isOpen n)).any id
+      | _ => return false
+
+/-- Refuses a type that is still open. `what` needs it. -/
+def closed (what : String) (t : T) : M Unit := do
+  if ← isOpen 60 t then unsupported s!"{what} with a type that is not known yet"
+
+/-- The way from a type to its solution passes the type of a number without a suffix. -/
+def viaNumber (sub : List (Nat × T)) (lits : List Nat) : Nat → T → Bool
+  | n + 1, .var k => lits.contains k || match sub.lookup k with
+      | some t => viaNumber sub lits n t
+      | none => false
+  | _, _ => false
+
+/-- The type of a value whose methods or conversions matter. It was not inferred for a number. -/
+def receiver (what : String) (t : T) : M T := do
+  let s ← get
+  let lits := s.lits.filterMap fun | .var k => some k | _ => none
+  if viaNumber s.sub lits (s.sub.length + 1) t then
+    unsupported s!"{what} of a number without a suffix"
+  head t
 
 /-- The end of a loop body gives no value. Upstream compares its type as written and solves
 nothing for it (`expr/compute.rs:2392`), so a type that only turns out to be `()` is not enough. -/
@@ -261,7 +304,9 @@ def literal (c : Ctx) (z : Int) (suffix : Option String) : M (Expr × T) := do
     | none => fresh
     | some s => match suffixType s with
         | some t => pure t
-        | none => invalid s!"literal suffix `{s}`"
+        | none =>
+            if s = "u256" then unsupported "a number of type `u256`"
+            invalid s!"literal suffix `{s}`"
   modify fun s => { s with lits := t :: s.lits }
   let fits (t : IntTy) (ok : Bool) : M (Expr × T) → M (Expr × T) := fun k =>
     if t.has z && ok then k else invalid s!"{z} is not a value of its type"
@@ -298,6 +343,7 @@ where
 
 /-- `e.into()` from `s` to `t`. A type converts into itself, as in `TIntoT`. -/
 def into (c : Ctx) (e : Expr) (s t : T) : M Expr := do
+  let _ ← receiver "`into`" s
   modify fun st => { st with conversions := s :: t :: st.conversions }
   match ← head s, ← head t with
   | .int a, .int b =>
@@ -317,6 +363,7 @@ def into (c : Ctx) (e : Expr) (s t : T) : M Expr := do
 
 /-- `e.try_into()` from `s` to `Option<t>`. A conversion that cannot fail gives `Some`. -/
 def tryInto (c : Ctx) (e : Expr) (s t : T) : M Expr := do
+  let _ ← receiver "`try_into`" s
   modify fun st => { st with conversions := s :: t :: st.conversions }
   match ← head s, ← head t with
   | .int a, .int b =>
@@ -426,6 +473,8 @@ def nameable (x : String) : M Unit := do
   if x ∈ ["Some", "None", "Ok", "Err"] then unsupported s!"`{x}` as a name"
   if x.toList.take 5 = ['e', 'x', 't', 'e', 'r'] then
     unsupported "a name that starts with `exter`, like a Cairo keyword"
+  -- `array!` declares `__array_builder_macro_result__` around its elements.
+  if x.toList.take 2 = ['_', '_'] then unsupported "a name that starts with `__`, like in macros"
 
 /-- The variables of a pattern for a value of type `t` at `p`. The pattern must always match. Cairo
 allows others only inside `match`, `if let` and `while let`, which is what `nested` says. -/
@@ -442,7 +491,7 @@ def bindings (g : Globals) (nested : Bool) : Nat → Pat → T → Place → M (
             bindings g nested n q s { p with path := p.path ++ [k] }
           return parts.flatten
       | .struct x fs _ =>
-          let some k := g.types.findIdx? (·.name = x) | invalid s!"unknown struct `{x}`"
+          let some k := g.types.findIdx? (·.name = x) | unsupported s!"struct `{x}`"
           same t (.user k)
           let members ← fields g (.user k)
           unless fs.length = members.length do invalid s!"a pattern with other fields than `{x}`"
@@ -458,10 +507,11 @@ def bindings (g : Globals) (nested : Bool) : Nat → Pat → T → Place → M (
           if nested then unsupported "an enum variant inside another pattern"
           invalid "a pattern that may not match"
 
-/-- `bindings` with distinct names. -/
+/-- `bindings` with distinct names. Every variable gets a type without open parts. -/
 def binders (c : Ctx) (nested : Bool) (p : Pat) (t : T) (place : Place) : M (List Var) := do
   let vs ← bindings c.globals nested 60 p t place
   unless decide ((vs.map (·.name)).Nodup) do invalid "a name twice in a pattern"
+  for v in vs do closed s!"the variable `{v.name}`" v.ty
   return vs
 
 /-- The enum part of a refutable pattern: variant, payload type and payload pattern. -/
@@ -531,7 +581,8 @@ def expr (n : Nat) (c : Ctx) (e : Ex) : M (Expr × T) :=
           match ← enumOf c.globals xs with
           | some t =>
               let (k, s) ← variant c.globals t xs
-              same s .unit
+              -- Upstream compares the payload as it is declared (`expr/compute.rs:4335`).
+              unless s matches .tup [] do invalid s!"`{"::".intercalate xs}` without its value"
               return (.lit (.enm k .unit), t)
           | none => unsupported s!"name `{"::".intercalate xs}`"
       | .field e' x =>
@@ -562,6 +613,7 @@ def expr (n : Nat) (c : Ctx) (e : Ex) : M (Expr × T) :=
               return (.prim p [e], t)
           | "!", _ =>
               let (e, t) ← expr n c e
+              closed "`!`" t
               same t .bool
               return (.prim .not [e], .bool)
           | _, _ => unsupported s!"prefix `{op}`"
@@ -612,7 +664,7 @@ def structure' (n : Nat) (c : Ctx) (x : String) (fs : List Init) : M (Expr × T)
   match n with
   | 0 => unsupported "an expression that is too deep"
   | n + 1 => do
-      let some k := c.globals.types.findIdx? (·.name = x) | invalid s!"unknown struct `{x}`"
+      let some k := c.globals.types.findIdx? (·.name = x) | unsupported s!"struct `{x}`"
       let members ← fields c.globals (.user k)
       let one (y : String) (e : Ex) : M (String × Nat × Expr) := do
         match members.findIdx? (·.1 = y), members.lookup y with
@@ -652,6 +704,9 @@ def infix' (n : Nat) (c : Ctx) (op : String) (a b : Ex) : M (Expr × T) :=
       if op ∈ ["+=", "-=", "*=", "/=", "%="] then
         let (p, t) ← target c a
         let (e, s) ← expr n c b
+        -- `AddAssign` and the others have a type for each side. `T` is known on the left, because
+        -- only a number may have an open type there. Then one impl fits.
+        closed s!"`{op}`" t
         same s t
         let op := (op.toList.take 1).foldl String.push ""
         let q ← pick c s!"`{op}`" t (operator op)
@@ -733,7 +788,7 @@ def method (n : Nat) (c : Ctx) (e : Ex) (m : String) (args : List Ex) : M (Expr 
       | "into", [] => let t ← fresh; return (← into c e s t, t)
       | "try_into", [] => let t ← fresh; return (← tryInto c e s t, .option t)
       | _, _ => pure ()
-      match ← head s with
+      match ← receiver s!"`{m}`" s with
       | .var _ => unsupported s!"a type annotation is needed before `{m}`"
       | .option t => match m, args with
           | "unwrap", [] =>
@@ -826,7 +881,7 @@ def block (n : Nat) (c : Ctx) (b : List Stmt) : M (Expr × T) :=
         let (e, s) ← expr n c e
         if let .never ← head s then unsupported "`let` with a value that never exists"
         if let some t := t then same s t
-        let vs ← binders c false p s ⟨c.depth, []⟩
+        let vs ← binders c false p (t.getD s) ⟨c.depth, []⟩
         let (r, u) ← block n (c.enter vs) rest
         return (.letE (← ty c s) e r, u)
       match b with
@@ -879,7 +934,8 @@ def function (g : Globals) (d : FnSig) (b : List Stmt) (fuel : Nat) : Except Ref
   let solution : M Unit := do
     let _ ← body g false d b fuel
     for t in (← get).conversions do
-      if let .var _ ← head t then unsupported "a conversion between types that are not known"
+      let t ← match ← head t with | .nonzero t => head t | t => pure t
+      if let .var _ := t then unsupported "a conversion between types that are not known"
     for t in (← get).lits do
       if let .var k ← head t then solve k .felt
   let (_, s) ← solution.run {}
@@ -979,7 +1035,8 @@ def program (u : SourceUnit) (fuel : Nat) : Except Refusal Program := do
   let P := ds.zipIdx.map fun (d, k) => { d with site := Program.cyclic ds k }
   for (d, as, _) in P.zip bodies do
     if d.site && as.any (·.args = ["always"]) then
-      throw (.invalid "`inline(always)` on a function that may call itself")
+      -- Upstream does not count calls that it never reaches, so some of these files are legal.
+      throw (.unsupported "`inline(always)` on a function that may call itself")
   return P
 
 end HairyCairoSpec.Cairo.Elab

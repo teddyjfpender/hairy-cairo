@@ -302,7 +302,7 @@ example : broken "#[derive(Copy, Drop)] struct A { a: u8 }\n\
     #[derive(Copy, Drop)] struct B { a: u8 }\n\
     fn f(x: A) -> B { x }" = true := by decide +kernel
 
-/-! `inline(always)` cannot stand on a call cycle, and `derive` declares an `impl` whose name can
+/-! `inline(always)` is not read on a call cycle, and `derive` declares an `impl` whose name can
 collide. The same texts without the mistake are read. -/
 
 /-- A function that calls itself, with an attribute. -/
@@ -311,10 +311,12 @@ abbrev again (attr : String) : String :=
 /-- A type with an `impl` for each trait, and another declaration. -/
 abbrev beside (other : String) : String := "#[derive(Copy, Drop)] struct A { a: u8 }\n" ++ other
 
-example : broken (again "#[inline(always)]") = true ∧
+example : refusal (again "#[inline(always)]") =
+      some (.unsupported "`inline(always)` on a function that may call itself") ∧
     refusal (again "#[inline(never)]") = none := by decide +kernel
-example : broken ("#[inline(always)] fn g(x: u8) -> u8 { f(x) }\n\
-    fn f(x: u8) -> u8 { if x == 0 { 0 } else { g(x - 1) } }") = true := by decide +kernel
+example : refusal ("#[inline(always)] fn g(x: u8) -> u8 { f(x) }\n\
+    fn f(x: u8) -> u8 { if x == 0 { 0 } else { g(x - 1) } }") =
+    some (.unsupported "`inline(always)` on a function that may call itself") := by decide +kernel
 /-- Only a function on the cycle itself is refused. -/
 example : refusal ("#[inline(always)] fn g(x: u8) -> u8 { f(x) }\n" ++ again "") = none := by
   decide +kernel
@@ -367,6 +369,40 @@ example : refusal (f8 "loop { if x > 3 { break { return 1; }; } break 5; }") =
 /-- Cairo drops the value of a block without a semicolon. The reader refuses it. -/
 example : refusal (f8 "{ 5_u8 } x") =
     some (.unsupported "a block whose value is not used") := by decide +kernel
+
+/-! A type is known where the expression ends that made it, and only a number may wait longer. A
+compound assignment has a type for each side, so the right side says nothing about the left one. -/
+
+/-- The variable that these texts leave open. -/
+abbrev waits (x : String) : Option Refusal :=
+  some (.unsupported ("the variable `" ++ x ++ "` with a type that is not known yet"))
+
+example : refusal (f8 "let mut n = x.into(); n *= 1_u16; 5") = waits "n" ∧
+    refusal (f8 "let mut y = None.unwrap(); y -= 1_u16; 5") = waits "y" ∧
+    refusal (f8 "let y = None; let _z: Option<u8> = y; x") = waits "y" ∧
+    refusal (f8 "let mut n = 1; n *= x; n") = none ∧
+    refusal (f8 "let mut n: u16 = x.into(); n *= 1_u16; 5") = none := by decide +kernel
+example : refusal ("use core::num::traits::WrappingAdd;\n" ++
+      f8 "let mut n = 1; n += x; n.wrapping_add(x)") =
+    some (.unsupported "`wrapping_add` of a number without a suffix") := by decide +kernel
+
+/-! A variant without its value is a value only if its payload is declared as `()`. -/
+
+example : broken "fn f() -> Result<(), u8> { Ok }" = true ∧
+    broken "fn f() -> Option<()> { Option::Some }" = true ∧
+    broken (f8 "if Some == Some(()) { x } else { 1 }") = true ∧
+    refusal "fn f() -> Option<()> { None }" = none ∧
+    refusal "fn f() -> Result<(), u8> { Ok(()) }" = none := by decide +kernel
+
+/-! `array!` declares a variable around its elements, and `u256` is legal but not read. -/
+
+example : refusal ("fn f(__array_builder_macro_result__: felt252) {\n\
+      panic(array![__array_builder_macro_result__]) }") =
+    some (.unsupported "a name that starts with `__`, like in macros") := by decide +kernel
+example : refusal (f8 "let _y = 5_u256; x") = some (.unsupported "a number of type `u256`") ∧
+    refusal (f8 "let _y = u256 { low: 1, high: 2 }; x") = some (.unsupported "struct `u256`") ∧
+    refusal (f8 "let u256 { low: _, high: _ } = x; x") = some (.unsupported "struct `u256`") := by
+  decide +kernel
 
 /-- A refused text has no meaning. -/
 example : ¬ Source.Defined (meaning (bytes "const N: u8 = 1;") .unmetered .free)
