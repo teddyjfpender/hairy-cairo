@@ -62,18 +62,20 @@ MANIFESTS = {
 # rules over the new opaque handle domains); none lost coverage.
 # The digest includes the rules version, so it also separates receipt-free
 # from receipt-bound rows: packet, cursor and dispatch rows carry their own versions.
-# The 2.22.0 pins were measured with the generic operation families and the
-# opaque handle domains together. The legacy 2.19.6 pins were not remeasured
+# The 2.22.0 pins were measured after all six branches of the third integration
+# pass met. Against the previous pins 4,604 reference and 4,615 native rows
+# changed their rule version (packet, cursor and dispatch rules); no invocation
+# gained or lost coverage. The legacy 2.19.6 pins were not remeasured
 # after the two met: they are the generic-operation branch's values.
 REFERENCE_OPERATIONS = {
     "2.19.6": "859b61fd5d8c94361664cb74cc7451fa5f179ec47b61356d0198aa0b5a17632e",
-    "2.22.0": "68298711e36bd60c16a59f08042738419e079a004a50b880faaea7c809efdeeb",
+    "2.22.0": "9d3e8498cbac8c1acee1b909fe444382e26ce0c3187158bc85ffc583961e4fc3",
 }
 # Native IDs, order and declarations can differ from the reference. Bind
 # assignments to each reviewed native Sierra image under its release.
 NATIVE_OPERATIONS = {
     "2.19.6": "8b5948ef8716d28dcab2a3e67fc6d48c039ac06b85881211a86fcbcdee6feaff",
-    "2.22.0": "608e0c11d12b6c0ad4a0ff33cf6e0ec482484be1fdbca1fdd0c99ea307f89274",
+    "2.22.0": "99fb211e4c5853281e9e036593950a738ad0621f03adffc37d8686e8e9b5ee6c",
 }
 ROUTES = ("reference", "native")
 
