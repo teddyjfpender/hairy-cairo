@@ -393,7 +393,7 @@ these two contracts in any case: it may be the root of a run, and then no
 allocation of the run backs its argument. [The next section](#arrays-that-cross-calls-allocentry-opt-in)
 covers these programs under a third premise.
 
-Measured on both releases with `hc-check/ownership/v7` receipts (coverage regenerated with this checker, gate
+Measured on both releases with `hc-check/ownership/v8` receipts (coverage regenerated with this checker, gate
 views from `check_release_coverage.gaps_both`, so without the
 policy-independent native replay step). Line counts are totals, with the
 reference and native routes in parentheses:
@@ -404,15 +404,18 @@ reference and native routes in parentheses:
 | 2.22.0 | `alloc.segments` | 0 | 157 (78, 79) | 1120 |
 | 2.22.0 | `alloc.provenance` alone | 161 (80, 81) | 157 (78, 79) | 1281 |
 | 2.22.0 | both | 0 | 22 (11, 11) | 985 |
+| 2.22.0 | both and `alloc.entry` (below) | 0 | 0 | 963 |
 | 2.19.6 | off (default) | 161 (80, 81) | 157 (78, 79) | 1289 |
 | 2.19.6 | `alloc.segments` | 16 (8, 8) | 157 (78, 79) | 1144 |
 | 2.19.6 | `alloc.provenance` alone | 161 (80, 81) | 157 (78, 79) | 1289 |
 | 2.19.6 | both | 16 (8, 8) | 30 (15, 15) | 1017 |
+| 2.19.6 | both and `alloc.entry` (below) | 16 (8, 8) | 16 (8, 8) | 1003 |
 
 The 11 programs left on each 2.22.0 route (`array_ops`, `byte_array`,
 `enum_payloads`, `erc20_event_serde`, `insertion_sort`, `keccak_u256`,
 `multicall_calldata`, `panic_message`, `serde_roundtrip`, `sha256_words`,
-`sha512_block`) fail the append check. In addition, `boxed_enum_gas` does not pass
+`sha512_block`) fail the append check. The check of the next section accepts
+all 11, on both routes. In addition, `boxed_enum_gas` does not pass
 `Write.contractOk`: it jumps through a register (a jump table), which
 `flowOk` refuses. It has no write site, so no line depends on it.
 
@@ -539,6 +542,17 @@ Controls, in
 corpus run ([below](#real-runs-of-the-corpus)). The entry function of every corpus program
 receives builtin pointers and gas, never an array. So those runs test the
 clauses about pointers, and `demo_entry` alone tests the promise about arrays.
+
+**Measured.** On 2.22.0 the 22 array-ownership lines that the two other memory
+ids leave open (11 programs on each route) close under all three, and no
+array-ownership line is left. No other line changes, and with any of the three
+ids off the counts are those without `alloc.entry`. On 2.19.6 the 30 lines become 16:
+8 programs on each route (`boxes_spans`, `byte_array`, `bytes31_ops`,
+`enum_payloads`, `match_enum`, `panic_message`, `sha512_block`,
+`snapshots_bytes31`) already fail `Write.contractOk`, so their allocation
+lines stay open too. The counts are in the tables
+[above](#segment-provenance-allocprovenance-opt-in) and
+[below](#whole-runs-with-dictionaries-arenavalidated-opt-in).
 
 The check refuses programs with `blake2s`, and code that `verifyWrite` refuses
 (`boxed_enum_gas`, which jumps through a register).
@@ -897,14 +911,26 @@ and native routes in parentheses. Dictionary lines are the three scopes above.
 | `alloc.segments`, `alloc.provenance` | 42 (21, 21) | 985 (239, 239) | 42 (21, 21) | 1017 (255, 255) |
 | `alloc.segments`, `arena.validated` | 0 | 1078 (285, 286) | 0 | 1102 (297, 298) |
 | `alloc.provenance`, `arena.validated` | 0 | 1239 (365, 367) | 0 | 1247 (369, 371) |
-| all three | 0 | 943 (218, 218) | 0 | 975 (234, 234) |
+| `alloc.segments`, `alloc.provenance`, `arena.validated` | 0 | 943 (218, 218) | 0 | 975 (234, 234) |
+| `alloc.entry` | 42 (21, 21) | 1281 (386, 388) | 42 (21, 21) | 1289 (390, 392) |
+| `alloc.segments`, `alloc.entry` | 42 (21, 21) | 1120 (306, 307) | 42 (21, 21) | 1144 (318, 319) |
+| `alloc.provenance`, `alloc.entry` | 42 (21, 21) | 1281 (386, 388) | 42 (21, 21) | 1289 (390, 392) |
+| `alloc.segments`, `alloc.provenance`, `alloc.entry` | 42 (21, 21) | 963 (228, 228) | 42 (21, 21) | 1003 (248, 248) |
+| `alloc.entry`, `arena.validated` | 0 | 1239 (365, 367) | 0 | 1247 (369, 371) |
+| `alloc.segments`, `alloc.entry`, `arena.validated` | 0 | 1078 (285, 286) | 0 | 1102 (297, 298) |
+| `alloc.provenance`, `alloc.entry`, `arena.validated` | 0 | 1239 (365, 367) | 0 | 1247 (369, 371) |
+| all four | 0 | 921 (207, 207) | 0 | 961 (227, 227) |
 
 The totals include lines of a program that belong to no route, such as a missing
-paired source proof, so they exceed the sum of the routes. The gate prints 121
+paired source proof, and lines that the route figures leave out (uncovered
+invocations, word settlement and whole-program semantic typing), so they exceed
+the sum of the routes. `alloc.entry` changes a view only together with both
+other memory ids. The gate prints 121
 more lines without a release prefix, in every view: libfunc families whose
 evidence is missing, for example `array_get: missing bridge`. They are in
 neither release's column. With them the gate has 2691 open lines with every
-policy off, 2607 under `arena.validated` and 2039 under all three.
+policy off, 2607 under `arena.validated`, 2123 under the first two memory ids,
+2087 with `alloc.entry` as well, and 2003 under all four.
 
 ### Real runs of the corpus
 
