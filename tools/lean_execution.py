@@ -26,12 +26,13 @@ from ocaml_execution import Execution, PRIME, RET, envelope, require  # noqa: E4
 
 # Source closure from starknet-innovation/cairo-vm-lean at 3872c12d.
 # Other revisions must use the exact same files and dependency pins.
+ROOTS = ("CairoVM.Execution.Deduction", "CairoVM.Runner.Execute", "CairoVM.Memory.Relocation")
 SOURCE_SHA256 = "44b7b18c34ddd721eb766b9e249a7ada4724a658920ec0bf240a851abfccaa9f"
 VERIFICATION = "d0dd8279612a248cbc6bf6d286030bf0bb2a37ff"
 BRIDGE = TOOLS / "cairo_vm_lean.lean"
 
 
-def sources(root):
+def sources(root, roots=ROOTS):
     graph = {}
 
     def visit(module):
@@ -43,18 +44,18 @@ def sources(root):
             visit(dep)
         graph[module] = (src, imports)
 
-    visit("CairoVM.Execution.Deduction")
-    visit("CairoVM.Runner.Execute")
-    visit("CairoVM.Memory.Relocation")
+    for module in roots:
+        visit(module)
     paths = [src for src, _ in graph.values()]
     paths.extend(map(Path, ("lean-toolchain", "lakefile.lean", "lake-manifest.json")))
     entries = [f"{sha256((root / p).read_bytes()).hexdigest()}  {p.as_posix()}\n" for p in sorted(paths)]
     return graph, sha256("".join(entries).encode()).hexdigest()
 
 
-def prepare(root, work):
-    graph, identity = sources(root)
-    require(identity == SOURCE_SHA256, f"unexpected cairo-vm-lean source set: {identity}")
+def prepare(root, work, roots=ROOTS, expected=SOURCE_SHA256, timeout=240):
+    """Compile the pinned closure of `roots` into `work`. Return the Lean executable and its environment."""
+    graph, identity = sources(root, roots)
+    require(identity == expected, f"unexpected cairo-vm-lean source set: {identity}")
     lib = Path(".lake/build/lib/lean")
     verification = root / "upstream/formal-proofs"
     paths = [work, verification / "Stwo" / lib]
@@ -79,7 +80,7 @@ def prepare(root, work):
             pending[dep].result()
         obj = work / src.with_suffix(".olean")
         obj.parent.mkdir(parents=True, exist_ok=True)
-        output = subprocess.run([lean, "-o", obj, src], cwd=root, env=env, timeout=240,
+        output = subprocess.run([lean, "-o", obj, src], cwd=root, env=env, timeout=timeout,
                                 stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True)
         require(output.returncode == 0, f"{src} failed to build: {output.stdout[:1500]}")
 
@@ -89,8 +90,8 @@ def prepare(root, work):
             pending[module] = pool.submit(build, src, deps)
         for future in pending.values():
             future.result()
-    require(sources(root)[1] == identity, "cairo-vm-lean sources changed during build")
-    return [lean, "-DwarningAsError=true", "--run", BRIDGE], env
+    require(sources(root, roots)[1] == identity, "cairo-vm-lean sources changed during build")
+    return lean, env
 
 
 class LeanVM:
@@ -153,7 +154,8 @@ class LeanVM:
 def session(root):
     with tempfile.TemporaryDirectory(prefix="hc-lean-vm-") as tmp:
         work = Path(tmp)
-        command, env = prepare(root.resolve(strict=True), work)
+        lean, env = prepare(root.resolve(strict=True), work)
+        command = [lean, "-DwarningAsError=true", "--run", BRIDGE]
         process = subprocess.Popen(command, cwd=work, env=env, text=True,
                                    stdin=subprocess.PIPE, stdout=subprocess.PIPE)
         try:

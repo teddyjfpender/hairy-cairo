@@ -490,10 +490,10 @@ theorem Step.to_casm {m : Memory} {s : Registers} {b : State} (h : Step m (.of s
     obtain ⟨x, hx⟩ : ∃ x, Casm.nextPc i s (operands m i (.of s)) = some x := by
       unfold Casm.nextPc
       cases hp : i.pcUpdate
-      · exact ⟨_, rfl⟩
+      · simp only [Option.some.injEq, exists_eq']
       · obtain ⟨r, hr⟩ := defined (by simp [hp]); simp [hr]
       · obtain ⟨r, hr⟩ := defined (by simp [hp]); simp [hr]
-      · exact ⟨_, rfl⟩
+      · simp only [Option.some.injEq, exists_eq']
     obtain ⟨y, hy⟩ : ∃ y, Casm.nextAp i s (operands m i (.of s)) = some y := by
       unfold Casm.nextAp
       cases ha : i.apUpdate

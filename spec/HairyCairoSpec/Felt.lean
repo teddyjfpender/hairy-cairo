@@ -143,7 +143,7 @@ theorem inverse?_complete_of_fermat {b : Felt} (h : b.val ^ (PRIME - 1) % PRIME 
     rw [val_mul, powBits_val _ _ _ (by decide), Nat.mul_mod_mod, Nat.mul_comm,
         ← Nat.pow_succ, show (PRIME-2).succ = PRIME-1 by decide, h]
     rfl
-  exact ⟨_, ite_eq_left eq⟩
+  exact ⟨powBits b (PRIME - 2) 252, by simp only [inverse?, eq, ite_true]⟩
 
 /-- The partial quotient used by deferred Sierra references. -/
 def div? (x b : Felt) : Option Felt := (inverse? b).map (x * ·)

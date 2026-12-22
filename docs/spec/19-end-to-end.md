@@ -300,7 +300,8 @@ of fixed length with a given initial state, final `pc` and final `ap`. The step 
 [`Air.Step`](../../spec/HairyCairoSpec/Air/Step.lean) states which transitions a Cairo AIR allows.
 Registers, addresses and values are field elements, and memory is a total function `F → F`. **It is a
 model that needs independent review.** It is not derived from constraints, and no deployed AIR or
-verifier has been verified here. It was written by hand from these sources:
+verifier has been verified here. It was written by hand from these sources. For the first three rows
+`VMAgreement.next_iff` proves that it was copied correctly:
 
 | Clause in `Air/Step` | Source |
 | --- | --- |
@@ -319,7 +320,8 @@ What the sources cover:
   steps and bounded initial registers. Its list of opcodes has no Blake2s and no packed arithmetic.
 - We read the statements of both theorems. We did not build or check either proof, nor compare their
   constraints with a deployed verifier.
-- We know no published proof for the two extension components. S-two computes with registers modulo
+- We have reviewed no proof for the two extension components. cairo-vm-lean has files on their S-two rows,
+  which we have not checked. S-two computes with registers modulo
   `2^31 - 1`. That this makes no difference for the extensions is an assumption of `Step.ext`.
 - The Cairo whitepaper (ePrint 2021/1063) is the source that Avigad et al. formalise. Its text was not
   available for this comparison, so no clause is cited from it directly.
@@ -329,6 +331,11 @@ What the sources cover:
 memory is read and how registers move. They say nothing about the flag table, the packed arithmetic or the
 compression function. An error there is on both sides. `Step.cpu` shares no such definition, except the field
 arithmetic of `Felt`.
+
+An optional build with Mathlib closes part of this gap ([chapter 20](20-machine-models.md)). There `Step.cpu` is
+**proved equal** to the published `NextState`, and the flag table, the packed arithmetic and the
+compression function are compared with the separate definitions of cairo-vm-lean. `make check` does not
+run it.
 
 An instruction of the model is any combination of fifteen flags. Where the flags contradict each other,
 the source leaves a register undefined, and then **every** value is allowed (`free_pc`, `free_ap`, `free_fp`).

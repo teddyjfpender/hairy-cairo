@@ -243,7 +243,8 @@ Such a claim also needs a premise about the machine ([chapter 19](19-end-to-end.
 `Air.Step` is not a second opinion on the opcode extensions. `Step.ext` takes `Casm.decode`,
 `Casm.extUpdates`, `Packed.Holds` and `Blake.compress` from the machine model, so an error in one of them is
 on both sides and no theorem of `Air/Bridge` can find it. Only `Step.cpu`, the original instruction set, is
-written separately.
+written separately. The optional `make test-vm-agreement` ([chapter 20](20-machine-models.md)) compares
+all of them with definitions from other projects. No gate depends on it.
 
 `Addition.fieldCorrect` has the second form. No receipt field, trust policy or release gate reads either
 premise, so neither can reduce a count.

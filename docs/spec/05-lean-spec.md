@@ -213,8 +213,8 @@ greater depth (AIR, builtins, bootloader). `HairyCairoSpec.Casm` is intentionall
 VM model sufficient for refinement proofs. Where the two disagree, that is a finding to
 investigate. The [isolated runner](cairo-vm-lean.md) now tests the two models
 on the same program words. The trust boundary in [ADR 0005](../adr/0005-lean-core-only-trusted-base.md)
-is unchanged. Equivalence of `Casm.Step` and the external VM's transition
-relation for all supported inputs remains open.
+is unchanged. [Chapter 20](20-machine-models.md) compares the two models in one optional Lean build. It
+lists every known difference with a witness. A theorem that relates their steps remains open.
 
 ## 5.7 Verifying additional Sierra programs
 
