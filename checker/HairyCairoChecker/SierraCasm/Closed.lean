@@ -81,7 +81,8 @@ theorem check_sound_core :
 
 When the range-check segment check passed (`Report.rcSegment`), `check_rc` replaces the per-site
 range-check hypothesis by the AIR builtin contract `RcAir` (a trusted assumption), a run shorter
-than `2^64` steps and code loaded at least `2^32` below `2^64`. -/
+than `2^64` steps, code loaded at least `2^32` below `2^64` and, for a program that calls it, the
+runner's return word `RcTail` (a separate trusted assumption). -/
 
 /-- `check_sound_typed` with the range-check premise discharged by `check_rc`. -/
 theorem check_sound_typed_segment {p : Sierra} {c : Casm} {cert : Cert} {md : Meta} {r : Report}
@@ -96,7 +97,7 @@ theorem check_sound_typed_segment {p : Sierra} {c : Casm} {cert : Cert} {md : Me
     (hfinal : (annotOf p c cert md r.envs).RetPc base t.pc) (htfp : t.fp = s₀.fp)
     (hap : ∀ m u, RunS mem ((annotOf p c cert md r.envs).Live mem enabled base s₀.fp) m s₀ u →
       u.ap < 2 ^ 64)
-    (hN : N < 2 ^ 64) (hair : RcAir p f mem s₀ t)
+    (hN : N < 2 ^ 64) (hair : RcAir p f mem s₀ t) (htail : RcTail r c mem base)
     (τ : Typing (strictMeaning p md) ⟨mem, base + c.bytecode.toList.length⟩)
     (initial : τ.holds f.entry (Refine.Env.ofList (f.params.map (·.1)) args)) :
     ∃ vs, Returns (strictMeaning p md) ⟨mem, base + c.bytecode.toList.length⟩ f.entry (Refine.Env.ofList (f.params.map (·.1)) args) vs ∧
@@ -104,7 +105,7 @@ theorem check_sound_typed_segment {p : Sierra} {c : Casm} {cert : Cert} {md : Me
   obtain ⟨hcheck, hcomplete⟩ := checkComplete_ok accepted
   exact check_sound_typed p c cert md r accepted f e hfe args hsizes mem base s₀ t N hload (by omega)
     htotal hpc₀ hap₀ hparams enabled hrun hfinal htfp hap
-    (check_rc hcheck hcomplete hseg hfe hload hbase htotal hpc₀ hap₀ hrun hfinal htfp hap hN hair) τ initial
+    (check_rc hcheck hcomplete hseg hfe hload hbase htotal hpc₀ hap₀ hrun hfinal htfp hap hN hair htail) τ initial
 
 /-- `check_sound_core` with the range-check premise discharged by `check_rc`. -/
 theorem check_sound_core_segment {p : Sierra} {c : Casm} {cert : Cert} {md : Meta} {r : Report}
@@ -119,13 +120,13 @@ theorem check_sound_core_segment {p : Sierra} {c : Casm} {cert : Cert} {md : Met
     (hfinal : (annotOf p c cert md r.envs).RetPc base t.pc) (htfp : t.fp = s₀.fp)
     (hap : ∀ m u, RunS mem ((annotOf p c cert md r.envs).Live mem enabled base s₀.fp) m s₀ u →
       u.ap < 2 ^ 64)
-    (hN : N < 2 ^ 64) (hair : RcAir p f mem s₀ t) (env : List Felt) (source : Core.Expr)
+    (hN : N < 2 ^ 64) (hair : RcAir p f mem s₀ t) (htail : RcTail r c mem base) (env : List Felt) (source : Core.Expr)
     (lower : Core.Lowered (strictMeaning p md) f.entry (Refine.Env.ofList (f.params.map (·.1)) args) env source) :
     ∃ v, Core.evalFelt env source = some v ∧ (stackRef 1).eval mem t = some [v] := by
   obtain ⟨hcheck, hcomplete⟩ := checkComplete_ok accepted
   exact check_sound_core p c cert md r accepted f e hfe args hsizes mem base s₀ t N hload (by omega)
     htotal hpc₀ hap₀ hparams enabled hrun hfinal htfp hap
-    (check_rc hcheck hcomplete hseg hfe hload hbase htotal hpc₀ hap₀ hrun hfinal htfp hap hN hair)
+    (check_rc hcheck hcomplete hseg hfe hload hbase htotal hpc₀ hap₀ hrun hfinal htfp hap hN hair htail)
     env source lower
 
 end HairyCairoChecker.V1

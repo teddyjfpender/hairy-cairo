@@ -3,7 +3,7 @@
   "note": "Declares the opt-in trusted contracts. Nothing here is enabled; the release gate counts a contract row only under --assume (HC_ASSUME).",
   "enabled": [],
   "modules": {
-    "checker/HairyCairoChecker/SierraCasm/RcSound.lean": "0ac928a86ac39f229051e8dd4dc783a68844e33aa80cda0cd788998fd498c4bc"
+    "checker/HairyCairoChecker/SierraCasm/RcSound.lean": "bdaa494a3286993033fc964015029c0ca9c49351b315e27b7565b9280ede9e06"
   },
   "contracts": [
     {
@@ -18,7 +18,22 @@
       "premises": [
         "HairyCairoChecker.V1.RcAir instantiated only for the top-level entry function, with the runner/OS/bootloader passing the range-check segment base and binding the returned RangeCheck pointer to the public stop_ptr",
         "run length N < 2^64 (check_rc hN)",
-        "code placement base + |bytecode| + 2^32 < 2^64 (check_rc hbase)"
+        "code placement base + |bytecode| + 2^32 < 2^64 (check_rc hbase)",
+        "does not cover the runner's return word: an artifact with a runtime_return row (range_segment.runtime_return.required) also needs starknet_os.program_tail"
+      ]
+    },
+    {
+      "id": "starknet_os.program_tail",
+      "family": "starknet_os",
+      "contract": "HairyCairoChecker.V1.RcTail",
+      "module": "checker/HairyCairoChecker/SierraCasm/RcSound.lean",
+      "theorem": "HairyCairoChecker.V1.check_rc",
+      "scopes": [
+        "range_check"
+      ],
+      "premises": [
+        "the word right after the loaded bytecode is RET (HairyCairoChecker.V1.RcTail), written by the runner or the Starknet OS",
+        "closes range_check rows only together with air.range_check, and only for artifacts with a runtime_return row; the runtime_return rows themselves stay open"
       ]
     }
   ]

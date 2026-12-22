@@ -61,6 +61,16 @@ checker/HairyCairoChecker/SierraCasm Automatic AutomaticByte AutomaticOutcome Au
 # range_check rows only through that verdict AND only under --assume
 # air.range_check (HC_ASSUME); by default every range_check row stays open
 # (check_release_coverage.open_premises; RANGE_DISCHARGED pins the verdicts).
+# Trusted assumption (not a module), opt-in policy starknet_os.program_tail,
+# DEFAULT OFF, separate from air.range_check. HairyCairoChecker.V1.RcTail: the
+# word right after the loaded bytecode is RET. The runner or the Starknet OS
+# writes it, the artifact does not contain it. V1.check_rc takes it as a premise
+# only for artifacts with a runtime_return row (Report.rcTail): redeposit_gas,
+# withdraw_gas and get_builtin_costs with runtime prices and local_into_box call
+# that word, and the range-check pointer's path runs through the call. Receipts
+# name it in range_segment.runtime_return. The release gate drops the range_check
+# rows of these artifacts only when BOTH policies are assumed
+# (RANGE_RUNTIME_RETURN pins them). The runtime_return rows stay open under it.
 checker/HairyCairoChecker/SierraCasm Casm Cert Closed Executable Glue Guarantees Json Kernel Linear Messages Obligations RcPlan RcSound Shape Sierra Simulation
 checker/HairyCairoChecker/Source AddTranslation AddressCaller AddressChecks AddressFrames AddressLaw AddressPlan AddressReturn Addresses CallerLaw CompiledAdd CompiledAddresses CompiledConversions CompiledField CompiledGas CompiledPayload CompiledScalar CompiledSplit Constants Construct ConversionFrames ConversionLaw ConversionPlan Conversions DirectCall Equality FieldTranslation FiniteLayouts FiniteTranslation GasBalance GuaranteeFrames Guarantees InvocationPlan Invocations Leaf Metered ProgramProof RangeRun RangeTrace ScalarPrograms SplitLaw Translation Validator
 

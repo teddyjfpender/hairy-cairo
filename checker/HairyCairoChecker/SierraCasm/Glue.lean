@@ -241,6 +241,11 @@ indexed premise list the kernel reconstructs (`check_obligations`). -/
 def Report.openUses (r : Report) : ScopeUses :=
   if r.rcSegment then r.uses.filter (·.2 != .range_check) else r.uses
 
+/-- Whether the program calls the runner's `ret` in the word right after the bytecode: some
+invocation has a `runtime_return` premise. The range-check segment check then follows those calls
+relying on that word, and `V1.check_rc` asks for it as a separate premise (`V1.RcTail`). -/
+def Report.rcTail (r : Report) : Bool := r.uses.any (·.2 == .runtime_return)
+
 /-- Aggregate receipt retained for clients of the original backend. -/
 def Report.scopes (r : Report) : List (String × Nat) := ScopeUses.summary r.uses
 

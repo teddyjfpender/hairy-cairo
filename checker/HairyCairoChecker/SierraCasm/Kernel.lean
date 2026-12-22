@@ -493,10 +493,11 @@ def rcAbi (p : Sierra) (f : SFunc) : Option (CellRef × Nat) :=
   | _, _, _ => none
 
 /-- The range-check certificate derived from the kernel's own annotation with frame facts (the
-annotation `kernelC` validates). Untrusted: `rcSegmentB` checks it. -/
-def rcCertOf (p : Sierra) (c : Casm) (cert : Cert) (md : Meta) (envs : Array (Option Env)) :
-    RcCert :=
-  RcPlan.certOf p (annotOfF p c cert md envs (frmsOf p c cert md envs))
+annotation `kernelC` validates). `tail` says whether it may rely on the runner's `ret` right after
+the bytecode. Untrusted: `rcSegmentB` checks it. -/
+def rcCertOf (p : Sierra) (c : Casm) (cert : Cert) (md : Meta) (envs : Array (Option Env))
+    (tail : Bool) : RcCert :=
+  RcPlan.certOf p (annotOfF p c cert md envs (frmsOf p c cert md envs)) tail
 
 /-- A function's entry, as `Annot.rc_of_segment` and `Annot.rc_of_none` need it: it owns
 itself, starts at offset 0 (or unknown), and either has no carrier or carries the pointer in
@@ -511,10 +512,11 @@ def rcEntryOkB (p : Sierra) (R : RcCert) (f : SFunc) : Bool :=
 /-- **The range-check segment check.** The derived certificate passes the proved check
 `rcValidB` on the kernel's annotation and every function's entry is as `rcEntryOkB` says.
 Then `check_rc` derives the per-site range-check premise of `check_sound` from the AIR builtin
-contract on the ABI cells. -/
-def rcSegmentB (p : Sierra) (c : Casm) (cert : Cert) (md : Meta) (envs : Array (Option Env)) :
-    Bool :=
-  let R := rcCertOf p c cert md envs
+contract on the ABI cells and, when `tail`, from the runner's `ret` after the bytecode. With
+`tail = false` a call of that word fails the check. -/
+def rcSegmentB (p : Sierra) (c : Casm) (cert : Cert) (md : Meta) (envs : Array (Option Env))
+    (tail : Bool) : Bool :=
+  let R := rcCertOf p c cert md envs tail
   rcValidB (annotOfF p c cert md envs (frmsOf p c cert md envs)) R && p.funcs.all (rcEntryOkB p R)
 
 /-- **The checker.** The glue checks, then the entry table, then, for a `complete` certificate,
@@ -536,7 +538,7 @@ def check (p : Sierra) (c : Casm) (cert : Cert) (md : Meta := {}) : Except Strin
       throw "OBL-SOUND: the soundness kernel (calls) rejects the annotation the glue accepted"
     unless decide (r.uses = obligationsFor p c cert md r.envs) do
       throw "OBL-SOUND: proof obligations disagree with the kernel annotation"
-    pure { r with kernel := true, rcSegment := rcSegmentB p c cert md r.envs }
+    pure { r with kernel := true, rcSegment := rcSegmentB p c cert md r.envs r.rcTail }
   else pure r
 
 /-! ## The kernel is sound -/
@@ -647,7 +649,7 @@ private theorem check_linked {p : Sierra} {c : Casm} {cert : Cert} {md : Meta} {
     (∃ r', checkGlue p c cert md = .ok r' ∧ r.envs = r'.envs ∧ entriesOkB p cert true = true ∧
       ((p.callFree md) = true → kernel p c cert md r'.envs = true) ∧
       kernelC p c cert md r'.envs = true) ∧
-    r.uses = obligationsFor p c cert md r.envs ∧ r.rcSegment = rcSegmentB p c cert md r.envs := by
+    r.uses = obligationsFor p c cert md r.envs ∧ r.rcSegment = rcSegmentB p c cert md r.envs r.rcTail := by
   unfold check at h
   cases hg : checkGlue p c cert md with
   | error e => rw [hg] at h; cases h
@@ -686,7 +688,7 @@ theorem check_obligations {p : Sierra} {c : Casm} {cert : Cert} {md : Meta} {r :
 /-- A complete acceptance reports the range-check segment check on the kernel's annotation. -/
 theorem check_rcSegment {p : Sierra} {c : Casm} {cert : Cert} {md : Meta} {r : Report}
     (h : check p c cert md = .ok r) (full : cert.complete = true) :
-    r.rcSegment = rcSegmentB p c cert md r.envs :=
+    r.rcSegment = rcSegmentB p c cert md r.envs r.rcTail :=
   (check_linked h full).2.2
 
 /-- Read back exactly the original site's obligations, including their order.

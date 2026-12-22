@@ -625,6 +625,15 @@ MUTANTS = [
     (RC_EXITS, "stuck_sound", "Felt.ofInt n != 0", "Felt.ofInt n == 0"),
     (RC_EXITS, "stepW_sound", ".test (toEntry d c) true :: fs", ".test (toEntry d c) false :: fs"),
     (RC_FLOW, "rcCarOk_step", "decide (k + usesOn fs c.rcUses ≤ k')", "decide (k ≤ k')"),
+    # Helper calls: the target, the return word, the resumed ap and the exits.
+    (RC_EXITS, "callW_sound", "decide (a.stop ≤ o + v.toNat)", "decide (0 ≤ o + v.toNat)"),
+    (RC_EXITS, "callW_sound", "&& a.ret (o + v.toNat)", "&& a.ret (o + v.toNat + 1)"),
+    (RC_EXITS, "walk_sound", "walk T code fuel (o + ins.size) (d + 2) fs", "walk T code fuel (o + ins.size) (d + 3) fs"),
+    (RC_EXITS, "walk_sound", "T.all (fun a => decide (o < a.stop))", "T.all (fun a => decide (o ≤ a.stop))"),
+    (RC_FLOW, "rcArea_loaded", "|| (R.tail && a == A.words.length)", "|| a == A.words.length"),
+    (RC_FLOW, "rcArea_loaded", "(A.words.drop a).take retInstr.words.length == retInstr.words",
+     "((A.words.drop a).take retInstr.words.length).length == retInstr.words.length"),
+    (RC_FLOW, "rcArea_outside", "some ⟨A.pcOf A.n - A.pcOf i, fun k", "some ⟨0, fun k"),
     # The data-dependent advance of a dictionary squash.
     (RC_LOOP, "squash_pointer", "p.val + x.rc.2 + 2 ≤ r.val", "p.val + x.rc.2 + 3 ≤ r.val"),
     (RC_LOOP, "squashOf_code", "if code = x.push.emit 0 ++ Squash.body ∧",
@@ -992,7 +1001,7 @@ PROOFS = {
           "fieldDowncastImpl_sound", "signedOverflowImpl_sound", "downcastBothImpl_sound",
           "ecFromXImpl_sound", "inverseImpl_sound", "usesOn_sound", "stuck_sound", "stepW_sound",
           "rcCarOk_step", "squash_pointer", "squashOf_code", "groups_space", "trace_advance",
-          "rcSquashOk_facts"}
+          "rcSquashOk_facts", "callW_sound", "walk_sound", "rcArea_loaded", "rcArea_outside"}
 
 
 def trial(path, original, obligation, before, after):

@@ -136,6 +136,7 @@ that each module hash matches and that every id and contract is named in
 | Id | Scopes | Contract | Premises, all assumed together |
 |----|--------|----------|--------------------------------|
 | `air.range_check` | `range_check` | `V1.RcAir` ([`RcSound.lean`](../../checker/HairyCairoChecker/SierraCasm/RcSound.lean)), consumed by `V1.check_rc` | (1) `RcAir`: the received `RangeCheck` pointer `P` is below `2^64` and every cell from `P` to the returned `RangeCheck` pointer is below `2^128`. (2) The run has fewer than `2^64` steps (`hN`). (3) The code is loaded with `base + \|bytecode\| + 2^32 < 2^64` (`hbase`) |
+| `starknet_os.program_tail` | `range_check`, only together with `air.range_check` | `V1.RcTail` ([`RcSound.lean`](../../checker/HairyCairoChecker/SierraCasm/RcSound.lean)), consumed by `V1.check_rc` | The word right after the loaded bytecode is `ret`. Asked only for artifacts with a `runtime_return` row |
 
 **Scope of `air.range_check`.** The AIR constrains the range-check
 builtin segment of the whole execution, from its base to the public
@@ -149,9 +150,47 @@ by this policy. Premise (2) rests on the proof system's maximum trace
 length, which is far below `2^64` steps. Premise (3) is a placement fact
 that the loader must supply. The kernel's verdict and its open list are
 the receipt field `range_segment` (`discharged`, `open_obligations`,
-`theorem`, `receipt_theorem` and `assumption`, which names
-`HairyCairoChecker.V1.RcAir`). With the policy off, every `range_check`
+`theorem`, `receipt_theorem`, `assumption`, which names
+`HairyCairoChecker.V1.RcAir`, and `runtime_return`, described next). With the policy off, every `range_check`
 row stays open even when `discharged` is true.
+
+### Helper calls and the runner's return word
+
+Some libfuncs call a bare `ret` outside the Sierra code to read `pc` or
+`fp`. The range-check pointer must be followed through that call.
+
+| Libfunc | Word called | Where the check gets the `ret` |
+|---|---|---|
+| `redeposit_gas`, `withdraw_gas` and `get_builtin_costs` with runtime prices, `local_into_box` | right after the bytecode | the runner writes it: `V1.RcTail` |
+| `const_as_box` | the first word of a constant segment | the bytecode |
+
+The exit walk (`callW` in `Refine/RcExits.lean`) follows a relative call
+by an immediate to a word at or past the end of the Sierra code that
+`rcRetAt` finds to be `ret`. It resumes after the call with `ap` two
+higher. It refuses a helper with any other word, a call into the Sierra
+code, a call further than the word after the bytecode, and an exit into
+the helpers' area. `tools/check_rc_plan.lean` holds a control for each.
+
+The word after the bytecode is not in the artifact. The segment check
+relies on it only when the receipt has a `runtime_return` row
+(`Report.rcTail`, `V1.rcTail_iff`), and `V1.check_rc` then takes
+`V1.RcTail` as a premise next to `V1.RcAir`. The receipt says so in
+`range_segment.runtime_return` (`required`, `assumption`, `policy`), and
+`inspect_range_segment` refuses a receipt whose `required` disagrees with
+the `runtime_return` rows. The gate drops the `range_check` rows of such
+an artifact only when both `air.range_check` and
+`starknet_os.program_tail` are assumed. The `runtime_return` rows stay
+open under both.
+
+**Jump tables stay refused.** `enum_match` and `enum_boxed_match` with
+more than two variants jump by a selector read from memory. Its validity
+is a typing fact. The simulation proves typing forward, from the range
+checks of earlier sites, and those range checks come from the pointer the
+whole run returns. A run with a bad selector could leave the table for
+any statement and return a smaller pointer, which would leave earlier
+windows outside the checked segment. The code alone does not exclude
+this, so these programs keep their `range_check` rows. On 2.22.0 this
+concerns `boxed_enum_gas`.
 
 ### Range-check cells per path
 

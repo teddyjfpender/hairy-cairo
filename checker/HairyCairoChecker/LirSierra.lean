@@ -188,7 +188,8 @@ theorem check_sound_typed {lir sierra witness : Json} {lh sh : String} {v : Tran
 
 /-- `check_sound` with the range-check premise discharged by `V1.check_rc`: the downstream
 kernel's range-check segment check passed (`Report.rcSegment`), and the AIR range-check builtin
-contract `V1.RcAir` (a trusted assumption) holds for the run. -/
+contract `V1.RcAir` and, for a program that calls it, the runner's return word `V1.RcTail` (two
+trusted assumptions) hold for the run. -/
 theorem check_sound_segment {lir sierra witness : Json} {lh sh : String} {v : Translation}
     (ok : check lir sierra witness lh sh = .ok v) (c : V1.Casm) (cert : Cert)
     (md : Meta) (r : V1.Report) (accepted : checkComplete v.target c cert md = .ok r)
@@ -204,7 +205,8 @@ theorem check_sound_segment {lir sierra witness : Json} {lh sh : String} {v : Tr
     (hfinal : (annotOf v.target c cert md r.envs).RetPc base t.pc) (hfp : t.fp = s₀.fp)
     (hlimit : ∀ m u, RunS mem ((annotOf v.target c cert md r.envs).Live mem enabled base s₀.fp) m s₀ u →
       u.ap < 2 ^ 64)
-    (hN : N < 2 ^ 64) (hair : V1.RcAir v.target f mem s₀ t) :
+    (hN : N < 2 ^ 64) (hair : V1.RcAir v.target f mem s₀ t)
+    (htail : V1.RcTail r c mem base) :
     let l := v.source.layout
     let g := l.scope f.entry
     let h : RunContext := ⟨mem, base + c.bytecode.toList.length⟩
@@ -217,7 +219,7 @@ theorem check_sound_segment {lir sierra witness : Json} {lh sh : String} {v : Tr
   obtain ⟨verified,whole⟩ := checkComplete_ok accepted
   exact check_sound ok c cert md r accepted f e hfe args hsizes mem base s₀ t N hload (by omega)
     htotal hpc hap hparams enabled hrun hfinal hfp hlimit
-    (V1.check_rc verified whole hseg hfe hload hbase htotal hpc hap hrun hfinal hfp hlimit hN hair)
+    (V1.check_rc verified whole hseg hfe hload hbase htotal hpc hap hrun hfinal hfp hlimit hN hair htail)
 
 /-- `check_sound_typed` with the range-check premise discharged by `V1.check_rc`. -/
 theorem check_sound_typed_segment {lir sierra witness : Json} {lh sh : String} {v : Translation}
@@ -236,6 +238,7 @@ theorem check_sound_typed_segment {lir sierra witness : Json} {lh sh : String} {
     (hlimit : ∀ m u, RunS mem ((annotOf v.target c cert md r.envs).Live mem enabled base s₀.fp) m s₀ u →
       u.ap < 2 ^ 64)
     (hN : N < 2 ^ 64) (hair : V1.RcAir v.target f mem s₀ t)
+    (htail : V1.RcTail r c mem base)
     (τ : Typing (strictMeaning v.target md) ⟨mem, base + c.bytecode.toList.length⟩)
     (initial : τ.holds f.entry (Env.ofList (f.params.map (·.1)) args)) :
     let l := v.source.layout
@@ -246,6 +249,6 @@ theorem check_sound_typed_segment {lir sierra witness : Json} {lh sh : String} {
   obtain ⟨verified,whole⟩ := checkComplete_ok accepted
   exact check_sound_typed ok c cert md r accepted f e hfe args hsizes mem base s₀ t N hload (by omega)
     htotal hpc hap hparams enabled hrun hfinal hfp hlimit
-    (V1.check_rc verified whole hseg hfe hload hbase htotal hpc hap hrun hfinal hfp hlimit hN hair) τ initial
+    (V1.check_rc verified whole hseg hfe hload hbase htotal hpc hap hrun hfinal hfp hlimit hN hair htail) τ initial
 
 end HairyCairoChecker.LirSierra

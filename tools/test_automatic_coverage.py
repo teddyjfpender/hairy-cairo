@@ -317,7 +317,9 @@ class TestAutomaticCoverage(TestCase):
 
     def test_range_segment_verdict(self):
         uses = [[3, "deferred"], [4, "range_check"], [9, "range_check"]]
-        good = dict(coverage.RANGE_SEGMENT, discharged=True, open_obligations=[[3, "deferred"]])
+        local = dict(coverage.RANGE_RETURN, required=False)
+        good = dict(coverage.RANGE_SEGMENT, discharged=True, open_obligations=[[3, "deferred"]],
+                    runtime_return=local)
         coverage.inspect_range_segment(uses, good)
         kept = dict(good, discharged=False, open_obligations=uses)
         coverage.inspect_range_segment(uses, kept)
@@ -325,23 +327,48 @@ class TestAutomaticCoverage(TestCase):
                dict(good, open_obligations=[]), dict(good, open_obligations=uses[:2]),
                dict(kept, open_obligations=[[3, "deferred"]]), dict(good, assumption="none"),
                dict(good, theorem="HairyCairoChecker.V1.check_sound"),
-               {k: v for k, v in good.items() if k != "receipt_theorem"}, dict(good, extra=True), None]
+               {k: v for k, v in good.items() if k != "receipt_theorem"}, dict(good, extra=True), None,
+               {k: v for k, v in good.items() if k != "runtime_return"}, dict(good, runtime_return=None),
+               *(dict(good, runtime_return=tail) for tail in (
+                   dict(local, required=True), dict(local, required=0), dict(local, assumption="none"),
+                   dict(local, policy="air.range_check"), dict(local, extra=1), {"required": False}))]
         for probe in bad:
             with self.subTest(probe=probe), self.assertRaisesRegex(ValueError, "range segment"):
                 coverage.inspect_range_segment(uses, probe)
+        # An artifact that calls the runner's return word cannot hide that dependency.
+        called = [[1, "runtime_return"], *uses]
+        tailed = dict(good, open_obligations=called[:2], runtime_return=dict(local, required=True))
+        coverage.inspect_range_segment(called, tailed)
+        self.assertEqual(coverage.range_policies(tailed), {coverage.RANGE_POLICY, coverage.RANGE_TAIL_POLICY})
+        self.assertEqual(coverage.range_policies(good), {coverage.RANGE_POLICY})
+        with self.assertRaisesRegex(ValueError, "hides or invents"):
+            coverage.inspect_range_segment(called, dict(tailed, runtime_return=local))
 
     def test_range_segment_discharges_are_pinned(self):
         uses = [[2, "range_check"]]
         def report(discharged, obligations=uses):
             return dict(obligations=deepcopy(obligations), range_segment=dict(
                 coverage.RANGE_SEGMENT, discharged=discharged,
+                runtime_return=dict(coverage.RANGE_RETURN, required=["runtime_return"] in [u[1:] for u in obligations]),
                 open_obligations=[u for u in obligations if not (discharged and u[1] == "range_check")]))
         rows = [dict(case="left", operations=dict(reference=report(True), native=report(False))),
                 dict(case="right", operations=dict(reference=report(True), native=report(True))),
                 dict(case="plain", operations=dict(reference=report(True, []), native=report(False, [])))]
         pin = {"reference": ["left", "right"], "native": ["right"]}
-        self.assertEqual(coverage.range_discharges(self.version, rows), pin)
-        with patch.object(coverage, "RANGE_DISCHARGED", {self.version: pin}):
+        self.assertEqual(coverage.range_discharges(self.version, rows), (pin, {}))
+        called = deepcopy(rows)
+        called[1]["operations"]["native"] = report(True, [[1, "runtime_return"], *uses])
+        tail = {"native": ["right"]}
+        self.assertEqual(coverage.range_discharges(self.version, called), (pin, tail))
+        # A verdict that starts or stops needing the runner's return word needs review too.
+        for pinned, passing, failing in (({}, rows, called), (tail, called, rows)):
+            with patch.object(coverage, "RANGE_DISCHARGED", {self.version: pin}), \
+                    patch.object(coverage, "RANGE_RUNTIME_RETURN", {self.version: pinned}):
+                coverage.check_range_segments(self.version, passing)
+                with self.assertRaisesRegex(ValueError, "range segment"):
+                    coverage.check_range_segments(self.version, failing)
+        with patch.object(coverage, "RANGE_DISCHARGED", {self.version: pin}), \
+                patch.object(coverage, "RANGE_RUNTIME_RETURN", {self.version: {}}):
             coverage.check_range_segments(self.version, rows[::-1])
             # A program without range rows changes nothing either way.
             changed = deepcopy(rows)
