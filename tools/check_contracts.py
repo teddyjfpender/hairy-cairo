@@ -666,9 +666,11 @@ def controls(args, work, records):
     return out, alone
 
 
-def review(report, coverage, policy):
+def review(report, coverage, policy, o2_run):
     """Why this report is not evidence for this coverage file. The gate calls
-    it, and any defect leaves every id unqualified.
+    it, and any defect leaves every id unqualified. `o2_run` is the runner binary
+    of this build: the report must come from that binary, and without one it is
+    not evidence.
 
     The per-id summary is computed again from the execution records, and the
     records must be exactly the coverage file's 2.22.0 executions."""
@@ -685,6 +687,10 @@ def review(report, coverage, policy):
         need(report["corpus_manifest_sha256"] == profile["manifest_sha256"], "corpus manifest")
         need(report["tools"]["checker_sha256"] == coverage["checker_sha256"], "checked with another hc-check")
         need(report["tools"]["checks_source_sha256"] == digest(CHECKS_SOURCE), "o2-run checks source changed")
+        if o2_run is None or not Path(o2_run).is_file():
+            need(False, "no o2-run binary to compare with (--o2-run)")
+        else:
+            need(report["tools"]["o2_run_sha256"] == digest(o2_run), "checked with another o2-run")
         need(report["tools"]["driver_sha256"] == digest(Path(__file__)), "tools/check_contracts.py changed")
         records = report["executions"]
         found = {(r["case"], r["route"]): r for r in records}
@@ -795,7 +801,7 @@ def main():
     if failed or bad_controls:
         raise SystemExit(f"contract qualification failed: {failed} controls {bad_controls}")
     if not args.cases:
-        for defect in review(json.loads(report_path.read_text()), coverage, policy):
+        for defect in review(json.loads(report_path.read_text()), coverage, policy, args.o2_run):
             raise SystemExit(f"contract qualification report is not usable: {defect}")
     print(f"contract qualification: no failures on the tested runs; unexplained skips {unexplained or 'none'}; "
           f"{CLAIM} Report {report_path}")

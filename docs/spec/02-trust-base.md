@@ -671,8 +671,9 @@ and, for `runtime-checked`, the blocking runtime report
 the coverage file by sha256) shows every program passed with zero
 failures and no unexplained skips. The gate validates that report again
 (`check_contracts.review`): it must cover exactly the coverage file's
-2.22.0 executions and artifacts, use the same `hc-check`, summarise its
-own records correctly and hold every negative control. A report with a
+2.22.0 executions and artifacts, use the same `hc-check` and the same
+`o2-run` binary (`--o2-run`, which `make production-preflight` passes),
+summarise its own records correctly and hold every negative control. A report with a
 defect qualifies nothing. A broken or unverifiable pin leaves
 the id unqualified; a missing report leaves `qualified only` equal to
 `no contracts`; a runtime failure in the report blocks every view.

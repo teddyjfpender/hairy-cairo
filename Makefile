@@ -482,6 +482,7 @@ HC_VIEW ?=
 production-preflight: check
 	$(MAKE) contract-qualification
 	$(PYTHON) tools/check_release_coverage.py $(SCRATCH)/metered-coverage.json $(HC_CHECK) \
+	  --o2-run $(RUNNERS)/release/o2-run \
 	  $(if $(strip $(HC_ASSUME)),--assume $(HC_ASSUME)) $(if $(strip $(HC_VIEW)),--view $(HC_VIEW))
 
 ## ci: require the complete test gate before creating an isolated preview.

@@ -819,6 +819,9 @@ def main():
     parser.add_argument("--qualification", type=Path, default=None,
                         help="blocking runtime contract report (default: contract-qualification.json "
                              "next to the coverage file, if present)")
+    parser.add_argument("--o2-run", type=Path, default=None,
+                        help="the o2-run binary the contract report must come from; without it the "
+                             "report qualifies nothing (its failures still block)")
     parser.add_argument("--summary", type=Path, help="write every view's open lines as JSON")
     parser.add_argument("--policy", action="append", choices=sorted(WEAKER), default=[],
                         help="opt in to a weaker typing contract (default: none). Not a trusted "
@@ -840,7 +843,7 @@ def main():
     if qualification is None and qpath.is_file():
         print(f"Contract report {qpath} is for another coverage file and qualifies nothing", file=sys.stderr)
     if qualification is not None:
-        for defect in (defects := check_contracts.review(qualification, coverage, policy)):
+        for defect in (defects := check_contracts.review(qualification, coverage, policy, args.o2_run)):
             print(f"Contract report qualifies nothing: {defect}", file=sys.stderr)
         qualification = None if defects else qualification
     views = dict(auto.trust_policy_v2.views(policy), qualified=qualified_policy(policy, qualification))

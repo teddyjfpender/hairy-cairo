@@ -468,7 +468,7 @@ class Qualification(unittest.TestCase):
                     self.assertIn("invalid choice", err)
 
     def preflight(self, *settings):
-        """The options make production-preflight passes to the gate. Prints the recipe, runs nothing."""
+        """The policy options make production-preflight passes to the gate. Prints the recipe, runs nothing."""
         env = {k: v for k, v in os.environ.items() if k not in ("MAKEFLAGS", "MFLAGS", "MAKELEVEL", "HC_ASSUME", "HC_VIEW")}
         proc = subprocess.run(["make", "--no-print-directory", "-n", "-o", "check", "production-preflight", *settings],
                               cwd=gate.auto.ROOT, env=env, text=True, capture_output=True, timeout=60, check=True)
@@ -477,7 +477,9 @@ class Qualification(unittest.TestCase):
         self.assertEqual(len(recipes), 1)
         words = shlex.split(recipes[0])
         self.assertEqual(words[:3], ["python3", "-I", "tools/check_release_coverage.py"])
-        return words[5:]
+        # Fixed, and no policy: the runner the contract report must come from.
+        self.assertEqual(words[5:7], ["--o2-run", "build/runners/release/o2-run"])
+        return words[7:]
 
     def test_hc_assume_cannot_enable_typed_family(self):
         """HC_ASSUME reaches only --assume, so make refuses the name as the command does."""

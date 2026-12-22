@@ -9,6 +9,7 @@ from copy import deepcopy
 import json
 from pathlib import Path
 import sys
+import tempfile
 import unittest
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
@@ -77,6 +78,10 @@ class Tables(unittest.TestCase):
 class Reports(unittest.TestCase):
     def setUp(self):
         self.policy = cc.trust_policy.load()
+        folder = tempfile.TemporaryDirectory()
+        self.addCleanup(folder.cleanup)
+        self.o2_run = Path(folder.name) / "o2-run"
+        self.o2_run.write_bytes(b"runner")
         uses = {"air.bitwise": 1, "starknet_os.program_tail": 1}
         backend = {"sierra_sha256": "1" * 64, "casm_sha256": "2" * 64}
         self.coverage = {"checker_sha256": "c" * 64, "profiles": {cc.VERSION: {
@@ -127,14 +132,24 @@ class Reports(unittest.TestCase):
             "format": cc.FORMAT, "version": cc.VERSION, "scope": cc.SCOPE, "claim": cc.CLAIM, "subset": None,
             "corpus_manifest_sha256": "d" * 64, "engines": engines, "contracts": contracts, "rows": rows,
             "tools": {"checker_sha256": "c" * 64, "checks_source_sha256": cc.digest(cc.CHECKS_SOURCE),
-                      "driver_sha256": cc.digest(Path(cc.__file__))},
+                      "driver_sha256": cc.digest(Path(cc.__file__)), "o2_run_sha256": cc.digest(self.o2_run)},
             "controls": dict.fromkeys(cc.REQUIRED_CONTROLS | cc.LEAN_CONTROLS, True),
             "executions": records}
         # As written to and read from disk: keys come back sorted.
         return json.loads(json.dumps(report, sort_keys=True))
 
     def test_a_matching_report_is_usable(self):
-        self.assertEqual(cc.review(self.report(), self.coverage, self.policy), [])
+        self.assertEqual(cc.review(self.report(), self.coverage, self.policy, self.o2_run), [])
+
+    def test_the_runner_binary_is_part_of_the_evidence(self):
+        report = self.report()
+        for binary in (None, self.o2_run.with_name("absent")):
+            self.assertEqual(cc.review(report, self.coverage, self.policy, binary),
+                             ["no o2-run binary to compare with (--o2-run)"])
+        self.o2_run.write_bytes(b"rebuilt runner")
+        self.assertEqual(cc.review(report, self.coverage, self.policy, self.o2_run), ["checked with another o2-run"])
+        recipe = (cc.ROOT / "Makefile").read_text(encoding="utf-8").split("\nproduction-preflight:", 1)[1]
+        self.assertIn("--o2-run $(RUNNERS)/release/o2-run", recipe.split("\n\n", 1)[0])
 
     def test_unusable_reports(self):
         edits = {
@@ -145,6 +160,8 @@ class Reports(unittest.TestCase):
             "checker": lambda p: p["tools"].update(checker_sha256="0" * 64),
             "checks": lambda p: p["tools"].update(checks_source_sha256="0" * 64),
             "driver": lambda p: p["tools"].update(driver_sha256="0" * 64),
+            "runner": lambda p: p["tools"].update(o2_run_sha256="0" * 64),
+            "missing runner": lambda p: p["tools"].pop("o2_run_sha256"),
             "summary": lambda p: p["contracts"]["air.bitwise"].update(passed=9, programs=9),
             "hidden failure": lambda p: p["executions"][0]["checks"].update(qualify="fail"),
             "engine": lambda p: p["engines"][cc.LEAN_DIFF].update(failed=1),
@@ -157,7 +174,7 @@ class Reports(unittest.TestCase):
             with self.subTest(name=name):
                 report = deepcopy(self.report())
                 edit(report)
-                self.assertTrue(cc.review(report, self.coverage, self.policy))
+                self.assertTrue(cc.review(report, self.coverage, self.policy, self.o2_run))
         # Consistent summaries of the wrong executions.
         other = deepcopy(self.records)
         other[0]["casm_sha256"] = "9" * 64
@@ -166,7 +183,7 @@ class Reports(unittest.TestCase):
         for name, records in {"missing route": self.records[:1], "repeated": self.records + self.records[:1],
                               "other artifact": other, "hidden use": fewer}.items():
             with self.subTest(name=name):
-                self.assertTrue(cc.review(self.report(records), self.coverage, self.policy))
+                self.assertTrue(cc.review(self.report(records), self.coverage, self.policy, self.o2_run))
 
     def test_ids_without_a_run_check_are_listed_and_never_pass(self):
         self.assertFalse(cc.UNCHECKED & set(cc.ID_CHECKS))
@@ -191,7 +208,7 @@ class Reports(unittest.TestCase):
         unlisted["contracts"].append(dict(unlisted["contracts"][-1], id="runtime.new"))
         with self.assertRaises(ValueError):
             cc.aggregate(self.records, unlisted)
-        self.assertTrue(cc.review(self.report(), self.coverage, unlisted))
+        self.assertTrue(cc.review(self.report(), self.coverage, unlisted, self.o2_run))
 
     def test_the_documented_evidence_levels_match_the_driver(self):
         text = (cc.ROOT / "docs/spec/02-trust-base.md").read_text(encoding="utf-8")
