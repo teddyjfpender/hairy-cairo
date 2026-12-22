@@ -26,34 +26,28 @@ remain.
 ## List
 
 <!-- call-ready:begin -->
-15 programs have 27 call-ready routes with 217 `function_call` sites. The paired source proofs of 8 other programs already account for their calls: `ap_revocation`, `boolean_ops`, `bounded_guarantees`, `bounded_nonzero`, `conversions`, `felt_arith`, `int_consts`, `sn_addresses`.
+13 programs have 23 call-ready routes with 175 `function_call` sites. The paired source proofs of 10 other programs already account for their calls: `ap_revocation`, `boolean_ops`, `bounded_guarantees`, `bounded_nonzero`, `conversions`, `felt_arith`, `i128_ops`, `int_consts`, `sint_ops`, `sn_addresses`.
 
 | Priority | Program | Reference calls | Native calls | Recursive calls (reference, native) | Other blockers on call-ready routes | Differs between routes | Greedy step | Rows finished |
 | ---: | --- | ---: | ---: | ---: | --- | --- | ---: | ---: |
-| 1 | `sint_ops` | 14 | 14 | 0, 0 | range_check | direct_calls, obligations, statements | 4 | 2 |
-| 2 | `i128_ops` | 7 | 7 | 0, 0 | range_check | direct_calls, obligations, statements | 5 | 2 |
-| 3 | `mutual_recursion` | 16 | 16 | 3, 3 | allocation, array ownership, gas_metadata, range_check, semantic, typing | nothing | 96 | 0 |
-| 4 | `i128_math` | 17 (not ready: bounded_int_constrain 2, downcast 2) | 14 | 0, 0 | allocation, array ownership, deferred, range_check, typing | direct_calls, obligations, functions, statements | 97 | 0 |
-| 5 | `tuple_struct` | 15 | 9 | 0, 0 | allocation, array ownership, range_check, typing | direct_calls, obligations, statements | 105 | 0 |
-| 6 | `recursion_fib` | 8 | 8 | 2, 2 | allocation, array ownership, gas_metadata, range_check, semantic, typing | nothing | 120 | 0 |
-| 7 | `felt_compare` | 7 | 7 | 1, 1 | allocation, array ownership, gas_metadata, range_check, semantic, typing | direct_calls, obligations, statements | 124 | 0 |
-| 8 | `felt_div` | 7 | 7 | 1, 1 | allocation, array ownership, gas_metadata, range_check, semantic, typing | nothing | 125 | 0 |
-| 9 | `struct_option` | 7 (not ready: downcast 4) | 7 | 0, 0 | allocation, array ownership, range_check, typing | direct_calls, obligations, statements | 129 | 0 |
-| 10 | `panic_path` | 5 | 8 | 0, 0 | allocation, array ownership, range_check, typing | direct_calls, obligations, functions, statements | 134 | 0 |
-| 11 | `small_checks` | 6 | 6 | 0, 0 | allocation, array ownership, range_check, typing | nothing | 137 | 0 |
-| 12 | `snapshots_bytes31` | 5 | 5 | 0, 0 | allocation, array ownership, semantic, typing | nothing | 146 | 0 |
-| 13 | `u128_math` | 5 | 5 | 0, 0 | allocation, array ownership, deferred, range_check, typing | nothing | 147 | 0 |
-| 14 | `div_rem` | 3 | 3 | 0, 0 | allocation, array ownership, range_check, typing | nothing | 164 | 0 |
-| 15 | `wide_mul` | 3 (not ready: store_temp 1) | 3 | 0, 0 | allocation, array ownership, deferred, range_check, typing | direct_calls, obligations, statements | 176 | 0 |
+| 1 | `mutual_recursion` | 16 | 16 | 3, 3 | allocation, array ownership, range_check, semantic, typing | nothing | 92 | 0 |
+| 2 | `i128_math` | 17 (not ready: bounded_int_constrain 2, downcast 2) | 14 | 0, 0 | allocation, array ownership, range_check, typing | direct_calls, obligations, functions, statements | 93 | 0 |
+| 3 | `tuple_struct` | 15 | 9 | 0, 0 | allocation, array ownership, range_check, typing | direct_calls, obligations, statements | 101 | 0 |
+| 4 | `recursion_fib` | 8 | 8 | 2, 2 | allocation, array ownership, range_check, semantic, typing | nothing | 116 | 0 |
+| 5 | `felt_compare` | 7 | 7 | 1, 1 | allocation, array ownership, range_check, semantic, typing | direct_calls, obligations, statements | 120 | 0 |
+| 6 | `felt_div` | 7 | 7 | 1, 1 | allocation, array ownership, range_check, semantic, typing | nothing | 121 | 0 |
+| 7 | `struct_option` | 7 (not ready: downcast 4) | 7 | 0, 0 | allocation, array ownership, range_check, typing | direct_calls, obligations, statements | 125 | 0 |
+| 8 | `panic_path` | 5 | 8 | 0, 0 | allocation, array ownership, range_check, typing | direct_calls, obligations, functions, statements | 130 | 0 |
+| 9 | `small_checks` | 6 | 6 | 0, 0 | allocation, array ownership, range_check, typing | nothing | 133 | 0 |
+| 10 | `snapshots_bytes31` | 5 | 5 | 0, 0 | allocation, array ownership, semantic, typing | nothing | 142 | 0 |
+| 11 | `u128_math` | 5 | 5 | 0, 0 | allocation, array ownership, range_check, typing | nothing | 143 | 0 |
+| 12 | `div_rem` | 3 | 3 | 0, 0 | allocation, array ownership, range_check, typing | nothing | 160 | 0 |
+| 13 | `wide_mul` | 3 (not ready: store_temp 1) | 3 | 0, 0 | allocation, array ownership, range_check, typing | direct_calls, obligations, statements | 172 | 0 |
 
 Call sites on call-ready routes, as Sierra statement indices of that route. Names omit the `program::program::` prefix, and `panic 'text'` stands for `core::panic_with_const_felt252` of that short string.
 
 | Program | Route | Calls |
 | --- | --- | --- |
-| `sint_ops` | reference | `main` to `i8_ops` at 519 524, `main` to `i16_ops` at 530 536, `main` to `i32_ops` at 542 548, `main` to `i64_ops` at 554 560, `main` to `conv` at 564 568 572 576 580 584 |
-| `sint_ops` | native | `main` to `i8_ops` at 527 532, `main` to `i16_ops` at 538 544, `main` to `i32_ops` at 550 556, `main` to `i64_ops` at 562 568, `main` to `conv` at 572 576 580 584 588 592 |
-| `i128_ops` | reference | `main` to `cmp` at 144 150 156, `main` to `conv` at 160 164 168 172 |
-| `i128_ops` | native | `main` to `cmp` at 146 152 158, `main` to `conv` at 162 166 170 174 |
 | `mutual_recursion` | reference | `is_even` to `panic 'u32_sub Overflow'` at 20, `is_even` to `is_odd` at 34, `is_even` to `panic 'Out of gas'` at 38, `is_odd` to `panic 'u32_sub Overflow'` at 62, `is_odd` to `is_even` at 76, `main` to `main::{loop#0}{0, 0, }` at 81, `panic 'u32_sub Overflow'` to `core::panic_with_felt252` at 102, `panic 'Out of gas'` to `core::panic_with_felt252` at 106, `main::{loop#0}{0, 0, }` to `is_even` at 116, `main::{loop#0}{0, 0, }` to `main::{loop#0}` at 137, `main::{loop#0}{0, 0, }` to `panic 'Out of gas'` at 147, `main::{loop#0}` to `is_even` at 170, `main::{loop#0}` to `main::{loop#0}` at 207, `main::{loop#0}` to `panic 'u32_add Overflow'` at 215, `main::{loop#0}` to `panic 'Out of gas'` at 241, `panic 'u32_add Overflow'` to `core::panic_with_felt252` at 249 |
 | `mutual_recursion` | native | `is_even` to `panic 'u32_sub Overflow'` at 20, `is_even` to `is_odd` at 34, `is_even` to `panic 'Out of gas'` at 38, `is_odd` to `panic 'u32_sub Overflow'` at 62, `is_odd` to `is_even` at 76, `main` to `main::{loop#0}{0, 0, }` at 81, `panic 'u32_sub Overflow'` to `core::panic_with_felt252` at 102, `panic 'Out of gas'` to `core::panic_with_felt252` at 106, `main::{loop#0}{0, 0, }` to `is_even` at 116, `main::{loop#0}{0, 0, }` to `main::{loop#0}` at 137, `main::{loop#0}{0, 0, }` to `panic 'Out of gas'` at 147, `main::{loop#0}` to `is_even` at 170, `main::{loop#0}` to `main::{loop#0}` at 207, `main::{loop#0}` to `panic 'u32_add Overflow'` at 215, `main::{loop#0}` to `panic 'Out of gas'` at 241, `panic 'u32_add Overflow'` to `core::panic_with_felt252` at 249 |
 | `i128_math` | native | `poly` to `panic 'i128_add Underflow'` at 372, `poly` to `panic 'i128_add Overflow'` at 379, `poly` to `panic 'i128_sub Underflow'` at 386, `poly` to `panic 'i128_sub Overflow'` at 393, `poly` to `panic 'i128_mul Overflow'` at 434, `main` to `poly` at 442 448, `main` to `panic 'i128_sub Underflow'` at 462, `main` to `panic 'i128_sub Overflow'` at 469, `panic 'i128_add Underflow'` to `core::panic_with_felt252` at 487, `panic 'i128_add Overflow'` to `core::panic_with_felt252` at 491, `panic 'i128_sub Underflow'` to `core::panic_with_felt252` at 495, `panic 'i128_sub Overflow'` to `core::panic_with_felt252` at 499, `panic 'i128_mul Overflow'` to `core::panic_with_felt252` at 503 |
