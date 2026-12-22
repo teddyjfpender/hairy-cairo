@@ -196,7 +196,8 @@ theorem invoke_covered {s : State} {op : Impl} {args : List Nat} {brs : List SBr
     Option.isSome_eq_false_iff, Option.isNone_iff_eq_none] at plain
   simp only [Bool.and_eq_true] at ok
   have code : recorded full cx.p cx.md s.pc = some (.invoke
-      (if op = .arrayAppend then recordSem full op.sem else op.sem) args (branchTargets s.pc brs)) :=
+      (if op = .arrayAppend then recordSem full op.sem else op.sem) args (branchTargets s.pc brs))
+        :=
     by
     split
     · next q => subst q; exact recorded_append src plain.2
@@ -217,7 +218,8 @@ theorem invoke_covered {s : State} {op : Impl} {args : List Nat} {brs : List SBr
       Known.append ⟨facts, stored⟩ ⟨Holds.agree old scope.1.1.1 kn.1,
         fun h m => Stored.agree old (List.all_eq_true.mp scope.1.1.2 h m) (kn.2 h m)⟩
     refine ⟨_, List.mem_filterMap.mpr ⟨x, mem, by simp only [State.after, br', br]; rfl⟩, w', v,
-      old, Nat.le_add_right _ _, Known.append (hs := []) ⟨uniteDivisions_sound known.1 _ _, nofun⟩ known,
+      old, Nat.le_add_right _ _, Known.append (hs := []) ⟨uniteDivisions_sound known.1 _ _,
+        nofun⟩ known,
       _, ?_, ⟨n, by omega, rest⟩, ?_⟩
     · rw [map_set_all, map_drop, ← store_agree old scope.1.2, ← same]
       exact (tr.drop _).setAll

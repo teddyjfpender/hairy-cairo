@@ -191,7 +191,8 @@ private def stopTypes : List (Nat × Decl) := [(1, ⟨"Struct", [marker]⟩), (0
 identifiers. -/
 def stop : V1.Sierra where
   types := stopTypes
-  libfuncs := [(0, ⟨"function_call", [fn 1]⟩), (1, ⟨"enum_init", [ty 6, json% {"Value": [1, [1]]}]⟩),
+  libfuncs := [(0, ⟨"function_call", [fn 1]⟩), (1, ⟨"enum_init", [ty 6, json% {"Value": [1,
+    [1]]}]⟩),
     (2, ⟨"store_temp", [ty 6]⟩), (3, ⟨"const_as_immediate", [ty 4]⟩), (4, ⟨"store_temp", [ty 0]⟩),
     (5, ⟨"function_call", [fn 2]⟩), (6, ⟨"array_new", [ty 0]⟩), (7, ⟨"array_append", [ty 0]⟩),
     (8, ⟨"struct_construct", [ty 1]⟩), (9, ⟨"struct_construct", [ty 3]⟩),

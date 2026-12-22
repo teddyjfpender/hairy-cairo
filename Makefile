@@ -76,7 +76,7 @@ CERTS      := $(SCRATCH)/certs
 
 .PHONY: help setup check-corelib lean audit-axioms hs rs lint lint-rs lint-hs lint-structure test test-rs \
         test-hs test-lean test-runners test-source test-products test-assurance test-ocaml test-cairo-vm-lean test-host test-publication assurance-coverage \
-        test-target obligation-frontier corpus conform bench check ci readiness proof-gaps package libfuncs pin-corpus forge clean runners fuzz-o2 \
+        test-target test-source-sierra obligation-frontier corpus conform bench check ci readiness proof-gaps package libfuncs pin-corpus forge clean runners fuzz-o2 \
         legacy-2.19.6 setup-legacy rs-legacy forge-legacy
 
 help:
@@ -442,12 +442,18 @@ test-target: conform
 	$(PYTHON) tools/check_target.py --checker $(abspath $(HC_CHECK)) --oracle $(abspath $(HC_ORACLE)) \
 	  --rust $(abspath $(HC)) --hs "$(HC_HS)" --json $(SCRATCH)/target.json $(TARGET_ARGS)
 
+## test-source-sierra: source bytes against Sierra from both front ends, and down to CASM
+## (docs/spec/24-source-to-sierra.md). Add SOURCE_SIERRA_ARGS=--update after a review.
+test-source-sierra: corpus lean hs rs
+	$(PYTHON) tools/check_source_sierra.py --checker $(abspath $(HC_CHECK)) --oracle $(abspath $(HC_ORACLE)) \
+	  --rust $(abspath $(HC)) --hs "$(HC_HS)" $(SOURCE_SIERRA_ARGS)
+
 ## proof-gaps: explain uncovered positions in the pinned Sierra regression floor
 proof-gaps: corpus
 	$(PYTHON) tools/proof_gaps.py
 
 ## check: the gate
-check: lint lean audit-axioms hs rs test conform assurance-coverage test-target
+check: lint lean audit-axioms hs rs test conform assurance-coverage test-target test-source-sierra
 	@echo "make check: all green"
 
 ## obligation-frontier: rank the blockers behind production-preflight from an

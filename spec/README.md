@@ -24,6 +24,7 @@ other package in this repository). Every certificate claim is stated against the
 | `Cairo/{Value,Primitive,Core,Eval,Laws,Meaning,Examples}` | [semantics of a Cairo source fragment](../docs/spec/20-cairo-source-semantics.md): typed values, the corelib operation table, an evaluator and its behaviours |
 | `Cairo/{Surface,Lexer,Parser,Elaborate,Check,Reader,Equal,SourceExamples}` | reader for that fragment: from the bytes of a file to a core program, or a refusal with a reason |
 | `Cairo/{Sound,Halts,Gas,Cells,LoopExamples}` | theorems for every accepted file: no stuck run, termination, sufficient gas, and the cells that a runner sees |
+| `SourceSierra/*` | [symbolic runs of the source semantics](../docs/spec/24-source-to-sierra.md): terms and facts, a machine for the evaluator, all shapes of the arguments, and induction over finished Sierra runs |
 | `Math/Unsigned`, `Math/Signed`, `Refine/MathUnsigned`, `Refine/MathSigned` | [integer laws and exact Sierra bridges](../docs/spec/mathematical-operations.md) |
 | `Refine/LocalWitness` | a disjoint frame, code and range-check layout for constructive CASM executions |
 | `Refine/Automatic*` | [automatic typing](../docs/spec/automatic-typing.md), total evaluation and uniqueness for admitted functions |

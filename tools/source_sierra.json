@@ -1,0 +1,818 @@
+{
+ "account_multisig": {
+  "native": {
+   "sierra": "refused: the source reader refuses the file: HairyCairoSpec.Cairo.Refusal.unsupported \"`for` in a function\""
+  },
+  "upstream": {
+   "sierra": "refused: the source reader refuses the file: HairyCairoSpec.Cairo.Refusal.unsupported \"`for` in a function\""
+  }
+ },
+ "amm_swap": {
+  "native": {
+   "sierra": "refused: the source reader refuses the file: HairyCairoSpec.Cairo.Refusal.unsupported \"type `u256`\""
+  },
+  "upstream": {
+   "sierra": "refused: the source reader refuses the file: HairyCairoSpec.Cairo.Refusal.unsupported \"type `u256`\""
+  }
+ },
+ "ap_revocation": {
+  "native": {
+   "sierra": "refused: the source reader refuses the file: HairyCairoSpec.Cairo.Refusal.unsupported \"`extern` declaration\""
+  },
+  "upstream": {
+   "sierra": "refused: the source reader refuses the file: HairyCairoSpec.Cairo.Refusal.unsupported \"`extern` declaration\""
+  }
+ },
+ "array_ops": {
+  "native": {
+   "sierra": "refused: the source reader refuses the file: HairyCairoSpec.Cairo.Refusal.unsupported \"`for` in a function\""
+  },
+  "upstream": {
+   "sierra": "refused: the source reader refuses the file: HairyCairoSpec.Cairo.Refusal.unsupported \"`for` in a function\""
+  }
+ },
+ "bitwise_ops": {
+  "native": {
+   "sierra": "refused: function 0: an entry with a gas counter, an array argument or an unknown result type"
+  },
+  "upstream": {
+   "sierra": "refused: function 0: an entry with a gas counter, an array argument or an unknown result type"
+  }
+ },
+ "bitwise_u256": {
+  "native": {
+   "sierra": "refused: the source reader refuses the file: HairyCairoSpec.Cairo.Refusal.unsupported \"type `u256`\""
+  },
+  "upstream": {
+   "sierra": "refused: the source reader refuses the file: HairyCairoSpec.Cairo.Refusal.unsupported \"type `u256`\""
+  }
+ },
+ "blake_blocks": {
+  "native": {
+   "sierra": "refused: the source reader refuses the file: HairyCairoSpec.Cairo.Refusal.unsupported \"fixed-size array\""
+  },
+  "upstream": {
+   "sierra": "refused: the source reader refuses the file: HairyCairoSpec.Cairo.Refusal.unsupported \"fixed-size array\""
+  }
+ },
+ "blake_guarantees": {
+  "native": {
+   "sierra": "refused: the source reader refuses the file: HairyCairoSpec.Cairo.Refusal.unsupported \"`extern` declaration\""
+  },
+  "upstream": {
+   "sierra": "refused: the source reader refuses the file: HairyCairoSpec.Cairo.Refusal.unsupported \"`extern` declaration\""
+  }
+ },
+ "boolean_ops": {
+  "native": {
+   "casm": "exact",
+   "sierra": "exact"
+  },
+  "upstream": {
+   "casm": "exact",
+   "sierra": "exact"
+  }
+ },
+ "bounded_guarantees": {
+  "native": {
+   "sierra": "refused: the source reader refuses the file: HairyCairoSpec.Cairo.Refusal.unsupported \"string in double quotes\""
+  },
+  "upstream": {
+   "sierra": "refused: the source reader refuses the file: HairyCairoSpec.Cairo.Refusal.unsupported \"string in double quotes\""
+  }
+ },
+ "bounded_nonzero": {
+  "native": {
+   "sierra": "refused: the source reader refuses the file: HairyCairoSpec.Cairo.Refusal.unsupported \"string in double quotes\""
+  },
+  "upstream": {
+   "sierra": "refused: the source reader refuses the file: HairyCairoSpec.Cairo.Refusal.unsupported \"string in double quotes\""
+  }
+ },
+ "boxed_enum_gas": {
+  "native": {
+   "sierra": "refused: the compiler refuses it without gas"
+  },
+  "upstream": {
+   "sierra": "refused: the compiler refuses it without gas"
+  }
+ },
+ "boxes_spans": {
+  "native": {
+   "sierra": "refused: the source reader refuses the file: HairyCairoSpec.Cairo.Refusal.unsupported \"`extern` declaration\""
+  },
+  "upstream": {
+   "sierra": "refused: the source reader refuses the file: HairyCairoSpec.Cairo.Refusal.unsupported \"`extern` declaration\""
+  }
+ },
+ "byte_array": {
+  "native": {
+   "sierra": "refused: the source reader refuses the file: HairyCairoSpec.Cairo.Refusal.unsupported \"string in double quotes\""
+  },
+  "upstream": {
+   "sierra": "refused: the source reader refuses the file: HairyCairoSpec.Cairo.Refusal.unsupported \"string in double quotes\""
+  }
+ },
+ "bytes31_ops": {
+  "native": {
+   "sierra": "refused: the source reader refuses the file: HairyCairoSpec.Cairo.Refusal.unsupported \"type `bytes31`\""
+  },
+  "upstream": {
+   "sierra": "refused: the source reader refuses the file: HairyCairoSpec.Cairo.Refusal.unsupported \"type `bytes31`\""
+  }
+ },
+ "circuit_failure": {
+  "native": {
+   "sierra": "refused: the source reader refuses the file: HairyCairoSpec.Cairo.Refusal.unsupported \"explicit type arguments\""
+  },
+  "upstream": {
+   "sierra": "refused: the source reader refuses the file: HairyCairoSpec.Cairo.Refusal.unsupported \"explicit type arguments\""
+  }
+ },
+ "circuit_inverse": {
+  "native": {
+   "sierra": "refused: the source reader refuses the file: HairyCairoSpec.Cairo.Refusal.unsupported \"explicit type arguments\""
+  },
+  "upstream": {
+   "sierra": "refused: the source reader refuses the file: HairyCairoSpec.Cairo.Refusal.unsupported \"explicit type arguments\""
+  }
+ },
+ "circuit_modmul": {
+  "native": {
+   "sierra": "refused: the source reader refuses the file: HairyCairoSpec.Cairo.Refusal.unsupported \"explicit type arguments\""
+  },
+  "upstream": {
+   "sierra": "refused: the source reader refuses the file: HairyCairoSpec.Cairo.Refusal.unsupported \"explicit type arguments\""
+  }
+ },
+ "circuit_shared": {
+  "native": {
+   "sierra": "refused: the source reader refuses the file: HairyCairoSpec.Cairo.Refusal.unsupported \"explicit type arguments\""
+  },
+  "upstream": {
+   "sierra": "refused: the source reader refuses the file: HairyCairoSpec.Cairo.Refusal.unsupported \"explicit type arguments\""
+  }
+ },
+ "closures": {
+  "native": {
+   "sierra": "refused: the source reader refuses the file: HairyCairoSpec.Cairo.Refusal.unsupported \"closure\""
+  },
+  "upstream": {
+   "sierra": "refused: the source reader refuses the file: HairyCairoSpec.Cairo.Refusal.unsupported \"closure\""
+  }
+ },
+ "conversions": {
+  "native": {
+   "casm": "exact",
+   "sierra": "exact"
+  },
+  "upstream": {
+   "casm": "exact",
+   "sierra": "exact"
+  }
+ },
+ "debug_branch": {
+  "native": {
+   "sierra": "refused: the source reader refuses the file: HairyCairoSpec.Cairo.Refusal.unsupported \"`extern` declaration\""
+  },
+  "upstream": {
+   "sierra": "refused: the source reader refuses the file: HairyCairoSpec.Cairo.Refusal.unsupported \"`extern` declaration\""
+  }
+ },
+ "dict_entries": {
+  "native": {
+   "sierra": "refused: the source reader refuses the file: HairyCairoSpec.Cairo.Refusal.unsupported \"`use core::dict::Felt252Dict`\""
+  },
+  "upstream": {
+   "sierra": "refused: the source reader refuses the file: HairyCairoSpec.Cairo.Refusal.unsupported \"`use core::dict::Felt252Dict`\""
+  }
+ },
+ "dict_entry": {
+  "native": {
+   "sierra": "refused: the source reader refuses the file: HairyCairoSpec.Cairo.Refusal.unsupported \"`use core::dict::Felt252DictEntryTrait`\""
+  },
+  "upstream": {
+   "sierra": "refused: the source reader refuses the file: HairyCairoSpec.Cairo.Refusal.unsupported \"`use core::dict::Felt252DictEntryTrait`\""
+  }
+ },
+ "dict_felt": {
+  "native": {
+   "sierra": "refused: the source reader refuses the file: HairyCairoSpec.Cairo.Refusal.unsupported \"type `Felt252Dict` with arguments\""
+  },
+  "upstream": {
+   "sierra": "refused: the source reader refuses the file: HairyCairoSpec.Cairo.Refusal.unsupported \"type `Felt252Dict` with arguments\""
+  }
+ },
+ "div_rem": {
+  "native": {
+   "casm": "panic-results",
+   "sierra": "exact"
+  },
+  "upstream": {
+   "casm": "panic-results",
+   "sierra": "exact"
+  }
+ },
+ "ec_ops": {
+  "native": {
+   "sierra": "refused: the source reader refuses the file: HairyCairoSpec.Cairo.Refusal.unsupported \"`use core::ec::EcPointTrait`\""
+  },
+  "upstream": {
+   "sierra": "refused: the source reader refuses the file: HairyCairoSpec.Cairo.Refusal.unsupported \"`use core::ec::EcPointTrait`\""
+  }
+ },
+ "ec_points": {
+  "native": {
+   "sierra": "refused: the source reader refuses the file: HairyCairoSpec.Cairo.Refusal.unsupported \"`extern` declaration\""
+  },
+  "upstream": {
+   "sierra": "refused: the source reader refuses the file: HairyCairoSpec.Cairo.Refusal.unsupported \"`extern` declaration\""
+  }
+ },
+ "enum_payloads": {
+  "native": {
+   "sierra": "refused: the source reader refuses the file: HairyCairoSpec.Cairo.Refusal.unsupported \"`for` in a function\""
+  },
+  "upstream": {
+   "sierra": "refused: the source reader refuses the file: HairyCairoSpec.Cairo.Refusal.unsupported \"`for` in a function\""
+  }
+ },
+ "erc20_allowance": {
+  "native": {
+   "sierra": "refused: the source reader refuses the file: HairyCairoSpec.Cairo.Refusal.unsupported \"`for` in a function\""
+  },
+  "upstream": {
+   "sierra": "refused: the source reader refuses the file: HairyCairoSpec.Cairo.Refusal.unsupported \"`for` in a function\""
+  }
+ },
+ "erc20_event_serde": {
+  "native": {
+   "sierra": "refused: the source reader refuses the file: HairyCairoSpec.Cairo.Refusal.unsupported \"`ref`\""
+  },
+  "upstream": {
+   "sierra": "refused: the source reader refuses the file: HairyCairoSpec.Cairo.Refusal.unsupported \"`ref`\""
+  }
+ },
+ "erc20_supply_u256": {
+  "native": {
+   "sierra": "refused: the source reader refuses the file: HairyCairoSpec.Cairo.Refusal.unsupported \"`for` in a function\""
+  },
+  "upstream": {
+   "sierra": "refused: the source reader refuses the file: HairyCairoSpec.Cairo.Refusal.unsupported \"`for` in a function\""
+  }
+ },
+ "erc20_transfer": {
+  "native": {
+   "sierra": "refused: the source reader refuses the file: HairyCairoSpec.Cairo.Refusal.unsupported \"`for` in a function\""
+  },
+  "upstream": {
+   "sierra": "refused: the source reader refuses the file: HairyCairoSpec.Cairo.Refusal.unsupported \"`for` in a function\""
+  }
+ },
+ "felt_arith": {
+  "native": {
+   "sierra": "refused: the source reader refuses the file: HairyCairoSpec.Cairo.Refusal.unsupported \"function `felt252_div`\""
+  },
+  "upstream": {
+   "sierra": "refused: the source reader refuses the file: HairyCairoSpec.Cairo.Refusal.unsupported \"function `felt252_div`\""
+  }
+ },
+ "felt_compare": {
+  "native": {
+   "sierra": "refused: the source reader refuses the file: HairyCairoSpec.Cairo.Refusal.unsupported \"`for` in a function\""
+  },
+  "upstream": {
+   "sierra": "refused: the source reader refuses the file: HairyCairoSpec.Cairo.Refusal.unsupported \"`for` in a function\""
+  }
+ },
+ "felt_div": {
+  "native": {
+   "sierra": "refused: the source reader refuses the file: HairyCairoSpec.Cairo.Refusal.unsupported \"function `core::felt252_div`\""
+  },
+  "upstream": {
+   "sierra": "refused: the source reader refuses the file: HairyCairoSpec.Cairo.Refusal.unsupported \"function `core::felt252_div`\""
+  }
+ },
+ "forward_snapshots": {
+  "native": {
+   "sierra": "refused: the source reader refuses the file: HairyCairoSpec.Cairo.Refusal.unsupported \"snapshot type\""
+  },
+  "upstream": {
+   "sierra": "refused: the source reader refuses the file: HairyCairoSpec.Cairo.Refusal.unsupported \"snapshot type\""
+  }
+ },
+ "gas_balance": {
+  "native": {
+   "sierra": "refused: the source reader refuses the file: HairyCairoSpec.Cairo.Refusal.unsupported \"`use core::testing::get_available_gas`\""
+  },
+  "upstream": {
+   "sierra": "refused: the source reader refuses the file: HairyCairoSpec.Cairo.Refusal.unsupported \"`use core::testing::get_available_gas`\""
+  }
+ },
+ "gas_with_builtins": {
+  "native": {
+   "sierra": "refused: the source reader refuses the file: HairyCairoSpec.Cairo.Refusal.unsupported \"`use core::pedersen::pedersen`\""
+  },
+  "upstream": {
+   "sierra": "refused: the source reader refuses the file: HairyCairoSpec.Cairo.Refusal.unsupported \"`use core::pedersen::pedersen`\""
+  }
+ },
+ "generics_traits": {
+  "native": {
+   "sierra": "refused: the source reader refuses the file: HairyCairoSpec.Cairo.Refusal.unsupported \"`trait` declaration\""
+  },
+  "upstream": {
+   "sierra": "refused: the source reader refuses the file: HairyCairoSpec.Cairo.Refusal.unsupported \"`trait` declaration\""
+  }
+ },
+ "hash_mix": {
+  "native": {
+   "sierra": "refused: the source reader refuses the file: HairyCairoSpec.Cairo.Refusal.unsupported \"`use core::hash::HashStateTrait`\""
+  },
+  "upstream": {
+   "sierra": "refused: the source reader refuses the file: HairyCairoSpec.Cairo.Refusal.unsupported \"`use core::hash::HashStateTrait`\""
+  }
+ },
+ "i128_math": {
+  "native": {
+   "sierra": "refused: function 0: at Sierra statement 104: library function HairyCairoChecker.Impl.mulWitness"
+  },
+  "upstream": {
+   "sierra": "refused: function 0: at Sierra statement 161: library function HairyCairoChecker.Impl.mulWitness"
+  }
+ },
+ "i128_ops": {
+  "native": {
+   "sierra": "refused: function 0: an entry with a gas counter, an array argument or an unknown result type"
+  },
+  "upstream": {
+   "sierra": "refused: function 0: an entry with a gas counter, an array argument or an unknown result type"
+  }
+ },
+ "i8_math": {
+  "native": {
+   "sierra": "refused: function 0: at Sierra statement 157: library function HairyCairoChecker.Impl.narrowInterval 128 256 on these arguments"
+  },
+  "upstream": {
+   "sierra": "refused: function 0: at Sierra statement 32: this operation"
+  }
+ },
+ "insertion_sort": {
+  "native": {
+   "sierra": "refused: the source reader refuses the file: HairyCairoSpec.Cairo.Refusal.unsupported \"`for` in a function\""
+  },
+  "upstream": {
+   "sierra": "refused: the source reader refuses the file: HairyCairoSpec.Cairo.Refusal.unsupported \"`for` in a function\""
+  }
+ },
+ "int_consts": {
+  "native": {
+   "sierra": "refused: the source reader refuses the file: HairyCairoSpec.Cairo.Refusal.unsupported \"`extern` declaration\""
+  },
+  "upstream": {
+   "sierra": "refused: the source reader refuses the file: HairyCairoSpec.Cairo.Refusal.unsupported \"`extern` declaration\""
+  }
+ },
+ "integer_sqrt": {
+  "native": {
+   "sierra": "refused: the source reader refuses the file: HairyCairoSpec.Cairo.Refusal.unsupported \"`use core::num::traits::Sqrt`\""
+  },
+  "upstream": {
+   "sierra": "refused: the source reader refuses the file: HairyCairoSpec.Cairo.Refusal.unsupported \"`use core::num::traits::Sqrt`\""
+  }
+ },
+ "keccak_u256": {
+  "native": {
+   "sierra": "refused: the source reader refuses the file: HairyCairoSpec.Cairo.Refusal.unsupported \"type `u256`\""
+  },
+  "upstream": {
+   "sierra": "refused: the source reader refuses the file: HairyCairoSpec.Cairo.Refusal.unsupported \"type `u256`\""
+  }
+ },
+ "legacy_constants": {
+  "native": {
+   "sierra": "refused: the source reader refuses the file: HairyCairoSpec.Cairo.Refusal.unsupported \"`extern` declaration\""
+  },
+  "upstream": {
+   "sierra": "refused: the source reader refuses the file: HairyCairoSpec.Cairo.Refusal.unsupported \"`extern` declaration\""
+  }
+ },
+ "loop_break": {
+  "native": {
+   "sierra": "refused: function 0: an entry with a gas counter, an array argument or an unknown result type"
+  },
+  "upstream": {
+   "sierra": "refused: function 0: an entry with a gas counter, an array argument or an unknown result type"
+  }
+ },
+ "loop_sum": {
+  "native": {
+   "sierra": "refused: function 0: an entry with a gas counter, an array argument or an unknown result type"
+  },
+  "upstream": {
+   "sierra": "refused: function 0: an entry with a gas counter, an array argument or an unknown result type"
+  }
+ },
+ "match_enum": {
+  "native": {
+   "sierra": "refused: function 0: the arguments do not have the declared Sierra types"
+  },
+  "upstream": {
+   "sierra": "refused: function 0: the arguments do not have the declared Sierra types"
+  }
+ },
+ "merkle_claim": {
+  "native": {
+   "sierra": "refused: the source reader refuses the file: HairyCairoSpec.Cairo.Refusal.unsupported \"`for` in a function\""
+  },
+  "upstream": {
+   "sierra": "refused: the source reader refuses the file: HairyCairoSpec.Cairo.Refusal.unsupported \"`for` in a function\""
+  }
+ },
+ "multicall_calldata": {
+  "native": {
+   "sierra": "refused: the source reader refuses the file: HairyCairoSpec.Cairo.Refusal.unsupported \"explicit type arguments\""
+  },
+  "upstream": {
+   "sierra": "refused: the source reader refuses the file: HairyCairoSpec.Cairo.Refusal.unsupported \"explicit type arguments\""
+  }
+ },
+ "mutual_recursion": {
+  "native": {
+   "sierra": "refused: function 0: an entry with a gas counter, an array argument or an unknown result type"
+  },
+  "upstream": {
+   "sierra": "refused: function 0: an entry with a gas counter, an array argument or an unknown result type"
+  }
+ },
+ "nested_arrays": {
+  "native": {
+   "sierra": "refused: the source reader refuses the file: HairyCairoSpec.Cairo.Refusal.unsupported \"snapshot type\""
+  },
+  "upstream": {
+   "sierra": "refused: the source reader refuses the file: HairyCairoSpec.Cairo.Refusal.unsupported \"snapshot type\""
+  }
+ },
+ "nullable_box": {
+  "native": {
+   "sierra": "refused: the source reader refuses the file: HairyCairoSpec.Cairo.Refusal.unsupported \"`for` in a function\""
+  },
+  "upstream": {
+   "sierra": "refused: the source reader refuses the file: HairyCairoSpec.Cairo.Refusal.unsupported \"`for` in a function\""
+  }
+ },
+ "option_result": {
+  "native": {
+   "sierra": "refused: the source reader refuses the file: HairyCairoSpec.Cairo.Refusal.unsupported \"`for` in a function\""
+  },
+  "upstream": {
+   "sierra": "refused: the source reader refuses the file: HairyCairoSpec.Cairo.Refusal.unsupported \"`for` in a function\""
+  }
+ },
+ "panic_message": {
+  "native": {
+   "sierra": "refused: the source reader refuses the file: HairyCairoSpec.Cairo.Refusal.unsupported \"string in double quotes\""
+  },
+  "upstream": {
+   "sierra": "refused: the source reader refuses the file: HairyCairoSpec.Cairo.Refusal.unsupported \"string in double quotes\""
+  }
+ },
+ "panic_path": {
+  "native": {
+   "casm": "panic-results",
+   "sierra": "panic-results"
+  },
+  "upstream": {
+   "casm": "panic-results",
+   "sierra": "panic-results"
+  }
+ },
+ "pedersen_hash": {
+  "native": {
+   "sierra": "refused: the source reader refuses the file: HairyCairoSpec.Cairo.Refusal.unsupported \"`use core::pedersen::pedersen`\""
+  },
+  "upstream": {
+   "sierra": "refused: the source reader refuses the file: HairyCairoSpec.Cairo.Refusal.unsupported \"`use core::pedersen::pedersen`\""
+  }
+ },
+ "poseidon_hash": {
+  "native": {
+   "sierra": "refused: the source reader refuses the file: HairyCairoSpec.Cairo.Refusal.unsupported \"`use core::poseidon::poseidon_hash_span`\""
+  },
+  "upstream": {
+   "sierra": "refused: the source reader refuses the file: HairyCairoSpec.Cairo.Refusal.unsupported \"`use core::poseidon::poseidon_hash_span`\""
+  }
+ },
+ "qm31_ops": {
+  "native": {
+   "sierra": "refused: the source reader refuses the file: HairyCairoSpec.Cairo.Refusal.unsupported \"fixed-size array type\""
+  },
+  "upstream": {
+   "sierra": "refused: the source reader refuses the file: HairyCairoSpec.Cairo.Refusal.unsupported \"fixed-size array type\""
+  }
+ },
+ "range_iterator": {
+  "native": {
+   "sierra": "refused: the source reader refuses the file: HairyCairoSpec.Cairo.Refusal.unsupported \"`for` in a function\""
+  },
+  "upstream": {
+   "sierra": "refused: the source reader refuses the file: HairyCairoSpec.Cairo.Refusal.unsupported \"`for` in a function\""
+  }
+ },
+ "range_signed": {
+  "native": {
+   "sierra": "refused: the source reader refuses the file: HairyCairoSpec.Cairo.Refusal.unsupported \"`for` in a function\""
+  },
+  "upstream": {
+   "sierra": "refused: the source reader refuses the file: HairyCairoSpec.Cairo.Refusal.unsupported \"`for` in a function\""
+  }
+ },
+ "recursion_fib": {
+  "native": {
+   "sierra": "refused: function 0: an entry with a gas counter, an array argument or an unknown result type"
+  },
+  "upstream": {
+   "sierra": "refused: function 0: an entry with a gas counter, an array argument or an unknown result type"
+  }
+ },
+ "serde_roundtrip": {
+  "native": {
+   "sierra": "refused: the source reader refuses the file: HairyCairoSpec.Cairo.Refusal.unsupported \"snapshot type\""
+  },
+  "upstream": {
+   "sierra": "refused: the source reader refuses the file: HairyCairoSpec.Cairo.Refusal.unsupported \"snapshot type\""
+  }
+ },
+ "sha256_words": {
+  "native": {
+   "sierra": "refused: the source reader refuses the file: HairyCairoSpec.Cairo.Refusal.unsupported \"fixed-size array type\""
+  },
+  "upstream": {
+   "sierra": "refused: the source reader refuses the file: HairyCairoSpec.Cairo.Refusal.unsupported \"fixed-size array type\""
+  }
+ },
+ "sha512_block": {
+  "native": {
+   "sierra": "refused: the source reader refuses the file: HairyCairoSpec.Cairo.Refusal.unsupported \"string in double quotes\""
+  },
+  "upstream": {
+   "sierra": "refused: the source reader refuses the file: HairyCairoSpec.Cairo.Refusal.unsupported \"string in double quotes\""
+  }
+ },
+ "shifts_pow2": {
+  "native": {
+   "sierra": "refused: function 0: an entry with a gas counter, an array argument or an unknown result type"
+  },
+  "upstream": {
+   "sierra": "refused: function 0: an entry with a gas counter, an array argument or an unknown result type"
+  }
+ },
+ "sint_ops": {
+  "native": {
+   "sierra": "refused: function 0: an entry with a gas counter, an array argument or an unknown result type"
+  },
+  "upstream": {
+   "sierra": "refused: function 0: an entry with a gas counter, an array argument or an unknown result type"
+  }
+ },
+ "small_checks": {
+  "native": {
+   "casm": "panic-results",
+   "sierra": "panic-results"
+  },
+  "upstream": {
+   "casm": "panic-results",
+   "sierra": "panic-results"
+  }
+ },
+ "sn_addresses": {
+  "native": {
+   "sierra": "refused: the source reader refuses the file: HairyCairoSpec.Cairo.Refusal.unsupported \"string in double quotes\""
+  },
+  "upstream": {
+   "sierra": "refused: the source reader refuses the file: HairyCairoSpec.Cairo.Refusal.unsupported \"string in double quotes\""
+  }
+ },
+ "sn_calls": {
+  "native": {
+   "sierra": "refused: the source reader refuses the file: HairyCairoSpec.Cairo.Refusal.unsupported \"string in double quotes\""
+  },
+  "upstream": {
+   "sierra": "refused: the source reader refuses the file: HairyCairoSpec.Cairo.Refusal.unsupported \"string in double quotes\""
+  }
+ },
+ "sn_cheatcode": {
+  "native": {
+   "sierra": "refused: the source reader refuses the file: HairyCairoSpec.Cairo.Refusal.unsupported \"`use starknet::testing::set_block_number`\""
+  },
+  "upstream": {
+   "sierra": "refused: the source reader refuses the file: HairyCairoSpec.Cairo.Refusal.unsupported \"`use starknet::testing::set_block_number`\""
+  }
+ },
+ "sn_events": {
+  "native": {
+   "sierra": "refused: the source reader refuses the file: HairyCairoSpec.Cairo.Refusal.unsupported \"`const` declaration\""
+  },
+  "upstream": {
+   "sierra": "refused: the source reader refuses the file: HairyCairoSpec.Cairo.Refusal.unsupported \"`const` declaration\""
+  }
+ },
+ "sn_exec_info": {
+  "native": {
+   "sierra": "refused: the source reader refuses the file: HairyCairoSpec.Cairo.Refusal.unsupported \"`*` on a snapshot\""
+  },
+  "upstream": {
+   "sierra": "refused: the source reader refuses the file: HairyCairoSpec.Cairo.Refusal.unsupported \"`*` on a snapshot\""
+  }
+ },
+ "sn_secp256k1": {
+  "native": {
+   "sierra": "refused: the source reader refuses the file: HairyCairoSpec.Cairo.Refusal.unsupported \"explicit type arguments\""
+  },
+  "upstream": {
+   "sierra": "refused: the source reader refuses the file: HairyCairoSpec.Cairo.Refusal.unsupported \"explicit type arguments\""
+  }
+ },
+ "sn_secp256r1": {
+  "native": {
+   "sierra": "refused: the source reader refuses the file: HairyCairoSpec.Cairo.Refusal.unsupported \"explicit type arguments\""
+  },
+  "upstream": {
+   "sierra": "refused: the source reader refuses the file: HairyCairoSpec.Cairo.Refusal.unsupported \"explicit type arguments\""
+  }
+ },
+ "sn_storage": {
+  "native": {
+   "sierra": "refused: the source reader refuses the file: HairyCairoSpec.Cairo.Refusal.unsupported \"explicit type arguments\""
+  },
+  "upstream": {
+   "sierra": "refused: the source reader refuses the file: HairyCairoSpec.Cairo.Refusal.unsupported \"explicit type arguments\""
+  }
+ },
+ "snapshots_bytes31": {
+  "native": {
+   "sierra": "refused: the source reader refuses the file: HairyCairoSpec.Cairo.Refusal.unsupported \"snapshot type\""
+  },
+  "upstream": {
+   "sierra": "refused: the source reader refuses the file: HairyCairoSpec.Cairo.Refusal.unsupported \"snapshot type\""
+  }
+ },
+ "span_slice": {
+  "native": {
+   "sierra": "refused: the source reader refuses the file: HairyCairoSpec.Cairo.Refusal.unsupported \"`*` on a snapshot\""
+  },
+  "upstream": {
+   "sierra": "refused: the source reader refuses the file: HairyCairoSpec.Cairo.Refusal.unsupported \"`*` on a snapshot\""
+  }
+ },
+ "storage_roundtrip": {
+  "native": {
+   "sierra": "refused: the source reader refuses the file: HairyCairoSpec.Cairo.Refusal.unsupported \"`use starknet::StorageAddress`\""
+  },
+  "upstream": {
+   "sierra": "refused: the source reader refuses the file: HairyCairoSpec.Cairo.Refusal.unsupported \"`use starknet::StorageAddress`\""
+  }
+ },
+ "struct_option": {
+  "native": {
+   "sierra": "refused: function 0: at Sierra statement 9: library function HairyCairoChecker.Impl.narrowInterval 0 18446744073709551616 on these arguments"
+  },
+  "upstream": {
+   "sierra": "refused: function 0: at Sierra statement 59: this operation"
+  }
+ },
+ "tuple_struct": {
+  "native": {
+   "casm": "refused: OBL-TARGET: range-check segment",
+   "sierra": "panic-results"
+  },
+  "upstream": {
+   "casm": "refused: OBL-TARGET: range-check segment",
+   "sierra": "panic-results"
+  }
+ },
+ "tx_nonce_hash": {
+  "native": {
+   "sierra": "refused: the source reader refuses the file: HairyCairoSpec.Cairo.Refusal.unsupported \"`for` in a function\""
+  },
+  "upstream": {
+   "sierra": "refused: the source reader refuses the file: HairyCairoSpec.Cairo.Refusal.unsupported \"`for` in a function\""
+  }
+ },
+ "u128_math": {
+  "native": {
+   "sierra": "refused: function 0: at Sierra statement 21: library function HairyCairoChecker.Impl.mulWitness"
+  },
+  "upstream": {
+   "sierra": "refused: function 0: at Sierra statement 21: library function HairyCairoChecker.Impl.mulWitness"
+  }
+ },
+ "u16_math": {
+  "native": {
+   "sierra": "refused: function 0: an entry with a gas counter, an array argument or an unknown result type"
+  },
+  "upstream": {
+   "sierra": "refused: function 0: an entry with a gas counter, an array argument or an unknown result type"
+  }
+ },
+ "u256_checked_math": {
+  "native": {
+   "sierra": "refused: the source reader refuses the file: HairyCairoSpec.Cairo.Refusal.unsupported \"`for` in a function\""
+  },
+  "upstream": {
+   "sierra": "refused: the source reader refuses the file: HairyCairoSpec.Cairo.Refusal.unsupported \"`for` in a function\""
+  }
+ },
+ "u256_divmod": {
+  "native": {
+   "sierra": "refused: the source reader refuses the file: HairyCairoSpec.Cairo.Refusal.unsupported \"type `u256`\""
+  },
+  "upstream": {
+   "sierra": "refused: the source reader refuses the file: HairyCairoSpec.Cairo.Refusal.unsupported \"type `u256`\""
+  }
+ },
+ "u256_inv_mod": {
+  "native": {
+   "sierra": "refused: the source reader refuses the file: HairyCairoSpec.Cairo.Refusal.unsupported \"`use core::math::u256_inv_mod`\""
+  },
+  "upstream": {
+   "sierra": "refused: the source reader refuses the file: HairyCairoSpec.Cairo.Refusal.unsupported \"`use core::math::u256_inv_mod`\""
+  }
+ },
+ "u256_math": {
+  "native": {
+   "sierra": "refused: the source reader refuses the file: HairyCairoSpec.Cairo.Refusal.unsupported \"type `u256`\""
+  },
+  "upstream": {
+   "sierra": "refused: the source reader refuses the file: HairyCairoSpec.Cairo.Refusal.unsupported \"type `u256`\""
+  }
+ },
+ "u256_muldiv": {
+  "native": {
+   "sierra": "refused: the source reader refuses the file: HairyCairoSpec.Cairo.Refusal.unsupported \"`use core::integer::u512_safe_div_rem_by_u256`\""
+  },
+  "upstream": {
+   "sierra": "refused: the source reader refuses the file: HairyCairoSpec.Cairo.Refusal.unsupported \"`use core::integer::u512_safe_div_rem_by_u256`\""
+  }
+ },
+ "u32_math": {
+  "native": {
+   "casm": "panic-results",
+   "sierra": "panic-results"
+  },
+  "upstream": {
+   "casm": "panic-results",
+   "sierra": "panic-results"
+  }
+ },
+ "u512_divmod": {
+  "native": {
+   "sierra": "refused: the source reader refuses the file: HairyCairoSpec.Cairo.Refusal.unsupported \"`use core::integer::u512_safe_div_rem_by_u256`\""
+  },
+  "upstream": {
+   "sierra": "refused: the source reader refuses the file: HairyCairoSpec.Cairo.Refusal.unsupported \"`use core::integer::u512_safe_div_rem_by_u256`\""
+  }
+ },
+ "u64_math": {
+  "native": {
+   "casm": "panic-results",
+   "sierra": "panic-results"
+  },
+  "upstream": {
+   "casm": "panic-results",
+   "sierra": "panic-results"
+  }
+ },
+ "u8_math": {
+  "native": {
+   "sierra": "refused: function 0: at Sierra statement 44: a result wraps twice"
+  },
+  "upstream": {
+   "sierra": "refused: function 0: at Sierra statement 49: a result wraps twice"
+  }
+ },
+ "uint_narrow": {
+  "native": {
+   "sierra": "refused: the source reader refuses the file: HairyCairoSpec.Cairo.Refusal.unsupported \"`use core::num::traits::Sqrt`\""
+  },
+  "upstream": {
+   "sierra": "refused: the source reader refuses the file: HairyCairoSpec.Cairo.Refusal.unsupported \"`use core::num::traits::Sqrt`\""
+  }
+ },
+ "unreachable_branch": {
+  "native": {
+   "sierra": "refused: the source reader refuses the file: HairyCairoSpec.Cairo.Refusal.unsupported \"`extern` declaration\""
+  },
+  "upstream": {
+   "sierra": "refused: the source reader refuses the file: HairyCairoSpec.Cairo.Refusal.unsupported \"`extern` declaration\""
+  }
+ },
+ "wide_mul": {
+  "native": {
+   "sierra": "refused: the source reader refuses the file: HairyCairoSpec.Cairo.Refusal.unsupported \"type `u256`\""
+  },
+  "upstream": {
+   "sierra": "refused: the source reader refuses the file: HairyCairoSpec.Cairo.Refusal.unsupported \"type `u256`\""
+  }
+ }
+}

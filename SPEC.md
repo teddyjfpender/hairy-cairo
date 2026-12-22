@@ -104,6 +104,7 @@ Honest expectations, so nobody is surprised later.
 | [20-cairo-source-semantics](docs/spec/20-cairo-source-semantics.md) | A reader and an executable semantics for a Cairo fragment: from source bytes to a core program, values, corelib operations, evaluation order, outcomes, soundness of the checker, termination, gas and the comparison with upstream. |
 | [21-target-progress](docs/spec/21-target-progress.md) | Whole programs from Sierra to CASM: accepted runs of any prover, honest runs that must return, the view of the result, the classes with proved soundness for every accepted memory, and what is open. |
 | [22-simulation](docs/spec/22-simulation.md) | Transition systems with adversarial choices, measured matching, the evidence each pass supplies to obtain semantic preservation, and the shared witness format with its local checks. |
+| [24-source-to-sierra](docs/spec/24-source-to-sierra.md) | One proved checker from Cairo source bytes to the Sierra of any front end: the statement, the symbolic exploration, exact panic words, the composition down to accepted CASM runs, measurements and limits. |
 
 Decisions with lasting consequences are recorded as ADRs in [docs/adr/](docs/adr/).
 

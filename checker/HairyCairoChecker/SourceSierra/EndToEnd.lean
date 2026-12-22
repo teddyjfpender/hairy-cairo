@@ -214,7 +214,7 @@ theorem Reads.blurred {i : Input p} {vs : List Sierra.Value} {o : EndToEnd.Outco
       | panicked no => cases no
     | _ => exact absurd allowed (by simp [Typing.Allowed])
   | family =>
-    obtain ⟨goal, post, admit⟩ := allowed
+    obtain ⟨goal, post, allows⟩ := allowed
     simp only [readable, post] at plain
     cases goal with
     | payload => cases plain
@@ -228,14 +228,14 @@ theorem Reads.blurred {i : Input p} {vs : List Sierra.Value} {o : EndToEnd.Outco
         cases reads with
         | returned => rfl
         | panicked _ one => exact absurd (zero.symm.trans one) (by decide +kernel)
-      | _ => exact absurd admit id
+      | _ => exact absurd allows id
     | result id data rc =>
       have last := eq_of_beq plain
       cases seen with
-      | payload => exact admit.elim
+      | payload => exact allows.elim
       | success us =>
         cases show us = vs from same
-        obtain ⟨v, tail, zero⟩ := success_selector admit
+        obtain ⟨v, tail, zero⟩ := success_selector allows
         cases reads with
         | returned => rfl
         | panicked _ one =>

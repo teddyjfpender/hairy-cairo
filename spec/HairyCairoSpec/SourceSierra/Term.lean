@@ -1,4 +1,3 @@
-import Lean.Data.RArray
 import HairyCairoSpec.Felt
 
 /-!
@@ -102,15 +101,30 @@ theorem below_span (t : Term) : below (span t) t = true := by
 private theorem pair {α : Type} (f : α → α → α) {a b c d : α} (h : a = b) (k : c = d) :
     f a c = f b d := by rw [h, k]
 
+/-- The values of the variables up to `n`, in the form that Lean core reads. -/
+def context (w : World) : Nat → Lean.RArray Int
+  | 0 => .leaf (w 0)
+  | n + 1 => .branch (n + 1) (context w n) (.leaf (w (n + 1)))
+
+theorem context_get (w : World) : ∀ {n i : Nat}, i ≤ n → (context w n).get i = w i
+  | 0, i, h => by cases Nat.le_zero.mp h; rfl
+  | n + 1, i, h => by
+    show (Nat.ble (n + 1) i).rec ((context w n).get i) (w (n + 1)) = w i
+    cases e : Nat.ble (n + 1) i with
+    | false =>
+      have : ¬ n + 1 ≤ i := fun g => by rw [Nat.ble_eq.mpr g] at e; cases e
+      exact context_get w (by omega)
+    | true => rw [show i = n + 1 from Nat.le_antisymm h (Nat.ble_eq.mp e)]
+
 /-- The evaluation of Lean core agrees. -/
-theorem eval_denote {w : World} {n : Nat} (pos : 0 < n) {t : Term} (h : below n t = true) :
-    t.denote (Lean.RArray.ofFn (fun i : Fin n => w i) pos) = eval w t := by
+theorem eval_denote {w : World} {n : Nat} {t : Term} (h : below n t = true) :
+    t.denote (context w n) = eval w t := by
   induction t with
   | num k => exact Lean.Grind.CommRing.denoteInt_eq k
   | natCast | intCast => rfl
   | var i =>
     simp only [below, decide_eq_true_eq] at h
-    exact Lean.RArray.get_ofFn (fun i : Fin n => w i) pos ⟨i, h⟩
+    exact context_get w (Nat.le_of_lt h)
   | neg a ih => exact congrArg (- ·) (ih h)
   | pow a k ih => exact congrArg (· ^ k) (ih h)
   | add a b x y =>
@@ -129,8 +143,8 @@ def same (a b : Term) : Bool := a.toPoly == b.toPoly
 theorem same_sound {a b : Term} (h : same a b = true) (w : World) : eval w a = eval w b := by
   have grow : ∀ t : Term, span t ≤ span a + span b + 1 →
       below (span a + span b + 1) t = true := fun t le => below_mono le (below_span t)
-  rw [← eval_denote (n := span a + span b + 1) (by omega) (grow a (by omega)),
-    ← eval_denote (n := span a + span b + 1) (by omega) (grow b (by omega)),
+  rw [← eval_denote (n := span a + span b + 1) (grow a (by omega)),
+    ← eval_denote (n := span a + span b + 1) (grow b (by omega)),
     ← Lean.Grind.CommRing.Expr.denote_toPoly, ← Lean.Grind.CommRing.Expr.denote_toPoly,
     eq_of_beq h]
 

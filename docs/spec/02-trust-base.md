@@ -123,8 +123,23 @@ Gas is not derived from the source: a `Tariff` is an input of each metered claim
 and no proof here says that a given tariff is the one of a real artifact.
 
 The evidence for both is a differential run against the pinned 2.22.0 compiler,
-which covers only the texts, inputs and budgets tested. No receipt or checker uses this
-semantics yet.
+which covers only the texts, inputs and budgets tested. No receipt uses this
+semantics. The check of [chapter 24](24-source-to-sierra.md) does.
+
+### From source bytes to Sierra (specification surface)
+
+[Chapter 24](24-source-to-sierra.md) relates the bytes of a Cairo file to a Sierra program. Its claim
+`Validated` adds no axiom, trusted assumption or opt-in policy. These definitions are trusted
+**specification**, because an error in them changes the claim: `Call`, `declOf`, `userArgs`, `shown`,
+`source`, `Link`, `selector`, `PanicWords`, `Reads`, `Follows` and `readable` in
+[Claim.lean](../../checker/HairyCairoChecker/SourceSierra/Claim.lean), and `recorded` in
+[Recorded.lean](../../checker/HairyCairoChecker/SourceSierra/Recorded.lean). The claim also uses the
+source semantics above and the accepted Sierra meaning (`strictMeaning`).
+
+Two things stay with the reader of a claim. The table says which Sierra function belongs to which
+source function, and the debug names that suggest it prove nothing. The exact words of a panic hold for
+runs that record their array appends, and no theorem says yet that compiled code does. The composed
+claims down to CASM hide the words.
 
 ## 2.3 Source review inventory
 
