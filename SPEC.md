@@ -101,6 +101,7 @@ Honest expectations, so nobody is surprised later.
 | [16-feature-completeness](docs/spec/16-feature-completeness.md) | Remaining work, dependencies and acceptance criteria for Haskell, Rust and Lean, with a reproducible baseline. |
 | [17-source-assurance](docs/spec/17-source-assurance.md) | Source legality, semantic preservation, constant evaluation, executable Lean controls and conditions for a source-level claim. |
 | [19-end-to-end](docs/spec/19-end-to-end.md) | One claim from source to the Cairo machine: observations, refinement order, resources, admissible inputs, the host contract and their controls. |
+| [20-cairo-source-semantics](docs/spec/20-cairo-source-semantics.md) | A reader and an executable semantics for a Cairo fragment: from source bytes to a core program, values, corelib operations, evaluation order, outcomes, soundness of the checker, termination, gas and the comparison with upstream. |
 | [21-target-progress](docs/spec/21-target-progress.md) | Whole programs from Sierra to CASM: accepted runs of any prover, honest runs that must return, the view of the result, the classes with proved soundness for every accepted memory, and what is open. |
 | [22-simulation](docs/spec/22-simulation.md) | Transition systems with adversarial choices, measured matching, the evidence each pass supplies to obtain semantic preservation, and the shared witness format with its local checks. |
 

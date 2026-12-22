@@ -169,3 +169,5 @@ import HairyCairoSpec.EndToEnd.Controls
 import HairyCairoSpec.EndToEnd.DirectControls
 import HairyCairoSpec.EndToEnd.Link
 import HairyCairoSpec.EndToEnd.LinkControls
+import HairyCairoSpec.Cairo.Cells
+import HairyCairoSpec.Cairo.LoopExamples

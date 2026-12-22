@@ -101,6 +101,31 @@ routes. The policy, like the derived one, takes AP alignments from the
 kernel-checked certificate; its permitted scopes are the five range-check
 sites of each route, compared exactly with the receipt.
 
+### Cairo source semantics (specification surface)
+
+[Chapter 20](20-cairo-source-semantics.md) defines a fragment of Cairo source.
+Its values, operation table, core syntax, evaluator, input domain and outcome
+relation are trusted **specification**: an error there changes what a source
+claim means. They add no axiom, trusted assumption or opt-in policy.
+
+The same holds for the reader that connects it to source bytes. Its lexer, the
+rule that writes a tree as text (`toks`, with the precedence table) and its
+elaborator are trusted specification. Its parser is not trusted, with one caveat:
+the tree must write back exactly the tokens of the file, but no proof says that only
+one tree does. Were there two that elaborate differently, the parser would choose.
+A tree cannot use a keyword as a name, which excludes the pairs that were found, and
+a tool checks small trees ([20.6](20-cairo-source-semantics.md)). The output of the elaborator is typed
+a second time by `Program.check`. A proof shows that no admitted run of a program
+that passes is stuck. The check does not find a wrong program of the right type.
+
+`Ty.cells` and `Ending.fold`, the cells that a runner sees, are specification too.
+Gas is not derived from the source: a `Tariff` is an input of each metered claim,
+and no proof here says that a given tariff is the one of a real artifact.
+
+The evidence for both is a differential run against the pinned 2.22.0 compiler,
+which covers only the texts, inputs and budgets tested. No receipt or checker uses this
+semantics yet.
+
 ## 2.3 Source review inventory
 
 The [reviewed file list](../../tools/trusted-sources.txt) and
