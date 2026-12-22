@@ -238,7 +238,11 @@ can panic (20.7). `Ending.fold_injective` proves that the cells of an ending det
 - The names that the elaborator resolves itself cannot be declared: `core`, `assert`, `panic`, the
   built-in types and the imported traits. Cairo allows some of these declarations, and then the
   name has another meaning. The reader calls them `unsupported`.
-- `inline(always)` on a function that lies on a call cycle is `invalid`. Upstream reports `E3005`.
+- `inline(always)` on a function that lies on a call cycle is `unsupported`. Upstream reports `E3005`,
+  unless it never reaches the call that closes the cycle.
+- A declared name that starts with `__` is `unsupported`. `array!` declares
+  `__array_builder_macro_result__` around its elements, and that name would hide the one of the file.
+- `u256`, as a struct or as the suffix of a number, is legal and `unsupported`.
 - A tuple has at most 16 members, because the corelib has no `Copy`, `Drop` or `PartialEq` for
   longer ones.
 - A variant inside another pattern is `unsupported` in `match`, `if let` and `while let`. In `let`
@@ -258,6 +262,31 @@ is strict here (line numbers are of `cairo-lang-semantic` 2.22.0, `expr/compute.
   with those of other `break`s (1892).
 - A block, `if`, `match` or `loop` without a semicolon whose value is dropped, as in `{ 5_u8 } x`,
   is legal and `unsupported`.
+
+**Open types.** Upstream infers types with a solver that looks for impls, and at some places it
+looks at a type before the solver has found it. The reader does not copy the solver. It has rules
+that make the order of inference irrelevant, and it calls everything else `unsupported`:
+
+- **An unknown type ends with the expression that made it.** A variable never has an open type:
+  `let y = None;` and `let y = x.into();` need an annotation, also where a later line would fix the
+  type. So no other expression can see an unknown that is not solved.
+- **Only a number without a suffix may wait longer.** Then the reader refuses every method and
+  conversion of a value whose type was inferred for such a number, as `n.wrapping_add(x)` after
+  `let mut n = 1; n += x;`. Upstream accepts many of these.
+- **A compound assignment has a type for each side** (`AddAssign<Lhs, Rhs>`). By the first rule the
+  left side is known or a number, and then only one impl fits.
+- `!` needs an operand whose type is known.
+- **A type compared as written.** At these places upstream does not ask the solver
+  (`expr/compute.rs`), and each has a test:
+
+| Line | What upstream compares | Rule of the reader |
+| --- | --- | --- |
+| 1853 | A block whose last statement never ends | `never` is never inferred: `unify` refuses it |
+| 1893 | A `break` with a jump | `unsupported` |
+| 2392 | The end of a loop body | Written `()` or a jump, else refused |
+| 3462 | A variant without its payload in a pattern | Upstream only warns (`E2192`), so the reader accepts it |
+| 4335 | A variant without its value | The declared payload is written `()`, else `invalid`. So `Some`, `Ok` and `Err` always need a value |
+| 4684 | The block of `let .. else` | Outside the fragment |
 
 The fragment has functions, `struct` and `enum` with `Copy` and `Drop`, `ref` and `mut`,
 `let` with patterns, `if`, `if let`, `match`, `while`, `loop`, `?`, all operators of
@@ -280,7 +309,15 @@ because the source lint of this repository reserves the Cairo keyword that start
   after it also found `#[derive]` without a trait and tuples with 17 members. A second review found
   jumps in the head of a `while`. The search after that found loop bodies that end with an inferred
   `()`, a block with an unknown type as a statement, and a `break` with a jump next to other
-  `break`s. All of these are now refused and in the tests. More may exist.
+  `break`s. A third review found open types on the left of a compound assignment, `Some`, `Ok` and
+  `Err` without a value, and the variable that `array!` declares. All of these are now refused and
+  in the tests. More may exist.
+
+**What a claim about a file needs.** `read` alone does not show that a file is legal Cairo. A claim
+about a program of a user must also name an artifact that the pinned compiler made from exactly
+these bytes. Then a file that upstream refuses cannot reach the claim. That run of the compiler is
+trust, which has to be declared. No theorem of this chapter has this condition yet, because none
+speaks about an artifact.
 
 ## 20.7 Check against upstream
 
@@ -298,9 +335,10 @@ failure. The larger recorded runs gave:
 | --- | --- | --- | --- | --- |
 | Tables | 386 functions, 382 of them also read from text, 260 corelib items | 13984 | 1134 | 0 |
 | Corpus | 100 programs: 23 accepted, 77 `unsupported`, 0 `invalid` | 871, and 8 without a result in the fuel | 167 | 0 |
-| Illegal programs | 73, all `invalid` and all refused upstream | | | 0 |
+| Illegal programs | 75, all `invalid` and all refused upstream | | | 0 |
 | Random declarations | 1000: 487 accepted, 151 `unsupported`, 362 `invalid` | 5838 | 378 | 0 |
 | Random control flow | 1000: 615 accepted, 223 `unsupported`, 153 `invalid`, and 9 that are read but crash the compiler | 4423, and 1142 without a result in the fuel | 286 | 0 |
+| Random open types | 1200: 361 accepted, 164 of them with warnings, 589 `unsupported`, 250 `invalid` | 2167 | 245 | 0 |
 | Random programs | 400, all accepted | 14611 | 3607 | 0 |
 | Mutants | 6000: 517 accepted, 4641 `unsupported`, 842 `invalid` | 9112, and 16 without a result in the fuel | 2180 | 0 |
 | Trees | 401428 texts of 533178 trees | | | 0 |
@@ -317,7 +355,11 @@ and 3681 calls of random programs and 1492 calls of mutants had no mismatch. Aft
 --seed 5`: 4342 calls of random programs and 1363 calls of mutants had no mismatch. After the
 rules for jumps and loops of 20.6 it passed again with `--programs 100 --units 400 --flows 1000
 --mutants 1000 --seed 6`. It took 32 minutes: 4427 calls of random programs and 1638 calls of
-mutants had no mismatch. The random declarations of the table are from the run before it. Earlier mutant runs found legal programs that the reader called
+mutants had no mismatch. The random declarations of the table are from the run before it. After the
+rules for open types it passed with `--programs 60 --units 200 --flows 200 --opened 400 --mutants
+300 --seed 7`: 836 calls of random open types, 2635 of random programs and 477 of mutants had no
+mismatch. The 1200 open types of the table ran alone with the seed `b`, before a last change that
+only refuses more texts. The rules refuse no corpus program that was accepted before. Earlier mutant runs found legal programs that the reader called
 `invalid`, and those cases are now `unsupported`.
 
 The accepted corpus programs are `bitwise_ops`, `boolean_ops`, `conversions`, `div_rem`,
@@ -335,8 +377,8 @@ double quotes (7) and `u256` (6). `--verdicts` prints the reason for each file.
   must give the pinned result in `run.json`, and each function runs on up to 60 inputs. A call without a result in the fuel is counted and not compared.
 - **Illegal programs.** Each breaks one rule. The reader must say `invalid`, and upstream must
   refuse it.
-- **Other refusals and legal texts.** 17 texts that both sides must refuse, for example with a
-  type named `core`, and 19 legal texts next to these rules, which must not be called `invalid`.
+- **Other refusals and legal texts.** 35 texts that both sides must refuse, for example with a
+  type named `core`, and 29 legal texts next to these rules, which must not be called `invalid`.
 - **Random declarations.** Structs, enums and functions with names that may collide with each
   other, with a derived `impl` or with the prelude, any split of `derive`, any `inline`, and random
   calls. The verdicts are compared like those of mutants, and the accepted files also run.
@@ -354,6 +396,10 @@ double quotes (7) and `u256` (6). `--verdicts` prints the reason for each file.
   panic, so the tool counts those calls and leaves them out. In the run with 100 random programs it
   compared 637 calls and left out 140. For functions that cannot panic the layout is thus known
   only from the signature. The runs with a gas counter leave out all functions with `ref`.
+- **Random open types.** `None`, `.into()`, `.try_into()`, variants without a value and numbers,
+  with every operator and method. What fixes a type stands before the use, after it or nowhere. The
+  verdicts are compared like those of mutants, and the accepted files run. The part fails if the
+  reader accepts no text, or refuses none for an open type.
 - **Random programs.** The [generator](../../tools/check_cairo_semantics_programs.py) mixes
   operators without parentheses, siblings that change a variable, patterns, loops, `ref` and
   conversions. The reader must accept all of them.
@@ -401,7 +447,9 @@ left and the site that fails first are not compared.
 **What the counts do not say.** Before the random declarations existed, no part tested names and
 attributes, and a review found ten accepted files that upstream refuses. Before the random control
 flow existed, no part tested jumps in the head of a loop, and a review found those. With its default
-settings that part finds ten wrongly accepted texts in the reader from before that fix. "0 mismatches" covers only
+settings that part finds ten wrongly accepted texts in the reader from before that fix. Before the
+random open types existed, no part left a type open, and a review found those. That part finds 15
+wrongly accepted texts among its first 200 in the reader from before that fix (seed `a`). "0 mismatches" covers only
 the kinds of text that a part writes. Most mutants are refused as `unsupported` and test little.
 
 All these comparisons are evidence for the texts, inputs and budgets tested, and no proof about
