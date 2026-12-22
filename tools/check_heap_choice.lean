@@ -5,10 +5,15 @@ import HairyCairoChecker.SierraCasm.Closed
 
 `HeapChoice.refutes_sound` proves that a function has neither label when it
 returns values of different shapes in two heaps. This search tries a few heaps
-and arguments on every declared function. For each program the output has its
-name, whether some such function has arguments inside its declared domains (then
-`HeapChoice.refutes_program` applies to the whole program), and the entries of
-the functions found. Not finding a function proves nothing. -/
+and arguments on every declared function. `HeapChoice.blocked_sound` proves the
+same for a function that always creates a dictionary.
+
+For each program the output has its name, whether the whole program is
+disproved, and the entries of the functions found: first those with two returns,
+then, after a bar, those that are blocked. The whole program is disproved if a
+function of the first kind has arguments inside its declared domains
+(`HeapChoice.refutes_program`), or if there is one of the second kind
+(`HeapChoice.blocked_program`). Not finding a function proves nothing. -/
 
 open HairyCairoSpec HairyCairoSpec.Casm
 open HairyCairoChecker.V1
@@ -53,12 +58,13 @@ private partial def go : List String → IO Unit
     let p ← IO.ofExcept (Sierra.parse (← load sierra))
     let md ← IO.ofExcept (gas (← load md))
     let mut entries := []
-    let mut whole := false
+    let barred := p.funcs.filter fun f => HeapChoice.blocked p md 400 f.entry
+    let mut whole := !barred.isEmpty
     for f in p.funcs do
       if let some admissible ← IO.ofExcept (found p md f) then
         entries := entries ++ [toString f.entry]
         whole := whole || admissible
-    IO.println (" ".intercalate (name :: toString whole :: entries))
+    IO.println (" ".intercalate (name :: toString whole :: entries ++ "|" :: barred.map (toString ·.entry)))
     go rest
   | [] => return
   | _ => throw (IO.userError "expected name, Sierra and metadata")

@@ -13,6 +13,10 @@ different values in different heaps, and neither label can hold for it.
   `strictMeaning`. If the two returns are not renderings of one outcome,
   `refutes_sound` disproves both claims for that function and those arguments.
   `tools/check_heap_choice.lean` applies it to compiled programs.
+* `blocked` finds a function that cannot return in the heap of zeros, because
+  every path creates a dictionary first. The arena record that `dictNew` reads
+  holds a count and its successor. `blocked_sound` disproves both claims for such
+  a function, at all arguments.
 * `Selects` is what array contents can give instead: in each admitted context
   every return renders the outcome, and nothing is ill-typed. It does not say
   that a return exists. `Selects.machine` is its meaning for accepted artifacts.
@@ -282,6 +286,97 @@ theorem refutes_program {H K : HairyCairoSpec.Sierra.RunContext} {fuel : Nat}
     (e : Semantic.Exactness) : ¬e.Certified p md := fun all =>
   refutes_sound h e ((all f member).2 args admissible)
 
+/-! ## Programs that create a dictionary -/
+
+/-- A heap with one value in every cell. -/
+def constant (c : Felt) : HairyCairoSpec.Sierra.RunContext := ⟨fun _ => some c, 0⟩
+
+/-- No dictionary can be created there: the arena would hold a count equal to its successor. -/
+theorem no_dictionary (c : Felt) (b : Nat) (vals outs : List Refine.Value) :
+    ¬(Impl.dictNew.sem (constant c)).rel b vals outs := by
+  rintro ⟨-, p, a, info, count, finalized, start, -, -, ⟨-, -, old, -, -, new, -⟩, -⟩
+  have eq : count = count + Felt.ofInt 1 := (Option.some.inj old).symm.trans (Option.some.inj new)
+  have h := congrArg Fin.val eq
+  rw [Felt.val_add, show (Felt.ofInt 1).val = 1 from rfl] at h
+  have := count.isLt
+  generalize count.val = A at *
+  simp only [PRIME_eq] at *
+  omega
+
+/-- Every path from the statement creates a dictionary before it returns. -/
+def blocked (p : Sierra) (md : Meta) : Nat → Nat → Bool
+  | 0, _ => false
+  | fuel + 1, i =>
+    match sourceAt p md i, deferredAt p md i with
+    | some (.dictNew, _, _), none => true
+    | _, _ =>
+      match strictMeaning p md i with
+      | some (.invoke _ _ brs) => brs.all fun x => blocked p md fuel x.1
+      | some (.call entry _ _ _) => blocked p md fuel entry || blocked p md fuel (i + 1)
+      | _ => false
+
+/-- So there is no return from it in a constant heap. -/
+theorem blocked_no_return {fuel i : Nat} (h : blocked p md fuel i = true) (c : Felt)
+    (V : Refine.Env Refine.Value) (ys : List Refine.Value) :
+    ¬Returns (strictMeaning p md) (constant c) i V ys := by
+  induction fuel generalizing i V ys with
+  | zero => cases h
+  | succ fuel ih =>
+    intro run
+    unfold blocked at h
+    split at h
+    · next src free =>
+      have code := Automatic.ordinary src free (by simp)
+      cases run with
+      | ret hp => cases code.symm.trans hp
+      | call hp => cases code.symm.trans hp
+      | invoke hp _ _ rel =>
+        cases code.symm.trans hp
+        exact no_dictionary c _ _ _ rel
+    · split at h
+      · next code =>
+        cases run with
+        | ret hp => cases code.symm.trans hp
+        | call hp => cases code.symm.trans hp
+        | invoke hp _ _ _ target _ rest =>
+          cases code.symm.trans hp
+          exact ih (List.all_eq_true.mp h _ (List.mem_of_getElem? target)) _ _ rest
+      · next code =>
+        cases run with
+        | ret hp => cases code.symm.trans hp
+        | invoke hp => cases code.symm.trans hp
+        | call hp _ callee _ resume =>
+          cases code.symm.trans hp
+          rcases Bool.or_eq_true _ _ ▸ h with h | h
+          · exact ih h _ _ callee
+          · exact ih h _ _ resume
+      · cases h
+
+/-- Both claims promise a return in every heap. -/
+theorem no_return {H : HairyCairoSpec.Sierra.RunContext} (none : ∀ ys, ¬Returns (strictMeaning p md) H f.entry
+    (Refine.Env.ofList (f.params.map Prod.fst) args) ys) (e : Semantic.Exactness) : ¬e.Claim p md f args := by
+  cases e with
+  | deterministic =>
+    rintro ⟨vs, claim⟩
+    exact none vs (((claim H).2 _).mpr rfl)
+  | exactUpToAllocation =>
+    rintro ⟨o, -, claim⟩
+    exact none _ (((claim H).2 _).mpr ⟨0, rfl⟩)
+
+/-- **A blocked function has neither claim, at any arguments.** -/
+theorem blocked_sound {fuel : Nat} (h : blocked p md fuel f.entry = true) (args : List Sierra.Value)
+    (e : Semantic.Exactness) : ¬e.Claim p md f args :=
+  no_return (fun ys => blocked_no_return h 0 _ ys) e
+
+/-- So a program that declares one has neither label. Its parameters need no
+domain here: `Certified` itself asks for one, and every domain is inhabited. -/
+theorem blocked_program {fuel : Nat} (h : blocked p md fuel f.entry = true) (member : f ∈ p.funcs)
+    (e : Semantic.Exactness) : ¬e.Certified p md := by
+  intro all
+  obtain ⟨⟨ins, params⟩, claims⟩ := all f member
+  obtain ⟨args, typed⟩ := Typed.inhabited ins
+  exact blocked_sound h args e (claims args ⟨ins, params, typed⟩)
+
 /-! ## What array contents can give -/
 
 /-- In every admitted context nothing is ill-typed, and every return renders `o`.
@@ -421,9 +516,6 @@ theorem echo_selects (x y : Felt) : Selects (echo true) 0 [(0, [x]), (1, [y])] F
     have := (stored rfl _ _ _ rfl).read field.2
     cases this.symm.trans read
     exact ⟨0, rfl⟩
-
-/-- A heap with one value in every cell. -/
-def constant (c : Felt) : HairyCairoSpec.Sierra.RunContext := ⟨fun _ => some c, 0⟩
 
 /-- Such a heap meets both premises. -/
 theorem constant_field (c : Felt) : Field (constant c) := ⟨fun _ => rfl, fun _ => rfl⟩

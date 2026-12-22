@@ -669,7 +669,7 @@ from the two stronger levels, and it fails if a reviewed program is lost.
 [What the other programs need](semantic-needs.md#safe-typed-returns) lists the
 blockers.
 
-### Programs that read arrays and boxes
+### Programs that read arrays, boxes or dictionaries
 
 **Neither accepted exactness level can hold for a function whose result comes
 out of an array or a box, and no premise about memory repairs that.** Their
@@ -688,22 +688,27 @@ Two heaps therefore give two results.
 | Returns of different shapes in two heaps disprove both levels for that function and those arguments | `no_exactness` |
 | The executable search for two such runs is sound | `refutes_sound` |
 | If the arguments are in the declared domains, the whole program has neither level | `refutes_program` |
+| A function that creates a dictionary on every path has neither level, at any arguments | `blocked_sound`, `blocked_program` |
 
 The shape of a return leaves out the address of a final allocation, so results
 that differ only in that address are not counted as different (`shape_render`).
 
-[`check_heap_choice.py`](../../tools/check_heap_choice.py) runs the search on the
-reference route of the 14 programs whose only blocker is memory contents, array
-length or the refund of a squash:
+The dictionary row uses the heap of zeros. The arena record that a new
+dictionary reads holds a count and its successor, so no such heap allows a
+return, while both levels promise one in every heap.
+
+[`check_heap_choice.py`](../../tools/check_heap_choice.py) runs both searches on
+the reference and the native route of Cairo 2.22.0. The result is the same on
+both: 71 functions of 25 programs have neither level.
 
 | Result | Programs |
 |---|---|
-| The whole program has neither level | `array_ops`, `enum_payloads`, `erc20_supply_u256`, `generics_traits`, `insertion_sort`, `multicall_calldata`, `nested_arrays`, `option_result`, `serde_roundtrip`, `snapshots_bytes31`, `span_slice` |
-| Some functions have neither level, at arguments that hold an array or a box. Such parameters have no declared domain today | `forward_snapshots`, `nullable_box` |
-| No disproof found, which proves nothing | `dict_felt`, which waits for the refund of its squash |
+| The whole program has neither level (20) | `account_multisig`, `array_ops`, `dict_entries`, `dict_entry`, `dict_felt`, `enum_payloads`, `erc20_allowance`, `erc20_event_serde`, `erc20_supply_u256`, `erc20_transfer`, `felt_compare`, `generics_traits`, `insertion_sort`, `multicall_calldata`, `nested_arrays`, `option_result`, `serde_roundtrip`, `snapshots_bytes31`, `span_slice`, `tx_nonce_hash` |
+| Some functions have neither level, at arguments that have no declared domain today (5) | `boxes_spans`, `forward_snapshots`, `nullable_box`, `panic_message`, `sn_calls` |
 
 For the first row no new rule or domain can produce an accepted level, unless
-the meaning of the level changes. The native route was not searched.
+the meaning of the level changes. The other programs were not searched, except
+two controls that have an accepted level. Finding nothing proves nothing.
 
 **Why premises do not help.** `echo` is a five-statement program that puts its
 argument into a new array, takes it out and returns it. Its append can record
