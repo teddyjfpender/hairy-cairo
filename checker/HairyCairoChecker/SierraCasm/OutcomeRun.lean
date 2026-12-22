@@ -73,6 +73,29 @@ theorem Realized.total {p : Sierra} {c : Casm} {cert : Cert} {md : Meta} {f : SF
   exact ⟨all.safe, (all.exact _).mpr ⟨ptr,rfl⟩, all.exact⟩
 
 
+private theorem sameCells {pad : Option Nat} {x y m n : Felt}
+    (eq : errorCells pad x (x+m) = errorCells pad y (y+n)) : m = n := by
+  have h := congrArg Book.ends eq
+  rw [Book.ends_errorCells, Book.ends_errorCells, Prod.mk.injEq] at h
+  obtain ⟨rfl,h⟩ := h
+  rw [← Book.size_of_ends x m, h, Book.size_of_ends]
+
+private theorem splitLast {α : Type} {xs ys : List α} {x y : α} (h : xs ++ [x] = ys ++ [y]) :
+    xs = ys ∧ x = y := by
+  obtain ⟨a,b⟩ := List.append_inj' h rfl
+  exact ⟨a,by simpa using b⟩
+
+-- The selector separates a success from a panic.
+private theorem notBoth {ts : List Ty} {id : Nat} {t : Ty} {vs ws : List Sierra.Value} {n : Nat} {a b : Felt}
+    (typed : Typed (ts ++ [successTy id t]) vs) (eq : vs = ws ++ [errorCells (some n) a b])
+    (len : ws.length = ts.length) : False := by
+  obtain ⟨v,at',ok⟩ := Aligned.index typed (List.getElem?_concat_length (l := ts) (a := successTy id t))
+  subst eq
+  rw [← len, List.getElem?_concat_length] at at'
+  cases at'
+  obtain ⟨_,h,_⟩ := (success_iff (id := id)).mp ok
+  exact absurd (List.cons.inj h).1 (by decide)
+
 /-- A well-typed raw return determines the semantic outcome. The only
 freedom left by the family is the location of the terminal array. -/
 theorem unambiguous {post : Post} {a b : Outcome} {x y : Felt}
@@ -97,6 +120,27 @@ theorem unambiguous {post : Post} {a b : Outcome} {x y : Felt}
       obtain ⟨hr,rfl⟩ := (show r.isSome = rc ∧ pad = data.cells.length - 2 from left)
       obtain ⟨hr',rfl⟩ := (show r'.isSome = rc ∧ pad' = data.cells.length - 2 from right)
       cases r <;> cases r' <;> simp_all [Outcome.render]
+  | panicking ts r =>
+    cases r with
+    | none =>
+      cases a <;> cases b <;> try contradiction
+      rename_i vs pad m vs' pad' n
+      obtain ⟨_,rfl⟩ := left
+      obtain ⟨_,rfl⟩ := right
+      obtain ⟨rfl,cells⟩ := splitLast eq
+      rw [sameCells cells]
+    | some q =>
+      cases a <;> cases b <;> try contradiction
+      · exact congrArg _ eq
+      · obtain ⟨typed,rfl⟩ := right
+        exact (notBoth left eq typed.length).elim
+      · obtain ⟨typed,rfl⟩ := left
+        exact (notBoth right eq.symm typed.length).elim
+      · rename_i vs pad m vs' pad' n
+        obtain ⟨_,rfl⟩ := left
+        obtain ⟨_,rfl⟩ := right
+        obtain ⟨rfl,cells⟩ := splitLast eq
+        rw [sameCells cells]
 
 /-- Total semantic typing modulo the free allocation address. Quantifies
 over every input and context, independently of the replay workload. -/

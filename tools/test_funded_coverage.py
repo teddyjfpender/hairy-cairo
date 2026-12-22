@@ -13,6 +13,7 @@ import charged_runs as runs  # noqa: E402
 import charged_network as network  # noqa: E402
 import check_automatic_coverage as coverage  # noqa: E402
 import funded_coverage as gate  # noqa: E402
+import semantic_coverage as semantic  # noqa: E402
 
 
 class Guarded(unittest.TestCase):
@@ -37,12 +38,14 @@ class Guarded(unittest.TestCase):
                         funded={"reference": self.receipt})
         self.extra = dict(case="other", funded={"reference": dict(refusal="OBL-FUNDED")})
         self.pins = {self.version: {"reference": self.digest(self.receipt)}}
+        self.structural = {}
 
     def digest(self, row):
         return sha256(gate.encoded([(self.name, row)])).hexdigest()
 
     def check(self, rows):
         with patch.object(gate, "PINS", self.pins), \
+             patch.dict(semantic.STRUCTURAL, self.structural, clear=True), \
              patch.object(gate, "WALLETS", {self.name: gate.WALLETS[self.name]}):
             return gate.review(self.version, self.base, rows, False)
 
@@ -88,6 +91,24 @@ class Guarded(unittest.TestCase):
             row["funded"]["reference"][field] = True
             with self.subTest(field=field), self.assertRaisesRegex(ValueError, "invalid funded"):
                 self.check([row])
+
+    def test_a_typed_program_needs_its_own_unguarded_receipt(self):
+        backend = self.row["operations"]["reference"]["backend"]
+        own = gate.contract(self.version, "exact-family", backend, 6, 20)
+        # The policy decides. Without a structural entry the same receipt is a promotion.
+        with self.assertRaisesRegex(ValueError, "promoted"):
+            self.check([dict(self.row, semantics={"reference": own})])
+        self.structural = {self.name: {"reference": (6, 20)}}
+        self.assertEqual(self.check([dict(self.row, semantics={"reference": own})])["reference"]["programs"], 1)
+        strong = gate.contract(self.version, "unique-raw", backend, 6, 20)
+        detached = gate.contract(self.version, "exact-family", dict(backend, casm_sha256="0"*64), 6, 20)
+        for wrong in (dict(refusal="unguarded"), {}, self.receipt, strong, detached, dict(own, functions=5),
+                      dict(own, production=True), dict(own, refusal="x")):
+            with self.subTest(wrong=wrong), self.assertRaisesRegex(ValueError, "promoted"):
+                self.check([dict(self.row, semantics={"reference": wrong})])
+        self.structural = {self.name: {"reference": (6, 21)}}
+        with self.assertRaisesRegex(ValueError, "promoted"):
+            self.check([dict(self.row, semantics={"reference": own})])
 
     def test_detached_or_surplus(self):
         wrong = deepcopy(self.row)

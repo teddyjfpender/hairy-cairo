@@ -95,6 +95,9 @@ TYPED_FLOOR = {"ap_revocation": same_on_routes((2, 14)), "boolean_ops": same_on_
 # Separate proofs of a complete Sierra return family. These cases stay
 # conditional under the existing deterministic, raw-uniqueness checker.
 # Entries give functions, statements and terminal error arms in the open function.
+# Loops and recursive functions whose books are forged one field at a time.
+RECURSIVE = ("closures", "loop_break", "loop_sum", "mutual_recursion", "recursion_fib")
+
 OUTCOME_FLOOR = {"u32_math": (6, 69, 3), "u64_math": (5, 75, 2), "u128_math": (5, 97, 2),
                  "integer_sqrt": (4, 46, 1), "div_rem": (4, 81, 1), "panic_path": (5, 46, 2),
                  "wide_mul": (4, 52, 1), "tuple_struct": (7, 233, 10), "small_checks": (5, 106, 2),
@@ -1782,6 +1785,16 @@ def profile(checker, version, base, oracle, jobs, native=None, record=False):
         ensure(outcome.returncode == 0, f"{version}: outcome controls failed: "
                f"{outcome.stdout[-400:]} {outcome.stderr[:400]}")
         verify_outcomes(version, base, Path(directory), rows, outcome.stdout.splitlines())
+        # Programs that never return, and forged measures of real recursive programs.
+        book = subprocess.run([os.getenv("LAKE", "lake"), "env", "lean", "-DwarningAsError=true",
+                               "--run", "../tools/check_automatic_book.lean",
+                               *[path for name in RECURSIVE for path in
+                                 (base / name / "program.sierra.json", Path(directory) / name / "meta.json")]],
+                              cwd=ROOT / "checker", text=True, capture_output=True, timeout=300)
+        ensure(book.returncode == 0 and re.fullmatch(
+            r"automatic book: 3 measures without gas, 4 diverging programs refused, [1-9][0-9]* forged books refused",
+            book.stdout.strip()), f"{version}: recursion controls failed: {book.stdout[-300:]} {book.stderr[:300]}")
+        print(f"{version}: {book.stdout.strip()}", flush=True)
         verify_byte(checker, version, base, Path(directory), rows)
         funded = funded_coverage.verify(checker, version, base, Path(directory), rows, native is not None, jobs)
         check_funded_policy()

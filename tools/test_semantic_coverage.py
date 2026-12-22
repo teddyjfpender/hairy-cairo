@@ -108,9 +108,14 @@ class JointProof(unittest.TestCase):
                 semantic.exactness(other)
 
     def test_structural_policy_is_exact_family_with_a_pinned_scope(self):
-        name = "u256_inv_mod"
+        name = "loop_sum"
         for route in ("reference", "native"):
-            self.assertEqual(semantic.policy(name, route, {}, {}), "exact-family")
+            for case in semantic.STRUCTURAL:
+                self.assertEqual(semantic.policy(case, route, {}, {}), "exact-family")
+                # A recursive program is never reported as deterministic.
+                self.assertEqual(semantic.exactness({"returns": semantic.policy(case, route, {}, {}),
+                    **dict(zip(("exactness", "exactness_theorem"), semantic.EXACTNESS["exact-family"]))}),
+                    "exact-up-to-allocation")
             self.assertIsNone(semantic.policy("other", route, {}, {}))
         with self.assertRaisesRegex(ValueError, "ambiguous"):
             semantic.verify(self.version, [], {name: (1, 2)}, {}, True)

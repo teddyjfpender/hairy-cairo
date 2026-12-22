@@ -91,6 +91,15 @@ def contract(version, mode, backend, functions, statements, lir=None):
 # statements on each route. No case here has a hand-written profile: its
 # execution evidence is one run per entry, constructed from the artifacts.
 STRUCTURAL = {
+    "amm_swap": {"reference": (14, 653), "native": (14, 651)},
+    "closures": {"reference": (8, 253), "native": (8, 239)},
+    "felt_div": {"reference": (6, 110), "native": (6, 110)},
+    "loop_break": {"reference": (12, 448), "native": (12, 448)},
+    "loop_sum": {"reference": (8, 188), "native": (8, 188)},
+    "mutual_recursion": {"reference": (9, 251), "native": (9, 251)},
+    "recursion_fib": {"reference": (5, 156), "native": (5, 156)},
+    "u16_math": {"reference": (7, 146), "native": (7, 146)},
+    "u256_divmod": {"reference": (7, 148), "native": (7, 148)},
     "u256_inv_mod": {"reference": (8, 297), "native": (5, 273)},
 }
 
@@ -105,6 +114,19 @@ def policy(case, route, typed, outcomes):
     if case in outcomes or case in STRUCTURAL:
         return "exact-family"
     return None
+
+
+def independent(version, name, route, result, backend, functions, statements, lir):
+    """Check that a guarded proof did not supply the row's unguarded semantic decision.
+
+    A structural program must carry its own complete receipt for this exact artifact. Any
+    other program must still be refused.
+    """
+    if name not in STRUCTURAL:
+        return isinstance(result, dict) and set(result) == {"refusal"}
+    if STRUCTURAL[name][route] != (functions, statements):
+        return False
+    return encoded(result) == encoded(contract(version, "exact-family", backend, functions, statements, lir))
 
 
 def verify(version, rows, typed, outcomes, paired):

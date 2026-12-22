@@ -14,6 +14,10 @@ ALLOC = 5120
 K = 2**128
 
 
+class Oversized(ValueError):
+    """The run does not fit in one trial. Nothing is wrong with its values."""
+
+
 class Arithmetic(Stone):
     def __init__(self, casm, pc, args):
         self.mem = {}
@@ -98,10 +102,13 @@ class Arithmetic(Stone):
     def build(self, index):
         steps = 0
         while not (self.fp == self.frame and self.read(self.pc) == RET):
-            require(steps < 3000 and self.ap < RC, f'arithmetic bound {steps}, {self.pc}, {self.ap}, {index}')
+            if steps >= 3000 or self.ap >= RC:
+                raise Oversized(f'arithmetic bound {steps}, {self.pc}, {self.ap}, {index}')
             self.step()
             steps += 1
-        require(self.ap < RC and max(self.mem) <= ALLOC, 'segment overlap')
+        if self.ap >= RC:
+            raise Oversized('segment overlap')
+        require(max(self.mem) <= ALLOC, 'segment overlap')
         self.write(self.frame - 2, self.ap, self.ap)
         return dict(index=index, args=self.args, steps=steps, cells=sorted(self.mem.items()))
 

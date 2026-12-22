@@ -61,6 +61,7 @@ private def sample (p : V1.Sierra) (md : Meta) (f : SFunc) (args : List Value)
       require (r.isSome == rc && pad == data.cells.length-2 &&
         v == r.toList.map (fun q => [q]) ++ [1 :: List.replicate pad 0 ++ [ptr,ptr+1]]) "error layout"
     | .payload => require (v == [[ptr,ptr+1]]) "payload layout"
+    | .panic .. => throw (IO.userError "panic value outside a book")
 
 private def value (n : Nat) : Json :=
   let limbs := (List.range 8).map fun i => n / 2^(32*i) % 2^32

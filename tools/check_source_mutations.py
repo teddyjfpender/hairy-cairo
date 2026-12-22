@@ -55,6 +55,9 @@ TRIM = BASE / "Refine/AutomaticTrim.lean"
 AUTOMATIC = BASE / "Refine/Automatic.lean"
 INTERVAL = BASE / "Refine/AutomaticInterval.lean"
 INVERSE = BASE / "Refine/AutomaticInverse.lean"
+BOOK = BASE / "Refine/AutomaticBook.lean"
+BOOK_CALLS = BASE / "Refine/AutomaticBookCalls.lean"
+BOOK_MOVES = BASE / "Refine/AutomaticBookMoves.lean"
 BYTE = BASE / "Refine/AutomaticByte.lean"
 SIGNED = BASE / "Refine/AutomaticSigned.lean"
 MIX_MATH = BASE / "Math/SignedMix.lean"
@@ -237,6 +240,9 @@ open HairyCairoSpec.Source.Addition
     AUTOMATIC: "",
     INTERVAL: "",
     INVERSE: "",
+    BOOK: "",
+    BOOK_CALLS: "",
+    BOOK_MOVES: "",
     BYTE: "",
     SIGNED: "",
     MIX_BODY: "",
@@ -781,6 +787,26 @@ MUTANTS = [
     (AUTOMATIC, "allocSlot", "eval _ := (0, [List.replicate n 0])", "eval _ := (0, [List.replicate (n+1) 0])"),
     (AUTOMATIC, "fillSlot", "eval vs := (0, [vs[1]?.getD []])", "eval vs := (0, [vs[0]?.getD []])"),
     (AUTOMATIC, "Rule.step", "eval := r.eval\n  valid vs hv", "eval vs := (0, (r.eval vs).2)\n  valid vs hv"),
+    # Recursion: a call must be smaller, and only withdrawn or prepaid gas is spare.
+    (BOOK_CALLS, "Funded.spend", "(c.level = s.level ∧ (c.credit < a ∨ c.rank < s.rank))",
+     "(c.level = s.level ∧ (c.credit ≤ a ∨ c.rank < s.rank))"),
+    (BOOK_CALLS, "Funded.spend", "(pays : c.credit ≤ a)", "(pays : c.credit ≤ a + 1)"),
+    (BOOK_CALLS, "Funded.spend", "some (a - c.credit) else none) := by", "some (a - c.credit + 1) else none) := by"),
+    (BOOK_CALLS, "Funded.spend", "(same : g = s.gauge) (pays", "(same : g = g) (pays"),
+    (BOOK_CALLS, "Funded.lower", "(level : c.level < s.level)", "(level : c.level ≤ s.level)"),
+    (BOOK_CALLS, "Funded.lower", "(credit : c.credit = 0)", "(credit : c.credit ≤ 1)"),
+    (BOOK_CALLS, "Moves.withdraw", ".spare b₀ (a+k) ::", ".spare b₀ (a+k+1) ::"),
+    (BOOK_CALLS, "Moves.withdraw", "else .spare b₁ a ::", "else .spare b₁ (a+k) ::"),
+    (BOOK_CALLS, "Body.redeposit", "(pays : k ≤ a)", "(pays : k ≤ a + 1)"),
+    (BOOK_CALLS, "Sig.enter", "| some x => [.spare x s.credit]", "| some x => [.spare x (s.credit + 1)]"),
+    (BOOK_CALLS, "Bodies.cons", "body.run F (Env.ofList s.params vs)", "body.run F (Env.ofList s.params vs.reverse)"),
+    (BOOK, "ends_errorCells", "(part v (v.length - 2), part v (v.length - 1))", "(part v (v.length - 1), part v (v.length - 1))"),
+    (BOOK, "Handles.append", "⟨id,none⟩ ⟨id,none⟩ e.cells.length", "⟨id,none⟩ ⟨id,none⟩ 0"),
+    (BOOK_MOVES, "Moves.lower", "b₁ : Nat} {d : Felt}\n    (h : .spare x a ∈ fs) (hd : .value c [d] ∈ fs) :",
+     "b₁ : Nat} {d : Felt}\n    (h : .spare x a ∈ fs) (hd : .value x [d] ∈ fs) :"),
+    (BOOK_MOVES, "Moves.raise", "(fit : limit ≤ top + 1)", "(fit : limit ≤ top + 2)"),
+    (BOOK_MOVES, "Moves.lowerInterval", "(enough : d.val ≤ lo)", "(enough : d.val ≤ lo + 1)"),
+    (BOOK_MOVES, "Moves.raiseInterval", "(enough : hi + d.val ≤ top)", "(enough : hi ≤ top)"),
     (OUTCOME_MATCH, "FailurePath.dropSaved", "(fun _ => dropValue) [z]", "(fun _ => dropValue) [bad]"),
     (OUTCOME_MATCH, "ResultMatch.success", "[(i+1,[good]),(j,[bad])]", "[(i+1,[bad]),(j,[good])]"),
     (OUTCOME_MATCH, "ResultMatch.failure", "enumMatch2 (max w 2) w 2", "enumMatch2 (max w 2) w 1"),
@@ -1127,6 +1153,9 @@ PROOFS = {
           "Cell.span_iff", "widen", "trimSpan", "SpanOp.bounds", "splitSpan", "Span.narrows.keeps",
           "narrowField", "divisionRule", "modInverse_some", "invertPair", "slot_blind", "allocSlot",
           "fillSlot", "Rule.step",
+          "Funded.spend", "Funded.lower", "Moves.withdraw", "Body.redeposit", "Sig.enter", "Bodies.cons",
+          "ends_errorCells", "Handles.append", "Moves.lower", "Moves.raise", "Moves.lowerInterval",
+          "Moves.raiseInterval",
           "valid"}
 
 

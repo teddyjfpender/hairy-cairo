@@ -297,6 +297,11 @@ theorem Exact.not_deterministic (eq : Exact p md f args o) (free : ∀ vs, o ≠
   | failure rc n =>
     simp only [Outcome.render,List.append_cancel_left_eq,List.cons.injEq,and_true,true_and] at same
     exact absurd same.1 (by decide)
+  | panic vs pad n =>
+    simp only [Outcome.render,List.append_cancel_left_eq,List.cons.injEq,and_true] at same
+    have ends := congrArg Book.ends same
+    rw [Book.ends_errorCells, Book.ends_errorCells, Prod.mk.injEq] at ends
+    exact absurd ends.1 (by decide)
 
 /-- What a receipt says about exactness, with its proof. -/
 structure Contract (p : Sierra) (md : Meta) where

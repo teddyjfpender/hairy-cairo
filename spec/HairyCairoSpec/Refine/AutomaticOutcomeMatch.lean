@@ -202,6 +202,9 @@ def Flow.matchResult {child parent : Nat} {data result : Ty}
     | payload =>
       rw [eq] at admitted
       contradiction
+    | panic _ _ _ =>
+      rw [eq] at admitted
+      contradiction
     | success values =>
       rw [eq] at admitted run
       obtain ⟨rc,cells,present,legal,raw⟩ := admitted.success
@@ -234,6 +237,7 @@ def Flow.matchResult {child parent : Nat} {data result : Ty}
     cases eq : callee.run (Env.ofList ps vs) with
     | payload => rfl
     | failure _ _ => rfl
+    | panic _ _ _ => rfl
     | success values =>
       rw [eq] at admitted
       obtain ⟨rc,cells,present,legal,raw⟩ := admitted.success

@@ -19,6 +19,7 @@ import HairyCairoChecker.SierraCasm.ChargedNetworkRun
 import HairyCairoChecker.SierraCasm.ChargedNetwork
 import HairyCairoChecker.SierraCasm.Funded
 import HairyCairoChecker.SierraCasm.ChargedRun
+import HairyCairoChecker.SierraCasm.AutomaticBook
 import HairyCairoChecker.SierraCasm.AutomaticOutcome
 import HairyCairoChecker.SierraCasm.AutomaticByte
 import HairyCairoChecker.SierraCasm.Obligations

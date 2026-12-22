@@ -14,6 +14,13 @@ namespace HairyCairoSpec.Refine.TypedFlow
 
 open HairyCairoSpec.Sierra
 
+/-- The cells of a panic value between two pointers. The bare array and the panic
+tuple have no selector. The error arm of a result has one, and zero padding. -/
+def errorCells (pad : Option Nat) (a b : Felt) : Value :=
+  match pad with
+  | none => [a,b]
+  | some n => 1 :: (List.replicate n 0 ++ [a,b])
+
 /-- An observable return, retaining every cell other than the free pointer. -/
 inductive Outcome where
   /-- Exact ordinary data, including the zero selector and any range pointer. -/
@@ -22,6 +29,9 @@ inductive Outcome where
   | payload
   /-- The one-element error arm of a two-way result. -/
   | failure (rc : Option Felt) (padding : Nat)
+  /-- Ordinary leading values, such as the remaining gas, and then a panic value
+  whose array has the given size in cells. -/
+  | panic (values : List Value) (padding : Option Nat) (size : Felt)
   deriving DecidableEq
 
 /-- Raw Sierra return for any choice of allocation pointer. -/
@@ -29,6 +39,7 @@ def Outcome.render (p : Felt) : Outcome → List Value
   | .success values => values
   | .payload => [[p,p+1]]
   | .failure rc n => rc.toList.map (fun x => [x]) ++ [1 :: (List.replicate n 0 ++ [p,p+1])]
+  | .panic values pad size => values ++ [errorCells pad p (p+size)]
 
 /-- Return signatures are separate from ordinary, admissible parameter types. -/
 inductive Post where
@@ -38,6 +49,9 @@ inductive Post where
   | ordinary (types : List Ty)
   /-- The actual enum, its success data and optional range pointer. -/
   | result (id : Nat) (data : Ty) (rc : Bool)
+  /-- Ordinary leading results of any types, then a panic value: the raw tuple, or
+  an enum with its identity and success data. -/
+  | panicking (types : List Ty) (result : Option (Nat × Ty))
   deriving DecidableEq
 
 /-- Ordinary result types for a successful return. -/
@@ -50,12 +64,15 @@ def Post.Admit : Post → Outcome → Prop
   | .ordinary ts, .success vs => Typed ts vs
   | .result id t rc, .success vs => Typed (successPost id t rc) vs
   | .result _ t rc, .failure r n => r.isSome = rc ∧ n = t.cells.length - 2
+  | .panicking ts (some (id,t)), .success vs => Typed (ts ++ [successTy id t]) vs
+  | .panicking ts r, .panic vs pad _ => Typed ts vs ∧ pad = r.map fun x => x.2.cells.length - 2
   | _, _ => False
 
 /-- Number of distinct Sierra return variables. -/
 def Post.arity : Post → Nat
   | .ordinary ts => ts.length
   | .result _ _ true => 2
+  | .panicking ts _ => ts.length + 1
   | _ => 1
 
 theorem Post.Admit.length {goal : Post} {out : Outcome} (h : goal.Admit out) (p : Felt) :
@@ -75,6 +92,20 @@ theorem Post.Admit.length {goal : Post} {out : Outcome} (h : goal.Admit out) (p 
     | failure r n =>
       obtain ⟨rfl, _⟩ := (show r.isSome = b ∧ n = t.cells.length - 2 from h)
       cases r <;> rfl
+    | panic => contradiction
+  | panicking ts r =>
+    cases out with
+    | success vs =>
+      cases r with
+      | none => contradiction
+      | some x =>
+        have len := (show Typed (ts ++ [successTy x.1 x.2]) vs from h).length
+        simpa [Outcome.render, Post.arity] using len
+    | panic vs pad size =>
+      have len : vs.length = ts.length := by
+        cases r <;> exact (And.left h : Typed ts vs).length
+      simp [Outcome.render, Post.arity, len]
+    | _ => cases r <;> contradiction
 
 /-- On success the selector is literally zero, the data is right-aligned,
 and the range pointer is present precisely when required by the ABI. -/

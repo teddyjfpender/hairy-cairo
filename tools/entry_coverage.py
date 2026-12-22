@@ -21,8 +21,8 @@ from typed_image import Deterministic
 PINS = {
     "2.19.6": {"reference": "33a1689daf7c4ea005496f70a8f582c9273fcc190dd9a36f55f5279f1c14585f",
                "native": "dcef62bd7ebb360dbf53293600d3d840cae56884dbd545197a05ec6643b15bb3"},
-    "2.22.0": {"reference": "dcb64f18a592b4449040cbf5523e51f4ebfea84e4b009a06dbd0c0b43693a055",
-               "native": "9e0c37d0f59e3225eae0b61194b6df547213ab2da39a5fef9bd18749d74cb517"},
+    "2.22.0": {"reference": "fb3ffcf388a7a97af52994f06b7a0521ee1223b367a1a7fe154e266bcfcd2948",
+               "native": "3bbeffc81a2c9362b6f5367252df518f4e16a0468d734abb8b1503704c6ed1f7"},
 }
 
 
@@ -33,8 +33,8 @@ CONSTRUCTED = {
         "native": "2197be8c8d092ddbf3ebd0bd23c39a2f42154b11ad1f0c078e52d1394484dff7"
     },
     "2.22.0": {
-        "reference": "7ebd65c08ee66920129168e6984cdcd4bc0027ff8c863506f523b426f0e63c8f",
-        "native": "9c7a604531054cacd397b08c0573d54b2613269b849803efb64d077fe0a5bca5"
+        "reference": "0db3e002e0465be3491a0a92b5015e37793269ff0454716f687483516dca85d2",
+        "native": "04335fc265d88e049d3924fa1581c0e37eb821807645ef6f1f87721409ee81d0"
     }
 }
 

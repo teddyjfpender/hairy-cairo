@@ -299,7 +299,7 @@ theorem Body.answers {id tuple : Nat} {o : Outcome} (body : Body P i entry a b)
     (admitted : (Post.result id (fourBytes tuple) true).Admit o) :
     Answers P H i (Env.ofList [0,1] [[rc],[p]]) (Result H.heap p o) := by
   cases o with
-  | payload => contradiction
+  | payload | panic => contradiction
   | failure r n =>
     obtain ⟨present,rfl⟩ := (show r.isSome = true ∧ n = 2 from admitted)
     cases r with

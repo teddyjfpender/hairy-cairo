@@ -127,7 +127,7 @@ Any other shape, a malformed refusal or an ambiguous type table keeps the row
 open. A report without either route's refusals is invalid evidence.
 
 **Naming assumption of the type-driven layout.** `corePanicResult` in
-[AutomaticOutcome.lean](../../checker/HairyCairoChecker/SierraCasm/AutomaticOutcome.lean)
+[AutomaticBook.lean](../../checker/HairyCairoChecker/SierraCasm/AutomaticBook.lean)
 recognises a panic result by a debug name starting with
 `core::panics::PanicResult::<`, whose Starknet Keccak must equal the declared
 identifier. This assumes that no user crate can declare that path. The

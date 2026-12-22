@@ -8,14 +8,23 @@ statement. See [automatic typing](automatic-typing.md) for the rules.
 
 The rules added since then finish one program, `u256_inv_mod`, on both routes.
 They supply every need for locals, `upcast`, `downcast` and interval arithmetic
-in the table. Each of the other 70 programs still has another rule missing.
+in the table.
+
+The [book of all functions](automatic-typing.md#loops-and-recursive-functions)
+then supplies `gas measure`, `withdraw_gas`, `redeposit_gas`, panic payloads in
+several functions, and results with leading implicit arguments. It finishes nine
+programs on both routes: amm_swap, closures, felt_div, loop_break, loop_sum,
+mutual_recursion, recursion_fib, u16_math and u256_divmod. Each of the other 61
+programs still has another rule missing. The ranking below is the baseline.
 
 The list is a diagnostic, not a proof. A program with nothing missing can still
 be refused by the traversal, for example for a result layout. Two entries stand
 for more than one rule:
 
 * `gas measure` means that a loop or recursive call needs a decreasing gas
-  counter. It is listed for every program that withdraws gas.
+  counter. It is listed for every program that withdraws gas. A `withdraw_gas`
+  that also charges builtins reads their prices from the heap. That variant is
+  still missing. It blocks bitwise_u256 and pedersen_hash, next to the builtin.
 * `array_new`, `array_append`, `enum_init` and `type Array` often occur only in
   a panic payload. The existing payload helper covers one shared copy, so
   `u256_inv_mod` is accepted although the survey still lists them.

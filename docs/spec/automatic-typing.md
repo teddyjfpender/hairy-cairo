@@ -310,13 +310,14 @@ guarantee.
   each step is only the actual `withdraw_gas` and `redeposit_gas`
   relations and the proved rules. This traversal types `withdraw_gas` on
   every path (both branches return the range pointer and a typed counter).
-  The return-family traversal below has no such rule yet and keeps its
-  depth- and budget-charged calls. Any other
+  The return-family policy handles recursion differently, with a
+  [book of all functions](#loops-and-recursive-functions). In this
+  traversal any other
   re-entry into a function still being inlined (mutual recursion, a
   recursive call without slack, or a function with no gas parameter) is
   refused at once with `recursive call: needs gas measure` and never
   reaches the depth or leaf limit. A compiled Cairo loop or recursive
-  function still cannot be `typed`: its `withdraw_gas` failure branch
+  function cannot be `typed` here: its `withdraw_gas` failure branch
   panics, and the panic payload allocates, which no deterministic rule
   admits. Unproved libfuncs, general heap or dictionary operations,
   arbitrary enums and other deferred verification protocols remain outside
@@ -439,12 +440,11 @@ choose the address of a terminal allocation.
   against fixed vectors. On the metered `u256_inv_mod` artifact they check
   acceptance, and that a changed identifier, a changed name or a missing name
   removes it.
-* A panic result's ABI is still `[RangeCheck?, PanicResult]`. A function that
-  threads `GasBuiltin`, `System` or another builtin pointer in front of a
-  panic result has no `Post` form yet. A payload must come from one shared
-  helper: a program that builds it inline has no layout yet. These are the next
-  refusals for most remaining programs (`unsupported signature`, `unsupported
-  result layout`). [What each program needs](semantic-needs.md) lists the rest.
+* In these layouts a panic result's ABI is `[RangeCheck?, PanicResult]`, and a
+  payload must come from one shared helper. A program with a call cycle or with
+  several allocation sites uses a
+  [book of all functions](#loops-and-recursive-functions) instead, which has
+  neither limit. [What each program needs](semantic-needs.md) lists the rest.
 
 ```sh
 hc-check sierra-casm-outcomes program.sierra.json program.casm.json cert.json \
@@ -455,6 +455,69 @@ hc-check sierra-casm-outcomes program.sierra.json program.casm.json cert.json \
 one such return. It provides no fresh allocation, no-wrap, array-content,
 panic-reason or machine-existence guarantee. The separate
 `hc-check/sierra-casm-outcomes/v1` receipt records these limits.
+
+### Loops and recursive functions
+
+A Cairo loop compiles to a recursive function. Its proof must show that the
+recursion ends. The [book](../../spec/HairyCairoSpec/Refine/AutomaticBook.lean)
+lists every function of the program with its types, its postcondition and a
+measure. [The checker](../../checker/HairyCairoChecker/SierraCasm/AutomaticBook.lean)
+checks each body once. It may assume that a callee is correct only after it
+proves that the call is smaller. `Bodies.correct` then gives, by strong
+induction, the outcome of every function on every admissible input, in every
+context. There is no unrolling bound and no assumed iteration count.
+
+A call is smaller if the first of these that differs is lower:
+
+1. The level: the position of the callee in the call graph.
+2. The size of one argument plus the function's credit.
+3. The rank: an order for calls in a cycle that spend nothing.
+
+| Measured argument | What lowers it |
+|---|---|
+| The gas counter | The success branch of `withdraw_gas k` earns `k`. `redeposit_gas k` and a callee's credit are paid from that amount. |
+| An unsigned argument that falls | `uN_overflowing_sub` or `bounded_int_sub` of a known positive constant, on a branch without wrap. |
+| An unsigned argument that rises | `uN_overflowing_add` or `bounded_int_add` of a known positive constant, below the top of its type. |
+
+A **credit** is gas that every caller prepays. The compiler charges a function's
+own cost at the call site, so a body can refund more than it withdrew. The
+checker proves for each call that the caller holds the credit, and for each
+refund that it is covered. The levels, credits, ranks and measured arguments are
+inferred without proof. A wrong choice can only cause a refusal, because
+`Funded.spend` and `Funded.lower` recheck each call.
+
+A panic value stays outside the typed values. `Held` records its type, its
+padding and its size in cells, never its address. `Body.blind` proves that the
+outcome does not depend on the address, so `Claim` still describes the complete
+family of returns. A call that can panic has two separately checked
+continuations.
+
+What the result says, and what it does not say:
+
+* The level is `exact-up-to-allocation`, never `deterministic`.
+* A returned gas counter has the bound `< 2^128`, not `< 2^64`. Refunds can lift
+  a counter that enters near `2^64` over that limit. The 128-bit range is the one
+  that `withdraw_gas` requires, and the checker proves that no refund leaves it.
+* For the gas measure the withdrawn amounts come from the metadata, as in every
+  other semantic claim. If each amount is zero, no loop has a measure.
+* A recursion without gas and without a constant step is refused with
+  `recursive call: needs gas measure`. So is a program whose `withdraw_gas`
+  charges builtins through the cost table on the heap.
+
+The policy applies when the call graph has a cycle or the program has more than
+one `array_new`. The terminal layouts accept neither a call cycle nor a second
+allocation that a function reaches. Every other program keeps its layout and its
+postcondition.
+
+[The recursion controls](../../tools/check_automatic_book.lean) contain:
+
+* `spin_has_no_book`, a proof that a function that only calls itself is in no
+  book, for any claimed measure.
+* Three programs without gas that are accepted, and four that never decrease
+  their argument and are refused.
+* The books of five corpus programs with one forged field each: a credit, level,
+  rank, measured argument, refund position or result type, a missing callee, and
+  withdrawals of zero. Each forgery is refused.
 
 ### Universal checks for the terminal payload helper
 
@@ -962,12 +1025,16 @@ last two columns include only programs with one of these proofs.
 | --- | ---: | ---: | ---: | ---: | ---: |
 | 2.19.6 reference | 13 | 17 | 70 | 132 of 650 | 3,653 of 26,612 |
 | 2.19.6 native | 12 | 18 | 70 | 131 of 649 | 4,106 of 27,050 |
-| 2.22.0 reference | 13 | 17 | 70 | 132 of 650 | 3,653 of 26,441 |
-| 2.22.0 native | 12 | 18 | 70 | 131 of 649 | 4,106 of 26,907 |
+| 2.22.0 reference | 13 | 26 | 61 | 208 of 650 | 6,006 of 26,441 |
+| 2.22.0 native | 12 | 27 | 61 | 207 of 649 | 6,443 of 26,907 |
 
-The same 30 files qualify on all four configurations. `u256_inv_mod` is the only
-one accepted through the type-driven layout. Its runs are constructed, one for
-each entry, because it has no hand-written profile. Native
+The same 39 files qualify on both 2.22.0 routes. Of the 26 reference families,
+`u256_inv_mod` is accepted through the type-driven layout and nine through the
+[book of all functions](#loops-and-recursive-functions). The runs of these ten are
+constructed, one for each entry, because they have no hand-written profile. If a
+run does not fit the layout, the constructor retries it with less gas, so some
+runs follow the out-of-gas path. The 2.19.6 rows are older measurements, from
+before the book. Native
 `u512_divmod` inlines the product, tests both divisor limbs and has
 a panic helper. It needs the exact-family policy. The [native controls](../../tools/check_native_wide_division.lean)
 check that branch, nonzero propagation, all nine verifier links and
@@ -1079,8 +1146,10 @@ five programs. The native `closures` uses 239 statements and a different
 argument order. Its reference uses 253 statements. Each has its own
 binding. The gate checks execution at every declared function, including
 out-of-gas paths, without requiring every `main` example to succeed.
-The release gate continues to count the 29 unrestricted programs
-separately. It cannot discharge any source or unrestricted obligation
+Eight of these programs now also have an unrestricted
+[book proof](#loops-and-recursive-functions). The funded check accepts such
+a program only with its own complete `sierra-casm-semantic` receipt for the same
+artifact, and every other program only with a refusal. It cannot discharge any source or unrestricted obligation
 with a funded receipt.
 
 ## Pinned corpus coverage

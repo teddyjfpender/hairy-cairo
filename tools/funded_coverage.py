@@ -6,7 +6,7 @@ from pathlib import Path
 import subprocess
 from tempfile import TemporaryDirectory
 
-from semantic_coverage import check_lir, contract, encoded, require
+from semantic_coverage import check_lir, contract, encoded, independent, require
 
 
 # Solved wallet at *every* declared function in order, including panic helpers.
@@ -77,12 +77,15 @@ def review(version, base, rows, paired):
                 refusal = "OBL-FUNDED-PRICE" if name in TOKEN_COSTS else "OBL-FUNDED"
                 require(receipt == {"refusal": refusal}, f"{tag}: unreviewed funded decision")
                 continue
-            require(row["status"] == "conditional" and "refusal" in row["semantics"][route]
-                    and "source_receipts" not in row, f"{tag}: guarded evidence promoted")
             native = route == "native"
             raw = row["native_sierra"].encode() if native else (base/name/"program.sierra.json").read_bytes()
-            want = expected(version, name, row["operations"][route]["backend"], raw,
-                            row["native_lir"] if native else None)
+            lir, backend = row["native_lir"] if native else None, row["operations"][route]["backend"]
+            program = json.loads(raw)
+            require(row["status"] == "conditional" and "source_receipts" not in row
+                    and independent(version, name, route, row["semantics"][route], backend,
+                                    len(program["funcs"]), len(program["statements"]), lir),
+                    f"{tag}: guarded evidence promoted")
+            want = expected(version, name, backend, raw, lir)
             require(encoded(receipt) == encoded(want), f"{tag}: invalid funded proof or entry domain")
             ledgers[route].append((name, receipt))
     summary = {}
