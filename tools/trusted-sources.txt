@@ -80,11 +80,11 @@ spec/HairyCairoSpec/Trust Allocator Contracts Host Runtime
 # (docs/spec/21-target-progress.md). Accepts uses the rule of air.range_check for the top-level
 # entry (field checked) and a visible bound on the trace (field short). Both are fields of a
 # definition, not axioms, and no receipt or release count uses them. Definitions marked HONEST
-# ONLY describe the reference prover. Controls and ControlsRange hold examples and
+# ONLY describe the reference prover. The modules named Controls hold examples and
 # counterexamples and are imported by no other module.
-# Script and Zones define the reference prover's plan and its regions, for honest runs only. Duty,
-# DutyChecks, DutyFlow, DutyForks, DutyHints, DutyProducts, Forward and Walk prove that the plan runs.
-spec/HairyCairoSpec/Target Controls ControlsRange Duty DutyChecks DutyFlow DutyForks DutyHints DutyProducts Forward Prover Script Semantics Steps Walk Zones
+# Script and Zones define the reference prover's plan and its regions, for honest runs only. The
+# modules named Duty, Forward and Walk prove that the plan runs.
+spec/HairyCairoSpec/Target Controls ControlsDuty ControlsRange Duty DutyChecks DutyFlow DutyForks DutyHints DutyProducts DutySigned DutyTree Forward Prover Script Semantics Steps Walk Zones
 spec/HairyCairoSpec/Verify Falcon FalconAccount FalconChallenge FalconFixed FalconGraph FalconIntervals FalconInverse FalconKey
 spec/HairyCairoSpec/Verify FalconLane FalconPacking FalconPairs FalconPublic FalconRounds FalconSponge FalconTables FalconTransform
 

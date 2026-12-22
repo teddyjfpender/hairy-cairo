@@ -142,6 +142,9 @@ import HairyCairoSpec.Opt.Ledger
 import HairyCairoSpec.Gas.Path
 import HairyCairoSpec.Refine.AutomaticRelational
 import HairyCairoSpec.Target.Controls
+import HairyCairoSpec.Target.ControlsDuty
 import HairyCairoSpec.Target.ControlsRange
 import HairyCairoSpec.Target.DutyProducts
+import HairyCairoSpec.Target.DutySigned
+import HairyCairoSpec.Target.DutyTree
 import HairyCairoSpec.Target.Forward

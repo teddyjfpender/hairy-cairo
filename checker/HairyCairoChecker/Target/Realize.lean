@@ -228,7 +228,7 @@ private theorem duty_heap {impl : Impl} {adv : Adviser} (h : duty impl = some ad
     | (exact absurd rfl no)
     | (simp only [divAdvice, boolAdvice, eqAdvice, trimAdvice, u128AddAdvice, smallAddAdvice, subAdvice, divmodAdvice,
         downcastAdvice, splitDivAdvice, sqrtAdvice, wideAdvice, intDiffAdvice, signAdvice, nonnegativeAdvice,
-        shiftAdvice, productAdvice, verifyAdvice, verifyCells]; (repeat' split) <;> rfl)
+        shiftAdvice, productAdvice, verifyAdvice, verifyCells, signedAdvice, treeAdvice]; (repeat' split) <;> rfl)
 
 theorem find?_setAll_ne {α : Type} {v : Nat} : ∀ {xs : List Nat} {ys : List α} {e : Refine.Env α},
     xs.contains v = false → (e.setAll xs ys).find? v = e.find? v

@@ -186,6 +186,8 @@ def main():
             tally.update(r.get("images", {}))
         summary[route] = dict(programs=len(rows), classes=Counter(r["class"] for r in rows),
                               refused_control=Counter(r["control"] for r in rows if "control" in r),
+                              planned=sum(r.get("planned", False) for r in rows),
+                              missing=Counter(x for r in rows for x in r.get("missing", ())),
                               images=tally, functions=sum(r.get("functions", 0) for r in rows),
                               reached=sum(r.get("reached", 0) for r in rows))
     text = json.dumps(dict(summary=summary, failures=failures, results=results), indent=1, sort_keys=True)

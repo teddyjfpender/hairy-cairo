@@ -1,5 +1,7 @@
 import HairyCairoChecker.Registry
 import HairyCairoSpec.Target.DutyProducts
+import HairyCairoSpec.Target.DutySigned
+import HairyCairoSpec.Target.DutyTree
 
 /-! # What the reference prover writes at each libfunc
 
@@ -50,6 +52,8 @@ def duty : Impl → Option Adviser
   | .downcastNonnegative _ => some nonnegativeAdvice
   | .mulWitness => some productAdvice
   | .verifyMul => some verifyAdvice
+  | .signedOverflow sub h _ => some (signedAdvice sub h)
+  | .enumV2 false (a :: b :: d :: sizes) _ => some (treeAdvice (a :: b :: d :: sizes).length)
   | _ => none
 
 /-- The meaning in a finished program. A later verifier fixes the product of a guarantee. -/
@@ -95,7 +99,7 @@ theorem heapless (h : silent impl = true ∨ (duty impl).isSome = true) (H H' : 
   | true, [_], h => simp [silent, duty] at h
   | true, [_, _], h => simp [silent, duty] at h
   | true, _ :: _ :: _ :: _, h => simp [silent, duty] at h
-  | false, _ :: _ :: _ :: _, h => simp [silent, duty] at h
+  | false, _ :: _ :: _ :: _, _ => rfl
 
 /-- A guarded builder succeeds only when its guard holds. -/
 private theorem guard_eq {ok : Prop} [Decidable ok] {o : Option Compiled} (h : (if ok then o else none) = some c) :
@@ -145,5 +149,7 @@ theorem duty_serves (h : duty impl = some adv) (b : impl.build T ins = some c) (
   · exact nonnegative_serves b _
   · exact product_serves b
   · exact verify_serves b
+  · exact signed_serves b
+  · exact enumTree_serves b
 
 end HairyCairoChecker.V1.Target

@@ -1,4 +1,5 @@
 import HairyCairoChecker.Target.Metered
+import HairyCairoChecker.Target.Realize
 import HairyCairoChecker.Target.Replay
 import HairyCairoChecker.Math.Redeposit
 import HairyCairoChecker.Sha256
@@ -12,6 +13,9 @@ import HairyCairoChecker.Sha256
    values are compared with the pinned 2.22.0 run.
 4. Given memory images, `shown` decides which of them are accepted runs. Each accepted one, also
    after a change to a cell or a hint, must show the outcome that the Sierra evaluator computes.
+
+5. For a covered artifact, does the reference prover complete on every input (`Covered.whole`)? If
+   not, the libfuncs without advice are listed. Changes to the plan must be refused.
 
   cd checker && lake env lean --run ../tools/check_target.lean SIERRA CASM CERT COSTS RUN [IMAGES]
 
@@ -100,6 +104,27 @@ def refusals (p : V1.Sierra) (A : Artifact) : List (String × Bool) :=
    ("inside", !insideOk t last),
    ("range", !contained p { A with report := { A.report with rcSegment := false } })]
 
+/-- The libfuncs at which `siteOk` fails for lack of advice, or `call` where the weights fail. -/
+def missing (p : V1.Sierra) (A : Artifact) : List String :=
+  let Q := script p A
+  ((List.range p.stmts.size).filterMap fun i =>
+    if siteOk p A Q i then none else
+      match implAt p A i, p.stmts[i]? with
+      | some (impl, _, _), some (.invoke lf _ _) =>
+        let name := ((p.libfuncs.lookup lf).map (·.generic)).getD "?"
+        if silent impl || (duty impl).isSome then some s!"{name} (bookkeeping)" else some name
+      | _, _ => some "call").eraseDups
+
+/-- Plans with one part removed. `siteOk` must refuse each at some statement that needs the part. -/
+def planRefusals (p : V1.Sierra) (A : Artifact) : List (String × Bool) :=
+  let Q := script p A
+  let sites := List.range p.stmts.size
+  let refused := fun (Q : HairyCairoSpec.Target.Script) => sites.any fun i => !siteOk p A Q i
+  let uses := fun (f : Impl → Bool) => sites.any fun i => (implAt p A i).any (f ·.1)
+  [("weight", refused { Q with weight := fun _ => 0 }),
+   ("token", !uses (fun | .verifyMul => true | _ => false) || refused { Q with claims := fun _ => [] }),
+   ("array", !uses (fun | .arrayAppend => true | _ => false) || refused { Q with opens := fun _ => none })]
+
 /-- A call and the memory that some prover supplies. `honest` marks a memory without changes. -/
 structure Image where
   index : Nat
@@ -169,7 +194,12 @@ def one (s c t k r : String) (images : Option String) : Except String Json := do
     Json.mkObj (("class", .str kind) :: fields)
   let finish := fun (kind : String) (A : Artifact) (view : String) answer => do
     if let some bad := (refusals p A).find? (!·.2) then throw s!"change accepted: {bad.1}"
-    return row kind [("view", .str view), ("images", Lean.toJson (← replay p A images answer))]
+    let whole := Target.planned p A
+    if whole then
+      if let some bad := (planRefusals p A).find? (!·.2) then throw s!"plan accepted: {bad.1}"
+    let plan := if kind.startsWith "metered" then [] else
+      [("planned", Json.bool whole), ("missing", Lean.toJson (if whole then [] else missing p A))]
+    return row kind <| plan ++ [("view", .str view), ("images", Lean.toJson (← replay p A images answer))]
   let plain := Semantic.check p c t md
   -- The view is defined for every program of the semantic gate.
   let view ← match plain with
