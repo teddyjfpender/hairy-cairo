@@ -75,7 +75,7 @@ SCRATCH    := build/conform
 CERTS      := $(SCRATCH)/certs
 
 .PHONY: help setup check-corelib lean audit-axioms hs rs lint lint-rs lint-hs lint-structure test test-rs \
-        test-hs test-lean test-runners test-source test-products test-assurance test-ocaml test-cairo-vm-lean test-host test-publication assurance-coverage \
+        test-hs front-passes test-lean test-runners test-source test-products test-assurance test-ocaml test-cairo-vm-lean test-host test-publication assurance-coverage \
         obligation-frontier corpus conform bench check ci readiness proof-gaps call-ready package libfuncs pin-corpus forge clean runners fuzz-o2 \
         legacy-2.19.6 setup-legacy rs-legacy forge-legacy
 
@@ -143,6 +143,11 @@ lint-hs: hs
 	@if command -v ormolu >/dev/null; then \
 	  find hs -name '*.hs' -not -path '*/dist-newstyle/*' -print0 | xargs -0 ormolu --mode check; \
 	else echo "ormolu not installed; skipped"; fi
+
+## front-passes: the optional front-end passes and facts against the pinned compiler
+front-passes: rs hs runners corpus
+	$(PYTHON) tools/check_front_passes.py $(HC_ORACLE) $(HC_HS) $(RUNNERS)/release/o2-run \
+	  --jobs $(or $(HC_CHECK_JOBS),2)
 
 ## test: every test-suite
 test: test-rs test-hs test-lean test-runners test-assurance
@@ -341,6 +346,7 @@ conform: rs hs lean runners check-corelib corpus
 	$(PYTHON) tools/test_budgets.py
 	$(PYTHON) tools/check_native_generated.py --oracle $(HC_ORACLE) --hs $(HC_HS) --rust $(HC) --jobs $(or $(HC_CHECK_JOBS),4)
 	$(PYTHON) tools/check_projects.py $(HC_ORACLE) $(HC_HS) --jobs $(or $(HC_CHECK_JOBS),3)
+	$(PYTHON) tools/check_front_passes.py $(HC_ORACLE) $(HC_HS) $(RUNNERS)/release/o2-run --jobs $(or $(HC_CHECK_JOBS),2)
 	$(PYTHON) tools/fetch_scarb.py --verify-only
 	$(PYTHON) tools/check_scarb.py $(HC_ORACLE) $(HC) $(HC_HS) $(HC_CHECK) --jobs $(or $(HC_CHECK_JOBS),2)
 	$(PYTHON) tools/check_power.py $(HC_ORACLE) $(RUNNERS)/release/o2-run $(HC_CHECK) \

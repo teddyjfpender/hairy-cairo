@@ -209,6 +209,39 @@ debug names. The target is upstream's own Sierra for the same source, so that th
 byte-identity ladder of §15.7 is reachable (store/rename/drop placement as
 `cairo-lang-sierra-generator-2.19.6` does it, cited, not copied).
 
+### Optional passes
+
+The default output follows upstream, including its gas. `--passes` takes a
+comma-separated list and runs these passes in the given order, after
+specialization and before copies, drops and stores are placed:
+
+| Name | Pass |
+|------|------|
+| `cse` | reuse the result of an identical total operation on every path to it |
+| `dedup` | keep one copy of code that several blocks end with |
+| `params` | drop parameters that no execution reads, through recursion too |
+
+The passes live in `HairyCairo.Front.Lower.Passes`. A pass only proposes sites.
+The driver compiles the program with and without them and reads the final gas
+tables. In each function the two versions are walked together. A site is
+refused if any path is charged more at any block, counting entry costs,
+withdrawals and refunds, or if a comparison is not possible. Sites are also
+refused if they bring no gain. Passes therefore need gas metering and are not
+available with `--no-gas`. The final blocks go through the same ownership and
+type checks as the default output.
+
+This selection is untrusted, and the output may be called proved only if a
+checker with a soundness theorem accepts it. `--facts FILE` writes [value
+ranges and recursion limits](19-facts.md) for the result.
+
+```sh
+python3 -I tools/check_front_passes.py HC_ORACLE HC_HS O2_RUN --report passes.json
+```
+
+The script compares each pass alone and all together with the reference
+compiler and the default output, on results, panics, gas and tight budgets.
+`make front-passes` runs it on the corpus and the O1 workloads.
+
 ## 15.6 Differential testing of the syntax stage
 
 `hc-oracle` gains a `hc-parse-dump` binary: it parses a file with upstream's parser

@@ -14,6 +14,7 @@ Python 3 (standard library only). Always run isolated: `python3 -I tools/<script
 | `check_contracts.py` | `make contract-qualification`: run every 2.22.0 corpus execution once, check the [opt-in contracts](../docs/spec/02-trust-base.md) on it and write `contract-qualification.json`; evidence for the tested runs, not a proof for all runs |
 | `cairo_vm_lean_contracts.lean` | the separately pinned cairo-vm-lean judging the same builtin segments and hint-free images for `check_contracts.py` |
 | `test_contract_report.py` | refuse forged segment tables and memories, and reports that do not match their coverage file |
+| `check_front_passes.py` | `make front-passes`: compare the [optional front-end passes](../docs/spec/15-front-end.md#optional-passes), alone and together, with the pinned compiler and the default output on results, panics, gas and budgets, and check the [facts](../docs/spec/19-facts.md) of every program |
 | `check_gas.py` | compare metered registry claims and all gas amounts against the pinned oracle and Lean, add `--check-driver` for strict publication checks |
 | `check_strict.py` | replay complete builds from both front ends and reject stale receipts, disagreement and overlapping outputs |
 | `check_budgets.py` | locate witnessed gas transitions near the ordinary output for native and pinned Sierra, then compare both at identical budgets |
