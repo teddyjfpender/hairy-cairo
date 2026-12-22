@@ -6,8 +6,8 @@ import HairyCairoSpec.SourceSierra.Operation
 
 A rule lists every way in which one library function can end: the branch, the facts that hold there,
 new variables, and the cells of the results. `Rule.Sound` compares a rule with the relation of the
-registry, so a rule cannot leave out an outcome that a prover could choose. A rule that needs a range
-which the facts do not give refuses the program. See docs/spec/24-source-to-sierra.md.
+registry, so a rule cannot leave out an outcome that a prover could choose. A rule that needs a
+range which the facts do not give refuses the program. See docs/spec/24-source-to-sierra.md.
 -/
 
 namespace HairyCairoChecker.V1.SourceSierra
@@ -66,7 +66,8 @@ def Rule.Sound (r : Rule) (sem : LibfuncSem) : Prop :=
 
 /-! ## Tools -/
 
-variable {full : Prop} {H : Heap} {n b : Nat} {w : World} {fs : List Fact} {outs : List Sierra.Value}
+variable {full : Prop} {H : Heap} {n b : Nat} {w : World} {fs : List Fact}
+  {outs : List Sierra.Value}
 
 /-- An exit without new variables. -/
 theorem Exit.Of.plain {e : Exit} (br : e.branch = b) (facts : Holds w e.facts)
@@ -101,7 +102,8 @@ theorem felt_of_val {x : Felt} {z : Int} (h : (x.val : Int) = z) : x = Felt.ofIn
 /-- One exit with these results. -/
 def plain (outs : List Cells) : Option (List Exit) := some [{ outs }]
 
-theorem plain_of {outs : List Cells} {es : List Exit} (h : plain outs = some es) {vs : List Sierra.Value}
+theorem plain_of {outs : List Cells} {es : List Exit} (h : plain outs = some es)
+    {vs : List Sierra.Value}
     (br : b = 0) (same : vs = outs.map (cellsDen w)) : ∃ e ∈ es, e.Of full H n w b vs := by
   cases h
   exact ⟨_, List.mem_singleton_self _, .plain br.symm noFacts rfl same⟩
@@ -219,7 +221,8 @@ def feltRule (op : Refine.CellOp) : Rule := fun _ _ args => match op, args with
   | .mul, [[a], [b]] => plain [[.mul a b]]
   | _, _ => none
 
-theorem feltRule_sound (op : Refine.CellOp) : (feltRule op).Sound (felt252BinOp (Refine.CellOp.fn op)) := by
+theorem feltRule_sound (op : Refine.CellOp) :
+    (feltRule op).Sound (felt252BinOp (Refine.CellOp.fn op)) := by
   intro full H fs n args es w b outs r _ _ _ rel
   unfold feltRule at r
   split at r
@@ -707,7 +710,8 @@ theorem forgotten_refused : ¬ Rule.Sound (fun fs n args => (addRule 2 fs n args
   have given : ((addRule 2 [] 0 ones).map (·.take 1)).isSome = true := by decide +kernel
   obtain ⟨es, e⟩ := Option.isSome_iff_exists.mp given
   have only : ∀ e ∈ es, e.branch = 0 := by
-    have : (((addRule 2 [] 0 ones).map (·.take 1)).all fun es => es.all (·.branch == 0)) = true := by
+    have : (((addRule 2 [] 0 ones).map (·.take 1)).all fun es =>
+        es.all (·.branch == 0)) = true := by
       decide +kernel
     rw [e] at this
     simpa using this

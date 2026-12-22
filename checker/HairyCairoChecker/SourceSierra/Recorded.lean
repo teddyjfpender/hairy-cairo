@@ -1,0 +1,87 @@
+import HairyCairoChecker.SierraCasm.Automatic
+import HairyCairoSpec.Refine.AllPaths
+
+/-!
+# Sierra runs whose appends are in memory
+
+The relation of `array_append` does not say that the element is in memory. The exact words of a panic
+need that. `recorded full` adds it to the accepted meaning under the proposition `full`. With
+`full := False` nothing is added, and `recorded_runs` shows that every run of the accepted meaning is
+a run of it. A claim with `full := True` speaks only about runs that record their appends, and the
+proof that the CASM does so belongs to the panic track. See docs/spec/24-source-to-sierra.md.
+-/
+
+namespace HairyCairoChecker.V1.SourceSierra
+
+open HairyCairoSpec HairyCairoSpec.Sierra
+open HairyCairoSpec.Refine (PStmt Returns)
+
+/-- The same relation. `full` adds that the appended element is in memory. -/
+def recordSem (full : Prop) (sem : ExecSem) : ExecSem := fun ctx =>
+  { sem ctx with rel := fun b vals outs => (sem ctx).rel b vals outs ∧
+      (full → ∀ a e v, vals = [[a, e], v] → ctx.heap.read e v.length = some v) }
+
+/-- `recordSem` on a statement. -/
+def recordStmt (full : Prop) : PStmt → PStmt
+  | .invoke sem args brs => .invoke (recordSem full sem) args brs
+  | s => s
+
+/-- Is the statement an append? Read from the declaration. -/
+def isAppend (p : V1.Sierra) (md : Meta) (i : Nat) : Bool :=
+  match sourceAt p md i with
+  | some (.arrayAppend, _, _) => true
+  | _ => false
+
+/-- **The accepted meaning with recorded appends.** -/
+def recorded (full : Prop) (p : V1.Sierra) (md : Meta) (i : Nat) : Option PStmt :=
+  (strictMeaning p md i).map fun s => if isAppend p md i then recordStmt full s else s
+
+variable {p : V1.Sierra} {md : Meta} {full : Prop} {i : Nat}
+
+/-- Without the claim about memory it has every run of the accepted meaning. -/
+theorem recorded_runs {H : RunContext} {V : Refine.Env Refine.Value} {vs : List Refine.Value}
+    (h : Returns (strictMeaning p md) H i V vs) : Returns (recorded False p md) H i V vs := by
+  induction h with
+  | @ret i _ _ _ a b =>
+    exact .ret (by unfold recorded; rw [a]; simp only [Option.map_some]; split <;> rfl) b
+  | @invoke i _ sem args brs _ _ _ _ _ _ a b c d e f _ ih =>
+    by_cases q : isAppend p md i = true
+    · exact .invoke (sem := recordSem False sem)
+        (by simp only [recorded, a, Option.map_some, q, ite_true]; rfl) b c ⟨d, nofun⟩ e f ih
+    · exact .invoke (sem := sem) (by simp only [recorded, a, Option.map_some, q]; rfl) b c d e f ih
+  | @call i _ _ _ _ _ _ _ _ a b _ d _ ih ih' =>
+    exact .call (by unfold recorded; rw [a]; simp only [Option.map_some]; split <;> rfl) b ih d ih'
+
+/-- A return statement. -/
+theorem recorded_ret {xs : List Nat} (h : p.stmts[i]? = some (.ret xs)) :
+    recorded full p md i = some (.ret xs) := by
+  unfold recorded; rw [strictRet h]; simp only [Option.map_some]; split <;> rfl
+
+/-- A direct call. -/
+theorem recorded_call {f : SFunc} {args xs : List Nat} (src : sourceAt p md i = none)
+    (call : directCallAt p md i = some (f, args, xs)) :
+    recorded full p md i = some (.call f.entry (f.params.map (·.1)) args xs) := by
+  unfold recorded; rw [Automatic.direct src call]; simp only [Option.map_some]; split <;> rfl
+
+/-- A library function other than an append. -/
+theorem recorded_invoke {op : Impl} {args : List Nat} {brs : List SBranch}
+    (src : sourceAt p md i = some (op, args, brs)) (hd : deferredAt p md i = none)
+    (hi : op ≠ .inverse) (ha : op ≠ .arrayAppend) :
+    recorded full p md i = some (.invoke op.sem args (branchTargets i brs)) := by
+  have : isAppend p md i = false := by
+    unfold isAppend; rw [src]; split
+    · next e => cases e; exact absurd rfl ha
+    · rfl
+  simp only [recorded, Automatic.ordinary src hd hi, Option.map_some, this, Bool.false_eq_true,
+    ite_false]
+
+/-- An append. -/
+theorem recorded_append {args : List Nat} {brs : List SBranch}
+    (src : sourceAt p md i = some (.arrayAppend, args, brs)) (hd : deferredAt p md i = none) :
+    recorded full p md i =
+      some (.invoke (recordSem full Impl.arrayAppend.sem) args (branchTargets i brs)) := by
+  have : isAppend p md i = true := by unfold isAppend; rw [src]
+  simp only [recorded, Automatic.ordinary src hd (by decide), Option.map_some, this, ite_true,
+    recordStmt]
+
+end HairyCairoChecker.V1.SourceSierra
