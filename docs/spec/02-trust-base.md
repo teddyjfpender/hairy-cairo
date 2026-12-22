@@ -65,7 +65,7 @@ refuses any gas statement (OBL-SRC-META). Receipts carry
 Units the field reader refuses are tried by a second reader. Its model,
 `derived-int/v1`, adds signed and unsigned words, Booleans, tuples and `Option`
 to the field fragment. `i128_ops` and `sint_ops` are proved this way; they have no
-closed kind and no source text of their own in the checker. The meaning is
+closed kind, and the checker holds no text, literal or body of theirs. The meaning is
 [Core.Int](../../spec/HairyCairoSpec/Source/Core/Int.lean) (types, evaluation
 and range consumption),
 [IntReader](../../spec/HairyCairoSpec/Source/Core/IntReader.lean) (lexing,
@@ -77,34 +77,32 @@ of [SignedOps and SignedCast](../../spec/HairyCairoSpec/Source/SignedOps.lean).
 These files are trusted **specification**. No axiom, trusted assumption or
 opt-in policy is added.
 
-The unsigned operations are part of the specification, but no machine law uses
+The unsigned operations are part of the specification, but no machine law covers
 them. A declaration that needs one is refused. They are tested, not proved,
 against compiled Sierra by `tools/check_int_semantics.lean`.
 
-The proofs are checked. A declaration is covered only when its resolved body
-equals the shape of one law:
+The proofs are checked. Coverage is per operation, not per body:
 
-* [SignedPair](../../checker/HairyCairoChecker/Source/SignedPair.lean), the
-  comparison and arithmetic shape, for all ordered pairs at any of the five
-  widths (`Law.pair_eval` connects it to the source);
-* [SignedConv](../../checker/HairyCairoChecker/Source/SignedConv.lean), the
-  conversion from felt252 to i128 with any literal fallback, for every field
-  element (`Law.conv_eval`);
-* [SignedSums](../../checker/HairyCairoChecker/Source/SignedSums.lean), a sum of
-  up to six conversions from felt252, for any list of signed widths and literal
-  fallbacks and every field element (`Law.sums_eval`). All `2 ^ n` branch
-  combinations are replayed.
+* [IntPaths](../../checker/HairyCairoChecker/Source/IntPaths.lean) evaluates the
+  body of a declaration with parameters on symbolic operands and lists its paths.
+  `sym_sound` proves that for every input one listed path has true branch answers,
+  the source value and the source range consumption.
   [SignedSplit](../../checker/HairyCairoChecker/Source/SignedSplit.lean) proves
-  the range evidence of accepted and rejected operands at every width;
-* a closed caller, whose frame
+  the range evidence of accepted and rejected conversions at every width;
+* [IntFrames](../../checker/HairyCairoChecker/Source/IntFrames.lean) searches for
+  the machine frame of each path. The search is not trusted. Every condition of
+  the frame must follow from the proved conditions of the path, its results must
+  equal the source terms, and `SymbolicTrace.verify` replays it;
+* a closed caller has a frame that
   [Composite](../../checker/HairyCairoChecker/Source/Composite.lean) only
-  proposes and `SymbolicTrace.verify` replays, and whose result must equal the
+  proposes and `SymbolicTrace.verify` replays. Its result must equal the
   integer-core evaluation.
 
-The admitted range sites are computed, not listed. `IntDerived.required` gives
-exactly the statements of covered declarations whose libfunc the covering law
-justifies (theorem `justified_exact`), and the backend report must equal that
-list. Entry offsets are read from the certificate, and every range cursor is
+The admitted range sites are computed, not listed. `IntDerived.required` lists
+the statements of covered declarations whose libfunc is named by an operation of
+the declaration (theorem `justified_exact`). The names are written by hand, and
+the theorem does not connect them to range evidence. That evidence is the replay
+of every active range cell. The backend report must equal the list. Entry offsets are read from the certificate, and every range cursor is
 the fixed cell 4096 on both producer routes. Like the field policy, this one
 takes AP alignments from the kernel-checked certificate. The coverage gate
 therefore changes the certificate and the cost row together at every aligned

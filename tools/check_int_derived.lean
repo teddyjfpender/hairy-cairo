@@ -77,20 +77,27 @@ private def partners : Core.Int.Ty → List Core.Int.Val
   | .int w => [w.hi - 1, w.lo, 5, -2, 0, w.lo, w.hi - 1, 1, -1, 9].map (.int w)
   | t => (edges t).reverse
 
-/-- Both sides of both endpoints of each width of a conversion sum. -/
-private def endpoints (cs : List (SignedOps.Width × Int)) : List (List Core.Int.Val) :=
-  cs.flatMap fun (w, _) =>
-    [-(w.half : Int) - 1, -(w.half : Int), w.half - 1, w.half].map fun n => [.felt (Felt.ofInt n)]
+/-- Conversions asked on some path of a declaration: width and parameter. -/
+private def casts (ps : List IntPaths.Path) : List (SignedOps.Width × Nat) :=
+  (ps.flatMap fun q => q.state.known.filterMap fun r => match r.1 with
+    | .cast w i => some (w, i)
+    | _ => none).eraseDups
+
+/-- Both sides of both endpoints of every conversion, with zero elsewhere. -/
+private def endpoints (d : I) (ps : List IntPaths.Path) : List (List Core.Int.Val) :=
+  (casts ps).flatMap fun (w, i) =>
+    [-(w.half : Int) - 1, -(w.half : Int), w.half - 1, w.half].map fun n =>
+      d.zeros.set i (.felt (Felt.ofInt n))
 
 private def inputs (ts : List Core.Int.Ty) : List (List Core.Int.Val) :=
   if ts.isEmpty then [[]] else (List.range 10).map fun k =>
-    ts.zipIdx.map fun (t, j) => ((if j == 0 then edges t else partners t)[k]?).getD (.felt 0)
+    ts.zipIdx.map fun (t, j) => ((if j % 2 == 0 then edges t else partners t)[k]?).getD (.felt 0)
 
 private def samples (b : Bound v src p c cert md) : IO (List (Core.Int.Input src)) := do
   let mut out := []
   for (d, j) in b.decls.zipIdx do
     let extra := match classify d.2 with
-      | some (.sums cs) => endpoints cs
+      | some (.paths _ _ ps) => endpoints d.2 ps
       | _ => []
     for xs in inputs d.2.params ++ extra do
       if h : Core.Int.InputValid src j xs then out := ⟨j, xs, h⟩ :: out

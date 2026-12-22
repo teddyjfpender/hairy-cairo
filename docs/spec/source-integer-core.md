@@ -18,10 +18,11 @@ The command-level description is in
 | Source bytes to resolved declarations | `Core.Int.read` in [IntReader](../../spec/HairyCairoSpec/Source/Core/IntReader.lean) | Trusted specification |
 | Value and range cells of a declaration | `Core.Int.eval` in [Int](../../spec/HairyCairoSpec/Source/Core/Int.lean) | Trusted specification |
 | Inputs, argument layout, observation | `args`, `result`, `model` in [IntProgram](../../spec/HairyCairoSpec/Source/Core/IntProgram.lean) | Trusted specification |
-| Law shapes equal the signed arithmetic | `Law.pair_eval`, `Law.conv_eval`, `Law.sums_eval` in [IntLaws](../../spec/HairyCairoSpec/Source/Core/IntLaws.lean) | Proved |
-| Choice of a law for each declaration | `classify` in [IntDerived](../../checker/HairyCairoChecker/Source/IntDerived.lean) | Its result is used through `classify_pair`, `classify_conv`, `classify_sums` and `classify_closed`, all proved |
-| Machine execution for every input | `SignedPair`, `SignedConv`, `SignedSums`, `SymbolicTrace` | Checked for each artifact |
-| Permitted range sites | `IntDerived.required` | Computed. `justified_exact` proves the list exact relative to `Law.table` |
+| Body to finitely many symbolic paths | `sym`, `paths` in [IntPaths](../../checker/HairyCairoChecker/Source/IntPaths.lean) | `sym_sound` and `paths_sound`: for every input, one listed path has true branch answers, the source value and the source range consumption |
+| Machine frame of each path | `frame` in [IntFrames](../../checker/HairyCairoChecker/Source/IntFrames.lean) | Untrusted search over the decoded code |
+| Frame against path | `IntFrames.recheck`, `SymbolicTrace.verify` | Checked for each artifact: every condition follows from the path, the results are equal, and every instruction and range cell is replayed |
+| Closed declarations | `Composite`, `SymbolicTrace.verify` | Frame proposed, then replayed |
+| Permitted range sites | `IntDerived.required` | Computed. `justified_exact` characterizes the list relative to `Law.table` (see below) |
 
 The policy adds no axiom and no opt-in assumption. The compiler output, the
 certificate and the proposed plans are not inputs to the source meaning.
@@ -55,19 +56,42 @@ its code).
 | Imports | One or more `use core::num::traits::{...};` lines naming `OverflowingAdd`, `OverflowingSub`, `WideMul` |
 | Attribute | `#[inline(never)]` |
 
-### What a law covers
+### What is covered
 
-A body is compared after name resolution, so names, layout and comments are free.
+A declaration with parameters is covered when `IntPaths.paths` evaluates its
+body and every path has a frame in the compiled code. Coverage is per
+operation. The operations may be combined in any order and nested in any
+branch, with any literals, so no body, literal or arrangement is fixed.
 
-| Law | Source shape | Free parameters | Range sites it justifies |
-|-----|--------------|-----------------|--------------------------|
-| `pair w` | Comparisons with checked add and sub, and `wide_mul` for i16, i32 and i64, summed into one felt252 | Signed width | `<w>_diff`, `<w>_overflowing_add_impl`, `<w>_overflowing_sub_impl` |
-| `conv k` | One conversion from felt252 to i128 with a fallback | Literal `k` | `i128_try_from_felt252` |
-| `sums cs` | A sum of one to six conversions from felt252, starting at zero | Each signed width and each fallback literal | `<w>_try_from_felt252` |
-| `closed n` | No parameters. Straight-line target code that calls covered open declarations | Arguments and result tuple | None of its own |
+| Operation | Law in `IntPaths` | Range-checked libfunc |
+|-----------|-------------------|-----------------------|
+| `<`, `<=`, `==`, `!=` on signed words of one width | `compare_sound` | `<w>_diff` for `<` and `<=` |
+| `overflowing_add`, `overflowing_sub` on signed words | `checked_sound` | `<w>_overflowing_add_impl`, `<w>_overflowing_sub_impl` |
+| `try_into` from a felt252 **parameter** to a signed word | `convert_sound` | `<w>_try_from_felt252` |
+| `wide_mul` on signed words | `sym_sound` | None |
+| Literals, variables, felt252 `+`, `into`, tuples, `let`, `if`, `match` on an option | `sym_sound` | None |
 
-`pair` at i128 has a different body from the narrow widths: it also uses `<=`
-and `!=`, and has no product.
+A comparison and a checked operation have three answers, and a conversion has
+two. Evaluation continues once for each answer. A comparison of the same two
+terms asked again on one path, also with exchanged operands, reuses its answer.
+A body may have at most 256 paths (`IntPaths.limit`). Some listed paths are
+impossible, for example `a < b` with an overflow of `a - b` above the interval.
+They are replayed all the same, under conditions that no input satisfies.
+
+`i128_ops` has 27 paths for `cmp` and 2 for `conv`. In `sint_ops` each comparison
+entry has 27 and `conv` has 16. The checker contains no text, literal or body of
+either program.
+
+A declaration without parameters is covered when its target code is straight-line
+and calls only covered declarations with parameters. It is replayed once, and its
+result must equal the source evaluation.
+
+`justified_exact` says which sites `required` lists: those whose libfunc is named
+by an operation of the declaration that contains them. The names are written by
+hand in `IntPaths`, next to each operation. The theorem does not connect a name to
+range evidence. That evidence is `SymbolicTrace.replay`, which checks every active
+range cell of every proved run. The backend report must also equal the list, so a
+wrong name causes a refusal.
 
 ## What is refused, and why
 
@@ -97,10 +121,12 @@ wrong. The obligation in the message names the stage.
 | Source | Reason |
 |--------|--------|
 | Any operation on unsigned words in an open declaration | Specified and tested against Sierra, but no machine law proves it |
-| A comparison, sum or product alone, or in another arrangement | Laws match a whole body, not one operation |
-| One `match` conversion to i8, i16, i32 or i64 | `conv` is proved at i128 only. The same conversion written as a one-term sum is covered |
-| A sum of more than six conversions | All `2^n` branch combinations are replayed. `sumLimit` bounds the work |
-| A declaration with no range check, such as `wide_mul` alone or a constant `main` | Every law needs the implicit range pointer |
+| `try_into` of anything but a parameter | The split witnesses of `SignedSplit` are atoms of a parameter |
+| A call in a declaration with parameters | `sym` has no case for calls |
+| More than 256 paths | `IntPaths.limit` bounds the work |
+| Most comparisons of a word with itself or of two literals | The compiler may fold the branch and its range check, which changes the observation. Otherwise an impossible path has no frame |
+| Code on which the frame search fails | The search handles the straight-line and branching instructions of these operations. It is incomplete, and it refuses whatever it does not follow |
+| A declaration with no range check, such as `wide_mul` alone or a constant `main` | Coverage needs the implicit range pointer |
 | A closed declaration that branches in the target, or calls another closed declaration | `Composite` walks straight-line code and has frames for open declarations only |
 | A missing, extra, reordered or inlined function | Declaration `j` must be Sierra function `j` |
 
@@ -122,19 +148,20 @@ These are design facts of the current model that do not extend as they are.
    whether builtin use is equal, bounded or hidden.
 3. **Undefined evaluation is not a separate outcome.** `result` gives the empty
    list when `eval` fails, and `defined` still holds. Every accepted entry has a
-   proved or replayed value, so no accepted proof relies on this. There is no
-   theorem that a unit accepted by the reader always evaluates. A larger core
-   needs that theorem, or an explicit stuck outcome.
+   proved or replayed value, so no accepted proof relies on this. `paths_sound`
+   proves evaluation for covered declarations with parameters. There is no
+   theorem that every unit accepted by the reader evaluates. A larger core needs
+   that theorem, or an explicit stuck outcome.
 4. **Inputs are values, not memory.** `Val.cells` is a pure encoding, and the
    honest image is built from code, arguments, frame and range cells.
    `SymbolicTrace.Plan` has no heap region.
 5. **All entries are open to all inputs.** This is stronger than a theorem about
    `main` only. It also means that a helper taking an array is an entry whose
    array was not allocated by the run (see below).
-6. **Coverage by whole shape does not scale.** The next step is one law per
-   operation, composed along the typed control flow, with the range cursor and
-   frame offset as symbolic parameters. `SignedSplit` is the first such piece: it
-   proves the range evidence of one conversion at any signed width.
+6. **Paths are enumerated.** Coverage is per operation, but the number of paths
+   grows with the number of independent branches. Joins are not shared, so a long
+   body needs a compositional machine frame, with the range cursor and frame
+   offset as symbolic parameters.
 
 ## Dependency: typing outcome domains
 

@@ -124,7 +124,7 @@ SOURCE_PROOFS = {
     "conversions": ("conversions", 14, 453),
     "sn_addresses": ("addresses", 32, 674),
     # The generic integer-core policy (SOURCE_MODELS below), no closed file.
-    "i128_ops": ("int-core", 21, 162),
+    "i128_ops": ("int-core", 25, 182),
     "sint_ops": ("int-core", 67, 756),
 }
 # Releases on which each source proof is registered. A case outside a

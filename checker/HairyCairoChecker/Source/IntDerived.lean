@@ -1,30 +1,25 @@
-import HairyCairoChecker.Source.SignedSums
+import HairyCairoChecker.Source.IntFrames
 import HairyCairoChecker.Source.Composite
 import HairyCairoChecker.Source.Derived
-import HairyCairoSpec.Source.Core.IntLaws
 import HairyCairoSpec.Source.Core.IntProgram
 
 /-! # Generic metered proofs for integer-core programs (`derived-int/v1`)
 
 Any unit the integer reader accepts is a candidate. Declaration `j` is the
-`j`-th Sierra function. Each declaration must be covered by one generic law,
-selected from its resolved shape alone (`classify`):
+`j`-th Sierra function. `classify` covers a declaration in one of two ways:
 
-* `pair w`: the comparison and checked-arithmetic shape at width `w`, proved
-  for every ordered pair of `w` words by `SignedPair` (any width);
-* `conv k`: the full-width conversion from felt252 with literal fallback `k`,
-  proved for every field element by `SignedConv`;
-* `sums cs`: a sum of conversions from felt252, one for each width and literal
-  fallback of the list `cs`, proved for every field element by `SignedSums`;
-* `closed n`: a declaration without parameters. Its frame is proposed by
-  `Composite.compose` from the laws of the other declarations and replayed in
+* `paths`: a declaration with parameters whose body `IntPaths.paths` evaluates.
+  The body may be any composition of the operations of `IntPaths.sym`, each of
+  which has its own soundness proof. The machine frame of every listed path is
+  found by `IntFrames.frame`, rechecked and replayed;
+* `closed`: a declaration without parameters. Its frame is proposed by
+  `Composite.compose` from the frames of the other declarations and replayed in
   full; its result must equal the integer-core evaluation of the source.
 
-The source meaning of `pair`, `conv` and `sums` is connected to the laws by
-`Law.pair_eval`, `Law.conv_eval` and `Law.sums_eval`, which are width-generic. No source text,
-statement index or range count is fixed per program: the permitted range
-sites (`required`) are computed from the Sierra statements of covered
-declarations whose libfunc the covering law justifies.
+No source body, literal, statement index or range count is fixed here. The
+permitted range sites (`required`) are computed from the Sierra statements of
+covered declarations and the names of the range-checked libfuncs that the
+operations of the body use.
 -/
 
 namespace HairyCairoChecker.Source.IntDerived
@@ -32,38 +27,23 @@ namespace HairyCairoChecker.Source.IntDerived
 open HairyCairoSpec HairyCairoSpec.Refine HairyCairoSpec.Refine.Symbolic HairyCairoSpec.Source
 open HairyCairoSpec.Source.SignedOps HairyCairoSpec.Math.Signed
 open HairyCairoChecker.V1 ProgramProof SymbolicTrace
-open HairyCairoSpec.Refine.TypedFlow (scalar)
+open HairyCairoSpec.Refine.TypedFlow (scalar Cell)
+open IntPaths (Path valuation)
 
 /-- The integer core. -/
 abbrev I := Core.Int.Function
 
-/-- The generic law covering one declaration. -/
+/-- How one declaration is covered. -/
 inductive Law where
-  /-- Comparison and checked arithmetic at a width. -/
-  | pair (w : Width)
-  /-- Full-width conversion from felt252 with a literal fallback. -/
-  | conv (k : Int)
-  /-- Sum of conversions from felt252, each with its width and literal fallback. -/
-  | sums (cs : List (Width × Int))
+  /-- Parameter types, return type and all symbolic paths of the body. -/
+  | paths (ts : List Core.Int.Ty) (ret : Core.Int.Ty) (ps : List Path)
   /-- No parameters; `n` result cells after the range pointer. -/
   | closed (n : Nat)
-  deriving DecidableEq
 
-/-- Source spelling of a width, as in Sierra libfunc names. -/
-def _root_.HairyCairoSpec.Source.SignedOps.Width.name : Width → String
-  | .i8 => "i8"
-  | .i16 => "i16"
-  | .i32 => "i32"
-  | .i64 => "i64"
-  | .i128 => "i128"
-
-/-- Libfuncs whose range use a law justifies. Every other statement of a
-covered declaration must have no range obligation. -/
+/-- Range-checked libfuncs used by the operations of the body. Every other
+statement of a covered declaration must have no range obligation. -/
 def Law.table : Law → List String
-  | .pair w => [w.name ++ "_diff", w.name ++ "_overflowing_add_impl",
-      w.name ++ "_overflowing_sub_impl"]
-  | .conv _ => ["i128_try_from_felt252"]
-  | .sums cs => cs.map (·.1.name ++ "_try_from_felt252")
+  | .paths _ _ ps => (ps.flatMap (·.state.libs)).eraseDups
   | .closed _ => []
 
 /-- Number of flat cells of a return type. -/
@@ -72,99 +52,34 @@ def width : Core.Int.Ty → Nat
   | .tuple ts => ts.toList.length
   | _ => 0
 
-/-- Widths of the leading conversions of a body, as a proposal for `sums`. -/
-def widths : Core.Int.Expr → List Width
-  | .bind 0 (.tryInto (.i w) _) body => w :: widths body
-  | _ => []
-
-/-- Fallback literals of the accumulation of a body, as a proposal for `sums`. -/
-def fallbacks : Core.Int.Expr → List Int
-  | .bind 0 (.opt _ _ (.add _ (.lit .felt k))) body => k :: fallbacks body
-  | .bind 0 _ body => fallbacks body
-  | _ => []
-
-/-- Longest list of conversions accepted. The proof checks `2 ^ n` shapes. -/
-def sumLimit : Nat := 6
-
 /-- Select the law from the resolved declaration only. -/
 def classify (d : I) : Option Law :=
   if !d.ranged then none else
-  match d.params, d.ret with
-  | [.int (.i w), .int (.i w')], .felt => if w = w' ∧ d.body = Core.Int.Law.pair w then some (.pair w) else none
-  | [.felt], .felt =>
-    match d.body with
-    | .bind 0 _ (.opt _ _ (.lit .felt k)) =>
-      if d.body = Core.Int.Law.conv .i128 k then some (.conv k) else none
-    | body =>
-      let cs := (widths body).zip (fallbacks body)
-      if cs.length ≤ sumLimit ∧ d.body = Core.Int.Law.sums cs then some (.sums cs) else none
-  | [], t => some (.closed (width t))
-  | _, _ => none
+  if d.params = [] then some (.closed (width d.ret)) else
+  (IntPaths.paths d).map (.paths d.params d.ret)
 
-theorem classify_pair {d : I} {w : Width} (h : classify d = some (.pair w)) :
-    d.ranged = true ∧ d.params = [.int (.i w), .int (.i w)] ∧ d.ret = .felt ∧ d.body = Core.Int.Law.pair w := by
+theorem classify_paths {d : I} {ts : List Core.Int.Ty} {ret : Core.Int.Ty} {ps : List Path}
+    (h : classify d = some (.paths ts ret ps)) :
+    d.ranged = true ∧ d.params = ts ∧ d.ret = ret ∧ IntPaths.paths d = some ps := by
   unfold classify at h
-  by_cases r : d.ranged = true
-  · simp only [r, Bool.not_true, Bool.false_eq_true, ite_false] at h
+  split at h
+  · cases h
+  · next r =>
     split at h
-    · next w₁ w₂ hp hr =>
-      split at h
-      · next c =>
-        cases h
-        obtain ⟨e, b⟩ := c
-        subst e
-        exact ⟨r, hp, hr, b⟩
-      · cases h
-    · split at h <;> split at h <;> cases h
     · cases h
-    · cases h
-  · simp [r] at h
-
-theorem classify_conv {d : I} {k : Int} (h : classify d = some (.conv k)) :
-    d.ranged = true ∧ d.params = [.felt] ∧ d.ret = .felt ∧ d.body = Core.Int.Law.conv .i128 k := by
-  unfold classify at h
-  by_cases r : d.ranged = true
-  · simp only [r, Bool.not_true, Bool.false_eq_true, ite_false] at h
-    split at h
-    · split at h <;> cases h
-    · next hp hr =>
-      split at h
-      · split at h
-        · next c => cases h; exact ⟨r, hp, hr, c⟩
-        · cases h
-      · split at h <;> cases h
-    · cases h
-    · cases h
-  · simp [r] at h
-
-theorem classify_sums {d : I} {cs : List (Width × Int)} (h : classify d = some (.sums cs)) :
-    d.ranged = true ∧ d.params = [.felt] ∧ d.ret = .felt ∧ d.body = Core.Int.Law.sums cs := by
-  unfold classify at h
-  by_cases r : d.ranged = true
-  · simp only [r, Bool.not_true, Bool.false_eq_true, ite_false] at h
-    split at h
-    · split at h <;> cases h
-    · next hp hr =>
-      split at h
-      · split at h <;> cases h
-      · split at h
-        · next c => cases h; exact ⟨r, hp, hr, c.2⟩
-        · cases h
-    · cases h
-    · cases h
-  · simp [r] at h
+    · simp only [Option.map_eq_some_iff, Law.paths.injEq] at h
+      obtain ⟨qs, hq, rfl, rfl, rfl⟩ := h
+      exact ⟨by simpa using r, rfl, rfl, hq⟩
 
 theorem classify_closed {d : I} {n : Nat} (h : classify d = some (.closed n)) :
     d.ranged = true ∧ d.params = [] ∧ n = width d.ret := by
   unfold classify at h
-  by_cases r : d.ranged = true
-  · simp only [r, Bool.not_true, Bool.false_eq_true, ite_false] at h
+  split at h
+  · cases h
+  · next r =>
     split at h
-    · split at h <;> cases h
-    · split at h <;> split at h <;> cases h
-    · next hp => cases h; exact ⟨r, hp, rfl⟩
-    · cases h
-  · simp [r] at h
+    · next hp => cases h; exact ⟨by simpa using r, hp, rfl⟩
+    · simp at h
 
 /-- Law of declaration `j` of a unit. -/
 def lawAt (src : ByteArray) (j : Nat) : Option Law :=
@@ -176,45 +91,53 @@ def lawAt (src : ByteArray) (j : Nat) : Option Law :=
 def offsetAt (p : V1.Sierra) (cert : Cert) (j : Nat) : Nat :=
   Derived.offset p cert (p.funcs.getD j Derived.missing)
 
-/-- Decode two field cells as an ordered pair of `w` words, if in range. -/
-def decode (w : Width) (a b : Felt) : Option (Pair w) :=
-  let x := centered a
-  let y := centered b
-  if h : (-(w.half : Int) ≤ x ∧ x < w.half) ∧ (-(w.half : Int) ≤ y ∧ y < w.half) then
-    some ⟨x, y, h.1, h.2⟩
-  else none
+private def met (e : Valuation) : Fact → Bool
+  | .same x y => x.eval e = y.eval e
+  | .nonzero x => x.eval e ≠ 0
+  | .small x => (x.eval e).val < 2^128
 
-/-- The pair law as a callee of the composer. -/
-def pairCallee (w : Width) (o : Nat) : Composite.Callee := ⟨o, 3, fun xs => do
-  let [rc, a, b] := xs | none
-  let u ← decode w a b
-  let s := SignedPair.select u
-  let e := SignedPair.valuation u
-  let cols := (SignedPair.columns w s).map (Term.eval e)
-  return ((SignedPair.frame w s rc.val).map (Term.eval e), cols, cols.length, SignedPair.steps w s)⟩
+private theorem met_iff (e : Valuation) (f : Fact) : met e f = true ↔ f.Holds e := by
+  cases f <;> simp [met, Fact.Holds]
 
-/-- The conversion law as a callee of the composer. -/
-def convCallee (k : Felt) (o : Nat) : Composite.Callee := ⟨o, 2, fun xs => do
-  let [rc, x] := xs | none
-  let ok := SignedConv.accepts x
-  let e := SignedConv.valuation x
-  return ((SignedConv.frame ok rc.val k).map (Term.eval e),
-    (SignedConv.columns ok).map (Term.eval e), SignedConv.used ok, SignedConv.steps ok)⟩
+/-- The first path whose conditions hold and whose claim is the source observation. -/
+def chosen (ps : List Path) (rc : Nat) (e : Valuation) (want : List Sierra.Value) : Option Path :=
+  ps.find? fun q => q.state.facts.all (met e) && decide (IntFrames.claim rc q e = want)
 
-/-- The conversion sum law as a callee of the composer. -/
-def sumsCallee (cs : List (Width × Int)) (o : Nat) : Composite.Callee := ⟨o, 2, fun xs => do
-  let [rc, x] := xs | none
-  let bs := SignedSums.blocks x cs
-  let e := SignedSums.valuation x
-  return ((SignedSums.frame rc.val bs).map (Term.eval e),
-    (SignedSums.columns bs).map (Term.eval e), SignedSums.used bs, SignedSums.steps bs)⟩
+private theorem chosen_some {ps : List Path} {rc : Nat} {e : Valuation} {want : List Sierra.Value} {q : Path}
+    (mem : q ∈ ps) (valid : Valid q.state.facts e) (claims : IntFrames.claim rc q e = want) :
+    ∃ q', chosen ps rc e want = some q' ∧ q' ∈ ps ∧ Valid q'.state.facts e ∧ IntFrames.claim rc q' e = want := by
+  have ok : (q.state.facts.all (met e) && decide (IntFrames.claim rc q e = want)) = true := by
+    simp only [Bool.and_eq_true, List.all_eq_true, decide_eq_true_eq]
+    exact ⟨fun f hf => (met_iff e f).mpr (valid f hf), claims⟩
+  cases h : chosen ps rc e want with
+  | none => exact absurd ok (List.find?_eq_none.mp h q mem)
+  | some q' =>
+    have good := List.find?_some h
+    simp only [Bool.and_eq_true, List.all_eq_true, decide_eq_true_eq] at good
+    exact ⟨q', rfl, List.mem_of_find?_eq_some h, fun f hf => (met_iff e f).mp (good.1 f hf), good.2⟩
+
+/-- Decode field cells as arguments of flat signed types, if in range. -/
+def decode : List Core.Int.Ty → List Felt → Option (List Core.Int.Val)
+  | [], [] => some []
+  | .felt :: ts, x :: xs => (decode ts xs).map (.felt x :: ·)
+  | .int (.i w) :: ts, x :: xs =>
+    if fits w x then (decode ts xs).map (.int (.i w) (centered x) :: ·) else none
+  | _, _ => none
+
+/-- An open declaration as a callee of the composer. -/
+def callee (ds : Core.Int.Program) (c : V1.Casm) (j o : Nat) (ts : List Core.Int.Ty) (ps : List Path) :
+    Composite.Callee := ⟨o, ts.length + 1, fun xs => do
+  let rc :: xs := xs | none
+  let (v, k) ← (← (Core.Int.Program.fns ds)[j]?) (← decode ts xs)
+  let e := valuation xs
+  let path ← chosen ps rc.val e [[Felt.ofNat' (rc.val + k)], v.cells]
+  let q ← IntFrames.frame c o rc.val ts.length path
+  return (q.frame.map (Term.eval e), q.columns.map (Term.eval e), path.state.used, q.steps)⟩
 
 /-- Callee laws of every covered open declaration. -/
-def callees (ds : Core.Int.Program) (p : V1.Sierra) (cert : Cert) : List Composite.Callee :=
+def callees (ds : Core.Int.Program) (p : V1.Sierra) (c : V1.Casm) (cert : Cert) : List Composite.Callee :=
   (List.range ds.length).filterMap fun j => match (ds[j]?).bind (classify ·.2) with
-    | some (.pair w) => some (pairCallee w (offsetAt p cert j))
-    | some (.conv k) => some (convCallee (Felt.ofInt k) (offsetAt p cert j))
-    | some (.sums cs) => some (sumsCallee cs (offsetAt p cert j))
+    | some (.paths ts _ ps) => some (callee ds c j (offsetAt p cert j) ts ps)
     | _ => none
 
 /-- Untrusted proposal of a closed declaration's plan and its calls. -/
@@ -222,37 +145,48 @@ def composed (src : ByteArray) (p : V1.Sierra) (c : V1.Casm) (cert : Cert) (j : 
     Option (Plan × List (Nat × List Felt)) :=
   match Core.Int.read src, lawAt src j with
   | .ok ds, some (.closed n) =>
-    Composite.compose c (offsetAt p cert j) SignedPair.cursor [Felt.ofNat' SignedPair.cursor] [1, n]
-      (callees ds p cert)
+    Composite.compose c (offsetAt p cert j) Core.Int.cursor [Felt.ofNat' Core.Int.cursor] [1, n]
+      (callees ds p c cert)
   | _, _ => none
 
 /-- The plan of a closed declaration. -/
 def closedPlan (src : ByteArray) (p : V1.Sierra) (c : V1.Casm) (cert : Cert) (j : Nat) : Option Plan :=
   (composed src p c cert j).map Prod.fst
 
-/-- The two words of a pair input. -/
-def pairOf (w : Width) : List Core.Int.Val → Option (Pair w)
-  | [.int _ a, .int _ b] =>
-    if h : (-(w.half : Int) ≤ a ∧ a < w.half) ∧ (-(w.half : Int) ≤ b ∧ b < w.half) then
-      some ⟨a, b, h.1, h.2⟩
-    else none
-  | _ => none
-
-/-- The field operand of a conversion input. -/
-def feltOf : List Core.Int.Val → Felt
-  | [.felt x] => x
-  | _ => 0
+/-- The plan and the valuation of one input. -/
+def planOf (src : ByteArray) (p : V1.Sierra) (c : V1.Casm) (cert : Cert) (i : Core.Int.Input src) :
+    Option (Plan × Valuation) :=
+  match lawAt src i.entry with
+  | some (.paths ts _ ps) =>
+    let e := valuation (i.args.map IntPaths.encode)
+    ((chosen ps Core.Int.cursor e (Core.Int.result src i)).bind
+      (IntFrames.frame c (offsetAt p cert i.entry) Core.Int.cursor ts.length)).map (·, e)
+  | some (.closed _) => (closedPlan src p c cert i.entry).map (·, fun _ => 0)
+  | none => none
 
 /-- Sierra function of declaration `j`. -/
 def function (p : V1.Sierra) {src : ByteArray} (i : Core.Int.Input src) : SFunc :=
   p.funcs.getD i.entry Derived.missing
 
+/-- Logical bounds of a flat type. -/
+def domain : Core.Int.Ty → Cell
+  | .int (.i w) => .signed w.bits
+  | _ => .field
+
+/-- Results of a declaration: exact bounds of a flat result, else the cell counts. -/
+def Returns (p : V1.Sierra) (f : SFunc) (t : Core.Int.Ty) : Prop :=
+  match t with
+  | .felt | .int (.i _) => Automatic.outputDomains p f = some [scalar .rc, scalar (domain t)]
+  | _ => (Automatic.outputDomains p f).map (·.map (·.cells.length)) = some [1, width t]
+
+instance (p : V1.Sierra) (f : SFunc) (t : Core.Int.Ty) : Decidable (Returns p f t) := by
+  unfold Returns
+  split <;> infer_instance
+
 /-- Verifier-owned ABI of one declaration under its law. -/
 def NominalAt (p : V1.Sierra) (f : SFunc) : Option Law → Prop
-  | some (.pair w) => Automatic.inputDomains p f = some (SignedPair.domains w) ∧
-      Automatic.outputDomains p f = some [scalar .rc, scalar .field]
-  | some (.conv _) | some (.sums _) => Automatic.inputDomains p f = some SignedConv.domains ∧
-      Automatic.outputDomains p f = some [scalar .rc, scalar .field]
+  | some (.paths ts ret _) =>
+    Automatic.inputDomains p f = some (scalar .rc :: ts.map fun t => scalar (domain t)) ∧ Returns p f ret
   | some (.closed n) => Automatic.inputDomains p f = some [scalar .rc] ∧
       (Automatic.outputDomains p f).map (·.map (·.cells.length)) = some [1, n]
   | none => False
@@ -272,44 +206,33 @@ def policy (src : ByteArray) (p : V1.Sierra) (c : V1.Casm) (cert : Cert) :
   args := Core.Int.args src
   result := Core.Int.result src
   exactResult _ _ := Iff.rfl
-  image code i := match lawAt src i.entry with
-    | some (.pair w) => match pairOf w i.args with
-      | some u => SignedPair.image code (offsetAt p cert i.entry) u
-      | none => #[]
-    | some (.conv k) => SignedConv.image code (offsetAt p cert i.entry) (feltOf i.args) (Felt.ofInt k)
-    | some (.sums cs) => SignedSums.image code (offsetAt p cert i.entry) (feltOf i.args) cs
-    | some (.closed _) => match closedPlan src p code cert i.entry with
-      | some q => (q.image code).render (fun _ => 0)
-      | none => #[]
+  image code i := match planOf src p code cert i with
+    | some (q, e) => (q.image code).render e
     | none => #[]
-  steps i := match lawAt src i.entry with
-    | some (.pair w) => match pairOf w i.args with
-      | some u => SignedPair.steps w (SignedPair.select u)
-      | none => 0
-    | some (.conv _) => SignedConv.steps (SignedConv.accepts (feltOf i.args))
-    | some (.sums cs) => SignedSums.steps (SignedSums.blocks (feltOf i.args) cs)
-    | some (.closed _) => ((closedPlan src p c cert i.entry).map (·.steps)).getD 0
-    | none => 0
+  steps i := ((planOf src p c cert i).map (·.1.steps)).getD 0
   offset i := offsetAt p cert i.entry
   function _ i := function p i
   nominal _ := Nominal src p
 
-/-- Range sites justified by the covering laws, in statement order: a
-statement of declaration `j` whose libfunc is in the table of `j`'s law. -/
+/-- Range sites at covered operations, in statement order: a statement of
+declaration `j` whose libfunc is in the table of `j`'s law. -/
 def required (src : ByteArray) (p : V1.Sierra) : ScopeUses :=
   match Core.Int.read src with
   | .error _ => []
-  | .ok ds => (List.range p.stmts.size).filterMap fun i => do
+  | .ok ds =>
+    let tables := ds.map fun d => (classify d.2).map Law.table
+    (List.range p.stmts.size).filterMap fun i => do
     let j ← Derived.owner p i
-    let d ← ds[j]?
-    let law ← classify d.2
+    let names ← (tables[j]?).join
     let .invoke lf _ _ ← p.stmts[i]? | none
     let decl ← p.libfuncs.lookup lf
-    if (law.table).contains decl.generic then some (i, .range_check) else none
+    if names.contains decl.generic then some (i, .range_check) else none
 
-/-- The permitted sites are exactly the range sites at statements of covered
-declarations whose libfunc the covering law justifies: none is missing and
-none is added. -/
+/-- Membership in `required`, relative to `Law.table`: a site is listed exactly
+when its statement belongs to a covered declaration and its libfunc is named in
+that declaration's table. This does not connect a name to range evidence. The
+evidence is separate: `SymbolicTrace.replay` checks every active range cell of
+every proved run, and the sites reported by the backend must equal this list. -/
 theorem justified_exact {src : ByteArray} {p : V1.Sierra} {i : Nat} {s : ProofScope} :
     (i, s) ∈ required src p ↔
     s = .range_check ∧ i < p.stmts.size ∧ ∃ ds j d law lf args bs decl, Core.Int.read src = .ok ds ∧
@@ -324,14 +247,15 @@ theorem justified_exact {src : ByteArray} {p : V1.Sierra} {i : Nat} {s : ProofSc
     · next ds hr =>
       simp only [List.mem_filterMap, List.mem_range] at h
       obtain ⟨i', bound, e⟩ := h
-      simp only [Option.bind_eq_bind] at e
+      simp only [Option.bind_eq_bind, List.getElem?_map] at e
       cases ho : Derived.owner p i' <;> simp only [ho, Option.bind_none, Option.bind_some,
         reduceCtorEq] at e
       next j =>
-      cases hd : ds[j]? <;> simp only [hd, Option.bind_none, Option.bind_some, reduceCtorEq] at e
+      cases hd : ds[j]? <;> simp only [hd, Option.map_none, Option.map_some, Option.join_none, Option.join_some,
+        Option.bind_none, reduceCtorEq] at e
       next d =>
-      cases hl : classify d.2 <;> simp only [hl, Option.bind_none, Option.bind_some,
-        reduceCtorEq] at e
+      cases hl : classify d.2 <;> simp only [hl, Option.map_none, Option.map_some, Option.bind_none,
+        Option.bind_some, reduceCtorEq] at e
       next law =>
       cases hs : p.stmts[i']? <;> simp only [hs, Option.bind_none, Option.bind_some,
         reduceCtorEq] at e
@@ -469,14 +393,77 @@ private theorem getD_of {j : Nat} {f : SFunc} (h : p.funcs[j]? = some f) :
 
 private theorem pointer_ranged {src : ByteArray} {ds : Core.Int.Program} (h : Core.Int.read src = .ok ds)
     {j : Nat} {d : String × I} (hd : ds[j]? = some d) (r : d.2.ranged = true) (k : Nat) :
-    Core.Int.pointer src j k = [[Felt.ofNat' (SignedPair.cursor + k)]] := by
-  simp [Core.Int.pointer, Core.Int.ranged_decl h hd, r, Core.Int.cursor, SignedPair.cursor]
+    Core.Int.pointer src j k = [[Felt.ofNat' (Core.Int.cursor + k)]] := by
+  simp [Core.Int.pointer, Core.Int.ranged_decl h hd, r]
 
 private theorem law_of {src : ByteArray} {ds : Core.Int.Program} (h : Core.Int.read src = .ok ds)
     {j : Nat} {d : String × I} (hd : ds[j]? = some d) : lawAt src j = classify d.2 := by
   simp [lawAt, h, hd]
 
-/-- Prove one declaration covered by an open law, for every input. -/
+private theorem params_signed : ∀ {ts : List Core.Int.Ty} {i : Nat} {vs : List IntPaths.SVal},
+    IntPaths.params i ts = some vs → ∀ t ∈ ts, t = .felt ∨ ∃ w, t = .int (.i w)
+  | [], _, _, _, _, h => by simp at h
+  | .felt :: ts, i, _, h, t, mem => by
+    simp only [IntPaths.params, Option.map_eq_some_iff] at h
+    obtain ⟨_, h, _⟩ := h
+    rcases List.mem_cons.mp mem with rfl | mem
+    · exact .inl rfl
+    · exact params_signed h t mem
+  | .int (.i w) :: ts, i, _, h, t, mem => by
+    simp only [IntPaths.params, Option.map_eq_some_iff] at h
+    obtain ⟨_, h, _⟩ := h
+    rcases List.mem_cons.mp mem with rfl | mem
+    · exact .inr ⟨w, rfl⟩
+    · exact params_signed h t mem
+  | .int (.u _) :: _, _, _, h, _, _ => by simp [IntPaths.params] at h
+  | .bool :: _, _, _, h, _, _ => by simp [IntPaths.params] at h
+  | .tuple _ :: _, _, _, h, _, _ => by simp [IntPaths.params] at h
+  | .option _ :: _, _, _, h, _, _ => by simp [IntPaths.params] at h
+
+private theorem typed_domains : ∀ {ts : List Core.Int.Ty} {xs : List Core.Int.Val},
+    (∀ t ∈ ts, t = .felt ∨ ∃ w, t = .int (.i w)) → Core.Int.Typed xs ts →
+    TypedFlow.Typed (ts.map fun t => scalar (domain t)) (xs.map Core.Int.Val.cells)
+  | [], [], _, _ => .nil
+  | [], _ :: _, _, h => h.elim
+  | _ :: _, [], _, h => h.elim
+  | t :: ts, x :: xs, signed, ⟨hx, hs⟩ => by
+    refine .cons ?_ (typed_domains (fun t m => signed t (List.mem_cons_of_mem _ m)) hs)
+    rcases signed t (by simp) with rfl | ⟨w, rfl⟩
+    · cases x <;> simp only [Core.Int.HasTy] at hx
+      simp only [Core.Int.Val.cells]
+      exact .cons trivial .nil
+    · cases x <;> simp only [Core.Int.HasTy] at hx
+      obtain ⟨rfl, r⟩ := hx
+      simp only [Core.Int.Val.cells]
+      have width : w.bits ≤ 128 := by cases w <;> decide
+      exact .cons ((TypedFlow.signed_iff width _).mpr ⟨_, r.1, r.2, rfl⟩) .nil
+
+private theorem typed_length : ∀ {xs : List Core.Int.Val} {ts : List Core.Int.Ty},
+    Core.Int.Typed xs ts → xs.length = ts.length
+  | [], [], _ => rfl
+  | [], _ :: _, h => h.elim
+  | _ :: _, [], h => h.elim
+  | _ :: _, _ :: _, h => congrArg (· + 1) (typed_length h.2)
+
+private theorem flat_cells : ∀ {ts : List Core.Int.Ty} {xs : List Core.Int.Val}, Core.Int.Typed xs ts →
+    xs.map Core.Int.Val.cells = xs.map fun x => [IntPaths.encode x]
+  | [], [], _ => rfl
+  | [], _ :: _, h => h.elim
+  | _ :: _, [], h => h.elim
+  | t :: _, x :: _, ⟨hx, hs⟩ => by
+    rw [List.map_cons, List.map_cons, flat_cells hs]
+    congr 1
+    cases x <;> cases t <;> simp_all [Core.Int.HasTy, Core.Int.Val.cells, IntPaths.encode]
+
+private theorem operands (xs : List Core.Int.Val) :
+    ((List.range xs.length).map fun i => [(IntPaths.operand i).eval (valuation (xs.map IntPaths.encode))]) =
+      xs.map fun x => [IntPaths.encode x] := by
+  apply List.ext_getElem (by simp)
+  intro n h _
+  simp only [List.length_map, List.length_range] at h
+  simp [IntPaths.valuation_operand, List.getD_eq_getElem?_getD, h]
+
+/-- Prove one declaration for every input. -/
 def prove (src : ByteArray) (p : V1.Sierra) (c : V1.Casm) (cert : Cert) (md : Meta) {r : Report}
     (accepted : Automatic.check p c cert md = .ok r) {ds : Core.Int.Program}
     (parsed : Core.Int.read src = .ok ds) (j : Nat) :
@@ -493,106 +480,51 @@ def prove (src : ByteArray) (p : V1.Sierra) (c : V1.Casm) (cert : Cert) (md : Me
   have hl := law_of parsed hd
   match hc : classify d.2 with
   | none => throw s!"declaration {j} ({d.1}) is outside every generic law"
-  | some (.pair w) =>
-    have shape := classify_pair hc
-    let ⟨o, b⟩ ← SignedPair.verify w f accepted
-    let ⟨e⟩ ← verify (o = offsetAt p cert j) s!"declaration {j}: entry offset"
+  | some (.paths ts ret ps) =>
+    have shape := classify_paths hc
+    let ⟨nominal⟩ ← verify (NominalAt p f (some (.paths ts ret ps))) s!"declaration {j}: signature"
+    let ⟨all⟩ ← ProgramProof.each
+      (fun q => IntFrames.Covered Core.Int.cursor ts.length (offsetAt p cert j) q p c cert md r f)
+      (fun q => IntFrames.verify Core.Int.cursor ts.length (offsetAt p cert j) q f accepted) ps
     return ⟨⟨by
       intro i hi
       subst hi
       obtain ⟨d', hd', typed⟩ := Core.Int.Input.lookup parsed i
       rw [hd] at hd'
       cases hd'
-      obtain ⟨ex, ax, vx⟩ := i
-      simp only at typed hd ⊢
       rw [shape.2.1] at typed
-      match ax, typed with
-      | [.int _ a, .int _ b'], ⟨⟨rfl, ha⟩, ⟨rfl, hb⟩, _⟩ =>
-        let u : Pair w := ⟨a, b', ha, hb⟩
-        obtain ⟨t, run⟩ := b.run u
-        refine ⟨t, ?_⟩
-        obtain ⟨fs, hrun⟩ := Core.Int.run_decl parsed hd
-        have hp : pairOf w [.int (.i w) a, .int (.i w) b'] = some u := by
-          simp only [pairOf]
-          exact dite_eq_left (show (_ ∧ _) ∧ (_ ∧ _) from ⟨ha, hb⟩)
-        have ev : Core.Int.eval fs [.int (.i w) b', .int (.i w) a] (Core.Int.Law.pair w) =
-            some (.felt u.score, u.used) := Core.Int.Law.pair_eval fs w u
-        have hargs : Core.Int.args src ⟨ex, [.int (.i w) a, .int (.i w) b'], vx⟩ = SignedPair.args u := by
-          simp only [Core.Int.args, pointer_ranged parsed hd shape.1]
-          simp [SignedPair.args, Core.Int.Val.cells, u]
-        have hres : Core.Int.result src ⟨ex, [.int (.i w) a, .int (.i w) b'], vx⟩ = SignedPair.result u := by
-          simp only [Core.Int.result, hrun, List.reverse_cons, List.reverse_nil, List.nil_append,
-            List.cons_append, shape.2.2.2, ev,
-            pointer_ranged parsed hd shape.1]
-          simp [SignedPair.result, Core.Int.Val.cells]
-        simp only [policy, function, g, hl, hc, hp, hargs, hres, ← e]
-        exact run, by
+      obtain ⟨fs, hrun⟩ := Core.Int.run_decl parsed hd
+      obtain ⟨v, q, mem, ev, valid, cells⟩ := IntPaths.paths_sound shape.2.2.2 fs (shape.2.1 ▸ typed)
+      have claims : IntFrames.claim Core.Int.cursor q (valuation (i.args.map IntPaths.encode)) =
+          Core.Int.result src i := by
+        simp only [Core.Int.result, hrun, ev, pointer_ranged parsed hd shape.1, IntFrames.claim, cells,
+          List.singleton_append]
+      obtain ⟨q', hq, mem', valid', claims'⟩ := chosen_some mem valid claims
+      obtain ⟨plan, hplan, good, checked⟩ := all q' mem'
+      have hargs : values (valuation (i.args.map IntPaths.encode)) plan.args = Core.Int.args src i := by
+        rw [good.args, ← typed_length typed, operands]
+        simp only [Core.Int.args, pointer_ranged parsed hd shape.1, flat_cells typed, Nat.add_zero,
+          List.singleton_append]
+      have adm : Automatic.Admissible p f (values (valuation (i.args.map IntPaths.encode)) plan.args) := by
+        have signed : ∀ t ∈ ts, t = .felt ∨ ∃ w, t = .int (.i w) := by
+          have h := shape.2.2.2
+          simp only [IntPaths.paths, shape.2.1, Option.bind_eq_bind, Option.bind_eq_some_iff] at h
+          obtain ⟨env, h, _⟩ := h
+          exact params_signed h
+        rw [hargs]
+        simp only [Core.Int.args, pointer_ranged parsed hd shape.1, List.singleton_append]
+        exact ⟨_, nominal.1, .cons (.cons trivial .nil) (typed_domains signed typed)⟩
+      obtain ⟨t, run⟩ := checked.run _ (good.facts _ valid') adm
+      rw [hargs, good.result, claims', good.offset] at run
+      have found : planOf src p c cert i = some (plan, valuation (i.args.map IntPaths.encode)) := by
+        simp only [planOf, hl, hc, hq, Option.bind_some, hplan, Option.map_some]
+      refine ⟨t, ?_⟩
+      simp only [policy, function, g, found, Option.map_some, Option.getD_some]
+      exact run, by
       intro i hi
       subst hi
-      simp only [function, g, hl, hc, NominalAt]
-      exact ⟨b.inputs, b.outputs⟩⟩⟩
-  | some (.conv k) =>
-    have shape := classify_conv hc
-    let ⟨o, b⟩ ← SignedConv.verify f (Felt.ofInt k) accepted
-    let ⟨e⟩ ← verify (o = offsetAt p cert j) s!"declaration {j}: entry offset"
-    return ⟨⟨by
-      intro i hi
-      subst hi
-      obtain ⟨d', hd', typed⟩ := Core.Int.Input.lookup parsed i
-      rw [hd] at hd'
-      cases hd'
-      obtain ⟨ex, ax, vx⟩ := i
-      simp only at typed hd ⊢
-      rw [shape.2.1] at typed
-      match ax, typed with
-      | [.felt x], ⟨_, _⟩ =>
-        obtain ⟨t, run⟩ := b.run x
-        refine ⟨t, ?_⟩
-        obtain ⟨fs, hrun⟩ := Core.Int.run_decl parsed hd
-        have hargs : Core.Int.args src ⟨ex, [.felt x], vx⟩ = SignedConv.args x := by
-          simp only [Core.Int.args, pointer_ranged parsed hd shape.1]
-          simp [SignedConv.args, Core.Int.Val.cells]
-        have hres : Core.Int.result src ⟨ex, [.felt x], vx⟩ = SignedConv.result x (Felt.ofInt k) := by
-          simp only [Core.Int.result, hrun, List.reverse_cons, List.reverse_nil, List.nil_append,
-            shape.2.2.2, Core.Int.Law.conv_eval fs .i128 k x, pointer_ranged parsed hd shape.1]
-          simp [SignedConv.result, Core.Int.Val.cells]
-        simp only [policy, function, g, hl, hc, feltOf, hargs, hres, ← e]
-        exact run, by
-      intro i hi
-      subst hi
-      simp only [function, g, hl, hc, NominalAt]
-      exact ⟨b.inputs, b.outputs⟩⟩⟩
-  | some (.sums cs) =>
-    have shape := classify_sums hc
-    let ⟨o, b⟩ ← SignedSums.verify f cs accepted
-    let ⟨e⟩ ← verify (o = offsetAt p cert j) s!"declaration {j}: entry offset"
-    return ⟨⟨by
-      intro i hi
-      subst hi
-      obtain ⟨d', hd', typed⟩ := Core.Int.Input.lookup parsed i
-      rw [hd] at hd'
-      cases hd'
-      obtain ⟨ex, ax, vx⟩ := i
-      simp only at typed hd ⊢
-      rw [shape.2.1] at typed
-      match ax, typed with
-      | [.felt x], ⟨_, _⟩ =>
-        obtain ⟨t, run⟩ := b.run x
-        refine ⟨t, ?_⟩
-        obtain ⟨fs, hrun⟩ := Core.Int.run_decl parsed hd
-        have hargs : Core.Int.args src ⟨ex, [.felt x], vx⟩ = SignedConv.args x := by
-          simp only [Core.Int.args, pointer_ranged parsed hd shape.1]
-          simp [SignedConv.args, Core.Int.Val.cells]
-        have hres : Core.Int.result src ⟨ex, [.felt x], vx⟩ = SignedSums.result x cs := by
-          simp only [Core.Int.result, hrun, List.reverse_cons, List.reverse_nil, List.nil_append,
-            shape.2.2.2, Core.Int.Law.sums_eval fs cs x, pointer_ranged parsed hd shape.1]
-          simp [SignedSums.result, Core.Int.Val.cells]
-        simp only [policy, function, g, hl, hc, feltOf, hargs, hres, ← e]
-        exact run, by
-      intro i hi
-      subst hi
-      simp only [function, g, hl, hc, NominalAt]
-      exact ⟨b.inputs, b.outputs⟩⟩⟩
+      simp only [function, g, hl, hc]
+      exact nominal⟩⟩
   | some (.closed n) =>
     have shape := classify_closed hc
     let ⟨nominal⟩ ← verify (NominalAt p f (some (.closed n))) s!"declaration {j}: closed signature"
@@ -627,8 +559,9 @@ def prove (src : ByteArray) (p : V1.Sierra) (c : V1.Casm) (cert : Cert) (md : Me
           obtain ⟨t, run⟩ := mc.run (fun _ => 0) valid adm
           rw [same.2.1, same.2.2.1, same.2.2.2] at run
           refine ⟨t, ?_⟩
-          simp only [policy, function, g, hl, hc, hm, Option.map_some,
-            Option.getD_some]
+          have found : planOf src p c cert ⟨ex, [], vx⟩ = some (q, fun _ => 0) := by
+            simp only [planOf, hl, hc, hm, Option.map_some]
+          simp only [policy, function, g, found, Option.map_some, Option.getD_some]
           exact run, by
         intro i hi
         subst hi
@@ -687,15 +620,11 @@ def sites (b : Bound version src p c cert md) :
       (own.zip calls).filterMap fun (i, o, xs) => do
         let rc ← xs.head?
         let (k, _) ← offsets.find? (·.2 == o)
-        let args ← match ← lawAt src k, xs with
-          | .pair w, [_, a, b'] => do
-            let u ← decode w a b'
-            pure [Core.Int.Val.int (.i w) u.a, .int (.i w) u.b]
-          | .conv _, [_, x] | .sums _, [_, x] => pure [Core.Int.Val.felt x]
-          | _, _ => none
+        let .paths ts _ _ ← lawAt src k | none
+        let args ← decode ts xs.tail
         if h : Core.Int.InputValid src k args then
           if g : Core.Int.InputValid src j [] then
-            return (i, ⟨j, [], g⟩, ⟨k, args, h⟩, rc.val - SignedPair.cursor)
+            return (i, ⟨j, [], g⟩, ⟨k, args, h⟩, rc.val - Core.Int.cursor)
           else none
         else none
 

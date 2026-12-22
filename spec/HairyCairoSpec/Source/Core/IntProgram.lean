@@ -77,7 +77,12 @@ def model (src : ByteArray) : Semantics ByteArray (Input src) (List Sierra.Value
   honest _ i o := o = some (result src i)
   honest_possible h := Option.some.inj h
 
-/-- An admitted unit has a defined, total source meaning. -/
+/-- An admitted unit has an inhabited input domain and one observation for each
+input. This does not say that evaluation succeeds: `result` is the empty list
+when `eval` is stuck, and no theorem excludes that for every accepted unit.
+Accepted proofs do not rely on it. `IntPaths.paths_sound` proves that every
+covered declaration with parameters evaluates, and the result of a closed
+declaration is replayed against its nonempty observation. -/
 theorem defined {src : ByteArray} (ok : Admitted src) : Defined (model src) src :=
   ⟨⟨anchor src⟩, ⟨rfl, ok⟩, fun _ => ⟨_, rfl⟩, fun _ h => by simp [model] at h⟩
 

@@ -103,29 +103,35 @@ When the felt reader refuses a unit, `Metered.select` tries the integer reader
   `if` or `if let` statement. Every other assignment is refused. A method needs
   its trait imported from `core::num::traits`. A method outside this table, a width
   mismatch or a literal outside its type is refused with OBL-SRC-SCOPE.
-* Laws: `IntDerived.classify` selects one law from the resolved declaration
-  only. The accepted *shapes* are narrow: the whole body must equal the
-  comparison and arithmetic shape at one signed width, the i128 conversion with
-  a literal fallback, or the sum of up to six conversions, each at its own
-  signed width with its own literal fallback; any other declaration must be
-  closed and straight-line with direct calls of covered declarations. Names,
-  layout, widths and fallback literals are free. Any other declaration is read, but
-  refused with OBL-SRC-TRANSLATION, including every open unsigned one.
+* Coverage: `IntDerived.classify` depends on the resolved declaration only. A
+  declaration with parameters is covered through `IntPaths`, which has one case
+  per operation: signed comparisons, checked sums and differences, `wide_mul`,
+  `into`, `try_into` of a felt252 parameter, felt252 addition, literals, tuples,
+  `let`, `if` and `match`. These may be composed and nested freely, with any
+  literals, up to 256 paths. Any other declaration must be closed and
+  straight-line with direct calls of covered declarations. The rest is read but
+  refused with OBL-SRC-TRANSLATION. That includes unsigned words, calls inside a
+  declaration with parameters, and declarations without a range check.
+* Frames: `IntFrames.frame` finds the machine frame of each path by symbolic
+  execution of the decoded code. It is untrusted. `IntFrames.recheck` and
+  `SymbolicTrace.verify` recheck its conditions, results, instructions and range
+  cells.
 * Closed caller: `Composite` walks its code and inserts each callee frame, and
   `SymbolicTrace.verify` replays the whole plan. The call plan
   (`IntDerived.sites`) is untrusted and every site is rechecked by
   `Invocations.verify` and `tools/check_direct_calls.lean`.
 * Scope: `Kind.required` is computed for each route's Sierra by
   `IntDerived.required`. Theorem `justified_exact` states that these are
-  exactly the range sites the covering laws justify. The receipt must equal it.
+  exactly the statements whose libfunc an operation of the declaration names. The
+  receipt must equal it. The range evidence itself is the replay.
 * Metering: the empty gas ledger, with AP alignments taken from the
   kernel-checked certificate. `ProgramRunner` lists every aligned statement
   whose coordinated change the solver cannot refuse, and
   `tools/check_automatic_coverage.py` requires the installed checker to refuse
   that change at each one, on both routes.
 * Controls: `tools/check_int_derived.lean` replays edge inputs of any such
-  program. `tools/check_derived_source.py` proves `int_compose`, `int_sums`,
-  `i128_ops` and `sint_ops` on both routes and refuses changed literals, flipped
+  program. `tools/check_derived_source.py` proves `int_compose`, `int_paths`,
+  `int_sums`, `i128_ops` and `sint_ops` on both routes and refuses changed literals, flipped
   comparisons, methods outside the table and width mismatches. `tools/check_int_semantics.lean`
   compares the evaluator with compiled Sierra, including the unsigned
   operations, and checks the reader's refusals.

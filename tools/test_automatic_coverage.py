@@ -263,8 +263,8 @@ class TestAutomaticCoverage(TestCase):
                   "lir_certificate": "c" * 64}
         rows = coverage.SOURCE_ALIGNMENTS[name]
         report = dict(format="hc-test/source-int-core/v1", upstream="cairo-lang-2.22.0", production=False,
-                      replays=21, refused=162, sha256=hashes, coordinated_alignments=rows["reference"])
-        report["native"] = dict(sha256=native, replays=21, refused=162, detached_lir_refused=2,
+                      replays=25, refused=182, sha256=hashes, coordinated_alignments=rows["reference"])
+        report["native"] = dict(sha256=native, replays=25, refused=182, detached_lir_refused=2,
                                 coordinated_alignments=rows["native"])
         coverage.verify_source_report("2.22.0", name, report, hashes, None, native)
         short = dict(report, coordinated_alignments=rows["reference"][1:])
