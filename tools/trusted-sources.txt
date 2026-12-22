@@ -73,6 +73,15 @@ spec/HairyCairoSpec/Sierra/Libfuncs Diagnostic Dictionary Divmod Double DoubleDi
 spec/HairyCairoSpec/Sierra/Libfuncs Felt252 FieldCast FromFelt Gas Guarantee Index Limbs Locals Mem ModInverse Narrow
 spec/HairyCairoSpec/Sierra/Libfuncs Overflow Packed Prices QuadDiv Runner Segments Signed Slice Sqrt Squash Static Storage
 spec/HairyCairoSpec/Sierra/Libfuncs Stride System Tuples Uint Words
+# Simulation: the statements to review are the definitions in Transition, Machine, Casm, Sierra
+# and Lowered, and Row, Listing and its code, emit and machine in Relocate. Transfer, Pass,
+# Resolver, Local, Lockstep, Validate and RelocateSound are proofs about them. Witness is untrusted
+# data with its graph checks. Controls, ControlsCasm, ControlsProgram, ControlsRelocate, Programs
+# and ProgramCheck hold examples and counterexamples and are imported by no other module. Nothing here is assumed;
+# an instance's `accepts` predicate is where an assumption about the verifier would enter
+# (docs/spec/22-simulation.md section 22.5).
+spec/HairyCairoSpec/Simulation Casm Controls ControlsCasm ControlsProgram ControlsRelocate Local Lockstep Lowered Machine Pass ProgramCheck Programs
+spec/HairyCairoSpec/Simulation Relocate RelocateSound Resolver Sierra Transfer Transition Validate Witness
 spec/HairyCairoSpec/Source Addition Addresses Closed Contract Conversions Equality FieldMix FiniteSource GasBalance GuaranteeSource PlainField Policy Reader SignedPrograms
 spec/HairyCairoSpec/Source/Core Program
 spec/HairyCairoSpec/Trust Allocator Contracts Host Runtime
@@ -98,6 +107,11 @@ checker/HairyCairoChecker Certificate Check LirSierra Registry Sha256 SierraCasm
 # bitwise, u*_bitwise, ec_op) write Pedersen/Poseidon/Bitwise/EcOp records.
 checker/HairyCairoChecker/Gas Compose Solve Tariff
 checker/HairyCairoChecker/Math Address Align Array Boolean Bounded BoundedArithmetic Cast Composite CompositeEdges CompositeRole CompositeShape CompositeSource Coverage CursorOrigin CursorSignature CursorUse Downcast Enumeration Frame FrameLayout GasFlow GasRead Integer Jump Literal LocalBox LocalSource LocalStore LocalToken Movement NarrowSite NarrowSource PairConstant Packed Redeposit Reinterpret ScalarConstant Site Store StoreCursor StoreResult Struct Structural Tracking WordWitness
+# Matching: Lowered blocks through the simulation library. No receipt uses it. To review: entry,
+# target and placed in Placed, operation and events in Operations, row, listing, Blocks, blockMachine
+# and read in Blocks, and Covers, Plain and Certified in Accepted. ControlsCompiled is an example and
+# a counterexample (docs/spec/22-simulation.md section 22.9).
+checker/HairyCairoChecker/Matching Accepted Blocks ControlsCompiled Operations Placed
 checker/HairyCairoChecker/LirSierra Blocks Builtins Data Format Motion Numeric Placement Ranges Replay Signature System
 checker/HairyCairoChecker/Opt Canon Casm Concrete Constants Exec MulBodies O1 O2 Power Rewrite Schedule
 checker/HairyCairoChecker/Opt SierraBranches SierraHash SierraInline SierraNarrow SierraShare SierraTail SierraTraces SierraWidths

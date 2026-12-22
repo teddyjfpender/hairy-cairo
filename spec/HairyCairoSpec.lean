@@ -148,3 +148,7 @@ import HairyCairoSpec.Target.DutyProducts
 import HairyCairoSpec.Target.DutySigned
 import HairyCairoSpec.Target.DutyTree
 import HairyCairoSpec.Target.Forward
+import HairyCairoSpec.Simulation.Controls
+import HairyCairoSpec.Simulation.ControlsCasm
+import HairyCairoSpec.Simulation.ControlsProgram
+import HairyCairoSpec.Simulation.ControlsRelocate

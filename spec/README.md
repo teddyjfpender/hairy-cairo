@@ -20,6 +20,7 @@ other package in this repository). Every certificate claim is stated against the
 | `Cost/Model` | resources, cost tables, calibrated estimates |
 | `Source/{Contract,Equality,Closed,Reader,Policy}` | observational preservation, a resolved example, closed source interpretation, typed Core, folding and compatibility |
 | `Target/*` | [Sierra and CASM as instances of the source contract](../docs/spec/21-target-progress.md): accepted runs on any memory, the reference prover, its possible failures, and controls on real instructions |
+| `Simulation/*` | [transition systems, measured matching, pass evidence and checked witnesses](../docs/spec/22-simulation.md) that give `Preserves` for whole programs with loops, calls and recursion; CASM, Sierra and Lowered instances; a checked relocation pass; controls |
 | `Math/Unsigned`, `Math/Signed`, `Refine/MathUnsigned`, `Refine/MathSigned` | [integer laws and exact Sierra bridges](../docs/spec/mathematical-operations.md) |
 | `Refine/LocalWitness` | a disjoint frame, code and range-check layout for constructive CASM executions |
 | `Refine/Automatic*` | [automatic typing](../docs/spec/automatic-typing.md), total evaluation and uniqueness for admitted functions |

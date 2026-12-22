@@ -19,6 +19,7 @@ exit 0 = all accepted, 1 = some rejected, 2 = usage / I/O error
 | Module | Contents |
 |--------|----------|
 | `HairyCairoChecker/LirSierra` | Typed Lowered replay, AP tracking, stack placement, backward simulation and composition with complete Sierra verification |
+| `HairyCairoChecker/Matching` | The same Lowered programs through the [simulation library](../docs/spec/22-simulation.md#229-lowered-blocks-against-sierra). Used by no receipt |
 | `HairyCairoChecker/Registry` | the certified implementations: `Impl.build` (runs the proved builders), `Impl.sem`, `Impl.build_sound` (every built fragment implements its Sierra relation), the lemma each hint must cite |
 | `HairyCairoChecker/SierraCasm/` | `hc-cert/sierra-casm/v1`: `Json` readers; `Sierra` (program, upstream type sizes, libfunc-to-registry table); `Casm` (words, hint text); `Cert`; `Glue` (layout, entries, references, calls and their ap changes, instances, branches, hints; `docs/spec/04-certificates.md` §4.2) |
 | `HairyCairoChecker/SierraCasm/Kernel` | the entry table check, the soundness kernel (Bool re-checks of `Annot.Valid` over the glue's environments), `check`, and `kernelC` (calls), and the theorems `check_sound : CheckSound` and `check_sound_callFree` |
