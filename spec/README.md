@@ -19,6 +19,7 @@ other package in this repository). Every certificate claim is stated against the
 | `Core/Syntax` | typed Core skeleton |
 | `Cost/Model` | resources, cost tables, calibrated estimates |
 | `Source/{Contract,Equality,Closed,Reader,Policy}` | observational preservation, a resolved example, closed source interpretation, typed Core, folding and compatibility |
+| `Simulation/*` | [transition systems, measured matching and pass evidence](../docs/spec/22-simulation.md) that give `Preserves` for whole programs; CASM and Sierra instances; controls |
 | `Math/Unsigned`, `Math/Signed`, `Refine/MathUnsigned`, `Refine/MathSigned` | [integer laws and exact Sierra bridges](../docs/spec/mathematical-operations.md) |
 | `Refine/LocalWitness` | a disjoint frame, code and range-check layout for constructive CASM executions |
 | `Refine/Automatic*` | [automatic typing](../docs/spec/automatic-typing.md), total evaluation and uniqueness for admitted functions |
