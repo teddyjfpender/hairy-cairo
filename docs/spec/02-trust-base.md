@@ -101,6 +101,16 @@ routes. The policy, like the derived one, takes AP alignments from the
 kernel-checked certificate; its permitted scopes are the five range-check
 sites of each route, compared exactly with the receipt.
 
+### Cairo source semantics (specification surface)
+
+[Chapter 20](20-cairo-source-semantics.md) defines a fragment of Cairo source.
+Its values, operation table, core syntax, evaluator, input domain and outcome
+relation are trusted **specification**: an error there changes what a source
+claim means. They add no axiom, trusted assumption or opt-in policy. The
+evidence is a differential run against the pinned 2.22.0 compiler, which
+covers only the inputs tested. No receipt or checker uses this semantics yet,
+and no reader connects it to source bytes.
+
 ## 2.3 Source review inventory
 
 The [reviewed file list](../../tools/trusted-sources.txt) and

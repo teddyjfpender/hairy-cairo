@@ -19,6 +19,7 @@ other package in this repository). Every certificate claim is stated against the
 | `Core/Syntax` | typed Core skeleton |
 | `Cost/Model` | resources, cost tables, calibrated estimates |
 | `Source/{Contract,Equality,Closed,Reader,Policy}` | observational preservation, a resolved example, closed source interpretation, typed Core, folding and compatibility |
+| `Cairo/{Value,Primitive,Core,Eval,Laws,Meaning,Examples}` | [semantics of a Cairo source fragment](../docs/spec/20-cairo-source-semantics.md): typed values, the corelib operation table, an evaluator and its behaviours. No reader yet |
 | `Math/Unsigned`, `Math/Signed`, `Refine/MathUnsigned`, `Refine/MathSigned` | [integer laws and exact Sierra bridges](../docs/spec/mathematical-operations.md) |
 | `Refine/LocalWitness` | a disjoint frame, code and range-check layout for constructive CASM executions |
 | `Refine/Automatic*` | [automatic typing](../docs/spec/automatic-typing.md), total evaluation and uniqueness for admitted functions |

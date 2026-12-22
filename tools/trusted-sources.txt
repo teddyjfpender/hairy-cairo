@@ -35,6 +35,11 @@
 #   host.returned_block                 Trust.ReturnedBlock
 spec HairyCairoSpec
 spec/HairyCairoSpec Felt
+# Cairo is the source semantics: values, the corelib operation table, the core
+# syntax, the evaluator and the behaviours are specification. Laws holds only
+# theorems and Examples only controls and hand-written programs; neither adds an
+# assumption. See docs/spec/20-cairo-source-semantics.md.
+spec/HairyCairoSpec/Cairo Value Primitive Core Eval Laws Meaning Examples
 spec/HairyCairoSpec/Casm Access Ast Blake Deterministic Encoding Instruction Memory Packed Reciprocal Run Semantics Step
 spec/HairyCairoSpec/Core Lir Lower Syntax
 spec/HairyCairoSpec/Cost Model
