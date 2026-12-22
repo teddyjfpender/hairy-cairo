@@ -59,8 +59,8 @@ records:
 - variables that hold the same value, by class, and ranges for the limbs of a class;
 - calls that only one program has opened, which is how an inlined body meets its call;
 - the least amount by which the new wallet is ahead, and the same at the return of the function;
-- the next move: the same operation, the same call, a replaced call, a return, or a step of one
-  program alone that only moves values.
+- the next move: the same operation, the same call, a replaced call, a return, a step of one
+  program alone that only moves values, or a refund that only the new program makes.
 
 `Improve/Graph.accepts` checks each node with its successors. A withdrawal may cost more than before
 only by the amount that the wallet is ahead. At a request and at the return of an entry point that
@@ -81,5 +81,27 @@ and reported on standard error. Its savings on other paths do not count.
 
 `--verify` takes the sites from the certificate, rebuilds the program and asks the checker once.
 
-The checker covers `--specialize-products`, `--inline`, `--inline-branches` and the removal of
-jumps. The option conflicts with the other rewrites, which have no rule here yet.
+The checker covers `--specialize-products`, `--inline`, `--inline-branches`, `--refund-branches` and
+the removal of jumps. The option conflicts with the other rewrites, which have no rule here yet.
+
+## 25.5 Unused gas of a branch
+
+A function pays for its dearest path. If it does not hold the gas counter, a cheaper path burns the
+difference. `--refund-branches` passes the counter through such functions and adds `redeposit_gas`
+where a cheaper branch starts. It runs last, so that the savings of the other passes can pay for the
+extra stores.
+
+A refund raises the new wallet by the amount that the solver assigns to it, and by nothing in the old
+program. `Improve/Reserve.lean` adds this move to the account, and `Improve/Lockstep.lean` shows that
+the refund changes no request, reply or value. The kernel tests in `Improve/Controls.lean` accept an
+extra refund, and refuse one that is overstated or that comes after the request it should pay for.
+
+The dearest path gets no refund and still pays for storing the counter. Such a site is therefore
+accepted only if that path became cheaper elsewhere. The estimates that rank the sites are not part
+of the claim. The search tries at most 32 sets of sites, first those that seem to pay for themselves.
+
+This pass has no structural certificate. It is available only with `--never-dearer`, where the
+comparison of the final program with the original covers it. It changes the signature of internal
+functions, which `hc-oracle class-repack` accepts only with `--pass-gas`: such a function takes and
+returns the counter last, and no selector addresses it. A test on a class must also check that it
+stays below the bytecode limit of the network, since the pass adds code.

@@ -85,6 +85,8 @@ def execute(args, name, index, work):
         cmd.append("--inline-branches")
     if args.never_dearer:
         cmd.append("--never-dearer")
+    if args.refund_branches:
+        cmd.append("--refund-branches")
     report = json.loads(call(*cmd, env=env))
     require(report["gas"] == "repriced" and report["format"] == "hc-sierra-traces/v1",
             "unexpected Sierra rewrite")
@@ -92,7 +94,8 @@ def execute(args, name, index, work):
         require(report == json.loads(call(*cmd, "--verify", env=env)), "unreplayable Sierra rewrite")
     candidate, moved = bundle / "program.sierra.json", bundle / "program.entries.json"
     new_class, new_stock = work / "new.contract_class.json", work / "new.compiled_contract_class.json"
-    call(args.oracle, "class-repack", path, candidate, "-o", new_class)
+    repack = ["--pass-gas"] if args.refund_branches else []
+    call(args.oracle, "class-repack", path, candidate, "-o", new_class, *repack)
     call(args.oracle, "class-casm", new_class, "-o", new_stock)
     old, new = read(path), read(new_class)
     for key in ("entry_points_by_type", "contract_class_version", "abi"):
@@ -155,6 +158,8 @@ def main():
     parser.add_argument("--inline-branches", action="store_true")
     parser.add_argument("--never-dearer", action="store_true",
                         help="refuse each site that can cost more gas on some path")
+    parser.add_argument("--refund-branches", action="store_true",
+                        help="give back gas that a cheaper branch did not use, with --never-dearer")
     parser.add_argument("--explore", action="store_true", help="skip replay and full lowering certification")
     parser.add_argument("--suite", choices=["contracts", "falcon", "falcon-vectors", "falcon-rotation", "clob"], default="contracts")
     parser.add_argument("--only", action="append")

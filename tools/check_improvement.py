@@ -332,6 +332,54 @@ def selections(args, work):
     return count
 
 
+def refunds(args, work):
+    """Pass the gas counter to helpers, give back unused gas, and refuse sites that can cost more."""
+    count = 0
+    others = ["--specialize-products", "--inline", "--inline-branches"]
+    for name, flags, threaded, dearer in [("amm_swap", others, [0, 2, 1], []),
+                                          ("merkle_claim", [], [0, 0], [0])]:
+        source = pinned(args.corpus, name)
+        main = next(f for f in read(source)["funcs"] if f["id"]["debug_name"].endswith("::main"))
+        prices, out = work / f"{name}-refund.json", work / f"{name}-refund"
+        save(prices, {str(main["entry_point"]): 1000000})
+        cmd = [args.hc, "optimize-sierra", source, "-o", out, "--reprice-gas", "--refund-branches",
+               "--entry-costs", prices, *flags]
+        run(cmd, 2, "--never-dearer")
+        cmd.append("--never-dearer")
+        first = run(cmd)
+        refused = [int(line.split()[6].rstrip(":")) for line in first.stderr.splitlines()
+                   if line.startswith("refund: refused the call at row")]
+        require(refused == dearer, f"{name}: refused {refused}")
+        run([*cmd, "--verify"])
+        proof = out / "refund.cert.json"
+        cert = read(proof)
+        require([len(s["threaded"]) for s in cert["sites"]] == threaded, f"{name}: {cert['sites']}")
+        # A function may only grow by the counter.
+        old, new = read(source), read(out / "program.sierra.json")
+        gas = next(t["id"]["id"] for t in old["type_declarations"]
+                   if t["long_id"]["generic_id"] == "GasBuiltin")
+        for f, g in zip(old["funcs"], new["funcs"]):
+            added = [p["ty"]["id"] for p in g["params"][len(f["params"]):]]
+            require(added in ([], [gas]), f"{name}: unexpected parameters {added}")
+        # Without its refunds the program costs more.
+        libs = {d["long_id"]["generic_id"]: d["id"]["id"] for d in new["libfunc_declarations"]
+                if [a.get("Type", {}).get("id") for a in d["long_id"]["generic_args"]] in ([], [gas])}
+        burning, path = deepcopy(new), out / "burning.sierra.json"
+        for row in burning["statements"]:
+            use = row.get("Invocation", {})
+            if use.get("libfunc_id", {}).get("id") == libs["redeposit_gas"]:
+                use["libfunc_id"] = identifier(libs["store_temp"])
+        save(path, burning)
+        entries = out / "program.entries.json"
+        costs = [charges(args, p, entries) for p in (out / "program.sierra.json", path)]
+        run([args.checker, "sierra-improves", out / "program.sierra.json", path, *costs], 1, "OBL-IMPROVE")
+        count += 1 + len(dearer)
+        if dearer:
+            save(proof, {**cert, "sites": [*cert["sites"], *({"call": n} for n in dearer)]})
+            run([*cmd, "--verify"], 1, "missing or different refund.sierra.json")
+    return count
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("hc", type=Path)
@@ -347,7 +395,7 @@ def main():
         doc = read(pinned(args.corpus, "amm_swap"))
         same = compare(args, work, doc)
         refused = forgeries(args, work, doc)
-        dearer = selections(args, work)
+        dearer = selections(args, work) + refunds(args, work)
     print(f"Improvement checker: {same} runs agree with Cairo 2.22.0, "
           f"{refused} changed programs and {dearer} dearer call sites refused.")
 

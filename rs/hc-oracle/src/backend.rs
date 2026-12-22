@@ -1,11 +1,12 @@
 //! In-memory metered compilation for paired backend measurements.
 //! Upstream program decoding and class packaging stay outside the timer.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 
 use anyhow::{Context, Result, ensure};
 use cairo_lang_casm::assembler::AssembledCairoProgram;
-use cairo_lang_sierra::program::{GenericArg, Program};
+use cairo_lang_sierra::ids::ConcreteTypeId;
+use cairo_lang_sierra::program::{Function, GenericArg, LibfuncDeclaration, Program};
 use cairo_lang_sierra_to_casm::{
     compiler::{SierraToCasmConfig, compile},
     metadata::{MetadataComputationConfig, calc_metadata},
@@ -28,10 +29,41 @@ pub fn recompile_class(source: &[u8]) -> Result<String> {
     Ok(serde_json::to_string(&casm)? + "\n")
 }
 
+fn is_gas(program: &Program, ty: &ConcreteTypeId) -> bool {
+    program.type_declarations.iter().any(|d| {
+        d.id == *ty && d.long_id.generic_id.0 == "GasBuiltin" && d.long_id.generic_args.is_empty()
+    })
+}
+
+/// A declaration that stores or tops up the gas counter.
+fn moves_gas(program: &Program, d: &LibfuncDeclaration) -> bool {
+    match (d.long_id.generic_id.0.as_str(), d.long_id.generic_args.as_slice()) {
+        ("redeposit_gas", []) => true,
+        ("store_temp", [GenericArg::Type(ty)]) => is_gas(program, ty),
+        _ => false,
+    }
+}
+
+/// `after` is `before` with the gas counter as one more parameter and result, both last.
+fn takes_gas(program: &Program, before: &Function, after: &Function) -> bool {
+    let grows = |old: &[ConcreteTypeId], new: &[ConcreteTypeId]| {
+        new.split_last().is_some_and(|(last, rest)| {
+            rest == old && is_gas(program, last) && !old.iter().any(|t| is_gas(program, t))
+        })
+    };
+    grows(&before.signature.param_types, &after.signature.param_types)
+        && grows(&before.signature.ret_types, &after.signature.ret_types)
+        && after.params.split_last().is_some_and(|(last, rest)| {
+            rest == before.params && Some(&last.ty) == after.signature.param_types.last()
+        })
+}
+
 /// Package edited Sierra statements with the source class's ABI and entry table.
 /// This checks format and lowerability. The caller must separately establish
 /// execution equivalence and account for any change in gas costs.
-pub fn repack_class(source: &[u8], program: &Program) -> Result<Vec<u8>> {
+/// `pass_gas` lets a function that no selector addresses take and return the gas counter as its
+/// last parameter and result. Everything else about the original functions stays fixed.
+pub fn repack_class(source: &[u8], program: &Program, pass_gas: bool) -> Result<Vec<u8>> {
     let original: ContractClass = serde_json::from_slice(source)?;
     let old = original.extract_sierra_program(false)?;
     ensure!(
@@ -42,8 +74,10 @@ pub fn repack_class(source: &[u8], program: &Program) -> Result<Vec<u8>> {
     );
     let extra = &program.funcs[old.program.funcs.len()..];
     let declarations = &program.libfunc_declarations[old.program.libfunc_declarations.len()..];
+    let (declarations, moves) =
+        declarations.split_at_checked(extra.len()).context("missing helper declarations")?;
     ensure!(
-        declarations.len() == extra.len(),
+        moves.is_empty() || (pass_gas && moves.iter().all(|d| moves_gas(&old.program, d))),
         "expected one new direct call declaration per helper"
     );
     // Existing selectors address only original function indices. Fresh functions
@@ -75,11 +109,19 @@ pub fn repack_class(source: &[u8], program: &Program) -> Result<Vec<u8>> {
         );
         last = helper.entry_point.0;
     }
+    let points = &original.entry_points_by_type;
+    let public: BTreeSet<_> = [&points.external, &points.l1_handler, &points.constructor]
+        .into_iter()
+        .flatten()
+        .map(|e| e.function_idx)
+        .collect();
     for (index, (before, after)) in old.program.funcs.iter().zip(&program.funcs).enumerate() {
         ensure!(
             before.id == after.id
-                && before.signature == after.signature
-                && before.params == after.params,
+                && ((before.signature == after.signature && before.params == after.params)
+                    || (pass_gas
+                        && !public.contains(&index)
+                        && takes_gas(&old.program, before, after))),
             "changed function identity, signature or parameters at index {index}"
         );
         ensure!(
@@ -224,5 +266,49 @@ impl Trial {
     /// Upstream artifact for additional compiler and gas metadata comparisons.
     pub fn class_json(&self) -> Result<Option<Vec<u8>>> {
         Ok(self.class.as_ref().map(serde_json::to_vec).transpose()?)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn program(params: &str, results: &str) -> Program {
+        let text = format!(
+            "type felt252 = felt252; type GasBuiltin = GasBuiltin; type u8 = u8;
+             libfunc redeposit_gas = redeposit_gas; libfunc withdraw_gas = withdraw_gas;
+             libfunc store_gas = store_temp<GasBuiltin>; libfunc store = store_temp<felt252>;
+             return(); f@0({params}) -> ({results});"
+        );
+        cairo_lang_sierra::ProgramParser::new().parse(&text).expect("a Sierra program")
+    }
+
+    #[test]
+    fn only_the_counter_may_join_a_signature() {
+        let old = program("[0]: felt252", "felt252");
+        let grows =
+            |params, results| takes_gas(&old, &old.funcs[0], &program(params, results).funcs[0]);
+        assert!(grows("[0]: felt252, [1]: GasBuiltin", "felt252, GasBuiltin"));
+        for (params, results) in [
+            ("[0]: felt252", "felt252"),
+            ("[0]: felt252, [1]: GasBuiltin", "felt252"),
+            ("[0]: felt252", "felt252, GasBuiltin"),
+            ("[1]: GasBuiltin, [0]: felt252", "GasBuiltin, felt252"),
+            ("[0]: felt252, [1]: u8", "felt252, u8"),
+            ("[2]: felt252, [1]: GasBuiltin", "felt252, GasBuiltin"),
+            ("[0]: felt252, [1]: GasBuiltin, [2]: GasBuiltin", "felt252, GasBuiltin, GasBuiltin"),
+        ] {
+            assert!(!grows(params, results), "{params} -> {results}");
+        }
+        let held = program("[0]: GasBuiltin", "GasBuiltin");
+        let twice = program("[0]: GasBuiltin, [1]: GasBuiltin", "GasBuiltin, GasBuiltin");
+        assert!(!takes_gas(&held, &held.funcs[0], &twice.funcs[0]));
+    }
+
+    #[test]
+    fn only_gas_moves_may_be_declared() {
+        let old = program("[0]: felt252", "felt252");
+        let allowed: Vec<_> = old.libfunc_declarations.iter().map(|d| moves_gas(&old, d)).collect();
+        assert_eq!(allowed, [true, false, true, false]);
     }
 }

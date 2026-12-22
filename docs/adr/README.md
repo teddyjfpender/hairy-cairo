@@ -55,3 +55,4 @@ except to mark them superseded.
 | [0049](0049-source-assurance.md) | Require semantic preservation for a source-level claim | Proposed |
 | [0050](0050-independent-assurance.md) | Judge both compilers against an independent executable specification | Proposed |
 | [0051](0051-never-dearer.md) | Refuse each Sierra rewrite that can cost more gas on some path | Accepted for experimental use |
+| [0052](0052-refund-branches.md) | Give back the gas that a branch did not use | Accepted for experimental use |

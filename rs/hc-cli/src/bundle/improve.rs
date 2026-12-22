@@ -25,7 +25,14 @@ impl Keep {
     }
 }
 
-fn calls(cert: &Value) -> Result<Vec<usize>> {
+/// Sites to try, in groups that are checked together. The search ends after `limit` candidates.
+pub(super) struct Search {
+    pub(super) groups: Vec<Vec<usize>>,
+    pub(super) limit: usize,
+}
+
+/// The sites of a certificate.
+pub(super) fn calls(cert: &Value) -> Result<Vec<usize>> {
     cert["sites"]
         .as_array()
         .context("missing sites")?
@@ -99,12 +106,13 @@ impl Judge {
         Ok(Some(reason.context("unexpected answer from hc-check sierra-improves")?.to_owned()))
     }
 
-    /// Apply a rewrite at as many sites as the checker accepts, by halving. A replay uses the
+    /// Apply a rewrite at as many of the sites in `open` as the checker accepts, by halving. A replay uses the
     /// sites of the supplied certificate. The caller checks the final program again.
     pub(super) fn select(
         &self,
         store: &Store,
         stage: &str,
+        open: impl FnOnce() -> Result<Search>,
         apply: impl Fn(&Keep) -> Result<Product>,
     ) -> Result<Product> {
         let only = |set: BTreeSet<usize>| apply(&Keep(Some(set)));
@@ -117,11 +125,19 @@ impl Judge {
         }
         let mut best = only(BTreeSet::new())?;
         let mut kept = BTreeSet::new();
-        let mut open = vec![calls(&apply(&Keep::default())?.2)?];
+        let Search { groups: mut open, limit } = open()?;
+        open.reverse();
+        let mut checks = 0;
         while let Some(group) = open.pop() {
             if group.is_empty() {
                 continue;
             }
+            if checks == limit {
+                let left = group.len() + open.iter().map(Vec::len).sum::<usize>();
+                eprintln!("{stage}: {left} sites left untried after {checks} checks");
+                break;
+            }
+            checks += 1;
             let wanted: BTreeSet<_> = kept.iter().chain(&group).copied().collect();
             let next = only(wanted.clone())?;
             // A rewrite may decline a set of sites that it accepts in part.

@@ -8,8 +8,8 @@ use anyhow::{Context, Result, bail, ensure};
 use hc_sierra::{BranchTarget, SierraProgram, Statement};
 use serde_json::{Value, json};
 
-use super::improve::{Judge, Keep};
-use super::{branches, check, hash_cse, inline, narrow, share, store::Store, tail};
+use super::improve::{self, Judge, Keep, Search};
+use super::{branches, check, hash_cse, inline, narrow, refund, share, store::Store, tail};
 
 type Transform = fn(&Value, &inline::Costs, &Keep) -> Result<inline::Product>;
 
@@ -54,6 +54,10 @@ pub(crate) struct Options {
     /// that it does not cover yet.
     #[arg(long, requires = "entry_costs", conflicts_with_all = ["reuse_addresses", "share_stores", "tail_loops"])]
     never_dearer: bool,
+    /// Pass the gas counter through helpers that lack it and give back what a cheaper branch did
+    /// not use. Has no structural certificate, so it needs the improvement checker.
+    #[arg(long, requires = "never_dearer")]
+    refund_branches: bool,
     /// Reject an unchanged candidate.
     #[arg(long)]
     require_rewrite: bool,
@@ -185,6 +189,7 @@ fn summary(
     ensure!(
         options.inline
             || options.inline_branches
+            || options.refund_branches
             || options.tail_loops
             || options.specialize_products
             || words[1] <= words[0],
@@ -202,6 +207,9 @@ fn summary(
     if options.tail_loops {
         report["tail_loops"] = json!(true);
     }
+    if options.refund_branches {
+        report["refund_branches"] = json!(true);
+    }
     if options.never_dearer {
         report["never_dearer"] = json!("value-level Sierra");
     }
@@ -209,6 +217,20 @@ fn summary(
         report["share_stores"] = json!(true);
     }
     Ok(report)
+}
+
+/// The sites that a stage may try.
+fn search(
+    stage: &str,
+    input: &Value,
+    prices: &inline::Costs,
+    apply: impl Fn(&Keep) -> Result<inline::Product>,
+) -> Result<Search> {
+    if stage == "refund" {
+        return refund::propose(input, prices);
+    }
+    let all = improve::calls(&apply(&Keep::default())?.2)?;
+    Ok(Search { groups: vec![all], limit: usize::MAX })
 }
 
 pub(crate) fn run(options: &Options) -> Result<()> {
@@ -229,13 +251,15 @@ pub(crate) fn run(options: &Options) -> Result<()> {
     let mut before = String::from("base.sierra.json");
     let mut prices = entries;
     let mut edits = BTreeMap::new();
-    let stages: [(bool, &str, Transform); 6] = [
+    let stages: [(bool, &str, Transform); 7] = [
         (options.specialize_products, "narrow", narrow::apply),
         (options.reuse_addresses, "hash", |v, c, _| hash_cse::apply(v, c)),
         (options.share_stores, "share", |v, c, _| share::apply(v, c)),
         (options.tail_loops, "tail", |v, c, _| tail::apply(v, c)),
         (options.inline, "inline", inline::apply),
         (options.inline_branches, "branches", branches::apply),
+        // Last, so that the savings of the others can pay for its stores.
+        (options.refund_branches, "refund", refund::apply),
     ];
     let judge = options.never_dearer.then(|| Judge::new(&store)).transpose()?;
     for (enabled, stage, apply) in stages {
@@ -243,7 +267,11 @@ pub(crate) fn run(options: &Options) -> Result<()> {
             continue;
         }
         let (doc, updated, cert) = match &judge {
-            Some(judge) => judge.select(&store, stage, |keep| apply(&current, &prices, keep))?,
+            Some(judge) => {
+                let apply = |keep: &Keep| apply(&current, &prices, keep);
+                let open = || search(stage, &current, &prices, apply);
+                judge.select(&store, stage, open, apply)?
+            }
             None => apply(&current, &prices, &Keep::default())?,
         };
         let n = cert["sites"].as_array().context("missing sites")?.len();
@@ -254,12 +282,15 @@ pub(crate) fn run(options: &Options) -> Result<()> {
         let (after, proof) = (format!("{stage}.sierra.json"), format!("{stage}.cert.json"));
         store.json(&after, &doc)?;
         store.json(&proof, &cert)?;
-        check(
-            &store,
-            &format!("sierra-{stage}"),
-            &[&before, &after, &proof],
-            &format!("sierra-{stage}, "),
-        )?;
+        // The comparison of the final program with the original is the only check of refunds.
+        if stage != "refund" {
+            check(
+                &store,
+                &format!("sierra-{stage}"),
+                &[&before, &after, &proof],
+                &format!("sierra-{stage}, "),
+            )?;
+        }
         before = after;
         current = doc;
         prices = updated;
