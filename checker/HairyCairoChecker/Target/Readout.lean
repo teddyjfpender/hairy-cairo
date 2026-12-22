@@ -1,4 +1,5 @@
 import HairyCairoChecker.Target.Artifact
+import HairyCairoChecker.Target.Typing
 
 /-! # Reading the returned cells
 
@@ -40,19 +41,19 @@ theorem group_flatten (vs : List Sierra.Value) : group (vs.map List.length) vs.f
 instance (goal : Post) (o : Outcome) : Decidable (goal.Admit o) := by
   cases goal <;> cases o <;> simp only [Post.Admit] <;> infer_instance
 
-/-- `Semantic.Allowed`, decided. -/
+/-- `Typing.Allowed`, decided. -/
 def admits (p : V1.Sierra) (mode : Semantic.Mode) (f : SFunc) (o : Outcome) : Bool :=
   match mode, o with
   | .deterministic, .success vs => (Automatic.outputDomains p f).any fun ts => decide (Typed ts vs)
   | .deterministic, _ => false
-  | .family, o => (AutomaticOutcome.post p f).any fun goal => decide (goal.Admit o)
+  | .family, o => (AutomaticOutcome.declaredPost p f).any fun goal => decide (goal.Admit o)
 
 theorem admits_iff {p : V1.Sierra} {mode : Semantic.Mode} {f : SFunc} {o : Outcome} :
-    admits p mode f o = true ↔ Semantic.Allowed p f o mode := by
+    admits p mode f o = true ↔ Typing.Allowed p f o mode := by
   cases mode with
   | deterministic =>
-    cases o <;> simp [admits, Semantic.Allowed, Option.any_eq_true]
-  | family => simp [admits, Semantic.Allowed, Option.any_eq_true]
+    cases o <;> simp [admits, Typing.Allowed, Option.any_eq_true]
+  | family => simp [admits, Typing.Allowed, Option.any_eq_true]
 
 /-- The outcomes that could have these cells. -/
 def candidates (ns : List Nat) (cells : List Felt) : List Outcome :=
@@ -84,7 +85,7 @@ variable {p : V1.Sierra} {mode : Semantic.Mode} {i : Input p}
 /-- **An outcome is reported only if the declared type allows it and it has these cells.** -/
 theorem readout_sound {cells : List Felt} {o : Outcome}
     (h : readout p mode i (some cells) = .outcome o) :
-    Semantic.Allowed p i.f o mode ∧ ∃ x, (o.render x).flatten = cells := by
+    Typing.Allowed p i.f o mode ∧ ∃ x, (o.render x).flatten = cells := by
   unfold readout decode at h
   dsimp only at h
   split at h
@@ -120,7 +121,7 @@ private theorem proposed (o : Outcome) (x : Felt) :
 
 /-- **The view is faithful.** Every allowed outcome is read back, for every payload address. The
 premise says that declared sizes agree with the decoded types. `shapesOk` checks it. -/
-theorem readout_render {o : Outcome} (allowed : Semantic.Allowed p i.f o mode) (x : Felt)
+theorem readout_render {o : Outcome} (allowed : Typing.Allowed p i.f o mode) (x : Felt)
     (shape : (o.render x).map List.length = widths p i.f) :
     readout p mode i (some (o.render x).flatten) = .outcome o := by
   have good : explains p mode i.f (o.render x).flatten o = true := by
@@ -132,7 +133,7 @@ theorem readout_render {o : Outcome} (allowed : Semantic.Allowed p i.f o mode) (
     have ok := List.find?_some found
     simp only [explains, Bool.and_eq_true, beq_iff_eq] at ok
     have groups := same_groups (ok.1.2.trans shape.symm) ok.2
-    rw [Semantic.Allowed.unique allowed (admits_iff.mp ok.1.1) groups.symm]
+    rw [Typing.Allowed.unique allowed (admits_iff.mp ok.1.1) groups.symm]
   · rename_i none
     have no := List.find?_eq_none.mp none o (shape ▸ proposed o x)
     exact absurd good no
@@ -166,14 +167,14 @@ theorem family_sizes {goal : Post} {o : Outcome} (fits : goal.Admit o) (x : Felt
 def shapes (p : V1.Sierra) (mode : Semantic.Mode) (f : SFunc) : Option (List Nat) :=
   match mode with
   | .deterministic => (Automatic.outputDomains p f).map (·.map (·.cells.length))
-  | .family => (AutomaticOutcome.post p f).map familySizes
+  | .family => (AutomaticOutcome.declaredPost p f).map familySizes
 
 /-- The decoded types and the declared sizes agree. -/
 def shapesOk (p : V1.Sierra) (mode : Semantic.Mode) (f : SFunc) : Bool :=
   shapes p mode f == some (widths p f)
 
 theorem shape_of_allowed {f : SFunc} {o : Outcome} (ok : shapesOk p mode f = true)
-    (allowed : Semantic.Allowed p f o mode) (x : Felt) :
+    (allowed : Typing.Allowed p f o mode) (x : Felt) :
     (o.render x).map List.length = widths p f := by
   have ok : shapes p mode f = some (widths p f) := by simpa [shapesOk] using ok
   refine Option.some.inj (Eq.trans ?_ ok)

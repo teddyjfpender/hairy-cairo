@@ -230,6 +230,21 @@ and only for the top-level call. It adds no contract. Any claim built on
 that definition relies on `air.range_check` and must name it. This
 includes `Covered.reflect`, `Metered.reflect` and `Covered.whole`.
 
+The same claims have these premises, which are fields of `Accepts` and
+not axioms:
+
+- **Trace length** (`Accepts.short`). A run of `n` steps satisfies
+  `fp + n * 2^16 < 2^64`. This is stronger than premise (2) of
+  `air.range_check`, which asks for fewer than `2^64` steps. Any trace of
+  up to `2^47` steps satisfies it.
+- **Placement** (`Accepts.ok`). The code ends at least `2^32` below
+  `2^64`, `2 <= fp < 2^63`, and the caller's address is neither in the
+  code nor the word after it. The loader or the public memory fixes these.
+- **Public memory** (`loaded`, `params`, `ret`, `saved`). The code, the
+  arguments and the saved frame are the claimed ones.
+- **Metered programs only.** The gas counter plus the published headroom
+  is below `2^64`.
+
 These claims are also indexed by the gas cost table. The table fixes the
 gas amounts of the source program, so the reader of a claim must supply
 it, as for `hc-check --costs`. The amounts themselves are computed by the

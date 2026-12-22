@@ -10,7 +10,7 @@ The backend theorem alone gives a Sierra return **or** an ill-typed Sierra run
 (`Contained.returns_or_illTyped`). `Answers` is what a typing gate proves about one Sierra call. It
 excludes the second case, so `Contained.reflect` has no such alternative.
 
-`Covered` is the class for the semantic gate, and `enroll` decides it. The metered class is in
+`Covered` is the class for the typing gate, and `enroll` decides it. The metered class is in
 `Target/Metered`.
 -/
 
@@ -92,9 +92,9 @@ theorem Answers.settles (a : Answers p A.md i render) (priced : Priced p table A
   rw [priced.code] at bad
   exact bad (SierraSteps.finishes (a.paths H) fun _ _ => trivial)
 
-/-! ## The class of the semantic gate -/
+/-! ## The class of the typing gate -/
 
-/-- **The class.** The gas amounts are the solver's, the semantic gate accepts, the signatures read, and accepted runs stay in the
+/-- **The class.** The gas amounts are the solver's, the typing gate accepts, the signatures read, and accepted runs stay in the
 code. Each part is a check that ran on the artifact. -/
 structure Covered (p : V1.Sierra) (table : Gas.Costs) (A : Artifact) (mode : Semantic.Mode) : Prop where
   /-- The Sierra side. -/
@@ -108,11 +108,11 @@ theorem Covered.contained (h : Covered p table A mode) : Contained p A :=
 
 /-- **Checked typing leaves no ill-typed alternative**, at any input. -/
 theorem Admitted.answers (h : Admitted p table A mode) (i : Input p) :
-    ∃ o, Semantic.Allowed p i.f o mode ∧ Answers p A.md i (o.render ·) := by
-  obtain ⟨sizes, o, allowed, exact, _⟩ := h.gate.sound i.declared i.typed
+    ∃ o, Typing.Allowed p i.f o mode ∧ Answers p A.md i (o.render ·) := by
+  obtain ⟨sizes, o, allowed, exact⟩ := h.gate.sound i.declared i.typed
   have ok := List.all_eq_true.mp h.signatures i.f i.declared
   simp only [Bool.and_eq_true] at ok
-  exact ⟨o, allowed, sizes, h.gate.tree i.declared i.typed, fun H => (exact H).2, shape_of_allowed ok.2 allowed⟩
+  exact ⟨o, allowed, sizes, fun H => (exact H).1, fun H => (exact H).2, shape_of_allowed ok.2 allowed⟩
 
 /-- **Backward preservation for the class**, at every input. -/
 theorem Covered.reflect (h : Covered p table A mode) (view : View (Input p) O) (π : Prover Artifact)
@@ -124,7 +124,7 @@ theorem Covered.reflect (h : Covered p table A mode) (view : View (Input p) O) (
 /-- **One answer for all provers.** Every accepted run reads as the outcome of the Sierra call.
 None reads as `malformed` or `absent`, and two provers cannot show two answers. -/
 theorem Covered.answer (h : Covered p table A mode) (i : Input p) :
-    ∃ o, Semantic.Allowed p i.f o mode ∧
+    ∃ o, Typing.Allowed p i.f o mode ∧
       (∀ s, (sierra (meaning p) (readout p mode)).possible table i s ↔ s = .outcome o) ∧
       ∀ π s, (casm (abi p) (readout p mode) π).possible A i s → s = .outcome o := by
   obtain ⟨o, allowed, only⟩ := h.admitted.answer i
@@ -155,7 +155,7 @@ The amounts are computed here, so nobody can propose them. -/
 def enroll (p : V1.Sierra) (c : V1.Casm) (cert : Cert) (table : Gas.Costs) :
     Except String {x : Semantic.Mode × Artifact // x.2.casm = c ∧ Covered p table x.2 x.1} := do
   let ⟨md, priced⟩ ← Automatic.attach (gasOf p table)
-  let ⟨(mode, r), gate⟩ ← Semantic.check p c cert md
+  let ⟨(mode, r), gate⟩ ← Typing.check p c cert md
   let A : Artifact := ⟨c, cert, md, r⟩
   if signatures : signaturesOk p mode = true then
     if inside : contained p A = true then return ⟨(mode, A), rfl, ⟨priced, gate, signatures⟩, inside⟩

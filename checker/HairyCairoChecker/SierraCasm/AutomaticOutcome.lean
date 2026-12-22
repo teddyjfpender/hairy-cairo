@@ -898,8 +898,9 @@ theorem check_sound {mem : Memory} {base : Nat} {s₀ t : Registers}
 
 The same proof-carrying interpreter under the type-driven layout. The layout
 is adopted only when it types every declared function, so a signature is
-never read apart from the body it describes. This is not yet a semantic
-policy: `Semantic.check` uses it only to report the next refusal. -/
+never read apart from the body it describes. `Semantic.check` uses it only to
+report the next refusal. The whole-program theorems of `Target` accept
+through it (`Target/Typing`). -/
 
 private def typedLayout (p : Sierra) (md : Meta) : Option Layout :=
   (genericLayout p).filter fun l => (firstFailure p md l).isNone
@@ -908,11 +909,22 @@ private def typedLayout (p : Sierra) (md : Meta) : Option Layout :=
 def genericPost (p : Sierra) (md : Meta) (f : SFunc) : Option Post := do
   signature (← typedLayout p md) f
 
+/-- The same postcondition from the declarations alone, without the gas amounts. It says nothing
+about a body. `genericPost_declared` relates it to an accepted one. -/
+def declaredPost (p : Sierra) (f : SFunc) : Option Post := do
+  signature (← genericLayout p) f
+
+theorem genericPost_declared {goal : Post} (h : genericPost p md f = some goal) :
+    declaredPost p f = some goal := by
+  obtain ⟨l, found, own⟩ := Option.bind_eq_some_iff.mp h
+  exact Option.bind_eq_some_iff.mpr ⟨l, (Option.filter_eq_some_iff.mp found).1, own⟩
+
 private structure GenericAnalysis (p : Sierra) (md : Meta) (f : SFunc) where
   ins : List Ty
   goal : Post
   params : Automatic.inputDomains p f = some ins
   rets : genericPost p md f = some goal
+  sizes : p.sizesOf (f.params.map Prod.snd) = .ok (ins.map (·.cells.length))
   flow : TypedFlow.Flow (strictMeaning p md) f.entry (Refine.Env.ofList (f.params.map Prod.fst) ins) goal
 
 private def analyseGeneric (p : Sierra) (md : Meta) (f : SFunc) :
@@ -920,7 +932,7 @@ private def analyseGeneric (p : Sierra) (md : Meta) (f : SFunc) :
   match hl : typedLayout p md with
   | some l => do
     let a ← analyseIn p md l f
-    return ⟨a.ins,a.goal,a.params,by simp [genericPost,hl,a.rets],a.flow⟩
+    return ⟨a.ins,a.goal,a.params,by simp [genericPost,hl,a.rets],a.sizes,a.flow⟩
   | none =>
     -- Report the first function the type-driven layout does not type.
     match (genericLayout p).bind (firstFailure p md) with
@@ -954,20 +966,33 @@ theorem evaluateGeneric_sound (h : evaluateGeneric p md f args = .ok o) (H : Run
 def checkGeneric (p : Sierra) (c : Casm) (cert : Cert) (md : Meta) : Except String Report :=
   (Automatic.validateWith p c cert md (analyseGeneric p md)).map (·.val)
 
-/-- Every accepted entry has, for each legal input, an exact family in every context. -/
+private theorem acceptedGeneric (h : checkGeneric p c cert md = .ok r) :
+    Automatic.Acceptance p c cert md (analyseGeneric p md) r :=
+  Automatic.evidence (Automatic.validateWith p c cert md (analyseGeneric p md)) h
+
+theorem checkGeneric_complete (h : checkGeneric p c cert md = .ok r) :
+    checkComplete p c cert md = .ok r :=
+  (acceptedGeneric h).complete
+
+theorem checkGeneric_nonvacuous (h : checkGeneric p c cert md = .ok r) :
+    p.funcs ≠ [] ∧ ∀ g ∈ p.funcs, ∃ xs, Automatic.Admissible p g xs := by
+  refine ⟨(acceptedGeneric h).nonempty, fun g hg => ?_⟩
+  obtain ⟨a,_⟩ := (acceptedGeneric h).entries g hg
+  obtain ⟨xs,hx⟩ := Typed.inhabited a.ins
+  exact ⟨xs, a.ins, a.params, hx⟩
+
+/-- Every accepted entry has, for each legal input, one outcome with an exact family in every context. -/
 theorem checkGeneric_progress (h : checkGeneric p c cert md = .ok r) (hf : f ∈ p.funcs)
-    (ha : Automatic.Admissible p f args) (H : RunContext) :
-    ¬ IllTyped (strictMeaning p md) H f.entry (Refine.Env.ofList (f.params.map Prod.fst) args) ∧
+    (ha : Automatic.Admissible p f args) :
+    p.sizesOf (f.params.map Prod.snd) = .ok (args.map List.length) ∧
     ∃ o, evaluateGeneric p md f args = .ok o ∧ (∃ goal, genericPost p md f = some goal ∧ goal.Admit o) ∧
-      ∀ ys, Returns (strictMeaning p md) H f.entry (Refine.Env.ofList (f.params.map Prod.fst) args) ys ↔
-        ∃ ptr, ys = o.render ptr := by
-  have accepted := Automatic.evidence (Automatic.validateWith p c cert md (analyseGeneric p md)) h
-  obtain ⟨a,ok⟩ := accepted.entries f hf
+      ∀ H, TypedFlow.Family (strictMeaning p md) H f.entry
+        (Refine.Env.ofList (f.params.map Prod.fst) args) o := by
+  obtain ⟨a,ok⟩ := (acceptedGeneric h).entries f hf
   obtain ⟨ins,hi,ht⟩ := ha
   rw [a.params] at hi
   cases hi
   obtain ⟨allowed,runs⟩ := a.flow.valid _ (ht.env _)
-  have family := runs H
-  exact ⟨family.safe, _, by simp [evaluateGeneric,ok,ht], ⟨_,a.rets,allowed⟩, family.exact⟩
+  exact ⟨by rw [ht.sizes]; exact a.sizes, _, by simp [evaluateGeneric,ok,ht], ⟨_,a.rets,allowed⟩, runs⟩
 
 end HairyCairoChecker.V1.AutomaticOutcome

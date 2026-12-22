@@ -18,8 +18,9 @@ import HairyCairoChecker.Sha256
    not, the libfuncs without advice are listed. Changes to the plan must be refused.
 6. Given calls that the 2.22.0 runner executed, the reference prover itself is run on each. It must
    return the same values or the same panic words, and use as many range checks.
-7. An artifact with other gas amounts, changed alike in the code, the certificate and the proposed
-   metadata, passes the semantic gate but not the class, which computes the amounts.
+7. A program that can panic is refused if its panic results have a name that is not their identifier.
+8. An artifact with other gas amounts, changed alike in the code, the certificate and the proposed
+   metadata, passes the typing gate but not the class, which computes the amounts.
 
   cd checker && lake env lean --run ../tools/check_target.lean SIERRA CASM CERT COSTS RUN [TESTS]
 
@@ -37,7 +38,7 @@ def call (p : V1.Sierra) (md : Meta) (mode : Semantic.Mode) (f : SFunc) (args : 
     Except String Outcome :=
   match mode with
   | .deterministic => (Automatic.evaluate p md f args).map .success
-  | .family => AutomaticOutcome.evaluate p md f args
+  | .family => AutomaticOutcome.evaluateGeneric p md f args
 
 /-- The function that the runner called. Names are used here only, to find its declaration. -/
 def entry (p : V1.Sierra) (sierra run : Json) : Except String SFunc := do
@@ -199,7 +200,7 @@ partial def rewrite (old new : String) : Json → Json
   | x => x
 
 /-- **An artifact that proposes its own gas amounts.** Code, certificate and metadata agree on the
-wrong constants. The semantic gate alone accepts this, so the class must not take the amounts from
+wrong constants. The typing gate alone accepts this, so the class must not take the amounts from
 the artifact. Returns whether the gate did accept. -/
 def repriced (p : V1.Sierra) (c t : Json) (table : Gas.Costs) (md : Meta) : Except String Bool := do
   let mut fooled := false
@@ -209,8 +210,16 @@ def repriced (p : V1.Sierra) (c t : Json) (table : Gas.Costs) (md : Meta) : Exce
     let t ← V1.Cert.parse (forged t)
     let md' : Meta := { md with gas := md.gas.map fun x => if x.1 == at_ then (at_, k + 7) else x }
     if (enroll p c t table).isOk then throw "an artifact chose its gas amounts"
-    if (Semantic.check p c t md').isOk then fooled := true
+    if (Typing.check p c t md').isOk then fooled := true
   return fooled
+
+/-- **A panic result under a false name.** The typing gate must refuse it, because it reads the
+result types from the declarations. Vacuous for a program without panics. -/
+def misnamed (s : String) (c : V1.Casm) (t : Cert) (md : Meta) : Except String Unit := do
+  let forged := s.replace "core::panics::PanicResult::<" "other::panics::PanicResult::<"
+  if forged == s then return
+  let p ← V1.Sierra.parse (← Json.parse forged)
+  if (Typing.check p c t md).isOk then throw "a panic result with a false name was accepted"
 
 /-- Counts of memories: honest, with one wrong hint, with one changed cell, and at inputs outside the
 domain of the class. -/
@@ -279,8 +288,8 @@ def one (s c t k r : String) (tests : Option String) : Except String Json := do
     let plan := if kind.startsWith "metered" then [] else
       [("planned", Json.bool whole), ("missing", Lean.toJson (if whole then [] else missing p A))]
     return row kind <| plan ++ [("view", .str view), ("images", Lean.toJson (← replay p A tests.images answer))]
-  let plain := Semantic.check p c t md
-  -- The view is defined for every program of the semantic gate.
+  let plain := Typing.check p c t md
+  -- The view is defined for every program of the typing gate.
   let view ← match plain with
     | .error _ => pure "none"
     | .ok ⟨(mode, _), _⟩ =>
@@ -289,6 +298,7 @@ def one (s c t k r : String) (tests : Option String) : Except String Json := do
       compare p md mode (← entry p (← Json.parse s) run) run
   match enroll p c t table with
   | .ok ⟨(mode, A), _⟩ =>
+    if mode = Semantic.Mode.family then misnamed s c t md
     let row ← finish (if mode = Semantic.Mode.deterministic then "deterministic" else "family") A view
       fun f args => (call p md mode f args).toOption.map fun o x => o.render x
     return (row.setObjVal! "calls" (.num (← rehearse p mode A tests.calls))).setObjVal!

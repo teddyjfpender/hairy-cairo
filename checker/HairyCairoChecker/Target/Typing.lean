@@ -1,0 +1,86 @@
+import HairyCairoChecker.SierraCasm.Progress
+
+/-! # The typing gate of the whole-program claims
+
+Two analyses can type a whole program: unique raw results (`Automatic.check`), or one outcome per
+call whose panic payload has a free address (`AutomaticOutcome.checkGeneric`).
+
+`Semantic.check` has the same two modes, but for a program that can panic it compares each
+`PanicResult` type with a list of identifiers. So it accepts a function on `u32` and refuses the same
+function on `u8`. The gate here reads the result types from the declarations instead.
+-/
+
+namespace HairyCairoChecker.V1.Target.Typing
+
+open HairyCairoSpec HairyCairoSpec.Refine HairyCairoSpec.Sierra
+open HairyCairoSpec.Refine.TypedFlow
+
+/-- Which analysis typed every function. The mode is the only difference between the two claims. -/
+inductive Accepted (p : V1.Sierra) (c : V1.Casm) (t : Cert) (md : Meta) (r : Report) :
+    Semantic.Mode → Prop where
+  /-- Raw results are unique. -/
+  | deterministic (ok : Automatic.check p c t md = .ok r) : Accepted p c t md r .deterministic
+  /-- The outcome is unique. The address of a panic payload is free. -/
+  | family (ok : AutomaticOutcome.checkGeneric p c t md = .ok r) : Accepted p c t md r .family
+
+/-- Type every function. Acceptance carries the proof. -/
+def check (p : V1.Sierra) (c : V1.Casm) (t : Cert) (md : Meta) :
+    Except String {x : Semantic.Mode × Report // Accepted p c t md x.2 x.1} :=
+  match unique : Automatic.check p c t md with
+  | .ok r => .ok ⟨(.deterministic, r), .deterministic unique⟩
+  | .error first =>
+    match family : AutomaticOutcome.checkGeneric p c t md with
+    | .ok r => .ok ⟨(.family, r), .family family⟩
+    | .error second => .error s!"OBL-TARGET-TYPE: {first} / {second}"
+
+/-- The outcomes that the declared result types of `f` allow. Independent of CASM and of the gas
+amounts. -/
+def Allowed (p : V1.Sierra) (f : SFunc) (o : Outcome) : Semantic.Mode → Prop
+  | .deterministic =>
+    ∃ vs types, o = .success vs ∧ Automatic.outputDomains p f = some types ∧ Typed types vs
+  | .family => ∃ goal, AutomaticOutcome.declaredPost p f = some goal ∧ goal.Admit o
+
+variable {p : V1.Sierra} {c : V1.Casm} {t : Cert} {md : Meta} {r : Report} {mode : Semantic.Mode}
+  {f : SFunc} {args : List Sierra.Value} {o : Outcome}
+
+/-- The grouped cells select one allowed outcome. -/
+theorem Allowed.unique {z : Outcome} {x y : Felt} (a : Allowed p f o mode) (b : Allowed p f z mode)
+    (same : o.render x = z.render y) : o = z := by
+  cases mode with
+  | deterministic =>
+    obtain ⟨_, _, rfl, _⟩ := a
+    obtain ⟨_, _, rfl, _⟩ := b
+    exact congrArg _ same
+  | family =>
+    obtain ⟨g, hg, ao⟩ := a
+    obtain ⟨k, hk, bz⟩ := b
+    cases Option.some.inj (hg.symm.trans hk)
+    exact AutomaticOutcome.unambiguous ao bz same
+
+/-- The kernel accepted, and every function has a legal input. -/
+theorem Accepted.complete (h : Accepted p c t md r mode) :
+    checkComplete p c t md = .ok r ∧ p.funcs ≠ [] ∧
+      ∀ g ∈ p.funcs, ∃ xs, Automatic.Admissible p g xs := by
+  cases h with
+  | deterministic ok => exact ⟨Automatic.complete ok, Automatic.nonvacuous ok⟩
+  | family ok => exact ⟨AutomaticOutcome.checkGeneric_complete ok, AutomaticOutcome.checkGeneric_nonvacuous ok⟩
+
+/-- **Every legal call has one allowed outcome.** In every context each path is typed and ends, and
+the returns are exactly the forms of that outcome. -/
+theorem Accepted.sound (h : Accepted p c t md r mode) (hf : f ∈ p.funcs)
+    (ha : Automatic.Admissible p f args) :
+    p.sizesOf (f.params.map Prod.snd) = .ok (args.map List.length) ∧
+    ∃ o, Allowed p f o mode ∧ ∀ H,
+      AllPaths (strictMeaning p md) H f.entry (Refine.Env.ofList (f.params.map Prod.fst) args) ∧
+      ∀ ys, Returns (strictMeaning p md) H f.entry
+        (Refine.Env.ofList (f.params.map Prod.fst) args) ys ↔ ∃ x, ys = o.render x := by
+  cases h with
+  | deterministic ok =>
+    obtain ⟨sizes, o, allowed, exact, _⟩ := (Semantic.Accepted.deterministic ok).sound hf ha
+    exact ⟨sizes, o, allowed, fun H => ⟨(Semantic.Accepted.deterministic ok).tree hf ha H, (exact H).2⟩⟩
+  | family ok =>
+    obtain ⟨sizes, o, _, ⟨goal, post, fits⟩, runs⟩ := AutomaticOutcome.checkGeneric_progress ok hf ha
+    exact ⟨sizes, o, ⟨goal, AutomaticOutcome.genericPost_declared post, fits⟩, fun H =>
+      ⟨(runs H).allPaths, (runs H).exact⟩⟩
+
+end HairyCairoChecker.V1.Target.Typing

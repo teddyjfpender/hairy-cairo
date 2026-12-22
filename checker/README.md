@@ -24,7 +24,7 @@ exit 0 = all accepted, 1 = some rejected, 2 = usage / I/O error
 | `HairyCairoChecker/SierraCasm/Kernel` | the entry table check, the soundness kernel (Bool re-checks of `Annot.Valid` over the glue's environments), `check`, and `kernelC` (calls), and the theorems `check_sound : CheckSound` and `check_sound_callFree` |
 | `HairyCairoChecker/Certificate`, `Check` | the M0 `casm-encoding` envelope (§4.7), kept for the M0 producers |
 | `SierraCasm/Automatic*.lean` | [Automatic typing and progress](../docs/spec/automatic-typing.md), all-witness conditional refinement and checked machine replay |
-| `Target/{Artifact,Readout,Sierra}` | [Whole-program claim for one artifact](../docs/spec/21-target-progress.md): inputs, the view of returned cells, and the Sierra side derived from the semantic gate |
+| `Target/{Artifact,Typing,Readout,Sierra}` | [Whole-program claim for one artifact](../docs/spec/21-target-progress.md): inputs, the typing gate, the view of returned cells, and the Sierra side derived from the gate |
 | `Target/{Contain,Reflect,Metered}` | [Soundness for every accepted memory](../docs/spec/21-target-progress.md), and the checks that decide the two classes of programs |
 | `Target/{Advise,Realize}` | [The reference prover for compiled code](../docs/spec/21-target-progress.md), and the check from which `Whole` follows |
 | `Target/{Replay,ContainControls}` | Decide whether a finite memory is an accepted run, and counterexamples for each control-flow check |

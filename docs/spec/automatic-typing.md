@@ -377,7 +377,7 @@ choose the address of a terminal allocation.
   exact continuation. Its ordinary return cannot introduce a selector or
   a free pointer. The wide cases check the nominal two- and four-limb
   types, the Boolean, the option and the tuple member order.
-* **Type-driven layout (diagnostic entry point).** `AutomaticOutcome.checkGeneric`
+* **Type-driven layout.** `AutomaticOutcome.checkGeneric`
   runs the same proof-carrying interpreter under one generic layout. Every
   `PanicResult<(T,)>` whose success tuple decodes is a result. Every
   `[RangeCheck, X]` helper with a decodable `X` is an ordinary helper.
@@ -394,8 +394,9 @@ choose the address of a terminal allocation.
   a path no user crate can declare. The public contract (`check`, `post`,
   `evaluate`) still uses only the named nested policies. `Semantic.check`
   calls `checkGeneric` only to report the next refusal when no named policy
-  describes the program. It never accepts through it. Admitting it as a
-  policy needs a semantic mode and entry-run integration. The
+  describes the program. It never accepts through it. Admitting it there
+  needs a semantic mode and entry-run integration. The whole-program claims of
+  [chapter 21](21-target-progress.md) do accept through it (`Target/Typing`). The
   [layout controls](../../tools/check_outcome_layout.lean) check the hash
   against fixed vectors. On the metered `u256_inv_mod` artifact they also
   check that a changed identifier, a changed name or a missing name removes

@@ -1,7 +1,6 @@
-import HairyCairoChecker.SierraCasm.Progress
 import HairyCairoChecker.Target.Readout
 
-/-! # What the semantic gate gives for the Sierra side
+/-! # What the typing gate gives for the Sierra side
 
 An accepted program is `Defined` at the Sierra level: every function can be called, every call has
 an outcome, and no call is ill-typed or endless. Under `readout` the outcome is unique. With
@@ -18,12 +17,12 @@ variable {p : V1.Sierra} {table : Gas.Costs} {A : Artifact} {mode : Semantic.Mod
 def signaturesOk (p : V1.Sierra) (mode : Semantic.Mode) : Bool :=
   p.funcs.all fun f => entersOk p f && shapesOk p mode f
 
-/-- The semantic gate with the signature check, at the amounts of the cost table. -/
+/-- The typing gate with the signature check, at the amounts of the cost table. -/
 structure Admitted (p : V1.Sierra) (table : Gas.Costs) (A : Artifact) (mode : Semantic.Mode) : Prop where
   /-- The gas amounts come from the solver. -/
   priced : Priced p table A
-  /-- `Semantic.check` accepted. -/
-  gate : Semantic.Accepted p A.casm A.cert A.md A.report mode
+  /-- `Typing.check` accepted. -/
+  gate : Typing.Accepted p A.casm A.cert A.md A.report mode
   /-- The declarations can be read. -/
   signatures : signaturesOk p mode = true
 
@@ -45,20 +44,21 @@ theorem Admitted.defined (h : Admitted p table A mode) (view : View (Input p) O)
     exact ⟨i⟩
   legal := ⟨h.gate.complete.2.1, _, h.priced⟩
   total i := by
-    obtain ⟨_, o, _, exact, _⟩ := h.gate.sound i.declared i.typed
+    obtain ⟨_, o, _, exact⟩ := h.gate.sound i.declared i.typed
     exact ⟨_, ⟨fun _ => none, 0⟩, _, h.priced.code ▸ ((exact _).2 _).mpr ⟨0, rfl⟩, rfl⟩
   safe i := by
     rintro ⟨H, bad⟩
+    obtain ⟨_, _, _, exact⟩ := h.gate.sound i.declared i.typed
     rw [h.priced.code] at bad
-    exact bad (SierraSteps.finishes (h.gate.tree i.declared i.typed H) fun _ _ => trivial)
+    exact bad (SierraSteps.finishes (exact H).1 fun _ _ => trivial)
 
 /-- **The one outcome of a call.** Every context, allocation and permitted result shows it. -/
 theorem Admitted.answer (h : Admitted p table A mode) (i : Input p) :
-    ∃ o, Semantic.Allowed p i.f o mode ∧
+    ∃ o, Typing.Allowed p i.f o mode ∧
       ∀ s, (sierra (meaning p) (readout p mode)).possible table i s ↔ s = .outcome o := by
   have ok := List.all_eq_true.mp h.signatures i.f i.declared
   simp only [Bool.and_eq_true] at ok
-  obtain ⟨_, o, allowed, exact, _⟩ := h.gate.sound i.declared i.typed
+  obtain ⟨_, o, allowed, exact⟩ := h.gate.sound i.declared i.typed
   have read := fun x => readout_render (i := i) allowed x (shape_of_allowed ok.2 allowed x)
   refine ⟨o, allowed, fun s => ⟨?_, ?_⟩⟩
   · rintro ⟨H, vs, run, rfl⟩

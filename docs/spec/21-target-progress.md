@@ -17,10 +17,11 @@ proved for a smaller class, `planned` in
 
 - The theorems are checked by the Lean kernel. That a given program is in a class is **evaluated**: Lean's
   interpreter runs `enroll` and `planned`. On each route 20 corpus programs pass. There is no kernel-checked
-  instance for a compiled program.
-- The typing gate is narrow. 2 of the 20 programs are accepted only because the gate knows the names of
-  their types, and 11 of the 20 are refused if one unused function is added (section 21.6, “How general
-  the class is”).
+  instance for a compiled program. Evaluation in the kernel does not work today: the backend checker and the gas
+  solver look declarations up in a `Std.HashMap`, whose index depends on the unknown word size of the platform.
+- The typing gate is narrow. 1 of the 20 programs is accepted only because the gate knows the identifier of
+  its user enum. 11 of the 20 are refused if an unused function without a range-check pointer is added. The
+  metered class accepts only listed panic result types (section 21.6, “How general the class is”).
 - The view does not tell two panics apart. “Overflow”, “division by zero” and an exhausted gas counter inside
   the program are one observation (section 21.2).
 
@@ -38,10 +39,11 @@ No receipt uses this chapter and no release count changes.
 | `Target/Duty*` | For each libfunc with code, the advice and the proof that its fragment runs |
 | [`Target/Controls`](../../spec/HairyCairoSpec/Target/Controls.lean), [`ControlsRange`](../../spec/HairyCairoSpec/Target/ControlsRange.lean), [`ControlsDuty`](../../spec/HairyCairoSpec/Target/ControlsDuty.lean) | Examples and counterexamples on encoded instructions, and for the advice |
 | [`Target/Artifact`](../../checker/HairyCairoChecker/Target/Artifact.lean) | Artifacts, inputs, `Whole`, and the link to `air.range_check` |
+| [`Target/Typing`](../../checker/HairyCairoChecker/Target/Typing.lean) | The typing gate: every function has one outcome per call, with result types read from the declarations |
 | [`Target/Readout`](../../checker/HairyCairoChecker/Target/Readout.lean) | From returned cells to an outcome |
-| [`Target/Sierra`](../../checker/HairyCairoChecker/Target/Sierra.lean) | What the semantic gate gives for the Sierra side |
+| [`Target/Sierra`](../../checker/HairyCairoChecker/Target/Sierra.lean) | What the typing gate gives for the Sierra side |
 | [`Target/Contain`](../../checker/HairyCairoChecker/Target/Contain.lean), [`ContainControls`](../../checker/HairyCairoChecker/Target/ContainControls.lean) | An accepted run stays in the code and returns in its frame, and why each check is needed |
-| [`Target/Reflect`](../../checker/HairyCairoChecker/Target/Reflect.lean) | Backward preservation, and the class of the semantic gate |
+| [`Target/Reflect`](../../checker/HairyCairoChecker/Target/Reflect.lean) | Backward preservation, and the class of the typing gate |
 | [`Target/Metered`](../../checker/HairyCairoChecker/Target/Metered.lean) | The same for the gates that follow the gas counter |
 | [`Target/Advise`](../../checker/HairyCairoChecker/Target/Advise.lean) | The table from libfunc implementations to advice |
 | [`Target/Realize`](../../checker/HairyCairoChecker/Target/Realize.lean) | The check `planned` and the theorem `Covered.whole` |
@@ -105,7 +107,7 @@ the checked solver on the program and the table. Nothing in the artifact enters 
   shows that there is one choice.
 
 Without `Priced` an artifact can choose the constants that its own source returns. Change the 300 in
-`gas_balance` alike in the code, the certificate and the amounts, and the semantic gate still accepts.
+`gas_balance` alike in the code, the certificate and the amounts, and the typing gate still accepts.
 The classes refuse it (section 21.8).
 
 The table names the SHA-256 of its Sierra file. Comparing it with the file is the caller's duty, because
@@ -147,7 +149,7 @@ outcomes and runs without end (`sierra_stuck`, `sierra_diverges`).
 
 ## 21.5 What is proved for real programs
 
-`Admitted` means that `Semantic.check` accepts and `signaturesOk` holds. The second check compares the
+`Admitted` means that `Typing.check` accepts and `signaturesOk` holds. The second check compares the
 declared sizes with the decoded types and reads no CASM.
 
 | Theorem | Content |
@@ -195,7 +197,7 @@ The proof has three steps.
 
 `enroll` and `enrollMetered` decide the two classes and return the proof.
 
-- `Covered`: `contained`, `Priced`, `Semantic.check` and `signaturesOk`. No premise on the input.
+- `Covered`: `contained`, `Priced`, `Typing.check` and `signaturesOk`. No premise on the input.
 - `Metered`: `contained`, one of the two gates of `Funded`, and `meteredOk`. `Priced` follows from the solver
   receipt that these gates take. **Premise on the input:**
   the counter plus the published headroom is below `2^64`. `Metered.callable` proves that every
@@ -249,7 +251,7 @@ Two Sierra premises turned out too weak for completion.
 | **`Metered`**, recursive call graph | 5 |
 | **In a class** | **33** |
 | Contained, but not typed by any gate | 23 |
-| Typed by the semantic gate, but `rcSegment` fails: `i8_math`, `i128_ops`, `sint_ops`, `tuple_struct` | 4 |
+| Typed by the typing gate, but `rcSegment` fails: `i8_math`, `i128_ops`, `sint_ops`, `tuple_struct` | 4 |
 | Not typed, and `flowOk` fails | 18 |
 | Not typed, and `noTail` fails | 12 |
 | Not typed, and `rcSegment` fails | 10 |
@@ -258,7 +260,8 @@ The parts are tried in the order `flowOk`, `growthOk`, `noTail`, `insideOk`, `rc
 counted at the first one that fails.
 The gate reports one reason for each untyped program. The most common are an unsupported parameter
 or return type (18), no typing rule for `alloc_local` (6), for `get_builtin_costs` (4), for
-`try_into_circuit_modulus` (4) and an untyped callee (4).
+`try_into_circuit_modulus` (4) and an untyped callee (4). These are the reasons of the first analysis,
+which requires unique results.
 
 A program that is contained but not typed still has the alternative “or an ill-typed Sierra run”. It
 is not covered.
@@ -281,40 +284,54 @@ recursion.
 
 ### How general the class is
 
-The corpus counts say little about other programs, because the typing gates are narrow. Every program of a
-class was compiled again in two variants. Both routes gave the same result.
+The corpus counts say little about other programs. Two more measurements test how much a class depends on
+names, on types and on unrelated code. Both routes gave the same result.
+
+**Variants of the corpus.** Every program of a class was compiled again.
 
 | Variant | In a class, of 33 | `planned`, of 20 |
 | --- | --- | --- |
-| Another crate name | 31 | 18 |
-| One more function, `fn added(x: felt252) -> felt252`, that nobody calls | 11 | 9 |
+| Another crate name | 32 | 19 |
+| One more function that nobody calls, `fn added(x: u64, y: u64) -> bool` | 25 | 20 |
+| One more function that nobody calls, `fn added(x: felt252) -> felt252` | 11 | 9 |
 
-**Names.** `match_enum` and `struct_option` lose their class when only the crate name changes.
-`AutomaticRegistry.shapeTag` and `AutomaticOutcome.point64` contain the type ids of `Shape` and `Point` from
-these two programs, and an id is a hash of the full name. These are closed kinds. They were there before
-this chapter and they do not cover user enums or structs in general. **Counted without them, `planned` holds for 18 programs and
-31 are in a class.**
-
-**Panics.** The 11 programs that stay in the second variant are those of the class with unique results.
-The policy for panicking programs (`AutomaticOutcome.legacyLayout`) also fixes the types of the other
-functions, and for programs with more than one panicking result type it is a list of known shapes. A
-more general layout exists there, but it is not a semantic policy yet. The gates that follow the gas
-counter refuse the added function in all 8 metered programs.
-
-These one-line programs were tried by hand on the `rust` route with Cairo 2.22.0.
+**Programs of one line.** `shapes` in [check_target.py](../../tools/check_target.py) has 86 of them: the
+same operations on each of the 11 integer types, and one possible panic in front of several result types.
+47 are `planned`.
 
 | Program | Result |
 | --- | --- |
-| `u32 + u32`, `u256 + u256`, `i32 < i32`, `u32 -> Option<u8>` | `planned` |
-| `x + 1` for `u32` | Not typed: no rule for `bounded_int_trim_max` |
-| `match` on an enum with a `u32` and a `u64` variant, as a parameter | Not typed |
-| Signed `x + y` or `x - y`: `i8`, `i32`, `i64`, `i128` | Not typed. Except for `i128`, `rcSegment` fails too. |
-| `felt252 -> Option<T>` for `u8`, `u16`, `u64`, `u128`, `i8` | Typed, but `rcSegment` fails |
-| `felt252 -> u256`, `i16 -> Option<i8>` | Typed, but `rcSegment` fails |
+| `x + y`, `x - y`, `x * y`, `x / y`, `x % y` on `u8`, `u16`, `u32`, `u64` and `u128` | `planned` |
+| `x + y` and `x * y` on `u256`; `x + y`, `x - y` and `x * y` on `i128` | `planned` |
+| `x < y` on every integer type | `planned` |
+| `u32 + u32`, then a result of type `felt252`, `bool`, `(u32, u32)`, `(u8, u64)` or `Option<u32>`; `u32 -> Option<u8>` | `planned` |
+| `x / y` and `x % y` on `u256` | `Covered`, but `u256_safe_divmod` and `u256_is_zero` have no advice |
+| `x + y` and `x - y` on `i8`, `i16`, `i32`, `i64`; `i8 * i8`; `felt252 -> Option<T>` for every integer type; `i16 -> Option<i8>` | Typed, but `rcSegment` fails |
+| `x * y` on `i16`, `i32`, `i64` | No typing rule for this `downcast`, and `rcSegment` fails |
+| `x + 1` on every integer type | Not typed. For most types there is no rule for `bounded_int_trim_max` |
+| `u256 - u256`; `u32 + u32` in front of `assert!` with result `()` | Not typed |
 
-So the limit of `rcSegment` is not about four corpus programs. It excludes `*_try_from_felt252`,
-`u128s_from_felt252`, the `downcast` from `i16` to `i8`, and the signed additions and subtractions of the
-table except `i128`.
+These are the limits that the measurements show.
+
+- **One user type has a literal identifier.** `AutomaticRegistry.shapeTag` is the type id of `Shape` in
+  `match_enum`, and an id is a hash of the full name. This closed kind is older than this chapter. User enums in
+  general are not typed. **Counted without `match_enum`, `planned` holds for 19 programs and 32 are in a
+  class.** Other literal ids are those of core types: tuples, `bool`, `u256` and similar.
+- **Every function must have a supported signature.** In a program that can panic, a function without a panic
+  result must take and return a range-check pointer. `felt252 -> felt252` does not, so adding it removes all
+  14 `family` programs and all 8 metered ones. The programs that stay are the 11 with unique results.
+- **The metered gates know a list of panic result types.** One loop: `felt252`, `u16` and `u256`, with the
+  panic words of the corpus program (`ChargedLayout.shapeAt`). A call graph: `u32`, `u64`, `bool`, `felt252`
+  and four tuples of these (`ChargedNetworkLayout.known`). All 8 metered programs are accepted through these lists. They
+  also refuse both added functions.
+- **`rcSegment`** excludes `*_try_from_felt252`, `u128s_from_felt252`, the `downcast` from `i16` to `i8`, and
+  the signed additions and subtractions of the table except `i128`.
+
+`Typing.check` replaces `Semantic.check` here for this reason. `Semantic.check` compares the panic result type
+with literal ids too (`AutomaticOutcome.legacyLayout`), so it accepts `u32 + u32` and refuses `u8 + u8`. The
+typing gate reads the type from its declaration. It still requires that every user type id is the hash of its
+name, and that a panic result is named `core::panics::PanicResult`. It accepts the same 29 corpus programs.
+
 `enumTree_serves` is a lemma about the advice for a `match` with any number of variants. It is not a claim that
 such programs are in the class.
 
@@ -353,7 +370,7 @@ artifact it checks the following.
    one too small, a call past the code, a statement end one too early, and a failed segment check.
    An altered call can still enter an instruction. Then the kernel refuses it.
 2. The view reads the outcome of the entry back, and altered cells as something else. For the 29
-   programs of the semantic gate the values are compared with the recorded 2.22.0 run: 27 agree, 1
+   programs of the typing gate the values are compared with the recorded 2.22.0 run: 27 agree, 1
    panics in both (contents not compared) and 1 takes a gas argument and is not compared.
 3. Accepted runs exist. `accept` decides `Accepts` for a finite image and returns the proof
    (`shown_possible`), so these are members of `possible` on real programs.
@@ -364,17 +381,25 @@ artifact it checks the following.
    one, the plan without weights, without token claims (where a product is verified) and without array
    room (where an array grows) must each be refused.
 6. The reference prover itself is executed (`follow`, which returns the proof of the run) and compared with
-   the 2.22.0 runner: the results, the words of the panic payload and the number of range checks. 215 calls
-   on each route agree, 55 of them panics. They use reviewed inputs and extreme and random integers for the
-   functions of the 20 planned programs. Two kinds of function are left out: helpers that only build a panic
-   (the runner reports addresses, and the payload is compared in the callers) and `gas_balance`, whose
-   function takes a gas counter. Memory is not compared cell by cell.
-7. An artifact that proposes its own gas amounts is refused, although the semantic gate accepts it. This
+   the 2.22.0 runner: the results, the words of the panic payload and the number of range checks. On each
+   route 346 calls of the 20 planned corpus programs agree, 94 of them panics, and 742 calls of the 47 planned
+   programs of one line, 215 of them panics. Besides the reviewed inputs, every function with a
+   parameter gets 6 extreme and 10 random vectors, for all parameter types: integers, `bool`, bounded
+   integers, structs and enums.
+   Limits:
+   - Nobody chose inputs to reach each panic. `wide_mul::mix` never panics here, and cannot: its sum is always
+     below `2^256`.
+   - Two kinds of function are left out: helpers that only build a panic (the runner reports addresses, and the
+     payload is compared in the callers) and `gas_balance`, whose function takes a gas counter.
+   - Memory is not compared cell by cell.
+7. A program that can panic is refused if its panic results are renamed to another module.
+8. An artifact that proposes its own gas amounts is refused, although the typing gate accepts it. This
    needs a program without gas withdrawals that returns an amount: `gas_balance`.
-8. Each program of a class is compiled again under another crate name and with one more function.
+9. Each program of a class is compiled again in the three variants, and the 86 programs of one line are
+   classified (section 21.6).
 
 `make test-target` runs all of this as part of `make check`. It fails if a program changes its class, its
-`planned` result or its behaviour in a variant.
+`planned` result or its behaviour in a variant, or if a program of one line does.
 
 | Memories, 33 programs | `rust` | `haskell` |
 | --- | --- | --- |
@@ -425,8 +450,13 @@ python3 -I tools/check_target.py --hs "$(cd hs && cabal list-bin --offline hc-hs
    source.
 2. **Recursion and loops.** The weight must depend on the gas counter instead of the statement. This
    also needs `Defined` over the restricted inputs of `Metered`.
-3. **A larger class.** First a typing rule for user enums and structs that does not know names, and a
-   panic policy that does not fix the other functions. Then the range-check segment check for conversions
+3. **A larger class.** A typing rule for user enums that does not know names, helpers without a range-check
+   pointer in programs that can panic, and a rule for `bounded_int_trim_max`. The metered gates should
+   read panic result types from the declarations, as the typing gate does. Then the range-check segment check for conversions
    from `felt252` and for signed arithmetic. The others need typing rules or calls into the word after the
    code.
 4. **The real runner.** Compare the memory of `prover` with that of the 2.22.0 runner.
+5. **Panic data.** A Sierra meaning of `array_append` that mentions the written cells, so that the view can
+   distinguish two panics.
+6. **An instance in the kernel.** Prove that the hash map lookups equal list lookups, or check a small program
+   by a route that does not use them.
