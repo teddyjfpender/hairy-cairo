@@ -401,7 +401,7 @@ def pickJustification {f : Nat → Prop} (zero : f 0) (sub : ∀ n, f n → coin
   init := by
     rintro _ _ w ok _ _ _ _ rfl
     exact ⟨(), _, trivial, rfl, fun _ => trivial, pick_starts ok⟩
-  starts _ _ _ _ := ⟨_, rfl⟩
+  starts _ _ _ _ _ := ⟨_, rfl⟩
   prepare := by rintro _ _ w ok _ _ _ _ rfl; exact ⟨(), _, trivial, rfl, pick_starts ok⟩
   step ok _ _ _ _ _ _ _ _ _ hn _ r _ :=
     pick_local sub zero (require_nil.mp (Checker.node_ok ok hn)) r

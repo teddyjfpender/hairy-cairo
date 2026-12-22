@@ -69,8 +69,10 @@ structure Justification (c : Checker P Q A) (S : Machine P I E R) (T : Machine Q
   init : ∀ {p q w}, c.refusals p q w = [] → ∀ i t y, T.accepts q i t → T.start q i t y →
     ∃ v x, S.accepts p i v ∧ S.start p i v x ∧ (T.honest q i t → S.honest p i v) ∧
       (meaning p q w i v t).Starts w y x
-  /-- HONEST. Every honest choice has a start. -/
-  starts : ∀ {p q w}, c.refusals p q w = [] → ∀ i t, T.honest q i t → ∃ y, T.start q i t y
+  /-- HONEST. Every honest choice has a start, given that every honest source choice has one. An
+  invocation of a function that does not exist has none on either side. -/
+  starts : ∀ {p q w}, c.refusals p q w = [] → ∀ i, (∀ v, S.honest p i v → ∃ x, S.start p i v x) →
+    ∀ t, T.honest q i t → ∃ y, T.start q i t y
   /-- HONEST. An honest target choice exists for each honest source start. -/
   prepare : ∀ {p q w}, c.refusals p q w = [] → ∀ i v x, S.honest p i v → S.start p i v x →
     ∃ t y, T.honest q i t ∧ T.start q i t y ∧ (meaning p q w i v t).Starts w y x
@@ -126,7 +128,9 @@ include r in
 theorem safe (ok : c.refusals p q w = []) (d : Defined S.semantics p) (i : I) :
     ¬ T.semantics.honest q i none := by
   rintro ⟨t, ht, none | ⟨y, st, bad⟩⟩
-  · obtain ⟨y, h⟩ := r.starts ok i t ht; exact none y h
+  · have source : ∀ v, S.honest p i v → ∃ x, S.start p i v x := fun v hv =>
+      Classical.byContradiction fun h => d.safe i ⟨v, hv, .inl fun x hx => h ⟨x, hx⟩⟩
+    obtain ⟨y, h⟩ := r.starts ok i source t ht; exact none y h
   · obtain ⟨v, x, _, sx, hon, rel⟩ := r.init ok i t y (T.honest_accepts ht) st
     exact bad (r.settles ok d ht (hon ht) sx rel)
 

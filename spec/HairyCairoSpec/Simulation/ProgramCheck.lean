@@ -439,7 +439,7 @@ def justification : Justification checker S T where
   init ok i mem y _ hy := by
     refine ⟨(), _, trivial, rfl, fun _ => trivial, ?_⟩
     exact start_ok ok hy
-  starts _ _ _ _ := ⟨_, rfl⟩
+  starts _ _ _ _ _ := ⟨_, rfl⟩
   prepare ok i _ x _ hx := ⟨_, _, rfl, rfl, by cases hx; exact start_ok ok rfl⟩
   step ok i v mem k n c fs y x hn ch r _ := by
     obtain ⟨⟨n', hn', hx, hy, l⟩, gas, fp, stack, clock, hon⟩ := r

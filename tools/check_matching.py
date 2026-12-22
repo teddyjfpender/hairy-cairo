@@ -1,0 +1,149 @@
+"""Check block-level Lowered programs against Sierra with relocation witnesses.
+
+Compile every corpus program with the native compiler, produce a witness, and require that both
+`LirSierra.check` and the relocation checker accept the pair (docs/spec/22-simulation.md section
+22.9). Then forge the witness and the Sierra program in every accepted pair, and replay the
+program forgeries of check_lir.py. This suite is not part of `make check` and changes no receipt.
+"""
+
+from __future__ import annotations
+
+import argparse
+from collections import Counter
+from hashlib import sha256
+import json
+import os
+from pathlib import Path
+import subprocess
+import sys
+import tempfile
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+from _common import REPO, UPSTREAM_VERSION  # noqa: E402
+import check_lir  # noqa: E402
+from check_lir import data, inventory, require, run, sha  # noqa: E402
+
+# These change the blocks and the Sierra program alike, so one still translates the other. What they
+# break is typing, linearity or stack placement of both. LirSierra.check refuses them. Relocation
+# makes no claim about those properties, and a run that depends on them fails `Defined`.
+CHANGED_ALIKE = {
+    "field_add/alias-both", "field_add/leak-both", "field_add/forge-rename",
+    "felt_arith/wrong-return-arity", "match_enum/wrong-layout-match_enum",
+    "match_enum/wrong-call-arity", "loop_sum/narrow-inferred-range",
+    "loop_sum/checked-range-token", "recursion_fib/forge-enable_ap_tracking",
+    "panic_path/wrong-layout-panic_path", "bounded_guarantees/wrong-token-range",
+}
+# Each of these must be exercised at least once.
+FORGERIES = {
+    "format", "no-entries", "missing-entry", "wrong-entry", "dangling", "self-loop", "missing-arm",
+    "swapped-arms", "flat-target-rank", "flat-source-rank", "idle-claim", "false-move",
+    "wrong-resume", "forgotten-variable", "invented-variable", "crossed-variables",
+    "wrong-statement", "target-operation", "target-operands", "target-results", "target-branch",
+    "target-jump", "target-return", "target-callee", "target-parameters", "target-entry",
+}
+
+
+def examine(folders, *flags):
+    """One Lean process for all folders."""
+    result = subprocess.run(
+        ["lake", "env", "lean", "--run", "../tools/check_matching.lean", *flags, *map(str, folders)],
+        cwd=REPO / "checker", capture_output=True, text=True, timeout=3600, env=os.environ)
+    require(result.returncode == 0, f"check_matching.lean: {result.stderr[-800:] or result.stdout[-800:]}")
+    rows = [json.loads(line) for line in result.stdout.splitlines()]
+    require(len(rows) == len(folders), "missing verdict")
+    return rows
+
+
+def compile_all(args, names, mode, work):
+    """Native artifacts of each program. A refused compilation has to leave no files."""
+    result = {}
+    for name in names:
+        folder = work / f"{mode}-{name}"
+        folder.mkdir()
+        source = folder / "program.cairo"
+        source.write_bytes(names[name])
+        lir, sierra, cert = (folder / f"{k}.json" for k in ("lir", "sierra", "cert"))
+        cmd = [args.hs, "compile-cairo", source, "-o", sierra, "--frontend", "native", "--lir", lir,
+               "--lir-cert", cert, "--target-cairo", UPSTREAM_VERSION,
+               *([] if mode == "metered" else ["--no-gas"])]
+        if name == "boxed_enum_gas" and mode == "unmetered":
+            run(*cmd, reject=True, native=True)
+            continue
+        run(*cmd, native=True)
+        result[name] = folder
+    return result
+
+
+def program_forgeries(case, folder, work):
+    """The pairs that check_lir.py refuses, except those that only touch its certificate."""
+    lir, sierra, cert = (json.loads((folder / f"{k}.json").read_bytes()) for k in ("lir", "sierra", "cert"))
+    docs = [lir, sierra, cert]
+    pairs = []
+    for label, index, keys, value in check_lir.mutations(case, *docs):
+        if index < 2:
+            bad = list(docs)
+            bad[index] = check_lir.mutate(bad[index], keys, value)
+            pairs.append((label, bad[0], bad[1], cert))
+    pairs += [(label, s, t, cert) for label, s, t, _ in check_lir.joint_mutations(case, *docs)]
+    pairs += [(label, s, t, c) for label, s, t, c, _ in check_lir.placement_mutation(case, *docs)]
+    for i, (label, s, t, c) in enumerate(pairs):
+        out = work / f"forged-{folder.name}-{i}"
+        out.mkdir()
+        raw = data(s), data(t)
+        (out / "lir.json").write_bytes(raw[0])
+        (out / "sierra.json").write_bytes(raw[1])
+        (out / "cert.json").write_bytes(data(dict(c, lir_sha256=sha(raw[0]), sierra_sha256=sha(raw[1]))))
+        yield f"{case}/{label}", out
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--hs", required=True, type=Path)
+    parser.add_argument("--suite", choices=["focused", "corpus"], default="focused")
+    parser.add_argument("--report", type=Path)
+    args = parser.parse_args()
+    args.hs = args.hs.resolve()
+    sources = inventory(UPSTREAM_VERSION)
+    names = {n: sources[n] for n in (check_lir.FOCUS if args.suite == "focused" else sorted(sources))}
+    failures, seen, totals, rows, digest = [], Counter(), Counter(), [], sha256()
+    with tempfile.TemporaryDirectory(prefix="hc-matching-") as tmp:
+        work = Path(tmp)
+        for mode in ("metered", "unmetered"):
+            folders = compile_all(args, names, mode, work)
+            for (name, folder), row in zip(folders.items(), examine(folders.values())):
+                row.pop("dir")
+                rows.append({"program": name, "mode": mode, **row})
+                if row["replay"] != "accepted" or row.get("refusals") != [] or row["wrong"]:
+                    failures.append(f"{name} {mode}: {row}")
+                    continue
+                seen.update(row["refused"])
+                totals.update({k: row[k] for k in ("rows", "nodes", "live", "still", "calls", "micros")})
+                totals["programs"] += 1
+                for k in ("lir", "sierra"):
+                    digest.update((folder / f"{k}.json").read_bytes())
+            forged = [f for name in check_lir.FOCUS if name in folders
+                      for f in program_forgeries(name, folders[name], work)]
+            for (label, _), row in zip(forged, examine([f for _, f in forged], "--verdicts")):
+                if row["replay"] == "accepted":
+                    failures.append(f"{label} {mode}: accepted by LirSierra.check")
+                kind = next((k for k in ("unreadable", "unproduced") if k in row), None)
+                accepted = kind is None and not row["refusals"]
+                totals["forged_" + (kind or ("changed_alike" if accepted else "refused"))] += 1
+                if accepted != (label in CHANGED_ALIKE):
+                    failures.append(f"{label} {mode}: {'accepted' if accepted else 'refused'}, "
+                                    f"LirSierra says {row['replay'][:120]!r}")
+    if missing := sorted(FORGERIES - seen.keys()):
+        failures.append(f"never exercised: {missing}")
+    report = {"target": UPSTREAM_VERSION, "suite": args.suite, "totals": dict(sorted(totals.items())),
+              "forgeries": dict(sorted(seen.items())), "inputs_sha256": digest.hexdigest()}
+    print(json.dumps(report, indent=1))
+    if args.report:
+        args.report.write_text(json.dumps({**report, "programs": rows}, indent=1) + "\n")
+    require(not failures, "\n".join([f"{len(failures)} failures", *failures[:40]]))
+
+
+if __name__ == "__main__":
+    try:
+        main()
+    except (ValueError, OSError, subprocess.TimeoutExpired) as exc:
+        sys.exit(str(exc))

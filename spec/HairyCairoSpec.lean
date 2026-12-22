@@ -144,3 +144,4 @@ import HairyCairoSpec.Refine.AutomaticRelational
 import HairyCairoSpec.Simulation.Controls
 import HairyCairoSpec.Simulation.ControlsCasm
 import HairyCairoSpec.Simulation.ControlsProgram
+import HairyCairoSpec.Simulation.ControlsRelocate

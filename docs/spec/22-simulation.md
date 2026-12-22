@@ -2,14 +2,15 @@
 
 The library in [`spec/HairyCairoSpec/Simulation/`](../../spec/HairyCairoSpec/Simulation/) turns
 local matching facts about one pass into `Preserves` from the
-[source contract](17-source-assurance.md) for a whole program. It knows nothing about Cairo. CASM
-and Sierra are instances.
+[source contract](17-source-assurance.md) for a whole program. The core knows nothing about Cairo.
+CASM, Sierra and placed Lowered code are instances.
 
-**Status.** The transition systems, both directions, composition, the CASM and Sierra instances, the
-theorem from local checks to whole programs, and the controls are proved. The witness envelope is
-defined and checked in Lean. No parser reads it, and neither the Haskell nor the Rust compiler emits
-it. No existing validator has been moved to the library, no receipt depends on it, and it changes no
-release count.
+**Status.** The transition systems, both directions, composition, the instances, the theorem from
+local checks to whole programs, and the controls are proved. One real pass, Lowered blocks to
+Sierra, has been validated through the library on the Cairo 2.22.0 corpus (section 22.9). The
+witness envelope is defined and checked in Lean. No parser reads it, and neither the Haskell nor the
+Rust compiler emits it. The existing validators are unchanged and still decide every receipt. No
+receipt depends on the library, and it changes no release count.
 
 This is unrelated to the test interpreter `HairyCairoChecker.Simulation`, which runs Sierra to
 compare results.
@@ -145,6 +146,10 @@ under one choice, `det` is false and cannot be dropped (`determinacy_needed`). T
 choice into the prover's choice (22.4) or prove the same kind of obligation with the source driving
 (`Justification.Forward`).
 
+`Justification.starts` asks for an honest target start only at inputs where every honest source
+choice has one. A real program has no start for an invocation of a function it does not contain, so
+the unconditional form could not be satisfied. `Defined` excludes those inputs.
+
 ### The local obligation
 
 `Meaning.Local` concerns one node and one pair of related states. Either
@@ -249,7 +254,8 @@ grammar for further proposed invariants is not defined.
 
 All are theorems in [`Controls`](../../spec/HairyCairoSpec/Simulation/Controls.lean),
 [`ControlsCasm`](../../spec/HairyCairoSpec/Simulation/ControlsCasm.lean) or
-[`ControlsProgram`](../../spec/HairyCairoSpec/Simulation/ControlsProgram.lean).
+[`ControlsProgram`](../../spec/HairyCairoSpec/Simulation/ControlsProgram.lean). Those for section
+22.9 are listed there.
 
 | Theorem | What it shows |
 | --- | --- |
@@ -284,7 +290,129 @@ has registers and hinted decrements, and keeps its frames in the prover's memory
 All these programs and languages were written for the controls. They show that the
 definitions can be satisfied and that they discriminate. They are not evidence about the compiler.
 
+## 22.9 Lowered blocks against Sierra
+
+This section takes an existing result, `LirSierra.check` with `backward` and `backward_ill`
+([ADR 0047](../adr/0047-placed-lir.md)), and derives it again through the library in two ways. The
+existing validator still decides every receipt.
+
+### The same claim
+
+`Lowered` gives resolved Lowered code a step relation. `lowered_returns` and `lowered_ill` prove that
+it agrees with the big-step relations `Returns` and `IllTyped`. `lowered_twin` relates it to Sierra
+in lock step (`Twin`), and `placed_twin` applies that to every translation that `LirSierra.check`
+accepts. `placed_returns` and `placed_ill` are the old theorems with their converses.
+
+The new statement also covers stuck states, divergence, events and outcomes. For an accepted
+translation, `Twin.same` makes all four agree without assuming that the source is defined.
+
+It keeps the weakness of the original. The meaning of the Lowered program is read off the linear
+stream that `replay` builds from the blocks. An error in `replay` that also occurs in the Sierra
+program is therefore invisible to both proofs.
+
+### A stronger claim
+
+`Matching.Blocks` gives the blocks a meaning of their own: their own order, their own variable
+names, and an explicit jump for every `goto`. The Sierra program is a second `Listing`, and
+`listing_code` proves that its meaning is `strictMeaning`, the one used by the downstream kernel. An
+untrusted witness in the format of 22.7 (`hc-cert/relocate/v1`) pairs statements and live variables.
+
+```lean
+theorem blocks_preserved (ok : Relocate.checker.refusals s (listing p) w = [])
+    (parsed : V1.Sierra.parse j = .ok p) (quiet : …) (d : Defined … s) (settled : … Settled s) :
+    Preserves … (target …).semantics s p
+```
+
+It holds for all metadata, invocations, arguments and prover contexts, at any call depth. `quiet`
+says that `jump` and `branch_align` show no event. The block order, slot numbers, fallthrough and
+alignment chosen by `replay` are no longer trusted.
+
+Both sides still share the following. An error here is not detected.
+
+- `declarations` and `body`, which read the declarations and blocks from JSON.
+- The relation of each operation. The source uses the relation that the *target* has at the site
+  given by the address of the operation, because gas amounts and guarantee pairing are defined per
+  statement.
+- `function_call`, `coupon_call` and `dummy_function_call`, which have the same meaning in
+  `strictMeaning`. The checker does not tell them apart.
+
+### Comparison
+
+| | `LirSierra` | Library, same claim | Library, blocks |
+| --- | --- | --- | --- |
+| Finished runs, ill-typed runs | Target to source. `Core.Lir` also has the converse | Both directions | Both directions |
+| Stuck runs, divergence, events, outcomes | Not stated | Equal | Preserved |
+| Premises on the source | None | None for `Twin.same` | `Defined` and `Settled` |
+| Linearisation and slot numbering | Trusted as the definition of the source | The same | Checked |
+| Typing, linearity, stack placement, tracking of `ap` | Checked | By `LirSierra.check` | No claim |
+| Simulation proof | 242 lines in `Core/Lir` | 689 lines in `Lockstep` and `Lowered` | 771 lines in `Relocate` and `RelocateSound`, 363 in `Blocks` |
+
+The library does not make this proof shorter. Most of the first derivation is the step relation and
+its agreement with the big-step one. The second has no big-step counterpart to compare with, and its
+checker is not specific to this pass: it applies to any pass between two listings that keeps the
+operations, moves them, renames variables and changes silent jumps.
+
+`blocks_preserved` is not a replacement for `LirSierra.check`. It needs `Defined` for the block
+program, which this work has not proved for any corpus program, and it says nothing about stack placement.
+
+### On compiled programs
+
+[`check_matching.py`](../../tools/check_matching.py) compiles programs with the native compiler,
+produces witnesses with an untrusted producer and checks them.
+
+| Cairo 2.22.0 corpus, both gas modes | |
+| --- | --- |
+| Program and mode pairs | 201. `boxed_enum_gas` does not compile without gas. |
+| Accepted by both checkers | 201 |
+| Block statements, nodes, live pairs | 49,970, 50,683, 263,063 |
+| Nodes at which one side stands still; calls | 5,424; 1,824 |
+
+Each accepted pair is then forged, one change at a time: 17 changes of the witness and 9 of the
+Sierra program, where the program has the feature concerned. Every one is refused, with an expected
+obligation.
+
+The program forgeries of `check_lir.py` give 157 further cases on the focused programs, all refused
+by `LirSierra.check`. For these a new witness is produced from the forged blocks.
+
+| Result | Cases |
+| --- | --- |
+| Refused by the witness checker | 100 |
+| Refused by the shared reader | 23 |
+| The producer finds no witness. This shows nothing about the checker. | 12 |
+| Accepted | 22 (11 forgeries in two modes) |
+
+The accepted ones change the blocks and the Sierra program in the same way, so one is still a
+translation of the other. They break typing, linearity or stack placement in both. The script lists
+them by name and fails if the list changes.
+
+### Controls
+
+In [`ControlsRelocate`](../../spec/HairyCairoSpec/Simulation/ControlsRelocate.lean), a recursive
+function that allocates and shows an event at each level:
+
+| Theorem | What it shows |
+| --- | --- |
+| `preserved`, `shows_levels` | All premises of `relocated` hold together, and the events are not empty |
+| `witness_refused` | Five single changes of the witness and their obligations |
+| `spinning_refused` | An alignment that jumps to itself is refused by the rank check alone, and is not preserved |
+| `echoing_wrong`, `echoing_refused` | A call to the wrong statement is not preserved, and is refused with every witness |
+| `lowered_same` | The premises of `lowered_twin` can be met |
+
+### What the library cannot express yet
+
+- **Optimizer passes.** `Relocate` keeps every operation. Removing, merging or reordering operations
+  needs another checker. The loop optimizer has not been attempted.
+- **Costs that may improve.** A pass that lowers gas changes the relation of `withdraw_gas`. There
+  is no notion of “at most this much”.
+- **Changed addresses.** Both sides allocate at the same addresses in the same heap. A pass that
+  changes allocation needs a relation between two heaps, which `Machine` allows but no pass uses.
+- **Defined sources.** Nothing derives `Defined` from the checks. It has to come from an all-path
+  proof, as in `sierra_settles`.
+- **Sierra to CASM.** The payload in 22.7 is still a draft.
+
 ```sh
 make lean
 make audit-axioms
+cd checker && lake build HairyCairoChecker.Matching.Blocks && cd ..
+python3 -I tools/check_matching.py --hs <hc-hs> --suite corpus
 ```

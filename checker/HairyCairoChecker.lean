@@ -40,6 +40,7 @@ import HairyCairoChecker.SierraCasm.RcPlan
 import HairyCairoChecker.SierraCasm.RcSound
 import HairyCairoChecker.LirSierra.Motion
 import HairyCairoChecker.LirSierra.Ranges
+import HairyCairoChecker.Matching.Blocks
 import HairyCairoChecker.Source.AddressReturn
 import HairyCairoChecker.Source.Addresses
 import HairyCairoChecker.Source.ConversionLaw
