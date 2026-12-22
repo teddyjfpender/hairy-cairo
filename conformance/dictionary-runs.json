@@ -1,0 +1,20 @@
+{"format": "hc-test/dictionary-runs-pin/v1", "upstream": "2.22.0", "columns": ["steps", "dictionaries", "reads", "forgeries_refused"],
+ "reference": {
+  "account_multisig": [1683, 2, 8, 16],
+  "dict_entries": [154, 1, 3, 15],
+  "dict_entry": [913, 1, 20, 15],
+  "dict_felt": [2414, 1, 43, 15],
+  "erc20_allowance": [915, 2, 24, 16],
+  "erc20_transfer": [690, 1, 21, 15],
+  "tx_nonce_hash": [1238, 1, 6, 15]
+ },
+ "native": {
+  "account_multisig": [1683, 2, 8, 16],
+  "dict_entries": [154, 1, 3, 15],
+  "dict_entry": [913, 1, 20, 15],
+  "dict_felt": [2414, 1, 43, 15],
+  "erc20_allowance": [915, 2, 24, 16],
+  "erc20_transfer": [690, 1, 21, 15],
+  "tx_nonce_hash": [1238, 1, 6, 15]
+ }
+}

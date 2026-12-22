@@ -647,7 +647,8 @@ class TestAutomaticCoverage(TestCase):
     def test_rule_must_belong_to_the_operation(self):
         """A packet or dispatch version on another operation is refused before any pin."""
         program = dict(statements=[{"Invocation": {"libfunc_id": {"id": 4}}}, {"Return": []}],
-                       libfunc_declarations=[dict(id={"id": 4}, long_id=dict(generic_id="enum_match_v2"))])
+                       libfunc_declarations=[dict(id={"id": 4}, long_id=dict(generic_id="enum_match_v2"))],
+                       type_declarations=[], funcs=[])
         raw = json.dumps(program).encode()
         proof = dict(kernel=True, scope="complete", format="hc-check/sierra-casm/v1", mode="metered",
                      proof_scopes={}, sierra_sha256=coverage.sha256(raw).hexdigest(),
@@ -663,7 +664,9 @@ class TestAutomaticCoverage(TestCase):
                                    runtime_return=dict(coverage.RANGE_RETURN, required=False)),
                 ownership=dict(coverage.OWNERSHIP, verified=False, writes=[], contract=dict(
                     coverage.OWNERSHIP_CONTRACT, verified=False, sites=None, makers=None, fresh=[]),
-                    append=dict(coverage.OWNERSHIP_APPEND, verified=False, fresh=[])),
+                    append=dict(coverage.OWNERSHIP_APPEND, verified=False, fresh=[]),
+                    calls=dict(coverage.OWNERSHIP_CALLS, verified=False, entries=[], fresh=[]),
+                    arena=dict(coverage.OWNERSHIP_ARENA, verified=False, entries=[], sites=[])),
                 discharges=[], discharge_theorems={}, contract_discharges=[], contract_theorems={},
                 assumed_contracts={}, assurance="in-model",
                 obligations=[], rows=[[4, "enum_match_v2", version], None]), rules)

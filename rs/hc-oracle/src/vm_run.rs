@@ -13,7 +13,9 @@ use std::sync::Arc;
 
 use anyhow::{Result, anyhow, ensure};
 use cairo_lang_runner::casm_run::{build_cairo_runner, run_function_with_runner};
-use cairo_lang_runner::{SierraCasmRunner, initialize_vm};
+use cairo_lang_runner::{
+    CairoHintProcessor, PreparedStarknetContext, SierraCasmRunner, initialize_vm,
+};
 use cairo_lang_sierra::program::Program;
 use cairo_lang_sierra_to_casm::metadata::MetadataComputationConfig;
 use cairo_lang_utils::ordered_hash_map::OrderedHashMap;
@@ -22,16 +24,18 @@ use cairo_vm::hint_processor::hint_processor_definition::{
     HintProcessor, HintProcessorLogic, HintReference,
 };
 use cairo_vm::serde::deserialize_program::ApTracking;
+use cairo_vm::types::builtin_name::BuiltinName;
 use cairo_vm::types::exec_scope::ExecutionScopes;
 use cairo_vm::types::relocatable::MaybeRelocatable;
 use cairo_vm::vm::errors::hint_errors::HintError;
 use cairo_vm::vm::errors::vm_errors::VirtualMachineError;
+use cairo_vm::vm::runners::builtin_runner::BuiltinRunner;
 use cairo_vm::vm::runners::cairo_runner::{ResourceTracker, RunResources};
 use cairo_vm::vm::vm_core::VirtualMachine;
 use serde::Serialize;
 use serde_json::{Value, json};
 
-use crate::run::{CasmProgram, CasmRun, prepare_casm, run_casm};
+use crate::run::{CasmProgram, CasmRun, prepare_casm, prepare_executable, run_casm};
 
 /// Step limit of a recorded run. No corpus program comes near it.
 const MAX_STEPS: usize = 10_000_000;
@@ -63,6 +67,19 @@ pub struct VmRun {
     pub trace: Vec<[usize; 3]>,
     /// Every hint that created a segment, in order.
     pub created: Vec<Creation>,
+    /// Number of temporary segments the run asked for. No cell points into one that was not joined.
+    #[serde(skip)]
+    pub temporary: usize,
+    /// The segment of the output builtin, if the run has one.
+    #[serde(skip)]
+    pub output: Option<usize>,
+}
+
+impl VmRun {
+    /// The number of steps inside the CASM program.
+    fn inside(&self) -> Result<u64> {
+        Ok(u64::try_from(self.trace.iter().filter(|row| row[0] >= self.header).count())?)
+    }
 }
 
 /// Runs the hints of `inner` and records which of them create segments.
@@ -127,7 +144,6 @@ impl ResourceTracker for Recorder<'_> {
 
 /// The cells of every segment of a finished run.
 fn cells(vm: &VirtualMachine) -> Result<Vec<Vec<Value>>> {
-    ensure!(vm.segments.num_temp_segments() == 0, "the run left a temporary segment");
     (0..vm.segments.num_segments())
         .map(|segment| {
             let size = vm
@@ -161,8 +177,61 @@ pub fn vm_run(program: &Program, entry_suffix: &str, casm: &CasmProgram) -> Resu
         None,
     )?;
     let function = runner.find_function(entry_suffix)?;
-    let (mut processor, prepared, header) =
-        prepare_casm(&runner, function, program, casm, MAX_STEPS)?;
+    let (processor, prepared, header) = prepare_casm(&runner, function, program, casm, MAX_STEPS)?;
+    let run = observe(processor, prepared, header, outcome)?;
+    ensure!(run.temporary == 0, "the run left a temporary segment");
+    if let CasmRun::Returned { steps, .. } = &run.outcome {
+        ensure!(
+            *steps == run.inside()?,
+            "the recorded run has {} steps, not {steps}",
+            run.inside()?
+        );
+    }
+    Ok(run)
+}
+
+/// Runs `casm` behind upstream's executable wrapper, which checks the segment arena before it
+/// ends, with an empty input. The entry has the signature of an executable. The outcome's values
+/// are the words the program appended to its output, with the pointers of the run relocated.
+///
+/// As upstream's own executor does, the run places all dictionaries after the first in temporary
+/// segments, which the hints of the wrapper's check then join.
+pub fn vm_run_executable(
+    program: &Program,
+    entry_suffix: &str,
+    casm: &CasmProgram,
+) -> Result<VmRun> {
+    let runner = SierraCasmRunner::new(
+        program.clone(),
+        Some(MetadataComputationConfig::default()),
+        OrderedHashMap::default(),
+        None,
+    )?;
+    let (processor, prepared, header) =
+        prepare_executable(&runner, program, entry_suffix, casm, MAX_STEPS)?;
+    let mut run = observe(processor, prepared, header, CasmRun::RunnerPanic)?;
+    let words = run
+        .output
+        .and_then(|segment| run.segments.get(segment))
+        .ok_or_else(|| anyhow!("an executable without an output segment"))?;
+    let values = words
+        .iter()
+        .map(|word| {
+            word.as_str().map(ToOwned::to_owned).ok_or_else(|| anyhow!("the output has a {word}"))
+        })
+        .collect::<Result<_>>()?;
+    // The wrapper asserts that the entry did not panic.
+    run.outcome = CasmRun::Returned { status: "success", values, steps: run.inside()?, gas: None };
+    Ok(run)
+}
+
+/// Runs a prepared program and writes down what the VM held.
+fn observe(
+    mut processor: CairoHintProcessor<'_>,
+    prepared: PreparedStarknetContext,
+    header: usize,
+    outcome: CasmRun,
+) -> Result<VmRun> {
     let data: Vec<MaybeRelocatable> =
         prepared.bytecode.iter().map(Felt252::from).map(MaybeRelocatable::from).collect();
     let data_len = data.len();
@@ -190,13 +259,6 @@ pub fn vm_run(program: &Program, entry_suffix: &str, casm: &CasmProgram) -> Resu
             ])
         })
         .collect::<Result<Vec<_>>>()?;
-    let inside = trace.iter().filter(|row| row[0] >= header).count();
-    if let CasmRun::Returned { steps, .. } = &outcome {
-        ensure!(
-            *steps == u64::try_from(inside)?,
-            "the recorded run has {inside} steps, not {steps}"
-        );
-    }
     Ok(VmRun {
         format: "hc-test/vm-run/v1",
         producer: format!("cairo-lang {}", crate::UPSTREAM_VERSION),
@@ -205,5 +267,12 @@ pub fn vm_run(program: &Program, entry_suffix: &str, casm: &CasmProgram) -> Resu
         segments: cells(&vm_runner.vm)?,
         trace,
         created,
+        temporary: vm_runner.vm.segments.num_temp_segments(),
+        output: vm_runner
+            .vm
+            .get_builtin_runners()
+            .iter()
+            .find(|builtin| builtin.name() == BuiltinName::output)
+            .map(BuiltinRunner::base),
     })
 }

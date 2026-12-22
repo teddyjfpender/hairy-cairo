@@ -77,10 +77,12 @@ CONTRACT_FIELDS = {"id", "family", "lean", "contract", "module", "theorem", "sco
 # aliases: receipt names of a contract whose rows other receipt fields carry.
 # requires: ids a contract never counts without.
 # status: what kind of run the contract is assumed for, when no proof enforces it.
+# assumes: one line per clause of the premise, printed whenever the id is on
+# (tools/check_trust_policy.lean compares the lines with the clauses).
 # companions: other scopes the same id closes from another statement of the same
 # premise, only together with other ids. `scopes` never lists them, so a contract
 # row cannot cite the id for them.
-OPTIONAL_FIELDS = {"aliases", "requires", "status", "companions"}
+OPTIONAL_FIELDS = {"aliases", "requires", "status", "assumes", "companions"}
 COMPANION_FIELDS = {"scopes", "requires", "contract", "theorem", "agreement"}
 EVIDENCE_FIELDS = {"repo", "rev", "file", "sha256"}
 MODEL_FIELDS = {"lean", "module", "theorem", "checker", "implies", "route", "evidence"}

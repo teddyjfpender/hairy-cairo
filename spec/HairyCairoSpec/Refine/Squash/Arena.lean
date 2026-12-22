@@ -36,6 +36,18 @@ def Registered (H : Heap) (rc arena last start : Felt) : Prop :=
     H rc.val = some index ∧ H (info.val + index.val*3) = some start ∧
     Alone H info count last start
 
+/-- A stronger link: every info slot that ends at `last` starts at `start`. Here no
+index is needed, because an end pointer names one start. A run with empty
+segments next to each other need not have it. A table that the wrapper's check
+accepted does (`WriteOnce.Arena.Log.validated`), and `Pinned.registered` gives
+`Registered` at every squash. -/
+def Pinned (H : Heap) (arena last start : Felt) : Prop :=
+  ∃ info count closed : Felt,
+    H (arena.val-3) = some info ∧ H (arena.val-2) = some count ∧ H (arena.val-1) = some closed ∧
+    info.val < 2^64 ∧ count.val < 2^64 ∧ closed.val < count.val ∧
+    ∀ i, i < count.val → H (info.val + i*3 + 1) = some last →
+      H (info.val + i*3) = some start
+
 /-- The finalized arena entry and the exact incremented counter,
 expressed at natural addresses. No other nonempty segment ends at `last`
 unless the finalized one is empty (`Alone`). -/
@@ -50,17 +62,18 @@ def Indexed (H : Heap) (rc arena last start : Felt) : Prop :=
 
 variable {H : Heap} {rc gas arena last start endRc endGas endArena out stop : Felt} {u : Usage}
 
-private theorem indexed {actual : Felt}
-    (record : Finalize H rc arena last actual) (link : Registered H rc arena last start)
-    (valid : Checked H rc.val (rc.val+2)) :
-    actual = start ∧ Indexed H rc arena last start := by
-  obtain ⟨info, count, closed, idx, gap, _, hi, hn, hc, io, no, co, hidx, hgap, neq, first, end', fin⟩ :=
-    record
-  obtain ⟨_, _, _, _, hi', hn', hc', base, small, order, hidx', found, alone⟩ := link
+/-- The slot a squash finalized, at natural addresses. -/
+private theorem slot {actual info count : Felt} (record : Finalize H rc arena last actual)
+    (hi' : H (arena.val-3) = some info) (hn' : H (arena.val-2) = some count)
+    (base : info.val < 2^64) (valid : Checked H rc.val (rc.val+2)) :
+    ∃ closed index : Felt, H (arena.val-1) = some closed ∧
+      H arena.val = some info ∧ H (arena.val+1) = some count ∧ H (arena.val+2) = some (closed+1) ∧
+      H rc.val = some index ∧ index.val < count.val ∧
+      H (info.val + index.val*3) = some actual ∧ H (info.val + index.val*3 + 1) = some last ∧
+      H (info.val + index.val*3 + 2) = some closed := by
+  obtain ⟨_, _, closed, idx, gap, _, hi, hn, hc, io, no, co, hidx, hgap, neq, first, end', fin⟩ := record
   cases hi.symm.trans hi'
   cases hn.symm.trans hn'
-  cases hc.symm.trans hc'
-  cases hidx.symm.trans hidx'
   have idxSmall := valid rc.val (by omega) (by omega) idx hidx
   have gapSmall := valid _ (by omega) (by omega) gap hgap
   have prime := PRIME_eq
@@ -72,6 +85,17 @@ private theorem indexed {actual : Felt}
     rw [Felt.val_add, Felt.val_mul, show (3 : Felt).val = 3 by decide,
       Nat.mod_eq_of_lt (show idx.val*3 < PRIME by omega), Nat.mod_eq_of_lt (by omega)]
   rw [address] at first end' fin
+  exact ⟨closed, idx, hc, io, no, co, hidx, index, first, end', fin⟩
+
+private theorem indexed {actual : Felt}
+    (record : Finalize H rc arena last actual) (link : Registered H rc arena last start)
+    (valid : Checked H rc.val (rc.val+2)) :
+    actual = start ∧ Indexed H rc arena last start := by
+  obtain ⟨info, count, closed, idx, hi, hn, hc, base, small, order, hidx, found, alone⟩ := link
+  obtain ⟨_, _, hc', io, no, co, hidx', index, first, end', fin⟩ := slot record hi hn base valid
+  cases hc.symm.trans hc'
+  cases hidx.symm.trans hidx'
+  have prime := PRIME_eq
   exact ⟨Option.some.inj (first.symm.trans found), _, _, _, _, alone, hi, hn, hc, io, no, co,
     plus_one (by omega), by omega, hidx, index, found, end', fin⟩
 
@@ -128,6 +152,48 @@ theorem trace_correct (trace : Trace H rc gas arena last endRc endGas endArena o
   rw [refund, Felt.val_add, Felt.val_mul, Felt.val_ofNat',
     show (4050 : Felt).val = 4050 by decide, Nat.mod_eq_of_lt (show v.repeated < PRIME by omega),
     Nat.mod_eq_of_lt (show v.repeated*4050 < PRIME by omega), Nat.mod_eq_of_lt (by omega)]
+
+/-- A squash consumes at least the two cells of its table index. -/
+theorem trace_forward (trace : Trace H rc gas arena last endRc endGas endArena out stop u)
+    (rcBound : rc.val < 2^64) : rc.val + 2 ≤ endRc.val := by
+  obtain ⟨bound, _, v, _, core, _, _, rfl⟩ := trace
+  dsimp only at bound
+  have prime := PRIME_eq
+  have next := plus_two (x := rc) (by omega)
+  have room : (rc+2).val + v.space < PRIME := by omega
+  have := (used core room).1
+  omega
+
+/-- An end pointer that names one start gives the link at the index the squash stored. -/
+theorem Pinned.registered (link : Pinned H arena last start)
+    (trace : Trace H rc gas arena last endRc endGas endArena out stop u)
+    (rcBound : rc.val < 2^64) (valid : Checked H rc.val endRc.val) : Registered H rc arena last start := by
+  have far := trace_forward trace rcBound
+  obtain ⟨_, _, _, final, _⟩ := trace
+  obtain ⟨info, count, closed, hi, hn, hc, base, small, order, ident⟩ := link
+  obtain ⟨_, idx, -, -, -, -, hidx, index, -, end', -⟩ :=
+    slot final hi hn base (valid.sub (Nat.le_refl _) far)
+  refine ⟨info, count, closed, idx, hi, hn, hc, base, small, order, hidx, ident _ index end',
+    fun i x inside found hs => ?_⟩
+  rw [ident i inside found] at hs
+  exact .inl (Option.some.inj hs).symm
+
+/-- The accesses of a squashed dictionary, from the arena link of its own
+start. The gas counter and the arena address play no part. -/
+theorem trace_history (trace : Trace H rc gas arena last endRc endGas endArena out stop u)
+    (rcBound : rc.val < 2^64) (inputBound : start.val < 2^64) (outputBound : out.val < 2^64)
+    (link : Registered H rc arena last start) (valid : Checked H rc.val endRc.val) :
+    Correct H start last out stop u := by
+  obtain ⟨bound, actual, v, final, core, _, _, rfl⟩ := trace
+  dsimp only at bound
+  have prime := PRIME_eq
+  have next := plus_two (x := rc) (by omega)
+  have room : (rc+2).val + v.space < PRIME := by omega
+  obtain ⟨lo, _, _⟩ := used core room
+  obtain ⟨rfl, _⟩ := indexed final link (valid.sub (by omega) (by omega))
+  have complete := core_summary core inputBound outputBound (by omega) room
+    (valid.sub (by omega) (Nat.le_refl _))
+  exact complete
 
 /-- Every index of the checked interval supplies the two adjacent
 prefixes required by the separate entry-get and entry-finalize proofs. -/

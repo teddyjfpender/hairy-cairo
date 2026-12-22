@@ -324,19 +324,44 @@ def contract_holds(report, sites=None, makers=None):
 DESCRIPTOR_OPERATIONS = frozenset({"array_new", "array_append", *math.ARRAY_READS})
 
 
+def arena_closed(report, assumed):
+    """The dictionary statements closed under the opt-in arena condition only.
+
+    A verified `arena` field means that Dictionaries.run_sound applies: every
+    run from the listed entries has one ledger that explains every dictionary
+    statement, if the caller checked the arena. Each statement closes in its
+    own scope. The theorem's other outcome, an ill-typed execution, keeps its
+    own line (whole-program semantic typing)."""
+    if auto.ARENA not in assumed or "ownership" not in report:
+        # As contract_holds: without a receipt nothing closes (inspect_operations requires one).
+        return set()
+    scopes, theorem, premise = auto.trust_policy()[auto.ARENA]
+    arena = report["ownership"]["arena"]
+    auto.ensure(theorem == arena["theorem"] and premise == arena["premise"]
+                and scopes == set(auto.ARENA_SITES.values()),
+                "ownership receipt arena differs from the trust policy")
+    if not arena["verified"]:
+        return set()
+    return {(i, auto.ARENA_SITES[report["rows"][i][1]]) for i in arena["sites"]}
+
+
 def contract_closed(report, assumed, sites=None, makers=None):
     """The (statement, scope) pairs closed under the opt-in policy only.
 
     `alloc.segments` closes the scopes it declares at every into_box,
     array_new and blake2s (Memory.writes_sound). Array ownership needs
     `alloc.provenance` as well, and a verified append check: Memory.memory_sound
-    then covers every array_append and array_new of one run. The append check
-    refuses blake2s programs. `alloc.provenance` alone closes nothing. With the
-    default empty policy this set is empty. An array read is never listed: the
+    then covers every array_append and array_new of one run. With `alloc.entry`
+    as well, a verified calls check does the same for arrays that cross calls
+    (Memory.calls_sound). Both checks refuse blake2s programs. `alloc.provenance`
+    and `alloc.entry` close nothing without the ids they require.
+    `arena.validated` is independent of both (arena_closed). With the default
+    empty policy this set is empty. An array read is never listed: the
     theorem places each read cell in one allocation (Located), but not in the
     array whose descriptor the read was given."""
+    arena = arena_closed(report, assumed)
     if auto.ALLOCATOR not in assumed or not contract_holds(report, sites, makers):
-        return set()
+        return arena
     policy = auto.trust_policy()
     contract, append = report["ownership"]["contract"], report["ownership"]["append"]
     closed = {(i, scope) for i in contract["fresh"] for scope in policy[auto.ALLOCATOR][0]}
@@ -348,7 +373,15 @@ def contract_closed(report, assumed, sites=None, makers=None):
         if append["verified"] and not blake:
             arrays = [i for i in contract["fresh"] if report["rows"][i][1] == "array_new"]
             closed |= {(i, scope) for i in arrays + append["fresh"] for scope in scopes}
-    return closed
+        if auto.ENTRY in assumed:
+            calls = report["ownership"]["calls"]
+            scopes, theorem, premise = policy[auto.ENTRY]
+            auto.ensure(theorem == calls["theorem"] and premise == calls["premise"],
+                        "ownership receipt calls differs from the trust policy")
+            if calls["verified"] and not blake:
+                arrays = [i for i in contract["fresh"] if report["rows"][i][1] == "array_new"]
+                closed |= {(i, scope) for i in arrays + calls["fresh"] for scope in scopes}
+    return closed | arena
 
 
 def premise_gap_items(version, name, route, report, paired, assumed=frozenset(), sites=None,
@@ -362,9 +395,10 @@ def premise_gap_items(version, name, route, report, paired, assumed=frozenset(),
     contracts only when `assumed` names the id of each, see CONTRACT_IDS),
     the range_check rows of the kernel's range-segment verdict under
     air.range_check (open_premises), the allocation rows of into_box,
-    array_new and blake2s under alloc.segments, and the array ownership rows of
+    array_new and blake2s under alloc.segments, the array ownership rows of
     array_new and array_append under alloc.segments and alloc.provenance
-    together (contract_closed; `sites` and `makers` are recomputed from the
+    together, with alloc.entry when arrays cross calls, and the dictionary rows
+    under arena.validated (contract_closed; `sites` and `makers` are recomputed from the
     CASM of the route). In-model discharges
     (proved.*) always count; AIR, Starknet OS, runtime and host contract rows
     count only when `assumed` names every id of the row.
@@ -391,8 +425,9 @@ def premise_gap_items(version, name, route, report, paired, assumed=frozenset(),
     # is fresh, nonwrapping, exclusive or in the same composed execution.
     # Memory.memory_sound proves it for every array_new and array_append of a
     # program, in one run, only under alloc.segments and alloc.provenance
-    # together. A read of an input descriptor has the same open premise without
-    # a write, and no contract closes it, so a line that lists a read stays open.
+    # together, and Memory.calls_sound when arrays cross calls, only with
+    # alloc.entry as well. A read of an input descriptor has the same open premise
+    # without a write, and no contract closes it, so a line that lists a read stays open.
     for i, site in enumerate(report["rows"]):
         if site is not None and site[1] in DESCRIPTOR_OPERATIONS:
             by_scope.setdefault("array ownership", []).append(i)
@@ -723,7 +758,8 @@ def assumed_contracts(assume, assume_all):
     even beside it. A weaker typing policy is not a contract, so its name is
     unknown here. A test-only host (host.cheatcode) never counts here; it
     appears only in the informational test-host view. A caller requirement
-    (host.returned_block) counts only when named: --assume-all leaves it out."""
+    (host.returned_block, alloc.entry, arena.validated) counts only when named:
+    --assume-all leaves it out."""
     declared = set(auto.trust_policy())
     policy = auto.trust_policy_v2.load(auto.TRUST_POLICY)
     production = auto.trust_policy_v2.production_ids(policy)
@@ -738,8 +774,24 @@ def assumed_contracts(assume, assume_all):
     return frozenset(named | production if assume_all else named)
 
 
+def caller_sites(ident, report):
+    """The statements of one route whose discharge needs this caller requirement.
+
+    `alloc.entry` and `arena.validated` have no contract row. Their statements
+    come from the ownership receipt, and only when its check is verified.
+    An array that the append check already covers needs no promise of the caller."""
+    sites = {i for i, _, ids in report.get("contract_discharges", []) if ident in ids}
+    receipt = report.get("ownership")
+    if receipt is not None and ident == auto.ARENA and receipt["arena"]["verified"]:
+        sites |= set(receipt["arena"]["sites"])
+    if receipt is not None and ident == auto.ENTRY and receipt["calls"]["verified"] \
+            and not receipt["append"]["verified"]:
+        sites |= set(receipt["calls"]["fresh"])
+    return sorted(sites)
+
+
 def caller_rows(coverage, policy):
-    """Per caller requirement, the statements whose rows rest on it, as program/route lists.
+    """Per caller requirement, the statements that rest on it, as program/route lists.
 
     These are obligations on whoever calls the entry. The gate lists them in
     every run, because no production view counts or mentions them otherwise."""
@@ -747,10 +799,8 @@ def caller_rows(coverage, policy):
     for version, profile in coverage["profiles"].items():
         for row in profile["cases"]:
             for route in ROUTES:
-                rows = row["operations"][route].get("contract_discharges", [])
                 for ident, out in found.items():
-                    sites = sorted({i for i, _, ids in rows if ident in ids})
-                    if sites:
+                    if sites := caller_sites(ident, row["operations"][route]):
                         out.append(f"{version}/{row['case']}/{route}: statements {','.join(map(str, sites))}")
     return found
 
@@ -866,6 +916,11 @@ def main():
     if honest := assumed & auto.HONEST_RUN:
         print(f"{','.join(sorted(honest))}: {auto.CONTRACT_STATUS}. A line closed under them is closed "
               "for honest runs only.", file=sys.stderr)
+    for ident in sorted(assumed & set(auto.POLICY_ASSUMES)):
+        print(f"{ident}: {auto.POLICY_STATUS[ident]}. A line closed under it is closed only for runs that meet "
+              "every clause.", file=sys.stderr)
+        for clause in auto.POLICY_ASSUMES[ident]:
+            print(f"  {ident} assumes {clause}", file=sys.stderr)
     if policies:
         print(f"Weaker typing policies on ({','.join(sorted(policies))}): {len(weaker)} rows discharged apart",
               file=sys.stderr)
@@ -883,7 +938,10 @@ def main():
             print(f"  {row}", file=sys.stderr)
     if args.summary:
         args.summary.write_text(json.dumps(
-            {"assumed": sorted(assumed), "honest_runs_only": sorted(honest), "policies": sorted(policies), "off": off, "on": on, "weaker": weaker,
+            {"assumed": sorted(assumed), "honest_runs_only": sorted(assumed & auto.HONEST_CLAUSES),
+             "status": {ident: auto.POLICY_STATUS[ident] for ident in sorted(assumed & set(auto.POLICY_STATUS))},
+             "assumes": {ident: auto.POLICY_ASSUMES[ident] for ident in sorted(assumed & set(auto.POLICY_ASSUMES))},
+             "policies": sorted(policies), "off": off, "on": on, "weaker": weaker,
              "caller_requirements": callers,
              "views": {name: dict(assumed=sorted(views[name]), open=lines) for name, lines in named.items()}},
             indent=1))

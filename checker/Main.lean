@@ -215,6 +215,47 @@ execution that the step relation accepts can break both (`HairyCairoChecker.V1.A
 so a statement listed as `fresh` under them is discharged for honest runs only. -/
 private def contractStatus : String := "assumed for honest Cairo VM runs, not enforced by a proof"
 
+/-- What the arena condition is: a premise about the caller. The program's own code does not
+contain the check, so an accepted run of it alone can break the condition
+(`HairyCairoChecker.V1.Adversary.dict_read`). -/
+private def arenaStatus : String := "assumed of the caller, not enforced by this program"
+
+/-- Everything `HairyCairoSpec.Trust.ArenaCondition` assumes, each line under the name of
+its clause. The wrapper's check is one of the clauses, so the name `SEGMENT-ARENA-VALIDATED`
+alone would say too little: no run of the check implies `opened`, `field` or `real`.
+`tools/check_trust_policy.lean` requires a line for each clause and no other. -/
+private def arenaAssumes : List String :=
+  [ "field: memory is indexed by field elements",
+    "opened: the first arena record has a table below 2^64 and two zero counters",
+    "accepted: the wrapper's arena check ran to its exit on the returned arena pointer",
+    "real: every arena, dictionary and range-check pointer used and dictionary start is below 2^64",
+    "real: the gas counter of each squash and the range-check cells it consumes are below 2^128" ]
+
+/-- What the entry contract is about: the caller's arguments, and the pointers of an honest run. -/
+private def entryStatus : String := "assumed of the caller and of honest Cairo VM runs, not enforced by this program"
+
+/-- Every clause of `HairyCairoSpec.Trust.EntryContract`, each line under its name.
+`tools/check_trust_policy.lean` requires a line for each clause and no other. -/
+private def entryAssumes : List String :=
+  [ "count: each array argument the entry function owns has one segment",
+    "prior: the caller made these segments before the first step, outside program, stack and code",
+    "apart: no two array arguments share a cell",
+    "ends: each array ends inside its segment, a whole number of elements after its start",
+    "held: every other pointer argument is in the entry frame",
+    "arrays: a read through a pointer into an array argument stays in its segment",
+    "opened: a read through a pointer into a segment the run allocated stays in that segment",
+    "others: a read through any other pointer stays in memory made before the run and off the array arguments" ]
+
+/-- What a run that starts in `f` asks of its caller: the frame cells of each
+array it owns, as offsets of the start and end pointers from `fp` with the words
+per element, and the offsets of its other pointers. -/
+private def entryJson (p : V1.Sierra) (f : V1.SFunc) : Json :=
+  let shape := V1.Calls.shapeOf p f
+  let int (i : Int) : Json := Json.num i
+  .arr #[Json.num (f.id : Nat),
+    .arr (shape.arrays.map fun a => Json.arr #[int a.start.offset, int a.stop.offset, Json.num (a.width : Nat)]).toArray,
+    .arr (shape.pointers.map fun c => int c.offset).toArray]
+
 /-- The ownership receipt of an accepted program. `verified` is `Own.verifyProgram`;
 `program_sound` then gives every live run a placed ledger of first heap accesses.
 Without a trusted premise write freshness stays open (`open`). The separate
@@ -231,11 +272,22 @@ The `append` field records what the second opt-in contract `alloc.provenance`
 `verified` is true, which is `Append.appendOk`, `Memory.memory_sound` proves, under both
 contracts and in the same run, that every store of every `array_append` in
 `fresh` is also to a fresh, non-wrapping, exclusively owned cell.
-Both fields carry `contractStatus`. -/
+Both fields carry `contractStatus`.
+The `arena` field records what the opt-in condition `arena.validated`
+(`HairyCairoSpec.Trust.ArenaCondition`) discharges: when `verified` is true, which is
+`Dictionaries.verify`, `Dictionaries.run_sound` proves for every halting run from the
+functions in `entries` that each invocation in `sites` is explained by one ledger of
+the run's dictionaries. The theorem's other outcome is an execution with an ill-typed
+libfunc input (`alternative`). The condition is about the caller (`arenaStatus`), and `assumes` lists all of it.
+The `calls` field records what the opt-in condition `alloc.entry`
+(`HairyCairoSpec.Trust.EntryContract`) adds to the two memory contracts: when `verified` is
+true, which is `Memory.callsOk`, `Memory.calls_sound` proves the append clause also for
+arrays that functions pass to each other, for every call site and any recursion.
+`entries` lists what a run that starts in each function asks of its caller. -/
 private def ownershipJson (p : V1.Sierra) (c : V1.Casm) (t : V1.Cert) (md : V1.Meta) (r : V1.Report) : Json :=
   let nats (xs : List Nat) : Json := .arr (xs.map fun i => Json.num (i : Nat)).toArray
   let sites := V1.Alloc.allocSites c
-  Json.mkObj [("format", .str "hc-check/ownership/v5"),
+  Json.mkObj [("format", .str "hc-check/ownership/v8"),
     ("theorem", .str "HairyCairoChecker.V1.Own.program_sound"),
     ("verified", .bool (V1.Own.verifyProgram p c t md r.envs)),
     ("premises", .arr #[.str "segment layout", .str "bounded addresses"]),
@@ -258,7 +310,29 @@ private def ownershipJson (p : V1.Sierra) (c : V1.Casm) (t : V1.Cert) (md : V1.M
       ("theorem", .str "HairyCairoChecker.V1.Memory.memory_sound"),
       ("discharges", .arr #[.str "array_append provenance"]),
       ("verified", .bool (V1.Append.appendOk p c t md r.envs)),
-      ("fresh", nats (V1.Append.appendStatements p c t md))])]
+      ("fresh", nats (V1.Append.appendStatements p c t md))]),
+    ("calls", Json.mkObj [("id", .str V1.Memory.EntryContractId.entry.label),
+      ("premise", .str "HairyCairoSpec.Trust.EntryContract"),
+      ("status", .str entryStatus),
+      ("assumes", .arr (entryAssumes.map Json.str).toArray),
+      ("requires", .arr #[.str V1.Write.AllocatorId.segments.label,
+        .str V1.Write.AllocatorId.provenance.label]),
+      ("theorem", .str "HairyCairoChecker.V1.Memory.calls_sound"),
+      ("discharges", .arr #[.str "array_append provenance"]),
+      ("verified", .bool (V1.Memory.callsOk p c t md r.envs)),
+      ("entries", .arr (p.funcs.map (entryJson p)).toArray),
+      ("fresh", nats (V1.Append.appendStatements p c t md))]),
+    ("arena", Json.mkObj [("id", .str V1.Dictionaries.ArenaContractId.validated.label),
+      ("name", .str "SEGMENT-ARENA-VALIDATED"),
+      ("premise", .str "HairyCairoSpec.Trust.ArenaCondition"),
+      ("status", .str arenaStatus),
+      ("assumes", .arr (arenaAssumes.map Json.str).toArray),
+      ("theorem", .str "HairyCairoChecker.V1.Dictionaries.run_sound"),
+      ("discharges", .arr #[.str "dictionary identity"]),
+      ("alternative", .str "ill-typed execution"),
+      ("verified", .bool (V1.Dictionaries.verify p c t md r.envs)),
+      ("entries", nats ((V1.Dictionaries.entries p).map (·.id))),
+      ("sites", nats (V1.Dictionaries.sites p md))])]
 
 private def readWord (s : String) : Except String HairyCairoSpec.Felt := do
   let some n := s.toNat? | throw "OBL-AUTO-RUN: invalid memory word"

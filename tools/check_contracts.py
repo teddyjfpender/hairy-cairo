@@ -103,7 +103,10 @@ ID_CHECKS = {
 # derived from an allocation, which alloc.provenance is about.
 # tools/check_vm_contracts.py does, for both alloc ids on the same programs'
 # runs, but its result is a separate test and qualifies nothing.
-UNCHECKED = frozenset({"host.returned_block", "runtime.segment_arena_gas", "alloc.provenance"})
+# alloc.entry and arena.validated are promises of the caller. The runner calls
+# an entry itself, so its runs say nothing about another caller.
+UNCHECKED = frozenset({"host.returned_block", "runtime.segment_arena_gas", "alloc.provenance",
+                       "alloc.entry", "arena.validated"})
 # Each AIR id with its segment kind (Kind.typeName), its o2-run and
 # cairo-vm-lean builtin name and the cells of one instance.
 KINDS = {
@@ -346,6 +349,11 @@ def receipt_ids(operations):
         uses.add("alloc.segments")
     if append.get("verified") is True and append.get("fresh"):
         uses |= {"alloc.segments", "alloc.provenance"}
+    calls, arena = ownership.get("calls") or {}, ownership.get("arena") or {}
+    if calls.get("verified") is True and calls.get("fresh") and append.get("verified") is not True:
+        uses |= {"alloc.segments", "alloc.provenance", "alloc.entry"}
+    if arena.get("verified") is True and arena.get("sites"):
+        uses.add("arena.validated")
     gas = operations.get("gas_composition") or {}
     return uses | {ident for field, ident in (("host_assumption", "starknet_os.syscall_gas"),
                                               ("arena_assumption", "runtime.segment_arena_gas")) if gas.get(field)}

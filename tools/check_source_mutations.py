@@ -72,6 +72,20 @@ OWN_CHECK = MIX_CHECK.with_name("Ownership.lean")
 CELL_SPEC = BASE / "Refine/OwnershipCell.lean"
 MEMORY_CHECK = MIX_CHECK.with_name("OwnershipMemory.lean")
 ONCE_SPEC = BASE / "Refine/WriteOnce.lean"
+ARENA_CHECK = BASE / "Refine/ArenaCheck.lean"
+ARENA_LINK = BASE / "Refine/Squash/Arena.lean"
+ARENA_LOG = BASE / "Refine/ArenaLog.lean"
+ARENA_DEMO = MIX_CHECK.with_name("ArenaControls.lean")
+DICT_FLOW = BASE / "Refine/DictFlow.lean"
+DICT_RUN = BASE / "Refine/DictRun.lean"
+DICT_CHECK = MIX_CHECK.with_name("Dictionaries.lean")
+DICT_DEMO = MIX_CHECK.with_name("DictionaryControls.lean")
+DICT_TRACE = MIX_CHECK.with_name("DictionaryRun.lean")
+RECORDED = BASE / "Refine/Recorded.lean"
+RECORDED_CHECK = MIX_CHECK.with_name("Recorded.lean")
+ARRAY_FLOW = BASE / "Refine/ArrayFlow.lean"
+ARRAY_CHECK = MIX_CHECK.with_name("ArrayContents.lean")
+ARRAY_DEMO = MIX_CHECK.with_name("ArrayControls.lean")
 PROV_CHECK = MIX_CHECK.with_name("OwnershipProvenance.lean")
 ADVERSARY = MIX_CHECK.with_name("OwnershipAdversary.lean")
 TRACE_CHECK = MIX_CHECK.with_name("OwnershipTrace.lean")
@@ -94,6 +108,15 @@ COMPOSED_CHECK = MIX_CHECK.with_name("OwnershipComposed.lean")
 RIGHTS_SPEC = BASE / "Refine/OwnershipAbstract.lean"
 RIGHTS_CHECK = MIX_CHECK.with_name("OwnershipAppend.lean")
 RIGHTS_DEMO = MIX_CHECK.with_name("OwnershipAppendControls.lean")
+ENTRY_SPEC = BASE / "Trust/Entry.lean"
+REGION_SPEC = BASE / "Refine/OwnershipRegion.lean"
+FRAME_SPEC = BASE / "Refine/OwnershipFrame.lean"
+FRAME_SOUND = BASE / "Refine/OwnershipFrameSound.lean"
+CALLS_CHECK = MIX_CHECK.with_name("OwnershipCalls.lean")
+CALLS_SOUND = MIX_CHECK.with_name("OwnershipCallsSound.lean")
+CALLS_MEMORY = MIX_CHECK.with_name("OwnershipCallsMemory.lean")
+CALLS_DEMO = MIX_CHECK.with_name("OwnershipCallsControls.lean")
+ENTRY_CHECK = MIX_CHECK.with_name("OwnershipEntry.lean")
 CONV_SPEC = BASE / "Source/Conversions.lean"
 CONV_POLICY = TRANSLATION.with_name("Conversions.lean")
 CONV_LAW = TRANSLATION.with_name("ConversionLaw.lean")
@@ -194,6 +217,7 @@ APPEND = {
     RC_EXITS: "",
     RC_FLOW: "",
     RC_LOOP: "",
+    ARENA_LINK: "",
     ADDR_SPEC: """
 open HairyCairoSpec.Source.Addresses
 #guard (Input.cast .address (raw (-1))).value == 1
@@ -308,9 +332,29 @@ open HairyCairoSpec.Source.Addition
     RIGHTS_SPEC: "",
     RIGHTS_CHECK: "",
     RIGHTS_DEMO: "",
+    ENTRY_SPEC: "",
+    REGION_SPEC: "",
+    FRAME_SOUND: "",
+    CALLS_SOUND: "",
+    CALLS_MEMORY: "",
+    CALLS_DEMO: "",
+    ENTRY_CHECK: "",
     CELL_SPEC: "",
     MEMORY_CHECK: "",
     ONCE_SPEC: "",
+    ARENA_CHECK: "",
+    ARENA_LOG: "",
+    ARENA_DEMO: "",
+    DICT_FLOW: "",
+    DICT_RUN: "",
+    DICT_CHECK: "",
+    DICT_DEMO: "",
+    DICT_TRACE: "",
+    RECORDED: "",
+    RECORDED_CHECK: "",
+    ARRAY_FLOW: "",
+    ARRAY_CHECK: "",
+    ARRAY_DEMO: "",
     PROV_CHECK: "",
     ADVERSARY: "",
     TRACE_CHECK: "",
@@ -410,6 +454,55 @@ MUTANTS = [
     (OWN_VERIFY, "accessCells_complete", "if i.op1Addr = .op0 then", "if i.op1Addr = .fp then"),
     (ONCE_SPEC, "append_stores", "Heap.read mem b v.length = some v := by", "Heap.read mem a v.length = some v := by"),
     (ONCE_SPEC, "Chained.lt", "start (i + 1) = stop i + 1", "start (i + 1) ≠ start i"),
+    # The wrapper's arena check: the constant its loop asserts, the range
+    # check of a squash's index, linear use, forward pointers, and the table
+    # cell that refuses the dishonest dictionary run must be load-bearing.
+    (ARENA_CHECK, "loop", "⟨.assertEq (ap (-1)) (.binOp .add (ap (-2)) (.imm 1)), false⟩",
+     "⟨.assertEq (ap (-1)) (.binOp .add (ap (-2)) (.imm 2)), false⟩"),
+    (ARENA_LOG, "Log.closes", "Checked H rc.val (rc.val + 2) →", "Checked H rc.val (rc.val + 1) →"),
+    (ARENA_LOG, "Log.validated", "fin d = fin e → d = e", "fin d = fin e → d = d"),
+    (ARENA_LOG, "Log.validated", "∃ m, m < 2 ^ 64 ∧ ends[fin d].2", "∃ m, m < PRIME ∧ ends[fin d].2"),
+    (ARENA_DEMO, "dict_refused", "mem 543 = dictMemory 543)", "mem 544 = dictMemory 544)"),
+    # Whole-run dictionaries: linear use, the shapes a move hands on, the
+    # ledger's own dictionary, each clause of the arena condition, the live
+    # slots at a call and a return, and the operation of each libfunc.
+    (DICT_FLOW, "Move.sound", "| .other, _, _ => if ins.all tokenless then", "| .other, _, _ => if true then"),
+    (DICT_FLOW, "Move.sound", "if tokenless u ∧ v.1 = w then", "if v.1 = w then"),
+    (DICT_FLOW, "payload_tokens", "if p = pad then some a else none", "some a"),
+    (DICT_RUN, "lastWrite_append", "((log.reverse.find? fun a", "((log.find? fun a"),
+    (DICT_CHECK, "opOf_sound", "  | .storeLocal => .move .store", "  | .storeLocal => .move .keep"),
+    (DICT_CHECK, "opOf_sound", "  | .dictGet => .get", "  | .dictGet => .finalize"),
+    (DICT_DEMO, "twice_track", "[⟨7, 0, 5⟩, ⟨7, 5, 9⟩], .done 0⟩]", "[⟨7, 0, 5⟩, ⟨7, 0, 9⟩], .done 0⟩]"),
+    (DICT_DEMO, "refuse_open", "(1, .cell .arena), (1, .cell .entry)]", "(1, .cell .arena), (1, .cell .dict)]"),
+    # The dictionary theorem on a recorded run: the argument types, the helper
+    # return, the range-check cells, every bound of the arena condition, the
+    # order of the visits, and the place and end of the arena check.
+    (DICT_TRACE, "typedB_sound", "ctx.charge k counts < 2 ^ 128", "ctx.charge k counts < 2 ^ 129"),
+    (DICT_TRACE, "liveB_sound", "!(returnB A T base u.pc && u.fp == F)", "(!(returnB A T base u.pc && u.fp == F) || true)"),
+    # The wrapper's link names the start of every row, the last one too, and only nonempty rows.
+    (ARENA_LINK, "Pinned.registered", "∀ i, i < count.val → H (info.val + i*3 + 1)", "∀ i, i + 1 < count.val → H (info.val + i*3 + 1)"),
+    (ARENA_LINK, "indexed", "H rc.val = some index ∧ H (info.val + index.val*3) = some start ∧\n    Alone",
+     "H rc.val = some index ∧ H (info.val + index.val*3 + 3) = some start ∧\n    Alone"),
+    (DICT_TRACE, "rangeB_sound", "(List.range (k + c.rcUses.eval mem u))", "(List.range k)"),
+    (DICT_TRACE, "realB_sound", "out.val < 2 ^ 64 ∧ gas.val < 2 ^ 128) && checkedB", "out.val < 2 ^ 64 ∧ gas.val < PRIME) && checkedB"),
+    (DICT_TRACE, "realB_sound", "&& checkedB H rc.val rc'.val", "&& (checkedB H rc.val rc'.val || true)"),
+    (DICT_TRACE, "visitsB_sound", "decide (l < j) ||", "decide (l ≤ j) ||"),
+    (DICT_TRACE, "enforced", "== some q\n      | none => false)", "== some q || true\n      | none => false)"),
+    (DICT_TRACE, "enforced", "decide (¬InRange (x.late 0).pc 24 (x.late x.checkSteps).pc)",
+     "(decide (¬InRange (x.late 0).pc 24 (x.late x.checkSteps).pc) || true)"),
+    # Whole-run arrays: where the element is stored, which statements record it,
+    # the cells an append costs, the content of an element and of a payload, the
+    # claims at a return, and the operation of each libfunc.
+    (RECORDED, "append_stored", "vals = [[a, b], v] → Stored H b v", "vals = [[a, b], v] → Stored H a v"),
+    (RECORDED_CHECK, "append_at", 'fun d => d.generic == "array_append"', 'fun d => d.generic == "array_new"'),
+    (ARRAY_FLOW, "Op.effect", "| .append, e => (e.ins.getD 1 []).length", "| .append, _ => 0"),
+    (ARRAY_FLOW, "payload_valid", "if s = sel then if p = pad then a else .plain else b.payload", "if s = sel then a else b.payload"),
+    (ARRAY_FLOW, "Op.step", "[(2, .array n (c.meet d))]", "[(2, .array n c)]"),
+    (ARRAY_FLOW, "Plan.contents", "| some ss => slotsLe (F.ret i) ss", "| some ss => slotsLe (F.ret i) ss || true"),
+    (ARRAY_CHECK, "opOf_sound", "  | .storeLocal => .store", "  | .storeLocal => .keep"),
+    (ARRAY_CHECK, "opOf_sound", "if hint.append then .append else .other", "if hint.append then .append else .append"),
+    (ARRAY_DEMO, "demo_runs", "= 65 then 7 else 0", "= 65 then 8 else 0"),
+    (ARRAY_DEMO, "refuse_width", "[cells, (2, .plain)]", "[cells, (1, .plain)]"),
     (PROV_CHECK, "of_closed", "!T o.op0 || seg.has o.op1)", "!T o.op0 || seg.has o.op1 || true)"),
     (PROV_CHECK, "of_closed", "T o.dst == T o.op1)", "T o.dst == T o.op1 || true)"),
     # Both contracts on a recorded VM run: the opcode extensions, the words a
@@ -468,6 +561,41 @@ MUTANTS = [
     (RIGHTS_CHECK, "rightsOk_retSite", "    (σ.at (o + ins.size)).isEmpty && (target", "    true && (target"),
     (RIGHTS_CHECK, "edge_holds", "(target o v).all fun x => (σ.at x).isEmpty", "true"),
     (RIGHTS_CHECK, "append_fresh", "(fun e => e.1 == ins) && ins.isAssert &&", "(fun e => e.1 == ins) && true &&"),
+    # Rights across calls. The frame domain and the check are elaborated again
+    # with their proofs: one right for one parameter, the caller's share, the
+    # unclean callee, every edge of the plan and the entry contract are load-bearing.
+    (FRAME_SOUND, "take_count", "if follows u s t then some ss else", "if follows u s t then some (s :: ss) else"),
+    (FRAME_SOUND, "Frame.give_unclean", "let k := Frame.release (fun t => !clean ||", "let k := Frame.release (fun t => false ||"),
+    (FRAME_SOUND, "growAt_ok", "some (advance t :: ts)", "some (t :: ts)"),
+    (FRAME_SOUND, "Holds.read", "s.any fun e => e.1 == c && e.2.fits off", "s.any fun e => e.1 == c && e.2.fits (off - off)"),
+    (FRAME_SOUND, "Holds.resume", "Kind.code back)]", "Kind.code (back + 1))]"),
+    (FRAME_SOUND, "dead_ok", "a == b && decide (0 < v) &&", "a == b && true &&"),
+    (CALLS_SOUND, "at_arrive", "π.fn a == x && s.coversAny (π.at a)", "π.fn a == x && true"),
+    (CALLS_SOUND, "at_call", "  | none => false\n  | some k => c.posts", "  | none => true\n  | some k => c.posts"),
+    (CALLS_SOUND, "at_step", "      ((π.claim t y).clean || !(π.claim t x).clean) &&\n        (!t.start y ||",
+     "      true &&\n        (!t.start y ||"),
+    (CALLS_SOUND, "at_step", "  | .ret => (π.at o).all (returnOk (π.claim t x))", "  | .ret => true"),
+    (CALLS_SOUND, "at_step", "  (r.2 || !(π.claim t x).clean) &&", "  true &&"),
+    (CALLS_SOUND, "At.store", "r.contains (norm s.up b, .at off.toNat)", "r.any fun e => e.1 == norm s.up b"),
+    (CALLS_SOUND, "stores_fresh", "arrives π e e (shapeFrame (shapeOf p f))\n", "true\n"),
+    (CALLS_SOUND, "stores_fresh", "m tr N allocs (shapeOf p f) lent) :\n    StoresFresh",
+     "m tr N allocs ⟨[], []⟩ lent) :\n    StoresFresh"),
+    (CALLS_SOUND, "Stack.unclean", "∨ mine = [] ∧ (π.claim t x').clean = false) →", "∨ mine = [] ∧ (π.claim t x').clean = true) →"),
+    (CALLS_MEMORY, "calls_sound", "(ok : callsOk p c cert md r.envs = true)", "(ok : contractOk p c cert md r.envs = true)"),
+    (REGION_SPEC, "Owns.not_twice", "  exclusive : (ts.map Right.label).Nodup", "  exclusive : (ts.map fun t => (t.label, t.stop)).Nodup"),
+    (ENTRY_SPEC, "not_of_shared", "lent.Pairwise fun g g' => g.Disjoint g'", "lent.Pairwise fun _ _ => True"),
+    (ENTRY_SPEC, "not_of_alias", "Reaches m tr n s fun c => c < R.floor ∧ ∀ g ∈ lent, g.has c = false",
+     "Reaches m tr n s fun c => c < R.floor ∧ ∀ g ∈ lent, g.stop ≤ R.floor"),
+    (ENTRY_CHECK, "flow_color", "(T.color o.op1 == 0 || T.color o.dst == T.color o.op1)) &&", "true) &&"),
+    (ENTRY_CHECK, "steps_at", "(o.code.opcode != .call || T.color ((tr k).ap + 1) == 1)", "true"),
+    (ENTRY_CHECK, "entryB_sound", "    T.color (base + len + 1) == 1 &&", "    true &&"),
+    (ENTRY_CHECK, "entryB_sound", "decide (T.lent.toList.Pairwise fun a b => Alloc.disjB a b = true) &&", "true &&"),
+    (CALLS_DEMO, "demo_plan", "held ⟨.fp, -3⟩ 1 (some 1), held", "held ⟨.fp, -3⟩ 0 (some 1), held"),
+    (CALLS_DEMO, "push_plan", "held ⟨.fp, 1⟩ 0 (some 3), []", "held ⟨.fp, -4⟩ 1 (some 3), []"),
+    (CALLS_DEMO, "demo_entry", "c ∈ [15, 34, 39]", "c ∈ [15, 34]"),
+    (CALLS_DEMO, "refuse_kept", "[⟨[[(⟨.ap, -1⟩, .at 0)], [(⟨.fp, -4⟩, .at 1)]], [], [], none⟩]", "[⟨[[(⟨.ap, -1⟩, .at 0)]], [], [], none⟩]"),
+    (CALLS_DEMO, "refuse_shared_entry", "(i := 0) (j := 1)", "(i := 0) (j := 0)"),
+    (CALLS_DEMO, "refuse_two_wants", "(two : 2 ≤", "(two : 1 ≤"),
     (RIGHTS_DEMO, "demo_rights", "top 2 1, top 3 1, []", "top 2 1, top 3 0, []"),
     (RIGHTS_DEMO, "demo_second_store", "top 1 0, top 2 0, top 1 0, top 1 1", "top 1 0, top 2 0, [], []"),
     # The allocator contract: the floor bound, freshness, disjointness, the
@@ -1267,6 +1395,7 @@ PROOFS = {
           "justified_exact", "split_spec", "refused", "valuation_split", "Key.valid", "diff_small", "answer_option",
           "reuse_sound", "holds_test", "compare_sound", "checked_sound", "convert_sound", "sym_sound", "cell_eval",
           "paths_sound", "entails", "recheck", "chosen_some", "classify_closed", "typed_domains",
+          "Pinned.registered", "indexed", "loop", "Log.closes", "Log.validated", "dict_refused",
           "accessCells_complete", "append_stores", "Chained.lt", "provB_sound", "twice_reflect", "dict_contracts",
           "resolves_iff", "constants_iff", "address_positions", "Bound.witnesses",
           "cast", "invoke", "caller", "path",
@@ -1352,7 +1481,15 @@ PROOFS = {
           "Rep.atEnd", "Rep.advance", "Holds.access", "Rep.learned", "Holds.mint", "moves_sound", "Reps.covers",
           "rights_trace", "rightsOk_retSite", "edge_holds", "program_append_fresh", "demo_rights", "demo_second_store",
           "of_closed", "stepB_sound", "packedB_sound", "blakeB_sound", "hide_of_cells", "Witness.holds_sound",
-          "provenanceB_sound", "callW_sound", "walk_sound", "rcArea_loaded", "rcArea_outside"}
+          "provenanceB_sound", "callW_sound", "walk_sound", "rcArea_loaded", "rcArea_outside",
+          "take_count", "growAt_ok", "Frame.give_unclean", "Holds.read", "Holds.resume", "dead_ok", "at_arrive", "at_call",
+          "at_step", "At.store", "stores_fresh", "Stack.unclean", "calls_sound", "Owns.not_twice", "not_of_shared",
+          "not_of_alias", "flow_color", "steps_at", "entryB_sound", "demo_plan", "push_plan", "demo_entry",
+          "refuse_kept", "refuse_shared_entry", "refuse_two_wants",
+          "Move.sound", "payload_tokens", "lastWrite_append", "opOf_sound", "twice_track", "refuse_open",
+          "typedB_sound", "liveB_sound", "rangeB_sound", "realB_sound", "visitsB_sound", "enforced",
+          "append_stored", "append_at", "Op.effect", "payload_valid", "Op.step", "Plan.contents",
+          "demo_runs", "refuse_width"}
 
 
 def trial(path, original, obligation, before, after):
@@ -1374,6 +1511,12 @@ def trial(path, original, obligation, before, after):
         raise ValueError(f"wrong failure for {obligation} {failures[:5]}\n{run.stdout[:600]}")
 
 
+def include_check(source, proof, name):
+    """`include_bridge` for a definition module of the checker."""
+    marker = f"import HairyCairoChecker.SierraCasm.{name}\n"
+    return include_bridge(source, proof.replace(marker, f"import HairyCairoSpec.{name}\n"), name)
+
+
 def main():
     jobs = int(os.environ.get("HC_CHECK_JOBS", "1"))
     if jobs < 1:
@@ -1389,6 +1532,8 @@ def main():
     sources[SCALAR_CORE] = include_bridge((ROOT / PLAIN).read_text(), sources[SCALAR_CORE], "Source.PlainField")
     sources[MIX] = include_bridge((ROOT / FIELD).read_text(), sources[MIX], "Source.FieldMix")
     sources[INT_PATHS] = include_bridge((ROOT / INT_CORE).read_text(), sources[INT_PATHS], "Source.Core.Int")
+    sources[FRAME_SOUND] = include_bridge((ROOT / FRAME_SPEC).read_text(), sources[FRAME_SOUND], "Refine.OwnershipFrame")
+    sources[CALLS_SOUND] = include_check((ROOT / CALLS_CHECK).read_text(), sources[CALLS_SOUND], "OwnershipCalls")
     for path, text in sources.items():
         baseline = compile_lean(path, text)
         if baseline.returncode:

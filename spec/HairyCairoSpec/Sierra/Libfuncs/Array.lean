@@ -27,8 +27,9 @@ namespace HairyCairoSpec.Sierra
 What this relation does **not** say: that the element's cells are now at `end .. end + n - 1`.
 Array contents are memory, and a `LibfuncSem` relates values only (as for `array_new`, whose
 pointer is unconstrained). The code does assert them (`[e_i] = [[end] + i]`), and a run through it
-establishes those assertions. `Refine.WriteOnce.append_stores` exports them for one statement, but
-not for a whole program, so `check_sound` says nothing about what an array holds. -/
+establishes those assertions. `Refine.WriteOnce.append_stores` exports them for one statement.
+`Refine/Recorded.lean` adds them to every append of a program, and `Refine/ArrayFlow.lean` follows
+the lists. `check_sound` itself keeps this relation and says nothing about what an array holds. -/
 def arrayAppend : LibfuncSem where
   branches := 1
   pre ins := ∃ a b v, ins = [[a, b], v]

@@ -321,9 +321,10 @@ that each module hash matches and that every id and contract is named in
 - Starknet OS: `starknet_os.program_tail`, `starknet_os.syscall_gas`,
   `starknet_os.syscall_io`
 
-It never enables the test host (`host.cheatcode`), the caller
-requirement (`host.returned_block`) or the weaker typing policy
-`typed-family`. `runtime.dict_squash` is in the set and closes no line,
+It never enables the test host (`host.cheatcode`), a caller
+requirement (`host.returned_block`, `alloc.entry`, `arena.validated`) or the
+weaker typing policy `typed-family`. A caller requirement counts only when
+`--assume` names it. The gate lists the statements that rest on one in every run. `runtime.dict_squash` is in the set and closes no line,
 because its rows also need a range-check interval that no row states.
 Assuming all 18 together is a planning view, not a claim that one run
 satisfies them. The pinned runner does not satisfy
@@ -334,6 +335,7 @@ until the list is reviewed.
 A line closed under `alloc.segments` or `alloc.provenance` is closed for
 honest runs of the Cairo VM only: a proof does not enforce either contract
 ([Honest runs and accepted executions](#honest-runs-and-accepted-executions)).
+`alloc.entry` counts only with both, so its lines carry the same limit.
 The gate prints this whenever one of them is on.
 
 Every other declared id (the AIR, Starknet OS, runtime and host
@@ -341,7 +343,8 @@ contracts) has its row and its premises in the tables under
 [AIR, Starknet OS, runtime and host contracts](#air-starknet-os-runtime-and-host-contracts)
 below. `make audit-axioms` also checks every id against its Lean label
 (`Kind.contractId`, `HostId.label`, `RangeContractId.label`,
-`AllocatorId.label`, `GasContractId.label`) and the cited theorem.
+`AllocatorId.label`, `EntryContractId.label`, `ArenaContractId.label`,
+`GasContractId.label`) and the cited theorem.
 
 | Id | Scopes | Contract | Premises, all assumed together |
 |----|--------|----------|--------------------------------|
@@ -349,6 +352,8 @@ below. `make audit-axioms` also checks every id against its Lean label
 | `runtime.segment_arena_gas` | `gas_metadata` | `Gas.ArenaHost` ([`Gas/Arena.lean`](../../spec/HairyCairoSpec/Gas/Arena.lean)), a hypothesis of `Gas.Compose.Composed.discharges`; the receipt names it `SEGMENT-ARENA-VALIDATED` | (1) The segment arena's table is validated: each row's start is at most its end and the next row starts one cell after it. (2) Every `felt252_dict_new` and `felt252_dict_squash` reached from the entry uses a row of that table. A program that only accesses a dictionary parameter needs premise (1) as well. (3) Used only by receipts with status `conditional-on-contracts`. (4) The receipt's priced entry bound holds, including the credit of dictionaries passed in |
 | `alloc.segments` | `allocation` | `Trust.AllocatorContract` ([`Trust/Allocator.lean`](../../spec/HairyCairoSpec/Trust/Allocator.lean)), consumed by `V1.Memory.writes_sound`; see the allocator contract below | The relocation, registers, bounded, allocations and heap clauses of the table below, assumed together for one trace |
 | `alloc.provenance` | `array ownership` | `Trust.SegmentProvenance` ([`Trust/Provenance.lean`](../../spec/HairyCairoSpec/Trust/Provenance.lean)), consumed with `Trust.AllocatorContract` by `V1.Memory.memory_sound`; see segment provenance below | Counts only together with `alloc.segments`. A `[[p] + k]` operand whose pointer was derived by executed copies and immediate offsets from the base an `AllocSegment` hint returned reads a cell of that segment |
+| `alloc.entry` | `array ownership` | `Trust.EntryContract` ([`Trust/Entry.lean`](../../spec/HairyCairoSpec/Trust/Entry.lean)), consumed with the two contracts above by `V1.Memory.calls_sound`; a caller requirement, not in `--assume-all`; see [arrays that cross calls](#arrays-that-cross-calls-allocentry-opt-in) | Counts only together with `alloc.segments` and `alloc.provenance`. The caller gives each owned array argument a segment of its own, made before the run, and every clause listed in the receipt's `calls.assumes` |
+| `arena.validated` | `external_arena`, `external_dictionary`, `external_squash` | `Trust.ArenaCondition` ([`Trust/Arena.lean`](../../spec/HairyCairoSpec/Trust/Arena.lean)), consumed by `V1.Dictionaries.run_sound`; a caller requirement, not in `--assume-all`; see [whole runs with dictionaries](#whole-runs-with-dictionaries-arenavalidated-opt-in) | The caller opened the arena, and the wrapper's arena check accepted the returned pointer in the same memory, with every clause listed in the receipt's `arena.assumes`. The receipt field's `name` is `SEGMENT-ARENA-VALIDATED`, like the assumption of `runtime.segment_arena_gas`. The two premises differ, and neither id enables the other |
 | `air.range_check` | `range_check` | `V1.RcAir` ([`RcSound.lean`](../../checker/HairyCairoChecker/SierraCasm/RcSound.lean)), consumed by `V1.check_rc` | (1) `RcAir`, on the received pointer `P` and the returned pointer `Q` of the entry function's `RangeCheck` cells (`rcAbi`): `P < 2^64`, `P <= Q`, `Q < 2^64`, and every cell of `[P, Q)` is below `2^128`. (2) The run has fewer than `2^64` steps (`hN`). (3) The code is loaded with `base + \|bytecode\| + 2^32 < 2^64` (`hbase`) |
 
 **Scope of `air.range_check`.** The AIR constrains the range-check
@@ -671,7 +676,7 @@ by hash every module that the meaning of a root depends on.
 [`check_trust_policy.lean`](../../tools/check_trust_policy.lean) derives that
 list from the definitions and refuses a missing or an unneeded pin. The
 ownership receipt
-(`hc-check/ownership/v5`) keeps `open: ["write freshness"]` and records
+(`hc-check/ownership/v8`) keeps `open: ["write freshness"]` and records
 the contract in a separate `contract` field: the id, the premise
 `HairyCairoSpec.Trust.AllocatorContract`, its `status`, the theorem
 `HairyCairoChecker.V1.Memory.writes_sound`, `verified`
@@ -681,8 +686,16 @@ holds), the allocation sites, the makers and the `fresh` statements (every
 open under this contract alone. A second field, `append`, records
 `alloc.provenance` (below), with the theorem
 `HairyCairoChecker.V1.Memory.memory_sound`. The `status` of both fields, and of
-both ids in the policy, is `assumed for honest Cairo VM runs, not enforced by a
-proof`. The gate requires that text, and prints it whenever a policy is on.
+both memory contracts in the policy, is `assumed for honest Cairo VM runs, not
+enforced by a proof`. A third field, `arena`, records `arena.validated`
+([below](#what-ties-a-dictionary-to-its-own-values)), whose status is `assumed of
+the caller, not enforced by this program`. That field and the policy also carry
+`assumes`, a line for each clause of `ArenaCondition`. The gate requires the text that
+belongs to each id, and prints it whenever that id is on. A fourth field, `calls`,
+records `alloc.entry` ([below](#arrays-that-cross-calls-allocentry-opt-in)), whose status is
+`assumed of the caller and of honest Cairo VM runs, not enforced by this
+program`. It also carries `assumes`, and `entries` lists the pointer arguments of
+each function, which is what a caller of that function promises about.
 
 The release gate (`tools/check_release_coverage.py`) closes an
 allocation line under the contract only when it is run with
@@ -764,12 +777,13 @@ The check refuses, and the row stays open, when an append extends an array
 that a function received or that a callee returned, or when a read through an unplaced
 pointer (a range check, for example) comes between the allocation and the
 append. A function that receives an owned array cannot be accepted under
-these contracts in any case: it may be the root of a run, and then no
-allocation of the run backs its argument.
+these two contracts in any case: it may be the root of a run, and then no
+allocation of the run backs its argument. [The next section](#arrays-that-cross-calls-allocentry-opt-in)
+covers these programs under a third premise.
 
 Historical: measured on the ownership branch alone (current totals are in
 [release status](release-status.md)) with
-`hc-check/ownership/v5` receipts. The array-ownership
+`hc-check/ownership/v8` receipts. The array-ownership
 counts below are lower than the current gate's, which also counts array
 reads (coverage regenerated with that checker, gate views from
 `check_release_coverage.gaps_both`, without the policy-independent native
@@ -782,15 +796,18 @@ reference and native routes in parentheses:
 | 2.22.0 | `alloc.segments` | 0 | 157 (78, 79) | 1120 |
 | 2.22.0 | `alloc.provenance` alone | 161 (80, 81) | 157 (78, 79) | 1281 |
 | 2.22.0 | both | 0 | 22 (11, 11) | 985 |
+| 2.22.0 | both and `alloc.entry` (below) | 0 | 0 | 963 |
 | 2.19.6 | off (default) | 161 (80, 81) | 157 (78, 79) | 1289 |
 | 2.19.6 | `alloc.segments` | 16 (8, 8) | 157 (78, 79) | 1144 |
 | 2.19.6 | `alloc.provenance` alone | 161 (80, 81) | 157 (78, 79) | 1289 |
 | 2.19.6 | both | 16 (8, 8) | 30 (15, 15) | 1017 |
+| 2.19.6 | both and `alloc.entry` (below) | 16 (8, 8) | 16 (8, 8) | 1003 |
 
 The 11 programs left on each 2.22.0 route (`array_ops`, `byte_array`,
 `enum_payloads`, `erc20_event_serde`, `insertion_sort`, `keccak_u256`,
 `multicall_calldata`, `panic_message`, `serde_roundtrip`, `sha256_words`,
-`sha512_block`) fail the append check. In addition, `boxed_enum_gas` does not pass
+`sha512_block`) fail the append check. The check of the next section accepts
+all 11, on both routes. In addition, `boxed_enum_gas` does not pass
 `Write.contractOk`: it jumps through a register (a jump table), which
 `flowOk` refuses. It has no write site, so no line depends on it.
 
@@ -819,8 +836,9 @@ prove `AppendProvenance` and the freshness of each store at every
 applies them to a decided 21-step run with a loop and a call, and holds the
 negative controls.
 
-This typed route closes no obligation of an artifact. It would extend the
-append check to rights that cross calls. Still missing:
+This typed route closes no obligation of an artifact. The check that does so for
+arrays that cross calls works on the instruction table instead
+([below](#arrays-that-cross-calls-allocentry-opt-in)). Still missing in the typed route:
 
 - nothing builds the graph and its shapes from a program's checked Sierra
   declarations;
@@ -832,9 +850,109 @@ append check to rights that cross calls. Still missing:
   state, because no allocation of the run backs that array;
 - runs with `blake2s` steps are excluded (`Heap.Valid.plain`).
 
+### Arrays that cross calls (`alloc.entry`, opt-in)
+
+The append check above lets no right cross a call. A second check,
+`Memory.callsOk`, does: **an array parameter carries an append right that
+every call site must supply, and rights come back with the return.** It runs
+on both routes and leaves the first check, its field and its policy meaning as they were.
+
+An untrusted search proposes a plan. For each function the plan has a claim: the rights and
+pointers it wants from every caller, what it gives back in each way of returning
+(a value or a panic, told apart by the cell that is zero in one of them), and whether it, and every
+function it calls, can place all its reads. For each offset it has
+the alternatives of which one holds. `Calls.planOk`
+([`SierraCasm/OwnershipCalls.lean`](../../checker/HairyCairoChecker/SierraCasm/OwnershipCalls.lean))
+decides that the plan is an invariant of the code:
+
+- at a `call`, each right the callee wants is taken from the caller, one for
+  one, and the caller keeps only the others;
+- at a `ret`, one of the claimed alternatives holds, and the caller's kept rights with
+  the returned ones cover the return site;
+- a read keeps the append rights when its target is bounded: it is through a
+  pointer that reaches no owned array, a known distance before an array's end,
+  or in the array at an unknown distance (that gives up this one right and keeps the others). A read
+  that cannot be placed drops every right of the function and, through its claim, of
+  every suspended caller;
+- a function's first frame follows from its signature alone, because it may
+  be the root of a run. `shapeOf` reads the signature. An array in a
+  snapshot is not owned. An array in an enum or a box parameter gives no right;
+- every store of every `array_append` is at the end of an owned right, in
+  every alternative.
+
+`Calls.at_all`
+([`SierraCasm/OwnershipCallsSound.lean`](../../checker/HairyCairoChecker/SierraCasm/OwnershipCallsSound.lean))
+proves the plan at every state of a composed run by induction over its steps, with the
+rights of all suspended callers, so at any call depth and through recursion.
+`Memory.calls_sound` is the theorem of the receipt: for every certified entry and every
+run of the backend theorem, one trace satisfies `Allocated`, `Located`,
+`Written` and `StoresFresh`. The last says that every appended cell is unread
+before, below `2^64`, and in an array the run owns: an allocation of the run, or an array
+argument at or past the end that the caller passed.
+
+**What the caller of the entry function guarantees.**
+[`Trust.EntryContract`](../../spec/HairyCairoSpec/Trust/Entry.lean) is the third named
+premise. It is a hypothesis of the theorem, for the arguments in the signature
+of the function in which the run starts. It has two parts.
+
+| Clause | About | Content |
+|--------|-------|---------|
+| `count`, `prior` | caller | Each owned array argument has one segment, made before the first step |
+| `apart` | caller | No two array arguments share a cell |
+| `ends` | caller | Each end is in its segment, a whole number of elements after the start |
+| `held` | caller | The other pointer arguments are in the entry frame |
+| `arrays`, `opened` | honest VM | A read through a pointer into an array argument, or into a segment the run allocated, stays in that segment |
+| `others` | honest VM and caller | A read through any other pointer (another argument, a stored return address, the builtin-cost cell) stays in memory made before the run, and off the array arguments. So no other argument points into an array that the caller hands over |
+
+A pointer flows by executed copies, immediate offsets and additions (`Flow`).
+The clause `opened` implies `SegmentProvenance` (`EntryContract.provenance`). The premise
+speaks of reads by the run. It cannot say that the caller wrote nothing past the end
+before the call, and the theorem does not claim it.
+
+The id is declared, pinned and not enabled. It counts only with both
+other memory ids: `--assume alloc.segments,alloc.provenance,alloc.entry`.
+**A line closed under it is closed for honest runs only**, as for the
+other two, and only if the caller keeps its part. The accepted execution
+`shared_run` [below](#honest-runs-and-accepted-executions) breaks it wherever
+`alloc.segments` holds, because it breaks `alloc.provenance` there.
+
+Controls, in
+[`SierraCasm/OwnershipCallsControls.lean`](../../checker/HairyCairoChecker/SierraCasm/OwnershipCallsControls.lean):
+
+| Theorem | What it shows |
+|---------|---------------|
+| `demo_callee` | The callee's append in the decided run with a loop and a call is fresh. The first check refuses it (`Append.refuse_callee`) |
+| `demo_entry`, `demo_recursive` | A recursive function that receives its array from outside the run: the entry contract is decided for that run, and the appends of both activations are fresh |
+| `refuse_shared_entry` | The caller passes one array for two parameters: no choice of segments satisfies the contract |
+| `refuse_two_wants` | A call site passes one array for two owned parameters: refused in every plan |
+| `refuse_reuse`, `refuse_kept` | An array used after it was given away: refused in every plan, and for a plan that claims both the old and the returned array |
+| `refuse_unsupplied`, `refuse_dropped_claim` | A call site without the right, and a callee that appends without asking for it |
+| `refuse_entry_claim` | The entry's promise left out of its shape |
+| `refuse_unclean` | A callee that may read anywhere, with a caller that keeps a right |
+
+`tools/check_vm_contracts.py` decides the entry contract on each recorded
+corpus run ([below](#real-runs-of-the-corpus)). The entry function of every corpus program
+receives builtin pointers and gas, never an array. So those runs test the
+clauses about pointers, and `demo_entry` alone tests the promise about arrays.
+
+**Measured on the ownership branch alone**, where the gate did not yet list array
+reads (current totals are in [release status](release-status.md)). On 2.22.0 the 22 array-ownership lines that the two other memory
+ids leave open (11 programs on each route) close under all three, and no
+array-ownership line is left. No other line changes, and with any of the three
+ids off the counts are those without `alloc.entry`. On 2.19.6 the 30 lines become 16:
+8 programs on each route (`boxes_spans`, `byte_array`, `bytes31_ops`,
+`enum_payloads`, `match_enum`, `panic_message`, `sha512_block`,
+`snapshots_bytes31`) already fail `Write.contractOk`, so their allocation
+lines stay open too. The counts are in the tables
+[above](#segment-provenance-allocprovenance-opt-in) and
+[below](#whole-runs-with-dictionaries-arenavalidated-opt-in).
+
+The check refuses programs with `blake2s`, and code that `verifyWrite` refuses
+(`boxed_enum_gas`, which jumps through a register).
+
 ### Honest runs and accepted executions
 
-Both memory contracts are facts about a run of the honest Cairo VM. Neither
+The memory contracts are facts about a run of the honest Cairo VM. None
 is a fact about every execution that a proof can show. `Casm.Step` reads one
 fixed memory, and a prover chooses that whole memory, including every value a
 hint returns. Nothing in the step relation says that two allocations differ.
@@ -865,14 +983,16 @@ The evidence is kernel-checked. Both kinds of theorem are about `Casm.Step`:
 | A dictionary directly after another, with the arena indices swapped (`dict_read`) | Holds | Hold (`dict_contracts`) | **Wrong**: a new dictionary returns 42, stored in the other one. The source returns 0 |
 
 **What each operation keeps when neither contract holds.** `Holds H n a b xs`
-says that the pointers `[a, b]` denote the list `xs`.
+says that the pointers `[a, b]` denote the list `xs` of elements of `n` cells.
+`Holds.len` covers one-cell elements only (`n = 1`). `Holds.length` covers any
+positive width.
 
 | Operation | Survives in every accepted execution | Lost |
 |-----------|--------------------------------------|------|
 | `array_new` | The result is the empty list, at any pointer (`Holds.new`) | That the pointer is new, unused, or outside the code, the frame and other arrays (`shared_run`, `framed_run`) |
 | `array_append` | The element's value is at the old end (`append_stores`, if the end pointer does not wrap in the field), and the result is the old list and the element (`Holds.append`) | That the store is the first access of its cell. That an honest continuation exists: if the end cell holds another value, the code has no run (`append_stuck`) |
 | `into_box<n>` | Unboxing returns the boxed value (`intoBox_unbox`) | That boxes are disjoint from each other and from arrays (`boxed_run`) |
-| `array_pop_front`, `array_get`, `array_len` | The elements, the length and the empty and out-of-bounds branches of the denoted list (`Holds.pop`, `Holds.get`, `Holds.len`, with the size bounds they state) | Nothing about values. The address read may lie in any segment |
+| `array_pop_front`, `array_snapshot_pop_back`, `array_get`, `array_slice`, `array_len` | The elements, the length and the empty and out-of-bounds branches of the denoted list (`Holds.pop`, `Holds.popBack`, `Holds.get`, `Holds.slice`, `Holds.length`, with the size bounds they state) | Nothing about values. The address read may lie in any segment |
 | `felt252_dict_new` | The arena record of its relation: counters, the table slot and the start it returns | **The dictionary's identity.** Its value is only an end pointer. The squash looks the start up at an index the prover supplies, so reads can come from another dictionary's history (`dict_read`) |
 
 Overlap cannot change an array or box value, because memory is one fixed
@@ -890,9 +1010,9 @@ function: every run in every memory returns two arrays that denote `[x]`
   `into_box` states the contents, and `V1.check_sound_typed` and
   `Automatic.check_sound` have no allocator premise. One gap has another
   cause: the `array_append` relation relates pointers and says nothing of the
-  stored element. `append_stores` proves it for one statement. It is not
-  lifted to whole programs, so `check_sound` still says nothing about what an
-  array holds.
+  stored element, so `check_sound` still says nothing about what an array
+  holds. `check_sound_recorded` does, for the same artifacts and runs. See
+  [What the arrays of a run hold](#what-the-arrays-of-a-run-hold).
 - *Realize* (each source result has a target run). This needs room: a fresh
   segment for each allocation and an unused cell for each append
   (`MathArray.new_owned`, `MathArray.append_owned`). The contracts describe
@@ -907,25 +1027,33 @@ function: every run in every memory returns two arrays that denote `[x]`
 | bounded, below `2^64` | Not a matter of honesty if the proof system bounds addresses (see below). The model does not prove it |
 | heap: at or above the floor, unread before, disjoint, covering, and the exact size of `AllocConstantSize` | Honest VM only (`framed_contract`, `boxed_contract`) |
 | `alloc.provenance` | Honest VM only (`shared_contracts`) |
+| `alloc.entry` | Honest VM only for the clauses about pointers, since it implies `alloc.provenance`. The rest is the caller's promise |
+
+**Which theorem admits these runs.** `Automatic.machineRun` meets the premises
+of `V1.check_sound`. That theorem ends in two alternatives: the values returned
+are those of the Sierra meaning, or the Sierra execution is ill-typed
+(`IllTyped`). The untyped check accepts all four runs. The typed check
+(`Automatic.check`) refuses all three programs, on both routes, as
+`tools/check_dishonest_memory.py` prints. So the runs refute no typed receipt.
+`dict_read` is no counterexample to `check_sound` either: the `dictGet`
+relation returns whatever the record holds.
 
 **Dictionaries need another premise.** In `dict_read` the two starts, 560 and
 563, are distinct and both contracts hold. What fails is
 `Squash.Registered` for the dictionary's own start
 (`dict_unregistered`): the squash finalized the slot of the other dictionary.
-The two arena contracts further down do not exclude this run either.
+The two arena contracts of the runner further down do not exclude this run either.
 `runtime.segment_arena` states counters and starts, which are right here.
 `runtime.dict_squash` asks for *some* registered start, and the start 563
 satisfies it, because the chosen slot is an empty segment
 (`dict_registered_empty`). So an `external_arena` line closed under
 `runtime.segment_arena` says nothing about which dictionary an access reads.
-That is the scope `external_dictionary`, which no contract closes, and
-`external_squash` stays open under every policy too. The upstream executable wrapper checks after `main` that each
-start is one past the previous end (`validate_segment_arena` in
-`cairo-lang-runnable-utils` 2.22.0). That check refuses this run
-(`dict_unchained`; `runtime.segment_arena_gas` assumes the same layout, but
-only for gas) and implies the link for every choice of the indices
-(`WriteOnce.Arena.Chained.registered`). The wrapper is not in the certified
-artifact. A program run without that check has no such protection.
+That is the scope `external_dictionary`. By default and under both memory
+contracts `external_arena`, `external_dictionary` and `external_squash` stay
+external. Only the opt-in `arena.validated`, which is off by default and not
+part of `--assume-all`, closes all three, for runs that meet `ArenaCondition` (see
+[below](#whole-runs-with-dictionaries-arenavalidated-opt-in)). The next section
+says what establishes the link.
 
 **The proof system.** That a proof shows one memory, and nothing about
 segments, is an assumption about the prover's constraint system and not a
@@ -936,25 +1064,296 @@ preprocessed column. It describes no segment or freshness constraint. This is
 a reading of the documentation and of one source checkout, not an audit, and
 it needs independent verification before anyone relies on it.
 
-**Not covered.** `array_snapshot_pop_back`, `array_slice`, the `multi_pop`
-functions, `span_from_tuple` and `blake2s` have no theorem in `WriteOnce.lean`. The
+**Not covered.** The `multi_pop` functions and `blake2s` have no theorem in
+`WriteOnce.lean`. The
 counterexamples show that the contracts can fail, not how often a real prover
 could profit from it.
+
+### What the arrays of a run hold
+
+The relation of `array_append` relates pointers. It stays as it is in
+`V1.check_sound`, in the receipts and in the gate. A stronger program stands
+beside it, and theorems connect the two.
+
+| Step | Theorem | Premises beyond the backend theorem |
+|------|---------|-------------------------------------|
+| Record the store | `check_sound_recorded`: each accepted run is an execution of `recordedStrict`, the strict meaning in which every `array_append` also says that its element is stored at the old end ([`SierraCasm/Recorded.lean`](../../checker/HairyCairoChecker/SierraCasm/Recorded.lean)) | none |
+| Return to the original | `recorded_strict`: each execution of `recordedStrict` is one of `strictMeaning`, with the same values | none |
+| Follow the lists | `Plan.contents`: in a program that passes `Plan.Ok`, each operation does to the lists what `Op.Effect` says, and the returned values hold the claimed lists ([`Refine/ArrayFlow.lean`](../../spec/HairyCairoSpec/Refine/ArrayFlow.lean)) | the two below |
+| Apply it to an artifact | `ArrayContents.run_sound`, and `ArrayContents.outcome_sound` for artifacts that `AutomaticOutcome.check` accepts ([`SierraCasm/ArrayContents.lean`](../../checker/HairyCairoChecker/SierraCasm/ArrayContents.lean)) | the two below |
+
+- Memory is indexed by field elements (`FieldMemory`). `Casm.Step` reads a
+  function on natural numbers, so this is a premise here. The addresses of a
+  Cairo memory are field elements.
+- The run puts fewer than `2^128` cells into arrays (`World.bound`). This
+  counts the cells of each append and each tuple viewed as a span, and a bound
+  on each array the caller passed in.
+
+Neither memory contract is a premise, so the result also holds where
+allocations overlap. `run_sound` has the second outcome of `check_sound`, an
+ill-typed execution. `outcome_sound` does not. If the caller passes arrays in,
+it must say which lists they hold (`parameters`).
+
+`Made` says how the run built a list. Each element is a value that some append
+was given, a member of a tuple viewed as a span, or an element of a list the
+caller passed in. Elements may have any width, and may contain arrays, boxes,
+structs and enums. Snapshots are copies of the value, so they keep their list.
+The panic data of a function is an array inside its result, and is covered in
+the same way.
+
+`demo_reads`
+([`SierraCasm/ArrayControls.lean`](../../checker/HairyCairoChecker/SierraCasm/ArrayControls.lean))
+applies the theorem to every run of a small program in every such memory.
+`append_unrecorded` shows that the original relation alone does not suffice.
+
+**What this does not say.**
+
+- No receipt field and no gate line depends on it, and no obligation closes.
+- The analysis follows no array that comes from a system call, execution info,
+  a squashed dictionary, a nullable value or a `multi_pop`. It claims nothing
+  of them, and `sites` marks the statements that read them.
+- A claim about a returned array gives a list and its history. It does not
+  compute the elements. A caller of the theorem gets them from the effects of
+  the invocations, as `demo_reads` does.
+- `realize` is untouched: nothing here shows that a run exists.
+
+`tools/check_array_contents.py` runs the analysis on the compiled corpus for
+Cairo 2.22.0. It accepts all 100 programs and knows the list at 656 of 664 array
+statements. The other 8 are listed in the script.
+
+### What ties a dictionary to its own values
+
+A dictionary value is one cell, its end pointer. The squash finds the start in
+the arena table, at an index the prover supplies. The link comes from a loop
+that runs once after the program and compares the table's rows. Upstream's
+executable wrapper has it (`validate_segment_arena` in `src/builder.rs` of
+`cairo-lang-runnable-utils` 2.22.0).
+
+[`Refine/ArenaCheck.lean`](../../spec/HairyCairoSpec/Refine/ArenaCheck.lean)
+holds the CASM of that loop as `arenaCheck k`, 24 words.
+`tools/check_arena_validation.py` has the pinned crate wrap two
+[executables](../../conformance/arena-check) and requires that the emitted
+header contains exactly these words, that the arena pointer is read from the
+cell where the signature returns it, and that no other jump can bypass them.
+`arenaCheck_sound` is about every run that enters the loop and leaves it, in
+every memory.
+
+| | What | Where |
+|-|------|-------|
+| The loop proves | The two counters of the last arena record are equal. Each table start but the first is the previous end plus one, in the field. The number of rows is bounded by the number of steps | `arenaCheck_sound` |
+| It does not prove | That a row's end is not before its start. By itself it accepts two rows with one start | `alone_run`, `alone_starts` |
+| It does not read | The third cell of a row, the first start, the last end, any earlier arena record, or any dictionary record | the code |
+| With the history of the arena | As many squashes as allocations, one squash per row, disjoint rows, distinct starts, `Chained`, and `Registered` for the own start of each dictionary at its own squash | `Arena.Log.checked` |
+| Then | The records of each dictionary are one consistent history from its own start | `Arena.Validated.squashed` |
+| Controls | No memory with the arena record and the two compared table cells of `dict_read` has a run through the loop. All premises hold together for two dictionaries squashed in the opposite order | `dict_refused`, `pair_validated` |
+
+`Log.checked` ([`Refine/ArenaLog.lean`](../../spec/HairyCairoSpec/Refine/ArenaLog.lean))
+uses neither memory contract. The table indices and all hint values are
+arbitrary, and the first start needs no bound. Its premises are:
+
+- the wrapper's first arena record (`arenaInit_sound` proves it from the
+  header's code) and then only records of the two libfuncs, whose relations
+  the registry proves from their code, up to the pointer the check reads
+  (`Log`), without wrapping in the field, and range-checked index cells;
+- each dictionary is squashed by its own squash, with a pointer that moved
+  forward from its own start by whole records (`Paired`);
+- the table's address and the number of steps are below `2^64`.
+
+`Log` and `Paired` are facts about the checked program, not about an honest
+prover. The next section derives them from an artifact. The wrapper is not in
+the certified artifact, so its check stays a premise. An executable assembled with the wrapper runs the loop. The wrapper
+of upstream's test configuration (`EntryCodeConfig::testing`), which the
+runs in this repository use, does not. A program run without the loop has no
+such protection.
+
+**Contracts under the Starknet OS** (read from sources, needs independent
+verification). A contract class has no wrapper. The OS program does the check
+itself. In `execute_entry_point.cairo` (starkware-libs/sequencer at
+`690cc6a84045528a2285e74a9ec339bb02b58c9b`, under
+`crates/apollo_starknet_os_program/src/cairo/starkware/starknet/core/os/execution`)
+the OS starts each entry point with a record whose two counters are zero
+(`prepare_builtin_ptrs_for_execute`). After the call, before it looks at the
+failure flag, it asserts that the table pointer is unchanged and calls
+`validate_segment_arena`. That function
+(`starkware/starknet/builtins/segment_arena/segment_arena.cairo`, read in
+starkware-libs/cairo-lang at `d435ed7003919b3842a48fc07bbb06a08ed9bbad`)
+asserts equal counters and `infos[1].start == infos[0].end + 1` for each pair
+of rows, which is the same condition. What was not done:
+
+- the OS is Cairo 0 code. Its bytecode was not compared with `arenaCheck`, and
+  `arenaCheck_sound` does not apply to it;
+- the sequencer commit imports `segment_arena.cairo` but its tree does not
+  contain it, so which version a built OS links was not established, nor which
+  OS program the verifier on a given network accepts;
+- a sequencer's own execution (blockifier) is no proof and was not read;
+- deprecated Cairo 0 classes take another path and were not read.
+
+### Whole runs with dictionaries (`arena.validated`, opt-in)
+
+`Dictionaries.run_sound`
+([`SierraCasm/Dictionaries.lean`](../../checker/HairyCairoChecker/SierraCasm/Dictionaries.lean))
+is one statement about a whole returning run of an accepted artifact. The run is
+a Sierra execution with some list of invocations. The machine does not name that
+list, so the statement is about every one: for each list of invocations that
+explains the run's memory (`Traced`), if the arena condition holds of it, then
+for every dictionary:
+
+- each read returns the last value written to that key in that dictionary, or
+  zero if there was none (`Dict.Keeps`);
+- each pointer belongs to one dictionary at one position, and its squash looked
+  up that dictionary's own start (`Accounted`);
+- every `felt252_dict` statement the run performed meets its relation at that
+  dictionary, including `Squash.Correct` and the exact gas refund for the
+  squash (`Explained`).
+
+| Step | What is proved | Premise |
+|------|----------------|---------|
+| Follow the pointers | `Plan.track`: a program that passes `Plan.Ok` never loses, makes or copies a dictionary, entry or arena pointer, so each invocation acts on one known dictionary ([`Refine/DictFlow.lean`](../../spec/HairyCairoSpec/Refine/DictFlow.lean)) | none |
+| Widths | The Sierra relations do not fix the width of every output. `Certified.sized` takes the widths from the certified code ([`Refine/Sized.lean`](../../spec/HairyCairoSpec/Refine/Sized.lean)) | none |
+| Values | `Plan.consistent` ([`Refine/DictRun.lean`](../../spec/HairyCairoSpec/Refine/DictRun.lean)) | `ArenaCondition` |
+| Every list | `Dictionaries.traced_sound`: the same for each `Traced` execution of the program, in any memory, whether or not a machine run stands behind it | `ArenaCondition` |
+
+[`Trust.ArenaCondition`](../../spec/HairyCairoSpec/Trust/Arena.lean) is the
+premise. It is a `Prop`, never postulated, and has four parts:
+
+- `opened`: the caller passed an arena whose first record has a table and two
+  zero counters;
+- `accepted`: `arenaCheck` ran to its exit on the arena pointer the program
+  returned, in the same memory;
+- `field`: memory is indexed by field elements;
+- `real`: the pointers the dictionary libfuncs take and give are below `2^64`,
+  and the gas counter of each squash and the range-check cells it consumed are
+  below `2^128`. The program's other checks may imply the gas bound, but
+  nothing here derives it.
+
+It says nothing about an honest prover. The table indices and all other hint
+values stay arbitrary, and neither memory contract is used. The condition can
+hold (`twice_enforced`, a run that reads back 5 after writing it), and the
+dishonest run `dict_read` cannot meet it (`dict_not_enforced`).
+
+What the statement does not cover:
+
+- A program alone does not enforce the condition. The caller must run the check.
+  For upstream's executable wrapper, the words are those of `arenaCheck`. For the
+  Starknet OS nothing is proved (see above).
+- The theorem has a second outcome, an ill-typed execution (`IllTyped`), which
+  the gate counts on a line of its own.
+- It covers runs that start at a function in the receipt's `entries`: one arena
+  pointer in, one out, and no dictionary in its signature. It says nothing about
+  a run that starts at an inner function that receives a dictionary.
+- `Consistent` is about runs that return. Runs that do not return get nothing.
+
+The receipt's `arena` field has the id, the premise, the theorem, `verified`
+(`Dictionaries.verify`), `assumes`, `entries` and `sites`. The gate recomputes `entries`
+from the signatures and `sites` from the statements. With
+`--assume arena.validated` it closes the `external_arena`,
+`external_dictionary` and `external_squash` lines of a program whose field is
+verified. No other id closes the last two (`runtime.segment_arena` also closes
+`external_arena`), and this id closes nothing else. It is off by default, and
+`--assume-all` leaves it out.
+
+The name `SEGMENT-ARENA-VALIDATED` says less than the premise. The wrapper's check
+gives `accepted` and nothing else. The field `assumes` therefore lists every clause,
+with the bounds of `real`, and `tools/check_trust_policy.lean` compares the names
+with the fields of `ArenaCondition`. The gate prints the list whenever the id is on.
+
+Gas receipts use the same name for another premise, `Gas.ArenaHost`, whose id is
+`runtime.segment_arena_gas`. The ids `runtime.segment_arena` and
+`runtime.dict_squash` stand for `Trust.ArenaFresh` and `Trust.SquashRuntime`. All
+four are separate opt-ins, and the gate never takes one for another.
+
+**Real runs that meet every premise.** `Dictionaries.enforced`
+([`SierraCasm/DictionaryRun.lean`](../../checker/HairyCairoChecker/SierraCasm/DictionaryRun.lean))
+takes a recorded run. If a list of named tests passes, then `Automatic.Run` and
+`ArenaCondition` hold together and the run is `Consistent`. The ill-typed outcome
+is excluded, because one test covers the arguments of every invocation at which
+the run arrives. Nobody has to supply the list of invocations: `run_seen` says at
+which states the arguments and results of each one are read, and the tests cover
+those states.
+
+[`tools/check_dictionary_runs.py`](../../tools/check_dictionary_runs.py) applies
+it to the 7 dictionary programs of the Cairo 2.22.0 corpus, on both routes. Each
+runs on the Cairo VM behind upstream's executable wrapper, with temporary
+dictionary segments that the wrapper's check joins. A function with the
+signature of an executable calls `main` and serializes its result, and the values are
+compared with the pinned ones.
+
+| Route | Runs that pass every test | Steps in the program | Dictionary reads | Forgeries refused |
+|-------|---------------------------|----------------------|------------------|-------------------|
+| reference | 7 of 7 | 8,007 | 125 | 107 of 107 |
+| native | 7 of 7 | 8,007 | 125 | 107 of 107 |
+
+[`conformance/dictionary-runs.json`](../../conformance/dictionary-runs.json) has the
+row of each program. For 4 of the 7 programs both routes emit the same bytecode,
+so there the second run adds nothing. Two programs make two dictionaries. For them one forgery
+puts the second dictionary back into its own segment: every step of the program
+still holds, and only the wrapper's check refuses the run. The other forgeries change
+one cell, one register, one argument or one position, and most of them fail
+because a step no longer holds. That each bound of `real` and `opened` is tested is
+shown by single values in `check_dictionary_runs.lean`, not by a forged run.
+
+This is evidence for these runs only. Each program runs once, from `main`
+without arguments. The tests are proved sound, but Lean's compiled evaluator, not
+its kernel, computes them. The wrapper's own code is not certified. The tool
+compares its arena check with `arenaCheck` and leaves the rest of it to
+upstream. A cell the VM left empty counts as zero.
+
+Historical: measured on the ownership branch alone (current totals are in
+[release status](release-status.md)), on both releases (coverage regenerated with that checker, gate views
+from `gaps_both`, so without the native replay step). The field is verified for
+all 7 programs with dictionaries, on both routes and both releases:
+`account_multisig`, `dict_entries`, `dict_entry`, `dict_felt`,
+`erc20_allowance`, `erc20_transfer`, `tx_nonce_hash`. Totals have the reference
+and native routes in parentheses. Dictionary lines are the three scopes above.
+
+| Policy | 2.22.0 dictionary lines | 2.22.0 all open lines | 2.19.6 dictionary lines | 2.19.6 all open lines |
+|--------|-------------------------|-----------------------|-------------------------|-----------------------|
+| off (default) | 42 (21, 21) | 1281 (386, 388) | 42 (21, 21) | 1289 (390, 392) |
+| `alloc.segments` | 42 (21, 21) | 1120 (306, 307) | 42 (21, 21) | 1144 (318, 319) |
+| `alloc.provenance` | 42 (21, 21) | 1281 (386, 388) | 42 (21, 21) | 1289 (390, 392) |
+| `arena.validated` | 0 | 1239 (365, 367) | 0 | 1247 (369, 371) |
+| `alloc.segments`, `alloc.provenance` | 42 (21, 21) | 985 (239, 239) | 42 (21, 21) | 1017 (255, 255) |
+| `alloc.segments`, `arena.validated` | 0 | 1078 (285, 286) | 0 | 1102 (297, 298) |
+| `alloc.provenance`, `arena.validated` | 0 | 1239 (365, 367) | 0 | 1247 (369, 371) |
+| `alloc.segments`, `alloc.provenance`, `arena.validated` | 0 | 943 (218, 218) | 0 | 975 (234, 234) |
+| `alloc.entry` | 42 (21, 21) | 1281 (386, 388) | 42 (21, 21) | 1289 (390, 392) |
+| `alloc.segments`, `alloc.entry` | 42 (21, 21) | 1120 (306, 307) | 42 (21, 21) | 1144 (318, 319) |
+| `alloc.provenance`, `alloc.entry` | 42 (21, 21) | 1281 (386, 388) | 42 (21, 21) | 1289 (390, 392) |
+| `alloc.segments`, `alloc.provenance`, `alloc.entry` | 42 (21, 21) | 963 (228, 228) | 42 (21, 21) | 1003 (248, 248) |
+| `alloc.entry`, `arena.validated` | 0 | 1239 (365, 367) | 0 | 1247 (369, 371) |
+| `alloc.segments`, `alloc.entry`, `arena.validated` | 0 | 1078 (285, 286) | 0 | 1102 (297, 298) |
+| `alloc.provenance`, `alloc.entry`, `arena.validated` | 0 | 1239 (365, 367) | 0 | 1247 (369, 371) |
+| all four | 0 | 921 (207, 207) | 0 | 961 (227, 227) |
+
+The totals include lines of a program that belong to no route, such as a missing
+paired source proof, and lines that the route figures leave out (uncovered
+invocations, word settlement and whole-program semantic typing), so they exceed
+the sum of the routes. `alloc.entry` changes a view only together with both
+other memory ids. The gate prints 121
+more lines without a release prefix, in every view: libfunc families whose
+evidence is missing, for example `array_get: missing bridge`. They are in
+neither release's column. With them the gate has 2691 open lines with every
+policy off, 2607 under `arena.validated`, 2123 under the first two memory ids,
+2087 with `alloc.entry` as well, and 2003 under all four.
 
 ### Real runs of the corpus
 
 [`tools/check_vm_contracts.py`](../../tools/check_vm_contracts.py) runs every
-Cairo 2.22.0 corpus program on the Cairo VM, on both routes, and checks both
-contracts on the recorded run. `hc-oracle vm-run` writes the memory, registers
+Cairo 2.22.0 corpus program on the Cairo VM, on both routes, and checks the three
+memory contracts on the recorded run. `hc-oracle vm-run` writes the memory, registers
 and segments as the VM held them, before relocation.
 [`check_vm_contracts.lean`](../../tools/check_vm_contracts.lean) relocates them
 in the VM's way, proposes the allocations, and applies `Traced.check`
 ([`SierraCasm/OwnershipTrace.lean`](../../checker/HairyCairoChecker/SierraCasm/OwnershipTrace.lean)).
 By `Traced.check_sound`, a pass gives the loaded image, a `Trace`,
-`AllocatorContract` and `SegmentProvenance` for that run. The check covers
+`AllocatorContract` and `SegmentProvenance` for that run. `Entry.entryB_sound`
+([`SierraCasm/OwnershipEntry.lean`](../../checker/HairyCairoChecker/SierraCasm/OwnershipEntry.lean))
+gives `EntryContract`, for the shape of the signature of `main` and a color for
+each cell read off the VM's own pointers. The check covers
 `blake2s` and QM31 steps, which `Alloc.contractB` does not read. The older
 checks were compared on the 75 runs per route that are short enough and use only the
-original opcodes, and they agree.
+original opcodes, and they agree. The model's memory is total: a cell the VM
+left unset is zero in the checked memory (`Automatic.memoryAt`).
 
 | Route | Runs | Pass | Fail | Skip | Steps | Runs that allocate | `AllocSegment` | `AllocConstantSize` | Segments of makers |
 |-------|------|------|------|------|-------|--------------------|----------------|---------------------|--------------------|
@@ -976,6 +1375,7 @@ Every forgery was refused:
 | The same, with the moved segment declared empty | 23, 24 |
 | Late allocation; segment one cell short; allocation listed twice; floor above an allocation | 42, 42 each |
 | Empty pointer map | 36, 36 |
+| Entry contract: a pointer argument without a color; one argument claimed as two owned arrays | 88, 89 each |
 | Execution segment one cell short; one register changed | 100, 100 each |
 
 The first and fourth rows are executions of the corpus programs that the step
@@ -986,9 +1386,13 @@ What this does not show:
 - It is evidence for these runs, not a proof about the VM. Each program runs
   once, from `main` without arguments, so branches that the run does not take
   are not covered.
+- No entry function of the corpus receives an array, so no run tests what
+  `alloc.entry` asks of a caller about arrays.
 - The test runner gives each dictionary its own segment
-  (`no_temporary_segments`). A runner that merges dictionaries through
-  temporary segments was not tested.
+  (`no_temporary_segments`). Both contracts were not tested with a runner that
+  merges dictionaries through temporary segments. The runs behind the
+  executable wrapper [above](#whole-runs-with-dictionaries-arenavalidated-opt-in)
+  use one, and test the arena condition instead.
 - The check does not build an `Automatic.Run`. It ties the trace to the
   certified bytecode and hints, not to the typed input of the backend theorem.
 - A refusal means that the check refuses the proposed allocations. That no
@@ -1062,11 +1466,12 @@ the id unqualified; a missing report leaves `qualified only` equal to
 `host.cheatcode` is `production: false` (route `test-only`): it never
 counts in `--assume`, `--assume-all`, `qualified only` or
 `all contracts (production)`, only in the informational `test host`
-view. `host.returned_block` is `production: false` with route
-`caller-requirement`: whoever calls the entry must meet it. It is in no
-view but `test host`, `--assume-all` leaves it out, and it counts only
-when `--assume` names it. The gate lists every program route whose rows
-rest on it in each run (`caller_requirements` in the `--summary` file).
+view. `host.returned_block`, `alloc.entry` and `arena.validated` are
+`production: false` with route `caller-requirement`: whoever calls the
+entry must meet them. They are in no view but `test host`, `--assume-all`
+leaves them out, and each counts only when `--assume` names it. The gate
+lists every program route whose lines rest on one in each run
+(`caller_requirements` in the `--summary` file).
 
 Every AIR row rests on
 [`Provenance.contract_discharged`](../../checker/HairyCairoChecker/Trust/Provenance.lean).
@@ -1307,14 +1712,17 @@ declared id and names the checks the driver uses.
 | `air.range_check` | `RcAir` with its two companion premises closes the range rows of a passing range-segment verdict (`check_rc`) | `final_stack`, `secure_runner`, `range_check_recompute`, on every run that uses the builtin | `RcAir` with its companion premises, for the top-level entry only | no: route `none` |
 | `alloc.segments` | `AllocatorContract` gives freshness at every `into_box`, `array_new` and `blake2s` output write (`Memory.writes_sound`) | `segments_disjoint`, `segment_allocations`, on every run. The relocation, register and read-coverage clauses are not checked | `AllocatorContract` | no: route `none` |
 | `alloc.provenance` | `SegmentProvenance` with `AllocatorContract` gives freshness at every `array_append` store of a program that passes the append check (`Memory.memory_sound`) | none | `SegmentProvenance`. No check follows the pointers derived from an allocation | no: no check |
+| `alloc.entry` | `EntryContract` with the two memory contracts gives freshness at every `array_append` store of a program that passes the calls check (`Memory.calls_sound`) | none | `EntryContract`. A separate test decides it on the recorded corpus runs, whose entries receive no array | no: no check |
+| `arena.validated` | `ArenaCondition` gives one ledger that explains every dictionary statement of a returning run, or an ill-typed execution (`Dictionaries.run_sound`) | none | `ArenaCondition`: the caller runs the arena check. A separate test decides it on the seven dictionary programs' runs behind the wrapper | no: no check |
 | `starknet_os.syscall_gas` | `SyscallGasHost` with the entry bound gives the gas composition of programs with syscalls (`Composed.discharges`) | `syscall_gas`, on every run with a logged syscall | `SyscallGasHost` | no: route `none` |
 | `runtime.segment_arena_gas` | `ArenaHost` with the entry bound gives the gas composition of programs with dictionaries (`Composed.discharges`) | none | `ArenaHost`. It describes the validated table, which the pinned runner does not produce: its runs with adjacent dictionaries do not satisfy it | no: no check |
 
 An id with no check is listed in the report as skipped on every execution
 that uses it (`no-runtime-check`), so it cannot qualify. `external_dictionary`
-has no contract and no id: `runtime.dict_access` was retired because a
+has no production contract: `runtime.dict_access` was retired because a
 per-access premise does not give read-after-write consistency. Its lines
-stay open in every view. `host.returned_block` is an obligation on
+close only when `--assume` names `arena.validated`, a premise about the
+whole run that the caller must meet. `host.returned_block` is an obligation on
 whoever calls the entry, not a property of the Cairo runtime, and no run
 of the program can check it. It is therefore a caller requirement and
 not a production contract. The lines that rest on it (`word settlement`,

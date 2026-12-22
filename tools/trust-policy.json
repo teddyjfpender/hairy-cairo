@@ -1,6 +1,6 @@
 {
   "format": "hc-trust-policy/v2",
-  "note": "Declares the opt-in trusted contracts of every branch and how each is qualified (issue #44). Nothing here is enabled; the release gate counts a contract row only under --assume ID[,ID] / --assume-all (HC_ASSUME) or a named --view. Validated by tools/trust_policy.py. roots names each premise and the functions that read its inputs from an artifact; modules pins every module a root depends on, and tools/check_trust_policy.lean derives that list. A contract with a status is a premise about honest runs of the Cairo VM, which a proof does not enforce.",
+  "note": "Declares the opt-in trusted contracts of every branch and how each is qualified (issue #44). Nothing here is enabled; the release gate counts a contract row only under --assume ID[,ID] / --assume-all (HC_ASSUME) or a named --view. Validated by tools/trust_policy.py. roots names each premise and the functions that read its inputs from an artifact; modules pins every module a root depends on, and tools/check_trust_policy.lean derives that list. A status says what a premise is about: honest runs of the Cairo VM, the caller, or both. No proof of the program alone enforces it. assumes has one line per clause of the premise.",
   "enabled": [],
   "roots": [
     "HairyCairoChecker.V1.RcAir",
@@ -8,6 +8,8 @@
     "HairyCairoSpec.Gas.ArenaHost",
     "HairyCairoSpec.Trust.AllocatorContract",
     "HairyCairoSpec.Trust.SegmentProvenance",
+    "HairyCairoSpec.Trust.EntryContract",
+    "HairyCairoSpec.Trust.ArenaCondition",
     "HairyCairoSpec.Trust.AirContract",
     "HairyCairoSpec.Trust.ProgramTail",
     "HairyCairoChecker.V1.RcTail",
@@ -28,11 +30,11 @@
     "checker/HairyCairoChecker/SierraCasm/Casm.lean": "b61b292e33d238203c7f904d91789f89f05dcd37f8a67972e4b70edb87b3b72d",
     "checker/HairyCairoChecker/SierraCasm/Glue.lean": "7759416aa091daf2f6629f45f1349446f159879d65bbdcd9c81eab2eeb291472",
     "checker/HairyCairoChecker/SierraCasm/Json.lean": "1d48da8f36845afa5e60b89aeb92969ce2a789d39782b3d9c3fa0ba31046c599",
-    "checker/HairyCairoChecker/SierraCasm/Kernel.lean": "a4a14be6ef7f55c4696dd6a5348508ac6020dafe1eb1bb7dbac544c31e032ba9",
+    "checker/HairyCairoChecker/SierraCasm/Kernel.lean": "cad1bde8a94e35f5e5593ff5476947cf7741401af73ee727fd3fb406c863b51b",
     "checker/HairyCairoChecker/SierraCasm/Obligations.lean": "6a74122ac1d7610d21f806953bd62abb51e6c0b54d13a00d5e52aed0a4f8f7b9",
     "checker/HairyCairoChecker/SierraCasm/RcPlan.lean": "3ee332a29ac464f2b8caf7e9755c1d78acab45f188e75fab31a1e9f72324898e",
     "checker/HairyCairoChecker/SierraCasm/RcSound.lean": "b175ce459a31ad5efdbb84eb779a697bfe25f082cbf4e54ce1a6059cf6a42d66",
-    "checker/HairyCairoChecker/SierraCasm/Sierra.lean": "0d03771ac45d33253378f00806e662fdae81196608877fb772d358c4b8a24cf5",
+    "checker/HairyCairoChecker/SierraCasm/Sierra.lean": "7ca0c9c739dde97dd18bf11752559e12ac8d9171c306fe15e7071725babc6745",
     "spec/HairyCairoSpec/Casm/Access.lean": "c17ce91cc23bf20dd9291e8ca4ff3b437b23d92a3127682f5333b2af9decbbf2",
     "spec/HairyCairoSpec/Casm/Ast.lean": "a70726bf2d8d21fe281cb5327392dc1d80f47e434ee4ab011cfe8f7b0dabbc26",
     "spec/HairyCairoSpec/Casm/Blake.lean": "2f81ad83e5a5890c5df9c1d3679f42c348c722310e5d0cbe4b6fa29bd783b099",
@@ -40,12 +42,15 @@
     "spec/HairyCairoSpec/Casm/Instruction.lean": "5c7fa24fe015f63fe49656d8f19fb238a65aa282974949ffc2b398a596dbbb46",
     "spec/HairyCairoSpec/Casm/Memory.lean": "75f55b0ef079cc2e06f8b67caf08086c206df8af56e9e0edaa9556125192c34e",
     "spec/HairyCairoSpec/Casm/Packed.lean": "dce1c83759e136ec080d990d2b8a719b1b541039668995021f58a96247bc689d",
+    "spec/HairyCairoSpec/Casm/Run.lean": "4bd0f80cc9fadf061503fe75883f1de544ec47bf295e5250c14709c1f7de5cc2",
     "spec/HairyCairoSpec/Casm/Semantics.lean": "a20c0b6881e4fa0bd81ff96abf4cf16a223fbd9b51e991fbe1ba1b7d399a129b",
     "spec/HairyCairoSpec/Casm/Step.lean": "8a2d074e8b712ab875aeb1028336f8b45fd232127d3d5a3eb21418eca4ceea75",
     "spec/HairyCairoSpec/Felt.lean": "3bba446bd8706d7b07be1fe068f78938e225abec8b5663dc52a60ce87f03814f",
     "spec/HairyCairoSpec/Gas/Arena.lean": "7200e4ed58f8893d922a4aba13ed8e40f9010b94682c20f3ab43a8b6fa5d5083",
     "spec/HairyCairoSpec/Gas/Host.lean": "0667332c1cceed646957a7b8c02c08cb430bed969d01aa0bc9a09b54a3d8a5bc",
+    "spec/HairyCairoSpec/Refine/ArenaCheck.lean": "103c02f257fe0cf5a9b15ec1276c7f5604244fea923fc1c8aa155a64940635b6",
     "spec/HairyCairoSpec/Refine/Boxed.lean": "f6bcbf24c1784e857a337c7424c872b239d11fe2edf4a32691db7b0f9a7c634f",
+    "spec/HairyCairoSpec/Refine/DictFlow.lean": "ff5fc7c71957b3ccb713ba0f1793f9d9519027df9cc584582f18bc80606657cf",
     "spec/HairyCairoSpec/Refine/Env.lean": "e08dd460d9dfdf8336e56de777f3ab530acb343bf07af15a30ea4da15aed6743",
     "spec/HairyCairoSpec/Refine/Glue.lean": "4d16be5430da01fff1f7eeb5d0917e3d0eeabbdd57f6fc70c4680c0e1ea720e1",
     "spec/HairyCairoSpec/Refine/Ownership.lean": "22e827634f41476d66f1b05239b5142de2ecb2d17012564aea78e2f9e70523d5",
@@ -55,7 +60,8 @@
     "spec/HairyCairoSpec/Refine/RcSegment.lean": "b7694178bf06bdafa75ee0c7d2a837c02d3a51c16b55337267f5ef02dda12e44",
     "spec/HairyCairoSpec/Refine/Reference.lean": "f8f1c17779de7311cc7486a1dda5b2b5d18a314737d1fa2812bda5c48cb4f123",
     "spec/HairyCairoSpec/Refine/Soundness.lean": "47ec29a6716008dc371a95cbaf6ccf365d3957fba3e63cadfd595a5573dd4631",
-    "spec/HairyCairoSpec/Refine/Squash/Arena.lean": "8c662968086d11730437d0ce980c408f504ea8f66cdf64174291fb76d21ec34d",
+    "spec/HairyCairoSpec/Refine/Squash/Arena.lean": "eb149d13c2b17b8c7c0f0045ccff5584741c2f3d6e95e1edd4764f62878eec7c",
+    "spec/HairyCairoSpec/Refine/Squash/Bounds.lean": "9055031924b968e7777e2fa581dcb9d12c72abac26ba06f8327bc1f4ddd6e847",
     "spec/HairyCairoSpec/Sierra/Libfunc.lean": "2e3f6be565f3cd3046dff630d3566c57ec351b1f86c57ba23b5f8a70062da1d6",
     "spec/HairyCairoSpec/Sierra/Libfuncs/Cheatcode.lean": "f6c061d8c02dee8aaf9cd88032eb6b49c934f3f2bd061e102282bd3b231b5468",
     "spec/HairyCairoSpec/Sierra/Libfuncs/Circuit.lean": "31a0bafd1ec902e9da407ffb4224520d304daa0957dd689b6043c2dd051ef528",
@@ -69,7 +75,9 @@
     "spec/HairyCairoSpec/Sierra/Libfuncs/System.lean": "d9c02a81a228cdc8fdd3da94a2ac2bfcce114318acf16a4b64c8d513ebf0b1ab",
     "spec/HairyCairoSpec/Sierra/TypeSize.lean": "dc41e2f6bb658a78c054551106cb2ab3eb6946f7e4dae34282cee332bd4c3e87",
     "spec/HairyCairoSpec/Trust/Allocator.lean": "0d9159a3f504169e38d920bd904869f3d21d745a460151831ad17f66ea44d313",
+    "spec/HairyCairoSpec/Trust/Arena.lean": "ca11d99682ad0f0249cc5fe203302a7797bb607371d67a6c5bbf3f3c385a314f",
     "spec/HairyCairoSpec/Trust/Contracts.lean": "421fd9b7d4efd804dbf84fc72e744822bf57f0b9fcc43fd2be345ebe5b6fbb39",
+    "spec/HairyCairoSpec/Trust/Entry.lean": "1075b77bc100c2f304956e0bd31e9d8efe8cee6941993dd4f72618d7a6acba77",
     "spec/HairyCairoSpec/Trust/Host.lean": "7a25843bc1607e16312fc17b59d66e0eead3dbcaed650bd3aaeeaa0637f7efac",
     "spec/HairyCairoSpec/Trust/Model.lean": "29845a8baed9a52ce9c4db2520384fd6d0ec0ed8ed1e61eed5265e20e443971c",
     "spec/HairyCairoSpec/Trust/Provenance.lean": "e40717ad47d0e143b29770459184133698d7ed85b5defed56770c4c0ae803ee3",
@@ -221,6 +229,79 @@
         "os_rev": null
       },
       "status": "assumed for honest Cairo VM runs, not enforced by a proof"
+    },
+    {
+      "id": "alloc.entry",
+      "family": "allocator",
+      "lean": "HairyCairoChecker.V1.Memory.EntryContractId.entry",
+      "contract": "HairyCairoSpec.Trust.EntryContract",
+      "module": "spec/HairyCairoSpec/Trust/Entry.lean",
+      "theorem": "HairyCairoChecker.V1.Memory.calls_sound",
+      "scopes": [
+        "array ownership"
+      ],
+      "requires": [
+        "alloc.segments",
+        "alloc.provenance"
+      ],
+      "premises": [
+        "counted only together with alloc.segments and alloc.provenance, and only when named: --assume-all leaves it out",
+        "the caller of the entry function meets every clause listed in assumes, for the array arguments the receipt lists in calls.entries; the clauses about pointers (arrays, opened, others) hold for honest Cairo VM runs only"
+      ],
+      "route": "caller-requirement",
+      "production": false,
+      "reduces_to": [],
+      "evidence": [],
+      "audit": {
+        "status": "not-performed",
+        "os_rev": null
+      },
+      "status": "assumed of the caller and of honest Cairo VM runs, not enforced by this program",
+      "assumes": [
+        "count: each array argument the entry function owns has one segment",
+        "prior: the caller made these segments before the first step, outside program, stack and code",
+        "apart: no two array arguments share a cell",
+        "ends: each array ends inside its segment, a whole number of elements after its start",
+        "held: every other pointer argument is in the entry frame",
+        "arrays: a read through a pointer into an array argument stays in its segment",
+        "opened: a read through a pointer into a segment the run allocated stays in that segment",
+        "others: a read through any other pointer stays in memory made before the run and off the array arguments"
+      ]
+    },
+    {
+      "id": "arena.validated",
+      "family": "arena",
+      "lean": "HairyCairoChecker.V1.Dictionaries.ArenaContractId.validated",
+      "contract": "HairyCairoSpec.Trust.ArenaCondition",
+      "module": "spec/HairyCairoSpec/Trust/Arena.lean",
+      "theorem": "HairyCairoChecker.V1.Dictionaries.run_sound",
+      "scopes": [
+        "external_arena",
+        "external_dictionary",
+        "external_squash"
+      ],
+      "premises": [
+        "counted only when named: --assume-all leaves it out",
+        "the caller meets every clause listed in assumes, among them that the wrapper's validate_segment_arena accepted the returned arena pointer in the same memory",
+        "a different contract from runtime.segment_arena (Trust.ArenaFresh) and from runtime.segment_arena_gas (Gas.ArenaHost), whose receipt name SEGMENT-ARENA-VALIDATED is the name of the same wrapper check",
+        "the theorem's other outcome is an execution with an ill-typed libfunc input, which the semantic typing lines report"
+      ],
+      "route": "caller-requirement",
+      "production": false,
+      "reduces_to": [],
+      "evidence": [],
+      "audit": {
+        "status": "not-performed",
+        "os_rev": null
+      },
+      "status": "assumed of the caller, not enforced by this program",
+      "assumes": [
+        "field: memory is indexed by field elements",
+        "opened: the first arena record has a table below 2^64 and two zero counters",
+        "accepted: the wrapper's arena check ran to its exit on the returned arena pointer",
+        "real: every arena, dictionary and range-check pointer used and dictionary start is below 2^64",
+        "real: the gas counter of each squash and the range-check cells it consumes are below 2^128"
+      ]
     },
     {
       "id": "air.pedersen",

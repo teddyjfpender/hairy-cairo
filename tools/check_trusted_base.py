@@ -38,11 +38,15 @@ LABEL_SOURCES = (
     (ROOT / "checker/HairyCairoChecker/SierraCasm/OwnershipWrite.lean", "def AllocatorId.label",
      "HairyCairoChecker.V1.Write.AllocatorId.", "HairyCairoChecker.V1.Memory",
      ROOT / "checker/HairyCairoChecker/SierraCasm/OwnershipMemory.lean"),
+    (ROOT / "checker/HairyCairoChecker/SierraCasm/OwnershipCallsMemory.lean", "def EntryContractId.label",
+     "HairyCairoChecker.V1.Memory.EntryContractId.", "HairyCairoChecker.V1.Memory"),
+    (ROOT / "checker/HairyCairoChecker/SierraCasm/Dictionaries.lean", "def ArenaContractId.label",
+     "HairyCairoChecker.V1.Dictionaries.ArenaContractId.", "HairyCairoChecker.V1.Dictionaries"),
     (ROOT / "checker/HairyCairoChecker/Gas/Compose.lean", "def GasContractId.label",
      "HairyCairoChecker.Gas.Compose.GasContractId.", "HairyCairoChecker.Gas.Compose.Composed"),
 )
 CONTRACT_SCOPES = {"external_air", "external_rc96", "external_circuit", "external_system",
-                   "external_random", "external_cheatcode", "external_arena",
+                   "external_random", "external_cheatcode", "external_arena", "external_dictionary",
                    "external_squash", "runtime_table", "runtime_return", "external_boxed_guarantee",
                    "deferred", "range_check", "allocation", "array ownership", "gas_metadata"}
 

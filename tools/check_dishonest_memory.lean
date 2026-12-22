@@ -1,6 +1,7 @@
 import HairyCairoChecker.SierraCasm.OwnershipAdversary
 import HairyCairoChecker.SierraCasm.OwnershipMemory
 import HairyCairoChecker.SierraCasm.Closed
+import HairyCairoChecker.SierraCasm.ArrayContents
 
 /-! Tie the executions of `OwnershipAdversary` to compiled programs.
 
@@ -9,7 +10,9 @@ the Sierra, CASM and certificate of each source as compiled now, and requires
 that the bytecode, the allocation sites and the makers are the ones the
 theorems speak about, that the certificate is complete, and that the backend's
 own run construction (`Automatic.machineRun`) accepts the same memory. The
-last one gives an `Automatic.Run`, the premise of the backend theorem. A
+last one gives an `Automatic.Run`, the premise of the backend theorem. The
+array analysis must accept each program and know the list at every array
+statement, so `ArrayContents.run_sound` speaks about these overlapping arrays. A
 changed bytecode word, a changed committed cell and a wrong step count must be
 refused. -/
 
@@ -59,6 +62,8 @@ private def check (p : V1.Sierra) (c : V1.Casm) (t : Cert) (x : Case) : IO Unit 
     s!"{x.name}: the hint sites changed"
   let r ← IO.ofExcept (checkComplete p c t {})
   require (r.kernel && r.uncertified.isEmpty) s!"{x.name}: incomplete certificate"
+  require (ArrayContents.verify p c t {} r.envs && (ArrayContents.sites p c t {} r.envs).all (·.2))
+    s!"{x.name}: an array without its list"
   let some f := p.funcs[0]? | throw (IO.userError "no function")
   -- The listed states end with the state after the final `ret`.
   let k := x.states.length - 2
