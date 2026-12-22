@@ -214,7 +214,8 @@ VM model sufficient for refinement proofs. Where the two disagree, that is a fin
 investigate. The [isolated runner](cairo-vm-lean.md) now tests the two models
 on the same program words. The trust boundary in [ADR 0005](../adr/0005-lean-core-only-trusted-base.md)
 is unchanged. [Chapter 20](20-machine-models.md) compares the two models in one optional Lean build. It
-lists every known difference with a witness. A theorem that relates their steps remains open.
+lists every known difference with a witness and proves that every step and every runner execution of
+`cairo-vm-lean` is one of `Casm`. The converse is false.
 
 ## 5.7 Verifying additional Sierra programs
 

@@ -35,6 +35,15 @@ MUTANTS = (
     ("HairyCairoSpec.Casm.Packed", "a.y.a.val * 2 ^ 72", "a.y.a.val * 2 ^ 73", "VMAgreement.Packed"),
     ("HairyCairoSpec.Casm.Step", "(i.apUpdate = .regular ∨ i.apUpdate = .add1)",
      "(i.apUpdate = .regular ∨ i.apUpdate = .add)", "VMAgreement.Words"),
+    ("HairyCairoSpec.Casm.Step", "  | .call => s.ap + 2", "  | .call => s.ap + 1", "VMAgreement.Steps"),
+    ("HairyCairoSpec.Casm.Step", "if o.dst = 0 then", "if o.dst ≠ 0 then", "VMAgreement.Steps"),
+    ("HairyCairoSpec.Casm.Step", "o.op0 = Felt.ofNat' (s.pc + i.size)", "o.op0 = Felt.ofNat' s.pc",
+     "VMAgreement.Steps"),
+    ("HairyCairoSpec.Casm.Step", "| .imm => addr s.pc off2", "| .imm => addr s.ap off2", "VMAgreement.Steps"),
+    ("HairyCairoSpec.Casm.Step", "| .op0 => addr op0.val off2", "| .op0 => addr op0.val (off2 + 1)", "VMAgreement.Steps"),
+    ("HairyCairoSpec.Casm.Step", "mem s.ap = some p", "mem s.fp = some p", "VMAgreement.Steps"),
+    ("HairyCairoSpec.Casm.Blake", "mem (p.val + i.val) = some v", "mem (p.val + i.val + 1) = some v",
+     "VMAgreement.Steps"),
 )
 
 

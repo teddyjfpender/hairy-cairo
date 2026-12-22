@@ -156,6 +156,7 @@ range cells and [exhausts the four byte programs](automatic-typing.md#regression
 The external runner never accepts a supplied memory image in this suite.
 
 These tests establish agreement for the listed runs. [Chapter 20](20-machine-models.md) compares
-the two models themselves and lists their differences. A general theorem
-for the steps of both VMs, relocation and serialization, arbitrary hints,
-Starknet host behavior, resource accounting and AIR constraints remain open.
+the two models themselves. It proves that every successful run of this runner,
+with arbitrary hints, is a run of `Casm.Step` on the relocated memory.
+Serialization, Starknet host behavior, resource accounting and AIR constraints
+remain open.

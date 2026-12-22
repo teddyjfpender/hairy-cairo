@@ -151,7 +151,7 @@ theorem viewStep_mono {small big : MemoryView} (le : big.Extends small) {r : Cai
 /-- The cells of a list, the first entry for an address counts. -/
 def cells (xs : List (Address × Value)) : MemoryView := fun a => xs.lookup a
 
-private theorem mem_of_lookup {xs : List (Address × Value)} {a : Address} {v : Value}
+theorem mem_of_lookup {xs : List (Address × Value)} {a : Address} {v : Value}
     (h : xs.lookup a = some v) : (a, v) ∈ xs := by
   induction xs with
   | nil => cases h

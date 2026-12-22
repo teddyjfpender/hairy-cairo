@@ -6,9 +6,11 @@ at commit `3872c12d`. This chapter maps one onto the other, gives a Lean witness
 difference, and says which model should be the target. It also covers `Air.Step`, our model over field
 elements ([19.7](19-end-to-end.md)).
 
-**Status.** The map, the witnesses and four partial agreements are proved: the published CPU relation, the
-decoders, the packed arithmetic and the Blake2s compression. A theorem that relates the *steps* of the two
-machines on their shared part is **open**. No release count, receipt or trust policy uses this chapter.
+**Status.** Proved, in one direction: every step of cairo-vm-lean is a step of `Casm.Step`, and every successful
+run of its runner in execution mode is a run of `Casm.Step` with the same number of steps
+([20.5](#205-steps-and-runs)). Only `fp` can differ, after a `ret` from the first frame. The other direction is false, and 20.3 gives a witness for each reason found.
+The published CPU relation, the decoders, the packed arithmetic and the Blake2s compression are compared
+separately. No release count, receipt or trust policy uses this chapter.
 
 ## 20.1 One Lean build
 
@@ -31,7 +33,7 @@ compiles, with the toolchain of cairo-vm-lean and in a temporary directory:
 2. nine **unchanged** modules of `spec/`: `Felt`, seven of `Casm`, and `Air.Step`,
 3. the proofs in [tools/vm_agreement](../../tools/vm_agreement), and an axiom audit of them.
 
-Nothing is transcribed. Six wrong versions of our definitions must then break a proof of the comparison and
+Nothing is transcribed. Thirteen wrong versions of our definitions must then break a proof of the comparison and
 nothing before it. The checkout is only read. It needs its dependencies built
 ([setup](cairo-vm-lean.md#reproduce)).
 
@@ -50,6 +52,8 @@ Limits:
 | --- | --- |
 | `next_iff` ([Published](../../tools/vm_agreement/VMAgreement/Published.lean)) | The clause `Air.Step.cpu` is exactly `NextState` of `formal-proofs`, over the Cairo field and for every field memory. The hand-written copy needs no comparison by eye any more. |
 | `decode_iff` ([Words](../../tools/vm_agreement/VMAgreement/Words.lean)) | For every number, `decodeInstruction` returns `i` exactly if `Casm.decode` returns the same instruction and it is `Strict` (20.3). |
+| `step_flat`, `step_iff` ([Steps](../../tools/vm_agreement/VMAgreement/Steps.lean)) | Every step of the dispatcher of cairo-vm-lean is a step of `Casm`, for all instructions (20.5). |
+| `reaches_flat`, `runner_flat` ([Runs](../../tools/vm_agreement/VMAgreement/Runs.lean)) | The same for runs, with hints and builtin deduction, and for the runner (20.5). |
 | `packed_iff` ([Packed](../../tools/vm_agreement/VMAgreement/Packed.lean)) | On field elements, `Packed.Holds` and the QM31 equation of cairo-vm-lean are equivalent, for addition and multiplication. |
 | `compress_eq` ([Blake](../../tools/vm_agreement/VMAgreement/Blake.lean)) | The two compression functions are equal on all inputs. |
 | `window_of_checked` ([Boundary](../../tools/vm_agreement/VMAgreement/Boundary.lean)) | A range-check segment that cairo-vm-lean accepts satisfies the cell bound of `RangeRule`, at any placement. |
@@ -92,7 +96,7 @@ The last row is the only place we found where both have a step and the results d
 frame of a run in execution mode saves an address in a separate segment (`Boundary.entry_frame_foreign`), so the
 last `ret` of **every** such run is one. `Boundary.retRun` runs a program that is a single `ret`. The
 refinement in cairo-vm-lean has the premise `FramesAt` for this reason. After the last step nobody reads
-`fp`, but a theorem about whole runs has to treat that step separately.
+`fp`, and `runner_flat` treats that step separately. No other `ret` of such a run can differ (20.5).
 
 ### Values
 
@@ -174,6 +178,8 @@ machines.** This departs from the original plan, in which our model would refine
   cairo-vm-lean alone would be weaker than the one we have.
 - *It is closest to constraints.* `trace_sound` in `formal-proofs` derives a run of `NextState` from the
   constraints of the S-two components and their lookups. That theorem is not checked in this build.
+- *It is not needed for the runs of cairo-vm-lean.* They are runs of `Casm.Step` already (20.5), so what we prove
+  about all runs of `Casm.Step` holds for them.
 - *Both machines already lead to it.* cairo-vm-lean proves that its assigned-operand and deduced steps
   satisfy `NextState` (`Refinement.Base`), given `FramesAt`. Our `Air.Step.cpu` is now the same relation
   (`next_iff`). From there `Air/Bridge` and `Air/Code` lead to `Casm.Step` for checked code, inside the
@@ -187,7 +193,7 @@ The roles are then:
 | --- | --- |
 | `NextState`, equal to `Air.Step.cpu` | What a prover may do. The premise of claims (`FieldCorrect`). |
 | `Casm.Step` | Internal. The checker proves programs against it. For checked code it is derived and not a separate trust point. |
-| cairo-vm-lean | What an honest runner does. It can support existence of runs, and it is the separately written definition of decoding, Blake2s, packed arithmetic and the builtins. |
+| cairo-vm-lean | What an honest runner does. Its successful runs give runs of `Casm.Step` (`runner_flat`), and it is the separately written definition of decoding, Blake2s, packed arithmetic and the builtins. |
 
 What this does not settle:
 
@@ -197,14 +203,58 @@ What this does not settle:
 - `NextState` says nothing about builtins.
 - No verifier or deployed constraint system is covered here.
 
-## 20.5 Next: agreement of steps
+## 20.5 Steps and runs
 
-The shared part can be stated with the maps above. For a step of cairo-vm-lean from `r` to `r'`, whose
-final memory is covered by a flat memory `mem`, the claim is `Casm.Step mem (regs r) (regs r')` with these
-conditions:
+The relocation is explicit. A placement `β` gives every segment its first flat address, and `Covers β m mem` says
+that the flat memory `mem` holds every assigned cell of the store `m`. Other cells of `mem` are arbitrary.
 
-1. every segment starts at a positive address, and all used addresses are below `PRIME`,
-2. a `ret` restores an address in segment 1 (`foreign_frame` shows the need).
+**One step** (`step_flat`). Let cairo-vm-lean step from `s` to `t`, by any instruction of its dispatcher and with
+deduced operands. Let `mem` cover the store **after** the step. Then `Casm.Step mem` leads from the flat registers
+of `s` to the flat `pc` and `ap` of `t`. The flat `fp` is that of `t`, except after a `ret`, where it is the whole
+saved value. If this value is an address in segment 1 (`Returns`), all three registers agree, and `step_iff` says
+that `Casm.Step` has this successor and no other.
 
-In the other step witnesses of 20.3 cairo-vm-lean refuses the step, so we expect no further condition.
-This is not proved. In the converse direction each of them needs one.
+**Runs** (`reaches_flat`). A run of `n` steps up to an end address gives a `Casm.Run` of `n` steps on every flat
+memory that covers its last store. This holds for the plain rules and with hints and builtin deduction (`Follows`).
+No condition is needed on the frames inside the run. A `call` checks that it saves an address in segment 1, memory
+is written once, and `ret` reads that cell again. So only a `ret` from the *first* frame can leave segment 1. The
+premise is that this frame returns to the end address, and then this `ret` is the last step. `first_arrival` adds
+that the flat run is not at the end address earlier.
+
+**The runner** (`runner_flat`). In execution mode the premise on the first frame always holds. So *every* successful
+`runProgram` is a run of `Casm.Step`, from the state that the runner prepares to its end address, on every flat
+memory that covers the final store. This memory holds the program and the entry stack.
+
+**The relocation of cairo-vm-lean** (`bases_fits`, `flatten_covers`, `value_eq`, `runner_layout`). Every `Layout`
+gives a legal placement, and its relocated memory covers the store if each cell is inside its segment. The
+executable check `memoryFits` decides this. `Conditions.callRun` runs a program with a `call` and passes the
+check, so the premises can hold.
+
+Each premise is needed. The counterexamples are in
+[Conditions](../../tools/vm_agreement/VMAgreement/Conditions.lean), and in each the other premises hold.
+
+| Premise | Without it | Witness |
+| --- | --- | --- |
+| Segments start above 0 (`Fits.positive`) | An address becomes the number 0, and a conditional jump goes the other way | `zero_start` |
+| A segment of `2^64` cells ends below `PRIME` (`Fits.small`) | A stored address wraps, and a jump goes elsewhere | `wrapped_address` |
+| `mem` covers the store | Overlapping segments have no common flat memory | `overlap` |
+| It covers the store *after* the step | `Casm.Step` has no step before the cell is written | `Differences.final_memory` |
+| `Returns`, for equal `fp` | `fp` differs | `foreign_return`, `Differences.number_frame` |
+| The first frame returns to the end address | Two steps after the foreign `ret`, `pc` differs | `wrong_return` |
+| No other cell has the flat end address (`first_arrival`) | An empty end segment shares its address with code | `early_arrival` |
+| Cells are inside their segments (`flatten_covers`) | The relocated memory loses a cell | `short_layout` |
+
+`Fits.small` is stronger than necessary. It suffices that the addresses of the run are below `PRIME`. Every layout
+satisfies it.
+
+What is missing:
+
+- **The converse.** When does a `Casm.Step` have a counterpart in cairo-vm-lean? 20.3 shows for each typing rule
+  that some condition is needed. There is no theorem that the listed ones are enough.
+- **Canonical proof mode.** `runner_flat` is for execution mode. `reaches_flat` also covers other entry states, if
+  their first frame returns to the end address.
+- **Temporary segments.** A run that still has cells there is covered by `reaches_flat` at any placement, but not by
+  `runner_layout`. That relocation rules of cairo-vm-lean preserve a run is not proved.
+- **Claims with arguments.** The runner passes none (20.3), so `runner_flat` does not yield an instance of
+  `EndToEnd.direct` by itself.
+- **Builtins.** These theorems say nothing about the builtin rules at the end of a run. See the table in 20.3.
