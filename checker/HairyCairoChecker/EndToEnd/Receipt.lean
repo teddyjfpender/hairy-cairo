@@ -1,4 +1,4 @@
-import HairyCairoSpec.EndToEnd.Direct
+import HairyCairoSpec.EndToEnd.Field
 import HairyCairoChecker.SierraCasm.AutomaticRun
 import HairyCairoChecker.SierraCasm.RcSound
 
@@ -204,5 +204,44 @@ theorem receipt {P : Type} {s : Semantics P I Outcome} {a : P} {price : I → Us
   · intro i l known legal
     obtain ⟨mem, n, t, acc, -⟩ := (fit i known).honest l legal
     exact ⟨mem, n, t, acc⟩
+
+/-- **The same claim over field elements.** It needs two more facts about the code, both decided: the
+check of `Air/Code` accepts the bytecode, without pointers at negative offsets (`deep`), and the
+control-flow table lists only pointers used at offset zero or below. The premise that `Casm.Step` has
+every run of the machine is gone. What remains is that a deployed AIR allows no more than `Air.Step`. -/
+theorem field {P : Type} {s : Component P I Request Reply Outcome}
+    {src : Meter s (Usage Counter)} {a : P} {A : Interface I Request Reply}
+    {rel : I → Usage Counter → Usage Counter → Prop} {fine : Outcome → Prop} {u : I → Use}
+    (h : Correct A rel fine src (direct e) a (artifact c cert))
+    (fit : ∀ i, ((artifact c cert).entry (e.index i)).isSome → Fit p c cert md r e i (u i))
+    {k : Air.Layout} (ok : k.check c.bytecode.toList = true) (shallow : k.deep = [])
+    (starts : ∀ i, ((artifact c cert).entry (e.index i)).isSome →
+      (artifact c cert).offset (e.index i) ∈ k.starts)
+    (low : ∀ i, k.low ≤ c.bytecode.toList.length + (e.args i).length + 2 ∧
+      (u i).bounds.low ≤ c.bytecode.toList.length + (e.args i).length + 2)
+    (pointers : ∀ i, ∀ x ∈ (u i).bounds.pointers, x.2 ≤ 0)
+    (cursor : ∀ i x q, e.pointer i = some (x, q) → x.offset ≤ 0) :
+    FieldCorrect A rel fine src (direct e) a (artifact c cert) := by
+  have known : ∀ {i}, (direct e).refuses (artifact c cert) i = none →
+      ((artifact c cert).entry (e.index i)).isSome := by
+    intro i no
+    simp only [direct] at no
+    split at no
+    · assumption
+    · cases no
+  have size : ∀ {i}, ((artifact c cert).entry (e.index i)).isSome →
+      (u i).bounds.size ≤ (artifact c cert).words.length := fun x => by
+    simpa [artifact] using (fit _ x).size.2
+  refine h.field ?_ ?_
+  · intro i l mem n t run legal acc
+    have x := known run
+    exact acc.casm_forward legal ok (low i).1 (starts i x) (.nil shallow) (size x) (fit i x).room
+      (fit i x).flow.1 (fit i x).flow.2
+  · intro i l mem n t run legal acc
+    have x := known run
+    have := (low i).2
+    have := Placement.Legal.above legal
+    exact ⟨_, _, acc.field legal (size x) (fit i x).room
+      (by simp only [artifact] at *; omega) (fit i x).flow.2 (pointers i) (cursor i)⟩
 
 end HairyCairoChecker.EndToEnd

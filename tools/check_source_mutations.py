@@ -119,6 +119,8 @@ E2E_VIEW = BASE / "EndToEnd/Observation.lean"
 E2E_CLAIM = BASE / "EndToEnd/Statement.lean"
 E2E_DIRECT = BASE / "EndToEnd/Direct.lean"
 AIR_STEP = BASE / "Air/Step.lean"
+AIR_CODE = BASE / "Air/Code.lean"
+E2E_FIELD = BASE / "EndToEnd/Field.lean"
 E2E_ADD = Path("checker/HairyCairoChecker/EndToEnd/Addition.lean")
 
 
@@ -214,6 +216,8 @@ theorem rule_bounds : ¬ RangeRule (segment (Felt.ofNat' (2 ^ 64)) 0) (some (⟨
 """,
     E2E_ADD: "",
     AIR_STEP: "",
+    AIR_CODE: "",
+    E2E_FIELD: "",
     BLIND: "",
     LOCAL_FLOW: "",
     NET: "",
@@ -374,6 +378,17 @@ MUTANTS = [
     (AIR_STEP, "call_ret", "  | _, _, _ => none\n\n/-- `nextFp`", "  | _, _, _ => some s.ap\n\n/-- `nextFp`"),
     (AIR_STEP, "Word.nextFp_of", "| false, true, false => some (i.dst m s)", "| false, true, false => some s.fp"),
     (AIR_STEP, "extension_iff", "i.opcode = .assertEq ∧ i.op1Addr ≠ .op0 ∧", "i.opcode = .assertEq ∧"),
+    # The code check of Air/Code must imply each condition of a step, and the field-level claim must keep
+    # the public cells, the rules and the reader.
+    (AIR_CODE, "listed", "decide (Determined i) && c.reads i o &&", "c.reads i o &&"),
+    (AIR_CODE, "conditions", "    | .op0 => decide (0 ≤ i.off2.val) || c.deep.contains o", "    | .op0 => true"),
+    (AIR_CODE, "conditions", "decide (-(c.low : Int) ≤ off.val)", "decide (-(c.low : Int) - 1 ≤ off.val)"),
+    (AIR_CODE, "keep", "c.jumps ws i o && c.goes (o + i.size) &&\n      i.dstRegister", "c.jumps ws i o &&\n      i.dstRegister"),
+    (AIR_CODE, "keep", "decide (0 ≤ v ∧ v < 2 ^ 32)", "decide (v < 2 ^ 32)"),
+    (AIR_CODE, "keep", "      | .jump => false\n      | .jumpRel => i.res == .op1 && c.jumps ws i o\n      | .jnz => c.goes (o + i.size) && c.jumps ws i o\n\n/-- The check of one", "      | .jump => true\n      | .jumpRel => i.res == .op1 && c.jumps ws i o\n      | .jnz => c.goes (o + i.size) && c.jumps ws i o\n\n/-- The check of one"),
+    (E2E_FIELD, "FieldAccepts.casm", "mem (Felt.ofNat' c.1) = c.2\n  /-- The run", "mem (Felt.ofNat' (c.1 + 1)) = c.2\n  /-- The run"),
+    (E2E_FIELD, "FieldAccepts.casm", "  rules : m.rules b i l mem.lower n t.regs", "  rules : True"),
+    (E2E_FIELD, "Correct.field", "FieldAccepts m b i l mem n t →\n      m.read b i l mem.lower n t.regs = (tr, o, k)", "FieldAccepts m b i l mem n t →\n      m.read b i l mem.lower (n + 1) t.regs = (tr, o, k)"),
     (E2E_ADD, "shown", "    | q :: _ => q.val - cursor", "    | q :: _ => q.val - cursor + 1"),
     (E2E_ADD, "meets", "  | .steps => 9\n", "  | .steps => 8\n"),
     (E2E_ADD, "fit", "  pointer _ := some (⟨.fp, -5⟩, 3)", "  pointer _ := some (⟨.fp, -5⟩, 2)"),
@@ -1111,6 +1126,7 @@ PROOFS = {
           "gas_kept", "short_reason", "no_garbled", "exact_count", "at_most", "partial_memory",
           "no_rules", "no_room", "rule_checks", "rule_bounds", "Accepts.returns", "Calls.correct",
           "dropped_entry", "shown", "meets", "fit",
+          "listed", "conditions", "keep", "FieldAccepts.casm", "Correct.field",
           "Word.dst_of", "Word.flags_of", "Word.op0_of", "Word.asserts_of", "jnz_assert", "two_jumps",
           "call_ret", "Word.nextFp_of", "extension_iff",
           "resolves_iff", "constants_iff", "address_positions", "Bound.witnesses",

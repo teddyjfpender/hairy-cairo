@@ -12,7 +12,7 @@ operand lies in the frame or behind a listed pointer. The theorems hold for ever
 contains the code: no hint, range check or honest prover is assumed.
 
 This covers one function without loops. Programs with calls, loops, jump tables or helper calls
-are refused here and need the whole-program argument of chapter 21.
+are refused here. `Air/Code` checks where runs of such code can go, but gives no bound on their length.
 -/
 
 namespace HairyCairoSpec.EndToEnd

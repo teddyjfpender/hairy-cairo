@@ -36,9 +36,10 @@
 spec HairyCairoSpec
 spec/HairyCairoSpec Felt
 # Air/Step is a model of the transitions of a Cairo AIR, written from cited sources. It is not
-# derived from constraints and needs independent review. No receipt or release gate reads it.
-# Air/Bridge relates it to Casm/Step. Air/Controls is test data.
-spec/HairyCairoSpec/Air Bridge Controls Step
+# derived from constraints and needs independent review. No release gate reads it.
+# Air/Bridge relates it to Casm/Step for one step, Air/Run and Air/Code for whole runs of checked code.
+# Air/Controls is test data.
+spec/HairyCairoSpec/Air Bridge Code Controls Run Step
 spec/HairyCairoSpec/Casm Access Ast Blake Deterministic Encoding Instruction Memory Packed Reciprocal Run Semantics Step
 spec/HairyCairoSpec/Core Lir Lower Syntax
 spec/HairyCairoSpec/Cost Model
@@ -49,8 +50,10 @@ spec/HairyCairoSpec/Cost Model
 # convention. That contract stays off by default, and no release gate reads this platform.
 # EndToEnd/Link takes the host that runs called contracts as an argument. A claim about linked
 # contracts is about that host, and no release gate reads one.
+# EndToEnd/Field states the claim over runs of Air/Step instead of Casm/Step. Its reading depends on
+# Air/Step as a model of the deployed AIR, which is not proved. No release gate reads it.
 # EndToEnd/Controls, DirectControls and LinkControls are test data.
-spec/HairyCairoSpec/EndToEnd Arrival Closed Controls Direct DirectControls Enabled Forward Link LinkControls Observation Open Statement
+spec/HairyCairoSpec/EndToEnd Arrival Closed Controls Direct DirectControls Enabled Field Forward Link LinkControls Observation Open Statement
 # Gas/Tokens prices builtin tokens with the runtime BuiltinCosts table (prices
 # read from memory, no bound assumed by the theorem); the receipt's entry bound
 # gas+wallet+sum(price*token_wallet)<2^64 is a premise about the run.
@@ -132,8 +135,9 @@ checker/HairyCairoChecker/SierraCasm Automatic AutomaticByte AutomaticOutcome Au
 # (check_release_coverage.open_premises; RANGE_DISCHARGED pins the verdicts).
 checker/HairyCairoChecker/SierraCasm Casm Cert Closed Discharge Executable Glue Guarantees Json Kernel Linear Messages Obligations RcPlan RcSound Shape Sierra Simulation
 # EndToEnd/Addition states the end-to-end claim for compiled addition. It is conditional on
-# RangeRule (air.range_check) and on Casm.Step as the machine (docs/spec/19-end-to-end.md, 19.7).
-checker/HairyCairoChecker/EndToEnd Addition AdditionControls AdditionRun Receipt
+# RangeRule (air.range_check). Addition.endToEnd is about runs of Casm.Step, and Addition.fieldCorrect
+# about runs of Air.Step (docs/spec/19-end-to-end.md, 19.7). FieldControls is test data.
+checker/HairyCairoChecker/EndToEnd Addition AdditionControls AdditionRun FieldControls Receipt
 checker/HairyCairoChecker/Trust ContractTests Host HostTests Lift Provenance
 checker/HairyCairoChecker/Source AddTranslation AddressCaller AddressChecks AddressFrames AddressLaw AddressPlan AddressReturn Addresses CallerLaw CompiledAdd CompiledAddresses CompiledConversions CompiledField CompiledGas CompiledPayload CompiledScalar CompiledSplit Composite Constants Construct ConversionFrames ConversionLaw ConversionPlan Conversions Derived DirectCall Equality FieldTranslation FiniteLayouts FiniteTranslation GasBalance GuaranteeFrames Guarantees InvocationPlan Invocations Leaf Metered ProgramProof RangeRun RangeTrace ScalarPrograms SignedConv SignedPrograms SplitLaw Translation Validator
 

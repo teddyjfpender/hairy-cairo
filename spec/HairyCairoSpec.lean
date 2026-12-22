@@ -154,3 +154,6 @@ import HairyCairoSpec.EndToEnd.DirectControls
 import HairyCairoSpec.EndToEnd.Link
 import HairyCairoSpec.EndToEnd.LinkControls
 import HairyCairoSpec.Air.Controls
+import HairyCairoSpec.Air.Run
+import HairyCairoSpec.Air.Code
+import HairyCairoSpec.EndToEnd.Field

@@ -195,6 +195,7 @@ test-assurance: test-source test-products test-host test-publication
 	cd checker && $(LAKE) env lean -DwarningAsError=true --run ../tools/check_allocator_sites.lean
 	$(PYTHON) tools/check_open_add.py "$(HC_HS)" $(HC_CHECK) $(HC) --oracle $(HC_ORACLE)
 	$(PYTHON) tools/check_end_to_end.py $(HC_ORACLE)
+	$(PYTHON) tools/check_air_coverage.py $(HC_ORACLE) $(CORPUS)
 	cd checker && $(LAKE) env lean -DwarningAsError=true --run ../tools/check_math.lean
 	cd checker && $(LAKE) env lean -DwarningAsError=true --run ../tools/check_signed_math.lean
 	cd checker && $(LAKE) env lean -DwarningAsError=true --run ../tools/check_boolean_math.lean
