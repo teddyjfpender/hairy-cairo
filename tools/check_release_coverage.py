@@ -622,15 +622,16 @@ def replay_gaps(coverage, work):
 
 
 def assumed_contracts(assume, assume_all):
-    """The opt-in policy: explicitly named declared ids only. Default off."""
+    """The opt-in policy: explicitly named declared ids only. Default off.
+
+    An unknown name is refused even beside --assume-all. A weaker typing policy
+    is not a contract, so its name is unknown here."""
     declared = set(auto.trust_policy())
-    if assume_all:
-        return frozenset(declared)
     named = {ident for group in assume for ident in group.split(",") if ident}
     unknown = sorted(named - declared)
     if unknown:
         raise SystemExit(f"unknown trusted contract {', '.join(unknown)}; declared: {', '.join(sorted(declared))}")
-    return frozenset(named)
+    return frozenset(declared if assume_all else named)
 
 
 def range_rows(lines):

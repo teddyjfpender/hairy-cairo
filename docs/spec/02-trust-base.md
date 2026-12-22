@@ -45,10 +45,12 @@ Alternate lowering and optimization formats have their own obligations.
 These are weaker contracts, not trusted assumptions. Each one is opt-in and
 off by default in
 [check_release_coverage.py](../../tools/check_release_coverage.py), and only
-`--policy NAME` enables it. A switch that accepts trusted external
-contracts, including one that accepts all of them, must not enable a weaker
-contract: it changes what is claimed, not what is assumed. When a policy is
-enabled, the rows it discharges are printed apart from the remaining issues.
+`--policy NAME` enables it. The switches for trusted external contracts
+(`--assume ID`, `--assume-all` and `HC_ASSUME`, below) never enable a weaker
+contract: it changes what is claimed, not what is assumed. The gate refuses
+a weaker contract's name in any of them, and `--policy` enables no trusted
+contract. Both kinds together discharge exactly the rows that each discharges
+alone. When a policy is enabled, the rows it discharges are printed apart from the remaining issues.
 A run that passes only because of a policy still exits nonzero.
 
 | Policy | Contract read | Discharges | Status |

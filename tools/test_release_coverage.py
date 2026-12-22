@@ -1,9 +1,13 @@
 """Check the final coverage decision independently of compiler availability."""
-from contextlib import contextmanager
+from contextlib import contextmanager, redirect_stderr, redirect_stdout
 from copy import deepcopy
 from hashlib import sha256
+import io
 import json
+import os
 from pathlib import Path
+import shlex
+import subprocess
 import sys
 import tempfile
 import unittest
@@ -114,6 +118,38 @@ class Qualification(unittest.TestCase):
             if not assumed and not policies:
                 self.assertEqual(off, on, "with the default policy both views coincide")
             return on
+
+    def command(self, *options):
+        """Run the gate's own main with these options: (final message, stderr, written summary)."""
+        real_digest, real_read = gate.auto.digest, Path.read_bytes
+        catalog = json.loads(gate.math.CATALOG.read_bytes())
+        evidence = dict(upstream=gate.math.VERSION,
+                        disjoint_groups=dict(bridge_and_local_witness=list(catalog["ids"])))
+        inventory = dict(groups=[dict(rules=rule, witnesses=[name]) for name, rule in self.rules.items()])
+
+        def digest(path):
+            if path.name == "program.sierra.json":
+                return sha256(self.program).hexdigest()
+            return "f" * 64 if path == self.checker or path.name == "program.casm.json" else real_digest(path)
+
+        def read(path):
+            return self.program if path.name == "program.sierra.json" else real_read(path)
+
+        with tempfile.TemporaryDirectory() as tmp:
+            coverage, summary = Path(tmp) / "metered-coverage.json", Path(tmp) / "summary.json"
+            coverage.write_text(json.dumps(self.report))
+            argv = ["check_release_coverage.py", str(coverage), str(self.checker), "--summary", str(summary), *options]
+            message, out, err = None, io.StringIO(), io.StringIO()
+            with self.isolated(digest, autospec=True, side_effect=read), \
+                 patch.object(gate.math, "lean_inventory", return_value=inventory), \
+                 patch.object(gate.math, "report", return_value=evidence), \
+                 patch.object(gate.math, "check_snapshot"), patch.object(gate, "replay_gaps", return_value=[]), \
+                 patch.object(sys, "argv", argv), redirect_stdout(out), redirect_stderr(err):
+                try:
+                    gate.main()
+                except SystemExit as stop:
+                    message = stop.code
+            return message, err.getvalue(), json.loads(summary.read_text()) if summary.exists() else None
 
     def gaps_with(self, policies, weaker, assumed=frozenset()):
         return self.gaps(assumed, policies, weaker)
@@ -347,14 +383,105 @@ class Qualification(unittest.TestCase):
         self.assertTrue(declared)
         names = {x for c in declared for x in (c["id"], c["family"], *c.get("aliases", ()))}
         self.assertFalse(names & (set(gate.WEAKER) | set(gate.WEAKER.values())))
-        rows = self.family_rows()
-        everything = gate.assumed_contracts([], True)
-        self.assertFalse(everything & set(gate.WEAKER))
-        weaker = []
-        issues = self.gaps_with(frozenset(), weaker, everything)
-        self.assertEqual((sum("incomplete typing" in i for i in issues), weaker), (len(rows), []))
-        with self.assertRaisesRegex(SystemExit, "unknown trusted contract typed-family"):
-            gate.assumed_contracts(["typed-family"], False)
+        self.assertFalse(set(gate.auto.trust_policy()) & set(gate.WEAKER))
+
+    def opt_in_rows(self):
+        """Two rows only typed-family can close and, on each route, one line only a contract can."""
+        self.report["checker_sha256"] = "f" * 64
+        cases = self.report["profiles"]["2.22.0"]["cases"]
+        for operation in cases[0]["operations"].values():
+            operation["obligations"] = [[0, "range_check"], [1, "range_check"]]
+            operation["backend"]["proof_scopes"] = {"range_check": 2}
+            operation["range_segment"] = dict(gate.auto.RANGE_SEGMENT, discharged=True, open_obligations=[])
+        cases[0].update(status="conditional", semantics={r: self.typing("exact-family") for r in gate.ROUTES})
+        # As native u512_divmod: only the native route is weaker.
+        cases.append(dict(deepcopy(cases[0]), case="mixed_ops", status="typed", semantics=dict(
+            reference=self.typing("unique-raw"), native=self.typing("exact-family"))))
+        modes = {("mixed_ops", "reference"): "unique-raw"}
+        return patch.object(gate.auto.semantic, "policy",
+                            lambda case, route, typed, outcomes: modes.get((case, route), "exact-family"))
+
+    def test_trusted_contracts_and_typed_family_are_independent_switches(self):
+        """Run the real command under each switch, alone and together."""
+        typing = ["2.22.0/boolean_ops: incomplete typing",
+                  "2.22.0/mixed_ops: incomplete typing (only exact-up-to-allocation on native)"]
+        ranges = [f"2.22.0/{case}/{route}: unproved range_check at statements 0,1"
+                  for case in ("boolean_ops", "mixed_ops") for route in gate.ROUTES]
+        contracts = sorted(gate.auto.trust_policy())
+        with self.opt_in_rows():
+            views = {key: self.command(*options) for key, options in dict(
+                default=(), contracts=("--assume-all",), family=("--policy", "typed-family"),
+                both=("--assume-all", "--policy", "typed-family"),
+                swapped=("--policy", "typed-family", "--assume-all"),
+                named=("--assume", ",".join(contracts))).items()}
+        for key, (message, err, summary) in views.items():
+            with self.subTest(view=key):
+                # Every view reports the same policy-off lines and still fails on the open ones.
+                self.assertEqual(summary["off"], views["default"][2]["off"])
+                self.assertEqual(message, "Open coverage obligations\n" + "\n".join(summary["on"]))
+                self.assertIn(f"Trust policy off: {len(summary['off'])} open lines", err)
+                self.assertEqual("Weaker typing policies on" in err, key in ("family", "both", "swapped"))
+        off, trusted, family, both = (views[k][2] for k in ("default", "contracts", "family", "both"))
+        self.assertEqual((off["assumed"], off["policies"], off["weaker"]), ([], [], []))
+        self.assertEqual(off["on"], off["off"])
+        self.assertLessEqual({*typing, *ranges}, set(off["on"]))
+        # --assume-all enables every contract, never typed-family. Its rows stay open.
+        self.assertEqual((trusted["assumed"], trusted["policies"], trusted["weaker"]), (contracts, [], []))
+        self.assertEqual(trusted["on"], [line for line in off["on"] if line not in ranges])
+        self.assertEqual([line for line in trusted["on"] if "incomplete typing" in line], typing)
+        self.assertEqual(views["named"][2], trusted)
+        # typed-family enables no contract. The range_check rows stay open.
+        self.assertEqual((family["assumed"], family["policies"]), ([], ["typed-family"]))
+        self.assertEqual(family["on"], [line for line in off["on"] if line not in typing])
+        self.assertEqual([line.split(": ")[0] for line in family["weaker"]], ["2.22.0/boolean_ops", "2.22.0/mixed_ops"])
+        # Together they close exactly what each closes alone, in either order.
+        self.assertEqual(both["on"], [line for line in off["on"] if line in trusted["on"] and line in family["on"]])
+        self.assertEqual(both, dict(off, on=both["on"], assumed=contracts, policies=["typed-family"],
+                                    weaker=family["weaker"]))
+        self.assertEqual(views["swapped"][2], both)
+
+    def test_typed_family_cannot_be_named_as_a_contract(self):
+        """The command refuses the name before it reports any view, alone or beside real contracts."""
+        with self.opt_in_rows():
+            for options in (("--assume", "typed-family"), ("--assume=typed-family",),
+                            ("--assume", "air.range_check,typed-family"),
+                            ("--assume", "air.range_check", "--assume", "typed-family"),
+                            ("--assume-all", "--assume", "typed-family"),
+                            ("--policy", "typed-family", "--assume", "typed-family")):
+                with self.subTest(options=options):
+                    message, err, summary = self.command(*options)
+                    self.assertRegex(str(message), "^unknown trusted contract typed-family; declared: ")
+                    self.assertEqual((err, summary), ("", None))
+            message, _, summary = self.command("--assume", gate.WEAKER["typed-family"])
+            self.assertRegex(str(message), "^unknown trusted contract exact-up-to-allocation;")
+            self.assertIsNone(summary)
+            # The converse: a contract is not a typing policy.
+            for name in ("air.range_check", "all", ""):
+                with self.subTest(policy=name):
+                    message, err, summary = self.command("--policy", name)
+                    self.assertEqual((message, summary), (2, None))
+                    self.assertIn("invalid choice", err)
+
+    def preflight(self, *settings):
+        """The options make production-preflight passes to the gate. Prints the recipe, runs nothing."""
+        env = {k: v for k, v in os.environ.items() if k not in ("MAKEFLAGS", "MFLAGS", "MAKELEVEL", "HC_ASSUME")}
+        proc = subprocess.run(["make", "--no-print-directory", "-n", "-o", "check", "production-preflight", *settings],
+                              cwd=gate.auto.ROOT, env=env, text=True, capture_output=True, timeout=60, check=True)
+        words = shlex.split(proc.stdout.replace("\\\n", " "))
+        self.assertEqual(words[:3], ["python3", "-I", "tools/check_release_coverage.py"])
+        return words[5:]
+
+    def test_hc_assume_cannot_enable_typed_family(self):
+        """HC_ASSUME reaches only --assume, so make refuses the name as the command does."""
+        self.assertEqual(self.preflight(), [])
+        self.assertEqual(self.preflight("HC_ASSUME=air.range_check"), ["--assume", "air.range_check"])
+        with self.opt_in_rows():
+            for value in ("typed-family", "air.range_check,typed-family"):
+                options = self.preflight("HC_ASSUME=" + value)
+                self.assertEqual(options, ["--assume", value])
+                message, _, summary = self.command(*options)
+                self.assertRegex(str(message), "^unknown trusted contract typed-family;")
+                self.assertIsNone(summary)
 
     def test_funded_totals_are_checked_separately(self):
         self.report["checker_sha256"] = "f"*64
