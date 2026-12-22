@@ -48,8 +48,9 @@ MANIFESTS = {
 # Hash the classification at each pinned statement. A proof on one
 # specialization must never make up for a lost proof on another.
 # The digest includes the rules version, so it also separates receipt-free
-# from receipt-bound rows. The last change only covered open rows with the
-# twenty relational families. Clearing those rows gives the previous digests.
+# from receipt-bound rows. Review every change of a pin row by row. If a change
+# only covers open rows, clearing the rows of its new rules must give the
+# previous digests.
 REFERENCE_OPERATIONS = {
     "2.19.6": "4ab52504844c40b8acde44eb5b0aa3214b6a81f435d3884d4229bf3d17e5df35",
     "2.22.0": "236688716a1b9c03e91e8d27987d680df25a45958c3ea82a713321152232245c",
