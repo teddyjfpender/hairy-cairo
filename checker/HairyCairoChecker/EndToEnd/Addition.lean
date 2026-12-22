@@ -13,7 +13,10 @@ source `fn main(x: uN, y: uN) -> (uN, bool) { x.overflowing_add(y) }` and artifa
 `AddTranslation.verify` accepts, every accepted run at every legal placement shows the sum and the
 overflow flag, and at every placement such a run exists.
 
-The Sierra program, the certificate and the report occur in the hypotheses and never in the claim.
+The claim names the artifact, which is the bytecode **and the table of entry points**. The table is
+read from the certificate (`artifact`), so the claim is about the entry points that the certificate
+reports. Nothing here compares them with the entry points of the deployed class. Apart from this table, the
+Sierra program, the certificate and the report occur in the hypotheses and never in the claim.
 -/
 
 namespace HairyCairoChecker.EndToEnd.Addition

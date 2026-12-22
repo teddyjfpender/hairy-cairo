@@ -84,7 +84,8 @@ theorem Run.arrives {mem : Memory} {halt n : Nat} {s t : Registers} (small : hal
 
 The AIR works with field addresses and leaves some malformed instructions unconstrained. `Step`
 has no transition in these cases, so a run using one is outside every theorem about `Step`.
-Chapter 19 lists this as an open obligation on platforms. -/
+`Air/Bridge` states the exact conditions for one step. Chapter 19 lists them as an open obligation on
+platforms. -/
 
 /-- An offset below address zero has no meaning here. The AIR reads cell `PRIME - 1`. -/
 theorem addr_below : addr 3 (-4) = none := rfl

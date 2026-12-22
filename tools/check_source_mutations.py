@@ -118,6 +118,7 @@ CONTRACT = BASE / "Source/Contract.lean"
 E2E_VIEW = BASE / "EndToEnd/Observation.lean"
 E2E_CLAIM = BASE / "EndToEnd/Statement.lean"
 E2E_DIRECT = BASE / "EndToEnd/Direct.lean"
+AIR_STEP = BASE / "Air/Step.lean"
 E2E_ADD = Path("checker/HairyCairoChecker/EndToEnd/Addition.lean")
 
 
@@ -212,6 +213,7 @@ theorem rule_bounds : ¬ RangeRule (segment (Felt.ofNat' (2 ^ 64)) 0) (some (⟨
   exact absurd low (by decide +kernel)
 """,
     E2E_ADD: "",
+    AIR_STEP: "",
     BLIND: "",
     LOCAL_FLOW: "",
     NET: "",
@@ -363,6 +365,15 @@ MUTANTS = [
     (E2E_DIRECT, "Accepts.returns", "outside : l.halt < l.base ∨ l.base + words ≤ l.halt", "outside : l.halt < l.base ∨ l.base < l.halt"),
     (E2E_DIRECT, "Calls.correct", "fun | .steps => n | .rangeChecks => e.used", "fun | .steps => n + 1 | .rangeChecks => e.used"),
     (E2E_DIRECT, "dropped_entry", ":= b.entries[k]?.join", ":= b.entries[k]?.map (·.getD 0)"),
+    (AIR_STEP, "Word.dst_of", "Felt.ofInt ((o.toNat : Int) - 2 ^ 15)", "Felt.ofInt (o.toNat : Int)"),
+    (AIR_STEP, "Word.flags_of", "2 ^ 12 * i.opcodeCall.toNat +\n    2 ^ 13 * i.opcodeRet.toNat", "2 ^ 13 * i.opcodeCall.toNat +\n    2 ^ 12 * i.opcodeRet.toNat"),
+    (AIR_STEP, "Word.op0_of", "bif i.op0Reg then m (s.fp + offset i.offOp0)", "bif i.op0Reg then m (s.ap + offset i.offOp0)"),
+    (AIR_STEP, "Word.asserts_of", "i.op0 m s = s.pc + i.size ∧ i.dst m s = s.fp", "i.dst m s = s.fp"),
+    (AIR_STEP, "jnz_assert", "Agrees (i.res m s) (i.dst m s)", "i.res m s = some (i.dst m s)"),
+    (AIR_STEP, "two_jumps", "  | _, _, _ => none\n\n/-- `nextApAux`", "  | _, _, _ => some s.pc\n\n/-- `nextApAux`"),
+    (AIR_STEP, "call_ret", "  | _, _, _ => none\n\n/-- `nextFp`", "  | _, _, _ => some s.ap\n\n/-- `nextFp`"),
+    (AIR_STEP, "Word.nextFp_of", "| false, true, false => some (i.dst m s)", "| false, true, false => some s.fp"),
+    (AIR_STEP, "extension_iff", "i.opcode = .assertEq ∧ i.op1Addr ≠ .op0 ∧", "i.opcode = .assertEq ∧"),
     (E2E_ADD, "shown", "    | q :: _ => q.val - cursor", "    | q :: _ => q.val - cursor + 1"),
     (E2E_ADD, "meets", "  | .steps => 9\n", "  | .steps => 8\n"),
     (E2E_ADD, "fit", "  pointer _ := some (⟨.fp, -5⟩, 3)", "  pointer _ := some (⟨.fp, -5⟩, 2)"),
@@ -1100,6 +1111,8 @@ PROOFS = {
           "gas_kept", "short_reason", "no_garbled", "exact_count", "at_most", "partial_memory",
           "no_rules", "no_room", "rule_checks", "rule_bounds", "Accepts.returns", "Calls.correct",
           "dropped_entry", "shown", "meets", "fit",
+          "Word.dst_of", "Word.flags_of", "Word.op0_of", "Word.asserts_of", "jnz_assert", "two_jumps",
+          "call_ret", "Word.nextFp_of", "extension_iff",
           "resolves_iff", "constants_iff", "address_positions", "Bound.witnesses",
           "cast", "invoke", "caller", "path",
           "ordered_iff", "advance", "create", "pop",
@@ -1208,6 +1221,11 @@ def main():
     for path, controls in ((E2E_CLAIM, "Controls"), (E2E_DIRECT, "DirectControls")):
         sources[path] = include_bridge(sources[path], (ROOT / path.with_name(f"{controls}.lean")).read_text(),
                                        f"EndToEnd.{path.stem}")
+    # The model of the AIR step is compiled together with its bridge to Casm.Step and its controls.
+    for name, below in (("Bridge", "Step"), ("Controls", "Bridge")):
+        sources[AIR_STEP] = include_bridge(sources[AIR_STEP],
+                                           (ROOT / AIR_STEP.with_name(f"{name}.lean")).read_text(),
+                                           f"Air.{below}")
     sources[MIX] = include_bridge((ROOT / FIELD).read_text(), sources[MIX], "Source.FieldMix")
     for path, text in sources.items():
         baseline = compile_lean(path, text)

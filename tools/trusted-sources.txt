@@ -35,6 +35,10 @@
 #   host.returned_block                 Trust.ReturnedBlock
 spec HairyCairoSpec
 spec/HairyCairoSpec Felt
+# Air/Step is a model of the transitions of a Cairo AIR, written from cited sources. It is not
+# derived from constraints and needs independent review. No receipt or release gate reads it.
+# Air/Bridge relates it to Casm/Step. Air/Controls is test data.
+spec/HairyCairoSpec/Air Bridge Controls Step
 spec/HairyCairoSpec/Casm Access Ast Blake Deterministic Encoding Instruction Memory Packed Reciprocal Run Semantics Step
 spec/HairyCairoSpec/Core Lir Lower Syntax
 spec/HairyCairoSpec/Cost Model

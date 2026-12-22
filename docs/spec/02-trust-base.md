@@ -231,7 +231,9 @@ addition ([`Addition.endToEnd`](../../checker/HairyCairoChecker/EndToEnd/Additio
 
 Such a claim also assumes that `Casm.Step` has every run that the AIR accepts. This is not proved: `Step`
 has no successor for a wrapped address or a malformed instruction, and the AIR may have one
-([chapter 19](19-end-to-end.md), section 19.7).
+([chapter 19](19-end-to-end.md), section 19.7). [`Air.Step`](../../spec/HairyCairoSpec/Air/Step.lean) is a
+model of what the AIR allows, with the exact conditions under which one step agrees with `Casm.Step`. It
+is written from cited sources, needs independent review, and is not yet a premise of any claim.
 
 A claim about linked contracts ([`EndToEnd.Linked`](../../spec/HairyCairoSpec/EndToEnd/Link.lean)) is
 about the `Host` it names: who runs a called contract, what the caller is told, and which writes

@@ -19,8 +19,8 @@ The Lean definition is `Correct` in
 19.9 are proved. One concrete platform exists: `direct` observes one call of one function, without gas
 or system calls (19.7). The first compiler receipt is an instance: unsigned addition at five widths,
 compiled by Cairo 2.22.0. It covers one program with fixed words, not a class. Linking is proved for any host and exercised on test contracts of one
-instruction. Not done: a Starknet platform or host, programs with calls or loops, and an AIR step
-relation. The instance is conditional on `air.range_check` and on `Casm.Step`. No release count
+instruction. A model of the AIR step and its relation to `Casm.Step`, one step at a time, are in 19.7. Not done: a Starknet platform or host, programs
+with calls or loops, and a theorem that carries whole runs of that model to `Accepts`. The instance is conditional on `air.range_check` and on `Casm.Step`. No release count
 changes, and no artifact is “end-to-end validated”.
 
 ## 19.1 Modules
@@ -37,6 +37,8 @@ changes, and no artifact is “end-to-end validated”.
 | [`EndToEnd/Enabled`](../../spec/HairyCairoSpec/EndToEnd/Enabled.lean) | From the meaning of an instruction to a step of the machine, at any address |
 | [`EndToEnd/Direct`](../../spec/HairyCairoSpec/EndToEnd/Direct.lean) | The platform for one call of one function, and the claim from local facts |
 | [`EndToEnd/Link`](../../spec/HairyCairoSpec/EndToEnd/Link.lean) | Contracts that call each other behind one host, and the claim about the whole system |
+| [`Air/Step`](../../spec/HairyCairoSpec/Air/Step.lean) | A model of what a Cairo AIR allows in one step, over field elements. **For review**, not derived from constraints |
+| [`Air/Bridge`](../../spec/HairyCairoSpec/Air/Bridge.lean), [`Air/Controls`](../../spec/HairyCairoSpec/Air/Controls.lean) | Its exact relation to `Casm.Step` for one step, and a counterexample for each condition |
 | [`EndToEnd/Controls`](../../spec/HairyCairoSpec/EndToEnd/Controls.lean), [`EndToEnd/DirectControls`](../../spec/HairyCairoSpec/EndToEnd/DirectControls.lean), [`EndToEnd/LinkControls`](../../spec/HairyCairoSpec/EndToEnd/LinkControls.lean) | Positive and negative examples, checked by `make lean` |
 | [`checker/EndToEnd/Receipt`](../../checker/HairyCairoChecker/EndToEnd/Receipt.lean) | From an artifact that the receipt checker accepts to the claim |
 | [`checker/EndToEnd/Addition`](../../checker/HairyCairoChecker/EndToEnd/Addition.lean), [`AdditionRun`](../../checker/HairyCairoChecker/EndToEnd/AdditionRun.lean), [`AdditionControls`](../../checker/HairyCairoChecker/EndToEnd/AdditionControls.lean) | The instance for compiled unsigned addition, its accepted runs, and refusals |
@@ -194,7 +196,9 @@ decided.
 Who calls does not matter. The entry code of the 2.22.0 runner uses a frame like this one: a `call`
 wrote the caller's `fp` and the return address, and the return address lies before the function's code.
 
-The artifact is the list of words **and the table of entry points**, both compiler output. `Entry` is
+The artifact is the list of words **and the table of entry points**, both compiler output. Receipts read
+the table from the certificate (`artifact`). A claim is therefore about the entry points that the
+certificate reports, and nothing compares them with those of a deployed class. `Entry` is
 the calling convention, which the verifier fixes: the position of the function in the program, argument
 cells, result width, cells of the range-check pointer, stack space, and the reading of the result. The
 reader and the counters see the invocation and the received range-check pointer.
@@ -266,7 +270,7 @@ placements, changed cells, a changed word and a changed entry point must be refu
 report contains no memory, so the script lays out its own: the test does not show that the memory of the
 VM is accepted. `make test-assurance` runs it. The
 [source mutations](../../tools/check_source_mutations.py) change the contract, the acceptance conditions,
-the reader, the counters, the entry table and the range rule. Each change must break a theorem or a
+the reader, the counters, the entry table, the range rule and the model of the AIR step. Each change must break a theorem or a
 guard.
 
 ### Parts of the bridge
@@ -281,8 +285,63 @@ of fixed length with a given initial state, final `pc` and final `ap`. The step 
 | Fixed trace length | `direct_part` cuts one call out of a longer trace, given the range rule at its return. For a platform whose `halt` holds `jmp rel 0`, `Run.arrives` turns a trace that ends there into a run up to its first arrival. |
 | Range checks | `RangeRule`, in `rules`. This is the opt-in contract `air.range_check` of [chapter 2](02-trust-base.md), stated on the cells of the entry convention, with all four clauses. |
 | Control flow | For forward code `forward` settles it. `Accepts.returns`: every accepted run is the body followed by one `ret` of its own frame. Code with calls, loops or jump tables is **open** (chapter 21). |
-| Field addresses | **Open.** `Step` uses natural numbers, so an address below zero has no meaning (`addr_below`), while the AIR wraps around. A platform must exclude this through `fits`, for register offsets, and through a proof about the code, for pointers that the prover supplies. |
-| Malformed instructions | **Open.** The AIR semantics leaves the next state of some malformed instructions unconstrained. `Step` has no successor (`jump_undefined`). A platform needs a proof that every accepted run stays in the loaded code. `forward` gives it for `Step` runs. A statement about the AIR itself also needs an AIR step relation, which this repository does not have. |
+| Field addresses | **Open for runs.** For one step the exact condition is `Above`: no operand address below zero (next section). A platform must establish it through `fits`, for register offsets, and through a proof about the code, for pointers that the prover supplies. |
+| Malformed instructions | **Open for runs.** For one step the exact conditions are that the word decodes and that the instruction is `Determined`. A platform needs a proof that every allowed run stays in the loaded code, and that each instruction there meets both. `forward` gives the first for `Step` runs only. |
+
+### A model of the AIR step
+
+[`Air.Step`](../../spec/HairyCairoSpec/Air/Step.lean) states which transitions a Cairo AIR allows.
+Registers, addresses and values are field elements, and memory is a total function `F → F`. **It is a
+model that needs independent review.** It is not derived from constraints, and no deployed AIR or
+verifier has been verified here. It was written by hand from these sources:
+
+| Clause in `Air/Step` | Source |
+| --- | --- |
+| `Memory`, `State`, `Word.size`, `op0`, `op1`, `resAux`, `res`, `dst`, `nextPc`, `nextApAux`, `nextAp`, `nextFp`, `Asserts`, `Next`, `Step.cpu` | [`Verification/Semantics/Cpu.lean`](https://github.com/starkware-libs/formal-proofs/blob/d0dd8279612a248cbc6bf6d286030bf0bb2a37ff/Verification/Semantics/Cpu.lean), same names. Avigad et al., section 3. |
+| `Word`, `flags`, `toNat` | `Instruction.lean` in the same folder |
+| `Agrees`, `offset` | `Option.Agrees` and `BitVec.toBiased16` in `Util.lean` in the same folder |
+| `Words`, `Blake`, `Extension`, `extended`, `Step.ext` | [stwo-cairo](https://github.com/starkware-libs/stwo-cairo/tree/2b1fb4ded5496fb2db4e8261cd5ee5ef6b710839/crates/cairo-air/src/components): `blake_compress_opcode.rs`, `qm_31_add_mul_opcode.rs` and their subroutines |
+
+What the sources cover:
+
+- Avigad et al. prove that the **Stone** constraints imply `NextState`, the source of `Step.cpu`
+  (`final_correctness`). Their theorem also has public-data conditions and excludes a small set of
+  verifier challenges.
+- The same repository now has a Lean proof for the **S-two** opcode components with the same `NextState`
+  (`Stwo/Verification/AirInfra/Soundness/FinalSoundness.lean`, `trace_sound`). It assumes at most `2^29`
+  steps and bounded initial registers. Its list of opcodes has no Blake2s and no packed arithmetic.
+- We read the statements of both theorems. We did not build or check either proof, nor compare their
+  constraints with a deployed verifier.
+- We know no published proof for the two extension components. S-two computes with registers modulo
+  `2^31 - 1`. That this makes no difference for the extensions is an assumption of `Step.ext`.
+- The Cairo whitepaper (ePrint 2021/1063) is the source that Avigad et al. formalise. Its text was not
+  available for this comparison, so no clause is cited from it directly.
+
+An instruction of the model is any combination of fifteen flags. Where the flags contradict each other,
+the source leaves a register undefined, and then **every** value is allowed (`free_pc`, `free_ap`, `free_fp`).
+
+`Casm.Step` counts in natural numbers. `State.of` reduces its registers to the field, and `Memory.lower`
+repeats a field memory with period `PRIME`. The relation for one step is proved:
+
+| Theorem | Content |
+| --- | --- |
+| `Step.of_casm` | Every `Casm.Step` in a memory that agrees with the field memory is an `Air.Step`. No conditions. |
+| `Step.to_casm` | An `Air.Step` from registers `s` is the reduction of a `Casm.Step` from `s`, under the three conditions below. |
+| `Step.casm_iff` | The three conditions are also necessary. |
+| `Step.det` | Under them the next state is unique. |
+
+| Condition | Meaning | Counterexample without it |
+| --- | --- | --- |
+| The word decodes | At most one flag per group, no result logic on a conditional jump, and no `ap` flag on a call | `two_jumps`: any next `pc`. `call_ret`: any `ap` and `fp`, and no return address is checked. |
+| `Determined` | A conditional jump neither compares nor adds its result to `ap`. **`Casm.decode` accepts such words.** | `jnz_assert`: a comparison that asserts nothing. `jnz_add`: any next `ap`. |
+| `Above` | No operand address is below zero, also for operands the instruction does not use | `below_dst`, `below_op0`, `below_op1`, and `below_pointer`, where all registers are large and the pointer is a cell |
+
+Passing `PRIME` upwards needs no condition, because the lowered memory repeats. `Accepts` quantifies over
+every memory, so this one is included. The registers of `Casm.Step` may then exceed `PRIME`: between
+canonical registers there need not be a step (`past_prime`, `Step.to_casm_canonical`).
+
+Decoding is sufficient for a unique next state, not necessary: `jnz_sum` has one next state in the model
+and is still refused by `Casm.decode`.
 
 In both open cases `Step` accepts fewer runs than the AIR. Until they are closed, a claim over `Step`
 does not cover every proof that the AIR accepts. This holds for the instance above too. Existing receipts use the same `Step`. Their premise
@@ -432,6 +491,15 @@ explains the `needs_` theorems.
 | `reentrant` | Refused: an interface that promises two equal reads around a call. The callee re-enters and writes. |
 | `deploys` | A constructor that is called back succeeds exactly if its address is registered before it runs |
 
+These are in [Air/Controls.lean](../../spec/HairyCairoSpec/Air/Controls.lean), next to the counterexamples in
+19.7.
+
+| Theorem | Expected result |
+| --- | --- |
+| `applies`, `packed_applies` | All conditions hold together on an ordinary and on an extended instruction |
+| `refuted` | A false equality has no next state in the model |
+| `no_instruction` | A cell from `2^65` has no next state in the model |
+
 These use the words of the accepted `u8` artifact and are in
 [AdditionControls.lean](../../checker/HairyCairoChecker/EndToEnd/AdditionControls.lean).
 
@@ -439,6 +507,7 @@ These use the words of the accepted `u8` artifact and are in
 | --- | --- |
 | `needs_rule` | Refused: without `RangeRule` the prover reports an overflow for `255 + 0` |
 | `caller_run` | A whole run of a caller contains the accepted call of `255 + 1`, and the rule holds at its return |
+| `part_applies` | For every accepted receipt, input and legal placement, a trace meets every premise of `Addition.part`, and its conclusion follows |
 | `other_ap` | Refused: the range rule at a final `ap` that the run does not reach |
 | `wrong_word`, `dropped_entry` | Refused: one changed immediate, and a missing or unreported entry point |
 | `wrong_shape`, `tight` | Refused: a reader of two cells, and a bound of eight steps |
@@ -468,6 +537,10 @@ These need the repository owner. The statement works with either answer, except 
 3. Is `Host.V1` corrected, or kept as a model of one workload?
 4. The first instance relies on the opt-in contract `air.range_check`. May a release claim do the same? If
    not, it has to wait for a proof of that contract.
+5. Every claim assumes that `Casm.Step` has each run that the proof system accepts. May a release claim
+   rest on that premise? Proposed: no. Replace it by a theorem about `Air.Step` for checked code. Then
+   the owner decides whether `Air.Step` is an acceptable model of the deployed AIR, after an
+   independent review against the sources in 19.7.
 
 ## 19.12 Reproduce
 
@@ -485,4 +558,4 @@ python3 tools/check_end_to_end.py rs/target/release/hc-oracle
 - Y. K. Tan et al., [The verified CakeML compiler backend](https://doi.org/10.1017/S0956796818000229),
   JFP 2019, section 2.3.
 - J. Avigad et al., [A verified algebraic representation of Cairo program execution](https://arxiv.org/abs/2109.14534),
-  CPP 2022, section 3 and Figure 1.
+  CPP 2022, section 3 and Figure 1. Lean source: [starkware-libs/formal-proofs](https://github.com/starkware-libs/formal-proofs).
