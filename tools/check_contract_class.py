@@ -27,7 +27,7 @@ from starknet_host_script import require, strings, text  # noqa: E402
 FOLDER = ROOT / "conformance/contract-class"
 UNIT = FOLDER / "ledger.cairo"
 # Contracts outside the theorem, and what the check must say.
-OUTSIDE = (("loop_after_call", r"HOST-TYPE: .*withdraw_gas on a counter that came back from a system call"),
+OUTSIDE = (("loop_after_call", r"HOST-TYPE: .*withdraw_gas on a counter that has no known bound"),
            ("keccak", r"HOST-CLASS: a system call that the host model does not have"),
            ("wide_mask", r"HOST-TYPE: .*incorrect inputs for struct_construct"))
 GAS = 10_000_000

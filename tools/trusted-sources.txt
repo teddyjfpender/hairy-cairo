@@ -260,7 +260,7 @@ checker/HairyCairoChecker/Target Advise Artifact Contain ContainControls Joined 
 # (PriceTable in Given: the exact prices of the 2.22.0 runner, so more than runtime.builtin_costs), RET
 # after the code (as starknet_os.program_tail) and a trace below the bound of Accepts.short. See docs/spec/24-starknet-host.md, section 24.8. No receipt and no release gate reads
 # Certified.sound, so the opt-in policies keep their defaults. ClassControls is test data.
-checker/HairyCairoChecker/Starknet Bounded Builtins Check Class ClassControls Events Given Sound Tail Thread Typing Witness
+checker/HairyCairoChecker/Starknet Bounded Builtins Check Choice Class ClassControls Events Given Sound Tail Thread Typing Witness
 
 # Excluded from the headline size only. These modules remain in the axiom
 # review and in the unrestricted total, including embedded implementation code.

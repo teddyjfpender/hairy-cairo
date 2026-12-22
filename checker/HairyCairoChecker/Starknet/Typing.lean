@@ -1,5 +1,6 @@
 import HairyCairoChecker.SierraCasm.AutomaticSafe
 import HairyCairoChecker.Starknet.Given
+import HairyCairoChecker.Starknet.Choice
 import HairyCairoChecker.Starknet.Class
 
 /-! # Typing of contracts
@@ -102,7 +103,7 @@ def givenRules (p : Sierra) (md : Meta) (paid : Bool) (same : charged p md = pai
   | .pricedWithdrawal _ k counts, [_, .gas a] =>
     if h : paid = true ∧ ceiling k counts < limit then
       [chargedWithdraw (a := a) (fun _ here => here (same.trans h.1)) h.2] else []
-  | op, _ => (hostRules op).map anywhere
+  | op, ss => (hostRules op ++ choices op ss).map anywhere
 
 /-- Types without a promised range in a contract. An address may come from the execution information,
 and no rule of the proof system bounds it. No libfunc asks for the bound either. -/
@@ -271,10 +272,9 @@ private def successors (p : Sierra) (md : Meta) (paid : Bool) (same : charged p 
           | some u => .ok (next u.args u.brs u.rule.outputs)
           | none =>
             match (sourceAt p md i).map (·.1) with
-            | some (Impl.pricedWithdrawal ..) | some (Impl.withdrawGasAll ..) =>
-              refusal i s!"{d.generic} with builtin prices"
-            | some (Impl.withdrawGas _) =>
-              refusal i s!"{d.generic} on a counter that came back from a system call"
+            | some (Impl.withdrawGasAll ..) => refusal i s!"{d.generic} with a price table as an argument"
+            | some (Impl.pricedWithdrawal ..) | some (Impl.withdrawGas _) =>
+              refusal i s!"{d.generic} on a counter that has no known bound"
             | _ => .error (.inl s!"HOST-TYPE: {e}")
       | _, _ => refusal i "unknown libfunc"
 

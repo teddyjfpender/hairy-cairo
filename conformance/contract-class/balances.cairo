@@ -25,7 +25,12 @@ mod balances {
     #[derive(Drop, starknet::Event)]
     enum Event {
         Moved: Moved,
+        Never: Never,
     }
+
+    // As in a component without events. No value of the event type has this variant.
+    #[derive(Drop, starknet::Event)]
+    enum Never {}
 
     #[derive(Drop, starknet::Event)]
     struct Moved {

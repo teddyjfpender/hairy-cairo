@@ -105,10 +105,11 @@ private def threaded (p : Sierra) (md : Meta) (type : String) (port : Port) (pla
   if h : threadOk p md port plan = true then .ok ⟨h⟩
   else refuse s!"the {type} pointer is lost at statement {(broken p md port plan).getD 0}"
 
-/-- The segments that a program uses, with the plan of each. -/
-private abbrev Used (p : Sierra) (md : Meta) := {u : List Trust.Kind // ∀ K, employs p md K = true → K ∈ u}
+/-- The segments that a program uses. -/
+abbrev Used (p : Sierra) (md : Meta) := {u : List Trust.Kind // ∀ K, employs p md K = true → K ∈ u}
 
-private def used (p : Sierra) (md : Meta) : Used p md :=
+/-- Look through the program once. -/
+def used (p : Sierra) (md : Meta) : Used p md :=
   ⟨Trust.Kind.all.filter (employs p md), fun K h => List.mem_filter.mpr ⟨K.mem_all, h⟩⟩
 
 private def doorAt (p : Sierra) (A : Artifact) (kinds : Used p A.md) (plan : Array (Option Place)) (plans : Plans)
@@ -198,16 +199,15 @@ def certifyCode (p : Sierra) (c : Casm) (cert : Cert) (table : Gas.Costs) :
     else refuse "a system call that the host model does not have"
   else refuse (outside p A)
 
-/-- Check entry points of checked code. -/
+/-- Check entry points of checked code. A caller with many questions can compute `kinds` once. -/
 def certifyEntries {p : Sierra} {table : Gas.Costs} {A : Artifact} (whole : Whole p table A)
-    (external constructor : List Point) : Except String (PLift (Certified p
+    (external constructor : List Point) (kinds : Used p A.md := used p A.md) : Except String (PLift (Certified p
       ⟨table, inSierra external, inSierra constructor⟩ ⟨A, inCasm external, inCasm constructor⟩)) := do
   let md := A.md
   let funs := (external ++ constructor).filterMap fun x => p.funcs[x.2.1]?
   let ⟨tab, ok⟩ ← typeProgram p md funs
   let plan := follow p md "System" (port p md) funs
   let ⟨thread⟩ ← threaded p md "System" (port p md) plan
-  let kinds := used p md
   -- One array for each kind, so that no plan is computed twice.
   let guesses := Trust.Kind.all.map fun K =>
     (K, if K ∈ kinds.val then follow p md K.typeName (portOf p md K) funs else #[])

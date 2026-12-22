@@ -185,6 +185,7 @@ Nothing in the proof is about one contract. The code is in
 | `Tail` | The code may call the word after the bytecode, which `redeposit_gas` and `withdraw_gas` with builtin prices do. |
 | `Builtins` | `answers`: every use of a builtin got the function in `F`. The argument is the one for system calls, with one linear pointer for each segment. |
 | `Given` | Typing under a premise about memory. `chargedWithdraw` types `withdraw_gas` with builtin prices, given the price table. |
+| `Choice` | A match on an enum with a variant that cannot exist, such as the events of a component without events. |
 | `Typing` | `typed_door`: no calldata, gas amount or reply makes an invocation ill-typed. Addresses and class hashes promise no range here, because the host writes them and no libfunc asks for the range. |
 | `Class`, `Sound` | Contract classes, the platform that runs them, and the theorem. `Certified.soundOnly` is its form for `linked_sound`. |
 | `Check` | The decision, with a printed reason for each refusal. |
@@ -227,7 +228,7 @@ These are premises of a theorem and no axioms. The named contracts stay off in t
 
 | Reason | Example |
 | --- | --- |
-| `withdraw_gas` on a counter that came back from a system call. Nothing in the proof system bounds that word, and `withdraw_gas` needs a bound. | A loop that writes storage |
+| `withdraw_gas` on a counter without a known bound. The counter came back from a system call, or a refund gave more than the withdrawals before it. Nothing in the proof system bounds that word, and `withdraw_gas` needs a bound. | A loop that writes storage |
 | A small integer that comes from memory, such as a block time or the result of a bit operation, where a libfunc needs its range | `(a & b, a \| b)` as a pair of `u128` |
 | A system call that the host does not have, anywhere in the class | `keccak_syscall` |
 | A result that Sierra leaves open, anywhere in the class | `Felt252Dict`, circuits |

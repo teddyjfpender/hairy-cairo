@@ -185,12 +185,12 @@ private def replay (f : Files) (j : Json) : Except String Json := do
 
 /-- The named contracts that the platform rules use for an entry point. The other premises are the same
 for all: field addresses, `ret` after the code, public cells and a bounded trace. -/
-private def premises (p : V1.Sierra) (md : Meta) (k : Nat) : List String :=
+private def premises (p : V1.Sierra) (md : Meta) (kinds : List Trust.Kind) (k : Nat) : List String :=
   match p.funcs[k]? with
   | none => []
   | some f =>
     (if (rcAbi p f).isSome then ["air.range_check"] else []) ++
-    (Trust.Kind.all.filter fun K => employs p md K && (slot p K (f.params.map Prod.snd)).isSome).map (s!"air.{air ·}") ++
+    (kinds.filter fun K => (slot p K (f.params.map Prod.snd)).isSome).map (s!"air.{air ·}") ++
     (if charged p md then ["runtime.builtin_costs"] else [])
 where
   air : Trust.Kind → String
@@ -200,22 +200,23 @@ where
 /-- Check every entry point alone, and all accepted ones together. -/
 private def survey (f : Files) (external constructor : List Point) : Except String Json := do
   let ⟨A, whole, _⟩ ← certifyCode f.sierra f.casm f.cert f.costs
+  let kinds := used f.sierra A.md
   let one := fun (make : Bool) (x : Point) =>
-    match certifyEntries whole (if make then [] else [x]) (if make then [x] else []) with
+    match certifyEntries whole (if make then [] else [x]) (if make then [x] else []) kinds with
     | .ok _ => (x, "")
     | .error why => (x, why)
   let calls := external.map (one false)
   let make := constructor.map (one true)
   let good := fun (xs : List (Point × String)) => (xs.filter (·.2 == "")).map (·.1)
-  let together := match certifyEntries whole (good calls) (good make) with
+  let together := match certifyEntries whole (good calls) (good make) kinds with
     | .ok _ => ""
     | .error why => why
   let row := fun (kind : String) (x : Point × String) =>
     Json.mkObj [("selector", toString x.1.1.val), ("kind", kind), ("reason", x.2),
-      ("premises", Lean.toJson (premises f.sierra A.md x.1.2.1))]
+      ("premises", Lean.toJson (premises f.sierra A.md kinds.val x.1.2.1))]
   return Json.mkObj [("ok", true), ("statements", f.sierra.stmts.size), ("together", together),
     ("charged", charged f.sierra A.md),
-    ("segments", Lean.toJson ((Trust.Kind.all.filter (employs f.sierra A.md)).map (·.typeName))),
+    ("segments", Lean.toJson (kinds.val.map (·.typeName))),
     ("entries", Json.arr ((calls.map (row "external") ++ make.map (row "constructor")).toArray))]
 
 private def job (f : Files) (j : Json) : Except String Json := do
