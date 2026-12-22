@@ -3,7 +3,7 @@
   "note": "Declares the opt-in trusted contracts. Nothing here is enabled; the release gate counts a contract row only under --assume (HC_ASSUME).",
   "enabled": [],
   "modules": {
-    "spec/HairyCairoSpec/Trust/Allocator.lean": "55fcb4ed1c4f2cd9f57355e78b620c24b4ac3366f27139af71df4b1096ee506d",
+    "spec/HairyCairoSpec/Trust/Allocator.lean": "bb835ee0388e89903ce5adb22990fcf405a4807619b7bac178e156f67a144bea",
     "spec/HairyCairoSpec/Trust/Provenance.lean": "744f314722b6b88cc525280b8996e7c1aba2740a5b4a0206b9bc4cb24eead02e"
   },
   "contracts": [
@@ -12,7 +12,7 @@
       "family": "allocator",
       "contract": "HairyCairoSpec.Trust.AllocatorContract",
       "module": "spec/HairyCairoSpec/Trust/Allocator.lean",
-      "theorem": "HairyCairoChecker.V1.Write.program_write_fresh",
+      "theorem": "HairyCairoChecker.V1.Memory.writes_sound",
       "scopes": [
         "allocation"
       ]
@@ -22,7 +22,7 @@
       "family": "allocator",
       "contract": "HairyCairoSpec.Trust.SegmentProvenance",
       "module": "spec/HairyCairoSpec/Trust/Provenance.lean",
-      "theorem": "HairyCairoChecker.V1.Append.program_append_fresh",
+      "theorem": "HairyCairoChecker.V1.Memory.memory_sound",
       "scopes": [
         "array ownership"
       ],

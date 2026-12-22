@@ -244,8 +244,8 @@ then the hint's pointer `P` is in `[ap]` at entry and every store `j` the
 trace executes is the first access of cell `P + j`, under the layout derived
 from the relocation. -/
 theorem _root_.HairyCairoSpec.Trust.AllocatorContract.intoBox_fresh {R : Relocation} {base : Nat}
-    {ws : List Int} {sites : List AllocSite} {allocs : List Allocation}
-    (hc : AllocatorContract R base ws sites m tr n allocs) (tr_ok : Trace m n tr)
+    {ws : List Int} {sites : List AllocSite} {makers : List Nat} {allocs : List Allocation}
+    (hc : AllocatorContract R base ws sites makers m tr n allocs) (tr_ok : Trace m n tr)
     {nc : Nat} {r : RefExpr} {c : Compiled} (built : intoBoxImpl nc [r] = some c) (pos : 0 < nc)
     {off : Nat} (site : ⟨off, tmp 0, some nc⟩ ∈ sites) {k₀ : Nat} (hk : k₀ < n)
     (pc : (tr k₀).pc = base + off) (hl : Loaded m (tr k₀).pc (wordsOf c.code)) :
@@ -294,8 +294,8 @@ whose end pointer `pe` (with offset `ke`) satisfies `AppendProvenance` for the
 first `len` stores, each of those the trace executes is the first access of its
 cell `pe + ke + j`. -/
 theorem _root_.HairyCairoSpec.Trust.AllocatorContract.append_fresh {R : Relocation} {base : Nat}
-    {ws : List Int} {sites : List AllocSite} {allocs : List Allocation}
-    (hc : AllocatorContract R base ws sites m tr n allocs) (tr_ok : Trace m n tr)
+    {ws : List Int} {sites : List AllocSite} {makers : List Nat} {allocs : List Allocation}
+    (hc : AllocatorContract R base ws sites makers m tr n allocs) (tr_ok : Trace m n tr)
     {es ee : CellExpr} {elem : RefExpr} {c : Compiled} {ce : CellRef} {ke : Nat}
     (built : arrayAppendImpl [[es, ee], elem] = some c) (he : RefExpr.asBuffer [ee] = some (ce, ke))
     {k₀ : Nat} (hl : Loaded m (tr k₀).pc (wordsOf c.code)) {pe : Felt}
@@ -334,8 +334,8 @@ theorem _root_.HairyCairoSpec.Trust.AllocatorContract.append_fresh {R : Relocati
 /-- **Negative control.** `AppendProvenance` fails, under the contract,
 as soon as any step before the append read the first cell it stores. -/
 theorem AppendProvenance.not_of_read {R : Relocation} {base : Nat} {ws : List Int}
-    {sites : List AllocSite} {allocs : List Allocation}
-    (hc : AllocatorContract R base ws sites m tr n allocs) {k₀ e len : Nat} (pos : 0 < len)
+    {sites : List AllocSite} {makers : List Nat} {allocs : List Allocation}
+    (hc : AllocatorContract R base ws sites makers m tr n allocs) {k₀ e len : Nat} (pos : 0 < len)
     {k : Nat} (lt : k < k₀) (acc : Accesses m (tr k) e) :
     ¬AppendProvenance allocs m tr k₀ e len := by
   rintro ⟨a, mem, _, room, tail⟩

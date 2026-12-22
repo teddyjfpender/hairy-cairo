@@ -46,6 +46,8 @@ structure Heap where
   image : List Int
   /-- The allocation hints of the artifact. -/
   sites : List AllocSite
+  /-- Word offsets of the hints that create memory at an unnamed place. -/
+  makers : List Nat
   /-- The write-once memory of the run. -/
   mem : Memory
   /-- The states of the run. -/
@@ -74,7 +76,7 @@ structure Valid (H : Heap) : Prop where
   /-- The states form a trace. -/
   trace : Trace H.mem H.n H.tr
   /-- `alloc.segments`. -/
-  contract : AllocatorContract H.reloc H.base H.image H.sites H.mem H.tr H.n H.allocs
+  contract : AllocatorContract H.reloc H.base H.image H.sites H.makers H.mem H.tr H.n H.allocs
   /-- `alloc.provenance`. -/
   provenance : SegmentProvenance H.base H.sites H.mem H.tr H.n H.allocs
   /-- No `blake2s` step. -/

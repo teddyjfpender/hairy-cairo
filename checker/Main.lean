@@ -196,22 +196,22 @@ private def receiptJson (sierraDigest : String) (casm cert : ByteArray)
 `program_sound` then gives every live run a placed ledger of first heap accesses.
 Without a trusted premise write freshness stays open (`open`). The separate
 `contract` field records what the opt-in allocator contract `alloc.segments`
-(`HairyCairoSpec.Trust.AllocatorContract`) discharges: when `verified`
-(`Write.contractOk`: the artifact's allocation sites derive and the program
-passes `Write.verifyWrite` for them), `Write.program_write_fresh` proves the
-write obligation of each statement in `fresh` (every `into_box` and
-`array_new`) under the contract. `array_append` and `blake2s` stay open there.
+(`HairyCairoSpec.Trust.AllocatorContract`) discharges: when `verified` is true, which is
+`Write.contractOk`, `Memory.writes_sound` proves that every allocation of every run is
+fresh, non-wrapping and disjoint from the others, and proves the write
+obligation of each statement in `fresh` (every `into_box`, `array_new` and
+`blake2s`). The contract is stated for the allocation hints at `sites` and the
+hints at `makers` (dictionaries, system calls and cheatcodes), both derived
+from the artifact. `array_append` stays open there.
 The `append` field records what the second opt-in contract `alloc.provenance`
 (`HairyCairoSpec.Trust.SegmentProvenance`) adds to `alloc.segments`: when
-`verified` (`Append.appendOk`), `Append.program_append_fresh` proves, under both
-contracts, that every store of every `array_append` in `fresh` has append
-provenance and is the first access of its cell, in every run. -/
+`verified` is true, which is `Append.appendOk`, `Memory.memory_sound` proves, under both
+contracts and in the same run, that every store of every `array_append` in
+`fresh` is also to a fresh, non-wrapping, exclusively owned cell. -/
 private def ownershipJson (p : V1.Sierra) (c : V1.Casm) (t : V1.Cert) (md : V1.Meta) (r : V1.Report) : Json :=
   let nats (xs : List Nat) : Json := .arr (xs.map fun i => Json.num (i : Nat)).toArray
-  let sites := match V1.Alloc.allocSites c with
-    | some s => nats (s.map (·.pc))
-    | none => .null
-  Json.mkObj [("format", .str "hc-check/ownership/v3"),
+  let sites := V1.Alloc.allocSites c
+  Json.mkObj [("format", .str "hc-check/ownership/v4"),
     ("theorem", .str "HairyCairoChecker.V1.Own.program_sound"),
     ("verified", .bool (V1.Own.verifyProgram p c t md r.envs)),
     ("premises", .arr #[.str "segment layout", .str "bounded addresses"]),
@@ -219,16 +219,17 @@ private def ownershipJson (p : V1.Sierra) (c : V1.Casm) (t : V1.Cert) (md : V1.M
     ("writes", nats (V1.Own.writeStatements p c t md)),
     ("contract", Json.mkObj [("id", .str "alloc.segments"),
       ("premise", .str "HairyCairoSpec.Trust.AllocatorContract"),
-      ("theorem", .str "HairyCairoChecker.V1.Write.program_write_fresh"),
+      ("theorem", .str "HairyCairoChecker.V1.Memory.writes_sound"),
       ("discharges", .arr #[.str "write freshness"]),
-      ("open", .arr #[.str "array_append provenance", .str "blake2s accesses"]),
+      ("open", .arr #[.str "array_append provenance"]),
       ("verified", .bool (V1.Write.contractOk p c t md r.envs)),
-      ("sites", sites),
+      ("sites", if let some s := sites then nats (s.map (·.pc)) else .null),
+      ("makers", if sites.isSome then nats (V1.Alloc.makerSites c) else .null),
       ("fresh", nats (V1.Write.freshStatements p c t md))]),
     ("append", Json.mkObj [("id", .str "alloc.provenance"),
       ("premise", .str "HairyCairoSpec.Trust.SegmentProvenance"),
       ("requires", .arr #[.str "alloc.segments"]),
-      ("theorem", .str "HairyCairoChecker.V1.Append.program_append_fresh"),
+      ("theorem", .str "HairyCairoChecker.V1.Memory.memory_sound"),
       ("discharges", .arr #[.str "array_append provenance"]),
       ("verified", .bool (V1.Append.appendOk p c t md r.envs)),
       ("fresh", nats (V1.Append.appendStatements p c t md))])]

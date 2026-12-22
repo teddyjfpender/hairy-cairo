@@ -27,7 +27,8 @@ the declared Sierra types nor a producer's linearity claim is used.
 
 What it does not accept: a function may be the root of a run, so a function
 that appends to an array it receives needs ownership of its argument, which
-no contract states. Rights are also not kept across a `call`, nor past a read
+  no contract states. A program with a `blake2s` instruction is refused too
+(`noBlake`), because the abstract step does not model that opcode's memory. Rights are also not kept across a `call`, nor past a read
 through a pointer the analysis cannot place, such as a range-check read. A
 program with such an append fails `appendsOk` and its obligation stays open.
 -/
@@ -245,12 +246,13 @@ theorem edge_holds {H : Heap} {k : Nat} {r : Registers} {σ : Rights} {o a : Nat
 
 /-- **The rights hold at every state.** -/
 theorem rights_trace {H : Heap} (v : H.Valid) {t : Table} {rets : Nat → Bool} {entries : List Nat}
-    {σ : Rights} (flow : flowOk H.image t rets entries = true)
-    (ok : rightsOk t H.sites entries σ = true) (hl : Loaded H.mem H.base H.image)
-    (hb : H.base + H.image.length < 2 ^ 64) {F₀ : Nat}
-    (runtime : ∀ j, j < H.n → H.base + H.image.length ≤ (H.tr j).pc →
+    {σ : Rights} {ws : List Int}
+    (flow : flowOk ws t rets entries = true)
+    (ok : rightsOk t H.sites entries σ = true) (hl : Loaded H.mem H.base ws)
+    (hb : H.base + ws.length < 2 ^ 64) {F₀ : Nat}
+    (runtime : ∀ j, j < H.n → H.base + ws.length ≤ (H.tr j).pc →
       Loaded H.mem (H.tr j).pc retInstr.words)
-    (inv : ∀ j, j ≤ H.n → Inv H.mem H.base H.image t F₀ (H.tr j))
+    (inv : ∀ j, j ≤ H.n → Inv H.mem H.base ws t F₀ (H.tr j))
     (retPc : ∀ j, j < H.n → ∀ o, rets o = true → (H.tr j).pc = H.base + o → (H.tr j).fp ≠ F₀)
     (hap : ∀ j, j ≤ H.n → (H.tr j).ap < 2 ^ 64) {e : Nat} (he : e ∈ entries)
     (init : (H.tr 0).pc = H.base + e) :
@@ -348,7 +350,7 @@ def appendsOk (p : Sierra) (c : Casm) (cert : Cert) (md : Meta) (envs : Array (O
 /-- **The append check of a program**, for the artifact's sites and given rights. -/
 def ownedOk (p : Sierra) (c : Casm) (cert : Cert) (md : Meta) (envs : Array (Option Env))
     (sites : List AllocSite) (σ : Rights) : Bool :=
-  verifyWrite p c cert md envs sites &&
+  verifyWrite p c cert md envs sites && noBlake (table p c cert md envs) &&
     rightsOk (table p c cert md envs) sites (entriesOf cert) σ && appendsOk p c cert md envs σ
 
 /-- The receipt's verdict, with the rights `solve` proposes. -/
@@ -375,6 +377,61 @@ theorem noBlake_ext {t : Table} (h : noBlake t = true) {o : Nat} {ins : Instr}
   rcases ins with ⟨b, inc⟩
   cases b <;> simp [isBlake] at this <;> simp [Instr.repr, mkInstruction]
 
+/-- What `ownedOk` proves of the appends of a run under both contracts. -/
+def AppendFresh (p : Sierra) (c : Casm) (cert : Cert) (md : Meta) (envs : Array (Option Env))
+    (R : Relocation) (allocs : List Allocation) (m : Memory) (base : Nat) (tr : Nat → Registers)
+    (N : Nat) : Prop :=
+  ∀ i as brs comp, i < p.stmts.size → instAt p c cert md i = some (.arrayAppend, as, brs) →
+    compAt p c cert md envs i = some comp →
+    ∀ j (hj : j < comp.code.length), ∀ k, k < N →
+      (tr k).pc = base + posOf (pcOfCert cert i) comp.code j →
+      ∃ cell, comp.code[j].throughCell m (tr k) = some cell ∧
+        AppendProvenance allocs m tr k cell 1 ∧
+        HeapFirst m tr N (R.layout c.bytecode.toList (tr 0).fp) cell k
+
+/-- `ownedOk` proves `AppendFresh` for every live trace. -/
+theorem append_fresh {p : Sierra} {c : Casm} {cert : Cert} {md : Meta} {envs : Array (Option Env)}
+    {sites : List AllocSite} {σ : Rights} (ok : ownedOk p c cert md envs sites σ = true)
+    {m : Memory} {base : Nat} {tr : Nat → Registers} {N : Nat}
+    (live : LiveTrace p c cert md envs (innerAt p c cert md envs) m base tr N) {R : Relocation}
+    {makers : List Nat} {allocs : List Allocation}
+    (hc : AllocatorContract R base c.bytecode.toList sites makers m tr N allocs)
+    (hs : SegmentProvenance base sites m tr N allocs) :
+    AppendFresh p c cert md envs R allocs m base tr N := by
+  simp only [ownedOk, verifyWrite, verifyFlow, Bool.and_eq_true] at ok
+  obtain ⟨⟨⟨⟨⟨⟨⟨⟨ctl, _⟩, _⟩, _⟩, _⟩, _⟩, nb⟩, rights⟩, apps⟩ := ok
+  have flow := controlOk_flow ctl
+  obtain ⟨e, emem, epc⟩ := live.entry
+  intro i as brs comp hi inst hcomp j hj k hk pc
+  let H : Heap := ⟨R, base, c.bytecode.toList, sites, makers, m, tr, N, allocs⟩
+  have v : H.Valid := by
+    refine ⟨live.trace, hc, hs, fun k hk w ins hw hd => ?_⟩
+    rcases (live.inv k (Nat.le_of_lt hk)).pc with ⟨o, po, st⟩ | ⟨rtk, _⟩
+    · obtain ⟨⟨ins', f'⟩, eo⟩ := Table.start_iff.mp st
+      have hl' : Loaded m (tr k).pc ins'.words := po ▸ loaded_slice live.code (flowOk_entry flow eo).1
+      rw [fetch_decode hl' hw hd]
+      exact noBlake_ext nb eo
+    · rw [fetch_decode (live.runtime k hk rtk) hw hd]
+      exact .inl (by decide)
+  have row := List.all_eq_true.mp apps i (List.mem_range.mpr hi)
+  simp only [inst, hcomp, List.all_eq_true, List.mem_range] at row
+  have row := row j hj
+  simp only [List.getElem?_eq_getElem hj, Option.any_some, storeOk, Bool.and_eq_true] at row
+  obtain ⟨⟨here, asrt⟩, held⟩ := row
+  cases eo : (table p c cert md envs).at (posOf (pcOfCert cert i) comp.code j) with
+  | none => simp [eo] at here
+  | some e' =>
+    obtain ⟨ins', f'⟩ := e'
+    simp only [eo, Option.any_some, beq_iff_eq] at here
+    subst here
+    obtain ⟨sl, hv, _⟩ := flowOk_entry flow eo
+    have ex : Executes m tr N k comp.code[j] := ⟨hk, pc ▸ loaded_slice live.code sl, hv⟩
+    have hold := rights_trace (H := H) v flow rights live.code live.bound live.runtime live.inv
+      live.rets live.ap emem epc k (Nat.le_of_lt hk) _ pc (Table.start_iff.mpr ⟨_, eo⟩)
+    split at held
+    · next b off thr => exact hold.store v ex asrt thr held
+    · contradiction
+
 /-- **Append freshness.** For a program that passes `ownedOk` with the
 artifact's sites, in every run of the backend theorem, under `AllocatorContract`
 and `SegmentProvenance`: every step at the `j`-th store of any `array_append`
@@ -385,52 +442,12 @@ theorem program_append_fresh {p : Sierra} {c : Casm} {cert : Cert} {md : Meta} {
     {f : SFunc} {args : List Sierra.Value} {m : Memory} {base : Nat} {s₀ t : Registers}
     (run : Automatic.Run p c cert md r f args m base s₀ t) :
     ∃ N, ∃ tr : Nat → Registers, tr 0 = s₀ ∧ tr N = t ∧ Trace m N tr ∧
-      ∀ R allocs, AllocatorContract R base c.bytecode.toList sites m tr N allocs →
+      ∀ R makers allocs, AllocatorContract R base c.bytecode.toList sites makers m tr N allocs →
         SegmentProvenance base sites m tr N allocs →
-        ∀ i as brs comp, i < p.stmts.size → instAt p c cert md i = some (.arrayAppend, as, brs) →
-          compAt p c cert md r.envs i = some comp →
-          ∀ j (hj : j < comp.code.length), ∀ k, k < N →
-            (tr k).pc = base + posOf (pcOfCert cert i) comp.code j →
-            ∃ cell, comp.code[j].throughCell m (tr k) = some cell ∧
-              AppendProvenance allocs m tr k cell 1 ∧
-              HeapFirst m tr N (R.layout c.bytecode.toList s₀.fp) cell k := by
-  simp only [ownedOk, verifyWrite, Bool.and_eq_true] at ok
-  obtain ⟨⟨⟨⟨⟨⟨vf, _⟩, _⟩, _⟩, nb⟩, rights⟩, apps⟩ := ok
-  simp only [verifyFlow, Bool.and_eq_true, decide_eq_true_eq] at vf
-  obtain ⟨⟨fits, flow⟩, _⟩ := vf
-  obtain ⟨N, tr, h0, hn, ht, rt, inv, rp, hap, e, emem, epc⟩ := flow_trace fits flow run
-  have bd : base + c.bytecode.toList.length < 2 ^ 64 := by simpa using run.bound
-  refine ⟨N, tr, h0, hn, ht, fun R allocs hc hs i as brs comp hi inst hcomp j hj k hk pc => ?_⟩
-  let H : Heap := ⟨R, base, c.bytecode.toList, sites, m, tr, N, allocs⟩
-  have v : H.Valid := by
-    refine ⟨ht, hc, hs, fun k hk w ins hw hd => ?_⟩
-    rcases (inv k (Nat.le_of_lt hk)).pc with ⟨o, po, st⟩ | ⟨rtk, _⟩
-    · obtain ⟨⟨ins', f'⟩, eo⟩ := Table.start_iff.mp st
-      have hl' : Loaded m (tr k).pc ins'.words := po ▸ loaded_slice run.loaded (flowOk_entry flow eo).1
-      rw [fetch_decode hl' hw hd]
-      exact noBlake_ext nb eo
-    · rw [fetch_decode (rt k hk rtk) hw hd]
-      exact .inl (by decide)
-  have row := List.all_eq_true.mp apps i (List.mem_range.mpr hi)
-  simp only [inst, hcomp, List.all_eq_true, List.mem_range] at row
-  have row := row j hj
-  simp only [List.getElem?_eq_getElem hj, Option.any_some, storeOk, Bool.and_eq_true] at row
-  obtain ⟨⟨here, asrt⟩, held⟩ := row
-  cases eo : (table p c cert md r.envs).at (posOf (pcOfCert cert i) comp.code j) with
-  | none => simp [eo] at here
-  | some e' =>
-    obtain ⟨ins', f'⟩ := e'
-    simp only [eo, Option.any_some, beq_iff_eq] at here
-    subst here
-    obtain ⟨sl, hv, _⟩ := flowOk_entry flow eo
-    have ex : Executes m tr N k comp.code[j] := ⟨hk, pc ▸ loaded_slice run.loaded sl, hv⟩
-    have hold := rights_trace (H := H) v flow rights run.loaded bd rt inv rp hap emem
-      (show (tr 0).pc = base + e from h0 ▸ epc) k
-      (Nat.le_of_lt hk) _ pc (Table.start_iff.mpr ⟨_, eo⟩)
-    split at held
-    · next b off thr =>
-      have := hold.store v ex asrt thr held
-      rwa [← h0]
-    · contradiction
+        AppendFresh p c cert md r.envs R allocs m base tr N := by
+  have ctl := ok
+  simp only [ownedOk, verifyWrite, verifyFlow, Bool.and_eq_true] at ctl
+  obtain ⟨N, tr, h0, hn, live⟩ := live_trace ctl.1.1.1.1.1.1.1.1 run
+  exact ⟨N, tr, h0, hn, live.trace, fun _ _ _ hc hs => append_fresh ok live hc hs⟩
 
 end HairyCairoChecker.V1.Append

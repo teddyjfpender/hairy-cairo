@@ -69,6 +69,8 @@ AREA_CHECK = MIX_CHECK.with_name("Area.lean")
 ACCESS = BASE / "Casm/Access.lean"
 OWNERSHIP = BASE / "Refine/Ownership.lean"
 OWN_CHECK = MIX_CHECK.with_name("Ownership.lean")
+CELL_SPEC = BASE / "Refine/OwnershipCell.lean"
+MEMORY_CHECK = MIX_CHECK.with_name("OwnershipMemory.lean")
 OWN_CODE = BASE / "Refine/OwnershipCode.lean"
 OWN_SITES = MIX_CHECK.with_name("OwnershipSites.lean")
 OWN_RUN = BASE / "Refine/OwnershipRun.lean"
@@ -264,6 +266,8 @@ open HairyCairoSpec.Source.Addition
     RIGHTS_SPEC: "",
     RIGHTS_CHECK: "",
     RIGHTS_DEMO: "",
+    CELL_SPEC: "",
+    MEMORY_CHECK: "",
     GUARANTEES: """
 open HairyCairoSpec.Source.GuaranteeSource
 #guard (Call.zero 0).values == [-5]
@@ -314,7 +318,7 @@ MUTANTS = [
     # must each be load-bearing.
     (FRESH_SPEC, "_root_.HairyCairoSpec.Trust.AllocatorContract.append_fresh", "a.seg.has c && decide (e ≤ c)", "a.seg.has c && decide (e < c)"),
     (FRESH_SPEC, "AppendProvenance.not_of_read", "∀ k, a.step ≤ k → k < k₀ →", "∀ k, a.step < k → k < k₀ →"),
-    (FRESH_CHECK, "box_fresh", "sites.contains ⟨pcOfCert cert i, tmp 0, some nc⟩ &&", "true &&"),
+    (FRESH_CHECK, "box_fresh", "else sites.contains ⟨pcOfCert cert i, tmp 0, some nc⟩)", "else true)"),
     (FRESH_CHECK, "loaded_slice", "(ws.drop o).take L.length == L", "(ws.drop o).take (L.length - 1) == L"),
     # Control flow: the return-site rule, fallthrough closure, function
     # entries, the modeled-statement rule and the demo table are load-bearing.
@@ -331,10 +335,33 @@ MUTANTS = [
     (WRITE_CHECK, "transfer_call", "| .call tg _ => !prot g (o + ins.size) && tgtOk g o tg",
      "| .call tg _ => tgtOk g o tg"),
     (WRITE_CHECK, "fall_back", "!prot g (o + ins.size) || g.contains (o + ins.size, o)", "true"),
-    (WRITE_CHECK, "program_write_fresh", "Fresh.boxOk p c cert md envs sites && newOk", "newOk"),
+    (WRITE_CHECK, "write_fresh", "Fresh.boxOk p c cert md envs sites && newOk", "newOk"),
     (WRITE_CHECK, "demo_guard_jump", "#[some (⟨.jump (.imm 2) true, false⟩, none)", "#[some (⟨.jump (.imm 3) true, false⟩, none)"),
     (WRITE_CHECK, "demo_blake", "    | some (ins, _) => !isBlake ins", "    | some (ins, _) => true"),
     (FRESH_CHECK, "demo_box_contractB", "[⟨0, tmp 0, some 2⟩]", "[⟨0, tmp 0, some 3⟩]"),
+    # Inner code, constant segments, makers, prior memory, blake2s and the
+    # composed theorem: every new clause must be load-bearing.
+    (FLOW_CHECK, "innerOk_edge", "    | some (ins, _) => innerEdge inner o ins", "    | some (_, _) => true"),
+    (FLOW_CHECK, "demo_inner_refused", "  entries.all (fun e => !inner e) && (List.range", "  true && (List.range"),
+    (FLOW_CHECK, "demo_inner_refused", "decide (0 ≤ v) && decide (v < 2 ^ 64) && stays", "true && decide (v < 2 ^ 64) && stays"),
+    (FLOW_CHECK, "depth_step", "def stays (inner : Nat → Bool) (o a : Nat) : Bool := !inner a || inner o",
+     "def stays (_ : Nat → Bool) (_ _ : Nat) : Bool := true"),
+    (OWN_VERIFY, "codeWords_length", "c.bytecode.toList.take (pcOfCert cert p.stmts.size)",
+     "c.bytecode.toList.take (pcOfCert cert p.stmts.size + 1)"),
+    (FRESH_CHECK, "box_empty", "ins.through.isNone && ins.valid", "true && ins.valid"),
+    (WRITE_CHECK, "write_fresh", "      sites.contains ⟨pcOfCert cert i, tmp 0, some 8⟩ && blakeCode",
+     "      true && blakeCode"),
+    (RIGHTS_CHECK, "append_fresh", "noBlake (table p c cert md envs) &&", "true &&"),
+    (ALLOC_SPEC, "layout_ordered", "segsFrom R.builtinBase (R.builtins ++ R.prior)", "segsFrom R.builtinBase R.builtins"),
+    (ALLOC_CHECK, "classify_maker", "else if makerHint s then some .maker else none", "else some .maker"),
+    (ALLOC_CHECK, "demo_prior", "⟨0, 2, 58, [], [42]⟩", "⟨0, 2, 58, [], [40]⟩"),
+    (ALLOC_CHECK, "demo_maker", "demoImage [] [0] demoAppendMemory", "demoImage [] [1] demoAppendMemory"),
+    (CELL_SPEC, "first_reader_unique", "(u₂ : Untouched m (only c) tr k₂) : k₁ = k₂", "(u₂ : Untouched m (only (c + 1)) tr k₂) : k₁ = k₂"),
+    (CELL_SPEC, "OwnedCell.not_of_read", "Reads m (tr k) c ∧ Untouched m (only c) tr k\n",
+     "Reads m (tr k) c ∧ Trace m k tr\n"),
+    (CELL_SPEC, "blake_owned", "m s.ap = some p ∧ ∃ j, j < 8", "m s.ap = some p ∧ ∃ j, j < 7"),
+    (MEMORY_CHECK, "memory_sound", "(ok : Append.appendOk p c cert md r.envs = true)", "(ok : contractOk p c cert md r.envs = true)"),
+    (MEMORY_CHECK, "demo_not_owned", "(traceOf demoAppendStates) 2 100 1 :=", "(traceOf demoAppendStates) 2 101 1 :="),
     # Append tokens: the segment premise, the unread tail, exclusivity, the
     # quiet rule, the snapshot rule, linearity of arrays, each clause of the
     # program check, and the demo's segment must each be load-bearing.
@@ -371,7 +398,7 @@ MUTANTS = [
     (RIGHTS_CHECK, "rights_trace", "entries.all (fun e => (σ.at e).isEmpty) &&", "true &&"),
     (RIGHTS_CHECK, "rightsOk_retSite", "    (σ.at (o + ins.size)).isEmpty && (target", "    true && (target"),
     (RIGHTS_CHECK, "edge_holds", "(target o v).all fun x => (σ.at x).isEmpty", "true"),
-    (RIGHTS_CHECK, "program_append_fresh", "(fun e => e.1 == ins) && ins.isAssert &&", "(fun e => e.1 == ins) && true &&"),
+    (RIGHTS_CHECK, "append_fresh", "(fun e => e.1 == ins) && ins.isAssert &&", "(fun e => e.1 == ins) && true &&"),
     (RIGHTS_DEMO, "demo_rights", "top 2 1, top 3 1, []", "top 2 1, top 3 0, []"),
     (RIGHTS_DEMO, "demo_second_store", "top 1 0, top 2 0, top 1 0, top 1 1", "top 1 0, top 2 0, [], []"),
     # The allocator contract: the floor bound, freshness, disjointness, the
@@ -390,9 +417,9 @@ MUTANTS = [
     (ALLOC_SPEC, "layout_loaded",
      "List.range' R.execBase (fp - R.execBase)", "List.range' R.execBase (fp + 1 - R.execBase)"),
     (ALLOC_CHECK, "classify_alloc",
-     "if renderAlloc d size == s then some (some (d, size)) else none", "some (some (d, size))"),
+     "if renderAlloc d size == s then some (.alloc d size) else none", "some (.alloc d size)"),
     (ALLOC_CHECK, "contractB_sound", "      untouchedB m a.seg.has tr a.step) &&", "      true) &&"),
-    (ALLOC_CHECK, "demo_degenerate", "⟨0, 2, 2^64 - 3, []⟩", "⟨0, 2, 62, []⟩"),
+    (ALLOC_CHECK, "demo_degenerate", "⟨0, 2, 2^64 - 3, [], []⟩", "⟨0, 2, 62, [], []⟩"),
     # Whole-execution segment ownership: freshness, exclusivity, non-wrapping,
     # separation from the runner layout and the concrete witness must each be
     # load-bearing.
@@ -1129,6 +1156,9 @@ PROOFS = {
           "demo_box_contractB", "inv_step", "flow_trace", "modeledOk_at", "demo_flow",
           "guard_entry", "guard_func", "transfer_call", "fall_back", "program_write_fresh",
           "demo_guard_jump", "demo_blake",
+          "layout_ordered", "innerOk_edge", "demo_inner_refused", "depth_step", "codeWords_length", "box_empty", "write_fresh",
+          "append_fresh", "classify_maker", "demo_prior", "demo_maker", "first_reader_unique",
+          "OwnedCell.not_of_read", "blake_owned", "memory_sound", "demo_not_owned",
           "SegmentProvenance.not_of_escape", "Live.revoked", "Owned.not_twice", "Owned.quiet", "Has.free",
           "stored", "target_iff", "uses_iff", "Good.step", "check_fn", "quietB_sound", "run_provenance",
           "Rep.atEnd", "Rep.advance", "Holds.access", "Rep.learned", "Holds.mint", "moves_sound", "Reps.covers",

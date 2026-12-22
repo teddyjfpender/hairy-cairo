@@ -55,15 +55,18 @@ theorem loaded_slice {m : Memory} {base : Nat} {ws : List Int} (hl : Loaded m ba
 
 /-! ## The `into_box` statements of a program -/
 
-/-- Every `into_box` statement has its allocation hint among `sites` and its
-code at its word. -/
+/-- Every `into_box` statement has its code at its word, and its allocation hint
+among `sites`. A box of a zero-size value has no hint: its pointer is the
+constant 1, and its code must have no pointer operand. -/
 def boxOk (p : Sierra) (c : Casm) (cert : Cert) (md : Meta) (envs : Array (Option Env))
     (sites : List AllocSite) : Bool :=
   (List.range p.stmts.size).all fun i =>
     match instAt p c cert md i, compAt p c cert md envs i with
     | some (.intoBox nc, _, _), some comp =>
-      sites.contains ⟨pcOfCert cert i, tmp 0, some nc⟩ &&
+      (if nc = 0 then comp.code.all fun ins => ins.through.isNone && ins.valid
+        else sites.contains ⟨pcOfCert cert i, tmp 0, some nc⟩) &&
         slice c.bytecode.toList (pcOfCert cert i) (wordsOf comp.code)
+    | some (.intoBox _, _, _), none => false
     | _, _ => true
 
 theorem compAt_intoBox {p : Sierra} {c : Casm} {cert : Cert} {md : Meta} {envs : Array (Option Env)}
@@ -80,10 +83,10 @@ theorem compAt_intoBox {p : Sierra} {c : Casm} {cert : Cert} {md : Meta} {envs :
 
 /-- **`into_box` stores are fresh in every run of a checked program.** -/
 theorem box_fresh {p : Sierra} {c : Casm} {cert : Cert} {md : Meta} {envs : Array (Option Env)}
-    {sites : List AllocSite} (ok : boxOk p c cert md envs sites = true) {m : Memory} {base : Nat}
+    {sites : List AllocSite} {makers : List Nat} (ok : boxOk p c cert md envs sites = true) {m : Memory} {base : Nat}
     (hl : Loaded m base c.bytecode.toList) {R : Relocation} {allocs : List Allocation}
     {tr : Nat → Registers} {n : Nat}
-    (hc : AllocatorContract R base c.bytecode.toList sites m tr n allocs) (tr_ok : Trace m n tr)
+    (hc : AllocatorContract R base c.bytecode.toList sites makers m tr n allocs) (tr_ok : Trace m n tr)
     {i nc : Nat} {args : List Nat} {brs : List SBranch} {comp : Compiled} (hi : i < p.stmts.size)
     (inst : instAt p c cert md i = some (.intoBox nc, args, brs))
     (hcomp : compAt p c cert md envs i = some comp) (pos : 0 < nc) {k₀ : Nat} (hk : k₀ < n)
@@ -92,19 +95,41 @@ theorem box_fresh {p : Sierra} {c : Casm} {cert : Cert} {md : Meta} {envs : Arra
       ∀ j, j < nc → k₀ + j < n →
         HeapFirst m tr n (R.layout c.bytecode.toList (tr 0).fp) (P.val + j) (k₀ + j) := by
   have row := List.all_eq_true.mp ok i (List.mem_range.mpr hi)
-  simp only [inst, hcomp, Bool.and_eq_true, List.contains_iff_mem] at row
+  simp only [inst, hcomp, Nat.pos_iff_ne_zero.mp pos, ↓reduceIte, Bool.and_eq_true,
+    List.contains_iff_mem] at row
   obtain ⟨site, sl⟩ := row
   obtain ⟨r, built⟩ := compAt_intoBox inst hcomp
   have hl' : Loaded m (tr k₀).pc (wordsOf comp.code) := pc ▸ loaded_slice hl sl
   exact hc.intoBox_fresh tr_ok built pos site hk pc hl'
 
+/-- **A box of a zero-size value touches no heap cell.** Every step at an
+instruction of the statement reads cells below the floor only. -/
+theorem box_empty {p : Sierra} {c : Casm} {cert : Cert} {md : Meta} {envs : Array (Option Env)}
+    {sites : List AllocSite} (ok : boxOk p c cert md envs sites = true) {m : Memory} {base : Nat}
+    (hl : Loaded m base c.bytecode.toList) {Lay : Layout} {tr : Nat → Registers} {n : Nat}
+    (seg : SegHyp m tr n Lay) {i : Nat} {args : List Nat} {brs : List SBranch} {comp : Compiled}
+    (hi : i < p.stmts.size) (inst : instAt p c cert md i = some (.intoBox 0, args, brs))
+    (hcomp : compAt p c cert md envs i = some comp) {j k : Nat} (hj : j < comp.code.length) (hk : k < n)
+    (pc : (tr k).pc = base + (pcOfCert cert i + codeSize (comp.code.take j))) {cell : Nat}
+    (acc : Accesses m (tr k) cell) : cell < Lay.floor := by
+  have row := List.all_eq_true.mp ok i (List.mem_range.mpr hi)
+  simp only [inst, hcomp, ↓reduceIte, Bool.and_eq_true, List.all_eq_true] at row
+  obtain ⟨plain, sl⟩ := row
+  obtain ⟨none, valid⟩ := plain _ (List.getElem_mem hj)
+  have hl' : Loaded m (tr k).pc comp.code[j].words := by
+    rw [pc, ← Nat.add_assoc]
+    exact loaded_at (loaded_slice hl sl) j hj
+  rcases Accesses.of_instr hl' valid acc with d | th
+  · exact seg.ordered.below (seg.direct_runner hk d)
+  · rw [Instr.throughCell_none (Option.isNone_iff_eq_none.mp none)] at th; contradiction
+
 /-- **The same for the live run of the backend theorem.** -/
 theorem program_box_fresh {p : Sierra} {c : Casm} {cert : Cert} {md : Meta} {r : Report}
-    {sites : List AllocSite} (ok : boxOk p c cert md r.envs sites = true) {f : SFunc}
+    {sites : List AllocSite} {makers : List Nat} (ok : boxOk p c cert md r.envs sites = true) {f : SFunc}
     {args : List Sierra.Value} {m : Memory} {base : Nat} {s₀ t : Registers}
     (run : Automatic.Run p c cert md r f args m base s₀ t) :
     ∃ N, ∃ tr : Nat → Registers, tr 0 = s₀ ∧ tr N = t ∧ Trace m N tr ∧
-      ∀ R allocs, AllocatorContract R base c.bytecode.toList sites m tr N allocs →
+      ∀ R allocs, AllocatorContract R base c.bytecode.toList sites makers m tr N allocs →
         ∀ i nc as brs comp, i < p.stmts.size → instAt p c cert md i = some (.intoBox nc, as, brs) →
           compAt p c cert md r.envs i = some comp → 0 < nc →
           ∀ k₀, k₀ < N → (tr k₀).pc = base + pcOfCert cert i →
@@ -151,7 +176,7 @@ def demoBoxStates : List Registers := [⟨0, 10, 8⟩, ⟨1, 11, 8⟩, ⟨2, 11,
 def demoBoxSites : List AllocSite := [⟨0, tmp 0, some 2⟩]
 
 theorem demo_box_contractB :
-    contractB demoReloc 0 demoBoxImage demoBoxSites demoBoxMemory demoBoxStates 2 demoAllocs = true := by
+    contractB demoReloc 0 demoBoxImage demoBoxSites [] demoBoxMemory demoBoxStates 2 demoAllocs = true := by
   decide
 
 /-- **Non-vacuity of `intoBox_fresh`.** Under the decided contract, the second

@@ -184,23 +184,42 @@ theorem owned_iff {sites : List (Nat × Origin)} {k : Nat} :
   · rintro ⟨o, g, mem, rfl, hg⟩; exact ⟨g, mem, hg⟩
   · rintro ⟨g, mem, hg⟩; exact ⟨k, g, mem, rfl, hg⟩
 
+/-- The code of the program: the image up to the end of its last statement.
+The constant segments a program loads after its code are not included, so the
+`ret` that starts one counts as runtime code. -/
+def codeWords (p : Sierra) (c : Casm) (cert : Cert) : List Int :=
+  c.bytecode.toList.take (pcOfCert cert p.stmts.size)
+
+theorem loaded_take {m : Memory} {base : Nat} {ws : List Int} (hl : Loaded m base ws) (n : Nat) :
+    Loaded m base (ws.take n) := by
+  intro k hk
+  have hk' : k < ws.length := by simp at hk; omega
+  rw [List.getElem_take]
+  exact hl k hk'
+
+/-- The statements of the program fill `codeWords`. -/
+theorem codeWords_length {p : Sierra} {c : Casm} {cert : Cert}
+    (fits : pcOfCert cert p.stmts.size ≤ c.bytecode.size) :
+    (codeWords p c cert).length = pcOfCert cert p.stmts.size := by
+  simp only [codeWords, List.length_take, Array.length_toList]; omega
+
 /-- **The static check of a program.** Its statements fit in the bytecode, and
-every `[op0 + off2]` word is a listed site of a modeled statement or an
+every `[op0 + off2]` word of the code is a listed site of a modeled statement or an
 immediate slot. -/
 def verifyProgram (p : Sierra) (c : Casm) (cert : Cert) (md : Meta) (envs : Array (Option Env)) : Bool :=
   decide (pcOfCert cert p.stmts.size ≤ c.bytecode.size) &&
-    verify c.bytecode.toList (owned (sitesOf p c cert md envs))
+    verify (codeWords p c cert) (owned (sitesOf p c cert md envs))
 
 theorem live_inImage {p : Sierra} {c : Casm} {cert : Cert} {md : Meta} {envs : Array (Option Env)}
     (fits : pcOfCert cert p.stmts.size ≤ c.bytecode.size) {m : Memory} {enabled : Bool}
     {base F : Nat} {x : Registers} (live : (annotOf p c cert md envs).Live m enabled base F x) :
-    InImage m base c.bytecode.toList x := by
+    InImage m base (codeWords p c cert) x := by
   rcases live.1 with ⟨b1, b2⟩ | ⟨_, _, _, ret⟩
   · left
     refine ⟨b1, ?_⟩
     have : (annotOf p c cert md envs).pcOf (annotOf p c cert md envs).n = pcOfCert cert p.stmts.size :=
       rfl
-    simp only [Array.length_toList]
+    rw [codeWords_length fits]
     omega
   · exact .inr ret
 
@@ -222,7 +241,7 @@ theorem program_sound {p : Sierra} {c : Casm} {cert : Cert} {md : Meta} {r : Rep
   simp only [verifyProgram, Bool.and_eq_true, decide_eq_true_eq] at ok
   obtain ⟨fits, ver⟩ := ok
   obtain ⟨enabled, N, hr, _, _⟩ := run.trace
-  obtain ⟨tr, h0, hn, ht, rest⟩ := sound ver run.loaded (fun x lx => live_inImage fits lx) hr
+  obtain ⟨tr, h0, hn, ht, rest⟩ := sound ver (loaded_take run.loaded _) (fun x lx => live_inImage fits lx) hr
   refine ⟨N, tr, h0, hn, ht, fun Lay seg bd => ?_⟩
   obtain ⟨placed, iff, at_site⟩ := rest Lay seg bd
   exact ⟨placed, iff, fun cl => ⟨(at_site cl).1, owned_iff.mp (at_site cl).2⟩⟩

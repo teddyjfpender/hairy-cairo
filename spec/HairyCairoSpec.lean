@@ -69,6 +69,7 @@ import HairyCairoSpec.Refine.OwnershipCode
 import HairyCairoSpec.Refine.OwnershipRun
 import HairyCairoSpec.Trust.Allocator
 import HairyCairoSpec.Refine.OwnershipFresh
+import HairyCairoSpec.Refine.OwnershipCell
 import HairyCairoSpec.Trust.Provenance
 import HairyCairoSpec.Refine.OwnershipToken
 import HairyCairoSpec.Refine.OwnershipShape

@@ -197,12 +197,12 @@ def runStates : List Registers :=
     ⟨16, 46, 30⟩ ]
 
 /-- Program `[0, 24)`, execution `[24, 64)`: heap from 64. -/
-def runReloc : Relocation := ⟨0, 24, 40, []⟩
+def runReloc : Relocation := ⟨0, 24, 40, [], []⟩
 
 /-- The run, with the segment `[100, 104)` allocated at step 0: three elements
 and one spare cell. -/
 def run : Heap :=
-  ⟨runReloc, 0, runImage, [⟨0, ⟨.ap, 0⟩, none⟩], runMemory, traceOf runStates, 21, [⟨0, ⟨100, 104⟩⟩]⟩
+  ⟨runReloc, 0, runImage, [⟨0, ⟨.ap, 0⟩, none⟩], [], runMemory, traceOf runStates, 21, [⟨0, ⟨100, 104⟩⟩]⟩
 
 /-- Every step is a VM step. -/
 def traceB (m : Memory) (tr : Nat → Registers) (n : Nat) : Bool :=
@@ -228,7 +228,7 @@ set_option maxRecDepth 8000 in
 theorem run_trace : traceB run.mem run.tr run.n = true := by decide
 
 set_option maxRecDepth 8000 in
-theorem run_contract : contractB runReloc 0 runImage run.sites runMemory runStates 21 run.allocs = true := by
+theorem run_contract : contractB runReloc 0 runImage run.sites run.makers runMemory runStates 21 run.allocs = true := by
   decide
 
 set_option maxRecDepth 8000 in

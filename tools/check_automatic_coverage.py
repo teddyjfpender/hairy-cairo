@@ -372,7 +372,7 @@ SOURCE_OBLIGATIONS = {
 # release gate counts it only when the trust policy names that id. The `append`
 # field records what the second opt-in contract `alloc.provenance` adds to it.
 OWNERSHIP = {
-    "format": "hc-check/ownership/v3",
+    "format": "hc-check/ownership/v4",
     "theorem": "HairyCairoChecker.V1.Own.program_sound",
     "premises": ["segment layout", "bounded addresses"],
     "open": ["write freshness"],
@@ -382,18 +382,19 @@ ALLOCATOR = "alloc.segments"
 OWNERSHIP_CONTRACT = {
     "id": ALLOCATOR,
     "premise": "HairyCairoSpec.Trust.AllocatorContract",
-    "theorem": "HairyCairoChecker.V1.Write.program_write_fresh",
+    "theorem": "HairyCairoChecker.V1.Memory.writes_sound",
     "discharges": ["write freshness"],
-    "open": ["array_append provenance", "blake2s accesses"],
+    "open": ["array_append provenance"],
 }
 # Statements whose write obligation the contract theorem covers.
-CONTRACT_WRITES = ("array_new", "into_box")
+CONTRACT_WRITES = ("array_new", "into_box", "blake2s_compress", "blake2s_compress_guarantees",
+                   "blake2s_finalize", "blake2s_finalize_guarantees")
 PROVENANCE = "alloc.provenance"
 OWNERSHIP_APPEND = {
     "id": PROVENANCE,
     "premise": "HairyCairoSpec.Trust.SegmentProvenance",
     "requires": [ALLOCATOR],
-    "theorem": "HairyCairoChecker.V1.Append.program_append_fresh",
+    "theorem": "HairyCairoChecker.V1.Memory.memory_sound",
     "discharges": ["array_append provenance"],
 }
 TRUST_POLICY = ROOT / "tools/trust-policy.json"
@@ -424,12 +425,13 @@ def inspect_ownership(sites, receipt):
     writes = [i for i, site in enumerate(sites) if site is not None and site[1] in OWNERSHIP_WRITES]
     ensure(receipt["writes"] == writes, "ownership receipt write sites differ from the statements")
     contract = receipt["contract"]
-    ensure(isinstance(contract, dict) and set(contract) == {*OWNERSHIP_CONTRACT, "verified", "sites", "fresh"}
+    ensure(isinstance(contract, dict) and set(contract) == {*OWNERSHIP_CONTRACT, "verified", "sites", "makers", "fresh"}
            and all(json.dumps(contract[key]) == json.dumps(value) for key, value in OWNERSHIP_CONTRACT.items())
            and type(contract["verified"]) is bool, "invalid ownership receipt contract")
-    pcs = contract["sites"]
-    ensure(pcs is None or (isinstance(pcs, list) and all(type(pc) is int and pc >= 0 for pc in pcs)),
-           "invalid ownership receipt contract sites")
+    pcs, makers = contract["sites"], contract["makers"]
+    ensure((pcs is None) == (makers is None) and all(
+        words is None or (isinstance(words, list) and all(type(pc) is int and pc >= 0 for pc in words))
+        for words in (pcs, makers)), "invalid ownership receipt contract sites")
     ensure(not contract["verified"] or pcs is not None, "ownership receipt contract verified without sites")
     fresh = [i for i, site in enumerate(sites) if site is not None and site[1] in CONTRACT_WRITES]
     ensure(contract["fresh"] == fresh, "ownership receipt contract sites differ from the statements")
@@ -446,11 +448,24 @@ def inspect_ownership(sites, receipt):
 ALLOC_HINTS = ("Core(Core(AllocSegment { ", "Core(Core(AllocConstantSize { ")
 
 
+# Hints that may create memory at a place the artifact does not name.
+MAKER_HINTS = ("Core(Core(AllocFelt252Dict {", "Starknet(SystemCall {", "Starknet(Cheatcode {")
+
+
+def hint_words(casm, heads):
+    """The word offsets of the hints of a CASM artifact (its bytes) with these heads, one per hint."""
+    return sorted(ins["pc"] for ins in json.loads(casm)["instructions"]
+                  for hint in ins["hints"] if hint.startswith(heads))
+
+
 def alloc_sites(casm):
-    """The word offsets of every allocation hint of a CASM artifact, one per hint."""
-    program = json.loads(Path(casm).read_bytes())
-    return sorted(ins["pc"] for ins in program["instructions"]
-                  for hint in ins["hints"] if hint.startswith(ALLOC_HINTS))
+    """The word offsets of every allocation hint."""
+    return hint_words(casm, ALLOC_HINTS)
+
+
+def maker_sites(casm):
+    """The word offsets of every dictionary, system-call and cheatcode hint."""
+    return hint_words(casm, MAKER_HINTS)
 
 
 def inspect_obligations(sites, uses, counts):
@@ -943,6 +958,8 @@ def measure(checker, oracle, version, base, scratch, case, *, vm_runs=None, nati
         row["semantics"]["native"] = outcome
         row["native_lir"] = replay
         row["native_sierra"] = (nw / "program.sierra.json").read_bytes().decode("utf-8")
+        # The release gate recomputes the allocation hints from these exact bytes.
+        row["native_casm"] = (nw / "program.casm.json").read_bytes().decode("utf-8")
     typed = run(checker, "sierra-casm-typed", *args, "--json")
     if typed.returncode == 0:
         if case == "gas_balance":

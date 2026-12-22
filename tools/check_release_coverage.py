@@ -29,33 +29,34 @@ def word_gaps(version, name, route, report, paired):
             for i in producers]
 
 
-def contract_holds(report, sites=None):
+def contract_holds(report, sites=None, makers=None):
     """The receipt's allocator contract is verified for this artifact.
 
     Requires a verified, pinned receipt (auto.inspect_ownership) whose contract
-    is verified, whose allocation sites equal those recomputed from the CASM
-    when it is available (`sites`), and a program with no blake2s statement."""
+    is verified, and whose allocation sites and makers equal those recomputed
+    from the CASM when it is available (`sites`, `makers`)."""
     receipt = report["ownership"]
     contract = receipt["contract"]
     _, theorem, premise = auto.trust_policy()[auto.ALLOCATOR]
     auto.ensure(theorem == contract["theorem"] and premise == contract["premise"],
                 "ownership receipt contract differs from the trust policy")
-    if not (receipt["verified"] and contract["verified"] and contract["sites"] is not None):
+    if not (receipt["verified"] and contract["verified"] and contract["sites"] is not None
+            and contract["makers"] is not None):
         return False
-    if sites is not None and sorted(contract["sites"]) != sites:
-        return False
-    return not any(site is not None and site[1].startswith("blake2s") for site in report["rows"])
+    return ((sites is None or sorted(contract["sites"]) == sites)
+            and (makers is None or sorted(contract["makers"]) == makers))
 
 
-def contract_closed(report, assumed, sites=None):
+def contract_closed(report, assumed, sites=None, makers=None):
     """The (statement, scope) pairs closed under the opt-in policy only.
 
-    `alloc.segments` closes the scopes it declares at every into_box and
-    array_new. Array ownership needs `alloc.provenance` as well, and a verified
-    append check: Append.program_append_fresh then covers every array_append,
-    and the same contract covers array_new. `alloc.provenance` alone closes
-    nothing. With the default empty policy this set is empty."""
-    if auto.ALLOCATOR not in assumed or not contract_holds(report, sites):
+    `alloc.segments` closes the scopes it declares at every into_box,
+    array_new and blake2s (Memory.writes_sound). Array ownership needs
+    `alloc.provenance` as well, and a verified append check: Memory.memory_sound
+    then covers every array_append and array_new of one run. The append check
+    refuses blake2s programs. `alloc.provenance` alone closes nothing. With the
+    default empty policy this set is empty."""
+    if auto.ALLOCATOR not in assumed or not contract_holds(report, sites, makers):
         return set()
     policy = auto.trust_policy()
     contract, append = report["ownership"]["contract"], report["ownership"]["append"]
@@ -64,13 +65,14 @@ def contract_closed(report, assumed, sites=None):
         scopes, theorem, premise = policy[auto.PROVENANCE]
         auto.ensure(theorem == append["theorem"] and premise == append["premise"],
                     "ownership receipt append differs from the trust policy")
-        if append["verified"]:
+        blake = any(site is not None and site[1].startswith("blake2s") for site in report["rows"])
+        if append["verified"] and not blake:
             arrays = [i for i in contract["fresh"] if report["rows"][i][1] == "array_new"]
             closed |= {(i, scope) for i in arrays + append["fresh"] for scope in scopes}
     return closed
 
 
-def premise_gaps(version, name, route, report, paired, assumed=frozenset(), sites=None):
+def premise_gaps(version, name, route, report, paired, assumed=frozenset(), sites=None, makers=None):
     """Only an exact paired source policy can account for its indexed premises."""
     covered = auto.SOURCE_OBLIGATIONS.get(name) if paired else None
     by_scope = {}
@@ -79,16 +81,16 @@ def premise_gaps(version, name, route, report, paired, assumed=frozenset(), site
             by_scope.setdefault(scope, []).append(index)
     # All or nothing: a line closes only when every listed statement of that
     # scope is closed. Under the allocator contract (opt-in `alloc.segments`)
-    # Write.program_write_fresh proves the write obligation of every into_box
-    # and array_new; blake2s allocation is never closed.
+    # Memory.writes_sound proves the write obligation of every into_box,
+    # array_new and blake2s.
     # A descriptor equation alone cannot establish that the physical write
     # is fresh, nonwrapping, exclusive or in the same composed execution.
-    # Append.program_append_fresh proves it for every append of a program, in
-    # one run, only under alloc.segments and alloc.provenance together.
+    # Memory.memory_sound proves it for every array_new and array_append of a
+    # program, in one run, only under alloc.segments and alloc.provenance together.
     for i, site in enumerate(report["rows"]):
         if site is not None and site[1] in ("array_new", "array_append"):
             by_scope.setdefault("array ownership", []).append(i)
-    closed = contract_closed(report, assumed, sites)
+    closed = contract_closed(report, assumed, sites, makers)
     by_scope = {scope: indices for scope, indices in by_scope.items()
                 if not all((i, scope) in closed for i in indices)}
     return [f"{version}/{name}/{route}: unproved {scope} at statements {','.join(map(str, indices))}"
@@ -111,18 +113,26 @@ def operation_gaps(version, base, row, raw, rules, paired, assumed=frozenset()):
             raw = row["native_sierra"].encode("utf-8")
         backend = row["source_receipts"][route]["backend"] if paired else None
         _, missing = auto.inspect_operations(version, raw, reports[route], rules, backend)
-        sites = None
+        sites = makers = None
+        used = auto.ALLOCATOR in assumed and reports[route]["ownership"]["contract"]["verified"]
         if route == "reference":
-            casm = base / name / "program.casm.json"
-            auto.ensure(reports[route]["backend"]["casm_sha256"] == auto.digest(casm),
+            path = base / name / "program.casm.json"
+            auto.ensure(reports[route]["backend"]["casm_sha256"] == auto.digest(path),
                         "operation report for wrong reference CASM")
-            if auto.ALLOCATOR in assumed and reports[route]["ownership"]["contract"]["verified"]:
-                sites = auto.alloc_sites(casm)
+            casm = path.read_bytes() if used else None
+        elif used:
+            # The native CASM is not pinned, so the coverage carries its bytes.
+            auto.ensure(isinstance(row.get("native_casm"), str), "missing native CASM")
+            casm = row["native_casm"].encode("utf-8")
+            auto.ensure(reports[route]["backend"]["casm_sha256"] == auto.sha256(casm).hexdigest(),
+                        "operation report for wrong native CASM")
+        if used:
+            sites, makers = auto.alloc_sites(casm), auto.maker_sites(casm)
         words = word_gaps(version, name, route, reports[route], paired)
         off.extend(words)
         on.extend(words)
         off.extend(premise_gaps(version, name, route, reports[route], paired))
-        on.extend(premise_gaps(version, name, route, reports[route], paired, assumed, sites))
+        on.extend(premise_gaps(version, name, route, reports[route], paired, assumed, sites, makers))
         if paired:
             receipt = row["source_receipts"][route]
             pairs = auto.check_calls(name, json.loads(raw), receipt)

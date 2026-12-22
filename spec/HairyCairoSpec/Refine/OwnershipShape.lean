@@ -662,7 +662,7 @@ def select (own : Bool) (cs : List Shape.Case) (nd : (cs.map Prod.fst).Nodup) : 
 
 /-- A run with no memory and no allocations; the refusals below need only the
 words of an empty array. -/
-def emptyHeap : Heap := ⟨⟨0, 0, 0, []⟩, 0, [], [], fun _ => none, fun _ => ⟨0, 0, 0⟩, 0, []⟩
+def emptyHeap : Heap := ⟨⟨0, 0, 0, [], []⟩, 0, [], [], [], fun _ => none, fun _ => ⟨0, 0, 0⟩, 0, []⟩
 
 /-- An empty array at address 1, derived from allocation 0. -/
 def emptyArray : List Word := [⟨1, fun _ => False⟩, ⟨1, fun i => i = 0⟩]
