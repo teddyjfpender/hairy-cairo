@@ -20,7 +20,7 @@ and issue 46 tracks the end-to-end theorem.
 | [Meaning](../../spec/HairyCairoSpec/Cairo/Meaning.lean) | `Behaves`, `Tariff`, `Program.meaning` | Trusted specification, with theorems |
 | [Surface](../../spec/HairyCairoSpec/Cairo/Surface.lean) | Tokens, trees, precedence, `toks` | Trusted specification |
 | [Lexer](../../spec/HairyCairoSpec/Cairo/Lexer.lean) | Bytes to tokens | Trusted specification, with a proof that no character is lost |
-| [Parser](../../spec/HairyCairoSpec/Cairo/Parser.lean) | Tokens to a tree | Not trusted |
+| [Parser](../../spec/HairyCairoSpec/Cairo/Parser.lean) | Tokens to a tree | Not trusted, if no two trees share a text. That is tested, not proved (20.6) |
 | [Elaborate](../../spec/HairyCairoSpec/Cairo/Elaborate.lean) | Names, types and the core program | Trusted specification |
 | [Check](../../spec/HairyCairoSpec/Cairo/Check.lean) | Types a core program again | Cross-check. `Sound` and `Halts` prove what it gives |
 | [Sound](../../spec/HairyCairoSpec/Cairo/Sound.lean) | A checked program is never stuck | Theorems |
@@ -244,6 +244,21 @@ can panic (20.7). `Ending.fold_injective` proves that the cells of an ending det
 - A variant inside another pattern is `unsupported` in `match`, `if let` and `while let`. In `let`
   it is `invalid`.
 
+**Jumps and loops.** Upstream types a jump and compiles it by two different rules, so the reader
+is strict here (line numbers are of `cairo-lang-semantic` 2.22.0, `expr/compute.rs`):
+
+- The head of a `while` or `while let` is outside its loop (2217, 2234). `break` and `continue`
+  there are `invalid` without a loop around the `while`, and otherwise `unsupported`. In that case
+  upstream types the jump with the outer loop, but the compiled jump leaves the inner one. A loop
+  inside the head has its own jumps, and `return` is read.
+- A loop body gives no value. Upstream compares the type of its last expression as written (2392).
+  If that type is only inferred to be `()`, as in `while c { None.unwrap() }`, the reader calls the
+  file `unsupported`. Cairo accepts some of these files.
+- `break` with a value that is a jump is `unsupported`, because upstream does not merge its type
+  with those of other `break`s (1892).
+- A block, `if`, `match` or `loop` without a semicolon whose value is dropped, as in `{ 5_u8 } x`,
+  is legal and `unsupported`.
+
 The fragment has functions, `struct` and `enum` with `Copy` and `Drop`, `ref` and `mut`,
 `let` with patterns, `if`, `if let`, `match`, `while`, `loop`, `?`, all operators of
 20.4, conversions, `assert` and `panic(array![..])`. A type without both `Copy` and `Drop` is
@@ -262,7 +277,10 @@ because the source lint of this repository reserves the Cairo keyword that start
   accepted file that upstream refuses would still satisfy `Source.Defined`. A review of
   22 December 2026 found such files, and each kind is now refused and in the tests: `inline(always)`
   on a call cycle, names of derived `impl`s, and types named `assert`, `panic` or `core`. A search
-  after it also found `#[derive]` without a trait and tuples with 17 members. More may exist.
+  after it also found `#[derive]` without a trait and tuples with 17 members. A second review found
+  jumps in the head of a `while`. The search after that found loop bodies that end with an inferred
+  `()`, a block with an unknown type as a statement, and a `break` with a jump next to other
+  `break`s. All of these are now refused and in the tests. More may exist.
 
 ## 20.7 Check against upstream
 
@@ -319,6 +337,14 @@ double quotes (7) and `u256` (6). `--verdicts` prints the reason for each file.
 - **Random declarations.** Structs, enums and functions with names that may collide with each
   other, with a derived `impl` or with the prelude, any split of `derive`, any `inline`, and random
   calls. The verdicts are compared like those of mutants, and the accepted files also run.
+- **Random control flow.** Small functions with nested blocks, `if`, `match`, `while`, `while let` and
+  `loop`, where a loop head, a loop body or a value can hold any statement. A few jumps stand where
+  Cairo refuses them. The verdicts are compared like those of mutants, and the accepted files run.
+  No other part writes a jump in the head of a loop. A legal text can make upstream fail with an
+  internal error while it writes Sierra, for example
+  `fn f(x: u8) -> u8 { while x > 5 { loop { if x > 9 { continue; } return x; } } x }`. There is
+  no program to compare with then. The tool counts these texts, and only in this part. In every
+  other part an accepted text that crashes the compiler is a mismatch.
 - **Functions with `ref` parameters.** They run directly, with the parameters in their written
   order. The final values must come first and the result last. The runner fails if a function has
   more than one result in Sierra. That happens for a `ref` parameter in a function that cannot

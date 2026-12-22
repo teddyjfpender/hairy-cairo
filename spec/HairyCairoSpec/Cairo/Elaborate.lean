@@ -83,8 +83,8 @@ structure State where
   lits : List T := []
   /-- The two sides of each conversion. -/
   conversions : List T := []
-  /-- The loops that have a `break`. -/
-  broken : List Nat := []
+  /-- The loops that have a `break`, each with the type of the value as it was written. -/
+  broken : List (Nat × T) := []
 
 /-- A step of the elaborator. -/
 abbrev M := StateT State (Except Refusal)
@@ -118,9 +118,12 @@ def unify : Nat → T → T → M Unit
   | 0, _, _ => unsupported "a type that is too deep"
   | n + 1, a, b => do
       match ← head a, ← head b with
+      | .never, .never => return ()
+      -- Upstream lets a jump stand for a value in more places than this reader.
+      | .never, _ | _, .never => unsupported "a jump where a value is needed"
       | .var i, .var j => if i = j then return () else solve i (.var j)
       | .var i, t | t, .var i => solve i t
-      | .felt, .felt | .bool, .bool | .never, .never => return ()
+      | .felt, .felt | .bool, .bool => return ()
       | .int s, .int t => unless s = t do invalid s!"`{s.name}` where `{t.name}` is needed"
       | .user k, .user l => unless k = l do invalid "a different struct or enum is needed"
       | .nonzero s, .nonzero t | .option s, .option t => unify n s t
@@ -128,8 +131,6 @@ def unify : Nat → T → T → M Unit
       | .tup ss, .tup ts =>
           unless ss.length = ts.length do invalid "a tuple of another length is needed"
           for (s, t) in ss.zip ts do unify n s t
-      -- Upstream lets a jump stand for a value in more places than this reader.
-      | .never, _ | _, .never => unsupported "a jump where a value is needed"
       | _, _ => invalid "mismatched types"
 
 /-- `unify` with enough fuel for the types of real programs. -/
@@ -147,6 +148,13 @@ def join (a b : T) : M T := do
   | .never, _ => return b
   | _, .never => return a
   | _, _ => same a b; return a
+
+/-- The end of a loop body gives no value. Upstream compares its type as written and solves
+nothing for it (`expr/compute.rs:2392`), so a type that only turns out to be `()` is not enough. -/
+def discarded : T → M Unit
+  | .tup [] | .never => return ()
+  | .var _ => unsupported "the end of a loop body with an inferred type"
+  | _ => invalid "a loop body that ends with a value"
 
 /-! ## Scope -/
 
@@ -184,6 +192,10 @@ structure Ctx where
   depth : Nat
   /-- The innermost loop. -/
   loop : Option LoopInfo := none
+  /-- Inside the head of a `while`. The head does not belong to this loop: upstream types a jump
+  there with the loop around it (`expr/compute.rs:2217`, `2234`), but compiles it as a jump of this
+  one. The reader refuses such jumps. -/
+  inHead : Bool := false
 
 /-- The scope inside a `match` arm or after a `let`: one more slot and its variables. -/
 def Ctx.enter (c : Ctx) (vs : List Var) : Ctx :=
@@ -379,12 +391,19 @@ def variant (g : Globals) (t : T) (path : List String) : M (Nat × T) := do
   | some k, some p => return (k, p)
   | _, _ => invalid s!"`{enum}` has no variant `{x}`"
 
+/-- The loop that a `break` or `continue` belongs to. -/
+def jumped (c : Ctx) (what : String) : M LoopInfo := do
+  let some l := c.loop | invalid s!"`{what}` outside a loop"
+  if c.inHead then unsupported s!"`{what}` in the head of a `while`"
+  return l
+
 /-- Records a `break` whose value has the type `t`. -/
 def leave (c : Ctx) (t : T) (valued : Bool) : M Unit := do
-  let some l := c.loop | invalid "`break` outside a loop"
+  let l ← jumped c "break"
   if valued && l.isWhile then invalid "`break` with a value in `while`"
-  conform t l.out
-  modify fun s => { s with broken := l.id :: s.broken }
+  -- Upstream does not merge the type of a jump with those of other `break`s.
+  same t l.out
+  modify fun s => { s with broken := (l.id, t) :: s.broken }
 
 /-- Payload types of all variants. -/
 def payloads (c : Ctx) (t : T) : M (List Ty) := do
@@ -572,16 +591,20 @@ def expr (n : Nat) (c : Ctx) (e : Ex) : M (Expr × T) :=
       | .loop b =>
           let id := (← get).next
           let t ← fresh
-          let (e, s) ← block n { c with loop := some ⟨id, t, false⟩ } b
-          conform s .unit
-          if id ∈ (← get).broken then return (.loop (← ty c t) e, t)
-          return (absurd (.loop .never e), .never)
+          let (e, s) ← block n { c with loop := some ⟨id, t, false⟩, inHead := false } b
+          discarded s
+          -- The first `break` gives the type, as in upstream.
+          match (← get).broken.reverse.lookup id with
+          | some t => return (.loop (← ty c t) e, t)
+          | none => return (absurd (.loop .never e), .never)
       | .while q b =>
           let id := (← get).next
           let _ ← fresh
-          let c := { c with loop := some ⟨id, .unit, true⟩ }
-          let (e, _) ← branch n c q
-            (fun c => do let (e, t) ← block n c b; conform t .unit; return (e, .unit))
+          let (e, _) ← branch n { c with inHead := true } q
+            (fun c => do
+              let (e, t) ← block n { c with loop := some ⟨id, .unit, true⟩, inHead := false } b
+              discarded t
+              return (e, .unit))
             (fun _ => return (.brk (.lit .unit), .never))
           return (.loop .unit e, .unit)
 /-- A struct expression. Fields from `..base` are read after the others. -/
@@ -813,7 +836,9 @@ def block (n : Nat) (c : Ctx) (b : List Stmt) : M (Expr × T) :=
           let (a, t) ← expr n c e
           if !semi && !e.blockLike then invalid "a statement without a semicolon"
           if let .never ← head t then return ← last a rest
-          unless semi do same t .unit
+          unless semi do
+            -- Cairo drops a value here. The reader wants a semicolon after it.
+            unless (← head t) matches .tup [] do unsupported "a block whose value is not used"
           let (r, u) ← block n c rest
           return (.seq (← ty c t) a r, u)
       | .bind p e :: rest => binding p none e rest
@@ -829,7 +854,7 @@ def block (n : Nat) (c : Ctx) (b : List Stmt) : M (Expr × T) :=
           leave c t true
           last (.brk e) rest
       | .cont :: rest =>
-          if c.loop.isNone then invalid "`continue` outside a loop"
+          let _ ← jumped c "continue"
           last .cont rest
 end
 

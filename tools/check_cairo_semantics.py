@@ -4,15 +4,16 @@
 corpus programs and the evaluation-order probes. This driver writes the Cairo text of the
 operations and probes, compiles everything with the oracle, and runs the same calls. It also
 resolves every corelib item that the operation table names. Then the Lean reader gets the same
-texts, every corpus program, texts that Cairo refuses, random declarations, random programs and
-mutants. What it accepts must compile and give the same results, and what it calls invalid must not
-compile. Accepted corpus and random programs are compiled again with automatic gas withdrawal and
+texts, every corpus program, texts that Cairo refuses, random declarations, random control flow,
+random programs and mutants. What it accepts must compile and give the same results, and what it
+calls invalid must not compile. Accepted corpus and random programs are compiled again with automatic gas withdrawal and
 run at many budgets: each run is refused, out of gas or equal to the unmetered one, in this order.
 A stuck run, a warning in a generated program and an unknown function are failures, never skips.
 Run after `make lean rs corpus`:
 
   python3 -I tools/check_cairo_semantics.py --oracle rs/target/release/hc-oracle
-      [--items] [--source-only] [--programs N] [--units N] [--mutants N] [--seed N]
+      [--items] [--source-only] [--quick] [--programs N] [--units N] [--flows N] [--mutants N]
+      [--seed N]
 """
 
 from __future__ import annotations
@@ -31,7 +32,7 @@ import sys
 import tempfile
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from check_cairo_semantics_programs import items, mutant, program  # noqa: E402
+from check_cairo_semantics_programs import flow, items, mutant, program  # noqa: E402
 
 ROOT = Path(__file__).resolve().parents[1]
 CORPUS_DIR = ROOT / "build/targets/2.22.0/corpus"
@@ -156,7 +157,13 @@ ILLEGAL = [
         "x()", "Some(x)?", "let y: u8; x", "x = true; x", "x += 1_u16; x", "{ x; }",
         "x.into()? ", "let y: i8 = x.into(); x", "(x, x) + (x, x)", "5_u7", "'ab'", "x x",
         "assert(x, 'a'); x", "assert(x == 1); x", "let y: NonZero<u8> = 0; x", "!x", "x.a",
-        "(x == 1) < true", "x + 1; ", "return true;", "let y = 5 / 2; x")),
+        "(x == 1) < true", "x + 1; ", "return true;", "let y = 5 / 2; x",
+        # The head of a `while` is outside its loop, and a loop body gives no value.
+        "while ({ if x > 3 { break; } x < 9 }) { x += 1; } x",
+        "while ({ if x > 3 { continue; } x < 9 }) { x += 1; } x",
+        "while let Some(_) = ({ if x > 3 { break; } Some(x) }) { x += 1; } x",
+        "while x < 3 { x += 1; 5_u8 } x", "loop { if x > 3 { break; } x += 1; x } x",
+        "while x < 3 { x += 1; break (); } x")),
     TYPES + "fn f(x: A) -> B { x }",
     TYPES + "fn f(x: A) -> bool { x == x }",
     TYPES + "fn f(x: A) -> A { A { b: x.a } }",
@@ -187,7 +194,8 @@ ILLEGAL = [
     "#[derive] #[derive(Copy, Drop)] struct A { a: u8 }",
 ]
 # Texts that Cairo refuses, and that the reader only has to refuse: declarations of names that the
-# elaborator resolves itself, and tuples for which the corelib has no `Copy` or `PartialEq`.
+# elaborator resolves itself, tuples for which the corelib has no `Copy` or `PartialEq`, and jumps
+# and inferred types in loops.
 REFUSED = [
     *(f"#[derive(Copy, Drop)] {kind} {name} {{ a: u8 }} fn f(x: u8) {{ {body} }}"
       for name, body in (("assert", "assert(x == 1, 'a');"), ("panic", "panic(array!['a']);"),
@@ -196,6 +204,15 @@ REFUSED = [
     "use core::num::traits::WideMul; fn core() {}",
     f"#[derive(Copy, Drop)] struct A {{ a: ({', '.join(['u8'] * 17)}) }}",
     f"fn f() -> bool {{ ({', '.join(['1_u8'] * 17)}) == ({', '.join(['1_u8'] * 17)}) }}",
+    *map(BODY.format, (
+        "let r = loop { while ({ if x > 3 { break; } false }) {} break 5_u8; }; r",
+        # Upstream does not wait for the type of the last expression of a loop body.
+        "while x < 3 { x += 1; None.unwrap() } x",
+        "while x < 3 { x += 1; if x == 1 { None.unwrap() } else { () } } x",
+        "while x < 3 { x += 1; loop { if x == 1 { break None.unwrap(); } break; } } x",
+        "while x < 3 { x += 1; let y = None.unwrap(); { let _z: () = y; } y } x",
+        "{ None.unwrap() } x",
+        "loop { if x == 1 { break { return 1; }; } break 5; }")),
 ]
 # Legal texts next to the rules above. The reader accepts them or calls them unsupported.
 LEGAL = [
@@ -209,6 +226,13 @@ LEGAL = [
     "fn f(x: Option<(u8, Option<u8>)>) -> u8 { if let Some((_, Some(y))) = x { y } else { 1 } }",
     "fn f(x: Option<Option<u8>>) { let mut y = x; while let Some(Some(_)) = y { y = None; } }",
     "fn f() -> felt252 { 1__0 }",
+    *map(BODY.format, (
+        "{ 5_u8 } x", "if x == 1 { 5 } else { 6 } x", "loop { break 5_u8; } x",
+        "while ({ if x > 3 { return 7; } false }) {} x",
+        "while ({ while x == 1 { x = 2; if x == 2 { break; } } x < 9 }) { x += 1; } x",
+        "while x < 9 { x += 1; while ({ if x > 3 { break; } false }) {} } x",
+        "while x < 9 { x += 1; loop { break; } } x", "while x < 9 { x += 1 } x",
+        "while x < 9 { x += 1; None.unwrap_or(()) } x")),
     # Final `ref` values come before the result, in the order of the parameters.
     "fn f(ref a: u16, x: u8, ref b: bool) -> u32 { a += 1; b = x == 1; 7 }",
     f"fn f(x: ({', '.join(['u8'] * 16)})) -> bool {{ x == x }}",
@@ -300,12 +324,18 @@ def unrunnable(sierra):
 
 
 def compiles(oracle, path):
-    """`ok`, `warned` or `refused`, and the first message. A warning means a legal program."""
+    """`ok`, `warned`, `refused` or `crashed`, and the first message. A warning means a legal
+    program. `crashed` is a mistake of the compiler: it finds no error in the text, but the Sierra
+    that it writes is ill-typed."""
     done = subprocess.run([oracle, "compile", "--no-gas", "-o", f"{path.stem}.json", path.name],
                           cwd=path.parent, capture_output=True, text=True, timeout=300)
     if done.returncode == 0:
         return "ok", ""
     messages = re.findall(r"\b(error|warning)((?:\[E\d+\])?: .*)", done.stderr)
+    crash = re.search(r"^Internal compiler error when compiling function .* to CASM: .*",
+                      done.stderr, re.M)
+    if crash and not any(kind == "error" for kind, _ in messages):
+        return "crashed", crash[0]
     require(messages, f"{path.name}: the oracle failed without a diagnostic: {done.stderr[:300]}")
     if all(kind == "warning" for kind, _ in messages):
         return "warned", messages[0][1]
@@ -337,8 +367,9 @@ def read_files(paths, cap, fuel, keep=False):
     return verdicts, calls, unsettled
 
 
-def judge(oracle, paths, cap, fuel, jobs):
-    """Reads files and compares the verdicts and all settled calls with the oracle."""
+def judge(oracle, paths, cap, fuel, jobs, crashes=False):
+    """Reads files and compares the verdicts and all settled calls with the oracle. With `crashes`
+    a file that is read and crashes the compiler is counted, and otherwise it is a mismatch."""
     verdicts, calls, unsettled = read_files(paths, cap, fuel)
 
     def one(path):
@@ -354,7 +385,9 @@ def judge(oracle, paths, cap, fuel, jobs):
                 bad = [f"{path.name}: invalid ({reason}), but compiles"]
             return kind, 0, 0, bad
         if upstream != "ok":
-            bad = [] if upstream == "warned" else [f"{path.name}: read, but refused: {message}"]
+            fine = upstream == "warned" or (crashes and upstream == "crashed")
+            bad = [] if fine else [
+                f"{path.name}: read, but {upstream}: {message}"]
             return upstream, 0, 0, bad
         bad, panics = [], 0
         many = unrunnable(path.with_suffix(".json"))
@@ -375,6 +408,7 @@ def judge(oracle, paths, cap, fuel, jobs):
     direct, skipped = (sum(r[k] for r in results if len(r) > 4) for k in (4, 5))
     line = (f"{kinds['accepted']} accepted, {kinds['warned']} accepted with warnings, "
             f"{kinds['unsupported']} unsupported, {kinds['invalid']} invalid, "
+            f"{kinds['crashed']} read but crash the compiler, "
             f"{len(bad)} mismatches; "
             f"{sum(r[1] for r in results)} calls, {direct} of them with `ref` parameters, "
             f"{sum(r[2] for r in results)} panics, {skipped} calls that the runner cannot show, "
@@ -640,11 +674,18 @@ def main():
     parser.add_argument("--verdicts", action="store_true",
                         help="print the verdict on each corpus file, and generated texts that fail")
     parser.add_argument("--source-only", action="store_true", help="skip the tables")
-    parser.add_argument("--programs", type=int, default=60, help="number of random programs")
-    parser.add_argument("--units", type=int, default=200, help="number of random declarations")
-    parser.add_argument("--mutants", type=int, default=300, help="number of mutants")
+    parser.add_argument("--quick", action="store_true",
+                        help="skip the tables and use few random texts, unless a number is given")
+    parser.add_argument("--programs", type=int, help="number of random programs (60)")
+    parser.add_argument("--units", type=int, help="number of random declarations (200)")
+    parser.add_argument("--flows", type=int, help="number of random control flows (400)")
+    parser.add_argument("--mutants", type=int, help="number of mutants (300)")
     parser.add_argument("--seed", type=int, default=0)
     args = parser.parse_args()
+    for name, count, few in (("programs", 60, 6), ("units", 200, 40), ("flows", 400, 80),
+                             ("mutants", 300, 40)):
+        if getattr(args, name) is None:
+            setattr(args, name, few if args.quick else count)
     oracle = args.oracle.resolve()
     version = subprocess.check_output([oracle, "version"], text=True)
     require(VERSION in version, f"the oracle is {version.strip()}, expected {VERSION}")
@@ -654,7 +695,9 @@ def main():
         tmp = Path(folder)
         for part in ("tables", "corpus"):
             (tmp / part).mkdir()
-        bad = [] if args.source_only else check_tables(oracle, tmp / "tables", jobs, args.items)
+        bad = []
+        if not (args.source_only or args.quick):
+            bad += check_tables(oracle, tmp / "tables", jobs, args.items)
         trees = lean("trees")[0]
         print(f"trees: {trees['written']} of {trees['trees']} small trees have a text, "
               "and no two have the same", flush=True)
@@ -683,6 +726,15 @@ def main():
         print(f"random declarations: {line}", flush=True)
         bad += found
 
+        texts = [flow(random.Random(f"{args.seed}/flow/{k}")) for k in range(args.flows)]
+        verdicts, line, found = judge(oracle, write_all(tmp / "flows", texts), 12, 1500, jobs,
+                                      crashes=True)
+        if args.flows >= 200 and not any("in the head of a `while`" in reason
+                                         for _, reason in verdicts.values()):
+            found.append("no random control flow jumps in the head of a loop")
+        print(f"random control flow: {line}", flush=True)
+        bad += found
+
         texts = [program(random.Random(f"{args.seed}/{k}")) for k in range(args.programs)]
         generated = write_all(tmp / "generated", texts)
         verdicts, line, found = judge(oracle, generated, 8, 3000, jobs)
@@ -704,7 +756,7 @@ def main():
         for message in bad[:20]:
             print(f"[CAIRO-SEM] {message}")
             stem = message.split(".cairo")[0]
-            for kind in ("units", "generated", "mutants"):
+            for kind in ("units", "flows", "generated", "mutants"):
                 if (tmp / kind / f"{stem}.cairo").exists() and args.verdicts:
                     print((tmp / kind / f"{stem}.cairo").read_text(encoding="utf-8"))
     return 1 if bad else 0

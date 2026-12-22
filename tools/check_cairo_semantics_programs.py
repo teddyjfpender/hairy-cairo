@@ -4,8 +4,9 @@
 parentheses, blocks that change a variable which a sibling reads, structs in any field order,
 `match`, `if let`, `?`, loops with a bound, `ref` arguments and conversions. `items` writes a unit
 whose declarations may collide with each other, with a derived `impl` or with corelib names, and may
-break the rules of attributes. `mutant` changes one token of a text, which gives mostly illegal
-programs. Everything follows from the seed.
+break the rules of attributes. `flow` writes a function with jumps, blocks and inferred types in
+any place, also where Cairo refuses them. `mutant` changes one token of a text, which gives mostly
+illegal programs. Everything follows from the seed.
 """
 
 from __future__ import annotations
@@ -399,6 +400,94 @@ def items(rng):
         end = f"{rng.choice(calls)}(x - 1)" if rng.random() < 0.6 else "x"
         lines.append(f"fn {x}(x: u8) -> u8 {{ {body}if x == 0 {{ 1 }} else {{ {end} }} }}")
     return "\n".join(lines) + "\n"
+
+
+class Flow:
+    """A function over `x` and `y`. Blocks, loop heads and loop bodies may hold any statement, and
+    now and then a jump or an end that Cairo refuses there."""
+
+    def __init__(self, rng):
+        self.rng = rng
+        self.loop = None
+
+    def within(self, loop, write):
+        """What `write` gives inside a loop: the type of its `break`s, or `while`."""
+        self.loop, outer = loop, self.loop
+        text = write()
+        self.loop = outer
+        return text
+
+    def value(self, t, depth):
+        rng, d = self.rng, depth - 1
+        if depth > 0 and rng.random() < 0.4:
+            return rng.choice((
+                lambda: f"{{ {self.body(t, d)} }}",
+                lambda: f"if {self.test(d)} {{ {self.body(t, d)} }} else {{ {self.body(t, d)} }}",
+                lambda: f"match Some(x) {{ Some(_) => {self.value(t, d)}, "
+                        f"None => {self.value(t, d)} }}",
+                lambda: self.within(t, lambda: f"loop {{ {self.statement(d)} "
+                                               f"break {self.value(t, d)}; }}"),
+            ))()
+        if rng.random() < 0.06:
+            return "None.unwrap()"
+        return rng.choice({"u8": ("x", "y", "x", "5", "7_u8", "x / 2"), "()": ("()", "{}"),
+                           "bool": ("x < y", "x != 3", "true")}[t])
+
+    def test(self, depth):
+        if self.rng.random() < 0.2:
+            return f"({{ if x > 9 {{ {self.jump(0.4)} }} {self.value('bool', 0)} }})"
+        if depth > 0 and self.rng.random() < 0.3:
+            return f"({{ {self.body('bool', depth - 1)} }})"
+        return self.rng.choice(("x < y", "x != 3", "x > 200"))
+
+    def body(self, t, depth):
+        """The inside of a block. Mostly it ends with a value of the type `t`."""
+        rng = self.rng
+        text = self.statement(depth) if rng.random() < 0.6 else ""
+        r = rng.random()
+        if t == "()" and r < 0.7:
+            return text
+        if r < 0.78 and (t != "bool" or r < 0.03):
+            return f"{text} {self.jump()}"
+        return f"{text} {self.value(t if r < 0.98 else rng.choice(('u8', '()')), depth)}"
+
+    def jump(self, odd=0.05):
+        """A jump. With the chance `odd` it is one that may be refused here."""
+        rng = self.rng
+        wild = [f"break {self.value('u8', 0)};", "break;", "break ();", "continue;",
+                "break { return 4; };"]
+        legal = ["return x;", "return 9;"]
+        if self.loop in ("while", "()"):
+            legal += ["break;", "break;", "continue;"]
+        elif self.loop:
+            legal += [f"break {self.value(self.loop, 0)};"] * 2 + ["continue;"]
+        return rng.choice(wild if rng.random() < odd else legal)
+
+    def statement(self, depth):
+        rng, d = self.rng, depth - 1
+        if depth <= 0:
+            return rng.choice(("x = x / 2;", "x = y;", f"if x > 9 {{ {self.jump()} }}"))
+
+        def inner():
+            return self.within("while", lambda: self.body("()", d))
+        return rng.choice((
+            lambda: f"while {self.test(d)} {{ x = x / 2; {inner()} }}",
+            lambda: f"while let Some(_) = (if {self.test(d)} {{ x = x / 2; Some(x) }} "
+                    f"else {{ None }}) {{ {inner()} }}",
+            lambda: self.within("()", lambda: f"loop {{ {self.statement(d)} {self.jump()} }}"),
+            lambda: f"if {self.test(d)} {{ {self.body('()', d)} }}",
+            lambda: f"if {self.test(d)} {{ {self.jump()} }}",
+            lambda: f"{{ {self.body('()' if rng.random() < 0.9 else 'u8', d)} }}",
+            lambda: f"x = {self.value('u8', d)};",
+        ))()
+
+    def text(self):
+        return (f"fn f(mut x: u8, y: u8) -> u8 {{ "
+                f"{self.statement(2)} {self.body('u8', 2)} }}\n")
+
+
+def flow(rng):
+    return Flow(rng).text()
 
 
 def mutant(rng, text):

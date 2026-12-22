@@ -335,6 +335,39 @@ example : refusal "fn f(x: Option<Option<u8>>) -> u8 { match x { Some(Some(y)) =
 example : broken "fn f(x: Option<u8>) -> u8 { let (Some(y), _) = (x, 1_u8); y }" = true := by
   decide +kernel
 
+/-! The head of a `while` is outside its loop, so a jump there has no loop. With a loop around it
+Cairo sometimes accepts the jump, and the reader does not. `return` and jumps of a loop inside the
+head are read. -/
+
+/-- A loop with this head. -/
+abbrev headed (head : String) : String := f8 ("while ({ " ++ head ++ " false }) {} x")
+
+example : broken (headed "if x > 3 { break; }") = true ∧
+    broken (headed "if x > 3 { continue; }") = true ∧
+    broken (f8 "while let Some(_) = ({ if x > 3 { break; } Some(x) }) {} x") = true := by
+  decide +kernel
+example : refusal (f8 "loop { while ({ if x > 3 { break; } false }) {} break 5; }") =
+    some (.unsupported "`break` in the head of a `while`") := by decide +kernel
+example : refusal (headed "if x > 3 { return 7; }") = none ∧
+    refusal (headed "loop { break; }") = none ∧
+    refusal (f8 "while x > 3 { if x > 4 { break; } }  x") = none := by decide +kernel
+
+/-! A loop body gives no value, and a type that is only inferred to be `()` does not count. A
+`break` with a jump as its value does not merge with other ones. -/
+
+example : broken (f8 "while x > 3 { 5_u8 } x") = true ∧
+    refusal (f8 "while x > 3 { () } x") = none ∧
+    refusal (f8 "while x > 3 { loop { break; } } x") = none := by decide +kernel
+example : [f8 "while x > 3 { None.unwrap() } x",
+      f8 "while x > 3 { loop { if x > 4 { break None.unwrap(); } break; } } x"].map refusal =
+    List.replicate 2 (some (.unsupported "the end of a loop body with an inferred type")) := by
+  decide +kernel
+example : refusal (f8 "loop { if x > 3 { break { return 1; }; } break 5; }") =
+    some (.unsupported "a jump where a value is needed") := by decide +kernel
+/-- Cairo drops the value of a block without a semicolon. The reader refuses it. -/
+example : refusal (f8 "{ 5_u8 } x") =
+    some (.unsupported "a block whose value is not used") := by decide +kernel
+
 /-- A refused text has no meaning. -/
 example : ¬ Source.Defined (meaning (bytes "const N: u8 = 1;") .unmetered .free)
     (bytes "const N: u8 = 1;") :=
