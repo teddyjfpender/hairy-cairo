@@ -3,7 +3,7 @@
   "note": "Declares the opt-in trusted contracts. Nothing here is enabled; the release gate counts a contract row only under --assume (HC_ASSUME).",
   "enabled": [],
   "modules": {
-    "checker/HairyCairoChecker/SierraCasm/RcSound.lean": "6933a3b79846967c4d945311cb9c1ef15918556d87ff47d738ebd2ed344263cf"
+    "checker/HairyCairoChecker/SierraCasm/RcSound.lean": "0ac928a86ac39f229051e8dd4dc783a68844e33aa80cda0cd788998fd498c4bc"
   },
   "contracts": [
     {

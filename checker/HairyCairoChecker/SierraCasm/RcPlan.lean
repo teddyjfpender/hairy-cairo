@@ -35,6 +35,8 @@ The plan is purely structural, at the level of reference expressions:
   from `[cell] + k` to `[cell] + n`, which is the `RcChain.invoke` shape with advance `n - k`.
   The base cell of every carrier reference holds an earlier pointer of the same chain, which is
   what `RcChain.invoke`'s floor premise will need;
+* a dictionary squash, whose loops the exit walk refuses, hands the pointer on in its own output
+  cell (`squashResult`), by an advance that depends on the data (`squash_pointer`);
 * at a range-check site (`rcUses.upper > 0`) the carrier's reference must be exactly the code's
   `rcBase` buffer and every branch must advance past the cells it relies on (stage A,
   `rcStmtB`);
@@ -183,6 +185,13 @@ def branchUses (c : Compiled) (br : BranchImpl) : Nat :=
   | some (x :: xs) => ((x :: xs).map fun y => usesOn y.2.2 c.rcUses).foldl max 0
   | _ => c.rcUses.upper
 
+/-- The result that carries the pointer out of a dictionary squash entered with buffer `buf`: the
+output in the squash's own pointer cell (`squashOut`). Its advance depends on the data, so no
+offset from the input is computed. -/
+def squashResult (c : Compiled) (buf : CellRef × Nat) (br : BranchImpl) : Option Nat := do
+  let x ← squashOf c.code
+  if x.rc == buf then br.outs.findIdx? (·.asBuffer == some squashOut) else none
+
 /-- The carrier's buffer at statement `i`. -/
 def carrierBuffer (A : Annot) (i x : Nat) : Option (CellRef × Nat) :=
   (A.env i).bind fun E => (Env.find? E x).bind RefExpr.asBuffer
@@ -202,6 +211,9 @@ def invokeMoves (A : Annot) (i x : Nat) (args : List Nat) (brs : List (Nat × Li
   unless c.branches.length == brs.length do throw .missing
   let mut out := []
   for ((br, t, xs), b) in (c.branches.zip brs).zipIdx do
+    if let some y := (squashResult c (cell, k) br).bind (xs[·]?) then
+      out := (t, y) :: out
+      continue
     let some m := move (exitFacts c.code) cell k br | throw (.unmatchedBranch b)
     let uses := branchUses c br
     if isSite c && m.offset < k + uses then
@@ -379,7 +391,11 @@ def checkReason (p : Sierra) (A : Annot) (i : Nat) : String :=
   | some (.invoke _ _ brs), some c =>
     if !rcSiteOk A R i c then s!"site:car={repr (R.car i)},base={repr c.rcBase}" else
     match exitsOf c.code with
-    | none => "unwalkable"
+    | none =>
+      match squashOf c.code with
+      | none => "unwalkable"
+      | some x => if rcSquashOk A R i c brs then "?" else
+          s!"squash:car={repr (R.car i)},base={repr x.rc}"
     | some exits => String.intercalate ";" (exits.filterMap (exitReason A R i c brs))
   | some (.call entry _ _ _), _ =>
     s!"call:car={repr (R.car i)},entry={repr (R.car entry)},next={repr (R.car (i + 1))},slot={repr (R.slot entry)},own={R.owner (i+1)}/{R.owner i}/{R.owner entry},off={repr (R.off i)}/{repr (R.off (i+1))}/{repr (R.off entry)},ret={repr (R.ret entry)},offok={rcCallOffOk R i entry}"

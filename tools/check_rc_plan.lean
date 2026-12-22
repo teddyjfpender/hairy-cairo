@@ -138,3 +138,57 @@ def splitExits : Option (List (Nat × Nat)) := do
 -- Both internal arms of the split leave by the jump with three cells. The accepted input falls
 -- through with one.
 #guard splitExits == some [(1000, 3), (1000, 3), (23, 1)]
+
+/-! ### A dictionary squash (`Refine/RcLoop.lean`)
+
+Its access loop and recursion make the pointer advance depend on the data. The exit walk refuses
+the code; `squashOf` recognizes it as a whole and `squash_pointer` gives the pointer law. -/
+
+/-- The squash of the pointer `[fp - 3] + 2` and three other inputs. -/
+def squash : Option Compiled :=
+  dictSquashImpl [[.binOp .add rcCell (.imm 2)], [.deref ⟨.fp, -4⟩], [.deref ⟨.fp, -5⟩],
+    [.deref ⟨.ap, -1⟩]]
+
+/-- The code of `squash`. -/
+def squashCode : List Instr := (squash.map (·.code)).getD []
+
+-- The walk refuses the code. The recognizer accepts it and reads the pointer buffer off it.
+#guard exitsOf squashCode == none
+#guard (squashOf squashCode).map (·.rc) == some (rcCell, 2)
+-- One instruction dropped, added or changed anywhere, and it is not the squash.
+#guard (List.range squashCode.length).all fun i => (squashOf (squashCode.eraseIdx i)).isNone
+#guard (squashOf (squashCode ++ storeTemp)).isNone
+#guard (List.range (squashCode.length - 4)).all fun i =>
+  (squashOf (squashCode.set (i + 4) ⟨.jump (.imm 2) true, true⟩)).isNone
+#guard (squashOf storeTemp).isNone
+
+/-- The squash as statement 0 of a two-statement program. -/
+def squashAnnot (c : Compiled) : Annot :=
+  { n := 2, stmt := fun _ => none, pcOf := fun i => if i = 0 then 0 else c.size, words := [],
+    env := fun _ => none, comp := fun _ => some c }
+
+/-- The check of the squash with the pointer entering in `b₀` and leaving in `b₁`, the successor
+owned by `own` and claiming the `ap - fp` offset `off`. -/
+def squashFlow (b₀ b₁ : Option (CellRef × Nat)) (own : Nat := 0) (off : Option Nat := none)
+    (change : Compiled → Compiled := id) : Bool :=
+  squash.any fun c => rcSquashOk (squashAnnot (change c))
+    { car := fun i => if i = 0 then b₀ else b₁, owner := fun i => if i = 0 then 0 else own
+      slot := fun _ => none, off := fun i => if i = 0 then some 0 else off, ret := fun _ => none }
+    0 (change c) [(1, [])]
+
+#guard squashFlow (some (rcCell, 2)) (some (⟨.ap, -5⟩, 0))
+-- The carrier must be the squash's own range-check input, offset included.
+#guard !squashFlow (some (rcCell, 0)) (some (⟨.ap, -5⟩, 0))
+#guard !squashFlow (some (⟨.fp, -4⟩, 0)) (some (⟨.ap, -5⟩, 0))
+#guard !squashFlow none (some (⟨.ap, -5⟩, 0))
+-- It must leave in the squash's pointer cell, not the gas cell, not advanced, not dropped.
+#guard !squashFlow (some (rcCell, 2)) (some (⟨.ap, -4⟩, 0))
+#guard !squashFlow (some (rcCell, 2)) (some (⟨.ap, -5⟩, 1))
+#guard !squashFlow (some (rcCell, 2)) (some (rcCell, 2))
+#guard !squashFlow (some (rcCell, 2)) none
+-- No `ap` offset survives a data-dependent `ap` change, and the function stays the same.
+#guard !squashFlow (some (rcCell, 2)) (some (⟨.ap, -5⟩, 0)) (off := some 37)
+#guard !squashFlow (some (rcCell, 2)) (some (⟨.ap, -5⟩, 0)) (own := 1)
+-- A squash that claimed range-check cells of its own as a site is refused.
+#guard !squashFlow (some (rcCell, 2)) (some (⟨.ap, -5⟩, 0))
+  (change := fun c => { c with rcUses := 1, rcBase := some (rcCell, 2) })

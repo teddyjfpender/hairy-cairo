@@ -217,7 +217,7 @@ theorem check_sound_segment {lir sierra witness : Json} {lh sh : String} {v : Tr
   obtain ⟨verified,whole⟩ := checkComplete_ok accepted
   exact check_sound ok c cert md r accepted f e hfe args hsizes mem base s₀ t N hload (by omega)
     htotal hpc hap hparams enabled hrun hfinal hfp hlimit
-    (V1.check_rc verified whole hseg hfe hload hbase hpc hap hrun hfinal hfp hlimit hN hair)
+    (V1.check_rc verified whole hseg hfe hload hbase htotal hpc hap hrun hfinal hfp hlimit hN hair)
 
 /-- `check_sound_typed` with the range-check premise discharged by `V1.check_rc`. -/
 theorem check_sound_typed_segment {lir sierra witness : Json} {lh sh : String} {v : Translation}
@@ -246,6 +246,6 @@ theorem check_sound_typed_segment {lir sierra witness : Json} {lh sh : String} {
   obtain ⟨verified,whole⟩ := checkComplete_ok accepted
   exact check_sound_typed ok c cert md r accepted f e hfe args hsizes mem base s₀ t N hload (by omega)
     htotal hpc hap hparams enabled hrun hfinal hfp hlimit
-    (V1.check_rc verified whole hseg hfe hload hbase hpc hap hrun hfinal hfp hlimit hN hair) τ initial
+    (V1.check_rc verified whole hseg hfe hload hbase htotal hpc hap hrun hfinal hfp hlimit hN hair) τ initial
 
 end HairyCairoChecker.LirSierra

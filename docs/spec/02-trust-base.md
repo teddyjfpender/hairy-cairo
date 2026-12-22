@@ -183,6 +183,34 @@ pointer does not cover that count. An exit that does not settle the test
 counts the larger arm. The walk ends only at an assertion
 `[a] = [a] + n` with `n ≠ 0`, which no memory satisfies (`stuck_sound`).
 
+### Range-check cells of a dictionary squash
+
+`felt252_dict_squash` loops over the accesses of each key and recurses
+over the distinct keys, so its pointer advance and its `ap` change depend
+on the data. `exitsOf` refuses its code. The segment check follows it by a
+separate law in [`RcLoop.lean`](../../spec/HairyCairoSpec/Refine/RcLoop.lean).
+
+- `squashOf` compares the code, instruction by instruction, with the four
+  pushes and the checked 180-word body. The libfunc's name plays no part.
+- `squash_pointer` holds for every run through that code: it leaves at the
+  end of the code in the same frame, and the pointer in `[ap - 5]` has
+  advanced by at least two cells and by at most one per VM step. The proof
+  assumes no range check, no hint and nothing about the dictionary.
+- `rcSquashOk` requires the carrier to enter in the squash's own
+  range-check buffer and to leave in `[ap - 5]`. The next statement may
+  claim no `ap - fp` offset.
+
+The squash is not a range-check site: it has no `range_check` row, and the
+`external_squash` row stays open under every policy. That row covers its
+range checks together with the arena, address and gas conditions. The
+range checks it needs are those between the received and the returned
+pointer (`Conditions.valid`), so it relies on no cell past the pointer it
+hands on. `squash_checked` derives them from the segment, but the gate
+does not use that theorem.
+
+The proof reads the loops off the run, so `V1.check_rc` now takes memory
+to be total. `check_sound` already assumed this.
+
 ### Price authority
 
 The verifier selects a local cost table, builtin token counts and,

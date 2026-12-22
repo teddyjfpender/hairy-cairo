@@ -1,4 +1,5 @@
 import HairyCairoSpec.Refine.RcExits
+import HairyCairoSpec.Refine.RcLoop
 import HairyCairoSpec.Refine.RcSegment
 
 /-! # The range-check pointer along a whole run
@@ -20,6 +21,9 @@ executable plan in the checker's `RcPlan.lean`); nothing here trusts how.
   range-checked cells (`rcBase`) the carrier is exactly the site's buffer and every exit
   advances past all the cells its own path relies on (`usesOn`, decided by the zero tests the
   path went through; a path that does not settle the test counts the larger arm);
+* the one loop the walk refuses and the check still follows is a dictionary squash, recognized
+  by its code (`squashOf`, `Refine/RcLoop.lean`): the carrier is its range-check input, and it
+  hands the pointer on in its own output cell, advanced by a data-dependent amount;
 * a call passes the carrier at the stack top to the callee's matching parameter cell, and the
   carrier comes back in the callee's return slot; a callee without a pointer leaves a carrier
   that lives in the caller's frame (`fp`-based) untouched;
@@ -33,8 +37,8 @@ returned one, and at every state of the run whose pc is a site, the site's windo
 every reachable invocation from the AIR's segment premise on the received and returned
 pointers, which is exactly the `hrc` hypothesis of `Annot.simC`/`Annot.soundC`.
 
-The pointer advances at most `rcStep` per invocation, and only in an invocation that takes a
-VM step, so it cannot wrap around the field when the run is shorter than about `2^235` steps
+The pointer advances at most `rcStep` per VM step (a walked invocation at most `rcStep` in all, a
+squash at most one cell per step), so it cannot wrap around the field when the run is shorter than about `2^235` steps
 (the hypothesis `hbound`).
 -/
 
@@ -104,6 +108,18 @@ def rcExitOk (A : Annot) (R : RcCert) (i : Nat) (c : Compiled) (brs : List (Nat 
   | some t => R.owner t == R.owner i && rcOffOk (R.off i) (R.off t) x.2.1 &&
       rcCarOk c x.2.2 x.2.1 (R.car i) (R.car t)
 
+/-- An invocation the exit walk refuses because its code loops: a dictionary squash. It must
+claim no range-check window, take the carrier as its range-check buffer and hand it on in its own
+output cell. Its `ap` change depends on the data, so the successor may claim no offset. -/
+def rcSquashOk (A : Annot) (R : RcCert) (i : Nat) (c : Compiled) (brs : List (Nat × List Nat)) :
+    Bool :=
+  match squashOf c.code with
+  | none => false
+  | some x => rcWindow c == 0 && R.car i == some x.rc &&
+      match rcTarget A i c.size brs with
+      | none => false
+      | some t => R.owner t == R.owner i && R.off t == none && R.car t == some squashOut
+
 /-- A site reads through its carrier and has code, so no other statement with code shares its
 pc. -/
 def rcSiteOk (A : Annot) (R : RcCert) (i : Nat) (c : Compiled) : Bool :=
@@ -147,7 +163,7 @@ def rcStmtOkB (A : Annot) (R : RcCert) (i : Nat) : Bool :=
     | none => false
     | some c => rcSiteOk A R i c &&
       match exitsOf c.code with
-      | none => false
+      | none => rcSquashOk A R i c brs
       | some exits => exits.all (rcExitOk A R i c brs)
   | some (.call entry _ _ _) =>
     rcClear A i && R.owner (i + 1) == R.owner i && R.owner entry == entry &&
@@ -216,6 +232,17 @@ theorem pc_between {A : Annot} (layout : A.Contiguous) {i j : Nat} (hi : i < A.n
   · have := layout.mono (i := j) (j := i) hge (by omega)
     omega
 
+theorem rcTarget_facts {A : Annot} {i o t : Nat} {brs : List (Nat × List Nat)}
+    (h : rcTarget A i o brs = some t) :
+    t < A.n ∧ A.pcOf t = A.pcOf i + o ∧ (o = 0 → t = i + 1) := by
+  have hp := List.find?_some h
+  simp only [Bool.and_eq_true, decide_eq_true_eq, beq_iff_eq, Bool.or_eq_true, bne_iff_ne,
+    ne_eq] at hp
+  refine ⟨hp.1.1, hp.1.2, fun h0 => ?_⟩
+  rcases hp.2 with h1 | h1
+  · exact absurd h0 h1
+  · exact h1
+
 theorem rcExitOk_facts {A : Annot} {R : RcCert} {i : Nat} {c : Compiled}
     {brs : List (Nat × List Nat)} {o d : Nat} {fs : List ExitFact}
     (h : rcExitOk A R i c brs (o, d, fs) = true) :
@@ -225,13 +252,9 @@ theorem rcExitOk_facts {A : Annot} {R : RcCert} {i : Nat} {c : Compiled}
   split at h
   · cases h
   · rename_i t ht
-    have hp := List.find?_some ht
-    simp only [Bool.and_eq_true, decide_eq_true_eq, beq_iff_eq, Bool.or_eq_true, bne_iff_ne,
-      ne_eq] at hp h
-    refine ⟨t, hp.1.1, hp.1.2, fun h0 => ?_, h.1.1, h.1.2, h.2⟩
-    rcases hp.2 with h1 | h1
-    · exact absurd h0 h1
-    · exact h1
+    obtain ⟨h1, h2, h3⟩ := rcTarget_facts ht
+    simp only [Bool.and_eq_true, beq_iff_eq] at h
+    exact ⟨t, h1, h2, h3, h.1.1, h.1.2, h.2⟩
 
 theorem rcMove_sound {mem : Memory} {u w : Registers} {fs : List ExitFact} {cell : CellRef} {d : Nat}
     {b : CellRef × Nat} {k' : Nat} {p : Felt} (h : rcMove fs cell d b = some k')
@@ -308,6 +331,24 @@ theorem rcCarOk_step {mem : Memory} {u w : Registers} {c : Compiled} {fs : List 
   | none, some _, h => simp [rcCarOk] at h
   | some _, none, h => simp [rcCarOk] at h
 
+theorem rcSquashOk_facts {A : Annot} {R : RcCert} {i : Nat} {c : Compiled}
+    {brs : List (Nat × List Nat)} (h : rcSquashOk A R i c brs = true) :
+    ∃ x t, squashOf c.code = some x ∧ rcWindow c = 0 ∧ R.car i = some x.rc ∧ t < A.n ∧
+      A.pcOf t = A.pcOf i + c.size ∧ (c.size = 0 → t = i + 1) ∧ R.owner t = R.owner i ∧
+      R.off t = none ∧ R.car t = some squashOut := by
+  unfold rcSquashOk at h
+  split at h
+  · cases h
+  rename_i x hx
+  simp only [Bool.and_eq_true, beq_iff_eq] at h
+  obtain ⟨⟨hw, hc⟩, h⟩ := h
+  split at h
+  · cases h
+  rename_i t ht
+  obtain ⟨h1, h2, h3⟩ := rcTarget_facts ht
+  simp only [Bool.and_eq_true, beq_iff_eq] at h
+  exact ⟨x, t, hx, hw, hc, h1, h2, h3, h.1.1, h.1.2, h.2⟩
+
 theorem rcOffOk_some {oi ot : Option Nat} {d : Nat} (h : rcOffOk oi ot d = true) {b : Nat}
     (hb : ot = some b) : ∃ a, oi = some a ∧ b = a + d := by
   subst hb
@@ -365,6 +406,87 @@ theorem rcCallOk_cases {R : RcCert} {i entry : Nat} {ci ce : Option (CellRef × 
       exact .inr (.inr ⟨cell, sl, rfl, rfl, h3, hsl, h5⟩)
     · cases h5
   | none, some _, h => simp [rcCallOk] at h
+
+/-- **One invocation.** A run through the code of a checked invocation, from pointer `q`, leaves
+at a statement of the same function with the pointer at some `q'` no smaller and at most `rcStep`
+larger per step, in that statement's carrier. At a site, `q'` is past every cell the path taken
+relies on, and the run never comes back to the site's first word. The code is either walked
+(`exitsOf`) or a dictionary squash (`squash_pointer`), whose advance depends on the data. -/
+theorem rcInvoke_step {A : Annot} {R : RcCert} {i : Nat} {c : Compiled}
+    {brs : List (Nat × List Nat)} {mem : Memory} (htotal : ∀ a, (mem a).isSome)
+    (hb : (match exitsOf c.code with
+      | none => rcSquashOk A R i c brs
+      | some exits => exits.all (rcExitOk A R i c brs)) = true)
+    {u w : Registers} {m start q : Nat} (hl : Loaded mem u.pc (wordsOf c.code))
+    (hfit : u.pc + c.size + 2 ^ 32 < 2 ^ 64) (hframe : u.fp < 2 ^ 64)
+    (path : RunS mem (fun y => InRange u.pc c.size y.pc ∧ y.ap < 2 ^ 64) m u w)
+    (hout : ¬ InRange u.pc c.size w.pc)
+    (hptr : ∀ cell k, R.car i = some (cell, k) →
+      ∃ p : Felt, cell.read mem u = some p ∧ start ≤ p.val ∧ p.val + k = q)
+    (hq : q + (m + 1) * rcStep < PRIME) :
+    ∃ t q', t < A.n ∧ w.pc = u.pc + (A.pcOf t - A.pcOf i) ∧ A.pcOf i ≤ A.pcOf t ∧
+      (m = 0 → t = i + 1) ∧ R.owner t = R.owner i ∧ w.fp = u.fp ∧ u.ap ≤ w.ap ∧
+      (∀ b, R.off t = some b → ∃ a, R.off i = some a ∧ w.ap + a = u.ap + b) ∧
+      q ≤ q' ∧ q' ≤ q + m * rcStep ∧ (R.car i = none → q' = q) ∧
+      (R.car t).isSome = (R.car i).isSome ∧
+      (∀ cell k, R.car t = some (cell, k) →
+        ∃ p : Felt, cell.read mem w = some p ∧ start ≤ p.val ∧ p.val + k = q') ∧
+      (rcWindow c ≠ 0 → ((R.car i).isSome = true → q + c.rcUses.eval mem u ≤ q') ∧
+        RunS mem (fun y => y = u ∨ u.pc < y.pc) m u w) := by
+  simp only [rcStep] at hq ⊢
+  have moved : ∀ o, w.pc = u.pc + o → o ≠ 0 → 0 < m := by
+    intro o hw ho
+    rcases Nat.eq_zero_or_pos m with h0 | h0
+    · subst h0
+      cases path
+      omega
+    · exact h0
+  split at hb
+  · -- A dictionary squash.
+    obtain ⟨x, t, hx, hwin, hci, ht, hpc, ht0, hown, hoff, hct⟩ := rcSquashOk_facts hb
+    obtain ⟨p, hp, hs, hpq⟩ := hptr x.rc.1 x.rc.2 hci
+    simp only [Compiled.size] at hfit path hout hpc ht0
+    obtain ⟨hwpc, hwfp, hwap, r, hr, hlo, hhi⟩ :=
+      squash_pointer hx htotal hl (by omega) hframe path hout hp (by omega)
+    refine ⟨t, r.val, ht, by omega, by omega, fun hm => ?_, hown, hwfp, hwap, ?_, by omega,
+      by omega, ?_, by rw [hct, hci]; rfl, ?_, fun h => absurd hwin h⟩
+    · by_cases h0 : codeSize c.code = 0
+      · exact ht0 h0
+      · have := moved _ hwpc h0; omega
+    · intro b h; rw [hoff] at h; cases h
+    · intro h; rw [hci] at h; cases h
+    · intro cell k h
+      rw [hct] at h
+      cases h
+      exact ⟨r, hr, by omega, rfl⟩
+  · -- Code the walk follows.
+    rename_i exits hexits
+    obtain ⟨⟨o, d, fs, hmem, hwpc, hwap, hwfp, hfs⟩, hfwd⟩ :=
+      exitsOf_sound hexits hl (by simp only [Compiled.size] at hfit; omega) path hout
+    obtain ⟨t, ht, htpc, ht0, htown, hoffb, hcarb⟩ :=
+      rcExitOk_facts (List.all_eq_true.mp hb _ hmem)
+    obtain ⟨q', hq1, hq2, hqm, hqn, hsome, hptr', hwin⟩ :=
+      rcCarOk_step (start := start) hcarb hfs hwap hwfp hptr (by simp only [rcStep]; omega)
+    simp only [rcStep] at hq2
+    have small : q' ≤ q + m * 65536 := by
+      by_cases hqq : q' = q
+      · omega
+      · have hs := hqm hqq
+        have : 0 < m := by
+          rcases Nat.eq_zero_or_pos m with h0 | h0
+          · subst h0
+            cases path
+            exact absurd ⟨Nat.le_refl _, by omega⟩ hout
+          · exact h0
+        omega
+    refine ⟨t, q', ht, by omega, by omega, fun hm => ?_, htown, hwfp, by omega, ?_, hq1, small,
+      hqn, hsome, hptr', fun hw => ⟨fun hc => hwin hc hw, hfwd⟩⟩
+    · by_cases h0 : o = 0
+      · exact ht0 h0
+      · have := moved _ hwpc h0; omega
+    · intro b h
+      obtain ⟨a, ha, rfl⟩ := rcOffOk_some hoffb h
+      exact ⟨a, ha, by omega⟩
 
 /-! ## The invariant -/
 
@@ -455,6 +577,7 @@ end Flow
 theorem Annot.rcFlowAux {A : Annot} {R : RcCert} (hv : A.ValidC) (hR : rcValidB A R = true)
     {mem : Memory} {enabled : Bool} {base start : Nat} {s₀ : Registers}
     (hbase : base + A.words.length + 2 ^ 32 < 2 ^ 64) (hload : Loaded mem base A.words)
+    (htotal : ∀ a, (mem a).isSome)
     (hap : ∀ m u, RunS mem (A.Live mem enabled base s₀.fp) m s₀ u → u.ap < 2 ^ 64) :
     ∀ (N k i : Nat) (u : Registers) (F e q : Nat) (t : Registers),
       A.n - i = k → q + (N + 1) * rcStep < PRIME →
@@ -514,10 +637,6 @@ theorem Annot.rcFlowAux {A : Annot} {R : RcCert} (hv : A.ValidC) (hR : rcValidB 
     rw [hst, hc] at hb
     simp only [Bool.and_eq_true] at hb
     obtain ⟨hsite, hexb⟩ := hb
-    split at hexb
-    · cases hexb
-    rename_i exits hexits
-    have hexok := List.all_eq_true.mp hexb
     have hsize : A.size i = c.size := by simp [Annot.size, hst, hc]
     have hend := hv.end_le hi
     rw [hsize] at hend
@@ -536,25 +655,17 @@ theorem Annot.rcFlowAux {A : Annot} {R : RcCert} (hv : A.ValidC) (hR : rcValidB 
     have path := hp.bounded (live := A.Live mem enabled base s₀.fp) (fun _ h => h.2.1)
       (fun k v trail => hap (m₀ + k) v (hreach.append trail))
     have hl : Loaded mem u.pc (wordsOf c.code) := by rw [hpc]; exact Loaded.slice hload hslice
-    obtain ⟨⟨o, d, fs, hmem, hwpc, hwap, hwfp, hfs⟩, hfwd⟩ :=
-      exitsOf_sound hexits hl (by simp only [Compiled.size] at hend; rw [hpc]; omega)
-        (path.mono fun _ h => ⟨h.1.1, h.2⟩) hwout'
-    obtain ⟨t', ht', htpc, ht0, htown, hoffb, hcarb⟩ := rcExitOk_facts (hexok _ hmem)
-    have hwpc' : w.pc = base + A.pcOf t' := by rw [hwpc, hpc, htpc]; omega
-    obtain ⟨q', hq1, hq2, hqm, hqn, hsome, hptr', hwin⟩ :=
-      rcCarOk_step (start := start) hcarb hfs hwap hwfp hptr (by simp only [rcStep]; omega)
+    have hroom : q + (m + 1) * rcStep < PRIME :=
+      Nat.lt_of_le_of_lt (Nat.add_le_add_left (Nat.mul_le_mul_right _ (by omega)) q) hbound
+    have huap := hap m₀ u hreach
+    obtain ⟨t', q', ht', hwpc, hpcle, ht0, htown, hwfp, hwap, hoffb, hq1, hq2, hqn, hsome, hptr',
+        hwin⟩ :=
+      rcInvoke_step (start := start) htotal hexb hl (by omega) (by omega)
+        (path.mono fun _ h => ⟨h.1.1, h.2⟩) hwout' hptr hroom
     simp only [rcStep] at hq2
-    have hm0 : q' ≠ q → 0 < m := by
-      intro hne
-      have hs := hqm hne
-      rcases Nat.eq_zero_or_pos m with h0 | h0
-      · subst h0
-        cases hp
-        exact absurd ⟨Nat.le_refl _, by omega⟩ hwout'
-      · exact h0
     have hat' : RcAt A R mem enabled base start s₀ t' w F e q' := {
       lt := ht'
-      pc := hwpc'
+      pc := by omega
       fp := by rw [hwfp, hfp]
       apLe := by omega
       owner := htown.trans howner
@@ -562,7 +673,7 @@ theorem Annot.rcFlowAux {A : Annot} {R : RcCert} (hv : A.ValidC) (hR : rcValidB 
       ptr := hptr'
       off := by
         intro b hb
-        obtain ⟨a, ha, rfl⟩ := rcOffOk_some hoffb hb
+        obtain ⟨a, ha, eq⟩ := hoffb b hb
         have := hoffI a ha
         omega
       reached := ⟨m₀ + m, hreach.append (hp.mono fun _ h => h.2.1)⟩ }
@@ -571,18 +682,13 @@ theorem Annot.rcFlowAux {A : Annot} {R : RcCert} (hv : A.ValidC) (hR : rcValidB 
       · subst hm
         have hwu : w = u := by cases hp; rfl
         subst hwu
-        have ho : o = 0 := by omega
-        have hqq : q' = q := Classical.byContradiction fun h => absurd (hm0 h) (Nat.lt_irrefl _)
+        have hqq : q' = q := by omega
         subst hqq
-        have := ht0 ho
+        have := ht0 rfl
         exact ihk (A.n - t') (by omega) t' w F e q' t rfl (by simp only [rcStep]; omega) hat' (by simpa using hrest)
           hfinal htfp
-      · have := hm0
-        exact ihN (N - m) (by omega) _ t' w F e q' t rfl
-          (by simp only [rcStep]
-              by_cases hqq : q' = q
-              · omega
-              · have := hm0 hqq; omega) hat' hrest hfinal htfp
+      · exact ihN (N - m) (by omega) _ t' w F e q' t rfl
+          (by simp only [rcStep]; omega) hat' hrest hfinal htfp
     obtain ⟨htf, htap, hret, B, hB1, hB2, hBn, hslot, hgood, hgoodt⟩ := hconcl
     simp only [rcStep] at hB2
     have hgu : RcGood A mem base start B u := by
@@ -604,21 +710,31 @@ theorem Annot.rcFlowAux {A : Annot} {R : RcCert} (hv : A.ValidC) (hR : rcValidB 
       obtain ⟨hcar, -⟩ := rcSite_of_valid hR hi hc hw
       rw [hbase] at hcar
       obtain ⟨p, hp, hs, hpq⟩ := hptr cell k hcar
-      have := hwin (by rw [hcar]; rfl) hw
+      have := (hwin hw).1 (by rw [hcar]; rfl)
       exact ⟨p, hp, hs, by omega⟩
-    have hfrag : RunS mem (RcGood A mem base start B) m u w :=
-      (hp.both hfwd).mono fun x hx => by
+    have inside : ∀ x : Registers, InRange u.pc c.size x.pc → u.pc < x.pc →
+        RcGood A mem base start B x := fun x hx hlt =>
+      rcGood_inside hv.layout hi (by omega) (by rw [hsize]; have := hx.2; omega)
+    have hfrag : RunS mem (RcGood A mem base start B) m u w := by
+      by_cases hw : rcWindow c = 0
+      · -- Without a window the first word may be visited again.
+        refine hp.mono fun x hx => ?_
+        by_cases hlt : u.pc < x.pc
+        · exact inside x hx.1 hlt
+        · have hxpc : x.pc = u.pc := by have := hx.1.1; omega
+          refine rcGood_visit hv hR hi (hxpc.trans hpc)
+            (by rw [hsize]; have := hx.1.2; omega) fun c' hc' hw' => ?_
+          rw [hc] at hc'
+          cases hc'
+          exact absurd hw hw'
+      · refine (hp.both (hwin hw).2).mono fun x hx => ?_
         rcases hx.2 with rfl | hlt
         · exact hgu
-        · exact rcGood_inside hv.layout hi (by omega) (by rw [hsize]; have := hx.1.1.2; omega)
+        · exact inside x hx.1.1 hlt
     have hall := hfrag.append hgood
     rw [show m + (N - m) = N by omega] at hall
     refine ⟨htf, htap, hret, B, by omega, ?_, fun he => ?_, hslot, hall, hgoodt⟩
-    · simp only [rcStep]
-      by_cases hqq : q' = q
-      · omega
-      · have := hm0 hqq
-        omega
+    · simp only [rcStep]; omega
     · have hci : R.car i = none := by
         cases h : R.car i with
         | none => rfl
@@ -793,6 +909,7 @@ at every state of the run every site's window lies in `[p, r)`. -/
 theorem Annot.rcFlow {A : Annot} {R : RcCert} (hv : A.ValidC) (hR : rcValidB A R = true)
     {mem : Memory} {enabled : Bool} {base : Nat} {s₀ t : Registers} {N e₀ : Nat}
     (hbase : base + A.words.length + 2 ^ 32 < 2 ^ 64) (hload : Loaded mem base A.words)
+    (htotal : ∀ a, (mem a).isSome)
     (hap : ∀ m u, RunS mem (A.Live mem enabled base s₀.fp) m s₀ u → u.ap < 2 ^ 64)
     (hentry : e₀ < A.n) (hpc₀ : s₀.pc = base + A.pcOf e₀) (hap₀ : s₀.ap = s₀.fp)
     (howner : R.owner e₀ = e₀) (hoff₀ : ∀ a, R.off e₀ = some a → a = 0)
@@ -804,7 +921,7 @@ theorem Annot.rcFlow {A : Annot} {R : RcCert} (hv : A.ValidC) (hR : rcValidB A R
       p.val + k ≤ r.val ∧ RunS mem (RcGood A mem base p.val r.val) N s₀ t ∧
       RcGood A mem base p.val r.val t := by
   obtain ⟨-, -, -, B, hB1, -, -, hslot, hgood, hgoodt⟩ :=
-    Annot.rcFlowAux hv hR (start := p.val) hbase hload hap N _ e₀ s₀ s₀.fp e₀ (p.val + k) t rfl
+    Annot.rcFlowAux hv hR (start := p.val) hbase hload htotal hap N _ e₀ s₀ s₀.fp e₀ (p.val + k) t rfl
       hbound
       { lt := hentry, pc := hpc₀, fp := rfl, apLe := by omega, owner := howner, same := rfl
         off := fun a ha => by have := hoff₀ a ha; omega
@@ -826,6 +943,7 @@ hypothesis of `Annot.simC` and `Annot.soundC`. -/
 theorem Annot.rc_of_segment {A : Annot} {R : RcCert} (hv : A.ValidC) (hR : rcValidB A R = true)
     {mem : Memory} {enabled : Bool} {base : Nat} {s₀ t : Registers} {N e₀ : Nat}
     (hbase : base + A.words.length + 2 ^ 32 < 2 ^ 64) (hload : Loaded mem base A.words)
+    (htotal : ∀ a, (mem a).isSome)
     (hap : ∀ m u, RunS mem (A.Live mem enabled base s₀.fp) m s₀ u → u.ap < 2 ^ 64)
     (hentry : e₀ < A.n) (hpc₀ : s₀.pc = base + A.pcOf e₀) (hap₀ : s₀.ap = s₀.fp)
     (howner : R.owner e₀ = e₀) (hoff₀ : ∀ a, R.off e₀ = some a → a = 0)
@@ -838,7 +956,7 @@ theorem Annot.rc_of_segment {A : Annot} {R : RcCert} (hv : A.ValidC) (hR : rcVal
     ∀ m u i c, RunS mem (A.Live mem enabled base s₀.fp) m s₀ u → u.pc = base + A.pcOf i →
       i < A.n → A.comp i = some c → RcHyp mem u c := by
   obtain ⟨sl, r, hsl, hr, -, hgood, hgoodt⟩ :=
-    Annot.rcFlow hv hR hbase hload hap hentry hpc₀ hap₀ howner hoff₀ hrun hfinal htfp hcar hp hbound
+    Annot.rcFlow hv hR hbase hload htotal hap hentry hpc₀ hap₀ howner hoff₀ hrun hfinal htfp hcar hp hbound
   have seg := hseg sl r hsl hr
   intro m u i c hu hpc hi hc
   have hG : RcGood A mem base p.val r.val u := by
@@ -860,6 +978,7 @@ builtin. -/
 theorem Annot.rc_of_none {A : Annot} {R : RcCert} (hv : A.ValidC) (hR : rcValidB A R = true)
     {mem : Memory} {enabled : Bool} {base : Nat} {s₀ t : Registers} {N e₀ : Nat}
     (hbase : base + A.words.length + 2 ^ 32 < 2 ^ 64) (hload : Loaded mem base A.words)
+    (htotal : ∀ a, (mem a).isSome)
     (hap : ∀ m u, RunS mem (A.Live mem enabled base s₀.fp) m s₀ u → u.ap < 2 ^ 64)
     (hentry : e₀ < A.n) (hpc₀ : s₀.pc = base + A.pcOf e₀) (hap₀ : s₀.ap = s₀.fp)
     (howner : R.owner e₀ = e₀) (hoff₀ : ∀ a, R.off e₀ = some a → a = 0)
@@ -868,7 +987,7 @@ theorem Annot.rc_of_none {A : Annot} {R : RcCert} (hv : A.ValidC) (hR : rcValidB
     ∀ m u i c, RunS mem (A.Live mem enabled base s₀.fp) m s₀ u → u.pc = base + A.pcOf i →
       i < A.n → A.comp i = some c → RcHyp mem u c := by
   obtain ⟨-, -, -, B, -, -, hB0, -, hgood, hgoodt⟩ :=
-    Annot.rcFlowAux hv hR (start := 0) hbase hload hap N _ e₀ s₀ s₀.fp e₀ 0 t rfl
+    Annot.rcFlowAux hv hR (start := 0) hbase hload htotal hap N _ e₀ s₀ s₀.fp e₀ 0 t rfl
       (by omega)
       { lt := hentry, pc := hpc₀, fp := rfl, apLe := by omega, owner := howner, same := rfl
         off := fun a ha => by have := hoff₀ a ha; omega
@@ -915,7 +1034,7 @@ theorem Annot.soundC_rc {A : Annot} {R : RcCert} (hv : A.ValidC) (hR : rcValidB 
       (stackRef vs.flatten.length).eval mem t = some vs.flatten ∧ t.fp = s₀.fp) ∨
     IllTyped A.stmt ⟨mem, base + A.words.length⟩ entry V₀ :=
   Annot.soundC hv hload (by omega) htotal hentry hpc₀ hap₀ hagree hfrm hoff hrun hfinal htfp hap
-    (Annot.rc_of_segment hv hR hbase hload hap hentry hpc₀ hap₀ howner hoff₀ hrun hfinal htfp hcar
+    (Annot.rc_of_segment hv hR hbase hload htotal hap hentry hpc₀ hap₀ howner hoff₀ hrun hfinal htfp hcar
       hp hbound hseg)
 
 end HairyCairoSpec.Refine

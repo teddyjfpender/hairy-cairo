@@ -74,6 +74,7 @@ RANGE_TRACE = TRANSLATION.with_name("RangeTrace.lean")
 RANGE_RUN = TRANSLATION.with_name("RangeRun.lean")
 RC_EXITS = BASE / "Refine/RcExits.lean"
 RC_FLOW = RC_EXITS.with_name("RcFlow.lean")
+RC_LOOP = RC_EXITS.with_name("RcLoop.lean")
 SPLIT_FELT = BASE / "Refine/Libfuncs/FromFelt.lean"
 NARROW_FELT = SPLIT_FELT.with_name("Interval.lean")
 FIELD_CAST = SPLIT_FELT.with_name("FieldCast.lean")
@@ -153,6 +154,7 @@ APPEND = {
     INVERSE: "",
     RC_EXITS: "",
     RC_FLOW: "",
+    RC_LOOP: "",
     ADDR_SPEC: """
 open HairyCairoSpec.Source.Addresses
 #guard (Input.cast .address (raw (-1))).value == 1
@@ -623,6 +625,19 @@ MUTANTS = [
     (RC_EXITS, "stuck_sound", "Felt.ofInt n != 0", "Felt.ofInt n == 0"),
     (RC_EXITS, "stepW_sound", ".test (toEntry d c) true :: fs", ".test (toEntry d c) false :: fs"),
     (RC_FLOW, "rcCarOk_step", "decide (k + usesOn fs c.rcUses ≤ k')", "decide (k ≤ k')"),
+    # The data-dependent advance of a dictionary squash.
+    (RC_LOOP, "squash_pointer", "p.val + x.rc.2 + 2 ≤ r.val", "p.val + x.rc.2 + 3 ≤ r.val"),
+    (RC_LOOP, "squashOf_code", "if code = x.push.emit 0 ++ Squash.body ∧",
+     "if code.length = (x.push.emit 0 ++ Squash.body).length ∧"),
+    (RC_LOOP, "groups_space", "stop u) : u.space ≤ u.steps", "stop u) : u.steps ≤ u.space"),
+    (RC_LOOP, "trace_advance", "rc.val + 2 ≤ endRc.val ∧ endRc.val ≤ rc.val + u.space",
+     "rc.val + 3 ≤ endRc.val ∧ endRc.val ≤ rc.val + u.space"),
+    (RC_FLOW, "rcSquashOk_facts", "rcWindow c == 0 && R.car i == some x.rc",
+     "rcWindow c == rcWindow c && R.car i == some x.rc"),
+    (RC_FLOW, "rcSquashOk_facts", "rcWindow c == 0 && R.car i == some x.rc",
+     "rcWindow c == 0 && (R.car i).isSome"),
+    (RC_FLOW, "rcSquashOk_facts", "R.off t == none && R.car t == some squashOut",
+     "rcOffOk (R.off i) (R.off t) 0 && R.car t == some squashOut"),
     (OBL_KERNEL, "obligationsAt.static", "(ProofScope.classify op).toList", "([] : List ProofScope)"),
     (OBL_KERNEL, "check_linked", "unless decide (r.uses = obligationsFor p c cert md r.envs) do",
      "unless decide (r.uses.length = (obligationsFor p c cert md r.envs).length) do"),
@@ -976,7 +991,8 @@ PROOFS = {
           "uint128sFromFeltImpl_sound", "splitTwo_bound", "narrow_bound",
           "fieldDowncastImpl_sound", "signedOverflowImpl_sound", "downcastBothImpl_sound",
           "ecFromXImpl_sound", "inverseImpl_sound", "usesOn_sound", "stuck_sound", "stepW_sound",
-          "rcCarOk_step"}
+          "rcCarOk_step", "squash_pointer", "squashOf_code", "groups_space", "trace_advance",
+          "rcSquashOk_facts"}
 
 
 def trial(path, original, obligation, before, after):
