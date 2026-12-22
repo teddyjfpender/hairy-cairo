@@ -37,9 +37,13 @@ spec HairyCairoSpec
 spec/HairyCairoSpec Felt
 # Cairo is the source semantics: values, the corelib operation table, the core
 # syntax, the evaluator and the behaviours are specification. Laws holds only
-# theorems and Examples only controls and hand-written programs; neither adds an
-# assumption. See docs/spec/20-cairo-source-semantics.md.
+# theorems, and Examples and SourceExamples only controls; they add no assumption.
+# Surface, Lexer, Elaborate and Reader say what a source text means and are
+# specification too. Parser is listed for review, but its tree counts only if it
+# writes back the tokens of the file. Check retypes the elaborated program, and
+# Equal decides equality with a proof. See docs/spec/20-cairo-source-semantics.md.
 spec/HairyCairoSpec/Cairo Value Primitive Core Eval Laws Meaning Examples
+spec/HairyCairoSpec/Cairo Surface Lexer Parser Elaborate Check Reader Equal SourceExamples
 spec/HairyCairoSpec/Casm Access Ast Blake Deterministic Encoding Instruction Memory Packed Reciprocal Run Semantics Step
 spec/HairyCairoSpec/Core Lir Lower Syntax
 spec/HairyCairoSpec/Cost Model

@@ -45,13 +45,13 @@ abbrev isStuck : Option (Option Ending) := some none
 
 /-! ## Corpus programs -/
 
-/-- `panic_path`: `main` and `checked_div`. -/
+/-- `panic_path`: `checked_div` and `main`, in source order. -/
 def panicPath : Program := [
-  ⟨[], [], .int u32,
-    add u32 (call 1 [n u32 10, n u32 2] []) (call 1 [n u32 1, n u32 0] []), true, false⟩,
   ⟨[.int u32, .int u32], [], .int u32,
     seq .unit (op .assert (prim .not [op (.eq (.int u32)) (v 1) (n u32 0)])
-      (f (short "division by zero"))) (op (.div u32) (v 0) (v 1)), true, false⟩]
+      (f (short "division by zero"))) (op (.div u32) (v 0) (v 1)), true, false⟩,
+  ⟨[], [], .int u32,
+    add u32 (call 0 [n u32 10, n u32 2] []) (call 0 [n u32 1, n u32 0] []), true, false⟩]
 
 /-- `DivRem::div_rem(a, d.try_into().unwrap())`. -/
 abbrev divRemLit (t : IntTy) (a : Expr) (d : Int) : Expr :=
@@ -61,23 +61,23 @@ abbrev pair (t : IntTy) : Ty := .tup [.int t, .int t]
 /-- `into::<u128>`. -/
 abbrev up (t : IntTy) (e : Expr) : Expr := prim (.into t u128) [e]
 
-/-- `div_rem`: `main` and `mix`. -/
+/-- `div_rem`: `mix` and `main`, in source order. -/
 def divRem : Program := [
-  ⟨[], [], .int u128, call 1 [n u32 4000000000, n u64 0xfedcba9876543210,
-    n u128 0xfedcba9876543210fedcba9876543210] [], true, false⟩,
   ⟨[.int u32, .int u64, .int u128], [], .int u128,
     letE (pair u32) (divRemLit u32 (v 0) 7) <| letE (pair u64) (divRemLit u64 (v 1) 1000003) <|
     letE (pair u128) (divRemLit u128 (v 2) 0xfffffffffffffffb) <|
     add u128 (add u128 (add u128 (add u128 (add u128 (up u32 (v 3 [0])) (up u32 (v 3 [1])))
-      (up u64 (v 4 [0]))) (up u64 (v 4 [1]))) (v 5 [0])) (v 5 [1]), true, false⟩]
+      (up u64 (v 4 [0]))) (up u64 (v 4 [1]))) (v 5 [0])) (v 5 [1]), true, false⟩,
+  ⟨[], [], .int u128, call 0 [n u32 4000000000, n u64 0xfedcba9876543210,
+    n u128 0xfedcba9876543210fedcba9876543210] [], true, false⟩]
 
-/-- `small_checks`: `main` and `score`. -/
+/-- `small_checks`: `score` and `main`, in source order. -/
 def smallChecks : Program := [
-  ⟨[], [], pair u16, tuple [call 1 [n u16 60000, n u16 210, n u8 7, n u8 7] [],
-    call 1 [n u16 712, n u16 59, n u8 0, n u8 255] []], true, false⟩,
   ⟨[.int u16, .int u16, .int u8, .int u8], [], .int u16,
     ite (op (.eq (.int u8)) (v 2) (v 3)) (sub u16 (add u16 (v 0) (v 1)) (n u16 1))
-      (add u16 (sub u16 (v 0) (v 1)) (n u16 1)), true, false⟩]
+      (add u16 (sub u16 (v 0) (v 1)) (n u16 1)), true, false⟩,
+  ⟨[], [], pair u16, tuple [call 0 [n u16 60000, n u16 210, n u8 7, n u8 7] [],
+    call 0 [n u16 712, n u16 59, n u8 0, n u8 255] []], true, false⟩]
 
 /-- `Point { x, y }` with literals. -/
 abbrev point (x y : Int) : Expr := struct [(0, n i64 x), (1, n i64 y)]
@@ -86,13 +86,13 @@ abbrev distance (k : Nat) : Expr :=
   ite (op (.cmp .gt i64) (v 0 [k]) (v 1 [k])) (sub i64 (v 0 [k]) (v 1 [k]))
     (sub i64 (v 1 [k]) (v 0 [k]))
 
-/-- `tuple_struct`: `main` and `manhattan`. -/
+/-- `tuple_struct`: `manhattan` and `main`, in source order. -/
 def tupleStruct : Program := [
-  ⟨[], [], .int i64, letE (.tup [.int i64, .bool]) (call 1 [point (-3) 7, point 10 (-2)] [])
-    (ite (v 0 [1]) (n i64 0) (v 0 [0])), true, false⟩,
   ⟨[pair i64, pair i64], [], .tup [.int i64, .bool],
     letE (.int i64) (distance 0) <| letE (.int i64) (distance 1) <|
-    tuple [add i64 (v 2) (v 3), op (.eq (pair i64)) (v 0) (v 1)], true, false⟩]
+    tuple [add i64 (v 2) (v 3), op (.eq (pair i64)) (v 0) (v 1)], true, false⟩,
+  ⟨[], [], .int i64, letE (.tup [.int i64, .bool]) (call 0 [point (-3) 7, point 10 (-2)] [])
+    (ite (v 0 [1]) (n i64 0) (v 0 [0])), true, false⟩]
 
 /-- `e?` on an `Option<u64>`, whose payload lands in `slot`. -/
 abbrev try? (e : Expr) (slot : Nat) : Expr :=
@@ -104,44 +104,44 @@ abbrev magnitude (k slot : Nat) : Expr :=
     (try? (prim (.tryInto i64 u64) [v 0 [k]]) (slot + 1))
 /-- `manhattan(point).unwrap_or(0)`. -/
 abbrev magnitudeOr0 (x y : Int) : Expr :=
-  op (.unwrapOr (.int u64)) (call 1 [point x y] []) (n u64 0)
+  op (.unwrapOr (.int u64)) (call 0 [point x y] []) (n u64 0)
 
-/-- `struct_option`: `main` and `manhattan`. -/
+/-- `struct_option`: `manhattan` and `main`, in source order. -/
 def structOption : Program := [
-  ⟨[], [], .int u64, add u64 (magnitudeOr0 (-17) 25) (magnitudeOr0 3 (-4)), true, false⟩,
   ⟨[pair i64], [], .option (.int u64),
     letE (.int u64) (magnitude 0 1) <| letE (.int u64) (magnitude 1 2) <|
-    prim (.variant [.int u64, .unit] 0) [add u64 (v 1) (v 2)], true, false⟩]
+    prim (.variant [.int u64, .unit] 0) [add u64 (v 1) (v 2)], true, false⟩,
+  ⟨[], [], .int u64, add u64 (magnitudeOr0 (-17) 25) (magnitudeOr0 3 (-4)), true, false⟩]
 
-/-- `u128_math`: `main` and `mix`. -/
+/-- `u128_math`: `mix` and `main`, in source order. -/
 def u128Math : Program := [
-  ⟨[], [], .int u128, call 1 [n u128 0xffffffffffffffffffffffffffffffff, n u128 5] [],
-    true, false⟩,
   ⟨[.int u128, .int u128], [], .int u128,
     letE (.tup [.int u128, .bool]) (op (.overflowing .add u128) (v 0) (v 1)) <|
     letE (.int u128) (mul u128 (add u128 (v 1) (n u128 0x10000000000000000)) (n u128 0xffff)) <|
     ite (v 2 [1]) (add u128 (v 2 [0]) (op (.div u128) (v 3) (n u128 3)))
-      (op (.rem u128) (v 3) (n u128 7)), true, false⟩]
+      (op (.rem u128) (v 3) (n u128 7)), true, false⟩,
+  ⟨[], [], .int u128, call 0 [n u128 0xffffffffffffffffffffffffffffffff, n u128 5] [],
+    true, false⟩]
 
 /-! The results that the corpus pins for `main`. -/
 
-example : go panicPath 0 = some (some (.panicked [133470392427646278640911107583063192175])) := by
+example : go panicPath 1 = some (some (.panicked [133470392427646278640911107583063192175])) := by
   decide +kernel
-example : go divRem 0 = returns (.int u128 36319607808179287520) := by decide +kernel
-example : go smallChecks 0 = returns (.tup [.int u16 60209, .int u16 654]) := by decide +kernel
-example : go tupleStruct 0 = returns (.int i64 22) := by decide +kernel
-example : go structOption 0 = returns (.int u64 49) := by decide +kernel
-example : go u128Math 0 = returns (.int u128 402969124290185155160749) := by decide +kernel
+example : go divRem 1 = returns (.int u128 36319607808179287520) := by decide +kernel
+example : go smallChecks 1 = returns (.tup [.int u16 60209, .int u16 654]) := by decide +kernel
+example : go tupleStruct 1 = returns (.int i64 22) := by decide +kernel
+example : go structOption 1 = returns (.int u64 49) := by decide +kernel
+example : go u128Math 1 = returns (.int u128 402969124290185155160749) := by decide +kernel
 
 /-! The helpers panic with the data of the operation that fails. -/
 
-example : go smallChecks 1 [.int u16 65535, .int u16 1, .int u8 0, .int u8 0] =
+example : go smallChecks 0 [.int u16 65535, .int u16 1, .int u8 0, .int u8 0] =
     panics "u16_add Overflow" := by decide +kernel
-example : go smallChecks 1 [.int u16 0, .int u16 0, .int u8 0, .int u8 0] =
+example : go smallChecks 0 [.int u16 0, .int u16 0, .int u8 0, .int u8 0] =
     panics "u16_sub Overflow" := by decide +kernel
-example : go tupleStruct 1 [.tup [.int i64 (2 ^ 63 - 1), .int i64 0],
+example : go tupleStruct 0 [.tup [.int i64 (2 ^ 63 - 1), .int i64 0],
     .tup [.int i64 (-1), .int i64 0]] = panics "i64_sub Overflow" := by decide +kernel
-example : go structOption 1 [.tup [.int i64 (-2 ^ 63), .int i64 0]] =
+example : go structOption 0 [.tup [.int i64 (-2 ^ 63), .int i64 0]] =
     panics "i64_neg Underflow" := by decide +kernel
 
 /-! ## Evaluation order -/
@@ -276,7 +276,7 @@ example : onI8 (.divRem i8) (pair i8) [1, 0] = isStuck ∧
     onI8 (.div i8) (.int i8) [1, 0] = panics "Division by 0" := by decide +kernel
 /-- Arrays have no silent equality, and `u8` does not convert into `i8` without a test. -/
 example : (Prim.eq (.arr .felt)).sig = none ∧ (Prim.into u8 i8).sig = none ∧
-    (Prim.into u8 i16).sig.isSome ∧ (Prim.overflowing .add i8).sig = none := by decide +kernel
+    (Prim.into u8 i16).sig.isSome ∧ (Prim.overflowing .mul i8).sig = none := by decide +kernel
 
 /-! ## Outcomes stay apart -/
 
@@ -312,8 +312,8 @@ wrong width, an argument of the wrong width, an argument out of range and a miss
 example : go (single .felt (fadd (f 1) (n u16 1))) 0 = isStuck := by decide +kernel
 example : go (single .felt (brk (f 1))) 0 = isStuck := by decide +kernel
 example : go (single (.int u8) (n u16 1)) 0 = isStuck := by decide +kernel
-example : go panicPath 1 [.int u16 1, .int u32 1] = isStuck := by decide +kernel
-example : go panicPath 1 [.int u32 (2 ^ 32), .int u32 1] = isStuck := by decide +kernel
+example : go panicPath 0 [.int u16 1, .int u32 1] = isStuck := by decide +kernel
+example : go panicPath 0 [.int u32 (2 ^ 32), .int u32 1] = isStuck := by decide +kernel
 example : go panicPath 2 = isStuck := by decide +kernel
 
 /-- An entry may take `ref` parameters, and their final values are observed. -/
@@ -349,7 +349,7 @@ theorem checked_div_ops {a b : Int} (ha : u32.has a = true) (hb : u32.has b = tr
 
 /-- `checked_div` on all arguments, by one symbolic run. -/
 theorem checked_div_run {a b : Int} (ha : u32.has a = true) (hb : u32.has b = true) :
-    go panicPath 1 [.int u32 a, .int u32 b] none 8 = if b = 0 then panics "division by zero"
+    go panicPath 0 [.int u32 a, .int u32 b] none 8 = if b = 0 then panics "division by zero"
       else returns (.int u32 (a.tdiv b)) := by
   obtain ⟨equal, negate, test, divide⟩ := checked_div_ops ha hb
   have args : Ty.hasAll [.int u32, .int u32] [.int u32 a, .int u32 b] = true := by
@@ -373,21 +373,21 @@ theorem checked_div_run {a b : Int} (ha : u32.has a = true) (hb : u32.has b = tr
 
 /-- Every admitted invocation of `panic_path`: `main`, and `checked_div` on two `u32`. -/
 theorem panic_path_domain {i : Invocation} (h : panicPath.admits .unmetered i = true) :
-    i = ⟨0, [], [], 0⟩ ∨ ∃ a b, u32.has a = true ∧ u32.has b = true ∧
-      i = ⟨1, [.int u32 a, .int u32 b], [], 0⟩ := by
+    i = ⟨1, [], [], 0⟩ ∨ ∃ a b, u32.has a = true ∧ u32.has b = true ∧
+      i = ⟨0, [.int u32 a, .int u32 b], [], 0⟩ := by
   obtain ⟨entry, args, refs, gas⟩ := i
   match entry with
-  | 0 =>
-    simp only [Program.admits, panicPath, List.getElem?_cons_zero, Bool.true_and,
-      Bool.and_eq_true, beq_iff_eq] at h
+  | 1 =>
+    simp only [Program.admits, panicPath, List.getElem?_cons_zero, List.getElem?_cons_succ,
+      Bool.true_and, Bool.and_eq_true, beq_iff_eq] at h
     obtain ⟨⟨a, r⟩, rfl⟩ := h
     have a := Ty.hasAll_length a
     have r := Ty.hasAll_length r
     simp only [List.length_nil, List.length_eq_zero_iff] at a r
     exact .inl (by rw [a, r])
-  | 1 =>
-    simp only [Program.admits, panicPath, List.getElem?_cons_zero, List.getElem?_cons_succ,
-      Bool.true_and, Bool.and_eq_true, beq_iff_eq] at h
+  | 0 =>
+    simp only [Program.admits, panicPath, List.getElem?_cons_zero, Bool.true_and,
+      Bool.and_eq_true, beq_iff_eq] at h
     obtain ⟨⟨pair, r⟩, rfl⟩ := h
     have r := Ty.hasAll_length r
     simp only [List.length_nil, List.length_eq_zero_iff] at r
@@ -413,7 +413,7 @@ theorem panic_path_ends {i : Invocation} (h : panicPath.admits .unmetered i = tr
 theorem panic_path_defined :
     Source.Defined (panicPath.meaning .unmetered .free) panicPath := by
   refine Program.defined_iff.mpr
-    ⟨⟨⟨0, [], [], 0⟩, by decide +kernel⟩, fun ⟨i, h⟩ stuck => ?_⟩
+    ⟨⟨⟨1, [], [], 0⟩, by decide +kernel⟩, fun ⟨i, h⟩ stuck => ?_⟩
   rcases panic_path_ends h with ⟨_, b⟩ | ⟨_, b⟩
   · exact nomatch stuck.unique b
   · exact nomatch stuck.unique b
@@ -428,7 +428,7 @@ metered program does its work needs a separate statement about sufficient gas. -
 theorem refusing_defined :
     Source.Defined (panicPath.meaning .metered ⟨fun _ => true, fun _ => none, fun _ => 0⟩)
       panicPath :=
-  Program.defined_iff.mpr ⟨⟨⟨0, [], [], 0⟩, by decide +kernel⟩, fun _ stuck =>
+  Program.defined_iff.mpr ⟨⟨⟨1, [], [], 0⟩, by decide +kernel⟩, fun _ stuck =>
     nomatch stuck.unique (.refused rfl)⟩
 
 /-! ## Loops -/

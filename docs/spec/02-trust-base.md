@@ -106,10 +106,18 @@ sites of each route, compared exactly with the receipt.
 [Chapter 20](20-cairo-source-semantics.md) defines a fragment of Cairo source.
 Its values, operation table, core syntax, evaluator, input domain and outcome
 relation are trusted **specification**: an error there changes what a source
-claim means. They add no axiom, trusted assumption or opt-in policy. The
-evidence is a differential run against the pinned 2.22.0 compiler, which
-covers only the inputs tested. No receipt or checker uses this semantics yet,
-and no reader connects it to source bytes.
+claim means. They add no axiom, trusted assumption or opt-in policy.
+
+The same holds for the reader that connects it to source bytes. Its lexer, the
+rule that writes a tree as text (`toks`, with the precedence table) and its
+elaborator are trusted specification. Its parser is not trusted: the tree must
+write back exactly the tokens of the file. The output of the elaborator is typed
+a second time by `Program.check`, which finds ill-typed programs but not a wrong
+program of the right type.
+
+The evidence for both is a differential run against the pinned 2.22.0 compiler,
+which covers only the texts and inputs tested. No receipt or checker uses this
+semantics yet.
 
 ## 2.3 Source review inventory
 

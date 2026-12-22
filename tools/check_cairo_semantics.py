@@ -1,33 +1,45 @@
-"""Compare the Lean semantics of Cairo source with the pinned 2.22.0 compiler.
+"""Compare the Lean semantics and reader of Cairo source with the pinned 2.22.0 compiler.
 
 `check_cairo_semantics.lean` evaluates each corelib operation at the edges of its types, six
 corpus programs and the evaluation-order probes. This driver writes the Cairo text of the
 operations and probes, compiles everything with the oracle, and runs the same calls. It also
-resolves every corelib item that the operation table names. A compile error, a stuck run and an
-unknown function are failures, never skips. Run after `make lean rs`:
+resolves every corelib item that the operation table names. Then the Lean reader gets the same
+texts, every corpus program, texts that Cairo refuses, random programs and mutants of all of
+them. What it accepts must compile and give the same results, and what it calls invalid must not
+compile. A stuck run, a warning in a generated program and an unknown function are failures,
+never skips. Run after `make lean rs corpus`:
 
-  python3 -I tools/check_cairo_semantics.py --oracle rs/target/release/hc-oracle [--items]
+  python3 -I tools/check_cairo_semantics.py --oracle rs/target/release/hc-oracle
+      [--items] [--source-only] [--programs N] [--mutants N] [--seed N]
 """
 
 from __future__ import annotations
 
 import argparse
+from collections import Counter
 from concurrent.futures import ThreadPoolExecutor
+import hashlib
 import json
 import os
 from pathlib import Path
+import random
 import re
 import subprocess
 import sys
 import tempfile
 
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+from check_cairo_semantics_programs import mutant, program  # noqa: E402
+
 ROOT = Path(__file__).resolve().parents[1]
+CORPUS_DIR = ROOT / "build/targets/2.22.0/corpus"
 CORELIB = Path.home() / ".cache/hairy-cairo/cairo-2.22.0/corelib/src"
 VERSION = "2.22.0"
 CORPUS = ("panic_path", "div_rem", "small_checks", "tuple_struct", "struct_option", "u128_math")
 QUALIFIERS = re.compile(r"^(pub(\([a-z]+\))? )?(extern )?")
 
-BINARY = {"add": "+", "sub": "-", "mul": "*", "div": "/", "rem": "%"}
+BINARY = {"add": "+", "sub": "-", "mul": "*", "div": "/", "rem": "%", "and": "&", "or": "|",
+          "xor": "^"}
 COMPARE = {"lt": "<", "le": "<=", "gt": ">", "ge": ">=", "eq": "=="}
 FIXED = {
     "add_felt252": "(a: felt252, b: felt252) -> felt252 { a + b }",
@@ -53,7 +65,9 @@ FIXED = {
     "panic_2": "(a: felt252, b: felt252) { panic(array![a, b]) }",
     "panic_append": "(a: felt252, b: felt252) { let mut d = array![a]; d.append(b); panic(d) }",
 }
-OPERATION_HEAD = """use core::num::traits::{OverflowingAdd, OverflowingSub, OverflowingMul};
+OPERATION_HEAD = """use core::num::traits::{
+    OverflowingAdd, OverflowingMul, OverflowingSub, WideMul, WrappingAdd, WrappingMul, WrappingSub,
+};
 #[derive(Copy, Drop, PartialEq)]
 struct Pair { a: u8, b: bool }
 """
@@ -112,6 +126,48 @@ ORDER = {
                    "let mut s = 0; loop { if x == 5 { break s; } x += 1; s += x; }"),
 }
 
+# Functions of the two tables that use snapshots or `Array::append`, which the reader refuses.
+UNREAD = {"operations/desnap_u8", "operations/panic_append", "order/snapshot_late",
+          "order/desnap_strict"}
+
+BODY = "fn f(mut x: u8) -> u8 {{ {} }}"
+TYPES = """#[derive(Copy, Drop)] struct A { a: u8 }
+#[derive(Copy, Drop)] struct B { a: u8 }
+#[derive(Copy, Drop)] enum E { P: u8, Q }
+"""
+# Programs that break one rule of Cairo. The reader has to say so, and upstream has to refuse them.
+ILLEGAL = [
+    *map(BODY.format, (
+        "x + 1_u16", "x + 256", "-x", "x < 3", "let y = 1; y = 2; x", "let y = 1_u16; y",
+        "if x { 1 } else { 2 }", "if x == 1 { 1 }", "if x == 1 { 1 } else { true }",
+        "x < 3 == true", "x.overflowing_add(1); x",
+        "match Some(x) { Some(y) => y }",
+        "let Some(y) = Some(x); y", "let (y, y) = (x, x); y", "let (y,) = (x, x); y",
+        "break; x", "while x < 3 { break 5; } x", "loop { x }", "f(ref x)", "f(x, x)", "f()",
+        "x()", "Some(x)?", "let y: u8; x", "x = true; x", "x += 1_u16; x", "{ x; }",
+        "x.into()? ", "let y: i8 = x.into(); x", "(x, x) + (x, x)", "5_u7", "'ab'", "x x",
+        "assert(x, 'a'); x", "assert(x == 1); x", "let y: NonZero<u8> = 0; x", "!x", "x.a",
+        "(x == 1) < true", "x + 1; ", "return true;", "let y = 5 / 2; x")),
+    TYPES + "fn f(x: A) -> B { x }",
+    TYPES + "fn f(x: A) -> bool { x == x }",
+    TYPES + "fn f(x: A) -> A { A { b: x.a } }",
+    TYPES + "fn f(x: A) -> A { A {} }",
+    TYPES + "fn f(x: A) -> A { A { a: 1, a: 2 } }",
+    TYPES + "fn f(x: A) -> A { x.a = 1; x }",
+    TYPES + "fn f(x: E) -> u8 { x.a }",
+    TYPES + "fn f(x: E) -> u8 { match x { E::P(y) => y, E::R => 1 } }",
+    TYPES + "fn f(x: E) -> u8 { match x { E::P(y) => y } }",
+    TYPES + "fn f(x: u8) -> E { E::P }",
+    TYPES + "fn f(x: u8) -> E { E::Q(x) }",
+    TYPES + "fn f(x: E) -> bool { if let Some(_) = x { true } else { false } }",
+    TYPES + "fn f(x: u8) { } fn f(x: u8) { }",
+    "fn f(x: u8, x: u8) -> u8 { x }",
+    "fn f(ref x: u8) {} fn g(x: u8) { f(ref x); }",
+    "fn f(ref x: u8) {} fn g(mut x: u8) { f(x); }",
+    "fn f(x: u8) {} fn g(mut x: u8) { f(ref x); }",
+    "#[derive(Copy, Drop, PartialEq)] struct C { a: D } #[derive(Copy, Drop)] struct D { a: u8 }",
+]
+
 
 def require(ok, message):
     if not ok:
@@ -126,7 +182,12 @@ def operation(name):
     if kind == "overflowing":
         op, t = types
         return f"fn {name}(a: {t}, b: {t}) -> ({t}, bool) {{ a.overflowing_{op}(b) }}"
+    if kind == "wrapping":
+        op, t = types
+        return f"fn {name}(a: {t}, b: {t}) -> {t} {{ a.wrapping_{op}(b) }}"
     t = types[0]
+    if kind == "wide":
+        return f"fn {name}(a: {t}, b: {t}) -> {t[0]}{2 * int(t[1:])} {{ a.wide_mul(b) }}"
     if kind in BINARY:
         return f"fn {name}(a: {t}, b: {t}) -> {t} {{ a {BINARY[kind]} b }}"
     if kind in COMPARE:
@@ -176,61 +237,241 @@ def run(oracle, sierra, call):
     return result["status"], result["values"]
 
 
+def compiles(oracle, path):
+    """`ok`, `warned` or `refused`, and the first message. A warning means a legal program."""
+    done = subprocess.run([oracle, "compile", "--no-gas", "-o", f"{path.stem}.json", path.name],
+                          cwd=path.parent, capture_output=True, text=True, timeout=300)
+    if done.returncode == 0:
+        return "ok", ""
+    messages = re.findall(r"\b(error|warning)((?:\[E\d+\])?: .*)", done.stderr)
+    require(messages, f"{path.name}: the oracle failed without a diagnostic: {done.stderr[:300]}")
+    if all(kind == "warning" for kind, _ in messages):
+        return "warned", messages[0][1]
+    return "refused", next(text for kind, text in messages if kind == "error")
+
+
+def lean(*args):
+    """The JSON lines of the Lean side."""
+    text = subprocess.check_output(
+        ["lake", "env", "lean", "-DwarningAsError=true", "--run",
+         ROOT / "tools/check_cairo_semantics.lean", *map(str, args)], cwd=ROOT / "spec", text=True)
+    return [json.loads(line) for line in text.splitlines()]
+
+
+def read_files(paths, cap, fuel):
+    """The verdict of the reader and the settled calls for each file."""
+    verdicts, calls, unsettled = {}, {}, 0
+    # Long argument lists are cut, because the system limits a command line.
+    for start in range(0, len(paths), 200):
+        for row in lean("files", cap, fuel, *paths[start:start + 200]):
+            if "file" in row:
+                verdicts[row["file"]] = (row["verdict"], row["reason"])
+                calls[row["file"]] = []
+            elif row["status"] == "unsettled":
+                unsettled += 1
+            else:
+                calls[row["unit"]].append(row)
+    require(set(verdicts) == set(map(str, paths)), "the reader skipped a file")
+    return verdicts, calls, unsettled
+
+
+def judge(oracle, paths, cap, fuel, jobs):
+    """Reads files and compares the verdicts and all settled calls with the oracle."""
+    verdicts, calls, unsettled = read_files(paths, cap, fuel)
+
+    def one(path):
+        kind, reason = verdicts[str(path)]
+        if kind == "unsupported":
+            return kind, 0, 0, []
+        if kind == "mismatch":
+            return kind, 0, 0, [f"{path.name}: the reader contradicts itself: {reason}"]
+        upstream, message = compiles(oracle, path)
+        if kind == "invalid":
+            bad = []
+            if upstream != "refused":
+                bad = [f"{path.name}: invalid ({reason}), but compiles"]
+            return kind, 0, 0, bad
+        if upstream != "ok":
+            bad = [] if upstream == "warned" else [f"{path.name}: read, but refused: {message}"]
+            return upstream, 0, 0, bad
+        bad, panics = [], 0
+        for call in calls[str(path)]:
+            observed = run(oracle, path.with_suffix(".json"), call)
+            panics += observed[0] == "panic"
+            if differs(call, observed):
+                bad.append(f"{path.name}::{call['name']}({', '.join(call['args'])}): Lean "
+                           f"{call['status']} {call['values']}, Cairo {observed[0]} {observed[1]}")
+        return "accepted", len(calls[str(path)]), panics, bad
+
+    with ThreadPoolExecutor(jobs) as pool:
+        results = list(pool.map(one, paths))
+    kinds = Counter(r[0] for r in results)
+    bad = [m for r in results for m in r[3]]
+    line = (f"{kinds['accepted']} accepted, {kinds['warned']} accepted with warnings, "
+            f"{kinds['unsupported']} unsupported, {kinds['invalid']} invalid, "
+            f"{len(bad)} mismatches; "
+            f"{sum(r[1] for r in results)} calls, {sum(r[2] for r in results)} panics, "
+            f"{unsettled} calls without a result in the fuel")
+    return verdicts, line, bad
+
+
 def differs(call, observed):
     return (call["status"], call["values"]) != observed
 
 
-def main():
-    parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--oracle", type=Path, default=ROOT / "rs/target/release/hc-oracle")
-    parser.add_argument("--items", action="store_true", help="print the corelib line of each item")
-    args = parser.parse_args()
-    oracle = args.oracle.resolve()
-    version = subprocess.check_output([oracle, "version"], text=True)
-    require(VERSION in version, f"the oracle is {version.strip()}, expected {VERSION}")
-
-    rows = [json.loads(line) for line in subprocess.check_output(
-        ["lake", "env", "lean", "-DwarningAsError=true", "--run",
-         ROOT / "tools/check_cairo_semantics.lean"], cwd=ROOT / "spec", text=True).splitlines()]
+def check_tables(oracle, tmp, jobs, show_items):
+    """The programs written by hand: operations, corpus helpers and order probes."""
+    rows = lean("table")
     items = [row for row in rows if "item" in row]
     calls = [row for row in rows if "unit" in row]
+    for row in rows:
+        if "embedded" in row:
+            path = CORPUS_DIR / row["embedded"] / "program.cairo"
+            require(row["text"] == path.read_text(encoding="utf-8"),
+                    f"SourceExamples.lean has another text than {path.relative_to(ROOT)}")
     found = check_items(items)
-    if args.items:
+    if show_items:
         for (file, text), line in sorted(found.items(), key=lambda x: (x[0][0], x[1])):
             print(f"{file}:{line}: {text}")
 
     names = {unit: list(dict.fromkeys(c["name"] for c in calls if c["unit"] == unit))
              for unit in ("operations", "order", *CORPUS)}
     require(set(names["order"]) == set(ORDER), "the probes differ between Lean and this tool")
-    sources = {
-        "operations": OPERATION_HEAD + "\n".join(map(operation, names["operations"])) + "\n",
-        "order": ORDER_HEAD + "".join(
-            f"fn {name}(mut x: felt252) -> {out} {{ {body} }}\n"
-            for name, (out, body) in ORDER.items()),
-        **{unit: (ROOT / "conformance/corpus" / unit / "program.cairo").read_text(encoding="utf-8")
-           for unit in CORPUS},
+    texts = {
+        "operations": (OPERATION_HEAD, {n: operation(n) + "\n" for n in names["operations"]}),
+        "order": (ORDER_HEAD, {n: f"fn {n}(mut x: felt252) -> {out} {{ {body} }}\n"
+                               for n, (out, body) in ORDER.items()}),
     }
-    jobs = int(os.environ.get("HC_CHECK_JOBS", "2"))
-    with tempfile.TemporaryDirectory() as tmp:
-        for unit, text in sources.items():
-            (Path(tmp) / f"{unit}.cairo").write_text(text, encoding="utf-8")
-            subprocess.run([oracle, "compile", "--no-gas", "-o", f"{unit}.json", f"{unit}.cairo"],
-                           cwd=tmp, check=True, timeout=300)
-        with ThreadPoolExecutor(jobs) as pool:
-            observed = list(pool.map(
-                lambda c: run(oracle, Path(tmp) / f"{c['unit']}.json", c), calls))
-    bad = [(c, o) for c, o in zip(calls, observed) if differs(c, o)]
-    for call, result in bad[:20]:
-        print(f"[CAIRO-SEM] {call['unit']}::{call['name']}({', '.join(call['args'])}): "
-              f"Lean {call['status']} {call['values']}, Cairo {result[0]} {result[1]}")
+    sources = {unit: head + "".join(fns.values()) for unit, (head, fns) in texts.items()}
+    for unit in CORPUS:
+        path = CORPUS_DIR / unit / "program.cairo"
+        sources[unit] = path.read_text(encoding="utf-8")
+        texts[unit] = (sources[unit], dict.fromkeys(names[unit], ""))
+    for unit, (head, fns) in texts.items():
+        (tmp / unit).mkdir()
+        for name, text in fns.items():
+            (tmp / unit / f"{name}.cairo").write_text(head + text, encoding="utf-8")
+    read = lean("texts", tmp)
+    refused = {row["file"] for row in read if row["verdict"] != "accepted"}
+    require(refused == UNREAD, f"the reader refuses {sorted(refused ^ UNREAD)[:5]} unexpectedly")
+
+    for unit, text in sources.items():
+        (tmp / f"{unit}.cairo").write_text(text, encoding="utf-8")
+        verdict, message = compiles(oracle, tmp / f"{unit}.cairo")
+        require(verdict == "ok", f"{unit} does not compile: {message}")
+    with ThreadPoolExecutor(jobs) as pool:
+        observed = list(pool.map(lambda c: run(oracle, tmp / f"{c['unit']}.json", c), calls))
+    bad = [f"{c['unit']}::{c['name']}({', '.join(c['args'])}): Lean {c['status']} {c['values']}, "
+           f"Cairo {o[0]} {o[1]}" for c, o in zip(calls, observed) if differs(c, o)]
     # The comparison must notice an answer that reads tuples strictly from left to right.
     probe = next(k for k, c in enumerate(calls)
                  if c["name"] == "tuple_place" and c["args"] == ["1"])
     require(differs({**calls[probe], "values": ["1", "7"]}, observed[probe]),
             "the comparison accepts a strict tuple")
     panics = sum(status == "panic" for status, _ in observed)
-    print(f"{len(calls)} calls of {len({(c['unit'], c['name']) for c in calls})} functions, "
-          f"{panics} panics, {len(found)} corelib items, {len(bad)} mismatches")
+    functions = {(c["unit"], c["name"]) for c in calls}
+    print(f"tables: {len(calls)} calls of {len(functions)} functions, "
+          f"{panics} panics, {len(found)} corelib items, {len(read) - len(refused)} texts read, "
+          f"{len(bad)} mismatches", flush=True)
+    return bad
+
+
+def check_corpus(oracle, tmp, jobs, show):
+    """Every corpus program: verdict, helpers on sampled inputs, and the pinned result of `main`."""
+    pins = {}
+    for line in (ROOT / "conformance/profiles/2.22.0/MANIFEST.sha256").read_text().splitlines():
+        digest, name = line.split(maxsplit=1)
+        pins[name] = digest
+    names = {p.name for p in (ROOT / "conformance/corpus").iterdir() if p.is_dir()}
+    for name in names:
+        for part in ("program.cairo", "run.json"):
+            digest = hashlib.sha256((CORPUS_DIR / name / part).read_bytes()).hexdigest()
+            require(pins.get(f"{name}/{part}") == digest, f"{name}/{part} is not the pinned file")
+    paths = []
+    for source in sorted(CORPUS_DIR / name / "program.cairo" for name in names):
+        paths.append(tmp / f"{source.parent.name}.cairo")
+        paths[-1].write_bytes(source.read_bytes())
+    verdicts, line, bad = judge(oracle, paths, 60, 4000, jobs)
+    _, calls, _ = read_files([p for p in paths if verdicts[str(p)][0] == "accepted"], 1, 4000)
+    for path, rows in calls.items():
+        name = Path(path).stem
+        pinned = json.loads((CORPUS_DIR / name / "run.json").read_text(encoding="utf-8"))
+        entry = next((r for r in rows if r["name"] == "main"), None)
+        require(entry is not None, f"{name}: `main` has no result in the fuel")
+        if differs(entry, (pinned["status"], pinned["values"])):
+            bad.append(f"{name}: `main` differs from the pinned run")
+    for path, (kind, reason) in verdicts.items():
+        if show or kind in ("invalid", "mismatch"):
+            print(f"  {Path(path).stem}: {kind}{': ' * bool(reason)}{reason}")
+        if kind == "invalid":
+            bad.append(f"{Path(path).stem}: a corpus program is called invalid: {reason}")
+    print(f"corpus: {line}", flush=True)
+    return bad, [p for p in paths if verdicts[str(p)][0] == "accepted"]
+
+
+def write_all(folder, texts):
+    folder.mkdir()
+    paths = [folder / f"p{k}.cairo" for k in range(len(texts))]
+    for path, text in zip(paths, texts):
+        path.write_text(text, encoding="utf-8")
+    return paths
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--oracle", type=Path, default=ROOT / "rs/target/release/hc-oracle")
+    parser.add_argument("--items", action="store_true", help="print the corelib line of each item")
+    parser.add_argument("--verdicts", action="store_true",
+                        help="print the verdict on each corpus file, and generated texts that fail")
+    parser.add_argument("--source-only", action="store_true", help="skip the tables")
+    parser.add_argument("--programs", type=int, default=60, help="number of random programs")
+    parser.add_argument("--mutants", type=int, default=300, help="number of mutants")
+    parser.add_argument("--seed", type=int, default=0)
+    args = parser.parse_args()
+    oracle = args.oracle.resolve()
+    version = subprocess.check_output([oracle, "version"], text=True)
+    require(VERSION in version, f"the oracle is {version.strip()}, expected {VERSION}")
+    jobs = int(os.environ.get("HC_CHECK_JOBS", "2"))
+
+    with tempfile.TemporaryDirectory() as folder:
+        tmp = Path(folder)
+        for part in ("tables", "corpus"):
+            (tmp / part).mkdir()
+        bad = [] if args.source_only else check_tables(oracle, tmp / "tables", jobs, args.items)
+        trees = lean("trees")[0]
+        print(f"trees: {trees['written']} of {trees['trees']} small trees have a text, "
+              "and no two have the same", flush=True)
+        found, accepted = check_corpus(oracle, tmp / "corpus", jobs, args.verdicts)
+        bad += found
+
+        illegal = write_all(tmp / "illegal", ILLEGAL)
+        verdicts, line, found = judge(oracle, illegal, 1, 100, jobs)
+        for path, text in zip(illegal, ILLEGAL):
+            if verdicts[str(path)][0] != "invalid":
+                found.append(f"{text!r}: {verdicts[str(path)]}, expected invalid")
+        print(f"illegal programs: {line}", flush=True)
+        bad += found
+
+        texts = [program(random.Random(f"{args.seed}/{k}")) for k in range(args.programs)]
+        generated = write_all(tmp / "generated", texts)
+        verdicts, line, found = judge(oracle, generated, 8, 3000, jobs)
+        found += [f"{Path(p).name}: a random program is {v}" for p, v in verdicts.items()
+                  if v[0] != "accepted"]
+        print(f"random programs: {line}", flush=True)
+        bad += found
+
+        parents = [p.read_text(encoding="utf-8") for p in accepted + generated]
+        rng = random.Random(f"{args.seed}/mutants")
+        mutants = [mutant(rng, rng.choice(parents)) for _ in range(args.mutants)] if parents else []
+        _, line, found = judge(oracle, write_all(tmp / "mutants", mutants), 4, 2000, jobs)
+        print(f"mutants: {line}", flush=True)
+        bad += found
+        for message in bad[:20]:
+            print(f"[CAIRO-SEM] {message}")
+            stem = message.split(".cairo")[0]
+            for kind in ("generated", "mutants"):
+                if (tmp / kind / f"{stem}.cairo").exists() and args.verdicts:
+                    print((tmp / kind / f"{stem}.cairo").read_text(encoding="utf-8"))
     return 1 if bad else 0
 
 

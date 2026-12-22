@@ -65,8 +65,15 @@ inductive Prim where
   | divRem (t : IntTy)
   /-- Unary `-` on signed integers. -/
   | neg (t : IntTy)
-  /-- `overflowing_add`, `overflowing_sub` and `overflowing_mul` on unsigned integers. -/
+  /-- `overflowing_add`, `overflowing_sub` and `overflowing_mul`. Signed integers have no
+  `overflowing_mul`. -/
   | overflowing (o : Ar) (t : IntTy)
+  /-- `wrapping_add`, `wrapping_sub` and `wrapping_mul`, for the same types. -/
+  | wrapping (o : Ar) (t : IntTy)
+  /-- `wide_mul` into the integer of twice the width. -/
+  | wideMul (t : IntTy)
+  /-- `&`, `|` and `^` on unsigned integers. -/
+  | bit (o : BoolOp) (t : IntTy)
   /-- Order tests on integers. -/
   | cmp (c : Cmp) (t : IntTy)
   /-- `+`, `-` and `*` on `felt252`. -/
@@ -115,12 +122,22 @@ inductive Prim where
 
 /-! ## Signatures -/
 
+/-- The integer type of twice the width. -/
+def IntTy.double (t : IntTy) : Option IntTy :=
+  match t.width with
+  | .w8 => some ⟨t.signed, .w16⟩ | .w16 => some ⟨t.signed, .w32⟩ | .w32 => some ⟨t.signed, .w64⟩
+  | .w64 => some ⟨t.signed, .w128⟩ | .w128 => none
+
 /-- Operand types and result type. An operation that Cairo does not have gives `none`. -/
 def Prim.sig : Prim → Option (List Ty × Ty)
   | .ar _ t | .div t | .rem t => some ([.int t, .int t], .int t)
   | .divRem t => some ([.int t, .nonzero t], .tup [.int t, .int t])
   | .neg t => if t.signed then some ([.int t], .int t) else none
-  | .overflowing _ t => if t.signed then none else some ([.int t, .int t], .tup [.int t, .bool])
+  | .overflowing o t => if t.signed ∧ o = .mul then none
+      else some ([.int t, .int t], .tup [.int t, .bool])
+  | .wrapping o t => if t.signed ∧ o = .mul then none else some ([.int t, .int t], .int t)
+  | .wideMul t => t.double.map fun w => ([.int t, .int t], .int w)
+  | .bit _ t => if t.signed then none else some ([.int t, .int t], .int t)
   | .cmp _ t => some ([.int t, .int t], .bool)
   | .feltAr _ => some ([.felt, .felt], .felt)
   | .feltNeg => some ([.felt], .felt)
@@ -173,6 +190,13 @@ def Cmp.eval : Cmp → Int → Int → Bool
 def BoolOp.eval : BoolOp → Bool → Bool → Bool
   | .and => (· && ·) | .or => (· || ·) | .xor => (· != ·)
 
+/-- The bitwise function. -/
+def BoolOp.evalNat : BoolOp → Nat → Nat → Nat
+  | .and => (· &&& ·) | .or => (· ||| ·) | .xor => (· ^^^ ·)
+
+/-- The value of the type that agrees with `r` modulo the size of the type. -/
+def IntTy.wrap (t : IntTy) (r : Int) : Int := (r - t.lo) % ((2 ^ t.width.bits : Nat) : Int) + t.lo
+
 /-- The name in Cairo source. -/
 def IntTy.name (t : IntTy) : String :=
   (if t.signed then "i" else "u") ++ match t.width with
@@ -222,8 +246,11 @@ def Prim.row : Prim → List Val → Reply
   | .divRem t, [.int _ a, .int _ b] => divided t a b fun q r => .tup [.int t q, .int t r]
   | .neg t, [.int _ a] => checked t (-a) (t.name ++ "_neg Underflow")
   | .overflowing o t, [.int _ a, .int _ b] =>
-      .value (.tup [.int t (o.eval a b % ((2 ^ t.width.bits : Nat) : Int)),
-        .bool (!t.has (o.eval a b))])
+      .value (.tup [.int t (t.wrap (o.eval a b)), .bool (!t.has (o.eval a b))])
+  | .wrapping o t, [.int _ a, .int _ b] => .value (.int t (t.wrap (o.eval a b)))
+  | .wideMul t, [.int _ a, .int _ b] =>
+      match t.double with | some w => .value (.int w (a * b)) | none => .stuck
+  | .bit o t, [.int _ a, .int _ b] => .value (.int t (o.evalNat a.toNat b.toNat))
   | .cmp c _, [.int _ a, .int _ b] => .value (.bool (c.eval a b))
   | .feltAr o, [.felt a, .felt b] => .value (.felt (o.evalFelt a b))
   | .feltNeg, [.felt a] => .value (.felt (0 - a))
@@ -276,6 +303,10 @@ def IntTy.implName (t : IntTy) : String :=
 def Ar.traitName : Ar → String
   | .add => "Add" | .sub => "Sub" | .mul => "Mul"
 
+/-- The trait of a bitwise operation. -/
+def BoolOp.traitName : BoolOp → String
+  | .and => "BitAnd" | .or => "BitOr" | .xor => "BitXor"
+
 /-- An item of `integer.cairo`. -/
 def intItem (text : String) : Item := ⟨"integer.cairo", text⟩
 
@@ -311,17 +342,27 @@ def Prim.upstream : Prim → List Item
         intItem "impl DivRemImpl<"]
       else [intItem s!"impl {t.implName}DivRem of DivRem<{t.name}>"]
   | .neg t => [intItem s!"impl {t.implName}Neg of Neg<{t.name}>"]
-  | .overflowing o t =>
-      [intItem s!"impl {t.implName}Overflowing{o.traitName} of crate::num::traits::"]
+  | .overflowing o t => if t.signed then
+        [intItem s!"impl {t.implName}Overflowing{o.traitName} = signed_int_impls::",
+          intItem s!"pub impl Overflowing{o.traitName}Impl<"]
+      else [intItem s!"impl {t.implName}Overflowing{o.traitName} of crate::num::traits::"]
+  | .wrapping o t => if t.signed then
+        [intItem s!"impl {t.implName}Wrapping{o.traitName} = signed_int_impls::",
+          intItem s!"pub impl Wrapping{o.traitName}Impl<"]
+      else [intItem s!"impl {t.implName}Wrapping{o.traitName} = crate::num::traits::",
+        ⟨"num/traits/ops/wrapping.cairo", s!"pub(crate) impl TWrapping{o.traitName}<"⟩]
+  | .wideMul t => [⟨"num/traits/ops/widemul.cairo",
+      s!"impl WideMul{t.implName} of WideMul<{t.name}, {t.name}>"⟩]
+  | .bit o t =>
+      let path := if t.width = .w128 then "crate::traits::" else ""
+      [intItem s!"impl {t.implName}{o.traitName} of {path}{o.traitName}<{t.name}>"]
   | .cmp _ t => [intItem s!"impl {t.implName}PartialOrd of PartialOrd<{t.name}>",
       ⟨"traits.cairo", "pub trait PartialOrd<T>"⟩]
   | .feltAr o => [⟨"lib.cairo", s!"impl Felt252{o.traitName} of {o.traitName}<felt252>"⟩]
   | .feltNeg => [⟨"lib.cairo", "impl Felt252Neg of Neg<felt252>"⟩]
   | .eq t => t.eqItems
   | .not => [⟨"lib.cairo", "impl BoolNot of Not<bool>"⟩]
-  | .boolOp .and => [⟨"lib.cairo", "impl BoolBitAnd of BitAnd<bool>"⟩]
-  | .boolOp .or => [⟨"lib.cairo", "impl BoolBitOr of BitOr<bool>"⟩]
-  | .boolOp .xor => [⟨"lib.cairo", "impl BoolBitXor of BitXor<bool>"⟩]
+  | .boolOp o => [⟨"lib.cairo", s!"impl Bool{o.traitName} of {o.traitName}<bool>"⟩]
   | .into a b =>
       [intItem s!"impl Upcastable{a.implName}{b.implName} of Upcastable<{a.name}, {b.name}>;",
         intItem "impl UpcastableInto<From, To"]
@@ -468,13 +509,40 @@ theorem Val.option_typed {t : Ty} {o : Option Val} (h : ∀ v, o = some v → t.
   | none => rfl
   | some v => exact Ty.has_option_iff.mpr (.inr ⟨v, rfl, h v rfl⟩)
 
-theorem IntTy.has_wrap {t : IntTy} (h : t.signed = false) (r : Int) :
-    t.has (r % ((2 ^ t.width.bits : Nat) : Int)) = true := by
+theorem IntTy.has_wrap (t : IntTy) (r : Int) : t.has (t.wrap r) = true := by
   have pos : (0 : Int) < ((2 ^ t.width.bits : Nat) : Int) := by
     exact_mod_cast Nat.two_pow_pos _
-  have x := Int.emod_nonneg r (Int.ne_of_gt pos)
-  have y := Int.emod_lt_of_pos r pos
-  rw [IntTy.has_iff]; simp only [IntTy.lo, IntTy.hi, h, Bool.false_eq_true, ite_false]
+  have x := Int.emod_nonneg (r - t.lo) (Int.ne_of_gt pos)
+  have y := Int.emod_lt_of_pos (r - t.lo) pos
+  have size : t.hi = t.lo + ((2 ^ t.width.bits : Nat) : Int) - 1 := by
+    obtain ⟨s, w⟩ := t; cases s <;> cases w <;> decide
+  rw [IntTy.has_iff, IntTy.wrap]; omega
+
+theorem IntTy.has_double {t w : IntTy} (d : t.double = some w) {a b : Int} (ha : t.has a = true)
+    (hb : t.has b = true) : w.has (a * b) = true := by
+  rw [IntTy.has_iff] at *
+  have size : (a * b).natAbs = a.natAbs * b.natAbs := Int.natAbs_mul a b
+  have bound := Nat.mul_le_mul (show a.natAbs ≤ max t.lo.natAbs t.hi.natAbs by omega)
+    (show b.natAbs ≤ max t.lo.natAbs t.hi.natAbs by omega)
+  have sign : t.signed = false → 0 ≤ a * b := fun u => by
+    have z : t.lo = 0 := by simp [IntTy.lo, u]
+    exact Int.mul_nonneg (by omega) (by omega)
+  rw [← size] at bound
+  obtain ⟨s, v⟩ := t
+  cases s <;> cases v <;> cases d <;>
+    simp [IntTy.lo, IntTy.hi, Width.bits] at bound sign ⊢ <;> omega
+
+theorem IntTy.has_bit {t : IntTy} (u : t.signed = false) (o : BoolOp) {a b : Int}
+    (ha : t.has a = true) (hb : t.has b = true) : t.has (o.evalNat a.toNat b.toNat) = true := by
+  rw [IntTy.has_iff] at *
+  simp only [IntTy.lo, IntTy.hi, u, Bool.false_eq_true, ite_false] at *
+  have x : a.toNat < 2 ^ t.width.bits := by omega
+  have y : b.toNat < 2 ^ t.width.bits := by omega
+  have r : o.evalNat a.toNat b.toNat < 2 ^ t.width.bits := by
+    cases o
+    · exact Nat.and_lt_two_pow _ y
+    · exact Nat.or_lt_two_pow x y
+    · exact Nat.xor_lt_two_pow x y
   omega
 
 /-- Reduces a list typing hypothesis to one equation for each operand. -/
@@ -540,14 +608,31 @@ theorem Prim.row_typed (p : Prim) {ts : List Ty} {out : Ty} (s : p.sig = some (t
     obtain ⟨a, rfl, _⟩ := Ty.has_int x
     exact checked_typed _ _ _
   case overflowing o t =>
-    obtain ⟨u, rfl, rfl⟩ := s
+    obtain ⟨_, rfl, rfl⟩ := s
     obtain ⟨_, _, rfl, x, y⟩ := Ty.hasAll_two h
     obtain ⟨a, rfl, _⟩ := Ty.has_int x
     obtain ⟨b, rfl, _⟩ := Ty.has_int y
-    have wrapped : (Ty.int t).has (.int t (o.eval a b % ((2 ^ t.width.bits : Nat) : Int))) := by
-      simp only [Ty.has, decide_true, Bool.true_and]; exact IntTy.has_wrap u _
-    simp only [Prim.row, Reply.Typed, Ty.has, Ty.hasAll] at wrapped ⊢
-    rw [wrapped]; simpa [Ty.has] using Ty.has_bool (!t.has (o.eval a b))
+    have flag := Ty.has_bool (!t.has (o.eval a b))
+    simp only [Prim.row, Reply.Typed, Ty.has, Ty.hasAll, IntTy.has_wrap] at flag ⊢
+    simpa using flag
+  case wrapping o t =>
+    obtain ⟨_, rfl, rfl⟩ := s
+    obtain ⟨_, _, rfl, x, y⟩ := Ty.hasAll_two h
+    obtain ⟨a, rfl, _⟩ := Ty.has_int x
+    obtain ⟨b, rfl, _⟩ := Ty.has_int y
+    simp [Prim.row, Reply.Typed, Ty.has, IntTy.has_wrap]
+  case wideMul t =>
+    obtain ⟨w, d, rfl, rfl⟩ := s
+    obtain ⟨_, _, rfl, x, y⟩ := Ty.hasAll_two h
+    obtain ⟨a, rfl, ha⟩ := Ty.has_int x
+    obtain ⟨b, rfl, hb⟩ := Ty.has_int y
+    simp [Prim.row, d, Reply.Typed, Ty.has, IntTy.has_double d ha hb]
+  case bit o t =>
+    obtain ⟨u, rfl, rfl⟩ := s
+    obtain ⟨_, _, rfl, x, y⟩ := Ty.hasAll_two h
+    obtain ⟨a, rfl, ha⟩ := Ty.has_int x
+    obtain ⟨b, rfl, hb⟩ := Ty.has_int y
+    simp [Prim.row, Reply.Typed, Ty.has, IntTy.has_bit u o ha hb]
   case cmp c t =>
     obtain ⟨rfl, rfl⟩ := s
     obtain ⟨_, _, rfl, x, y⟩ := Ty.hasAll_two h

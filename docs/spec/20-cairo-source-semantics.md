@@ -1,9 +1,9 @@
 # 20 Cairo source semantics
 
-**Status on 21 December 2026.** Stage 1 of 3, for Cairo 2.22.0. Lean has a typed core
-language, one evaluator and the relation that says what a program may show. There is
-no reader yet, so **no theorem here is about source bytes**. The programs in
-[Examples](../../spec/HairyCairoSpec/Cairo/Examples.lean) are transcribed by hand.
+**Status on 21 December 2026.** Stage 2 of 3, for Cairo 2.22.0. Lean has a typed core
+language, one evaluator, the relation that says what a program may show, and a reader from
+the bytes of a file to the core. `meaning` is the source semantics of those bytes. The reader
+is **specification**: that it agrees with the upstream compiler is tested, not proved (20.7).
 No release count changes. [Chapter 17](17-source-assurance.md) defines the contract,
 and issue 46 tracks the end-to-end theorem.
 
@@ -17,13 +17,21 @@ and issue 46 tracks the end-to-end theorem.
 | [Eval](../../spec/HairyCairoSpec/Cairo/Eval.lean) | `step`, `eval` | Trusted specification |
 | [Laws](../../spec/HairyCairoSpec/Cairo/Laws.lean) | Fuel, the equation without fuel, gas | Theorems |
 | [Meaning](../../spec/HairyCairoSpec/Cairo/Meaning.lean) | `Behaves`, `Tariff`, `Program.meaning` | Trusted specification, with theorems |
-| [Examples](../../spec/HairyCairoSpec/Cairo/Examples.lean) | Six corpus programs, order probes, controls | Tests |
+| [Surface](../../spec/HairyCairoSpec/Cairo/Surface.lean) | Tokens, trees, precedence, `toks` | Trusted specification |
+| [Lexer](../../spec/HairyCairoSpec/Cairo/Lexer.lean) | Bytes to tokens | Trusted specification, with a proof that no character is lost |
+| [Parser](../../spec/HairyCairoSpec/Cairo/Parser.lean) | Tokens to a tree | Not trusted |
+| [Elaborate](../../spec/HairyCairoSpec/Cairo/Elaborate.lean) | Names, types and the core program | Trusted specification |
+| [Check](../../spec/HairyCairoSpec/Cairo/Check.lean) | Types a core program again | Cross-check, soundness not proved |
+| [Reader](../../spec/HairyCairoSpec/Cairo/Reader.lean) | `read`, `meaning` | Trusted specification, with theorems |
+| [Equal](../../spec/HairyCairoSpec/Cairo/Equal.lean) | Decides equality of programs | Theorems |
+| [Examples](../../spec/HairyCairoSpec/Cairo/Examples.lean) | Six corpus programs written by hand, order probes, controls | Tests |
+| [SourceExamples](../../spec/HairyCairoSpec/Cairo/SourceExamples.lean) | The same six programs from their text, refusals | Tests |
 
 - The integers are `u8` to `u128` and `i8` to `i128`. `usize` is `u32`.
 - A struct is a tuple. An enum value is an index and a payload. `bool`, `Option`, `Result`
   and `never` are enums. `Option::Some`, `Result::Ok` and `false` have index 0.
 - A snapshot `@T` has the values of `T`. `NonZero<T>` has the values of `T` except 0.
-- Two structs with the same field types share one core type. The front end must check their names.
+- Two structs with the same field types share one core type. The elaborator checks their names.
 - The core has literals, places, tuples, structs, operations, calls with `ref` arguments,
   `match`, `let`, sequences, assignment, `loop`, `break`, `continue` and `return`.
 - `if`, `while`, `&&`, `||` and `?` are `match` and jumps in the core.
@@ -70,12 +78,12 @@ The evaluator has the same rule, as `Opd`:
 | Struct field | At once, in written order. Fields from `..base` come last. | `mod.rs:1822` |
 | `*` on a snapshot | At once | `mod.rs:1221` |
 | `match` and `if` | The scrutinee before the arms, and the result at the end of the arm | `mod.rs:574` |
-| `let`, assignment, `break`, `return` | At once, after the right side has run | observed, 20.6 |
+| `let`, assignment, `break`, `return` | At once, after the right side has run | observed, 20.7 |
 
-`x += e` runs `e` first and then reads `x`. The front end must write it that way in the core.
+`x += e` runs `e` first and then reads `x`. The elaborator writes it that way in the core.
 
 **Known difference.** Extern functions that return an enum are deferred further by upstream
-(`LoweredExpr::ExternEnum`). The core has no such calls, and a reader has to refuse them.
+(`LoweredExpr::ExternEnum`). The core has no such calls, and the reader refuses them.
 
 ## 20.4 Corelib operations
 
@@ -89,7 +97,10 @@ integers they show the `u8` or `i8` item; the tool finds the item of each width.
 | `div`, `rem` | integers | truncated quotient, remainder with the sign of the dividend | `'Division by 0'`, `'attempt to divide with overflow'` | `integer.cairo:2557`, `2564` |
 | `divRem` | integer and `NonZero` | both | `'attempt to divide with overflow'` | `integer.cairo:423`, `2394` |
 | `neg` | signed | negative | `'i8_neg Underflow'` | `integer.cairo:1969` |
-| `overflowing` | unsigned | wrapped result and a flag | none | `integer.cairo:3073` |
+| `overflowing` | integers, signed ones only `+` and `-` | wrapped result and a flag | none | `integer.cairo:3073` |
+| `wrapping` | like `overflowing` | wrapped result | none | `num/traits/ops/wrapping.cairo` |
+| `wideMul` | 8 to 64 bits | product in twice the width | none | `num/traits/ops/widemul.cairo:63`, `91` |
+| `bit` | unsigned | `&`, `\|`, `^` | none | `integer.cairo:273`, `910` |
 | `cmp` | integers | `bool` | none | `integer.cairo:330`, `traits.cairo:640` |
 | `feltAr`, `feltNeg` | `felt252` | in the field | none | `lib.cairo:156`, `172`, `188`, `202` |
 | `eq` | types without arrays | `bool` | none | `integer.cairo:323`, `lib.cairo:76`, `228`, `tuple.cairo:684`, `zeroable.cairo:129` |
@@ -139,40 +150,120 @@ mode ignores it (`Program.meaning_unmetered`). A tariff that refuses everything 
 `Source.Defined` (`refusing_defined`), so useful metered claims also need a proof that a stated
 budget is enough. That proof is open.
 
-## 20.6 Check against upstream
+## 20.6 The reader
+
+`read` takes the bytes of one file. It gives a core program, or one of three refusals:
+
+| Refusal | Meaning |
+| --- | --- |
+| `unsupported` | The text uses something outside the fragment, which the refusal names. Cairo may accept it |
+| `invalid` | The text breaks a rule of Cairo |
+| `mismatch` | A cross-check inside the reader failed |
+
+1. **Lexer.** Only ASCII. `lex_text` proves that the pieces put together are the file.
+2. **Parser.** It is not trusted. `Reader.lean` writes its tree back with `toks` and compares
+   the tokens with those of the file. A tree that groups operators against the precedence table
+   has no text, so such a parser mistake cannot pass.
+3. **Elaborator.** Every function is elaborated twice. The first run only solves type
+   equations. The second run decides every rule again under that solution, so type
+   inference is not trusted.
+4. **Core check.** `Program.check` types the result independently and recomputes which
+   functions are on a call cycle, because those have a gas site.
+
+| Theorem | Statement |
+| --- | --- |
+| `read_sound` | An accepted file has a tree whose text is the tokens of the file, and the program is its elaboration and passes the core check |
+| `meaning_defined_iff` | `Source.Defined` of the bytes is `Source.Defined` of the program that was read |
+| `refused_undefined` | A refused file satisfies no `Source.Defined` claim |
+| `meaning_unique` | One observation for each input of a file |
+| `read_panic_path` and five more | The reader gives exactly the hand-written program for six corpus texts |
+| `panic_path_source`, `panic_path_source_ends` | `Source.Defined` for the bytes of `panic_path`, and every admitted run returns or panics |
+
+The fragment has functions, `struct` and `enum` with `Copy` and `Drop`, `ref` and `mut`,
+`let` with patterns, `if`, `if let`, `match`, `while`, `loop`, `?`, all operators of
+20.4, conversions, `assert` and `panic(array![..])`. A type without both `Copy` and `Drop` is
+refused, so the reader needs no rule for moves. Names that start with `exter` are refused too,
+because the source lint of this repository reserves the Cairo keyword that starts like that.
+
+**What is not proved about the reader.**
+
+- That no two trees have the same tokens. If two had, the untrusted parser could choose. The
+  tool checks this on small trees only (20.7).
+- That `Program.check` implies that no run is stuck. This is the type soundness of stage 3.
+  `Source.Defined` needs a proof for each program until then.
+- That a call cycle has gas sites exactly where upstream puts them. The reader marks every
+  function on a cycle, which can be more than upstream. Unmetered runs are not affected.
+- That upstream accepts what `read` accepts, and gives it the same meaning. This is tested.
+
+## 20.7 Check against upstream
 
 ```sh
-make lean rs
+make lean rs corpus
 python3 -I tools/check_cairo_semantics.py --oracle rs/target/release/hc-oracle
 ```
 
-The [driver](../../tools/check_cairo_semantics.py) writes Cairo functions for the operations and
-probes, compiles them with the pinned oracle, and runs each function directly with run-time
-arguments. The [Lean side](../../tools/check_cairo_semantics.lean) evaluates the same calls.
-Status and all values must agree. The recorded run on 21 December 2026 gave:
+The [driver](../../tools/check_cairo_semantics.py) runs the same calls with the
+[Lean side](../../tools/check_cairo_semantics.lean) and with programs that the pinned oracle
+compiled. Status and all values must agree. A compile error, a stuck run or a missing file is a
+failure. The recorded runs on 21 December 2026 gave:
 
-> 10443 calls of 328 functions, 1162 panics, 195 corelib items, 0 mismatches
+| Part | Texts | Calls compared | Panics | Mismatches |
+| --- | --- | --- | --- | --- |
+| Tables | 386 functions, 382 of them also read from text, 260 corelib items | 13984 | 1134 | 0 |
+| Corpus | 100 programs: 23 accepted, 77 `unsupported`, 0 `invalid` | 871, and 8 without a result in the fuel | 167 | 0 |
+| Illegal programs | 60, all `invalid` and all refused upstream | | | 0 |
+| Random programs | 400, all accepted | 14611 | 3607 | 0 |
+| Mutants | 6000: 517 accepted, 4641 `unsupported`, 842 `invalid` | 9112, and 16 without a result in the fuel | 2180 | 0 |
+| Trees | 401428 texts of 533178 trees | | | 0 |
 
-- Each operation runs at every width it has, at the edges of the type and near zero.
-- The corpus programs run through `main` and through their helper, with up to 200 inputs.
-- A compile error, a stuck run or a missing result is a failure.
-- The tool also checks that each named corelib item exists exactly once, and that `into` has
-  exactly the pairs of upstream's `Upcastable` table.
-- The tool must also reject one wrong answer, the strict reading of a tuple.
+These are the counts for `--programs 400 --mutants 6000 --seed 3`. In that run one of 61 illegal
+programs was only `unsupported`. It was dropped from the list. The final tool then passed as a whole with its default
+settings, which use 60 random programs and 300 mutants.
+Of the accepted mutants 8 compile only with warnings. The oracle gives no program for those, so
+their calls are not compared. Earlier mutant runs found legal programs that the reader called
+`invalid`, and those cases are now `unsupported`.
 
-Eleven deliberate faults in a scratch copy were all detected by these calls: swapped overflow
-texts, floor division, no check of the least value by -1, an ignored `assert`, `append` at
-the front, no negative felts, strict tuples, late operands, early `ref` reads, no `ref`
-write-back and strict block results. This was a manual run and is not part of the tool. The
-first run missed late operands and strict block results, and new probes now cover them.
+The accepted corpus programs are `bitwise_ops`, `boolean_ops`, `conversions`, `div_rem`,
+`i128_math`, `i128_ops`, `i8_math`, `loop_break`, `loop_sum`, `match_enum`, `mutual_recursion`,
+`panic_path`, `recursion_fib`, `shifts_pow2`, `sint_ops`, `small_checks`, `struct_option`,
+`tuple_struct`, `u128_math`, `u16_math`, `u32_math`, `u64_math` and `u8_math`. The most common
+reasons for a refusal are `for` (15), `extern` (9), explicit type arguments (8), strings in
+double quotes (7) and `u256` (6). `--verdicts` prints the reason for each file.
 
-The comparison is unmetered. It is evidence for the inputs tested, and no proof about upstream.
+- **Tables.** Each operation runs at every width it has, at the edges of the type and near
+  zero, as a function with run-time arguments. The reader gets the same texts and must give
+  the same results as the program written by hand. Four texts use snapshots or
+  `Array::append`, which the reader refuses. Each named corelib item must exist exactly once.
+- **Corpus.** The files are those of the 2.22.0 profile, checked against its manifest. `main`
+  must give the pinned result in `run.json`, and each function without `ref` parameters runs
+  on up to 60 inputs. A call without a result in the fuel is counted and not compared.
+- **Illegal programs.** Each breaks one rule. The reader must say `invalid`, and upstream must
+  refuse it.
+- **Random programs.** The [generator](../../tools/check_cairo_semantics_programs.py) mixes
+  operators without parentheses, siblings that change a variable, patterns, loops, `ref` and
+  conversions. The reader must accept all of them.
+- **Mutants.** One token of an accepted text is removed, doubled, swapped or replaced. What the
+  reader accepts must compile and agree, and what it calls `invalid` must not compile.
+- **Trees.** Every small tree that has a text must come back from the parser unchanged, so no
+  two of them have the same text.
 
-## 20.7 Interfaces
+Thirteen deliberate faults in a scratch copy were all detected without the tables: strict
+tuples, swapped overflow texts, floor division, swapped quotient and remainder, an ignored
+`assert`, lost `ref` results, swapped `&&` and `||`, `x += e` that reads `x` first, wrong
+precedence of `&` and `|` and of `+` and `*`, an ignored last semicolon, no check of `mut`, and
+a `toks` that drops semicolons. This was a manual run and is not part of the tool. The first
+generator missed strict tuples and the early read in `x += e`. Every random program now has
+functions that show these orders and the final `ref` values.
+
+The comparison is unmetered. It is evidence for the texts and inputs tested, and no proof about
+upstream. The tool is not part of `make check` yet.
+
+## 20.8 Interfaces
 
 - **Contract.** `Program.meaning` is a `Source.Semantics` for one fixed program. The source has
   no witness, so its possible and honest observations agree. The quantifier over adversarial
-  witnesses is on the target side of `Source.Preserves`. Static legality is not part of it yet.
+  witnesses is on the target side of `Source.Preserves`. `meaning` is the instance whose programs
+  are source bytes. There `admissible` says that the reader accepts the file.
 - **End-to-end statement.** Its endings carry lists of felts and split differently. The mapping
   must be written once, at that boundary. `outOfGas` becomes a panic with `'Out of gas'`, which
   is what the VM shows. It is not the host's `exhausted`. Values need an encoding that is
@@ -180,12 +271,13 @@ The comparison is unmetered. It is evidence for the inputs tested, and no proof 
 - **Simulation library.** It reports divergence of a machine as a stuck run. Here `diverged` is
   an ending. Only functions that are proved to end can be connected.
 
-## 20.8 Not covered
+## 20.9 Not covered
 
-- Reader, static checker and their proofs (stage 2), type soundness, termination and gas
-  sufficiency (stage 3), and any translation proof to Sierra.
-- `u256`, `NonZero<felt252>`, `felt252_div`, bitwise operations on integers, `wrapping_*`,
-  `checked_*` and `saturating_*`.
+- Type soundness, termination and gas sufficiency (stage 3), and any translation proof to
+  Sierra.
+- `u256`, `NonZero<felt252>`, `felt252_div`, `~`, `Sqrt`, `checked_*` and `saturating_*`.
+- In the reader: snapshots, `extern`, `const`, traits, explicit type arguments, arrays except in
+  `panic`, literal patterns, and code that is never reached.
 - `Drop` and `Destruct` code, moves, generics, closures, dictionaries, `for`, fixed-size arrays,
   indexing, system calls, circuits, and the explicit `withdraw_gas`.
 - `assert!` and `panic!` with formatted text.

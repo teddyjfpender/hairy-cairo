@@ -1,0 +1,268 @@
+import HairyCairoSpec.Cairo.Reader
+import HairyCairoSpec.Cairo.Examples
+import HairyCairoSpec.Cairo.Equal
+
+/-!
+# Source bytes of six corpus programs
+
+Each text below is a corpus file. `tools/check_cairo_semantics.py` compares it with the file. The
+reader gives exactly the core program that `Examples.lean` has written by hand, so the two
+translations check each other, and `panic_path_source` is a statement about the bytes of a file.
+The refusals at the end are controls. The kernel computes everything.
+-/
+
+namespace HairyCairoSpec.Cairo.SourceExamples
+
+open Examples
+
+/-! ## Texts -/
+
+/-- `conformance/corpus/panic_path/program.cairo`. -/
+def panicPathText : String := "// A run that panics: the oracle reports status `panic` and the panic data.
+fn checked_div(a: u32, b: u32) -> u32 {
+    assert(b != 0, 'division by zero');
+    a / b
+}
+
+fn main() -> u32 {
+    checked_div(10, 2) + checked_div(1, 0)
+}
+"
+
+/-- `conformance/corpus/div_rem/program.cairo`. -/
+def divRemText : String := "// DivRem on u32, u64 and u128 with NonZero divisors.
+#[inline(never)]
+fn mix(a: u32, b: u64, c: u128) -> u128 {
+    let (q1, r1) = DivRem::div_rem(a, 7_u32.try_into().unwrap());
+    let (q2, r2) = DivRem::div_rem(b, 1000003_u64.try_into().unwrap());
+    let (q3, r3) = DivRem::div_rem(c, 0xfffffffffffffffb_u128.try_into().unwrap());
+    q1.into() + r1.into() + q2.into() + r2.into() + q3 + r3
+}
+
+fn main() -> u128 {
+    mix(4000000000, 0xfedcba9876543210, 0xfedcba9876543210fedcba9876543210)
+}
+"
+
+/-- `conformance/corpus/small_checks/program.cairo`. -/
+def smallChecksText : String := "#[inline(never)]
+fn score(a: u16, b: u16, c: u8, d: u8) -> u16 {
+    if c == d { (a + b) - 1 } else { (a - b) + 1 }
+}
+
+fn main() -> (u16, u16) {
+    (score(60000, 210, 7, 7), score(712, 59, 0, 255))
+}
+"
+
+/-- `conformance/corpus/tuple_struct/program.cairo`. -/
+def tupleStructText : String := "// Structs, tuples, destructuring and derived traits over i64.
+#[derive(Copy, Drop, PartialEq)]
+struct Point {
+    x: i64,
+    y: i64,
+}
+
+#[inline(never)]
+fn manhattan(a: Point, b: Point) -> (i64, bool) {
+    let dx = if a.x > b.x { a.x - b.x } else { b.x - a.x };
+    let dy = if a.y > b.y { a.y - b.y } else { b.y - a.y };
+    (dx + dy, a == b)
+}
+
+fn main() -> i64 {
+    let (d, same) = manhattan(Point { x: -3, y: 7 }, Point { x: 10, y: -2 });
+    if same { 0 } else { d }
+}
+"
+
+/-- `conformance/corpus/struct_option/program.cairo`. -/
+def structOptionText : String := "// Structs, signed integers, Option and early return with `?`.
+#[derive(Drop, Copy)]
+struct Point {
+    x: i64,
+    y: i64,
+}
+
+#[inline(never)]
+fn manhattan(p: Point) -> Option<u64> {
+    let dx: u64 = if p.x < 0 {
+        (-p.x).try_into()?
+    } else {
+        p.x.try_into()?
+    };
+    let dy: u64 = if p.y < 0 {
+        (-p.y).try_into()?
+    } else {
+        p.y.try_into()?
+    };
+    Option::Some(dx + dy)
+}
+
+fn main() -> u64 {
+    manhattan(Point { x: -17, y: 25 }).unwrap_or(0) + manhattan(Point { x: 3, y: -4 }).unwrap_or(0)
+}
+"
+
+/-- `conformance/corpus/u128_math/program.cairo`. -/
+def u128MathText : String := "// u128 overflowing add, checked mul and division.
+use core::num::traits::OverflowingAdd;
+
+#[inline(never)]
+fn mix(x: u128, y: u128) -> u128 {
+    let (sum, overflow) = x.overflowing_add(y);
+    let prod = (y + 0x1_0000_0000_0000_0000) * 0xffff;
+    if overflow {
+        sum + prod / 3
+    } else {
+        prod % 7
+    }
+}
+
+fn main() -> u128 {
+    mix(0xffffffffffffffffffffffffffffffff, 5)
+}
+"
+
+/-- The texts with their corpus names, for the comparison tool. -/
+def texts : List (String × String) :=
+  [("panic_path", panicPathText),
+    ("div_rem", divRemText),
+    ("small_checks", smallChecksText),
+    ("tuple_struct", tupleStructText),
+    ("struct_option", structOptionText),
+    ("u128_math", u128MathText)]
+
+/-! ## The reader agrees with the transcription -/
+
+/-- The bytes of a text. -/
+abbrev bytes (s : String) : ByteArray := s.toUTF8
+
+/-- The reader accepts the text and gives this program. -/
+def readsAs (s : String) (P : Program) : Bool :=
+  match read (bytes s) with
+  | .ok Q => Program.same Q P
+  | .error _ => false
+
+theorem read_of_readsAs {s : String} {P : Program} (h : readsAs s P = true) :
+    read (bytes s) = .ok P := by
+  unfold readsAs at h
+  split at h
+  · next r => rw [r, Program.eq_of_same h]
+  · cases h
+
+/-- `panic_path` as read. -/
+theorem read_panic_path : read (bytes panicPathText) = .ok panicPath :=
+  read_of_readsAs (by decide +kernel)
+
+/-- `div_rem` as read. -/
+theorem read_div_rem : read (bytes divRemText) = .ok divRem :=
+  read_of_readsAs (by decide +kernel)
+
+/-- `small_checks` as read. -/
+theorem read_small_checks : read (bytes smallChecksText) = .ok smallChecks :=
+  read_of_readsAs (by decide +kernel)
+
+/-- `tuple_struct` as read. -/
+theorem read_tuple_struct : read (bytes tupleStructText) = .ok tupleStruct :=
+  read_of_readsAs (by decide +kernel)
+
+/-- `struct_option` as read. -/
+theorem read_struct_option : read (bytes structOptionText) = .ok structOption :=
+  read_of_readsAs (by decide +kernel)
+
+/-- `u128_math` as read. -/
+theorem read_u128_math : read (bytes u128MathText) = .ok u128Math :=
+  read_of_readsAs (by decide +kernel)
+
+/-- **The bytes of `panic_path` are defined** over every function and every argument. -/
+theorem panic_path_source : Source.Defined (meaning (bytes panicPathText) .unmetered .free)
+    (bytes panicPathText) := (meaning_defined_iff read_panic_path).mpr panic_path_defined
+
+/-- Every admitted run of the file returns or panics, so none diverges. -/
+theorem panic_path_source_ends (i : SourceInput (bytes panicPathText) .unmetered) :
+    ∃ o, (meaning (bytes panicPathText) .unmetered .free).possible (bytes panicPathText) i o ∧
+      ((∃ d, o.ending = .panicked d) ∨ ∃ x, o.ending = .returned x []) := by
+  obtain ⟨i, P, r, a⟩ := i
+  rw [read_panic_path] at r; cases r
+  rcases panic_path_ends a with ⟨d, b⟩ | ⟨x, b⟩
+  · exact ⟨⟨_, 0⟩, ⟨rfl, _, read_panic_path, rfl, b⟩, .inl ⟨d, rfl⟩⟩
+  · exact ⟨⟨_, 0⟩, ⟨rfl, _, read_panic_path, rfl, b⟩, .inr ⟨x, rfl⟩⟩
+
+/-! ## Controls -/
+
+/-- The refusal of a text. -/
+def refusal (s : String) : Option Refusal :=
+  match read (bytes s) with | .ok _ => none | .error r => some r
+
+/-- One function with a body. -/
+abbrev f8 (body : String) : String := "fn f(x: u8) -> u8 { " ++ body ++ " }"
+
+/-- The control program itself is read. -/
+example : refusal (f8 "x") = none := by decide +kernel
+
+/-! Text outside the fragment is refused by name. -/
+
+example : refusal "fn f(mut x: u8) -> u8 { x = loop {}; x }" =
+    some (.unsupported "a jump where a value is needed") := by decide +kernel
+example : refusal "const N: u8 = 1;" = some (.unsupported "`const` declaration") := by
+  decide +kernel
+example : refusal "fn external() {}" =
+    some (.unsupported "a name that starts with `exter`, like a Cairo keyword") := by
+  decide +kernel
+example : refusal (f8 "for i in 0..x {} x") = some (.unsupported "`for` in a function") := by
+  decide +kernel
+example : refusal "fn f(x: u256) {}" = some (.unsupported "type `u256`") := by decide +kernel
+example : refusal (f8 "assert!(x == 1); x") = some (.unsupported "macro `assert!`") := by
+  decide +kernel
+example : refusal (f8 "*@x") = some (.unsupported "`*` on a snapshot") := by decide +kernel
+example : refusal "#[derive(Drop)] struct S { a: u8 }" =
+    some (.unsupported "a type that does not derive both `Copy` and `Drop`") := by decide +kernel
+
+/-! Programs that break a rule of Cairo are refused: types, mutability, literals, `match` without
+an arm, missing imports and chained comparisons. -/
+
+/-- The text breaks a rule of Cairo. -/
+def broken (s : String) : Bool := match refusal s with | some (.invalid _) => true | _ => false
+
+example : broken (f8 "x + 1_u16") = true := by decide +kernel
+example : broken (f8 "x = 1; x") = true := by decide +kernel
+example : broken (f8 "x + 256") = true := by decide +kernel
+example : broken (f8 "match Some(x) { Some(y) => y }") = true := by decide +kernel
+example : broken (f8 "let (y, _) = x.overflowing_add(x); y") = true := by decide +kernel
+example : broken "fn f(x: u8) -> bool { x < 3 == true }" = true := by decide +kernel
+example : broken "#[derive(Copy, Drop)] struct A { a: u8 }\n\
+    #[derive(Copy, Drop)] struct B { a: u8 }\n\
+    fn f(x: A) -> B { x }" = true := by decide +kernel
+
+/-- A refused text has no meaning. -/
+example : ¬ Source.Defined (meaning (bytes "const N: u8 = 1;") .unmetered .free)
+    (bytes "const N: u8 = 1;") :=
+  refused_undefined (r := .unsupported "`const` declaration") (by rfl)
+
+/-! ## The text of a tree -/
+
+/-- `a - b`. -/
+abbrev minus (a b : Ex) : Ex := .bin "-" a b
+/-- A variable. -/
+abbrev name (x : String) : Ex := .path [x]
+
+/-- Subtraction groups to the left. The tree that groups to the right has no text, and neither has
+a sum below a product. So a parser with a wrong precedence cannot pass. -/
+example : (minus (minus (name "a") (name "b")) (name "c")).toks =
+      some [.word "a", .sym "-", .word "b", .sym "-", .word "c"] ∧
+    (minus (name "a") (minus (name "b") (name "c"))).toks = none ∧
+    (Ex.bin "*" (minus (name "a") (name "b")) (name "c")).toks = none ∧
+    (Ex.bin "*" (.paren (minus (name "a") (name "b"))) (name "c")).toks.isSome := by decide +kernel
+/-- A statement without a semicolon cannot stand before `-`, which Cairo reads as an operator. -/
+example : Stmt.all [.expr (.block []) false, .expr (.un "-" (name "x")) false] = none := by
+  decide +kernel
+/-- A struct cannot stand in the head of an `if`. -/
+example : (Ex.when (.test (.struct "S" [] false)) []).toks = none := by decide +kernel
+/-- `ref`, `mut`, semicolons and trailing commas are part of the text. -/
+example : (Arg.ref (name "x")).toks ≠ (Arg.val (name "x")).toks ∧
+    (Pat.bind true "x").toks ≠ (Pat.bind false "x").toks ∧
+    (Stmt.expr (name "x") true).toks ≠ (Stmt.expr (name "x") false).toks ∧
+    (Ex.tuple [name "x"] true).toks ≠ (Ex.paren (name "x")).toks := by decide +kernel
+
+end HairyCairoSpec.Cairo.SourceExamples
