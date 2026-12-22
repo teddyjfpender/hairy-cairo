@@ -169,3 +169,10 @@ import HairyCairoSpec.EndToEnd.Controls
 import HairyCairoSpec.EndToEnd.DirectControls
 import HairyCairoSpec.EndToEnd.Link
 import HairyCairoSpec.EndToEnd.LinkControls
+import HairyCairoSpec.Starknet.Host
+import HairyCairoSpec.Starknet.Laws
+import HairyCairoSpec.Starknet.Exec
+import HairyCairoSpec.Starknet.Run
+import HairyCairoSpec.Starknet.Link
+import HairyCairoSpec.Starknet.Controls
+import HairyCairoSpec.Starknet.LinkControls

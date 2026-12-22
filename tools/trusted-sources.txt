@@ -108,6 +108,12 @@ spec/HairyCairoSpec/Trust Allocator Contracts Host Runtime
 # EndToEnd proves that a whole-program result is a pass of the end-to-end statement. SoundOnly and
 # UpToPanicData are weaker claims with their own names. No receipt or release count uses them.
 spec/HairyCairoSpec/Target Controls ControlsDuty ControlsEndToEnd ControlsLevels ControlsRange Duty DutyChecks DutyFlow DutyForks DutyHints DutyProducts DutySigned DutyTree EndToEnd Forward Levels Platform Prover Script Semantics Steps Walk Zones
+# Starknet/Host is a definition to review: system calls, prices, rollback and gas as an instance of
+# the host of EndToEnd. It follows the testing host of cairo-lang-runner 2.22.0 and is not a model
+# of a sequencer (docs/spec/24-starknet-host.md). Claims about linked contracts are about this host.
+# It adds no assumption, and no release gate reads it. Exec evaluates it for tools/
+# check_starknet_host.py. Controls and LinkControls are test data.
+spec/HairyCairoSpec/Starknet Controls Exec Host Laws Link LinkControls Run
 spec/HairyCairoSpec/Verify Falcon FalconAccount FalconChallenge FalconFixed FalconGraph FalconIntervals FalconInverse FalconKey
 spec/HairyCairoSpec/Verify FalconLane FalconPacking FalconPairs FalconPublic FalconRounds FalconSponge FalconTables FalconTransform
 
