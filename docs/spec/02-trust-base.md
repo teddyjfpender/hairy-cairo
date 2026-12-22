@@ -1188,8 +1188,9 @@ statements. The other 8 are listed in the script.
 [Chapter 23](23-exact-contents.md) states the approved typing standard,
 `Target.ExactContents`. **It adds no trusted contract, no policy id and no gate
 row, and nothing counts under it.** `sound_of_rules` proves its first half for
-whole programs from one rule per Sierra operation. No compiled program has been
-shown to meet the first half or the second.
+whole programs from one rule per Sierra operation, and `Target.soundContents`
+decides it. It holds for the entries of 57 corpus programs. No compiled program
+has been shown to meet the second half.
 
 What a reader of a future claim would have to accept:
 

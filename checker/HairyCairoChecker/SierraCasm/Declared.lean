@@ -10,9 +10,10 @@ change it, and neither can a debug name.
 `signature p F` gives the declared argument and result types of a function, if
 contents can be stated for every type reachable from them. `reader_closed` says
 what that means. A type outside this list has no entry, so nothing reads at it:
-dictionaries, nullable pointers, elliptic-curve points and states, circuits,
-hash states, `IntRange`, `qm31`, `BuiltinCosts`, `Uninitialized`, the
-guarantee tokens, and arrays of elements without cells.
+dictionaries, elliptic-curve points and states, circuits, hash states, `qm31`,
+`BuiltinCosts`, the circuit guarantees, and arrays of elements without cells.
+`Uninitialized` has an entry that says nothing about its cells. It exists for
+locals inside a function, and `signature` refuses it.
 
 `numeric`, `box_refused` and `array_refused` are the reason to start from the
 declarations: a function that returns a `Box` cannot be described by a number.
@@ -43,8 +44,12 @@ def range (d : Decl) : Option (Int × Int) :=
   else if d.args.isEmpty then integers.lookup d.generic
   else none
 
+/-- Numbers that belong together, with `hi` excluded. -/
+def words (rs : List (Int × Int)) (sorted : Bool := false) : Option Shape :=
+  if fits : ∀ r ∈ rs, r.2 - r.1 ≤ PRIME then some (.words rs sorted fits) else none
+
 /-- What a declaration says about its cells, below `Snapshot` and `NonZero`. -/
-def shape (d : Decl) : Option Shape :=
+def shape (p : Sierra) (d : Decl) : Option Shape :=
   match range d with
   | some (lo, hi) => if fits : hi - lo ≤ PRIME then some (.num lo hi fits) else none
   | none =>
@@ -57,6 +62,19 @@ def shape (d : Decl) : Option Shape :=
       | _ => none
     | "Array" => match d.args.map typeArg with
       | [some a] => some (.arr a)
+      | _ => none
+    | "Nullable" => match d.args.map typeArg with
+      | [some a] => some (.nullable a)
+      | _ => none
+    | "Uninitialized" => some .junk
+    -- The first number to give, and the end. The end is not below the first.
+    | "IntRange" => match d.args.map typeArg with
+      | [some a] => ((p.types.lookup a).bind range).bind fun r => words [r, r] true
+      | _ => none
+    -- Two factors, then the high and the low half of their product.
+    | "U128MulGuarantee" => if d.args.isEmpty then words [(0, 2 ^ 128), (0, 2 ^ 128), (0, PRIME), (0, PRIME)] else none
+    | "BoundedIntGuarantee" => match d.args.map valueArg with
+      | [some lo, some hi] => words [(lo, hi + 1)]
       | _ => none
     | g => if d.args.isEmpty && cursors.contains g then some .cursor else none
 
@@ -82,7 +100,7 @@ def countable (p : Sierra) : Shape → Bool
 /-- **The declared types of a program.** -/
 def decls (p : Sierra) : Decls where
   node t := (p.typeSize t).bind fun _ => (unwrap p (p.types.length + 1) t).bind fun (nz, d) =>
-    ((shape d).filter (countable p)).map (⟨nz, ·⟩)
+    ((shape p d).filter (countable p)).map (⟨nz, ·⟩)
   size t := (p.typeSize t).getD 0
 
 /-! ## Signatures -/
@@ -90,8 +108,13 @@ def decls (p : Sierra) : Decls where
 /-- The types a value of this shape contains. -/
 def inside : Shape → List Nat
   | .struct ts | .enum ts _ => ts
-  | .box t | .arr t => [t]
-  | .num .. | .cursor => []
+  | .box t | .arr t | .nullable t => [t]
+  | .num .. | .cursor | .words .. | .junk => []
+
+/-- Does the shape say what its cells are? -/
+def stated : Shape → Bool
+  | .junk => false
+  | _ => true
 
 private def reach (D : Decls) : Nat → List Nat → List Nat → List Nat
   | 0, _, seen => seen
@@ -102,7 +125,7 @@ private def reach (D : Decls) : Nat → List Nat → List Nat → List Nat
 
 /-- Every type in the list is declared, with all it contains. -/
 def closed (D : Decls) (seen : List Nat) : Bool :=
-  seen.all fun t => (D.node t).any fun n => (inside n.shape).all seen.contains
+  seen.all fun t => (D.node t).any fun n => stated n.shape && (inside n.shape).all seen.contains
 
 /-- The types reachable from `ts`, if contents can be stated for all of them. -/
 def reader (p : Sierra) (ts : List Nat) : Option (List Nat) :=
@@ -117,7 +140,8 @@ def signature (p : Sierra) (F : SFunc) : Option (List Nat × List Nat) :=
 
 /-- Nothing below an accepted type is left out. -/
 theorem reader_closed {p : Sierra} {ts seen : List Nat} (h : reader p ts = some seen) :
-    (∀ t ∈ ts, t ∈ seen) ∧ ∀ t ∈ seen, ∃ n, (decls p).node t = some n ∧ ∀ u ∈ inside n.shape, u ∈ seen := by
+    (∀ t ∈ ts, t ∈ seen) ∧ ∀ t ∈ seen, ∃ n, (decls p).node t = some n ∧
+      stated n.shape = true ∧ ∀ u ∈ inside n.shape, u ∈ seen := by
   simp only [reader] at h
   split at h <;> cases h
   next ok =>
@@ -161,7 +185,13 @@ private theorem range_number {d : Decl} {r : Int × Int} (h : range d = some r) 
     · exact List.mem_cons_of_mem _ (lookup_mem h)
     · cases h
 
-private theorem shape_number {d : Decl} {lo hi : Int} {fits : hi - lo ≤ PRIME} (h : shape d = some (.num lo hi fits)) :
+private theorem words_no_number {rs : List (Int × Int)} {b : Bool} {lo hi : Int} {fits : hi - lo ≤ PRIME} :
+    words rs b ≠ some (.num lo hi fits) := by
+  unfold words
+  split <;> simp
+
+private theorem shape_number {p : Sierra} {d : Decl} {lo hi : Int} {fits : hi - lo ≤ PRIME}
+    (h : shape p d = some (.num lo hi fits)) :
     range d = some (lo, hi) := by
   unfold shape at h
   split at h
@@ -175,6 +205,18 @@ private theorem shape_number {d : Decl} {lo hi : Int} {fits : hi - lo ≤ PRIME}
       split at h <;> cases h
     · split at h <;> cases h
     · split at h <;> cases h
+    · split at h <;> cases h
+    · cases h
+    · split at h
+      · obtain ⟨_, _, h⟩ := Option.bind_eq_some_iff.mp h
+        exact absurd h words_no_number
+      · cases h
+    · split at h
+      · exact absurd h words_no_number
+      · cases h
+    · split at h
+      · exact absurd h words_no_number
+      · cases h
     · split at h <;> cases h
 
 /-- **If cells read as a number, the declaration below the wrappers is a number

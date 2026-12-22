@@ -4,11 +4,12 @@
 > **declared Sierra types**, equal the result of the address-free program. From every permitted start, an
 > accepted run exists.
 
-**Status: stated, and the general theorem for the first half is proved. No program counts.** No compiled
-program has been shown to meet either half. No label, receipt, policy or gate row uses this chapter, and the
-default counts of the release gate do not change. The owner approved the standard
-([issue 62](https://github.com/teddyjfpender/hairy-cairo/issues/62)). The premises in section 23.6 still need
-review before anyone relies on them.
+**Status: the first half is decided by an executable check with a proof. No program counts.** The check gives
+`SoundContents` for the entries of 57 of the 100 corpus programs, on both compiler backends
+([section 23.6](#236-the-check)). No compiled program has been shown to meet the second half. No label, receipt,
+policy or gate row uses this chapter, and the default counts of the release gate do not change. The owner
+approved the standard ([issue 62](https://github.com/teddyjfpender/hairy-cairo/issues/62)). The premises in
+section 23.7 still need review before anyone relies on them.
 
 ## 23.1 Why another contract
 
@@ -94,19 +95,28 @@ values. `Rule` ties one operation to its address-free step:
 A rule is proved once and never mentions a program. `simulate` combines them by one induction over the
 address-free evaluation. It covers loops, recursion, calls and any number of allocations.
 
-| Group | Operations with a rule ([`ContentsRules.lean`](../../spec/HairyCairoSpec/Refine/ContentsRules.lean)) |
+| Group | Operations with a rule |
 | --- | --- |
-| Moves | `store_temp`, `rename`, `dup`, `drop`, `snapshot_take`, `jump`, `branch_align`, casts that keep the cells |
-| Numbers | One-cell constants, `felt252` add, sub and mul, zero test |
-| Gas | `withdraw_gas` without builtin costs |
-| Structs | Construct, deconstruct, snapshot deconstruct |
-| Enums | Init, and match with one, two or more variants |
-| Boxes | `into_box`, `unbox` |
-| Arrays | New, append, pop front with its variants, length, get |
+| Moves | `store_temp`, `rename`, `dup`, `drop`, `snapshot_take`, `jump`, `branch_align`, `alloc_local`, `store_local`, `finalize_locals`, `ap` tracking |
+| Casts | `upcast`, `downcast`, integers and addresses to and from `felt252`, `bool_to_felt252`, forwarded snapshots of boxes and nullables |
+| Constants | Immediate, boxed, structured, address, class hash and storage constants, `null` |
+| `felt252` | Add, subtract, multiply, divide, the same with constants, zero test |
+| Integers | Overflowing add and subtract, equality, zero test, wide multiplication, division, square root, differences, for `u8` to `u256` and `i8` to `i128` where Sierra has them |
+| Bounded integers | Add, subtract, multiply, divide, trim, constrain, zero test |
+| 128-bit products and words | `u128_guarantee_mul`, `u256_safe_divmod`, `u512_safe_divmod_by_u256`, `u128_to_u32_guarantees` and the verifiers of their tokens |
+| Gas | `withdraw_gas` without builtin costs, `redeposit_gas` in the same case, `get_unspent_gas`, `get_available_gas` |
+| Structs, enums, `bool` | Construct and deconstruct with snapshots, init, match with any number of variants, `enum_from_bounded_int`, not, and, or, xor |
+| Boxes, nullables | `into_box`, `local_into_box`, `unbox`, `match_nullable` |
+| Arrays | New, append, pops from both ends, length, get, slice |
+| Ranges, storage addresses | `int_range_try_new`, `int_range_pop_front`, `storage_base_address_from_felt252`, addresses from a base |
+| `unsafe_panic` | No run gets past it. Inputs that reach it are outside the domain |
 
-These are rules about the project's relations (`identity`, `arrayAppend` and so on). Which Sierra operation has
-which relation is decided by the registry. The step from a compiled program to its address-free program is not
-automated yet.
+The rules are in [`ContentsRules.lean`](../../spec/HairyCairoSpec/Refine/ContentsRules.lean),
+[`ContentsScalars.lean`](../../spec/HairyCairoSpec/Refine/ContentsScalars.lean) and
+[`ContentsTyped.lean`](../../spec/HairyCairoSpec/Refine/ContentsTyped.lean). The last builds each rule from the
+declared types and returns nothing if the types do not fit. These are rules about the project's relations
+(`identity`, `arrayAppend` and so on). The registry decides which Sierra operation has which relation, and
+`ruleFor` has one line for each relation.
 
 A snapshot or a widening cast changes the declared type and keeps the cells. `Similar` says when two types read
 alike, and `Reads.similar` carries the value over. It covers recursive types.
@@ -114,6 +124,7 @@ alike, and `Reads.similar` carries the value over. It covers recursive types.
 **No rule can exist for some operations without a further premise.** `dict_get_no_rule` and `pedersen_no_rule`
 show that under the bare premises the value read is the prover's choice. A builtin needs its contract in `hold`.
 A dictionary needs a fact about the whole run ([dictionaries](02-trust-base.md#whole-runs-with-dictionaries-arenavalidated-opt-in)).
+`nullable_from_box_no_rule` is the third: a prover may place a box at address zero, where its pointer reads as null.
 
 ## 23.5 From rules to every accepted run
 
@@ -133,9 +144,69 @@ A dictionary needs a fact about the whole run ([dictionaries](02-trust-base.md#w
 2. `Priced`, and a declared signature that `Declared.signature` accepts.
 3. A match for every statement of the address-free program.
 4. An evaluation of the address-free program for every input. **This is where loops cost work:** each needs a
-   proof that it ends. `fill_eval` in the controls is one, by induction. A generic argument from gas is open.
+   proof that it ends.
 
-## 23.6 Premises
+The check of section 23.6 avoids point 4. `selects_of_flow` says that a run that returns has followed the
+address-free program to its end, so the result exists for every input that has an accepted run.
+
+## 23.6 The check
+
+`soundContents` in [`Target/ContentsCheck.lean`](../../checker/HairyCairoChecker/Target/ContentsCheck.lean) takes
+an artifact, its prices and a function. It returns a proof of `SoundContents` or the list of what is missing.
+
+| Step | Trusted for the proof | Theorem |
+| --- | --- | --- |
+| `plan` walks the code from the entry and proposes the types of all variables. `results` proposes the result types of each operation | No | |
+| `line` checks one statement: its rule, its argument types, and the types at every branch target | Its proof | `recorded_source`, `edgesOk_sound` |
+| All statements together are a checked program | Its proof | `flow_sound`, `selects_of_flow` |
+| `witness` evaluates one input, so the domain is not empty | Its proof | `exec_sound` |
+| The class of the artifact and its prices | Its proof | `sound_of_sheet`, `sound_of` |
+
+**The domain it proves** (`Setting.terms`) is every declared input that a permitted start can hold, except the
+inputs on which the address-free program runs into a stated limit (`Past`):
+
+- an array or builtin segment of more than `cap` cells
+- an `array_len` result from `2^32` on
+- a gas counter that a refund brings to `2^128`
+- `unsafe_panic`.
+
+The result is the one that the address-free program computes (`outcome`). An input on which that program never
+ends is in the domain, and the claim then says that no accepted run exists.
+
+[`check_exact_contents.py`](../../tools/check_exact_contents.py) runs the check on the entry of every corpus
+program, with permitted starts unrestricted, no premise in `hold`, and `cap = 2^64`. The result it computes must
+equal the one that the pinned 2.22.0 runner reported. Five changes must lose the proof: a code word, the prices,
+a result type, a parameter type, and terms without a permitted start.
+[`exact_contents.json`](../../tools/exact_contents.json) holds the reviewed result. Each number is the same on the
+Rust and the Haskell backend.
+
+| Corpus programs | Count |
+| --- | --- |
+| **Sound half proved for the entry** | **57** |
+| A rule for every operation, whether or not the artifact is in the class | 57 |
+| Artifact in the class of accepted runs | 70 |
+
+All 57 are in the class. The other 43 lack a rule, and 30 of them are also outside the class: 18 for
+`control flow` and 12 for `code after the image`. The walk stops at the first operation without a rule on each
+path, so a program may need more than its row says.
+
+| First operation without a rule | Programs | Needs |
+| --- | --- | --- |
+| Gas operations that charge for builtins: `withdraw_gas`, `get_builtin_costs`, `redeposit_gas`, `get_unspent_gas` | 9 | A rule that reads the price table in memory |
+| `bitwise`, `u*_bitwise`, `pedersen`, BLAKE2s, SHA-256, SHA-512 | 9 | A builtin or runtime contract in `hold` |
+| System calls | 8 | A host contract in `hold` |
+| `felt252_dict_new` | 6 | A fact about the whole run |
+| `try_into_circuit_modulus` | 4 | Rules and readings for circuits |
+| `nullable_from_box` | 2 | A premise that no box is at address zero |
+| `span_from_tuple`, `tuple_from_span`, multi-element pops | 2 | A rule |
+| Elliptic-curve points | 2 | A reading, and the `ec_op` contract |
+| `qm31_const`, `u256_guarantee_inv_mod_n`, `trace`, `gas_reserve_create`, `enum_boxed_match`, `struct_boxed_deconstruct` | 5 | A rule |
+
+A program is counted in every row that applies. For 13
+programs rules are all that is missing. The accepted entries use 165 of the 279 libfuncs that corpus entries reach. The
+other operations in the table of section 23.4 have a rule that no accepted entry exercises.
+
+## 23.7 Premises
 
 An accepted run is a run of `Casm.Step` with `Target.Accepts`, in a memory with `Frame.Admits`. The premises
 are:
@@ -154,17 +225,17 @@ are:
 may overlap allocations. That does not change what an array reads as, because memory is one fixed function
 (`Reads.overlap`). An `alloc.*` contract may support `provable` only.
 
-Address zero needs care when `Nullable` gets a reading: `intoBox` allows a box at zero, and a null test is a
-zero test. No type covered today depends on it.
+Address zero matters for `Nullable`: `intoBox` allows a box at zero, and a null test is a zero test. That is why
+`nullable_from_box` has no rule without a premise that boxes are elsewhere.
 
-## 23.7 What is open
+## 23.8 What is open
 
-- **A compiled program that meets the sound half.** That needs an executable matcher from Sierra to the
-  address-free program.
 - **The existence half**, for any program. `ExactContents` has no instance.
-- Rules for integer arithmetic, `array_slice`, pops from the back, priced gas, builtins, dictionaries, elliptic
-  curves and system calls.
-- Readings for `Nullable`, dictionaries, `qm31` and the other types listed in
+- Rules for builtins, dictionaries, elliptic curves, circuits, hashes and system calls. Each needs a contract in
+  `hold` or a fact about the whole run.
+- Rules for priced gas and for multi-element pops, and `nullable_from_box` under a premise.
+- Readings for dictionaries, `qm31` and the other types listed in
   [automatic typing](automatic-typing.md#exact-contents-values-without-addresses).
+- The check covers one function at a time, and the corpus test only the entry.
 - A receipt field and an opt-in policy that is off by default. Only `ExactContents` may ever count.
 - The step from Cairo source to Sierra. The address-free program comes from Sierra.

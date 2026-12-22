@@ -118,6 +118,10 @@ import HairyCairoSpec.Refine.WriteOnce
 import HairyCairoSpec.Refine.Contents
 import HairyCairoSpec.Refine.ContentsRun
 import HairyCairoSpec.Refine.ContentsRules
+import HairyCairoSpec.Refine.ContentsScalars
+import HairyCairoSpec.Refine.ContentsFlow
+import HairyCairoSpec.Refine.ContentsOps
+import HairyCairoSpec.Refine.ContentsTyped
 import HairyCairoSpec.Refine.ContentsControls
 import HairyCairoSpec.Refine.ArenaCheck
 import HairyCairoSpec.Refine.ArenaLog

@@ -39,7 +39,9 @@ private def sample : Sierra := program [
   (15, ⟨"Array", [ty 3]⟩),                      -- an array of units
   (16, ⟨"NonZero", [ty 5]⟩), (17, ⟨"RangeCheck", []⟩), (18, ⟨"Felt252Dict", [ty 0]⟩),
   (19, ⟨"Struct", [user, ty 0, ty 18]⟩),
-  (20, ⟨"Enum", [user, ty 0]⟩)]                 -- one variant
+  (20, ⟨"Enum", [user, ty 0]⟩),                 -- one variant
+  (21, ⟨"Nullable", [ty 0]⟩), (22, ⟨"IntRange", [ty 1]⟩), (23, ⟨"U128MulGuarantee", []⟩),
+  (24, ⟨"Uninitialized", [ty 0]⟩)]
 
 private def cells (xs : List (Nat × Int)) : HairyCairoSpec.Sierra.Heap := fun a => (xs.lookup a).map Felt.ofInt
 
@@ -84,6 +86,11 @@ private def cases : List (String × Nat × List Int × Option AVal) := [
   ("the length of an array of units is lost", 15, [100, 100], none),
   ("not zero", 16, [0, 9], some (.struct [.num 0, .num 9])), ("zero", 16, [0, 0], none),
   ("builtin pointer", 17, [5003], some (.used 3)), ("before its start", 17, [4999], none),
+  ("null", 21, [0], some .null), ("not null", 21, [100], some (.full (.num 1))),
+  ("nullable without contents", 21, [99], none),
+  ("integer range", 22, [3, 7], some (.words [3, 7])), ("backwards range", 22, [7, 3], none),
+  ("range above u8", 22, [3, 256], none),
+  ("product token", 23, [2, 3, 9, 9], some (.words [2, 3, 9, 9])), ("a factor above u128", 23, [2 ^ 128, 3, 0, 0], none),
   ("dictionary", 18, [100], none), ("struct with a dictionary", 19, [1, 100], none), ("undeclared", 99, [1], none)]
 
 /-- The type of a refused signature that has no contents, by its declaration. -/
@@ -119,8 +126,8 @@ private def survey (files : List String) : IO (Nat × Nat × List (String × Nat
 
 /-- Functions of the 2.22.0 corpus with a stated signature, all functions, and
 how many of the others each declaration blocks. -/
-private def EXPECTED : Nat × Nat × List (String × Nat) := (616, 650, [
-  ("BoundedIntGuarantee", 1), ("BuiltinCosts", 4), ("Felt252Dict", 20), ("IntRange", 2), ("Nullable", 4),
+private def EXPECTED : Nat × Nat × List (String × Nat) := (623, 650, [
+  ("BuiltinCosts", 4), ("Felt252Dict", 20),
   ("Sha256StateHandle", 1), ("Sha512StateHandle", 1), ("SquashedFelt252Dict", 7), ("qm31", 1)])
 
 def main (files : List String) : IO Unit := do
@@ -137,7 +144,7 @@ def main (files : List String) : IO Unit := do
   unless long 64 && !long 65 do throw (IO.userError "the array bound is not applied")
   -- A signature is refused if a type below it has no contents, and only then.
   let states := fun (ins outs : List Nat) => (signature sample ⟨0, 0, ins.map (0, ·), outs⟩).isSome
-  unless states [17, 14, 11] [6, 16] && !states [15] [] && !states [] [19] && !states [99] [] do
+  unless states [17, 14, 11] [6, 16] && states [21, 22] [23] && !states [24] [] && !states [15] [] && !states [] [19] && !states [99] [] do
     throw (IO.userError "a signature is stated or refused wrongly")
   if files.isEmpty then throw (IO.userError "no Sierra files")
   let found ← survey files

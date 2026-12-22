@@ -49,6 +49,9 @@ def Shape.Like (R : Nat → Nat → Prop) (t u : Nat) : Shape → Shape → Prop
   | .enum ts _, .enum us _ => Each R ts us
   | .box a, .box b => R a b
   | .arr a, .arr b => R a b
+  | .words rs s _, .words rs' s' _ => rs = rs' ∧ s = s'
+  | .nullable a, .nullable b => R a b
+  | .junk, .junk => True
   | _, _ => False
 
 /-- `R` relates only types whose cells mean the same. It may be recursive, like the types. -/
@@ -123,6 +126,36 @@ theorem Reads.similar (sim : Similar W.decls R) : ∀ {v : AVal} {t u : Nat} {c 
     have e := (sim _ _ like).1
     exact ⟨mz, _, p, q, gs, m, len.trans size, fun e => z (keep e), rfl, e ▸ pos, e ▸ cells, e ▸ le,
       Shown.similar sim (Each.replicate like _) all⟩
+  | .words xs, t, u, c, r, h => by
+    obtain ⟨size, all_⟩ := sim t u r
+    simp only [Reads] at h ⊢
+    obtain ⟨_, rs, s, fits, n, len, z, rest⟩ := h
+    obtain ⟨⟨mz, s'⟩, m, keep, like⟩ := all_ _ n
+    cases s' <;> simp only [Shape.Like] at like
+    obtain ⟨rfl, rfl⟩ := like
+    exact ⟨mz, _, _, _, m, len.trans size, fun e => z (keep e), rest⟩
+  | .null, t, u, c, r, h => by
+    obtain ⟨size, all_⟩ := sim t u r
+    simp only [Reads] at h ⊢
+    obtain ⟨_, a, n, len, z, rest⟩ := h
+    obtain ⟨⟨mz, s'⟩, m, keep, like⟩ := all_ _ n
+    cases s' <;> simp only [Shape.Like] at like
+    exact ⟨mz, _, m, len.trans size, fun e => z (keep e), rest⟩
+  | .full v, t, u, c, r, h => by
+    obtain ⟨size, all_⟩ := sim t u r
+    simp only [Reads] at h ⊢
+    obtain ⟨_, a, p, g, n, len, z, rfl, ne, cells, one⟩ := h
+    obtain ⟨⟨mz, s'⟩, m, keep, like⟩ := all_ _ n
+    cases s' <;> simp only [Shape.Like] at like
+    exact ⟨mz, _, p, g, m, len.trans size, fun e => z (keep e), rfl, ne, (sim _ _ like).1 ▸ cells,
+      Reads.similar sim like one⟩
+  | .junk, t, u, c, r, h => by
+    obtain ⟨size, all_⟩ := sim t u r
+    simp only [Reads] at h ⊢
+    obtain ⟨_, n, len, z⟩ := h
+    obtain ⟨⟨mz, s'⟩, m, keep, like⟩ := all_ _ n
+    cases s' <;> simp only [Shape.Like] at like
+    exact ⟨mz, m, len.trans size, fun e => z (keep e)⟩
 /-- The same for several values. -/
 theorem Shown.similar (sim : Similar W.decls R) : ∀ {vs : List AVal} {ts us : List Nat} {gs : List Value},
     Each R ts us → Shown W vs ts gs → Shown W vs us gs
@@ -148,7 +181,7 @@ theorem similar_eq (D : Decls) : Similar D Eq := by
 
 /-! ## One value at a known type -/
 
-private theorem Reads.arr_iff {nz : Bool} (node : W.decls.node t = some ⟨nz, .arr u⟩) :
+theorem Reads.arr_iff {nz : Bool} (node : W.decls.node t = some ⟨nz, .arr u⟩) :
     Reads W (.arr vs) t c ↔ c.length = W.decls.size t ∧ (nz = true → ∃ y ∈ c, y ≠ 0) ∧ ∃ a b gs, c = [a, b] ∧
       0 < W.decls.size u ∧ Holds W.heap (W.decls.size u) a b gs ∧ gs.length * W.decls.size u ≤ W.cap ∧
       Shown W vs (List.replicate gs.length u) gs := by
@@ -159,7 +192,7 @@ private theorem Reads.arr_iff {nz : Bool} (node : W.decls.node t = some ⟨nz, .
   · rintro ⟨len, z, a, b, gs, rest⟩
     exact ⟨_, _, a, b, gs, ⟨rfl, rfl⟩, len, z, rest⟩
 
-private theorem Reads.box_iff {nz : Bool} (node : W.decls.node t = some ⟨nz, .box u⟩) :
+theorem Reads.box_iff {nz : Bool} (node : W.decls.node t = some ⟨nz, .box u⟩) :
     Reads W (.box v) t c ↔ c.length = W.decls.size t ∧ (nz = true → ∃ y ∈ c, y ≠ 0) ∧ ∃ a g, c = [a] ∧
       W.heap.read a (W.decls.size u) = some g ∧ Reads W v u g := by
   simp only [Reads, node, Option.some.injEq, Node.mk.injEq, Shape.box.injEq]
@@ -169,7 +202,7 @@ private theorem Reads.box_iff {nz : Bool} (node : W.decls.node t = some ⟨nz, .
   · rintro ⟨len, z, a, g, rest⟩
     exact ⟨_, _, a, g, ⟨rfl, rfl⟩, len, z, rest⟩
 
-private theorem Reads.num_iff {nz : Bool} {lo hi x : Int} {fits : hi - lo ≤ PRIME}
+theorem Reads.num_iff {nz : Bool} {lo hi x : Int} {fits : hi - lo ≤ PRIME}
     (node : W.decls.node t = some ⟨nz, .num lo hi fits⟩) : Reads W (.num x) t c ↔ c.length = W.decls.size t ∧
       (nz = true → ∃ y ∈ c, y ≠ 0) ∧ c = [Felt.ofInt x] ∧ lo ≤ x ∧ x < hi := by
   simp only [Reads, node, Option.some.injEq, Node.mk.injEq, Shape.num.injEq]
@@ -178,7 +211,7 @@ private theorem Reads.num_iff {nz : Bool} {lo hi x : Int} {fits : hi - lo ≤ PR
     exact rest
   · exact fun rest => ⟨_, _, _, fits, ⟨rfl, rfl, rfl⟩, rest⟩
 
-private theorem Reads.used_iff {nz : Bool} {k : Nat} (node : W.decls.node t = some ⟨nz, .cursor⟩) :
+theorem Reads.used_iff {nz : Bool} {k : Nat} (node : W.decls.node t = some ⟨nz, .cursor⟩) :
     Reads W (.used k) t c ↔ c.length = W.decls.size t ∧ (nz = true → ∃ y ∈ c, y ≠ 0) ∧ ∃ p, W.start t = some p ∧
       c = [p + Felt.ofNat' k] ∧ k ≤ W.cap := by
   simp only [Reads, node, Option.some.injEq, Node.mk.injEq]
@@ -188,7 +221,7 @@ private theorem Reads.used_iff {nz : Bool} {k : Nat} (node : W.decls.node t = so
   · rintro ⟨len, z, p, rest⟩
     exact ⟨_, p, ⟨rfl, trivial⟩, len, z, rest⟩
 
-private theorem Reads.struct_iff {nz : Bool} (node : W.decls.node t = some ⟨nz, .struct ts⟩) :
+theorem Reads.struct_iff {nz : Bool} (node : W.decls.node t = some ⟨nz, .struct ts⟩) :
     Reads W (.struct vs) t c ↔ c.length = W.decls.size t ∧ (nz = true → ∃ y ∈ c, y ≠ 0) ∧ ∃ gs, c = gs.flatten ∧
       Shown W vs ts gs := by
   simp only [Reads, node, Option.some.injEq, Node.mk.injEq, Shape.struct.injEq]
@@ -198,7 +231,7 @@ private theorem Reads.struct_iff {nz : Bool} (node : W.decls.node t = some ⟨nz
   · rintro ⟨len, z, gs, rest⟩
     exact ⟨_, _, gs, ⟨rfl, rfl⟩, len, z, rest⟩
 
-private theorem Reads.variant_iff {nz : Bool} {k : Nat} {few : ts.length ≤ 2 ^ 30}
+theorem Reads.variant_iff {nz : Bool} {k : Nat} {few : ts.length ≤ 2 ^ 30}
     (node : W.decls.node t = some ⟨nz, .enum ts few⟩) : Reads W (.variant k v) t c ↔ c.length = W.decls.size t ∧
       (nz = true → ∃ y ∈ c, y ≠ 0) ∧ ∃ u g, ts[k]? = some u ∧ c = Felt.ofInt (selector ts.length k) ::
         (List.replicate (W.decls.size t - 1 - W.decls.size u) 0 ++ g) ∧ Reads W v u g := by
@@ -210,7 +243,7 @@ private theorem Reads.variant_iff {nz : Bool} {k : Nat} {few : ts.length ≤ 2 ^
     exact ⟨_, _, few, u, g, ⟨rfl, rfl⟩, len, z, rest⟩
 
 /-- Elements of one type, position by position. -/
-private theorem shown_uniform : ∀ {vs : List AVal} {gs : List Value}, Shown W vs (List.replicate gs.length u) gs ↔
+theorem shown_uniform : ∀ {vs : List AVal} {gs : List Value}, Shown W vs (List.replicate gs.length u) gs ↔
     vs.length = gs.length ∧ ∀ (i : Nat) (h : i < vs.length) (h' : i < gs.length), Reads W vs[i] u gs[i]
   | [], [] => by simp
   | [], _ :: _ => by simp [Shown]
@@ -413,7 +446,7 @@ def withdrawF (cap k rc gas : Nat) : Step
     else none
   | _ => none
 
-private theorem Reads.advance {nz : Bool} {k : Nat} (node : W.decls.node t = some ⟨nz, .cursor⟩) (plain : nz = false)
+theorem Reads.advance {nz : Bool} {k : Nat} (node : W.decls.node t = some ⟨nz, .cursor⟩) (plain : nz = false)
     (h : Reads W (.used k) t c) (small : k + 1 ≤ W.cap) :
     ∃ p, c = [p] ∧ Reads W (.used (k + 1)) t [p + 1] := by
   obtain ⟨len, _, p, start, rfl, _⟩ := (Reads.used_iff node).mp h
@@ -537,7 +570,7 @@ theorem rule_init {few : ts.length ≤ 2 ^ 30} {k pad : Nat} {sel : Int} (node :
       rfl
 
 /-- What a match finds in the cells of variant `k`. -/
-private theorem Reads.payload {nz : Bool} {few : ts.length ≤ 2 ^ 30} {k : Nat} (sim : Similar W.decls R) (r : Each R ts us)
+theorem Reads.payload {nz : Bool} {few : ts.length ≤ 2 ^ 30} {k : Nat} (sim : Similar W.decls R) (r : Each R ts us)
     (node : W.decls.node t = some ⟨nz, .enum ts few⟩)
     (h : Reads W (.variant k v) t c) (at_ : us[k]? = some u) :
     ∃ inner, c = Felt.ofInt (selector ts.length k) :: inner ∧ inner.length = W.decls.size t - 1 ∧ k < ts.length ∧

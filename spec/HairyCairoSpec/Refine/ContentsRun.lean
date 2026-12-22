@@ -131,6 +131,13 @@ theorem Reads.within {H K : Heap} {D : Decls} {cap : Nat} {start : Nat → Optio
     simp only [Reads] at h ⊢
     obtain ⟨nz, u, a, b, gs, n, len, z, e, pos, cells, small, all⟩ := h
     exact ⟨nz, u, a, b, gs, n, len, z, e, pos, ⟨le.elems cells.1, cells.2⟩, small, Shown.within le all⟩
+  | .words _, _, _, h => by simpa only [Reads] using h
+  | .null, _, _, h => by simpa only [Reads] using h
+  | .junk, _, _, h => by simpa only [Reads] using h
+  | .full _, _, _, h => by
+    simp only [Reads] at h ⊢
+    obtain ⟨nz, u, a, g, n, len, z, e, ne, cells, one⟩ := h
+    exact ⟨nz, u, a, g, n, len, z, e, ne, le.read cells, Reads.within le one⟩
 /-- The same for several values. -/
 theorem Shown.within {H K : Heap} {D : Decls} {cap : Nat} {start : Nat → Option Felt} (le : Within H K) :
     ∀ {vs : List AVal} {ts : List Nat} {gs : List Value}, Shown ⟨D, cap, start, H⟩ vs ts gs →

@@ -1,5 +1,6 @@
-import HairyCairoSpec.Refine.ContentsRules
+import HairyCairoSpec.Refine.ContentsOps
 import HairyCairoSpec.Sierra.Libfuncs.Dictionary
+import HairyCairoSpec.Sierra.Libfuncs.Locals
 import HairyCairoSpec.Sierra.Libfuncs.Segments
 
 /-! # What `Selects` and `Rule` refuse
@@ -17,6 +18,8 @@ declared types of `toy`.
 * `dict_get_no_rule`, `pedersen_no_rule`: under the bare premises on memory these
   two operations have no rule, whatever address-free step is proposed. They need
   a premise in `Frame.hold`, or a fact about the whole run.
+* `nullable_from_box_no_rule`: a prover may place a box at address zero, where its
+  pointer reads as null. A premise that boxes are elsewhere would give a rule.
 
 The controls of the whole contract (an empty domain, an address as a number, a
 wrong gas amount) are in `HairyCairoChecker/Target/ExactContents.lean`.
@@ -27,7 +30,7 @@ namespace HairyCairoSpec.Refine.Contents
 open HairyCairoSpec.Sierra HairyCairoSpec.Refine.WriteOnce
 
 /-- Type 0 is `felt252`, 1 an array of it, 2 a box of it, 3 a builtin pointer,
-4 a `NonZero` of type 0 and 5 an array of boxes. -/
+4 a `NonZero` of type 0, 5 an array of boxes and 6 a nullable `felt252`. -/
 def toy : Decls where
   node
     | 0 => some ⟨false, .num 0 PRIME (by omega)⟩
@@ -36,6 +39,7 @@ def toy : Decls where
     | 3 => some ⟨false, .cursor⟩
     | 4 => some ⟨true, .num 0 PRIME (by omega)⟩
     | 5 => some ⟨false, .arr 2⟩
+    | 6 => some ⟨false, .nullable 0⟩
     | _ => none
   size
     | 1 | 5 => 2
@@ -299,5 +303,27 @@ theorem pedersen_no_rule (f : Step) (b k : Nat) (v : Int)
       by refine ⟨?_, ?_, trivial⟩ <;> simp [two, PRIME_eq], by refine ⟨?_, trivial⟩; simp [two, PRIME_eq, Builtin.inputs]⟩
   have r := (Carries.cons_iff.mp (Carries.cons_iff.mp r.2).2).1
   exact (List.cons.inj (toy_num.mp r).1).1
+
+/-- **`nullable_from_box` has none.** The same boxed value can be at address zero and
+elsewhere, and only the second pointer is not null. -/
+theorem nullable_from_box_no_rule (f : Step) (b : Nat) (v : AVal)
+    (e : f [(2, .box (.num 0))] = some (b, [(6, v)])) : ¬Rule (bare cap) (fun _ => passthrough) f := by
+  intro rule
+  have box : ∀ a : Felt, Reads ((bare cap).view (fun _ => some 0) (flat 0)) (.box (.num 0)) 2 [a] := fun a => by
+    simp only [Reads]
+    exact ⟨false, 0, a, [0], rfl, rfl, by simp, rfl, rfl, num_zero⟩
+  have out : ∀ a : Felt, Reads ((bare cap).view (fun _ => some 0) (flat 0)) v 6 [a] := fun a =>
+    (Carries.cons_iff.mp ((rule (flat 0) (fun _ => some 0) (flat_admits cap 0) [[a]] _
+      (Carries.cons_iff.mpr ⟨box a, .nil⟩) _ _ e).2 0 [[a]] ⟨rfl, rfl⟩).2).1
+  have null := out 0
+  have full := out 1
+  rcases null.is_nullable (nz := false) (u := 0) rfl with rfl | ⟨x, rfl⟩
+  · simp only [Reads] at full
+    obtain ⟨_, _, _, _, _, bad⟩ := full
+    exact absurd bad (by decide)
+  · simp only [Reads] at null
+    obtain ⟨_, _, _, _, _, _, _, bad, ne, _⟩ := null
+    cases bad
+    exact ne rfl
 
 end HairyCairoSpec.Refine.Contents

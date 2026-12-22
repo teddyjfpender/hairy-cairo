@@ -44,6 +44,14 @@ inductive AVal where
   | box (contents : AVal)
   /-- An array is its elements. -/
   | arr (elements : List AVal)
+  /-- Some numbers that belong together, such as an integer range or a product with its factors. -/
+  | words (xs : List Int)
+  /-- The null of a nullable pointer. -/
+  | null
+  /-- A nullable pointer that is not null. It is its contents. -/
+  | full (contents : AVal)
+  /-- Cells that hold no value yet. Nothing is said about them. -/
+  | junk
   deriving Repr, Inhabited
 
 /-- One declaration, with its members named by type id. -/
@@ -60,6 +68,12 @@ inductive Shape where
   | box (contents : Nat)
   /-- A pointer to the first element and one past the last. -/
   | arr (element : Nat)
+  /-- Integers of the ranges `lo ≤ x < hi`, one cell each, in ascending order if `sorted`. -/
+  | words (ranges : List (Int × Int)) (sorted : Bool) (fits : ∀ r ∈ ranges, r.2 - r.1 ≤ PRIME)
+  /-- Zero, or a pointer to the contents. -/
+  | nullable (contents : Nat)
+  /-- Cells without a value: a local before its first store. No signature may contain it. -/
+  | junk
 
 /-- A shape, with the promise of `NonZero` if the declaration makes it. -/
 structure Node where
@@ -89,6 +103,21 @@ structure View where
 /-- The selector cell of variant `k` of `n`. -/
 def selector (n k : Nat) : Int := if n ≤ 2 then k else longSelector n k
 
+/-- Each integer is in its range. -/
+def InRanges : List (Int × Int) → List Int → Prop
+  | [], [] => True
+  | r :: rs, x :: xs => (r.1 ≤ x ∧ x < r.2) ∧ InRanges rs xs
+  | _, _ => False
+
+/-- No integer is above the next one. -/
+def Ascending : List Int → Prop
+  | x :: y :: xs => x ≤ y ∧ Ascending (y :: xs)
+  | _ => True
+
+instance : ∀ xs, Decidable (Ascending xs)
+  | [] | [_] => .isTrue trivial
+  | x :: y :: xs => @instDecidableAnd (x ≤ y) (Ascending (y :: xs)) _ (instDecidableAscending (y :: xs))
+
 /-! ## Reading back -/
 
 mutual
@@ -109,6 +138,15 @@ def Reads (W : View) : AVal → Nat → Value → Prop
   | .arr vs, t, c => ∃ nz u a b gs, W.decls.node t = some ⟨nz, .arr u⟩ ∧ c.length = W.decls.size t ∧
       (nz = true → ∃ y ∈ c, y ≠ 0) ∧ c = [a, b] ∧ 0 < W.decls.size u ∧ Holds W.heap (W.decls.size u) a b gs ∧
       gs.length * W.decls.size u ≤ W.cap ∧ Shown W vs (List.replicate gs.length u) gs
+  | .words xs, t, c => ∃ nz rs sorted fits, W.decls.node t = some ⟨nz, .words rs sorted fits⟩ ∧
+      c.length = W.decls.size t ∧ (nz = true → ∃ y ∈ c, y ≠ 0) ∧ c = xs.map Felt.ofInt ∧ InRanges rs xs ∧
+      (sorted = true → Ascending xs)
+  | .null, t, c => ∃ nz u, W.decls.node t = some ⟨nz, .nullable u⟩ ∧ c.length = W.decls.size t ∧
+      (nz = true → ∃ y ∈ c, y ≠ 0) ∧ c = [0]
+  | .full v, t, c => ∃ nz u a g, W.decls.node t = some ⟨nz, .nullable u⟩ ∧ c.length = W.decls.size t ∧
+      (nz = true → ∃ y ∈ c, y ≠ 0) ∧ c = [a] ∧ a ≠ 0 ∧ W.heap.read a (W.decls.size u) = some g ∧ Reads W v u g
+  | .junk, t, c => ∃ nz, W.decls.node t = some ⟨nz, .junk⟩ ∧ c.length = W.decls.size t ∧
+      (nz = true → ∃ y ∈ c, y ≠ 0)
 /-- Several values, their types and their groups of cells. -/
 def Shown (W : View) : List AVal → List Nat → List Value → Prop
   | [], ts, gs => ts = [] ∧ gs = []
@@ -135,6 +173,10 @@ theorem Reads.length (h : Reads W v t c) : c.length = W.decls.size t := by
   · obtain ⟨_, _, _, _, _, _, h, _⟩ := h; exact h
   · obtain ⟨_, _, _, _, _, h, _⟩ := h; exact h
   · obtain ⟨_, _, _, _, _, _, h, _⟩ := h; exact h
+  · obtain ⟨_, _, _, _, _, h, _⟩ := h; exact h
+  · obtain ⟨_, _, _, h, _⟩ := h; exact h
+  · obtain ⟨_, _, _, _, _, h, _⟩ := h; exact h
+  · obtain ⟨_, _, h, _⟩ := h; exact h
 
 theorem Shown.lengths : ∀ {vs : List AVal} {ts : List Nat} {gs : List Value}, Shown W vs ts gs →
     vs.length = ts.length ∧ gs.map List.length = ts.map W.decls.size
@@ -172,6 +214,18 @@ theorem ofInt_inj {lo hi x y : Int} (fits : hi - lo ≤ PRIME) (hx : lo ≤ x �
   rw [Felt.val_ofInt, Felt.val_ofInt] at e
   simp only [PRIME_eq] at *
   omega
+
+theorem words_inj : ∀ {rs : List (Int × Int)} {xs ys : List Int}, (∀ r ∈ rs, r.2 - r.1 ≤ PRIME) → InRanges rs xs →
+    InRanges rs ys → xs.map Felt.ofInt = ys.map Felt.ofInt → xs = ys
+  | [], [], [], _, _, _, _ => rfl
+  | _ :: _, _ :: _, _ :: _, fits, h, h', e => by
+    simp only [List.map_cons, List.cons.injEq] at e
+    rw [ofInt_inj (fits _ (List.mem_cons_self)) h.1 h'.1 e.1,
+      words_inj (fun r m => fits r (List.mem_cons_of_mem _ m)) h.2 h'.2 e.2]
+  | [], _ :: _, _, _, h, _, _ => h.elim
+  | [], [], _ :: _, _, _, h, _ => h.elim
+  | _ :: _, [], _, _, h, _, _ => h.elim
+  | _ :: _, _ :: _, [], _, _, h, _ => h.elim
 
 theorem selector_inj {n i j : Nat} (few : n ≤ 2 ^ 30) (hi : i < n) (hj : j < n)
     (e : Felt.ofInt (selector n i) = Felt.ofInt (selector n j)) : i = j := by
@@ -250,6 +304,38 @@ theorem Reads.unique (field : W.cap < PRIME) : ∀ {v w : AVal} {t : Nat} {c : V
     cases e
     obtain rfl := cells.unique pos cells' (Nat.lt_of_le_of_lt le field) (Nat.lt_of_le_of_lt le' field)
     rw [Shown.unique field r r']
+  | .words xs, w, t, c, h, h' => by
+    simp only [Reads] at h
+    obtain ⟨_, rs, _, fits, n, _, _, rfl, r, _⟩ := h
+    cases w <;> simp only [Reads, n, Option.some.injEq, Node.mk.injEq, reduceCtorEq, and_false, false_and,
+      exists_false, Shape.words.injEq] at h'
+    obtain ⟨_, _, _, _, ⟨_, rfl, _⟩, _, _, e, r', _⟩ := h'
+    rw [words_inj fits r r' e]
+  | .null, w, t, c, h, h' => by
+    simp only [Reads] at h
+    obtain ⟨_, u, n, _, _, rfl⟩ := h
+    cases w <;> simp only [Reads, n, Option.some.injEq, Node.mk.injEq, reduceCtorEq, and_false, false_and,
+      exists_false] at h'
+    · rfl
+    · obtain ⟨_, _, _, _, _, _, _, e, ne, _⟩ := h'
+      exact absurd (List.cons.inj e).1.symm ne
+  | .full v, w, t, c, h, h' => by
+    simp only [Reads] at h
+    obtain ⟨_, u, a, g, n, _, _, rfl, ne, m, r⟩ := h
+    cases w <;> simp only [Reads, n, Option.some.injEq, Node.mk.injEq, reduceCtorEq, and_false, false_and,
+      exists_false, Shape.nullable.injEq] at h'
+    · obtain ⟨_, _, _, _, _, e⟩ := h'
+      exact absurd (List.cons.inj e).1 ne
+    · obtain ⟨_, _, _, g', ⟨_, rfl⟩, _, _, e, _, m', r'⟩ := h'
+      cases e
+      cases m.symm.trans m'
+      rw [Reads.unique field r r']
+  | .junk, w, t, c, h, h' => by
+    simp only [Reads] at h
+    obtain ⟨_, n, _⟩ := h
+    cases w <;> simp only [Reads, n, Option.some.injEq, Node.mk.injEq, reduceCtorEq, and_false, false_and,
+      exists_false] at h'
+    rfl
 /-- The same for several values. -/
 theorem Shown.unique (field : W.cap < PRIME) : ∀ {vs ws : List AVal} {ts : List Nat} {gs : List Value},
     Shown W vs ts gs → Shown W ws ts gs → vs = ws
@@ -357,6 +443,14 @@ def elements (H : Heap) (n : Nat) : Nat → Felt → Option (List Value)
 /-- The variant a selector names, among `n`. It is `n` or a wrong index if there is none. -/
 def variantOf (n : Nat) (s : Felt) : Nat := (List.range n).findIdx fun k => s == Felt.ofInt (selector n k)
 
+/-- The integer from `lo` on that a cell holds. -/
+def lift (lo : Int) (y : Felt) : Int := lo + ((y.val : Int) - lo) % PRIME
+
+instance : ∀ rs xs, Decidable (InRanges rs xs)
+  | [], [] => .isTrue trivial
+  | [], _ :: _ | _ :: _, [] => .isFalse id
+  | r :: rs, x :: xs => @instDecidableAnd (r.1 ≤ x ∧ x < r.2) (InRanges rs xs) _ (instDecidableInRanges rs xs)
+
 /-- One shape. `f` reads what is inside. -/
 def readShape (W : View) (f : Nat → Value → Option AVal) (t : Nat) : Shape → Value → Option AVal
   | .num lo hi _, [y] =>
@@ -377,6 +471,12 @@ def readShape (W : View) (f : Nat → Value → Option AVal) (t : Nat) : Shape �
       (elements W.heap (W.decls.size u) ((b - a).val / W.decls.size u) a).bind fun gs =>
         (readAll f (List.replicate gs.length u) gs).map .arr
     else none
+  | .words rs sorted _, c =>
+    let xs := rs.zipWith (fun r => lift r.1) c
+    if c = xs.map Felt.ofInt ∧ InRanges rs xs ∧ (sorted = true → Ascending xs) then some (.words xs) else none
+  | .nullable u, [a] =>
+    if a = 0 then some .null else (W.heap.read a (W.decls.size u)).bind fun g => (f u g).map .full
+  | .junk, _ => some .junk
   | _, _ => none
 
 private theorem nonzero_iff {nz : Bool} : (!nz || c.any (· != 0)) = true ↔ (nz = true → ∃ y ∈ c, y ≠ 0) := by
@@ -496,6 +596,26 @@ private theorem readShape_sound {f : Nat → Value → Option AVal} (ok : ∀ {t
       exact ⟨nz, u, a, b, gs, node, len, keep, rfl, good.1, ⟨cells, by rw [whole, distance]⟩, whole ▸ good.2.2,
         readAll_sound ok inner⟩
     · cases h
+  · next rs sorted fits =>
+    simp only at h
+    split at h <;> cases h
+    next good =>
+    simp only [Reads]
+    exact ⟨nz, rs, sorted, fits, node, len, keep, good⟩
+  · next u a =>
+    split at h
+    · next zero =>
+      cases h
+      simp only [Reads]
+      exact ⟨nz, u, node, len, keep, by rw [zero]⟩
+    · next ne =>
+      simp only [Option.bind_eq_some_iff, Option.map_eq_some_iff] at h
+      obtain ⟨g, cells, w, inner, rfl⟩ := h
+      simp only [Reads]
+      exact ⟨nz, u, a, g, node, len, keep, rfl, ne, cells, ok inner⟩
+  · cases h
+    simp only [Reads]
+    exact ⟨nz, node, len, keep⟩
   · cases h
 
 /-- **What the reader returns is the value of the cells.** -/
@@ -517,6 +637,15 @@ private theorem variantOf_selector {n k : Nat} (few : n ≤ 2 ^ 30) (small : k <
   refine (List.findIdx_eq (by simpa using small)).mpr ⟨by simp, fun j lt => ?_⟩
   rw [List.getElem_range, beq_eq_false_iff_ne]
   exact fun e => Nat.ne_of_gt lt (selector_inj few small (Nat.lt_trans lt small) e)
+
+private theorem lift_back : ∀ {rs : List (Int × Int)} {xs : List Int}, (∀ r ∈ rs, r.2 - r.1 ≤ PRIME) → InRanges rs xs →
+    rs.zipWith (fun r => lift r.1) (xs.map Felt.ofInt) = xs
+  | [], [], _, _ => rfl
+  | r :: rs, x :: xs, fits, h => by
+    rw [List.map_cons, List.zipWith_cons_cons, lift_back (fun r m => fits r (List.mem_cons_of_mem _ m)) h.2, lift,
+      residue (fits r List.mem_cons_self) h.1.1 h.1.2]
+  | [], _ :: _, _, h => h.elim
+  | _ :: _, [], _, h => h.elim
 
 mutual
 /-- **The reader finds every value**, given enough fuel. -/
@@ -571,6 +700,35 @@ theorem read_complete (field : W.cap < PRIME) : ∀ {v : AVal} {t : Nat} {c : Va
     simp only [read, n, Option.bind_some, readShape, add_sub_self, val_small (Nat.lt_of_le_of_lt le' field),
       Nat.mul_div_cancel _ pos, elements_iff.mpr ⟨cells, rfl⟩, all m (Nat.le_of_succ_le_succ le), Option.map_some]
     rw [ite_eq_left ⟨len, nonzero_iff.mpr keep⟩, ite_eq_left ⟨pos, Nat.mul_mod_left .., le'⟩]
+  | .words xs, t, c, h => by
+    simp only [Reads] at h
+    obtain ⟨_, rs, sorted, fits, n, len, keep, rfl, r, asc⟩ := h
+    refine ⟨1, fun m le => ?_⟩
+    obtain ⟨m, rfl⟩ := Nat.exists_eq_add_of_le' le
+    simp only [read, n, Option.bind_some, readShape, lift_back fits r]
+    rw [ite_eq_left ⟨len, nonzero_iff.mpr keep⟩, ite_eq_left ⟨trivial, r, asc⟩]
+  | .null, t, c, h => by
+    simp only [Reads] at h
+    obtain ⟨_, u, n, len, keep, rfl⟩ := h
+    refine ⟨1, fun m le => ?_⟩
+    obtain ⟨m, rfl⟩ := Nat.exists_eq_add_of_le' le
+    simp only [read, n, Option.bind_some, readShape, ite_true]
+    rw [ite_eq_left ⟨len, nonzero_iff.mpr keep⟩]
+  | .full v, t, c, h => by
+    simp only [Reads] at h
+    obtain ⟨_, u, a, g, n, len, keep, rfl, ne, cells, r⟩ := h
+    obtain ⟨k, inner⟩ := read_complete field r
+    refine ⟨k + 1, fun m le => ?_⟩
+    obtain ⟨m, rfl⟩ := Nat.exists_eq_add_of_le' (Nat.le_trans (Nat.le_add_left 1 k) le)
+    simp only [read, n, Option.bind_some, readShape, cells, inner m (Nat.le_of_succ_le_succ le), Option.map_some]
+    rw [ite_eq_left ⟨len, nonzero_iff.mpr keep⟩, ite_eq_right ne]
+  | .junk, t, c, h => by
+    simp only [Reads] at h
+    obtain ⟨_, n, len, keep⟩ := h
+    refine ⟨1, fun m le => ?_⟩
+    obtain ⟨m, rfl⟩ := Nat.exists_eq_add_of_le' le
+    simp only [read, n, Option.bind_some, readShape]
+    rw [ite_eq_left ⟨len, nonzero_iff.mpr keep⟩]
 /-- The same for several values. -/
 theorem readAll_complete (field : W.cap < PRIME) : ∀ {vs : List AVal} {ts : List Nat} {gs : List Value},
     Shown W vs ts gs → ∃ n, ∀ m, n ≤ m → readAll (read W m) ts gs = some vs

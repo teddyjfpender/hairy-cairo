@@ -732,9 +732,10 @@ what the program stores.
 [exact contents](23-exact-contents.md). `echo_selects` is its sound half at the
 Sierra level, `Contents.Selects`: in each admitted memory nothing is ill typed,
 and every return reads as the claimed values. It does not say that a return
-exists. `Target.sound_of` applies it to every accepted run of an artifact. No
-corpus program has it yet. Its premises are in
-[section 23.6](23-exact-contents.md#236-premises), and no allocator contract is
+exists. `Target.sound_of` applies it to every accepted run of an artifact. An
+[executable check](23-exact-contents.md#236-the-check) proves it for the entries of 57 corpus
+programs. Its premises are in
+[section 23.7](23-exact-contents.md#237-premises), and no allocator contract is
 among them.
 
 A program that uses arrays may still have an accepted level if no result or
@@ -761,6 +762,9 @@ else.
 | `Box<T>`, `Array<T>` | The contents, never the address |
 | `Snapshot<T>` | The same as `T` |
 | `NonZero<T>` | The same as `T`, with some cell not zero |
+| `Nullable<T>` | Null, or the contents. Null is address zero |
+| `IntRange<T>` | The next number and the end, which is not below it |
+| `U128MulGuarantee`, `BoundedIntGuarantee` | The numbers in the token. Its claim about them is not part of the reading |
 | Builtin and system pointers | How many cells the pointer moved since the call started |
 
 Types may refer to themselves through a box or an array.
@@ -777,15 +781,16 @@ Types may refer to themselves through a box or an array.
 `Reads.unique`, `Reads.overlap` and `read_complete` need `cap`, the most cells of
 one array, to be below the prime. An array longer than `cap` has no value.
 
-**Not covered.** Nothing reads at a dictionary, `Nullable`, an elliptic-curve
-point or state, a circuit, a hash state, `IntRange`, `qm31`, `BuiltinCosts` or a
-guarantee token. Nor at an array of units, because its two pointers do not give
+**Not covered.** Nothing reads at a dictionary, an elliptic-curve point or
+state, a circuit or its guarantee, a hash state, `qm31` or `BuiltinCosts`. An
+`Uninitialized` local has a value that says nothing about its cells, and
+`signature` refuses it. Nor at an array of units, because its two pointers do not give
 its length. `signature` refuses a function whose arguments or results reach an
 uncovered type.
 
 [`check_contents.lean`](../../tools/check_contents.lean) reads small memories,
 including overlapping, cyclic and malformed ones, and runs `signature` on the
-reference Sierra of the 2.22.0 corpus. It can state 616 of 650 function
+reference Sierra of the 2.22.0 corpus. It can state 623 of 650 function
 signatures. That measures the reader. It proves nothing about those functions.
 
 ## Byte arithmetic with a bitwise segment
