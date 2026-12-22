@@ -199,7 +199,8 @@ def check_policy():
         if not re.search(rf"^\| `{re.escape(name)}` \|", section, re.M):
             raise ValueError(f"{name}: missing row in docs/spec/02-trust-base.md section 2.4")
     print(f"trust policy: {len(ids)} opt-in contracts declared, none enabled; "
-          f"{sum(not c['production'] for c in contracts)} test-only, never counted for production")
+          f"{sum(c['route'] == 'test-only' for c in contracts)} test-only, never counted for production; "
+          f"caller requirements: {', '.join(sorted(trust_policy.caller_requirements(policy))) or 'none'}")
 
 
 def main():

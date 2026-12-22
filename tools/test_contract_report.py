@@ -182,7 +182,7 @@ class Reports(unittest.TestCase):
             # Even a route change with valid evidence cannot qualify it.
             forged = deepcopy(self.policy)
             path = "tools/check_contracts.py"
-            next(c for c in forged["contracts"] if c["id"] == ident).update(route="runtime-checked", evidence=[
+            next(c for c in forged["contracts"] if c["id"] == ident).update(production=True, route="runtime-checked", evidence=[
                 dict(repo="hairy-cairo", rev="worktree", file=path, sha256=cc.digest(cc.ROOT / path), check="x")])
             self.assertNotIn(ident, cc.trust_policy.qualified(
                 cc.trust_policy.validate(forged), {"contracts": contracts}))

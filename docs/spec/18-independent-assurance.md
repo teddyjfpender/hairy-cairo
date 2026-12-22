@@ -946,7 +946,8 @@ remains a separate proof obligation.
 `tools/trust-policy.json` (`hc-trust-policy/v2`) declares every trusted
 external contract the release gate can count, enables none, and pins the
 Lean module of each. `make production-preflight` counts a contract's rows
-only when `HC_ASSUME` (or `--assume ID[,ID]`, `--assume-all`) names its id,
+only when `HC_ASSUME` (or `--assume ID[,ID]`) names its id or `--assume-all`
+selects every production contract,
 and always prints the policy-off view as well. See the
 [trust base](02-trust-base.md#opt-in-trusted-contracts) for each premise.
 
@@ -960,7 +961,7 @@ and always prints the policy-off view as well. See the
 | `runtime.segment_arena` | `Trust.ArenaFresh` | `external_arena` |
 | `runtime.dict_squash` | `Trust.SquashRuntime` | none in the gate: the `external_squash` receipt row leaves the squash's range checks out, so its line stays open |
 | `runtime.builtin_costs` | `Trust.BuiltinCosts` | `runtime_table` |
-| `host.returned_block` | `Trust.ReturnedBlock` | `deferred`, `external_boxed_guarantee` and that producer's word settlement |
+| `host.returned_block` | `Trust.ReturnedBlock` | `deferred`, `external_boxed_guarantee` and that producer's word settlement, only when `--assume` names it: a requirement on the caller, not in `--assume-all` |
 | `air.range_check` | `V1.RcAir` | `range_check`, through the kernel's range-segment verdict |
 | `alloc.segments` | `Trust.AllocatorContract` | `allocation` of `into_box`, `array_new` and `blake2s`, through the ownership receipt's verified `contract` field |
 | `alloc.provenance` | `Trust.SegmentProvenance` | `array ownership` of `array_new` and `array_append`, only together with `alloc.segments` and through the receipt's verified `append` field; a line that lists an array read stays open |

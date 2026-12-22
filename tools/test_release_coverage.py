@@ -411,8 +411,8 @@ class Qualification(unittest.TestCase):
                   "2.22.0/mixed_ops: incomplete typing (only exact-up-to-allocation on native)"]
         ranges = [f"2.22.0/{case}/{route}: unproved range_check at statements 0,1"
                   for case in ("boolean_ops", "mixed_ops") for route in gate.ROUTES]
-        # Every production contract: the test-only cheatcode host never counts.
-        contracts = sorted(set(gate.auto.trust_policy()) - {"host.cheatcode"})
+        # Every production contract: neither the test-only cheatcode host nor the caller requirement.
+        contracts = sorted(set(gate.auto.trust_policy()) - {"host.cheatcode", "host.returned_block"})
         with self.opt_in_rows():
             views = {key: self.command(*options) for key, options in dict(
                 default=(), contracts=("--assume-all",), family=("--policy", "typed-family"),
@@ -816,7 +816,7 @@ class Qualification(unittest.TestCase):
         self.assertEqual(gate.assumed_contracts([], False), frozenset())
         self.assertEqual(gate.assumed_contracts(["air.range_check"], False), frozenset({"air.range_check"}))
         # Every production contract; the test-only host never counts.
-        self.assertEqual(gate.assumed_contracts([], True), frozenset(declared) - {"host.cheatcode"})
+        self.assertEqual(gate.assumed_contracts([], True), frozenset(declared) - {"host.cheatcode", "host.returned_block"})
         with self.assertRaises(SystemExit):
             gate.assumed_contracts(["air.range_chek"], False)
         # Mutations: enabling the policy in the file, or rebinding it, is refused.
@@ -1027,7 +1027,7 @@ class Qualification(unittest.TestCase):
         self.assertEqual(gate.assumed_contracts([], False), frozenset())
         self.assertEqual(gate.assumed_contracts(["alloc.segments"], False), ALLOC)
         # Every production contract; the test-only host never counts.
-        self.assertEqual(gate.assumed_contracts([], True), frozenset(declared) - {"host.cheatcode"})
+        self.assertEqual(gate.assumed_contracts([], True), frozenset(declared) - {"host.cheatcode", "host.returned_block"})
         self.assertLessEqual(BOTH, gate.assumed_contracts([], True))
         with self.assertRaises(SystemExit):
             gate.assumed_contracts(["alloc.everything"], False)
@@ -1677,7 +1677,11 @@ class Qualification(unittest.TestCase):
         declared = set(gate.auto.trust_policy())
         self.assertEqual(gate.assumed_contracts([], False), frozenset())
         # --assume-all means every production contract; a test host never counts.
-        self.assertEqual(gate.assumed_contracts([], True), frozenset(declared - {"host.cheatcode"}))
+        production = frozenset(declared - {"host.cheatcode", "host.returned_block"})
+        self.assertEqual(gate.assumed_contracts([], True), production)
+        # A caller requirement counts only when it is named, alone or beside --assume-all.
+        self.assertEqual(gate.assumed_contracts(["host.returned_block"], False), frozenset({"host.returned_block"}))
+        self.assertEqual(gate.assumed_contracts(["host.returned_block"], True), production | {"host.returned_block"})
         self.assertEqual(gate.assumed_contracts(["air.pedersen,air.bitwise", "air.ec_op"], False),
                          frozenset({"air.pedersen", "air.bitwise", "air.ec_op"}))
         # The merged policy declares the gas host id; a misspelling is still unknown.
@@ -1737,7 +1741,7 @@ class ContractViews(unittest.TestCase):
         self.assertEqual(list(views), list(self.tp.VIEWS))
         self.assertEqual(views["off"], frozenset())
         self.assertEqual(views["qualified"], frozenset(), "nothing is qualified on this branch yet")
-        self.assertEqual(views["production"], frozenset(declared - {"host.cheatcode"}))
+        self.assertEqual(views["production"], frozenset(declared - {"host.cheatcode", "host.returned_block"}))
         self.assertEqual(views["test-host"], frozenset(declared))
         self.assertEqual(self.policy["enabled"], [])
 
@@ -1774,6 +1778,37 @@ class ContractViews(unittest.TestCase):
         self.assertEqual(prod, ["2.22.0/sn_cheatcode/native: unproved external_cheatcode at statements 7"])
         self.assertEqual(gate.premise_gaps("2.22.0", "sn_cheatcode", "native", report, False,
                                            views["test-host"]), [])
+
+    def test_a_caller_requirement_is_listed_and_in_no_production_view(self):
+        ident = "host.returned_block"
+        self.assertEqual(self.tp.caller_requirements(self.policy), {ident})
+        views = self.tp.views(self.edited(ident, evidence=[self.pin]))
+        self.assertEqual([name for name in self.tp.VIEWS if ident in views[name]], ["test-host"])
+        # It cannot be production, and it cannot pass for a qualified route.
+        for fields in (dict(production=True), dict(route="none"), dict(route="audited"), dict(route="air-derived")):
+            with self.subTest(fields=fields), self.assertRaises(ValueError):
+                self.edited(ident, evidence=[self.pin], **fields)
+        with self.assertRaises(ValueError):
+            self.edited("runtime.builtin_costs", route="caller-requirement")
+        # The real command lists the rows that rest on it under every view, and counts them only by name.
+        fixture = Qualification("test_rows_override_summary")
+        fixture.setUp()
+        self.addCleanup(fixture.doCleanups)
+        with fixture.opt_in_rows():
+            row = fixture.report["profiles"]["2.22.0"]["cases"][0]
+            for operation in row["operations"].values():
+                operation["contract_discharges"] = [[7, "deferred", [ident]], [7, "external_boxed_guarantee", [ident]]]
+            found = gate.caller_rows(fixture.report, self.policy)
+            for operation in row["operations"].values():
+                operation["contract_discharges"] = []
+            runs = {options: fixture.command(*options) for options in ((), ("--assume-all",), ("--assume", ident))}
+        self.assertEqual(found, {ident: [f"2.22.0/{row['case']}/{r}: statements 7" for r in gate.ROUTES]})
+        for options, (_, err, summary) in runs.items():
+            with self.subTest(options=options):
+                self.assertEqual(ident in summary["assumed"], "--assume" in options)
+                self.assertEqual(summary["caller_requirements"], {ident: []})
+                counted = "assumed by name" if "--assume" in options else "not counted"
+                self.assertIn(f"Caller requirement {ident} ({counted}): 0 program routes rest on it", err)
 
     def test_contracts_without_a_host_model_never_qualify(self):
         good = dict(programs=3, passed=3, failed=0, unexplained_skips=0)

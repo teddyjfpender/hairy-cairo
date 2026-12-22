@@ -660,8 +660,8 @@ counts only when all of its ids are assumed.
 ids and enables none. `make audit-axioms` checks it against the Lean
 labels, the cited theorems, the hash of the contract module and the
 table below. Each id also records its qualification: `route` (`none`,
-`proved-reduction`, `air-derived`, `runtime-checked`, `audited` or
-`test-only`), `production`, `reduces_to`, sha256-pinned `evidence`
+`proved-reduction`, `air-derived`, `runtime-checked`, `audited`,
+`test-only` or `caller-requirement`), `production`, `reduces_to`, sha256-pinned `evidence`
 (`{repo, rev, file, sha256, theorem | check}`) and `audit` (`status`,
 `os_rev`). An id enters the `qualified only` view only if it is
 production, its route qualifies, every evidence pin validates (the file
@@ -679,7 +679,11 @@ the id unqualified; a missing report leaves `qualified only` equal to
 `host.cheatcode` is `production: false` (route `test-only`): it never
 counts in `--assume`, `--assume-all`, `qualified only` or
 `all contracts (production)`, only in the informational `test host`
-view.
+view. `host.returned_block` is `production: false` with route
+`caller-requirement`: whoever calls the entry must meet it. It is in no
+view but `test host`, `--assume-all` leaves it out, and it counts only
+when `--assume` names it. The gate lists every program route whose rows
+rest on it in each run (`caller_requirements` in the `--summary` file).
 
 Every AIR row rests on
 [`Provenance.contract_discharged`](../../checker/HairyCairoChecker/Trust/Provenance.lean).
@@ -929,11 +933,10 @@ has no contract and no id: `runtime.dict_access` was retired because a
 per-access premise does not give read-after-write consistency. Its lines
 stay open in every view. `host.returned_block` is an obligation on
 whoever calls the entry, not a property of the Cairo runtime, and no run
-of the program can check it. It is `production: true` because a deployed
-caller must meet it, and it closes 12 lines per version in the
-all-contracts view (8 `word settlement`, 2 `deferred`, 2
-`external_boxed_guarantee`). Whether it belongs in that view is an open
-decision for the maintainer.
+of the program can check it. It is therefore a caller requirement and
+not a production contract. The lines that rest on it (`word settlement`,
+`deferred` and `external_boxed_guarantee` of a word-exporting entry) stay
+open in the all-contracts view, and the gate names the program routes.
 
 Open lines on the contract branch before the third integration pass (two
 versions, without the later discharges), kept as its own record. Only the first column is the release criterion:
@@ -1020,7 +1023,7 @@ canonical word relation.
 | `runtime.segment_arena` | `external_arena` | Segment arena at `felt252_dict_new` | At each logged allocation, the arena's counts and next info slot fit without wrapping, finalization does not exceed allocation, and a slot whose start a later slot shares is an empty segment (`ArenaFresh`, the lift of `ArenaContract`) |
 | `runtime.dict_squash` | `external_squash` | Runner pointers at `felt252_dict_squash` | At each logged squash, the range-check, arena, input and output pointers are below `2^64`, the input is the arena slot whose index the squash stored, and no other nonempty slot ends at the squashed pointer unless that slot is empty (`SquashRuntime`). The range-check interval is not stated here and has no `range_check` row, so the gate keeps the `external_squash` line open under every policy (below). Squash gas, its refund and the counter bound belong to the gas branch |
 | `runtime.builtin_costs` | `runtime_table` | Runner `BuiltinCosts` table | The runner stores the price pointer after its RET and every price slot is below `priceCap = 2^32` (`BuiltinCosts`), the same `price_cap` the gas branch checks entries against. Table contents beyond the bound, priced withdrawals and refunds are not stated |
-| `host.returned_block` | `deferred`, `external_boxed_guarantee` | Direct recipient of a returned word block | The recipient of the box a word-exporting entry returns checks its sixteen words below `2^32` (`ReturnedBlock`, `Boxed.Checked`). Callers inside the program discharge it from their BLAKE consumer. The release gate also closes that producer's `word settlement` line under this id only |
+| `host.returned_block` | `deferred`, `external_boxed_guarantee` | Direct recipient of a returned word block | The recipient of the box a word-exporting entry returns checks its sixteen words below `2^32` (`ReturnedBlock`, `Boxed.Checked`). Callers inside the program discharge it from their BLAKE consumer. The release gate also closes that producer's `word settlement` line under this id only. A caller requirement: `--assume-all` does not include it |
 
 **Empty dictionaries.** Both dictionary contracts are stated over the
 relocated heap, where an empty segment has the base of the next one.

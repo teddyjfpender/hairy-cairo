@@ -5,8 +5,10 @@ contract a release row may depend on and enables none of them. Each id
 records how it is qualified (issue #44):
 
   route       none | proved-reduction | air-derived | runtime-checked |
-              audited | test-only
+              audited | test-only | caller-requirement
   production  false for a contract that only a test host satisfies
+              (test-only) and for an obligation on whoever calls the entry
+              (caller-requirement), which no program or runtime can meet
   reduces_to  ids of the contracts or models this one follows from
               (a proved-reduction id qualifies only if every one of
               these is itself qualified)
@@ -24,7 +26,11 @@ it decides the default exit status:
               The evidence is per program: a listed statement may lie in a
               branch or function that the checked run never entered
   production  every production id
-  test-host   every declared id, including test-only hosts
+  test-host   every declared id, including test-only hosts and caller
+              requirements
+
+A caller requirement is in none of the first three views. The gate lists the
+rows that rest on it, and counts them only when --assume names its id.
 
 The optional top-level `models` table declares premises about a whole run
 that imply contracts (`model.builtin_segments`: the restated cairo-vm-lean
@@ -55,7 +61,11 @@ ROOT = Path(__file__).resolve().parents[1]
 POLICY = ROOT / "tools/trust-policy.json"
 FORMAT = "hc-trust-policy/v2"
 QUALIFICATION_FORMAT = "hc-contract-qualification/v1"
-ROUTES = ("none", "proved-reduction", "air-derived", "runtime-checked", "audited", "test-only")
+ROUTES = ("none", "proved-reduction", "air-derived", "runtime-checked", "audited", "test-only",
+          "caller-requirement")
+# Routes of the ids that are not production contracts.
+CALLER = "caller-requirement"
+NOT_PRODUCTION = frozenset({"test-only", CALLER})
 # Routes that may place a production id in the qualified view.
 QUALIFYING = frozenset({"proved-reduction", "air-derived", "runtime-checked", "audited"})
 AUDIT_STATUS = ("not-performed", "performed")
@@ -98,9 +108,9 @@ def validate(policy):
                    f"{ident}: {key} must be a nonempty list of strings")
         ensure(c["route"] in ROUTES, f"{ident}: unknown route {c['route']!r}")
         ensure(type(c["production"]) is bool, f"{ident}: production must be a boolean")
-        # A test-only host is never production, and a production id is never test-only.
-        ensure((c["route"] == "test-only") == (not c["production"]),
-               f"{ident}: route test-only exactly when production is false")
+        # A test-only host or a caller requirement is never production, and nothing else is not.
+        ensure((c["route"] in NOT_PRODUCTION) == (not c["production"]),
+               f"{ident}: route test-only or {CALLER} exactly when production is false")
         ensure(ident not in NOT_MODELLED or c["route"] not in QUALIFYING,
                f"{ident}: has no host model, so no route may qualify it")
         ensure(isinstance(c["reduces_to"], list) and all(isinstance(x, str) and x != ident for x in c["reduces_to"]),
@@ -118,7 +128,7 @@ def validate(policy):
     for name, m in models.items():
         ensure(name not in ids, f"{name}: a model id must differ from every contract id")
         ensure(isinstance(m, dict) and set(m) == MODEL_FIELDS, f"{name}: model fields differ from {sorted(MODEL_FIELDS)}")
-        ensure(m["route"] in ROUTES and m["route"] not in ("test-only", "audited"), f"{name}: invalid model route")
+        ensure(m["route"] in ROUTES and m["route"] not in NOT_PRODUCTION | {"audited"}, f"{name}: invalid model route")
         ensure(all(isinstance(m[k], str) and m[k] for k in ("lean", "module", "theorem", "checker")),
                f"{name}: lean, module, theorem and checker must be names")
         ensure(isinstance(m["implies"], list) and m["implies"] and set(m["implies"]) <= set(ids)
@@ -267,6 +277,11 @@ def views(policy, qualification=None, root=ROOT):
 
 def production_ids(policy):
     return frozenset(c["id"] for c in policy["contracts"] if c["production"])
+
+
+def caller_requirements(policy):
+    """The ids that whoever calls the entry must meet. Not contracts of any production view."""
+    return frozenset(c["id"] for c in policy["contracts"] if c["route"] == CALLER)
 
 
 def main():

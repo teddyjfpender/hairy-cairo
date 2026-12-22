@@ -559,10 +559,10 @@
         "external_boxed_guarantee"
       ],
       "premises": [
-        "the recipient of the box a word-exporting entry returns checks its sixteen words below 2^32 (ReturnedBlock, Boxed.Checked); also closes that producer's word settlement line"
+        "the recipient of the box a word-exporting entry returns checks its sixteen words below 2^32 (ReturnedBlock, Boxed.Checked); also closes that producer's word settlement line; an obligation on the caller, not a property of the program or its runtime"
       ],
-      "route": "none",
-      "production": true,
+      "route": "caller-requirement",
+      "production": false,
       "reduces_to": [],
       "evidence": [],
       "audit": {

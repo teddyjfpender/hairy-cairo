@@ -46,7 +46,8 @@
 #   runtime.segment_arena               Trust.ArenaFresh
 #   runtime.dict_squash                 Trust.SquashRuntime
 #   runtime.builtin_costs               Trust.BuiltinCosts
-#   host.returned_block                 Trust.ReturnedBlock
+#   host.returned_block                 Trust.ReturnedBlock (a requirement on
+#                                       the caller; not part of --assume-all)
 #
 # Naming assumption (not an axiom): SierraCasm/AutomaticOutcome reads a
 # core::panics::PanicResult name as the core type. No proof depends on the

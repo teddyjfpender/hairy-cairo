@@ -714,23 +714,42 @@ def replay_gaps(coverage, work):
 
 
 def assumed_contracts(assume, assume_all):
-    """The opt-in policy: explicitly named declared production ids only. Default off.
+    """The opt-in policy: explicitly named declared ids only. Default off.
 
-    An unknown name is refused even beside --assume-all. A weaker typing policy
-    is not a contract, so its name is unknown here. A test-only host (production
-    false, e.g. host.cheatcode) never counts here; it appears only in the
-    informational test-host view."""
+    --assume-all means every production contract. An unknown name is refused
+    even beside it. A weaker typing policy is not a contract, so its name is
+    unknown here. A test-only host (host.cheatcode) never counts here; it
+    appears only in the informational test-host view. A caller requirement
+    (host.returned_block) counts only when named: --assume-all leaves it out."""
     declared = set(auto.trust_policy())
-    production = auto.trust_policy_v2.production_ids(auto.trust_policy_v2.load(auto.TRUST_POLICY))
+    policy = auto.trust_policy_v2.load(auto.TRUST_POLICY)
+    production = auto.trust_policy_v2.production_ids(policy)
     named = {ident for group in assume for ident in group.split(",") if ident}
     unknown = sorted(named - declared)
     if unknown:
         raise SystemExit(f"unknown trusted contract {', '.join(unknown)}; declared: {', '.join(sorted(declared))}")
-    test_only = sorted(named - production)
+    test_only = sorted(named - production - auto.trust_policy_v2.caller_requirements(policy))
     if test_only:
         raise SystemExit(f"test-only contract {', '.join(test_only)} never counts for a production release; "
                          "see the test-host view")
-    return frozenset(production if assume_all else named)
+    return frozenset(named | production if assume_all else named)
+
+
+def caller_rows(coverage, policy):
+    """Per caller requirement, the statements whose rows rest on it, as program/route lists.
+
+    These are obligations on whoever calls the entry. The gate lists them in
+    every run, because no production view counts or mentions them otherwise."""
+    found = {ident: [] for ident in sorted(auto.trust_policy_v2.caller_requirements(policy))}
+    for version, profile in coverage["profiles"].items():
+        for row in profile["cases"]:
+            for route in ROUTES:
+                rows = row["operations"][route].get("contract_discharges", [])
+                for ident, out in found.items():
+                    sites = sorted({i for i, _, ids in rows if ident in ids})
+                    if sites:
+                        out.append(f"{version}/{row['case']}/{route}: statements {','.join(map(str, sites))}")
+    return found
 
 
 def range_rows(lines):
@@ -793,7 +812,8 @@ def main():
                         help="count rows that depend only on these declared production contracts "
                              "(tools/trust-policy.json, docs/spec/02-trust-base.md); off by default")
     parser.add_argument("--assume-all", action="store_true",
-                        help="count rows under every declared production contract")
+                        help="count rows under every declared production contract; never a test-only host "
+                             "or a caller requirement")
     parser.add_argument("--view", choices=auto.trust_policy_v2.VIEWS,
                         help="decide the exit status by this view's contracts instead of --assume (default: off)")
     parser.add_argument("--qualification", type=Path, default=None,
@@ -846,9 +866,16 @@ def main():
               file=sys.stderr)
     for row in scope_table(named):
         print(row, file=sys.stderr)
+    callers = caller_rows(coverage, policy)
+    for ident, rows in callers.items():
+        print(f"Caller requirement {ident} ({'assumed by name' if ident in assumed else 'not counted'}): "
+              f"{len(rows)} program routes rest on it", file=sys.stderr)
+        for row in rows:
+            print(f"  {row}", file=sys.stderr)
     if args.summary:
         args.summary.write_text(json.dumps(
             {"assumed": sorted(assumed), "policies": sorted(policies), "off": off, "on": on, "weaker": weaker,
+             "caller_requirements": callers,
              "views": {name: dict(assumed=sorted(views[name]), open=lines) for name, lines in named.items()}},
             indent=1))
     print(f"gas metadata discharged by composition: {len(COMPOSED)} rows")
@@ -879,7 +906,9 @@ def main():
               "That is evidence for those runs, not a proof for all runs. "
               "Class-level preservation and release review remain separate.")
     elif assumed:
+        required = ",".join(sorted(assumed & set(callers)))
         print(f"Coverage preflight passed under trusted contracts: {names}. "
+              + (f"Every caller must also meet {required}. " if required else "") +
               "Class-level preservation and release review remain separate.")
     else:
         print("Coverage preflight passed. Class-level preservation and release review remain separate.")
