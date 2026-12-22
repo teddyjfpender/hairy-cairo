@@ -13,7 +13,18 @@ The claim is `Whole` in [Artifact.lean](../../checker/HairyCairoChecker/Target/A
 the artifact (section 21.6). They contain calls, recursion, loops and panics. The second sentence is
 proved for a smaller class, `planned` in
 [Realize.lean](../../checker/HairyCairoChecker/Target/Realize.lean), so programs of that class have
-`Whole` (`Covered.whole`): 20 corpus programs on each route (section 21.6). No receipt uses this chapter and no release count changes.
+`Whole` (`Covered.whole`). Read the following with it.
+
+- The theorems are checked by the Lean kernel. That a given program is in a class is **evaluated**: Lean's
+  interpreter runs `enroll` and `planned`. On each route 20 corpus programs pass. There is no kernel-checked
+  instance for a compiled program.
+- The typing gate is narrow. 2 of the 20 programs are accepted only because the gate knows the names of
+  their types, and 11 of the 20 are refused if one unused function is added (section 21.6, “How general
+  the class is”).
+- The view does not tell two panics apart. “Overflow”, “division by zero” and an exhausted gas counter inside
+  the program are one observation (section 21.2).
+
+No receipt uses this chapter and no release count changes.
 
 ## 21.1 Modules
 
@@ -60,7 +71,8 @@ refuted. It is not dropped.
 
 **Panic contents are not observed.** `outcome` says that a panic occurred, with its range-check
 pointer and padding. The payload is in memory, and the present Sierra meaning of `array_append` says
-nothing about the cells it writes.
+nothing about the cells it writes. So every claim here holds up to the panic message: a program that
+panics with the wrong message satisfies it. The test of section 21.8 compares the messages.
 
 A view can hide a difference, so a claim must name its view. `blind_accepts` proves `Preserves` for a
 broken program under a constant view.
@@ -81,8 +93,23 @@ run stays in the code, keeps its frame and bounds `ap` is not assumed. Those are
 (section 21.6). `Accepts.fill` shows that a partial accepted memory extends to a total one, so totality
 drops nothing.
 
-`sierra.possible` ranges over every context, allocation address and permitted result. The Sierra
-meaning depends on the program and the verifier's gas amounts, not on CASM or a certificate.
+`sierra.possible` ranges over every context, allocation address and permitted result.
+
+**The source is a Sierra program and a gas cost table.** Some operations return a constant that the
+gas solver computes, for example `get_unspent_gas`. `meaning` gets the constants from `gasOf`, which runs
+the checked solver on the program and the table. Nothing in the artifact enters it.
+
+- The reader of a claim supplies the table, like the program. Another table is another source.
+- A table that does not fit the program has no meaning, and the claim is false for it (`Defined.legal`).
+- `Priced` says that the artifact's amounts are the solver's. It is part of both classes. `Priced.unique`
+  shows that there is one choice.
+
+Without `Priced` an artifact can choose the constants that its own source returns. Change the 300 in
+`gas_balance` alike in the code, the certificate and the amounts, and the semantic gate still accepts.
+The classes refuse it (section 21.8).
+
+The table names the SHA-256 of its Sierra file. Comparing it with the file is the caller's duty, because
+the theorem starts from the parsed program.
 
 ## 21.4 The reference prover
 
@@ -168,8 +195,9 @@ The proof has three steps.
 
 `enroll` and `enrollMetered` decide the two classes and return the proof.
 
-- `Covered`: `contained`, `Semantic.check` and `signaturesOk`. No premise on the input.
-- `Metered`: `contained`, one of the two gates of `Funded`, and `meteredOk`. **Premise on the input:**
+- `Covered`: `contained`, `Priced`, `Semantic.check` and `signaturesOk`. No premise on the input.
+- `Metered`: `contained`, one of the two gates of `Funded`, and `meteredOk`. `Priced` follows from the solver
+  receipt that these gates take. **Premise on the input:**
   the counter plus the published headroom is below `2^64`. `Metered.callable` proves that every
   function has such an input at every segment base, and `Metered.settles` that its Sierra call has
   a result and cannot fail. Outside this domain nothing is claimed.
@@ -179,8 +207,8 @@ Both rest on `air.range_check` for the top-level call, through `Accepts.checked`
 
 ### Completion
 
-`Covered.whole`: if `planned p A = true` for a covered artifact, then `Whole p A (readout p mode) (prover p)`.
-The premise is a computation on the artifact. The theorem has no premise on the input, the placement or
+`Covered.whole`: if `planned p A = true` for an artifact that is covered under a cost table, then
+`Whole p table A (readout p mode) (prover p)`. The premise is a computation on the artifact. The theorem has no premise on the input, the placement or
 the run.
 
 `prover` is one definition for all artifacts. At a statement it writes the cells that `duty` lists for the
@@ -209,7 +237,8 @@ Two Sierra premises turned out too weak for completion.
 
 ### Measurement
 
-100 corpus programs, both compiler routes, with the 2.22.0 artifacts left by `make conform`, on
+`make test-target` measures this and compares it with
+[target_classes.json](../../tools/target_classes.json). 100 corpus programs, both compiler routes, with the 2.22.0 artifacts left by `make conform`, on
 21 December 2026. The two routes gave the same class for every program.
 
 | Result per route | Programs |
@@ -238,7 +267,7 @@ Completion, `planned` on the 25 `Covered` programs per route. Both routes gave t
 
 | Result | Programs |
 | --- | --- |
-| **`planned`, so `Whole` is proved** | **20** |
+| **`planned`, so `Covered.whole` gives `Whole`** | **20** |
 | `u512_safe_divmod_by_u256` has no advice: `u256_muldiv`, `u512_divmod` | 2 |
 | `u256_safe_divmod` has no advice: `u256_math` | 1 |
 | `u256_sqrt` has no advice: `integer_sqrt` | 1 |
@@ -249,6 +278,45 @@ division is required across a call. The missing advice causes this, because no s
 
 `planned` is not claimed for the metered class. Its programs recurse or loop, and the weight refuses
 recursion.
+
+### How general the class is
+
+The corpus counts say little about other programs, because the typing gates are narrow. Every program of a
+class was compiled again in two variants. Both routes gave the same result.
+
+| Variant | In a class, of 33 | `planned`, of 20 |
+| --- | --- | --- |
+| Another crate name | 31 | 18 |
+| One more function, `fn added(x: felt252) -> felt252`, that nobody calls | 11 | 9 |
+
+**Names.** `match_enum` and `struct_option` lose their class when only the crate name changes.
+`AutomaticRegistry.shapeTag` and `AutomaticOutcome.point64` contain the type ids of `Shape` and `Point` from
+these two programs, and an id is a hash of the full name. These are closed kinds. They were there before
+this chapter and they do not cover user enums or structs in general. **Counted without them, `planned` holds for 18 programs and
+31 are in a class.**
+
+**Panics.** The 11 programs that stay in the second variant are those of the class with unique results.
+The policy for panicking programs (`AutomaticOutcome.legacyLayout`) also fixes the types of the other
+functions, and for programs with more than one panicking result type it is a list of known shapes. A
+more general layout exists there, but it is not a semantic policy yet. The gates that follow the gas
+counter refuse the added function in all 8 metered programs.
+
+These one-line programs were tried by hand on the `rust` route with Cairo 2.22.0.
+
+| Program | Result |
+| --- | --- |
+| `u32 + u32`, `u256 + u256`, `i32 < i32`, `u32 -> Option<u8>` | `planned` |
+| `x + 1` for `u32` | Not typed: no rule for `bounded_int_trim_max` |
+| `match` on an enum with a `u32` and a `u64` variant, as a parameter | Not typed |
+| Signed `x + y` or `x - y`: `i8`, `i32`, `i64`, `i128` | Not typed. Except for `i128`, `rcSegment` fails too. |
+| `felt252 -> Option<T>` for `u8`, `u16`, `u64`, `u128`, `i8` | Typed, but `rcSegment` fails |
+| `felt252 -> u256`, `i16 -> Option<i8>` | Typed, but `rcSegment` fails |
+
+So the limit of `rcSegment` is not about four corpus programs. It excludes `*_try_from_felt252`,
+`u128s_from_felt252`, the `downcast` from `i16` to `i8`, and the signed additions and subtractions of the
+table except `i128`.
+`enumTree_serves` is a lemma about the advice for a `match` with any number of variants. It is not a claim that
+such programs are in the class.
 
 ## 21.7 Controls
 
@@ -295,6 +363,18 @@ artifact it checks the following.
 5. For a covered artifact it evaluates `planned` and lists the libfuncs without advice. For a planned
    one, the plan without weights, without token claims (where a product is verified) and without array
    room (where an array grows) must each be refused.
+6. The reference prover itself is executed (`follow`, which returns the proof of the run) and compared with
+   the 2.22.0 runner: the results, the words of the panic payload and the number of range checks. 215 calls
+   on each route agree, 55 of them panics. They use reviewed inputs and extreme and random integers for the
+   functions of the 20 planned programs. Two kinds of function are left out: helpers that only build a panic
+   (the runner reports addresses, and the payload is compared in the callers) and `gas_balance`, whose
+   function takes a gas counter. Memory is not compared cell by cell.
+7. An artifact that proposes its own gas amounts is refused, although the semantic gate accepts it. This
+   needs a program without gas withdrawals that returns an amount: `gas_balance`.
+8. Each program of a class is compiled again under another crate name and with one more function.
+
+`make test-target` runs all of this as part of `make check`. It fails if a program changes its class, its
+`planned` result or its behaviour in a variant.
 
 | Memories, 33 programs | `rust` | `haskell` |
 | --- | --- | --- |
@@ -316,7 +396,9 @@ memories.
 
 ```sh
 make lean audit-axioms lint-structure
-python3 -I tools/check_target.py --jobs 2 --json out.json
+make test-target
+# With the artifacts of an earlier `make conform`:
+python3 -I tools/check_target.py --hs "$(cd hs && cabal list-bin --offline hc-hs)" --jobs 2
 ```
 
 ## 21.9 Limits
@@ -325,7 +407,7 @@ python3 -I tools/check_target.py --jobs 2 --json out.json
   inputs and a reader like `readout` are not stated yet. `Metered.reflect` holds for every view, so also
   for the raw cells.
 - A run that never returns shows nothing, so backward preservation says nothing about it.
-- Exhaustion inside a program is an ordinary return here. Refusal of an entry belongs to
+- Exhaustion inside a program is an ordinary return here, and looks like any other panic. Refusal of an entry belongs to
   [issue #46](https://github.com/teddyjfpender/hairy-cairo/issues/46), section 1.
 - The entry offset comes from the certificate, where the kernel checks it against the program.
 - The word after the code is not public here. Programs that execute it need
@@ -333,8 +415,8 @@ python3 -I tools/check_target.py --jobs 2 --json out.json
 - `Step` uses natural numbers as addresses. The proof system computes them in the field. Runs that wrap
   around are not covered.
 - Dictionaries, system calls, boxes and elliptic curve operations are outside.
-- “Honest” means that a defined plan completes. Agreement of its memory with the 2.22.0 runner has not
-  been tested, so no statement here says that the real prover completes.
+- “Honest” means that a defined plan completes. Its results agree with the 2.22.0 runner on the tested calls.
+  Its memory has not been compared, so no statement here says that the real prover completes.
 
 ## 21.10 Next
 
@@ -343,6 +425,8 @@ python3 -I tools/check_target.py --jobs 2 --json out.json
    source.
 2. **Recursion and loops.** The weight must depend on the gas counter instead of the statement. This
    also needs `Defined` over the restricted inputs of `Metered`.
-3. **A larger class.** Four programs of the semantic gate fail only the range-check segment check.
-   The others need typing rules or calls into the word after the code.
+3. **A larger class.** First a typing rule for user enums and structs that does not know names, and a
+   panic policy that does not fix the other functions. Then the range-check segment check for conversions
+   from `felt252` and for signed arithmetic. The others need typing rules or calls into the word after the
+   code.
 4. **The real runner.** Compare the memory of `prover` with that of the 2.22.0 runner.
