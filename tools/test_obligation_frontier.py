@@ -271,6 +271,18 @@ class SelfCheck(unittest.TestCase):
     def test_parse_gate_output(self):
         self.assertEqual(frontier.parse_gate(1, "", "Open coverage obligations\na\nb\n"), ["a", "b"])
         self.assertEqual(frontier.parse_gate(0, "Coverage preflight passed. x\n", ""), [])
+        gate = frontier.gate
+        lines = ["2.22.0/a/native: unproved external_air at statements 1", "op_1: missing bridge"]
+        views = ["Contract report x is for another coverage file and qualifies nothing",
+                 "Trust policy off: 2 open lines, 0 range_check rows",
+                 "Trust policy on (none): 2 open lines, 0 range_check rows",
+                 "Weaker typing policies on (typed-family): 1 rows discharged apart",
+                 *(f"View {title} (none): 2 open lines" for title in gate.VIEW_TITLES.values()),
+                 *gate.scope_table(dict.fromkeys(gate.VIEW_TITLES, lines))]
+        body = "Open coverage obligations\n" + "\n".join(lines) + "\n"
+        self.assertEqual(frontier.parse_gate(1, "", "\n".join(views) + "\n" + body), lines)
+        with self.assertRaisesRegex(ValueError, "aborted"):
+            frontier.parse_gate(1, "", "\n".join([*views, "Traceback (most recent call last):"]) + "\n" + body)
         with self.assertRaisesRegex(ValueError, "aborted"):
             frontier.parse_gate(1, "", "Invalid coverage evidence (missing or stale checker or profile)\n")
 

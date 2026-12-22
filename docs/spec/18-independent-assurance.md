@@ -943,7 +943,7 @@ remains a separate proof obligation.
 
 ## Opt-in trusted contracts
 
-`tools/trust-policy.json` (`hc-trust-policy/v1`) declares every trusted
+`tools/trust-policy.json` (`hc-trust-policy/v2`) declares every trusted
 external contract the release gate can count, enables none, and pins the
 Lean module of each. `make production-preflight` counts a contract's rows
 only when `HC_ASSUME` (or `--assume ID[,ID]`, `--assume-all`) names its id,

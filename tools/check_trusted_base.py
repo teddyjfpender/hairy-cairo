@@ -15,6 +15,9 @@ from pathlib import Path
 import re
 import sys
 
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+import trust_policy  # noqa: E402
+
 ROOT = Path(__file__).resolve().parents[1]
 LIST = ROOT / "tools/trusted-sources.txt"
 PROOFS = Path("spec/HairyCairoSpec/Refine/Libfuncs")
@@ -131,14 +134,12 @@ def lean_labels():
 def check_policy():
     """tools/trust-policy.json declares, and never enables, the opt-in contracts.
 
-    Each contract module is pinned by hash, every id is a Lean label whose
-    constructor, cited theorem and namespace match the entry, and every
-    declared id, contract and theorem is named in tools/trusted-sources.txt and
-    in the trust-base and assurance docs, so a new trusted assumption cannot
-    enter silently."""
-    policy = json.loads(POLICY.read_bytes())
-    if policy.get("format") != "hc-trust-policy/v1" or policy.get("enabled") != []:
-        raise ValueError("trust policy must be hc-trust-policy/v1 and enable nothing")
+    The schema is validated by tools/trust_policy.py. Each contract module is
+    pinned by hash, every id is a Lean label whose constructor, cited theorem
+    and namespace match the entry, and every declared id, contract and theorem
+    is named in tools/trusted-sources.txt and in the trust-base and assurance
+    docs, so a new trusted assumption cannot enter silently."""
+    policy = trust_policy.load(POLICY)
     modules = policy.get("modules")
     if not isinstance(modules, dict) or not modules:
         raise ValueError("trust policy names no contract module")
@@ -178,7 +179,25 @@ def check_policy():
                 raise ValueError(f"{where.name} does not name trusted contract {ident}")
             if ".".join(short_contract) not in text:
                 raise ValueError(f"{where.name} does not name {c['contract']}")
-    print(f"trust policy: {len(ids)} opt-in contracts declared, none enabled")
+    # A model premise implies exactly the AIR ids `contracts_of_valid` covers:
+    # its conclusion is `Contracts`, which quantifies over every `Kind`
+    # (checked against the kernel by tools/axiom_audit.lean), so `implies`
+    # must equal the Kind labels.
+    kind_ids = {i for i, (_, source, _) in labels.items() if source == LABELS}
+    for name, m in policy.get("models", {}).items():
+        if m["module"] not in modules:
+            raise ValueError(f"{name}: model module {m['module']} is not a pinned contract module")
+        if set(m["implies"]) != kind_ids:
+            raise ValueError(f"{name}: implies {sorted(m['implies'])} differs from the Kind labels {sorted(kind_ids)}")
+        for field, path in (("theorem", "spec/HairyCairoSpec/Trust/Qualify.lean"),
+                            ("checker", "checker/HairyCairoChecker/Trust/Qualify.lean")):
+            short = m[field].rpartition(".")[2]
+            if not re.search(rf"^theorem {re.escape(short)}\b", (ROOT / path).read_text(encoding="utf-8"), re.M):
+                raise ValueError(f"{name}: cited {field} {m[field]} not found in {path}")
+        if not re.search(rf"^\| `{re.escape(name)}` \|", section, re.M):
+            raise ValueError(f"{name}: missing row in docs/spec/02-trust-base.md section 2.4")
+    print(f"trust policy: {len(ids)} opt-in contracts declared, none enabled; "
+          f"{sum(not c['production'] for c in contracts)} test-only, never counted for production")
 
 
 def main():

@@ -83,15 +83,17 @@ private def allocate (H : Heap) (e : Event) (d : Nat) : Check (Book H) := do
   let bounds ← prove (c.val + 1 < PRIME ∧ (0 : Felt).val ≤ c.val ∧
     (40 : Felt).val + c.val*3 < PRIME) "arena bounds"
   let slots := List.range (c.val+1)
+  -- Stricter than the contract, which lets an empty segment share its start:
+  -- the model reserves 18 cells for each dictionary, so starts never repeat.
   let uniq ← prove (∀ i ∈ slots, ∀ j ∈ slots, H ((40 : Felt).val+i*3) = H ((40 : Felt).val+j*3) →
     i = j) "aliased arena slot"
   let arena : ArenaContract H 40 c 0 := {
     countBound := bounds.property.1
     ordered := bounds.property.2.1
     indexBound := bounds.property.2.2
-    distinct := fun i j _ hi hj a b =>
-      uniq.property i (List.mem_range.mpr (Nat.lt_succ_of_le hi)) j
-        (List.mem_range.mpr (Nat.lt_succ_of_le hj)) (a.trans b.symm)
+    distinct := fun i j _ lt hj a b =>
+      absurd (uniq.property i (List.mem_range.mpr (by omega)) j
+        (List.mem_range.mpr (Nat.lt_succ_of_le hj)) (a.trans b.symm)) (Nat.ne_of_lt lt)
   }
   have _fresh := alloc.property.fresh arena
   let ptr ← address (f a) a

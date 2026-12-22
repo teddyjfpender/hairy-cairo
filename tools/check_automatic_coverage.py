@@ -38,6 +38,7 @@ import funded_coverage  # noqa: E402
 import charged_runs  # noqa: E402
 import charged_network  # noqa: E402
 import check_cursor_coverage as cursors  # noqa: E402
+import trust_policy as trust_policy_v2  # noqa: E402
 
 # The only supported target. A release report contains exactly this profile.
 RELEASE = "2.22.0"
@@ -711,11 +712,9 @@ def declared_contracts(policy=None):
 
     The structural reading shared by report inspection (inspect_contracts) and
     the release gate's trust_policy(), which adds the module pins and the
-    per-id bindings. Nothing may be enabled in the file."""
-    if policy is None:
-        policy = json.loads(TRUST_POLICY.read_text(encoding="utf-8"))
-    ensure(policy["format"] == "hc-trust-policy/v1" and policy["enabled"] == [],
-           "the trust policy must declare contracts without enabling any")
+    per-id bindings. The schema, including the enabled == [] rule, is validated
+    by tools/trust_policy.py (hc-trust-policy/v2)."""
+    policy = trust_policy_v2.load(TRUST_POLICY) if policy is None else trust_policy_v2.validate(policy)
     declared = {}
     for c in policy["contracts"]:
         ensure(c["module"] in policy["modules"] and c["id"] not in declared, "invalid trust policy")
@@ -1050,7 +1049,7 @@ def inspect_operations(version, raw, report, rules, backend=None):
 RANGE_SEGMENT = {"theorem": "HairyCairoChecker.V1.check_rc",
                  "receipt_theorem": "HairyCairoChecker.V1.check_range_open",
                  "assumption": "HairyCairoChecker.V1.RcAir"}
-# The opt-in trust policy (tools/trust-policy.json, hc-trust-policy/v1). It
+# The opt-in trust policy (tools/trust-policy.json, hc-trust-policy/v2). It
 # declares the trusted external contracts and enables none: a contract's rows
 # count only when the release gate is run with --assume naming it (HC_ASSUME).
 # TRUST_POLICY and declared_contracts() are defined above with the contract rows.

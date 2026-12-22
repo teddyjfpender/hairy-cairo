@@ -80,7 +80,7 @@ CERTS      := $(SCRATCH)/certs
         legacy-2.19.6 setup-legacy rs-legacy forge-legacy
 
 help:
-	@echo "targets: setup lean audit-axioms hs rs lint test test-runners test-source test-products test-assurance test-ocaml test-cairo-vm-lean test-host test-publication assurance-coverage obligation-frontier conform bench check ci readiness call-ready package libfuncs pin-corpus forge clean runners fuzz-o2 legacy-2.19.6 setup-legacy rs-legacy forge-legacy"
+	@echo "targets: setup lean audit-axioms hs rs lint test test-runners test-source test-products test-assurance test-ocaml test-cairo-vm-lean test-host test-publication assurance-coverage contract-qualification obligation-frontier conform bench check ci readiness call-ready package libfuncs pin-corpus forge clean runners fuzz-o2 legacy-2.19.6 setup-legacy rs-legacy forge-legacy"
 
 ## setup: warm the caches for the offline gate. Resolve the 2.22.0 compiler under
 ## rs/rust-toolchain.toml, including the independent VM runners. setup-legacy also
@@ -227,6 +227,8 @@ test-assurance: test-source test-products test-host test-publication
 	$(PYTHON) tools/test_release_coverage.py
 	$(PYTHON) tools/test_obligation_frontier.py
 	$(PYTHON) tools/test_call_ready.py
+	$(PYTHON) tools/test_contract_qualify.py $(HC_CHECK)
+	$(PYTHON) tools/test_contract_report.py
 	$(PYTHON) tools/check_automatic.py "$(HC_HS)" $(HC_CHECK) $(HC)
 	$(PYTHON) tools/check_derived.py $(CLOSED_TOOLS) --report $(SCRATCH)/derived.json
 	$(PYTHON) tools/check_derived_source.py --checker $(abspath $(HC_CHECK)) --oracle $(abspath $(HC_ORACLE)) \
@@ -459,16 +461,28 @@ OBLIGATION_REPORT ?= $(SCRATCH)/metered-coverage.json
 obligation-frontier:
 	$(PYTHON) tools/obligation_frontier.py $(OBLIGATION_REPORT) $(OBLIGATION_FRONTIER_ARGS)
 
-.PHONY: production-preflight
+.PHONY: contract-qualification production-preflight
+## contract-qualification: check the opt-in contracts on every 2.22.0 corpus run (docs/spec/02-trust-base.md).
+## Evidence for those runs only. Needs the coverage report of make assurance-coverage. The air.* ids can
+## qualify only when HC_CAIRO_VM_LEAN names the pinned checkout. HC_OCAML_VM adds another engine.
+contract-qualification: lean runners corpus
+	$(PYTHON) tools/check_contracts.py $(SCRATCH)/metered-coverage.json --o2-run $(RUNNERS)/release/o2-run \
+	  --checker $(HC_CHECK) $(if $(strip $(HC_CAIRO_VM_LEAN)),--cairo-vm-lean "$(HC_CAIRO_VM_LEAN)") \
+	  $(if $(strip $(HC_OCAML_VM)),--ocaml "$(HC_OCAML_VM)")
+
 ## HC_ASSUME=ID[,ID] opts in to declared trusted contracts (tools/trust-policy.json). Default off:
 ## contract-conditional rows (for example range_check under air.range_check) are reported but not counted.
 HC_ASSUME ?=
+# Or decide the exit status by a named view (off, qualified, production);
+# test-host is informational and never qualifies a production release.
+HC_VIEW ?=
 ## Necessary coverage gate only. No archive, certificate or deployment is produced.
 ## The named gas contracts are policy ids: STARKNET-SYSCALL-GAS-HOST is
 ## starknet_os.syscall_gas and SEGMENT-ARENA-VALIDATED is runtime.segment_arena_gas. Off by default.
 production-preflight: check
+	$(MAKE) contract-qualification
 	$(PYTHON) tools/check_release_coverage.py $(SCRATCH)/metered-coverage.json $(HC_CHECK) \
-	  $(if $(strip $(HC_ASSUME)),--assume $(HC_ASSUME))
+	  $(if $(strip $(HC_ASSUME)),--assume $(HC_ASSUME)) $(if $(strip $(HC_VIEW)),--view $(HC_VIEW))
 
 ## ci: require the complete test gate before creating an isolated preview.
 ci: check

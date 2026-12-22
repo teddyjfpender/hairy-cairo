@@ -78,6 +78,7 @@ PATTERNS = [
     ("operations", re.compile(ROUTE + r"\d+ uncovered invocations across \d+ operation IDs$")),
     ("premise", re.compile(ROUTE + r"unproved (?P<scope>.+) at statements \d+(,\d+)*$")),
     ("bridge", re.compile(r"^[^/ ]+: missing bridge$")),
+    ("qualification", re.compile(r"^contract qualification: ")),
     ("replay", re.compile(r": (unresolved [a-z_]+|missing complete native replay|"
                           r"native replay differs from metered evidence)$")),
 ]
@@ -411,16 +412,22 @@ def recount(coverage, catalog, evidence, fmt, items=()):
     return out
 
 
+# The gate's reports about its policy views, before the list of open lines.
+PREAMBLE = re.compile(r"Trust policy (off|on \(.*\)): \d+ open lines.*|Weaker typing policies on \(.*|"
+                      r"View .+ \(.*\): \d+ open lines|Contract report .*|version \| scope \| .*|"
+                      r"\S+ \| .+( \| \d+)+|total \| \|( \| \d+| \d+)( \| \d+)*")
+
+
 def parse_gate(returncode, stdout, stderr):
     """Lines the gate printed, or raise ValueError if it aborted instead."""
     head = "Open coverage obligations\n"
     if returncode == 0 and "Coverage preflight passed" in stdout:
         return []
-    # The gate first prints its two trust-policy view summaries on stderr.
-    views = re.match(r"Trust policy off: \d+ open lines[^\n]*\nTrust policy on \([^\n]*\): \d+ open lines[^\n]*\n",
-                     stderr)
-    if views:
-        stderr = stderr[views.end():]
+    # The gate first prints its views on stderr. Anything else before the list is an abort.
+    lines = stderr.splitlines(keepends=True)
+    while lines and PREAMBLE.fullmatch(lines[0].rstrip("\n")):
+        lines.pop(0)
+    stderr = "".join(lines)
     if returncode != 0 and stderr.startswith(head):
         return stderr[len(head):].rstrip("\n").split("\n")
     raise ValueError(f"gate aborted without a gap list: {(stderr or stdout).strip()[:500]}")
@@ -598,6 +605,10 @@ def run(args):
             if "replay" in unevaluated or args.work:
                 gate_lines = [line for line in gate_lines if classify(line) != "replay"]
                 notes.append("replay lines excluded from the gate comparison.")
+            # A failed runtime contract check belongs to no program row and is not ranked.
+            failed = [line for line in gate_lines if classify(line) == "qualification"]
+            gate_lines = [line for line in gate_lines if classify(line) != "qualification"]
+            notes.extend(f"the gate also blocks on: {line}" for line in failed)
     if gate_lines is None:
         notes.append("the release gate itself was not run (that needs --checker and a v2 report). The "
                      "self-check recounts typing and bridge lines from the report"

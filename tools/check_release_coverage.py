@@ -9,12 +9,15 @@ class or deployment certificate.
 """
 import argparse
 from collections import namedtuple
+from hashlib import sha256
 import json
 from pathlib import Path
+import re
 import sys
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import check_automatic_coverage as auto  # noqa: E402
+import check_contracts  # noqa: E402
 import check_math_coverage as math  # noqa: E402
 import check_readiness as readiness  # noqa: E402
 
@@ -567,25 +570,43 @@ def review_profile(version, base, profile):
                     f"{version}: {key} summary differs from checked routes")
 
 
-def gaps_both(coverage, catalog, evidence, checker, rules, assumed=frozenset(), policies=frozenset(),
-              weaker=None):
-    """The open lines with every policy off, and with `assumed` and `policies` on.
+def qualified_policy(policy, qualification):
+    """The qualified view of the release. A runtime report of another Cairo
+    version is no evidence here: then only the other routes can qualify."""
+    ran = qualification.get("version") if qualification else None
+    return auto.trust_policy_v2.qualified(policy, qualification if ran == auto.RELEASE else None)
 
-    Rows of the second view discharged only by a weaker typing policy go to
+
+def gaps_by_policy(coverage, catalog, evidence, checker, rules, assumed=frozenset(), policies=frozenset(),
+                   weaker=None, views=()):
+    """The open lines with every policy off, with `assumed` and `policies` on,
+    and under each contract set in `views` (without any weaker typing policy).
+
+    Rows of the second result discharged only by a weaker typing policy go to
     `weaker`. The two kinds of opt-in are independent: no trusted contract
     enables a weaker typing policy.
     The aggregate checks run once, in the off pass. The composition tallies
-    describe the last pass, which is the selected view."""
+    describe the last pass, which is the selected policy."""
     auto.ensure(set(policies) <= set(WEAKER), "unknown weaker typing policy")
     weaker = [] if weaker is None else weaker
     check_header(coverage, checker)
     auto.check_source_policy()
-    reset_ledger()
-    off = [gap.text for gap in gap_items(coverage, catalog, evidence, rules, review_profile)]
-    reset_ledger()
-    on = [gap.text for gap in gap_items(coverage, catalog, evidence, rules, assumed=assumed,
-                                           policies=policies, weaker=weaker)]
-    return off, on
+
+    def lines(**options):
+        reset_ledger()
+        return [gap.text for gap in gap_items(coverage, catalog, evidence, rules, **options)]
+    found = {frozenset(): lines(review=review_profile)}
+    for view in views:
+        if view not in found:
+            found[view] = lines(assumed=view)
+    on = lines(assumed=assumed, policies=policies, weaker=weaker)
+    return found[frozenset()], on, [found[view] for view in views]
+
+
+def gaps_both(coverage, catalog, evidence, checker, rules, assumed=frozenset(), policies=frozenset(),
+              weaker=None):
+    """The open lines with every policy off, and with `assumed` and `policies` on."""
+    return gaps_by_policy(coverage, catalog, evidence, checker, rules, assumed, policies, weaker)[:2]
 
 
 def gaps(coverage, catalog, evidence, checker, rules, assumed=frozenset(), policies=frozenset(), weaker=None):
@@ -646,16 +667,23 @@ def replay_gaps(coverage, work):
 
 
 def assumed_contracts(assume, assume_all):
-    """The opt-in policy: explicitly named declared ids only. Default off.
+    """The opt-in policy: explicitly named declared production ids only. Default off.
 
     An unknown name is refused even beside --assume-all. A weaker typing policy
-    is not a contract, so its name is unknown here."""
+    is not a contract, so its name is unknown here. A test-only host (production
+    false, e.g. host.cheatcode) never counts here; it appears only in the
+    informational test-host view."""
     declared = set(auto.trust_policy())
+    production = auto.trust_policy_v2.production_ids(auto.trust_policy_v2.load(auto.TRUST_POLICY))
     named = {ident for group in assume for ident in group.split(",") if ident}
     unknown = sorted(named - declared)
     if unknown:
         raise SystemExit(f"unknown trusted contract {', '.join(unknown)}; declared: {', '.join(sorted(declared))}")
-    return frozenset(declared if assume_all else named)
+    test_only = sorted(named - production)
+    if test_only:
+        raise SystemExit(f"test-only contract {', '.join(test_only)} never counts for a production release; "
+                         "see the test-host view")
+    return frozenset(production if assume_all else named)
 
 
 def range_rows(lines):
@@ -664,41 +692,117 @@ def range_rows(lines):
     return sum(len(line.split(marker, 1)[1].split(",")) for line in lines if marker in line)
 
 
+VIEW_TITLES = {"off": "no contracts", "qualified": "qualified only (checked on tested runs, not proved for all)",
+               "production": "all contracts (production)", "test-host": "test host (informational)"}
+# Recognised line shapes, in match order. Unrecognised lines count as "other".
+_SCOPE_PATTERNS = [
+    (re.compile(r": unproved (.+) at statements "), None),
+    (re.compile(r": \d+ uncovered invocations "), "uncovered invocations"),
+    (re.compile(r": unresolved word settlement "), "word settlement"),
+    (re.compile(r": incomplete typing( \(only [^)]*\))?$"), "incomplete typing"),
+    (re.compile(r": unproved whole-program semantic typing$"), "whole-program semantic typing"),
+    (re.compile(r": missing paired source proof "), "missing paired source proof"),
+    (re.compile(r": invalid operation coverage "), "invalid operation coverage"),
+    (re.compile(r": missing bridge$"), "missing bridge"),
+    (re.compile(r": missing complete native replay$"), "native replay"),
+    (re.compile(r": native replay differs "), "native replay"),
+    (re.compile(r": unresolved "), "replay issue"),
+    (re.compile(r"^contract qualification: "), "contract qualification"),
+]
+
+
+def line_scope(line):
+    for pattern, scope in _SCOPE_PATTERNS:
+        found = pattern.search(line)
+        if found:
+            return scope or found.group(1)
+    return "other"
+
+
+def line_version(line):
+    head = line.split("/", 1)[0]
+    return head if re.fullmatch(r"\d+\.\d+\.\d+", head) else "unversioned"
+
+
+def scope_table(named):
+    """Per-version, per-scope counts of each view's open lines."""
+    counts = {}
+    for name, lines in named.items():
+        for line in lines:
+            key = (line_version(line), line_scope(line))
+            counts.setdefault(key, dict.fromkeys(named, 0))[name] += 1
+    out = ["version | scope | " + " | ".join(VIEW_TITLES.get(n, n) for n in named)]
+    for (version, scope) in sorted(counts):
+        out.append(f"{version} | {scope} | " + " | ".join(str(counts[(version, scope)][n]) for n in named))
+    out.append("total | | " + " | ".join(str(len(named[n])) for n in named))
+    return out
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("coverage", type=Path)
     parser.add_argument("checker", type=Path)
     parser.add_argument("--assume", action="append", default=[], metavar="ID[,ID]",
-                        help="count rows that depend only on these declared trusted contracts "
+                        help="count rows that depend only on these declared production contracts "
                              "(tools/trust-policy.json, docs/spec/02-trust-base.md); off by default")
     parser.add_argument("--assume-all", action="store_true",
-                        help="count rows under every declared trusted contract")
-    parser.add_argument("--summary", type=Path, help="write both views' open lines as JSON")
+                        help="count rows under every declared production contract")
+    parser.add_argument("--view", choices=auto.trust_policy_v2.VIEWS,
+                        help="decide the exit status by this view's contracts instead of --assume (default: off)")
+    parser.add_argument("--qualification", type=Path, default=None,
+                        help="blocking runtime contract report (default: contract-qualification.json "
+                             "next to the coverage file, if present)")
+    parser.add_argument("--summary", type=Path, help="write every view's open lines as JSON")
     parser.add_argument("--policy", action="append", choices=sorted(WEAKER), default=[],
                         help="opt in to a weaker typing contract (default: none). Not a trusted "
-                             "contract: --assume-all does not enable it")
+                             "contract: neither --assume-all nor --view enables it")
     args = parser.parse_args()
+    if args.view and (args.assume or args.assume_all):
+        raise SystemExit("--view and --assume select the exit policy; give only one")
     assumed = assumed_contracts(args.assume, args.assume_all)
+    policy = auto.trust_policy_v2.load(auto.TRUST_POLICY)
     catalog = json.loads(math.CATALOG.read_bytes())
     inventory = math.lean_inventory()
     evidence = math.report(catalog, inventory)
     math.check_snapshot(evidence, math.REPORT.read_text())
     rules = math.site_rules(inventory)
-    coverage = json.loads(args.coverage.read_bytes())
+    raw_coverage = args.coverage.read_bytes()
+    coverage = json.loads(raw_coverage)
+    qpath = args.qualification or args.coverage.parent / "contract-qualification.json"
+    qualification, failures = auto.trust_policy_v2.load_qualification(qpath, sha256(raw_coverage).hexdigest())
+    if qualification is None and qpath.is_file():
+        print(f"Contract report {qpath} is for another coverage file and qualifies nothing", file=sys.stderr)
+    if qualification is not None:
+        for defect in (defects := check_contracts.review(qualification, coverage, policy)):
+            print(f"Contract report qualifies nothing: {defect}", file=sys.stderr)
+        qualification = None if defects else qualification
+    views = dict(auto.trust_policy_v2.views(policy), qualified=qualified_policy(policy, qualification))
+    if args.view:
+        assumed = views[args.view]
     replays = replay_gaps(coverage, args.coverage.parent)
-    # Always report both views. The selected policy decides the exit status.
+    # Always report every view. The selected policy decides the exit status.
     policies, weaker = frozenset(args.policy), []
-    off, on = gaps_both(coverage, catalog, evidence, args.checker, rules, assumed, policies, weaker)
-    off, on = off + replays, on + replays
+    off, on, found = gaps_by_policy(coverage, catalog, evidence, args.checker, rules, assumed, policies, weaker,
+                                    list(views.values()))
+    # A failed runtime contract check blocks in every view.
+    off, on, *found = [lines + replays + failures for lines in (off, on, *found)]
+    named = dict(zip(views, found, strict=True))
     names = ",".join(sorted(assumed)) or "none"
     print(f"Trust policy off: {len(off)} open lines, {range_rows(off)} range_check rows", file=sys.stderr)
     print(f"Trust policy on ({names}): {len(on)} open lines, {range_rows(on)} range_check rows", file=sys.stderr)
     if policies:
         print(f"Weaker typing policies on ({','.join(sorted(policies))}): {len(weaker)} rows discharged apart",
               file=sys.stderr)
+    # The views count contracts only: no weaker typing policy applies to them.
+    for name, ids in views.items():
+        print(f"View {VIEW_TITLES[name]} ({','.join(sorted(ids)) or 'none'}): {len(named[name])} open lines",
+              file=sys.stderr)
+    for row in scope_table(named):
+        print(row, file=sys.stderr)
     if args.summary:
         args.summary.write_text(json.dumps(
-            {"assumed": sorted(assumed), "policies": sorted(policies), "off": off, "on": on, "weaker": weaker},
+            {"assumed": sorted(assumed), "policies": sorted(policies), "off": off, "on": on, "weaker": weaker,
+             "views": {name: dict(assumed=sorted(views[name]), open=lines) for name, lines in named.items()}},
             indent=1))
     print(f"gas metadata discharged by composition: {len(COMPOSED)} rows")
     for kind in sorted({k for k, _ in COMPOSED_HOST + HOST_PENDING}):
@@ -721,7 +825,13 @@ def main():
         raise SystemExit("Open coverage obligations\n" + "\n".join(on))
     if weaker:
         raise SystemExit("Coverage holds only under opt-in weaker typing policies; the default gate fails.")
-    if assumed:
+    if args.view == "test-host":
+        print("Coverage preflight passed under the test-host view only. It never qualifies a production release.")
+    elif args.view == "qualified" and assumed:
+        print(f"Coverage preflight passed under contracts checked on the tested runs only: {names}. "
+              "That is evidence for those runs, not a proof for all runs. "
+              "Class-level preservation and release review remain separate.")
+    elif assumed:
         print(f"Coverage preflight passed under trusted contracts: {names}. "
               "Class-level preservation and release review remain separate.")
     else:

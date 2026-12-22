@@ -114,7 +114,12 @@ def Allocation (H : Heap) (a : Nat) (info count finalized start : Felt) : Prop :
   H (info + count * Felt.ofInt 3).val = some start
 
 /-- External segment-arena conditions. Counts and the info address fit
-without wrapping. Distinct info slots have distinct starts. -/
+without wrapping. An info slot is `(start, end, closing ordinal)`.
+
+Starts are not simply distinct. The heap is flat, and an empty dictionary
+segment has the base of the segment after it, so slots `(758, 758)` and
+`(758, 764)` occur together in ordinary runs. The condition is that a slot
+whose start is used again by a later slot is empty. -/
 structure ArenaContract (H : Heap) (info count finalized : Felt) : Prop where
   /-- The next count is representable. -/
   countBound : count.val + 1 < PRIME
@@ -122,17 +127,21 @@ structure ArenaContract (H : Heap) (info count finalized : Felt) : Prop where
   ordered : finalized.val ≤ count.val
   /-- The address of the next info slot is representable. -/
   indexBound : info.val + count.val * 3 < PRIME
-  /-- Starts of allocated segments, including the new slot, are distinct. -/
-  distinct : ∀ i j x, i ≤ count.val → j ≤ count.val →
-    H (info.val + i * 3) = some x → H (info.val + j * 3) = some x → i = j
+  /-- An allocated segment whose start a later slot shares, the new slot
+  included, is empty: it also ends there. -/
+  distinct : ∀ i j x, i < j → j ≤ count.val →
+    H (info.val + i * 3) = some x → H (info.val + j * 3) = some x →
+      H (info.val + i * 3 + 1) = some x
 
 /-- With the arena conditions the field operations become exact natural
-address and count computations. No earlier info slot has this start. -/
+address and count computations. An earlier info slot with this start is an
+empty segment, so no nonempty dictionary starts here. -/
 theorem Allocation.fresh {info count finalized ptr : Felt}
     (h : Allocation H a info count finalized ptr) (ok : ArenaContract H info count finalized) :
     H (info.val + count.val * 3) = some ptr ∧
     (count + Felt.ofInt 1).val = count.val + 1 ∧ finalized.val ≤ count.val ∧
-    ∀ i, i < count.val → H (info.val + i * 3) ≠ some ptr := by
+    ∀ i, i < count.val → H (info.val + i * 3) = some ptr →
+      H (info.val + i * 3 + 1) = some ptr := by
   obtain ⟨_, _, _, _, _, _, _, slot⟩ := h
   have hb := ok.indexBound
   rw [Felt.val_add, Felt.val_mul, show (Felt.ofInt 3).val = 3 by decide,
@@ -140,7 +149,7 @@ theorem Allocation.fresh {info count finalized ptr : Felt}
   refine ⟨slot, ?_, ok.ordered, ?_⟩
   · rw [Felt.val_add, show (Felt.ofInt 1).val = 1 by decide, Nat.mod_eq_of_lt ok.countBound]
   · intro j lt found
-    exact Nat.ne_of_lt lt (ok.distinct _ _ _ (Nat.le_of_lt lt) (Nat.le_refl _) found slot)
+    exact ok.distinct _ _ _ lt (Nat.le_refl _) found slot
 
 end Dictionary
 

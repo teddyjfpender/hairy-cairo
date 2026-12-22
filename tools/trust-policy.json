@@ -1,6 +1,6 @@
 {
-  "format": "hc-trust-policy/v1",
-  "note": "Declares the opt-in trusted contracts of every branch. Nothing here is enabled; the release gate counts a contract row only under --assume ID[,ID] / --assume-all (HC_ASSUME).",
+  "format": "hc-trust-policy/v2",
+  "note": "Declares the opt-in trusted contracts of every branch and how each is qualified (issue #44). Nothing here is enabled; the release gate counts a contract row only under --assume ID[,ID] / --assume-all (HC_ASSUME) or a named --view. Validated by tools/trust_policy.py.",
   "enabled": [],
   "modules": {
     "checker/HairyCairoChecker/SierraCasm/RcSound.lean": "b1db2ec3ed33ff9e3f52df3408e5cc37c4588909c441ed03ee83324df7eae6b0",
@@ -9,7 +9,15 @@
     "spec/HairyCairoSpec/Trust/Allocator.lean": "55fcb4ed1c4f2cd9f57355e78b620c24b4ac3366f27139af71df4b1096ee506d",
     "spec/HairyCairoSpec/Trust/Contracts.lean": "42e7b06260039e2bff70fe3b4627e49c93988b9443aff053c52dd4d060b472a6",
     "spec/HairyCairoSpec/Trust/Host.lean": "0143db87a47ee5fd873bf66847389b0da94063591fc606a14efb411705d9eb89",
-    "spec/HairyCairoSpec/Trust/Runtime.lean": "f750dbfed0404a8c6018c8972e4501e9d5375f9ed4f204becc36775e5bee678f"
+    "spec/HairyCairoSpec/Trust/Model.lean": "29845a8baed9a52ce9c4db2520384fd6d0ec0ed8ed1e61eed5265e20e443971c",
+    "spec/HairyCairoSpec/Trust/Runtime.lean": "541c71d8780d0020a57e2b090251644658d63ff9844a7025b4de58cb111ae6bf"
+  },
+  "repos": {
+    "cairo-vm-lean": {
+      "url": "https://github.com/starknet-innovation/cairo-vm-lean",
+      "rev": "3872c12d1f53dc989317445f3b208240f1d177c3",
+      "env": "HC_CAIRO_VM_LEAN"
+    }
   },
   "contracts": [
     {
@@ -26,7 +34,15 @@
         "HairyCairoChecker.V1.RcAir instantiated only for the top-level entry function, with the runner/OS/bootloader passing the range-check segment base and binding the returned RangeCheck pointer to the public stop_ptr",
         "run length N < 2^64 (check_rc hN)",
         "code placement base + |bytecode| + 2^32 < 2^64 (check_rc hbase)"
-      ]
+      ],
+      "route": "none",
+      "production": true,
+      "reduces_to": [],
+      "evidence": [],
+      "audit": {
+        "status": "not-performed",
+        "os_rev": null
+      }
     },
     {
       "id": "starknet_os.syscall_gas",
@@ -45,7 +61,15 @@
         "HairyCairoSpec.Gas.SyscallGasHost: at every syscall invocation reached from the entry, the record read at the System pointer it passes has response gas at most its request gas, with the OS's own syscall cost paid from the gas handed over",
         "required only for programs whose composed gas receipt has status discharged-assuming-host and names STARKNET-SYSCALL-GAS-HOST in host_assumption",
         "receipt entry bound gas+credit(entry)+wallet(entry)+sum(price*token_wallet(entry))<2^64 (Compose.Composed.discharges precondition)"
-      ]
+      ],
+      "route": "none",
+      "production": true,
+      "reduces_to": [],
+      "evidence": [],
+      "audit": {
+        "status": "not-performed",
+        "os_rev": null
+      }
     },
     {
       "id": "runtime.segment_arena_gas",
@@ -64,7 +88,15 @@
         "HairyCairoSpec.Gas.ArenaHost: the segment arena's table is validated (each row's start is at most its end, and the next row starts one cell after it), and every felt252_dict_new and felt252_dict_squash reached from the entry uses a row of it",
         "required only for programs whose composed gas receipt has status discharged-assuming-host and names SEGMENT-ARENA-VALIDATED in arena_assumption",
         "receipt entry bound gas+credit(entry)+wallet(entry)+sum(price*token_wallet(entry))<2^64, with credit(entry) = 5020 per record of the dictionaries passed to the entry (Compose.Composed.discharges precondition)"
-      ]
+      ],
+      "route": "none",
+      "production": true,
+      "reduces_to": [],
+      "evidence": [],
+      "audit": {
+        "status": "not-performed",
+        "os_rev": null
+      }
     },
     {
       "id": "alloc.segments",
@@ -83,7 +115,15 @@
         "allocations: each AllocSegment / immediate-size AllocConstantSize hint step allocates a segment based at the hint's destination (of exactly that size for AllocConstantSize), and every allocation is such a step",
         "heap: allocated segments lie at or above the floor and below 2^64, are pairwise disjoint and unread before allocation, and cover every heap cell read",
         "closes allocation rows only for into_box and array_new write sites of programs without blake2s; array_append (AppendProvenance) stays open"
-      ]
+      ],
+      "route": "none",
+      "production": true,
+      "reduces_to": [],
+      "evidence": [],
+      "audit": {
+        "status": "not-performed",
+        "os_rev": null
+      }
     },
     {
       "id": "air.pedersen",
@@ -99,7 +139,25 @@
         "each Pedersen record's output is F.pedersen of its two inputs, for one fixed uninterpreted function (no particular hash is proved)",
         "every instance below the returned builtin pointer satisfies Kind.Instance, with the segment pointer tracked from the entry base by Provenance.check (only store_temp, rename, store_local, init_circuit_data, the builtin libfuncs, calls and returns move it)",
         "the instance count c is identified with the AIR stop index only modulo the field: c * width < PRIME"
-      ]
+      ],
+      "route": "proved-reduction",
+      "production": true,
+      "reduces_to": [
+        "model.builtin_segments"
+      ],
+      "evidence": [
+        {
+          "repo": "hairy-cairo",
+          "rev": "worktree",
+          "file": "spec/HairyCairoSpec/Trust/Qualify.lean",
+          "sha256": "8289ba91d659dfe2dc449c7b11ac0c454aefabc2aa803c12471dd4ebf7d83e7e",
+          "theorem": "HairyCairoSpec.Trust.instance_of_valid"
+        }
+      ],
+      "audit": {
+        "status": "not-performed",
+        "os_rev": null
+      }
     },
     {
       "id": "air.poseidon",
@@ -115,7 +173,25 @@
         "each Poseidon record's three output lanes are F.poseidon of its three input lanes, for one fixed uninterpreted function (no particular hash is proved)",
         "every instance below the returned builtin pointer satisfies Kind.Instance, with the segment pointer tracked from the entry base by Provenance.check (only store_temp, rename, store_local, init_circuit_data, the builtin libfuncs, calls and returns move it)",
         "the instance count c is identified with the AIR stop index only modulo the field: c * width < PRIME"
-      ]
+      ],
+      "route": "proved-reduction",
+      "production": true,
+      "reduces_to": [
+        "model.builtin_segments"
+      ],
+      "evidence": [
+        {
+          "repo": "hairy-cairo",
+          "rev": "worktree",
+          "file": "spec/HairyCairoSpec/Trust/Qualify.lean",
+          "sha256": "8289ba91d659dfe2dc449c7b11ac0c454aefabc2aa803c12471dd4ebf7d83e7e",
+          "theorem": "HairyCairoSpec.Trust.instance_of_valid"
+        }
+      ],
+      "audit": {
+        "status": "not-performed",
+        "os_rev": null
+      }
     },
     {
       "id": "air.bitwise",
@@ -131,7 +207,25 @@
         "each Bitwise record's outputs are x & y, x ^ y, x | y of its inputs (bitwiseOutputs)",
         "every instance below the returned builtin pointer satisfies Kind.Instance, with the segment pointer tracked from the entry base by Provenance.check (only store_temp, rename, store_local, init_circuit_data, the builtin libfuncs, calls and returns move it)",
         "the instance count c is identified with the AIR stop index only modulo the field: c * width < PRIME"
-      ]
+      ],
+      "route": "proved-reduction",
+      "production": true,
+      "reduces_to": [
+        "model.builtin_segments"
+      ],
+      "evidence": [
+        {
+          "repo": "hairy-cairo",
+          "rev": "worktree",
+          "file": "spec/HairyCairoSpec/Trust/Qualify.lean",
+          "sha256": "8289ba91d659dfe2dc449c7b11ac0c454aefabc2aa803c12471dd4ebf7d83e7e",
+          "theorem": "HairyCairoSpec.Trust.instance_of_valid"
+        }
+      ],
+      "audit": {
+        "status": "not-performed",
+        "os_rev": null
+      }
     },
     {
       "id": "air.ec_op",
@@ -147,7 +241,25 @@
         "each EC-op record's two outputs are F.ecOp of its five inputs, for one fixed uninterpreted function",
         "every instance below the returned builtin pointer satisfies Kind.Instance, with the segment pointer tracked from the entry base by Provenance.check (only store_temp, rename, store_local, init_circuit_data, the builtin libfuncs, calls and returns move it)",
         "the instance count c is identified with the AIR stop index only modulo the field: c * width < PRIME"
-      ]
+      ],
+      "route": "proved-reduction",
+      "production": true,
+      "reduces_to": [
+        "model.builtin_segments"
+      ],
+      "evidence": [
+        {
+          "repo": "hairy-cairo",
+          "rev": "worktree",
+          "file": "spec/HairyCairoSpec/Trust/Qualify.lean",
+          "sha256": "8289ba91d659dfe2dc449c7b11ac0c454aefabc2aa803c12471dd4ebf7d83e7e",
+          "theorem": "HairyCairoSpec.Trust.instance_of_valid"
+        }
+      ],
+      "audit": {
+        "status": "not-performed",
+        "os_rev": null
+      }
     },
     {
       "id": "air.range_check96",
@@ -164,7 +276,25 @@
         "every addressed RangeCheck96 cell is below 2^96 (Contract96)",
         "every instance below the returned builtin pointer satisfies Kind.Instance, with the segment pointer tracked from the entry base by Provenance.check (only store_temp, rename, store_local, init_circuit_data, the builtin libfuncs, calls and returns move it)",
         "the instance count c is identified with the AIR stop index only modulo the field: c * width < PRIME"
-      ]
+      ],
+      "route": "proved-reduction",
+      "production": true,
+      "reduces_to": [
+        "model.builtin_segments"
+      ],
+      "evidence": [
+        {
+          "repo": "hairy-cairo",
+          "rev": "worktree",
+          "file": "spec/HairyCairoSpec/Trust/Qualify.lean",
+          "sha256": "8289ba91d659dfe2dc449c7b11ac0c454aefabc2aa803c12471dd4ebf7d83e7e",
+          "theorem": "HairyCairoSpec.Trust.instance_of_valid"
+        }
+      ],
+      "audit": {
+        "status": "not-performed",
+        "os_rev": null
+      }
     },
     {
       "id": "air.add_mod",
@@ -180,7 +310,25 @@
         "each AddMod batch instance satisfies its modular addition equations (BatchContract (+))",
         "every instance below the returned builtin pointer satisfies Kind.Instance, with the segment pointer tracked from the entry base by Provenance.check (only store_temp, rename, store_local, init_circuit_data, the builtin libfuncs, calls and returns move it)",
         "the instance count c is identified with the AIR stop index only modulo the field: c * width < PRIME"
-      ]
+      ],
+      "route": "proved-reduction",
+      "production": true,
+      "reduces_to": [
+        "model.builtin_segments"
+      ],
+      "evidence": [
+        {
+          "repo": "hairy-cairo",
+          "rev": "worktree",
+          "file": "spec/HairyCairoSpec/Trust/Qualify.lean",
+          "sha256": "8289ba91d659dfe2dc449c7b11ac0c454aefabc2aa803c12471dd4ebf7d83e7e",
+          "theorem": "HairyCairoSpec.Trust.instance_of_valid"
+        }
+      ],
+      "audit": {
+        "status": "not-performed",
+        "os_rev": null
+      }
     },
     {
       "id": "air.mul_mod",
@@ -196,7 +344,25 @@
         "each MulMod batch instance satisfies its modular multiplication equations (BatchContract (*))",
         "every instance below the returned builtin pointer satisfies Kind.Instance, with the segment pointer tracked from the entry base by Provenance.check (only store_temp, rename, store_local, init_circuit_data, the builtin libfuncs, calls and returns move it)",
         "the instance count c is identified with the AIR stop index only modulo the field: c * width < PRIME"
-      ]
+      ],
+      "route": "proved-reduction",
+      "production": true,
+      "reduces_to": [
+        "model.builtin_segments"
+      ],
+      "evidence": [
+        {
+          "repo": "hairy-cairo",
+          "rev": "worktree",
+          "file": "spec/HairyCairoSpec/Trust/Qualify.lean",
+          "sha256": "8289ba91d659dfe2dc449c7b11ac0c454aefabc2aa803c12471dd4ebf7d83e7e",
+          "theorem": "HairyCairoSpec.Trust.instance_of_valid"
+        }
+      ],
+      "audit": {
+        "status": "not-performed",
+        "os_rev": null
+      }
     },
     {
       "id": "starknet_os.program_tail",
@@ -210,7 +376,15 @@
       ],
       "premises": [
         "the word after the loaded bytecode is RET (ProgramTail); the builtin-costs pointer after it is not stated"
-      ]
+      ],
+      "route": "none",
+      "production": true,
+      "reduces_to": [],
+      "evidence": [],
+      "audit": {
+        "status": "not-performed",
+        "os_rev": null
+      }
     },
     {
       "id": "starknet_os.syscall_io",
@@ -225,7 +399,15 @@
       "premises": [
         "each logged syscall request of op at System pointer ptr is answered with the transcript's flag and data, io op ptr gas args, for one opaque transcript per run (SyscallIo); the returned gas is not constrained by this contract",
         "applied to every syscall the run issues: the System pointer is not tracked by provenance"
-      ]
+      ],
+      "route": "none",
+      "production": true,
+      "reduces_to": [],
+      "evidence": [],
+      "audit": {
+        "status": "not-performed",
+        "os_rev": null
+      }
     },
     {
       "id": "runtime.ec_init_alloc",
@@ -239,7 +421,15 @@
       ],
       "premises": [
         "the boxes the run's ec_state_init invocations returned, taken from the exact log Host.Traced (none omitted), are below 2^64 and pairwise disjoint (EcInitAlloc over Host.ecBoxes); the sampled point's distribution is not claimed"
-      ]
+      ],
+      "route": "none",
+      "production": true,
+      "reduces_to": [],
+      "evidence": [],
+      "audit": {
+        "status": "not-performed",
+        "os_rev": null
+      }
     },
     {
       "id": "host.cheatcode",
@@ -253,7 +443,15 @@
       ],
       "premises": [
         "each logged cheatcode record is a successful invocation of one fixed host relation (CheatcodeAnswered, the lift of Cheatcode.Contract)"
-      ]
+      ],
+      "route": "test-only",
+      "production": false,
+      "reduces_to": [],
+      "evidence": [],
+      "audit": {
+        "status": "not-performed",
+        "os_rev": null
+      }
     },
     {
       "id": "runtime.segment_arena",
@@ -266,8 +464,16 @@
         "external_arena"
       ],
       "premises": [
-        "at each logged felt252_dict_new, the arena's counts and next info slot fit without wrapping, finalization does not exceed allocation, and allocated starts are distinct (ArenaFresh)"
-      ]
+        "at each logged felt252_dict_new, the arena's counts and next info slot fit without wrapping, finalization does not exceed allocation, and an allocated slot whose start a later slot shares is an empty segment (ArenaFresh)"
+      ],
+      "route": "none",
+      "production": true,
+      "reduces_to": [],
+      "evidence": [],
+      "audit": {
+        "status": "not-performed",
+        "os_rev": null
+      }
     },
     {
       "id": "runtime.dict_squash",
@@ -280,8 +486,16 @@
         "external_squash"
       ],
       "premises": [
-        "at each logged felt252_dict_squash, the range-check, arena, input and output pointers are below 2^64 and the input is the registered arena segment ending at the squashed pointer (SquashRuntime); the range-check interval stays in scope range_check"
-      ]
+        "at each logged felt252_dict_squash, the range-check, arena, input and output pointers are below 2^64, the input is the arena slot whose index the squash stored, and no other nonempty slot ends at the squashed pointer unless that slot is empty (SquashRuntime); the range-check interval stays in scope range_check"
+      ],
+      "route": "none",
+      "production": true,
+      "reduces_to": [],
+      "evidence": [],
+      "audit": {
+        "status": "not-performed",
+        "os_rev": null
+      }
     },
     {
       "id": "runtime.builtin_costs",
@@ -295,7 +509,15 @@
       ],
       "premises": [
         "the runner stores the price pointer after its RET and every price slot is below priceCap = 2^32 (BuiltinCosts); table contents beyond the bound are not stated"
-      ]
+      ],
+      "route": "none",
+      "production": true,
+      "reduces_to": [],
+      "evidence": [],
+      "audit": {
+        "status": "not-performed",
+        "os_rev": null
+      }
     },
     {
       "id": "host.returned_block",
@@ -310,7 +532,105 @@
       ],
       "premises": [
         "the recipient of the box a word-exporting entry returns checks its sixteen words below 2^32 (ReturnedBlock, Boxed.Checked); also closes that producer's word settlement line"
+      ],
+      "route": "none",
+      "production": true,
+      "reduces_to": [],
+      "evidence": [],
+      "audit": {
+        "status": "not-performed",
+        "os_rev": null
+      }
+    }
+  ],
+  "models": {
+    "model.builtin_segments": {
+      "lean": "HairyCairoSpec.Trust.ModelValid",
+      "module": "spec/HairyCairoSpec/Trust/Model.lean",
+      "theorem": "HairyCairoSpec.Trust.contracts_of_valid",
+      "checker": "HairyCairoChecker.V1.Qualify.segmentValidB_sound",
+      "implies": [
+        "air.pedersen",
+        "air.poseidon",
+        "air.bitwise",
+        "air.ec_op",
+        "air.range_check96",
+        "air.add_mod",
+        "air.mul_mod"
+      ],
+      "route": "runtime-checked",
+      "evidence": [
+        {
+          "repo": "hairy-cairo",
+          "rev": "worktree",
+          "file": "spec/HairyCairoSpec/Trust/Qualify.lean",
+          "sha256": "8289ba91d659dfe2dc449c7b11ac0c454aefabc2aa803c12471dd4ebf7d83e7e",
+          "theorem": "HairyCairoSpec.Trust.contracts_of_valid"
+        },
+        {
+          "repo": "hairy-cairo",
+          "rev": "worktree",
+          "file": "checker/HairyCairoChecker/Trust/Qualify.lean",
+          "sha256": "9fc4cf4d4ea249ec9ed0bbe508e592bcc2121e853000cc0c1db2abd6ed5c17ab",
+          "theorem": "HairyCairoChecker.V1.Qualify.segmentValidB_sound"
+        },
+        {
+          "repo": "cairo-vm-lean",
+          "rev": "3872c12d1f53dc989317445f3b208240f1d177c3",
+          "file": "CairoVM/Builtins/Contract.lean",
+          "sha256": "c060fad87f4f2934cc227d34a2ae112ba69cf794abf2a18f18de87b1550e1db3",
+          "check": "restated in spec/HairyCairoSpec/Trust/Model.lean"
+        },
+        {
+          "repo": "cairo-vm-lean",
+          "rev": "3872c12d1f53dc989317445f3b208240f1d177c3",
+          "file": "CairoVM/Builtins/RangeCheck.lean",
+          "sha256": "b8fa926f36ce2b6c826dcfac4b78fd0d6b33de21e3ad21e8fa1c910740183a1f",
+          "check": "restated in spec/HairyCairoSpec/Trust/Model.lean"
+        },
+        {
+          "repo": "cairo-vm-lean",
+          "rev": "3872c12d1f53dc989317445f3b208240f1d177c3",
+          "file": "CairoVM/Builtins/Bitwise.lean",
+          "sha256": "713b0a461b6b1f4de33dbe029ce3faeaa294e9361ac72e69d85fa60862a4415e",
+          "check": "restated in spec/HairyCairoSpec/Trust/Model.lean"
+        },
+        {
+          "repo": "cairo-vm-lean",
+          "rev": "3872c12d1f53dc989317445f3b208240f1d177c3",
+          "file": "CairoVM/Builtins/Pedersen.lean",
+          "sha256": "50040bcf0b0018eac9e458e087ea112e7b90528862d05d8a18d37488bf069d88",
+          "check": "restated in spec/HairyCairoSpec/Trust/Model.lean"
+        },
+        {
+          "repo": "cairo-vm-lean",
+          "rev": "3872c12d1f53dc989317445f3b208240f1d177c3",
+          "file": "CairoVM/Builtins/Poseidon.lean",
+          "sha256": "cbb61b94845221a331700099f8134722426c840a6663ba17e20387b7c0136945",
+          "check": "restated in spec/HairyCairoSpec/Trust/Model.lean"
+        },
+        {
+          "repo": "cairo-vm-lean",
+          "rev": "3872c12d1f53dc989317445f3b208240f1d177c3",
+          "file": "CairoVM/Builtins/EcOp.lean",
+          "sha256": "450cf6ed938d6eb33175cbc4ff2c08fb82a212809c71ed19865886ba21a5a39f",
+          "check": "restated in spec/HairyCairoSpec/Trust/Model.lean"
+        },
+        {
+          "repo": "cairo-vm-lean",
+          "rev": "3872c12d1f53dc989317445f3b208240f1d177c3",
+          "file": "CairoVM/Builtins/Modulo/Validation.lean",
+          "sha256": "840068125aaaa17df9a09a9274e888a1762f2feb37a33d288d1e490c01339830",
+          "check": "restated in spec/HairyCairoSpec/Trust/Model.lean"
+        },
+        {
+          "repo": "cairo-vm-lean",
+          "rev": "3872c12d1f53dc989317445f3b208240f1d177c3",
+          "file": "CairoVM/Builtins/Modulo/Arithmetic.lean",
+          "sha256": "6731781950e2b6ec14a81d04d5ab61a3dfc58d53f583869b5b170be653770ad3",
+          "check": "restated in spec/HairyCairoSpec/Trust/Model.lean"
+        }
       ]
     }
-  ]
+  }
 }

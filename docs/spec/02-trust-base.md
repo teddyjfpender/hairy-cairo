@@ -270,7 +270,7 @@ that depend on their consumers.
 
 A trusted external contract never counts by default.
 [`tools/trust-policy.json`](../../tools/trust-policy.json)
-(`hc-trust-policy/v1`) declares each contract by a dotted id, pins the
+(`hc-trust-policy/v2`) declares each contract by a dotted id, pins the
 hash of the Lean module that states it and enables none. The release
 gate (`tools/check_release_coverage.py`) counts the rows a contract
 discharges only under an explicit policy: `--assume ID[,ID]` or
@@ -402,7 +402,7 @@ does not model the memory of that opcode extension. Controls:
 
 The id `alloc.segments` follows the opt-in vocabulary of the trusted
 contracts policy ([`tools/trust-policy.json`](../../tools/trust-policy.json),
-format `hc-trust-policy/v1`, which declares the id, pins the contract
+format `hc-trust-policy/v2`, which declares the id, pins the contract
 module by hash and enables nothing). The ownership receipt
 (`hc-check/ownership/v2`) keeps `open: ["write freshness"]` and records
 the contract in a separate `contract` field: the id, the premise
@@ -469,17 +469,42 @@ contract would discharge in a separate receipt field,
 `obligations` and `proof_scopes` are unchanged.
 
 The release gate (`tools/check_release_coverage.py`) counts a contract
-row only under an explicit policy: `--assume ID[,ID]` or `--assume-all`
-(`make … HC_ASSUME=ID,ID`). The default is off. The gate always prints
-the open lines with the policy off and with the requested policy on. A
-pass under a policy says `Coverage preflight passed under trusted
-contracts: <ids>`. A line closes only when every statement of that
+row only under an explicit policy: `--assume ID[,ID]`, `--assume-all`
+(every production id) or `--view NAME` (`make … HC_ASSUME=ID,ID`). The
+default is off. The gate always prints the open lines with the policy
+off and with the requested policy on, and per-scope counts for four
+views (issue #44): `no contracts` (the default exit criterion),
+`qualified only`, `all contracts (production)` and `test host`
+(informational). A pass under a policy says `Coverage preflight passed
+under trusted contracts: <ids>`. A line closes only when every statement of that
 scope on that (version, case, route) is discharged, and a statement
 counts only when all of its ids are assumed.
-[`tools/trust-policy.json`](../../tools/trust-policy.json) declares the
+[`tools/trust-policy.json`](../../tools/trust-policy.json)
+(`hc-trust-policy/v2`, validated by
+[`tools/trust_policy.py`](../../tools/trust_policy.py)) declares the
 ids and enables none. `make audit-axioms` checks it against the Lean
 labels, the cited theorems, the hash of the contract module and the
-table below.
+table below. Each id also records its qualification: `route` (`none`,
+`proved-reduction`, `air-derived`, `runtime-checked`, `audited` or
+`test-only`), `production`, `reduces_to`, sha256-pinned `evidence`
+(`{repo, rev, file, sha256, theorem | check}`) and `audit` (`status`,
+`os_rev`). An id enters the `qualified only` view only if it is
+production, its route qualifies, every evidence pin validates (the file
+is available, its sha256 matches and a cited theorem is declared in it)
+and, for `runtime-checked`, the blocking runtime report
+(`contract-qualification.json`, `hc-contract-qualification/v1`, bound to
+the coverage file by sha256) shows every program passed with zero
+failures and no unexplained skips. The gate validates that report again
+(`check_contracts.review`): it must cover exactly the coverage file's
+2.22.0 executions and artifacts, use the same `hc-check`, summarise its
+own records correctly and hold every negative control. A report with a
+defect qualifies nothing. A broken or unverifiable pin leaves
+the id unqualified; a missing report leaves `qualified only` equal to
+`no contracts`; a runtime failure in the report blocks every view.
+`host.cheatcode` is `production: false` (route `test-only`): it never
+counts in `--assume`, `--assume-all`, `qualified only` or
+`all contracts (production)`, only in the informational `test host`
+view.
 
 Every AIR row rests on
 [`Provenance.contract_discharged`](../../checker/HairyCairoChecker/Trust/Provenance.lean).
@@ -572,6 +597,221 @@ below `2^64`.
 | `runtime.ec_init_alloc` | `external_random` | Runner allocation of `ec_state_init` boxes | The boxes the run's `ec_state_init` invocations returned, taken from the exact log `Host.Traced`, are below `2^64` and pairwise disjoint (`EcInitAlloc` over `Host.ecBoxes`, applied in `Host.EcHolds`). The sampled point is constrained in-model; its distribution is not claimed. Allocation freshness against other allocations belongs to the allocator contract of the ownership work |
 | `host.cheatcode` | `external_cheatcode` | Test host | Each logged cheatcode record is a successful invocation of one fixed host relation (`CheatcodeAnswered`, the lift of `Cheatcode.Contract`) |
 
+#### Qualification status (issue #44)
+
+**A qualified id is checked on the tested runs, not proved for all
+runs.** The `qualified only` view closes a line because the contract was
+checked on one run of that program (`::main`, no arguments, one gas
+budget) with the pinned VM. The seven AIR ids have route
+`proved-reduction` to the model premise below, which is
+`runtime-checked`. Such an id counts only when the premise is itself
+qualified (`trust_policy.qualified`) and the id's own report row is
+clean, which needs every program that uses it to reach an instance of
+that builtin.
+
+**The evidence is per program, not per statement.** A closed line lists
+Sierra statements, and the view closes it once the program's one run
+reaches some instance of the builtin. Nothing checks or records that each
+listed statement was executed. Statements in branches not taken and in
+functions not called are counted without any evidence that they ran.
+
+The report counts only for the version it ran, 2.22.0
+(`check_release_coverage.qualified_policy`). Without `HC_CAIRO_VM_LEAN` the model pins cannot be
+checked, so no id qualifies and `qualified only` equals `no contracts`.
+`starknet_os.syscall_io` and `host.cheatcode` have no host model that
+gives their statement content: `trust_policy.NOT_MODELLED` refuses every
+qualifying route for them, and their runtime checks only look for
+failures. No remaining id is moved out of opt-in on this branch:
+the reduction still assumes the actual run is valid in the model, so
+retiring an id is left to the maintainer.
+
+**Model premise.** [`Trust/Model.lean`](../../spec/HairyCairoSpec/Trust/Model.lean)
+restates, Mathlib-free over the flat relocated heap, the builtin
+validity rules of cairo-vm-lean at `3872c12d1f53dc989317445f3b208240f1d177c3`
+(`Builtins/Contract.lean`, `RangeCheck.lean`, `Bitwise.lean`,
+`Pedersen.lean`, `Poseidon.lean`, `EcOp.lean`,
+`Modulo/Validation.lean`, `Modulo/Arithmetic.lean`; each file's sha256
+is an evidence pin of the model, checked when `HC_CAIRO_VM_LEAN` names
+the checkout). One `Rule` per family with `check_iff`: fixed-function
+rows over an uninterpreted function (Pedersen, Poseidon, EC-op) or
+`bitwiseOutputs` (Bitwise), `rangeRule` (RangeCheck96, and 128 bits for
+the `RcSegment` mirror), and `modRule` (seven-cell headers, offsets
+table, congruence and the `ValidFinal` chain). Every rule is implied by
+the model's rule after relocation and is weaker where no contract needs
+more (a hole is valid; no felt/relocatable typing; no bitwise input
+bound, which `bitwise_canonical` relates to the model's canonical
+`embed`; no `Valid64` on modulo pointers).
+[`Trust/Qualify.lean`](../../spec/HairyCairoSpec/Trust/Qualify.lean)
+proves `contracts_of_valid`: a `ModelValid` run (bounded heap, each
+segment below `2^64` and valid under its rule) satisfies `Contracts` for
+every instance below returned indices `c K ≤ n K`, by one theorem per
+family (`fixed_of_valid`, `range96_of_valid`, `batch_of_valid`, the last
+carrying the modulus, values pointer, offsets `+3` and `n − 1` along the
+model's final chain to every gate of a batch). In the checker,
+[`Trust/Qualify.lean`](../../checker/HairyCairoChecker/Trust/Qualify.lean)
+composes it with `check_sound_under` (`lifted_of_model`,
+`lifted_of_image`) and proves the runtime decision procedure
+`segmentValidB_sound`. The uninterpreted functions are read off the
+run's own segments (`fnsOf`), so a pass establishes functional
+consistency per segment, never a hash identity. `hc-check qualify
+<casm> <execution> <segments> --json` evaluates it on one witnessed
+image and segment table (`hc-builtin-segments/v1`, bound by sha256) and
+writes the receipt field `contract_qualification` (`scope:
+this-execution`, `discharges: []`): it never removes an obligation
+stated for all runs. `QualifyTests` holds kernel-checked positive and
+negative controls.
+
+| Id | Kind | Statement | Reduction | Qualification |
+|----|------|-----------|-----------|---------------|
+| `model.builtin_segments` | model premise (policy `models`) | `ModelValid F H b n` | `contracts_of_valid` ⇒ every `air.*` id (`implies`, checked by `make audit-axioms` against the Kind labels and the kernel type of the theorem, which must conclude `Contracts`) | `runtime-checked`: `segmentValidB_sound`; qualified only with a clean, bound `contract-qualification.json` for every 2.22.0 program that uses it. Evidence for those runs, not for all runs |
+
+**Runtime checks** (`make contract-qualification`, run by
+`make production-preflight`).
+[`tools/check_contracts.py`](../../tools/check_contracts.py) runs every
+2.22.0 execution of the coverage file once, on both routes, and writes
+`contract-qualification.json` (`scope: tested-runs`).
+
+1. `o2-run check-contracts`
+   ([`checks.rs`](../../bench/o2/runner/src/checks.rs)) runs the bound
+   CASM on cairo-vm 3.2.0, calls `verify_secure_runner`, recomputes every
+   builtin instance outside the VM and writes the relocated memory and
+   the segment table (`hc-builtin-segments/v1`).
+2. The driver derives the table and the memory again from the
+   unrelocated store and refuses any difference. This is needed:
+   `hc-check qualify` accepts a table that omits a segment or a row,
+   since it judges only the rows it is given.
+3. `hc-check qualify` evaluates `segmentValidB` on both files.
+4. With `HC_CAIRO_VM_LEAN`, the pinned cairo-vm-lean evaluates its own
+   builtin validity on the same store. That is the builtin clause of its
+   `validateEnd`. Hint-free programs also run through
+   `Dispatch.runProgram`, which ends in the complete `validateEnd`.
+   Programs with hints have only the builtin clause.
+
+The memory extends each builtin segment to whole instances, as a prover
+lays it out. The VM ends a segment at its last accessed cell, so when a
+program never reads the last instance's final outputs, that row would
+overlap the next segment in the VM's own relocation. The checked image is
+therefore the run's memory in that layout, with the unread outputs
+recomputed. Other unwritten cells are 0.
+
+Limits. All of `o2-run`'s output is an untrusted witness from one VM, and
+the store has no second producer for programs with hints. The dictionary
+checks compare the arena with the executed hints of the same run.
+`segmentValidB` accepts a wrong but consistent Pedersen, Poseidon or
+EC-op output (hash identity is not claimed). The recomputation in step 1
+and cairo-vm-lean refuse it. Each run also repeats negative controls:
+wrong values per builtin, forged tables, changed memory and a cheatcode
+under the production profile. One positive control must pass: the
+empty-dictionary program below.
+
+Measured with the pinned cairo-vm-lean on the 200 executions of 100
+programs: no check failed. `air.pedersen`, `air.poseidon`,
+`air.bitwise`, `air.ec_op`, `air.range_check96` and `air.mul_mod` qualify
+for 2.22.0. `air.add_mod` does not: `circuit_failure` and
+`circuit_inverse` use it but their runs end before any AddMod instance.
+Every `external_circuit` line needs it, so all eight stay open. The
+complete `validateEnd` covered 16 executions; the other 184 have hints.
+
+#### Evidence level of each id
+
+Three levels are kept apart. **Proved** is a kernel-checked theorem that
+holds for every run. **Checked per run** is an executable check on the
+200 tested 2.22.0 executions (100 programs, two routes) and says nothing
+about any other run. **Assumed** is what remains a hypothesis for a run
+that was not tested. For every id, what is proved is conditional: the
+theorem turns the contract into the discharge, never the contract
+itself. No id is proved outright, so none counts by default.
+`tools/test_contract_report.py` checks that this table has one row per
+declared id and names the checks the driver uses.
+
+| Id | Proved for all runs | Checked per run | Still assumed | In `qualified only` |
+|----|---------------------|-----------------|---------------|---------------------|
+| `model.builtin_segments` | `ModelValid` implies every `air.*` contract (`contracts_of_valid`); the run checker is sound (`segmentValidB_sound`) | `final_stack`, `secure_runner`, `builtin_recompute`, `segment_table`, `qualify`, and the pinned cairo-vm-lean | An untested run is valid in the model | premise, not a scope |
+| `air.pedersen` | Follows from the model premise (`instance_of_valid`); closes its rows (`contract_discharged`) | as the model premise | the model premise; which hash the function is | yes |
+| `air.poseidon` | as `air.pedersen` | as the model premise | the model premise; which hash the function is | yes |
+| `air.bitwise` | as `air.pedersen` | as the model premise | the model premise | yes |
+| `air.ec_op` | as `air.pedersen` | as the model premise | the model premise; which curve operation the function is | yes |
+| `air.range_check96` | as `air.pedersen` | as the model premise | the model premise | yes |
+| `air.add_mod` | as `air.pedersen` | as the model premise, but 4 of its 8 runs reach no instance | the model premise | no: those runs are no evidence |
+| `air.mul_mod` | as `air.pedersen` | as the model premise | the model premise | yes, but every line that needs it also needs `air.add_mod` |
+| `starknet_os.program_tail` | `ProgramTail` closes the row (`program_tail_discharged`) | `artifact_binding`, `cost_table` | `ProgramTail` | no: route `none` |
+| `starknet_os.syscall_io` | `SyscallIo` on the logged requests gives `hostMeaning` (`host_discharged`) | `syscall_shape` only: record shape, not the reply's meaning | `SyscallIo`, over an opaque transcript | never: no host model |
+| `runtime.ec_init_alloc` | Without any contract: the exact log, and an on-curve point stored at each box (`ec_init_holds`, `ec_init_discharged`). Under `EcInitAlloc`: disjoint boxes | `segments_disjoint`, `const_allocations` | `EcInitAlloc` | no: route `none` |
+| `runtime.builtin_costs` | `BuiltinCosts` gives the runtime table and every price below `2^32` (`guarded_prices`) | `cost_table`: the whole statement, and equality with the pinned 2.22.0 prices | `BuiltinCosts` | no: route `none` |
+| `runtime.segment_arena` | `ArenaFresh` gives a fresh start and exact counters (`guarded_dict_new`). An earlier slot with the same start is an empty segment | `dictionary_arena`, `segments_disjoint` | `ArenaFresh` | no: route `none` |
+| `runtime.dict_squash` | `SquashRuntime` with the range-check interval and counter bound gives the squash result on the slot whose index it stored (`guarded_squash`) | `dictionary_squash`, `segments_disjoint`. The check also compares VM segments, which the contract cannot state | `SquashRuntime`, and that the stored slot is the squashed dictionary's when it is empty | no: route `none` |
+| `host.returned_block` | `ReturnedBlock` settles the exported words (`returned_discharged`) | none | the external recipient checks the sixteen words | no: no check |
+| `host.cheatcode` | `CheatcodeAnswered` on the logged records gives `hostMeaning` (`host_discharged`) | `cheatcodes`: which cheatcodes ran, under the test profile | `CheatcodeAnswered`, over an opaque relation | never: test host only |
+| `air.range_check` | `RcAir` with its two companion premises closes the range rows of a passing range-segment verdict (`check_rc`) | `final_stack`, `secure_runner`, `range_check_recompute`, on every run that uses the builtin | `RcAir` with its companion premises, for the top-level entry only | no: route `none` |
+| `alloc.segments` | `AllocatorContract` gives freshness at every `into_box` and `array_new` store (`program_write_fresh`) | `segments_disjoint`, `segment_allocations`, on every run. The relocation, register and read-coverage clauses are not checked | `AllocatorContract` | no: route `none` |
+| `starknet_os.syscall_gas` | `SyscallGasHost` with the entry bound gives the gas composition of programs with syscalls (`Composed.discharges`) | `syscall_gas`, on every run with a logged syscall | `SyscallGasHost` | no: route `none` |
+| `runtime.segment_arena_gas` | `ArenaHost` with the entry bound gives the gas composition of programs with dictionaries (`Composed.discharges`) | none | `ArenaHost`. `dictionary_arena` does not check that arena rows are adjacent | no: no check |
+
+An id with no check is listed in the report as skipped on every execution
+that uses it (`no-runtime-check`), so it cannot qualify. `external_dictionary`
+has no contract and no id: `runtime.dict_access` was retired because a
+per-access premise does not give read-after-write consistency. Its lines
+stay open in every view. `host.returned_block` is an obligation on
+whoever calls the entry, not a property of the Cairo runtime, and no run
+of the program can check it. It is `production: true` because a deployed
+caller must meet it, and it closes 12 lines per version in the
+all-contracts view (8 `word settlement`, 2 `deferred`, 2
+`external_boxed_guarantee`). Whether it belongs in that view is an open
+decision for the maintainer.
+
+Open lines on the contract branch before the third integration pass (two
+versions, without the later discharges), kept as its own record. Only the first column is the release criterion:
+
+| Version | No contracts (default) | Qualified only | All contracts (production) | Test host |
+|---------|------------------------|----------------|----------------------------|-----------|
+| 2.22.0 | 1,253 | 1,201 | 1,087 | 1,085 |
+| 2.19.6 | 1,261 | 1,261 | 1,095 | 1,093 |
+
+The four ids added by the merge lower the production view by 48 lines
+per version and change neither the default nor the qualified view. The
+121 `missing bridge` lines belong to no version and are open in every
+view.
+
+**Cross-branch mirrors.** Contracts that other branches owned are
+restated field for field in self-contained files with the sha256 of the
+source at that time. The branches are merged now, but the mirrors are not
+yet replaced by the real contracts, so no theorem links these reductions
+to the declared ids. The gas branch and this one both name
+`runtime.builtin_costs`; the id declared here is `BuiltinCosts`:
+
+| Contract (branch, file, sha256 prefix) | Mirror | Proved here |
+|---|---|---|
+| `RcSegment` (`codex/range-check-invariant`, `Refine/RcSegment.lean`, `5a9eb8bd`) | [`Qualify/RangeCheck.lean`](../../spec/HairyCairoSpec/Trust/Qualify/RangeCheck.lean) `RcSegmentMirror` | `rc_of_valid`: the 128-bit model rule over `n` rows below `2^64` gives the segment to `start + n`; `le` is free |
+| `STARKNET-SYSCALL-GAS-HOST` (`codex/gas-composition`, `Gas/Host.lean`, `10a02409`) | [`Qualify/Syscall.lean`](../../spec/HairyCairoSpec/Trust/Qualify/Syscall.lean) `SyscallGasHostMirror` | `host_of_gas_on`, `host_of_gas`: `SyscallGas` implies the host contract on the logged requests (implication, not equivalence) |
+| `runtime.builtin_costs` (`codex/gas-composition`, `Gas/Compose.lean`, `ba81c9b1`) | [`Qualify/Footer.lean`](../../spec/HairyCairoSpec/Trust/Qualify/Footer.lean) `BuiltinCostsPinned`, `Footer` | `pinned_of_costs`: the declared `BuiltinCosts` implies the gas branch's statement; `costs_iff`: the difference is only that the pointer word is present. With `ProgramTail`: `price_lt`, `footer_pointer`, `footer_ret` |
+| `alloc.segments` (`codex/segment-ownership`, `Trust/Allocator.lean`, `55fcb4ed`) | [`Qualify/Alloc.lean`](../../spec/HairyCairoSpec/Trust/Qualify/Alloc.lean) `AllocMinimal` | statement only (the eight allocation fields of the 13); the model has no `AllocSegment` hint, so nothing is claimed |
+
+Minimisation findings:
+
+* `runtime.ec_init_alloc`. An earlier row rested on a guard that was
+  `True` and did not use `EcInitAlloc`. The row now asserts
+  `Host.EcHolds`, whose last part uses both conjuncts of the contract.
+  Everything about a single invocation is proved without it:
+  `Host.ec_init_discharged` shows that at an `ec_state_init` statement
+  `strictMeaning` is the registry relation and `hostMeaning` is the same
+  statement for every host answer. Only the disjointness of the boxes of
+  different invocations is conditional. No later theorem uses that part
+  yet. The id stays opt-in: an unconditional discharge of
+  `external_random` would have to drop the disjointness claim, which is
+  for the maintainer to decide.
+* `air.add_mod`, `air.mul_mod`. `Circuit.Equation` no longer requires
+  the output operand to be `Small` (`LimbCells` instead of `LimbValue`):
+  no consumer used it. The left operand keeps `Small`
+  (`Failure.invalid` needs it for `Strict.lt`), and so does the right
+  operand, which `Failure.invalid` and `failed_gate` return.
+* `runtime.builtin_costs`. `guarded_prices` uses only the bound. The
+  first conjunct, that the pointer word is present, has no consumer yet.
+* `starknet_os.program_tail`, `starknet_os.syscall_io`, `host.cheatcode`
+  are already minimal: each conjunct is consumed by its discharge.
+  `AirContract` is unchanged. Two statements remain hypotheses, not
+  proved: that `SyscallIo` reduces to the response shape, and the
+  `c · width < PRIME` caveat above.
+
 `SyscallGas` (`starknet_os.syscall_gas`) is defined in the same module
 as shared vocabulary. `syscall_contract` proves
 `SyscallIo ∧ SyscallGas → SystemCall.Contract` for the handler
@@ -601,10 +841,34 @@ canonical word relation.
 
 | Id | Scopes | Interface | Contract |
 |----|--------|-----------|----------|
-| `runtime.segment_arena` | `external_arena` | Segment arena at `felt252_dict_new` | At each logged allocation, the arena's counts and next info slot fit without wrapping, finalization does not exceed allocation, and allocated starts are distinct (`ArenaFresh`, the lift of `ArenaContract`) |
-| `runtime.dict_squash` | `external_squash` | Runner pointers at `felt252_dict_squash` | At each logged squash, the range-check, arena, input and output pointers are below `2^64` and the input is the registered arena segment ending at the squashed pointer (`SquashRuntime`). The range-check interval stays in scope `range_check`, and squash gas, its refund and the counter bound belong to the gas branch |
+| `runtime.segment_arena` | `external_arena` | Segment arena at `felt252_dict_new` | At each logged allocation, the arena's counts and next info slot fit without wrapping, finalization does not exceed allocation, and a slot whose start a later slot shares is an empty segment (`ArenaFresh`, the lift of `ArenaContract`) |
+| `runtime.dict_squash` | `external_squash` | Runner pointers at `felt252_dict_squash` | At each logged squash, the range-check, arena, input and output pointers are below `2^64`, the input is the arena slot whose index the squash stored, and no other nonempty slot ends at the squashed pointer unless that slot is empty (`SquashRuntime`). The range-check interval stays in scope `range_check`, and squash gas, its refund and the counter bound belong to the gas branch |
 | `runtime.builtin_costs` | `runtime_table` | Runner `BuiltinCosts` table | The runner stores the price pointer after its RET and every price slot is below `priceCap = 2^32` (`BuiltinCosts`), the same `price_cap` the gas branch checks entries against. Table contents beyond the bound, priced withdrawals and refunds are not stated |
 | `host.returned_block` | `deferred`, `external_boxed_guarantee` | Direct recipient of a returned word block | The recipient of the box a word-exporting entry returns checks its sixteen words below `2^32` (`ReturnedBlock`, `Boxed.Checked`). Callers inside the program discharge it from their BLAKE consumer. The release gate also closes that producer's `word settlement` line under this id only |
+
+**Empty dictionaries.** Both dictionary contracts are stated over the
+relocated heap, where an empty segment has the base of the next one.
+A run that creates four dictionaries and uses only the third has the
+slots `(758, 758)`, `(758, 758)`, `(758, 764)` and `(764, 764)`. The
+first versions of these contracts required distinct starts and one start
+per end. Ordinary runs like this one refute both
+(`HostTests.empties_refute_distinct_starts`), so their rows said nothing
+about such runs. No corpus program showed it. The current statements hold
+in that heap (`HostTests.empties_arena`, `HostTests.empties_squash`), and
+overlapping nonempty segments still refute them
+(`HostTests.arena_refutes_aliases`, `HostTests.squash_refutes_overlap`).
+Every contract run repeats the program
+[`empty-dictionaries`](../../conformance/regressions/empty-dictionaries/program.cairo)
+on the pinned VM and requires both checks to pass.
+
+The corrected squash contract is weaker in one respect. A relocated heap
+does not record which segment a pointer came from. If the stored index
+selects an empty slot, a nonempty dictionary may end at the same address,
+and the contract does not exclude that this one was meant
+(`HostTests.empties_do_not_identify`). The check `dictionary_squash`
+compares the segments before relocation and refuses it on the tested
+runs. For other runs it is assumed, and closing it in the model needs the
+same link from access to segment as `external_dictionary`.
 
 No contract is declared for `external_dictionary`, so those lines stay
 open under every policy. A per-access premise (`∃ before after,
@@ -631,8 +895,7 @@ Not in any contract of this table: syscall gas (`starknet_os.syscall_gas`,
 declared with the gas composition above, which composes with
 `starknet_os.syscall_io`), the
 squash gas loop, priced withdrawals and refunds, and the contents of the
-runtime price table (`runtime.builtin_costs`, whose bound is shared with
-the gas branch).
+runtime price table beyond the bound in `runtime.builtin_costs`.
 
 ### Price authority
 

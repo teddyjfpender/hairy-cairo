@@ -11,6 +11,9 @@ Python 3 (standard library only). Always run isolated: `python3 -I tools/<script
 | `measure_rc_plan.py` | diagnostic only: run `hc-check sierra-casm-rc-plan` on every corpus case (reference and native) and split the release `range_check` rows into stage B, stage A only and neither, and count the rows whose program passes the proved check `rcValidB` (`checked`) with the statements that fail it, and the rows whose program passes the kernel's full segment check (`segment`, `Report.rcSegment`, consumed by `V1.check_rc`). Discharges nothing |
 | `check_lean_vm.py` | [Cross-check closed and open execution](../docs/spec/cairo-vm-lean.md) with the separate Lean Cairo VM and optionally OCaml |
 | `lean_execution.py` | produce an untrusted closed execution witness from a prepared cairo-vm-lean checkout and a hint-free CASM file |
+| `check_contracts.py` | `make contract-qualification`: run every 2.22.0 corpus execution once, check the [opt-in contracts](../docs/spec/02-trust-base.md) on it and write `contract-qualification.json`; evidence for the tested runs, not a proof for all runs |
+| `cairo_vm_lean_contracts.lean` | the separately pinned cairo-vm-lean judging the same builtin segments and hint-free images for `check_contracts.py` |
+| `test_contract_report.py` | refuse forged segment tables and memories, and reports that do not match their coverage file |
 | `check_gas.py` | compare metered registry claims and all gas amounts against the pinned oracle and Lean, add `--check-driver` for strict publication checks |
 | `check_strict.py` | replay complete builds from both front ends and reject stale receipts, disagreement and overlapping outputs |
 | `check_budgets.py` | locate witnessed gas transitions near the ordinary output for native and pinned Sierra, then compare both at identical budgets |
