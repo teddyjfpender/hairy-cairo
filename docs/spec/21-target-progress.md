@@ -13,7 +13,7 @@ The claim is `Whole` in [Artifact.lean](../../checker/HairyCairoChecker/Target/A
 the artifact (section 21.6). They contain calls, recursion, loops and panics. The second sentence is
 proved for a smaller class, `planned` in
 [Realize.lean](../../checker/HairyCairoChecker/Target/Realize.lean), so programs of that class have
-`Whole` (`Covered.whole`). No receipt uses this chapter and no release count changes.
+`Whole` (`Covered.whole`): 20 corpus programs on each route (section 21.6). No receipt uses this chapter and no release count changes.
 
 ## 21.1 Modules
 
@@ -22,13 +22,18 @@ proved for a smaller class, `planned` in
 | [`Target/Prover`](../../spec/HairyCairoSpec/Target/Prover.lean) | A prover that writes memory during the run, and the three ways its run can go |
 | [`Target/Steps`](../../spec/HairyCairoSpec/Target/Steps.lean) | From assembly facts to a VM step, for assertions and `ret` |
 | [`Target/Semantics`](../../spec/HairyCairoSpec/Target/Semantics.lean) | `Accepts`, the instances `casm` and `sierra`, the meaning of failure, `assemble` |
-| [`Target/Controls`](../../spec/HairyCairoSpec/Target/Controls.lean), [`ControlsRange`](../../spec/HairyCairoSpec/Target/ControlsRange.lean) | Examples and counterexamples on encoded instructions |
+| [`Target/Script`](../../spec/HairyCairoSpec/Target/Script.lean), [`Zones`](../../spec/HairyCairoSpec/Target/Zones.lean) | The reference prover's plan, computed from an artifact, and the regions it writes |
+| [`Target/Walk`](../../spec/HairyCairoSpec/Target/Walk.lean), [`Forward`](../../spec/HairyCairoSpec/Target/Forward.lean) | A run through one fragment, and the run of a whole program along a tree of Sierra computations |
+| `Target/Duty*` | For each libfunc with code, the advice and the proof that its fragment runs |
+| [`Target/Controls`](../../spec/HairyCairoSpec/Target/Controls.lean), [`ControlsRange`](../../spec/HairyCairoSpec/Target/ControlsRange.lean), [`ControlsDuty`](../../spec/HairyCairoSpec/Target/ControlsDuty.lean) | Examples and counterexamples on encoded instructions, and for the advice |
 | [`Target/Artifact`](../../checker/HairyCairoChecker/Target/Artifact.lean) | Artifacts, inputs, `Whole`, and the link to `air.range_check` |
 | [`Target/Readout`](../../checker/HairyCairoChecker/Target/Readout.lean) | From returned cells to an outcome |
 | [`Target/Sierra`](../../checker/HairyCairoChecker/Target/Sierra.lean) | What the semantic gate gives for the Sierra side |
 | [`Target/Contain`](../../checker/HairyCairoChecker/Target/Contain.lean), [`ContainControls`](../../checker/HairyCairoChecker/Target/ContainControls.lean) | An accepted run stays in the code and returns in its frame, and why each check is needed |
 | [`Target/Reflect`](../../checker/HairyCairoChecker/Target/Reflect.lean) | Backward preservation, and the class of the semantic gate |
 | [`Target/Metered`](../../checker/HairyCairoChecker/Target/Metered.lean) | The same for the gates that follow the gas counter |
+| [`Target/Advise`](../../checker/HairyCairoChecker/Target/Advise.lean) | The table from libfunc implementations to advice |
+| [`Target/Realize`](../../checker/HairyCairoChecker/Target/Realize.lean) | The check `planned` and the theorem `Covered.whole` |
 | [`Target/Replay`](../../checker/HairyCairoChecker/Target/Replay.lean) | Decides whether one finite memory image is an accepted run |
 
 ## 21.2 Inputs and observations
@@ -172,6 +177,36 @@ The proof has three steps.
 Both rest on `air.range_check` for the top-level call, through `Accepts.checked`, and on
 `Accepts.short`.
 
+### Completion
+
+`Covered.whole`: if `planned p A = true` for a covered artifact, then `Whole p A (readout p mode) (prover p)`.
+The premise is a computation on the artifact. The theorem has no premise on the input, the placement or
+the run.
+
+`prover` is one definition for all artifacts. At a statement it writes the cells that `duty` lists for the
+libfunc: hinted values, the results of the assertions, and the range-checked cells. It computes them
+from the arguments that it reads in memory. `Serves` is the claim for one libfunc: the advice fits its
+regions and the code runs to an exit. `World.forward` composes these along the tree of Sierra
+computations (`AllPaths`). At each exit the refinement theorem, applied to the memory just written,
+says which Sierra step this was. So the advice needs no separate proof of its result.
+
+`planned` checks for every statement that advice exists and that the following hold.
+
+| Part | Meaning |
+| --- | --- |
+| Weight | A bound on the words still to execute falls at every step and call. It bounds the stack and excludes recursion. |
+| Array | An array under construction has room for its later elements. This carries panic payloads. |
+| Token | `u128_mul_guarantee_verify` receives a token that `u128_guarantee_mul` made. |
+| Pointer | The range-check pointer moves with the number of checked cells. |
+
+Two Sierra premises turned out too weak for completion.
+
+- `u128_mul_guarantee_verify` accepts a false token as well typed (`bad_token`), and then no prover
+  completes. The script therefore tracks correct tokens. A token does not survive a call.
+- `bounded_int_constrain` only requires an argument in `[-2^128, 2^128)`. Its code tests the distance to
+  the boundary with one range check, which can fail in both directions for a boundary other than zero
+  (`far_from_one`). Only the boundary zero has advice.
+
 ### Measurement
 
 100 corpus programs, both compiler routes, with the 2.22.0 artifacts left by `make conform`, on
@@ -199,6 +234,22 @@ or return type (18), no typing rule for `alloc_local` (6), for `get_builtin_cost
 A program that is contained but not typed still has the alternative “or an ill-typed Sierra run”. It
 is not covered.
 
+Completion, `planned` on the 25 `Covered` programs per route. Both routes gave the same result.
+
+| Result | Programs |
+| --- | --- |
+| **`planned`, so `Whole` is proved** | **20** |
+| `u512_safe_divmod_by_u256` has no advice: `u256_muldiv`, `u512_divmod` | 2 |
+| `u256_safe_divmod` has no advice: `u256_math` | 1 |
+| `u256_sqrt` has no advice: `integer_sqrt` | 1 |
+| `u128_to_u32_guarantees` and `bounded_int_guarantee_verify` have no advice: `bounded_guarantees` | 1 |
+
+In the three programs with 256-bit division `check_target.py` also reports `call`: the token of the
+division is required across a call. The missing advice causes this, because no statement makes the token.
+
+`planned` is not claimed for the metered class. Its programs recurse or loop, and the weight refuses
+recursion.
+
 ## 21.7 Controls
 
 | Theorem | What it shows |
@@ -213,6 +264,9 @@ is not covered.
 | `guard_refused` | Out of range the run returns and is refused, so it is not reported as stuck |
 | `stale_unsound`, `stale_refused` | A pointer that is not advanced proves nothing about the value, and the runner rejects it |
 | `no_overlap` | A range-check segment that begins in the code is not honest |
+| `bad_token`, `good_token` | The premise of the product verifier admits a false token, for which no result exists. The premise of its advice does not. |
+| `far_from_one` | At the boundary one, an argument allowed by Sierra fails both range checks |
+| `product_example`, `signed_example` | Values that the advice writes, one for each exit of a signed addition |
 | `illTyped_refused`, `noOutcome_refused`, `forever_refused` | Three undefined Sierra programs |
 | `nested_checks`, `nested` | A program with a real call passes the three checks on instructions and has a run, so `first_return` is not empty |
 | `tail_escapes` | Only `noTail` fails. A prover puts a jump after the code and reaches the caller in the wrong frame. |
@@ -237,6 +291,10 @@ artifact it checks the following.
    (`shown_possible`), so these are members of `possible` on real programs.
 4. A dishonest prover does not change the answer. It changes the output of one hint and fills the
    other cells so that every instruction still holds, or it changes one cell of an honest memory.
+
+5. For a covered artifact it evaluates `planned` and lists the libfuncs without advice. For a planned
+   one, the plan without weights, without token claims (where a product is verified) and without array
+   room (where an array grows) must each be refused.
 
 | Memories, 33 programs | `rust` | `haskell` |
 | --- | --- | --- |
@@ -280,7 +338,11 @@ python3 -I tools/check_target.py --jobs 2 --json out.json
 
 ## 21.10 Next
 
-1. **Completion.** A plan for compiled code, starting with programs that need no range checks, and one
-   decidable check from which `Whole` follows.
-2. **A larger class.** Four programs of the semantic gate fail only the range-check segment check.
+1. **Advice for 256-bit arithmetic.** `u512_safe_divmod_by_u256`, `u256_safe_divmod`, `u256_sqrt` and the
+   `u32` guarantees. The first two also return product tokens, so `Script.claims` must accept them as a
+   source.
+2. **Recursion and loops.** The weight must depend on the gas counter instead of the statement. This
+   also needs `Defined` over the restricted inputs of `Metered`.
+3. **A larger class.** Four programs of the semantic gate fail only the range-check segment check.
    The others need typing rules or calls into the word after the code.
+4. **The real runner.** Compare the memory of `prover` with that of the 2.22.0 runner.
