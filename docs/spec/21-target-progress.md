@@ -332,6 +332,16 @@ with literal ids too (`AutomaticOutcome.legacyLayout`), so it accepts `u32 + u32
 typing gate reads the type from its declaration. It still requires that every user type id is the hash of its
 name, and that a panic result is named `core::panics::PanicResult`. It accepts the same 29 corpus programs.
 
+Two consequences for a program that can panic.
+
+- **The type argument inside the name is not compared with the declared type.** A result named
+  `PanicResult::<(core::integer::u8,)>` whose first variant is declared as a tuple of one `u32` is accepted if
+  its id is the hash of that name. The proofs use only the declared type, so the claim is then about a `u32`.
+  The name can mislead a reader. It cannot change what is proved.
+- **Sierra without debug names is refused.** An id is a hash, so without the name nothing shows which type it
+  stands for. This is a limit of the class, not a fault of the program. A program with unique raw results takes
+  the first analysis, which reads no names.
+
 `enumTree_serves` is a lemma about the advice for a `match` with any number of variants. It is not a claim that
 such programs are in the class.
 
@@ -392,7 +402,12 @@ artifact it checks the following.
    - Two kinds of function are left out: helpers that only build a panic (the runner reports addresses, and the
      payload is compared in the callers) and `gas_balance`, whose function takes a gas counter.
    - Memory is not compared cell by cell.
-7. A program that can panic is refused if its panic results are renamed to another module.
+7. For each panic result of the 14 programs that can panic, a changed declaration is refused: the type of
+   another module with the id of its new name, a second identical declaration, a name or an id changed alone, no
+   name, and the two variants swapped. In each case the declarations alone already give no result type to a
+   function that returns the changed type (`declaredPost`). For the first two the test also checks that the
+   kernel still accepts the program, so only the typing gate refuses them. A new type argument inside the name,
+   with its id, must be accepted.
 8. An artifact that proposes its own gas amounts is refused, although the typing gate accepts it. This
    needs a program without gas withdrawals that returns an amount: `gas_balance`.
 9. Each program of a class is compiled again in the three variants, and the 86 programs of one line are

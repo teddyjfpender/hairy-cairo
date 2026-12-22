@@ -8,6 +8,11 @@ call whose panic payload has a free address (`AutomaticOutcome.checkGeneric`).
 `Semantic.check` has the same two modes, but for a program that can panic it compares each
 `PanicResult` type with a list of identifiers. So it accepts a function on `u32` and refuses the same
 function on `u8`. The gate here reads the result types from the declarations instead.
+
+In a program that can panic every user type needs its name, whose hash must be its identifier, so
+Sierra without debug names is refused. A panic result must be named `core::panics::PanicResult::<…>`.
+The type argument inside that name is not compared with the declared type. Every statement below is
+about the declared type.
 -/
 
 namespace HairyCairoChecker.V1.Target.Typing

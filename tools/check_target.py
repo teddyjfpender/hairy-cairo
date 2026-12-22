@@ -397,6 +397,7 @@ def summarize(results, route):
                 refused_control=Counter(r["control"] for r in rows if "control" in r),
                 planned=sum(r.get("planned", False) for r in rows),
                 repriced=sum(r.get("repriced", False) for r in rows),
+                redeclared=sum(r.get("redeclared", 0) for r in rows),
                 runner_calls=sum(r.get("calls", 0) for r in rows),
                 runner_panics=sum(r.get("panics", 0) for r in rows),
                 missing=Counter(x for r in rows for x in r.get("missing", ())),

@@ -18,7 +18,8 @@ import HairyCairoChecker.Sha256
    not, the libfuncs without advice are listed. Changes to the plan must be refused.
 6. Given calls that the 2.22.0 runner executed, the reference prover itself is run on each. It must
    return the same values or the same panic words, and use as many range checks.
-7. A program that can panic is refused if its panic results have a name that is not their identifier.
+7. A program that can panic is refused if a panic result has another name, identifier, module or
+   order of variants, no name, or a second declaration. Another type argument in the name is accepted.
 8. An artifact with other gas amounts, changed alike in the code, the certificate and the proposed
    metadata, passes the typing gate but not the class, which computes the amounts.
 
@@ -213,13 +214,56 @@ def repriced (p : V1.Sierra) (c t : Json) (table : Gas.Costs) (md : Meta) : Exce
     if (Typing.check p c t md').isOk then fooled := true
   return fooled
 
-/-- **A panic result under a false name.** The typing gate must refuse it, because it reads the
-result types from the declarations. Vacuous for a program without panics. -/
-def misnamed (s : String) (c : V1.Casm) (t : Cert) (md : Meta) : Except String Unit := do
-  let forged := s.replace "core::panics::PanicResult::<" "other::panics::PanicResult::<"
-  if forged == s then return
-  let p ← V1.Sierra.parse (← Json.parse forged)
-  if (Typing.check p c t md).isOk then throw "a panic result with a false name was accepted"
+/-- **Panic results with another declaration.** The typing gate reads the result types from the
+declarations, so each of these must be refused, for every panic result of the program. The refusal must
+come from the declarations: `declaredPost` reads no code and gives nothing for a function that returns
+the changed type. In the first two the kernel still accepts the program.
+
+1. The result type of another module, with the identifier that belongs to that name.
+2. A second declaration of the same type.
+3. Another module under the old identifier, another identifier, and a type without its name.
+4. The variants in the other order.
+
+The last change must be accepted: the type argument inside the name is not compared with the declared
+type. The meaning of a result comes from the declared type alone. Returns the number of refusals. -/
+def redeclared (p : V1.Sierra) (c : V1.Casm) (t : Cert) (md : Meta) : Except String Nat := do
+  let family := "core::panics::PanicResult::<"
+  let mut count := 0
+  for (id, d) in p.types do
+    let some name := (do
+      let u ← ((← d.args.head?).getObjVal? "UserType").toOption
+      (u.getObjValAs? String "debug_name").toOption) | continue
+    unless name.startsWith family do continue
+    let put := fun (e : Decl) => { p with types := p.types.map fun x => if x.1 == id then (id, e) else x }
+    let tagged := fun (name : Option String) (key : List Nat) =>
+      let label := (name.map fun n => ("debug_name", Json.str n)).toList
+      let tag := Json.mkObj [("UserType", Json.mkObj (("id", Lean.toJson key) :: label))]
+      put { d with args := tag :: d.args.drop 1 }
+    unless p.funcs.any (·.rets.contains id) do throw s!"{name}: no function returns it"
+    let own := Keccak.userId name
+    unless Automatic.userId d == some own do throw s!"{name}: unexpected identifier"
+    let away := name.replace "core::panics::" "other::panics::"
+    let fresh := (p.types.map (·.1)).foldl max 0 + 1
+    let twin := { p with
+      types := p.types ++ [(fresh, d)]
+      sizes := p.sizes ++ ((p.sizes.lookup id).map (fresh, ·)).toList
+      declared := p.declared ++ ((p.declared.lookup id).map (fresh, ·)).toList }
+    for (what, q) in [("other module", tagged (some away) (Keccak.userId away)), ("duplicate alias", twin)] do
+      unless (V1.check q c t md).isOk do throw s!"{name}: {what}: refused by the kernel"
+    let changes := [("other module", tagged (some away) (Keccak.userId away)), ("duplicate alias", twin),
+      ("false name", tagged (some away) own), ("false identifier", tagged (some name) (Keccak.userId away)),
+      ("no name", tagged none own),
+      ("swapped variants", put { d with args := d.args.take 1 ++ (d.args.drop 1).reverse })]
+    for (what, q) in changes do
+      if (Typing.check q c t md).isOk then throw s!"{name}: {what} was accepted"
+      if q.funcs.any fun f => f.rets.contains id && (AutomaticOutcome.declaredPost q f).isSome then
+        throw s!"{name}: {what}: the declarations still give a result type"
+      count := count + 1
+    let label := family ++ "(another::Type,)>"
+    unless (Typing.check (tagged (some label) (Keccak.userId label)) c t md).isOk do
+      throw s!"{name}: the type argument of the name was compared"
+  if count == 0 then throw "a program that can panic has no panic result"
+  return count
 
 /-- Counts of memories: honest, with one wrong hint, with one changed cell, and at inputs outside the
 domain of the class. -/
@@ -298,11 +342,11 @@ def one (s c t k r : String) (tests : Option String) : Except String Json := do
       compare p md mode (← entry p (← Json.parse s) run) run
   match enroll p c t table with
   | .ok ⟨(mode, A), _⟩ =>
-    if mode = Semantic.Mode.family then misnamed s c t md
+    let forged ← if mode = Semantic.Mode.family then redeclared p c t md else pure 0
     let row ← finish (if mode = Semantic.Mode.deterministic then "deterministic" else "family") A view
       fun f args => (call p md mode f args).toOption.map fun o x => o.render x
-    return (row.setObjVal! "calls" (.num (← rehearse p mode A tests.calls))).setObjVal!
-      "repriced" (.bool (← repriced p casm cert table md))
+    return ((row.setObjVal! "calls" (.num (← rehearse p mode A tests.calls))).setObjVal!
+      "repriced" (.bool (← repriced p casm cert table md))).setObjVal! "redeclared" (.num forged)
   | .error typing =>
     let metered : Except String (Except String Json) := do
       let rates ← Funded.fixed paid

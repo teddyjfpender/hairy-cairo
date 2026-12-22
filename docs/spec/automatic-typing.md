@@ -391,7 +391,9 @@ choose the address of a terminal allocation.
   equal the [Starknet Keccak](../../checker/HairyCairoChecker/SierraCasm/Keccak.lean)
   of its declared debug name, no declaration may have an identical alias,
   and a panic result's name must start with `core::panics::PanicResult::<`,
-  a path no user crate can declare. The public contract (`check`, `post`,
+  a path no user crate can declare. The type argument in that name is not
+  compared with the declared type, which alone gives the values their
+  meaning. Sierra without debug names has no such layout. The public contract (`check`, `post`,
   `evaluate`) still uses only the named nested policies. `Semantic.check`
   calls `checkGeneric` only to report the next refusal when no named policy
   describes the program. It never accepts through it. Admitting it there
