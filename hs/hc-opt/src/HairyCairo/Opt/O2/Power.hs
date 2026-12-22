@@ -7,12 +7,15 @@ module HairyCairo.Opt.O2.Power
   , digitCheck
   ) where
 
+import Control.Applicative ((<|>))
 import Control.Monad (foldM, forM, forM_, guard, zipWithM)
 import Control.Monad.Trans.State.Strict (State, get, put, runState)
 import Data.Aeson (Value, object, (.=))
 import Data.List (find)
 import qualified Data.Map.Strict as Map
 import qualified Data.Set as Set
+import qualified HairyCairo.Opt.O2.Algebra as Algebra
+import qualified HairyCairo.Opt.O2.Convolution as Convolution
 import HairyCairo.Opt.O2.Casm
 import HairyCairo.Opt.O2.Rewrite
 import HairyCairo.Opt.O2.ZeroRange (zeroRange)
@@ -213,8 +216,8 @@ writeRef :: Ref -> Emit Ref
 writeRef (Lit x) = emit (const (push (RImm x)))
 writeRef (At i) = emit (\n -> copy (i - n))
 
-update :: Int -> [Slot] -> [Instr]
-update w slots = reverse code
+updateWith :: Bool -> Int -> [Slot] -> [Instr]
+updateWith useFactor w slots = reverse code
   where
     width = w + 3 + length slots
     dynamic = Map.fromList (zip slots (map At [-width ..]))
@@ -224,9 +227,22 @@ update w slots = reverse code
     bit = At 0
     action = do
       d' <- forM slots $ \(i, j) -> do
-        prod <- dot [d i k | k <- indices] [d k j | k <- indices]
-        twice <- bin OAdd (d i j) (d i j)
-        bin OAdd prod twice
+        if useFactor then do
+          -- Combine the two diagonal contributions to an off-diagonal slot.
+          -- For the affine column j=w, the implicit last row of D is zero.
+          let ks = [k | k <- indices, k /= i, k /= j]
+          rest <- dot [d i k | k <- ks] [d k j | k <- ks]
+          let a = min i j
+              b = max i j
+          pivot <- bin OAdd (d a a) (Lit 2)
+          factor <- if i == j then pure pivot else bin OAdd pivot (d b b)
+          term <- if factor == Lit 2 then bin OAdd (d i j) (d i j)
+                  else bin OMul (d i j) factor
+          bin OAdd rest term
+        else do
+          prod <- dot [d i k | k <- indices] [d k j | k <- indices]
+          twice <- bin OAdd (d i j) (d i j)
+          bin OAdd prod twice
       v' <- forM (zip indices vec) $ \(i, v) -> do
         change <- dot [d i k | k <- [0 .. w]] (vec <> [Lit 1])
         delta <- bin OMul bit change
@@ -285,7 +301,8 @@ candidate prog fn block = do
       slots = support w delta
       initCode = start w d stride [delta !! i !! j | (i, j) <- slots] live
       bit = digitCheck w
-      arithmetic = update w slots
+      (arithmetic, stats) = Algebra.search 0 (w + 10 + length slots) (w + 3 + length slots)
+        (updateWith False w slots) [("diagonal", updateWith True w slots)]
       steps = bit <> arithmetic
       loop = steps <> [jnz (-w - 1) (-sizeOf steps)]
       new = map snd prefix <> [enter] <> map snd exit <> initCode <> loop <> map snd exit
@@ -293,7 +310,7 @@ candidate prog fn block = do
         [ "function" .= fName fn, "width" .= w, "counter" .= d, "stride" .= stride
         , "live" .= Set.toAscList live
         , "slots" .= [[i, j] | (i, j) <- slots]
-        , "update_instructions" .= length arithmetic
+        , "update_instructions" .= length arithmetic, "search" .= stats
         ]
   guard (length arithmetic <= 1024)
   pure (new, cert)
@@ -301,14 +318,20 @@ candidate prog fn block = do
 -- | Replace every eligible unmetered pure counter loop.
 powerProgram :: Program -> CasmDoc -> Either String (CasmDoc, Value)
 powerProgram prog doc = do
-  standard <- apply candidate
+  standard <- apply withScalar
   -- The entry taking a range-check cursor cannot itself be a scalar loop.
   -- The other function must already admit a power rewrite.
   case docFunctions doc of
     [_, _] -> apply withRange
     _ -> pure standard
   where
-    apply plan = rewriteProgram "hc-cert/casm-power/v1" "no pure affine counter loop" plan prog doc
+    reason = case docFunctions doc of
+      [f] | fParams f >= 8 -> "cyclic: no complete supported group with fewer steps and no word growth"
+      _ -> "no pure affine counter loop"
+    apply plan = rewriteProgram "hc-cert/casm-power/v1" reason plan prog doc
+    withScalar p fn block = case candidate p fn block of
+      Just pair -> Just pair
+      Nothing -> Convolution.candidate p fn block <|> Algebra.standalone p fn block
     withRange p fn block = case zeroRange p fn block of
       Just pair -> Just pair
       Nothing -> candidate p fn block

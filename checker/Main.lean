@@ -28,7 +28,7 @@ certificate chose its own semantics). Every v1 verdict names the metadata file i
 * `hc-check casm-product <sierra> <old> <new> <cert>` checks the product and its transport.
 * `hc-check plan-fold <sierra>` extracts an unmetered fold or sort proposal.
 * `hc-check casm-fold <sierra> <old> <new> <cert>` checks a guarded fold or sort.
-* `hc-check casm-power <sierra> <old> <new> <cert>` checks an unmetered power rewrite.
+* `hc-check casm-power <sierra> <old> <new> <cert> [--target-cairo VERSION]` checks an unmetered power rewrite.
 * `hc-check casm-unroll <sierra> <old> <new> <cert>` checks grouped builtin accesses.
 * `hc-check o1-loop <upstream.casm.json> <o1.casm.json>`: O1-LOOP through upstream's lowering:
   every loop function of the CASM upstream emits for O1's Sierra against the tail-recursive
@@ -39,6 +39,7 @@ certificate chose its own semantics). Every v1 verdict names the metadata file i
 * `hc-check casm-so <old.casm.json> <so.casm.json> <certificate.json>`: an
   `hc-cert/casm-superopt/v0` certificate (`hc-superopt`) for a superoptimiser rewrite of CASM
   another pass produced (`HairyCairoChecker/Opt/So.lean`).
+* `hc-check cyclic-convolution [--full] TARGET N ARTIFACT CERT` checks a benchmark NTT.
 * `hc-check type-sizes <program.sierra.json>`: the checker's size of every sized type, as a JSON
   object from type id to cells (compared with upstream's by `tools/check_type_sizes.py`).
 
@@ -669,10 +670,11 @@ def main (args : List String) : IO UInt32 := do
         | hc-check plan-fold <sierra> \
         | hc-check casm-fold <sierra> <old> <new> <cert> \
         | hc-check casm-unroll <sierra> <old> <new> <cert> \
-        | hc-check casm-power <sierra> <old> <new> <cert> \
+        | hc-check casm-power <sierra> <old> <new> <cert> [--target-cairo VERSION] \
         | hc-check o1-loop <upstream casm> <o1 casm> \
         | hc-check casm-superopt <sierra> <old casm> <new casm> <cert> \
         | hc-check casm-so <old casm> <superoptimised casm> <cert> \
+        | hc-check cyclic-convolution [--full] TARGET N ARTIFACT CERT \
         | hc-check type-sizes <sierra>"
       return 2
     | ["source-eval", v, file] => sourceProbe v file none
@@ -700,6 +702,7 @@ def main (args : List String) : IO UInt32 := do
     | "lir-sierra" :: _ =>
       IO.eprintln "usage: hc-check lir-sierra <lir> <sierra> <cert> [--json]"
       return 2
+    | "cyclic-convolution" :: rest => Opt.Convolution.run rest
     | ["type-sizes", s] =>
       match V1.Sierra.parse (← readJson s) with
       | .ok p =>
@@ -718,6 +721,11 @@ def main (args : List String) : IO UInt32 := do
       | .error reason => IO.eprintln s!"{s}: declined: {reason}"; return 3
     | ["casm-fold", s, old, new, cert] => checkRewrite old new cert (Opt.Fold.check (← readJson s))
     | ["casm-unroll", s, old, new, cert] => checkRewrite old new cert (Opt.Unroll.check (← readJson s))
+    | ["casm-power", s, old, new, cert, "--target-cairo", target] =>
+      match Opt.Power.checkBound target (← IO.FS.readBinFile s) (← IO.FS.readBinFile old)
+          (← IO.FS.readBinFile new) (← readJson cert) with
+      | .ok summary => IO.println s!"{cert}: {summary}"; return 0
+      | .error reason => IO.eprintln s!"{cert}: rejected: {reason}"; return 1
     | ["casm-power", s, old, new, cert] => checkRewrite old new cert (Opt.Power.check (← readJson s))
     | ["o1-loop", base, o1] =>
       match Opt.checkO1 (← readJson base) (← readJson o1) with

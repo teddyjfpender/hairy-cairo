@@ -103,6 +103,7 @@ import HairyCairoSpec.Opt.Lift
 import HairyCairoSpec.Opt.Rules
 import HairyCairoSpec.Opt.Bounds
 import HairyCairoSpec.Opt.Power
+import HairyCairoSpec.Opt.Convolution
 import HairyCairoSpec.Opt.Product
 import HairyCairoSpec.Opt.Unroll
 import HairyCairoSpec.Opt.ZeroRange
