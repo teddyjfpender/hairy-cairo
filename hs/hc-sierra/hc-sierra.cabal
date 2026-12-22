@@ -20,6 +20,7 @@ library
   exposed-modules:
     HairyCairo.Sierra.Assembly
     HairyCairo.Sierra.Circuit
+    HairyCairo.Sierra.Facts
     HairyCairo.Sierra.Json
     HairyCairo.Sierra.Program
     HairyCairo.Sierra.Render
@@ -34,4 +35,4 @@ test-suite hc-sierra-test
   type:           exitcode-stdio-1.0
   hs-source-dirs: test
   main-is:        Main.hs
-  build-depends:  base, hc-core:test-kit, hc-sierra
+  build-depends:  base, aeson, containers, hc-core:test-kit, hc-sierra, text

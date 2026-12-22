@@ -45,6 +45,6 @@ test-suite hc-cli-test
   type:           exitcode-stdio-1.0
   hs-source-dirs: test
   main-is:        Main.hs
-  build-depends:  base, directory, filepath, hc-core:test-kit, hc-cli, QuickCheck
+  build-depends:  base, directory, filepath, hc-core:test-kit, hc-cli, hc-front, QuickCheck
   if !os(windows)
     build-depends: unix

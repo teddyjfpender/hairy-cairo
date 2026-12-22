@@ -10,6 +10,7 @@ import HairyCairo.Sierra.Program (Program (..), fnId, functionName, ldLong, long
 import HairyCairo.Sierra.Program qualified as S
 import HairyCairo.Sierra.Registry (primeP)
 import LowerLint qualified
+import Passes qualified
 import TestKit (Test, runTests, unit)
 
 emits :: String -> Text -> [String] -> Test
@@ -150,7 +151,7 @@ fieldDivisors target metered =
       Left _ -> False
 
 main :: IO ()
-main = runTests $ CoreLint.tests <> LowerLint.tests <>
+main = runTests $ CoreLint.tests <> LowerLint.tests <> Passes.tests <>
   [ emits "field arithmetic" "fn main(a: felt252) -> felt252 { a + 7 }" ["felt252_add"]
   , unit "NonZero field literals preserve the zero and runtime panic paths"
       (and [fieldDivisors target metered | target <- [Cairo219,Cairo222], metered <- [True,False]])
