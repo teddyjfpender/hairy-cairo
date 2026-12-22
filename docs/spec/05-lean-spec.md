@@ -45,6 +45,7 @@ typing and lowering are outside this theorem.
 | `Gas/Cost.lean` | Branch gas equations and the `walletCovers_sound` theorem for a supplied local cost table. |
 | `Core/Syntax.lean`, `Cost/Model.lean` and `Opt/*.lean` | Core syntax, resource accounting and separate optimization lemmas. |
 | `Source/Contract.lean`, `Source/Equality.lean` | [Preservation contract and a closed comparison model](17-source-assurance.md). Source resolution is still an input to this fragment. |
+| `EndToEnd/{Open,Observation,Statement,Closed,Arrival,Forward,Enabled,Direct,Link,Controls,DirectControls,LinkControls}.lean` | [The end-to-end statement](19-end-to-end.md) over abstract levels, its host contract, vertical composition with costs, a platform for one call of a function, linking of contracts and controls. The instance for compiled addition is in `checker/HairyCairoChecker/EndToEnd`. |
 | `Source/{Closed,Reader,Policy}.lean` | [Versioned source interpretation](18-independent-assurance.md), Core evaluation, lowering, contextual folding and compatibility policies. |
 | `Math/Unsigned.lean`, `Math/Signed.lean`, `Refine/MathUnsigned.lean`, `Refine/MathSigned.lean` | [Independent arithmetic and two-way bridges](mathematical-operations.md) to Sierra. |
 | `Refine/Automatic*.lean` | Typed domains, total evaluation and proofs of preservation. |

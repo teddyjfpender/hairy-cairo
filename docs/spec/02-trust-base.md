@@ -490,6 +490,21 @@ windows outside the checked segment. The code alone does not exclude
 this, so these programs keep their `range_check` rows. On 2.22.0 this
 concerns `boxed_enum_gas`.
 
+The end-to-end platform `direct` states clause (1) again as
+[`EndToEnd.RangeRule`](../../spec/HairyCairoSpec/EndToEnd/Direct.lean), on the pointer cells named by
+the entry convention. It is a clause of the platform's rules, so a claim on `direct` is conditional
+on this contract, with all of its clauses. No release gate reads such a claim. The theorem for compiled
+addition ([`Addition.endToEnd`](../../checker/HairyCairoChecker/EndToEnd/Addition.lean)) is one.
+
+Such a claim also assumes that `Casm.Step` has every run that the AIR accepts. This is not proved: `Step`
+has no successor for a wrapped address or a malformed instruction, and the AIR may have one
+([chapter 19](19-end-to-end.md), section 19.7).
+
+A claim about linked contracts ([`EndToEnd.Linked`](../../spec/HairyCairoSpec/EndToEnd/Link.lean)) is
+about the `Host` it names: who runs a called contract, what the caller is told, and which writes
+survive. That a real system behaves like this host is an assumption. No contract in this chapter covers
+it, no such host is defined outside test data, and no receipt makes a linked claim.
+
 ### Allocator contract (`alloc.segments`, opt-in)
 
 Freshness of heap writes is a property of an honest runner, not of the

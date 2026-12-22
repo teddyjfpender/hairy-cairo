@@ -197,6 +197,7 @@ test-assurance: test-source test-products test-host test-publication
 	$(PYTHON) tools/check_dishonest_memory.py --oracle $(HC_ORACLE) --hc $(HC)
 	cd checker && $(LAKE) env lean -DwarningAsError=true ../tools/check_trust_policy.lean
 	$(PYTHON) tools/check_open_add.py "$(HC_HS)" $(HC_CHECK) $(HC) --oracle $(HC_ORACLE)
+	$(PYTHON) tools/check_end_to_end.py $(HC_ORACLE)
 	cd checker && $(LAKE) env lean -DwarningAsError=true --run ../tools/check_math.lean
 	cd checker && $(LAKE) env lean -DwarningAsError=true --run ../tools/check_signed_math.lean
 	cd checker && $(LAKE) env lean -DwarningAsError=true --run ../tools/check_boolean_math.lean
