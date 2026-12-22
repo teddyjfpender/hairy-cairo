@@ -55,10 +55,48 @@ pass at a time. These are exploratory runs (`--explore`), so they carry no lower
 | `--specialize-products` | 156,951,074 | 0 | 156,975,634 | 0 | 398,941 |
 | `--inline-branches` | 177,644,584 | 38 | 177,601,394 | 0 | 403,328 |
 | Both, with `--inline` | not measured | | 156,885,164 | 0 | 407,089 |
+| `--specialize-products --refund-branches` | not available | | 126,382,977 | 0 | 428,943 |
+| All four | not available | | 126,811,647 | 0 | 436,964 |
 
-The check refuses one product site, in Vesu SingletonV2, which can cost up to 4,290 more gas on
+The check refuses one product site, in the Vesu V2 pool, which can cost up to 4,290 more gas on
 another path. All 24,560 gas that this class had saved depends on that site. The verdict is about
 the meaning of Sierra on values and does not cover the compilation to CASM.
+
+### Unused gas of cheaper branches
+
+`--refund-branches` ([ADR 0052](../../docs/adr/0052-refund-branches.md)) saves 30,592,657 gas on top
+of the narrow products, 17.2% of the original gas. All of it is in three classes.
+
+| Class | Original | With narrow products | And refunds | CASM words |
+| --- | ---: | ---: | ---: | ---: |
+| Ekubo Core | 91,243,238 | 76,834,658 | 55,709,271 | 45,740 to 49,252 |
+| Clober Controller | 29,791,536 | 25,222,916 | 17,432,646 | 29,646 to 31,128 |
+| Clober BookManager | 43,868,010 | 42,204,080 | 40,527,080 | 65,871 to 73,437 |
+
+A model of the recorded branches predicted 25.3 million for helpers without the counter. The rest
+comes from branches of functions that already hold it. For Ekubo's `tick_to_sqrt_ratio` alone, the
+model predicted 9,540,911 and the measured saving is 9,760,861.
+
+- No call costs more than in the original program. Nine cost more than with narrow products alone, by
+  at most 2,000 gas, because the refunds spend part of that saving on their stores.
+- The other nine classes gain nothing on these calls and still grow by 6.0% to 10.4%. A user should
+  measure a class before accepting the longer code. The total grows by 7.9%.
+- Inlining before the refunds uses up some of the slack, so all four together save less.
+- Search and measurement took 17 minutes for all twelve classes on a loaded machine. One replay took
+  up to 14 seconds.
+
+In 678 isolated probes at budgets from half the new charge upwards, 172 succeed in both programs, 31
+only in the new one and none only in the old one. No probe that succeeds in both costs more. Two
+joint panics have different error data.
+
+The settings were chosen on these classes. The checker also accepted 3,489 refund sites in 29 of 30
+other classes and refused 223, with 5.3% more code. The harness can run 21 of these, since the
+others use an older Sierra version. There are no recorded calls for them, so each public function got
+synthetic arguments. A further 212 trials were dropped, because they call another contract or
+cannot start with their budget. Results and effects agree in all 6,850 calls, and none costs more. Only 247 calls
+succeed. Their gas falls from 15,170,469 to 14,426,399, all in Ekubo Positions. The failing calls
+save far more, but they mostly stop while decoding arguments and say little about real use. Of 1,128
+probes at tight budgets, none succeeds only in the old program.
 
 ## Low budgets
 
