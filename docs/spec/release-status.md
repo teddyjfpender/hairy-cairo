@@ -1,14 +1,17 @@
 # Release gate status on Cairo 2.22.0
 
-Measured on 2026-12-22 at commit 876cd738 of the integration branch, after
-`make check` passed. Later commits that change the checker, the compiler or
-the corpus make this page stale. The gate fails in every view below. The
-release criterion is the default view, which assumes nothing.
+Measured on 2026-12-22 at commit f6a51feb of the integration branch, after it
+merged the ownership, typing, operation and target branches. `make conform` and
+`make assurance-coverage` passed with this checker. **The complete `make check`
+has not yet passed on the merged branch**, so read these counts as provisional.
+Later commits that change the checker, the compiler or the corpus make this page
+stale. The gate fails in every view below. The release criterion is the default
+view, which assumes nothing.
 
 - Coverage: `build/conform/metered-coverage.json`, sha256
-  `a7ffdb84152c16f211b9e0893d894291c511d78a254d5d556f1ae49ebdbfaedc`
+  `94b6a03e18b52fc2b677674dff7033b1297e88d5cd1ef17b1b9345f27c93c209`
 - Checker: `checker/.lake/build/bin/hc-check`, sha256
-  `e0eb62bcdfddb9f5bff3a74fecb7835a1a23c05ba55d3004c6106c942e584796`
+  `a3ee68034eb9af68ccd3d14fabdb1b4c002d8b8098adc463fb2275979ce1011f`
 - Contract report: `build/conform/contract-qualification.json`, no failed run
 - Corpus: 100 programs on two routes (reference, native), 200 routes
 
@@ -21,7 +24,7 @@ of one program or route and can list many statements.
 | Category | Default | `air.range_check` | `alloc.segments` | `alloc.segments` and `alloc.provenance` | Qualified only | All production contracts, same as `--assume-all` | `--assume-all` with typed-family |
 |---|---:|---:|---:|---:|---:|---:|---:|
 | allocation | 161 | 161 | 0 | 0 | 161 | 0 | 0 |
-| array ownership | 159 | 159 | 159 | 64 | 159 | 64 | 64 |
+| array ownership | 159 | 159 | 159 | 66 | 159 | 66 | 66 |
 | deferred | 2 | 2 | 2 | 2 | 2 | 2 | 2 |
 | external_air | 44 | 44 | 44 | 44 | 0 | 0 | 0 |
 | external_arena | 14 | 14 | 14 | 14 | 14 | 0 | 0 |
@@ -34,16 +37,16 @@ of one program or route and can list many statements.
 | external_squash | 14 | 14 | 14 | 14 | 14 | 14 | 14 |
 | external_system | 20 | 20 | 20 | 20 | 20 | 0 | 0 |
 | gas_metadata | 32 | 32 | 32 | 32 | 32 | 0 | 0 |
-| incomplete typing | 88 | 88 | 88 | 88 | 88 | 88 | 71 |
-| missing bridge | 109 | 109 | 109 | 109 | 109 | 109 | 109 |
+| incomplete typing | 88 | 88 | 88 | 88 | 88 | 88 | 61 |
+| missing bridge | 4 | 4 | 4 | 4 | 4 | 4 | 4 |
 | missing paired source proof | 88 | 88 | 88 | 88 | 88 | 88 | 88 |
 | range_check | 144 | 30 | 144 | 144 | 144 | 2 | 2 |
 | runtime_return | 34 | 34 | 34 | 34 | 34 | 0 | 0 |
 | runtime_table | 8 | 8 | 8 | 8 | 8 | 0 | 0 |
 | uncovered invocations | 176 | 176 | 176 | 176 | 176 | 176 | 176 |
-| whole-program semantic typing | 142 | 142 | 142 | 142 | 142 | 142 | 142 |
+| whole-program semantic typing | 122 | 122 | 122 | 122 | 122 | 122 | 122 |
 | word settlement | 8 | 8 | 8 | 8 | 8 | 8 | 8 |
-| **Open lines** | **1281** | **1167** | **1120** | **1025** | **1229** | **711** | **694** |
+| **Open lines** | **1156** | **1042** | **995** | **902** | **1104** | **588** | **561** |
 | **Clean routes of 200** | 24 | 24 | 24 | 24 | 24 | 24 | 24 |
 
 What each view means:
@@ -59,9 +62,10 @@ What each view means:
   `external_circuit` lines open.
 - **All production contracts.** `--assume-all` selects the same 18 ids and
   gives the same lines. It never enables typed-family, `host.cheatcode` (test
-  only) or `host.returned_block` (a requirement on the caller).
+  only) or a requirement on the caller: `host.returned_block`, `alloc.entry`
+  and `arena.validated`. Naming all three as well leaves 548 lines.
 - **typed-family.** A separate opt-in to a weaker typing contract. It closes
-  17 typing lines.
+  27 typing lines.
 
 No contract makes another route clean, because the affected programs also lack
 typing or a paired source proof, which no contract supplies.
@@ -71,8 +75,8 @@ routes that call the runner's return word, so they also need
 `starknet_os.program_tail`. The other two are `boxed_enum_gas`, which the
 range segment check does not accept on either route.
 
-With every production contract, 64 `array ownership` lines stay open: 22 in
-the 11 programs that fail the append check and 42 in other programs. The 14
+With every production contract, 66 `array ownership` lines stay open: 22 in
+the 11 programs that fail the append check and 44 in other programs. The 14
 `external_dictionary` lines have no contract.
 
 ## Baseline a7f40aea
@@ -116,7 +120,7 @@ here. None rose because a proof was lost.
 
 | Category | View | Change | Reason |
 |---|---|---|---|
-| `array ownership` | default, `air.range_check`, `alloc.segments` | 157 to 159 | The checker now also lists array reads. This adds `dict_entries` on both routes. The statements behind these lines rose from 1,070 to 1,310 |
+| `array ownership` | default, `air.range_check`, `alloc.segments` | 157 to 159 | The gate now also lists array reads and span conversions. This adds `dict_entries` on both routes. The statements behind these lines rose from 1,070 to 1,340 |
 | `incomplete typing` | all but typed-family | 87 to 88 | The gate now reads typing exactness from the checker's receipt. The native route of `u512_divmod` is only exact up to allocation, which the older gate did not report |
 | `external_squash` | `--assume-all` | 0 to 14 | `runtime.dict_squash` closes nothing until its premise is composed with the range proof |
 | `word settlement`, `deferred`, `external_boxed_guarantee` | `--assume-all` | 0 to 8, 0 to 2, 0 to 2 | These `blake_guarantees` lines rest on `host.returned_block`, now a caller requirement and not a production contract |
@@ -124,13 +128,21 @@ here. None rose because a proof was lost.
 
 ## What fell
 
-- **Default, 1,283 to 1,281.** `sint_ops` lost all five of its lines, on both
+- **`missing bridge`, 109 to 4.** Only `function_call`, `coupon_call`,
+  `dummy_function_call` and `unsafe_panic` have no standalone rule. The open
+  invocations of the reference route fell from 2,155 before this merge to 1,046,
+  of which 993 are `function_call`.
+- **`whole-program semantic typing`, 142 to 122.** Loops, recursion and wider
+  result types.
+- **Default, 1,283 to 1,156.** Besides those two, `sint_ops` lost all five of its lines, on both
   routes, to a source proof for every input. The three rises above offset part
   of that. It accounts for the two new clean routes.
 - **`range_check` with every contract, 70 to 2 lines, 590 to 2 statements.**
   The range pointer is now followed through helper calls.
 - **`allocation` under `alloc.segments`, 68 to 0.** For honest VM runs only.
-- **`array ownership` with every contract, 157 to 64.** For honest VM runs only.
+- **`array ownership` with every contract, 157 to 66.** For honest VM runs only.
+  Before this merge it was 64: `sn_cheatcode` now lists its `span_from_tuple`
+  statements on both routes.
 - **`gas_metadata` with every contract, 14 to 0.** Through
   `runtime.segment_arena_gas`, a trusted layout premise that the pinned runner
   does not meet when a run has adjacent dictionaries. The contract report
