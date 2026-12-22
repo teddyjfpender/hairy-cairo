@@ -141,3 +141,8 @@ import HairyCairoSpec.Opt.Compact
 import HairyCairoSpec.Opt.Ledger
 import HairyCairoSpec.Gas.Path
 import HairyCairoSpec.Refine.AutomaticRelational
+import HairyCairoSpec.EndToEnd.Open
+import HairyCairoSpec.EndToEnd.Observation
+import HairyCairoSpec.EndToEnd.Statement
+import HairyCairoSpec.EndToEnd.Arrival
+import HairyCairoSpec.EndToEnd.Controls
