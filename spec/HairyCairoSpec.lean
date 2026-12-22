@@ -32,11 +32,14 @@ import HairyCairoSpec.Source.SignedPrograms
 import HairyCairoSpec.Refine.ExecutionTree
 import HairyCairoSpec.Refine.Prefix
 import HairyCairoSpec.Gas.Ledger
+import HairyCairoSpec.Gas.Trace
 import HairyCairoSpec.Gas.Deltas
 import HairyCairoSpec.Gas.Tokens
 import HairyCairoSpec.Gas.Host
 import HairyCairoSpec.Gas.Reserve
 import HairyCairoSpec.Gas.Squash
+import HairyCairoSpec.Gas.Arena
+import HairyCairoSpec.Gas.Credit
 import HairyCairoSpec.Refine.ChargedRanges
 import HairyCairoSpec.Refine.RcSegment
 import HairyCairoSpec.Refine.RcExits

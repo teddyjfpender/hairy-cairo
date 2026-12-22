@@ -734,7 +734,7 @@ def checkV1 (sierra casm cert : System.FilePath) (meta? : Option System.FilePath
             | .ok composed => match Gas.Tariff.check p c t md r composed with
               | .error reason => Json.mkObj [("status", .str "open"),
                   ("reason", .str s!"OBL-GAS-COMPOSE: {reason}")]
-              | .ok _ => Json.mkObj ([("status", .str (if composed.host then Gas.Compose.conditionalStatus else "discharged")),
+              | .ok _ => Json.mkObj ([("status", .str (if composed.host || composed.arena then Gas.Compose.conditionalStatus else "discharged")),
                 ("theorem", .str Gas.Compose.theoremName), ("sierra_sha256", .str sdigest)] ++ digests ++
                 [("sites", .arr (composed.discharged.map fun (i : Nat) =>
                     Json.arr #[.num (i : Lean.JsonNumber), .str "gas_metadata"]).toArray),
@@ -750,6 +750,13 @@ def checkV1 (sierra casm cert : System.FilePath) (meta? : Option System.FilePath
                    ("host_predicate", .str Gas.Compose.hostPredicate),
                    ("host_contract", .str Gas.Compose.hostContract),
                    ("host_sites", .arr (composed.hostAt.map fun (i : Nat) =>
+                      Json.num (i : Lean.JsonNumber)).toArray)]
+                 else []) ++
+                (if composed.arena then
+                  [("arena_assumption", .str HairyCairoSpec.Gas.arenaName),
+                   ("arena_predicate", .str Gas.Compose.arenaPredicate),
+                   ("arena_contract", .str Gas.Compose.arenaContract),
+                   ("arena_sites", .arr (composed.arenaAt.map fun (i : Nat) =>
                       Json.num (i : Lean.JsonNumber)).toArray)]
                  else []) ++
                 (if composed.reserveAt.isEmpty then [] else

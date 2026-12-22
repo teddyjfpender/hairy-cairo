@@ -4,6 +4,7 @@
   "enabled": [],
   "modules": {
     "checker/HairyCairoChecker/SierraCasm/RcSound.lean": "b1db2ec3ed33ff9e3f52df3408e5cc37c4588909c441ed03ee83324df7eae6b0",
+    "spec/HairyCairoSpec/Gas/Arena.lean": "3b0598e8f39338be8d656f4f433d9d71db7abf9e2cd6e981a4fd33f07920fe91",
     "spec/HairyCairoSpec/Gas/Host.lean": "0667332c1cceed646957a7b8c02c08cb430bed969d01aa0bc9a09b54a3d8a5bc",
     "spec/HairyCairoSpec/Trust/Allocator.lean": "55fcb4ed1c4f2cd9f57355e78b620c24b4ac3366f27139af71df4b1096ee506d",
     "spec/HairyCairoSpec/Trust/Contracts.lean": "42e7b06260039e2bff70fe3b4627e49c93988b9443aff053c52dd4d060b472a6",
@@ -43,7 +44,26 @@
       "premises": [
         "HairyCairoSpec.Gas.SyscallGasHost: at every syscall invocation reached from the entry, the record read at the System pointer it passes has response gas at most its request gas, with the OS's own syscall cost paid from the gas handed over",
         "required only for programs whose composed gas receipt has status discharged-assuming-host and names STARKNET-SYSCALL-GAS-HOST in host_assumption",
-        "receipt entry bound gas+wallet(entry)+sum(price*token_wallet(entry))<2^64 (Compose.Composed.discharges precondition)"
+        "receipt entry bound gas+credit(entry)+wallet(entry)+sum(price*token_wallet(entry))<2^64 (Compose.Composed.discharges precondition)"
+      ]
+    },
+    {
+      "id": "runtime.segment_arena_gas",
+      "family": "runtime",
+      "lean": "HairyCairoChecker.Gas.Compose.GasContractId.segment_arena",
+      "contract": "HairyCairoSpec.Gas.ArenaHost",
+      "module": "spec/HairyCairoSpec/Gas/Arena.lean",
+      "theorem": "HairyCairoChecker.Gas.Compose.Composed.discharges",
+      "scopes": [
+        "gas_metadata"
+      ],
+      "aliases": [
+        "SEGMENT-ARENA-VALIDATED"
+      ],
+      "premises": [
+        "HairyCairoSpec.Gas.ArenaHost: the segment arena's table is validated (each row's start is at most its end, and the next row starts one cell after it), and every felt252_dict_new and felt252_dict_squash reached from the entry uses a row of it",
+        "required only for programs whose composed gas receipt has status discharged-assuming-host and names SEGMENT-ARENA-VALIDATED in arena_assumption",
+        "receipt entry bound gas+credit(entry)+wallet(entry)+sum(price*token_wallet(entry))<2^64, with credit(entry) = 5020 per record of the dictionaries passed to the entry (Compose.Composed.discharges precondition)"
       ]
     },
     {

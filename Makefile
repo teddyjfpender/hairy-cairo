@@ -464,8 +464,8 @@ obligation-frontier:
 ## contract-conditional rows (for example range_check under air.range_check) are reported but not counted.
 HC_ASSUME ?=
 ## Necessary coverage gate only. No archive, certificate or deployment is produced.
-## The named host contract STARKNET-SYSCALL-GAS-HOST is the policy id
-## starknet_os.syscall_gas (HC_ASSUME=starknet_os.syscall_gas). Off by default.
+## The named gas contracts are policy ids: STARKNET-SYSCALL-GAS-HOST is
+## starknet_os.syscall_gas and SEGMENT-ARENA-VALIDATED is runtime.segment_arena_gas. Off by default.
 production-preflight: check
 	$(PYTHON) tools/check_release_coverage.py $(SCRATCH)/metered-coverage.json $(HC_CHECK) \
 	  $(if $(strip $(HC_ASSUME)),--assume $(HC_ASSUME))

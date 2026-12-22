@@ -189,13 +189,31 @@ def contract_scopes(report, assumed):
 # composition receipt, and the recorded reasons where the receipt is open.
 COMPOSED = []
 COMPOSITION_REFUSALS = []
-# The named host contract STARKNET-SYSCALL-GAS-HOST (a syscall's response gas
-# does not exceed its request gas) is the trust-policy id auto.GAS_HOST_POLICY
-# (starknet_os.syscall_gas). Off by default: a receipt proved under it stays an
-# open gas_metadata row unless the gate runs with --assume naming that id.
-# Rows proved under it are reported separately, whether or not they are counted.
+# The named contracts a conditional receipt may rely on: STARKNET-SYSCALL-GAS-HOST
+# (a syscall's response gas does not exceed its request gas) and
+# SEGMENT-ARENA-VALIDATED (the segment arena's table is validated and each reached
+# dictionary allocation and squash uses a row of it). Each is its own trust-policy
+# id (CONTRACT_IDS), off by default. A receipt stays an open gas_metadata row unless
+# the gate runs with --assume naming the id of every contract it needs. Rows proved
+# under contracts are reported separately, by the exact set, whether or not counted.
 COMPOSED_HOST = []
 HOST_PENDING = []
+CONTRACT_IDS = {auto.GAS_HOST_ASSUMPTION: auto.GAS_HOST_POLICY,
+                auto.GAS_ARENA_ASSUMPTION: auto.GAS_ARENA_POLICY}
+
+
+def contracts(receipt):
+    """The contracts a conditional receipt names, or None when a group of fields is malformed."""
+    named = []
+    for keys, prefix, name, predicate in (
+            (auto.GAS_HOST_KEYS, "host", auto.GAS_HOST_ASSUMPTION, auto.GAS_HOST_PREDICATE),
+            (auto.GAS_ARENA_KEYS, "arena", auto.GAS_ARENA_ASSUMPTION, auto.GAS_ARENA_PREDICATE)):
+        if not keys & set(receipt):
+            continue
+        if receipt.get(prefix + "_assumption") != name or receipt.get(prefix + "_predicate") != predicate:
+            return None
+        named.append(name)
+    return named or None
 
 
 def reset_ledger():
@@ -209,22 +227,21 @@ def composed_gas(version, name, route, report, indices, assumed=frozenset()):
 
     inspect_operations has already validated the receipt (theorem, digests,
     site list equal to the report's own gas_metadata obligations). Returns
-    "plain" for a receipt without assumptions, "host" for one proved under
-    STARKNET-SYSCALL-GAS-HOST when the owner has opted in, and None otherwise.
+    "plain" for a receipt without assumptions, the names of its contracts for a
+    conditional one when the owner has opted into all of them, and None otherwise.
     """
     receipt = report.get("gas_composition")
     if not isinstance(receipt, dict):
         return None
     status = receipt.get("status")
     if status == auto.GAS_CONDITIONAL_STATUS:
-        if not (receipt.get("host_assumption") == auto.GAS_HOST_ASSUMPTION
-                and receipt.get("host_predicate") == auto.GAS_HOST_PREDICATE and exact_gas(receipt, indices)):
+        named = contracts(receipt)
+        if named is None or not exact_gas(receipt, indices):
             return None
-        if auto.GAS_HOST_POLICY not in assumed:
-            HOST_PENDING.append(f"{version}/{name}/{route}: syscalls at statements "
-                                f"{','.join(map(str, receipt.get('host_sites', [])))}")
+        if any(CONTRACT_IDS[contract] not in assumed for contract in named):
+            HOST_PENDING.append((" + ".join(named), f"{version}/{name}/{route}"))
             return None
-        return "host"
+        return " + ".join(named)
     if status != "discharged":
         COMPOSITION_REFUSALS.append(f"{version}/{name}/{route}: {receipt.get('reason')}")
         return None
@@ -299,9 +316,9 @@ def premise_gap_items(version, name, route, report, paired, assumed=frozenset(),
 
     The other discharges: the gas_metadata scope of a program whose validated
     composition receipt (HairyCairoChecker.Gas.Compose.Composed.discharges,
-    with the machine cost checked by HairyCairoChecker.Gas.Tariff.Tariffed.within)
-    covers every one of its gas_metadata sites (a receipt proved under
-    STARKNET-SYSCALL-GAS-HOST only when `assumed` names starknet_os.syscall_gas),
+    with the machine cost checked by HairyCairoChecker.Gas.Tariff.Tariffed.total)
+    covers every one of its gas_metadata sites (a receipt proved under named
+    contracts only when `assumed` names the id of each, see CONTRACT_IDS),
     the range_check rows of the kernel's range-segment verdict under
     air.range_check (open_premises), and the allocation rows of into_box and
     array_new under alloc.segments (contract_closed; `sites` are the
@@ -318,7 +335,8 @@ def premise_gap_items(version, name, route, report, paired, assumed=frozenset(),
     if "gas_metadata" in by_scope:
         kind = composed_gas(version, name, route, report, by_scope["gas_metadata"], assumed)
         if kind is not None:
-            (COMPOSED if kind == "plain" else COMPOSED_HOST).append(f"{version}/{name}/{route}")
+            row = f"{version}/{name}/{route}"
+            COMPOSED.append(row) if kind == "plain" else COMPOSED_HOST.append((kind, row))
             del by_scope["gas_metadata"]
     # All or nothing: a line closes only when every listed statement of that
     # scope is closed. A partial discharge keeps the whole line. In-model
@@ -683,14 +701,17 @@ def main():
             {"assumed": sorted(assumed), "policies": sorted(policies), "off": off, "on": on, "weaker": weaker},
             indent=1))
     print(f"gas metadata discharged by composition: {len(COMPOSED)} rows")
-    print(f"gas metadata proved under {auto.GAS_HOST_ASSUMPTION} ({auto.GAS_HOST_POLICY}): "
-          f"{len(COMPOSED_HOST) + len(HOST_PENDING)} rows, "
-          + (f"{len(COMPOSED_HOST)} counted (--assume {auto.GAS_HOST_POLICY})" if auto.GAS_HOST_POLICY in assumed
-             else f"not counted ({len(HOST_PENDING)} remain open; opt in with --assume {auto.GAS_HOST_POLICY})"))
-    for row in COMPOSED_HOST:
-        print(f"gas composition accepted under {auto.GAS_HOST_ASSUMPTION}: {row}")
-    for row in HOST_PENDING:
-        print(f"gas composition awaiting {auto.GAS_HOST_POLICY} opt-in: {row}")
+    for kind in sorted({k for k, _ in COMPOSED_HOST + HOST_PENDING}):
+        ids = ",".join(CONTRACT_IDS[name] for name in kind.split(" + "))
+        counted = sum(k == kind for k, _ in COMPOSED_HOST)
+        waiting = sum(k == kind for k, _ in HOST_PENDING)
+        print(f"gas metadata proved under {kind}: {counted + waiting} rows, "
+              + (f"{counted} counted (--assume {ids})" if counted
+                 else f"not counted ({waiting} remain open; opt in with --assume {ids})"))
+    for kind, row in COMPOSED_HOST:
+        print(f"gas composition accepted under {kind}: {row}")
+    for kind, row in HOST_PENDING:
+        print(f"gas composition awaiting {kind} opt-in: {row}")
     for refusal in COMPOSITION_REFUSALS:
         print(f"gas composition open: {refusal}")
     if weaker:

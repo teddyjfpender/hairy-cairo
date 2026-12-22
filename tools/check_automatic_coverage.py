@@ -817,18 +817,20 @@ def check_source_sites(case, route, report):
 
 
 GAS_COMPOSITION_THEOREM = "HairyCairoChecker.Gas.Compose.Composed.discharges"
-# OBL-LF-COST: every branch's machine steps and range checks fit the modelled tariff, and each
-# builtin record libfunc writes exactly the one record its token fee prices.
-GAS_TARIFF_THEOREM = "HairyCairoChecker.Gas.Tariff.Tariffed.within"
-# Named residuals of that check (docs/spec/02-trust-base.md): a fragment without a declared
-# range-check base consumes no range checks, libfuncs other than the builtin record libfuncs write
-# no Pedersen/Poseidon/Bitwise/EcOp records, and the model's hole term.
-GAS_TARIFF_SCOPE = ("steps+range_checks per branch; no range-check base: 0 assumed; "
-                    "builtin records one per builtin libfunc, none elsewhere assumed; "
-                    "holes alloc_local+size store_local-size branch_align+ap, balance assumed")
+# OBL-LF-COST: for every returning execution from a function entry, the machine steps (each call's
+# `call` and `ret` included), range checks and builtin records of the branches it takes, priced,
+# are paid by the entry counter plus the wallet.
+GAS_TARIFF_THEOREM = "HairyCairoChecker.Gas.Tariff.Tariffed.total"
+# What that theorem covers and what it does not (docs/spec/02-trust-base.md).
+GAS_TARIFF_SCOPE = ("returning executions: sum over branches taken of steps (call+ret included), "
+                    "range checks and builtin records = the builtin pointers' advances, a dictionary squash's by "
+                    "its records and refund; 800 per dictionary set aside for the runner's arena finalization; "
+                    "holes balanced; "
+                    "prefixes and one whole-run VM step count not covered")
 # The priced entry bound: prices come from the runtime BuiltinCosts table.
-GAS_PRECONDITION = ("gas+wallet(entry)+sum(price*token_wallet(entry))<2^64; "
-                    "BuiltinCosts parameters hold the runner's table")
+GAS_PRECONDITION = ("gas+credit(entry)+wallet(entry)+sum(price*token_wallet(entry))<2^64; "
+                    "BuiltinCosts parameters hold the runner's table; Felt252Dict parameters are one cell; "
+                    "credit(entry)=5020 per record they hold")
 # Every entry bound must be satisfiable for all prices below this cap.
 GAS_PRICE_CAP = 2**32
 GAS_TOKENS = 7
@@ -850,6 +852,19 @@ GAS_HOST_POLICY = "starknet_os.syscall_gas"
 GAS_HOST_CONTRACT = ("at every syscall invocation reached from the entry, the record read at the System pointer "
                      "it passes has response gas <= request gas (the OS's cost is paid from the gas handed over)")
 GAS_HOST_KEYS = {"host_assumption", "host_predicate", "host_contract", "host_sites"}
+# A composition whose domain allocates or squashes a dictionary is proved only under the named
+# contract SEGMENT-ARENA-VALIDATED (HairyCairoSpec.Gas.ArenaHost, likewise a hypothesis): the
+# builtin's table is validated and each reached allocation and squash uses a row of it. It has its
+# own fields and its own trust-policy id, GAS_ARENA_POLICY. A receipt that needs both contracts
+# carries both groups of fields, and counts only when --assume names both ids. The id is not
+# runtime.segment_arena (Trust.ArenaFresh), which closes external_arena rows and implies neither.
+GAS_ARENA_ASSUMPTION = "SEGMENT-ARENA-VALIDATED"
+GAS_ARENA_POLICY = "runtime.segment_arena_gas"
+GAS_ARENA_PREDICATE = "HairyCairoSpec.Gas.ArenaHost"
+GAS_ARENA_CONTRACT = ("the segment arena's table is validated (each row's start <= its end, the next row starts one "
+                      "cell after), and every felt252_dict_new and felt252_dict_squash reached from the entry uses "
+                      "a row of it")
+GAS_ARENA_KEYS = {"arena_assumption", "arena_predicate", "arena_contract", "arena_sites"}
 # Statements where the ledger holds a live gas reserve (its second account, between
 # gas_reserve_create and gas_reserve_utilize). Present exactly when the program creates one.
 GAS_RESERVE_KEY = "reserve_sites"
@@ -871,6 +886,19 @@ def syscall_statements(program):
     names = {d["id"]["id"]: d["long_id"]["generic_id"] for d in program["libfunc_declarations"]}
     return [i for i, st in enumerate(program["statements"])
             if set(st) == {"Invocation"} and names[st["Invocation"]["libfunc_id"]["id"]].endswith("_syscall")]
+
+
+def arena_statements(program):
+    """Indices of the program's dictionary allocations and squashes, read independently."""
+    names = {d["id"]["id"]: d["long_id"]["generic_id"] for d in program["libfunc_declarations"]}
+    return [i for i, st in enumerate(program["statements"]) if set(st) == {"Invocation"}
+            and names[st["Invocation"]["libfunc_id"]["id"]] in ("felt252_dict_new", "felt252_dict_squash")]
+
+
+def arena_sites(program, sites):
+    """The receipt's arena sites are exactly those statements, at least one."""
+    return (isinstance(sites, list) and sites and all(type(i) is int for i in sites)
+            and "statements" in program and sites == arena_statements(program))
 
 
 def host_sites(program, sites):
@@ -910,16 +938,17 @@ def inspect_gas_composition(program, report):
     obligations in order and one entry per function ([entry, Const wallet, seven
     builtin token wallets], satisfiable for every runtime price below the cap),
     state the priced precondition, and carry the checked machine cost (lf_cost
-    "ok" under Gas.Tariff.Tariffed.within). The checker
+    "ok" under Gas.Tariff.Tariffed.total). The checker
     leaves a receipt open, with an OBL-LF-COST reason, where a branch's machine
     cost exceeds the tariff. Anything else is a malformed receipt, never an open
     one.
 
     A receipt with status GAS_CONDITIONAL_STATUS is the same proof under the named
-    host contract STARKNET-SYSCALL-GAS-HOST: it must also carry exactly the host
-    fields, and its host_sites must be syscall invocations of this program. It is
+    contracts STARKNET-SYSCALL-GAS-HOST, SEGMENT-ARENA-VALIDATED or both: it must
+    also carry exactly the fields of each contract it needs, and their sites must
+    be this program's syscalls, and its dictionary allocations and squashes. It is
     validated here but never reported as discharging. Returns whether the receipt
-    discharges without any host assumption.
+    discharges without any such assumption.
     """
     gc = report["gas_composition"]
     ensure(isinstance(gc, dict) and gc.get("status") in ("discharged", GAS_CONDITIONAL_STATUS, "open"),
@@ -932,10 +961,17 @@ def inspect_gas_composition(program, report):
     entries = gc.get("entries")
     conditional = gc["status"] == GAS_CONDITIONAL_STATUS
     if conditional:
-        ensure(GAS_HOST_KEYS <= set(gc) and gc["host_assumption"] == GAS_HOST_ASSUMPTION
+        host, arena = GAS_HOST_KEYS & set(gc), GAS_ARENA_KEYS & set(gc)
+        ensure(host or arena, "conditional gas composition receipt without a named contract")
+        ensure(not host or GAS_HOST_KEYS == host and gc["host_assumption"] == GAS_HOST_ASSUMPTION
                and gc["host_predicate"] == GAS_HOST_PREDICATE and gc["host_contract"] == GAS_HOST_CONTRACT
                and host_sites(program, gc["host_sites"]), "invalid host-conditional gas composition receipt")
-        gc = {k: v for k, v in gc.items() if k not in GAS_HOST_KEYS}
+        ensure(not arena or GAS_ARENA_KEYS == arena and gc["arena_assumption"] == GAS_ARENA_ASSUMPTION
+               and gc["arena_predicate"] == GAS_ARENA_PREDICATE and gc["arena_contract"] == GAS_ARENA_CONTRACT
+               and arena_sites(program, gc["arena_sites"]), "invalid arena-conditional gas composition receipt")
+        gc = {k: v for k, v in gc.items() if k not in GAS_HOST_KEYS | GAS_ARENA_KEYS}
+    else:
+        host = arena = False
     creates = "statements" in program and bool(reserve_creations(program))
     ensure((GAS_RESERVE_KEY in gc) == creates
            and (not creates or reserve_sites(program, gc[GAS_RESERVE_KEY])),
@@ -950,9 +986,11 @@ def inspect_gas_composition(program, report):
            and isinstance(entries, list)
            and [gas_entry(e) for e in entries] == [f["entry_point"] for f in program["funcs"]],
            "invalid gas composition receipt")
-    # An unconditional receipt cannot hide a syscall: its theorem would need the host contract.
-    ensure(conditional or "statements" not in program or not syscall_statements(program),
-           "unconditional gas composition receipt for a program with syscalls")
+    # No receipt can hide a contract its theorem would need.
+    ensure(host or "statements" not in program or not syscall_statements(program),
+           "gas composition receipt without the host contract for a program with syscalls")
+    ensure(arena or "statements" not in program or not arena_statements(program),
+           "gas composition receipt without the arena contract for a program with dictionaries")
     return not conditional
 
 
@@ -1037,6 +1075,9 @@ def trust_policy():
     ensure(declared.get(GAS_HOST_POLICY) == ({"gas_metadata"}, GAS_COMPOSITION_THEOREM, GAS_HOST_PREDICATE),
            f"trust policy {GAS_HOST_POLICY} must close gas_metadata by {GAS_COMPOSITION_THEOREM} "
            f"under {GAS_HOST_PREDICATE}")
+    ensure(declared.get(GAS_ARENA_POLICY) == ({"gas_metadata"}, GAS_COMPOSITION_THEOREM, GAS_ARENA_PREDICATE),
+           f"trust policy {GAS_ARENA_POLICY} must close gas_metadata by {GAS_COMPOSITION_THEOREM} "
+           f"under {GAS_ARENA_PREDICATE}")
     ensure(declared.get(ALLOCATOR) == ({"allocation"}, OWNERSHIP_CONTRACT["theorem"], OWNERSHIP_CONTRACT["premise"]),
            f"trust policy {ALLOCATOR} must close allocation by {OWNERSHIP_CONTRACT['theorem']} "
            f"under {OWNERSHIP_CONTRACT['premise']}")

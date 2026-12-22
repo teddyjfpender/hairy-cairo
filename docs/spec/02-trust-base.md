@@ -293,6 +293,7 @@ below. `make audit-axioms` also checks every id against its Lean label
 | Id | Scopes | Contract | Premises, all assumed together |
 |----|--------|----------|--------------------------------|
 | `starknet_os.syscall_gas` | `gas_metadata` | `Gas.SyscallGasHost` ([`Gas/Host.lean`](../../spec/HairyCairoSpec/Gas/Host.lean)), a hypothesis of `Gas.Compose.Composed.discharges`; the receipt names it `STARKNET-SYSCALL-GAS-HOST` | (1) At every syscall invocation reached from the entry, the record read at the System pointer it passes has response gas at most its request gas, the OS's own cost paid from the gas handed over. (2) Used only by receipts with status `discharged-assuming-host`. (3) The receipt's priced entry bound holds |
+| `runtime.segment_arena_gas` | `gas_metadata` | `Gas.ArenaHost` ([`Gas/Arena.lean`](../../spec/HairyCairoSpec/Gas/Arena.lean)), a hypothesis of `Gas.Compose.Composed.discharges`; the receipt names it `SEGMENT-ARENA-VALIDATED` | (1) The segment arena's table is validated: each row's start is at most its end and the next row starts one cell after it. (2) Every `felt252_dict_new` and `felt252_dict_squash` reached from the entry uses a row of that table. (3) Used only by receipts with status `discharged-assuming-host`. (4) The receipt's priced entry bound holds, including the credit of dictionaries passed in |
 | `alloc.segments` | `allocation` | `Trust.AllocatorContract` ([`Trust/Allocator.lean`](../../spec/HairyCairoSpec/Trust/Allocator.lean)), consumed by `V1.Write.program_write_fresh`; see the allocator contract below | The relocation, registers, bounded, allocations and heap clauses of the table below, assumed together for one trace |
 | `air.range_check` | `range_check` | `V1.RcAir` ([`RcSound.lean`](../../checker/HairyCairoChecker/SierraCasm/RcSound.lean)), consumed by `V1.check_rc` | (1) `RcAir`: the received `RangeCheck` pointer `P` is below `2^64` and every cell from `P` to the returned `RangeCheck` pointer is below `2^128`. (2) The run has fewer than `2^64` steps (`hN`). (3) The code is loaded with `base + \|bytecode\| + 2^32 < 2^64` (`hbase`) |
 
@@ -662,41 +663,37 @@ CASM entry state, so the receipt's precondition stays a premise about
 the run, applied to the counter value the Sierra entry receives. A
 discharged receipt also requires
 [Gas/Tariff.lean](../../checker/HairyCairoChecker/Gas/Tariff.lean)
-(`lf_cost` `ok`). Every branch of the domain, as compiled by the kernel,
-fits the tariff in steps and in the advance of its declared range-check
-pointer. Four residual inputs remain external. The `Const` weights 100,
-70 and 10 are upstream's `ConstCost::cost`. A fragment that declares no
-range-check base (and no range-check uses) is counted as consuming no
-range checks; that it advances no range-check pointer it receives is
-assumed, not proved (`lf_cost_scope`: "no range-check base: 0
-assumed"). Every fragment whose soundness relies on range-check cells
-declares a base. The next is the cost model's hole balance: holes
-are charged at `alloc_local` and credited at `store_local`. The last is
-the **token classification**. The composition charges one builtin token
-instance for each builtin record libfunc (`pedersen`,
-`hades_permutation`, `bitwise`, `u*_bitwise`, `ec_op`), and
-`Tariffed.records` proves that each of these writes exactly one record.
-That no *other* registry implementation writes Pedersen, Poseidon,
-Bitwise or EcOp records is assumed from upstream's libfunc signatures,
-not proved. The two implementations known to write such records outside
-the model (`u128_byte_reverse`, `ec_state_add_mul`) are refused by a
-fixed denylist, not by a generic check of which builtin pointers a
-fragment advances. `TokAgree` only checks that the composition's token
-fee and the kernel instance's token fee come from the same
-implementation. The receipt names the range-check base, the hole balance
-and the classification in `lf_cost_scope`.
+(`lf_cost` `ok`). It cites `Tariffed.total`: for every returning
+execution from a function entry, `100 · steps + 70 · range checks +
+Σ price · records + out` is at most the entry counter plus the priced
+wallet, where each quantity is summed over the branches the execution
+takes, callees included. Nothing about the program is assumed:
 
-How the pieces fit: `Tariffed.within` (a fragment branch's machine cost
-is at most its ledger fee) and `Composed.discharges` (the ledger fees of
-an execution are paid from the entry counter plus the wallet) are two
-separate kernel-checked theorems that the receipt cites side by side.
-No single Lean statement says that the total machine cost of an
-execution is at most the entry counter plus the wallet. The
-`function_call` row's charge of 200 (its `call` and the callee's `ret`)
-is a decided condition on the solver's row, not a theorem. Programs that declare builtins whose tokens are not
-priced here (RangeCheck96, AddMod, MulMod, SegmentArena) are refused.
-`System` is refused too, unless the receipt relies on the host contract
-below.
+* **Range checks and builtin records are pointer advances.**
+  [Gas/Pointers.lean](../../checker/HairyCairoChecker/Gas/Pointers.lean)
+  follows the pointers of RangeCheck, Pedersen, Poseidon, Bitwise and
+  EcOp from the function parameters of those declared Sierra types.
+  `ptrMove_sound` proves from each implementation's Sierra relation how
+  far it advances the pointer. The count charged must equal that advance.
+  A pointer handed to any other implementation is refused, so a fragment
+  without a range-check base, or a libfunc outside the token model, never
+  receives one. A function returns its pointer advanced by exactly the
+  cells counted (`Cursors.Sound.advance`). No other declared type may
+  contain such a pointer, apart from an unwritten local (`barePointers`).
+* **Holes.** Every stored local cell was reserved in its own frame
+  (`Holes.Sound.balance`), so the bound carries no hole credit.
+* **Calls.** `Tariffed.call` proves that the artifact's `call rel` and
+  `ret` take one step each and that the call's row pays for both.
+
+What remains external: the `Const` weights 100, 70 and 10 are upstream's
+`ConstCost::cost`, and the builtin prices are the runtime table's. What
+the theorem does not state is named in `lf_cost_scope`. It covers
+returning executions, not prefixes or runs that never return. It sums a
+proved step bound per branch (`Tariffed.within`) over a Sierra execution;
+no Lean statement equates that sum with the step count of one whole CASM
+run. Programs that declare builtins whose tokens are not priced here
+(RangeCheck96, AddMod, MulMod) are refused. `System` and `SegmentArena`
+are refused too, unless the receipt relies on their contracts below.
 
 **STARKNET-SYSCALL-GAS-HOST (opt-in, off by default).** A syscall hands
 the gas counter to the Starknet OS and reads back the gas the OS wrote.
@@ -731,9 +728,41 @@ rework: leave the id out.
 reserve; `gas_reserve_create` and `gas_reserve_utilize` conserve that
 total by their Sierra relations alone
 ([Gas/Reserve.lean](../../spec/HairyCairoSpec/Gas/Reserve.lean)).
-Dictionary squashes remain refused: the refund bound by entry count in
-[Gas/Squash.lean](../../spec/HairyCairoSpec/Gas/Squash.lean) is proved
-but not yet composed.
+
+**SEGMENT-ARENA-VALIDATED (opt-in, off by default).** Each
+`felt252_dict_entry_get` prepays the squash of one record (5020: 46
+steps and 6 range checks). `felt252_dict_squash` pays its work out of
+that and refunds 4050 per repeated key. Which segment-arena row a squash
+finalizes is the prover's choice, and the program checks only that the
+row ends at the dictionary. A row with an earlier start would summarize,
+and refund, records nobody paid for. The segment arena's validation,
+which runs outside the program, excludes this. The named contract
+`HairyCairoSpec.Gas.ArenaHost`
+([Gas/Arena.lean](../../spec/HairyCairoSpec/Gas/Arena.lean)) states what
+is relied on: there is a table whose rows each have a start at most
+their end, with the next row starting one cell after, and every
+`felt252_dict_new` and `felt252_dict_squash` that an execution reaches
+from the entry uses a row of that table. Nothing else about the arena,
+the dictionary's contents or its values is assumed. The scopes
+`external_arena`, `external_squash` and `external_dictionary` are
+unaffected and stay separate obligations. The contract is a hypothesis
+of `Composed.discharges` and `Tariffed.total`, not an axiom, and is
+required only when the composition domain allocates or squashes a
+dictionary. Such a receipt has status `discharged-assuming-host` and
+names the assumption in `arena_assumption`, with `arena_predicate`,
+`arena_contract` and `arena_sites`, which the gate checks against the
+program. The gate does not count it unless the trust policy names its id
+`runtime.segment_arena_gas` (`--assume runtime.segment_arena_gas`,
+`HC_ASSUME=runtime.segment_arena_gas`). A receipt that names both
+contracts counts only when both ids are assumed. This id is separate
+from `runtime.segment_arena` (`Trust.ArenaFresh`), which closes only
+`external_arena` rows. No lemma relates the two contracts, and assuming
+one never counts the other's rows.
+
+At a function that takes a `Felt252Dict` parameter, the entry bound also
+contains the credit of that dictionary (`credit(entry)`: 5020 for each
+record it already holds). That is a premise about the caller, stated in
+the receipt's `precondition`.
 
 ## 2.5 Hint constraints
 

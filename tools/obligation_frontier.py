@@ -317,7 +317,7 @@ def closed_by_default(report):
     functions: its in-model discharge rows, and the gas_metadata sites of an
     unconditional whole-program composition that lists exactly the report's own
     gas_metadata obligations. Contract rows, the range-segment verdict, the
-    allocator receipt and a composition that assumes the syscall host count
+    allocator receipt and a composition that names a gas contract count
     only under an opt-in policy, which this tool never selects. A discharge the
     gate refuses, or one it applies beyond these, is a recount mismatch.
     """

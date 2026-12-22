@@ -1,4 +1,4 @@
-import HairyCairoChecker.Gas.Compose
+import HairyCairoChecker.Gas.Pointers
 
 /-! Controls for the whole-program gas composition (`Gas/Compose.lean`).
 
@@ -9,6 +9,9 @@ two-statement program that reaches a positive refund and returns.
 The second part runs the decision procedure on small programs priced by the
 checked solver. Accepted programs must cite exactly their gas sites and entry
 wallets; every mutation must be refused with an OBL-GAS-COMPOSE reason.
+
+The third part runs the builtin pointer accounting (`Gas/Pointers.lean`) on the same programs: a
+pointer must be a declared parameter, move only through the proved table, and be returned.
 -/
 
 open HairyCairoChecker HairyCairoSpec
@@ -28,7 +31,7 @@ def L : Layout where
   retPos _ := some 0
 
 theorem sound (H : Sierra.RunContext) : Sound L H (fun _ _ => True) := by
-  refine ⟨?_, ?_, ?_⟩
+  refine ⟨fun _ _ => Int.le_refl _, ?_, ?_, ?_, fun _ _ _ _ _ _ => Int.le_refl _⟩
   · intro i sem args brs dom hp b t xs br
     have : i = 0 := by
       simp only [L] at dom hp
@@ -41,14 +44,16 @@ theorem sound (H : Sierra.RunContext) : Sound L H (fun _ _ => True) := by
     | zero =>
       simp only [List.getElem?_cons_zero, Option.some.injEq, Prod.mk.injEq] at br
       obtain ⟨rfl, rfl⟩ := br
-      refine ⟨by simp [L], by simp [L], by simp [L], rfl, ?_, fun y hy => by simp [L] at hy⟩
+      refine ⟨by simp [L], by simp [L], by simp [L], rfl, rfl, ?_, fun y hy => by simp [L] at hy,
+        fun _ _ _ _ _ _ _ => ⟨Int.le_refl _, Int.le_refl _⟩⟩
       unfold Moves
       simp only [L, ↓reduceIte]
       refine Or.inr ⟨0, 0, 1, none, none, rfl, rfl, ?_, by simp, trivial, Or.inl rfl, ?_⟩
       · intro j hj; cases j with
         | zero => rfl
         | succ j => simp at hj
-      · exact (delta_redeposit (k := 5) (by simp) (by simp)).toR
+      · exact (delta_redeposit (k := 5) (by simp) (by simp)).toR.toC
+          fun _ _ _ _ => Int.le_refl _
   · intro i e ps args xs dom hp
     simp only [L] at dom hp
     rcases (show i = 0 ∨ i = 1 by omega) with rfl | rfl <;> simp_all
@@ -89,8 +94,12 @@ example (H : Sierra.RunContext) :
 
 end Vacuity
 
+private def userType (id : Nat) : Lean.Json := Lean.Json.mkObj [("Type", Lean.Json.mkObj [("id", Lean.toJson id)])]
+
 private def gasTypes : List (Nat × V1.Decl) := [(1, ⟨"GasBuiltin", []⟩), (2, ⟨"RangeCheck", []⟩),
-  (3, ⟨"Pedersen", []⟩), (4, ⟨"felt252", []⟩), (5, ⟨"BuiltinCosts", []⟩), (6, ⟨"System", []⟩)]
+  (3, ⟨"Pedersen", []⟩), (4, ⟨"felt252", []⟩), (5, ⟨"BuiltinCosts", []⟩), (6, ⟨"System", []⟩),
+  (7, ⟨"SegmentArena", []⟩), (8, ⟨"Felt252Dict", [userType 4]⟩), (9, ⟨"Felt252DictEntry", [userType 4]⟩),
+  (10, ⟨"SquashedFelt252Dict", [userType 4]⟩)]
 
 private def program (stmts : Array V1.SStmt) (libs : List (Nat × V1.Decl))
     (funcs : List V1.SFunc) : V1.Sierra :=
@@ -107,22 +116,26 @@ private def report (sites : List Nat) : V1.Report :=
     reversedUses := (sites.map fun i => (i, V1.ProofScope.gas_metadata)).reverse }
 
 private def run (p : V1.Sierra) (c : Gas.Costs) (sites : List Nat) :
-    Except String (List Nat × List (Nat × Int × List Int) × List Nat) := do
+    Except String (List Nat × List (Nat × Int × List Int) × List Nat × List Nat) := do
   let ⟨md, a⟩ ← Math.Redeposit.price p c "x"
   let composed ← Gas.Compose.check p md (report sites) a
   unless composed.host == !composed.hostAt.isEmpty do throw "host flag differs from the host sites"
-  return (composed.discharged, composed.entryWallets, composed.hostAt)
+  unless composed.arena == !composed.arenaAt.isEmpty do throw "arena flag differs from the arena sites"
+  return (composed.discharged, composed.entryWallets, composed.hostAt, composed.arenaAt)
 
 private def require (ok : Bool) (label : String) : IO Unit :=
   unless ok do throw (IO.userError s!"[OBL-GAS-COMPOSE] gas composition: {label}")
 
 /-- An accepted program must cite exactly its gas sites, entry wallets and the syscall statements
-where it relies on STARKNET-SYSCALL-GAS-HOST (`host`, none by default). -/
+where it relies on STARKNET-SYSCALL-GAS-HOST (`host`) and SEGMENT-ARENA-VALIDATED (`arena`), none
+by default. -/
 private def accepts (label : String) (p : V1.Sierra) (c : Gas.Costs) (sites : List Nat)
-    (entries : List (Nat × Int × List Int)) (host : List Nat := []) : IO Unit :=
+    (entries : List (Nat × Int × List Int)) (host arena : List Nat := []) :
+    IO Unit :=
   match run p c sites with
-  | .ok (got, wallets, hs) => require (got == sites && wallets == entries && hs == host)
-      s!"{label}: sites {got} wallets {wallets} host sites {hs}"
+  | .ok (got, wallets, hs, as) =>
+    require (got == sites && wallets == entries && hs == host && as == arena)
+      s!"{label}: sites {got} wallets {wallets} host sites {hs} arena sites {as}"
   | .error e => throw (IO.userError s!"[OBL-GAS-COMPOSE] {label}: unexpected refusal {e}")
 
 private def refuses (label : String) (p : V1.Sierra) (c : Gas.Costs) (sites : List Nat)
@@ -217,6 +230,78 @@ private def syscallLoopCosts : Gas.Costs :=
   ⟨"x", [(12, "jump", [100]),
     (17, "storage_read_syscall", [Gas.constCost 10 0 0 0, Gas.constCost 10 0 0 0])], [], [(0, zeros)], []⟩
 
+private def dictLibs : List (Nat × V1.Decl) :=
+  let elem := [userType 4]
+  [(10, ⟨"withdraw_gas", []⟩), (12, ⟨"jump", []⟩), (19, ⟨"felt252_add", []⟩),
+    (30, ⟨"felt252_dict_new", elem⟩), (31, ⟨"felt252_dict_entry_get", elem⟩),
+    (32, ⟨"felt252_dict_entry_finalize", elem⟩), (33, ⟨"felt252_dict_squash", elem⟩),
+    (34, ⟨"function_call", [userFunc 1]⟩), (35, ⟨"dup", elem⟩)]
+
+/-- Upstream's constants, with the access at `get`. -/
+private def dictCosts (get : Int := 5120) : Gas.Costs :=
+  ⟨"x", [(12, "jump", [100]), (19, "felt252_add", [100]), (30, "felt252_dict_new", [1700]),
+    (31, "felt252_dict_entry_get", [get]), (32, "felt252_dict_entry_finalize", [100]),
+    (33, "felt252_dict_squash", [5910]), (34, "function_call", [200]), (35, "dup", [0])], [],
+    [], []⟩
+
+/-- Parameters `(rc, gas, arena, key)` as `(4, 5, 20, 9)`; the squash returns the first three. -/
+private def dictFunc : V1.SFunc := ⟨0, 0, [(4, 2), (5, 1), (20, 7), (9, 4)], [2, 1, 7]⟩
+
+private def newDict : V1.SStmt := .invoke 30 [20] [⟨none, [20, 21]⟩]
+/-- Squash variable `d` and return. -/
+private def squashOf (d : Nat) : List V1.SStmt :=
+  [.invoke 33 [4, 5, 20, d] [⟨none, [4, 6, 20, 25]⟩], .ret [4, 6, 20]]
+
+/-- `0: new; 1: entry_get(d, key) -> (e, v); 2: entry_finalize(e, v) -> (d'); 3: squash(d');
+4: return`. -/
+private def dictOnce : V1.Sierra :=
+  program (#[newDict, .invoke 31 [21, 9] [⟨none, [22, 23]⟩], .invoke 32 [22, 23] [⟨none, [24]⟩]] ++
+    squashOf 24) dictLibs [dictFunc]
+
+/-- The access inside a loop whose withdrawal pays for it, the dictionary carried around it. -/
+private def dictLoop : V1.Sierra :=
+  program #[newDict,
+      .invoke 10 [4, 5] [⟨none, [4, 6]⟩, ⟨some 6, [4, 7]⟩],
+      .invoke 31 [21, 9] [⟨none, [22, 23]⟩],
+      .invoke 32 [22, 23] [⟨none, [21]⟩],
+      .invoke 36 [6] [⟨none, [5]⟩],
+      .invoke 12 [] [⟨some 1, []⟩],
+      .invoke 33 [4, 7, 20, 21] [⟨none, [4, 8, 20, 25]⟩],
+      .ret [4, 8, 20]]
+    ((36, ⟨"rename", []⟩) :: dictLibs) [dictFunc]
+
+/-- An access, then a call that squashes the dictionary, or (`forged`) a felt the program computed. -/
+private def dictCall (forged : Bool) : V1.Sierra :=
+  program (#[newDict, .invoke 31 [21, 9] [⟨none, [22, 23]⟩], .invoke 32 [22, 23] [⟨none, [24]⟩],
+      .invoke 34 [4, 5, 20, if forged then 9 else 24] [⟨none, [4, 6, 20]⟩], .ret [4, 6, 20]] ++
+      squashOf 21) dictLibs
+    [dictFunc, ⟨1, 5, [(4, 2), (5, 1), (20, 7), (21, 8)], [2, 1, 7]⟩]
+
+/-- Follow the pointer of builtin `k` and decide its conditions at every reached statement, as
+`Gas.Tariff.check` does. -/
+private def track (p : V1.Sierra) (c : Gas.Costs) (k : Nat) : Except String Unit := do
+  let ⟨md, _⟩ ← Math.Redeposit.price p c "x"
+  unless Gas.Pointers.barePointers p do throw "a declared type contains a builtin pointer"
+  let t ← Gas.Pointers.propose p md p.stmts.size k
+  for f in p.funcs do
+    unless decide (Gas.Pointers.EntryPtr p t k f) do throw s!"function {f.id}: signature"
+  for i in [0:p.stmts.size] do
+    if Gas.Compose.inDom t.own i && !decide (Gas.Pointers.PtrOk p md t k i) then
+      throw s!"statement {i}: pointer condition"
+
+private def tracks (label : String) (p : V1.Sierra) (c : Gas.Costs) (k : Nat) : IO Unit :=
+  match track p c k with
+  | .ok _ => pure ()
+  | .error e => throw (IO.userError s!"[OBL-LF-COST] {label}: unexpected refusal {e}")
+
+private def loses (label : String) (p : V1.Sierra) (c : Gas.Costs) (k : Nat) (marker : String) :
+    IO Unit :=
+  match track p c k with
+  | .ok _ => throw (IO.userError s!"[OBL-LF-COST] {label}: accepted")
+  | .error e => do
+    require ((e.splitOn marker).length > 1) s!"{label}: {e}"
+    IO.println s!"refused {label}: {e}"
+
 def main : IO Unit := do
   let refundCosts : Gas.Costs := ⟨"x", [], [], [(0, zeros)], []⟩
   accepts "refund" (refund) refundCosts [0] [(0, 0, zeros.map Int.ofNat)]
@@ -269,4 +354,46 @@ def main : IO Unit := do
   refuses "syscall loop with a negative jump" syscallLoop
     ⟨"x", [(12, "jump", [-5]),
       (17, "storage_read_syscall", [Gas.constCost 10 0 0 0, Gas.constCost 10 0 0 0])], [], [(0, zeros)], []⟩ [0]
-  IO.println "gas composition: 11 accepted, 12 refused"
+  -- Dictionaries: the ledger's third account, credited at each access and drawn at the squash,
+  -- under SEGMENT-ARENA-VALIDATED (the arena sites are the allocation and the squash).
+  accepts "dictionary accessed and squashed" dictOnce (dictCosts) [] [(0, 12830, z)] [] [0, 3]
+  let noDeposit := "OBL-GAS-COMPOSE:"
+  refuses "access that does not prepay its squash" dictOnce (dictCosts 5010) [] noDeposit
+  accepts "dictionary around a paid loop" dictLoop
+    { dictCosts with libfuncs := (36, "rename", [0]) :: (dictCosts).libfuncs, usages := [(1, zeros)] } [1] [(0, 8080, z)] [] [0, 6]
+  accepts "dictionary squashed by a callee" (dictCall false) (dictCosts) []
+    [(0, 13030, z), (5, 5910, z)] [] [0, 5]
+  let credit := "dictionary credit is not accounted for"
+  refuses "callee handed a value that is no dictionary" (dictCall true) (dictCosts) [] credit
+  refuses "squash of a computed value" (program (#[newDict, .invoke 19 [21, 9] [⟨none, [24]⟩]] ++
+    squashOf 24) dictLibs [dictFunc]) (dictCosts) [] credit
+  -- Duplicating the pointer would let one deposit be drawn twice.
+  refuses "squash of a duplicated dictionary" (program (#[newDict, .invoke 31 [21, 9] [⟨none, [22, 23]⟩],
+    .invoke 32 [22, 23] [⟨none, [24]⟩], .invoke 35 [24] [⟨none, [24, 26]⟩]] ++ squashOf 24)
+    dictLibs [dictFunc]) (dictCosts) [] credit
+  IO.println "gas composition: 14 accepted, 16 refused"
+  -- Builtin pointers: 0 is the range-check pointer, 1 Pedersen's.
+  tracks "range-check pointer through a call" (loop) (loopCosts 100) 0
+  tracks "range-check pointer around a hash loop" hashLoop (hashCosts 1) 0
+  tracks "Pedersen pointer around a hash loop" hashLoop (hashCosts 1) 1
+  tracks "no Pedersen pointer in the signature" (loop) (loopCosts 100) 1
+  let felt (args : List Nat) (params : List (Nat × Nat)) (rets : List Nat) (ret : Nat) : V1.Sierra :=
+    program #[.invoke 19 args [⟨none, [6]⟩], .ret [ret]] [(19, ⟨"felt252_add", []⟩)]
+      [⟨0, 0, params, rets⟩]
+  let feltCosts : Gas.Costs := ⟨"x", [(19, "felt252_add", [100])], [], [], []⟩
+  tracks "pointer kept beside an addition" (felt [8, 9] [(4, 2), (8, 4), (9, 4)] [2] 4) feltCosts 0
+  -- A libfunc outside the pointer table may not take the pointer: its cells would go uncounted.
+  loses "pointer passed to an addition" (felt [4, 9] [(4, 2), (9, 4)] [2] 6) feltCosts 0 "pointer table"
+  loses "another value returned as the pointer" (felt [8, 9] [(4, 2), (8, 4), (9, 4)] [2] 6)
+    feltCosts 0 "pointer condition"
+  loses "two range-check parameters" (felt [8, 9] [(4, 2), (7, 2), (8, 4), (9, 4)] [2] 4)
+    feltCosts 0 "signature"
+  loses "a range-check pointer that is not returned" (felt [8, 9] [(4, 2), (8, 4), (9, 4)] [4] 6)
+    feltCosts 0 "signature"
+  let boxed := felt [8, 9] [(4, 2), (8, 4), (9, 4)] [2] 4
+  let hidden : Lean.Json := userType 2
+  loses "a type that can carry the pointer"
+    { boxed with types := (20, ⟨"Box", [hidden]⟩) :: boxed.types } feltCosts 0 "contains a builtin pointer"
+  tracks "an unwritten local for the pointer"
+    { boxed with types := (20, ⟨"Uninitialized", [hidden]⟩) :: boxed.types } feltCosts 0
+  IO.println "builtin pointers: 6 accepted, 5 refused"
