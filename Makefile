@@ -91,6 +91,7 @@ setup:
 	cd rs && $(CARGO) fetch --locked
 	cd rs && $(CARGO) fetch --locked --manifest-path ../bench/o1/runner/Cargo.toml
 	cd rs && $(CARGO) fetch --locked --manifest-path ../bench/o2/runner/Cargo.toml
+	cd rs && $(CARGO) fetch --locked --manifest-path ../bench/host/runner/Cargo.toml
 	cd spec && $(LAKE) --version
 	cd hs && ( $(HS_ENV) $(CABAL) build $(CABAL_JOBS) --offline --only-dependencies all || \
 	  { $(HS_ENV) $(CABAL) update && $(HS_ENV) $(CABAL) build $(CABAL_JOBS) --only-dependencies all; } )
@@ -151,8 +152,9 @@ test: test-rs test-hs test-lean test-runners test-assurance
 test-rs: rs check-corelib
 	cd rs && $(CARGO) test $(CARGO_OFFLINE) --locked --workspace
 
-test-runners: rs runners
+test-runners: rs lean runners check-corelib
 	cd rs && CARGO_TARGET_DIR=$(abspath $(RUNNERS)) $(CARGO) test $(CARGO_OFFLINE) --locked --release --manifest-path ../bench/o2/runner/Cargo.toml
+	$(PYTHON) tools/check_starknet_host.py --runner $(RUNNERS)/release/host-run
 
 # Cabal build and test share dist-newstyle, including GHC temporary files.
 test-hs: hs rs lean check-corelib
@@ -246,6 +248,7 @@ test-host: lean
 	$(PYTHON) tools/check_token.py $(TOKEN_ASSURANCE_ARGS)
 	$(PYTHON) tools/check_token_storage.py $(TOKEN_STORAGE_ARGS)
 	$(PYTHON) tools/check_host.py --mutate-spec $(HOST_ASSURANCE_ARGS)
+	$(PYTHON) tools/check_starknet_host.py --mutate
 
 test-publication: hs rs lean check-corelib
 	$(PYTHON) tools/check_publication.py --hc $(HC) --checker $(HC_CHECK) --hs "$(HC_HS)" \
@@ -428,6 +431,7 @@ RUNNERS := build/runners
 runners:
 	cd rs && CARGO_TARGET_DIR=$(abspath $(RUNNERS)) $(CARGO) build $(CARGO_OFFLINE) --locked --release --manifest-path ../bench/o1/runner/Cargo.toml
 	cd rs && CARGO_TARGET_DIR=$(abspath $(RUNNERS)) $(CARGO) build $(CARGO_OFFLINE) --locked --release --manifest-path ../bench/o2/runner/Cargo.toml
+	cd rs && CARGO_TARGET_DIR=$(abspath $(RUNNERS)) $(CARGO) build $(CARGO_OFFLINE) --locked --release --manifest-path ../bench/host/runner/Cargo.toml
 
 ## fuzz-o2: the long O1/O2 differential fuzz run over generated loops (make check replays the
 ## fixed-seed corpus in hc-opt-test); FUZZ_SEEDS=a:b, report in build/o2fuzz.json

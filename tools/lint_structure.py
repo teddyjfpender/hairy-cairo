@@ -61,6 +61,7 @@ CORE = [
     "hs/cabal.project.freeze",
     "bench/o1/runner/Cargo.lock",
     "bench/o2/runner/Cargo.lock",
+    "bench/host/runner/Cargo.lock",
     "rs/Cargo.toml",
     "rs/Cargo.lock",
     "rs/oracle-219/Cargo.toml",
