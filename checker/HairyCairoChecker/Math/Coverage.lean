@@ -55,6 +55,11 @@ import HairyCairoChecker.Math.PricedGas
 import HairyCairoChecker.Math.ProgramPointer
 import HairyCairoChecker.Math.SyscallRecord
 import HairyCairoChecker.Math.CircuitRun
+import HairyCairoChecker.Math.CurveRoot
+import HairyCairoChecker.Math.ModularInverse
+import HairyCairoChecker.Math.DictSquash
+import HairyCairoChecker.Math.HostReply
+import HairyCairoChecker.Math.Unwrap
 
 /-! # Mathematical coverage of concrete Sierra invocations
 
@@ -512,7 +517,8 @@ def families : List Layout.Family :=
     Division.family, WordPair.family, CurvePoint.family, Token.family, StorageKey.family, Reserve.family, SnapshotMatch.family,
     BuiltinRecord.family, DictAccess.family, BoxedMatch.family, Accumulator.family,
     CircuitData.family, Coefficients.family, HostRequest.family, WideDivision.family, BlakeRound.family,
-    ByteOrder.family, PricedGas.family, ProgramPointer.family, SyscallRecord.family, CircuitRun.family]
+    ByteOrder.family, PricedGas.family, ProgramPointer.family, SyscallRecord.family, CircuitRun.family,
+    CurveRoot.family, ModularInverse.family, DictSquash.family, HostReply.family, Unwrap.family]
 
 private def layoutFrom (w : Layout.Withhold) (p : V1.Sierra) (d : V1.Decl) (ctx : ImplCtx) :
     List Layout.Family → Option {v // Evidence p d ctx v}
@@ -963,7 +969,8 @@ theorem families_free : ∀ F ∈ families, ∀ d, F.version d ∉ receiptBound 
   intro F mem d
   simp only [families, List.mem_cons, List.not_mem_nil, or_false] at mem
   rcases mem with rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl |
-    rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl
+    rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl |
+    rfl | rfl | rfl | rfl | rfl
   · exact (by decide : Dispatch.version ∉ receiptBound)
   · exact (by decide : Trim.version ∉ receiptBound)
   · exact (by decide : Withdraw.version ∉ receiptBound)
@@ -995,6 +1002,11 @@ theorem families_free : ∀ F ∈ families, ∀ d, F.version d ∉ receiptBound 
   · exact (by decide : ProgramPointer.version ∉ receiptBound)
   · exact (by decide : SyscallRecord.version ∉ receiptBound)
   · exact (by decide : CircuitRun.version ∉ receiptBound)
+  · exact (by decide : CurveRoot.version ∉ receiptBound)
+  · exact (by decide : ModularInverse.version ∉ receiptBound)
+  · exact (by decide : DictSquash.version ∉ receiptBound)
+  · exact (by decide : HostReply.version ∉ receiptBound)
+  · exact (by decide : Unwrap.version ∉ receiptBound)
 
 private theorem layout_free {ctx : ImplCtx} {v : {v // Evidence p d ctx v}}
     (h : layout p d ctx = some v) : v.val ∉ receiptBound := by

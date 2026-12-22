@@ -106,6 +106,11 @@ PRICED_GAS = CHECK.with_name("PricedGas.lean")
 PROGRAM_POINTER = CHECK.with_name("ProgramPointer.lean")
 SYSCALL_RECORD = CHECK.with_name("SyscallRecord.lean")
 CIRCUIT_RUN = CHECK.with_name("CircuitRun.lean")
+CURVE_ROOT = CHECK.with_name("CurveRoot.lean")
+MODULAR_INVERSE = CHECK.with_name("ModularInverse.lean")
+DICT_SQUASH = CHECK.with_name("DictSquash.lean")
+HOST_REPLY = CHECK.with_name("HostReply.lean")
+UNWRAP = CHECK.with_name("Unwrap.lean")
 ARRAY_BUILD = CHECK.with_name("ArrayBuild.lean")
 SITED = CHECK.with_name("Sited.lean")
 SITE_RULES = CHECK.with_name("SiteRules.lean")
@@ -940,7 +945,8 @@ MUTATIONS = [
      "D.Nominal p d l ∧ D.Legal l"),
     (HEAP_DIRECT, "agree", "(D.impl l).build T ins = some c → c.ImplementsH (D.sem l) ins\n",
      "(D.impl l).build T ins = some c → c.ImplementsH (D.sem l) []\n"),
-    (ARRAY_READ, "det", "  | .len n => n = 1\n", "  | .len n => 0 < n\n"),
+    (ARRAY_READ, "det", "  | .len n => 0 < n ∧ n < PRIME\n", "  | .len n => 0 < n ∧ 0 < PRIME\n"),
+    (ARRAY_READ, "witness_wide", "[(50, 10), (51, 16), (60, 6)]", "[(50, 10), (51, 15), (60, 6)]"),
     (ARRAY_READ, "total", "i.val < 2 ^ 32 ∧ GetCase n a b i", "i.val < 2 ^ 32"),
     (ARRAY_READ, "witness_len", "[(50, 10), (51, 13)]", "[(50, 10), (51, 14)]"),
     (ARRAY_READ, "witness_pop", "(51, 14), (60, 4)]", "(51, 14), (60, 0)]"),
@@ -1048,6 +1054,21 @@ MUTATIONS = [
     (CIRCUIT_RUN, "counts_total", "(H (PRIME + p.val + 6)).toList", "(H (PRIME + p.val + 5)).toList"),
     (CIRCUIT_RUN, "law", "(b = 0 ↔ actual = q.nm)", "(b = 1 ↔ actual = q.nm)"),
     (CIRCUIT_RUN, "tokenRun", "(68, 3), (69, 0)", "(68, 2), (69, 0)"),
+    (CURVE_ROOT, "least_canonical", "if y.val < (PRIME + 1) / 2 then y else 0 - y", "if y.val < (PRIME + 1) / 2 then 0 - y else y"),
+    (CURVE_ROOT, "answer", "some ⟨0, [[p + Felt.ofNat' 3]", "some ⟨0, [[p + Felt.ofNat' 2]"),
+    (CURVE_ROOT, "witness", "(50, 200), (51, gx), (60, gy * gy)", "(50, 200), (51, gx), (60, gy)"),
+    (MODULAR_INVERSE, "bezout", "(r.2 - r.1 * (b / (a + 1) : Nat), r.1)", "(r.2 + r.1 * (b / (a + 1) : Nat), r.1)"),
+    (MODULAR_INVERSE, "solve", "if ok : 1 < m ∧ Nat.gcd n m = 1 then", "if ok : 1 < m ∧ Nat.gcd n m = 2 then"),
+    (MODULAR_INVERSE, "reading", "(b = 1 ∧ ∀ r, r * wideValue x y % wideValue d e ≠ 1)", "(b = 1 ∧ ∀ r, r * wideValue x y % wideValue d e ≠ 0)"),
+    (MODULAR_INVERSE, "witness_failure", "(150, 300), (151, 2), (152, 0), (153, 4)", "(150, 300), (151, 2), (152, 0), (153, 5)"),
+    (DICT_SQUASH, "answer", "(w.val.2.2.space + 30 < 2 ^ 64)", "(w.val.2.2.space + 29 < 2 ^ 64)"),
+    (DICT_SQUASH, "core", "(if big = 0 then 17 else 15)", "(if big = 0 then 15 else 17)"),
+    (DICT_SQUASH, "witness_repeated", "(764, 1), (765, 2)", "(764, 0), (765, 2)"),
+    (HOST_REPLY, "answer", "last : H (slot + 1) with", "last : H (slot + 2) with"),
+    (HOST_REPLY, "witness", "(60, 300), (61, 301)]\n    to ⟨3, 62, 50⟩", "(60, 300), (61, 301)]\n    to ⟨3, 61, 50⟩"),
+    (INVENTORY, "unwrapRows", '(30, ⟨"EcPoint",[]⟩)', '(30, ⟨"EcState",[]⟩)'),
+    (UNWRAP, "witness", "to ⟨1, 60, 50⟩ steps 0", "to ⟨2, 60, 50⟩ steps 0"),
+    (INVENTORY, "modularInverseRows", "⟨_, ModularInverse.witness_success⟩]", "⟨_, CurveRoot.witness⟩]"),
     (ARRAY_BUILD, "rule", "ys = [[s,e + Felt.ofNat' l.width]])", "ys = [[s,e + Felt.ofNat' (l.width+1)]])"),
     (ARRAY_BUILD, "stored", "mem (A+i) = some x", "mem (A+i+1) = some x"),
     (SITED, "placed", "compAt p s.image s.cert u.md u.report.envs s.index = some c ∧", "True ∧"),

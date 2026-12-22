@@ -2,7 +2,7 @@
 
 The [coverage report](mathematical-operations-coverage.json) records the
 versioned rules, witnesses and remaining gaps for the pinned
-[Cairo 2.22.0 catalog](../../libfuncs/index.json). **280 of the 288 generic Sierra IDs**
+[Cairo 2.22.0 catalog](../../libfuncs/index.json). **284 of the 288 generic Sierra IDs**
 have at least one specialization with an exact Sierra result or result
 family, conditional CASM soundness and a constructive execution proof for
 the standalone CASM fragment. Each ID appears once across the four
@@ -10,14 +10,14 @@ disjoint groups below.
 
 | Evidence in this version | IDs |
 | --- | ---: |
-| Exact result or family, conditional CASM soundness and a standalone VM witness | 280 |
+| Exact result or family, conditional CASM soundness and a standalone VM witness | 284 |
 | Exact result or family and conditional CASM soundness, VM existence open | 0 |
-| Local families without this mathematical bridge | 38 |
+| Local families without this mathematical bridge | 1 |
 | Whole-program calls outside this operation model | 3 |
 
 An ID counts once even when several widths use one implementation.
 Coverage of one declaration leaves other specializations open. The
-41 IDs outside these rules can have other proofs, including existing
+4 IDs outside these rules can have other proofs, including existing
 CASM refinement theorems. The catalog determines the denominator only.
 The version and counts above apply to the pinned 2.22.0 catalog. A corpus
 case from a different release does not establish coverage of that release.
@@ -100,16 +100,15 @@ invocations and the declarations they reference before changing these pins.
 
 | Profile | Reference invocations covered across 100 programs | Native invocations covered across 100 programs |
 | --- | ---: | ---: |
-| 2.19.6 | 23,750 of 25,086 | 24,196 of 25,540 |
-| 2.22.0 | 23,852 of 24,915 | 24,338 of 25,397 |
+| 2.19.6 | 23,767 of 25,086 | 24,213 of 25,540 |
+| 2.22.0 | 23,869 of 24,915 | 24,355 of 25,397 |
 
 A covered invocation need not complete its program. On 2.22.0, 98 of
 the 100 programs still have an uncovered `function_call` in this measurement. Apart from
-`function_call`, 20 of the 100 programs have an uncovered invocation on
-each route. The remaining generic IDs are `redeposit_gas`, `withdraw_gas`,
-`felt252_dict_squash`, `unwrap_non_zero<EcPoint>`, `cheatcode`,
-`u256_guarantee_inv_mod_n`, `get_unspent_gas`, `array_len` of one
-three-cell element, `ec_point_from_x_nz` and `unsafe_panic`.
+`function_call`, 13 of the 100 programs have an uncovered invocation on
+each route. The remaining generic IDs are `redeposit_gas`, `withdraw_gas`
+and `get_unspent_gas`, which need token accounting of gas, and one
+`unsafe_panic`, which never returns.
 
 An invocation counts once per static Sierra statement. Returns are
 excluded. The denominator includes control flow, storage operations and
@@ -1005,7 +1004,7 @@ share their executions.
 | [Withdraw](../../checker/HairyCairoChecker/Math/Withdraw.lean) | `withdraw_gas` | `hc-math/withdraw/v1` | constant metadata charge `k < 2^128`, no token counts | branch 0 exactly when `k ≤ g`, remainder `g - k` |
 | [MulVerify](../../checker/HairyCairoChecker/Math/MulVerify.lean) | `u128_mul_guarantee_verify` | `hc-math/mul-guarantee/v1` | ordinary verifier | exactly the guarantees with `a * b = hi * 2^128 + lo`, pointer + 9 |
 | [MulWitness](../../checker/HairyCairoChecker/Math/MulWitness.lean) | `u128_guarantee_mul` | `hc-math/mul-witness/v1` | ordinary producer, raw (`exact := false`) | output shape only; the limbs are hint cells until verification |
-| [ArrayRead](../../checker/HairyCairoChecker/Math/ArrayRead.lean) | `array_pop_front`, `array_snapshot_pop_front`, `array_pop_front_consume`, `array_get`, `array_len` | `hc-math/array-read/v1` | any element width `n` from the size table; `array_len` only for `n = 1` | the Sierra descriptor relation: pop branch 0 exactly when `a ≠ b` with `[a + n, b]` and a box at `a`; get advances RC by one and boxes `a + i * n` in range; len `b - a` |
+| [ArrayRead](../../checker/HairyCairoChecker/Math/ArrayRead.lean) | `array_pop_front`, `array_snapshot_pop_front`, `array_pop_front_consume`, `array_get`, `array_len` | `hc-math/array-read/v1` | any element width `n` from the size table; `array_len` for `0 < n < PRIME` | the Sierra descriptor relation: pop branch 0 exactly when `a ≠ b` with `[a + n, b]` and a box at `a`; get advances RC by one and boxes `a + i * n` in range; len is the only `q` with `q * n = b - a` in the field |
 
 [HeapDirect.lean](../../checker/HairyCairoChecker/Math/HeapDirect.lean) is
 the same template for direct builders whose relation reads the run's
@@ -1051,9 +1050,11 @@ and number of arguments, which separates operations that share a builder.
 | [BlakeRound](../../checker/HairyCairoChecker/Math/BlakeRound.lean) | `blake2s_compress`, `blake2s_finalize` and both `_guarantees` variants | `hc-math/blake-round/v1` | box validity |
 | [ByteOrder](../../checker/HairyCairoChecker/Math/ByteOrder.lean) | `u128_byte_reverse` | `hc-math/byte-order/v1` | the bitwise contract at four records (`external_air`) |
 | [PricedGas](../../checker/HairyCairoChecker/Math/PricedGas.lean) | `withdraw_gas_all` | `hc-math/priced-withdraw/v1` | the declared charge (`gas_metadata`), the price table |
-
 | [SyscallRecord](../../checker/HairyCairoChecker/Math/SyscallRecord.lean) | the 27 `*_syscall` IDs | `hc-math/syscall-record/v1` | `SystemCall.Contract`: what the handler does (the external syscall obligation) |
 | [CircuitRun](../../checker/HairyCairoChecker/Math/CircuitRun.lean) | `eval_circuit`, `circuit_failure_guarantee_verify` | `hc-math/circuit-run/v1` | `BatchContract` of both modular builtins, strictness of the nullifier (`external_circuit`) |
+| [CurveRoot](../../checker/HairyCairoChecker/Math/CurveRoot.lean) | `ec_point_from_x_nz` | `hc-math/curve-root/v1` | none beyond the range-check builtin |
+| [ModularInverse](../../checker/HairyCairoChecker/Math/ModularInverse.lean) | `u256_guarantee_inv_mod_n` | `hc-math/modular-inverse/v1` | the eight or two returned product guarantees |
+| [HostReply](../../checker/HairyCairoChecker/Math/HostReply.lean) | `cheatcode` | `hc-math/host-reply/v1` | what the host writes (`external_cheatcode`) |
 
 The families from BuiltinRecord on use `HeapRelation`. They state equations
 between operands, results and cells of the run's memory. They discharge no external obligation: the checker
@@ -1062,6 +1063,26 @@ from the rule that covers the row, and lists them at the same statement.
 A covered syscall therefore says that the request cells hold the caller's own
 gas and arguments and that the results are the response cells of the branch
 the error flag selects. It says nothing about the state transition.
+
+The curve root is computed by Tonelli and Shanks, and `CurveRoot.unique`
+proves that no hint can choose the branch or the ordinate. The inverse comes
+from the extended Euclidean algorithm. `ModularInverse.reading` states the
+number-theoretic result under the products that the verifiers still owe.
+
+`Unwrap` (`hc-math/unwrap/v1`) covers `unwrap_non_zero<EcPoint>`. It proves
+only that the two cells are unchanged. The numeric types stay with
+`hc-math/cast/v1`, and a wrapper without values has no rule.
+
+### Squashing a dictionary
+
+[DictSquash.lean](../../checker/HairyCairoChecker/Math/DictSquash.lean)
+covers `felt252_dict_squash` with `hc-math/dict-squash/v1`. The fragment
+loops, so the contract is `Compiled.Dynamic`: a completed run satisfies the
+squash protocol of its own memory, with exactly the steps and stack growth of
+the protocol's usage record. `Meaning.reading` gives the result on maps, each
+key once with its last value, under `Squash.Conditions`. Those conditions
+stay external (`external_squash`, `external_arena`, `range_check`). The two
+standalone executions squash an empty dictionary and two accesses of one key.
 
 ### Pointers obtained through a return
 
@@ -1103,11 +1124,12 @@ and a constructive execution at a layout admitted for that ID.
 
 | Kind of proof missing | IDs |
 | --- | --- |
-| A computable evaluator: a square root in the field, a modular inverse with its nine products | `ec_point_from_x_nz`, `u256_guarantee_inv_mod_n` |
-| A family template for a builder with its own accounting | `felt252_dict_squash` |
-| A computable evaluator that finds the stack slot of the host's reply | `cheatcode` |
 | No exiting execution exists | `unsafe_panic` |
 | Whole-program calls | `function_call`, `coupon_call`, `dummy_function_call` |
+
+`unsafe_panic` asserts that a cell equals its own successor. No run leaves
+it, so the exiting witness this criterion asks for cannot exist. Its rows stay
+uncovered.
 
 The array family states pointer arithmetic on the two-cell descriptor
 only. It makes no claim about segment contents, descriptor well-formedness

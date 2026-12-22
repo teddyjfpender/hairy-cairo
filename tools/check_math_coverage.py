@@ -62,7 +62,11 @@ RULES = {"hc-math/uint/v1": ("u", 44), "hc-math/sint/v1": ("i", 34),
          "hc-math/priced-withdraw/v1": ("withdraw_gas_all", 1),
          "hc-math/program-pointer/v1": ("", 4),
          "hc-math/syscall-record/v1": ("", 27),
-         "hc-math/circuit-run/v1": ("", 2)}
+         "hc-math/circuit-run/v1": ("", 2),
+         "hc-math/curve-root/v1": ("ec_point_from_x_nz", 1),
+         "hc-math/modular-inverse/v1": ("u256_guarantee_inv_mod_n", 1),
+         "hc-math/dict-squash/v1": ("felt252_dict_squash", 1),
+         "hc-math/host-reply/v1": ("cheatcode", 1)}
 # Versions beyond the canonical one per ID. Receipt-free and receipt-bound
 # evidence never share a string: Coverage.strength_at proves that a row has a
 # receipt-bound version exactly when no rule covers it without the receipt.
@@ -78,6 +82,7 @@ ADDITIONAL = {
     "hc-math/address-site/v1": ["contract_address_to_felt252", "class_hash_to_felt252",
                                 "contract_address_try_from_felt252", "class_hash_try_from_felt252"],
     "hc-math/array-build/v1": ["array_new", "array_append"],
+    "hc-math/unwrap/v1": ["unwrap_non_zero"],
 }
 RECEIPT_BOUND = [
     "hc-math/local-store/v1", "hc-math/redeposit/v1", "hc-math/gas-read/v1", "hc-math/cursor-store/v1",
@@ -283,6 +288,21 @@ HEAP_RELATIONS = {
         "circuit_failure_guarantee_verify": "The missing gate, a positive nullifier and the extra multiplication record. "
             "Strictness and the builtin contract are premises",
     },
+    "hc-math/curve-root/v1": {
+        "ec_point_from_x_nz": "The point with the smaller square root as ordinate, or a proof that no ordinate exists. "
+            "The outcome is unique",
+    },
+    "hc-math/modular-inverse/v1": {
+        "u256_guarantee_inv_mod_n": "The least inverse, or no inverse exists, under the eight or two returned product "
+            "guarantees. The verifiers owe those products",
+    },
+    "hc-math/dict-squash/v1": {
+        "felt252_dict_squash": "The checked squash protocol with its actual steps and stack growth. The map with every key "
+            "once and its last value follows under the runner's arena and range-check conditions",
+    },
+    "hc-math/host-reply/v1": {
+        "cheatcode": "The two reserved stack cells of one invocation. No claim about the host that fills them",
+    },
 }
 LAYOUT_FAMILIES = {
     "bounded_int_trim_max": "hc-math/bounded-trim/v1",
@@ -304,7 +324,7 @@ ARRAY_READS = {
     "array_snapshot_pop_front": "Any element width n: branch 0 exactly when [a, b] has a != b, rest [a + n, b] and a box at a",
     "array_pop_front_consume": "Any element width n: branch 0 exactly when a != b, rest [a + n, b] and a box at a; nothing when empty",
     "array_get": "Any element width n: RC advances by one; branch 0 under the Sierra in-range condition with a box at a + i * n",
-    "array_len": "One-cell elements only: b - a",
+    "array_len": "The only q with q * n = b - a in the field, for elements of n > 0 cells",
 }
 BOXES = {
     "unbox": "Any payload width n: exactly the n memory cells at the box pointer",
@@ -584,7 +604,8 @@ def report(catalog, lean):
                 "What an external segment owes in those cells is a premise and never discharged here. "
                 "The checker still reports its indexed obligations, such as external_air, external_dictionary, "
                 "external_arena, external_random and gas_metadata, at the same statements. The program-pointer rows "
-                "hold for runs through the called return and the constants in the loaded bytecode (Compiled.Realizes)."
+                "hold for runs through the called return and the constants in the loaded bytecode (Compiled.Realizes). "
+                "The dictionary squash has a run-dependent step count and stack growth (Compiled.Dynamic)."
             ),
         },
         "withdraw_specialization": (
@@ -798,10 +819,10 @@ def negative_controls(catalog, lean, snapshot):
             elif fault == "alias":
                 # A catalogued ID that no rule covers keeps every cardinality.
                 for key in ("inventory", "witnesses"):
-                    row[key][0] = "cheatcode"
+                    row[key][0] = "unsafe_panic"
             elif fault == "extra":
                 for key in ("inventory", "witnesses"):
-                    row[key].append("cheatcode")
+                    row[key].append("unsafe_panic")
             else:
                 # Two families exchange one witnessed operation each.
                 for key in ("inventory", "witnesses"):

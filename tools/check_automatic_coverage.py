@@ -51,14 +51,14 @@ MANIFESTS = {
 # from receipt-bound rows. The last change only covered open rows with the
 # twenty relational families. Clearing those rows gives the previous digests.
 REFERENCE_OPERATIONS = {
-    "2.19.6": "7f01f93b26a22038d00295c9fa59b4693ba8ab2b60322fd010f17e264f90c78e",
-    "2.22.0": "41fcb138cc2ed1479d5227e76f5dce2a7f89608a3cccef86ed2b9ef6694f9a55",
+    "2.19.6": "4ab52504844c40b8acde44eb5b0aa3214b6a81f435d3884d4229bf3d17e5df35",
+    "2.22.0": "236688716a1b9c03e91e8d27987d680df25a45958c3ea82a713321152232245c",
 }
 # Native IDs, order and declarations can differ from the reference. Bind
 # assignments to each reviewed native Sierra image under its release.
 NATIVE_OPERATIONS = {
-    "2.19.6": "b51b11ec8f1f142150177fef177ff08c2c3c8d3c65e0d7a09f70e7254445d644",
-    "2.22.0": "0f26ee49d890ecaf7dd114c6f441fba4a11194c31a8f90dbbaadf705a75cd482",
+    "2.19.6": "9d9a69e020c6806fe2e86ef44ad1edacd8a859acf67f51027efc32fc9758fffe",
+    "2.22.0": "563274d097975f43553470329d4f0e8197fbf56d19130d4546f611bd9a30a8fc",
 }
 TYPED_FLOOR = {"ap_revocation": (2, 14), "boolean_ops": (2, 28), "bounded_guarantees": (3, 37),
                "bounded_nonzero": (2, 9),

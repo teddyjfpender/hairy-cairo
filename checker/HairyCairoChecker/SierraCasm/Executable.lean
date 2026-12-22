@@ -303,7 +303,7 @@ private def lengthOf (n : Nat) : (vs : List Value) → Option (Witness (arrayLen
       exact some ⟨0, [[b - a]], ⟨a, b, rfl⟩, ⟨rfl, a, b, rfl, rfl⟩⟩
     else by
       rw [arrayLength, ite_eq_right one]
-      let q := Felt.ofNat' ((b - a).val / n)
+      let q := (Felt.div? (b - a) (Felt.ofNat' n)).getD 0
       exact if h : q * Felt.ofNat' n = b - a then
         some ⟨0, [[q]], ⟨a, b, rfl⟩, ⟨rfl, a, b, q, rfl, rfl, h⟩⟩
       else none
@@ -645,6 +645,32 @@ def step (R : RunContext) (fresh : Felt) :
   | .mulWitness, vs => produce vs
   | .verifyMul, vs => consume vs
   | _, _ => none
+
+private theorem transported {α β : Type} (same : α = β) {h : Option α = Option β} {x : Option α} :
+    (cast h x).isSome = x.isSome := by
+  subst same
+  rfl
+
+/-- The length evaluator divides in the field, so it answers every descriptor. -/
+theorem length_total (R : RunContext) (fresh : Felt) {n : Nat} (pos : 0 < n) (small : n < PRIME)
+    (a b : Felt) : (step R fresh (.arrayLen n) [[a, b]]).isSome := by
+  change (lengthOf n [[a, b]]).isSome
+  unfold lengthOf
+  split
+  · next one => subst one; rfl
+  · next wide =>
+    have nz : Felt.ofNat' n ≠ 0 := by
+      intro zero
+      have eq := congrArg Fin.val zero
+      rw [Felt.val_ofNat', Nat.mod_eq_of_lt small, show (0 : Felt).val = 0 by rfl] at eq
+      omega
+    obtain ⟨i, inverse⟩ := CairoPrime.inverse_complete nz
+    have found : Felt.div? (b - a) (Felt.ofNat' n) = some ((b - a) * i) := by
+      rw [Felt.div?, inverse, Option.map_some]
+    have exact := (CairoPrime.div_iff nz).mpr found
+    simp only [found, Option.getD_some, exact, ↓reduceDIte, eq_mpr_eq_cast, cast_cast]
+    rw [transported (by rw [arrayLength, ite_eq_right wide])]
+    rfl
 
 /-- Curve addition answers every pair of points whose secant sum exists on the curve. -/
 theorem add_total (R : RunContext) (fresh : Felt) {u v p x y a b : Felt} (left : Curve.On u v)

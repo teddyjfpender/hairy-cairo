@@ -172,7 +172,12 @@ private def relational : List (String × String × Layout.Family) := [
   ("pricedGas",PricedGas.version,PricedGas.family),
   ("programPointer",ProgramPointer.version,ProgramPointer.family),
   ("syscallRecord",SyscallRecord.version,SyscallRecord.family),
-  ("circuitRun",CircuitRun.version,CircuitRun.family)]
+  ("circuitRun",CircuitRun.version,CircuitRun.family),
+  ("curveRoot",CurveRoot.version,CurveRoot.family),
+  ("modularInverse",ModularInverse.version,ModularInverse.family),
+  ("dictSquash",DictSquash.version,DictSquash.family),
+  ("hostReply",HostReply.version,HostReply.family),
+  ("unwrap",Unwrap.version,Unwrap.family)]
 
 /-- Withhold each relational family on its own: its declarations become
 uncovered and the family alone restores the identical version. A name no

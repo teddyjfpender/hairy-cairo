@@ -57,7 +57,11 @@
     "hc-math/priced-withdraw/v1": 1,
     "hc-math/program-pointer/v1": 4,
     "hc-math/syscall-record/v1": 27,
-    "hc-math/circuit-run/v1": 2
+    "hc-math/circuit-run/v1": 2,
+    "hc-math/curve-root/v1": 1,
+    "hc-math/modular-inverse/v1": 1,
+    "hc-math/dict-squash/v1": 1,
+    "hc-math/host-reply/v1": 1
   },
   "evidence_strength": {
     "receipt_bound": [
@@ -127,8 +131,13 @@
       "hc-math/program-pointer/v1",
       "hc-math/syscall-record/v1",
       "hc-math/circuit-run/v1",
+      "hc-math/curve-root/v1",
+      "hc-math/modular-inverse/v1",
+      "hc-math/dict-squash/v1",
+      "hc-math/host-reply/v1",
       "hc-math/enum-dispatch/v1",
-      "hc-math/array-build/v1"
+      "hc-math/array-build/v1",
+      "hc-math/unwrap/v1"
     ],
     "additional_rules": {
       "hc-math/enum-dispatch/v1": [
@@ -168,6 +177,9 @@
       "hc-math/array-build/v1": [
         "array_new",
         "array_append"
+      ],
+      "hc-math/unwrap/v1": [
+        "unwrap_non_zero"
       ]
     },
     "scope": "Receipt-bound rows rest on the complete kernel receipt of the measured program. Receipt-free rows rest on the declaration and builder context alone and claim no operand provenance. Coverage.strength_at proves that a row reports a receipt-bound version exactly when the same program without a receipt has no rule at that statement."
@@ -436,7 +448,11 @@
       "storage_read_syscall": "hc-math/syscall-record/v1",
       "storage_write_syscall": "hc-math/syscall-record/v1",
       "eval_circuit": "hc-math/circuit-run/v1",
-      "circuit_failure_guarantee_verify": "hc-math/circuit-run/v1"
+      "circuit_failure_guarantee_verify": "hc-math/circuit-run/v1",
+      "ec_point_from_x_nz": "hc-math/curve-root/v1",
+      "u256_guarantee_inv_mod_n": "hc-math/modular-inverse/v1",
+      "felt252_dict_squash": "hc-math/dict-squash/v1",
+      "cheatcode": "hc-math/host-reply/v1"
     },
     "scope": "Receipt-free. The meaning is proved once over every input reference list and relative target (Impl.direct_sound). Per site only the nominal declaration, an arithmetic side condition and agreement with the real registry are evaluated. Exact rules have a deterministic outcome on the whole admitted domain; raw rules (the u128 product witness and into_box) leave hint-chosen cells open. Every rule has a total executable evaluator and a law. Heap-reading rules (box) hold in the run's own write-once memory. No operand provenance, ownership, deferred or external settlement, or claim about cells outside the Sierra outputs. A covered row does not claim that a CASM execution exists at its own layout. Each generic ID has at least one standalone execution, at a layout its own declaration admits."
   },
@@ -449,7 +465,7 @@
     "array_snapshot_pop_front": "Any element width n: branch 0 exactly when [a, b] has a != b, rest [a + n, b] and a box at a",
     "array_pop_front_consume": "Any element width n: branch 0 exactly when a != b, rest [a + n, b] and a box at a; nothing when empty",
     "array_get": "Any element width n: RC advances by one; branch 0 under the Sierra in-range condition with a box at a + i * n",
-    "array_len": "One-cell elements only: b - a"
+    "array_len": "The only q with q * n = b - a in the field, for elements of n > 0 cells"
   },
   "box_specializations": {
     "unbox": "Any payload width n: exactly the n memory cells at the box pointer",
@@ -608,9 +624,21 @@
       "hc-math/circuit-run/v1": {
         "eval_circuit": "One record per builtin batch, branch 0 exactly when the multiplication record holds the requested count. No claim that a record implies its equations",
         "circuit_failure_guarantee_verify": "The missing gate, a positive nullifier and the extra multiplication record. Strictness and the builtin contract are premises"
+      },
+      "hc-math/curve-root/v1": {
+        "ec_point_from_x_nz": "The point with the smaller square root as ordinate, or a proof that no ordinate exists. The outcome is unique"
+      },
+      "hc-math/modular-inverse/v1": {
+        "u256_guarantee_inv_mod_n": "The least inverse, or no inverse exists, under the eight or two returned product guarantees. The verifiers owe those products"
+      },
+      "hc-math/dict-squash/v1": {
+        "felt252_dict_squash": "The checked squash protocol with its actual steps and stack growth. The map with every key once and its last value follows under the runner's arena and range-check conditions"
+      },
+      "hc-math/host-reply/v1": {
+        "cheatcode": "The two reserved stack cells of one invocation. No claim about the host that fills them"
       }
     },
-    "scope": "Equations between operands, results and cells of the run's own memory (HeapRelation). What an external segment owes in those cells is a premise and never discharged here. The checker still reports its indexed obligations, such as external_air, external_dictionary, external_arena, external_random and gas_metadata, at the same statements. The program-pointer rows hold for runs through the called return and the constants in the loaded bytecode (Compiled.Realizes)."
+    "scope": "Equations between operands, results and cells of the run's own memory (HeapRelation). What an external segment owes in those cells is a premise and never discharged here. The checker still reports its indexed obligations, such as external_air, external_dictionary, external_arena, external_random and gas_metadata, at the same statements. The program-pointer rows hold for runs through the called return and the constants in the loaded bytecode (Compiled.Realizes). The dictionary squash has a run-dependent step count and stack growth (Compiled.Dynamic)."
   },
   "withdraw_specialization": "Constant metadata charge k < 2^128 with no builtin token counts. Success exactly when k <= g for a counter g < 2^128, leaving g - k. Priced withdrawals, withdraw_gas_all and the gas_metadata obligation are excluded.",
   "mul_guarantee_specialization": "Ordinary verifier only. Exactly the guarantees with a, b, hi, lo < 2^128 and a * b = hi * 2^128 + lo.",
@@ -637,9 +665,9 @@
     "pinned": 288,
     "local_families": 285,
     "whole_program_calls": 3,
-    "exact_sierra_and_conditional_casm": 280,
-    "also_constructive_local_execution": 280,
-    "without_this_mathematical_bridge": 8
+    "exact_sierra_and_conditional_casm": 284,
+    "also_constructive_local_execution": 284,
+    "without_this_mathematical_bridge": 4
   },
   "disjoint_groups": {
     "bridge_and_local_witness": [
@@ -682,6 +710,7 @@
       "bytes31_to_felt252",
       "bytes31_try_from_felt252",
       "call_contract_syscall",
+      "cheatcode",
       "circuit_failure_guarantee_verify",
       "class_hash_const",
       "class_hash_to_felt252",
@@ -700,6 +729,7 @@
       "dup",
       "ec_neg",
       "ec_neg_nz",
+      "ec_point_from_x_nz",
       "ec_point_is_zero",
       "ec_point_try_new_nz",
       "ec_point_unwrap",
@@ -723,6 +753,7 @@
       "felt252_dict_entry_finalize",
       "felt252_dict_entry_get",
       "felt252_dict_new",
+      "felt252_dict_squash",
       "felt252_div",
       "felt252_div_const",
       "felt252_is_zero",
@@ -877,6 +908,7 @@
       "u16_to_felt252",
       "u16_try_from_felt252",
       "u16_wide_mul",
+      "u256_guarantee_inv_mod_n",
       "u256_is_zero",
       "u256_safe_divmod",
       "u256_sqrt",
@@ -926,10 +958,6 @@
     ],
     "bridge_without_local_witness": [],
     "uncovered_local_families": [
-      "cheatcode",
-      "ec_point_from_x_nz",
-      "felt252_dict_squash",
-      "u256_guarantee_inv_mod_n",
       "unsafe_panic"
     ],
     "uncovered_whole_program_calls": [

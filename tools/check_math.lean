@@ -2262,6 +2262,9 @@ private def popConsume :=
   read "array_pop_front_consume" 3 (.pop 2 true) (by decide +kernel) ⟨_, ArrayRead.witness_empty true⟩
 private def arrayGet := read "array_get" 3 (.get 2) (by decide +kernel) ⟨_, ArrayRead.witness_get⟩
 private def arrayLen := read "array_len" 1 (.len 1) (by decide +kernel) ⟨_, ArrayRead.witness_len⟩
+private def arrayLenWide : {n // Proved ArrayRead.rule n} :=
+  ⟨"array_len", ⟨{fixture with sizes := [(1,⟨3,true⟩)]}, ⟨"array_len",[arg 1]⟩, plain, (.len 3 : ArrayRead.Shape),
+    admitted (by decide +kernel), rfl, _, ArrayRead.witness_wide⟩, fun _ _ _ _ => Layout.complete⟩
 
 /-- Heap-reading families: admitted on a fixture, realized standalone at
 that layout in their own memory, and meaningful at every admitted site. -/
@@ -2336,14 +2339,16 @@ example : True := by
 #guard Box.version == "hc-math/box/v1"
 #guard ArrayRead.rule.names == [popFront.val, snapshotPopFront.val, popConsume.val, arrayGet.val, arrayLen.val]
 #guard Box.rule.names == [unbox.val, intoBox.val]
--- Allocation and append stay with the exact felt252 rule; aliases, wider
--- lengths, a missing argument and an unknown element type are refused.
+-- Allocation and append stay with their own rules; aliases, a missing
+-- argument, an unknown element type and a length of empty elements are refused.
 #guard (Layout.resolve ArrayRead.family fixture ⟨"array_new",[arg 1]⟩ plain).isNone
 #guard (Layout.resolve ArrayRead.family fixture ⟨"array_append",[arg 1]⟩ plain).isNone
 #guard (Layout.resolve ArrayRead.family fixture ⟨"array_pop_back",[arg 1]⟩ plain).isNone
 #guard (Layout.resolve ArrayRead.family fixture ⟨"array_get",[]⟩ plain).isNone
 #guard (Layout.resolve ArrayRead.family fixture ⟨"array_get",[arg 2]⟩ plain).isNone
-#guard (Layout.resolve ArrayRead.family {fixture with sizes := [(1,⟨2,true⟩)]} ⟨"array_len",[arg 1]⟩ plain).isNone
+#guard (Layout.resolve ArrayRead.family {fixture with sizes := [(1,⟨0,true⟩)]} ⟨"array_len",[arg 1]⟩ plain).isNone
+#guard (Layout.resolve ArrayRead.family {fixture with sizes := [(1,⟨2,true⟩)]} ⟨"array_len",[arg 1]⟩ plain).any fun x =>
+  @decide (x.val = ArrayRead.Shape.len 2) (ArrayRead.family.deq _ _)
 #guard (Layout.resolve ArrayRead.family {fixture with sizes := [(1,⟨2,true⟩)]}
   ⟨"array_get",[arg 1]⟩ plain).isSome
 #guard (Layout.resolve Box.family fixture ⟨"unbox",[arg 2]⟩ plain).isNone
@@ -2362,6 +2367,8 @@ def product := row MulVerify.version MulVerify.rule.names [verify.val]
 def producer := row MulWitness.version MulWitness.rule.names [witness.val]
 def arrayRead := row ArrayRead.version ArrayRead.rule.names
   [popFront.val, snapshotPopFront.val, popConsume.val, arrayGet.val, arrayLen.val]
+
+#guard arrayLenWide.val == arrayLen.val
 def box := row Box.version Box.rule.names [unbox.val, intoBox.val]
 
 /-! ## Operations read as their own relation
@@ -2652,6 +2659,32 @@ private def built (name : String) (l : ArrayBuild.Shape)
       ∀ p d ctx l, ArrayBuild.family.Admits p d ctx l → ArrayBuild.family.Meaning p d ctx l} :=
   ⟨name, ⟨nested, ⟨name,[arg 1]⟩, plain, l, admitted h, rfl, run⟩, fun _ _ _ _ => Layout.complete⟩
 
+private def curveRootRows : List {n // StoredProved CurveRoot.relation n} := [
+  stored CurveRoot.relation "ec_point_from_x_nz" [] (() : Unit) (by decide +kernel) ⟨_, CurveRoot.witness⟩]
+
+private def modularInverseRows : List {n // StoredProved ModularInverse.relation n} := [
+  stored ModularInverse.relation "u256_guarantee_inv_mod_n" [] (() : Unit) (by decide +kernel)
+    ⟨_, ModularInverse.witness_success⟩]
+
+private def hostReplyRows : List {n // StoredProved HostReply.relation n} := [
+  stored HostReply.relation "cheatcode" [value 1 [5]] (5 : Int) (by decide +kernel) ⟨_, HostReply.witness⟩]
+
+/-- The dynamic contract of a dictionary squash, with a repeated access. -/
+private def dictSquashRow : {n // (∃ p d ctx l, DictSquash.family.Admits p d ctx l ∧ d.generic = n ∧
+      ∃ xs, DictSquash.Realized xs) ∧
+    ∀ p d ctx l, DictSquash.family.Admits p d ctx l → DictSquash.family.Meaning p d ctx l} :=
+  ⟨"felt252_dict_squash", ⟨shapes, ⟨"felt252_dict_squash",[arg 1]⟩, plain, (), admitted (by decide +kernel), rfl,
+    _, DictSquash.witness_repeated⟩, fun _ _ _ _ => Layout.complete⟩
+
+/-- A curve point and its wrapper. -/
+private def points : V1.Sierra := {shapes with
+  types := [(30, ⟨"EcPoint",[]⟩), (31, ⟨"NonZero",[arg 30]⟩)]
+  sizes := [(30,⟨2,true⟩), (31,⟨2,true⟩)]}
+
+private def unwrapRows : List {n // Proved Unwrap.rule n} := [
+  ⟨"unwrap_non_zero", ⟨points, ⟨"unwrap_non_zero",[arg 30]⟩, plain, (), admitted (by decide +kernel), rfl,
+    _, Unwrap.witness⟩, fun _ _ _ _ => Layout.complete⟩]
+
 private def arrayBuildRows := [
   built "array_new" ⟨false,1,2,2⟩ (by decide +kernel) ⟨_, ArrayBuild.witness_new⟩,
   built "array_append" ⟨true,1,2,2⟩ (by decide +kernel) ⟨_, ArrayBuild.witness_append⟩]
@@ -2692,10 +2725,11 @@ def additional : List (String × List String) := [
   (LocalCells.version, localCellsRows.map (·.val)),
   (ShortCast.version, (shortCastRows.map (·.val)).eraseDups),
   (AddressSite.version, addressSiteRows.map (·.val)),
-  (ArrayBuild.version, arrayBuildRows.map (·.val))]
+  (ArrayBuild.version, arrayBuildRows.map (·.val)),
+  (Unwrap.version, unwrapRows.map (·.val))]
 
 #guard additional.map (·.2) == [LocalCells.rule.names, ShortCast.rule.names, AddressSite.rule.names,
-  ArrayBuild.family.names]
+  ArrayBuild.family.names, Unwrap.rule.names]
 #guard (additional.take 3).map (·.1) == Sited.versions
 
 -- The execution of one operation does not elaborate as evidence for another.
@@ -2732,6 +2766,9 @@ example : True := by
   fail_if_success
     have := stored CircuitRun.relation "eval_circuit" [arg 13] (.eval CircuitData.doubling : CircuitRun.Shape)
       (by decide +kernel) ⟨_, CircuitRun.witness_failure⟩
+  fail_if_success
+    have := stored CurveRoot.relation "ec_point_from_x_nz" [] (() : Unit)
+      (by decide +kernel) ⟨_, ModularInverse.witness_success⟩
   fail_if_success
     have := pointer (placed 5 0) "get_builtin_costs" [] (.costs 5) ⟨_, ProgramPointer.witness_constant⟩
   fail_if_success
@@ -2790,6 +2827,24 @@ private def refused (F : Layout.Family) (name : String) (args : List Lean.Json) 
 #guard refused ByteOrder.family "bitwise" []
 #guard refused SyscallRecord.family "storage_read_syscall" [arg 1]
 #guard refused SyscallRecord.family "cheatcode" [value 1 [5]]
+#guard refused CurveRoot.family "ec_point_from_x_nz" [arg 1]
+#guard refused CurveRoot.family "ec_point_try_new_nz" []
+#guard refused ModularInverse.family "u256_guarantee_inv_mod_n" [arg 1]
+#guard refused ModularInverse.family "u256_safe_divmod" []
+#guard refused HostReply.family "cheatcode" []
+#guard refused HostReply.family "cheatcode" [arg 1]
+#guard refused DictSquash.family "felt252_dict_squash" []
+#guard refused DictSquash.family "felt252_dict_squash" [arg 3]
+#guard refused DictSquash.family "felt252_dict_new" [arg 1]
+-- Another name with the same builder, a type without a wrapper, a wrapper of
+-- another width and a two-cell type that is not a curve point.
+#guard refused Unwrap.family "upcast" [arg 1]
+#guard refused Unwrap.family "unwrap_non_zero" [arg 1]
+#guard (Layout.resolve Unwrap.family points ⟨"unwrap_non_zero",[arg 30]⟩ plain).isSome
+#guard (Layout.resolve Unwrap.family {points with sizes := [(30,⟨2,true⟩), (31,⟨1,true⟩)]}
+  ⟨"unwrap_non_zero",[arg 30]⟩ plain).isNone
+#guard (Layout.resolve Unwrap.family {points with types := [(30, ⟨"EcState",[]⟩), (31, ⟨"NonZero",[arg 30]⟩)]}
+  ⟨"unwrap_non_zero",[arg 30]⟩ plain).isNone
 #guard refused SyscallRecord.family "library_call_v1_syscall" []
 #guard refused CircuitRun.family "eval_circuit" [arg 12]
 #guard refused CircuitRun.family "eval_circuit" [arg 13, arg 13]
@@ -2869,7 +2924,11 @@ def relations : List Lean.Json := [
   row PricedGas.version PricedGas.relation.inventory (pricedGasRows.map (·.val)),
   row ProgramPointer.version ProgramPointer.inventory (programPointerRows.map (·.val)),
   row SyscallRecord.version SyscallRecord.relation.inventory (syscallRecordRows.map (·.val)),
-  row CircuitRun.version CircuitRun.relation.inventory (circuitRunRows.map (·.val))]
+  row CircuitRun.version CircuitRun.relation.inventory (circuitRunRows.map (·.val)),
+  row CurveRoot.version CurveRoot.relation.inventory (curveRootRows.map (·.val)),
+  row ModularInverse.version ModularInverse.relation.inventory (modularInverseRows.map (·.val)),
+  row DictSquash.version DictSquash.family.names [dictSquashRow.val],
+  row HostReply.version HostReply.relation.inventory (hostReplyRows.map (·.val))]
 
 end FamilyRows
 

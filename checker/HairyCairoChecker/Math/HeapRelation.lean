@@ -57,8 +57,10 @@ structure HeapRelation where
   account : ∀ l, (impl l).account = none
   /-- Some admitted input has an outcome in some memory. -/
   sample : ∀ l, Legal l → ∃ H xs b ys, (sem l H).pre xs ∧ (sem l H).rel b xs ys
-  /-- Evaluate in a memory. The extra value is an allocation choice. -/
-  answer : ∀ l H, Felt → (xs : List Value) → Option (Executable.Witness (sem l H) xs)
+  /-- What a run chooses beyond its operands, usually the address of an allocation. -/
+  Choice : Type := Felt
+  /-- Evaluate in a memory for one choice. -/
+  answer : ∀ l H, Choice → (xs : List Value) → Option (Executable.Witness (sem l H) xs)
   /-- The evaluator answers every admitted input that has an outcome. -/
   total : ∀ l, Legal l → ∀ H xs b ys, (sem l H).pre xs → (sem l H).rel b xs ys →
     ∃ fresh, (answer l H fresh xs).isSome
