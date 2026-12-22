@@ -1,0 +1,31 @@
+{
+  "format": "hc-forgery/sierra-casm/v1",
+  "class": "F-AP",
+  "reject": "OBL-GLUE-AP",
+  "operator": "branch-ap-change",
+  "case": "closures",
+  "claimed": true,
+  "description": "statement 126 (drop) branch 0: certificate claims ap change 1 instead of 0",
+  "edits": [
+    {
+      "op": "set-cert",
+      "pointer": "/statements/126/branches/0/ap_change",
+      "from": 0,
+      "to": 1
+    }
+  ],
+  "base_sha256": {
+    "sierra": "6fa6de555c3161cf5161cdbdc76f81ab7cc112c97ca14b1a01e919ae14043bd0",
+    "casm": "3dc5451c9997cc69ca91a9fa734881d814c7989109c473a5c5adf480ec4e0e55",
+    "cert": "bb75f459a908cdfe56ce189c6a7c5c7690c7eecc271dcb87756b565e948de8af"
+  },
+  "forged_sha256": {
+    "sierra": "6fa6de555c3161cf5161cdbdc76f81ab7cc112c97ca14b1a01e919ae14043bd0",
+    "casm": "3dc5451c9997cc69ca91a9fa734881d814c7989109c473a5c5adf480ec4e0e55",
+    "cert": "48b88a9305d26e65d21c52ec524a32b7bbf2d4791b6228a9cf69aee2c19092c1"
+  },
+  "execution": {
+    "verdict": "same",
+    "how": "identical-casm"
+  }
+}

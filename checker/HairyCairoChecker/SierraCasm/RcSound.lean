@@ -1,0 +1,202 @@
+import HairyCairoChecker.SierraCasm.Kernel
+
+/-! # The range-check premise of whole programs, discharged
+
+`check_sound` (`Kernel.lean`) assumes the range-check premise `RcHyp` at every invocation the run
+reaches (its `hrc` hypothesis), and the checker reports every compiled site that reads
+range-checked cells as a `range_check` obligation. When the kernel's range-check segment check
+passes (`rcSegmentB`, reported as `Report.rcSegment`), this file replaces that per-site premise
+by one explicit premise about the AIR's range-check builtin (`RcAir`) and a bound on the run's
+length:
+
+* `check_rc`: acceptance with `r.rcSegment = true` gives the `hrc` hypothesis of `check_sound`
+  for every run from every function's entry, from `RcAir` and `N < 2^64`
+  (`Annot.rc_of_segment`, `Annot.rc_of_none`, `Refine/RcFlow.lean`);
+* `check_sound_rc` (`CheckSoundRc`): `CheckSound` with `hrc` replaced by those premises;
+* `check_range_open`: the receipt's open premises (`Report.openUses`) contain a `range_check`
+  row exactly when the segment check failed and the site uses range-checked cells.
+
+**Trusted assumption (opt-in policy `air.range_check`, default off).** `RcAir` is the AIR's
+range-check builtin contract, stated on the function's ABI cells (`rcAbi`): the caller passes a
+range-check pointer `P < 2^64` in the function's `RangeCheck` parameter cell, and every cell of the
+segment from `P` to the pointer the function returns in its `RangeCheck` return slot holds a value
+below `2^128` (`RcSegment`). The theorem takes it as a hypothesis; nothing here proves it.
+
+*Scope of the justification.* The AIR constrains only the range-check builtin segment of the whole
+execution: every cell from the segment's base up to the public `stop_ptr` is below `2^128`. That
+justifies `RcAir` for `f` only when `f` is the **top-level entry function** of the execution and
+the runner, Starknet OS or bootloader (a) passes the segment base as the received pointer `P` and
+(b) ties the pointer `f` returns in its `RangeCheck` slot to the public `stop_ptr` (the runner's
+final builtin-pointer check). Instantiating `RcAir` for a non-entry function, or for an entry
+function whose returned pointer is not so bound, is not covered by the AIR and is outside this
+assumption. `check_rc` itself is stated for every function entry; only the entry instantiation
+is justified.
+
+*Companion premises of the same policy.* `check_rc` also assumes (`hN`) a run of fewer than
+`2^64` steps, justified by the prover's trace bound (a proved Cairo trace is far shorter than
+`2^64` steps), and (`hbase`) code loaded so that `base + |bytecode| + 2^32 < 2^64`, a placement
+fact the loader must supply. `tools/trusted-sources.txt`, `docs/spec/02-trust-base.md` and
+`tools/trust-policy.json` record all three; the release gate counts the rows they discharge only
+under `--assume air.range_check` (`HC_ASSUME`).
+-/
+
+namespace HairyCairoChecker.V1
+
+open HairyCairoSpec HairyCairoSpec.Casm HairyCairoSpec.Refine HairyCairoSpec.Sierra
+
+/-- **The AIR range-check builtin contract (trusted assumption, opt-in policy `air.range_check`,
+default off).** For a run of function `f` from `s₀` to its `return` at `t`: if `f` has a
+range-check pointer at the ABI cells `rcAbi p f`, its parameter cell holds a pointer `P` below
+`2^64`, and the segment from `P` to the pointer `Q` returned in its return slot is range-checked
+(`RcSegment mem P Q`). The AIR justifies this only for the top-level entry function, and only when
+the runner/OS/bootloader passes the builtin segment base as `P` and binds `Q` to the public
+`stop_ptr`; a non-entry function, or a run without that binding, is not covered. -/
+def RcAir (p : Sierra) (f : SFunc) (mem : Memory) (s₀ t : Registers) : Prop :=
+  ∀ cell q, rcAbi p f = some (cell, q) → ∃ P : Felt, cell.read mem s₀ = some P ∧ P.val < 2 ^ 64 ∧
+    ∀ Q : Felt, CellRef.read mem t ⟨.ap, -(q : Int)⟩ = some Q → RcSegment mem P.val Q.val
+
+theorem rcSegmentB_parts {p : Sierra} {c : Casm} {cert : Cert} {md : Meta}
+    {envs : Array (Option Env)} (h : rcSegmentB p c cert md envs = true) :
+    rcValidB (annotOfF p c cert md envs (frmsOf p c cert md envs)) (rcCertOf p c cert md envs) = true ∧
+      ∀ f ∈ p.funcs, rcEntryOkB p (rcCertOf p c cert md envs) f = true := by
+  simp only [rcSegmentB, Bool.and_eq_true, List.all_eq_true] at h
+  exact h
+
+theorem rcEntryOkB_parts {p : Sierra} {R : RcCert} {f : SFunc} (h : rcEntryOkB p R f = true) :
+    R.owner f.entry = f.entry ∧ (∀ a, R.off f.entry = some a → a = 0) ∧
+      (R.car f.entry = none ∨ ∃ cell q, R.car f.entry = some (cell, 0) ∧
+        rcAbi p f = some (cell, q) ∧ R.slot f.entry = some q) := by
+  simp only [rcEntryOkB, Bool.and_eq_true, Bool.or_eq_true, beq_iff_eq] at h
+  obtain ⟨⟨h1, h2⟩, h3⟩ := h
+  refine ⟨h1, fun a ha => ?_, ?_⟩
+  · rcases h2 with h2 | h2 <;> rw [h2] at ha <;> cases ha; rfl
+  · split at h3
+    · rename_i hc; exact .inl hc
+    · rename_i cell k cell' q hc ha
+      simp only [Bool.and_eq_true, beq_iff_eq] at h3
+      obtain ⟨⟨rfl, rfl⟩, hs⟩ := h3
+      exact .inr ⟨cell, q, hc, ha, hs⟩
+    · cases h3
+
+/-- The entry statement of a function whose entry the certificate gives is a statement. -/
+theorem check_entry_lt {p : Sierra} {c : Casm} {cert : Cert} {md : Meta} {r : Report}
+    (hcheck : check p c cert md = .ok r) (hcomplete : cert.complete = true) {f : SFunc}
+    (hf : f ∈ p.funcs) : f.entry < p.stmts.size := by
+  have hk := (check_kernelC hcheck hcomplete).1
+  simp only [kernelC, Bool.and_eq_true, List.all_eq_true, beq_iff_eq] at hk
+  obtain ⟨⟨-, hlen⟩, hentries⟩ := hk
+  have hl : (p.funcs.zip cert.params).map Prod.fst = p.funcs :=
+    List.map_fst_zip (Nat.le_of_eq hlen)
+  rw [← hl] at hf
+  obtain ⟨⟨f', refs⟩, paired, rfl⟩ := List.mem_map.mp hf
+  have he := hentries _ paired
+  simp only [entryOkCB, entryOkB, Bool.and_eq_true] at he
+  exact of_decide_eq_true he.1.1.1.1
+
+/-- **The range-check premise of `check_sound`, discharged.** If the checker accepts a complete
+certificate and its range-check segment check passed (`r.rcSegment`), then for every run from a
+function's entry (as `check_sound` takes it) of fewer than `2^64` steps, in code loaded at least
+`2^32` below `2^64`, the AIR builtin contract `RcAir` gives `RcHyp` at every invocation the run
+reaches: the `hrc` hypothesis of `check_sound`. -/
+theorem check_rc {p : Sierra} {c : Casm} {cert : Cert} {md : Meta} {r : Report}
+    (hcheck : check p c cert md = .ok r) (hcomplete : cert.complete = true)
+    (hseg : r.rcSegment = true) {f : SFunc} {e : Nat} (hfe : (f, some e) ∈ p.funcs.zip cert.entries)
+    {mem : Memory} {base : Nat} {s₀ t : Registers} {N : Nat} {enabled : Bool}
+    (hload : Loaded mem base c.bytecode.toList) (hbase : base + c.bytecode.size + 2 ^ 32 < 2 ^ 64)
+    (hpc₀ : s₀.pc = base + e) (hap₀ : s₀.ap = s₀.fp)
+    (hrun : RunS mem ((annotOf p c cert md r.envs).Live mem enabled base s₀.fp) N s₀ t)
+    (hfinal : (annotOf p c cert md r.envs).RetPc base t.pc) (htfp : t.fp = s₀.fp)
+    (hap : ∀ m u, RunS mem ((annotOf p c cert md r.envs).Live mem enabled base s₀.fp) m s₀ u →
+      u.ap < 2 ^ 64)
+    (hN : N < 2 ^ 64) (hair : RcAir p f mem s₀ t) :
+    ∀ m u i comp, RunS mem ((annotOf p c cert md r.envs).Live mem enabled base s₀.fp) m s₀ u →
+      u.pc = base + pcOfCert cert i → i < p.stmts.size →
+      compAt p c cert md r.envs i = some comp → RcHyp mem u comp := by
+  obtain ⟨hk, hent⟩ := check_kernelC hcheck hcomplete
+  have hv := kernelC_valid hk
+  have hf : f ∈ p.funcs := (List.of_mem_zip hfe).1
+  rw [entry_pc hent hfe] at hpc₀
+  have hentry := check_entry_lt hcheck hcomplete hf
+  rw [check_rcSegment hcheck hcomplete] at hseg
+  obtain ⟨hR, hents⟩ := rcSegmentB_parts hseg
+  obtain ⟨howner, hoff₀, hcar⟩ := rcEntryOkB_parts (hents f hf)
+  have hbase' : base + (annotOfF p c cert md r.envs (frmsOf p c cert md r.envs)).words.length +
+      2 ^ 32 < 2 ^ 64 := by
+    simpa [annotOfF, annotOf] using hbase
+  have hPRIME : (2 : Nat) ^ 64 + (2 ^ 64 + 1) * rcStep < PRIME := by
+    rw [PRIME_eq]; simp only [rcStep]; decide
+  have hstep : (N + 1) * rcStep ≤ (2 ^ 64 + 1) * rcStep := Nat.mul_le_mul_right _ (by omega)
+  rcases hcar with hnone | ⟨cell, q, hsome, habi, hslot⟩
+  · exact Annot.rc_of_none (A := annotOfF p c cert md r.envs (frmsOf p c cert md r.envs))
+      hv hR hbase' hload hap hentry hpc₀ hap₀ howner hoff₀ hrun hfinal htfp hnone (by omega)
+  · obtain ⟨P, hP, hP64, hsegQ⟩ := hair cell q habi
+    exact Annot.rc_of_segment (A := annotOfF p c cert md r.envs (frmsOf p c cert md r.envs))
+      hv hR hbase' hload hap hentry hpc₀ hap₀ howner hoff₀ hrun hfinal htfp hsome hP (by omega)
+      (fun sl Q hsl hQ => by
+        rw [hslot] at hsl
+        cases hsl
+        exact hsegQ Q hQ)
+
+/-- **`CheckSound` with the range-check premise discharged** (for an accepted certificate whose
+range-check segment check passed): the execution hypotheses of `CheckSound` except `hrc`, which
+is replaced by code loaded at least `2^32` below `2^64`, a run shorter than `2^64` steps, and the
+AIR range-check builtin contract `RcAir`. -/
+def CheckSoundRc : Prop :=
+  ∀ (p : Sierra) (c : Casm) (cert : Cert) (md : Meta) (r : Report), check p c cert md = .ok r →
+    cert.complete = true → r.rcSegment = true →
+    ∀ (f : SFunc) (e : Nat), (f, some e) ∈ p.funcs.zip cert.entries → ∀ (args : List Refine.Value),
+      p.sizesOf (f.params.map (·.2)) = .ok (args.map List.length) →
+    ∀ (mem : Memory) (base : Nat) (s₀ t : Registers) (N : Nat),
+      Loaded mem base c.bytecode.toList → base + c.bytecode.size + 2 ^ 32 < 2 ^ 64 →
+      (∀ a, (mem a).isSome) → s₀.pc = base + e → s₀.ap = s₀.fp →
+      RefExpr.eval mem s₀ (paramCells args.flatten.length) = some args.flatten →
+      ∀ enabled : Bool, RunS mem ((annotOf p c cert md r.envs).Live mem enabled base s₀.fp) N s₀ t →
+      (annotOf p c cert md r.envs).RetPc base t.pc → t.fp = s₀.fp →
+      (∀ m u, RunS mem ((annotOf p c cert md r.envs).Live mem enabled base s₀.fp) m s₀ u → u.ap < 2 ^ 64) →
+      N < 2 ^ 64 → RcAir p f mem s₀ t →
+      (∃ vs, Returns (strictMeaning p md) ⟨mem, base + c.bytecode.toList.length⟩ f.entry (Refine.Env.ofList (f.params.map (·.1)) args) vs ∧
+        (stackRef vs.flatten.length).eval mem t = some vs.flatten ∧ t.fp = s₀.fp) ∨
+      IllTyped (strictMeaning p md) ⟨mem, base + c.bytecode.toList.length⟩ f.entry (Refine.Env.ofList (f.params.map (·.1)) args)
+
+theorem check_sound_rc : CheckSoundRc := by
+  intro p c cert md r hcheck hcomplete hseg f e hfe args hsizes mem base s₀ t N hload hbase htotal
+    hpc₀ hap₀ hparams enabled hrun hfinal htfp hap hN hair
+  exact check_sound p c cert md r hcheck hcomplete f e hfe args hsizes mem base s₀ t N hload
+    (by omega) htotal hpc₀ hap₀ hparams enabled hrun hfinal htfp hap
+    (check_rc hcheck hcomplete hseg hfe hload hbase hpc₀ hap₀ hrun hfinal htfp hap hN hair)
+
+/-- **The receipt's open range premises.** A complete acceptance leaves a `range_check` row in
+`Report.openUses` at statement `i` exactly when the range-check segment check failed and the
+code compiled at `i` uses range-checked cells. When it passed, `check_rc` discharges every such
+premise and no `range_check` row remains. -/
+theorem check_range_open {p : Sierra} {c : Casm} {cert : Cert} {md : Meta} {r : Report}
+    (h : check p c cert md = .ok r) (full : cert.complete = true) (i : Nat) :
+    (i, .range_check) ∈ r.openUses ↔ r.rcSegment = false ∧ i < p.stmts.size ∧
+      ∃ comp, compAt p c cert md r.envs i = some comp ∧ 0 < comp.rcUses := by
+  unfold Report.openUses
+  cases hs : r.rcSegment with
+  | true => simp
+  | false => simpa using check_range_site h full i
+
+/-- With the segment check passed, the open premises are the indexed premises without the range
+rows. -/
+theorem check_open_uses {p : Sierra} {c : Casm} {cert : Cert} {md : Meta} {r : Report}
+    (h : check p c cert md = .ok r) (full : cert.complete = true) :
+    r.openUses = if rcSegmentB p c cert md r.envs then
+      (obligationsFor p c cert md r.envs).filter (·.2 != .range_check)
+    else obligationsFor p c cert md r.envs := by
+  unfold Report.openUses
+  rw [check_rcSegment h full, check_obligations h full]
+
+/-- The trust-policy contract whose premises `check_rc` assumes: `RcAir`, a run shorter than
+`2^64` steps and code loaded `2^32` below `2^64` (`tools/trust-policy.json`, default off). -/
+inductive RangeContractId where
+  /-- The AIR range-check builtin contract `RcAir` with its two companion premises. -/
+  | range_check
+  deriving DecidableEq, Repr
+
+/-- Public identifier of the range-check contract, as `tools/trust-policy.json` declares it. -/
+def RangeContractId.label : RangeContractId → String
+  | .range_check => "air.range_check"
+
+end HairyCairoChecker.V1

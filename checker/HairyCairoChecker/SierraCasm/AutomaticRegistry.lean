@@ -5,6 +5,7 @@ import HairyCairoSpec.Refine.AutomaticSigned
 import HairyCairoSpec.Refine.AutomaticWide
 import HairyCairoSpec.Refine.AutomaticTrim
 import HairyCairoSpec.Refine.MathRedeposit
+import HairyCairoSpec.Refine.AutomaticDomain
 
 /-! # Recover semantic domains and executable rules from Sierra declarations
 
@@ -170,7 +171,21 @@ private def decode (p : Sierra) : Nat → Nat → Nat → Option Ty
         guard (ids.length ≤ budget)
         let ts ← ids.mapM (decode p depth (budget / ids.length))
         return .mk (some n) (ts.flatMap Ty.cells)
-      | name, [] => return scalar (← integerCell name "")
+      -- A snapshot has exactly the cells and the domain of the snapshotted value.
+      -- Arrays and other undecoded payloads stay refused.
+      | "Snapshot", [a] => decode p depth (budget - 1) (← typeArg a)
+      -- A box is one opaque address. Its contents are not tracked, but its
+      -- drop and duplicate flags are those of a payload that must itself decode.
+      | "Box", [a] => do
+        let (drop, dup) := (← decode p depth (budget - 1) (← typeArg a)).flags
+        return scalar (.handle (.box drop dup))
+      | "Nullable", [a] => do
+        let (drop, dup) := (← decode p depth (budget - 1) (← typeArg a)).flags
+        return scalar (.handle (.nullable drop dup))
+      | name, [] =>
+        -- Builtin and system pointers move unchanged; nothing reads through them.
+        if let some k := handleKind name then return scalar (.handle k)
+        else return scalar (← integerCell name "")
       | _, _ => none
     guard (p.typeSize n == some t.cells.length)
     return t
@@ -281,10 +296,9 @@ private def constTarget (p : Sierra) : Nat → Nat → Option Nat
     | _, _ => none
     return ty
 
-private def unrestricted : Ty → Bool
-  | .product _ => false
-  | .divisor256 _ | .variant .. | .orderedRange .. => true
-  | .mk _ cs => !cs.contains .rc && !cs.contains .gas && !cs.contains .zero
+-- Both copyable and droppable. For every domain without a handle this is the
+-- previous test: no range-check token, gas token or zero padding cell.
+private def unrestricted (t : Ty) : Bool := t.flags.1 && t.flags.2
 
 private def layoutOf (p : Sierra) (n err : Nat) (t : Ty) : Option (Ty × Nat × Nat) := do
   guard (unrestricted t && p.typeSize n == some (1 + max 2 t.cells.length))
@@ -361,7 +375,7 @@ private def canonical : TypedFlow.Cell → Int → Bool
   | .positive lo hi _ _, k => lo ≤ k && k ≤ hi
   | .crossing lo hi _ nz, k => lo ≤ k && k ≤ hi && (!nz || k != 0)
   | .bit, k => k == 0 || k == 1
-  | .rc, _ | .gas, _ | .zero, _ => false
+  | .rc, _ | .gas, _ | .zero, _ | .handle _, _ => false
   | .field, _ => true
   | .nonzero, k => Felt.ofInt k != 0
 
@@ -432,7 +446,11 @@ def properties (p : Sierra) (n : Nat) : Option (List Bool) := do
     let [id] ← d.args.mapM typeArg | none
     guard (fieldLocal p id == some n)
     return [false,true,false,false]
-  if let some t := domain p n then return [true, unrestricted t, unrestricted t, t.cells.isEmpty]
+  -- A snapshot can always be copied and dropped, whatever the snapshotted value.
+  if d.generic == "Snapshot" then
+    let t ← domain p n
+    return [true, true, true, t.cells.isEmpty]
+  if let some t := domain p n then return [true, t.flags.1, t.flags.2, t.cells.isEmpty]
   if (orderedRange p n).isSome || (rangeTuple p n).isSome then return [true,true,true,false]
   if wordToken p == some n || productToken p == some n then return [true, false, false, false]
   -- These declarations describe the ABI without admitting any array values.

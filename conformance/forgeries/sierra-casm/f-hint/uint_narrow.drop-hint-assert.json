@@ -4,7 +4,7 @@
   "reject": "OBL-GLUE-HINT",
   "operator": "drop-hint-assert",
   "case": "uint_narrow",
-  "claimed": false,
+  "claimed": true,
   "description": "statement 31 (u16_try_from_felt252): the assertion at pc 80 (`[ap + 2] = [ap + 0] * 10633823966279327296825105735305134080, ap++`) is made a no-op; it pinned output [ap+0] of the LinearSplit hint at pc 80",
   "edits": [
     {
@@ -15,14 +15,14 @@
     }
   ],
   "base_sha256": {
-    "sierra": "489d78e945d12b83c5d3eb56ea81f5e0f6c89f133c69c306c301b893cfddb581",
-    "casm": "1a97d5d8fef512c651de2a43389a4ca1a4a9e6768929c6b54b46b253f1094a88",
-    "cert": "4eaf0bb24b862224f31d2e8016e17ef1f2bb44d4fff6ff8394143e58e881581e"
+    "sierra": "f9fa3704e57f648ee7ab9c9e8e2729628da04f92d6b40d4929b3983d9ea9c095",
+    "casm": "b99674b5fce17ca2781146ab860bfd97bb778d2d24b59fb75746eabc12b49a2f",
+    "cert": "d0d24f113da93e79ee2e232326f4f3ee9c1b92b6a022e58446cdba823a36e53f"
   },
   "forged_sha256": {
-    "sierra": "489d78e945d12b83c5d3eb56ea81f5e0f6c89f133c69c306c301b893cfddb581",
-    "casm": "172c1af968721354fa5acdb49dc3b0740bf2fb04e2076c3e5ef416074d8adfc9",
-    "cert": "4eaf0bb24b862224f31d2e8016e17ef1f2bb44d4fff6ff8394143e58e881581e"
+    "sierra": "f9fa3704e57f648ee7ab9c9e8e2729628da04f92d6b40d4929b3983d9ea9c095",
+    "casm": "80831817441334371571b486fae65a167ceed8cdfb070977b8dc9c88e919cdfa",
+    "cert": "d0d24f113da93e79ee2e232326f4f3ee9c1b92b6a022e58446cdba823a36e53f"
   },
   "execution": {
     "verdict": "changed",

@@ -1,4 +1,7 @@
-"""Validate the two complete upstream fixture inventories with their pinned oracles."""
+"""Validate the complete Cairo 2.22.0 upstream fixture inventory with its pinned oracle.
+
+--legacy ORACLE_219 also validates the legacy 2.19.6 inventory (make legacy-2.19.6, not the gate).
+"""
 import argparse
 from pathlib import Path
 import subprocess
@@ -11,10 +14,14 @@ from _common import LEGACY_VERSION, REPO, UPSTREAM_VERSION  # noqa: E402
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    for name in ("rust", "hs", "checker", "current", "legacy", "reports"):
+    for name in ("rust", "hs", "checker", "current", "reports"):
         parser.add_argument("--" + name, type=Path, required=True)
+    parser.add_argument("--legacy", type=Path, help="also validate the legacy 2.19.6 inventory (not a release check)")
     args = parser.parse_args()
-    for version, oracle in [(UPSTREAM_VERSION, args.current), (LEGACY_VERSION, args.legacy)]:
+    profiles = [(UPSTREAM_VERSION, args.current)]
+    if args.legacy:
+        profiles.append((LEGACY_VERSION, args.legacy))
+    for version, oracle in profiles:
         with tempfile.TemporaryDirectory(prefix="hc-fixtures-") as folder:
             out = Path(folder) / "decoded"
             target = ["--target-cairo", version]

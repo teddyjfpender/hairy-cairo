@@ -1,0 +1,64 @@
+{
+  "format": "hc-forgery/sierra-casm/v1",
+  "class": "F-STACK",
+  "reject": "OBL-GLUE-STACK",
+  "operator": "resplit-call-results",
+  "case": "sint_ops",
+  "claimed": true,
+  "description": "statement 560 (function_call): the first cell of result 1 is claimed as                      the last of result 0",
+  "edits": [
+    {
+      "op": "set-cert",
+      "pointer": "/statements/560/branches/0/refs_out",
+      "from": [
+        [
+          {
+            "deref": {
+              "off": -2,
+              "reg": "ap"
+            }
+          }
+        ],
+        [
+          {
+            "deref": {
+              "off": -1,
+              "reg": "ap"
+            }
+          }
+        ]
+      ],
+      "to": [
+        [
+          {
+            "deref": {
+              "off": -2,
+              "reg": "ap"
+            }
+          },
+          {
+            "deref": {
+              "off": -1,
+              "reg": "ap"
+            }
+          }
+        ],
+        []
+      ]
+    }
+  ],
+  "base_sha256": {
+    "sierra": "e29d03e9c654fb7f466b09ede441202bfb9c29623e1d07e11bfa3cac2a39cf37",
+    "casm": "6d714b342a764113bddbbc9e90d8b0fff7c7ca66f3659eeeb38ad8ad3fed639c",
+    "cert": "6bcd1713a98faa48fea748eaa8211ba2ae78737aea22f68fa0435d468999fb6a"
+  },
+  "forged_sha256": {
+    "sierra": "e29d03e9c654fb7f466b09ede441202bfb9c29623e1d07e11bfa3cac2a39cf37",
+    "casm": "6d714b342a764113bddbbc9e90d8b0fff7c7ca66f3659eeeb38ad8ad3fed639c",
+    "cert": "e50b741b9516773470edebb1297b7c71fe3821784f04edfea7f778b1e1a1cb02"
+  },
+  "execution": {
+    "verdict": "same",
+    "how": "identical-casm"
+  }
+}

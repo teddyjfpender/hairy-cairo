@@ -1,5 +1,14 @@
 # Forgeries
 
+> **Release profile.** The release gate (`make conform`) derives the genuine precursor certificates
+> and the Sierra→CASM recipes in `sierra-casm/` from the Cairo 2.22.0 release corpus
+> (`build/targets/2.22.0/corpus`, pinned by `../profiles/2.22.0`). Genuine Sierra→CASM triples make
+> registry claims, and `hc-conform forgeries` passes upstream's gas metadata for the Sierra under
+> check to `hc-check --meta` as the verifier's input. `hc-hs cert-casm` emits no M0 certificate for a
+> program using `enum_match_v2`, so M0 mutants come from the corpus programs without it. The legacy
+> 2.19.6 recipes (`sierra-casm-2.19.6/`, baseline claims, from `make forge-legacy`) are replayed only
+> by `make legacy-2.19.6`. Counts and tables below describe the legacy 2.19.6 recipes unless stated.
+
 A forgery is an input a cheating or buggy compiler could hand the checker in the hope of having
 it accepted. Everything under this directory must be **rejected** by `hc-check`: the precursor
 certificates in `encoding/` and `envelope/` (exit status 1, together with mutants that

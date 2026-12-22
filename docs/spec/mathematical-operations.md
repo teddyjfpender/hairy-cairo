@@ -2,7 +2,7 @@
 
 The [coverage report](mathematical-operations-coverage.json) records the
 versioned rules, witnesses and remaining gaps for the pinned
-[Cairo 2.22.0 catalog](../../libfuncs/index.json). **167 of the 288 generic Sierra IDs**
+[Cairo 2.22.0 catalog](../../libfuncs/index.json). **179 of the 288 generic Sierra IDs**
 have at least one specialization with an exact Sierra result or result
 family, conditional CASM soundness and a constructive execution proof for
 the standalone CASM fragment. Each ID appears once across the four
@@ -10,14 +10,14 @@ disjoint groups below.
 
 | Evidence in this version | IDs |
 | --- | ---: |
-| Exact result or family, conditional CASM soundness and a standalone VM witness | 167 |
+| Exact result or family, conditional CASM soundness and a standalone VM witness | 179 |
 | Exact result or family and conditional CASM soundness, VM existence open | 0 |
-| Local families without this mathematical bridge | 118 |
+| Local families without this mathematical bridge | 106 |
 | Whole-program calls outside this operation model | 3 |
 
 An ID counts once even when several widths use one implementation.
 Coverage of one declaration leaves other specializations open. The
-121 IDs outside these rules can have other proofs, including existing
+109 IDs outside these rules can have other proofs, including existing
 CASM refinement theorems. The catalog determines the denominator only.
 The version and counts above apply to the pinned 2.22.0 catalog. A corpus
 case from a different release does not establish coverage of that release.
@@ -85,7 +85,9 @@ name and reject out-of-range literals and field-zero divisors. Unknown
 declarations and a missing producer proof count as gaps.
 
 `make assurance-coverage` checks all 100 reference programs and all 100
-native compilations per release. The per-program `operations` entries
+native compilations of the 2.22.0 release profile. 2.19.6 figures in this
+chapter are legacy measurements (`make legacy-2.19.6`); 2.19.6 is no longer
+part of the release gate and is pending removal. The per-program `operations` entries
 in `build/conform/metered-coverage.json` retain the rows and the full
 backend bindings. The report retains the exact native Sierra text because
 native declaration IDs can differ from the reference. For the pinned
@@ -100,8 +102,8 @@ invocations and the declarations they reference before changing these pins.
 
 | Profile | Reference invocations covered across 100 programs | Native invocations covered across 100 programs |
 | --- | ---: | ---: |
-| 2.19.6 | 21,134 of 25,086 | 21,588 of 25,540 |
-| 2.22.0 | 21,025 of 24,915 | 21,523 of 25,397 |
+| 2.19.6 | 22,607 of 25,086 | 23,061 of 25,540 |
+| 2.22.0 | 22,739 of 24,915 | 23,234 of 25,397 |
 
 An invocation counts once per static Sierra statement. Returns are
 excluded. The denominator includes control flow, storage operations and
@@ -123,7 +125,7 @@ the external declarations are fixed by the verifier for this file.
 
 ## Statement-level proof obligations
 
-The `hc-check/operation-coverage/v2` diagnostic includes an ordered list
+The `hc-check/operation-coverage/v3` diagnostic includes an ordered list
 of `[statement, label]` pairs under `obligations`. A statement may need
 several premises. For example, the runtime return, gas computation and
 range check on a single invocation have different meanings. Statements
@@ -285,6 +287,230 @@ Per release, the reference route covers 549 of 587 refunds (246 zero
 and 303 positive). The native route covers 546 of 586 (245 zero and
 301 positive). Runtime-priced sites remain open. Every original
 `gas_metadata` premise stays visible to release preflight.
+
+## Whole-program gas composition
+
+The local gas theorems above leave `gas_metadata` open. Nothing in them
+ties the charges at different statements into one execution.
+[Gas/Compose.lean](../../checker/HairyCairoChecker/Gas/Compose.lean)
+discharges that premise for whole programs with the ledger in
+[Gas/Ledger.lean](../../spec/HairyCairoSpec/Gas/Ledger.lean).
+
+The checker computes which variable owns the gas counter at every
+statement reachable from a function entry. It then decides the ledger's
+local conditions at each such statement. It checks them against the
+Sierra meaning `strictMeaning p md`, and against the solver's graph and
+solution retained by `Math.Redeposit.Pricing`. The conditions are:
+
+* An invocation either leaves the owner untouched and fits its fee into
+  the wallet difference, or moves the counter through one of
+  `store_temp`, `rename`, `store_local`, `get_available_gas`,
+  `get_unspent_gas`, `withdraw_gas` or `redeposit_gas` (constant or
+  runtime-priced), or `withdraw_gas_all`. Each of these has a `Delta`
+  lemma in [Gas/Deltas.lean](../../spec/HairyCairoSpec/Gas/Deltas.lean).
+* A call passes the owner through the callee's single gas parameter and
+  return slot, or leaves it untouched for a callee without gas.
+* A return returns the owner in the function's gas slot.
+
+`Gas.Sound.costed` composes these conditions over every returning
+execution, including recursive ones. The returned counter plus the
+modelled cost `s` does not exceed the entry counter plus the entry
+wallet, and `s ≥ 0`. Here `s` is the sum of the solver's fees along the
+branches taken, callees included. It is an index of the `Costed`
+derivation, not a free witness. `Gas.Sound.reach` covers every finite
+prefix, including runs that panic or never return. At every
+`gas_metadata` site that a prefix reaches, the counter `g` satisfies
+`g + wallet < 2^64`. So a refund cannot wrap, an unspent reading fits,
+and a withdrawal meets its typing precondition `g < 2^128`. The
+precondition is `counter + wallet(entry) < 2^64`. Every entry wallet is
+checked to be below `2^64`, so the precondition can be satisfied.
+
+**Builtin tokens.** Upstream also charges builtins in their own cost
+tokens (Pedersen, Poseidon, Bitwise, EcOp, AddMod, MulMod, RangeCheck96).
+A runtime-priced withdrawal or refund moves the counter by
+`k + Σ count · price`, with the counts from the solver and the prices
+read at run time from the `BuiltinCosts` table, whose pointer the runner
+stores after its `ret`
+([Gas/Tokens.lean](../../spec/HairyCairoSpec/Gas/Tokens.lean),
+`charge_eq`). The ledger is priced accordingly. The checker computes a
+token wallet `tw(i, j)` for every statement and token (proposed by
+relaxation, then decided). For a run context, the ledger's wallet is
+`w(i) + Σ price_j · tw(i, j)` and a branch's fee is
+`base + Σ price_j · tokFee(i, b, j)`. A builtin record libfunc's token
+fee is one instance of its token; every other libfunc's is zero. The
+decided token conditions are componentwise. A branch's token fee plus
+its token transfer plus its target's token wallet fits the statement's
+token wallet. A priced withdrawal credits its counts on success, and a
+priced refund debits them. A call fits the callee's and the
+continuation's token wallets, and token wallets are nonnegative. A loop
+that writes builtin records its withdrawals do not pay for has no
+finite token wallet and is refused. A priced refund or unspent reading
+must have its counts within the site's token wallet, which makes the
+refunded amount fit the priced wallet.
+
+`withdraw_gas_all` reads the price table from its third argument. Its
+`Delta` lemma needs that argument to hold the runner's table pointer.
+The ledger carries *pinned* variables for this, an invariant alongside
+the counter. They are produced by `get_builtin_costs`, copied by
+`store_temp`, `rename` and `dup`, and passed to a callee's `BuiltinCosts`
+parameter only from pinned arguments. A `withdraw_gas_all` whose table
+is not pinned is refused.
+
+The operation report carries the outcome under `gas_composition`. A
+discharged receipt cites `HairyCairoChecker.Gas.Compose.Composed.discharges`.
+It also lists the program's `gas_metadata` obligations in order, the
+Sierra, metadata and tariff digests, and every entry as
+`[entry, Const wallet, seven token wallets]`. It states the priced
+precondition and `price_cap`, the price below which every entry bound
+is checked to be satisfiable. Release
+preflight removes a program's `gas_metadata` row only when such a
+receipt validates and covers every one of that program's sites. The
+`obligations` list itself is unchanged. An open receipt records its
+refusal.
+
+**Gas reserves (a second ledger account).** `gas_reserve_create` sets a
+runtime amount aside from the counter into a `GasReserve` value and
+`gas_reserve_utilize`, which lowers to a field addition, adds it back.
+The ledger (`Layout.res`, `Gas.resVal`) keeps the live reserve as a
+second account: every bound is on the counter plus the reserve.
+[Gas/Reserve.lean](../../spec/HairyCairoSpec/Gas/Reserve.lean) proves
+the conservation law: a successful create moves the amount from the
+counter to the reserve (`delta_reserve_ok`), a failed one moves nothing
+(`delta_reserve_fail`), and utilize returns at most the reserve to the
+counter (`delta_reserve_utilize`). `Gas.resFlow` carries the account
+across steps. The checker tracks at most one live reserve per statement,
+none at function and callee entries. A reserve passed anywhere else, or
+across a call, leaves the account, which only lowers the total. A
+utilize whose second argument is not the live reserve is refused. The
+amount needs no static wallet and no assumption. A discharged receipt
+for a program that creates a reserve lists the statements holding one
+in `reserve_sites`; the gate requires the field exactly when the program
+invokes `gas_reserve_create`, and requires it to contain each creation's
+success target. F-GAS-COMPOSE also runs on `boxed_enum_gas`.
+
+**Dictionary squashes (not composed).** `felt252_dict_squash` returns
+the counter increased by a refund of `4050` per repeated access, which
+upstream prepays at each dictionary access.
+[Gas/Squash.lean](../../spec/HairyCairoSpec/Gas/Squash.lean) bounds that
+refund by the dictionary's entry count, by induction over the squash
+loop: with `n` access records, as registered in the segment arena, the
+returned counter is at most the counter handed in plus `4050 · (n - 1)`
+(`squash_refund_le`, `dictSquash_gas_le`). The composition does not use
+this bound yet. It would also need a dictionary account carrying the
+prepaid credit from `felt252_dict_new` through every access, call and
+join, segment-arena reads in the ledger's level, and a tariff for the
+squash fragment, whose step count is dynamic (and the tariff check still
+refuses `SegmentArena`). The checker refuses squashes that consume the
+counter, and functions with more than one gas parameter.
+
+**Syscalls (opaque calls, opt-in host contract).** A Starknet syscall
+hands the counter to the OS and reads back whatever gas the OS wrote
+into the System segment (`Sierra.syscallFrame`, slot 0 to slot 0 on
+both branches). The VM proof does not bound that value. The ledger
+treats the syscall as an opaque call: its static fee is charged from the
+wallet, as for any statement, and its counter must not increase. The
+last fact is the named host contract **STARKNET-SYSCALL-GAS-HOST**
+(`HairyCairoSpec.Gas.SyscallGasHost` in
+[Gas/Host.lean](../../spec/HairyCairoSpec/Gas/Host.lean)): at every
+syscall invocation an execution reaches from the entry, the record it
+reads at the System pointer it passes has response gas at most the
+request gas, so the OS's own cost is paid from the gas handed over.
+Look-alike cells elsewhere in memory are not constrained. The ledger's
+`Sound L H R` is indexed by a prefix-closed set `R` of states
+(`Gas.Closed`), and a counter-moving relation need only satisfy its
+`Delta` on inputs read at a state of `R` (`Gas.Seen`);
+`Composed.discharges` takes `R` to be the states reached from the entry.
+`Gas.delta_syscall` derives the syscall's `Delta` from its
+per-invocation form `HostBound`. It is a hypothesis, not an axiom:
+`Composed.discharges` takes
+`c.host = true → SyscallGasHost (strictMeaning p md) H f.entry V` and
+`Composed.sound` the same bound at the states of `R`, where `c.host` says the
+composition domain contains a syscall (`hostSites`). For a program
+without syscalls the hypothesis is vacuous and the receipt is
+unchanged. A program with syscalls gets the distinct status
+`discharged-assuming-host`, with `host_assumption`
+`STARKNET-SYSCALL-GAS-HOST`, `host_predicate`, `host_contract` and
+`host_sites`, the syscall statements, which the gate checks against the
+program. Release preflight counts such a row only when the owner opts in
+with the trust-policy id `starknet_os.syscall_gas`
+(`--assume starknet_os.syscall_gas`, `HC_ASSUME=starknet_os.syscall_gas` for
+`make production-preflight`). It reports these rows separately either
+way. An unconditional receipt for a program with syscalls is malformed.
+
+The composition theorem is about the solver's modelled costs. A receipt
+is discharged only when the machine does not outrun that model
+(OBL-LF-COST), decided by
+[Gas/Tariff.lean](../../checker/HairyCairoChecker/Gas/Tariff.lean) for
+every statement of the composition domain and every branch of it:
+
+* The CASM is the fragment the kernel checked (`compAt`). Its worst-case
+  step count, including a helper's `call` and `ret`, bounds every run
+  through that branch (`Impl.build_sound`, `Compiled.Realizes.outcome`).
+* The range checks are the branch's advance of the declared range-check
+  pointer. `Tariff.Tariffed.within` proves that the run's output holds the
+  entry pointer plus that advance. A fragment with no declared base (and
+  `rcUses = 0`) is counted as consuming none; that it advances no
+  range-check pointer it receives is assumed and named in
+  `lf_cost_scope`.
+* `100 · steps + 70 · range checks + 10 · holes` must not exceed the
+  solver's constant for that branch. The hole term comes from Sierra, not
+  from the tariff: `alloc_local` adds its type's size, `store_local`
+  subtracts it and `branch_align` adds its `ap` padding.
+* A `function_call` row must charge at least the two steps of `call` and
+  the callee's `ret`. This is a decided condition on the row, not part of
+  `Tariffed.within`.
+* The composition's token fee at each statement must equal the token
+  fee of the implementation the kernel checked (`TokAgree`: both sides
+  are the same function of the implementation, so this only rules out
+  the source and the kernel instance disagreeing). `Tariff.Tariffed.records`
+  proves that a builtin record libfunc's relation, which its CASM
+  refines, advances the builtin pointer by exactly one record. That no
+  other implementation writes Pedersen, Poseidon, Bitwise or EcOp records
+  is assumed from upstream's libfunc signatures. The receipt names this
+  assumption in `lf_cost_scope`. `u128_byte_reverse` and
+  `ec_state_add_mul`, which write such records outside the model, are
+  refused by a fixed denylist, not by a generic check of which builtin
+  pointers a fragment advances.
+* Fragments with a dynamic step account, statements without a kernel
+  fragment and programs that declare builtins whose tokens are not priced
+  here (RangeCheck96, AddMod, MulMod, SegmentArena) are refused. `System`
+  is admitted only when the composition already relies on
+  STARKNET-SYSCALL-GAS-HOST. The caller's CASM for a syscall is measured
+  like any fragment, and the OS's side is covered by that contract.
+
+Holes are memory, not steps or builtin instances. The hole term only
+moves the model's charge for a local cell from the `store_local` that
+fills it to the `alloc_local` that reserved it. That the hole terms of an
+execution sum to at least zero is a property of the cost model and of
+Sierra's linear `Uninitialized` type. It is not proved. The receipt names
+it in `lf_cost_scope`.
+
+`Tariffed.within` and `Composed.discharges` are separate theorems, cited
+side by side by the receipt; no Lean statement composes them into a bound
+on an execution's total machine cost.
+
+A discharged receipt carries `lf_cost` `ok`, `lf_cost_theorem`
+`HairyCairoChecker.Gas.Tariff.Tariffed.within` and that scope. Where a
+branch exceeds its tariff the receipt is open with an `OBL-LF-COST`
+reason, and the release gate requires `lf_cost` `ok` for discharge.
+`tools/check_registry_forgeries.py` (F-GAS-COMPOSE) lowers each regular
+branch constant of `loop_sum` by one hole. Every edit the metadata check
+cannot see must leave the receipt open with `OBL-LF-COST`.
+
+Measured on Cairo 2.22.0 through the release gate's `premise_gaps`, on
+the reference and native routes with the same results, 54 programs have
+gas sites (53 `gas_metadata` rows per route before composition). 38
+discharge unconditionally: 29 under the constant cost model, eight more
+with the priced ledger (`bitwise_u256`, `gas_with_builtins`, `hash_mix`,
+`merkle_claim`, `pedersen_hash`, `poseidon_hash`, `shifts_pow2`,
+`u256_checked_math`) and `boxed_enum_gas` with the reserve account. The
+count includes `gas_balance`, which its paired source proof already
+accounts for. Nine syscall programs are `discharged-assuming-host`. With
+the opt-in off (the default) 16 rows remain per route; with
+`--assume starknet_os.syscall_gas`, 7. Still open: the six dictionary programs
+(`account_multisig`, `dict_entry`, `dict_felt`, `erc20_allowance`,
+`erc20_transfer`, `tx_nonce_hash`) and `keccak_u256` (`u128_byte_reverse`,
+OBL-LF-COST).
 
 ## Felt array descriptors and ownership
 
@@ -451,13 +677,51 @@ traces the actual incoming slots through every predecessor, including
 joins. Its proof stops at a matching parameter or a checked producer
 signature. A producer's behavior still needs its own proof.
 
+When the exact tree refuses a type, the packet route tries the layout
+domain (`opaqueShape`, `layoutRule`). It decomposes only `Struct` and
+`Enum` nodes, the only nodes that `record` and `inject` read. Every other
+declared type is an opaque leaf. Its width comes from the checker's own
+upstream size table and its permissions from the declared flags. A
+decomposed node recomputes its width, storability, droppability, copy
+flag and zero size from its members, and must agree with both tables.
+Each operation checks its own permission at the root:
+[`layoutRule_permitted`](../../checker/HairyCairoChecker/Math/CompositeShape.lean)
+proves that a store, drop or copy needs the operand's declared
+permission. [`layout_law`](../../checker/HairyCairoChecker/Math/Composite.lean)
+proves that `Fits` is the only guard the packet law needs, so the exact
+tree's nonzero-width and linear-snapshot guards are not required there.
+An opaque leaf's declared flags are not recomputed by the checker. They
+only decide which specializations are admitted. The packet law is the
+same for every flag value.
+This domain does not remove anything else. Layout-domain rows still need
+the complete receipt, the physical placement and the nominal source
+closure, so they cover `Uninitialized`, dictionary, builtin-cost and
+handle operands only as raw cells. The producer inventory also names
+`alloc_local`, `store_local`, `get_builtin_costs`, `hades_permutation`,
+`felt252_dict_new` and `felt252_dict_entry_finalize` as typed boundaries,
+each with its exact builder. An unboxed `enum_match_v2` whose arms are
+outside the exact tree uses the same domain for its arm slots.
+
+The domain is not receipt-free. A declaration-only layout family for
+packet operations would accept the producer and parameter substitutions
+that the [controls](../../tools/check_composite.lean) must refuse. The
+[held-out test](../../tools/check_generic_packets.lean) withholds the
+independent store rules and recovers every single-field result store
+through the packet route with the same version, never without a receipt.
+It also covers `store_temp<Felt252Dict<u128>>` and
+`drop<Uninitialized<felt252>>` only through the layout domain, and
+refuses revoked permissions, widened sizes, empty permission tables and
+the same operation on another opaque type of the same width.
+
 The [bridge](../../spec/HairyCairoSpec/Refine/MathComposite.lean)
 proves the grouped Sierra result, all exit effects for the actual
 compiled fragment under its setting, and a standalone execution on
 a canonical frame. [`packet_at`](../../checker/HairyCairoChecker/Math/Coverage.lean)
 recovers the receipt, position and derivation used to award coverage.
-The [controls](../../tools/check_composite.lean) check 453 reference and
-456 native sites in six programs per release. They also change nominal
+The [controls](../../tools/check_composite.lean) check 456 reference and
+457 native sites in six programs on 2.22.0. Ten one-cell `store_temp`
+sites that a packet once covered now have a direct movement rule over
+the opaque Box domain. They also change nominal
 inputs without changing the physical layout. Across all 100 programs
 these rules add 2,937 reference and 2,950 native sites for 2.19.6 and
 2,930 reference and 2,947 native sites for 2.22.0. The new
@@ -850,7 +1114,111 @@ input. Construction is deferred and matching executes one instruction.
 padding, selector and type substitutions. Including general composite
 constructors, the reference reports cover 1,096 constructors on 2.19.6
 and 1,093 on 2.22.0, plus 111 matches on each release.
-Boxed, snapshot and multiway matches remain open.
+Boxed and legacy snapshot matches remain open.
+
+## Receipt-free layout families
+
+[Layout.lean](../../checker/HairyCairoChecker/Math/Layout.lean) adds a
+third route to `Coverage.classify`, after the independent rules and before
+the packet route. A `Family` names its generic IDs, its rules version, a
+layout type recovered from the declaration, a decidable admission and a
+meaning. The family's `agree` theorem proves the meaning once for every
+layout. At an invocation the checker only evaluates admission, and
+`Layout.complete` turns an admitted layout into the meaning. Admission
+uses the program, the declaration and the builder context. It never uses
+the kernel report, the producer graph or a source proof, so a family row
+makes no claim about the provenance of its operands.
+
+[Dispatch.lean](../../checker/HairyCairoChecker/Math/Dispatch.lean) is
+the first family. It covers `enum_match_v2` on any unboxed enum, or the
+modern snapshot spelling, whose whole type tree `Composite.shape`
+recomputes, with any number of arms. An unboxed enum outside the exact
+tree uses the layout domain (`Composite.opaqueShape`) for its arm slots;
+a snapshot input still needs the exact tree. The layout is the ordered list of arm
+types and widths. Payloads are opaque raw cells, the inactive prefix is
+arbitrary, and no payload validity, heap ownership or typing follows. The
+standalone frame uses jump offset 1000 for the one- and two-arm builders
+and the program's own table words for the binary tree. One sparse trace
+per arm is replayed and lifted to every body by `InspectTrace.construct`.
+The row reports `hc-math/enum/v1`, the version the packet route already
+uses for raw constructors.
+
+`Coverage.classifyWith` withholds named independent rules or family keys
+for tests, and `Coverage.classify_eq` proves the production classifier
+is the empty withholding by `rfl`. The [held-out control](../../tools/check_generic_ops.lean)
+withholds the typed Option-like enumeration rule and the dispatch family:
+the Option-like `enum_match_v2` declarations in `struct_option` and
+`tuple_struct` become uncovered. Restoring only the dispatch family covers
+them again with the identical version, and mutated size, permission and
+type tables are refused. [test_generic_ops.py](../../tools/test_generic_ops.py)
+pins the counts. The same file exercises the family template from
+[Construct.lean](../../checker/HairyCairoChecker/Source/Construct.lean):
+`derive_family` follows a builder's code and discharges each side
+condition with `hc_side`, and `Construct.repeat` names width-indexed blocks.
+
+## Fixed-layout families
+
+[Direct.lean](../../checker/HairyCairoChecker/Math/Direct.lean) is the
+template for builders with a direct lowering. A `Direct.Rule` gives the
+names, version, layout, a decidable nominal check, an arithmetic side
+condition, the registry implementation and its relation, and five small
+facts: determinism (only for `exact` rules), the input domain, an
+inhabitant, totality of the executable evaluator and a law in integers.
+`Direct.agree` is proved once for every rule. The refinement of every
+built fragment comes from `Impl.direct_sound`, which quantifies over every
+input reference list and relative target, so FP/AP offsets, range-check
+cells and buffer offsets and displacements are all covered. Per site the
+checker evaluates only the nominal check, the side condition and agreement
+with the real registry. [DirectRun.lean](../../checker/HairyCairoChecker/Math/DirectRun.lean)
+turns one concrete frame into a standalone execution: `derive_family`
+follows the builder output and the generic theorem supplies the outcome
+and the law.
+
+| Family | Generic IDs | Version | Admitted layouts | Law |
+| --- | --- | --- | --- | --- |
+| [Trim](../../checker/HairyCairoChecker/Math/Trim.lean) | `bounded_int_trim_max`, `bounded_int_trim_min` | `hc-math/bounded-trim/v1` | range `[lo, hi)`, `-2^128 ≤ lo < hi ≤ 2^128` | branch 0 exactly at the trimmed end, otherwise the operand in the remaining interval |
+| [Withdraw](../../checker/HairyCairoChecker/Math/Withdraw.lean) | `withdraw_gas` | `hc-math/withdraw/v1` | constant metadata charge `k < 2^128`, no token counts | branch 0 exactly when `k ≤ g`, remainder `g - k` |
+| [MulVerify](../../checker/HairyCairoChecker/Math/MulVerify.lean) | `u128_mul_guarantee_verify` | `hc-math/mul-guarantee/v1` | ordinary verifier | exactly the guarantees with `a * b = hi * 2^128 + lo`, pointer + 9 |
+| [MulWitness](../../checker/HairyCairoChecker/Math/MulWitness.lean) | `u128_guarantee_mul` | `hc-math/mul-witness/v1` | ordinary producer, raw (`exact := false`) | output shape only; the limbs are hint cells until verification |
+| [ArrayRead](../../checker/HairyCairoChecker/Math/ArrayRead.lean) | `array_pop_front`, `array_snapshot_pop_front`, `array_pop_front_consume`, `array_get`, `array_len` | `hc-math/array-read/v1` | any element width `n` from the size table; `array_len` only for `n = 1` | the Sierra descriptor relation: pop branch 0 exactly when `a ≠ b` with `[a + n, b]` and a box at `a`; get advances RC by one and boxes `a + i * n` in range; len `b - a` |
+
+[HeapDirect.lean](../../checker/HairyCairoChecker/Math/HeapDirect.lean) is
+the same template for direct builders whose relation reads the run's
+write-once memory. The domain, totality (for some allocation choice) and
+law are stated per heap and `HeapDirect.agree` is proved once; the
+refinement is `Compiled.ImplementsH` from `Impl.direct_sound`.
+
+| Family | Generic IDs | Version | Admitted layouts | Law |
+| --- | --- | --- | --- | --- |
+| [Box](../../checker/HairyCairoChecker/Math/Box.lean) | `unbox`, `into_box` | `hc-math/box/v1` | any payload width `n` from the size table; raw (`exact := false`, the `into_box` pointer is the allocation hint's choice) | `unbox` returns exactly the `n` cells at the pointer; `into_box` returns a pointer addressing exactly the `n` input cells (address one when empty) |
+
+The array family states pointer arithmetic on the two-cell descriptor
+only. It makes no claim about segment contents, descriptor well-formedness
+or ownership. `array_new` and `array_append` stay with the exact
+`hc-math/array/v1` felt252 rule: `tools/check_array_math.lean` requires
+that every other `array_new` and `array_append` declaration stays
+uncovered, so a wider allocation or append needs a reviewed change to that
+control. `const_as_box` and `local_into_box` lower through helpers and are
+not part of the box family.
+
+[Narrowed](../../checker/HairyCairoChecker/Math/Narrowed.lean) proves the
+same template for `downcast` (any `Impl.downcast F T` with
+`0 < T < F ≤ 2^128`, branch `x < T`, pointer + 1) but is deliberately not
+in `Coverage.families`: `downcast` rows still require the checked receipt,
+and `tools/check_narrowing.lean` keeps rejecting a receipt-free downcast
+row. Applying it needs a separate rules version and a reviewed change to
+that control.
+
+None of these rows claims operand provenance, a value for cells outside
+the Sierra outputs, deferred or external settlement, or, for
+`withdraw_gas`, that the charge is the right one (`gas_metadata`).
+Runtime-priced withdrawals, `withdraw_gas_all`, builtin records,
+`u256_safe_divmod`, `const_as_box`, `local_into_box` and wider
+`array_new`/`array_append` remain open. [check_generic_ops.lean](../../tools/check_generic_ops.lean)
+also withholds the trim and withdrawal families: the trim declarations
+in `small_checks` and `mutual_recursion` and the withdrawal in `loop_sum`
+become uncovered and return with the same version, while an empty type
+table, a wrong name, a missing metadata charge or token counts are refused.
 
 ## What the checker establishes
 

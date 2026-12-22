@@ -1,0 +1,31 @@
+{
+  "format": "hc-forgery/sierra-casm/v1",
+  "class": "F-REFS",
+  "reject": "OBL-GLUE-REFS",
+  "operator": "perturb-refs-out",
+  "case": "serde_roundtrip",
+  "claimed": true,
+  "description": "statement 542 (store_temp) branch 0: result 0 cell 0 claimed at offset 0 instead of -1",
+  "edits": [
+    {
+      "op": "set-cert",
+      "pointer": "/statements/542/branches/0/refs_out/0/0/deref/off",
+      "from": -1,
+      "to": 0
+    }
+  ],
+  "base_sha256": {
+    "sierra": "cbab07c50eee16d25cf8c6239fa0a1e82160693247af20bb0ebea77c3fcefd76",
+    "casm": "8eb0a90bf658bf6a87cf86441342049b21a2126adeddd2b8012b65d97d9d82d7",
+    "cert": "0e7215a170d4db23e870873ab0f1dcf727ec9833380c2bf58887bc98c54ce5df"
+  },
+  "forged_sha256": {
+    "sierra": "cbab07c50eee16d25cf8c6239fa0a1e82160693247af20bb0ebea77c3fcefd76",
+    "casm": "8eb0a90bf658bf6a87cf86441342049b21a2126adeddd2b8012b65d97d9d82d7",
+    "cert": "d7b54bc0bc8e36c8c861eef2f0b37e68f7da63d42457f663e6dcd1df5dcd3014"
+  },
+  "execution": {
+    "verdict": "same",
+    "how": "identical-casm"
+  }
+}

@@ -112,16 +112,17 @@ def check(t):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    for name in ("oracle", "legacy", "checker"):
+    for name in ("oracle", "checker"):
         parser.add_argument(name, type=Path)
+    parser.add_argument("--legacy", type=Path, help="also check the legacy 2.19.6 profile (not a release check)")
     parser.add_argument("--report", type=Path)
     args = parser.parse_args()
     controls, lexical_errors, rows = [], [], []
+    profiles = [(UPSTREAM_VERSION, args.oracle, CORPUS, PROFILE)]
+    if args.legacy:
+        profiles.insert(0, (LEGACY_VERSION, args.legacy, HISTORICAL, HISTORICAL))
     with tempfile.TemporaryDirectory(prefix="hc-cert-shape-") as tmp:
-        for version, oracle, root, pins in (
-            (LEGACY_VERSION, args.legacy, HISTORICAL, HISTORICAL),
-            (UPSTREAM_VERSION, args.oracle, CORPUS, PROFILE),
-        ):
+        for version, oracle, root, pins in profiles:
             manifest = {name: digest for digest, name in (s.split("  ", 1) for s in
                         (pins / "MANIFEST.sha256").read_text().splitlines())}
             t = Trial(oracle, args.checker, version, root, manifest, "recursion_fib", Path(tmp), rows, controls)

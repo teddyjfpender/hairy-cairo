@@ -1,0 +1,29 @@
+{
+  "format": "hc-forgery/sierra-casm/v1",
+  "class": "F-BIND",
+  "reject": "OBL-GLUE-INSTANCE",
+  "operator": "bind-other-programs",
+  "case": "i8_math",
+  "claimed": true,
+  "description": "the certificate of i8_math presented with the Sierra and CASM of insertion_sort",
+  "edits": [
+    {
+      "op": "swap-programs",
+      "with": "insertion_sort"
+    }
+  ],
+  "base_sha256": {
+    "sierra": "e87cef8f474e03483e293f5e0d46c54276d61626666b1922880ae07d1eb0e7b1",
+    "casm": "9d4423b1f9beb60b4ff5c441e9a023d392c10c348f76b3e9f3062f5a2c397ca7",
+    "cert": "34b76845c82f9c6eecb32174bcef5e59441d0e881609fcc6dbe8d707c6ad833e"
+  },
+  "forged_sha256": {
+    "sierra": "8840d24cf3105bba4e5cb51d2dd681087fc2b4e2f582d7907ad4a633989c2910",
+    "casm": "2a345e65933e6f41a89c32b4d23e574e870bb5c3ffe1557798ce8b7cd3d6070d",
+    "cert": "34b76845c82f9c6eecb32174bcef5e59441d0e881609fcc6dbe8d707c6ad833e"
+  },
+  "execution": {
+    "verdict": "not-run",
+    "how": "programs-swapped"
+  }
+}

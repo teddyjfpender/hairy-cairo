@@ -21,7 +21,7 @@ structure Semantics (Program Input Observation : Type) where
   /-- Every honest success is a possible observation. -/
   honest_possible : ∀ {p i o}, honest p i (some o) → possible p i o
 
-variable {A B C I O : Type}
+variable {A B C I J O V : Type}
 
 /-- A program has an honest execution at every admitted input and no honest execution
 gets stuck. `I` is fixed externally and must represent the entire declared domain. -/
@@ -99,6 +99,79 @@ theorem Preserves.unique (h : Preserves s t a b) (i : I)
     (det : ∀ x y, s.possible a i x → s.possible a i y → x = y)
     {x y : O} (hx : t.possible b i x) (hy : t.possible b i y) : x = y :=
   det x y (h.reflect i x hx) (h.reflect i y hy)
+
+/-- The same program at reindexed inputs. An entry point is one use: its input type maps into
+the input type of the whole artifact. -/
+def Semantics.comap (s : Semantics A I O) (g : J → I) : Semantics A J O where
+  admissible := s.admissible
+  possible a j := s.possible a (g j)
+  honest a j := s.honest a (g j)
+  honest_possible h := s.honest_possible h
+
+/-- The same program seen through a fixed reader. Whoever owns the policy owns the reader. A
+stuck honest execution stays stuck. -/
+def Semantics.map (s : Semantics A I O) (f : O → V) : Semantics A I V where
+  admissible := s.admissible
+  possible a i v := ∃ o, s.possible a i o ∧ f o = v
+  honest a i
+    | some v => ∃ o, s.honest a i (some o) ∧ f o = v
+    | none => s.honest a i none
+  honest_possible := fun ⟨o, run, eq⟩ => ⟨o, s.honest_possible run, eq⟩
+
+/-- The same program seen through a reader that also knows the input. `map` is the case where it
+ignores the input. -/
+def Semantics.through (s : Semantics A I O) (f : I → O → V) : Semantics A I V where
+  admissible := s.admissible
+  possible a i v := ∃ o, s.possible a i o ∧ f i o = v
+  honest a i
+    | some v => ∃ o, s.honest a i (some o) ∧ f i o = v
+    | none => s.honest a i none
+  honest_possible := fun ⟨o, run, eq⟩ => ⟨o, s.honest_possible run, eq⟩
+
+/-- Two meanings with the same clauses are equal, so one may replace the other in any claim. -/
+theorem Semantics.ext {s t : Semantics A I O} (legal : ∀ a, s.admissible a ↔ t.admissible a)
+    (possible : ∀ a i o, s.possible a i o ↔ t.possible a i o)
+    (honest : ∀ a i o, s.honest a i (some o) ↔ t.honest a i (some o))
+    (fails : ∀ a i, s.honest a i none ↔ t.honest a i none) : s = t := by
+  obtain ⟨_, _, h, _⟩ := s
+  obtain ⟨_, _, k, _⟩ := t
+  obtain rfl := funext fun a => propext (legal a)
+  obtain rfl := funext fun a => funext fun i => funext fun o => propext (possible a i o)
+  obtain rfl : h = k := funext fun a => funext fun i => funext fun o => propext (by
+    cases o with
+    | none => exact fails a i
+    | some o => exact honest a i o)
+  rfl
+
+/-- Preservation holds on every nonempty family of inputs. -/
+theorem Preserves.comap (h : Preserves s t a b) (g : J → I) (one : Nonempty J) :
+    Preserves (s.comap g) (t.comap g) a b :=
+  ⟨⟨one, h.source.legal, fun j => h.source.total (g j), fun j => h.source.safe (g j)⟩, h.legal,
+    fun j => h.safe (g j), fun j => h.reflect (g j), fun j => h.realize (g j)⟩
+
+/-- Preservation survives any common reader of the observations. -/
+theorem Preserves.map (h : Preserves s t a b) (f : O → V) :
+    Preserves (s.map f) (t.map f) a b := by
+  refine ⟨⟨h.source.inhabited, h.source.legal, ?_, h.source.safe⟩, h.legal, h.safe, ?_, ?_⟩
+  · intro i
+    obtain ⟨o, run⟩ := h.source.total i
+    exact ⟨f o, o, run, rfl⟩
+  · rintro i _ ⟨o, run, eq⟩
+    exact ⟨o, h.reflect i o run, eq⟩
+  · rintro i _ ⟨o, run, eq⟩
+    exact ⟨o, h.realize i o run, eq⟩
+
+/-- The same for a reader that knows the input. -/
+theorem Preserves.through (h : Preserves s t a b) (f : I → O → V) :
+    Preserves (s.through f) (t.through f) a b := by
+  refine ⟨⟨h.source.inhabited, h.source.legal, ?_, h.source.safe⟩, h.legal, h.safe, ?_, ?_⟩
+  · intro i
+    obtain ⟨o, run⟩ := h.source.total i
+    exact ⟨f i o, o, run, rfl⟩
+  · rintro i _ ⟨o, run, eq⟩
+    exact ⟨o, h.reflect i o run, eq⟩
+  · rintro i _ ⟨o, run, eq⟩
+    exact ⟨o, h.realize i o run, eq⟩
 
 /-- A pure, context-independent literal, for a language of closed expressions with
 no further observable effects. Whole-program cost and effect preservation are separate. -/

@@ -524,4 +524,24 @@ theorem demo_blake :
       noBlake demoTable = true := by
   decide
 
+/-- The trust-policy contracts about memory (`tools/trust-policy.json`, default off).
+`program_write_fresh` assumes only the first. -/
+inductive AllocatorId where
+  /-- The Cairo VM segment model after relocation, `HairyCairoSpec.Trust.AllocatorContract`. -/
+  | segments
+  /-- Pointers stay in the segment they were made for, `HairyCairoSpec.Trust.SegmentProvenance`. -/
+  | provenance
+  /-- What a caller hands to the entry function, `HairyCairoSpec.Trust.EntryContract`. -/
+  | entry
+  /-- What a caller checks about dictionaries, `HairyCairoSpec.Trust.ArenaCondition`. -/
+  | arena
+  deriving DecidableEq, Repr
+
+/-- Public identifier of each memory contract, as `tools/trust-policy.json` declares it. -/
+def AllocatorId.label : AllocatorId → String
+  | .segments => "alloc.segments"
+  | .provenance => "alloc.provenance"
+  | .entry => "alloc.entry"
+  | .arena => "arena.validated"
+
 end HairyCairoChecker.V1.Write

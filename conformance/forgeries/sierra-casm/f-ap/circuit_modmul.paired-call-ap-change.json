@@ -5,7 +5,7 @@
   "operator": "paired-call-ap-change",
   "case": "circuit_modmul",
   "claimed": true,
-  "description": "statement 78 (function_call): ap change claimed one larger than the callee's, and the code after it compiled to match",
+  "description": "statement 61 (function_call): ap change claimed one larger than the callee's, and the code after it compiled to match",
   "edits": [
     {
       "op": "set-word",
@@ -82,30 +82,30 @@
     {
       "op": "set-word",
       "pc": 201,
-      "from": "5201798304953827276",
-      "to": "5201798304953827275"
+      "from": "5201798304954023884",
+      "to": "5201798304954023883"
     },
     {
       "op": "set-word",
       "pc": 204,
-      "from": "5201798296363892682",
-      "to": "5201798296363892681"
+      "from": "5201798292068925385",
+      "to": "5201798292068925384"
     },
     {
       "op": "set-word",
       "pc": 207,
-      "from": "5201798287773958088",
-      "to": "5201798287773958087"
+      "from": "4625337526880403398",
+      "to": "4625337526880403397"
     },
     {
       "op": "set-word",
       "pc": 210,
-      "from": "5201798279184023494",
-      "to": "5201798279184023493"
+      "from": "4625337522585370565",
+      "to": "4625337522585370564"
     },
     {
       "op": "set-cert",
-      "pointer": "/statements/78",
+      "pointer": "/statements/61",
       "from": {
         "branches": [
           {
@@ -161,7 +161,7 @@
     },
     {
       "op": "set-cert",
-      "pointer": "/statements/83",
+      "pointer": "/statements/66",
       "from": {
         "branches": [
           {
@@ -248,8 +248,15 @@
             ]
           }
         ],
-        "hints": [],
-        "impl": "uncertified",
+        "hints": [
+          {
+            "constrained_by": {
+              "lemma": "HairyCairoSpec.Refine.circuitFailureImpl_sound"
+            },
+            "pc": 174
+          }
+        ],
+        "impl": "circuit_failure_guarantee_verify",
         "pc": 163
       },
       "to": {
@@ -338,401 +345,28 @@
             ]
           }
         ],
-        "hints": [],
-        "impl": "uncertified",
+        "hints": [
+          {
+            "constrained_by": {
+              "lemma": "HairyCairoSpec.Refine.circuitFailureImpl_sound"
+            },
+            "pc": 174
+          }
+        ],
+        "impl": "circuit_failure_guarantee_verify",
         "pc": 163
-      }
-    },
-    {
-      "op": "set-cert",
-      "pointer": "/statements/84",
-      "from": {
-        "branches": [
-          {
-            "ap_change": 1,
-            "refs_out": [
-              [
-                {
-                  "deref": {
-                    "off": -5,
-                    "reg": "ap"
-                  }
-                },
-                {
-                  "deref": {
-                    "off": -4,
-                    "reg": "ap"
-                  }
-                },
-                {
-                  "deref": {
-                    "off": -3,
-                    "reg": "ap"
-                  }
-                },
-                {
-                  "deref": {
-                    "off": -56,
-                    "reg": "ap"
-                  }
-                },
-                {
-                  "deref": {
-                    "off": -55,
-                    "reg": "ap"
-                  }
-                },
-                {
-                  "deref": {
-                    "off": -54,
-                    "reg": "ap"
-                  }
-                }
-              ]
-            ]
-          },
-          {
-            "ap_change": 1,
-            "refs_out": [
-              [
-                {
-                  "deref": {
-                    "off": -1,
-                    "reg": "ap"
-                  }
-                }
-              ]
-            ]
-          }
-        ],
-        "hints": [],
-        "impl": "uncertified",
-        "pc": 201
-      },
-      "to": {
-        "branches": [
-          {
-            "ap_change": 1,
-            "refs_out": [
-              [
-                {
-                  "deref": {
-                    "off": -5,
-                    "reg": "ap"
-                  }
-                },
-                {
-                  "deref": {
-                    "off": -4,
-                    "reg": "ap"
-                  }
-                },
-                {
-                  "deref": {
-                    "off": -3,
-                    "reg": "ap"
-                  }
-                },
-                {
-                  "deref": {
-                    "off": -57,
-                    "reg": "ap"
-                  }
-                },
-                {
-                  "deref": {
-                    "off": -56,
-                    "reg": "ap"
-                  }
-                },
-                {
-                  "deref": {
-                    "off": -55,
-                    "reg": "ap"
-                  }
-                }
-              ]
-            ]
-          },
-          {
-            "ap_change": 1,
-            "refs_out": [
-              [
-                {
-                  "deref": {
-                    "off": -1,
-                    "reg": "ap"
-                  }
-                }
-              ]
-            ]
-          }
-        ],
-        "hints": [],
-        "impl": "uncertified",
-        "pc": 201
-      }
-    },
-    {
-      "op": "set-cert",
-      "pointer": "/statements/86",
-      "from": {
-        "branches": [
-          {
-            "ap_change": 1,
-            "refs_out": [
-              [
-                {
-                  "deref": {
-                    "off": -6,
-                    "reg": "ap"
-                  }
-                },
-                {
-                  "deref": {
-                    "off": -5,
-                    "reg": "ap"
-                  }
-                },
-                {
-                  "deref": {
-                    "off": -57,
-                    "reg": "ap"
-                  }
-                },
-                {
-                  "deref": {
-                    "off": -56,
-                    "reg": "ap"
-                  }
-                }
-              ]
-            ]
-          },
-          {
-            "ap_change": 1,
-            "refs_out": [
-              [
-                {
-                  "deref": {
-                    "off": -1,
-                    "reg": "ap"
-                  }
-                }
-              ]
-            ]
-          }
-        ],
-        "hints": [],
-        "impl": "uncertified",
-        "pc": 204
-      },
-      "to": {
-        "branches": [
-          {
-            "ap_change": 1,
-            "refs_out": [
-              [
-                {
-                  "deref": {
-                    "off": -6,
-                    "reg": "ap"
-                  }
-                },
-                {
-                  "deref": {
-                    "off": -5,
-                    "reg": "ap"
-                  }
-                },
-                {
-                  "deref": {
-                    "off": -58,
-                    "reg": "ap"
-                  }
-                },
-                {
-                  "deref": {
-                    "off": -57,
-                    "reg": "ap"
-                  }
-                }
-              ]
-            ]
-          },
-          {
-            "ap_change": 1,
-            "refs_out": [
-              [
-                {
-                  "deref": {
-                    "off": -1,
-                    "reg": "ap"
-                  }
-                }
-              ]
-            ]
-          }
-        ],
-        "hints": [],
-        "impl": "uncertified",
-        "pc": 204
-      }
-    },
-    {
-      "op": "set-cert",
-      "pointer": "/statements/88",
-      "from": {
-        "branches": [
-          {
-            "ap_change": 1,
-            "refs_out": [
-              [
-                {
-                  "deref": {
-                    "off": -7,
-                    "reg": "ap"
-                  }
-                },
-                {
-                  "deref": {
-                    "off": -58,
-                    "reg": "ap"
-                  }
-                }
-              ]
-            ]
-          },
-          {
-            "ap_change": 1,
-            "refs_out": [
-              [
-                {
-                  "deref": {
-                    "off": -1,
-                    "reg": "ap"
-                  }
-                }
-              ]
-            ]
-          }
-        ],
-        "hints": [],
-        "impl": "uncertified",
-        "pc": 207
-      },
-      "to": {
-        "branches": [
-          {
-            "ap_change": 1,
-            "refs_out": [
-              [
-                {
-                  "deref": {
-                    "off": -7,
-                    "reg": "ap"
-                  }
-                },
-                {
-                  "deref": {
-                    "off": -59,
-                    "reg": "ap"
-                  }
-                }
-              ]
-            ]
-          },
-          {
-            "ap_change": 1,
-            "refs_out": [
-              [
-                {
-                  "deref": {
-                    "off": -1,
-                    "reg": "ap"
-                  }
-                }
-              ]
-            ]
-          }
-        ],
-        "hints": [],
-        "impl": "uncertified",
-        "pc": 207
-      }
-    },
-    {
-      "op": "set-cert",
-      "pointer": "/statements/90",
-      "from": {
-        "branches": [
-          {
-            "ap_change": 0,
-            "refs_out": [
-              [
-                {
-                  "binop": {
-                    "a": {
-                      "off": -58,
-                      "reg": "ap"
-                    },
-                    "b": {
-                      "deref": {
-                        "off": -7,
-                        "reg": "ap"
-                      }
-                    },
-                    "op": "sub"
-                  }
-                }
-              ]
-            ]
-          }
-        ],
-        "hints": [],
-        "impl": "uncertified",
-        "pc": 210
-      },
-      "to": {
-        "branches": [
-          {
-            "ap_change": 0,
-            "refs_out": [
-              [
-                {
-                  "binop": {
-                    "a": {
-                      "off": -59,
-                      "reg": "ap"
-                    },
-                    "b": {
-                      "deref": {
-                        "off": -7,
-                        "reg": "ap"
-                      }
-                    },
-                    "op": "sub"
-                  }
-                }
-              ]
-            ]
-          }
-        ],
-        "hints": [],
-        "impl": "uncertified",
-        "pc": 210
       }
     }
   ],
   "base_sha256": {
-    "sierra": "dd242c269749d879b16e8fe87afdb67d9f0e4b1d29be407bd88acb3eb182ba9a",
-    "casm": "44d4417d07db8cb69dd0a3341fee77ede3b91cee2d8167fc5830327eb185541e",
-    "cert": "9f90316e7c29fb3f057de2e959d0b7bc5fd856667d08c3b73e74e39717690d37"
+    "sierra": "d6440a32f1accf2cfc185926a59c7144391b5a6d70db0b7f49991e0fb3a2a3b4",
+    "casm": "444ec2d2a8e13c6efb219043ddf293b4a702e58f85f41d8630aac0dae3c59483",
+    "cert": "6d9f848d72f1f56d7ea0793c41184fb492c614bbe606477859b1f8ec6d29ecc0"
   },
   "forged_sha256": {
-    "sierra": "dd242c269749d879b16e8fe87afdb67d9f0e4b1d29be407bd88acb3eb182ba9a",
-    "casm": "15b28ccfca05a8728ce806b15d92da6cec079a193a8112b2557b99cfe75f24ea",
-    "cert": "1f27faef888cdbe94fcb856e78e7708a522689f37d95b72d974da6c72138c14e"
+    "sierra": "d6440a32f1accf2cfc185926a59c7144391b5a6d70db0b7f49991e0fb3a2a3b4",
+    "casm": "b9be6ea495295527c3bc791dd52d4bfae5d79fa6e35f69a5df135853518a922e",
+    "cert": "0c304983f3e665f66f181526a9a4ce776b7f74c7a36ff969cb1190fe13a7b578"
   },
   "execution": {
     "verdict": "same",

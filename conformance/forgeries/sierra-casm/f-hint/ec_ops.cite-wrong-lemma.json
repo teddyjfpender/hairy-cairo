@@ -1,0 +1,31 @@
+{
+  "format": "hc-forgery/sierra-casm/v1",
+  "class": "F-HINT",
+  "reject": "OBL-GLUE-HINT",
+  "operator": "cite-wrong-lemma",
+  "case": "ec_ops",
+  "claimed": true,
+  "description": "statement 45 (array_new): the hint at pc 93 cites `HairyCairoSpec.Refine.ecInitImpl_sound` instead of `HairyCairoSpec.Refine.arrayNewImpl_sound`",
+  "edits": [
+    {
+      "op": "set-cert",
+      "pointer": "/statements/45/hints/0/constrained_by/lemma",
+      "from": "HairyCairoSpec.Refine.arrayNewImpl_sound",
+      "to": "HairyCairoSpec.Refine.ecInitImpl_sound"
+    }
+  ],
+  "base_sha256": {
+    "sierra": "f08957b34a0ed6dc5b5af72fbdb49d1d740c0b752c3659d94e6677b6605a6ddb",
+    "casm": "6b3c7b1c8d93aaaabc8b5b70b790e3650635d18ff049e5fd9682ad4fc5181fa6",
+    "cert": "12a6e1b588a02f79477504f3aa6d8421d5111a1ddb24f2de65a5664f981a1f8c"
+  },
+  "forged_sha256": {
+    "sierra": "f08957b34a0ed6dc5b5af72fbdb49d1d740c0b752c3659d94e6677b6605a6ddb",
+    "casm": "6b3c7b1c8d93aaaabc8b5b70b790e3650635d18ff049e5fd9682ad4fc5181fa6",
+    "cert": "5d269980498d241746e080d9c1fdaa685814b27dc4dc38200a84cc55a0461826"
+  },
+  "execution": {
+    "verdict": "same",
+    "how": "identical-casm"
+  }
+}

@@ -1,0 +1,428 @@
+import HairyCairoSpec.Refine.Calls
+import HairyCairoSpec.Casm.Deterministic
+
+/-! # Where a fragment can leave, from its code alone
+
+The range-check invariant (`Refine/RcFlow.lean`) follows the range-check pointer along a run
+*before* any libfunc's range-check premise is known. It therefore cannot use the libfunc
+refinement theorems (`Compiled.Implements`), which assume that premise. This file supplies the
+replacement: an executable walk over a fragment's instructions (`walk`) that lists every way a
+run can leave it, with the `ap` change and the pointer facts the path established, and its
+soundness theorem `walk_sound`, which needs nothing but the code in memory.
+
+The walk follows only control flow it can decide from the code: straight-line instructions,
+non-negative immediate `ap +=`, and forward relative jumps by an immediate (taken or not). It
+rejects calls, returns, absolute or computed jumps, and backward jumps, so every walk is finite
+and a run never revisits an offset. Assertions `[a] = [c]` and `[a] = [c] + n` record the fact
+that cell `a` holds `[c] + n` (in the entry's frame); memory is write-once, so a fact holds at
+every later state.
+
+Run lemmas (`RunS.toRun`, `RunS.at_of_run`, `RunS.suffix`, `RunS.live_stop`, `RunS.on_terminal`) place every
+reachable state on the one terminal run, using determinism (`Casm/Deterministic.lean`).
+-/
+
+namespace HairyCairoSpec.Casm
+
+namespace RunS
+
+variable {mem : Memory}
+
+/-- Forgetting the predicate gives a VM run. -/
+theorem toRun {P : Registers → Prop} {n : Nat} {s t : Registers} (h : RunS mem P n s t) :
+    Run mem n s t := by
+  induction h with
+  | done s => exact .refl s
+  | step _ hs _ ih => exact .step hs ih
+
+/-- Every state a VM run from `s` reaches strictly before the end of a predicated run from `s`
+satisfies the predicate. -/
+theorem at_of_run {P : Registers → Prop} {n : Nat} {s t : Registers} (h : RunS mem P n s t) :
+    ∀ {m : Nat} {u : Registers}, Run mem m s u → m < n → P u := by
+  induction h with
+  | done => intro m u _ hm; omega
+  | step hin hs _ ih =>
+    intro m u hu hm
+    cases hu with
+    | refl => exact hin
+    | step hs' hu' =>
+      have := Step.det hs hs'
+      subst this
+      exact ih hu' (by omega)
+
+/-- **Prefix.** A predicated run continues from every state a shorter VM run reaches. -/
+theorem suffix {P : Registers → Prop} {n : Nat} {s t : Registers} (h : RunS mem P n s t) :
+    ∀ {m : Nat} {u : Registers}, Run mem m s u → m ≤ n → RunS mem P (n - m) u t := by
+  induction h with
+  | done => intro m u hu hm; cases hu with
+    | refl => exact .done _
+    | step => omega
+  | @step k _ _ _ hin hs hr ih =>
+    intro m u hu hm
+    cases hu with
+    | refl => exact .step hin hs hr
+    | @step m' _ _ _ hs' hu' =>
+      have := Step.det hs hs'
+      subst this
+      have := ih hu' (by omega)
+      rwa [show k + 1 - (m' + 1) = k - m' by omega]
+
+/-- **Live stop.** A run whose last state fails the predicate is the longest run from its
+start under that predicate. -/
+theorem live_stop {P : Registers → Prop} {n m : Nat} {s t u : Registers} (h : RunS mem P n s t)
+    (ht : ¬ P t) (hu : RunS mem P m s u) : m ≤ n :=
+  Nat.le_of_not_lt fun hlt => ht (hu.at_of_run h.toRun hlt)
+
+/-- Two predicated runs of the same length between the same states are one run, whose states
+satisfy both predicates. -/
+theorem both {P Q : Registers → Prop} {n : Nat} {s t : Registers} (hp : RunS mem P n s t) :
+    RunS mem Q n s t → RunS mem (fun x => P x ∧ Q x) n s t := by
+  induction hp with
+  | done => intro _; exact .done _
+  | step hin hs _ ih =>
+    intro hq
+    cases hq with
+    | step hin' hs' hr' =>
+      have := Step.det hs hs'
+      subst this
+      exact .step ⟨hin, hin'⟩ hs (ih hr')
+
+/-- The first state of a predicated run satisfies the predicate, unless it is the last. -/
+theorem first_or_end {P : Registers → Prop} {n : Nat} {s t : Registers} (h : RunS mem P n s t) :
+    P s ∨ s = t := by
+  cases h with
+  | done => exact .inr rfl
+  | step hin _ _ => exact .inl hin
+
+/-- A state some predicated run from `s` reaches is a state of the terminal run from `s`: either
+one of its states before the end, or the end itself. -/
+theorem on_terminal {P Q : Registers → Prop} {n m : Nat} {s t u : Registers}
+    (h : RunS mem Q n s t) (hlive : RunS mem P n s t) (ht : ¬ P t) (hu : RunS mem P m s u) :
+    Q u ∨ u = t := by
+  have hm := hlive.live_stop ht hu
+  rcases Nat.lt_or_ge m n with hlt | hge
+  · exact .inl (h.at_of_run hu.toRun hlt)
+  · have : m = n := by omega
+    subst this
+    exact .inr (Run.det hu.toRun h.toRun)
+
+end RunS
+
+end HairyCairoSpec.Casm
+
+namespace HairyCairoSpec.Refine
+
+open HairyCairoSpec.Casm
+
+/-- A cell at a state whose `ap` is `d` above the entry's, named in the entry's frame. -/
+def toEntry (d : Nat) (c : CellRef) : CellRef :=
+  match c.register with
+  | .ap => ⟨.ap, c.offset + d⟩
+  | .fp => c
+
+theorem read_toEntry {mem : Memory} {e x : Registers} {d : Nat} (hap : x.ap = e.ap + d)
+    (hfp : x.fp = e.fp) (c : CellRef) : (toEntry d c).read mem e = c.read mem x := by
+  rcases c with ⟨r, o⟩
+  cases r
+  · simp only [toEntry, CellRef.read, CellRef.addr, Registers.base, hap]
+    have : ((e.ap : Int) + (o + (d : Int))) = (((e.ap + d : Nat) : Int) + o) := by push_cast; omega
+    simp only [Casm.addr, this]
+  · simp [toEntry, CellRef.read, CellRef.addr, Registers.base, hfp]
+
+theorem Felt.ofNat'_add (m n : Nat) : Felt.ofNat' (m + n) = Felt.ofNat' m + Felt.ofNat' n := by
+  apply Fin.ext
+  rw [Felt.val_add, Felt.val_ofNat', Felt.val_ofNat', Felt.val_ofNat', Nat.add_mod]
+
+/-- A pointer fact in the entry's frame: cell `dst` holds `[src] + n`. -/
+abbrev ExitFact := CellRef × CellRef × Nat
+
+/-- What a fact says, at the entry registers `e`. -/
+def ExitFact.Holds (mem : Memory) (e : Registers) (f : ExitFact) : Prop :=
+  ∃ x, f.2.1.read mem e = some x ∧ f.1.read mem e = some (x + Felt.ofNat' f.2.2)
+
+/-- Record that `dst` holds `[src] + n` (both at `ap` offset `d`), resolving `src` through an
+earlier fact so that a copy of a copy names the original cell. -/
+def addFact (d : Nat) (dst src : CellRef) (n : Nat) (fs : List ExitFact) : List ExitFact :=
+  match fs.find? (fun f => f.1 == toEntry d src) with
+  | some (_, s, m) => (toEntry d dst, s, m + n) :: fs
+  | none => (toEntry d dst, toEntry d src, n) :: fs
+
+/-- The facts an assertion `[a] = r` adds. -/
+def assertFacts (d : Nat) (a : CellRef) (r : ResOperand) (fs : List ExitFact) : List ExitFact :=
+  match r with
+  | .deref c => addFact d a c 0 fs
+  | .binOp .add c (.imm n) => if 0 ≤ n then addFact d a c n.toNat fs else fs
+  | _ => fs
+
+/-- The instruction at offset `o` of a code list, if one starts there. -/
+def instrAt : List Instr → Nat → Option Instr
+  | [], _ => none
+  | i :: is, o => if o = 0 then some i else if o < i.size then none else instrAt is (o - i.size)
+
+/-- One instruction of the walk at offset `o`, `ap` offset `d` and facts `fs`: its successors,
+or `none` when the walk cannot follow it. -/
+def stepW (ins : Instr) (o d : Nat) (fs : List ExitFact) : Option (List (Nat × Nat × List ExitFact)) :=
+  if ins.valid then
+    match ins.body with
+    | .assertEq a r => some [(o + ins.size, d + incApBy ins.incAp, assertFacts d a r fs)]
+    | .qm31 .. => some [(o + ins.size, d + incApBy ins.incAp, fs)]
+    | .blake .. => some [(o + ins.size, d + incApBy ins.incAp, fs)]
+    | .addAp (.imm v) => if 0 ≤ v ∧ v < 2 ^ 32 then some [(o + ins.size, d + v.toNat, fs)] else none
+    | .jump (.imm v) true =>
+      if 0 < v ∧ v < 2 ^ 32 then some [(o + v.toNat, d + incApBy ins.incAp, fs)] else none
+    | .jnz (.imm v) _ =>
+      if 0 < v ∧ v < 2 ^ 32 then
+        some [(o + ins.size, d + incApBy ins.incAp, fs), (o + v.toNat, d + incApBy ins.incAp, fs)]
+      else none
+    | _ => none
+  else none
+
+/-- **The exit walk.** Every way a run from offset `o` (with `ap` offset `d` and facts `fs`) can
+leave the code: the exit offset, the `ap` offset there and the facts on that path. -/
+def walk (code : List Instr) : Nat → Nat → Nat → List ExitFact → Option (List (Nat × Nat × List ExitFact))
+  | 0, _, _, _ => none
+  | fuel + 1, o, d, fs =>
+    if codeSize code ≤ o then some [(o, d, fs)] else
+    match instrAt code o with
+    | none => none
+    | some ins =>
+      match stepW ins o d fs with
+      | none => none
+      | some succ => (succ.mapM fun x => walk code fuel x.1 x.2.1 x.2.2).map List.flatten
+
+/-- The exits of a whole fragment, from its entry. -/
+def exitsOf (code : List Instr) : Option (List (Nat × Nat × List ExitFact)) :=
+  walk code (codeSize code + 1) 0 0 []
+
+/-! ## Soundness -/
+
+theorem mapM_some_mem {α β : Type} {f : α → Option β} :
+    ∀ {xs : List α} {ys : List β}, xs.mapM f = some ys → ∀ x ∈ xs, ∃ y ∈ ys, f x = some y
+  | [], _, _, x, hx => by cases hx
+  | a :: as, ys, h, x, hx => by
+    simp only [List.mapM_cons, Option.bind_eq_bind, Option.bind_eq_some_iff, Option.pure_def,
+      Option.some.injEq] at h
+    obtain ⟨b, hb, bs, hbs, rfl⟩ := h
+    rcases List.mem_cons.mp hx with rfl | hx
+    · exact ⟨b, List.mem_cons_self .., hb⟩
+    · obtain ⟨y, hy, hfy⟩ := mapM_some_mem hbs x hx
+      exact ⟨y, List.mem_cons_of_mem _ hy, hfy⟩
+
+theorem instrAt_loaded {mem : Memory} :
+    ∀ {code : List Instr} {o pc : Nat} {ins : Instr}, instrAt code o = some ins →
+      Loaded mem pc (wordsOf code) → Loaded mem (pc + o) ins.words
+  | [], _, _, _, h, _ => by cases h
+  | i :: is, o, pc, ins, h, hl => by
+    have hl' := loaded_cons.mp hl
+    unfold instrAt at h
+    split at h
+    · rename_i h0
+      subst h0
+      cases h
+      simpa using hl'.1
+    · split at h
+      · cases h
+      · rename_i h0 h1
+        have := instrAt_loaded (pc := pc + i.size) h hl'.2
+        rwa [show pc + i.size + (o - i.size) = pc + o by omega] at this
+
+theorem addFact_holds {mem : Memory} {e x : Registers} {d : Nat} (hap : x.ap = e.ap + d)
+    (hfp : x.fp = e.fp) {dst src : CellRef} {n : Nat} {fs : List ExitFact}
+    (hfs : ∀ f ∈ fs, f.Holds mem e) {v : Felt} (hsrc : src.read mem x = some v)
+    (hdst : dst.read mem x = some (v + Felt.ofNat' n)) :
+    ∀ f ∈ addFact d dst src n fs, f.Holds mem e := by
+  have hs := read_toEntry (mem := mem) hap hfp src
+  have hd := read_toEntry (mem := mem) hap hfp dst
+  unfold addFact
+  split
+  · rename_i c s m hfind
+    have hmem := List.mem_of_find?_eq_some hfind
+    have hc : c = toEntry d src := by
+      have := List.find?_some hfind; simpa using this
+    obtain ⟨y, hy, hcy⟩ := hfs _ hmem
+    simp only at hy hcy
+    rw [hc, hs, hsrc] at hcy
+    cases hcy
+    intro f hf
+    rcases List.mem_cons.mp hf with rfl | hf
+    · refine ⟨y, hy, ?_⟩
+      simp only
+      rw [hd, hdst, Felt.ofNat'_add, Felt.add_assoc']
+    · exact hfs f hf
+  · intro f hf
+    rcases List.mem_cons.mp hf with rfl | hf
+    · exact ⟨v, by simp only; rw [hs, hsrc], by simp only; rw [hd, hdst]⟩
+    · exact hfs f hf
+
+theorem assertFacts_holds {mem : Memory} {e x : Registers} {d : Nat} (hap : x.ap = e.ap + d)
+    (hfp : x.fp = e.fp) {a : CellRef} {r : ResOperand} {fs : List ExitFact}
+    (hfs : ∀ f ∈ fs, f.Holds mem e) (h : ∃ v, a.read mem x = some v ∧ r.eval mem x = some v) :
+    ∀ f ∈ assertFacts d a r fs, f.Holds mem e := by
+  obtain ⟨v, ha, hr⟩ := h
+  cases r with
+  | deref c =>
+    simp only [ResOperand.eval] at hr
+    exact addFact_holds hap hfp hfs hr (by rw [ha, show Felt.ofNat' 0 = 0 from rfl, Fin.add_zero])
+  | binOp op c b =>
+    cases op with
+    | mul => exact hfs
+    | add =>
+      cases b with
+      | deref _ => exact hfs
+      | imm n =>
+        simp only [assertFacts]
+        split
+        · rename_i hn
+          simp only [ResOperand.eval, DerefOrImm.eval, Option.map_some, Operation.apply] at hr
+          cases hc : c.read mem x with
+          | none => rw [hc] at hr; cases hr
+          | some y =>
+            rw [hc] at hr
+            simp only [Option.bind_some, Option.some.injEq] at hr
+            refine addFact_holds hap hfp hfs hc ?_
+            rw [ha, ← hr, ← Felt.ofInt_natCast, Int.toNat_of_nonneg hn]
+        · exact hfs
+  | doubleDeref _ _ => exact hfs
+  | imm _ => exact hfs
+
+theorem lt_prime_of_lt_64 {x : Nat} (h : x < 2 ^ 64) : x < PRIME := by
+  rw [PRIME_eq]; omega
+
+/-- **One walked instruction.** Every VM step from a state at a walked offset lands at one of the
+walk's successors, with `ap`, `fp` and the facts as the walk says, strictly further on. -/
+theorem stepW_sound {mem : Memory} {ins : Instr} {o d pc0 : Nat} {fs : List ExitFact}
+    {succ : List (Nat × Nat × List ExitFact)} {e x y : Registers}
+    (hw : stepW ins o d fs = some succ) (hl : Loaded mem x.pc ins.words) (hs : Step mem x y)
+    (hpc : x.pc = pc0 + o) (hpcb : x.pc + 2 ^ 32 < 2 ^ 64) (hapb : x.ap < 2 ^ 64)
+    (hap : x.ap = e.ap + d) (hfp : x.fp = e.fp) (hfs : ∀ f ∈ fs, f.Holds mem e) :
+    ∃ o' d' fs', (o', d', fs') ∈ succ ∧ o < o' ∧ y.pc = pc0 + o' ∧ y.ap = e.ap + d' ∧
+      y.fp = e.fp ∧ ∀ f ∈ fs', f.Holds mem e := by
+  unfold stepW at hw
+  split at hw
+  case isFalse => cases hw
+  rename_i hv
+  have hsem := Instr.sem_of_step hv hl hs
+  have hsz := Instr.size_pos ins
+  unfold Instr.Sem at hsem
+  split at hw
+  · rename_i a r hb
+    rw [hb] at hsem
+    cases hw
+    obtain ⟨ha, hypc, hyap, hyfp⟩ := hsem
+    exact ⟨_, _, _, List.mem_singleton_self _, by omega, by omega, by omega, by omega,
+      assertFacts_holds hap hfp hfs ha⟩
+  · rename_i hb
+    rw [hb] at hsem
+    cases hw
+    obtain ⟨-, hypc, hyap, hyfp⟩ := hsem
+    exact ⟨_, _, _, List.mem_singleton_self _, by omega, by omega, by omega, by omega, hfs⟩
+  · rename_i hb
+    rw [hb] at hsem
+    cases hw
+    obtain ⟨-, hypc, hyap, hyfp⟩ := hsem
+    exact ⟨_, _, _, List.mem_singleton_self _, by omega, by omega, by omega, by omega, hfs⟩
+  · rename_i v hb
+    rw [hb] at hsem
+    split at hw
+    case isFalse => cases hw
+    rename_i hvb
+    cases hw
+    obtain ⟨w, hw, hypc, hyap, hyfp⟩ := hsem
+    simp only [ResOperand.eval, Option.some.injEq] at hw
+    subst hw
+    have hlt : x.ap + v.toNat < PRIME := by rw [PRIME_eq]; omega
+    rw [Felt.val_ofInt_of_nonneg hvb.1 (by rw [PRIME_eq]; omega), Nat.mod_eq_of_lt hlt] at hyap
+    exact ⟨_, _, _, List.mem_singleton_self _, by omega, by omega, by omega, by omega, hfs⟩
+  · rename_i v hb
+    rw [hb] at hsem
+    split at hw
+    case isFalse => cases hw
+    rename_i hvb
+    cases hw
+    obtain ⟨w, hw, hypc, hyap, hyfp⟩ := hsem
+    simp only [DerefOrImm.eval, Option.some.injEq] at hw
+    subst hw
+    simp only [jumpTarget, ite_true] at hypc
+    have hlt : x.pc + v.toNat < PRIME := lt_prime_of_lt_64 (by omega)
+    rw [Felt.val_ofInt_of_nonneg (by omega) (by rw [PRIME_eq]; omega), Nat.mod_eq_of_lt hlt] at hypc
+    exact ⟨_, _, _, List.mem_singleton_self _, by omega, by omega, by omega, by omega, hfs⟩
+  · rename_i v c hb
+    rw [hb] at hsem
+    split at hw
+    case isFalse => cases hw
+    rename_i hvb
+    cases hw
+    obtain ⟨xv, -, hz, hnz, hyap, hyfp⟩ := hsem
+    by_cases h0 : xv = 0
+    · exact ⟨_, _, _, List.mem_cons_self .., by omega, by rw [hz h0]; omega, by omega, by omega,
+        hfs⟩
+    · obtain ⟨w, hw, hypc⟩ := hnz h0
+      simp only [DerefOrImm.eval, Option.some.injEq] at hw
+      subst hw
+      have hlt : x.pc + v.toNat < PRIME := lt_prime_of_lt_64 (by omega)
+      rw [Felt.val_ofInt_of_nonneg (by omega) (by rw [PRIME_eq]; omega), Nat.mod_eq_of_lt hlt] at hypc
+      exact ⟨_, _, _, List.mem_cons_of_mem _ (List.mem_singleton_self _), by omega, by omega,
+        by omega, by omega, hfs⟩
+  · cases hw
+
+/-- **Exit soundness.** A run from a walked offset that stays in the code until it leaves leaves
+at one of the walk's exits, with the `ap` offset and facts the walk lists there; and it never
+returns to an offset at or before the one it started from. -/
+theorem walk_sound {mem : Memory} {code : List Instr} {pc0 : Nat} {e : Registers}
+    (hl : Loaded mem pc0 (wordsOf code)) (hb : pc0 + codeSize code + 2 ^ 32 < 2 ^ 64) :
+    ∀ (fuel o d : Nat) (fs : List ExitFact) (exits : List (Nat × Nat × List ExitFact)) (n : Nat)
+      (x t : Registers),
+      walk code fuel o d fs = some exits →
+      x.pc = pc0 + o → x.ap = e.ap + d → x.fp = e.fp → (∀ f ∈ fs, f.Holds mem e) →
+      RunS mem (fun y => InRange pc0 (codeSize code) y.pc ∧ y.ap < 2 ^ 64) n x t →
+      ¬ InRange pc0 (codeSize code) t.pc →
+      (∃ o' d' fs', (o', d', fs') ∈ exits ∧ t.pc = pc0 + o' ∧ t.ap = e.ap + d' ∧ t.fp = e.fp ∧
+        ∀ f ∈ fs', f.Holds mem e) ∧ RunS mem (fun y => y = x ∨ pc0 + o < y.pc) n x t := by
+  intro fuel
+  induction fuel with
+  | zero => intro o d fs exits n x t hw; cases hw
+  | succ fuel ih =>
+    intro o d fs exits n x t hw hpc hap hfp hfs hrun hout
+    unfold walk at hw
+    split at hw
+    · rename_i hsz
+      cases hw
+      have hx : ¬ InRange pc0 (codeSize code) x.pc := by simp only [InRange]; omega
+      cases hrun with
+      | done => exact ⟨⟨o, d, fs, List.mem_singleton_self _, hpc, hap, hfp, hfs⟩, .done _⟩
+      | step hin _ _ => exact absurd hin.1 hx
+    · rename_i hsz
+      split at hw
+      · cases hw
+      rename_i ins hins
+      split at hw
+      · cases hw
+      rename_i succ hstep
+      obtain ⟨rs, hrs, rfl⟩ := Option.map_eq_some_iff.mp hw
+      cases hrun with
+      | done => exact absurd ⟨by omega, by omega⟩ hout
+      | @step n' _ y _ hin hs hr =>
+        have hlx : Loaded mem x.pc ins.words := by rw [hpc]; exact instrAt_loaded hins hl
+        obtain ⟨o', d', fs', hmem, hlt, hypc, hyap, hyfp, hfs'⟩ :=
+          stepW_sound hstep hlx hs hpc (by omega) hin.2 hap hfp hfs
+        obtain ⟨r', hr', hwr'⟩ := mapM_some_mem hrs _ hmem
+        obtain ⟨⟨o'', d'', fs'', hm'', h1, h2, h3, h4⟩, hrest⟩ :=
+          ih o' d' fs' r' n' y t hwr' hypc hyap hyfp hfs' hr hout
+        refine ⟨⟨o'', d'', fs'', List.mem_flatten.mpr ⟨r', hr', hm''⟩, h1, h2, h3, h4⟩, ?_⟩
+        refine .step (.inl rfl) hs (hrest.mono fun z hz => ?_)
+        rcases hz with rfl | hz
+        · exact .inr (by omega)
+        · exact .inr (by omega)
+
+/-- The exits of a whole fragment, from its entry: the `walk_sound` statement at offset `0`. -/
+theorem exitsOf_sound {mem : Memory} {code : List Instr} {exits : List (Nat × Nat × List ExitFact)}
+    {n : Nat} {x t : Registers} (hw : exitsOf code = some exits)
+    (hl : Loaded mem x.pc (wordsOf code)) (hb : x.pc + codeSize code + 2 ^ 32 < 2 ^ 64)
+    (hrun : RunS mem (fun y => InRange x.pc (codeSize code) y.pc ∧ y.ap < 2 ^ 64) n x t)
+    (hout : ¬ InRange x.pc (codeSize code) t.pc) :
+    (∃ o d fs, (o, d, fs) ∈ exits ∧ t.pc = x.pc + o ∧ t.ap = x.ap + d ∧ t.fp = x.fp ∧
+      ∀ f ∈ fs, f.Holds mem x) ∧ RunS mem (fun y => y = x ∨ x.pc < y.pc) n x t := by
+  have := walk_sound (e := x) hl hb _ 0 0 [] exits n x t hw rfl rfl rfl
+    (fun _ h => by cases h) hrun hout
+  simpa using this
+
+end HairyCairoSpec.Refine

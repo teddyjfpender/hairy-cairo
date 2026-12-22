@@ -1,0 +1,221 @@
+{
+  "format": "hc-forgery/sierra-casm/v1",
+  "class": "F-AP",
+  "reject": "OBL-GLUE-AP",
+  "operator": "paired-call-ap-change",
+  "case": "sn_addresses",
+  "claimed": true,
+  "description": "statement 45 (function_call): ap change claimed one larger than the callee's, and the code after it compiled to match",
+  "edits": [
+    {
+      "op": "set-word",
+      "pc": 98,
+      "from": "5201798133151662080",
+      "to": "5201798128856629248"
+    },
+    {
+      "op": "set-word",
+      "pc": 99,
+      "from": "5201798180399710208",
+      "to": "5201798176104742912"
+    },
+    {
+      "op": "set-cert",
+      "pointer": "/statements/45",
+      "from": {
+        "branches": [
+          {
+            "ap_change": 10,
+            "refs_out": [
+              [
+                {
+                  "deref": {
+                    "off": -2,
+                    "reg": "ap"
+                  }
+                }
+              ],
+              [
+                {
+                  "deref": {
+                    "off": -1,
+                    "reg": "ap"
+                  }
+                }
+              ]
+            ]
+          }
+        ],
+        "hints": [],
+        "impl": "function_call",
+        "pc": 89
+      },
+      "to": {
+        "branches": [
+          {
+            "ap_change": 11,
+            "refs_out": [
+              [
+                {
+                  "deref": {
+                    "off": -2,
+                    "reg": "ap"
+                  }
+                }
+              ],
+              [
+                {
+                  "deref": {
+                    "off": -1,
+                    "reg": "ap"
+                  }
+                }
+              ]
+            ]
+          }
+        ],
+        "hints": [],
+        "impl": "function_call",
+        "pc": 89
+      }
+    },
+    {
+      "op": "set-cert",
+      "pointer": "/statements/51",
+      "from": {
+        "branches": [
+          {
+            "ap_change": 0,
+            "refs_out": [
+              [
+                {
+                  "binop": {
+                    "a": {
+                      "off": -53,
+                      "reg": "ap"
+                    },
+                    "b": {
+                      "deref": {
+                        "off": -41,
+                        "reg": "ap"
+                      }
+                    },
+                    "op": "add"
+                  }
+                }
+              ]
+            ]
+          }
+        ],
+        "hints": [],
+        "impl": "felt252_binop",
+        "pc": 98
+      },
+      "to": {
+        "branches": [
+          {
+            "ap_change": 0,
+            "refs_out": [
+              [
+                {
+                  "binop": {
+                    "a": {
+                      "off": -54,
+                      "reg": "ap"
+                    },
+                    "b": {
+                      "deref": {
+                        "off": -42,
+                        "reg": "ap"
+                      }
+                    },
+                    "op": "add"
+                  }
+                }
+              ]
+            ]
+          }
+        ],
+        "hints": [],
+        "impl": "felt252_binop",
+        "pc": 98
+      }
+    },
+    {
+      "op": "set-cert",
+      "pointer": "/statements/53",
+      "from": {
+        "branches": [
+          {
+            "ap_change": 0,
+            "refs_out": [
+              [
+                {
+                  "binop": {
+                    "a": {
+                      "off": -1,
+                      "reg": "ap"
+                    },
+                    "b": {
+                      "deref": {
+                        "off": -30,
+                        "reg": "ap"
+                      }
+                    },
+                    "op": "add"
+                  }
+                }
+              ]
+            ]
+          }
+        ],
+        "hints": [],
+        "impl": "felt252_binop",
+        "pc": 99
+      },
+      "to": {
+        "branches": [
+          {
+            "ap_change": 0,
+            "refs_out": [
+              [
+                {
+                  "binop": {
+                    "a": {
+                      "off": -1,
+                      "reg": "ap"
+                    },
+                    "b": {
+                      "deref": {
+                        "off": -31,
+                        "reg": "ap"
+                      }
+                    },
+                    "op": "add"
+                  }
+                }
+              ]
+            ]
+          }
+        ],
+        "hints": [],
+        "impl": "felt252_binop",
+        "pc": 99
+      }
+    }
+  ],
+  "base_sha256": {
+    "sierra": "0d87a4cac70fbfff30486471a47d8237b6cf688af5c45aca48041e94ee60dfc5",
+    "casm": "0c975acf60c7634310f66808f1642592b36a1239b1c6d917f0e402c7e50d3a39",
+    "cert": "acc0ca121821502815733fb359a98d08c2d90e43dac2ff10a42be9e2d5a7e955"
+  },
+  "forged_sha256": {
+    "sierra": "0d87a4cac70fbfff30486471a47d8237b6cf688af5c45aca48041e94ee60dfc5",
+    "casm": "05a072a5672f5f0e35bc5a283d41386518e4004ba3923c8fab65a4e0d5df96ad",
+    "cert": "c07024558d58bb3ffb9938adfc557d838d363056f3c4bfb8d7d44a11a0cfe71e"
+  },
+  "execution": {
+    "verdict": "changed",
+    "how": "vm-error"
+  }
+}

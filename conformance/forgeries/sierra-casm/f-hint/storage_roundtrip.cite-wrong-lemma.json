@@ -1,0 +1,31 @@
+{
+  "format": "hc-forgery/sierra-casm/v1",
+  "class": "F-HINT",
+  "reject": "OBL-GLUE-HINT",
+  "operator": "cite-wrong-lemma",
+  "case": "storage_roundtrip",
+  "claimed": true,
+  "description": "statement 0 (storage_address_try_from_felt252): the hint at pc 14 cites `HairyCairoSpec.Refine.arrayNewImpl_sound` instead of `HairyCairoSpec.Refine.wideIntervalImpl_sound`",
+  "edits": [
+    {
+      "op": "set-cert",
+      "pointer": "/statements/0/hints/2/constrained_by/lemma",
+      "from": "HairyCairoSpec.Refine.wideIntervalImpl_sound",
+      "to": "HairyCairoSpec.Refine.arrayNewImpl_sound"
+    }
+  ],
+  "base_sha256": {
+    "sierra": "8fada2e8293e5792edfabd7d7cc723c121c27a8b8c9759126cd627393bf02adb",
+    "casm": "6d5f82f0060753b4bb6e1ad3108aa3c257647913b2cda564986c512b2c7fa2fe",
+    "cert": "89d7132ff206118870ae107e1e0a58a98a959815c77c0765789cd03b08b9af28"
+  },
+  "forged_sha256": {
+    "sierra": "8fada2e8293e5792edfabd7d7cc723c121c27a8b8c9759126cd627393bf02adb",
+    "casm": "6d5f82f0060753b4bb6e1ad3108aa3c257647913b2cda564986c512b2c7fa2fe",
+    "cert": "98781ef095db1bf10082235adc06b8603fafda90c9cec8bcde985932f22baa92"
+  },
+  "execution": {
+    "verdict": "same",
+    "how": "identical-casm"
+  }
+}

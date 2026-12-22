@@ -56,6 +56,34 @@ def run (code : List Instr) (mem : Memory) (live : Registers → Prop) (t : Regi
       let tail := run code mem live t n u
       ⟨live s ∧ p ∧ tail.val,fun ok => .step ok.1 (h ok.2.1) (tail.property ok.2.2)⟩
 
+/-- Width-indexed builders repeat one instruction block. -/
+def «repeat» (n : Nat) (block : List Instr) : List Instr := (List.replicate n block).flatten
+
+theorem repeat_zero (block : List Instr) : «repeat» 0 block = [] := rfl
+
+theorem repeat_succ (n : Nat) (block : List Instr) :
+    «repeat» (n+1) block = block ++ «repeat» n block := by
+  simp [«repeat»,List.replicate_succ]
+
+theorem repeat_length (n : Nat) (block : List Instr) :
+    («repeat» n block).length = n * block.length := by
+  induction n with
+  | zero => simp [repeat_zero]
+  | succ n ih => rw [repeat_succ,List.length_append,ih,Nat.succ_mul,Nat.add_comm]
+
+/-- The definitional side conditions of a decoded step, in their historical order. -/
+macro "hc_core" : tactic =>
+  `(tactic| first
+    | rfl
+    | exact True.intro
+    | exact And.intro rfl rfl
+    | exact congrArg some (Fin.zero_add _)
+    | exact congrArg some (CairoPrime.sub_add _ _))
+
+/-- One side-condition procedure for layout families: the definitional
+cases, then decidable and linear arithmetic over symbolic offsets. -/
+macro "hc_side" : tactic => `(tactic| first | hc_core | decide | omega)
+
 /-- Discharge straight-line executions using the decoded successors. The
 caller supplies only additional arithmetic rules for non-definitional equalities. -/
 macro "derive_casm " code:term " using " law:tacticSeq : tactic =>
@@ -71,12 +99,12 @@ macro "derive_casm " code:term " using " law:tacticSeq : tactic =>
         · rfl
         first
           | $law
-          | rfl
-          | exact True.intro
-          | exact And.intro rfl rfl
-          | exact congrArg some (Fin.zero_add _)
-          | exact congrArg some (CairoPrime.sub_add _ _)
+          | hc_core
     rfl))
+
+/-- The family template: follow the builder's code with symbolic offsets and
+discharge every side condition with `hc_side`. -/
+macro "derive_family " code:term : tactic => `(tactic| derive_casm $code using hc_side)
 
 /-- Generate the path, leaving only the opcode equations in execution
 order. This avoids expensive speculative normalization of unrelated

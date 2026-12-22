@@ -5,11 +5,11 @@
   "operator": "resplit-call-results",
   "case": "circuit_modmul",
   "claimed": true,
-  "description": "statement 143 (function_call): the first cell of result 1 is claimed as                      the last of result 0",
+  "description": "statement 109 (function_call): the first cell of result 1 is claimed as                      the last of result 0",
   "edits": [
     {
       "op": "set-cert",
-      "pointer": "/statements/143/branches/0/refs_out",
+      "pointer": "/statements/109/branches/0/refs_out",
       "from": [
         [
           {
@@ -128,14 +128,14 @@
     }
   ],
   "base_sha256": {
-    "sierra": "dd242c269749d879b16e8fe87afdb67d9f0e4b1d29be407bd88acb3eb182ba9a",
-    "casm": "44d4417d07db8cb69dd0a3341fee77ede3b91cee2d8167fc5830327eb185541e",
-    "cert": "9f90316e7c29fb3f057de2e959d0b7bc5fd856667d08c3b73e74e39717690d37"
+    "sierra": "d6440a32f1accf2cfc185926a59c7144391b5a6d70db0b7f49991e0fb3a2a3b4",
+    "casm": "444ec2d2a8e13c6efb219043ddf293b4a702e58f85f41d8630aac0dae3c59483",
+    "cert": "6d9f848d72f1f56d7ea0793c41184fb492c614bbe606477859b1f8ec6d29ecc0"
   },
   "forged_sha256": {
-    "sierra": "dd242c269749d879b16e8fe87afdb67d9f0e4b1d29be407bd88acb3eb182ba9a",
-    "casm": "44d4417d07db8cb69dd0a3341fee77ede3b91cee2d8167fc5830327eb185541e",
-    "cert": "0d26a0a987473f738a2ab168526e7ff483c83cf3ca071b2dcab67b90f6e70334"
+    "sierra": "d6440a32f1accf2cfc185926a59c7144391b5a6d70db0b7f49991e0fb3a2a3b4",
+    "casm": "444ec2d2a8e13c6efb219043ddf293b4a702e58f85f41d8630aac0dae3c59483",
+    "cert": "643b189c378460b345c5dc3993951c31af114f43a50a97c0993fdcd83db48084"
   },
   "execution": {
     "verdict": "same",

@@ -1,4 +1,8 @@
-"""The checked-in corpus is historical. Live benchmark runners use the current release."""
+"""Review regressions run on the Cairo 2.22.0 release corpus and its oracle.
+
+The checked-in corpus (conformance/corpus) is historical 2.19.6 data, used only by
+`make legacy-2.19.6`. Live benchmark runners use the current release.
+"""
 
 import json
 import os
@@ -29,6 +33,14 @@ def require_legacy(oracle, corpus):
     source = json.loads((corpus / "PROVENANCE.json").read_text())["oracle"]
     if source != expected:
         raise SystemExit(f"Expected {expected} corpus at {corpus}, got {source}")
+    require_version(oracle, expected, "version")
+
+
+def require_release(oracle, corpus):
+    expected = f"cairo-lang {UPSTREAM_VERSION}"
+    source = json.loads((corpus / "PROVENANCE.json").read_text())["oracle"]
+    if source != expected:
+        raise SystemExit(f"Expected {expected} corpus at {corpus} (make corpus), got {source}")
     require_version(oracle, expected, "version")
 
 

@@ -5,24 +5,24 @@
   "operator": "perturb-params",
   "case": "sha512_block",
   "claimed": true,
-  "description": "function 5: first parameter claimed at [fp-7] instead of [fp-8]",
+  "description": "function 5: first parameter claimed at [fp-5] instead of [fp-6]",
   "edits": [
     {
       "op": "set-cert",
       "pointer": "/functions/5/params/0/0/deref/off",
-      "from": -8,
-      "to": -7
+      "from": -6,
+      "to": -5
     }
   ],
   "base_sha256": {
-    "sierra": "3596291cbd4b2b6ab5135f77ba3a944e6f2bde314b4640d836538d3da9f8252c",
-    "casm": "32cdd9db3b2b2ac4df0af22bec02341f7e49e32393012b784b7f2e983170c87f",
-    "cert": "c41d94a86747d668918bbf37765577fba78ca2758b9d38a0d8d7cb87fd50c721"
+    "sierra": "e93895f710680175c8c41d7d187c42edf2a6034385c726ccc7d118804c37254a",
+    "casm": "7b6243a7cd1761951cae4357c1a210bf5a4c633bbebf38f0021d439127b95bf7",
+    "cert": "60ddab0e3edd9861207048d2e472bf8a6aae0462a8ac91a75c39c1e48f9330b4"
   },
   "forged_sha256": {
-    "sierra": "3596291cbd4b2b6ab5135f77ba3a944e6f2bde314b4640d836538d3da9f8252c",
-    "casm": "32cdd9db3b2b2ac4df0af22bec02341f7e49e32393012b784b7f2e983170c87f",
-    "cert": "cb08365addde61cbcf20a5d9b6141eabe54ed5035f974fd7510e6d66be89199a"
+    "sierra": "e93895f710680175c8c41d7d187c42edf2a6034385c726ccc7d118804c37254a",
+    "casm": "7b6243a7cd1761951cae4357c1a210bf5a4c633bbebf38f0021d439127b95bf7",
+    "cert": "a233504f18c4cd19eabd93f8d2aa83c7c8b0892abae87a9d68a32399bdb68f33"
   },
   "execution": {
     "verdict": "same",

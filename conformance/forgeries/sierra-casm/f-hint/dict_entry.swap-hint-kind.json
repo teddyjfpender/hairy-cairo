@@ -5,25 +5,25 @@
   "operator": "swap-hint-kind",
   "case": "dict_entry",
   "claimed": true,
-  "description": "statement 59 (u64_overflowing_add): the hint at pc 83 becomes a system call",
+  "description": "statement 194 (felt252_dict_squash): the hint at pc 298 becomes a system call",
   "edits": [
     {
       "op": "set-hint",
-      "pc": 83,
+      "pc": 298,
       "index": 0,
-      "from": "Core(Core(TestLessThan { lhs: BinOp(BinOpOperand { op: Add, a: CellRef { register: FP, offset: 4 }, b: Deref(CellRef { register: AP, offset: -3 }) }), rhs: Immediate(BigIntAsHex { value: 18446744073709551616 }), dst: CellRef { register: AP, offset: 0 } }))",
+      "from": "Core(Core(InitSquashData { dict_accesses: Deref(CellRef { register: FP, offset: -4 }), ptr_diff: Deref(CellRef { register: FP, offset: 0 }), n_accesses: Deref(CellRef { register: AP, offset: -1 }), big_keys: CellRef { register: FP, offset: 2 }, first_key: CellRef { register: FP, offset: 1 } }))",
       "to": "Starknet(SystemCall { system: Deref(CellRef { register: FP, offset: -3 }) })"
     }
   ],
   "base_sha256": {
-    "sierra": "bf911e679666b5f93684a5bf106eca3f037e98d70e9a600ec681b078f49d9c62",
-    "casm": "8f3f240172d8ff53d6605c3ea14f4869b256537988ec2ba09b8e101f1f8f7322",
-    "cert": "86a852c4c618984fe430fa4ae78afd9fcb53bfbddcb205a61ca8108175cdeefb"
+    "sierra": "bcb5cc6f63556e639175e66a451e85babf37edef655c445177b31ed63dbc239f",
+    "casm": "a3595ff6b1ce653bc64dffffff343e9c2b5f8812e53e83d2500af7710f4bfa90",
+    "cert": "d67e6f6cc3af975771e46292e60da4e1cb19fd43d6429b57c81fb9f42aefd4b4"
   },
   "forged_sha256": {
-    "sierra": "bf911e679666b5f93684a5bf106eca3f037e98d70e9a600ec681b078f49d9c62",
-    "casm": "19901d7442f06371618c3e7c74c6fd524a2bb4002b68a6c97ebf09076c62e5fa",
-    "cert": "86a852c4c618984fe430fa4ae78afd9fcb53bfbddcb205a61ca8108175cdeefb"
+    "sierra": "bcb5cc6f63556e639175e66a451e85babf37edef655c445177b31ed63dbc239f",
+    "casm": "bcc19aa4b4e8f9645a4fffd68933dc259d0cf378349d0387bd636f1c4e56ba89",
+    "cert": "d67e6f6cc3af975771e46292e60da4e1cb19fd43d6429b57c81fb9f42aefd4b4"
   },
   "execution": {
     "verdict": "changed",

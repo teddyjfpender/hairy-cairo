@@ -4,6 +4,7 @@ from hashlib import sha256
 import json
 from pathlib import Path
 import sys
+import tempfile
 import unittest
 from unittest.mock import patch
 
@@ -34,7 +35,7 @@ class Qualification(unittest.TestCase):
     def setUp(self):
         self.checker = Path(__file__)
         self.report = dict(format="hc-automatic-coverage/v2", mode="metered", production=False,
-                           checker_sha256=gate.auto.digest(self.checker), profiles={})
+                           release="2.22.0", checker_sha256=gate.auto.digest(self.checker), profiles={})
         case = "boolean_ops"
         libfunc = {"id": {"id": 7}, "long_id": {"generic_id": "bool_xor_impl", "generic_args": []}}
         call = {"id": {"id": 11}, "long_id": {"generic_id": "function_call",
@@ -54,6 +55,9 @@ class Qualification(unittest.TestCase):
         hashes = dict(common, observation="f" * 64)
         native = dict(common, lir="b" * 64, lir_certificate="c" * 64)
         self.rules = {"bool_xor_impl": "hc-math/bool/v1"}
+        # The release report holds the single 2.22.0 profile. Build the legacy
+        # one too, only so tests can show that it is refused.
+        self.profiles = {}
         for version, (manifest, _) in gate.auto.MANIFESTS.items():
             report = dict(format="hc-test/source-boolean/v1", upstream="cairo-lang-" + version,
                           production=False, replays=5, refused=123, sha256=hashes.copy(),
@@ -61,10 +65,15 @@ class Qualification(unittest.TestCase):
             receipts = dict(reference=gate.auto.expected_metered(version, case, hashes, False),
                             native=gate.auto.expected_metered(version, case, native, True))
             operations = {
-                route: dict(format="hc-check/operation-coverage/v2", scope="standalone-specializations",
+                route: dict(format="hc-check/operation-coverage/v3", scope="standalone-specializations",
                             upstream="cairo-lang-" + version, production=False, statements=28,
                             every_invocation=False, obligations=[], backend=deepcopy(receipt["backend"]),
+                            gas_composition=dict(status="open", reason="OBL-GAS-COMPOSE: test"),
+                            range_segment=dict(gate.auto.RANGE_SEGMENT, discharged=False, open_obligations=[]),
                             ownership=ownership(callers=[[101, [], []], [702, [], []]]),
+                            discharges=[], discharge_theorems={},
+                            contract_discharges=[], contract_theorems={}, assumed_contracts={},
+                            assurance="in-model",
                             rows=[[11, "function_call", None] if i in (20, 24) else
                                   [7, "bool_xor_impl", "hc-math/bool/v1"] for i in range(27)] + [None])
                 for route, receipt in receipts.items()}
@@ -73,13 +82,14 @@ class Qualification(unittest.TestCase):
                        native_sierra=self.program.decode(),
                        native_lir=dict(lir_sha256=native["lir"], certificate_sha256=native["lir_certificate"]),
                        semantics={"reference": {}, "native": {}})
-            self.report["profiles"][version] = dict(manifest_sha256=manifest, cases=[row], summary=dict(
+            self.profiles[version] = dict(manifest_sha256=manifest, cases=[row], summary=dict(
                 semantics={}, entry_runs={}, funded={}, charged_executions={}, network_executions={}))
+        self.report["profiles"]["2.22.0"] = self.profiles["2.22.0"]
         ids = ["bool_xor_impl"] + [f"op_{i}" for i in range(1, 288)]
         self.catalog = dict(upstream=gate.math.VERSION, ids=ids)
         self.math = dict(upstream=gate.math.VERSION, disjoint_groups=dict(bridge_and_local_witness=ids.copy()))
 
-    def gaps(self, assumed=frozenset()):
+    def gaps(self, assumed=frozenset(), policies=frozenset(), weaker=None):
         with patch.object(gate.auto, "pinned", return_value=["boolean_ops"]), \
              patch.object(gate.auto.semantic, "verify", return_value={}), \
              patch.object(gate.auto.entry_coverage, "review", return_value={}), \
@@ -88,12 +98,74 @@ class Qualification(unittest.TestCase):
              patch.object(gate.auto.charged_network, "review", return_value={}), \
              patch.object(gate.auto, "check_floor"), \
              patch.object(gate.auto, "check_scope_sites"), \
+             patch.object(gate.auto, "check_range_segments"), \
+             patch.object(gate.auto, "check_discharge_sites"), \
+             patch.object(gate.auto, "check_contract_sites"), \
              patch.object(gate.auto, "check_operation_scope"), \
              patch.object(gate.auto.cursors, "verify"), \
              patch.object(gate.auto, "digest", side_effect=lambda f:
                           sha256(self.program).hexdigest() if f.name == "program.sierra.json" else "f" * 64), \
              patch.object(Path, "read_bytes", return_value=self.program):
-            return gate.gaps(self.report, self.catalog, self.math, self.checker, self.rules, assumed)
+            off, on = gate.gaps_both(self.report, self.catalog, self.math, self.checker, self.rules, assumed,
+                                     policies, weaker)
+            if not assumed and not policies:
+                self.assertEqual(off, on, "with the default policy both views coincide")
+            return on
+
+    def gaps_with(self, policies, weaker, assumed=frozenset()):
+        return self.gaps(assumed, policies, weaker)
+
+    def test_weaker_typing_policy_is_opt_in_and_reads_the_family_receipt(self):
+        self.report["checker_sha256"] = "f" * 64
+        family = dict(returns="exact-family", scope="all-functions",
+                      theorem="HairyCairoChecker.V1.Semantic.Accepted.sound")
+        rows = [p["cases"][0] for p in self.report["profiles"].values()]
+        for row in rows:
+            row.update(status="conditional", signature_refusals=[[0, "Array<felt252>"]],
+                       semantics=dict(reference=dict(family), native=dict(family)))
+
+        def run(policies, outcomes=("boolean_ops",), assumed=frozenset()):
+            weaker = []
+            # The fixture keeps boolean_ops in TYPED_FLOOR for its source scope;
+            # the semantic policy reads it as if only the outcome floor applied.
+            real = gate.auto.semantic.policy
+            with patch.object(gate.auto.semantic, "policy", lambda c, r, t, o: real(c, r, {}, o)), \
+                 patch.object(gate.auto, "OUTCOME_FLOOR", dict.fromkeys(outcomes, (2, 28, 1))):
+                issues = self.gaps_with(policies, weaker, assumed)
+            return [i for i in issues if "incomplete typing" in i], weaker
+
+        incomplete, weaker = run(frozenset())
+        self.assertEqual(len(incomplete), len(rows))
+        self.assertEqual(weaker, [])
+        incomplete, weaker = run(frozenset({"typed-family"}))
+        self.assertEqual(incomplete, [])
+        self.assertEqual(len(weaker), len(rows))
+        self.assertTrue(all("sierra=exact-up-to-allocation" in w for w in weaker))
+        # The weaker policy is not a trusted contract: --assume-all never enables it, and it
+        # cannot be named as one.
+        everything = gate.assumed_contracts([], True)
+        self.assertFalse(everything & set(gate.WEAKER))
+        incomplete, weaker = run(frozenset(), assumed=everything)
+        self.assertEqual((len(incomplete), weaker), (len(rows), []))
+        with self.assertRaisesRegex(SystemExit, "unknown trusted contract typed-family"):
+            gate.assumed_contracts(["typed-family"], False)
+        # The receipt alone is insufficient: the program must carry the family policy.
+        incomplete, weaker = run(frozenset({"typed-family"}), outcomes=())
+        self.assertEqual((len(incomplete), weaker), (len(rows), []))
+        # A refusal on either route keeps the row open.
+        for route in ("reference", "native"):
+            for row in rows:
+                row["semantics"][route] = dict(refusal="OBL-SEMANTIC: x / y")
+            incomplete, weaker = run(frozenset({"typed-family"}))
+            self.assertEqual((len(incomplete), weaker), (len(rows), []))
+            for row in rows:
+                row["semantics"][route] = dict(family)
+        # Only a recognised, conditional row; never a deterministic or unknown claim.
+        for row in rows:
+            row["semantics"]["native"]["returns"] = "unique-raw"
+        self.assertEqual(len(run(frozenset({"typed-family"}))[0]), len(rows))
+        with self.assertRaisesRegex(ValueError, "unknown weaker typing policy"):
+            run(frozenset({"relational"}))
 
     def test_funded_totals_are_checked_separately(self):
         self.report["checker_sha256"] = "f"*64
@@ -176,6 +248,102 @@ class Qualification(unittest.TestCase):
                 gaps = gate.premise_gaps("2.22.0", name, route, report, paired)
                 self.assertEqual(gaps == [], paired and name == "gas_balance" and site == 1)
 
+    def test_gas_composition_discharges_only_its_exact_scope(self):
+        uses = [[1, "gas_metadata"], [3, "gas_metadata"], [3, "range_check"]]
+        full = dict(status="discharged", theorem=gate.auto.GAS_COMPOSITION_THEOREM,
+                    sites=[uses[0], uses[1]], lf_cost="ok", lf_cost_theorem=gate.auto.GAS_TARIFF_THEOREM,
+                    precondition=gate.auto.GAS_PRECONDITION)
+        for route in ("reference", "native"):
+            for name, receipt, discharged in [
+                    ("loop_sum", full, True),
+                    ("loop_sum", dict(full, sites=[uses[0]]), False),
+                    ("loop_sum", dict(full, sites=[uses[1], uses[0]]), False),
+                    ("loop_sum", dict(full, theorem="other"), False),
+                    ("loop_sum", dict(full, lf_cost="unchecked"), False),
+                    ("loop_sum", dict(full, precondition="gas+wallet(entry)<2^64"), False),
+                    ("loop_sum", {k: v for k, v in full.items() if k != "lf_cost_theorem"}, False),
+                    ("loop_sum", dict(status="open", reason="OBL-GAS-COMPOSE: OBL-LF-COST: statement 4"), False),
+                    ("loop_sum", dict(status="open", reason="OBL-GAS-COMPOSE: syscall"), False),
+                    ("loop_sum", None, False)]:
+                report = dict(rows=[None]*6, obligations=deepcopy(uses))
+                if receipt is not None:
+                    report["gas_composition"] = deepcopy(receipt)
+                before = len(gate.COMPOSED)
+                gaps = gate.premise_gaps("2.22.0", name, route, report, False)
+                with self.subTest(route=route, receipt=receipt):
+                    self.assertEqual(report["obligations"], uses)
+                    self.assertIn(f"2.22.0/{name}/{route}: unproved range_check at statements 3", gaps)
+                    self.assertEqual(any("gas_metadata" in g for g in gaps), not discharged)
+                    self.assertEqual(len(gate.COMPOSED) - before, int(discharged))
+
+    def test_syscall_host_rows_count_only_on_opt_in(self):
+        uses = [[1, "gas_metadata"], [3, "gas_metadata"]]
+        plain = dict(status="discharged", theorem=gate.auto.GAS_COMPOSITION_THEOREM,
+                     sites=deepcopy(uses), lf_cost="ok", lf_cost_theorem=gate.auto.GAS_TARIFF_THEOREM,
+                     precondition=gate.auto.GAS_PRECONDITION)
+        host = dict(plain, status=gate.auto.GAS_CONDITIONAL_STATUS,
+                    host_assumption=gate.auto.GAS_HOST_ASSUMPTION, host_predicate=gate.auto.GAS_HOST_PREDICATE,
+                    host_contract=gate.auto.GAS_HOST_CONTRACT, host_sites=[2])
+        # The host contract is the trust-policy id starknet_os.syscall_gas, off by default.
+        self.assertNotIn(gate.auto.GAS_HOST_POLICY, gate.assumed_contracts([], False))
+        self.assertIn(gate.auto.GAS_HOST_POLICY, gate.auto.trust_policy())
+        for route in ("reference", "native"):
+            for accept, receipt, counted in [
+                    (False, host, None), (True, host, "host"), (True, plain, "plain"), (False, plain, "plain"),
+                    (True, dict(host, host_assumption="other"), None),
+                    (True, dict(host, host_predicate="True"), None),
+                    (True, dict(host, sites=[uses[0]]), None),
+                    (True, dict(host, lf_cost="unchecked"), None),
+                    (True, dict(host, theorem="other"), None),
+                    (True, dict(host, status="discharged-assuming-Host"), None)]:
+                report = dict(rows=[None]*6, obligations=deepcopy(uses), gas_composition=deepcopy(receipt))
+                counts = [len(gate.COMPOSED), len(gate.COMPOSED_HOST), len(gate.HOST_PENDING)]
+                assumed = frozenset({gate.auto.GAS_HOST_POLICY}) if accept else frozenset()
+                gaps = gate.premise_gaps("2.22.0", "sn_storage", route, report, False, assumed)
+                with self.subTest(route=route, accept=accept, receipt=receipt):
+                    self.assertEqual(any("gas_metadata" in g for g in gaps), counted is None)
+                    self.assertEqual(len(gate.COMPOSED) - counts[0], int(counted == "plain"))
+                    self.assertEqual(len(gate.COMPOSED_HOST) - counts[1], int(counted == "host"))
+                    pending = receipt is host and not accept
+                    self.assertEqual(len(gate.HOST_PENDING) - counts[2], int(pending))
+
+    def test_gas_composition_receipt_is_validated_in_the_gate(self):
+        self.report["checker_sha256"] = "f" * 64
+        cases = self.report["profiles"]["2.22.0"]["cases"]
+        original = deepcopy(cases[0])
+        for route in ("reference", "native"):
+            backend = original["operations"][route]["backend"]
+            good = dict(status="discharged", theorem=gate.auto.GAS_COMPOSITION_THEOREM, sites=[],
+                        entries=[[0, 0, [0] * 7], [13, 0, [0] * 7]], precondition=gate.auto.GAS_PRECONDITION,
+                        price_cap=gate.auto.GAS_PRICE_CAP, lf_cost="ok",
+                        lf_cost_theorem=gate.auto.GAS_TARIFF_THEOREM, lf_cost_scope=gate.auto.GAS_TARIFF_SCOPE,
+                        **{k: backend[k] for k in ("sierra_sha256", "meta_sha256", "costs_sha256")})
+            cases[0] = deepcopy(original)
+            cases[0]["operations"][route]["gas_composition"] = good
+            self.assertFalse(any("invalid operation" in i for i in self.gaps()))
+            for edit in ("theorem", "digest", "extra_site", "status", "v2", "unchecked_cost", "no_cost_theorem"):
+                cases[0] = deepcopy(original)
+                proof = cases[0]["operations"][route]
+                forged = deepcopy(good)
+                if edit == "theorem":
+                    forged["theorem"] = "HairyCairoChecker.Gas.Compose.Composed.sound"
+                elif edit == "digest":
+                    forged["costs_sha256"] = "0" * 64
+                elif edit == "extra_site":
+                    forged["sites"] = [[0, "gas_metadata"]]
+                elif edit == "status":
+                    forged = dict(status="discharged")
+                elif edit == "unchecked_cost":
+                    forged["lf_cost"] = "unchecked"
+                elif edit == "no_cost_theorem":
+                    del forged["lf_cost_theorem"]
+                else:
+                    proof["format"] = "hc-check/operation-coverage/v2"
+                proof["gas_composition"] = forged
+                with self.subTest(route=route, edit=edit):
+                    self.assertTrue(any("invalid operation" in i for i in self.gaps()))
+        cases[0] = original
+
     def test_conversion_range_cells_require_all_three_exact_sites(self):
         sites = [[i, "range_check"] for i in (1, 13, 25)]
         for route in ("reference", "native"):
@@ -188,8 +356,9 @@ class Qualification(unittest.TestCase):
                     self.assertEqual(gaps == [], program == "conversions" and paired and uses == sites)
 
     def test_only_paired_indexed_obligations_can_be_discharged(self):
-        report = {"rows": [None]*15, "obligations": deepcopy(gate.auto.SOURCE_OBLIGATIONS["bounded_guarantees"])}
         for route in ["reference", "native"]:
+            report = {"rows": [None]*15,
+                      "obligations": deepcopy(gate.auto.SOURCE_OBLIGATIONS["bounded_guarantees"][route])}
             def problems(paired, name="bounded_guarantees"):
                 return gate.premise_gaps("2.22.0", name, route, report, paired)
             self.assertEqual(problems(True), [])
@@ -203,6 +372,126 @@ class Qualification(unittest.TestCase):
                 self.assertEqual(problems(True), [
                     f"2.22.0/bounded_guarantees/{route}: unproved array ownership at statements 0"])
             report["rows"][0] = None
+
+    def test_range_rows_leave_only_with_the_kernel_verdict(self):
+        uses = [[3, "deferred"], [4, "range_check"], [9, "range_check"]]
+        verdict = dict(gate.auto.RANGE_SEGMENT, discharged=True, open_obligations=[[3, "deferred"]])
+        kept = dict(verdict, discharged=False, open_obligations=deepcopy(uses))
+        policy = frozenset({gate.auto.RANGE_POLICY})
+        for route in ("reference", "native"):
+            def problems(segment, name="unpaired_program", paired=False, assumed=policy):
+                report = dict(rows=[None]*10, obligations=deepcopy(uses))
+                if segment is not None:
+                    report["range_segment"] = deepcopy(segment)
+                return gate.premise_gaps("2.22.0", name, route, report, paired, assumed)
+            deferred = f"2.22.0/unpaired_program/{route}: unproved deferred at statements 3"
+            ranged = f"2.22.0/unpaired_program/{route}: unproved range_check at statements 4,9"
+            self.assertEqual(problems(verdict), [deferred])
+            # With the opt-in policy off (the default) a passing verdict drops nothing.
+            self.assertEqual(problems(verdict, assumed=frozenset()), [deferred, ranged])
+            self.assertEqual(problems(verdict, assumed=frozenset({"air.pedersen"})), [deferred, ranged])
+            report = dict(rows=[None]*10, obligations=deepcopy(uses), range_segment=deepcopy(verdict))
+            self.assertEqual(gate.premise_gaps("2.22.0", "unpaired_program", route, report, False),
+                             [deferred, ranged])
+            # A branch that under-advances the pointer fails rcValidB, so the kernel reports
+            # discharged=false and every range_check row stays open.
+            self.assertEqual(problems(kept), [deferred, ranged])
+            # A report without a verdict discharges nothing.
+            self.assertEqual(problems(None), [deferred, ranged])
+            # Forged or detached verdicts fail closed instead of dropping rows.
+            for forged in (dict(kept, open_obligations=[[3, "deferred"]]),
+                           dict(verdict, open_obligations=[]),
+                           dict(verdict, open_obligations=deepcopy(uses)),
+                           dict(verdict, open_obligations=[[3, "deferred"], [9, "range_check"]]),
+                           dict(verdict, discharged="true"),
+                           dict(verdict, theorem="HairyCairoChecker.V1.check_sound"),
+                           dict(verdict, receipt_theorem="HairyCairoChecker.V1.check_open_uses"),
+                           dict(verdict, assumption=None),
+                           {k: v for k, v in verdict.items() if k != "assumption"},
+                           dict(verdict, exempt=True)):
+                with self.subTest(route=route, forged=forged), self.assertRaisesRegex(ValueError, "range segment"):
+                    problems(forged)
+                # Even with the policy off a forged verdict fails closed.
+                with self.subTest(route=route, forged=forged, policy="off"), \
+                        self.assertRaisesRegex(ValueError, "range segment"):
+                    problems(forged, assumed=frozenset())
+            # The verdict never touches other scopes or the descriptor ownership rows.
+            report = dict(rows=[[0, "array_new", "hc-math/array/v1"]] + [None]*9, obligations=deepcopy(uses),
+                          range_segment=deepcopy(verdict))
+            self.assertEqual(gate.premise_gaps("2.22.0", "unpaired_program", route, report, False, policy),
+                             [deferred, f"2.22.0/unpaired_program/{route}: unproved array ownership at statements 0"])
+
+    def test_range_policy_views_in_the_release_gate(self):
+        """Policy off reports the original range_check rows; air.range_check drops them."""
+        self.report["checker_sha256"] = "f" * 64
+        for profile in self.report["profiles"].values():
+            for route, operation in profile["cases"][0]["operations"].items():
+                operation["obligations"] = [[0, "range_check"], [1, "range_check"]]
+                operation["backend"]["proof_scopes"] = {"range_check": 2}
+                operation["range_segment"] = dict(gate.auto.RANGE_SEGMENT, discharged=True, open_obligations=[])
+        off = self.gaps()
+        lines = [i for i in off if "range_check" in i]
+        self.assertEqual(len(lines), 2, off)  # the 2.22.0 release, two routes
+        self.assertEqual(gate.range_rows(off), 4)
+        policy = frozenset({gate.auto.RANGE_POLICY})
+        both = self.gaps(policy)
+        self.assertEqual(both, [i for i in off if "range_check" not in i])
+        self.assertEqual(gate.range_rows(both), 0)
+
+    def test_range_policy_is_declared_and_off_by_default(self):
+        policy = json.loads(gate.auto.TRUST_POLICY.read_text())
+        self.assertEqual(policy["format"], "hc-trust-policy/v1")
+        self.assertEqual(policy["enabled"], [])
+        declared = gate.auto.trust_policy()
+        self.assertEqual(declared[gate.auto.RANGE_POLICY],
+                         ({"range_check"}, gate.auto.RANGE_SEGMENT["theorem"], gate.auto.RANGE_SEGMENT["assumption"]))
+        entry = next(c for c in policy["contracts"] if c["id"] == gate.auto.RANGE_POLICY)
+        self.assertEqual(len(entry["premises"]), 3)
+        # The default selection (no --assume, no HC_ASSUME) is empty, and only declared ids are accepted.
+        self.assertEqual(gate.assumed_contracts([], False), frozenset())
+        self.assertEqual(gate.assumed_contracts(["air.range_check"], False), frozenset({"air.range_check"}))
+        self.assertEqual(gate.assumed_contracts([], True), frozenset(declared))
+        with self.assertRaises(SystemExit):
+            gate.assumed_contracts(["air.range_chek"], False)
+        # Mutations: enabling the policy in the file, or rebinding it, is refused.
+        original = gate.auto.TRUST_POLICY.read_text()
+        for mutate in (lambda d: d.__setitem__("enabled", [gate.auto.RANGE_POLICY]),
+                       lambda d: d["contracts"][0].__setitem__("contract", "HairyCairoChecker.V1.RcHyp"),
+                       lambda d: d["contracts"][0].__setitem__("theorem", "HairyCairoChecker.V1.check_sound"),
+                       lambda d: d["contracts"][0].__setitem__("scopes", ["range_check", "allocation"]),
+                       lambda d: d["modules"].__setitem__(next(iter(d["modules"])), "0" * 64)):
+            mutated = json.loads(original)
+            mutate(mutated)
+            with tempfile.TemporaryDirectory() as tmp, self.subTest(mutated=mutated):
+                path = Path(tmp) / "trust-policy.json"
+                path.write_text(json.dumps(mutated))
+                with patch.object(gate.auto, "TRUST_POLICY", path), self.assertRaises(ValueError):
+                    gate.auto.trust_policy()
+        # Mutation: a gate whose default view drops range rows would fail here.
+        uses = [[4, "range_check"]]
+        report = dict(rows=[None]*5, obligations=uses,
+                      range_segment=dict(gate.auto.RANGE_SEGMENT, discharged=True, open_obligations=[]))
+        self.assertEqual(gate.open_premises(report), uses)
+        self.assertEqual(gate.open_premises(report, frozenset({gate.auto.RANGE_POLICY})), [])
+        defaults = [gate.open_premises.__defaults__, gate.premise_gaps.__defaults__,
+                    gate.operation_gaps.__defaults__, gate.gaps.__defaults__, gate.gaps_both.__defaults__]
+        # Every policy default is the empty (off) policy; premise_gaps also takes CASM sites.
+        self.assertTrue(all(d[0] == frozenset() for d in defaults), defaults)
+        self.assertEqual(gate.premise_gaps.__defaults__, (frozenset(), None, None))
+
+    def test_release_gate_consumes_the_operation_verdict(self):
+        self.report["checker_sha256"] = "f" * 64
+        cases = self.report["profiles"]["2.22.0"]["cases"]
+        for route in ("reference", "native"):
+            operation = cases[0]["operations"][route]
+            original = deepcopy(operation)
+            operation["range_segment"]["open_obligations"] = [[0, "range_check"]]
+            self.assertTrue(any("invalid operation coverage" in i and "range segment" in i for i in self.gaps()))
+            operation["range_segment"] = dict(original["range_segment"], discharged=True)
+            self.assertFalse(any("boolean_ops/" + route in i and "range" in i for i in self.gaps()))
+            del operation["range_segment"]
+            self.assertTrue(any("invalid operation coverage" in i for i in self.gaps()))
+            cases[0]["operations"][route] = original
 
     def test_ownership_receipt_discharges_nothing(self):
         """Without the opt-in policy a verified receipt leaves every row."""
@@ -485,7 +774,8 @@ class Qualification(unittest.TestCase):
 
     def test_trust_policy_declares_without_enabling(self):
         declared = gate.auto.trust_policy()
-        self.assertEqual(set(declared), BOTH | ENTRY | ARENA)
+        # The shared policy declares every branch's contracts; these four are among them.
+        self.assertLessEqual(BOTH | ENTRY | ARENA, set(declared))
         self.assertEqual(declared[gate.auto.ARENA], (
             {"external_arena", "external_dictionary", "external_squash"},
             gate.auto.OWNERSHIP_ARENA["theorem"], gate.auto.OWNERSHIP_ARENA["premise"]))
@@ -500,7 +790,8 @@ class Qualification(unittest.TestCase):
         self.assertEqual(gate.assumed_contracts(["alloc.segments"], False), ALLOC)
         self.assertEqual(gate.assumed_contracts(["arena.validated"], False), ARENA)
         self.assertEqual(gate.assumed_contracts(["alloc.entry"], False), ENTRY)
-        self.assertEqual(gate.assumed_contracts([], True), BOTH | ENTRY | ARENA)
+        self.assertEqual(gate.assumed_contracts([], True), frozenset(declared))
+        self.assertLessEqual(BOTH | ENTRY | ARENA, gate.assumed_contracts([], True))
         with self.assertRaises(SystemExit):
             gate.assumed_contracts(["alloc.everything"], False)
         policy = json.loads(gate.auto.TRUST_POLICY.read_text())
@@ -573,15 +864,15 @@ class Qualification(unittest.TestCase):
         good = sha256(casm.encode()).hexdigest()
 
         def on(row, digest=good, sites=(0,), makers=(3, 6, 9)):
-            reports = {route: dict(backend=dict(casm_sha256="f" * 64 if route == "reference" else digest), rows=rows,
+            reports = {route: dict(backend=dict(casm_sha256="f" * 64 if route == "reference" else digest), rows=rows, discharges=[], contract_discharges=[],
                                    obligations=[[0, "allocation"]], ownership=ownership(
                                        [0], [0], contract=route == "native", sites=sites, makers=makers))
                        for route in ("reference", "native")}
-            with patch.object(gate.auto, "inspect_operations", return_value=(None, {})), \
-                    patch.object(gate, "word_gaps", return_value=[]), \
+            with patch.object(gate.auto, "inspect_operations", return_value=({}, {})), \
+                    patch.object(gate, "word_gap_items", return_value=[]), \
                     patch.object(gate.auto, "digest", return_value="f" * 64), \
                     patch.object(gate.auto, "trust_policy", return_value=declared):
-                _, lines = gate.operation_gaps("2.22.0", Path("base"), dict(
+                lines = gate.operation_gaps("2.22.0", Path("base"), dict(
                     row, case="boxes", operations=reports, native_sierra="{}"), b"{}", {}, False, ALLOC)
             return [line for line in lines if "/native: unproved allocation" in line]
         declared = gate.auto.trust_policy()
@@ -591,6 +882,74 @@ class Qualification(unittest.TestCase):
         for row, digest in ((dict(), good), (dict(native_casm=casm + " "), good), (dict(native_casm=casm), "e" * 64)):
             with self.subTest(row=row), self.assertRaisesRegex(ValueError, "native CASM"):
                 on(row, digest)
+    def test_discharges_close_whole_lines_only(self):
+        deferred = "proved.deferred_paired"
+        uses = [[2, "deferred"], [5, "deferred"], [5, "range_check"], [7, "external_debug"]]
+        for route in ("reference", "native"):
+            def problems(discharges):
+                report = dict(rows=[None]*9, obligations=deepcopy(uses), discharges=discharges)
+                return gate.premise_gaps("2.22.0", "amm_swap", route, report, False)
+            prefix = f"2.22.0/amm_swap/{route}: unproved "
+            everything = [prefix + "deferred at statements 2,5", prefix + "range_check at statements 5",
+                          prefix + "external_debug at statements 7"]
+            self.assertEqual(problems([]), everything)
+            # A partial discharge keeps the complete line with every statement.
+            self.assertEqual(problems([[2, "deferred", deferred]]), everything)
+            self.assertEqual(problems([[2, "deferred", deferred], [5, "deferred", deferred]]), everything[1:])
+            self.assertEqual(problems([[2, "deferred", deferred], [5, "deferred", deferred],
+                                       [7, "external_debug", "proved.diagnostic"]]), everything[1:2])
+
+    def test_discharges_must_cite_reviewed_theorems(self):
+        uses = [[2, "deferred"], [7, "external_debug"]]
+        theorem = gate.auto.DISCHARGES["proved.deferred_paired"][1]
+        good = ([[2, "deferred", "proved.deferred_paired"]], {"proved.deferred_paired": theorem})
+        gate.auto.inspect_discharges(uses, *good)
+        gate.auto.inspect_discharges(uses, [], {})
+        for discharges, theorems in [
+                (good[0], {"proved.deferred_paired": theorem + "_forged"}),
+                (good[0], {}),
+                ([], good[1]),
+                ([[2, "deferred", "proved.unknown"]], {"proved.unknown": theorem}),
+                ([[2, "deferred", "air.pedersen"]], {"air.pedersen": theorem}),
+                ([[7, "external_debug", "proved.deferred_paired"]], good[1]),
+                ([[3, "deferred", "proved.deferred_paired"]], good[1]),
+                ([[2, "range_check", "proved.deferred_paired"]], good[1]),
+                (good[0] * 2, good[1]),
+                ([[2, "deferred"]], good[1]),
+                ([["2", "deferred", "proved.deferred_paired"]], good[1]),
+                ({}, good[1])]:
+            with self.subTest(discharges=discharges, theorems=theorems):
+                with self.assertRaises(ValueError):
+                    gate.auto.inspect_discharges(uses, discharges, theorems)
+        diagnostic = gate.auto.DISCHARGES["proved.diagnostic"][1]
+        gate.auto.inspect_discharges(uses, [[2, "deferred", "proved.deferred_paired"],
+                                            [7, "external_debug", "proved.diagnostic"]],
+                                     {"proved.deferred_paired": theorem, "proved.diagnostic": diagnostic})
+        with self.assertRaises(ValueError):
+            gate.auto.inspect_discharges(uses, [[7, "external_debug", "proved.diagnostic"],
+                                                [2, "deferred", "proved.deferred_paired"]],
+                                         {"proved.deferred_paired": theorem, "proved.diagnostic": diagnostic})
+
+    def test_report_discharges_are_validated_in_the_gate(self):
+        self.report["checker_sha256"] = "f" * 64
+        cases = self.report["profiles"]["2.22.0"]["cases"]
+        original = cases[0]
+        for route in ("reference", "native"):
+            for edit in ("missing", "forged", "unreported"):
+                with self.subTest(route=route, edit=edit):
+                    cases[0] = deepcopy(original)
+                    proof = cases[0]["operations"][route]
+                    if edit == "missing":
+                        del proof["discharges"]
+                    elif edit == "forged":
+                        proof["discharges"] = [[0, "external_debug", "proved.diagnostic"]]
+                        proof["discharge_theorems"] = {"proved.diagnostic": "forged"}
+                    else:
+                        proof["discharges"] = [[0, "external_debug", "proved.diagnostic"]]
+                        proof["discharge_theorems"] = {
+                            "proved.diagnostic": gate.auto.DISCHARGES["proved.diagnostic"][1]}
+                    self.assertIn("invalid operation", self.gaps()[-1])
+        cases[0] = original
 
     def test_no_implicit_source_policy_or_old_receipt(self):
         self.report["checker_sha256"] = "f" * 64
@@ -709,7 +1068,7 @@ class Qualification(unittest.TestCase):
 
     def test_matching_source_hashes_are_insufficient(self):
         self.report["checker_sha256"] = "f" * 64
-        cases = self.report["profiles"]["2.19.6"]["cases"]
+        cases = self.report["profiles"]["2.22.0"]["cases"]
         original = cases[0]
         for path, changed in [
                 ("case", "unregistered"),
@@ -788,16 +1147,349 @@ class Qualification(unittest.TestCase):
                     p["statements"][18] = p["statements"][20]
                 elif edit == "call_family":
                     d["generic_id"] = "coupon_call"
-                gate.auto.check_calls("boolean_ops", p, original["source_receipts"]["native"])
+                gate.auto.check_calls("boolean_ops", "native", p, original["source_receipts"]["native"])
+
+    def test_route_swapped_obligations_are_not_discharged(self):
+        name = "bounded_guarantees"
+        reference = [[10, "deferred"], [11, "range_check"]]
+        native = [[10, "deferred"], [12, "range_check"]]
+        policy = dict(gate.auto.SOURCE_OBLIGATIONS, **{name: {"reference": reference, "native": native}})
+        with patch.object(gate.auto, "SOURCE_OBLIGATIONS", policy):
+            for route, own, other in (("reference", reference, native), ("native", native, reference)):
+                with self.subTest(route=route):
+                    self.assertEqual(gate.premise_gaps("2.22.0", name, route,
+                                                       {"rows": [None]*15, "obligations": own}, True), [])
+                    self.assertEqual(len(gate.premise_gaps("2.22.0", name, route,
+                                                           {"rows": [None]*15, "obligations": other}, True)), 2)
+
+    def test_version_mismatched_registration_is_not_paired(self):
+        self.report["checker_sha256"] = "f" * 64
+        self.assertEqual(self.gaps(), [])
+        with patch.dict(gate.auto.SOURCE_VERSIONS, {"boolean_ops": ("2.22.0",)}):
+            # The release report has no 2.19.6 rows, so ask for the legacy row directly.
+            row = self.report["profiles"]["2.22.0"]["cases"][0]
+            legacy, paired = gate.paired_gap_items("2.19.6", gate.auto.LEGACY, row)
+            self.assertEqual(self.gaps(), [])
+        self.assertFalse(paired)
+        self.assertEqual([gap.text for gap in legacy],
+                         ["2.19.6/boolean_ops: missing paired source proof (no registered source proof)"])
+        with patch.dict(gate.auto.SOURCE_VERSIONS, {"boolean_ops": ("2.19.6",)}):
+            issues = self.gaps()
+        self.assertIn("2.22.0/boolean_ops: missing paired source proof (no registered source proof)", issues)
+        self.assertFalse(any(x.startswith("2.19.6/") for x in issues), issues)
+        with patch.dict(gate.auto.SOURCE_VERSIONS, {"boolean_ops": ("2.22.1",)}), \
+             self.assertRaisesRegex(ValueError, "releases"):
+            self.gaps()
 
     def test_stale_or_missing(self):
         with self.assertRaisesRegex(ValueError, "checker"):
             self.gaps()
         self.report["checker_sha256"] = "f" * 64
-        del self.report["profiles"]["2.19.6"]
-        with self.assertRaisesRegex(ValueError, "profile"):
+        self.assertEqual(self.gaps(), [])
+        del self.report["profiles"]["2.22.0"]
+        with self.assertRaisesRegex(ValueError, "exactly the 2.22.0 profile"):
             self.gaps()
 
+    def test_release_report_requires_exactly_2_22_0(self):
+        self.report["checker_sha256"] = "f" * 64
+        self.assertEqual(gate.auto.RELEASE, "2.22.0")
+        self.assertEqual(gate.readiness.UPSTREAM_VERSION, gate.auto.RELEASE)
+        self.assertEqual(self.gaps(), [])
+        release, legacy = self.profiles["2.22.0"], self.profiles["2.19.6"]
+        refused = {
+            # Claims to be the release report but omits or mislabels 2.22.0.
+            "omitted": (dict(release="2.22.0", profiles={}), "exactly the 2.22.0 profile"),
+            "legacy only": (dict(release="2.22.0", profiles={"2.19.6": legacy}), "exactly the 2.22.0 profile"),
+            "legacy data as 2.22.0": (dict(release="2.22.0", profiles={"2.22.0": legacy}), "mislabelled"),
+            "2.22.0 data as legacy": (dict(release="2.22.0", profiles={"2.19.6": release}),
+                                      "exactly the 2.22.0 profile"),
+            "other version key": (dict(release="2.22.0", profiles={"2.22.1": release}),
+                                  "exactly the 2.22.0 profile"),
+            # Fewer or more profiles are never accepted in general.
+            "both profiles": (dict(release="2.22.0", profiles={"2.19.6": legacy, "2.22.0": release}),
+                              "exactly the 2.22.0 profile"),
+            "legacy release label": (dict(release="2.19.6"), "not a release coverage report"),
+            "non-release report": (dict(release=None), "not a release coverage report"),
+            "unlabelled report": (dict(release=gate.auto.ensure), "not a release coverage report"),
+        }
+        for name, (edit, message) in refused.items():
+            with self.subTest(name=name):
+                report = deepcopy(self.report)
+                if edit.get("release") is gate.auto.ensure:
+                    del report["release"]
+                else:
+                    report.update(edit)
+                saved, self.report = self.report, report
+                try:
+                    with self.assertRaisesRegex(ValueError, message):
+                        self.gaps()
+                    with patch.object(gate.readiness, "reconcile",
+                                      return_value=dict(cairo="2.22.0", issues={}, programs={})), \
+                         patch.object(gate.readiness, "POLICIES", {"complete": [], "gas": []}), \
+                         self.assertRaisesRegex(ValueError, message):
+                        gate.replay_gaps(report, Path("work"))
+                finally:
+                    self.report = saved
+
+    def test_release_shape_of_the_producer(self):
+        shape = gate.auto.release_shape
+        self.assertEqual(shape(["2.22.0"])["release"], "2.22.0")
+        self.assertIsNone(shape(["2.19.6", "2.22.0"])["release"])
+        self.assertIsNone(shape(["2.19.6"])["release"])
+        for versions in ([], ["2.22.0", "2.22.0"], ["2.22.1"]):
+            with self.subTest(versions=versions), self.assertRaises(ValueError):
+                shape(versions)
+
+
+    def test_contract_rows_count_only_under_an_explicit_policy(self):
+        uses = [[2, "external_air"], [5, "external_air"], [8, "external_circuit"], [9, "range_check"]]
+        rows = [[2, "external_air", ["air.pedersen"]], [5, "external_air", ["air.bitwise"]],
+                [8, "external_circuit", ["air.add_mod", "air.mul_mod"]]]
+        for route in ("reference", "native"):
+            def problems(contracts, assumed=frozenset()):
+                report = dict(rows=[None]*10, obligations=deepcopy(uses), discharges=[],
+                              contract_discharges=contracts)
+                return gate.premise_gaps("2.22.0", "hash_mix", route, report, False, assumed)
+            prefix = f"2.22.0/hash_mix/{route}: unproved "
+            everything = [prefix + "external_air at statements 2,5", prefix + "external_circuit at statements 8",
+                          prefix + "range_check at statements 9"]
+            # Policy off: contract rows never count.
+            self.assertEqual(problems(rows), everything)
+            self.assertEqual(problems(rows, frozenset()), everything)
+            # A partial policy keeps the whole line.
+            self.assertEqual(problems(rows, frozenset({"air.pedersen"})), everything)
+            self.assertEqual(problems(rows, frozenset({"air.pedersen", "air.bitwise"})), everything[1:])
+            # A row closes only when every id it depends on is assumed.
+            self.assertEqual(problems(rows, frozenset({"air.pedersen", "air.bitwise", "air.add_mod"})),
+                             everything[1:])
+            self.assertEqual(problems(rows, frozenset(gate.auto.trust_policy())), everything[2:])
+            # Without a row for every statement the line stays.
+            self.assertEqual(problems(rows[:1], frozenset(gate.auto.trust_policy())), everything)
+
+    def test_contract_rows_must_be_declared_and_cited(self):
+        uses = [[2, "external_air"], [8, "external_circuit"], [9, "external_rc96"]]
+        theorem = gate.auto.CONTRACT_THEOREM
+
+        def report(rows, theorems=None, counts=None, assurance=None):
+            seen = {}
+            for _, _, ids in rows:
+                for ident in ids:
+                    seen[ident] = seen.get(ident, 0) + 1
+            return dict(contract_discharges=rows,
+                        contract_theorems={i: theorem for i in seen} if theorems is None else theorems,
+                        assumed_contracts=seen if counts is None else counts,
+                        assurance=("conditional-on-contracts" if rows else "in-model")
+                        if assurance is None else assurance)
+        good = [[2, "external_air", ["air.pedersen"]], [8, "external_circuit", ["air.add_mod", "air.mul_mod"]],
+                [9, "external_rc96", ["air.range_check96"]]]
+        gate.auto.inspect_contracts(uses, report(good))
+        gate.auto.inspect_contracts(uses, report([]))
+        for bad in [
+                report(good, theorems={"air.pedersen": theorem + "_forged", "air.add_mod": theorem,
+                                       "air.mul_mod": theorem, "air.range_check96": theorem}),
+                report(good, theorems={}),
+                report(good, counts={"air.pedersen": 2}),
+                report(good, assurance="in-model"),
+                report([], assurance="conditional-on-contracts"),
+                report([[2, "external_air", ["air.unknown"]]]),
+                report([[2, "external_air", ["proved.diagnostic"]]]),
+                report([[2, "external_air", ["air.range_check96"]]]),
+                report([[8, "external_circuit", ["air.pedersen"]]]),
+                report([[3, "external_air", ["air.pedersen"]]]),
+                report([[2, "external_rc96", ["air.range_check96"]]]),
+                report([[2, "external_air", []]]),
+                report([[2, "external_air", ["air.pedersen", "air.pedersen"]]]),
+                report(good[:1] * 2),
+                report(list(reversed(good))),
+                report([[2, "external_air", "air.pedersen"]]),
+                report([["2", "external_air", ["air.pedersen"]]])]:
+            with self.subTest(report=bad):
+                with self.assertRaises((ValueError, TypeError)):
+                    gate.auto.inspect_contracts(uses, bad)
+
+    def test_host_contract_rows_cite_their_own_theorem(self):
+        uses = [[1, "runtime_return"], [4, "external_system"], [6, "external_random"],
+                [7, "external_cheatcode"]]
+        host = "HairyCairoChecker.V1.Host.host_discharged"
+        tail = "HairyCairoChecker.V1.Host.program_tail_discharged"
+        cited = {"starknet_os.program_tail": tail, "starknet_os.syscall_io": host,
+                 "runtime.ec_init_alloc": host, "host.cheatcode": host}
+
+        def report(rows, theorems=None):
+            ids = [ident for _, _, xs in rows for ident in xs]
+            return dict(contract_discharges=rows,
+                        contract_theorems={i: cited[i] for i in ids} if theorems is None else theorems,
+                        assumed_contracts={i: ids.count(i) for i in ids},
+                        assurance="conditional-on-contracts" if rows else "in-model")
+        good = [[1, "runtime_return", ["starknet_os.program_tail"]],
+                [4, "external_system", ["starknet_os.syscall_io"]],
+                [6, "external_random", ["runtime.ec_init_alloc"]],
+                [7, "external_cheatcode", ["host.cheatcode"]]]
+        gate.auto.inspect_contracts(uses, report(good))
+        for bad in [
+                # Each id must cite exactly the theorem the policy declares for it.
+                report(good, theorems=dict(cited, **{"starknet_os.program_tail": host})),
+                report(good, theorems=dict(cited, **{"starknet_os.syscall_io": tail})),
+                report(good, theorems=dict(cited, **{"host.cheatcode": gate.auto.CONTRACT_THEOREM})),
+                # An id may close only its own scope.
+                report([[1, "runtime_return", ["starknet_os.syscall_io"]]]),
+                report([[4, "external_system", ["starknet_os.program_tail"]]]),
+                report([[6, "external_random", ["host.cheatcode"]]]),
+                # The gas host id starknet_os.syscall_gas closes only gas_metadata.
+                report([[4, "external_system", ["starknet_os.syscall_gas"]]],
+                       theorems={"starknet_os.syscall_gas": host})]:
+            with self.subTest(report=bad):
+                with self.assertRaises((ValueError, TypeError, KeyError)):
+                    gate.auto.inspect_contracts(uses, bad)
+        # A policy entry citing a theorem outside the reviewed set is refused
+        # even when the report agrees with it.
+        unreviewed = "HairyCairoChecker.V1.Host.guard_lift"
+        policy = dict(gate.auto.declared_contracts())
+        policy["host.cheatcode"] = ({"external_cheatcode"}, unreviewed, policy["host.cheatcode"][2])
+        with patch.object(gate.auto, "declared_contracts", return_value=policy):
+            with self.assertRaises(ValueError):
+                gate.auto.inspect_contracts(uses, report(good, theorems=dict(cited, **{"host.cheatcode": unreviewed})))
+        for route in ("reference", "native"):
+            report_ = dict(rows=[None] * 8, obligations=deepcopy(uses), discharges=[],
+                           contract_discharges=good)
+            off = gate.premise_gaps("2.22.0", "sn_cheatcode", route, report_, False)
+            self.assertEqual(len(off), 4, "host rows never count with the policy off")
+            self.assertEqual(gate.premise_gaps("2.22.0", "sn_cheatcode", route, report_, False,
+                                               frozenset(cited) - {"host.cheatcode"}), off[3:])
+            self.assertEqual(gate.premise_gaps("2.22.0", "sn_cheatcode", route, report_, False,
+                                               frozenset(cited)), [])
+
+    def test_runtime_contract_rows_cite_their_own_theorem(self):
+        uses = [[1, "external_arena"], [2, "external_arena"], [3, "external_dictionary"],
+                [4, "external_squash"], [5, "runtime_table"], [6, "external_boxed_guarantee"],
+                [6, "deferred"]]
+        host = "HairyCairoChecker.V1.Host.host_discharged"
+        returned = "HairyCairoChecker.V1.Host.returned_discharged"
+        cited = {"runtime.segment_arena": host,
+                 "runtime.dict_squash": host, "runtime.builtin_costs": host,
+                 "host.returned_block": returned}
+
+        def report(rows, theorems=None):
+            ids = [ident for _, _, xs in rows for ident in xs]
+            return dict(contract_discharges=rows,
+                        contract_theorems={i: cited.get(i, host) for i in ids} if theorems is None else theorems,
+                        assumed_contracts={i: ids.count(i) for i in ids},
+                        assurance="conditional-on-contracts" if rows else "in-model")
+        good = [[1, "external_arena", ["runtime.segment_arena"]],
+                [2, "external_arena", ["runtime.segment_arena"]],
+                [4, "external_squash", ["runtime.dict_squash"]],
+                [5, "runtime_table", ["runtime.builtin_costs"]],
+                [6, "external_boxed_guarantee", ["host.returned_block"]],
+                [6, "deferred", ["host.returned_block"]]]
+        gate.auto.inspect_contracts(uses, report(good))
+        self.assertNotIn("runtime.dict_access", gate.auto.trust_policy(),
+                         "no per-access dictionary contract is declared")
+        for bad in [
+                report(good, theorems=dict(cited, **{"host.returned_block": host})),
+                report(good, theorems=dict(cited, **{"runtime.dict_squash": returned})),
+                # The retired per-access contract is undeclared and closes nothing.
+                report([[3, "external_dictionary", ["runtime.dict_access"]]]),
+                report([[1, "external_arena", ["runtime.dict_access"]]]),
+                report([[3, "external_dictionary", ["runtime.segment_arena"]]]),
+                report([[4, "external_squash", ["runtime.segment_arena"]]]),
+                report([[5, "runtime_table", ["starknet_os.program_tail"]]],
+                       theorems={"starknet_os.program_tail": "HairyCairoChecker.V1.Host.program_tail_discharged"}),
+                report([[3, "external_dictionary", ["host.returned_block"]]]),
+                report([[6, "deferred", ["runtime.builtin_costs"]]])]:
+            with self.subTest(report=bad):
+                with self.assertRaises((ValueError, TypeError, KeyError)):
+                    gate.auto.inspect_contracts(uses, bad)
+        dictionary = lambda route: f"2.22.0/dict_entry/{route}: unproved external_dictionary at statements 3"
+        for route in ("reference", "native"):
+            report_ = dict(rows=[None] * 8, obligations=deepcopy(uses), discharges=[],
+                           contract_discharges=good)
+            off = gate.premise_gaps("2.22.0", "dict_entry", route, report_, False)
+            self.assertEqual(len(off), 6, "runtime rows never count with the policy off")
+            # The dictionary line has no row and stays open under every policy.
+            self.assertEqual(gate.premise_gaps("2.22.0", "dict_entry", route, report_, False,
+                                               frozenset(cited)), [dictionary(route)])
+            # One allocation without a row keeps the whole arena line.
+            partial = dict(report_, contract_discharges=[r for r in good if r[0] != 2])
+            self.assertEqual(gate.premise_gaps("2.22.0", "dict_entry", route, partial, False,
+                                               frozenset(cited)),
+                             [f"2.22.0/dict_entry/{route}: unproved external_arena at statements 1,2",
+                              dictionary(route)])
+
+    def test_word_settlement_closes_only_under_the_returned_block(self):
+        site = [1, "u128_to_u32_guarantees", "hc-math/word-witness/v1"]
+        both = [[3, "external_boxed_guarantee", ["host.returned_block"]],
+                [3, "deferred", ["host.returned_block"]]]
+        for route in ("reference", "native"):
+            report = {"rows": [None]*3 + [site, None, site], "contract_discharges": both}
+            line = f"2.22.0/blake_guarantees/{route}: unresolved word settlement at statement "
+            everything = [line + "3", line + "5"]
+            # Policy off, or a policy without the id: nothing changes.
+            self.assertEqual(gate.word_gaps("2.22.0", "blake_guarantees", route, report, False), everything)
+            self.assertEqual(gate.word_gaps("2.22.0", "blake_guarantees", route, report, False,
+                                            frozenset({"runtime.dict_squash"})), everything)
+            # Under the id only the producer with both rows closes.
+            on = frozenset({"host.returned_block"})
+            self.assertEqual(gate.word_gaps("2.22.0", "blake_guarantees", route, report, False, on),
+                             [line + "5"])
+            # A single row, or a row with another id, is not enough.
+            for rows in (both[:1], both[1:], [[3, "external_boxed_guarantee", ["host.returned_block"]],
+                                              [3, "deferred", ["host.returned_block", "air.pedersen"]]]):
+                with self.subTest(rows=rows):
+                    self.assertEqual(gate.word_gaps("2.22.0", "blake_guarantees", route,
+                                                    dict(report, contract_discharges=rows), False, on),
+                                     everything)
+
+    def test_operation_views_keep_the_policy_out_of_the_off_view(self):
+        site = [1, "u128_to_u32_guarantees", "hc-math/word-witness/v1"]
+        rows = [[3, "external_boxed_guarantee", ["host.returned_block"]],
+                [3, "deferred", ["host.returned_block"]]]
+        report = {"rows": [None]*3 + [site], "obligations": [[3, "external_boxed_guarantee"], [3, "deferred"]],
+                  "discharges": [], "contract_discharges": rows, "backend": {"casm_sha256": "x"}}
+        row = {"case": "blake_guarantees", "operations": {"reference": report, "native": report},
+               "native_sierra": "{}"}
+        with patch.object(gate.auto, "inspect_operations", return_value=({}, {})), \
+                patch.object(gate.auto, "digest", return_value="x"):
+            off = gate.operation_gaps("2.22.0", Path("base"), row, b"{}", {}, False)
+            on = gate.operation_gaps("2.22.0", Path("base"), row, b"{}", {}, False,
+                                     frozenset({"host.returned_block"}))
+        self.assertEqual(len(off), 6, "the policy-off view never uses a contract row")
+        self.assertEqual(on, [])
+
+    def test_assume_policy_is_explicit_and_declared(self):
+        declared = set(gate.auto.trust_policy())
+        self.assertEqual(gate.assumed_contracts([], False), frozenset())
+        self.assertEqual(gate.assumed_contracts([], True), frozenset(declared))
+        self.assertEqual(gate.assumed_contracts(["air.pedersen,air.bitwise", "air.ec_op"], False),
+                         frozenset({"air.pedersen", "air.bitwise", "air.ec_op"}))
+        # The merged policy declares the gas host id; a misspelling is still unknown.
+        self.assertIn("starknet_os.syscall_gas", declared)
+        for unknown in (["air.unknown"], ["air.pedersen,starknet_os.syscall_gass"], ["proved.diagnostic"]):
+            with self.subTest(unknown=unknown):
+                with self.assertRaises(SystemExit):
+                    gate.assumed_contracts(unknown, False)
+        policy = json.loads((Path(__file__).resolve().parent / "trust-policy.json").read_text())
+        self.assertEqual(policy["enabled"], [], "the trust policy must not enable any contract")
+
+    def test_report_contract_rows_are_validated_in_the_gate(self):
+        self.report["checker_sha256"] = "f" * 64
+        cases = self.report["profiles"]["2.22.0"]["cases"]
+        original = cases[0]
+        for route in ("reference", "native"):
+            for edit in ("missing", "unreported", "assurance"):
+                with self.subTest(route=route, edit=edit):
+                    cases[0] = deepcopy(original)
+                    proof = cases[0]["operations"][route]
+                    if edit == "missing":
+                        del proof["contract_discharges"]
+                    elif edit == "unreported":
+                        proof["contract_discharges"] = [[0, "external_air", ["air.pedersen"]]]
+                        proof["contract_theorems"] = {"air.pedersen": gate.auto.CONTRACT_THEOREM}
+                        proof["assumed_contracts"] = {"air.pedersen": 1}
+                        proof["assurance"] = "conditional-on-contracts"
+                    else:
+                        proof["assurance"] = "conditional-on-contracts"
+                    self.assertIn("invalid operation", self.gaps()[-1])
+        cases[0] = original
 
 if __name__ == "__main__":
     unittest.main()

@@ -1,0 +1,31 @@
+{
+  "format": "hc-forgery/sierra-casm/v1",
+  "class": "F-INSTANCE",
+  "reject": "OBL-GLUE-INSTANCE",
+  "operator": "swap-operands",
+  "case": "erc20_allowance",
+  "claimed": true,
+  "description": "statement 142 (store_temp): destination and first operand of pc 157 (`[ap + 0] = [fp + -7] + 3, ap++`) swapped",
+  "edits": [
+    {
+      "op": "set-word",
+      "pc": 157,
+      "from": "5198983563776196608",
+      "to": "5198702088799944697"
+    }
+  ],
+  "base_sha256": {
+    "sierra": "f1ac13c51b2a304c2946a47fca6aae1807012b7e292f27912f01e3b06b920b7b",
+    "casm": "25118a47f72f736c4f52dd1951e67bc3508e5267f43b15a43a98f6bd4fe9c2d3",
+    "cert": "304d1108009b47b319855678ba726b6d3abb5c7f7d6c306b845825f5a434fd2a"
+  },
+  "forged_sha256": {
+    "sierra": "f1ac13c51b2a304c2946a47fca6aae1807012b7e292f27912f01e3b06b920b7b",
+    "casm": "b42ac30d75f5299d5a72613bd0089f620e11a75da1b3f560749ac44eb2b9a55c",
+    "cert": "304d1108009b47b319855678ba726b6d3abb5c7f7d6c306b845825f5a434fd2a"
+  },
+  "execution": {
+    "verdict": "same",
+    "how": "identical-result"
+  }
+}

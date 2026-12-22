@@ -1,0 +1,32 @@
+{
+  "format": "hc-forgery/sierra-casm/v1",
+  "class": "F-HINT",
+  "reject": "OBL-GLUE-HINT",
+  "operator": "swap-hint-kind",
+  "case": "dict_entries",
+  "claimed": false,
+  "description": "statement 39 (felt252_dict_squash): the hint at pc 102 becomes a system call",
+  "edits": [
+    {
+      "op": "set-hint",
+      "pc": 102,
+      "index": 0,
+      "from": "Core(Core(InitSquashData { dict_accesses: Deref(CellRef { register: FP, offset: -4 }), ptr_diff: Deref(CellRef { register: FP, offset: 0 }), n_accesses: Deref(CellRef { register: AP, offset: -1 }), big_keys: CellRef { register: FP, offset: 2 }, first_key: CellRef { register: FP, offset: 1 } }))",
+      "to": "Starknet(SystemCall { system: Deref(CellRef { register: FP, offset: -3 }) })"
+    }
+  ],
+  "base_sha256": {
+    "sierra": "434a83074403f993da850e365d1ab7e50a9701d7ab630cf425c9fbd94a70c1a5",
+    "casm": "3876ac3bf812f73809670d105c2e47ca56a785f0e6da729985f5d6f686d15d2c",
+    "cert": "4dd43e762e6d87dfab24d586212cb5a3049d81f5b5d82ad9328bc40d80f7a91a"
+  },
+  "forged_sha256": {
+    "sierra": "434a83074403f993da850e365d1ab7e50a9701d7ab630cf425c9fbd94a70c1a5",
+    "casm": "c99f790d5c009b10910468eaa46471632fe57cf046b943b52047bf7d57587a98",
+    "cert": "4dd43e762e6d87dfab24d586212cb5a3049d81f5b5d82ad9328bc40d80f7a91a"
+  },
+  "execution": {
+    "verdict": "changed",
+    "how": "vm-error"
+  }
+}

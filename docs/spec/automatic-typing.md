@@ -1,5 +1,10 @@
 # Automatic semantic typing and execution
 
+> **Supported target.** Cairo 2.22.0 is the only supported target and the only profile in the
+> release gate (`make check`, `make production-preflight`). Cairo 2.19.6 is legacy: it is no longer
+> part of the release gate and is pending removal. Its 2.19.6-only checks run only under the opt-in
+> `make legacy-2.19.6`. 2.19.6 rows below are legacy measurements.
+
 [Generated proofs](automatic-proofs.md) build on the checks here to construct executions for whole input domains.
 
 Four checks address different parts of the [source assurance contract](17-source-assurance.md).
@@ -267,13 +272,55 @@ guarantee.
   over the branches, including the offset from the base. Thus even a
   success arm using one cell may require three explicit cells in the
   witness. This is conservative and can refuse a shorter concrete trace.
+- Opaque pointers share one parameterized cell domain,
+  `Cell.handle k` ([domain file](../../spec/HairyCairoSpec/Refine/AutomaticDomain.lean)).
+  The kinds are the Bitwise, Pedersen, Poseidon, EcOp, AddMod, MulMod and
+  RangeCheck96 builtin pointers, the system pointer, the segment arena,
+  the builtin cost table, and `Box<T>` and `Nullable<T>` by address only.
+  Every cell inhabits a handle domain, so no bound is claimed for one. A
+  handle has no literal encoding. Builtin and system pointers are linear.
+  The cost table pointer may be copied and dropped. A box inherits the
+  drop and copy flags of its payload, so the payload must itself decode.
+  The generic copy and drop rules read these flags, and declared type
+  properties must agree with them. Otherwise only movement accepts a
+  handle: rename, temporary storage, struct packing and calls. Any
+  operation that reads through the pointer still needs its own proved
+  rule. The Bitwise pointer of the byte proof must have exactly the
+  opaque Bitwise domain.
+- `Snapshot<T>` has the cells and domain of `T`, and the declared
+  properties of a snapshot are always copyable and droppable. A snapshot
+  of an undecoded type, such as an array, remains refused.
 - Traversal allows at most 1,024 levels of nesting and 4,096 return leaves
   per function analysis. Each arm, callee and continuation spends from the
   same allowance. Only the unused portion reaches the next subtree.
   Type expansion bounds nesting by 64 and divides a budget
-  of 4,096 among struct members. Exhaustion is a refusal. Loops, recursive
-  calls, unproved libfuncs, general heap or dictionary operations, arbitrary
-  enums and other deferred verification protocols remain outside this check.
+  of 4,096 among struct members. Exhaustion is a refusal. A callee is
+  always analysed at its declared domains.
+- A function may call itself when its gas argument measures the recursion
+  ([gas fixpoint](../../spec/HairyCairoSpec/Refine/AutomaticRecursion.lean)).
+  The body is checked once, against the hypothesis that the function is
+  already correct for every typed input whose gas is strictly below a ghost
+  bound `n`. A meter tracks the variable holding the counter and a slack `s`
+  with `gas + s ≤ n`. The success branch of `withdraw_gas k` adds `k` to the
+  slack. `redeposit_gas k` needs `k ≤ s` and subtracts it, so the refunded
+  counter also stays in the 64-bit gas domain. `store_temp` and `rename`
+  move the meter. A recursive call needs `s ≥ 1`. Any other consumer of
+  the counter, including a call to another function, forgets the meter.
+  `Measured.fix` ties the knot by strong induction on the entry gas, so
+  each step is only the actual `withdraw_gas` and `redeposit_gas`
+  relations and the proved rules. This traversal types `withdraw_gas` on
+  every path (both branches return the range pointer and a typed counter).
+  The return-family traversal below has no such rule yet and keeps its
+  depth- and budget-charged calls. Any other
+  re-entry into a function still being inlined (mutual recursion, a
+  recursive call without slack, or a function with no gas parameter) is
+  refused at once with `recursive call: needs gas measure` and never
+  reaches the depth or leaf limit. A compiled Cairo loop or recursive
+  function still cannot be `typed`: its `withdraw_gas` failure branch
+  panics, and the panic payload allocates, which no deterministic rule
+  admits. Unproved libfuncs, general heap or dictionary operations,
+  arbitrary enums and other deferred verification protocols remain outside
+  this check.
 
 The claims are semantic for the supported Sierra relations. They do not
 establish every static source-language rule, every ownership or allocation
@@ -330,6 +377,36 @@ choose the address of a terminal allocation.
   exact continuation. Its ordinary return cannot introduce a selector or
   a free pointer. The wide cases check the nominal two- and four-limb
   types, the Boolean, the option and the tuple member order.
+* **Type-driven layout.** `AutomaticOutcome.checkGeneric`
+  runs the same proof-carrying interpreter under one generic layout. Every
+  `PanicResult<(T,)>` whose success tuple decodes is a result. Every
+  `[RangeCheck, X]` helper with a decodable `X` is an ordinary helper.
+  Parameters come from `Automatic.inputDomains`. A saved value dropped on a
+  failure path takes its type from the drop declaration, which `dropAt`
+  still checks. The layout is adopted only if it types every declared
+  function, so a signature is never read apart from its body.
+  `evaluateGeneric_sound` and `checkGeneric_progress` give the same `Family`
+  guarantee as the named policies. The proofs never read a nominal
+  identifier. Nominal integrity is checked instead: every `UserType` id must
+  equal the [Starknet Keccak](../../checker/HairyCairoChecker/SierraCasm/Keccak.lean)
+  of its declared debug name, no declaration may have an identical alias,
+  and a panic result's name must start with `core::panics::PanicResult::<`,
+  a path no user crate can declare. The type argument in that name is not
+  compared with the declared type, which alone gives the values their
+  meaning. Sierra without debug names has no such layout. The public contract (`check`, `post`,
+  `evaluate`) still uses only the named nested policies. `Semantic.check`
+  calls `checkGeneric` only to report the next refusal when no named policy
+  describes the program. It never accepts through it. Admitting it there
+  needs a semantic mode and entry-run integration. The whole-program claims of
+  [chapter 21](21-target-progress.md) do accept through it (`Target/Typing`). The
+  [layout controls](../../tools/check_outcome_layout.lean) check the hash
+  against fixed vectors. On the metered `u256_inv_mod` artifact they also
+  check that a changed identifier, a changed name or a missing name removes
+  the layout.
+* The result ABI is still `[RangeCheck?, PanicResult]`. A function that
+  threads `GasBuiltin`, `System` or another builtin pointer in front of its
+  result has no `Post` form yet. This is the next refusal for most
+  remaining programs (`unsupported signature`, `unsupported result layout`).
 
 ```sh
 hc-check sierra-casm-outcomes program.sierra.json program.casm.json cert.json \
@@ -418,6 +495,33 @@ existence on selected inputs only. Address uniqueness, freshness relative
 to arbitrary heaps and general panic-message semantics remain open.
 `sierra-casm-typed` still requires raw uniqueness, and `sierra-casm-run`
 still requires that deterministic proof.
+
+## Relational typing without determinism
+
+`Rule.valid` and `Total` require every step to be forced by its relation.
+An allocation or a system call has many outcomes, so a program that can
+reach a panic payload or an `array_new` can never get status `typed`.
+[AutomaticRelational.lean](../../spec/HairyCairoSpec/Refine/AutomaticRelational.lean)
+states the weaker contract that a relational mode must meet:
+
+- `RTyping` is a per-statement invariant with one return predicate for each
+  function entry. No field mentions `Deterministic`.
+- `RTyping.returns` proves that every return meets its summary, through any
+  choice of every relation. It is proved by induction on `Returns`. A call
+  is discharged against the callee's summary alone, so recursion needs no
+  measure and calls need no inlining.
+- `RTyping.typing` turns the invariant into an ordinary `Typing`
+  certificate, and `RTyping.sound` gives `SafeTypedReturns`.
+- `RRule` is a relational libfunc rule: its precondition holds, and every
+  outcome on every branch is typed. `Rule.relational` lifts each
+  deterministic rule. `RRule.pre` and `RRule.next` are the step lemmas
+  under static environments.
+- `SafeTypedReturns.of_total` shows that the deterministic contract
+  implies the relational one.
+
+The checker does not construct these derivations yet, so they discharge no
+rows. The opt-in gate policies are listed in
+[the trust base](02-trust-base.md#opt-in-weaker-typing-contracts).
 
 ## Byte arithmetic with a bitwise segment
 
@@ -1087,12 +1191,14 @@ gas-only signature gaps. `boxed_enum_gas` still has a boxed parameter
 at entry 0. The diagnostic keeps every parameter and all gas obligations intact.
 
 To reproduce the [measurement](../../tools/check_automatic_coverage.py)
-with the built release oracles and checker, run the first command for the
-committed profile or the second after `make corpus` has materialized 2.22.0.
+with the built release oracles and checker, run `make corpus` to materialize
+2.22.0, then the first command for the release report. The second adds the
+legacy 2.19.6 profile; its report is not a release report and
+`make production-preflight` refuses it.
 
 ```sh
-python3 -I tools/check_automatic_coverage.py --report build/automatic/legacy.json
-python3 -I tools/check_automatic_coverage.py --current --report build/automatic/metered-coverage.json
+python3 -I tools/check_automatic_coverage.py --report build/automatic/metered-coverage.json
+python3 -I tools/check_automatic_coverage.py --legacy --report build/automatic/legacy.json
 make assurance-coverage
 ```
 

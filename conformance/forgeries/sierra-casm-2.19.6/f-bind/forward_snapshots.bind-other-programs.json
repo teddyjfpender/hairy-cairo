@@ -1,0 +1,29 @@
+{
+  "format": "hc-forgery/sierra-casm/v1",
+  "class": "F-BIND",
+  "reject": "OBL-GLUE-INSTANCE",
+  "operator": "bind-other-programs",
+  "case": "forward_snapshots",
+  "claimed": true,
+  "description": "the certificate of forward_snapshots presented with the Sierra and CASM of gas_balance",
+  "edits": [
+    {
+      "op": "swap-programs",
+      "with": "gas_balance"
+    }
+  ],
+  "base_sha256": {
+    "sierra": "c44e6c704aaf99ede046205e1f9e59d083d00cae33bab5c289a892b6c30b3ad2",
+    "casm": "7bb15ef446f3e02840c6aab4a42b50864ebc33a3172db2103e5bf66155847299",
+    "cert": "f3893d99704a9fc9d010e88ebeac68ec0554af1096152e4fc2e471d786e710d4"
+  },
+  "forged_sha256": {
+    "sierra": "56d20dd27f877e20465b1b305ef2e1a57cdcf6f37df7354ca16cffb71962b5f5",
+    "casm": "ddfe6d33a5e333f593de61ca39c4fefe72ddbe14edfe552a62c1e80cb24b2272",
+    "cert": "f3893d99704a9fc9d010e88ebeac68ec0554af1096152e4fc2e471d786e710d4"
+  },
+  "execution": {
+    "verdict": "not-run",
+    "how": "programs-swapped"
+  }
+}

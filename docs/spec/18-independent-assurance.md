@@ -1,6 +1,8 @@
 # 18 Independent assurance for Cairo
 
-**Status on 19 December 2026**. Experimental, for Cairo 2.19.6 and 2.22.0.
+**Status on 19 December 2026**. Experimental, for Cairo 2.22.0, the only supported
+target. Cairo 2.19.6 is legacy, no longer part of the release gate and pending
+removal; 2.19.6 results below are legacy measurements from `make legacy-2.19.6`.
 A small closed language, five exact open addition templates and ten
 metered programs have a checked path from original source bytes
 through an actual VM return.
@@ -68,6 +70,7 @@ record those limits.
 | [`sierra-casm-funded`](automatic-typing.md#explicit-counter-domains-for-charged-calls) | Every function is safe and has exactly its declared return family for typed inputs within the printed gas limit. Paying the entry reserve bounds the returned gas by the original budget. | The caller must enforce the counter domain. A machine return requires `Automatic.Run`. No source or deployment proof. |
 | [`sierra-casm-outcomes`](automatic-typing.md#exact-return-families-for-panic-paths) | Safe Sierra execution and the exact set of possible returns, including all pointer choices on the supported panic paths | Machine execution existence, allocation and panic contents |
 | [`sierra-casm-math-report`](mathematical-operations.md#checking-concrete-invocations) | A diagnostic for every concrete invocation, with a standalone proof for each positive row | All unresolved rows, composition inside the program and source correctness |
+| `sierra-casm-rc-plan` | A diagnostic: whether each range-check site has the local chain shape (stage A), whether the whole program threads one range-check pointer from each function's parameter to its return (stage B), and whether the program passes the proved check `rcValidB` (`checked`). For a passing certificate, `Annot.rc_of_segment` (`Refine/RcFlow.lean`) derives every reachable invocation's `RcHyp` from the AIR range-check segment premise on the received and returned pointers | The report itself discharges nothing. It shows the kernel's verdict as `range_segment`. The kernel's `rcSegmentB` (`SierraCasm/Kernel.lean`) adds entry and ABI checks to `rcValidB` and sets `Report.rcSegment`. When it passes, `V1.check_rc` (`SierraCasm/RcSound.lean`) derives `check_sound`'s per-site range-check premise from the trusted AIR builtin contract `V1.RcAir`, a run shorter than 2^64 steps (justified by the proof system's maximum trace length) and code loaded at least 2^32 below 2^64. These three premises form the opt-in trust policy `air.range_check`, **off by default** (`tools/trust-policy.json`, `tools/trusted-sources.txt`, [trust base](02-trust-base.md#opt-in-trusted-contracts)). The AIR justifies `RcAir` only for the top-level entry function, and only when the runner, Starknet OS or bootloader passes the range-check segment base and ties the returned range-check pointer to the public `stop_ptr`; instantiating it for a non-entry function or without that binding is not covered. The operation report states the verdict, the open obligations and the assumption as `range_segment`. The release gate (`tools/check_release_coverage.py`) always checks the verdict with `inspect_range_segment`, which re-derives the open list from the indexed obligations, the verdict and the exact theorem and assumption names, so a missing, forged or detached verdict discharges nothing. It reads `range_segment.open_obligations` only under `--assume air.range_check` (`HC_ASSUME`); with the policy off every `range_check` row stays open. `RANGE_DISCHARGED` (`tools/check_automatic_coverage.py`) pins exactly which programs each release and route discharges, so a lost or new discharge needs review. Every other program keeps its `range_check` rows, including those with a branch that advances the pointer by less than `rcUses` (`rcCarOk`, mutation controls in `tools/check_rc_plan.lean`) |
 | `sierra-casm-run` | The typed result and a constructive execution on a closed or open image through RET | Source interpretation and the premises for runs on other images |
 | `source-check` | Source legality and both directions of preservation for the closed fragment, including a checked execution. Optional LIR is checked against the same Sierra. | Broader Cairo, costs, external effects, compatibility and deployment |
 | [Open addition harness](#open-overflowing-addition) | Source, Sierra, native LIR and VM results for all operand pairs on accepted unsigned addition layouts. | Audited proofs for fixed files, unmetered execution, one pointer base and two bytecode layouts. |
@@ -178,10 +181,14 @@ programs require an empty gas ledger. The gas balance proof checks fixed gas rea
 and reports `fixed-gas-reads`. These proofs do not establish pricing
 parity, general parsing, compiler provenance or production readiness.
 `make assurance-coverage` runs the installed command and the test drivers
-on both pipelines for both releases. Look for `source_receipts` and
+on both pipelines for the 2.22.0 release profile. Look for `source_receipts` and
 `source_proof` in each supported row of `build/conform/metered-coverage.json`.
+That file is the release report: it is labelled `"release": "2.22.0"` and holds
+exactly the 2.22.0 profile. `make legacy-2.19.6` writes the legacy profile to a
+separate, unlabelled report.
 
-`make production-preflight` requires a fresh run and checks each registered
+`make production-preflight` requires a fresh run, refuses a report that omits,
+mislabels or adds to the 2.22.0 profile, and checks each registered
 proof against both installed receipts. This comparison includes the full
 report schemas, release, entry counts, proof scopes, rejection counts and
 all artifact digests. It checks reference source, Sierra, CASM and observation
@@ -195,6 +202,59 @@ receipt as the source proof. A program without a registered
 proof remains a gap even if a report lists two matching source hashes.
 These consistency checks depend on the fresh build and replay. A copied
 report by itself cannot certify a submission.
+
+### Obligation frontier
+
+`make obligation-frontier` (or `python3 -I tools/obligation_frontier.py REPORT`)
+reads an existing `metered-coverage.json` and shows which proofs would clear
+the most preflight rows. It calls the same structured gap functions as
+[the gate](../../tools/check_release_coverage.py). A row is one version,
+program and route, and it is clean only when it has no gap. Blockers come in
+two granularities. A generic operation ID (with its uncovered invocations) or
+a premise scope is one shared blocker across all programs and both versions.
+Every other gap is one blocker per program instance, for example
+`typing @ 2.22.0/sn_storage` or `semantic typing @ 2.19.6/felt_arith/native`.
+A per-program gap blocks both routes of that program. Each missing bridge is a
+global blocker and blocks no row. Shared premise scopes are a planning
+assumption: the gate itself discharges a scope only per program, through an
+exact paired `SOURCE_OBLIGATIONS` policy. Whole-program call IDs
+(`uncovered_whole_program_calls` in the bridge evidence) are never shared
+blockers. Their `function_call` sites belong to the program's paired-proof
+blocker, and any other whole-program call is one blocker per program route.
+Replay issues attach by their readiness names: native_partial
+(`MODE/corpus/NAME`) and the per-row native replay lines block the native
+route, `pinned_partial` the reference route, `optimized_partial` the side it
+names, and gas and transition issues both routes. Issues of the `o1/*` loop
+workloads are global.
+
+The gate couples some blockers, and the tool models this through
+`paired_relief` in the gate. An exact paired source proof also discharges the
+indexed premise scopes when the registered `SOURCE_OBLIGATIONS` policy
+matches, and it settles the `bounded_guarantees` word. A program without a
+registered policy keeps its scopes. This credit is optimistic: the gate also
+requires the operation backend to match the proof's receipt and the direct
+calls to check. For each blocker the tool lists the rows it blocks, the program
+instances, the invocations it leaves uncovered, what a paired proof also
+clears, and the rows it would finish alone. It then gives a greedy order. At
+each step it picks the blocker that finishes the most rows given the earlier
+picks. Ties go to rows still blocked, then invocations still uncovered, then
+name. Blockers that earlier picks have cleared are listed separately.
+
+The self-check recounts the typing and bridge lines directly from the
+report. For a v2 report it also recounts the semantic typing, operation,
+premise and word lines exactly, and the paired proof and invalid operation
+lines within bounds. Replay lines are not recounted. It also classifies every line from its text
+and requires each per-program gap to name a report row. With `--checker` and
+a v2 report, it also runs the real gate in a fresh interpreter and requires
+identical printed lines. Any failure exits nonzero. Without `--checker` the
+gate is not run, and the output says so. With the default `--rules lean`, the
+tool rebuilds the bridge evidence from the live Lean inventory, as the gate
+does. With `--rules report` or a v1 report, it reads the committed snapshot
+instead. Use `--current-corpus` to read a pinned 2.22.0 corpus from another
+checkout. A v1 report has only typing, paired proof and bridge gaps, so its
+count of clean rows is an upper bound. The latest run is in
+[obligation-frontier.md](obligation-frontier.md). It is a planning aid and
+certifies nothing.
 
 ## Complete invocation coverage
 
@@ -219,6 +279,7 @@ the same multiplicities, even for repeated calls to a single function.
 | `gas_balance` | 5 | None |
 | `conversions` | 78 | 44 → 0 |
 | `sn_addresses` | 51 | 33, 37 and 41 → 0, 45 and 49 → 11, 50 → 22 |
+| `i128_ops` (2.22.0) | — | 144, 150 and 156 → 0, 160, 164, 168 and 172 → 128 (native 146, 152, 158 → 0; 162–174 → 130) |
 
 Each route on each release covers 307 of 307 invocations across 23 functions
 and 333 statements. The `source_invocations` summary counts 287 local sites
@@ -880,6 +941,33 @@ voter identities as inputs, and two-leg settlement of a pool quote.
 Its endpoint is a logical instruction machine. Compiled contract execution
 remains a separate proof obligation.
 
+## Opt-in trusted contracts
+
+`tools/trust-policy.json` (`hc-trust-policy/v1`) declares every trusted
+external contract the release gate can count, enables none, and pins the
+Lean module of each. `make production-preflight` counts a contract's rows
+only when `HC_ASSUME` (or `--assume ID[,ID]`, `--assume-all`) names its id,
+and always prints the policy-off view as well. See the
+[trust base](02-trust-base.md#opt-in-trusted-contracts) for each premise.
+
+| Id | Contract | Scope it may close |
+| --- | --- | --- |
+| `air.pedersen`, `air.poseidon`, `air.bitwise`, `air.ec_op`, `air.range_check96`, `air.add_mod`, `air.mul_mod` | `Trust.AirContract` | `external_air`, `external_rc96`, `external_circuit` contract rows (`Provenance.contract_discharged`) |
+| `starknet_os.program_tail` | `Trust.ProgramTail` | `runtime_return` |
+| `starknet_os.syscall_io` | `Trust.SyscallIo` | `external_system` |
+| `runtime.ec_init_alloc` | `Trust.EcInitAlloc` | `external_random` |
+| `host.cheatcode` | `Trust.CheatcodeAnswered` | `external_cheatcode` |
+| `runtime.segment_arena` | `Trust.ArenaFresh` | `external_arena` |
+| `runtime.dict_squash` | `Trust.SquashRuntime` | `external_squash` |
+| `runtime.builtin_costs` | `Trust.BuiltinCosts` | `runtime_table` |
+| `host.returned_block` | `Trust.ReturnedBlock` | `deferred`, `external_boxed_guarantee` and that producer's word settlement |
+| `air.range_check` | `V1.RcAir` | `range_check`, through the kernel's range-segment verdict |
+| `alloc.segments` | `Trust.AllocatorContract` | `allocation` of `into_box`, `array_new` and `blake2s`, through the ownership receipt's verified `contract` field; array ownership stays open |
+| `alloc.provenance` | `Trust.SegmentProvenance` | `array ownership`, only with `alloc.segments`, through the receipt's verified `append` field |
+| `alloc.entry` | `Trust.EntryContract` | `array ownership` of arrays that cross calls, only with both ids above, through the receipt's verified `calls` field |
+| `arena.validated` | `Trust.ArenaCondition` | `external_arena`, `external_dictionary` and `external_squash`, through the receipt's verified `arena` field |
+| `starknet_os.syscall_gas` | `Gas.SyscallGasHost` (receipt name `STARKNET-SYSCALL-GAS-HOST`) | `gas_metadata` of receipts with status `discharged-assuming-host` |
+
 ## Work remaining before a production decision
 
 | Priority | Required extension and acceptance test |
@@ -892,7 +980,8 @@ remains a separate proof obligation.
 | P2 | Prove byte decoding, ABI and entry dispatch, class identity and deployment binding against the actual consumer. Relate the tariff to executed resources, failure thresholds and refunds. Require a separate proof for a changed pricing policy. |
 | P2 | Isolate the optimization producer from the verifier, gate all proposed rewrites and artifacts, calibrate performance objectives and commission independent release review. No score can override a rejected obligation. |
 
-For changes to a rule, rerun both profiles, check the [trusted inventory](../../tools/trusted-sources.txt)
+For changes to a rule, rerun the 2.22.0 gate (and `make legacy-2.19.6` while the
+legacy profile remains), check the [trusted inventory](../../tools/trusted-sources.txt)
 and axiom audit, regenerate the affected traces with new seeds, inspect
 every altered assumption and keep the old counterexamples. A changed
 meaning or observation scope needs a new version and an explicit migration.

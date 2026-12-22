@@ -1,0 +1,31 @@
+{
+  "format": "hc-forgery/sierra-casm/v1",
+  "class": "F-HINT",
+  "reject": "OBL-GLUE-HINT",
+  "operator": "cite-wrong-lemma",
+  "case": "boxed_enum_gas",
+  "claimed": true,
+  "description": "statement 18 (gas_reserve_create): the hint at pc 20 cites `HairyCairoSpec.Refine.felt252BinOpImpl_sound` instead of `HairyCairoSpec.Refine.gasReserveCreateImpl_sound`",
+  "edits": [
+    {
+      "op": "set-cert",
+      "pointer": "/statements/18/hints/0/constrained_by/lemma",
+      "from": "HairyCairoSpec.Refine.gasReserveCreateImpl_sound",
+      "to": "HairyCairoSpec.Refine.felt252BinOpImpl_sound"
+    }
+  ],
+  "base_sha256": {
+    "sierra": "08a9c52c8542ceafb60f9e173a794b533ace28f9da7425a9cc7ec6bb2a70a740",
+    "casm": "3ff42b801c4ff8f425c8915c96697b3b28707de3f5199b2e534fa59cf41830c0",
+    "cert": "e246e9d3e5f0fa36ad7e4ad05722d66e28a9e5a6676c2b148df50761414bc230"
+  },
+  "forged_sha256": {
+    "sierra": "08a9c52c8542ceafb60f9e173a794b533ace28f9da7425a9cc7ec6bb2a70a740",
+    "casm": "3ff42b801c4ff8f425c8915c96697b3b28707de3f5199b2e534fa59cf41830c0",
+    "cert": "19979797dd440f04a1a3a606ae01bbfbca476cb2cfc0e9211b3773b943a43e4c"
+  },
+  "execution": {
+    "verdict": "same",
+    "how": "identical-casm"
+  }
+}

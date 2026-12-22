@@ -1,0 +1,31 @@
+{
+  "format": "hc-forgery/sierra-casm/v1",
+  "class": "F-HINT",
+  "reject": "OBL-GLUE-HINT",
+  "operator": "drop-hint-assert",
+  "case": "storage_roundtrip",
+  "claimed": false,
+  "description": "statement 0 (storage_address_try_from_felt252): the assertion at pc 6 (`[ap + 2] = [ap + -1] + [ap + -2], ap++`) is made a no-op; it pinned output [ap-1] of the LinearSplit hint at pc 4",
+  "edits": [
+    {
+      "op": "set-word",
+      "pc": 6,
+      "from": "5201798300658794498",
+      "to": "590112282231406594"
+    }
+  ],
+  "base_sha256": {
+    "sierra": "e2084c779178be2c520706462587f9b949b04f3cc5f445496af5ac32730daec8",
+    "casm": "e0c6e8c4ef0db22182b108a6f89bec6edc1cd446eb7793b3be86e0d93f20fdc0",
+    "cert": "e20926ab6a166b1e53e9763fb09f0391b0bafaf7175dc7c3270f291465125b6e"
+  },
+  "forged_sha256": {
+    "sierra": "e2084c779178be2c520706462587f9b949b04f3cc5f445496af5ac32730daec8",
+    "casm": "a688b306cb4974b242caa1b55e79aedfcd6b658c0f41d24a2b55292f060c4c01",
+    "cert": "e20926ab6a166b1e53e9763fb09f0391b0bafaf7175dc7c3270f291465125b6e"
+  },
+  "execution": {
+    "verdict": "same",
+    "how": "identical-result"
+  }
+}

@@ -1,11 +1,16 @@
 import HairyCairoChecker.Source.Products
 import HairyCairoChecker.Source.Factor
 import HairyCairoChecker.Math.Inspect
+import HairyCairoChecker.Math.Narrowed
 import HairyCairoChecker.Source.SignedPair
+import HairyCairoChecker.Source.SignedConv
+import HairyCairoChecker.Source.Composite
+import HairyCairoChecker.Source.SignedPrograms
 /-
 HairyCairoChecker: validates certificates against HairyCairoSpec.
 -/
 import HairyCairoChecker.SierraCasm
+import HairyCairoChecker.EndToEnd.AdditionControls
 import HairyCairoChecker.TokenMachine
 import HairyCairoChecker.TokenFamily
 import HairyCairoChecker.TokenDecimals
@@ -18,6 +23,12 @@ import HairyCairoChecker.SierraCasm.ChargedRun
 import HairyCairoChecker.SierraCasm.AutomaticOutcome
 import HairyCairoChecker.SierraCasm.AutomaticByte
 import HairyCairoChecker.SierraCasm.Obligations
+import HairyCairoChecker.SierraCasm.Discharge
+import HairyCairoChecker.Trust.Lift
+import HairyCairoChecker.Trust.Provenance
+import HairyCairoChecker.Trust.ContractTests
+import HairyCairoChecker.Trust.Host
+import HairyCairoChecker.Trust.HostTests
 import HairyCairoChecker.SierraCasm.OutcomeRun
 import HairyCairoChecker.SierraCasm.Semantic
 import HairyCairoChecker.SierraCasm.TypedRuns
@@ -26,8 +37,11 @@ import HairyCairoChecker.SierraCasm.Area
 import HairyCairoChecker.SierraCasm.Manhattan
 import HairyCairoChecker.SierraCasm.SignedMix
 import HairyCairoChecker.SierraCasm.Simulation
+import HairyCairoChecker.SierraCasm.RcPlan
+import HairyCairoChecker.SierraCasm.RcSound
 import HairyCairoChecker.LirSierra.Motion
 import HairyCairoChecker.LirSierra.Ranges
+import HairyCairoChecker.Matching.ControlsCompiled
 import HairyCairoChecker.Source.AddressReturn
 import HairyCairoChecker.Source.Addresses
 import HairyCairoChecker.Source.ConversionLaw
@@ -115,5 +129,14 @@ import HairyCairoChecker.Math.LocalStore
 import HairyCairoChecker.Math.LocalBox
 import HairyCairoChecker.Math.StoreCursor
 import HairyCairoChecker.Math.Redeposit
+import HairyCairoChecker.Gas.Compose
+import HairyCairoChecker.Gas.Tariff
 import HairyCairoChecker.Math.GasRead
 import HairyCairoChecker.Opt.Concrete
+import HairyCairoChecker.Target.ContainControls
+import HairyCairoChecker.Target.Joined
+import HairyCairoChecker.Target.Length
+import HairyCairoChecker.Target.Metered
+import HairyCairoChecker.Target.Pass
+import HairyCairoChecker.Target.Realize
+import HairyCairoChecker.Target.Replay

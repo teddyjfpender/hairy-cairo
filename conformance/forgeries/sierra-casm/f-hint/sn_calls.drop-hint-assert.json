@@ -4,7 +4,7 @@
   "reject": "OBL-GLUE-HINT",
   "operator": "drop-hint-assert",
   "case": "sn_calls",
-  "claimed": false,
+  "claimed": true,
   "description": "statement 310 (contract_address_try_from_felt252): the assertion at pc 360 (`[ap + -4] = [[fp + -6] + 0], ap++`) is made a no-op; it is the range check that justifies the branch at pc 353 on output [ap+4] of the TestLessThan hint at pc 353",
   "edits": [
     {
@@ -15,14 +15,14 @@
     }
   ],
   "base_sha256": {
-    "sierra": "2426c94e174cf1515466a197c90997ece5b67ee1334145101e3b6bd9c3554c32",
-    "casm": "99a6374b75ee04c69cf07b04f424ac56afbfb9f315ecbde73c44eb732e803f35",
-    "cert": "2bdae48aa3d7bf8af1b04696a5c3fb0bcec26908576a75934c24cad1a6e49108"
+    "sierra": "03a5068356326995316e5f1c191bc0116d0f6cfce7831bea86ace0e36c9aafde",
+    "casm": "4522e2a3c0b34293a64ae0cd48716ee01aee7e736000f890ee787aff8d1962db",
+    "cert": "c752cdbbf2ce37799f50066497c85e92c47de6dcac697a8e711b067d83e08656"
   },
   "forged_sha256": {
-    "sierra": "2426c94e174cf1515466a197c90997ece5b67ee1334145101e3b6bd9c3554c32",
-    "casm": "4f64dd7f7ffb230bd0bb9bf9569c4cd3253b1f0911091060542f69f5665ea8ad",
-    "cert": "2bdae48aa3d7bf8af1b04696a5c3fb0bcec26908576a75934c24cad1a6e49108"
+    "sierra": "03a5068356326995316e5f1c191bc0116d0f6cfce7831bea86ace0e36c9aafde",
+    "casm": "7a686fa7e66e13feadd646e1969dbe66c9f3851f357c60163387bd38cb947b07",
+    "cert": "c752cdbbf2ce37799f50066497c85e92c47de6dcac697a8e711b067d83e08656"
   },
   "execution": {
     "verdict": "same",

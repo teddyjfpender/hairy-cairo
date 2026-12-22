@@ -1,0 +1,31 @@
+{
+  "format": "hc-forgery/sierra-casm/v1",
+  "class": "F-HINT",
+  "reject": "OBL-GLUE-HINT",
+  "operator": "cite-wrong-lemma",
+  "case": "sn_cheatcode",
+  "claimed": true,
+  "description": "statement 24 (cheatcode): the hint at pc 22 cites `HairyCairoSpec.Refine.arrayNewImpl_sound` instead of `HairyCairoSpec.Refine.cheatcodeImpl_sound`",
+  "edits": [
+    {
+      "op": "set-cert",
+      "pointer": "/statements/24/hints/0/constrained_by/lemma",
+      "from": "HairyCairoSpec.Refine.cheatcodeImpl_sound",
+      "to": "HairyCairoSpec.Refine.arrayNewImpl_sound"
+    }
+  ],
+  "base_sha256": {
+    "sierra": "19c4d25aca3352991f4e0defba2ac4136426d53ce76da878d6c6ba2db8343630",
+    "casm": "8efd3c6f7d24ee05d2868f834f4595c5cb1b019e12116cb5efe4eca5ebed6027",
+    "cert": "0890ef2c9ffd26f25fd0a1fb489307ded3bd4d05c4d1809ae62d2410d605322a"
+  },
+  "forged_sha256": {
+    "sierra": "19c4d25aca3352991f4e0defba2ac4136426d53ce76da878d6c6ba2db8343630",
+    "casm": "8efd3c6f7d24ee05d2868f834f4595c5cb1b019e12116cb5efe4eca5ebed6027",
+    "cert": "5f7a56a26c3105db6d09622f63fc9e06fce1ffaa07718ca672d261c88bd7a9fb"
+  },
+  "execution": {
+    "verdict": "same",
+    "how": "identical-casm"
+  }
+}

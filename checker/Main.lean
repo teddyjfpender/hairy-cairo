@@ -237,6 +237,17 @@ private def entryJson (p : V1.Sierra) (f : V1.SFunc) : Json :=
   .arr #[Json.num (f.id : Nat),
     .arr (shape.arrays.map fun a => Json.arr #[int a.start.offset, int a.stop.offset, Json.num (a.width : Nat)]).toArray,
     .arr (shape.pointers.map fun c => int c.offset).toArray]
+/-- The range-check segment verdict of a complete acceptance (`Report.rcSegment`, decided by the
+kernel's `rcSegmentB`). When `discharged`, `HairyCairoChecker.V1.check_rc` derives every
+per-site `range_check` premise in `obligations` from the trusted AIR range-check builtin contract
+`HairyCairoChecker.V1.RcAir`, so `open_obligations` (`Report.openUses`, `check_range_open`)
+omits them. Otherwise `open_obligations` equals `obligations`. -/
+private def rangeSegmentJson (r : V1.Report) : Json :=
+  Json.mkObj [("discharged", .bool r.rcSegment),
+    ("theorem", .str "HairyCairoChecker.V1.check_rc"),
+    ("receipt_theorem", .str "HairyCairoChecker.V1.check_range_open"),
+    ("assumption", .str "HairyCairoChecker.V1.RcAir"),
+    ("open_obligations", .arr (r.openUses.map fun (i,o) => Json.arr #[.num i,.str o.label]).toArray)]
 
 /-- The ownership receipt of an accepted program. `verified` is `Own.verifyProgram`;
 `program_sound` then gives every live run a placed ledger of first heap accesses.
@@ -275,7 +286,7 @@ private def ownershipJson (p : V1.Sierra) (c : V1.Casm) (t : V1.Cert) (md : V1.M
     ("premises", .arr #[.str "segment layout", .str "bounded addresses"]),
     ("open", .arr #[.str "write freshness"]),
     ("writes", nats (V1.Own.writeStatements p c t md)),
-    ("contract", Json.mkObj [("id", .str "alloc.segments"),
+    ("contract", Json.mkObj [("id", .str V1.Write.AllocatorId.segments.label),
       ("premise", .str "HairyCairoSpec.Trust.AllocatorContract"),
       ("status", .str contractStatus),
       ("theorem", .str "HairyCairoChecker.V1.Memory.writes_sound"),
@@ -285,7 +296,7 @@ private def ownershipJson (p : V1.Sierra) (c : V1.Casm) (t : V1.Cert) (md : V1.M
       ("sites", if let some s := sites then nats (s.map (·.pc)) else .null),
       ("makers", if sites.isSome then nats (V1.Alloc.makerSites c) else .null),
       ("fresh", nats (V1.Write.freshStatements p c t md))]),
-    ("append", Json.mkObj [("id", .str "alloc.provenance"),
+    ("append", Json.mkObj [("id", .str V1.Write.AllocatorId.provenance.label),
       ("premise", .str "HairyCairoSpec.Trust.SegmentProvenance"),
       ("status", .str contractStatus),
       ("requires", .arr #[.str "alloc.segments"]),
@@ -293,7 +304,7 @@ private def ownershipJson (p : V1.Sierra) (c : V1.Casm) (t : V1.Cert) (md : V1.M
       ("discharges", .arr #[.str "array_append provenance"]),
       ("verified", .bool (V1.Append.appendOk p c t md r.envs)),
       ("fresh", nats (V1.Append.appendStatements p c t md))]),
-    ("calls", Json.mkObj [("id", .str "alloc.entry"),
+    ("calls", Json.mkObj [("id", .str V1.Write.AllocatorId.entry.label),
       ("premise", .str "HairyCairoSpec.Trust.EntryContract"),
       ("status", .str entryStatus),
       ("assumes", .arr (entryAssumes.map Json.str).toArray),
@@ -303,7 +314,7 @@ private def ownershipJson (p : V1.Sierra) (c : V1.Casm) (t : V1.Cert) (md : V1.M
       ("verified", .bool (V1.Memory.callsOk p c t md r.envs)),
       ("entries", .arr (p.funcs.map (entryJson p)).toArray),
       ("fresh", nats (V1.Append.appendStatements p c t md))]),
-    ("arena", Json.mkObj [("id", .str "arena.validated"),
+    ("arena", Json.mkObj [("id", .str V1.Write.AllocatorId.arena.label),
       ("name", .str "SEGMENT-ARENA-VALIDATED"),
       ("premise", .str "HairyCairoSpec.Trust.ArenaCondition"),
       ("status", .str arenaStatus),
@@ -521,12 +532,13 @@ private def checkExactSource (version source sierra casm cert : String)
     let metered := fun (p : V1.Sierra) (proof : Source.Metered.Receipt v bytes p c t sj m.2 k.2 sh) => do
       let b := proof.checked
       let ⟨calls,_⟩ ← (Source.Invocations.certify b).mapError fun e => s!"OBL-SRC-INVOCATION: {e}"
-      return render p (Source.Metered.report b.kind b.binding) [
+      return render p (Source.Metered.report b.kind b.binding) ([
         ("format", .str "hc-check/source-metered/v2"), ("program", .str b.kind.name),
         ("direct_calls", .arr (calls.map fun (i,j) => Json.arr #[.num i, .num j]).toArray),
         ("every_invocation", .bool true),
-        ("metering", .str (if b.kind = .gas then "fixed-gas-reads" else "empty-gas-ledger")),
-        ("theorem", .str "HairyCairoChecker.Source.Invocations.sound")]
+        ("metering", .str b.kind.metering),
+        ("theorem", .str "HairyCairoChecker.Source.Invocations.sound")] ++
+        (b.kind.model?.map fun m => ("source_model", Json.str m)).toList)
     match lir with
     | none =>
       let ⟨p, parsed⟩ ← V1.Automatic.attach (V1.Sierra.parse sj)
@@ -618,6 +630,8 @@ inductive Analysis where
   | funded
   /-- Diagnose specialization coverage for the standalone proofs. -/
   | operations
+  /-- Measure the executable range-check plan. Discharges nothing. -/
+  | rcPlan
   deriving BEq
 
 /-- Checks a v1 certificate against its two programs and, if given, upstream's metadata. -/
@@ -780,13 +794,87 @@ def checkV1 (sierra casm cert : System.FilePath) (meta? : Option System.FilePath
       let backend := receiptJson sdigest cbytes tbytes metaFile costFile r compact arithmetic
       if analysis == .operations then
         let rows := Math.Coverage.rows p c t md verified package.2
-        return (Json.mkObj [("format", .str "hc-check/operation-coverage/v2"),
+        -- Additive: each row is evaluated by V1.Discharge.discharges, sound by
+        -- V1.Discharge.discharges_sound on this checkComplete acceptance.
+        let found := V1.Discharge.discharges p md r
+        let cited := [V1.Discharge.DischargeId.deferred_paired, .diagnostic].filter fun d =>
+          found.any (·.2.2 == d)
+        let air := V1.Provenance.contractRows (V1.Provenance.build p md).T p md r
+        let host := V1.Host.hostRows p c t md r ++ V1.Host.returnedRows p md r
+        -- One row per (statement, scope), in `r.uses` order: AIR rows are sound by
+        -- V1.Provenance.contract_discharged, host rows by V1.Host.host_discharged
+        -- (V1.Host.program_tail_discharged for the runner footer), returned-block
+        -- rows by V1.Host.returned_discharged on this checkComplete acceptance.
+        let contracts : List (Nat × V1.ProofScope × List (String × String)) :=
+          r.uses.filterMap fun (i, o) =>
+            match air.find? (fun x => x.1 == i && x.2.1 == o) with
+            | some (_, _, ks) => some (i, o, ks.map fun K => (K.contractId, V1.Provenance.contractTheorem))
+            | none => (host.find? (fun x => x.1 == i && x.2.1 == o)).map fun (_, _, d) =>
+                (i, o, [(d.label, d.theoremName)])
+        let usedIds := (HairyCairoSpec.Trust.Kind.all.map fun K => (K.contractId, V1.Provenance.contractTheorem)) ++
+          (V1.Host.HostId.all.map fun d => (d.label, d.theoremName))
+        let usedIds := usedIds.filter fun (ident, _) => contracts.any fun x => x.2.2.any (·.1 == ident)
+        let digests := match metaFile, costFile with
+          | some (m, _), some (k, _) => [("meta_sha256", Json.str (Sha256.hexDigest m)),
+              ("costs_sha256", Json.str (Sha256.hexDigest k))]
+          | _, _ => []
+        let gasComposition : Json := match package.2 with
+          | none => Json.mkObj [("status", .str "open"), ("reason", .str "OBL-GAS-COMPOSE: no pricing receipt")]
+          | some paid => match Gas.Compose.check p md r paid with
+            | .error reason => Json.mkObj [("status", .str "open"), ("reason", .str reason)]
+            | .ok composed => match Gas.Tariff.check p c t md r composed with
+              | .error reason => Json.mkObj [("status", .str "open"),
+                  ("reason", .str s!"OBL-GAS-COMPOSE: {reason}")]
+              | .ok _ => Json.mkObj ([("status", .str (if composed.host then Gas.Compose.conditionalStatus else "discharged")),
+                ("theorem", .str Gas.Compose.theoremName), ("sierra_sha256", .str sdigest)] ++ digests ++
+                [("sites", .arr (composed.discharged.map fun (i : Nat) =>
+                    Json.arr #[.num (i : Lean.JsonNumber), .str "gas_metadata"]).toArray),
+                ("entries", .arr (composed.entryWallets.map fun ((e : Nat), (v : Int), (tw : List Int)) =>
+                    Json.arr #[.num (e : Lean.JsonNumber), .num (v : Lean.JsonNumber),
+                      .arr (tw.map fun (x : Int) => Json.num (x : Lean.JsonNumber)).toArray]).toArray),
+                ("precondition", .str Gas.Compose.precondition),
+                ("price_cap", .num (Gas.Compose.priceCap : Lean.JsonNumber)),
+                ("lf_cost", .str "ok"), ("lf_cost_theorem", .str Gas.Tariff.theoremName),
+                ("lf_cost_scope", .str Gas.Tariff.scope)] ++
+                (if composed.host then
+                  [("host_assumption", .str HairyCairoSpec.Gas.syscallGasHostName),
+                   ("host_predicate", .str Gas.Compose.hostPredicate),
+                   ("host_contract", .str Gas.Compose.hostContract),
+                   ("host_sites", .arr (composed.hostAt.map fun (i : Nat) =>
+                      Json.num (i : Lean.JsonNumber)).toArray)]
+                 else []) ++
+                (if composed.reserveAt.isEmpty then [] else
+                  [("reserve_sites", .arr (composed.reserveAt.map fun (i : Nat) =>
+                      Json.num (i : Lean.JsonNumber)).toArray)]))
+        return (Json.mkObj [("format", .str "hc-check/operation-coverage/v3"),
           ("upstream", .str t.upstream.marker), ("backend", backend), ("production", .bool false),
           ("scope", .str "standalone-specializations"), ("statements", .num p.stmts.size),
           ("every_invocation", .bool (rows.all Math.Coverage.Row.covered)),
           ("obligations", .arr (r.uses.map fun (i,o) => Json.arr #[.num i,.str o.label]).toArray),
+          ("range_segment", rangeSegmentJson r),
           ("ownership", ownershipJson p c t md r),
-          ("rows", .arr (rows.map Math.Coverage.Row.json).toArray)]).compress
+          ("discharges", .arr (found.map fun (i,o,d) =>
+            Json.arr #[.num i,.str o.label,.str d.label]).toArray),
+          ("discharge_theorems", Json.mkObj (cited.map fun d => (d.label, Json.str d.theoremName))),
+          -- Additive and separate from `discharges`: rows conditional on the
+          -- opt-in AIR and host contracts (V1.Provenance.contractRows,
+          -- V1.Host.hostRows). The gate counts them only under an explicit
+          -- --assume policy.
+          ("contract_discharges", .arr (contracts.map fun (i,o,ks) =>
+            Json.arr #[.num i, .str o.label, .arr (ks.map fun k => Json.str k.1).toArray]).toArray),
+          ("contract_theorems", Json.mkObj (usedIds.map fun (ident, thm) => (ident, Json.str thm))),
+          ("assumed_contracts", Json.mkObj (usedIds.map fun (ident, _) =>
+            (ident, Json.num (contracts.filter fun x => x.2.2.any (·.1 == ident)).length))),
+          ("assurance", .str (if contracts.isEmpty then "in-model" else "conditional-on-contracts")),
+          ("rows", .arr (rows.map Math.Coverage.Row.json).toArray),
+          ("gas_composition", gasComposition)]).compress
+      if analysis == .rcPlan then
+        let generic := fun i => match p.stmts[i]? with
+          | some (.invoke lf _ _) => ((p.libfuncs.lookup lf).map (·.generic)).getD "?"
+          | some (.ret _) => "return"
+          | none => "?"
+        return (V1.RcPlan.report p (V1.annotOfF p c t md r.envs (V1.frmsOf p c t md r.envs)) generic
+          r.rcSegment).compress
       if analysis == .byteBitwise then
         return (Json.mkObj [("format", .str "hc-check/sierra-casm-byte-bitwise/v1"),
           ("upstream", .str t.upstream.marker), ("backend", backend), ("production", .bool false),
@@ -1001,6 +1089,7 @@ def main (args : List String) : IO UInt32 := do
     | "sierra-casm-outcomes" :: s :: c :: t :: rest
     | "sierra-casm-byte-bitwise" :: s :: c :: t :: rest
     | "sierra-casm-math-report" :: s :: c :: t :: rest
+    | "sierra-casm-rc-plan" :: s :: c :: t :: rest
     | "sierra-casm-arithmetic" :: s :: c :: t :: rest
     | "sierra-casm-products" :: s :: c :: t :: rest =>
       let receipt := rest.getLast? == some "--json"
@@ -1019,6 +1108,7 @@ def main (args : List String) : IO UInt32 := do
         | some "sierra-casm-outcomes" => .outcomes
         | some "sierra-casm-byte-bitwise" => .byteBitwise
         | some "sierra-casm-math-report" => .operations
+        | some "sierra-casm-rc-plan" => .rcPlan
         | _ => .backend
       match ← checkV1 s c t meta? costs? (rest == ["--no-gas"])
           (analysis != .backend || compact || arithmetic || args.head? == some "sierra-casm-complete")
