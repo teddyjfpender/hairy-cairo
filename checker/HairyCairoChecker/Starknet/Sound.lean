@@ -1,0 +1,314 @@
+import HairyCairoChecker.Starknet.Class
+
+/-! # Accepted runs of a certified class are runs of its Sierra program
+
+`Certified.sound` is the claim about one class, for every frame: whatever memory a prover commits to,
+if the replies in it keep the host contract, then the Sierra program shows the same trace of system
+calls and the same outcome. No memory, host or honest prover is assumed.
+
+`Certified.soundOnly` puts it in the form of chapter 21, for the frames at which the source has a
+behaviour. `shown_covered` proves that this restriction loses no accepted run. -/
+
+namespace HairyCairoChecker.V1.Starknet
+
+open HairyCairoSpec HairyCairoSpec.Refine HairyCairoSpec.Starknet
+open HairyCairoSpec.EndToEnd hiding Artifact
+open HairyCairoSpec.Casm (Memory Registers Loaded RunS)
+open HairyCairoSpec.Sierra (Heap RunContext SystemCall)
+open HairyCairoSpec.Target (Layout Abi Accepts maxGrowth atMost SoundOnly)
+open HairyCairoChecker.V1.Host (Traced Inst traced_of_returns)
+open HairyCairoChecker.V1.Target (Artifact gasOf widths)
+
+/-- Sierra values. -/
+local notation "Value" => HairyCairoSpec.Sierra.Value
+
+variable {p : Sierra} {A : Artifact} {cap : Nat}
+
+/-! ## The backend theorem with its log -/
+
+/-- A backend run gives a logged execution, or an ill-typed one. -/
+theorem Backend.traced (checked : V1.check p A.casm A.cert A.md = .ok A.report)
+    (complete : A.cert.complete = true) {f : SFunc} {e : Nat} (entry : (f, some e) ∈ p.funcs.zip A.cert.entries)
+    {args : List Value} (sizes : p.sizesOf (f.params.map Prod.snd) = .ok (args.map List.length))
+    {m : Memory} {base k : Nat} {s u : Registers} (load : Loaded m base A.casm.bytecode.toList)
+    (region : base + A.casm.bytecode.toList.length < 2 ^ 64) (total : ∀ a, (m a).isSome)
+    (pc : s.pc = base + e) (ap : s.ap = s.fp)
+    (params : (paramCells args.flatten.length).eval m s = some args.flatten)
+    (h : Backend p A m base k s u) :
+    let H : RunContext := ⟨m, base + A.casm.bytecode.toList.length⟩
+    let V := Refine.Env.ofList (f.params.map Prod.fst) args
+    (∃ vs L, Traced ((notes p A).seen m true base s) (logged p A.md) H f.entry V vs L ∧
+      (stackRef vs.flatten.length).eval m u = some vs.flatten) ∨
+    IllTyped (strictMeaning p A.md) H f.entry V := by
+  intro H V
+  obtain ⟨hk, hent⟩ := check_kernelC checked complete
+  have hf : f ∈ p.funcs := (List.of_mem_zip entry).1
+  rw [entry_pc hent entry] at pc
+  have hv := kernelC_valid hk
+  have ok := (kernelC_strengthens hk).recorded (append := appendsAt p)
+  simp only [kernelC, Bool.and_eq_true, List.all_eq_true, decide_eq_true_eq, beq_iff_eq] at hk
+  obtain ⟨⟨⟨-, -⟩, hlen⟩, hentries⟩ := hk
+  obtain ⟨hentry, E, hE, hag⟩ := entry_agree_of (md := A.md) (c := A.casm) (envs := A.report.envs) hlen
+    (fun x hx => by
+      have := hentries x hx
+      simp only [entryOkCB, Bool.and_eq_true] at this
+      exact this.1) hf sizes params
+  obtain ⟨fe, hfe', hoff⟩ := entry_frame hlen hentries hf
+  rcases Annot.soundSeen (A := notes p A) (hv.recorded annot_appends) load region total hentry
+    pc ap ⟨E, hE, hag⟩ hfe' hoff h.run h.ret h.fp h.ap h.rc with ⟨vs, ret, stack, -⟩ | bad
+  · obtain ⟨L, t⟩ := traced_of_returns (g := logged p A.md) ret
+    exact .inl ⟨vs, L, t, stack⟩
+  · exact .inr (recorded_strict.2 (ok.illTyped bad.unseen))
+
+/-! ## The entry convention -/
+
+private theorem public_cells {b : Class Artifact} {i : Frame cap} {s : Seat} {m : Memory}
+    (two : 2 ≤ s.layout.fp) (room : (callArgs s.pointers i).flatten.length + 2 ≤ s.layout.fp) (e : Nat) (f : SFunc)
+    (cells : ∀ c ∈ (platform p cap).cells b i s, m c.1 = some c.2) :
+    (Loaded m s.layout.base b.code.casm.bytecode.toList ∧
+      (paramCells (callArgs s.pointers i).flatten.length).eval m (s.layout.start e) =
+        some (callArgs s.pointers i).flatten ∧
+      m (s.layout.fp - 1) = some (Felt.ofNat' s.layout.fin) ∧
+      m (s.layout.fp - 2) = some (Felt.ofNat' s.layout.old)) ∧
+    Loaded m (s.layout.base + b.code.casm.bytecode.toList.length) retInstr.words ∧
+    ∀ c ∈ block s.pointers.data i.calldata.val, m c.1 = some c.2 := by
+  simp only [platform, List.mem_append] at cells
+  exact ⟨(HairyCairoSpec.Target.cells_iff (abi := callAbi p) (b := b.code) (i := ⟨f, callArgs s.pointers i⟩)
+      e two).mp ⟨fun c h => cells c (.inl (.inl h)), room⟩,
+    HairyCairoSpec.Target.loaded_iff.mpr fun c h => cells c (.inl (.inr h)), fun c h => cells c (.inr h)⟩
+
+private theorem list_read {H : Heap} : ∀ {xs : List Felt} {a : Nat}, (∀ c ∈ block a xs, H c.1 = some c.2) →
+    (List.range xs.length).mapM (fun k => H (a + k)) = some xs
+  | [], _, _ => rfl
+  | x :: xs, a, h => by
+    have first : H a = some x := h _ (block_cell (base := a) (xs := x :: xs) (k := 0) (by simp))
+    have rest := list_read (H := H) (xs := xs) (a := a + 1) fun c hc => by
+      obtain ⟨k, lt, rfl⟩ := block_mem hc
+      have := h _ (block_cell (base := a) (xs := x :: xs) (k := k + 1) (by simpa using lt))
+      simpa [Nat.add_assoc, Nat.add_comm 1] using this
+    rw [List.length_cons, List.range_succ_eq_map, List.mapM_cons, List.mapM_map]
+    have shift : ((fun k => H (a + k)) ∘ Nat.succ) = fun k => H (a + 1 + k) := by
+      funext k; simp only [Function.comp]; congr 1; omega
+    simp only [Nat.add_zero, first, Option.bind_eq_bind, Option.bind_some, shift, rest, Option.pure_def]
+
+/-- Calldata by content. -/
+private theorem calldata_read {H : Heap} {a : Nat} {xs : List Felt} (small : a + xs.length < PRIME)
+    (h : ∀ c ∈ block a xs, H c.1 = some c.2) :
+    content H [Felt.ofNat' a, Felt.ofNat' (a + xs.length)] = some xs := by
+  have start : (Felt.ofNat' a).val = a := by rw [Felt.val_ofNat', Nat.mod_eq_of_lt (by omega)]
+  have len : (Felt.ofNat' (a + xs.length) - Felt.ofNat' a).val = xs.length := by
+    have : Felt.ofNat' (a + xs.length) = Felt.ofNat' a + Felt.ofNat' xs.length := by
+      apply Fin.ext; rw [Felt.val_add, Felt.val_ofNat', Felt.val_ofNat', Felt.val_ofNat', Nat.add_mod]
+    rw [this, add_distance (by omega)]
+  simp only [content, len, Heap.read, start]
+  exact list_read h
+
+private theorem ones : ∀ {n : Nat} {vs : List Value}, vs.map List.length = List.replicate n 1 →
+    ∃ bs : List Felt, bs.length = n ∧ vs = bs.map ([·])
+  | 0, vs, h => by
+    cases vs with
+    | nil => exact ⟨[], rfl, rfl⟩
+    | cons => cases h
+  | n + 1, vs, h => by
+    cases vs with
+    | nil => cases h
+    | cons v vs =>
+      simp only [List.map_cons, List.replicate_succ, List.cons.injEq] at h
+      obtain ⟨x, rfl⟩ := List.length_eq_one_iff.mp h.1
+      obtain ⟨bs, len, rfl⟩ := ones h.2
+      exact ⟨x :: bs, by rw [List.length_cons, len], rfl⟩
+
+/-- Results of the declared widths, cell by cell. -/
+private theorem results_shape {n : Nat} {vs : List Value}
+    (h : vs.map List.length = List.replicate n 1 ++ [1, 1, 3]) :
+    ∃ bs : List Felt, ∃ g s f a b, bs.length = n ∧ vs = bs.map ([·]) ++ [[g], [s], [f, a, b]] := by
+  obtain ⟨xs, ys, rfl, hx, hy⟩ := List.map_eq_append_iff.mp h
+  obtain ⟨bs, len, rfl⟩ := ones hx
+  match ys, hy with
+  | [[g], [s], [f, a, b]], _ => exact ⟨bs, g, s, f, a, b, len, rfl⟩
+
+private theorem singles_flatten (bs : List Felt) : (bs.map fun x => [x]).flatten = bs := by
+  induction bs with
+  | nil => rfl
+  | cons _ _ ih => simp [ih]
+
+private theorem last_five (bs : List Felt) (g s f a b : Felt) :
+    let cells := (bs.map ([·]) ++ [[g], [s], [f, a, b]] : List Value).flatten
+    cells.drop (cells.length - 5) = [g, s, f, a, b] := by
+  simp only [List.flatten_append, singles_flatten]
+  simp
+
+private theorem outcome_settled {H : Heap} (total : ∀ a, (H a).isSome) (bs : List Felt) (g s f a b : Felt) :
+    (outcomeOf H (bs.map ([·]) ++ [[g], [s], [f, a, b]] : List Value).flatten).Settled := by
+  obtain ⟨d, hd⟩ := content_total total [a, b]
+  simp only [outcomeOf, last_five, hd]
+  unfold Outcome.Settled
+  dsimp only
+  split <;> trivial
+
+/-! ## One entry point -/
+
+/-- **Every accepted run of an entry point is an execution of its function**, with the same trace and
+the same outcome, if the host kept its contract. -/
+theorem Door.run {a : Class Gas.Costs} {b : Class Artifact} (h : Certified p a b)
+    {plan : Array (Option Place)} (thread : threadOk p b.code.md plan = true) {k e : Nat}
+    (door : Door p b.code.md b.code plan k e) {i : Frame cap} {s : Seat} {m : Memory} {n : Nat} {z : Registers}
+    (found : b.find i = some e) (fits : ∀ f, home p b.code e = some f → s.Fits p b.code f i)
+    (acc : EndToEnd.Accepts (platform p cap) b i s m n z)
+    {t : Trace Request Reply} {o : Outcome} {c : Nat} (shows : (platform p cap).read b i s m n z = (t, o, c))
+    (conforms : (starknet cap).Conforms i [] t) :
+    o.Settled ∧ c = n ∧ ∃ f, p.funcs[k]? = some f ∧ Performs p b.code.md f i t o := by
+  obtain ⟨f, w, x, index, there, inputs, outputs, slot, planned, typed⟩ := door.shape
+  obtain ⟨ok, sizes, room, data⟩ := fits f there
+  obtain ⟨total, cells, run, done, field, short, air⟩ := acc
+  have air := air e f found there
+  obtain ⟨⟨load, params, ret, saved⟩, word, input⟩ := public_cells ok.frame.1 room e f cells
+  have at_ : (platform p cap).start b i s = s.layout.start e := by simp only [platform, found, Option.getD_some]
+  rw [at_] at run
+  have entry := home_entry there
+  have acc' : Accepts (callAbi p) b.code ⟨f, callArgs s.pointers i⟩ s.layout e m n z :=
+    ⟨ok, load, params, ret, saved, run, done, (fun _ h => nomatch h), short⟩
+  obtain ⟨N, u, le, backend, rfl⟩ := h.enclosed.backend acc' entry total word air
+  have region : s.layout.base + b.code.casm.bytecode.toList.length < 2 ^ 64 :=
+    Nat.lt_of_le_of_lt (Nat.le_add_right _ (2 ^ 32)) ok.region
+  -- The declared arguments are those of `Typed`.
+  have count : s.pointers.builtins.length = w := by
+    have := Except.ok.inj (sizes.symm.trans inputs)
+    have := congrArg List.length this
+    simpa [callArgs] using this
+  have gas : (Felt.ofNat' (i.gas.val - entryCost)).val < 2 ^ 64 := by
+    rw [Felt.val_ofNat']
+    exact Nat.lt_of_le_of_lt (Nat.mod_le _ _) (Nat.lt_of_le_of_lt (Nat.sub_le _ _) i.gas.isLt)
+  have safe := typed s.pointers.builtins _ s.pointers.system (Felt.ofNat' s.pointers.data)
+    (Felt.ofNat' (s.pointers.data + i.calldata.val.length)) count gas ⟨m, s.layout.base + b.code.casm.bytecode.toList.length⟩
+  rcases backend.traced h.enclosed.checked h.enclosed.complete entry sizes load region total rfl rfl params with
+    ⟨vs, L, seen, stack⟩ | bad
+  case inr => exact absurd bad safe.1
+  have strong := (kernelC_strengthens (check_kernelC h.enclosed.checked h.enclosed.complete).1).recorded
+    (append := appendsAt p)
+  have steps : (N + 1) * (notes p b.code).n < 2 ^ 128 := by
+    have n64 : (notes p b.code).n < 2 ^ 64 := h.small
+    have : N + 1 ≤ 2 ^ 64 := by simp only [maxGrowth] at short; omega
+    exact Nat.lt_of_le_of_lt (Nat.mul_le_mul_right _ this)
+      (Nat.lt_of_lt_of_eq (Nat.mul_lt_mul_of_pos_left n64 (by decide)) (by decide))
+  have pointer : (Refine.Env.ofList (f.params.map Prod.fst) (callArgs s.pointers i)).find? x =
+      some [s.pointers.system] := by
+    refine set_at slot ?_
+    simp [callArgs, ← count]
+  obtain ⟨source, z', tr, tr', last, read, records, alike⟩ := sameTrace thread planned strong backend.run
+    (fun live => live.2 ⟨backend.ret, backend.fp⟩) steps total field seen pointer
+  have widths_eq := safe.2 vs (recorded_strict.1 vs source.returns)
+  obtain ⟨bs, g, s', flag, lo, hi, len, rfl⟩ := results_shape widths_eq
+  have same : s' = z' := by
+    rw [← len] at last
+    simpa [List.getElem?_append_right] using last
+  subst same
+  have width : (widths p f).sum = (bs.map ([·]) ++ [[g], [s'], [flag, lo, hi]] : List Value).flatten.length := by
+    rw [outputs, List.length_flatten, widths_eq]
+  have stack' : (stackRef (widths p f).sum).eval m ⟨s.layout.fin, u.ap, s.layout.old⟩ =
+      some (bs.map ([·]) ++ [[g], [s'], [flag, lo, hi]] : List Value).flatten := by
+    rw [width, stackRef_eval_ap (s := u) (t := ⟨s.layout.fin, u.ap, s.layout.old⟩) rfl]; exact stack
+  have shown : (platform p cap).read b i s m n ⟨s.layout.fin, u.ap, s.layout.old⟩ =
+      (tr', outcomeOf m (bs.map ([·]) ++ [[g], [s'], [flag, lo, hi]] : List Value).flatten, n) := by
+    simp only [platform, found, there, Option.bind_some, stack', Option.getD_some, readRun, systemOf,
+      last_five, List.getElem?_cons_succ, List.getElem?_cons_zero, records, ite_true]
+  cases shown.symm.trans shows
+  obtain rfl := alike.eq conforms
+  exact ⟨outcome_settled total .., rfl, f, index, ⟨m, _⟩, s.pointers, _, L, total, field,
+    calldata_read data input, source, read, rfl⟩
+
+/-! ## The class -/
+
+variable {a : Class Gas.Costs} {b : Class Artifact}
+
+/-- The two classes have the same entry points. -/
+theorem Certified.rows (h : Certified p a b) (i : Frame cap) :
+    ∃ plan, threadOk p b.code.md plan = true ∧ ((a.find i = none ∧ b.find i = none) ∨
+      ∃ k e, a.find i = some k ∧ b.find i = some e ∧ Door p b.code.md b.code plan k e) := by
+  obtain ⟨plan, thread, calls, make⟩ := h.plan
+  refine ⟨plan, thread, ?_⟩
+  unfold Class.find Class.rows
+  cases i.kind
+  · exact calls.lookup _
+  · exact calls.lookup _
+  · exact make.lookup _
+
+/-- Both sides turn away the same frames. -/
+theorem Certified.turned (h : Certified p a b) (i : Frame cap) :
+    turned (b.find i) i = Starknet.turned (a.find i) i := by
+  obtain ⟨_, _, ⟨x, y⟩ | ⟨_, _, x, y, _⟩⟩ := h.rows i <;> rw [x, y] <;> rfl
+
+private theorem turned_settled {found : Option Nat} {i : Frame cap} {o : Outcome}
+    (h : Starknet.turned found i = some o) : o.Settled := by
+  unfold Starknet.turned at h
+  split at h
+  · cases h; trivial
+  · split at h
+    · cases h; trivial
+    · cases h
+
+/-- **Every accepted run of a certified class is a run of its Sierra program.** This holds for every
+frame, placement and memory. The only premise about the outside is `conforms`, the host contract. -/
+theorem Certified.sound (h : Certified p a b) {i : Frame cap} {s : Seat} {m : Memory}
+    {t : Trace Request Reply} {o : Outcome} {c : Nat} (conforms : (starknet cap).Conforms i [] t)
+    (fits : (platform p cap).fits b i s) (shown : EndToEnd.Shows (platform p cap) b i s m t o c) :
+    o.Settled ∧ Accepted p a i t o ∧ c ≤ 2 ^ 48 := by
+  unfold Accepted
+  cases shown with
+  | refused no =>
+    simp only [platform, Option.map_eq_some_iff, Prod.mk.injEq] at no
+    obtain ⟨o', no, rfl, rfl⟩ := no
+    rw [← h.turned i, no]
+    exact ⟨turned_settled no, ⟨rfl, rfl⟩, Nat.zero_le _⟩
+  | @ran n z _ _ _ yes acc eq =>
+    simp only [platform, Option.map_eq_none_iff] at yes
+    obtain ⟨e, _, found, there, _⟩ := fits yes
+    obtain ⟨plan, thread, ⟨_, none⟩ | ⟨k, e', own, found', door⟩⟩ := h.rows i
+    · rw [none] at found; cases found
+    cases found.symm.trans found'
+    have places : ∀ f, home p b.code e = some f → s.Fits p b.code f i := by
+      intro f hf
+      obtain ⟨_, _, found', hf', fit⟩ := fits yes
+      cases found.symm.trans found'
+      cases hf.symm.trans hf'
+      exact fit
+    obtain ⟨good, rfl, f, index, performs⟩ := door.run h thread found places acc eq conforms
+    have short := acc.rules.2.1
+    rw [← h.turned i, yes]
+    exact ⟨good, ⟨k, f, _, own, index, h.priced, performs⟩, by simp only [maxGrowth] at short; omega⟩
+
+/-- Frames at which the Sierra class can show something to a host that keeps its contract. -/
+def Answerable (p : Sierra) (a : Class Gas.Costs) (i : Frame cap) : Prop :=
+  ∃ t o, (starknet cap).Conforms i [] t ∧ Accepted p a i t o
+
+/-- **The restriction to answerable frames loses nothing**: an accepted run shows that its frame is
+answerable. -/
+theorem Certified.shown_covered (h : Certified p a b) {i : Frame cap} {s : Seat} {m : Memory}
+    {t : Trace Request Reply} {o : Outcome} {c : Nat} (conforms : (starknet cap).Conforms i [] t)
+    (fits : (platform p cap).fits b i s) (shown : EndToEnd.Shows (platform p cap) b i s m t o c) :
+    Answerable p a i := ⟨t, o, conforms, (h.sound conforms fits shown).2.1⟩
+
+/-- A frame without gas is answerable: it is turned away. So the domain below is never empty. Nothing
+is claimed here about frames with gas. -/
+theorem answerable_poor {i : Frame cap} (poor : i.gas.val < entryCost) : Answerable p a i := by
+  have away : ∃ o, Starknet.turned (a.find i) i = some o := by
+    unfold Starknet.turned
+    split
+    · exact ⟨_, rfl⟩
+    · exact ⟨_, rfl⟩
+  obtain ⟨o, away⟩ := away
+  exact ⟨[], o, trivial, by unfold Accepted; rw [away]; exact ⟨rfl, rfl⟩⟩
+
+/-- **The class theorem in the form of chapter 21**, ready for `linked_sound`. It says that accepted
+runs are sound. It does not say that an accepted run exists, and it bounds steps only by `2 ^ 48`. -/
+theorem Certified.soundOnly (h : Certified p a b) (one : ∃ i : Frame cap, i.gas.val < entryCost) :
+    SoundOnly (starknet cap) atMost Outcome.Settled (steps p cap) (platform p cap)
+      (fun i => Answerable p a i) a b where
+  real := ⟨⟨_, h.priced, h.modelled⟩, ⟨h.enclosed.checked, h.enclosed.complete⟩,
+    one.imp fun _ poor => answerable_poor poor⟩
+  answers d := d
+  sound _ conforms fits shown := by
+    obtain ⟨good, runs, le⟩ := h.sound conforms fits shown
+    exact ⟨good, _, ⟨runs, rfl⟩, le⟩
+
+end HairyCairoChecker.V1.Starknet

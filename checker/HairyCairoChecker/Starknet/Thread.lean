@@ -104,7 +104,8 @@ private theorem other {α : Type} : ∀ {xs : List Nat} {vs : List α} {V : Refi
     rw [Refine.Env.setAll, other h.2, Refine.Env.find?_set]
     simp [h.1]
 
-private theorem set_at {α : Type} : ∀ {xs : List Nat} {vs : List α} {V : Refine.Env α} {k y : Nat} {v : α},
+/-- The value at a position whose variable is not overwritten. -/
+theorem set_at {α : Type} : ∀ {xs : List Nat} {vs : List α} {V : Refine.Env α} {k y : Nat} {v : α},
     bound xs k = some y → vs[k]? = some v → (V.setAll xs vs).find? y = some v
   | [], _, _, _, _, _, h, _ => by simp [bound] at h
   | _ :: _, [], _, _, _, _, _, h => by simp at h
