@@ -39,9 +39,11 @@ def HandleKind.duplicatable : HandleKind → Bool
   | _ => false
 
 /-- Drop and duplicate flags of one cell domain. Range-check and gas tokens and
-the zero padding of a verified result are linear. Ordinary values are not. -/
+the zero padding of a verified result are linear. An uninitialized cell may only
+be dropped. Ordinary values are unrestricted. -/
 def Cell.flags : Cell → Bool × Bool
   | .rc | .gas | .zero => (false, false)
+  | .hole => (true, false)
   | .handle k => (k.droppable, k.duplicatable)
   | _ => (true, true)
 

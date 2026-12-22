@@ -12,34 +12,36 @@ import subprocess
 
 from construct_entries import construct
 from outcome_image import ALLOC, P
-from semantic_coverage import EXACTNESS, encoded, require
+from semantic_coverage import EXACTNESS, STRUCTURAL, encoded, require
 from typed_image import Deterministic
 
 
 # Each digest binds every case name, complete installed receipt, assignment
 # bytes, counts and independent trial digest. Reference-only CI uses the same pin.
 PINS = {
-    "2.19.6": {"reference": "ccbd6968eb8b27e537ba2ed35188795beaaa6be77571541f3d1e2592fa528978",
-               "native": "c8bb83ea492b7630e22991e1afdc5e5d8dd1cd775baa6b9dc034c226e5eb9dbb"},
-    "2.22.0": {"reference": "dc95cb337be434df59d38ee3a6ac658e44253a5f11155e5d986a0e2e092a430c",
-               "native": "8d389185bd29a37c63a001bc85f3bf70e14710cbefcfba4c8569a36fa7d29a63"},
+    "2.19.6": {"reference": "c42f391f1cc637d9426e343ad5a86d0ffabbf5342538637a5ef21045e6375c7f",
+               "native": "04acdbab0b38756673d4917c3b2c1e534c7df01a309d157ff38356c66e2e32e2"},
+    "2.22.0": {"reference": "fb3ffcf388a7a97af52994f06b7a0521ee1223b367a1a7fe154e266bcfcd2948",
+               "native": "3bbeffc81a2c9362b6f5367252df518f4e16a0468d734abb8b1503704c6ed1f7"},
 }
 
 
 # Bind the separate, trial-free construction to every artifact and function.
 CONSTRUCTED = {
     "2.19.6": {
-        "reference": "222bcddd66eaa57e716a2e68f5c6cc8c15ea5fc148be3c8885426a2f50a5916f",
-        "native": "9b33400d11787873d2d5730b721f2a9f61c47ed90c149b9734b571eaba7d928a"
+        "reference": "f9e46b641af0d94fb7d2703739c849684b7716fa4eefc2b46e349c3df859234c",
+        "native": "95fc92f48525513413fe485b138b2797eac6bae401434796f52762d61db428d0"
     },
     "2.22.0": {
-        "reference": "0552709d74c57129afc4ffbc04a169f4f1072825f7ad3b93d590c251289762c4",
-        "native": "4af85d113f2e4e19e78ee8c463defc81e280da3eb0c51882097e3b81d05e543a"
+        "reference": "0db3e002e0465be3491a0a92b5015e37793269ff0454716f687483516dca85d2",
+        "native": "04335fc265d88e049d3924fa1581c0e37eb821807645ef6f1f87721409ee81d0"
     }
 }
 
 
 def samples(row, route):
+    if row["case"] in STRUCTURAL:
+        return None, row["constructed_runs"][route]
     if row["semantics"][route]["returns"] == "unique-raw":
         return "typed-runs.json", row["typed_executions"][route]
     if route == "native":
@@ -106,11 +108,16 @@ def review(version, rows, paired, source_cases):
             receipt = row.get("entry_runs", {}).get(route)
             require(isinstance(receipt, dict), f"{tag}: missing execution")
             _, trace = samples(row, route)
+            if case in STRUCTURAL:
+                require(trace["runs"] == trace["entries"] and trace["sha256"] == receipt["executions_sha256"],
+                        f"{tag}: not one constructed run per entry")
             check = expected(bindings, receipt["executions_sha256"], trace)
             require(encoded(receipt) == encoded(check), f"{tag}: invalid execution receipt")
             ledgers[route].append((case, receipt, trial_digest(trace)))
             counts[route].update(sampled_programs=1, sampled_entries=receipt["entries"],
                                  calls=receipt["calls"], steps_including_ret=receipt["steps_including_ret"])
+        require(set(row.get("constructed_runs", {})) == (needed if case in STRUCTURAL else set()),
+                f"{version}/{case}: unexpected constructed runs")
         require(set(row.get("entry_runs", {})) == needed and ("entry_runs" in row) == bool(needed),
                 f"{version}/{case}: unexpected execution receipt")
     for route, ledger in ledgers.items():
@@ -262,6 +269,9 @@ def automatic(checker, base, scratch, row, route):
     digest = sha256(encoded(proposal)).hexdigest()
     require(encoded(receipt) == encoded(expected(bindings, digest, trace)),
             f"{case}/{route}: detached generated receipt")
+    if case in STRUCTURAL:
+        row.setdefault("constructed_runs", {})[route] = dict(trace, sha256=digest)
+        row.setdefault("entry_runs", {})[route] = receipt
     return receipt
 
 
@@ -282,7 +292,7 @@ def verify_automatic(checker, version, base, scratch, rows, paired, jobs):
 
 def verify(checker, version, base, scratch, rows, paired, source_cases, jobs):
     verify_automatic(checker, version, base, scratch, rows, paired, jobs)
-    work = [(row, route) for row in rows if row["case"] not in source_cases
+    work = [(row, route) for row in rows if row["case"] not in source_cases and row["case"] not in STRUCTURAL
             for route, live in row["semantics"].items() if "refusal" not in live]
     with ThreadPoolExecutor(max_workers=jobs) as pool:
         for (row, route), receipt in zip(work, pool.map(lambda x: certify(checker, base, scratch, *x), work),

@@ -20,6 +20,7 @@ import HairyCairoChecker.SierraCasm.ChargedNetworkRun
 import HairyCairoChecker.SierraCasm.ChargedNetwork
 import HairyCairoChecker.SierraCasm.Funded
 import HairyCairoChecker.SierraCasm.ChargedRun
+import HairyCairoChecker.SierraCasm.AutomaticBook
 import HairyCairoChecker.SierraCasm.AutomaticOutcome
 import HairyCairoChecker.SierraCasm.AutomaticByte
 import HairyCairoChecker.SierraCasm.Obligations
@@ -33,6 +34,7 @@ import HairyCairoChecker.Trust.Host
 import HairyCairoChecker.Trust.HostTests
 import HairyCairoChecker.SierraCasm.OutcomeRun
 import HairyCairoChecker.SierraCasm.Semantic
+import HairyCairoChecker.SierraCasm.AutomaticSafe
 import HairyCairoChecker.SierraCasm.TypedRuns
 import HairyCairoChecker.SierraCasm.EntryRuns
 import HairyCairoChecker.SierraCasm.Area

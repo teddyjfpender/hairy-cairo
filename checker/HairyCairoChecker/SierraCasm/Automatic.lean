@@ -107,6 +107,32 @@ def applyRule {α : Type} {p : Sierra} {md : Meta} {i : Nat} {op : Impl}
   | some _ => reject i "deferred arithmetic"
   | none => advance rule (ordinary hsrc hd hi)
 
+theorem inversion {p : Sierra} {md : Meta} {i : Nat} {args : List Nat} {brs : List SBranch}
+    (src : sourceAt p md i = some (.inverse, args, brs)) :
+    strictMeaning p md i =
+      some (.invoke (fun _ => guaranteedInverse) args (branchTargets i brs)) := by
+  simp [strictMeaning, exportsAt, arithmeticMeaning, deferredAt, withInversion, src]
+
+/-- Every rule as a step, and the steps with free results: uninitialized locals and
+multiplication tokens. No rule may read an unreadable operand. -/
+def applyStep {α : Type} {p : Sierra} {md : Meta} {i : Nat} {op : Impl}
+    {actual : List Nat} {targets : List SBranch}
+    (d : Decl) (hsrc : sourceAt p md i = some (op, actual, targets))
+    (advance : {sem : ExecSem} → Step sem →
+      strictMeaning p md i = some (.invoke sem actual (branchTargets i targets)) → Except String α) :
+    Except String α := do
+  let plain := fun (_ : Unit) => applyRule d hsrc fun rule step =>
+    if read : rule.inputs.all Ty.readable then advance (rule.step read) step
+    else reject i s!"unreadable input for {d.generic}"
+  if hi : op = .inverse then
+    let some step := inverseStep p d | reject i s!"no typing rule for {d.generic} or its arguments"
+    advance step (inversion (hi ▸ hsrc))
+  else if hd : deferredAt p md i = none then
+    match stepFor p d op with
+    | some step => advance step (ordinary hsrc hd hi)
+    | none => plain ()
+  else plain ()
+
 /-- Branch meters for any rule: kept unless the metered variable is consumed or rebound. -/
 private def afterMeters {sem : ExecSem} (r : Rule sem) (args : List Nat)
     (brs : List (Nat × List Nat)) (m : Meter) : (ms : List Meter) × PLift (Transfer r args brs m ms) :=
@@ -177,7 +203,8 @@ private def visit (p : Sierra) (md : Meta) (active : List Nat) :
     | none => reject i "missing statement"
     | some (.ret args) =>
       unless decide args.Nodup && (T.drop args).isEmpty do reject i "live or repeated return binding"
-      if ht : T.get args = some post then return (.ofRunner (.ret (strictRet hs) ht), budget - 1)
+      if ht : T.get args = some post ∧ post.all Ty.readable then
+        return (.ofRunner (.ret (strictRet hs) ht.1 ht.2), budget - 1)
       else reject i "incorrect return types"
     | some (.invoke lf args _) =>
       unless args.Nodup do reject i "reused argument"
@@ -187,14 +214,17 @@ private def visit (p : Sierra) (md : Meta) (active : List Nat) :
         let advance {sem : ExecSem} (rule : Rule sem)
             (step : strictMeaning p md i = some (.invoke sem actual (branchTargets i targets)))
             (ms : List Meter) (tr : Transfer rule actual (branchTargets i targets) m ms) := do
-          if ht : T.get actual = some rule.inputs then
+          if ht : T.get actual = some rule.inputs ∧ rule.inputs.all Ty.readable then
             let (tail, rest) ← routes (fun b => visit p md active depth b M) i
               (T.drop actual) post budget (branchTargets i targets) rule.outputs ms
-            return (.invoke step rule ht tr tail, rest)
+            return (.invoke step rule ht.1 ht.2 tr tail, rest)
           else reject i s!"incorrect inputs for {d.generic}"
-        let generic := fun (_ : Unit) => applyRule d hsrc fun rule step =>
-          let ⟨ms, ⟨tr⟩⟩ := afterMeters rule actual (branchTargets i targets) m
-          advance rule step ms tr
+        let generic := fun (_ : Unit) => applyStep d hsrc fun rule step => do
+          if ht : T.get actual = some rule.inputs then
+            let (tail, rest) ← routes (fun b => visit p md active depth b M) i
+              (T.drop actual) post budget (branchTargets i targets) rule.outputs _
+            return (.take step rule ht tail, rest)
+          else reject i s!"incorrect inputs for {d.generic}"
         match hd : deferredAt p md i with
         | some _ => generic ()
         | none =>
@@ -232,7 +262,7 @@ private def visit (p : Sierra) (md : Meta) (active : List Nat) :
           let some rs := outputDomains p f | reject i "callee return type"
           let ps := f.params.map (·.1)
           unless fresh (T.drop actual) xs && decide ps.Nodup do reject i "call binding conflict"
-          if ht : T.get actual = some ts then
+          if ht : T.get actual = some ts ∧ ts.all Ty.readable then
             if len : rs.length = xs.length then
               if active.contains f.entry then
                 if hself : f.entry = M.entry ∧ f.params.map (·.1) = M.params ∧ ts = M.ins ∧
@@ -247,7 +277,7 @@ private def visit (p : Sierra) (md : Meta) (active : List Nat) :
                         have hp := direct hsrc hc
                         rw [e₁, e₂] at hp
                         subst e₃ e₄ hm
-                        exact Measured.recurse hp ht len hx.1 hx.2 resume, rest)
+                        exact Measured.recurse hp ht.1 ht.2 len hx.1 hx.2 resume, rest)
                     else reject i "recursive call: needs gas measure"
                   | none => reject i "recursive call: needs gas measure"
                 else reject i "recursive call: needs gas measure"
@@ -257,7 +287,7 @@ private def visit (p : Sierra) (md : Meta) (active : List Nat) :
               let callee ← close M' _ body
               let (resume, rest) ← visit p md active depth left M (i + 1)
                 ((T.drop actual).setAll xs rs) (m.after actual xs) post
-              return (.call (direct hsrc hc) ht len callee resume, rest)
+              return (.call (direct hsrc hc) ht.1 ht.2 len callee resume, rest)
             else reject i "call result count"
           else reject i "incorrect call arguments"
 

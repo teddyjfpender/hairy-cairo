@@ -13,7 +13,7 @@ import sys
 import tempfile
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from outcome_image import Arithmetic, RC, P  # noqa: E402
+from outcome_image import Arithmetic, Oversized, RC, P  # noqa: E402
 from semantic_coverage import encoded, require  # noqa: E402
 
 
@@ -22,7 +22,12 @@ def integer(arg):
     return sign * sum(x << (32 * i) for i, x in enumerate(limbs))
 
 
-def inhabit(types, widths, ref, depth=64):
+# A trial has room for one short run. A long loop is stopped by its own meter:
+# try the largest amount first, and take the first run that fits.
+GAS = [2**40, *(2**k for k in range(20, 9, -1)), 0]
+
+
+def inhabit(types, widths, ref, depth=64, gas=GAS[0]):
     """Choose one concrete member. Lean independently enforces admissibility."""
     require(depth > 0, "recursive input layout")
     i = ref["id"]
@@ -32,12 +37,12 @@ def inhabit(types, widths, ref, depth=64):
     op, args = decl["generic_id"], decl["generic_args"]
 
     def member(arg):
-        return inhabit(types, widths, arg["Type"], depth - 1)
+        return inhabit(types, widths, arg["Type"], depth - 1, gas)
 
     if op == "RangeCheck":
         value = [RC]
     elif op == "GasBuiltin":
-        value = [2**40]
+        value = [gas]
     elif op == "Struct":
         value = [x for arg in args[1:] for x in member(arg)]
     elif op == "Enum":
@@ -66,9 +71,17 @@ def propose(sierra, casm, cert, widths, bindings):
     types = {d["id"]["id"]: d["long_id"] for d in sierra["type_declarations"]}
     calls = []
     for i, (function, frame) in enumerate(zip(sierra["funcs"], cert["functions"], strict=True)):
-        inputs = [inhabit(types, widths, t) for t in function["signature"]["param_types"]]
-        cpu = Arithmetic(casm, frame["entry_pc"], inputs)
-        cells = cpu.build(i)["cells"]
+        params = function["signature"]["param_types"]
+        metered = any(types[t["id"]]["generic_id"] == "GasBuiltin" for t in params)
+        for gas in GAS if metered else GAS[:1]:
+            inputs = [inhabit(types, widths, t, gas=gas) for t in params]
+            try:
+                cells = Arithmetic(casm, frame["entry_pc"], inputs).build(i)["cells"]
+                break
+            except Oversized as error:
+                refused = error
+        else:
+            raise refused
         calls.append(dict(index=i, args=inputs, cells=cells))
     require(len(calls) == bindings["functions"] > 0, "empty or incomplete function table")
     return dict(format="hc-execution-seeds/v1", bindings=bindings, calls=calls)

@@ -56,7 +56,7 @@ A run that passes only because of a policy still exits nonzero.
 | Policy | Contract read | Discharges | Status |
 |--------|---------------|------------|--------|
 | `typed-family` (`exactness=exact-up-to-allocation`) | The `exactness` field of the all-functions semantic receipt, on both routes. | "incomplete typing" for programs on the outcome floor, and for a typed program whose native route is only exact up to allocation | Adopted as opt-in, off by default |
-| relational (`safe-typed-returns`) | `SafeTypedReturns` in [AutomaticRelational.lean](../../spec/HairyCairoSpec/Refine/AutomaticRelational.lean): no ill-typed invocation, and every return meets its summary. It promises no return and no uniqueness. | Nothing yet | Specification only. The checker does not apply it, and there is no gate flag. |
+| relational (`safe-typed-returns`) | `SafeTypedReturns` in [AutomaticRelational.lean](../../spec/HairyCairoSpec/Refine/AutomaticRelational.lean): no ill-typed invocation, and every return meets its summary. It promises no return and no uniqueness. | Nothing | Applied by `hc-check sierra-casm-safe`, with its own receipt format `hc-check/safe-typing/v1`. There is no gate flag, and the gate does not read this receipt. Arrays, boxes, dictionaries and circuit records claim only a cell count. |
 
 A policy reads a receipt; it never creates one.
 `SafeTypedReturns.of_total` shows that the deterministic contract implies
@@ -127,18 +127,20 @@ Any other shape, a malformed refusal or an ambiguous type table keeps the row
 open. A report without either route's refusals is invalid evidence.
 
 **Naming assumption of the type-driven layout.** `corePanicResult` in
-[AutomaticOutcome.lean](../../checker/HairyCairoChecker/SierraCasm/AutomaticOutcome.lean)
+[AutomaticBook.lean](../../checker/HairyCairoChecker/SierraCasm/AutomaticBook.lean)
 recognises a panic result by a debug name starting with
 `core::panics::PanicResult::<`, whose Starknet Keccak must equal the declared
 identifier. This assumes that no user crate can declare that path. The
 checker does not prove it, because Sierra does not record which crate
 declared a type. If it failed, a user enum could be labelled as a core panic
 result. The structure and value claims would still hold, because no proof
-reads the name. The layout is diagnostic only: `Semantic.check` never accepts
-through it, so no `exactness` value depends on this today. The named layouts
-used for acceptance compare fixed identifiers of the same core paths, so
-their nominal reading of a panic result rests on the same naming rule.
-Admitting the type-driven layout as a policy must restate this assumption.
+reads the name. `Semantic.check` accepts
+programs through this layout when no named policy describes them. The receipt
+does not rely on the assumption: it claims an exact return family for the
+declared types and never that a type is Cairo's own `PanicResult`. A reader who
+draws that conclusion from the declared name relies on the assumption. The named
+layouts compare fixed identifiers of the same core paths, so reading one of
+their results as a core panic result rests on the same naming rule.
 
 ### Derived source programs (specification surface)
 

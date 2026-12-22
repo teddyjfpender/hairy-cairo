@@ -227,7 +227,7 @@ def Flow.project {a b good bad : Nat}
     obtain ⟨ab,ax,bx,bg⟩ := names
     have gas : W.find? b = some [w] := by simp [W,after,Env.find?_set,Env.find?_drop,bx]
     cases o with
-    | payload => contradiction
+    | payload | panic => contradiction
     | success values =>
       obtain ⟨rc,cells,present,shape,raw⟩ := post.success
       cases rc with

@@ -52,6 +52,14 @@ WIDE = BASE / "Refine/AutomaticWide.lean"
 OUTCOME = BASE / "Refine/AutomaticOutcome.lean"
 OUTCOME_MATCH = BASE / "Refine/AutomaticOutcomeMatch.lean"
 TRIM = BASE / "Refine/AutomaticTrim.lean"
+AUTOMATIC = BASE / "Refine/Automatic.lean"
+INTERVAL = BASE / "Refine/AutomaticInterval.lean"
+INVERSE_RULES = BASE / "Refine/AutomaticInverse.lean"
+BOOK = BASE / "Refine/AutomaticBook.lean"
+BOOK_CALLS = BASE / "Refine/AutomaticBookCalls.lean"
+BOOK_MOVES = BASE / "Refine/AutomaticBookMoves.lean"
+SAFE = BASE / "Refine/AutomaticSafe.lean"
+SAFE_RULES = BASE / "Refine/AutomaticSafeRules.lean"
 BYTE = BASE / "Refine/AutomaticByte.lean"
 SIGNED = BASE / "Refine/AutomaticSigned.lean"
 MIX_MATH = BASE / "Math/SignedMix.lean"
@@ -299,6 +307,14 @@ open HairyCairoSpec.Source.Addition
     OUTCOME: "",
     OUTCOME_MATCH: "",
     TRIM: "",
+    AUTOMATIC: "",
+    INTERVAL: "",
+    INVERSE_RULES: "",
+    BOOK: "",
+    BOOK_CALLS: "",
+    BOOK_MOVES: "",
+    SAFE: "",
+    SAFE_RULES: "",
     BYTE: "",
     SIGNED: "",
     MIX_BODY: "",
@@ -1118,7 +1134,59 @@ MUTANTS = [
     (TRIM, "belowMaxTo16", "coerce belowMax16 (.word 16)", "coerce belowMax16 (.word 8)"),
     (OUTCOME_MATCH, "Flow.callOrdinary", "setAll xs values)", "setAll xs values.reverse)"),
     (OUTCOME_MATCH, "Flow.callOrdinary", "resume.run ((V.drop args)", "resume.run ((V.drop ps)"),
-    (OUTCOME, "Post.Admit.length", "| .ordinary _ | .result", "| .ordinary _ => 1\n  | .result"),
+    (OUTCOME, "Post.Admit.length", "| .ordinary ts => ts.length", "| .ordinary _ => 2"),
+    # General interval rules: each output range must contain every result.
+    (INTERVAL, "Cell.span_iff", "| .nonzeroCarry hi _ => some ⟨0, hi, true⟩", "| .nonzeroCarry hi _ => some ⟨0, hi, false⟩"),
+    (INTERVAL, "widen", "(fit : t.covers s.lo s.hi s.nonzero) : Rule", "(fit : t.covers s.lo (s.hi-1) s.nonzero) : Rule"),
+    (INTERVAL, "trimSpan", "then (0, []) else (1, vs)", "then (1, vs) else (0, [])"),
+    (INTERVAL, "SpanOp.bounds", "op.int s.hi t.lo, op.int s.hi t.hi]", "op.int s.hi t.lo]"),
+    (INTERVAL, "splitSpan", "(if asInt x < k then 0 else 1", "(if asInt x ≤ k then 0 else 1"),
+    (INTERVAL, "Span.narrows.keeps", "t.covers s.lo ((dst : Int) - 1)", "t.covers s.lo ((dst : Int) - 2)"),
+    (INTERVAL, "narrowField", "else (1, [[p + Felt.ofNat' 3]])", "else (1, [[p + Felt.ofNat' 2]])"),
+    (INTERVAL, "divisionRule", "r.covers 0 (t.hi - 1) false", "r.covers 0 (t.hi - 2) false"),
+    # Free tokens and inverses.
+    (INVERSE_RULES, "modInverse_some", "if 1 < n ∧ Nat.gcd a n = 1", "if 0 < n ∧ Nat.gcd a n = 1"),
+    (INVERSE_RULES, "invertPair", "[digit r 0, digit r 1] :: List.replicate 8", "[digit r 1, digit r 0] :: List.replicate 8"),
+    (INVERSE_RULES, "invertPair", "(1, [p + Felt.ofNat' 7]", "(1, [p + Felt.ofNat' 9]"),
+    # Uninitialized locals: unreadable, of the declared width and overwritten by the value.
+    (AUTOMATIC, "slot_blind", "| t => !t.cells.contains .hole", "| _ => true"),
+    (AUTOMATIC, "allocSlot", "eval _ := (0, [List.replicate n 0])", "eval _ := (0, [List.replicate (n+1) 0])"),
+    (AUTOMATIC, "fillSlot", "eval vs := (0, [vs[1]?.getD []])", "eval vs := (0, [vs[0]?.getD []])"),
+    (AUTOMATIC, "Rule.step", "eval := r.eval\n  valid vs hv", "eval vs := (0, (r.eval vs).2)\n  valid vs hv"),
+    # Recursion: a call must be smaller, and only withdrawn or prepaid gas is spare.
+    (BOOK_CALLS, "Funded.spend", "(c.level = s.level ∧ (c.credit < a ∨ c.rank < s.rank))",
+     "(c.level = s.level ∧ (c.credit ≤ a ∨ c.rank < s.rank))"),
+    (BOOK_CALLS, "Funded.spend", "(pays : c.credit ≤ a)", "(pays : c.credit ≤ a + 1)"),
+    (BOOK_CALLS, "Funded.spend", "some (a - c.credit) else none) := by", "some (a - c.credit + 1) else none) := by"),
+    (BOOK_CALLS, "Funded.spend", "(same : g = s.gauge) (pays", "(same : g = g) (pays"),
+    (BOOK_CALLS, "Funded.lower", "(level : c.level < s.level)", "(level : c.level ≤ s.level)"),
+    (BOOK_CALLS, "Funded.lower", "(credit : c.credit = 0)", "(credit : c.credit ≤ 1)"),
+    (BOOK_CALLS, "Moves.withdraw", ".spare b₀ (a+k) ::", ".spare b₀ (a+k+1) ::"),
+    (BOOK_CALLS, "Moves.withdraw", "else .spare b₁ a ::", "else .spare b₁ (a+k) ::"),
+    (BOOK_CALLS, "Body.redeposit", "(pays : k ≤ a)", "(pays : k ≤ a + 1)"),
+    (BOOK_CALLS, "Sig.enter", "| some x => [.spare x s.credit]", "| some x => [.spare x (s.credit + 1)]"),
+    (BOOK_CALLS, "Bodies.cons", "body.run F (Env.ofList s.params vs)", "body.run F (Env.ofList s.params vs.reverse)"),
+    (BOOK, "ends_errorCells", "(part v (v.length - 2), part v (v.length - 1))", "(part v (v.length - 1), part v (v.length - 1))"),
+    (BOOK, "Handles.append", "⟨id,none⟩ ⟨id,none⟩ e.cells.length", "⟨id,none⟩ ⟨id,none⟩ 0"),
+    (BOOK_MOVES, "Moves.lower", "b₁ : Nat} {d : Felt}\n    (h : .spare x a ∈ fs) (hd : .value c [d] ∈ fs) :",
+     "b₁ : Nat} {d : Felt}\n    (h : .spare x a ∈ fs) (hd : .value x [d] ∈ fs) :"),
+    (BOOK_MOVES, "Moves.raise", "(fit : limit ≤ top + 1)", "(fit : limit ≤ top + 2)"),
+    (BOOK_MOVES, "Moves.lowerInterval", "(enough : d.val ≤ lo)", "(enough : d.val ≤ lo + 1)"),
+    (BOOK_MOVES, "Moves.raiseInterval", "(enough : hi + d.val ≤ top)", "(enough : hi ≤ top)"),
+    (SAFE, "Shape.covers_valid", "decide (b ≤ a)", "decide (a ≤ b)"),
+    (SAFE, "Shape.free_valid", "| .field | .rc | .handle _ | .hole => true", "| .field | .rc | .handle _ | .hole | .bit => true"),
+    (SAFE, "passes_valid", "decide (c + d ≤ a)", "decide (c ≤ a)"),
+    (SAFE, "keeps_le", "| .gas a => decide (d ≤ a)", "| .gas a => decide (a ≤ d)"),
+    (SAFE, "lift_valid", "| .gas a => .gas (a + d)", "| .gas a => .gas (a + d + 1)"),
+    (SAFE_RULES, "withdraw", "[[.cells 1, .gas (a + k)], [.cells 1, .gas a]]", "[[.cells 1, .gas (a + k)], [.cells 1, .gas (a + k)]]"),
+    (SAFE_RULES, "popFront", "[[2, 1], if consume then [] else [2]]", "[if consume then [] else [2], [2, 1]]"),
+    (SAFE_RULES, "length", "arrayLength k) := counted _ [2] [[1]]", "arrayLength k) := counted _ [2] [[2]]"),
+    (SAFE_RULES, "unboxed", "counted _ [1] [[k]]", "counted _ [1] [[k + 1]]"),
+    (SAFE_RULES, "squash", "[[1, 1, 1, 2]]", "[[1, 1, 1, 1]]"),
+    (SAFE_RULES, "choose", "|| k == j", "|| true"),
+    (SAFE_RULES, "two_selects", "size [a, b] := by", "size [b, a] := by"),
+    (SAFE_RULES, "Shape.accepts_valid", "s == k && q == pad &&", "s == k &&"),
+    (SAFE_RULES, "indexes_small", "decide (hi < count)", "decide (hi ≤ count)"),
     (OUTCOME_MATCH, "FailurePath.dropSaved", "(fun _ => dropValue) [z]", "(fun _ => dropValue) [bad]"),
     (OUTCOME_MATCH, "ResultMatch.success", "[(i+1,[good]),(j,[bad])]", "[(i+1,[bad]),(j,[good])]"),
     (OUTCOME_MATCH, "ResultMatch.failure", "enumMatch2 (max w 2) w 2", "enumMatch2 (max w 2) w 1"),
@@ -1467,6 +1535,14 @@ PROOFS = {
           "guard_entry", "guard_func", "transfer_call", "fall_back", "program_write_fresh",
           "demo_guard_jump", "demo_blake",
           "select_derived", "values_cells", "Bound.distinct", "Input.lookup", "defined",
+          "Cell.span_iff", "widen", "trimSpan", "SpanOp.bounds", "splitSpan", "Span.narrows.keeps",
+          "narrowField", "divisionRule", "modInverse_some", "invertPair", "slot_blind", "allocSlot",
+          "fillSlot", "Rule.step",
+          "Funded.spend", "Funded.lower", "Moves.withdraw", "Body.redeposit", "Sig.enter", "Bodies.cons",
+          "ends_errorCells", "Handles.append", "Moves.lower", "Moves.raise", "Moves.lowerInterval",
+          "Moves.raiseInterval", "Shape.covers_valid", "Shape.free_valid", "passes_valid", "keeps_le",
+          "lift_valid", "withdraw", "popFront", "length", "unboxed", "squash", "two_selects",
+          "Shape.accepts_valid", "indexes_small",
           "valid",
           "uint128sFromFeltImpl_sound", "splitTwo_bound", "narrow_bound",
           "fieldDowncastImpl_sound", "signedOverflowImpl_sound", "downcastBothImpl_sound",

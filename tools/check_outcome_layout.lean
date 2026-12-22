@@ -7,10 +7,10 @@ import HairyCairoChecker.Sha256
 
 The family checker reads a panic result's identity from its declared name and
 the Starknet Keccak of that name. Check the hash against fixed vectors, then
-confirm on a metered artifact that the layout is reached, and that a changed
-identifier, a changed name or a missing name each removes the layout. -/
+confirm that a metered artifact is accepted, and that a changed identifier, a
+changed name or a missing name each removes the layout and the acceptance. -/
 
-open HairyCairoSpec HairyCairoChecker HairyCairoChecker.V1
+open HairyCairoSpec HairyCairoSpec.Refine HairyCairoChecker HairyCairoChecker.V1
 open Lean (Json)
 
 private def require (ok : Bool) (what : String) : IO Unit :=
@@ -51,7 +51,8 @@ private def vectors : IO Unit := do
     [3189700646,3121594810,437278530,134726670,393839225,2337215690,2842636968,58592839]) "two-block identifier"
 
 private def refusal (p : V1.Sierra) (c : V1.Casm) (cert : Cert) (md : Meta) : IO String := do
-  let .error why := AutomaticOutcome.checkGeneric p c cert md | throw (IO.userError "accepted outcome")
+  let .error why := AutomaticOutcome.check p c cert md | throw (IO.userError "accepted outcome")
+  require (Automatic.check p c cert md).toOption.isNone "accepted deterministic typing"
   return why
 
 -- Replace the user tag of every panic result in turn.
@@ -76,13 +77,15 @@ def main (args : List String) : IO UInt32 := do
   let c ← IO.ofExcept (V1.Casm.parse cj)
   let cert ← IO.ofExcept (Cert.parse tj)
   let md ← IO.ofExcept (metered version p c cert sj m k sh)
-  let reached ← refusal p c cert md
-  -- This artifact matches none of the named policies. A later refusal
-  -- shows that the type-driven layout held and the analysis ran.
-  let .error legacy := AutomaticOutcome.check p c cert md | throw (IO.userError "accepted named policy")
-  require (legacy.endsWith "unsupported result layout") s!"unexpected named policy refusal: {legacy}"
-  require (reached.startsWith "OBL-AUTO-" && !reached.endsWith "unsupported result layout" &&
-    !reached.endsWith "unsupported parameter type") s!"type-driven layout not reached: {reached}"
+  let report ← IO.ofExcept (AutomaticOutcome.check p c cert md)
+  require (report.kernel && report.uncertified.isEmpty) "incomplete backend"
+  require (Automatic.check p c cert md).toOption.isNone "an allocation entered the deterministic mode"
+  -- This artifact is accepted by its declarations alone. Its functions return a
+  -- panic result, a payload, ordinary data with a pointer and plain ordinary data.
+  let posts := p.funcs.filterMap (AutomaticOutcome.post p)
+  require (posts.length == p.funcs.length && posts.any (· == .payload) &&
+    posts.any (fun | .result _ _ true => true | _ => false) &&
+    posts.any (· == .ordinary [TypedFlow.scalar .field])) "missing return postcondition"
   let ids := forge p fun u => u.setObjVal! "id" (.arr #[.num 0])
   let names := forge p fun u => u.setObjVal! "debug_name" (.str "program::PanicResult::<(core::integer::u256,)>")
   let bare := forge p fun _ => .mkObj [("id", .arr #[.num 0])]

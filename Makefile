@@ -209,6 +209,9 @@ test-assurance: test-source test-products test-host test-publication
 	cd checker && $(LAKE) env lean -DwarningAsError=true --run ../tools/check_struct_math.lean
 	cd checker && $(LAKE) env lean -DwarningAsError=true --run ../tools/check_structural_math.lean
 	cd checker && $(LAKE) env lean -DwarningAsError=true --run ../tools/check_scalar_constants.lean
+	cd checker && $(LAKE) env lean -DwarningAsError=true --run ../tools/check_step_rules.lean
+	cd checker && $(LAKE) env lean -DwarningAsError=true --run ../tools/check_automatic_book.lean
+	cd checker && $(LAKE) env lean -DwarningAsError=true --run ../tools/check_automatic_safe.lean
 	cd checker && $(LAKE) env lean -DwarningAsError=true --run ../tools/check_pair_constants.lean
 	cd checker && $(LAKE) env lean -DwarningAsError=true --run ../tools/check_enumeration_math.lean
 	cd checker && $(LAKE) env lean -DwarningAsError=true --run ../tools/check_type_info.lean $(abspath $(CORPUS))
@@ -243,6 +246,7 @@ test-assurance: test-source test-products test-host test-publication
 	cd checker && $(LAKE) env lean -DwarningAsError=true --run ../tools/check_typed_option.lean
 	$(PYTHON) tools/test_automatic_coverage.py
 	$(PYTHON) tools/test_semantic_coverage.py
+	$(PYTHON) tools/test_safe_coverage.py
 	$(PYTHON) tools/test_typed_runs.py
 	$(PYTHON) tools/test_native_outcomes.py
 	$(PYTHON) tools/test_entry_coverage.py

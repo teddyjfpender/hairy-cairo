@@ -69,6 +69,11 @@ import HairyCairoSpec.Refine.Manhattan
 import HairyCairoSpec.Refine.SignedMix
 import HairyCairoSpec.Refine.AutomaticSigned
 import HairyCairoSpec.Refine.AutomaticTrim
+import HairyCairoSpec.Refine.AutomaticInterval
+import HairyCairoSpec.Refine.AutomaticInverse
+import HairyCairoSpec.Refine.AutomaticBook
+import HairyCairoSpec.Refine.AutomaticBookCalls
+import HairyCairoSpec.Refine.AutomaticBookMoves
 import HairyCairoSpec.Math.Movement
 import HairyCairoSpec.Refine.MathAlign
 import HairyCairoSpec.Refine.MathBoolean
@@ -173,3 +178,5 @@ import HairyCairoSpec.Opt.Compact
 import HairyCairoSpec.Opt.Ledger
 import HairyCairoSpec.Gas.Path
 import HairyCairoSpec.Refine.AutomaticRelational
+import HairyCairoSpec.Refine.AutomaticSafe
+import HairyCairoSpec.Refine.AutomaticSafeRules
