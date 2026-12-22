@@ -126,6 +126,30 @@ private theorem flatten_cell {xs : List (List Felt)} {a : Nat} {v : Felt} (h : x
 variable {p : V1.Sierra} {A : Artifact} {i : Input p} {l : Layout} {e n : Nat} {m : Memory}
   {z : Registers}
 
+/-- The range-check parameter holds the segment base. -/
+theorem rcParam {s : Registers} {cell : CellRef} {q : Nat} (found : rcAbi p i.f = some (cell, q))
+    (params : (paramCells i.args.flatten.length).eval m s = some i.args.flatten)
+    (sizes : p.sizesOf (i.f.params.map Prod.snd) = .ok (i.args.map List.length)) :
+    cell.read m s = some (Felt.ofNat' i.rc) := by
+  unfold rcAbi at found
+  split at found
+  · rename_i a r ps rs summary hp _
+    cases sizes.symm.trans hp
+    split at found
+    · cases found
+      obtain ⟨j, first, rest⟩ := Option.bind_eq_some_iff.mp summary
+      obtain ⟨_, _, last⟩ := Option.bind_eq_some_iff.mp rest
+      cases last
+      obtain ⟨t, at_, rc⟩ := rcIndex_get first
+      have own := flatten_cell (i.placed _ t at_ rc)
+      have total : (i.args.map List.length).sum = i.args.flatten.length := by
+        rw [List.length_flatten]
+      have bound := (List.getElem?_eq_some_iff.mp own).1
+      rw [total]
+      exact (params_cell params bound).trans own
+    · cases found
+  · cases found
+
 /-- **The verifier's rule gives the contract `air.range_check`.** The input fixes the pointer that
 enters, so the run cannot name another segment. -/
 theorem rcAir (h : Accepts (abi p) A i l e m n z)
@@ -133,25 +157,7 @@ theorem rcAir (h : Accepts (abi p) A i l e m n z)
     RcAir p i.f m (l.start e) z := by
   intro cell q found
   have slot : (abi p).slot i = some q := by simp [abi, found]
-  refine ⟨Felt.ofNat' i.rc, ?_, ?_, ?_⟩
-  · unfold rcAbi at found
-    split at found
-    · rename_i a r ps rs summary hp _
-      cases sizes.symm.trans hp
-      split at found
-      · cases found
-        obtain ⟨j, first, rest⟩ := Option.bind_eq_some_iff.mp summary
-        obtain ⟨_, _, last⟩ := Option.bind_eq_some_iff.mp rest
-        cases last
-        obtain ⟨t, at_, rc⟩ := rcIndex_get first
-        have own := flatten_cell (i.placed _ t at_ rc)
-        have total : (i.args.map List.length).sum = i.args.flatten.length := by
-          rw [List.length_flatten]
-        have bound := (List.getElem?_eq_some_iff.mp own).1
-        rw [total]
-        exact (params_cell h.params bound).trans own
-      · cases found
-    · cases found
+  refine ⟨Felt.ofNat' i.rc, rcParam found h.params sizes, ?_, ?_⟩
   · have := i.bound
     rw [Felt.val_ofNat', Nat.mod_eq_of_lt (by rw [PRIME_eq]; omega)]
     omega

@@ -94,4 +94,85 @@ theorem step_ret {m : Memory} {s : Registers} {r f : Felt} (hl : Loaded m s.pc r
   all_goals simp [retInstr, Instr.repr, mkInstruction, extensionHolds, hm1, hm2, Registers.base, a1, a2,
     op1Address, op1AddressOf, vmRes, computeRes, opcodeHolds, nextPc, nextAp, nextFp]
 
+/-- The first word of a loaded instruction decodes to it. -/
+private theorem fetch {m : Memory} {pc : Nat} {i : Instr} (hl : Loaded m pc i.words) :
+    ∃ w, m pc = some w ∧ decode w.val = some i.repr.1 := by
+  have f0 := hl 0 (by simp [Instr.words])
+  simp only [Nat.add_zero, Instr.words, List.getElem_cons_zero] at f0
+  refine ⟨_, f0, ?_⟩
+  have hlt := encode_lt_prime i.repr.1
+  rw [Felt.val_ofInt_of_nonneg (by omega) (by omega), Int.toNat_natCast,
+    decode_encode _ (Instr.repr_wellFormed _)]
+
+private theorem addr_link {fp : Nat} (h : 1 ≤ fp) : Casm.addr fp (-1) = some (fp - 1) := by
+  rw [addr_eq (by omega)]; congr 1; omega
+
+/-- `ap += k` steps as soon as `[fp - 1]` is set, which the encoding reads. -/
+theorem step_addAp {k : Int} {m : Memory} {s : Registers}
+    (hl : Loaded m s.pc (Instr.words ⟨.addAp (.imm k), false⟩))
+    (dummy : 1 ≤ s.fp ∧ (m (s.fp - 1)).isSome) :
+    Step m s ⟨s.pc + 2, (s.ap + (Felt.ofInt k).val) % PRIME, s.fp⟩ := by
+  obtain ⟨w, f0, hd⟩ := fetch hl
+  obtain ⟨y, hy⟩ := Option.isSome_iff_exists.mp dummy.2
+  have im := loaded_imm hl k rfl
+  have m1 := Offset.val_ofInt (show offsetOk (-1) = true by decide)
+  have p1 := Offset.val_ofInt (show offsetOk 1 = true by decide)
+  refine .mk (o := ⟨y, y, Felt.ofInt k, some (Felt.ofInt k)⟩) f0 hd ?_ (dstA := s.fp - 1) (op0A := s.fp - 1)
+    (op1A := s.pc + 1) ?_ ?_ hy hy ?_ im ?_ ?_ ?_ ?_ ?_
+  all_goals simp [Instr.repr, ResOperand.desc, mkInstruction, extensionHolds, m1, p1, Registers.base,
+    addr_link dummy.1, op1Address, op1AddressOf, addr_pc_one, vmRes, computeRes, opcodeHolds, nextPc,
+    nextAp, nextFp, Instruction.size]
+
+/-- `jmp rel k`. -/
+theorem step_jump {k : Int} {inc : Bool} {m : Memory} {s : Registers}
+    (hl : Loaded m s.pc (Instr.words ⟨.jump (.imm k) true, inc⟩))
+    (dummy : 1 ≤ s.fp ∧ (m (s.fp - 1)).isSome) :
+    Step m s ⟨(s.pc + (Felt.ofInt k).val) % PRIME, s.ap + incApBy inc, s.fp⟩ := by
+  obtain ⟨w, f0, hd⟩ := fetch hl
+  obtain ⟨y, hy⟩ := Option.isSome_iff_exists.mp dummy.2
+  have im := loaded_imm hl k rfl
+  have m1 := Offset.val_ofInt (show offsetOk (-1) = true by decide)
+  have p1 := Offset.val_ofInt (show offsetOk 1 = true by decide)
+  refine .mk (o := ⟨y, y, Felt.ofInt k, some (Felt.ofInt k)⟩) f0 hd ?_ (dstA := s.fp - 1) (op0A := s.fp - 1)
+    (op1A := s.pc + 1) ?_ ?_ hy hy ?_ im ?_ ?_ ?_ ?_ ?_
+  all_goals (try cases inc) <;> simp [Instr.repr, DerefOrImm.toRes, ResOperand.desc, mkInstruction,
+    extensionHolds, m1, p1, Registers.base, addr_link dummy.1, op1Address, op1AddressOf, addr_pc_one,
+    vmRes, computeRes, opcodeHolds, nextPc, nextAp, nextFp, incApUpdate, incApBy]
+
+/-- `jmp rel k if [c] != 0`. -/
+theorem step_jnz {k : Int} {c : CellRef} {inc : Bool} {m : Memory} {s : Registers} {x : Felt}
+    (hv : Instr.valid ⟨.jnz (.imm k) c, inc⟩ = true)
+    (hl : Loaded m s.pc (Instr.words ⟨.jnz (.imm k) c, inc⟩)) (hc : c.read m s = some x)
+    (dummy : 1 ≤ s.fp ∧ (m (s.fp - 1)).isSome) :
+    Step m s ⟨if x = 0 then s.pc + 2 else (s.pc + (Felt.ofInt k).val) % PRIME, s.ap + incApBy inc,
+      s.fp⟩ := by
+  obtain ⟨w, f0, hd⟩ := fetch hl
+  obtain ⟨y, hy⟩ := Option.isSome_iff_exists.mp dummy.2
+  obtain ⟨da, hda, hdv⟩ := Option.bind_eq_some_iff.mp hc
+  have im := loaded_imm hl k rfl
+  have h0 := Offset.val_ofInt (Instr.offsetOk_of_valid hv c.offset (by simp [Instr.rawOffsets]))
+  have m1 := Offset.val_ofInt (show offsetOk (-1) = true by decide)
+  have p1 := Offset.val_ofInt (show offsetOk 1 = true by decide)
+  refine .mk (o := ⟨x, y, Felt.ofInt k, none⟩) f0 hd ?_ (dstA := da) (op0A := s.fp - 1)
+    (op1A := s.pc + 1) ?_ ?_ hdv hy ?_ im ?_ ?_ ?_ ?_ ?_
+  case refine_2 => simpa [Instr.repr, mkInstruction, h0, CellRef.addr] using hda
+  all_goals (try cases inc) <;> simp [Instr.repr, DerefOrImm.toRes, ResOperand.desc, mkInstruction,
+    extensionHolds, m1, p1, Registers.base, addr_link dummy.1, op1Address, op1AddressOf, addr_pc_one,
+    vmRes, computeRes, opcodeHolds, nextPc, nextAp, nextFp, incApUpdate, incApBy, Instruction.size]
+
+/-- A `call` steps as soon as the two link cells hold what it asserts. -/
+theorem step_call {k : Int} {m : Memory} {s : Registers} (hl : Loaded m s.pc (callInstr k).words)
+    (h0 : m s.ap = some (Felt.ofNat' s.fp)) (h1 : m (s.ap + 1) = some (Felt.ofNat' (s.pc + 2))) :
+    Step m s ⟨(s.pc + (Felt.ofInt k).val) % PRIME, s.ap + 2, s.ap + 2⟩ := by
+  obtain ⟨w, f0, hd⟩ := fetch hl
+  have im := loaded_imm hl k rfl
+  have z0 := Offset.val_ofInt (show offsetOk 0 = true by decide)
+  have p1 := Offset.val_ofInt (show offsetOk 1 = true by decide)
+  have a0 : Casm.addr s.ap 0 = some s.ap := by rw [addr_eq (by omega)]; congr 1
+  refine .mk (o := ⟨Felt.ofNat' s.fp, Felt.ofNat' (s.pc + 2), Felt.ofInt k, some (Felt.ofInt k)⟩) f0 hd ?_
+    (dstA := s.ap) (op0A := s.ap + 1) (op1A := s.pc + 1) ?_ ?_ h0 h1 ?_ im ?_ ?_ ?_ ?_ ?_
+  all_goals simp [callInstr, Instr.repr, DerefOrImm.toRes, ResOperand.desc, mkInstruction,
+    extensionHolds, z0, p1, a0, Registers.base, op1Address, op1AddressOf, addr_pc_one, vmRes,
+    computeRes, opcodeHolds, nextPc, nextAp, nextFp, Instruction.size]
+
 end HairyCairoSpec.Target

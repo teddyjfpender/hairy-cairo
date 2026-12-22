@@ -10,9 +10,10 @@ The claim is `Whole` in [Artifact.lean](../../checker/HairyCairoChecker/Target/A
 `Preserves` from [chapter 17](17-source-assurance.md) between two instances of `Source.Semantics`.
 
 **Status.** The first sentence is proved for two classes of compiled programs, decided by a check on
-the artifact (section 21.6). They contain calls, recursion, loops and panics. The second sentence
-is open, so **no compiled program has `Whole` yet**. No receipt uses this chapter and no release
-count changes.
+the artifact (section 21.6). They contain calls, recursion, loops and panics. The second sentence is
+proved for a smaller class, `planned` in
+[Realize.lean](../../checker/HairyCairoChecker/Target/Realize.lean), so programs of that class have
+`Whole` (`Covered.whole`). No receipt uses this chapter and no release count changes.
 
 ## 21.1 Modules
 
