@@ -77,6 +77,8 @@ import HairyCairoSpec.Refine.OwnershipArray
 import HairyCairoSpec.Refine.OwnershipComposed
 import HairyCairoSpec.Refine.OwnershipAbstract
 import HairyCairoSpec.Refine.WriteOnce
+import HairyCairoSpec.Refine.ArenaCheck
+import HairyCairoSpec.Refine.ArenaLog
 import HairyCairoSpec.Refine.MathLocalStore
 import HairyCairoSpec.Refine.MathLocalBox
 import HairyCairoSpec.Refine.MathStoreCursor

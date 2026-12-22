@@ -35,6 +35,8 @@ memory does not tie a dictionary to its own start. `HairyCairoChecker.V1.Adversa
 is a run in which a new dictionary reads another one's value. `Arena.Chained.registered` proves that the
 check the upstream executable wrapper makes after `main` (each start is one
 past the previous end) restores the link, for every choice of the indices.
+`Refine/ArenaCheck.lean` and `Refine/ArenaLog.lean` derive its premises from the
+check's code and the arena's records.
 The two memory contracts do not (`Adversary.dict_contracts`).
 -/
 

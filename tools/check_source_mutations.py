@@ -72,6 +72,9 @@ OWN_CHECK = MIX_CHECK.with_name("Ownership.lean")
 CELL_SPEC = BASE / "Refine/OwnershipCell.lean"
 MEMORY_CHECK = MIX_CHECK.with_name("OwnershipMemory.lean")
 ONCE_SPEC = BASE / "Refine/WriteOnce.lean"
+ARENA_CHECK = BASE / "Refine/ArenaCheck.lean"
+ARENA_LOG = BASE / "Refine/ArenaLog.lean"
+ARENA_DEMO = MIX_CHECK.with_name("ArenaControls.lean")
 PROV_CHECK = MIX_CHECK.with_name("OwnershipProvenance.lean")
 ADVERSARY = MIX_CHECK.with_name("OwnershipAdversary.lean")
 TRACE_CHECK = MIX_CHECK.with_name("OwnershipTrace.lean")
@@ -273,6 +276,9 @@ open HairyCairoSpec.Source.Addition
     CELL_SPEC: "",
     MEMORY_CHECK: "",
     ONCE_SPEC: "",
+    ARENA_CHECK: "",
+    ARENA_LOG: "",
+    ARENA_DEMO: "",
     PROV_CHECK: "",
     ADVERSARY: "",
     TRACE_CHECK: "",
@@ -372,6 +378,15 @@ MUTANTS = [
     (OWN_VERIFY, "accessCells_complete", "if i.op1Addr = .op0 then", "if i.op1Addr = .fp then"),
     (ONCE_SPEC, "append_stores", "Heap.read mem b v.length = some v := by", "Heap.read mem a v.length = some v := by"),
     (ONCE_SPEC, "Chained.lt", "start (i + 1) = stop i + 1", "start (i + 1) ≠ start i"),
+    # The wrapper's arena check: the constant its loop asserts, the range
+    # check of a squash's index, linear use, forward pointers, and the table
+    # cell that refuses the dishonest dictionary run must be load-bearing.
+    (ARENA_CHECK, "loop", "⟨.assertEq (ap (-1)) (.binOp .add (ap (-2)) (.imm 1)), false⟩",
+     "⟨.assertEq (ap (-1)) (.binOp .add (ap (-2)) (.imm 2)), false⟩"),
+    (ARENA_LOG, "Log.closes", "Checked H rc.val (rc.val + 2) →", "Checked H rc.val (rc.val + 1) →"),
+    (ARENA_LOG, "Log.validated", "fin d = fin e → d = e", "fin d = fin e → d = d"),
+    (ARENA_LOG, "Log.validated", "∃ m, m < 2 ^ 64 ∧ ends[fin d].2", "∃ m, m < PRIME ∧ ends[fin d].2"),
+    (ARENA_DEMO, "dict_refused", "mem 543 = dictMemory 543)", "mem 544 = dictMemory 544)"),
     (PROV_CHECK, "of_closed", "!T o.op0 || seg.has o.op1)", "!T o.op0 || seg.has o.op1 || true)"),
     (PROV_CHECK, "of_closed", "T o.dst == T o.op1)", "T o.dst == T o.op1 || true)"),
     # Both contracts on a recorded VM run: the opcode extensions, the words a
@@ -1118,6 +1133,7 @@ MUTANTS = [
 ]
 
 PROOFS = {
+          "loop", "Log.closes", "Log.validated", "dict_refused",
           "accessCells_complete", "append_stores", "Chained.lt", "provB_sound", "twice_reflect", "dict_contracts",
           "resolves_iff", "constants_iff", "address_positions", "Bound.witnesses",
           "cast", "invoke", "caller", "path",

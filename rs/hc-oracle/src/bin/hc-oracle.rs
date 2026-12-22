@@ -6,7 +6,9 @@ use anyhow::{Context, Result, ensure};
 use cairo_lang_sierra::program::Program;
 use cairo_lang_sierra_to_casm::metadata::MetadataComputationConfig;
 use clap::{Parser, Subcommand};
-use hc_oracle::{casm, certificate, compile, corelib, libfuncs, lowered, run, sierra, vm_run};
+use hc_oracle::{
+    casm, certificate, compile, corelib, libfuncs, lowered, run, sierra, vm_run, wrapper,
+};
 
 #[derive(Debug, Parser)]
 #[command(version = hc_oracle::UPSTREAM_VERSION, about = "Upstream cairo-lang as an oracle")]
@@ -105,6 +107,16 @@ enum Command {
         /// The CASM artifact to run in place of upstream's own lowering of the Sierra.
         #[arg(long)]
         casm: PathBuf,
+        #[arg(short, long)]
+        output: PathBuf,
+        /// Suffix of the entry function name.
+        #[arg(long, default_value = "::main")]
+        entry: String,
+    },
+    /// Assemble a program with upstream's executable wrapper, without gas, and write the words and
+    /// the header's instructions (`hc-test/executable/v1`), for `tools/check_arena_validation.py`.
+    Executable {
+        sierra: PathBuf,
         #[arg(short, long)]
         output: PathBuf,
         /// Suffix of the entry function name.
@@ -264,7 +276,7 @@ fn compile_source(
     Ok(())
 }
 
-fn record_run(input: &Path, casm: &Path, output: &Path, entry: &str) -> Result<()> {
+fn record(input: &Path, casm: &Path, output: &Path, entry: &str) -> Result<()> {
     let artifact: casm::CasmArtifact = serde_json::from_slice(&std::fs::read(casm)?)?;
     let words = run::CasmProgram {
         bytecode: artifact.bytecode,
@@ -277,6 +289,11 @@ fn record_run(input: &Path, casm: &Path, output: &Path, entry: &str) -> Result<(
     };
     let report = vm_run::vm_run(&sierra::read_json(input)?, entry, &words)?;
     write(output, &serde_json::to_string(&report)?)
+}
+
+fn assemble(input: &Path, output: &Path, entry: &str) -> Result<()> {
+    let report = wrapper::executable(&sierra::read_json(input)?, entry)?;
+    write(output, &(serde_json::to_string_pretty(&report)? + "\n"))
 }
 
 fn main() -> Result<()> {
@@ -325,9 +342,8 @@ fn main() -> Result<()> {
             )?;
             println!("{}", serde_json::to_string_pretty(&report)?);
         }
-        Command::VmRun { sierra, casm, output, entry } => {
-            record_run(&sierra, &casm, &output, &entry)?;
-        }
+        Command::VmRun { sierra, casm, output, entry } => record(&sierra, &casm, &output, &entry)?,
+        Command::Executable { sierra, output, entry } => assemble(&sierra, &output, &entry)?,
         Command::Simulate { sierra: input, entry, args, available_gas, trace } => {
             let report = hc_oracle::simulation::run_budget(
                 &sierra::read_json(&input)?,

@@ -475,7 +475,8 @@ The evidence is kernel-checked. Both kinds of theorem are about `Casm.Step`:
 | A dictionary directly after another, with the arena indices swapped (`dict_read`) | Holds | Hold (`dict_contracts`) | **Wrong**: a new dictionary returns 42, stored in the other one. The source returns 0 |
 
 **What each operation keeps when neither contract holds.** `Holds H n a b xs`
-says that the pointers `[a, b]` denote the list `xs`.
+says that the pointers `[a, b]` denote the list `xs` of elements of `n` cells.
+`Holds.len` covers one-cell elements only (`n = 1`).
 
 | Operation | Survives in every accepted execution | Lost |
 |-----------|--------------------------------------|------|
@@ -518,17 +519,21 @@ function: every run in every memory returns two arrays that denote `[x]`
 | heap: at or above the floor, unread before, disjoint, covering, and the exact size of `AllocConstantSize` | Honest VM only (`framed_contract`, `boxed_contract`) |
 | `alloc.provenance` | Honest VM only (`shared_contracts`) |
 
+**Which theorem admits these runs.** `Automatic.machineRun` meets the premises
+of `V1.check_sound`. That theorem ends in two alternatives: the values returned
+are those of the Sierra meaning, or the Sierra execution is ill-typed
+(`IllTyped`). The untyped check accepts all four runs. The typed check
+(`Automatic.check`) refuses all three programs, on both routes, as
+`tools/check_dishonest_memory.py` prints. So the runs refute no typed receipt.
+`dict_read` is no counterexample to `check_sound` either: the `dictGet`
+relation returns whatever the record holds.
+
 **Dictionaries need another premise.** In `dict_read` the two starts, 560 and
 563, are distinct and both contracts hold. What fails is
 `Squash.Registered`, the link from a dictionary to its own arena entry
 (`dict_unregistered`). It is part of the scopes `external_arena`,
 `external_dictionary` and `external_squash`, which stay external under every
-policy here. The upstream executable wrapper checks after `main` that each
-start is one past the previous end (`validate_segment_arena` in
-`cairo-lang-runnable-utils` 2.22.0). That check refuses this run
-(`dict_unchained`) and implies the link for every choice of the indices
-(`WriteOnce.Arena.Chained.registered`). The wrapper is not in the certified
-artifact. A program run without that check has no such protection.
+policy here. The next section says what establishes the link.
 
 **The proof system.** That a proof shows one memory, and nothing about
 segments, is an assumption about the prover's constraint system and not a
@@ -544,6 +549,74 @@ functions, `span_from_tuple` and `blake2s` have no theorem in `WriteOnce.lean`. 
 counterexamples show that the contracts can fail, not how often a real prover
 could profit from it.
 
+### What ties a dictionary to its own values
+
+A dictionary value is one cell, its end pointer. The squash finds the start in
+the arena table, at an index the prover supplies. The link comes from a loop
+that runs once after the program and compares the table's rows. Upstream's
+executable wrapper has it (`validate_segment_arena` in `src/builder.rs` of
+`cairo-lang-runnable-utils` 2.22.0).
+
+[`Refine/ArenaCheck.lean`](../../spec/HairyCairoSpec/Refine/ArenaCheck.lean)
+holds the CASM of that loop as `arenaCheck k`, 24 words.
+`tools/check_arena_validation.py` has the pinned crate wrap two
+[executables](../../conformance/arena-check) and requires that the emitted
+header contains exactly these words, that the arena pointer is read from the
+cell where the signature returns it, and that no other jump can bypass them.
+`arenaCheck_sound` is about every run that enters the loop and leaves it, in
+every memory.
+
+| | What | Where |
+|-|------|-------|
+| The loop proves | The two counters of the last arena record are equal. Each table start but the first is the previous end plus one, in the field. The number of rows is bounded by the number of steps | `arenaCheck_sound` |
+| It does not prove | That a row's end is not before its start. By itself it accepts two rows with one start | `alone_run`, `alone_starts` |
+| It does not read | The third cell of a row, the first start, the last end, any earlier arena record, or any dictionary record | the code |
+| With the history of the arena | As many squashes as allocations, one squash per row, disjoint rows, distinct starts, `Chained`, and `Registered` for the own start of each dictionary at its own squash | `Arena.Log.checked` |
+| Then | The records of each dictionary are one consistent history from its own start | `Arena.Validated.squashed` |
+| Controls | No memory with the arena record and the two compared table cells of `dict_read` has a run through the loop. All premises hold together for two dictionaries squashed in the opposite order | `dict_refused`, `pair_validated` |
+
+`Log.checked` ([`Refine/ArenaLog.lean`](../../spec/HairyCairoSpec/Refine/ArenaLog.lean))
+uses neither memory contract. The table indices and all hint values are
+arbitrary, and the first start needs no bound. Its premises are:
+
+- the wrapper's first arena record (`arenaInit_sound` proves it from the
+  header's code) and then only records of the two libfuncs, whose relations
+  the registry proves from their code, up to the pointer the check reads
+  (`Log`), without wrapping in the field, and range-checked index cells;
+- each dictionary is squashed by its own squash, with a pointer that moved
+  forward from its own start by whole records (`Paired`);
+- the table's address and the number of steps are below `2^64`.
+
+`Log` and `Paired` are facts about the checked program, not about an honest
+prover, but nothing derives them from an artifact yet. The wrapper is not in
+the certified artifact either. **So no receipt changes and no line of the gate
+closes.** An executable assembled with the wrapper runs the loop. The wrapper
+of upstream's test configuration (`EntryCodeConfig::testing`), which the
+runs in this repository use, does not. A program run without the loop has no
+such protection.
+
+**Contracts under the Starknet OS** (read from sources, needs independent
+verification). A contract class has no wrapper. The OS program does the check
+itself. In `execute_entry_point.cairo` (starkware-libs/sequencer at
+`690cc6a84045528a2285e74a9ec339bb02b58c9b`, under
+`crates/apollo_starknet_os_program/src/cairo/starkware/starknet/core/os/execution`)
+the OS starts each entry point with a record whose two counters are zero
+(`prepare_builtin_ptrs_for_execute`). After the call, before it looks at the
+failure flag, it asserts that the table pointer is unchanged and calls
+`validate_segment_arena`. That function
+(`starkware/starknet/builtins/segment_arena/segment_arena.cairo`, read in
+starkware-libs/cairo-lang at `d435ed7003919b3842a48fc07bbb06a08ed9bbad`)
+asserts equal counters and `infos[1].start == infos[0].end + 1` for each pair
+of rows, which is the same condition. What was not done:
+
+- the OS is Cairo 0 code. Its bytecode was not compared with `arenaCheck`, and
+  `arenaCheck_sound` does not apply to it;
+- the sequencer commit imports `segment_arena.cairo` but its tree does not
+  contain it, so which version a built OS links was not established, nor which
+  OS program the verifier on a given network accepts;
+- a sequencer's own execution (blockifier) is no proof and was not read;
+- deprecated Cairo 0 classes take another path and were not read.
+
 ### Real runs of the corpus
 
 [`tools/check_vm_contracts.py`](../../tools/check_vm_contracts.py) runs every
@@ -557,7 +630,8 @@ By `Traced.check_sound`, a pass gives the loaded image, a `Trace`,
 `AllocatorContract` and `SegmentProvenance` for that run. The check covers
 `blake2s` and QM31 steps, which `Alloc.contractB` does not read. The older
 checks were compared on the 75 runs per route that are short enough and use only the
-original opcodes, and they agree.
+original opcodes, and they agree. The model's memory is total: a cell the VM
+left unset is zero in the checked memory (`Automatic.memoryAt`).
 
 | Route | Runs | Pass | Fail | Skip | Steps | Runs that allocate | `AllocSegment` | `AllocConstantSize` | Segments of makers |
 |-------|------|------|------|------|-------|--------------------|----------------|---------------------|--------------------|

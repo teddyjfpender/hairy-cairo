@@ -23,6 +23,7 @@ pub mod run;
 pub mod sierra;
 pub mod simulation;
 pub mod vm_run;
+pub mod wrapper;
 
 /// The upstream version this oracle is pinned to.
 pub const UPSTREAM_VERSION: &str = cairo_lang_filesystem::db::CORELIB_VERSION;
