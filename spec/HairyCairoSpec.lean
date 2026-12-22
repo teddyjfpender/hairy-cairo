@@ -141,3 +141,5 @@ import HairyCairoSpec.Opt.Compact
 import HairyCairoSpec.Opt.Ledger
 import HairyCairoSpec.Gas.Path
 import HairyCairoSpec.Refine.AutomaticRelational
+import HairyCairoSpec.Target.Controls
+import HairyCairoSpec.Target.ControlsRange

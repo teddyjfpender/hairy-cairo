@@ -76,6 +76,13 @@ spec/HairyCairoSpec/Sierra/Libfuncs Stride System Tuples Uint Words
 spec/HairyCairoSpec/Source Addition Addresses Closed Contract Conversions Equality FieldMix FiniteSource GasBalance GuaranteeSource PlainField Policy Reader SignedPrograms
 spec/HairyCairoSpec/Source/Core Program
 spec/HairyCairoSpec/Trust Allocator Contracts Host Runtime
+# Target/Semantics states whole-program Sierra and CASM as instances of Source.Semantics
+# (docs/spec/21-target-progress.md). Accepts uses the rule of air.range_check for the top-level
+# entry (field checked) and a visible bound on the trace (field short). Both are fields of a
+# definition, not axioms, and no receipt or release count uses them. Definitions marked HONEST
+# ONLY describe the reference prover. Controls and ControlsRange hold examples and
+# counterexamples and are imported by no other module.
+spec/HairyCairoSpec/Target Controls ControlsRange Prover Semantics Steps
 spec/HairyCairoSpec/Verify Falcon FalconAccount FalconChallenge FalconFixed FalconGraph FalconIntervals FalconInverse FalconKey
 spec/HairyCairoSpec/Verify FalconLane FalconPacking FalconPairs FalconPublic FalconRounds FalconSponge FalconTables FalconTransform
 
@@ -119,6 +126,7 @@ checker/HairyCairoChecker/SierraCasm Automatic AutomaticByte AutomaticOutcome Au
 # (check_release_coverage.open_premises; RANGE_DISCHARGED pins the verdicts).
 checker/HairyCairoChecker/SierraCasm Casm Cert Closed Discharge Executable Glue Guarantees Json Kernel Linear Messages Obligations RcPlan RcSound Shape Sierra Simulation
 checker/HairyCairoChecker/Trust ContractTests Host HostTests Lift Provenance
+checker/HairyCairoChecker/Target Artifact Readout Sierra
 checker/HairyCairoChecker/Source AddTranslation AddressCaller AddressChecks AddressFrames AddressLaw AddressPlan AddressReturn Addresses CallerLaw CompiledAdd CompiledAddresses CompiledConversions CompiledField CompiledGas CompiledPayload CompiledScalar CompiledSplit Composite Constants Construct ConversionFrames ConversionLaw ConversionPlan Conversions Derived DirectCall Equality FieldTranslation FiniteLayouts FiniteTranslation GasBalance GuaranteeFrames Guarantees InvocationPlan Invocations Leaf Metered ProgramProof RangeRun RangeTrace ScalarPrograms SignedConv SignedPrograms SplitLaw Translation Validator
 
 # Excluded from the headline size only. These modules remain in the axiom

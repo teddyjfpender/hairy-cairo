@@ -223,6 +223,12 @@ the receipt field `range_segment` (`discharged`, `open_obligations`,
 `HairyCairoChecker.V1.RcAir`). With the policy off, every `range_check`
 row stays open even when `discharged` is true.
 
+[Chapter 21](21-target-progress.md) states accepted runs of whole
+programs with the same rule, in the field `Accepts.checked` of
+[`Target/Semantics.lean`](../../spec/HairyCairoSpec/Target/Semantics.lean),
+and only for the top-level call. It adds no contract. Any claim built on
+that definition relies on `air.range_check` and must name it.
+
 ### Allocator contract (`alloc.segments`, opt-in)
 
 Freshness of heap writes is a property of the runner, not of the
