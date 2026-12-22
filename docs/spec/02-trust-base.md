@@ -259,6 +259,11 @@ gas amounts of the source program, so the reader of a claim must supply
 it, as for `hc-check --costs`. The amounts themselves are computed by the
 checked solver (`Priced`). An artifact cannot propose them.
 
+Claims about linked contracts take a host as an argument. [Chapter 24](24-starknet-host.md) defines
+one that follows the test host of the 2.22.0 runner. It adds no axiom or contract, but it is a
+definition that a reader must accept: a claim about it says nothing about a sequencer that behaves
+differently (section 24.6).
+
 The end-to-end platform `direct` states clause (1) again as
 [`EndToEnd.RangeRule`](../../spec/HairyCairoSpec/EndToEnd/Direct.lean), on the pointer cells named by
 the entry convention. It is a clause of the platform's rules, so a claim on `direct` is conditional
