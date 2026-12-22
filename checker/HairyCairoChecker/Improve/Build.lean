@@ -206,7 +206,8 @@ private def step (partner : Std.HashMap Nat Nat) (i : Nat) : M Unit := do
         else if let some item ← replace x entry ps entry' ps' cs n.facts then
           settle (.swap item (← resume args args' xs xs'))
           return
-        else throw s!"OBL-IMPROVE: no law allows the call at {x.site s.key}"
+        else if !(partner.any fun _ e => e == entry') then
+          throw s!"OBL-IMPROVE: no law allows the call at {x.site s.key}"
   | some (.ret args), some (.ret args') =>
     if held.isEmpty && held'.isEmpty then
       if (reads n.cells args args').isSome then

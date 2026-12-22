@@ -6,8 +6,7 @@ import HairyCairoSpec.Opt.Limbs
 
 The operations that replaced functions and facts about variables need. Every other declaration
 stays an unknown relation (`Others`), so a theorem holds whatever it does. Each operation is stuck
-on values of a wrong type. `tools/check_improvement.py` runs these definitions against the pinned
-Cairo 2.22.0 implementation.
+on values of a wrong type. `tools/check_improvement.py` compares some runs with Cairo 2.22.0.
 -/
 
 namespace HairyCairoSpec.Improve
@@ -68,7 +67,7 @@ theorem Val.limbs_iff {v : Val} {lo hi : Nat} :
 
 /-- The operations with a fixed meaning. -/
 inductive Op where
-  /-- `store_temp`, `rename`. -/
+  /-- `store_temp`, `rename`, `unwrap_non_zero`. -/
   | keep
   /-- `store_local`, with the slot first. -/
   | store

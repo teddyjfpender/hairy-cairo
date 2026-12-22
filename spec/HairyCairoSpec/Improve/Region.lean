@@ -5,7 +5,7 @@ import HairyCairoSpec.Improve.Operations
 # Symbolic execution of a loop-free function
 
 `explore` turns a function without gas, host requests, calls and loops into a decision tree over
-its arguments. `explore_computes` proves once that the tree is what the function computes, for
+its arguments. `tree_computes` proves once that the tree is what the function computes, for
 every caller, price, host and prover. Two functions with trees that agree can replace each other.
 
 A multiplication claim is accepted only when the next statement checks it. Between the two a

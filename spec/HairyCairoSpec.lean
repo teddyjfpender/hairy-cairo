@@ -177,3 +177,6 @@ import HairyCairoSpec.Simulation.Controls
 import HairyCairoSpec.Simulation.ControlsCasm
 import HairyCairoSpec.Simulation.ControlsProgram
 import HairyCairoSpec.Simulation.ControlsRelocate
+import HairyCairoSpec.Improve.Controls
+import HairyCairoSpec.Improve.GraphSound
+import HairyCairoSpec.Improve.Laws

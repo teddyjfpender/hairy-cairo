@@ -11,7 +11,7 @@ test left open.
 
 A run may be unfinished. Without unfinished runs the relation would be false for good rewrites:
 where the old program fails a withdrawal that the new one can pay, the old run need not finish at
-all (`Controls.no_answer`). See docs/spec/25-improvement.md.
+all. See docs/spec/25-improvement.md.
 -/
 
 namespace HairyCairoSpec.Improve

@@ -910,6 +910,16 @@ private def checkImproves (old new costs costs' : String) : IO UInt32 := do
     return 0
   | .error reason => IO.eprintln s!"{new}: rejected: {reason}"; return 1
 
+-- Test data only: the value-level reference machine on u128 arguments.
+private def runValues (sierra index : String) (args : List String) : IO UInt32 := do
+  let p ← readJson sierra
+  match (do
+    let some i := index.toNat? | throw "expected a function index"
+    let some xs := args.mapM String.toNat? | throw "expected decimal words"
+    Improve.runWords (← V1.Sierra.parse p) i xs : Except String (List Nat)) with
+  | .ok out => IO.println (toString out); return 0
+  | .error reason => IO.eprintln s!"{sierra}: rejected: {reason}"; return 1
+
 -- Contract qualification of one execution (issue #44). The memory image and
 -- the declared builtin segments are bound by sha256; the verdict is the
 -- proved `segmentValidB` (`HairyCairoChecker.V1.Qualify.segmentValidB_sound`).
@@ -1003,6 +1013,7 @@ def main (args : List String) : IO UInt32 := do
         | hc-check sierra-branches <source> <candidate> <cert> \
         | hc-check sierra-hash <source> <candidate> <cert> \
         | hc-check sierra-traces <source> <candidate> <cert> \
+        | hc-check sierra-values <sierra> <function index> <word>... \
         | hc-check sierra-improves <source> <candidate> <costs> <candidate-costs> \
         | hc-check sierra-casm-funded <sierra> <casm> <cert> [--lir <lir> <lir-cert>] --meta <m> --costs <c> --json \
         | hc-check sierra-casm-semantic <sierra> <casm> <cert> [--lir <lir> <lir-cert>] [--runs <batch>] --meta <m> --costs <c> --json \
@@ -1082,6 +1093,7 @@ def main (args : List String) : IO UInt32 := do
     | ["sierra-branches", old, new, cert] => checkRewrite old new cert Opt.SierraBranches.check
     | ["sierra-hash", old, new, cert] => checkRewrite old new cert Opt.SierraHash.check
     | ["sierra-traces", old, new, cert] => checkRewrite old new cert Opt.SierraTraces.check
+    | "sierra-values" :: sierra :: index :: args => runValues sierra index args
     | ["sierra-improves", old, new, costs, costs'] => checkImproves old new costs costs'
     | ["casm-o2", old, new, cert] =>
       match ← checkCasmO2 old new cert with

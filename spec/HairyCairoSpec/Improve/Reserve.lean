@@ -512,7 +512,7 @@ theorem steps_open {hon : Bool} {host : EndToEnd.Env Request Reply} {price : Nat
     | skip a => exact .skip a
 
 /-- A steady program is `Defined` when its honest runs end and the host gives readable replies.
-Ending is a separate premise. It does not follow from the old program (`Controls.no_answer`). -/
+Ending is a separate premise: the old program may loop after a withdrawal that it cannot pay. -/
 theorem defined_of_steady {price : Nat → Nat} (inhabited : Nonempty {i // D i})
     (legal : (level M decode D price).real.admissible q) (whole : Whole M q)
     (clear : ∀ (i : {i // D i}) h r, (i.1.host h r).answer ≠ .garbled)

@@ -377,6 +377,19 @@ the receipt field `range_segment` (`discharged`, `open_obligations`,
 `HairyCairoChecker.V1.RcAir`, and `runtime_return`, described next). With the policy off, every `range_check`
 row stays open even when `discharged` is true.
 
+### Called contracts return extra gas (`--never-dearer`)
+
+[The improvement checker](25-improvement.md) compares gas across a request that hands over all the
+gas that is left. Its theorems take the premise `HairyCairoSpec.Improve.Lossless`: a contract that
+is called with more gas answers the same and returns the extra gas, unless it had run out. A callee
+that reads its own gas can violate it. The premise is an argument of the theorems, so nothing
+assumes it silently. It applies only to `hc optimize-sierra --never-dearer`, which is off by
+default, and no release obligation counts the verdict.
+
+The verdict also trusts `Improve/Values.lean`, `Improve/Operations.lean` and `Improve/Read.lean`
+for the meaning of Sierra, and the local costs of `hc-oracle gas-costs`. It says nothing about
+CASM.
+
 ### Contract entry points receive a mid-segment pointer
 
 > **Pending human review.** This argument is informal. No Lean theorem

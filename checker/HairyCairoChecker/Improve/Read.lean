@@ -61,11 +61,12 @@ def meaning (p : Sierra) (d : V1.Decl) (widths : List Nat) : Option HairyCairoSp
   if observers.contains d.generic || d.generic == "function_call" then none else
   if d.generic.endsWith "_syscall" then some (.syscall widths) else
   match d.generic with
-  | "store_temp" | "rename" => known .keep
+  | "store_temp" | "rename" | "unwrap_non_zero" => known .keep
   | "store_local" => known .store
   | "dup" => known .dup
   | "drop" => known .drop
-  | "jump" | "branch_align" => known .nothing
+  | "jump" | "branch_align" | "enable_ap_tracking" | "disable_ap_tracking" | "revoke_ap_tracking"
+  | "finalize_locals" => known .nothing
   | "const_as_immediate" => match d.args.head? >>= typeArg >>= constant p 8 with
     | some v => known (.const v)
     | none => other
@@ -116,19 +117,26 @@ structure Pair where
   /-- After. -/
   new : Priced
   /-- Meanings by libfunc id. -/
-  table : Array (Option HairyCairoSpec.Improve.Decl)
+  table : Std.HashMap Nat HairyCairoSpec.Improve.Decl
 
 /-- The meaning of a libfunc id. -/
-def Pair.decl (x : Pair) (lib : Nat) : Option HairyCairoSpec.Improve.Decl := (x.table[lib]?).join
+def Pair.decl (x : Pair) (lib : Nat) : Option HairyCairoSpec.Improve.Decl := x.table[lib]?
 
 private def sameDecl (x y : Nat × V1.Decl) : Bool :=
   x.1 == y.1 && x.2.generic == y.2.generic && x.2.args == y.2.args
 
-private def widths (p : Sierra) (n : Nat) : Array (List Nat) := Id.run do
-  let mut out := Array.replicate n []
-  for s in p.stmts do
-    if let .invoke lf _ brs := s then out := out.setIfInBounds lf (brs.map (·.results.length))
-  return out
+/-- Results of each branch by libfunc id, from its first use. -/
+private def widths (ps : List Sierra) : Std.HashMap Nat (List Nat) :=
+  ps.foldl (init := {}) fun out p => p.stmts.foldl (init := out) fun out s => match s with
+    | .invoke lf _ brs => out.insertIfNew lf (brs.map (·.results.length))
+    | .ret _ => out
+
+/-- Meanings by libfunc id. -/
+def meanings (p : Sierra) (shapes : Std.HashMap Nat (List Nat)) :
+    Std.HashMap Nat HairyCairoSpec.Improve.Decl :=
+  p.libfuncs.foldl (init := {}) fun t (i, d) => match meaning p d (shapes.getD i []) with
+    | some m => t.insert i m
+    | none => t
 
 private def price (p : Sierra) (c : Gas.Costs) (digest : String) (entries : List Nat) :
     Except String Priced := do
@@ -174,15 +182,9 @@ def Pair.read (old new : Sierra) (c c' : Gas.Costs) (digest digest' : String) :
     let some f' := new.funcs[j]? | throw "unreachable"
     unless f.id == f'.id && f.params.map (·.2) == f'.params.map (·.2) && f.rets == f'.rets do
       throw "OBL-IMPROVE: the signature of an entry point changed"
-  let top := new.libfuncs.foldl (fun n x => max n (x.1 + 1)) 0
-  unless top ≤ 65536 do throw "OBL-IMPROVE: libfunc id limit"
-  let shapes := (widths new top).zipWith (fun x y => if x.isEmpty then y else x) (widths old top)
-  let mut table := Array.replicate top none
-  for (i, d) in new.libfuncs do
-    table := table.setIfInBounds i (meaning new d (shapes[i]?.getD []))
   return {
     old := ← price old c digest (ends.map (·.1))
     new := ← price new c' digest' (ends.map (·.1))
-    table }
+    table := meanings new (widths [old, new]) }
 
 end HairyCairoChecker.Improve
