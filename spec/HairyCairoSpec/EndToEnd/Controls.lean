@@ -228,6 +228,17 @@ theorem undecodable : ¬ Holds .atMost 1 echo (machine (ret + 2 ^ 50) (answer 97
       cases Option.some.inj (fetch.symm.trans word)
       exact absurd dec (by rw [show decode (Felt.ofInt (ret + 2 ^ 50)).val = none by decide]; nofun)
 
+/-- **Endings.** Artifact and source agree on a malformed result, or on divergence. Neither can
+be certified. -/
+theorem unsettled {o : Outcome} (bad : ¬ o.Settled) :
+    ¬ Holds .exact 1 (fun _ => .done o) (machine ret fun _ => ([], o)) := by
+  intro h
+  exact bad (h.sound (i := 0) (l := ()) (tr := []) trivial trivial
+    (shows_iff.mpr ⟨fun _ => rfl, image_loads 0 zero, rfl, rfl⟩)).1
+
+theorem unsettled_endings (gas : Nat) :
+    ¬ Outcome.Settled ⟨.malformed, gas⟩ ∧ ¬ Outcome.Settled ⟨.diverged, gas⟩ := ⟨id, id⟩
+
 /-! ## Panics -/
 
 /-- Panic with one word. -/
@@ -382,6 +393,45 @@ theorem kept_gas : ¬ Holds .atMost 1 asker (machine ret fun mem =>
   caught 0 zero (zero_allowed 0) fun h =>
     absurd (show 50 = (reply (image 0 zero)).gas from congrArg Outcome.gas h.2) (by decide)
 
+/-- **Host.** Rules that only allow the empty reply. Every run shown is right, but other allowed
+hosts cannot be answered. -/
+theorem deaf : ¬ Holds .atMost 1 asker
+    { machine ret talk with rules := fun _ _ _ mem _ _ => reply mem = ⟨0, .done []⟩ } := by
+  intro h
+  let other : Reply := ⟨1, .done []⟩
+  obtain ⟨mem, tr, o, k, no | ⟨-, run, eq⟩, follows⟩ := h.provable (i := 0) (l := ())
+    (e := fun _ q => if q = question then other else ⟨0, .failed []⟩)
+    (fun _ q => by
+      by_cases eq : q = question
+      · simp only [eq, ite_true]; exact ⟨show 1 ≤ 50 by decide, rfl⟩
+      · simp only [eq, ite_false]; exact ⟨Nat.zero_le _, Nat.zero_le _⟩) trivial
+  · cases no
+  · cases eq
+    have said : reply mem = other := by simpa using follows.1
+    have rule : reply mem = ⟨0, .done []⟩ := run.rules
+    exact absurd (rule.symm.trans said) (by decide)
+
+/-- Report at most the gas that was handed over. -/
+def capped : View := fun mem =>
+  ((talk mem).1, ⟨.returned [cell mem 97], min (reply mem).gas 50⟩)
+
+/-- **Host.** An artifact may rely on the interface. The claim then holds under it. -/
+theorem relies_on_host : Holds .exact 1 asker (machine ret capped) where
+  real := conversation.real
+  sound := by
+    intro x _ mem tr o k allowed _ run
+    obtain ⟨-, loads, eq, rfl⟩ := shows_iff.mp run
+    have h : cell mem 97 = x := by simp [cell, loads (97, x) (.tail _ (.head _))]
+    simp only [capped, talk, h] at eq
+    cases eq
+    have bound : (reply mem).gas ≤ 50 := allowed.1.1
+    exact ⟨trivial, _, ⟨⟨rfl, by simp only [Nat.min_eq_left bound, Tree.takes]⟩, rfl⟩, fun _ => rfl⟩
+  provable := by
+    intro x _ e meets _
+    exact ⟨image x (record (e [] question)), _, _, _,
+      shows_iff.mpr ⟨fun _ => rfl, image_loads x _, rfl, rfl⟩,
+      reply_record (meets [] question), trivial⟩
+
 /-- Two requests in order. -/
 def twice (p q : Request) : Code := fun _ => .ask p fun _ => .ask q fun _ => .done ⟨.returned [], 0⟩
 
@@ -410,6 +460,21 @@ def generous : Interface Felt Request Reply where
   ok i h q r := host.ok i h q { r with gas := 0 }
   answer := host.answer
   answer_ok _ _ _ := ⟨Nat.zero_le _, Nat.zero_le _⟩
+
+/-- Without that bound the artifact of `relies_on_host` is wrong. -/
+theorem relies_on_bound : ¬ Correct generous (within fun _ _ => .exact) Outcome.Settled (steps 1)
+    (machine ret capped) asker () := by
+  intro h
+  have body : ({ reply (image 0 (record ⟨51, .done []⟩)) with gas := 0 } : Reply) = ⟨0, .done []⟩ := by
+    decide
+  have allowed : generous.ok 0 [] question (reply (image 0 (record ⟨51, .done []⟩))) := by
+    change host.ok 0 [] question _
+    rw [body]
+    exact ⟨Nat.zero_le _, rfl⟩
+  obtain ⟨-, _, ⟨run, -⟩, -⟩ := h.sound (i := 0) (l := ())
+    (tr := (capped (image 0 (record ⟨51, .done []⟩))).1) ⟨allowed, trivial⟩ trivial
+    (shows_iff.mpr ⟨fun _ => rfl, image_loads 0 _, rfl, rfl⟩)
+  exact absurd (congrArg Outcome.gas run.2) (by decide)
 
 /-- A metered loop: hand over all gas but ten units until less than ten are left. The first
 argument unfolds it so many times, and running out of it is divergence. -/

@@ -196,6 +196,9 @@ The test platforms execute one encoded `ret`. The source of each is a tree. All 
 | `wrong_gas_left`, `wrong_gas_passed`, `kept_gas` | Refused: any change in observed gas |
 | `dropped_event`, `reordered` | Refused: a missing request, and two in the wrong order |
 | `stuck_source` | Refused, even against itself |
+| `unsettled`, `unsettled_endings` | Refused: a malformed result or divergence, even if the source has the same |
+| `deaf` | Refused: every shown run is right, but some allowed host cannot be answered |
+| `relies_on_host`, `relies_on_bound` | An artifact that depends on a clause of the interface holds under it and is refused without it |
 | `partial_memory`, `padded` | The two bridges in 19.7 apply to a real run |
 | `endless`, `ends`, `unlimited`, `host_refuses` | The clauses of the host contract are needed |
 | `useless` | Accepted, and exposed only by the failure of `Reaches` |
