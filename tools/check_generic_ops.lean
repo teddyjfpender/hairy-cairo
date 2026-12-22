@@ -162,7 +162,14 @@ private def relational : List (String × String × Layout.Family) := [
   ("snapshotMatch",SnapshotMatch.version,SnapshotMatch.family),
   ("builtinRecord",BuiltinRecord.version,BuiltinRecord.family),
   ("dictAccess",DictAccess.version,DictAccess.family), ("boxedMatch",BoxedMatch.version,BoxedMatch.family),
-  ("accumulator",Accumulator.version,Accumulator.family)]
+  ("accumulator",Accumulator.version,Accumulator.family),
+  ("circuitData",CircuitData.version,CircuitData.family),
+  ("coefficients",Coefficients.version,Coefficients.family),
+  ("hostRequest",HostRequest.version,HostRequest.family),
+  ("wideDivision",WideDivision.version,WideDivision.family),
+  ("blakeRound",BlakeRound.version,BlakeRound.family),
+  ("byteOrder",ByteOrder.version,ByteOrder.family),
+  ("pricedGas",PricedGas.version,PricedGas.family)]
 
 /-- Withhold each relational family on its own: its declarations become
 uncovered and the family alone restores the identical version. A name no
@@ -219,11 +226,12 @@ def main (args : List String) : IO Unit := do
   IO.println s!"held-out array read family restored {reads} declarations"
   IO.println s!"held-out box family restored {boxes} declarations"
   let mut related := 0
-  for name in ["account_multisig", "blake_blocks", "boxed_enum_gas", "boxes_spans",
-      "ec_ops", "ec_points", "gas_with_builtins", "integer_sqrt",
+  for name in ["account_multisig", "blake_blocks", "blake_guarantees", "boxed_enum_gas",
+      "boxes_spans", "circuit_failure", "debug_branch", "ec_ops",
+      "ec_points", "gas_with_builtins", "integer_sqrt", "keccak_u256",
       "multicall_calldata", "nullable_box", "panic_message", "qm31_ops",
       "range_iterator", "sha512_block", "sn_storage", "u256_checked_math",
-      "u8_math", "uint_narrow"] do
+      "u256_inv_mod", "u8_math", "uint_narrow"] do
     related := related + (← relations folder name)
   require "no relational declaration" (related > 0)
   IO.println s!"held-out relational families restored {related} declarations"

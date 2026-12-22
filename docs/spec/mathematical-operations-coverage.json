@@ -47,7 +47,14 @@
     "hc-math/builtin-record/v1": 7,
     "hc-math/dictionary-record/v1": 3,
     "hc-math/boxed-match/v1": 1,
-    "hc-math/curve-accumulator/v1": 3
+    "hc-math/curve-accumulator/v1": 3,
+    "hc-math/circuit-data/v1": 8,
+    "hc-math/qm31-coefficients/v1": 2,
+    "hc-math/host-request/v1": 2,
+    "hc-math/wide-division/v1": 2,
+    "hc-math/blake-round/v1": 4,
+    "hc-math/byte-order/v1": 1,
+    "hc-math/priced-withdraw/v1": 1
   },
   "evidence_strength": {
     "receipt_bound": [
@@ -104,6 +111,13 @@
       "hc-math/dictionary-record/v1",
       "hc-math/boxed-match/v1",
       "hc-math/curve-accumulator/v1",
+      "hc-math/circuit-data/v1",
+      "hc-math/qm31-coefficients/v1",
+      "hc-math/host-request/v1",
+      "hc-math/wide-division/v1",
+      "hc-math/blake-round/v1",
+      "hc-math/byte-order/v1",
+      "hc-math/priced-withdraw/v1",
       "hc-math/enum-dispatch/v1"
     ],
     "additional_rules": {
@@ -343,7 +357,27 @@
       "enum_boxed_match": "hc-math/boxed-match/v1",
       "ec_state_init": "hc-math/curve-accumulator/v1",
       "ec_state_add_mul": "hc-math/curve-accumulator/v1",
-      "ec_state_try_finalize_nz": "hc-math/curve-accumulator/v1"
+      "ec_state_try_finalize_nz": "hc-math/curve-accumulator/v1",
+      "u96_single_limb_less_than_guarantee_verify": "hc-math/circuit-data/v1",
+      "u96_limbs_less_than_guarantee_verify": "hc-math/circuit-data/v1",
+      "u96_limbs_less_than_guarantee_verify_v2": "hc-math/circuit-data/v1",
+      "u96_guarantee_verify": "hc-math/circuit-data/v1",
+      "try_into_circuit_modulus": "hc-math/circuit-data/v1",
+      "init_circuit_data": "hc-math/circuit-data/v1",
+      "add_circuit_input": "hc-math/circuit-data/v1",
+      "get_circuit_output": "hc-math/circuit-data/v1",
+      "qm31_pack": "hc-math/qm31-coefficients/v1",
+      "qm31_unpack": "hc-math/qm31-coefficients/v1",
+      "print": "hc-math/host-request/v1",
+      "trace": "hc-math/host-request/v1",
+      "u256_safe_divmod": "hc-math/wide-division/v1",
+      "u512_safe_divmod_by_u256": "hc-math/wide-division/v1",
+      "blake2s_compress": "hc-math/blake-round/v1",
+      "blake2s_compress_guarantees": "hc-math/blake-round/v1",
+      "blake2s_finalize": "hc-math/blake-round/v1",
+      "blake2s_finalize_guarantees": "hc-math/blake-round/v1",
+      "u128_byte_reverse": "hc-math/byte-order/v1",
+      "withdraw_gas_all": "hc-math/priced-withdraw/v1"
     },
     "scope": "Receipt-free. The meaning is proved once over every input reference list and relative target (Impl.direct_sound). Per site only the nominal declaration, an arithmetic side condition and agreement with the real registry are evaluated. Exact rules have a deterministic outcome on the whole admitted domain; raw rules (the u128 product witness and into_box) leave hint-chosen cells open. Every rule has a total executable evaluator and a law. Heap-reading rules (box) hold in the run's own write-once memory. No operand provenance, ownership, deferred or external settlement, or claim about cells outside the Sierra outputs. A covered row does not claim that a CASM execution exists at its own layout. Each generic ID has at least one standalone execution, at a layout its own declaration admits."
   },
@@ -442,9 +476,43 @@
         "ec_state_init": "A curve point that is also stored in the returned box. No claim of randomness",
         "ec_state_add_mul": "The builtin record of accumulator, point and scalar. No claim of scalar multiplication",
         "ec_state_try_finalize_nz": "Secant subtraction of the boxed point, branch 1 exactly for equal points"
+      },
+      "hc-math/circuit-data/v1": {
+        "u96_single_limb_less_than_guarantee_verify": "The field difference of the last pair, zero included",
+        "u96_limbs_less_than_guarantee_verify": "2 to 4 pairs: the shorter token for equal high limbs, else their difference",
+        "u96_limbs_less_than_guarantee_verify_v2": "1 to 4 pairs: the nonzero difference of the highest unequal pair is in the RangeCheck96 cell. Strict comparison under Contract96 and bounded limbs",
+        "u96_guarantee_verify": "The operand is in the RangeCheck96 cell, pointer + 1. The bound is the external contract",
+        "try_into_circuit_modulus": "The four limbs exactly when their value exceeds one",
+        "init_circuit_data": "Pointer arithmetic for the layout derived from the circuit type",
+        "add_circuit_input": "Four cells at the pointer, branch 0 exactly at the declared end",
+        "get_circuit_output": "The four cells at the offset of the gate and the modulus. No claim that the circuit was evaluated"
+      },
+      "hc-math/qm31-coefficients/v1": {
+        "qm31_pack": "Four reduced coefficients to one cell with radix 2^36",
+        "qm31_unpack": "The unique reduced coefficients of a packed cell"
+      },
+      "hc-math/host-request/v1": {
+        "print": "A request with the array ends and no results. The host effect is open",
+        "trace": "A request with the immediate flag and no results. The host effect is open"
+      },
+      "hc-math/wide-division/v1": {
+        "u256_safe_divmod": "Exact quotient and remainder under the returned product guarantee",
+        "u512_safe_divmod_by_u256": "Exact quotient and remainder under the five returned product guarantees"
+      },
+      "hc-math/blake-round/v1": {
+        "blake2s_compress": "The result box holds the compression of the canonical words in the state and message boxes",
+        "blake2s_compress_guarantees": "The result box holds the compression of the canonical words in the state and message boxes",
+        "blake2s_finalize": "The result box holds the compression of the canonical words in the state and message boxes",
+        "blake2s_finalize_guarantees": "The result box holds the compression of the canonical words in the state and message boxes"
+      },
+      "hc-math/byte-order/v1": {
+        "u128_byte_reverse": "A function of the AND lanes of four records. Byte reversal under the bitwise contract"
+      },
+      "hc-math/priced-withdraw/v1": {
+        "withdraw_gas_all": "Declared constant and token counts at the prices in memory: branch 0 exactly when the counter covers them"
       }
     },
-    "scope": "Equations between operands, results and cells of the run's own memory (HeapRelation). What an external segment owes in those cells is a premise and never discharged here. The checker still reports external_air, external_dictionary, external_arena and external_random at the same statements."
+    "scope": "Equations between operands, results and cells of the run's own memory (HeapRelation). What an external segment owes in those cells is a premise and never discharged here. The checker still reports its indexed obligations, such as external_air, external_dictionary, external_arena, external_random and gas_metadata, at the same statements."
   },
   "withdraw_specialization": "Constant metadata charge k < 2^128 with no builtin token counts. Success exactly when k <= g for a counter g < 2^128, leaving g - k. Priced withdrawals, withdraw_gas_all and the gas_metadata obligation are excluded.",
   "mul_guarantee_specialization": "Ordinary verifier only. Exactly the guarantees with a, b, hi, lo < 2^128 and a * b = hi * 2^128 + lo.",
@@ -471,12 +539,13 @@
     "pinned": 288,
     "local_families": 285,
     "whole_program_calls": 3,
-    "exact_sierra_and_conditional_casm": 227,
-    "also_constructive_local_execution": 227,
-    "without_this_mathematical_bridge": 61
+    "exact_sierra_and_conditional_casm": 247,
+    "also_constructive_local_execution": 247,
+    "without_this_mathematical_bridge": 41
   },
   "disjoint_groups": {
     "bridge_and_local_witness": [
+      "add_circuit_input",
       "alloc_local",
       "array_append",
       "array_get",
@@ -490,6 +559,10 @@
       "array_snapshot_pop_back",
       "array_snapshot_pop_front",
       "bitwise",
+      "blake2s_compress",
+      "blake2s_compress_guarantees",
+      "blake2s_finalize",
+      "blake2s_finalize_guarantees",
       "bool_and_impl",
       "bool_not_impl",
       "bool_or_impl",
@@ -557,6 +630,7 @@
       "gas_reserve_create",
       "gas_reserve_utilize",
       "get_available_gas",
+      "get_circuit_output",
       "get_unspent_gas",
       "hades_permutation",
       "i128_const",
@@ -598,6 +672,7 @@
       "i8_to_felt252",
       "i8_try_from_felt252",
       "i8_wide_mul",
+      "init_circuit_data",
       "int_range_pop_front",
       "int_range_try_new",
       "into_box",
@@ -612,13 +687,16 @@
       "nullable_forward_snapshot",
       "nullable_from_box",
       "pedersen",
+      "print",
       "qm31_add",
       "qm31_const",
       "qm31_div",
       "qm31_from_m31",
       "qm31_is_zero",
       "qm31_mul",
+      "qm31_pack",
       "qm31_sub",
+      "qm31_unpack",
       "redeposit_gas",
       "rename",
       "revoke_ap_tracking",
@@ -641,7 +719,10 @@
       "struct_construct",
       "struct_deconstruct",
       "struct_snapshot_deconstruct",
+      "trace",
+      "try_into_circuit_modulus",
       "tuple_from_span",
+      "u128_byte_reverse",
       "u128_const",
       "u128_eq",
       "u128_guarantee_mul",
@@ -666,6 +747,7 @@
       "u16_try_from_felt252",
       "u16_wide_mul",
       "u256_is_zero",
+      "u256_safe_divmod",
       "u256_sqrt",
       "u32_bitwise",
       "u32_const",
@@ -678,6 +760,7 @@
       "u32_to_felt252",
       "u32_try_from_felt252",
       "u32_wide_mul",
+      "u512_safe_divmod_by_u256",
       "u64_bitwise",
       "u64_const",
       "u64_eq",
@@ -700,18 +783,18 @@
       "u8_to_felt252",
       "u8_try_from_felt252",
       "u8_wide_mul",
+      "u96_guarantee_verify",
+      "u96_limbs_less_than_guarantee_verify",
+      "u96_limbs_less_than_guarantee_verify_v2",
+      "u96_single_limb_less_than_guarantee_verify",
       "unbox",
       "unwrap_non_zero",
       "upcast",
-      "withdraw_gas"
+      "withdraw_gas",
+      "withdraw_gas_all"
     ],
     "bridge_without_local_witness": [],
     "uncovered_local_families": [
-      "add_circuit_input",
-      "blake2s_compress",
-      "blake2s_compress_guarantees",
-      "blake2s_finalize",
-      "blake2s_finalize_guarantees",
       "call_contract_syscall",
       "cheatcode",
       "circuit_failure_guarantee_verify",
@@ -724,19 +807,14 @@
       "get_block_hash_syscall",
       "get_builtin_costs",
       "get_circuit_descriptor",
-      "get_circuit_output",
       "get_class_hash_at_syscall",
       "get_execution_info_syscall",
       "get_execution_info_v2_syscall",
       "get_execution_info_v3_syscall",
-      "init_circuit_data",
       "keccak_syscall",
       "library_call_syscall",
       "local_into_box",
       "meta_tx_v0_syscall",
-      "print",
-      "qm31_pack",
-      "qm31_unpack",
       "replace_class_syscall",
       "secp256k1_add_syscall",
       "secp256k1_get_point_from_x_syscall",
@@ -753,18 +831,8 @@
       "sha512_process_block_syscall",
       "storage_read_syscall",
       "storage_write_syscall",
-      "trace",
-      "try_into_circuit_modulus",
-      "u128_byte_reverse",
       "u256_guarantee_inv_mod_n",
-      "u256_safe_divmod",
-      "u512_safe_divmod_by_u256",
-      "u96_guarantee_verify",
-      "u96_limbs_less_than_guarantee_verify",
-      "u96_limbs_less_than_guarantee_verify_v2",
-      "u96_single_limb_less_than_guarantee_verify",
-      "unsafe_panic",
-      "withdraw_gas_all"
+      "unsafe_panic"
     ],
     "uncovered_whole_program_calls": [
       "coupon_call",

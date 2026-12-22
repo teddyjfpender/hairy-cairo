@@ -2378,11 +2378,18 @@ standalone execution at that layout and the universal meaning. -/
 private def user (n : Nat) : Lean.Json :=
   Lean.Json.mkObj [("UserType", Lean.Json.mkObj [("id", Lean.toJson [n])])]
 
-/-- Types with members and ranges for these operations. -/
+/-- The core tuple type that holds the outputs of a circuit. -/
+private def outputs : Lean.Json :=
+  Lean.Json.mkObj [("UserType", Lean.Json.mkObj [("id", Lean.toJson [1380714691,777545161,640624565,
+    3564344830,2506258596,2515665124,462026948,49159723])])]
+
+/-- Types with members, ranges and one circuit for these operations. -/
 private def shapes : V1.Sierra := {fixture with
   types := fixture.types ++ [(4, ⟨"Struct",[user 4, arg 1, arg 3]⟩), (5, ⟨"Struct",[user 5]⟩),
     (6, ⟨"Enum",[user 6, arg 5, arg 5, arg 5]⟩), (7, ⟨"Enum",[user 7, arg 3, arg 1]⟩),
-    (8, ⟨"BoundedInt",[value 0 [], value 1 [99]]⟩), (9, ⟨"BoundedInt",[value 0 [], value 1 [10]]⟩)]
+    (8, ⟨"BoundedInt",[value 0 [], value 1 [99]]⟩), (9, ⟨"BoundedInt",[value 0 [], value 1 [10]]⟩),
+    (10, ⟨"CircuitInput",[value 0 []]⟩), (11, ⟨"AddModGate",[arg 10, arg 10]⟩),
+    (12, ⟨"Struct",[outputs, arg 11]⟩), (13, ⟨"Circuit",[arg 12]⟩)]
   sizes := fixture.sizes ++ [(4,⟨3,true⟩), (5,⟨0,true⟩), (6,⟨1,true⟩), (7,⟨3,true⟩), (8,⟨1,true⟩), (9,⟨1,true⟩)]}
 
 private def relational (R : Direct.Relation) (name : String) (args : List Lean.Json) (l : R.L)
@@ -2396,11 +2403,16 @@ private def StoredProved (R : HeapRelation) (name : String) : Prop :=
     ∃ xs, HeapRelation.Realized R l xs) ∧
     ∀ p d ctx l, (HeapRelation.family R).Admits p d ctx l → (HeapRelation.family R).Meaning p d ctx l
 
-private def stored (R : HeapRelation) (name : String) (args : List Lean.Json) (l : R.L)
-    (h : @decide ((HeapRelation.family R).Admits shapes ⟨name,args⟩ plain l)
+private def storedAt (ctx : V1.ImplCtx) (R : HeapRelation) (name : String) (args : List Lean.Json) (l : R.L)
+    (h : @decide ((HeapRelation.family R).Admits shapes ⟨name,args⟩ ctx l)
       (Layout.instDecidableAdmits _ _ _ _ _) = true)
     (run : ∃ xs, HeapRelation.Realized R l xs) : {n // StoredProved R n} :=
-  ⟨name, ⟨shapes, ⟨name,args⟩, plain, l, admitted h, rfl, run⟩, fun _ _ _ _ => Layout.complete⟩
+  ⟨name, ⟨shapes, ⟨name,args⟩, ctx, l, admitted h, rfl, run⟩, fun _ _ _ _ => Layout.complete⟩
+
+private def stored := storedAt plain
+
+/-- A statement with a declared charge and three uses of the first token. -/
+private def charged : V1.ImplCtx := {plain with gas := some 100, tokens := [3,0,0,0,0,0,0]}
 
 private def arraySpanRows : List {n // Proved ArraySpan.rule n} := [
   relational ArraySpan.relation "array_slice" [arg 3] (.slice 2 : ArraySpan.Shape) (by decide +kernel)
@@ -2524,6 +2536,60 @@ private def accumulatorRows : List {n // StoredProved Accumulator.relation n} :=
   stored Accumulator.relation "ec_state_try_finalize_nz" [] (.finalize : Accumulator.Shape) (by decide +kernel)
     ⟨_, Accumulator.witness_finalize_zero⟩]
 
+private def circuitDataRows : List {n // StoredProved CircuitData.relation n} := [
+  stored CircuitData.relation "u96_single_limb_less_than_guarantee_verify" [] (.single : CircuitData.Shape) (by decide +kernel)
+    ⟨_, CircuitData.witness_single⟩,
+  stored CircuitData.relation "u96_limbs_less_than_guarantee_verify" [value 1 [2]] (.peel 2 : CircuitData.Shape) (by decide +kernel)
+    ⟨_, CircuitData.witness_peel⟩,
+  stored CircuitData.relation "u96_limbs_less_than_guarantee_verify_v2" [value 1 [2]] (.all 2 : CircuitData.Shape) (by decide +kernel)
+    ⟨_, CircuitData.witness_all⟩,
+  stored CircuitData.relation "u96_guarantee_verify" [] (.verify : CircuitData.Shape) (by decide +kernel)
+    ⟨_, CircuitData.witness_verify⟩,
+  stored CircuitData.relation "try_into_circuit_modulus" [] (.modulus : CircuitData.Shape) (by decide +kernel)
+    ⟨_, CircuitData.witness_modulus⟩,
+  stored CircuitData.relation "init_circuit_data" [arg 13] (.init CircuitData.doubling : CircuitData.Shape) (by decide +kernel)
+    ⟨_, CircuitData.witness_init⟩,
+  stored CircuitData.relation "add_circuit_input" [arg 13] (.input : CircuitData.Shape) (by decide +kernel)
+    ⟨_, CircuitData.witness_input⟩,
+  stored CircuitData.relation "get_circuit_output" [arg 13, arg 11] (.output 12 : CircuitData.Shape) (by decide +kernel)
+    ⟨_, CircuitData.witness_output⟩]
+
+private def coefficientsRows : List {n // StoredProved Coefficients.relation n} := [
+  stored Coefficients.relation "qm31_pack" [] (.pack : Coefficients.Shape) (by decide +kernel)
+    ⟨_, Coefficients.witness_pack⟩,
+  stored Coefficients.relation "qm31_unpack" [] (.unpack : Coefficients.Shape) (by decide +kernel)
+    ⟨_, Coefficients.witness_unpack⟩]
+
+private def hostRequestRows : List {n // StoredProved HostRequest.relation n} := [
+  stored HostRequest.relation "print" [] (.print : Sierra.Diagnostic.Op) (by decide +kernel)
+    ⟨_, HostRequest.witness_print⟩,
+  stored HostRequest.relation "trace" [value 1 [5]] (.trace 5 : Sierra.Diagnostic.Op) (by decide +kernel)
+    ⟨_, HostRequest.witness_trace⟩]
+
+private def wideDivisionRows : List {n // StoredProved WideDivision.relation n} := [
+  stored WideDivision.relation "u256_safe_divmod" [] (.double : WideDivision.Shape) (by decide +kernel)
+    ⟨_, WideDivision.witness_double⟩,
+  stored WideDivision.relation "u512_safe_divmod_by_u256" [] (.quad : WideDivision.Shape) (by decide +kernel)
+    ⟨_, WideDivision.witness_quad⟩]
+
+private def blakeRoundRows : List {n // StoredProved BlakeRound.relation n} := [
+  stored BlakeRound.relation "blake2s_compress" [] (false : Bool) (by decide +kernel)
+    ⟨_, BlakeRound.witness false⟩,
+  stored BlakeRound.relation "blake2s_compress_guarantees" [] (false : Bool) (by decide +kernel)
+    ⟨_, BlakeRound.witness false⟩,
+  stored BlakeRound.relation "blake2s_finalize" [] (true : Bool) (by decide +kernel)
+    ⟨_, BlakeRound.witness true⟩,
+  stored BlakeRound.relation "blake2s_finalize_guarantees" [] (true : Bool) (by decide +kernel)
+    ⟨_, BlakeRound.witness true⟩]
+
+private def byteOrderRows : List {n // StoredProved ByteOrder.relation n} := [
+  stored ByteOrder.relation "u128_byte_reverse" [] (() : Unit) (by decide +kernel)
+    ⟨_, ByteOrder.witness⟩]
+
+private def pricedGasRows : List {n // StoredProved PricedGas.relation n} := [
+  storedAt charged PricedGas.relation "withdraw_gas_all" [] (⟨100, [3,0,0,0,0,0,0]⟩ : PricedGas.Shape) (by decide +kernel)
+    ⟨_, PricedGas.witness⟩]
+
 -- The execution of one operation does not elaborate as evidence for another.
 -- Names with one builder and one relation (`ec_neg` and `ec_neg_nz`, the
 -- bitwise widths) share an execution, but admission still fixes each name.
@@ -2546,6 +2612,12 @@ example : True := by
   fail_if_success
     have := stored DictAccess.relation "felt252_dict_entry_get" [arg 1] (.get : DictAccess.Shape)
       (by decide +kernel) ⟨_, DictAccess.witness_finalize⟩
+  fail_if_success
+    have := stored WideDivision.relation "u512_safe_divmod_by_u256" [] (.quad : WideDivision.Shape)
+      (by decide +kernel) ⟨_, WideDivision.witness_double⟩
+  fail_if_success
+    have := stored BlakeRound.relation "blake2s_finalize" [] (false : Bool)
+      (by decide +kernel) ⟨_, BlakeRound.witness false⟩
   trivial
 
 private def refused (F : Layout.Family) (name : String) (args : List Lean.Json) : Bool :=
@@ -2581,6 +2653,25 @@ private def refused (F : Layout.Family) (name : String) (args : List Lean.Json) 
 #guard refused DictAccess.family "felt252_dict_squash" [arg 1]
 #guard refused BoxedMatch.family "enum_boxed_match" [arg 4]
 #guard refused Accumulator.family "ec_state_add" []
+#guard refused CircuitData.family "u96_limbs_less_than_guarantee_verify" [value 1 [1]]
+#guard refused CircuitData.family "u96_limbs_less_than_guarantee_verify" [value 1 [5]]
+#guard refused CircuitData.family "u96_limbs_less_than_guarantee_verify_v2" [value 0 []]
+#guard refused CircuitData.family "u96_guarantee_verify" [value 1 [1]]
+#guard refused CircuitData.family "init_circuit_data" [arg 12]
+#guard refused CircuitData.family "get_circuit_output" [arg 13, arg 12]
+#guard refused CircuitData.family "eval_circuit" [arg 13]
+#guard refused Coefficients.family "qm31_pack" [arg 1]
+#guard refused Coefficients.family "qm31_const" [value 0 [], value 0 [], value 0 [], value 0 []]
+#guard refused HostRequest.family "trace" []
+#guard refused HostRequest.family "print" [value 1 [5]]
+#guard refused HostRequest.family "cheatcode" [value 1 [5]]
+#guard refused WideDivision.family "u256_guarantee_inv_mod_n" []
+#guard refused WideDivision.family "u256_safe_divmod" [arg 1]
+#guard refused BlakeRound.family "blake2s_compress" [arg 1]
+#guard refused ByteOrder.family "bitwise" []
+-- Without declared metadata there is no charge to state.
+#guard refused PricedGas.family "withdraw_gas_all" []
+#guard refused PricedGas.family "withdraw_gas" []
 -- The three division lowerings are chosen by the declared ranges alone.
 private def compact : V1.Sierra := {shapes with
   compactDivisions := true
@@ -2604,6 +2695,13 @@ private def lowering (p : V1.Sierra) (args : List Lean.Json) (l : Division.Shape
 #guard DictAccess.relation.inventory == dictAccessRows.map (·.val)
 #guard BoxedMatch.relation.inventory == boxedMatchRows.map (·.val)
 #guard Accumulator.relation.inventory == accumulatorRows.map (·.val)
+#guard CircuitData.relation.inventory == circuitDataRows.map (·.val)
+#guard Coefficients.relation.inventory == coefficientsRows.map (·.val)
+#guard HostRequest.relation.inventory == hostRequestRows.map (·.val)
+#guard WideDivision.relation.inventory == wideDivisionRows.map (·.val)
+#guard BlakeRound.relation.inventory == blakeRoundRows.map (·.val)
+#guard ByteOrder.relation.inventory == byteOrderRows.map (·.val)
+#guard PricedGas.relation.inventory == pricedGasRows.map (·.val)
 
 /-- Reported rows of these families. -/
 def relations : List Lean.Json := [
@@ -2619,7 +2717,14 @@ def relations : List Lean.Json := [
   row BuiltinRecord.version BuiltinRecord.relation.inventory (builtinRecordRows.map (·.val)),
   row DictAccess.version DictAccess.relation.inventory (dictAccessRows.map (·.val)),
   row BoxedMatch.version BoxedMatch.relation.inventory (boxedMatchRows.map (·.val)),
-  row Accumulator.version Accumulator.relation.inventory (accumulatorRows.map (·.val))]
+  row Accumulator.version Accumulator.relation.inventory (accumulatorRows.map (·.val)),
+  row CircuitData.version CircuitData.relation.inventory (circuitDataRows.map (·.val)),
+  row Coefficients.version Coefficients.relation.inventory (coefficientsRows.map (·.val)),
+  row HostRequest.version HostRequest.relation.inventory (hostRequestRows.map (·.val)),
+  row WideDivision.version WideDivision.relation.inventory (wideDivisionRows.map (·.val)),
+  row BlakeRound.version BlakeRound.relation.inventory (blakeRoundRows.map (·.val)),
+  row ByteOrder.version ByteOrder.relation.inventory (byteOrderRows.map (·.val)),
+  row PricedGas.version PricedGas.relation.inventory (pricedGasRows.map (·.val))]
 
 end FamilyRows
 

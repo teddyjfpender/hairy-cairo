@@ -2,7 +2,7 @@
 
 The [coverage report](mathematical-operations-coverage.json) records the
 versioned rules, witnesses and remaining gaps for the pinned
-[Cairo 2.22.0 catalog](../../libfuncs/index.json). **227 of the 288 generic Sierra IDs**
+[Cairo 2.22.0 catalog](../../libfuncs/index.json). **247 of the 288 generic Sierra IDs**
 have at least one specialization with an exact Sierra result or result
 family, conditional CASM soundness and a constructive execution proof for
 the standalone CASM fragment. Each ID appears once across the four
@@ -10,14 +10,14 @@ disjoint groups below.
 
 | Evidence in this version | IDs |
 | --- | ---: |
-| Exact result or family, conditional CASM soundness and a standalone VM witness | 227 |
+| Exact result or family, conditional CASM soundness and a standalone VM witness | 247 |
 | Exact result or family and conditional CASM soundness, VM existence open | 0 |
-| Local families without this mathematical bridge | 58 |
+| Local families without this mathematical bridge | 38 |
 | Whole-program calls outside this operation model | 3 |
 
 An ID counts once even when several widths use one implementation.
 Coverage of one declaration leaves other specializations open. The
-61 IDs outside these rules can have other proofs, including existing
+41 IDs outside these rules can have other proofs, including existing
 CASM refinement theorems. The catalog determines the denominator only.
 The version and counts above apply to the pinned 2.22.0 catalog. A corpus
 case from a different release does not establish coverage of that release.
@@ -1019,9 +1019,16 @@ and number of arguments, which separates operations that share a builder.
 | [DictAccess](../../checker/HairyCairoChecker/Math/DictAccess.lean) | `felt252_dict_new`, `felt252_dict_entry_get`, `felt252_dict_entry_finalize` | `hc-math/dictionary-record/v1` | access history and arena (`external_dictionary`, `external_arena`) |
 | [BoxedMatch](../../checker/HairyCairoChecker/Math/BoxedMatch.lean) | `enum_boxed_match` | `hc-math/boxed-match/v1` | payload validity and ownership |
 | [Accumulator](../../checker/HairyCairoChecker/Math/Accumulator.lean) | `ec_state_init`, `ec_state_add_mul`, `ec_state_try_finalize_nz` | `hc-math/curve-accumulator/v1` | builtin arithmetic, random start (`external_air`, `external_random`) |
+| [CircuitData](../../checker/HairyCairoChecker/Math/CircuitData.lean) | `u96_single_limb_less_than_guarantee_verify`, `u96_limbs_less_than_guarantee_verify`, `u96_limbs_less_than_guarantee_verify_v2`, `u96_guarantee_verify`, `try_into_circuit_modulus`, `init_circuit_data`, `add_circuit_input`, `get_circuit_output` | `hc-math/circuit-data/v1` | `Contract96`, bounded limbs, the evaluated buffer (`external_circuit` at `eval_circuit`) |
+| [Coefficients](../../checker/HairyCairoChecker/Math/Coefficients.lean) | `qm31_pack`, `qm31_unpack` | `hc-math/qm31-coefficients/v1` | reduced operands |
+| [HostRequest](../../checker/HairyCairoChecker/Math/HostRequest.lean) | `print`, `trace` | `hc-math/host-request/v1` | what the host does |
+| [WideDivision](../../checker/HairyCairoChecker/Math/WideDivision.lean) | `u256_safe_divmod`, `u512_safe_divmod_by_u256` | `hc-math/wide-division/v1` | the returned product guarantees |
+| [BlakeRound](../../checker/HairyCairoChecker/Math/BlakeRound.lean) | `blake2s_compress`, `blake2s_finalize` and both `_guarantees` variants | `hc-math/blake-round/v1` | box validity |
+| [ByteOrder](../../checker/HairyCairoChecker/Math/ByteOrder.lean) | `u128_byte_reverse` | `hc-math/byte-order/v1` | the bitwise contract at four records (`external_air`) |
+| [PricedGas](../../checker/HairyCairoChecker/Math/PricedGas.lean) | `withdraw_gas_all` | `hc-math/priced-withdraw/v1` | the declared charge (`gas_metadata`), the price table |
 
-The last four families state equations between operands, results and cells
-of the run's memory. They discharge no external obligation: the checker
+The families from BuiltinRecord on use `HeapRelation`. They state equations
+between operands, results and cells of the run's memory. They discharge no external obligation: the checker
 derives those from the selected implementation (`ProofScope.classify`), not
 from the rule that covers the row, and lists them at the same statement.
 
@@ -1036,9 +1043,8 @@ and a constructive execution at a layout admitted for that ID.
 
 | Kind of proof missing | IDs |
 | --- | --- |
-| Reading and evaluator for a direct builder, relation depends on operands only | `ec_point_from_x_nz`, `qm31_pack`, `qm31_unpack`, `try_into_circuit_modulus`, `init_circuit_data`, `print`, `trace` |
-| The same, with hints or guarantees that a later verifier settles | `u256_safe_divmod`, `u512_safe_divmod_by_u256`, `u256_guarantee_inv_mod_n`, `u96_single_limb_less_than_guarantee_verify`, `u96_limbs_less_than_guarantee_verify` |
-| Reading and evaluator over memory records | `u128_byte_reverse`, `u96_guarantee_verify`, `u96_limbs_less_than_guarantee_verify_v2`, `withdraw_gas_all`, `add_circuit_input`, `get_circuit_output`, `eval_circuit`, `circuit_failure_guarantee_verify`, `blake2s_compress`, `blake2s_compress_guarantees`, `blake2s_finalize`, `blake2s_finalize_guarantees` |
+| A computable evaluator: a square root in the field, a modular inverse with its nine products | `ec_point_from_x_nz`, `u256_guarantee_inv_mod_n` |
+| Reading and evaluator over the external circuit segment | `eval_circuit`, `circuit_failure_guarantee_verify` |
 | A family template for builders that call a helper or have their own accounting | `local_into_box`, `const_as_box`, `get_builtin_costs`, `get_circuit_descriptor`, `felt252_dict_squash` |
 | A model of the external handler | the 27 `*_syscall` IDs and `cheatcode` |
 | No exiting execution exists | `unsafe_panic` |

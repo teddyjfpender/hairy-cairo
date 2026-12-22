@@ -233,17 +233,17 @@ instance decidableCells (H : Heap) : (a : Nat) → (xs : Value) → Decidable (H
     have := decidableCells H (a + 1) xs
     inferInstanceAs (Decidable (H a = some x ∧ H.Cells (a + 1) xs))
 
-/-- A record can sit at the address itself or, for a small pointer, one modulus higher. -/
-def Placed (op : Builtin) (p : Felt) (a : Nat) : Prop :=
-  a = p.val ∨ a = PRIME + p.val ∧ p.val + 1 + op.width ≤ 2 ^ 15
+/-- `n` cells can start at the address itself or, for a small pointer, one modulus higher. -/
+def Near (n : Nat) (p : Felt) (a : Nat) : Prop :=
+  a = p.val ∨ a = PRIME + p.val ∧ p.val + 1 + n ≤ 2 ^ 15
 
-instance (op : Builtin) (p : Felt) (a : Nat) : Decidable (Placed op p a) := by
-  unfold Placed; infer_instance
+instance (n : Nat) (p : Felt) (a : Nat) : Decidable (Near n p a) := by
+  unfold Near; infer_instance
 
-theorem Placed.split {op : Builtin} {p : Felt} {a : Nat} (h : Placed op p a) :
-    ∃ (base : Felt) (k : Nat), k + op.width ≤ 2 ^ 15 ∧ p = base + Felt.ofInt k ∧ a = base.val + k := by
+theorem Near.split {n : Nat} {p : Felt} {a : Nat} (wide : n ≤ 2 ^ 15) (h : Near n p a) :
+    ∃ (base : Felt) (k : Nat), k + n ≤ 2 ^ 15 ∧ p = base + Felt.ofInt k ∧ a = base.val + k := by
   rcases h with rfl | ⟨rfl, small⟩
-  · refine ⟨p, 0, by cases op <;> decide, ?_, rfl⟩
+  · refine ⟨p, 0, by omega, ?_, rfl⟩
     exact Fin.ext (by
       rw [Felt.val_add, show (Felt.ofInt (0 : Nat)).val = 0 by decide, Nat.add_zero,
         Nat.mod_eq_of_lt p.isLt])
@@ -251,27 +251,35 @@ theorem Placed.split {op : Builtin} {p : Felt} {a : Nat} (h : Placed op p a) :
     have pos : 0 < PRIME := by decide
     refine ⟨Felt.ofInt (-1), p.val + 1, small, ?_, by rw [last]; omega⟩
     apply Fin.ext
-    have wide : 0 < op.width := by cases op <;> decide
-    have fits : p.val + 1 < PRIME := Nat.lt_of_lt_of_le (m := 2 ^ 15) (by omega) (by decide)
+    have fits : p.val + 1 < PRIME := Nat.lt_of_le_of_lt (m := 2 ^ 15) (by omega) (by decide)
     rw [Felt.val_add, last, Felt.val_ofInt_of_nonneg (Int.natCast_nonneg _) (by omega),
       Int.toNat_natCast, show PRIME - 1 + (p.val + 1) = p.val + PRIME by omega, Nat.add_mod_right,
       Nat.mod_eq_of_lt p.isLt]
 
-theorem Placed.of {op : Builtin} {p base : Felt} {k : Nat} (small : k + op.width ≤ 2 ^ 15)
-    (eq : p = base + Felt.ofInt k) :
-    Placed op p (base.val + k) ∧ Dictionary.Address p (base.val + k) := by
+theorem Near.of {n : Nat} {p base : Felt} {k : Nat} (small : k + n ≤ 2 ^ 15) (wide : 0 < n)
+    (eq : p = base + Felt.ofInt k) : Near n p (base.val + k) ∧ Dictionary.Address p (base.val + k) := by
   have fits : k < PRIME := by rw [PRIME_eq]; omega
   have val : p.val = (base.val + k) % PRIME := by
     rw [eq, Felt.val_add, Felt.val_ofInt_of_nonneg (Int.natCast_nonneg _) (by omega), Int.toNat_natCast]
   have lt := base.isLt
-  have wide : 0 < op.width := by cases op <;> decide
   refine ⟨?_, val, by omega⟩
   by_cases h : base.val + k < PRIME
   · exact .inl (by rw [val, Nat.mod_eq_of_lt h])
   · right
-    rw [Nat.mod_eq_sub_mod (Nat.le_of_not_lt h),
-      Nat.mod_eq_of_lt (by omega)] at val
+    rw [Nat.mod_eq_sub_mod (Nat.le_of_not_lt h), Nat.mod_eq_of_lt (by omega)] at val
     omega
+
+/-- The place of one builtin record. -/
+abbrev Placed (op : Builtin) (p : Felt) (a : Nat) : Prop := Near op.width p a
+
+theorem Placed.split {op : Builtin} {p : Felt} {a : Nat} (h : Placed op p a) :
+    ∃ (base : Felt) (k : Nat), k + op.width ≤ 2 ^ 15 ∧ p = base + Felt.ofInt k ∧ a = base.val + k :=
+  Near.split (by cases op <;> decide) h
+
+theorem Placed.of {op : Builtin} {p base : Felt} {k : Nat} (small : k + op.width ≤ 2 ^ 15)
+    (eq : p = base + Felt.ofInt k) :
+    Placed op p (base.val + k) ∧ Dictionary.Address p (base.val + k) :=
+  Near.of small (by cases op <;> decide) eq
 
 /-- Read the outputs of the builtin record that holds these inputs. -/
 def record (op : Builtin) (H : Heap) (p : Felt) (xs : Value) :

@@ -49,16 +49,16 @@ MANIFESTS = {
 # specialization must never make up for a lost proof on another.
 # The digest includes the rules version, so it also separates receipt-free
 # from receipt-bound rows. The last change only covered open rows with the
-# thirteen relational families. Clearing those rows gives the previous digests.
+# twenty relational families. Clearing those rows gives the previous digests.
 REFERENCE_OPERATIONS = {
-    "2.19.6": "8f9ca11f1e5882adcc085832e55d53eaddde012a3d53231f82bfe0ef650fe4e8",
-    "2.22.0": "d8daec0cd24bdea6f603cd6b0f19c035265e190189de7ec2f5f3f3904032f56c",
+    "2.19.6": "83d2fb1cd2634b407ed60287bd9f10106dd39b71de72541110f06c053a8ac2a6",
+    "2.22.0": "e35efc9853bc98f810bbac6598fcd3a5f7737a7d81a3f889f00a9652da942a09",
 }
 # Native IDs, order and declarations can differ from the reference. Bind
 # assignments to each reviewed native Sierra image under its release.
 NATIVE_OPERATIONS = {
-    "2.19.6": "a0f6bc526224cd5edd1630de9850873c4a9702ccd9d1d36fb0b7e346109d7348",
-    "2.22.0": "8b4286ab07195ca6e51f5b976d19db353e9823825ebda7cc6b067c847ef3237a",
+    "2.19.6": "a70eeff7c833846731923356b311c98fdeb82938a100980483bbeb5d5588a73c",
+    "2.22.0": "22bf4a594fd31b2b343451c53b2e2116cbd883893f518e49b5fd0edd9ff30bb9",
 }
 TYPED_FLOOR = {"ap_revocation": (2, 14), "boolean_ops": (2, 28), "bounded_guarantees": (3, 37),
                "bounded_nonzero": (2, 9),

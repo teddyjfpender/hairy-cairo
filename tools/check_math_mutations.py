@@ -96,6 +96,13 @@ BUILTIN_RECORD = CHECK.with_name("BuiltinRecord.lean")
 DICT_ACCESS = CHECK.with_name("DictAccess.lean")
 BOXED_MATCH = CHECK.with_name("BoxedMatch.lean")
 ACCUMULATOR = CHECK.with_name("Accumulator.lean")
+CIRCUIT_DATA = CHECK.with_name("CircuitData.lean")
+COEFFICIENTS = CHECK.with_name("Coefficients.lean")
+HOST_REQUEST = CHECK.with_name("HostRequest.lean")
+WIDE_DIVISION = CHECK.with_name("WideDivision.lean")
+BLAKE_ROUND = CHECK.with_name("BlakeRound.lean")
+BYTE_ORDER = CHECK.with_name("ByteOrder.lean")
+PRICED_GAS = CHECK.with_name("PricedGas.lean")
 EXECUTABLE = CHECK.parents[1] / "SierraCasm/Executable.lean"
 TYPE_INFO = Path("spec/HairyCairoSpec/Sierra/TypeInfo.lean")
 FRAME = MATH.with_name("Frame.lean")
@@ -961,8 +968,8 @@ MUTATIONS = [
     (HEAP_RELATION, "named", "(d.generic ∈ D.names l ∧ d.args.length = D.arity l) ∧ D.Legal l",
      "(d.generic ∈ D.inventory ∧ d.args.length = D.arity l) ∧ D.Legal l"),
     (HEAP_RELATION, "either_total", "f p.val <|> f (PRIME + p.val)", "f p.val"),
-    (HEAP_RELATION, "Placed.split", "a = PRIME + p.val ∧ p.val + 1 + op.width ≤ 2 ^ 15",
-     "a = PRIME + p.val ∧ p.val + op.width ≤ 2 ^ 15"),
+    (HEAP_RELATION, "Near.split", "a = PRIME + p.val ∧ p.val + 1 + n ≤ 2 ^ 15",
+     "a = PRIME + p.val ∧ p.val + n ≤ 2 ^ 15"),
     (ARRAY_SPAN, "sample", "| .group _ n => 0 < n ∧ n < 2 ^ 32", "| .group _ n => n < 2 ^ 32"),
     (ARRAY_SPAN, "relation", "| .popBack n => arrayPopBack n", "| .popBack n => arrayPopBack (n + 1)"),
     (ARRAY_SPAN, "witness_slice", "(64, 0), (65, 2), (200, 0)]", "(64, 0), (65, 2), (200, 1)]"),
@@ -1001,6 +1008,29 @@ MUTATIONS = [
     (BOXED_MATCH, "witness_two", "(60, 1), (100, 1)", "(60, 1), (100, 0)"),
     (ACCUMULATOR, "witness_init", "(300, gx), (301, gy)]\n    to ⟨9", "(300, gx), (301, gx)]\n    to ⟨9"),
     (ACCUMULATOR, "witness_add_mul", "(203, 6), (204, 7)", "(203, 7), (204, 6)"),
+    (CIRCUIT_DATA, "split_total", "((v.drop n).drop (n - 1))", "((v.drop n).drop n)"),
+    (CIRCUIT_DATA, "record", "Cells.Near 1 r a ∧ H a = some x", "Cells.Near 1 r a ∧ H (a + 1) = some x"),
+    (CIRCUIT_DATA, "strict_total", "(record H r (s.y - s.x)).map fun stored =>\n        ⟨.done",
+     "(none : Option (PLift (Circuit.Record96 H r (s.y - s.x)))).map fun stored =>\n        ⟨.done"),
+    (CIRCUIT_DATA, "all_reading", "Circuit.word xs < Circuit.word ys := by", "Circuit.word ys < Circuit.word xs := by"),
+    (CIRCUIT_DATA, "modulusStep", "if big : 1 < Circuit.word v then", "if big : 0 < Circuit.word v then"),
+    (CIRCUIT_DATA, "witness_all", "(61, 0), (60, 1), (200, 1)]", "(61, 0), (60, 1), (200, 0)]"),
+    (CIRCUIT_DATA, "witness_output", "(212, 1), (213, 2)", "(212, 2), (213, 1)"),
+    (COEFFICIENTS, "digits_pack", "n / 2 ^ 72 % 2 ^ 36 < modulus", "n / 2 ^ 71 % 2 ^ 36 < modulus"),
+    (COEFFICIENTS, "witness_unpack", "(202, 3), (203, 4)", "(202, 4), (203, 3)"),
+    (HOST_REQUEST, "answer", "some ⟨0, [], ⟨r, h⟩", "some ⟨1, [], ⟨r, h⟩"),
+    (WIDE_DIVISION, "wide_limbs", "(h : n < 2 ^ 256) : wideValue", "(h : n < 2 ^ 257) : wideValue"),
+    (WIDE_DIVISION, "product", "MulOK a b (high a b) (low a b)", "MulOK a b (low a b) (high a b)"),
+    (WIDE_DIVISION, "double_reading", "[r, s], [q, d, hi, lo]] ∧", "[r, s], [q, d, lo, hi]] ∧"),
+    (WIDE_DIVISION, "witness_double", "(160, 3), (161, 0), (162, 2)", "(160, 2), (161, 0), (162, 7)"),
+    (BLAKE_ROUND, "decode_total", "BitVec.ofNat 32 (v.getD i.val 0).val", "BitVec.ofNat 32 (v.getD (i.val + 1) 0).val"),
+    (BLAKE_ROUND, "witness", "box 500 (Blake2s.cells (compress start message 64 last))",
+     "box 500 (Blake2s.cells (compress start message 64 (!last)))"),
+    (BYTE_ORDER, "lanes_total", "[p.val, PRIME + p.val].flatMap", "[p.val].flatMap"),
+    (PRICED_GAS, "withdraw", "if enough : price l H table ≤ g.val", "if enough : price l H table ≤ g.val + 1"),
+    (PRICED_GAS, "witness", "(300, 7), (63, 1)", "(300, 8), (63, 1)"),
+    (INVENTORY, "blakeRoundRows", "\"blake2s_finalize\" [] (true : Bool) (by decide +kernel)\n    ⟨_, BlakeRound.witness true⟩",
+     "\"blake2s_finalize\" [] (true : Bool) (by decide +kernel)\n    ⟨_, BlakeRound.witness false⟩"),
     (EXECUTABLE, "table_total", "sel == Felt.ofInt (longSelector sizes.length k)", "sel == Felt.ofInt (longSelector sizes.length (k+1))"),
     (INVENTORY, "curvePointRows", "⟨_, CurvePoint.witness_coordinates⟩", "⟨_, CurvePoint.witness_finite⟩"),
     (INVENTORY, "builtinRecordRows", "\"pedersen\" [] (.pedersen : Builtin) (by decide +kernel)\n    ⟨_, BuiltinRecord.witness_pedersen⟩",

@@ -52,7 +52,14 @@ RULES = {"hc-math/uint/v1": ("u", 44), "hc-math/sint/v1": ("i", 34),
          "hc-math/builtin-record/v1": ("", 7),
          "hc-math/dictionary-record/v1": ("felt252_dict_", 3),
          "hc-math/boxed-match/v1": ("enum_boxed_match", 1),
-         "hc-math/curve-accumulator/v1": ("ec_state_", 3)}
+         "hc-math/curve-accumulator/v1": ("ec_state_", 3),
+         "hc-math/circuit-data/v1": ("", 8),
+         "hc-math/qm31-coefficients/v1": ("qm31_", 2),
+         "hc-math/host-request/v1": ("", 2),
+         "hc-math/wide-division/v1": ("u", 2),
+         "hc-math/blake-round/v1": ("blake2s_", 4),
+         "hc-math/byte-order/v1": ("u128_byte_reverse", 1),
+         "hc-math/priced-withdraw/v1": ("withdraw_gas_all", 1)}
 # Versions beyond the canonical one per ID. Receipt-free and receipt-bound
 # evidence never share a string: Coverage.strength_at proves that a row has a
 # receipt-bound version exactly when no rule covers it without the receipt.
@@ -206,6 +213,39 @@ HEAP_RELATIONS = {
         "ec_state_init": "A curve point that is also stored in the returned box. No claim of randomness",
         "ec_state_add_mul": "The builtin record of accumulator, point and scalar. No claim of scalar multiplication",
         "ec_state_try_finalize_nz": "Secant subtraction of the boxed point, branch 1 exactly for equal points",
+    },
+    "hc-math/circuit-data/v1": {
+        "u96_single_limb_less_than_guarantee_verify": "The field difference of the last pair, zero included",
+        "u96_limbs_less_than_guarantee_verify": "2 to 4 pairs: the shorter token for equal high limbs, else their difference",
+        "u96_limbs_less_than_guarantee_verify_v2": "1 to 4 pairs: the nonzero difference of the highest unequal pair is in the "
+            "RangeCheck96 cell. Strict comparison under Contract96 and bounded limbs",
+        "u96_guarantee_verify": "The operand is in the RangeCheck96 cell, pointer + 1. The bound is the external contract",
+        "try_into_circuit_modulus": "The four limbs exactly when their value exceeds one",
+        "init_circuit_data": "Pointer arithmetic for the layout derived from the circuit type",
+        "add_circuit_input": "Four cells at the pointer, branch 0 exactly at the declared end",
+        "get_circuit_output": "The four cells at the offset of the gate and the modulus. No claim that the circuit was evaluated",
+    },
+    "hc-math/qm31-coefficients/v1": {
+        "qm31_pack": "Four reduced coefficients to one cell with radix 2^36",
+        "qm31_unpack": "The unique reduced coefficients of a packed cell",
+    },
+    "hc-math/host-request/v1": {
+        "print": "A request with the array ends and no results. The host effect is open",
+        "trace": "A request with the immediate flag and no results. The host effect is open",
+    },
+    "hc-math/wide-division/v1": {
+        "u256_safe_divmod": "Exact quotient and remainder under the returned product guarantee",
+        "u512_safe_divmod_by_u256": "Exact quotient and remainder under the five returned product guarantees",
+    },
+    "hc-math/blake-round/v1": {
+        name: "The result box holds the compression of the canonical words in the state and message boxes"
+        for name in ("blake2s_compress", "blake2s_compress_guarantees", "blake2s_finalize", "blake2s_finalize_guarantees")
+    },
+    "hc-math/byte-order/v1": {
+        "u128_byte_reverse": "A function of the AND lanes of four records. Byte reversal under the bitwise contract",
+    },
+    "hc-math/priced-withdraw/v1": {
+        "withdraw_gas_all": "Declared constant and token counts at the prices in memory: branch 0 exactly when the counter covers them",
     },
 }
 LAYOUT_FAMILIES = {
@@ -506,8 +546,8 @@ def report(catalog, lean):
             "scope": (
                 "Equations between operands, results and cells of the run's own memory (HeapRelation). "
                 "What an external segment owes in those cells is a premise and never discharged here. "
-                "The checker still reports external_air, external_dictionary, external_arena and "
-                "external_random at the same statements."
+                "The checker still reports its indexed obligations, such as external_air, external_dictionary, "
+                "external_arena, external_random and gas_metadata, at the same statements."
             ),
         },
         "withdraw_specialization": (
@@ -720,10 +760,10 @@ def negative_controls(catalog, lean, snapshot):
             elif fault == "alias":
                 # A catalogued ID that no rule covers keeps every cardinality.
                 for key in ("inventory", "witnesses"):
-                    row[key][0] = "u256_safe_divmod"
+                    row[key][0] = "eval_circuit"
             elif fault == "extra":
                 for key in ("inventory", "witnesses"):
-                    row[key].append("u256_safe_divmod")
+                    row[key].append("eval_circuit")
             else:
                 # Two families exchange one witnessed operation each.
                 for key in ("inventory", "witnesses"):
