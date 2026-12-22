@@ -3,9 +3,9 @@ import HairyCairoChecker.SourceSierra.Explore
 /-!
 # An exploration lists every ending
 
-`explore_sound` is the soundness theorem of `explore`. Each kind of step has a lemma that sends every
-finished Sierra run from a state to a shorter or equal run from one of the listed states, with the
-same ending of the source. A cut point is used only for the callee, whose run is shorter, so
+`explore_sound` is the soundness theorem of `explore`. Each kind of step has a lemma that sends
+every finished Sierra run from a state to a shorter or equal run from one of the listed states, with
+the same ending of the source. A cut point is used only for the callee, whose run is shorter, so
 recursion needs no measure. See docs/spec/24-source-to-sierra.md.
 -/
 
@@ -49,7 +49,8 @@ theorem Stored.agree (h : ∀ i < n, w i = w' i) {s : Stored}
     s.holds full H.heap w' := by
   simp only [Bool.and_eq_true] at b
   intro f i t e
-  rw [← Term.eval_congr h b.1, ← Term.eval_congr h (List.all_eq_true.mp b.2 t (List.mem_of_getElem? e))]
+  rw [← Term.eval_congr h b.1, ← Term.eval_congr h (List.all_eq_true.mp b.2 t
+    (List.mem_of_getElem? e))]
   exact k f i t e
 
 theorem store_agree (h : ∀ i < n, w i = w' i) {E : Refine.Env Cells}
@@ -153,7 +154,8 @@ theorem append_sound {s : State} {args : List Cells} {es : List Exit} {b : Nat}
       · cases m
     · simp only [List.map_cons, List.map_nil, words, List.cons.injEq, and_true] at q
       obtain ⟨⟨rfl, rfl⟩, rfl⟩ := q
-      simp only [List.map_cons, List.map_nil, words, Term.eval, ofInt_add, ofInt_nat, List.length_map]
+      simp only [List.map_cons, List.map_nil, words, Term.eval, ofInt_add, ofInt_nat,
+        List.length_map]
   · cases e
 
 theorem exits_sound {s : State} {op : Impl} {args : List Cells} {es : List Exit} {b : Nat}
@@ -190,11 +192,12 @@ theorem invoke_covered {s : State} {op : Impl} {args : List Nat} {brs : List SBr
   case h_2 => cases e
   next es he =>
   cases e
-  simp only [Bool.or_eq_true, decide_eq_true_eq, not_or, Bool.not_eq_true, Option.isSome_eq_false_iff,
-    Option.isNone_iff_eq_none] at plain
+  simp only [Bool.or_eq_true, decide_eq_true_eq, not_or, Bool.not_eq_true,
+    Option.isSome_eq_false_iff, Option.isNone_iff_eq_none] at plain
   simp only [Bool.and_eq_true] at ok
   have code : recorded full cx.p cx.md s.pc = some (.invoke
-      (if op = .arrayAppend then recordSem full op.sem else op.sem) args (branchTargets s.pc brs)) := by
+      (if op = .arrayAppend then recordSem full op.sem else op.sem) args (branchTargets s.pc brs)) :=
+    by
     split
     · next q => subst q; exact recorded_append src plain.2
     · next q => exact recorded_invoke src plain.2 plain.1 q
@@ -213,8 +216,8 @@ theorem invoke_covered {s : State} {op : Impl} {args : List Nat} {brs : List SBr
     have known : Known full H w' (x.facts ++ s.facts) (x.stored ++ s.heap) :=
       Known.append ⟨facts, stored⟩ ⟨Holds.agree old scope.1.1.1 kn.1,
         fun h m => Stored.agree old (List.all_eq_true.mp scope.1.1.2 h m) (kn.2 h m)⟩
-    refine ⟨_, List.mem_filterMap.mpr ⟨x, mem, by simp only [State.after, br', br]; rfl⟩, w', v, old,
-      Nat.le_add_right _ _, Known.append (hs := []) ⟨uniteDivisions_sound known.1 _ _, nofun⟩ known,
+    refine ⟨_, List.mem_filterMap.mpr ⟨x, mem, by simp only [State.after, br', br]; rfl⟩, w', v,
+      old, Nat.le_add_right _ _, Known.append (hs := []) ⟨uniteDivisions_sound known.1 _ _, nofun⟩ known,
       _, ?_, ⟨n, by omega, rest⟩, ?_⟩
     · rw [map_set_all, map_drop, ← store_agree old scope.1.2, ← same]
       exact (tr.drop _).setAll
@@ -347,7 +350,8 @@ theorem call_covered {gs : Guess} {T : List Point} {s : State} {f : SFunc} {args
         rw [ite_eq_right (by omega)]
         congr 1; omega
     refine ⟨_, List.mem_map_of_mem am, w₂, ?_⟩
-    have facts' : Known full H w₂ (s.back c vals args xs a).facts (s.back c vals args xs a).heap := by
+    have facts' : Known full H w₂ (s.back c vals args xs a).facts (s.back c vals args xs a).heap
+      := by
       refine Known.append ⟨fun f m => ?_, fun h m => ?_⟩
         ⟨Holds.agree keep scope.1.1.1 kn.1,
           fun h m => Stored.agree keep (List.all_eq_true.mp scope.1.1.2 h m) (kn.2 h m)⟩
@@ -435,8 +439,8 @@ theorem Covered.goal {s : State} {ss : List State} {as : List Alt} (h : s.Covere
     exact ⟨r, ⟨a, sub a am, w₂, u, fun i lt => (old i lt).trans (old' i (by omega)), rest⟩,
       back r sh⟩
 
-/-- **An exploration lists every ending**, for runs of at most `N` statements, when the table is right
-for shorter runs. -/
+/-- **An exploration lists every ending**, for runs of at most `N` statements, when the table is
+right for shorter runs. -/
 theorem explore_sound {gs : Guess} {T : List Point}
     (table : ∀ c ∈ T, ∀ m < N, (c.goal cx.P full H).Upto (recorded full cx.p cx.md) H m) :
     ∀ {n : Nat} {s : State} {as : List Alt}, explore gs cx T n s = .ok as →

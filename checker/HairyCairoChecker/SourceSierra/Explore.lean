@@ -11,8 +11,8 @@ The source moves only when Sierra returns or calls, because the facts of the pat
 tests. A test that stays open splits the path. A call uses a cut point of the table. The result is
 the list of all endings, each with its facts, the Sierra results and the ending of the source.
 
-`explore_sound` says that the list is complete: every finished Sierra run shows one of these endings,
-and the source shows the same one. The arithmetic search inside is untrusted.
+`explore_sound` says that the list is complete: every finished Sierra run shows one of these
+endings, and the source shows the same one. The arithmetic search inside is untrusted.
 See docs/spec/24-source-to-sierra.md.
 -/
 
@@ -64,7 +64,8 @@ def Alt.Of (full : Prop) (H : RunContext) (n : Nat) (w : World) (vs : List Refin
     vs = a.outs.map (cellsDen w') ∧ r = a.ending.den w' v
 
 /-- The claim that these are all endings from the state on. -/
-noncomputable def State.goal (P : Cairo.Program) (full : Prop) (H : RunContext) (s : State) (as : List Alt) :
+noncomputable def State.goal (P : Cairo.Program) (full : Prop) (H : RunContext) (s : State)
+    (as : List Alt) :
     Goal where
   W := World × Nat
   inv w := Known full H w.1 s.facts s.heap
@@ -110,7 +111,8 @@ def Point.start (c : Point) : State :=
     src := startCfg c.fn }
 
 /-- The claim of a cut point. -/
-noncomputable def Point.goal (P : Cairo.Program) (full : Prop) (H : RunContext) (c : Point) : Goal :=
+noncomputable def Point.goal (P : Cairo.Program) (full : Prop) (H : RunContext) (c : Point) :
+    Goal :=
   c.start.goal P full H c.alts
 
 /-! ## Exploration -/
@@ -149,7 +151,8 @@ def State.after (s : State) (targets : List (Nat × List Nat)) (args : List Nat)
     Option State :=
   (targets[e.branch]?).map fun t =>
     let facts := e.facts ++ s.facts
-    { ints := s.ints + e.fresh, facts := uniteDivisions facts e.hints s.hints ++ facts, heap := e.stored ++ s.heap,
+    { ints := s.ints + e.fresh, facts := uniteDivisions facts e.hints s.hints ++ facts,
+      heap := e.stored ++ s.heap,
       hints := e.hints ++ s.hints, pc := t.1, store := (s.store.drop args).setAll t.2 e.outs,
       src := s.src }
 

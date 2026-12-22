@@ -26,7 +26,8 @@ open HairyCairoChecker.V1.Target (Input isRc isGas wrapped returned gasLeft widt
 /-- A source call with a base for the range-check segment. -/
 abbrev Call (src : ByteArray) := SourceInput src .unmetered × { rc : Nat // rc < 2 ^ 63 }
 
-/-- The function that a call names. A call of an unknown function does not occur in `SourceInput`. -/
+/-- The function that a call names. A call of an unknown function does not occur in `SourceInput`.
+-/
 def declOf (src : ByteArray) (i : Cairo.Invocation) : Cairo.Decl :=
   match Cairo.read src with
   | .ok P => (P[i.entry]?).getD ⟨[], [], .unit, .lit .unit, false, false⟩
@@ -42,12 +43,13 @@ def shown (d : Cairo.Decl) (o : Observation) : EndToEnd.Outcome :=
 
 /-- **The source side of the claim.** Only the bytes `src` occur in it. -/
 def source (src : ByteArray) : Semantics ByteArray (Call src) EndToEnd.Outcome :=
-  ((Cairo.meaning src .unmetered .free).comap Prod.fst).through fun j o => shown (declOf src j.1.1) o
+  ((Cairo.meaning src .unmetered .free).comap Prod.fst).through fun j o =>
+    shown (declOf src j.1.1) o
 
 /-! ## Which Sierra call belongs to a source call -/
 
-/-- **The Sierra call of each source call.** The table gives positions of functions in both files. It
-is printed with the claim and compared with the names in the files. -/
+/-- **The Sierra call of each source call.** The table gives positions of functions in both files.
+It is printed with the claim and compared with the names in the files. -/
 structure Link (p : Sierra) (src : ByteArray) (table : List (Nat × Nat)) where
   /-- The Sierra call. -/
   place : Call src → Input p
@@ -118,13 +120,13 @@ inductive Reads (full : Prop) (p : Sierra) (mode : Semantic.Mode) (f : SFunc) (h
   /-- A return. -/
   | returned : selector p mode f vs = 0 →
       Reads full p mode f heap vs ⟨.returned (returned p mode f vs), gasLeft p f vs⟩
-  /-- A panic. Only the policy for panic results can read it. -/
-  | panicked {words : List Felt} {gas : Nat} : mode = .family → selector p mode f vs = 1 →
+  /-- A panic. Only the policy for panic results can read it, and such a result has no gas cell. -/
+  | panicked {words : List Felt} : mode = .family → selector p mode f vs = 1 →
       (full → PanicWords heap vs.flatten words) →
-      Reads full p mode f heap vs ⟨.panicked words, gas⟩
+      Reads full p mode f heap vs ⟨.panicked words, 0⟩
 
-/-- **The statement of the validator.** Every accepted Sierra run of every entry shows a behaviour of
-the source. `full` limits the claim to runs that have their appends in memory, and adds the exact
+/-- **The statement of the validator.** Every accepted Sierra run of every entry shows a behaviour
+of the source. `full` limits the claim to runs that have their appends in memory, and adds the exact
 words of a panic. -/
 def Follows (full : Prop) (p : Sierra) (md : Meta) (mode : Semantic.Mode) (src : ByteArray)
     {table : List (Nat × Nat)} (L : Link p src table) : Prop :=

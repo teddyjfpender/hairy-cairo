@@ -41,6 +41,8 @@ certificate chose its own semantics). Every v1 verdict names the metadata file i
   another pass produced (`HairyCairoChecker/Opt/So.lean`).
 * `hc-check source-sierra <program.cairo> <program.sierra.json> --no-gas --json`: proves that every
   Sierra run shows the behaviour of the source text (`HairyCairoChecker/SourceSierra/Check.lean`).
+* `hc-check source-casm <program.cairo> <program.sierra.json> <casm.json> <cert.json> <costs.json>
+  --no-gas --json`: the same down to the CASM (`HairyCairoChecker/SourceSierra/Whole.lean`).
 * `hc-check type-sizes <program.sierra.json>`: the checker's size of every sized type, as a JSON
   object from type id to cells (compared with upstream's by `tools/check_type_sizes.py`).
 
@@ -328,6 +330,24 @@ private def checkSourceSierra (source sierra : String) : IO UInt32 := do
     ("sierra_sha256", Json.str (Sha256.hexDigest bytes))]
   match V1.SourceSierra.accept src (← readJson sierra) with
   | .ok a => IO.println (a.json.mergeObj (Json.mkObj digests)).compress; return 0
+  | .error e =>
+    IO.println (Json.mkObj ([("result", .str "refused"), ("reason", .str e)] ++ digests)).compress
+    return 1
+
+/-- Checks a Cairo file against a compiled program without a gas counter, down to its CASM. -/
+private def checkSourceCasm (source sierra casm cert costs : String) : IO UInt32 := do
+  let src ← IO.FS.readBinFile source
+  let digests ← [("source_sha256", source), ("sierra_sha256", sierra), ("casm_sha256", casm)].mapM
+    fun (name, path) => do return (name, Json.str (Sha256.hexDigest (← IO.FS.readBinFile path)))
+  let (s, c, t, k) := (← readJson sierra, ← readJson casm, ← readJson cert, ← readJson costs)
+  let result : Except String Json := do
+    let p ← V1.Sierra.parse s
+    let cert ← V1.Cert.parse t
+    let table ← V1.SourceSierra.suggested src s
+    return (← V1.SourceSierra.acceptWhole src p (← Gas.Costs.parse k cert.upstream)
+      (← V1.Casm.parse c) cert table).json
+  match result with
+  | .ok j => IO.println (j.mergeObj (Json.mkObj digests)).compress; return 0
   | .error e =>
     IO.println (Json.mkObj ([("result", .str "refused"), ("reason", .str e)] ++ digests)).compress
     return 1
@@ -897,6 +917,7 @@ def main (args : List String) : IO UInt32 := do
         | hc-check source-eval <target> <source> \
         | hc-check source-compare <target> <policy> <source> <candidate-run> <reference-run> [--allow=snapshot-constant-2.19.6] \
         | hc-check source-sierra <source> <sierra> --no-gas --json \
+        | hc-check source-casm <source> <sierra> <casm> <cert> <costs> --no-gas --json \
         | hc-check source-check <target> <source> <sierra> <casm> <cert> <execution> [--lir <lir> <lir-cert>] --no-gas --json \
         | hc-check source-check-open <target> <source> <sierra> <casm> <cert> [--lir <lir> <lir-cert>] --no-gas --json \
         | hc-check source-check-metered <target> <source> <sierra> <casm> <cert> [--lir <lir> <lir-cert>] --meta <m> --costs <k> --json \
@@ -946,6 +967,7 @@ def main (args : List String) : IO UInt32 := do
       checkExecution s c t w (some (v,file)) (some (l,k))
     | ["sierra-casm-run", s, c, t, w, "--no-gas", "--json"] => checkExecution s c t w none none
     | ["source-sierra", file, s, "--no-gas", "--json"] => checkSourceSierra file s
+    | ["source-casm", file, s, c, t, k, "--no-gas", "--json"] => checkSourceCasm file s c t k
     | "source-compare" :: v :: mode :: file :: a :: b :: opts =>
       sourceProbe v file (some (mode, opts, ← readJson a, ← readJson b))
     | "source-eval" :: _ | "source-compare" :: _ | "source-check" :: _ | "source-check-metered" :: _

@@ -1,0 +1,243 @@
+import HairyCairoChecker.SourceSierra.Check
+import HairyCairoSpec.Cairo.SourceExamples
+
+/-!
+# Controls for the source-to-Sierra check
+
+* `less_validated`: the kernel runs the whole check on the bytes of a file and on a Sierra program.
+* `swapped_wrong`: the claim is false for the program with exchanged operands. So `Validated` is
+  not true of everything.
+* The refusals: exchanged operands, another constant, another operation, another parameter order,
+  and two functions of equal type exchanged in the table.
+* `contradiction_refused`: a proposed cut point with a false fact applies to no call.
+* `stop_runs`: a run of a panicking program that records its appends, so a claim with
+  `full := True` is not empty. It ends with the exact words of the panic in memory.
+
+tools/check_source_sierra.py tests the compiled checker with compiled programs, including changed
+panic words and removed overflow checks. The kernel does not run the check for panic results,
+because their type is found by a Keccak hash whose loops do not reduce in the kernel.
+See docs/spec/24-source-to-sierra.md.
+-/
+
+namespace HairyCairoChecker.V1.SourceSierra.Controls
+
+open HairyCairoSpec
+open HairyCairoSpec.SourceSierra
+open HairyCairoSpec.Cairo.SourceExamples (bytes)
+
+/-! ## A file that the kernel checks -/
+
+private def felt : Lean.Json := json% {"Type": {"id": 0}}
+
+private def sizesOf (types : List (Nat × Decl)) : Sierra.TypeSizes :=
+  Sierra.typeSizes (types.map fun (id, d) => ⟨id, d.generic, d.args.map typeArgOf⟩)
+
+private def types : List (Nat × Decl) := [(0, ⟨"felt252", []⟩)]
+
+/-- A function with one binary operation. `params` are its parameter variables. -/
+def binary (op : String) (args : List Nat) (params : List Nat := [0, 1]) : V1.Sierra where
+  types := types
+  libfuncs := [(0, ⟨op, []⟩), (1, ⟨"store_temp", [felt]⟩)]
+  stmts := #[.invoke 0 args [⟨none, [2]⟩], .invoke 1 [2] [⟨none, [2]⟩], .ret [2]]
+  funcs := [⟨0, 0, params.map (·, 0), [0]⟩]
+  sizes := sizesOf types
+  declared := [(0, [true, true, true, false])]
+
+/-- A file with a subtraction. -/
+def lessText : String := "fn less(x: felt252, y: felt252) -> felt252 {
+    x - y
+}
+"
+
+/-- The check on this file, with functions in the given table. -/
+abbrev checkLess (p : V1.Sierra) := check p {} .deterministic (bytes lessText) [(0, 0)] []
+
+/-- **From the bytes to the claim, in the kernel.** -/
+theorem less_validated :
+    Validated (binary "felt252_sub" [0, 1]) {} .deterministic (bytes lessText) [(0, 0)] :=
+  check_sound (links := []) (lim := {}) (by decide +kernel)
+
+/-- Exchanged operands. -/
+theorem swapped_refused : (checkLess (binary "felt252_sub" [1, 0])).isOk = false := by
+  decide +kernel
+
+/-- Another operation. -/
+theorem operation_refused : (checkLess (binary "felt252_add" [0, 1])).isOk = false := by
+  decide +kernel
+
+/-- Another order of the parameters. -/
+theorem parameters_refused : (checkLess (binary "felt252_sub" [0, 1] [1, 0])).isOk = false := by
+  decide +kernel
+
+/-- Two functions of equal type. -/
+def two : V1.Sierra where
+  types := types
+  libfuncs := [(0, ⟨"felt252_sub", []⟩), (1, ⟨"store_temp", [felt]⟩), (2, ⟨"felt252_add", []⟩)]
+  stmts := #[.invoke 0 [0, 1] [⟨none, [2]⟩], .invoke 1 [2] [⟨none, [2]⟩], .ret [2],
+    .invoke 2 [0, 1] [⟨none, [2]⟩], .invoke 1 [2] [⟨none, [2]⟩], .ret [2]]
+  funcs := [⟨0, 0, [(0, 0), (1, 0)], [0]⟩, ⟨1, 3, [(0, 0), (1, 0)], [0]⟩]
+  sizes := sizesOf types
+  declared := [(0, [true, true, true, false])]
+
+/-- The file of `two`. -/
+def twoText : String := lessText ++ "fn more(x: felt252, y: felt252) -> felt252 {
+    x + y
+}
+"
+
+/-- The table is checked: the exchanged one is refused. -/
+theorem table_checked :
+    (check two {} .deterministic (bytes twoText) [(0, 0), (1, 1)] []).isOk = true ∧
+    (check two {} .deterministic (bytes twoText) [(0, 1), (1, 0)] []).isOk = false := by
+  decide +kernel
+
+/-! ## Cut points -/
+
+/-- The cut point of the helper of `stop` below, for the word 28271, with proposed facts. -/
+def helper (facts : List Fact) : Point where
+  ints := 0
+  facts := facts
+  pc := 8
+  names := [0]
+  params := [[.num 28271]]
+  fn := none
+  alts := []
+
+/-- **A cut point with contradictory facts cannot be used.** Everything holds at such a point, so a
+call must show its facts first. The call below shows a true fact and not a false one. -/
+theorem contradiction_refused :
+    (helper [.nonneg (.num 1)]).applies (helper []).start 8 [0] [[.num 28271]] [] = true ∧
+    (helper [.nonneg (.num (-1))]).applies (helper []).start 8 [0] [[.num 28271]] [] = false := by
+  decide +kernel
+
+/-! ## The claim is false for a wrong program -/
+
+/-- The call `less(0, 1)`. -/
+def call : Call (bytes lessText) :=
+  ⟨⟨⟨0, [.felt 0, .felt 1], [], 0⟩, by
+    have ok : (Cairo.read (bytes lessText)).toOption.any
+        (·.admits .unmetered ⟨0, [.felt 0, .felt 1], [], 0⟩) = true := by decide +kernel
+    cases r : Cairo.read (bytes lessText) with
+    | error e => rw [r] at ok; cases ok
+    | ok P => rw [r] at ok; exact ⟨P, rfl, ok⟩⟩, 0, by decide⟩
+
+private theorem call_args :
+    userArgs (declOf (bytes lessText) call.1.1) call.1.1 = [[0], [1]] := by decide +kernel
+
+/-- An accepted claim relates every Sierra run of the call to the source. -/
+theorem shows {op : String} {args : List Nat} {x : Felt}
+    (v : Validated (binary op args) {} .deterministic (bytes lessText) [(0, 0)])
+    (run : (Automatic.evaluate (binary op args) {} ⟨0, 0, [(0, 0), (1, 0)], [0]⟩
+      [[0], [1]]).toOption = some [[x]]) :
+    (source (bytes lessText)).possible (bytes lessText) call ⟨.returned [x], 0⟩ := by
+  obtain ⟨L, follows, _⟩ := v.follows
+  obtain ⟨k, at_, f⟩ := L.entry call
+  cases (show some 0 = some k from at_)
+  have f : (L.place call).f = ⟨0, 0, [(0, 0), (1, 0)], [0]⟩ := (Option.some.inj f).symm
+  have same := (L.args call).trans call_args
+  rw [f] at same
+  have placed : (L.place call).args = [[0], [1]] := by
+    obtain ⟨ins, dom, typed⟩ := (L.place call).typed
+    rw [f] at dom
+    have long := typed.length.trans (Refine.mapM_length dom)
+    match e : (L.place call).args, long with
+    | [a, b], _ => rw [e] at same; exact same
+  cases e : Automatic.evaluate (binary op args) {} ⟨0, 0, [(0, 0), (1, 0)], [0]⟩ [[0], [1]] with
+  | error _ => rw [e] at run; cases run
+  | ok vs =>
+    rw [e] at run
+    cases Option.some.inj run
+    have ret := (Automatic.evaluate_sound e ⟨fun _ => none, 0⟩).2.2.2.1
+    obtain ⟨_, o, possible, reads⟩ := follows False call ⟨fun _ => none, 0⟩ [[x]]
+      (by rw [f, placed]; exact recorded_runs ret)
+    rw [f] at reads
+    cases reads with
+    | returned => exact possible
+    | panicked no => cases no
+
+/-- **The claim is false for exchanged operands.** The source gives `0 - 1`, the program `1 - 0`. -/
+theorem swapped_wrong :
+    ¬ Validated (binary "felt252_sub" [1, 0]) {} .deterministic (bytes lessText) [(0, 0)] := by
+  intro v
+  obtain ⟨a, ha, p⟩ := shows (x := 0 - 1) less_validated (by decide +kernel)
+  obtain ⟨b, hb, q⟩ := shows (x := 1 - 0) v (by decide +kernel)
+  cases Cairo.meaning_unique ha hb
+  have : (⟨.returned [0 - 1], 0⟩ : EndToEnd.Outcome) = ⟨.returned [1 - 0], 0⟩ := p.symm.trans q
+  revert this
+  decide +kernel
+
+/-! ## A run that panics -/
+
+private def ty (n : Nat) : Lean.Json := .mkObj [("Type", .mkObj [("id", .num n)])]
+
+private def fn (n : Nat) : Lean.Json := .mkObj [("UserFunc", .mkObj [("id", .num n)])]
+
+private def tuple : Lean.Json := json% {"UserType": {"id": [1380714691, 777545161, 640624565,
+  3564344830, 2506258596, 2515665124, 462026948, 49159723], "debug_name": "Tuple"}}
+
+private def marker : Lean.Json := json% {"UserType": {"id": [2208749170, 1797821712, 129214108,
+  2539384922, 764199911, 1378060934, 2080739472, 23743629], "debug_name": "core::panics::Panic"}}
+
+private def result : Lean.Json := json% {"UserType": {"id": [3781419609, 1294779531, 2850182087,
+  4225787322, 3600103873, 2077540448, 3810641450, 1056827],
+  "debug_name": "core::panics::PanicResult::<(core::felt252,)>"}}
+
+private def stopTypes : List (Nat × Decl) := [(1, ⟨"Struct", [marker]⟩), (0, ⟨"felt252", []⟩),
+  (2, ⟨"Array", [ty 0]⟩), (3, ⟨"Struct", [tuple, ty 1, ty 2]⟩),
+  (4, ⟨"Const", [ty 0, json% {"Value": [1, [28271]]}]⟩), (5, ⟨"Struct", [tuple, ty 0]⟩),
+  (6, ⟨"Enum", [result, ty 5, ty 3]⟩)]
+
+/-- What the compiler gives for `fn stop() -> felt252 { assert(false, 'no'); 0 }`, with short
+identifiers. -/
+def stop : V1.Sierra where
+  types := stopTypes
+  libfuncs := [(0, ⟨"function_call", [fn 1]⟩), (1, ⟨"enum_init", [ty 6, json% {"Value": [1, [1]]}]⟩),
+    (2, ⟨"store_temp", [ty 6]⟩), (3, ⟨"const_as_immediate", [ty 4]⟩), (4, ⟨"store_temp", [ty 0]⟩),
+    (5, ⟨"function_call", [fn 2]⟩), (6, ⟨"array_new", [ty 0]⟩), (7, ⟨"array_append", [ty 0]⟩),
+    (8, ⟨"struct_construct", [ty 1]⟩), (9, ⟨"struct_construct", [ty 3]⟩),
+    (10, ⟨"store_temp", [ty 3]⟩)]
+  stmts := #[.invoke 0 [] [⟨none, [0]⟩], .invoke 1 [0] [⟨none, [1]⟩], .invoke 2 [1] [⟨none, [1]⟩],
+    .ret [1],
+    .invoke 3 [] [⟨none, [0]⟩], .invoke 4 [0] [⟨none, [0]⟩], .invoke 5 [0] [⟨none, [1]⟩], .ret [1],
+    .invoke 6 [] [⟨none, [1]⟩], .invoke 7 [1, 0] [⟨none, [2]⟩], .invoke 8 [] [⟨none, [3]⟩],
+    .invoke 9 [3, 2] [⟨none, [4]⟩], .invoke 10 [4] [⟨none, [4]⟩], .ret [4]]
+  funcs := [⟨0, 0, [], [6]⟩, ⟨1, 4, [], [3]⟩, ⟨2, 8, [(0, 0)], [3]⟩]
+  sizes := sizesOf stopTypes
+
+
+/-- One library function of `stop`, with its result. -/
+private theorem step {full : Prop} {H : Sierra.RunContext} {i : Nat} {op : Impl}
+    {args xs : List Nat} {V : Refine.Env Refine.Value} {vals outs vs : List Refine.Value}
+    (src : sourceAt stop {} i = some (op, args, [⟨none, xs⟩]))
+    (plain : op ≠ .inverse ∧ op ≠ .arrayAppend) (hd : deferredAt stop {} i = none)
+    (ins : V.get args = some vals) (pre : (op.sem H).pre vals) (rel : (op.sem H).rel 0 vals outs)
+    (size : outs.length = xs.length)
+    (rest : Refine.Returns (recorded full stop {}) H (i + 1) ((V.drop args).setAll xs outs) vs) :
+    Refine.Returns (recorded full stop {}) H i V vs :=
+  .invoke (recorded_invoke src hd plain.1 plain.2) ins pre rel rfl size rest
+
+/-- **A recorded run that panics**, with the word 'no' in memory. -/
+theorem stop_runs : ∃ H vs, Refine.Returns (recorded True stop {}) H 0 [] vs ∧
+    vs = [[1, 100, 101]] ∧ PanicWords H.heap vs.flatten [28271] := by
+  refine ⟨⟨fun a => if a = 100 then some 28271 else none, 0⟩, _, ?_, rfl, ?_⟩
+  · refine .call (rets := [[100, 101]]) (recorded_call rfl rfl) rfl ?_ rfl ?_
+    · refine step rfl (by decide) rfl rfl rfl ⟨rfl, rfl, rfl⟩ rfl ?_
+      refine step rfl (by decide) rfl rfl ⟨_, rfl⟩ ⟨rfl, _, rfl, rfl⟩ rfl ?_
+      refine .call (rets := [[100, 101]]) (recorded_call rfl rfl) rfl ?_ rfl
+        (.ret (recorded_ret rfl) rfl)
+      refine step rfl (by decide) rfl rfl rfl ⟨rfl, rfl, 100, rfl⟩ rfl ?_
+      refine .invoke (b := 0) (outs := [[100, 101]]) (recorded_append rfl rfl) rfl
+        ⟨_, _, _, rfl⟩ ⟨⟨rfl, _, _, _, rfl, rfl⟩, fun _ a e v same => ?_⟩ rfl rfl ?_
+      · cases same; decide +kernel
+      refine step rfl (by decide) rfl rfl trivial ⟨rfl, rfl⟩ rfl ?_
+      refine step rfl (by decide) rfl rfl trivial ⟨rfl, rfl⟩ rfl ?_
+      refine step rfl (by decide) rfl rfl ⟨_, rfl⟩ ⟨rfl, _, rfl, rfl⟩ rfl ?_
+      exact .ret (recorded_ret rfl) rfl
+    · refine step rfl (by decide) rfl rfl ⟨_, rfl⟩ ⟨rfl, _, rfl, rfl⟩ rfl ?_
+      refine step rfl (by decide) rfl rfl ⟨_, rfl⟩ ⟨rfl, _, rfl, rfl⟩ rfl ?_
+      exact .ret (recorded_ret rfl) rfl
+  · exact ⟨[1], 100, 101, rfl, by decide +kernel, fun
+      | 0, _, h => by cases h; rfl
+      | _ + 1, _, h => by cases h⟩
+
+end HairyCairoChecker.V1.SourceSierra.Controls

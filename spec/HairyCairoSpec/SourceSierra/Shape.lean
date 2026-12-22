@@ -194,8 +194,10 @@ theorem shapes_cover : ∀ (t : Ty) (n : Nat) (w : World) (v : Val), t.flat = tr
     · simp only [SV.dens, SV.den, Term.eval, World.put_new]
   | .tup ts, n, w, v, f, h => by
     cases v <;> simp only [Ty.has, Bool.false_eq_true] at h
-    obtain ⟨s, m, le, a, b, w', old, holds, e⟩ := shapesAll_cover ts n w _ (by simpa [Ty.flat] using f) h
-    refine ⟨{ s with vals := [.tup s.vals] }, by simp only [shapes]; exact List.mem_map.mpr ⟨s, m, rfl⟩,
+    obtain ⟨s, m, le, a, b, w', old, holds, e⟩ := shapesAll_cover ts n w _ (by simpa [Ty.flat]
+      using f) h
+    refine ⟨{ s with vals := [.tup s.vals] }, by simp only [shapes]; exact List.mem_map.mpr ⟨s, m,
+      rfl⟩,
       le, ?_, b, w', old, holds, ?_⟩
     · simpa only [SV.withins, SV.within, Bool.and_true] using a
     · show [Val.tup (SV.dens w' s.vals)] = _
@@ -217,7 +219,8 @@ theorem shapesAll_cover : ∀ (ts : List Ty) (n : Nat) (w : World) (vs : List Va
     obtain ⟨r, m', le', a', b', w₂, old', holds', e'⟩ := shapesAll_cover ts s.ints w₁ vs f.2 h.2
     refine ⟨⟨r.ints, s.facts ++ r.facts, s.vals ++ r.vals⟩, by
       simp only [shapesAll]
-      exact List.mem_flatMap.mpr ⟨s, m, List.mem_map.mpr ⟨r, m', rfl⟩⟩, Nat.le_trans le le', ?_, ?_, w₂,
+      exact List.mem_flatMap.mpr ⟨s, m, List.mem_map.mpr ⟨r, m', rfl⟩⟩, Nat.le_trans le le', ?_,
+        ?_, w₂,
       fun i lt => (old i lt).trans (old' i (by omega)), ?_, ?_⟩
     · exact SV.withins_append (SV.withins_mono le' a) a'
     · simp only [List.all_append, Bool.and_eq_true]

@@ -66,7 +66,8 @@ theorem fill_user {α : Type} {rc : α} : ∀ {ts : List Nat} {us as : List α},
         simp only [List.zip_cons_cons, List.filterMap_cons, q, Bool.false_eq_true, ite_false,
           fill_user hx]
 
-theorem fill_rc {α : Type} {rc : α} : ∀ {ts : List Nat} {us as : List α}, fill p rc ts us = some as →
+theorem fill_rc {α : Type} {rc : α} : ∀ {ts : List Nat} {us as : List α},
+    fill p rc ts us = some as →
     ∀ (k t : Nat), ts[k]? = some t → isRc p t = true → as[k]? = some rc
   | [], _, _, _, _, _, h, _ => by cases h
   | t :: ts, us, as, h, k, u, e, q => by
@@ -93,14 +94,16 @@ def cellOk (fs : List Fact) : Refine.TypedFlow.Cell → Term → Bool
   | .word b, t => canonical fs t && atLeast fs (.sub (.num ((2 ^ b : Nat) - 1)) t)
   | .divisor b _, t => canonical fs t && atLeast fs (.sub (.num ((2 ^ b : Nat) - 1)) t) &&
       apart fs t
-  | .signed b, t => decide (b ≤ 128) && atLeast fs (.sub t (.num (-Refine.TypedFlow.signedBound b))) &&
+  | .signed b, t => decide (b ≤ 128) &&
+      atLeast fs (.sub t (.num (-Refine.TypedFlow.signedBound b))) &&
       atLeast fs (.sub (.num (Refine.TypedFlow.signedBound b - 1)) t)
   | .nonzero, t => apart fs t
   | .zero, t => vanishes fs t
   | .bit, t => vanishes fs t || vanishes fs (.sub t (.num 1))
   | _, _ => false
 
-theorem cellOk_sound {w : World} {fs : List Fact} (h : Holds w fs) {c : Refine.TypedFlow.Cell} {t : Term}
+theorem cellOk_sound {w : World} {fs : List Fact} (h : Holds w fs)
+    {c : Refine.TypedFlow.Cell} {t : Term}
     (ok : cellOk fs c t = true) : c.ok (Felt.ofInt (t.eval w)) := by
   cases c <;> simp only [cellOk, Bool.false_eq_true, Bool.and_eq_true, Bool.or_eq_true,
     decide_eq_true_eq] at ok <;> simp only [Refine.TypedFlow.Cell.ok]
@@ -279,7 +282,8 @@ theorem endingOk_sound {full : Prop} {H : RunContext} {w : World} {mode : Semant
   obtain ⟨sizes, ok⟩ := ok
   refine ⟨?_, ?_⟩
   · rw [← sizes, List.map_map]
-    exact List.map_congr_left fun x _ => by simp only [Function.comp, cellsDen, words, List.length_map]
+    exact List.map_congr_left fun x _ => by simp only [Function.comp, cellsDen, words,
+      List.length_map]
   · split at ok
     · next v at_ =>
       simp only [Bool.and_eq_true] at ok
@@ -291,7 +295,8 @@ theorem endingOk_sound {full : Prop} {H : RunContext} {w : World} {mode : Semant
       exact r
     · next v at_ =>
       simp only [Bool.and_eq_true, decide_eq_true_eq] at ok
-      refine ⟨.panicked (words w v), by simp only [SEnd.shownAs, at_], .panicked ok.1.1 ?_ fun fl => ?_⟩
+      refine ⟨.panicked (words w v), by simp only [SEnd.shownAs, at_],
+        .panicked ok.1.1 ?_ fun fl => ?_⟩
       · rw [selectorTerm_den]
         exact (ofInt_eq_iff.mpr (vanishes_sound k.1 ok.1.2)).trans rfl
       · have := showsWords_sound k ok.2 fl

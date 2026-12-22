@@ -346,6 +346,51 @@ theorem subRule_sound (L : Nat) : (subRule L).Sound (uintOverflowingSub L) := by
     · cases r
   · cases r
 
+/-- The cell of a signed integer of at most 128 bits, or of an unsigned one. -/
+def signedCell (fs : List Fact) (t : Term) : Bool :=
+  atLeast fs (.sub t (.num (-(2 ^ 128)))) && atLeast fs (.sub (.num (2 ^ 128 - 1)) t)
+
+theorem signedCell_sound (h : Holds w fs) {t : Term} (ok : signedCell fs t = true) :
+    asInt (Felt.ofInt (t.eval w)) = t.eval w := by
+  simp only [signedCell, Bool.and_eq_true] at ok
+  have a := atLeast_sound h ok.1
+  have b := atLeast_sound h ok.2
+  simp only [Term.eval] at a b
+  exact asInt_ofInt (by omega) (by omega)
+
+/-- `iN_diff`. -/
+def diffRule (L : Nat) : Rule := fun fs _ args => match args with
+  | [[p], [a], [b]] =>
+    if signedCell fs a && signedCell fs b then
+      some [{ facts := [.nonneg (.sub a b)], outs := [[.add p (.num 1)], [.sub a b]] },
+        { branch := 1, facts := [.nonneg (.sub (.sub b a) (.num 1))],
+          outs := [[.add p (.num 1)], [.add (.sub a b) (.num (L : Nat))]] }]
+    else none
+  | _ => none
+
+theorem diffRule_sound (L : Nat) : (diffRule L).Sound (intDiff L) := by
+  intro full H fs n args es w b outs r h _ _ rel
+  unfold diffRule at r; split at r
+  · next p a d _ =>
+    split at r
+    · next ok =>
+      cases r
+      simp only [Bool.and_eq_true] at ok
+      have va := signedCell_sound h ok.1
+      have vd := signedCell_sound h ok.2
+      obtain ⟨_, _, _, e, rel⟩ := rel
+      cases e
+      rw [va, vd] at rel
+      rcases rel with ⟨rfl, small, rfl⟩ | ⟨rfl, big, rfl⟩
+      · refine ⟨_, .head _, .plain rfl (one_fact ?_) rfl ?_⟩
+        · simp only [Fact.holds, Term.eval]; omega
+        · simp only [List.map_cons, List.map_nil, words, Term.eval, next_check]; rfl
+      · refine ⟨_, .tail _ (.head _), .plain rfl (one_fact ?_) rfl ?_⟩
+        · simp only [Fact.holds, Term.eval]; omega
+        · simp only [List.map_cons, List.map_nil, words, Term.eval, next_check]; rfl
+    · cases r
+  · cases r
+
 /-- `uN_eq`. -/
 def eqRule : Rule := fun fs _ args => match args with
   | [[a], [b]] => some [{ facts := apartFacts fs (.sub a b), outs := [] },
@@ -667,6 +712,7 @@ def ruleFor : (op : Impl) → Option { r : Rule // ∀ H, r.Sound (op.sem H) }
   | .u128Add => some ⟨_, fun _ => addRule_sound (2 ^ 128)⟩
   | .smallAdd L => some ⟨_, fun _ => addRule_sound L⟩
   | .sub L => some ⟨_, fun _ => subRule_sound L⟩
+  | .intDiff L => some ⟨_, fun _ => diffRule_sound L⟩
   | .eq => some ⟨_, fun _ => eqRule_sound⟩
   | .wideMul L => some ⟨_, fun _ => mulRule_sound L⟩
   | .divmod L => some ⟨_, fun _ => divRule_sound L L⟩

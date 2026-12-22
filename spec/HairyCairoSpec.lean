@@ -141,6 +141,14 @@ import HairyCairoSpec.Opt.Compact
 import HairyCairoSpec.Opt.Ledger
 import HairyCairoSpec.Gas.Path
 import HairyCairoSpec.Refine.AutomaticRelational
+import HairyCairoSpec.SourceSierra.CutPoint
+import HairyCairoSpec.SourceSierra.Execute
+import HairyCairoSpec.SourceSierra.Machine
+import HairyCairoSpec.SourceSierra.Operation
+import HairyCairoSpec.SourceSierra.Search
+import HairyCairoSpec.SourceSierra.Shape
+import HairyCairoSpec.SourceSierra.Symbolic
+import HairyCairoSpec.SourceSierra.Term
 import HairyCairoSpec.Target.Controls
 import HairyCairoSpec.Target.ControlsDuty
 import HairyCairoSpec.Target.ControlsEndToEnd

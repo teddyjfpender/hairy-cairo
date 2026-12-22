@@ -5,8 +5,8 @@ import HairyCairoChecker.Gas.Solve
 # The report of `hc-check source-sierra`
 
 Finds the Sierra function of each source function by its debug name, runs `check`, and describes the
-result. The names only suggest a table. `Validated` holds for the printed table, so a reader compares
-the names there. See docs/spec/24-source-to-sierra.md.
+result. The names only suggest a table. `Validated` holds for the printed table, so a reader
+compares the names there. See docs/spec/24-source-to-sierra.md.
 -/
 
 namespace HairyCairoChecker.V1.SourceSierra
@@ -47,15 +47,19 @@ structure Accepted (src : ByteArray) where
   /-- The claim. -/
   valid : Validated p md mode src table
 
+/-- The table that the names suggest. -/
+def suggested (src : ByteArray) (sierra : Json) : Except String (List (Nat × Nat)) := do
+  let (names, _) ← match Cairo.readFile src with
+    | .ok r => .ok r
+    | .error e => .error s!"the source reader refuses the file: {repr e}"
+  return tableOf names (← debugNames sierra)
+
 /-- Checks a file against an unmetered Sierra program. The exact policy is tried first. A program
 that can panic needs the one for panic results. -/
 def accept (src : ByteArray) (sierra : Json) : Except String (Accepted src) := do
   let p ← V1.Sierra.parse sierra
   let md : Meta := { gas := ← Gas.amountRows p (fun _ => pure 0) }
-  let (names, _) ← match Cairo.readFile src with
-    | .ok r => .ok r
-    | .error e => .error s!"the source reader refuses the file: {repr e}"
-  let table := tableOf names (← debugNames sierra)
+  let table ← suggested src sierra
   let run := fun mode => (check p md mode src table table).map fun ⟨v⟩ =>
     (⟨p, md, mode, table, v⟩ : Accepted src)
   match run .deterministic with

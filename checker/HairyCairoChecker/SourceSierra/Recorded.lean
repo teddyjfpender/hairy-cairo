@@ -4,11 +4,11 @@ import HairyCairoSpec.Refine.AllPaths
 /-!
 # Sierra runs whose appends are in memory
 
-The relation of `array_append` does not say that the element is in memory. The exact words of a panic
-need that. `recorded full` adds it to the accepted meaning under the proposition `full`. With
-`full := False` nothing is added, and `recorded_runs` shows that every run of the accepted meaning is
-a run of it. A claim with `full := True` speaks only about runs that record their appends, and the
-proof that the CASM does so belongs to the panic track. See docs/spec/24-source-to-sierra.md.
+The relation of `array_append` does not say that the element is in memory. The exact words of a
+panic need that. `recorded full` adds it to the accepted meaning under the proposition `full`. With
+`full := False` nothing is added, and `recorded_runs` shows that every run of the accepted meaning
+is a run of it. A claim with `full := True` speaks only about runs that record their appends, and
+the proof that the CASM does so belongs to the panic track. See docs/spec/24-source-to-sierra.md.
 -/
 
 namespace HairyCairoChecker.V1.SourceSierra
