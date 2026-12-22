@@ -411,7 +411,7 @@ artifact it checks the following.
 7. For each panic result of the 14 programs that can panic, a changed declaration is refused: the type of
    another module with the id of its new name, a second identical declaration, a name or an id changed alone, no
    name, and the two variants swapped. In each case the declarations alone already give no result type to a
-   function that returns the changed type (`AutomaticOutcome.post`). For the first two the test also checks that the
+   function that returns the changed type (`declaredPost`). For the first two the test also checks that the
    kernel still accepts the program, so only the typing gate refuses them. A new type argument inside the name,
    with its id, must be accepted.
 8. An artifact that proposes its own gas amounts is refused, although the typing gate accepts it. This

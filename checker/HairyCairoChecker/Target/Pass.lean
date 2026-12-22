@@ -47,7 +47,7 @@ def wrapped (p : V1.Sierra) (mode : Semantic.Mode) (f : SFunc) (t : Nat) : Optio
     if (Automatic.domain p t).isSome then none
     else (Automatic.successLayout p t).map fun x => x.1.cells.length
   | .family =>
-    match AutomaticOutcome.post p f with
+    match Typing.declaredPost p f with
     | some (.result id data _) | some (.panicking _ (some (id, data))) => if id = t then some data.cells.length else none
     | _ => none
 
@@ -98,7 +98,7 @@ the contents are not compared. So the claims below are made for programs without
 def clear (p : V1.Sierra) (mode : Semantic.Mode) : Bool :=
   p.funcs.all fun f => match mode with
     | .deterministic => (Automatic.outputDomains p f).any (·.all (·.cells.all (!opaqueCell ·)))
-    | .family => (AutomaticOutcome.post p f).any fun
+    | .family => (Typing.declaredPost p f).any fun
       | .payload => true
       | .ordinary ts => ts.all (·.cells.all (!opaqueCell ·))
       | .result _ t _ => t.cells.all (!opaqueCell ·)

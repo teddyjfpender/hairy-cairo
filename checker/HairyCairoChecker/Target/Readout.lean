@@ -48,7 +48,7 @@ def admits (p : V1.Sierra) (mode : Semantic.Mode) (f : SFunc) (o : Outcome) : Bo
   match mode, o with
   | .deterministic, .success vs => (Automatic.outputDomains p f).any fun ts => decide (Typed ts vs)
   | .deterministic, _ => false
-  | .family, o => (AutomaticOutcome.post p f).any fun goal => decide (goal.Admit o)
+  | .family, o => (Typing.declaredPost p f).any fun goal => decide (goal.Admit o)
 
 theorem admits_iff {p : V1.Sierra} {mode : Semantic.Mode} {f : SFunc} {o : Outcome} :
     admits p mode f o = true ↔ Typing.Allowed p f o mode := by
@@ -225,7 +225,7 @@ theorem family_sizes {goal : Post} {o : Outcome} (fits : goal.Admit o) (x : Felt
 def shapes (p : V1.Sierra) (mode : Semantic.Mode) (f : SFunc) : Option (List Nat) :=
   match mode with
   | .deterministic => (Automatic.outputDomains p f).map (·.map (·.cells.length))
-  | .family => (AutomaticOutcome.post p f).map familySizes
+  | .family => (Typing.declaredPost p f).map familySizes
 
 /-- The decoded types and the declared sizes agree. -/
 def shapesOk (p : V1.Sierra) (mode : Semantic.Mode) (f : SFunc) : Bool :=

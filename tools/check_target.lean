@@ -241,7 +241,7 @@ def repriced (p : V1.Sierra) (c t : Json) (table : Gas.Costs) (md : Meta) : Exce
 
 /-- **Panic results with another declaration.** The typing gate reads the result types from the
 declarations, so each of these must be refused, for every panic result of the program. The refusal must
-come from the declarations: `post` reads no code and gives nothing for a function that returns
+come from the declarations: `declaredPost` reads no code and gives nothing for a function that returns
 the changed type. In the first two the kernel still accepts the program.
 
 1. The result type of another module, with the identifier that belongs to that name.
@@ -281,7 +281,7 @@ def redeclared (p : V1.Sierra) (c : V1.Casm) (t : Cert) (md : Meta) : Except Str
       ("swapped variants", put { d with args := d.args.take 1 ++ (d.args.drop 1).reverse })]
     for (what, q) in changes do
       if (Typing.check q c t md).isOk then throw s!"{name}: {what} was accepted"
-      if q.funcs.any fun f => f.rets.contains id && (AutomaticOutcome.post q f).isSome then
+      if q.funcs.any fun f => f.rets.contains id && (Typing.declaredPost q f).isSome then
         throw s!"{name}: {what}: the declarations still give a result type"
       count := count + 1
     let label := family ++ "(another::Type,)>"
