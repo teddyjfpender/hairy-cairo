@@ -308,8 +308,8 @@ theorem caller_trace {u : Registers} (h : i.1 < 2) (legal : l.Legal pair.words.l
     (trace : Run mem n (pairEntry.start pair i l) u)
     (out : ¬ InRange l.base pair.words.length u.pc) :
     ∃ k t, k ≤ n ∧ Accepts (direct pairEntry) pair i l mem k t ∧ Run mem (n - k) t u :=
-  direct_part (e := pairEntry) (f := pairBounds) legal (by decide) (Nat.le_refl 1) (pair_forward h) total
-    cells trace out fun _ => nofun
+  direct_part (e := pairEntry) (f := pairBounds) legal (by decide) (Nat.le_refl 1) (pair_forward h)
+    total cells trace out fun _ => nofun
 
 /-- A return address inside the code is not legal: the call would seem finished too early. -/
 theorem inner_return : ¬ (Placement.mk 20 40 33 22 60).Legal pair.words.length 1 1 := by

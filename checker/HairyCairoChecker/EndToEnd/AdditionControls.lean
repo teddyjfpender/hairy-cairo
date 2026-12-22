@@ -1,0 +1,174 @@
+import HairyCairoChecker.EndToEnd.Addition
+
+/-!
+# Refusals on real code
+
+The words are those of the accepted `u8` artifact, or differ in one word. Every example runs a
+concrete memory through `Casm.Step`, in the frame of a caller: the return address lies below the
+code, and the saved `fp` is another word. The claim must fail when the range-check rule, a word, the
+entry table, the reader or the price is wrong.
+-/
+
+namespace HairyCairoChecker.EndToEnd.Addition
+
+open HairyCairoSpec HairyCairoSpec.Casm HairyCairoSpec.Refine HairyCairoSpec.Source
+open HairyCairoSpec.EndToEnd HairyCairoSpec.Source.Addition
+open HairyCairoChecker HairyCairoChecker.V1 HairyCairoChecker.Source
+
+/-- The caller returns to word 5 and has its frame at 36. Range checks start at 128. -/
+def caller : Placement := ⟨10, 41, 36, 5, 128⟩
+
+/-- The code of the `u8` receipt with the entry table of its certificate. -/
+def compiled : Artifact := ⟨CompiledAdd.words 256 false, [0]⟩
+
+/-- Every `u8` receipt is about this artifact. -/
+theorem compiled_eq {bytes : ByteArray} {version : Upstream} {p : V1.Sierra} {c : V1.Casm}
+    {cert : Cert} (v : AddTranslation.Verified version 8 bytes p c cert) :
+    artifact c cert = compiled := by
+  have h : CompiledAdd.ValidLayout p c cert v.r v.f 256 false = true := v.layout
+  simp only [CompiledAdd.ValidLayout, Bool.and_eq_true, decide_eq_true_eq] at h
+  simp [artifact, compiled, h.1.1.2, v.function.2.2.1]
+
+-- Follow the machine to the return address.
+private def follow (mem : Memory) (halt : Nat) :
+    (n : Nat) → (s : Registers) → Option {t // RunS mem (fun x => x.pc ≠ halt) n s t}
+  | 0, s => some ⟨s, .done s⟩
+  | n + 1, s => if h : s.pc ≠ halt then do
+      let ⟨u, st⟩ ← Automatic.hop mem s
+      let ⟨t, run⟩ ← follow mem halt n u
+      return ⟨t, .step h st run⟩
+    else none
+
+private def store (cells : List Felt) : Memory := fun a => some (cells[a]?.getD 0)
+
+private def back : Registers := ⟨5, 47, 36⟩
+
+-- Checks one memory. Everything that `Accepts` asks for is recomputed except the rule.
+private def shows (e : Entry (Input 8)) (b : Artifact) (i : Input 8) (cells : List Felt) (n : Nat)
+    (o : Outcome) : Bool :=
+  (((direct e).cells b i caller).all fun c => decide (store cells c.1 = some c.2)) &&
+    match follow (store cells) 5 n (e.start b i caller) with
+    | some ⟨t, _⟩ => decide (t = back ∧ ((direct e).read b i caller (store cells) n t).2.1 = o)
+    | none => false
+
+private theorem shows_accepts {e : Entry (Input 8)} {b : Artifact} {i : Input 8}
+    {cells : List Felt} {n : Nat} {o : Outcome} (known : e.index i < b.entries.length)
+    (h : shows e b i cells n o = true)
+    (rule : RangeRule (store cells) (e.pointer i) (e.start b i caller) back) :
+    ∃ k : Usage Counter, k .steps = n ∧ Shows (direct e) b i caller (store cells) [] o k := by
+  simp only [shows, Bool.and_eq_true, List.all_eq_true, decide_eq_true_eq] at h
+  obtain ⟨load, h⟩ := h
+  split at h
+  · rename_i t run _
+    obtain ⟨rfl, out⟩ := of_decide_eq_true h
+    have acc : Accepts (direct e) b i caller (store cells) n back :=
+      ⟨fun _ => rfl, load, run, rfl, rule⟩
+    refine ⟨_, ?_, .ran (by simp only [direct, known, ite_true]) acc
+      ((Prod.ext ?_ (Prod.ext out rfl) :
+        (direct e).read b i caller (store cells) n back = ([], o, _)))⟩
+    all_goals
+      simp only [direct, Entry.show]
+      split <;> rfl
+  · cases h
+
+-- Code at 10, the frame of the call at 36, and one checked cell at 128.
+private def layout (ws : List Int) (x y : Felt) (frame : List Felt) (checked : Felt) : List Felt :=
+  let head := List.replicate 10 0 ++ ws.map Felt.ofInt ++ [0, 0] ++ [128, x, y, 36, 5] ++ frame
+  head ++ List.replicate (128 - head.length) 0 ++ [checked]
+
+private theorem segment {cells : List Felt} {o : Nat}
+    (checked : (cells[128]?.getD 0).val < 2 ^ 128) (pointer : cells[36]?.getD 0 = 128)
+    (returned : cells[44]?.getD 0 = 129) :
+    RangeRule (store cells) (some (⟨.fp, -5⟩, 3)) ⟨o, 41, 41⟩ back := by
+  have a : (128 : Felt).val = 128 := by decide
+  have b : (129 : Felt).val = 129 := by decide
+  intro cell q eq
+  cases eq
+  refine ⟨128, congrArg some pointer, by rw [a]; decide, ?_⟩
+  intro Q hQ
+  have : Q = 129 := Option.some.inj (hQ.symm.trans (congrArg some returned))
+  subst this
+  rw [a, b]
+  refine ⟨by decide, by decide, fun k lo hi v hv => ?_⟩
+  have : k = 128 := by omega
+  subst this
+  cases hv
+  exact checked
+
+private theorem legal {b : Artifact} (h : b.words.length = 24) {e : Entry (Input 8)} {i : Input 8}
+    (args : (e.args i).length = 3) (room : e.room i = 6) : (direct e).fits b i caller := by
+  constructor <;> simp only [h, args, room, caller] <;> decide
+
+private theorem refuse {bytes : ByteArray} {A : Interface (Input 8) Request Reply}
+    {e : Entry (Input 8)} {b : Artifact} {i : Input 8} {cells : List Felt} {n : Nat} {o : Outcome}
+    (known : e.index i < b.entries.length) (fits : (direct e).fits b i caller)
+    (h : shows e b i cells n o = true)
+    (rule : RangeRule (store cells) (e.pointer i) (e.start b i caller) back)
+    {print : Input 8 → Usage Counter} (bad : o ≠ answer 8 i ∨ print i .steps < n) :
+    ¬ Correct A (within allowance) Outcome.Settled
+      (tariff ((model 8).map observe) fun i _ => print i) (direct e) bytes b := by
+  intro correct
+  obtain ⟨k, steps, run⟩ := shows_accepts known h rule
+  obtain ⟨-, _, ⟨src, rfl⟩, cost⟩ := correct.sound (tr := []) trivial fits run
+  have right := (source_iff.mp src).2
+  have le : k .steps ≤ print i .steps := cost .steps
+  rcases bad with bad | bad
+  · exact bad right
+  · omega
+
+variable {bytes : ByteArray}
+
+/-- **The range-check rule is needed.** Without it the prover takes the overflow branch for
+`255 + 0` and shows a wrong sum. So the claim depends on `air.range_check`. -/
+theorem needs_rule (A : Interface (Input 8) Request Reply) :
+    ¬ Correct A (within allowance) Outcome.Settled (printed 8)
+      (direct { entry 8 with pointer := fun _ => none }) bytes compiled :=
+  refuse (i := (⟨255, by decide⟩, ⟨0, by decide⟩)) (n := 9)
+    (cells := layout compiled.words 255 0 [0, 255, -1, 129, -1, 1] (-1))
+    (o := ⟨.returned [-1, 1], 0⟩) (by decide) (legal rfl rfl rfl)
+    (by decide +kernel) (by intro _ _ h; cases h) (.inl (by decide +kernel))
+
+/-- The ordinary branch stores the flag as an immediate. Here it is 1 instead of 0. -/
+def wrongFlag : Artifact := { compiled with words := compiled.words.set 16 1 }
+
+/-- One changed word that reports an overflow for `0 + 0`. -/
+theorem wrong_word (A : Interface (Input 8) Request Reply) :
+    ¬ Correct A (within allowance) Outcome.Settled (printed 8) (direct (entry 8)) bytes
+      wrongFlag :=
+  refuse (i := (⟨0, by decide⟩, ⟨0, by decide⟩)) (n := 8)
+    (cells := layout wrongFlag.words 0 0 [1, Felt.ofInt (2 ^ 128 - 256), 0, 129, 0, 1]
+      (Felt.ofInt (2 ^ 128 - 256))) (o := ⟨.returned [0, 1], 0⟩) (by decide) (legal rfl rfl rfl)
+    (by decide +kernel) (segment (by decide +kernel) (by decide +kernel) (by decide +kernel))
+    (.inl (by decide +kernel))
+
+/-- An entry table without the function. The host refuses, and the source does not. -/
+theorem dropped_entry (A : Interface (Input 8) Request Reply) :
+    ¬ Correct A (within allowance) Outcome.Settled (printed 8) (direct (entry 8)) bytes
+      { compiled with entries := [] } := by
+  intro h
+  have := h.refusal (i := (⟨0, by decide⟩, ⟨0, by decide⟩)) (o := ⟨.refused [], 0⟩)
+    (k := fun _ => 0) rfl
+  exact absurd (source_iff.mp this).2 (by decide +kernel)
+
+/-- A reader that expects two cells sees the wrong shape. -/
+theorem wrong_shape (A : Interface (Input 8) Request Reply) :
+    ¬ Correct A (within allowance) Outcome.Settled (printed 8)
+      (direct { entry 8 with width := fun _ => 2 }) bytes compiled :=
+  refuse (i := (⟨0, by decide⟩, ⟨0, by decide⟩)) (n := 8)
+    (cells := layout compiled.words 0 0 [1, Felt.ofInt (2 ^ 128 - 256), 0, 129, 0, 0]
+      (Felt.ofInt (2 ^ 128 - 256))) (o := ⟨.malformed, 0⟩) (by decide) (legal rfl rfl rfl)
+    (by decide +kernel) (segment (by decide +kernel) (by decide +kernel) (by decide +kernel))
+    (.inl (by decide +kernel))
+
+/-- The printed bound is tight: eight instructions do not suffice for `255 + 1`. -/
+theorem tight (A : Interface (Input 8) Request Reply) :
+    ¬ Correct A (within allowance) Outcome.Settled
+      (tariff ((model 8).map observe) fun _ _ => fun | .steps => 8 | .rangeChecks => 1)
+      (direct (entry 8)) bytes compiled :=
+  refuse (i := (⟨255, by decide⟩, ⟨1, by decide⟩)) (n := 9)
+    (cells := layout compiled.words 255 1 [0, 256, 0, 129, 0, 1] 0)
+    (o := answer 8 (⟨255, by decide⟩, ⟨1, by decide⟩)) (by decide) (legal rfl rfl rfl)
+    (by decide +kernel) (segment (by decide +kernel) (by decide +kernel) (by decide +kernel))
+    (.inr (by decide))
+
+end HairyCairoChecker.EndToEnd.Addition

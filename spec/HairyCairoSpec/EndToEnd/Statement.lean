@@ -9,8 +9,9 @@ accepted run of the artifact shows a behaviour of the source at an allowed cost,
 input and placement an accepted run exists. `EndToEnd` is the form a receipt proves and that
 composes with earlier passes. `EndToEnd.correct` and `Correct.endToEnd` relate the two.
 
-Every memory counts, so no hint and no honest prover is assumed. The only premise about the
-outside world is the interface `A`. See docs/spec/19-end-to-end.md.
+Every memory counts, so no hint and no honest prover is assumed. The premises about the outside
+world are the interface `A`, the `rules` of the platform, and that `Casm.Step` describes the machine
+(`Accepts`). See docs/spec/19-end-to-end.md.
 -/
 
 namespace HairyCairoSpec.EndToEnd
@@ -43,8 +44,11 @@ structure Platform (P I Q R O K L : Type) where
 
 variable {P P' P'' I Q R O K L : Type}
 
-/-- The proof system accepts this memory with a run of `n` steps that ends in `t`. Memory is
-total, as in the AIR. `Casm.Memory.fill` extends any partial run. -/
+/-- An accepted run: `Casm.Step` leads to `t` in `n` steps, with the public cells and the rules. Memory is total, as in the AIR. `RunS.fill` extends any partial run.
+
+This is weaker than acceptance by the AIR. `Casm.Step` has no successor for a wrapped address or a
+malformed instruction, and the AIR may have one. A claim says nothing about such proofs, unless a
+platform excludes them (chapter 19, section 19.7). -/
 structure Accepts (m : Platform P I Q R O K L) (b : P) (i : I) (l : L) (mem : Memory) (n : Nat)
     (t : Registers) : Prop where
   /-- Every cell has some value. -/

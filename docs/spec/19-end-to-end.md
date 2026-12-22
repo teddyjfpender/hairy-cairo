@@ -2,21 +2,26 @@
 
 This chapter defines one claim about a source program and its compiled artifact:
 
-> Against every host that respects a printed interface, every run of the artifact that the proof
-> system accepts shows a behaviour of the source at an allowed cost. At every input and placement
-> such a run exists, and it ends in a return, a panic, an exhaustion reported by the host or a
-> refusal.
+> Against every host that respects a printed interface, every **accepted run** of the artifact shows a
+> behaviour of the source at an allowed cost. At every input and placement such a run exists, and it
+> ends in a return, a panic, an exhaustion reported by the host or a refusal.
+
+An accepted run is a run of [`Casm.Step`](../../spec/HairyCairoSpec/Casm/Step.lean) in a total memory
+with the public cells, which also satisfies the listed `rules` (`Accepts`). It is **not** the same as a
+proof that the AIR accepts. `Casm.Step` has no successor for a wrapped address or a malformed
+instruction, and the AIR may have one. A claim says nothing about such proofs (19.7).
 
 The Lean definition is `Correct` in
 [Statement.lean](../../spec/HairyCairoSpec/EndToEnd/Statement.lean). It answers section 1 of
 [issue #46](https://github.com/teddyjfpender/hairy-cairo/issues/46).
 
 **Status.** The definitions, the theorems in 19.5, the linking theorem in 19.8 and the controls in
-19.9 are proved. One concrete platform exists: `direct` starts a single function without gas or
-system calls (19.7). A two-instruction function is proved on it. Linking is proved for any host and
-exercised on test contracts of one instruction. No compiler receipt in this repository is an
-instance yet, no Starknet platform or host is defined, and no release count changes. The statement
-therefore does not make any current artifact “end-to-end validated”.
+19.9 are proved. One concrete platform exists: `direct` observes one call of one function, without gas
+or system calls (19.7). The first compiler receipt is an instance: unsigned addition at five widths,
+compiled by Cairo 2.22.0. Linking is proved for any host and exercised on test contracts of one
+instruction. Not done: a Starknet platform or host, programs with calls or loops, and an AIR step
+relation. The instance is conditional on `air.range_check` and on `Casm.Step`. No release count
+changes, and no artifact is “end-to-end validated”.
 
 ## 19.1 Modules
 
@@ -29,9 +34,12 @@ therefore does not make any current artifact “end-to-end validated”.
 | [`EndToEnd/Arrival`](../../spec/HairyCairoSpec/EndToEnd/Arrival.lean) | From a padded trace and a partial memory to an accepted run |
 | [`EndToEnd/Closed`](../../spec/HairyCairoSpec/EndToEnd/Closed.lean) | Existing receipts for programs without requests, seen as open programs, and printed tariffs |
 | [`EndToEnd/Forward`](../../spec/HairyCairoSpec/EndToEnd/Forward.lean) | A control-flow check for code without calls and backward jumps, proved for every memory |
-| [`EndToEnd/Direct`](../../spec/HairyCairoSpec/EndToEnd/Direct.lean) | The platform that starts one function directly, and the claim from local facts |
+| [`EndToEnd/Enabled`](../../spec/HairyCairoSpec/EndToEnd/Enabled.lean) | From the meaning of an instruction to a step of the machine, at any address |
+| [`EndToEnd/Direct`](../../spec/HairyCairoSpec/EndToEnd/Direct.lean) | The platform for one call of one function, and the claim from local facts |
 | [`EndToEnd/Link`](../../spec/HairyCairoSpec/EndToEnd/Link.lean) | Contracts that call each other behind one host, and the claim about the whole system |
 | [`EndToEnd/Controls`](../../spec/HairyCairoSpec/EndToEnd/Controls.lean), [`EndToEnd/DirectControls`](../../spec/HairyCairoSpec/EndToEnd/DirectControls.lean), [`EndToEnd/LinkControls`](../../spec/HairyCairoSpec/EndToEnd/LinkControls.lean) | Positive and negative examples, checked by `make lean` |
+| [`checker/EndToEnd/Receipt`](../../checker/HairyCairoChecker/EndToEnd/Receipt.lean) | From an artifact that the receipt checker accepts to the claim |
+| [`checker/EndToEnd/Addition`](../../checker/HairyCairoChecker/EndToEnd/Addition.lean), [`AdditionRun`](../../checker/HairyCairoChecker/EndToEnd/AdditionRun.lean), [`AdditionControls`](../../checker/HairyCairoChecker/EndToEnd/AdditionControls.lean) | The instance for compiled unsigned addition, its accepted runs, and refusals |
 
 ## 19.2 What is observed
 
@@ -111,13 +119,13 @@ opt-in contract `starknet_os.syscall_gas`, and the assumption that replies come 
 | `refuses` | Invocations the host turns away, with the reported outcome | Host contract |
 | `fits` | Allowed placements | Loader, as public input |
 | `start` | Entry registers | Public input of the proof |
-| `cells` | Code, the return instruction after it, the price pointer, arguments, the saved frame and the padding at `halt` | Public memory of the proof |
+| `cells` | Code, arguments and the saved frame. A Starknet platform also needs the return instruction after the code and the price pointer. | Public memory of the proof |
 | `halt` | Final program counter | Public input of the proof |
 | `rules` | Facts that hold for **every** prover, such as range checks and the bound on trace length | AIR and builtin contracts. Each clause needs its own row in [chapter 2](02-trust-base.md). |
 | `read` | The trace, outcome and counters shown by a finished run | A definition. It needs differential tests against 2.22.0. |
 
-`cells` must contain the return instruction after the code. Programs that call the runtime helper
-execute that word, and otherwise the prover would choose it (`starknet_os.program_tail`).
+Programs that call the runtime helper execute the word after the code. A platform for them must put it
+into `cells`, or the prover would choose it (`starknet_os.program_tail`).
 
 `Accepts` requires a total memory with the public cells, a run of `Casm.Step` up to the first arrival
 at `halt`, and `rules`. `Shows` is what the reader reports for such a run, or the refusal. The three
@@ -176,28 +184,67 @@ decided.
 
 ### The direct platform
 
-`direct` runs one function from its entry. Its artifact is the list of bytecode words. `Entry` is
-the calling convention, which the verifier fixes: entry offset, argument cells, result width, cells
-of the range-check pointer, placement, and the reading of the result.
+`direct` covers the extent of one call: from the entry point to the first arrival at the return address.
+Who calls does not matter. The entry code of the 2.22.0 runner uses a frame like this one: a `call`
+wrote the caller's `fp` and the return address, and the return address lies before the function's code.
+
+The artifact is the list of words **and the table of entry points**, both compiler output. `Entry` is
+the calling convention, which the verifier fixes: the position of the function in the program, argument
+cells, result width, cells of the range-check pointer, stack space, and the reading of the result. The
+reader and the counters see the invocation and the received range-check pointer.
 
 | Field | Value |
 | --- | --- |
-| `cells` | Code, arguments, saved frame and `jmp rel 0` at the return address |
+| `fits` | `Placement.Legal`: code, frame and range-check segment in this order, below `2^63`, and a return address outside the code. The saved `fp` and the return address are independent and otherwise free. The claim covers **every** legal placement. |
+| `cells` | Code, arguments, the caller's `fp` and the return address |
 | `rules` | `RangeRule` only |
 | `read` | Result cells below the final `ap`, the step count, and the range-check cells between both pointers. An unexpected shape is `malformed`. |
-| `refuses` | Never |
+| `refuses` | A function that is not in the entry table. The source must refuse it too (`dropped_entry`). |
 
-`direct_receipt` derives the claim from two facts about accepted memories: each ends with cells that
-the source allows within the printed price, and one exists. `direct_real` builds the second from
-any run through the body, because checked code never reads the halting loop.
+`Accepts.returns` shows that every accepted run is the body followed by one `ret` of its own frame.
+`direct_part` connects this to a longer execution: any trace that enters the function in such a frame
+and later is outside the code contains an accepted run of the call, if the range rule holds for it.
 
 Limits of this platform:
 
-- One placement per invocation. A proof for another load address needs another `Entry`.
-- The word after the code is not loaded. Programs that call the runtime helper there are out of
-  scope, and `forward` refuses them.
-- Steps are bounded, not exact. The printed bound is the longest path.
+- The caller is not verified. That it passes the right arguments and reads the result correctly is a fact
+  about the caller's code.
+- `RangeRule` holds for an entry function whose range-check pointers are the public bounds of the
+  segment. It is not justified for an inner call.
+- The order of the segments is fixed. A frame below the code is not covered.
+- The word after the code is not public. Programs that call the runtime helper there are out of scope,
+  and `forward` refuses them.
+- Steps are bounded, not exact. The printed bound is the longest path. Steps of the caller are not
+  counted.
 - No gas, system calls or Starknet entry points.
+
+### The first instance
+
+`Addition.endToEnd` states the claim for the source
+`fn main(x: uN, y: uN) -> (uN, bool) { x.overflowing_add(y) }` with N in 8, 16, 32, 64 and 128.
+`Addition.runs` gives the same in plain words. `through_sierra` and `through_lir` obtain it by
+composition with the existing passes. Its premises are:
+
+| Premise | Kind |
+| --- | --- |
+| `AddTranslation.Verified`: the receipt for these source bytes, Sierra, CASM and certificate | Decided by `verify` |
+| `Extra`: the range-check segment check passed, and the signature puts the pointer in the expected cell | Decided from the artifacts |
+| `RangeRule`, inside `direct` | Assumed for every prover, contract `air.range_check` |
+| `Casm.Step` describes the machine, inside `Accepts` | Assumed for every prover. See the open rows below. |
+
+No premise holds only for an honest run. `Automatic.Run` assumes where a run goes, how far `ap` moves
+and that range checks hold. `backend` derives these facts from the public cells, `forward` and
+`RangeRule`. Existence is proved by building a memory at each placement (`image`).
+The generic theorem `receipt` takes one accepted run with the expected cells, `honest`, as an obligation.
+For addition it is discharged.
+
+### Comparison with the 2.22.0 VM
+
+[check_end_to_end.py](../../tools/check_end_to_end.py) compiles the five programs with upstream and
+runs them. Lean decides the conditions of `Accepts` and evaluates `Platform.read` on a memory in the
+frame of the runner. Values, steps, range checks and program counters must agree. Wrong branches, wrong
+placements, changed cells, a changed word and a changed entry point must be refused. The runner's
+report contains no memory, so the script lays out its own.
 
 ### Parts of the bridge
 
@@ -208,14 +255,14 @@ of fixed length with a given initial state, final `pc` and final `ap`. The step 
 | Part | Status |
 | --- | --- |
 | Total memory | Required by `Accepts`. `RunS.fill` proves that every partial run extends to one. A partial memory could otherwise leave the result cell unset (`partial_memory`). |
-| Fixed trace length | `Run.arrives`: if `halt` holds `jmp rel 0`, a trace ending there is a run up to its first arrival with the same registers. |
-| Range checks | `RangeRule`, in `rules`. This is the opt-in contract `air.range_check` of [chapter 2](02-trust-base.md), stated on the cells of the entry convention. |
+| Fixed trace length | `direct_part` cuts one call out of a longer trace. For a platform whose `halt` holds `jmp rel 0`, `Run.arrives` turns a trace that ends there into a run up to its first arrival. |
+| Range checks | `RangeRule`, in `rules`. This is the opt-in contract `air.range_check` of [chapter 2](02-trust-base.md), stated on the cells of the entry convention, with all four clauses. |
 | Control flow | For forward code `forward` settles it. `Accepts.returns`: every accepted run is the body followed by one `ret` of its own frame. Code with calls, loops or jump tables is **open** (chapter 21). |
 | Field addresses | **Open.** `Step` uses natural numbers, so an address below zero has no meaning (`addr_below`), while the AIR wraps around. A platform must exclude this through `fits`, for register offsets, and through a proof about the code, for pointers that the prover supplies. |
 | Malformed instructions | **Open.** The AIR semantics leaves the next state of some malformed instructions unconstrained. `Step` has no successor (`jump_undefined`). A platform needs a proof that every accepted run stays in the loaded code. `forward` gives it for `Step` runs. A statement about the AIR itself also needs an AIR step relation, which this repository does not have. |
 
 In both open cases `Step` accepts fewer runs than the AIR. Until they are closed, a claim over `Step`
-does not cover every proof that the AIR accepts. Existing receipts use the same `Step`. Their premise
+does not cover every proof that the AIR accepts. This holds for the instance above too. Existing receipts use the same `Step`. Their premise
 that the run stays in the checked code already excludes the second case, but it is a premise.
 
 ## 19.8 Linking
@@ -230,7 +277,7 @@ deployed classes. An invocation `I` names a frame: contract, entry point, argume
 
 | Field | What it says |
 | --- | --- |
-| `child` | The frame that a request starts, or none if the host answers by itself |
+| `child` | The frame that a request starts **and the world it starts in**, or none if the host answers by itself |
 | `serve` | The host's own answer and the new world |
 | `reply` | What the caller is told about a finished callee |
 | `commit` | The world after a frame. A failed frame must give back the world at its entry (`Runs.rollback`). |
@@ -239,11 +286,18 @@ deployed classes. An invocation `I` names a frame: contract, entry point, argume
 frames below it. A callee sees the writes of its caller, and the caller goes on in the world the callee
 leaves. Re-entrant calls are therefore included.
 
+`child` returns a world because a request can change it before the callee runs. In the 2.22.0 runner,
+`deploy` registers the address before the constructor starts and removes it if the constructor fails.
+`deploys` shows that the order is observable: a constructor that is called back succeeds only
+if its address is already known.
+
 The host is a **definition to review and test**, not a consequence. A wrong host gives a true theorem
 about a wrong system (`trusts_commit`).
 
 ### The theorem
 
+Each contract `j` has its own invocation type `X j` and its own claim. `cls` and `arg` say which contract a
+frame runs and with which invocation, so no contract has to prove anything about the frames of another.
 `Correct.link` has these premises, where `A j` is the interface of contract `j`:
 
 | Premise | Meaning | What happens without it |
@@ -258,6 +312,9 @@ Each control refutes the **conclusion**, not only the premise. The result is `Li
 - `sound`: whatever the provers of all frames do, the outcome and the final world are those of a linked
   source run, the total cost is allowed, and the outcome is settled.
 - `provable`: every frame in every world has a complete run in which all frames are accepted.
+
+Two runs of the same frame may have different placements. `sound` covers any allowed placement of each
+run, and `provable` holds for every choice of one placement per frame.
 
 `link_preserves` states the same without costs as `Preserves` between two linked systems, so it composes
 with other passes. There a system is stuck if some frame is stuck against an allowed host or if no
@@ -334,8 +391,10 @@ These are in [DirectControls.lean](../../spec/HairyCairoSpec/EndToEnd/DirectCont
 | `stuck_pass`, `wrong_pass` | Refused: the lower program is stuck, or returns another word, on one input |
 | `fork_forward`, `fork_refused` | The control-flow check accepts a branch, and refuses each wrong entry of its table |
 | `shapes_refused` | Refused: an endless loop, a call, a jump through memory and a jump out of the code |
-| `copy_receipt` | The whole claim holds on `direct` for a two-instruction function |
-| `copy_dearer`, `copy_unpadded` | Refused: a printed bound one step too low, and a memory without the halting loop |
+| `pair_receipt` | The whole claim holds on `direct` for a program with two functions, at every legal placement |
+| `caller_frame`, `caller_trace` | The claim covers a frame with a return address below the code and another saved `fp`, also inside a longer trace |
+| `pair_dearer`, `inner_return` | Refused: a printed bound one step too low, and a return address inside the code |
+| `swapped_entries`, `dropped_entry` | Refused: the right code with a wrong entry table |
 
 These are in [LinkControls.lean](../../spec/HairyCairoSpec/EndToEnd/LinkControls.lean). Section 19.8
 explains the `needs_` theorems.
@@ -347,6 +406,16 @@ explains the `needs_` theorems.
 | `needs_closed`, `needs_gas_bound`, `needs_exact_gas`, `needs_live_callee`, `needs_measure` | Refused: one premise is dropped, and the linked claim is false |
 | `trusts_commit` | Accepted with a host that keeps the writes of a failed frame. The final storage is wrong. |
 | `reentrant` | Refused: an interface that promises two equal reads around a call. The callee re-enters and writes. |
+| `deploys` | A constructor that is called back succeeds exactly if its address is registered before it runs |
+
+These use the words of the accepted `u8` artifact and are in
+[AdditionControls.lean](../../checker/HairyCairoChecker/EndToEnd/AdditionControls.lean).
+
+| Theorem | Expected result |
+| --- | --- |
+| `needs_rule` | Refused: without `RangeRule` the prover reports an overflow for `255 + 0` |
+| `wrong_word`, `dropped_entry` | Refused: one changed immediate, and a missing entry point |
+| `wrong_shape`, `tight` | Refused: a reader of two cells, and a bound of eight steps |
 
 ## 19.10 Relation to other work
 
@@ -371,15 +440,16 @@ These need the repository owner. The statement works with either answer, except 
 1. Which reference tariff bounds the printed one? Proposed: the prices of upstream 2.22.0.
 2. Which sequencer version is the authority for calls between contracts?
 3. Is `Host.V1` corrected, or kept as a model of one workload?
-4. May the first instance rely on the opt-in contract `air.range_check`? If not, it has to wait for a
-   proof of that contract.
+4. The first instance relies on the opt-in contract `air.range_check`. May a release claim do the same? If
+   not, it has to wait for a proof of that contract.
 
 ## 19.12 Reproduce
 
 ```sh
-make lean
+make lean rs
 make audit-axioms
 make lint-structure
+python3 tools/check_end_to_end.py rs/target/release/hc-oracle
 ```
 
 ## References
