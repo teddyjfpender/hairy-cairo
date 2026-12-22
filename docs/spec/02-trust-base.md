@@ -388,7 +388,7 @@ append. A function that receives an owned array cannot be accepted under
 these contracts in any case: it may be the root of a run, and then no
 allocation of the run backs its argument.
 
-Measured on both releases with `hc-check/ownership/v6` receipts (coverage regenerated with this checker, gate
+Measured on both releases with `hc-check/ownership/v7` receipts (coverage regenerated with this checker, gate
 views from `check_release_coverage.gaps_both`, so without the
 policy-independent native replay step). Line counts are totals, with the
 reference and native routes in parentheses:
