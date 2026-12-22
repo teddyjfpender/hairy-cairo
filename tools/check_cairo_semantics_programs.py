@@ -2,8 +2,10 @@
 
 `program` writes a well-typed unit in the fragment of the Lean reader. It mixes operators without
 parentheses, blocks that change a variable which a sibling reads, structs in any field order,
-`match`, `if let`, `?`, loops with a bound, `ref` arguments and conversions. `mutant` changes one
-token of a text, which gives mostly illegal programs. Everything follows from the seed.
+`match`, `if let`, `?`, loops with a bound, `ref` arguments and conversions. `items` writes a unit
+whose declarations may collide with each other, with a derived `impl` or with corelib names, and may
+break the rules of attributes. `mutant` changes one token of a text, which gives mostly illegal
+programs. Everything follows from the seed.
 """
 
 from __future__ import annotations
@@ -353,6 +355,50 @@ class Program:
 
 def program(rng):
     return Program(rng).text()
+
+
+# Names with a meaning before a file declares anything: the prelude, `core` and the rest.
+KNOWN = ("core", "assert", "panic", "array", "starknet", "integer", "Array", "Span", "Box", "Panic",
+         "PanicResult", "OptionTrait", "ResultTrait", "Into", "TryInto", "Copy", "Drop", "PartialEq",
+         "Destruct", "Add", "Not", "Clone", "Default", "u256", "main", "WideMul", "eq", "Self_")
+
+
+def items(rng):
+    """A unit with random declarations. Its bodies are legal unless a name means something else."""
+    derives = ("Copy", "Drop", "PartialEq")
+    pool = ["A", "B", "f", "g", *(f"A{d}" for d in derives), *(f"B{d}" for d in derives[:2])]
+    names, taken = [], set()
+    for _ in range(rng.randint(3, 6)):
+        x = rng.choice(KNOWN if rng.random() < 0.25 else pool)
+        # Two equal names are the easy case, so most units have none.
+        if x not in taken or rng.random() < 0.1:
+            names.append(x)
+            taken.add(x)
+    split = rng.randint(1, len(names) - 1) if len(names) > 1 else 0
+    lines = ["use core::num::traits::WideMul;"] if rng.random() < 0.3 else []
+    for x in names[:split]:
+        chosen = [d for d in derives if d != "PartialEq" or rng.random() < 0.5]
+        rng.shuffle(chosen)
+        cut = rng.randint(1, len(chosen))
+        groups = [chosen[:cut], chosen[cut:]]
+        lines += [f"#[derive({', '.join(group)})]" for group in groups if group]
+        if rng.random() < 0.05:
+            lines.append(rng.choice(("#[derive]", "#[derive(Drop)]", "#[inline]")))
+        member = rng.choice(("u8", "bool", "Option<u8>"))
+        field = rng.choice(("a", "x", "lhs", "core", x))
+        lines.append(rng.choice((f"struct {x} {{ {field}: {member} }}",
+                                 f"enum {x} {{ {field}: {member}, V }}")))
+    calls = names[split:]
+    for x in calls:
+        if rng.random() < 0.6:
+            kind = rng.choice(("", "(never)", "(always)", "(always)"))
+            lines.append(f"#[inline{kind}]")
+        body = rng.choice(("", "", "assert(x != 9, 'nine'); ", "let _y: felt252 = x.into(); ",
+                           "if x == 8 { panic(array!['eight']); } ",
+                           "let _y: Option<u16> = x.try_into(); "))
+        end = f"{rng.choice(calls)}(x - 1)" if rng.random() < 0.6 else "x"
+        lines.append(f"fn {x}(x: u8) -> u8 {{ {body}if x == 0 {{ 1 }} else {{ {end} }} }}")
+    return "\n".join(lines) + "\n"
 
 
 def mutant(rng, text):

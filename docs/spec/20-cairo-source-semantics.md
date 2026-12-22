@@ -198,7 +198,8 @@ The linear tariff is a model with invented prices. It is not the price list of u
 `Ty.cells` writes a value as a runner shows it, and `Ending.fold` maps an ending into any type with
 lists of felts. Final `ref` values come first and the result last. `Ty.cells_inj` proves that two
 values of one type with the same cells are equal, for types without arrays.
-`Ending.fold_injective` proves that the cells of an ending determine it, with one exception:
+The order is that of the results in the Sierra signature. The tool compares it for functions that
+can panic (20.7). `Ending.fold_injective` proves that the cells of an ending determine it, with one exception:
 `outOfGas` becomes a panic with `'Out of gas'`, as the machine shows it.
 
 ## 20.6 The reader
@@ -230,6 +231,19 @@ values of one type with the same cells are equal, for types without arrays.
 | `read_panic_path` and five more | The reader gives exactly the hand-written program for six corpus texts |
 | `panic_path_source`, `panic_path_source_ends` | `Source.Defined` for the bytes of `panic_path`, and every admitted run returns or panics |
 
+**Names and attributes.** These rules hold for whole files:
+
+- A struct or enum `A` with `derive(Copy)` also declares `ACopy`, and so for `Drop` and
+  `PartialEq`. A second declaration of such a name is `invalid`.
+- The names that the elaborator resolves itself cannot be declared: `core`, `assert`, `panic`, the
+  built-in types and the imported traits. Cairo allows some of these declarations, and then the
+  name has another meaning. The reader calls them `unsupported`.
+- `inline(always)` on a function that lies on a call cycle is `invalid`. Upstream reports `E3005`.
+- A tuple has at most 16 members, because the corelib has no `Copy`, `Drop` or `PartialEq` for
+  longer ones.
+- A variant inside another pattern is `unsupported` in `match`, `if let` and `while let`. In `let`
+  it is `invalid`.
+
 The fragment has functions, `struct` and `enum` with `Copy` and `Drop`, `ref` and `mut`,
 `let` with patterns, `if`, `if let`, `match`, `while`, `loop`, `?`, all operators of
 20.4, conversions, `assert` and `panic(array![..])`. A type without both `Copy` and `Drop` is
@@ -238,12 +252,17 @@ because the source lint of this repository reserves the Cairo keyword that start
 
 **What is not proved about the reader.**
 
-- That no two trees have the same tokens. If two had, the untrusted parser could choose. The
-  tool checks this on small trees only (20.7).
+- That no two trees have the same tokens. If two had and the elaborator read them differently, the
+  untrusted parser could choose. The tool checks this on small trees only (20.7). A keyword is no
+  name in `toks`, so `return (x);` is not also the text of a call of `return`.
 - That a call cycle has gas sites exactly where upstream puts them. The reader marks every
   function on a cycle, which can be more than upstream. More sites do no harm: an ending `outOfGas`
   does not say at which site it happened, so a tariff can name the site where upstream stops.
-- That upstream accepts what `read` accepts, and gives it the same meaning. This is tested.
+- That upstream accepts what `read` accepts, and gives it the same meaning. This is tested. An
+  accepted file that upstream refuses would still satisfy `Source.Defined`. A review of
+  22 December 2026 found such files, and each kind is now refused and in the tests: `inline(always)`
+  on a call cycle, names of derived `impl`s, and types named `assert`, `panic` or `core`. A search
+  after it also found `#[derive]` without a trait and tuples with 17 members. More may exist.
 
 ## 20.7 Check against upstream
 
@@ -255,24 +274,29 @@ python3 -I tools/check_cairo_semantics.py --oracle rs/target/release/hc-oracle
 The [driver](../../tools/check_cairo_semantics.py) runs the same calls with the
 [Lean side](../../tools/check_cairo_semantics.lean) and with programs that the pinned oracle
 compiled. Status and all values must agree. A compile error, a stuck run or a missing file is a
-failure. The recorded runs on 21 December 2026 gave:
+failure. The larger recorded runs gave:
 
 | Part | Texts | Calls compared | Panics | Mismatches |
 | --- | --- | --- | --- | --- |
 | Tables | 386 functions, 382 of them also read from text, 260 corelib items | 13984 | 1134 | 0 |
 | Corpus | 100 programs: 23 accepted, 77 `unsupported`, 0 `invalid` | 871, and 8 without a result in the fuel | 167 | 0 |
-| Illegal programs | 60, all `invalid` and all refused upstream | | | 0 |
+| Illegal programs | 67, all `invalid` and all refused upstream | | | 0 |
+| Random declarations | 1000: 487 accepted, 151 `unsupported`, 362 `invalid` | 5838 | 378 | 0 |
 | Random programs | 400, all accepted | 14611 | 3607 | 0 |
 | Mutants | 6000: 517 accepted, 4641 `unsupported`, 842 `invalid` | 9112, and 16 without a result in the fuel | 2180 | 0 |
 | Trees | 401428 texts of 533178 trees | | | 0 |
 
-These are the counts for `--programs 400 --mutants 6000 --seed 3`. In that run one of 61 illegal
+The random programs and mutants are from 21 December 2026, with
+`--programs 400 --mutants 6000 --seed 3`. The other rows are from 22 December 2026, after the last
+change of the reader. In the first run one of 61 illegal
 programs was only `unsupported`. It was dropped from the list. The final tool then passed as a whole with its default
 settings, which use 60 random programs and 300 mutants.
 Of the accepted mutants 8 compile only with warnings. The oracle gives no program for those, so
 their calls are not compared. The tool as of 22 December 2026 passed as a whole with
 `--programs 100 --mutants 1000 --seed 4`: the first three parts and the trees gave the same counts,
-and 3681 calls of random programs and 1492 calls of mutants had no mismatch. Earlier mutant runs found legal programs that the reader called
+and 3681 calls of random programs and 1492 calls of mutants had no mismatch. After the reader changed on
+22 December 2026, the whole tool passed again with `--programs 100 --units 1000 --mutants 1000
+--seed 5`: 4342 calls of random programs and 1363 calls of mutants had no mismatch. Earlier mutant runs found legal programs that the reader called
 `invalid`, and those cases are now `unsupported`.
 
 The accepted corpus programs are `bitwise_ops`, `boolean_ops`, `conversions`, `div_rem`,
@@ -287,10 +311,20 @@ double quotes (7) and `u256` (6). `--verdicts` prints the reason for each file.
   the same results as the program written by hand. Four texts use snapshots or
   `Array::append`, which the reader refuses. Each named corelib item must exist exactly once.
 - **Corpus.** The files are those of the 2.22.0 profile, checked against its manifest. `main`
-  must give the pinned result in `run.json`, and each function without `ref` parameters runs
-  on up to 60 inputs. A call without a result in the fuel is counted and not compared.
+  must give the pinned result in `run.json`, and each function runs on up to 60 inputs. A call without a result in the fuel is counted and not compared.
 - **Illegal programs.** Each breaks one rule. The reader must say `invalid`, and upstream must
   refuse it.
+- **Other refusals and legal texts.** 10 texts that both sides must refuse, for example with a
+  type named `core`, and 10 legal texts next to these rules, which must not be called `invalid`.
+- **Random declarations.** Structs, enums and functions with names that may collide with each
+  other, with a derived `impl` or with the prelude, any split of `derive`, any `inline`, and random
+  calls. The verdicts are compared like those of mutants, and the accepted files also run.
+- **Functions with `ref` parameters.** They run directly, with the parameters in their written
+  order. The final values must come first and the result last. The runner fails if a function has
+  more than one result in Sierra. That happens for a `ref` parameter in a function that cannot
+  panic, so the tool counts those calls and leaves them out. In the run with 100 random programs it
+  compared 637 calls and left out 140. For functions that cannot panic the layout is thus known
+  only from the signature. The runs with a gas counter leave out all functions with `ref`.
 - **Random programs.** The [generator](../../tools/check_cairo_semantics_programs.py) mixes
   operators without parentheses, siblings that change a variable, patterns, loops, `ref` and
   conversions. The reader must accept all of them.
@@ -334,6 +368,10 @@ refusal, `'Out of gas'` and the unmetered result. The run of 22 December 2026 wi
 
 This tests the shape of metered endings. It does not check a `Tariff`, because the gas that is
 left and the site that fails first are not compared.
+
+**What the counts do not say.** Before the random declarations existed, no part tested names and
+attributes, and a review found ten accepted files that upstream refuses. "0 mismatches" covers only
+the kinds of text that a part writes. Most mutants are refused as `unsupported` and test little.
 
 All these comparisons are evidence for the texts, inputs and budgets tested, and no proof about
 upstream. The tool is not part of `make check` yet.

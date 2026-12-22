@@ -28,7 +28,10 @@ partial def samples : Ty → List Val
   | .felt => [0, 1, 7, Felt.ofInt (-1), Felt.ofNat' (2 ^ 128), Felt.ofNat' (PRIME / 2)].map .felt
   | .int t => (ints t).map (.int t)
   | .nonzero t => (ints t).filter (· != 0) |>.map (.int t)
-  | .tup ts => (product (ts.map fun t => spread 12 (samples t))).map .tup
+  | .tup ts =>
+      -- The number of combinations is exponential in the length of the tuple.
+      let width := if ts.length ≤ 4 then 12 else if ts.length ≤ 8 then 3 else 1
+      (product (ts.map fun t => spread width (samples t))).map .tup
   | .enm ts => (List.range ts.length).flatMap fun k =>
       (samples (ts.getD k .unit)).map (.enm k)
   | .arr _ => []
@@ -70,24 +73,33 @@ structure Case where
   inputs : List (List Val)
 
 /-- One result as JSON. -/
-def shown (unit name status : String) (ts : List Ty) (args : List Val) (xs : List Felt)
+def shown (unit name status : String) (args xs : List Felt)
     (more : List (String × Json) := []) : Json :=
   let fields : List (String × Json) := [("unit", unit), ("name", name), ("status", status),
-    ("args", toJson ((Ty.cellsAll ts args).map (toString ·.val))),
+    ("args", toJson (args.map (toString ·.val))),
     ("values", toJson (xs.map (toString ·.val)))]
   Json.mkObj (fields ++ more)
 
-/-- Runs one call. A call that needs more fuel is `unsettled`. -/
-def call (unit name : String) (P : Program) (entry : Nat) (args : List Val) (fuel : Nat := 200) :
-    IO Json := do
+/-- The cells of the arguments in the order of the parameters. An invocation has the by-value
+arguments and the `ref` arguments in two lists, and the compiled function has one list. -/
+def inOrder : List Passing → List (Ty × Val) → List (Ty × Val) → List Felt
+  | .ref :: hows, vals, (t, v) :: refs => t.cells v ++ inOrder hows vals refs
+  | _ :: hows, (t, v) :: vals, refs => t.cells v ++ inOrder hows vals refs
+  | _, _, _ => []
+
+/-- Runs one call. A call that needs more fuel is `unsettled`. Without `hows` there are no `ref`
+parameters. -/
+def call (unit name : String) (P : Program) (entry : Nat) (args : List Val) (fuel : Nat := 200)
+    (refs : List Val := []) (hows : Option (List Passing) := none) : IO Json := do
   let some d := P[entry]? | throw (IO.userError s!"{name}: no such function")
-  let invocation : Invocation := ⟨entry, args, [], 0⟩
+  let invocation : Invocation := ⟨entry, args, refs, 0⟩
   unless P.admits .unmetered invocation do
     throw (IO.userError s!"{name}: input outside the domain")
   let run := exec P none fuel invocation
   let metered := !(P.settled .unmetered P.length).contains entry
-  let shown (status : String) (xs : List Felt) : Json := shown unit name status d.args args xs
-    [("metered", metered), ("sites", toJson run.visits)]
+  let cells := inOrder (hows.getD (d.args.map fun _ => .val)) (d.args.zip args) (d.refs.zip refs)
+  let shown (status : String) (xs : List Felt) : Json := shown unit name status cells xs
+    [("metered", metered), ("sites", toJson run.visits), ("refs", d.refs.length)]
   match run.ending? with
   | some (some e) =>
     let some row := e.fold d (some <| shown "success" ·) (some <| shown "panic" ·) none none
@@ -218,17 +230,23 @@ def texts (dir : System.FilePath) : IO Unit := do
           unless a.compress = b.compress do
             throw (IO.userError s!"by hand {a.compress}, read {b.compress}")
 
-/-- `files CAP FUEL FILE...`. A function with `ref` parameters runs only through its callers. -/
+/-- How each function of an accepted file passes its parameters. -/
+def passing (src : ByteArray) : Except Refusal (List (List Passing)) := do
+  let u ← Parser.parse (← tokenize (← decode src))
+  return u.filterMap fun | .fn _ _ ps _ _ _ => some (ps.map (·.how)) | _ => none
+
+/-- `files CAP FUEL FILE...`. -/
 def files (cap fuel : Nat) (paths : List String) : IO Unit := do
   for path in paths do
-    let r := readFile (← IO.FS.readBinFile path)
+    let src ← IO.FS.readBinFile path
+    let r := readFile src
     IO.println (verdict path r).compress
-    if let .ok (names, P) := r then
-      for (name, k) in names.zipIdx do
+    if let (.ok (names, P), .ok hows) := (r, passing src) then
+      for ((name, hows), k) in (names.zip hows).zipIdx do
         let some d := P[k]? | throw (IO.userError s!"{path}: {name} is missing")
-        if d.refs.isEmpty then
-          for args in arguments cap d.args do
-            IO.println (← call path name P k args fuel).compress
+        for inputs in arguments cap (d.args ++ d.refs) do
+          let (args, refs) := inputs.splitAt d.args.length
+          IO.println (← call path name P k args fuel refs hows).compress
 
 deriving instance Repr for TyS, Pat, PatField, Ex, Arg, Init, Cond, Arm, Stmt
 

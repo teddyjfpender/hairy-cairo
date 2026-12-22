@@ -4,15 +4,15 @@
 corpus programs and the evaluation-order probes. This driver writes the Cairo text of the
 operations and probes, compiles everything with the oracle, and runs the same calls. It also
 resolves every corelib item that the operation table names. Then the Lean reader gets the same
-texts, every corpus program, texts that Cairo refuses, random programs and mutants of all of
-them. What it accepts must compile and give the same results, and what it calls invalid must not
+texts, every corpus program, texts that Cairo refuses, random declarations, random programs and
+mutants. What it accepts must compile and give the same results, and what it calls invalid must not
 compile. Accepted corpus and random programs are compiled again with automatic gas withdrawal and
 run at many budgets: each run is refused, out of gas or equal to the unmetered one, in this order.
 A stuck run, a warning in a generated program and an unknown function are failures, never skips.
 Run after `make lean rs corpus`:
 
   python3 -I tools/check_cairo_semantics.py --oracle rs/target/release/hc-oracle
-      [--items] [--source-only] [--programs N] [--mutants N] [--seed N]
+      [--items] [--source-only] [--programs N] [--units N] [--mutants N] [--seed N]
 """
 
 from __future__ import annotations
@@ -31,7 +31,7 @@ import sys
 import tempfile
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from check_cairo_semantics_programs import mutant, program  # noqa: E402
+from check_cairo_semantics_programs import items, mutant, program  # noqa: E402
 
 ROOT = Path(__file__).resolve().parents[1]
 CORPUS_DIR = ROOT / "build/targets/2.22.0/corpus"
@@ -175,6 +175,43 @@ ILLEGAL = [
     "fn f(ref x: u8) {} fn g(mut x: u8) { f(x); }",
     "fn f(x: u8) {} fn g(mut x: u8) { f(ref x); }",
     "#[derive(Copy, Drop, PartialEq)] struct C { a: D } #[derive(Copy, Drop)] struct D { a: u8 }",
+    # A function on a call cycle cannot be inlined.
+    "#[inline(always)] fn f(x: u8) -> u8 { if x == 0 { 0 } else { f(x - 1) } }",
+    "#[inline(always)] fn g(x: u8) -> u8 { f(x) }"
+    " fn f(x: u8) -> u8 { if x == 0 { 0 } else { g(x - 1) } }",
+    "#[inline(always)] fn f(mut x: u8) -> u8 { while x != 0 { x = f(x - 1); } x }",
+    # `derive` declares `ACopy`, `ADrop` and `APartialEq`.
+    TYPES + "#[derive(Copy, Drop)] struct ACopy { a: u8 }",
+    TYPES + "fn EDrop() {}",
+    "#[derive(Copy, Drop, PartialEq)] struct A { a: u8 } fn APartialEq() {}",
+    "#[derive] #[derive(Copy, Drop)] struct A { a: u8 }",
+]
+# Texts that Cairo refuses, and that the reader only has to refuse: declarations of names that the
+# elaborator resolves itself, and tuples for which the corelib has no `Copy` or `PartialEq`.
+REFUSED = [
+    *(f"#[derive(Copy, Drop)] {kind} {name} {{ a: u8 }} fn f(x: u8) {{ {body} }}"
+      for name, body in (("assert", "assert(x == 1, 'a');"), ("panic", "panic(array!['a']);"),
+                         ("core", "")) for kind in ("struct", "enum")),
+    "fn core() {} #[derive(Copy, Drop)] struct A { a: u8 }",
+    "use core::num::traits::WideMul; fn core() {}",
+    f"#[derive(Copy, Drop)] struct A {{ a: ({', '.join(['u8'] * 17)}) }}",
+    f"fn f() -> bool {{ ({', '.join(['1_u8'] * 17)}) == ({', '.join(['1_u8'] * 17)}) }}",
+]
+# Legal texts next to the rules above. The reader accepts them or calls them unsupported.
+LEGAL = [
+    "#[inline(always)] fn g(x: u8) -> u8 { f(x) }"
+    " fn f(x: u8) -> u8 { if x == 0 { 0 } else { f(x - 1) } }",
+    "#[inline(always)] fn f(mut x: u8) -> u8 { while x != 0 { x -= 1; } x }",
+    "#[inline(never)] fn f(x: u8) -> u8 { if x == 0 { 0 } else { f(x - 1) } }",
+    "#[derive(Copy, Drop)] struct A { ACopy: u8, core: u8, assert: u8 }"
+    " fn APartialEq(ADrop: A) -> u8 { ADrop.core }",
+    "fn f(x: Option<Option<u8>>) -> u8 { match x { Some(Some(y)) => y, _ => 0 } }",
+    "fn f(x: Option<(u8, Option<u8>)>) -> u8 { if let Some((_, Some(y))) = x { y } else { 1 } }",
+    "fn f(x: Option<Option<u8>>) { let mut y = x; while let Some(Some(_)) = y { y = None; } }",
+    "fn f() -> felt252 { 1__0 }",
+    # Final `ref` values come before the result, in the order of the parameters.
+    "fn f(ref a: u16, x: u8, ref b: bool) -> u32 { a += 1; b = x == 1; 7 }",
+    f"fn f(x: ({', '.join(['u8'] * 16)})) -> bool {{ x == x }}",
 ]
 
 
@@ -247,6 +284,21 @@ def run(oracle, sierra, call, *mode):
     return result["status"], result["values"]
 
 
+# The hidden results of a Sierra function.
+IMPLICIT = ("RangeCheck", "RangeCheck96", "Bitwise", "GasBuiltin")
+
+
+def unrunnable(sierra):
+    """Functions with more than one result in Sierra: `ref` parameters and no panic. The runner
+    fails on them. A panic would put all results into one enum."""
+    many = set()
+    for f in json.loads(sierra.read_text(encoding="utf-8"))["funcs"]:
+        results = [t["debug_name"] for t in f["signature"]["ret_types"]]
+        if sum(t not in IMPLICIT for t in results) > 1:
+            many.add(f["id"]["debug_name"].split("::")[-1])
+    return many
+
+
 def compiles(oracle, path):
     """`ok`, `warned` or `refused`, and the first message. A warning means a legal program."""
     done = subprocess.run([oracle, "compile", "--no-gas", "-o", f"{path.stem}.json", path.name],
@@ -305,22 +357,27 @@ def judge(oracle, paths, cap, fuel, jobs):
             bad = [] if upstream == "warned" else [f"{path.name}: read, but refused: {message}"]
             return upstream, 0, 0, bad
         bad, panics = [], 0
-        for call in calls[str(path)]:
+        many = unrunnable(path.with_suffix(".json"))
+        rows = [call for call in calls[str(path)] if not call["refs"] or call["name"] not in many]
+        for call in rows:
             observed = run(oracle, path.with_suffix(".json"), call, "--no-gas")
             panics += observed[0] == "panic"
             if differs(call, observed):
                 bad.append(f"{path.name}::{call['name']}({', '.join(call['args'])}): Lean "
                            f"{call['status']} {call['values']}, Cairo {observed[0]} {observed[1]}")
-        return "accepted", len(calls[str(path)]), panics, bad
+        ref_calls = sum(call["refs"] > 0 for call in rows)
+        return "accepted", len(rows), panics, bad, ref_calls, len(calls[str(path)]) - len(rows)
 
     with ThreadPoolExecutor(jobs) as pool:
         results = list(pool.map(one, paths))
     kinds = Counter(r[0] for r in results)
     bad = [m for r in results for m in r[3]]
+    direct, skipped = (sum(r[k] for r in results if len(r) > 4) for k in (4, 5))
     line = (f"{kinds['accepted']} accepted, {kinds['warned']} accepted with warnings, "
             f"{kinds['unsupported']} unsupported, {kinds['invalid']} invalid, "
             f"{len(bad)} mismatches; "
-            f"{sum(r[1] for r in results)} calls, {sum(r[2] for r in results)} panics, "
+            f"{sum(r[1] for r in results)} calls, {direct} of them with `ref` parameters, "
+            f"{sum(r[2] for r in results)} panics, {skipped} calls that the runner cannot show, "
             f"{unsettled} calls without a result in the fuel")
     return verdicts, line, bad
 
@@ -400,6 +457,8 @@ def check_metered(oracle, folder, paths, cap, fuel, jobs, seed):
         require(done.returncode == 0, f"{path.name}: {done.stderr.strip()[:300]}")
         counts, bad = Counter(), []
         for call in calls[str(path)]:
+            if call["refs"]:
+                continue
             where = f"{path.name}::{call['name']}({', '.join(call['args'])})"
             if not has_counter(oracle, sierra, call):
                 # Upstream may fold a branch and drop its gas sites. The reverse is a mistake.
@@ -549,6 +608,23 @@ def check_corpus(oracle, tmp, jobs, show):
     return bad, [p for p in paths if verdicts[str(p)][0] == "accepted"]
 
 
+def check_refusals(oracle, tmp, jobs):
+    """Texts that only have to be refused, and legal texts that nothing may call invalid."""
+    paths = write_all(tmp / "refused", REFUSED)
+    verdicts, _, bad = judge(oracle, paths, 1, 100, jobs)
+    for path, text in zip(paths, REFUSED):
+        if verdicts[str(path)][0] == "accepted" or compiles(oracle, path)[0] != "refused":
+            bad.append(f"{text!r}: {verdicts[str(path)]}, but both sides have to refuse it")
+    paths = write_all(tmp / "legal", LEGAL)
+    _, line, found = judge(oracle, paths, 60, 2000, jobs)
+    for path, text in zip(paths, LEGAL):
+        if compiles(oracle, path)[0] == "refused":
+            found.append(f"{text!r} is not legal")
+    print(f"other refusals: {len(REFUSED)} texts; legal programs: {line}",
+          flush=True)
+    return bad + found
+
+
 def write_all(folder, texts):
     folder.mkdir()
     paths = [folder / f"p{k}.cairo" for k in range(len(texts))]
@@ -565,6 +641,7 @@ def main():
                         help="print the verdict on each corpus file, and generated texts that fail")
     parser.add_argument("--source-only", action="store_true", help="skip the tables")
     parser.add_argument("--programs", type=int, default=60, help="number of random programs")
+    parser.add_argument("--units", type=int, default=200, help="number of random declarations")
     parser.add_argument("--mutants", type=int, default=300, help="number of mutants")
     parser.add_argument("--seed", type=int, default=0)
     args = parser.parse_args()
@@ -595,6 +672,16 @@ def main():
                 found.append(f"{text!r}: {verdicts[str(path)]}, expected invalid")
         print(f"illegal programs: {line}", flush=True)
         bad += found
+        bad += check_refusals(oracle, tmp, jobs)
+
+        texts = [items(random.Random(f"{args.seed}/items/{k}")) for k in range(args.units)]
+        units = write_all(tmp / "units", texts)
+        verdicts, line, found = judge(oracle, units, 20, 3000, jobs)
+        kinds = {kind for kind, _ in verdicts.values()}
+        if args.units >= 200 and not {"accepted", "invalid"} <= kinds:
+            found.append("the random declarations are all legal or all illegal")
+        print(f"random declarations: {line}", flush=True)
+        bad += found
 
         texts = [program(random.Random(f"{args.seed}/{k}")) for k in range(args.programs)]
         generated = write_all(tmp / "generated", texts)
@@ -617,7 +704,7 @@ def main():
         for message in bad[:20]:
             print(f"[CAIRO-SEM] {message}")
             stem = message.split(".cairo")[0]
-            for kind in ("generated", "mutants"):
+            for kind in ("units", "generated", "mutants"):
                 if (tmp / kind / f"{stem}.cairo").exists() and args.verdicts:
                     print((tmp / kind / f"{stem}.cairo").read_text(encoding="utf-8"))
     return 1 if bad else 0
