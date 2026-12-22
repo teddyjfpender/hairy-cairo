@@ -327,9 +327,15 @@ theorem cell_image {x : Felt} {more : Nat → Felt} {a : Nat} (far : 201 < a) :
     repeat rw [show (a == _) = false by simp; omega]
   simp [cell, image, none]
 
-/-- Every allowed reply can be written down and is read back. -/
-theorem reply_record {x : Felt} {r : Reply} {h : Trace Request Reply}
-    (ok : host.ok x h question r) : reply (image x (record r)) = r := by
+/-- Replies that the test reader understands. -/
+def Short (r : Reply) : Prop := r.gas ≤ 50 ∧ match r.answer with
+  | .done data => data = []
+  | .failed reason => reason.length ≤ 8
+  | .garbled => False
+
+/-- Every such reply can be written down and is read back. The host of `question` gives no
+other. -/
+theorem reply_record {x : Felt} {r : Reply} (ok : Short r) : reply (image x (record r)) = r := by
   obtain ⟨g, answer⟩ := r
   obtain ⟨gas, shape⟩ := ok
   have big : (50 : Nat) < PRIME := by decide

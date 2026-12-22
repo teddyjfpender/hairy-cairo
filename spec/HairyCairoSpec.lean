@@ -150,3 +150,5 @@ import HairyCairoSpec.EndToEnd.Forward
 import HairyCairoSpec.EndToEnd.Direct
 import HairyCairoSpec.EndToEnd.Controls
 import HairyCairoSpec.EndToEnd.DirectControls
+import HairyCairoSpec.EndToEnd.Link
+import HairyCairoSpec.EndToEnd.LinkControls

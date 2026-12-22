@@ -228,6 +228,11 @@ The end-to-end platform `direct` states clause (1) again as
 the entry convention. It is a clause of the platform's rules, so a claim on `direct` is conditional
 on this contract. No release gate reads such a claim.
 
+A claim about linked contracts ([`EndToEnd.Linked`](../../spec/HairyCairoSpec/EndToEnd/Link.lean)) is
+about the `Host` it names: who runs a called contract, what the caller is told, and which writes
+survive. That a real system behaves like this host is an assumption. No contract in this chapter covers
+it, no such host is defined outside test data, and no receipt makes a linked claim.
+
 ### Allocator contract (`alloc.segments`, opt-in)
 
 Freshness of heap writes is a property of the runner, not of the

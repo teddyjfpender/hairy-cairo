@@ -11,11 +11,12 @@ The Lean definition is `Correct` in
 [Statement.lean](../../spec/HairyCairoSpec/EndToEnd/Statement.lean). It answers section 1 of
 [issue #46](https://github.com/teddyjfpender/hairy-cairo/issues/46).
 
-**Status.** The definitions, the theorems in 19.5 and the controls in 19.8 are proved. One concrete
-platform exists: `direct` starts a single function without gas or system calls (19.7). A
-two-instruction function is proved on it. No compiler receipt in this repository is an instance
-yet, no Starknet platform is defined, and no release count changes. The statement therefore does not
-make any current artifact “end-to-end validated”.
+**Status.** The definitions, the theorems in 19.5, the linking theorem in 19.8 and the controls in
+19.9 are proved. One concrete platform exists: `direct` starts a single function without gas or
+system calls (19.7). A two-instruction function is proved on it. Linking is proved for any host and
+exercised on test contracts of one instruction. No compiler receipt in this repository is an
+instance yet, no Starknet platform or host is defined, and no release count changes. The statement
+therefore does not make any current artifact “end-to-end validated”.
 
 ## 19.1 Modules
 
@@ -29,7 +30,8 @@ make any current artifact “end-to-end validated”.
 | [`EndToEnd/Closed`](../../spec/HairyCairoSpec/EndToEnd/Closed.lean) | Existing receipts for programs without requests, seen as open programs, and printed tariffs |
 | [`EndToEnd/Forward`](../../spec/HairyCairoSpec/EndToEnd/Forward.lean) | A control-flow check for code without calls and backward jumps, proved for every memory |
 | [`EndToEnd/Direct`](../../spec/HairyCairoSpec/EndToEnd/Direct.lean) | The platform that starts one function directly, and the claim from local facts |
-| [`EndToEnd/Controls`](../../spec/HairyCairoSpec/EndToEnd/Controls.lean), [`EndToEnd/DirectControls`](../../spec/HairyCairoSpec/EndToEnd/DirectControls.lean) | Positive and negative examples, checked by `make lean` |
+| [`EndToEnd/Link`](../../spec/HairyCairoSpec/EndToEnd/Link.lean) | Contracts that call each other behind one host, and the claim about the whole system |
+| [`EndToEnd/Controls`](../../spec/HairyCairoSpec/EndToEnd/Controls.lean), [`EndToEnd/DirectControls`](../../spec/HairyCairoSpec/EndToEnd/DirectControls.lean), [`EndToEnd/LinkControls`](../../spec/HairyCairoSpec/EndToEnd/LinkControls.lean) | Positive and negative examples, checked by `make lean` |
 
 ## 19.2 What is observed
 
@@ -162,6 +164,8 @@ Read from `cairo-lang-runner` 2.22.0, `src/casm_run/mod.rs`:
 - A panic of a called contract becomes a failed reply with `ENTRYPOINT_FAILED` appended to its data.
   The caller continues with the gas the callee left. The callee's state changes are dropped
   (`call_contract`, `call_entry_point`).
+- The callee starts with the counter of the caller after the price of the call, plus the initial budget
+  that this price contains (`call_entry_point`).
 
 So exhaustion inside a system call can be handled by the caller.
 [`Host.V1`](host-assurance.md) treats it as uncatchable and must not be used as the host of this
@@ -214,7 +218,89 @@ In both open cases `Step` accepts fewer runs than the AIR. Until they are closed
 does not cover every proof that the AIR accepts. Existing receipts use the same `Step`. Their premise
 that the run stays in the checked code already excludes the second case, but it is a premise.
 
-## 19.8 Controls
+## 19.8 Linking
+
+A claim about one contract is conditional on its interface. This section puts proved contracts
+behind one host and removes that condition.
+
+### The host
+
+`Host` owns a world `W`, which holds everything that outlives a frame: storage, and the table of
+deployed classes. An invocation `I` names a frame: contract, entry point, arguments, budget, depth.
+
+| Field | What it says |
+| --- | --- |
+| `child` | The frame that a request starts, or none if the host answers by itself |
+| `serve` | The host's own answer and the new world |
+| `reply` | What the caller is told about a finished callee |
+| `commit` | The world after a frame. A failed frame must give back the world at its entry (`Runs.rollback`). |
+
+`Runs` relates a frame and a world to an outcome, a world and the total cost of the frame and all
+frames below it. A callee sees the writes of its caller, and the caller goes on in the world the callee
+leaves. Re-entrant calls are therefore included.
+
+The host is a **definition to review and test**, not a consequence. A wrong host gives a true theorem
+about a wrong system (`trusts_commit`).
+
+### The theorem
+
+`Correct.link` has these premises, where `A j` is the interface of contract `j`:
+
+| Premise | Meaning | What happens without it |
+| --- | --- | --- |
+| `each` | `Correct` for each contract, under its own interface | `needs_live_callee`: a callee without accepted runs leaves its caller without accepted runs. `needs_exact_gas`: an artifact that hands over one unit of gas less makes the callee refuse. |
+| `closed` | Every reply of this host, with these **source** contracts behind it, is allowed by the caller's interface | `needs_closed`: the caller relies on success, and the callee panics. `needs_gas_bound`: the callee returns more gas than it got. |
+| `wf`, `less` | Calls get smaller in a well-founded order, such as the remaining depth | `needs_measure`: two contracts that call each other for ever. Every other premise holds. |
+| `le`, `zero`, `add` | The relation on totals contains the relation on frames and is closed under addition. `within_total` proves the last two for `within`. | Not a semantic condition |
+
+Each control refutes the **conclusion**, not only the premise. The result is `Linked`:
+
+- `sound`: whatever the provers of all frames do, the outcome and the final world are those of a linked
+  source run, the total cost is allowed, and the outcome is settled.
+- `provable`: every frame in every world has a complete run in which all frames are accepted.
+
+`link_preserves` states the same without costs as `Preserves` between two linked systems, so it composes
+with other passes. There a system is stuck if some frame is stuck against an allowed host or if no
+honest run ends, which covers endless nesting. `EndToEnd.link` derives it from receipts. Contracts may
+differ in language, platform and prover.
+
+### Discharging `closed`
+
+`Contracts.closed` reduces `closed` to separate obligations. Each contract must keep a guarantee `G`
+under allowed replies, such as “returns at most the gas it got”. For each caller, a reply built from a
+callee that keeps `G` must be allowed. A frame invariant `Inv` can relate the world to the history of
+the frame. Callers and callees may rely on each other, because every linked run is finite.
+
+`Closed` ranges over all requests that a caller could make, not only those it does make. An
+interface should therefore promise nothing for requests its contract never makes. The callee of the
+example does this (`sure`).
+
+### The example
+
+`caller` hands 50 units of gas to `callee`. The callee writes 9 to storage and panics with 42. The caller
+catches the panic and returns the data. Each artifact is a real `ret` step whose reader takes the reply
+from unconstrained memory, and each has its own interface: the caller expects failures, and the callee
+relies on its write.
+
+`certain` states what every accepted linked run shows: return data `[0, 42, 'ENTRYPOINT_FAILED']`, 40
+units of gas left, storage as before the call, and two steps in total. It also states that such a run
+exists.
+
+### What is missing
+
+- **No Starknet host.** `chain` in the example is test data. A real host needs differential tests against
+  the runner and a decision about the authoritative sequencer (19.11).
+- **One run per frame.** `Runs` gives every frame its own accepted run. That one proof of a block contains
+  such a run for each frame, with replies as `Host` says, is an assumption about the Starknet OS.
+- **Inner traces.** The linked claim shows the outcome, the final world and the total cost. Events of inner
+  frames are visible only if the world records them.
+- **Aborted runs.** If the host stops a transaction inside a call, no theorem speaks about the frames that
+  were cut off.
+- **Host costs.** Totals count the frames, not the work of the host.
+- **Mixed counters.** `within_total` needs one mode per counter for the whole system. A counter that is
+  exact in one frame and bounded in another has a bounded total.
+
+## 19.9 Controls
 
 The test platforms execute one encoded `ret`. The source of each is a tree. All rows are theorems in
 [Controls.lean](../../spec/HairyCairoSpec/EndToEnd/Controls.lean).
@@ -251,7 +337,18 @@ These are in [DirectControls.lean](../../spec/HairyCairoSpec/EndToEnd/DirectCont
 | `copy_receipt` | The whole claim holds on `direct` for a two-instruction function |
 | `copy_dearer`, `copy_unpadded` | Refused: a printed bound one step too low, and a memory without the halting loop |
 
-## 19.9 Relation to other work
+These are in [LinkControls.lean](../../spec/HairyCairoSpec/EndToEnd/LinkControls.lean). Section 19.8
+explains the `needs_` theorems.
+
+| Theorem | Expected result |
+| --- | --- |
+| `linked`, `linked_receipts` | Two separate claims under two interfaces give the claim about the system, in both forms |
+| `certain` | Outcome, gas, storage and total steps of every accepted linked run, and that one exists |
+| `needs_closed`, `needs_gas_bound`, `needs_exact_gas`, `needs_live_callee`, `needs_measure` | Refused: one premise is dropped, and the linked claim is false |
+| `trusts_commit` | Accepted with a host that keeps the writes of a failed frame. The final storage is wrong. |
+| `reentrant` | Refused: an interface that promises two equal reads around a call. The callee re-enters and writes. |
+
+## 19.10 Relation to other work
 
 - **Vertical composition.** Passes that already prove `Preserves` compose by `Preserves.trans`.
   Passes between open programs prove `Refines`, which is an instance of `Preserves`. `Pass` adds
@@ -261,14 +358,13 @@ These are in [DirectControls.lean](../../spec/HairyCairoSpec/EndToEnd/DirectCont
   within one fixed memory, because `Casm.Step.det` fixes the memory and the prover chooses it. The
   pattern suggested in section 3 of the issue therefore needs a separate argument for every accepted
   memory.
-- **Linking.** `Refines` is stated so that the interface can be discharged by the called contracts.
-  The linking theorem is not part of this repository yet. Until then the claim for a contract that
-  calls others is conditional on its interface.
+- **Linking.** The claim for a contract that calls others is conditional on its interface. Section
+  19.8 discharges the interface, for a given host and given callees.
 
-Not covered: resource totals across calls, runs that a host aborts between two instructions, and
-infinite source traces as observations.
+Not covered: runs that a host aborts between two instructions, and infinite source traces as
+observations.
 
-## 19.10 Open decisions
+## 19.11 Open decisions
 
 These need the repository owner. The statement works with either answer, except where noted.
 
@@ -278,7 +374,7 @@ These need the repository owner. The statement works with either answer, except 
 4. May the first instance rely on the opt-in contract `air.range_check`? If not, it has to wait for a
    proof of that contract.
 
-## 19.11 Reproduce
+## 19.12 Reproduce
 
 ```sh
 make lean
