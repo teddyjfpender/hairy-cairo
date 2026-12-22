@@ -65,16 +65,17 @@ MANIFESTS = {
 # The 2.22.0 pins were measured after all six branches of the third integration
 # pass met. Against the previous pins 4,604 reference and 4,615 native rows
 # changed their rule version (packet, cursor and dispatch rules); no invocation
-# gained or lost coverage. The legacy 2.19.6 pins were not remeasured
-# after the two met: they are the generic-operation branch's values.
+# gained or lost coverage. The legacy 2.19.6 pins were measured later on the same
+# merged branch. Compared by row with the reports of the merged branches, some
+# rows gain a rule or change their rule version, and none loses one.
 REFERENCE_OPERATIONS = {
-    "2.19.6": "859b61fd5d8c94361664cb74cc7451fa5f179ec47b61356d0198aa0b5a17632e",
+    "2.19.6": "44b0de9c3c75689b780d9a709bbaa316677681c736c0bd68e4e0b87a4621d641",
     "2.22.0": "9d3e8498cbac8c1acee1b909fe444382e26ce0c3187158bc85ffc583961e4fc3",
 }
 # Native IDs, order and declarations can differ from the reference. Bind
 # assignments to each reviewed native Sierra image under its release.
 NATIVE_OPERATIONS = {
-    "2.19.6": "8b5948ef8716d28dcab2a3e67fc6d48c039ac06b85881211a86fcbcdee6feaff",
+    "2.19.6": "2d731fffd29e993a4b1f1517ef9cd6d7f5edb30afefa5c60f57a72119376bbba",
     "2.22.0": "99fb211e4c5853281e9e036593950a738ad0621f03adffc37d8686e8e9b5ee6c",
 }
 ROUTES = ("reference", "native")
