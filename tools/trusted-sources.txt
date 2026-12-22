@@ -5,7 +5,10 @@
 #
 # Named trusted assumptions (stated as Lean `Prop`s, never postulated; a
 # theorem that relies on one takes it as a hypothesis, and the release gate
-# counts it only under an explicit opt-in policy that defaults off):
+# counts it only under an explicit opt-in policy that defaults off). The two
+# alloc ids are premises about honest runs of the Cairo VM. A proof does not
+# enforce them, and accepted executions break them (OwnershipAdversary.lean).
+# arena.validated is a premise about the caller of the program:
 #   alloc.segments  HairyCairoSpec.Trust.AllocatorContract
 #                   spec/HairyCairoSpec/Trust/Allocator.lean
 #                   Cairo VM segment model after relocation: consecutive
@@ -14,10 +17,39 @@
 #                   segment, every read address below 2^64, and each
 #                   AllocSegment / AllocConstantSize hint returns a fresh
 #                   segment, disjoint from all others, at or above the
-#                   runner floor, covering every heap cell read.
+#                   runner floor, covering every heap cell read. A dictionary,
+#                   system-call or cheatcode hint (a maker) may return such
+#                   segments too. Segments made before the first step are below
+#                   the floor (Relocation.prior).
 #                   See docs/spec/02-trust-base.md (Allocator contract).
 #                   Declared (not enabled) in tools/trust-policy.json;
 #                   opt in with --assume alloc.segments (HC_ASSUME).
+#   alloc.provenance HairyCairoSpec.Trust.SegmentProvenance
+#                   spec/HairyCairoSpec/Trust/Provenance.lean
+#                   Cairo VM relocatable values: a [[p] + k] operand whose
+#                   pointer was derived, by executed copies and immediate
+#                   offsets, from the base an AllocSegment hint returned
+#                   reads a cell of that segment. It says nothing about
+#                   freshness, array ends or aliasing.
+#                   See docs/spec/02-trust-base.md (Segment provenance).
+#                   Declared (not enabled) in tools/trust-policy.json. It
+#                   counts only together with alloc.segments: opt in with
+#                   --assume alloc.segments,alloc.provenance (HC_ASSUME).
+#   arena.validated HairyCairoSpec.Trust.ArenaCondition
+#                   spec/HairyCairoSpec/Trust/Arena.lean
+#                   The caller passed an arena whose first record has a table
+#                   and two zero counters, and validate_segment_arena accepted
+#                   the arena pointer the program returned, in the same memory.
+#                   Memory is indexed by field elements, the pointers the
+#                   dictionary libfuncs take and give are below 2^64, and the
+#                   gas counter of each squash and the range-check cells it
+#                   consumed are below 2^128.
+#                   Table indices and all other hint values are arbitrary. The
+#                   program's own code does not contain the check, and an
+#                   accepted run of it alone breaks the premise (dict_read).
+#                   See docs/spec/02-trust-base.md (What ties a dictionary).
+#                   Declared (not enabled) in tools/trust-policy.json;
+#                   opt in with --assume arena.validated (HC_ASSUME).
 #
 # Opt-in AIR, Starknet OS, runtime and host contracts (Lean Props in
 # spec/HairyCairoSpec/Trust/Contracts.lean, Host.lean and Runtime.lean; see
@@ -64,7 +96,7 @@ spec/HairyCairoSpec/Host Batch Cells ERC20 Footprint Pool Semantics Settlement S
 spec/HairyCairoSpec/Math Address Align Array Boolean Bounded BoundedArithmetic Cast Charged Composite Enumeration Field Frame GasRead Jump LocalBox LocalStore Area Manhattan Movement Narrowing PairConstant Redeposit ScalarConstant Signed SignedMix Store StoreCursor Struct Structural Tracking Unsigned WordWitness
 spec/HairyCairoSpec/Opt Bounds Compact Direct Division DivisionCost DivisorSharing Fold Ledger Lift Limbs Loop MergeCost PaidTail Poly
 spec/HairyCairoSpec/Opt Power Product Recurrence Rules Schedule SecondOrder Sort SquareCost Unroll Wide WideFold WideLower ZeroRange
-spec/HairyCairoSpec/Refine AllPaths Automatic AutomaticVariant AutomaticOption AutomaticOutcome AutomaticByte AutomaticOutcomeMatch AutomaticRules AutomaticSigned AutomaticTrim AutomaticInterval AutomaticInverse AutomaticBook AutomaticBookCalls AutomaticBookMoves AutomaticWide AutomaticDomain AutomaticRecursion AutomaticRelational AutomaticSafe AutomaticSafeRules Area Charged ChargedCalls ChargedLocal ChargedLocalSteps ChargedNetwork ChargedNetworkCalls ChargedNetworkSteps ChargedRanges ChargedSteps ChargedWidths ExecutionTree Manhattan MathAddress MathComposite MathDowncast MathNarrowing OutcomeSteps SignedMix LocalWitness MathAlign MathArray MathArrayTrace Ownership OwnershipCode OwnershipRun OwnershipFresh MathBoolean MathBounded MathBoundedArithmetic MathCast MathPacked MathReinterpret MathEnumeration MathField MathFrame MathGasRead MathJump MathLocalBox MathLocalStore MathPairConstant MathRedeposit MathScalarConstant MathSigned MathStore MathStoreCursor MathStoreResult MathStruct MathStructural MathTracking MathUnsigned MathWordWitness
+spec/HairyCairoSpec/Refine AllPaths Automatic AutomaticVariant AutomaticOption AutomaticOutcome AutomaticByte AutomaticOutcomeMatch AutomaticRules AutomaticSigned AutomaticTrim AutomaticInterval AutomaticInverse AutomaticBook AutomaticBookCalls AutomaticBookMoves AutomaticWide AutomaticDomain AutomaticRecursion AutomaticRelational AutomaticSafe AutomaticSafeRules Area Charged ChargedCalls ChargedLocal ChargedLocalSteps ChargedNetwork ChargedNetworkCalls ChargedNetworkSteps ChargedRanges ChargedSteps ChargedWidths ExecutionTree Manhattan MathAddress MathComposite MathDowncast MathNarrowing OutcomeSteps SignedMix LocalWitness MathAlign MathArray MathArrayTrace Ownership OwnershipCode OwnershipRun OwnershipFresh MathBoolean MathBounded MathBoundedArithmetic MathCast MathPacked MathReinterpret MathEnumeration MathField MathFrame MathGasRead MathJump MathLocalBox MathLocalStore MathPairConstant MathRedeposit MathScalarConstant MathSigned MathStore MathStoreCursor MathStoreResult MathStruct MathStructural MathTracking MathUnsigned MathWordWitness OwnershipCell OwnershipToken OwnershipShape OwnershipArray OwnershipComposed OwnershipAbstract WriteOnce ArenaCheck ArenaLog DictFlow DictRun Sized Recorded ArrayFlow
 spec/HairyCairoSpec/Refine Block Boxed Calls Chain Choice Curve Decision Deferred Dynamic Env Equations Exec Extended Fermat
 spec/HairyCairoSpec/Refine Field Flow Glue Golden Guarded Implements Join Mersenne ModArithmetic PackedValue Paths Quotient RcSegment RcExits RcFlow
 spec/HairyCairoSpec/Refine Prefix Reference Reserved ReturnCall Runner Soundness Test ThreeWay Tower TupleChecks Typing
@@ -79,7 +111,7 @@ spec/HairyCairoSpec/Sierra/Libfuncs Overflow Packed Prices QuadDiv Runner Segmen
 spec/HairyCairoSpec/Sierra/Libfuncs Stride System Tuples Uint Words
 spec/HairyCairoSpec/Source Addition Addresses Closed Contract Conversions Equality FieldMix FiniteSource GasBalance GuaranteeSource PlainField Policy Reader SignedPrograms
 spec/HairyCairoSpec/Source/Core Program
-spec/HairyCairoSpec/Trust Allocator Contracts Host Runtime
+spec/HairyCairoSpec/Trust Allocator Contracts Host Runtime Arena Provenance
 spec/HairyCairoSpec/Verify Falcon FalconAccount FalconChallenge FalconFixed FalconGraph FalconIntervals FalconInverse FalconKey
 spec/HairyCairoSpec/Verify FalconLane FalconPacking FalconPairs FalconPublic FalconRounds FalconSponge FalconTables FalconTransform
 
@@ -99,7 +131,7 @@ checker/HairyCairoChecker/Opt SierraBranches SierraHash SierraInline SierraNarro
 checker/HairyCairoChecker/Opt Sim So Superopt Traces Unroll ZeroRange
 checker/HairyCairoChecker/Opt/Fold Check Code Eval Ledger Lift Merge Plan SecondOrder Sort
 checker/HairyCairoChecker/Opt/Product Check Flow Transport Window
-checker/HairyCairoChecker/SierraCasm Automatic AutomaticBook AutomaticByte AutomaticOutcome AutomaticRegistry AutomaticRun AutomaticSafe Keccak Ownership OwnershipSites OwnershipRun Allocator OwnershipFresh OwnershipFlow OwnershipWrite Charged ChargedLayout ChargedNetwork ChargedNetworkLayout ChargedNetworkRun ChargedNetworkVisit ChargedRange ChargedRun ChargedVisit EntryRuns Area Funded Manhattan OutcomeRun OutcomeSteps Payload Progress Semantic SignedMix Terminal TypedRuns
+checker/HairyCairoChecker/SierraCasm Automatic AutomaticBook AutomaticByte AutomaticOutcome AutomaticRegistry AutomaticRun AutomaticSafe Keccak Ownership OwnershipSites OwnershipRun Allocator OwnershipFresh OwnershipFlow OwnershipWrite Charged ChargedLayout ChargedNetwork ChargedNetworkLayout ChargedNetworkRun ChargedNetworkVisit ChargedRange ChargedRun ChargedVisit EntryRuns Area Funded Manhattan OutcomeRun OutcomeSteps Payload Progress Semantic SignedMix Terminal TypedRuns OwnershipComposed OwnershipMemory OwnershipAppend OwnershipAppendControls OwnershipProvenance OwnershipTrace OwnershipAdversary ArenaControls Dictionaries DictionaryControls Recorded ArrayContents ArrayControls
 # Trusted assumption (not a module), opt-in policy air.range_check, DEFAULT OFF
 # (tools/trust-policy.json declares it and enables nothing). Three premises of
 # HairyCairoChecker.V1.check_rc (SierraCasm/RcSound.lean), counted together:

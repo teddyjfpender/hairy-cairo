@@ -174,9 +174,12 @@ private def forged (name : String) (p : V1.Sierra) (md : Meta) : IO Nat := do
 
 private def load (path : System.FilePath) : IO Json := do IO.ofExcept (Json.parse (← IO.FS.readFile path))
 
-/-- Arguments: pairs of a Sierra program and its gas metadata. -/
+/-- Arguments: pairs of a Sierra program and its gas metadata. Without them only the
+small built-in books run, and a warning says so. -/
 def main (args : List String) : IO Unit := do
   small
+  if args.isEmpty then
+    IO.eprintln "warning: no corpus files given, so no compiled book was forged"
   let rec go : List String → Nat → IO Nat
     | s :: m :: rest, n => do
       let p ← sierra (← load s)

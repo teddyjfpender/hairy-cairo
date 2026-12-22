@@ -1018,6 +1018,14 @@ theorem Sierra.implFor_sem (p : Sierra) (d : Decl) {ctx ctx' : ImplCtx}
     · simp [Impl.sem]
     · by_cases hg : 2 < sizes.length ∧ sizes.length ≤ 127 <;> simp [hg, guard, Function.comp_def, Impl.sem]
 
+/-- An `array_append` declaration has one implementation, whatever the context. -/
+theorem Sierra.implFor_append (p : Sierra) {d : Decl} (ctx : ImplCtx) (h : d.generic = "array_append") :
+    p.implFor d ctx = some .arrayAppend := by
+  have found : families.lookup "array_append" = some (.fixed .arrayAppend) := by rfl
+  unfold Sierra.implFor
+  rw [h, found]
+  rfl
+
 /-- Dispatch metadata exposed to the independent scalar-literal proof. -/
 def constantFamily (name : String) : Option (Option (Int × Int)) :=
   match families.lookup name with

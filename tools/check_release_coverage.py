@@ -265,31 +265,76 @@ def open_premises(report, assumed=frozenset()):
     return report["range_segment"]["open_obligations"]
 
 
-def contract_closed(report, assumed, sites=None):
-    """Allocation statements the allocator contract closes, under the opt-in policy only.
+def contract_holds(report, sites=None, makers=None):
+    """The receipt's allocator contract is verified for this artifact.
 
     Requires a verified, pinned receipt (auto.inspect_ownership) whose contract
-    is verified, whose allocation sites equal those recomputed from the CASM
-    when it is available (`sites`), and a program with no blake2s statement.
-    With the default empty policy this set is empty."""
-    if auto.ALLOCATOR not in assumed or "ownership" not in report:
-        # Without a receipt nothing closes (inspect_operations requires one in real reports).
-        return set()
+    is verified, and whose allocation sites and makers equal those recomputed
+    from the CASM when it is available (`sites`, `makers`)."""
+    if "ownership" not in report:
+        # Without a receipt nothing holds (inspect_operations requires one in real reports).
+        return False
     receipt = report["ownership"]
     contract = receipt["contract"]
-    scopes, theorem, premise = auto.trust_policy()[auto.ALLOCATOR]
+    _, theorem, premise = auto.trust_policy()[auto.ALLOCATOR]
     auto.ensure(theorem == contract["theorem"] and premise == contract["premise"],
                 "ownership receipt contract differs from the trust policy")
-    if not (receipt["verified"] and contract["verified"] and contract["sites"] is not None):
-        return set()
-    if sites is not None and sorted(contract["sites"]) != sites:
-        return set()
-    if any(site is not None and site[1].startswith("blake2s") for site in report["rows"]):
-        return set()
-    return {(i, scope) for i in contract["fresh"] for scope in scopes}
+    if not (receipt["verified"] and contract["verified"] and contract["sites"] is not None
+            and contract["makers"] is not None):
+        return False
+    return ((sites is None or sorted(contract["sites"]) == sites)
+            and (makers is None or sorted(contract["makers"]) == makers))
 
 
-def premise_gap_items(version, name, route, report, paired, assumed=frozenset(), sites=None):
+def arena_closed(report, assumed):
+    """The dictionary statements closed under the opt-in arena condition only.
+
+    A verified `arena` field means that Dictionaries.run_sound applies: every
+    run from the listed entries has one ledger that explains every dictionary
+    statement, if the caller checked the arena. Each statement closes in its
+    own scope. The theorem's other outcome, an ill-typed execution, keeps its
+    own line (whole-program semantic typing)."""
+    if auto.ARENA not in assumed or "ownership" not in report:
+        return set()
+    scopes, theorem, premise = auto.trust_policy()[auto.ARENA]
+    arena = report["ownership"]["arena"]
+    auto.ensure(theorem == arena["theorem"] and premise == arena["premise"]
+                and scopes == set(auto.ARENA_SITES.values()),
+                "ownership receipt arena differs from the trust policy")
+    if not arena["verified"]:
+        return set()
+    return {(i, auto.ARENA_SITES[report["rows"][i][1]]) for i in arena["sites"]}
+
+
+def contract_closed(report, assumed, sites=None, makers=None):
+    """The (statement, scope) pairs closed under the opt-in policy only.
+
+    `alloc.segments` closes the scopes it declares at every into_box,
+    array_new and blake2s (Memory.writes_sound). Array ownership needs
+    `alloc.provenance` as well, and a verified append check: Memory.memory_sound
+    then covers every array_append and array_new of one run. The append check
+    refuses blake2s programs. `alloc.provenance` alone closes nothing.
+    `arena.validated` is independent of both (arena_closed). With the default
+    empty policy this set is empty."""
+    arena = arena_closed(report, assumed)
+    if auto.ALLOCATOR not in assumed or not contract_holds(report, sites, makers):
+        return arena
+    policy = auto.trust_policy()
+    contract, append = report["ownership"]["contract"], report["ownership"]["append"]
+    closed = {(i, scope) for i in contract["fresh"] for scope in policy[auto.ALLOCATOR][0]}
+    if auto.PROVENANCE in assumed:
+        scopes, theorem, premise = policy[auto.PROVENANCE]
+        auto.ensure(theorem == append["theorem"] and premise == append["premise"],
+                    "ownership receipt append differs from the trust policy")
+        blake = any(site is not None and site[1].startswith("blake2s") for site in report["rows"])
+        if append["verified"] and not blake:
+            arrays = [i for i in contract["fresh"] if report["rows"][i][1] == "array_new"]
+            closed |= {(i, scope) for i in arrays + append["fresh"] for scope in scopes}
+    return closed | arena
+
+
+def premise_gap_items(version, name, route, report, paired, assumed=frozenset(), sites=None,
+                      makers=None):
     """Only an exact paired source policy can account for its indexed premises.
 
     The other discharges: the gas_metadata scope of a program whose validated
@@ -298,11 +343,13 @@ def premise_gap_items(version, name, route, report, paired, assumed=frozenset(),
     covers every one of its gas_metadata sites (a receipt proved under
     STARKNET-SYSCALL-GAS-HOST only when `assumed` names starknet_os.syscall_gas),
     the range_check rows of the kernel's range-segment verdict under
-    air.range_check (open_premises), and the allocation rows of into_box and
-    array_new under alloc.segments (contract_closed; `sites` are the
-    allocation sites recomputed from the reference CASM). In-model discharges
-    (proved.*) always count; AIR, Starknet OS, runtime and host contract rows
-    count only when `assumed` names every id of the row.
+    air.range_check (open_premises), the allocation rows of into_box, array_new
+    and blake2s under alloc.segments, the array ownership rows under
+    alloc.segments and alloc.provenance together, and the dictionary rows under
+    arena.validated (contract_closed; `sites` and `makers` are recomputed from
+    the CASM of the route). In-model discharges (proved.*) always count; AIR,
+    Starknet OS, runtime and host contract rows count only when `assumed` names
+    every id of the row.
     """
     covered = (auto.route_policy(auto.SOURCE_OBLIGATIONS, name, route)
                if paired and auto.registered(version, name) else None)
@@ -319,25 +366,26 @@ def premise_gap_items(version, name, route, report, paired, assumed=frozenset(),
     # scope is closed. A partial discharge keeps the whole line. In-model
     # discharges (V1.Discharge) count without any policy; AIR, runtime and host
     # contract rows only when every id is assumed. Under the allocator contract
-    # (opt-in `alloc.segments`) Write.program_write_fresh proves the write
-    # obligation of every into_box and array_new; blake2s allocation is never closed.
-    closed = discharged_scopes(report) | contract_scopes(report, assumed) | contract_closed(report, assumed, sites)
-    by_scope = {scope: indices for scope, indices in by_scope.items()
-                if not all((i, scope) in closed for i in indices)}
+    # (opt-in `alloc.segments`) Memory.writes_sound proves the write obligation
+    # of every into_box, array_new and blake2s.
     # A descriptor equation alone cannot establish that the physical write
     # is fresh, nonwrapping, exclusive or in the same composed execution.
-    # array_append freshness needs AppendProvenance, which is open even under
-    # the allocator contract, so array ownership is never skipped.
+    # Memory.memory_sound proves it for every array_new and array_append of a
+    # program, in one run, only under alloc.segments and alloc.provenance together.
     for i, site in enumerate(report["rows"]):
         if site is not None and site[1] in ("array_new", "array_append"):
             by_scope.setdefault("array ownership", []).append(i)
+    closed = (discharged_scopes(report) | contract_scopes(report, assumed)
+              | contract_closed(report, assumed, sites, makers))
+    by_scope = {scope: indices for scope, indices in by_scope.items()
+                if not all((i, scope) in closed for i in indices)}
     return [Gap("premise", version, name, route, (("scope:" + scope, 0),),
                 f"{version}/{name}/{route}: unproved {scope} at statements {','.join(map(str, indices))}")
             for scope, indices in by_scope.items()]
 
 
-def premise_gaps(version, name, route, report, paired, assumed=frozenset(), sites=None):
-    return [gap.text for gap in premise_gap_items(version, name, route, report, paired, assumed, sites)]
+def premise_gaps(version, name, route, report, paired, assumed=frozenset(), sites=None, makers=None):
+    return [gap.text for gap in premise_gap_items(version, name, route, report, paired, assumed, sites, makers)]
 
 
 def operation_gap_items(version, base, row, raw, rules, paired, tally=None, assumed=frozenset()):
@@ -357,16 +405,24 @@ def operation_gap_items(version, base, row, raw, rules, paired, tally=None, assu
             raw = row["native_sierra"].encode("utf-8")
         backend = row["source_receipts"][route]["backend"] if paired else None
         counts, missing = auto.inspect_operations(version, raw, reports[route], rules, backend)
-        sites = sum(counts.values()) + sum(missing.values())
-        allocs = None
+        total = sum(counts.values()) + sum(missing.values())
+        sites = makers = None
+        used = auto.ALLOCATOR in assumed and reports[route]["ownership"]["contract"]["verified"]
         if route == "reference":
-            casm = base / name / "program.casm.json"
-            auto.ensure(reports[route]["backend"]["casm_sha256"] == auto.digest(casm),
+            path = base / name / "program.casm.json"
+            auto.ensure(reports[route]["backend"]["casm_sha256"] == auto.digest(path),
                         "operation report for wrong reference CASM")
-            if auto.ALLOCATOR in assumed and reports[route]["ownership"]["contract"]["verified"]:
-                allocs = auto.alloc_sites(casm)
+            casm = path.read_bytes() if used else None
+        elif used:
+            # The native CASM is not pinned, so the coverage carries its bytes.
+            auto.ensure(isinstance(row.get("native_casm"), str), "missing native CASM")
+            casm = row["native_casm"].encode("utf-8")
+            auto.ensure(reports[route]["backend"]["casm_sha256"] == auto.sha256(casm).hexdigest(),
+                        "operation report for wrong native CASM")
+        if used:
+            sites, makers = auto.alloc_sites(casm), auto.maker_sites(casm)
         issues.extend(word_gap_items(version, name, route, reports[route], paired, assumed))
-        issues.extend(premise_gap_items(version, name, route, reports[route], paired, assumed, allocs))
+        issues.extend(premise_gap_items(version, name, route, reports[route], paired, assumed, sites, makers))
         if paired:
             receipt = row["source_receipts"][route]
             pairs = auto.check_calls(name, route, json.loads(raw), receipt)
@@ -375,7 +431,7 @@ def operation_gap_items(version, base, row, raw, rules, paired, tally=None, assu
                         "direct and local coverage must be disjoint")
             del missing[PAIRED_CALL]
         if tally is not None:
-            tally.append((route, sites, sum(missing.values())))
+            tally.append((route, total, sum(missing.values())))
         if missing:
             issues.append(Gap("operations", version, name, route, tuple(sorted(missing.items())),
                               f"{version}/{name}/{route}: {sum(missing.values())} uncovered invocations "
@@ -669,12 +725,17 @@ def main():
     names = ",".join(sorted(assumed)) or "none"
     print(f"Trust policy off: {len(off)} open lines, {range_rows(off)} range_check rows", file=sys.stderr)
     print(f"Trust policy on ({names}): {len(on)} open lines, {range_rows(on)} range_check rows", file=sys.stderr)
+    for ident in sorted(assumed & set(auto.POLICY_STATUS)):
+        print(f"{ident} is {auto.POLICY_STATUS[ident]}. A line closed under it is closed only for "
+              "runs that meet it.", file=sys.stderr)
     if policies:
         print(f"Weaker typing policies on ({','.join(sorted(policies))}): {len(weaker)} rows discharged apart",
               file=sys.stderr)
     if args.summary:
         args.summary.write_text(json.dumps(
-            {"assumed": sorted(assumed), "policies": sorted(policies), "off": off, "on": on, "weaker": weaker},
+            {"assumed": sorted(assumed),
+             "status": {ident: auto.POLICY_STATUS[ident] for ident in sorted(assumed & set(auto.POLICY_STATUS))} or None,
+             "policies": sorted(policies), "off": off, "on": on, "weaker": weaker},
             indent=1))
     print(f"gas metadata discharged by composition: {len(COMPOSED)} rows")
     print(f"gas metadata proved under {auto.GAS_HOST_ASSUMPTION} ({auto.GAS_HOST_POLICY}): "
@@ -695,7 +756,7 @@ def main():
     if weaker:
         raise SystemExit("Coverage holds only under opt-in weaker typing policies; the default gate fails.")
     if assumed:
-        print(f"Coverage preflight passed under trusted contracts: {names}. "
+        print(f"Coverage preflight passed under trusted contracts: {names}. None is enforced by a proof. "
               "Class-level preservation and release review remain separate.")
     else:
         print("Coverage preflight passed. Class-level preservation and release review remain separate.")

@@ -17,14 +17,20 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 import check_release_coverage as gate  # noqa: E402
 
 
-def ownership(writes=(), fresh=(), verified=True, contract=False, sites=()):
-    """A pinned ownership receipt with its allocator-contract field."""
+def ownership(writes=(), fresh=(), verified=True, contract=False, sites=(), appends=(), append=False,
+              makers=(), arena=False, dictionary=(), entries=()):
+    """A pinned ownership receipt with its three contract fields."""
     return dict(deepcopy(gate.auto.OWNERSHIP), verified=verified, writes=list(writes),
                 contract=dict(deepcopy(gate.auto.OWNERSHIP_CONTRACT), verified=contract,
-                              sites=list(sites), fresh=list(fresh)))
+                              sites=list(sites), makers=list(makers), fresh=list(fresh)),
+                append=dict(deepcopy(gate.auto.OWNERSHIP_APPEND), verified=append, fresh=list(appends)),
+                arena=dict(deepcopy(gate.auto.OWNERSHIP_ARENA), verified=arena, entries=list(entries),
+                           sites=list(dictionary)))
 
 
 ALLOC = frozenset({gate.auto.ALLOCATOR})
+BOTH = ALLOC | {gate.auto.PROVENANCE}
+ARENA = frozenset({gate.auto.ARENA})
 
 
 class Qualification(unittest.TestCase):
@@ -36,14 +42,16 @@ class Qualification(unittest.TestCase):
         libfunc = {"id": {"id": 7}, "long_id": {"generic_id": "bool_xor_impl", "generic_args": []}}
         call = {"id": {"id": 11}, "long_id": {"generic_id": "function_call",
                 "generic_args": [{"UserFunc": {"id": 101}}]}}
-        child = dict(id={"id": 101}, params=[1, 2], signature={"ret_types": [7]}, entry_point=0)
-        parent = dict(id={"id": 702}, params=[], signature={"ret_types": [7]}, entry_point=13)
+        child = dict(id={"id": 101}, params=[1, 2],
+                     signature={"param_types": [{"id": 7}, {"id": 7}], "ret_types": [{"id": 7}]}, entry_point=0)
+        parent = dict(id={"id": 702}, params=[], signature={"param_types": [], "ret_types": [{"id": 7}]}, entry_point=13)
         stmts = [{"Invocation": {"libfunc_id": {"id": 7}}}] * 27 + [{"Return": []}]
         for site in (20, 24):
             stmts[site] = {"Invocation": dict(libfunc_id={"id": 11}, args=[3, 5],
                                                branches=[dict(target="Fallthrough", results=[7])])}
-        self.program = json.dumps({"funcs": [child, parent], "libfunc_declarations": [libfunc, call],
-                                   "statements": stmts, "type_declarations": []}).encode()
+        self.program = json.dumps({"type_declarations": [{"id": {"id": 7}, "long_id": {"generic_id": "Enum", "generic_args": []}}],
+                                   "funcs": [child, parent], "libfunc_declarations": [libfunc, call],
+                                   "statements": stmts}).encode()
         common = dict.fromkeys(["source", "sierra", "casm", "meta", "costs", "certificate"], "f" * 64)
         common["sierra"] = sha256(self.program).hexdigest()
         hashes = dict(common, observation="f" * 64)
@@ -437,7 +445,7 @@ class Qualification(unittest.TestCase):
         # Together they close exactly what each closes alone, in either order.
         self.assertEqual(both["on"], [line for line in off["on"] if line in trusted["on"] and line in family["on"]])
         self.assertEqual(both, dict(off, on=both["on"], assumed=contracts, policies=["typed-family"],
-                                    weaker=family["weaker"]))
+                                    weaker=family["weaker"], status=dict(gate.auto.POLICY_STATUS)))
         self.assertEqual(views["swapped"][2], both)
 
     def test_typed_family_cannot_be_named_as_a_contract(self):
@@ -791,9 +799,9 @@ class Qualification(unittest.TestCase):
         self.assertEqual(gate.open_premises(report, frozenset({gate.auto.RANGE_POLICY})), [])
         defaults = [gate.open_premises.__defaults__, gate.premise_gaps.__defaults__,
                     gate.operation_gaps.__defaults__, gate.gaps.__defaults__, gate.gaps_both.__defaults__]
-        # Every policy default is the empty (off) policy; premise_gaps also takes CASM sites.
+        # Every policy default is the empty (off) policy; premise_gaps also takes CASM sites and makers.
         self.assertTrue(all(d[0] == frozenset() for d in defaults), defaults)
-        self.assertEqual(gate.premise_gaps.__defaults__, (frozenset(), None))
+        self.assertEqual(gate.premise_gaps.__defaults__, (frozenset(), None, None))
 
     def test_release_gate_consumes_the_operation_verdict(self):
         self.report["checker_sha256"] = "f" * 64
@@ -811,7 +819,7 @@ class Qualification(unittest.TestCase):
 
     def test_ownership_receipt_discharges_nothing(self):
         """Without the opt-in policy a verified receipt leaves every row."""
-        receipt = ownership([0, 1, 2], [0, 2], contract=True, sites=[5, 9])
+        receipt = ownership([0, 1, 2], [0, 2], contract=True, sites=[5, 9], appends=[1], append=True)
         rows = [[0, "array_new", None], [1, "array_append", None], [2, "into_box", None]]
         gate.auto.inspect_ownership(rows, receipt)
         report = dict(rows=rows, obligations=[[0, "allocation"], [2, "allocation"]], ownership=receipt)
@@ -822,21 +830,21 @@ class Qualification(unittest.TestCase):
             self.assertEqual(gate.premise_gaps("2.22.0", "array_ops", "reference", report, paired,
                                                frozenset(), [5, 9]), expected)
         for key, value in (("open", []), ("open", ["write freshness", "allocation"]), ("writes", [0, 1]),
-                           ("premises", []), ("format", "hc-check/ownership/v1"), ("extra", True)):
+                           ("premises", []), ("format", "hc-check/ownership/v4"), ("extra", True)):
             with self.subTest(key=key), self.assertRaisesRegex(ValueError, "ownership receipt"):
                 gate.auto.inspect_ownership(rows, dict(receipt, **{key: value}))
 
     def test_allocator_contract_is_opt_in(self):
-        """Under alloc.segments the allocation line closes; array ownership never does."""
+        """Under alloc.segments alone the allocation line closes; array ownership does not."""
         rows = [[0, "array_new", None], [1, "array_append", None], [2, "into_box", None]]
-        receipt = ownership([0, 1, 2], [0, 2], contract=True, sites=[9, 5])
+        receipt = ownership([0, 1, 2], [0, 2], contract=True, sites=[9, 5], appends=[1], append=True)
         report = dict(rows=rows, obligations=[[0, "allocation"], [2, "allocation"]], ownership=receipt)
         ownership_line = "2.22.0/array_ops/reference: unproved array ownership at statements 0,1"
         allocation_line = "2.22.0/array_ops/reference: unproved allocation at statements 0,2"
 
-        def on(report, sites=None):
+        def on(report, sites=None, makers=None):
             gate.auto.inspect_ownership(report["rows"], report["ownership"])
-            return gate.premise_gaps("2.22.0", "array_ops", "reference", report, True, ALLOC, sites)
+            return gate.premise_gaps("2.22.0", "array_ops", "reference", report, True, ALLOC, sites, makers)
         self.assertEqual(on(report), [ownership_line])
         self.assertEqual(on(report, [5, 9]), [ownership_line])
         # Policy off, by default and with an unrelated id.
@@ -851,26 +859,83 @@ class Qualification(unittest.TestCase):
         for edit in (dict(contract=False), dict(verified=False)):
             with self.subTest(edit=edit):
                 forged = dict(report, ownership=ownership([0, 1, 2], [0, 2], **{
-                    "contract": True, "sites": [5, 9], **edit}))
+                    "contract": True, "sites": [5, 9], "appends": [1], **edit}))
                 self.assertEqual(on(forged), [allocation_line, ownership_line])
         # Unverifiable sites.
-        forged = dict(report, ownership=ownership([0, 1, 2], [0, 2], contract=False))
-        forged["ownership"]["contract"]["sites"] = None
+        forged = dict(report, ownership=ownership([0, 1, 2], [0, 2], contract=False, appends=[1]))
+        forged["ownership"]["contract"].update(sites=None, makers=None)
         self.assertEqual(on(forged), [allocation_line, ownership_line])
-        # A blake2s program: its allocation is never closed, nor are the others.
-        blake = dict(rows=rows + [[3, "blake2s_compress", None]],
-                     obligations=[[0, "allocation"], [2, "allocation"], [3, "allocation"]],
-                     ownership=ownership([0, 1, 2], [0, 2], contract=True, sites=[5, 9]))
-        self.assertEqual(on(blake), ["2.22.0/array_ops/reference: unproved allocation at statements 0,2,3",
-                                     ownership_line])
+        # Makers must be exactly those of the CASM too.
+        made = dict(report, ownership=ownership([0, 1, 2], [0, 2], contract=True, sites=[5, 9], appends=[1],
+                                                makers=[7]))
+        self.assertEqual(on(made, [5, 9], [7]), [ownership_line])
+        for makers in ([], [7, 8], [8]):
+            self.assertEqual(on(made, [5, 9], makers), [allocation_line, ownership_line])
+        # A blake2s statement is covered only when the receipt lists it.
+        for name in ("blake2s_compress", "blake2s_finalize", "blake2s_compress_guarantees",
+                     "blake2s_finalize_guarantees"):
+            blake = dict(rows=rows + [[3, name, None]],
+                         obligations=[[0, "allocation"], [2, "allocation"], [3, "allocation"]],
+                         ownership=ownership([0, 1, 2], [0, 2, 3], contract=True, sites=[5, 9], appends=[1]))
+            self.assertEqual(on(blake), [ownership_line])
+            blake["ownership"]["contract"]["fresh"] = [0, 2]
+            with self.subTest(name=name), self.assertRaisesRegex(ValueError, "contract sites differ"):
+                on(blake)
         # Partial closure keeps the whole line: a forged smaller fresh list is refused.
-        partial = dict(report, ownership=ownership([0, 1, 2], [0], contract=True, sites=[5, 9]))
+        partial = dict(report, ownership=ownership([0, 1, 2], [0], contract=True, sites=[5, 9], appends=[1]))
         with self.assertRaisesRegex(ValueError, "contract sites differ"):
             on(partial)
 
+    def test_append_freshness_needs_both_contracts(self):
+        """Array ownership closes only for a verified append check under both ids."""
+        rows = [[0, "array_new", None], [1, "array_append", None], [2, "into_box", None]]
+        line = "2.22.0/array_ops/reference: unproved array ownership at statements 0,1"
+        allocation = "2.22.0/array_ops/reference: unproved allocation at statements 0,2"
+
+        def on(assumed, sites=None, extra=(), **edit):
+            receipt = ownership([0, 1, 2], [0, 2] + [3] * len(extra), **{
+                "contract": True, "sites": [5, 9], "appends": [1], "append": True, **edit})
+            gate.auto.inspect_ownership(rows + list(extra), receipt)
+            report = dict(rows=rows + list(extra), obligations=[[0, "allocation"], [2, "allocation"]],
+                          ownership=receipt)
+            return gate.premise_gaps("2.22.0", "array_ops", "reference", report, True, assumed, sites)
+        self.assertEqual(on(BOTH, [5, 9]), [])
+        self.assertEqual(on(ALLOC, [5, 9]), [line])
+        # Provenance alone closes nothing: the proof also needs alloc.segments.
+        self.assertEqual(on(BOTH - ALLOC, [5, 9]), [allocation, line])
+        self.assertEqual(on(frozenset(), [5, 9]), [allocation, line])
+        # The append check failed: only the allocation line closes.
+        self.assertEqual(on(BOTH, [5, 9], append=False), [line])
+        # Nothing closes over wrong sites or an unverified receipt.
+        self.assertEqual(on(BOTH, [5]), [allocation, line])
+        self.assertEqual(on(BOTH, [5, 9], verified=False), [allocation, line])
+        # The append check refuses blake2s, so a receipt that claims both closes no array line.
+        self.assertEqual(on(BOTH, [5, 9], extra=[[3, "blake2s_compress", None]]), [line])
+        # An append without its allocator contract, and wrong statements, are refused.
+        with self.assertRaisesRegex(ValueError, "without its contract"):
+            on(BOTH, [5, 9], contract=False)
+        for appends in ([], [0, 1], [2]):
+            with self.subTest(appends=appends), self.assertRaisesRegex(ValueError, "append sites differ"):
+                on(BOTH, [5, 9], appends=appends)
+        receipt = ownership([0, 1, 2], [0, 2], contract=True, sites=[5, 9], appends=[1], append=True)
+        for key, value in (("id", "alloc.segments"), ("premise", "HairyCairoSpec.Trust.Anything"),
+                           ("requires", []), ("theorem", "HairyCairoChecker.V1.Append.other"),
+                           ("discharges", []), ("verified", 1), ("status", "proved"), ("extra", True)):
+            with self.subTest(key=key), self.assertRaisesRegex(ValueError, "ownership receipt append"):
+                gate.auto.inspect_ownership(rows, dict(receipt, append=dict(receipt["append"], **{key: value})))
+        missing = dict(receipt)
+        del missing["append"]
+        with self.assertRaisesRegex(ValueError, "invalid ownership receipt"):
+            gate.auto.inspect_ownership(rows, missing)
+        # The receipt must match the declared policy.
+        receipt["append"]["theorem"] = "HairyCairoChecker.V1.Append.other"
+        with self.assertRaisesRegex(ValueError, "trust policy"):
+            gate.premise_gaps("2.22.0", "array_ops", "reference",
+                              dict(rows=rows, obligations=[], ownership=receipt), True, BOTH)
+
     def test_allocator_contract_receipt_mutants(self):
         rows = [[0, "array_new", None], [1, "array_append", None], [2, "into_box", None]]
-        receipt = ownership([0, 1, 2], [0, 2], contract=True, sites=[5, 9])
+        receipt = ownership([0, 1, 2], [0, 2], contract=True, sites=[5, 9], appends=[1])
         gate.auto.inspect_ownership(rows, receipt)
         mutants = {
             "forged_id": ("id", "alloc.all"),
@@ -883,7 +948,10 @@ class Qualification(unittest.TestCase):
             "verified_type": ("verified", 1),
             "bad_sites": ("sites", [-1]),
             "string_sites": ("sites", "5,9"),
+            "bad_makers": ("makers", [-1]),
+            "no_makers": ("makers", None),
             "extra_key": ("assumed", True),
+            "stronger_status": ("status", "proved"),
         }
         for name, (key, value) in mutants.items():
             with self.subTest(name=name), self.assertRaisesRegex(ValueError, "ownership receipt"):
@@ -895,25 +963,104 @@ class Qualification(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "invalid ownership receipt"):
             gate.auto.inspect_ownership(rows, missing)
 
+    def test_arena_condition_is_opt_in(self):
+        """The dictionary lines close only for a verified arena field under arena.validated."""
+        rows = [[0, "felt252_dict_new", None], [1, "felt252_dict_entry_get", None],
+                [2, "felt252_dict_entry_finalize", None], [3, "felt252_dict_squash", None], [4, "array_new", None]]
+        obligations = [[0, "external_arena"], [1, "external_dictionary"], [2, "external_dictionary"],
+                       [3, "external_squash"], [4, "allocation"]]
+        lines = [f"2.22.0/dict_felt/reference: unproved {scope} at statements {sites}" for scope, sites in (
+            ("allocation", "4"), ("external_arena", "0"), ("external_dictionary", "1,2"), ("external_squash", "3"),
+            ("array ownership", "4"))]
+
+        def on(assumed, sites=None, **edit):
+            receipt = ownership([4], [4], **{"contract": True, "sites": [5], "makers": [7], "append": True,
+                                             "arena": True, "dictionary": [0, 1, 2, 3], "entries": [0], **edit})
+            gate.auto.inspect_ownership(rows, receipt)
+            return gate.premise_gaps("2.22.0", "dict_felt", "reference",
+                                     dict(rows=rows, obligations=obligations, ownership=receipt),
+                                     True, assumed, sites, [7])
+        dictionary = lines[1:4]
+        self.assertEqual(sorted(on(frozenset())), sorted(lines))
+        # The arena condition closes the dictionary lines and nothing else.
+        self.assertEqual(sorted(on(ARENA, [5])), sorted([lines[0], lines[4]]))
+        # The memory contracts do not close them, alone or together.
+        self.assertEqual(sorted(on(ALLOC, [5])), sorted(dictionary + [lines[4]]))
+        self.assertEqual(sorted(on(BOTH, [5])), sorted(dictionary))
+        self.assertEqual(on(BOTH | ARENA, [5]), [])
+        # It does not depend on the allocator check, and an unverified field closes nothing.
+        self.assertEqual(sorted(on(ARENA, [5, 6], contract=False, append=False)), sorted([lines[0], lines[4]]))
+        self.assertEqual(sorted(on(ARENA, [5], arena=False)), sorted(lines))
+        for sites in ([], [0, 1, 2], [0, 1, 2, 3, 4], [3, 2, 1, 0]):
+            with self.subTest(sites=sites), self.assertRaisesRegex(ValueError, "arena sites differ"):
+                on(ARENA, dictionary=sites)
+        with self.assertRaisesRegex(ValueError, "without a dictionary or an entry"):
+            on(ARENA, entries=[])
+        with self.assertRaisesRegex(ValueError, "without a dictionary or an entry"):
+            gate.auto.inspect_ownership([[4, "array_new", None]], ownership([0], [0], arena=True, entries=[0]))
+        receipt = ownership([4], [4], arena=True, dictionary=[0, 1, 2, 3], entries=[0])
+        for key, value in (("id", "alloc.segments"), ("name", "OTHER"), ("premise", "HairyCairoSpec.Trust.Anything"),
+                           ("status", gate.auto.CONTRACT_STATUS), ("theorem", "HairyCairoChecker.V1.Dictionaries.other"),
+                           ("discharges", []), ("alternative", None), ("verified", 1), ("entries", [-1]),
+                           ("entries", None), ("extra", True)):
+            with self.subTest(key=key), self.assertRaisesRegex(ValueError, "ownership receipt arena"):
+                gate.auto.inspect_ownership(rows, dict(receipt, arena=dict(receipt["arena"], **{key: value})))
+        missing = dict(receipt)
+        del missing["arena"]
+        with self.assertRaisesRegex(ValueError, "invalid ownership receipt"):
+            gate.auto.inspect_ownership(rows, missing)
+        receipt["arena"]["theorem"] = "HairyCairoChecker.V1.Dictionaries.other"
+        with self.assertRaisesRegex(ValueError, "trust policy"):
+            gate.premise_gaps("2.22.0", "dict_felt", "reference",
+                              dict(rows=rows, obligations=obligations, ownership=receipt), True, ARENA)
+
+    def test_arena_entries_come_from_the_signatures(self):
+        def ty(ident, name, *args):
+            return dict(id={"id": ident}, long_id=dict(generic_id=name, generic_args=[{"Type": {"id": a}} for a in args]))
+
+        def func(ident, params, rets):
+            return dict(id={"id": ident}, signature=dict(param_types=[{"id": i} for i in params],
+                                                         ret_types=[{"id": i} for i in rets]))
+        program = dict(type_declarations=[ty(0, "felt252"), ty(1, "SegmentArena"), ty(2, "Felt252Dict", 0),
+                                          ty(3, "Struct", 0, 2), ty(4, "Enum", 3), ty(5, "Struct", 1),
+                                          ty(6, "Struct", 0)],
+                       funcs=[func(10, [0, 1], [1, 6]), func(11, [1, 2], [1]), func(12, [1], [1, 3]),
+                              func(13, [1, 4], [1]), func(14, [0], [0]), func(15, [1, 1], [1]), func(16, [5], [1]),
+                              func(17, [1], [0])])
+        self.assertEqual(gate.auto.arena_entries(program), [10])
+
     def test_trust_policy_declares_without_enabling(self):
         declared = gate.auto.trust_policy()
         # The shared policy declares every branch's contracts; this one is among them.
-        self.assertIn(gate.auto.ALLOCATOR, declared)
+        self.assertLessEqual(BOTH | ARENA, set(declared))
+        self.assertEqual(declared[gate.auto.ARENA], (
+            {"external_arena", "external_dictionary", "external_squash"},
+            gate.auto.OWNERSHIP_ARENA["theorem"], gate.auto.OWNERSHIP_ARENA["premise"]))
         scopes, theorem, premise = declared[gate.auto.ALLOCATOR]
         self.assertEqual((scopes, theorem, premise), ({"allocation"}, gate.auto.OWNERSHIP_CONTRACT["theorem"],
                                                       gate.auto.OWNERSHIP_CONTRACT["premise"]))
+        self.assertEqual(declared[gate.auto.PROVENANCE], (
+            {"array ownership"}, gate.auto.OWNERSHIP_APPEND["theorem"], gate.auto.OWNERSHIP_APPEND["premise"]))
         self.assertEqual(gate.assumed_contracts([], False), frozenset())
         self.assertEqual(gate.assumed_contracts(["alloc.segments"], False), ALLOC)
+        self.assertEqual(gate.assumed_contracts(["arena.validated"], False), ARENA)
         self.assertEqual(gate.assumed_contracts([], True), frozenset(declared))
-        self.assertLessEqual(ALLOC, gate.assumed_contracts([], True))
+        self.assertLessEqual(BOTH | ARENA, gate.assumed_contracts([], True))
         with self.assertRaises(SystemExit):
             gate.assumed_contracts(["alloc.everything"], False)
         policy = json.loads(gate.auto.TRUST_POLICY.read_text())
         for edit in (dict(enabled=["alloc.segments"]),
-                     dict(modules={k: "0" * 64 for k in policy["modules"]})):
+                     dict(modules={k: "0" * 64 for k in policy["modules"]}),
+                     dict(modules={**policy["modules"], "spec/HairyCairoSpec/Casm/Access.lean": "0" * 64}),
+                     dict(roots=policy["roots"][1:]),
+                     dict(contracts=[dict(c, status="proved") for c in policy["contracts"]]),
+                     # Each premise keeps its own status: neither text stands for the other.
+                     dict(contracts=[dict(c, status=gate.auto.ARENA_STATUS) for c in policy["contracts"]]),
+                     dict(contracts=[dict(c, status=gate.auto.CONTRACT_STATUS) for c in policy["contracts"]])):
             with self.subTest(edit=edit), patch.object(Path, "read_text", return_value=json.dumps({**policy, **edit})), \
                     self.assertRaises(ValueError):
                 gate.auto.trust_policy()
+        self.assertIn("spec/HairyCairoSpec/Refine/Ownership.lean", policy["modules"])
         # The receipt's contract must match the declared policy.
         rows = [[2, "into_box", None]]
         report = dict(rows=rows, obligations=[[0, "allocation"]],
@@ -928,13 +1075,25 @@ class Qualification(unittest.TestCase):
             for route in ("reference", "native"):
                 proof = profile["cases"][0]["operations"][route]
                 proof["ownership"]["contract"]["verified"] = True
+                proof["ownership"]["append"]["verified"] = True
         # gaps() patches digest, so load the pinned policy before it does.
         declared = gate.auto.trust_policy()
+        for profile in self.report["profiles"].values():
+            for row in profile["cases"]:
+                row["native_casm"] = "{}"
+        digest = sha256(b"{}").hexdigest()
+        for profile in self.report["profiles"].values():
+            for receipt in (profile["cases"][0]["operations"]["native"],
+                            profile["cases"][0]["source_receipts"]["native"]):
+                receipt["backend"]["casm_sha256"] = digest
+            profile["cases"][0]["source_proof"]["native"]["sha256"]["casm"] = digest
         with patch.object(gate.auto, "alloc_sites", return_value=[]) as sites, \
+                patch.object(gate.auto, "maker_sites", return_value=[]), \
                 patch.object(gate.auto, "trust_policy", return_value=declared):
             self.assertEqual(self.gaps(), [])
             sites.assert_not_called()
             self.assertEqual(self.gaps(ALLOC), [])
+            self.assertEqual(self.gaps(BOTH), [])
             self.assertTrue(sites.called)
 
     def test_discharges_close_whole_lines_only(self):
@@ -1006,6 +1165,38 @@ class Qualification(unittest.TestCase):
                     self.assertIn("invalid operation", self.gaps()[-1])
         cases[0] = original
 
+    def test_native_allocation_hints_come_from_the_checked_casm(self):
+        """The native route recomputes sites and makers from bytes the backend receipt binds."""
+        hints = ["Core(Core(AllocSegment { dst: CellRef { register: AP, offset: 0 } }))",
+                 "Core(Core(AllocFelt252Dict { segment_arena_ptr: Deref(CellRef { register: FP, offset: -3 }) }))",
+                 "Starknet(SystemCall { system: Deref(CellRef { register: FP, offset: -3 }) })",
+                 "Starknet(Cheatcode { selector: BigIntAsHex { value: 0 } })", "Core(Core(TestLessThan { }))"]
+        casm = json.dumps(dict(instructions=[dict(pc=3 * i, hints=[h]) for i, h in enumerate(hints)]))
+        self.assertEqual(gate.auto.alloc_sites(casm.encode()), [0])
+        self.assertEqual(gate.auto.maker_sites(casm.encode()), [3, 6, 9])
+        rows = [[0, "array_new", None]]
+        good = sha256(casm.encode()).hexdigest()
+
+        def on(row, digest=good, sites=(0,), makers=(3, 6, 9)):
+            reports = {route: dict(backend=dict(casm_sha256="f" * 64 if route == "reference" else digest), rows=rows,
+                                   obligations=[[0, "allocation"]], ownership=ownership(
+                                       [0], [0], contract=route == "native", sites=sites, makers=makers))
+                       for route in ("reference", "native")}
+            with patch.object(gate.auto, "inspect_operations", return_value=({}, {})), \
+                    patch.object(gate, "word_gaps", return_value=[]), \
+                    patch.object(gate.auto, "digest", return_value="f" * 64), \
+                    patch.object(gate.auto, "trust_policy", return_value=declared):
+                lines = gate.operation_gaps("2.22.0", Path("base"), dict(
+                    row, case="boxes", operations=reports, native_sierra="{}"), b"{}", {}, False, ALLOC)
+            return [line for line in lines if "/native: unproved allocation" in line]
+        declared = gate.auto.trust_policy()
+        self.assertEqual(on(dict(native_casm=casm)), [])
+        self.assertEqual(len(on(dict(native_casm=casm), sites=(0, 1))), 1)
+        self.assertEqual(len(on(dict(native_casm=casm), makers=(3, 6))), 1)
+        for row, digest in ((dict(), good), (dict(native_casm=casm + " "), good), (dict(native_casm=casm), "e" * 64)):
+            with self.subTest(row=row), self.assertRaisesRegex(ValueError, "native CASM"):
+                on(row, digest)
+
     def test_no_implicit_source_policy_or_old_receipt(self):
         self.report["checker_sha256"] = "f" * 64
         cases = self.report["profiles"]["2.22.0"]["cases"]
@@ -1033,7 +1224,7 @@ class Qualification(unittest.TestCase):
             for edit in ("unsupported", "missing", "short", "as_return", "as_invocation", "id", "name", "rule",
                          "stale", "production", "profile", "partial", "detached", "summary", "scope",
                          "no_ownership", "fresh_claimed", "premise_dropped", "theorem", "verified", "writes",
-                         "no_contract", "contract_forged", "contract_fresh"):
+                         "no_contract", "contract_forged", "contract_fresh", "no_append", "append_forged"):
                 with self.subTest(route=route, edit=edit):
                     cases[0] = row = deepcopy(original)
                     proof = row["operations"][route]
@@ -1087,6 +1278,10 @@ class Qualification(unittest.TestCase):
                         proof["ownership"]["contract"]["id"] = "air.pedersen"
                     elif edit == "contract_fresh":
                         proof["ownership"]["contract"]["fresh"] = [0]
+                    elif edit == "no_append":
+                        del proof["ownership"]["append"]
+                    elif edit == "append_forged":
+                        proof["ownership"]["append"]["verified"] = True
                     issues = self.gaps()
                     self.assertEqual(len(issues), 2 if edit == "missing" else 1)
                     if edit == "missing":

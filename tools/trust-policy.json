@@ -1,13 +1,77 @@
 {
   "format": "hc-trust-policy/v1",
-  "note": "Declares the opt-in trusted contracts of every branch. Nothing here is enabled; the release gate counts a contract row only under --assume ID[,ID] / --assume-all (HC_ASSUME).",
+  "note": "Declares the opt-in trusted contracts of every branch. Nothing here is enabled; the release gate counts a contract row only under --assume ID[,ID] / --assume-all (HC_ASSUME). A `status` says whom a premise is about: honest runs of the Cairo VM, or the caller. No proof of the program alone enforces any contract. `roots` names each premise and the functions that read its inputs from an artifact; `modules` pins every module a root depends on (tools/check_trust_policy.lean derives the list).",
   "enabled": [],
+  "roots": [
+    "HairyCairoChecker.V1.RcAir",
+    "HairyCairoSpec.Gas.SyscallGasHost",
+    "HairyCairoSpec.Trust.AllocatorContract",
+    "HairyCairoSpec.Trust.SegmentProvenance",
+    "HairyCairoSpec.Trust.AirContract",
+    "HairyCairoSpec.Trust.ProgramTail",
+    "HairyCairoSpec.Trust.SyscallIo",
+    "HairyCairoSpec.Trust.EcInitAlloc",
+    "HairyCairoSpec.Trust.CheatcodeAnswered",
+    "HairyCairoSpec.Trust.ArenaFresh",
+    "HairyCairoSpec.Trust.SquashRuntime",
+    "HairyCairoSpec.Trust.BuiltinCosts",
+    "HairyCairoSpec.Trust.ReturnedBlock",
+    "HairyCairoSpec.Trust.ArenaCondition",
+    "HairyCairoChecker.V1.Alloc.allocSites",
+    "HairyCairoChecker.V1.Alloc.makerSites"
+  ],
   "modules": {
+    "checker/HairyCairoChecker/Registry.lean": "3a85d025786abd2cfdfab1d5b366c6cf7e8425570fc3a6d7b1fefe24b300410f",
+    "checker/HairyCairoChecker/SierraCasm/Allocator.lean": "c34a4be68b74414679da2550d782bd66ff7694671fc0c04cadaf4a0a68692714",
+    "checker/HairyCairoChecker/SierraCasm/Casm.lean": "b61b292e33d238203c7f904d91789f89f05dcd37f8a67972e4b70edb87b3b72d",
+    "checker/HairyCairoChecker/SierraCasm/Glue.lean": "c72820045ded3874062619a8ca9f5cd5b989d8cd05f6c415801b33f424204e4c",
+    "checker/HairyCairoChecker/SierraCasm/Json.lean": "1d48da8f36845afa5e60b89aeb92969ce2a789d39782b3d9c3fa0ba31046c599",
+    "checker/HairyCairoChecker/SierraCasm/Kernel.lean": "c8b22a56add072364a12542b8852a5ac15de66fa5dcfc3492bdf9dd340eca5f8",
+    "checker/HairyCairoChecker/SierraCasm/RcPlan.lean": "31679ebf22e72c90c979c0c1dba3162be69720848a668faaeeb80ca267a00995",
     "checker/HairyCairoChecker/SierraCasm/RcSound.lean": "b1db2ec3ed33ff9e3f52df3408e5cc37c4588909c441ed03ee83324df7eae6b0",
+    "checker/HairyCairoChecker/SierraCasm/Sierra.lean": "7ca0c9c739dde97dd18bf11752559e12ac8d9171c306fe15e7071725babc6745",
+    "spec/HairyCairoSpec/Casm/Access.lean": "c17ce91cc23bf20dd9291e8ca4ff3b437b23d92a3127682f5333b2af9decbbf2",
+    "spec/HairyCairoSpec/Casm/Ast.lean": "a70726bf2d8d21fe281cb5327392dc1d80f47e434ee4ab011cfe8f7b0dabbc26",
+    "spec/HairyCairoSpec/Casm/Blake.lean": "2f81ad83e5a5890c5df9c1d3679f42c348c722310e5d0cbe4b6fa29bd783b099",
+    "spec/HairyCairoSpec/Casm/Encoding.lean": "8b0b97f514e0cf10caf08c9f8186b4744c657fdf88c6eec06f7a952fcc87e08d",
+    "spec/HairyCairoSpec/Casm/Instruction.lean": "5c7fa24fe015f63fe49656d8f19fb238a65aa282974949ffc2b398a596dbbb46",
+    "spec/HairyCairoSpec/Casm/Memory.lean": "75f55b0ef079cc2e06f8b67caf08086c206df8af56e9e0edaa9556125192c34e",
+    "spec/HairyCairoSpec/Casm/Packed.lean": "dce1c83759e136ec080d990d2b8a719b1b541039668995021f58a96247bc689d",
+    "spec/HairyCairoSpec/Casm/Run.lean": "4bd0f80cc9fadf061503fe75883f1de544ec47bf295e5250c14709c1f7de5cc2",
+    "spec/HairyCairoSpec/Casm/Semantics.lean": "a20c0b6881e4fa0bd81ff96abf4cf16a223fbd9b51e991fbe1ba1b7d399a129b",
+    "spec/HairyCairoSpec/Casm/Step.lean": "8a2d074e8b712ab875aeb1028336f8b45fd232127d3d5a3eb21418eca4ceea75",
+    "spec/HairyCairoSpec/Felt.lean": "3bba446bd8706d7b07be1fe068f78938e225abec8b5663dc52a60ce87f03814f",
     "spec/HairyCairoSpec/Gas/Host.lean": "0667332c1cceed646957a7b8c02c08cb430bed969d01aa0bc9a09b54a3d8a5bc",
-    "spec/HairyCairoSpec/Trust/Allocator.lean": "55fcb4ed1c4f2cd9f57355e78b620c24b4ac3366f27139af71df4b1096ee506d",
+    "spec/HairyCairoSpec/Refine/ArenaCheck.lean": "7cb3907b5dba2156dbb415def5dbd7a0c1e5e91e6a856e78ea9089286f3443d1",
+    "spec/HairyCairoSpec/Refine/Boxed.lean": "f6bcbf24c1784e857a337c7424c872b239d11fe2edf4a32691db7b0f9a7c634f",
+    "spec/HairyCairoSpec/Refine/DictFlow.lean": "ff5fc7c71957b3ccb713ba0f1793f9d9519027df9cc584582f18bc80606657cf",
+    "spec/HairyCairoSpec/Refine/Env.lean": "e08dd460d9dfdf8336e56de777f3ab530acb343bf07af15a30ea4da15aed6743",
+    "spec/HairyCairoSpec/Refine/Glue.lean": "4d16be5430da01fff1f7eeb5d0917e3d0eeabbdd57f6fc70c4680c0e1ea720e1",
+    "spec/HairyCairoSpec/Refine/Ownership.lean": "22e827634f41476d66f1b05239b5142de2ecb2d17012564aea78e2f9e70523d5",
+    "spec/HairyCairoSpec/Refine/OwnershipCode.lean": "dbf3b3e2b66159fffff211697709a00fa0ded9c0860a19c88f34da695eb27abc",
+    "spec/HairyCairoSpec/Refine/OwnershipRun.lean": "522e5b259dd684feab915c590788e76fba8735d023bbc130e5fb82ac5f63c471",
+    "spec/HairyCairoSpec/Refine/Prefix.lean": "93ff69ff972adc06820b6bcedac2ab96a38803d7d3678168c2ab266d7ce0425b",
+    "spec/HairyCairoSpec/Refine/RcSegment.lean": "5a9eb8bd980148e1d8afc4f053e3b8ab423d5aa9f52ebc3e15a28e25a551c8c0",
+    "spec/HairyCairoSpec/Refine/Reference.lean": "f8f1c17779de7311cc7486a1dda5b2b5d18a314737d1fa2812bda5c48cb4f123",
+    "spec/HairyCairoSpec/Refine/Soundness.lean": "47ec29a6716008dc371a95cbaf6ccf365d3957fba3e63cadfd595a5573dd4631",
+    "spec/HairyCairoSpec/Refine/Squash/Arena.lean": "b733b7d52d69ac2c4e2ee0de0002f3b1b411bbcf077d7334e62218a57a4f60fc",
+    "spec/HairyCairoSpec/Refine/Squash/Bounds.lean": "9055031924b968e7777e2fa581dcb9d12c72abac26ba06f8327bc1f4ddd6e847",
+    "spec/HairyCairoSpec/Sierra/Libfunc.lean": "2e3f6be565f3cd3046dff630d3566c57ec351b1f86c57ba23b5f8a70062da1d6",
+    "spec/HairyCairoSpec/Sierra/Libfuncs/Cheatcode.lean": "f6c061d8c02dee8aaf9cd88032eb6b49c934f3f2bd061e102282bd3b231b5468",
+    "spec/HairyCairoSpec/Sierra/Libfuncs/Circuit.lean": "31a0bafd1ec902e9da407ffb4224520d304daa0957dd689b6043c2dd051ef528",
+    "spec/HairyCairoSpec/Sierra/Libfuncs/Dictionary.lean": "c24bfa057aaf135c1ff48cd25d9ebf33acec0a987409c45e4ac72bd8275c282b",
+    "spec/HairyCairoSpec/Sierra/Libfuncs/Evaluate.lean": "f43da452b108fad1fd5d2d1f6849f0bf067eac4c149b9623d7e9ef433bbb5167",
+    "spec/HairyCairoSpec/Sierra/Libfuncs/Limbs.lean": "68cf3cb4d0daa1f499f5ba1f2db6d8cb466eefc5f29c0002fa61ce059a6a4ed9",
+    "spec/HairyCairoSpec/Sierra/Libfuncs/Prices.lean": "c9116681a189451ebb88097757c009616ce04ebc04dc22b4c98f74d971da324b",
+    "spec/HairyCairoSpec/Sierra/Libfuncs/Runner.lean": "306a2018ee5a6811df83f96febf12c1529e7340e6b3f30e1dee873dc9426b300",
+    "spec/HairyCairoSpec/Sierra/Libfuncs/Segments.lean": "c9613a695ea498ad0f23a98bca6042b0b38894fdde89352a300f1901a2012df6",
+    "spec/HairyCairoSpec/Sierra/Libfuncs/System.lean": "d9c02a81a228cdc8fdd3da94a2ac2bfcce114318acf16a4b64c8d513ebf0b1ab",
+    "spec/HairyCairoSpec/Sierra/TypeSize.lean": "dc41e2f6bb658a78c054551106cb2ab3eb6946f7e4dae34282cee332bd4c3e87",
+    "spec/HairyCairoSpec/Trust/Allocator.lean": "0d9159a3f504169e38d920bd904869f3d21d745a460151831ad17f66ea44d313",
+    "spec/HairyCairoSpec/Trust/Arena.lean": "ca11d99682ad0f0249cc5fe203302a7797bb607371d67a6c5bbf3f3c385a314f",
     "spec/HairyCairoSpec/Trust/Contracts.lean": "42e7b06260039e2bff70fe3b4627e49c93988b9443aff053c52dd4d060b472a6",
     "spec/HairyCairoSpec/Trust/Host.lean": "0143db87a47ee5fd873bf66847389b0da94063591fc606a14efb411705d9eb89",
+    "spec/HairyCairoSpec/Trust/Provenance.lean": "e40717ad47d0e143b29770459184133698d7ed85b5defed56770c4c0ae803ee3",
     "spec/HairyCairoSpec/Trust/Runtime.lean": "f750dbfed0404a8c6018c8972e4501e9d5375f9ed4f204becc36775e5bee678f"
   },
   "contracts": [
@@ -52,18 +116,39 @@
       "lean": "HairyCairoChecker.V1.Write.AllocatorId.segments",
       "contract": "HairyCairoSpec.Trust.AllocatorContract",
       "module": "spec/HairyCairoSpec/Trust/Allocator.lean",
-      "theorem": "HairyCairoChecker.V1.Write.program_write_fresh",
+      "theorem": "HairyCairoChecker.V1.Memory.writes_sound",
       "scopes": [
         "allocation"
       ],
       "premises": [
-        "HairyCairoSpec.Trust.AllocatorContract relocation: program, execution and builtin segments are consecutive from the image base; the image fits the program segment, the initial fp is in the execution segment and the runner floor is below 2^64",
+        "HairyCairoSpec.Trust.AllocatorContract relocation: program, execution, builtin and prior segments (every other segment made before the entry step) are consecutive from the image base; the image fits the program segment, the initial fp is in the execution segment and the runner floor is below 2^64",
         "registers: every cell a step addresses from pc, ap or fp is in the program or execution segment",
         "bounded: every cell a step reads, and the cell after it, is below 2^64",
-        "allocations: each AllocSegment / immediate-size AllocConstantSize hint step allocates a segment based at the hint's destination (of exactly that size for AllocConstantSize), and every allocation is such a step",
+        "allocations: each AllocSegment / immediate-size AllocConstantSize hint step allocates a segment based at the hint's destination (of exactly that size for AllocConstantSize), and every allocation is such a step or a step at a maker (a dictionary, system-call or cheatcode hint of the artifact, listed in the receipt)",
         "heap: allocated segments lie at or above the floor and below 2^64, are pairwise disjoint and unread before allocation, and cover every heap cell read",
-        "closes allocation rows only for into_box and array_new write sites of programs without blake2s; array_append (AppendProvenance) stays open"
-      ]
+        "closes allocation rows only: into_box, array_new and blake2s output writes of programs whose receipt contract is verified; array ownership also needs alloc.provenance"
+      ],
+      "status": "assumed for honest Cairo VM runs, not enforced by a proof"
+    },
+    {
+      "id": "alloc.provenance",
+      "family": "allocator",
+      "lean": "HairyCairoChecker.V1.Write.AllocatorId.provenance",
+      "contract": "HairyCairoSpec.Trust.SegmentProvenance",
+      "module": "spec/HairyCairoSpec/Trust/Provenance.lean",
+      "theorem": "HairyCairoChecker.V1.Memory.memory_sound",
+      "scopes": [
+        "array ownership"
+      ],
+      "requires": [
+        "alloc.segments"
+      ],
+      "premises": [
+        "HairyCairoSpec.Trust.SegmentProvenance: an operand [[p] + k] whose pointer cell was derived, by executed copies and immediate offsets, from the base an AllocSegment hint returned reads a cell of that segment",
+        "counts only together with alloc.segments: memory_sound takes both contracts",
+        "closes array_new and array_append rows of programs without blake2s whose receipt append check is verified"
+      ],
+      "status": "assumed for honest Cairo VM runs, not enforced by a proof"
     },
     {
       "id": "air.pedersen",
@@ -291,6 +376,25 @@
       "premises": [
         "the recipient of the box a word-exporting entry returns checks its sixteen words below 2^32 (ReturnedBlock, Boxed.Checked); also closes that producer's word settlement line"
       ]
+    },
+    {
+      "id": "arena.validated",
+      "family": "arena",
+      "lean": "HairyCairoChecker.V1.Dictionaries.ArenaId.validated",
+      "contract": "HairyCairoSpec.Trust.ArenaCondition",
+      "module": "spec/HairyCairoSpec/Trust/Arena.lean",
+      "theorem": "HairyCairoChecker.V1.Dictionaries.run_sound",
+      "scopes": [
+        "external_arena",
+        "external_dictionary",
+        "external_squash"
+      ],
+      "premises": [
+        "HairyCairoSpec.Trust.ArenaCondition: the caller passed an arena whose first record has a table and two zero counters, and validate_segment_arena accepted the arena pointer the program returned, in the same memory",
+        "memory is indexed by field elements; the pointers the dictionary libfuncs take and give are below 2^64; the gas counter of each squash and the range-check cells it consumed are below 2^128",
+        "closes the dictionary rows only of programs whose receipt arena check is verified"
+      ],
+      "status": "assumed of the caller, not enforced by this program"
     }
   ]
 }
