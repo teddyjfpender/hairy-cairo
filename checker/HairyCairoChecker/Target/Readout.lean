@@ -139,14 +139,34 @@ theorem readout_render {o : Outcome} (allowed : Semantic.Allowed p i.f o mode) (
 
 /-! ## The sizes check -/
 
+/-- Result sizes of a return family. -/
+def familySizes : Post → List Nat
+  | .payload => [2]
+  | .ordinary data => [1, data.cells.length]
+  | .result id data rc => (successPost id data rc).map (·.cells.length)
+
+theorem family_sizes {goal : Post} {o : Outcome} (fits : goal.Admit o) (x : Felt) :
+    (o.render x).map List.length = familySizes goal := by
+  cases goal with
+  | payload => cases o <;> first | rfl | contradiction
+  | ordinary data =>
+    cases o with
+    | success vs => exact Typed.sizes (show Typed [scalar .rc, data] vs from fits)
+    | _ => contradiction
+  | result id t rc =>
+    cases o with
+    | payload => contradiction
+    | success vs => exact Typed.sizes (show Typed (successPost id t rc) vs from fits)
+    | failure r n =>
+      obtain ⟨rfl, rfl⟩ := (show r.isSome = rc ∧ n = t.cells.length - 2 from fits)
+      cases r <;>
+        simp [familySizes, Outcome.render, successPost, successTy, Ty.cells, scalar] <;> omega
+
 /-- Result sizes according to the decoded types. -/
 def shapes (p : V1.Sierra) (mode : Semantic.Mode) (f : SFunc) : Option (List Nat) :=
   match mode with
   | .deterministic => (Automatic.outputDomains p f).map (·.map (·.cells.length))
-  | .family => (AutomaticOutcome.post p f).map fun
-    | .payload => [2]
-    | .ordinary data => [1, data.cells.length]
-    | .result id data rc => (successPost id data rc).map (·.cells.length)
+  | .family => (AutomaticOutcome.post p f).map familySizes
 
 /-- The decoded types and the declared sizes agree. -/
 def shapesOk (p : V1.Sierra) (mode : Semantic.Mode) (f : SFunc) : Bool :=
@@ -164,19 +184,6 @@ theorem shape_of_allowed {f : SFunc} {o : Outcome} (ok : shapesOk p mode f = tru
   | family =>
     obtain ⟨goal, post, fits⟩ := allowed
     simp only [shapes, post, Option.map_some, Option.some.injEq]
-    cases goal with
-    | payload => cases o <;> first | rfl | contradiction
-    | ordinary data =>
-      cases o with
-      | success vs => exact Typed.sizes (show Typed [scalar .rc, data] vs from fits)
-      | _ => contradiction
-    | result id t rc =>
-      cases o with
-      | payload => contradiction
-      | success vs => exact Typed.sizes (show Typed (successPost id t rc) vs from fits)
-      | failure r n =>
-        obtain ⟨rfl, rfl⟩ := (show r.isSome = rc ∧ n = t.cells.length - 2 from fits)
-        cases r <;>
-          simp [Outcome.render, successPost, successTy, Ty.cells, scalar] <;> omega
+    exact family_sizes fits x
 
 end HairyCairoChecker.V1.Target

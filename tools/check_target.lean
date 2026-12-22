@@ -1,20 +1,27 @@
-import HairyCairoChecker.Target.Sierra
+import HairyCairoChecker.Target.Metered
+import HairyCairoChecker.Target.Replay
 import HairyCairoChecker.Math.Redeposit
 import HairyCairoChecker.Sha256
 
-/-! # The target semantics on corpus programs
+/-! # The target classes and views on one corpus program
 
-For each program: does the semantic gate accept it, do the signatures read, and does the view give
-back the outcome of the entry? The values are compared with the pinned 2.22.0 run. Each
-accepted reading is then altered and must change.
+1. Which class proves that every accepted run is sound (`Covered.reflect`, `Metered.reflect`)? The
+   answer comes from `enroll` and `enrollMetered`, which return the proof.
+2. A change to each part of the class check must be refused.
+3. The view gives back the outcome of the entry and reads altered cells as something else. The
+   values are compared with the pinned 2.22.0 run.
+4. Given memory images, `shown` decides which of them are accepted runs. Each accepted one, also
+   after a change to a cell or a hint, must show the outcome that the Sierra evaluator computes.
 
-  cd checker && lake env lean --run ../tools/check_target.lean SIERRA CASM CERT COSTS RUN
+  cd checker && lake env lean --run ../tools/check_target.lean SIERRA CASM CERT COSTS RUN [IMAGES]
 
-One result line per program. This is a test of definitions, not a proof about a program.
+Prints one JSON line. tools/check_target.py makes the images and runs the corpus. This is a test of
+the definitions. The proofs are the theorems named above.
 -/
 
 open Lean (Json)
-open HairyCairoSpec HairyCairoSpec.Refine.TypedFlow
+open HairyCairoSpec HairyCairoSpec.Refine.TypedFlow HairyCairoSpec.Refine.Charged
+open HairyCairoSpec.Math.Charged (Admits)
 open HairyCairoChecker HairyCairoChecker.V1 HairyCairoChecker.V1.Target
 
 /-- The outcome of a call. -/
@@ -70,25 +77,138 @@ def compare (p : V1.Sierra) (md : Meta) (mode : Semantic.Mode) (f : SFunc) (run 
     if status == "success" then throw "the runner returned normally"
     return "panics"
 
+/-- Changes to an enrolled artifact, one for each part of the class. All must be refused. -/
+def refusals (p : V1.Sierra) (A : Artifact) : List (String × Bool) :=
+  let t := tableOf p A
+  let ws := A.casm.bytecode.toList
+  let size := pcOfCert A.cert p.stmts.size
+  -- Words of statements, spread over the code. Constant segments are data.
+  let words := ((List.range 13).map fun k => k * (size - 1) / 12).eraseDups
+  let top := ((List.range t.size).filterMap fun o => (t.at o).bind fun x => growth x.1).foldl max 0
+  let calls := (List.range t.size).any fun o => match t.at o with
+    | some (⟨.call _ _, _⟩, _) => true
+    | _ => false
+  let last := (List.range t.size).foldl (fun a o => if t.start o then o else a) 0
+  let changed := fun k => { A.casm with bytecode := A.casm.bytecode.modify k (· + 1) }
+  -- A changed call can still enter some instruction. Then the kernel refuses it.
+  let escapes := fun k => !contained p { A with casm := changed k }
+  [("word", words.any escapes && words.all fun k =>
+      escapes k || !(V1.check p (changed k) A.cert A.md).isOk),
+   ("entry", !contained p { A with cert := { A.cert with entries := [some ws.length] } }),
+   ("growth", top == 0 || (Target.growthOk t top && !Target.growthOk t (top - 1))),
+   ("tail", !calls || !noTail [] t),
+   ("inside", !insideOk t last),
+   ("range", !contained p { A with report := { A.report with rcSegment := false } })]
+
+/-- A call and the memory that some prover supplies. `honest` marks a memory without changes. -/
+structure Image where
+  index : Nat
+  rc : Nat
+  honest : Bool
+  args : List (List Nat)
+  cells : List (Nat × Nat)
+  deriving Lean.FromJson
+
+/-- Counts of memories: honest, with one wrong hint, with one changed cell, and at inputs outside the
+domain of the class. -/
+structure Tally where
+  honest : Nat := 0
+  liesAccepted : Nat := 0
+  liesRefused : Nat := 0
+  changesAccepted : Nat := 0
+  changesRefused : Nat := 0
+  outside : Nat := 0
+  deriving Lean.ToJson
+
+/-- Replay the images and changes to single cells. -/
+def replay (p : V1.Sierra) (A : Artifact) (images : List Image)
+    (answer : SFunc → List Sierra.Value → Option (Felt → List Sierra.Value)) :
+    Except String Tally := do
+  let mut tally : Tally := {}
+  for x in images do
+    let some f := p.funcs[x.index]? | throw "image of an unknown function"
+    let args := x.args.map (·.map Felt.ofNat')
+    let some i := Input.make p f args x.rc | throw s!"function {x.index}: not an input"
+    let some render := answer f args | tally := { tally with outside := tally.outside + 1 }; continue
+    let size := (x.cells.map (·.1 + 1)).foldl max 0
+    let image := x.cells.foldl (fun m c => m.setIfInBounds c.1 (Felt.ofNat' c.2))
+      (Array.replicate size (0 : Felt))
+    let good := fun (cells : List Felt) => (render (address cells)).flatten == cells
+    match shown p A i image 6000 with
+    | none =>
+      if x.honest then throw s!"function {x.index}: honest image refused"
+      tally := { tally with liesRefused := tally.liesRefused + 1 }
+      continue
+    | some cells =>
+      unless good cells do throw s!"function {x.index}: accepted image shows {cells.map (·.val)}"
+      if x.honest then tally := { tally with honest := tally.honest + 1 }
+      else tally := { tally with liesAccepted := tally.liesAccepted + 1 }
+    unless x.honest do continue
+    -- Cells that the run set, spread over the arguments, the stack and the range checks.
+    let data := ((x.cells.map (·.1)).filter (A.casm.bytecode.size < ·)).toArray
+    for k in ((List.range 24).filterMap fun k => data[k * (data.size - 1) / 23]?).eraseDups do
+      for d in [1, Felt.ofNat' (2 ^ 128)] do
+        match shown p A i (image.modify k (· + d)) 6000 with
+        | none => tally := { tally with changesRefused := tally.changesRefused + 1 }
+        | some cells =>
+          unless good cells do throw s!"function {x.index}: cell {k} changes the result"
+          tally := { tally with changesAccepted := tally.changesAccepted + 1 }
+  return tally
+
 /-- All checks for one program on one route. -/
-def one (s c t k r : String) : Except String String := do
+def one (s c t k r : String) (images : Option String) : Except String Json := do
   let p ← V1.Sierra.parse (← Json.parse s)
   let c ← V1.Casm.parse (← Json.parse c)
   let t ← V1.Cert.parse (← Json.parse t)
   let table ← Gas.Costs.parse (← Json.parse k) t.upstream
-  let ⟨md, _⟩ ← Math.Redeposit.price p table (Sha256.hexDigest s.toUTF8)
-  match Semantic.check p c t md with
-  | .error e => return s!"refused {e.take 100}"
-  | .ok ⟨(mode, _), _⟩ =>
-    unless signaturesOk p mode do return "signatures"
-    let name := if mode = .deterministic then "deterministic" else "family"
-    let run ← Json.parse r
-    return s!"accepted {name} {← compare p md mode (← entry p (← Json.parse s) run) run}"
+  let ⟨md, paid⟩ ← Math.Redeposit.price p table (Sha256.hexDigest s.toUTF8)
+  let images ← match images with
+    | none => pure []
+    | some x => Lean.fromJson? (α := List Image) (← Json.parse x)
+  let row := fun (kind : String) (fields : List (String × Json)) =>
+    Json.mkObj (("class", .str kind) :: fields)
+  let finish := fun (kind : String) (A : Artifact) (view : String) answer => do
+    if let some bad := (refusals p A).find? (!·.2) then throw s!"change accepted: {bad.1}"
+    return row kind [("view", .str view), ("images", Lean.toJson (← replay p A images answer))]
+  let plain := Semantic.check p c t md
+  -- The view is defined for every program of the semantic gate.
+  let view ← match plain with
+    | .error _ => pure "none"
+    | .ok ⟨(mode, _), _⟩ =>
+      unless signaturesOk p mode do throw "signatures"
+      let run ← Json.parse r
+      compare p md mode (← entry p (← Json.parse s) run) run
+  match enroll p c t md with
+  | .ok ⟨(mode, r), _⟩ =>
+    finish (if mode = Semantic.Mode.deterministic then "deterministic" else "family") ⟨c, t, md, r⟩ view
+      fun f args => (call p md mode f args).toOption.map fun o x => o.render x
+  | .error typing =>
+    let metered : Except String (Except String Json) := do
+      let rates ← Funded.fixed paid
+      let ⟨(k, r), _⟩ ← enrollMetered p c t md rates
+      let A : Artifact := ⟨c, t, md, r⟩
+      let name := match k with | .netRefund => "metered-loop" | .entryReserve => "metered-network"
+      return finish name A view fun f args =>
+        if Admits (headroom (A := A) rates k f) (counter args) then
+          match k with
+          | .netRefund => (Charged.evaluate rates f args).toOption.map (·.render)
+          | .entryReserve => (Charged.Network.evaluate rates f args).toOption.map (·.render)
+        else none
+    match metered with
+    | .ok result => result
+    | .error _ =>
+      let r ← V1.check p c t md
+      let inside := if t.complete then (outside p ⟨c, t, md, r⟩).getD "contained" else "incomplete"
+      return row "refused" [("view", .str view), ("typing", .str (typing.take 300).toString),
+        ("control", .str inside)]
 
 /-- Print one line. -/
 def main (args : List String) : IO Unit := do
-  let [s, c, t, k, r] := args | throw (IO.userError "expected SIERRA CASM CERT COSTS RUN")
-  let read := fun (f : String) => IO.FS.readFile f
-  match one (← read s) (← read c) (← read t) (← read k) (← read r) with
-  | .ok line => IO.println line
-  | .error e => throw (IO.userError s!"FAILED {e.take 200}")
+  let (files, images) ← match args with
+    | [s, c, t, k, r] => pure ([s, c, t, k, r], none)
+    | [s, c, t, k, r, x] => pure ([s, c, t, k, r], some (← IO.FS.readFile x))
+    | _ => throw (IO.userError "expected SIERRA CASM CERT COSTS RUN [IMAGES]")
+  let [s, c, t, k, r] ← files.mapM fun (f : String) => IO.FS.readFile f | return
+  match one s c t k r images with
+  | .ok line => IO.println line.compress
+  | .error e => throw (IO.userError s!"FAILED {e.take 300}")

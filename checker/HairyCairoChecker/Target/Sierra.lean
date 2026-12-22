@@ -31,7 +31,8 @@ theorem Admitted.callable (h : Admitted p A mode) {f : SFunc} (hf : f ∈ p.func
   have ok := List.all_eq_true.mp h.signatures f hf
   simp only [Bool.and_eq_true] at ok
   obtain ⟨vs, typed⟩ := h.gate.complete.2.2 f hf
-  exact Input.exists hf ok.1 typed bound
+  obtain ⟨i, same, base, _⟩ := Input.exists hf ok.1 typed bound
+  exact ⟨i, same, base⟩
 
 /-- **An admitted program is defined.** No premise about memory, a prover or CASM is used. -/
 theorem Admitted.defined (h : Admitted p A mode) (view : View (Input p) O) :

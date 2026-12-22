@@ -100,7 +100,7 @@ Honest expectations, so nobody is surprised later.
 | [15-front-end](docs/spec/15-front-end.md) | Front-end pipeline, IRs (Syntax, Core, Lowered), module boundaries and fidelity ladder. |
 | [16-feature-completeness](docs/spec/16-feature-completeness.md) | Remaining work, dependencies and acceptance criteria for Haskell, Rust and Lean, with a reproducible baseline. |
 | [17-source-assurance](docs/spec/17-source-assurance.md) | Source legality, semantic preservation, constant evaluation, executable Lean controls and conditions for a source-level claim. |
-| [21-target-progress](docs/spec/21-target-progress.md) | Whole programs from Sierra to CASM: accepted runs of any prover, honest runs that must return, the view of the result, and what is proved so far. |
+| [21-target-progress](docs/spec/21-target-progress.md) | Whole programs from Sierra to CASM: accepted runs of any prover, honest runs that must return, the view of the result, the classes with proved soundness for every accepted memory, and what is open. |
 
 Decisions with lasting consequences are recorded as ADRs in [docs/adr/](docs/adr/).
 

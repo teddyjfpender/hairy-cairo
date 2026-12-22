@@ -25,6 +25,8 @@ exit 0 = all accepted, 1 = some rejected, 2 = usage / I/O error
 | `HairyCairoChecker/Certificate`, `Check` | the M0 `casm-encoding` envelope (§4.7), kept for the M0 producers |
 | `SierraCasm/Automatic*.lean` | [Automatic typing and progress](../docs/spec/automatic-typing.md), all-witness conditional refinement and checked machine replay |
 | `Target/{Artifact,Readout,Sierra}` | [Whole-program claim for one artifact](../docs/spec/21-target-progress.md): inputs, the view of returned cells, and the Sierra side derived from the semantic gate |
+| `Target/{Contain,Reflect,Metered}` | [Soundness for every accepted memory](../docs/spec/21-target-progress.md), and the checks that decide the two classes of programs |
+| `Target/{Replay,ContainControls}` | Decide whether a finite memory is an accepted run, and counterexamples for each control-flow check |
 | `Source/Translation.lean` | [Closed comparison artifacts](../docs/spec/18-independent-assurance.md) from original bytes through a VM return and cross-compiler equivalence |
 | `Main` | the executable |
 

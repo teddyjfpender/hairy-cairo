@@ -227,7 +227,8 @@ row stays open even when `discharged` is true.
 programs with the same rule, in the field `Accepts.checked` of
 [`Target/Semantics.lean`](../../spec/HairyCairoSpec/Target/Semantics.lean),
 and only for the top-level call. It adds no contract. Any claim built on
-that definition relies on `air.range_check` and must name it.
+that definition relies on `air.range_check` and must name it. This
+includes `Covered.reflect` and `Metered.reflect`.
 
 ### Allocator contract (`alloc.segments`, opt-in)
 

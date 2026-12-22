@@ -9,9 +9,9 @@ This chapter states what it means for one CASM artifact to implement its Sierra 
 The claim is `Whole` in [Artifact.lean](../../checker/HairyCairoChecker/Target/Artifact.lean). It is
 `Preserves` from [chapter 17](17-source-assurance.md) between two instances of `Source.Semantics`.
 
-**Status.** Defined, with controls. The Sierra side is proved for every program that the semantic
-gate accepts and whose signatures read. **No compiled program has `Whole` yet.** The adversarial
-direction and the honest direction for CASM are open. No receipt uses this chapter and no release
+**Status.** The first sentence is proved for two classes of compiled programs, decided by a check on
+the artifact (section 21.6). They contain calls, recursion, loops and panics. The second sentence
+is open, so **no compiled program has `Whole` yet**. No receipt uses this chapter and no release
 count changes.
 
 ## 21.1 Modules
@@ -25,6 +25,10 @@ count changes.
 | [`Target/Artifact`](../../checker/HairyCairoChecker/Target/Artifact.lean) | Artifacts, inputs, `Whole`, and the link to `air.range_check` |
 | [`Target/Readout`](../../checker/HairyCairoChecker/Target/Readout.lean) | From returned cells to an outcome |
 | [`Target/Sierra`](../../checker/HairyCairoChecker/Target/Sierra.lean) | What the semantic gate gives for the Sierra side |
+| [`Target/Contain`](../../checker/HairyCairoChecker/Target/Contain.lean), [`ContainControls`](../../checker/HairyCairoChecker/Target/ContainControls.lean) | An accepted run stays in the code and returns in its frame, and why each check is needed |
+| [`Target/Reflect`](../../checker/HairyCairoChecker/Target/Reflect.lean) | Backward preservation, and the class of the semantic gate |
+| [`Target/Metered`](../../checker/HairyCairoChecker/Target/Metered.lean) | The same for the gates that follow the gas counter |
+| [`Target/Replay`](../../checker/HairyCairoChecker/Target/Replay.lean) | Decides whether one finite memory image is an accepted run |
 
 ## 21.2 Inputs and observations
 
@@ -67,8 +71,8 @@ broken program under a constant view.
 | `short` | The trace length: `fp + n * 2^16 < 2^64` for `n` steps. As `fp < 2^63`, up to `2^47` steps always fit. |
 
 `casm.possible` ranges over every **total** memory and every placement that satisfies these. That a
-run stays in the code, keeps its frame and bounds `ap` is not assumed. Those are conclusions for the
-next stage. `Accepts.fill` shows that a partial accepted memory extends to a total one, so totality
+run stays in the code, keeps its frame and bounds `ap` is not assumed. Those are conclusions
+(section 21.6). `Accepts.fill` shows that a partial accepted memory extends to a total one, so totality
 drops nothing.
 
 `sierra.possible` ranges over every context, allocation address and permitted result. The Sierra
@@ -123,7 +127,78 @@ declared sizes with the decoded types and reads no CASM.
 from the honest run and `Step.det`, because determinism holds for one memory at a time.
 `hole_refused` is the counterexample.
 
-## 21.6 Controls
+## 21.6 Soundness for every accepted memory
+
+### The theorem
+
+`Covered.reflect`: for a program of the class, every input, every view and every prover, whatever
+`casm.possible` shows, `sierra.possible` shows too. `Metered.reflect` is the same for the metered
+class. `Covered.answer` adds that all accepted runs of one call read as the same `outcome o`: none is
+`malformed` or `absent`, and two provers cannot show two answers.
+
+The proof has three steps.
+
+1. **Containment** (`first_return`, `Contained.backend`). A verifier sees only a trace from the entry
+   to the caller. Each `call` asserts the saved frame pointer and return address below the new frame.
+   Memory is write-once, so no hint can change them, and every `ret` goes to a call site until the
+   entry frame returns. The run is therefore in the compiled code at every step. The trace length
+   bounds `ap`. The last step is the entry frame's `ret`, which reaches the public caller.
+2. **The backend theorem.** It gives a Sierra return with these cells, **or** an ill-typed Sierra run
+   (`Contained.returns_or_illTyped`). In the second case it says nothing about the cells.
+3. **Typing** (`Answers`). The gate proves that no context leads to an ill-typed state, and that the
+   returns are exactly one family. The second case is gone and the cells are those of the answer.
+
+### The class
+
+`contained` is computed from the program, the code and the certificate.
+
+| Part | What it requires | Used for |
+| --- | --- | --- |
+| `flowOk` | Every successor of a listed instruction is listed. No jump through a register. | Staying in the code |
+| `growthOk` | No instruction raises `ap` by more than `2^16`, and none by a dynamic amount | The bound on `ap` |
+| `noTail` | No `call` enters the word after the code, which is not public here | Staying in the code |
+| `insideOk` | No listed instruction lies in a constant segment | The form of the backend theorem |
+| `rcSegment` | The kernel's range-check segment check passed | `V1.check_rc` |
+
+`enroll` and `enrollMetered` decide the two classes and return the proof.
+
+- `Covered`: `contained`, `Semantic.check` and `signaturesOk`. No premise on the input.
+- `Metered`: `contained`, one of the two gates of `Funded`, and `meteredOk`. **Premise on the input:**
+  the counter plus the published headroom is below `2^64`. `Metered.callable` proves that every
+  function has such an input at every segment base, and `Metered.settles` that its Sierra call has
+  a result and cannot fail. Outside this domain nothing is claimed.
+
+Both rest on `air.range_check` for the top-level call, through `Accepts.checked`, and on
+`Accepts.short`.
+
+### Measurement
+
+100 corpus programs, both compiler routes, with the 2.22.0 artifacts left by `make conform`, on
+21 December 2026. The two routes gave the same class for every program.
+
+| Result per route | Programs |
+| --- | --- |
+| **`Covered`**, results unique | 11 |
+| **`Covered`**, a panic payload has a free address | 14 |
+| **`Metered`**, one loop | 3 |
+| **`Metered`**, recursive call graph | 5 |
+| **In a class** | **33** |
+| Contained, but not typed by any gate | 23 |
+| Typed by the semantic gate, but `rcSegment` fails: `i8_math`, `i128_ops`, `sint_ops`, `tuple_struct` | 4 |
+| Not typed, and `flowOk` fails | 18 |
+| Not typed, and `noTail` fails | 12 |
+| Not typed, and `rcSegment` fails | 10 |
+
+The parts are tried in the order `flowOk`, `growthOk`, `noTail`, `insideOk`, `rcSegment`. A program is
+counted at the first one that fails.
+The gate reports one reason for each untyped program. The most common are an unsupported parameter
+or return type (18), no typing rule for `alloc_local` (6), for `get_builtin_costs` (4), for
+`try_into_circuit_modulus` (4) and an untyped callee (4).
+
+A program that is contained but not typed still has the alternative “or an ill-typed Sierra run”. It
+is not covered.
+
+## 21.7 Controls
 
 | Theorem | What it shows |
 | --- | --- |
@@ -138,36 +213,59 @@ from the honest run and `Step.det`, because determinism holds for one memory at 
 | `stale_unsound`, `stale_refused` | A pointer that is not advanced proves nothing about the value, and the runner rejects it |
 | `no_overlap` | A range-check segment that begins in the code is not honest |
 | `illTyped_refused`, `noOutcome_refused`, `forever_refused` | Three undefined Sierra programs |
+| `nested_checks`, `nested` | A program with a real call passes the three checks on instructions and has a run, so `first_return` is not empty |
+| `tail_escapes` | Only `noTail` fails. A prover puts a jump after the code and reaches the caller in the wrong frame. |
+| `leap_escapes` | Only `growthOk` fails. Two steps take `ap` past `2^64`. |
+| `away_escapes` | Only `flowOk` fails. The run jumps to an argument and never uses the saved return address. |
 
-## 21.7 Test on the corpus
+`insideOk` and `rcSegment` have no such counterexample here. `insideOk` serves the form of the backend
+theorem. For a pointer that proves nothing about a value see `stale_unsound`.
 
-`tools/check_target.lean` takes one program, reads the outcome of its recorded 2.22.0 run through the
-view, and alters each result. Run on 100 corpus programs and both compiler routes, with the artifacts
-left by `make conform`, on 21 December 2026. The two routes gave the same counts.
+## 21.8 Test on the corpus
 
-| Result per route | Programs |
-| --- | --- |
-| Accepted by the semantic gate, and signatures read | 29 |
-| of these, the recorded values are the end of the cells of `o` | 27 |
-| of these, the runner and the outcome both report a panic (contents not compared) | 1 (`panic_path`) |
-| of these, not compared, because the entry takes a gas argument | 1 (`gas_balance`) |
-| Refused by the semantic gate | 71 |
+`tools/check_target.py` runs `tools/check_target.lean` on every program and route. For each enrolled
+artifact it checks the following.
 
-Every altered result was read as something else. The compared outcome comes from the Sierra evaluator.
-This test does not run CASM and says nothing about a `Prover`.
+1. A change to each part of the class is refused: an altered code word, a wrong entry, a growth bound
+   one too small, a call past the code, a statement end one too early, and a failed segment check.
+   An altered call can still enter an instruction. Then the kernel refuses it.
+2. The view reads the outcome of the entry back, and altered cells as something else. For the 29
+   programs of the semantic gate the values are compared with the recorded 2.22.0 run: 27 agree, 1
+   panics in both (contents not compared) and 1 takes a gas argument and is not compared.
+3. Accepted runs exist. `accept` decides `Accepts` for a finite image and returns the proof
+   (`shown_possible`), so these are members of `possible` on real programs.
+4. A dishonest prover does not change the answer. It changes the output of one hint and fills the
+   other cells so that every instruction still holds, or it changes one cell of an honest memory.
+
+| Memories, 33 programs | `rust` | `haskell` |
+| --- | --- | --- |
+| Honest, accepted | 401 | 401 |
+| One wrong hint, accepted | 2109 | 2159 |
+| One wrong hint, refused | 1259 | 1286 |
+| One changed cell, accepted | 1104 | 1104 |
+| One changed cell, refused | 12674 | 12710 |
+
+Wrong hints that already contradict an instruction are not in the table.
+
+Every accepted memory showed the outcome that the Sierra evaluator computes. Some lies are harmless,
+so they must be accepted: the address of a panic payload is free, and a comparison hint may be any
+value that is not zero.
+
+The images come from a small generator in `tools/`, not from the 2.22.0 runner. It has an
+honest run for each of the 161 functions of the 33 programs. This is a test. The theorem covers all
+memories.
 
 ```sh
 make lean audit-axioms lint-structure
-cd checker
-C=../build/targets/2.22.0/corpus/felt_arith; D=../build/conform/differential
-lake env lean --run ../tools/check_target.lean $C/program.sierra.json \
-  $D/felt_arith.rust.casm.json $D/felt_arith.rust.cert.json $D/felt_arith.costs.json $C/run.json
+python3 -I tools/check_target.py --jobs 2 --json out.json
 ```
 
-## 21.8 Limits
+## 21.9 Limits
 
-- Programs outside the semantic gate are not covered. Metered programs need a second instance with the
-  premises of `Funded.Checked.sound`.
+- Programs outside the two classes are not covered. For metered programs `Defined` over the restricted
+  inputs and a reader like `readout` are not stated yet. `Metered.reflect` holds for every view, so also
+  for the raw cells.
+- A run that never returns shows nothing, so backward preservation says nothing about it.
 - Exhaustion inside a program is an ordinary return here. Refusal of an entry belongs to
   [issue #46](https://github.com/teddyjfpender/hairy-cairo/issues/46), section 1.
 - The entry offset comes from the certificate, where the kernel checks it against the program.
@@ -179,9 +277,9 @@ lake env lean --run ../tools/check_target.lean $C/program.sierra.json \
 - “Honest” means that a defined plan completes. Agreement of its memory with the 2.22.0 runner has not
   been tested, so no statement here says that the real prover completes.
 
-## 21.9 Next
+## 21.10 Next
 
-1. **Soundness for accepted memories.** Prove that an accepted run stays in the code and returns in its
-   frame, then apply `Accepted.sound`.
-2. **Completion.** A plan for compiled code, starting with programs that need no range checks, and one
+1. **Completion.** A plan for compiled code, starting with programs that need no range checks, and one
    decidable check from which `Whole` follows.
+2. **A larger class.** Four programs of the semantic gate fail only the range-check segment check.
+   The others need typing rules or calls into the word after the code.

@@ -175,7 +175,7 @@ def place (p : V1.Sierra) (rc : Nat) (tys : List Nat) (vs : List Sierra.Value) :
 hold if only one function could be called. -/
 theorem Input.exists {f : SFunc} (hf : f ∈ p.funcs) (ok : entersOk p f = true)
     {vs : List Sierra.Value} (typed : Automatic.Admissible p f vs) {rc : Nat} (bound : rc < 2 ^ 63) :
-    ∃ i : Input p, i.f = f ∧ i.rc = rc := by
+    ∃ i : Input p, i.f = f ∧ i.rc = rc ∧ i.args = place p rc (f.params.map Prod.snd) vs := by
   obtain ⟨ins, decoded, good⟩ := typed
   have keep : ∀ {tys : List Nat} {ins : List Ty} {vs : List Sierra.Value},
       (tys.all fun t => !isRc p t || Automatic.domain p t == some (scalar .rc)) = true →
@@ -217,6 +217,6 @@ theorem Input.exists {f : SFunc} (hf : f ∈ p.funcs) (ok : entersOk p f = true)
             simp [place, rc]
           | succ k => exact cells k u (by simpa using at_) rc
   obtain ⟨typed, cells⟩ := keep ok decoded good
-  exact ⟨⟨f, hf, _, ⟨ins, decoded, typed⟩, rc, bound, cells⟩, rfl, rfl⟩
+  exact ⟨⟨f, hf, _, ⟨ins, decoded, typed⟩, rc, bound, cells⟩, rfl, rfl, rfl⟩
 
 end HairyCairoChecker.V1.Target
