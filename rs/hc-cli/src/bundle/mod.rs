@@ -5,6 +5,7 @@
 
 mod branches;
 mod hash_cse;
+mod improve;
 mod inline;
 mod narrow;
 mod propose;

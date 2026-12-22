@@ -68,7 +68,8 @@ def execute(args, name, index, work):
     module, calls = args.fixtures[name]
     src, entries, stock, path = resolve(args, module, index)
     bundle = work / "bundle"
-    env = dict(os.environ, HC_CHECK=str(args.checker.resolve()))
+    env = dict(os.environ, HC_CHECK=str(args.checker.resolve()),
+               HC_ORACLE=str(args.oracle.resolve()))
     cmd = [args.rust, "optimize-sierra", src, "--reprice-gas", "--entry-costs", entries, "-o", bundle]
     if args.specialize_products:
         cmd.append("--specialize-products")
@@ -82,6 +83,8 @@ def execute(args, name, index, work):
         cmd.append("--inline")
     if args.inline_branches:
         cmd.append("--inline-branches")
+    if args.never_dearer:
+        cmd.append("--never-dearer")
     report = json.loads(call(*cmd, env=env))
     require(report["gas"] == "repriced" and report["format"] == "hc-sierra-traces/v1",
             "unexpected Sierra rewrite")
@@ -150,6 +153,8 @@ def main():
     parser.add_argument("--reuse-addresses", action="store_true")
     parser.add_argument("--inline", action="store_true")
     parser.add_argument("--inline-branches", action="store_true")
+    parser.add_argument("--never-dearer", action="store_true",
+                        help="refuse each site that can cost more gas on some path")
     parser.add_argument("--explore", action="store_true", help="skip replay and full lowering certification")
     parser.add_argument("--suite", choices=["contracts", "falcon", "falcon-vectors", "falcon-rotation", "clob"], default="contracts")
     parser.add_argument("--only", action="append")

@@ -344,6 +344,7 @@ conform: rs hs lean runners check-corelib corpus
 	$(PYTHON) bench/board/test_run.py
 	$(PYTHON) bench/contracts/test_results.py
 	$(PYTHON) tools/check_sierra_traces.py $(HC) $(HC_CHECK) --corpus $(CORPUS)
+	$(PYTHON) tools/check_improvement.py $(HC) $(HC_ORACLE) $(HC_CHECK) --corpus $(CORPUS)
 	$(PYTHON) tools/check_metered.py $(HC) $(HC_ORACLE) $(HC_CHECK) $(RUNNERS)/release/o2-run $(HC_SUPEROPT)
 	$(PYTHON) tools/check_optimized.py $(HC) $(HC_ORACLE) $(HC_HS) $(HC_CHECK) $(RUNNERS)/release/o2-run \
 	  $(HC_OPT) $(HC_O2) $(HC_POWER) $(HC_UNROLL) $(HC_FOLD) $(HC_PRODUCT) $(HC_SUPEROPT) --report $(SCRATCH)/optimized.json

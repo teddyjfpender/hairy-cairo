@@ -15,6 +15,8 @@ use hc_sierra::{
 };
 use serde_json::{Value, json};
 
+use super::improve::Keep;
+
 pub(super) type Costs = BTreeMap<usize, i64>;
 pub(super) type Product = (Value, Costs, Value);
 pub(super) type Names = BTreeMap<VarId, VarId>;
@@ -263,7 +265,12 @@ fn substitute(
     Some(names)
 }
 
-fn select(p: &SierraProgram, index: &Index<'_>, costs: &Costs) -> BTreeMap<usize, Site> {
+fn select(
+    p: &SierraProgram,
+    index: &Index<'_>,
+    costs: &Costs,
+    keep: &Keep,
+) -> BTreeMap<usize, Site> {
     let mut callers = BTreeSet::new();
     let mut targets = BTreeSet::new();
     let mut sites = BTreeMap::new();
@@ -280,6 +287,7 @@ fn select(p: &SierraProgram, index: &Index<'_>, costs: &Costs) -> BTreeMap<usize
                 || callers.contains(&callee)
                 || costs.contains_key(&f.entry)
                 || index.incoming.contains(&pc)
+                || !keep.allows(pc)
             {
                 continue;
             }
@@ -385,11 +393,11 @@ pub(super) fn valid(product: &Product) -> Result<()> {
 /// The caller validates the original program and explicitly permits repricing.
 /// Recheck each candidate as ordinary metered Sierra before returning it. Some
 /// calls require stack materialization even when their variables do not change.
-pub(crate) fn apply(input: &Value, entries: &Costs) -> Result<Product> {
+pub(super) fn apply(input: &Value, entries: &Costs, keep: &Keep) -> Result<Product> {
     ensure!(input.get("debug_info").is_none(), "statement debug info requires relocation");
     let original = hc_sierra::parse_json(&serde_json::to_vec(input)?)?;
     let index = Index::new(&original)?;
-    let sites = select(&original, &index, entries);
+    let sites = select(&original, &index, entries, keep);
     if sites.iter().any(|(&pc, site)| site.first_store < pc) {
         let candidate = rewrite(input, &original, entries, &sites, true)?;
         if valid(&candidate).is_ok() {

@@ -22,6 +22,7 @@ use hc_sierra::{
 };
 use serde_json::{Value, json};
 
+use super::improve::Keep;
 use super::inline::{Costs, Index, Product, extent, fallthrough, valid};
 use super::widths;
 
@@ -237,7 +238,7 @@ impl Helper {
 /// Keep every original entry at the same statement index. Only a matched
 /// direct call's libfunc ID changes. Append one fresh helper per source
 /// function and variant, ordered by first use. Helpers have no entry budget.
-pub(crate) fn apply(input: &Value, entries: &Costs) -> Result<Product> {
+pub(super) fn apply(input: &Value, entries: &Costs, keep: &Keep) -> Result<Product> {
     ensure!(input.get("debug_info").is_none(), "statement debug info requires relocation");
     let facts = widths::analyze(input)?;
     let p = hc_sierra::parse_json(&serde_json::to_vec(input)?)?;
@@ -252,7 +253,7 @@ pub(crate) fn apply(input: &Value, entries: &Costs) -> Result<Product> {
     let mut sites = Vec::new();
     let mut doc = input.clone();
     for (pc, flags) in facts {
-        let Some(kind) = select(flags) else { continue };
+        let Some(kind) = select(flags).filter(|_| keep.allows(pc)) else { continue };
         let Statement::Invoke(inv) = &p.statements[pc] else { continue };
         let Some(&callee) = index.targets.get(&inv.libfunc) else { continue };
         let f = &p.functions[callee];
