@@ -11,7 +11,8 @@ then be refused by the generic path alone. The production classifier is
 the empty withholding (`Coverage.classify_eq`, checked here on every row).
 The same is done for the trim, withdrawal, array read and box families;
 the width-generic families must also derive a different layout, or none,
-when the element's declared width changes.
+when the element's declared width changes. The families built from an
+operation's own relation are withheld one by one.
 -/
 
 open HairyCairoSpec HairyCairoChecker HairyCairoChecker.Math
@@ -152,6 +153,44 @@ private def widths (folder name key version : String) (F : Layout.Family) : IO N
     restored := restored + 1
   return restored
 
+/-- The families built from an operation's own relation, by withholding key. -/
+private def relational : List (String × String × Layout.Family) := [
+  ("arraySpan",ArraySpan.version,ArraySpan.family), ("interval",Interval.version,Interval.family),
+  ("division",Division.version,Division.family), ("wordPair",WordPair.version,WordPair.family),
+  ("curvePoint",CurvePoint.version,CurvePoint.family), ("token",Token.version,Token.family),
+  ("storageKey",StorageKey.version,StorageKey.family), ("reserve",Reserve.version,Reserve.family),
+  ("snapshotMatch",SnapshotMatch.version,SnapshotMatch.family),
+  ("builtinRecord",BuiltinRecord.version,BuiltinRecord.family),
+  ("dictAccess",DictAccess.version,DictAccess.family), ("boxedMatch",BoxedMatch.version,BoxedMatch.family),
+  ("accumulator",Accumulator.version,Accumulator.family)]
+
+/-- Withhold each relational family on its own: its declarations become
+uncovered and the family alone restores the identical version. A name no
+family knows and an extra argument are refused by the family. Under the name
+of another family's operation the declaration never keeps this version. -/
+private def relations (folder name : String) : IO Nat := do
+  let p ← load folder name
+  let mut restored := 0
+  for (_,d) in p.libfuncs do
+    for (key,version,F) in relational do
+      unless F.names.contains d.generic do continue
+      require s!"{name}: {d.generic} classify differs from the empty withholding"
+        (rule {} p d == (Coverage.classify p d ctx).map Subtype.val)
+      unless rule {} p d == some version do continue
+      require s!"{name}: withheld {d.generic} still covered" (rule {rules := [key]} p d).isNone
+      require s!"{name}: {d.generic} family did not resolve" (Layout.resolve F p d ctx).isSome
+      require s!"{name}: {d.generic} accepted a wrong name"
+        (Layout.resolve F p {d with generic := d.generic ++ "_"} ctx).isNone
+      require s!"{name}: {d.generic} accepted an extra argument"
+        (Layout.resolve F p {d with args := d.args ++ [Lean.Json.mkObj []]} ctx).isNone
+      for (_,_,G) in relational do
+        for other in G.names do
+          unless F.names.contains other do
+            require s!"{name}: {d.generic} kept its rules as {other}"
+              (rule {} p {d with generic := other} != some version)
+      restored := restored + 1
+  return restored
+
 def main (args : List String) : IO Unit := do
   let folder := args.headD "../build/targets/2.22.0/corpus"
   let mut total := 0
@@ -179,3 +218,12 @@ def main (args : List String) : IO Unit := do
   require "no box declaration" (boxes > 0)
   IO.println s!"held-out array read family restored {reads} declarations"
   IO.println s!"held-out box family restored {boxes} declarations"
+  let mut related := 0
+  for name in ["account_multisig", "blake_blocks", "boxed_enum_gas", "boxes_spans",
+      "ec_ops", "ec_points", "gas_with_builtins", "integer_sqrt",
+      "multicall_calldata", "nullable_box", "panic_message", "qm31_ops",
+      "range_iterator", "sha512_block", "sn_storage", "u256_checked_math",
+      "u8_math", "uint_narrow"] do
+    related := related + (← relations folder name)
+  require "no relational declaration" (related > 0)
+  IO.println s!"held-out relational families restored {related} declarations"

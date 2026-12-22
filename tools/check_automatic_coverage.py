@@ -48,17 +48,17 @@ MANIFESTS = {
 # Hash the classification at each pinned statement. A proof on one
 # specialization must never make up for a lost proof on another.
 # The digest includes the rules version, so it also separates receipt-free
-# from receipt-bound rows. The last change only relabelled packet, cursor and
-# dispatch rows with their own versions. No row gained or lost coverage.
+# from receipt-bound rows. The last change only covered open rows with the
+# thirteen relational families. Clearing those rows gives the previous digests.
 REFERENCE_OPERATIONS = {
-    "2.19.6": "859b61fd5d8c94361664cb74cc7451fa5f179ec47b61356d0198aa0b5a17632e",
-    "2.22.0": "1125dabf1e8d37001199827be4b22b772085a30cf67e7c953d59445888849ff5",
+    "2.19.6": "8f9ca11f1e5882adcc085832e55d53eaddde012a3d53231f82bfe0ef650fe4e8",
+    "2.22.0": "d8daec0cd24bdea6f603cd6b0f19c035265e190189de7ec2f5f3f3904032f56c",
 }
 # Native IDs, order and declarations can differ from the reference. Bind
 # assignments to each reviewed native Sierra image under its release.
 NATIVE_OPERATIONS = {
-    "2.19.6": "8b5948ef8716d28dcab2a3e67fc6d48c039ac06b85881211a86fcbcdee6feaff",
-    "2.22.0": "f80dd41dea2551f108ee7b11322b238fdea94c8e70d50e5561db875b97009228",
+    "2.19.6": "a0f6bc526224cd5edd1630de9850873c4a9702ccd9d1d36fb0b7e346109d7348",
+    "2.22.0": "8b4286ab07195ca6e51f5b976d19db353e9823825ebda7cc6b067c847ef3237a",
 }
 TYPED_FLOOR = {"ap_revocation": (2, 14), "boolean_ops": (2, 28), "bounded_guarantees": (3, 37),
                "bounded_nonzero": (2, 9),

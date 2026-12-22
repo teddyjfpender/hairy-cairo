@@ -177,9 +177,12 @@ class Qualification(unittest.TestCase):
             self.assertEqual(len(problems(True)), 2)
             report["obligations"][-1][0] += 1
             reads = ("array_pop_front", "array_snapshot_pop_front", "array_pop_front_consume", "array_get", "array_len")
-            self.assertEqual(gate.DESCRIPTOR_OPERATIONS, {"array_new", "array_append", *reads})
+            spans = ("array_slice", "array_snapshot_pop_back", "array_snapshot_multi_pop_front",
+                     "array_snapshot_multi_pop_back", "span_from_tuple", "tuple_from_span", "struct_boxed_deconstruct")
+            self.assertEqual(gate.DESCRIPTOR_OPERATIONS, {"array_new", "array_append", *reads, *spans})
             for operation, rules in [("array_new", "hc-math/array/v1"), ("array_append", "hc-math/array/v1"),
-                                     *((name, "hc-math/array-read/v1") for name in reads)]:
+                                     *((name, "hc-math/array-read/v1") for name in reads),
+                                     *((name, "hc-math/array-span/v1") for name in spans)]:
                 report["rows"][0] = [0, operation, rules]
                 self.assertEqual(problems(True), [
                     f"2.22.0/bounded_guarantees/{route}: unproved array ownership at statements 0"])

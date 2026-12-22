@@ -30,6 +30,19 @@ import HairyCairoChecker.Math.MulVerify
 import HairyCairoChecker.Math.MulWitness
 import HairyCairoChecker.Math.ArrayRead
 import HairyCairoChecker.Math.Box
+import HairyCairoChecker.Math.ArraySpan
+import HairyCairoChecker.Math.Interval
+import HairyCairoChecker.Math.Division
+import HairyCairoChecker.Math.WordPair
+import HairyCairoChecker.Math.CurvePoint
+import HairyCairoChecker.Math.Token
+import HairyCairoChecker.Math.StorageKey
+import HairyCairoChecker.Math.Reserve
+import HairyCairoChecker.Math.SnapshotMatch
+import HairyCairoChecker.Math.BuiltinRecord
+import HairyCairoChecker.Math.DictAccess
+import HairyCairoChecker.Math.BoxedMatch
+import HairyCairoChecker.Math.Accumulator
 
 /-! # Mathematical coverage of concrete Sierra invocations
 
@@ -467,7 +480,9 @@ private def independent (p : V1.Sierra) (d : V1.Decl) (ctx : ImplCtx) :
 /-- Every generic layout family, in order of preference. -/
 def families : List Layout.Family :=
   [Dispatch.family, Trim.family, Withdraw.family, MulVerify.family, MulWitness.family,
-    ArrayRead.family, Box.family]
+    ArrayRead.family, Box.family, ArraySpan.family, Interval.family, Division.family, WordPair.family,
+    CurvePoint.family, Token.family, StorageKey.family, Reserve.family, SnapshotMatch.family,
+    BuiltinRecord.family, DictAccess.family, BoxedMatch.family, Accumulator.family]
 
 private def layoutFrom (w : Layout.Withhold) (p : V1.Sierra) (d : V1.Decl) (ctx : ImplCtx) :
     List Layout.Family → Option {v // Evidence p d ctx v}
@@ -876,7 +891,8 @@ private theorem primitive_free (k : Integer.Primitive) : k.rules ∉ receiptBoun
 theorem families_free : ∀ F ∈ families, ∀ d, F.version d ∉ receiptBound := by
   intro F mem d
   simp only [families, List.mem_cons, List.not_mem_nil, or_false] at mem
-  rcases mem with rfl | rfl | rfl | rfl | rfl | rfl | rfl
+  rcases mem with rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl |
+    rfl | rfl | rfl | rfl | rfl | rfl
   · exact (by decide : Dispatch.version ∉ receiptBound)
   · exact (by decide : Trim.version ∉ receiptBound)
   · exact (by decide : Withdraw.version ∉ receiptBound)
@@ -884,6 +900,19 @@ theorem families_free : ∀ F ∈ families, ∀ d, F.version d ∉ receiptBound 
   · exact (by decide : MulWitness.version ∉ receiptBound)
   · exact (by decide : ArrayRead.version ∉ receiptBound)
   · exact (by decide : Box.version ∉ receiptBound)
+  · exact (by decide : ArraySpan.version ∉ receiptBound)
+  · exact (by decide : Interval.version ∉ receiptBound)
+  · exact (by decide : Division.version ∉ receiptBound)
+  · exact (by decide : WordPair.version ∉ receiptBound)
+  · exact (by decide : CurvePoint.version ∉ receiptBound)
+  · exact (by decide : Token.version ∉ receiptBound)
+  · exact (by decide : StorageKey.version ∉ receiptBound)
+  · exact (by decide : Reserve.version ∉ receiptBound)
+  · exact (by decide : SnapshotMatch.version ∉ receiptBound)
+  · exact (by decide : BuiltinRecord.version ∉ receiptBound)
+  · exact (by decide : DictAccess.version ∉ receiptBound)
+  · exact (by decide : BoxedMatch.version ∉ receiptBound)
+  · exact (by decide : Accumulator.version ∉ receiptBound)
 
 private theorem layout_free {ctx : ImplCtx} {v : {v // Evidence p d ctx v}}
     (h : layout p d ctx = some v) : v.val ∉ receiptBound := by

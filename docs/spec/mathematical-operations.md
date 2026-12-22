@@ -2,7 +2,7 @@
 
 The [coverage report](mathematical-operations-coverage.json) records the
 versioned rules, witnesses and remaining gaps for the pinned
-[Cairo 2.22.0 catalog](../../libfuncs/index.json). **179 of the 288 generic Sierra IDs**
+[Cairo 2.22.0 catalog](../../libfuncs/index.json). **227 of the 288 generic Sierra IDs**
 have at least one specialization with an exact Sierra result or result
 family, conditional CASM soundness and a constructive execution proof for
 the standalone CASM fragment. Each ID appears once across the four
@@ -10,14 +10,14 @@ disjoint groups below.
 
 | Evidence in this version | IDs |
 | --- | ---: |
-| Exact result or family, conditional CASM soundness and a standalone VM witness | 179 |
+| Exact result or family, conditional CASM soundness and a standalone VM witness | 227 |
 | Exact result or family and conditional CASM soundness, VM existence open | 0 |
-| Local families without this mathematical bridge | 106 |
+| Local families without this mathematical bridge | 58 |
 | Whole-program calls outside this operation model | 3 |
 
 An ID counts once even when several widths use one implementation.
 Coverage of one declaration leaves other specializations open. The
-109 IDs outside these rules can have other proofs, including existing
+61 IDs outside these rules can have other proofs, including existing
 CASM refinement theorems. The catalog determines the denominator only.
 The version and counts above apply to the pinned 2.22.0 catalog. A corpus
 case from a different release does not establish coverage of that release.
@@ -991,6 +991,58 @@ refinement is `Compiled.ImplementsH` from `Impl.direct_sound`.
 | Family | Generic IDs | Version | Admitted layouts | Law |
 | --- | --- | --- | --- | --- |
 | [Box](../../checker/HairyCairoChecker/Math/Box.lean) | `unbox`, `into_box` | `hc-math/box/v1` | any payload width `n` from the size table; raw (`exact := false`, the `into_box` pointer is the allocation hint's choice) | `unbox` returns exactly the `n` cells at the pointer; `into_box` returns a pointer addressing exactly the `n` input cells (address one when empty) |
+
+### Operations read as their own relation
+
+[Relation.lean](../../checker/HairyCairoChecker/Math/Relation.lean) and
+[HeapRelation.lean](../../checker/HairyCairoChecker/Math/HeapRelation.lean)
+build the two templates above for operations whose mathematical reading is
+the Sierra relation itself. An entry names the operation, the registry
+implementation, a determinism proof (for heap-independent operations) and
+an evaluator that answers every admitted input with an outcome. The domain
+is defined by the relation, so an evaluator that gives up on an input fails
+the proof instead of narrowing the claim. Admission fixes the exact name
+and number of arguments, which separates operations that share a builder.
+
+| Family | Generic IDs | Version | Open premises |
+| --- | --- | --- | --- |
+| [ArraySpan](../../checker/HairyCairoChecker/Math/ArraySpan.lean) | `array_slice`, `array_snapshot_pop_back`, `array_snapshot_multi_pop_front`, `array_snapshot_multi_pop_back`, `span_from_tuple`, `tuple_from_span`, `struct_boxed_deconstruct` | `hc-math/array-span/v1` | descriptor ownership and contents |
+| [Interval](../../checker/HairyCairoChecker/Math/Interval.lean) | `int_range_try_new`, `int_range_pop_front`, `bounded_int_constrain`, `enum_from_bounded_int` | `hc-math/integer-interval/v1` | operand ranges |
+| [Division](../../checker/HairyCairoChecker/Math/Division.lean) | `bounded_int_div_rem` (three lowerings) | `hc-math/bounded-division/v1` | dividend below `N`, divisor in `(0, D)` |
+| [WordPair](../../checker/HairyCairoChecker/Math/WordPair.lean) | `u256_is_zero`, `u256_sqrt` | `hc-math/word-pair/v1` | limbs below `2^128` for the root |
+| [CurvePoint](../../checker/HairyCairoChecker/Math/CurvePoint.lean) | `ec_point_zero`, `ec_neg`, `ec_neg_nz`, `ec_point_is_zero`, `ec_point_unwrap`, `ec_point_try_new_nz`, `ec_state_add` | `hc-math/curve-point/v1` | operands on the curve; the secant formula is not proved to be the group law |
+| [Token](../../checker/HairyCairoChecker/Math/Token.lean) | `null`, `match_nullable`, `qm31_is_zero`, `qm31_const`, `coupon_buy`, `coupon_refund` | `hc-math/cell-token/v1` | box validity, coupon prices |
+| [StorageKey](../../checker/HairyCairoChecker/Math/StorageKey.lean) | `storage_address_try_from_felt252`, `bytes31_try_from_felt252`, `storage_base_address_from_felt252`, `storage_address_from_base_and_offset` | `hc-math/storage-key/v1` | bounds of base and offset |
+| [Reserve](../../checker/HairyCairoChecker/Math/Reserve.lean) | `gas_reserve_create`, `gas_reserve_utilize` | `hc-math/gas-reserve/v1` | counters below `2^128`, gas balance |
+| [SnapshotMatch](../../checker/HairyCairoChecker/Math/SnapshotMatch.lean) | `enum_snapshot_match` | `hc-math/snapshot-match/v1` | payload validity |
+| [BuiltinRecord](../../checker/HairyCairoChecker/Math/BuiltinRecord.lean) | `bitwise`, `u8_bitwise` to `u64_bitwise`, `pedersen`, `hades_permutation` | `hc-math/builtin-record/v1` | `Builtin.Contract` (`external_air`) |
+| [DictAccess](../../checker/HairyCairoChecker/Math/DictAccess.lean) | `felt252_dict_new`, `felt252_dict_entry_get`, `felt252_dict_entry_finalize` | `hc-math/dictionary-record/v1` | access history and arena (`external_dictionary`, `external_arena`) |
+| [BoxedMatch](../../checker/HairyCairoChecker/Math/BoxedMatch.lean) | `enum_boxed_match` | `hc-math/boxed-match/v1` | payload validity and ownership |
+| [Accumulator](../../checker/HairyCairoChecker/Math/Accumulator.lean) | `ec_state_init`, `ec_state_add_mul`, `ec_state_try_finalize_nz` | `hc-math/curve-accumulator/v1` | builtin arithmetic, random start (`external_air`, `external_random`) |
+
+The last four families state equations between operands, results and cells
+of the run's memory. They discharge no external obligation: the checker
+derives those from the selected implementation (`ProofScope.classify`), not
+from the rule that covers the row, and lists them at the same statement.
+
+### What a missing bridge line means
+
+The release gate prints `<ID>: missing bridge` when the generic ID is not in
+the group with both an exact reading and a standalone execution. The line
+makes no statement about soundness of the compiled fragment: every local
+family already has a refinement theorem in the registry. It is closed only
+by a rule that `Coverage.classify` applies, with the ID in its inventory
+and a constructive execution at a layout admitted for that ID.
+
+| Kind of proof missing | IDs |
+| --- | --- |
+| Reading and evaluator for a direct builder, relation depends on operands only | `ec_point_from_x_nz`, `qm31_pack`, `qm31_unpack`, `try_into_circuit_modulus`, `init_circuit_data`, `print`, `trace` |
+| The same, with hints or guarantees that a later verifier settles | `u256_safe_divmod`, `u512_safe_divmod_by_u256`, `u256_guarantee_inv_mod_n`, `u96_single_limb_less_than_guarantee_verify`, `u96_limbs_less_than_guarantee_verify` |
+| Reading and evaluator over memory records | `u128_byte_reverse`, `u96_guarantee_verify`, `u96_limbs_less_than_guarantee_verify_v2`, `withdraw_gas_all`, `add_circuit_input`, `get_circuit_output`, `eval_circuit`, `circuit_failure_guarantee_verify`, `blake2s_compress`, `blake2s_compress_guarantees`, `blake2s_finalize`, `blake2s_finalize_guarantees` |
+| A family template for builders that call a helper or have their own accounting | `local_into_box`, `const_as_box`, `get_builtin_costs`, `get_circuit_descriptor`, `felt252_dict_squash` |
+| A model of the external handler | the 27 `*_syscall` IDs and `cheatcode` |
+| No exiting execution exists | `unsafe_panic` |
+| Whole-program calls | `function_call`, `coupon_call`, `dummy_function_call` |
 
 The array family states pointer arithmetic on the two-cell descriptor
 only. It makes no claim about segment contents, descriptor well-formedness

@@ -31,7 +31,8 @@ def word_gaps(version, name, route, report, paired):
 
 # Rules over the two-cell array descriptor. None of them proves that the
 # descriptor is well formed or that the program owns the segment.
-DESCRIPTOR_OPERATIONS = frozenset({"array_new", "array_append", *math.ARRAY_READS})
+DESCRIPTOR_OPERATIONS = frozenset({"array_new", "array_append", *math.ARRAY_READS,
+                                   *math.RELATIONS["hc-math/array-span/v1"]})
 
 
 def premise_gaps(version, name, route, report, paired):

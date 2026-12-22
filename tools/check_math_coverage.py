@@ -39,7 +39,20 @@ RULES = {"hc-math/uint/v1": ("u", 44), "hc-math/sint/v1": ("i", 34),
          "hc-math/mul-guarantee/v1": ("u128_mul_guarantee_verify", 1),
          "hc-math/mul-witness/v1": ("u128_guarantee_mul", 1),
          "hc-math/array-read/v1": ("array_", 5),
-         "hc-math/box/v1": ("", 2)}
+         "hc-math/box/v1": ("", 2),
+         "hc-math/array-span/v1": ("", 7),
+         "hc-math/integer-interval/v1": ("", 4),
+         "hc-math/bounded-division/v1": ("bounded_int_div_rem", 1),
+         "hc-math/word-pair/v1": ("u256_", 2),
+         "hc-math/curve-point/v1": ("ec_", 7),
+         "hc-math/cell-token/v1": ("", 6),
+         "hc-math/storage-key/v1": ("", 4),
+         "hc-math/gas-reserve/v1": ("gas_reserve_", 2),
+         "hc-math/snapshot-match/v1": ("enum_snapshot_match", 1),
+         "hc-math/builtin-record/v1": ("", 7),
+         "hc-math/dictionary-record/v1": ("felt252_dict_", 3),
+         "hc-math/boxed-match/v1": ("enum_boxed_match", 1),
+         "hc-math/curve-accumulator/v1": ("ec_state_", 3)}
 # Versions beyond the canonical one per ID. Receipt-free and receipt-bound
 # evidence never share a string: Coverage.strength_at proves that a row has a
 # receipt-bound version exactly when no rule covers it without the receipt.
@@ -118,6 +131,83 @@ TRIMS = {
     "bounded_int_trim_max": "Any integer type with range [lo, hi), -2^128 <= lo < hi <= 2^128; removes hi - 1",
     "bounded_int_trim_min": "Any integer type with range [lo, hi), -2^128 <= lo < hi <= 2^128; removes lo",
 }
+# Operations whose catalogue entry is their own Sierra relation. The reading is
+# reviewed here, per ID. HEAP_RELATIONS read the run's memory.
+RELATIONS = {
+    "hc-math/array-span/v1": {
+        "array_slice": "Any element width n: [a + i*n, a + (i + len)*n] under the Sierra in-range condition, one range check",
+        "array_snapshot_pop_back": "Any element width n: [a, b - n] and a box at b - n exactly when a != b",
+        "array_snapshot_multi_pop_front": "0 < n < 2^32 cells: [a + n, b] and a box at a exactly when a + n <= b < 2^64",
+        "array_snapshot_multi_pop_back": "0 < n < 2^32 cells: [a, b - n] and a box at b - n exactly when a + n <= b < 2^64",
+        "span_from_tuple": "Any tuple width n: [a, a + n]",
+        "tuple_from_span": "Any tuple width n: a box at a exactly when b - a = n",
+        "struct_boxed_deconstruct": "Any member widths: a box at each partial sum",
+    },
+    "hc-math/integer-interval/v1": {
+        "int_range_try_new": "Signed readings at a distance below 2^128: [x, y] when x <= y, else [y, y] on branch 1",
+        "int_range_pop_front": "Nothing exactly when both ends are equal, else [x + 1, y] and x",
+        "bounded_int_constrain": "Signed comparison of x >= -2^128 with the declared constant, x unchanged",
+        "enum_from_bounded_int": "Selector of empty variant x < n, n <= 127",
+    },
+    "hc-math/bounded-division/v1": {
+        "bounded_int_div_rem": "Natural quotient and remainder for x < N and 0 < y < D, all three lowerings",
+    },
+    "hc-math/word-pair/v1": {
+        "u256_is_zero": "Branch 0 exactly for two zero limbs, else the unchanged pair",
+        "u256_sqrt": "Floor square root of lo + hi * 2^128 with both limbs below 2^128",
+    },
+    "hc-math/curve-point/v1": {
+        "ec_point_zero": "The sentinel (0, 0)",
+        "ec_neg": "(x, -y)",
+        "ec_neg_nz": "(x, -y)",
+        "ec_point_is_zero": "Branch 0 exactly for (0, 0), assuming y = 0 only there",
+        "ec_point_unwrap": "Both coordinates",
+        "ec_point_try_new_nz": "The point exactly when it satisfies the curve equation",
+        "ec_state_add": "Secant sum of two curve points with distinct abscissae and a sum on the curve",
+    },
+    "hc-math/cell-token/v1": {
+        "null": "The cell zero",
+        "match_nullable": "Branch 0 exactly for the cell zero, else the unchanged cell",
+        "qm31_is_zero": "Branch 0 exactly for the cell zero, else the unchanged cell",
+        "qm31_const": "Four reduced coefficients packed with radix 2^36",
+        "coupon_buy": "A value without cells. The price is a gas obligation",
+        "coupon_refund": "Consumes the value. The credit is a gas obligation",
+    },
+    "hc-math/storage-key/v1": {
+        "storage_address_try_from_felt252": "x exactly when x < 2^251, three range checks",
+        "bytes31_try_from_felt252": "x exactly when x < 2^248, three range checks",
+        "storage_base_address_from_felt252": "x mod (2^251 - 256), three range checks",
+        "storage_address_from_base_and_offset": "The field sum. Operand bounds come from typing",
+    },
+    "hc-math/gas-reserve/v1": {
+        "gas_reserve_create": "Counters below 2^128: x - y and y exactly when y <= x, else x on branch 1",
+        "gas_reserve_utilize": "The field sum. No claim that it stays below 2^128",
+    },
+    "hc-math/snapshot-match/v1": {
+        "enum_snapshot_match": "The variant with the present selector and the last cells of the body, any widths, 1 to 127 variants",
+    },
+}
+HEAP_RELATIONS = {
+    "hc-math/builtin-record/v1": {
+        **{name: "The record at the pointer. AND, XOR, OR only under the bitwise contract"
+           for name in ("bitwise", "u8_bitwise", "u16_bitwise", "u32_bitwise", "u64_bitwise")},
+        "pedersen": "The record at the pointer. No hash function is named",
+        "hades_permutation": "The record at the pointer. No permutation is named",
+    },
+    "hc-math/dictionary-record/v1": {
+        "felt252_dict_new": "Arena triple copied with its count incremented, start read from the info record",
+        "felt252_dict_entry_get": "Key in the first cell, previous value from the second. No history claim",
+        "felt252_dict_entry_finalize": "New value in the cell before the entry pointer. No history claim",
+    },
+    "hc-math/boxed-match/v1": {
+        "enum_boxed_match": "The variant whose selector is stored in the box, and the address of its payload",
+    },
+    "hc-math/curve-accumulator/v1": {
+        "ec_state_init": "A curve point that is also stored in the returned box. No claim of randomness",
+        "ec_state_add_mul": "The builtin record of accumulator, point and scalar. No claim of scalar multiplication",
+        "ec_state_try_finalize_nz": "Secant subtraction of the boxed point, branch 1 exactly for equal points",
+    },
+}
 LAYOUT_FAMILIES = {
     "bounded_int_trim_max": "hc-math/bounded-trim/v1",
     "bounded_int_trim_min": "hc-math/bounded-trim/v1",
@@ -131,6 +221,7 @@ LAYOUT_FAMILIES = {
     "array_len": "hc-math/array-read/v1",
     "unbox": "hc-math/box/v1",
     "into_box": "hc-math/box/v1",
+    **{name: rules for table in (RELATIONS, HEAP_RELATIONS) for rules, rows in table.items() for name in rows},
 }
 ARRAY_READS = {
     "array_pop_front": "Any element width n: branch 0 exactly when [a, b] has a != b, rest [a + n, b] and a box at a",
@@ -256,6 +347,9 @@ def report(catalog, lean):
             raise ValueError("array descriptor read inventory changed")
         if rules == "hc-math/box/v1" and rows != set(BOXES):
             raise ValueError("box inventory changed")
+        readings = {**RELATIONS, **HEAP_RELATIONS}.get(rules)
+        if readings is not None and rows != set(readings):
+            raise ValueError(f"relational inventory changed for {rules}")
         if rules == "hc-math/downcast/v1" and rows != {"downcast"}:
             raise ValueError("unsigned downcast inventory changed")
         if rules == "hc-math/redeposit/v1" and rows != {"redeposit_gas"}:
@@ -399,6 +493,23 @@ def report(catalog, lean):
         "trim_specializations": TRIMS,
         "array_read_specializations": ARRAY_READS,
         "box_specializations": BOXES,
+        "relational_specializations": {
+            "names": RELATIONS,
+            "scope": (
+                "The mathematical reading is the operation's own deterministic Sierra relation on explicit "
+                "operands (Direct.Relation). The domain is every admitted input with an outcome, so the "
+                "evaluator cannot shrink it. Operand ranges are hypotheses that typing has to supply."
+            ),
+        },
+        "heap_relational_specializations": {
+            "names": HEAP_RELATIONS,
+            "scope": (
+                "Equations between operands, results and cells of the run's own memory (HeapRelation). "
+                "What an external segment owes in those cells is a premise and never discharged here. "
+                "The checker still reports external_air, external_dictionary, external_arena and "
+                "external_random at the same statements."
+            ),
+        },
         "withdraw_specialization": (
             "Constant metadata charge k < 2^128 with no builtin token counts. Success exactly when "
             "k <= g for a counter g < 2^128, leaving g - k. Priced withdrawals, withdraw_gas_all and "
@@ -467,6 +578,8 @@ def negative_controls(catalog, lean, snapshot):
                  "producer_lost", "producer_stale", "producer_verifier",
                  "array_read_alias", "array_read_lost", "array_read_stale", "array_read_append",
                  "box_alias", "box_lost", "box_stale", "box_constant",
+                 *(f"relation_{fault}_{i}" for fault in ("lost", "alias", "stale", "extra")
+                   for i in range(len(RELATIONS) + len(HEAP_RELATIONS))), "relation_reordered",
                  "refund_alias", "refund_lost", "refund_stale", "refund_duplicate",
                  "local_alias", "local_lost", "local_stale", "local_duplicate",
                  "array_alias", "array_lost", "array_stale", "array_duplicate",
@@ -497,7 +610,7 @@ def negative_controls(catalog, lean, snapshot):
         index = deepcopy(catalog)
         (unsigned, signed, field, literal, boolean, bounded, arithmetic,
          movement, store, struct, scalar, enum, cast, array, align, jump, raw, tracking, frame, local, refund, reads, downcast, address, view, representation, packed,
-         trim, withdraw, product, producer, array_read, box) = altered["groups"]
+         trim, withdraw, product, producer, array_read, box, *relational) = altered["groups"]
         if kind == "packed_lost":
             packed["witnesses"].remove("qm31_div")
         elif kind == "packed_alias":
@@ -597,6 +710,24 @@ def negative_controls(catalog, lean, snapshot):
         elif kind == "array_read_append":
             for key in ("inventory", "witnesses"):
                 array_read[key].append("array_append")
+        elif kind.startswith("relation_"):
+            _, fault, *place = kind.split("_")
+            row = relational[int(place[0])] if place else None
+            if fault == "lost":
+                row["witnesses"].pop()
+            elif fault == "stale":
+                row["rules"] = row["rules"].removesuffix("v1") + "v0"
+            elif fault == "alias":
+                # A catalogued ID that no rule covers keeps every cardinality.
+                for key in ("inventory", "witnesses"):
+                    row[key][0] = "u256_safe_divmod"
+            elif fault == "extra":
+                for key in ("inventory", "witnesses"):
+                    row[key].append("u256_safe_divmod")
+            else:
+                # Two families exchange one witnessed operation each.
+                for key in ("inventory", "witnesses"):
+                    relational[0][key][0], relational[1][key][0] = relational[1][key][0], relational[0][key][0]
         elif kind == "box_alias":
             for key in ("inventory", "witnesses"):
                 box[key][0] = "box_forward_snapshot"

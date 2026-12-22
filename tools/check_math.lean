@@ -2369,6 +2369,258 @@ def arrayRead := row ArrayRead.version ArrayRead.rule.names
   [popFront.val, snapshotPopFront.val, popConsume.val, arrayGet.val, arrayLen.val]
 def box := row Box.version Box.rule.names [unbox.val, intoBox.val]
 
+/-! ## Operations read as their own relation
+
+The families built from `Direct.Relation` and `HeapRelation`. The same
+three facts are required for every ID: admission of its own declaration, a
+standalone execution at that layout and the universal meaning. -/
+
+private def user (n : Nat) : Lean.Json :=
+  Lean.Json.mkObj [("UserType", Lean.Json.mkObj [("id", Lean.toJson [n])])]
+
+/-- Types with members and ranges for these operations. -/
+private def shapes : V1.Sierra := {fixture with
+  types := fixture.types ++ [(4, ⟨"Struct",[user 4, arg 1, arg 3]⟩), (5, ⟨"Struct",[user 5]⟩),
+    (6, ⟨"Enum",[user 6, arg 5, arg 5, arg 5]⟩), (7, ⟨"Enum",[user 7, arg 3, arg 1]⟩),
+    (8, ⟨"BoundedInt",[value 0 [], value 1 [99]]⟩), (9, ⟨"BoundedInt",[value 0 [], value 1 [10]]⟩)]
+  sizes := fixture.sizes ++ [(4,⟨3,true⟩), (5,⟨0,true⟩), (6,⟨1,true⟩), (7,⟨3,true⟩), (8,⟨1,true⟩), (9,⟨1,true⟩)]}
+
+private def relational (R : Direct.Relation) (name : String) (args : List Lean.Json) (l : R.L)
+    (h : @decide ((Direct.family R.rule).Admits shapes ⟨name,args⟩ plain l)
+      (Layout.instDecidableAdmits _ _ _ _ _) = true)
+    (run : ∃ xs, Direct.Realized R.rule l xs) : {n // Proved R.rule n} :=
+  ⟨name, ⟨shapes, ⟨name,args⟩, plain, l, admitted h, rfl, run⟩, fun _ _ _ _ => Layout.complete⟩
+
+private def StoredProved (R : HeapRelation) (name : String) : Prop :=
+  (∃ p d ctx l, (HeapRelation.family R).Admits p d ctx l ∧ d.generic = name ∧
+    ∃ xs, HeapRelation.Realized R l xs) ∧
+    ∀ p d ctx l, (HeapRelation.family R).Admits p d ctx l → (HeapRelation.family R).Meaning p d ctx l
+
+private def stored (R : HeapRelation) (name : String) (args : List Lean.Json) (l : R.L)
+    (h : @decide ((HeapRelation.family R).Admits shapes ⟨name,args⟩ plain l)
+      (Layout.instDecidableAdmits _ _ _ _ _) = true)
+    (run : ∃ xs, HeapRelation.Realized R l xs) : {n // StoredProved R n} :=
+  ⟨name, ⟨shapes, ⟨name,args⟩, plain, l, admitted h, rfl, run⟩, fun _ _ _ _ => Layout.complete⟩
+
+private def arraySpanRows : List {n // Proved ArraySpan.rule n} := [
+  relational ArraySpan.relation "array_slice" [arg 3] (.slice 2 : ArraySpan.Shape) (by decide +kernel)
+    ⟨_, ArraySpan.witness_slice⟩,
+  relational ArraySpan.relation "array_snapshot_pop_back" [arg 3] (.popBack 2 : ArraySpan.Shape) (by decide +kernel)
+    ⟨_, ArraySpan.witness_back⟩,
+  relational ArraySpan.relation "array_snapshot_multi_pop_front" [arg 3] (.group false 2 : ArraySpan.Shape) (by decide +kernel)
+    ⟨_, ArraySpan.witness_group_front⟩,
+  relational ArraySpan.relation "array_snapshot_multi_pop_back" [arg 3] (.group true 2 : ArraySpan.Shape) (by decide +kernel)
+    ⟨_, ArraySpan.witness_group_back⟩,
+  relational ArraySpan.relation "span_from_tuple" [arg 3] (.span 2 : ArraySpan.Shape) (by decide +kernel)
+    ⟨_, ArraySpan.witness_span⟩,
+  relational ArraySpan.relation "tuple_from_span" [arg 3] (.tuple 2 : ArraySpan.Shape) (by decide +kernel)
+    ⟨_, ArraySpan.witness_tuple⟩,
+  relational ArraySpan.relation "struct_boxed_deconstruct" [arg 4] (.fields [1,2] : ArraySpan.Shape) (by decide +kernel)
+    ⟨_, ArraySpan.witness_fields⟩]
+
+private def intervalRows : List {n // Proved Interval.rule n} := [
+  relational Interval.relation "int_range_try_new" [arg 1] (.make : Interval.Shape) (by decide +kernel)
+    ⟨_, Interval.witness_make⟩,
+  relational Interval.relation "int_range_pop_front" [arg 1] (.pop : Interval.Shape) (by decide +kernel)
+    ⟨_, Interval.witness_pop⟩,
+  relational Interval.relation "bounded_int_constrain" [arg 1, value 1 [5]] (.constrain 5 : Interval.Shape) (by decide +kernel)
+    ⟨_, Interval.witness_constrain⟩,
+  relational Interval.relation "enum_from_bounded_int" [arg 6] (.index 3 : Interval.Shape) (by decide +kernel)
+    ⟨_, Interval.witness_index⟩]
+
+private def divisionRows : List {n // Proved Division.rule n} := [
+  relational Division.relation "bounded_int_div_rem" [arg 8, arg 9] (.three 100 11 : Division.Shape) (by decide +kernel)
+    ⟨_, Division.witness_three⟩]
+
+private def wordPairRows : List {n // Proved WordPair.rule n} := [
+  relational WordPair.relation "u256_is_zero" [] (.isZero : WordPair.Shape) (by decide +kernel)
+    ⟨_, WordPair.witness_nonzero⟩,
+  relational WordPair.relation "u256_sqrt" [] (.root : WordPair.Shape) (by decide +kernel)
+    ⟨_, WordPair.witness_root⟩]
+
+private def curvePointRows : List {n // Proved CurvePoint.rule n} := [
+  relational CurvePoint.relation "ec_point_zero" [] (.zero : CurvePoint.Shape) (by decide +kernel)
+    ⟨_, CurvePoint.witness_zero⟩,
+  relational CurvePoint.relation "ec_neg" [] (.neg false : CurvePoint.Shape) (by decide +kernel)
+    ⟨_, CurvePoint.witness_neg false⟩,
+  relational CurvePoint.relation "ec_neg_nz" [] (.neg true : CurvePoint.Shape) (by decide +kernel)
+    ⟨_, CurvePoint.witness_neg true⟩,
+  relational CurvePoint.relation "ec_point_is_zero" [] (.isZero : CurvePoint.Shape) (by decide +kernel)
+    ⟨_, CurvePoint.witness_finite⟩,
+  relational CurvePoint.relation "ec_point_unwrap" [] (.coordinates : CurvePoint.Shape) (by decide +kernel)
+    ⟨_, CurvePoint.witness_coordinates⟩,
+  relational CurvePoint.relation "ec_point_try_new_nz" [] (.make : CurvePoint.Shape) (by decide +kernel)
+    ⟨_, CurvePoint.witness_make⟩,
+  relational CurvePoint.relation "ec_state_add" [] (.add : CurvePoint.Shape) (by decide +kernel)
+    ⟨_, CurvePoint.witness_add⟩]
+
+private def tokenRows : List {n // Proved Token.rule n} := [
+  relational Token.relation "null" [arg 1] (.null : Token.Shape) (by decide +kernel)
+    ⟨_, Token.witness_null⟩,
+  relational Token.relation "match_nullable" [arg 1] (.isZero true : Token.Shape) (by decide +kernel)
+    ⟨_, Token.witness_nonzero true⟩,
+  relational Token.relation "qm31_is_zero" [] (.isZero false : Token.Shape) (by decide +kernel)
+    ⟨_, Token.witness_nonzero false⟩,
+  relational Token.relation "qm31_const" [value 1 [1], value 1 [2], value 0 [], value 0 []] (.packed (1 + 2 ^ 36 * 2) : Token.Shape) (by decide +kernel)
+    ⟨_, Token.witness_packed⟩,
+  relational Token.relation "coupon_buy" [arg 1] (.buy : Token.Shape) (by decide +kernel)
+    ⟨_, Token.witness_buy⟩,
+  relational Token.relation "coupon_refund" [arg 1] (.refund : Token.Shape) (by decide +kernel)
+    ⟨_, Token.witness_refund⟩]
+
+private def storageKeyRows : List {n // Proved StorageKey.rule n} := [
+  relational StorageKey.relation "storage_address_try_from_felt252" [] (.address : StorageKey.Shape) (by decide +kernel)
+    ⟨_, StorageKey.witness_address⟩,
+  relational StorageKey.relation "bytes31_try_from_felt252" [] (.bytes : StorageKey.Shape) (by decide +kernel)
+    ⟨_, StorageKey.witness_bytes⟩,
+  relational StorageKey.relation "storage_base_address_from_felt252" [] (.base : StorageKey.Shape) (by decide +kernel)
+    ⟨_, StorageKey.witness_base⟩,
+  relational StorageKey.relation "storage_address_from_base_and_offset" [] (.offset : StorageKey.Shape) (by decide +kernel)
+    ⟨_, StorageKey.witness_offset⟩]
+
+private def reserveRows : List {n // Proved Reserve.rule n} := [
+  relational Reserve.relation "gas_reserve_create" [] (.create : Reserve.Shape) (by decide +kernel)
+    ⟨_, Reserve.witness_create⟩,
+  relational Reserve.relation "gas_reserve_utilize" [] (.utilize : Reserve.Shape) (by decide +kernel)
+    ⟨_, Reserve.witness_utilize⟩]
+
+private def snapshotMatchRows : List {n // Proved SnapshotMatch.rule n} := [
+  relational SnapshotMatch.relation "enum_snapshot_match" [arg 7] (.two 2 2 1 : SnapshotMatch.Shape) (by decide +kernel)
+    ⟨_, SnapshotMatch.witness_two⟩]
+
+private def builtinRecordRows : List {n // StoredProved BuiltinRecord.relation n} := [
+  stored BuiltinRecord.relation "bitwise" [] (.bitwise : Builtin) (by decide +kernel)
+    ⟨_, BuiltinRecord.witness_bitwise⟩,
+  stored BuiltinRecord.relation "u8_bitwise" [] (.bitwise : Builtin) (by decide +kernel)
+    ⟨_, BuiltinRecord.witness_bitwise⟩,
+  stored BuiltinRecord.relation "u16_bitwise" [] (.bitwise : Builtin) (by decide +kernel)
+    ⟨_, BuiltinRecord.witness_bitwise⟩,
+  stored BuiltinRecord.relation "u32_bitwise" [] (.bitwise : Builtin) (by decide +kernel)
+    ⟨_, BuiltinRecord.witness_bitwise⟩,
+  stored BuiltinRecord.relation "u64_bitwise" [] (.bitwise : Builtin) (by decide +kernel)
+    ⟨_, BuiltinRecord.witness_bitwise⟩,
+  stored BuiltinRecord.relation "pedersen" [] (.pedersen : Builtin) (by decide +kernel)
+    ⟨_, BuiltinRecord.witness_pedersen⟩,
+  stored BuiltinRecord.relation "hades_permutation" [] (.poseidon : Builtin) (by decide +kernel)
+    ⟨_, BuiltinRecord.witness_poseidon⟩]
+
+private def dictAccessRows : List {n // StoredProved DictAccess.relation n} := [
+  stored DictAccess.relation "felt252_dict_new" [arg 1] (.new : DictAccess.Shape) (by decide +kernel)
+    ⟨_, DictAccess.witness_new⟩,
+  stored DictAccess.relation "felt252_dict_entry_get" [arg 1] (.get : DictAccess.Shape) (by decide +kernel)
+    ⟨_, DictAccess.witness_get⟩,
+  stored DictAccess.relation "felt252_dict_entry_finalize" [arg 1] (.finalize : DictAccess.Shape) (by decide +kernel)
+    ⟨_, DictAccess.witness_finalize⟩]
+
+private def boxedMatchRows : List {n // StoredProved BoxedMatch.relation n} := [
+  stored BoxedMatch.relation "enum_boxed_match" [arg 7] (⟨[2,1],[0]⟩ : BoxedMatch.Shape) (by decide +kernel)
+    ⟨_, BoxedMatch.witness_two⟩]
+
+private def accumulatorRows : List {n // StoredProved Accumulator.relation n} := [
+  stored Accumulator.relation "ec_state_init" [] (.init : Accumulator.Shape) (by decide +kernel)
+    ⟨_, Accumulator.witness_init⟩,
+  stored Accumulator.relation "ec_state_add_mul" [] (.addMul : Accumulator.Shape) (by decide +kernel)
+    ⟨_, Accumulator.witness_add_mul⟩,
+  stored Accumulator.relation "ec_state_try_finalize_nz" [] (.finalize : Accumulator.Shape) (by decide +kernel)
+    ⟨_, Accumulator.witness_finalize_zero⟩]
+
+-- The execution of one operation does not elaborate as evidence for another.
+-- Names with one builder and one relation (`ec_neg` and `ec_neg_nz`, the
+-- bitwise widths) share an execution, but admission still fixes each name.
+example : True := by
+  fail_if_success
+    have := relational CurvePoint.relation "ec_neg" [] (.neg false : CurvePoint.Shape)
+      (by decide +kernel) ⟨_, CurvePoint.witness_finite⟩
+  fail_if_success
+    have := relational StorageKey.relation "bytes31_try_from_felt252" [] (.address : StorageKey.Shape)
+      (by decide +kernel) ⟨_, StorageKey.witness_address⟩
+  fail_if_success
+    have := relational Token.relation "null" [arg 1] (.packed 0 : Token.Shape)
+      (by decide +kernel) ⟨_, Token.witness_packed⟩
+  fail_if_success
+    have := relational ArraySpan.relation "array_slice" [arg 1] (.slice 2 : ArraySpan.Shape)
+      (by decide +kernel) ⟨_, ArraySpan.witness_slice⟩
+  fail_if_success
+    have := stored BuiltinRecord.relation "pedersen" [] (.bitwise : Builtin)
+      (by decide +kernel) ⟨_, BuiltinRecord.witness_bitwise⟩
+  fail_if_success
+    have := stored DictAccess.relation "felt252_dict_entry_get" [arg 1] (.get : DictAccess.Shape)
+      (by decide +kernel) ⟨_, DictAccess.witness_finalize⟩
+  trivial
+
+private def refused (F : Layout.Family) (name : String) (args : List Lean.Json) : Bool :=
+  (Layout.resolve F shapes ⟨name,args⟩ plain).isNone
+
+-- Another operation with the same builder, a wrong number of arguments, a
+-- wrong constant and an unknown type are refused through the registry path.
+#guard refused Token.family "felt252_is_zero" []
+#guard refused Token.family "drop" [arg 1]
+#guard refused Token.family "u8_const" [value 0 []]
+#guard refused Token.family "null" []
+#guard refused Token.family "qm31_const" [value 1 [1], value 1 [2], value 0 []]
+#guard refused Token.family "qm31_const" [value 1 [2147483647], value 0 [], value 0 [], value 0 []]
+#guard refused CurvePoint.family "struct_deconstruct" [arg 4]
+#guard refused CurvePoint.family "ec_neg" [arg 1]
+#guard refused StorageKey.family "class_hash_try_from_felt252" []
+#guard refused StorageKey.family "felt252_add" []
+#guard refused Reserve.family "felt252_add" []
+#guard refused Reserve.family "storage_address_from_base_and_offset" []
+#guard refused ArraySpan.family "array_slice" [arg 2]
+#guard refused ArraySpan.family "array_snapshot_multi_pop_front" [arg 5]
+#guard refused ArraySpan.family "struct_boxed_deconstruct" [arg 7]
+#guard refused ArraySpan.family "struct_deconstruct" [arg 4]
+#guard refused Interval.family "bounded_int_constrain" [arg 1, value 1 [256]]
+#guard refused Interval.family "enum_from_bounded_int" [arg 7]
+#guard refused Division.family "u8_safe_divmod" []
+#guard refused Division.family "bounded_int_div_rem" [arg 8]
+#guard refused WordPair.family "u256_safe_divmod" []
+#guard refused SnapshotMatch.family "enum_match" [arg 7]
+#guard refused BuiltinRecord.family "u128_byte_reverse" []
+#guard refused BuiltinRecord.family "bitwise" [arg 1]
+#guard refused DictAccess.family "felt252_dict_new" [arg 3]
+#guard refused DictAccess.family "felt252_dict_squash" [arg 1]
+#guard refused BoxedMatch.family "enum_boxed_match" [arg 4]
+#guard refused Accumulator.family "ec_state_add" []
+-- The three division lowerings are chosen by the declared ranges alone.
+private def compact : V1.Sierra := {shapes with
+  compactDivisions := true
+  types := (10, ⟨"BoundedInt",[value 1 [5], value 1 [5]]⟩) :: shapes.types}
+private def lowering (p : V1.Sierra) (args : List Lean.Json) (l : Division.Shape) : Bool :=
+  (Layout.resolve Division.family p ⟨"bounded_int_div_rem",args⟩ plain).any fun x =>
+    @decide (x.val = l) (Division.family.deq _ _)
+#guard lowering compact [arg 8, arg 10] (.constant 100 5)
+#guard lowering shapes [arg 8, arg 9] (.three 100 11)
+#guard !lowering compact [arg 8, arg 10] (.three 100 6)
+#guard ArraySpan.rule.names == arraySpanRows.map (·.val)
+#guard Interval.rule.names == intervalRows.map (·.val)
+#guard Division.rule.names == divisionRows.map (·.val)
+#guard WordPair.rule.names == wordPairRows.map (·.val)
+#guard CurvePoint.rule.names == curvePointRows.map (·.val)
+#guard Token.rule.names == tokenRows.map (·.val)
+#guard StorageKey.rule.names == storageKeyRows.map (·.val)
+#guard Reserve.rule.names == reserveRows.map (·.val)
+#guard SnapshotMatch.rule.names == snapshotMatchRows.map (·.val)
+#guard BuiltinRecord.relation.inventory == builtinRecordRows.map (·.val)
+#guard DictAccess.relation.inventory == dictAccessRows.map (·.val)
+#guard BoxedMatch.relation.inventory == boxedMatchRows.map (·.val)
+#guard Accumulator.relation.inventory == accumulatorRows.map (·.val)
+
+/-- Reported rows of these families. -/
+def relations : List Lean.Json := [
+  row ArraySpan.version ArraySpan.rule.names (arraySpanRows.map (·.val)),
+  row Interval.version Interval.rule.names (intervalRows.map (·.val)),
+  row Division.version Division.rule.names (divisionRows.map (·.val)),
+  row WordPair.version WordPair.rule.names (wordPairRows.map (·.val)),
+  row CurvePoint.version CurvePoint.rule.names (curvePointRows.map (·.val)),
+  row Token.version Token.rule.names (tokenRows.map (·.val)),
+  row StorageKey.version StorageKey.rule.names (storageKeyRows.map (·.val)),
+  row Reserve.version Reserve.rule.names (reserveRows.map (·.val)),
+  row SnapshotMatch.version SnapshotMatch.rule.names (snapshotMatchRows.map (·.val)),
+  row BuiltinRecord.version BuiltinRecord.relation.inventory (builtinRecordRows.map (·.val)),
+  row DictAccess.version DictAccess.relation.inventory (dictAccessRows.map (·.val)),
+  row BoxedMatch.version BoxedMatch.relation.inventory (boxedMatchRows.map (·.val)),
+  row Accumulator.version Accumulator.relation.inventory (accumulatorRows.map (·.val))]
+
 end FamilyRows
 
 private def exportInventory : IO Unit := do
@@ -2384,7 +2636,7 @@ private def exportInventory : IO Unit := do
     ("inventory", Lean.toJson (Literal.inventory.map Literal.Kind.name)),
     ("witnesses", Lean.toJson (scalars.map fun k => k.val.name))]
   IO.println (Lean.Json.mkObj [
-    ("groups", Lean.toJson [group version, group signedVersion, group fieldVersion, constants, BooleanRows.group,
+    ("groups", Lean.toJson ([group version, group signedVersion, group fieldVersion, constants, BooleanRows.group,
       BoundedRows.group, ArithmeticRows.group, StructuralRows.group, StoreRows.group, StructRows.group,
       ScalarConstantRows.group, EnumerationRows.group, CastRows.group, ArrayRows.group, Lean.Json.mkObj [
         ("rules", Lean.toJson HairyCairoSpec.Math.Align.version),
@@ -2392,7 +2644,7 @@ private def exportInventory : IO Unit := do
         ("witnesses", Lean.toJson [alignRow.val])], JumpRows.group, WordWitnessRows.group, TrackingRows.group, FrameRows.group,
         LocalStoreRows.group, RedepositRows.group, GasReadRows.group, DowncastRows.group, AddressRows.group,
         PacketRows.group, ← RepresentationRows.group, ← PackedRows.group, FamilyRows.trim,
-        FamilyRows.gas, FamilyRows.product, FamilyRows.producer, FamilyRows.arrayRead, FamilyRows.box]),
+        FamilyRows.gas, FamilyRows.product, FamilyRows.producer, FamilyRows.arrayRead, FamilyRows.box] ++ FamilyRows.relations)),
     ("single_cell", MovementRows.group),
     ("settled", BoundedRows.combined),
     ("strength", StrengthRows.group),

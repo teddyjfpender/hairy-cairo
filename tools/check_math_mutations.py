@@ -81,6 +81,22 @@ HEAP_DIRECT = CHECK.with_name("HeapDirect.lean")
 ARRAY_READ = CHECK.with_name("ArrayRead.lean")
 INVENTORY = Path("tools/check_math.lean")
 BOX = CHECK.with_name("Box.lean")
+RELATION = CHECK.with_name("Relation.lean")
+HEAP_RELATION = CHECK.with_name("HeapRelation.lean")
+ARRAY_SPAN = CHECK.with_name("ArraySpan.lean")
+INT_INTERVAL = CHECK.with_name("Interval.lean")
+DIVISION = CHECK.with_name("Division.lean")
+WORD_PAIR = CHECK.with_name("WordPair.lean")
+CURVE_POINT = CHECK.with_name("CurvePoint.lean")
+CELL_TOKEN = CHECK.with_name("Token.lean")
+STORAGE_KEY = CHECK.with_name("StorageKey.lean")
+RESERVE = CHECK.with_name("Reserve.lean")
+SNAPSHOT_MATCH = CHECK.with_name("SnapshotMatch.lean")
+BUILTIN_RECORD = CHECK.with_name("BuiltinRecord.lean")
+DICT_ACCESS = CHECK.with_name("DictAccess.lean")
+BOXED_MATCH = CHECK.with_name("BoxedMatch.lean")
+ACCUMULATOR = CHECK.with_name("Accumulator.lean")
+EXECUTABLE = CHECK.parents[1] / "SierraCasm/Executable.lean"
 TYPE_INFO = Path("spec/HairyCairoSpec/Sierra/TypeInfo.lean")
 FRAME = MATH.with_name("Frame.lean")
 FRAME_BRIDGE = BRIDGE.with_name("MathFrame.lean")
@@ -932,6 +948,64 @@ MUTATIONS = [
      "private def arrayGet := read \"array_get\" 3 (.get 2) (by decide +kernel) ⟨_, ArrayRead.witness_get⟩",
      "private def arrayGet := read \"array_get\" 3 (.get 2) (by decide +kernel) ⟨_, ArrayRead.witness_len⟩"),
     (INVENTORY, "intoBox", "    _, Box.witness_into⟩, fun", "    _, Box.witness_unbox⟩, fun"),
+    # Relational templates: a wrong relation, domain, evaluator or frame fails.
+    (RELATION, "Relation.named", "Nominal := fun p d l => (d.generic ∈ D.names l ∧ d.args.length = D.arity l)",
+     "Nominal := fun p d l => (d.generic ∈ D.inventory ∧ d.args.length = D.arity l)"),
+    (RELATION, "Relation.rule", "Dom := fun l xs => (D.sem l).pre xs ∧ ∃ b ys, (D.sem l).rel b xs ys",
+     "Dom := fun l xs => (D.sem l).pre xs"),
+    (RELATION, "checkedCells_sound", "List.range (k + c.rcUses)", "List.range c.rcUses"),
+    (RELATION, "checkedCells_sound", "decide (v.val < 2 ^ 128)", "decide (v.val < 2 ^ 129)"),
+    (HEAP_RELATION, "agree", "∧ D.Legal l ∧ p.implFor d ctx = some (D.impl l)", "∧ D.Legal l"),
+    (HEAP_RELATION, "agree", "c → c.ImplementsH (D.sem l) ins\n  /-- The relation has",
+     "c → c.ImplementsH (D.sem l) []\n  /-- The relation has"),
+    (HEAP_RELATION, "named", "(d.generic ∈ D.names l ∧ d.args.length = D.arity l) ∧ D.Legal l",
+     "(d.generic ∈ D.inventory ∧ d.args.length = D.arity l) ∧ D.Legal l"),
+    (HEAP_RELATION, "either_total", "f p.val <|> f (PRIME + p.val)", "f p.val"),
+    (HEAP_RELATION, "Placed.split", "a = PRIME + p.val ∧ p.val + 1 + op.width ≤ 2 ^ 15",
+     "a = PRIME + p.val ∧ p.val + op.width ≤ 2 ^ 15"),
+    (ARRAY_SPAN, "sample", "| .group _ n => 0 < n ∧ n < 2 ^ 32", "| .group _ n => n < 2 ^ 32"),
+    (ARRAY_SPAN, "relation", "| .popBack n => arrayPopBack n", "| .popBack n => arrayPopBack (n + 1)"),
+    (ARRAY_SPAN, "witness_slice", "(64, 0), (65, 2), (200, 0)]", "(64, 0), (65, 2), (200, 1)]"),
+    (ARRAY_SPAN, "witness_back", "(51, 14), (60, 4)]", "(51, 14), (60, 0)]"),
+    (ARRAY_SPAN, "witness_tuple", "(51, 12), (60, 2), (61, 0)]", "(51, 12), (60, 2), (61, 1)]"),
+    (INT_INTERVAL, "sample", "| .index n => 0 < n", "| .index _ => True"),
+    (INT_INTERVAL, "relation", "| .constrain b => constrainInt b", "| .constrain b => constrainInt (b + 1)"),
+    (INT_INTERVAL, "witness_make", "(60, 2), (61, 1), (200, 2)]", "(60, 2), (61, 1), (200, 3)]"),
+    (DIVISION, "sample", "| .three n d => 0 < n ∧ 1 < d", "| .three n d => 0 < n ∧ 0 < d"),
+    (DIVISION, "relation", "| .three n d => rangedDivmod n d", "| .three n d => rangedDivmod d n"),
+    (DIVISION, "quotient", "q.val = x.val / y.val ∧ r.val = x.val % y.val := by",
+     "q.val = x.val / y.val ∧ r.val = x.val / y.val := by"),
+    (DIVISION, "witness_three", "(63, 3), (64, 2),\n      (200, 2)", "(63, 2), (64, 3),\n      (200, 3)"),
+    (WORD_PAIR, "relation", "| .isZero => doubleIsZero", "| .isZero => ecIsZero"),
+    (WORD_PAIR, "witness_root", "(82, 6), (83, 6)", "(82, 6), (83, 5)"),
+    (CURVE_POINT, "relation", "| .make => Curve.tryNew", "| .make => ecNeg"),
+    (CURVE_POINT, "witness_add", "(67, tx), (68, ty)]", "(67, tx), (68, dy)]"),
+    (CURVE_POINT, "witness_make", "[(50, gx), (51, gy), (60, gy * gy)", "[(50, gx), (51, dy), (60, gy * gy)"),
+    (CELL_TOKEN, "relation", "| .packed c => felt252Const c", "| .packed _ => felt252Const 0"),
+    (CELL_TOKEN, "witness_nonzero", "cells [(50, 9)]", "cells [(50, 0)]"),
+    (STORAGE_KEY, "relation", "| .bytes => intoInterval 0 (2 ^ 248) 3 3", "| .bytes => intoInterval 0 (2 ^ 251) 3 3"),
+    (STORAGE_KEY, "kept", "[x]] ys → x.val < 2 ^ 248)", "[x]] ys → x.val < 2 ^ 247)"),
+    (STORAGE_KEY, "witness_base", "(65, 1), (66, 7), (200, 7)", "(65, 1), (66, 7), (200, 8)"),
+    (RESERVE, "relation", "| .create => gasReserveCreate", "| .create => intRangeTryNew"),
+    (RESERVE, "witness_create", "(61, 12), (200, 12)]", "(61, 12), (200, 11)]"),
+    (SNAPSHOT_MATCH, "sample", "2 < sizes.length ∧ sizes.length < 2 ^ 30", "sizes.length < 2 ^ 30"),
+    (SNAPSHOT_MATCH, "relation", "| .two n l r => enumMatch2 n l r", "| .two n l r => enumMatch2 n r l"),
+    (SNAPSHOT_MATCH, "witness_two", "(50, 1), (51, 9)", "(50, 0), (51, 9)"),
+    (BUILTIN_RECORD, "bitwise_reading", "[Felt.ofNat' (x.val ||| y.val)]] :=", "[Felt.ofNat' (x.val &&& y.val)]] :="),
+    (BUILTIN_RECORD, "witness_bitwise", "(200, 12), (201, 10)", "(200, 10), (201, 12)"),
+    (DICT_ACCESS, "leave", "0 < a ∧ H (a - 1) = some value", "0 < a ∧ H a = some value"),
+    (DICT_ACCESS, "witness_new", "(203, 300), (204, 1), (300, 500)", "(203, 300), (204, 0), (300, 500)"),
+    (DICT_ACCESS, "witness_get", "(200, 7), (201, 9)", "(200, 8), (201, 9)"),
+    (DICT_ACCESS, "witness_finalize", "(202, 11)", "(203, 11)"),
+    (BOXED_MATCH, "exact", "∧ l.sizes.length < 2 ^ 30", "∧ l.sizes.length < 2 ^ 31"),
+    (BOXED_MATCH, "witness_two", "(60, 1), (100, 1)", "(60, 1), (100, 0)"),
+    (ACCUMULATOR, "witness_init", "(300, gx), (301, gy)]\n    to ⟨9", "(300, gx), (301, gx)]\n    to ⟨9"),
+    (ACCUMULATOR, "witness_add_mul", "(203, 6), (204, 7)", "(203, 7), (204, 6)"),
+    (EXECUTABLE, "table_total", "sel == Felt.ofInt (longSelector sizes.length k)", "sel == Felt.ofInt (longSelector sizes.length (k+1))"),
+    (INVENTORY, "curvePointRows", "⟨_, CurvePoint.witness_coordinates⟩", "⟨_, CurvePoint.witness_finite⟩"),
+    (INVENTORY, "builtinRecordRows", "\"pedersen\" [] (.pedersen : Builtin) (by decide +kernel)\n    ⟨_, BuiltinRecord.witness_pedersen⟩",
+     "\"pedersen\" [] (.pedersen : Builtin) (by decide +kernel)\n    ⟨_, BuiltinRecord.witness_bitwise⟩"),
+    (INVENTORY, "tokenRows", "⟨_, Token.witness_buy⟩", "⟨_, Token.witness_refund⟩"),
     # A receipt-bound rule must not share a version with a receipt-free one.
     (PACKET_CHECK, "version_mem", '| .store _ => "hc-math/packet-store/v1"', "| .store _ => Math.Store.version"),
     (LOCAL_REPORT, "families_free", "receiptBound : List String :=\n  [", "receiptBound : List String :=\n  [Dispatch.version, "),

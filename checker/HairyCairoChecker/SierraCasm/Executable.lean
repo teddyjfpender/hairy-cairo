@@ -93,13 +93,60 @@ private def div128 : (vs : List Value) → Option (Witness uint128Divmod vs)
     else none
   | _ => none
 
+-- Quotient and remainder never exceed the dividend.
+private def quot (a b : Felt) : Felt :=
+  ⟨a.val / b.val, Nat.lt_of_le_of_lt (Nat.div_le_self _ _) a.isLt⟩
+
+private def rest (a b : Felt) : Felt :=
+  ⟨a.val % b.val, Nat.lt_of_le_of_lt (Nat.mod_le _ _) a.isLt⟩
+
 private def divSmall (n d : Nat) : (vs : List Value) → Option (Witness (rangedDivmod n d) vs)
-  | [[p], [a], [b]] => do
+  | [[p], [a], [b]] =>
     if h : a.val < n ∧ b.val < d ∧ 0 < b.val then
-      let q ← cell (a.val / b.val)
-      let r ← cell (a.val % b.val)
-      return ⟨0, [[p + 3], [q.val], [r.val]], ⟨p, a, b, rfl, h⟩,
-        ⟨rfl, p, a, b, q.val, r.val, rfl, rfl, q.property, r.property⟩⟩
+      some ⟨0, [[p + 3], [quot a b], [rest a b]], ⟨p, a, b, rfl, h⟩,
+        ⟨rfl, p, a, b, quot a b, rest a b, rfl, rfl, rfl, rfl⟩⟩
+    else none
+  | _ => none
+
+private def divConstant (n d : Nat) : (vs : List Value) → Option (Witness (constantDivmod n d) vs)
+  | [[p], [a], [b]] =>
+    if h : a.val < n ∧ b.val = d ∧ 0 < d then
+      some ⟨0, [[p + 3], [quot a b], [rest a b]], ⟨p, a, b, rfl, h⟩,
+        ⟨rfl, p, a, b, quot a b, rest a b, rfl, rfl, rfl, rfl⟩⟩
+    else none
+  | _ => none
+
+private def divFour (n d : Nat) : (vs : List Value) → Option (Witness (fourCheckDivmod n d) vs)
+  | [[p], [a], [b]] =>
+    if h : a.val < n ∧ b.val < d ∧ 0 < b.val then
+      some ⟨0, [[p + Felt.ofNat' 4], [quot a b], [rest a b]], ⟨p, a, b, rfl, h⟩,
+        ⟨rfl, p, a, b, quot a b, rest a b, rfl, rfl, rfl, rfl⟩⟩
+    else none
+  | _ => none
+
+private def reserve : (vs : List Value) → Option (Witness gasReserveCreate vs)
+  | [[p], [x], [y]] =>
+    if h : x.val < 2 ^ 128 ∧ y.val < 2 ^ 128 then
+      if enough : y.val ≤ x.val then
+        some ⟨0, [[p + 1], [Felt.ofNat' (x.val - y.val)], [y]], ⟨p, x, y, rfl, h⟩,
+          ⟨p, x, y, rfl, .inl ⟨rfl, enough, rfl⟩⟩⟩
+      else
+        some ⟨1, [[p + 1], [x]], ⟨p, x, y, rfl, h⟩,
+          ⟨p, x, y, rfl, .inr ⟨rfl, Nat.lt_of_not_ge enough, rfl⟩⟩⟩
+    else none
+  | _ => none
+
+-- The relation needs distinct abscissae and a sum on the curve.
+private def addPoint : (vs : List Value) → Option (Witness Curve.add vs)
+  | [[u, v, p], [x, y]] =>
+    if h : v * v = Curve.rhs u ∧ y * y = Curve.rhs x ∧ x ≠ u then
+      match sum : Curve.secant x y u v with
+      | some (a, b) =>
+        if on : b * b = Curve.rhs a then
+          some ⟨0, [[a, b, p]], ⟨u, v, p, x, y, rfl, h.1, h.2.1⟩,
+            ⟨rfl, u, v, p, x, y, a, b, rfl, rfl, h.2.2, sum, on⟩⟩
+        else none
+      | none => none
     else none
   | _ => none
 
@@ -588,12 +635,76 @@ def step (R : RunContext) (fresh : Felt) :
   | .fieldDowncast lo hi, vs => castFromField lo hi vs
   | .divmod n, vs => divSmall n n vs
   | .boundedDiv n d, vs => divSmall n d vs
+  | .constantDiv n d, vs => divConstant n d vs
+  | .wideDiv n d _ _, vs => divFour n d vs
+  | .gasReserveCreate, vs => reserve vs
+  | .ecAdd, vs => addPoint vs
   | .uint128sFromFelt, vs => split128 vs
   | .uint128Divmod, vs => div128 vs
   | .uintSqrt, vs => sqrt vs
   | .mulWitness, vs => produce vs
   | .verifyMul, vs => consume vs
   | _, _ => none
+
+/-- Curve addition answers every pair of points whose secant sum exists on the curve. -/
+theorem add_total (R : RunContext) (fresh : Felt) {u v p x y a b : Felt} (left : Curve.On u v)
+    (right : Curve.On x y) (apart : x ≠ u) (sum : Curve.secant x y u v = some (a, b))
+    (on : Curve.On a b) : (step R fresh .ecAdd [[u, v, p], [x, y]]).isSome := by
+  change (addPoint [[u, v, p], [x, y]]).isSome
+  unfold Curve.On at left right on
+  unfold addPoint
+  dsimp only
+  split
+  · split
+    · next found =>
+      cases sum.symm.trans found
+      split
+      · rfl
+      · next off => exact absurd on off
+    · next missing => cases sum.symm.trans missing
+  · next bad => exact absurd ⟨left, right, apart⟩ bad
+
+/-- A table match answers every selector of one of its variants. -/
+theorem table_total (R : RunContext) (fresh : Felt) {n k : Nat} {sizes : List Nat}
+    (table : List Int) {x : Felt} {v : Value} (len : v.length = n) (small : k < sizes.length)
+    (tag : x = Felt.ofInt (longSelector sizes.length k)) :
+    (step R fresh (.enumMatchN n sizes table) [x :: v]).isSome := by
+  change (matchMany n sizes [x :: v]).isSome
+  unfold matchMany
+  dsimp only
+  cases found : (List.range sizes.length).find? fun k =>
+      x == Felt.ofInt (longSelector sizes.length k) with
+  | none =>
+    have no := List.find?_eq_none.mp found k (List.mem_range.mpr small)
+    exact absurd (beq_iff_eq.mpr tag) no
+  | some j =>
+    have hit := List.find?_some (p := fun k => x == Felt.ofInt (longSelector sizes.length k)) found
+    have ok : v.length = n ∧ j < sizes.length ∧ x = Felt.ofInt (longSelector sizes.length j) :=
+      ⟨len, List.mem_range.mp (List.mem_of_find?_eq_some found), beq_iff_eq.mp hit⟩
+    change Option.isSome (dite _ (fun _ => some _) (fun _ => none)) = true
+    rw [dite_eq_left_of_eq_true (eq_true ok)]
+    rfl
+
+/-- A boxed match answers every stored selector of one of its variants. -/
+theorem boxed_total (R : RunContext) (fresh : Felt) {k : Nat} {sizes : List Nat} (table : List Int)
+    {p : Felt} (small : k < sizes.length)
+    (tag : R.heap p.val = some (variantTag sizes.length k)) :
+    (step R fresh (.boxedEnum sizes table) [[p]]).isSome := by
+  change (boxedMatch R.heap sizes [[p]]).isSome
+  unfold boxedMatch
+  dsimp only
+  cases found : (List.range sizes.length).find? fun k =>
+      R.heap p.val == some (variantTag sizes.length k) with
+  | none =>
+    have no := List.find?_eq_none.mp found k (List.mem_range.mpr small)
+    exact absurd (beq_iff_eq.mpr tag) no
+  | some j =>
+    have hit := List.find?_some (p := fun k => R.heap p.val == some (variantTag sizes.length k)) found
+    have ok : j < sizes.length ∧ R.heap p.val = some (variantTag sizes.length j) :=
+      ⟨List.mem_range.mp (List.mem_of_find?_eq_some found), beq_iff_eq.mp hit⟩
+    change Option.isSome (dite _ (fun _ => some _) (fun _ => none)) = true
+    rw [dite_eq_left_of_eq_true (eq_true ok)]
+    rfl
 
 /-- Forgetting the proof fields produces an ordinary evaluator. -/
 def run (R : RunContext) (fresh : Felt) (i : Impl) (vs : List Value) :
