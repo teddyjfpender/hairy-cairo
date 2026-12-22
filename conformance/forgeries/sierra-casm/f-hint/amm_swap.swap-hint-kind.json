@@ -5,25 +5,25 @@
   "operator": "swap-hint-kind",
   "case": "amm_swap",
   "claimed": true,
-  "description": "statement 238 (u128_overflowing_sub): the hint at pc 372 becomes a system call",
+  "description": "statement 334 (u128_mul_guarantee_verify): the hint at pc 522 becomes a system call",
   "edits": [
     {
       "op": "set-hint",
-      "pc": 372,
+      "pc": 522,
       "index": 0,
-      "from": "Core(Core(TestLessThan { lhs: Deref(CellRef { register: AP, offset: 0 }), rhs: Immediate(BigIntAsHex { value: 340282366920938463463374607431768211456 }), dst: CellRef { register: AP, offset: -1 } }))",
+      "from": "Core(Core(DivMod { lhs: Deref(CellRef { register: AP, offset: 2 }), rhs: Immediate(BigIntAsHex { value: 340282366920938463463374607431768211456 }), quotient: CellRef { register: AP, offset: -1 }, remainder: CellRef { register: AP, offset: -13 } }))",
       "to": "Starknet(SystemCall { system: Deref(CellRef { register: FP, offset: -3 }) })"
     }
   ],
   "base_sha256": {
-    "sierra": "adf7a01d47a53a85eb306229ce87a0e559a8a27a3a062bedcb306a0b2f2e75b0",
-    "casm": "dac5d1978c80b64c5ea32bf55793610adf311cf32e99967095c9346b3b78d040",
-    "cert": "30d08fefb8c37ab4ddac2f5bbe3e6683896c9e512fa508bd83754f15d53af877"
+    "sierra": "23c4e307d357e37b5cfe44069647be7f1a528a664740e8fff8890f5cd0fb8d23",
+    "casm": "093541e3491eb8c6fd88361c39eac605d5d41f3bd153f282d38c0a3f3fbd68d8",
+    "cert": "79e1fe3e1e6839b85f269cd8fa086f40deadbd6ce713795bfbb357cd74b171df"
   },
   "forged_sha256": {
-    "sierra": "adf7a01d47a53a85eb306229ce87a0e559a8a27a3a062bedcb306a0b2f2e75b0",
-    "casm": "e3c0006951757fc41727458f5f8ce48a6b2b2f74559e2e7ace820d8d95971715",
-    "cert": "30d08fefb8c37ab4ddac2f5bbe3e6683896c9e512fa508bd83754f15d53af877"
+    "sierra": "23c4e307d357e37b5cfe44069647be7f1a528a664740e8fff8890f5cd0fb8d23",
+    "casm": "28e999952b55ac445c50f870b1e9ea2938a3fb36fb703647f2ac4f106a70a777",
+    "cert": "79e1fe3e1e6839b85f269cd8fa086f40deadbd6ce713795bfbb357cd74b171df"
   },
   "execution": {
     "verdict": "changed",

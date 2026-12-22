@@ -1,8 +1,16 @@
 """Compare reported proof scopes with libfunc metadata and mutate real registry claims.
 
-Run with python3 -I tools/check_proof_scopes.py ORACLE LEGACY_ORACLE CHECKER [RUST HASKELL]. The checks use fresh
-registry certificates and private copies of the canonical CASM. Every negative
-case starts from an accepted triple. Keep the historical forgery recipes fixed.
+Run with python3 -I tools/check_proof_scopes.py ORACLE CHECKER [RUST HASKELL] [--legacy LEGACY_ORACLE].
+The checks use fresh registry certificates and private copies of the canonical CASM.
+Every negative case starts from an accepted triple. Keep the historical forgery recipes fixed.
+
+The release run uses only the Cairo 2.22.0 oracle. It checks the scopes of the
+2.22.0 corpus, and replays the fixed Sierra of the historical corpus (whose
+mutations target exact jump tables, AP offsets and the original limb verifiers,
+which 2.22.0 Cairo no longer emits) through the 2.22.0 oracle's lowering and
+registry, as tools/check_sierra.py does for its direct fixtures. --legacy instead
+checks the historical corpus as pinned by the legacy 2.19.6 oracle (make
+legacy-2.19.6, not the gate).
 """
 
 from __future__ import annotations
@@ -846,7 +854,18 @@ class Mutations:
         ])
 
 
-def check_case(oracle: Path, checker: Path, source: Path, work: Path, scopes: dict[str, str]):
+def replay_case(oracle: Path, historical: Path, work: Path) -> Path:
+    """The historical Sierra as the 2.22.0 oracle lowers it, under the historical case name."""
+    folder = work / historical.name
+    folder.mkdir(parents=True)
+    sierra = folder / "program.sierra.json"
+    sierra.write_bytes((historical / "program.sierra.json").read_bytes())
+    run(oracle, "casm", sierra, "-o", folder / "program.casm.json")
+    return folder
+
+
+def check_case(oracle: Path, checker: Path, source: Path, work: Path, scopes: dict[str, str],
+               mutate: bool | None = None):
     work.mkdir()
     sierra, casm = source / "program.sierra.json", source / "program.casm.json"
     meta, certificate = work / "metadata.json", work / "cert.json"
@@ -873,7 +892,7 @@ def check_case(oracle: Path, checker: Path, source: Path, work: Path, scopes: di
     # The mutations below target fixed jump tables, AP offsets, and the
     # original three limb-verifier forms. Keep their exact source fixtures.
     # Current enum trees have a separate threshold and path mutation suite.
-    if source.parent == CURRENT:
+    if not (source.parent != CURRENT if mutate is None else mutate):
         return set(checked), 0
     trials = Mutations(checker, source, work, cert, ids)
     if source.name == "sn_storage":
@@ -2135,16 +2154,25 @@ def squash_offsets(oracle: Path, checker: Path, compilers: tuple[Path, ...], wor
     return trial.count
 
 
-def main(oracle: Path, legacy_oracle: Path, checker: Path, *compilers: Path):
+def main(oracle: Path, checker: Path, *compilers: Path, legacy_oracle: Path | None = None):
     metadata = [tomllib.loads(p.read_text()) for p in (ROOT / "libfuncs").glob("*/libfunc.toml")]
     scopes = {m["id"]: m["proof_scope"] for m in metadata if "proof_scope" in m}
     cases = sorted(f.parent for root in (CORPUS, CURRENT) for f in root.glob("*/program.sierra.json"))
     if {p.name for p in cases if p.parent == CURRENT} != {p.name for p in cases if p.parent == CORPUS}:
         raise ValueError("both release profiles must contain the same source cases")
     with tempfile.TemporaryDirectory() as tmp, ThreadPoolExecutor(int(os.getenv("HC_CHECK_JOBS", "4"))) as pool:
-        futures = [pool.submit(check_case, legacy_oracle if case.parent == CORPUS else oracle,
-                               checker, case, Path(tmp) / f"case_{i}", scopes)
-                   for i, case in enumerate(cases)]
+        if legacy_oracle:
+            # Legacy: the historical corpus as the 2.19.6 oracle pinned it.
+            jobs = [(legacy_oracle if case.parent == CORPUS else oracle, case, case.parent == CORPUS)
+                    for case in cases]
+        else:
+            # Release: the historical Sierra through the 2.22.0 oracle only.
+            replayed = list(pool.map(lambda c: replay_case(oracle, c, Path(tmp) / "replayed"),
+                                     [c for c in cases if c.parent == CORPUS]))
+            jobs = [(oracle, case, False) for case in cases if case.parent == CURRENT]
+            jobs += [(oracle, case, True) for case in replayed]
+        futures = [pool.submit(check_case, profile_oracle, checker, case, Path(tmp) / f"case_{i}", scopes, mutate)
+                   for i, (profile_oracle, case, mutate) in enumerate(jobs)]
         claimed, mutations = zip(*(f.result() for f in futures))
         # V2 is a direct Sierra fixture with four entry points.
         direct = Path(tmp) / "limbs"
@@ -2181,9 +2209,17 @@ def main(oracle: Path, legacy_oracle: Path, checker: Path, *compilers: Path):
         raise ValueError(f"no claimed invocation of restricted IDs {sorted(missing)}")
     if not sum(mutations):
         raise ValueError("no negative cases ran")
-    print(f"proof scopes: {len(scopes)} IDs matched across {len(cases)} programs and 4 limb widths, "
+    route = "legacy 2.19.6 oracle" if legacy_oracle else "Cairo 2.22.0 oracle only"
+    print(f"proof scopes ({route}): {len(scopes)} IDs matched across {len(jobs)} programs and 4 limb widths, "
           f"4 specialized calls, {len(intervals)} complete field downcasts, {sum(mutations) + direct_count + delayed} altered registry claims rejected")
 
 
 if __name__ == "__main__":
-    main(*map(Path, sys.argv[1:]))
+    import argparse
+    parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    parser.add_argument("oracle", type=Path)
+    parser.add_argument("checker", type=Path)
+    parser.add_argument("compilers", type=Path, nargs="*")
+    parser.add_argument("--legacy", type=Path, help="legacy 2.19.6 oracle for the historical corpus (not a release check)")
+    options = parser.parse_args()
+    main(options.oracle, options.checker, *options.compilers, legacy_oracle=options.legacy)

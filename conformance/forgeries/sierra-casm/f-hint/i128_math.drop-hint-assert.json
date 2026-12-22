@@ -4,7 +4,7 @@
   "reject": "OBL-GLUE-HINT",
   "operator": "drop-hint-assert",
   "case": "i128_math",
-  "claimed": false,
+  "claimed": true,
   "description": "statement 162 (u128_mul_guarantee_verify): the assertion at pc 263 (`[ap + -2] = [[ap + -8] + 2]`) is made a no-op; it pinned output [ap+1] of the DivMod hint at pc 259",
   "edits": [
     {
@@ -15,14 +15,14 @@
     }
   ],
   "base_sha256": {
-    "sierra": "0aa1da19f9de60f787ed85f8a5142055ffaca42ae3242619470c8febd68398ca",
-    "casm": "b05295ff67f79aec947406b4ca09d16da53fbf65a5ca2e9ca1c3feb06582d3cc",
-    "cert": "74338c9f23641a5c09befe6a949fb1e76043b216aab660586fe5fe857cb2b169"
+    "sierra": "44d80eef1da27464c581d50906d5dc2d608b1f3050251ef86e882a8cd58d655e",
+    "casm": "c4d20c569e8903739cdd60d22793e27dc6ceab2edaf61cec4f324db07a3cebec",
+    "cert": "c8f0242f26f6501714186a49ff00508ab24fc676687172e475e78947ff1988a6"
   },
   "forged_sha256": {
-    "sierra": "0aa1da19f9de60f787ed85f8a5142055ffaca42ae3242619470c8febd68398ca",
-    "casm": "44a9ae22e6a8926a1805773496d450ddf9cc47cab377ba8038adf0c018bc55ef",
-    "cert": "74338c9f23641a5c09befe6a949fb1e76043b216aab660586fe5fe857cb2b169"
+    "sierra": "44d80eef1da27464c581d50906d5dc2d608b1f3050251ef86e882a8cd58d655e",
+    "casm": "9d1ff3083f3f20f35276b907f63e8fb73e5676ef0bccc2ae05c0cc146b50f662",
+    "cert": "c8f0242f26f6501714186a49ff00508ab24fc676687172e475e78947ff1988a6"
   },
   "execution": {
     "verdict": "changed",

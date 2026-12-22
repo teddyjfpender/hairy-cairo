@@ -1,0 +1,31 @@
+{
+  "format": "hc-forgery/sierra-casm/v1",
+  "class": "F-INSTANCE",
+  "reject": "OBL-GLUE-INSTANCE",
+  "operator": "swap-operands",
+  "case": "byte_array",
+  "claimed": true,
+  "description": "statement 355 (u8_overflowing_add): destination and first operand of pc 532 (`[ap + 1] = [ap + -2] + [ap + -5], ap++`) swapped",
+  "edits": [
+    {
+      "op": "set-word",
+      "pc": 532,
+      "from": "5201798287773827073",
+      "to": "5201798287774023678"
+    }
+  ],
+  "base_sha256": {
+    "sierra": "f70375d698c87d40626fbe3a61acd312ade70eaa914c71fb7af018b251a94f5d",
+    "casm": "c0499e699472070d312dd1b1e8e711565bc5fa36a3c28f8d16af3d0b86ac21e2",
+    "cert": "9c71eb5888a0f1be9f69c63ed615d5347a05b71c61075a7aec45e55be5c220ce"
+  },
+  "forged_sha256": {
+    "sierra": "f70375d698c87d40626fbe3a61acd312ade70eaa914c71fb7af018b251a94f5d",
+    "casm": "6e72702940dfd7a4a2b83ad7d42a9b59e773c0f6011f56afa238aa99f712f4ef",
+    "cert": "9c71eb5888a0f1be9f69c63ed615d5347a05b71c61075a7aec45e55be5c220ce"
+  },
+  "execution": {
+    "verdict": "changed",
+    "how": "values"
+  }
+}

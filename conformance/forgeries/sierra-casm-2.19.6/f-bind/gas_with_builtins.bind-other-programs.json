@@ -1,0 +1,29 @@
+{
+  "format": "hc-forgery/sierra-casm/v1",
+  "class": "F-BIND",
+  "reject": "OBL-GLUE-INSTANCE",
+  "operator": "bind-other-programs",
+  "case": "gas_with_builtins",
+  "claimed": true,
+  "description": "the certificate of gas_with_builtins presented with the Sierra and CASM of generics_traits",
+  "edits": [
+    {
+      "op": "swap-programs",
+      "with": "generics_traits"
+    }
+  ],
+  "base_sha256": {
+    "sierra": "19445d705da4ab018788e45426532c8774d76eee245b6feec86870a912c3b34b",
+    "casm": "9daa14fc636ce384cad1e2bb713785c19fbdb2a3418b3de7f30faff1d6a6e854",
+    "cert": "06e79dcbe391d09692782010b1732f3646fefb826d60d98dc20c0e6ae7c626b6"
+  },
+  "forged_sha256": {
+    "sierra": "9ce7bbfbeecbe48b0db6372704bc48d99c8d883cce7a28934d423cf0b40871e4",
+    "casm": "c273fc24554f86832326b97c0e5a38394fbe9554af257e603cb103f47abe4e84",
+    "cert": "06e79dcbe391d09692782010b1732f3646fefb826d60d98dc20c0e6ae7c626b6"
+  },
+  "execution": {
+    "verdict": "not-run",
+    "how": "programs-swapped"
+  }
+}

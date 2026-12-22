@@ -4,7 +4,7 @@
   "reject": "OBL-GLUE-HINT",
   "operator": "swap-hint-kind",
   "case": "sn_events",
-  "claimed": false,
+  "claimed": true,
   "description": "statement 29 (emit_event_syscall): the hint at pc 31 becomes a system call",
   "edits": [
     {
@@ -16,14 +16,14 @@
     }
   ],
   "base_sha256": {
-    "sierra": "9d6f5db5269177781b2bf06fc776d93c3e620bd7df8a7d23523087279316c398",
-    "casm": "d9c7dcee70662842c49a1422a4498bacfece853ccbb9689d007d0d393bc13771",
-    "cert": "74daa863d886ada7aa12fea5ae4c02eac9af2c1643a0d6d5e1df5bc2f086e33e"
+    "sierra": "550698ed8b89a7afcdda3dfdbe9438cc670424131b55ef15f3678de9cbf7b163",
+    "casm": "a4e7dc34ea729a7b61c4d7732bf4b5defaf82370d1aeadc4a73feae08e6d917d",
+    "cert": "02504247d402749b445755451fe41697d3b193c036d678be4c34ec2b52228475"
   },
   "forged_sha256": {
-    "sierra": "9d6f5db5269177781b2bf06fc776d93c3e620bd7df8a7d23523087279316c398",
-    "casm": "5a40d3678b6ed4626e1d2a664d9a922a6afacb00941a30ad9605337e3f0710cc",
-    "cert": "74daa863d886ada7aa12fea5ae4c02eac9af2c1643a0d6d5e1df5bc2f086e33e"
+    "sierra": "550698ed8b89a7afcdda3dfdbe9438cc670424131b55ef15f3678de9cbf7b163",
+    "casm": "53823dcfaf6786a6f55934541715df2910c54256183ba0df0b0c0d7793fd7fd1",
+    "cert": "02504247d402749b445755451fe41697d3b193c036d678be4c34ec2b52228475"
   },
   "execution": {
     "verdict": "changed",

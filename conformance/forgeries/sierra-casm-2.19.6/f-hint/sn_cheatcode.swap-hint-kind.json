@@ -1,0 +1,32 @@
+{
+  "format": "hc-forgery/sierra-casm/v1",
+  "class": "F-HINT",
+  "reject": "OBL-GLUE-HINT",
+  "operator": "swap-hint-kind",
+  "case": "sn_cheatcode",
+  "claimed": false,
+  "description": "statement 20 (into_box): the hint at pc 18 becomes a system call",
+  "edits": [
+    {
+      "op": "set-hint",
+      "pc": 18,
+      "index": 0,
+      "from": "Core(Core(AllocConstantSize { size: Immediate(BigIntAsHex { value: 1 }), dst: CellRef { register: AP, offset: 0 } }))",
+      "to": "Starknet(SystemCall { system: Deref(CellRef { register: FP, offset: -3 }) })"
+    }
+  ],
+  "base_sha256": {
+    "sierra": "e0e146896d5b27577053d5b3118b80722677e0f9609d50819e7235b25cb7ae6a",
+    "casm": "6b82e4209a14542fe3ac691949ae4b03a4c5a8a59deea908db6aeef4625c8cf9",
+    "cert": "a1eefc17a58d391ac7dfd53c70bf3979eaa2cc3bb0792a56e8040af3b9dcf6f9"
+  },
+  "forged_sha256": {
+    "sierra": "e0e146896d5b27577053d5b3118b80722677e0f9609d50819e7235b25cb7ae6a",
+    "casm": "c31d2b6c709939c283056d8b06425e1631689c6d92df2b6f5704aacfe00ca235",
+    "cert": "a1eefc17a58d391ac7dfd53c70bf3979eaa2cc3bb0792a56e8040af3b9dcf6f9"
+  },
+  "execution": {
+    "verdict": "changed",
+    "how": "vm-error"
+  }
+}

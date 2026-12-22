@@ -4,7 +4,7 @@
   "reject": "OBL-GLUE-HINT",
   "operator": "swap-hint-kind",
   "case": "sn_exec_info",
-  "claimed": false,
+  "claimed": true,
   "description": "statement 136 (get_block_hash_syscall): the hint at pc 120 becomes a system call",
   "edits": [
     {
@@ -16,14 +16,14 @@
     }
   ],
   "base_sha256": {
-    "sierra": "8974ee51ab35bd8d7291f4082ba25708741a75a3a7187170e43d988bf3d6c1be",
-    "casm": "085d03922c7d1d2a6f4174817ef7f42aec99278c956ae4d9240151ab053f7261",
-    "cert": "42b924a2129e89ebb42509e2af56505b3f628252f89db789da333f4695b3f378"
+    "sierra": "2a3556e60adab367ecd01c7342decc6550ac8d767aae0741363687fe554df684",
+    "casm": "4dd02679bf15832fef86727dcc943631e1f3edf4758e9f6b3e38791d6b87d1a6",
+    "cert": "5071f2150532ad51c1a0aa6196bc62cc5cc45d27ab26d77f874fd127b0ddc57f"
   },
   "forged_sha256": {
-    "sierra": "8974ee51ab35bd8d7291f4082ba25708741a75a3a7187170e43d988bf3d6c1be",
-    "casm": "2714163485c871eccc782333858d9312e7971f22fa30b25c72b3064fa54c08bb",
-    "cert": "42b924a2129e89ebb42509e2af56505b3f628252f89db789da333f4695b3f378"
+    "sierra": "2a3556e60adab367ecd01c7342decc6550ac8d767aae0741363687fe554df684",
+    "casm": "99b882835f0fe0b77e0a133f2b77a8e4c2deb2e56ec5b09aa15e071786459144",
+    "cert": "5071f2150532ad51c1a0aa6196bc62cc5cc45d27ab26d77f874fd127b0ddc57f"
   },
   "execution": {
     "verdict": "changed",

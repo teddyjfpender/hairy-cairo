@@ -1,0 +1,29 @@
+{
+  "format": "hc-forgery/sierra-casm/v1",
+  "class": "F-BIND",
+  "reject": "OBL-GLUE-INSTANCE",
+  "operator": "bind-other-programs",
+  "case": "sn_calls",
+  "claimed": true,
+  "description": "the certificate of sn_calls presented with the Sierra and CASM of sn_cheatcode",
+  "edits": [
+    {
+      "op": "swap-programs",
+      "with": "sn_cheatcode"
+    }
+  ],
+  "base_sha256": {
+    "sierra": "2426c94e174cf1515466a197c90997ece5b67ee1334145101e3b6bd9c3554c32",
+    "casm": "99a6374b75ee04c69cf07b04f424ac56afbfb9f315ecbde73c44eb732e803f35",
+    "cert": "2bdae48aa3d7bf8af1b04696a5c3fb0bcec26908576a75934c24cad1a6e49108"
+  },
+  "forged_sha256": {
+    "sierra": "e0e146896d5b27577053d5b3118b80722677e0f9609d50819e7235b25cb7ae6a",
+    "casm": "6b82e4209a14542fe3ac691949ae4b03a4c5a8a59deea908db6aeef4625c8cf9",
+    "cert": "2bdae48aa3d7bf8af1b04696a5c3fb0bcec26908576a75934c24cad1a6e49108"
+  },
+  "execution": {
+    "verdict": "not-run",
+    "how": "programs-swapped"
+  }
+}

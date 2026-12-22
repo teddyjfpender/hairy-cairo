@@ -38,9 +38,19 @@ private def find (p : V1.Sierra) (id : Nat) (name : String) (sel : Option Int :=
     | throw (fail s!"expected one {name}<{id},{sel}>")
   return d
 
-private def rejected (why : String) (p : V1.Sierra) (d : V1.Decl) : IO Unit :=
+/-- The typed resolver refuses, and so does every other rule. A declaration
+marked `dispatch` is instead covered by the receipt-free raw-representation
+dispatch family alone: withholding that family restores the refusal. -/
+private def rejected (why : String) (p : V1.Sierra) (d : V1.Decl) (dispatch := false) : IO Unit := do
+  let withheld := HairyCairoChecker.Math.Coverage.classifyWith {rules := ["dispatch"]} p d ctx
   require s!"accepted {d.generic}: {why}" ((resolve p d ctx).isNone &&
-    ((HairyCairoChecker.Math.Coverage.classify p d ctx).map Subtype.val != some version))
+    (withheld.map Subtype.val != some version))
+  let full := (HairyCairoChecker.Math.Coverage.classify p d ctx).map Subtype.val
+  if dispatch then
+    require s!"raw dispatch {d.generic}: {why}" (full == some version &&
+      (HairyCairoChecker.Math.Layout.resolve HairyCairoChecker.Math.Dispatch.family p d ctx).isSome)
+  else
+    require s!"accepted {d.generic}: {why}" (full != some version)
 
 private def trial (p : V1.Sierra) (d : V1.Decl) (x : Packet Felt)
     (branch : Nat) (out : Packet Felt) (steps : Nat) (bad : List Sierra.Value) : IO Unit := do
@@ -108,14 +118,17 @@ private def ordinary (p : V1.Sierra) (ty : String) (matchId : String)
     rejected "wrong nominal shape" q choose
     rejected "wrong nominal shape" q data
 
-private def special (p : V1.Sierra) (v : Sierra.Value) (out : Sierra.Value) : IO Unit := do
+private def special (p : V1.Sierra) (v : Sierra.Value) (out : Sierra.Value) (modern : Bool) : IO Unit := do
   let n ← typeOf p "Struct" [v.length,2]
   let some d := p.types.lookup n | throw (fail "missing enum")
   let some [a,err] := (d.args.drop 1).mapM V1.typeArg | throw (fail "missing data arm")
   let init ← find p n "enum_init" (some 0)
   trial p init (a,v) 0 (n,out) 0 [v ++ [0]]
   rejected "result cannot be an input" p ⟨"enum_match",[arg n]⟩
-  rejected "result cannot be a v2 input" p ⟨"enum_match_v2",[arg n]⟩
+  -- Raw dispatch needs the program's own unique declaration of this key.
+  let declared := p.libfuncs.any fun (_,d) =>
+    d.generic == "enum_match_v2" && d.args.head?.bind V1.typeArg == some n
+  rejected "result cannot be a v2 input" p ⟨"enum_match_v2",[arg n]⟩ (dispatch := modern && declared)
   rejected "error construction" p ⟨"enum_init",[arg n,value 1 [1]]⟩
   let some q := p.types.lookup err | throw (fail "missing error ABI")
   let some [marker,array] := (q.args.drop 1).mapM V1.typeArg | throw (fail "missing markers")
@@ -129,9 +142,10 @@ private def profile (folder matchId : String) : IO Unit := do
   let p ← load folder "sint_ops"
   ordinary p "Struct" matchId [] []
   ordinary p "i8" matchId [Felt.ofInt (-128)] [[128],[Felt.ofInt (-129)]]
-  special (← load folder "sn_events") [] [0,0,0]
-  special (← load folder "felt_arith") [17] [0,0,17]
-  special (← load folder "u256_math") [13,27] [0,13,27]
+  let modern := matchId == "enum_match_v2"
+  special (← load folder "sn_events") [] [0,0,0] modern
+  special (← load folder "felt_arith") [17] [0,0,17] modern
+  special (← load folder "u256_math") [13,27] [0,13,27] modern
   let multi ← load folder "enum_payloads"
   let n ← typeOf multi "u64" [1,0,0,1]
   rejected "long match" multi (← find multi n matchId)

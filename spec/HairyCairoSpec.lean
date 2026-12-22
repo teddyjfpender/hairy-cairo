@@ -1,4 +1,5 @@
 import HairyCairoSpec.Source.FieldProgram
+import HairyCairoSpec.Source.Core.Program
 import HairyCairoSpec.Refine.SignedWitness
 import HairyCairoSpec.Refine.SymbolicStep
 import HairyCairoSpec.Refine.MathInspect
@@ -9,6 +10,9 @@ Everything a certificate claims is stated in terms of these definitions. This pa
 Lean core only; the checker (`checker/`) depends on it and on nothing else in the repository.
 -/
 import HairyCairoSpec.Sierra.Program
+import HairyCairoSpec.Trust.Contracts
+import HairyCairoSpec.Trust.Host
+import HairyCairoSpec.Trust.Runtime
 import HairyCairoSpec.Sierra.Types
 import HairyCairoSpec.Sierra.TypeSize
 import HairyCairoSpec.Core.Lower
@@ -23,8 +27,19 @@ import HairyCairoSpec.Source.GuaranteeSource
 import HairyCairoSpec.Source.GasBalance
 import HairyCairoSpec.Source.PlainField
 import HairyCairoSpec.Source.Policy
+import HairyCairoSpec.Source.SignedPrograms
 import HairyCairoSpec.Refine.ExecutionTree
+import HairyCairoSpec.Refine.Prefix
+import HairyCairoSpec.Gas.Ledger
+import HairyCairoSpec.Gas.Deltas
+import HairyCairoSpec.Gas.Tokens
+import HairyCairoSpec.Gas.Host
+import HairyCairoSpec.Gas.Reserve
+import HairyCairoSpec.Gas.Squash
 import HairyCairoSpec.Refine.ChargedRanges
+import HairyCairoSpec.Refine.RcSegment
+import HairyCairoSpec.Refine.RcExits
+import HairyCairoSpec.Refine.RcFlow
 import HairyCairoSpec.Refine.MathComposite
 import HairyCairoSpec.Refine.ChargedLocalSteps
 import HairyCairoSpec.Refine.ChargedNetworkCalls
@@ -64,6 +79,11 @@ import HairyCairoSpec.Refine.MathTracking
 import HairyCairoSpec.Refine.MathFrame
 import HairyCairoSpec.Refine.MathArray
 import HairyCairoSpec.Refine.MathArrayTrace
+import HairyCairoSpec.Refine.Ownership
+import HairyCairoSpec.Refine.OwnershipCode
+import HairyCairoSpec.Refine.OwnershipRun
+import HairyCairoSpec.Trust.Allocator
+import HairyCairoSpec.Refine.OwnershipFresh
 import HairyCairoSpec.Refine.MathLocalStore
 import HairyCairoSpec.Refine.MathLocalBox
 import HairyCairoSpec.Refine.MathStoreCursor

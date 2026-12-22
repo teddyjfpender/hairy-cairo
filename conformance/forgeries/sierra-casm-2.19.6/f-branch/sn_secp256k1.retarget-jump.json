@@ -1,0 +1,31 @@
+{
+  "format": "hc-forgery/sierra-casm/v1",
+  "class": "F-BRANCH",
+  "reject": "OBL-GLUE-BRANCH",
+  "operator": "retarget-jump",
+  "case": "sn_secp256k1",
+  "claimed": true,
+  "description": "statement 115 (enum_match): the jump at pc 199 (`jmp rel 100 if [ap + -11] != 0`) now lands on pc 301 instead of 299",
+  "edits": [
+    {
+      "op": "set-word",
+      "pc": 200,
+      "from": "100",
+      "to": "102"
+    }
+  ],
+  "base_sha256": {
+    "sierra": "b942234d05d900767fba404bf66e41e11affd6fdf97f4bb505a8d4322a9dc592",
+    "casm": "1ea06df548e35ecf3aaa805f22b85c6ae1fd8ef7cd1b1765f4f7c83ed211d82e",
+    "cert": "8a7e8ecee4863dca123946c6d85ca3dd12fdfff474ccf6d97ca43fece5db3605"
+  },
+  "forged_sha256": {
+    "sierra": "b942234d05d900767fba404bf66e41e11affd6fdf97f4bb505a8d4322a9dc592",
+    "casm": "dc4b1c465aab3b8e12d939dbb49248dfac41596e6ca8d1f8666464a7b89a99db",
+    "cert": "8a7e8ecee4863dca123946c6d85ca3dd12fdfff474ccf6d97ca43fece5db3605"
+  },
+  "execution": {
+    "verdict": "same",
+    "how": "identical-result"
+  }
+}

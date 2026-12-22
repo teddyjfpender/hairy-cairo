@@ -55,8 +55,21 @@ What is proved about gas (`Sierra/Libfuncs/Gas`, `Refine/Libfuncs/Gas`): `withdr
 branch 1 exactly when `g < k` and returns `g` unchanged (given `g < 2^128`, the counter's type
 invariant); `redeposit_gas` returns `g + k`. That is a cost *relation* between the counter
 values; `k` is the constant in the emitted code (or certificate), and that it equals upstream's
-gas metadata for the statement (OBL-LF-COST, OBL-GLUE-GAS) is **not** proved. Neither is any
-claim that the counter bounds execution steps.
+gas metadata for the statement (OBL-LF-COST, OBL-GLUE-GAS) is **not** proved here. Neither is any
+claim that the counter bounds execution steps. The checker's `Gas/Tariff` decides, for the
+whole-program gas receipt only, that every kernel fragment's per-branch steps and range checks
+fit the solver's tariff (`docs/spec/mathematical-operations.md`). The runtime-priced forms
+(`Sierra/Libfuncs/Runner`, `Prices`) charge `k + Σ count · price` with prices read from the
+runner's `BuiltinCosts` table; `Gas/Tokens` states that sum and `Gas/Deltas` how each form moves
+the counter. `Gas/Host` names the opt-in Starknet OS host contract STARKNET-SYSCALL-GAS-HOST
+(`SyscallGasHost`: at every syscall invocation reached from the entry, the record read at the
+System pointer it passes has response gas at most its request gas) and derives a
+syscall's counter move from it (`delta_syscall`). It is a hypothesis of the whole-program
+theorem for programs with syscalls, never an axiom. `Gas/Reserve` proves that
+`gas_reserve_create` and `gas_reserve_utilize` conserve the counter plus the live reserve, the
+ledger's second account (`Gas/Ledger`, `resVal`, `resFlow`). `Gas/Squash` bounds
+`felt252_dict_squash`'s refund by the dictionary's entry count (`squash_refund_le`, by induction
+over the squash loop); the whole-program ledger does not use it yet.
 
 `Annot.soundC` (in `Refine/Calls`) extends this to `function_call`: a run from a function's entry
 (with `ap = fp`) that ends when a `return` executes in the entry's own frame is matched by a

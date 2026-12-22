@@ -1,0 +1,30 @@
+{
+  "format": "hc-forgery/sierra-casm/v1",
+  "class": "F-INSTANCE",
+  "reject": "OBL-GLUE-INSTANCE",
+  "operator": "truncate-body",
+  "case": "blake_guarantees",
+  "claimed": false,
+  "description": "statement 8 (u128_to_u32_guarantees): last instruction of the body (pc 45, `[ap + -4] = [ap + -6] + [ap + -1], ap++`) removed; jumps and certificate pcs shifted to match",
+  "edits": [
+    {
+      "op": "remove-instruction",
+      "pc": 45,
+      "size": 1
+    }
+  ],
+  "base_sha256": {
+    "sierra": "35e6e8cae600abd8ff0aae05ded2e8fc2260dd803795e4eda15fda6cf25ca9ff",
+    "casm": "41a13c6aef267668f109042ba3ffbe164fb004f6717e4badcb9e69fa066b4fde",
+    "cert": "60afa8acb9b1695bbb599f549abb6ef0deb36fbc3f8dccf6ae8499c88aea8759"
+  },
+  "forged_sha256": {
+    "sierra": "35e6e8cae600abd8ff0aae05ded2e8fc2260dd803795e4eda15fda6cf25ca9ff",
+    "casm": "47dffa2e47f9a6c31a9ccf0d3a6676c263af78f12f3243e006f3e7398f282471",
+    "cert": "3fe6f2c218c9906834abfeb723ff69d242d09eaebf1fa562ccf09a1d474ccc19"
+  },
+  "execution": {
+    "verdict": "changed",
+    "how": "vm-error"
+  }
+}

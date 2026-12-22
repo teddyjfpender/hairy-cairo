@@ -95,20 +95,11 @@ def facts (w : Width) (s : Shape) : List Fact :=
     (overColumns w s.add (op false)).map Fact.small ++
     (overColumns w s.sub (op true)).map Fact.small
 
-/-- The unmodified reference and native entries differ in their low-overflow joins. -/
-def offset (native : Bool) : Width → Nat
-  | .i8 | .i128 => 0
-  | .i16 => if native then 139 else 135
-  | .i32 => if native then 280 else 272
-  | .i64 => if native then 421 else 409
-
-/-- Number of signed machine words in the complete program. -/
-def codeSize (native : Bool) (w : Width) : Nat :=
-  if w = .i128 then (if native then 253 else 249) else (if native then 850 else 834)
-
-/-- Base address of the checked range region in the standalone entry. -/
-def cursor (native : Bool) (w : Width) : Nat :=
-  codeSize native w + 6 + if w = .i128 then 38 else if w.wide then 31 else 29
+/-- Base address of the checked range region at every standalone entry. It is
+fixed by the verifier, independent of the code size, entry offset and producer
+route: the image places the columns after a zero gap that ends at this cell.
+The entry offset is read from the certificate (see `verify`). -/
+def cursor : Nat := 4096
 
 /-- Pointer change including every difference and overflow. -/
 def used (w : Width) (s : Shape) : Nat :=
@@ -182,11 +173,13 @@ def columns (w : Width) (s : Shape) : List Term :=
   let d := diffColumn left right (s.cmp == .lt)
   if w = .i128 then [d,diffColumn right left (s.cmp == .gt)] ++ o else o ++ [d]
 
-/-- Complete machine template at one of the two placements of this entry. -/
-def plan (native : Bool) (w : Width) (s : Shape) : Plan :=
-  let rc := cursor native w
-  ⟨[[num rc],[left],[right]],[[num (rc + used w s)],[output w s]],frame w s rc,
-    columns w s,facts w s,offset native w,steps w s⟩
+/-- Complete machine template at the actual entry offset `o` of the artifact.
+The zero gap moves the range columns from the final AP to `cursor`. -/
+def plan (c : V1.Casm) (o : Nat) (w : Width) (s : Shape) : Plan :=
+  let rc := cursor
+  let body := frame w s rc
+  ⟨[[num rc],[left],[right]],[[num (rc + used w s)],[output w s]],body,
+    columns w s,facts w s,o,steps w s,rc - (c.bytecode.size + 6 + body.length)⟩
 
 open HairyCairoSpec.Sierra (asInt asInt_mul asInt_ofInt)
 
@@ -343,67 +336,68 @@ open HairyCairoSpec.Refine.TypedFlow (scalar)
 /-- Exact semantic input domains determined by the source width. -/
 def domains (w : Width) := [scalar .rc,scalar (.signed w.bits),scalar (.signed w.bits)]
 
-/-- The canonical ABI embeds signed operands in the field, never as unsigned limbs. -/
-def args (native : Bool) (u : Pair w) : List Sierra.Value :=
-  [[Felt.ofNat' (cursor native w)],[Felt.ofInt u.a],[Felt.ofInt u.b]]
+/-- The canonical ABI embeds signed operands in the field, never as unsigned limbs.
+The range cursor is the same on both producer routes. -/
+def args (u : Pair w) : List Sierra.Value :=
+  [[Felt.ofNat' cursor],[Felt.ofInt u.a],[Felt.ofInt u.b]]
 
 /-- The visible source value together with the exact consumed range pointer. -/
-def result (native : Bool) (u : Pair w) : List Sierra.Value :=
-  [[Felt.ofNat' (cursor native w + u.used)],[u.score]]
+def result (u : Pair w) : List Sierra.Value :=
+  [[Felt.ofNat' (cursor + u.used)],[u.score]]
 
 /-- One concretization, with depth and branch decisions determined by the legal input. -/
-def image (native : Bool) (c : V1.Casm) (u : Pair w) : Array Felt :=
-  ((plan native w (select u)).image c).render (valuation u)
+def image (c : V1.Casm) (o : Nat) (u : Pair w) : Array Felt :=
+  ((plan c o w (select u)).image c).render (valuation u)
 
 variable {p : V1.Sierra} {c : V1.Casm} {cert : Cert} {md : Meta} {r : Report}
-  {f : SFunc} {native : Bool}
+  {f : SFunc} {o : Nat}
 
 /-- Discharge the actual semantic precondition for arbitrary signed operands. -/
 theorem admissible (sig : Automatic.inputDomains p f = some (domains w))
-    (nat : Bool) (u : Pair w) : Automatic.Admissible p f (args nat u) := by
+    (u : Pair w) : Automatic.Admissible p f (args u) := by
   have width : w.bits ≤ 128 := by cases w <;> decide
   have ok := HairyCairoSpec.Refine.TypedFlow.signed_iff width
   exact ⟨_,sig,.cons (.cons trivial .nil)
     (.cons (.cons ((ok _).mpr ⟨u.a,u.left.1,u.left.2,rfl⟩) .nil)
       (.cons (.cons ((ok _).mpr ⟨u.b,u.right.1,u.right.2,rfl⟩) .nil) .nil))⟩
 
-/-- One witness per control shape, with an exact signed-domain entry. -/
-structure Bound (nat : Bool) (width : Width) (p : V1.Sierra) (c : V1.Casm) (cert : Cert)
+/-- One witness per control shape at the certified entry offset `o`, with an
+exact signed-domain entry. -/
+structure Bound (o : Nat) (width : Width) (p : V1.Sierra) (c : V1.Casm) (cert : Cert)
     (md : Meta) (r : Report) (f : SFunc) : Prop where
-  /-- Full artifact size fixes the physical pointer origin. -/
-  size : c.bytecode.size = codeSize nat width
   /-- Any other integer width or encoding is rejected. -/
   inputs : Automatic.inputDomains p f = some (domains width)
   /-- Pointer followed by the field score. -/
   outputs : Automatic.outputDomains p f = some [scalar .rc,scalar .field]
   /-- Complete symbolic validation, with every shape represented. -/
-  all : ∀ s ∈ shapes, Checked (plan nat width s) p c cert md r f
+  all : ∀ s ∈ shapes, Checked (plan c o width s) p c cert md r f
 
-/-- The finite checker supplies a proof on the entire signed input domain. -/
-def verify (nat : Bool) (width : Width) (fn : SFunc) (accepted : Automatic.check p c cert md = .ok r) :
-    Except String (PLift (Bound nat width p c cert md r fn)) := do
-  let ⟨size⟩ ← ProgramProof.verify (c.bytecode.size = codeSize nat width) "signed code size"
+/-- The finite checker supplies a proof on the entire signed input domain. The
+offset is the certified entry of `fn`; `SymbolicTrace.verify` rechecks it. -/
+def verify (width : Width) (fn : SFunc) (accepted : Automatic.check p c cert md = .ok r) :
+    Except String (Σ' o : Nat, Bound o width p c cert md r fn) := do
+  let some ⟨o,_⟩ := Automatic.entryOf p cert fn | throw "signed entry"
   let ⟨ins⟩ ← ProgramProof.verify (Automatic.inputDomains p fn = some (domains width))
     "signed argument type"
   let ⟨outs⟩ ← ProgramProof.verify (Automatic.outputDomains p fn = some [scalar .rc,scalar .field])
     "signed result type"
-  let ⟨all⟩ ← ProgramProof.each (fun s => Checked (plan nat width s) p c cert md r fn)
-    (fun s => SymbolicTrace.verify (plan nat width s) fn accepted) shapes
-  return ⟨size,ins,outs,all⟩
+  let ⟨all⟩ ← ProgramProof.each (fun s => Checked (plan c o width s) p c cert md r fn)
+    (fun s => SymbolicTrace.verify (plan c o width s) fn accepted) shapes
+  return ⟨o,ins,outs,all⟩
 
 /-- Every permitted input, including signed endpoints, gives the independent
 source result and a decoded execution through the outer return. -/
-theorem Bound.run (b : Bound native w p c cert md r f) (u : Pair w) :
-    ∃ t, Automatic.Execution p c cert md f (args native u) (image native c u)
-      (steps w (select u)) (result native u) r (offset native w) t := by
-  have ha : values (valuation u) (plan native w (select u)).args = args native u := by
+theorem Bound.run (b : Bound o w p c cert md r f) (u : Pair w) :
+    ∃ t, Automatic.Execution p c cert md f (args u) (image c o u)
+      (steps w (select u)) (result u) r o t := by
+  have ha : values (valuation u) (plan c o w (select u)).args = args u := by
     simp [plan,values,args,left,right,num,Term.eval,valuation,Felt.ofInt_natCast]
-  have hv : values (valuation u) (plan native w (select u)).result = result native u := by
+  have hv : values (valuation u) (plan c o w (select u)).result = result u := by
     have consumption : used w (select u) = u.used := rfl
     simp [plan,values,result,num,Term.eval,consumption,score]
     rw [← Int.natCast_add,Felt.ofInt_natCast]
   have checked := (b.all _ (covered (select u))).run (valuation u) (valid u)
   rw [ha,hv] at checked
-  exact checked (admissible b.inputs native u)
+  exact checked (admissible b.inputs u)
 
 end HairyCairoChecker.Source.SignedPair

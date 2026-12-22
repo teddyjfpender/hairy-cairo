@@ -162,6 +162,10 @@ structure Plan where
   offset : Nat
   /-- Exact instruction count preceding the outer return. -/
   steps : Nat
+  /-- Zero cells between the final AP and the first range-check column. A
+  positive gap places the builtin region at an address independent of the
+  code size, so both producer routes can share one range cursor. -/
+  gap : Nat := 0
 
 /-- The first free stack cell after the links. -/
 def Plan.start (q : Plan) (c : V1.Casm) : Registers :=
@@ -175,11 +179,12 @@ theorem Plan.start_eq (q : Plan) (c : V1.Casm) (e : Valuation) :
 /-- Checked sentinel and first range-check cell. -/
 def Plan.rcStart (q : Plan) (c : V1.Casm) : Nat := (q.start c).fp + q.frame.length
 
-/-- Both link pointers must point to the end of the stack. -/
+/-- Both link pointers must point to the end of the stack. The range
+columns follow after `gap` zero cells. -/
 def Plan.image (q : Plan) (c : V1.Casm) : Image :=
   let link := Term.lit (Felt.ofNat' (q.rcStart c))
   ⟨(.lit 0 :: (c.bytecode.toList.map (Term.lit ∘ Felt.ofInt) ++ q.args.flatten ++
-    [link,link] ++ q.frame ++ q.columns)).toArray,q.facts⟩
+    [link,link] ++ q.frame ++ List.replicate q.gap (.lit 0) ++ q.columns)).toArray,q.facts⟩
 
 /-- Widths and parametric evaluation certified by the checker. An application
 must prove the facts and discharge the exact semantic signature on all inputs. -/

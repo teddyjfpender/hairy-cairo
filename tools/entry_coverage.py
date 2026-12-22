@@ -21,8 +21,8 @@ from typed_image import Deterministic
 PINS = {
     "2.19.6": {"reference": "ccbd6968eb8b27e537ba2ed35188795beaaa6be77571541f3d1e2592fa528978",
                "native": "c8bb83ea492b7630e22991e1afdc5e5d8dd1cd775baa6b9dc034c226e5eb9dbb"},
-    "2.22.0": {"reference": "67cb161907f144fcf2084577746a200b348946156732ad8a2c2d327f38671a85",
-               "native": "665113da726caec5e018f23b4871a46c3232d7332e1c0b03e663b38b5123588f"},
+    "2.22.0": {"reference": "4636c3d228a08a69804e4a47ea6bce2f8158af8922e50d83bd35092dcc53f814",
+               "native": "b947d57a0240c90f82340bb1bfd6c4393f94c66da4d1a93e5aca7d72d3c51979"},
 }
 
 

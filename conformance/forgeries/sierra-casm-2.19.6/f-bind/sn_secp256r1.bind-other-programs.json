@@ -1,0 +1,29 @@
+{
+  "format": "hc-forgery/sierra-casm/v1",
+  "class": "F-BIND",
+  "reject": "OBL-GLUE-INSTANCE",
+  "operator": "bind-other-programs",
+  "case": "sn_secp256r1",
+  "claimed": true,
+  "description": "the certificate of sn_secp256r1 presented with the Sierra and CASM of sn_storage",
+  "edits": [
+    {
+      "op": "swap-programs",
+      "with": "sn_storage"
+    }
+  ],
+  "base_sha256": {
+    "sierra": "e6abff8cfb3dbb9d4636f2acd71ac5a39b68671d154217c0031c49f7f7b61bdf",
+    "casm": "a32d13d476a6d4f82e8d719a527ae4f20bc137cb7c23597570bb9f5567770067",
+    "cert": "737a1689ca93551aaf464f1b771ccb863292ab28ef8120cda3bd2d1c628cd233"
+  },
+  "forged_sha256": {
+    "sierra": "4a8862600fa608115726f7ce67055fb9fb23598839325f0f0a551d9f4396b022",
+    "casm": "0dda28c48fe40b20f3a4e50d52454341834e0410243fc0941c08371b377f995e",
+    "cert": "737a1689ca93551aaf464f1b771ccb863292ab28ef8120cda3bd2d1c628cd233"
+  },
+  "execution": {
+    "verdict": "not-run",
+    "how": "programs-swapped"
+  }
+}

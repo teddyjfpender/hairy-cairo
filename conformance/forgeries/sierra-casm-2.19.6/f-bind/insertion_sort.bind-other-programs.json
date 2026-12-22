@@ -1,0 +1,29 @@
+{
+  "format": "hc-forgery/sierra-casm/v1",
+  "class": "F-BIND",
+  "reject": "OBL-GLUE-INSTANCE",
+  "operator": "bind-other-programs",
+  "case": "insertion_sort",
+  "claimed": true,
+  "description": "the certificate of insertion_sort presented with the Sierra and CASM of int_consts",
+  "edits": [
+    {
+      "op": "swap-programs",
+      "with": "int_consts"
+    }
+  ],
+  "base_sha256": {
+    "sierra": "8840d24cf3105bba4e5cb51d2dd681087fc2b4e2f582d7907ad4a633989c2910",
+    "casm": "2a345e65933e6f41a89c32b4d23e574e870bb5c3ffe1557798ce8b7cd3d6070d",
+    "cert": "7e2e0a49fc31627c56dc36e91be8c8ece0259c1f9fa8ef03f8fe315151f7a165"
+  },
+  "forged_sha256": {
+    "sierra": "617d0965af7ff91e93a235098855d122c23164005647e506ac7a5c45abe6deda",
+    "casm": "9436ba4503c36d50e2e6046d5d749be7d56d30817186101d3ac6eb4f8bcc23ec",
+    "cert": "7e2e0a49fc31627c56dc36e91be8c8ece0259c1f9fa8ef03f8fe315151f7a165"
+  },
+  "execution": {
+    "verdict": "not-run",
+    "how": "programs-swapped"
+  }
+}

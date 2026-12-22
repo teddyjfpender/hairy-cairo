@@ -1,0 +1,32 @@
+{
+  "format": "hc-forgery/sierra-casm/v1",
+  "class": "F-HINT",
+  "reject": "OBL-GLUE-HINT",
+  "operator": "swap-hint-kind",
+  "case": "blake_guarantees",
+  "claimed": false,
+  "description": "statement 8 (u128_to_u32_guarantees): the hint at pc 35 becomes a system call",
+  "edits": [
+    {
+      "op": "set-hint",
+      "pc": 35,
+      "index": 0,
+      "from": "Core(Core(DivMod { lhs: Deref(CellRef { register: FP, offset: -3 }), rhs: Immediate(BigIntAsHex { value: 4294967296 }), quotient: CellRef { register: AP, offset: 3 }, remainder: CellRef { register: AP, offset: 5 } }))",
+      "to": "Starknet(SystemCall { system: Deref(CellRef { register: FP, offset: -3 }) })"
+    }
+  ],
+  "base_sha256": {
+    "sierra": "35e6e8cae600abd8ff0aae05ded2e8fc2260dd803795e4eda15fda6cf25ca9ff",
+    "casm": "41a13c6aef267668f109042ba3ffbe164fb004f6717e4badcb9e69fa066b4fde",
+    "cert": "60afa8acb9b1695bbb599f549abb6ef0deb36fbc3f8dccf6ae8499c88aea8759"
+  },
+  "forged_sha256": {
+    "sierra": "35e6e8cae600abd8ff0aae05ded2e8fc2260dd803795e4eda15fda6cf25ca9ff",
+    "casm": "dfab125c1a51b30aca34c5f4e2dc364f314f402a6fc0219b17d4295dfbb2d761",
+    "cert": "60afa8acb9b1695bbb599f549abb6ef0deb36fbc3f8dccf6ae8499c88aea8759"
+  },
+  "execution": {
+    "verdict": "changed",
+    "how": "vm-error"
+  }
+}

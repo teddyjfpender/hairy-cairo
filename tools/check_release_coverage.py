@@ -1,10 +1,14 @@
 """Fail closed on missing proofs, detached execution or unresolved VM differences.
 
-Run through make production-preflight, which rebuilds both coverage reports
-first. This is a necessary coverage condition only. Passing cannot mint a
-source, class or deployment certificate.
+Run through make production-preflight, which rebuilds the coverage report
+first. Cairo 2.22.0 is the only release profile: the report must be labelled as
+the 2.22.0 release report and contain exactly that profile. The legacy 2.19.6
+profile is outside the release gate, and a report that includes it is refused.
+This is a necessary coverage condition only. Passing cannot mint a source,
+class or deployment certificate.
 """
 import argparse
+from collections import namedtuple
 import json
 from pathlib import Path
 import sys
@@ -13,6 +17,32 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 import check_automatic_coverage as auto  # noqa: E402
 import check_math_coverage as math  # noqa: E402
 import check_readiness as readiness  # noqa: E402
+
+ROUTES = ["reference", "native"]
+# The generic ID whose uncovered sites an exact paired source proof accounts for.
+PAIRED_CALL = "function_call"
+
+# One printed diagnostic together with what it stands for. text is exactly the
+# line the gate prints. blockers pairs each obligation that must be proved with
+# the invocations it leaves uncovered (zero unless it is an operation ID).
+# route is None for a per-program gap; version and name are None for a global one.
+Gap = namedtuple("Gap", "kind version name route blockers text")
+RETURNED_BLOCK = "host.returned_block"
+
+
+def returned_settled(report, assumed):
+    """Exported producers settled under the opt-in `host.returned_block`.
+
+    A producer counts only when it has a validated contract row with exactly
+    that id for both its `deferred` and its `external_boxed_guarantee`
+    obligation (V1.Host.returned_discharged), and the id is assumed. With the
+    default empty policy this set is empty."""
+    if RETURNED_BLOCK not in assumed:
+        return set()
+    rows = {(i, scope) for i, scope, ids in report.get("contract_discharges", [])
+            if ids == [RETURNED_BLOCK]}
+    return {i for i, scope in rows
+            if scope == "deferred" and (i, "external_boxed_guarantee") in rows}
 
 
 # Opt-in weaker typing contracts. Every policy defaults off and is enabled only
@@ -23,7 +53,6 @@ import check_readiness as readiness  # noqa: E402
 # complete expected receipt. Rows it discharges are reported apart from the
 # remaining issues (docs/spec/02-trust-base.md).
 WEAKER = {"typed-family": auto.semantic.UP_TO_ALLOCATION}
-ROUTES = ("reference", "native")
 
 
 def exactness(row):
@@ -118,7 +147,7 @@ def typed_family(name, row, programs, levels):
     return row["status"] == expected[levels["reference"]]
 
 
-def word_gaps(version, name, route, report, paired):
+def word_gap_items(version, name, route, report, paired, assumed=frozenset()):
     """Raw producer coverage is insufficient to certify a canonical decomposition."""
     producers = [i for i, site in enumerate(report["rows"])
                  if site and site[1] == math.SETTLED["producer"]]
@@ -128,31 +157,198 @@ def word_gaps(version, name, route, report, paired):
     # verifier chain in the execution that generated these words.
     if paired and name == "bounded_guarantees" and producers == [10]:
         return []
-    return [f"{version}/{name}/{route}: unresolved word settlement at statement {i}"
-            for i in producers]
+    settled = returned_settled(report, assumed)
+    return [Gap("word", version, name, route, (("word settlement", 0),),
+                f"{version}/{name}/{route}: unresolved word settlement at statement {i}")
+            for i in producers if i not in settled]
 
 
-def premise_gaps(version, name, route, report, paired):
-    """Only an exact paired source policy can account for its indexed premises."""
-    covered = auto.SOURCE_OBLIGATIONS.get(name) if paired else None
+def word_gaps(version, name, route, report, paired, assumed=frozenset()):
+    return [gap.text for gap in word_gap_items(version, name, route, report, paired, assumed)]
+
+
+def discharged_scopes(report):
+    """Obligations closed by an in-model, kernel-checked discharge.
+
+    The operation report was validated by auto.inspect_operations, which
+    checks each identifier, its scope, its theorem and the reported
+    obligation. Kept separate from any gas composition."""
+    return {(i, scope) for i, scope, _ in report.get("discharges", [])}
+
+
+def contract_scopes(report, assumed):
+    """Obligations closed by a contract row whose every id is assumed.
+
+    Validated by auto.inspect_contracts. Rows count only under an explicit
+    opt-in policy; with the default empty policy this set is empty."""
+    return {(i, scope) for i, scope, ids in report.get("contract_discharges", [])
+            if ids and set(ids) <= assumed}
+
+
+# Rows of the gas_metadata premise removed by a validated whole-program
+# composition receipt, and the recorded reasons where the receipt is open.
+COMPOSED = []
+COMPOSITION_REFUSALS = []
+# The named host contract STARKNET-SYSCALL-GAS-HOST (a syscall's response gas
+# does not exceed its request gas) is the trust-policy id auto.GAS_HOST_POLICY
+# (starknet_os.syscall_gas). Off by default: a receipt proved under it stays an
+# open gas_metadata row unless the gate runs with --assume naming that id.
+# Rows proved under it are reported separately, whether or not they are counted.
+COMPOSED_HOST = []
+HOST_PENDING = []
+
+
+def reset_ledger():
+    """Forget the composition tallies of an earlier pass (the gate runs one per view)."""
+    for tally in (COMPOSED, COMPOSITION_REFUSALS, COMPOSED_HOST, HOST_PENDING):
+        tally.clear()
+
+
+def composed_gas(version, name, route, report, indices, assumed=frozenset()):
+    """All-or-nothing: the receipt must discharge exactly these gas_metadata sites.
+
+    inspect_operations has already validated the receipt (theorem, digests,
+    site list equal to the report's own gas_metadata obligations). Returns
+    "plain" for a receipt without assumptions, "host" for one proved under
+    STARKNET-SYSCALL-GAS-HOST when the owner has opted in, and None otherwise.
+    """
+    receipt = report.get("gas_composition")
+    if not isinstance(receipt, dict):
+        return None
+    status = receipt.get("status")
+    if status == auto.GAS_CONDITIONAL_STATUS:
+        if not (receipt.get("host_assumption") == auto.GAS_HOST_ASSUMPTION
+                and receipt.get("host_predicate") == auto.GAS_HOST_PREDICATE and exact_gas(receipt, indices)):
+            return None
+        if auto.GAS_HOST_POLICY not in assumed:
+            HOST_PENDING.append(f"{version}/{name}/{route}: syscalls at statements "
+                                f"{','.join(map(str, receipt.get('host_sites', [])))}")
+            return None
+        return "host"
+    if status != "discharged":
+        COMPOSITION_REFUSALS.append(f"{version}/{name}/{route}: {receipt.get('reason')}")
+        return None
+    return "plain" if exact_gas(receipt, indices) else None
+
+
+def exact_gas(receipt, indices):
+    """The receipt cites the theorem, the checked tariff and exactly these sites."""
+    return (receipt.get("theorem") == auto.GAS_COMPOSITION_THEOREM
+            and receipt.get("lf_cost") == "ok"
+            and receipt.get("lf_cost_theorem") == auto.GAS_TARIFF_THEOREM
+            and receipt.get("precondition") == auto.GAS_PRECONDITION
+            and [site[0] for site in receipt.get("sites", [])] == indices
+            and all(site[1] == "gas_metadata" for site in receipt["sites"]))
+
+
+def open_premises(report, assumed=frozenset()):
+    """The indexed premises left open for this artifact under the trust policy `assumed`.
+
+    Range-check rows leave only through the kernel's own range-segment verdict
+    and only under the opt-in policy `air.range_check` (default off):
+    `range_segment.discharged` is `Report.rcSegment`, so V1.check_rc derives
+    every per-site range-check premise from the trusted AIR builtin contract
+    named in `range_segment.assumption` (V1.RcAir, with a run shorter than
+    2^64 steps and code loaded 2^32 below 2^64), and `open_obligations` is
+    `Report.openUses` (V1.check_range_open). inspect_range_segment re-derives
+    that list from the indexed obligations and the exact theorem and
+    assumption names, so a forged or detached verdict fails closed even with
+    the policy off. With the policy off, or without a verdict, every indexed
+    obligation stays open.
+    """
+    uses = report["obligations"]
+    if "range_segment" not in report:
+        return uses
+    auto.inspect_range_segment(uses, report["range_segment"])
+    if auto.RANGE_POLICY not in assumed:
+        return uses
+    return report["range_segment"]["open_obligations"]
+
+
+def contract_closed(report, assumed, sites=None):
+    """Allocation statements the allocator contract closes, under the opt-in policy only.
+
+    Requires a verified, pinned receipt (auto.inspect_ownership) whose contract
+    is verified, whose allocation sites equal those recomputed from the CASM
+    when it is available (`sites`), and a program with no blake2s statement.
+    With the default empty policy this set is empty."""
+    if auto.ALLOCATOR not in assumed or "ownership" not in report:
+        # Without a receipt nothing closes (inspect_operations requires one in real reports).
+        return set()
+    receipt = report["ownership"]
+    contract = receipt["contract"]
+    scopes, theorem, premise = auto.trust_policy()[auto.ALLOCATOR]
+    auto.ensure(theorem == contract["theorem"] and premise == contract["premise"],
+                "ownership receipt contract differs from the trust policy")
+    if not (receipt["verified"] and contract["verified"] and contract["sites"] is not None):
+        return set()
+    if sites is not None and sorted(contract["sites"]) != sites:
+        return set()
+    if any(site is not None and site[1].startswith("blake2s") for site in report["rows"]):
+        return set()
+    return {(i, scope) for i in contract["fresh"] for scope in scopes}
+
+
+def premise_gap_items(version, name, route, report, paired, assumed=frozenset(), sites=None):
+    """Only an exact paired source policy can account for its indexed premises.
+
+    The other discharges: the gas_metadata scope of a program whose validated
+    composition receipt (HairyCairoChecker.Gas.Compose.Composed.discharges,
+    with the machine cost checked by HairyCairoChecker.Gas.Tariff.Tariffed.within)
+    covers every one of its gas_metadata sites (a receipt proved under
+    STARKNET-SYSCALL-GAS-HOST only when `assumed` names starknet_os.syscall_gas),
+    the range_check rows of the kernel's range-segment verdict under
+    air.range_check (open_premises), and the allocation rows of into_box and
+    array_new under alloc.segments (contract_closed; `sites` are the
+    allocation sites recomputed from the reference CASM). In-model discharges
+    (proved.*) always count; AIR, Starknet OS, runtime and host contract rows
+    count only when `assumed` names every id of the row.
+    """
+    covered = (auto.route_policy(auto.SOURCE_OBLIGATIONS, name, route)
+               if paired and auto.registered(version, name) else None)
     by_scope = {}
     if covered is None or json.dumps(covered) != json.dumps(report["obligations"]):
-        for index, scope in report["obligations"]:
+        for index, scope in open_premises(report, assumed):
             by_scope.setdefault(scope, []).append(index)
+    if "gas_metadata" in by_scope:
+        kind = composed_gas(version, name, route, report, by_scope["gas_metadata"], assumed)
+        if kind is not None:
+            (COMPOSED if kind == "plain" else COMPOSED_HOST).append(f"{version}/{name}/{route}")
+            del by_scope["gas_metadata"]
+    # All or nothing: a line closes only when every listed statement of that
+    # scope is closed. A partial discharge keeps the whole line. In-model
+    # discharges (V1.Discharge) count without any policy; AIR, runtime and host
+    # contract rows only when every id is assumed. Under the allocator contract
+    # (opt-in `alloc.segments`) Write.program_write_fresh proves the write
+    # obligation of every into_box and array_new; blake2s allocation is never closed.
+    closed = discharged_scopes(report) | contract_scopes(report, assumed) | contract_closed(report, assumed, sites)
+    by_scope = {scope: indices for scope, indices in by_scope.items()
+                if not all((i, scope) in closed for i in indices)}
     # A descriptor equation alone cannot establish that the physical write
     # is fresh, nonwrapping, exclusive or in the same composed execution.
+    # array_append freshness needs AppendProvenance, which is open even under
+    # the allocator contract, so array ownership is never skipped.
     for i, site in enumerate(report["rows"]):
         if site is not None and site[1] in ("array_new", "array_append"):
             by_scope.setdefault("array ownership", []).append(i)
-    return [f"{version}/{name}/{route}: unproved {scope} at statements {','.join(map(str, indices))}"
+    return [Gap("premise", version, name, route, (("scope:" + scope, 0),),
+                f"{version}/{name}/{route}: unproved {scope} at statements {','.join(map(str, indices))}")
             for scope, indices in by_scope.items()]
 
 
-def operation_gaps(version, base, row, raw, rules, paired):
-    """Require the same builder and declaration at each reference and native statement."""
+def premise_gaps(version, name, route, report, paired, assumed=frozenset(), sites=None):
+    return [gap.text for gap in premise_gap_items(version, name, route, report, paired, assumed, sites)]
+
+
+def operation_gap_items(version, base, row, raw, rules, paired, tally=None, assumed=frozenset()):
+    """Require the same builder and declaration at each reference and native statement.
+
+    tally, when given, receives (route, invocation sites, uncovered invocations).
+    `assumed` is the trust policy: only premise and word lines depend on it.
+    """
     name = row["case"]
     reports = row.get("operations")
-    routes = ["reference", "native"]
+    routes = ROUTES
     auto.ensure(isinstance(reports, dict) and set(reports) == set(routes), "missing operation report")
     issues = []
     for route in routes:
@@ -160,121 +356,243 @@ def operation_gaps(version, base, row, raw, rules, paired):
             auto.ensure(isinstance(row.get("native_sierra"), str), "missing native Sierra")
             raw = row["native_sierra"].encode("utf-8")
         backend = row["source_receipts"][route]["backend"] if paired else None
-        _, missing = auto.inspect_operations(version, raw, reports[route], rules, backend)
+        counts, missing = auto.inspect_operations(version, raw, reports[route], rules, backend)
+        sites = sum(counts.values()) + sum(missing.values())
+        allocs = None
         if route == "reference":
-            auto.ensure(reports[route]["backend"]["casm_sha256"] == auto.digest(base / name / "program.casm.json"),
+            casm = base / name / "program.casm.json"
+            auto.ensure(reports[route]["backend"]["casm_sha256"] == auto.digest(casm),
                         "operation report for wrong reference CASM")
-        issues.extend(word_gaps(version, name, route, reports[route], paired))
-        issues.extend(premise_gaps(version, name, route, reports[route], paired))
+            if auto.ALLOCATOR in assumed and reports[route]["ownership"]["contract"]["verified"]:
+                allocs = auto.alloc_sites(casm)
+        issues.extend(word_gap_items(version, name, route, reports[route], paired, assumed))
+        issues.extend(premise_gap_items(version, name, route, reports[route], paired, assumed, allocs))
         if paired:
             receipt = row["source_receipts"][route]
-            pairs = auto.check_calls(name, json.loads(raw), receipt)
-            marked = [i for i, site in enumerate(reports[route]["rows"]) if site and site[1] == "function_call"]
-            auto.ensure(marked == [i for i, _ in pairs] and missing["function_call"] == len(marked),
+            pairs = auto.check_calls(name, route, json.loads(raw), receipt)
+            marked = [i for i, site in enumerate(reports[route]["rows"]) if site and site[1] == PAIRED_CALL]
+            auto.ensure(marked == [i for i, _ in pairs] and missing[PAIRED_CALL] == len(marked),
                         "direct and local coverage must be disjoint")
-            del missing["function_call"]
+            del missing[PAIRED_CALL]
+        if tally is not None:
+            tally.append((route, sites, sum(missing.values())))
         if missing:
-            issues.append(f"{version}/{name}/{route}: {sum(missing.values())} uncovered invocations "
-                          f"across {len(missing)} operation IDs")
+            issues.append(Gap("operations", version, name, route, tuple(sorted(missing.items())),
+                              f"{version}/{name}/{route}: {sum(missing.values())} uncovered invocations "
+                              f"across {len(missing)} operation IDs"))
     return issues
 
 
-def gaps(coverage, catalog, evidence, checker, rules, policies=frozenset(), weaker=None):
-    """Open obligations. Rows discharged only by an opt-in policy go to `weaker`."""
-    auto.ensure(set(policies) <= set(WEAKER), "unknown weaker typing policy")
-    weaker = [] if weaker is None else weaker
-    auto.ensure(coverage["format"] == "hc-automatic-coverage/v2" and coverage["mode"] == "metered"
-                and coverage["production"] is False and coverage["checker_sha256"] == auto.digest(checker)
-                and set(coverage["profiles"]) == set(auto.MANIFESTS), "missing or stale checker or profile")
-    issues = []
-    for version, profile in coverage["profiles"].items():
-        base = auto.LEGACY if version == "2.19.6" else auto.CURRENT
-        cases = auto.pinned(version, base)
-        auto.ensure(profile["manifest_sha256"] == auto.MANIFESTS[version][0], "profile identity")
-        rows = profile["cases"]
-        auto.check_floor(version, cases, rows)
-        auto.check_operation_scope(version, rows, paired=True)
-        auto.cursors.verify(version, rows, base, paired=True)
-        auto.check_scope_sites(version, rows)
-        verified = auto.semantic.verify(version, rows, auto.TYPED_FLOOR, auto.OUTCOME_FLOOR, True)
-        auto.ensure(auto.semantic.encoded(profile["summary"]["semantics"]) == auto.semantic.encoded(verified),
-                    f"{version}: semantic summary differs from checked routes")
-        executions = auto.entry_coverage.review(version, rows, True, auto.SOURCE_PROOFS)
-        auto.ensure(auto.semantic.encoded(profile["summary"]["entry_runs"]) == auto.semantic.encoded(executions),
-                    f"{version}: execution summary differs from checked routes")
-        funded = auto.funded_coverage.review(version, base, rows, True)
-        auto.check_funded_policy()
-        charged = auto.charged_runs.review(version, rows, True)
-        network = auto.charged_network.review(version, rows, True)
-        for key, checked in [("funded", funded), ("charged_executions", charged), ("network_executions", network)]:
-            auto.ensure(auto.semantic.encoded(profile["summary"].get(key)) == auto.semantic.encoded(checked),
-                        f"{version}: {key} summary differs from checked routes")
-        for row in rows:
-            name = row["case"]
-            raw = (base / name / "program.sierra.json").read_bytes()
-            program = json.loads(raw)
-            auto.ensure((row["functions"], row["statements"]) ==
-                        (len(program["funcs"]), len(program["statements"])), f"{name} scope differs")
-            # A typed row also needs a deterministic receipt on every proved
-            # route. The weaker label never counts as complete by default.
-            levels = exactness(row)
-            weak = [route for route in ROUTES if levels[route] == auto.semantic.UP_TO_ALLOCATION]
-            # Native refusals of a weak native route are reported with that route.
-            refused = [route for route in ROUTES if row[auto.SIGNATURE_REFUSALS[route]] != []]
-            unproved = row["status"] != "typed" or not set(refused) <= set(weak)
-            if unproved or weak:
-                programs = dict(reference=program, native=json.loads(row["native_sierra"]))
-                if "typed-family" in policies and typed_family(name, row, programs, levels):
-                    weaker.append(f"{version}/{name}: incomplete typing discharged by opt-in typed-family "
-                                  f"(exactness={WEAKER['typed-family']} on {','.join(weak)})")
-                elif unproved:
-                    issues.append(f"{version}/{name}: incomplete typing")
-                else:
-                    issues.append(f"{version}/{name}: incomplete typing (only {auto.semantic.UP_TO_ALLOCATION} "
-                                  f"on {','.join(weak)})")
-            for route, result in row["semantics"].items():
-                if "refusal" in result:
-                    issues.append(f"{version}/{name}/{route}: unproved whole-program semantic typing")
-            paired = False
-            try:
-                auto.verify_source_evidence(version, base, row, paired=True)
-                paired = True
-            except ValueError as exc:
-                issues.append(f"{version}/{name}: missing paired source proof ({exc})")
-            try:
-                issues.extend(operation_gaps(version, base, row, raw, rules, paired))
-            except (KeyError, TypeError, ValueError) as exc:
-                issues.append(f"{version}/{name}: invalid operation coverage ({exc})")
+def operation_gaps(version, base, row, raw, rules, paired, assumed=frozenset()):
+    return [gap.text for gap in operation_gap_items(version, base, row, raw, rules, paired, assumed=assumed)]
+
+
+def paired_relief(version, name, route, report):
+    """Blockers of one unpaired route that an exact paired source proof would also clear.
+
+    These are the couplings above: the direct calls leave the uncovered set,
+    an exact SOURCE_OBLIGATIONS match discharges the indexed premise scopes and
+    the bounded_guarantees producer is settled. A program without a registered
+    obligation policy keeps its premise scopes, as this code would.
+    """
+    before = {b for gap in (word_gap_items(version, name, route, report, False) +
+                            premise_gap_items(version, name, route, report, False)) for b, _ in gap.blockers}
+    after = {b for gap in (word_gap_items(version, name, route, report, True) +
+                           premise_gap_items(version, name, route, report, True)) for b, _ in gap.blockers}
+    return (before - after) | {PAIRED_CALL}
+
+
+def typing_gap_items(version, row, program, policies=frozenset(), weaker=None):
+    """The one typing line of a row, unless every proved route is deterministic.
+
+    The default gate needs a typed row with a deterministic receipt on every
+    proved route and no refused signature on either route. The weaker label
+    never counts as complete by default. A row that only an opted-in weaker
+    policy discharges goes to `weaker`, never to silence. program is the
+    reference Sierra. The native one is read from the row, under the policy only.
+    """
+    name = row["case"]
+    levels = exactness(row)
+    weak = [route for route in ROUTES if levels[route] == auto.semantic.UP_TO_ALLOCATION]
+    # Native refusals of a weak native route are reported with that route.
+    refused = [route for route in ROUTES if row[auto.SIGNATURE_REFUSALS[route]] != []]
+    unproved = row["status"] != "typed" or not set(refused) <= set(weak)
+    if not unproved and not weak:
+        return []
+    if weaker is not None and "typed-family" in policies:
+        programs = dict(reference=program, native=json.loads(row["native_sierra"]))
+        if typed_family(name, row, programs, levels):
+            weaker.append(f"{version}/{name}: incomplete typing discharged by opt-in typed-family "
+                          f"(exactness={WEAKER['typed-family']} on {','.join(weak)})")
+            return []
+    text = f"{version}/{name}: incomplete typing"
+    if not unproved:
+        text += f" (only {auto.semantic.UP_TO_ALLOCATION} on {','.join(weak)})"
+    return [Gap("typing", version, name, None, (("typing", 0),), text)]
+
+
+def paired_gap_items(version, base, row):
+    """Return the gap, if any, and whether the exact paired source proof holds."""
+    try:
+        auto.verify_source_evidence(version, base, row, paired=True)
+    except ValueError as exc:
+        return [Gap("paired", version, row["case"], None, (("paired source proof", 0),),
+                    f"{version}/{row['case']}: missing paired source proof ({exc})")], False
+    return [], True
+
+
+def row_gap_items(version, base, row, rules, tally=None, assumed=frozenset(), policies=frozenset(), weaker=None):
+    """Every gap of one program row, in printed order.
+
+    tally, when given, receives (version, name, route, sites, uncovered) for each
+    route whose operation report was valid.
+    """
+    name = row["case"]
+    raw = (base / name / "program.sierra.json").read_bytes()
+    program = json.loads(raw)
+    auto.ensure((row["functions"], row["statements"]) ==
+                (len(program["funcs"]), len(program["statements"])), f"{name} scope differs")
+    issues = typing_gap_items(version, row, program, policies, weaker)
+    for route, result in row["semantics"].items():
+        if "refusal" in result:
+            issues.append(Gap("semantic", version, name, route, (("semantic typing", 0),),
+                              f"{version}/{name}/{route}: unproved whole-program semantic typing"))
+    missing, paired = paired_gap_items(version, base, row)
+    issues.extend(missing)
+    routes = []
+    try:
+        issues.extend(operation_gap_items(version, base, row, raw, rules, paired, routes, assumed))
+    except (KeyError, TypeError, ValueError) as exc:
+        issues.append(Gap("invalid", version, name, None, (("operation report", 0),),
+                          f"{version}/{name}: invalid operation coverage ({exc})"))
+    else:
+        if tally is not None:
+            tally.extend((version, name, *route) for route in routes)
+    return issues
+
+
+def bridge_gap_items(catalog, evidence):
     ids = math.names("catalog", catalog["ids"])
     proved = math.names("constructive witnesses", evidence["disjoint_groups"]["bridge_and_local_witness"])
     auto.ensure(catalog["upstream"] == evidence["upstream"] == math.VERSION and
                 len(ids) == 288 and proved <= ids, "wrong mathematical inventory")
-    issues.extend(f"{name}: missing bridge" for name in sorted(ids - proved))
+    return [Gap("bridge", None, None, None, (("bridge:" + name, 0),), f"{name}: missing bridge")
+            for name in sorted(ids - proved)]
+
+
+def release_profiles(coverage):
+    """Exactly the 2.22.0 profile, under its own label. Never fewer, never the legacy one."""
+    profiles = coverage["profiles"]
+    auto.ensure(coverage.get("release") == auto.RELEASE,
+                f"not a release coverage report: release must be {auto.RELEASE}, "
+                f"got {coverage.get('release')!r}")
+    auto.ensure(isinstance(profiles, dict) and list(profiles) == [auto.RELEASE],
+                f"release coverage report must contain exactly the {auto.RELEASE} profile, "
+                f"got {sorted(profiles) if isinstance(profiles, dict) else profiles!r}")
+    auto.ensure(profiles[auto.RELEASE]["manifest_sha256"] == auto.MANIFESTS[auto.RELEASE][0],
+                f"{auto.RELEASE}: mislabelled profile identity")
+    return profiles
+
+
+def gap_items(coverage, catalog, evidence, rules, review=None, tally=None, assumed=frozenset(),
+              policies=frozenset(), weaker=None):
+    """All per-row and bridge gaps in printed order under the trust policy `assumed`
+    and the weaker typing `policies` (both default off). review(version, base, profile) runs the aggregate checks before
+    each profile's rows."""
+    issues = []
+    for version, profile in release_profiles(coverage).items():
+        base = auto.CURRENT
+        if review is not None:
+            review(version, base, profile)
+        for row in profile["cases"]:
+            issues.extend(row_gap_items(version, base, row, rules, tally, assumed, policies, weaker))
+    issues.extend(bridge_gap_items(catalog, evidence))
     return issues
 
 
-def replay_gaps(coverage, work):
+def check_header(coverage, checker):
+    auto.ensure(coverage["format"] == "hc-automatic-coverage/v2" and coverage["mode"] == "metered"
+                and coverage["production"] is False and coverage["checker_sha256"] == auto.digest(checker),
+                "missing or stale checker or profile")
+
+
+def review_profile(version, base, profile):
+    """Aggregate checks that abort rather than report a gap."""
+    cases = auto.pinned(version, base)
+    auto.ensure(profile["manifest_sha256"] == auto.MANIFESTS[version][0], "profile identity")
+    rows = profile["cases"]
+    auto.check_floor(version, cases, rows)
+    auto.check_operation_scope(version, rows, paired=True)
+    auto.cursors.verify(version, rows, base, paired=True)
+    auto.check_scope_sites(version, rows)
+    auto.check_range_segments(version, rows)
+    auto.check_discharge_sites(version, rows)
+    auto.check_contract_sites(version, rows)
+    verified = auto.semantic.verify(version, rows, auto.TYPED_FLOOR, auto.OUTCOME_FLOOR, True)
+    auto.ensure(auto.semantic.encoded(profile["summary"]["semantics"]) == auto.semantic.encoded(verified),
+                f"{version}: semantic summary differs from checked routes")
+    executions = auto.entry_coverage.review(version, rows, True, auto.source_cases(version))
+    auto.ensure(auto.semantic.encoded(profile["summary"]["entry_runs"]) == auto.semantic.encoded(executions),
+                f"{version}: execution summary differs from checked routes")
+    funded = auto.funded_coverage.review(version, base, rows, True)
+    auto.check_funded_policy()
+    charged = auto.charged_runs.review(version, rows, True)
+    network = auto.charged_network.review(version, rows, True)
+    for key, checked in [("funded", funded), ("charged_executions", charged), ("network_executions", network)]:
+        auto.ensure(auto.semantic.encoded(profile["summary"].get(key)) == auto.semantic.encoded(checked),
+                    f"{version}: {key} summary differs from checked routes")
+
+
+def gaps_both(coverage, catalog, evidence, checker, rules, assumed=frozenset(), policies=frozenset(),
+              weaker=None):
+    """The open lines with every policy off, and with `assumed` and `policies` on.
+
+    Rows of the second view discharged only by a weaker typing policy go to
+    `weaker`. The two kinds of opt-in are independent: no trusted contract
+    enables a weaker typing policy.
+    The aggregate checks run once, in the off pass. The composition tallies
+    describe the last pass, which is the selected view."""
+    auto.ensure(set(policies) <= set(WEAKER), "unknown weaker typing policy")
+    weaker = [] if weaker is None else weaker
+    check_header(coverage, checker)
+    auto.check_source_policy()
+    reset_ledger()
+    off = [gap.text for gap in gap_items(coverage, catalog, evidence, rules, review_profile)]
+    reset_ledger()
+    on = [gap.text for gap in gap_items(coverage, catalog, evidence, rules, assumed=assumed,
+                                           policies=policies, weaker=weaker)]
+    return off, on
+
+
+def gaps(coverage, catalog, evidence, checker, rules, assumed=frozenset(), policies=frozenset(), weaker=None):
+    """The open lines under `assumed` and `policies` (the default empty policies are the off view)."""
+    return gaps_both(coverage, catalog, evidence, checker, rules, assumed, policies, weaker)[1]
+
+
+def replay_gap_items(coverage, work):
     """Bind every native route to the current replay and require strict measured compatibility.
 
     Always reconcile the artifacts again. The saved readiness summary is not evidence.
-    This profile has actual paired VM budget probes. The legacy profile still has
-    its own static and paired source obligations in gaps().
+    The release profile has actual paired VM budget probes.
     """
     live = readiness.reconcile(work)
     version = readiness.UPSTREAM_VERSION
+    auto.ensure(version == auto.RELEASE, "readiness and release profiles differ")
     auto.ensure(live["cairo"] == version, "unexpected replay profile")
     issues = []
     for criterion in ("complete", "gas"):
         for key in readiness.POLICIES[criterion]:
             for name in live["issues"][key]:
-                issues.append(f"{version}/{name}: unresolved {key}")
-    for row in coverage["profiles"][version]["cases"]:
+                issues.append(Gap("replay", version, name, None, (("replay:" + key, 0),),
+                                  f"{version}/{name}: unresolved {key}"))
+    for row in release_profiles(coverage)[version]["cases"]:
         name = row["case"]
         replay = live["programs"]["corpus/" + name]["metered"]
         if replay["status"] != "pass" or replay["scope"] != "complete":
-            issues.append(f"{version}/{name}: missing complete native replay")
+            issues.append(Gap("replay", version, name, None, (("replay:complete native replay", 0),),
+                              f"{version}/{name}: missing complete native replay"))
             continue
-        if name in auto.SOURCE_PROOFS:
+        if auto.registered(version, name):
             source = row["source_receipts"]["native"]
             source_digest = source["source_sha256"]
             native = source["backend"]
@@ -294,35 +612,92 @@ def replay_gaps(coverage, work):
                 or replay["certificate_sha256"] != native["certificate_sha256"]
                 or auto.semantic.encoded(replay["evidence"]["lir"]["receipt"]) != auto.semantic.encoded(placement)
                 or auto.semantic.encoded(replay["evidence"]["lowering"]) != auto.semantic.encoded(native)):
-            issues.append(f"{version}/{name}: native replay differs from metered evidence")
+            issues.append(Gap("replay", version, name, None, (("replay:matching native replay", 0),),
+                              f"{version}/{name}: native replay differs from metered evidence"))
     return issues
+
+
+def replay_gaps(coverage, work):
+    return [gap.text for gap in replay_gap_items(coverage, work)]
+
+
+def assumed_contracts(assume, assume_all):
+    """The opt-in policy: explicitly named declared ids only. Default off."""
+    declared = set(auto.trust_policy())
+    if assume_all:
+        return frozenset(declared)
+    named = {ident for group in assume for ident in group.split(",") if ident}
+    unknown = sorted(named - declared)
+    if unknown:
+        raise SystemExit(f"unknown trusted contract {', '.join(unknown)}; declared: {', '.join(sorted(declared))}")
+    return frozenset(named)
+
+
+def range_rows(lines):
+    """The number of range_check statements named by open lines."""
+    marker = ": unproved range_check at statements "
+    return sum(len(line.split(marker, 1)[1].split(",")) for line in lines if marker in line)
 
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("coverage", type=Path)
     parser.add_argument("checker", type=Path)
+    parser.add_argument("--assume", action="append", default=[], metavar="ID[,ID]",
+                        help="count rows that depend only on these declared trusted contracts "
+                             "(tools/trust-policy.json, docs/spec/02-trust-base.md); off by default")
+    parser.add_argument("--assume-all", action="store_true",
+                        help="count rows under every declared trusted contract")
+    parser.add_argument("--summary", type=Path, help="write both views' open lines as JSON")
     parser.add_argument("--policy", action="append", choices=sorted(WEAKER), default=[],
-                        help="opt in to a weaker typing contract (default: none)")
+                        help="opt in to a weaker typing contract (default: none). Not a trusted "
+                             "contract: --assume-all does not enable it")
     args = parser.parse_args()
+    assumed = assumed_contracts(args.assume, args.assume_all)
     catalog = json.loads(math.CATALOG.read_bytes())
     inventory = math.lean_inventory()
     evidence = math.report(catalog, inventory)
     math.check_snapshot(evidence, math.REPORT.read_text())
     rules = {name: group["rules"] for group in inventory["groups"] for name in group["witnesses"]}
     coverage = json.loads(args.coverage.read_bytes())
-    weaker = []
-    issues = gaps(coverage, catalog, evidence, args.checker, rules, frozenset(args.policy), weaker)
-    issues.extend(replay_gaps(coverage, args.coverage.parent))
+    replays = replay_gaps(coverage, args.coverage.parent)
+    # Always report both views. The selected policy decides the exit status.
+    policies, weaker = frozenset(args.policy), []
+    off, on = gaps_both(coverage, catalog, evidence, args.checker, rules, assumed, policies, weaker)
+    off, on = off + replays, on + replays
+    names = ",".join(sorted(assumed)) or "none"
+    print(f"Trust policy off: {len(off)} open lines, {range_rows(off)} range_check rows", file=sys.stderr)
+    print(f"Trust policy on ({names}): {len(on)} open lines, {range_rows(on)} range_check rows", file=sys.stderr)
+    if policies:
+        print(f"Weaker typing policies on ({','.join(sorted(policies))}): {len(weaker)} rows discharged apart",
+              file=sys.stderr)
+    if args.summary:
+        args.summary.write_text(json.dumps(
+            {"assumed": sorted(assumed), "policies": sorted(policies), "off": off, "on": on, "weaker": weaker},
+            indent=1))
+    print(f"gas metadata discharged by composition: {len(COMPOSED)} rows")
+    print(f"gas metadata proved under {auto.GAS_HOST_ASSUMPTION} ({auto.GAS_HOST_POLICY}): "
+          f"{len(COMPOSED_HOST) + len(HOST_PENDING)} rows, "
+          + (f"{len(COMPOSED_HOST)} counted (--assume {auto.GAS_HOST_POLICY})" if auto.GAS_HOST_POLICY in assumed
+             else f"not counted ({len(HOST_PENDING)} remain open; opt in with --assume {auto.GAS_HOST_POLICY})"))
+    for row in COMPOSED_HOST:
+        print(f"gas composition accepted under {auto.GAS_HOST_ASSUMPTION}: {row}")
+    for row in HOST_PENDING:
+        print(f"gas composition awaiting {auto.GAS_HOST_POLICY} opt-in: {row}")
+    for refusal in COMPOSITION_REFUSALS:
+        print(f"gas composition open: {refusal}")
     if weaker:
-        print("Discharged only under opt-in weaker policies " + ",".join(sorted(args.policy)) + "\n"
+        print("Discharged only under opt-in weaker policies " + ",".join(sorted(policies)) + "\n"
               + "\n".join(weaker))
-    if issues:
-        raise SystemExit("Open coverage obligations\n" + "\n".join(issues))
+    if on:
+        raise SystemExit("Open coverage obligations\n" + "\n".join(on))
     if weaker:
         raise SystemExit("Coverage holds only under opt-in weaker typing policies; the default gate fails.")
-    print("Coverage preflight passed. Class-level preservation and release review remain separate.")
-
+    if assumed:
+        print(f"Coverage preflight passed under trusted contracts: {names}. "
+              "Class-level preservation and release review remain separate.")
+    else:
+        print("Coverage preflight passed. Class-level preservation and release review remain separate.")
 
 if __name__ == "__main__":
     try:

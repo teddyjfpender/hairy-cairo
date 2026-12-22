@@ -1,5 +1,11 @@
 # Review 2 counterexamples (adversarial review of `main` 8e1dd38)
 
+> **Release profile.** The regression now runs on the Cairo 2.22.0 release corpus
+> (`build/targets/2.22.0/corpus`, from `make corpus`) with the 2.22.0 oracle and `hc-conform`.
+> Genuine certificates are registry-claimed, so `recipes/` hold only the forging edits, and
+> section B replays every unclaimed `sierra-casm/` recipe or, when the registry claims leave none,
+> every F-GAS recipe. The findings below were measured on the legacy 2.19.6 corpus.
+
 Branch `review/m1x` (merged into `main`). Each item below stood at 8e1dd38. **They are now
 fixed or documented, and `run.py` is a regression gate.** Each section checks the fixed
 behaviour and exits 1 if a counterexample stands again. `make conform`, and therefore

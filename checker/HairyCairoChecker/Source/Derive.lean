@@ -143,7 +143,7 @@ private def replay (accepted : Automatic.check p c cert md = .ok r) (f : SFunc)
         exact right e (extend valid h) adm⟩
   | facts, .leaf frame steps => do
     let out := Sierra.splitBy widths (frame.drop (frame.length - widths.sum))
-    let q : Plan := ⟨args,out,frame,[],facts,o,steps⟩
+    let q : Plan := ⟨args,out,frame,[],facts,o,steps,0⟩
     let ⟨checked⟩ ← SymbolicTrace.verify q f accepted
     let ⟨same⟩ ← compareSource (q.image c) out src
     return ⟨by
@@ -152,7 +152,7 @@ private def replay (accepted : Automatic.check p c cert md = .ok r) (f : SFunc)
       exact ⟨_,⟨⟨⟨_,_,_,t,run⟩,fun _ _ _ _ other =>
         Automatic.check_evaluated_sound accepted run.evaluated other⟩,⟨_,_,_,run⟩⟩,same e valid⟩⟩
 
-private theorem fields (n k : Nat) (e : Valuation) :
+theorem fields (n k : Nat) (e : Valuation) :
     Typed (List.replicate n (scalar .field)) (values e (inputs k (List.replicate n 1))) := by
   induction n generalizing k with
   | zero => exact .nil
@@ -187,6 +187,67 @@ def checkCover (accepted : Automatic.check p c cert md = .ok r) (f : SFunc)
     Except String (PLift (Preserves p c cert md r f fn)) := do
   let ⟨proof⟩ ← checkTimed accepted f fn o tree
   return ⟨fun e => (proof e).1⟩
+
+/-- The leaf shape a valuation selects, with the branch facts of its path.
+This is a computable function of the cover, so a policy can rebuild the
+exact machine image of any input from the same deterministic search. -/
+def Cover.select (args : List (List Term)) (widths : List Nat) (o : Nat) (e : Valuation) :
+    Cover → List Fact → Plan
+  | .branch x zero nonzero, facts =>
+    if x.eval e = 0 then zero.select args widths o e (.same x (.lit 0) :: facts)
+    else nonzero.select args widths o e (.nonzero x :: facts)
+  | .leaf frame steps, facts =>
+    ⟨args, Sierra.splitBy widths (frame.drop (frame.length - widths.sum)), frame, [], facts, o, steps, 0⟩
+
+/-- Every admitted valuation runs on the image of the leaf it selects. -/
+private def Exact (p : V1.Sierra) (c : V1.Casm) (cert : Cert) (md : Meta) (r : Report)
+    (f : SFunc) (args : List (List Term)) (widths : List Nat) (o : Nat) (src : Option Expr)
+    (facts : List Fact) (tree : Cover) : Prop :=
+  ∀ e, Valid facts e → Automatic.Admissible p f (values e args) →
+    let q := tree.select args widths o e facts
+    (∃ t, Automatic.Execution p c cert md f (values e args) ((q.image c).render e) q.steps
+      (values e q.result) r o t) ∧ Agrees src e (values e q.result)
+
+private def replayExact (accepted : Automatic.check p c cert md = .ok r) (f : SFunc)
+    (args : List (List Term)) (widths : List Nat) (o : Nat) (src : Option Expr) :
+    (facts : List Fact) → (tree : Cover) →
+    Except String (PLift (Exact p c cert md r f args widths o src facts tree))
+  | facts, .branch x zero nonzero => do
+    let ⟨left⟩ ← replayExact accepted f args widths o src (.same x (.lit 0) :: facts) zero
+    let ⟨right⟩ ← replayExact accepted f args widths o src (.nonzero x :: facts) nonzero
+    return ⟨by
+      intro e valid adm
+      by_cases h : x.eval e = 0
+      · simp only [Cover.select, h, ↓reduceIte]
+        exact left e (extend valid h) adm
+      · simp only [Cover.select, h, ↓reduceIte]
+        exact right e (extend valid h) adm⟩
+  | facts, .leaf frame steps => do
+    let out := Sierra.splitBy widths (frame.drop (frame.length - widths.sum))
+    let q : Plan := ⟨args,out,frame,[],facts,o,steps,0⟩
+    let ⟨checked⟩ ← SymbolicTrace.verify q f accepted
+    let ⟨same⟩ ← compareSource (q.image c) out src
+    return ⟨by
+      intro e valid adm
+      exact ⟨checked.run e valid adm, same e valid⟩⟩
+
+/-- Replay a cover for an arbitrary field function and fix, for every
+valuation, the exact image, length and result of its run. -/
+def checkExact (accepted : Automatic.check p c cert md = .ok r) (f : SFunc)
+    (fn : Function) (o : Nat) (tree : Cover) :
+    Except String (PLift (∀ e, let args := inputs 0 (List.replicate fn.arity 1)
+      let q := tree.select args [1] o e []
+      ∃ t, Automatic.Execution p c cert md f (values e args) ((q.image c).render e) q.steps
+        [[fn.body.eval e]] r o t)) := do
+  let ⟨ins⟩ ← verify (Automatic.inputDomains p f = some (List.replicate fn.arity (scalar .field)))
+    "source parameter domains"
+  let ⟨_⟩ ← verify (Automatic.outputDomains p f = some [scalar .field]) "source result domain"
+  let args := inputs 0 (List.replicate fn.arity 1)
+  let ⟨full⟩ ← replayExact accepted f args [1] o (some fn.body) [] tree
+  return ⟨by
+    intro e
+    obtain ⟨⟨t,run⟩,eq⟩ := full e (by simp [Valid]) ⟨_,ins,fields _ _ e⟩
+    exact ⟨t,eq _ rfl ▸ run⟩⟩
 
 /-- All bindings are obtained from the consumer's source bytes and the actual
 checked entry. Search produces data, replay supplies the proof. -/

@@ -1,0 +1,31 @@
+{
+  "format": "hc-forgery/sierra-casm/v1",
+  "class": "F-HINT",
+  "reject": "OBL-GLUE-HINT",
+  "operator": "cite-wrong-lemma",
+  "case": "sha256_words",
+  "claimed": true,
+  "description": "statement 197 (downcast): the hint at pc 258 cites `HairyCairoSpec.Refine.arrayNewImpl_sound` instead of `HairyCairoSpec.Refine.downcastImpl_sound`",
+  "edits": [
+    {
+      "op": "set-cert",
+      "pointer": "/statements/197/hints/0/constrained_by/lemma",
+      "from": "HairyCairoSpec.Refine.downcastImpl_sound",
+      "to": "HairyCairoSpec.Refine.arrayNewImpl_sound"
+    }
+  ],
+  "base_sha256": {
+    "sierra": "e035639fb4cea74311a54a9d9f4f53f728282ff215e4d2e38d188675d1d0e374",
+    "casm": "345161e5eb16783a223d3145458d7ae7cce0672be1f3e2bb2dfc4073f4924539",
+    "cert": "43999c0f57e003f3d312936f14912692bb769a124ae166bd074e6753abf60230"
+  },
+  "forged_sha256": {
+    "sierra": "e035639fb4cea74311a54a9d9f4f53f728282ff215e4d2e38d188675d1d0e374",
+    "casm": "345161e5eb16783a223d3145458d7ae7cce0672be1f3e2bb2dfc4073f4924539",
+    "cert": "5e79ca1ddb87ab64651b81ae95cf846e4dd1f637ed4d0de87c91a5d45c49c8c7"
+  },
+  "execution": {
+    "verdict": "same",
+    "how": "identical-casm"
+  }
+}

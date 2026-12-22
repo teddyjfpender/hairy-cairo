@@ -4,7 +4,7 @@
   "reject": "OBL-GLUE-HINT",
   "operator": "swap-hint-kind",
   "case": "range_signed",
-  "claimed": false,
+  "claimed": true,
   "description": "statement 81 (withdraw_gas): the hint at pc 87 becomes a system call",
   "edits": [
     {
@@ -16,14 +16,14 @@
     }
   ],
   "base_sha256": {
-    "sierra": "9f7acbc8f2519e5c32d965fb4aa4152df85339140897c3dbf63ecb3f0896858e",
-    "casm": "1cb0f0be4b84ae3f8aee81d649f0e2457a32e79da31db7cd6cfde7a48b5bc01b",
-    "cert": "bf7ccebaa3acf7bf884b5625c5f21c2f6b9973c65e879190ef0a2a15077b881d"
+    "sierra": "fb3672540705c5d0aae01a3fb7cf367fece8bcd87609cdcd83c08602af695d0f",
+    "casm": "0b0926aed7e1e8927674c7cf132aa10d2ce3a10d64548a897eb358daa3646ee2",
+    "cert": "cb995e373be9645811dcf49d1a81103b1899ef1dbb1d3a30fa0eab07b58d090c"
   },
   "forged_sha256": {
-    "sierra": "9f7acbc8f2519e5c32d965fb4aa4152df85339140897c3dbf63ecb3f0896858e",
-    "casm": "31270965c6ba64a2fe3ce9f9c73af30a733c6e3c7318a3b9d81205850724ca92",
-    "cert": "bf7ccebaa3acf7bf884b5625c5f21c2f6b9973c65e879190ef0a2a15077b881d"
+    "sierra": "fb3672540705c5d0aae01a3fb7cf367fece8bcd87609cdcd83c08602af695d0f",
+    "casm": "5ea3669275821e8825abec4637246525bc2624ce7a60465e900eca95cfccde24",
+    "cert": "cb995e373be9645811dcf49d1a81103b1899ef1dbb1d3a30fa0eab07b58d090c"
   },
   "execution": {
     "verdict": "changed",

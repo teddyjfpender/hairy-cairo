@@ -1,0 +1,29 @@
+{
+  "format": "hc-forgery/sierra-casm/v1",
+  "class": "F-BIND",
+  "reject": "OBL-GLUE-INSTANCE",
+  "operator": "bind-other-programs",
+  "case": "sn_events",
+  "claimed": true,
+  "description": "the certificate of sn_events presented with the Sierra and CASM of sn_exec_info",
+  "edits": [
+    {
+      "op": "swap-programs",
+      "with": "sn_exec_info"
+    }
+  ],
+  "base_sha256": {
+    "sierra": "9d6f5db5269177781b2bf06fc776d93c3e620bd7df8a7d23523087279316c398",
+    "casm": "d9c7dcee70662842c49a1422a4498bacfece853ccbb9689d007d0d393bc13771",
+    "cert": "74daa863d886ada7aa12fea5ae4c02eac9af2c1643a0d6d5e1df5bc2f086e33e"
+  },
+  "forged_sha256": {
+    "sierra": "8974ee51ab35bd8d7291f4082ba25708741a75a3a7187170e43d988bf3d6c1be",
+    "casm": "085d03922c7d1d2a6f4174817ef7f42aec99278c956ae4d9240151ab053f7261",
+    "cert": "74daa863d886ada7aa12fea5ae4c02eac9af2c1643a0d6d5e1df5bc2f086e33e"
+  },
+  "execution": {
+    "verdict": "not-run",
+    "how": "programs-swapped"
+  }
+}

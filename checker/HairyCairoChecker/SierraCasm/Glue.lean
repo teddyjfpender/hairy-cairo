@@ -220,6 +220,11 @@ structure Report where
   kernel : Bool := false
   /-- Exact sites in reverse visitation order, preserving multiple uses at one PC. -/
   reversedUses : ScopeUses := []
+  /-- Whether the kernel's range-check segment check (`rcSegmentB`, `Kernel.lean`) passed: the
+  per-site `range_check` premises are then discharged by `V1.check_rc` from the AIR range-check
+  builtin contract (`V1.RcAir`). The glue never sets it; only `check` does, for a complete
+  certificate. -/
+  rcSegment : Bool := false
 
 /-- Attach an obligation at the current Sierra statement, regardless of
 whether its PC is shared with other statements. -/
@@ -228,6 +233,13 @@ def Report.record (r : Report) (i : Nat) (scope : ProofScope) : Report :=
 
 /-- Statement order used by signed-off program policies. -/
 def Report.uses (r : Report) : ScopeUses := r.reversedUses.reverse
+
+/-- The premises still open: `uses` without the `range_check` rows when the kernel's
+range-check segment check passed (`rcSegment`), in which case `V1.check_rc` derives every
+per-site range-check premise from the AIR builtin contract. `uses` itself stays the exact
+indexed premise list the kernel reconstructs (`check_obligations`). -/
+def Report.openUses (r : Report) : ScopeUses :=
+  if r.rcSegment then r.uses.filter (·.2 != .range_check) else r.uses
 
 /-- Aggregate receipt retained for clients of the original backend. -/
 def Report.scopes (r : Report) : List (String × Nat) := ScopeUses.summary r.uses

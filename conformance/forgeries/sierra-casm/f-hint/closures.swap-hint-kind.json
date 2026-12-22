@@ -5,25 +5,25 @@
   "operator": "swap-hint-kind",
   "case": "closures",
   "claimed": true,
-  "description": "statement 143 (u32_overflowing_add): the hint at pc 144 becomes a system call",
+  "description": "statement 119 (downcast): the hint at pc 118 becomes a system call",
   "edits": [
     {
       "op": "set-hint",
-      "pc": 144,
+      "pc": 118,
       "index": 0,
-      "from": "Core(Core(TestLessThan { lhs: BinOp(BinOpOperand { op: Add, a: CellRef { register: AP, offset: -1 }, b: Deref(CellRef { register: FP, offset: -4 }) }), rhs: Immediate(BigIntAsHex { value: 4294967296 }), dst: CellRef { register: AP, offset: 0 } }))",
+      "from": "Core(Core(TestLessThanOrEqual { lhs: Immediate(BigIntAsHex { value: 340282366920938463463374607431768211456 }), rhs: BinOp(BinOpOperand { op: Add, a: CellRef { register: AP, offset: -1 }, b: Immediate(BigIntAsHex { value: -4294967296 }) }), dst: CellRef { register: AP, offset: 0 } }))",
       "to": "Starknet(SystemCall { system: Deref(CellRef { register: FP, offset: -3 }) })"
     }
   ],
   "base_sha256": {
-    "sierra": "6fa6de555c3161cf5161cdbdc76f81ab7cc112c97ca14b1a01e919ae14043bd0",
-    "casm": "3dc5451c9997cc69ca91a9fa734881d814c7989109c473a5c5adf480ec4e0e55",
-    "cert": "bb75f459a908cdfe56ce189c6a7c5c7690c7eecc271dcb87756b565e948de8af"
+    "sierra": "29fef9e48f90837ef59f95dbb99ed83f7850c67566d103beb126a8b53e8103c4",
+    "casm": "1a66b3089c98980c57ad47781290388558c0c9b95fa6677d11e7625f23614791",
+    "cert": "85c827f7b0451ece14e59a5b3b6237aedcbadd7689e7943da6c41c3ecdca8a01"
   },
   "forged_sha256": {
-    "sierra": "6fa6de555c3161cf5161cdbdc76f81ab7cc112c97ca14b1a01e919ae14043bd0",
-    "casm": "514df235783a67813c55ce2b016d059a0de3c8bcb90b04b613679681a8fae456",
-    "cert": "bb75f459a908cdfe56ce189c6a7c5c7690c7eecc271dcb87756b565e948de8af"
+    "sierra": "29fef9e48f90837ef59f95dbb99ed83f7850c67566d103beb126a8b53e8103c4",
+    "casm": "e3e0b8be2ba6c3827bda53d6d559e82a637b51b1016386ad6637850ef8906dd3",
+    "cert": "85c827f7b0451ece14e59a5b3b6237aedcbadd7689e7943da6c41c3ecdca8a01"
   },
   "execution": {
     "verdict": "changed",

@@ -4,7 +4,7 @@
   "reject": "OBL-GLUE-BRANCH",
   "operator": "shrink-pc-range",
   "case": "blake_blocks",
-  "claimed": false,
+  "claimed": true,
   "description": "statement 30 (store_local): certificate starts statement 31 at 34 instead of 35, inside `[fp + 15] = [fp + -3]`",
   "edits": [
     {
@@ -15,14 +15,14 @@
     }
   ],
   "base_sha256": {
-    "sierra": "929a5132d8dd3a3623d88cd04a631f2eeffbe599281f1c70884f2e6234b62192",
-    "casm": "fa3503fc8d8a558abe8d23af807aa1f49686acda820af521a27e9012c350e8a5",
-    "cert": "4307586469350a16212e48a71dac0d0ef30976aef93f2768a5fe75345e26f602"
+    "sierra": "695ca99566b4b99a9e221b842650bec2c19f3bfe824e512cc15e9b98a5bd34a9",
+    "casm": "898a6467fb08ad6678638d26351aba5baeae292d845758aea63409cc854c494e",
+    "cert": "18c20be47f6ecf2ed514f36ef8d05b0be99d564c8514932eb5a14cfa030d8794"
   },
   "forged_sha256": {
-    "sierra": "929a5132d8dd3a3623d88cd04a631f2eeffbe599281f1c70884f2e6234b62192",
-    "casm": "fa3503fc8d8a558abe8d23af807aa1f49686acda820af521a27e9012c350e8a5",
-    "cert": "4ca2a731fbb6be694699677595f26a2c3c96298ba1b717c6819b9418709592ca"
+    "sierra": "695ca99566b4b99a9e221b842650bec2c19f3bfe824e512cc15e9b98a5bd34a9",
+    "casm": "898a6467fb08ad6678638d26351aba5baeae292d845758aea63409cc854c494e",
+    "cert": "bca414a3083117acece734450ab920bbe7dd4579b78cc50bfdc55edee3c29d2f"
   },
   "execution": {
     "verdict": "same",

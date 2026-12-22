@@ -1,0 +1,199 @@
+{
+  "format": "hc-forgery/sierra-casm/v1",
+  "class": "F-AP",
+  "reject": "OBL-GLUE-AP",
+  "operator": "paired-call-ap-change",
+  "case": "u256_checked_math",
+  "claimed": true,
+  "description": "statement 498 (function_call): ap change claimed one larger than the callee's, and the code after it compiled to match",
+  "edits": [
+    {
+      "op": "set-word",
+      "pc": 815,
+      "from": "5193353252493557760",
+      "to": "5193353248198590464"
+    },
+    {
+      "op": "set-word",
+      "pc": 831,
+      "from": "5193353218133819392",
+      "to": "5193353213838852096"
+    },
+    {
+      "op": "set-word",
+      "pc": 846,
+      "from": "5193353265378459648",
+      "to": "5193353261083492352"
+    },
+    {
+      "op": "set-cert",
+      "pointer": "/statements/498",
+      "from": {
+        "branches": [
+          {
+            "ap_change": 176,
+            "refs_out": [
+              [
+                {
+                  "deref": {
+                    "off": -6,
+                    "reg": "ap"
+                  }
+                }
+              ],
+              [
+                {
+                  "deref": {
+                    "off": -5,
+                    "reg": "ap"
+                  }
+                }
+              ],
+              [
+                {
+                  "deref": {
+                    "off": -4,
+                    "reg": "ap"
+                  }
+                },
+                {
+                  "deref": {
+                    "off": -3,
+                    "reg": "ap"
+                  }
+                },
+                {
+                  "deref": {
+                    "off": -2,
+                    "reg": "ap"
+                  }
+                },
+                {
+                  "deref": {
+                    "off": -1,
+                    "reg": "ap"
+                  }
+                }
+              ]
+            ]
+          }
+        ],
+        "hints": [],
+        "impl": "function_call",
+        "pc": 793
+      },
+      "to": {
+        "branches": [
+          {
+            "ap_change": 177,
+            "refs_out": [
+              [
+                {
+                  "deref": {
+                    "off": -6,
+                    "reg": "ap"
+                  }
+                }
+              ],
+              [
+                {
+                  "deref": {
+                    "off": -5,
+                    "reg": "ap"
+                  }
+                }
+              ],
+              [
+                {
+                  "deref": {
+                    "off": -4,
+                    "reg": "ap"
+                  }
+                },
+                {
+                  "deref": {
+                    "off": -3,
+                    "reg": "ap"
+                  }
+                },
+                {
+                  "deref": {
+                    "off": -2,
+                    "reg": "ap"
+                  }
+                },
+                {
+                  "deref": {
+                    "off": -1,
+                    "reg": "ap"
+                  }
+                }
+              ]
+            ]
+          }
+        ],
+        "hints": [],
+        "impl": "function_call",
+        "pc": 793
+      }
+    },
+    {
+      "op": "set-cert",
+      "pointer": "/statements/513",
+      "from": {
+        "branches": [
+          {
+            "ap_change": 0,
+            "refs_out": [
+              [
+                {
+                  "deref": {
+                    "off": -187,
+                    "reg": "ap"
+                  }
+                }
+              ]
+            ]
+          }
+        ],
+        "hints": [],
+        "impl": "uncertified",
+        "pc": 813
+      },
+      "to": {
+        "branches": [
+          {
+            "ap_change": 0,
+            "refs_out": [
+              [
+                {
+                  "deref": {
+                    "off": -188,
+                    "reg": "ap"
+                  }
+                }
+              ]
+            ]
+          }
+        ],
+        "hints": [],
+        "impl": "uncertified",
+        "pc": 813
+      }
+    }
+  ],
+  "base_sha256": {
+    "sierra": "e7471203714072d9dc158d7e45788c240cb783f7767aded8f516998d431716bf",
+    "casm": "58f072bbfc7b20c563b0f0c185357b28c15b8699ec126d6d5e39e4a4c4f8afea",
+    "cert": "bf61565835da6b4ae613707e4e3dd921d00a43012f01ea149cc52e4dc7e9f57d"
+  },
+  "forged_sha256": {
+    "sierra": "e7471203714072d9dc158d7e45788c240cb783f7767aded8f516998d431716bf",
+    "casm": "816f384c6f6136981c91e6934c9b84a1b535bffccd1967e87b0c5f80136b20d3",
+    "cert": "ddae8e45c3d782d144b416511ec7f52f039255adb7c358ed50e36d4498a7ec18"
+  },
+  "execution": {
+    "verdict": "changed",
+    "how": "status"
+  }
+}

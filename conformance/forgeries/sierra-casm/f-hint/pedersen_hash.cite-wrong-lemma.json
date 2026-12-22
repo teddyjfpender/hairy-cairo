@@ -1,0 +1,31 @@
+{
+  "format": "hc-forgery/sierra-casm/v1",
+  "class": "F-HINT",
+  "reject": "OBL-GLUE-HINT",
+  "operator": "cite-wrong-lemma",
+  "case": "pedersen_hash",
+  "claimed": true,
+  "description": "statement 75 (array_new): the hint at pc 96 cites `HairyCairoSpec.Refine.pricedWithdrawalImpl_sound` instead of `HairyCairoSpec.Refine.arrayNewImpl_sound`",
+  "edits": [
+    {
+      "op": "set-cert",
+      "pointer": "/statements/75/hints/0/constrained_by/lemma",
+      "from": "HairyCairoSpec.Refine.arrayNewImpl_sound",
+      "to": "HairyCairoSpec.Refine.pricedWithdrawalImpl_sound"
+    }
+  ],
+  "base_sha256": {
+    "sierra": "11147e69dd3124adc1fad5fd50816847dda445b094472cf818081b6ccbba0cdd",
+    "casm": "cc2cfa24794d3b2d4d5a2743a9acb5726cbc954ccd31c200484de27917bd9da8",
+    "cert": "3783e46c14144b357aa8449453544077bf9e84fde8f41430e36f71bc17faf22e"
+  },
+  "forged_sha256": {
+    "sierra": "11147e69dd3124adc1fad5fd50816847dda445b094472cf818081b6ccbba0cdd",
+    "casm": "cc2cfa24794d3b2d4d5a2743a9acb5726cbc954ccd31c200484de27917bd9da8",
+    "cert": "9e0fd68a1a2ccd5ea2e0908023415ede5e41609c49850e959bf6714e6af48127"
+  },
+  "execution": {
+    "verdict": "same",
+    "how": "identical-casm"
+  }
+}

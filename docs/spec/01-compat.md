@@ -1,5 +1,10 @@
 # 01 Compatibility
 
+> **Supported target.** Cairo 2.22.0 is the only supported target and the only profile in the
+> release gate (`make check`, `make production-preflight`). Cairo 2.19.6 is legacy: it is no longer
+> part of the release gate and is pending removal. Its 2.19.6-only checks run only under the opt-in
+> `make legacy-2.19.6`. The 2.19.6 inventory below is retained as the legacy profile's record.
+
 ## 1.1 Pinned upstream
 
 | Item | Pin | Where |

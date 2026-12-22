@@ -2,9 +2,27 @@
 
 A Cairo compiler with a native Haskell front end, two independent Sierra to
 CASM backends in Rust and Haskell, and a Lean certificate checker. The
-default profile targets Cairo 2.22.0. Use `--target-cairo 2.19.6` for
-the legacy profile. See the [contract results](bench/ecosystem/README.md)
+supported target is Cairo 2.22.0, the default profile and the only profile in the
+release gate (`make check`, `make production-preflight`). Cairo 2.19.6 is legacy:
+`--target-cairo 2.19.6` still works, but it is no longer part of the release gate
+and is pending removal. Its 2.19.6-only checks run only under the opt-in
+`make legacy-2.19.6`. See the [contract results](bench/ecosystem/README.md)
 and the [execution benchmarks](bench/board/README.md) for measured coverage.
+
+## What hairy-cairo is and is not
+
+hairy-cairo is a **certifying compiler with a verified validator**. The compilers
+are not proved correct. Each compilation emits certificates, and a validator
+proved sound in Lean checks them against the meaning of the input.
+
+- **Does:** for each program the validator accepts, give a kernel-checked proof
+  that the compiled artifact matches that meaning, within the stated scope and
+  the [trusted base](docs/spec/02-trust-base.md). Optimizers and both backends
+  stay untrusted.
+- **Does not:** prove the compiler correct for every input. A program outside
+  the supported fragment is refused, not certified. Opt-in contracts in the
+  trusted base are assumptions until they are proved. No receipt is
+  production-ready yet (`production: false`).
 
 The historical [compatibility report](docs/milestones/BREADTH-status.md) tracks what runs,
 which results agree with Cairo 2.19.6, and which claims the checker can prove.
@@ -324,8 +342,10 @@ Differential tests compare the two implementations against each other and the up
 | `rs/`  | Rust     | Compiler driver, Sierra backend, separate reference oracle and benchmark tools |
 | `spec/`, `checker/` | Lean 4 | Semantics of CASM, Sierra and intermediate languages, plus the checker `hc-check` |
 
-The 2.22.0 and 2.19.6 reference oracles use pinned `cairo-lang` dependencies
-in separate Cargo workspaces.
+The 2.22.0 and legacy 2.19.6 reference oracles use pinned `cairo-lang` dependencies
+in separate Cargo workspaces. The release gate uses only the 2.22.0 oracle: `make setup`
+and `make rs` no longer resolve or build the legacy one. `make setup-legacy` and
+`make rs-legacy` (pulled in by `make legacy-2.19.6`) build it until 2.19.6 is removed.
 
 ## Where to read next
 

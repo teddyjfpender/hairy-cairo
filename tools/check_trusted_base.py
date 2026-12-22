@@ -19,6 +19,27 @@ ROOT = Path(__file__).resolve().parents[1]
 LIST = ROOT / "tools/trusted-sources.txt"
 PROOFS = Path("spec/HairyCairoSpec/Refine/Libfuncs")
 PACKAGES = ("spec", "checker")
+POLICY = ROOT / "tools/trust-policy.json"
+TRUST_DOC = ROOT / "docs/spec/02-trust-base.md"
+ASSURANCE_DOC = ROOT / "docs/spec/18-independent-assurance.md"
+LABELS = ROOT / "checker/HairyCairoChecker/Trust/Provenance.lean"
+HOST_LABELS = ROOT / "checker/HairyCairoChecker/Trust/Host.lean"
+# Where each family's labels and cited theorems live: (file, label def, Lean prefix, namespace).
+LABEL_SOURCES = (
+    (LABELS, "def _root_.HairyCairoSpec.Trust.Kind.contractId", "HairyCairoSpec.Trust.Kind.",
+     "HairyCairoChecker.V1.Provenance"),
+    (HOST_LABELS, "def HostId.label", "HairyCairoChecker.V1.Host.HostId.", "HairyCairoChecker.V1.Host"),
+    (ROOT / "checker/HairyCairoChecker/SierraCasm/RcSound.lean", "def RangeContractId.label",
+     "HairyCairoChecker.V1.RangeContractId.", "HairyCairoChecker.V1"),
+    (ROOT / "checker/HairyCairoChecker/SierraCasm/OwnershipWrite.lean", "def AllocatorId.label",
+     "HairyCairoChecker.V1.Write.AllocatorId.", "HairyCairoChecker.V1.Write"),
+    (ROOT / "checker/HairyCairoChecker/Gas/Compose.lean", "def GasContractId.label",
+     "HairyCairoChecker.Gas.Compose.GasContractId.", "HairyCairoChecker.Gas.Compose.Composed"),
+)
+CONTRACT_SCOPES = {"external_air", "external_rc96", "external_circuit", "external_system",
+                   "external_random", "external_cheatcode", "external_arena",
+                   "external_squash", "runtime_table", "runtime_return", "external_boxed_guarantee",
+                   "deferred", "range_check", "allocation", "gas_metadata"}
 
 
 def inventory():
@@ -89,12 +110,84 @@ def measure():
             "inventory_sha256": sha256(LIST.read_bytes()).hexdigest(), "files": rows}
 
 
+def lean_labels():
+    """The public ids exactly as Lean spells them, with the constructor's full
+    name, the file of the cited theorems and its namespace."""
+    labels = {}
+    for path, marker, prefix, namespace in LABEL_SOURCES:
+        text = path.read_text(encoding="utf-8")
+        start = text.index(marker)
+        block = text[start:text.index("\n\n", start)]
+        pairs = re.findall(r"\| \.(\w+) => \"([a-z0-9_.]+)\"", block)
+        if not pairs or len({i for _, i in pairs}) != len(pairs):
+            raise ValueError("unreadable or repeated contract labels")
+        for ctor, ident in pairs:
+            if ident in labels:
+                raise ValueError(f"contract label {ident} is declared twice")
+            labels[ident] = (prefix + ctor, path, namespace)
+    return labels
+
+
+def check_policy():
+    """tools/trust-policy.json declares, and never enables, the opt-in contracts.
+
+    Each contract module is pinned by hash, every id is a Lean label whose
+    constructor, cited theorem and namespace match the entry, and every
+    declared id, contract and theorem is named in tools/trusted-sources.txt and
+    in the trust-base and assurance docs, so a new trusted assumption cannot
+    enter silently."""
+    policy = json.loads(POLICY.read_bytes())
+    if policy.get("format") != "hc-trust-policy/v1" or policy.get("enabled") != []:
+        raise ValueError("trust policy must be hc-trust-policy/v1 and enable nothing")
+    modules = policy.get("modules")
+    if not isinstance(modules, dict) or not modules:
+        raise ValueError("trust policy names no contract module")
+    for path, digest in modules.items():
+        if sha256((ROOT / path).read_bytes()).hexdigest() != digest:
+            raise ValueError(f"trusted contract module {path} changed; review it and the policy")
+    labels = lean_labels()
+    contracts = policy.get("contracts")
+    ids = [c.get("id") for c in contracts]
+    if not contracts or len(set(ids)) != len(ids):
+        raise ValueError("trust policy declares no contract or repeats an id")
+    if set(ids) != set(labels):
+        raise ValueError(f"policy ids {sorted(map(str, ids))} differ from Lean labels {sorted(labels)}")
+    listed = LIST.read_text(encoding="utf-8")
+    docs = {path: path.read_text(encoding="utf-8") for path in (TRUST_DOC, ASSURANCE_DOC)}
+    doc = docs[TRUST_DOC]
+    section = doc[doc.index("## 2.4"):doc.index("## 2.5")]
+    for c in contracts:
+        ident = c["id"]
+        if c.get("module") not in modules or not c.get("scopes") or not c.get("premises"):
+            raise ValueError(f"trust policy entry {ident} lacks a pinned module, scopes or premises")
+        lean, source, expected_namespace = labels[ident]
+        if c.get("lean") != lean:
+            raise ValueError(f"{ident}: Lean constructor or module differs from the labels")
+        if not set(c["scopes"]) <= CONTRACT_SCOPES:
+            raise ValueError(f"{ident}: invalid scopes")
+        theorem = c.get("theorem", "")
+        namespace, _, short = theorem.rpartition(".")
+        if not re.search(rf"^theorem {re.escape(short)}\b", source.read_text(encoding="utf-8"), re.M) \
+                or namespace != expected_namespace:
+            raise ValueError(f"{ident}: cited theorem {theorem} not found")
+        if not re.search(rf"^\| `{re.escape(ident)}` \|", section, re.M):
+            raise ValueError(f"{ident}: missing row in docs/spec/02-trust-base.md section 2.4")
+        short_contract = c["contract"].rsplit(".", 2)[-2:]
+        for text, where in [(listed, LIST), *[(t, p) for p, t in docs.items()]]:
+            if f"`{ident}`" not in text and ident not in text:
+                raise ValueError(f"{where.name} does not name trusted contract {ident}")
+            if ".".join(short_contract) not in text:
+                raise ValueError(f"{where.name} does not name {c['contract']}")
+    print(f"trust policy: {len(ids)} opt-in contracts declared, none enabled")
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     snapshots = parser.add_mutually_exclusive_group()
     snapshots.add_argument("--record", type=Path)
     snapshots.add_argument("--compare", type=Path)
     options = parser.parse_args()
+    check_policy()
     measurement = measure()
     for key, counts in measurement["totals"].items():
         print(f"{key} {counts['files']} files, {counts['lines']} physical lines, {counts['bytes']} bytes")

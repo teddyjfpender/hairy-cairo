@@ -1,0 +1,31 @@
+{
+  "format": "hc-forgery/sierra-casm/v1",
+  "class": "F-HINT",
+  "reject": "OBL-GLUE-HINT",
+  "operator": "cite-wrong-lemma",
+  "case": "i8_math",
+  "claimed": true,
+  "description": "statement 39 (bounded_int_constrain): the hint at pc 90 cites `HairyCairoSpec.Refine.arrayNewImpl_sound` instead of `HairyCairoSpec.Refine.constrainIntImpl_sound`",
+  "edits": [
+    {
+      "op": "set-cert",
+      "pointer": "/statements/39/hints/0/constrained_by/lemma",
+      "from": "HairyCairoSpec.Refine.constrainIntImpl_sound",
+      "to": "HairyCairoSpec.Refine.arrayNewImpl_sound"
+    }
+  ],
+  "base_sha256": {
+    "sierra": "c7fe9b0972ca650cf409d3d8001522ee035e69280633732a3d5dd73047d6a932",
+    "casm": "867cd23237c1a7ffc131a477edc26cd5f259a490241e6e16f29887a0cb3dfbde",
+    "cert": "33c0ab15c28354d6bec4519d7fea88c4b4822dde4dec712e7949b15598ad6f7a"
+  },
+  "forged_sha256": {
+    "sierra": "c7fe9b0972ca650cf409d3d8001522ee035e69280633732a3d5dd73047d6a932",
+    "casm": "867cd23237c1a7ffc131a477edc26cd5f259a490241e6e16f29887a0cb3dfbde",
+    "cert": "3fc37e6d9acbae11c1b3608b4f3448d3c5571ddfc9a914f9717c45fe073ca4e7"
+  },
+  "execution": {
+    "verdict": "same",
+    "how": "identical-casm"
+  }
+}

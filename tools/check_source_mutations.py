@@ -66,6 +66,19 @@ VARIANT = BASE / "Refine/AutomaticVariant.lean"
 AREA_MATH = MIX_MATH.with_name("Area.lean")
 AREA = MIX_BODY.with_name("Area.lean")
 AREA_CHECK = MIX_CHECK.with_name("Area.lean")
+ACCESS = BASE / "Casm/Access.lean"
+OWNERSHIP = BASE / "Refine/Ownership.lean"
+OWN_CHECK = MIX_CHECK.with_name("Ownership.lean")
+OWN_CODE = BASE / "Refine/OwnershipCode.lean"
+OWN_SITES = MIX_CHECK.with_name("OwnershipSites.lean")
+OWN_RUN = BASE / "Refine/OwnershipRun.lean"
+OWN_VERIFY = MIX_CHECK.with_name("OwnershipRun.lean")
+ALLOC_SPEC = BASE / "Trust/Allocator.lean"
+ALLOC_CHECK = MIX_CHECK.with_name("Allocator.lean")
+FRESH_SPEC = BASE / "Refine/OwnershipFresh.lean"
+FRESH_CHECK = MIX_CHECK.with_name("OwnershipFresh.lean")
+FLOW_CHECK = MIX_CHECK.with_name("OwnershipFlow.lean")
+WRITE_CHECK = MIX_CHECK.with_name("OwnershipWrite.lean")
 CONV_SPEC = BASE / "Source/Conversions.lean"
 CONV_POLICY = TRANSLATION.with_name("Conversions.lean")
 CONV_LAW = TRANSLATION.with_name("ConversionLaw.lean")
@@ -97,9 +110,14 @@ ADDR_LAW = TRANSLATION.with_name("AddressLaw.lean")
 ADDR_CALLER = TRANSLATION.with_name("AddressCaller.lean")
 ADDR_RETURN = TRANSLATION.with_name("AddressReturn.lean")
 ADDR_CODE = TRANSLATION.with_name("CompiledAddresses.lean")
+DERIVED = TRANSLATION.with_name("Derived.lean")
+SIGNED_CONV = TRANSLATION.with_name("SignedConv.lean")
+SIGNED_PROGRAMS = TRANSLATION.with_name("SignedPrograms.lean")
+CORE_PROGRAM = BASE / "Source/Core/Program.lean"
 
 
 INDEPENDENT = {
+    CORE_PROGRAM: ["Source.FieldProgram", "Source.Contract", "Sierra.Libfunc"],
     ADDR_SPEC: ["Math.Address", "Math.Field"],
     ROOM: [],
     CONV_SPEC: ["Math.Narrowing"],
@@ -147,6 +165,10 @@ open HairyCairoSpec.Source.Addresses
     ADDR_CALLER: "",
     ADDR_RETURN: "",
     ADDR_CODE: "",
+    DERIVED: "",
+    SIGNED_CONV: "",
+    SIGNED_PROGRAMS: "",
+    CORE_PROGRAM: "",
     BLIND: "",
     LOCAL_FLOW: "",
     NET: "",
@@ -220,6 +242,19 @@ open HairyCairoSpec.Source.Addition
     VARIANT: "",
     AREA: "",
     AREA_CHECK: "",
+    ACCESS: "",
+    OWNERSHIP: "",
+    OWN_CHECK: "",
+    OWN_CODE: "",
+    OWN_SITES: "",
+    OWN_RUN: "",
+    OWN_VERIFY: "",
+    ALLOC_SPEC: "",
+    ALLOC_CHECK: "",
+    FRESH_SPEC: "",
+    FRESH_CHECK: "",
+    FLOW_CHECK: "",
+    WRITE_CHECK: "",
     GUARANTEES: """
 open HairyCairoSpec.Source.GuaranteeSource
 #guard (Call.zero 0).values == [-5]
@@ -265,6 +300,119 @@ open HairyCairoChecker.Source.Translation
 # A guard name identifies the independent executable obligation. Other rows
 # name the theorem that must fail when only this definition changes.
 MUTANTS = [
+    # Write-site freshness: the untouched tail of AppendProvenance, the
+    # artifact's into_box hint and code checks, and the decided demo contract
+    # must each be load-bearing.
+    (FRESH_SPEC, "_root_.HairyCairoSpec.Trust.AllocatorContract.append_fresh", "a.seg.has c && decide (e ≤ c)", "a.seg.has c && decide (e < c)"),
+    (FRESH_SPEC, "AppendProvenance.not_of_read", "∀ k, a.step ≤ k → k < k₀ →", "∀ k, a.step < k → k < k₀ →"),
+    (FRESH_CHECK, "box_fresh", "sites.contains ⟨pcOfCert cert i, tmp 0, some nc⟩ &&", "true &&"),
+    (FRESH_CHECK, "loaded_slice", "(ws.drop o).take L.length == L", "(ws.drop o).take (L.length - 1) == L"),
+    # Control flow: the return-site rule, fallthrough closure, function
+    # entries, the modeled-statement rule and the demo table are load-bearing.
+    (FLOW_CHECK, "inv_step", "  | .ret => rets o", "  | .ret => true"),
+    (FLOW_CHECK, "inv_step", "| .assertEq .. | .qm31 .. | .blake .. | .addAp _ => t.start (o + ins.size)",
+     "| .assertEq .. | .qm31 .. | .blake .. | .addAp _ => true"),
+    (FLOW_CHECK, "flow_trace", "entries.all t.start", "true"),
+    (FLOW_CHECK, "modeledOk_at", "f.any fun g => g != .unmodeled", "true"),
+    (FLOW_CHECK, "demo_flow", "demoAppend.code ++ [retInstr]", "demoAppend.code"),
+    # Write freshness at every write site: the guard clauses, the blake2s
+    # refusal, the into_box artifact check and the jump control are load-bearing.
+    (WRITE_CHECK, "guard_entry", "entries.all (fun e => !prot g e) &&", "true &&"),
+    (WRITE_CHECK, "guard_func", "e.1 != e'.1 || e.2 == e'.2", "true"),
+    (WRITE_CHECK, "transfer_call", "| .call tg _ => !prot g (o + ins.size) && tgtOk g o tg",
+     "| .call tg _ => tgtOk g o tg"),
+    (WRITE_CHECK, "fall_back", "!prot g (o + ins.size) || g.contains (o + ins.size, o)", "true"),
+    (WRITE_CHECK, "program_write_fresh", "Fresh.boxOk p c cert md envs sites && newOk", "newOk"),
+    (WRITE_CHECK, "demo_guard_jump", "#[some (⟨.jump (.imm 2) true, false⟩, none)", "#[some (⟨.jump (.imm 3) true, false⟩, none)"),
+    (WRITE_CHECK, "demo_blake", "    | some (ins, _) => !isBlake ins", "    | some (ins, _) => true"),
+    (FRESH_CHECK, "demo_box_contractB", "[⟨0, tmp 0, some 2⟩]", "[⟨0, tmp 0, some 3⟩]"),
+    # The allocator contract: the floor bound, freshness, disjointness, the
+    # derived floor, the exact hint rendering, the decided freshness and the
+    # degenerate-layout control must each be load-bearing.
+    (ALLOC_SPEC, "alloc_above",
+     "above : ∀ a ∈ allocs, R.floor ≤ a.seg.base ∧ a.seg.base ≤ a.seg.stop",
+     "above : ∀ a ∈ allocs, a.seg.base ≤ a.seg.stop"),
+    (ALLOC_SPEC, "no_early",
+     "fresh : ∀ a ∈ allocs, Untouched m a.seg.has tr a.step",
+     "fresh : ∀ a ∈ allocs, Trace m a.step tr"),
+    (ALLOC_SPEC, "apart",
+     "disjoint : allocs.Pairwise fun a b => a.seg.Disjoint b.seg",
+     "disjoint : allocs.Pairwise fun _ _ => True"),
+    (ALLOC_SPEC, "layout_floor", "  floor := R.floor", "  floor := R.execBase"),
+    (ALLOC_SPEC, "layout_loaded",
+     "List.range' R.execBase (fp - R.execBase)", "List.range' R.execBase (fp + 1 - R.execBase)"),
+    (ALLOC_CHECK, "classify_alloc",
+     "if renderAlloc d size == s then some (some (d, size)) else none", "some (some (d, size))"),
+    (ALLOC_CHECK, "contractB_sound", "      untouchedB m a.seg.has tr a.step) &&", "      true) &&"),
+    (ALLOC_CHECK, "demo_degenerate", "⟨0, 2, 2^64 - 3, []⟩", "⟨0, 2, 62, []⟩"),
+    # Whole-execution segment ownership: freshness, exclusivity, non-wrapping,
+    # separation from the runner layout and the concrete witness must each be
+    # load-bearing.
+    (ACCESS, "Step.avoids", "| fetch : Accesses m s s.pc", "| fetch : Accesses m s (s.pc + 1)"),
+    (OWNERSHIP, "Reservation.Valid.not_of_early_access",
+     "Accesses m (tr r.steps[j]) (r.start + j) ∧ Untouched m (only (r.start + j)) tr r.steps[j]",
+     "Accesses m (tr r.steps[j]) (r.start + j) ∧ Trace m r.steps[j] tr"),
+    (OWNERSHIP, "Ledger.Valid.claim_unique",
+     "distinct : ∀ {i j c k i' j' c'}, L.Claims i j c k → L.Claims i' j' c' k → i = i' ∧ j = j'",
+     "distinct : ∀ {i j c k i' j' c'}, L.Claims i j c k → L.Claims i' j' c' k → i = i'"),
+    (OWNERSHIP, "Ledger.Valid.descriptor", "bound : r.start + r.values.length < 2^64",
+     "bound : r.start + r.values.length < 2^252"),
+    (OWNERSHIP, "Layout.Ordered.below", "program : Lay.program.stop ≤ Lay.floor",
+     "program : Lay.program.base ≤ Lay.floor"),
+    (OWNERSHIP, "SegHyp.direct_runner",
+     "direct : ∀ k, k < n → ∀ c, Direct m (tr k) c → Lay.direct c = true",
+     "direct : ∀ k, k < n → ∀ c, Direct m (tr k) c → True"),
+    (OWN_CHECK, "directCells_complete", "(addr (s.base i.dstRegister) i.off0.val).toList ++", "[] ++"),
+    (OWN_CHECK, "demo_check", "⟨101, [9], [2]⟩]", "⟨10, [5], [0]⟩]"),
+    (OWN_CHECK, "demo_check", "⟨101, [9], [2]⟩]", "⟨101, [9], [1]⟩]"),
+    (OWN_CHECK, "demo_check", "[0, 1, 2, 3, 4, 5, 7, 8, 9], 64⟩", "[0, 1, 2, 3, 4, 5, 7, 8, 9], 4⟩"),
+    (OWN_CHECK, "distinctB_sound", "r.steps[j]? != r'.steps[j']? || (i == i' && j == j')", "true"),
+    # Compiled code to ledger claims: the pointer operand, its address and the
+    # per-site write offsets must each be load-bearing.
+    (OWN_CODE, "Instr.op1Addr_ne", "  | .assertEq _ r => r.through", "  | .assertEq _ r => none"),
+    (OWN_CODE, "Instr.repr_through", "  | .doubleDeref c k => some (c, k)", "  | .doubleDeref c k => some (c, k + 1)"),
+    (OWN_CODE, "Ledger.Placed.stackOnly", "code.all fun i => i.through.isNone", "code.all fun _ => true"),
+    (OWN_SITES, "writeSite_claim", "    | [_] => some (tmp 0, 0)", "    | [_] => some (tmp 0, 1)"),
+    (OWN_SITES, "demo_append_check", "[⟨100, [7, 9], [0, 1]⟩]", "[⟨100, [7, 9], [1, 0]⟩]"),
+    (OWN_SITES, "classify_writes", "  | .arrayAppend => .extend", "  | .arrayAppend => .stack"),
+    (OWN_SITES, "classify_allocation", "  | .arrayNew | .intoBox _ => .alloc", "  | .arrayNew | .intoBox _ => .read"),
+    # The realized ledger of every run and the static site check: freshness,
+    # the floor, the bound, the frame split and the listed sites must each be
+    # load-bearing.
+    (OWN_RUN, "realizeAt_valid", "  k < n ∧ Lay.floor ≤ c ∧ Accesses m (tr k) c ∧ Untouched m (only c) tr k",
+     "  k < n ∧ Lay.floor ≤ c ∧ Accesses m (tr k) c"),
+    (OWN_RUN, "realize_claims", "  k < n ∧ Lay.floor ≤ c ∧ Accesses m (tr k) c ∧ Untouched m (only c) tr k",
+     "  k < n ∧ Lay.floor ≤ c + 1 ∧ Accesses m (tr k) c ∧ Untouched m (only c) tr k"),
+    (OWN_RUN, "realizeAt_valid", "  ∀ k, k < n → ∀ c, Accesses m (tr k) c → c + 1 < 2^64",
+     "  ∀ k, k < n → ∀ c, Accesses m (tr k) c → c < 2^64"),
+    (OWN_RUN, "Execution.suffix", "fun k hk c d => e.seg.direct (n₁ + k) (by omega) c d",
+     "fun k hk c d => e.seg.direct k (by omega) c d"),
+    (OWN_VERIFY, "verify_allowed", "  (List.range ws.length).all fun k => !deref ws k || allowed k",
+     "  (List.range ws.length).all fun k => !deref ws k || allowed (k + 1)"),
+    (OWN_VERIFY, "demo_unlisted", "  | .through f => f != .unmodeled", "  | .through _ => true"),
+    (OWN_VERIFY, "demo_sites", "      (if ins.through.isSome then [(o, .through f)] else []) ++",
+     "      (if ins.through.isSome then [(o + 1, .through f)] else []) ++"),
+    (OWN_VERIFY, "mem_writeStatements",
+     "filter fun i => ((footprintAt p c cert md i).map Footprint.writes) == some true",
+     "filter fun i => ((footprintAt p c cert md i).map (· == .alloc)) == some true"),
+    # The generic derived arm: its exact empty scope list, closed-kind
+    # precedence, ABI, source model, cell encoding and entry mapping.
+    (METERED, "Kind.scopes_exact", "  | .derived _ => []\n", "  | .derived _ => [(0,.range_check)]\n"),
+    (METERED, "select_derived", "| .ok (_ :: _) => .ok ⟨.derived bytes, rfl⟩",
+     "| .ok _ => .ok ⟨.derived bytes, rfl⟩"),
+    (METERED, "distinct", "| .derived _ => fun i => Derived.cells i.args", "| .derived _ => fun _ => []"),
+    (METERED, "Kind.specification_iff", "| .derived src => Core.result src", "| .derived src => fun _ => []"),
+    (METERED, "policy_source", "| .derived src => Core.model src", "| .derived src => Core.model ByteArray.empty"),
+    # Generic signed conversion law, the signed program entry table and its scopes.
+    (SIGNED_CONV, "valid", ".nonzero (.minus quotient (num top))", ".nonzero (.minus quotient (num 0))"),
+    (SIGNED_PROGRAMS, "distinct", "| .main => [[Felt.ofNat' cursor]]", "| .main => [[Felt.ofNat' cursor], [0]]"),
+    (METERED, "Kind.scopes_exact", "(70,.range_check),\n        (128,.range_check)]",
+     "(70,.range_check)]"),
+    (DERIVED, "values_cells", "xs.map fun x => [x]", "xs.map fun x => [x, x]"),
+    (DERIVED, "Bound.distinct", "p.funcs.getD i.entry missing", "p.funcs.getD 0 missing"),
+    (CORE_PROGRAM, "Input.lookup", "    | some f => f.2.body.eval (env i.args)", "    | some f => f.2.body.eval (env [])"),
+    (CORE_PROGRAM, "defined", "admissible bytes := bytes = src ∧ Admitted src",
+     "admissible bytes := bytes = src ∧ Admitted src ∧ bytes ≠ src"),
     (ADDR_SPEC, "resolves_iff", "(x.val < limit ∧ y = x.val)", "(x.val ≤ limit ∧ y = x.val)"),
     (ADDR_SPEC, "resolves_iff", "(limit ≤ x.val ∧ y = k.fallback)", "(limit < x.val ∧ y = k.fallback)"),
     (ADDR_SPEC, "resolves_iff", "(embed x.val).getD k.fallback", "(embed (x.val+1)).getD k.fallback"),
@@ -937,7 +1085,22 @@ PROOFS = {
           "threshold", "Within.decreases", "Within.credit", "close", "Flow.credit", "Flow.debit", "Flow.ret",
           "Flow.recur", "Flow.project", "callAt", "evaluate_sound", "of_funded", "Boundary.excluded",
           "Comparison.core_correct", "Expr.fold_correct", "Expr.simulation",
-          "Policy.sound", "Policy.strict_iff"}
+          "Policy.sound", "Policy.strict_iff",
+          "Step.avoids", "Reservation.Valid.not_of_early_access", "Ledger.Valid.claim_unique",
+          "Ledger.Valid.descriptor", "demo_check", "distinctB_sound",
+          "Layout.Ordered.below", "SegHyp.direct_runner", "directCells_complete",
+          "Instr.op1Addr_ne", "Instr.repr_through", "Ledger.Placed.stackOnly", "writeSite_claim",
+          "demo_append_check", "classify_writes", "classify_allocation",
+          "realize_claims", "realizeAt_valid", "Execution.suffix", "verify_allowed",
+          "demo_unlisted", "demo_sites", "mem_writeStatements",
+          "alloc_above", "no_early", "apart", "layout_floor", "layout_loaded", "classify_alloc",
+          "contractB_sound", "demo_degenerate",
+          "_root_.HairyCairoSpec.Trust.AllocatorContract.append_fresh", "AppendProvenance.not_of_read", "box_fresh", "loaded_slice",
+          "demo_box_contractB", "inv_step", "flow_trace", "modeledOk_at", "demo_flow",
+          "guard_entry", "guard_func", "transfer_call", "fall_back", "program_write_fresh",
+          "demo_guard_jump", "demo_blake",
+          "select_derived", "values_cells", "Bound.distinct", "Input.lookup", "defined",
+          "valid"}
 
 
 def trial(path, original, obligation, before, after):

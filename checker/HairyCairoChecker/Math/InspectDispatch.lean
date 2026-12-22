@@ -20,10 +20,12 @@ private def snapshot (p : V1.Sierra) (s : Composite.Shape) (modern : Bool) : Opt
   return ⟨← Composite.view p s,arms,modern⟩
 
 /-- Restrict to the precisely named unboxed nominal declarations.
-The modern spelling names its optional Snapshot directly. -/
+The modern spelling names its optional Snapshot directly. An unboxed sum
+outside the exact tree uses the layout domain: its arms are opaque slots
+with checked widths, and a snapshot input still needs the exact tree. -/
 def specialize (p : V1.Sierra) (d : V1.Decl) : Option Layout := do
   let (name,[.ty id]) ← Composite.key d | none
-  let s ← Composite.shape p id
+  let s ← Composite.shape p id <|> Composite.opaqueShape p id
   if name == "enum_snapshot_match" then return ← snapshot p s false
   let modern := name == "enum_match_v2"
   guard (modern || name == "enum_match")

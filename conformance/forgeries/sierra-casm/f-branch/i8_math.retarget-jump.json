@@ -5,24 +5,24 @@
   "operator": "retarget-jump",
   "case": "i8_math",
   "claimed": true,
-  "description": "statement 99 (enum_match): the jump at pc 177 (`jmp rel 51 if [ap + -3] != 0`) now lands on pc 230 instead of 228",
+  "description": "statement 11 (downcast): the jump at pc 46 (`jmp rel 18`) now lands on pc 66 instead of 64",
   "edits": [
     {
       "op": "set-word",
-      "pc": 178,
-      "from": "51",
-      "to": "53"
+      "pc": 47,
+      "from": "18",
+      "to": "20"
     }
   ],
   "base_sha256": {
-    "sierra": "e87cef8f474e03483e293f5e0d46c54276d61626666b1922880ae07d1eb0e7b1",
-    "casm": "9d4423b1f9beb60b4ff5c441e9a023d392c10c348f76b3e9f3062f5a2c397ca7",
-    "cert": "34b76845c82f9c6eecb32174bcef5e59441d0e881609fcc6dbe8d707c6ad833e"
+    "sierra": "c7fe9b0972ca650cf409d3d8001522ee035e69280633732a3d5dd73047d6a932",
+    "casm": "867cd23237c1a7ffc131a477edc26cd5f259a490241e6e16f29887a0cb3dfbde",
+    "cert": "33c0ab15c28354d6bec4519d7fea88c4b4822dde4dec712e7949b15598ad6f7a"
   },
   "forged_sha256": {
-    "sierra": "e87cef8f474e03483e293f5e0d46c54276d61626666b1922880ae07d1eb0e7b1",
-    "casm": "ce3e4486790e2e401caeb1f9c6719fc4e362c18e883ff07a33338772abf6ab17",
-    "cert": "34b76845c82f9c6eecb32174bcef5e59441d0e881609fcc6dbe8d707c6ad833e"
+    "sierra": "c7fe9b0972ca650cf409d3d8001522ee035e69280633732a3d5dd73047d6a932",
+    "casm": "ec4b73a49a90474f5afa377f3fe6c9c48b3896e8aa17e508c7569b9c17d32420",
+    "cert": "33c0ab15c28354d6bec4519d7fea88c4b4822dde4dec712e7949b15598ad6f7a"
   },
   "execution": {
     "verdict": "same",

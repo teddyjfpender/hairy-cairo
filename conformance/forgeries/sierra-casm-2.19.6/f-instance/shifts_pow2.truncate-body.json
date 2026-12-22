@@ -1,0 +1,30 @@
+{
+  "format": "hc-forgery/sierra-casm/v1",
+  "class": "F-INSTANCE",
+  "reject": "OBL-GLUE-INSTANCE",
+  "operator": "truncate-body",
+  "case": "shifts_pow2",
+  "claimed": true,
+  "description": "statement 142 (u32_eq): last instruction of the body (pc 243, `jmp rel 48`) removed; jumps and certificate pcs shifted to match",
+  "edits": [
+    {
+      "op": "remove-instruction",
+      "pc": 243,
+      "size": 2
+    }
+  ],
+  "base_sha256": {
+    "sierra": "d96eb9350ca916f2ada66ac2a70552290e34eede5bc5c22c0ca759960aaa0f57",
+    "casm": "9096042a52457640638e40c24fa6c13198c8af853292fe9f277bfc148c275fce",
+    "cert": "00299a82a4f7314b97c2706fc0765010aaca293f112615e708e3db2668113dc5"
+  },
+  "forged_sha256": {
+    "sierra": "d96eb9350ca916f2ada66ac2a70552290e34eede5bc5c22c0ca759960aaa0f57",
+    "casm": "74a60382a029e958701af4988c4493a0059b860df6fe5652c3bed84344a0d107",
+    "cert": "7fb109f10fd5a483735e917dc8ddd323656baaae91efbeb0869a633ed1ca87a2"
+  },
+  "execution": {
+    "verdict": "changed",
+    "how": "status"
+  }
+}

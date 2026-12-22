@@ -188,11 +188,18 @@ def finite_runs(vm, ocaml, base, work, case):
     return runs
 
 
+def profiles(tools):
+    """The 2.22.0 release profile, and legacy 2.19.6 only when its oracle is given."""
+    rows = [("2.22.0", coverage.CURRENT, tools.current)]
+    if tools.legacy:
+        rows.insert(0, ("2.19.6", coverage.LEGACY, tools.legacy))
+    return rows
+
+
 def check_field(vm, shared, closed):
     tools = check_closed.parse_tools(closed)
     ocaml = Path(shared[1]) if shared else None
-    for version, base, oracle in (("2.19.6", coverage.LEGACY, tools.legacy),
-                                  ("2.22.0", coverage.CURRENT, tools.current)):
+    for version, base, oracle in profiles(tools):
         coverage.pinned(version, base)
         with tempfile.TemporaryDirectory(prefix="hc-field-vm-") as directory:
             runs = field_runs(vm, ocaml, base, Path(directory))
@@ -200,7 +207,7 @@ def check_field(vm, shared, closed):
                                       vm_runs=runs, native=(tools.hs, tools.rust))
             require(result["status"] == "typed" and result["source_proof"]["vm_refused"] == 873,
                     f"{version}: missing verified field runs")
-    print("Verified both field entries on 20 external runs and rejected 1,746 altered traces.")
+    print(f"Verified {len(profiles(tools))} field entries on 10 external runs each and rejected 873 altered traces each.")
 
 
 def check_finite(vm, shared, closed):
@@ -208,8 +215,7 @@ def check_finite(vm, shared, closed):
     tools = check_closed.parse_tools(closed)
     ocaml = Path(shared[1]) if shared else None
     expected = {"boolean_ops": (5, 474), "bounded_nonzero": (43, 1717), "legacy_constants": (1, 26)}
-    for version, base, oracle in (("2.19.6", coverage.LEGACY, tools.legacy),
-                                  ("2.22.0", coverage.CURRENT, tools.current)):
+    for version, base, oracle in profiles(tools):
         coverage.pinned(version, base)
         with tempfile.TemporaryDirectory(prefix="hc-finite-vm-") as directory:
             work = Path(directory)
@@ -222,7 +228,7 @@ def check_finite(vm, shared, closed):
                 require(result["status"] == "typed" and proof["vm_refused"] == rejected
                         and proof["native"]["vm_refused"] == rejected,
                         f"{version}/{case}: missing verified finite runs")
-    print("Verified all 98 finite executions across two releases and rejected 4,434 changes per producer.")
+    print(f"Verified 49 finite executions on each of {len(profiles(tools))} releases and rejected 2,217 changes per producer each.")
 
 
 def main():

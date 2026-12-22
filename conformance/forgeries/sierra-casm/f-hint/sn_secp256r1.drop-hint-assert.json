@@ -5,7 +5,7 @@
   "operator": "drop-hint-assert",
   "case": "sn_secp256r1",
   "claimed": true,
-  "description": "statement 132 (u128_overflowing_add): the assertion at pc 217 (`[ap + -1] = [[ap + -12] + 0]`) is made a no-op; it is the range check that justifies the branch at pc 213 on output [ap-1] of the TestLessThan hint at pc 213",
+  "description": "statement 133 (u128_overflowing_add): the assertion at pc 217 (`[ap + -1] = [[ap + -12] + 0]`) is made a no-op; it is the range check that justifies the branch at pc 213 on output [ap-1] of the TestLessThan hint at pc 213",
   "edits": [
     {
       "op": "set-word",
@@ -15,14 +15,14 @@
     }
   ],
   "base_sha256": {
-    "sierra": "e6abff8cfb3dbb9d4636f2acd71ac5a39b68671d154217c0031c49f7f7b61bdf",
-    "casm": "a32d13d476a6d4f82e8d719a527ae4f20bc137cb7c23597570bb9f5567770067",
-    "cert": "737a1689ca93551aaf464f1b771ccb863292ab28ef8120cda3bd2d1c628cd233"
+    "sierra": "5b76bee67c14963557e525ee014e68ec16d90b7bd136da8b3e5cb51f45f34b80",
+    "casm": "1a843da87bdbe3d002da5db820a32e3f4ad553ad48213fdb5bc4cf1e17f9f5c2",
+    "cert": "2cc6b6ee3f7d4271d194a0a04d1b12b1603a99f1fd3dee49b5ac0051b2b09a32"
   },
   "forged_sha256": {
-    "sierra": "e6abff8cfb3dbb9d4636f2acd71ac5a39b68671d154217c0031c49f7f7b61bdf",
-    "casm": "391c43d51c2ed44ca099d4c091a201d04c102d0859a741ada346c3ede1c94312",
-    "cert": "737a1689ca93551aaf464f1b771ccb863292ab28ef8120cda3bd2d1c628cd233"
+    "sierra": "5b76bee67c14963557e525ee014e68ec16d90b7bd136da8b3e5cb51f45f34b80",
+    "casm": "fe1a3c1e1012a2dc8e953e18f0d3162f664fde832eaa93c0997da1482983a695",
+    "cert": "2cc6b6ee3f7d4271d194a0a04d1b12b1603a99f1fd3dee49b5ac0051b2b09a32"
   },
   "execution": {
     "verdict": "same",

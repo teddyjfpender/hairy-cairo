@@ -1,0 +1,32 @@
+{
+  "format": "hc-forgery/sierra-casm/v1",
+  "class": "F-HINT",
+  "reject": "OBL-GLUE-HINT",
+  "operator": "swap-hint-kind",
+  "case": "loop_sum",
+  "claimed": true,
+  "description": "statement 119 (u64_overflowing_add): the hint at pc 166 becomes a system call",
+  "edits": [
+    {
+      "op": "set-hint",
+      "pc": 166,
+      "index": 0,
+      "from": "Core(Core(TestLessThan { lhs: BinOp(BinOpOperand { op: Add, a: CellRef { register: FP, offset: -4 }, b: Deref(CellRef { register: AP, offset: -3 }) }), rhs: Immediate(BigIntAsHex { value: 18446744073709551616 }), dst: CellRef { register: AP, offset: 0 } }))",
+      "to": "Starknet(SystemCall { system: Deref(CellRef { register: FP, offset: -3 }) })"
+    }
+  ],
+  "base_sha256": {
+    "sierra": "ea8d19406b75393808e1189d4bb73956b7639fe018b0aeb3c2c847581de87e63",
+    "casm": "36f23c6cc83b0254efa369ca9bd5253544404cc12536accf1adb657e0619b56f",
+    "cert": "2241f7d8f34ba7edcd16c2e95b2e377e92a2aaee0e0dc4be8387504d2c58d59e"
+  },
+  "forged_sha256": {
+    "sierra": "ea8d19406b75393808e1189d4bb73956b7639fe018b0aeb3c2c847581de87e63",
+    "casm": "dd59b0e212dfec19a2a96b439c02cc46ddbc58a939d7c13b441e0e87ff99a1bb",
+    "cert": "2241f7d8f34ba7edcd16c2e95b2e377e92a2aaee0e0dc4be8387504d2c58d59e"
+  },
+  "execution": {
+    "verdict": "changed",
+    "how": "vm-error"
+  }
+}

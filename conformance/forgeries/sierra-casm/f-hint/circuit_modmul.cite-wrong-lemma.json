@@ -1,0 +1,31 @@
+{
+  "format": "hc-forgery/sierra-casm/v1",
+  "class": "F-HINT",
+  "reject": "OBL-GLUE-HINT",
+  "operator": "cite-wrong-lemma",
+  "case": "circuit_modmul",
+  "claimed": true,
+  "description": "statement 66 (circuit_failure_guarantee_verify): the hint at pc 174 cites `HairyCairoSpec.Refine.arrayNewImpl_sound` instead of `HairyCairoSpec.Refine.circuitFailureImpl_sound`",
+  "edits": [
+    {
+      "op": "set-cert",
+      "pointer": "/statements/66/hints/0/constrained_by/lemma",
+      "from": "HairyCairoSpec.Refine.circuitFailureImpl_sound",
+      "to": "HairyCairoSpec.Refine.arrayNewImpl_sound"
+    }
+  ],
+  "base_sha256": {
+    "sierra": "d6440a32f1accf2cfc185926a59c7144391b5a6d70db0b7f49991e0fb3a2a3b4",
+    "casm": "444ec2d2a8e13c6efb219043ddf293b4a702e58f85f41d8630aac0dae3c59483",
+    "cert": "6d9f848d72f1f56d7ea0793c41184fb492c614bbe606477859b1f8ec6d29ecc0"
+  },
+  "forged_sha256": {
+    "sierra": "d6440a32f1accf2cfc185926a59c7144391b5a6d70db0b7f49991e0fb3a2a3b4",
+    "casm": "444ec2d2a8e13c6efb219043ddf293b4a702e58f85f41d8630aac0dae3c59483",
+    "cert": "af9243dfd6691d024e6370b7c6d67c2e3374784ba9f30ee876c1ea8d56652917"
+  },
+  "execution": {
+    "verdict": "same",
+    "how": "identical-casm"
+  }
+}

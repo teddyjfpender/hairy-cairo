@@ -1,0 +1,31 @@
+{
+  "format": "hc-forgery/sierra-casm/v1",
+  "class": "F-BRANCH",
+  "reject": "OBL-GLUE-BRANCH",
+  "operator": "shrink-pc-range",
+  "case": "bitwise_ops",
+  "claimed": false,
+  "description": "statement 10 (bitwise): certificate starts statement 11 at 7 instead of 8, inside `[ap + -1] = [[fp + -5] + 11]`",
+  "edits": [
+    {
+      "op": "set-cert",
+      "pointer": "/statements/11/pc",
+      "from": 8,
+      "to": 7
+    }
+  ],
+  "base_sha256": {
+    "sierra": "4565f6329e0ef1608d47958d8b9e446b3494e207936c5c2f354ac1c5b3ab4ee2",
+    "casm": "7b3193014cb52739a8475540a3aeea7999473d191e04a7d3bb6efc96bbfce642",
+    "cert": "450784cc564c174516347d18b12878d42166488de078a92ca7b45d74607a3994"
+  },
+  "forged_sha256": {
+    "sierra": "4565f6329e0ef1608d47958d8b9e446b3494e207936c5c2f354ac1c5b3ab4ee2",
+    "casm": "7b3193014cb52739a8475540a3aeea7999473d191e04a7d3bb6efc96bbfce642",
+    "cert": "1fd27acd58f7eccc17bf3aa3f594628a05324dcdbeb082160d8fec44471859a8"
+  },
+  "execution": {
+    "verdict": "same",
+    "how": "identical-casm"
+  }
+}

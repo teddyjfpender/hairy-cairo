@@ -4,7 +4,7 @@
   "reject": "OBL-GLUE-HINT",
   "operator": "swap-hint-kind",
   "case": "qm31_ops",
-  "claimed": false,
+  "claimed": true,
   "description": "statement 28 (qm31_unpack): the hint at pc 55 becomes a system call",
   "edits": [
     {
@@ -16,14 +16,14 @@
     }
   ],
   "base_sha256": {
-    "sierra": "ab059d853ac70a5af900930e23051a7004f7498fe617c580e812747ea81ddc5b",
-    "casm": "6b2674198eb5d4fc9821fd8ae07bd1ccc96f13dcf0bd6c72119906c10ddf20f8",
-    "cert": "b57e7c613faa5683d7f4b21ac693673b33e5e507820509dfb3ad96949025ee50"
+    "sierra": "f45c2d966b48882c5c92b72e2274fafc30f51ab6562c4bda654c30b98306621a",
+    "casm": "229d0d4a3c01ff2827c402186058e0099f107b479ef72fdb7ddfa4b887596ae9",
+    "cert": "4d89a50200ffe8fe5cc5d7fbb3cc11bbd59eb17cf6801b60621431c35a409210"
   },
   "forged_sha256": {
-    "sierra": "ab059d853ac70a5af900930e23051a7004f7498fe617c580e812747ea81ddc5b",
-    "casm": "ce589707061438e40f31b6f098248652cc4b2f321555113c7a10333355348951",
-    "cert": "b57e7c613faa5683d7f4b21ac693673b33e5e507820509dfb3ad96949025ee50"
+    "sierra": "f45c2d966b48882c5c92b72e2274fafc30f51ab6562c4bda654c30b98306621a",
+    "casm": "cec7036587a2fe50e6f4077aeb3597c85a60bff64a8e12c5225057193a849f4d",
+    "cert": "4d89a50200ffe8fe5cc5d7fbb3cc11bbd59eb17cf6801b60621431c35a409210"
   },
   "execution": {
     "verdict": "changed",

@@ -4,6 +4,9 @@ This suite runs actual compilers. It never derives the candidate's expected
 answer from the reference compiler. For a known divergence it reuses the
 wrong Sierra as input to both native backends, checks the complete receipts
 and the VM executions, then requires both source verdicts to reject it.
+
+The release gate runs the Cairo 2.22.0 profile. --legacy ORACLE_219 also runs
+the legacy 2.19.6 profile and its known divergences (make legacy-2.19.6).
 """
 
 from __future__ import annotations
@@ -435,7 +438,7 @@ class Suite:
 def parse_tools(argv):
     parser = argparse.ArgumentParser(description=__doc__)
     for name in ("checker", "rust", "hs", "legacy", "current", "ocaml"):
-        parser.add_argument("--" + name, type=Path, required=name != "ocaml")
+        parser.add_argument("--" + name, type=Path, required=name not in ("ocaml", "legacy"))
     args = parser.parse_args(argv)
     for key, value in vars(args).items():
         if value is not None:
@@ -459,8 +462,10 @@ def main(argv=None, *, lean_vm=None):
     with tempfile.TemporaryDirectory(prefix="hc-closed-") as tmp:
         # Each profile has 18 ordinary sources and two producers. Legacy
         # also has four corrected images and four pairs of wrong lowerings.
-        for version, oracle, accepted, shared, runs in (
-                (LEGACY, args.legacy, 40, 4, 48), (CURRENT, args.current, 36, 0, 36)):
+        profiles = [(CURRENT, args.current, 36, 0, 36)]
+        if args.legacy:
+            profiles.insert(0, (LEGACY, args.legacy, 40, 4, 48))
+        for version, oracle, accepted, shared, runs in profiles:
             before = LOG.copy()
             Suite(args, version, oracle, Path(tmp), lean_vm).exercise()
             counts = {"accepted": accepted, "shared": shared, "ocaml": runs if args.ocaml else 0,

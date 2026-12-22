@@ -1,0 +1,31 @@
+{
+  "format": "hc-forgery/sierra-casm/v1",
+  "class": "F-HINT",
+  "reject": "OBL-GLUE-HINT",
+  "operator": "cite-wrong-lemma",
+  "case": "u256_muldiv",
+  "claimed": true,
+  "description": "statement 298 (u128_overflowing_add): the hint at pc 688 cites `HairyCairoSpec.Refine.felt252BinOpImpl_sound` instead of `HairyCairoSpec.Refine.u128OverflowingAddImpl_sound`",
+  "edits": [
+    {
+      "op": "set-cert",
+      "pointer": "/statements/298/hints/0/constrained_by/lemma",
+      "from": "HairyCairoSpec.Refine.u128OverflowingAddImpl_sound",
+      "to": "HairyCairoSpec.Refine.felt252BinOpImpl_sound"
+    }
+  ],
+  "base_sha256": {
+    "sierra": "c327fc34fa0a97598d76d935dce2ad3ab82a413bfb822a2062f87c66d335d9b0",
+    "casm": "386fd665efd6549ae960aecf8cce7c37e0b2e3b895a0ef1690aea72d9031858e",
+    "cert": "2d3988391116fd643e93a82dc176111e4f9231abff8046255090cd3f868cab8d"
+  },
+  "forged_sha256": {
+    "sierra": "c327fc34fa0a97598d76d935dce2ad3ab82a413bfb822a2062f87c66d335d9b0",
+    "casm": "386fd665efd6549ae960aecf8cce7c37e0b2e3b895a0ef1690aea72d9031858e",
+    "cert": "bcabaca0916fa0c87d6ce3f7a065c8273e583dbd78c537182ea23b772eafe34f"
+  },
+  "execution": {
+    "verdict": "same",
+    "how": "identical-casm"
+  }
+}

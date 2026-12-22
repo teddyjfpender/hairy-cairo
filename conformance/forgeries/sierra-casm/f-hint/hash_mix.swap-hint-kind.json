@@ -4,7 +4,7 @@
   "reject": "OBL-GLUE-HINT",
   "operator": "swap-hint-kind",
   "case": "hash_mix",
-  "claimed": false,
+  "claimed": true,
   "description": "statement 94 (withdraw_gas_all): the hint at pc 93 becomes a system call",
   "edits": [
     {
@@ -16,14 +16,14 @@
     }
   ],
   "base_sha256": {
-    "sierra": "b09f778be94428a3288926daed2361255b6403568e0063c0dd71b0587f1e7cd2",
-    "casm": "c6e0ccc7b7d7819e42f8073145c7f91359f0bc64514d43ea5be1a3caa696978a",
-    "cert": "7ff0494253005a940d66569c56a9e3f6531eea0df5b8fb92354f539b2247dd44"
+    "sierra": "9583a6ce2080cf89cc342b8d770b0093b688d9074024f1aee9e899444a4f5522",
+    "casm": "5f4bbd32cb8c7141f1ca2d0f9f3a86c8c29440ce2b083b5150548721aeccef38",
+    "cert": "2a79651da80b2e664699fe6a574811b2dd401c3341bcdd4303c390866de18c9b"
   },
   "forged_sha256": {
-    "sierra": "b09f778be94428a3288926daed2361255b6403568e0063c0dd71b0587f1e7cd2",
-    "casm": "f6f31d6e8fbf1e64d53b2abb31309bc34cf3e78922c1457736a9d815e9310c50",
-    "cert": "7ff0494253005a940d66569c56a9e3f6531eea0df5b8fb92354f539b2247dd44"
+    "sierra": "9583a6ce2080cf89cc342b8d770b0093b688d9074024f1aee9e899444a4f5522",
+    "casm": "f76ccf6c9e29ad1e0f0c64866d4d703674ca77cfff7e54633caa56921db2c0a5",
+    "cert": "2a79651da80b2e664699fe6a574811b2dd401c3341bcdd4303c390866de18c9b"
   },
   "execution": {
     "verdict": "changed",

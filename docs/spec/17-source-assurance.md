@@ -6,6 +6,12 @@ claim. If any link is missing, reject that claim and publish no artifact in that
 mode. Agreement with a reference compiler, a green test suite and a complete
 Sierra receipt cannot replace a link.
 
+> **Supported target.** Cairo 2.22.0 is the only supported target and the only profile in the
+> release gate (`make check`, `make production-preflight`). Cairo 2.19.6 is legacy: it is no longer
+> part of the release gate and is pending removal. Its 2.19.6-only checks run only under the opt-in
+> `make legacy-2.19.6`. Statements below about the 2.19.6 profile describe legacy behaviour and are
+> not release obligations.
+
 **Current status.** The [Lean contract](../../spec/HairyCairoSpec/Source/Contract.lean)
 and [validator composition](../../checker/HairyCairoChecker/Source/Validator.lean)
 are implemented. [Chapter 18](18-independent-assurance.md) describes a

@@ -2,23 +2,72 @@
 # exact Lean module names without ".lean". No globs or implicit additions.
 # Only the named implementation proof modules under Refine/Libfuncs are
 # reported separately. Every module remains in the axiom audit.
+#
+# Named trusted assumptions (stated as Lean `Prop`s, never postulated; a
+# theorem that relies on one takes it as a hypothesis, and the release gate
+# counts it only under an explicit opt-in policy that defaults off):
+#   alloc.segments  HairyCairoSpec.Trust.AllocatorContract
+#                   spec/HairyCairoSpec/Trust/Allocator.lean
+#                   Cairo VM segment model after relocation: consecutive
+#                   program/execution/builtin segments from the image base,
+#                   register-addressed cells in the program or execution
+#                   segment, every read address below 2^64, and each
+#                   AllocSegment / AllocConstantSize hint returns a fresh
+#                   segment, disjoint from all others, at or above the
+#                   runner floor, covering every heap cell read.
+#                   See docs/spec/02-trust-base.md (Allocator contract).
+#                   Declared (not enabled) in tools/trust-policy.json;
+#                   opt in with --assume alloc.segments (HC_ASSUME).
+#
+# Opt-in AIR, Starknet OS, runtime and host contracts (Lean Props in
+# spec/HairyCairoSpec/Trust/Contracts.lean, Host.lean and Runtime.lean; see
+# docs/spec/02-trust-base.md section 2.4). Declared (not enabled) in
+# tools/trust-policy.json; each counts only under --assume ID (HC_ASSUME):
+#   air.pedersen air.poseidon air.bitwise air.ec_op air.range_check96
+#   air.add_mod air.mul_mod             Trust.AirContract
+#   starknet_os.program_tail            Trust.ProgramTail
+#   starknet_os.syscall_io              Trust.SyscallIo
+#   runtime.ec_init_alloc               Trust.EcInitAlloc
+#   host.cheatcode                      Trust.CheatcodeAnswered
+#   runtime.segment_arena               Trust.ArenaFresh
+#   runtime.dict_squash                 Trust.SquashRuntime
+#   runtime.builtin_costs               Trust.BuiltinCosts
+#   host.returned_block                 Trust.ReturnedBlock
+#
 # Naming assumption (not an axiom): SierraCasm/AutomaticOutcome reads a
 # core::panics::PanicResult name as the core type. No proof depends on the
 # name. See the exactness section of docs/spec/02-trust-base.md.
 spec HairyCairoSpec
 spec/HairyCairoSpec Felt
-spec/HairyCairoSpec/Casm Ast Blake Encoding Instruction Memory Packed Reciprocal Run Semantics Step
+spec/HairyCairoSpec/Casm Access Ast Blake Deterministic Encoding Instruction Memory Packed Reciprocal Run Semantics Step
 spec/HairyCairoSpec/Core Lir Lower Syntax
 spec/HairyCairoSpec/Cost Model
-spec/HairyCairoSpec/Gas Cost Path
+# Gas/Tokens prices builtin tokens with the runtime BuiltinCosts table (prices
+# read from memory, no bound assumed by the theorem); the receipt's entry bound
+# gas+wallet+sum(price*token_wallet)<2^64 is a premise about the run.
+# Gas/Host names the opt-in trusted assumption STARKNET-SYSCALL-GAS-HOST
+# (SyscallGasHost: at every syscall invocation reached from the entry, the
+# record read at the System pointer it passes has response gas <= request gas,
+# the OS's cost paid from the gas handed over; look-alike cells elsewhere in
+# memory are not constrained). It is a hypothesis of
+# Compose.Composed.discharges for programs with syscalls, never an axiom; such
+# receipts have status discharged-assuming-host and name it in host_assumption,
+# and the release gate counts them only under the trust-policy id
+# starknet_os.syscall_gas (contract Gas.SyscallGasHost; --assume / HC_ASSUME,
+# default off).
+# Gas/Reserve proves the reserve account's conservation (gas_reserve_create moves
+# the amount from the counter to the reserve, gas_reserve_utilize moves it back);
+# no assumption. Gas/Squash bounds felt252_dict_squash's refund by the
+# dictionary's entry count (4050*(n-1)); it is not yet used by the composition.
+spec/HairyCairoSpec/Gas Cost Deltas Host Ledger Path Reserve Squash Tokens
 spec/HairyCairoSpec/Host Batch Cells ERC20 Footprint Pool Semantics Settlement Supply Token
 spec/HairyCairoSpec/Math Address Align Array Boolean Bounded BoundedArithmetic Cast Charged Composite Enumeration Field Frame GasRead Jump LocalBox LocalStore Area Manhattan Movement Narrowing PairConstant Redeposit ScalarConstant Signed SignedMix Store StoreCursor Struct Structural Tracking Unsigned WordWitness
 spec/HairyCairoSpec/Opt Bounds Compact Direct Division DivisionCost DivisorSharing Fold Ledger Lift Limbs Loop MergeCost PaidTail Poly
 spec/HairyCairoSpec/Opt Power Product Recurrence Rules Schedule SecondOrder Sort SquareCost Unroll Wide WideFold WideLower ZeroRange
-spec/HairyCairoSpec/Refine AllPaths Automatic AutomaticVariant AutomaticOption AutomaticOutcome AutomaticByte AutomaticOutcomeMatch AutomaticRules AutomaticSigned AutomaticTrim AutomaticWide AutomaticDomain AutomaticRecursion AutomaticRelational Area Charged ChargedCalls ChargedLocal ChargedLocalSteps ChargedNetwork ChargedNetworkCalls ChargedNetworkSteps ChargedRanges ChargedSteps ChargedWidths ExecutionTree Manhattan MathAddress MathComposite MathDowncast MathNarrowing OutcomeSteps SignedMix LocalWitness MathAlign MathArray MathArrayTrace MathBoolean MathBounded MathBoundedArithmetic MathCast MathPacked MathReinterpret MathEnumeration MathField MathFrame MathGasRead MathJump MathLocalBox MathLocalStore MathPairConstant MathRedeposit MathScalarConstant MathSigned MathStore MathStoreCursor MathStoreResult MathStruct MathStructural MathTracking MathUnsigned MathWordWitness
+spec/HairyCairoSpec/Refine AllPaths Automatic AutomaticVariant AutomaticOption AutomaticOutcome AutomaticByte AutomaticOutcomeMatch AutomaticRules AutomaticSigned AutomaticTrim AutomaticWide AutomaticDomain AutomaticRecursion AutomaticRelational Area Charged ChargedCalls ChargedLocal ChargedLocalSteps ChargedNetwork ChargedNetworkCalls ChargedNetworkSteps ChargedRanges ChargedSteps ChargedWidths ExecutionTree Manhattan MathAddress MathComposite MathDowncast MathNarrowing OutcomeSteps SignedMix LocalWitness MathAlign MathArray MathArrayTrace Ownership OwnershipCode OwnershipRun OwnershipFresh MathBoolean MathBounded MathBoundedArithmetic MathCast MathPacked MathReinterpret MathEnumeration MathField MathFrame MathGasRead MathJump MathLocalBox MathLocalStore MathPairConstant MathRedeposit MathScalarConstant MathSigned MathStore MathStoreCursor MathStoreResult MathStruct MathStructural MathTracking MathUnsigned MathWordWitness
 spec/HairyCairoSpec/Refine Block Boxed Calls Chain Choice Curve Decision Deferred Dynamic Env Equations Exec Extended Fermat
-spec/HairyCairoSpec/Refine Field Flow Glue Golden Guarded Implements Join Mersenne ModArithmetic PackedValue Paths Quotient
-spec/HairyCairoSpec/Refine Reference Reserved ReturnCall Runner Soundness Test ThreeWay Tower TupleChecks Typing
+spec/HairyCairoSpec/Refine Field Flow Glue Golden Guarded Implements Join Mersenne ModArithmetic PackedValue Paths Quotient RcSegment RcExits RcFlow
+spec/HairyCairoSpec/Refine Prefix Reference Reserved ReturnCall Runner Soundness Test ThreeWay Tower TupleChecks Typing
 spec/HairyCairoSpec/Refine/Boxed Settlement
 spec/HairyCairoSpec/Refine/Squash Arena Block Body Bounds Chain Compare Control Group Inputs Steps Summary Wrapper
 spec/HairyCairoSpec/Sierra CircuitLayout Libfunc Program TypeSize Types
@@ -28,13 +77,21 @@ spec/HairyCairoSpec/Sierra/Libfuncs Diagnostic Dictionary Divmod Double DoubleDi
 spec/HairyCairoSpec/Sierra/Libfuncs Felt252 FieldCast FromFelt Gas Guarantee Index Limbs Locals Mem ModInverse Narrow
 spec/HairyCairoSpec/Sierra/Libfuncs Overflow Packed Prices QuadDiv Runner Segments Signed Slice Sqrt Squash Static Storage
 spec/HairyCairoSpec/Sierra/Libfuncs Stride System Tuples Uint Words
-spec/HairyCairoSpec/Source Addition Addresses Closed Contract Conversions Equality FieldMix FiniteSource GasBalance GuaranteeSource PlainField Policy Reader
+spec/HairyCairoSpec/Source Addition Addresses Closed Contract Conversions Equality FieldMix FiniteSource GasBalance GuaranteeSource PlainField Policy Reader SignedPrograms
+spec/HairyCairoSpec/Source/Core Program
+spec/HairyCairoSpec/Trust Allocator Contracts Host Runtime
 spec/HairyCairoSpec/Verify Falcon FalconAccount FalconChallenge FalconFixed FalconGraph FalconIntervals FalconInverse FalconKey
 spec/HairyCairoSpec/Verify FalconLane FalconPacking FalconPairs FalconPublic FalconRounds FalconSponge FalconTables FalconTransform
 
 checker HairyCairoChecker Main
 checker/HairyCairoChecker Certificate Check LirSierra Registry Sha256 SierraCasm TokenDecimals TokenFamily TokenMachine TokenTrace
-checker/HairyCairoChecker/Gas Solve
+# Gas/Tariff decides OBL-LF-COST for the gas_composition receipt. Its named
+# residuals (receipt field lf_cost_scope, docs/spec/02-trust-base.md): a
+# fragment with no declared range-check base consumes no range checks; the cost
+# model's hole balance (alloc_local +size, store_local -size), and the token
+# classification: only the builtin record libfuncs (pedersen, hades_permutation,
+# bitwise, u*_bitwise, ec_op) write Pedersen/Poseidon/Bitwise/EcOp records.
+checker/HairyCairoChecker/Gas Compose Solve Tariff
 checker/HairyCairoChecker/Math Address Align Array Boolean Bounded BoundedArithmetic Cast Composite CompositeEdges CompositeRole CompositeShape CompositeSource Coverage CursorOrigin CursorSignature CursorUse Downcast Enumeration Frame FrameLayout GasFlow GasRead Integer Jump Literal LocalBox LocalSource LocalStore LocalToken Movement NarrowSite NarrowSource PairConstant Packed Redeposit Reinterpret ScalarConstant Site Store StoreCursor StoreResult Struct Structural Tracking WordWitness
 checker/HairyCairoChecker/LirSierra Blocks Builtins Data Format Motion Numeric Placement Ranges Replay Signature System
 checker/HairyCairoChecker/Opt Canon Casm Concrete Constants Exec MulBodies O1 O2 Power Rewrite Schedule
@@ -42,9 +99,31 @@ checker/HairyCairoChecker/Opt SierraBranches SierraHash SierraInline SierraNarro
 checker/HairyCairoChecker/Opt Sim So Superopt Traces Unroll ZeroRange
 checker/HairyCairoChecker/Opt/Fold Check Code Eval Ledger Lift Merge Plan SecondOrder Sort
 checker/HairyCairoChecker/Opt/Product Check Flow Transport Window
-checker/HairyCairoChecker/SierraCasm Automatic AutomaticByte AutomaticOutcome AutomaticRegistry AutomaticRun Keccak Charged ChargedLayout ChargedNetwork ChargedNetworkLayout ChargedNetworkRun ChargedNetworkVisit ChargedRange ChargedRun ChargedVisit EntryRuns Area Funded Manhattan OutcomeRun OutcomeSteps Payload Progress Semantic SignedMix Terminal TypedRuns
-checker/HairyCairoChecker/SierraCasm Casm Cert Closed Executable Glue Guarantees Json Kernel Linear Messages Obligations Shape Sierra Simulation
-checker/HairyCairoChecker/Source AddTranslation AddressCaller AddressChecks AddressFrames AddressLaw AddressPlan AddressReturn Addresses CallerLaw CompiledAdd CompiledAddresses CompiledConversions CompiledField CompiledGas CompiledPayload CompiledScalar CompiledSplit Constants Construct ConversionFrames ConversionLaw ConversionPlan Conversions DirectCall Equality FieldTranslation FiniteLayouts FiniteTranslation GasBalance GuaranteeFrames Guarantees InvocationPlan Invocations Leaf Metered ProgramProof RangeRun RangeTrace ScalarPrograms SplitLaw Translation Validator
+checker/HairyCairoChecker/SierraCasm Automatic AutomaticByte AutomaticOutcome AutomaticRegistry AutomaticRun Keccak Ownership OwnershipSites OwnershipRun Allocator OwnershipFresh OwnershipFlow OwnershipWrite Charged ChargedLayout ChargedNetwork ChargedNetworkLayout ChargedNetworkRun ChargedNetworkVisit ChargedRange ChargedRun ChargedVisit EntryRuns Area Funded Manhattan OutcomeRun OutcomeSteps Payload Progress Semantic SignedMix Terminal TypedRuns
+# Trusted assumption (not a module), opt-in policy air.range_check, DEFAULT OFF
+# (tools/trust-policy.json declares it and enables nothing). Three premises of
+# HairyCairoChecker.V1.check_rc (SierraCasm/RcSound.lean), counted together:
+#  1. The AIR range-check builtin contract HairyCairoChecker.V1.RcAir. A run of
+#     function f receives a pointer P < 2^64 in its RangeCheck parameter cell
+#     and every cell from P up to the pointer returned in its RangeCheck return
+#     slot (both named by V1.rcAbi) holds a value below 2^128 (Refine.RcSegment).
+#     The AIR justifies this ONLY for the top-level entry function of the
+#     execution, and only when the runner, Starknet OS or bootloader passes the
+#     range-check segment base as P and ties the returned RC pointer to the
+#     public stop_ptr. Instantiating RcAir for a non-entry function, or without
+#     that binding, is not covered by the AIR and not by this assumption.
+#  2. Run length N < 2^64 steps (check_rc hN). Justification: the proved trace
+#     is bounded by the proof system's maximum trace length, far below 2^64.
+#  3. Code placement base + |bytecode| + 2^32 < 2^64 (check_rc hbase): the
+#     loader places the program at least 2^32 below 2^64.
+# V1.check_rc consumes them only for reports with rcSegment = true; receipts
+# name the contract in range_segment.assumption. The release gate drops
+# range_check rows only through that verdict AND only under --assume
+# air.range_check (HC_ASSUME); by default every range_check row stays open
+# (check_release_coverage.open_premises; RANGE_DISCHARGED pins the verdicts).
+checker/HairyCairoChecker/SierraCasm Casm Cert Closed Discharge Executable Glue Guarantees Json Kernel Linear Messages Obligations RcPlan RcSound Shape Sierra Simulation
+checker/HairyCairoChecker/Trust ContractTests Host HostTests Lift Provenance
+checker/HairyCairoChecker/Source AddTranslation AddressCaller AddressChecks AddressFrames AddressLaw AddressPlan AddressReturn Addresses CallerLaw CompiledAdd CompiledAddresses CompiledConversions CompiledField CompiledGas CompiledPayload CompiledScalar CompiledSplit Composite Constants Construct ConversionFrames ConversionLaw ConversionPlan Conversions Derived DirectCall Equality FieldTranslation FiniteLayouts FiniteTranslation GasBalance GuaranteeFrames Guarantees InvocationPlan Invocations Leaf Metered ProgramProof RangeRun RangeTrace ScalarPrograms SignedConv SignedPrograms SplitLaw Translation Validator
 
 # Excluded from the headline size only. These modules remain in the axiom
 # review and in the unrestricted total, including embedded implementation code.
@@ -57,5 +136,5 @@ spec/HairyCairoSpec/Refine/Libfuncs Storage Stride System Tuples Uint Words
 spec/HairyCairoSpec/Math Inspect
 spec/HairyCairoSpec/Refine MathInspect SignedWitness SymbolicStep
 spec/HairyCairoSpec/Source SignedCast SignedOps FieldProgram
-checker/HairyCairoChecker/Math Inspect InspectDispatch InspectSite InspectTrace
+checker/HairyCairoChecker/Math Dispatch Inspect InspectDispatch InspectSite InspectTrace Layout Direct DirectRun Narrowed Trim Withdraw MulVerify MulWitness HeapDirect ArrayRead Box
 checker/HairyCairoChecker/Source SignedPair SymbolicTrace Infer Derive Invert Polynomial Products Factor

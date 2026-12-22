@@ -1,0 +1,31 @@
+{
+  "format": "hc-forgery/sierra-casm/v1",
+  "class": "F-BRANCH",
+  "reject": "OBL-GLUE-BRANCH",
+  "operator": "retarget-jump",
+  "case": "boxes_spans",
+  "claimed": true,
+  "description": "statement 173 (enum_match): the jump at pc 203 (`jmp rel 7 if [ap + -6] != 0`) now lands on pc 212 instead of 210",
+  "edits": [
+    {
+      "op": "set-word",
+      "pc": 204,
+      "from": "7",
+      "to": "9"
+    }
+  ],
+  "base_sha256": {
+    "sierra": "1d8308aafd3cb0eccac1214b05d5de476e3263e24c0e488071ad4bccd8be5241",
+    "casm": "c5d0e59fa52f7834bccef9dae02da2035a10d2fe998f850e7beecc313f6189e7",
+    "cert": "bd0f05034cae9343b1f90943ffc8eb919c5e8291cfb0c62c50c50b4b6214fcbd"
+  },
+  "forged_sha256": {
+    "sierra": "1d8308aafd3cb0eccac1214b05d5de476e3263e24c0e488071ad4bccd8be5241",
+    "casm": "b2c343e21e3d1ba52640e5ab2fbbc6439771d768e6b2dbe4cf5e0f1af7961aef",
+    "cert": "bd0f05034cae9343b1f90943ffc8eb919c5e8291cfb0c62c50c50b4b6214fcbd"
+  },
+  "execution": {
+    "verdict": "same",
+    "how": "identical-result"
+  }
+}

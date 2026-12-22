@@ -70,13 +70,21 @@ private def test {v : Upstream} {raw : ByteArray} {p : V1.Sierra} {c : V1.Casm}
   let broken := {p with stmts := p.stmts.modify (site+1) fun _ => .ret []}
   require (!(Automatic.check broken c cert md).isOk) "counterfeit continuation"
   if child.params.any (plainType p ·.2 "RangeCheck") then
-    let [[a],[x]] := args | throw (IO.userError "expected checked scalar arguments")
+    let [a] :: inputs := args | throw (IO.userError "expected checked scalar arguments")
     let [e] :: payload := outs | throw (IO.userError "expected range pointer")
-    if checked.kind = .conversions then
+    if checked.kind = .signed128 then
+      -- The cursor is moved by the composed caller; a call at another
+      -- cursor, or one that drops the result, is refused.
+      require (a.val < e.val && payload.map List.length == [1] &&
+        fails site child ([[a+1]] ++ inputs) ([[e+1]] ++ payload) &&
+        fails site child args [[e]]) "detached signed range span or omitted result"
+    else if checked.kind = .conversions then
+      let [[x]] := inputs | throw (IO.userError "expected checked scalar arguments")
       require (a.val == 147 && e.val == 150 && payload.map List.length == [7] &&
         fails site child [[a+3],[x]] ([[e+3]] ++ payload) &&
         fails site child args [[e]]) "detached cast span or omitted result"
     else if checked.kind = .addresses then
+      let [[x]] := inputs | throw (IO.userError "expected checked scalar arguments")
       require (e.val == a.val + 3 && payload.map List.length == [1] &&
         fails site child [[a+3],[x]] ([[e+3]] ++ payload) &&
         fails site child [[118],[x]] ([[121]] ++ payload) &&
@@ -86,6 +94,7 @@ private def test {v : Upstream} {raw : ByteArray} {p : V1.Sierra} {c : V1.Casm}
       require (!(part c cert (memory.setIfInBounds selector wrong) steps).isOk)
         "incorrect checked selector"
     else
+      let [[x]] := inputs | throw (IO.userError "expected checked scalar arguments")
       require (payload.isEmpty && e.val == a.val+8 && fails site child [[a+8],[x]] [[e+8]] &&
         fails site child [[82],[x]] [[90]]) "detached or unshifted RC pointer"
     for j in [a.val:e.val] do
@@ -145,6 +154,20 @@ private def controls {v : Upstream} {raw : ByteArray} {p : V1.Sierra} {c : V1.Ca
     test checked parent 49 1 [[191],[Felt.ofInt (-5)]] [[194],[2]]
     test checked parent 50 2 [] [[0xabc+0xdef]]
   | .constants | .gas => require (!p.libfuncs.any (·.2.generic == "function_call")) "unexpected call"
+  | .signed128 =>
+    -- Every call of the composed caller, with its shifted source arguments.
+    for e in Invocations.sites checked do
+      let parent := Invocations.caller checked e
+      let shift := fun (vs : List Sierra.Value) => match vs with
+        | [rc] :: rest => [rc + Felt.ofNat' e.shift] :: rest
+        | other => other
+      let r := Metered.report checked.kind checked.binding
+      let l := Metered.layout checked.kind checked.binding
+      let f := (Metered.policy v p c cert md r checked.kind).function l e.input
+      let some child := p.funcs.findIdx? (·.entry == f.entry) | throw (IO.userError "callee")
+      test checked parent e.index child (shift (Metered.Kind.arguments v checked.kind e.input))
+        (shift (Metered.Kind.expected v checked.kind e.input))
+  | .derived _ => pure ()
 
 private def program (sourceDir dir work : System.FilePath) (native : Bool) : IO Unit := do
   let source ← IO.FS.readBinFile (sourceDir / "program.cairo")
@@ -174,10 +197,12 @@ private def program (sourceDir dir work : System.FilePath) (native : Bool) : IO 
 /-- Run the same obligations on the exact pinned release and on the freshly
 compiled files with their independent placement certificate. -/
 def main (args : List String) : IO Unit := do
-  let [base,root,mode] := args | throw (IO.userError "expected artifact and certificate roots, mode")
+  let base :: root :: mode :: extra := args
+    | throw (IO.userError "expected artifact and certificate roots, mode")
+  require (extra.all (· ∈ ["i128_ops"])) "unregistered extra program"
   require (mode == "--paired" || mode == "--reference") "proof route"
   for n in ["felt_arith","bounded_guarantees","boolean_ops","bounded_nonzero","legacy_constants",
-            "ap_revocation","int_consts","gas_balance","conversions","sn_addresses"] do
+            "ap_revocation","int_consts","gas_balance","conversions","sn_addresses"] ++ extra do
     let dir := System.FilePath.mk base / n
     let work := System.FilePath.mk root / n
     program dir dir work false

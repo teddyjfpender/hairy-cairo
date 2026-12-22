@@ -5,24 +5,24 @@
   "operator": "shrink-pc-range",
   "case": "i128_math",
   "claimed": true,
-  "description": "statement 101 (store_temp): certificate starts statement 102 at 175 instead of 176, inside `[ap + 0] = [ap + -15], ap++`",
+  "description": "statement 108 (store_temp): certificate starts statement 109 at 184 instead of 185, inside `[ap + 0] = [ap + -4], ap++`",
   "edits": [
     {
       "op": "set-cert",
-      "pointer": "/statements/102/pc",
-      "from": 176,
-      "to": 175
+      "pointer": "/statements/109/pc",
+      "from": 185,
+      "to": 184
     }
   ],
   "base_sha256": {
-    "sierra": "0aa1da19f9de60f787ed85f8a5142055ffaca42ae3242619470c8febd68398ca",
-    "casm": "b05295ff67f79aec947406b4ca09d16da53fbf65a5ca2e9ca1c3feb06582d3cc",
-    "cert": "74338c9f23641a5c09befe6a949fb1e76043b216aab660586fe5fe857cb2b169"
+    "sierra": "44d80eef1da27464c581d50906d5dc2d608b1f3050251ef86e882a8cd58d655e",
+    "casm": "c4d20c569e8903739cdd60d22793e27dc6ceab2edaf61cec4f324db07a3cebec",
+    "cert": "c8f0242f26f6501714186a49ff00508ab24fc676687172e475e78947ff1988a6"
   },
   "forged_sha256": {
-    "sierra": "0aa1da19f9de60f787ed85f8a5142055ffaca42ae3242619470c8febd68398ca",
-    "casm": "b05295ff67f79aec947406b4ca09d16da53fbf65a5ca2e9ca1c3feb06582d3cc",
-    "cert": "6b5930182bf97398deed164f85761bc5be6954999e1f01bbf7b8bffa52480bb8"
+    "sierra": "44d80eef1da27464c581d50906d5dc2d608b1f3050251ef86e882a8cd58d655e",
+    "casm": "c4d20c569e8903739cdd60d22793e27dc6ceab2edaf61cec4f324db07a3cebec",
+    "cert": "831703abbc1de2c122e51a98fa3dfdcd153e05b62574c6913ca71e90acbba996"
   },
   "execution": {
     "verdict": "same",

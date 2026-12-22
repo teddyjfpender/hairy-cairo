@@ -1,0 +1,29 @@
+{
+  "format": "hc-forgery/sierra-casm/v1",
+  "class": "F-BIND",
+  "reject": "OBL-GLUE-INSTANCE",
+  "operator": "bind-other-programs",
+  "case": "sint_ops",
+  "claimed": true,
+  "description": "the certificate of sint_ops presented with the Sierra and CASM of small_checks",
+  "edits": [
+    {
+      "op": "swap-programs",
+      "with": "small_checks"
+    }
+  ],
+  "base_sha256": {
+    "sierra": "e29d03e9c654fb7f466b09ede441202bfb9c29623e1d07e11bfa3cac2a39cf37",
+    "casm": "6d714b342a764113bddbbc9e90d8b0fff7c7ca66f3659eeeb38ad8ad3fed639c",
+    "cert": "6bcd1713a98faa48fea748eaa8211ba2ae78737aea22f68fa0435d468999fb6a"
+  },
+  "forged_sha256": {
+    "sierra": "3ae9b38520434ca0de65ecdad564edf520351a83318534da25d4b0d0822a4b4c",
+    "casm": "23412dcaa19dac5c3af0211eaf10d6db2e927677d6f3c6bf4d7e0af333e2be97",
+    "cert": "6bcd1713a98faa48fea748eaa8211ba2ae78737aea22f68fa0435d468999fb6a"
+  },
+  "execution": {
+    "verdict": "not-run",
+    "how": "programs-swapped"
+  }
+}
