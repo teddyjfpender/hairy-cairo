@@ -254,7 +254,7 @@ def derefCell (m : Memory) (s : Registers) : Option Nat := do
   let i ← decode w.val
   let a ← addr (s.base i.op0Register) i.off1.val
   let y ← m a
-  addr y.val i.off2.val
+  if i.op1Addr = .op0 then addr y.val i.off2.val else none
 
 /-- Every cell a step reads is a direct cell or its `[op0 + off2]` cell. -/
 def accessCells (m : Memory) (s : Registers) : List Nat := directCells m s ++ (derefCell m s).toList
@@ -262,10 +262,10 @@ def accessCells (m : Memory) (s : Registers) : List Nat := directCells m s ++ (d
 theorem accessCells_complete {m : Memory} {s : Registers} {c : Nat} (h : Accesses m s c) :
     c ∈ accessCells m s := by
   unfold accessCells
-  rcases h.direct_or_deref with d | ⟨w, i, a, y, hw, hi, _, ha, hy, hc⟩
+  rcases h.direct_or_deref with d | ⟨w, i, a, y, hw, hi, e, ha, hy, hc⟩
   · exact List.mem_append_left _ (directCells_complete d)
   · refine List.mem_append_right _ ?_
-    simp [derefCell, hw, hi, ha, hy, hc]
+    simp [derefCell, hw, hi, ha, hy, hc, e]
 
 /-- Every cell the first `n` states read, and the cell after it, is below `2^64`. -/
 def boundedB (m : Memory) (tr : Nat → Registers) (n : Nat) : Bool :=

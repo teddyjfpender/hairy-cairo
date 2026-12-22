@@ -162,7 +162,7 @@ array operations without compositional ownership evidence. In particular,
 a complete backend receipt may still require a host transition or a
 fresh allocation.
 
-The diagnostic also carries an `ownership` receipt (`hc-check/ownership/v1`).
+The diagnostic also carries an `ownership` receipt (`hc-check/ownership/v5`).
 `verified` is the result of [`Own.verifyProgram`](../../checker/HairyCairoChecker/SierraCasm/OwnershipRun.lean)
 on the accepted program. When it is true, `Own.program_sound` gives every
 live run of `Automatic.Run` a placed ledger of its first heap accesses:
@@ -177,7 +177,8 @@ rows. The receipt pins `write freshness` as open: that each store at a
 write site is the first access to its cell is not proved. The receipt
 therefore discharges neither `allocation` nor array ownership, and the
 preflight keeps every such row by default. The opt-in contracts of the
-[trust base](02-trust-base.md) can close them. On the 2.22.0 corpus
+[trust base](02-trust-base.md) can close them, for honest runs of the Cairo VM
+only: the receipt's `contract` and `append` fields carry that `status`. On the 2.22.0 corpus
 `verifyProgram` accepts all 100 programs on each route. A `[[c] + k]` word
 of a builtin, dictionary, circuit or system statement is accepted under a
 class that names its kind; the ledger makes no claim about such a

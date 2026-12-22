@@ -614,8 +614,11 @@ SOURCE_OBLIGATIONS = {
 # records what the opt-in allocator contract `alloc.segments` discharges; the
 # release gate counts it only when the trust policy names that id. The `append`
 # field records what the second opt-in contract `alloc.provenance` adds to it.
+# Both are premises about honest VM runs. Accepted executions can break them
+# (docs/spec/02-trust-base.md), so each field carries CONTRACT_STATUS.
+CONTRACT_STATUS = "assumed for honest Cairo VM runs, not enforced by a proof"
 OWNERSHIP = {
-    "format": "hc-check/ownership/v4",
+    "format": "hc-check/ownership/v5",
     "theorem": "HairyCairoChecker.V1.Own.program_sound",
     "premises": ["segment layout", "bounded addresses"],
     "open": ["write freshness"],
@@ -625,6 +628,7 @@ ALLOCATOR = "alloc.segments"
 OWNERSHIP_CONTRACT = {
     "id": ALLOCATOR,
     "premise": "HairyCairoSpec.Trust.AllocatorContract",
+    "status": CONTRACT_STATUS,
     "theorem": "HairyCairoChecker.V1.Memory.writes_sound",
     "discharges": ["write freshness"],
     "open": ["array_append provenance"],
@@ -636,10 +640,13 @@ PROVENANCE = "alloc.provenance"
 OWNERSHIP_APPEND = {
     "id": PROVENANCE,
     "premise": "HairyCairoSpec.Trust.SegmentProvenance",
+    "status": CONTRACT_STATUS,
     "requires": [ALLOCATOR],
     "theorem": "HairyCairoChecker.V1.Memory.memory_sound",
     "discharges": ["array_append provenance"],
 }
+# The ids whose policy entry must carry CONTRACT_STATUS, and no other entry may.
+HONEST_RUN = frozenset({ALLOCATOR, PROVENANCE})
 # The policy file (TRUST_POLICY), its structural reader declared_contracts()
 # and the pinned loader trust_policy() are shared by every opt-in contract and
 # defined once below.
@@ -1176,9 +1183,14 @@ def trust_policy():
     """The declared contract ids, each with the scopes it may close, its theorem and contract.
 
     Nothing may be enabled in the file: a contract counts only when the release
-    gate is run with --assume naming it. The contract module is pinned by hash."""
+    gate is run with --assume naming it. Every module that fixes the meaning of a root
+    is pinned by hash; check_trust_policy.lean derives that list from the roots."""
     policy = json.loads(TRUST_POLICY.read_text(encoding="utf-8"))
     declared = declared_contracts(policy)
+    honest = {c["id"] for c in policy["contracts"] if "status" in c}
+    ensure(honest == HONEST_RUN and all(c.get("status", CONTRACT_STATUS) == CONTRACT_STATUS
+                                        for c in policy["contracts"]),
+           f"exactly {sorted(HONEST_RUN)} must have the status: {CONTRACT_STATUS}")
     for module, pin in policy["modules"].items():
         ensure(digest(ROOT / module) == pin, f"trusted contract module {module} changed")
     ensure(declared.get(RANGE_POLICY) == ({"range_check"}, RANGE_SEGMENT["theorem"], RANGE_SEGMENT["assumption"]),

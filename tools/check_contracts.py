@@ -99,8 +99,10 @@ ID_CHECKS = {
 # validation, where a segment starts one cell after the previous one. The pinned
 # runner does not run that step: there it starts where the previous one ends, so
 # the contract is false of a run with adjacent dictionaries and no check of this
-# runner could support it. No check follows the pointers
+# runner could support it. No check here follows the pointers
 # derived from an allocation, which alloc.provenance is about.
+# tools/check_vm_contracts.py does, for both alloc ids on the same programs'
+# runs, but its result is a separate test and qualifies nothing.
 UNCHECKED = frozenset({"host.returned_block", "runtime.segment_arena_gas", "alloc.provenance"})
 # Each AIR id with its segment kind (Kind.typeName), its o2-run and
 # cairo-vm-lean builtin name and the cells of one instance.

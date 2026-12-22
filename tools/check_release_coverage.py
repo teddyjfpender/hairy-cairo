@@ -860,6 +860,9 @@ def main():
     names = ",".join(sorted(assumed)) or "none"
     print(f"Trust policy off: {len(off)} open lines, {range_rows(off)} range_check rows", file=sys.stderr)
     print(f"Trust policy on ({names}): {len(on)} open lines, {range_rows(on)} range_check rows", file=sys.stderr)
+    if honest := assumed & auto.HONEST_RUN:
+        print(f"{','.join(sorted(honest))}: {auto.CONTRACT_STATUS}. A line closed under them is closed "
+              "for honest runs only.", file=sys.stderr)
     if policies:
         print(f"Weaker typing policies on ({','.join(sorted(policies))}): {len(weaker)} rows discharged apart",
               file=sys.stderr)
@@ -877,7 +880,7 @@ def main():
             print(f"  {row}", file=sys.stderr)
     if args.summary:
         args.summary.write_text(json.dumps(
-            {"assumed": sorted(assumed), "policies": sorted(policies), "off": off, "on": on, "weaker": weaker,
+            {"assumed": sorted(assumed), "honest_runs_only": sorted(honest), "policies": sorted(policies), "off": off, "on": on, "weaker": weaker,
              "caller_requirements": callers,
              "views": {name: dict(assumed=sorted(views[name]), open=lines) for name, lines in named.items()}},
             indent=1))
@@ -911,6 +914,7 @@ def main():
     elif assumed:
         required = ",".join(sorted(assumed & set(callers)))
         print(f"Coverage preflight passed under trusted contracts: {names}. "
+              + (f"{','.join(sorted(honest))}: {auto.CONTRACT_STATUS}. " if honest else "")
               + (f"Every caller must also meet {required}. " if required else "") +
               "Class-level preservation and release review remain separate.")
     else:

@@ -2,7 +2,9 @@
 
 tools/trust-policy.json (hc-trust-policy/v2) declares every external
 contract a release row may depend on and enables none of them. Each id
-records how it is qualified (issue #44):
+records how it is qualified (issue #44). `roots` names every premise, and the
+functions that read a premise's inputs from an artifact. `modules` pins by hash
+every module the meaning of a root depends on:
 
   route       none | proved-reduction | air-derived | runtime-checked |
               audited | test-only | caller-requirement
@@ -74,7 +76,8 @@ CONTRACT_FIELDS = {"id", "family", "lean", "contract", "module", "theorem", "sco
                    "route", "production", "reduces_to", "evidence", "audit"}
 # aliases: receipt names of a contract whose rows other receipt fields carry.
 # requires: ids a contract never counts without.
-OPTIONAL_FIELDS = {"aliases", "requires"}
+# status: what kind of run the contract is assumed for, when no proof enforces it.
+OPTIONAL_FIELDS = {"aliases", "requires", "status"}
 EVIDENCE_FIELDS = {"repo", "rev", "file", "sha256"}
 MODEL_FIELDS = {"lean", "module", "theorem", "checker", "implies", "route", "evidence"}
 SELF = "hairy-cairo"
@@ -103,9 +106,10 @@ def validate(policy):
         ident = c["id"]
         fields = set(c) - OPTIONAL_FIELDS
         ensure(fields == CONTRACT_FIELDS, f"{ident}: fields {sorted(fields ^ CONTRACT_FIELDS)} differ")
-        for key in ("scopes", "premises", *(OPTIONAL_FIELDS & set(c))):
+        for key in ("scopes", "premises", *((OPTIONAL_FIELDS - {"status"}) & set(c))):
             ensure(isinstance(c[key], list) and c[key] and all(isinstance(x, str) and x for x in c[key]),
                    f"{ident}: {key} must be a nonempty list of strings")
+        ensure(isinstance(c.get("status", "-"), str) and c.get("status", "-"), f"{ident}: status must be a string")
         ensure(c["route"] in ROUTES, f"{ident}: unknown route {c['route']!r}")
         ensure(type(c["production"]) is bool, f"{ident}: production must be a boolean")
         # A test-only host or a caller requirement is never production, and nothing else is not.
@@ -134,6 +138,12 @@ def validate(policy):
         ensure(isinstance(m["implies"], list) and m["implies"] and set(m["implies"]) <= set(ids)
                and len(set(m["implies"])) == len(m["implies"]), f"{name}: implies must list declared contract ids")
         validate_evidence(policy, name, m["evidence"])
+    # Every premise is a root: tools/check_trust_policy.lean derives the module pins from the roots.
+    roots = policy.get("roots")
+    ensure(isinstance(roots, list) and all(isinstance(r, str) and r for r in roots) and len(set(roots)) == len(roots),
+           "roots must list distinct Lean names")
+    premises = {c["contract"] for c in contracts} | {m["lean"] for m in models.values()}
+    ensure(premises <= set(roots), f"roots omit the premises {sorted(premises - set(roots))}")
     for c in contracts:
         unknown = set(c["reduces_to"]) - set(ids) - set(models)
         ensure(not unknown, f"{c['id']}: reduces_to names undeclared {sorted(unknown)}")

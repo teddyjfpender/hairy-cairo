@@ -71,6 +71,10 @@ OWNERSHIP = BASE / "Refine/Ownership.lean"
 OWN_CHECK = MIX_CHECK.with_name("Ownership.lean")
 CELL_SPEC = BASE / "Refine/OwnershipCell.lean"
 MEMORY_CHECK = MIX_CHECK.with_name("OwnershipMemory.lean")
+ONCE_SPEC = BASE / "Refine/WriteOnce.lean"
+PROV_CHECK = MIX_CHECK.with_name("OwnershipProvenance.lean")
+ADVERSARY = MIX_CHECK.with_name("OwnershipAdversary.lean")
+TRACE_CHECK = MIX_CHECK.with_name("OwnershipTrace.lean")
 OWN_CODE = BASE / "Refine/OwnershipCode.lean"
 OWN_SITES = MIX_CHECK.with_name("OwnershipSites.lean")
 OWN_RUN = BASE / "Refine/OwnershipRun.lean"
@@ -306,6 +310,10 @@ open HairyCairoSpec.Source.Addition
     RIGHTS_DEMO: "",
     CELL_SPEC: "",
     MEMORY_CHECK: "",
+    ONCE_SPEC: "",
+    PROV_CHECK: "",
+    ADVERSARY: "",
+    TRACE_CHECK: "",
     GUARANTEES: """
 open HairyCairoSpec.Source.GuaranteeSource
 #guard (Call.zero 0).values == [-5]
@@ -399,6 +407,29 @@ MUTANTS = [
      "Reads m (tr k) c ∧ Trace m k tr\n"),
     (CELL_SPEC, "blake_owned", "m s.ap = some p ∧ ∃ j, j < 8", "m s.ap = some p ∧ ∃ j, j < 7"),
     (MEMORY_CHECK, "memory_sound", "(ok : Append.appendOk p c cert md r.envs = true)", "(ok : contractOk p c cert md r.envs = true)"),
+    (OWN_VERIFY, "accessCells_complete", "if i.op1Addr = .op0 then", "if i.op1Addr = .fp then"),
+    (ONCE_SPEC, "append_stores", "Heap.read mem b v.length = some v := by", "Heap.read mem a v.length = some v := by"),
+    (ONCE_SPEC, "Chained.lt", "start (i + 1) = stop i + 1", "start (i + 1) ≠ start i"),
+    (PROV_CHECK, "of_closed", "!T o.op0 || seg.has o.op1)", "!T o.op0 || seg.has o.op1 || true)"),
+    (PROV_CHECK, "of_closed", "T o.dst == T o.op1)", "T o.dst == T o.op1 || true)"),
+    # Both contracts on a recorded VM run: the opcode extensions, the words a
+    # blake2s step reads, the time of an allocation, its place, and the
+    # segment of each pointer must each be load-bearing.
+    (TRACE_CHECK, "stepB_sound", "extensionB m i s o && decide (opcodeHolds i s o)", "extensionB m i s o && (decide (opcodeHolds i s o) || true)"),
+    (TRACE_CHECK, "packedB_sound", "| .mul => z == (a.mul b).pack", "| .mul => z == (a.mul b).pack || true"),
+    (TRACE_CHECK, "blakeB_sound", "wordsB m output (Blake.compress h b t last)",
+     "(wordsB m output (Blake.compress h b t last) || true)"),
+    (TRACE_CHECK, "hide_of_cells", "accessCells m s ++ wordCells m s", "accessCells m s"),
+    (TRACE_CHECK, "Witness.holds_sound", "a.seg.has c && decide (a.step ≤ k)",
+     "a.seg.has c && (decide (a.step ≤ k) || true)"),
+    (TRACE_CHECK, "contractB_sound", "decide (W.allocs.toList.Pairwise fun a b => Alloc.disjB a.seg b.seg = true)",
+     "decide (W.allocs.toList.Pairwise fun a b => Alloc.disjB a.seg b.seg = true) || true"),
+    (TRACE_CHECK, "contractB_sound", "(directCells m (tr k)).all Lay.direct",
+     "(directCells m (tr k)).all Lay.direct || true"),
+    (TRACE_CHECK, "provenanceB_sound", "a.seg.has o.op1)", "a.seg.has o.op1 || true)"),
+    (TRACE_CHECK, "demo_check", "own c := if c = 9 then 1 else 0", "own c := if c = 10 then 1 else 0"),
+    (ADVERSARY, "twice_reflect", "WriteOnce.Holds m 1 q (q + 1) [[x]] := by", "WriteOnce.Holds m 1 q (p + 1) [[x]] := by"),
+    (ADVERSARY, "dict_contracts", "⟨13, ⟨563, 566⟩⟩", "⟨13, ⟨562, 566⟩⟩"),
     (MEMORY_CHECK, "demo_not_owned", "(traceOf demoAppendStates) 2 100 1 :=", "(traceOf demoAppendStates) 2 101 1 :="),
     # Append tokens: the segment premise, the unread tail, exclusivity, the
     # quiet rule, the snapshot rule, linearity of arrays, each clause of the
@@ -1222,6 +1253,7 @@ PROOFS = {
           "justified_exact", "split_spec", "refused", "valuation_split", "Key.valid", "diff_small", "answer_option",
           "reuse_sound", "holds_test", "compare_sound", "checked_sound", "convert_sound", "sym_sound", "cell_eval",
           "paths_sound", "entails", "recheck", "chosen_some", "classify_closed", "typed_domains",
+          "accessCells_complete", "append_stores", "Chained.lt", "provB_sound", "twice_reflect", "dict_contracts",
           "resolves_iff", "constants_iff", "address_positions", "Bound.witnesses",
           "cast", "invoke", "caller", "path",
           "ordered_iff", "advance", "create", "pop",
@@ -1304,7 +1336,9 @@ PROOFS = {
           "SegmentProvenance.not_of_escape", "Live.revoked", "Owned.not_twice", "Owned.quiet", "Has.free",
           "stored", "target_iff", "uses_iff", "Good.step", "check_fn", "quietB_sound", "run_provenance",
           "Rep.atEnd", "Rep.advance", "Holds.access", "Rep.learned", "Holds.mint", "moves_sound", "Reps.covers",
-          "rights_trace", "rightsOk_retSite", "edge_holds", "program_append_fresh", "demo_rights", "demo_second_store"}
+          "rights_trace", "rightsOk_retSite", "edge_holds", "program_append_fresh", "demo_rights", "demo_second_store",
+          "of_closed", "stepB_sound", "packedB_sound", "blakeB_sound", "hide_of_cells", "Witness.holds_sound",
+          "provenanceB_sound"}
 
 
 def trial(path, original, obligation, before, after):

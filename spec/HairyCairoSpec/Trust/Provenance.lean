@@ -28,6 +28,10 @@ end of an array, or that no other pointer reaches it. Those are proved
 chunks of `AllocConstantSize` share one VM segment, so the VM does not confine
 a pointer to its chunk.
 
+Like the allocator contract, it is a premise about runs of the honest Cairo VM,
+and a proof does not enforce it: an accepted execution breaks it by giving two
+hints one address (`HairyCairoChecker.V1.Adversary.shared_contracts`).
+
 `SegmentProvenance.not_of_escape` is the negative control.
 -/
 

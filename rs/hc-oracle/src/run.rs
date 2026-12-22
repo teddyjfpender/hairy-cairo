@@ -3,7 +3,8 @@
 use anyhow::{Context, Result, anyhow, ensure};
 use cairo_lang_runner::casm_run::run_function;
 use cairo_lang_runner::{
-    Arg, RunResultStarknet, RunResultValue, SierraCasmRunner, StarknetState, initialize_vm,
+    Arg, CairoHintProcessor, PreparedStarknetContext, RunResultStarknet, RunResultValue,
+    SierraCasmRunner, StarknetState, initialize_vm,
 };
 use cairo_lang_sierra::program::{Function, Program};
 use cairo_lang_sierra_to_casm::metadata::MetadataComputationConfig;
@@ -190,31 +191,26 @@ pub enum CasmRun {
     RunnerPanic,
 }
 
-/// Runs `casm` in place of the program upstream compiles from `program`, behind the same entry
-/// header and footer, with at most `max_steps` VM steps. The entry header calls the function at
-/// the pc upstream placed it, so code inserted before an entry is executed.
-pub fn run_casm(
+/// The runner's inputs for `casm` in place of the program upstream compiles from `program`: the
+/// hint processor, the prepared program behind the same entry header and footer, and the length
+/// of that header. The entry header calls the function at the pc upstream placed it, so code
+/// inserted before an entry is executed.
+pub(crate) fn prepare_casm<'a>(
+    runner: &'a SierraCasmRunner,
+    function: &Function,
     program: &Program,
-    entry_suffix: &str,
     casm: &CasmProgram,
     max_steps: usize,
-) -> Result<CasmRun> {
+) -> Result<(CairoHintProcessor<'a>, PreparedStarknetContext, usize)> {
     use cairo_lang_runnable_utils::builder::{RunnableBuilder, create_code_footer};
     use cairo_lang_runner::build_hints_dict;
     use num_bigint::BigInt;
 
-    let runner = SierraCasmRunner::new(
-        program.clone(),
-        Some(MetadataComputationConfig::default()),
-        OrderedHashMap::default(),
-        None,
-    )?;
     let builder =
         RunnableBuilder::new(program.clone(), Some(MetadataComputationConfig::default()))?;
     let genuine_len = builder.casm_program().assemble().bytecode.len();
     let footer: Vec<BigInt> =
         create_code_footer().iter().flat_map(|i| i.assemble().encode()).collect();
-    let function = runner.find_function(entry_suffix)?;
     let (mut processor, prepared) = runner.prepare_starknet_context(
         function,
         vec![],
@@ -271,11 +267,26 @@ pub fn run_casm(
         bytecode.push(word.parse().map_err(|_| anyhow!("bad word {word}"))?);
     }
     bytecode.extend(footer);
-    let prepared = cairo_lang_runner::PreparedStarknetContext {
-        hints_dict,
-        bytecode,
-        builtins: prepared.builtins,
-    };
+    let prepared = PreparedStarknetContext { hints_dict, bytecode, builtins: prepared.builtins };
+    Ok((processor, prepared, header_len))
+}
+
+/// Runs `casm` in place of the program upstream compiles from `program`, behind the same entry
+/// header and footer, with at most `max_steps` VM steps.
+pub fn run_casm(
+    program: &Program,
+    entry_suffix: &str,
+    casm: &CasmProgram,
+    max_steps: usize,
+) -> Result<CasmRun> {
+    let runner = SierraCasmRunner::new(
+        program.clone(),
+        Some(MetadataComputationConfig::default()),
+        OrderedHashMap::default(),
+        None,
+    )?;
+    let function = runner.find_function(entry_suffix)?;
+    let (mut processor, prepared, _) = prepare_casm(&runner, function, program, casm, max_steps)?;
     // A forged frame can make the runner's result reader panic; that is an outcome, not a crash,
     // so the panic message is silenced for the duration of the run.
     let hook = std::panic::take_hook();
