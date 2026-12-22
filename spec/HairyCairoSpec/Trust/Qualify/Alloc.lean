@@ -1,37 +1,33 @@
-import HairyCairoSpec.Trust.Model
+import HairyCairoSpec.Trust.Allocator
 
-/-! # Mirror: the minimal allocation statement (`alloc.segments`, issue #44)
+/-! # The minimal allocation statement (`alloc.segments`, issue #44)
 
-The allocator contract lives on branch `codex/segment-ownership` as
-`HairyCairoSpec.Trust.AllocatorContract` (`spec/HairyCairoSpec/Trust/Allocator.lean`,
-sha256 `55fcb4ed1c4f2cd9f57355e78b620c24b4ac3366f27139af71df4b1096ee506d`
-at `1d8caefa`), a 13-field structure over a trace. Five fields describe the
-runner layout (`origin`, `image`, `frame`, `registers`, `bounded`); the
-other eight are the allocation statement proper. `AllocMinimal` restates
-those eight over an abstract trace, so that the statement can be qualified
-without the ownership types:
+`AllocatorContract` (`Trust/Allocator.lean`) is a 13-field structure over a
+trace. Five fields describe the runner layout (`origin`, `image`, `frame`,
+`registers`, `bounded`); the other eight are the allocation statement proper.
+`AllocMinimal` states those eight over an abstract trace, without the
+ownership types, and `allocMinimal_of_contract` proves that the contract
+implies it:
 
-| `AllocatorContract` | `AllocMinimal` |
-| --- | --- |
-| `floor` | `floor_lt` |
-| `complete` | `complete` (`Hinted k` for `(tr k).pc = base + site.pc`) |
-| `exact` | `exact` (`Made k s` for `AllocSite.Hit`) |
-| `above` | `above` |
-| `below` | `below` |
-| `fresh` (`Untouched`) | `fresh` (`Reads k c` for an access of step `k`) |
-| `disjoint` | `disjoint` |
-| `cover` | `cover` |
+| `AllocatorContract` | `AllocMinimal` | instance |
+| --- | --- | --- |
+| `floor` | `floor_lt` | `R.floor` |
+| `complete` | `complete` | `Hinted k`: step `k` is at an allocation site |
+| `exact` | `exact` | `Made k s`: a site's hint made `s`; `Maker k`: step `k` is at a maker |
+| `above` | `above` | |
+| `below` | `below` | |
+| `fresh` (`Untouched`) | `fresh` | `Reads k c`: step `k` accesses `c` |
+| `disjoint` | `disjoint` | |
+| `cover` | `cover` | |
 
-**Nothing is claimed.** The cairo-vm-lean model at `3872c12d` has no
-`AllocSegment` hint, so no model theorem implies this statement; it is
-qualified, if at all, by the stage-3 runtime check (fresh segment indices,
-disjoint after relocation, relocated end below `2^64`).
+A maker is a dictionary, system-call or cheatcode hint of the artifact, which
+may allocate too.
 
-**Older than the merged contract.** `AllocatorContract` now also takes the
-artifact's makers (dictionary, system-call and cheatcode hints), and its `exact`
-admits an allocation at one of them. `AllocMinimal.exact` still describes the
-version pinned above, so it is stronger than the merged field for programs with
-makers.
+**No model theorem.** The cairo-vm-lean model at `3872c12d` has no
+`AllocSegment` hint, so nothing there implies this statement. It stays a
+trusted premise. The runtime checks `segments_disjoint` and
+`segment_allocations` test the fields `disjoint`, `above`, `below` and part of
+`complete` on the tested runs only.
 -/
 
 namespace HairyCairoSpec.Trust
@@ -52,16 +48,17 @@ def AllocSeg.Apart (s t : AllocSeg) : Prop := ∀ c, s.Has c → t.Has c → Fal
 
 /-- **Minimal allocation statement** over a trace of `n` steps: `Reads k c`
 (step `k` reads cell `c`), `Hinted k` (step `k` is at an allocation hint),
-`Made k s` (that hint's destination holds `s.base`, with the hinted size),
+`Maker k` (step `k` is at another hint that may allocate), `Made k s` (that
+step's allocation hint has `s.base` in its destination, with the hinted size),
 and the allocations `(step, segment)`. -/
-structure AllocMinimal (n floor : Nat) (Reads : Nat → Nat → Prop) (Hinted : Nat → Prop)
+structure AllocMinimal (n floor : Nat) (Reads : Nat → Nat → Prop) (Hinted Maker : Nat → Prop)
     (Made : Nat → AllocSeg → Prop) (allocs : List (Nat × AllocSeg)) : Prop where
   /-- The heap floor is a real address. -/
   floor_lt : floor < 2 ^ 64
   /-- Every hinted step allocates. -/
   complete : ∀ k, k < n → Hinted k → ∃ a ∈ allocs, a.1 = k ∧ Made k a.2
-  /-- Every allocation is made by a hinted step. -/
-  exact : ∀ a ∈ allocs, a.1 < n ∧ Hinted a.1 ∧ Made a.1 a.2
+  /-- Every allocation is made by a hinted step or at a maker. -/
+  exact : ∀ a ∈ allocs, a.1 < n ∧ (Hinted a.1 ∧ Made a.1 a.2 ∨ Maker a.1)
   /-- Allocations are heap segments. -/
   above : ∀ a ∈ allocs, floor ≤ a.2.base ∧ a.2.base ≤ a.2.stop
   /-- Allocations are relocated below `2^64`. -/
@@ -74,8 +71,8 @@ structure AllocMinimal (n floor : Nat) (Reads : Nat → Nat → Prop) (Hinted : 
   cover : ∀ k, k < n → ∀ c, Reads k c → floor ≤ c → ∃ a ∈ allocs, a.2.Has c
 
 /-- The statement is not contradictory: a trace with no steps satisfies it. -/
-theorem allocMinimal_empty (Reads : Nat → Nat → Prop) (Hinted : Nat → Prop)
-    (Made : Nat → AllocSeg → Prop) : AllocMinimal 0 0 Reads Hinted Made [] where
+theorem allocMinimal_empty (Reads : Nat → Nat → Prop) (Hinted Maker : Nat → Prop)
+    (Made : Nat → AllocSeg → Prop) : AllocMinimal 0 0 Reads Hinted Maker Made [] where
   floor_lt := by decide
   complete := fun _ h => absurd h (Nat.not_lt_zero _)
   exact := fun _ h => by cases h
@@ -84,5 +81,60 @@ theorem allocMinimal_empty (Reads : Nat → Nat → Prop) (Hinted : Nat → Prop
   fresh := fun _ h => by cases h
   disjoint := List.Pairwise.nil
   cover := fun _ h => absurd h (Nat.not_lt_zero _)
+
+section Contract
+
+open HairyCairoSpec.Casm HairyCairoSpec.Refine.Ownership
+
+/-- An allocation of the contract as a pair (step, segment). -/
+def Allocation.minimal (a : Allocation) : Nat × AllocSeg := (a.step, ⟨a.seg.base, a.seg.stop⟩)
+
+theorem has_minimal (a : Allocation) (c : Nat) :
+    a.minimal.2.Has c ↔ a.seg.has c = true := by
+  simp only [Allocation.minimal, AllocSeg.Has, Segment.has, Bool.and_eq_true, decide_eq_true_eq]
+
+/-- **The declared contract gives the minimal statement**, makers included. -/
+theorem allocMinimal_of_contract {R : Relocation} {base : Nat} {ws : List Int}
+    {sites : List AllocSite} {makers : List Nat} {m : Memory} {tr : Nat → Registers} {n : Nat}
+    {allocs : List Allocation} (h : AllocatorContract R base ws sites makers m tr n allocs) :
+    AllocMinimal n R.floor (fun k c => Accesses m (tr k) c)
+      (fun k => ∃ site ∈ sites, (tr k).pc = base + site.pc)
+      (fun k => ∃ o ∈ makers, (tr k).pc = base + o)
+      (fun k s => ∃ site ∈ sites, site.Hit base m (tr k) ⟨k, ⟨s.base, s.stop⟩⟩)
+      (allocs.map Allocation.minimal) where
+  floor_lt := h.floor
+  complete := by
+    rintro k hk ⟨site, mem, pc⟩
+    obtain ⟨a, ha, rfl, hit⟩ := h.complete k hk site mem pc
+    exact ⟨a.minimal, List.mem_map_of_mem ha, rfl, site, mem, hit⟩
+  exact := by
+    intro x hx
+    obtain ⟨a, ha, rfl⟩ := List.mem_map.mp hx
+    obtain ⟨lt, made⟩ := h.exact a ha
+    refine ⟨lt, made.imp ?_ id⟩
+    rintro ⟨site, mem, hit⟩
+    exact ⟨⟨site, mem, hit.1⟩, site, mem, hit⟩
+  above := by
+    intro x hx
+    obtain ⟨a, ha, rfl⟩ := List.mem_map.mp hx
+    exact h.above a ha
+  below := by
+    intro x hx
+    obtain ⟨a, ha, rfl⟩ := List.mem_map.mp hx
+    exact h.below a ha
+  fresh := by
+    intro x hx k lt c acc has
+    obtain ⟨a, ha, rfl⟩ := List.mem_map.mp hx
+    exact h.no_early ha ((has_minimal a c).mp has) lt acc
+  disjoint := by
+    rw [List.pairwise_map]
+    exact h.disjoint.imp fun {a b} apart c l r =>
+      apart c ((has_minimal a c).mp l) ((has_minimal b c).mp r)
+  cover := by
+    intro k hk c acc le
+    obtain ⟨a, ha, has⟩ := h.cover k hk c acc le
+    exact ⟨a.minimal, List.mem_map_of_mem ha, (has_minimal a c).mpr has⟩
+
+end Contract
 
 end HairyCairoSpec.Trust

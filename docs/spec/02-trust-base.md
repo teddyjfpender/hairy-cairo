@@ -951,19 +951,17 @@ per version and change neither the default nor the qualified view. The
 121 `missing bridge` lines belong to no version and are open in every
 view.
 
-**Cross-branch mirrors.** Contracts that other branches owned are
-restated field for field in self-contained files with the sha256 of the
-source at that time. The branches are merged now, but the mirrors are not
-yet replaced by the real contracts, so no theorem links these reductions
-to the declared ids. The gas branch and this one both name
-`runtime.builtin_costs`; the id declared here is `BuiltinCosts`:
+**Cross-branch mirrors.** While the contracts lived on separate branches,
+`Trust/Qualify/` restated them. The restatements are gone: each theorem
+below is about the declared contract itself.
 
-| Contract (branch, file, sha256 prefix) | Mirror | Proved here |
+| Contract | File | Proved |
 |---|---|---|
-| `RcSegment` (`codex/range-check-invariant`, `Refine/RcSegment.lean`, `5a9eb8bd`) | [`Qualify/RangeCheck.lean`](../../spec/HairyCairoSpec/Trust/Qualify/RangeCheck.lean) `RcSegmentMirror` | `rc_of_valid`: the 128-bit model rule over `n` rows below `2^64` gives the segment to `start + n`; `le` is free |
-| `STARKNET-SYSCALL-GAS-HOST` (`codex/gas-composition`, `Gas/Host.lean`, `10a02409`) | [`Qualify/Syscall.lean`](../../spec/HairyCairoSpec/Trust/Qualify/Syscall.lean) `SyscallGasHostMirror` | `host_of_gas_on`, `host_of_gas`: `SyscallGas` implies the host contract on the logged requests (implication, not equivalence) |
-| `runtime.builtin_costs` (`codex/gas-composition`, `Gas/Compose.lean`, `ba81c9b1`) | [`Qualify/Footer.lean`](../../spec/HairyCairoSpec/Trust/Qualify/Footer.lean) `BuiltinCostsPinned`, `Footer` | `pinned_of_costs`: the declared `BuiltinCosts` implies the gas branch's statement; `costs_iff`: the difference is only that the pointer word is present. With `ProgramTail`: `price_lt`, `footer_pointer`, `footer_ret` |
-| `alloc.segments` (`codex/segment-ownership`, `Trust/Allocator.lean`, `55fcb4ed`) | [`Qualify/Alloc.lean`](../../spec/HairyCairoSpec/Trust/Qualify/Alloc.lean) `AllocMinimal` | statement only (the eight allocation fields of the 13, at that commit); the merged contract also admits allocations made at a maker, which the mirror does not; the model has no `AllocSegment` hint, so nothing is claimed |
+| `Refine.RcSegment` (premise of the range-check theorems) | [`Qualify/RangeCheck.lean`](../../spec/HairyCairoSpec/Trust/Qualify/RangeCheck.lean) | `rc_of_valid`: the 128-bit model rule over `n` rows below `2^64` gives the segment to `start + n`; `le` is free |
+| `starknet_os.syscall_gas` (`Gas.SyscallGasHost`) | [`Qualify/Syscall.lean`](../../spec/HairyCairoSpec/Trust/Qualify/Syscall.lean) | `syscallGasHost_of_gas`: `Trust.SyscallGas` at the System pointer of every reached invocation gives the host contract. An implication, not an equivalence |
+| `runtime.builtin_costs` (`Trust.BuiltinCosts`) | [`Qualify/Footer.lean`](../../spec/HairyCairoSpec/Trust/Qualify/Footer.lean) | `tokenSum_le_cap`: the run's priced token wallet is at most the sum the gas composition checks. `costs_iff`: the contract is the price bound and the presence of the pointer word. With `ProgramTail`: `price_lt`, `footer_pointer`, `footer_ret` |
+| `alloc.segments` (`Trust.AllocatorContract`) | [`Qualify/Alloc.lean`](../../spec/HairyCairoSpec/Trust/Qualify/Alloc.lean) | `allocMinimal_of_contract`: the contract implies its eight allocation fields over an abstract trace, makers included. The model has no `AllocSegment` hint, so no model theorem implies them |
+| `runtime.segment_arena_gas` (`Gas.ArenaHost`) | [`Qualify/Arena.lean`](../../spec/HairyCairoSpec/Trust/Qualify/Arena.lean) | `arenaFresh_of_valid`: with the counter bounds, a validated table gives `Trust.ArenaFresh` |
 
 Minimisation findings:
 
@@ -998,8 +996,8 @@ as shared vocabulary. `syscall_contract` proves
 once both are assumed. In the merged policy the id
 `starknet_os.syscall_gas` is declared once, bound to the gas composition's
 `Gas.SyscallGasHost` (see the opt-in table above and
-STARKNET-SYSCALL-GAS-HOST below); no lemma relating `Trust.SyscallGas`
-to `Gas.SyscallGasHost` is proved yet.
+STARKNET-SYSCALL-GAS-HOST below); `syscallGasHost_of_gas` relates the
+two.
 
 Dictionary, price and returned-block contracts are stated in
 [`Trust/Runtime.lean`](../../spec/HairyCairoSpec/Trust/Runtime.lean). The

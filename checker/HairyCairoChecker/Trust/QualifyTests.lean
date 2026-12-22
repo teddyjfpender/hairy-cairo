@@ -12,7 +12,7 @@ Kernel-checked evaluations of `segmentValidB` on small dense images:
   of equal inputs and different outputs, a cell equal to `2^96`, a wrong
   AddMod result, an AddMod header that announces a second gate the segment
   does not contain, and a segment extending past the image are refused.
-* **Mirror.** The 128-bit rule of `rc_of_valid` refuses `2^128`.
+* **Range check.** The 128-bit rule of `rc_of_valid` refuses `2^128`.
 -/
 
 namespace HairyCairoChecker.V1.QualifyTests

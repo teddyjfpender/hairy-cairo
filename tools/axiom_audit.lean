@@ -192,4 +192,7 @@ explicitly so that its axioms appear in the log next to the totals. -/
 #print axioms HairyCairoChecker.Gas.Compose.arena_of_dict
 #print axioms HairyCairoChecker.Gas.Compose.Composed.arena_of_access
 #print axioms HairyCairoSpec.Trust.arenaFresh_of_valid
+#print axioms HairyCairoSpec.Trust.rc_of_valid
+#print axioms HairyCairoSpec.Trust.syscallGasHost_of_gas
+#print axioms HairyCairoSpec.Trust.allocMinimal_of_contract
 #print axioms HairyCairoChecker.Gas.Tariff.Tariffed.squashed
