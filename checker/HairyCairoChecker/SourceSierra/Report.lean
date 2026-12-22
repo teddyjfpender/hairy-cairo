@@ -1,0 +1,74 @@
+import HairyCairoChecker.SourceSierra.Check
+import HairyCairoChecker.Gas.Solve
+
+/-!
+# The report of `hc-check source-sierra`
+
+Finds the Sierra function of each source function by its debug name, runs `check`, and describes the
+result. The names only suggest a table. `Validated` holds for the printed table, so a reader compares
+the names there. See docs/spec/24-source-to-sierra.md.
+-/
+
+namespace HairyCairoChecker.V1.SourceSierra
+
+open HairyCairoSpec
+open Lean (Json)
+
+/-- The debug names of the declared functions, in the order of `Sierra.funcs`. -/
+def debugNames (j : Json) : Except String (List String) := do
+  let fs ← j.getObjVal? "funcs"
+  let fs ← fs.getArr?
+  fs.toList.mapM fun f => do
+    return ((← f.getObjVal? "id").getObjVal? "debug_name" >>= (·.getStr?)).toOption.getD ""
+
+/-- The last part of a path, for a function outside the corelib. -/
+def shortName (path : String) : Option String :=
+  match path.splitOn "::" with
+  | "core" :: _ => none
+  | parts => parts.getLast?
+
+/-- The Sierra function of each source function: the only one with its name. -/
+def tableOf (names debug : List String) : List (Nat × Nat) :=
+  names.zipIdx.filterMap fun (x, e) =>
+    match debug.zipIdx.filter fun d => shortName d.1 == some x with
+    | [(_, k)] => some (e, k)
+    | _ => none
+
+/-- An accepted program with everything that its claim names. -/
+structure Accepted (src : ByteArray) where
+  /-- The Sierra program. -/
+  p : V1.Sierra
+  /-- Gas amounts. They are zero without a gas counter. -/
+  md : Meta
+  /-- How results are read. -/
+  mode : Semantic.Mode
+  /-- Source and Sierra positions of the functions. -/
+  table : List (Nat × Nat)
+  /-- The claim. -/
+  valid : Validated p md mode src table
+
+/-- Checks a file against an unmetered Sierra program. The exact policy is tried first. A program
+that can panic needs the one for panic results. -/
+def accept (src : ByteArray) (sierra : Json) : Except String (Accepted src) := do
+  let p ← V1.Sierra.parse sierra
+  let md : Meta := { gas := ← Gas.amountRows p (fun _ => pure 0) }
+  let (names, _) ← match Cairo.readFile src with
+    | .ok r => .ok r
+    | .error e => .error s!"the source reader refuses the file: {repr e}"
+  let table := tableOf names (← debugNames sierra)
+  let run := fun mode => (check p md mode src table table).map fun ⟨v⟩ =>
+    (⟨p, md, mode, table, v⟩ : Accepted src)
+  match run .deterministic with
+  | .ok a => .ok a
+  | .error exact => match run .family with
+    | .ok a => .ok a
+    | .error e => .error s!"{e} (exact policy: {exact})"
+
+/-- The report. -/
+def Accepted.json {src : ByteArray} (a : Accepted src) : Json :=
+  Json.mkObj [("result", .str "accepted"),
+    ("claim", .str "HairyCairoChecker.V1.SourceSierra.Validated"),
+    ("policy", .str (match a.mode with | .deterministic => "exact" | .family => "panic-results")),
+    ("table", .arr (a.table.map fun (e, k) => Json.arr #[.num e, .num k]).toArray)]
+
+end HairyCairoChecker.V1.SourceSierra

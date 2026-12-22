@@ -1,0 +1,155 @@
+import HairyCairoChecker.SourceSierra.Recorded
+import HairyCairoChecker.Target.Pass
+import HairyCairoSpec.Cairo.Cells
+import HairyCairoSpec.Cairo.Reader
+
+/-!
+# What an accepted check says
+
+`Follows` is the statement of the source-to-Sierra validator: every accepted Sierra run of every
+entry shows the ending that the source text has for the same arguments. It starts from the bytes of
+the file and speaks about every context, so about every address and hint that a prover may choose.
+`Link` fixes which Sierra call belongs to a source call, and `Reads` how results are compared.
+
+These definitions are trusted. They are the same for every program.
+See docs/spec/24-source-to-sierra.md.
+-/
+
+namespace HairyCairoChecker.V1.SourceSierra
+
+open HairyCairoSpec HairyCairoSpec.Source
+open HairyCairoSpec.Cairo (Observation SourceInput)
+open HairyCairoChecker.V1.Target (Input isRc isGas wrapped returned gasLeft widths)
+
+/-! ## The source side -/
+
+/-- A source call with a base for the range-check segment. -/
+abbrev Call (src : ByteArray) := SourceInput src .unmetered × { rc : Nat // rc < 2 ^ 63 }
+
+/-- The function that a call names. A call of an unknown function does not occur in `SourceInput`. -/
+def declOf (src : ByteArray) (i : Cairo.Invocation) : Cairo.Decl :=
+  match Cairo.read src with
+  | .ok P => (P[i.entry]?).getD ⟨[], [], .unit, .lit .unit, false, false⟩
+  | .error _ => ⟨[], [], .unit, .lit .unit, false, false⟩
+
+/-- The cells of each argument, in the order of the Sierra signature. -/
+def userArgs (d : Cairo.Decl) (i : Cairo.Invocation) : List (List Felt) :=
+  ((d.args ++ d.refs).zip (i.args ++ i.refs)).map fun x => x.1.cells x.2
+
+/-- An ending of the source as an outcome of the platform. -/
+def shown (d : Cairo.Decl) (o : Observation) : EndToEnd.Outcome :=
+  ⟨o.ending.fold d .returned .panicked (.refused []) .diverged, o.gas⟩
+
+/-- **The source side of the claim.** Only the bytes `src` occur in it. -/
+def source (src : ByteArray) : Semantics ByteArray (Call src) EndToEnd.Outcome :=
+  ((Cairo.meaning src .unmetered .free).comap Prod.fst).through fun j o => shown (declOf src j.1.1) o
+
+/-! ## Which Sierra call belongs to a source call -/
+
+/-- **The Sierra call of each source call.** The table gives positions of functions in both files. It
+is printed with the claim and compared with the names in the files. -/
+structure Link (p : Sierra) (src : ByteArray) (table : List (Nat × Nat)) where
+  /-- The Sierra call. -/
+  place : Call src → Input p
+  /-- It calls the function that the table gives. -/
+  entry : ∀ j, ∃ k, table.lookup j.1.1.entry = some k ∧ p.funcs[k]? = some (place j).f
+  /-- With the same base. -/
+  base : ∀ j, (place j).rc = j.2.1
+  /-- With exactly the source arguments. `Input.placed` fixes the others. -/
+  args : ∀ j, (((place j).f.params.map Prod.snd).zip (place j).args).filterMap
+      (fun x => if isRc p x.1 then none else some x.2) = userArgs (declOf src j.1.1) j.1.1
+
+private theorem same_args {p : Sierra} : ∀ {ts : List Nat} {as bs : List Sierra.Value},
+    as.length = ts.length → bs.length = ts.length →
+    (∀ (k t : Nat), ts[k]? = some t → isRc p t = true → as[k]? = bs[k]?) →
+    (ts.zip as).filterMap (fun x => if isRc p x.1 then none else some x.2) =
+      (ts.zip bs).filterMap (fun x => if isRc p x.1 then none else some x.2) → as = bs
+  | [], [], [], _, _, _, _ => rfl
+  | _ :: _, [], _, h, _, _, _ | _ :: _, _, [], _, h, _, _ => by cases h
+  | [], _ :: _, _, h, _, _, _ | [], _, _ :: _, _, h, _, _ => by cases h
+  | t :: ts, a :: as, b :: bs, ha, hb, rc, e => by
+    simp only [List.length_cons, Nat.add_right_cancel_iff] at ha hb
+    have tail := fun k u h => rc (k + 1) u h
+    simp only [List.getElem?_cons_succ] at tail
+    simp only [List.zip_cons_cons, List.filterMap_cons] at e
+    by_cases q : isRc p t = true
+    · simp only [q, ite_true] at e
+      rw [Option.some.inj (rc 0 t rfl q), same_args ha hb tail e]
+    · simp only [q, Bool.false_eq_true, ite_false, List.cons.injEq] at e
+      rw [e.1, same_args ha hb tail e.2]
+
+/-- **The table leaves no choice**: two links place every call in the same way. -/
+theorem Link.only {p : Sierra} {src : ByteArray} {table : List (Nat × Nat)} (L M : Link p src table)
+    (j : Call src) : (L.place j).f = (M.place j).f ∧ (L.place j).args = (M.place j).args := by
+  obtain ⟨k, a, b⟩ := L.entry j
+  obtain ⟨l, c, d⟩ := M.entry j
+  cases a.symm.trans c
+  have f := Option.some.inj (b.symm.trans d)
+  refine ⟨f, ?_⟩
+  have long : ∀ N : Link p src table, (N.place j).args.length =
+      ((N.place j).f.params.map Prod.snd).length := fun N => by
+    obtain ⟨ins, dom, typed⟩ := (N.place j).typed
+    have := Refine.mapM_length dom
+    rw [typed.length, this, List.length_map]
+  have la := long L
+  have eq := (L.args j).trans (M.args j).symm
+  have pl := (L.place j).placed
+  rw [f] at la eq pl
+  refine same_args la (long M) (fun k t h q => ?_) eq
+  rw [pl k t h q, (M.place j).placed k t h q, L.base, M.base]
+
+/-! ## How results are compared -/
+
+/-- The selector of a panic result. It is 0 for a function that has no such result. -/
+def selector (p : Sierra) (mode : Semantic.Mode) (f : SFunc) (vs : List Sierra.Value) : Felt :=
+  match f.rets.getLast?, vs.getLast? with
+  | some t, some v => if (wrapped p mode f t).isSome then v.headD 0 else 0
+  | _, _ => 0
+
+/-- The last two cells point at an array in memory with exactly these words. -/
+def PanicWords (heap : Sierra.Heap) (cells : List Felt) (words : List Felt) : Prop :=
+  ∃ front a b, cells = front ++ [a, b] ∧ b = a + Felt.ofNat' words.length ∧
+    ∀ k x, words[k]? = some x → heap ((a.val + k) % PRIME) = some x
+
+/-- **The Sierra results show this outcome.** A return is compared cell by cell. A panic is compared
+by its selector and, when the run records its appends, by every word of its data. -/
+inductive Reads (full : Prop) (p : Sierra) (mode : Semantic.Mode) (f : SFunc) (heap : Sierra.Heap)
+    (vs : List Sierra.Value) : EndToEnd.Outcome → Prop where
+  /-- A return. -/
+  | returned : selector p mode f vs = 0 →
+      Reads full p mode f heap vs ⟨.returned (returned p mode f vs), gasLeft p f vs⟩
+  /-- A panic. Only the policy for panic results can read it. -/
+  | panicked {words : List Felt} {gas : Nat} : mode = .family → selector p mode f vs = 1 →
+      (full → PanicWords heap vs.flatten words) →
+      Reads full p mode f heap vs ⟨.panicked words, gas⟩
+
+/-- **The statement of the validator.** Every accepted Sierra run of every entry shows a behaviour of
+the source. `full` limits the claim to runs that have their appends in memory, and adds the exact
+words of a panic. -/
+def Follows (full : Prop) (p : Sierra) (md : Meta) (mode : Semantic.Mode) (src : ByteArray)
+    {table : List (Nat × Nat)} (L : Link p src table) : Prop :=
+  ∀ (j : Call src) (H : Sierra.RunContext) (vs : List Sierra.Value),
+    Refine.Returns (recorded full p md) H (L.place j).f.entry
+      (Refine.Env.ofList ((L.place j).f.params.map Prod.fst) (L.place j).args) vs →
+    vs.map List.length = widths p (L.place j).f ∧
+    ∃ o, (source src).possible src j o ∧ Reads full p mode (L.place j).f H.heap vs o
+
+/-- The return type of an entry can be read: an ordinary result, or a panic result at the end. -/
+def readable (p : Sierra) (mode : Semantic.Mode) (f : SFunc) : Bool :=
+  match mode with
+  | .deterministic => true
+  | .family => match AutomaticOutcome.declaredPost p f with
+    | some (.ordinary _) => true
+    | some (.result id _ _) => f.rets.getLast? == some id
+    | _ => false
+
+/-- **What an accepted check gives.** -/
+structure Validated (p : Sierra) (md : Meta) (mode : Semantic.Mode) (src : ByteArray)
+    (table : List (Nat × Nat)) : Prop where
+  /-- The source has an entry that can be called. -/
+  inhabited : Nonempty (Call src)
+  /-- Every source call has its Sierra call, and every Sierra run of it shows the source. -/
+  follows : ∃ L : Link p src table, (∀ full, Follows full p md mode src L) ∧
+    ∀ j, readable p mode (L.place j).f = true
+
+end HairyCairoChecker.V1.SourceSierra
