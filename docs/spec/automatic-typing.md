@@ -1023,18 +1023,17 @@ last two columns include only programs with one of these proofs.
 
 | Release and route | Unique raw | Exact family | No proof | Functions | Statements |
 | --- | ---: | ---: | ---: | ---: | ---: |
-| 2.19.6 reference | 13 | 17 | 70 | 132 of 650 | 3,653 of 26,612 |
-| 2.19.6 native | 12 | 18 | 70 | 131 of 649 | 4,106 of 27,050 |
+| 2.19.6 reference | 13 | 26 | 61 | 208 of 650 | 6,006 of 26,612 |
+| 2.19.6 native | 12 | 27 | 61 | 207 of 649 | 6,443 of 27,050 |
 | 2.22.0 reference | 13 | 26 | 61 | 208 of 650 | 6,006 of 26,441 |
 | 2.22.0 native | 12 | 27 | 61 | 207 of 649 | 6,443 of 26,907 |
 
-The same 39 files qualify on both 2.22.0 routes. Of the 26 reference families,
+The same 39 files qualify on all four configurations. Of the 26 reference families,
 `u256_inv_mod` is accepted through the type-driven layout and nine through the
 [book of all functions](#loops-and-recursive-functions). The runs of these ten are
 constructed, one for each entry, because they have no hand-written profile. If a
 run does not fit the layout, the constructor retries it with less gas, so some
-runs follow the out-of-gas path. The 2.19.6 rows are older measurements, from
-before the book. Native
+runs follow the out-of-gas path. Native
 `u512_divmod` inlines the product, tests both divisor limbs and has
 a panic helper. It needs the exact-family policy. The [native controls](../../tools/check_native_wide_division.lean)
 check that branch, nonzero propagation, all nine verifier links and

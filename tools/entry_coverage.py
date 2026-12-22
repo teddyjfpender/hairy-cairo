@@ -19,8 +19,8 @@ from typed_image import Deterministic
 # Each digest binds every case name, complete installed receipt, assignment
 # bytes, counts and independent trial digest. Reference-only CI uses the same pin.
 PINS = {
-    "2.19.6": {"reference": "33a1689daf7c4ea005496f70a8f582c9273fcc190dd9a36f55f5279f1c14585f",
-               "native": "dcef62bd7ebb360dbf53293600d3d840cae56884dbd545197a05ec6643b15bb3"},
+    "2.19.6": {"reference": "c42f391f1cc637d9426e343ad5a86d0ffabbf5342538637a5ef21045e6375c7f",
+               "native": "04acdbab0b38756673d4917c3b2c1e534c7df01a309d157ff38356c66e2e32e2"},
     "2.22.0": {"reference": "fb3ffcf388a7a97af52994f06b7a0521ee1223b367a1a7fe154e266bcfcd2948",
                "native": "3bbeffc81a2c9362b6f5367252df518f4e16a0468d734abb8b1503704c6ed1f7"},
 }
@@ -29,8 +29,8 @@ PINS = {
 # Bind the separate, trial-free construction to every artifact and function.
 CONSTRUCTED = {
     "2.19.6": {
-        "reference": "422a6cfa5499c4457567edc79defde461677d644a9e3d459f5597c074fa39048",
-        "native": "2197be8c8d092ddbf3ebd0bd23c39a2f42154b11ad1f0c078e52d1394484dff7"
+        "reference": "f9e46b641af0d94fb7d2703739c849684b7716fa4eefc2b46e349c3df859234c",
+        "native": "95fc92f48525513413fe485b138b2797eac6bae401434796f52762d61db428d0"
     },
     "2.22.0": {
         "reference": "0db3e002e0465be3491a0a92b5015e37793269ff0454716f687483516dca85d2",
