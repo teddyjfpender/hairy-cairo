@@ -98,6 +98,7 @@ import HairyCairoSpec.Refine.OwnershipArray
 import HairyCairoSpec.Refine.OwnershipComposed
 import HairyCairoSpec.Refine.OwnershipAbstract
 import HairyCairoSpec.Refine.WriteOnce
+import HairyCairoSpec.Refine.Contents
 import HairyCairoSpec.Refine.ArenaCheck
 import HairyCairoSpec.Refine.ArenaLog
 import HairyCairoSpec.Refine.DictFlow

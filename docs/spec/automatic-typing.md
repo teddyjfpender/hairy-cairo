@@ -725,7 +725,10 @@ The second row is the gap. The accepted levels also say that a return exists in
 every heap. With recorded stores that is false, because most heaps do not hold
 what the program stores.
 
-**What can hold.** `Selects` says that in each admitted context nothing is
+**What can hold.** The planned main standard is
+[exact contents](#exact-contents-values-without-addresses). `Selects` is the
+earlier form of its soundness half and will be restated over it, not kept beside
+it. `Selects` says that in each admitted context nothing is
 ill-typed and every return renders one outcome. It does not say that a return
 exists. `Selects.of_exact` derives it from an exact claim, and
 `Selects.machine` applies it to a qualifying machine run of an accepted
@@ -752,6 +755,54 @@ the recorded meaning, so that the contents can be used to exclude it.
 A program that uses arrays may still have an accepted level if no result or
 branch depends on a cell it read. `array_len` alone reads no cell, but its result
 is the difference of two pointers, which has no `u32` bound without premise 3.
+
+### Exact contents: values without addresses
+
+**Status: definitions only.** Issue 62 makes exact contents the main typing
+standard. It will say that every accepted run returns cells which, read at their
+declared types, are the one result of the address-free program, and that an
+accepted run exists. Neither half is stated or proved yet. No receipt, label or
+gate row uses what follows.
+
+[`Contents.lean`](../../spec/HairyCairoSpec/Refine/Contents.lean) defines the
+values and the reading. [`Declared.lean`](../../checker/HairyCairoChecker/SierraCasm/Declared.lean)
+computes the declared types from the Sierra type declarations, and from nothing
+else.
+
+| Declared type | Value |
+|---|---|
+| `felt252`, integers, `BoundedInt`, `bytes31`, addresses, class hashes, gas | A number in the declared range |
+| Struct, tuple, unit | Its members |
+| Enum with any number of variants, `bool` | The variant and its payload. Padding must be zero |
+| `Box<T>`, `Array<T>` | The contents, never the address |
+| `Snapshot<T>` | The same as `T` |
+| `NonZero<T>` | The same as `T`, with some cell not zero |
+| Builtin and system pointers | How many cells the pointer moved since the call started |
+
+Types may refer to themselves through a box or an array.
+
+| Statement | Theorem |
+|---|---|
+| Cells have at most one value at a type | `Reads.unique` |
+| Two arrays that share cells agree on them, whoever placed them | `Reads.overlap` |
+| An append adds one element, with no freshness premise | `Reads.append` |
+| A type that is not declared as a number never reads as one | `numeric`, `box_refused`, `array_refused`, `cursor_refused` |
+| The executable reader finds exactly these values | `read_sound`, `read_complete` |
+| An accepted signature leaves out no type below it | `reader_closed` |
+
+`Reads.unique`, `Reads.overlap` and `read_complete` need `cap`, the most cells of
+one array, to be below the prime. An array longer than `cap` has no value.
+
+**Not covered.** Nothing reads at a dictionary, `Nullable`, an elliptic-curve
+point or state, a circuit, a hash state, `IntRange`, `qm31`, `BuiltinCosts` or a
+guarantee token. Nor at an array of units, because its two pointers do not give
+its length. `signature` refuses a function whose arguments or results reach an
+uncovered type.
+
+[`check_contents.lean`](../../tools/check_contents.lean) reads small memories,
+including overlapping, cyclic and malformed ones, and runs `signature` on the
+reference Sierra of the 2.22.0 corpus. It can state 616 of 650 function
+signatures. That measures the reader. It proves nothing about those functions.
 
 ## Byte arithmetic with a bitwise segment
 
