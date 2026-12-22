@@ -160,7 +160,7 @@ array operations without compositional ownership evidence. In particular,
 a complete backend receipt may still require a host transition or a
 fresh allocation.
 
-The diagnostic also carries an `ownership` receipt (`hc-check/ownership/v6`).
+The diagnostic also carries an `ownership` receipt (`hc-check/ownership/v7`).
 `verified` is the result of [`Own.verifyProgram`](../../checker/HairyCairoChecker/SierraCasm/OwnershipRun.lean)
 on the accepted program. When it is true, `Own.program_sound` gives every
 live run of `Automatic.Run` a placed ledger of its first heap accesses:

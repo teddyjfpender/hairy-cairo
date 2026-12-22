@@ -25,7 +25,7 @@
     "spec/HairyCairoSpec/Casm/Semantics.lean": "a20c0b6881e4fa0bd81ff96abf4cf16a223fbd9b51e991fbe1ba1b7d399a129b",
     "spec/HairyCairoSpec/Casm/Step.lean": "8a2d074e8b712ab875aeb1028336f8b45fd232127d3d5a3eb21418eca4ceea75",
     "spec/HairyCairoSpec/Felt.lean": "3bba446bd8706d7b07be1fe068f78938e225abec8b5663dc52a60ce87f03814f",
-    "spec/HairyCairoSpec/Refine/ArenaCheck.lean": "7cb3907b5dba2156dbb415def5dbd7a0c1e5e91e6a856e78ea9089286f3443d1",
+    "spec/HairyCairoSpec/Refine/ArenaCheck.lean": "103c02f257fe0cf5a9b15ec1276c7f5604244fea923fc1c8aa155a64940635b6",
     "spec/HairyCairoSpec/Refine/DictFlow.lean": "ff5fc7c71957b3ccb713ba0f1793f9d9519027df9cc584582f18bc80606657cf",
     "spec/HairyCairoSpec/Refine/Ownership.lean": "22e827634f41476d66f1b05239b5142de2ecb2d17012564aea78e2f9e70523d5",
     "spec/HairyCairoSpec/Refine/OwnershipCode.lean": "dbf3b3e2b66159fffff211697709a00fa0ded9c0860a19c88f34da695eb27abc",
@@ -74,7 +74,14 @@
         "external_dictionary",
         "external_squash"
       ],
-      "status": "assumed of the caller, not enforced by this program"
+      "status": "assumed of the caller, not enforced by this program",
+      "assumes": [
+        "field: memory is indexed by field elements",
+        "opened: the first arena record has a table below 2^64 and two zero counters",
+        "accepted: the wrapper's arena check ran to its exit on the returned arena pointer",
+        "real: every arena, dictionary and range-check pointer used and dictionary start is below 2^64",
+        "real: the gas counter of each squash and the range-check cells it consumes are below 2^128"
+      ]
     }
   ]
 }

@@ -19,7 +19,8 @@ premise speaks of an honest allocator. The run proves
 
 It proves nothing else. In particular it does not compare a row's start with
 its own end, so by itself it does not make the starts distinct
-(`Arena.check_alone` in `Refine/ArenaLog.lean`). It does not read the third
+(`alone_run` and `alone_starts` in
+`HairyCairoChecker.SierraCasm.ArenaControls`). It does not read the third
 cell of a row. It says nothing about the first start or the last end.
 -/
 

@@ -436,6 +436,10 @@ class Qualification(unittest.TestCase):
                      dict(modules={**policy["modules"], "spec/HairyCairoSpec/Casm/Access.lean": "0" * 64}),
                      dict(roots=policy["roots"][1:]),
                      dict(contracts=[dict(c, status="proved") for c in policy["contracts"]]),
+                     # The extra bounds of the arena condition cannot be left out.
+                     dict(contracts=[{k: v for k, v in c.items() if k != "assumes"} for c in policy["contracts"]]),
+                     dict(contracts=[dict(c, assumes=c["assumes"][:-1]) if "assumes" in c else c
+                                     for c in policy["contracts"]]),
                      # Each premise keeps its own status: neither text stands for the other.
                      dict(contracts=[dict(c, status=gate.auto.ARENA_STATUS) for c in policy["contracts"]]),
                      dict(contracts=[dict(c, status=gate.auto.CONTRACT_STATUS) for c in policy["contracts"]])):

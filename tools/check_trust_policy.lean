@@ -36,6 +36,14 @@ run_cmd do
     let premise ← IO.ofExcept (c.getObjValAs? String "contract")
     unless roots.contains premise do throwError "{premise} is not a root"
   let env ← getEnv
+  -- The lines of `assumes` name the clauses of the premise, all of them and no other.
+  for c in contracts do
+    if let .ok lines := c.getObjValAs? (List String) "assumes" then
+      let premise ← IO.ofExcept (c.getObjValAs? String "contract")
+      let named := (lines.map fun s => (s.splitOn ":").headD "").eraseDups
+      let clauses := (getStructureFields env premise.toName).toList.map toString
+      unless !clauses.isEmpty && named == clauses do
+        throwError "{premise} has the clauses {clauses}, but `assumes` names {named}"
   let names := roots.map String.toName
   for n in names do
     unless env.contains n do throwError "unknown root {n}"

@@ -19,6 +19,9 @@ Everything hairy-cairo emits is compared against something it does not control.
   compares with the arena check of the trust base.
 * `vm-contracts.json` pins, for each 2.22.0 corpus program and route, the result of checking both
   memory contracts on its run on the Cairo VM (`tools/check_vm_contracts.py`).
+* `dictionary-runs.json` pins, for each 2.22.0 corpus program with a dictionary and each route, the
+  recorded run behind upstream's executable wrapper that meets every premise of the dictionary
+  theorem (`tools/check_dictionary_runs.py`).
 
 ## Native front-end regression checks
 

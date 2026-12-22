@@ -107,6 +107,10 @@ enum Command {
         /// The CASM artifact to run in place of upstream's own lowering of the Sierra.
         #[arg(long)]
         casm: PathBuf,
+        /// Run behind upstream's executable wrapper, with an empty input. The entry must have the
+        /// signature of an executable. For `tools/check_dictionary_runs.py`.
+        #[arg(long)]
+        executable: bool,
         #[arg(short, long)]
         output: PathBuf,
         /// Suffix of the entry function name.
@@ -276,7 +280,7 @@ fn compile_source(
     Ok(())
 }
 
-fn record(input: &Path, casm: &Path, output: &Path, entry: &str) -> Result<()> {
+fn record(input: &Path, casm: &Path, output: &Path, entry: &str, executable: bool) -> Result<()> {
     let artifact: casm::CasmArtifact = serde_json::from_slice(&std::fs::read(casm)?)?;
     let words = run::CasmProgram {
         bytecode: artifact.bytecode,
@@ -287,13 +291,26 @@ fn record(input: &Path, casm: &Path, output: &Path, entry: &str) -> Result<()> {
             .map(|i| (i.pc, i.hints))
             .collect(),
     };
-    let report = vm_run::vm_run(&sierra::read_json(input)?, entry, &words)?;
+    let program = sierra::read_json(input)?;
+    let report = if executable {
+        vm_run::vm_run_executable(&program, entry, &words)?
+    } else {
+        vm_run::vm_run(&program, entry, &words)?
+    };
     write(output, &serde_json::to_string(&report)?)
 }
 
 fn assemble(input: &Path, output: &Path, entry: &str) -> Result<()> {
     let report = wrapper::executable(&sierra::read_json(input)?, entry)?;
     write(output, &(serde_json::to_string_pretty(&report)? + "\n"))
+}
+
+fn class_inputs(source: &Path, output: &Path) -> Result<()> {
+    let input = hc_oracle::backend::Trial::extract_class(&std::fs::read(source)?)?;
+    std::fs::create_dir(output)?;
+    std::fs::write(output.join("input.sierra.json"), input.sierra)?;
+    std::fs::write(output.join("input.entries.json"), serde_json::to_vec(&input.entries)?)?;
+    Ok(())
 }
 
 fn main() -> Result<()> {
@@ -310,12 +327,7 @@ fn main() -> Result<()> {
             let corelib = corelib::resolve(corelib)?;
             lowered::write_dump(&source, &corelib, &output)?;
         }
-        Command::ClassInputs { source, output } => {
-            let input = hc_oracle::backend::Trial::extract_class(&std::fs::read(source)?)?;
-            std::fs::create_dir(&output)?;
-            std::fs::write(output.join("input.sierra.json"), input.sierra)?;
-            std::fs::write(output.join("input.entries.json"), serde_json::to_vec(&input.entries)?)?;
-        }
+        Command::ClassInputs { source, output } => class_inputs(&source, &output)?,
         Command::ClassCasm { source, output } => {
             write(&output, &hc_oracle::backend::recompile_class(&std::fs::read(source)?)?)?;
         }
@@ -342,7 +354,9 @@ fn main() -> Result<()> {
             )?;
             println!("{}", serde_json::to_string_pretty(&report)?);
         }
-        Command::VmRun { sierra, casm, output, entry } => record(&sierra, &casm, &output, &entry)?,
+        Command::VmRun { sierra, casm, executable, output, entry } => {
+            record(&sierra, &casm, &output, &entry, executable)?;
+        }
         Command::Executable { sierra, output, entry } => assemble(&sierra, &output, &entry)?,
         Command::Simulate { sierra: input, entry, args, available_gas, trace } => {
             let report = hc_oracle::simulation::run_budget(

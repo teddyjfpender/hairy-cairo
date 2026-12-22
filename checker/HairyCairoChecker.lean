@@ -55,6 +55,8 @@ import HairyCairoChecker.SierraCasm.OwnershipAdversary
 import HairyCairoChecker.SierraCasm.ArenaControls
 import HairyCairoChecker.SierraCasm.Dictionaries
 import HairyCairoChecker.SierraCasm.DictionaryControls
+import HairyCairoChecker.SierraCasm.DictionaryRun
+import HairyCairoChecker.SierraCasm.VmRecording
 import HairyCairoChecker.SierraCasm.Recorded
 import HairyCairoChecker.SierraCasm.ArrayContents
 import HairyCairoChecker.SierraCasm.ArrayControls

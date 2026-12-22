@@ -12,10 +12,15 @@ follows branches and calls from there. Each `felt252_dict_new`,
 `felt252_dict_squash` of the program must be on the way (`sites`).
 
 `run_sound` is what it gives. Take any halting machine run of such a function
-from the backend theorem. It has a Sierra execution whose arena argument is
-some `p` and whose arena result is some `q`. If the arena condition
-`Trust.ArenaCondition` holds of that execution, every read of every dictionary
-returned the last value the run wrote to that key in that dictionary, or zero.
+from the backend theorem. It is a Sierra execution with some list of
+invocations. Every such list, whoever picks it, has one arena argument `a` and
+one arena result `q`. If the arena condition `Trust.ArenaCondition` holds of
+the list, every read of every dictionary returned the last value the run wrote
+to that key in that dictionary, or zero. `traced_sound` is the second half
+alone, for any execution of the program in any memory.
+
+`DictionaryRun.lean` decides the arena condition, and every other premise, on a
+recorded run of the machine.
 
 What it does not say.
 
@@ -233,7 +238,7 @@ def verify (p : Sierra) (c : Casm) (cert : Cert) (md : Meta) (envs : Array (Opti
 
 variable {p : Sierra} {c : Casm} {cert : Cert} {md : Meta} {envs : Array (Option Env)}
 
-private theorem program_invoke {i : Nat} {sem : Sierra.ExecSem} {args : List Nat} {brs : List (Nat × List Nat)}
+theorem program_invoke {i : Nat} {sem : Sierra.ExecSem} {args : List Nat} {brs : List (Nat × List Nat)}
     (h : program p c cert md envs i = some (.invoke sem args brs)) :
     ∃ sem', meaning p md i = some (.invoke sem' args brs) ∧
       sem = sizedSem (widthsOf (compAt p c cert md envs i)) sem' := by
@@ -258,26 +263,29 @@ private theorem program_bound {i : Nat} {st : PStmt} (h : program p c cert md en
 /-- The operation of each statement in the ledger of a run. -/
 def ops (p : Sierra) (c : Casm) (cert : Cert) (md : Meta) : Nat → Option Op := opAt p c cert md (shapes p)
 
-/-- **Every read of every dictionary of an accepted run.** The premises are
-those of the backend theorem, and `ArenaCondition` for the last conclusion only. -/
-theorem run_sound {r : Report} {f : SFunc} {args : List Refine.Value} {mem : Memory} {base : Nat} {s₀ t : Registers}
-    (accepted : check p c cert md = .ok r) (ok : verify p c cert md r.envs = true) (entry : f ∈ entries p)
+/-- The annotated program behind a machine run, with the widths its code gives the outputs. -/
+def annot (p : Sierra) (c : Casm) (cert : Cert) (md : Meta) (envs : Array (Option Env)) : Annot :=
+  (annotOfF p c cert md envs (frmsOf p c cert md envs)).sized
+
+theorem annot_live : (annot p c cert md envs).Live = (annotOf p c cert md envs).Live := Annot.sized_live _
+
+theorem annot_retPc : (annot p c cert md envs).RetPc = (annotOf p c cert md envs).RetPc := Annot.sized_retPc _
+
+/-- **What a machine run is.** A halting run of an accepted artifact is an execution of the program
+in which each invocation says at which states of the run its arguments and results are read
+(`Annot.seen`), or such an execution that breaks at an ill-typed invocation. -/
+theorem run_seen {r : Report} {f : SFunc} {args : List Refine.Value} {mem : Memory} {base : Nat} {s₀ t : Registers}
+    (accepted : check p c cert md = .ok r) (complete : cert.complete = true)
     (sizes : p.sizesOf (f.params.map (·.2)) = .ok (args.map List.length))
     (run : Automatic.Run p c cert md r f args mem base s₀ t) :
-    (∃ vs es a q, Traced (program p c cert md r.envs) ⟨mem, base + c.bytecode.toList.length⟩ f.entry
-        (Refine.Env.ofList (f.params.map (·.1)) args) vs es ∧
-      (stackRef vs.flatten.length).eval mem t = some vs.flatten ∧
-      toks (slotsOf p (shapes p) (f.params.map (·.2))) args = [(.arena, a)] ∧
-      toks ((propose p c cert md r.envs).ret f.entry) vs = [(.arena, q)] ∧
-      (ArenaCondition (ops p c cert md) mem es a q → Consistent (ops p c cert md) mem es a q)) ∨
-    IllTyped (strictMeaning p md) ⟨mem, base + c.bytecode.toList.length⟩ f.entry
-      (Refine.Env.ofList (f.params.map (·.1)) args) := by
-  simp only [verify, Bool.and_eq_true] at ok
-  obtain ⟨⟨-, complete⟩, ok⟩ := ok
+    ∃ enabled, (∃ vs, Returns ((annot p c cert md r.envs).seen mem enabled base s₀)
+        ⟨mem, base + c.bytecode.toList.length⟩ f.entry (Refine.Env.ofList (f.params.map (·.1)) args) vs ∧
+        (stackRef vs.flatten.length).eval mem t = some vs.flatten) ∨
+      IllTyped ((annot p c cert md r.envs).seen mem enabled base s₀) ⟨mem, base + c.bytecode.toList.length⟩
+        f.entry (Refine.Env.ofList (f.params.map (·.1)) args) := by
   obtain ⟨e, hfe, hpc⟩ := run.entry
   obtain ⟨enabled, N, hrun, hap, hrc⟩ := run.trace
   obtain ⟨hk, hent⟩ := check_kernelC accepted complete
-  have strong := kernelC_strengthens hk
   have hf : f ∈ p.funcs := (List.of_mem_zip hfe).1
   rw [entry_pc hent hfe] at hpc
   have hv := kernelC_valid hk
@@ -289,32 +297,69 @@ theorem run_sound {r : Report} {f : SFunc} {args : List Refine.Value} {mem : Mem
       simp only [entryOkCB, Bool.and_eq_true] at this
       exact this.1) hf sizes run.params
   obtain ⟨fe, hfe', hoff⟩ := entry_frame hlen hentries hf
-  have live : (annotOfF p c cert md r.envs (frmsOf p c cert md r.envs)).sized.Live =
-      (annotOf p c cert md r.envs).Live := Annot.sized_live _
-  have retPc : (annotOfF p c cert md r.envs (frmsOf p c cert md r.envs)).sized.RetPc =
-      (annotOf p c cert md r.envs).RetPc := Annot.sized_retPc _
-  have base' := Annot.soundC (A := (annotOfF p c cert md r.envs (frmsOf p c cert md r.envs)).sized) hv.sized
-    run.loaded (by simpa [Annot.sized, annotOfF, annotOf] using run.bound) run.total hentry hpc run.frame
-    ⟨E, hE, hag⟩ hfe' hoff (by rw [live]; exact hrun) (by rw [retPc]; exact run.ret) run.fp
-    (by rw [live]; exact hap) (by rw [live]; exact hrc)
-  rcases base' with ⟨vs, ret, stack, -⟩ | bad
-  · obtain ⟨es, traced⟩ := traced ret
-    simp only [verifyFlow, Bool.and_eq_true, List.all_eq_true, List.mem_range] at ok
-    obtain ⟨⟨rows, starts⟩, -⟩ := ok
-    obtain ⟨start, gives⟩ := starts f entry
-    have good : (propose p c cert md r.envs).Ok (program p c cert md r.envs) := fun i live st hc hs => by
-      have := rows i (program_bound hs)
-      rw [hc, hs] at this
-      exact this
-    have shape : entryOk p (shapes p) f = true := (List.mem_filter.mp entry).2
-    simp only [entryOk, Bool.and_eq_true] at shape
-    obtain ⟨⟨takes, -⟩, widths⟩ := shape
-    rw [sizes] at widths
-    have fit : Fits (slotsOf p (shapes p) (f.params.map (·.2))) args :=
-      fits_of_widths (Eq.symm (by simpa using widths))
-    obtain ⟨a, q, ha, hq, all⟩ := (propose p c cert md r.envs).consistent good (flow_sound _ _ _) traced start
-      (by simp [slotsOf]) fit takes gives
-    exact .inl ⟨vs, es, a, q, traced, stack, ha, hq, all⟩
-  · exact .inr (strong.illTyped bad.unsized)
+  refine ⟨enabled, ?_⟩
+  rcases Annot.soundSeen (A := annot p c cert md r.envs) hv.sized
+    run.loaded (by simpa [annot, Annot.sized, annotOfF, annotOf] using run.bound) run.total hentry hpc run.frame
+    ⟨E, hE, hag⟩ hfe' hoff (by rw [annot_live]; exact hrun) (by rw [annot_retPc]; exact run.ret) run.fp
+    (by rw [annot_live]; exact hap) (by rw [annot_live]; exact hrc) with ⟨vs, ret, stack, -⟩ | bad
+  · exact .inl ⟨vs, ret, stack⟩
+  · exact .inr bad
+
+/-- **Every execution of a checked program, whoever found it.** `es` is any list of invocations with
+which the program returns `vs`, in any memory. No machine run is a premise. The execution takes one
+arena pointer `a` and returns one, `q`, and if the arena condition holds of `es`, every read of
+every dictionary returned the last value `es` wrote to that key in that dictionary, or zero. -/
+theorem traced_sound {f : SFunc} {args : List Refine.Value} {H : HairyCairoSpec.Sierra.RunContext}
+    {vs : List Refine.Value} {es : List Call} (ok : verify p c cert md envs = true) (entry : f ∈ entries p)
+    (sizes : p.sizesOf (f.params.map (·.2)) = .ok (args.map List.length))
+    (run : Traced (program p c cert md envs) H f.entry (Refine.Env.ofList (f.params.map (·.1)) args) vs es) :
+    ∃ a q, toks (slotsOf p (shapes p) (f.params.map (·.2))) args = [(.arena, a)] ∧
+      toks ((propose p c cert md envs).ret f.entry) vs = [(.arena, q)] ∧
+      Fits ((propose p c cert md envs).ret f.entry) vs ∧
+      (ArenaCondition (ops p c cert md) H.heap es a q → Consistent (ops p c cert md) H.heap es a q) := by
+  simp only [verify, verifyFlow, Bool.and_eq_true, List.all_eq_true, List.mem_range] at ok
+  obtain ⟨-, ⟨rows, starts⟩, -⟩ := ok
+  obtain ⟨start, gives⟩ := starts f entry
+  have good : (propose p c cert md envs).Ok (program p c cert md envs) := fun i live st hc hs => by
+    have := rows i (program_bound hs)
+    rw [hc, hs] at this
+    exact this
+  have shape : entryOk p (shapes p) f = true := (List.mem_filter.mp entry).2
+  simp only [entryOk, Bool.and_eq_true] at shape
+  obtain ⟨⟨takes, -⟩, widths⟩ := shape
+  rw [sizes] at widths
+  have fit : Fits (slotsOf p (shapes p) (f.params.map (·.2))) args :=
+    fits_of_widths (Eq.symm (by simpa using widths))
+  exact (propose p c cert md envs).consistent good (flow_sound _ _ _) run start (by simp [slotsOf]) fit takes gives
+
+/-- **Every read of every dictionary of an accepted run.** The premises are those of the backend
+theorem, and `ArenaCondition` for the last conclusion only. The run is an execution with some list
+of invocations, or an ill-typed one. The conclusion holds for every list with which the program
+returns in this memory, not only for one that the proof picks. -/
+theorem run_sound {r : Report} {f : SFunc} {args : List Refine.Value} {mem : Memory} {base : Nat} {s₀ t : Registers}
+    (accepted : check p c cert md = .ok r) (ok : verify p c cert md r.envs = true) (entry : f ∈ entries p)
+    (sizes : p.sizesOf (f.params.map (·.2)) = .ok (args.map List.length))
+    (run : Automatic.Run p c cert md r f args mem base s₀ t) :
+    ((∃ vs es, Traced (program p c cert md r.envs) ⟨mem, base + c.bytecode.toList.length⟩ f.entry
+        (Refine.Env.ofList (f.params.map (·.1)) args) vs es ∧
+        (stackRef vs.flatten.length).eval mem t = some vs.flatten) ∨
+      IllTyped (strictMeaning p md) ⟨mem, base + c.bytecode.toList.length⟩ f.entry
+        (Refine.Env.ofList (f.params.map (·.1)) args)) ∧
+    ∀ vs es, Traced (program p c cert md r.envs) ⟨mem, base + c.bytecode.toList.length⟩ f.entry
+        (Refine.Env.ofList (f.params.map (·.1)) args) vs es →
+      ∃ a q, toks (slotsOf p (shapes p) (f.params.map (·.2))) args = [(.arena, a)] ∧
+        toks ((propose p c cert md r.envs).ret f.entry) vs = [(.arena, q)] ∧
+        (ArenaCondition (ops p c cert md) mem es a q → Consistent (ops p c cert md) mem es a q) := by
+  have complete : cert.complete = true := by
+    simp only [verify, Bool.and_eq_true] at ok
+    exact ok.1.2
+  refine ⟨?_, fun vs es traced => ?_⟩
+  · obtain ⟨enabled, ⟨vs, ret, stack⟩ | bad⟩ := run_seen accepted complete sizes run
+    · obtain ⟨es, traced⟩ := traced ret.unseen
+      exact .inl ⟨vs, es, traced, stack⟩
+    · exact .inr ((kernelC_strengthens (check_kernelC accepted complete).1).illTyped
+        (IllTyped.unsized bad.unseen))
+  · obtain ⟨a, q, ha, hq, -, all⟩ := traced_sound ok entry sizes traced
+    exact ⟨a, q, ha, hq, all⟩
 
 end HairyCairoChecker.V1.Dictionaries

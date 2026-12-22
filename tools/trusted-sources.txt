@@ -47,6 +47,7 @@
 #                   Table indices and all other hint values are arbitrary. The
 #                   program's own code does not contain the check, and an
 #                   accepted run of it alone breaks the premise (dict_read).
+#                   Receipts list each of these clauses in arena.assumes.
 #                   See docs/spec/02-trust-base.md (What ties a dictionary).
 #                   Declared (not enabled) in tools/trust-policy.json;
 #                   opt in with --assume arena.validated (HC_ASSUME).
@@ -88,7 +89,7 @@ checker/HairyCairoChecker/Opt SierraBranches SierraHash SierraInline SierraNarro
 checker/HairyCairoChecker/Opt Sim So Superopt Traces Unroll ZeroRange
 checker/HairyCairoChecker/Opt/Fold Check Code Eval Ledger Lift Merge Plan SecondOrder Sort
 checker/HairyCairoChecker/Opt/Product Check Flow Transport Window
-checker/HairyCairoChecker/SierraCasm Automatic AutomaticByte AutomaticOutcome AutomaticRegistry AutomaticRun Ownership OwnershipSites OwnershipRun Allocator OwnershipFresh OwnershipFlow OwnershipWrite OwnershipComposed OwnershipMemory OwnershipAppend OwnershipAppendControls OwnershipProvenance OwnershipTrace OwnershipAdversary ArenaControls Dictionaries DictionaryControls Recorded ArrayContents ArrayControls Charged ChargedLayout ChargedNetwork ChargedNetworkLayout ChargedNetworkRun ChargedNetworkVisit ChargedRange ChargedRun ChargedVisit EntryRuns Area Funded Manhattan OutcomeRun OutcomeSteps Payload Progress Semantic SignedMix Terminal TypedRuns
+checker/HairyCairoChecker/SierraCasm Automatic AutomaticByte AutomaticOutcome AutomaticRegistry AutomaticRun Ownership OwnershipSites OwnershipRun Allocator OwnershipFresh OwnershipFlow OwnershipWrite OwnershipComposed OwnershipMemory OwnershipAppend OwnershipAppendControls OwnershipProvenance OwnershipTrace OwnershipAdversary ArenaControls Dictionaries DictionaryControls DictionaryRun VmRecording Recorded ArrayContents ArrayControls Charged ChargedLayout ChargedNetwork ChargedNetworkLayout ChargedNetworkRun ChargedNetworkVisit ChargedRange ChargedRun ChargedVisit EntryRuns Area Funded Manhattan OutcomeRun OutcomeSteps Payload Progress Semantic SignedMix Terminal TypedRuns
 checker/HairyCairoChecker/SierraCasm Casm Cert Closed Executable Glue Guarantees Json Kernel Linear Messages Obligations Shape Sierra Simulation
 checker/HairyCairoChecker/Source AddTranslation AddressCaller AddressChecks AddressFrames AddressLaw AddressPlan AddressReturn Addresses CallerLaw CompiledAdd CompiledAddresses CompiledConversions CompiledField CompiledGas CompiledPayload CompiledScalar CompiledSplit Constants Construct ConversionFrames ConversionLaw ConversionPlan Conversions DirectCall Equality FieldTranslation FiniteLayouts FiniteTranslation GasBalance GuaranteeFrames Guarantees InvocationPlan Invocations Leaf Metered ProgramProof RangeRun RangeTrace ScalarPrograms SplitLaw Translation Validator
 

@@ -260,6 +260,7 @@ assurance-coverage: hs lean corpus
 	mkdir -p $(SCRATCH)
 	cd checker && $(LAKE) env lean -DwarningAsError=true --run ../tools/check_signed.lean ../$(CORPUS)
 	$(PYTHON) tools/check_vm_contracts.py --oracle $(HC_ORACLE) --hc $(HC) --hs "$(HC_HS)"
+	$(PYTHON) tools/check_dictionary_runs.py --oracle $(HC_ORACLE) --hc $(HC) --hs "$(HC_HS)"
 	$(PYTHON) tools/check_automatic_coverage.py --current --hs "$(HC_HS)" --rust $(HC) \
 	  --report $(SCRATCH)/metered-coverage.json
 	$(PYTHON) tools/check_class_binding.py --oracle $(HC_ORACLE) --checker $(HC_CHECK) \

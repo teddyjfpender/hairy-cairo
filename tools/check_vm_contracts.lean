@@ -1,4 +1,5 @@
 import HairyCairoChecker.SierraCasm.OwnershipTrace
+import HairyCairoChecker.SierraCasm.VmRecording
 
 /-! Test the two memory contracts on runs of the Cairo VM.
 
@@ -26,68 +27,9 @@ does. -/
 
 open HairyCairoSpec HairyCairoSpec.Casm HairyCairoSpec.Refine HairyCairoSpec.Refine.Ownership
 open HairyCairoSpec.Trust HairyCairoChecker HairyCairoChecker.V1 HairyCairoChecker.V1.Traced
+open HairyCairoChecker.V1.VmRecording
 
-/-- A cell of the VM before relocation. -/
-private inductive Cell where
-  | hole
-  | felt (x : Felt)
-  | pointer (segment offset : Nat)
-
-private instance : Inhabited Cell := ⟨.hole⟩
-private instance : Inhabited Registers := ⟨⟨0, 0, 0⟩⟩
 private instance : Inhabited Allocation := ⟨⟨0, ⟨0, 0⟩⟩⟩
-
-/-- A recorded run. -/
-private structure Raw where
-  header : Nat
-  segments : Array (Array Cell)
-  /-- Offsets in segment 0 and, twice, segment 1. -/
-  trace : Array Registers
-  created : Array (Nat × Array Nat)
-
-private def readCell : Lean.Json → Except String Cell
-  | .null => pure .hole
-  | .str s => do
-    let some n := s.toNat? | throw "invalid felt"
-    if h : n < PRIME then pure (.felt ⟨n, h⟩) else throw "noncanonical felt"
-  | j => do
-    match ← Lean.fromJson? (α := Array Nat) j with
-    | #[g, o] => pure (.pointer g o)
-    | _ => throw "invalid cell"
-
-private def readRaw (j : Lean.Json) : Except String Raw := do
-  unless (← j.getObjValAs? String "format") == "hc-test/vm-run/v1" do throw "wrong run format"
-  let segments ← (← j.getObjValAs? (Array (Array Lean.Json)) "segments").mapM (·.mapM readCell)
-  let trace ← (← j.getObjValAs? (Array (Array Nat)) "trace").mapM fun
-    | #[pc, ap, fp] => pure (⟨pc, ap, fp⟩ : Registers)
-    | _ => throw "invalid registers"
-  let created ← (← j.getObjValAs? (Array Lean.Json) "created").mapM fun c => do
-    pure (← c.getObjValAs? Nat "step", ← c.getObjValAs? (Array Nat) "segments")
-  return ⟨← j.getObjValAs? Nat "header", segments, trace, created⟩
-
-/-- The VM's relocation: segments one after the other, from address 1. -/
-private def vmBases (r : Raw) : Array Nat :=
-  (r.segments.foldl (init := (#[], 1)) fun (out, b) g => (out.push b, b + g.size)).1
-
-private def value (bases : Array Nat) : Cell → Option Felt
-  | .hole => none
-  | .felt x => some x
-  | .pointer g o => some (Felt.ofNat' (bases[g]! + o))
-
-/-- The flat memory, or `none` when two segments give one address two values. Holes hold 0. -/
-private def relocate (r : Raw) (bases : Array Nat) : Option (Array Felt) := do
-  let size := (List.range r.segments.size).foldl (fun n g => max n (bases[g]! + r.segments[g]!.size)) 0
-  let mut image : Array Felt := Array.replicate size 0
-  let mut set : Array Bool := Array.replicate size false
-  for g in [0:r.segments.size] do
-    let cells := r.segments[g]!
-    for o in [0:cells.size] do
-      let some v := value bases cells[o]! | continue
-      let a := bases[g]! + o
-      if set[a]! && image[a]! != v then failure
-      image := image.set! a v
-      set := set.set! a true
-  return image
 
 /-- One relocated run with everything `Traced.check` needs. -/
 private structure Case where

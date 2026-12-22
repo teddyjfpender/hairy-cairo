@@ -627,7 +627,7 @@ theorem Plan.consistent {F : Plan} {P : Nat → Option PStmt} {H : RunContext} (
     (run : Traced P H i (Env.ofList ps vals) vs es) (start : F.lands (ps.zip slots) i (F.ret i) = true)
     (len : ps.length = slots.length) (fit : Fits slots vals)
     (takes : arenaOnly slots = true) (gives : arenaOnly (F.ret i) = true) :
-    ∃ p q, toks slots vals = [(.arena, p)] ∧ toks (F.ret i) vs = [(.arena, q)] ∧
+    ∃ p q, toks slots vals = [(.arena, p)] ∧ toks (F.ret i) vs = [(.arena, q)] ∧ Fits (F.ret i) vs ∧
       (ArenaCondition F.op H.heap es p q → Consistent F.op H.heap es p q) := by
   obtain ⟨c, hc, perm, nd, -⟩ := Plan.lands_ok start
   have np : ps.Nodup := by
@@ -651,7 +651,7 @@ theorem Plan.consistent {F : Plan} {P : Nat → Option PStmt} {H : RunContext} (
     | done k => exact ⟨k, rfl⟩
     | idle => simp [Dict.tokens] at this
     | inside => simp [Dict.tokens] at this
-  exact ⟨p, M.arena, hp, hq, fun env =>
+  exact ⟨p, M.arena, hp, hq, fit', fun env =>
     ⟨M, track, rfl, dictionaries env track closed, closed, explained env track closed⟩⟩
 
 end HairyCairoSpec.Refine.DictFlow

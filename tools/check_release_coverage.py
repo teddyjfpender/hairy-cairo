@@ -324,9 +324,12 @@ def main():
         for ident in sorted(assumed):
             print(f"{ident} is {auto.POLICY_STATUS[ident]}. A line closed under it is closed only for "
                   "runs that meet it.", file=sys.stderr)
+            for clause in auto.POLICY_ASSUMES.get(ident, ()):
+                print(f"  {ident} assumes {clause}", file=sys.stderr)
     if args.summary:
         args.summary.write_text(json.dumps(
             {"assumed": sorted(assumed), "status": {ident: auto.POLICY_STATUS[ident] for ident in sorted(assumed)} or None,
+             "assumes": {ident: auto.POLICY_ASSUMES[ident] for ident in sorted(assumed & auto.POLICY_ASSUMES.keys())},
              "off": off, "on": on}, indent=1))
     if on:
         raise SystemExit("Open coverage obligations\n" + "\n".join(on))

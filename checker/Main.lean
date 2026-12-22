@@ -202,6 +202,17 @@ contain the check, so an accepted run of it alone can break the condition
 (`HairyCairoChecker.V1.Adversary.dict_read`). -/
 private def arenaStatus : String := "assumed of the caller, not enforced by this program"
 
+/-- Everything `HairyCairoSpec.Trust.ArenaCondition` assumes, each line under the name of
+its clause. The wrapper's check is one of the clauses, so the name `SEGMENT-ARENA-VALIDATED`
+alone would say too little: no run of the check implies `opened`, `field` or `real`.
+`tools/check_trust_policy.lean` requires a line for each clause and no other. -/
+private def arenaAssumes : List String :=
+  [ "field: memory is indexed by field elements",
+    "opened: the first arena record has a table below 2^64 and two zero counters",
+    "accepted: the wrapper's arena check ran to its exit on the returned arena pointer",
+    "real: every arena, dictionary and range-check pointer used and dictionary start is below 2^64",
+    "real: the gas counter of each squash and the range-check cells it consumes are below 2^128" ]
+
 /-- The ownership receipt of an accepted program. `verified` is `Own.verifyProgram`;
 `program_sound` then gives every live run a placed ledger of first heap accesses.
 Without a trusted premise write freshness stays open (`open`). The separate
@@ -224,11 +235,11 @@ The `arena` field records what the opt-in condition `arena.validated`
 `Dictionaries.verify`, `Dictionaries.run_sound` proves for every halting run from the
 functions in `entries` that each invocation in `sites` is explained by one ledger of
 the run's dictionaries. The theorem's other outcome is an execution with an ill-typed
-libfunc input (`alternative`). The condition is about the caller (`arenaStatus`). -/
+libfunc input (`alternative`). The condition is about the caller (`arenaStatus`), and `assumes` lists all of it. -/
 private def ownershipJson (p : V1.Sierra) (c : V1.Casm) (t : V1.Cert) (md : V1.Meta) (r : V1.Report) : Json :=
   let nats (xs : List Nat) : Json := .arr (xs.map fun i => Json.num (i : Nat)).toArray
   let sites := V1.Alloc.allocSites c
-  Json.mkObj [("format", .str "hc-check/ownership/v6"),
+  Json.mkObj [("format", .str "hc-check/ownership/v7"),
     ("theorem", .str "HairyCairoChecker.V1.Own.program_sound"),
     ("verified", .bool (V1.Own.verifyProgram p c t md r.envs)),
     ("premises", .arr #[.str "segment layout", .str "bounded addresses"]),
@@ -256,6 +267,7 @@ private def ownershipJson (p : V1.Sierra) (c : V1.Casm) (t : V1.Cert) (md : V1.M
       ("name", .str "SEGMENT-ARENA-VALIDATED"),
       ("premise", .str "HairyCairoSpec.Trust.ArenaCondition"),
       ("status", .str arenaStatus),
+      ("assumes", .arr (arenaAssumes.map Json.str).toArray),
       ("theorem", .str "HairyCairoChecker.V1.Dictionaries.run_sound"),
       ("discharges", .arr #[.str "dictionary identity"]),
       ("alternative", .str "ill-typed execution"),

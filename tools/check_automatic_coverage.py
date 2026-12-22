@@ -377,7 +377,7 @@ SOURCE_OBLIGATIONS = {
 # premise about the caller, so it has a status of its own.
 CONTRACT_STATUS = "assumed for honest Cairo VM runs, not enforced by a proof"
 OWNERSHIP = {
-    "format": "hc-check/ownership/v6",
+    "format": "hc-check/ownership/v7",
     "theorem": "HairyCairoChecker.V1.Own.program_sound",
     "premises": ["segment layout", "bounded addresses"],
     "open": ["write freshness"],
@@ -406,11 +406,20 @@ OWNERSHIP_APPEND = {
 }
 ARENA = "arena.validated"
 ARENA_STATUS = "assumed of the caller, not enforced by this program"
+# Every clause of ArenaCondition. Only `accepted` is what the wrapper checks.
+ARENA_ASSUMES = [
+    "field: memory is indexed by field elements",
+    "opened: the first arena record has a table below 2^64 and two zero counters",
+    "accepted: the wrapper's arena check ran to its exit on the returned arena pointer",
+    "real: every arena, dictionary and range-check pointer used and dictionary start is below 2^64",
+    "real: the gas counter of each squash and the range-check cells it consumes are below 2^128",
+]
 OWNERSHIP_ARENA = {
     "id": ARENA,
     "name": "SEGMENT-ARENA-VALIDATED",
     "premise": "HairyCairoSpec.Trust.ArenaCondition",
     "status": ARENA_STATUS,
+    "assumes": ARENA_ASSUMES,
     "theorem": "HairyCairoChecker.V1.Dictionaries.run_sound",
     "discharges": ["dictionary identity"],
     "alternative": "ill-typed execution",
@@ -419,6 +428,7 @@ OWNERSHIP_ARENA = {
 ARENA_SITES = {"felt252_dict_new": "external_arena", "felt252_dict_entry_get": "external_dictionary",
                "felt252_dict_entry_finalize": "external_dictionary", "felt252_dict_squash": "external_squash"}
 POLICY_STATUS = {ALLOCATOR: CONTRACT_STATUS, PROVENANCE: CONTRACT_STATUS, ARENA: ARENA_STATUS}
+POLICY_ASSUMES = {ARENA: ARENA_ASSUMES}
 TRUST_POLICY = ROOT / "tools/trust-policy.json"
 
 
@@ -436,7 +446,8 @@ def trust_policy():
     declared = {}
     for c in policy["contracts"]:
         ensure(c["module"] in policy["modules"] and c["contract"] in policy["roots"] and c["id"] not in declared
-               and c["status"] == POLICY_STATUS.get(c["id"]), "invalid trust policy")
+               and c["status"] == POLICY_STATUS.get(c["id"])
+               and c.get("assumes") == POLICY_ASSUMES.get(c["id"]), "invalid trust policy")
         declared[c["id"]] = (set(c["scopes"]), c["theorem"], c["contract"])
     return declared
 

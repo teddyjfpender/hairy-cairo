@@ -296,7 +296,7 @@ of the functions that read their sites and makers from an artifact.
 [`check_trust_policy.lean`](../../tools/check_trust_policy.lean) derives that
 list from the definitions and refuses a missing or an unneeded pin. The
 ownership receipt
-(`hc-check/ownership/v6`) keeps `open: ["write freshness"]` and records
+(`hc-check/ownership/v7`) keeps `open: ["write freshness"]` and records
 the contract in a separate `contract` field: the id, the premise
 `HairyCairoSpec.Trust.AllocatorContract`, its `status`, the theorem
 `HairyCairoChecker.V1.Memory.writes_sound`, `verified`
@@ -309,7 +309,8 @@ open under this contract alone. A second field, `append`, records
 both memory contracts in the policy, is `assumed for honest Cairo VM runs, not
 enforced by a proof`. A third field, `arena`, records `arena.validated`
 ([below](#what-ties-a-dictionary-to-its-own-values)), whose status is `assumed of
-the caller, not enforced by this program`. The gate requires the text that
+the caller, not enforced by this program`. That field and the policy also carry
+`assumes`, a line for each clause of `ArenaCondition`. The gate requires the text that
 belongs to each id, and prints it whenever that id is on.
 
 The release gate (`tools/check_release_coverage.py`) closes an
@@ -536,8 +537,11 @@ relation returns whatever the record holds.
 563, are distinct and both contracts hold. What fails is
 `Squash.Registered`, the link from a dictionary to its own arena entry
 (`dict_unregistered`). It is part of the scopes `external_arena`,
-`external_dictionary` and `external_squash`, which stay external under every
-policy here. The next section says what establishes the link.
+`external_dictionary` and `external_squash`. They stay external by default and
+under both memory contracts. Only the opt-in `arena.validated`, which is off by
+default, closes them, for runs that meet `ArenaCondition` (see
+[below](#whole-runs-with-dictionaries-arenavalidated-opt-in)). The next section
+says what establishes the link.
 
 **The proof system.** That a proof shows one memory, and nothing about
 segments, is an assumption about the prover's constraint system and not a
@@ -676,8 +680,11 @@ of rows, which is the same condition. What was not done:
 
 `Dictionaries.run_sound`
 ([`SierraCasm/Dictionaries.lean`](../../checker/HairyCairoChecker/SierraCasm/Dictionaries.lean))
-is one statement about a whole returning run of an accepted artifact. If the
-arena condition holds of that run, then for every dictionary the run made:
+is one statement about a whole returning run of an accepted artifact. The run is
+a Sierra execution with some list of invocations. The machine does not name that
+list, so the statement is about every one: for each list of invocations that
+explains the run's memory (`Traced`), if the arena condition holds of it, then
+for every dictionary:
 
 - each read returns the last value written to that key in that dictionary, or
   zero if there was none (`Dict.Keeps`);
@@ -692,6 +699,7 @@ arena condition holds of that run, then for every dictionary the run made:
 | Follow the pointers | `Plan.track`: a program that passes `Plan.Ok` never loses, makes or copies a dictionary, entry or arena pointer, so each invocation acts on one known dictionary ([`Refine/DictFlow.lean`](../../spec/HairyCairoSpec/Refine/DictFlow.lean)) | none |
 | Widths | The Sierra relations do not fix the width of every output. `Certified.sized` takes the widths from the certified code ([`Refine/Sized.lean`](../../spec/HairyCairoSpec/Refine/Sized.lean)) | none |
 | Values | `Plan.consistent` ([`Refine/DictRun.lean`](../../spec/HairyCairoSpec/Refine/DictRun.lean)) | `ArenaCondition` |
+| Every list | `Dictionaries.traced_sound`: the same for each `Traced` execution of the program, in any memory, whether or not a machine run stands behind it | `ArenaCondition` |
 
 [`Trust.ArenaCondition`](../../spec/HairyCairoSpec/Trust/Arena.lean) is the
 premise. It is a `Prop`, never postulated, and has four parts:
@@ -724,18 +732,59 @@ What the statement does not cover:
 - `Consistent` is about runs that return. Runs that do not return get nothing.
 
 The receipt's `arena` field has the id, the premise, the theorem, `verified`
-(`Dictionaries.verify`), `entries` and `sites`. The gate recomputes `entries`
+(`Dictionaries.verify`), `assumes`, `entries` and `sites`. The gate recomputes `entries`
 from the signatures and `sites` from the statements. With
 `--assume arena.validated` it closes the `external_arena`,
 `external_dictionary` and `external_squash` lines of a program whose field is
 verified. No other id closes them, and this id closes nothing else. It is off
 by default.
 
-The name `SEGMENT-ARENA-VALIDATED` is that of the condition on the
+The name `SEGMENT-ARENA-VALIDATED` says less than the premise. The wrapper's check
+gives `accepted` and nothing else. The field `assumes` therefore lists every clause,
+with the bounds of `real`, and `tools/check_trust_policy.lean` compares the names
+with the fields of `ArenaCondition`. The gate prints the list whenever the id is on.
+
+The name is that of the condition on the
 `codex/gas-composition` branch. The id differs from `runtime.segment_arena` and
 `runtime.dict_squash` of `codex/contract-qualification` on purpose: those
 premises assume more, for example that each squash uses a row of a validated
 table. When the branches meet, one id must not stand for both.
+
+**Real runs that meet every premise.** `Dictionaries.enforced`
+([`SierraCasm/DictionaryRun.lean`](../../checker/HairyCairoChecker/SierraCasm/DictionaryRun.lean))
+takes a recorded run. If a list of named tests passes, then `Automatic.Run` and
+`ArenaCondition` hold together and the run is `Consistent`. The ill-typed outcome
+is excluded, because one test covers the arguments of every invocation at which
+the run arrives. Nobody has to supply the list of invocations: `run_seen` says at
+which states the arguments and results of each one are read, and the tests cover
+those states.
+
+[`tools/check_dictionary_runs.py`](../../tools/check_dictionary_runs.py) applies
+it to the 7 dictionary programs of the Cairo 2.22.0 corpus, on both routes. Each
+runs on the Cairo VM behind upstream's executable wrapper, with temporary
+dictionary segments that the wrapper's check joins. A function with the
+signature of an executable calls `main` and serializes its result, and the values are
+compared with the pinned ones.
+
+| Route | Runs that pass every test | Steps in the program | Dictionary reads | Forgeries refused |
+|-------|---------------------------|----------------------|------------------|-------------------|
+| reference | 7 of 7 | 8,007 | 125 | 107 of 107 |
+| native | 7 of 7 | 8,007 | 125 | 107 of 107 |
+
+[`conformance/dictionary-runs.json`](../../conformance/dictionary-runs.json) has the
+row of each program. For 4 of the 7 programs both routes emit the same bytecode,
+so there the second run adds nothing. Two programs make two dictionaries. For them one forgery
+puts the second dictionary back into its own segment: every step of the program
+still holds, and only the wrapper's check refuses the run. The other forgeries change
+one cell, one register, one argument or one position, and most of them fail
+because a step no longer holds. That each bound of `real` and `opened` is tested is
+shown by single values in `check_dictionary_runs.lean`, not by a forged run.
+
+This is evidence for these runs only. Each program runs once, from `main`
+without arguments. The tests are proved sound, but Lean's compiled evaluator, not
+its kernel, computes them. The wrapper's own code is not certified. The tool
+compares its arena check with `arenaCheck` and leaves the rest of it to
+upstream. A cell the VM left empty counts as zero.
 
 Measured on both releases (coverage regenerated with this checker, gate views
 from `gaps_both`, so without the native replay step). The field is verified for
@@ -809,8 +858,10 @@ What this does not show:
   once, from `main` without arguments, so branches that the run does not take
   are not covered.
 - The test runner gives each dictionary its own segment
-  (`no_temporary_segments`). A runner that merges dictionaries through
-  temporary segments was not tested.
+  (`no_temporary_segments`). Both contracts were not tested with a runner that
+  merges dictionaries through temporary segments. The runs behind the
+  executable wrapper [above](#whole-runs-with-dictionaries-arenavalidated-opt-in)
+  use one, and test the arena condition instead.
 - The check does not build an `Automatic.Run`. It ties the trace to the
   certified bytecode and hints, not to the typed input of the backend theorem.
 - A refusal means that the check refuses the proposed allocations. That no

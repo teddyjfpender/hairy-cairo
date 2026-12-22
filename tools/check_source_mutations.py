@@ -79,6 +79,7 @@ DICT_FLOW = BASE / "Refine/DictFlow.lean"
 DICT_RUN = BASE / "Refine/DictRun.lean"
 DICT_CHECK = MIX_CHECK.with_name("Dictionaries.lean")
 DICT_DEMO = MIX_CHECK.with_name("DictionaryControls.lean")
+DICT_TRACE = MIX_CHECK.with_name("DictionaryRun.lean")
 RECORDED = BASE / "Refine/Recorded.lean"
 RECORDED_CHECK = MIX_CHECK.with_name("Recorded.lean")
 ARRAY_FLOW = BASE / "Refine/ArrayFlow.lean"
@@ -292,6 +293,7 @@ open HairyCairoSpec.Source.Addition
     DICT_RUN: "",
     DICT_CHECK: "",
     DICT_DEMO: "",
+    DICT_TRACE: "",
     RECORDED: "",
     RECORDED_CHECK: "",
     ARRAY_FLOW: "",
@@ -416,6 +418,18 @@ MUTANTS = [
     (DICT_CHECK, "opOf_sound", "  | .dictGet => .get", "  | .dictGet => .finalize"),
     (DICT_DEMO, "twice_track", "[⟨7, 0, 5⟩, ⟨7, 5, 9⟩], .done 0⟩]", "[⟨7, 0, 5⟩, ⟨7, 0, 9⟩], .done 0⟩]"),
     (DICT_DEMO, "refuse_open", "(1, .cell .arena), (1, .cell .entry)]", "(1, .cell .arena), (1, .cell .dict)]"),
+    # The dictionary theorem on a recorded run: the argument types, the helper
+    # return, the range-check cells, every bound of the arena condition, the
+    # order of the visits, and the place and end of the arena check.
+    (DICT_TRACE, "typedB_sound", "ctx.charge k counts < 2 ^ 128", "ctx.charge k counts < 2 ^ 129"),
+    (DICT_TRACE, "liveB_sound", "!(returnB A T base u.pc && u.fp == F)", "(!(returnB A T base u.pc && u.fp == F) || true)"),
+    (DICT_TRACE, "rangeB_sound", "(List.range (k + c.rcUses))", "(List.range k)"),
+    (DICT_TRACE, "realB_sound", "out.val < 2 ^ 64 ∧ gas.val < 2 ^ 128) && checkedB", "out.val < 2 ^ 64 ∧ gas.val < PRIME) && checkedB"),
+    (DICT_TRACE, "realB_sound", "&& checkedB H rc.val rc'.val", "&& (checkedB H rc.val rc'.val || true)"),
+    (DICT_TRACE, "visitsB_sound", "decide (l < j) ||", "decide (l ≤ j) ||"),
+    (DICT_TRACE, "enforced", "== some q\n      | none => false)", "== some q || true\n      | none => false)"),
+    (DICT_TRACE, "enforced", "decide (¬InRange (x.late 0).pc 24 (x.late x.checkSteps).pc)",
+     "(decide (¬InRange (x.late 0).pc 24 (x.late x.checkSteps).pc) || true)"),
     # Whole-run arrays: where the element is stored, which statements record it,
     # the cells an append costs, the content of an element and of a payload, the
     # claims at a return, and the operation of each libfunc.
@@ -1256,6 +1270,7 @@ PROOFS = {
           "of_closed", "stepB_sound", "packedB_sound", "blakeB_sound", "hide_of_cells", "Witness.holds_sound",
           "provenanceB_sound",
           "Move.sound", "payload_tokens", "lastWrite_append", "opOf_sound", "twice_track", "refuse_open",
+          "typedB_sound", "liveB_sound", "rangeB_sound", "realB_sound", "visitsB_sound", "enforced",
           "append_stored", "append_at", "Op.effect", "payload_valid", "Op.step", "Plan.contents",
           "demo_runs", "refuse_width"}
 
