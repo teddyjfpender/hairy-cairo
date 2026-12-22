@@ -311,6 +311,8 @@ def rehearsed(label, files, scratch, rows, runner):
     result = lean(label, files, str(path))
     require(result.get("calls", 0) == len(runner), f"{label}: the runner calls were not compared")
     result["panics"] = sum(x["panics"] for x in runner)
+    if result.get("segment") == "exact with panic words":
+        require(result["arrays"] == result["panics"], f"{label}: the array theorem misses a panic")
     return result
 
 

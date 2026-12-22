@@ -298,7 +298,7 @@ names, on types and on unrelated code. Both routes gave the same result.
 
 | Variant | In a class, of 33 | `planned`, of 20 |
 | --- | --- | --- |
-| Another crate name | 32 | 19 |
+| Another crate name | 33 | 20 |
 | One more function that nobody calls, `fn added(x: u64, y: u64) -> bool` | 25 | 20 |
 | One more function that nobody calls, `fn added(x: felt252) -> felt252` | 11 | 9 |
 
@@ -321,7 +321,8 @@ same operations on each of the 11 integer types, and one possible panic in front
 These are the limits that the measurements show.
 
 - **Only one form of user enum is typed**: three variants that hold an unsigned word, a pair of that word, and
-  nothing. `AutomaticRegistry.variantAt` reads it from the declaration, for all five widths and under any name.
+  nothing. `AutomaticRegistry.variantAt` reads it from the declaration, for all five widths and under any name, if its
+  identifier is the hash of that name.
   A second declaration of the enum is refused. The literal ids that are left in the typing gate are those of
   core types: tuples, `bool`, `u256` and similar.
 - **Every function must have a supported signature.** In a program that can panic, a function without a panic
@@ -538,7 +539,8 @@ pairs stay, because each form is the readable one in its chapter and the theorem
 [`Target/EndToEnd`](../../spec/HairyCairoSpec/Target/EndToEnd.lean) turns a result of this chapter into a
 pass of the [end-to-end statement](19-end-to-end.md), whose definitions are unchanged.
 [`Target/Pass`](../../checker/HairyCairoChecker/Target/Pass.lean) applies it to compiled programs. A program
-gets one of three claims. The weaker two have their own names.
+gets one of three claims. The weaker two have their own names. Section 21.13 gives every program of the second
+kind in the tables below the exact claim, with the words of its panics.
 
 | Claim | Theorem | Meaning |
 | --- | --- | --- |
@@ -587,7 +589,8 @@ every program. The first column has 100 corpus programs and the second 86 progra
 | Strongest claim, per route | Corpus | One line |
 | --- | --- | --- |
 | `EndToEnd`, exact outcomes | 9 | 12 |
-| `UpToPanicData` | 11 | 35 |
+| `EndToEnd`, exact outcomes with panic words (21.13) | 11 | 35 |
+| `UpToPanicData` only | 0 | 0 |
 | `SoundOnly`, no advice for the reference prover | 5 | 2 |
 | `SoundOnly`, only with the gas headroom | 8 | 0 |
 | None | 67 | 37 |
@@ -648,5 +651,12 @@ an array of single cells, then the reader gives the list that the run built. A p
 array. This theorem has three visible premises, those of `ArrayContents.run_sound`: `FieldMemory`, the claims
 about the arrays that the caller passed in, and fewer than `2^128` cells in arrays. It also takes the outcomes
 of the call as given, and it relates an accepted run to its own trace. It is not an `EndToEnd` claim.
+
+**On programs.** All 11 corpus programs and all 35 programs of one line that had `UpToPanicData` have
+`exactWords`, on both routes: `div_rem`, `i128_math`, `match_enum`, `panic_path`, `small_checks`,
+`storage_roundtrip`, `struct_option`, `u128_math`, `u32_math`, `u64_math` and `wide_mul`. On each route 309 calls
+of these programs panicked in the 2.22.0 runner. For each, `spoken` on the memory of the reference prover and the
+word computed by `wordOf` are the runner's words, and `arrayWords` applies to the returned array. For every
+append, the check refuses an environment whose pointers have an offset.
 
 The version from Lowered blocks still ends in `UpToPanicData`: the block machine does not show its memory.
