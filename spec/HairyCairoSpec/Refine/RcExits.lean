@@ -11,9 +11,14 @@ run can leave it, with the `ap` change and the pointer facts the path establishe
 soundness theorem `walk_sound`, which needs nothing but the code in memory.
 
 The walk follows only control flow it can decide from the code: straight-line instructions,
-non-negative immediate `ap +=`, and forward relative jumps by an immediate (taken or not). It
-rejects calls, returns, absolute or computed jumps, and backward jumps, so every walk is finite
-and a run never revisits an offset. Assertions `[a] = [c]` and `[a] = [c] + n` record the fact
+non-negative immediate `ap +=`, forward relative jumps by an immediate (taken or not), and a
+relative `call` of a *bare return*: one word at or past the end of all Sierra code that holds
+`ret` (`RetArea`, `callW`). Such a call executes exactly two instructions and resumes after the
+`call`, two cells of `ap` higher, in the caller's frame. The walk itself does not know what the
+word holds. `RetArea.ret` names the words the caller vouches for, and `walk_sound` asks for each
+of them to be loaded with `ret`. The walk rejects every other call, returns, absolute or computed
+jumps (a jump table's selector is a runtime value, see `Refine/RcFlow.lean`), and backward jumps,
+so every walk is finite and a run never revisits an offset. Assertions `[a] = [c]` and `[a] = [c] + n` record the fact
 that cell `a` holds `[c] + n` (in the entry's frame). A conditional jump records on each side
 whether the tested cell is zero, so an exit knows which arm it came through. The walk ends at an
 assertion `[a] = [a] + n` with `n ≠ 0` (the compiler's trap), which no run passes. Memory is
@@ -267,22 +272,60 @@ def stepW (ins : Instr) (o d : Nat) (fs : List ExitFact) : Option (List (Nat × 
     | _ => none
   else none
 
+/-- Where a fragment may call out to. Offsets count from the fragment's first word. -/
+structure RetArea where
+  /-- The end of all Sierra code. No statement starts here or later. -/
+  stop : Nat
+  /-- The words that hold a bare `ret`. -/
+  ret : Nat → Bool
+
+/-- Whether an instruction is a `call`. -/
+def isCall (ins : Instr) : Bool :=
+  match ins.body with
+  | .call .. => true
+  | _ => false
+
+/-- A helper call at offset `o` that the walk can follow: forward and relative, to a bare return
+at or past the end of the code. Without a `RetArea` there is none. -/
+def callW (T : Option RetArea) (ins : Instr) (o : Nat) : Bool :=
+  match T, ins.body with
+  | some a, .call (.imm v) true =>
+    ins.valid && decide (0 < v ∧ v < 2 ^ 32) && decide (a.stop ≤ o + v.toNat) && a.ret (o + v.toNat)
+  | _, _ => false
+
 /-- **The exit walk.** Every way a run from offset `o` (with `ap` offset `d` and facts `fs`) can
-leave the code: the exit offset, the `ap` offset there and the facts on that path. -/
-def walk (code : List Instr) : Nat → Nat → Nat → List ExitFact → Option (List (Nat × Nat × List ExitFact))
+leave the code: the exit offset, the `ap` offset there and the facts on that path. With helper
+calls allowed, an exit into the area of the helpers is refused. -/
+def walk (T : Option RetArea) (code : List Instr) : Nat → Nat → Nat → List ExitFact → Option (List (Nat × Nat × List ExitFact))
   | 0, _, _, _ => none
   | fuel + 1, o, d, fs =>
-    if codeSize code ≤ o then some [(o, d, fs)] else
+    if codeSize code ≤ o then
+      if T.all (fun a => decide (o < a.stop)) then some [(o, d, fs)] else none
+    else
     match instrAt code o with
     | none => none
     | some ins =>
+      if callW T ins o then walk T code fuel (o + ins.size) (d + 2) fs else
       match stepW ins o d fs with
       | none => none
-      | some succ => (succ.mapM fun x => walk code fuel x.1 x.2.1 x.2.2).map List.flatten
+      | some succ => (succ.mapM fun x => walk T code fuel x.1 x.2.1 x.2.2).map List.flatten
 
-/-- The exits of a whole fragment, from its entry. -/
-def exitsOf (code : List Instr) : Option (List (Nat × Nat × List ExitFact)) :=
-  walk code (codeSize code + 1) 0 0 []
+/-- The exits of a whole fragment, from its entry. Helper calls are followed only with a
+`RetArea`. -/
+def exitsOf (code : List Instr) (T : Option RetArea := none) :
+    Option (List (Nat × Nat × List ExitFact)) :=
+  walk T code (codeSize code + 1) 0 0 []
+
+/-- The program counters of one invocation's run: its own code, or the helpers' area. -/
+def Within (T : Option RetArea) (pc0 size pc : Nat) : Prop :=
+  InRange pc0 size pc ∨ ∃ a, T = some a ∧ pc0 + a.stop ≤ pc
+
+theorem Within.none {pc0 size pc : Nat} : Within none pc0 size pc ↔ InRange pc0 size pc :=
+  ⟨fun h => h.resolve_right (fun ⟨_, h, _⟩ => nomatch h), .inl⟩
+
+/-- Every word a `RetArea` vouches for holds `ret`. -/
+def RetArea.Loaded (T : Option RetArea) (mem : Memory) (pc0 : Nat) : Prop :=
+  ∀ a, T = some a → ∀ k, a.ret k = true → Casm.Loaded mem (pc0 + k) retInstr.words
 
 /-! ## Soundness -/
 
@@ -455,17 +498,66 @@ theorem stepW_sound {mem : Memory} {ins : Instr} {o d pc0 : Nat} {fs : List Exit
           ⟨fun h => h0 (Option.some.inj (hxv.symm.trans h)), hfs⟩⟩
   · cases hw
 
-/-- **Exit soundness.** A run from a walked offset that stays in the code until it leaves leaves
-at one of the walk's exits, with the `ap` offset and facts the walk lists there; and it never
-returns to an offset at or before the one it started from. -/
-theorem walk_sound {mem : Memory} {code : List Instr} {pc0 : Nat} {e : Registers}
-    (hl : Loaded mem pc0 (wordsOf code)) (hb : pc0 + codeSize code + 2 ^ 32 < 2 ^ 64) :
+/-- **One helper call.** A run from a walked call either has not moved, or takes the two steps
+`call` and `ret` and resumes after the call, two cells of `ap` higher and in the same frame. -/
+theorem callW_sound {mem : Memory} {T : Option RetArea} {ins : Instr} {o pc0 size n : Nat}
+    {x t : Registers} (hw : callW T ins o = true) (hret : RetArea.Loaded T mem pc0)
+    (hl : Loaded mem x.pc ins.words) (hpc : x.pc = pc0 + o) (hpcb : x.pc + 2 ^ 32 < 2 ^ 64)
+    (hfpb : x.fp < 2 ^ 64) {P : Registers → Prop} (hP : ∀ y, P y → Within T pc0 size y.pc)
+    (hrun : RunS mem P n x t) (hin : P x) (hout : ¬ Within T pc0 size t.pc) :
+    ∃ m u y, n = m + 2 ∧ Step mem x u ∧ Step mem u y ∧ pc0 + o < u.pc ∧ RunS mem P m y t ∧
+      y.pc = pc0 + (o + ins.size) ∧ y.ap = x.ap + 2 ∧ y.fp = x.fp := by
+  cases T with
+  | none => simp [callW] at hw
+  | some a =>
+  unfold callW at hw
+  split at hw
+  case h_2 => cases hw
+  rename_i a' v hT hb
+  cases hT
+  simp only [Bool.and_eq_true, decide_eq_true_eq] at hw
+  obtain ⟨⟨⟨hv, hv0, hv1⟩, hstop⟩, hk⟩ := hw
+  have hinc : ins.incAp = false := by
+    unfold Instr.valid at hv
+    rw [hb] at hv
+    simp only [Bool.and_eq_true] at hv
+    simpa using hv.2
+  have hins : ins = callInstr v := by
+    rcases ins with ⟨b, i⟩
+    simp only at hb hinc
+    subst hb hinc
+    rfl
+  subst hins
+  cases hrun with
+  | done => exact absurd (hP _ hin) hout
+  | @step n' _ u _ _ hs hr =>
+    obtain ⟨-, -, hupc, huap, -⟩ := call_step hv hl hs
+    have hlt : x.pc + v.toNat < PRIME := lt_prime_of_lt_64 (by omega)
+    rw [Felt.val_ofInt_of_nonneg (by omega) (by rw [PRIME_eq]; omega), Nat.mod_eq_of_lt hlt] at hupc
+    have hu : u.pc = pc0 + (o + v.toNat) := by omega
+    have huin : Within (some a) pc0 size u.pc := .inr ⟨a, rfl, by omega⟩
+    have hlr : Loaded mem u.pc retInstr.words := by
+      rw [hu]; exact hret a rfl _ hk
+    cases hr with
+    | done => exact absurd huin hout
+    | @step m _ y _ _ hs' hr' =>
+      obtain ⟨hypc, hyfp, hyap⟩ := call_ret hv hl hs (by omega) hfpb rfl hlr hs'
+      exact ⟨m, u, y, rfl, hs, hs', by omega, hr', by rw [callInstr_size]; omega, by omega, hyfp⟩
+
+/-- **Exit soundness.** A run from a walked offset that stays in the code and the helpers' area
+until it leaves both leaves at one of the walk's exits, with the `ap` offset and facts the walk
+lists there; and it never returns to an offset at or before the one it started from. The words
+the walk calls as helpers must hold `ret` (`hret`). -/
+theorem walk_sound {mem : Memory} {T : Option RetArea} {code : List Instr} {pc0 : Nat}
+    {e : Registers} (hl : Loaded mem pc0 (wordsOf code))
+    (hb : pc0 + codeSize code + 2 ^ 32 < 2 ^ 64) (hfb : e.fp < 2 ^ 64)
+    (hret : RetArea.Loaded T mem pc0) :
     ∀ (fuel o d : Nat) (fs : List ExitFact) (exits : List (Nat × Nat × List ExitFact)) (n : Nat)
       (x t : Registers),
-      walk code fuel o d fs = some exits →
+      walk T code fuel o d fs = some exits →
       x.pc = pc0 + o → x.ap = e.ap + d → x.fp = e.fp → (∀ f ∈ fs, f.Holds mem e) →
-      RunS mem (fun y => InRange pc0 (codeSize code) y.pc ∧ y.ap < 2 ^ 64) n x t →
-      ¬ InRange pc0 (codeSize code) t.pc →
+      RunS mem (fun y => Within T pc0 (codeSize code) y.pc ∧ y.ap < 2 ^ 64) n x t →
+      ¬ Within T pc0 (codeSize code) t.pc →
       (∃ o' d' fs', (o', d', fs') ∈ exits ∧ t.pc = pc0 + o' ∧ t.ap = e.ap + d' ∧ t.fp = e.fp ∧
         ∀ f ∈ fs', f.Holds mem e) ∧ RunS mem (fun y => y = x ∨ pc0 + o < y.pc) n x t := by
   intro fuel
@@ -476,23 +568,46 @@ theorem walk_sound {mem : Memory} {code : List Instr} {pc0 : Nat} {e : Registers
     unfold walk at hw
     split at hw
     · rename_i hsz
+      split at hw
+      case isFalse => cases hw
+      rename_i hstop
       cases hw
-      have hx : ¬ InRange pc0 (codeSize code) x.pc := by simp only [InRange]; omega
+      have hx : ¬ Within T pc0 (codeSize code) x.pc := by
+        rintro (h | ⟨a, rfl, h⟩)
+        · simp only [InRange] at h; omega
+        · simp only [Option.all_some, decide_eq_true_eq] at hstop; omega
       cases hrun with
       | done => exact ⟨⟨o, d, fs, List.mem_singleton_self _, hpc, hap, hfp, hfs⟩, .done _⟩
       | step hin _ _ => exact absurd hin.1 hx
     · rename_i hsz
+      have hinx : Within T pc0 (codeSize code) x.pc := .inl ⟨by omega, by omega⟩
       split at hw
       · cases hw
       rename_i ins hins
+      have hlx : Loaded mem x.pc ins.words := by rw [hpc]; exact instrAt_loaded hins hl
+      split at hw
+      · -- A helper call: two steps, then the walk goes on after the call.
+        rename_i hcall
+        have hin : Within T pc0 (codeSize code) x.pc ∧ x.ap < 2 ^ 64 := by
+          rcases hrun.first_or_end with h | rfl
+          · exact h
+          · exact absurd hinx hout
+        obtain ⟨m, u, y, rfl, hs, hs', hu, hr, hypc, hyap, hyfp⟩ :=
+          callW_sound (size := codeSize code) hcall hret hlx hpc (by omega) (by omega)
+            (fun _ h => h.1) hrun hin hout
+        have hsz' := Instr.size_pos ins
+        obtain ⟨hexit, hrest⟩ := ih _ _ _ _ m y t hw hypc (by omega) (hyfp.trans hfp) hfs hr hout
+        refine ⟨hexit, .step (.inl rfl) hs (.step (.inr hu) hs' (hrest.mono fun z hz => ?_))⟩
+        rcases hz with rfl | hz
+        · exact .inr (by omega)
+        · exact .inr (by omega)
       split at hw
       · cases hw
       rename_i succ hstep
       obtain ⟨rs, hrs, rfl⟩ := Option.map_eq_some_iff.mp hw
       cases hrun with
-      | done => exact absurd ⟨by omega, by omega⟩ hout
+      | done => exact absurd hinx hout
       | @step n' _ y _ hin hs hr =>
-        have hlx : Loaded mem x.pc ins.words := by rw [hpc]; exact instrAt_loaded hins hl
         obtain ⟨o', d', fs', hmem, hlt, hypc, hyap, hyfp, hfs'⟩ :=
           stepW_sound hstep hlx hs hpc (by omega) hin.2 hap hfp hfs
         obtain ⟨r', hr', hwr'⟩ := mapM_some_mem hrs _ hmem
@@ -505,14 +620,16 @@ theorem walk_sound {mem : Memory} {code : List Instr} {pc0 : Nat} {e : Registers
         · exact .inr (by omega)
 
 /-- The exits of a whole fragment, from its entry: the `walk_sound` statement at offset `0`. -/
-theorem exitsOf_sound {mem : Memory} {code : List Instr} {exits : List (Nat × Nat × List ExitFact)}
-    {n : Nat} {x t : Registers} (hw : exitsOf code = some exits)
-    (hl : Loaded mem x.pc (wordsOf code)) (hb : x.pc + codeSize code + 2 ^ 32 < 2 ^ 64)
-    (hrun : RunS mem (fun y => InRange x.pc (codeSize code) y.pc ∧ y.ap < 2 ^ 64) n x t)
-    (hout : ¬ InRange x.pc (codeSize code) t.pc) :
+theorem exitsOf_sound {mem : Memory} {T : Option RetArea} {code : List Instr}
+    {exits : List (Nat × Nat × List ExitFact)} {n : Nat} {x t : Registers}
+    (hw : exitsOf code T = some exits) (hl : Loaded mem x.pc (wordsOf code))
+    (hb : x.pc + codeSize code + 2 ^ 32 < 2 ^ 64) (hfb : x.fp < 2 ^ 64)
+    (hret : RetArea.Loaded T mem x.pc)
+    (hrun : RunS mem (fun y => Within T x.pc (codeSize code) y.pc ∧ y.ap < 2 ^ 64) n x t)
+    (hout : ¬ Within T x.pc (codeSize code) t.pc) :
     (∃ o d fs, (o, d, fs) ∈ exits ∧ t.pc = x.pc + o ∧ t.ap = x.ap + d ∧ t.fp = x.fp ∧
       ∀ f ∈ fs, f.Holds mem x) ∧ RunS mem (fun y => y = x ∨ x.pc < y.pc) n x t := by
-  have := walk_sound (e := x) hl hb _ 0 0 [] exits n x t hw rfl rfl rfl
+  have := walk_sound (e := x) hl hb hfb hret _ 0 0 [] exits n x t hw rfl rfl rfl
     (fun _ h => by cases h) hrun hout
   simpa using this
 

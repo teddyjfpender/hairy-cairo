@@ -338,6 +338,8 @@ def receipt_ids(operations):
     if (operations.get("range_segment") or {}).get("discharged") is True and any(
             scope == "range_check" for _, scope in operations["obligations"]):
         uses.add("air.range_check")
+        if (operations["range_segment"].get("runtime_return") or {}).get("required") is True:
+            uses.add("starknet_os.program_tail")
     ownership = operations.get("ownership") or {}
     contract, append = ownership.get("contract") or {}, ownership.get("append") or {}
     if contract.get("verified") is True and contract.get("fresh"):

@@ -28,7 +28,26 @@ PINNED = {"external_air": "pedersen_hash", "external_system": "sn_storage",
           "external_debug": "debug_branch", "external_cheatcode": "sn_cheatcode",
           "external_circuit": "circuit_modmul"}
 BOXED = "external_boxed_guarantee"
-GLUE = REPO / "checker/HairyCairoChecker/SierraCasm/Glue.lean"
+OBLIGATIONS = REPO / "checker/HairyCairoChecker/SierraCasm/Obligations.lean"
+
+
+def declared_scopes(source):
+    """The external scopes of `ProofScope`: every constructor, bound to its public label.
+
+    Reading both the constructors and `ProofScope.label` means that a moved or renamed
+    definition fails here instead of leaving a scope without a policy probe."""
+    require(source.count("inductive ProofScope where") == source.count("def ProofScope.label ") == 1,
+            "ProofScope or its labels moved; update check_lean_policy.py")
+    kinds = source.split("inductive ProofScope where", 1)[1].split("deriving", 1)[0]
+    kinds = re.findall(r"^  \| (\w+)$", kinds, re.M)
+    rows = source.split("def ProofScope.label ", 1)[1].split("\n\n", 1)[0]
+    labels = dict(re.findall(r'^  \| \.(\w+) => "(\w+)"$', rows, re.M))
+    require(kinds and len(set(kinds)) == len(kinds) and set(labels) == set(kinds)
+            and all(name == label for name, label in labels.items()),
+            f"proof scope labels do not match the constructors {set(kinds) ^ set(labels)}")
+    external = {label for label in labels.values() if label.startswith("external_")}
+    require(external, "no external proof scope found")
+    return external
 
 
 def ty(name, droppable=False, copy=False):
@@ -247,7 +266,7 @@ def main():
     options = parser.parse_args()
     version = execute(options.oracle, "version").strip().removeprefix("cairo-lang ")
     require(version in (UPSTREAM_VERSION, LEGACY_VERSION), f"unexpected oracle {version}")
-    declared = set(re.findall(r'"(external_[a-z0-9_]+)"', GLUE.read_text()))
+    declared = declared_scopes(OBLIGATIONS.read_text(encoding="utf-8"))
     tests = set(PINNED) | {BOXED} | set(examples())
     require(tests == declared | {"local"}, f"review missing or stale scopes {tests ^ (declared | {'local'})}")
     fixtures = {p.name: p for p in pinned(version)}

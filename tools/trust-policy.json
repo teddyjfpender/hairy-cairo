@@ -10,6 +10,7 @@
     "HairyCairoSpec.Trust.SegmentProvenance",
     "HairyCairoSpec.Trust.AirContract",
     "HairyCairoSpec.Trust.ProgramTail",
+    "HairyCairoChecker.V1.RcTail",
     "HairyCairoSpec.Trust.SyscallIo",
     "HairyCairoSpec.Trust.EcInitAlloc",
     "HairyCairoSpec.Trust.CheatcodeAnswered",
@@ -25,11 +26,12 @@
     "checker/HairyCairoChecker/Registry.lean": "3a85d025786abd2cfdfab1d5b366c6cf7e8425570fc3a6d7b1fefe24b300410f",
     "checker/HairyCairoChecker/SierraCasm/Allocator.lean": "c34a4be68b74414679da2550d782bd66ff7694671fc0c04cadaf4a0a68692714",
     "checker/HairyCairoChecker/SierraCasm/Casm.lean": "b61b292e33d238203c7f904d91789f89f05dcd37f8a67972e4b70edb87b3b72d",
-    "checker/HairyCairoChecker/SierraCasm/Glue.lean": "f1f6396b20f3e9a4d92edc2a0df2ae4c47bb44ffb2b633e4110efc658af92f78",
+    "checker/HairyCairoChecker/SierraCasm/Glue.lean": "7759416aa091daf2f6629f45f1349446f159879d65bbdcd9c81eab2eeb291472",
     "checker/HairyCairoChecker/SierraCasm/Json.lean": "1d48da8f36845afa5e60b89aeb92969ce2a789d39782b3d9c3fa0ba31046c599",
-    "checker/HairyCairoChecker/SierraCasm/Kernel.lean": "21f6e0aa352341988084ae686f6f49958c1107c7301221c99a6745312abb45d1",
-    "checker/HairyCairoChecker/SierraCasm/RcPlan.lean": "0c8f0649d54b9e67f7be7c160d9098a32200564769f396d223105104a14ec92b",
-    "checker/HairyCairoChecker/SierraCasm/RcSound.lean": "b5b85570659d835ef300ef7289005fe45346ab1de3eccec11f8432a003c9a881",
+    "checker/HairyCairoChecker/SierraCasm/Kernel.lean": "a4a14be6ef7f55c4696dd6a5348508ac6020dafe1eb1bb7dbac544c31e032ba9",
+    "checker/HairyCairoChecker/SierraCasm/Obligations.lean": "6a74122ac1d7610d21f806953bd62abb51e6c0b54d13a00d5e52aed0a4f8f7b9",
+    "checker/HairyCairoChecker/SierraCasm/RcPlan.lean": "3ee332a29ac464f2b8caf7e9755c1d78acab45f188e75fab31a1e9f72324898e",
+    "checker/HairyCairoChecker/SierraCasm/RcSound.lean": "b175ce459a31ad5efdbb84eb779a697bfe25f082cbf4e54ce1a6059cf6a42d66",
     "checker/HairyCairoChecker/SierraCasm/Sierra.lean": "0d03771ac45d33253378f00806e662fdae81196608877fb772d358c4b8a24cf5",
     "spec/HairyCairoSpec/Casm/Access.lean": "c17ce91cc23bf20dd9291e8ca4ff3b437b23d92a3127682f5333b2af9decbbf2",
     "spec/HairyCairoSpec/Casm/Ast.lean": "a70726bf2d8d21fe281cb5327392dc1d80f47e434ee4ab011cfe8f7b0dabbc26",
@@ -92,9 +94,13 @@
         "range_check"
       ],
       "premises": [
-        "HairyCairoChecker.V1.RcAir instantiated only for the top-level entry function, with the runner/OS/bootloader passing the range-check segment base and binding the returned RangeCheck pointer to the public stop_ptr",
+        "RcAir pointer: the RangeCheck parameter cell of the entry function holds a pointer P < 2^64",
+        "RcAir order and address: the pointer Q read from the RangeCheck return slot satisfies P <= Q < 2^64 (RcSegment.le, RcSegment.bound)",
+        "RcAir values: every cell of [P, Q) holds a value below 2^128 (RcSegment.valid)",
+        "HairyCairoChecker.V1.RcAir instantiated only for a function called by the runner, bootloader or Starknet OS: either P is the range-check segment base and Q is bound to the public stop_ptr, or P is mid-segment and the OS meets the conditions O1-O6 in docs/spec/02-trust-base.md (pending human review)",
         "run length N < 2^64 (check_rc hN)",
-        "code placement base + |bytecode| + 2^32 < 2^64 (check_rc hbase)"
+        "code placement base + |bytecode| + 2^32 < 2^64 (check_rc hbase)",
+        "does not cover the runner's return word: an artifact with a runtime_return row (range_segment.runtime_return.required) also needs starknet_os.program_tail"
       ],
       "route": "none",
       "production": true,
@@ -466,7 +472,8 @@
         "runtime_return"
       ],
       "premises": [
-        "the word after the loaded bytecode is RET (ProgramTail); the builtin-costs pointer after it is not stated"
+        "the word after the loaded bytecode is RET (ProgramTail); the builtin-costs pointer after it is not stated",
+        "for range_check: the same word as HairyCairoChecker.V1.RcTail, asked only for artifacts with a runtime_return row and counted only together with air.range_check"
       ],
       "route": "none",
       "production": true,
@@ -475,7 +482,20 @@
       "audit": {
         "status": "not-performed",
         "os_rev": null
-      }
+      },
+      "companions": [
+        {
+          "scopes": [
+            "range_check"
+          ],
+          "requires": [
+            "air.range_check"
+          ],
+          "contract": "HairyCairoChecker.V1.RcTail",
+          "theorem": "HairyCairoChecker.V1.check_rc",
+          "agreement": "HairyCairoChecker.V1.Host.rcTail_iff_programTail"
+        }
+      ]
     },
     {
       "id": "starknet_os.syscall_io",

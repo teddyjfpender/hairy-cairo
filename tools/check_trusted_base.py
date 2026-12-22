@@ -173,6 +173,17 @@ def check_policy():
         if not re.search(rf"^theorem {re.escape(short)}\b", source.read_text(encoding="utf-8"), re.M) \
                 or namespace != expected_namespace:
             raise ValueError(f"{ident}: cited theorem {theorem} not found")
+        for other in c.get("companions", ()):
+            if not set(other["scopes"]) <= CONTRACT_SCOPES:
+                raise ValueError(f"{ident}: invalid companion scopes")
+            sources = (source, ROOT / "checker/HairyCairoChecker/SierraCasm/RcSound.lean")
+            for name, path in zip((other["agreement"], other["theorem"]), sources, strict=True):
+                if not re.search(rf"^theorem {re.escape(name.rpartition('.')[2])}\b", path.read_text(encoding="utf-8"),
+                                 re.M):
+                    raise ValueError(f"{ident}: cited companion theorem {name} not found")
+            for text, where in [(listed, LIST), (doc, TRUST_DOC)]:
+                if not all(".".join(other[key].rsplit(".", 2)[-1:]) in text for key in ("contract", "agreement")):
+                    raise ValueError(f"{where.name} does not name the companion premise of {ident}")
         if not re.search(rf"^\| `{re.escape(ident)}` \|", section, re.M):
             raise ValueError(f"{ident}: missing row in docs/spec/02-trust-base.md section 2.4")
         short_contract = c["contract"].rsplit(".", 2)[-2:]

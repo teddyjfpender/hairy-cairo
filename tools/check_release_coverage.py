@@ -280,7 +280,10 @@ def open_premises(report, assumed=frozenset()):
     every per-site range-check premise from the trusted AIR builtin contract
     named in `range_segment.assumption` (V1.RcAir, with a run shorter than
     2^64 steps and code loaded 2^32 below 2^64), and `open_obligations` is
-    `Report.openUses` (V1.check_range_open). inspect_range_segment re-derives
+    `Report.openUses` (V1.check_range_open). An artifact that calls the
+    runner's return word after the bytecode (a runtime_return row) also needs
+    the separate policy `starknet_os.program_tail` (V1.RcTail): with
+    `air.range_check` alone its range_check rows stay open. inspect_range_segment re-derives
     that list from the indexed obligations and the exact theorem and
     assumption names, so a forged or detached verdict fails closed even with
     the policy off. With the policy off, or without a verdict, every indexed
@@ -290,7 +293,7 @@ def open_premises(report, assumed=frozenset()):
     if "range_segment" not in report:
         return uses
     auto.inspect_range_segment(uses, report["range_segment"])
-    if auto.RANGE_POLICY not in assumed:
+    if not auto.range_policies(report["range_segment"]) <= assumed:
         return uses
     return report["range_segment"]["open_obligations"]
 

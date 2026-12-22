@@ -539,54 +539,93 @@ REFERENCE_OBLIGATIONS = {
 RANGE_DISCHARGED = {
     "2.19.6": {
         "reference": [
-            "amm_swap", "array_ops", "bounded_guarantees", "closures", "conversions", "dict_entry",
-            "dict_felt", "div_rem", "ec_points", "erc20_event_serde", "erc20_supply_u256", "erc20_transfer",
-            "felt_compare", "felt_div", "generics_traits", "i128_math", "i128_ops", "i8_math",
-            "insertion_sort", "integer_sqrt", "loop_break", "loop_sum", "multicall_calldata",
-            "mutual_recursion", "nested_arrays", "option_result", "panic_path", "qm31_ops",
-            "range_iterator", "range_signed", "recursion_fib", "serde_roundtrip", "sint_ops",
-            "small_checks", "sn_addresses", "sn_calls", "sn_storage", "span_slice", "storage_roundtrip",
-            "struct_option", "tuple_struct", "u128_math", "u16_math", "u256_divmod", "u256_inv_mod",
-            "u256_math", "u256_muldiv", "u32_math", "u512_divmod", "u64_math", "u8_math", "uint_narrow",
-            "wide_mul"
+            "account_multisig", "amm_swap", "array_ops", "bitwise_u256", "bounded_guarantees", "closures",
+            "conversions", "dict_entry", "dict_felt", "div_rem", "ec_points", "erc20_allowance",
+            "erc20_event_serde", "erc20_supply_u256", "erc20_transfer", "felt_compare", "felt_div",
+            "generics_traits", "hash_mix", "i128_math", "i128_ops", "i8_math", "insertion_sort", "integer_sqrt",
+            "keccak_u256", "loop_break", "loop_sum", "merkle_claim", "multicall_calldata", "mutual_recursion",
+            "nested_arrays", "nullable_box", "option_result", "panic_path", "pedersen_hash", "poseidon_hash",
+            "qm31_ops", "range_iterator", "range_signed", "recursion_fib", "serde_roundtrip", "sha256_words",
+            "shifts_pow2", "sint_ops", "small_checks", "sn_addresses", "sn_calls", "sn_cheatcode",
+            "sn_secp256k1", "sn_secp256r1", "sn_storage", "span_slice", "storage_roundtrip", "struct_option",
+            "tuple_struct", "tx_nonce_hash", "u128_math", "u16_math", "u256_checked_math", "u256_divmod",
+            "u256_inv_mod", "u256_math", "u256_muldiv", "u32_math", "u512_divmod", "u64_math", "u8_math",
+            "uint_narrow", "wide_mul"
         ],
         "native": [
-            "amm_swap", "array_ops", "bounded_guarantees", "closures", "conversions", "dict_entry",
-            "dict_felt", "div_rem", "ec_points", "erc20_event_serde", "erc20_supply_u256", "erc20_transfer",
-            "felt_compare", "felt_div", "generics_traits", "i128_math", "i128_ops", "i8_math",
-            "insertion_sort", "integer_sqrt", "loop_break", "loop_sum", "multicall_calldata",
-            "mutual_recursion", "nested_arrays", "option_result", "panic_path", "qm31_ops",
-            "range_iterator", "range_signed", "recursion_fib", "serde_roundtrip", "sint_ops",
-            "small_checks", "sn_addresses", "sn_calls", "sn_storage", "span_slice", "storage_roundtrip",
-            "struct_option", "tuple_struct", "u128_math", "u16_math", "u256_divmod", "u256_inv_mod",
-            "u256_math", "u256_muldiv", "u32_math", "u512_divmod", "u64_math", "u8_math", "uint_narrow",
-            "wide_mul"
+            "account_multisig", "amm_swap", "array_ops", "bitwise_u256", "bounded_guarantees", "closures",
+            "conversions", "dict_entry", "dict_felt", "div_rem", "ec_points", "erc20_allowance",
+            "erc20_event_serde", "erc20_supply_u256", "erc20_transfer", "felt_compare", "felt_div",
+            "generics_traits", "hash_mix", "i128_math", "i128_ops", "i8_math", "insertion_sort", "integer_sqrt",
+            "keccak_u256", "loop_break", "loop_sum", "merkle_claim", "multicall_calldata", "mutual_recursion",
+            "nested_arrays", "nullable_box", "option_result", "panic_path", "pedersen_hash", "poseidon_hash",
+            "qm31_ops", "range_iterator", "range_signed", "recursion_fib", "serde_roundtrip", "sha256_words",
+            "shifts_pow2", "sint_ops", "small_checks", "sn_addresses", "sn_calls", "sn_cheatcode",
+            "sn_secp256k1", "sn_secp256r1", "sn_storage", "span_slice", "storage_roundtrip", "struct_option",
+            "tuple_struct", "tx_nonce_hash", "u128_math", "u16_math", "u256_checked_math", "u256_divmod",
+            "u256_inv_mod", "u256_math", "u256_muldiv", "u32_math", "u512_divmod", "u64_math", "u8_math",
+            "uint_narrow", "wide_mul"
         ],
     },
     "2.22.0": {
         "reference": [
-            "amm_swap", "array_ops", "bounded_guarantees", "byte_array", "bytes31_ops", "closures",
-            "conversions", "dict_entry", "dict_felt", "div_rem", "ec_points", "enum_payloads",
-            "erc20_event_serde", "erc20_supply_u256", "erc20_transfer", "felt_compare", "felt_div",
-            "generics_traits", "i128_math", "i128_ops", "i8_math", "insertion_sort", "integer_sqrt",
-            "loop_break", "loop_sum", "match_enum", "multicall_calldata", "mutual_recursion",
-            "nested_arrays", "option_result", "panic_message", "panic_path", "qm31_ops", "range_iterator",
-            "range_signed", "recursion_fib", "serde_roundtrip", "sint_ops", "small_checks", "sn_addresses",
-            "sn_calls", "sn_storage", "span_slice", "storage_roundtrip", "struct_option", "tuple_struct",
-            "u128_math", "u16_math", "u256_divmod", "u256_inv_mod", "u256_math", "u256_muldiv", "u32_math",
-            "u512_divmod", "u64_math", "u8_math", "uint_narrow", "wide_mul"
+            "account_multisig", "amm_swap", "array_ops", "bitwise_u256", "bounded_guarantees", "boxes_spans",
+            "byte_array", "bytes31_ops", "closures", "conversions", "dict_entry", "dict_felt", "div_rem",
+            "ec_points", "enum_payloads", "erc20_allowance", "erc20_event_serde", "erc20_supply_u256",
+            "erc20_transfer", "felt_compare", "felt_div", "generics_traits", "hash_mix", "i128_math",
+            "i128_ops", "i8_math", "insertion_sort", "integer_sqrt", "keccak_u256", "loop_break", "loop_sum",
+            "match_enum", "merkle_claim", "multicall_calldata", "mutual_recursion", "nested_arrays",
+            "nullable_box", "option_result", "panic_message", "panic_path", "pedersen_hash", "poseidon_hash",
+            "qm31_ops", "range_iterator", "range_signed", "recursion_fib", "serde_roundtrip", "sha256_words",
+            "sha512_block", "shifts_pow2", "sint_ops", "small_checks", "sn_addresses", "sn_calls",
+            "sn_cheatcode", "sn_secp256k1", "sn_secp256r1", "sn_storage", "span_slice", "storage_roundtrip",
+            "struct_option", "tuple_struct", "tx_nonce_hash", "u128_math", "u16_math", "u256_checked_math",
+            "u256_divmod", "u256_inv_mod", "u256_math", "u256_muldiv", "u32_math", "u512_divmod", "u64_math",
+            "u8_math", "uint_narrow", "wide_mul"
         ],
         "native": [
-            "amm_swap", "array_ops", "bounded_guarantees", "byte_array", "bytes31_ops", "closures",
-            "conversions", "dict_entry", "dict_felt", "div_rem", "ec_points", "enum_payloads",
-            "erc20_event_serde", "erc20_supply_u256", "erc20_transfer", "felt_compare", "felt_div",
-            "generics_traits", "i128_math", "i128_ops", "i8_math", "insertion_sort", "integer_sqrt",
-            "loop_break", "loop_sum", "match_enum", "multicall_calldata", "mutual_recursion",
-            "nested_arrays", "option_result", "panic_message", "panic_path", "qm31_ops", "range_iterator",
-            "range_signed", "recursion_fib", "serde_roundtrip", "sint_ops", "small_checks", "sn_addresses",
-            "sn_calls", "sn_storage", "span_slice", "storage_roundtrip", "struct_option", "tuple_struct",
-            "u128_math", "u16_math", "u256_divmod", "u256_inv_mod", "u256_math", "u256_muldiv", "u32_math",
-            "u512_divmod", "u64_math", "u8_math", "uint_narrow", "wide_mul"
+            "account_multisig", "amm_swap", "array_ops", "bitwise_u256", "bounded_guarantees", "boxes_spans",
+            "byte_array", "bytes31_ops", "closures", "conversions", "dict_entry", "dict_felt", "div_rem",
+            "ec_points", "enum_payloads", "erc20_allowance", "erc20_event_serde", "erc20_supply_u256",
+            "erc20_transfer", "felt_compare", "felt_div", "generics_traits", "hash_mix", "i128_math",
+            "i128_ops", "i8_math", "insertion_sort", "integer_sqrt", "keccak_u256", "loop_break", "loop_sum",
+            "match_enum", "merkle_claim", "multicall_calldata", "mutual_recursion", "nested_arrays",
+            "nullable_box", "option_result", "panic_message", "panic_path", "pedersen_hash", "poseidon_hash",
+            "qm31_ops", "range_iterator", "range_signed", "recursion_fib", "serde_roundtrip", "sha256_words",
+            "sha512_block", "shifts_pow2", "sint_ops", "small_checks", "sn_addresses", "sn_calls",
+            "sn_cheatcode", "sn_secp256k1", "sn_secp256r1", "sn_storage", "span_slice", "storage_roundtrip",
+            "struct_option", "tuple_struct", "tx_nonce_hash", "u128_math", "u16_math", "u256_checked_math",
+            "u256_divmod", "u256_inv_mod", "u256_math", "u256_muldiv", "u32_math", "u512_divmod", "u64_math",
+            "u8_math", "uint_narrow", "wide_mul"
+        ],
+    },
+}
+# The subset of RANGE_DISCHARGED whose verdict also rests on the runner's return
+# word after the bytecode (Report.rcTail, V1.RcTail): the artifact has a
+# runtime_return row, and the gate asks for RANGE_TAIL_POLICY as well.
+RANGE_RUNTIME_RETURN = {
+    "2.19.6": {
+        "reference": [
+            "account_multisig", "bitwise_u256", "erc20_allowance", "hash_mix", "keccak_u256", "merkle_claim",
+            "pedersen_hash", "poseidon_hash", "shifts_pow2", "sn_secp256k1", "sn_secp256r1", "tx_nonce_hash",
+            "u256_checked_math"
+        ],
+        "native": [
+            "account_multisig", "bitwise_u256", "erc20_allowance", "hash_mix", "keccak_u256", "merkle_claim",
+            "pedersen_hash", "poseidon_hash", "shifts_pow2", "sn_secp256k1", "sn_secp256r1", "tx_nonce_hash",
+            "u256_checked_math"
+        ],
+    },
+    "2.22.0": {
+        "reference": [
+            "account_multisig", "bitwise_u256", "boxes_spans", "erc20_allowance", "hash_mix", "keccak_u256",
+            "merkle_claim", "pedersen_hash", "poseidon_hash", "shifts_pow2", "sn_secp256k1", "sn_secp256r1",
+            "tx_nonce_hash", "u256_checked_math"
+        ],
+        "native": [
+            "account_multisig", "bitwise_u256", "boxes_spans", "erc20_allowance", "hash_mix", "keccak_u256",
+            "merkle_claim", "pedersen_hash", "poseidon_hash", "shifts_pow2", "sn_secp256k1", "sn_secp256r1",
+            "tx_nonce_hash", "u256_checked_math"
         ],
     },
 }
@@ -1177,6 +1216,16 @@ RANGE_SEGMENT = {"theorem": "HairyCairoChecker.V1.check_rc",
 # shorter than 2^64 steps, code loaded 2^32 below 2^64). Its id must name the
 # same theorem and assumption as the kernel's range_segment verdict.
 RANGE_POLICY = "air.range_check"
+# The runner's return word after the bytecode (V1.RcTail). V1.check_rc takes it
+# as a separate premise, only for artifacts with a runtime_return row, so their
+# range_check rows also need this second contract.
+RANGE_TAIL_POLICY = "starknet_os.program_tail"
+RANGE_RETURN = {"assumption": "HairyCairoChecker.V1.RcTail", "policy": RANGE_TAIL_POLICY}
+# The same id closes runtime_return rows from Trust.ProgramTail. `agreement` proves that
+# the two statements of the word are equivalent for an artifact that calls it.
+RANGE_COMPANION = {"scopes": ["range_check"], "requires": [RANGE_POLICY], "contract": RANGE_RETURN["assumption"],
+                   "theorem": RANGE_SEGMENT["theorem"],
+                   "agreement": "HairyCairoChecker.V1.Host.rcTail_iff_programTail"}
 
 
 def trust_policy():
@@ -1210,7 +1259,23 @@ def trust_policy():
            == OWNERSHIP_APPEND["requires"],
            f"trust policy {PROVENANCE} must close array ownership by {OWNERSHIP_APPEND['theorem']} "
            f"under {OWNERSHIP_APPEND['premise']}, only together with {ALLOCATOR}")
+    # The one id with a second use. Its own row closes runtime_return only, so that a contract
+    # row can never name it for range_check. V1.check_rc states the same word as RcTail.
+    companions = {c["id"]: c["companions"] for c in policy["contracts"] if "companions" in c}
+    ensure(companions == {RANGE_TAIL_POLICY: [RANGE_COMPANION]} and declared.get(RANGE_TAIL_POLICY) == (
+               {"runtime_return"}, "HairyCairoChecker.V1.Host.program_tail_discharged",
+               "HairyCairoSpec.Trust.ProgramTail"),
+           f"trust policy {RANGE_TAIL_POLICY} must close runtime_return, and range_check only with {RANGE_POLICY} "
+           f"by {RANGE_SEGMENT['theorem']} under {RANGE_RETURN['assumption']}")
     return declared
+
+
+def range_policies(segment):
+    """The contracts a passing range segment verdict rests on. All must be assumed."""
+    needed = {RANGE_POLICY}
+    if segment["runtime_return"]["required"]:
+        needed.add(RANGE_TAIL_POLICY)
+    return needed
 
 
 def inspect_range_segment(uses, segment):
@@ -1218,20 +1283,29 @@ def inspect_range_segment(uses, segment):
 
     The open list must be the indexed list, minus exactly its range_check rows
     when the kernel reports the segment check passed (check_range_open). The
-    verdict names the trusted AIR builtin contract it rests on. The release
+    verdict names the trusted AIR builtin contract it rests on, and separately
+    whether it also rests on the runner's return word: exactly when the artifact
+    has a runtime_return row (Report.rcTail, V1.rcTail_iff). The release
     gate reads only this open list (check_release_coverage.open_premises), and
     check_range_segments pins which programs it discharges.
     """
-    ensure(isinstance(segment, dict) and set(segment) == {"discharged", "open_obligations", *RANGE_SEGMENT}
+    ensure(isinstance(segment, dict) and set(segment) == {
+               "discharged", "open_obligations", "runtime_return", *RANGE_SEGMENT}
            and type(segment["discharged"]) is bool
            and all(segment[key] == name for key, name in RANGE_SEGMENT.items()), "invalid range segment verdict")
+    tail = segment["runtime_return"]
+    ensure(isinstance(tail, dict) and set(tail) == {"required", *RANGE_RETURN}
+           and all(tail[key] == name for key, name in RANGE_RETURN.items())
+           and tail["required"] is any(u[1] == "runtime_return" for u in uses),
+           "range segment hides or invents its dependency on the runner's return word")
     expected = [u for u in uses if not (segment["discharged"] and u[1] == "range_check")]
     ensure(segment["open_obligations"] == expected, "range segment open obligations disagree with indexed obligations")
 
 
 def range_discharges(version, rows):
-    """Per route, the cases whose kernel verdict removes at least one range_check row."""
-    found = {}
+    """Per route, the cases whose kernel verdict removes at least one range_check row, and
+    those among them whose verdict also needs the runner's return word."""
+    found, tails = {}, {}
     for row in rows:
         for route, report in row["operations"].items():
             ensure(isinstance(report, dict) and isinstance(report.get("range_segment"), dict),
@@ -1239,7 +1313,9 @@ def range_discharges(version, rows):
             inspect_range_segment(report["obligations"], report["range_segment"])
             if report["range_segment"]["discharged"] and any(u[1] == "range_check" for u in report["obligations"]):
                 found.setdefault(route, []).append(row["case"])
-    return {route: sorted(cases) for route, cases in sorted(found.items())}
+                if report["range_segment"]["runtime_return"]["required"]:
+                    tails.setdefault(route, []).append(row["case"])
+    return tuple({route: sorted(cases) for route, cases in sorted(table.items())} for table in (found, tails))
 
 
 def check_range_segments(version, rows):
@@ -1251,7 +1327,8 @@ def check_range_segments(version, rows):
     """
     actual = range_discharges(version, rows)
     routes = {route for row in rows for route in row["operations"]}
-    expected = {route: cases for route, cases in RANGE_DISCHARGED[version].items() if route in routes and cases}
+    expected = tuple({route: cases for route, cases in table[version].items() if route in routes and cases}
+                     for table in (RANGE_DISCHARGED, RANGE_RUNTIME_RETURN))
     ensure(actual == expected,
            f"{version}: range segment discharges changed ({json.dumps(actual)}), review each affected program")
 

@@ -196,12 +196,18 @@ private def receiptJson (sierraDigest : String) (casm cert : ByteArray)
 kernel's `rcSegmentB`). When `discharged`, `HairyCairoChecker.V1.check_rc` derives every
 per-site `range_check` premise in `obligations` from the trusted AIR range-check builtin contract
 `HairyCairoChecker.V1.RcAir`, so `open_obligations` (`Report.openUses`, `check_range_open`)
-omits them. Otherwise `open_obligations` equals `obligations`. -/
+omits them. Otherwise `open_obligations` equals `obligations`. `runtime_return` names the second
+trusted assumption, `HairyCairoChecker.V1.RcTail` under its own policy: when `required`
+(`Report.rcTail`), the verdict also rests on the `ret` that the runner writes right after the
+bytecode. -/
 private def rangeSegmentJson (r : V1.Report) : Json :=
   Json.mkObj [("discharged", .bool r.rcSegment),
     ("theorem", .str "HairyCairoChecker.V1.check_rc"),
     ("receipt_theorem", .str "HairyCairoChecker.V1.check_range_open"),
     ("assumption", .str "HairyCairoChecker.V1.RcAir"),
+    ("runtime_return", Json.mkObj [("required", .bool r.rcTail),
+      ("assumption", .str "HairyCairoChecker.V1.RcTail"),
+      ("policy", .str V1.Host.HostId.program_tail.label)]),
     ("open_obligations", .arr (r.openUses.map fun (i,o) => Json.arr #[.num i,.str o.label]).toArray)]
 
 /-- What the two memory contracts are: premises about runs of the honest Cairo VM. An
@@ -810,7 +816,7 @@ def checkV1 (sierra casm cert : System.FilePath) (meta? : Option System.FilePath
           | some (.invoke lf _ _) => ((p.libfuncs.lookup lf).map (·.generic)).getD "?"
           | some (.ret _) => "return"
           | none => "?"
-        return (V1.RcPlan.report p (V1.annotOfF p c t md r.envs (V1.frmsOf p c t md r.envs)) generic
+        return (V1.RcPlan.report p (V1.annotOfF p c t md r.envs (V1.frmsOf p c t md r.envs)) r.rcTail generic
           r.rcSegment).compress
       if analysis == .byteBitwise then
         return (Json.mkObj [("format", .str "hc-check/sierra-casm-byte-bitwise/v1"),

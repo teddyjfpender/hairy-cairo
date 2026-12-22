@@ -2,9 +2,10 @@ import HairyCairoChecker
 
 /-! Unit checks for the executable range-check plan (`SierraCasm/RcPlan.lean`).
 
-The plan is measurement only: it discharges nothing. These checks pin the two structural
-recognizers it relies on, so a regression shows as a failed `#guard` rather than as a silent
-change in the measured stage A/B split. -/
+The plan itself is measurement only and discharges nothing. The proved walk (`exitsOf`), the squash
+recognizer (`squashOf`) and the per-exit check (`rcCarOk`) checked here are different: the kernel's
+`rcSegmentB` runs them, and `V1.check_rc` discharges range-check premises on their word. A
+regression in either shows as a failed `#guard`. -/
 
 open HairyCairoSpec HairyCairoSpec.Casm HairyCairoSpec.Refine
 open HairyCairoChecker.V1.RcPlan
@@ -64,7 +65,7 @@ def branchTo (n : Int) : BranchImpl :=
 -- A jump into the middle of a two-word instruction is refused.
 #guard exitsOf ([⟨.jnz (.imm 3) ⟨.ap, -1⟩, false⟩] ++ storeTemp) == none
 
--- A backward jump, a computed jump, a call and a return are refused.
+-- A backward jump, a computed jump, a call without a vouched return word and a return are refused.
 #guard exitsOf [⟨.jump (.imm (-1)) true, false⟩] == none
 #guard exitsOf [⟨.jump (.deref ⟨.ap, -1⟩) true, false⟩] == none
 #guard exitsOf [⟨.call (.imm 4) true, false⟩] == none
@@ -138,6 +139,108 @@ def splitExits : Option (List (Nat × Nat)) := do
 -- Both internal arms of the split leave by the jump with three cells. The accepted input falls
 -- through with one.
 #guard splitExits == some [(1000, 3), (1000, 3), (23, 1)]
+
+/-! ### Helper calls (`rcArea`, `callW`)
+
+`redeposit_gas`, `withdraw_gas` and `get_builtin_costs` with runtime prices and `local_into_box`
+call the word after the bytecode. `const_as_box` calls the `ret` that opens its constant segment.
+The walk follows a call only to a word that `rcRetAt` finds to be a bare return. -/
+
+/-- A program of 40 words of Sierra code, statement 0 at word 10, followed by `tail`. -/
+def helperAnnot (tail : List Int) : Annot :=
+  { n := 1, stmt := fun _ => none, pcOf := fun i => if i = 0 then 10 else 40
+    words := List.replicate 40 0 ++ tail, env := fun _ => none, comp := fun _ => none }
+
+/-- A certificate that relies on the word after the bytecode, or does not. -/
+def helperCert (tail : Bool) : RcCert :=
+  { car := fun _ => none, owner := fun _ => 0, slot := fun _ => none, off := fun _ => none
+    ret := fun _ => none, tail }
+
+/-- The exits (offset and `ap` change) of `c` as statement 0. -/
+def helperExits (words : List Int) (tail : Bool) (c : Option Compiled) : Option (List (Nat × Nat)) := do
+  let c ← c
+  let exits ← exitsOf c.code (rcArea (helperAnnot words) (helperCert tail) 0 c.code)
+  return exits.map fun x => (x.1, x.2.1)
+
+/-- `const_as_box`, calling the word `delta` past its start: its constants follow the `ret`. -/
+def constBoxAt (delta : Nat) : Option Compiled := staticBoxImpl delta 0 []
+
+/-- `get_builtin_costs`, calling the word `delta` past its start. -/
+def costsAt (delta : Nat) : Option Compiled := getBuiltinCostsImpl delta []
+
+/-- The word of a bare return. -/
+def retWord : Int := retInstr.words.headD 0
+
+#guard retInstr.words == [retWord]
+
+-- A constant segment `ret, 7` right after the code: the word is in the bytecode, so the call is
+-- followed without relying on the runner. The call costs two cells of `ap`.
+#guard helperExits [retWord, 7] false (constBoxAt 30) == some [(4, 3)]
+-- The runner's word right after the bytecode is followed only when the certificate relies on it.
+#guard helperExits [] true (costsAt 30) == some [(4, 3)]
+#guard helperExits [] false (costsAt 30) == none
+#guard helperExits [retWord, 7] true (costsAt 32) == some [(4, 3)]
+#guard helperExits [retWord, 7] false (costsAt 32) == none
+#guard helperExits [] true (localBoxImpl 30 1 [[.deref ⟨.fp, 1⟩]]) == some [(2, 2)]
+
+-- A helper that is not a bare return is refused, whatever else the certificate relies on: another
+-- instruction, a return one word later, and a word that encodes no return.
+#guard helperExits (unsafePanicInstr.words ++ [retWord]) true (constBoxAt 30) == none
+#guard helperExits [0, retWord] true (constBoxAt 30) == none
+#guard helperExits [retWord + 1, 7] true (constBoxAt 30) == none
+-- A wrong target is refused: one word off the return, into the constants.
+#guard helperExits [retWord, 7, 7] true (constBoxAt 31) == none
+-- A call that leaves the program past the runner's word is refused, in both modes.
+#guard helperExits [] true (costsAt 31) == none
+#guard helperExits [retWord, 7] true (costsAt 33) == none
+#guard helperExits [] false (costsAt 31) == none
+
+/-- A program whose statement 0 has a `ret` word inside the Sierra code, 20 words on. -/
+def innerRet : Annot :=
+  { helperAnnot [] with words := List.replicate 30 0 ++ retInstr.words ++ List.replicate 9 0 }
+
+-- A call into the Sierra code is refused even when the word there is a return: another statement
+-- starts there, and only `function_call` may enter one.
+#guard exitsOf [callInstr 20] (rcArea innerRet (helperCert true) 0 [callInstr 20]) == none
+-- An absolute call, a call by a cell and a backward call are refused.
+#guard exitsOf [⟨.call (.imm 30) false, false⟩]
+  (rcArea (helperAnnot []) (helperCert true) 0 [⟨.call (.imm 30) false, false⟩]) == none
+#guard exitsOf [⟨.call (.deref ⟨.ap, -1⟩) true, false⟩]
+  (rcArea (helperAnnot []) (helperCert true) 0 [⟨.call (.deref ⟨.ap, -1⟩) true, false⟩]) == none
+#guard exitsOf [callInstr (-10)] (rcArea (helperAnnot []) (helperCert true) 0 [callInstr (-10)]) == none
+-- An exit into the helpers' area is refused, and so is a tail jump to the runner's word.
+#guard exitsOf [callInstr 30, ⟨.jump (.imm 28) true, false⟩]
+  (rcArea (helperAnnot []) (helperCert true) 0 [callInstr 30, ⟨.jump (.imm 28) true, false⟩]) == none
+-- The same jump to an ordinary statement is an exit.
+#guard (exitsOf [callInstr 30, ⟨.jump (.imm 27) true, false⟩]
+  (rcArea (helperAnnot []) (helperCert true) 0 [callInstr 30, ⟨.jump (.imm 27) true, false⟩])).map
+    (·.map (·.1)) == some [29]
+
+/-- For each exit of a priced withdrawal through `[fp - 3]`, whose failure arm jumps to offset `T`:
+whether the exit is accepted at a site when the next carrier is `b`. -/
+def withdrawExits (T : Int) (b : CellRef × Nat) : Option (List Bool) := do
+  let c ← pricedWithdrawalImpl 30 100 [1] T [[.deref rcCell], [.deref ⟨.fp, -4⟩]]
+  let exits ← exitsOf c.code (rcArea (helperAnnot []) (helperCert true) 0 c.code)
+  return exits.map fun x => rcCarOk c x.2.2 x.2.1 (some (rcCell, 0)) (some b)
+
+-- Both arms rely on one range-check cell and hand on the pointer advanced by one, helper call
+-- included. Handing it on unchanged is refused on both.
+#guard withdrawExits 29 (rcCell, 1) == some [true, true]
+#guard withdrawExits 29 (rcCell, 0) == some [false, false]
+-- A failure arm that jumps past the Sierra code is refused.
+#guard withdrawExits 30 (rcCell, 1) == none
+
+/-! ### Jump tables
+
+The selector of a jump table is a runtime value. Its validity is a typing fact, proved from the
+range checks this check discharges, so the walk may not assume it (`Refine/RcFlow.lean`). -/
+
+-- The register jump of `enum_boxed_match` with three variants is refused, with and without helpers.
+#guard helperExits [] true (boxedEnumImpl [1, 1, 1] [100, 200] 0 [[.deref rcCell]]) == none
+#guard ((boxedEnumImpl [1, 1, 1] [100, 200] 0 [[.deref rcCell]]).bind (exitsOf ·.code)) == none
+-- With two variants it is a conditional jump, whose arms cover every selector value.
+#guard ((boxedEnumImpl [1, 1] [] 100 [[.deref rcCell]]).bind (exitsOf ·.code)).map
+  (·.map (·.1)) == some [3, 100]
 
 /-! ### A dictionary squash (`Refine/RcLoop.lean`)
 

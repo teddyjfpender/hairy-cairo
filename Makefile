@@ -132,6 +132,7 @@ lint: lint-structure lint-rs lint-hs
 lint-structure:
 	$(PYTHON) tools/lint_structure.py
 	$(PYTHON) tools/test_package.py
+	$(PYTHON) tools/test_lean_policy.py
 
 lint-rs:
 	cd rs && $(CARGO) fmt --all -- --check
@@ -231,6 +232,7 @@ test-assurance: test-source test-products test-host test-publication
 	$(PYTHON) tools/test_call_ready.py
 	$(PYTHON) tools/test_contract_qualify.py $(HC_CHECK)
 	$(PYTHON) tools/test_contract_report.py
+	$(PYTHON) tools/check_lean_policy.py $(HC_ORACLE) $(HC) "$(HC_HS)" $(HC_CHECK)
 	$(PYTHON) tools/check_automatic.py "$(HC_HS)" $(HC_CHECK) $(HC)
 	$(PYTHON) tools/check_derived.py $(CLOSED_TOOLS) --report $(SCRATCH)/derived.json
 	$(PYTHON) tools/check_derived_source.py --checker $(abspath $(HC_CHECK)) --oracle $(abspath $(HC_ORACLE)) \
@@ -415,6 +417,7 @@ legacy-2.19.6: rs rs-legacy hs lean runners check-corelib corpus
 	  --hs $(HC_HS) --rust $(HC) --checker $(HC_CHECK) --reports $(LEGACY_SCRATCH)
 	$(PYTHON) tools/check_derived.py $(LEGACY_CLOSED_TOOLS) --report $(LEGACY_SCRATCH)/derived.json
 	$(PYTHON) tools/check_closed.py $(LEGACY_CLOSED_TOOLS)
+	$(PYTHON) tools/check_lean_policy.py $(HC_LEGACY) $(HC) "$(HC_HS)" $(HC_CHECK)
 	@echo "make legacy-2.19.6: legacy checks green (not a release gate)"
 
 ## readiness: reconcile proof, native, gas and optimized evidence from the last conformance run

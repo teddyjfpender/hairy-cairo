@@ -77,7 +77,11 @@ CONTRACT_FIELDS = {"id", "family", "lean", "contract", "module", "theorem", "sco
 # aliases: receipt names of a contract whose rows other receipt fields carry.
 # requires: ids a contract never counts without.
 # status: what kind of run the contract is assumed for, when no proof enforces it.
-OPTIONAL_FIELDS = {"aliases", "requires", "status"}
+# companions: other scopes the same id closes from another statement of the same
+# premise, only together with other ids. `scopes` never lists them, so a contract
+# row cannot cite the id for them.
+OPTIONAL_FIELDS = {"aliases", "requires", "status", "companions"}
+COMPANION_FIELDS = {"scopes", "requires", "contract", "theorem", "agreement"}
 EVIDENCE_FIELDS = {"repo", "rev", "file", "sha256"}
 MODEL_FIELDS = {"lean", "module", "theorem", "checker", "implies", "route", "evidence"}
 SELF = "hairy-cairo"
@@ -106,10 +110,19 @@ def validate(policy):
         ident = c["id"]
         fields = set(c) - OPTIONAL_FIELDS
         ensure(fields == CONTRACT_FIELDS, f"{ident}: fields {sorted(fields ^ CONTRACT_FIELDS)} differ")
-        for key in ("scopes", "premises", *((OPTIONAL_FIELDS - {"status"}) & set(c))):
+        for key in ("scopes", "premises", *((OPTIONAL_FIELDS - {"status", "companions"}) & set(c))):
             ensure(isinstance(c[key], list) and c[key] and all(isinstance(x, str) and x for x in c[key]),
                    f"{ident}: {key} must be a nonempty list of strings")
         ensure(isinstance(c.get("status", "-"), str) and c.get("status", "-"), f"{ident}: status must be a string")
+        if "companions" in c:
+            ensure(isinstance(c["companions"], list) and c["companions"], f"{ident}: companions must be a nonempty list")
+            for x in c["companions"]:
+                ensure(isinstance(x, dict) and set(x) == COMPANION_FIELDS
+                       and all(isinstance(x[k], str) and x[k] for k in ("contract", "theorem", "agreement"))
+                       and all(isinstance(x[k], list) and x[k] and all(isinstance(y, str) for y in x[k])
+                               for k in ("scopes", "requires")), f"{ident}: malformed companion")
+                ensure(not set(x["scopes"]) & set(c["scopes"]), f"{ident}: a companion repeats a scope")
+                ensure(set(x["requires"]) <= set(ids) - {ident}, f"{ident}: a companion requires other declared ids")
         ensure(c["route"] in ROUTES, f"{ident}: unknown route {c['route']!r}")
         ensure(type(c["production"]) is bool, f"{ident}: production must be a boolean")
         # A test-only host or a caller requirement is never production, and nothing else is not.
@@ -142,7 +155,8 @@ def validate(policy):
     roots = policy.get("roots")
     ensure(isinstance(roots, list) and all(isinstance(r, str) and r for r in roots) and len(set(roots)) == len(roots),
            "roots must list distinct Lean names")
-    premises = {c["contract"] for c in contracts} | {m["lean"] for m in models.values()}
+    premises = ({c["contract"] for c in contracts} | {m["lean"] for m in models.values()}
+                | {x["contract"] for c in contracts for x in c.get("companions", ())})
     ensure(premises <= set(roots), f"roots omit the premises {sorted(premises - set(roots))}")
     for c in contracts:
         unknown = set(c["reduces_to"]) - set(ids) - set(models)

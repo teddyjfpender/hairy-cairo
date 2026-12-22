@@ -349,23 +349,146 @@ below. `make audit-axioms` also checks every id against its Lean label
 | `runtime.segment_arena_gas` | `gas_metadata` | `Gas.ArenaHost` ([`Gas/Arena.lean`](../../spec/HairyCairoSpec/Gas/Arena.lean)), a hypothesis of `Gas.Compose.Composed.discharges`; the receipt names it `SEGMENT-ARENA-VALIDATED` | (1) The segment arena's table is validated: each row's start is at most its end and the next row starts one cell after it. (2) Every `felt252_dict_new` and `felt252_dict_squash` reached from the entry uses a row of that table. A program that only accesses a dictionary parameter needs premise (1) as well. (3) Used only by receipts with status `conditional-on-contracts`. (4) The receipt's priced entry bound holds, including the credit of dictionaries passed in |
 | `alloc.segments` | `allocation` | `Trust.AllocatorContract` ([`Trust/Allocator.lean`](../../spec/HairyCairoSpec/Trust/Allocator.lean)), consumed by `V1.Memory.writes_sound`; see the allocator contract below | The relocation, registers, bounded, allocations and heap clauses of the table below, assumed together for one trace |
 | `alloc.provenance` | `array ownership` | `Trust.SegmentProvenance` ([`Trust/Provenance.lean`](../../spec/HairyCairoSpec/Trust/Provenance.lean)), consumed with `Trust.AllocatorContract` by `V1.Memory.memory_sound`; see segment provenance below | Counts only together with `alloc.segments`. A `[[p] + k]` operand whose pointer was derived by executed copies and immediate offsets from the base an `AllocSegment` hint returned reads a cell of that segment |
-| `air.range_check` | `range_check` | `V1.RcAir` ([`RcSound.lean`](../../checker/HairyCairoChecker/SierraCasm/RcSound.lean)), consumed by `V1.check_rc` | (1) `RcAir`: the received `RangeCheck` pointer `P` is below `2^64` and every cell from `P` to the returned `RangeCheck` pointer is below `2^128`. (2) The run has fewer than `2^64` steps (`hN`). (3) The code is loaded with `base + \|bytecode\| + 2^32 < 2^64` (`hbase`) |
+| `air.range_check` | `range_check` | `V1.RcAir` ([`RcSound.lean`](../../checker/HairyCairoChecker/SierraCasm/RcSound.lean)), consumed by `V1.check_rc` | (1) `RcAir`, on the received pointer `P` and the returned pointer `Q` of the entry function's `RangeCheck` cells (`rcAbi`): `P < 2^64`, `P <= Q`, `Q < 2^64`, and every cell of `[P, Q)` is below `2^128`. (2) The run has fewer than `2^64` steps (`hN`). (3) The code is loaded with `base + \|bytecode\| + 2^32 < 2^64` (`hbase`) |
 
 **Scope of `air.range_check`.** The AIR constrains the range-check
 builtin segment of the whole execution, from its base to the public
-`stop_ptr`. That justifies `RcAir` only for the **top-level entry
-function**, and only when the runner, Starknet OS or bootloader passes the
-segment base as the received pointer and ties the pointer the entry
-function returns in its `RangeCheck` slot to the public `stop_ptr`.
-Instantiating `RcAir` for a non-entry function, or for a run in which the
-returned pointer is not bound to `stop_ptr`, is not covered by the AIR or
-by this policy. Premise (2) rests on the proof system's maximum trace
+`stop_ptr`. That justifies `RcAir` in setting 1 below. Setting 2 needs more:
+
+1. **Program entry.** The runner or bootloader calls the function as the
+   **top-level entry function**, passes the segment base as the received
+   pointer and ties the pointer it returns in its `RangeCheck` slot to the
+   public `stop_ptr`. Then `[P, Q)` is the whole used segment.
+2. **Contract entry point.** The Starknet OS calls the function with a
+   pointer in the middle of the segment. The AIR alone does not give
+   `P <= Q`, so this needs the OS conditions in
+   [the next section](#contract-entry-points-receive-a-mid-segment-pointer),
+   which are **pending human review**.
+
+Instantiating `RcAir` for a function that the program itself calls, or for
+a run in which the returned pointer has neither binding, is not covered by
+the AIR or by this policy. `P <= Q` is an assumption about the run, not a
+fact proved from the code: `check_rc` uses it to place every site's cells
+inside `[P, Q)`. Premise (2) rests on the proof system's maximum trace
 length, which is far below `2^64` steps. Premise (3) is a placement fact
 that the loader must supply. The kernel's verdict and its open list are
 the receipt field `range_segment` (`discharged`, `open_obligations`,
-`theorem`, `receipt_theorem` and `assumption`, which names
-`HairyCairoChecker.V1.RcAir`). With the policy off, every `range_check`
+`theorem`, `receipt_theorem`, `assumption`, which names
+`HairyCairoChecker.V1.RcAir`, and `runtime_return`, described next). With the policy off, every `range_check`
 row stays open even when `discharged` is true.
+
+### Contract entry points receive a mid-segment pointer
+
+> **Pending human review.** This argument is informal. No Lean theorem
+> states or checks it. It was written from one checkout of the OS source
+> (below), not from the deployed OS program. A reviewer must confirm
+> conditions O1 to O6 against the OS version that proves the block before
+> anyone relies on `air.range_check` for a contract.
+
+Many contract calls share one range-check segment. Call number `i`
+receives `P_i`, which is where an earlier call stopped, and returns `Q_i`.
+Neither end is the segment base or `stop_ptr`. `RcAir` still needs
+`P_i < 2^64`, `P_i <= Q_i`, `Q_i < 2^64` and `[P_i, Q_i)` below `2^128`.
+
+Let `B` be the segment base, `T` where the contracts' part starts and `E`
+the pointer the OS returns. The AIR gives one fact: every cell of
+`[B, stop_ptr)` is below `2^128`, and `stop_ptr` is an address below
+`2^64`. What is needed from the OS:
+
+| | Condition | Where the source read here does it |
+|---|---|---|
+| O1 | The OS is itself run as a program entry: its received pointer is `B`, the pointer `E` it returns is `stop_ptr`, and the runner or bootloader checks `B <= E` | `%builtins` line and closing comment of `os.cairo` (the bootloader check is only stated there) |
+| O2 | `P_i` is the OS's current contract range-check pointer, passed in the cell that `rcAbi` names, and `Q_i` is read from the return slot that `rcAbi` names, on success and on failure alike. The class's builtin list and entry offset must therefore match the compiled function | `select_input_builtins` and `returned_builtin_ptrs_subset` in `execute_entry_point.cairo` |
+| O3 | After every call, including calls to Cairo 0 classes, the OS asserts that `Q_i - P_i`, as a field element, equals a cell `c_i` of its own | `update_builtin_ptrs` in `builtins.cairo`, which calls `validate_builtins` |
+| O4 | Between calls the OS only copies the contract pointer: the next call receives the last returned value, the first receives `T` and the last returned value is `E` | the uses of `selectable.range_check` in `core/os` |
+| O5 | The cells `c_i` lie in `[B, T)`, a part that only OS code advances | `txs_range_check_ptr` is separate from `range_check_ptr` in `os.cairo` and is relocated to start at `T` |
+| O6 | The OS proves `T <= E` without using the cells it is trying to justify: it asserts `E != B` and that the first cell `[B]` equals `E - T` | the last two assertions of `main` in `os.cairo` |
+
+The argument:
+
+1. By O1 and `E != B` (O6), `B < E = stop_ptr`, so `[B]` is inside the
+   checked segment and `E - T` is in `[0, 2^128)`. `B <= T` holds because
+   only OS code advances the pointer from `B` to `T` (O5). Both `T` and `E`
+   are addresses, so `T <= E`.
+2. So `[B, T)` is inside `[B, stop_ptr)`, and every `c_i` is below
+   `2^128` (O5).
+3. By O3 and O4, `T, Q_1, Q_2, ..., E` is a chain in which each step
+   adds, in the field, some `c_i` in `[0, 2^128)`. A proved trace has far
+   fewer than `2^64` calls, so the steps add up to less than `2^192`,
+   which is below the field prime. No step wraps, so the
+   chain is nondecreasing as integers.
+4. Hence `T <= P_i <= Q_i <= E = stop_ptr < 2^64`. These are the pointer
+   parts of `RcAir`, and `[P_i, Q_i)` is inside `[B, stop_ptr)`, which is
+   the value part.
+
+What can go wrong if a condition fails. Without O3 a contract that
+returns a smaller pointer makes the OS hand checked cells to the next
+call, and `RcAir` is false for it. Without O5 the check in O3 could rest
+on cells that no one range-checked, which is circular. If O2 fails, the
+theorem speaks about a different cell from the one the OS validates.
+
+Three points the reviewer should settle:
+
+- The source read is the `starkware/starknet/core/os` tree of a
+  fork of the Starknet sequencer repository (workspace version
+  `0.18.0-rc.1`, commit `86afb1a5`), plus `validate_builtins.cairo` from the
+  `cairo-lang` 0.14.1a0 package. Neither is pinned by this repository, and
+  neither was compared with a deployed OS program hash.
+- `B <= T` in step 1 relies on the OS's own Cairo 0 code never moving
+  its pointer backwards. This page does not prove it.
+- The bootloader's `B <= E` check (O1) was not read. It is taken from the
+  comment in `os.cairo`.
+
+The other premises are not affected. The run bound `N < 2^64` applies to
+one call, which is part of a proved trace. `hbase` is about where the OS
+loads the class bytecode. Calls executed outside a proof (a simulator or a
+test runner) have no AIR behind them and no justification here.
+
+### Helper calls and the runner's return word
+
+Some libfuncs call a bare `ret` outside the Sierra code to read `pc` or
+`fp`. The range-check pointer must be followed through that call.
+
+| Libfunc | Word called | Where the check gets the `ret` |
+|---|---|---|
+| `redeposit_gas`, `withdraw_gas` and `get_builtin_costs` with runtime prices, `local_into_box` | right after the bytecode | the runner writes it: `V1.RcTail` |
+| `const_as_box` | the first word of a constant segment | the bytecode |
+
+The exit walk (`callW` in `Refine/RcExits.lean`) follows a relative call
+by an immediate to a word at or past the end of the Sierra code that
+`rcRetAt` finds to be `ret`. It resumes after the call with `ap` two
+higher. It refuses a helper with any other word, a call into the Sierra
+code, a call further than the word after the bytecode, and an exit into
+the helpers' area. `tools/check_rc_plan.lean` holds a control for each.
+
+The word after the bytecode is not in the artifact. The segment check
+relies on it only when the receipt has a `runtime_return` row
+(`Report.rcTail`, `V1.rcTail_iff`), and `V1.check_rc` then takes
+`V1.RcTail` as a premise next to `V1.RcAir`. The receipt says so in
+`range_segment.runtime_return` (`required`, `assumption`, `policy`), and
+`inspect_range_segment` refuses a receipt whose `required` disagrees with
+the `runtime_return` rows. The gate drops the `range_check` rows of such
+an artifact only when both `air.range_check` and
+`starknet_os.program_tail` are assumed.
+
+One id covers both uses of that word. `starknet_os.program_tail` closes the
+`runtime_return` rows from `Trust.ProgramTail`
+(`program_tail_discharged`). It closes no `range_check` row by itself.
+`Host.rcTail_iff_programTail` proves that `V1.RcTail` and
+`Trust.ProgramTail` are the same statement for an artifact that calls the
+word, so the second use adds no assumption. The policy file lists it under
+`companions`, apart from `scopes`, so a contract row that names the id for
+`range_check` is still refused.
+
+**Jump tables stay refused.** `enum_match` and `enum_boxed_match` with
+more than two variants jump by a selector read from memory. Its validity
+is a typing fact. The simulation proves typing forward, from the range
+checks of earlier sites, and those range checks come from the pointer the
+whole run returns. A run with a bad selector could leave the table for
+any statement and return a smaller pointer, which would leave earlier
+windows outside the checked segment. The code alone does not exclude
+this, so these programs keep their `range_check` rows. On 2.22.0 this
+concerns `boxed_enum_gas`.
 
 ### Allocator contract (`alloc.segments`, opt-in)
 
@@ -1030,7 +1153,7 @@ below `2^64`.
 
 | Id | Scopes | Interface | Contract |
 |----|--------|-----------|----------|
-| `starknet_os.program_tail` | `runtime_return` | Runner footer, RET half only | The word after the loaded bytecode is RET (`ProgramTail`). The builtin-costs pointer after it is not stated |
+| `starknet_os.program_tail` | `runtime_return`; `range_check` only together with `air.range_check` | Runner footer, RET half only | The word after the loaded bytecode is RET (`ProgramTail`; for `range_check` the equivalent `V1.RcTail`, asked only for artifacts with a `runtime_return` row). The builtin-costs pointer after it is not stated |
 | `starknet_os.syscall_io` | `external_system` | Starknet OS syscall handler, gas excluded | Each logged request of `op` at System pointer `ptr` is answered with the transcript's flag and data, `io op ptr gas args`, for one opaque transcript per run (`SyscallIo`). The returned gas is free |
 | `runtime.ec_init_alloc` | `external_random` | Runner allocation of `ec_state_init` boxes | The boxes the run's `ec_state_init` invocations returned, taken from the exact log `Host.Traced`, are below `2^64` and pairwise disjoint (`EcInitAlloc` over `Host.ecBoxes`, applied in `Host.EcHolds`). The sampled point is constrained in-model; its distribution is not claimed. Allocation freshness against other allocations belongs to the allocator contract of the ownership work |
 | `host.cheatcode` | `external_cheatcode` | Test host | Each logged cheatcode record is a successful invocation of one fixed host relation (`CheatcodeAnswered`, the lift of `Cheatcode.Contract`) |

@@ -1,4 +1,5 @@
 import HairyCairoChecker.Trust.Provenance
+import HairyCairoChecker.SierraCasm.RcSound
 import HairyCairoSpec.Trust.Host
 import HairyCairoSpec.Trust.Runtime
 
@@ -178,6 +179,19 @@ theorem program_tail_discharged {p : Sierra} {c : Casm} {cert : Cert} {md : Meta
     {i : Nat} (used : (i, ProofScope.runtime_return) ∈ r.uses) (h : footerB p c cert md i = true) :
     (i, ProofScope.runtime_return) ∈ r.uses ∧ FooterHolds p c cert md i :=
   ⟨used, footerB_sound h⟩
+
+/-- **One premise, two scopes.** The id `starknet_os.program_tail` closes `runtime_return`
+rows from `ProgramTail` and, together with `air.range_check`, `range_check` rows from
+`RcTail` (`check_rc`). For an artifact that calls the word after its bytecode the two
+statements are equivalent, so the second scope adds no assumption. -/
+theorem rcTail_iff_programTail {r : Report} {c : Casm} {mem : Casm.Memory} {base : Nat}
+    (need : r.rcTail = true) : RcTail r c mem base ↔ ProgramTail mem base c.bytecode.toList := by
+  simp [RcTail, ProgramTail, need]
+
+/-- `ProgramTail` gives the premise of `check_rc` for every artifact. -/
+theorem rcTail_of_programTail {r : Report} {c : Casm} {mem : Casm.Memory} {base : Nat}
+    (tail : ProgramTail mem base c.bytecode.toList) : RcTail r c mem base := fun need =>
+  (rcTail_iff_programTail need).mpr tail need
 
 /-! ## A generic guarded lift -/
 

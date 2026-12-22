@@ -67,7 +67,8 @@ class Qualification(unittest.TestCase):
                             upstream="cairo-lang-" + version, production=False, statements=28,
                             every_invocation=False, obligations=[], backend=deepcopy(receipt["backend"]),
                             gas_composition=dict(status="open", reason="OBL-GAS-COMPOSE: test"),
-                            range_segment=dict(gate.auto.RANGE_SEGMENT, discharged=False, open_obligations=[]),
+                            range_segment=dict(gate.auto.RANGE_SEGMENT, discharged=False, open_obligations=[],
+                                               runtime_return=dict(gate.auto.RANGE_RETURN, required=False)),
                             ownership=ownership(),
                             discharges=[], discharge_theorems={},
                             contract_discharges=[], contract_theorems={}, assumed_contracts={},
@@ -397,7 +398,8 @@ class Qualification(unittest.TestCase):
         for operation in cases[0]["operations"].values():
             operation["obligations"] = [[0, "range_check"], [1, "range_check"]]
             operation["backend"]["proof_scopes"] = {"range_check": 2}
-            operation["range_segment"] = dict(gate.auto.RANGE_SEGMENT, discharged=True, open_obligations=[])
+            operation["range_segment"] = dict(gate.auto.RANGE_SEGMENT, discharged=True, open_obligations=[],
+                                              runtime_return=dict(gate.auto.RANGE_RETURN, required=False))
         cases[0].update(status="conditional", semantics={r: self.typing("exact-family") for r in gate.ROUTES})
         # As native u512_divmod: only the native route is weaker.
         cases.append(dict(deepcopy(cases[0]), case="mixed_ops", status="typed", semantics=dict(
@@ -749,7 +751,9 @@ class Qualification(unittest.TestCase):
 
     def test_range_rows_leave_only_with_the_kernel_verdict(self):
         uses = [[3, "deferred"], [4, "range_check"], [9, "range_check"]]
-        verdict = dict(gate.auto.RANGE_SEGMENT, discharged=True, open_obligations=[[3, "deferred"]])
+        local = dict(gate.auto.RANGE_RETURN, required=False)
+        verdict = dict(gate.auto.RANGE_SEGMENT, discharged=True, open_obligations=[[3, "deferred"]],
+                       runtime_return=local)
         kept = dict(verdict, discharged=False, open_obligations=deepcopy(uses))
         policy = frozenset({gate.auto.RANGE_POLICY})
         for route in ("reference", "native"):
@@ -782,6 +786,8 @@ class Qualification(unittest.TestCase):
                            dict(verdict, receipt_theorem="HairyCairoChecker.V1.check_open_uses"),
                            dict(verdict, assumption=None),
                            {k: v for k, v in verdict.items() if k != "assumption"},
+                           dict(verdict, runtime_return=dict(local, required=True)),
+                           {k: v for k, v in verdict.items() if k != "runtime_return"},
                            dict(verdict, exempt=True)):
                 with self.subTest(route=route, forged=forged), self.assertRaisesRegex(ValueError, "range segment"):
                     problems(forged)
@@ -795,6 +801,34 @@ class Qualification(unittest.TestCase):
             self.assertEqual(gate.premise_gaps("2.22.0", "unpaired_program", route, report, False, policy),
                              [deferred, f"2.22.0/unpaired_program/{route}: unproved array ownership at statements 0"])
 
+    def test_runtime_return_word_is_a_separate_policy(self):
+        """A verdict through the runner's return word needs both contracts."""
+        uses = [[1, "runtime_return"], [1, "gas_metadata"], [1, "range_check"]]
+        tail = dict(gate.auto.RANGE_RETURN, required=True)
+        verdict = dict(gate.auto.RANGE_SEGMENT, discharged=True, open_obligations=uses[:2], runtime_return=tail)
+        air, os = gate.auto.RANGE_POLICY, gate.auto.RANGE_TAIL_POLICY
+        for route in ("reference", "native"):
+            report = dict(rows=[None]*3, obligations=deepcopy(uses), range_segment=deepcopy(verdict))
+            lines = [f"2.22.0/unpaired_program/{route}: unproved {scope} at statements 1"
+                     for scope in ("runtime_return", "gas_metadata", "range_check")]
+            for assumed in ((), (air,), (os,)):
+                self.assertEqual(gate.premise_gaps("2.22.0", "unpaired_program", route, report, False,
+                                                   frozenset(assumed)), lines, assumed)
+            # Both together drop only the range row. Without a contract row for it, the
+            # runtime_return row itself stays open.
+            self.assertEqual(gate.premise_gaps("2.22.0", "unpaired_program", route, report, False,
+                                               frozenset({air, os})), lines[:2])
+            # With that row the tail id closes runtime_return, and range_check only beside the AIR id.
+            cited = dict(report, discharges=[], contract_discharges=[[1, "runtime_return", [os]]])
+            for assumed, left in (((), lines), ((air,), lines), ((os,), lines[1:]), ((air, os), lines[1:2])):
+                self.assertEqual(gate.premise_gaps("2.22.0", "unpaired_program", route, cited, False,
+                                                   frozenset(assumed)), left, assumed)
+            # Hiding the dependency to pass under air.range_check alone fails closed.
+            report["range_segment"]["runtime_return"]["required"] = False
+            for assumed in ((), (air,), (air, os)):
+                with self.assertRaisesRegex(ValueError, "range segment"):
+                    gate.premise_gaps("2.22.0", "unpaired_program", route, report, False, frozenset(assumed))
+
     def test_range_policy_views_in_the_release_gate(self):
         """Policy off reports the original range_check rows; air.range_check drops them."""
         self.report["checker_sha256"] = "f" * 64
@@ -802,7 +836,8 @@ class Qualification(unittest.TestCase):
             for route, operation in profile["cases"][0]["operations"].items():
                 operation["obligations"] = [[0, "range_check"], [1, "range_check"]]
                 operation["backend"]["proof_scopes"] = {"range_check": 2}
-                operation["range_segment"] = dict(gate.auto.RANGE_SEGMENT, discharged=True, open_obligations=[])
+                operation["range_segment"] = dict(gate.auto.RANGE_SEGMENT, discharged=True, open_obligations=[],
+                                                  runtime_return=dict(gate.auto.RANGE_RETURN, required=False))
         off = self.gaps()
         lines = [i for i in off if "range_check" in i]
         self.assertEqual(len(lines), 2, off)  # the 2.22.0 release, two routes
@@ -820,7 +855,12 @@ class Qualification(unittest.TestCase):
         self.assertEqual(declared[gate.auto.RANGE_POLICY],
                          ({"range_check"}, gate.auto.RANGE_SEGMENT["theorem"], gate.auto.RANGE_SEGMENT["assumption"]))
         entry = next(c for c in policy["contracts"] if c["id"] == gate.auto.RANGE_POLICY)
-        self.assertEqual(len(entry["premises"]), 3)
+        self.assertEqual(len(entry["premises"]), 7)
+        self.assertEqual(declared[gate.auto.RANGE_TAIL_POLICY],
+                         ({"runtime_return"}, "HairyCairoChecker.V1.Host.program_tail_discharged",
+                          "HairyCairoSpec.Trust.ProgramTail"))
+        tail = next(i for i, c in enumerate(policy["contracts"]) if c["id"] == gate.auto.RANGE_TAIL_POLICY)
+        self.assertEqual(policy["contracts"][tail]["companions"], [gate.auto.RANGE_COMPANION])
         # The default selection (no --assume, no HC_ASSUME) is empty, and only declared ids are accepted.
         self.assertEqual(gate.assumed_contracts([], False), frozenset())
         self.assertEqual(gate.assumed_contracts(["air.range_check"], False), frozenset({"air.range_check"}))
@@ -834,6 +874,15 @@ class Qualification(unittest.TestCase):
                        lambda d: d["contracts"][0].__setitem__("contract", "HairyCairoChecker.V1.RcHyp"),
                        lambda d: d["contracts"][0].__setitem__("theorem", "HairyCairoChecker.V1.check_sound"),
                        lambda d: d["contracts"][0].__setitem__("scopes", ["range_check", "allocation"]),
+                       lambda d: d["contracts"].pop(tail),
+                       lambda d: d["contracts"][tail].__setitem__("contract", "HairyCairoChecker.V1.RcAir"),
+                       lambda d: d["contracts"][tail].__setitem__("scopes", ["range_check", "runtime_return"]),
+                       lambda d: d["contracts"][tail].pop("companions"),
+                       lambda d: d["contracts"][tail]["companions"][0].__setitem__("requires", ["air.bitwise"]),
+                       lambda d: d["contracts"][tail]["companions"][0].__setitem__("scopes", ["allocation"]),
+                       lambda d: d["contracts"][tail]["companions"][0].__setitem__("agreement", "HairyCairoSpec.X"),
+                       lambda d: d["contracts"][0].__setitem__("companions", d["contracts"][tail]["companions"]),
+                       lambda d: d["roots"].remove("HairyCairoChecker.V1.RcTail"),
                        lambda d: d["modules"].__setitem__(next(iter(d["modules"])), "0" * 64)):
             mutated = json.loads(original)
             mutate(mutated)
@@ -845,7 +894,8 @@ class Qualification(unittest.TestCase):
         # Mutation: a gate whose default view drops range rows would fail here.
         uses = [[4, "range_check"]]
         report = dict(rows=[None]*5, obligations=uses,
-                      range_segment=dict(gate.auto.RANGE_SEGMENT, discharged=True, open_obligations=[]))
+                      range_segment=dict(gate.auto.RANGE_SEGMENT, discharged=True, open_obligations=[],
+                                         runtime_return=dict(gate.auto.RANGE_RETURN, required=False)))
         self.assertEqual(gate.open_premises(report), uses)
         self.assertEqual(gate.open_premises(report, frozenset({gate.auto.RANGE_POLICY})), [])
         defaults = [gate.open_premises.__defaults__, gate.premise_gaps.__defaults__,
@@ -1577,6 +1627,10 @@ class Qualification(unittest.TestCase):
             with self.subTest(report=bad):
                 with self.assertRaises((ValueError, TypeError, KeyError)):
                     gate.auto.inspect_contracts(uses, bad)
+        # The second use of program_tail, for range_check, is never a contract row.
+        with self.assertRaisesRegex(ValueError, "range_check"):
+            gate.auto.inspect_contracts([*uses[:1], [5, "range_check"]],
+                                        report([[5, "range_check", ["starknet_os.program_tail"]]]))
         # A policy entry citing a theorem outside the reviewed set is refused
         # even when the report agrees with it.
         unreviewed = "HairyCairoChecker.V1.Host.guard_lift"

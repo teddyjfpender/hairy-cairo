@@ -35,6 +35,9 @@ run_cmd do
   for c in contracts do
     let premise ← IO.ofExcept (c.getObjValAs? String "contract")
     unless roots.contains premise do throwError "{premise} is not a root"
+    for other in ((c.getObjValAs? (Array Json) "companions").toOption.getD #[]) do
+      let premise ← IO.ofExcept (other.getObjValAs? String "contract")
+      unless roots.contains premise do throwError "{premise} is not a root"
   for (_, model) in (← IO.ofExcept (policy.getObjVal? "models" >>= Json.getObj?)).toList do
     let premise ← IO.ofExcept (model.getObjValAs? String "lean")
     unless roots.contains premise do throwError "{premise} is not a root"
