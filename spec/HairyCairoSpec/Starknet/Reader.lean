@@ -12,7 +12,7 @@ behind it. This file reads such records by content: pointers are followed and ne
 values of an executed statement, the CASM side to the cells of a record, so both sides mean the
 same by a request and a reply. `record_read` proves that the two agree for every system call that
 the compiled code performs, whatever the memory holds. A flag other than 0 and 1 gives `garbled`,
-which only the host contract excludes. See docs/spec/25-contract-entries.md.
+which only the host contract excludes. See docs/spec/24-starknet-host.md.
 -/
 
 namespace HairyCairoSpec.Starknet

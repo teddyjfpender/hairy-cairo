@@ -7,9 +7,9 @@ deployments, gas and rollback, as in the testing host of `cairo-lang-runner` 2.2
 [`spec/HairyCairoSpec/Starknet/`](../../spec/HairyCairoSpec/Starknet/).
 
 **Status.** The host is defined, meets every requirement of the linking theorem, and agrees with the
-runner on all recorded and generated runs of section 24.5, apart from one pinned difference. No compiled
-contract has been proved against it yet, and no receipt or release count uses it. It models the test
-host, not a sequencer.
+runner on all recorded and generated runs of section 24.5, apart from one pinned difference. A checker relates compiled contract classes to it (section 24.8). It
+accepts one small contract, and refuses the pinned OpenZeppelin ERC20 for a stated reason. No receipt or
+release count uses the host. It models the test host, not a sequencer.
 
 ## 24.1 Definitions
 
@@ -152,8 +152,85 @@ nothing on failure. The test expects exactly this difference and fails if it dis
 ```sh
 make audit-axioms
 make test-host                       # replay the recording and refuse the changes
+make test-contract-class             # section 24.8
 make test-runners                    # run the runner again and require the same recording
 python3 -I tools/check_starknet_host.py --runner build/runners/release/host-run --extra-seed 2 --count 100
 ```
 
 The live run of the ERC20 calls needs `--erc20` with the class file whose SHA-256 is in the recording.
+
+## 24.8 Compiled contract classes
+
+`Starknet.certify` takes a Sierra program, its CASM, the certificate, the cost table and the entry
+points of both classes. If it accepts, Lean has a proof of `Certified`, and `Certified.sound` applies:
+
+> Take any frame, any placement and any memory that a prover commits to. If the replies in the memory
+> keep the contract `starknet cap`, then the Sierra program has an execution with the same system
+> calls in the same order, with the same gas, arguments and replies, and with the same outcome.
+
+Nothing in the proof is about one contract. The code is in
+[`checker/HairyCairoChecker/Starknet/`](../../checker/HairyCairoChecker/Starknet/).
+
+| Part | What it proves |
+| --- | --- |
+| `Starknet/Reader` in `spec/` | `record_read`: one system call is one record, for all eleven calls. Pointers are followed and never shown. `Chain.read`: the reader finds exactly the records of a run between its two System pointers. |
+| `Thread`, `Events` | `threadOk` checks that every system call uses the System pointer of the one before, through branches, calls, loops and recursion. `sameTrace`: then Sierra and CASM show one trace. |
+| `Bounded` | The length of the run bounds the number of calls, so the records cannot wrap around the field. This is proved and not assumed. |
+| `Tail` | The code may call the word after the bytecode, which `redeposit_gas` and `withdraw_gas` with builtin prices do. |
+| `Typing` | `typed_door`: no calldata, gas amount or reply makes an invocation ill-typed. |
+| `Class`, `Sound` | Contract classes, the platform that runs them, and the theorem. `Certified.soundOnly` is its form for `linked_sound`. |
+| `Check` | The decision, with a printed reason for each refusal. |
+| `Witness` | `answered`: a finished run, checked against every rule of the platform. |
+
+### What it relies on
+
+The definitions `source`, `platform`, `callArgs` and `outcomeOf`, which a reader must accept. The platform
+states these facts about an accepted run:
+
+- An address is a field element (`FieldMemory`).
+- The range-check segment is good (`RcAir`, the contract `air.range_check`). For contract entries this
+  also needs the operating system to chain the pointers. That argument is informal and awaits human
+  review ([chapter 2](02-trust-base.md)).
+- The word after the code is `ret` (the contract `starknet_os.program_tail`).
+- `fp + n * 2^16 < 2^64` for a run of `n` steps.
+- Code, frame, arguments and calldata are public cells.
+
+These are premises of a theorem and no axioms. The two named contracts stay off in the release gate.
+
+### What it does not say
+
+- That an accepted run exists. The claim is `SoundOnly` and not `Correct`. `shown_covered` proves that its
+  restricted domain loses no accepted run. For frames with gas only finished runs show that the domain
+  is not empty, one by one.
+- That the replies are those of `host`. `linked_sound` says that, for classes that are linked.
+- Anything useful about steps. The bound is `2^48`.
+
+### Refused contracts
+
+| Reason | Example |
+| --- | --- |
+| `withdraw_gas` on a counter that came back from a system call. Nothing in the proof system bounds that word, and `withdraw_gas` needs a bound. | A loop that writes storage |
+| `withdraw_gas` with builtin prices, which has no typing rule yet | The pinned OpenZeppelin ERC20, which uses Pedersen |
+| A system call that the host does not have | `keccak_syscall` |
+
+The host contract does say that gas does not grow. So a future typing rule can use it for the first
+reason, and must then state it as a premise.
+
+### Test
+
+`make test-contract-class` compiles
+[`ledger.cairo`](../../conformance/contract-class/ledger.cairo) from Sierra with both backends. The contract
+uses storage, an event and execution information. The test
+
+- certifies its four entry points;
+- replays nine finished runs of the 2.22.0 runner through `answered`. They include panics, too little gas
+  and wrong calldata. The trace and the result must be the recorded ones. The runner gives selector 0 to
+  a first frame, so the entry point is listed under 0 there;
+- changes every cell of the system call records of these runs in two ways. The run must be refused or
+  show other calls;
+- changes selectors, storage addresses, operands, immediates, entry points, the Sierra program and the
+  cost table. Every change must be refused. `--every-word` changes every word of the code;
+- requires the first and the last refusal of the table above.
+
+[`ClassControls.lean`](../../checker/HairyCairoChecker/Starknet/ClassControls.lean) has the controls
+inside Lean: wrong selector, address, gas, event data and end pointer, and the failure flag 2.

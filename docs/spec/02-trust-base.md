@@ -434,6 +434,11 @@ one that follows the test host of the 2.22.0 runner. It adds no axiom or contrac
 definition that a reader must accept: a claim about it says nothing about a sequencer that behaves
 differently (section 24.6).
 
+`Starknet.Certified.sound` relates accepted runs of a contract class to its Sierra program. Its
+platform states field addresses, `air.range_check` and `starknet_os.program_tail` as rules, and takes
+the host contract `starknet cap` as a premise (section 24.8). The opt-in policies keep their defaults, and
+no receipt reads this theorem.
+
 The end-to-end platform `direct` states clause (1) again as
 [`EndToEnd.RangeRule`](../../spec/HairyCairoSpec/EndToEnd/Direct.lean), on the pointer cells named by
 the entry convention. It is a clause of the platform's rules, so a claim on `direct` is conditional

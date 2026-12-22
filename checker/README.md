@@ -31,6 +31,7 @@ exit 0 = all accepted, 1 = some rejected, 2 = usage / I/O error
 | `Target/Joined` | [Connections](../docs/spec/21-target-progress.md) of the whole-program claim with the simulation library, the passes from Lowered and the end-to-end receipt for addition |
 | `Target/{Length,Pass}` | [End-to-end claims](../docs/spec/21-target-progress.md) for whole programs, from Sierra or Lowered blocks, with a bound on the steps computed from the code |
 | `Target/{Replay,ContainControls}` | Decide whether a finite memory is an accepted run, and counterexamples for each control-flow check |
+| `Starknet/*` | [Compiled contract classes](../docs/spec/24-starknet-host.md#248-compiled-contract-classes): every accepted run of a certified class is an execution of its Sierra program with the same system calls. Used by no receipt |
 | `Source/Translation.lean` | [Closed comparison artifacts](../docs/spec/18-independent-assurance.md) from original bytes through a VM return and cross-compiler equivalence |
 | `Main` | the executable |
 

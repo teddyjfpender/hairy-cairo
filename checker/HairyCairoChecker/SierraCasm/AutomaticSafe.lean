@@ -30,7 +30,7 @@ def opaqueTypes : List String :=
   ["Array", "Box", "Nullable", "Uninitialized", "Felt252Dict", "Felt252DictEntry",
    "SquashedFelt252Dict", "CircuitModulus", "CircuitData", "CircuitInputAccumulator",
    "CircuitDescriptor", "CircuitPartialOutputs", "CircuitOutputs", "CircuitFailureGuarantee",
-   "U96Guarantee", "U96LimbsLtGuarantee"]
+   "U96Guarantee", "U96LimbsLtGuarantee", "StorageBaseAddress", "ClassHash"]
 
 /-- One alternative for each variant, with the selector and padding of the code. -/
 private def alternatives (count size : Nat) : Nat → List Shape → Shape

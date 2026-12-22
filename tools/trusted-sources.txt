@@ -181,7 +181,9 @@ spec/HairyCairoSpec/Target Controls ControlsDuty ControlsEndToEnd ControlsLevels
 # of a sequencer (docs/spec/24-starknet-host.md). Claims about linked contracts are about this host.
 # It adds no assumption, and no release gate reads it. Exec evaluates it for tools/
 # check_starknet_host.py. Controls and LinkControls are test data.
-spec/HairyCairoSpec/Starknet Controls Exec Host Laws Link LinkControls Run
+# Reader reads system call records from memory by content. Both sides of the class theorem use it, so
+# it is a definition to review.
+spec/HairyCairoSpec/Starknet Controls Exec Host Laws Link LinkControls Reader Run
 spec/HairyCairoSpec/Verify Falcon FalconAccount FalconChallenge FalconFixed FalconGraph FalconIntervals FalconInverse FalconKey
 spec/HairyCairoSpec/Verify FalconLane FalconPacking FalconPairs FalconPublic FalconRounds FalconSponge FalconTables FalconTransform
 
@@ -249,6 +251,14 @@ checker/HairyCairoChecker/Source AddTranslation AddressCaller AddressChecks Addr
 # RangeRule (air.range_check) and on Casm.Step as the machine (docs/spec/19-end-to-end.md, 19.7).
 checker/HairyCairoChecker/EndToEnd Addition AdditionControls AdditionRun Receipt
 checker/HairyCairoChecker/Target Advise Artifact Contain ContainControls Joined Length Metered Pass Readout Realize Reflect Replay Sierra Typing
+# Starknet/Class defines contract classes, the meaning of their Sierra code and the platform that runs
+# their CASM (definitions source, platform, callArgs, outcomeOf). They are to be reviewed. The platform
+# states these facts about every accepted run, as rules or public cells and not as axioms: field
+# addresses (FieldMemory, as spec/HairyCairoSpec/Refine/Recorded), the range-check segment (RcAir, as
+# air.range_check), RET after the code (as starknet_os.program_tail) and a trace below the bound of
+# Accepts.short. See docs/spec/24-starknet-host.md, section 24.8. No receipt and no release gate reads
+# Certified.sound, so the opt-in policies keep their defaults. ClassControls is test data.
+checker/HairyCairoChecker/Starknet Bounded Check Class ClassControls Events Sound Tail Thread Typing Witness
 
 # Excluded from the headline size only. These modules remain in the axiom
 # review and in the unrestricted total, including embedded implementation code.

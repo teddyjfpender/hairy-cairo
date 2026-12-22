@@ -75,7 +75,7 @@ SCRATCH    := build/conform
 CERTS      := $(SCRATCH)/certs
 
 .PHONY: help setup check-corelib lean audit-axioms hs rs lint lint-rs lint-hs lint-structure test test-rs \
-        test-hs test-lean test-runners test-source test-products test-assurance test-ocaml test-cairo-vm-lean test-host test-publication assurance-coverage \
+        test-hs test-lean test-runners test-source test-products test-assurance test-ocaml test-cairo-vm-lean test-host test-contract-class test-publication assurance-coverage \
         test-target obligation-frontier corpus conform bench check ci readiness proof-gaps call-ready package libfuncs pin-corpus forge clean runners fuzz-o2 \
         legacy-2.19.6 setup-legacy rs-legacy forge-legacy
 
@@ -156,6 +156,10 @@ test-rs: rs check-corelib
 test-runners: rs lean runners check-corelib
 	cd rs && CARGO_TARGET_DIR=$(abspath $(RUNNERS)) $(CARGO) test $(CARGO_OFFLINE) --locked --release --manifest-path ../bench/o2/runner/Cargo.toml
 	$(PYTHON) tools/check_starknet_host.py --runner $(RUNNERS)/release/host-run
+
+## test-contract-class: certify a contract against the Starknet host and refuse changed classes
+test-contract-class: hs rs lean runners check-corelib
+	$(PYTHON) tools/check_contract_class.py --hs $(HC_HS)
 
 # Cabal build and test share dist-newstyle, including GHC temporary files.
 test-hs: hs rs lean check-corelib

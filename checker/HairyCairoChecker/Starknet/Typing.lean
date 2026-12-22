@@ -219,9 +219,12 @@ private def successors (p : Sierra) (md : Meta) (l : Loose) (f : Fun) (i : Nat) 
           match hostUse p md i T with
           | some u => .ok (next u.args u.brs u.rule.outputs)
           | none =>
-            if ["withdraw_gas", "withdraw_gas_all"].contains d.generic then
-              refusal i s!"{d.generic} on a counter that came back from a system call, or with builtin prices"
-            else .error (.inl s!"HOST-TYPE: {e}")
+            match (sourceAt p md i).map (·.1) with
+            | some (Impl.pricedWithdrawal ..) | some (Impl.withdrawGasAll ..) =>
+              refusal i s!"{d.generic} with builtin prices"
+            | some (Impl.withdrawGas _) =>
+              refusal i s!"{d.generic} on a counter that came back from a system call"
+            | _ => .error (.inl s!"HOST-TYPE: {e}")
       | _, _ => refusal i "unknown libfunc"
 
 private def insertSorted (i : Nat) : List Nat → List Nat

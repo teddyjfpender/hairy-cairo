@@ -315,7 +315,8 @@ impl StarknetHintProcessor for Recorder<'_> {
 }
 
 /// Run a function with upstream's entry code, exactly as a call from a contract does. With `span` its
-/// result is the list that it points to, which is the case for every contract entry.
+/// result is the list that it points to, which is the case for every contract entry. The memory of the
+/// run comes last, with null for cells that were not written.
 pub fn entry(
     runner: &SierraCasmRunner,
     f: &Function,
@@ -323,7 +324,7 @@ pub fn entry(
     gas: usize,
     state: StarknetState,
     span: bool,
-) -> Result<(Value, StarknetState)> {
+) -> Result<(Value, StarknetState, Value)> {
     let (inner, ctx) = runner.prepare_starknet_context(f, args, Some(gas), state)?;
     let mut recorder = Recorder { inner, events: vec![] };
     let run = runner.run_function_with_prepared_starknet_context(f, &mut recorder, ctx)?;
@@ -341,7 +342,8 @@ pub fn entry(
     let left = run.gas_counter.context("no gas counter")?.to_string();
     let row =
         json!({ "calls": recorder.events, "ending": ending, "data": words(&data), "left": left });
-    Ok((row, run.starknet_state))
+    let memory = json!(run.memory.iter().map(|c| c.map(|v| v.to_string())).collect::<Vec<_>>());
+    Ok((row, run.starknet_state, memory))
 }
 
 /// The final state, as far as upstream shows it: cells, classes, events and messages by contract.

@@ -196,3 +196,10 @@ explicitly so that its axioms appear in the log next to the totals. -/
 #print axioms HairyCairoSpec.Trust.syscallGasHost_of_gas
 #print axioms HairyCairoSpec.Trust.allocMinimal_of_contract
 #print axioms HairyCairoChecker.Gas.Tariff.Tariffed.squashed
+#print axioms HairyCairoSpec.Starknet.linked_sound
+#print axioms HairyCairoSpec.Starknet.record_read
+#print axioms HairyCairoChecker.V1.Starknet.Certified.sound
+#print axioms HairyCairoChecker.V1.Starknet.Certified.soundOnly
+#print axioms HairyCairoChecker.V1.Starknet.typed_door
+#print axioms HairyCairoChecker.V1.Starknet.certify
+#print axioms HairyCairoChecker.V1.Starknet.answered
