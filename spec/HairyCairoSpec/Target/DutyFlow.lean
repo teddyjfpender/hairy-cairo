@@ -139,7 +139,7 @@ theorem uintEq_serves {T : Int} (h : uintEqImpl T ins = some c) :
       fun _ => .inr ⟨by omega, ?_⟩⟩
     · rw [show Operation.add.apply (x - y) y = x from sub_add_back x y]
       exact (CellRef.read_congr (s := s) rfl rfl a).trans hx
-    · refine ⟨1, _, [], rfl, ?_, rfl, Nat.le_refl _, rfl, by simp, by simp [eqAdvice], trivial⟩
+    · refine .inl ⟨1, _, [], rfl, ?_, rfl, Nat.le_refl _, rfl, by simp, by simp [eqAdvice], trivial⟩
       simp only [Exit.pc, Nat.zero_add]
       rfl
     · rw [ite_eq_left (by decide)]

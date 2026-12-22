@@ -167,12 +167,13 @@ theorem plain_strict {md : Meta} (h : plain p md i = true) : strictMeaning p md 
 private theorem duty_heap {impl : Impl} {adv : Adviser} (h : duty impl = some adv) (no : impl ≠ .arrayAppend)
     (vals : List Sierra.Value) (ap : Nat) : (adv vals ap).heap.2 = [] := by
   unfold duty at h
-  split at h <;> cases h
+  (repeat' split at h) <;> cases h
   all_goals first
     | rfl
     | (exact absurd rfl no)
     | (simp only [divAdvice, boolAdvice, eqAdvice, trimAdvice, u128AddAdvice, smallAddAdvice, subAdvice, divmodAdvice,
-        downcastAdvice]; (repeat' split) <;> rfl)
+        downcastAdvice, splitDivAdvice, sqrtAdvice, wideAdvice, intDiffAdvice, signAdvice, nonnegativeAdvice,
+        shiftAdvice]; (repeat' split) <;> rfl)
 
 theorem find?_setAll_ne {α : Type} {v : Nat} : ∀ {xs : List Nat} {ys : List α} {e : Refine.Env α},
     xs.contains v = false → (e.setAll xs ys).find? v = e.find? v

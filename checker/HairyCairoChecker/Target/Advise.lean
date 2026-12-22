@@ -1,5 +1,5 @@
 import HairyCairoChecker.Registry
-import HairyCairoSpec.Target.DutyChecks
+import HairyCairoSpec.Target.DutyHints
 
 /-! # What the reference prover writes at each libfunc
 
@@ -42,6 +42,12 @@ def duty : Impl → Option Adviser
   | .sub _ => some subAdvice
   | .divmod _ => some divmodAdvice
   | .downcast _ L | .positiveCast _ _ L => some (downcastAdvice L)
+  | .uint128Divmod => some splitDivAdvice
+  | .uintSqrt => some sqrtAdvice
+  | .wideInterval len => if Splits len ∧ Splits (PRIME - len) then some (wideAdvice len) else none
+  | .intDiff _ => some intDiffAdvice
+  | .constrainInt 0 => some signAdvice
+  | .downcastNonnegative _ => some nonnegativeAdvice
   | _ => none
 
 variable {impl : Impl} {c : Compiled} {ins : List RefExpr} {T : Int} {adv : Adviser}
@@ -77,7 +83,9 @@ private theorem limitBounds {L : Nat} (h : limitOk L = true) : 0 < L ∧ L ≤ 2
 theorem duty_serves (h : duty impl = some adv) (b : impl.build T ins = some c) (H : RunContext) :
     Serves c (impl.sem H).pre ins adv NoClaim := by
   unfold duty at h
-  split at h <;> cases h
+  split at h
+  case h_24 => split at h <;> cases h; obtain ⟨ok, b⟩ := guard_eq b; exact wide_serves ok ‹_› b _ _
+  all_goals cases h
   · exact storeTemp_serves b _
   · exact jump_serves b _
   · exact branchAlign_serves b _
@@ -102,5 +110,10 @@ theorem duty_serves (h : duty impl = some adv) (b : impl.build T ins = some c) (
     exact downcast_serves ok.2 b fun _ ⟨p, x, e, hx⟩ => ⟨p, x, e, by omega⟩
   · obtain ⟨ok, b⟩ := guard_eq b
     exact downcast_serves ok.2 b fun _ ⟨p, x, e, _, hx⟩ => ⟨p, x, e, by omega⟩
+  · exact splitDiv_serves b
+  · exact sqrt_serves b
+  · exact intDiff_serves b
+  · exact sign_serves b
+  · exact nonnegative_serves b _
 
 end HairyCairoChecker.V1.Target

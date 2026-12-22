@@ -314,7 +314,7 @@ theorem jump_serves {T : Int} (h : jumpImpl T ins = some c) (pre : List Sierra.V
   · exact fun _ ap _ _ _ => Advice.fits_nil _ ap
   · intro m s vals cur _ _ _ _ _ _ _
     simp only [Walk]
-    exact ⟨0, _, [], rfl, by simp [Exit.pc], rfl, Nat.zero_le _, rfl, by simp, by simp, trivial⟩
+    exact .inl ⟨0, _, [], rfl, by simp [Exit.pc], rfl, Nat.zero_le _, rfl, by simp, by simp, trivial⟩
 
 theorem branchAlign_serves {k : Nat} (h : branchAlignImpl k ins = some c) (pre : List Sierra.Value → Prop) :
     Serves c pre ins (fun _ _ => {}) NoClaim := by

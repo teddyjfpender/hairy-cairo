@@ -225,8 +225,8 @@ theorem smallAdd_serves {L : Nat} (hL : L ≤ 2 ^ 128) {T : Int} (h : smallOverf
         assert_bin (((read_at m _ _ _ _ (s.ap + 1) (by omega)).trans c1).trans (congrArg some (sub_add_back _ _).symm))
           ((read_at m _ _ _ _ (s.ap + 2) (by omega)).trans c2) (by rfl),
         assert_ptr ((read_at m _ _ _ _ (s.ap + 2) (by omega)).trans c2) (read_check w hP at_ (j := 0) (by omega) rfl _), ?_⟩
-      refine leaves_checks (b := 1) (n := 1) rfl rfl ?_ rfl (Nat.le_refl _) rfl (pointer_out small hP at_ (by omega) _)
-        (refs_cons.mpr ⟨ref_deref ((read_at m _ _ _ _ (s.ap + 2) (by omega)).trans c2), rfl⟩) rfl
+      refine .inl (leaves_checks (b := 1) (n := 1) rfl rfl ?_ rfl (Nat.le_refl _) rfl (pointer_out small hP at_ (by omega) _)
+        (refs_cons.mpr ⟨ref_deref ((read_at m _ _ _ _ (s.ap + 2) (by omega)).trans c2), rfl⟩) rfl)
       simp only [Exit.pc]
 
 /-- The sum, and its distance from `2^128`. -/
@@ -281,8 +281,8 @@ theorem u128Add_serves {T : Int} (h : u128OverflowingAddImpl T ins = some c) :
       refine ⟨assert_bin (((read_at m _ _ _ _ (s.ap + 1) (by omega)).trans c1).trans (congrArg some (sub_add_back _ _).symm))
           ((read_at m _ _ _ _ (s.ap + 2) (by omega)).trans c2) (by rfl),
         assert_ptr ((read_at m _ _ _ _ (s.ap + 2) (by omega)).trans c2) (read_check w hP at_ (j := 0) (by omega) rfl _), ?_⟩
-      refine leaves_checks (b := 1) (n := 1) rfl rfl ?_ rfl (Nat.le_refl _) rfl (pointer_out small hP at_ (by omega) _)
-        (refs_cons.mpr ⟨ref_deref ((read_at m _ _ _ _ (s.ap + 2) (by omega)).trans c2), rfl⟩) rfl
+      refine .inl (leaves_checks (b := 1) (n := 1) rfl rfl ?_ rfl (Nat.le_refl _) rfl (pointer_out small hP at_ (by omega) _)
+        (refs_cons.mpr ⟨ref_deref ((read_at m _ _ _ _ (s.ap + 2) (by omega)).trans c2), rfl⟩) rfl)
       simp only [Exit.pc]
 
 /-! ## Subtraction -/
@@ -349,8 +349,8 @@ theorem sub_serves {L : Nat} (hL : L ≤ 2 ^ 128) {T : Int} (h : uintOverflowing
         · have := (read_at m pc (s.ap + 3) s.fp (-2) (s.ap + 1) (by omega)).trans c1
           simp [RefExpr.eval, CellExpr.eval, DerefOrImm.eval, this]
       obtain ⟨v, out⟩ := out _
-      refine leaves_checks (b := 1) (n := 1) rfl rfl ?_ rfl (Nat.le_refl _) rfl (pointer_out small hP at_ (by omega) _)
-        (refs_cons.mpr ⟨out, rfl⟩) rfl
+      refine .inl (leaves_checks (b := 1) (n := 1) rfl rfl ?_ rfl (Nat.le_refl _) rfl (pointer_out small hP at_ (by omega) _)
+        (refs_cons.mpr ⟨out, rfl⟩) rfl)
       simp only [Exit.pc]
 
 /-! ## Casts -/
@@ -412,8 +412,8 @@ theorem downcast_serves {L : Nat} (hL : L < 2 ^ 128) {T : Int} (h : downcastImpl
       refine ⟨assert_bin (((rd _ 1 a).trans ra).trans (congrArg some (sub_add_back _ _).symm))
           ((read_at m _ _ _ _ (s.ap + 1) (by omega)).trans c1) (by rfl),
         assert_ptr ((read_at m _ _ _ _ (s.ap + 1) (by omega)).trans c1) (read_check w hP at_ (j := 0) (by omega) rfl _), ?_⟩
-      refine leaves_checks (b := 1) (n := 1) rfl rfl ?_ rfl (Nat.le_refl _) rfl (pointer_out small hP at_ (by omega) _)
-        rfl rfl
+      refine .inl (leaves_checks (b := 1) (n := 1) rfl rfl ?_ rfl (Nat.le_refl _) rfl (pointer_out small hP at_ (by omega) _)
+        rfl rfl)
       simp only [Exit.pc]
 
 end HairyCairoSpec.Target

@@ -9,7 +9,7 @@ to run through it. It is defined by recursion on the instructions, so `simp` com
 theorem `Walk.climb` gives the run. Thus a progress proof for a libfunc is only arithmetic about
 the values that the prover writes.
 
-The walk goes forward only. Backward jumps inside a fragment, calls and computed jumps are
+The walk goes forward only, and a jump goes past instructions of the fragment or leaves it. Backward jumps inside a fragment, calls and computed jumps are
 outside.
 -/
 
@@ -64,12 +64,24 @@ def Walk (m : Memory) (s : Registers) (K : Nat → Nat → Prop) : List Instr �
       | .assertEq a r => (∃ x, a.read m at_ = some x ∧ r.eval m at_ = some x) ∧
           Walk m s K is 0 (o + i.size) (d + incApBy i.incAp)
       | .addAp (.imm k) => (0 ≤ k ∧ (d : Int) + k < 2 ^ 32) ∧ Walk m s K is 0 (o + 2) (d + k.toNat)
-      | .jump (.imm k) true => K ((s.pc + o + (Felt.ofInt k).val) % PRIME) (d + incApBy i.incAp)
+      | .jump (.imm k) true => K ((s.pc + o + (Felt.ofInt k).val) % PRIME) (d + incApBy i.incAp) ∨
+          (2 ≤ k ∧ k < 2 ^ 32) ∧ Walk m s K is (k.toNat - 2) (o + 2) (d + incApBy i.incAp)
       | .jnz (.imm k) c => ∃ x, c.read m at_ = some x ∧
           (x = 0 → Walk m s K is 0 (o + 2) (d + incApBy i.incAp)) ∧
           (x ≠ 0 → K ((s.pc + o + (Felt.ofInt k).val) % PRIME) (d + incApBy i.incAp) ∨
             (2 ≤ k ∧ k < 2 ^ 32) ∧ Walk m s K is (k.toNat - 2) (o + 2) (d + incApBy i.incAp))
       | _ => False
+
+/-- Jumped-over code. -/
+theorem Walk.skip {s : Registers} {K : Nat → Nat → Prop} {rest : List Instr} :
+    ∀ {xs : List Instr} {w o d : Nat}, codeSize xs ≤ w → Walk m s K rest (w - codeSize xs) (o + codeSize xs) d →
+      Walk m s K (xs ++ rest) w o d
+  | [], w, o, d, _, h => by simpa [codeSize] using h
+  | i :: is, w, o, d, le, h => by
+    have := i.size_pos
+    rw [codeSize_cons] at le h
+    rw [List.cons_append, Walk, ite_eq_left (by omega)]
+    exact ⟨by omega, Walk.skip (by omega) (by rwa [Nat.sub_sub, Nat.add_assoc])⟩
 
 /-- **The run exists.** `[fp - 1]` must be set, because most instructions read it as an unused
 operand. In a function it is the saved return address. -/
@@ -150,8 +162,13 @@ theorem Walk.climb {s : Registers} {K : Nat → Nat → Prop} (small : s.ap < 2 
           cases rel with
           | false => exact h.elim
           | true =>
-            exact out (Nat.le_add_right _ _)
-              (by simpa [Nat.add_assoc] using step_jump (s := ⟨s.pc + o, s.ap + d, s.fp⟩) l₁ link) h
+            have st := step_jump (s := ⟨s.pc + o, s.ap + d, s.fp⟩) l₁ link
+            rcases h with h | ⟨⟨k0, k1⟩, h⟩
+            · exact out (Nat.le_add_right _ _) (by simpa [Nat.add_assoc] using st) h
+            · have e : (s.pc + o + (Felt.ofInt k).val) % PRIME = s.pc + (o + 2) + (k.toNat - 2) := by
+                rw [Felt.val_ofInt_of_nonneg (by omega) (by omega), Nat.mod_eq_of_lt (by omega)]; omega
+              simp only [e] at st
+              exact onward (by omega) (Nat.le_add_right _ _) (size2 rfl) (by simpa [Nat.add_assoc] using st) h
       | jnz tg c =>
         cases tg with
         | deref => exact h.elim
