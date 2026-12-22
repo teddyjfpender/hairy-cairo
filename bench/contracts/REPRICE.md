@@ -43,6 +43,23 @@ ERC20 and 1.37% on ERC721. Number Guess, the regular OpenZeppelin
 account and its multisig mock tied. [Order-book results](CLOB.md)
 include the state and settlement assumptions.
 
+## Refusing sites that can cost more
+
+`--never-dearer` keeps a call site only if [the improvement checker](../../docs/spec/25-improvement.md)
+accepts the program against the original, on every path. The table repeats the 377 calls with one
+pass at a time. These are exploratory runs (`--explore`), so they carry no lowering receipt.
+
+| Rewrite | Gas without the check | Dearer calls | Gas with the check | Dearer calls | CASM words with the check |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| None | 177,672,024 | | 177,672,024 | | 397,656 |
+| `--specialize-products` | 156,951,074 | 0 | 156,975,634 | 0 | 398,941 |
+| `--inline-branches` | 177,644,584 | 38 | 177,601,394 | 0 | 403,328 |
+| Both, with `--inline` | not measured | | 156,885,164 | 0 | 407,089 |
+
+The check refuses one product site, in Vesu SingletonV2, which can cost up to 4,290 more gas on
+another path. All 24,560 gas that this class had saved depends on that site. The verdict is about
+the meaning of Sierra on values and does not cover the compilation to CASM.
+
 ## Low budgets
 
 [Isolated probes](budgets.py) select the first successful example of
