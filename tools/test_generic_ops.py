@@ -23,7 +23,7 @@ EXPECTED = [
     "held-out withdrawal family restored 1 declarations",
     "held-out array read family restored 4 declarations",
     "held-out box family restored 2 declarations",
-    "held-out relational families restored 74 declarations",
+    "held-out relational families restored 93 declarations",
 ]
 
 

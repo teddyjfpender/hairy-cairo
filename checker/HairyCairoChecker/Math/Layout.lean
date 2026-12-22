@@ -48,7 +48,7 @@ variable {F : Family} {p : V1.Sierra} {d : V1.Decl} {ctx : V1.ImplCtx}
 def Family.Admits (F : Family) (p : V1.Sierra) (d : V1.Decl) (ctx : V1.ImplCtx) (l : F.L) : Prop :=
   d.generic ∈ F.names ∧ F.specialize p d ctx = some l ∧ F.Declared p d ctx l
 
-instance (F : Family) (p : V1.Sierra) (d : V1.Decl) (ctx : V1.ImplCtx) (l : F.L) :
+instance instDecidableAdmits (F : Family) (p : V1.Sierra) (d : V1.Decl) (ctx : V1.ImplCtx) (l : F.L) :
     Decidable (F.Admits p d ctx l) :=
   have := F.decidable p d ctx l
   have := F.deq

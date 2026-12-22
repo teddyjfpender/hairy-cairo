@@ -59,7 +59,10 @@ RULES = {"hc-math/uint/v1": ("u", 44), "hc-math/sint/v1": ("i", 34),
          "hc-math/wide-division/v1": ("u", 2),
          "hc-math/blake-round/v1": ("blake2s_", 4),
          "hc-math/byte-order/v1": ("u128_byte_reverse", 1),
-         "hc-math/priced-withdraw/v1": ("withdraw_gas_all", 1)}
+         "hc-math/priced-withdraw/v1": ("withdraw_gas_all", 1),
+         "hc-math/program-pointer/v1": ("", 4),
+         "hc-math/syscall-record/v1": ("", 27),
+         "hc-math/circuit-run/v1": ("", 2)}
 # Versions beyond the canonical one per ID. Receipt-free and receipt-bound
 # evidence never share a string: Coverage.strength_at proves that a row has a
 # receipt-bound version exactly when no rule covers it without the receipt.
@@ -70,11 +73,17 @@ ADDITIONAL = {
     "hc-math/packet-move/v1": ["drop", "dup", "rename"],
     "hc-math/packet-struct/v1": ["struct_construct", "struct_deconstruct", "struct_snapshot_deconstruct"],
     "hc-math/packet-enum/v1": ["enum_init"],
+    "hc-math/local-cells/v1": ["store_local"],
+    "hc-math/short-cast/v1": ["downcast"],
+    "hc-math/address-site/v1": ["contract_address_to_felt252", "class_hash_to_felt252",
+                                "contract_address_try_from_felt252", "class_hash_try_from_felt252"],
+    "hc-math/array-build/v1": ["array_new", "array_append"],
 }
 RECEIPT_BOUND = [
     "hc-math/local-store/v1", "hc-math/redeposit/v1", "hc-math/gas-read/v1", "hc-math/cursor-store/v1",
     "hc-math/downcast/v1", "hc-math/address/v1", "hc-math/packet-store/v1", "hc-math/packet-move/v1",
     "hc-math/snapshot/v1", "hc-math/packet-struct/v1", "hc-math/packet-enum/v1",
+    "hc-math/local-cells/v1", "hc-math/short-cast/v1", "hc-math/address-site/v1",
 ]
 PACKED = {f"{domain}_{op}" for domain in ("m31", "qm31") for op in ("add", "sub", "mul", "div")}
 REPRESENTATIONS = {
@@ -246,6 +255,33 @@ HEAP_RELATIONS = {
     },
     "hc-math/priced-withdraw/v1": {
         "withdraw_gas_all": "Declared constant and token counts at the prices in memory: branch 0 exactly when the counter covers them",
+    },
+    "hc-math/program-pointer/v1": {
+        "get_builtin_costs": "The word after the runner's return. The price table behind it is the runner's",
+        "local_into_box": "The address of the n > 0 local cells, from the saved frame pointer. No ownership claim",
+        "const_as_box": "The address of the declared constant's cells in the loaded bytecode",
+        "get_circuit_descriptor": "The address of the gate table derived from the circuit type, and both gate counts",
+    },
+    "hc-math/syscall-record/v1": {
+        name: "The request holds the caller's gas and arguments, branch 0 exactly for a zero flag, and the results "
+              "are the response cells. No claim about the handler"
+        for name in (
+            "call_contract_syscall", "deploy_syscall", "emit_event_syscall", "get_block_hash_syscall",
+            "get_class_hash_at_syscall", "get_execution_info_syscall", "get_execution_info_v2_syscall",
+            "get_execution_info_v3_syscall", "keccak_syscall", "library_call_syscall", "meta_tx_v0_syscall",
+            "replace_class_syscall", "secp256k1_add_syscall", "secp256k1_get_point_from_x_syscall",
+            "secp256k1_get_xy_syscall", "secp256k1_mul_syscall", "secp256k1_new_syscall",
+            "secp256r1_add_syscall", "secp256r1_get_point_from_x_syscall", "secp256r1_get_xy_syscall",
+            "secp256r1_mul_syscall", "secp256r1_new_syscall", "send_message_to_l1_syscall",
+            "sha256_process_block_syscall", "sha512_process_block_syscall", "storage_read_syscall",
+            "storage_write_syscall",
+        )
+    },
+    "hc-math/circuit-run/v1": {
+        "eval_circuit": "One record per builtin batch, branch 0 exactly when the multiplication record holds the "
+            "requested count. No claim that a record implies its equations",
+        "circuit_failure_guarantee_verify": "The missing gate, a positive nullifier and the extra multiplication record. "
+            "Strictness and the builtin contract are premises",
     },
 }
 LAYOUT_FAMILIES = {
@@ -547,7 +583,8 @@ def report(catalog, lean):
                 "Equations between operands, results and cells of the run's own memory (HeapRelation). "
                 "What an external segment owes in those cells is a premise and never discharged here. "
                 "The checker still reports its indexed obligations, such as external_air, external_dictionary, "
-                "external_arena, external_random and gas_metadata, at the same statements."
+                "external_arena, external_random and gas_metadata, at the same statements. The program-pointer rows "
+                "hold for runs through the called return and the constants in the loaded bytecode (Compiled.Realizes)."
             ),
         },
         "withdraw_specialization": (
@@ -645,7 +682,8 @@ def negative_controls(catalog, lean, snapshot):
                  "struct_alias", "struct_lost", "struct_stale",
                  "store_alias", "store_lost", "store_stale",
                  "bounded_stale", "deferred_claim", "fewer_verifiers", "wrong_verifier", "wrong_producer",
-                 "strength_missing", "strength_promoted", "strength_demoted", "route_lost", "route_shared", "route_alias"):
+                 "strength_missing", "strength_promoted", "strength_demoted", "route_lost", "route_shared", "route_alias",
+                 "site_demoted", "site_shared", "site_alias"):
         altered = deepcopy(lean)
         index = deepcopy(catalog)
         (unsigned, signed, field, literal, boolean, bounded, arithmetic,
@@ -760,10 +798,10 @@ def negative_controls(catalog, lean, snapshot):
             elif fault == "alias":
                 # A catalogued ID that no rule covers keeps every cardinality.
                 for key in ("inventory", "witnesses"):
-                    row[key][0] = "eval_circuit"
+                    row[key][0] = "cheatcode"
             elif fault == "extra":
                 for key in ("inventory", "witnesses"):
-                    row[key].append("eval_circuit")
+                    row[key].append("cheatcode")
             else:
                 # Two families exchange one witnessed operation each.
                 for key in ("inventory", "witnesses"):
@@ -1037,6 +1075,15 @@ def negative_controls(catalog, lean, snapshot):
             altered["strength"]["additional"][0]["rules"] = "hc-math/enum/v1"
         elif kind == "route_alias":
             altered["strength"]["additional"][0]["names"] = ["enum_match"]
+        elif kind == "site_demoted":
+            altered["strength"]["receipt_bound"].remove("hc-math/short-cast/v1")
+        elif kind == "site_shared":
+            # A layout rule at a site must not borrow the exact rule's version.
+            next(r for r in altered["strength"]["additional"]
+                 if r["rules"] == "hc-math/local-cells/v1")["rules"] = "hc-math/local-store/v1"
+        elif kind == "site_alias":
+            next(r for r in altered["strength"]["additional"]
+                 if r["rules"] == "hc-math/array-build/v1")["names"] = ["array_new", "array_get"]
         try:
             check_snapshot(report(index, altered), snapshot)
         except ValueError:

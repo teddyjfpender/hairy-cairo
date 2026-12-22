@@ -103,6 +103,12 @@ WIDE_DIVISION = CHECK.with_name("WideDivision.lean")
 BLAKE_ROUND = CHECK.with_name("BlakeRound.lean")
 BYTE_ORDER = CHECK.with_name("ByteOrder.lean")
 PRICED_GAS = CHECK.with_name("PricedGas.lean")
+PROGRAM_POINTER = CHECK.with_name("ProgramPointer.lean")
+SYSCALL_RECORD = CHECK.with_name("SyscallRecord.lean")
+CIRCUIT_RUN = CHECK.with_name("CircuitRun.lean")
+ARRAY_BUILD = CHECK.with_name("ArrayBuild.lean")
+SITED = CHECK.with_name("Sited.lean")
+SITE_RULES = CHECK.with_name("SiteRules.lean")
 EXECUTABLE = CHECK.parents[1] / "SierraCasm/Executable.lean"
 TYPE_INFO = Path("spec/HairyCairoSpec/Sierra/TypeInfo.lean")
 FRAME = MATH.with_name("Frame.lean")
@@ -219,8 +225,10 @@ MUTATIONS = [
      "(impl q.rule).build 0 q.outputs = some c"),
     (PACKET_CHECK, "layout_law", "(fit : r.Fits) {ms : List (Packet Felt)}",
      "(fit : r.Fits ∨ True) {ms : List (Packet Felt)}"),
-    (LOCAL_REPORT, "packet_at", "compAt p c t m checked.val.envs i = some q.compiled",
-     "compAt p c t m checked.val.envs (i+1) = some q.compiled"),
+    (LOCAL_REPORT, "packet_at", "compAt p c t m checked.val.envs i = some q.compiled := by",
+        "compAt p c t m checked.val.envs (i+1) = some q.compiled := by"),
+    (LOCAL_REPORT, "sited_at", "compAt p c t m checked.val.envs i = some q.compiled\n\n",
+        "compAt p c t m checked.val.envs (i+1) = some q.compiled\n\n"),
     (CURSOR_SIGNATURE, "call_positions", "f.rets.count ty == 1", "f.rets.count ty == 2"),
     (CURSOR_SIGNATURE, "call_positions", "ins.idxOf ty,f.rets.idxOf ty", "ins.idxOf ty,ins.idxOf ty"),
     (CURSOR_SIGNATURE, "call_positions", "ins.count ty == 1", "ins.count ty == 0"),
@@ -261,8 +269,8 @@ MUTATIONS = [
     (ADDRESS_BRIDGE, "projected", ".literal n => [.imm n]", ".literal n => [.imm (n+1)]"),
     (ADDRESS_CHECK, "checkedCast", "if x < limit then [rc,k.addr]", "if x < limit then [rc,k.field]"),
     (ADDRESS_CHECK, "checkedProjection", "id = k.addr ∧ out = k.field", "id = k.field ∧ out = k.addr"),
-    (LOCAL_REPORT, "address_at", 'if (Address.family d.generic).isSome then address',
-     'if d.generic = "storage_address_to_felt252" then address'),
+    (LOCAL_REPORT, "address_at", 'if (Address.family d.generic).isSome then\n    address',
+     'if d.generic = "storage_address_to_felt252" then\n    address'),
     (NARROWING, "forced", "else x - dst", "else x - dst + 1"),
     (NARROWING, "forced", "range : y < 2^128", "range : y ≤ 2^128"),
     (NARROWING, "forced", "b = 1 ∧ x = y + dst", "b = 0 ∧ x = y + dst"),
@@ -461,10 +469,10 @@ MUTATIONS = [
     (LOCAL_CHECK, "check_iff", "id = q.key.item.ty ∧ q.ty.Valid [x] ∧\n      old", "id = q.key.item.ty ∧ q.ty.Valid [0] ∧\n      old"),
     (LOCAL_CHECK, "check_iff", "a = result id x ∧ Placed", "a = result u x ∧ Placed"),
     (LOCAL_CHECK, "compiled", "Refine.Env.get e s.args) = some", "Refine.Env.get e s.args.reverse) = some"),
-    (LOCAL_REPORT, "local_store_at", 'if d.generic = "store_local" then localStore p d ctx receipt',
+    (LOCAL_REPORT, "local_store_at", 'if d.generic = "store_local" then\n    localStore p d ctx receipt',
         'if d.generic = "store_local" then store p d ctx'),
-    (LOCAL_REPORT, "local_store_at", 'if d.generic = "store_local" then localStore p d ctx receipt',
-        'if d.generic = "store_local" then localStore p d ctx (site := site) none'),
+    (LOCAL_REPORT, "local_store_at", 'if d.generic = "store_local" then\n    localStore p d ctx receipt',
+        'if d.generic = "store_local" then\n    localStore p d ctx (site := site) none'),
     (TOKEN, "from_entry", "=> args.count k.item.result", "=> 1 + args.count k.item.result"),
     (LOCAL_CHECK, "spent", "q.key.item.result ≠ q.source.var", "q.key.item.wrapper ≠ q.source.var"),
     (FRAME, "next", "size (xs.take i)", "size (xs.take (i+1))"),
@@ -1029,6 +1037,23 @@ MUTATIONS = [
     (BYTE_ORDER, "lanes_total", "[p.val, PRIME + p.val].flatMap", "[p.val].flatMap"),
     (PRICED_GAS, "withdraw", "if enough : price l H table ≤ g.val", "if enough : price l H table ≤ g.val + 1"),
     (PRICED_GAS, "witness", "(300, 7), (63, 1)", "(300, 8), (63, 1)"),
+    (PROGRAM_POINTER, "refines", "| .constant d k cs => ⟨d, .constant k cs⟩", "| .constant d k cs => ⟨d, .constant (k+1) cs⟩"),
+    (PROGRAM_POINTER, "refines", "| .costs d | .local_ d _ => ⟨d, .runtime⟩", "| .costs d | .local_ d _ => ⟨d+1, .runtime⟩"),
+    (PROGRAM_POINTER, "sample", "| .local_ _ n => 0 < n", "| .local_ _ n => 0 ≤ n"),
+    (PROGRAM_POINTER, "witness_costs", "(61, 3), (62, 7)]", "(61, 4), (62, 7)]"),
+    (SYSCALL_RECORD, "read", "op.widths (if f = 0 then 0 else 1)", "op.widths (if f = 0 then 1 else 0)"),
+    (SYSCALL_RECORD, "relation", "(b = 0 ↔ r.flag = 0)", "(b = 1 ↔ r.flag = 0)"),
+    (SYSCALL_RECORD, "witness", "(203 + n, 0)", "(203 + n, 1)"),
+    (CIRCUIT_RUN, "evalAt", "if same : actual = q.nm then", "if same : actual ≠ q.nm then"),
+    (CIRCUIT_RUN, "counts_total", "(H (PRIME + p.val + 6)).toList", "(H (PRIME + p.val + 5)).toList"),
+    (CIRCUIT_RUN, "law", "(b = 0 ↔ actual = q.nm)", "(b = 1 ↔ actual = q.nm)"),
+    (CIRCUIT_RUN, "tokenRun", "(68, 3), (69, 0)", "(68, 2), (69, 0)"),
+    (ARRAY_BUILD, "rule", "ys = [[s,e + Felt.ofNat' l.width]])", "ys = [[s,e + Felt.ofNat' (l.width+1)]])"),
+    (ARRAY_BUILD, "stored", "mem (A+i) = some x", "mem (A+i+1) = some x"),
+    (SITED, "placed", "compAt p s.image s.cert u.md u.report.envs s.index = some c ∧", "True ∧"),
+    (SITED, "complete", "Verified u (candidate u (required u q)) (required u q)", "Verified u (candidate u []) []"),
+    (SITE_RULES, "sample", ".sign hi => 0 < hi ∧", ".sign hi => 0 ≤ hi ∧"),
+    (SITE_RULES, "relation", "| .convert => intoInterval 0 (2 ^ 251) 3 3", "| .convert => intoInterval 0 (2 ^ 250) 3 3"),
     (INVENTORY, "blakeRoundRows", "\"blake2s_finalize\" [] (true : Bool) (by decide +kernel)\n    ⟨_, BlakeRound.witness true⟩",
      "\"blake2s_finalize\" [] (true : Bool) (by decide +kernel)\n    ⟨_, BlakeRound.witness false⟩"),
     (EXECUTABLE, "table_total", "sel == Felt.ofInt (longSelector sizes.length k)", "sel == Felt.ofInt (longSelector sizes.length (k+1))"),

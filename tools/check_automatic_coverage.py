@@ -51,14 +51,14 @@ MANIFESTS = {
 # from receipt-bound rows. The last change only covered open rows with the
 # twenty relational families. Clearing those rows gives the previous digests.
 REFERENCE_OPERATIONS = {
-    "2.19.6": "83d2fb1cd2634b407ed60287bd9f10106dd39b71de72541110f06c053a8ac2a6",
-    "2.22.0": "e35efc9853bc98f810bbac6598fcd3a5f7737a7d81a3f889f00a9652da942a09",
+    "2.19.6": "7f01f93b26a22038d00295c9fa59b4693ba8ab2b60322fd010f17e264f90c78e",
+    "2.22.0": "41fcb138cc2ed1479d5227e76f5dce2a7f89608a3cccef86ed2b9ef6694f9a55",
 }
 # Native IDs, order and declarations can differ from the reference. Bind
 # assignments to each reviewed native Sierra image under its release.
 NATIVE_OPERATIONS = {
-    "2.19.6": "a70eeff7c833846731923356b311c98fdeb82938a100980483bbeb5d5588a73c",
-    "2.22.0": "22bf4a594fd31b2b343451c53b2e2116cbd883893f518e49b5fd0edd9ff30bb9",
+    "2.19.6": "b51b11ec8f1f142150177fef177ff08c2c3c8d3c65e0d7a09f70e7254445d644",
+    "2.22.0": "0f26ee49d890ecaf7dd114c6f441fba4a11194c31a8f90dbbaadf705a75cd482",
 }
 TYPED_FLOOR = {"ap_revocation": (2, 14), "boolean_ops": (2, 28), "bounded_guarantees": (3, 37),
                "bounded_nonzero": (2, 9),
@@ -1102,7 +1102,7 @@ def profile(checker, version, base, oracle, jobs, native=None):
             composite = subprocess.run([os.getenv("LAKE", "lake"), "env", "lean", "-DwarningAsError=true",
                                         "--run", "../tools/check_composite.lean", version, base, directory],
                                        cwd=ROOT / "checker", text=True, capture_output=True, timeout=180)
-            expect = f"{version} checked 461 reference and 462 native packet sites in six metered programs"
+            expect = f"{version} checked 464 reference and 465 native packet sites in six metered programs"
             ensure(composite.returncode == 0 and composite.stdout.strip() == expect,
                    f"{version}: composite checks failed: {composite.stdout[-300:]} {composite.stderr[:300]}")
             print(composite.stdout.strip(), flush=True)

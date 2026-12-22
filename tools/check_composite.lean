@@ -166,8 +166,8 @@ private def pin (program : String) (native : Bool) : Nat × String :=
   | "array_ops",true => (69,"a1b74bdf6d18b66fbec5bd7e6897aee8b434e51c6f4db73b5097ea7eb30dbc38")
   | "match_enum",false => (19,"37069f0de2e3a335049c692926227ac666c6abe4df9fdb8c6c6e5fad65191ce8")
   | "match_enum",true => (19,"37069f0de2e3a335049c692926227ac666c6abe4df9fdb8c6c6e5fad65191ce8")
-  | "forward_snapshots",false => (11,"9e0294b4d174399c5eaf3177077fd24c3a657a03925d5c36524f9fcbcaa46fd0")
-  | "forward_snapshots",true => (12,"d92164c77d3c94fdd7dabc5919d9a980e06272e2abede4028487c7011d5a4095")
+  | "forward_snapshots",false => (14,"47a46f045c6a22c6d4943f08e0fc21857792689341a00aa2a0a4bcc14d8193da")
+  | "forward_snapshots",true => (15,"750c10cdd76b19424b4ac90ac67cc0921f92b93a50df71908e55637db38191ca")
   | "byte_array",false => (97,"8b33b60dd28866370ca9a69020f2000c96c8412c44a6995c71704bb045c85f56")
   | "byte_array",true => (102,"13da6494fddfb6d6a4a65746f2e4acbab06dd92f3d31726cd86ec4e1b49dab50")
   | "nested_arrays",false => (175,"0396ff54571dbe545c47c4e7e196c7db1cb618c09b86b75da06c494742e4b8fe")
@@ -221,4 +221,4 @@ def main (argv : List String) : IO Unit := do
     let native := dir / "native"
     route (← bundle version (System.FilePath.mk root / name) dir false) name false
     route (← bundle version native native true) name true
-  IO.println s!"{version} checked 461 reference and 462 native packet sites in six metered programs"
+  IO.println s!"{version} checked 464 reference and 465 native packet sites in six metered programs"

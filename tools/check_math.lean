@@ -2121,11 +2121,6 @@ private theorem separated {p : V1.Sierra} {c : V1.Casm} {t : V1.Cert} {m : V1.Me
     HairyCairoChecker.Math.Coverage.receiptBound.contains rules = false := by
   simpa using HairyCairoChecker.Math.Coverage.receiptless h
 
-private def group := Lean.Json.mkObj [
-  ("receipt_bound", Lean.toJson HairyCairoChecker.Math.Coverage.receiptBound),
-  ("additional", Lean.Json.arr (additional.map fun (v,ns) => Lean.Json.mkObj [
-    ("rules", Lean.toJson v), ("names", Lean.toJson ns)]).toArray)]
-
 end StrengthRows
 
 namespace RepresentationRows
@@ -2590,6 +2585,119 @@ private def pricedGasRows : List {n // StoredProved PricedGas.relation n} := [
   storedAt charged PricedGas.relation "withdraw_gas_all" [] (⟨100, [3,0,0,0,0,0,0]⟩ : PricedGas.Shape) (by decide +kernel)
     ⟨_, PricedGas.witness⟩]
 
+private theorem syscallAdmitted : ∀ e ∈ SyscallRecord.table,
+    @decide ((HeapRelation.family SyscallRecord.relation).Admits shapes ⟨e.1,[]⟩ plain e.2)
+      (Layout.instDecidableAdmits _ _ _ _ _) = true := by decide +kernel
+
+/-- Every syscall with a complete execution of its own record. -/
+private def syscallRecordRows : List {n // StoredProved SyscallRecord.relation n} :=
+  SyscallRecord.table.attach.map fun e =>
+    stored SyscallRecord.relation e.val.1 [] e.val.2 (syscallAdmitted e.val e.property)
+      ⟨_, SyscallRecord.witness e.val e.property⟩
+
+private def circuitRunRows : List {n // StoredProved CircuitRun.relation n} := [
+  stored CircuitRun.relation "eval_circuit" [arg 13] (.eval CircuitData.doubling : CircuitRun.Shape) (by decide +kernel)
+    ⟨_, CircuitRun.witness_eval⟩,
+  stored CircuitRun.relation "circuit_failure_guarantee_verify" [] (.failure : CircuitRun.Shape) (by decide +kernel)
+    ⟨_, CircuitRun.witness_failure⟩]
+
+/-- A program with two constants in one segment and one circuit descriptor. -/
+private def loaded : V1.Sierra := {shapes with
+  types := shapes.types ++ [(14, ⟨"Const",[arg 1, value 1 [9]]⟩), (15, ⟨"Const",[arg 18, arg 16, arg 17]⟩),
+    (16, ⟨"Const",[arg 1, value 1 [7]]⟩), (17, ⟨"Const",[arg 1, value 1 [8]]⟩), (18, ⟨"Struct",[user 18, arg 1, arg 1]⟩)]
+  sizes := shapes.sizes ++ [(18,⟨2,true⟩)]
+  libfuncs := [(0, ⟨"const_as_box",[arg 14, value 0 []]⟩), (1, ⟨"const_as_box",[arg 15, value 0 []]⟩),
+    (2, ⟨"get_circuit_descriptor",[arg 13]⟩)]}
+
+/-- Distances to the runner's `ret` and to the first segment. -/
+private def placed (delta body : Nat) : V1.ImplCtx := {plain with delta := delta, bodyEnd := body}
+
+private def PointerProved (name : String) : Prop :=
+  (∃ p d ctx l, ProgramPointer.family.Admits p d ctx l ∧ d.generic = name ∧
+    ∃ xs, ProgramPointer.Realized l xs) ∧
+    ∀ p d ctx l, ProgramPointer.family.Admits p d ctx l → ProgramPointer.family.Meaning p d ctx l
+
+/-- The segment table of a program does not reduce in the kernel, so the
+admission is decided by evaluation, as in the checker. A refused row is absent. -/
+private def pointer (ctx : V1.ImplCtx) (name : String) (args : List Lean.Json) (l : ProgramPointer.Shape)
+    (run : ∃ xs, ProgramPointer.Realized l xs) : Option {n // PointerProved n} :=
+  have := Layout.instDecidableAdmits ProgramPointer.family loaded ⟨name,args⟩ ctx l
+  if h : ProgramPointer.family.Admits loaded ⟨name,args⟩ ctx l then
+    some ⟨name, ⟨loaded, ⟨name,args⟩, ctx, l, h, rfl, run⟩, fun _ _ _ _ => Layout.complete⟩
+  else none
+
+private def programPointerRows : List {n // PointerProved n} := List.filterMap id [
+  pointer (placed 5 0) "get_builtin_costs" [] (.costs 5) ⟨_, ProgramPointer.witness_costs⟩,
+  pointer (placed 3 0) "local_into_box" [arg 3] (.local_ 3 2) ⟨_, ProgramPointer.witness_local⟩,
+  pointer (placed 0 5) "const_as_box" [arg 15, value 0 []] (.constant 5 1 [7,8])
+    ⟨_, ProgramPointer.witness_constant⟩,
+  -- The descriptor follows the `ret` and the three cells of the constant segment.
+  pointer (placed 0 7) "get_circuit_descriptor" [arg 13] (.circuit 11 CircuitData.doubling)
+    ⟨_, ProgramPointer.witness_circuit⟩]
+
+/-! The four versions reported next to a canonical one, with the same facts. -/
+
+private def nested : V1.Sierra :=
+  { types := [(0, ⟨"felt252",[]⟩), (1, ⟨"Array",[arg 0]⟩), (2, ⟨"Array",[arg 1]⟩)],
+    sizes := [(0,⟨1,true⟩), (1,⟨2,true⟩), (2,⟨2,true⟩)],
+    declared := [(0,[true,true,true,false]), (1,[true,true,false,false]), (2,[true,true,false,false])],
+    libfuncs := [], funcs := [], stmts := #[] }
+
+private def built (name : String) (l : ArrayBuild.Shape)
+    (h : @decide (ArrayBuild.family.Admits nested ⟨name,[arg 1]⟩ plain l)
+      (Layout.instDecidableAdmits _ _ _ _ _) = true)
+    (run : ∃ xs, Direct.Realized ArrayBuild.rule l xs) :
+    {n // (∃ p d ctx l, ArrayBuild.family.Admits p d ctx l ∧ d.generic = n ∧
+        ∃ xs, Direct.Realized ArrayBuild.rule l xs) ∧
+      ∀ p d ctx l, ArrayBuild.family.Admits p d ctx l → ArrayBuild.family.Meaning p d ctx l} :=
+  ⟨name, ⟨nested, ⟨name,[arg 1]⟩, plain, l, admitted h, rfl, run⟩, fun _ _ _ _ => Layout.complete⟩
+
+private def arrayBuildRows := [
+  built "array_new" ⟨false,1,2,2⟩ (by decide +kernel) ⟨_, ArrayBuild.witness_new⟩,
+  built "array_append" ⟨true,1,2,2⟩ (by decide +kernel) ⟨_, ArrayBuild.witness_append⟩]
+
+private def localCellsRows : List {n // Proved LocalCells.rule n} := [
+  relational LocalCells.relation "store_local" [arg 3] (() : Unit) (by decide +kernel) ⟨_, LocalCells.witness⟩]
+
+/-- Two unsigned words and two signed ones for the casts. -/
+private def words : V1.Sierra := {shapes with
+  types := [(20, ⟨"u64",[]⟩), (21, ⟨"u32",[]⟩), (22, ⟨"i64",[]⟩), (23, ⟨"i8",[]⟩), (24, ⟨"u64",[]⟩)]
+  sizes := [20,21,22,23,24].map fun n => (n,⟨1,true⟩)}
+
+private def shortCast (a b : Nat) (l : ShortCast.Shape)
+    (h : @decide ((Direct.family ShortCast.rule).Admits words ⟨"downcast",[arg a, arg b]⟩ plain l)
+      (Layout.instDecidableAdmits _ _ _ _ _) = true)
+    (run : ∃ xs, Direct.Realized ShortCast.rule l xs) : {n // Proved ShortCast.rule n} :=
+  ⟨"downcast", ⟨words, ⟨"downcast",[arg a, arg b]⟩, plain, l, admitted h, rfl, run⟩,
+    fun _ _ _ _ => Layout.complete⟩
+
+/-- One execution for each of the three shapes. -/
+private def shortCastRows : List {n // Proved ShortCast.rule n} := [
+  shortCast 20 21 (.upper (2^64) (2^32)) (by decide +kernel) ⟨_, ShortCast.witness_upper⟩,
+  shortCast 22 20 (.sign (2^64)) (by decide +kernel) ⟨_, ShortCast.witness_sign⟩,
+  shortCast 22 23 (.both (-128) 128) (by decide +kernel) ⟨_, ShortCast.witness_both⟩]
+
+private def addressSiteRows : List {n // Proved AddressSite.rule n} := [
+  relational AddressSite.relation "contract_address_to_felt252" [] (.project : AddressSite.Shape)
+    (by decide +kernel) ⟨_, AddressSite.witness_project⟩,
+  relational AddressSite.relation "class_hash_to_felt252" [] (.project : AddressSite.Shape)
+    (by decide +kernel) ⟨_, AddressSite.witness_project⟩,
+  relational AddressSite.relation "contract_address_try_from_felt252" [] (.convert : AddressSite.Shape)
+    (by decide +kernel) ⟨_, AddressSite.witness_convert⟩,
+  relational AddressSite.relation "class_hash_try_from_felt252" [] (.convert : AddressSite.Shape)
+    (by decide +kernel) ⟨_, AddressSite.witness_convert⟩]
+
+/-- The names witnessed for each version that is not canonical. -/
+def additional : List (String × List String) := [
+  (LocalCells.version, localCellsRows.map (·.val)),
+  (ShortCast.version, (shortCastRows.map (·.val)).eraseDups),
+  (AddressSite.version, addressSiteRows.map (·.val)),
+  (ArrayBuild.version, arrayBuildRows.map (·.val))]
+
+#guard additional.map (·.2) == [LocalCells.rule.names, ShortCast.rule.names, AddressSite.rule.names,
+  ArrayBuild.family.names]
+#guard (additional.take 3).map (·.1) == Sited.versions
+
 -- The execution of one operation does not elaborate as evidence for another.
 -- Names with one builder and one relation (`ec_neg` and `ec_neg_nz`, the
 -- bitwise widths) share an execution, but admission still fixes each name.
@@ -2618,6 +2726,17 @@ example : True := by
   fail_if_success
     have := stored BlakeRound.relation "blake2s_finalize" [] (false : Bool)
       (by decide +kernel) ⟨_, BlakeRound.witness false⟩
+  fail_if_success
+    have := stored SyscallRecord.relation "storage_write_syscall" [] ⟨"StorageRead",[1,1],[1]⟩
+      (by decide +kernel) ⟨_, SyscallRecord.witness ("storage_read_syscall",⟨"StorageRead",[1,1],[1]⟩) (by decide)⟩
+  fail_if_success
+    have := stored CircuitRun.relation "eval_circuit" [arg 13] (.eval CircuitData.doubling : CircuitRun.Shape)
+      (by decide +kernel) ⟨_, CircuitRun.witness_failure⟩
+  fail_if_success
+    have := pointer (placed 5 0) "get_builtin_costs" [] (.costs 5) ⟨_, ProgramPointer.witness_constant⟩
+  fail_if_success
+    have := relational AddressSite.relation "class_hash_try_from_felt252" [] (.convert : AddressSite.Shape)
+      (by decide +kernel) ⟨_, AddressSite.witness_project⟩
   trivial
 
 private def refused (F : Layout.Family) (name : String) (args : List Lean.Json) : Bool :=
@@ -2669,6 +2788,26 @@ private def refused (F : Layout.Family) (name : String) (args : List Lean.Json) 
 #guard refused WideDivision.family "u256_safe_divmod" [arg 1]
 #guard refused BlakeRound.family "blake2s_compress" [arg 1]
 #guard refused ByteOrder.family "bitwise" []
+#guard refused SyscallRecord.family "storage_read_syscall" [arg 1]
+#guard refused SyscallRecord.family "cheatcode" [value 1 [5]]
+#guard refused SyscallRecord.family "library_call_v1_syscall" []
+#guard refused CircuitRun.family "eval_circuit" [arg 12]
+#guard refused CircuitRun.family "eval_circuit" [arg 13, arg 13]
+#guard refused CircuitRun.family "init_circuit_data" [arg 13]
+#guard refused CircuitRun.family "circuit_failure_guarantee_verify" [arg 13]
+-- A constant outside its segment, an undeclared descriptor and an empty local have no address.
+#guard refused ProgramPointer.family "const_as_box" [arg 15, value 0 []]
+#guard refused ProgramPointer.family "get_circuit_descriptor" [arg 13]
+#guard refused ProgramPointer.family "local_into_box" [arg 5]
+#guard refused ProgramPointer.family "get_builtin_costs" [arg 1]
+#guard refused ProgramPointer.family "into_box" [arg 1]
+#guard refused ArrayBuild.family "array_new" [arg 3]
+#guard refused (Direct.family ShortCast.rule) "downcast" [arg 3, arg 1]
+#guard refused (Direct.family LocalCells.rule) "store_temp" [arg 1]
+#guard refused (Direct.family AddressSite.rule) "storage_address_try_from_felt252" []
+-- The same declarations at another distance resolve to another layout.
+#guard (Layout.resolve ProgramPointer.family loaded ⟨"const_as_box",[arg 15, value 0 []]⟩ (placed 0 6)).any fun x =>
+  @decide (x.val = ProgramPointer.Shape.constant 6 1 [7,8]) (ProgramPointer.family.deq _ _)
 -- Without declared metadata there is no charge to state.
 #guard refused PricedGas.family "withdraw_gas_all" []
 #guard refused PricedGas.family "withdraw_gas" []
@@ -2702,6 +2841,9 @@ private def lowering (p : V1.Sierra) (args : List Lean.Json) (l : Division.Shape
 #guard BlakeRound.relation.inventory == blakeRoundRows.map (·.val)
 #guard ByteOrder.relation.inventory == byteOrderRows.map (·.val)
 #guard PricedGas.relation.inventory == pricedGasRows.map (·.val)
+#guard ProgramPointer.inventory == programPointerRows.map (·.val)
+#guard SyscallRecord.relation.inventory == syscallRecordRows.map (·.val)
+#guard CircuitRun.relation.inventory == circuitRunRows.map (·.val)
 
 /-- Reported rows of these families. -/
 def relations : List Lean.Json := [
@@ -2724,9 +2866,21 @@ def relations : List Lean.Json := [
   row WideDivision.version WideDivision.relation.inventory (wideDivisionRows.map (·.val)),
   row BlakeRound.version BlakeRound.relation.inventory (blakeRoundRows.map (·.val)),
   row ByteOrder.version ByteOrder.relation.inventory (byteOrderRows.map (·.val)),
-  row PricedGas.version PricedGas.relation.inventory (pricedGasRows.map (·.val))]
+  row PricedGas.version PricedGas.relation.inventory (pricedGasRows.map (·.val)),
+  row ProgramPointer.version ProgramPointer.inventory (programPointerRows.map (·.val)),
+  row SyscallRecord.version SyscallRecord.relation.inventory (syscallRecordRows.map (·.val)),
+  row CircuitRun.version CircuitRun.relation.inventory (circuitRunRows.map (·.val))]
 
 end FamilyRows
+
+namespace StrengthRows
+
+private def group := Lean.Json.mkObj [
+  ("receipt_bound", Lean.toJson HairyCairoChecker.Math.Coverage.receiptBound),
+  ("additional", Lean.Json.arr ((additional ++ FamilyRows.additional).map fun (v,ns) => Lean.Json.mkObj [
+    ("rules", Lean.toJson v), ("names", Lean.toJson ns)]).toArray)]
+
+end StrengthRows
 
 private def exportInventory : IO Unit := do
   let data ← IO.ofExcept (Lean.Json.parse (← IO.FS.readFile "../libfuncs/index.json"))

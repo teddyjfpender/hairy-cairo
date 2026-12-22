@@ -169,7 +169,10 @@ private def relational : List (String × String × Layout.Family) := [
   ("wideDivision",WideDivision.version,WideDivision.family),
   ("blakeRound",BlakeRound.version,BlakeRound.family),
   ("byteOrder",ByteOrder.version,ByteOrder.family),
-  ("pricedGas",PricedGas.version,PricedGas.family)]
+  ("pricedGas",PricedGas.version,PricedGas.family),
+  ("programPointer",ProgramPointer.version,ProgramPointer.family),
+  ("syscallRecord",SyscallRecord.version,SyscallRecord.family),
+  ("circuitRun",CircuitRun.version,CircuitRun.family)]
 
 /-- Withhold each relational family on its own: its declarations become
 uncovered and the family alone restores the identical version. A name no
