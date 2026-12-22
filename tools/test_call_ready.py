@@ -1,12 +1,15 @@
 """Check the call-ready list on small programs, without a compiler or a report."""
+from collections import Counter
 import json
 from pathlib import Path
+from random import Random
 import sys
 import tempfile
 import unittest
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import call_ready as ready  # noqa: E402
+import obligation_frontier  # noqa: E402
 
 V = ready.VERSION
 
@@ -40,11 +43,40 @@ def row(name, sierra, native=None, uncovered=()):
                 operations=dict(reference=report(sierra), native=report(native)))
 
 
+def reference_order(blocks):
+    """The order's definition, written out: most rows finished, then most rows
+    still blocked, then most uncovered invocations left, then the first name."""
+    left = {r: dict(uses) for r, uses in blocks.items()}
+    order = []
+    while any(left.values()):
+        def key(b):
+            rows = [uses for uses in left.values() if b in uses]
+            return -sum(len(uses) == 1 for uses in rows), -len(rows), -sum(uses[b] for uses in rows), b
+        best = min({b for uses in left.values() for b in uses}, key=key)
+        order.append((best, -key(best)[0]))
+        for uses in left.values():
+            uses.pop(best, None)
+    return order
+
+
 class CallReady(unittest.TestCase):
     def setUp(self):
         temporary = tempfile.TemporaryDirectory()
         self.addCleanup(temporary.cleanup)
         self.base = Path(temporary.name)
+
+    def test_the_order_is_the_frontiers(self):
+        self.assertIs(ready.rank, obligation_frontier.rank)
+        random = Random(7)
+        for trial in range(200):
+            blocks = {f"r{i}": Counter({f"b{b}": random.randrange(4) for b in range(7) if random.random() < 0.35})
+                      for i in range(random.randrange(9))}
+            before = {r: dict(uses) for r, uses in blocks.items()}
+            order = ready.frontier_order(blocks)
+            with self.subTest(trial=trial):
+                self.assertEqual([(p["blocker"], p["rows_finished"]) for p in order], reference_order(blocks))
+                self.assertEqual([p["step"] for p in order], list(range(1, len(order) + 1)))
+                self.assertEqual({r: dict(uses) for r, uses in blocks.items()}, before)
 
     def build(self, rows, lines):
         for item in rows:

@@ -9,7 +9,7 @@ The report must pass the gate's own aggregate checks. Every blocker is read
 from a line that check_release_coverage.py prints, and a line of unknown form
 is refused. Call sites are resolved from the exact Sierra of each route.
 
-The priority follows tools/obligation_frontier.py (branch codex/obligation-frontier)
+The priority is the order of tools/obligation_frontier.py (its rank function)
 over all 2.22.0 rows. Each greedy step takes the blocker that finishes most
 rows after the earlier steps, then the one with more open rows, then more
 uncovered invocations, then the first name. A program's priority is the rank of
@@ -29,6 +29,7 @@ import sys
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import check_release_coverage as gate  # noqa: E402
+from obligation_frontier import rank  # noqa: E402
 
 auto = gate.auto
 math = gate.math
@@ -104,23 +105,15 @@ def incidence(rows, lines):
     return blocks, printed
 
 
-def greedy(blocks):
-    """The frontier's greedy order as (blocker, rows finished by this step)."""
-    remaining = {row: dict(uses) for row, uses in blocks.items()}
-    order = []
-    while True:
-        done, rows, weight = Counter(), Counter(), Counter()
-        for uses in remaining.values():
-            for blocker, sites in uses.items():
-                rows[blocker] += 1
-                weight[blocker] += sites
-                done[blocker] += len(uses) == 1
-        if not rows:
-            return order
-        best = min(rows, key=lambda b: (-done[b], -rows[b], -weight[b], b))
-        order.append((best, done[best]))
-        for uses in remaining.values():
-            uses.pop(best, None)
+def frontier_order(blocks):
+    """The frontier's own order (obligation_frontier.rank) over these blockers.
+
+    A program route is a row, and each of its remaining blockers is closed by its
+    own pick, so no pick clears another blocker."""
+    names = {blocker for uses in blocks.values() for blocker in uses}
+    order, _ = rank({row: set(uses) for row, uses in blocks.items()}, blocks, {}, names,
+                    lambda blocker, row, remaining: remaining[row] == {blocker})
+    return order
 
 
 def successors(program, index):
@@ -193,8 +186,8 @@ def route_differences(row, sierra, routes):
 def build(rows, lines, base):
     """The list itself, from checked rows and the gate's lines for this release."""
     blocks, printed = incidence(rows, lines)
-    order = greedy(blocks)
-    step = {blocker: (i, finished) for i, (blocker, finished) in enumerate(order, 1)}
+    order = frontier_order(blocks)
+    step = {pick["blocker"]: (pick["step"], pick["rows_finished"]) for pick in order}
     programs, proved = [], []
     for row in rows:
         name = row["case"]

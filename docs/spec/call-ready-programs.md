@@ -81,8 +81,8 @@ Call sites on call-ready routes, as Sierra statement indices of that route. Name
 
 ## Reading the priority
 
-The order follows the greedy rule of `tools/obligation_frontier.py` on branch
-`codex/obligation-frontier`, applied to all 2.22.0 rows. Each step takes the
+The order is the one `tools/obligation_frontier.py` computes (its `rank`
+function), applied to all 2.22.0 rows. Each step takes the
 blocker that finishes the most rows after the earlier steps. Ties go to the
 blocker with more open rows, then more uncovered invocations, then the first
 name. *Greedy step* is the step that takes the program's paired proof, and
