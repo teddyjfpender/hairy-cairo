@@ -1,3 +1,4 @@
+import HairyCairoSpec.Refine.RcExits
 import HairyCairoChecker.SierraCasm.OwnershipRun
 
 /-! # Control flow: every live step is at a listed instruction start
@@ -140,12 +141,6 @@ def frameRead (m : Memory) (f : Nat) (k : Int) : Option Felt := CellRef.read m �
 theorem read_fp (m : Memory) (x : Registers) (k : Int) :
     CellRef.read m x ⟨.fp, k⟩ = frameRead m x.fp k := by
   simp [frameRead, CellRef.read, CellRef.addr, Registers.base]
-
-/-- The instruction is a `call`. -/
-def isCall (ins : Instr) : Bool :=
-  match ins.body with
-  | .call _ _ => true
-  | _ => false
 
 /-- Offset `o` is the return site of a `call` entry: the offset right after it. -/
 def Table.retSite (t : Table) (o : Nat) : Bool :=

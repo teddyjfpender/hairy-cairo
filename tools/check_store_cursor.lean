@@ -38,7 +38,7 @@ private def casm (upstream : Option V1.Upstream) : V1.Casm :=
 
 private def covered (rows : List Coverage.Row) (i : Nat) : Bool :=
   match rows[i]? with
-  | some (.invoked _ "store_temp" (some v)) => v == "hc-math/store/v1"
+  | some (.invoked _ "store_temp" (some v)) => v == "hc-math/cursor-store/v1"
   | _ => false
 
 private def declaration (p : V1.Sierra) (q : Instance) : IO Unit := do
@@ -99,7 +99,7 @@ private def physical (p : V1.Sierra) (ctx : V1.ImplCtx) (s : Site) (r : V1.Repor
 
 private def machine : IO Unit := do
   let max := 2^64-1
-  let ver := "hc-math/store/v1"
+  let ver := "hc-math/cursor-store/v1"
   for (a,b,delta) in [(Access.cell (.frame (-32768)), max,0), (.cell (.stack (-1)),0,0),
       (.literal (.frame 32767) max,0,max), (.literal (.stack (-32768)) 71,max-71,71),
       (.indexed 32767 (-32768),max,0), (.indexed (-3) (-17),42,1)] do

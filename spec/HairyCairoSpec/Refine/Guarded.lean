@@ -131,7 +131,7 @@ def failure (a : Guarded) (T : Int) : BranchImpl :=
     a.fail.outs.map (RefExpr.shift a.ap)⟩
 
 /-- Require valid encodings, short local offsets and equal ap changes at any join. -/
-def build (a : Guarded) (T : Int) (rc : Option (CellRef × Nat)) (uses : Nat) : Option Compiled :=
+def build (a : Guarded) (T : Int) (rc : Option (CellRef × Nat)) (uses : RcUses) : Option Compiled :=
   if (a.code T).all Instr.valid && codeSize (a.code T) < 2 ^ 32 && a.middle.joins a.d then
     some ⟨a.code T, [a.success, a.failure T], uses, rc⟩
   else none
@@ -142,16 +142,17 @@ theorem size (a : Guarded) (T : Int) :
   simp only [code, size_append, codeSize_cons]
   rfl
 
-/-- Goals for each branch of a conversion. -/
+/-- Goals for each branch of a conversion. Each branch may use only the range checks its own path
+relies on, selected by the flag it was reached with. -/
 def Sound (a : Guarded) (sem : HeapSem) (ins : List RefExpr)
-    (rc : Option (CellRef × Nat)) (uses : Nat) : Prop :=
-  ∀ mem s vs, Entry mem s (sem mem) ins vs rc uses →
-    (a.ok.checks.Holds mem s → Result mem s (sem mem) 0 vs a.ok.outs) ∧
-    (a.pre.Holds mem s → a.middle.Holds mem s → a.fail.checks.Holds mem s →
+    (rc : Option (CellRef × Nat)) (uses : RcUses) : Prop :=
+  ∀ mem s vs, Entry mem s (sem mem) ins vs rc (uses.eval mem s) →
+    (a.flag.read mem s ≠ some 0 → a.ok.checks.Holds mem s → Result mem s (sem mem) 0 vs a.ok.outs) ∧
+    (a.flag.read mem s = some 0 → a.pre.Holds mem s → a.middle.Holds mem s → a.fail.checks.Holds mem s →
       a.guard.read mem s ≠ some 0 → Result mem s (sem mem) 1 vs a.fail.outs)
 
 theorem sound {a : Guarded} {T : Int} {sem : HeapSem} {ins : List RefExpr} {c : Compiled}
-    {rc : Option (CellRef × Nat)} {uses : Nat} (h : a.build T rc uses = some c)
+    {rc : Option (CellRef × Nat)} {uses : RcUses} (h : a.build T rc uses = some c)
     (proof : a.Sound sem ins rc uses) : c.ImplementsH sem ins := by
   unfold build at h
   split at h
@@ -174,7 +175,7 @@ theorem sound {a : Guarded} {T : Int} {sem : HeapSem} {ins : List RefExpr} {c : 
   rw [st] at ll lm lr lj lp lg
   rw [sj] at lp lg
   rw [sp] at lg
-  obtain ⟨u, m, rfl, ⟨x, -, hz, hn, ha, hf⟩, rest⟩ := run.stepAt (ins := a.test)
+  obtain ⟨u, m, rfl, ⟨x, hx, hz, hn, ha, hf⟩, rest⟩ := run.stepAt (ins := a.test)
     ⟨by omega, by omega⟩ exit vt lt
   obtain ⟨ok, fail⟩ := proof mem s vs hs.entry
   have ap : u.ap = s.ap + 1 := ha
@@ -206,7 +207,7 @@ theorem sound {a : Guarded} {T : Int} {sem : HeapSem} {ins : List RefExpr} {c : 
       have pw := hzero isZero
       rw [sj] at pw
       exact panic_absurd ⟨by omega, by omega⟩ (by rw [pw, p₂, pf, p₁]; exact lp) rest₄ exit
-    obtain ⟨ws, hws, rel⟩ := fail (Checks.of_run ap hf h₁) h₂ (Checks.of_run af ff h₃)
+    obtain ⟨ws, hws, rel⟩ := fail (hx.trans (congrArg some z)) (Checks.of_run ap hf h₁) h₂ (Checks.of_run af ff h₃)
       (by rw [hy]; exact fun he => nz (Option.some.inj he))
     obtain ⟨off, ho, hw⟩ := hnz nz
     cases ho
@@ -232,7 +233,8 @@ theorem sound {a : Guarded} {T : Int} {sem : HeapSem} {ins : List RefExpr} {c : 
     rw [← pc'] at lg
     obtain ⟨hg, k, rfl, rest₄⟩ := RunIn.asserts (code := a.good) (a.ok.checks.isAssert 1) vg lg
       (fun _ _ => ⟨by omega, by omega⟩) rest exit
-    obtain ⟨ws, hws, rel⟩ := ok (Checks.of_run ap hf hg)
+    obtain ⟨ws, hws, rel⟩ := ok (fun e => z (Option.some.inj (hx.symm.trans e)))
+      (Checks.of_run ap hf hg)
     have pc₂ := u.afterAsserts_pc a.good
     obtain ⟨rfl, he⟩ := rest₄.stop (by unfold InRange; omega)
     subst t

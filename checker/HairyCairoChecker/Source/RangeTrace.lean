@@ -46,7 +46,7 @@ def Body.covers (b : Body) (pc : Nat) (c : Compiled) : Bool :=
   | none => c.rcUses == 0
   | some (cell,off) =>
     b.accesses.any fun a => decide (a.state.pc = pc ∧ a.cell = cell ∧
-      a.offset = off ∧ a.uses = c.rcUses)
+      a.offset = off ∧ a.uses = c.rcUses.upper)
 
 /-- Every covered entry lies at the predicted register state when reached. -/
 def Body.position (b : Body) (s : Registers) : Bool :=
@@ -161,8 +161,10 @@ private theorem rangeAt {u : Registers} {c : Compiled} (x : Trace b args vs imag
   rw [← atEntry] at hp
   obtain ⟨_,_,_,ptr,valid⟩ := x.bounds a ha
   rw [ptr,Option.some.injEq] at hp
-  rw [← hp,← uses]
-  exact valid
+  rw [← hp]
+  intro j hj
+  have fits := c.rcUses.eval_le_upper (Automatic.memoryAt image) u
+  exact valid j (by omega)
 
 theorem Trace.safe {A : Annot} (x : Trace b args vs image steps stop) (ok : b.ready A) :
     Automatic.Path A (Automatic.memoryAt image) (b.start args).fp steps (b.start args) stop := by

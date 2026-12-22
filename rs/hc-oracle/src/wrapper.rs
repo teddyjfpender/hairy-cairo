@@ -11,7 +11,7 @@ use cairo_lang_runnable_utils::builder::{EntryCodeConfig, RunnableBuilder};
 use cairo_lang_sierra::extensions::NamedType;
 use cairo_lang_sierra::extensions::array::ArrayType;
 use cairo_lang_sierra::extensions::segment_arena::SegmentArenaType;
-use cairo_lang_sierra::program::Program;
+use cairo_lang_sierra::program::{Function, Program};
 use serde::Serialize;
 
 use crate::casm::PlacedInstruction;
@@ -32,12 +32,9 @@ pub struct Executable {
     pub arena: Option<i16>,
 }
 
-/// Assembles `program` with upstream's executable wrapper around `entry`, without gas. The entry
-/// must have the signature of an executable, `(Span<felt252>, Array<felt252>) -> Array<felt252>`.
-pub fn executable(program: &Program, entry: &str) -> Result<Executable> {
-    let builder = RunnableBuilder::new(program.clone(), None)?;
-    let function = builder.find_function(entry)?;
-    // Upstream indexes the last two parameters and panics on other signatures.
+/// Requires the signature of an executable, `(Span<felt252>, Array<felt252>) -> Array<felt252>`.
+/// Upstream indexes the last two parameters and panics on other signatures.
+pub(crate) fn executable_signature(builder: &RunnableBuilder, function: &Function) -> Result<()> {
     let params = builder.generic_id_and_size_from_concrete(&function.signature.param_types);
     let explicit: Vec<_> = params
         .iter()
@@ -46,8 +43,18 @@ pub fn executable(program: &Program, entry: &str) -> Result<Executable> {
         .collect();
     ensure!(
         explicit == [2, 2] && params.last().is_some_and(|(ty, _)| ty == &ArrayType::ID),
-        "{entry} does not have the signature of an executable"
+        "{} does not have the signature of an executable",
+        function.id
     );
+    Ok(())
+}
+
+/// Assembles `program` with upstream's executable wrapper around `entry`, without gas. The entry
+/// must have the signature of an executable, `(Span<felt252>, Array<felt252>) -> Array<felt252>`.
+pub fn executable(program: &Program, entry: &str) -> Result<Executable> {
+    let builder = RunnableBuilder::new(program.clone(), None)?;
+    let function = builder.find_function(entry)?;
+    executable_signature(&builder, function)?;
     let returns = builder.generic_id_and_size_from_concrete(&function.signature.ret_types);
     let arena = returns
         .iter()

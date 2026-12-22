@@ -435,7 +435,10 @@ choose the address of a terminal allocation.
   and a panic result's name must start with `core::panics::PanicResult::<`,
   a path assumed to be closed to user crates
   ([naming assumption](02-trust-base.md#the-exactness-receipt-field)).
-  The
+  The type argument in that name is not compared with the declared type, which
+  alone gives the values their meaning. Sierra without debug names has no such
+  layout. The whole-program claims of [chapter 21](21-target-progress.md) accept
+  through the same `check` (`Target/Typing`). The
   [layout controls](../../tools/check_outcome_layout.lean) check the hash
   against fixed vectors. On the metered `u256_inv_mod` artifact they check
   acceptance, and that a changed identifier, a changed name or a missing name
@@ -1176,7 +1179,7 @@ implementation or establish freshness in an arbitrary caller heap.
 The [coverage gate](../../tools/entry_coverage.py) checks both input
 formats against both producers and pins each full `hc-check/entry-runs/v2` receipt, including
 the exact batch digest. Preflight recomputes this ledger. The ten
-source proofs supply `EntryRuns.Covered` via `Complete.executions`
+source proofs on 2.19.6 and twelve on 2.22.0 supply `EntryRuns.Covered` via `Complete.executions`
 directly from their source executions. Their rows stay separate from
 the finite samples. Counts below separate both releases.
 
@@ -1184,12 +1187,12 @@ the finite samples. Counts below separate both releases.
 | --- | ---: | ---: | ---: | ---: |
 | 2.19.6 reference | 23 | 101 | 209 | 11,245 |
 | 2.19.6 native | 23 | 103 | 214 | 12,237 |
-| 2.22.0 reference | 23 | 101 | 209 | 11,267 |
-| 2.22.0 native | 23 | 103 | 214 | 12,259 |
+| 2.22.0 reference | 32 | 92 | 190 | 9,591 |
+| 2.22.0 native | 32 | 94 | 195 | 10,583 |
 
-The four routes total 408 entry positions, 846 calls and 47,008 machine
+The four routes total 390 sampled entry positions, 808 calls and 43,656 machine
 steps including RET. Of those calls, 490 exercise the isolated append.
-The 19 sampled programs on each route have all-input **Sierra** proofs.
+The 19 sampled programs on 2.19.6 and 17 on 2.22.0 have, on each route, all-input **Sierra** proofs.
 Their sampled machine runs establish existence on those inputs. They
 leave general machine progress, source preservation, and fresh allocation
 in an arbitrary surrounding heap open. The new receipt has

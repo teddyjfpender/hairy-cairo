@@ -14,11 +14,9 @@ the refund is at most `4050 · (n - 1)`, and the returned counter is at most the
 in plus that amount (`squash_refund_le`). The record count is tied to the dictionary pointers
 (`last = n · 3 + start`, `start` read from the segment arena by `Finalize`).
 
-**Not yet composed.** The whole-program ledger (`Gas.Ledger`) does not use this bound: closing
-`gas_metadata` for programs that squash dictionaries also needs a dictionary account (the
-prepaid credit carried by each dictionary value from `felt252_dict_new` through every
-access, call and join to the squash), the segment-arena reads in the ledger's level, and a
-tariff for the squash fragment, whose step count is dynamic. Those remain open.
+The bound needs no assumption, but it counts the records from the start that the squash itself
+reads from the segment arena. The whole-program ledger needs the records the program paid for, so
+it uses `Gas.squash_paid` ([Gas/Arena.lean](Arena.lean)) under SEGMENT-ARENA-VALIDATED instead.
 -/
 
 namespace HairyCairoSpec.Gas

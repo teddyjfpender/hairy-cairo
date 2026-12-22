@@ -1,4 +1,5 @@
 import HairyCairoChecker.Math.InspectDispatch
+import HairyCairoChecker.Math.ProducerSignature
 import HairyCairoChecker.Math.Cast
 import HairyCairoChecker.Math.BoundedArithmetic
 import HairyCairoChecker.Math.Downcast
@@ -110,9 +111,9 @@ private def numeric (p : V1.Sierra) (d : V1.Decl) (ctx : ImplCtx) : Option Role 
     | _ => none
   | _ => none
 
-/-- A closed producer inventory. Unknown operations and alternative generic
-arguments fail. The caller's receipt validates the selected actual branch. -/
-def role (p : V1.Sierra) (d : V1.Decl) (ctx : ImplCtx) : Option Role := do
+/-- Producers whose types come from the exact type tree or from a rule of
+their own, and every transport. -/
+private def resolved (p : V1.Sierra) (d : V1.Decl) (ctx : ImplCtx) : Option Role := do
   match ← key d with
   | ("function_call",[.fn fn]) => callee p d fn
   | ("alloc_local",[.ty id]) | ("store_local",[.ty id]) =>
@@ -191,5 +192,12 @@ def role (p : V1.Sierra) (d : V1.Decl) (ctx : ImplCtx) : Option Role := do
     guard (r.Fits && p.implFor d ctx == some (impl r))
     return transport r
   | _ => none
+
+/-- A closed producer inventory. Unknown operations and alternative generic
+arguments fail. The caller's receipt validates the selected actual branch.
+An operation without an entry above can only be a boundary: `transport` is
+never set from the table of declared types. -/
+def role (p : V1.Sierra) (d : V1.Decl) (ctx : ImplCtx) : Option Role :=
+  resolved p d ctx <|> (producerTypes p d ctx).map fun k => ⟨k.inputs,k.outputs,false⟩
 
 end HairyCairoChecker.Math.Composite

@@ -478,28 +478,36 @@ theorem Chained.own (h : Chained start stop count) (fwd : ∀ i, i < count → s
       · exact eq.symm
   exact fun d hd => down count d hd (Nat.sub_le _ _)
 
-/-- In a chained arena an end pointer names one slot. This is the link the
-squash theorem takes as a premise (`Squash.Registered`). -/
-theorem Chained.registered {H : Heap} {arena last first info count closed : Felt}
+/-- In a chained arena an end pointer names one slot: whichever slot index the
+squash stored at `rc`, if that slot ends at the pointer of dictionary `d`, it is
+slot `d`. This is the link the squash theorem takes as a premise
+(`Squash.Registered`), for the dictionary's own start. -/
+theorem Chained.registered {H : Heap} {rc arena last first info count closed index : Felt}
     (hi : H (arena.val-3) = some info) (hn : H (arena.val-2) = some count)
     (hc : H (arena.val-1) = some closed) (bi : info.val < 2^64) (bn : count.val < 2^64)
     (lt : closed.val < count.val)
+    (hx : H rc.val = some index) (bx : index.val < count.val)
+    (ends : H (info.val + index.val*3 + 1) = some last)
     (slots : ∀ i, i < count.val → ∃ s e : Felt, H (info.val + i*3) = some s ∧
       H (info.val + i*3 + 1) = some e ∧ s.val = start i ∧ e.val = stop i)
     (h : Chained start stop count.val) (fwd : ∀ i, i < count.val → start i ≤ stop i)
     {d : Nat} (hd : d < count.val) (sd : first.val = start d) (ed : last.val = stop d) :
-    Squash.Registered H arena last first := by
-  refine ⟨info, count, closed, hi, hn, hc, bi, bn, lt, fun i hi found => ?_⟩
-  obtain ⟨s, e, hs, he, vs, ve⟩ := slots i hi
-  rw [found] at he
-  cases he
-  have : i = d := by
-    rcases Nat.lt_trichotomy i d with l | e | g
-    · have := h.lt fwd l hd; have := fwd d hd; omega
-    · exact e
-    · have := h.lt fwd g hi; have := fwd i hi; omega
-  subst this
-  rw [hs, show s = first from Fin.ext (vs.trans sd.symm)]
+    Squash.Registered H rc arena last first := by
+  have own : ∀ i, i < count.val → H (info.val + i*3 + 1) = some last → H (info.val + i*3) = some first := by
+    intro i hi found
+    obtain ⟨s, e, hs, he, vs, ve⟩ := slots i hi
+    rw [found] at he
+    cases he
+    have : i = d := by
+      rcases Nat.lt_trichotomy i d with l | e | g
+      · have := h.lt fwd l hd; have := fwd d hd; omega
+      · exact e
+      · have := h.lt fwd g hi; have := fwd i hi; omega
+    subst this
+    rw [hs, show s = first from Fin.ext (vs.trans sd.symm)]
+  refine ⟨info, count, closed, index, hi, hn, hc, bi, bn, lt, hx, own _ bx ends, fun i x hi found hs => ?_⟩
+  rw [own i hi found] at hs
+  exact .inl (Option.some.inj hs).symm
 
 end Arena
 

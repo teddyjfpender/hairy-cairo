@@ -29,9 +29,14 @@ from ocaml_execution import Execution, PRIME, RET, envelope, require  # noqa: E4
 SOURCE_SHA256 = "44b7b18c34ddd721eb766b9e249a7ada4724a658920ec0bf240a851abfccaa9f"
 VERIFICATION = "d0dd8279612a248cbc6bf6d286030bf0bb2a37ff"
 BRIDGE = TOOLS / "cairo_vm_lean.lean"
+# Contract-qualification engine (issue #44). It also needs the builtin
+# dispatch step, so its closure (same revision, more files) has its own pin.
+CONTRACTS_BRIDGE = TOOLS / "cairo_vm_lean_contracts.lean"
+CONTRACTS_ROOTS = ("CairoVM.Execution.Dispatch", "CairoVM.Runner.Execute")
+CONTRACTS_SOURCE_SHA256 = "ea2dfbcb0dc330b8c843e0eb85b7ede2a36ee7d83520374d89c471afcea6bf03"
 
 
-def sources(root):
+def sources(root, roots=("CairoVM.Execution.Deduction", "CairoVM.Runner.Execute", "CairoVM.Memory.Relocation")):
     graph = {}
 
     def visit(module):
@@ -43,18 +48,19 @@ def sources(root):
             visit(dep)
         graph[module] = (src, imports)
 
-    visit("CairoVM.Execution.Deduction")
-    visit("CairoVM.Runner.Execute")
-    visit("CairoVM.Memory.Relocation")
+    for module in roots:
+        visit(module)
     paths = [src for src, _ in graph.values()]
     paths.extend(map(Path, ("lean-toolchain", "lakefile.lean", "lake-manifest.json")))
     entries = [f"{sha256((root / p).read_bytes()).hexdigest()}  {p.as_posix()}\n" for p in sorted(paths)]
     return graph, sha256("".join(entries).encode()).hexdigest()
 
 
-def prepare(root, work):
-    graph, identity = sources(root)
-    require(identity == SOURCE_SHA256, f"unexpected cairo-vm-lean source set: {identity}")
+def prepare(root, work, bridge=BRIDGE):
+    roots, pin = (CONTRACTS_ROOTS, CONTRACTS_SOURCE_SHA256) if bridge == CONTRACTS_BRIDGE else \
+        (("CairoVM.Execution.Deduction", "CairoVM.Runner.Execute", "CairoVM.Memory.Relocation"), SOURCE_SHA256)
+    graph, identity = sources(root, roots)
+    require(identity == pin, f"unexpected cairo-vm-lean source set: {identity}")
     lib = Path(".lake/build/lib/lean")
     verification = root / "upstream/formal-proofs"
     paths = [work, verification / "Stwo" / lib]
@@ -89,8 +95,8 @@ def prepare(root, work):
             pending[module] = pool.submit(build, src, deps)
         for future in pending.values():
             future.result()
-    require(sources(root)[1] == identity, "cairo-vm-lean sources changed during build")
-    return [lean, "-DwarningAsError=true", "--run", BRIDGE], env
+    require(sources(root, roots)[1] == identity, "cairo-vm-lean sources changed during build")
+    return [lean, "-DwarningAsError=true", "--run", bridge], env
 
 
 class LeanVM:
@@ -150,14 +156,14 @@ class LeanVM:
 
 
 @contextmanager
-def session(root):
+def session(root, bridge=BRIDGE, client=None):
     with tempfile.TemporaryDirectory(prefix="hc-lean-vm-") as tmp:
         work = Path(tmp)
-        command, env = prepare(root.resolve(strict=True), work)
+        command, env = prepare(root.resolve(strict=True), work, bridge)
         process = subprocess.Popen(command, cwd=work, env=env, text=True,
                                    stdin=subprocess.PIPE, stdout=subprocess.PIPE)
         try:
-            yield LeanVM(process)
+            yield (client or LeanVM)(process)
             process.stdin.close()
             require(process.wait(timeout=15) == 0 and not process.stdout.read(),
                     "unexpected cairo-vm-lean termination or trailing output")

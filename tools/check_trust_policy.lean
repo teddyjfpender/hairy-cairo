@@ -4,8 +4,8 @@ import Lean
 /-! The modules that fix the meaning of the opt-in trusted contracts.
 
 `tools/trust-policy.json` pins modules by hash. This check derives that list: it
-starts at the policy's `roots`, which are the premises of the contracts and the two
-functions that read their inputs from an artifact, and follows every constant a
+starts at the policy's `roots`, which are the premises of the contracts and models and
+the two functions that read the allocator's sites from an artifact, and follows every constant a
 definition or a type mentions. Theorems are not followed: a proof cannot change
 what a premise says. The modules reached must be exactly the pinned ones, and
 every premise must be a root. Run from `checker/`. -/
@@ -35,7 +35,21 @@ run_cmd do
   for c in contracts do
     let premise ← IO.ofExcept (c.getObjValAs? String "contract")
     unless roots.contains premise do throwError "{premise} is not a root"
+    for other in ((c.getObjValAs? (Array Json) "companions").toOption.getD #[]) do
+      let premise ← IO.ofExcept (other.getObjValAs? String "contract")
+      unless roots.contains premise do throwError "{premise} is not a root"
+  for (_, model) in (← IO.ofExcept (policy.getObjVal? "models" >>= Json.getObj?)).toList do
+    let premise ← IO.ofExcept (model.getObjValAs? String "lean")
+    unless roots.contains premise do throwError "{premise} is not a root"
   let env ← getEnv
+  -- The lines of `assumes` name the clauses of the premise, all of them and no other.
+  for c in contracts do
+    if let .ok lines := c.getObjValAs? (List String) "assumes" then
+      let premise ← IO.ofExcept (c.getObjValAs? String "contract")
+      let named := (lines.map fun s => (s.splitOn ":").headD "").eraseDups
+      let clauses := (getStructureFields env premise.toName).toList.map toString
+      unless !clauses.isEmpty && named == clauses do
+        throwError "{premise} has the clauses {clauses}, but `assumes` names {named}"
   let names := roots.map String.toName
   for n in names do
     unless env.contains n do throwError "unknown root {n}"

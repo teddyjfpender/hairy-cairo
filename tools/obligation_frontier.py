@@ -30,6 +30,9 @@ assumes the proof's backend receipt is accepted and its direct calls check.
 The self-check compares independent recounts with the tool's counts and, when
 --checker is given, runs the real gate and compares its printed lines. Without
 --checker the gate is not run. This is a planning aid. It certifies nothing.
+
+--show-returned-calls adds the frontier of the uncounted view in
+returned_calls.py. It is off by default, and every other number stays the same.
 """
 import argparse
 from collections import Counter
@@ -42,6 +45,7 @@ import sys
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import check_release_coverage as gate  # noqa: E402
+import returned_calls  # noqa: E402
 
 auto = gate.auto
 math = gate.math
@@ -78,6 +82,7 @@ PATTERNS = [
     ("operations", re.compile(ROUTE + r"\d+ uncovered invocations across \d+ operation IDs$")),
     ("premise", re.compile(ROUTE + r"unproved (?P<scope>.+) at statements \d+(,\d+)*$")),
     ("bridge", re.compile(r"^[^/ ]+: missing bridge$")),
+    ("qualification", re.compile(r"^contract qualification: ")),
     ("replay", re.compile(r": (unresolved [a-z_]+|missing complete native replay|"
                           r"native replay differs from metered evidence)$")),
 ]
@@ -317,7 +322,7 @@ def closed_by_default(report):
     functions: its in-model discharge rows, and the gas_metadata sites of an
     unconditional whole-program composition that lists exactly the report's own
     gas_metadata obligations. Contract rows, the range-segment verdict, the
-    allocator receipt and a composition that assumes the syscall host count
+    allocator receipt and a composition that names a gas contract count
     only under an opt-in policy, which this tool never selects. A discharge the
     gate refuses, or one it applies beyond these, is a recount mismatch.
     """
@@ -399,7 +404,9 @@ def recount(coverage, catalog, evidence, fmt, items=()):
             if policy is None or json.dumps(policy) != json.dumps(report["obligations"]):
                 closed = closed_by_default(report)
                 scopes.update(scope for i, scope in report["obligations"] if (i, scope) not in closed)
-            if any(site is not None and site[1] in ("array_new", "array_append") for site in sites):
+            if any(site is not None and site[1] in ("array_new", "array_append", *math.ARRAY_READS,
+                                                         *math.RELATIONS["hc-math/array-span/v1"])
+                   for site in sites):
                 scopes.add("array ownership")
             for scope in scopes:
                 counts["premise:" + scope] += 1
@@ -410,16 +417,24 @@ def recount(coverage, catalog, evidence, fmt, items=()):
     return out
 
 
+# The gate's reports about its policy views, before the list of open lines.
+PREAMBLE = re.compile(r"Trust policy (off|on \(.*\)): \d+ open lines.*|Weaker typing policies on \(.*|"
+                      r"View .+ \(.*\): \d+ open lines|Contract report .*|version \| scope \| .*|"
+                      r"Caller requirement \S+ \((not counted|assumed by name)\): \d+ program routes rest on it|"
+                      r"  [^/ ]+/[^/ ]+/(reference|native): statements \d+(,\d+)*|"
+                      r"\S+ \| .+( \| \d+)+|total \| \|( \| \d+| \d+)( \| \d+)*")
+
+
 def parse_gate(returncode, stdout, stderr):
     """Lines the gate printed, or raise ValueError if it aborted instead."""
     head = "Open coverage obligations\n"
     if returncode == 0 and "Coverage preflight passed" in stdout:
         return []
-    # The gate first prints its two trust-policy view summaries on stderr.
-    views = re.match(r"Trust policy off: \d+ open lines[^\n]*\nTrust policy on \([^\n]*\): \d+ open lines[^\n]*\n",
-                     stderr)
-    if views:
-        stderr = stderr[views.end():]
+    # The gate first prints its views on stderr. Anything else before the list is an abort.
+    lines = stderr.splitlines(keepends=True)
+    while lines and PREAMBLE.fullmatch(lines[0].rstrip("\n")):
+        lines.pop(0)
+    stderr = "".join(lines)
     if returncode != 0 and stderr.startswith(head):
         return stderr[len(head):].rstrip("\n").split("\n")
     raise ValueError(f"gate aborted without a gap list: {(stderr or stdout).strip()[:500]}")
@@ -479,6 +494,31 @@ def self_check(model, expected, gate_lines=None, unmatched=()):
         result["gate_kinds"] = theirs
     result.update(ok=all(c["ok"] for c in checks), checks=checks)
     return result
+
+
+def returned_items(coverage, items):
+    """The gaps that remain if a returned call counted, and the data of that view.
+
+    The calls are removed here from the structured gaps. The printed lines must then
+    equal the open lines that returned_calls.view derives from the gate's text."""
+    views = returned_calls.view(coverage, [gap.text for gap in items])
+    reports = {(version, row["case"], route): row["operations"][route]
+               for version, profile in coverage["profiles"].items() for row in profile["cases"] for route in ROUTES}
+    kept = []
+    for gap in items:
+        if gap.kind == "operations":
+            listed = len(reports[gap.version, gap.name, gap.route]["returned_calls"]["sites"])
+            left = tuple((name, n - listed if name == gate.PAIRED_CALL else n) for name, n in gap.blockers)
+            left = tuple((name, n) for name, n in left if n)
+            if not left:
+                continue
+            gap = gap._replace(blockers=left, text=f"{gap.version}/{gap.name}/{gap.route}: "
+                               f"{sum(n for _, n in left)} uncovered invocations across {len(left)} operation IDs")
+        kept.append(gap)
+    for version, data in views.items():
+        auto.ensure([gap.text for gap in kept if gap.version == version] == data["open"],
+                    f"{version}: the frontier and the view of returned calls differ")
+    return kept, views
 
 
 def report_rules(coverage):
@@ -597,6 +637,10 @@ def run(args):
             if "replay" in unevaluated or args.work:
                 gate_lines = [line for line in gate_lines if classify(line) != "replay"]
                 notes.append("replay lines excluded from the gate comparison.")
+            # A failed runtime contract check belongs to no program row and is not ranked.
+            failed = [line for line in gate_lines if classify(line) == "qualification"]
+            gate_lines = [line for line in gate_lines if classify(line) != "qualification"]
+            notes.extend(f"the gate also blocks on: {line}" for line in failed)
     if gate_lines is None:
         notes.append("the release gate itself was not run (that needs --checker and a v2 report). The "
                      "self-check recounts typing and bridge lines from the report"
@@ -605,6 +649,16 @@ def run(args):
                      + ". It also classifies every line from its text.")
     calls = frozenset(evidence["disjoint_groups"]["uncovered_whole_program_calls"])
     result = analyse(universe, items, tally, relief, calls)
+    if getattr(args, "show_returned_calls", False):
+        auto.ensure(fmt == V2, "a v1 report has no evidence for returned calls")
+        kept, views = returned_items(coverage, items)
+        again = analyse(universe, kept, tally, relief, calls)
+        auto.ensure(again["headline"]["rows_clean"] == result["headline"]["rows_clean"]
+                    + sum(data["rows"]["clean_in_view"] - data["rows"]["clean"] for data in views.values()),
+                    "clean rows differ between the frontier and the view of returned calls")
+        result["returned_calls"] = dict(counted=False, views=views, diagnostic_lines=len(kept),
+                                        rows_clean=again["headline"]["rows_clean"], greedy=again["greedy"],
+                                        discharged=again["discharged"])
     kinds, categories = kind_counts([norm(label(g)) for g in items])
     result["headline"].update(diagnostic_lines=len(items), kinds=kinds, categories=categories)
     result["self_check"] = self_check(items, recount(coverage, catalog, evidence, fmt, items), gate_lines,
@@ -686,6 +740,14 @@ def human(result):
     if result["discharged"]:
         out += ["", "Cleared by earlier picks, so never chosen:", ""]
         out += table(["blocker", "after step"], [(d["blocker"], d["after_step"]) for d in result["discharged"]])
+    if "returned_calls" in result:
+        data = result["returned_calls"]
+        out += ["", "## If returned direct calls counted (they do not)", "", "```",
+                returned_calls.display(data["views"]), "```", "",
+                f"Diagnostic lines {data['diagnostic_lines']}, rows clean {data['rows_clean']}. Greedy order:", ""]
+        out += table(["#", "blocker", "finished", "rows clean", "still blocked"],
+                     [(g["step"], g["blocker"], g["rows_finished"], g["rows_clean"], g["rows_still_blocked"])
+                      for g in data["greedy"]])
     return "\n".join(out) + "\n"
 
 
@@ -701,6 +763,8 @@ def main():
     parser.add_argument("--current-corpus", type=Path,
                         help="pinned 2.22.0 corpus (default build/targets/2.22.0/corpus)")
     parser.add_argument("--legacy-corpus", type=Path, help="pinned 2.19.6 corpus (default conformance/corpus)")
+    parser.add_argument("--show-returned-calls", action="store_true",
+                        help="also rank the blockers if returned direct calls counted (default: off)")
     args = parser.parse_args()
     result = run(args)
     if args.json:

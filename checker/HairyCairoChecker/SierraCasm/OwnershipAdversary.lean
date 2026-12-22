@@ -25,8 +25,11 @@ returned value is lost with them, in any memory (`twice_reflect`), and the box
 run returns the values of its source. The last run shows a value that is
 lost, and that the contracts do not protect. The prover finalizes each
 dictionary in the arena slot of the other one. The premise that excludes it is
-the arena link (`Squash.Registered`, receipt scope `external_arena`), which
-this run refutes (`dict_unregistered`). The check that the upstream executable
+the arena link (`Squash.Registered`) for the dictionary's own start, which this
+run refutes (`dict_unregistered`). The link for some start is not enough: the
+run satisfies it (`dict_registered_empty`), because the slot the prover chose is
+empty. That each access belongs to its own slot is the open scope
+`external_dictionary`. The check that the upstream executable
 wrapper makes after `main` refutes the run too (`dict_unchained`).
 -/
 
@@ -476,23 +479,34 @@ theorem dict_contracts :
   ⟨contractB_sound (by decide +kernel),
     Prov.provB_sound (taints := dictTaints) dict_trace (by decide +kernel)⟩
 
-/-- **The arena link is false.** The first dictionary starts at 560 and ends
-at 563. The table entry with that end is the second dictionary's. -/
-theorem dict_unregistered (arena : Felt) (h : arena = 526) :
-    dictMemory 540 = some 560 ∧ ¬Squash.Registered dictMemory arena 563 560 := by
-  subst h
+/-- **The arena link names the wrong dictionary.** The first dictionary starts at
+560 and ends at 563. Its squash reads the slot index stored at 500, which is the
+slot of the second dictionary, so the link (`Squash.Registered`) does not hold
+for the start 560. -/
+theorem dict_unregistered (rc arena : Felt) (r : rc = 500) (h : arena = 526) :
+    dictMemory 540 = some 560 ∧ ¬Squash.Registered dictMemory rc arena 563 560 := by
+  subst r h
   refine ⟨by decide +kernel, ?_⟩
-  rintro ⟨info, count, closed, hi, hn, _, _, _, _, link⟩
+  rintro ⟨info, count, closed, index, hi, _, _, _, _, _, hx, slot, _⟩
   have ei : dictMemory ((526 : Felt).val - 3) = some 540 := by decide +kernel
-  have en : dictMemory ((526 : Felt).val - 2) = some 2 := by decide +kernel
+  have ex : dictMemory (500 : Felt).val = some 1 := by decide +kernel
   rw [ei] at hi
-  rw [en] at hn
+  rw [ex] at hx
   cases hi
-  cases hn
-  have := link 1 (by decide) (by decide +kernel)
-  have here : dictMemory ((540 : Felt).val + 1 * 3) = some 563 := by decide +kernel
-  rw [here] at this
-  exact absurd (Option.some.inj this) (by decide)
+  cases hx
+  have here : dictMemory ((540 : Felt).val + (1 : Felt).val * 3) = some 563 := by decide +kernel
+  rw [here] at slot
+  exact absurd (Option.some.inj slot) (by decide)
+
+/-- **`Squash.Registered` alone does not refuse the run.** It holds for the start
+563, because the slot the prover chose is an empty segment, and an empty segment
+may share its end. So the contract `runtime.dict_squash`, which states only that
+some start is registered, does not tie a dictionary to its own arena entry. -/
+theorem dict_registered_empty (rc arena : Felt) (r : rc = 500) (h : arena = 526) :
+    Squash.Registered dictMemory rc arena 563 563 := by
+  subst r h
+  exact ⟨540, 2, 0, 1, by decide +kernel, by decide +kernel, by decide +kernel, by decide +kernel,
+    by decide +kernel, by decide +kernel, by decide +kernel, by decide +kernel, fun _ _ _ _ _ => .inr (.inr rfl)⟩
 
 /-- **The wrapper's check refuses the run**: the second start is not one past
 the end recorded in the first entry. The two starts are distinct, so distinct starts are not enough. -/

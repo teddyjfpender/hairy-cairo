@@ -11,15 +11,16 @@ finished. Its steps are the relations `dictNew` and `dictSquash`, which the
 registry proves from the code of the two libfuncs. The table index of a squash
 is the prover's choice and appears nowhere in the log.
 
-`Log.registered` combines a log with an accepted run of `arenaCheck`
+`Log.checked` combines a log with an accepted run of `arenaCheck`
 (`Refine/ArenaCheck.lean`), in one memory of any content:
 
 1. as many dictionaries were squashed as made (`complete`), and each table row
    was filled by exactly one squash;
 2. the table rows are disjoint, in order, and no two starts are equal
    (`distinct`);
-3. each dictionary was finished in its own row, and `Squash.Registered` holds
-   for its own start at the squash that finished it (`registered`).
+3. each dictionary was finished in its own row, and `Squash.Pinned` holds
+   for its own start at the squash that finished it (`pinned`).
+   `Squash.Pinned.registered` turns that into the link `Squash.Registered`.
 
 The premises that are left, none of which speaks of the honest VM's segments:
 
@@ -40,7 +41,7 @@ stay premises (`Trust.ArenaCondition`).
 namespace HairyCairoSpec.Refine.WriteOnce.Arena
 
 open HairyCairoSpec.Casm HairyCairoSpec.Sierra HairyCairoSpec.Sierra.Dictionary
-open HairyCairoSpec.Refine.Squash (Checked Registered)
+open HairyCairoSpec.Refine.Squash (Checked Pinned)
 
 /-! ## The history of the arena -/
 
@@ -318,8 +319,8 @@ structure Validated (H : Heap) (info : Felt) (starts : List Felt) (ends : List (
   /-- No two dictionaries have one start. -/
   distinct : ∀ d e (hd : d < starts.length) (he : e < starts.length), starts[d] = starts[e] → d = e
   /-- **The arena link of each squash, to the dictionary's own start.** -/
-  registered : ∀ d (hd : d < starts.length) (hf : fin d < ends.length),
-    Registered H ends[fin d].1 ends[fin d].2 starts[d]
+  pinned : ∀ d (hd : d < starts.length) (hf : fin d < ends.length),
+    Pinned H ends[fin d].1 ends[fin d].2 starts[d]
   /-- `Arena.Chained` holds of the table, with every row in order. -/
   chained : ∃ start stop : Nat → Nat, Chained start stop starts.length ∧
     (∀ i, i < starts.length → start i ≤ stop i) ∧
@@ -336,9 +337,11 @@ theorem Validated.squashed {fin : Nat → Nat} (v : Validated H info starts ends
     (rcBound : rc.val < 2 ^ 64) (arenaBound : ends[fin d].1.val < 2 ^ 64) (inputBound : starts[d].val < 2 ^ 64)
     (outputBound : out.val < 2 ^ 64) (gasBound : gas.val < 2 ^ 128) (valid : Checked H rc.val rc'.val) :
     ∃ u, Squash.Correct H starts[d] ends[fin d].2 out stop u := by
-  obtain ⟨u, -, -, -, -, -, correct⟩ := Squash.dict_squash_correct rel
-    ⟨rcBound, arenaBound, inputBound, outputBound, gasBound, v.registered d hd hf, valid⟩
-  exact ⟨u, correct⟩
+  obtain ⟨-, _, _, _, _, _, _, _, _, _, u, vs, ws, trace⟩ := rel
+  cases vs; cases ws
+  have link := (v.pinned d hd hf).registered trace rcBound valid
+  exact ⟨u, (Squash.trace_correct trace
+    ⟨rcBound, arenaBound, inputBound, outputBound, gasBound, link, valid⟩).2.2.2.2⟩
 
 /-- The table theorem, from the links the check proves. -/
 theorem Log.validated {fin : Nat → Nat} (log : Log H info p starts ends) (paired : Paired starts ends fin)

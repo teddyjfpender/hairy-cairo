@@ -57,7 +57,7 @@ class CursorCoverage(unittest.TestCase):
             flags[key] = not flags[key]
             with self.subTest(key=key), self.assertRaises(ValueError):
                 cursor.contexts(json.dumps(program), self.report)
-        for name in (None, "hc-math/store/v2", "hc-math/local-store/v1"):
+        for name in (None, "hc-math/store/v1", "hc-math/packet-store/v1", "hc-math/local-store/v1"):
             self.report["rows"][0][2] = name
             with self.assertRaises(ValueError):
                 cursor.contexts(self.raw, self.report)

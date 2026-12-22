@@ -24,9 +24,9 @@ def adjustedCheck (rc : CellRef) (k : Nat) (a : CellRef) (i : Int) (slot : Nat) 
 variable {mem : Memory} {s : Registers} {vs : List Value} {ins : List RefExpr}
     {sem : LibfuncSem} {rc a : CellRef} {k j slot : Nat} {p x : Felt} {lo hi : Int}
 
-theorem adjustedCheck_bound {i : Int} (e : Entry mem s sem ins vs (some (rc, k)) 3)
+theorem adjustedCheck_bound {i : Int} (e : Entry mem s sem ins vs (some (rc, k)) 2)
     (hp : rc.read mem s = some p) (hx : a.read mem s = some x)
-    (h : (adjustedCheck rc j a i slot).Holds mem s) (lt : j < k + 3 := by omega) :
+    (h : (adjustedCheck rc j a i slot).Holds mem s) (lt : j < k + 2 := by omega) :
     (x + Felt.ofInt i).val < 2 ^ 128 := by
   unfold adjustedCheck at h
   split at h
@@ -71,14 +71,15 @@ def fieldCastBlock (rc : CellRef) (k : Nat) (a : CellRef) (lo hi : Int) : Guarde
     fail := ⟨[], [advance rc k 3]⟩
     guard := if hi = 0 then tmp 5 else tmp 6 }
 
-/-- Build a field downcast to the given half-open interval. -/
+/-- Build a field downcast to the given half-open interval. Success checks two cells, failure
+three. -/
 def fieldDowncastImpl (lo hi : Int) (T : Int) (ins : List RefExpr) : Option Compiled :=
   match ins with
   | [r, ra] => do
     let (rc, k) ← r.asBuffer
     let a ← ra.asDeref
     if lo < hi ∧ (hi - lo).toNat < fieldCastLimit then
-      (fieldCastBlock rc k a lo hi).build T (some (rc, k)) 3
+      (fieldCastBlock rc k a lo hi).build T (some (rc, k)) (.test (tmp 0) 3 2)
     else none
   | _ => none
 
@@ -99,7 +100,8 @@ theorem fieldDowncastImpl_sound {T : Int} {c : Compiled}
   obtain ⟨x, vs, hx, h₂, rfl⟩ := inputCell ha h₁
   cases h₂
   constructor
-  · intro checks
+  · intro flag checks
+    rw [RcUses.eval_nonzero (cell := tmp 0) flag] at e
     refine ⟨[[p + Felt.ofInt k + Felt.ofNat' 2], [x]], ?_,
       p + Felt.ofInt k, x, rfl, Or.inl ⟨rfl, rfl, ?_⟩⟩
     · simp [fieldCastBlock, evalRefs, eval_advance _ _ hp]
@@ -107,7 +109,8 @@ theorem fieldDowncastImpl_sound {T : Int} {c : Compiled}
     · obtain ⟨left, right⟩ := Checks.holds_append checks
       exact fieldCast_success limits.1 limits.2
         (adjustedCheck_bound e hp hx left) (adjustedCheck_bound e hp hx right)
-  · intro checks _ _ nz
+  · intro flag checks _ _ nz
+    rw [RcUses.eval_zero (cell := tmp 0) flag] at e
     refine ⟨[[p + Felt.ofInt k + Felt.ofNat' 3]], ?_,
       p + Felt.ofInt k, x, rfl, Or.inr ⟨rfl, rfl, fieldCast_failure ?_⟩⟩
     · simp [fieldCastBlock, evalRefs, eval_advance _ _ hp]

@@ -271,6 +271,21 @@ class SelfCheck(unittest.TestCase):
     def test_parse_gate_output(self):
         self.assertEqual(frontier.parse_gate(1, "", "Open coverage obligations\na\nb\n"), ["a", "b"])
         self.assertEqual(frontier.parse_gate(0, "Coverage preflight passed. x\n", ""), [])
+        gate = frontier.gate
+        lines = ["2.22.0/a/native: unproved external_air at statements 1", "op_1: missing bridge"]
+        views = ["Contract report x is for another coverage file and qualifies nothing",
+                 "Trust policy off: 2 open lines, 0 range_check rows",
+                 "Trust policy on (none): 2 open lines, 0 range_check rows",
+                 "Weaker typing policies on (typed-family): 1 rows discharged apart",
+                 *(f"View {title} (none): 2 open lines" for title in gate.VIEW_TITLES.values()),
+                 *gate.scope_table(dict.fromkeys(gate.VIEW_TITLES, lines)),
+                 "Caller requirement alloc.entry (not counted): 1 program routes rest on it",
+                 "  2.22.0/a/native: statements 1,2",
+                 "Caller requirement arena.validated (assumed by name): 0 program routes rest on it"]
+        body = "Open coverage obligations\n" + "\n".join(lines) + "\n"
+        self.assertEqual(frontier.parse_gate(1, "", "\n".join(views) + "\n" + body), lines)
+        with self.assertRaisesRegex(ValueError, "aborted"):
+            frontier.parse_gate(1, "", "\n".join([*views, "Traceback (most recent call last):"]) + "\n" + body)
         with self.assertRaisesRegex(ValueError, "aborted"):
             frontier.parse_gate(1, "", "Invalid coverage evidence (missing or stale checker or profile)\n")
 
@@ -407,6 +422,7 @@ class Agreement(unittest.TestCase):
         ops = row["operations"]["native"]
         ops["rows"][3] = [7, "bool_xor_impl", None]
         ops["every_invocation"] = False
+        ops["returned_calls"] = frontier.returned_calls.field([[20, 0], [24, 0]])  # No typing policy accepts it.
         ops["obligations"] = [[1, "allocation"], [2, "range_check"]]
         # The kernel's range-segment verdict (not discharged) lists every indexed obligation.
         ops["range_segment"]["open_obligations"] = deepcopy(ops["obligations"])
@@ -466,7 +482,7 @@ class Agreement(unittest.TestCase):
             path = Path(work) / "metered-coverage.json"
             path.write_text(json.dumps(report))
             args = argparse.Namespace(coverage=path, current_corpus=None, legacy_corpus=None, rules="report",
-                                      no_replay=True, work=None, checker=None)
+                                      no_replay=True, work=None, checker=None, show_returned_calls=True)
             with release.patch.object(release.gate.auto, "pinned", return_value=["boolean_ops"]), \
                  release.patch.object(release.gate.auto, "digest", side_effect=lambda f:
                                       digest if f.name == "program.sierra.json" else "f" * 64), \
@@ -477,7 +493,7 @@ class Agreement(unittest.TestCase):
         self.assertFalse(result["self_check"]["gate_run"])
         head = result["headline"]
         # Unpaired, the two direct calls in each 2.22.0 route are uncovered.
-        self.assertEqual(head["kinds"], {"bridge": 109, "operations": 2, "paired": 1})
+        self.assertEqual(head["kinds"], {"bridge": 4, "operations": 2, "paired": 1})
         self.assertEqual((head["invocation_sites"], head["invocations_uncovered"]), (54, 4))
         self.assertEqual((head["rows_total"], head["rows_clean"]), (2, 0))
         self.assertEqual(result["source"]["unevaluated"], ["replay"])
@@ -491,6 +507,25 @@ class Agreement(unittest.TestCase):
                          [(pair["blocker"], 2, 2)])
         self.assertEqual(result["discharged"], [])
         self.assertIn("Self-check: PASS (release gate not run", frontier.human(result))
+        # The uncounted view stays apart. The calls go, and the missing source proof still blocks both rows.
+        view = result["returned_calls"]
+        self.assertFalse(view["counted"])
+        self.assertEqual((view["diagnostic_lines"], view["rows_clean"]), (head["diagnostic_lines"] - 2, 0))
+        self.assertEqual(view["greedy"][0]["blocker"], pair["blocker"])
+        self.assertIn("If returned direct calls counted (they do not)", frontier.human(result))
+
+    def test_returned_calls_leave_the_other_operations(self):
+        calls = frontier.returned_calls
+        rows = [[1, calls.CALL, None], [2, "blake", None], [1, calls.CALL, None], None]
+        report = dict(rows=rows, returned_calls=calls.field([[0, 0], [2, 0]], None, (2,)))
+        data = dict(profiles={V: dict(cases=[dict(case="a", operations=dict.fromkeys(frontier.ROUTES, report))])})
+        gaps = [op("a", "native", blake=1, function_call=2), typing("a")]
+        kept, views = frontier.returned_items(data, gaps)
+        self.assertEqual(kept, [op("a", "native", blake=1, function_call=1), typing("a")])
+        self.assertEqual([g.text for g in kept], views[V]["open"])
+        with release.patch.object(frontier.returned_calls, "view", return_value={V: dict(views[V], open=[])}), \
+                self.assertRaisesRegex(ValueError, "the frontier and the view"):
+            frontier.returned_items(data, gaps)
 
     def test_unclassified_line_is_rejected(self):
         with self.assertRaisesRegex(ValueError, "unclassified"):

@@ -39,8 +39,8 @@ def parent : (k : Kind) → k.Input
   | .gas => (0 : HairyCairoSpec.Source.GasBalance.Input)
   | .conversions => HairyCairoSpec.Source.Conversions.Input.caller
   | .addresses => HairyCairoSpec.Source.Addresses.Input.caller
-  | .signed128 => SignedPrograms.Input.main
-  | .derived src => Core.anchor src
+  | .derived .felt src => Core.anchor src
+  | .derived .int src => Core.Int.anchor src
 
 /-- Child inputs chosen by the source program. The bounded value 17 has
 index 16 in [1,42]. The signed values 0, -3 and 4 have indices 5, 2 and
@@ -71,8 +71,7 @@ def plan : (k : Kind) → List (Site k)
     [⟨33,cast .address (raw 0x123),first⟩,⟨37,cast .address (raw (-1)),first+3⟩,
      ⟨41,cast .address (raw (2^251)),first+6⟩,⟨45,cast .hash (raw 0x456),first+9⟩,
      ⟨49,cast .hash (raw (-5)),first+12⟩,⟨50,HairyCairoSpec.Source.Addresses.Input.consts,0⟩]
-  | .signed128 => []
-  | .derived _ => []
+  | .derived _ _ => []
 
 /-- The caller's observable range pointer is translated at both boundaries.
 The content and grouping of every ordinary cell are preserved. -/
@@ -176,26 +175,28 @@ def localOK (p : V1.Sierra) (rows : List Math.Coverage.Row) (i : Nat) : Bool :=
 variable {v : Upstream} {raw : ByteArray} {p : V1.Sierra} {c : V1.Casm} {t : Cert} {md : Meta}
 
 /-- The call plan of a checked program. A closed policy uses its fixed plan.
-A derived program uses the plan found by `Derived.calls`, which is untrusted
-search: `verify` rechecks every site against the caller's real execution. -/
+A derived program uses the plan found by `Derived.calls` or `IntDerived.sites`,
+which is untrusted search: `verify` rechecks every site against the caller's real execution. -/
 def sites (b : Metered.Checked v raw p c t md) : List (Site b.kind) :=
   match b with
-  | ⟨.derived _, _, _, d, _⟩ => (Derived.calls d).map fun (i, _, x) => ⟨i, x, 0⟩
-  | ⟨.signed128, _, _, d, _⟩ => (SignedPrograms.sites d).map fun (i, x, k) => ⟨i, x, k⟩
+  | ⟨.derived .felt _, _, _, d, _⟩ => (Derived.calls d).map fun (i, _, x) => ⟨i, x, 0⟩
+  | ⟨.derived .int _, _, _, d, _⟩ => (IntDerived.sites d).map fun (i, _, x, k) => ⟨i, x, k⟩
   | ⟨k, _, _, _, _⟩ => plan k
 
 /-- The caller input of a site. A closed policy has one closed caller. -/
 def caller (b : Metered.Checked v raw p c t md) (e : Site b.kind) : b.kind.Input :=
   match b, e with
-  | ⟨.derived src, _, _, d, _⟩, e =>
+  | ⟨.derived .felt src, _, _, d, _⟩, e =>
     (((Derived.calls d).find? (·.1 == e.index)).map (·.2.1)).getD (Core.anchor src)
+  | ⟨.derived .int src, _, _, d, _⟩, e =>
+    (((IntDerived.sites d).find? (·.1 == e.index)).map (·.2.1)).getD (Core.Int.anchor src)
   | ⟨k, _, _, _, _⟩, _ => parent k
 
 /-- Source inputs whose executions must reach every declared function. -/
 def exercised (b : Metered.Checked v raw p c t md) : List b.kind.Input :=
   match b with
-  | ⟨.derived _, _, _, d, _⟩ => Derived.samples d
-  | ⟨.signed128, _, _, d, _⟩ => .main :: (SignedPrograms.sites d).map fun (_, x, _) => x
+  | ⟨.derived .felt _, _, _, d, _⟩ => Derived.samples d
+  | ⟨.derived .int _, _, _, d, _⟩ => IntDerived.samples d
   | ⟨k, _, _, _, _⟩ => parent k :: (plan k).map Site.input
 
 /-- The child is selected by the same policy and layout as a top-level
@@ -296,7 +297,7 @@ theorem sound {b : Metered.Checked v raw p c t md} (h : Complete b) :
     let l := layout b.kind b.binding
     (∀ H, Preserves (b.kind.specification v) (d.sierra p md H) raw l) ∧
       Preserves (b.kind.specification v) (d.machine p c t md r) raw l ∧
-      obligationsFor p c t md r.envs = b.kind.required (Metered.Route.of c) ∧
+      obligationsFor p c t md r.envs = b.kind.required p (Metered.Route.of c) ∧
       EntryRuns.Covered p c t md r .deterministic ∧
       (∀ e ∈ sites b, Nested b e) ∧
       ∀ i lf args brs, p.stmts[i]? = some (.invoke lf args brs) →

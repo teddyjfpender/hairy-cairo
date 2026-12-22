@@ -46,10 +46,16 @@ theorem rows_size (ts : List Triple) : ((ts.map Triple.row).flatMap Row.cells).l
 def LimbValue (H : Heap) (base offset : Felt) (xs : Value) : Prop :=
   xs.length = 4 ∧ H.Cells (base + offset).val xs ∧ Small xs
 
+/-- Four cells at the indicated offset, with no limb bound. -/
+def LimbCells (H : Heap) (base offset : Felt) (zs : Value) : Prop :=
+  zs.length = 4 ∧ H.Cells (base + offset).val zs
+
 /-- The arithmetic statement of one modular equation, tied to the
-contents of the values buffer at the three supplied offsets. -/
+contents of the values buffer at the three supplied offsets. The output
+operand carries no `Small` bound: no consumer uses one (minimised for
+issue #44; the operands keep theirs, which `Failure.invalid` needs). -/
 def Equation (op : Nat → Nat → Nat) (H : Heap) (base : Felt) (m : Value) (r : Row) : Prop :=
-  ∃ x y z, LimbValue H base r.left x ∧ LimbValue H base r.right y ∧ LimbValue H base r.out z ∧
+  ∃ x y z, LimbValue H base r.left x ∧ LimbValue H base r.right y ∧ LimbCells H base r.out z ∧
     op (word x) (word y) % word m = word z % word m
 
 /-- External AddMod or MulMod and value-limb premises, at this specific

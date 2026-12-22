@@ -2061,7 +2061,7 @@ private def yes : List (Nat × List Felt) := [(1,[9,17]),(2,[9,17])]
 
 private def inject (count index : Nat) (cells : List Felt) : Bool :=
   let r := HairyCairoSpec.Math.Composite.Rule.inject ⟨8,count,index,3,(1,2)⟩
-  Composite.check "hc-math/enum/v1" r [(1,[9,17])] ⟨0,[(8,cells)],[],0,0⟩
+  Composite.check "hc-math/packet-enum/v1" r [(1,[9,17])] ⟨0,[(8,cells)],[],0,0⟩
 
 #guard inject 1 0 [0,0,9,17]
 #guard inject 2 1 [1,0,9,17]
@@ -2081,6 +2081,9 @@ private def names := ["snapshot_take"]
 private def witnessed := [proved.val.generic]
 
 #guard snapshotVersion == "hc-math/snapshot/v1"
+-- The typed enumeration version is not a packet version.
+#guard !Composite.check HairyCairoSpec.Math.Enumeration.version (.inject ⟨8,1,0,3,(1,2)⟩)
+  [(1,[9,17])] ⟨0,[(8,[0,0,9,17])],[],0,0⟩
 #guard witnessed == names
 
 private def group := Lean.Json.mkObj [
@@ -2090,6 +2093,35 @@ private def group := Lean.Json.mkObj [
   ("packet_families", Lean.toJson Composite.families)]
 
 end PacketRows
+
+namespace StrengthRows
+
+/-- Versions reported in addition to the canonical one per generic ID. -/
+private def additional : List (String × List String) :=
+  [(HairyCairoChecker.Math.Dispatch.version, HairyCairoChecker.Math.Dispatch.names),
+    (HairyCairoChecker.Math.StoreCursor.version, ["store_temp"]),
+    (HairyCairoChecker.Math.Composite.version (.store (0,0)), ["store_temp"]),
+    (HairyCairoChecker.Math.Composite.version (.move .drop (0,0)), ["drop", "dup", "rename"]),
+    (HairyCairoChecker.Math.Composite.version (.record .pack ⟨0,[],false⟩),
+      ["struct_construct", "struct_deconstruct", "struct_snapshot_deconstruct"]),
+    (HairyCairoChecker.Math.Composite.version (.inject ⟨0,1,0,0,(0,0)⟩), ["enum_init"])]
+
+#guard HairyCairoChecker.Math.Dispatch.version == "hc-math/enum-dispatch/v1"
+#guard HairyCairoChecker.Math.StoreCursor.version == "hc-math/cursor-store/v1"
+#guard additional.map Prod.fst == ["hc-math/enum-dispatch/v1", "hc-math/cursor-store/v1",
+  "hc-math/packet-store/v1", "hc-math/packet-move/v1", "hc-math/packet-struct/v1", "hc-math/packet-enum/v1"]
+-- Every packet name has exactly one receipt-bound packet version.
+#guard ((additional.drop 2).flatMap Prod.snd ++ ["snapshot_take"]) == HairyCairoChecker.Math.Composite.families
+#guard HairyCairoChecker.Math.Coverage.receiptBound.eraseDups == HairyCairoChecker.Math.Coverage.receiptBound
+
+/-- The exported list is the one the classifier's separation theorem is about. -/
+private theorem separated {p : V1.Sierra} {c : V1.Casm} {t : V1.Cert} {m : V1.Meta} {i lf : Nat}
+    {name rules : String} (h : (HairyCairoChecker.Math.Coverage.rows p c t m)[i]? =
+      some (.invoked lf name (some rules))) :
+    HairyCairoChecker.Math.Coverage.receiptBound.contains rules = false := by
+  simpa using HairyCairoChecker.Math.Coverage.receiptless h
+
+end StrengthRows
 
 namespace RepresentationRows
 
@@ -2168,21 +2200,24 @@ open HairyCairoChecker.Math
 /-! Receipt-free fixed-layout families. The universal meaning is
 `Direct.agree`, proved once for every layout. Each witnessed ID needs a
 fixture whose declaration the family admits through the real registry and
-a constructive standalone execution of the builder output. -/
+a constructive standalone execution of the builder output at the layout
+admitted for that declaration. An execution of another operation of the
+same family has another layout and does not count. -/
 
 private def arg (n : Nat) : Lean.Json :=
   Lean.Json.mkObj [("Type", Lean.Json.mkObj [("id", Lean.toJson n)])]
 
 private def fixture : V1.Sierra :=
-  { types := [(1, ⟨"u8",[]⟩)], sizes := [(1,⟨1,true⟩)], declared := [(1,[true,true,true,false])],
+  { types := [(1, ⟨"u8",[]⟩), (3, ⟨"u256",[]⟩)], sizes := [(1,⟨1,true⟩), (3,⟨2,true⟩)],
+    declared := [(1,[true,true,true,false]), (3,[true,true,true,false])],
     libfuncs := [], funcs := [], stmts := #[] }
 
 private def plain : V1.ImplCtx := {align := 0, outs := [], code := fun _ => []}
 
-/-- Admitted on a fixture, realized standalone, and meaningful at every admitted site. -/
+/-- Admitted on a fixture, realized standalone at that very layout, and
+meaningful at every admitted site. -/
 private def Proved (D : Direct.Rule) (name : String) : Prop :=
-  (∃ p d ctx l, (Direct.family D).Admits p d ctx l ∧ d.generic = name) ∧
-    (∃ l xs, Direct.Realized D l xs) ∧
+  (∃ p d ctx l, (Direct.family D).Admits p d ctx l ∧ d.generic = name ∧ ∃ xs, Direct.Realized D l xs) ∧
     ∀ p d ctx l, (Direct.family D).Admits p d ctx l → (Direct.family D).Meaning p d ctx l
 
 /-- Evaluate admission through the family's own decision procedure. -/
@@ -2193,51 +2228,95 @@ private theorem admitted {F : Layout.Family} {p : V1.Sierra} {d : V1.Decl} {ctx 
 
 private def trimMax : {n // Proved Trim.rule n} :=
   ⟨"bounded_int_trim_max", ⟨fixture, ⟨"bounded_int_trim_max",[arg 1]⟩, plain, ⟨0,256,true⟩,
-    admitted (by decide +kernel), rfl⟩, ⟨_, _, Trim.witness_max⟩, fun _ _ _ _ => Layout.complete⟩
+    admitted (by decide +kernel), rfl, _, Trim.witness_max⟩, fun _ _ _ _ => Layout.complete⟩
 
 private def trimMin : {n // Proved Trim.rule n} :=
   ⟨"bounded_int_trim_min", ⟨fixture, ⟨"bounded_int_trim_min",[arg 1]⟩, plain, ⟨0,256,false⟩,
-    admitted (by decide +kernel), rfl⟩, ⟨_, _, Trim.witness_min⟩, fun _ _ _ _ => Layout.complete⟩
+    admitted (by decide +kernel), rfl, _, Trim.witness_min⟩, fun _ _ _ _ => Layout.complete⟩
 
 private def withdraw : {n // Proved Withdraw.rule n} :=
   ⟨"withdraw_gas", ⟨fixture, ⟨"withdraw_gas",[]⟩, {plain with gas := some 3}, (3 : Nat),
-    admitted (by decide +kernel), rfl⟩, ⟨_, _, Withdraw.witness⟩, fun _ _ _ _ => Layout.complete⟩
+    admitted (by decide +kernel), rfl, _, Withdraw.witness⟩, fun _ _ _ _ => Layout.complete⟩
 
 private def verify : {n // Proved MulVerify.rule n} :=
   ⟨"u128_mul_guarantee_verify", ⟨fixture, ⟨"u128_mul_guarantee_verify",[]⟩, plain, (),
-    admitted (by decide +kernel), rfl⟩, ⟨_, _, MulVerify.witness⟩, fun _ _ _ _ => Layout.complete⟩
+    admitted (by decide +kernel), rfl, _, MulVerify.witness⟩, fun _ _ _ _ => Layout.complete⟩
 
 private def witness : {n // Proved MulWitness.rule n} :=
   ⟨"u128_guarantee_mul", ⟨fixture, ⟨"u128_guarantee_mul",[]⟩, plain, (),
-    admitted (by decide +kernel), rfl⟩, ⟨_, _, MulWitness.witness⟩, fun _ _ _ _ => Layout.complete⟩
+    admitted (by decide +kernel), rfl, _, MulWitness.witness⟩, fun _ _ _ _ => Layout.complete⟩
 
-/-- One descriptor read admitted on the fixture with a one-cell element. -/
-private def read (name : String) (l : ArrayRead.Shape)
-    (h : @decide ((Direct.family ArrayRead.rule).Admits fixture ⟨name,[arg 1]⟩ plain l)
-      (Layout.instDecidableAdmits _ _ _ _ _) = true) : {n // Proved ArrayRead.rule n} :=
-  ⟨name, ⟨fixture, ⟨name,[arg 1]⟩, plain, l, admitted h, rfl⟩, ⟨_, _, ArrayRead.witness⟩,
-    fun _ _ _ _ => Layout.complete⟩
+/-- One descriptor read, with its execution at the admitted layout `l`. -/
+private def read (name : String) (ty : Nat) (l : ArrayRead.Shape)
+    (h : @decide ((Direct.family ArrayRead.rule).Admits fixture ⟨name,[arg ty]⟩ plain l)
+      (Layout.instDecidableAdmits _ _ _ _ _) = true)
+    (run : ∃ xs, Direct.Realized ArrayRead.rule l xs) : {n // Proved ArrayRead.rule n} :=
+  ⟨name, ⟨fixture, ⟨name,[arg ty]⟩, plain, l, admitted h, rfl, run⟩, fun _ _ _ _ => Layout.complete⟩
 
-private def popFront := read "array_pop_front" (.pop 1 false) (by decide +kernel)
-private def snapshotPopFront := read "array_snapshot_pop_front" (.pop 1 false) (by decide +kernel)
-private def popConsume := read "array_pop_front_consume" (.pop 1 true) (by decide +kernel)
-private def arrayGet := read "array_get" (.get 1) (by decide +kernel)
-private def arrayLen := read "array_len" (.len 1) (by decide +kernel)
+-- The two pops that keep the empty descriptor share one builder and layout.
+private def popFront :=
+  read "array_pop_front" 3 (.pop 2 false) (by decide +kernel) ⟨_, ArrayRead.witness_pop false⟩
+private def snapshotPopFront :=
+  read "array_snapshot_pop_front" 3 (.pop 2 false) (by decide +kernel) ⟨_, ArrayRead.witness_pop false⟩
+private def popConsume :=
+  read "array_pop_front_consume" 3 (.pop 2 true) (by decide +kernel) ⟨_, ArrayRead.witness_empty true⟩
+private def arrayGet := read "array_get" 3 (.get 2) (by decide +kernel) ⟨_, ArrayRead.witness_get⟩
+private def arrayLen := read "array_len" 1 (.len 1) (by decide +kernel) ⟨_, ArrayRead.witness_len⟩
+private def arrayLenWide : {n // Proved ArrayRead.rule n} :=
+  ⟨"array_len", ⟨{fixture with sizes := [(1,⟨3,true⟩)]}, ⟨"array_len",[arg 1]⟩, plain, (.len 3 : ArrayRead.Shape),
+    admitted (by decide +kernel), rfl, _, ArrayRead.witness_wide⟩, fun _ _ _ _ => Layout.complete⟩
 
-/-- Heap-reading families: admitted on a fixture, realized standalone in
-their own memory, and meaningful at every admitted site. -/
+/-- Heap-reading families: admitted on a fixture, realized standalone at
+that layout in their own memory, and meaningful at every admitted site. -/
 private def HeapProved (D : HeapDirect.Rule) (name : String) : Prop :=
-  (∃ p d ctx l, (HeapDirect.family D).Admits p d ctx l ∧ d.generic = name) ∧
-    (∃ l xs, HeapDirect.Realized D l xs) ∧
+  (∃ p d ctx l, (HeapDirect.family D).Admits p d ctx l ∧ d.generic = name ∧
+    ∃ xs, HeapDirect.Realized D l xs) ∧
     ∀ p d ctx l, (HeapDirect.family D).Admits p d ctx l → (HeapDirect.family D).Meaning p d ctx l
 
 private def unbox : {n // HeapProved Box.rule n} :=
-  ⟨"unbox", ⟨fixture, ⟨"unbox",[arg 1]⟩, plain, Box.Shape.unbox 1, admitted (by decide +kernel), rfl⟩,
-    ⟨_, _, Box.witness⟩, fun _ _ _ _ => Layout.complete⟩
+  ⟨"unbox", ⟨fixture, ⟨"unbox",[arg 3]⟩, plain, Box.Shape.unbox 2, admitted (by decide +kernel), rfl,
+    _, Box.witness_unbox⟩, fun _ _ _ _ => Layout.complete⟩
 
 private def intoBox : {n // HeapProved Box.rule n} :=
-  ⟨"into_box", ⟨fixture, ⟨"into_box",[arg 1]⟩, plain, Box.Shape.into 1, admitted (by decide +kernel), rfl⟩,
-    ⟨_, _, Box.witness⟩, fun _ _ _ _ => Layout.complete⟩
+  ⟨"into_box", ⟨fixture, ⟨"into_box",[arg 3]⟩, plain, Box.Shape.into 2, admitted (by decide +kernel), rfl,
+    _, Box.witness_into⟩, fun _ _ _ _ => Layout.complete⟩
+
+/-! Negative controls: the admitted name fixes the operation of the
+layout, so an execution of one operation cannot witness another. -/
+
+private theorem read_layout {p : V1.Sierra} {d : V1.Decl} {ctx : V1.ImplCtx} {l : ArrayRead.Shape}
+    (h : (Direct.family ArrayRead.rule).Admits p d ctx l) : d.generic ∈ ArrayRead.names l := h.2.2.1.1
+
+private theorem box_layout {p : V1.Sierra} {d : V1.Decl} {ctx : V1.ImplCtx} {l : Box.Shape}
+    (h : (HeapDirect.family Box.rule).Admits p d ctx l) : d.generic = Box.name l := h.2.2.1.1
+
+/-- Only `array_len` is admitted at the layout of the zero-step execution. -/
+private theorem length_only {p : V1.Sierra} {d : V1.Decl} {ctx : V1.ImplCtx} {n : Nat}
+    (h : (Direct.family ArrayRead.rule).Admits p d ctx (ArrayRead.Shape.len n)) : d.generic = "array_len" := by
+  simpa [ArrayRead.names] using read_layout h
+
+/-- Only `unbox` is admitted at the layout of its execution. -/
+private theorem unbox_only {p : V1.Sierra} {d : V1.Decl} {ctx : V1.ImplCtx} {n : Nat}
+    (h : (HeapDirect.family Box.rule).Admits p d ctx (Box.Shape.unbox n)) : d.generic = "unbox" :=
+  box_layout h
+
+-- Distinct reads have disjoint names, and so have the two consume modes.
+#guard [ArrayRead.Shape.pop 2 false, .pop 2 true, .get 2, .len 1].flatMap ArrayRead.names == ArrayRead.rule.names
+#guard ArrayRead.rule.names.eraseDups == ArrayRead.rule.names
+-- The execution of one operation does not elaborate as evidence for another.
+example : True := by
+  fail_if_success
+    have := read "array_get" 3 (.get 2) (by decide +kernel) ⟨_, ArrayRead.witness_len⟩
+  fail_if_success
+    have := read "array_get" 1 (.len 1) (by decide +kernel) ⟨_, ArrayRead.witness_len⟩
+  fail_if_success
+    have := read "array_pop_front_consume" 3 (.pop 2 true) (by decide +kernel) ⟨_, ArrayRead.witness_pop false⟩
+  fail_if_success
+    have : ∃ xs, HeapDirect.Realized Box.rule (Box.Shape.into 2) xs := ⟨_, Box.witness_unbox⟩
+  -- The same calls with their own executions elaborate.
+  have := read "array_get" 3 (.get 2) (by decide +kernel) ⟨_, ArrayRead.witness_get⟩
+  have : ∃ xs, HeapDirect.Realized Box.rule (Box.Shape.into 2) xs := ⟨_, Box.witness_into⟩
+  trivial
 
 -- Refusals through the same registry path.
 #guard (Layout.resolve Trim.family fixture ⟨"bounded_int_trim_max",[arg 2]⟩ plain).isNone
@@ -2260,14 +2339,16 @@ private def intoBox : {n // HeapProved Box.rule n} :=
 #guard Box.version == "hc-math/box/v1"
 #guard ArrayRead.rule.names == [popFront.val, snapshotPopFront.val, popConsume.val, arrayGet.val, arrayLen.val]
 #guard Box.rule.names == [unbox.val, intoBox.val]
--- Allocation and append stay with the exact felt252 rule; aliases, wider
--- lengths, a missing argument and an unknown element type are refused.
+-- Allocation and append stay with their own rules; aliases, a missing
+-- argument, an unknown element type and a length of empty elements are refused.
 #guard (Layout.resolve ArrayRead.family fixture ⟨"array_new",[arg 1]⟩ plain).isNone
 #guard (Layout.resolve ArrayRead.family fixture ⟨"array_append",[arg 1]⟩ plain).isNone
 #guard (Layout.resolve ArrayRead.family fixture ⟨"array_pop_back",[arg 1]⟩ plain).isNone
 #guard (Layout.resolve ArrayRead.family fixture ⟨"array_get",[]⟩ plain).isNone
 #guard (Layout.resolve ArrayRead.family fixture ⟨"array_get",[arg 2]⟩ plain).isNone
-#guard (Layout.resolve ArrayRead.family {fixture with sizes := [(1,⟨2,true⟩)]} ⟨"array_len",[arg 1]⟩ plain).isNone
+#guard (Layout.resolve ArrayRead.family {fixture with sizes := [(1,⟨0,true⟩)]} ⟨"array_len",[arg 1]⟩ plain).isNone
+#guard (Layout.resolve ArrayRead.family {fixture with sizes := [(1,⟨2,true⟩)]} ⟨"array_len",[arg 1]⟩ plain).any fun x =>
+  @decide (x.val = ArrayRead.Shape.len 2) (ArrayRead.family.deq _ _)
 #guard (Layout.resolve ArrayRead.family {fixture with sizes := [(1,⟨2,true⟩)]}
   ⟨"array_get",[arg 1]⟩ plain).isSome
 #guard (Layout.resolve Box.family fixture ⟨"unbox",[arg 2]⟩ plain).isNone
@@ -2286,9 +2367,579 @@ def product := row MulVerify.version MulVerify.rule.names [verify.val]
 def producer := row MulWitness.version MulWitness.rule.names [witness.val]
 def arrayRead := row ArrayRead.version ArrayRead.rule.names
   [popFront.val, snapshotPopFront.val, popConsume.val, arrayGet.val, arrayLen.val]
+
+#guard arrayLenWide.val == arrayLen.val
 def box := row Box.version Box.rule.names [unbox.val, intoBox.val]
 
+/-! ## Operations read as their own relation
+
+The families built from `Direct.Relation` and `HeapRelation`. The same
+three facts are required for every ID: admission of its own declaration, a
+standalone execution at that layout and the universal meaning. -/
+
+private def user (n : Nat) : Lean.Json :=
+  Lean.Json.mkObj [("UserType", Lean.Json.mkObj [("id", Lean.toJson [n])])]
+
+/-- The core tuple type that holds the outputs of a circuit. -/
+private def outputs : Lean.Json :=
+  Lean.Json.mkObj [("UserType", Lean.Json.mkObj [("id", Lean.toJson [1380714691,777545161,640624565,
+    3564344830,2506258596,2515665124,462026948,49159723])])]
+
+/-- Types with members, ranges and one circuit for these operations. -/
+private def shapes : V1.Sierra := {fixture with
+  types := fixture.types ++ [(4, ⟨"Struct",[user 4, arg 1, arg 3]⟩), (5, ⟨"Struct",[user 5]⟩),
+    (6, ⟨"Enum",[user 6, arg 5, arg 5, arg 5]⟩), (7, ⟨"Enum",[user 7, arg 3, arg 1]⟩),
+    (8, ⟨"BoundedInt",[value 0 [], value 1 [99]]⟩), (9, ⟨"BoundedInt",[value 0 [], value 1 [10]]⟩),
+    (10, ⟨"CircuitInput",[value 0 []]⟩), (11, ⟨"AddModGate",[arg 10, arg 10]⟩),
+    (12, ⟨"Struct",[outputs, arg 11]⟩), (13, ⟨"Circuit",[arg 12]⟩)]
+  sizes := fixture.sizes ++ [(4,⟨3,true⟩), (5,⟨0,true⟩), (6,⟨1,true⟩), (7,⟨3,true⟩), (8,⟨1,true⟩), (9,⟨1,true⟩)]}
+
+private def relational (R : Direct.Relation) (name : String) (args : List Lean.Json) (l : R.L)
+    (h : @decide ((Direct.family R.rule).Admits shapes ⟨name,args⟩ plain l)
+      (Layout.instDecidableAdmits _ _ _ _ _) = true)
+    (run : ∃ xs, Direct.Realized R.rule l xs) : {n // Proved R.rule n} :=
+  ⟨name, ⟨shapes, ⟨name,args⟩, plain, l, admitted h, rfl, run⟩, fun _ _ _ _ => Layout.complete⟩
+
+private def StoredProved (R : HeapRelation) (name : String) : Prop :=
+  (∃ p d ctx l, (HeapRelation.family R).Admits p d ctx l ∧ d.generic = name ∧
+    ∃ xs, HeapRelation.Realized R l xs) ∧
+    ∀ p d ctx l, (HeapRelation.family R).Admits p d ctx l → (HeapRelation.family R).Meaning p d ctx l
+
+private def storedAt (ctx : V1.ImplCtx) (R : HeapRelation) (name : String) (args : List Lean.Json) (l : R.L)
+    (h : @decide ((HeapRelation.family R).Admits shapes ⟨name,args⟩ ctx l)
+      (Layout.instDecidableAdmits _ _ _ _ _) = true)
+    (run : ∃ xs, HeapRelation.Realized R l xs) : {n // StoredProved R n} :=
+  ⟨name, ⟨shapes, ⟨name,args⟩, ctx, l, admitted h, rfl, run⟩, fun _ _ _ _ => Layout.complete⟩
+
+private def stored := storedAt plain
+
+/-- A statement with a declared charge and three uses of the first token. -/
+private def charged : V1.ImplCtx := {plain with gas := some 100, tokens := [3,0,0,0,0,0,0]}
+
+private def arraySpanRows : List {n // Proved ArraySpan.rule n} := [
+  relational ArraySpan.relation "array_slice" [arg 3] (.slice 2 : ArraySpan.Shape) (by decide +kernel)
+    ⟨_, ArraySpan.witness_slice⟩,
+  relational ArraySpan.relation "array_snapshot_pop_back" [arg 3] (.popBack 2 : ArraySpan.Shape) (by decide +kernel)
+    ⟨_, ArraySpan.witness_back⟩,
+  relational ArraySpan.relation "array_snapshot_multi_pop_front" [arg 3] (.group false 2 : ArraySpan.Shape) (by decide +kernel)
+    ⟨_, ArraySpan.witness_group_front⟩,
+  relational ArraySpan.relation "array_snapshot_multi_pop_back" [arg 3] (.group true 2 : ArraySpan.Shape) (by decide +kernel)
+    ⟨_, ArraySpan.witness_group_back⟩,
+  relational ArraySpan.relation "span_from_tuple" [arg 3] (.span 2 : ArraySpan.Shape) (by decide +kernel)
+    ⟨_, ArraySpan.witness_span⟩,
+  relational ArraySpan.relation "tuple_from_span" [arg 3] (.tuple 2 : ArraySpan.Shape) (by decide +kernel)
+    ⟨_, ArraySpan.witness_tuple⟩,
+  relational ArraySpan.relation "struct_boxed_deconstruct" [arg 4] (.fields [1,2] : ArraySpan.Shape) (by decide +kernel)
+    ⟨_, ArraySpan.witness_fields⟩]
+
+private def intervalRows : List {n // Proved Interval.rule n} := [
+  relational Interval.relation "int_range_try_new" [arg 1] (.make : Interval.Shape) (by decide +kernel)
+    ⟨_, Interval.witness_make⟩,
+  relational Interval.relation "int_range_pop_front" [arg 1] (.pop : Interval.Shape) (by decide +kernel)
+    ⟨_, Interval.witness_pop⟩,
+  relational Interval.relation "bounded_int_constrain" [arg 1, value 1 [5]] (.constrain 5 : Interval.Shape) (by decide +kernel)
+    ⟨_, Interval.witness_constrain⟩,
+  relational Interval.relation "enum_from_bounded_int" [arg 6] (.index 3 : Interval.Shape) (by decide +kernel)
+    ⟨_, Interval.witness_index⟩]
+
+private def divisionRows : List {n // Proved Division.rule n} := [
+  relational Division.relation "bounded_int_div_rem" [arg 8, arg 9] (.three 100 11 : Division.Shape) (by decide +kernel)
+    ⟨_, Division.witness_three⟩]
+
+private def wordPairRows : List {n // Proved WordPair.rule n} := [
+  relational WordPair.relation "u256_is_zero" [] (.isZero : WordPair.Shape) (by decide +kernel)
+    ⟨_, WordPair.witness_nonzero⟩,
+  relational WordPair.relation "u256_sqrt" [] (.root : WordPair.Shape) (by decide +kernel)
+    ⟨_, WordPair.witness_root⟩]
+
+private def curvePointRows : List {n // Proved CurvePoint.rule n} := [
+  relational CurvePoint.relation "ec_point_zero" [] (.zero : CurvePoint.Shape) (by decide +kernel)
+    ⟨_, CurvePoint.witness_zero⟩,
+  relational CurvePoint.relation "ec_neg" [] (.neg false : CurvePoint.Shape) (by decide +kernel)
+    ⟨_, CurvePoint.witness_neg false⟩,
+  relational CurvePoint.relation "ec_neg_nz" [] (.neg true : CurvePoint.Shape) (by decide +kernel)
+    ⟨_, CurvePoint.witness_neg true⟩,
+  relational CurvePoint.relation "ec_point_is_zero" [] (.isZero : CurvePoint.Shape) (by decide +kernel)
+    ⟨_, CurvePoint.witness_finite⟩,
+  relational CurvePoint.relation "ec_point_unwrap" [] (.coordinates : CurvePoint.Shape) (by decide +kernel)
+    ⟨_, CurvePoint.witness_coordinates⟩,
+  relational CurvePoint.relation "ec_point_try_new_nz" [] (.make : CurvePoint.Shape) (by decide +kernel)
+    ⟨_, CurvePoint.witness_make⟩,
+  relational CurvePoint.relation "ec_state_add" [] (.add : CurvePoint.Shape) (by decide +kernel)
+    ⟨_, CurvePoint.witness_add⟩]
+
+private def tokenRows : List {n // Proved Token.rule n} := [
+  relational Token.relation "null" [arg 1] (.null : Token.Shape) (by decide +kernel)
+    ⟨_, Token.witness_null⟩,
+  relational Token.relation "match_nullable" [arg 1] (.isZero true : Token.Shape) (by decide +kernel)
+    ⟨_, Token.witness_nonzero true⟩,
+  relational Token.relation "qm31_is_zero" [] (.isZero false : Token.Shape) (by decide +kernel)
+    ⟨_, Token.witness_nonzero false⟩,
+  relational Token.relation "qm31_const" [value 1 [1], value 1 [2], value 0 [], value 0 []] (.packed (1 + 2 ^ 36 * 2) : Token.Shape) (by decide +kernel)
+    ⟨_, Token.witness_packed⟩,
+  relational Token.relation "coupon_buy" [arg 1] (.buy : Token.Shape) (by decide +kernel)
+    ⟨_, Token.witness_buy⟩,
+  relational Token.relation "coupon_refund" [arg 1] (.refund : Token.Shape) (by decide +kernel)
+    ⟨_, Token.witness_refund⟩]
+
+private def storageKeyRows : List {n // Proved StorageKey.rule n} := [
+  relational StorageKey.relation "storage_address_try_from_felt252" [] (.address : StorageKey.Shape) (by decide +kernel)
+    ⟨_, StorageKey.witness_address⟩,
+  relational StorageKey.relation "bytes31_try_from_felt252" [] (.bytes : StorageKey.Shape) (by decide +kernel)
+    ⟨_, StorageKey.witness_bytes⟩,
+  relational StorageKey.relation "storage_base_address_from_felt252" [] (.base : StorageKey.Shape) (by decide +kernel)
+    ⟨_, StorageKey.witness_base⟩,
+  relational StorageKey.relation "storage_address_from_base_and_offset" [] (.offset : StorageKey.Shape) (by decide +kernel)
+    ⟨_, StorageKey.witness_offset⟩]
+
+private def reserveRows : List {n // Proved Reserve.rule n} := [
+  relational Reserve.relation "gas_reserve_create" [] (.create : Reserve.Shape) (by decide +kernel)
+    ⟨_, Reserve.witness_create⟩,
+  relational Reserve.relation "gas_reserve_utilize" [] (.utilize : Reserve.Shape) (by decide +kernel)
+    ⟨_, Reserve.witness_utilize⟩]
+
+private def snapshotMatchRows : List {n // Proved SnapshotMatch.rule n} := [
+  relational SnapshotMatch.relation "enum_snapshot_match" [arg 7] (.two 2 2 1 : SnapshotMatch.Shape) (by decide +kernel)
+    ⟨_, SnapshotMatch.witness_two⟩]
+
+private def builtinRecordRows : List {n // StoredProved BuiltinRecord.relation n} := [
+  stored BuiltinRecord.relation "bitwise" [] (.bitwise : Builtin) (by decide +kernel)
+    ⟨_, BuiltinRecord.witness_bitwise⟩,
+  stored BuiltinRecord.relation "u8_bitwise" [] (.bitwise : Builtin) (by decide +kernel)
+    ⟨_, BuiltinRecord.witness_bitwise⟩,
+  stored BuiltinRecord.relation "u16_bitwise" [] (.bitwise : Builtin) (by decide +kernel)
+    ⟨_, BuiltinRecord.witness_bitwise⟩,
+  stored BuiltinRecord.relation "u32_bitwise" [] (.bitwise : Builtin) (by decide +kernel)
+    ⟨_, BuiltinRecord.witness_bitwise⟩,
+  stored BuiltinRecord.relation "u64_bitwise" [] (.bitwise : Builtin) (by decide +kernel)
+    ⟨_, BuiltinRecord.witness_bitwise⟩,
+  stored BuiltinRecord.relation "pedersen" [] (.pedersen : Builtin) (by decide +kernel)
+    ⟨_, BuiltinRecord.witness_pedersen⟩,
+  stored BuiltinRecord.relation "hades_permutation" [] (.poseidon : Builtin) (by decide +kernel)
+    ⟨_, BuiltinRecord.witness_poseidon⟩]
+
+private def dictAccessRows : List {n // StoredProved DictAccess.relation n} := [
+  stored DictAccess.relation "felt252_dict_new" [arg 1] (.new : DictAccess.Shape) (by decide +kernel)
+    ⟨_, DictAccess.witness_new⟩,
+  stored DictAccess.relation "felt252_dict_entry_get" [arg 1] (.get : DictAccess.Shape) (by decide +kernel)
+    ⟨_, DictAccess.witness_get⟩,
+  stored DictAccess.relation "felt252_dict_entry_finalize" [arg 1] (.finalize : DictAccess.Shape) (by decide +kernel)
+    ⟨_, DictAccess.witness_finalize⟩]
+
+private def boxedMatchRows : List {n // StoredProved BoxedMatch.relation n} := [
+  stored BoxedMatch.relation "enum_boxed_match" [arg 7] (⟨[2,1],[0]⟩ : BoxedMatch.Shape) (by decide +kernel)
+    ⟨_, BoxedMatch.witness_two⟩]
+
+private def accumulatorRows : List {n // StoredProved Accumulator.relation n} := [
+  stored Accumulator.relation "ec_state_init" [] (.init : Accumulator.Shape) (by decide +kernel)
+    ⟨_, Accumulator.witness_init⟩,
+  stored Accumulator.relation "ec_state_add_mul" [] (.addMul : Accumulator.Shape) (by decide +kernel)
+    ⟨_, Accumulator.witness_add_mul⟩,
+  stored Accumulator.relation "ec_state_try_finalize_nz" [] (.finalize : Accumulator.Shape) (by decide +kernel)
+    ⟨_, Accumulator.witness_finalize_zero⟩]
+
+private def circuitDataRows : List {n // StoredProved CircuitData.relation n} := [
+  stored CircuitData.relation "u96_single_limb_less_than_guarantee_verify" [] (.single : CircuitData.Shape) (by decide +kernel)
+    ⟨_, CircuitData.witness_single⟩,
+  stored CircuitData.relation "u96_limbs_less_than_guarantee_verify" [value 1 [2]] (.peel 2 : CircuitData.Shape) (by decide +kernel)
+    ⟨_, CircuitData.witness_peel⟩,
+  stored CircuitData.relation "u96_limbs_less_than_guarantee_verify_v2" [value 1 [2]] (.all 2 : CircuitData.Shape) (by decide +kernel)
+    ⟨_, CircuitData.witness_all⟩,
+  stored CircuitData.relation "u96_guarantee_verify" [] (.verify : CircuitData.Shape) (by decide +kernel)
+    ⟨_, CircuitData.witness_verify⟩,
+  stored CircuitData.relation "try_into_circuit_modulus" [] (.modulus : CircuitData.Shape) (by decide +kernel)
+    ⟨_, CircuitData.witness_modulus⟩,
+  stored CircuitData.relation "init_circuit_data" [arg 13] (.init CircuitData.doubling : CircuitData.Shape) (by decide +kernel)
+    ⟨_, CircuitData.witness_init⟩,
+  stored CircuitData.relation "add_circuit_input" [arg 13] (.input : CircuitData.Shape) (by decide +kernel)
+    ⟨_, CircuitData.witness_input⟩,
+  stored CircuitData.relation "get_circuit_output" [arg 13, arg 11] (.output 12 : CircuitData.Shape) (by decide +kernel)
+    ⟨_, CircuitData.witness_output⟩]
+
+private def coefficientsRows : List {n // StoredProved Coefficients.relation n} := [
+  stored Coefficients.relation "qm31_pack" [] (.pack : Coefficients.Shape) (by decide +kernel)
+    ⟨_, Coefficients.witness_pack⟩,
+  stored Coefficients.relation "qm31_unpack" [] (.unpack : Coefficients.Shape) (by decide +kernel)
+    ⟨_, Coefficients.witness_unpack⟩]
+
+private def hostRequestRows : List {n // StoredProved HostRequest.relation n} := [
+  stored HostRequest.relation "print" [] (.print : Sierra.Diagnostic.Op) (by decide +kernel)
+    ⟨_, HostRequest.witness_print⟩,
+  stored HostRequest.relation "trace" [value 1 [5]] (.trace 5 : Sierra.Diagnostic.Op) (by decide +kernel)
+    ⟨_, HostRequest.witness_trace⟩]
+
+private def wideDivisionRows : List {n // StoredProved WideDivision.relation n} := [
+  stored WideDivision.relation "u256_safe_divmod" [] (.double : WideDivision.Shape) (by decide +kernel)
+    ⟨_, WideDivision.witness_double⟩,
+  stored WideDivision.relation "u512_safe_divmod_by_u256" [] (.quad : WideDivision.Shape) (by decide +kernel)
+    ⟨_, WideDivision.witness_quad⟩]
+
+private def blakeRoundRows : List {n // StoredProved BlakeRound.relation n} := [
+  stored BlakeRound.relation "blake2s_compress" [] (false : Bool) (by decide +kernel)
+    ⟨_, BlakeRound.witness false⟩,
+  stored BlakeRound.relation "blake2s_compress_guarantees" [] (false : Bool) (by decide +kernel)
+    ⟨_, BlakeRound.witness false⟩,
+  stored BlakeRound.relation "blake2s_finalize" [] (true : Bool) (by decide +kernel)
+    ⟨_, BlakeRound.witness true⟩,
+  stored BlakeRound.relation "blake2s_finalize_guarantees" [] (true : Bool) (by decide +kernel)
+    ⟨_, BlakeRound.witness true⟩]
+
+private def byteOrderRows : List {n // StoredProved ByteOrder.relation n} := [
+  stored ByteOrder.relation "u128_byte_reverse" [] (() : Unit) (by decide +kernel)
+    ⟨_, ByteOrder.witness⟩]
+
+private def pricedGasRows : List {n // StoredProved PricedGas.relation n} := [
+  storedAt charged PricedGas.relation "withdraw_gas_all" [] (⟨100, [3,0,0,0,0,0,0]⟩ : PricedGas.Shape) (by decide +kernel)
+    ⟨_, PricedGas.witness⟩]
+
+private theorem syscallAdmitted : ∀ e ∈ SyscallRecord.table,
+    @decide ((HeapRelation.family SyscallRecord.relation).Admits shapes ⟨e.1,[]⟩ plain e.2)
+      (Layout.instDecidableAdmits _ _ _ _ _) = true := by decide +kernel
+
+/-- Every syscall with a complete execution of its own record. -/
+private def syscallRecordRows : List {n // StoredProved SyscallRecord.relation n} :=
+  SyscallRecord.table.attach.map fun e =>
+    stored SyscallRecord.relation e.val.1 [] e.val.2 (syscallAdmitted e.val e.property)
+      ⟨_, SyscallRecord.witness e.val e.property⟩
+
+private def circuitRunRows : List {n // StoredProved CircuitRun.relation n} := [
+  stored CircuitRun.relation "eval_circuit" [arg 13] (.eval CircuitData.doubling : CircuitRun.Shape) (by decide +kernel)
+    ⟨_, CircuitRun.witness_eval⟩,
+  stored CircuitRun.relation "circuit_failure_guarantee_verify" [] (.failure : CircuitRun.Shape) (by decide +kernel)
+    ⟨_, CircuitRun.witness_failure⟩]
+
+/-- A program with two constants in one segment and one circuit descriptor. -/
+private def loaded : V1.Sierra := {shapes with
+  types := shapes.types ++ [(14, ⟨"Const",[arg 1, value 1 [9]]⟩), (15, ⟨"Const",[arg 18, arg 16, arg 17]⟩),
+    (16, ⟨"Const",[arg 1, value 1 [7]]⟩), (17, ⟨"Const",[arg 1, value 1 [8]]⟩), (18, ⟨"Struct",[user 18, arg 1, arg 1]⟩)]
+  sizes := shapes.sizes ++ [(18,⟨2,true⟩)]
+  libfuncs := [(0, ⟨"const_as_box",[arg 14, value 0 []]⟩), (1, ⟨"const_as_box",[arg 15, value 0 []]⟩),
+    (2, ⟨"get_circuit_descriptor",[arg 13]⟩)]}
+
+/-- Distances to the runner's `ret` and to the first segment. -/
+private def placed (delta body : Nat) : V1.ImplCtx := {plain with delta := delta, bodyEnd := body}
+
+private def PointerProved (name : String) : Prop :=
+  (∃ p d ctx l, ProgramPointer.family.Admits p d ctx l ∧ d.generic = name ∧
+    ∃ xs, ProgramPointer.Realized l xs) ∧
+    ∀ p d ctx l, ProgramPointer.family.Admits p d ctx l → ProgramPointer.family.Meaning p d ctx l
+
+/-- The segment table of a program does not reduce in the kernel, so the
+admission is decided by evaluation, as in the checker. A refused row is absent. -/
+private def pointer (ctx : V1.ImplCtx) (name : String) (args : List Lean.Json) (l : ProgramPointer.Shape)
+    (run : ∃ xs, ProgramPointer.Realized l xs) : Option {n // PointerProved n} :=
+  have := Layout.instDecidableAdmits ProgramPointer.family loaded ⟨name,args⟩ ctx l
+  if h : ProgramPointer.family.Admits loaded ⟨name,args⟩ ctx l then
+    some ⟨name, ⟨loaded, ⟨name,args⟩, ctx, l, h, rfl, run⟩, fun _ _ _ _ => Layout.complete⟩
+  else none
+
+private def programPointerRows : List {n // PointerProved n} := List.filterMap id [
+  pointer (placed 5 0) "get_builtin_costs" [] (.costs 5) ⟨_, ProgramPointer.witness_costs⟩,
+  pointer (placed 3 0) "local_into_box" [arg 3] (.local_ 3 2) ⟨_, ProgramPointer.witness_local⟩,
+  pointer (placed 0 5) "const_as_box" [arg 15, value 0 []] (.constant 5 1 [7,8])
+    ⟨_, ProgramPointer.witness_constant⟩,
+  -- The descriptor follows the `ret` and the three cells of the constant segment.
+  pointer (placed 0 7) "get_circuit_descriptor" [arg 13] (.circuit 11 CircuitData.doubling)
+    ⟨_, ProgramPointer.witness_circuit⟩]
+
+/-! The four versions reported next to a canonical one, with the same facts. -/
+
+private def nested : V1.Sierra :=
+  { types := [(0, ⟨"felt252",[]⟩), (1, ⟨"Array",[arg 0]⟩), (2, ⟨"Array",[arg 1]⟩)],
+    sizes := [(0,⟨1,true⟩), (1,⟨2,true⟩), (2,⟨2,true⟩)],
+    declared := [(0,[true,true,true,false]), (1,[true,true,false,false]), (2,[true,true,false,false])],
+    libfuncs := [], funcs := [], stmts := #[] }
+
+private def built (name : String) (l : ArrayBuild.Shape)
+    (h : @decide (ArrayBuild.family.Admits nested ⟨name,[arg 1]⟩ plain l)
+      (Layout.instDecidableAdmits _ _ _ _ _) = true)
+    (run : ∃ xs, Direct.Realized ArrayBuild.rule l xs) :
+    {n // (∃ p d ctx l, ArrayBuild.family.Admits p d ctx l ∧ d.generic = n ∧
+        ∃ xs, Direct.Realized ArrayBuild.rule l xs) ∧
+      ∀ p d ctx l, ArrayBuild.family.Admits p d ctx l → ArrayBuild.family.Meaning p d ctx l} :=
+  ⟨name, ⟨nested, ⟨name,[arg 1]⟩, plain, l, admitted h, rfl, run⟩, fun _ _ _ _ => Layout.complete⟩
+
+private def curveRootRows : List {n // StoredProved CurveRoot.relation n} := [
+  stored CurveRoot.relation "ec_point_from_x_nz" [] (() : Unit) (by decide +kernel) ⟨_, CurveRoot.witness⟩]
+
+private def modularInverseRows : List {n // StoredProved ModularInverse.relation n} := [
+  stored ModularInverse.relation "u256_guarantee_inv_mod_n" [] (() : Unit) (by decide +kernel)
+    ⟨_, ModularInverse.witness_success⟩]
+
+private def hostReplyRows : List {n // StoredProved HostReply.relation n} := [
+  stored HostReply.relation "cheatcode" [value 1 [5]] (5 : Int) (by decide +kernel) ⟨_, HostReply.witness⟩]
+
+/-- The dynamic contract of a dictionary squash, with a repeated access. -/
+private def dictSquashRow : {n // (∃ p d ctx l, DictSquash.family.Admits p d ctx l ∧ d.generic = n ∧
+      ∃ xs, DictSquash.Realized xs) ∧
+    ∀ p d ctx l, DictSquash.family.Admits p d ctx l → DictSquash.family.Meaning p d ctx l} :=
+  ⟨"felt252_dict_squash", ⟨shapes, ⟨"felt252_dict_squash",[arg 1]⟩, plain, (), admitted (by decide +kernel), rfl,
+    _, DictSquash.witness_repeated⟩, fun _ _ _ _ => Layout.complete⟩
+
+/-- A curve point and its wrapper. -/
+private def points : V1.Sierra := {shapes with
+  types := [(30, ⟨"EcPoint",[]⟩), (31, ⟨"NonZero",[arg 30]⟩)]
+  sizes := [(30,⟨2,true⟩), (31,⟨2,true⟩)]}
+
+private def unwrapRows : List {n // Proved Unwrap.rule n} := [
+  ⟨"unwrap_non_zero", ⟨points, ⟨"unwrap_non_zero",[arg 30]⟩, plain, (), admitted (by decide +kernel), rfl,
+    _, Unwrap.witness⟩, fun _ _ _ _ => Layout.complete⟩]
+
+private def arrayBuildRows := [
+  built "array_new" ⟨false,1,2,2⟩ (by decide +kernel) ⟨_, ArrayBuild.witness_new⟩,
+  built "array_append" ⟨true,1,2,2⟩ (by decide +kernel) ⟨_, ArrayBuild.witness_append⟩]
+
+private def localCellsRows : List {n // Proved LocalCells.rule n} := [
+  relational LocalCells.relation "store_local" [arg 3] (() : Unit) (by decide +kernel) ⟨_, LocalCells.witness⟩]
+
+/-- Two unsigned words and two signed ones for the casts. -/
+private def words : V1.Sierra := {shapes with
+  types := [(20, ⟨"u64",[]⟩), (21, ⟨"u32",[]⟩), (22, ⟨"i64",[]⟩), (23, ⟨"i8",[]⟩), (24, ⟨"u64",[]⟩)]
+  sizes := [20,21,22,23,24].map fun n => (n,⟨1,true⟩)}
+
+private def shortCast (a b : Nat) (l : ShortCast.Shape)
+    (h : @decide ((Direct.family ShortCast.rule).Admits words ⟨"downcast",[arg a, arg b]⟩ plain l)
+      (Layout.instDecidableAdmits _ _ _ _ _) = true)
+    (run : ∃ xs, Direct.Realized ShortCast.rule l xs) : {n // Proved ShortCast.rule n} :=
+  ⟨"downcast", ⟨words, ⟨"downcast",[arg a, arg b]⟩, plain, l, admitted h, rfl, run⟩,
+    fun _ _ _ _ => Layout.complete⟩
+
+/-- One execution for each of the three shapes. -/
+private def shortCastRows : List {n // Proved ShortCast.rule n} := [
+  shortCast 20 21 (.upper (2^64) (2^32)) (by decide +kernel) ⟨_, ShortCast.witness_upper⟩,
+  shortCast 22 20 (.sign (2^64)) (by decide +kernel) ⟨_, ShortCast.witness_sign⟩,
+  shortCast 22 23 (.both (-128) 128) (by decide +kernel) ⟨_, ShortCast.witness_both⟩]
+
+private def addressSiteRows : List {n // Proved AddressSite.rule n} := [
+  relational AddressSite.relation "contract_address_to_felt252" [] (.project : AddressSite.Shape)
+    (by decide +kernel) ⟨_, AddressSite.witness_project⟩,
+  relational AddressSite.relation "class_hash_to_felt252" [] (.project : AddressSite.Shape)
+    (by decide +kernel) ⟨_, AddressSite.witness_project⟩,
+  relational AddressSite.relation "contract_address_try_from_felt252" [] (.convert : AddressSite.Shape)
+    (by decide +kernel) ⟨_, AddressSite.witness_convert⟩,
+  relational AddressSite.relation "class_hash_try_from_felt252" [] (.convert : AddressSite.Shape)
+    (by decide +kernel) ⟨_, AddressSite.witness_convert⟩]
+
+/-- The names witnessed for each version that is not canonical. -/
+def additional : List (String × List String) := [
+  (LocalCells.version, localCellsRows.map (·.val)),
+  (ShortCast.version, (shortCastRows.map (·.val)).eraseDups),
+  (AddressSite.version, addressSiteRows.map (·.val)),
+  (ArrayBuild.version, arrayBuildRows.map (·.val)),
+  (Unwrap.version, unwrapRows.map (·.val))]
+
+#guard additional.map (·.2) == [LocalCells.rule.names, ShortCast.rule.names, AddressSite.rule.names,
+  ArrayBuild.family.names, Unwrap.rule.names]
+#guard (additional.take 3).map (·.1) == Sited.versions
+
+-- The execution of one operation does not elaborate as evidence for another.
+-- Names with one builder and one relation (`ec_neg` and `ec_neg_nz`, the
+-- bitwise widths) share an execution, but admission still fixes each name.
+example : True := by
+  fail_if_success
+    have := relational CurvePoint.relation "ec_neg" [] (.neg false : CurvePoint.Shape)
+      (by decide +kernel) ⟨_, CurvePoint.witness_finite⟩
+  fail_if_success
+    have := relational StorageKey.relation "bytes31_try_from_felt252" [] (.address : StorageKey.Shape)
+      (by decide +kernel) ⟨_, StorageKey.witness_address⟩
+  fail_if_success
+    have := relational Token.relation "null" [arg 1] (.packed 0 : Token.Shape)
+      (by decide +kernel) ⟨_, Token.witness_packed⟩
+  fail_if_success
+    have := relational ArraySpan.relation "array_slice" [arg 1] (.slice 2 : ArraySpan.Shape)
+      (by decide +kernel) ⟨_, ArraySpan.witness_slice⟩
+  fail_if_success
+    have := stored BuiltinRecord.relation "pedersen" [] (.bitwise : Builtin)
+      (by decide +kernel) ⟨_, BuiltinRecord.witness_bitwise⟩
+  fail_if_success
+    have := stored DictAccess.relation "felt252_dict_entry_get" [arg 1] (.get : DictAccess.Shape)
+      (by decide +kernel) ⟨_, DictAccess.witness_finalize⟩
+  fail_if_success
+    have := stored WideDivision.relation "u512_safe_divmod_by_u256" [] (.quad : WideDivision.Shape)
+      (by decide +kernel) ⟨_, WideDivision.witness_double⟩
+  fail_if_success
+    have := stored BlakeRound.relation "blake2s_finalize" [] (false : Bool)
+      (by decide +kernel) ⟨_, BlakeRound.witness false⟩
+  fail_if_success
+    have := stored SyscallRecord.relation "storage_write_syscall" [] ⟨"StorageRead",[1,1],[1]⟩
+      (by decide +kernel) ⟨_, SyscallRecord.witness ("storage_read_syscall",⟨"StorageRead",[1,1],[1]⟩) (by decide)⟩
+  fail_if_success
+    have := stored CircuitRun.relation "eval_circuit" [arg 13] (.eval CircuitData.doubling : CircuitRun.Shape)
+      (by decide +kernel) ⟨_, CircuitRun.witness_failure⟩
+  fail_if_success
+    have := stored CurveRoot.relation "ec_point_from_x_nz" [] (() : Unit)
+      (by decide +kernel) ⟨_, ModularInverse.witness_success⟩
+  fail_if_success
+    have := pointer (placed 5 0) "get_builtin_costs" [] (.costs 5) ⟨_, ProgramPointer.witness_constant⟩
+  fail_if_success
+    have := relational AddressSite.relation "class_hash_try_from_felt252" [] (.convert : AddressSite.Shape)
+      (by decide +kernel) ⟨_, AddressSite.witness_project⟩
+  trivial
+
+private def refused (F : Layout.Family) (name : String) (args : List Lean.Json) : Bool :=
+  (Layout.resolve F shapes ⟨name,args⟩ plain).isNone
+
+-- Another operation with the same builder, a wrong number of arguments, a
+-- wrong constant and an unknown type are refused through the registry path.
+#guard refused Token.family "felt252_is_zero" []
+#guard refused Token.family "drop" [arg 1]
+#guard refused Token.family "u8_const" [value 0 []]
+#guard refused Token.family "null" []
+#guard refused Token.family "qm31_const" [value 1 [1], value 1 [2], value 0 []]
+#guard refused Token.family "qm31_const" [value 1 [2147483647], value 0 [], value 0 [], value 0 []]
+#guard refused CurvePoint.family "struct_deconstruct" [arg 4]
+#guard refused CurvePoint.family "ec_neg" [arg 1]
+#guard refused StorageKey.family "class_hash_try_from_felt252" []
+#guard refused StorageKey.family "felt252_add" []
+#guard refused Reserve.family "felt252_add" []
+#guard refused Reserve.family "storage_address_from_base_and_offset" []
+#guard refused ArraySpan.family "array_slice" [arg 2]
+#guard refused ArraySpan.family "array_snapshot_multi_pop_front" [arg 5]
+#guard refused ArraySpan.family "struct_boxed_deconstruct" [arg 7]
+#guard refused ArraySpan.family "struct_deconstruct" [arg 4]
+#guard refused Interval.family "bounded_int_constrain" [arg 1, value 1 [256]]
+#guard refused Interval.family "enum_from_bounded_int" [arg 7]
+#guard refused Division.family "u8_safe_divmod" []
+#guard refused Division.family "bounded_int_div_rem" [arg 8]
+#guard refused WordPair.family "u256_safe_divmod" []
+#guard refused SnapshotMatch.family "enum_match" [arg 7]
+#guard refused BuiltinRecord.family "u128_byte_reverse" []
+#guard refused BuiltinRecord.family "bitwise" [arg 1]
+#guard refused DictAccess.family "felt252_dict_new" [arg 3]
+#guard refused DictAccess.family "felt252_dict_squash" [arg 1]
+#guard refused BoxedMatch.family "enum_boxed_match" [arg 4]
+#guard refused Accumulator.family "ec_state_add" []
+#guard refused CircuitData.family "u96_limbs_less_than_guarantee_verify" [value 1 [1]]
+#guard refused CircuitData.family "u96_limbs_less_than_guarantee_verify" [value 1 [5]]
+#guard refused CircuitData.family "u96_limbs_less_than_guarantee_verify_v2" [value 0 []]
+#guard refused CircuitData.family "u96_guarantee_verify" [value 1 [1]]
+#guard refused CircuitData.family "init_circuit_data" [arg 12]
+#guard refused CircuitData.family "get_circuit_output" [arg 13, arg 12]
+#guard refused CircuitData.family "eval_circuit" [arg 13]
+#guard refused Coefficients.family "qm31_pack" [arg 1]
+#guard refused Coefficients.family "qm31_const" [value 0 [], value 0 [], value 0 [], value 0 []]
+#guard refused HostRequest.family "trace" []
+#guard refused HostRequest.family "print" [value 1 [5]]
+#guard refused HostRequest.family "cheatcode" [value 1 [5]]
+#guard refused WideDivision.family "u256_guarantee_inv_mod_n" []
+#guard refused WideDivision.family "u256_safe_divmod" [arg 1]
+#guard refused BlakeRound.family "blake2s_compress" [arg 1]
+#guard refused ByteOrder.family "bitwise" []
+#guard refused SyscallRecord.family "storage_read_syscall" [arg 1]
+#guard refused SyscallRecord.family "cheatcode" [value 1 [5]]
+#guard refused CurveRoot.family "ec_point_from_x_nz" [arg 1]
+#guard refused CurveRoot.family "ec_point_try_new_nz" []
+#guard refused ModularInverse.family "u256_guarantee_inv_mod_n" [arg 1]
+#guard refused ModularInverse.family "u256_safe_divmod" []
+#guard refused HostReply.family "cheatcode" []
+#guard refused HostReply.family "cheatcode" [arg 1]
+#guard refused DictSquash.family "felt252_dict_squash" []
+#guard refused DictSquash.family "felt252_dict_squash" [arg 3]
+#guard refused DictSquash.family "felt252_dict_new" [arg 1]
+-- Another name with the same builder, a type without a wrapper, a wrapper of
+-- another width and a two-cell type that is not a curve point.
+#guard refused Unwrap.family "upcast" [arg 1]
+#guard refused Unwrap.family "unwrap_non_zero" [arg 1]
+#guard (Layout.resolve Unwrap.family points ⟨"unwrap_non_zero",[arg 30]⟩ plain).isSome
+#guard (Layout.resolve Unwrap.family {points with sizes := [(30,⟨2,true⟩), (31,⟨1,true⟩)]}
+  ⟨"unwrap_non_zero",[arg 30]⟩ plain).isNone
+#guard (Layout.resolve Unwrap.family {points with types := [(30, ⟨"EcState",[]⟩), (31, ⟨"NonZero",[arg 30]⟩)]}
+  ⟨"unwrap_non_zero",[arg 30]⟩ plain).isNone
+#guard refused SyscallRecord.family "library_call_v1_syscall" []
+#guard refused CircuitRun.family "eval_circuit" [arg 12]
+#guard refused CircuitRun.family "eval_circuit" [arg 13, arg 13]
+#guard refused CircuitRun.family "init_circuit_data" [arg 13]
+#guard refused CircuitRun.family "circuit_failure_guarantee_verify" [arg 13]
+-- A constant outside its segment, an undeclared descriptor and an empty local have no address.
+#guard refused ProgramPointer.family "const_as_box" [arg 15, value 0 []]
+#guard refused ProgramPointer.family "get_circuit_descriptor" [arg 13]
+#guard refused ProgramPointer.family "local_into_box" [arg 5]
+#guard refused ProgramPointer.family "get_builtin_costs" [arg 1]
+#guard refused ProgramPointer.family "into_box" [arg 1]
+#guard refused ArrayBuild.family "array_new" [arg 3]
+#guard refused (Direct.family ShortCast.rule) "downcast" [arg 3, arg 1]
+#guard refused (Direct.family LocalCells.rule) "store_temp" [arg 1]
+#guard refused (Direct.family AddressSite.rule) "storage_address_try_from_felt252" []
+-- The same declarations at another distance resolve to another layout.
+#guard (Layout.resolve ProgramPointer.family loaded ⟨"const_as_box",[arg 15, value 0 []]⟩ (placed 0 6)).any fun x =>
+  @decide (x.val = ProgramPointer.Shape.constant 6 1 [7,8]) (ProgramPointer.family.deq _ _)
+-- Without declared metadata there is no charge to state.
+#guard refused PricedGas.family "withdraw_gas_all" []
+#guard refused PricedGas.family "withdraw_gas" []
+-- The three division lowerings are chosen by the declared ranges alone.
+private def compact : V1.Sierra := {shapes with
+  compactDivisions := true
+  types := (10, ⟨"BoundedInt",[value 1 [5], value 1 [5]]⟩) :: shapes.types}
+private def lowering (p : V1.Sierra) (args : List Lean.Json) (l : Division.Shape) : Bool :=
+  (Layout.resolve Division.family p ⟨"bounded_int_div_rem",args⟩ plain).any fun x =>
+    @decide (x.val = l) (Division.family.deq _ _)
+#guard lowering compact [arg 8, arg 10] (.constant 100 5)
+#guard lowering shapes [arg 8, arg 9] (.three 100 11)
+#guard !lowering compact [arg 8, arg 10] (.three 100 6)
+#guard ArraySpan.rule.names == arraySpanRows.map (·.val)
+#guard Interval.rule.names == intervalRows.map (·.val)
+#guard Division.rule.names == divisionRows.map (·.val)
+#guard WordPair.rule.names == wordPairRows.map (·.val)
+#guard CurvePoint.rule.names == curvePointRows.map (·.val)
+#guard Token.rule.names == tokenRows.map (·.val)
+#guard StorageKey.rule.names == storageKeyRows.map (·.val)
+#guard Reserve.rule.names == reserveRows.map (·.val)
+#guard SnapshotMatch.rule.names == snapshotMatchRows.map (·.val)
+#guard BuiltinRecord.relation.inventory == builtinRecordRows.map (·.val)
+#guard DictAccess.relation.inventory == dictAccessRows.map (·.val)
+#guard BoxedMatch.relation.inventory == boxedMatchRows.map (·.val)
+#guard Accumulator.relation.inventory == accumulatorRows.map (·.val)
+#guard CircuitData.relation.inventory == circuitDataRows.map (·.val)
+#guard Coefficients.relation.inventory == coefficientsRows.map (·.val)
+#guard HostRequest.relation.inventory == hostRequestRows.map (·.val)
+#guard WideDivision.relation.inventory == wideDivisionRows.map (·.val)
+#guard BlakeRound.relation.inventory == blakeRoundRows.map (·.val)
+#guard ByteOrder.relation.inventory == byteOrderRows.map (·.val)
+#guard PricedGas.relation.inventory == pricedGasRows.map (·.val)
+#guard ProgramPointer.inventory == programPointerRows.map (·.val)
+#guard SyscallRecord.relation.inventory == syscallRecordRows.map (·.val)
+#guard CircuitRun.relation.inventory == circuitRunRows.map (·.val)
+
+/-- Reported rows of these families. -/
+def relations : List Lean.Json := [
+  row ArraySpan.version ArraySpan.rule.names (arraySpanRows.map (·.val)),
+  row Interval.version Interval.rule.names (intervalRows.map (·.val)),
+  row Division.version Division.rule.names (divisionRows.map (·.val)),
+  row WordPair.version WordPair.rule.names (wordPairRows.map (·.val)),
+  row CurvePoint.version CurvePoint.rule.names (curvePointRows.map (·.val)),
+  row Token.version Token.rule.names (tokenRows.map (·.val)),
+  row StorageKey.version StorageKey.rule.names (storageKeyRows.map (·.val)),
+  row Reserve.version Reserve.rule.names (reserveRows.map (·.val)),
+  row SnapshotMatch.version SnapshotMatch.rule.names (snapshotMatchRows.map (·.val)),
+  row BuiltinRecord.version BuiltinRecord.relation.inventory (builtinRecordRows.map (·.val)),
+  row DictAccess.version DictAccess.relation.inventory (dictAccessRows.map (·.val)),
+  row BoxedMatch.version BoxedMatch.relation.inventory (boxedMatchRows.map (·.val)),
+  row Accumulator.version Accumulator.relation.inventory (accumulatorRows.map (·.val)),
+  row CircuitData.version CircuitData.relation.inventory (circuitDataRows.map (·.val)),
+  row Coefficients.version Coefficients.relation.inventory (coefficientsRows.map (·.val)),
+  row HostRequest.version HostRequest.relation.inventory (hostRequestRows.map (·.val)),
+  row WideDivision.version WideDivision.relation.inventory (wideDivisionRows.map (·.val)),
+  row BlakeRound.version BlakeRound.relation.inventory (blakeRoundRows.map (·.val)),
+  row ByteOrder.version ByteOrder.relation.inventory (byteOrderRows.map (·.val)),
+  row PricedGas.version PricedGas.relation.inventory (pricedGasRows.map (·.val)),
+  row ProgramPointer.version ProgramPointer.inventory (programPointerRows.map (·.val)),
+  row SyscallRecord.version SyscallRecord.relation.inventory (syscallRecordRows.map (·.val)),
+  row CircuitRun.version CircuitRun.relation.inventory (circuitRunRows.map (·.val)),
+  row CurveRoot.version CurveRoot.relation.inventory (curveRootRows.map (·.val)),
+  row ModularInverse.version ModularInverse.relation.inventory (modularInverseRows.map (·.val)),
+  row DictSquash.version DictSquash.family.names [dictSquashRow.val],
+  row HostReply.version HostReply.relation.inventory (hostReplyRows.map (·.val))]
+
 end FamilyRows
+
+namespace StrengthRows
+
+private def group := Lean.Json.mkObj [
+  ("receipt_bound", Lean.toJson HairyCairoChecker.Math.Coverage.receiptBound),
+  ("additional", Lean.Json.arr ((additional ++ FamilyRows.additional).map fun (v,ns) => Lean.Json.mkObj [
+    ("rules", Lean.toJson v), ("names", Lean.toJson ns)]).toArray)]
+
+end StrengthRows
 
 private def exportInventory : IO Unit := do
   let data ← IO.ofExcept (Lean.Json.parse (← IO.FS.readFile "../libfuncs/index.json"))
@@ -2303,7 +2954,7 @@ private def exportInventory : IO Unit := do
     ("inventory", Lean.toJson (Literal.inventory.map Literal.Kind.name)),
     ("witnesses", Lean.toJson (scalars.map fun k => k.val.name))]
   IO.println (Lean.Json.mkObj [
-    ("groups", Lean.toJson [group version, group signedVersion, group fieldVersion, constants, BooleanRows.group,
+    ("groups", Lean.toJson ([group version, group signedVersion, group fieldVersion, constants, BooleanRows.group,
       BoundedRows.group, ArithmeticRows.group, StructuralRows.group, StoreRows.group, StructRows.group,
       ScalarConstantRows.group, EnumerationRows.group, CastRows.group, ArrayRows.group, Lean.Json.mkObj [
         ("rules", Lean.toJson HairyCairoSpec.Math.Align.version),
@@ -2311,9 +2962,10 @@ private def exportInventory : IO Unit := do
         ("witnesses", Lean.toJson [alignRow.val])], JumpRows.group, WordWitnessRows.group, TrackingRows.group, FrameRows.group,
         LocalStoreRows.group, RedepositRows.group, GasReadRows.group, DowncastRows.group, AddressRows.group,
         PacketRows.group, ← RepresentationRows.group, ← PackedRows.group, FamilyRows.trim,
-        FamilyRows.gas, FamilyRows.product, FamilyRows.producer, FamilyRows.arrayRead, FamilyRows.box]),
+        FamilyRows.gas, FamilyRows.product, FamilyRows.producer, FamilyRows.arrayRead, FamilyRows.box] ++ FamilyRows.relations)),
     ("single_cell", MovementRows.group),
     ("settled", BoundedRows.combined),
+    ("strength", StrengthRows.group),
     ("families", Lean.toJson (V1.families.map Prod.fst)),
     ("calls", Lean.toJson calls)]).compress
 

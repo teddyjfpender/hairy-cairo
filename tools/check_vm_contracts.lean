@@ -1,6 +1,9 @@
+import HairyCairoChecker.SierraCasm.OwnershipCalls
+import HairyCairoChecker.SierraCasm.OwnershipEntry
 import HairyCairoChecker.SierraCasm.OwnershipTrace
+import HairyCairoChecker.SierraCasm.VmRecording
 
-/-! Test the two memory contracts on runs of the Cairo VM.
+/-! Test the three memory contracts on runs of the Cairo VM.
 
 `hc-oracle vm-run` writes a run as the VM held it: relocatable cells, registers
 and the segments each hint created. This program relocates the run as the VM
@@ -20,74 +23,19 @@ Then it forges, and every forgery must be refused:
   that ends below a cell the run addresses, and an empty pointer map.
 * *states*: one register changed.
 
-It reads a manifest, `[[name, run, casm], ...]`, and prints one JSON object for
+The third contract, `EntryContract`, is decided by `Entry.entryB` for the shape that the
+checker reads off the signature of the entry function. The colors are read off the VM's own
+pointers. Its forgeries drop the colors of the arguments, and claim one argument as two owned arrays.
+
+It reads a manifest, `[[name, run, casm, sierra, function], ...]`, and prints one JSON object for
 each entry. It never decides what an outcome means: `check_vm_contracts.py`
 does. -/
 
 open HairyCairoSpec HairyCairoSpec.Casm HairyCairoSpec.Refine HairyCairoSpec.Refine.Ownership
 open HairyCairoSpec.Trust HairyCairoChecker HairyCairoChecker.V1 HairyCairoChecker.V1.Traced
+open HairyCairoChecker.V1.VmRecording
 
-/-- A cell of the VM before relocation. -/
-private inductive Cell where
-  | hole
-  | felt (x : Felt)
-  | pointer (segment offset : Nat)
-
-private instance : Inhabited Cell := ⟨.hole⟩
-private instance : Inhabited Registers := ⟨⟨0, 0, 0⟩⟩
 private instance : Inhabited Allocation := ⟨⟨0, ⟨0, 0⟩⟩⟩
-
-/-- A recorded run. -/
-private structure Raw where
-  header : Nat
-  segments : Array (Array Cell)
-  /-- Offsets in segment 0 and, twice, segment 1. -/
-  trace : Array Registers
-  created : Array (Nat × Array Nat)
-
-private def readCell : Lean.Json → Except String Cell
-  | .null => pure .hole
-  | .str s => do
-    let some n := s.toNat? | throw "invalid felt"
-    if h : n < PRIME then pure (.felt ⟨n, h⟩) else throw "noncanonical felt"
-  | j => do
-    match ← Lean.fromJson? (α := Array Nat) j with
-    | #[g, o] => pure (.pointer g o)
-    | _ => throw "invalid cell"
-
-private def readRaw (j : Lean.Json) : Except String Raw := do
-  unless (← j.getObjValAs? String "format") == "hc-test/vm-run/v1" do throw "wrong run format"
-  let segments ← (← j.getObjValAs? (Array (Array Lean.Json)) "segments").mapM (·.mapM readCell)
-  let trace ← (← j.getObjValAs? (Array (Array Nat)) "trace").mapM fun
-    | #[pc, ap, fp] => pure (⟨pc, ap, fp⟩ : Registers)
-    | _ => throw "invalid registers"
-  let created ← (← j.getObjValAs? (Array Lean.Json) "created").mapM fun c => do
-    pure (← c.getObjValAs? Nat "step", ← c.getObjValAs? (Array Nat) "segments")
-  return ⟨← j.getObjValAs? Nat "header", segments, trace, created⟩
-
-/-- The VM's relocation: segments one after the other, from address 1. -/
-private def vmBases (r : Raw) : Array Nat :=
-  (r.segments.foldl (init := (#[], 1)) fun (out, b) g => (out.push b, b + g.size)).1
-
-private def value (bases : Array Nat) : Cell → Option Felt
-  | .hole => none
-  | .felt x => some x
-  | .pointer g o => some (Felt.ofNat' (bases[g]! + o))
-
-/-- The flat memory, or `none` when two segments give one address two values. Holes hold 0. -/
-private def relocate (r : Raw) (bases : Array Nat) : Option (Array Felt) := do
-  let size := (List.range r.segments.size).foldl (fun n g => max n (bases[g]! + r.segments[g]!.size)) 0
-  let mut image : Array Felt := Array.replicate size 0
-  let mut set : Array Bool := Array.replicate size false
-  for g in [0:r.segments.size] do
-    let cells := r.segments[g]!
-    for o in [0:cells.size] do
-      let some v := value bases cells[o]! | continue
-      let a := bases[g]! + o
-      if set[a]! && image[a]! != v then failure
-      image := image.set! a v
-      set := set.set! a true
-  return image
 
 /-- One relocated run with everything `Traced.check` needs. -/
 private structure Case where
@@ -103,6 +51,10 @@ private structure Case where
   /-- The segment behind each allocation; `none` for a chunk of the bump segment. -/
   source : Array (Option Nat)
   own : Array Nat
+  /-- One more than the segment each cell points into; 0 for no pointer. -/
+  points : Array Nat
+  /-- The segments that exist before the first step, besides the stack. -/
+  before : List Nat
 
 private def Case.memory (c : Case) : Memory := Automatic.memoryAt c.image
 
@@ -201,7 +153,41 @@ private def build (r : Raw) (c : V1.Casm) (sites : List AllocSite) (bases : Arra
   for g in [0:r.segments.size] do
     for o in [0:size g] do
       if let .pointer h _ := r.segments[g]![o]! then own := own.set! (bases[g]! + o) opened[h]!
-  return some ⟨base, c.bytecode.toList, sites, makers, image, rows, n, reloc, allocs, source, own⟩
+  let mut points : Array Nat := Array.replicate image.size 0
+  for g in [0:r.segments.size] do
+    for o in [0:size g] do
+      if let .pointer h _ := r.segments[g]![o]! then points := points.set! (bases[g]! + o) (h + 1)
+  return some ⟨base, c.bytecode.toList, sites, makers, image, rows, n, reloc, allocs, source, own, points, 0 :: prior⟩
+
+/-- The entry contract's witness: the segments of the arrays the function receives, and the
+color of each cell from the segment it points into. The builtin-cost cell exists only if
+the program uses it, so it always has its color. -/
+private def Case.tint (c : Case) (r : Raw) (shape : EntryShape) : Entry.Tint := Id.run do
+  let bases := vmBases r
+  let at0 (x : CellRef) : Nat := ((x.addr (c.tr 0)).bind (c.points[·]?)).getD 0
+  let lent := (shape.arrays.map fun a => at0 a.start - 1).toArray
+  let seg (g : Nat) : Segment := ⟨bases[g]!, bases[g]! + r.segments[g]!.size⟩
+  let colors := (Array.range c.points.size).map fun a =>
+    let g := c.points[a]!
+    if a == c.base + c.code.length + 1 then 1
+    else if g == 0 then 0
+    else if let some i := lent.findIdx? (· == g - 1) then i + 2
+    else if c.own[a]! != 0 then c.own[a]! + 1 + lent.size
+    else if c.before.contains (g - 1) then 1 else 0
+  return ⟨c.reloc, c.allocs, lent.map seg, fun a => colors[a]?.getD (if a == c.base + c.code.length + 1 then 1 else 0)⟩
+
+private def Case.entry (c : Case) (shape : EntryShape) (t : Entry.Tint) : Bool :=
+  Entry.entryB t c.base c.code.length c.sites c.memory c.tr c.steps shape
+
+/-- Forged witnesses of the entry contract that apply: each name, and whether it was refused. -/
+private def forgeEntry (c : Case) (r : Raw) (shape : EntryShape) : List (String × Bool) :=
+  match shape.pointers with
+  | [] => []
+  | q :: _ =>
+    let twice : EntryShape := ⟨[⟨q, q, 1⟩, ⟨q, q, 1⟩], shape.pointers.drop 1⟩
+    let t := c.tint r shape
+    [("argument without a color", !c.entry shape {t with color := fun a => if t.color a == 1 then 0 else t.color a}),
+      ("one argument as two arrays", !c.entry twice (c.tint r twice))]
 
 /-- An accepted execution with heap segment `k` moved onto segment `j`, sharing at least one cell. -/
 private def overlap (r : Raw) (c : V1.Casm) (honest : Case) (onStack : Bool) :
@@ -276,11 +262,12 @@ private def compare (x : Case) : Bool :=
 
 private def bools (xs : List (String × Bool)) : Lean.Json := .mkObj (xs.map fun (k, v) => (k, .bool v))
 
-private def examine (r : Raw) (c : V1.Casm) : Except String Lean.Json := do
+private def examine (r : Raw) (c : V1.Casm) (shape : EntryShape) : Except String Lean.Json := do
   let some sites := Alloc.allocSites c | return .mkObj [("skip", .str "a hint of the program is not classified")]
   let some x ← build r c sites (vmBases r) | throw "the VM's own relocation is inconsistent"
   let w := x.witness
-  let clauses := x.clauses w
+  let tint := x.tint r shape
+  let clauses := x.clauses w ++ [("entry", x.entry shape tint)]
   let kinds := x.allocs.map fun a =>
     match sites.find? fun site => (x.tr a.step).pc == x.base + site.pc with
     | some site => if site.size.isSome then "constant" else "segment"
@@ -293,20 +280,28 @@ private def examine (r : Raw) (c : V1.Casm) : Except String Lean.Json := do
   if h : check w x.base x.code sites x.makers x.memory x.tr x.steps = true then
     have _ : AllocatorContract w.reloc x.base x.code sites x.makers x.memory x.tr x.steps w.allocs.toList ∧
       SegmentProvenance x.base sites x.memory x.tr x.steps w.allocs.toList := (check_sound h).2.2
-    return .mkObj (shared ++ [("holds", .bool true), ("refused", bools (← forge r c x)),
-      ("compared", if comparable x then .bool (compare x) else .null)])
-  else
-    return .mkObj (shared ++ [("holds", .bool false)])
+    if e : Entry.entryB tint x.base x.code.length sites x.memory x.tr x.steps shape = true then
+      have _ : EntryContract tint.reloc x.base x.code.length sites x.memory x.tr x.steps tint.allocs.toList shape
+        tint.lent.toList := Entry.entryB_sound (check_sound h).2.1 e
+      return .mkObj (shared ++ [("holds", .bool true), ("refused", bools ((← forge r c x) ++ forgeEntry x r shape)),
+        ("arguments", Lean.toJson [shape.arrays.length, shape.pointers.length]),
+        ("compared", if comparable x then .bool (compare x) else .null)])
+  return .mkObj (shared ++ [("holds", .bool false)])
 
 def main (args : List String) : IO Unit := do
   let [manifest] := args | throw (IO.userError "expected a manifest")
   let load (path : String) : IO Lean.Json := do IO.ofExcept (Lean.Json.parse (← IO.FS.readFile path))
   let entries ← IO.ofExcept (Lean.fromJson? (α := Array (Array String)) (← load manifest))
   for entry in entries do
-    let #[name, run, casm] := entry | throw (IO.userError "invalid manifest")
+    let #[name, run, casm, sierra, function] := entry | throw (IO.userError "invalid manifest")
     let raw ← load run
     let words ← load casm
-    match (do examine (← readRaw raw) (← V1.Casm.parse words)) with
+    let program ← load sierra
+    let shape : Except String EntryShape := do
+      let p ← V1.Sierra.parse program
+      let some f := function.toNat?.bind fun id => p.funcs.find? (·.id == id) | throw "no entry function"
+      return Calls.shapeOf p f
+    match (do examine (← readRaw raw) (← V1.Casm.parse words) (← shape)) with
     | .ok result => IO.println (Lean.Json.mkObj [("name", .str name), ("result", result)]).compress
     | .error why => throw (IO.userError s!"{name}: {why}")
     (← IO.getStdout).flush
