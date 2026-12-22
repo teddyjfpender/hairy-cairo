@@ -5,9 +5,11 @@ import Lean.Data.Json
 /-! Run `HairyCairoChecker.V1.Starknet.certify` and `answered` on the jobs of
 `tools/check_contract_class.py`. One JSON line is printed for each job.
 
-A job names the files of a class. With `run` it also has a finished run of one entry point. Then
-`answered` must accept the memory and show the recorded calls and result. After that every cell of the
-system call records is changed in turn. Such a run must be refused or show other calls. -/
+A job names the files of a class. With `each` every entry point is checked alone, and then all that
+were accepted are checked together. With `run` a job also has a finished run of one entry point. Then
+`answered` must accept the memory and show the recorded calls and result. After that cells are changed
+in turn. A run with another system call record must be refused or show other calls. A run with another
+builtin record or price must be refused. -/
 
 open HairyCairoSpec HairyCairoSpec.EndToEnd HairyCairoSpec.Starknet
 open HairyCairoChecker HairyCairoChecker.V1 HairyCairoChecker.V1.Starknet
@@ -93,8 +95,18 @@ private def seat (casm : Casm) (i : Frame cap) (cells : Array Felt) : Option Sea
       at_ (fp - 3) == at_ (fp - 4) + i.calldata.val.length then some fp else none
   return ⟨⟨base, fp, at_ (fp - 1), at_ (fp - 2)⟩, ⟨[], 0, 0⟩⟩
 
-private def tamper (go : Array Felt → Except String (Trace Request Reply × Outcome)) (cells : Array Felt)
-    (system : Felt) (shown : Trace Request Reply × Outcome) : Except String (Nat × Nat) := do
+/-- A hash function known at the points of a table. It has no value elsewhere, so a record with other
+inputs is refused. -/
+private def known (inputs : Nat) (rows : List (List Felt)) (xs : List Felt) : List Felt :=
+  ((rows.find? (·.take inputs == xs)).map (·.drop inputs)).getD []
+
+private def hashes (j : Json) : Except String Trust.AirFns := do
+  return ⟨known 2 (← key (list (list felt)) j "pedersen"), known 3 (← key (list (list felt)) j "poseidon"), fun _ => []⟩
+
+private abbrev Go := Array Felt → Except String (Trace Request Reply × Outcome)
+
+private def tamper (go : Go) (cells : Array Felt) (system : Felt) (shown : Trace Request Reply × Outcome) :
+    Except String (Nat × Nat) := do
   let mut p := system
   for _ in shown.1 do
     let some (_, q) := recordAt (solid cells) p | throw "no record"
@@ -110,34 +122,109 @@ private def tamper (go : Array Felt → Except String (Trace Request Reply × Ou
         other := other + 1
   return (refused, other)
 
+/-- Change each cell of the builtin records and prices of a run. All must be refused. -/
+private def poison (go : Go) (cells : Array Felt) (at_ : List Nat) : Except String Nat := do
+  for a in at_ do
+    if let .ok _ := go (cells.set! a (cells.getD a 0 + 1)) then throw s!"accepted another word at {a}"
+  return at_.length
+
+/-- Lie about one hash and change every copy of it. Then the code runs to its end, and only the rule for
+the segment can refuse. Counts the lies that got that far. -/
+private def lies (go : Go) (cells : Array Felt) (results : List Nat) : Except String Nat := do
+  let mut n := 0
+  for a in results do
+    let h := cells.getD a 0
+    match go (cells.map fun x => if x == h then h + 1 else x) with
+    | .ok _ => throw s!"accepted another hash at {a}"
+    | .error why => if why == "HOST-RUN: a bad builtin segment" then n := n + 1
+  return n
+
+/-- First cells of the records of each segment that a run used. -/
+private def recordsOf (f : Files) (fn : SFunc) (s : Seat) (back : List Felt) :
+    List (Trust.Kind × Nat) :=
+  Trust.Kind.all.flatMap fun K => match slot f.sierra K (fn.params.map Prod.snd), slot f.sierra K fn.rets with
+    | some i, some o => match s.pointers.builtins[i]?, back[o]? with
+      | some P, some Q => (List.range ((Q - P).val / K.width)).map fun j => (K, P.val + j * K.width)
+      | _, _ => []
+    | _, _ => []
+
 private def replay (f : Files) (j : Json) : Except String Json := do
   let i ← frame j
   let (k, e) := (← key Json.getNat? j "function", ← key Json.getNat? j "offset")
   -- The testing host gives selector 0 to a first frame, so the entry point is listed under 0 here.
   let (calls, make) := if i.kind matches .constructor then ([], [(0, k, e)]) else ([(0, k, e)], [])
-  let ⟨_, h, _⟩ ← certify f.sierra f.casm f.cert f.costs calls make
+  let ⟨x, h, _⟩ ← certify f.sierra f.casm f.cert f.costs calls make
   let cells := (← key (list fun c => if c.isNull then pure 0 else felt c) j "memory").toArray
+  let F ← key hashes j "hashes"
   let some s := seat f.casm i cells | throw "no frame in memory"
   let some fn := f.sierra.funcs[k]? | throw "no such function"
   let n := fn.params.length - 3
   let fp := s.layout.fp
   let s : Seat := ⟨s.layout, ⟨(List.range n).map fun b => cells.getD (fp - 6 - n + b) 0,
     cells.getD (fp - 5) 0, (cells.getD (fp - 4) 0).val⟩⟩
-  let go := fun cells => (answered h i s cells 100000).map fun x => (x.val.1, x.val.2.1)
+  let go : Go := fun cells => (answered F h i s cells 100000).map fun x => (x.val.1, x.val.2.1)
   let shown ← go cells
   let data ← key (list felt) j "data"
   let ending := if (← j.getObjValAs? String "ending") == "returned" then .returned data else .panicked data
   unless shown.1 == (← key (list call) j "calls") do throw "other calls"
   unless shown.2 == ⟨ending, ← key nat j "left"⟩ do throw s!"other result {repr shown.2}"
   let (refused, other) ← tamper go cells s.pointers.system shown
-  return Json.mkObj [("ok", true), ("calls", shown.1.length), ("refused", refused), ("other", other)]
+  let back := match arrive (solid cells) s.layout.fin 100000 (s.layout.start e) with
+    | some ⟨(_, z), _⟩ => ((HairyCairoSpec.Refine.stackRef (Target.widths f.sierra fn).sum).eval (solid cells) z).getD []
+    | none => []
+  let used := recordsOf f fn s back
+  let limit := s.layout.base + f.casm.bytecode.size
+  let table := (cells.getD (limit + 1) 0).val
+  let priced := if charged f.sierra x.target.code.md then (List.range prices.length).map (table + ·) else []
+  let poisoned ← poison go cells (priced ++ used.flatMap fun (K, a) => (List.range K.width).map (a + ·))
+  let lied ← lies go cells (used.filterMap fun (K, a) => if K == .pedersen then some (a + 2) else none)
+  let count := fun (K : Trust.Kind) => (used.filter (·.1 == K)).length
+  return Json.mkObj [("ok", true), ("calls", shown.1.length), ("refused", refused), ("other", other),
+    ("poisoned", poisoned), ("prices", priced.length), ("lies", lied), ("pedersen", count .pedersen),
+    ("poseidon", count .poseidon), ("bitwise", count .bitwise)]
+
+/-- The named contracts that the platform rules use for an entry point. The other premises are the same
+for all: field addresses, `ret` after the code, public cells and a bounded trace. -/
+private def premises (p : V1.Sierra) (md : Meta) (k : Nat) : List String :=
+  match p.funcs[k]? with
+  | none => []
+  | some f =>
+    (if (rcAbi p f).isSome then ["air.range_check"] else []) ++
+    (Trust.Kind.all.filter fun K => employs p md K && (slot p K (f.params.map Prod.snd)).isSome).map (s!"air.{air ·}") ++
+    (if charged p md then ["runtime.builtin_costs"] else [])
+where
+  air : Trust.Kind → String
+    | .pedersen => "pedersen" | .poseidon => "poseidon" | .bitwise => "bitwise" | .ecOp => "ec_op"
+    | .rc96 => "range_check96" | .addMod => "add_mod" | .mulMod => "mul_mod"
+
+/-- Check every entry point alone, and all accepted ones together. -/
+private def survey (f : Files) (external constructor : List Point) : Except String Json := do
+  let ⟨A, whole, _⟩ ← certifyCode f.sierra f.casm f.cert f.costs
+  let one := fun (make : Bool) (x : Point) =>
+    match certifyEntries whole (if make then [] else [x]) (if make then [x] else []) with
+    | .ok _ => (x, "")
+    | .error why => (x, why)
+  let calls := external.map (one false)
+  let make := constructor.map (one true)
+  let good := fun (xs : List (Point × String)) => (xs.filter (·.2 == "")).map (·.1)
+  let together := match certifyEntries whole (good calls) (good make) with
+    | .ok _ => ""
+    | .error why => why
+  let row := fun (kind : String) (x : Point × String) =>
+    Json.mkObj [("selector", toString x.1.1.val), ("kind", kind), ("reason", x.2),
+      ("premises", Lean.toJson (premises f.sierra A.md x.1.2.1))]
+  return Json.mkObj [("ok", true), ("statements", f.sierra.stmts.size), ("together", together),
+    ("charged", charged f.sierra A.md),
+    ("segments", Lean.toJson ((Trust.Kind.all.filter (employs f.sierra A.md)).map (·.typeName))),
+    ("entries", Json.arr ((calls.map (row "external") ++ make.map (row "constructor")).toArray))]
 
 private def job (f : Files) (j : Json) : Except String Json := do
   match j.getObjVal? "run" with
   | .ok r => replay f r
   | .error _ =>
-    let ⟨pair, _⟩ ← certify f.sierra f.casm f.cert f.costs (← key (list point) j "external")
-      (← key (list point) j "constructor")
+    let (external, constructor) := (← key (list point) j "external", ← key (list point) j "constructor")
+    if (j.getObjVal? "each").isOk then return ← survey f external constructor
+    let ⟨pair, _⟩ ← certify f.sierra f.casm f.cert f.costs external constructor
     return Json.mkObj [("ok", true), ("statements", f.sierra.stmts.size),
       ("entries", pair.target.external.length + pair.target.constructor.length)]
 
@@ -151,3 +238,4 @@ def main (args : List String) : IO Unit := do
         | .error why => pure (Json.mkObj [("ok", false), ("reason", why)])
       catch e => pure (Json.mkObj [("ok", false), ("reason", toString e)])
     IO.println line.compress
+    (← IO.getStdout).flush

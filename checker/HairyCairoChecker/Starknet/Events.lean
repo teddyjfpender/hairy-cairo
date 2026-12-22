@@ -13,7 +13,7 @@ garbled reply can differ, and the host contract excludes it. -/
 namespace HairyCairoChecker.V1.Starknet
 
 open HairyCairoSpec HairyCairoSpec.Refine HairyCairoSpec.EndToEnd HairyCairoSpec.Starknet
-open HairyCairoSpec.Sierra (Heap RunContext SystemCall syscallFrame)
+open HairyCairoSpec.Sierra (Heap RunContext ExecSem SystemCall syscallFrame)
 open HairyCairoChecker.V1.Host (Traced Guard Inst Logged)
 
 /-- Sierra values. -/
@@ -49,7 +49,8 @@ private theorem recorded_plain {st : PStmt} (plain : appendsAt p i = false)
   simp only [recordedStrict, recordedProgram, h, plain, Option.map_some]
   cases st <;> rfl
 
-private theorem at_source {op : Impl} {args : List Nat} {brs : List SBranch}
+/-- An ordinary statement has the relation of its implementation. -/
+theorem at_source {op : Impl} {args : List Nat} {brs : List SBranch}
     (src : sourceAt p md i = some (op, args, brs)) (plain : appendsAt p i = false)
     (hd : deferredAt p md i = none) (hi : op ≠ .inverse) :
     recordedStrict p md i = some (.invoke op.sem args (branchTargets i brs)) :=
@@ -68,6 +69,21 @@ theorem callAt_sound {op : SystemCall} (h : callAt p md i = some op) :
     · cases h
   · cases h
 
+theorem keep_moves {H : RunContext} {k j : Nat} {sem : ExecSem} {args : List Nat} {brs : List (Nat × List Nat)}
+    (on : keep p md i k = some j) (stmt : recordedStrict p md i = some (.invoke sem args brs)) {b : Nat}
+    {vals outs : List Value} (rel : (sem H).rel b vals outs) : outs[j]? = vals[k]? := by
+  unfold keep at on
+  split at on <;> try cases on
+  all_goals
+    rename_i src
+    split at on <;> cases on
+    rename_i ok
+    cases (at_source src ok.2 (by simp [deferredAt, src]) (by simp)).symm.trans stmt
+    obtain ⟨rfl, rest⟩ := ok
+  · obtain ⟨_, v, rfl, rfl⟩ := rel; rfl
+  · obtain ⟨_, v, rfl, rfl⟩ := rel; rfl
+  · obtain ⟨_, u, a, rfl, rfl⟩ := rel; rfl
+
 theorem port_means {H : RunContext} : (port p md).Means (keep p md) (recordedStrict p md) H where
   uses {i k sem args brs} on stmt b vals outs rel := by
     obtain ⟨op, at_, rfl⟩ := Option.map_eq_some_iff.mp on
@@ -75,18 +91,7 @@ theorem port_means {H : RunContext} : (port p md).Means (keep p md) (recordedStr
     cases same.symm.trans stmt
     obtain ⟨gas, ptr, args, a, r, rfl, -, -, -, -, rfl⟩ := rel
     exact ⟨ptr, _, rfl, rfl⟩
-  moves {i k j sem args brs} on stmt b vals outs rel := by
-    unfold keep at on
-    split at on <;> try cases on
-    all_goals
-      rename_i src
-      split at on <;> cases on
-      rename_i ok
-      cases (at_source src ok.2 (by simp [deferredAt, src]) (by simp)).symm.trans stmt
-      obtain ⟨rfl, rest⟩ := ok
-    · obtain ⟨_, v, rfl, rfl⟩ := rel; rfl
-    · obtain ⟨_, v, rfl, rfl⟩ := rel; rfl
-    · obtain ⟨_, u, a, rfl, rfl⟩ := rel; rfl
+  moves on stmt _ _ _ rel := keep_moves on stmt rel
 
 /-! ## Their contents -/
 
@@ -186,16 +191,16 @@ theorem logged_advances {H : RunContext} {L : List Inst}
 
 /-! ## The check -/
 
-/-- Every reachable statement of the program keeps to the plan. -/
-def threadOk (p : Sierra) (md : Meta) (plan : Array (Option Place)) : Bool :=
+/-- Every reachable statement of the program keeps to the plan for a pointer. -/
+def threadOk (p : Sierra) (md : Meta) (port : Port) (plan : Array (Option Place)) : Bool :=
   (List.range plan.size).all fun i =>
     match (plan[i]?).join, recordedStrict p md i with
-    | some here, some st => stmtOk (fun i => (plan[i]?).join) (port p md) (keep p md) i here st
+    | some here, some st => stmtOk (fun i => (plan[i]?).join) port (keep p md) i here st
     | _, _ => true
 
-theorem threadOk_sound {plan : Array (Option Place)} (h : threadOk p md plan = true) :
+theorem threadOk_sound {port : Port} {plan : Array (Option Place)} (h : threadOk p md port plan = true) :
     ∀ i here st, (plan[i]?).join = some here → recordedStrict p md i = some st →
-      stmtOk (fun i => (plan[i]?).join) (port p md) (keep p md) i here st = true := by
+      stmtOk (fun i => (plan[i]?).join) port (keep p md) i here st = true := by
   intro i here st at_ stmt
   have lt : i < plan.size := by
     apply Nat.lt_of_not_le
@@ -210,7 +215,7 @@ System pointer `a` in the planned variable. Its last pointer `z` is among the re
 finds the events of the execution between `a` and `z`, up to garbled replies. -/
 theorem sameTrace {A : Annot} {mem : Casm.Memory} {base N limit x out entry : Nat} {s u : Casm.Registers}
     {V : Refine.Env Value} {vs : List Value} {L : List Inst} {plan : Array (Option Place)} {a : Felt}
-    (ok : threadOk p md plan = true) (enter : (plan[entry]?).join = some ⟨some x, out⟩)
+    (ok : threadOk p md (port p md) plan = true) (enter : (plan[entry]?).join = some ⟨some x, out⟩)
     (strong : Strengthens A.stmt (recordedStrict p md))
     (run : Casm.RunS mem (A.Live mem true base s.fp) N s u) (stop : ¬ A.Live mem true base s.fp u)
     (small : (N + 1) * A.n < 2 ^ 128) (total : ∀ a, (mem a).isSome) (field : FieldMemory mem)

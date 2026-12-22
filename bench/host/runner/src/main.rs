@@ -156,13 +156,16 @@ fn episode(class: &Class, runner: &SierraCasmRunner, spec: &Value) -> Result<Val
         let f = class.function(id)?;
         let args =
             vec![Arg::Array(felts(&step["calldata"])?.into_iter().map(Arg::Value).collect())];
-        let (mut row, next, memory) =
+        let (mut row, next, mut memory) =
             observe::entry(runner, f, args, number(&step["gas"])?, state.clone(), true)?;
         if row["ending"] == "returned" {
             state = next;
         }
         if step["memory"] == true {
-            row["memory"] = memory;
+            observe::complete(&mut memory);
+            row["hashes"] = observe::hashes(&memory);
+            row["memory"] =
+                json!(memory.iter().map(|c| c.map(|v| v.to_string())).collect::<Vec<_>>());
         }
         seen.push(row);
     }

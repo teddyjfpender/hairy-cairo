@@ -71,7 +71,42 @@ theorem flag_two : ¬ (starknet 8).Conforms frame [] (seen 24 2 27).1 := by
 /-- In Sierra order is part of the meaning: the same calls the other way round are another trace. -/
 theorem order : calls.reverse ≠ calls := by decide +kernel
 
+/-! ## Hashes and prices -/
+
+/-- Functions that are known at one point: some value 77 for the Pedersen hash of 3 and 4. -/
+def known : Trust.AirFns := ⟨fun x => if x = [3, 4] then [77] else [], fun _ => [], fun _ => []⟩
+
+/-- A Pedersen record at 1, a bitwise record of 12 and 10 at 4, and a price pointer at 10 to a table at 11. -/
+def segments : Array Felt := #[0, 3, 4, 77, 12, 10, 8, 6, 14, 0, 11, 4050, 583, 4085, 491, 230, 604, 3334]
+
+/-- The honest records are served. A run that used no record has nothing to show. -/
+theorem honest_records : servedOk known .pedersen (solid segments) 1 4 = true ∧
+    servedOk known .bitwise (solid segments) 4 9 = true ∧
+    servedOk known .pedersen (solid segments) 4 4 = true := by decide +kernel
+
+/-- **Another hash is refused by the rule itself**, not only by its computed form. -/
+theorem wrong_hash : ¬ Served known .pedersen (solid (segments.set! 3 78)) 1 4 := fun h => by
+  have one := h 1 (by decide +kernel) (by decide +kernel) 0 Nat.one_pos [3, 4] [78]
+    ⟨rfl, rfl, 1, 0, by decide, by decide +kernel, by simp only [Heap.Cells]; decide +kernel,
+      by simp only [Heap.Cells]; decide +kernel⟩
+  exact absurd one (by decide +kernel)
+
+/-- Another input and other bits are refused too. -/
+theorem wrong_records : (∀ a ∈ [1, 2, 3], servedOk known .pedersen (solid (segments.set! a 5)) 1 4 = false) ∧
+    ∀ a ∈ [4, 5, 6, 7, 8], servedOk known .bitwise (solid (segments.set! a 5)) 4 9 = false := by decide +kernel
+
+/-- The rule for prices holds for the pinned table and for no table with another word. -/
+theorem price_words : PriceTable ⟨solid segments, 9⟩ ∧
+    ∀ s < prices.length, ¬ PriceTable ⟨solid (segments.set! (11 + s) 1), 9⟩ := by
+  unfold PriceTable; decide +kernel
+
 /-! ## Typing -/
+
+/-- `ContractAddress` promises a range in ordinary programs. In a contract it is a cell like any other. -/
+theorem address_shape : let p : Sierra :=
+      { types := [(0, ⟨"ContractAddress", []⟩)], libfuncs := [], stmts := #[], funcs := [], sizes := [(0, ⟨1, false⟩)] }
+    AutomaticSafe.shape p 0 unbounded = some (.cells 1) ∧ AutomaticSafe.shape p 0 ≠ some (.cells 1) := by
+  decide +kernel
 
 /-- `refund` accepts a counter without a bound. The rule for `withdraw_gas` does not, so a contract
 that withdraws gas after a system call is refused. -/

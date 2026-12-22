@@ -1,9 +1,13 @@
-"""Check the class theorem on a small contract with storage, events and execution information.
+"""Check the class theorem on two small contracts, and optionally on contracts of a user.
 
-The contract is compiled from source by the pinned upstream front end, and from Sierra to CASM by hc
+`ledger` has storage, events and execution information. `balances` adds storage maps, hashes, bit
+operations and builtin prices. Each is compiled from source by the pinned upstream front end, and from Sierra to CASM by hc
 with both backends. tools/check_contract_class.lean then runs `Starknet.certify`, which must accept
 the class and refuse every changed one. It also replays finished runs of the testing host of
 cairo-lang-runner 2.22.0, so that the premises of the theorem are met at frames with gas.
+
+With `--class` the check reports on contract class artifacts instead, entry point by entry point. A
+refusal is then a result and not an error. `--scenario` also replays finished runs of a class.
 """
 import argparse
 from concurrent.futures import ThreadPoolExecutor
@@ -24,9 +28,11 @@ FOLDER = ROOT / "conformance/contract-class"
 UNIT = FOLDER / "ledger.cairo"
 # Contracts outside the theorem, and what the check must say.
 OUTSIDE = (("loop_after_call", r"HOST-TYPE: .*withdraw_gas on a counter that came back from a system call"),
-           ("keccak", r"HOST-CLASS: a system call that the host model does not have"))
+           ("keccak", r"HOST-CLASS: a system call that the host model does not have"),
+           ("wide_mask", r"HOST-TYPE: .*incorrect inputs for struct_construct"))
 GAS = 10_000_000
 NAMES = ("total", "add", "who")
+MOVES = ("balance_of", "transfer", "digest", "mask")
 
 
 def put(path, value):
@@ -44,7 +50,7 @@ def compile_class(args, source, work):
     """The files of one class, and its entry points as (selector, function, offset)."""
     work.mkdir()
     artifact, compiled, parts = work / "class.json", work / "compiled.json", work / "parts"
-    artifact.write_text(call(args.runner, "class", source))
+    artifact.write_text(call(args.runner, "class", source) if source.suffix == ".cairo" else source.read_text())
     call(args.oracle, "class-casm", artifact, "-o", compiled)
     call(args.oracle, "class-inputs", artifact, "-o", parts)
     sierra, entries = parts / "input.sierra.json", parts / "input.entries.json"
@@ -127,13 +133,13 @@ def forged_class(job, work):
     return out
 
 
-def runs(args, artifact, job, work):
-    """Finished runs of every entry point, also with too little gas and with wrong calldata."""
-    selectors = dict(zip(NAMES, json.loads(call(args.runner, "selectors", *NAMES)), strict=True))
+def runs(args, artifact, job, work, plan):
+    """Finished runs of a class, one after another on the same state."""
+    names = sorted({n for n, _, _ in plan} - {"constructor"})
+    selectors = dict(zip(names, json.loads(call(args.runner, "selectors", *names)), strict=True))
     table = {r[0]: r for r in job["external"]}
-    table["constructor"] = job["constructor"][0]
-    plan = [("constructor", [7], GAS), ("total", [], GAS), ("add", [35], GAS), ("who", [], GAS), ("total", [], GAS),
-            ("add", [], GAS), ("total", [1], GAS), ("add", [5], 25_000), ("who", [], 10_500)]
+    if job["constructor"]:
+        table["constructor"] = job["constructor"][0]
     steps = [dict(address="77", caller="12", entry=selectors.get(n, n), calldata=strings(d), gas=g, memory=True) for n, d, g in plan]
     spec = dict(tx={}, blocks=[], steps=steps, watch=dict(addresses=["77"], keys=[]))
     # An entry point is only a name here. No contract is called, so the class table stays empty.
@@ -141,11 +147,48 @@ def runs(args, artifact, job, work):
     seen = json.loads(call(args.runner, "run", artifact, path))[0]["steps"]
     out = []
     for (name, data, gas), step, row in zip(plan, steps, seen, strict=True):
-        _, function, offset = table[step["entry"]]
+        selector, function, offset = table[step["entry"]]
         kind = "constructor" if name == "constructor" else "external"
         out.append((f"{name}({', '.join(map(str, data))}) with gas {gas}", dict(
-            job, run=dict(row, kind=kind, function=function, offset=offset, caller="12", address="77", calldata=strings(data), gas=str(gas)))))
+            job, run=dict(row, kind=kind, selector=selector, function=function, offset=offset, caller="12", address="77", calldata=strings(data), gas=str(gas)))))
     return out, seen
+
+
+def native():
+    """The shared libraries of the specification and the checker, in load order."""
+    out = [p for part in ("spec", "checker") for p in sorted((ROOT / part / ".lake/build/lib").glob("libHairyCairo*"))
+           if p.suffix in (".dylib", ".so")]
+    require(len(out) == 2, "expected two native libraries")
+    return out
+
+
+def report(args, work):
+    """What the check says about each entry point of the given classes, and about runs of them."""
+    jobs, artifacts = [], []
+    for k, path in enumerate(args.classes):
+        try:
+            job, artifact = compile_class(args, path, work / f"class{k}")
+        except ValueError as error:
+            print(json.dumps(dict(name=str(path), ok=False, reason=str(error))), flush=True)
+            continue
+        jobs.append((str(path), dict(job, each=True)))
+        artifacts.append(artifact)
+    rows = lean(jobs, work, "each")
+    for name, row in rows:
+        print(json.dumps(dict(row, name=name)), flush=True)
+    if args.scenario:
+        plan = [(n, [int(x) for x in data], gas) for n, data, gas in json.loads(args.scenario.read_text())]
+        refused = {(e["kind"], e["selector"]) for e in rows[0][1]["entries"] if e["reason"]}
+        job = {k: v for k, v in jobs[0][1].items() if k != "each"}
+        replays, seen = runs(args, artifacts[0], job, work, plan)
+        # An entry point outside the theorem still runs, because later runs need its writes.
+        inside = [(n, j) for n, j in replays if (j["run"]["kind"], j["run"]["selector"]) not in refused]
+        for name, _ in [r for r in replays if r not in inside]:
+            print(f"run {name}: the entry point is refused, so no claim", flush=True)
+        endings = {n: row["ending"] for (n, _), row in zip(replays, seen, strict=True)}
+        for name, row in lean(inside, work, "runs"):
+            require(row["ok"], f"run {name}: {row.get('reason')}")
+            print(f"run {name}: {endings[name]}, {json.dumps(row)}", flush=True)
 
 
 def lean(jobs, work, name):
@@ -154,7 +197,9 @@ def lean(jobs, work, name):
 
     def part(k):
         path = put(work / f"{name}{k}.json", [j for _, j in jobs[k::width]])
-        done = subprocess.run(["lake", "env", "lean", "--run", ROOT / "tools/check_contract_class.lean", path], cwd=ROOT / "checker",
+        # The native library only makes the interpreter faster.
+        done = subprocess.run(["lake", "env", "lean", *(f"--load-dynlib={x}" for x in native()), "--run",
+                               ROOT / "tools/check_contract_class.lean", path], cwd=ROOT / "checker",
                               text=True, stdout=subprocess.PIPE, stderr=subprocess.STDOUT)
         require(done.returncode == 0, f"Lean failed: {done.stdout[-800:]}")
         rows = [json.loads(line) for line in done.stdout.splitlines()]
@@ -167,6 +212,31 @@ def lean(jobs, work, name):
     return [(n, r) for (n, _), r in zip(jobs, out, strict=True)]
 
 
+def hashed(args, work):
+    """The class with maps and hashes. Its runs must meet the rules for builtins and prices, and a lie
+    about a hash that the code cannot see must be refused by the rule for the segment."""
+    job, artifact = compile_class(args, FOLDER / "balances.cairo", work / "balances")
+    (_, row), = lean([("balances", dict(job, each=True))], work, "balances")
+    require(row["ok"], f"balances is refused: {row.get('reason')}")
+    bad = [e for e in row["entries"] if e["reason"]]
+    require(not bad and not row["together"] and len(row["entries"]) == len(MOVES) + 1, f"balances: {bad} {row['together']}")
+    require(row["charged"] and set(row["segments"]) == {"Pedersen", "Poseidon", "Bitwise"}, f"balances does not test the rules: {row}")
+    print(f"certified: balances, {len(row['entries'])} entry points, segments {', '.join(row['segments'])}", flush=True)
+    owner, other = 12, 99
+    plan = [("constructor", [1000, 0, owner], GAS), ("transfer", [other, 30, 0], GAS), ("balance_of", [other], GAS),
+            ("balance_of", [owner], GAS), ("transfer", [other, 5000, 0], GAS), ("digest", [3, 4], GAS), ("mask", [12, 10], GAS)]
+    jobs, seen = runs(args, artifact, job, work, plan)
+    require([r["ending"] for r in seen] == ["returned"] * 4 + ["panicked"] + ["returned"] * 2, "another ending")
+    require([seen[k]["data"] for k in (1, 2, 3, 6)] == [["1"], ["30", "0"], ["970", "0"], ["8", "6", "14"]], "another result")
+    rows = lean(jobs, work, "balances-runs")
+    for name, row in rows:
+        require(row["ok"], f"run {name}: {row.get('reason')}")
+        print(f"run {name}: {row['calls']} calls, {row['pedersen']} Pedersen, {row['poseidon']} Poseidon and {row['bitwise']} bitwise records; "
+              f"{row['poisoned']} changed record and price cells refused", flush=True)
+    for key in ("pedersen", "poseidon", "bitwise", "prices", "lies"):
+        require(any(row[key] for _, row in rows), f"no run tests {key}")
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     release = ROOT / "rs/target/release"
@@ -174,14 +244,20 @@ def main():
     parser.add_argument("--oracle", type=Path, default=release / "hc-oracle")
     parser.add_argument("--runner", type=Path, default=ROOT / "build/runners/release/host-run")
     parser.add_argument("--hs", type=Path, required=True, help="the independent backend")
+    parser.add_argument("--class", dest="classes", type=Path, nargs="+", help="report on these class artifacts or sources")
+    parser.add_argument("--scenario", type=Path, help="with one --class: [[entry point, [calldata], gas], ...]")
     parser.add_argument("--every-word", action="store_true", help="change every word of the code, not a sample")
     args = parser.parse_args()
     os.environ.setdefault("HC_CORELIB", str(Path.home() / ".cache/hairy-cairo/cairo-2.22.0/corelib/src"))
     os.environ.update(HC_HS=str(args.hs.resolve()), HC_CHECK=str(ROOT / "checker/.lake/build/bin/hc-check"),
                       HC_ORACLE=str(args.oracle))
-    subprocess.run(["lake", "build", "--wfail", "HairyCairoChecker.Starknet.Witness"], cwd=ROOT / "checker", check=True)
+    subprocess.run(["lake", "build", "--wfail", "HairyCairoChecker:shared"], cwd=ROOT / "checker", check=True)
     with tempfile.TemporaryDirectory() as folder:
         work = Path(folder)
+        if args.classes:
+            require(not args.scenario or len(args.classes) == 1, "a scenario belongs to one class")
+            report(args, work)
+            return
         job, artifact = compile_class(args, UNIT, work / "ledger")
         job["listing"] = str(work / "ledger.sierra")
         Path(job["listing"]).write_text(call(args.hc, "sierra-text", job["sierra"]))
@@ -195,13 +271,17 @@ def main():
             require(not row["ok"] and re.match(reason, row["reason"]), f"{name}: expected {reason!r}, got {row}")
             print(f"outside the theorem: {name}: {row['reason']}", flush=True)
         # Runs before forgeries: they show that the theorem is not about nothing.
-        jobs, seen = runs(args, artifact, job, work)
+        # Too little gas and wrong calldata are runs too.
+        plan = [("constructor", [7], GAS), ("total", [], GAS), ("add", [35], GAS), ("who", [], GAS), ("total", [], GAS),
+                ("add", [], GAS), ("total", [1], GAS), ("add", [5], 25_000), ("who", [], 10_500)]
+        jobs, seen = runs(args, artifact, job, work, plan)
         met = {c[0] for row in seen for c in row["calls"]}
         require(met >= {"StorageRead", "StorageWrite", "EmitEvent", "GetExecutionInfo"}, "a system call is not exercised")
         require({row["ending"] for row in seen} == {"returned", "panicked"}, "an ending is not exercised")
         for name, row in lean(jobs, work, "runs"):
             require(row["ok"], f"run {name}: {row.get('reason')}")
             print(f"run {name}: {row['calls']} calls, changed cells: {row['refused']} refused, {row['other']} seen as other calls", flush=True)
+        hashed(args, work)
         forged = forged_class(job, work) + forged_code(job, work, 1 if args.every_word else 12)
         reasons = {}
         for name, row in lean(forged, work, "forged"):

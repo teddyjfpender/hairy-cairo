@@ -37,40 +37,55 @@ private def alternatives (count size : Nat) : Nat → List Shape → Shape
   | _, [] => .none
   | k, s :: ss => .alt (tag count k) (size - s.size) s (alternatives count size (k + 1) ss)
 
-private def decode (p : Sierra) : Nat → Nat → Nat → Option Shape
+/-- Whether a value of this type contains one of these types, without following pointers. -/
+def mentions (p : Sierra) (raw : List String) : Nat → Nat → Bool
+  | 0, _ => false
+  | depth + 1, n => match p.types.lookup n with
+    | none => false
+    | some d => raw.contains d.generic || (match d.generic with
+      | "Snapshot" => (d.args.head?.bind typeArg).any (mentions p raw depth)
+      | "Struct" | "Enum" => ((Automatic.members d d.generic).getD []).any (mentions p raw depth)
+      | _ => false)
+
+/-- Cells of the types in `raw` have no known range. -/
+private def decode (p : Sierra) (raw : List String) : Nat → Nat → Nat → Option Shape
   | 0, _, _ => none
   | depth + 1, budget, n => do
     guard (budget > 0)
     let d ← p.types.lookup n
     if d.generic == "GasBuiltin" && d.args.isEmpty then return .gas 0
-    if let some t := Automatic.domain p n then return .ty t
+    if raw.contains d.generic then return .cells (← p.typeSize n)
+    let exact := raw.isEmpty || !mentions p raw 64 n
+    if let some t := (if exact then Automatic.domain p n else none) then return .ty t
     if let some k := Automatic.orderedRange p n then return .ty (.orderedRange n k)
     if Automatic.productToken p == some n then return .ty (.product n)
     let size ← p.typeSize n
     if opaqueTypes.contains d.generic then return .cells size
     let s ← match d.generic, d.args with
-      | "Snapshot", [a] => decode p depth (budget - 1) (← typeArg a)
+      | "Snapshot", [a] => decode p raw depth (budget - 1) (← typeArg a)
       | "Struct", _ => do
         let ids ← Automatic.members d "Struct"
         guard (ids.length ≤ budget)
-        return row (← ids.mapM (decode p depth (budget / ids.length)))
+        return row (← ids.mapM (decode p raw depth (budget / ids.length)))
       | "Enum", _ => do
         let ids ← Automatic.members d "Enum"
         guard (ids.length ≤ budget)
-        let ss ← ids.mapM (decode p depth (budget / ids.length))
+        let ss ← ids.mapM (decode p raw depth (budget / ids.length))
         return alternatives ss.length ((ss.map Shape.size).foldl max 0) 0 ss
       | _, _ => none
     guard (s.uniform && (s == .none || s.size == size))
     return s
 
-/-- The declared shape of a type. A gas counter has no slack of its own. -/
-def shape (p : Sierra) (n : Nat) : Option Shape := decode p 64 4096 n
+/-- The declared shape of a type. A gas counter has no slack of its own. Types in `raw` promise no range.
+The release check has no such types. -/
+def shape (p : Sierra) (n : Nat) (raw : List String := []) : Option Shape := decode p raw 64 4096 n
 
 /-- Shapes of the parameters. -/
-def inputs (p : Sierra) (f : SFunc) : Option (List Shape) := (f.params.map (·.2)).mapM (shape p)
+def inputs (p : Sierra) (f : SFunc) (raw : List String := []) : Option (List Shape) :=
+  (f.params.map (·.2)).mapM (shape p · raw)
 
 /-- Shapes of the results. -/
-def outputs (p : Sierra) (f : SFunc) : Option (List Shape) := f.rets.mapM (shape p)
+def outputs (p : Sierra) (f : SFunc) (raw : List String := []) : Option (List Shape) := f.rets.mapM (shape p · raw)
 
 /-- Short text for a refusal. `raw` cells have no known range. -/
 private def brief : Shape → String
@@ -88,7 +103,8 @@ private def operands (ss : List Shape) : String := "; ".intercalate (ss.map brie
 
 /-! ## Rule selection from the actual shapes -/
 
-private def target (p : Sierra) (d : Decl) : Option Shape := do shape p (← typeArg (← d.args.head?))
+private def target (p : Sierra) (raw : List String) (d : Decl) : Option Shape := do
+  shape p (← typeArg (← d.args.head?)) raw
 
 /-- A match through a value that cannot exist. -/
 private def never (sem : ExecSem) : SRule sem where
@@ -115,7 +131,7 @@ private def constantZero (z o : Shape) : Option (PLift (z.Only 0 ∧ o.Only 1)) 
 
 /-- Rules that read the actual shapes, tried in order. The first one whose
 operands fit is used. -/
-def rules (p : Sierra) (d : Decl) : (op : Impl) → List Shape → List (SRule op.sem)
+def rules (p : Sierra) (d : Decl) (raw : List String) : (op : Impl) → List Shape → List (SRule op.sem)
   | .storeTemp, [s] | .rename, [s] => [move s]
   | .dup, [s] =>
     if d.generic == "get_available_gas" then
@@ -126,19 +142,19 @@ def rules (p : Sierra) (d : Decl) : (op : Impl) → List Shape → List (SRule o
   | .allocLocal _ n, _ => [reserve n]
   | .storeLocal, [_, s] => if u : s.uniform then [store s u] else []
   | .structConstruct, ss =>
-    match target p d with | some (.ty _) => [] | _ => [Safe.pack ss]
+    match target p raw d with | some (.ty _) => [] | _ => [Safe.pack ss]
   | .structDeconstruct sizes, [s] =>
     let from' := fun (o : Option (List Shape)) => match o with
       | some ss => if h : ss.map Shape.size = sizes ∧ ss.all Shape.uniform then
           [(h.1 ▸ Safe.unpack ss h.2 : SRule (fun _ => Sierra.structDeconstruct sizes))] else []
       | none => []
-    from' (unrow s) ++ from' ((target p d).bind unrow)
+    from' (unrow s) ++ from' ((target p raw d).bind unrow)
   | .constCells ks, [] =>
-    match (d.args.head?.bind typeArg).bind (p.types.lookup ·) |>.bind (target p) with
+    match (d.args.head?.bind typeArg).bind (p.types.lookup ·) |>.bind (target p raw) with
     | some s => if h : s.holds (ks.map Felt.ofInt) then [Safe.literal ks s h] else []
     | none => []
   | .enumInit k pad, [x] =>
-    match target p d with
+    match target p raw d with
     | some e => if h : e.accepts (Felt.ofInt k) pad x then [inject k pad x e h] else []
     | none => []
   | .enumMatch _ a b, ss => matching (two_selects a b) ss
@@ -152,7 +168,7 @@ def rules (p : Sierra) (d : Decl) : (op : Impl) → List Shape → List (SRule o
   | .enumV2 false (a :: b :: c :: rest) _, ss =>
     matching (many_selects ((a :: b :: c :: rest).foldl max 0) (a :: b :: c :: rest) (by simp)) ss
   | .indexEnum n, [.ty t] =>
-    match target p d with
+    match target p raw d with
     | some e =>
       if h : indexes n t ∧ (List.range n).all (fun k => e.holds [tag n k]) then
         [index n t e (indexes_small h.1) h.2] else []
@@ -262,7 +278,7 @@ def useAt (p : Sierra) (md : Meta) (i : Nat) (T : Refine.Env Shape) (d : Decl) {
         (first ss rs).map fun ⟨r, fits⟩ =>
           (⟨_, _, _, ss, r, Automatic.ordinary src h.2 h.1, hg, fits⟩ : Use (strictMeaning p md) i T)
       else none
-    match own (rules p d op ss) with
+    match own (rules p d [] op ss) with
     | some u => .ok u
     | none =>
       let typed : Except String (Use (strictMeaning p md) i T) := Automatic.applyStep d src fun step code =>

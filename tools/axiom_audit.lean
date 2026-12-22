@@ -203,3 +203,6 @@ explicitly so that its axioms appear in the log next to the totals. -/
 #print axioms HairyCairoChecker.V1.Starknet.typed_door
 #print axioms HairyCairoChecker.V1.Starknet.certify
 #print axioms HairyCairoChecker.V1.Starknet.answered
+#print axioms HairyCairoChecker.V1.Starknet.answers
+#print axioms HairyCairoChecker.V1.Starknet.chargedWithdraw
+#print axioms HairyCairoChecker.V1.Starknet.ClassControls.wrong_hash

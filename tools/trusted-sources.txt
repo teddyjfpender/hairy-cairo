@@ -255,10 +255,12 @@ checker/HairyCairoChecker/Target Advise Artifact Contain ContainControls Joined 
 # their CASM (definitions source, platform, callArgs, outcomeOf). They are to be reviewed. The platform
 # states these facts about every accepted run, as rules or public cells and not as axioms: field
 # addresses (FieldMemory, as spec/HairyCairoSpec/Refine/Recorded), the range-check segment (RcAir, as
-# air.range_check), RET after the code (as starknet_os.program_tail) and a trace below the bound of
-# Accepts.short. See docs/spec/24-starknet-host.md, section 24.8. No receipt and no release gate reads
+# air.range_check), the other builtin segments (Served in Builtins, as air.pedersen, air.poseidon,
+# air.bitwise, air.ec_op and air.range_check96, for functions F that the claim names), the price table
+# (PriceTable in Given: the exact prices of the 2.22.0 runner, so more than runtime.builtin_costs), RET
+# after the code (as starknet_os.program_tail) and a trace below the bound of Accepts.short. See docs/spec/24-starknet-host.md, section 24.8. No receipt and no release gate reads
 # Certified.sound, so the opt-in policies keep their defaults. ClassControls is test data.
-checker/HairyCairoChecker/Starknet Bounded Check Class ClassControls Events Sound Tail Thread Typing Witness
+checker/HairyCairoChecker/Starknet Bounded Builtins Check Class ClassControls Events Given Sound Tail Thread Typing Witness
 
 # Excluded from the headline size only. These modules remain in the axiom
 # review and in the unrestricted total, including embedded implementation code.

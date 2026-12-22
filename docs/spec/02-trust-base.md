@@ -435,8 +435,11 @@ definition that a reader must accept: a claim about it says nothing about a sequ
 differently (section 24.6).
 
 `Starknet.Certified.sound` relates accepted runs of a contract class to its Sierra program. Its
-platform states field addresses, `air.range_check` and `starknet_os.program_tail` as rules, and takes
-the host contract `starknet cap` as a premise (section 24.8). The opt-in policies keep their defaults, and
+platform states field addresses, `air.range_check` and `starknet_os.program_tail` as rules. If the class
+uses them, it also states the segment contracts `air.pedersen`, `air.poseidon`, `air.bitwise`, `air.ec_op`
+and `air.range_check96` for each entry point, and the price table. The table rule names the exact prices of
+the 2.22.0 runner. This is more than `runtime.builtin_costs`, which only bounds them. The theorem takes the
+host contract `starknet cap` as a premise (section 24.8). The opt-in policies keep their defaults, and
 no receipt reads this theorem.
 
 The end-to-end platform `direct` states clause (1) again as

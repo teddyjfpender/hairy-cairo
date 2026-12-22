@@ -14,7 +14,12 @@ use cairo_vm::vm::errors::vm_errors::VirtualMachineError;
 use cairo_vm::vm::runners::cairo_runner::{ResourceTracker, RunResources};
 use cairo_vm::vm::vm_core::VirtualMachine;
 use num_bigint::{BigInt, Sign};
-use std::{any::Any, collections::HashMap, sync::Arc};
+use starknet_types_core::hash::Poseidon;
+use std::{
+    any::Any,
+    collections::{BTreeSet, HashMap},
+    sync::Arc,
+};
 
 /// Arguments and results of the recorded system calls: `f` a word, `s` a span, `i` execution info.
 const LAYOUTS: [(&str, &str, &str); 12] = [
@@ -316,7 +321,7 @@ impl StarknetHintProcessor for Recorder<'_> {
 
 /// Run a function with upstream's entry code, exactly as a call from a contract does. With `span` its
 /// result is the list that it points to, which is the case for every contract entry. The memory of the
-/// run comes last, with null for cells that were not written.
+/// run comes last. Cells that were not written are empty.
 pub fn entry(
     runner: &SierraCasmRunner,
     f: &Function,
@@ -324,7 +329,7 @@ pub fn entry(
     gas: usize,
     state: StarknetState,
     span: bool,
-) -> Result<(Value, StarknetState, Value)> {
+) -> Result<(Value, StarknetState, Vec<Option<Felt>>)> {
     let (inner, ctx) = runner.prepare_starknet_context(f, args, Some(gas), state)?;
     let mut recorder = Recorder { inner, events: vec![] };
     let run = runner.run_function_with_prepared_starknet_context(f, &mut recorder, ctx)?;
@@ -342,8 +347,60 @@ pub fn entry(
     let left = run.gas_counter.context("no gas counter")?.to_string();
     let row =
         json!({ "calls": recorder.events, "ending": ending, "data": words(&data), "left": left });
-    let memory = json!(run.memory.iter().map(|c| c.map(|v| v.to_string())).collect::<Vec<_>>());
-    Ok((row, run.starknet_state, memory))
+    Ok((row, run.starknet_state, run.memory))
+}
+
+fn permuted(x: &[Felt]) -> Vec<Felt> {
+    let mut state = [x[0], x[1], x[2]];
+    Poseidon::hades_permutation(&mut state);
+    state.to_vec()
+}
+
+fn bits(x: &[Felt]) -> Vec<Felt> {
+    let (a, b) = (x[0].to_biguint(), x[1].to_biguint());
+    [&a & &b, &a ^ &b, &a | &b].map(Felt::from).to_vec()
+}
+
+/// Write the results that a program did not read. The VM leaves such cells empty and a proof has them.
+/// A record is completed only if a result that was read agrees with it. The end of the last record of a
+/// segment is lost, because the VM starts the next segment there.
+pub fn complete(memory: &mut [Option<Felt>]) {
+    for (inputs, f) in [(3, permuted as fn(&[Felt]) -> Vec<Felt>), (2, bits)] {
+        for at in 0..memory.len().saturating_sub(inputs + 2) {
+            let (x, y) = memory[at..at + inputs + 3].split_at(inputs);
+            if y.iter().all(Option::is_some) || y.iter().all(Option::is_none) {
+                continue;
+            }
+            let Some(x) = x.iter().copied().collect::<Option<Vec<_>>>() else {
+                continue;
+            };
+            let z = f(&x);
+            if y.iter().zip(&z).all(|(a, b)| a.is_none_or(|a| a == *b)) {
+                memory[at + inputs..at + inputs + 3]
+                    .copy_from_slice(&z.into_iter().map(Some).collect::<Vec<_>>());
+            }
+        }
+    }
+}
+
+/// Every place of a memory where a hash follows its inputs. The hash is computed here again, so each row
+/// is true whatever the memory holds.
+pub fn hashes(memory: &[Option<Felt>]) -> Value {
+    let window = |w: &[Option<Felt>]| w.iter().copied().collect::<Option<Vec<Felt>>>();
+    let (mut pedersen, mut poseidon) = (BTreeSet::new(), BTreeSet::new());
+    for w in memory.windows(3).filter_map(window) {
+        // Results are large. This leaves out most of the memory before a hash is computed.
+        if w[2] > Felt::from(u128::MAX) && Pedersen::hash(&w[0], &w[1]) == w[2] {
+            pedersen.insert(w);
+        }
+    }
+    for w in memory.windows(6).filter_map(window) {
+        if w[3..].iter().any(|x| *x > Felt::from(u128::MAX)) && permuted(&w[..3]) == w[3..] {
+            poseidon.insert(w);
+        }
+    }
+    let table = |t: BTreeSet<Vec<Felt>>| t.iter().map(|w| words(w)).collect::<Vec<_>>();
+    json!({ "pedersen": table(pedersen), "poseidon": table(poseidon) })
 }
 
 /// The final state, as far as upstream shows it: cells, classes, events and messages by contract.

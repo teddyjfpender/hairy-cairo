@@ -8,8 +8,8 @@ deployments, gas and rollback, as in the testing host of `cairo-lang-runner` 2.2
 
 **Status.** The host is defined, meets every requirement of the linking theorem, and agrees with the
 runner on all recorded and generated runs of section 24.5, apart from one pinned difference. A checker relates compiled contract classes to it (section 24.8). It
-accepts one small contract, and refuses the pinned OpenZeppelin ERC20 for a stated reason. No receipt or
-release count uses the host. It models the test host, not a sequencer.
+accepts `transfer` and 15 more of the 19 entry points of an OpenZeppelin ERC20 class, and refuses the other
+three for a stated reason. No receipt or release count uses the host. It models the test host, not a sequencer.
 
 ## 24.1 Definitions
 
@@ -164,9 +164,15 @@ The live run of the ERC20 calls needs `--erc20` with the class file whose SHA-25
 `Starknet.certify` takes a Sierra program, its CASM, the certificate, the cost table and the entry
 points of both classes. If it accepts, Lean has a proof of `Certified`, and `Certified.sound` applies:
 
-> Take any frame, any placement and any memory that a prover commits to. If the replies in the memory
-> keep the contract `starknet cap`, then the Sierra program has an execution with the same system
-> calls in the same order, with the same gas, arguments and replies, and with the same outcome.
+> Take any hash functions `F`, any frame, any placement and any memory that a prover commits to. If the
+> platform accepts the memory for `F`, and the replies in it keep the contract `starknet cap`, then the
+> Sierra program has an execution in which builtins compute `F`, with the same system calls in the same
+> order, with the same gas, arguments and replies, and with the same outcome.
+
+The functions matter. The Sierra relation of `pedersen` only says that three cells form a record. An
+earlier version of this theorem left the third cell open on both sides, so it allowed any address for an
+entry of a storage map. Now both sides name `F`, and a class whose program leaves a result open in any
+other way (dictionaries, circuits, unchecked witnesses) is refused.
 
 Nothing in the proof is about one contract. The code is in
 [`checker/HairyCairoChecker/Starknet/`](../../checker/HairyCairoChecker/Starknet/).
@@ -177,7 +183,9 @@ Nothing in the proof is about one contract. The code is in
 | `Thread`, `Events` | `threadOk` checks that every system call uses the System pointer of the one before, through branches, calls, loops and recursion. `sameTrace`: then Sierra and CASM show one trace. |
 | `Bounded` | The length of the run bounds the number of calls, so the records cannot wrap around the field. This is proved and not assumed. |
 | `Tail` | The code may call the word after the bytecode, which `redeposit_gas` and `withdraw_gas` with builtin prices do. |
-| `Typing` | `typed_door`: no calldata, gas amount or reply makes an invocation ill-typed. |
+| `Builtins` | `answers`: every use of a builtin got the function in `F`. The argument is the one for system calls, with one linear pointer for each segment. |
+| `Given` | Typing under a premise about memory. `chargedWithdraw` types `withdraw_gas` with builtin prices, given the price table. |
+| `Typing` | `typed_door`: no calldata, gas amount or reply makes an invocation ill-typed. Addresses and class hashes promise no range here, because the host writes them and no libfunc asks for the range. |
 | `Class`, `Sound` | Contract classes, the platform that runs them, and the theorem. `Certified.soundOnly` is its form for `linked_sound`. |
 | `Check` | The decision, with a printed reason for each refusal. |
 | `Witness` | `answered`: a finished run, checked against every rule of the platform. |
@@ -191,14 +199,24 @@ states these facts about an accepted run:
 - The range-check segment is good (`RcAir`, the contract `air.range_check`). For contract entries this
   also needs the operating system to chain the pointers. That argument is informal and awaits human
   review ([chapter 2](02-trust-base.md)).
+- Each builtin segment that the entry point receives computes its function between the pointer that went
+  in and the one that came out (`BuiltinAir`: the contracts `air.pedersen`, `air.poseidon`, `air.bitwise`,
+  `air.ec_op` and `air.range_check96`). `F` names the hash and curve functions. That `F.pedersen` is the
+  Pedersen hash is not proved.
+- If the class charges for builtins, the price table has the seven prices of the 2.22.0 runner
+  (`PriceTable`). This is more than `runtime.builtin_costs`, which only bounds them. With other prices,
+  another proof is needed.
 - The word after the code is `ret` (the contract `starknet_os.program_tail`).
 - `fp + n * 2^16 < 2^64` for a run of `n` steps.
 - Code, frame, arguments and calldata are public cells.
 
-These are premises of a theorem and no axioms. The two named contracts stay off in the release gate.
+The informal argument for chained pointers is needed for the other segments as well as for range checks.
+These are premises of a theorem and no axioms. The named contracts stay off in the release gate.
 
 ### What it does not say
 
+- Anything about Cairo source. The claim starts at Sierra. The front end is not covered.
+- That a called contract, a deployment or L1 handler does anything. Calls are system calls with a reply.
 - That an accepted run exists. The claim is `SoundOnly` and not `Correct`. `shown_covered` proves that its
   restricted domain loses no accepted run. For frames with gas only finished runs show that the domain
   is not empty, one by one.
@@ -210,17 +228,23 @@ These are premises of a theorem and no axioms. The two named contracts stay off 
 | Reason | Example |
 | --- | --- |
 | `withdraw_gas` on a counter that came back from a system call. Nothing in the proof system bounds that word, and `withdraw_gas` needs a bound. | A loop that writes storage |
-| `withdraw_gas` with builtin prices, which has no typing rule yet | The pinned OpenZeppelin ERC20, which uses Pedersen |
-| A system call that the host does not have | `keccak_syscall` |
+| A small integer that comes from memory, such as a block time or the result of a bit operation, where a libfunc needs its range | `(a & b, a \| b)` as a pair of `u128` |
+| A system call that the host does not have, anywhere in the class | `keccak_syscall` |
+| A result that Sierra leaves open, anywhere in the class | `Felt252Dict`, circuits |
 
-The host contract does say that gas does not grow. So a future typing rule can use it for the first
-reason, and must then state it as a premise.
+The host contract says that gas does not grow, and the segment rule bounds the bits. Both speak about the
+records of a finished run. An ill-typed invocation is a point where the Sierra program is stuck, and
+nothing is known there about the rest of the run. So neither can be used for typing. A way out is a
+relation for `withdraw_gas` that is defined for every counter: then the program is never stuck there, all
+records are found, and the host contract bounds them. That changes a libfunc relation and its proof.
 
 ### Test
 
 `make test-contract-class` compiles
 [`ledger.cairo`](../../conformance/contract-class/ledger.cairo) from Sierra with both backends. The contract
-uses storage, an event and execution information. The test
+uses storage, an event and execution information. A second contract,
+[`balances.cairo`](../../conformance/contract-class/balances.cairo), adds storage maps, Pedersen, Poseidon, bit
+operations and builtin prices. The test
 
 - certifies its four entry points;
 - replays nine finished runs of the 2.22.0 runner through `answered`. They include panics, too little gas
@@ -228,9 +252,20 @@ uses storage, an event and execution information. The test
   a first frame, so the entry point is listed under 0 there;
 - changes every cell of the system call records of these runs in two ways. The run must be refused or
   show other calls;
+- replays seven runs of the second contract. The table for `F` holds hashes that the test computes again. Every
+  changed cell of a builtin record and every changed price must be refused;
+- replaces a hash by another value everywhere in memory. The code runs to its end, and the rule for the
+  segment must be what refuses the run;
 - changes selectors, storage addresses, operands, immediates, entry points, the Sierra program and the
   cost table. Every change must be refused. `--every-word` changes every word of the code;
-- requires the first and the last refusal of the table above.
+- requires the first three refusals of the table above.
 
 [`ClassControls.lean`](../../checker/HairyCairoChecker/Starknet/ClassControls.lean) has the controls
-inside Lean: wrong selector, address, gas, event data and end pointer, and the failure flag 2.
+inside Lean: wrong selector, address, gas, event data and end pointer, the failure flag 2, and wrong
+hashes, bits and prices.
+
+To check a contract class artifact, entry point by entry point, or finished runs of it:
+
+```sh
+python3 -I tools/check_contract_class.py --hs HC_HS --class token.contract_class.json --scenario runs.json
+```

@@ -14,7 +14,8 @@ open HairyCairoSpec HairyCairoSpec.Refine HairyCairoSpec.Starknet
 open HairyCairoSpec.EndToEnd hiding Artifact
 open HairyCairoSpec.Casm
 open HairyCairoSpec.Target (Layout maxGrowth)
-open HairyCairoChecker.V1.Target (Artifact)
+open HairyCairoSpec.Sierra (Heap RunContext)
+open HairyCairoChecker.V1.Target (Artifact widths)
 
 /-! ## Memory -/
 
@@ -99,6 +100,103 @@ theorem airOk_sound {p : Sierra} {f : SFunc} {m : Memory} {s z : Registers} (h :
     simpa using this
   · cases h
 
+private theorem cells_moved {H : Heap} (field : FieldMemory H) : ∀ (xs : List Felt) {a b : Nat},
+    a % PRIME = b % PRIME → H.Cells a xs → (List.range xs.length).mapM (fun k => H (b + k)) = some xs
+  | xs, a, b, same, h => by
+    rw [← h.readFrom]
+    congr 1
+    funext k
+    rw [field (b + k), field (a + k), Nat.add_mod b, Nat.add_mod a, same]
+
+/-- One record of a segment, computed. Records of circuits are not read, so they are refused. -/
+def instanceOk (F : Trust.AirFns) (K : Trust.Kind) (H : Heap) (p : Felt) : Bool :=
+  let go := fun (op : HairyCairoSpec.Sierra.Builtin) (f : List Felt → List Felt) =>
+    match (List.range op.inputs).mapM (fun k => H (p.val + k)),
+      (List.range op.outputs).mapM (fun k => H (p.val + op.inputs + k)) with
+    | some xs, some ys => ys == f xs
+    | _, _ => true
+  match K with
+  | .pedersen => go .pedersen F.pedersen
+  | .poseidon => go .poseidon F.poseidon
+  | .bitwise => go .bitwise HairyCairoSpec.Sierra.bitwiseOutputs
+  | .ecOp => go .ecOp F.ecOp
+  | .rc96 => (H p.val).all fun x => x.val < 2 ^ 96
+  | .addMod | .mulMod => false
+
+private theorem lifted {p base : Felt} {k : Nat} (h : p = base + Felt.ofInt k) :
+    (base.val + k) % PRIME = p.val % PRIME := by
+  subst h
+  rw [Felt.ofInt_natCast, Felt.val_add, Felt.val_ofNat', Nat.add_mod_mod, Nat.mod_mod]
+
+theorem instanceOk_sound {F : Trust.AirFns} {K : Trust.Kind} {H : Heap} {p : Felt} (field : FieldMemory H)
+    (h : instanceOk F K H p = true) : K.Instance F H p := by
+  have go : ∀ (op : HairyCairoSpec.Sierra.Builtin) (f : List Felt → List Felt),
+      (match (List.range op.inputs).mapM (fun k => H (p.val + k)),
+        (List.range op.outputs).mapM (fun k => H (p.val + op.inputs + k)) with
+      | some xs, some ys => ys == f xs
+      | _, _ => true) = true → op.Contract H p f := by
+    intro op f ok xs ys ⟨lx, ly, base, k, _, at_, cx, cy⟩
+    have one := cells_moved field xs (lifted at_) cx
+    have two := cells_moved field ys (b := p.val + op.inputs)
+      (by rw [Nat.add_mod, lifted at_, ← Nat.add_mod]) cy
+    rw [lx] at one
+    rw [ly] at two
+    rw [one, two] at ok
+    simpa using ok
+  cases K
+  case pedersen => exact go _ _ h
+  case poseidon => exact go _ _ h
+  case bitwise => exact go _ _ h
+  case ecOp => exact go _ _ h
+  case rc96 =>
+    intro x ⟨base, k, _, at_, here⟩
+    rw [field, lifted at_, ← field] at here
+    simpa [instanceOk, here] using h
+  all_goals cases h
+
+/-- The records between two pointers, computed. -/
+def servedOk (F : Trust.AirFns) (K : Trust.Kind) (H : Heap) (start stop : Felt) : Bool :=
+  let d := (stop - start).val
+  d % K.width != 0 || (List.range (d / K.width)).all fun j => instanceOk F K H (Trust.Chain K.width start j)
+
+theorem servedOk_sound {F : Trust.AirFns} {K : Trust.Kind} {H : Heap} {start stop : Felt} (field : FieldMemory H)
+    (h : servedOk F K H start stop = true) : Served F K H start stop := by
+  intro c small last j lt
+  have wide : 0 < K.width := by cases K <;> decide
+  have d : (stop - start).val = c * K.width := by
+    have same : start + Felt.ofNat' (c * K.width) - start = Felt.ofNat' (c * K.width) := by grind
+    rw [last, Trust.Chain, same, Felt.val_ofNat', Nat.mod_eq_of_lt small]
+  simp only [servedOk, d, Nat.mul_mod_left, Nat.mul_div_cancel _ wide, bne_self_eq_false, Bool.false_or,
+    List.all_eq_true, List.mem_range] at h
+  exact instanceOk_sound field (h j lt)
+
+/-- Every segment of an entry point, computed. -/
+def builtinOk (F : Trust.AirFns) (p : Sierra) (f : SFunc) (m : Memory) (builtins cells : List Felt) : Bool :=
+  Trust.Kind.all.all fun K => match slot p K (f.params.map Prod.snd), slot p K f.rets with
+    | some k, some r => match builtins[k]?, cells[r]? with
+      | some P, some Q => servedOk F K m P Q
+      | _, _ => true
+    | _, _ => true
+
+theorem builtinOk_sound {F : Trust.AirFns} {p : Sierra} {f : SFunc} {m : Memory} {builtins cells : List Felt}
+    (field : FieldMemory m) (h : builtinOk F p f m builtins cells = true) : BuiltinAir F p f m builtins cells := by
+  intro K k r P Q a b c d
+  have := List.all_eq_true.mp h K K.mem_all
+  rw [a, b] at this
+  simp only [c, d] at this
+  exact servedOk_sound field this
+
+/-- The price table, computed. -/
+def tabledOk (p : Sierra) (md : Meta) (H : RunContext) : Bool :=
+  !charged p md || ((H.heap (H.limit + 1)).isSome &&
+    (List.range prices.length).all fun s => H.heap (H.priceTable.val + s) == some (Felt.ofNat' (prices.getD s 0)))
+
+theorem tabledOk_sound {p : Sierra} {md : Meta} {H : RunContext} (h : tabledOk p md H = true) : Tabled p md H := by
+  intro on
+  simp only [tabledOk, on, Bool.not_true, Bool.false_or, Bool.and_eq_true, List.all_eq_true, List.mem_range,
+    beq_iff_eq] at h
+  exact h
+
 /-- What a reply may be, computed. -/
 def dataOk {cap : Nat} (i : Frame cap) (q : Request) (data : List (List Felt)) : Bool :=
   match decode q, data with
@@ -144,13 +242,13 @@ theorem conformsOk_sound {cap : Nat} {i : Frame cap} : ∀ {t h : Trace Request 
 
 /-! ## Acceptance -/
 
-variable {p : Sierra} {cap : Nat}
+variable {F : Trust.AirFns} {p : Sierra} {cap : Nat}
 
 private def no {α : Type} (why : String) : Except String α := .error s!"HOST-RUN: {why}"
 
 /-- A placement that fits. -/
-def placed (p : Sierra) (b : Class Artifact) (i : Frame cap) (s : Seat) :
-    Except String (PLift ((platform p cap).fits b i s)) :=
+def placed (F : Trust.AirFns) (p : Sierra) (b : Class Artifact) (i : Frame cap) (s : Seat) :
+    Except String (PLift ((platform F p cap).fits b i s)) :=
   match he : b.find i with
   | none => no "no such entry point"
   | some e =>
@@ -171,18 +269,18 @@ def placed (p : Sierra) (b : Class Artifact) (i : Frame cap) (s : Seat) :
         else no "the placement does not fit"
 
 /-- What a finished run shows, with the proof that the platform accepts it. -/
-abbrev Shown (p : Sierra) (b : Class Artifact) (i : Frame cap) (s : Seat) (m : Memory) :=
-  {x : Trace Request Reply × Outcome × Nat // EndToEnd.Shows (platform p cap) b i s m x.1 x.2.1 x.2.2}
+abbrev Shown (F : Trust.AirFns) (p : Sierra) (b : Class Artifact) (i : Frame cap) (s : Seat) (m : Memory) :=
+  {x : Trace Request Reply × Outcome × Nat // EndToEnd.Shows (platform F p cap) b i s m x.1 x.2.1 x.2.2}
 
 /-- **Execute a finished run and check every rule of the platform.** -/
-def accepted (p : Sierra) (b : Class Artifact) (i : Frame cap) (s : Seat) (cells : Array Felt) (fuel : Nat) :
-    Except String (Shown p b i s (solid cells)) :=
+def accepted (F : Trust.AirFns) (p : Sierra) (b : Class Artifact) (i : Frame cap) (s : Seat) (cells : Array Felt) (fuel : Nat) :
+    Except String (Shown F p b i s (solid cells)) :=
   let m := solid cells
-  match away : (platform p cap).refuses b i with
+  match away : (platform F p cap).refuses b i with
   | some (o, k) => .ok ⟨([], o, k), .refused away⟩
   | none =>
-    if loaded : ((platform p cap).cells b i s).all (fun c => m c.1 = some c.2) = true then
-      match arrive m ((platform p cap).halt s) fuel ((platform p cap).start b i s) with
+    if loaded : ((platform F p cap).cells b i s).all (fun c => m c.1 = some c.2) = true then
+      match arrive m ((platform F p cap).halt s) fuel ((platform F p cap).start b i s) with
       | none => no "the run does not arrive"
       | some ⟨(n, z), run, there⟩ =>
         if short : s.layout.fp + n * maxGrowth < 2 ^ 64 then
@@ -192,23 +290,29 @@ def accepted (p : Sierra) (b : Class Artifact) (i : Frame cap) (s : Seat) (cells
             match own : home p b.code e with
             | none => no "no such function"
             | some f =>
+              let back := ((stackRef (widths p f).sum).eval m z).getD []
+              let H : RunContext := ⟨m, s.layout.base + b.code.casm.bytecode.toList.length⟩
               if air : airOk p f m (s.layout.start e) z = true then
-                .ok ⟨(platform p cap).read b i s m n z, .ran away
+                if hashes : builtinOk F p f m s.pointers.builtins back = true then
+                if priced : tabledOk p b.code.md H = true then
+                .ok ⟨(platform F p cap).read b i s m n z, .ran away
                   ⟨solid_total cells, fun c hc => by simpa using List.all_eq_true.mp loaded c hc, run, there,
                     solid_field cells, short, fun e' f' he hf => by
                       cases found.symm.trans he
                       cases own.symm.trans hf
-                      exact airOk_sound air⟩ rfl⟩
+                      exact ⟨airOk_sound air, builtinOk_sound (solid_field cells) hashes, tabledOk_sound priced⟩⟩ rfl⟩
+                else no "another price table"
+                else no "a bad builtin segment"
               else no "a bad range-check segment"
         else no "too many steps"
     else no "a public cell differs"
 
 /-- **A finished run of a certified class is an execution of its Sierra program.** -/
-def answered {a : Class Gas.Costs} {b : Class Artifact} (h : Certified p a b) (i : Frame cap) (s : Seat)
+def answered (F : Trust.AirFns) {a : Class Gas.Costs} {b : Class Artifact} (h : Certified p a b) (i : Frame cap) (s : Seat)
     (cells : Array Felt) (fuel : Nat) : Except String
-      {x : Trace Request Reply × Outcome × Nat // Accepted p a i x.1 x.2.1 ∧ Answerable p a i} := do
-  let ⟨fits⟩ ← placed p b i s
-  let ⟨x, shown⟩ ← accepted p b i s cells fuel
+      {x : Trace Request Reply × Outcome × Nat // Accepted F p a i x.1 x.2.1 ∧ Answerable F p a i} := do
+  let ⟨fits⟩ ← placed F p b i s
+  let ⟨x, shown⟩ ← accepted F p b i s cells fuel
   if ok : conformsOk i x.1 = true then
     have runs := (h.sound (conformsOk_sound ok) fits shown).2.1
     return ⟨x, runs, ⟨_, _, conformsOk_sound ok, runs⟩⟩
