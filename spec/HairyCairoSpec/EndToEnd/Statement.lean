@@ -1,3 +1,4 @@
+import HairyCairoSpec.EndToEnd.Arrival
 import HairyCairoSpec.EndToEnd.Open
 import HairyCairoSpec.Refine.Dynamic
 
@@ -71,6 +72,23 @@ inductive Shows (m : Platform P I Q R O K L) (b : P) (i : I) (l : L) (mem : Memo
   | ran {n t tr o k} : m.refuses b i = none → Accepts m b i l mem n t →
       m.read b i l mem n t = (tr, o, k) → Shows m b i l mem tr o k
 
+/-- One memory at one placement shows one thing. -/
+theorem Shows.unique {m : Platform P I Q R O K L} {b : P} {i : I} {l : L} {mem : Memory}
+    {tr tr' : Trace Q R} {o o' : O} {k k' : K} (h : Shows m b i l mem tr o k)
+    (g : Shows m b i l mem tr' o' k') : tr = tr' ∧ o = o' ∧ k = k' := by
+  cases h with
+  | refused x =>
+    cases g with
+    | refused y => cases x.symm.trans y; exact ⟨rfl, rfl, rfl⟩
+    | ran y => cases x.symm.trans y
+  | ran x acc eq =>
+    cases g with
+    | refused y => cases x.symm.trans y
+    | ran _ acc' eq' =>
+      obtain ⟨rfl, rfl⟩ := acc.run.arrival_unique acc.halted acc'.run acc'.halted
+      cases eq.symm.trans eq'
+      exact ⟨rfl, rfl, rfl⟩
+
 /-- HONEST ONLY. A prover: the memory it commits to, given the host. -/
 abbrev Prover (P I Q R L : Type) := P → I → L → Env Q R → Memory
 
@@ -89,7 +107,13 @@ def Platform.component (m : Platform P I Q R O K L) (w : Prover P I Q R L) :
 variable {s : Component P I Q R O} {s' : Component P' I Q R O}
   {A : Interface I Q R} {rel : I → K → K → Prop} {fine : O → Prop}
 
-/-- What a receipt proves, and what composes. -/
+/-- What a receipt proves, and what composes.
+
+**Restriction.** `observe` asks for one prover that realises every source behaviour, and a prover
+fixes one memory for each placement. A source with more behaviours at one input and host than there
+are placements therefore has no `EndToEnd`, even if `Correct` holds (`EndToEnd.one_behaviour`). The
+form is meant for sources with one behaviour against each host, for which both claims are equivalent
+(`Correct.endToEnd`). For other sources use `Correct` and `Correct.compose`. -/
 structure EndToEnd (A : Interface I Q R) (rel : I → K → K → Prop) (fine : O → Prop)
     {s : Component P I Q R O} (src : Meter s K) (m : Platform P' I Q R O K L)
     (a : P) (b : P') : Prop where
@@ -127,6 +151,18 @@ theorem EndToEnd.correct (h : EndToEnd A rel fine src m a b) : Correct A rel fin
     apply Classical.byContradiction
     intro no
     exact r.safe ⟨(i, e), meets⟩ ⟨l, f, fun ⟨tr, o, k, x⟩ => no ⟨_, tr, o, k, x⟩⟩
+
+/-- The restriction of `EndToEnd`: with one placement, the source has one behaviour at each input
+against each host. `Correct` does not imply this. -/
+theorem EndToEnd.one_behaviour (h : EndToEnd A rel fine src m a b) (x : A.Input)
+    (one : ∀ l l', m.fits b x.1.1 l → m.fits b x.1.1 l' → l = l') {y z : Trace Q R × O}
+    (hy : (s.under A).possible a x y) (hz : (s.under A).possible a x z) : y = z := by
+  obtain ⟨w, r⟩ := h.observe
+  obtain ⟨l, _, f, run, _⟩ := r.realize x y hy
+  obtain ⟨l', _, f', run', _⟩ := r.realize x z hz
+  cases one l l' f f'
+  obtain ⟨p, q, -⟩ := run.unique run'
+  exact Prod.ext p q
 
 /-- Nothing is lost for a defined source with one behaviour against each host. `trees_unique`
 supplies `det` for sources given as trees. -/

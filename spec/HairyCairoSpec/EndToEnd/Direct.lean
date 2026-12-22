@@ -40,12 +40,17 @@ inductive Counter where
 structure Artifact where
   /-- The bytecode. -/
   words : List Int
-  /-- Entry points in declaration order, in words from the start of the code. -/
-  entries : List Nat
+  /-- Entry points in declaration order, in words from the start of the code. A function for which
+  the compiler reports none keeps its position. -/
+  entries : List (Option Nat)
   deriving DecidableEq, Repr
 
-/-- The entry point of a function. -/
-def Artifact.offset (b : Artifact) (k : Nat) : Nat := b.entries[k]?.getD 0
+/-- The entry point of a function, if the artifact has one. -/
+def Artifact.entry (b : Artifact) (k : Nat) : Option Nat := b.entries[k]?.join
+
+/-- The same as a number. Only used for functions that have an entry point, because `direct` refuses
+the others. -/
+def Artifact.offset (b : Artifact) (k : Nat) : Nat := (b.entry k).getD 0
 
 /-- What the caller and the loader choose for one call. -/
 structure Placement where
@@ -150,11 +155,13 @@ def Entry.start {I : Type} (e : Entry I) (b : Artifact) (i : I) (l : Placement) 
   ⟨l.base + b.offset (e.index i), l.fp, l.fp⟩
 
 /-- The execution system for one directly called function. A function that the artifact does not
-have is refused, so a dropped entry point shows (`Correct.refusal`). -/
+have, or has without an entry point, is refused. A dropped entry point therefore shows
+(`Correct.refusal`). -/
 def direct {I : Type} (e : Entry I) :
     Platform Artifact I Request Reply Outcome (Usage Counter) Placement where
   admissible b := b.words.length < 2 ^ 32
-  refuses b i := if e.index i < b.entries.length then none else some (⟨.refused [], 0⟩, fun _ => 0)
+  refuses b i :=
+    if (b.entry (e.index i)).isSome then none else some (⟨.refused [], 0⟩, fun _ => 0)
   fits b i l := l.Legal b.words.length (e.args i).length (e.room i)
   start := e.start
   cells b i l := block l.base (b.words.map Felt.ofInt) ++
@@ -297,14 +304,18 @@ theorem Accepts.returns (acc : Accepts (direct e) b i l mem n t)
 
 /-- **From a longer trace to an accepted call.** Take any trace that enters the function in a frame
 of a caller and is outside the code at its end, for example the whole run of the runner's entry
-code. Then the call returned to its caller, and that part of the trace is an accepted run. -/
+code. Then the call returned to its caller with the caller's `fp`, at a first arrival `t`. If the
+range rule holds between the entry state and `t`, that part of the trace is an accepted run. The
+rule is asked for at `t` only. For another final `ap` the cell of the returned pointer would be
+some other cell of the frame, and the rule would be false (`Addition.other_ap`). -/
 theorem direct_part (legal : l.Legal b.words.length (e.args i).length (e.room i))
     (long : f.size ≤ b.words.length) (room : f.room ≤ e.room i)
     (fwd : forward f b.words fuel (b.offset (e.index i)) 0 = true) (total : ∀ a, (mem a).isSome)
     (cells : ∀ c ∈ (direct e).cells b i l, mem c.1 = some c.2) {u : Registers}
-    (trace : Run mem n (e.start b i l) u) (out : ¬ InRange l.base b.words.length u.pc)
-    (rule : ∀ d, RangeRule mem (e.pointer i) (e.start b i l) ⟨l.halt, l.fp + d, l.saved⟩) :
-    ∃ k t, k ≤ n ∧ Accepts (direct e) b i l mem k t ∧ Run mem (n - k) t u := by
+    (trace : Run mem n (e.start b i l) u) (out : ¬ InRange l.base b.words.length u.pc) :
+    ∃ k t, k ≤ n ∧ t.pc = l.halt ∧ t.fp = l.saved ∧
+      RunS mem (fun x => x.pc ≠ l.halt) k (e.start b i l) t ∧ Run mem (n - k) t u ∧
+      (RangeRule mem (e.pointer i) (e.start b i l) t → Accepts (direct e) b i l mem k t) := by
   have load : Loaded mem l.base b.words := by
     intro k hk
     have := cells (l.base + k, (b.words.map Felt.ofInt)[k]'(by simpa using hk))
@@ -317,25 +328,26 @@ theorem direct_part (legal : l.Legal b.words.length (e.args i).length (e.room i)
       cells (l.fp - 1, Felt.ofNat' l.halt) (List.mem_append_right _
         (List.mem_cons_of_mem _ List.mem_cons_self))⟩
   have whole : RunS mem (fun _ => True) n (e.start b i l) u := by
-    clear out rule cells
+    clear out cells
     generalize e.start b i l = s at trace
     induction trace with
     | refl => exact .done _
     | step st _ ih => exact .step trivial st ih
   obtain ⟨k, o, d, le, -, -, inside, -, body, last, rest⟩ :=
     leaves legal long room fwd load frame whole out
-  refine ⟨k + 1, _, le, ⟨total, cells, (body.mono ?_).append (.step ?_ last (.done _)), rfl,
-    rule d⟩, ?_⟩
-  · intro x h
-    have := h.1.2
-    have := h.1.1
-    have := legal.outside
-    simp only [direct]
-    omega
-  · have := legal.outside
-    simp only [direct]
-    omega
-  · clear whole trace last body
+  have first : RunS mem (fun x => x.pc ≠ l.halt) (k + 1) (e.start b i l)
+      ⟨l.halt, l.fp + d, l.saved⟩ := by
+    refine (body.mono ?_).append (.step ?_ last (.done _))
+    · intro x h
+      have := h.1.2
+      have := h.1.1
+      have := legal.outside
+      omega
+    · have := legal.outside
+      simp only
+      omega
+  refine ⟨k + 1, _, le, rfl, rfl, first, ?_, fun rule => ⟨total, cells, first, rfl, rule⟩⟩
+  · clear whole trace last body first
     generalize n - (k + 1) = r at rest
     revert rest
     generalize (⟨l.halt, l.fp + d, l.saved⟩ : Registers) = s
@@ -491,15 +503,15 @@ structure Calls (e : Entry I) (s : Semantics P I Outcome) (a : P) (b : Artifact)
   /-- It prescribes a settled outcome. -/
   settled : ∀ i o, s.possible a i o → o.Settled
   /-- The source refuses what the artifact has no entry point for. -/
-  missing : ∀ i, b.entries.length ≤ e.index i →
+  missing : ∀ i, b.entry (e.index i) = none →
     s.possible a i ⟨.refused [], 0⟩ ∧ price i .rangeChecks = 0
   /-- Every accepted run ends with cells that the source allows, within the price. -/
-  sound : ∀ {i l mem n t}, e.index i < b.entries.length →
+  sound : ∀ {i l mem n t}, (b.entry (e.index i)).isSome →
     l.Legal b.words.length (e.args i).length (e.room i) → Accepts (direct e) b i l mem n t →
     n ≤ price i .steps ∧ ∃ v, (stackRef (e.width i)).eval mem t = some v ∧
       s.possible a i (e.finish i v) ∧ e.used i l.cursor v = price i .rangeChecks
   /-- At every legal placement one accepted run exists. -/
-  real : ∀ i l, e.index i < b.entries.length →
+  real : ∀ i l, (b.entry (e.index i)).isSome →
     l.Legal b.words.length (e.args i).length (e.room i) →
     ∃ mem n t, Accepts (direct e) b i l mem n t
 
@@ -517,14 +529,14 @@ theorem Calls.correct {s : Semantics P I Outcome} {a : P} {price : I → Usage C
       · cases no
       · rename_i out
         cases no
-        obtain ⟨p, zero⟩ := c.missing i (Nat.le_of_not_gt out)
+        obtain ⟨p, zero⟩ := c.missing i (Option.not_isSome_iff_eq_none.mp out)
         refine ⟨trivial, _, ⟨⟨rfl, p⟩, rfl⟩, ?_⟩
         intro x
         cases x
         · exact Nat.zero_le _
         · exact zero.symm
     | ran known acc eq =>
-      have known : e.index i < b.entries.length := by
+      have known : (b.entry (e.index i)).isSome := by
         simp only [direct] at known
         split at known
         · assumption
@@ -538,12 +550,12 @@ theorem Calls.correct {s : Semantics P I Outcome} {a : P} {price : I → Usage C
       · exact le
       · exact checks
   · intro i l e' _ fits
-    by_cases known : e.index i < b.entries.length
+    by_cases known : (b.entry (e.index i)).isSome
     · obtain ⟨mem, n, t, acc⟩ := c.real i l known fits
       obtain ⟨-, v, cells, -⟩ := c.sound known fits acc
       exact ⟨mem, [], e.finish i v, (e.show i l.cursor n (some v)).2.2,
         .ran (by simp [direct, known]) acc (by simp only [direct, cells]; rfl), trivial⟩
-    · exact ⟨fun _ => none, [], _, _, .refused (by simp only [direct, known, ite_false]; rfl),
+    · exact ⟨fun _ => none, [], _, _, .refused (by simp only [direct, known]; rfl),
         trivial⟩
 
 /-- The composable form, when the source has one outcome per invocation. -/

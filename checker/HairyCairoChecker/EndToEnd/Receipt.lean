@@ -25,9 +25,10 @@ open HairyCairoChecker HairyCairoChecker.V1
 
 variable {I : Type} {p : V1.Sierra} {c : V1.Casm} {cert : Cert} {md : Meta} {r : Report}
 
-/-- What the platform runs: the bytecode, and the entry points that the compiler reports. -/
+/-- What the platform runs: the bytecode, and the entry points exactly as the compiler reports
+them. A function without one is refused by the platform. -/
 def artifact (c : V1.Casm) (cert : Cert) : Artifact :=
-  ⟨c.bytecode.toList, cert.entries.map (·.getD 0)⟩
+  ⟨c.bytecode.toList, cert.entries⟩
 
 /-- How the verifier expects one invocation to use the checked program. The values may depend on
 the range-check cursor. -/
@@ -155,32 +156,53 @@ theorem shown (fit : Fit p c cert md r e i u) (accepted : Automatic.check p c ce
   rw [stackRef_eval_ap ap'.symm, ← fit.width l.cursor]
   exact (Automatic.check_evaluated_sound accepted value run').1
 
+/-- **Inside the run of any caller.** Take a total memory with the public cells of the call, and any
+trace that enters the function and is outside the code at its end. The call returned to its caller
+at some `t`. If the range rule holds between the entry state and `t`, the caller finds the expected
+cells there. -/
+theorem part (fit : Fit p c cert md r e i u) (accepted : Automatic.check p c cert md = .ok r)
+    (segment : r.rcSegment = true) (small : c.bytecode.size < 2 ^ 32)
+    (legal : l.Legal c.bytecode.toList.length (e.args i).length (e.room i))
+    (total : ∀ a, (mem a).isSome)
+    (cells : ∀ x ∈ (direct e).cells (artifact c cert) i l, mem x.1 = some x.2) {v : Registers}
+    (trace : Run mem n (e.start (artifact c cert) i l) v)
+    (out : ¬ InRange l.base c.bytecode.toList.length v.pc) :
+    ∃ k t, k ≤ n ∧ t.pc = l.halt ∧ t.fp = l.saved ∧
+      RunS mem (fun x => x.pc ≠ l.halt) k (e.start (artifact c cert) i l) t ∧
+      Run mem (n - k) t v ∧
+      (RangeRule mem (e.pointer i) (e.start (artifact c cert) i l) t →
+        k ≤ u.fuel ∧ (stackRef (e.width i)).eval mem t = some (u.result l.cursor).flatten) := by
+  have len : c.bytecode.toList.length = c.bytecode.size := Array.length_toList
+  obtain ⟨k, t, le, pc, fp, first, rest, acc⟩ := direct_part (b := artifact c cert) (f := u.bounds)
+    legal (len ▸ fit.size.2) fit.room fit.flow.2 total cells trace out
+  exact ⟨k, t, le, pc, fp, first, rest, fun rule =>
+    shown fit accepted segment small legal (acc rule)⟩
+
 /-- **An accepted artifact is an instance of the end-to-end claim.** `s` can be the meaning of the
 source file or of an intermediate representation. -/
 theorem receipt {P : Type} {s : Semantics P I Outcome} {a : P} {price : I → Usage Counter}
     (A : Interface I Request Reply) {u : I → Use}
-    (fit : ∀ i, e.index i < cert.entries.length → Fit p c cert md r e i (u i))
+    (fit : ∀ i, ((artifact c cert).entry (e.index i)).isSome → Fit p c cert md r e i (u i))
     (accepted : Automatic.check p c cert md = .ok r) (segment : r.rcSegment = true)
     (small : c.bytecode.size < 2 ^ 32) (room : ∀ i, (e.args i).length + e.room i < 2 ^ 62)
     (defined : Defined s a) (one : ∀ i v w, s.possible a i v → s.possible a i w → v = w)
     (settled : ∀ i o, s.possible a i o → o.Settled)
-    (missing : ∀ i, cert.entries.length ≤ e.index i →
+    (missing : ∀ i, (artifact c cert).entry (e.index i) = none →
       s.possible a i ⟨.refused [], 0⟩ ∧ price i .rangeChecks = 0)
     (steps : ∀ i, (u i).fuel ≤ price i .steps)
-    (result : ∀ i P, e.index i < cert.entries.length → P < 2 ^ 63 →
+    (result : ∀ i P, ((artifact c cert).entry (e.index i)).isSome → P < 2 ^ 63 →
       s.possible a i (e.finish i ((u i).result P).flatten) ∧
         e.used i P ((u i).result P).flatten = price i .rangeChecks) :
     EndToEnd A (within allowance) Outcome.Settled (tariff s fun i _ => price i) (direct e) a
       (artifact c cert) := by
-  have len : (artifact c cert).entries.length = cert.entries.length := List.length_map _
-  refine Calls.receipt ⟨?_, room, defined, settled, fun i h => missing i (len ▸ h), ?_, ?_⟩ A one
+  refine Calls.receipt ⟨?_, room, defined, settled, missing, ?_, ?_⟩ A one
   · rwa [artifact, Array.length_toList]
   · intro i l mem n t known legal acc
-    obtain ⟨le, cells⟩ := shown (fit i (len ▸ known)) accepted segment small legal acc
-    obtain ⟨p, checks⟩ := result i l.cursor (len ▸ known) legal.small.2.2
+    obtain ⟨le, cells⟩ := shown (fit i known) accepted segment small legal acc
+    obtain ⟨p, checks⟩ := result i l.cursor known legal.small.2.2
     exact ⟨Nat.le_trans le (steps i), _, cells, p, checks⟩
   · intro i l known legal
-    obtain ⟨mem, n, t, acc, -⟩ := (fit i (len ▸ known)).honest l legal
+    obtain ⟨mem, n, t, acc, -⟩ := (fit i known).honest l legal
     exact ⟨mem, n, t, acc⟩
 
 end HairyCairoChecker.EndToEnd

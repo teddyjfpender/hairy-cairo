@@ -98,8 +98,9 @@ theorem shapes_refused : ∀ n, n < 9 →
 def assign (r : ResOperand) : Instr := ⟨.assertEq ⟨.ap, 0⟩ r, true⟩
 
 /-- The first function returns its argument, the second returns 7. -/
-def pair : Artifact := 
-  ⟨wordsOf [assign (.deref ⟨.fp, -3⟩), retInstr, assign (.imm 7), retInstr], [0, 2]⟩
+def pair : Artifact :=
+  ⟨wordsOf [assign (.deref ⟨.fp, -3⟩), retInstr, assign (.imm 7), retInstr],
+    [some 0, some 2]⟩
 
 /-- The table for both. -/
 def pairBounds : Bounds := ⟨5, [1, 4], 3, 1, []⟩
@@ -247,6 +248,10 @@ private theorem pair_real (h : i.1 < 2) (legal : l.Legal pair.words.length 1 1) 
       rcases known h with h | h <;> rw [h] <;> decide
   · rcases known h with h | h <;> rw [h] <;> decide
 
+private theorem pair_known (h : (pair.entry i.1).isSome) : i.1 < 2 :=
+  Nat.lt_of_not_le fun le => absurd h (by
+    simp [Artifact.entry, List.getElem?_eq_none (show pair.entries.length ≤ i.1 from le)])
+
 private theorem pair_calls (n : Nat) (enough : 2 ≤ n) : Calls pairEntry pairMeaning () pair
     fun _ => fun | .steps => n | .rangeChecks => 0 where
   legal := by decide
@@ -256,16 +261,17 @@ private theorem pair_calls (n : Nat) (enough : 2 ≤ n) : Calls pairEntry pairMe
     rintro ⟨_ | _ | _, _⟩ _ rfl <;> trivial
   missing := by
     rintro ⟨_ | _ | _, _⟩ h
-    · exact absurd h (by decide : ¬ 2 ≤ 0)
-    · exact absurd h (by decide : ¬ 2 ≤ 1)
+    · exact absurd h (by decide : ¬ pair.entry 0 = none)
+    · exact absurd h (by decide : ¬ pair.entry 1 = none)
     · exact ⟨rfl, rfl⟩
   sound := by
     intro i l mem n t h legal acc
+    have h := pair_known h
     obtain ⟨rfl, cells⟩ := pair_result h legal acc
     refine ⟨enough, _, cells, ?_, rfl⟩
     obtain ⟨k, x⟩ := i
     rcases known (i := (k, x)) h with h | h <;> cases h <;> rfl
-  real _ _ h legal := ⟨_, _, _, pair_real h legal⟩
+  real _ _ h legal := ⟨_, _, _, pair_real (pair_known h) legal⟩
 
 /-- The source with a printed bound on steps. -/
 abbrev pairPrice (n : Nat) : Meter (closed pairMeaning : Component Unit (Nat × Felt) Request Reply
@@ -308,8 +314,9 @@ theorem caller_trace {u : Registers} (h : i.1 < 2) (legal : l.Legal pair.words.l
     (trace : Run mem n (pairEntry.start pair i l) u)
     (out : ¬ InRange l.base pair.words.length u.pc) :
     ∃ k t, k ≤ n ∧ Accepts (direct pairEntry) pair i l mem k t ∧ Run mem (n - k) t u :=
-  direct_part (e := pairEntry) (f := pairBounds) legal (by decide) (Nat.le_refl 1) (pair_forward h)
-    total cells trace out fun _ => nofun
+  have ⟨k, t, le, _, _, _, rest, acc⟩ := direct_part (e := pairEntry) (f := pairBounds) legal
+    (by decide) (Nat.le_refl 1) (pair_forward h) total cells trace out
+  ⟨k, t, le, acc nofun, rest⟩
 
 /-- A return address inside the code is not legal: the call would seem finished too early. -/
 theorem inner_return : ¬ (Placement.mk 20 40 33 22 60).Legal pair.words.length 1 1 := by
@@ -319,24 +326,27 @@ theorem inner_return : ¬ (Placement.mk 20 40 33 22 60).Legal pair.words.length 
 /-- **Entry points.** Both offsets are right, in the wrong order. -/
 theorem swapped_entries (A : Interface (Nat × Felt) Request Reply) (n : Nat) :
     ¬ Correct A (within allowance) Outcome.Settled (pairPrice n) (direct pairEntry) ()
-      { pair with entries := [2, 0] } := by
+      { pair with entries := [some 2, some 0] } := by
   intro h
   have legal : (Placement.mk 1 9 0 0 10).Legal pair.words.length 1 1 := by constructor <;> decide
   -- The second function of `pair`, entered through the first entry of the changed table.
   have acc := pair_real (i := (1, 5)) (by decide) legal
-  have acc' : Accepts (direct pairEntry) { pair with entries := [2, 0] } (0, 5) _ _ _ _ :=
+  have acc' : Accepts (direct pairEntry) { pair with entries := [some 2, some 0] } (0, 5) _ _ _ _ :=
     ⟨acc.total, acc.loaded, acc.run, acc.halted, acc.rules⟩
   obtain ⟨-, _, ⟨⟨-, out⟩, -⟩, -⟩ := h.sound (i := (0, 5)) (tr := []) trivial legal
     (.ran rfl acc' (by simp only [direct, show pairEntry.width (0, 5) = 1 from rfl,
       (pair_result (i := (1, 5)) (by decide) legal acc).2]; rfl))
   exact absurd (show _ = pairSource (0, 5) from out) (by decide)
 
-/-- An artifact without the second entry point. -/
-theorem dropped_entry (A : Interface (Nat × Felt) Request Reply) (n : Nat) :
+/-- An artifact without the second entry point, or with a table that reports none for it. Entry 0 is
+not used instead. -/
+theorem dropped_entry (A : Interface (Nat × Felt) Request Reply) (n : Nat)
+    (entries : List (Option Nat)) (dropped : entries = [some 0] ∨ entries = [some 0, none]) :
     ¬ Correct A (within allowance) Outcome.Settled (pairPrice n) (direct pairEntry) ()
-      { pair with entries := [0] } := by
+      { pair with entries } := by
   intro h
-  have := h.refusal (i := (1, 5)) (o := ⟨.refused [], 0⟩) (k := fun _ => 0) rfl
+  have := h.refusal (i := (1, 5)) (o := ⟨.refused [], 0⟩) (k := fun _ => 0)
+    (by rcases dropped with rfl | rfl <;> rfl)
   exact absurd (show _ = pairSource (1, 5) from this.2) (by decide)
 
 end HairyCairoSpec.EndToEnd.Controls

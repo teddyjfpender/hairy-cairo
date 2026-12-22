@@ -147,6 +147,40 @@ theorem identity_receipt : EndToEnd host (within fun _ _ => .exact) Outcome.Sett
     (machine ret (answer 97)) echo () :=
   identity.endToEnd echo_defined fun _ _ _ => trees_unique
 
+/-- A source that may return its argument or stop for lack of gas. -/
+def either : Component Unit Felt Request Reply Outcome where
+  admissible _ := True
+  accepts _ x tr o := tr = [] ∧ (o = ⟨.returned [x], 0⟩ ∨ o = ⟨.exhausted, 0⟩)
+  honest _ x _ y := y = some ([], ⟨.returned [x], 0⟩)
+  honest_accepts h := by cases h; exact ⟨rfl, .inl rfl⟩
+  honest_follows h := by cases h; trivial
+
+/-- Every behaviour costs one step. -/
+def eitherSteps : Meter either (Usage Unit) where
+  cost p x tr o k := either.accepts p x tr o ∧ k = fun _ => 1
+  exact := ⟨fun h => ⟨_, h, rfl⟩, fun ⟨_, h, _⟩ => h⟩
+
+/-- **The two claims differ for a source with two behaviours.** The artifact always returns, which
+the source allows, so `Correct` holds. There is one placement, so no prover realises both
+behaviours. -/
+theorem two_behaviours :
+    Correct host (within fun _ _ => .exact) Outcome.Settled eitherSteps
+      (machine ret (answer 97)) () () ∧
+    ¬ EndToEnd host (within fun _ _ => .exact) Outcome.Settled eitherSteps
+      (machine ret (answer 97)) () () := by
+  refine ⟨⟨⟨trivial, identity.real.2⟩, ?_, identity.provable⟩, fun h => ?_⟩
+  · intro x l mem tr o k c f run
+    obtain ⟨settled, _, ⟨takes, rfl⟩, eq⟩ := identity.sound c f run
+    have : tr = [] ∧ o = ⟨.returned [x], 0⟩ := by
+      cases tr with
+      | nil => exact ⟨rfl, takes⟩
+      | cons => exact takes.elim
+    exact ⟨settled, _, ⟨⟨this.1, .inl this.2⟩, rfl⟩, eq⟩
+  · have same := h.one_behaviour ⟨(0, host.answer 0), host.answer_ok 0⟩ (fun _ _ _ _ => rfl)
+      (y := ([], ⟨.returned [0], 0⟩)) (z := ([], ⟨.exhausted, 0⟩))
+      ⟨⟨rfl, .inl rfl⟩, trivial⟩ ⟨⟨rfl, .inr rfl⟩, trivial⟩
+    cases same
+
 /-- Every argument reaches a return, on the source and therefore on the artifact. -/
 theorem identity_reaches (x : Felt) : ∃ i l mem tr o k, x = i ∧ (machine ret (answer 97)).fits () i l ∧
     Shows (machine ret (answer 97)) () i l mem tr o k ∧ ∃ data, o.ending = .returned data :=

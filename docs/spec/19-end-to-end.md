@@ -18,7 +18,7 @@ The Lean definition is `Correct` in
 **Status.** The definitions, the theorems in 19.5, the linking theorem in 19.8 and the controls in
 19.9 are proved. One concrete platform exists: `direct` observes one call of one function, without gas
 or system calls (19.7). The first compiler receipt is an instance: unsigned addition at five widths,
-compiled by Cairo 2.22.0. Linking is proved for any host and exercised on test contracts of one
+compiled by Cairo 2.22.0. It covers one program with fixed words, not a class. Linking is proved for any host and exercised on test contracts of one
 instruction. Not done: a Starknet platform or host, programs with calls or loops, and an AIR step
 relation. The instance is conditional on `air.range_check` and on `Casm.Step`. No release count
 changes, and no artifact is “end-to-end validated”.
@@ -151,9 +151,15 @@ structure Correct A rel fine (src : Meter s K) (m : Platform P' I Q R O K L) a b
 `Preserves` against every allowed host) for some prover, the resource bound, and that the source
 settles.
 
+It is meant for sources with **one behaviour against each host**. It asks for one prover that realises
+every source behaviour, and a prover fixes one memory per input, host and placement. A source with more
+behaviours at one input than there are placements has no `EndToEnd` (`EndToEnd.one_behaviour`), even
+where `Correct` holds (`two_behaviours`). Use `Correct` and `Correct.compose` for such sources.
+
 | Theorem | Content |
 | --- | --- |
 | `EndToEnd.correct` | A receipt implies the readable claim. |
+| `EndToEnd.one_behaviour` | The restriction above, for a single placement. |
 | `Correct.endToEnd` | The converse, for a defined source with one behaviour against each host. `trees_unique` supplies this for trees. |
 | `Pass.trans` | Passes compose. A `Pass` is `Refines` (behaviour, both directions, progress) and `Bounded` (costs). |
 | `EndToEnd.compose`, `Correct.compose` | A pass followed by a receipt is a receipt, and the same for the readable claim. The stages may relate costs differently, as long as the relations chain. `Correct.compose` needs no determinism. |
@@ -199,11 +205,16 @@ reader and the counters see the invocation and the received range-check pointer.
 | `cells` | Code, arguments, the caller's `fp` and the return address |
 | `rules` | `RangeRule` only |
 | `read` | Result cells below the final `ap`, the step count, and the range-check cells between both pointers. An unexpected shape is `malformed`. |
-| `refuses` | A function that is not in the entry table. The source must refuse it too (`dropped_entry`). |
+| `refuses` | A function that is not in the entry table, or for which the compiler reports no entry point. The source must refuse it too (`dropped_entry`). |
 
 `Accepts.returns` shows that every accepted run is the body followed by one `ret` of its own frame.
 `direct_part` connects this to a longer execution: any trace that enters the function in such a frame
-and later is outside the code contains an accepted run of the call, if the range rule holds for it.
+and later is outside the code returned to its caller at a first arrival `t`. If `RangeRule` holds
+between the entry state and `t`, the trace up to `t` is an accepted run of the call. The rule is needed at
+this one state. At another final `ap` it would read some other cell of the frame as the returned
+pointer, and be false (`other_ap`). `caller_run` applies the theorem to the compiled `u8` addition inside
+a run that starts with the `call` and ends after the `ret` of the caller. `Addition.part` states it for
+every accepted addition receipt, with the sum and the flag that the caller finds.
 
 Limits of this platform:
 
@@ -222,7 +233,15 @@ Limits of this platform:
 
 `Addition.endToEnd` states the claim for the source
 `fn main(x: uN, y: uN) -> (uN, bool) { x.overflowing_add(y) }` with N in 8, 16, 32, 64 and 128.
-`Addition.runs` gives the same in plain words. `through_sierra` and `through_lir` obtain it by
+This is an instance for **one program**. `AddTranslation.Verified` accepts exactly this source text and
+one fixed list of bytecode words per width (`CompiledAdd.words`, see `compiled_eq` for `u8`). The proof
+that a run exists follows these words by hand for two code shapes (`AdditionRun`). Another program, or
+other words for this one, needs its own receipt. The general part is `receipt` in
+[Receipt.lean](../../checker/HairyCairoChecker/EndToEnd/Receipt.lean): it applies to every artifact that
+`Automatic.check` accepts, but its side conditions `Fit` must be shown for each program. One of them,
+`honest`, needs a proof that a run exists.
+
+`Addition.runs` gives the claim in plain words. `through_sierra` and `through_lir` obtain it by
 composition with the existing passes. Its premises are:
 
 | Premise | Kind |
@@ -235,8 +254,8 @@ composition with the existing passes. Its premises are:
 No premise holds only for an honest run. `Automatic.Run` assumes where a run goes, how far `ap` moves
 and that range checks hold. `backend` derives these facts from the public cells, `forward` and
 `RangeRule`. Existence is proved by building a memory at each placement (`image`).
-The generic theorem `receipt` takes one accepted run with the expected cells, `honest`, as an obligation.
-For addition it is discharged.
+The obligation `honest` of `receipt` asks for one accepted run with the expected cells. For addition it is
+discharged.
 
 ### Comparison with the 2.22.0 VM
 
@@ -244,7 +263,11 @@ For addition it is discharged.
 runs them. Lean decides the conditions of `Accepts` and evaluates `Platform.read` on a memory in the
 frame of the runner. Values, steps, range checks and program counters must agree. Wrong branches, wrong
 placements, changed cells, a changed word and a changed entry point must be refused. The runner's
-report contains no memory, so the script lays out its own.
+report contains no memory, so the script lays out its own: the test does not show that the memory of the
+VM is accepted. `make test-assurance` runs it. The
+[source mutations](../../tools/check_source_mutations.py) change the contract, the acceptance conditions,
+the reader, the counters, the entry table and the range rule. Each change must break a theorem or a
+guard.
 
 ### Parts of the bridge
 
@@ -255,7 +278,7 @@ of fixed length with a given initial state, final `pc` and final `ap`. The step 
 | Part | Status |
 | --- | --- |
 | Total memory | Required by `Accepts`. `RunS.fill` proves that every partial run extends to one. A partial memory could otherwise leave the result cell unset (`partial_memory`). |
-| Fixed trace length | `direct_part` cuts one call out of a longer trace. For a platform whose `halt` holds `jmp rel 0`, `Run.arrives` turns a trace that ends there into a run up to its first arrival. |
+| Fixed trace length | `direct_part` cuts one call out of a longer trace, given the range rule at its return. For a platform whose `halt` holds `jmp rel 0`, `Run.arrives` turns a trace that ends there into a run up to its first arrival. |
 | Range checks | `RangeRule`, in `rules`. This is the opt-in contract `air.range_check` of [chapter 2](02-trust-base.md), stated on the cells of the entry convention, with all four clauses. |
 | Control flow | For forward code `forward` settles it. `Accepts.returns`: every accepted run is the body followed by one `ret` of its own frame. Code with calls, loops or jump tables is **open** (chapter 21). |
 | Field addresses | **Open.** `Step` uses natural numbers, so an address below zero has no meaning (`addr_below`), while the AIR wraps around. A platform must exclude this through `fits`, for register offsets, and through a proof about the code, for pointers that the prover supplies. |
@@ -280,7 +303,7 @@ deployed classes. An invocation `I` names a frame: contract, entry point, argume
 | `child` | The frame that a request starts **and the world it starts in**, or none if the host answers by itself |
 | `serve` | The host's own answer and the new world |
 | `reply` | What the caller is told about a finished callee |
-| `commit` | The world after a frame. A failed frame must give back the world at its entry (`Runs.rollback`). |
+| `commit` | The world after a frame. For a failed call it must give back the world at its entry, and then `Runs.rollback` applies. For a failed deployment it must also remove what `child` added, such as the new address, so the result is **not** the entry world and `Runs.rollback` does not apply. |
 
 `Runs` relates a frame and a world to an outcome, a world and the total cost of the frame and all
 frames below it. A callee sees the writes of its caller, and the caller goes on in the world the callee
@@ -378,6 +401,7 @@ The test platforms execute one encoded `ret`. The source of each is a tree. All 
 | `unsettled`, `unsettled_endings` | Refused: a malformed result or divergence, even if the source has the same |
 | `deaf` | Refused: every shown run is right, but some allowed host cannot be answered |
 | `relies_on_host`, `relies_on_bound` | An artifact that depends on a clause of the interface holds under it and is refused without it |
+| `two_behaviours` | A source with two behaviours: `Correct` holds and `EndToEnd` is refused |
 | `partial_memory`, `padded` | The two bridges in 19.7 apply to a real run |
 | `endless`, `ends`, `unlimited`, `host_refuses` | The clauses of the host contract are needed |
 | `useless` | Accepted, and exposed only by the failure of `Reaches` |
@@ -394,7 +418,7 @@ These are in [DirectControls.lean](../../spec/HairyCairoSpec/EndToEnd/DirectCont
 | `pair_receipt` | The whole claim holds on `direct` for a program with two functions, at every legal placement |
 | `caller_frame`, `caller_trace` | The claim covers a frame with a return address below the code and another saved `fp`, also inside a longer trace |
 | `pair_dearer`, `inner_return` | Refused: a printed bound one step too low, and a return address inside the code |
-| `swapped_entries`, `dropped_entry` | Refused: the right code with a wrong entry table |
+| `swapped_entries`, `dropped_entry` | Refused: the right code with a wrong entry table, or one that reports no entry point |
 
 These are in [LinkControls.lean](../../spec/HairyCairoSpec/EndToEnd/LinkControls.lean). Section 19.8
 explains the `needs_` theorems.
@@ -414,7 +438,9 @@ These use the words of the accepted `u8` artifact and are in
 | Theorem | Expected result |
 | --- | --- |
 | `needs_rule` | Refused: without `RangeRule` the prover reports an overflow for `255 + 0` |
-| `wrong_word`, `dropped_entry` | Refused: one changed immediate, and a missing entry point |
+| `caller_run` | A whole run of a caller contains the accepted call of `255 + 1`, and the rule holds at its return |
+| `other_ap` | Refused: the range rule at a final `ap` that the run does not reach |
+| `wrong_word`, `dropped_entry` | Refused: one changed immediate, and a missing or unreported entry point |
 | `wrong_shape`, `tight` | Refused: a reader of two cells, and a bound of eight steps |
 
 ## 19.10 Relation to other work

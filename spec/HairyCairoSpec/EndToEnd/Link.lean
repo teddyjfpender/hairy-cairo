@@ -110,7 +110,8 @@ theorem Play.map (known : ∀ i w t w' n n', Play H T f i w t w' n → Play H T'
 end
 
 /-- A failed frame leaves the world as it found it, whatever its callees did, if the host's
-`commit` says so. -/
+`commit` says so. A host that deploys contracts does not satisfy `law` for a failed constructor:
+there `w` already contains what `child` added, and `commit` must remove it. -/
 theorem Runs.rollback {i : I} {w w' : W} {o : O} {k : K} (h : Runs H T f i w o w' k)
     (law : ∀ v, H.commit i w v o = w) : w' = w := by
   cases h

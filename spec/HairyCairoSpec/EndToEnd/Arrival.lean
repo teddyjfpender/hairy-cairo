@@ -1,4 +1,5 @@
 import HairyCairoSpec.Casm.Access
+import HairyCairoSpec.Casm.Deterministic
 import HairyCairoSpec.Refine.Dynamic
 import HairyCairoSpec.Casm.Semantics
 
@@ -33,6 +34,23 @@ theorem RunS.extend {big small : Memory} (le : small.Le big) {inside : Registers
 theorem RunS.fill {mem : Memory} {inside : Registers → Prop} {n : Nat} {s t : Registers}
     (h : RunS mem inside n s t) : RunS mem.fill inside n s t :=
   h.extend mem.fill_le
+
+/-- The first arrival at an address is unique in a fixed memory. -/
+theorem RunS.arrival_unique {mem : Memory} {halt n m : Nat} {s t u : Registers}
+    (h : RunS mem (fun x => x.pc ≠ halt) n s t) (at_ : t.pc = halt)
+    (g : RunS mem (fun x => x.pc ≠ halt) m s u) (at_' : u.pc = halt) : n = m ∧ t = u := by
+  induction h generalizing m with
+  | done s =>
+    cases g with
+    | done => exact ⟨rfl, rfl⟩
+    | step q => exact (q at_).elim
+  | step q st _ ih =>
+    cases g with
+    | done => exact (q at_').elim
+    | step _ st' rest =>
+      cases st.det st'
+      obtain ⟨rfl, rfl⟩ := ih at_ rest
+      exact ⟨rfl, rfl⟩
 
 /-- `jmp rel 0`, the usual padding of a finished trace. -/
 def spin : Instr := ⟨.jump (.imm 0) true, false⟩

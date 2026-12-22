@@ -5,7 +5,10 @@ import HairyCairoChecker.Source.AddTranslation
 /-!
 # Unsigned addition, from source bytes to the machine
 
-The first receipt for compiler output that is an instance of the end-to-end claim. For the exact
+The first receipt for compiler output that is an instance of the end-to-end claim. It is an instance
+for **one program**, not for a class: the receipt accepts one source text and one list of bytecode
+words per width (`CompiledAdd.words`), and the proof that a run exists follows these words by hand
+(`AdditionRun`). The general part is `EndToEnd/Receipt`. For the exact
 source `fn main(x: uN, y: uN) -> (uN, bool) { x.overflowing_add(y) }` and artifacts of Cairo 2.22.0 that
 `AddTranslation.verify` accepts, every accepted run at every legal placement shows the sum and the
 overflow flag, and at every placement such a run exists.
@@ -63,7 +66,8 @@ def use (bits : Nat) (f : SFunc) (i : Input bits) : Use where
   bounds := bounds (decide (bits = 128))
   fuel := 9
 
-private theorem flow : ∀ bits ∈ [8, 16, 32, 64, 128], forward (bounds (decide (bits = 128)))
+/-- The control-flow check accepts the words of all five widths. -/
+theorem flow : ∀ bits ∈ [8, 16, 32, 64, 128], forward (bounds (decide (bits = 128)))
     (CompiledAdd.words (2 ^ bits) (decide (bits = 128))) 9 0 0 = true := by decide +kernel
 
 variable {bits : Nat} {bytes : ByteArray} {version : Upstream}
@@ -155,7 +159,8 @@ theorem fit (v : AddTranslation.Verified version bits bytes p c cert) (extra : E
     (i : Input bits) : Fit p c cert {} v.r (entry bits) i (use bits v.f i) := by
   obtain ⟨code, size, len, rets⟩ := shape v
   obtain ⟨funcs, -, entries, -, -⟩ := v.function
-  have offset : (artifact c cert).offset 0 = 0 := by simp [artifact, Artifact.offset, entries]
+  have offset : (artifact c cert).offset 0 = 0 := by
+    simp [artifact, Artifact.offset, Artifact.entry, entries]
   have words : (artifact c cert).words = CompiledAdd.words (2 ^ bits) (decide (bits = 128)) := code
   refine ⟨?_, ?_, fun _ => rfl, fun _ => v.shape, fun _ => rfl, extra.2.symm,
     ⟨size.trans len.symm, Nat.le_of_eq size⟩, fun o lt => rets o (size ▸ lt), ?_,
@@ -235,7 +240,8 @@ private theorem meets {S : Type} {s : Semantics S (Input bits) (List Sierra.Valu
       exact observe_output i
     · rintro rfl
       exact ⟨_, (exact_ i _).mpr rfl, observe_output i⟩
-  have entries : cert.entries.length = 1 := by rw [v.function.2.2.1]; rfl
+  have entries : ∀ i, (artifact c cert).entry ((entry bits).index i) = some 0 := fun _ => by
+    simp [artifact, Artifact.entry, entry, v.function.2.2.1]
   have size : c.bytecode.size < 2 ^ 32 := by
     rw [← (shape v).2.1]; cases decide (bits = 128) <;> decide
   refine receipt A (u := use bits v.f) (fun i _ => fit v extra i) v.accepted extra.1 size
@@ -249,8 +255,7 @@ private theorem meets {S : Type} {s : Semantics S (Input bits) (List Sierra.Valu
     rw [(only i o).mp h]
     trivial
   · intro i h
-    rw [entries] at h
-    exact absurd h (by simp only [entry]; decide)
+    cases (entries i).symm.trans h
   · intro i P _ h
     exact ⟨(only i _).mpr (shown bits i h v.f).1, (shown bits i h v.f).2⟩
 
@@ -277,6 +282,23 @@ theorem runs (v : AddTranslation.Verified version bits bytes p c cert) (extra : 
   · intro mem n t acc
     exact EndToEnd.shown (fit v extra i) v.accepted extra.1 (by
       rw [← (shape v).2.1]; cases decide (bits = 128) <;> decide) legal acc
+
+/-- **Inside the run of any caller**, for example the entry code of the 2.22.0 runner. Take any
+trace that enters the function in a legal frame and ends outside the code. The call returned to its
+caller, and if the range rule holds up to that return, the caller finds the sum and the flag. -/
+theorem part (v : AddTranslation.Verified version bits bytes p c cert) (extra : Extra p v.f v.r)
+    (i : Input bits) {l : Placement} (legal : l.Legal c.bytecode.toList.length 3 6)
+    {mem : Memory} (total : ∀ a, (mem a).isSome)
+    (cells : ∀ x ∈ (direct (entry bits)).cells (artifact c cert) i l, mem x.1 = some x.2)
+    {n : Nat} {u : Registers} (trace : Run mem n ((entry bits).start (artifact c cert) i l) u)
+    (out : ¬ InRange l.base c.bytecode.toList.length u.pc) :
+    ∃ k t, k ≤ n ∧ t.pc = l.halt ∧ t.fp = l.saved ∧
+      RunS mem (fun x => x.pc ≠ l.halt) k ((entry bits).start (artifact c cert) i l) t ∧
+      Run mem (n - k) t u ∧
+      (RangeRule mem (some (⟨.fp, -5⟩, 3)) ((entry bits).start (artifact c cert) i l) t → k ≤ 9 ∧
+        (stackRef 3).eval mem t = some ((Felt.ofNat' l.cursor + 1) :: data bits i)) :=
+  EndToEnd.part (fit v extra i) v.accepted extra.1 (by
+    rw [← (shape v).2.1]; cases decide (bits = 128) <;> decide) legal total cells trace out
 
 /-! ## The same claim by vertical composition -/
 

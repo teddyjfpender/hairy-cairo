@@ -19,7 +19,7 @@ open HairyCairoChecker HairyCairoChecker.V1 HairyCairoChecker.Source
 def caller : Placement := ⟨10, 41, 36, 5, 128⟩
 
 /-- The code of the `u8` receipt with the entry table of its certificate. -/
-def compiled : Artifact := ⟨CompiledAdd.words 256 false, [0]⟩
+def compiled : Artifact := ⟨CompiledAdd.words 256 false, [some 0]⟩
 
 /-- Every `u8` receipt is about this artifact. -/
 theorem compiled_eq {bytes : ByteArray} {version : Upstream} {p : V1.Sierra} {c : V1.Casm}
@@ -52,7 +52,7 @@ private def shows (e : Entry (Input 8)) (b : Artifact) (i : Input 8) (cells : Li
     | none => false
 
 private theorem shows_accepts {e : Entry (Input 8)} {b : Artifact} {i : Input 8}
-    {cells : List Felt} {n : Nat} {o : Outcome} (known : e.index i < b.entries.length)
+    {cells : List Felt} {n : Nat} {o : Outcome} (known : (b.entry (e.index i)).isSome)
     (h : shows e b i cells n o = true)
     (rule : RangeRule (store cells) (e.pointer i) (e.start b i caller) back) :
     ∃ k : Usage Counter, k .steps = n ∧ Shows (direct e) b i caller (store cells) [] o k := by
@@ -101,7 +101,7 @@ private theorem legal {b : Artifact} (h : b.words.length = 24) {e : Entry (Input
 
 private theorem refuse {bytes : ByteArray} {A : Interface (Input 8) Request Reply}
     {e : Entry (Input 8)} {b : Artifact} {i : Input 8} {cells : List Felt} {n : Nat} {o : Outcome}
-    (known : e.index i < b.entries.length) (fits : (direct e).fits b i caller)
+    (known : (b.entry (e.index i)).isSome) (fits : (direct e).fits b i caller)
     (h : shows e b i cells n o = true)
     (rule : RangeRule (store cells) (e.pointer i) (e.start b i caller) back)
     {print : Input 8 → Usage Counter} (bad : o ≠ answer 8 i ∨ print i .steps < n) :
@@ -141,13 +141,15 @@ theorem wrong_word (A : Interface (Input 8) Request Reply) :
     (by decide +kernel) (segment (by decide +kernel) (by decide +kernel) (by decide +kernel))
     (.inl (by decide +kernel))
 
-/-- An entry table without the function. The host refuses, and the source does not. -/
-theorem dropped_entry (A : Interface (Input 8) Request Reply) :
+/-- An entry table without the function, or one that reports no entry point for it. The host
+refuses, and the source does not. -/
+theorem dropped_entry (A : Interface (Input 8) Request Reply) (entries : List (Option Nat))
+    (dropped : entries = [] ∨ entries = [none]) :
     ¬ Correct A (within allowance) Outcome.Settled (printed 8) (direct (entry 8)) bytes
-      { compiled with entries := [] } := by
+      { compiled with entries } := by
   intro h
   have := h.refusal (i := (⟨0, by decide⟩, ⟨0, by decide⟩)) (o := ⟨.refused [], 0⟩)
-    (k := fun _ => 0) rfl
+    (k := fun _ => 0) (by rcases dropped with rfl | rfl <;> rfl)
   exact absurd (source_iff.mp this).2 (by decide +kernel)
 
 /-- A reader that expects two cells sees the wrong shape. -/
@@ -170,5 +172,72 @@ theorem tight (A : Interface (Input 8) Request Reply) :
     (o := answer 8 (⟨255, by decide⟩, ⟨1, by decide⟩)) (by decide) (legal rfl rfl rfl)
     (by decide +kernel) (segment (by decide +kernel) (by decide +kernel) (by decide +kernel))
     (.inr (by decide))
+
+/-! ## A call inside a longer run
+
+The frame is `caller`, which has the shape of the frame of the 2.22.0 runner: the return address
+lies below the code, and the range-check segment above the stack. -/
+
+-- The caller at word 3: `call rel 7`, which writes the saved words, and a `ret` behind it. The
+-- caller's own frame is zero, so the whole run ends at address 0.
+private def whole : List Felt :=
+  let cells := layout compiled.words 255 1 [0, 256, 0, 129, 0, 1] 0
+  let code := wordsOf [⟨.call (.imm 7) true, false⟩, retInstr]
+  cells.take 3 ++ code.map Felt.ofInt ++ cells.drop 6
+
+private def pair : Input 8 := (⟨255, by decide⟩, ⟨1, by decide⟩)
+
+private def travel (mem : Memory) : (n : Nat) → (s : Registers) → Option {t // Run mem n s t}
+  | 0, s => some ⟨s, .refl s⟩
+  | n + 1, s => do
+    let ⟨u, st⟩ ← Automatic.hop mem s
+    let ⟨t, run⟩ ← travel mem n u
+    return ⟨t, .step st run⟩
+
+private theorem travel_run {mem : Memory} {n : Nat} {s t : Registers}
+    (h : (travel mem n s).map (·.1) = some t) : Run mem n s t := by
+  obtain ⟨⟨_, run⟩, -, rfl⟩ := Option.map_eq_some_iff.mp h
+  exact run
+
+private theorem whole_cells :
+    ∀ c ∈ (direct (entry 8)).cells compiled pair caller, store whole c.1 = some c.2 := by
+  have h : (((direct (entry 8)).cells compiled pair caller).all
+    fun c => decide (store whole c.1 = some c.2)) = true := by decide +kernel
+  exact fun c hc => of_decide_eq_true (List.all_eq_true.mp h c hc)
+
+/-- **Positive, on real code in a caller's run.** The whole trace has eleven steps: the caller's
+`call`, nine steps of `255 + 1`, and the caller's `ret`. `direct_part` finds the accepted call in
+it, and its range rule holds. -/
+theorem caller_run : ∃ mem u, (∀ a, (mem a).isSome) ∧
+    Run mem 1 ⟨3, 39, 36⟩ ((entry 8).start compiled pair caller) ∧
+    Run mem 10 ((entry 8).start compiled pair caller) u ∧ u.pc = 0 ∧
+    ∃ k t, k ≤ 10 ∧ Accepts (direct (entry 8)) compiled pair caller mem k t ∧ Run mem (10 - k) t u ∧
+      (stackRef 3).eval mem t = some (129 :: data 8 pair) := by
+  have trace : Run (store whole) 10 ((entry 8).start compiled pair caller) ⟨0, 47, 0⟩ :=
+    travel_run (by decide +kernel)
+  have call : Run (store whole) 1 ⟨3, 39, 36⟩ ((entry 8).start compiled pair caller) :=
+    travel_run (by decide +kernel)
+  obtain ⟨k, t, le, pc, -, first, rest, acc⟩ := direct_part (e := entry 8) (b := compiled)
+    (i := pair)
+    (f := bounds false) (legal (e := entry 8) rfl rfl rfl) (by decide) (by decide)
+    (flow 8 (by decide)) (fun _ => rfl) whole_cells trace (by unfold InRange; decide)
+  have known : (follow (store whole) 5 9 ((entry 8).start compiled pair caller)).map (·.1) =
+      some back := by decide +kernel
+  obtain ⟨⟨_, run⟩, -, rfl⟩ := Option.map_eq_some_iff.mp known
+  obtain ⟨rfl, rfl⟩ := first.arrival_unique pc run rfl
+  exact ⟨_, _, fun _ => rfl, call, trace, rfl, 9, back, le, acc (segment (by decide +kernel)
+    (by decide +kernel) (by decide +kernel)), rest, by decide +kernel⟩
+
+/-- **The rule speaks about the real return state only.** In the same memory it is false for
+another final `ap`: two cells above `fp`, the slot of the returned pointer is the return address. A
+theorem that asks for the rule at every `ap` would never apply here. -/
+theorem other_ap : ¬ RangeRule (store whole) ((entry 8).pointer pair)
+    ((entry 8).start compiled pair caller) ⟨5, 41 + 2, 36⟩ := by
+  intro h
+  obtain ⟨P, hP, -, bound⟩ := h _ _ rfl
+  have low := (bound 5 (by decide +kernel)).1
+  have : (128 : Felt) = P := Option.some.inj (Eq.trans (by decide +kernel) hP)
+  subst this
+  exact absurd low (by decide)
 
 end HairyCairoChecker.EndToEnd.Addition
