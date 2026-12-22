@@ -366,6 +366,9 @@ def check_trust() -> None:
                         fail("DEP-5", f"{rel}:{number}: `{match.group(1)}` (not in tools/lean-allowlist.txt)")
 
 
+OPERATIONS = "operations.sierra-ops"
+
+
 def check_libfuncs() -> None:
     root = REPO / "libfuncs"
     index = json.loads((root / "index.json").read_text())
@@ -407,8 +410,11 @@ def check_libfuncs() -> None:
             value = json.loads((directory / data).read_text())
             if "status" not in value:
                 fail("DEP-4", f"{name}/{data}: missing status")
+    # The shared operation descriptions (ADR 0051) are the only other data file.
+    if not (root / OPERATIONS).is_file():
+        fail("DEP-4", f"libfuncs/{OPERATIONS} is missing")
     for path in root.rglob("*"):
-        if path.is_file() and path.suffix not in {".toml", ".json", ".md"}:
+        if path.is_file() and path != root / OPERATIONS and path.suffix not in {".toml", ".json", ".md"}:
             fail("DEP-4", f"{path.relative_to(REPO)}: libfuncs/ holds data only")
 
 

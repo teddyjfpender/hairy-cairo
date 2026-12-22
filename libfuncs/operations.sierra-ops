@@ -1,0 +1,1880 @@
+# The Sierra operations of Cairo 2.22.0, each described once: generic arguments, signature,
+# branches, reference layout, builtins, ap change, price and code template. Both backends read
+# this file with their own parser and evaluator. The format is documented in README.md.
+
+# --- User types, as the eight little-endian u32 digits of their id ---------------------------
+
+tag tuple 1380714691 777545161 640624565 3564344830 2506258596 2515665124 462026948 49159723
+tag bool 813480306 3301943960 3129481326 2959812592 2420049613 1538456759 1268401617 52989273
+tag u256 1436093362 3199161217 137809529 1090733744 1992983881 3635953396 3091818690 39726244
+tag u512 1158391078 2692734378 2558072099 912487349 3934671025 2351117406 1740169398 43022999
+tag u384 3482695867 3335550585 335746935 247416870 4036788311 2831610486 1100625393 56484342
+tag span_u64 3082017974 2927166734 1067241451 3378371656 3561475128 1645978648 3158719889 66595236
+tag span_felt 3300335458 1649952866 1586379173 11667290 4275777335 629657412 779741659 29027239
+tag span_bounds 3275463916 2204584633 3817029685 2573116663 1266274150 1911708002 535737868 22641539
+tag bounds 2559948040 1166861391 768888690 3115389235 508463579 2040238187 4011242466 53748760
+tag block_info 1197262821 1821436938 1108156853 1391242878 3224343031 11211190 442307553 58756208
+tag tx_info1 3630479719 964469688 589680080 3527145114 1504305525 1017308646 1362188423 48649639
+tag tx_info2 854428473 1497185685 907707668 3207810791 3627694785 1046603912 2050539623 55092779
+tag tx_info3 3657327691 3194250027 1281646504 164214826 2501518279 3383499540 2952684013 47943398
+tag info1 3026041946 461980395 1887956305 253320665 2598256096 2661916397 467591136 26437443
+tag info2 3896030695 3626628252 3666245939 2540422105 2479807331 1532780980 3924659496 8211865
+tag info3 972165521 489777624 3148016842 4114265399 4232832184 2281210391 2198721004 64857417
+tag option_k1 3065603930 3260731821 3917394180 1086947686 33804014 2972481793 701603426 51879544
+tag option_r1 891635708 3295418319 3012862827 3798331681 2998134399 63865628 422176681 13322033
+
+# --- Numbers and types ------------------------------------------------------------------------
+
+fn P = 2^251 + 17 * 2^192 + 1
+fn RC = 2^128
+fn BETA = 0x6f21413efbe40de150e596d72f7a8c5609ad26c15c915c1f4cdfcb99cee9e89
+fn width(T) = up(T) - lo(T)
+fn full(T) = width(T) >= P
+fn b2i(c) = if(c, 1, 0)
+fn unit = Struct($tuple)
+fn bool = Enum($bool, unit, unit)
+fn u256 = Struct($u256, u128, u128)
+fn u512 = Struct($u512, u128, u128, u128, u128)
+fn snap(T) = if(dup(T), T, Snapshot(T))
+fn span_of(tag, T) = Struct(tag, snap(Array(T)))
+fn felts = span_of($span_felt, felt252)
+fn words(T, n) = Box(Struct($tuple, *map(i, range(n), T)))
+fn guarantee32 = BoundedIntGuarantee(0, 4294967295)
+fn u96 = BoundedInt(0, 2^96 - 1)
+fn m31 = BoundedInt(0, 2147483646)
+fn nz_like(T, U) = if(is(T, "NonZero"), NonZero(U), U)
+fn number(T) = if(is(T, "NonZero"), inner(T), T)
+# Members and variants, looking through a snapshot.
+fn fields(T) = if(is(T, "Snapshot"), map(m, members(inner(T)), snap(m)), members(T))
+fn arms(T) = if(is(T, "Snapshot"), map(v, variants(inner(T)), snap(v)), variants(T))
+fn part(T) = if(zst(T), none, part_of(0))
+fn returned(ts, i) = if(zst(ts[i]), none, tmp(count(filter(j, range(i), !zst(ts[j])))))
+# The one member type of a homogeneous tuple.
+fn element(T) = if(count(filter(m, members(T), m != members(T)[0])) == 0, members(T)[0], error("expected a tuple of a single repeated type"))
+# The three proofs of a division, by how the quotient is bounded.
+fn small_rhs(n, d) = up(d) * RC < P
+fn quotient(n, d) = (up(n) - 1) / max(lo(d), 1) + 1
+fn small_quotient(n, d) = quotient(n, d) * RC < P
+fn root(n) = ceil_sqrt(up(n))
+fn divides(n, d) = quotient(n, d) <= RC && up(d) <= RC + 1 && (small_rhs(n, d) || small_quotient(n, d) || (root(n) * RC < P && root(n) < RC))
+
+# --- Shared code ------------------------------------------------------------------------------
+
+# value < limit, by value = x * a + y with x <= 2^128 - 1.
+def under1(limit, value, rc, x, y, xp, yf)
+  const m = RC - 1
+  hint LinearSplit(value=value, scalar=(limit / m), max_x=(m)) -> x=x, y=y
+  xp == x * (limit / m)
+  value == xp + y
+  put rc x, y
+  yf == y + (m - limit % m + 1)
+  put rc yf
+end
+
+# The same with x <= 2^128 - 2. Leaves through Done, since the range checks exclude x = 2^128 - 1.
+def under2(limit, value, rc, x, y, xp, yf, diff)
+  const m = RC - 2
+  hint LinearSplit(value=value, scalar=(limit / m), max_x=(m)) -> x=x, y=y
+  xp == x * (limit / m)
+  value == xp + y
+  put rc y
+  yf == y + (RC - limit % m)
+  put rc yf
+  put rc x
+  diff == x - (RC - 1)
+  ifnz diff Done
+  fail
+end
+
+def below(rc, value, bound)
+  t ?= value + (RC - bound)
+  put rc t
+end
+
+def from(rc, value, bound)
+  t ?= value - (bound)
+  put rc t
+end
+
+# rhs = x^3 + x + beta
+def curve(x, x2, x3, xb, rhs)
+  x2 == x * x
+  x3 == x2 * x
+  xb == x + (BETA)
+  rhs == x3 + xb
+end
+
+def add_points(x0, y0, x1, numerator, denominator) -> rx, ry
+  slope := numerator / denominator
+  slope2 := slope * slope
+  sum := x0 + x1
+  dx, change, rx, ry = tmp
+  rx == slope2 - sum
+  dx == x0 - rx
+  change == slope * dx
+  ry == change - y0
+end
+
+def wide(a, b) -> low, high
+  low, high = tmp
+  hint WideMul128(lhs=a, rhs=b) -> high=high, low=low
+end
+
+# small * large = a * b, where one factor is below 2^64.
+def ordered(a, b, small, large, Swap, Merge)
+  t = tmp
+  hint TestLessThan(lhs=a, rhs=b) -> dst=t
+  ifnz t Swap
+  small == b
+  large == a
+  goto Merge
+  at Swap
+  small == a
+  large == b
+end
+
+def bind(p, cells)
+  each i in range(count(cells))
+    cells[i] == p[i]
+  end
+end
+
+# --- Field elements ---------------------------------------------------------------------------
+
+for O S in add + ; sub - ; mul *
+op felt252_{O}()
+  fact field "{O}"
+  in a: felt252, b?: felt252
+  out r: felt252 gen ; newvars
+code
+  let r = a {S} b
+op felt252_{O}_const(c)
+  fact field "{O}" c
+  in a: felt252
+  out r: felt252 gen ; newvars
+code
+  let r = a {S} c
+op bounded_int_{O}(A, B)
+  fact integer "{O}"
+  need is(A, "NonZero") == is(B, "NonZero") && ("{O}" == "mul" || !is(A, "NonZero")), "mixed NonZero operands"
+  let x = number(A)
+  let y = number(B)
+  let corners = [lo(x) {S} lo(y), lo(x) {S} (up(y) - 1), (up(x) - 1) {S} lo(y), (up(x) - 1) {S} (up(y) - 1)]
+  in a: A, b?: B
+  out r: nz_like(A, BoundedInt(min(*corners), max(*corners))) gen ; newvars
+code
+  let r = a {S} b
+done
+
+op felt252_div()
+  fact field "div"
+  in a: felt252, b?: NonZero(felt252)
+  out r: felt252 tmp(0) ; ap 1 ; cost 5 ; newvars
+code
+  r := a / b
+op felt252_div_const(c)
+  fact field "div" c
+  need c % P != 0, "division by the zero constant"
+  in a: felt252
+  out r: felt252 tmp(0) ; ap 1 ; cost 5 ; newvars
+code
+  r := a / c
+op felt252_const(c)
+  fact exactly c % P
+  out imm(c): felt252 const ; newvars
+
+# A test for zero, and what each success returns.
+for NAME ARGS NEED T in
+  felt252_is_zero "" "true" felt252 ;
+  qm31_is_zero "" "true" qm31 ;
+  bounded_int_is_zero T "lo(T) <= 0 && up(T) > 0" T ;
+  u8_is_zero "" "true" u8 ; u16_is_zero "" "true" u16 ; u32_is_zero "" "true" u32 ;
+  u64_is_zero "" "true" u64 ; u128_is_zero "" "true" u128
+op {NAME}({ARGS})
+  fact is_zero
+  need {NEED}, "range excludes zero"
+  in v: {T}
+  out ; cost 1 ; newvars
+  out @Target v: NonZero({T}) same(0) ; cost 1 ; newvars
+code
+  ifnz v Target
+done
+
+op u256_is_zero()
+  in [x, y]: u256
+  out ; cost 2 ; newvars
+  out @Target [x, y]: NonZero(u256) same(0) ; cost 2 ; newvars
+code
+  ifnz x Target
+  ifnz y Target
+
+op ec_point_is_zero()
+  in [x, y]: EcPoint
+  out ; cost 1 ; newvars
+  out @Finite [x, y]: NonZero(EcPoint) same(0) ; cost 1 ; newvars
+code
+  ifnz y Finite
+
+op match_nullable(T)
+  in p: Nullable(T)
+  out ; cost 1 ; newvars
+  out @Target p: Box(T) same(0) ; cost 1 ; newvars
+code
+  ifnz p Target
+
+# --- Casts that reuse their operand's cells ---------------------------------------------------
+
+for NAME ARGS NEED FROM TO FACT in
+  rename T "true" T T alias ;
+  unwrap_non_zero T "true" NonZero(T) T alias ;
+  upcast "A, B" "lo(B) <= lo(A) && up(A) <= up(B)" A B alias ;
+  bounded_int_wrap_non_zero T "(lo(T) > 0 || up(T) <= 0) && lo(T) > -P && up(T) <= P" T NonZero(T) alias ;
+  into_u96_guarantee T "lo(T) >= 0 && up(T) <= 2^96" T U96Guarantee alias ;
+  nullable_from_box T "true" Box(T) Nullable(T) none ;
+  box_forward_snapshot T "true" snap(Box(T)) Box(snap(T)) alias ;
+  nullable_forward_snapshot T "true" snap(Nullable(T)) Nullable(snap(T)) alias ;
+  squashed_felt252_dict_entries T "true" SquashedFelt252Dict(T) "Array(Struct($tuple, felt252, T, T))" alias ;
+  bool_to_felt252 "" "true" bool felt252 alias ;
+  qm31_from_m31 "" "true" m31 qm31 alias ;
+  bytes31_to_felt252 "" "true" bytes31 felt252 alias_unsigned ;
+  contract_address_to_felt252 "" "true" ContractAddress felt252 alias_unsigned ;
+  storage_address_to_felt252 "" "true" StorageAddress felt252 alias_unsigned ;
+  class_hash_to_felt252 "" "true" ClassHash felt252 alias_unsigned ;
+  storage_address_from_base "" "true" StorageBaseAddress StorageAddress alias_unsigned ;
+  u8_to_felt252 "" "true" u8 felt252 alias_unsigned ; u16_to_felt252 "" "true" u16 felt252 alias_unsigned ;
+  u32_to_felt252 "" "true" u32 felt252 alias_unsigned ; u64_to_felt252 "" "true" u64 felt252 alias_unsigned ;
+  u128_to_felt252 "" "true" u128 felt252 alias_unsigned ;
+  i8_to_felt252 "" "true" i8 felt252 alias_unsigned ; i16_to_felt252 "" "true" i16 felt252 alias_unsigned ;
+  i32_to_felt252 "" "true" i32 felt252 alias_unsigned ; i64_to_felt252 "" "true" i64 felt252 alias_unsigned ;
+  i128_to_felt252 "" "true" i128 felt252 alias_unsigned
+op {NAME}({ARGS})
+  fact {FACT}
+  need {NEED}, "value range does not fit the target"
+  in x: {FROM}
+  out x: {TO} same(0) ; newvars
+done
+
+for NAME FROM TO in
+  sha256_state_handle_init "words(u32, 8)" Sha256StateHandle ;
+  sha256_state_handle_digest Sha256StateHandle "words(u32, 8)" ;
+  sha512_state_handle_init "words(u64, 8)" Sha512StateHandle ;
+  sha512_state_handle_digest Sha512StateHandle "words(u64, 8)"
+op {NAME}()
+  fact alias_unsigned
+  in x: {FROM}
+  out x: {TO} gen
+done
+
+op drop(T)
+  need droppable(T), "type is not droppable"
+  in x: T
+  out ; newvars
+op dup(T)
+  fact dup
+  need dup(T), "type is not duplicatable"
+  in x: T
+  out x: T same(0), x: T same(0) ; newvars
+op snapshot_take(T)
+  fact dup
+  in x: T
+  out x: T same(0), x: snap(T) same(0) ; newvars
+
+# --- Constants --------------------------------------------------------------------------------
+
+for NAME T HI in
+  class_hash_const ClassHash 2^251 ; contract_address_const ContractAddress 2^251 ;
+  storage_base_address_const StorageBaseAddress "(2^251 - 256)" ;
+  bytes31_const bytes31 2^248
+op {NAME}(c)
+  fact exactly c
+  need 0 <= c && c < {HI}, "constant outside type range"
+  out imm(c): {T} const ; newvars
+done
+for T in u8 ; u16 ; u32 ; u64 ; u128 ; i8 ; i16 ; i32 ; i64 ; i128
+op {T}_const(c)
+  fact exactly c
+  need lo({T}) <= c && c < up({T}), "integer constant outside type range"
+  out imm(c): {T} const ; newvars
+done
+op qm31_const(a, b, c, d)
+  fact exactly a + 2^36 * (b + 2^36 * (c + 2^36 * d))
+  need min(a, b, c, d) >= 0 && max(a, b, c, d) < 2^31 - 1, "expected four m31 digits"
+  out imm(a + 2^36 * (b + 2^36 * (c + 2^36 * d))): qm31 const ; newvars
+op const_as_immediate(C)
+  fact constant C
+  out map(v, values(C), imm(v)): inner(C) const ; newvars
+op const_as_box(C, segment)
+  fact constant C
+  out _: Box(inner(C)) tmp(0) ; ap 3 ; cost 3
+native const_box segment C
+op null(T)
+  out imm(0): Nullable(T) gen ; newvars
+op ec_point_zero()
+  out [imm(0), imm(0)]: EcPoint const ; newvars
+
+# --- Integers ---------------------------------------------------------------------------------
+
+for N in 8 ; 16 ; 32 ; 64
+op u{N}_overflowing_add()
+  fact overflow "add" 2^{N}
+  in rc+0: RangeCheck, a: u{N}, b: u{N}
+  out rc: RangeCheck add, sum: u{N} tmp(0) ; ap 3 ; cost 4 rc 1
+  out @Over rc: RangeCheck add, fixed: u{N} tmp(0) ; ap 3 ; cost 5 rc 1
+code
+  fits = tmp
+  let s = a + b
+  hint TestLessThan(lhs=s, rhs=(2^{N})) -> dst=fits
+  ifnz fits Fits
+  t := s
+  fixed := t - (2^{N})
+  put rc fixed
+  goto Over
+  at Fits
+  shifted, sum = tmp
+  sum == s
+  shifted == sum + (RC - 2^{N})
+  put rc shifted
+done
+
+op u128_overflowing_add()
+  fact overflow "add" RC
+  in rc+0: RangeCheck, a: u128, b: u128
+  out rc: RangeCheck add, sum: u128 tmp(0) ; ap 2 ; cost 3 rc 1
+  out @Over rc: RangeCheck add, fixed: u128 tmp(0) ; ap 3 ; cost 5 rc 1
+code
+  fits, sum = tmp
+  sum == a + b
+  hint TestLessThan(lhs=sum, rhs=(RC)) -> dst=fits
+  ifnz fits Fits
+  fixed := sum - (RC)
+  put rc fixed
+  goto Over
+  at Fits
+  put rc sum
+
+# a - b below `limit`, or the wrapped difference.
+def difference(rc, a, b, limit) -> diff, fixed, wrapped
+  fits, diff = tmp
+  diff == a - b
+  hint TestLessThan(lhs=diff, rhs=(limit)) -> dst=fits
+  ifnz fits Fits
+  fixed := diff + (RC)
+  put rc fixed
+  let wrapped = diff + (limit)
+  goto Over
+  at Fits
+  put rc diff
+end
+
+for NAME T U N in
+  u8_overflowing_sub u8 u8 8 ; u16_overflowing_sub u16 u16 16 ; u32_overflowing_sub u32 u32 32 ;
+  u64_overflowing_sub u64 u64 64 ; u128_overflowing_sub u128 u128 128 ;
+  i8_diff i8 u8 8 ; i16_diff i16 u16 16 ; i32_diff i32 u32 32 ; i64_diff i64 u64 64 ;
+  i128_diff i128 u128 128
+op {NAME}()
+  fact if("{T}" == "{U}", "overflow", "none") "sub" 2^{N}
+  in rc+0: RangeCheck, a: {T}, b: {T}
+  out rc: RangeCheck add, diff: {U} tmp(0) ; ap 2 ; cost 3 rc 1
+  out @Over rc: RangeCheck add, if({N} == 128, fixed, wrapped): {U} if({N} == 128, tmp(0), gen) ; ap 3 ; cost 5 rc 1
+code
+  diff, fixed, wrapped = do difference(rc, a, b, 2^{N})
+done
+
+op gas_reserve_create()
+  in rc+0: RangeCheck, a: GasBuiltin, b: u128
+  out rc: RangeCheck add, diff: GasBuiltin tmp(0), b: GasReserve same(2) ; ap 2 ; cost 3 rc 1
+  out @Over rc: RangeCheck add, a: GasBuiltin same(1) ; ap 3 ; cost 5 rc 1
+code
+  diff, fixed, wrapped = do difference(rc, a, b, RC)
+op gas_reserve_utilize()
+  in a: GasBuiltin, b: GasReserve
+  out r: GasBuiltin gen ; newvars
+code
+  let r = a + b
+
+for T in u8 ; u16 ; u32 ; u64 ; u128 ; i8 ; i16 ; i32 ; i64 ; i128
+op {T}_eq()
+  fact equal
+  in a: {T}, b?: {T}
+  out ; ap 1 ; cost 2
+  out @Equal ; ap 1 ; cost 3
+code
+  diff := a - b
+  ifnz diff NotEqual
+  goto Equal
+  at NotEqual
+done
+
+for T W in u8 u16 ; u16 u32 ; u32 u64 ; u64 u128 ; i8 i16 ; i16 i32 ; i32 i64 ; i64 i128
+op {T}_wide_mul()
+  fact integer "mul"
+  in a: {T}, b?: {T}
+  out r: {W} gen ; newvars
+code
+  let r = a * b
+done
+
+for T R in u8 u8 ; u16 u8 ; u32 u16 ; u64 u32 ; u128 u64
+op {T}_sqrt()
+  fact root
+  in rc+3: RangeCheck, v: {T}
+  out rc: RangeCheck add, r: {R} tmp(0) ; ap 6 ; cost 9 rc 4
+code
+  fixed, square, rest, twice, diff, r = tmp
+  hint SquareRoot(value=v) -> dst=r
+  fixed == r + (RC - 2^125)
+  put rc r, fixed
+  square == r * r
+  rest == v - square
+  put rc rest
+  twice == r + r
+  diff == twice - rest
+  put rc diff
+done
+
+# a = b * q + r. The proof that b * q does not wrap depends on what is known to be small.
+def divide(rc, a, b, kind, bound) -> q, r
+  r1, gap = tmp
+  when kind == 2
+    small = tmp
+  end
+  when kind != 0
+    limb = tmp
+  end
+  bq, q, r = tmp
+  hint DivMod(lhs=a, rhs=b) -> quotient=q, remainder=r
+  when kind != 0
+    put rc q
+  end
+  put rc r
+  r1 == r + 1
+  gap == b - r1
+  put rc gap
+  when kind == 0
+    put rc q
+  end
+  when kind == 1
+    limb == q + (RC - bound)
+    put rc limb
+  end
+  when kind == 2
+    hint TestLessThan(lhs=q, rhs=(bound)) -> dst=small
+    ifnz small QuotientIsSmall
+    limb == b + (RC - bound)
+    goto Product
+    at QuotientIsSmall
+    limb == q + (RC - bound)
+    at Product
+    put rc limb
+  end
+  bq == b * q
+  a == bq + r
+end
+
+for N KIND AP COST in 8 0 5 "7 rc 3" ; 16 0 5 "7 rc 3" ; 32 0 5 "7 rc 3" ; 64 0 5 "7 rc 3" ; 128 2 7 "11 rc 4"
+op u{N}_safe_divmod()
+  fact quotient
+  in rc+if({KIND} == 0, 2, 3): RangeCheck, a: u{N}, b: NonZero(u{N})
+  out rc: RangeCheck add, q: u{N} tmp(0), r: u{N} tmp(1) ; ap {AP} ; cost {COST}
+code
+  q, r = do divide(rc, a, b, {KIND}, 2^64)
+done
+
+op bounded_int_div_rem(A, B)
+  fact quotient
+  need lo(A) >= 0 && lo(B) >= 0, "negative div_rem operand"
+  need divides(A, B), "no div_rem algorithm"
+  need up(B) >= 2, "div_rem by a range below 2"
+  let kind = if(small_rhs(A, B), 0, if(small_quotient(A, B), 1, 2))
+  in rc+if(kind == 0, 2, 3): RangeCheck, a: A, b: NonZero(B)
+  out rc: RangeCheck add, q: BoundedInt(lo(A) / (up(B) - 1), quotient(A, B) - 1) cells, r: BoundedInt(0, up(B) - 2) cells ; ap 5 + kind ; cost 7 + 2 * kind rc if(kind == 0, 3, 4)
+code
+  q, r = do divide(rc, a, b, kind, if(kind == 1, quotient(A, B), root(A)))
+
+for T U O S in
+  i8 8 add + ; i16 16 add + ; i32 32 add + ; i64 64 add + ; i128 128 add + ;
+  i8 8 sub - ; i16 16 sub - ; i32 32 sub - ; i64 64 sub - ; i128 128 sub -
+op {T}_overflowing_{O}_impl()
+  fact signed "{O}"
+  let whole = {U} == 128
+  in rc+1: RangeCheck, a: {T}, b: {T}
+  out rc: RangeCheck add, v: {T} cells ; ap if(whole, 3, 4) ; cost if(whole, 4, 6) rc if(whole, 1, 2)
+  out @Below rc: RangeCheck add, under: {T} gen ; ap 4 ; cost 6 rc 1
+  out @Above rc: RangeCheck add, over: {T} gen ; ap 4 ; cost 6 rc 1
+code
+  v := a {S} b
+  let canonical = v + (-lo({T}))
+  fits = tmp
+  hint TestLessThan(lhs=canonical, rhs=(2^{U})) -> dst=fits
+  ifnz fits Fits
+  above = tmp
+  hint TestLessThan(lhs=v, rhs=(RC)) -> dst=above
+  ifnz above IsAbove
+  t := v + (RC - lo({T}))
+  put rc t
+  let under = v + (2^{U})
+  goto Below
+  at IsAbove
+  t := v - (up({T}))
+  put rc t
+  let over = v - (2^{U})
+  goto Above
+  at Fits
+  t := canonical
+  put rc t
+  when !whole
+    t := v + (RC - up({T}))
+    put rc t
+  end
+done
+
+op u256_sqrt()
+  in rc+6: RangeCheck, [low, high]: u256
+  out rc: RangeCheck add, r: u128 cells ; ap 25 ; cost 30 rc 7
+code
+  s0, s1, rl, rh, ge = tmp
+  hint Uint256SquareRoot(value_low=low, value_high=high) -> sqrt0=s0, sqrt1=s1, remainder_low=rl, remainder_high=rh, sqrt_mul_2_minus_remainder_ge_u128=ge
+  put rc s0, s1
+  sum := s0 + s1
+  a := sum + (RC - 2^65)
+  put rc a, rl
+  rh == rh * rh
+  e0 := s0 * s0
+  c0 := rl + e0
+  c1 := c0 - low
+  c2 := c1 / (2^64)
+  t := c2 + (2^127)
+  put rc t
+  e1 := s0 * s1
+  c3 := c2 + e1
+  c4 := c3 + e1
+  c5 := c4 / (2^64)
+  put rc c5
+  c6 := c5 + rh
+  e2 := s1 * s1
+  high == c6 + e2
+  shifted := s1 * (2^64)
+  r := s0 + shifted
+  top := rh * (RC)
+  rest := rl + top
+  twice := r + r
+  gap := twice - rest
+  fixed = tmp
+  ifnz ge Large
+  put rc gap
+  goto End
+  at Large
+  fixed == gap - (RC)
+  put rc fixed
+  at End
+
+op u256_safe_divmod()
+  in rc+5: RangeCheck, [n0, n1]: u256, [d0, d1]: NonZero(u256)
+  out rc: RangeCheck add, [q0, q1]: u256 cells, [r0, r1]: u256 cells, [q0, d0, high, low]: U128MulGuarantee cells ; ap 19 ; cost 26 rc 6
+code
+  q0, q1, r0, r1 = tmp
+  hint Uint256DivMod(dividend0=n0, dividend1=n1, divisor0=d0, divisor1=d1) -> quotient0=q0, quotient1=q1, remainder0=r0, remainder1=r1
+  put rc q0, q1, r0, r1
+  hi := d1 - r1
+  lo_, lo1 = tmp
+  ifnz hi HighDiff
+  lo_ == d0 - r0
+  lo1 == lo_ - 1
+  put rc lo1
+  goto After
+  at HighDiff
+  ap 1
+  put rc hi
+  at After
+  low, high = do wide(q0, d0)
+  p0 := low + r0
+  p1 := p0 - n0
+  carry := p1 / (RC)
+  carry == carry * carry
+  small, large = tmp
+  ifnz q1 DivisorIsSmall
+  do ordered(q0, d1, small, large, Swap0, Merge)
+  goto Merge
+  at DivisorIsSmall
+  d1 == 0
+  do ordered(q1, d0, small, large, Swap1, Merge)
+  at Merge
+  t := small + (RC - 2^64)
+  put rc t
+  qd := small * large
+  p2 := carry + high
+  p3 := p2 + r1
+  n1 == p3 + qd
+
+op u512_safe_divmod_by_u256()
+  in rc+9: RangeCheck, [n0, n1, n2, n3]: u512, [d0, d1]: NonZero(u256)
+  out rc: RangeCheck add, [q0, q1, q2, q3]: u512 cells, [r0, r1]: u256 cells, [q0, d0, h00, l00]: U128MulGuarantee cells, [q0, d1, h01, l01]: U128MulGuarantee cells, [q1, d0, h10, l10]: U128MulGuarantee cells, [q1, d1, h11, l11]: U128MulGuarantee cells, [q2, d0, h20, l20]: U128MulGuarantee cells ; ap 43 ; cost 47 rc 12
+code
+  q0, q1, q2, q3, r0, r1 = tmp
+  hint Uint512DivModByUint256(dividend0=n0, dividend1=n1, dividend2=n2, dividend3=n3, divisor0=d0, divisor1=d1) -> quotient0=q0, quotient1=q1, quotient2=q2, quotient3=q3, remainder0=r0, remainder1=r1
+  put rc q0, q1, q2, q3, r0, r1
+  hi := d1 - r1
+  ap 12
+  lo_, lo1 = tmp
+  ifnz hi HighDiff
+  lo_ == d0 - r0
+  lo1 == lo_ - 1
+  put rc lo1
+  goto After
+  at HighDiff
+  put rc hi
+  at After
+  l00, h00 = do wide(q0, d0)
+  l10, h10 = do wide(q1, d0)
+  l01, h01 = do wide(q0, d1)
+  l11, h11 = do wide(q1, d1)
+  l20, h20 = do wide(q2, d0)
+  a0 := l00 + r0
+  a1 := a0 - n0
+  c0 := a1 / (RC)
+  c0 == c0 * c0
+  b0 := c0 + h00
+  b1 := b0 + l10
+  b2 := b1 + l01
+  b3 := b2 + r1
+  b4 := b3 - n1
+  c1 := b4 / (RC)
+  put rc c1
+  t := c1 + (RC - 4)
+  put rc t
+  e0 := c1 + h10
+  e1 := e0 + h01
+  e2 := e1 + l11
+  e3 := e2 + l20
+  e4 := e3 - n2
+  c2 := e4 / (RC)
+  put rc c2
+  t := c2 + (RC - 4)
+  put rc t
+  small, large = tmp
+  ifnz q3 DivisorIsSmall
+  do ordered(q2, d1, small, large, Swap2, Merge)
+  goto Merge
+  at DivisorIsSmall
+  d1 == 0
+  do ordered(q3, d0, small, large, Swap3, Merge)
+  at Merge
+  t := small + (RC - 2^64)
+  put rc t
+  qd := small * large
+  f0 := c2 + h20
+  f1 := f0 + h11
+  n3 == f1 + qd
+
+op u128_guarantee_mul()
+  in a: u128, b: u128
+  out high: u128 tmp(0), low: u128 tmp(1), [a, b, high, low]: U128MulGuarantee cells ; ap 2 ; cost 1 ; newvars
+code
+  high, low = tmp
+  hint WideMul128(lhs=a, rhs=b) -> high=high, low=low
+  ap 2
+
+op u128_mul_guarantee_verify()
+  in rc+8: RangeCheck, [a, b, high, low]: U128MulGuarantee
+  out rc: RangeCheck add ; ap 15 ; cost 23 rc 9
+code
+  a0, a1 = tmp
+  hint DivMod(lhs=a, rhs=(2^64)) -> quotient=a1, remainder=a0
+  t := a0 + (RC - 2^64)
+  put rc t, a0, a1
+  s := a1 * (2^64)
+  a == s + a0
+  a0b := a0 * b
+  a1b := a1 * b
+  up_, bottom = tmp
+  hint DivMod(lhs=a1b, rhs=(2^64)) -> quotient=up_, remainder=bottom
+  t := bottom + (RC - 2^64)
+  put rc t, bottom, up_
+  s := up_ * (2^64)
+  a1b == s + bottom
+  s := bottom * (2^64)
+  carry, fixed, scaled, lower = tmp
+  lower == a0b + s
+  hint DivMod(lhs=lower, rhs=(RC)) -> quotient=carry, remainder=low
+  fixed == carry + (RC - 2^65)
+  put rc fixed, carry, low
+  scaled == carry * (RC)
+  lower == scaled + low
+  high == up_ + carry
+
+# r * x = n * k + 1 with r < n, or a common factor. The products stay linear guarantees.
+def product(x, y, low) -> hi
+  hi = tmp
+  hint WideMul128(lhs=x, rhs=y) -> high=hi, low=low
+end
+def carry(rc, before, a, b, c, d, e, f) -> next
+  v := a + before
+  v := v + b
+  v := v + c
+  v := v - d
+  v := v - e
+  v := v - f
+  next := v / (RC)
+  t := next - (-32768)
+  put rc t
+  t := next + (RC - 32768)
+  put rc t
+end
+def smaller(factor, s, t, small, Low, Merge)
+  flag = tmp
+  hint TestLessThan(lhs=factor, rhs=(2^64)) -> dst=flag
+  ifnz flag Low
+  small == s + t
+  goto Merge
+  at Low
+  small == factor
+end
+op u256_guarantee_inv_mod_n()
+  let token = U128MulGuarantee
+  in rc+6: RangeCheck, [b0, b1]: u256, [n0, n1]: NonZero(u256)
+  out rc: RangeCheck add, [r0, r1]: NonZero(u256) cells, [r0, b0, a1, a0]: token cells, [r0, b1, bh, bl]: token cells, [r1, b0, c1, c0]: token cells, [r1, b1, d1, d0]: token cells, [n0, k0, e1, e0]: token cells, [n0, k1, f1, f0]: token cells, [n1, k0, h1, h0]: token cells, [n1, k1, i1, i0]: token cells ; ap 46 ; cost 40 rc 9
+  out @Failure rc: RangeCheck add, [g0, r0, gs, b0]: token cells, [g0, k0, gt, n0]: token cells ; ap 14 ; cost 25 rc 7
+code
+  g0, g1, r0, r1, k0, k1 = tmp
+  hint U256InvModN(b0=b0, b1=b1, n0=n0, n1=n1) -> g0_or_no_inv=g0, g1_option=g1, s_or_r0=r0, s_or_r1=r1, t_or_k0=k0, t_or_k1=k1
+  ifnz g0 Factor
+  put rc r0, r1, k0, k1
+  hi := n1 - r1
+  ap 18
+  lo_, strict = tmp
+  ifnz hi DifferentHigh
+  lo_ == n0 - r0
+  strict == lo_ - 1
+  put rc strict
+  goto Products
+  at DifferentHigh
+  put rc hi
+  at Products
+  a0 = tmp
+  a1 = do product(r0, b0, a0)
+  bl = tmp
+  bh = do product(r0, b1, bl)
+  c0 = tmp
+  c1 = do product(r1, b0, c0)
+  d0 = tmp
+  d1 = do product(r1, b1, d0)
+  e0 = tmp
+  e1 = do product(n0, k0, e0)
+  f0 = tmp
+  f1 = do product(n0, k1, f0)
+  h0 = tmp
+  h1 = do product(n1, k0, h0)
+  i0 = tmp
+  i1 = do product(n1, k1, i0)
+  first := e0 + 1
+  first := first - a0
+  y0 := first / (RC)
+  y0 == y0 * y0
+  y1 = do carry(rc, y0, e1, f0, h0, a1, bl, c0)
+  y2 = do carry(rc, y1, f1, h1, i0, c1, bh, d0)
+  d1 == i1 + y2
+  goto End
+  at Factor
+  put rc g0, g1, r0, r1, k0, k1
+  nonunit = tmp
+  ifnz g1 Cofactors
+  nonunit == g0 - 1
+  ifnz nonunit Cofactors
+  n1 == 0
+  n0 == 1
+  at Cofactors
+  gs = do product(g0, r0, b0)
+  gt = do product(g0, k0, n0)
+  sx, tx, small = tmp
+  ifnz g1 Large
+  sx == r1 * g0
+  tx == k1 * g0
+  do smaller(g0, r1, k1, small, SmallLow, Merge)
+  goto Merge
+  at Large
+  sx == r0 * g1
+  tx == k0 * g1
+  r1 == 0
+  k1 == 0
+  do smaller(g1, r0, k0, small, SmallHigh, Merge)
+  at Merge
+  t := small + (RC - 2^65)
+  put rc t
+  b1 == sx + gs
+  n1 == tx + gt
+  goto Failure
+  at End
+
+op u128_byte_reverse()
+  in bw+20: Bitwise, v: u128
+  out bw: Bitwise add, r: u128 gen ; ap 16 ; cost 24 bitwise 4
+code
+  each i in range(4)
+    const n = 2^i
+    put bw v
+    mask := [0x00ff00ff00ff00ff00ff00ff00ff00ff, 0x00ffff0000ffff0000ffff0000ffff00, 0x00ffffffff00000000ffffffff000000, 0x00ffffffffffffffff00000000000000][i]
+    put bw mask
+    get bw masked
+    masked := masked
+    get bw _, _
+    shifted := masked * (2^(16 * n) - 1)
+    v := v + shifted
+  end
+  let r = v * (-0x800000000000011000000000000000000)
+
+# --- Range changes ----------------------------------------------------------------------------
+
+# Field elements into [low, high), by a two-limb proof of the complement on failure.
+def reduce(rc, v, low, high)
+  let canonical = v + (-low)
+  fits = tmp
+  hint TestLessThan(lhs=canonical, rhs=(high - low)) -> dst=fits
+  ifnz fits Fits
+  rest ?= v - (high)
+  x, y, xp, yf, diff = tmp
+  do under2(P - (high - low), rest, rc, x, y, xp, yf, diff)
+  at Fits
+  t ?= v + (-low)
+  put rc t
+  when high - low < RC
+    t ?= v + (RC - high)
+    put rc t
+  end
+end
+
+for NAME T LO HI AP COST in
+  u8_try_from_felt252 u8 0 2^8 2 "4 rc 2" ; u16_try_from_felt252 u16 0 2^16 2 "4 rc 2" ;
+  u32_try_from_felt252 u32 0 2^32 2 "4 rc 2" ; u64_try_from_felt252 u64 0 2^64 2 "4 rc 2" ;
+  i8_try_from_felt252 i8 -2^7 2^7 3 "5 rc 2" ; i16_try_from_felt252 i16 -2^15 2^15 3 "5 rc 2" ;
+  i32_try_from_felt252 i32 -2^31 2^31 3 "5 rc 2" ; i64_try_from_felt252 i64 -2^63 2^63 3 "5 rc 2" ;
+  i128_try_from_felt252 i128 -2^127 2^127 2 "3 rc 1"
+op {NAME}()
+  fact within {LO} {HI} ({LO}) >= 0
+  in rc+0: RangeCheck, v: felt252
+  out rc: RangeCheck add, v: {T} same(1) ; ap {AP} ; cost {COST}
+  out @Done rc: RangeCheck add ; ap 7 ; cost 10 rc 3
+code
+  do reduce(rc, v, {LO}, {HI})
+done
+
+for NAME T BOUND in
+  class_hash_try_from_felt252 ClassHash 2^251 ;
+  contract_address_try_from_felt252 ContractAddress 2^251 ;
+  storage_address_try_from_felt252 StorageAddress 2^251 ;
+  bytes31_try_from_felt252 bytes31 2^248
+op {NAME}()
+  in rc+2: RangeCheck, v: felt252
+  out rc: RangeCheck add, v: {T} same(1) ; ap 5 ; cost 7 rc 3
+  out @Failure rc: RangeCheck add ; ap 6 ; cost 9 rc 3
+code
+  x, y, xp, yf, fits = tmp
+  hint TestLessThan(lhs=v, rhs=({BOUND})) -> dst=fits
+  ifnz fits Fits
+  t := v - ({BOUND})
+  do under1(P - {BOUND}, t, rc, x, y, xp, yf)
+  goto Failure
+  at Fits
+  do under1({BOUND}, v, rc, x, y, xp, yf)
+done
+
+op storage_base_address_from_felt252()
+  const top = 2^251 - 256
+  in rc+2: RangeCheck, v: felt252
+  out rc: RangeCheck add, r: StorageBaseAddress tmp(0) ; ap 7 ; cost 10 rc 3
+code
+  x, y, xp, yf, diff, small, r = tmp
+  hint TestLessThan(lhs=v, rhs=(top)) -> dst=small
+  ifnz small Keep
+  r == v - (top)
+  do under1(P - top, r, rc, x, y, xp, yf)
+  goto Done
+  at Keep
+  r == v
+  do under2(top, r, rc, x, y, xp, yf, diff)
+  at Done
+
+op storage_address_from_base_and_offset()
+  fact integer "add"
+  in a: StorageBaseAddress, b?: u8
+  out r: StorageAddress gen ; newvars
+code
+  let r = a + b
+
+op u128s_from_felt252()
+  # P = maxx * 2^128 + 1
+  const maxx = 10633823966279327296825105735305134080
+  in rc+3: RangeCheck, v: felt252
+  out rc: RangeCheck add, v: u128 same(1) ; ap 1 ; cost 2 rc 1
+  out @Wide rc: RangeCheck add, x: u128 tmp(0), y: u128 tmp(1) ; ap 6 ; cost 11 rc 3
+code
+  fits = tmp
+  hint TestLessThan(lhs=v, rhs=(RC)) -> dst=fits
+  ifnz fits Fits
+  scaled, diff, last, x, y = tmp
+  hint DivMod(lhs=v, rhs=(RC)) -> quotient=x, remainder=y
+  put rc x, y
+  scaled == x * (RC)
+  v == scaled + y
+  diff == x + (-maxx)
+  ifnz diff Below
+  last == y + (RC - 1)
+  goto Write
+  at Below
+  last == x + (RC - maxx)
+  at Write
+  put rc last
+  ifnz x Wide
+  fail
+  at Fits
+  put rc v
+
+op downcast(A, B)
+  fact within low high low >= 0 || !field
+  let low = max(lo(A), lo(B))
+  let high = min(up(A), up(B))
+  need low < high, "empty downcast range"
+  need high - low <= RC, "downcast target is not a small range"
+  need width(A) <= RC || (full(A) && high - low < P % (RC - 1)), "unsupported downcast interval"
+  let self = A == B && lo(A) == 0
+  let over = self || high < up(A)
+  let under = !self && low > lo(A)
+  let field = full(A)
+  let l = b2i(low != 0)
+  let h = b2i(high != 0)
+  let t = b2i(high != RC)
+  in rc+if(field, 0, 1): RangeCheck, v: A
+  out rc: RangeCheck add, v: B same(1) ; ap if(field, 1 + l + t, if(over && under, 2 + l, if(over, 2, if(under, 1 + l, 0)))) ; cost if(field, 3 + l + t, if(over && under, 4 + l, if(over, 3, if(under, 2 + l, 0)))) rc if(field || (over && under), 2, b2i(over || under))
+  out @Done rc: RangeCheck add ; ap if(field, 6 + h, if(over && under, 3, if(over, 1 + h, if(under, 2, 0)))) ; cost if(field, 9 + h, if(over && under, 5, if(over, 3 + h, if(under, 4, 0)))) rc if(field, 3, b2i(over || under))
+code if over || under
+  when field
+    do reduce(rc, v, low, high)
+  end
+  when !field && over && under
+    let canonical = v + (-low)
+    fits = tmp
+    hint TestLessThan(lhs=canonical, rhs=(high - low)) -> dst=fits
+    ifnz fits Fits
+    above = tmp
+    hint TestLessThan(lhs=canonical, rhs=(RC)) -> dst=above
+    ifnz above Above
+    pad
+      do below(rc, v, low)
+    end
+    goto Done
+    at Above
+    pad
+      do from(rc, v, high)
+    end
+    goto Done
+    at Fits
+    do from(rc, v, low)
+    do below(rc, v, high)
+  end
+  when !field && over != under
+    const edge = if(over, high, low)
+    let diff = v + (-edge)
+    fits = tmp
+    when over
+      hint TestLessThanOrEqual(lhs=(RC), rhs=diff) -> dst=fits
+      ifnz fits Fits
+      do from(rc, v, edge)
+      goto Done
+      at Fits
+      do below(rc, v, edge)
+    else
+      hint TestLessThan(lhs=diff, rhs=(RC)) -> dst=fits
+      ifnz fits Fits
+      do below(rc, v, edge)
+      goto Done
+      at Fits
+      do from(rc, v, edge)
+    end
+  end
+
+for M LO HI CUT in min "lo(T) + 1" "up(T) - 1" "lo(T)" ; max "lo(T)" "up(T) - 2" "up(T) - 1"
+op bounded_int_trim_{M}(T)
+  fact trim cut
+  let cut = {CUT}
+  let a = b2i(cut != 0)
+  in v: T
+  out ; ap a ; cost 1 + a ; newvars cut == 0
+  out @Target v: BoundedInt({LO}, {HI}) same(0) ; ap a ; cost 1 + a ; newvars cut == 0
+code
+  diff ?= v - (cut)
+  ifnz diff Target
+done
+
+op bounded_int_constrain(T, b)
+  fact split b
+  let n = number(T)
+  need lo(n) < b && b < up(n), "boundary outside the range"
+  in rc+1: RangeCheck, v: T
+  out rc: RangeCheck add, v: nz_like(T, BoundedInt(lo(n), b - 1)) same(1) ; ap 1 + b2i(b != RC) ; cost 2 + b2i(b != RC) rc 1
+  out @Over rc: RangeCheck add, v: nz_like(T, BoundedInt(b, up(n) - 1)) same(1) ; ap 1 + b2i(b != 0) ; cost 3 + b2i(b != 0) rc 1
+code
+  under = tmp
+  let canonical = v + (-b)
+  hint TestLessThanOrEqual(lhs=(RC), rhs=canonical) -> dst=under
+  ifnz under Under
+  t ?= canonical
+  put rc t
+  goto Over
+  at Under
+  t ?= v + (RC - b)
+  put rc t
+
+op u128_to_u32_guarantees()
+  in v: u128
+  out a: guarantee32 cells, b: guarantee32 cells, c: guarantee32 cells, d: guarantee32 cells ; ap 9 ; cost 7
+code
+  p0, p1, p2, q, r, a, b, c, d = tmp
+  hint DivMod(lhs=v, rhs=(2^32)) -> quotient=q, remainder=a
+  hint DivMod(lhs=q, rhs=(2^32)) -> quotient=r, remainder=b
+  hint DivMod(lhs=r, rhs=(2^32)) -> quotient=d, remainder=c
+  ap 3
+  p0 == q * (2^32)
+  v == p0 + a
+  p1 == r * (2^32)
+  q == p1 + b
+  p2 == d * (2^32)
+  r == p2 + c
+op bounded_int_guarantee_verify(l, h)
+  need l == 0 && h == 2^32 - 1, "expected u32 guarantee bounds"
+  in rc+2: RangeCheck, v: guarantee32
+  out rc: RangeCheck add ; ap 1 ; cost 3 rc 2
+code
+  put rc v
+  t ?= v + (RC - 2^32)
+  put rc t
+
+op int_range_try_new(T)
+  fact range
+  need is(T, "BoundedInt") || is_int(T), "expected an integer range"
+  need width(T) <= RC, "integer range exceeds 128 bits"
+  in rc+1: RangeCheck, a: T, b: T
+  out rc: RangeCheck add, [a, b]: IntRange(T) cells ; ap 2 ; cost 3 rc 1
+  out @Empty rc: RangeCheck add, [b, b]: IntRange(T) cells ; ap 3 ; cost 5 rc 1
+code
+  delta := b - a
+  valid = tmp
+  hint TestLessThan(lhs=delta, rhs=(RC)) -> dst=valid
+  ifnz valid Ascending
+  t := delta + (RC)
+  put rc t
+  goto Empty
+  at Ascending
+  put rc delta
+op int_range_pop_front(T)
+  fact range_pop
+  need is(T, "BoundedInt") || is_int(T), "expected an integer range"
+  in [a, b]: IntRange(T)
+  out ; ap 1 ; cost 2
+  out @Next [next, b]: IntRange(T) add, a: T part_of(0) ; ap 1 ; cost 2
+code
+  let next = a + 1
+  distance := b - a
+  ifnz distance Next
+
+# --- Booleans ---------------------------------------------------------------------------------
+
+op bool_not_impl()
+  fact not
+  in a: bool
+  out r: bool gen ; ap 1 ; cost 1
+code
+  one := 1
+  let r = one - a
+op bool_and_impl()
+  in a: bool, b: bool
+  out r: bool gen ; newvars
+code
+  let r = a * b
+op bool_or_impl()
+  in a: bool, b: bool
+  out r: bool gen ; ap 2 ; cost 2
+code
+  s := a + b
+  p := a * b
+  let r = s - p
+op bool_xor_impl()
+  in a: bool, b: bool
+  out r: bool gen ; ap 1 ; cost 1
+code
+  d := a - b
+  let r = d * d
+
+# --- Hash, bitwise and curve builtins ---------------------------------------------------------
+
+op pedersen()
+  in p+2: Pedersen, a: felt252, b: felt252
+  out p: Pedersen add, r: felt252 gen ; cost 2 pedersen 1 ; newvars
+code
+  put p a, b
+  get p r
+op hades_permutation()
+  in p+5: Poseidon, a: felt252, b: felt252, c: felt252
+  out p: Poseidon add, x: felt252 gen, y: felt252 gen, z: felt252 gen ; cost 3 poseidon 1 ; newvars
+code
+  put p a, b, c
+  get p x, y, z
+for NAME T in bitwise u128 ; u8_bitwise u8 ; u16_bitwise u16 ; u32_bitwise u32 ; u64_bitwise u64
+op {NAME}()
+  in bw+4: Bitwise, a: {T}, b: {T}
+  out bw: Bitwise add, x: {T} gen, y: {T} gen, z: {T} gen ; cost 2 bitwise 1 ; newvars
+code
+  put bw a, b
+  get bw x, y, z
+done
+
+for NAME M LAST in
+  blake2s_compress u32 0 ; blake2s_finalize u32 1 ;
+  blake2s_compress_guarantees guarantee32 0 ; blake2s_finalize_guarantees guarantee32 1
+op {NAME}()
+  in state: words(u32, 8), count: u32, message: words({M}, 16)
+  out _: words(u32, 8) tmp(0) ; ap 1 ; cost 0 blake 1 ; newvars
+native blake {LAST}
+done
+
+op ec_point_try_new_nz()
+  in x: felt252, y: felt252
+  out [x, y]: NonZero(EcPoint) gen ; ap 6 ; cost 7
+  out @NotOnCurve ; ap 6 ; cost 7
+code
+  y2, rhs, x2, x3, xb = tmp
+  y2 == y * y
+  do curve(x, x2, x3, xb, rhs)
+  diff := y2 - rhs
+  ifnz diff NotOnCurve
+op ec_point_from_x_nz()
+  in rc+2: RangeCheck, x: felt252
+  out rc: RangeCheck add, [x, y]: NonZero(EcPoint) gen ; ap 11 ; cost 14 rc 3
+  out @NoPoint rc: RangeCheck add ; ap 7 ; cost 9
+code
+  rhs, x2, x3, xb = tmp
+  do curve(x, x2, x3, xb, rhs)
+  y = tmp
+  hint FieldSqrt(val=rhs) -> sqrt=y
+  square := y * y
+  diff := square - rhs
+  ifnz diff NonResidue
+  goto Canonical
+  at NonResidue
+  square == rhs * 3
+  goto NoPoint
+  at Canonical
+  s, t, st, tf = tmp
+  do under1((P + 1) / 2, y, rc, s, t, st, tf)
+op ec_point_unwrap()
+  in [x, y]: NonZero(EcPoint)
+  out x: felt252 part_of(0), y: felt252 part_of(0) ; newvars
+code
+for NAME T in ec_neg EcPoint ; ec_neg_nz NonZero(EcPoint)
+op {NAME}()
+  in [x, y]: {T}
+  out [x, r]: {T} gen ; newvars
+code
+  let r = y * (-1)
+done
+op ec_state_init()
+  out [x, y, p]: EcState tmp(0) ; ap 7 ; cost 7
+code
+  y2, x2, x3, xb, x, y, p = tmp
+  hint RandomEcPoint() -> x=x, y=y
+  hint AllocConstantSize(size=2) -> dst=p
+  x == p[0]
+  y == p[1]
+  y2 == y * y
+  do curve(x, x2, x3, xb, y2)
+op ec_state_add()
+  in [sx, sy, p]: EcState, [x, y]: NonZero(EcPoint)
+  out [rx, ry, p]: EcState gen ; ap 9 ; cost 10
+code
+  dx := x - sx
+  ifnz dx Different
+  fail
+  at Different
+  dy := y - sy
+  rx, ry = do add_points(x, y, sx, dy, dx)
+op ec_state_add_mul()
+  in ec+6: EcOp, [sx, sy, p]: EcState, m: felt252, [x, y]: NonZero(EcPoint)
+  out ec: EcOp add, [rx, ry, p]: EcState gen ; cost 5 ecop 1 ; newvars
+code
+  put ec sx, sy, x, y, m
+  get ec rx, ry
+op ec_state_try_finalize_nz()
+  in [x, y, p]: EcState
+  out [rx, ry]: NonZero(EcPoint) tmp(0) ; ap 11 ; cost 12
+  out @Infinity ; ap 3 ; cost 6
+code
+  x0 := p[0]
+  y0 := p[1]
+  dx := x - x0
+  ifnz dx Different
+  y == y0
+  goto Infinity
+  at Different
+  dy := y + y0
+  rx, ry = do add_points(x, y, x0, dy, dx)
+
+for T NZ O S in
+  m31 m31 add + ; m31 m31 sub - ; m31 m31 mul * ; m31 NonZero(m31) div / ;
+  qm31 qm31 add + ; qm31 qm31 sub - ; qm31 qm31 mul * ; qm31 NonZero(qm31) div /
+op {T}_{O}()
+  in a: {T}, b?: {NZ}
+  out r: {T} tmp(0) ; ap 1 ; cost 1 ; newvars
+code
+  let e = a {S} b
+  r = tmp
+  qm31 r == e
+done
+op qm31_pack()
+  in a: m31, b: m31, c: m31, d: m31
+  out r: qm31 gen ; ap 6 ; cost 6
+code
+  let r = d
+  each v in [c, b, a]
+    t := r * (2^36)
+    r := t + v
+  end
+op qm31_unpack()
+  in rc+5: RangeCheck, v: qm31
+  out rc: RangeCheck add, a: m31 cells, b: m31 cells, c: m31 cells, d: m31 cells ; ap 13 ; cost 15 rc 5
+code
+  a, x = tmp
+  hint DivMod(lhs=v, rhs=(2^36)) -> quotient=x, remainder=a
+  b, y = tmp
+  hint DivMod(lhs=x, rhs=(2^36)) -> quotient=y, remainder=b
+  c, d = tmp
+  hint DivMod(lhs=y, rhs=(2^36)) -> quotient=d, remainder=c
+  t := d * (2^36)
+  y == t + c
+  t := y * (2^36)
+  x == t + b
+  t := x * (2^36)
+  v == t + a
+  put rc a, b, c, d
+  l := a + b
+  r := c + d
+  s := l + r
+  t := s + (RC - 2^36)
+  put rc t
+
+# --- Memory, control flow and calls -----------------------------------------------------------
+
+op store_temp(T)
+  fact alias
+  need storable(T), "type is not storable"
+  in x: T
+  out _: T if(zst(T), none, tmp(0)) ; ap size(T) ; cost size(T) ; newvars
+native store_temp size(T)
+op alloc_local(T)
+  out _: Uninitialized(T) if(zst(T), none, local) ; ap @local size(T) ; cost 0 hole size(T) ; newvars
+native alloc_local size(T)
+op store_local(T)
+  fact second
+  need storable(T), "type is not storable"
+  in to: Uninitialized(T), x: T
+  out _: T if(zst(T), none, local) ; cost size(T) hole (-size(T)) ; newvars
+native store_local
+op finalize_locals()
+  out ; ap @finalize ; cost 1
+native finalize_locals
+op enable_ap_tracking()
+  out ; ap @enable ; newvars
+op disable_ap_tracking()
+  out ; ap @disable ; newvars
+op revoke_ap_tracking()
+  out ; ap @unknown
+op branch_align()
+  out ; ap @align ; cost @align
+native branch_align
+op jump()
+  nofall
+  out @Target ; cost 1 ; newvars
+code
+  goto Target
+op unsafe_panic()
+  nofall
+code
+  fail
+op function_call(&f)
+  in *params(f)
+  out each i rets(f) => _: rets(f)[i] returned(rets(f), i) ; ap @call f ; cost @call 2 f
+native call f 1
+op coupon_buy(T)
+  out []: T none ; cost @call 0 function(T) ; newvars
+op coupon_refund(T)
+  in x: T
+  out ; cost @refund function(T) ; newvars
+op coupon_call(&f)
+  in *params(f), x: Coupon(f)
+  out each i rets(f) => _: rets(f)[i] returned(rets(f), i) ; ap @call f ; cost 2
+native call f 1
+# A size estimate: the target, whether ap is lost, then the counted parameter and return types.
+op dummy_function_call(&f, unknown, *rest)
+  let n = rest[0]
+  let ps = slice(rest, 1, n)
+  let rs = slice(rest, n + 2, rest[n + 1])
+  need count(rest) == n + rest[n + 1] + 2 && count(filter(t, ps, !is_type(t))) + count(filter(t, rs, !is_type(t))) == 0, "invalid dummy signature"
+  in *ps
+  out each i rs => _: rs[i] returned(rs, i) ; ap if(unknown != 0, @unknown, 2) ; cost 2
+native call f 0
+
+# --- Structs, enums and boxes -----------------------------------------------------------------
+
+op struct_construct(T)
+  fact struct
+  let ms = members(T)
+  let solid = filter(i, range(count(ms)), !zst(ms[i]))
+  in *ms
+  out all: T if(zst(T), none, if(count(solid) == 1, same(solid[0]), gen)) ; newvars
+for NAME FROM OF in struct_deconstruct T m ; struct_snapshot_deconstruct snap(T) snap(m)
+op {NAME}(T)
+  fact fields
+  let ms = members(T)
+  in x: {FROM}
+  out each i ms => slice(x, sum(map(j, range(i), size(ms[j]))), size(ms[i])): (map(m, ms, {OF}))[i] part(ms[i]) ; newvars
+done
+op struct_boxed_deconstruct(T)
+  fact fields
+  let fs = fields(T)
+  in x: Box(T)
+  out each i fs => _: Box(fs[i]) if(count(filter(j, range(i), !zst(fs[j]))) == 0, same(0), add) ; newvars
+native boxed_struct map(f, fs, size(f))
+op enum_init(T, i)
+  fact variant i count(vs)
+  let vs = variants(T)
+  need 0 <= i && i < count(vs), "enum index out of range"
+  in x: vs[i]
+  out [imm(selector(count(vs), i)), *map(j, range(size(T) - 1 - size(vs[i])), imm(0)), *x]: T gen ; newvars
+# Two variants branch on the selector; more jump through a table.
+fn match_cost(vs, i) = if(count(vs) <= 1, 0, if(count(vs) > 2 && i > 0, 2, 1))
+for NAME FROM OF in enum_match T v ; enum_snapshot_match snap(T) snap(v)
+op {NAME}(T)
+  fact match
+  let vs = variants(T)
+  let outs = map(v, vs, {OF})
+  in x: {FROM}
+  branch each i vs => _: outs[i] part(vs[i]) ; cost match_cost(vs, i) ; newvars
+native enum_match map(v, vs, size(v))
+done
+op enum_boxed_match(T)
+  fact match
+  let vs = arms(T)
+  in x: Box(T)
+  branch each i vs => _: Box(vs[i]) add ; ap b2i(count(vs) > 1) ; cost match_cost(vs, i) + b2i(count(vs) > 1) ; newvars count(vs) <= 1
+native boxed_enum map(v, vs, size(v))
+# Sierra 1.10. Three or more variants are found by a checked search tree.
+extension enum_match_v2
+op enum_match_v2(T)
+  fact match
+  let boxed = is(T, "Box")
+  let vs = if(boxed, arms(inner(T)), arms(T))
+  let depth = search_depths(count(vs), boxed)
+  let n = count(vs)
+  in x: T
+  branch each i vs => _: if(boxed, Box(vs[i]), vs[i]) if(boxed, add, part(vs[i])) ; ap depth[i] ; cost if(n < 2, 0, if(n == 2, 1 + b2i(boxed), depth[i] + 1 + b2i(i != 0))) ; newvars n < if(boxed, 2, 3)
+native enum_search b2i(boxed) map(v, vs, size(v)) depth
+op enum_from_bounded_int(T)
+  let n = count(variants(T))
+  in v: BoundedInt(0, n - 1)
+  out if(n <= 2, v, r): T if(n <= 2, same(0), gen) ; ap b2i(n > 2) ; cost b2i(n > 2) ; newvars n <= 2
+code if n > 2
+  t := v - ((2 * n - 1) * ((P + 1) / 2) % P)
+  let r = t * (-2)
+
+op into_box(T)
+  fact alias
+  in x*: T
+  out p: Box(T) tmp(0) ; ap 1 ; cost max(1, size(T)) ; newvars
+code
+  p = tmp
+  when size(T) == 0
+    p == 1
+  else
+    hint AllocConstantSize(size=(size(T))) -> dst=p
+    do bind(p, x)
+  end
+op local_into_box(T)
+  fact alias
+  in x: T
+  out _: Box(T) add ; ap 2 ; cost 2
+native local_box
+op unbox(T)
+  fact alias
+  in x: Box(T)
+  out _: T if(zst(T), none, gen) ; newvars
+native unbox size(T)
+
+# --- Arrays -----------------------------------------------------------------------------------
+
+op array_new(T)
+  fact exactly 0
+  out [a, a]: Array(T) cells ; ap 1 ; cost 1
+code
+  a = tmp
+  hint AllocSegment() -> dst=a
+  ap 1
+op array_append(T)
+  fact push
+  in [s+0, e+size(T)]: Array(T), x*: T
+  out [s, e]: Array(T) add ; cost size(T) ; newvars
+code
+  each v in x
+    put e v
+  end
+
+for NAME ARR ITEM EMPTY in
+  array_pop_front Array(T) Box(T) "[s, e]: Array(T) same(0)" ;
+  array_snapshot_pop_front snap(Array(T)) Box(snap(T)) "[s, e]: snap(Array(T)) same(0)" ;
+  array_pop_front_consume Array(T) Box(T) ""
+op {NAME}(T)
+  fact if("{NAME}" == "array_pop_front_consume", "none", "pop")
+  in [s, e]: {ARR}
+  out [next, e]: {ARR} add, s: {ITEM} part_of(0) ; ap 1 ; cost 2
+  out @Empty {EMPTY} ; ap 1 ; cost 3
+code
+  n := e - s
+  ifnz n Some
+  goto Empty
+  at Some
+  let next = s + (size(T))
+done
+op array_snapshot_pop_back(T)
+  fact pop
+  in [s, e]: snap(Array(T))
+  out [s, last]: snap(Array(T)) add, last: Box(snap(T)) gen ; ap 1 ; cost 2
+  out @Empty [s, e]: snap(Array(T)) same(0) ; ap 1 ; cost 3
+code
+  n := e - s
+  ifnz n Some
+  goto Empty
+  at Some
+  let last = e - (size(T))
+
+for NAME L R ITEM REF MOVE in
+  array_snapshot_multi_pop_front m e s part_of(1) "s + (size(T))" ;
+  array_snapshot_multi_pop_back s m m tmp(0) "e - (size(T))"
+op {NAME}(T)
+  fact pops size(T)
+  need size(T) > 0, "empty or unsized popped type"
+  let arr = snap(Array(element(T)))
+  in rc+1: RangeCheck, [s, e]: arr
+  out rc: RangeCheck add, [{L}, {R}]: arr cells, {ITEM}: snap(Box(T)) {REF} ; ap 3 ; cost 4 rc 1
+  out @Short rc: RangeCheck add, [s, e]: arr same(1) ; ap 3 ; cost 5 rc 1
+code
+  let popped = s + (size(T))
+  enough = tmp
+  hint TestLessThanOrEqualAddress(lhs=popped, rhs=e) -> dst=enough
+  ifnz enough Enough
+  t := s - e
+  t := t + (size(T) - 1)
+  put rc t
+  goto Short
+  at Enough
+  t = tmp
+  m := {MOVE}
+  t == {R} - {L}
+  put rc t
+done
+
+op array_get(T)
+  let one = size(T) == 1
+  in rc+1: RangeCheck, [s, e]: snap(Array(T)), i?: u32
+  out rc: RangeCheck add, cell: Box(snap(T)) gen ; ap if(one, 4, 5) ; cost if(one, 5, 6) rc 1
+  out @Out rc: RangeCheck add ; ap if(one, 3, 4) ; cost if(one, 5, 6) rc 1
+code
+  n := e - s
+  at_ ?= i * (size(T))
+  inside = tmp
+  hint TestLessThan(lhs=at_, rhs=n) -> dst=inside
+  ifnz inside Inside
+  t := at_ - n
+  put rc t
+  goto Out
+  at Inside
+  next := at_ + 1
+  t := n - next
+  put rc t
+  let cell = s + at_
+op array_len(T)
+  fact length
+  in [s, e]: snap(Array(T))
+  out r: u32 gen ; ap b2i(size(T) != 1) ; cost b2i(size(T) != 1)
+code
+  when size(T) == 1
+    let r = e - s
+  else
+    n := e - s
+    let r = n / (size(T))
+  end
+op array_slice(T)
+  fact slice
+  let one = size(T) == 1
+  in rc+1: RangeCheck, [s, e]: snap(Array(T)), i: u32, k?: u32
+  out rc: RangeCheck add, [first, last]: snap(Array(T)) gen ; ap if(one, 4, 6) ; cost if(one, 5, 7) rc 1
+  out @Out rc: RangeCheck add ; ap if(one, 5, 6) ; cost if(one, 7, 8) rc 1
+code
+  n := e - s
+  stop := i + k
+  to ?= stop * (size(T))
+  inside = tmp
+  hint TestLessThanOrEqual(lhs=to, rhs=n) -> dst=inside
+  ifnz inside Inside
+  n1 := n + 1
+  t := to - n1
+  put rc t
+  goto Out
+  at Inside
+  t := n - to
+  put rc t
+  begin ?= i * (size(T))
+  let first = s + begin
+  let last = s + to
+op span_from_tuple(T)
+  in p: Box(snap(T))
+  out [p, e]: snap(Array(element(T))) add ; newvars
+code
+  let e = p + (size(T))
+op tuple_from_span(T)
+  in [s, e]: snap(Array(element(T)))
+  out s: snap(Box(T)) part_of(0) ; ap 2 ; cost 3
+  out @WrongSize ; ap 2 ; cost 3
+code
+  n := e - s
+  d := n - (size(T))
+  ifnz d WrongSize
+
+# --- Dictionaries -----------------------------------------------------------------------------
+
+op felt252_dict_new(T)
+  in p+2: SegmentArena
+  out p: SegmentArena add, end_: Felt252Dict(T) gen ; ap 6 ; cost 17
+code
+  hint AllocFelt252Dict(segment_arena_ptr=p)
+  infos := p[-3]
+  n := p[-2]
+  closed := p[-1]
+  put p infos
+  n1 := n + 1
+  put p n1, closed
+  offset := n * 3
+  at_ := infos + offset
+  let end_ = at_[0]
+op felt252_dict_entry_get(T)
+  in d+2: Felt252Dict(T), key: felt252
+  out d: Felt252DictEntry(T) add, v: T gen ; cost 47 rc 6 ; newvars
+code
+  hint Felt252DictEntryInit(dict_ptr=d, key=key)
+  put d key
+  get d v, _
+op felt252_dict_entry_finalize(T)
+  in d+0: Felt252DictEntry(T), v: T
+  out d: Felt252Dict(T) same(0) ; cost 1 ; newvars
+code
+  hint Felt252DictEntryUpdate(dict_ptr=d, value=v)
+  v == d[-1]
+op felt252_dict_squash(T)
+  in rc: RangeCheck, gas: GasBuiltin, arena: SegmentArena, d: Felt252Dict(T)
+  out _: RangeCheck tmp(0), _: GasBuiltin tmp(1), _: SegmentArena tmp(2), _: SquashedFelt252Dict(T) tmp(3) ; ap @unknown ; cost 57 rc 3
+native dict_squash
+
+# --- Gas --------------------------------------------------------------------------------------
+
+op withdraw_gas()
+  in rc: RangeCheck, gas: GasBuiltin
+  out _: RangeCheck add, _: GasBuiltin tmp(0) ; ap @withdraw 0 0 ; cost @withdraw 1 0
+  out _: RangeCheck add, _: GasBuiltin same(1) ; ap @withdraw 1 0 ; cost @withdraw 0 0
+native withdraw_gas 0
+op withdraw_gas_all()
+  in rc: RangeCheck, gas: GasBuiltin, costs: BuiltinCosts
+  out _: RangeCheck add, _: GasBuiltin tmp(0) ; ap @withdraw 0 1 ; cost @withdraw 1 1
+  out _: RangeCheck add, _: GasBuiltin same(1) ; ap @withdraw 1 1 ; cost @withdraw 0 1
+native withdraw_gas 1
+op redeposit_gas()
+  in gas: GasBuiltin
+  out _: GasBuiltin gen ; ap @tokens ; cost @redeposit
+native redeposit_gas 0
+op get_unspent_gas()
+  in gas: GasBuiltin
+  out _: GasBuiltin same(0), _: u128 gen ; ap @tokens ; cost @unspent
+native redeposit_gas 1
+op get_available_gas()
+  fact dup
+  in gas: GasBuiltin
+  out gas: GasBuiltin same(0), gas: u128 same(0) ; newvars
+op get_builtin_costs()
+  out _: BuiltinCosts gen ; ap 3 ; cost 3
+native builtin_costs
+
+# --- System calls -----------------------------------------------------------------------------
+
+fn info(v, T, I) = Box(Struct(I, Box(Struct($block_info, u64, u64, ContractAddress)), Box(Struct(T, felt252, ContractAddress, u128, felts, felt252, felt252, felt252, *if(v == 1, [], [span_of($span_bounds, Struct($bounds, felt252, u64, u128)), u128, felts, u32, u32, felts]), *if(v == 3, [felts], []))), ContractAddress, ContractAddress, felt252))
+fn point(tag, T) = Enum(tag, T, unit)
+for NAME SELECTOR ARGS RETS in
+  storage_read StorageRead "u32, StorageAddress" felt252 ;
+  storage_write StorageWrite "u32, StorageAddress, felt252" "" ;
+  get_block_hash GetBlockHash u64 felt252 ;
+  get_execution_info GetExecutionInfo "" "info(1, $tx_info1, $info1)" ;
+  get_execution_info_v2 GetExecutionInfo "" "info(2, $tx_info2, $info2)" ;
+  get_execution_info_v3 GetExecutionInfo "" "info(3, $tx_info3, $info3)" ;
+  get_class_hash_at GetClassHashAt ContractAddress ClassHash ;
+  replace_class ReplaceClass ClassHash "" ;
+  call_contract CallContract "ContractAddress, felt252, felts" felts ;
+  deploy Deploy "ClassHash, felt252, felts, bool" "ContractAddress, felts" ;
+  meta_tx_v0 MetaTxV0 "ContractAddress, felt252, felts, felts" felts ;
+  library_call LibraryCall "ClassHash, felt252, felts" felts ;
+  emit_event EmitEvent "felts, felts" "" ;
+  send_message_to_l1 SendMessageToL1 "felt252, felts" "" ;
+  keccak Keccak "span_of($span_u64, u64)" u256 ;
+  sha256_process_block Sha256ProcessBlock "Sha256StateHandle, words(u32, 16)" Sha256StateHandle ;
+  sha512_process_block Sha512ProcessBlock "Sha512StateHandle, words(u64, 16)" Sha512StateHandle ;
+  secp256k1_new Secp256k1New "u256, u256" "point($option_k1, Secp256k1Point)" ;
+  secp256k1_add Secp256k1Add "Secp256k1Point, Secp256k1Point" Secp256k1Point ;
+  secp256k1_mul Secp256k1Mul "Secp256k1Point, u256" Secp256k1Point ;
+  secp256k1_get_point_from_x Secp256k1GetPointFromX "u256, bool" "point($option_k1, Secp256k1Point)" ;
+  secp256k1_get_xy Secp256k1GetXy Secp256k1Point "u256, u256" ;
+  secp256r1_new Secp256r1New "u256, u256" "point($option_r1, Secp256r1Point)" ;
+  secp256r1_add Secp256r1Add "Secp256r1Point, Secp256r1Point" Secp256r1Point ;
+  secp256r1_mul Secp256r1Mul "Secp256r1Point, u256" Secp256r1Point ;
+  secp256r1_get_point_from_x Secp256r1GetPointFromX "u256, bool" "point($option_r1, Secp256r1Point)" ;
+  secp256r1_get_xy Secp256r1GetXy Secp256r1Point "u256, u256"
+op {NAME}_syscall()
+  let args = [{ARGS}]
+  let rets = [{RETS}]
+  let n = sum(map(t, args, size(t)))
+  let m = sum(map(t, rets, size(t)))
+  in gas: GasBuiltin, sys+(n + max(m, 2) + 4): System, each t args => x*: t
+  out left: GasBuiltin gen, ok: System add, each i rets => slice(reply, sum(map(j, range(i), size(rets[j]))), size(rets[i])): rets[i] gen ; ap 2 ; cost 105 + n
+  out @Failure left: GasBuiltin gen, bad: System add, slice(reply, 0, 2): Array(felt252) gen ; ap 2 ; cost 105 + n
+code
+  let start = sys
+  selector := ascii("{SELECTOR}")
+  put sys selector, gas
+  each v in x
+    put sys v
+  end
+  hint SystemCall(system=start)
+  get sys left, failed
+  failed := failed
+  let reply = []
+  each i in range(max(m, 2) + 1)
+    when i == m
+      let ok = sys
+    end
+    when i == 2
+      let bad = sys
+    end
+    when i < max(m, 2)
+      get sys cell
+      let reply = [*reply, cell]
+    end
+  end
+  ifnz failed Failure
+done
+
+# --- Arithmetic circuits ----------------------------------------------------------------------
+
+fn proof4 = U96LimbsLtGuarantee(4)
+op try_into_circuit_modulus()
+  in [a, b, c, d]: Struct($tuple, u96, u96, u96, u96)
+  out [a, b, c, d]: CircuitModulus same(0) ; ap 1 ; cost 6
+  out @Other ; ap 1 ; cost 7
+code
+  t = tmp
+  ifnz d Valid
+  ifnz c Valid
+  ifnz b Valid
+  ifnz a Nonzero
+  goto Other
+  at Nonzero
+  t == a - 1
+  ifnz t Valid
+  goto Other
+  at Valid
+op init_circuit_data(T)
+  in rc+1: RangeCheck96
+  out next: RangeCheck96 add, [start, limit]: CircuitInputAccumulator(T) gen ; cost 0 rc96 circuit_cells(T) ; newvars
+code
+  let start = rc + 4
+  let limit = rc + (circuit_inputs(T))
+  let next = rc + (circuit_cells(T))
+op add_circuit_input(T)
+  in [p+4, e]: CircuitInputAccumulator(T), x*: Struct($tuple, U96Guarantee, U96Guarantee, U96Guarantee, U96Guarantee)
+  out e: CircuitData(T) cells ; ap 2 ; cost 7
+  out @Other [next, e]: CircuitInputAccumulator(T) cells ; ap 2 ; cost 7
+code
+  put p x[0], x[1], x[2], x[3]
+  next := p
+  d := e - next
+  ifnz d Other
+op get_circuit_descriptor(T)
+  out _: CircuitDescriptor(T) tmp(0) ; ap 6 ; cost 6
+native circuit_descriptor T circuit_adds(T) circuit_muls(T) circuit_table(T)
+op eval_circuit(T)
+  let adds = circuit_adds(T)
+  in am+7: AddMod, mm+7: MulMod, [adda, nadd, mula, nmul]: CircuitDescriptor(T), p+4: CircuitData(T), m*: CircuitModulus, zero: BoundedInt(0, 0), one: BoundedInt(1, 1)
+  out add1: AddMod add, mul1: MulMod gen, [v, *m]: CircuitOutputs(T) cells ; ap 4 ; cost if(adds == 0, 15, 22) addmod adds mulmod circuit_muls(T)
+  out @Other add1: AddMod add, mul1: MulMod gen, [v, *m, used]: CircuitPartialOutputs(T) cells, [mula, nmul, used, v, *m]: CircuitFailureGuarantee cells ; ap 4 ; cost if(adds == 0, 15, 22) addmod adds mulmod circuit_muls(T)
+code
+  v := p - (circuit_inputs(T))
+  do bind(v, [one, zero, zero, zero])
+  when adds > 0
+    do bind(am, [*m, v, adda, nadd])
+  end
+  do bind(mm, [*m, v, mula])
+  hint EvalCircuit(n_add_mods=nadd, add_mod_builtin=am, n_mul_mods=nmul, mul_mod_builtin=mm)
+  used := mm[6]
+  let add1 = am + (7 * adds)
+  delta := used * 7
+  let mul1 = mm + delta
+  rest := nmul - used
+  ifnz rest Other
+op get_circuit_output(T, G)
+  in [p, m0, m1, m2, m3]: CircuitOutputs(T)
+  out [a, b, c, d]: Struct($u384, u96, u96, u96, u96) cells, [a, b, c, d, m0, m1, m2, m3]: proof4 cells ; ap 5 ; cost 5
+code
+  v := p + (circuit_offset(T, G))
+  a := v[0]
+  b := v[1]
+  c := v[2]
+  d := v[3]
+op circuit_failure_guarantee_verify()
+  in rc+6: RangeCheck96, mul+7: MulMod, [table, n, i, v, m0, m1, m2, m3]: CircuitFailureGuarantee, zero: BoundedInt(0, 0), one: BoundedInt(1, 1)
+  out rc: RangeCheck96 add, next: MulMod add, [a, b, c, d, m0, m1, m2, m3]: proof4 cells ; ap 12 ; cost 32 rc96 6
+code
+  # Bind the failed gate to an inverse equation, with a nonzero nullifier times it equal to zero.
+  delta := i * 3
+  gate := table + delta
+  zero == gate[2]
+  x := gate[1]
+  y := gate[0]
+  z := rc - v
+  put rc zero, zero, zero, zero
+  proof = tmp
+  hint AllocSegment() -> dst=proof
+  do bind(proof, [y, x, z])
+  put rc i
+  t := n - i
+  put rc t
+  do bind(mul, [m0, m1, m2, m3, v, proof, one])
+  p := v + y
+  a := p[0]
+  b := p[1]
+  c := p[2]
+  d := p[3]
+  ifnz a Nonzero
+  ifnz b Nonzero
+  ifnz c Nonzero
+  ifnz d Nonzero
+  one == zero
+  unreachable
+  at Nonzero
+  let next = mul + 7
+op u96_guarantee_verify()
+  in rc+0: RangeCheck96, v: U96Guarantee
+  out rc: RangeCheck96 add ; cost 1 rc96 1 ; newvars
+code
+  put rc v
+op u96_single_limb_less_than_guarantee_verify()
+  in [a, b]: U96LimbsLtGuarantee(1)
+  out d: U96Guarantee gen ; newvars
+code
+  let d = b - a
+op u96_limbs_less_than_guarantee_verify(n)
+  need 2 <= n && n <= 4, "expected 2 to 4 limbs"
+  in x~: U96LimbsLtGuarantee(n)
+  out [*slice(x, 0, n - 1), *slice(x, n, n - 1)]: U96LimbsLtGuarantee(n - 1) part_of(0) ; ap 1 ; cost 2
+  out @Other d: U96Guarantee tmp(0) ; ap 1 ; cost 2 ; newvars
+code
+  d := x[2 * n - 1] - x[n - 1]
+  ifnz d Other
+op u96_limbs_less_than_guarantee_verify_v2(n)
+  need 1 <= n && n <= 4, "expected 1 to 4 limbs"
+  in rc+0: RangeCheck96, x~: U96LimbsLtGuarantee(n)
+  out rc: RangeCheck96 add ; ap n ; cost 2 * n + 1 rc96 1
+code
+  let ds = []
+  each i in range(n)
+    d = tmp
+    let ds = [*ds, d]
+  end
+  each j in range(n)
+    const i = n - 1 - j
+    ds[i] == x[n + i] - x[i]
+    ifnz ds[i] numbered("Limb", i)
+  end
+  fail
+  each j in range(n)
+    const i = n - 1 - j
+    at numbered("Limb", i)
+    put rc ds[i]
+    when i != 0
+      goto End
+    end
+  end
+  at End
+
+# --- Diagnostics ------------------------------------------------------------------------------
+
+op print()
+  in [s+0, e+0]: Array(felt252)
+  out ; cost 1 ; newvars
+code
+  hint DebugPrint(start=s, end=e)
+  ap 0
+op trace(flag)
+  out ; cost 1
+code
+  hint AddTrace(flag=(flag))
+  ap 0
+op cheatcode(selector)
+  in [s, e]: felts
+  out [x, y]: felts tmp(0) ; ap 2 ; cost 1 ; newvars
+code
+  x, y = tmp
+  hint Cheatcode(selector=(selector), input_start=s, input_end=e) -> output_start=x, output_end=y
+  ap 2
+
+# --- Off-chain variants, selected by the Rust backend's compact profiles -----------------------
+
+variant compact_products
+op u128_mul_guarantee_verify()
+  in rc+5: RangeCheck, [a, b, high, low]: U128MulGuarantee
+  out rc: RangeCheck add ; ap 10 ; cost 23 rc 9
+code
+  # With B = 2^64, high * B - a1 * b can be negative. Adding B makes it a u128 for every input,
+  # and a0 * b = (high * B - a1 * b) * B + low then holds over the integers.
+  a0, a1 = tmp
+  hint DivMod(lhs=a, rhs=(2^64)) -> quotient=a1, remainder=a0
+  t := a0 + (RC - 2^64)
+  put rc t, a0, a1
+  s := a1 * (2^64)
+  a == s + a0
+  a0b := a0 * b
+  a1b := a1 * b
+  top := high * (2^64)
+  middle = tmp
+  top == middle + a1b
+  biased := middle + (2^64)
+  scaled := middle * (2^64)
+  a0b == scaled + low
+  put rc biased, high, low
+
+variant compact_divisions
+op bounded_int_div_rem(A, B)
+  fact quotient
+  need lo(A) >= 0 && lo(B) >= 0, "negative div_rem operand"
+  need divides(A, B), "no div_rem algorithm"
+  # One biased check replaces two sums when the divisor type has one value.
+  only small_rhs(A, B) && lo(B) > 0 && up(B) == lo(B) + 1 && up(B) >= 2
+  in rc+2: RangeCheck, a: A, b: NonZero(B)
+  out rc: RangeCheck add, q: BoundedInt(lo(A) / (up(B) - 1), quotient(A, B) - 1) cells, r: BoundedInt(0, up(B) - 2) cells ; ap 4 ; cost 7 rc 3
+code
+  biased, bq, q, r = tmp
+  hint DivMod(lhs=a, rhs=b) -> quotient=q, remainder=r
+  put rc r
+  biased == r + (RC - lo(B))
+  put rc biased, q
+  bq == b * q
+  a == bq + r

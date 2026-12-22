@@ -196,69 +196,51 @@ type Outcome = Maybe ([(Int,Value)], Maybe [Out])
 
 type Returns = FunctionId -> Maybe [Value]
 
+-- | The function whose signature a call takes.
+callee :: Libfunc -> [FunctionId]
+callee lf = case lfBody lf of Algorithm "call" (VFun f : _) -> [f]; _ -> []
+
 transfer :: Registry -> Returns -> Libfunc -> [Value] -> Maybe [Outcome]
-transfer reg returned lf args = case (lfKind lf,args) of
-  (KFunctionCall f,_) -> Just [call f]
-  (KCouponCall f,_) -> Just [call f]
-  (KStoreTemp _,_) -> alias
-  (KRename,_) -> alias
-  (KUpcast,_) -> alias
-  (KUnwrapNonZero,_) -> alias
-  (KIntoBox _,_) -> alias
-  (KLocalIntoBox,_) -> alias
-  (KUnbox,_) -> alias
-  (KDup,_) -> outs [Same 0,Same 0]
-  (KSnapshotTake,_) -> outs [Same 0,Same 0]
-  (KStoreLocal _,_) -> outs [Same 1]
-  (KConstAsImmediate t,_) -> outs [New (constant t)]
-  (KConstAsBox _ t,_) -> outs [New (constant t)]
-  (KUintConst n,_) -> outs [New (exactly n)]
-  (KFeltConst n,_) -> outs [New (exactly (n `mod` primeP))]
-  (KStructConstruct,_) | length args <= 16 -> outs [New (Fields args)]
-  (KStructDeconstruct _,[Fields xs]) -> outs (map New xs)
-  (KStructBoxed _,[Fields xs]) -> outs (map New xs)
-  (KEnumInit i n,[x]) | n <= 16 -> outs [New (Variants [if k == i then Just x else Nothing | k <- [0 .. n-1]])]
-  (KEnumMatch _,[Variants xs]) -> Just (map arm xs)
-  (KEnumMatchV2 _ _,[Variants xs]) -> Just (map arm xs)
-  (KEnumBoxed _,[Variants xs]) -> Just (map arm xs)
-  (KBoolNot,[Variants [a,b]]) -> outs [New (Variants [b,a])]
-  (KUintOverflowingAdd w,[_,a,b]) -> Just [counted [] (a `add` b),counted [] (shift (-(uintLimit w)) (a `add` b))]
-  (KUintOverflowingSub w,[_,a,b]) -> Just
+transfer reg returned lf args = case (lfFact lf,args) of
+  _ | f : _ <- callee lf, lfGeneric lf /= "dummy_function_call" -> Just [call f]
+  ([VStr "alias"],_) -> alias
+  ([VStr "alias_unsigned"],[Bounds lo _ _]) | lo >= 0 -> alias
+  ([VStr "dup"],_) -> outs [Same 0,Same 0]
+  ([VStr "second"],_) -> outs [Same 1]
+  ([VStr "constant",VType t],_) -> outs [New (constant t)]
+  ([VStr "exactly",VInt n],_) -> outs [New (exactly n)]
+  ([VStr "struct"],_) | length args <= 16 -> outs [New (Fields args)]
+  ([VStr "fields"],[Fields xs]) -> outs (map New xs)
+  ([VStr "variant",VInt i,VInt n],[x]) | n <= 16 -> outs [New (Variants [if k == i then Just x else Nothing | k <- [0 .. n-1]])]
+  ([VStr "match"],[Variants xs]) -> Just (map arm xs)
+  ([VStr "not"],[Variants [a,b]]) -> outs [New (Variants [b,a])]
+  ([VStr "overflow",VStr "add",VInt n],[_,a,b]) -> Just [counted [] (a `add` b),counted [] (shift (-n) (a `add` b))]
+  ([VStr "overflow",VStr "sub",VInt n],[_,a,b]) -> Just
     [ counted (ordered 2 1 b a 0) (a `sub` b) >>= nonNegative
-    , counted (ordered 1 2 a b 1) (shift (uintLimit w) (a `sub` b)) ]
-  (KSintOverflowing op _ _,[_,a,b]) ->
-    Just [counted [] (if op == FAdd then a `add` b else a `sub` b),plain,plain]
-  (KUintEq,[a,b]) -> Just [reveal [] [],meet (forget a) (forget b) >>= \v -> reveal [(0,v),(1,v)] []]
-  (KUintIsZero,[_]) -> Just zero
-  (KFeltIsZero,[_]) -> Just zero
-  (KUintWideMul,[a,b]) -> outs [New (a `mul` b)]
-  (KBoundedIntOp FAdd,[a,b]) -> outs [New (a `add` b)]
-  (KBoundedIntOp FSub,[a,b]) -> outs [New (a `sub` b)]
-  (KBoundedIntOp FMul,[a,b]) -> outs [New (a `mul` b)]
-  (KFeltBinOp op,[a,b]) -> outs [New (field op a b)]
-  (KFeltBinOpConst op n,[a]) -> outs [New (field op a (exactly n))]
-  (KUintDivmod _,[_,a,b]) -> outs (Same 0 : quotient a b)
-  (KBoundedIntDivRem _ _,[_,a,b]) -> outs (Same 0 : quotient a b)
-  (KUintSqrt,[_,Bounds lo (Just hi) _]) | lo >= 0 -> outs [Same 0,New (Bounds (root lo) (Just (root hi)) Nothing)]
-  (KBoundedIntConstrain n,[_,_]) -> Just
+    , counted (ordered 1 2 a b 1) (shift n (a `sub` b)) ]
+  ([VStr "signed",VStr op],[_,a,b]) -> Just [counted [] (integer op a b),plain,plain]
+  ([VStr "equal"],[a,b]) -> Just [reveal [] [],meet (forget a) (forget b) >>= \v -> reveal [(0,v),(1,v)] []]
+  ([VStr "is_zero"],[_]) -> Just zero
+  ([VStr "integer",VStr op],[a,b]) -> outs [New (integer op a b)]
+  ([VStr "field",VStr op],[a,b]) -> outs [New (field op a b)]
+  ([VStr "field",VStr op,VInt n],[a]) -> outs [New (field op a (exactly n))]
+  ([VStr "quotient"],[_,a,b]) -> outs (Same 0 : quotient a b)
+  ([VStr "root"],[_,Bounds lo (Just hi) _]) | lo >= 0 -> outs [Same 0,New (Bounds (root lo) (Just (root hi)) Nothing)]
+  ([VStr "split",VInt n],[_,_]) -> Just
     [reveal [(1,Bounds low (Just (n-1)) Nothing)] [Same 0,Same 1],reveal [(1,Bounds n Nothing Nothing)] [Same 0,Same 1]]
-  (KBoundedIntTrim n,[_]) -> Just [reveal [(0,exactly n)] [],reveal [] [Same 0]]
-  (KDowncast from (Range lo hi) _ _,[_,_]) | lo >= 0 || not (isFullFelt252Range from) -> Just [reveal [(1,Bounds lo (Just (hi-1)) Nothing)] [Same 0,Same 1],plain]
-  (KUintToFelt,[Bounds lo _ _]) | lo >= 0 -> alias
-  (KUintTryFromFelt n,[_,_]) -> Just [reveal [(1,Bounds 0 (Just (n-1)) Nothing)] [Same 0,Same 1],plain]
-  (KArrayNew,_) -> outs [New (exactly 0)]
-  (KArrayAppend _,[a,_]) -> outs [New (shift 1 a)]
-  (KArrayLen _,[a]) -> outs [New a]
-  (KArrayPopFront _,[a]) -> popped 1 a [New Unknown]
-  (KArrayPopBack _,[a]) -> popped 1 a [New Unknown]
-  (KArrayMultiPop n _,[_,a]) -> Just
-    [ atLeast (toInteger n) a >>= \v -> reveal [] [Same 0,New (shift (-(toInteger n)) v),New Unknown]
+  ([VStr "trim",VInt n],[_]) -> Just [reveal [(0,exactly n)] [],reveal [] [Same 0]]
+  ([VStr "within",VInt lo,VInt hi,VBool True],[_,_]) -> Just [reveal [(1,Bounds lo (Just (hi-1)) Nothing)] [Same 0,Same 1],plain]
+  ([VStr "push"],[a,_]) -> outs [New (shift 1 a)]
+  ([VStr "length"],[a]) -> outs [New a]
+  ([VStr "pop"],[a]) -> popped 1 a [New Unknown]
+  ([VStr "pops",VInt n],[_,a]) -> Just
+    [ atLeast n a >>= \v -> reveal [] [Same 0,New (shift (-n) v),New Unknown]
     , reveal [] [Same 0,Same 1] ]
-  (KArraySlice _,[_,_,_,n]) -> Just [reveal [] [Same 0,New n],plain]
-  (KRangeNew,[_,Bounds a b _,Bounds c d _]) -> Just
+  ([VStr "slice"],[_,_,_,n]) -> Just [reveal [] [Same 0,New n],plain]
+  ([VStr "range"],[_,Bounds a b _,Bounds c d _]) -> Just
     [ reveal [] [Same 0,New (Bounds (maybe 0 (\hi -> max 0 (c-hi)) b) (max 0 . subtract a <$> d) Nothing)]
     , plain ]
-  (KRangePop,[r]) -> Just
+  ([VStr "range_pop"],[r]) -> Just
     [ meet r (exactly 0) >> reveal [] []
     , atLeast 1 r >>= \v -> reveal [] [New (shift (-1) v),New Unknown] ]
   _ -> Nothing
@@ -268,7 +250,8 @@ transfer reg returned lf args = case (lfKind lf,args) of
     plain = Just ([],Nothing)
     outs xs = Just [reveal [] xs]
     alias = outs [Same 0]
-    call f = case returned (fnId f) of
+    integer op = case op of "add" -> add; "sub" -> sub; _ -> mul
+    call f = case returned f of
       Nothing -> Nothing
       Just vs -> reveal [] (map New vs)
     arm = maybe Nothing (\x -> reveal [] [New x])
@@ -294,10 +277,10 @@ transfer reg returned lf args = case (lfKind lf,args) of
       _ -> Unknown
     -- A field result keeps its range only if it cannot wrap around.
     field op a b = case op of
-      FAdd -> exact (a `add` b)
-      FSub -> exact (a `sub` b)
-      FMul -> exact (a `mul` b)
-      FDiv -> Unknown
+      "add" -> exact (a `add` b)
+      "sub" -> exact (a `sub` b)
+      "mul" -> exact (a `mul` b)
+      _ -> Unknown
     exact v@(Bounds lo (Just hi) _) | lo >= 0 && hi < primeP = v
     exact _ = Unknown
     quotient (Bounds a b _) (Bounds c d _) | a >= 0 && c >= 1 =
@@ -366,7 +349,7 @@ walk prog reg returned claims params fn = go (Map.singleton (fnEntry fn) [entry]
                        | (v,t) <- zip (invArgs inv) (sigParams sig)]
                 results = fromMaybe [Just ([],Nothing) | _ <- invBranches inv] (transfer reg returned lf args)
                 next = catMaybes (zipWith3 (branch pc env inv args) (invBranches inv) results (sigBranches sig))
-                calls = [(fnId f,args) | f <- callee (lfKind lf)]
+                calls = [(f,args) | f <- callee lf]
             when (length results /= length (invBranches inv)) (failed pc "wrong number of branches")
             when (any ((<= pc) . fst) next) (failed pc "backward jump")
             go (foldl' (\m (to,e) -> Map.insertWith (<>) to [e] m) rest next) out' {walkCalls = calls <> walkCalls out'}
@@ -386,7 +369,6 @@ walk prog reg returned claims params fn = go (Map.singleton (fnEntry fn) [entry]
                   holds seen = and [maybe False ((`implies` x) . snd) (Map.lookup v seen) | (v,x) <- Map.toList claim]
               unless (all holds views) (failed pc "a predecessor does not establish the claimed values")
               pure (rebuild claim,out)
-    callee = \case KFunctionCall f -> [f]; KCouponCall f -> [f]; KDummyCall f _ -> [f]; _ -> []
     branch pc (Env vars store) inv args target outcome sig = do
       (revealed,results) <- outcome
       -- A branch whose condition contradicts what is known cannot run.
@@ -506,7 +488,7 @@ inferFacts entries prog = do
       callers = Map.fromListWith (<>)
         [ (g,Set.singleton (fnId f)) | f <- progFunctions prog, pc <- reachable prog (fnEntry f)
         , Just (Invoke inv) <- [statementAt prog pc], Just lf <- [lookupLibfunc reg (invLibfunc inv)]
-        , g <- case lfKind lf of KFunctionCall h -> [fnId h]; KCouponCall h -> [fnId h]; _ -> []]
+        , g <- callee lf, lfGeneric lf /= "dummy_function_call"]
       join' = maybe Nothing id
   (params,returns) <- settle (400 * (1 + Map.size functions)) start Map.empty (Map.keysSet start)
   claims <- flip Map.traverseWithKey params $ \f xs -> do

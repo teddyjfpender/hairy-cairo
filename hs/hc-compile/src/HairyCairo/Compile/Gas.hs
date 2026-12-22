@@ -40,7 +40,6 @@ import Data.Map.Strict (Map)
 import qualified Data.Map.Strict as Map
 import qualified Data.Sequence as Seq
 import HairyCairo.Compile.Topological (reverseTopological, reverseTopologicalChecked)
-import qualified HairyCairo.Sierra.Circuit as C
 import HairyCairo.Sierra.Program
 import HairyCairo.Sierra.Registry
 
@@ -86,9 +85,6 @@ constCostValue (ConstCost s h r r96) = s * 100 + h * 10 + r * 70 + r96 * 56
 steps :: Int -> ConstCost
 steps n = ConstCost n 0 0 0
 
-rcs :: Int -> Int -> ConstCost
-rcs s r = ConstCost s 0 r 0
-
 -- | Upstream @BranchCost@, with a separate constructor for negative function costs.
 data BranchCost
   = BCRegular !ConstCost !(Map Token Int)
@@ -101,12 +97,6 @@ data BranchCost
   | BCRedeposit
   | BCUnspent
   deriving stock (Eq, Show)
-
-regular :: ConstCost -> BranchCost
-regular c = BCRegular c Map.empty
-
-builtin :: Token -> Int -> ConstCost -> BranchCost
-builtin t n c = BCRegular c (Map.singleton t n)
 
 -- | Upstream @BuiltinCostsType::cost_computation_steps@.
 costComputationSteps :: Bool -> (Token -> Int) -> Int
@@ -126,187 +116,26 @@ withdrawConstCost success withTable usage =
 
 -- | The branch costs of a libfunc (upstream @core_libfunc_cost@).
 libfuncCosts :: Registry -> Libfunc -> Either String [BranchCost]
-libfuncCosts reg lf = case lfKind lf of
-  KFeltBinOp op -> pure [regular (steps (if op == FDiv then 5 else 0))]
-  KFeltBinOpConst op _ -> pure [regular (steps (if op == FDiv then 5 else 0))]
-  KFeltConst _ -> zero
-  KFeltIsZero -> pure [regular (steps 1), regular (steps 1)]
-  KStoreTemp t -> (\s -> [regular (steps s)]) <$> size t
-  KRename -> zero
-  KDrop -> zero
-  KDup -> zero
-  KJump -> pure [regular (steps 1)]
-  KBranchAlign -> pure [BCBranchAlign]
-  KEnableApTracking -> zero
-  KDisableApTracking -> zero
-  KRevokeApTracking -> zero
-  KFunctionCall f -> pure [BCFunction (steps 2) f]
-  KConstAsImmediate _ -> zero
-  KStructConstruct -> zero
-  KStructDeconstruct _ -> zero
-  KEnumInit _ _ -> zero
-  KEnumMatchV2 boxed fields -> pure $ case length fields of
-    0 -> []
-    1 -> [regular mempty]
-    2 -> replicate 2 (regular (steps (if boxed then 2 else 1)))
-    n -> [regular (steps (cells + 1 + fromEnum (i /= 0))) |
-          (i,cells) <- zip [0 :: Int ..] (enumMatchV2ApChanges boxed n)]
-  KEnumMatch _ -> pure $ case length (sigBranches (lfSig lf)) of
-    0 -> []
-    1 -> [regular mempty]
-    2 -> [regular (steps 1), regular (steps 1)]
-    n -> regular (steps 1) : replicate (n - 1) (regular (steps 2))
-  KUintConst _ -> zero
-  KUintToFelt -> zero
-  KUintWideMul -> zero
-  KUintOverflowingAdd U128 -> pure [regular (rcs 3 1), regular (rcs 5 1)]
-  KUintOverflowingAdd _ -> pure [regular (rcs 4 1), regular (rcs 5 1)]
-  KUintOverflowingSub U128 -> pure [regular (rcs 3 1), regular (rcs 5 1)]
-  KUintOverflowingSub _ -> pure [regular (rcs 3 1), regular (rcs 5 1)]
-  KUintEq -> pure [regular (steps 2), regular (steps 3)]
-  KUintIsZero -> pure [regular (steps 1), regular (steps 1)]
-  KUintDivmod U128 -> pure [regular (rcs 11 4)]
-  KUintDivmod _ -> pure [regular (rcs 7 3)]
-  KUintSqrt -> pure [regular (rcs 9 4)]
-  KU256Sqrt -> pure [regular (rcs 30 7)]
-  KU256IsZero -> pure [regular (steps 2), regular (steps 2)]
-  KUintTryFromFelt _ -> pure [regular (rcs 4 2), regular (rcs 10 3)]
-  KEcTryNew -> pure [regular (steps 7), regular (steps 7)]
-  KEcUnwrap -> zero
-  -- Upstream @syscall_cost@: @SYSTEM_CALL_STEPS + 5 + arg_size@ on both branches.
-  KSyscall _ _ _ argSize -> let c = regular (steps (100 + 5 + argSize)) in pure [c, c]
-  KArrayMultiPop _ _ -> pure [regular (rcs 4 1), regular (rcs 5 1)]
-  KU128ByteReverse -> pure [builtin TBitwise 4 (steps 24)]
-  -- Upstream @core_libfunc_cost_base@ with @SEGMENT_ARENA_ALLOCATION_COST@ (8 steps),
-  -- @DICT_SQUASH_FIXED_COST@ (57 steps, 3 range checks) and @DICT_SQUASH_UNIQUE_KEY_COST@ (46
-  -- steps, 6 range checks).
-  KDictNew -> pure [regular (steps (9 + 8))]
-  KDictSquash -> pure [regular (rcs 57 3)]
-  KDictEntryGet -> pure [regular (rcs (1 + 46) 6)]
-  KDictEntryFinalize -> pure [regular (steps 1)]
-  KEcStateInit -> pure [regular (steps 7)]
-  KEcStateAddMul -> pure [builtin TEcOp 1 (steps 5)]
-  KEcStateFinalize -> pure [regular (steps 12), regular (steps 6)]
-  KU128GuaranteeMul -> pure [regular (steps 1)]
-  KU128MulGuaranteeVerify -> pure [regular (rcs 23 9)]
-  KUpcast -> zero
-  KDowncast from to _ _ | isFullFelt252Range from ->
-    let start = fromEnum (rangeLower to /= 0)
-        finish = fromEnum (rangeUpper to /= u128Bound)
-     in pure [regular (rcs (3 + start + finish) 2), regular (rcs (9 + fromEnum (rangeUpper to /= 0)) 3)]
-  KDowncast _ to above below ->
-    let extraBelow = if rangeLower to == 0 then 0 else 1
-        extraAbove = if rangeUpper to == 0 then 0 else 1
-     in pure $ case (above, below) of
-          (False, False) -> [regular mempty, regular mempty]
-          (True, False) -> [regular (rcs 3 1), regular (rcs (3 + extraAbove) 1)]
-          (False, True) -> [regular (rcs (2 + extraBelow) 1), regular (rcs 4 1)]
-          (True, True) -> [regular (rcs (4 + extraBelow) 2), regular (rcs 5 1)]
-  KSnapshotTake -> zero
-  KUnwrapNonZero -> zero
-  KArrayNew -> pure [regular (steps 1)]
-  KArrayAppend t -> (\s -> [regular (steps s)]) <$> size t
-  KWithdrawGas -> pure [BCWithdraw True False, BCWithdraw False False]
-  KWithdrawGasAll -> pure [BCWithdraw True True, BCWithdraw False True]
-  KRedepositGas -> pure [BCRedeposit]
-  KGetBuiltinCosts -> pure [regular (steps 3)]
-  KAllocLocal t -> (\s -> [regular (ConstCost 0 s 0 0)]) <$> size t
-  KStoreLocal t -> (\s -> [regular (ConstCost s (negate s) 0 0)]) <$> size t
-  KFinalizeLocals -> pure [regular (steps 1)]
-  KBoundedIntOp _ -> zero
-  KBoundedIntTrim v -> let c = regular (steps (if v == 0 then 1 else 2)) in pure [c, c]
-  KBoundedIntDivRem lhs rhs -> case divRemAlgorithm lhs rhs of
-    Just KnownSmallRhs -> pure [regular (rcs 7 3)]
-    Just (KnownSmallQuotient _) -> pure [regular (rcs 9 4)]
-    Just (KnownSmallLhs _) -> pure [regular (rcs 11 4)]
-    Nothing -> Left "bounded_int_div_rem without an algorithm"
-  KBoundedIntConstrain b ->
-    pure
-      [ regular (rcs (2 + if b == u128Bound then 0 else 1) 1)
-      , regular (rcs (3 + if b == 0 then 0 else 1) 1)
-      ]
-  KEnumFromBoundedInt n -> pure [regular (steps (if n <= 2 then 0 else 1))]
-  KSintOverflowing _ lo hi
-    | lo == negate (2 ^ (127 :: Int)) && hi == 2 ^ (127 :: Int) - 1 -> pure [regular (rcs 4 1), regular (rcs 6 1), regular (rcs 6 1)]
-    | otherwise -> pure [regular (rcs 6 2), regular (rcs 6 1), regular (rcs 6 1)]
-  KSintDiff _ -> pure [regular (rcs 3 1), regular (rcs 5 1)]
-  KBitwise -> pure [builtin TBitwise 1 (steps 2)]
-  KPedersen -> pure [builtin TPedersen 1 (steps 2)]
-  KHadesPermutation -> pure [builtin TPoseidon 1 (steps 3)]
-  KU256Divmod -> pure [regular (rcs 26 6)]
-  KU512DivmodU256 -> pure [regular (rcs 47 12)]
-  KU128sFromFelt -> pure [regular (rcs 2 1), regular (rcs 11 3)]
-  KBoolNot -> pure [regular (steps 1)]
-  KArrayPopFront _ -> pure [regular (steps 2), regular (steps 3)]
-  KArrayPopBack _ -> pure [regular (steps 2), regular (steps 3)]
-  KArrayGet t -> (\s -> let c = regular (rcs (if s == 1 then 5 else 6) 1) in [c, c]) <$> size t
-  KArrayLen t -> (\s -> [regular (steps (if s == 1 then 0 else 1))]) <$> size t
-  KArraySlice t -> (\s -> if s == 1 then [regular (rcs 5 1), regular (rcs 7 1)] else [regular (rcs 7 1), regular (rcs 8 1)]) <$> size t
-  KUnbox -> zero
-  KConstAsBox _ _ -> pure [regular (steps 3)]
-  KNull -> zero
-  KNullableFromBox -> zero
-  KMatchNullable -> pure [regular (steps 1), regular (steps 1)]
-  KCircuit op -> case op of
-    C.Modulus -> pure (map (regular . steps) [6, 7])
-    C.Init _ n -> pure [regular (ConstCost 0 0 0 n)]
-    C.Input -> pure (replicate 2 (regular (steps 7)))
-    C.Descriptor {} -> pure [regular (steps 6)]
-    C.Eval _ adds muls ->
-      let used = Map.fromList [(TAddMod, adds), (TMulMod, muls)]
-          fee = steps (if adds == 0 then 15 else 22)
-       in pure (replicate 2 (BCRegular fee used))
-    C.Output _ -> pure [regular (steps 5)]
-    C.VerifyFailure -> pure [regular (ConstCost 32 0 0 6)]
-    C.VerifyU96 -> pure [regular (ConstCost 1 0 0 1)]
-    C.CompareLimbs 1 -> zero
-    C.CompareLimbs _ -> pure (replicate 2 (regular (steps 2)))
-    C.CompareAll n -> pure [regular (ConstCost (2 * n + 1) 0 0 1)]
-  KStorageBase -> pure [regular (rcs 10 3)]
-  KSintTryFromFelt range -> pure [regular (if rangeSize range == u128Bound then rcs 3 1 else rcs 5 2), regular (rcs 10 3)]
-  KSplitU32 -> pure [regular (steps 7)]
-  KVerifyU32 -> pure [regular (rcs 3 2)]
-  KIntoBox t -> (\s -> [regular (steps (max 1 s))]) <$> size t
-  KLocalIntoBox -> pure [regular (steps 2)]
-  KCheatcode _ -> pure [regular (steps 1)]
-  KSpanFromTuple _ -> zero
-  KTupleFromSpan _ -> pure [regular (steps 3), regular (steps 3)]
-  KU256Inv -> pure [regular (rcs 40 9), regular (rcs 25 7)]
-  KBoolAnd -> zero
-  KBoolOr -> pure [regular (steps 2)]
-  KBoolXor -> pure [regular (steps 1)]
-  KStructBoxed _ -> zero
-  KArrayPopConsume _ -> pure [regular (steps 2), regular (steps 3)]
-  KUnspentGas -> pure [BCUnspent]
-  KReserveGas -> pure [regular (rcs 3 1), regular (rcs 5 1)]
-  KUtilizeGas -> zero
-  KDebugPrint -> pure [regular (steps 1)]
-  KTrace _ -> pure [regular (steps 1)]
-  KUnsafePanic -> pure []
-  KEnumBoxed fields -> pure $ case length fields of
-    0 -> []
-    1 -> [regular mempty]
-    2 -> replicate 2 (regular (steps 2))
-    n -> regular (steps 2) : replicate (n - 1) (regular (steps 3))
-  KRangeNew -> pure [regular (rcs 3 1),regular (rcs 5 1)]
-  KRangePop -> pure (replicate 2 (regular (steps 2)))
-  KEcZero -> zero
-  KEcNeg -> zero
-  KEcIsZero -> pure (replicate 2 (regular (steps 1)))
-  KEcFromX -> pure [regular (rcs 14 3), regular (steps 9)]
-  KEcAdd -> pure [regular (steps 10)]
-  KBlake _ -> pure [builtin TBlake 1 (steps 0)]
-  KQmBinary _ -> pure [regular (steps 1)]
-  KQmPack -> pure [regular (steps 6)]
-  KQmUnpack -> pure [regular (rcs 15 5)]
-  KCouponBuy f -> pure [BCFunction (steps 0) f]
-  KCouponRefund f -> pure [BCRefund f]
-  KCouponCall _ -> pure [regular (steps 2)]
-  KDummyCall _ _ -> pure [regular (steps 2)]
-  KWideTryFromFelt _ -> pure [regular (rcs 7 3), regular (rcs 9 3)]
+libfuncCosts reg lf = traverse cost (lfPrice lf)
   where
-    zero = pure [regular mempty]
-    size t = maybe (Left "cost of an unsized type") Right (typeSize reg t)
+    cost = \case
+      Price counts ->
+        let count k = sum [n | (k', n) <- counts, k == k']
+            tokens = Map.filter (/= 0) (Map.fromList [(t, count k) | (k, t) <- names])
+         in Right (BCRegular (ConstCost (count "steps") (count "hole") (count "rc") (count "rc96")) tokens)
+      PriceRule rule args -> case (rule, args) of
+        ("@call", [VInt overhead, VFun f]) -> BCFunction (steps (fromInteger overhead)) <$> function f
+        ("@refund", [VFun f]) -> BCRefund <$> function f
+        ("@align", _) -> Right BCBranchAlign
+        ("@withdraw", [VInt success, VInt table]) -> Right (BCWithdraw (success /= 0) (table /= 0))
+        ("@redeposit", _) -> Right BCRedeposit
+        ("@unspent", _) -> Right BCUnspent
+        _ -> Left ("unknown price rule " <> rule)
+    function f = maybe (Left "price of an unknown function") Right (Map.lookup f (regFunctions reg))
+    names =
+      [ ("pedersen", TPedersen), ("poseidon", TPoseidon), ("bitwise", TBitwise), ("ecop", TEcOp)
+      , ("addmod", TAddMod), ("mulmod", TMulMod), ("blake", TBlake)
+      ]
 
 -- Cost values -----------------------------------------------------------------------------------
 

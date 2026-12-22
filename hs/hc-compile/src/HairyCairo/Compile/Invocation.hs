@@ -175,7 +175,7 @@ tokenUsage ctx = gasValue (mdGas (cxMetadata ctx)) (cxIdx ctx)
 build :: Ctx -> [CasmInstr] -> [Reloc] -> [[[CellExpr]]] -> Either InvocationError Compiled
 build ctx instrs relocs outputs = do
   let sigs = sigBranches (lfSig (cxLibfunc ctx))
-  changes <- either (Left . Internal) Right (libfuncApChanges (cxRegistry ctx) (tokenUsage ctx) (cxLibfunc ctx))
+  changes <- either (Left . Internal) Right (libfuncApChanges (tokenUsage ctx) (cxLibfunc ctx))
   unless (length sigs == length outputs && length sigs == length changes)
     (Left (Internal "output expressions do not match the signature"))
   branches <- sequence (zipWith3 (branchChanges ctx) sigs changes outputs)
@@ -228,7 +228,7 @@ buildFromCasm ctx = buildFromCasmPre ctx [] []
 buildFromCasmPre :: Ctx -> [CasmInstr] -> [Reloc] -> Casm [Exit] -> Either InvocationError Compiled
 buildFromCasmPre ctx pre preRelocs body = do
   (exits, result) <- either (\(BuildError e) -> Left (BuilderFailure e)) Right (buildCasm body (map (\(n, _, _) -> n)))
-  expected <- either (Left . Internal) Right (libfuncApChanges (cxRegistry ctx) (tokenUsage ctx) (cxLibfunc ctx))
+  expected <- either (Left . Internal) Right (libfuncApChanges (tokenUsage ctx) (cxLibfunc ctx))
   let actual = map (LKnown . bsApChange . branchState) (brBranches result)
   unless (expected == actual)
     (Left (Internal ("wrong ap changes: expected " <> show expected <> ", built " <> show actual)))

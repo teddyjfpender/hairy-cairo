@@ -16,19 +16,21 @@ common warnings
 library
   import:          warnings
   hs-source-dirs:  src
-  other-modules:   HairyCairo.Sierra.Encode
+  other-modules:   HairyCairo.Sierra.Core HairyCairo.Sierra.Embed HairyCairo.Sierra.Encode
   exposed-modules:
     HairyCairo.Sierra.Assembly
     HairyCairo.Sierra.Circuit
+    HairyCairo.Sierra.Describe
     HairyCairo.Sierra.Facts
     HairyCairo.Sierra.Json
     HairyCairo.Sierra.Program
     HairyCairo.Sierra.Render
     HairyCairo.Sierra.Registry
     HairyCairo.Sierra.Sections
+    HairyCairo.Sierra.Syntax
     HairyCairo.Sierra.Target
     HairyCairo.Sierra.Text
-  build-depends:   base >=4.18 && <5, aeson, bytestring, containers, crypton, parsec, text
+  build-depends:   base >=4.18 && <5, aeson, bytestring, containers, crypton, parsec, template-haskell, text, transformers
 
 test-suite hc-sierra-test
   import:         warnings

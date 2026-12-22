@@ -24,7 +24,6 @@ import Data.Maybe (isJust)
 import qualified Data.Sequence as Seq
 import HairyCairo.Compile.Gas
 import HairyCairo.Compile.Topological (reverseTopological)
-import qualified HairyCairo.Sierra.Circuit as C
 import HairyCairo.Sierra.Program
 import HairyCairo.Sierra.Registry
 
@@ -42,166 +41,25 @@ data LibApChange
 
 -- | One entry per branch (upstream @core_libfunc_ap_change@), given the invocation's pre-cost
 -- token usages (which only the gas libfuncs consult).
-libfuncApChanges :: Registry -> (Token -> Int) -> Libfunc -> Either String [LibApChange]
-libfuncApChanges reg usage lf = case lfKind lf of
-  KFeltBinOp op -> one (if op == FDiv then 1 else 0)
-  KFeltBinOpConst op _ -> one (if op == FDiv then 1 else 0)
-  KFeltConst _ -> one 0
-  KFeltIsZero -> known [0, 0]
-  KStoreTemp t -> maybe (Left "store_temp of an unsized type") one (typeSize reg t)
-  KRename -> one 0
-  KDrop -> one 0
-  KDup -> one 0
-  KJump -> one 0
-  KBranchAlign -> Right [LFromMetadata]
-  KEnableApTracking -> Right [LEnableApTracking]
-  KDisableApTracking -> Right [LDisableApTracking]
-  KRevokeApTracking -> Right [LUnknown]
-  KFunctionCall f -> Right [LFunctionCall (fnId f)]
-  KConstAsImmediate _ -> one 0
-  KStructConstruct -> one 0
-  KStructDeconstruct _ -> one 0
-  KEnumInit _ _ -> one 0
-  KEnumMatch _ -> known (map (const 0) (sigBranches (lfSig lf)))
-  KEnumMatchV2 boxed fields -> known (enumMatchV2ApChanges boxed (length fields))
-  KUintConst _ -> one 0
-  KUintToFelt -> one 0
-  KUintWideMul -> one 0
-  KUintOverflowingAdd U128 -> known [2, 3]
-  KUintOverflowingAdd _ -> known [3, 3]
-  KUintOverflowingSub _ -> known [2, 3]
-  KUintEq -> known [1, 1]
-  KUintIsZero -> known [0, 0]
-  KUintDivmod U128 -> one 7
-  KUintDivmod _ -> one 5
-  KUintSqrt -> one 6
-  KU256Sqrt -> one 25
-  KU256IsZero -> known [0, 0]
-  KUintTryFromFelt _ -> known [2, 7]
-  KEcTryNew -> known [6, 6]
-  KEcUnwrap -> one 0
-  KSyscall {} -> known [2, 2]
-  KArrayMultiPop _ _ -> known [3, 3]
-  KU128ByteReverse -> one 16
-  KDictNew -> one 6
-  KDictSquash -> Right [LUnknown]
-  KDictEntryGet -> one 0
-  KDictEntryFinalize -> one 0
-  KEcStateInit -> one 7
-  KEcStateAddMul -> one 0
-  KEcStateFinalize -> known [11, 3]
-  KU128GuaranteeMul -> one 2
-  KU128MulGuaranteeVerify -> one 15
-  KUpcast -> one 0
-  KDowncast from to _ _ | isFullFelt252Range from ->
-    let start = fromEnum (rangeLower to /= 0)
-        finish = fromEnum (rangeUpper to /= u128Bound)
-     in known [1 + start + finish, 6 + fromEnum (rangeUpper to /= 0)]
-  KDowncast _ to above below ->
-    let extraBelow = if rangeLower to == 0 then 0 else 1
-        extraAbove = if rangeUpper to == 0 then 0 else 1
-     in known $ case (above, below) of
-          (False, False) -> [0, 0]
-          (True, False) -> [2, 1 + extraAbove]
-          (False, True) -> [1 + extraBelow, 2]
-          (True, True) -> [2 + extraBelow, 3]
-  KSnapshotTake -> one 0
-  KUnwrapNonZero -> one 0
-  KArrayNew -> one 1
-  KArrayAppend _ -> one 0
-  KWithdrawGas ->
-    let c = costComputationSteps False usage
-     in known (if c == 0 then [2, 2] else [c + 2, c + 3])
-  KWithdrawGasAll -> let c = costComputationSteps True usage in known [c + 2, c + 3]
-  KRedepositGas -> one (costComputationSteps False usage)
-  KGetBuiltinCosts -> one 3
-  KAllocLocal t -> maybe (Left "alloc_local of an unsized type") (\s -> Right [LAtLocalsFinalization s]) (typeSize reg t)
-  KStoreLocal _ -> one 0
-  KFinalizeLocals -> Right [LFinalizeLocals]
-  KBoundedIntOp _ -> one 0
-  KBoundedIntTrim v -> let k = if v == 0 then 0 else 1 in known [k, k]
-  KBoundedIntDivRem lhs rhs -> case divRemAlgorithm lhs rhs of
-    Just KnownSmallRhs -> one 5
-    Just (KnownSmallQuotient _) -> one 6
-    Just (KnownSmallLhs _) -> one 7
-    Nothing -> Left "bounded_int_div_rem without an algorithm"
-  KBoundedIntConstrain b -> known [1 + (if b == u128Bound then 0 else 1), 1 + (if b == 0 then 0 else 1)]
-  KEnumFromBoundedInt n -> one (if n <= 2 then 0 else 1)
-  KSintOverflowing _ lo hi
-    | lo == negate (2 ^ (127 :: Int)) && hi == 2 ^ (127 :: Int) - 1 -> known [3, 4, 4]
-    | otherwise -> known [4, 4, 4]
-  KSintDiff _ -> known [2, 3]
-  KBitwise -> one 0
-  KPedersen -> one 0
-  KHadesPermutation -> one 0
-  KU256Divmod -> one 19
-  KU512DivmodU256 -> one 43
-  KU128sFromFelt -> known [1, 6]
-  KBoolNot -> one 1
-  KArrayPopFront _ -> known [1, 1]
-  KArrayPopBack _ -> known [1, 1]
-  KArrayGet t -> sized t (\s -> if s == 1 then [4, 3] else [5, 4])
-  KArrayLen t -> sized t (\s -> [if s == 1 then 0 else 1])
-  KArraySlice t -> sized t (\s -> if s == 1 then [4, 5] else [6, 6])
-  KUnbox -> one 0
-  KConstAsBox _ _ -> one 3
-  KNull -> one 0
-  KNullableFromBox -> one 0
-  KMatchNullable -> known [0, 0]
-  KCircuit op -> case op of
-    C.Modulus -> known [1, 1]
-    C.Init {} -> one 0
-    C.Input -> known [2, 2]
-    C.Descriptor {} -> one 6
-    C.Eval {} -> known [4, 4]
-    C.Output _ -> one 5
-    C.VerifyFailure -> one 12
-    C.VerifyU96 -> one 0
-    C.CompareLimbs 1 -> one 0
-    C.CompareLimbs _ -> known [1, 1]
-    C.CompareAll n -> one n
-  KStorageBase -> one 7
-  KSintTryFromFelt range -> known [if rangeSize range == u128Bound then 2 else 3, 7]
-  KSplitU32 -> one 9
-  KVerifyU32 -> one 1
-  KIntoBox _ -> one 1
-  KLocalIntoBox -> one 2
-  KCheatcode _ -> one 2
-  KSpanFromTuple _ -> one 0
-  KTupleFromSpan _ -> known [2, 2]
-  KU256Inv -> known [46, 14]
-  KBoolAnd -> one 0
-  KBoolOr -> one 2
-  KBoolXor -> one 1
-  KStructBoxed _ -> one 0
-  KArrayPopConsume _ -> known [1,1]
-  KUnspentGas -> one (costComputationSteps False usage)
-  KReserveGas -> known [2,3]
-  KUtilizeGas -> one 0
-  KDebugPrint -> one 0
-  KTrace _ -> one 0
-  KUnsafePanic -> known []
-  KEnumBoxed fields -> known (replicate (length fields) (if length fields > 1 then 1 else 0))
-  KRangeNew -> known [2,3]
-  KRangePop -> known [1,1]
-  KEcZero -> one 0
-  KEcNeg -> one 0
-  KEcIsZero -> known [0,0]
-  KEcFromX -> known [11,7]
-  KEcAdd -> one 9
-  KBlake _ -> one 1
-  KQmBinary _ -> one 1
-  KQmPack -> one 6
-  KQmUnpack -> one 13
-  KCouponBuy _ -> one 0
-  KCouponRefund _ -> one 0
-  KCouponCall f -> Right [LFunctionCall (fnId f)]
-  KDummyCall _ unknown -> if unknown then Right [LUnknown] else one 2
-  KWideTryFromFelt _ -> known [5, 6]
+libfuncApChanges :: (Token -> Int) -> Libfunc -> Either String [LibApChange]
+libfuncApChanges usage lf = traverse change (lfAp lf)
   where
-    sized t f = maybe (Left "unsized element type") (known . f) (typeSize reg t)
-    one x = Right [LKnown x]
-    known = Right . map LKnown
+    change = \case
+      ApKnown n -> Right (LKnown n)
+      ApRule rule args -> case (rule, args) of
+        ("@unknown", _) -> Right LUnknown
+        ("@enable", _) -> Right LEnableApTracking
+        ("@disable", _) -> Right LDisableApTracking
+        ("@align", _) -> Right LFromMetadata
+        ("@finalize", _) -> Right LFinalizeLocals
+        ("@local", [VInt n]) -> Right (LAtLocalsFinalization (fromInteger n))
+        ("@call", [VFun f]) -> Right (LFunctionCall f)
+        ("@tokens", _) -> Right (LKnown (costComputationSteps False usage))
+        -- A failed withdrawal computes one more cell, unless its cost is a constant.
+        ("@withdraw", [VInt failed, VInt table]) ->
+          let c = costComputationSteps (table /= 0) usage
+           in Right (LKnown (if c == 0 && table == 0 then 2 else c + 2 + fromInteger failed))
+        _ -> Left ("unknown ap change rule " <> rule)
 
 -- | The solved metadata the compiler consumes.
 data Metadata = Metadata
@@ -325,7 +183,7 @@ computeApChanges prog reg usage = do
       Return _ -> Right []
       Invoke inv -> do
         lf <- maybe (Left "unknown libfunc") Right (lookupLibfunc reg (invLibfunc inv))
-        changes <- libfuncApChanges reg (usage i) lf
+        changes <- libfuncApChanges (usage i) lf
         when (length changes /= length (invBranches inv)) (Left ("branch count mismatch at statement " <> show (i :: Int)))
         pure (zip changes (map (nextStatement i . biTarget) (invBranches inv)))
     -- Upstream @branch_ap_change@, given the locals allocated before the statement.

@@ -54,3 +54,4 @@ except to mark them superseded.
 | [0048](0048-offline-project-builds.md) | Resolve and replay offline Scarb library builds | Proposed |
 | [0049](0049-source-assurance.md) | Require semantic preservation for a source-level claim | Proposed |
 | [0050](0050-independent-assurance.md) | Judge both compilers against an independent executable specification | Proposed |
+| [0051](0051-one-description-per-operation.md) | One description per Sierra operation | Accepted |

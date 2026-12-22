@@ -38,7 +38,6 @@ import HairyCairo.Compile.Gas (GasWallet, branchWallets, entryWallet)
 import HairyCairo.Compile.Invocation
 import HairyCairo.Compile.Libfuncs (compileInvocation)
 import HairyCairo.Sierra.Json (decodeProgram)
-import qualified HairyCairo.Sierra.Circuit as C
 import HairyCairo.Sierra.Program
 import HairyCairo.Sierra.Registry
 
@@ -444,7 +443,7 @@ data ConstsInfo = ConstsInfo
 constSegments :: Registry -> Program -> Either String ConstsInfo
 constSegments reg prog = do
   let declarations = [lf | d <- progLibfuncs prog, Just lf <- [lookupLibfunc reg (ldId d)]]
-      circuits = [(t, table) | lf <- declarations, KCircuit (C.Descriptor t _ _ table) <- [lfKind lf]]
+      circuits = [(t, table) | lf <- declarations, Algorithm "circuit_descriptor" [VType t, _, _, VList table'] <- [lfBody lf], let table = [n | VInt n <- table']]
   filled <- foldM add [] declarations
   let ordinary = reverse filled
       tables = zip [length ordinary ..] [ConstSegment table [] 0 | (_, table) <- circuits]
@@ -455,8 +454,9 @@ constSegments reg prog = do
       starts = Map.fromList (zip (map fst circuits) (drop (length ordinary) offsets))
   pure (ConstsInfo placed starts (last offsets))
   where
-    add acc lf = case lfKind lf of
-      KConstAsBox seg ty -> do
+    add acc lf = case lfBody lf of
+      Algorithm "const_box" [VInt n, VType ty] -> do
+        let seg = fromInteger n
         values <- constValues reg ty
         pure $ case lookup seg acc of
           Just sg ->
