@@ -162,20 +162,44 @@ theorem Correct.endToEnd (h : Correct A rel fine src m a b) (d : Defined (s.unde
     cases det ⟨(i, e), me⟩ (tr, o) (tr', o') ⟨run, fol⟩ (back ⟨(i, e), me⟩ f run' fol')
     exact (h.sound (Interface.conforms_of_follows me fol') f run').1
 
-/-- Vertical composition: any earlier pass in front of a receipt gives a receipt. -/
-theorem EndToEnd.compose {m : Platform P'' I Q R O K L} {c : P''}
-    (tr : ∀ {i x y z}, rel i x y → rel i y z → rel i x z)
-    (up : Refines A s s' a b) (cost : Bounded rel A src src' a b)
-    (h : EndToEnd A rel fine src' m b c) : EndToEnd A rel fine src m a c := by
+/-- **Vertical composition.** Any earlier pass in front of a receipt gives a receipt: behaviours,
+progress, costs and settled endings all carry over. The passes may relate costs differently. -/
+theorem EndToEnd.compose {m : Platform P'' I Q R O K L} {c : P''} {up low : I → K → K → Prop}
+    (le : ∀ i x y z, low i x y → up i y z → rel i x z) (pass : Pass A up src src' a b)
+    (h : EndToEnd A low fine src' m b c) : EndToEnd A rel fine src m a c := by
   obtain ⟨w, r⟩ := h.observe
-  refine ⟨⟨w, up.trans r⟩, ?_, ?_⟩
+  refine ⟨⟨w, pass.observe.trans r⟩, ?_, ?_⟩
   · intro i l mem t o k con f run
     obtain ⟨j, x, y⟩ := h.resources con f run
-    obtain ⟨j', x', y'⟩ := cost i t o j con x
-    exact ⟨j', x', tr y y'⟩
+    obtain ⟨j', x', y'⟩ := pass.resources i t o j con x
+    exact ⟨j', x', le _ _ _ _ y y'⟩
   · intro i t o con run
-    obtain ⟨e, _, x⟩ := up.realize_trace con run
+    obtain ⟨e, _, x⟩ := pass.observe.realize_trace con run
     exact h.settles con (s'.honest_accepts x)
+
+/-- The readable claim composes as well, for sources with any number of behaviours. That an
+accepted run exists at every input is a fact about the artifact, so the pass keeps it. -/
+theorem Correct.compose {m : Platform P'' I Q R O K L} {c : P''} {up low : I → K → K → Prop}
+    (le : ∀ i x y z, low i x y → up i y z → rel i x z) (pass : Pass A up src src' a b)
+    (h : Correct A low fine src' m b c) : Correct A rel fine src m a c := by
+  refine ⟨⟨pass.observe.source.legal, h.real.2⟩, ?_, h.provable⟩
+  intro i l mem t o k con f run
+  obtain ⟨good, j, x, y⟩ := h.sound con f run
+  obtain ⟨j', x', y'⟩ := pass.resources i t o j con x
+  exact ⟨good, j', x', le _ _ _ _ y y'⟩
+
+/-- A receipt also holds for a stricter host, a looser cost relation and a larger set of endings.
+None of the three may be moved the other way. -/
+theorem EndToEnd.weaken {B : Interface I Q R} {rel' : I → K → K → Prop} {fine' : O → Prop}
+    (h : EndToEnd A rel fine src m a b) (hosts : ∀ i h q r, B.ok i h q r → A.ok i h q r)
+    (costs : ∀ i k j, rel i k j → rel' i k j) (ends : ∀ o, fine o → fine' o) :
+    EndToEnd B rel' fine' src m a b := by
+  obtain ⟨w, r⟩ := h.observe
+  refine ⟨⟨w, r.strengthen (r.source.inhabited.elim fun x => ⟨x.1.1⟩) hosts⟩, ?_, ?_⟩
+  · intro i l mem t o k con f run
+    obtain ⟨j, x, y⟩ := h.resources (con.mono (hosts i)) f run
+    exact ⟨j, x, costs _ _ _ y⟩
+  · exact fun con run => ends _ (h.settles (con.mono (hosts _)) run)
 
 /-- Provability of every run: against every allowed host, at every input and placement, an
 accepted run exists and its outcome is settled. By `sound` no accepted run is anything else. -/

@@ -145,4 +145,8 @@ import HairyCairoSpec.EndToEnd.Open
 import HairyCairoSpec.EndToEnd.Observation
 import HairyCairoSpec.EndToEnd.Statement
 import HairyCairoSpec.EndToEnd.Arrival
+import HairyCairoSpec.EndToEnd.Closed
+import HairyCairoSpec.EndToEnd.Forward
+import HairyCairoSpec.EndToEnd.Direct
 import HairyCairoSpec.EndToEnd.Controls
+import HairyCairoSpec.EndToEnd.DirectControls

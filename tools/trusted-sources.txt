@@ -39,10 +39,12 @@ spec/HairyCairoSpec/Casm Access Ast Blake Deterministic Encoding Instruction Mem
 spec/HairyCairoSpec/Core Lir Lower Syntax
 spec/HairyCairoSpec/Cost Model
 # EndToEnd/Statement is the top-level claim. EndToEnd/Observation holds its outcomes and host
-# interface (docs/spec/19-end-to-end.md). They add no trusted assumption: the host contract is
-# an argument of the theorem, and no concrete Platform exists outside EndToEnd/Controls, which
-# is test data. A future platform must name the contract behind each clause of its rules.
-spec/HairyCairoSpec/EndToEnd Arrival Controls Observation Open Statement
+# interface (docs/spec/19-end-to-end.md). The host contract is an argument of the theorem.
+# EndToEnd/Direct is a concrete Platform for one directly started function. Its only rule is
+# RangeRule, which restates the opt-in contract air.range_check on the cells of the entry
+# convention. That contract stays off by default, and no release gate reads this platform.
+# EndToEnd/Controls and DirectControls are test data.
+spec/HairyCairoSpec/EndToEnd Arrival Closed Controls Direct DirectControls Forward Observation Open Statement
 # Gas/Tokens prices builtin tokens with the runtime BuiltinCosts table (prices
 # read from memory, no bound assumed by the theorem); the receipt's entry bound
 # gas+wallet+sum(price*token_wallet)<2^64 is a premise about the run.

@@ -223,6 +223,11 @@ the receipt field `range_segment` (`discharged`, `open_obligations`,
 `HairyCairoChecker.V1.RcAir`). With the policy off, every `range_check`
 row stays open even when `discharged` is true.
 
+The end-to-end platform `direct` states clause (1) again as
+[`EndToEnd.RangeRule`](../../spec/HairyCairoSpec/EndToEnd/Direct.lean), on the pointer cells named by
+the entry convention. It is a clause of the platform's rules, so a claim on `direct` is conditional
+on this contract. No release gate reads such a claim.
+
 ### Allocator contract (`alloc.segments`, opt-in)
 
 Freshness of heap writes is a property of the runner, not of the

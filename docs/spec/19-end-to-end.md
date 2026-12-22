@@ -11,10 +11,11 @@ The Lean definition is `Correct` in
 [Statement.lean](../../spec/HairyCairoSpec/EndToEnd/Statement.lean). It answers section 1 of
 [issue #46](https://github.com/teddyjfpender/hairy-cairo/issues/46).
 
-**Status.** The definitions, the theorems in 19.5 and the controls in 19.8 are proved. The only
-platforms built so far are the one-instruction test systems in the controls. No compiler receipt is
-an instance yet, no concrete Starknet platform is defined, and no release count changes. The
-statement therefore does not make any current artifact “end-to-end validated”.
+**Status.** The definitions, the theorems in 19.5 and the controls in 19.8 are proved. One concrete
+platform exists: `direct` starts a single function without gas or system calls (19.7). A
+two-instruction function is proved on it. No compiler receipt in this repository is an instance
+yet, no Starknet platform is defined, and no release count changes. The statement therefore does not
+make any current artifact “end-to-end validated”.
 
 ## 19.1 Modules
 
@@ -25,7 +26,10 @@ statement therefore does not make any current artifact “end-to-end validated�
 | [`EndToEnd/Observation`](../../spec/HairyCairoSpec/EndToEnd/Observation.lean) | Outcomes, Starknet requests and replies, the host contract, resource relations |
 | [`EndToEnd/Statement`](../../spec/HairyCairoSpec/EndToEnd/Statement.lean) | `Platform`, `Accepts`, `Shows`, `EndToEnd`, `Correct` |
 | [`EndToEnd/Arrival`](../../spec/HairyCairoSpec/EndToEnd/Arrival.lean) | From a padded trace and a partial memory to an accepted run |
-| [`EndToEnd/Controls`](../../spec/HairyCairoSpec/EndToEnd/Controls.lean) | Positive and negative examples, checked by `make lean` |
+| [`EndToEnd/Closed`](../../spec/HairyCairoSpec/EndToEnd/Closed.lean) | Existing receipts for programs without requests, seen as open programs, and printed tariffs |
+| [`EndToEnd/Forward`](../../spec/HairyCairoSpec/EndToEnd/Forward.lean) | A control-flow check for code without calls and backward jumps, proved for every memory |
+| [`EndToEnd/Direct`](../../spec/HairyCairoSpec/EndToEnd/Direct.lean) | The platform that starts one function directly, and the claim from local facts |
+| [`EndToEnd/Controls`](../../spec/HairyCairoSpec/EndToEnd/Controls.lean), [`EndToEnd/DirectControls`](../../spec/HairyCairoSpec/EndToEnd/DirectControls.lean) | Positive and negative examples, checked by `make lean` |
 
 ## 19.2 What is observed
 
@@ -141,7 +145,10 @@ settles.
 | --- | --- |
 | `EndToEnd.correct` | A receipt implies the readable claim. |
 | `Correct.endToEnd` | The converse, for a defined source with one behaviour against each host. `trees_unique` supplies this for trees. |
-| `EndToEnd.compose` | An earlier pass with `Refines` and `Bounded`, followed by a receipt, is a receipt. |
+| `Pass.trans` | Passes compose. A `Pass` is `Refines` (behaviour, both directions, progress) and `Bounded` (costs). |
+| `EndToEnd.compose`, `Correct.compose` | A pass followed by a receipt is a receipt, and the same for the readable claim. The stages may relate costs differently, as long as the relations chain. `Correct.compose` needs no determinism. |
+| `EndToEnd.weaken` | A receipt also holds for a stricter host, a looser cost relation and more endings. |
+| `closed_iff`, `closed_pass` | For a program without requests, `Refines` is exactly `Preserves`, so existing receipts are passes. |
 | `Correct.ends` | At every input, allowed host and placement an accepted run exists, and it is settled. |
 | `Correct.refusal` | What the host turns away, the source turns away with the same outcome. |
 | `EndToEnd.reaches` | If the source can return, so can the artifact. |
@@ -163,6 +170,33 @@ decided.
 
 ## 19.7 From the proof system to `Accepts`
 
+### The direct platform
+
+`direct` runs one function from its entry. Its artifact is the list of bytecode words. `Entry` is
+the calling convention, which the verifier fixes: entry offset, argument cells, result width, cells
+of the range-check pointer, placement, and the reading of the result.
+
+| Field | Value |
+| --- | --- |
+| `cells` | Code, arguments, saved frame and `jmp rel 0` at the return address |
+| `rules` | `RangeRule` only |
+| `read` | Result cells below the final `ap`, the step count, and the range-check cells between both pointers. An unexpected shape is `malformed`. |
+| `refuses` | Never |
+
+`direct_receipt` derives the claim from two facts about accepted memories: each ends with cells that
+the source allows within the printed price, and one exists. `direct_real` builds the second from
+any run through the body, because checked code never reads the halting loop.
+
+Limits of this platform:
+
+- One placement per invocation. A proof for another load address needs another `Entry`.
+- The word after the code is not loaded. Programs that call the runtime helper there are out of
+  scope, and `forward` refuses them.
+- Steps are bounded, not exact. The printed bound is the longest path.
+- No gas, system calls or Starknet entry points.
+
+### Parts of the bridge
+
 The AIR theorem of Avigad et al. (their Figure 1) yields a total memory `F → F` and a register trace
 of fixed length with a given initial state, final `pc` and final `ap`. The step from there to
 `Accepts` has these parts:
@@ -171,8 +205,10 @@ of fixed length with a given initial state, final `pc` and final `ap`. The step 
 | --- | --- |
 | Total memory | Required by `Accepts`. `RunS.fill` proves that every partial run extends to one. A partial memory could otherwise leave the result cell unset (`partial_memory`). |
 | Fixed trace length | `Run.arrives`: if `halt` holds `jmp rel 0`, a trace ending there is a run up to its first arrival with the same registers. |
+| Range checks | `RangeRule`, in `rules`. This is the opt-in contract `air.range_check` of [chapter 2](02-trust-base.md), stated on the cells of the entry convention. |
+| Control flow | For forward code `forward` settles it. `Accepts.returns`: every accepted run is the body followed by one `ret` of its own frame. Code with calls, loops or jump tables is **open** (chapter 21). |
 | Field addresses | **Open.** `Step` uses natural numbers, so an address below zero has no meaning (`addr_below`), while the AIR wraps around. A platform must exclude this through `fits`, for register offsets, and through a proof about the code, for pointers that the prover supplies. |
-| Malformed instructions | **Open.** The AIR semantics leaves the next state of some malformed instructions unconstrained. `Step` has no successor (`jump_undefined`). A platform needs a proof that every accepted run stays in the loaded code. |
+| Malformed instructions | **Open.** The AIR semantics leaves the next state of some malformed instructions unconstrained. `Step` has no successor (`jump_undefined`). A platform needs a proof that every accepted run stays in the loaded code. `forward` gives it for `Step` runs. A statement about the AIR itself also needs an AIR step relation, which this repository does not have. |
 
 In both open cases `Step` accepts fewer runs than the AIR. Until they are closed, a claim over `Step`
 does not cover every proof that the AIR accepts. Existing receipts use the same `Step`. Their premise
@@ -203,10 +239,24 @@ The test platforms execute one encoded `ret`. The source of each is a tree. All 
 | `endless`, `ends`, `unlimited`, `host_refuses` | The clauses of the host contract are needed |
 | `useless` | Accepted, and exposed only by the failure of `Reaches` |
 
+These are in [DirectControls.lean](../../spec/HairyCairoSpec/EndToEnd/DirectControls.lean).
+
+| Theorem | Expected result |
+| --- | --- |
+| `composed` | Two passes and a receipt compose, with an exact last stage below bounded ones |
+| `behaviour_alone` | Refused: behaviour is preserved, but the upper program prints a smaller cost |
+| `stuck_pass`, `wrong_pass` | Refused: the lower program is stuck, or returns another word, on one input |
+| `fork_forward`, `fork_refused` | The control-flow check accepts a branch, and refuses each wrong entry of its table |
+| `shapes_refused` | Refused: an endless loop, a call, a jump through memory and a jump out of the code |
+| `copy_receipt` | The whole claim holds on `direct` for a two-instruction function |
+| `copy_dearer`, `copy_unpadded` | Refused: a printed bound one step too low, and a memory without the halting loop |
+
 ## 19.9 Relation to other work
 
 - **Vertical composition.** Passes that already prove `Preserves` compose by `Preserves.trans`.
-  Passes between open programs prove `Refines`, which is an instance of `Preserves`.
+  Passes between open programs prove `Refines`, which is an instance of `Preserves`. `Pass` adds
+  the costs. A pass that prints the same tariff on both sides says nothing about the cost of an
+  execution. Only the last stage does.
 - **Simulation.** Forward simulation with a deterministic target gives the backward direction only
   within one fixed memory, because `Casm.Step.det` fixes the memory and the prover chooses it. The
   pattern suggested in section 3 of the issue therefore needs a separate argument for every accepted

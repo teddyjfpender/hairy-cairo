@@ -100,6 +100,12 @@ theorem Interface.cover {A : Interface I Q R} {i : I} :
           exact ⟨by simp only [e', ne, ite_false]; exact a, ih _ (by simp; omega) b⟩
       exact go t _ (by simp) follows
 
+/-- A trace allowed by a stricter interface is allowed. -/
+theorem Interface.Conforms.mono {A B : Interface I Q R} {i : I}
+    (le : ∀ h q r, B.ok i h q r → A.ok i h q r) : ∀ {t h}, B.Conforms i h t → A.Conforms i h t
+  | [], _, _ => trivial
+  | _ :: _, _, c => ⟨le _ _ _ c.1, Conforms.mono le c.2⟩
+
 /-- An invocation together with an allowed host. -/
 abbrev Interface.Input (A : Interface I Q R) := {x : I × Env Q R // A.Meets x.1 x.2}
 
@@ -116,7 +122,7 @@ abbrev Refines (A : Interface I Q R) (s : Component P I Q R O) (t : Component P'
     (a : P) (b : P') : Prop := Preserves (s.under A) (t.under A) a b
 
 variable {A : Interface I Q R} {s : Component P I Q R O} {t : Component P' I Q R O}
-  {a : P} {b : P'}
+  {a : P} {b : P'} {rel : I → K → K → Prop}
 
 /-- An accepted target behaviour whose replies meet the interface is a source behaviour. -/
 theorem Refines.reflect_trace (h : Refines A s t a b) {i : I} {tr : Trace Q R} {o : O}
@@ -161,14 +167,31 @@ def Bounded (rel : I → K → K → Prop) (A : Interface I Q R) {s : Component 
     {t : Component P' I Q R O} (m : Meter s K) (n : Meter t K) (a : P) (b : P') : Prop :=
   ∀ i tr o k, A.Conforms i [] tr → n.cost b i tr o k → ∃ j, m.cost a i tr o j ∧ rel i k j
 
-/-- Cost bounds compose when the relation is transitive. -/
-theorem Bounded.trans {rel : I → K → K → Prop} (tr : ∀ {i x y z}, rel i x y → rel i y z → rel i x z)
+/-- Cost bounds compose. The two passes may use different relations. -/
+theorem Bounded.trans {up low : I → K → K → Prop}
+    (le : ∀ i x y z, low i x y → up i y z → rel i x z)
     {u : Component P'' I Q R O} {c : P''} {m : Meter s K} {n : Meter t K} {l : Meter u K}
-    (h : Bounded rel A m n a b) (g : Bounded rel A n l b c) : Bounded rel A m l a c := by
+    (h : Bounded up A m n a b) (g : Bounded low A n l b c) : Bounded rel A m l a c := by
   intro i x o k conf run
   obtain ⟨j, mid, r⟩ := g i x o k conf run
   obtain ⟨j', src, r'⟩ := h i x o j conf mid
-  exact ⟨j', src, tr r r'⟩
+  exact ⟨j', src, le _ _ _ _ r r'⟩
+
+/-- A pass between two metered representations: the same behaviours against every allowed host,
+at related costs. This is the full relation that earlier passes must prove. -/
+structure Pass (A : Interface I Q R) (rel : I → K → K → Prop) {s : Component P I Q R O}
+    {t : Component P' I Q R O} (m : Meter s K) (n : Meter t K) (a : P) (b : P') : Prop where
+  /-- Behaviours, in both directions, with progress. -/
+  observe : Refines A s t a b
+  /-- Costs. -/
+  resources : Bounded rel A m n a b
+
+/-- Vertical composition of passes. Behaviour and progress compose by `Preserves.trans`. -/
+theorem Pass.trans {up low : I → K → K → Prop}
+    (le : ∀ i x y z, low i x y → up i y z → rel i x z)
+    {u : Component P'' I Q R O} {c : P''} {m : Meter s K} {n : Meter t K} {l : Meter u K}
+    (h : Pass A up m n a b) (g : Pass A low n l b c) : Pass A rel m l a c :=
+  ⟨Preserves.trans h.observe g.observe, h.resources.trans le g.resources⟩
 
 /-! ## An executable source meaning -/
 
