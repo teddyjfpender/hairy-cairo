@@ -206,6 +206,7 @@ fn main() -> Result<()> {
             }
             json!(rows)
         }
+        ["class", source] => serde_json::to_value(compile(Path::new(source))?)?,
         ["addresses", tuples] => addresses(&read(tuples)?)?,
         ["programs", gas, paths @ ..] => {
             json!(paths.iter().map(|p| program(p, gas.parse()?)).collect::<Result<Vec<_>>>()?)
@@ -215,7 +216,7 @@ fn main() -> Result<()> {
             json!(names.iter().map(hash).collect::<Vec<_>>())
         }
         _ => bail!(
-            "usage: host-run run CLASS SCENARIO | addresses TUPLES | selectors NAME... | programs GAS SIERRA..."
+            "usage: host-run run CLASS SCENARIO | class CAIRO | addresses TUPLES | selectors NAME... | programs GAS SIERRA..."
         ),
     };
     println!("{out}");

@@ -225,22 +225,32 @@ private def moves : (op : Impl) → List Shape → List (SRule op.sem)
 variable {p : Sierra} {md : Meta} {i : Nat} {T : Refine.Env Shape}
 
 /-- One invocation with an applicable rule. -/
-private structure Use (P : Nat → Option PStmt) (i : Nat) (T : Refine.Env Shape) where
+structure Use (P : Nat → Option PStmt) (i : Nat) (T : Refine.Env Shape) where
+  /-- Its relation. -/
   sem : ExecSem
+  /-- Its operands. -/
   args : List Nat
+  /-- Its branches. -/
   brs : List (Nat × List Nat)
+  /-- The types of the operands. -/
   operands : List Shape
+  /-- The rule. -/
   rule : SRule sem
+  /-- It is the statement. -/
   code : P i = some (.invoke sem args brs)
+  /-- The operands have these types. -/
   get : T.get args = some operands
+  /-- They fit. -/
   fits : subs operands rule.inputs
 
-private def first {sem : ExecSem} (ss : List Shape) : List (SRule sem) →
+/-- The first rule whose operands fit. -/
+def first {sem : ExecSem} (ss : List Shape) : List (SRule sem) →
     Option {r : SRule sem // subs ss r.inputs}
   | [] => none
   | r :: rs => if h : subs ss r.inputs then some ⟨r, h⟩ else first ss rs
 
-private def useAt (p : Sierra) (md : Meta) (i : Nat) (T : Refine.Env Shape) (d : Decl) {op : Impl}
+/-- Find a rule for one invocation. -/
+def useAt (p : Sierra) (md : Meta) (i : Nat) (T : Refine.Env Shape) (d : Decl) {op : Impl}
     {actual : List Nat} {targets : List SBranch}
     (src : sourceAt p md i = some (op, actual, targets)) :
     Except String (Use (strictMeaning p md) i T) :=
@@ -268,12 +278,13 @@ private def useAt (p : Sierra) (md : Meta) (i : Nat) (T : Refine.Env Shape) (d :
 /-- Lookup in a finite table. -/
 def look (tab : Array (Option (Fun × Refine.Env Shape))) : Table := fun i => (tab[i]?).join
 
-private def lands (tab : Table) (i : Nat) (f : Fun) (T : Refine.Env Shape) : Bool :=
+/-- The table has a row at the target that the given types meet. -/
+def lands (tab : Table) (i : Nat) (f : Fun) (T : Refine.Env Shape) : Bool :=
   match tab i with
   | some (g, U) => g == f && below U T
   | none => false
 
-private theorem lands_next {tab : Table} {f : Fun} (h : lands tab i f T) : Next tab i f T := by
+theorem lands_next {tab : Table} {f : Fun} (h : lands tab i f T) : Next tab i f T := by
   unfold lands at h
   split at h
   · rename_i g U e
@@ -281,14 +292,15 @@ private theorem lands_next {tab : Table} {f : Fun} (h : lands tab i f T) : Next 
     exact ⟨U, h.1 ▸ e, h.2⟩
   · cases h
 
-private def branches (tab : Table) (f : Fun) (T : Refine.Env Shape) (brs : List (Nat × List Nat))
+/-- Every branch lands on a row of the table. -/
+def branches (tab : Table) (f : Fun) (T : Refine.Env Shape) (brs : List (Nat × List Nat))
     (outs : List (List Shape)) : Bool :=
   (List.range outs.length).all fun b =>
     match outs[b]?, brs[b]? with
     | some ts, some (t, xs) => lands tab t f (T.setAll xs ts)
     | _, _ => true
 
-private theorem branches_next {tab : Table} {f : Fun} {brs : List (Nat × List Nat)}
+theorem branches_next {tab : Table} {f : Fun} {brs : List (Nat × List Nat)}
     {outs : List (List Shape)} (h : branches tab f T brs outs) (b : Nat) (ts : List Shape)
     (ho : outs[b]? = some ts) (t : Nat) (xs : List Nat) (hb : brs[b]? = some (t, xs)) :
     Next tab t f (T.setAll xs ts) := by
@@ -298,12 +310,13 @@ private theorem branches_next {tab : Table} {f : Fun} {brs : List (Nat × List N
   exact lands_next at'
 
 /-- Slack that a caller keeps when it passes a counter. -/
-private def spare : List Shape → List Shape → Nat
+def spare : List Shape → List Shape → Nat
   | .gas a :: _, .gas c :: _ => a - c
   | _ :: ss, _ :: ts => spare ss ts
   | _, _ => 0
 
-private def localAt (p : Sierra) (md : Meta) (tab : Table) (i : Nat) (f : Fun) (T : Refine.Env Shape) :
+/-- Check one row of the table against its statement. -/
+def localAt (p : Sierra) (md : Meta) (tab : Table) (i : Nat) (f : Fun) (T : Refine.Env Shape) :
     Except String (PLift (Local (strictMeaning p md) tab i f T)) :=
   match hs : p.stmts[i]? with
   | none => reject i "missing statement"
@@ -377,7 +390,8 @@ private def lacks : List Shape → List Shape → Nat
   | _ :: ss, _ :: ts => lacks ss ts
   | _, _ => 0
 
-private def merge (U T : Refine.Env Shape) : Refine.Env Shape := U.filterMap fun (x, s) =>
+/-- What two rows for one statement have in common. -/
+def merge (U T : Refine.Env Shape) : Refine.Env Shape := U.filterMap fun (x, s) =>
   (T.find? x).bind fun t =>
     if t.sub s then some (x, s) else if s.sub t then some (x, t) else none
 
