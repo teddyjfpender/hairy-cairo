@@ -27,7 +27,9 @@ compare results.
 | `Machine.semantics` | The induced `Source.Semantics`. |
 
 `possible` ranges over every accepted choice. `honest … none` holds if an honest choice cannot
-start, can reach a stuck state, or can run for ever.
+start, can reach a stuck state, or can run for ever. `Machine.fails_iff` proves that `Failure` lists
+exactly these three cases, and `failures_differ` has one program for each. They are one observation
+in `Source.Semantics`, so `Preserves` does not say which of them was excluded.
 
 | Case | Treatment |
 | --- | --- |
@@ -35,6 +37,7 @@ start, can reach a stuck state, or can run for ever.
 | Stuck or ill-typed | `Stuck`. Never an outcome. |
 | Honest divergence | `honest … none`. |
 | Run of a dishonest prover that is stuck or does not finish | Not an accepted run, so not an observation. |
+| Contents of memory at the Sierra and Lowered levels | Not observable. Events and outcomes see the cells of values, so an array is its two pointers. See 22.5. |
 
 ## 22.2 Evidence for a pass
 
@@ -107,6 +110,13 @@ The library cannot check these points. Review them for each `Machine`.
   any deterministic source impossible (`free_response`).
 - **`final`, `emit` and `decode` are definitions, not theorems.** They need differential tests. A
   Sierra reply that `decode` does not accept is stuck.
+- **Array contents are not observed.** The Sierra relation of `array_append` returns the new pointers
+  and says nothing about the cell it writes. In `any_data`, a program appends 7 and an observer reads
+  the cell: every value is an honest outcome, and an honest run can also be stuck. Such an observer
+  would give no useful claim, so `sierraMachine`, `loweredMachine` and `Events` do not pass the heap
+  to `emit` or `decode`. Claims about these levels do not cover panic data, `Array` or `Span`
+  contents, or event and storage payloads held in memory. Covering them needs a stronger relation
+  for the array operations.
 - **Inputs must be realizable.** With a bound on `ap` in `honest`, a program needing unbounded steps
   over the input domain has no honest run for some inputs, and `realize` is false. Bound the inputs
   or meter the program.
@@ -116,6 +126,24 @@ Fields and predicates marked HONEST ONLY in the source hold for reference-prover
 The library does not express infinite behaviour as an observation, bounds such as “at most this
 much gas”, results that may legally vary between runs, or linking of separately compiled programs.
 These belong to the end-to-end statement.
+
+### Other definitions of the same levels
+
+Two tracks of issue #46 work in parallel on their own branches. This was read at commit `bb3c97a4` of
+`codex/target-progress` and commit `612fa116` of the end-to-end track. Neither is merged here, so
+no theorem connects them to this library.
+
+| Definition there | Relation to this library |
+| --- | --- |
+| `Target.sierra`: results are `Returns` in some context, failure is a context without `Finishes` | The same two clauses. `sierraMachine_meaning` proves that `sierraMachine` without events is this, for a total `decode`. The bridge should be short after a merge. |
+| `Target.casm`, accepted runs: any total memory with public cells, a range-check rule and a length bound | Expressible as `accepts` of `casmMachine`. Not proved. |
+| `Target.casm`, honest runs: a `Prover` writes memory during the run | **Different.** `casmMachine` chooses a whole memory before the run. A plan that is stuck half way has no counterpart, so `honest … none` does not agree. |
+| `Target.Failure.refused`: the run arrives and the verifier or the runner refuses it | **Different.** `Machine.Failure.refused` means that the run cannot start. |
+| `EndToEnd/Forward.lean`: a check that a CASM body only runs forward and stays in its frame | Another subject. Its results could discharge the premise of `casm_contained`. |
+
+Until the honest side of CASM has one definition, a result for `casmMachine` is not a result for
+`Target.casm`. The staged prover of that track is the more faithful one. It would be a `Machine`
+whose states contain the memory written so far.
 
 ## 22.6 From local checks to a whole program
 
@@ -304,7 +332,8 @@ in lock step (`Twin`), and `placed_twin` applies that to every translation that 
 accepts. `placed_returns` and `placed_ill` are the old theorems with their converses.
 
 The new statement also covers stuck states, divergence, events and outcomes. For an accepted
-translation, `Twin.same` makes all four agree without assuming that the source is defined.
+translation, `Twin.same` makes all four agree without assuming that the source is defined. Here the
+source takes the relation of each operation from the target's site.
 
 It keeps the weakness of the original. The meaning of the Lowered program is read off the linear
 stream that `replay` builds from the blocks. An error in `replay` that also occurs in the Sierra
@@ -318,23 +347,52 @@ names, and an explicit jump for every `goto`. The Sierra program is a second `Li
 untrusted witness in the format of 22.7 (`hc-cert/relocate/v1`) pairs statements and live variables.
 
 ```lean
-theorem blocks_preserved (ok : Relocate.checker.refusals s (listing p) w = [])
-    (parsed : V1.Sierra.parse j = .ok p) (quiet : …) (d : Defined … s) (settled : … Settled s) :
-    Preserves … (target …).semantics s p
+theorem blocks_preserved (ok : Relocate.checker.refusals b.code (listing p) w = [])
+    (table : b.decls = declarationsOf p) (readable : legal p) (quiet : …)
+    (d : Defined (blockMachine (sitesOf p md) …).semantics b)
+    (settled : (blockMachine (sitesOf p md) …).Settled b) :
+    Preserves (blockMachine (sitesOf p md) …).semantics (target legal md …).semantics b p
 ```
 
 It holds for all metadata, invocations, arguments and prover contexts, at any call depth. `quiet`
 says that `jump` and `branch_align` show no event. The block order, slot numbers, fallthrough and
 alignment chosen by `replay` are no longer trusted.
 
+**What an operation does is part of the claim.** `Declarations.operation` finds the relation from the
+declaration that the block names and from the metadata of its site. It does not look at any
+statement of the Sierra program. `operation_meaning` proves that this is what `strictMeaning` gives
+at a statement with the same declaration. If the Sierra program subtracts where the blocks add, the
+claim is false (`miscompiled_wrong`). An earlier version of this section took the relation from the
+target's site. That version could not see such an error, although the checker refused it.
+
 Both sides still share the following. An error here is not detected.
 
-- `declarations` and `body`, which read the declarations and blocks from JSON.
-- The relation of each operation. The source uses the relation that the *target* has at the site
-  given by the address of the operation, because gas amounts and guarantee pairing are defined per
-  statement.
+- `declarations` and `body`, which read the declarations and blocks from JSON. A block operation is
+  matched to a Sierra declaration by its name and arguments, so there is one table (`table`).
+- The metadata of a site: gas amounts, and whether a word split hands its guarantee to a caller
+  (`Sites.exported`). Both are given per statement address, and the second is computed from the
+  Sierra program. It affects `u128_to_u32_guarantees` only, at 4 sites of one corpus program,
+  `blake_guarantees`.
 - `function_call`, `coupon_call` and `dummy_function_call`, which have the same meaning in
   `strictMeaning`. The checker does not tell them apart.
+
+### Without premises on the source
+
+`Defined` and `Settled` are derived, in [`Accepted`](../../checker/HairyCairoChecker/Matching/Accepted.lean).
+
+1. The semantic gate, or one successful `Automatic.evaluate` per function, shows that every path
+   from typed arguments finishes with one result (`resolved_of_accepted`, `resolved_of_evaluate`).
+2. So the Sierra program is `Defined` (`target_defined`). It is `Settled` if no events are shown
+   (`target_settled`) or if every accepted context is also an honest one.
+3. An accepted witness carries both back to the blocks (`defined_back`, `settled_back`).
+
+`covered_blocks` and `covered_placed` are the results without these premises. `certify` runs the
+gate and the witness check on one program, and `Certified.preserves` is the claim for all typed calls.
+Its remaining premises concern the chosen level: honest contexts exist, `decode` is total, `quiet`,
+and the condition in step 2.
+
+[`ControlsCompiled`](../../checker/HairyCairoChecker/Matching/ControlsCompiled.lean) does this in the
+kernel for one compiled program with a branch and two calls. `preserved` has no premise.
 
 ### Comparison
 
@@ -342,18 +400,18 @@ Both sides still share the following. An error here is not detected.
 | --- | --- | --- | --- |
 | Finished runs, ill-typed runs | Target to source. `Core.Lir` also has the converse | Both directions | Both directions |
 | Stuck runs, divergence, events, outcomes | Not stated | Equal | Preserved |
-| Premises on the source | None | None for `Twin.same` | `Defined` and `Settled` |
+| Premises on the source | None | None for `Twin.same` | `Defined` and `Settled`, or that the semantic gate accepts the Sierra program |
 | Linearisation and slot numbering | Trusted as the definition of the source | The same | Checked |
 | Typing, linearity, stack placement, tracking of `ap` | Checked | By `LirSierra.check` | No claim |
-| Simulation proof | 242 lines in `Core/Lir` | 689 lines in `Lockstep` and `Lowered` | 771 lines in `Relocate` and `RelocateSound`, 363 in `Blocks` |
+| Simulation proof | 242 lines in `Core/Lir` | 694 lines in `Lockstep` and `Lowered` | 833 lines in `Relocate` and `RelocateSound`, 392 in `Blocks`, 123 in `Operations`, 203 in `Accepted` |
 
 The library does not make this proof shorter. Most of the first derivation is the step relation and
 its agreement with the big-step one. The second has no big-step counterpart to compare with, and its
 checker is not specific to this pass: it applies to any pass between two listings that keeps the
 operations, moves them, renames variables and changes silent jumps.
 
-`blocks_preserved` is not a replacement for `LirSierra.check`. It needs `Defined` for the block
-program, which this work has not proved for any corpus program, and it says nothing about stack placement.
+`blocks_preserved` is not a replacement for `LirSierra.check`. It says nothing about stack placement,
+and most corpus programs are not certified yet (see below).
 
 ### On compiled programs
 
@@ -366,10 +424,16 @@ produces witnesses with an untrusted producer and checks them.
 | Accepted by both checkers | 201 |
 | Block statements, nodes, live pairs | 49,970, 50,683, 263,063 |
 | Nodes at which one side stands still; calls | 5,424; 1,824 |
+| Certified by `certify`, without gas | 27 of 100. The semantic gate refuses the other 73. |
+
+For the 27 the claim holds without premises on the source. For the others, and for all 101 metered
+programs, it is conditional on `Defined` and `Settled`. The gate was not run on metered programs,
+because the script does not supply gas metadata.
 
 Each accepted pair is then forged, one change at a time: 17 changes of the witness and 9 of the
-Sierra program, where the program has the feature concerned. Every one is refused, with an expected
-obligation.
+target, where the program has the feature concerned. A target forgery changes the `Listing` made
+from the Sierra program after parsing. It tests the checker, not the reader. Every one is refused,
+with an expected obligation.
 
 The program forgeries of `check_lir.py` give 157 further cases on the focused programs, all refused
 by `LirSierra.check`. For these a new witness is produced from the forged blocks.
@@ -397,6 +461,19 @@ function that allocates and shows an event at each level:
 | `spinning_refused` | An alignment that jumps to itself is refused by the rank check alone, and is not preserved |
 | `echoing_wrong`, `echoing_refused` | A call to the wrong statement is not preserved, and is refused with every witness |
 | `lowered_same` | The premises of `lowered_twin` can be met |
+| `slicing_wrong`, `slicing_refused` | The same for a wrong operation at the right place |
+| `preserved_back` | The premises of `relocated_back` can be met |
+| `any_data` | An observer of array contents accepts every value |
+
+In `ControlsCompiled`, on the output of the native compiler:
+
+| Theorem | What it shows |
+| --- | --- |
+| `preserved` | Blocks to Sierra for all felt arguments of both functions, with subtractions shown as events |
+| `miscompiled_wrong` | With one `felt252_add` replaced by `felt252_sub`, `Preserves` is false |
+| `miscompiled_refused` | That program is refused with `OBL-MOVE-OPERATION`, and with every witness |
+
+The script compiles the same source again and fails if the result differs from the Lean terms.
 
 ### What the library cannot express yet
 
@@ -406,13 +483,16 @@ function that allocates and shows an event at each level:
   is no notion of “at most this much”.
 - **Changed addresses.** Both sides allocate at the same addresses in the same heap. A pass that
   changes allocation needs a relation between two heaps, which `Machine` allows but no pass uses.
-- **Defined sources.** Nothing derives `Defined` from the checks. It has to come from an all-path
-  proof, as in `sierra_settles`.
+- **Defined sources.** `Defined` is derived only for programs that the semantic gate accepts. For
+  others it needs an all-path proof, as in `sierra_settles`.
+- **Array contents.** See 22.5.
 - **Sierra to CASM.** The payload in 22.7 is still a draft.
 
 ```sh
 make lean
 make audit-axioms
-cd checker && lake build HairyCairoChecker.Matching.Blocks && cd ..
+cd checker && lake build HairyCairoChecker.Matching.ControlsCompiled && cd ..
 python3 -I tools/check_matching.py --hs <hc-hs> --suite corpus
 ```
+
+`make lean` checks all theorems and controls. The script is not part of `make check`.
