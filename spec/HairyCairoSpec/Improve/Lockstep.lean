@@ -1,0 +1,530 @@
+import HairyCairoSpec.Improve.Values
+
+/-!
+# Two programs in step
+
+`Paired` relates a configuration of one program to a configuration of the other: statement,
+variables and activations. `Move` lists what the two may do next. They run the same operation, call
+or return, or one of them makes a silent move alone. A silent move may open a call that the other
+program has inlined, or close it. They may also call different functions that compute the same
+results. `simulate` is the induction over runs through operations, calls at any depth, recursion
+and loops. It leaves open what is said about gas. Everything here is symmetric, so one induction
+serves both directions.
+-/
+
+namespace HairyCairoSpec.Improve
+
+open HairyCairoSpec.EndToEnd
+open HairyCairoSpec.Simulation (Lts Row Listing)
+
+variable {V : Type} {M : Model V} {decode : List V → Ending}
+
+/-! ## Functions without gas and host -/
+
+/-- From `s`, inside one activation, no move shows anything, touches the wallet or leaves the
+activation, until it returns results in `R`. If `live`, no path stops before. -/
+inductive Quiet (L : Lts (State V) Mark Outcome) (p : Listing) (live : Bool)
+    (R : List V → Prop) : State V → Prop
+  /-- At the return. -/
+  | ret {s args vs} : p.rows[s.pc]? = some (.ret args) → s.env.get args = some vs → R vs →
+      Quiet L p live R s
+  /-- Before it. -/
+  | move {s} : (live = true → ∃ e t, L.step s e t) →
+      (∀ e t, L.step s e t → e = [] ∧ t.stack = s.stack ∧ t.wallet = s.wallet) →
+      (∀ e t, L.step s e t → Quiet L p live R t) → Quiet L p live R s
+
+/-- The caller `f` after the results `outs`. -/
+def back (f : Frame V) (k : List (Frame V)) (w : Wallet) (outs : List V) : State V :=
+  ⟨f.pc, f.saved.setAll f.results outs, k, w⟩
+
+/-- A state that can move is not stuck. -/
+theorem not_stuck {L : Lts (State V) Mark Outcome} {s e t} (h : L.step s e t) : ¬ L.Stuck s :=
+  fun st => st.2 _ _ h
+
+section Quiet
+
+variable {m : Mode} {host : EndToEnd.Env Request Reply} {price : Nat → Nat} {p : Listing}
+  {live : Bool} {R : List V → Prop} {f : Frame V} {k : List (Frame V)} {w : Wallet}
+
+/-- A run from a quiet state is still inside, or has passed the return. -/
+theorem Quiet.split {s : State V} (h : Quiet (values M decode m host price p) p live R s)
+    (top : s.stack = f :: k) (same : s.wallet = w) {n es t}
+    (run : (values M decode m host price p).Steps n s es t) :
+    (es = [] ∧ t.stack ≠ [] ∧ (live = true → (∀ outs, R outs → outs.length = f.results.length) →
+      ¬ (values M decode m host price p).Stuck t)) ∨
+    ∃ outs j, R outs ∧ j ≤ n ∧ (values M decode m host price p).Steps j (back f k w outs) es t := by
+  induction h generalizing n es with
+  | @ret s args vs row get r =>
+    cases run with
+    | refl =>
+      refine .inl ⟨rfl, by rw [top]; nofun, fun _ len => ?_⟩
+      exact not_stuck (L := values M decode m host price p) (.ret row get top (len _ r))
+    | cons a run =>
+      cases a with
+      | ret row' get' top' len =>
+        cases Option.some.inj (row.symm.trans row')
+        cases Option.some.inj (get.symm.trans get')
+        cases top.symm.trans top'
+        subst same
+        exact .inr ⟨vs, _, r, Nat.le_succ _, by rw [List.nil_append]; exact run⟩
+      | _ => simp_all
+  | @move s go silent _ ih =>
+    cases run with
+    | refl =>
+      refine .inl ⟨rfl, by rw [top]; nofun, fun l _ => ?_⟩
+      obtain ⟨_, _, a⟩ := go l
+      exact not_stuck a
+    | cons a run =>
+      obtain ⟨rfl, st, wal⟩ := silent _ _ a
+      rcases ih _ _ a (st.trans top) (wal.trans same) run with x | ⟨outs, j, r, le, run⟩
+      · exact .inl (by simpa using x)
+      · exact .inr ⟨outs, j, r, Nat.le_succ_of_le le, by simpa using run⟩
+
+/-- A live quiet state reaches the caller. -/
+theorem Quiet.arrive {s : State V} (h : Quiet (values M decode m host price p) p true R s)
+    (top : s.stack = f :: k) (same : s.wallet = w)
+    (len : ∀ outs, R outs → outs.length = f.results.length) :
+    ∃ outs n, R outs ∧ (values M decode m host price p).Steps n s [] (back f k w outs) := by
+  induction h with
+  | @ret s args vs row get r =>
+    subst same
+    exact ⟨vs, 1, r, .one (m := values M decode m host price p) (.ret row get top (len _ r))⟩
+  | @move s go silent _ ih =>
+    obtain ⟨e, t, a⟩ := go rfl
+    obtain ⟨rfl, st, wal⟩ := silent _ _ a
+    obtain ⟨outs, n, r, run⟩ := ih _ _ a (st.trans top) (wal.trans same)
+    exact ⟨outs, n + 1, r, by simpa using Lts.Steps.cons a run⟩
+
+end Quiet
+
+/-- What the reference prover does, any prover can do. -/
+theorem Step.any {free h : Bool} {host : EndToEnd.Env Request Reply} {price : Nat → Nat}
+    {p : Listing} {s e t} (a : Step M ⟨true, free⟩ host price p s e t) :
+    Step M ⟨h, free⟩ host price p s e t := by
+  cases a with
+  | op a b c d e f =>
+    refine .op a b c ?_ e f
+    cases d with
+    | @pure accept honest sound _ _ _ _ g =>
+      simp only [ite_true] at g
+      refine .pure ?_
+      cases h
+      · exact sound g
+      · exact g
+    | paid g => exact .paid g
+    | short g => exact .short g
+    | refund => exact .refund
+    | ask a g r => exact .ask a g r
+  | call a b c => exact .call a b c
+  | ret a b c d => exact .ret a b c d
+  | skip a => exact .skip a
+
+theorem steps_any {free h : Bool} {host : EndToEnd.Env Request Reply} {price : Nat → Nat}
+    {p : Listing} {n s e t} (a : (values M decode ⟨true, free⟩ host price p).Steps n s e t) :
+    (values M decode ⟨h, free⟩ host price p).Steps n s e t := by
+  induction a with
+  | refl => exact .refl _
+  | cons a _ ih => exact .cons a.any ih
+
+variable (M decode) in
+/-- The function at `entry` maps the arguments `vs` to `r`, whoever calls it, at every price and
+against every host. With `none` no accepted run returns and the reference prover gets stuck. -/
+structure Computes (p : Listing) (entry : Nat) (params : List Nat) (vs : List V)
+    (r : Option (List V)) : Prop where
+  /-- Every accepted run returns `outs`, and the reference run does return. -/
+  returns : ∀ outs, r = some outs → ∀ (m : Mode) (host : EndToEnd.Env Request Reply)
+    (price : Nat → Nat) (f : Frame V) (k : List (Frame V)) (w : Wallet),
+    Quiet (values M decode m host price p) p m.honest (· = outs)
+      ⟨entry, .ofList params vs, f :: k, w⟩
+  /-- Nothing returns. -/
+  never : r = none → ∀ (m : Mode) (host : EndToEnd.Env Request Reply) (price : Nat → Nat)
+    (f : Frame V) (k : List (Frame V)) (w : Wallet),
+    Quiet (values M decode m host price p) p false (fun _ => False)
+      ⟨entry, .ofList params vs, f :: k, w⟩ ∧
+    (m.honest = true → ∃ n t, (values M decode m host price p).Steps n
+      ⟨entry, .ofList params vs, f :: k, w⟩ [] t ∧ (values M decode m host price p).Stuck t)
+
+/-! ## Matching statements -/
+
+/-- The results that some run can bind on branch `b`. -/
+def May (act : Act V) (vs : List V) (b : Nat) (outs : List V) : Prop :=
+  ∃ m host price site w e w', Does m host price site act w vs e b outs w'
+
+/-- An operation that returns its operands and leaves the prover no choice. -/
+def Act.Passes (n : Nat) : Act V → Prop
+  | .pure accept honest _ => ∀ vs : List V, vs.length = n → honest vs = some (0, vs) ∧
+      ∀ b outs, accept vs b outs → b = 0 ∧ outs = vs
+  | _ => False
+
+/-- The program can go on whether gas suffices or not: a withdrawal has both branches, and every
+reply has a branch of its shape. -/
+def Act.Ready (args : List Nat) (brs : List (Nat × List Nat)) : Act V → Prop
+  | .withdraw => ∀ b, b < 2 → ∃ t xs, brs[b]? = some (t, xs) ∧
+      ∀ vs : List V, vs.length = args.length → (vs.take 2).length = xs.length
+  | .ask request reply => ∀ vs a, (request vs).isSome → a ≠ .garbled →
+      ∃ b outs t xs, reply vs a = some (b, outs) ∧ brs[b]? = some (t, xs) ∧ outs.length = xs.length
+  | _ => True
+
+variable (M) in
+/-- A silent move with one outcome: statement, variables and activations before and after. -/
+inductive Glide (p : Listing) : Nat → Refine.Env V → List (Frame V) →
+    Nat → Refine.Env V → List (Frame V) → Prop
+  /-- A jump. -/
+  | skip {i to env k} : p.rows[i]? = some (.skip to) → Glide p i env k to env k
+  /-- A move of values, such as `store_temp`. -/
+  | pass {i env k lib site args to xs act vs} : p.rows[i]? = some (.op lib site args [(to, xs)]) →
+      M lib = some act → act.Passes args.length → env.get args = some vs →
+      vs.length = args.length → vs.length = xs.length →
+      Glide p i env k to ((env.drop args).setAll xs vs) k
+  /-- Entering a function. -/
+  | call {i env k entry ps args xs vs} : p.rows[i]? = some (.call entry ps args xs) →
+      env.get args = some vs → vs.length = ps.length →
+      Glide p i env k entry (.ofList ps vs) (⟨i + 1, env.drop args, xs⟩ :: k)
+  /-- Returning. -/
+  | ret {i env f k args vs} : p.rows[i]? = some (.ret args) → env.get args = some vs →
+      vs.length = f.results.length → Glide p i env (f :: k) f.pc (f.saved.setAll f.results vs) k
+
+theorem Glide.step {p : Listing} {i env k j env' k'} (g : Glide M p i env k j env' k') {m : Mode}
+    {host : EndToEnd.Env Request Reply} {price : Nat → Nat} {w : Wallet} :
+    (values M decode m host price p).step ⟨i, env, k, w⟩ [] ⟨j, env', k', w⟩ := by
+  cases g with
+  | skip row => exact .skip row
+  | pass row hact ps get n len =>
+    rename_i act _
+    cases act with
+    | pure accept honest sound =>
+      obtain ⟨run, _⟩ := ps _ n
+      refine .op (b := 0) row hact get (.pure ?_) rfl len
+      split
+      · exact run
+      · exact sound run
+    | _ => exact ps.elim
+  | call row get len => exact .call row get len
+  | ret row get len => exact .ret row get rfl len
+
+theorem Glide.only {p : Listing} {i env k j env' k'} (g : Glide M p i env k j env' k') {m : Mode}
+    {host : EndToEnd.Env Request Reply} {price : Nat → Nat} {w : Wallet} {e t}
+    (a : (values M decode m host price p).step ⟨i, env, k, w⟩ e t) :
+    e = [] ∧ t = ⟨j, env', k', w⟩ := by
+  cases g with
+  | skip row =>
+    cases a with
+    | skip row' => cases Option.some.inj (row.symm.trans row'); exact ⟨rfl, rfl⟩
+    | op row' | call row' | ret row' => cases row.symm.trans row'
+  | pass row hact ps get n len =>
+    rename_i act _
+    cases a with
+    | op row' hact' get' does br len' =>
+      cases Option.some.inj (row.symm.trans row')
+      cases Option.some.inj (hact.symm.trans hact')
+      cases Option.some.inj (get.symm.trans get')
+      cases does with
+      | @pure accept honest sound _ _ _ _ h =>
+        obtain ⟨_, only⟩ := ps _ n
+        obtain ⟨rfl, rfl⟩ := only _ _ (by
+          split at h
+          · exact sound h
+          · exact h)
+        cases br
+        exact ⟨rfl, rfl⟩
+      | _ => exact ps.elim
+    | skip row' | call row' | ret row' => cases row.symm.trans row'
+  | call row get len =>
+    cases a with
+    | call row' get' =>
+      cases Option.some.inj (row.symm.trans row')
+      cases Option.some.inj (get.symm.trans get')
+      exact ⟨rfl, rfl⟩
+    | op row' | skip row' | ret row' => cases row.symm.trans row'
+  | ret row get len =>
+    cases a with
+    | ret row' get' top =>
+      cases Option.some.inj (row.symm.trans row')
+      cases Option.some.inj (get.symm.trans get')
+      cases top
+      exact ⟨rfl, rfl⟩
+    | op row' | call row' | skip row' => cases row.symm.trans row'
+
+theorem Glide.live {p : Listing} {i env k j env' k'} (g : Glide M p i env k j env' k') {m : Mode}
+    {host : EndToEnd.Env Request Reply} {price : Nat → Nat} {w : Wallet} {o : Outcome} :
+    ¬ (values M decode m host price p).final ⟨i, env, k, w⟩ o :=
+  fun fin => (values M decode m host price p).halted fin g.step
+
+/-- `S c i env k j env' k' r r'`: at node `c`, one program stands at `i` and the other at `j`. The
+activations below the shared part are `r` and `r'`. What lies above them in `k` and `k'` belongs to
+calls that only one side has opened. -/
+abbrev Paired (V : Type) := Nat → Nat → Refine.Env V → List (Frame V) →
+  Nat → Refine.Env V → List (Frame V) → List (Frame V) → List (Frame V) → Prop
+
+/-- What a move between two nodes asks of an accounting of gas. -/
+inductive Arrow (V : Type) where
+  /-- The same operation at these two sites, on branch `b`. -/
+  | op (act : Act V) (site site' b : Nat)
+  /-- The same call. It resumes at this node. -/
+  | call (resume : Nat)
+  /-- Nothing is paid or earned. -/
+  | free
+  /-- A return of both programs. -/
+  | ret
+
+/-- Another pair seen from the other side. -/
+def Paired.flip (S : Paired V) : Paired V := fun c i e k j e' k' r r' => S c j e' k' i e k r' r
+
+/-- The same arrow seen from the other side. -/
+def Arrow.flip : Arrow V → Arrow V
+  | .op act s s' b => .op act s' s b
+  | a => a
+
+variable (M decode) in
+/-- What the two programs may do next from paired configurations. `A` holds of every move. `rank`
+and `rank'` count how long either side can still move alone. -/
+inductive Move (P Q : Listing) (S : Paired V) (A : Arrow V → Nat → Nat → Prop)
+    (rank rank' : Nat → Nat) (c i : Nat) (e : Refine.Env V) (k : List (Frame V)) (j : Nat)
+    (e' : Refine.Env V) (k' r r' : List (Frame V)) : Prop
+  /-- The same operation on the same values. -/
+  | op {lib site site' args args' brs brs' vs} : P.rows[i]? = some (.op lib site args brs) →
+      Q.rows[j]? = some (.op lib site' args' brs') → e.get args = some vs → e'.get args' = some vs →
+      (∀ act, M lib = some act → act.Ready args brs ∧ act.Ready args' brs' ∧
+        ∀ b outs, May act vs b outs → (brs[b]? = none ∧ brs'[b]? = none) ∨
+          ∃ t xs t' xs' m, brs[b]? = some (t, xs) ∧ brs'[b]? = some (t', xs') ∧
+            xs.length = xs'.length ∧ A (.op act site site' b) c m ∧
+            (outs.length = xs.length → S m t ((e.drop args).setAll xs outs) k
+              t' ((e'.drop args').setAll xs' outs) k' r r')) →
+      Move P Q S A rank rank' c i e k j e' k' r r'
+  /-- The same call. -/
+  | call {entry entry' ps ps' args args' xs xs' vs a m} :
+      P.rows[i]? = some (.call entry ps args xs) → Q.rows[j]? = some (.call entry' ps' args' xs') →
+      e.get args = some vs → e'.get args' = some vs → vs.length = ps.length → vs.length = ps'.length →
+      xs.length = xs'.length → A (.call m) c a →
+      (∀ K K', S a entry (.ofList ps vs) K entry' (.ofList ps' vs) K' K K') →
+      (∀ outs, outs.length = xs.length → S m (i + 1) ((e.drop args).setAll xs outs) k
+        (j + 1) ((e'.drop args').setAll xs' outs) k' r r') →
+      Move P Q S A rank rank' c i e k j e' k' r r'
+  /-- Calls of functions with the same results on these arguments. -/
+  | swap {entry entry' ps ps' args args' xs xs' vs m res} :
+      P.rows[i]? = some (.call entry ps args xs) → Q.rows[j]? = some (.call entry' ps' args' xs') →
+      e.get args = some vs → e'.get args' = some vs → vs.length = ps.length → vs.length = ps'.length →
+      xs.length = xs'.length → A .free c m →
+      Computes M decode P entry ps vs res → Computes M decode Q entry' ps' vs res →
+      (∀ outs, res = some outs → outs.length = xs.length) →
+      (∀ outs, outs.length = xs.length → S m (i + 1) ((e.drop args).setAll xs outs) k
+        (j + 1) ((e'.drop args').setAll xs' outs) k' r r') →
+      Move P Q S A rank rank' c i e k j e' k' r r'
+  /-- The same return, to callers that both programs have. -/
+  | ret {args args' vs} : P.rows[i]? = some (.ret args) → Q.rows[j]? = some (.ret args') →
+      e.get args = some vs → e'.get args' = some vs → k = r → k' = r' → A .ret c c →
+      Move P Q S A rank rank' c i e k j e' k' r r'
+  /-- The first program moves alone. -/
+  | left {i2 e2 k2 m} : Glide M P i e k i2 e2 k2 → rank m < rank c → A .free c m →
+      S m i2 e2 k2 j e' k' r r' → Move P Q S A rank rank' c i e k j e' k' r r'
+  /-- The second program moves alone. -/
+  | right {j2 e2 k2 m} : Glide M Q j e' k' j2 e2 k2 → rank' m < rank' c → A .free c m →
+      S m i e k j2 e2 k2 r r' → Move P Q S A rank rank' c i e k j e' k' r r'
+
+variable (M decode) in
+/-- Every paired configuration has a move. -/
+def Steps (P Q : Listing) (S : Paired V) (A : Arrow V → Nat → Nat → Prop) (rank rank' : Nat → Nat) :
+    Prop := ∀ {c i e k j e' k' r r'}, S c i e k j e' k' r r' →
+  Move M decode P Q S A rank rank' c i e k j e' k' r r'
+
+theorem Steps.flip {P Q : Listing} {S : Paired V} {A : Arrow V → Nat → Nat → Prop}
+    {rank rank' : Nat → Nat} (h : Steps M decode P Q S A rank rank') :
+    Steps M decode Q P S.flip (fun a => A a.flip) rank' rank := by
+  intro c i e k j e' k' r r' s
+  cases h (show S c j e' k' i e k r' r from s) with
+  | op a b g g' f =>
+    refine .op b a g' g fun act hact => ?_
+    obtain ⟨x, y, z⟩ := f act hact
+    refine ⟨y, x, fun b outs may => ?_⟩
+    rcases z b outs may with ⟨n, n'⟩ | ⟨t, xs, t', xs', m, br, br', len, ar, f⟩
+    · exact .inl ⟨n', n⟩
+    · exact .inr ⟨t', xs', t, xs, m, br', br, len.symm, ar, fun h => f (h.trans len.symm)⟩
+  | call a b g g' l l' x ar f f' =>
+    exact .call b a g' g l' l x.symm ar (fun K K' => f K' K) fun outs h => f' outs (h.trans x.symm)
+  | swap a b g g' l l' x ar p q len f =>
+    exact .swap b a g' g l' l x.symm ar q p (fun o h => (len o h).trans x) fun outs h =>
+      f outs (h.trans x.symm)
+  | ret a b g g' x y ar => exact .ret b a g' g y x ar
+  | left a b ar f => exact .right a b ar f
+  | right a b ar f => exact .left a b ar f
+
+/-- The suspended callers that both programs have, with the nodes where they resume. -/
+inductive Under (S : Paired V) : List Nat → List (Frame V) → List (Frame V) → Prop
+  /-- None. -/
+  | nil : Under S [] [] []
+  /-- One caller, with the calls that only one side has opened below it. -/
+  | cons {m ms f f' l l' r r'} : f.results.length = f'.results.length →
+      (∀ outs, outs.length = f.results.length → S m f.pc (f.saved.setAll f.results outs) l
+        f'.pc (f'.saved.setAll f'.results outs) l' r r') →
+      Under S ms r r' → Under S (m :: ms) (f :: l) (f' :: l')
+
+theorem Under.flip {S : Paired V} {ms k k'} (h : Under S ms k k') : Under S.flip ms k' k := by
+  induction h with
+  | nil => exact .nil
+  | cons len f _ ih => exact .cons len.symm (fun outs h => f outs (h.trans len.symm)) ih
+
+/-! ## The induction -/
+
+/-- `W c ms wd wf` relates the wallets of the driver, whose run is given, and the follower, whose
+run is built, at node `c` under callers that resume at `ms`. `Rel follower driver` relates what
+they show. -/
+structure Carries (F : Lts (State V) Mark Outcome) (md mf : Mode)
+    (host : EndToEnd.Env Request Reply) (pd pf : Nat → Nat) (Q : Listing)
+    (A : Arrow V → Nat → Nat → Prop) (W : Nat → List Nat → Wallet → Wallet → Prop)
+    (Rel : Seen → Seen → Prop) : Prop where
+  /-- Unfinished runs without marks. -/
+  cut : Rel ([], none) ([], none)
+  /-- Finished runs. -/
+  stop {c e wd wf} : A .ret c c → W c [] wd wf → Rel ([], some ⟨e, wf.gas⟩) ([], some ⟨e, wd.gas⟩)
+  /-- An operation of the driver: the follower does the same, or its run already explains
+  whatever the driver goes on to show. -/
+  op {c m ms j env k lib site site' args brs act vs e b outs wd wd' wf} :
+    Q.rows[j]? = some (.op lib site' args brs) → M lib = some act → act.Ready args brs →
+    env.get args = some vs → W c ms wd wf → Does md host pd site act wd vs e b outs wd' →
+    A (.op act site site' b) c m →
+    (∃ e' wf', Does mf host pf site' act wf vs e' b outs wf' ∧ W m ms wd' wf' ∧
+      ∀ x y : Seen, Rel x y → Rel (e' ++ x.1, x.2) (e ++ y.1, y.2)) ∨
+    ∃ x, Shows F ⟨j, env, k, wf⟩ x ∧ ∀ y : Seen, Rel x (e ++ y.1, y.2)
+  /-- Entering a function. -/
+  call {c a m ms wd wf} : A (.call m) c a → W c ms wd wf → W a (m :: ms) wd wf
+  /-- Moves that neither pay nor earn. -/
+  free {c m ms wd wf} : A .free c m → W c ms wd wf → W m ms wd wf
+  /-- Returning. -/
+  ret {c m ms wd wf} : A .ret c c → W c (m :: ms) wd wf → W m ms wd wf
+
+theorem Shows.after {L : Lts (State V) Mark Outcome} {n s e t} {x : Seen} (run : L.Steps n s e t)
+    (h : Shows L t x) : Shows L s (e ++ x.1, x.2) :=
+  let ⟨m, u, run', fin⟩ := h
+  ⟨n + m, u, run.trans run', fin⟩
+
+variable {P Q : Listing} {S : Paired V} {A : Arrow V → Nat → Nat → Prop} {rank rank' : Nat → Nat}
+  {hon fd ff : Bool} {host : EndToEnd.Env Request Reply} {pd pf : Nat → Nat}
+  {W : Nat → List Nat → Wallet → Wallet → Prop} {Rel : Seen → Seen → Prop}
+
+/-- **Every run of the driver is explained by a run of the follower.** Neither program needs to
+make progress, and the driver may use any witness its mode allows. -/
+theorem simulate (st : Steps M decode P Q S A rank rank')
+    (h : Carries (M := M) (values M decode ⟨hon, ff⟩ host pf Q) ⟨hon, fd⟩ ⟨hon, ff⟩ host pd pf Q
+      A W Rel) :
+    ∀ (len c : Nat) (ms : List Nat) (i : Nat) (e : Refine.Env V) (k : List (Frame V)) (j : Nat)
+      (e' : Refine.Env V) (k' r r' : List (Frame V)) (wd wf : Wallet),
+      S c i e k j e' k' r r' → Under S ms r r' → W c ms wd wf → ∀ (y : Seen) (t : State V),
+      (values M decode ⟨hon, fd⟩ host pd P).Steps len ⟨i, e, k, wd⟩ y.1 t →
+      (∀ o, y.2 = some o → (values M decode ⟨hon, fd⟩ host pd P).final t o) →
+      ∃ x, Shows (values M decode ⟨hon, ff⟩ host pf Q) ⟨j, e', k', wf⟩ x ∧ Rel x y := by
+  intro len
+  induction len using Nat.strongRecOn with
+  | ind len ih =>
+  intro c
+  induction hr : rank' c using Nat.strongRecOn generalizing c with
+  | ind n ih' =>
+  subst hr
+  rintro ms i e k j e' k' r r' wd wf s under rel ⟨es, o⟩ t run fin
+  -- A silent move of the follower uses nothing of the given run.
+  rcases st s with ⟨rowP, rowQ, get, get', next⟩ |
+    ⟨rowP, rowQ, get, get', arity, arity', width, ar, start, next⟩ |
+    ⟨rowP, rowQ, get, get', arity, arity', width, ar, cp, cq, size, next⟩ |
+    ⟨rowP, rowQ, get, get', rfl, rfl, ar⟩ | ⟨glide, less, ar, next⟩ | ⟨glide, less, ar, next⟩
+  case right =>
+    obtain ⟨x, sx, rx⟩ := ih' _ less _ rfl ms _ _ _ _ _ _ _ _ wd wf next under (h.free ar rel)
+      (es, o) t run fin
+    exact ⟨_, .after (.one (glide.step (m := ⟨hon, ff⟩))) sx, rx⟩
+  all_goals
+    simp only at run fin
+    cases run with
+    | refl =>
+      cases o with
+      | none => exact ⟨([], none), ⟨0, _, .refl _, nofun⟩, h.cut⟩
+      | some o =>
+        first
+        | exact (glide.live (fin o rfl)).elim
+        | (obtain ⟨_, _, row, _⟩ := fin o rfl
+           cases rowP.symm.trans row
+           done)
+        | (obtain ⟨args, vs, row, got, none, rfl⟩ := fin o rfl
+           cases Option.some.inj (rowP.symm.trans row)
+           cases Option.some.inj (get.symm.trans got)
+           simp only at none
+           subst none
+           cases under
+           refine ⟨([], some _), ⟨0, _, .refl _, ?_⟩, h.stop ar rel⟩
+           rintro _ ⟨⟩
+           exact ⟨_, _, rowQ, get', rfl, rfl⟩)
+    | @cons len _ m u es _ a run => ?_
+  case op.cons =>
+    cases a with
+    | op row hact got does br hlen =>
+      cases Option.some.inj (rowP.symm.trans row)
+      cases Option.some.inj (get.symm.trans got)
+      obtain ⟨_, ready, next⟩ := next _ hact
+      rcases next _ _ ⟨_, _, _, _, _, _, _, does⟩ with ⟨no, _⟩ | ⟨_, _, _, _, m, br1, br2, width, ar, next⟩
+      · cases no.symm.trans br
+      cases Option.some.inj (br1.symm.trans br)
+      rcases h.op (k := k') rowQ hact ready get' rel does ar with ⟨_, wf', does', rel', ok⟩ | ⟨x, sx, ok⟩
+      · obtain ⟨x, sx, rx⟩ := ih len (Nat.lt_succ_self _) _ ms _ _ _ _ _ _ _ _ _ wf' (next hlen) under
+          rel' (es, o) t run fin
+        have one : (values M decode ⟨hon, ff⟩ host pf Q).step ⟨j, e', k', wf⟩ _ _ :=
+          .op rowQ hact get' does' br2 (hlen.trans width)
+        exact ⟨_, .after (.one one) sx, ok _ _ rx⟩
+      · exact ⟨x, sx, ok (es, o)⟩
+    | call row | ret row | skip row => cases rowP.symm.trans row
+  case call.cons =>
+    cases a with
+    | call row got hlen =>
+      cases Option.some.inj (rowP.symm.trans row)
+      cases Option.some.inj (get.symm.trans got)
+      obtain ⟨x, sx, rx⟩ := ih len (Nat.lt_succ_self _) _ (_ :: ms) _ _ _ _ _ _ _ _ _ wf (start _ _)
+        (.cons (f' := ⟨j + 1, e'.drop _, _⟩) (l' := k') width next under) (h.call ar rel) (es, o) t run fin
+      have one : (values M decode ⟨hon, ff⟩ host pf Q).step ⟨j, e', k', wf⟩ _ _ :=
+        .call rowQ get' arity'
+      exact ⟨_, .after (.one one) sx, rx⟩
+    | op row | ret row | skip row => cases rowP.symm.trans row
+  case swap.cons res =>
+    cases a with
+    | call row got hlen =>
+      cases Option.some.inj (rowP.symm.trans row)
+      cases Option.some.inj (get.symm.trans got)
+      have enter : (values M decode ⟨hon, ff⟩ host pf Q).step ⟨j, e', k', wf⟩ _ _ :=
+        .call rowQ get' arity'
+      have inside (z : es = [] ∧ t.stack ≠ []) :
+          ∃ x, Shows (values M decode ⟨hon, ff⟩ host pf Q) ⟨j, e', k', wf⟩ x ∧ Rel x ([] ++ es, o) := by
+        obtain ⟨rfl, busy⟩ := z
+        cases o with
+        | none => exact ⟨([], none), ⟨0, _, .refl _, nofun⟩, h.cut⟩
+        | some o => obtain ⟨_, _, _, _, none, _⟩ := fin o rfl; exact (busy none).elim
+      cases res with
+      | none =>
+        rcases ((cp.never rfl _ _ _ _ _ _).1).split rfl rfl run with ⟨a, b, _⟩ | ⟨_, _, no, _⟩
+        · exact inside ⟨a, b⟩
+        · exact no.elim
+      | some outs =>
+        rcases (cp.returns outs rfl _ _ _ _ _ _).split rfl rfl run with ⟨a, b, _⟩ | ⟨_, l, rfl, le, rest⟩
+        · exact inside ⟨a, b⟩
+        · obtain ⟨x, sx, rx⟩ := ih l (Nat.lt_succ_of_le le) _ ms _ _ _ _ _ _ _ _ _ wf
+            (next _ (size _ rfl)) under (h.free ar rel) (es, o) t rest fin
+          obtain ⟨_, m, rfl, go⟩ := (cq.returns _ rfl ⟨true, ff⟩ host pf ⟨j + 1, _, _⟩ k' wf).arrive
+            rfl rfl (by rintro _ rfl; exact (size _ rfl).trans width)
+          exact ⟨_, .after (.one enter) (.after (steps_any go) sx), rx⟩
+    | op row | ret row | skip row => cases rowP.symm.trans row
+  case ret.cons =>
+    cases a with
+    | ret row got top hlen =>
+      cases Option.some.inj (rowP.symm.trans row)
+      cases Option.some.inj (get.symm.trans got)
+      simp only at top
+      subst top
+      cases under with
+      | @cons _ _ _ f' _ l' _ _ width next under =>
+        obtain ⟨x, sx, rx⟩ := ih len (Nat.lt_succ_self _) _ _ _ _ _ _ _ _ _ _ _ wf (next _ hlen) under
+          (h.ret ar rel) (es, o) t run fin
+        have one : (values M decode ⟨hon, ff⟩ host pf Q).step ⟨j, e', f' :: l', wf⟩ _ _ :=
+          .ret rowQ get' rfl (hlen.trans width)
+        exact ⟨_, .after (.one one) sx, rx⟩
+    | op row | call row | skip row => cases rowP.symm.trans row
+  case left.cons =>
+    obtain ⟨rfl, rfl⟩ := glide.only a
+    obtain ⟨x, sx, rx⟩ := ih len (Nat.lt_succ_self _) _ ms _ _ _ _ _ _ _ _ _ wf next under
+      (h.free ar rel) (es, o) t run fin
+    exact ⟨x, sx, rx⟩
+
+end HairyCairoSpec.Improve

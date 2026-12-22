@@ -891,6 +891,25 @@ private def checkRewrite (old new cert : String) (check : Json → Json → Json
   | .ok summary => IO.println s!"{cert}: {summary}"; return 0
   | .error reason => IO.eprintln s!"{cert}: rejected: {reason}"; return 1
 
+-- The new program never costs more than the old one, by `Improve.improves_sound`. The verdict is
+-- about the meaning of Sierra on values, not about the CASM that the class compiler emits.
+private def checkImproves (old new costs costs' : String) : IO UInt32 := do
+  let (ob, oj) ← captureJson old
+  let (nb, nj) ← captureJson new
+  let k ← readJson costs
+  let k' ← readJson costs'
+  let result : Except String Improve.Summary := do
+    let x ← Improve.Pair.read (← V1.Sierra.parse oj) (← V1.Sierra.parse nj)
+      (← Gas.Costs.parse k .cairo222) (← Gas.Costs.parse k' .cairo222) (Sha256.hexDigest ob)
+      (Sha256.hexDigest nb)
+    Improve.improves x
+  match result with
+  | .ok r =>
+    IO.println s!"{new}: never costs more in value-level Sierra ({r.nodes} pairs of statements, \
+      {r.sites} replaced calls, {r.swaps} replaced functions)"
+    return 0
+  | .error reason => IO.eprintln s!"{new}: rejected: {reason}"; return 1
+
 -- Contract qualification of one execution (issue #44). The memory image and
 -- the declared builtin segments are bound by sha256; the verdict is the
 -- proved `segmentValidB` (`HairyCairoChecker.V1.Qualify.segmentValidB_sound`).
@@ -984,6 +1003,7 @@ def main (args : List String) : IO UInt32 := do
         | hc-check sierra-branches <source> <candidate> <cert> \
         | hc-check sierra-hash <source> <candidate> <cert> \
         | hc-check sierra-traces <source> <candidate> <cert> \
+        | hc-check sierra-improves <source> <candidate> <costs> <candidate-costs> \
         | hc-check sierra-casm-funded <sierra> <casm> <cert> [--lir <lir> <lir-cert>] --meta <m> --costs <c> --json \
         | hc-check sierra-casm-semantic <sierra> <casm> <cert> [--lir <lir> <lir-cert>] [--runs <batch>] --meta <m> --costs <c> --json \
         | hc-check sierra-casm-typed <sierra> <casm> <cert> [--meta <m> --costs <c> | --no-gas] --json \
@@ -1062,6 +1082,7 @@ def main (args : List String) : IO UInt32 := do
     | ["sierra-branches", old, new, cert] => checkRewrite old new cert Opt.SierraBranches.check
     | ["sierra-hash", old, new, cert] => checkRewrite old new cert Opt.SierraHash.check
     | ["sierra-traces", old, new, cert] => checkRewrite old new cert Opt.SierraTraces.check
+    | ["sierra-improves", old, new, costs, costs'] => checkImproves old new costs costs'
     | ["casm-o2", old, new, cert] =>
       match ← checkCasmO2 old new cert with
       | .ok summary => IO.println s!"{cert}: {summary}"; return 0

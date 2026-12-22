@@ -1,0 +1,188 @@
+import HairyCairoSpec.Improve.GraphSound
+import HairyCairoSpec.Improve.Laws
+import HairyCairoChecker.Gas.Solve
+import HairyCairoChecker.Matching.Blocks
+
+/-! # Two Sierra programs as the improvement checker reads them
+
+Names of libfuncs and types get their meaning here, so this file is part of what a reader of the
+theorem has to trust. A declaration without a meaning in `HairyCairoSpec.Improve.Op` stays an
+uninterpreted operation: the theorem holds for each meaning, as long as both programs share it.
+Operations that can observe the remaining gas in another way are refused. -/
+
+namespace HairyCairoChecker.Improve
+
+open Lean (Json)
+open HairyCairoChecker.V1
+open HairyCairoSpec.Improve (Op Val Tariff)
+open HairyCairoSpec.Simulation (Listing)
+
+/-- A type argument of a declaration. -/
+private def firstType (p : Sierra) (d : V1.Decl) : Option V1.Decl := do
+  p.types.lookup (← typeArg (← d.args.head?))
+
+/-- Members of a struct type or variants of an enum type, without the name. -/
+private def members (kind : String) (d : V1.Decl) : Option (List Nat) :=
+  if d.generic == kind then d.args.tail.mapM typeArg else none
+
+private def isWord (p : Sierra) (bits : Nat) (t : Nat) : Bool :=
+  match p.types.lookup t with
+  | some ⟨g, []⟩ => g == s!"u{bits}"
+  | _ => false
+
+/-- The unsigned 256-bit integer: two words, whatever its name. -/
+private def isWide (p : Sierra) (d : V1.Decl) : Bool :=
+  match members "Struct" d with
+  | some [lo, hi] => isWord p 128 lo && isWord p 128 hi
+  | _ => false
+
+/-- The value of a constant type built from unsigned words, structs and `NonZero`. -/
+def constant (p : Sierra) : Nat → Nat → Option Val
+  | 0, _ => none
+  | fuel + 1, t => do
+    let ⟨"Const", inner :: args⟩ ← p.types.lookup t | none
+    let ty ← p.types.lookup (← typeArg inner)
+    match ty.generic, args with
+    | "u8", [v] | "u16", [v] | "u32", [v] | "u64", [v] | "u128", [v] =>
+      let n ← valueArg v
+      if 0 ≤ n then some (.word n.toNat) else none
+    | "NonZero", [v] => constant p fuel (← typeArg v)
+    | "Struct", args => return .list (← args.mapM fun a => do constant p fuel (← typeArg a))
+    | _, _ => none
+
+/-- Declarations that read the wallet, or a reserve that depends on it. -/
+def observers : List String := ["get_unspent_gas", "coupon_buy", "coupon_refund", "coupon_call",
+  "dummy_function_call", "cheatcode"]
+
+/-- The meaning of a libfunc. `widths` are the numbers of results of its branches. -/
+def meaning (p : Sierra) (d : V1.Decl) (widths : List Nat) : Option HairyCairoSpec.Improve.Decl :=
+  let known (op : Op) := some (.known op)
+  let other := some HairyCairoSpec.Improve.Decl.other
+  if observers.contains d.generic || d.generic == "function_call" then none else
+  if d.generic.endsWith "_syscall" then some (.syscall widths) else
+  match d.generic with
+  | "store_temp" | "rename" => known .keep
+  | "store_local" => known .store
+  | "dup" => known .dup
+  | "drop" => known .drop
+  | "jump" | "branch_align" => known .nothing
+  | "const_as_immediate" => match d.args.head? >>= typeArg >>= constant p 8 with
+    | some v => known (.const v)
+    | none => other
+  | "u128_const" => match d.args.map valueArg with
+    | [some (.ofNat n)] => known (.const (.word n))
+    | _ => other
+  | "struct_construct" => match firstType p d >>= members "Struct" with
+    | some ts => known (.build ts.length)
+    | none => other
+  | "struct_deconstruct" => match firstType p d with
+    | some t => if isWide p t then known .limbs else match members "Struct" t with
+      | some ts => known (.split ts.length)
+      | none => other
+    | none => other
+  | "enum_init" => match d.args.map valueArg with
+    | [_, some (.ofNat i)] => known (.init i)
+    | _ => other
+  | "enum_match_v2" => match firstType p d >>= members "Enum" with
+    | some ts => known (.pick ts.length)
+    | none => other
+  | "bool_not_impl" => known .not
+  | "u128_guarantee_mul" => known .mulClaim
+  | "u128_mul_guarantee_verify" => known .mulCheck
+  | "u128_overflowing_add" => known .addOver
+  | "u128_overflowing_sub" => known .subOver
+  | "u128_is_zero" => known .isZero
+  | "u256_is_zero" => known .wideZero
+  | "u256_safe_divmod" => known .wideDiv
+  | "withdraw_gas" | "withdraw_gas_all" => known .withdraw
+  | "redeposit_gas" => known .refund
+  | _ => other
+
+/-- A program with its prices. -/
+structure Priced where
+  /-- The parsed program. -/
+  sierra : Sierra
+  /-- Calls, jumps and operations. The functions are the entry points in order. -/
+  listing : Listing
+  /-- Solved amounts. -/
+  tariff : Tariff
+  /-- Gas statements. -/
+  paid : Nat
+
+/-- Both programs over one table of declarations. -/
+structure Pair where
+  /-- Before. -/
+  old : Priced
+  /-- After. -/
+  new : Priced
+  /-- Meanings by libfunc id. -/
+  table : Array (Option HairyCairoSpec.Improve.Decl)
+
+/-- The meaning of a libfunc id. -/
+def Pair.decl (x : Pair) (lib : Nat) : Option HairyCairoSpec.Improve.Decl := (x.table[lib]?).join
+
+private def sameDecl (x y : Nat × V1.Decl) : Bool :=
+  x.1 == y.1 && x.2.generic == y.2.generic && x.2.args == y.2.args
+
+private def widths (p : Sierra) (n : Nat) : Array (List Nat) := Id.run do
+  let mut out := Array.replicate n []
+  for s in p.stmts do
+    if let .invoke lf _ brs := s then out := out.setIfInBounds lf (brs.map (·.results.length))
+  return out
+
+private def price (p : Sierra) (c : Gas.Costs) (digest : String) (entries : List Nat) :
+    Except String Priced := do
+  let rows ← Gas.solveMeta p c digest
+  let amounts := rows.foldl (fun a (i, n) => a.setIfInBounds i n) (Array.replicate p.stmts.size 0)
+  let tokens := c.usages.foldl (fun a (i, u) => a.setIfInBounds i u)
+    (Array.replicate p.stmts.size [])
+  let all := Matching.listing p
+  return {
+    sierra := p
+    listing := { all with funcs := ← entries.toArray.mapM fun j => match all.funcs[j]? with
+      | some f => pure f
+      | none => throw "OBL-IMPROVE: missing entry point" }
+    tariff := { amount := fun i => amounts[i]?.getD 0, tokens := fun i => tokens[i]?.getD [] }
+    paid := rows.length }
+
+/-- The positions and prices of the entry points of a program. -/
+private def entries (p : Sierra) (c : Gas.Costs) : List (Nat × Nat) :=
+  p.funcs.zipIdx.filterMap fun (f, j) => (c.entries.lookup f.entry).map (j, ·)
+
+/-- Read both programs. Declarations and functions of the old one keep their places in the new
+one, and entry points keep their signatures and prices. -/
+def Pair.read (old new : Sierra) (c c' : Gas.Costs) (digest digest' : String) :
+    Except String Pair := do
+  let some types := new.types.take old.types.length |> some | throw "unreachable"
+  unless types.length == old.types.length && (old.types.zip types).all fun (x, y) => sameDecl x y do
+    throw "OBL-IMPROVE: a type declaration changed"
+  let libs := new.libfuncs.take old.libfuncs.length
+  unless libs.length == old.libfuncs.length && (old.libfuncs.zip libs).all fun (x, y) => sameDecl x y do
+    throw "OBL-IMPROVE: a libfunc declaration changed"
+  unless (new.libfuncs.map (·.1)).Nodup && (new.types.map (·.1)).Nodup do
+    throw "OBL-IMPROVE: repeated declaration"
+  for (_, d) in new.libfuncs do
+    if observers.contains d.generic then
+      throw s!"OBL-IMPROVE: {d.generic} can observe the remaining gas"
+  let ends := entries old c
+  unless !ends.isEmpty && ends.length == c.entries.length do
+    throw "OBL-IMPROVE: expected the prices of all entry points"
+  unless entries new c' == ends && c'.entries.length == ends.length do
+    throw "OBL-IMPROVE: the entry points or their prices changed"
+  for (j, _) in ends do
+    let some f := old.funcs[j]? | throw "unreachable"
+    let some f' := new.funcs[j]? | throw "unreachable"
+    unless f.id == f'.id && f.params.map (·.2) == f'.params.map (·.2) && f.rets == f'.rets do
+      throw "OBL-IMPROVE: the signature of an entry point changed"
+  let top := new.libfuncs.foldl (fun n x => max n (x.1 + 1)) 0
+  unless top ≤ 65536 do throw "OBL-IMPROVE: libfunc id limit"
+  let shapes := (widths new top).zipWith (fun x y => if x.isEmpty then y else x) (widths old top)
+  let mut table := Array.replicate top none
+  for (i, d) in new.libfuncs do
+    table := table.setIfInBounds i (meaning new d (shapes[i]?.getD []))
+  return {
+    old := ← price old c digest (ends.map (·.1))
+    new := ← price new c' digest' (ends.map (·.1))
+    table }
+
+end HairyCairoChecker.Improve
