@@ -79,6 +79,11 @@ DICT_FLOW = BASE / "Refine/DictFlow.lean"
 DICT_RUN = BASE / "Refine/DictRun.lean"
 DICT_CHECK = MIX_CHECK.with_name("Dictionaries.lean")
 DICT_DEMO = MIX_CHECK.with_name("DictionaryControls.lean")
+RECORDED = BASE / "Refine/Recorded.lean"
+RECORDED_CHECK = MIX_CHECK.with_name("Recorded.lean")
+ARRAY_FLOW = BASE / "Refine/ArrayFlow.lean"
+ARRAY_CHECK = MIX_CHECK.with_name("ArrayContents.lean")
+ARRAY_DEMO = MIX_CHECK.with_name("ArrayControls.lean")
 PROV_CHECK = MIX_CHECK.with_name("OwnershipProvenance.lean")
 ADVERSARY = MIX_CHECK.with_name("OwnershipAdversary.lean")
 TRACE_CHECK = MIX_CHECK.with_name("OwnershipTrace.lean")
@@ -287,6 +292,11 @@ open HairyCairoSpec.Source.Addition
     DICT_RUN: "",
     DICT_CHECK: "",
     DICT_DEMO: "",
+    RECORDED: "",
+    RECORDED_CHECK: "",
+    ARRAY_FLOW: "",
+    ARRAY_CHECK: "",
+    ARRAY_DEMO: "",
     PROV_CHECK: "",
     ADVERSARY: "",
     TRACE_CHECK: "",
@@ -406,6 +416,19 @@ MUTANTS = [
     (DICT_CHECK, "opOf_sound", "  | .dictGet => .get", "  | .dictGet => .finalize"),
     (DICT_DEMO, "twice_track", "[⟨7, 0, 5⟩, ⟨7, 5, 9⟩], .done 0⟩]", "[⟨7, 0, 5⟩, ⟨7, 0, 9⟩], .done 0⟩]"),
     (DICT_DEMO, "refuse_open", "(1, .cell .arena), (1, .cell .entry)]", "(1, .cell .arena), (1, .cell .dict)]"),
+    # Whole-run arrays: where the element is stored, which statements record it,
+    # the cells an append costs, the content of an element and of a payload, the
+    # claims at a return, and the operation of each libfunc.
+    (RECORDED, "append_stored", "vals = [[a, b], v] → Stored H b v", "vals = [[a, b], v] → Stored H a v"),
+    (RECORDED_CHECK, "append_at", 'fun d => d.generic == "array_append"', 'fun d => d.generic == "array_new"'),
+    (ARRAY_FLOW, "Op.effect", "| .append, e => (e.ins.getD 1 []).length", "| .append, _ => 0"),
+    (ARRAY_FLOW, "payload_valid", "if s = sel then if p = pad then a else .plain else b.payload", "if s = sel then a else b.payload"),
+    (ARRAY_FLOW, "Op.step", "[(2, .array n (c.meet d))]", "[(2, .array n c)]"),
+    (ARRAY_FLOW, "Plan.contents", "| some ss => slotsLe (F.ret i) ss", "| some ss => slotsLe (F.ret i) ss || true"),
+    (ARRAY_CHECK, "opOf_sound", "  | .storeLocal => .store", "  | .storeLocal => .keep"),
+    (ARRAY_CHECK, "opOf_sound", "if hint.append then .append else .other", "if hint.append then .append else .append"),
+    (ARRAY_DEMO, "demo_runs", "= 65 then 7 else 0", "= 65 then 8 else 0"),
+    (ARRAY_DEMO, "refuse_width", "[cells, (2, .plain)]", "[cells, (1, .plain)]"),
     (PROV_CHECK, "of_closed", "!T o.op0 || seg.has o.op1)", "!T o.op0 || seg.has o.op1 || true)"),
     (PROV_CHECK, "of_closed", "T o.dst == T o.op1)", "T o.dst == T o.op1 || true)"),
     # Both contracts on a recorded VM run: the opcode extensions, the words a
@@ -1232,7 +1255,9 @@ PROOFS = {
           "rights_trace", "rightsOk_retSite", "edge_holds", "program_append_fresh", "demo_rights", "demo_second_store",
           "of_closed", "stepB_sound", "packedB_sound", "blakeB_sound", "hide_of_cells", "Witness.holds_sound",
           "provenanceB_sound",
-          "Move.sound", "payload_tokens", "lastWrite_append", "opOf_sound", "twice_track", "refuse_open"}
+          "Move.sound", "payload_tokens", "lastWrite_append", "opOf_sound", "twice_track", "refuse_open",
+          "append_stored", "append_at", "Op.effect", "payload_valid", "Op.step", "Plan.contents",
+          "demo_runs", "refuse_width"}
 
 
 def trial(path, original, obligation, before, after):

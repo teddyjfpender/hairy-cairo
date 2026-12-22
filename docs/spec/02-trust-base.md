@@ -479,14 +479,15 @@ The evidence is kernel-checked. Both kinds of theorem are about `Casm.Step`:
 
 **What each operation keeps when neither contract holds.** `Holds H n a b xs`
 says that the pointers `[a, b]` denote the list `xs` of elements of `n` cells.
-`Holds.len` covers one-cell elements only (`n = 1`).
+`Holds.len` covers one-cell elements only (`n = 1`). `Holds.length` covers any
+positive width.
 
 | Operation | Survives in every accepted execution | Lost |
 |-----------|--------------------------------------|------|
 | `array_new` | The result is the empty list, at any pointer (`Holds.new`) | That the pointer is new, unused, or outside the code, the frame and other arrays (`shared_run`, `framed_run`) |
 | `array_append` | The element's value is at the old end (`append_stores`, if the end pointer does not wrap in the field), and the result is the old list and the element (`Holds.append`) | That the store is the first access of its cell. That an honest continuation exists: if the end cell holds another value, the code has no run (`append_stuck`) |
 | `into_box<n>` | Unboxing returns the boxed value (`intoBox_unbox`) | That boxes are disjoint from each other and from arrays (`boxed_run`) |
-| `array_pop_front`, `array_get`, `array_len` | The elements, the length and the empty and out-of-bounds branches of the denoted list (`Holds.pop`, `Holds.get`, `Holds.len`, with the size bounds they state) | Nothing about values. The address read may lie in any segment |
+| `array_pop_front`, `array_snapshot_pop_back`, `array_get`, `array_slice`, `array_len` | The elements, the length and the empty and out-of-bounds branches of the denoted list (`Holds.pop`, `Holds.popBack`, `Holds.get`, `Holds.slice`, `Holds.length`, with the size bounds they state) | Nothing about values. The address read may lie in any segment |
 | `felt252_dict_new` | The arena record of its relation: counters, the table slot and the start it returns | **The dictionary's identity.** Its value is only an end pointer. The squash looks the start up at an index the prover supplies, so reads can come from another dictionary's history (`dict_read`) |
 
 Overlap cannot change an array or box value, because memory is one fixed
@@ -504,9 +505,9 @@ function: every run in every memory returns two arrays that denote `[x]`
   `into_box` states the contents, and `V1.check_sound_typed` and
   `Automatic.check_sound` have no allocator premise. One gap has another
   cause: the `array_append` relation relates pointers and says nothing of the
-  stored element. `append_stores` proves it for one statement. It is not
-  lifted to whole programs, so `check_sound` still says nothing about what an
-  array holds.
+  stored element, so `check_sound` still says nothing about what an array
+  holds. `check_sound_recorded` does, for the same artifacts and runs. See
+  [What the arrays of a run hold](#what-the-arrays-of-a-run-hold).
 - *Realize* (each source result has a target run). This needs room: a fresh
   segment for each allocation and an unused cell for each append
   (`MathArray.new_owned`, `MathArray.append_owned`). The contracts describe
@@ -547,10 +548,62 @@ preprocessed column. It describes no segment or freshness constraint. This is
 a reading of the documentation and of one source checkout, not an audit, and
 it needs independent verification before anyone relies on it.
 
-**Not covered.** `array_snapshot_pop_back`, `array_slice`, the `multi_pop`
-functions, `span_from_tuple` and `blake2s` have no theorem in `WriteOnce.lean`. The
+**Not covered.** The `multi_pop` functions and `blake2s` have no theorem in
+`WriteOnce.lean`. The
 counterexamples show that the contracts can fail, not how often a real prover
 could profit from it.
+
+### What the arrays of a run hold
+
+The relation of `array_append` relates pointers. It stays as it is in
+`V1.check_sound`, in the receipts and in the gate. A stronger program stands
+beside it, and theorems connect the two.
+
+| Step | Theorem | Premises beyond the backend theorem |
+|------|---------|-------------------------------------|
+| Record the store | `check_sound_recorded`: each accepted run is an execution of `recordedStrict`, the strict meaning in which every `array_append` also says that its element is stored at the old end ([`SierraCasm/Recorded.lean`](../../checker/HairyCairoChecker/SierraCasm/Recorded.lean)) | none |
+| Return to the original | `recorded_strict`: each execution of `recordedStrict` is one of `strictMeaning`, with the same values | none |
+| Follow the lists | `Plan.contents`: in a program that passes `Plan.Ok`, each operation does to the lists what `Op.Effect` says, and the returned values hold the claimed lists ([`Refine/ArrayFlow.lean`](../../spec/HairyCairoSpec/Refine/ArrayFlow.lean)) | the two below |
+| Apply it to an artifact | `ArrayContents.run_sound`, and `ArrayContents.outcome_sound` for artifacts that `AutomaticOutcome.check` accepts ([`SierraCasm/ArrayContents.lean`](../../checker/HairyCairoChecker/SierraCasm/ArrayContents.lean)) | the two below |
+
+- Memory is indexed by field elements (`FieldMemory`). `Casm.Step` reads a
+  function on natural numbers, so this is a premise here. The addresses of a
+  Cairo memory are field elements.
+- The run puts fewer than `2^128` cells into arrays (`World.bound`). This
+  counts the cells of each append and each tuple viewed as a span, and a bound
+  on each array the caller passed in.
+
+Neither memory contract is a premise, so the result also holds where
+allocations overlap. `run_sound` has the second outcome of `check_sound`, an
+ill-typed execution. `outcome_sound` does not. If the caller passes arrays in,
+it must say which lists they hold (`parameters`).
+
+`Made` says how the run built a list. Each element is a value that some append
+was given, a member of a tuple viewed as a span, or an element of a list the
+caller passed in. Elements may have any width, and may contain arrays, boxes,
+structs and enums. Snapshots are copies of the value, so they keep their list.
+The panic data of a function is an array inside its result, and is covered in
+the same way.
+
+`demo_reads`
+([`SierraCasm/ArrayControls.lean`](../../checker/HairyCairoChecker/SierraCasm/ArrayControls.lean))
+applies the theorem to every run of a small program in every such memory.
+`append_unrecorded` shows that the original relation alone does not suffice.
+
+**What this does not say.**
+
+- No receipt field and no gate line depends on it, and no obligation closes.
+- The analysis follows no array that comes from a system call, execution info,
+  a squashed dictionary, a nullable value or a `multi_pop`. It claims nothing
+  of them, and `sites` marks the statements that read them.
+- A claim about a returned array gives a list and its history. It does not
+  compute the elements. A caller of the theorem gets them from the effects of
+  the invocations, as `demo_reads` does.
+- `realize` is untouched: nothing here shows that a run exists.
+
+`tools/check_array_contents.py` runs the analysis on the compiled corpus for
+Cairo 2.22.0. It accepts all 100 programs and knows the list at 656 of 664 array
+statements. The other 8 are listed in the script.
 
 ### What ties a dictionary to its own values
 

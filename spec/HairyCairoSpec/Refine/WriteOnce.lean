@@ -1,4 +1,6 @@
 import HairyCairoSpec.Refine.Libfuncs.Segments
+import HairyCairoSpec.Refine.Libfuncs.Stride
+import HairyCairoSpec.Refine.Libfuncs.Slice
 import HairyCairoSpec.Refine.Squash.Arena
 
 /-! # What write-once memory guarantees without an allocator
@@ -18,8 +20,10 @@ held it holds for ever, whichever other pointers reach its cells.
 * `append_stores`: a run of the code of `array_append` found the element's
   value at the end pointer. `Holds.append`: the result is the old list and the
   element.
-* `Holds.pop`, `Holds.get`, `Holds.len`: reading returns the elements of that
-  list, and the length and emptiness tests are right.
+* `Holds.pop`, `Holds.popBack`, `Holds.get`, `Holds.slice`, `Holds.length`:
+  reading returns the elements of that list, and the length, bounds and
+  emptiness tests are right. `Holds.len` is the case of one-cell elements.
+  `Refine/Recorded.lean` and `Refine/ArrayFlow.lean` lift this to whole runs.
 * `Holds.unique`: two pointers denote one list.
 * `Holds.aliased`: two arrays that start at the same address are prefixes of
   one another. Overlap never changes a value. It only forces values to agree.
@@ -224,6 +228,93 @@ theorem Holds.get {rc i : Felt} {br : Nat} {outs : List Value} (h : Holds H n a 
     exact not_both_small _ _ (sub_add_sub_add_one _ _)
       (iff.mpr (Nat.mul_lt_mul_of_pos_right lt pos)) outside
 
+/-- **`array_pop_back` returns the last element and the rest**, and takes the
+empty branch only on the empty list. -/
+theorem Holds.popBack {br : Nat} {outs : List Value} (pos : 0 < n)
+    (h : Holds H n a b xs) (small : xs.length * n < PRIME)
+    (rel : (arrayPopBack n).rel br [[a, b]] outs) :
+    (br = 0 ∧ ∃ x rest b' p, xs = rest ++ [x] ∧ outs = [[a, b'], [p]] ∧ Holds H n a b' rest ∧
+      H.read p n = some x) ∨ (br = 1 ∧ xs = [] ∧ outs = [[a, b]]) := by
+  obtain ⟨_, _, e, rel⟩ := rel
+  simp only [List.cons.injEq, and_true] at e
+  obtain ⟨rfl, rfl⟩ := e
+  obtain ⟨cells, stop⟩ := h
+  rcases rel with ⟨rfl, ne, rfl⟩ | ⟨rfl, eq, rfl⟩
+  · rcases List.eq_nil_or_concat xs with rfl | ⟨rest, x, rfl⟩
+    · exact absurd (by simpa [add_zero'] using stop.symm) ne
+    · rw [List.concat_eq_append] at *
+      obtain ⟨front, last, -⟩ := Elems.append_iff.mp cells
+      have back : b - Felt.ofNat' n = a + Felt.ofNat' (rest.length * n) := by
+        rw [stop, List.length_append, Nat.add_mul, ofNat'_add]
+        simp only [List.length_singleton, Nat.one_mul]
+        grind
+      exact .inl ⟨rfl, x, rest, _, _, rfl, rfl, ⟨front, back⟩, by rw [back]; exact last⟩
+  · refine .inr ⟨rfl, ?_, rfl⟩
+    have e := congrArg Fin.val (add_left_cancel' ((add_zero' a).trans (eq.trans stop)))
+    rw [val_small small, val_small (by rw [PRIME_eq]; decide)] at e
+    cases xs with
+    | nil => rfl
+    | cons x rest =>
+      have : 0 < (x :: rest).length * n := Nat.mul_pos (by simp) pos
+      omega
+
+/-- The elements from `i` on, `k` of them. -/
+theorem Elems.slice {i k : Nat} (h : Elems H n a xs) (fits : i + k ≤ xs.length) :
+    Elems H n (a + Felt.ofNat' (i * n)) ((xs.drop i).take k) := by
+  have cut : xs = xs.take i ++ ((xs.drop i).take k ++ (xs.drop i).drop k) := by
+    rw [List.take_append_drop, List.take_append_drop]
+  rw [cut] at h
+  have mid := (Elems.append_iff.mp (Elems.append_iff.mp h).2).1
+  rwa [List.length_take, Nat.min_eq_left (by omega)] at mid
+
+/-- **`array_slice` returns the elements it names**, and takes the other branch
+only if they are not all in the array. -/
+theorem Holds.slice {rc i k : Felt} {br : Nat} {outs : List Value} (h : Holds H n a b xs)
+    (small : xs.length * n < 2 ^ 128) (index : (i.val + k.val) * n < 2 ^ 128) (pos : 0 < n)
+    (rel : (arraySlice n).rel br [[rc], [a, b], [i], [k]] outs) :
+    (br = 0 ∧ i.val + k.val ≤ xs.length ∧ ∃ rc' a' b', outs = [[rc'], [a', b']] ∧
+      Holds H n a' b' ((xs.drop i.val).take k.val)) ∨
+    (br = 1 ∧ xs.length < i.val + k.val ∧ ∃ rc', outs = [[rc']]) := by
+  have big : 2 ^ 128 < PRIME := by rw [PRIME_eq]; decide
+  obtain ⟨_, _, _, _, _, e, rel⟩ := rel
+  simp only [List.cons.injEq, and_true] at e
+  obtain ⟨rfl, ⟨rfl, rfl⟩, rfl, rfl⟩ := e
+  obtain ⟨cells, rfl⟩ := h
+  have sum : (i + k).val = i.val + k.val := by
+    rw [Felt.val_add]
+    have := Nat.le_mul_of_pos_right (i.val + k.val) pos
+    exact Nat.mod_eq_of_lt (by omega)
+  simp only [mul_offset, add_sub_self, sum] at rel
+  have vl := val_small (Nat.lt_trans small big)
+  have vs := val_small (Nat.lt_trans index big)
+  have iff := arraySlice_inRange_iff (Felt.ofNat' (xs.length * n)) (Felt.ofNat' ((i.val + k.val) * n))
+    (by rw [vl]; exact small) (by rw [vs]; exact index)
+  rw [vl, vs] at iff
+  rcases rel with ⟨rfl, inside, rfl⟩ | ⟨rfl, outside, rfl⟩
+  · have fits : i.val + k.val ≤ xs.length := Nat.le_of_mul_le_mul_right (iff.mp inside) pos
+    refine .inl ⟨rfl, fits, _, _, _, rfl, cells.slice fits, ?_⟩
+    rw [List.length_take, List.length_drop, Nat.min_eq_left (by omega), Felt.add_assoc', ← ofNat'_add,
+      Nat.add_mul]
+  · refine .inr ⟨rfl, Nat.lt_of_not_le fun le => ?_, _, rfl⟩
+    refine not_both_small _ _ ?_ outside (iff.mpr (Nat.mul_le_mul_right n le))
+    have := sub_add_sub_add_one (Felt.ofNat' ((i.val + k.val) * n)) (Felt.ofNat' (xs.length * n))
+    exact this
+
+/-- **`array_len` returns the length** for elements of any positive width. -/
+theorem Holds.length {br : Nat} {outs : List Value} (pos : 0 < n) (h : Holds H n a b xs)
+    (small : xs.length * n < PRIME) (width : n < PRIME) (rel : (arrayLength n).rel br [[a, b]] outs) :
+    br = 0 ∧ outs = [[Felt.ofNat' xs.length]] := by
+  have want : (arrayLength n).rel 0 [[a, b]] [[Felt.ofNat' xs.length]] := by
+    have e : b - a = Felt.ofNat' xs.length * Felt.ofNat' n := by
+      rw [h.2, add_sub_self, mul_offset,
+        val_small (Nat.lt_of_le_of_lt (Nat.le_mul_of_pos_right _ pos) small)]
+    unfold arrayLength
+    split
+    · next one => subst one; exact ⟨rfl, a, b, rfl, by rw [e, show Felt.ofNat' 1 = 1 by decide, Fin.mul_one]⟩
+    · exact ⟨rfl, a, b, _, rfl, rfl, e.symm⟩
+  have pre : (arrayLength n).pre [[a, b]] := by unfold arrayLength; split <;> exact ⟨a, b, rfl⟩
+  exact arrayLength_det pos width _ _ _ _ _ pre rel want
+
 /-- **`array_len` returns the length** of an array of one-cell elements. -/
 theorem Holds.len {br : Nat} {outs : List Value} (h : Holds H 1 a b xs)
     (rel : arrayLen.rel br [[a, b]] outs) : outs = [[Felt.ofNat' xs.length]] := by
@@ -266,17 +357,15 @@ theorem append_cells {mem : Memory} {ce : CellRef} {p : Felt} :
     rw [Nat.add_assoc]
     exact append_cells (by rw [same]; exact hp) (by rw [same]; exact hxs) rest
 
-/-- **A run of `array_append` proves its element is stored**, at the end
-pointer `b` of the array it was given. The memory is arbitrary. `room` says
-that the machine address of the store does not wrap: `c` is the cell the code
-reads the pointer from, and `k` its static offset. -/
-theorem append_stores {ins : List RefExpr} {c : Compiled} {mem : Memory} {s u : Registers} {steps : Nat}
+/-- The cells an `array_append` wrote, at the machine address of its store: the
+code reads the end pointer `b` as the cell `ce` plus the static offset `k`. -/
+theorem append_found {ins : List RefExpr} {c : Compiled} {mem : Memory} {s u : Registers} {steps : Nat}
     {v : Value} (built : arrayAppendImpl ins = some c)
     (set : c.Setting arrayAppend ins mem s [[a, b], v])
-    (run : RunIn mem (InRange s.pc c.size) steps s u) (out : ¬InRange s.pc c.size u.pc)
-    (room : ∀ es ee elem ce k p, ins = [[es, ee], elem] → RefExpr.asBuffer [ee] = some (ce, k) →
-      ce.read mem s = some p → p.val + k < PRIME) :
-    Heap.read mem b v.length = some v := by
+    (run : RunIn mem (InRange s.pc c.size) steps s u) (out : ¬InRange s.pc c.size u.pc) :
+    ∃ es ee elem ce k p, ins = [[es, ee], elem] ∧ RefExpr.asBuffer [ee] = some (ce, k) ∧
+      ce.read mem s = some p ∧ b.val = (p.val + k) % PRIME ∧ Heap.Cells mem (p.val + k) v ∧
+      (v = [] ∨ k < 2 ^ 15) := by
   unfold arrayAppendImpl at built
   split at built
   case h_2 => cases built
@@ -299,15 +388,34 @@ theorem append_stores {ins : List RefExpr} {c : Compiled} {mem : Memory} {s u : 
   have hb : RefExpr.eval mem s [ee] = some [b] := by simp [RefExpr.eval, hy]
   obtain ⟨p, hp, hv⟩ := RefExpr.eval_asBuffer he hb
   simp only [List.cons.injEq, and_true] at hv
-  have fits := room _ _ _ _ _ _ rfl he hp
-  have value : b.val = p.val + ke := by
-    rw [hv, Felt.val_add, Felt.ofInt_natCast, Felt.val_ofNat', Nat.add_mod_mod, Nat.mod_eq_of_lt fits]
   have size := arrayAppendCode_size ce ke cells
   obtain ⟨holds, -⟩ := run.asserts (arrayAppendCode_asserts ce ke cells) valid set.loaded
     (by intro j hj; simp only [Compiled.size, InRange]; omega) out
   have stored := append_cells hp (derefCells_read hcells hw) holds
+  refine ⟨es, ee, elem, ce, ke, p, rfl, he, hp, ?_, stored, ?_⟩
+  · rw [hv, Felt.val_add, Felt.ofInt_natCast, Felt.val_ofNat', Nat.add_mod_mod]
+  · cases cells with
+    | nil => exact .inl (List.length_eq_zero_iff.mp (derefCells_eval hcells hw))
+    | cons d cells =>
+      right
+      simp only [arrayAppendCode, List.mapIdx_cons, List.all_cons, Bool.and_eq_true, Instr.valid,
+        Instr.rawOffsets, ResOperand.desc, offsetOk, List.all_nil, decide_eq_true_eq] at valid
+      omega
+
+/-- **A run of `array_append` proves its element is stored**, at the end
+pointer `b` of the array it was given. The memory is arbitrary. `room` says
+that the machine address of the store does not wrap: `c` is the cell the code
+reads the pointer from, and `k` its static offset. -/
+theorem append_stores {ins : List RefExpr} {c : Compiled} {mem : Memory} {s u : Registers} {steps : Nat}
+    {v : Value} (built : arrayAppendImpl ins = some c)
+    (set : c.Setting arrayAppend ins mem s [[a, b], v])
+    (run : RunIn mem (InRange s.pc c.size) steps s u) (out : ¬InRange s.pc c.size u.pc)
+    (room : ∀ es ee elem ce k p, ins = [[es, ee], elem] → RefExpr.asBuffer [ee] = some (ce, k) →
+      ce.read mem s = some p → p.val + k < PRIME) :
+    Heap.read mem b v.length = some v := by
+  obtain ⟨es, ee, elem, ce, k, p, shape, he, hp, value, stored, -⟩ := append_found built set run out
   unfold Heap.read
-  rw [value]
+  rw [value, Nat.mod_eq_of_lt (room _ _ _ _ _ _ shape he hp)]
   exact stored.readFrom
 
 /-- **Without freshness an append can only fail.** If the cells at the end

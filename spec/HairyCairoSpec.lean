@@ -83,6 +83,8 @@ import HairyCairoSpec.Refine.ArenaLog
 import HairyCairoSpec.Refine.DictFlow
 import HairyCairoSpec.Refine.DictRun
 import HairyCairoSpec.Refine.Sized
+import HairyCairoSpec.Refine.Recorded
+import HairyCairoSpec.Refine.ArrayFlow
 import HairyCairoSpec.Refine.MathLocalStore
 import HairyCairoSpec.Refine.MathLocalBox
 import HairyCairoSpec.Refine.MathStoreCursor
