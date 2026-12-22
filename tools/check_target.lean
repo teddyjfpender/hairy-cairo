@@ -2,6 +2,7 @@ import HairyCairoChecker.Target.Metered
 import HairyCairoChecker.Target.Pass
 import HairyCairoChecker.Target.Realize
 import HairyCairoChecker.Target.Replay
+import HairyCairoChecker.Target.Words
 import HairyCairoChecker.Math.Redeposit
 import HairyCairoChecker.Sha256
 
@@ -21,7 +22,7 @@ import HairyCairoChecker.Sha256
    return the same values or the same panic words, and use as many range checks.
 7. A program that can panic is refused if a panic result has another name, identifier, module or
    order of variants, no name, or a second declaration. Another type argument in the name is accepted.
-8. Which end-to-end claim holds (`segment`), with the bound on the steps that `paces` computes. The
+8. Which end-to-end claim holds (`segment`), with the panic words where `voice` proves them, and the bound on the steps that `paces` computes. The
    runs of point 6 must stay below it, and `returned` must read the values that the runner reports.
    A bound that is one too small somewhere must be refused.
 9. An artifact with other gas amounts, changed alike in the code, the certificate and the proposed
@@ -164,12 +165,26 @@ structure Tests where
 example (p : V1.Sierra) (A : Artifact) (base : Nat) :
     prover p A base = HairyCairoSpec.Target.plan (annotA p A) (script p A) base := rfl
 
-/-- Execute the reference prover on each call and compare it with the runner. -/
+/-- The exact claim for a program that can panic. The tool reports it only with this proof. -/
+example {p : V1.Sierra} {table : Gas.Costs} {A : Artifact} {mode : Semantic.Mode} {ns : Array Nat}
+    (h : Passes p table A mode ns) (v : Voiced p A) (H : HairyCairoSpec.EndToEnd.Interface (Input p) Empty Empty) :
+    HairyCairoSpec.EndToEnd.EndToEnd H HairyCairoSpec.Target.atMost HairyCairoSpec.EndToEnd.Outcome.Settled
+      (HairyCairoSpec.EndToEnd.tariff
+        (HairyCairoSpec.Target.sierraWith (meaning p) (sayings p) (spoken p mode)) fun i _ => price p A ns i)
+      (HairyCairoSpec.Target.platformWith (abi p) (spoken p mode) (abi p).honestly) table A := h.exactWords v H
+
+/-- Execute the reference prover on each call and compare it with the runner. For a program with
+known panic words the reader of the theorem and the computed word must also give the runner's words.
+Returns the number of calls, and of panics to which `Contained.arrayWords` applies. -/
 def rehearse (p : V1.Sierra) (mode : Semantic.Mode) (A : Artifact) (calls : List Call) :
-    Except String Nat := do
+    Except String (Nat × Nat) := do
   let ns := paces p A
   let ann := annotA p A
   let Q := script p A
+  let voiced := (voice p A).isOk
+  let lists := ArrayContents.verify p A.casm A.cert A.md A.report.envs
+  let F := ArrayContents.propose p A.casm A.cert A.md A.report.envs
+  let mut arrays := 0
   for x in calls do
     let fail := fun {α : Type} (why : String) =>
       (throw s!"function {x.index} at {x.args}: {why}" : Except String α)
@@ -191,12 +206,22 @@ def rehearse (p : V1.Sierra) (mode : Semantic.Mode) (A : Artifact) (calls : List
         let [lo, hi] := cells.drop (cells.length - 2) | fail "no payload"
         let some words := (List.range (hi.val - lo.val)).mapM fun k => τ.mem (lo.val + k)
           | fail "unset payload"
+        if voiced then
+          unless spoken p mode i τ.mem (some cells) == ⟨.panicked words, 0⟩ do fail "spoken differs"
+          unless words == [wordOf p A.md i] do fail "another word was computed"
+        if let .ok o := call p A.md mode f i.args then
+          if lists && returnsArray (F.ret f.entry) (o.render (address cells)) then arrays := arrays + 1
         pure (words.map (·.val))
       | _ => fail "unreadable result"
     unless values == x.values do fail s!"values {values}, runner {x.values}"
     let used := ((abi p).slot i).bind fun q => (cells[cells.length - q]?).map (·.val - x.rc)
     unless used.getD 0 == x.checks do fail s!"range checks {used}, runner {x.checks}"
-  return calls.length
+  return (calls.length, arrays)
+
+/-- The same environment with an offset in every array and buffer pointer. -/
+def shifted (E : Env) : Env := E.map fun (x, es) => (x, es.map fun
+  | .deref c => .binOp .add c (.imm 1)
+  | e => e)
 
 /-- The strongest end-to-end claim for a covered artifact, and the bounds for its functions. -/
 def segment (p : V1.Sierra) (A : Artifact) (mode : Semantic.Mode) (table : Gas.Costs)
@@ -211,7 +236,13 @@ def segment (p : V1.Sierra) (A : Artifact) (mode : Semantic.Mode) (table : Gas.C
         throw s!"no steps needed at {o}"
   let name ← match h.passes, mode with
     | .ok _, .deterministic => pure "exact"
-    | .ok _, .family => pure "up to panic data"
+    | .ok _, .family => match voice p A with
+      | .ok _ => do
+        -- With an offset in any end pointer the check must fail.
+        for k in (List.range p.stmts.size).filter fun k => appendsAt p k && (envAt A.report.envs k).isSome do
+          if fixedAppends p (A.report.envs.modify k (·.map shifted)) then throw s!"offset accepted at {k}"
+        pure "exact with panic words"
+      | .error e => pure s!"up to panic data: {e}"
     | .error e, _ => pure s!"sound only: {e}"
   return [("segment", .str name), ("bounded", .bool bounded),
     ("bounds", Lean.toJson (if bounded then p.funcs.map (stepBound p A ns) else []))]
@@ -370,7 +401,8 @@ def one (s c t k r : String) (tests : Option String) : Except String Json := do
     let row ← finish (if mode = Semantic.Mode.deterministic then "deterministic" else "family") A view
       fun f args => (call p md mode f args).toOption.map fun o x => o.render x
     let row := claim.foldl (fun r x => r.setObjVal! x.1 x.2) row
-    return ((row.setObjVal! "calls" (.num (← rehearse p mode A tests.calls))).setObjVal!
+    let (calls, arrays) ← rehearse p mode A tests.calls
+    return (((row.setObjVal! "calls" (.num calls)).setObjVal! "arrays" (.num arrays)).setObjVal!
       "repriced" (.bool (← repriced p casm cert table md))).setObjVal! "redeclared" (.num forged)
   | .error typing =>
     let metered : Except String (Except String Json) := do

@@ -1,3 +1,4 @@
+import HairyCairoSpec.Refine.Recorded
 import HairyCairoSpec.Refine.AllPaths
 import HairyCairoSpec.Refine.AutomaticOption
 import HairyCairoSpec.Sierra.Libfuncs.Array
@@ -227,10 +228,10 @@ structure MakePayload (P : Nat → Option PStmt) (i a b c d e : Nat) : Prop wher
   /-- Return exactly that binding. -/
   ret : P (i+5) = some (.ret [e])
 
-theorem MakePayload.family {a b c d e : Nat} {v : Felt}
-    (m : MakePayload P i a b c d e) (hv : V.find? a = some [v]) :
-    Family P H i V .payload := by
-  refine allocate m.alloc fun p => ?_
+/-- After the allocation at `p` everything is determined. -/
+theorem MakePayload.after {a b c d e : Nat} {v : Felt}
+    (m : MakePayload P i a b c d e) (hv : V.find? a = some [v]) (p : Felt) :
+    Total P H (i+1) ((V.drop []).set b [p,p]) [[p,p+1]] := by
   refine next (vals := [[p,p],[v]]) (v := [p,p+1]) m.append ?_
     ⟨p,p,[v],rfl⟩ arrayAppend_det ⟨rfl,p,p,[v],rfl,rfl⟩ ?_
   · simp [Env.get, Env.find?_set, Env.find?_drop, m.fresh.1, hv]
@@ -240,6 +241,49 @@ theorem MakePayload.family {a b c d e : Nat} {v : Felt}
   · simp [Env.get, Env.find?_set, Env.find?_drop, m.fresh.2]
   exact save (v := [p,p+1]) m.store (by simp [Env.find?_set])
     (.ret m.ret (by simp [Env.get, Env.find?_set]))
+
+theorem MakePayload.family {a b c d e : Nat} {v : Felt}
+    (m : MakePayload P i a b c d e) (hv : V.find? a = some [v]) :
+    Family P H i V .payload :=
+  allocate m.alloc (m.after hv)
+
+/-! ## The word of a panic
+
+The relation of `array_append` does not say what the payload holds. A recorded execution
+(`Refine/Recorded`) does, and the word it has at the returned pointer is a function of the inputs. -/
+
+/-- An execution whose appends in `append` put their element where the end pointer says. -/
+abbrev Placed (append : Nat → Bool) (P : Nat → Option PStmt) : Nat → Option PStmt :=
+  recordedProgram append P AppendPlaced
+
+/-- The values `vs` render the outcome, and a panic has the word `w` at the pointer they contain. -/
+def Outcome.Speaks (heap : Heap) (vs : List Value) (w : Felt) : Outcome → Prop
+  | .success _ => True
+  | out => ∃ p, vs = out.render p ∧ heap p.val = some w
+
+theorem MakePayload.speaks {a b c d e : Nat} {v : Felt} {append : Nat → Bool} {vs : List Value}
+    (m : MakePayload P i a b c d e) (hv : V.find? a = some [v]) (on : append (i+1) = true)
+    (run : Returns (Placed append P) H i V vs) : Outcome.payload.Speaks H.heap vs v := by
+  obtain ⟨_, _, _, _, _, _, _, rel, _, branch, _, tail⟩ := run.invoked m.alloc
+  obtain ⟨rfl, _, p, rfl⟩ := rel
+  cases branch
+  have same := (m.after hv p).unique tail.unrecorded
+  obtain ⟨vals, _, _, _, _, get, _, _, placed, _⟩ := tail.invoked m.append
+  have known : ((V.drop []).setAll [b] [[p,p]]).get [b,a] = some [[p,p],[v]] := by
+    simp [Env.get, Env.setAll, Env.find?_set, Env.find?_drop, m.fresh.1, hv]
+  cases known.symm.trans get
+  exact ⟨p, same, (placed on p p [v] rfl).1⟩
+
+/-- Statements of two flows, each once. -/
+def joinSites (xs ys : List Nat) : List Nat := xs ++ ys.filter (!xs.contains ·)
+
+theorem joinSites_all {xs ys : List Nat} {append : Nat → Bool}
+    (on : ∀ j ∈ joinSites xs ys, append j = true) :
+    (∀ j ∈ xs, append j = true) ∧ ∀ j ∈ ys, append j = true := by
+  refine ⟨fun j h => on j (List.mem_append_left _ h), fun j h => ?_⟩
+  by_cases old : j ∈ xs
+  · exact on j (List.mem_append_left _ old)
+  · exact on j (List.mem_append_right _ (List.mem_filter.mpr ⟨h, by simpa using old⟩))
 
 /-- Wrapping the error result is terminal. No pointer can influence control flow. -/
 inductive Wrap (P : Nat → Option PStmt) (i x y pad : Nat) : Option Nat → Prop where
@@ -287,6 +331,13 @@ structure Flow (P : Nat → Option PStmt) (i : Nat) (T : Env Ty) (goal : Post) w
   run : Env Value → Outcome
   /-- Every permitted initial environment and context is covered. -/
   valid : ∀ V, Fits T V → goal.Admit (run V) ∧ ∀ H, Family P H i V (run V)
+  /-- The appends that write a payload. -/
+  sites : List Nat
+  /-- The word of the panic, if there is one. -/
+  says : Env Value → Felt
+  /-- It is in the memory of every execution that records these appends. -/
+  told : ∀ {V append H vs}, Fits T V → (∀ j ∈ sites, append j = true) →
+    Returns (Placed append P) H i V vs → (run V).Speaks H.heap vs (says V)
 
 /-- The private allocation block consumes one field binding. -/
 def Flow.helper {a b c d e : Nat} (m : MakePayload P i a b c d e)
@@ -298,6 +349,15 @@ def Flow.helper {a b c d e : Nat} (m : MakePayload P i a b c d e)
     cases shape with | cons _ tail =>
     cases tail
     exact ⟨trivial, fun _ => m.family hv⟩
+  sites := [i+1]
+  says V := part ((V.find? a).getD []) 0
+  told := by
+    intro V append H vs fit on run
+    obtain ⟨_, hv, shape⟩ := fit a _ ht
+    cases shape with | cons _ tail =>
+    cases tail
+    rw [hv]
+    exact m.speaks hv (on _ (List.mem_singleton_self _)) run
 
 private def returnSuccess (hp : P i = some (.ret args)) (ht : T.get args = some ts)
     (allowed : ∀ vs, Typed ts vs → goal.Admit (.success vs)) : Flow P i T goal where
@@ -311,6 +371,9 @@ private def returnSuccess (hp : P i = some (.ret args)) (ht : T.get args = some 
     refine ⟨run.allPaths, fun _ => ⟨fun r => ⟨0, run.unique r⟩, ?_⟩⟩
     rintro ⟨_, rfl⟩
     exact run.returns
+  sites := []
+  says _ := 0
+  told _ _ _ := trivial
 
 /-- Success uses precisely the ordinary zero-selector postcondition. -/
 def Flow.ret {id : Nat} {t : Ty} {rc : Bool}
@@ -356,6 +419,23 @@ def Flow.forward (hp : P i = some (.call entry ps args xs)) (ht : T.get args = s
       | result _ _ b => cases b <;> simp [Post.arity]
     exact ⟨post, fun H => .call hp hv (run H) sizes
       (fun p => .ret hr (readBack _ nodup (sizes p) short))⟩
+  sites := callee.sites
+  says V := callee.says (Env.ofList ps ((V.get args).getD []))
+  told := by
+    intro V append H vs fit on run
+    obtain ⟨ws, hv, ok⟩ := fit.get ht
+    simp only [hv, Option.getD_some]
+    obtain ⟨_, zs, get, inner, len', tail⟩ := run.called hp
+    cases hv.symm.trans get
+    have short : xs.length ≤ 2 := by
+      rw [← len]
+      cases goal with
+      | payload => decide
+      | ordinary _ => simp [Post.arity]
+      | result _ _ b => cases b <;> simp [Post.arity]
+    have done : Total P H (i+1) ((V.drop args).setAll xs zs) zs := .ret hr (readBack _ nodup len' short)
+    cases done.unique tail.unrecorded
+    exact callee.told (ok.env ps) on inner
 
 /-- Only a payload-producing callee can be used to initialize the error arm. -/
 def Flow.wrap {r : Option Nat} {id x y : Nat} {data : Ty}
@@ -374,6 +454,21 @@ def Flow.wrap {r : Option Nat} {id x y : Nat} {data : Ty}
     have fits : Fits (resources r) (V.drop args) := rest ▸ fit.drop args
     refine ⟨⟨by simp [pointer], rfl⟩, fun H => ?_⟩
     exact .call hp hv (run H) (fun _ => rfl) (w.total fits)
+  sites := callee.sites
+  says V := callee.says (Env.ofList ps ((V.get args).getD []))
+  told := by
+    intro V append H vs fit on run
+    obtain ⟨ws, hv, ok⟩ := fit.get ht
+    simp only [hv, Option.getD_some]
+    obtain ⟨_, zs, get, inner, _, tail⟩ := run.called hp
+    cases hv.symm.trans get
+    have post := (callee.valid _ (ok.env ps)).1
+    have same : callee.run (Env.ofList ps ws) = .payload := by
+      cases eq : callee.run (Env.ofList ps ws) <;> rw [eq] at post <;> first | rfl | contradiction
+    have word := callee.told (ok.env ps) on inner
+    rw [same] at word
+    obtain ⟨p, rfl, word⟩ := word
+    exact ⟨p, (w.total (rest ▸ fit.drop args) p).unique tail.unrecorded, word⟩
 
 /-- All typed successors must yield outcomes in the same postcondition. -/
 structure Arms (P : Nat → Option PStmt) (T : Env Ty) (goal : Post)
@@ -384,6 +479,14 @@ structure Arms (P : Nat → Option PStmt) (T : Env Ty) (goal : Post)
   valid : ∀ {b ts V ys}, sigs[b]? = some ts → Fits T V → Typed ts ys →
     goal.Admit (run b V ys) ∧ ∃ t xs, brs[b]? = some (t,xs) ∧ ys.length = xs.length ∧
     ∀ H, Family P H t (V.setAll xs ys) (run b V ys)
+  /-- The appends that write a payload in some arm. -/
+  sites : List Nat
+  /-- The word of a panic at the selected successor. -/
+  says : Nat → Env Value → List Value → Felt
+  /-- Each arm keeps its word. -/
+  told : ∀ {b ts V ys t xs append H vs}, sigs[b]? = some ts → Fits T V → Typed ts ys →
+    brs[b]? = some (t,xs) → (∀ j ∈ sites, append j = true) →
+    Returns (Placed append P) H t (V.setAll xs ys) vs → (run b V ys).Speaks H.heap vs (says b V ys)
 
 variable {brs : List (Nat × List Nat)} {sigs : List (List Ty)}
 
@@ -391,6 +494,9 @@ variable {brs : List (Nat × List Nat)} {sigs : List (List Ty)}
 def Arms.nil : Arms P T goal [] [] where
   run _ _ _ := .payload
   valid := by intro b _ _ _ h; cases b <;> cases h
+  sites := []
+  says _ _ _ := 0
+  told := by intro b _ _ _ _ _ _ _ _ h; cases b <;> cases h
 
 /-- Check a branch and the remainder of the table. -/
 def Arms.cons {t : Nat} (len : ts.length = xs.length)
@@ -405,6 +511,16 @@ def Arms.cons {t : Nat} (len : ts.length = xs.length)
       obtain ⟨post, run⟩ := head.valid _ (hv.setAll xs hy)
       exact ⟨post, _, _, rfl, hy.length.trans len, run⟩
     · exact tail.valid hb hv hy
+  sites := joinSites head.sites tail.sites
+  says b V ys := match b with
+    | 0 => head.says (V.setAll xs ys)
+    | n+1 => tail.says n V ys
+  told := by
+    rintro (_ | b) _ V ys _ _ _ _ _ hb hv hy branch on run
+    · cases hb
+      cases branch
+      exact head.told (hv.setAll xs hy) (joinSites_all on).1 run
+    · exact tail.told hb hv hy branch (joinSites_all on).2 run
 
 /-- Every ordinary instruction uses the existing deterministic rule unchanged. -/
 def Flow.invoke {sem : ExecSem} (hp : P i = some (.invoke sem args brs)) (r : Rule sem)
@@ -420,6 +536,19 @@ def Flow.invoke {sem : ExecSem} (hp : P i = some (.invoke sem args brs)) (r : Ru
     obtain ⟨_, hb, hy, step⟩ := r.valid vs ok
     obtain ⟨post, _, _, hbr, len, cont⟩ := arms.valid hb (fit.drop args) hy
     exact ⟨post, fun H => .invoke hp hv (step H).1 (step H).2.1 (step H).2.2 hbr len (cont H)⟩
+  sites := arms.sites
+  says V :=
+    let o := r.eval ((V.get args).getD [])
+    arms.says o.1 (V.drop args) o.2
+  told := by
+    intro V append H vs fit on run
+    obtain ⟨ws, hv, ok⟩ := fit.get ht
+    simp only [hv, Option.getD_some]
+    obtain ⟨_, hb, hy, step⟩ := r.valid ws ok
+    obtain ⟨_, _, _, _, _, get, pre, rel, _, branch, _, tail⟩ := run.invoked hp
+    cases hv.symm.trans get
+    obtain ⟨rfl, rfl⟩ := (step H).2.1 _ _ _ _ _ pre (step H).2.2 rel
+    exact arms.told hb (fit.drop args) hy branch on tail
 
 /-- Safety is itself an invariant, by contraposition of the four error constructors. -/
 def safeTyping (P : Nat → Option PStmt) (H : RunContext) : Typing P H where

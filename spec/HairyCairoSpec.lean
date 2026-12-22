@@ -173,6 +173,7 @@ import HairyCairoSpec.Target.EndToEnd
 import HairyCairoSpec.Target.Forward
 import HairyCairoSpec.Target.Levels
 import HairyCairoSpec.Target.Platform
+import HairyCairoSpec.Target.Words
 import HairyCairoSpec.Simulation.Controls
 import HairyCairoSpec.Simulation.ControlsCasm
 import HairyCairoSpec.Simulation.ControlsProgram

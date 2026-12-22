@@ -156,7 +156,9 @@ spec/HairyCairoSpec/Trust Allocator Arena Entry Provenance Contracts Host Runtim
 # proves that it is the same, and compares it with EndToEnd.direct. Neither assumes anything.
 # EndToEnd proves that a whole-program result is a pass of the end-to-end statement. SoundOnly and
 # UpToPanicData are weaker claims with their own names. No receipt or release count uses them.
-spec/HairyCairoSpec/Target Controls ControlsDuty ControlsEndToEnd ControlsLevels ControlsRange Duty DutyChecks DutyFlow DutyForks DutyHints DutyProducts DutySigned DutyTree EndToEnd Forward Levels Platform Prover Script Semantics Steps Walk Zones
+# Words adds a reader that sees memory. To review: payload, lastWords, sierraWith, platformWith, and in
+# the checker spoken and sayings (Target/Words), and AppendPlaced in Refine/Recorded. None is assumed.
+spec/HairyCairoSpec/Target Controls ControlsDuty ControlsEndToEnd ControlsLevels ControlsRange Duty DutyChecks DutyFlow DutyForks DutyHints DutyProducts DutySigned DutyTree EndToEnd Forward Levels Platform Prover Script Semantics Steps Walk Words Zones
 spec/HairyCairoSpec/Verify Falcon FalconAccount FalconChallenge FalconFixed FalconGraph FalconIntervals FalconInverse FalconKey
 spec/HairyCairoSpec/Verify FalconLane FalconPacking FalconPairs FalconPublic FalconRounds FalconSponge FalconTables FalconTransform
 
@@ -208,7 +210,7 @@ checker/HairyCairoChecker/SierraCasm Casm Cert Closed Executable Glue Guarantees
 # RangeRule (air.range_check) and on Casm.Step as the machine (docs/spec/19-end-to-end.md, 19.7).
 checker/HairyCairoChecker/EndToEnd Addition AdditionControls AdditionRun Receipt
 checker/HairyCairoChecker/Trust ContractTests Host HostTests Lift Provenance
-checker/HairyCairoChecker/Target Advise Artifact Contain ContainControls Joined Length Metered Pass Readout Realize Reflect Replay Sierra Typing
+checker/HairyCairoChecker/Target Advise Artifact Contain ContainControls Joined Length Metered Pass Readout Realize Reflect Replay Sierra Typing Words
 checker/HairyCairoChecker/Source AddTranslation AddressCaller AddressChecks AddressFrames AddressLaw AddressPlan AddressReturn Addresses CallerLaw CompiledAdd CompiledAddresses CompiledConversions CompiledField CompiledGas CompiledPayload CompiledScalar CompiledSplit Constants Construct ConversionFrames ConversionLaw ConversionPlan Conversions DirectCall Equality FieldTranslation FiniteLayouts FiniteTranslation GasBalance GuaranteeFrames Guarantees InvocationPlan Invocations Leaf Metered ProgramProof RangeRun RangeTrace ScalarPrograms SplitLaw Translation Validator Composite Derived SignedConv SignedPrograms
 
 # Excluded from the headline size only. These modules remain in the axiom

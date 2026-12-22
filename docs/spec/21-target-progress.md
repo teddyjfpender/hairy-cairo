@@ -43,6 +43,8 @@ No receipt uses this chapter and no release count changes.
 | [`Target/EndToEnd`](../../spec/HairyCairoSpec/Target/EndToEnd.lean), [`ControlsEndToEnd`](../../spec/HairyCairoSpec/Target/ControlsEndToEnd.lean) | A whole-program result as a pass of the end-to-end statement, two weaker claims with their own names, and why they are weaker (section 21.12) |
 | [`Target/Length`](../../checker/HairyCairoChecker/Target/Length.lean) | A bound on the steps of every accepted run, from the code |
 | [`Target/Pass`](../../checker/HairyCairoChecker/Target/Pass.lean) | The claims for compiled programs, from Sierra and from Lowered blocks |
+| [`Target/Words`](../../spec/HairyCairoSpec/Target/Words.lean) | A reader that sees memory, Sierra with recorded appends, and how a claim passes to them |
+| [`Target/Words`, checker](../../checker/HairyCairoChecker/Target/Words.lean) | The exact claim for programs that can panic, and returned arrays of any length (section 21.13) |
 | [`Target/Artifact`](../../checker/HairyCairoChecker/Target/Artifact.lean) | Artifacts, inputs, `Whole`, and the link to `air.range_check` |
 | [`Target/Typing`](../../checker/HairyCairoChecker/Target/Typing.lean) | The typing gate: every function has one outcome per call, with result types read from the declarations |
 | [`Target/Readout`](../../checker/HairyCairoChecker/Target/Readout.lean) | From returned cells to an outcome |
@@ -318,10 +320,10 @@ same operations on each of the 11 integer types, and one possible panic in front
 
 These are the limits that the measurements show.
 
-- **One user type has a literal identifier.** `AutomaticRegistry.shapeTag` is the type id of `Shape` in
-  `match_enum`, and an id is a hash of the full name. This closed kind is older than this chapter. User enums in
-  general are not typed. **Counted without `match_enum`, `planned` holds for 19 programs and 32 are in a
-  class.** Other literal ids are those of core types: tuples, `bool`, `u256` and similar.
+- **Only one form of user enum is typed**: three variants that hold an unsigned word, a pair of that word, and
+  nothing. `AutomaticRegistry.variantAt` reads it from the declaration, for all five widths and under any name.
+  A second declaration of the enum is refused. The literal ids that are left in the typing gate are those of
+  core types: tuples, `bool`, `u256` and similar.
 - **Every function must have a supported signature.** In a program that can panic, a function without a panic
   result must take and return a range-check pointer. `felt252 -> felt252` does not, so adding it removes all
   14 `family` programs and all 8 metered ones. The programs that stay are the 11 with unique results.
@@ -479,8 +481,8 @@ python3 -I tools/check_target.py --hs "$(cd hs && cabal list-bin --offline hc-hs
    from `felt252` and for signed arithmetic. The others need typing rules or calls into the word after the
    code.
 4. **The real runner.** Compare the memory of `prover` with that of the 2.22.0 runner.
-5. **Panic data.** A Sierra meaning of `array_append` that mentions the written cells, so that the view can
-   distinguish two panics.
+5. **Longer panic data.** The words of a panic with one word are done (section 21.13). For longer payloads the
+   typing gate must know the list, so that `Contained.arrayWords` can be used without a run in its statement.
 6. **An instance in the kernel.** Prove that the hash map lookups equal list lookups, or check a small program
    by a route that does not use them.
 
@@ -615,3 +617,36 @@ count uses a claim of this section.
 python3 -I tools/check_target.py --hs <hc-hs> --jobs 2
 python3 -I tools/check_matching.py --hs <hc-hs> --suite chain
 ```
+
+## 21.13 The words of a panic
+
+`UpToPanicData` accepts a program with a wrong panic message. `Passes.exactWords` does not. It is the full
+`EndToEnd` statement for the same programs, at the same placements and with the same costs. `spoken` reads
+the words of the panic from the memory of the accepted run, between the two pointers in the returned cells.
+`Passes.wordsSoundOnly` is its soundness at every placement that a verifier admits.
+
+**Source.** The relation of `array_append` does not say what is stored. `sierraWith` therefore takes its
+behaviours from `placedStrict`: the same program, in which each append also says that its element is in the
+cells named by the end pointer. Every execution of it is one of the original program (`sayings_meaning`), and
+every accepted run gives one (`Contained.returns_placed`).
+
+| Premise, beyond those of `upToPanicData` | Where it comes from |
+| --- | --- |
+| `fixedAppends` | Decided. At each append the end pointer is a cell without an offset. |
+| `wordsKnown` | Decided. The panic helper appends through a declared `array_append`. |
+
+- **No premise about memory.** Memory is a function on all naturals. An address with an offset can lie above
+  the prime, where a reader of the pointer does not look (`stored_elsewhere`). Without an offset this cannot
+  happen, so the theorem needs neither `FieldMemory` nor a bound on the cells.
+- **Existence.** The claim still says that a call that panics has an accepted run. That comes from the
+  reference prover, as before. No premise is about an honest run.
+- **One word.** The typing gate accepts only panic payloads of one word.
+
+`Contained.arrayWords` is for returned arrays of any length, in any contained program for which `Answers` is
+known. The typing gate is one way to know it. If `ArrayContents` verifies the program and its claims say that the last result ends in
+an array of single cells, then the reader gives the list that the run built. A panic result ends in such an
+array. This theorem has three visible premises, those of `ArrayContents.run_sound`: `FieldMemory`, the claims
+about the arrays that the caller passed in, and fewer than `2^128` cells in arrays. It also takes the outcomes
+of the call as given, and it relates an accepted run to its own trace. It is not an `EndToEnd` claim.
+
+The version from Lowered blocks still ends in `UpToPanicData`: the block machine does not show its memory.

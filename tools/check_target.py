@@ -406,6 +406,7 @@ def summarize(results, route):
                 redeclared=sum(r.get("redeclared", 0) for r in rows),
                 runner_calls=sum(r.get("calls", 0) for r in rows),
                 runner_panics=sum(r.get("panics", 0) for r in rows),
+                list_panics=sum(r.get("arrays", 0) for r in rows),
                 missing=Counter(x for r in rows for x in r.get("missing", ())),
                 images=tally, functions=sum(r.get("functions", 0) for r in rows),
                 reached=sum(r.get("reached", 0) for r in rows))

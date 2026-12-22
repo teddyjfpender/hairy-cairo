@@ -82,6 +82,8 @@ DICT_DEMO = MIX_CHECK.with_name("DictionaryControls.lean")
 DICT_TRACE = MIX_CHECK.with_name("DictionaryRun.lean")
 RECORDED = BASE / "Refine/Recorded.lean"
 RECORDED_CHECK = MIX_CHECK.with_name("Recorded.lean")
+WORDS = BASE / "Target/Words.lean"
+WORDS_CHECK = Path("checker/HairyCairoChecker/Target/Words.lean")
 ARRAY_FLOW = BASE / "Refine/ArrayFlow.lean"
 ARRAY_CHECK = MIX_CHECK.with_name("ArrayContents.lean")
 ARRAY_DEMO = MIX_CHECK.with_name("ArrayControls.lean")
@@ -374,6 +376,8 @@ open HairyCairoSpec.Source.Addition
     DICT_TRACE: "",
     RECORDED: "",
     RECORDED_CHECK: "",
+    WORDS: "",
+    WORDS_CHECK: "",
     ARRAY_FLOW: "",
     ARRAY_CHECK: "",
     ARRAY_DEMO: "",
@@ -557,6 +561,16 @@ MUTANTS = [
     # claims at a return, and the operation of each libfunc.
     (RECORDED, "append_stored", "vals = [[a, b], v] → Stored H b v", "vals = [[a, b], v] → Stored H a v"),
     (RECORDED_CHECK, "append_at", 'fun d => d.generic == "array_append"', 'fun d => d.generic == "array_new"'),
+    # Panic words: the address of the element, the offset of the end pointer,
+    # which appends must be checked and recorded, the word the flow computes,
+    # the cells that the reader takes, and whether it compares them.
+    (RECORDED, "append_placed", "vals = [[a, b], v] → H.Cells b.val v", "vals = [[a, b], v] → H.Cells a.val v"),
+    (RECORDED, "append_placed", "(·.2 == 0)", "(·.2 == 1)"),
+    (RECORDED_CHECK, "annot_placed", "all fun i => !appendsAt p i ||", "all fun i => appendsAt p i ||"),
+    (MEMO, "panicWord_told", "if a.flow.sites.all (appendsAt p) then", "if a.flow.sites.all (fun _ => true) then"),
+    (OUTCOME, "MakePayload.speaks", "∧ heap p.val = some w", "∧ heap (p + 1).val = some w"),
+    (WORDS, "payload_one", "(List.range (b - a).val).mapM", "(List.range ((b - a).val + 1)).mapM"),
+    (WORDS_CHECK, "spoken_told", "| .outcome _, some ws => ⟨.panicked ws, 0⟩", "| .outcome _, some _ => ⟨.panicked [], 0⟩"),
     (ARRAY_FLOW, "Op.effect", "| .append, e => (e.ins.getD 1 []).length", "| .append, _ => 0"),
     (ARRAY_FLOW, "payload_valid", "if s = sel then if p = pad then a else .plain else b.payload", "if s = sel then a else b.payload"),
     (ARRAY_FLOW, "Op.step", "[(2, .array n (c.meet d))]", "[(2, .array n c)]"),
@@ -1460,6 +1474,7 @@ PROOFS = {
           "typedB_sound", "liveB_sound", "rangeB_sound", "realB_sound", "visitsB_sound", "enforced",
           "append_stored", "append_at", "Op.effect", "payload_valid", "Op.step", "Plan.contents",
           "demo_runs", "refuse_width",
+          "append_placed", "annot_placed", "panicWord_told", "MakePayload.speaks", "payload_one", "spoken_told",
           "valid"}
 
 

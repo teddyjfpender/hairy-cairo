@@ -1,5 +1,6 @@
 import HairyCairoChecker.SierraCasm.Automatic
 import HairyCairoChecker.SierraCasm.Keccak
+import HairyCairoChecker.SierraCasm.Recorded
 import HairyCairoSpec.Refine.AutomaticOutcomeMatch
 
 /-! # Certified arithmetic outcomes
@@ -961,6 +962,53 @@ theorem evaluateGeneric_sound (h : evaluateGeneric p md f args = .ok o) (H : Run
       exact ⟨⟨_,a.params,ht⟩, ⟨_,a.rets,allowed⟩, runs H⟩
     · cases h
   · cases h
+
+/-- The word of the panic, if the outcome is one. The appends that write it must be declared as
+`array_append`, since only those are recorded (`placedStrict`). -/
+def panicWord (p : Sierra) (md : Meta) (f : SFunc) (args : List Sierra.Value) : Option Felt :=
+  match analyseGeneric p md f with
+  | .ok a => if a.flow.sites.all (appendsAt p) then
+      some (a.flow.says (Refine.Env.ofList (f.params.map Prod.fst) args)) else none
+  | .error _ => none
+
+/-- Every function the analysis types has its panic words. -/
+def wordsKnown (p : Sierra) (md : Meta) : Bool :=
+  p.funcs.all fun f => match analyseGeneric p md f with
+    | .ok a => a.flow.sites.all (appendsAt p)
+    | .error _ => true
+
+theorem wordsKnown_some (known : wordsKnown p md = true) (hf : f ∈ p.funcs)
+    (ok : evaluateGeneric p md f args = .ok o) : ∃ w, panicWord p md f args = some w := by
+  have row := List.all_eq_true.mp known f hf
+  unfold evaluateGeneric at ok
+  unfold panicWord
+  cases h : analyseGeneric p md f with
+  | error e => rw [h] at ok; cases ok
+  | ok a =>
+    rw [h] at row
+    exact ⟨_, ite_eq_left row⟩
+
+/-- **The word is in the memory of every recorded execution**, at the pointer it returns. -/
+theorem panicWord_told {w : Felt} {H : RunContext} {vs : List Sierra.Value}
+    (ok : evaluateGeneric p md f args = .ok o) (word : panicWord p md f args = some w)
+    (run : Returns (placedStrict p md) H f.entry (Refine.Env.ofList (f.params.map Prod.fst) args) vs) :
+    o.Speaks H.heap vs w := by
+  unfold evaluateGeneric at ok
+  unfold panicWord at word
+  split at ok
+  · next a h =>
+    rw [h] at word
+    dsimp only at word
+    split at word
+    · next on =>
+      cases word
+      split at ok
+      · next typed =>
+        cases ok
+        exact a.flow.told (typed.env _) (List.all_eq_true.mp on) run
+      · cases ok
+    · cases word
+  · cases ok
 
 /-- All entries and declarations under the type-driven layout. -/
 def checkGeneric (p : Sierra) (c : Casm) (cert : Cert) (md : Meta) : Except String Report :=
