@@ -1093,6 +1093,12 @@ neither release's column. With them the gate has 2691 open lines with every
 policy off, 2607 under `arena.validated`, 2123 under the first two memory ids,
 2087 with `alloc.entry` as well, and 2003 under all four.
 
+These two tables were measured before the merge with the whole-program target branch. On 22 December 2026 the
+merged tree gave, for 2.22.0 with the 109 lines without a release prefix and without the native replay
+step, 1283 open lines with every policy off, 923 under all four memory ids, and 689 under all 21 contracts of
+the policy file. On the older tree the first two were 1402 and 1042. The other views have not been measured
+again, and 2.19.6 has not.
+
 ### Real runs of the corpus
 
 [`tools/check_vm_contracts.py`](../../tools/check_vm_contracts.py) runs every

@@ -1474,6 +1474,7 @@ PROOFS = {
           "typedB_sound", "liveB_sound", "rangeB_sound", "realB_sound", "visitsB_sound", "enforced",
           "append_stored", "append_at", "Op.effect", "payload_valid", "Op.step", "Plan.contents",
           "demo_runs", "refuse_width",
+          "select_derived", "values_cells", "Bound.distinct", "Input.lookup", "defined",
           "append_placed", "annot_placed", "panicWord_told", "MakePayload.speaks", "payload_one", "spoken_told",
           "valid"}
 
