@@ -135,24 +135,101 @@ that each module hash matches and that every id and contract is named in
 
 | Id | Scopes | Contract | Premises, all assumed together |
 |----|--------|----------|--------------------------------|
-| `air.range_check` | `range_check` | `V1.RcAir` ([`RcSound.lean`](../../checker/HairyCairoChecker/SierraCasm/RcSound.lean)), consumed by `V1.check_rc` | (1) `RcAir`: the received `RangeCheck` pointer `P` is below `2^64` and every cell from `P` to the returned `RangeCheck` pointer is below `2^128`. (2) The run has fewer than `2^64` steps (`hN`). (3) The code is loaded with `base + \|bytecode\| + 2^32 < 2^64` (`hbase`) |
+| `air.range_check` | `range_check` | `V1.RcAir` ([`RcSound.lean`](../../checker/HairyCairoChecker/SierraCasm/RcSound.lean)), consumed by `V1.check_rc` | (1) `RcAir`, on the received pointer `P` and the returned pointer `Q` of the entry function's `RangeCheck` cells (`rcAbi`): `P < 2^64`, `P <= Q`, `Q < 2^64`, and every cell of `[P, Q)` is below `2^128`. (2) The run has fewer than `2^64` steps (`hN`). (3) The code is loaded with `base + \|bytecode\| + 2^32 < 2^64` (`hbase`) |
 | `starknet_os.program_tail` | `range_check`, only together with `air.range_check` | `V1.RcTail` ([`RcSound.lean`](../../checker/HairyCairoChecker/SierraCasm/RcSound.lean)), consumed by `V1.check_rc` | The word right after the loaded bytecode is `ret`. Asked only for artifacts with a `runtime_return` row |
 
 **Scope of `air.range_check`.** The AIR constrains the range-check
 builtin segment of the whole execution, from its base to the public
-`stop_ptr`. That justifies `RcAir` only for the **top-level entry
-function**, and only when the runner, Starknet OS or bootloader passes the
-segment base as the received pointer and ties the pointer the entry
-function returns in its `RangeCheck` slot to the public `stop_ptr`.
-Instantiating `RcAir` for a non-entry function, or for a run in which the
-returned pointer is not bound to `stop_ptr`, is not covered by the AIR or
-by this policy. Premise (2) rests on the proof system's maximum trace
+`stop_ptr`. That justifies `RcAir` in setting 1 below. Setting 2 needs more:
+
+1. **Program entry.** The runner or bootloader calls the function as the
+   **top-level entry function**, passes the segment base as the received
+   pointer and ties the pointer it returns in its `RangeCheck` slot to the
+   public `stop_ptr`. Then `[P, Q)` is the whole used segment.
+2. **Contract entry point.** The Starknet OS calls the function with a
+   pointer in the middle of the segment. The AIR alone does not give
+   `P <= Q`, so this needs the OS conditions in
+   [the next section](#contract-entry-points-receive-a-mid-segment-pointer),
+   which are **pending human review**.
+
+Instantiating `RcAir` for a function that the program itself calls, or for
+a run in which the returned pointer has neither binding, is not covered by
+the AIR or by this policy. `P <= Q` is an assumption about the run, not a
+fact proved from the code: `check_rc` uses it to place every site's cells
+inside `[P, Q)`. Premise (2) rests on the proof system's maximum trace
 length, which is far below `2^64` steps. Premise (3) is a placement fact
 that the loader must supply. The kernel's verdict and its open list are
 the receipt field `range_segment` (`discharged`, `open_obligations`,
 `theorem`, `receipt_theorem`, `assumption`, which names
 `HairyCairoChecker.V1.RcAir`, and `runtime_return`, described next). With the policy off, every `range_check`
 row stays open even when `discharged` is true.
+
+### Contract entry points receive a mid-segment pointer
+
+> **Pending human review.** This argument is informal. No Lean theorem
+> states or checks it. It was written from one checkout of the OS source
+> (below), not from the deployed OS program. A reviewer must confirm
+> conditions O1 to O6 against the OS version that proves the block before
+> anyone relies on `air.range_check` for a contract.
+
+Many contract calls share one range-check segment. Call number `i`
+receives `P_i`, which is where an earlier call stopped, and returns `Q_i`.
+Neither end is the segment base or `stop_ptr`. `RcAir` still needs
+`P_i < 2^64`, `P_i <= Q_i`, `Q_i < 2^64` and `[P_i, Q_i)` below `2^128`.
+
+Let `B` be the segment base, `T` where the contracts' part starts and `E`
+the pointer the OS returns. The AIR gives one fact: every cell of
+`[B, stop_ptr)` is below `2^128`, and `stop_ptr` is an address below
+`2^64`. What is needed from the OS:
+
+| | Condition | Where the source read here does it |
+|---|---|---|
+| O1 | The OS is itself run as a program entry: its received pointer is `B`, the pointer `E` it returns is `stop_ptr`, and the runner or bootloader checks `B <= E` | `%builtins` line and closing comment of `os.cairo` (the bootloader check is only stated there) |
+| O2 | `P_i` is the OS's current contract range-check pointer, passed in the cell that `rcAbi` names, and `Q_i` is read from the return slot that `rcAbi` names, on success and on failure alike. The class's builtin list and entry offset must therefore match the compiled function | `select_input_builtins` and `returned_builtin_ptrs_subset` in `execute_entry_point.cairo` |
+| O3 | After every call, including calls to Cairo 0 classes, the OS asserts that `Q_i - P_i`, as a field element, equals a cell `c_i` of its own | `update_builtin_ptrs` in `builtins.cairo`, which calls `validate_builtins` |
+| O4 | Between calls the OS only copies the contract pointer: the next call receives the last returned value, the first receives `T` and the last returned value is `E` | the uses of `selectable.range_check` in `core/os` |
+| O5 | The cells `c_i` lie in `[B, T)`, a part that only OS code advances | `txs_range_check_ptr` is separate from `range_check_ptr` in `os.cairo` and is relocated to start at `T` |
+| O6 | The OS proves `T <= E` without using the cells it is trying to justify: it asserts `E != B` and that the first cell `[B]` equals `E - T` | the last two assertions of `main` in `os.cairo` |
+
+The argument:
+
+1. By O1 and `E != B` (O6), `B < E = stop_ptr`, so `[B]` is inside the
+   checked segment and `E - T` is in `[0, 2^128)`. `B <= T` holds because
+   only OS code advances the pointer from `B` to `T` (O5). Both `T` and `E`
+   are addresses, so `T <= E`.
+2. So `[B, T)` is inside `[B, stop_ptr)`, and every `c_i` is below
+   `2^128` (O5).
+3. By O3 and O4, `T, Q_1, Q_2, ..., E` is a chain in which each step
+   adds, in the field, some `c_i` in `[0, 2^128)`. A proved trace has far
+   fewer than `2^64` calls, so the steps add up to less than `2^192`,
+   which is below the field prime. No step wraps, so the
+   chain is nondecreasing as integers.
+4. Hence `T <= P_i <= Q_i <= E = stop_ptr < 2^64`. These are the pointer
+   parts of `RcAir`, and `[P_i, Q_i)` is inside `[B, stop_ptr)`, which is
+   the value part.
+
+What can go wrong if a condition fails. Without O3 a contract that
+returns a smaller pointer makes the OS hand checked cells to the next
+call, and `RcAir` is false for it. Without O5 the check in O3 could rest
+on cells that no one range-checked, which is circular. If O2 fails, the
+theorem speaks about a different cell from the one the OS validates.
+
+Three points the reviewer should settle:
+
+- The source read is the `starkware/starknet/core/os` tree of a
+  fork of the Starknet sequencer repository (workspace version
+  `0.18.0-rc.1`, commit `86afb1a5`), plus `validate_builtins.cairo` from the
+  `cairo-lang` 0.14.1a0 package. Neither is pinned by this repository, and
+  neither was compared with a deployed OS program hash.
+- `B <= T` in step 1 relies on the OS's own Cairo 0 code never moving
+  its pointer backwards. This page does not prove it.
+- The bootloader's `B <= E` check (O1) was not read. It is taken from the
+  comment in `os.cairo`.
+
+The other premises are not affected. The run bound `N < 2^64` applies to
+one call, which is part of a proved trace. `hbase` is about where the OS
+loads the class bytecode. Calls executed outside a proof (a simulator or a
+test runner) have no AIR behind them and no justification here.
 
 ### Helper calls and the runner's return word
 

@@ -650,6 +650,11 @@ MUTANTS = [
     (OBL_KERNEL, "obligationsAt.static", "(ProofScope.classify op).toList", "([] : List ProofScope)"),
     (OBL_KERNEL, "check_linked", "unless decide (r.uses = obligationsFor p c cert md r.envs) do",
      "unless decide (r.uses.length = (obligationsFor p c cert md r.envs).length) do"),
+    # The segment verdict is evaluated late. Any other late verdict must break the link that
+    # check_rc uses.
+    (OBL_KERNEL, "check_linked", ".mk fun _ => rcSegmentB p c cert md r.envs r.rcTail", ".mk fun _ => true"),
+    (OBL_KERNEL, "check_linked", ".mk fun _ => rcSegmentB p c cert md r.envs r.rcTail",
+     ".mk fun _ => rcSegmentB p c cert md r.envs true"),
     (OBL_KERNEL, "check_return_shape", 'st.impl == "return" && st.branches.isEmpty', 'st.impl == "return"'),
     (CONSTANTS, "canonical", "Felt.ofNat' (PRIME - 11)", "Felt.ofNat' 11"),
     (CONSTANTS, "canonical", "Felt.ofNat' 0x89abcdef", "Felt.ofNat' 0x89abcdee"),

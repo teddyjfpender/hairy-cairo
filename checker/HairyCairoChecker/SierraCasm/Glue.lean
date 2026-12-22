@@ -220,11 +220,16 @@ structure Report where
   kernel : Bool := false
   /-- Exact sites in reverse visitation order, preserving multiple uses at one PC. -/
   reversedUses : ScopeUses := []
-  /-- Whether the kernel's range-check segment check (`rcSegmentB`, `Kernel.lean`) passed: the
-  per-site `range_check` premises are then discharged by `V1.check_rc` from the AIR range-check
-  builtin contract (`V1.RcAir`). The glue never sets it; only `check` does, for a complete
-  certificate. -/
-  rcSegment : Bool := false
+  /-- The kernel's range-check segment check (`rcSegmentB`, `Kernel.lean`), evaluated on first use
+  and then kept: most callers never read the verdict (`Report.rcSegment`). The glue never sets
+  it; only `check` does, for a complete certificate. -/
+  rcSegmentCheck : Thunk Bool := Thunk.pure false
+
+/-- Whether the kernel's range-check segment check passed: the per-site `range_check` premises are
+then discharged by `V1.check_rc` from the AIR range-check builtin contract (`V1.RcAir`). It equals
+`rcSegmentB` on the kernel's annotation for every complete acceptance (`check_rcSegment`), whether
+or not anything has evaluated it. -/
+def Report.rcSegment (r : Report) : Bool := r.rcSegmentCheck.get
 
 /-- Attach an obligation at the current Sierra statement, regardless of
 whether its PC is shared with other statements. -/

@@ -17,20 +17,27 @@ length:
   row exactly when the segment check failed and the site uses range-checked cells.
 
 **Trusted assumption (opt-in policy `air.range_check`, default off).** `RcAir` is the AIR's
-range-check builtin contract, stated on the function's ABI cells (`rcAbi`): the caller passes a
-range-check pointer `P < 2^64` in the function's `RangeCheck` parameter cell, and every cell of the
-segment from `P` to the pointer the function returns in its `RangeCheck` return slot holds a value
-below `2^128` (`RcSegment`). The theorem takes it as a hypothesis; nothing here proves it.
+range-check builtin contract, stated on the function's ABI cells (`rcAbi`). It assumes all of:
+the `RangeCheck` parameter cell holds a pointer `P` with `P < 2^64`; the pointer `Q` read from the
+`RangeCheck` return slot satisfies `P ≤ Q` (the pointer did not move backwards) and `Q < 2^64` (it is
+a real address); and every cell of `[P, Q)` holds a value below `2^128` (`RcSegment`, fields `le`,
+`bound` and `valid`). The theorem takes these as one hypothesis; nothing here proves any of them. In
+particular `P ≤ Q` is not a consequence of the code: a program that returned a smaller pointer
+would make `RcAir` false, not `check_rc` wrong.
 
 *Scope of the justification.* The AIR constrains only the range-check builtin segment of the whole
 execution: every cell from the segment's base up to the public `stop_ptr` is below `2^128`. That
-justifies `RcAir` for `f` only when `f` is the **top-level entry function** of the execution and
-the runner, Starknet OS or bootloader (a) passes the segment base as the received pointer `P` and
-(b) ties the pointer `f` returns in its `RangeCheck` slot to the public `stop_ptr` (the runner's
-final builtin-pointer check). Instantiating `RcAir` for a non-entry function, or for an entry
-function whose returned pointer is not so bound, is not covered by the AIR and is outside this
-assumption. `check_rc` itself is stated for every function entry; only the entry instantiation
-is justified.
+justifies `RcAir` for `f` in two settings only. *Program entry*: `f` is the **top-level entry
+function** of the execution and the runner or bootloader (a) passes the segment base as the received
+pointer `P` and (b) ties the pointer `f` returns in its `RangeCheck` slot to the public `stop_ptr`
+(the runner's final builtin-pointer check). *Contract entry point*: the Starknet OS calls `f` with a
+pointer in the middle of the segment. The AIR alone does not cover this. It needs the OS to check
+that each returned pointer did not move backwards, by range checks that do not themselves depend on
+contract code, and to tie the last pointer to `stop_ptr`: `docs/spec/02-trust-base.md`
+("Contract entry points receive a mid-segment pointer") lists the conditions, **pending human
+review**. Instantiating `RcAir` for a function the program itself calls, or for a run whose returned
+pointer has neither binding, is outside this assumption. `check_rc` itself is stated for every
+function entry; only these instantiations are justified.
 
 *The runner's return word (separate policy `starknet_os.program_tail`, default off).* `redeposit_gas`,
 `withdraw_gas` and `get_builtin_costs` with runtime prices and `local_into_box` call the word right
@@ -57,10 +64,11 @@ open HairyCairoSpec HairyCairoSpec.Casm HairyCairoSpec.Refine HairyCairoSpec.Sie
 /-- **The AIR range-check builtin contract (trusted assumption, opt-in policy `air.range_check`,
 default off).** For a run of function `f` from `s₀` to its `return` at `t`: if `f` has a
 range-check pointer at the ABI cells `rcAbi p f`, its parameter cell holds a pointer `P` below
-`2^64`, and the segment from `P` to the pointer `Q` returned in its return slot is range-checked
-(`RcSegment mem P Q`). The AIR justifies this only for the top-level entry function, and only when
-the runner/OS/bootloader passes the builtin segment base as `P` and binds `Q` to the public
-`stop_ptr`; a non-entry function, or a run without that binding, is not covered. -/
+`2^64`, and the pointer `Q` returned in its return slot satisfies `RcSegment mem P Q`: `P ≤ Q`,
+`Q < 2^64`, and every cell of `[P, Q)` is below `2^128`. The AIR justifies this only for a function
+the runner, bootloader or Starknet OS calls: either `P` is the segment base and `Q` is bound to the
+public `stop_ptr`, or the OS checks `P ≤ Q` and chains `Q` to `stop_ptr` (the module docstring).
+Any other instantiation is not covered. -/
 def RcAir (p : Sierra) (f : SFunc) (mem : Memory) (s₀ t : Registers) : Prop :=
   ∀ cell q, rcAbi p f = some (cell, q) → ∃ P : Felt, cell.read mem s₀ = some P ∧ P.val < 2 ^ 64 ∧
     ∀ Q : Felt, CellRef.read mem t ⟨.ap, -(q : Int)⟩ = some Q → RcSegment mem P.val Q.val

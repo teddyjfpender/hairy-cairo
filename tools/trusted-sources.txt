@@ -43,15 +43,18 @@ checker/HairyCairoChecker/SierraCasm Automatic AutomaticByte AutomaticOutcome Au
 # Trusted assumption (not a module), opt-in policy air.range_check, DEFAULT OFF
 # (tools/trust-policy.json declares it and enables nothing). Three premises of
 # HairyCairoChecker.V1.check_rc (SierraCasm/RcSound.lean), counted together:
-#  1. The AIR range-check builtin contract HairyCairoChecker.V1.RcAir. A run of
-#     function f receives a pointer P < 2^64 in its RangeCheck parameter cell
-#     and every cell from P up to the pointer returned in its RangeCheck return
-#     slot (both named by V1.rcAbi) holds a value below 2^128 (Refine.RcSegment).
-#     The AIR justifies this ONLY for the top-level entry function of the
-#     execution, and only when the runner, Starknet OS or bootloader passes the
-#     range-check segment base as P and ties the returned RC pointer to the
-#     public stop_ptr. Instantiating RcAir for a non-entry function, or without
-#     that binding, is not covered by the AIR and not by this assumption.
+#  1. The AIR range-check builtin contract HairyCairoChecker.V1.RcAir, on the
+#     cells named by V1.rcAbi. A run of function f receives a pointer P < 2^64
+#     in its RangeCheck parameter cell. The pointer Q in its RangeCheck return
+#     slot satisfies P <= Q and Q < 2^64. Every cell of [P, Q) holds a value
+#     below 2^128 (Refine.RcSegment: le, bound, valid). All four are assumed.
+#     The AIR justifies this ONLY for a function that the runner, bootloader or
+#     Starknet OS calls: (a) the top-level entry function, when P is the
+#     range-check segment base and Q is tied to the public stop_ptr, or (b) a
+#     contract entry point with a mid-segment P, when the OS meets the
+#     conditions O1-O6 of docs/spec/02-trust-base.md (PENDING HUMAN REVIEW).
+#     Any other instantiation is not covered by the AIR and not by this
+#     assumption.
 #  2. Run length N < 2^64 steps (check_rc hN). Justification: the proved trace
 #     is bounded by the proof system's maximum trace length, far below 2^64.
 #  3. Code placement base + |bytecode| + 2^32 < 2^64 (check_rc hbase): the

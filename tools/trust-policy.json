@@ -3,7 +3,7 @@
   "note": "Declares the opt-in trusted contracts. Nothing here is enabled; the release gate counts a contract row only under --assume (HC_ASSUME).",
   "enabled": [],
   "modules": {
-    "checker/HairyCairoChecker/SierraCasm/RcSound.lean": "bdaa494a3286993033fc964015029c0ca9c49351b315e27b7565b9280ede9e06"
+    "checker/HairyCairoChecker/SierraCasm/RcSound.lean": "86137fc5085bb3c8d0324ea4d4c3347187262595db1a61e4c4a2318e0ad095dc"
   },
   "contracts": [
     {
@@ -16,7 +16,10 @@
         "range_check"
       ],
       "premises": [
-        "HairyCairoChecker.V1.RcAir instantiated only for the top-level entry function, with the runner/OS/bootloader passing the range-check segment base and binding the returned RangeCheck pointer to the public stop_ptr",
+        "RcAir pointer: the RangeCheck parameter cell of the entry function holds a pointer P < 2^64",
+        "RcAir order and address: the pointer Q read from the RangeCheck return slot satisfies P <= Q < 2^64 (RcSegment.le, RcSegment.bound)",
+        "RcAir values: every cell of [P, Q) holds a value below 2^128 (RcSegment.valid)",
+        "HairyCairoChecker.V1.RcAir instantiated only for a function called by the runner, bootloader or Starknet OS: either P is the range-check segment base and Q is bound to the public stop_ptr, or P is mid-segment and the OS meets the conditions O1-O6 in docs/spec/02-trust-base.md (pending human review)",
         "run length N < 2^64 (check_rc hN)",
         "code placement base + |bytecode| + 2^32 < 2^64 (check_rc hbase)",
         "does not cover the runner's return word: an artifact with a runtime_return row (range_segment.runtime_return.required) also needs starknet_os.program_tail"

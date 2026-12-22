@@ -521,7 +521,8 @@ def rcSegmentB (p : Sierra) (c : Casm) (cert : Cert) (md : Meta) (envs : Array (
 
 /-- **The checker.** The glue checks, then the entry table, then, for a `complete` certificate,
 the soundness kernel with calls and deferred checks (`kernelC`, `check_sound`), and also the
-call-free kernel (`kernel`, `check_sound_callFree`) for call-free programs. -/
+call-free kernel (`kernel`, `check_sound_callFree`) for call-free programs. The range-check segment
+verdict never affects acceptance: it is evaluated only when a receipt reads `Report.rcSegment`. -/
 def check (p : Sierra) (c : Casm) (cert : Cert) (md : Meta := {}) : Except String Report := do
   let r ← checkGlue p c cert md
   -- M1-5: every entry the certificate gives is its function's entry statement's pc; a complete
@@ -538,7 +539,7 @@ def check (p : Sierra) (c : Casm) (cert : Cert) (md : Meta := {}) : Except Strin
       throw "OBL-SOUND: the soundness kernel (calls) rejects the annotation the glue accepted"
     unless decide (r.uses = obligationsFor p c cert md r.envs) do
       throw "OBL-SOUND: proof obligations disagree with the kernel annotation"
-    pure { r with kernel := true, rcSegment := rcSegmentB p c cert md r.envs r.rcTail }
+    pure { r with kernel := true, rcSegmentCheck := .mk fun _ => rcSegmentB p c cert md r.envs r.rcTail }
   else pure r
 
 /-! ## The kernel is sound -/

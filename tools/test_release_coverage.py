@@ -288,7 +288,7 @@ class Qualification(unittest.TestCase):
         self.assertEqual(declared[gate.auto.RANGE_POLICY],
                          ({"range_check"}, gate.auto.RANGE_SEGMENT["theorem"], gate.auto.RANGE_SEGMENT["assumption"]))
         entry = next(c for c in policy["contracts"] if c["id"] == gate.auto.RANGE_POLICY)
-        self.assertEqual(len(entry["premises"]), 4)
+        self.assertEqual(len(entry["premises"]), 7)
         self.assertEqual(declared[gate.auto.RANGE_TAIL_POLICY],
                          ({"range_check"}, gate.auto.RANGE_SEGMENT["theorem"], gate.auto.RANGE_RETURN["assumption"]))
         # The default selection (no --assume, no HC_ASSUME) is empty, and only declared ids are accepted.
