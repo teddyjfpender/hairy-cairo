@@ -535,6 +535,8 @@ inductive Analysis where
   | semantic
   /-- Exact return families on an explicit counter domain. -/
   | funded
+  /-- Safety and typed returns, without existence or uniqueness. -/
+  | safe
   /-- Diagnose specialization coverage for the standalone proofs. -/
   | operations
   /-- Measure the executable range-check plan. Discharges nothing. -/
@@ -605,7 +607,7 @@ def checkV1 (sierra casm cert : System.FilePath) (meta? : Option System.FilePath
       let actions ← Gas.amountRows p (fun _ => pure 0)
       unless md.usages.all (fun (i, _) => (actions.lookup i).isSome) do
         throw "OBL-META-BIND: builtin counts at a non-gas statement"
-    if analysis == .semantic || analysis == .funded then
+    if analysis == .semantic || analysis == .funded || analysis == .safe then
       let original : PLift (p = parsed) ← if stock : (compact || arithmetic) = true then
         throw "OBL-SEMANTIC-PROFILE: expected stock code"
       else pure ⟨ite_eq_right stock⟩
@@ -635,6 +637,22 @@ def checkV1 (sierra casm cert : System.FilePath) (meta? : Option System.FilePath
             ("domain", .str "HairyCairoChecker.V1.Funded.Checked.entries_exact"),
             ("theorem", .str "HairyCairoChecker.V1.Funded.Checked.sound"),
             ("budget", .str "HairyCairoChecker.V1.Funded.Checked.funded"),
+            ("casm", .str "conditional-on-Automatic.Run"), ("machine_existence", .bool false),
+            ("source_preservation", .bool false), ("production", .bool false)])).compress
+        if analysis == .safe then
+          if trials.isSome then throw "OBL-AUTO-SAFE: unexpected trial batch"
+          let r ← V1.AutomaticSafe.check p c t md
+          unless t.complete && r.kernel && r.uncertified.isEmpty do
+            throw "OBL-COMPLETE: safe typing receipt requires complete kernel acceptance"
+          return (Json.mkObj (fields ++ [
+            ("format", .str "hc-check/safe-typing/v1"), ("upstream", .str t.upstream.marker),
+            ("backend", receiptJson sdigest cbytes tbytes metaFile costFile r false false),
+            ("scope", .str "all-functions"), ("functions", .num p.funcs.length),
+            ("statements", .num p.stmts.size), ("exactness", .str V1.AutomaticSafe.label),
+            ("return_exists", .bool false), ("return_unique", .bool false),
+            ("opaque_types", .str "cell-count-only"),
+            ("theorem", .str (toString ``V1.AutomaticSafe.sound)),
+            ("casm_theorem", .str (toString ``V1.AutomaticSafe.machine)),
             ("casm", .str "conditional-on-Automatic.Run"), ("machine_existence", .bool false),
             ("source_preservation", .bool false), ("production", .bool false)])).compress
         let program := p
@@ -684,6 +702,7 @@ def checkV1 (sierra casm cert : System.FilePath) (meta? : Option System.FilePath
             [("route",.str "lir-sierra"), ("lir_sha256", .str lh),
              ("lir_certificate_sha256",.str (Sha256.hexDigest wb)),
              ("composition",.str (if analysis == .funded then "HairyCairoChecker.V1.Funded.Checked.placed"
+                else if analysis == .safe then toString ``V1.AutomaticSafe.placed
                 else "HairyCairoChecker.V1.Semantic.Accepted.placed"))]
         throw "OBL-SEMANTIC-PROFILE: expected matching metered LIR and native CASM"
     let (r, verified) ← if analysis == .operations then do
@@ -899,6 +918,7 @@ def main (args : List String) : IO UInt32 := do
         | hc-check sierra-hash <source> <candidate> <cert> \
         | hc-check sierra-traces <source> <candidate> <cert> \
         | hc-check sierra-casm-funded <sierra> <casm> <cert> [--lir <lir> <lir-cert>] --meta <m> --costs <c> --json \
+        | hc-check sierra-casm-safe <sierra> <casm> <cert> [--lir <lir> <lir-cert>] --meta <m> --costs <c> --json \
         | hc-check sierra-casm-semantic <sierra> <casm> <cert> [--lir <lir> <lir-cert>] [--runs <batch>] --meta <m> --costs <c> --json \
         | hc-check sierra-casm-typed <sierra> <casm> <cert> [--meta <m> --costs <c> | --no-gas] --json \
         | hc-check sierra-casm-outcomes <sierra> <casm> <cert> [--meta <m> --costs <c> | --no-gas] --json \
@@ -980,6 +1000,7 @@ def main (args : List String) : IO UInt32 := do
       | .ok summary => IO.println s!"{cert}: {summary}"; return 0
       | .error reason => IO.eprintln s!"{cert}: rejected: {reason}"; return 1
     | "sierra-casm-funded" :: s :: c :: t :: rest
+    | "sierra-casm-safe" :: s :: c :: t :: rest
     | "sierra-casm-semantic" :: s :: c :: t :: rest =>
       let (placed,options) := match rest with
         | "--lir" :: l :: k :: tail => (some (l,k), tail)
@@ -989,7 +1010,10 @@ def main (args : List String) : IO UInt32 := do
         | _ => (none,options)
       let ["--meta",m,"--costs",k,"--json"] := flags
         | throw (IO.userError "expected [--lir lir cert] [--runs batch] --meta meta --costs costs --json")
-      let policy := if args.head? == some "sierra-casm-funded" then Analysis.funded else Analysis.semantic
+      let policy := match args.head? with
+        | some "sierra-casm-funded" => Analysis.funded
+        | some "sierra-casm-safe" => Analysis.safe
+        | _ => Analysis.semantic
       match ← checkV1 s c t (some m) (some k) false true true false false policy placed runs with
       | .ok result => IO.println result; return 0
       | .error reason => IO.eprintln s!"{t}: rejected: {reason}"; return 1

@@ -620,9 +620,54 @@ states the weaker contract that a relational mode must meet:
 - `SafeTypedReturns.of_total` shows that the deterministic contract
   implies the relational one.
 
-The checker does not construct these derivations yet, so they discharge no
-rows. The opt-in gate policies are listed in
-[the trust base](02-trust-base.md#opt-in-weaker-typing-contracts).
+The checker constructs this contract for whole programs, as the next section
+describes. It discharges no rows in the release gate. The opt-in gate policies
+are listed in [the trust base](02-trust-base.md#opt-in-weaker-typing-contracts).
+
+### Safe typed returns
+
+```sh
+hc-check sierra-casm-safe program.sierra.json program.casm.json cert.json \
+  [--lir program.lir.json lir-cert.json] --meta meta.json --costs costs.json --json
+```
+
+This is the weakest of three semantic levels. Its receipt has format
+`hc-check/safe-typing/v1` and `exactness=safe-typed-returns`. For every declared
+function, every admissible input and every heap, it proves two facts:
+
+- No reached invocation is ill-typed.
+- Every return has the declared shapes.
+
+It does not prove that a return exists, or that it is unique. A program that
+never returns has this level. The receipt states `return_exists: false` and
+`return_unique: false`.
+
+A *shape* describes one value. A scalar has its range. A struct is a pair of
+shapes, and an enum is a choice of variants with padding. An array, box,
+nullable, dictionary or circuit record has only a cell count, because its
+relation does not say what the memory holds. The receipt states this as
+`opaque_types: "cell-count-only"`. A value read back through `unbox` has raw
+cells, so it cannot be used where a range is required.
+
+A gas counter has a *slack*: the amount by which it stays below the bound of
+its activation. A withdrawal adds slack and a refund uses it. A call must leave
+the slack that its callee expects. This bounds every counter below `2^128`
+without a termination measure, for initial counters up to `2^127`.
+
+An untrusted search proposes one row of shapes for each statement.
+[The checker](../../checker/HairyCairoChecker/SierraCasm/AutomaticSafe.lean)
+then checks each row against its successors, and each function against its
+signature. [`Consistent.sound`](../../spec/HairyCairoSpec/Refine/AutomaticSafe.lean)
+turns a consistent table into `SafeTypedReturns`.
+[The rules](../../spec/HairyCairoSpec/Refine/AutomaticSafeRules.lean) cover
+arrays, boxes, nullables, snapshots, enums, panics, dictionaries and circuits.
+`drop` and `dup` recheck the type's flags only for types that the deterministic
+checker also knows. For other types they rely on the backend check.
+
+`tools/safe_coverage.py` checks the receipts on both routes. It keeps them apart
+from the two stronger levels, and it fails if a reviewed program is lost.
+[What the other programs need](semantic-needs.md#safe-typed-returns) lists the
+blockers.
 
 ## Byte arithmetic with a bitwise segment
 

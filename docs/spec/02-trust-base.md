@@ -56,7 +56,7 @@ A run that passes only because of a policy still exits nonzero.
 | Policy | Contract read | Discharges | Status |
 |--------|---------------|------------|--------|
 | `typed-family` (`exactness=exact-up-to-allocation`) | The `exactness` field of the all-functions semantic receipt, on both routes. | "incomplete typing" for programs on the outcome floor, and for a typed program whose native route is only exact up to allocation | Adopted as opt-in, off by default |
-| relational (`safe-typed-returns`) | `SafeTypedReturns` in [AutomaticRelational.lean](../../spec/HairyCairoSpec/Refine/AutomaticRelational.lean): no ill-typed invocation, and every return meets its summary. It promises no return and no uniqueness. | Nothing yet | Specification only. The checker does not apply it, and there is no gate flag. |
+| relational (`safe-typed-returns`) | `SafeTypedReturns` in [AutomaticRelational.lean](../../spec/HairyCairoSpec/Refine/AutomaticRelational.lean): no ill-typed invocation, and every return meets its summary. It promises no return and no uniqueness. | Nothing | Applied by `hc-check sierra-casm-safe`, with its own receipt format `hc-check/safe-typing/v1`. There is no gate flag, and the gate does not read this receipt. Arrays, boxes, dictionaries and circuit records claim only a cell count. |
 
 A policy reads a receipt; it never creates one.
 `SafeTypedReturns.of_total` shows that the deterministic contract implies

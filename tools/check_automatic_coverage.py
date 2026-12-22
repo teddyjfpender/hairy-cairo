@@ -31,6 +31,7 @@ sys.path.insert(0, str(ROOT / "tools"))
 import check_math_coverage as math  # noqa: E402
 import outcome_image  # noqa: E402
 import semantic_coverage as semantic  # noqa: E402
+import safe_coverage as safe  # noqa: E402
 import typed_runs  # noqa: E402
 import native_outcomes  # noqa: E402
 import entry_coverage  # noqa: E402
@@ -1484,6 +1485,7 @@ def measure(checker, oracle, version, base, scratch, case, *, vm_runs=None, nati
     ensure(cert["scope"] == ("partial" if unproved else "complete"), f"{case}: scope mismatch")
     args = (si, files["casm"], files["certificate"], "--meta", files["meta"], "--costs", files["costs"])
     row["semantics"] = {"reference": semantic_attempt(checker, version, case, files)}
+    row["safe_typing"] = {"reference": safe.attempt(checker, files)}
     row["operations"] = {}
     hashes = other = None
     if native:
@@ -1492,6 +1494,10 @@ def measure(checker, oracle, version, base, scratch, case, *, vm_runs=None, nati
             version, case, base / case / "program.cairo", nw, checker, oracle, native)
         row["operations"]["native"] = sites
         row["semantics"]["native"] = outcome
+        row["safe_typing"]["native"] = safe.attempt(checker, {
+            "sierra": nw / "program.sierra.json", "casm": nw / "program.casm.json", "certificate": nw / "cert.json",
+            "meta": nw / "meta.json", "costs": nw / "costs.json", "lir": nw / "lir.json",
+            "lir_certificate": nw / "lir-cert.json"}, native=True)
         row["native_lir"] = replay
         row["native_sierra"] = (nw / "program.sierra.json").read_bytes().decode("utf-8")
     typed = run(checker, "sierra-casm-typed", *args, "--json")
@@ -1830,7 +1836,8 @@ def profile(checker, version, base, oracle, jobs, native=None, record=False):
                       for r in rows if "reason" in r)
     outcomes = [r for r in rows if "outcome_proof" in r]
     ensure({r["case"] for r in outcomes} == set(OUTCOME_FLOOR), f"{version}: outcome policy changed")
-    summary = {"programs": len(rows), "semantics": semantics, **buckets, "functions": sum(r["functions"] for r in rows),
+    summary = {"programs": len(rows), "semantics": semantics,
+               "safe_typing": safe.verify(version, rows, native is not None), **buckets, "functions": sum(r["functions"] for r in rows),
                "statements": sum(r["statements"] for r in rows),
                "typed_executions": sampled, "entry_runs": executions,
                "funded": funded, "charged_executions": charged, "network_executions": network,

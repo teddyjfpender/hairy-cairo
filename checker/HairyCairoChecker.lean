@@ -31,6 +31,7 @@ import HairyCairoChecker.Trust.Host
 import HairyCairoChecker.Trust.HostTests
 import HairyCairoChecker.SierraCasm.OutcomeRun
 import HairyCairoChecker.SierraCasm.Semantic
+import HairyCairoChecker.SierraCasm.AutomaticSafe
 import HairyCairoChecker.SierraCasm.TypedRuns
 import HairyCairoChecker.SierraCasm.EntryRuns
 import HairyCairoChecker.SierraCasm.Area

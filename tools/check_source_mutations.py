@@ -58,6 +58,8 @@ INVERSE = BASE / "Refine/AutomaticInverse.lean"
 BOOK = BASE / "Refine/AutomaticBook.lean"
 BOOK_CALLS = BASE / "Refine/AutomaticBookCalls.lean"
 BOOK_MOVES = BASE / "Refine/AutomaticBookMoves.lean"
+SAFE = BASE / "Refine/AutomaticSafe.lean"
+SAFE_RULES = BASE / "Refine/AutomaticSafeRules.lean"
 BYTE = BASE / "Refine/AutomaticByte.lean"
 SIGNED = BASE / "Refine/AutomaticSigned.lean"
 MIX_MATH = BASE / "Math/SignedMix.lean"
@@ -243,6 +245,8 @@ open HairyCairoSpec.Source.Addition
     BOOK: "",
     BOOK_CALLS: "",
     BOOK_MOVES: "",
+    SAFE: "",
+    SAFE_RULES: "",
     BYTE: "",
     SIGNED: "",
     MIX_BODY: "",
@@ -807,6 +811,20 @@ MUTANTS = [
     (BOOK_MOVES, "Moves.raise", "(fit : limit ≤ top + 1)", "(fit : limit ≤ top + 2)"),
     (BOOK_MOVES, "Moves.lowerInterval", "(enough : d.val ≤ lo)", "(enough : d.val ≤ lo + 1)"),
     (BOOK_MOVES, "Moves.raiseInterval", "(enough : hi + d.val ≤ top)", "(enough : hi ≤ top)"),
+    (SAFE, "Shape.covers_valid", "decide (b ≤ a)", "decide (a ≤ b)"),
+    (SAFE, "Shape.free_valid", "| .field | .rc | .handle _ | .hole => true", "| .field | .rc | .handle _ | .hole | .bit => true"),
+    (SAFE, "passes_valid", "decide (c + d ≤ a)", "decide (c ≤ a)"),
+    (SAFE, "keeps_le", "| .gas a => decide (d ≤ a)", "| .gas a => decide (a ≤ d)"),
+    (SAFE, "lift_valid", "| .gas a => .gas (a + d)", "| .gas a => .gas (a + d + 1)"),
+    (SAFE_RULES, "withdraw", "[[.cells 1, .gas (a + k)], [.cells 1, .gas a]]", "[[.cells 1, .gas (a + k)], [.cells 1, .gas (a + k)]]"),
+    (SAFE_RULES, "popFront", "[[2, 1], if consume then [] else [2]]", "[if consume then [] else [2], [2, 1]]"),
+    (SAFE_RULES, "length", "arrayLength k) := counted _ [2] [[1]]", "arrayLength k) := counted _ [2] [[2]]"),
+    (SAFE_RULES, "unboxed", "counted _ [1] [[k]]", "counted _ [1] [[k + 1]]"),
+    (SAFE_RULES, "squash", "[[1, 1, 1, 2]]", "[[1, 1, 1, 1]]"),
+    (SAFE_RULES, "choose", "|| k == j", "|| true"),
+    (SAFE_RULES, "two_selects", "size [a, b] := by", "size [b, a] := by"),
+    (SAFE_RULES, "Shape.accepts_valid", "s == k && q == pad &&", "s == k &&"),
+    (SAFE_RULES, "indexes_small", "decide (hi < count)", "decide (hi ≤ count)"),
     (OUTCOME_MATCH, "FailurePath.dropSaved", "(fun _ => dropValue) [z]", "(fun _ => dropValue) [bad]"),
     (OUTCOME_MATCH, "ResultMatch.success", "[(i+1,[good]),(j,[bad])]", "[(i+1,[bad]),(j,[good])]"),
     (OUTCOME_MATCH, "ResultMatch.failure", "enumMatch2 (max w 2) w 2", "enumMatch2 (max w 2) w 1"),
@@ -1155,7 +1173,9 @@ PROOFS = {
           "fillSlot", "Rule.step",
           "Funded.spend", "Funded.lower", "Moves.withdraw", "Body.redeposit", "Sig.enter", "Bodies.cons",
           "ends_errorCells", "Handles.append", "Moves.lower", "Moves.raise", "Moves.lowerInterval",
-          "Moves.raiseInterval",
+          "Moves.raiseInterval", "Shape.covers_valid", "Shape.free_valid", "passes_valid", "keeps_le",
+          "lift_valid", "withdraw", "popFront", "length", "unboxed", "squash", "two_selects",
+          "Shape.accepts_valid", "indexes_small",
           "valid"}
 
 

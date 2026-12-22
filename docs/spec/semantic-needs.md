@@ -17,6 +17,9 @@ programs on both routes: amm_swap, closures, felt_div, loop_break, loop_sum,
 mutual_recursion, recursion_fib, u16_math and u256_divmod. Each of the other 61
 programs still has another rule missing. The ranking below is the baseline.
 
+A weaker level now covers eight of those 61. [Its section](#safe-typed-returns)
+lists what the last 53 programs need, most common first.
+
 The list is a diagnostic, not a proof. A program with nothing missing can still
 be refused by the traversal, for example for a result layout. Two entries stand
 for more than one rule:
@@ -179,6 +182,99 @@ native row need the same rules on both routes.
 | uint_narrow | none | `u16_bitwise` |
 | unreachable_branch | none | `unsafe_panic` |
 
+## Safe typed returns
+
+[Safe typed returns](automatic-typing.md#safe-typed-returns) is the weakest
+level. It proves 47 of the 100 programs, the same ones on both routes. Eight of
+them have neither stronger level: bytes31_ops, debug_branch, felt_compare,
+panic_message, range_iterator, range_signed, uint_narrow and
+unreachable_branch. The other 53 programs have no proved semantic typing.
+
+This level has rules for most of the libfuncs listed above. What stops the 53
+programs is mostly a relation that returns cells without a range. The survey
+assumes the declared types for five groups of such results. It then withdraws
+one assumption at a time. A group blocks a program when the program fails without
+that assumption and with all the others. Both routes have the same blockers.
+The assumptions exist only in the survey, and `sierra-casm-safe` never uses them.
+
+| Blocker | Programs | Only blocker | Reason | Needs another track |
+|---|---|---|---|---|
+| memory contents | 23 | 10: array_ops, enum_payloads, erc20_supply_u256, generics_traits, insertion_sort, nested_arrays, nullable_box, option_result, snapshots_bytes31, span_slice | `unbox` and dictionary reads return cells without a type. The relation must say what a box, an array or a dictionary holds. | Yes: array, box and dictionary contents |
+| price table | 14 | 5: gas_with_builtins, hash_mix, merkle_claim, pedersen_hash, poseidon_hash | `withdraw_gas`, `redeposit_gas` and `get_unspent_gas` read builtin prices from the heap. The heap must hold the metered price table. | Yes: builtin and heap contract |
+| builtin contract | 14 | 6: bitwise_ops, circuit_failure, circuit_inverse, circuit_modmul, circuit_shared, u8_math | `bitwise`, `uN_bitwise`, `u128_byte_reverse` and `get_circuit_output` have ranged outputs only if the builtin segment is correct. | Yes: builtin contract |
+| array length | 9 | 3: forward_snapshots, multicall_calldata, serde_roundtrip | `array_len` returns an address difference, and no relation bounds it by `u32`. | Yes: array layout and allocation bound |
+| squash refund | 7 | 1: dict_felt | `felt252_dict_squash` returns more gas than it receives. The refund must be bounded by the accesses that were paid for. | Yes: dictionary squash. `spec/HairyCairoSpec/Gas/Squash` has a bound, but composition does not use it |
+
+The five assumptions together finish 37 of the 53 programs. The other 16 also
+reach a libfunc without a rule:
+
+| Missing rule | Programs | Needs another track |
+|---|---|---|
+| System calls and storage addresses | 10: keccak_u256, sha256_words, sha512_block, sn_calls, sn_cheatcode, sn_events, sn_exec_info, sn_secp256k1, sn_secp256r1, sn_storage | Yes: a handler contract. The storage address libfuncs and the SHA state handles also need a declared shape here |
+| Boxed enums, `multi_pop` and guarantees | 3: blake_guarantees, boxed_enum_gas, boxes_spans | Yes for the boxed selector and for pointer order. `u128_to_u32_guarantees` needs a domain for guarantee values |
+| Elliptic curve points | 2: ec_ops, ec_points | In part: an on-curve domain is missing here, and `ec_state_try_finalize_nz` also needs heap cells |
+| QM31 | 1: qm31_ops | No: only a packed QM31 domain and its rules are missing |
+
+A path behind a missing rule is not visited, so the list for these 16 programs
+can be incomplete. *No rule* names the refusals that remain with all five
+assumptions.
+
+| Program | Blockers | No rule |
+|---|---|---|
+| account_multisig | memory contents, squash refund, price table | none |
+| array_ops | memory contents | none |
+| bitwise_ops | builtin contract | none |
+| bitwise_u256 | builtin contract, price table | none |
+| blake_blocks | memory contents, builtin contract | none |
+| blake_guarantees | memory contents, builtin contract | `u128_to_u32_guarantees` |
+| boxed_enum_gas | none | `enum_boxed_match`, `gas_reserve_create` |
+| boxes_spans | memory contents | `array_snapshot_multi_pop_back` |
+| byte_array | memory contents, array length | none |
+| circuit_failure | builtin contract | none |
+| circuit_inverse | builtin contract | none |
+| circuit_modmul | builtin contract | none |
+| circuit_shared | builtin contract | none |
+| dict_entries | array length, squash refund | none |
+| dict_entry | memory contents, squash refund | none |
+| dict_felt | squash refund | none |
+| ec_ops | none | `ec_point_try_new_nz` |
+| ec_points | none | `ec_point_from_x_nz` |
+| enum_payloads | memory contents | none |
+| erc20_allowance | memory contents, squash refund, price table | none |
+| erc20_event_serde | memory contents, array length | none |
+| erc20_supply_u256 | memory contents | none |
+| erc20_transfer | memory contents, squash refund | none |
+| forward_snapshots | array length | none |
+| gas_with_builtins | price table | none |
+| generics_traits | memory contents | none |
+| hash_mix | price table | none |
+| insertion_sort | memory contents | none |
+| keccak_u256 | memory contents, array length, builtin contract, price table | `keccak_syscall` |
+| merkle_claim | price table | none |
+| multicall_calldata | array length | none |
+| nested_arrays | memory contents | none |
+| nullable_box | memory contents | none |
+| option_result | memory contents | none |
+| pedersen_hash | price table | none |
+| poseidon_hash | price table | none |
+| qm31_ops | none | `qm31_const`, `unsupported parameter or return type` |
+| serde_roundtrip | array length | none |
+| sha256_words | array length, builtin contract | `undefined call operand`, `unsupported parameter or return type` |
+| sha512_block | memory contents, array length, builtin contract | `undefined call operand`, `unsupported parameter or return type` |
+| shifts_pow2 | builtin contract, price table | none |
+| sn_calls | price table | `call_contract_syscall`, `deploy_syscall`, `get_class_hash_at_syscall`, `library_call_syscall`, `meta_tx_v0_syscall`, `replace_class_syscall` |
+| sn_cheatcode | none | `get_execution_info_v3_syscall` |
+| sn_events | none | `emit_event_syscall`, `send_message_to_l1_syscall` |
+| sn_exec_info | none | `get_block_hash_syscall`, `get_execution_info_syscall`, `get_execution_info_v2_syscall`, `get_execution_info_v3_syscall` |
+| sn_secp256k1 | none | `secp256k1_new_syscall` |
+| sn_secp256r1 | none | `secp256r1_new_syscall` |
+| sn_storage | price table | `storage_base_address_const`, `storage_base_address_from_felt252`, `storage_write_syscall` |
+| snapshots_bytes31 | memory contents | none |
+| span_slice | memory contents | none |
+| tx_nonce_hash | memory contents, squash refund, price table | none |
+| u256_checked_math | memory contents, builtin contract, price table | none |
+| u8_math | builtin contract | none |
+
 ## Reproduce
 
 ```sh
@@ -192,3 +288,12 @@ python3 tools/semantic_needs.py table --before before.jsonl --after after.jsonl 
 The survey reads the rules of the checked-out revision. The baseline predates
 `slotType`, `stepFor` and `inverseStep`, so `before.jsonl` came from the same
 survey with those three lookups removed from `tools/semantic_needs.lean`.
+
+The blockers of safe typed returns come from the same artifacts:
+
+```sh
+python3 tools/semantic_needs.py survey --safe --corpus build/targets/2.22.0/corpus --work WORK \
+  --oracle rs/target/release/hc-oracle --rust rs/target/release/hc --hs HC_HS \
+  --checker checker/.lake/build/bin/hc-check > safe.jsonl
+python3 tools/semantic_needs.py blockers --survey safe.jsonl
+```

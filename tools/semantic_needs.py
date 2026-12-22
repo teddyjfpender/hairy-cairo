@@ -4,13 +4,16 @@
 `survey` prepares metered artifacts in a scratch directory and asks the
 checker's own domain and rule functions about every type, signature and
 statement (tools/semantic_needs.lean). `table` compares two surveys and prints
-Markdown. Both are diagnostics: neither accepts a program.
+Markdown. `survey --safe` and `blockers` do the same for safe typed returns
+(tools/safe_blockers.lean). All are diagnostics: none accepts a program.
 """
 import argparse
+from collections import Counter
 from concurrent.futures import ThreadPoolExecutor
 import json
 import os
 from pathlib import Path
+import re
 import subprocess
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -47,8 +50,9 @@ def survey(options):
     cases = sorted(p.name for p in corpus.iterdir() if (p / "program.sierra.json").exists())
     with ThreadPoolExecutor(options.jobs) as pool:
         pairs = [x for xs in pool.map(lambda c: prepare(c, corpus, work, options), cases) for x in xs]
+    tool = "safe_blockers" if options.safe else "semantic_needs"
     print(run([os.getenv("LAKE", "lake"), "env", "lean", "-DwarningAsError=true", "--run",
-               "../tools/semantic_needs.lean", *pairs], cwd=ROOT / "checker"), end="")
+               f"../tools/{tool}.lean", *pairs], cwd=ROOT / "checker"), end="")
 
 
 def read(path):
@@ -101,18 +105,45 @@ def table(options):
             print(f"| {label} | {names(before[key] - after[key])} | {names(after[key])} |")
 
 
+def blockers(options):
+    """Rank what each program without safe typed returns still needs. The routes must agree."""
+    found = {}
+    for line in options.survey.read_text().splitlines():
+        row = json.loads(line)
+        parts = Path(row["dir"]).parts
+        native = parts[-1] == "native"
+        missing = {re.search(r"no typing rule for (\w+)", x)[1] if "no typing rule" in x
+                   else re.sub(r"^.*statement \d+: ", "", x) for x in row["rest"]}
+        found.setdefault(parts[-2] if native else parts[-1], {})[ROUTES[native]] = (
+            row["safe"], tuple(row["needs"]), tuple(sorted(missing)))
+    if any(set(x) != set(ROUTES) or len(set(x.values())) != 1 for x in found.values()):
+        raise SystemExit("the routes have different blockers")
+    rows = {case: x["reference"][1:] for case, x in sorted(found.items()) if not x["reference"][0]}
+    count = Counter(need for needs, _ in rows.values() for need in needs)
+    print("| Blocker | Programs | Only blocker |\n|---|---|---|")
+    for need, total in count.most_common():
+        alone = [c for c, (needs, rest) in rows.items() if needs == (need,) and not rest]
+        print(f"| {need} | {total} | {len(alone)}: {', '.join(alone) or 'none'} |")
+    print("\n| Program | Blockers | No rule |\n|---|---|---|")
+    for case, (needs, rest) in rows.items():
+        print(f"| {case} | {', '.join(needs) or 'none'} | {names(rest)} |")
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     commands = parser.add_subparsers(dest="command", required=True)
     first = commands.add_parser("survey")
     for name in ("corpus", "work", "oracle", "rust", "hs", "checker"):
         first.add_argument("--" + name, type=lambda x: Path(x).resolve(), required=True)
+    first.add_argument("--safe", action="store_true", help="survey safe typed returns")
     first.add_argument("--jobs", type=int, default=int(os.getenv("HC_CHECK_JOBS", "2")))
     second = commands.add_parser("table")
     for name in ("before", "after", "report"):
         second.add_argument("--" + name, type=Path, required=True)
+    third = commands.add_parser("blockers")
+    third.add_argument("--survey", type=Path, required=True)
     options = parser.parse_args()
-    {"survey": survey, "table": table}[options.command](options)
+    {"survey": survey, "table": table, "blockers": blockers}[options.command](options)
 
 
 if __name__ == "__main__":
