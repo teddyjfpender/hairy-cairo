@@ -130,6 +130,9 @@ When the felt reader refuses a unit, `Metered.select` tries the integer reader
   compares the evaluator with compiled Sierra, including the unsigned
   operations, and checks the reader's refusals.
 
+[The integer source core](source-integer-core.md) lists each refusal with its reason,
+and what a larger fragment needs from typing and ownership.
+
 `i128_ops` and `sint_ops` are registered on 2.22.0 only. In `sint_ops` the four
 comparison entries are the `pair` shape at i8 to i64, `conv` is the `sums` shape
 with 16 branch combinations, and `main` is a closed caller of 14 calls.
@@ -137,8 +140,9 @@ with 16 branch combinations, and `main` is a closed caller of 14 calls.
 ## Panic and u256 programs: not yet provable
 
 No source proof covers a panicking or u256 program. A paired proof needs the
-whole-program Sierra typing first, and `Automatic.outputDomains` has no
-domain for `PanicResult`. Panic outcome typing is being built on
+whole-program Sierra typing first. `Automatic.outputDomains` describes
+`PanicResult` in its success form only, and has no domain for the
+`(Panic, Array<felt252>)` result of a panic helper. Panic outcome typing is being built on
 `codex/whole-program-typing` and is not duplicated here.
 `tools/check_derived.py` checks that two panic forms are refused with
 `OBL-AUTO-TYPE ... callee return type` on both routes of both releases:
