@@ -3,7 +3,7 @@
   "note": "Declares the opt-in trusted contracts of every branch and how each is qualified (issue #44). Nothing here is enabled; the release gate counts a contract row only under --assume ID[,ID] / --assume-all (HC_ASSUME) or a named --view. Validated by tools/trust_policy.py.",
   "enabled": [],
   "modules": {
-    "checker/HairyCairoChecker/SierraCasm/RcSound.lean": "b1db2ec3ed33ff9e3f52df3408e5cc37c4588909c441ed03ee83324df7eae6b0",
+    "checker/HairyCairoChecker/SierraCasm/RcSound.lean": "b5b85570659d835ef300ef7289005fe45346ab1de3eccec11f8432a003c9a881",
     "spec/HairyCairoSpec/Gas/Arena.lean": "3b0598e8f39338be8d656f4f433d9d71db7abf9e2cd6e981a4fd33f07920fe91",
     "spec/HairyCairoSpec/Gas/Host.lean": "0667332c1cceed646957a7b8c02c08cb430bed969d01aa0bc9a09b54a3d8a5bc",
     "spec/HairyCairoSpec/Trust/Allocator.lean": "55fcb4ed1c4f2cd9f57355e78b620c24b4ac3366f27139af71df4b1096ee506d",
@@ -486,7 +486,7 @@
         "external_squash"
       ],
       "premises": [
-        "at each logged felt252_dict_squash, the range-check, arena, input and output pointers are below 2^64, the input is the arena slot whose index the squash stored, and no other nonempty slot ends at the squashed pointer unless that slot is empty (SquashRuntime); the range-check interval stays in scope range_check"
+        "at each logged felt252_dict_squash, the range-check, arena, input and output pointers are below 2^64, the input is the arena slot whose index the squash stored, and no other nonempty slot ends at the squashed pointer unless that slot is empty (SquashRuntime); the range-check interval is not stated and has no other row, so the release gate keeps external_squash open under every policy"
       ],
       "route": "none",
       "production": true,

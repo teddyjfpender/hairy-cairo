@@ -13,6 +13,11 @@ whose program passes the proved check `rcValidB` (`checked`; see
 range-check segment check (`segment`: `rcSegmentB`, `Report.rcSegment`, consumed
 by `V1.check_rc`), and the statements that fail `rcValidB`.
 
+For every site whose range-check count depends on the path (`path_sites`), it decodes the
+emitted bytecode here, without the checker's instruction list, and collects the cells
+`[[pointer] + j]` each path asserts on. They must be exactly the cells the plan says the path
+relies on, and none may lie past the pointer the path hands on (`path_table`).
+
 Usage: python3 -I tools/measure_rc_plan.py VERSION CORPUS ORACLE CHECKER OUT
        [--hs HC_HS --rust HC] [--gaps GAPS.txt] [--jobs N]
 """
@@ -31,6 +36,71 @@ def run(*argv, env=None):
     return subprocess.run([str(a) for a in argv], text=True, capture_output=True, timeout=600, env=env)
 
 
+PRIME = 2**251 + 17 * 2**192 + 1
+
+
+def decode(word):
+    """The operand offsets and flag bits of one Cairo instruction word."""
+    dst, op0, op1 = (((word >> shift) & 0xFFFF) - 2**15 for shift in (0, 16, 32))
+    return dst, op0, op1, word >> 48
+
+
+def path_cells(code, register, offset, k):
+    """Per exit word offset: the range-check cells every path to it asserts on.
+
+    Walks the raw words of one fragment. Cells are named in the entry frame, the
+    count starts at the pointer `[register + offset] + k`, and the compiler's trap
+    `[a] = [a] + n` ends a path. Anything else that is not straight-line code or
+    a forward immediate jump is an error.
+    """
+    exits = {}
+    work = [(0, 0, frozenset())]
+    while work:
+        pc, ap, used = work.pop()
+        if pc >= len(code):
+            exits.setdefault(pc, set()).add(used)
+            continue
+        dst, op0, op1, flags = decode(code[pc])
+        bit = [(flags >> i) & 1 for i in range(16)]
+        immediate = code[pc + 1] if bit[2] else None
+        size = 1 + bit[2]
+        base0 = ("fp", op0) if bit[1] else ("ap", op0 + ap)
+        based = ("fp", dst) if bit[0] else ("ap", dst + ap)
+        if bit[12] or bit[13] or bit[7] or bit[15] or (bit[10] and immediate is None):
+            raise ValueError("unsupported instruction")
+        if not (bit[2] or bit[3] or bit[4]) and base0 == (register, offset):
+            used = used | {op1 - k}
+        after = ap + bit[11] + (immediate if bit[10] else 0)
+        if bit[8] or bit[9]:
+            if immediate is None or not 0 < immediate < 2**32:
+                raise ValueError("unsupported jump")
+            work.append((pc + immediate, after, used))
+        if not bit[8]:
+            trap = bit[14] and bit[5] and immediate and based == base0
+            if not trap:
+                work.append((pc + size, after, used))
+    return exits
+
+
+def path_evidence(casm, report):
+    """Compare the checker's per-path counts with the emitted words; return the table rows."""
+    words = [int(w, 0) if isinstance(w, str) else w for w in json.loads(casm.read_bytes())["bytecode"]]
+    rows = []
+    for statement, generic, pc, size, register, offset, k, exits in report["path_sites"]:
+        found = path_cells(words[pc:pc + size], register, offset, k)
+        relied = {}
+        for exit_, uses, moved in exits:
+            relied.setdefault(exit_, set()).add(uses)
+            if moved is None or uses > moved:
+                raise ValueError(f"statement {statement} relies on {uses} cells, hands on {moved}")
+            rows.append((generic, uses, moved))
+        actual = {exit_: {len(used) for used in paths} for exit_, paths in found.items()}
+        if any(used != frozenset(range(len(used))) for paths in found.values() for used in paths) \
+                or actual != relied:
+            raise ValueError(f"statement {statement} {generic}: plan {relied}, bytecode {found}")
+    return rows
+
+
 def plan(checker, files):
     proc = run(checker, "sierra-casm-rc-plan", files["sierra"], files["casm"], files["certificate"],
                "--meta", files["meta"], "--costs", files["costs"], "--json")
@@ -39,6 +109,7 @@ def plan(checker, files):
     report = json.loads(proc.stdout)
     if report.get("format") != "hc-check/rc-plan/v0" or report.get("discharges") is not False:
         raise ValueError("unexpected rc-plan report")
+    report["path_rows"] = path_evidence(files["casm"], report)
     return report
 
 
@@ -130,7 +201,13 @@ def main():
     cases = sorted(p.name for p in args.corpus.iterdir() if (p / "program.sierra.json").exists())
     with ThreadPoolExecutor(args.jobs) as pool:
         plans = dict(pool.map(lambda case: measure(args, case), cases))
-    summary = {"version": args.version, "production": False, "discharges": False, "plans": plans}
+    table = {route: Counter(f"{generic}: relies {uses}, hands on {moved}" for routes in plans.values()
+                            for generic, uses, moved in routes.get(route, {}).get("path_rows", []))
+             for route in ("reference", "native")}
+    for route, rows in table.items():
+        print(route, json.dumps(dict(sorted(rows.items())), indent=1))
+    summary = {"version": args.version, "production": False, "discharges": False, "plans": plans,
+               "path_table": {route: dict(sorted(rows.items())) for route, rows in table.items()}}
     if args.gaps:
         summary["split"] = split(args.version, plans, args.gaps.read_text().splitlines())
         print(json.dumps(summary["split"], indent=1))

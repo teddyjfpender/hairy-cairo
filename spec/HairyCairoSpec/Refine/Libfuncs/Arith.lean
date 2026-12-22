@@ -235,7 +235,7 @@ theorem downcastImpl_sound {F Tb : Nat} (hF : F ≤ 2 ^ 128) (hT : Tb < 2 ^ 128)
   obtain ⟨_, _, hpre, hxlt⟩ := hs.typed
   simp only [List.cons.injEq, and_true, List.reverse_nil] at hpre
   obtain ⟨rfl, rfl⟩ := hpre
-  have hrcv := hs.rc rc k rfl p hp
+  have hrcv : RcValid mem p (k + 1) := hs.rc rc k rfl p hp
   have hP := two_pow_251_lt_PRIME
   have hpc := hs.pcBound
   -- The code.
@@ -279,7 +279,7 @@ theorem downcastImpl_sound {F Tb : Nat} (hF : F ≤ 2 ^ 128) (hT : Tb < 2 ^ 128)
     rw [rdAp mem _ _ _ (-1) (s.ap + 1) (by simp [incApBy]; omega), hw0] at hw'
     obtain rfl := Option.some.inj hw'
     have hwr := read_rc (s := s) (d := 2) (by simp [incApBy]) (by rfl) hp hrw
-    have hwlt : w.val < 2 ^ 128 := hrcv k (by dsimp only; omega) w hwr
+    have hwlt : w.val < 2 ^ 128 := hrcv k (by omega) w hwr
     -- The jump.
     have eJ : Registers.afterAsserts ⟨s.pc + 2, s.ap + 1, s.fp⟩ (downcastFail rc k v Tb) =
         ⟨s.pc + 2 + 3, s.ap + 2, s.fp⟩ := by
@@ -335,7 +335,7 @@ theorem downcastImpl_sound {F Tb : Nat} (hF : F ≤ 2 ^ 128) (hT : Tb < 2 ^ 128)
     rw [rdAp mem _ _ _ (-1) (s.ap + 1) (by simp [incApBy]; omega), hz0] at hz'
     obtain rfl := Option.some.inj hz'
     have hzr := read_rc (s := s) (d := 2) (by simp [incApBy]) (by rfl) hp hrz
-    have hzlt : z.val < 2 ^ 128 := hrcv k (by dsimp only; omega) z hzr
+    have hzlt : z.val < 2 ^ 128 := hrcv k (by omega) z hzr
     have hcodeOk : codeSize (downcastOk rc k v Tb) = 3 := rfl
     have hpcE : (Registers.afterAsserts ⟨s.pc + 7, s.ap + 1, s.fp⟩ (downcastOk rc k v Tb)).pc =
         s.pc + 10 := by rw [Registers.afterAsserts_pc, hcodeOk]

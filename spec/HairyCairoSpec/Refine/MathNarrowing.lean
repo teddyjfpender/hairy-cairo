@@ -150,6 +150,7 @@ theorem selector {a : Choice} {c : Compiled} {T : Int} {rc : Option (CellRef × 
     unfold Choice.build
     have check : ((q.code T).all Instr.valid && codeSize (q.code T) < 2^32) = true := valid
     rw [ite_eq_left check]
+    rfl
   have observes : watched.Implements selected [] := by
     apply Choice.sound (sem := fun _ => selected) same
     intro m u vs _ _ f read

@@ -428,7 +428,7 @@ one of the range sites authorized by the source proof, and conversely. -/
 theorem Checked.range_sites (b : Checked v bytes p c t md) (i : Nat) :
     let r := report b.kind b.binding
     (i, ProofScope.range_check) ∈ b.kind.required (Route.of c) ↔ i < p.stmts.size ∧
-      ∃ comp, compAt p c t md r.envs i = some comp ∧ 0 < comp.rcUses := by
+      ∃ comp, compAt p c t md r.envs i = some comp ∧ 0 < comp.rcUses.upper := by
   obtain ⟨ok,full⟩ := checkComplete_ok b.accepted
   simpa only [b.complete.2.2.2] using check_range_site ok full i
 

@@ -951,7 +951,7 @@ def checkGlue (p : Sierra) (c : Casm) (cert : Cert) (md : Meta := {}) : Except S
               report := report.record i .runtime_return
           if let some scope := ProofScope.classify impl then
             report := report.record i scope
-          if comp.rcUses > 0 then
+          if comp.rcUses.upper > 0 then
             report := report.record i .range_check
       -- Layout: fallthrough is adjacent; certified code fills the statement.
       unless next == cs.pc + size do

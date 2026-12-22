@@ -1492,20 +1492,23 @@ class Qualification(unittest.TestCase):
                 with self.assertRaises((ValueError, TypeError, KeyError)):
                     gate.auto.inspect_contracts(uses, bad)
         dictionary = lambda route: f"2.22.0/dict_entry/{route}: unproved external_dictionary at statements 3"
+        squash = lambda route: f"2.22.0/dict_entry/{route}: unproved external_squash at statements 4"
         for route in ("reference", "native"):
             report_ = dict(rows=[None] * 8, obligations=deepcopy(uses), discharges=[],
                            contract_discharges=good)
             off = gate.premise_gaps("2.22.0", "dict_entry", route, report_, False)
             self.assertEqual(len(off), 6, "runtime rows never count with the policy off")
-            # The dictionary line has no row and stays open under every policy.
-            self.assertEqual(gate.premise_gaps("2.22.0", "dict_entry", route, report_, False,
-                                               frozenset(cited)), [dictionary(route)])
+            # The dictionary line has no row and stays open under every policy. So does the squash
+            # line: its row leaves the squash's range-check interval unreported, whatever else is assumed.
+            for policy in (frozenset(cited), frozenset(gate.auto.trust_policy())):
+                self.assertEqual(gate.premise_gaps("2.22.0", "dict_entry", route, report_, False, policy),
+                                 [dictionary(route), squash(route)])
             # One allocation without a row keeps the whole arena line.
             partial = dict(report_, contract_discharges=[r for r in good if r[0] != 2])
             self.assertEqual(gate.premise_gaps("2.22.0", "dict_entry", route, partial, False,
                                                frozenset(cited)),
                              [f"2.22.0/dict_entry/{route}: unproved external_arena at statements 1,2",
-                              dictionary(route)])
+                              dictionary(route), squash(route)])
 
     def test_word_settlement_closes_only_under_the_returned_block(self):
         site = [1, "u128_to_u32_guarantees", "hc-math/word-witness/v1"]

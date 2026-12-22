@@ -9,16 +9,18 @@ pointer the program received and `stop` the pointer it returned. `RcSegment mem 
 states exactly that, together with the bound on real addresses.
 
 Each libfunc that reads range-checked cells assumes `RcHyp` at its entry: the cells
-`[P, P + k + rcUses)` behind its pointer argument `P` are checked. This file reduces those
+`[P, P + k + n)` behind its pointer argument `P` are checked, where `n = rcUses.eval` counts the
+cells the path taken from that entry relies on. This file reduces those
 per-site premises to the single segment premise:
 
 * `RcSegment.rcHyp`: one site's `RcHyp` from the segment, when the site's window lies inside it;
 * `RcChain lo a sites b`: the value-free shape of a whole execution's use of the pointer. The
   pointer moves monotonically from `a` to `b`, and each site's window
   `[base, base + need)` starts at or above the floor `lo` and ends by the pointer after the
-  site's advance (`need ≤ k + advance`). A branch whose advance is smaller than the libfunc's
-  declared `rcUses` cannot be a chain step, which is why the uneven-branch builders must be
-  covered per branch;
+  site's advance (`need ≤ k + advance`). A path that relies on a cell past the pointer it hands
+  on cannot be a chain step (`RcChain.not_short`): nothing would oblige the builtin to have
+  checked that cell. Branches that advance by different amounts are covered because the need is
+  counted per path (`RcUses`);
 * `RcChain.append` and `RcChain.call`: chains compose across sequencing, and across a call and
   its return (the callee's chain is spliced between the caller's halves). Branches need no
   rule: each executed path is one chain;
@@ -62,11 +64,11 @@ theorem window (seg : RcSegment mem start stop) {p : Felt} {n : Nat} (h₁ : sta
   fun j hj v hv => seg.valid (p.val + j) (by omega) (by omega) v hv
 
 /-- **One site.** A libfunc whose pointer argument reads `P`, with `k` cells already consumed
-and `rcUses` more to read, has its range-check premise when `[P, P + k + rcUses)` lies inside
-the segment. -/
+and `c.rcUses.eval mem s` more relied on by the path from `s`, has its range-check premise when
+that window lies inside the segment. -/
 theorem rcHyp (seg : RcSegment mem start stop) {s : Registers} {c : Compiled} {cell : CellRef}
     {k : Nat} {P : Felt} (hb : c.rcBase = some (cell, k)) (hr : cell.read mem s = some P)
-    (lo : start ≤ P.val) (hi : P.val + k + c.rcUses ≤ stop) : RcHyp mem s c := by
+    (lo : start ≤ P.val) (hi : P.val + k + c.rcUses.eval mem s ≤ stop) : RcHyp mem s c := by
   intro cell' k' hb' p hp
   rw [hb] at hb'
   cases hb'
@@ -95,7 +97,7 @@ end RcSegment
 structure RcSite where
   /-- The pointer value the site reads through. -/
   base : Nat
-  /-- How many cells from `base` it relies on (`k + rcUses`). -/
+  /-- How many cells from `base` the executed path relies on (`k + rcUses.eval`). -/
   need : Nat
   deriving DecidableEq, Repr
 
@@ -153,8 +155,8 @@ theorem within {a b : Nat} {xs : List RcSite} (h : RcChain lo a xs b) {x : RcSit
     · exact ih hx
 
 /-- **One libfunc step.** A site with pointer `P`, already consumed offset `k`, current
-pointer `P + k` and a branch advance `u` no smaller than the declared `rcUses` is a chain step.
-This is the per-branch uniformity condition (`u ≥ rcUses`). -/
+pointer `P + k` and a branch advance `u` no smaller than the cells that branch relies on is a
+chain step. This is the per-branch usage law (`u ≥ uses`). -/
 theorem invoke {b : Nat} {xs : List RcSite} {P k uses u : Nat} (hlo : lo ≤ P) (hu : uses ≤ u)
     (rest : RcChain lo (P + k + u) xs b) : RcChain lo (P + k) (⟨P, k + uses⟩ :: xs) b :=
   .site P (k + uses) u hlo (by omega) (by omega) rest
@@ -188,7 +190,7 @@ theorem valid_of_chain (seg : RcSegment mem start stop) {a b : Nat} {xs : List R
 theorem rcHyp_of_chain (seg : RcSegment mem start stop) {a b : Nat} {xs : List RcSite}
     (h : RcChain start a xs b) (hb : b ≤ stop) {s : Registers} {c : Compiled} {cell : CellRef}
     {k : Nat} {P : Felt} (hc : c.rcBase = some (cell, k)) (hr : cell.read mem s = some P)
-    (hx : (⟨P.val, k + c.rcUses⟩ : RcSite) ∈ xs) : RcHyp mem s c := by
+    (hx : (⟨P.val, k + c.rcUses.eval mem s⟩ : RcSite) ∈ xs) : RcHyp mem s c := by
   have ⟨h₁, h₂⟩ := h.within hx
   exact seg.rcHyp hc hr h₁ (by simp only at h₂; omega)
 

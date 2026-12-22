@@ -104,7 +104,7 @@ theorem check_sound_typed_segment {p : Sierra} {c : Casm} {cert : Cert} {md : Me
   obtain ⟨hcheck, hcomplete⟩ := checkComplete_ok accepted
   exact check_sound_typed p c cert md r accepted f e hfe args hsizes mem base s₀ t N hload (by omega)
     htotal hpc₀ hap₀ hparams enabled hrun hfinal htfp hap
-    (check_rc hcheck hcomplete hseg hfe hload hbase hpc₀ hap₀ hrun hfinal htfp hap hN hair) τ initial
+    (check_rc hcheck hcomplete hseg hfe hload hbase htotal hpc₀ hap₀ hrun hfinal htfp hap hN hair) τ initial
 
 /-- `check_sound_core` with the range-check premise discharged by `check_rc`. -/
 theorem check_sound_core_segment {p : Sierra} {c : Casm} {cert : Cert} {md : Meta} {r : Report}
@@ -125,7 +125,7 @@ theorem check_sound_core_segment {p : Sierra} {c : Casm} {cert : Cert} {md : Met
   obtain ⟨hcheck, hcomplete⟩ := checkComplete_ok accepted
   exact check_sound_core p c cert md r accepted f e hfe args hsizes mem base s₀ t N hload (by omega)
     htotal hpc₀ hap₀ hparams enabled hrun hfinal htfp hap
-    (check_rc hcheck hcomplete hseg hfe hload hbase hpc₀ hap₀ hrun hfinal htfp hap hN hair)
+    (check_rc hcheck hcomplete hseg hfe hload hbase htotal hpc₀ hap₀ hrun hfinal htfp hap hN hair)
     env source lower
 
 end HairyCairoChecker.V1

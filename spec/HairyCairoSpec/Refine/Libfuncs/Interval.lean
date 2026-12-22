@@ -154,14 +154,18 @@ def narrowChecks (rc : CellRef) (k : Nat) (a : CellRef) (shift len : Nat) : Chec
     [plus (tmp 1) a (.imm shift), atPtr (tmp 1) rc k, plus (tmp 2) a fix, atPtr (tmp 2) rc (k+1)]
 
 theorem narrow_bound {shift len : Nat} (hs : shift ≤ len) (hl : len ≤ 2 ^ 128)
-    (e : Entry mem s sem ins vs (some (rc, k)) 3)
+    (unsigned : shift = 0 → len < 2 ^ 128)
+    (e : Entry mem s sem ins vs (some (rc, k)) (narrowUses len))
     (hp : rc.read mem s = some p) (hv : a.read mem s = some v)
     (checks : (narrowChecks rc k a shift len).Holds mem s) :
     (v + Felt.ofInt shift).val < len := by
+  have one : 1 ≤ narrowUses len := by unfold narrowUses; split <;> omega
+  have two : len ≠ 2 ^ 128 → narrowUses len = 2 := fun ne => by simp only [narrowUses, ne, ite_false]
   unfold narrowChecks at checks
   split at checks
   · rename_i hz
     subst shift
+    have := two (Nat.ne_of_lt (unsigned rfl))
     obtain ⟨lo, add, hi, -⟩ := checks
     rw [show Felt.ofInt (0 : Nat) = 0 by decide, Fin.add_zero]
     exact shifted_bound hl (check_bound e hp lo hv) (check_bound e hp hi (read_plus add hv rfl))
@@ -169,7 +173,9 @@ theorem narrow_bound {shift len : Nat} (hs : shift ≤ len) (hl : len ≤ 2 ^ 12
   · rename_i full
     subst len
     exact check_bound e hp checks.2.1 (read_plus checks.1 hv rfl)
-  · obtain ⟨add₁, lo, add₂, hi, -⟩ := checks
+  · rename_i narrow
+    have := two narrow
+    obtain ⟨add₁, lo, add₂, hi, -⟩ := checks
     have h₁ := check_bound e hp lo (read_plus add₁ hv rfl)
     have h₂ := check_bound e hp hi (read_plus add₂ hv rfl)
     apply shifted_bound hl h₁
@@ -193,14 +199,15 @@ def narrowInterval (rc : CellRef) (k : Nat) (a : CellRef) (shift len : Nat) : Gu
     guard := tmp 6 }
 
 /-- Signed and unsigned field narrowing. Exclude unsigned 128-bit, which
-uses a separate split into two limbs. -/
+uses a separate split into two limbs. An accepted input checks and hands on
+`narrowUses len` cells, a rejected one three. -/
 def narrowIntervalImpl (shift len : Nat) (T : Int) (ins : List RefExpr) : Option Compiled :=
   match ins with
   | [r, ra] => do
     let (rc, k) ← r.asBuffer
     let a ← ra.asDeref
     if shift ≤ len ∧ len ≤ 2 ^ 128 ∧ (shift = 0 → len < 2 ^ 128) then
-      (narrowInterval rc k a shift len).build T (some (rc, k)) 3
+      (narrowInterval rc k a shift len).build T (some (rc, k)) (.test (tmp 0) 3 (narrowUses len))
     else none
   | _ => none
 
@@ -215,19 +222,21 @@ theorem narrowIntervalImpl_sound {shift len : Nat} {T : Int} {ins : List RefExpr
   split at h
   case isFalse => cases h
   rename_i limits
-  obtain ⟨hs, hl, -⟩ := limits
+  obtain ⟨hs, hl, unsigned⟩ := limits
   apply Guarded.sound (sem := fun _ => intoInterval shift len (narrowUses len) 3) h
   intro mem s vs e
   obtain ⟨p, vs, hp, h₁, rfl⟩ := inputBuffer hr e.inputs
   obtain ⟨x, vs, hx, h₂, rfl⟩ := inputCell ha h₁
   cases h₂
   constructor
-  · intro checks
+  · intro flag checks
+    rw [RcUses.eval_nonzero (cell := tmp 0) flag] at e
     refine ⟨[[p + Felt.ofInt k + Felt.ofNat' (narrowUses len)], [x]], ?_,
-      p + Felt.ofInt k, x, rfl, Or.inl ⟨rfl, rfl, narrow_bound hs hl e hp hx checks⟩⟩
+      p + Felt.ofInt k, x, rfl, Or.inl ⟨rfl, rfl, narrow_bound hs hl unsigned e hp hx checks⟩⟩
     simp [narrowInterval, evalRefs, eval_advance _ _ hp]
     simp [RefExpr.eval, CellExpr.eval, hx]
-  · intro checks _ _ nz
+  · intro flag checks _ _ nz
+    rw [RcUses.eval_zero (cell := tmp 0) flag] at e
     refine ⟨[[p + Felt.ofInt k + Felt.ofNat' 3]], ?_,
       p + Felt.ofInt k, x, rfl, Or.inr ⟨rfl, rfl, ?_⟩⟩
     · simp [narrowInterval, evalRefs, eval_advance _ _ hp]
@@ -241,7 +250,8 @@ open LocalWitness
 
 private def narrowCompiled (len : Nat) (shift : Nat := 0) : Compiled :=
   let g := narrowInterval ⟨.fp, 0⟩ 0 ⟨.fp, 1⟩ shift len
-  ⟨g.code 1000, [g.success, g.failure 1000], 3, some (⟨.fp, 0⟩, 0)⟩
+  ⟨g.code 1000, [g.success, g.failure 1000], .test (tmp 0) 3 (narrowUses len),
+    some (⟨.fp, 0⟩, 0)⟩
 
 private theorem narrowSize (len shift : Nat) :
     (narrowCompiled len shift).size = if shift = 0 then 22 else if len = 2^128 then 21 else 24 := by
@@ -256,7 +266,8 @@ private theorem narrowBuild {len shift : Nat}
     (limits : shift ≤ len ∧ len ≤ 2^128 ∧ (shift = 0 → len < 2^128)) :
     narrowIntervalImpl shift len 1000 unary = some (narrowCompiled len shift) := by
   change (if shift ≤ len ∧ len ≤ 2^128 ∧ (shift = 0 → len < 2^128) then
-    (narrowInterval ⟨.fp, 0⟩ 0 ⟨.fp, 1⟩ shift len).build 1000 (some (⟨.fp, 0⟩, 0)) 3
+    (narrowInterval ⟨.fp, 0⟩ 0 ⟨.fp, 1⟩ shift len).build 1000 (some (⟨.fp, 0⟩, 0))
+      (.test (tmp 0) 3 (narrowUses len))
     else none) = _
   rw [ite_eq_left limits]
   let g := narrowInterval ⟨.fp, 0⟩ 0 ⟨.fp, 1⟩ shift len

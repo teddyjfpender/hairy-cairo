@@ -842,7 +842,7 @@ canonical word relation.
 | Id | Scopes | Interface | Contract |
 |----|--------|-----------|----------|
 | `runtime.segment_arena` | `external_arena` | Segment arena at `felt252_dict_new` | At each logged allocation, the arena's counts and next info slot fit without wrapping, finalization does not exceed allocation, and a slot whose start a later slot shares is an empty segment (`ArenaFresh`, the lift of `ArenaContract`) |
-| `runtime.dict_squash` | `external_squash` | Runner pointers at `felt252_dict_squash` | At each logged squash, the range-check, arena, input and output pointers are below `2^64`, the input is the arena slot whose index the squash stored, and no other nonempty slot ends at the squashed pointer unless that slot is empty (`SquashRuntime`). The range-check interval stays in scope `range_check`, and squash gas, its refund and the counter bound belong to the gas branch |
+| `runtime.dict_squash` | `external_squash` | Runner pointers at `felt252_dict_squash` | At each logged squash, the range-check, arena, input and output pointers are below `2^64`, the input is the arena slot whose index the squash stored, and no other nonempty slot ends at the squashed pointer unless that slot is empty (`SquashRuntime`). The range-check interval is not stated here and has no `range_check` row, so the gate keeps the `external_squash` line open under every policy (below). Squash gas, its refund and the counter bound belong to the gas branch |
 | `runtime.builtin_costs` | `runtime_table` | Runner `BuiltinCosts` table | The runner stores the price pointer after its RET and every price slot is below `priceCap = 2^32` (`BuiltinCosts`), the same `price_cap` the gas branch checks entries against. Table contents beyond the bound, priced withdrawals and refunds are not stated |
 | `host.returned_block` | `deferred`, `external_boxed_guarantee` | Direct recipient of a returned word block | The recipient of the box a word-exporting entry returns checks its sixteen words below `2^32` (`ReturnedBlock`, `Boxed.Checked`). Callers inside the program discharge it from their BLAKE consumer. The release gate also closes that producer's `word settlement` line under this id only |
 
@@ -896,6 +896,67 @@ declared with the gas composition above, which composes with
 `starknet_os.syscall_io`), the
 squash gas loop, priced withdrawals and refunds, and the contents of the
 runtime price table beyond the bound in `runtime.builtin_costs`.
+
+### Range-check cells per path
+
+The builtin checks the cells below the pointer an execution returns and
+nothing above it. A branch that hands on fewer cells than another branch
+of the same libfunc therefore must not rely on the extra ones.
+`Compiled.rcUses` is a path-dependent count (`RcUses`): fixed, or selected
+by whether one entry-frame cell is zero. `RcHyp`, the premise of every
+libfunc refinement theorem, covers only the cells of the path the memory
+selects, so each theorem below is proved without the cells of the other
+arm. No assumption is added: the premise of `check_sound` became weaker.
+
+| Libfunc | Tested cell | Zero | Nonzero |
+|---|---|---|---|
+| `u128s_from_felt252` | `[ap + 0]` | 3 (split) | 1 (fits) |
+| `u8`, `u16`, `u32`, `u64`, `i8`, `i16`, `i32`, `i64` `_try_from_felt252` | `[ap + 0]` | 3 (rejected) | 2 (accepted) |
+| `i128_try_from_felt252` | `[ap + 0]` | 3 (rejected) | 1 (accepted) |
+| `downcast` from felt252 | `[ap + 0]` | 3 (rejected) | 2 (accepted) |
+| `downcast` with both bounds checked | `[ap + 0]` | 1 (rejected) | 2 (accepted) |
+| `i8` to `i64` `_overflowing_add_impl`, `_overflowing_sub_impl` | `[ap + 1]` | 1 (overflow) | 2 (in range) |
+| `u256_guarantee_inv_mod_n` | `[ap + 0]` | 9 (inverse) | 7 (no inverse) |
+| `ec_point_from_x_nz` | `[ap + 6]` | 3 (point) | 0 (no point) |
+
+In every row the count equals the advance of the pointer on that branch.
+The segment check does not trust the table. `exitsOf` walks the code and
+records the outcome of each conditional jump, `usesOn_sound` bounds the
+run's count by the count of its path, and `rcCarOk` refuses an exit whose
+pointer does not cover that count. An exit that does not settle the test
+counts the larger arm. The walk ends only at an assertion
+`[a] = [a] + n` with `n ≠ 0`, which no memory satisfies (`stuck_sound`).
+
+### Range-check cells of a dictionary squash
+
+`felt252_dict_squash` loops over the accesses of each key and recurses
+over the distinct keys, so its pointer advance and its `ap` change depend
+on the data. `exitsOf` refuses its code. The segment check follows it by a
+separate law in [`RcLoop.lean`](../../spec/HairyCairoSpec/Refine/RcLoop.lean).
+
+- `squashOf` compares the code, instruction by instruction, with the four
+  pushes and the checked 180-word body. The libfunc's name plays no part.
+- `squash_pointer` holds for every run through that code: it leaves at the
+  end of the code in the same frame, and the pointer in `[ap - 5]` has
+  advanced by at least two cells and by at most one per VM step. The proof
+  assumes no range check, no hint and nothing about the dictionary.
+- `rcSquashOk` requires the carrier to enter in the squash's own
+  range-check buffer and to leave in `[ap - 5]`. The next statement may
+  claim no `ap - fp` offset.
+
+The squash is not a range-check site: it has no `range_check` row, and the
+`external_squash` row stays open under every policy. That row covers its
+range checks together with the arena, address and gas conditions. The
+range checks it needs are those between the received and the returned
+pointer (`Conditions.valid`), so it relies on no cell past the pointer it
+hands on. `squash_checked` derives them from the segment, but no theorem
+yet applies it at each squash a run reaches. The row of
+`runtime.dict_squash` states only `SquashRuntime`, so it leaves these
+range checks out. The receipt still shows that row, but the release gate
+does not count it (`UNCOMPOSED` in `tools/check_release_coverage.py`).
+
+The proof reads the loops off the run, so `V1.check_rc` now takes memory
+to be total. `check_sound` already assumed this.
 
 ### Price authority
 

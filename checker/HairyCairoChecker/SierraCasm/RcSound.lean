@@ -35,7 +35,8 @@ is justified.
 *Companion premises of the same policy.* `check_rc` also assumes (`hN`) a run of fewer than
 `2^64` steps, justified by the prover's trace bound (a proved Cairo trace is far shorter than
 `2^64` steps), and (`hbase`) code loaded so that `base + |bytecode| + 2^32 < 2^64`, a placement
-fact the loader must supply. `tools/trusted-sources.txt`, `docs/spec/02-trust-base.md` and
+fact the loader must supply. It further takes memory to be total (`htotal`), which `check_sound`
+already assumes, so no theorem that uses `check_rc` gains a hypothesis. `tools/trusted-sources.txt`, `docs/spec/02-trust-base.md` and
 `tools/trust-policy.json` record all three; the release gate counts the rows they discharge only
 under `--assume air.range_check` (`HC_ASSUME`).
 -/
@@ -97,12 +98,14 @@ theorem check_entry_lt {p : Sierra} {c : Casm} {cert : Cert} {md : Meta} {r : Re
 certificate and its range-check segment check passed (`r.rcSegment`), then for every run from a
 function's entry (as `check_sound` takes it) of fewer than `2^64` steps, in code loaded at least
 `2^32` below `2^64`, the AIR builtin contract `RcAir` gives `RcHyp` at every invocation the run
-reaches: the `hrc` hypothesis of `check_sound`. -/
+reaches: the `hrc` hypothesis of `check_sound`. Memory is total, as `check_sound` already asks:
+the pointer law of a dictionary squash (`squash_pointer`) reads its loops off the run. -/
 theorem check_rc {p : Sierra} {c : Casm} {cert : Cert} {md : Meta} {r : Report}
     (hcheck : check p c cert md = .ok r) (hcomplete : cert.complete = true)
     (hseg : r.rcSegment = true) {f : SFunc} {e : Nat} (hfe : (f, some e) ∈ p.funcs.zip cert.entries)
     {mem : Memory} {base : Nat} {s₀ t : Registers} {N : Nat} {enabled : Bool}
     (hload : Loaded mem base c.bytecode.toList) (hbase : base + c.bytecode.size + 2 ^ 32 < 2 ^ 64)
+    (htotal : ∀ a, (mem a).isSome)
     (hpc₀ : s₀.pc = base + e) (hap₀ : s₀.ap = s₀.fp)
     (hrun : RunS mem ((annotOf p c cert md r.envs).Live mem enabled base s₀.fp) N s₀ t)
     (hfinal : (annotOf p c cert md r.envs).RetPc base t.pc) (htfp : t.fp = s₀.fp)
@@ -128,10 +131,10 @@ theorem check_rc {p : Sierra} {c : Casm} {cert : Cert} {md : Meta} {r : Report}
   have hstep : (N + 1) * rcStep ≤ (2 ^ 64 + 1) * rcStep := Nat.mul_le_mul_right _ (by omega)
   rcases hcar with hnone | ⟨cell, q, hsome, habi, hslot⟩
   · exact Annot.rc_of_none (A := annotOfF p c cert md r.envs (frmsOf p c cert md r.envs))
-      hv hR hbase' hload hap hentry hpc₀ hap₀ howner hoff₀ hrun hfinal htfp hnone (by omega)
+      hv hR hbase' hload htotal hap hentry hpc₀ hap₀ howner hoff₀ hrun hfinal htfp hnone (by omega)
   · obtain ⟨P, hP, hP64, hsegQ⟩ := hair cell q habi
     exact Annot.rc_of_segment (A := annotOfF p c cert md r.envs (frmsOf p c cert md r.envs))
-      hv hR hbase' hload hap hentry hpc₀ hap₀ howner hoff₀ hrun hfinal htfp hsome hP (by omega)
+      hv hR hbase' hload htotal hap hentry hpc₀ hap₀ howner hoff₀ hrun hfinal htfp hsome hP (by omega)
       (fun sl Q hsl hQ => by
         rw [hslot] at hsl
         cases hsl
@@ -163,7 +166,7 @@ theorem check_sound_rc : CheckSoundRc := by
     hpc₀ hap₀ hparams enabled hrun hfinal htfp hap hN hair
   exact check_sound p c cert md r hcheck hcomplete f e hfe args hsizes mem base s₀ t N hload
     (by omega) htotal hpc₀ hap₀ hparams enabled hrun hfinal htfp hap
-    (check_rc hcheck hcomplete hseg hfe hload hbase hpc₀ hap₀ hrun hfinal htfp hap hN hair)
+    (check_rc hcheck hcomplete hseg hfe hload hbase htotal hpc₀ hap₀ hrun hfinal htfp hap hN hair)
 
 /-- **The receipt's open range premises.** A complete acceptance leaves a `range_check` row in
 `Report.openUses` at statement `i` exactly when the range-check segment check failed and the
@@ -172,7 +175,7 @@ premise and no `range_check` row remains. -/
 theorem check_range_open {p : Sierra} {c : Casm} {cert : Cert} {md : Meta} {r : Report}
     (h : check p c cert md = .ok r) (full : cert.complete = true) (i : Nat) :
     (i, .range_check) ∈ r.openUses ↔ r.rcSegment = false ∧ i < p.stmts.size ∧
-      ∃ comp, compAt p c cert md r.envs i = some comp ∧ 0 < comp.rcUses := by
+      ∃ comp, compAt p c cert md r.envs i = some comp ∧ 0 < comp.rcUses.upper := by
   unfold Report.openUses
   cases hs : r.rcSegment with
   | true => simp

@@ -72,7 +72,7 @@ def ready (a : Decision) : Bool :=
     a.no.skip == 0 && a.last.skip == 0
 
 /-- Check the valid instruction forms and bound every internal relative jump. -/
-def build (a : Decision) (T : Int) (rc : Option (CellRef × Nat)) (uses : Nat) :
+def build (a : Decision) (T : Int) (rc : Option (CellRef × Nat)) (uses : RcUses) :
     Option Compiled :=
   if a.ready && (a.code T).all Instr.valid && codeSize (a.code T) < 2 ^ 32 then
     some ⟨a.code T, [a.success, a.failure T], uses, rc⟩
@@ -80,8 +80,8 @@ def build (a : Decision) (T : Int) (rc : Option (CellRef × Nat)) (uses : Nat) :
 
 /-- The two paths require only the equations of executed instructions. -/
 def Sound (a : Decision) (sem : HeapSem) (ins : List RefExpr)
-    (rc : Option (CellRef × Nat)) (uses : Nat) : Prop :=
-  ∀ mem s vs, Entry mem s (sem mem) ins vs rc uses → a.pre.Holds mem s →
+    (rc : Option (CellRef × Nat)) (uses : RcUses) : Prop :=
+  ∀ mem s vs, Entry mem s (sem mem) ins vs rc (uses.eval mem s) → a.pre.Holds mem s →
     ∀ z, a.flag.read mem s = some z →
       (z = 0 → a.yes.Holds mem s → a.last.Holds mem s → Result mem s (sem mem) 0 vs a.ok) ∧
       (z ≠ 0 → a.no.Holds mem s → Result mem s (sem mem) 1 vs a.fail)
@@ -93,7 +93,7 @@ theorem size (a : Decision) (T : Int) :
   rfl
 
 theorem sound {a : Decision} {T : Int} {sem : HeapSem} {ins : List RefExpr} {c : Compiled}
-    {rc : Option (CellRef × Nat)} {uses : Nat} (h : a.build T rc uses = some c)
+    {rc : Option (CellRef × Nat)} {uses : RcUses} (h : a.build T rc uses = some c)
     (proof : a.Sound sem ins rc uses) : c.ImplementsH sem ins := by
   unfold build at h
   split at h

@@ -179,13 +179,23 @@ def discharged_scopes(report):
     return {(i, scope) for i, scope, _ in report.get("discharges", [])}
 
 
+# Contracts whose row alone does not settle the obligation it names. The squash
+# result (Host.guarded_squash) also needs the range-check interval of the squash
+# (Squash.Checked). SquashRuntime leaves that to the range_check scope, but a
+# squash is no range_check site, so no other line reports it, and no theorem yet
+# derives it at a reached squash from V1.check_rc. The line stays open under
+# every policy until one does.
+UNCOMPOSED = frozenset({"runtime.dict_squash"})
+
+
 def contract_scopes(report, assumed):
     """Obligations closed by a contract row whose every id is assumed.
 
     Validated by auto.inspect_contracts. Rows count only under an explicit
-    opt-in policy; with the default empty policy this set is empty."""
+    opt-in policy; with the default empty policy this set is empty. A row that
+    rests on an UNCOMPOSED contract never closes its line."""
     return {(i, scope) for i, scope, ids in report.get("contract_discharges", [])
-            if ids and set(ids) <= assumed}
+            if ids and set(ids) <= assumed and not set(ids) & UNCOMPOSED}
 
 
 # Rows of the gas_metadata premise removed by a validated whole-program

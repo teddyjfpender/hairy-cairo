@@ -447,7 +447,7 @@ def obligationsAt (p : Sierra) (c : Casm) (cert : Cert) (md : Meta)
       (if op == .wordWitness && !pairedAt p md i then [ProofScope.external_boxed_guarantee] else []) ++
       (if op.helper.any (·.kind == .runtime) then [ProofScope.runtime_return] else []) ++
       (ProofScope.classify op).toList
-  fixed ++ if (compAt p c cert md envs i).any (fun comp => 0 < comp.rcUses)
+  fixed ++ if (compAt p c cert md envs i).any (fun comp => 0 < comp.rcUses.upper)
             then [.range_check] else []
 
 /-- Independent reconstruction from the kernel's annotation. -/
@@ -459,7 +459,7 @@ def obligationsFor (p : Sierra) (c : Casm) (cert : Cert) (md : Meta)
 theorem obligationsAt.range_iff {p : Sierra} {c : Casm} {cert : Cert} {md : Meta}
     {envs : Array (Option Env)} {i : Nat} :
     .range_check ∈ obligationsAt p c cert md envs i ↔
-      ∃ comp, compAt p c cert md envs i = some comp ∧ 0 < comp.rcUses := by
+      ∃ comp, compAt p c cert md envs i = some comp ∧ 0 < comp.rcUses.upper := by
   unfold obligationsAt
   cases instAt p c cert md i with
   | none => cases compAt p c cert md envs i <;> simp
@@ -702,7 +702,7 @@ theorem check_obligations_at {p : Sierra} {c : Casm} {cert : Cert} {md : Meta} {
 theorem check_range_site {p : Sierra} {c : Casm} {cert : Cert} {md : Meta} {r : Report}
     (h : check p c cert md = .ok r) (full : cert.complete = true) (i : Nat) :
     (i, .range_check) ∈ r.uses ↔ i < p.stmts.size ∧
-      ∃ comp, compAt p c cert md r.envs i = some comp ∧ 0 < comp.rcUses := by
+      ∃ comp, compAt p c cert md r.envs i = some comp ∧ 0 < comp.rcUses.upper := by
   rw [check_obligations h full, obligationsFor, ScopeUses.mem_collect,
     obligationsAt.range_iff]
 

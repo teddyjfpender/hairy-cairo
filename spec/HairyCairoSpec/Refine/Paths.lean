@@ -110,7 +110,7 @@ structure Entry (mem : Memory) (s : Registers) (sem : LibfuncSem) (ins : List Re
 
 theorem Compiled.Setting.entry {c : Compiled} {sem : LibfuncSem} {ins : List RefExpr}
     {mem : Memory} {s : Registers} {vs : List Value} (hs : c.Setting sem ins mem s vs) :
-    Entry mem s sem ins vs c.rcBase c.rcUses :=
+    Entry mem s sem ins vs c.rcBase (c.rcUses.eval mem s) :=
   ⟨hs.inputs, hs.typed, hs.rc, hs.total⟩
 
 /-- Existence of output values evaluated in the original frame. -/

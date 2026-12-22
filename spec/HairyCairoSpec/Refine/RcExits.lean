@@ -14,8 +14,10 @@ The walk follows only control flow it can decide from the code: straight-line in
 non-negative immediate `ap +=`, and forward relative jumps by an immediate (taken or not). It
 rejects calls, returns, absolute or computed jumps, and backward jumps, so every walk is finite
 and a run never revisits an offset. Assertions `[a] = [c]` and `[a] = [c] + n` record the fact
-that cell `a` holds `[c] + n` (in the entry's frame); memory is write-once, so a fact holds at
-every later state.
+that cell `a` holds `[c] + n` (in the entry's frame). A conditional jump records on each side
+whether the tested cell is zero, so an exit knows which arm it came through. The walk ends at an
+assertion `[a] = [a] + n` with `n ≠ 0` (the compiler's trap), which no run passes. Memory is
+write-once, so a fact holds at every later state.
 
 Run lemmas (`RunS.toRun`, `RunS.at_of_run`, `RunS.suffix`, `RunS.live_stop`, `RunS.on_terminal`) place every
 reachable state on the one terminal run, using determinism (`Casm/Deterministic.lean`).
@@ -132,19 +134,76 @@ theorem Felt.ofNat'_add (m n : Nat) : Felt.ofNat' (m + n) = Felt.ofNat' m + Felt
   apply Fin.ext
   rw [Felt.val_add, Felt.val_ofNat', Felt.val_ofNat', Felt.val_ofNat', Nat.add_mod]
 
-/-- A pointer fact in the entry's frame: cell `dst` holds `[src] + n`. -/
-abbrev ExitFact := CellRef × CellRef × Nat
+/-- What a path establishes about cells, named in the entry's frame. -/
+inductive ExitFact where
+  /-- Cell `dst` holds `[src] + n`. -/
+  | copy (dst src : CellRef) (n : Nat)
+  /-- A conditional jump found the cell zero, or nonzero. -/
+  | test (cell : CellRef) (zero : Bool)
+  deriving DecidableEq, Repr
 
 /-- What a fact says, at the entry registers `e`. -/
-def ExitFact.Holds (mem : Memory) (e : Registers) (f : ExitFact) : Prop :=
-  ∃ x, f.2.1.read mem e = some x ∧ f.1.read mem e = some (x + Felt.ofNat' f.2.2)
+def ExitFact.Holds (mem : Memory) (e : Registers) : ExitFact → Prop
+  | .copy dst src n => ∃ x, src.read mem e = some x ∧ dst.read mem e = some (x + Felt.ofNat' n)
+  | .test cell true => cell.read mem e = some 0
+  | .test cell false => cell.read mem e ≠ some 0
+
+/-- The source and offset a fact gives for cell `c`. -/
+def ExitFact.of (c : CellRef) : ExitFact → Option (CellRef × Nat)
+  | .copy dst src n => if dst == c then some (src, n) else none
+  | .test .. => none
+
+/-- The latest source and offset recorded for cell `c`. -/
+def copyOf (fs : List ExitFact) (c : CellRef) : Option (CellRef × Nat) := fs.findSome? (ExitFact.of c)
+
+theorem copyOf_mem {fs : List ExitFact} {c src : CellRef} {n : Nat}
+    (h : copyOf fs c = some (src, n)) : .copy c src n ∈ fs := by
+  obtain ⟨f, hf, hof⟩ := List.exists_of_findSome?_eq_some h
+  cases f with
+  | test => cases hof
+  | copy dst s m =>
+    simp only [ExitFact.of] at hof
+    split at hof
+    · rename_i he
+      cases hof
+      rw [← eq_of_beq he]
+      exact hf
+    · cases hof
+
+/-- The range-check cells a path with facts `fs` relies on. A path that does not settle the
+test counts the larger arm. -/
+def usesOn (fs : List ExitFact) : RcUses → Nat
+  | .fixed n => n
+  | .test cell z nz =>
+    if fs.contains (.test cell true) then z
+    else if fs.contains (.test cell false) then nz
+    else max z nz
+
+/-- **The usage law.** What the walk counts on a path is at least what the implementation
+relies on in the run that took it. -/
+theorem usesOn_sound {mem : Memory} {e : Registers} {fs : List ExitFact}
+    (hfs : ∀ f ∈ fs, f.Holds mem e) (u : RcUses) : u.eval mem e ≤ usesOn fs u := by
+  cases u with
+  | fixed => exact Nat.le_refl _
+  | test cell z nz =>
+    simp only [usesOn]
+    split
+    · rename_i h
+      have zero : cell.read mem e = some 0 := hfs (.test cell true) (List.contains_iff_mem.mp h)
+      exact Nat.le_of_eq (RcUses.eval_zero zero)
+    · split
+      · rename_i h
+        have nonzero : cell.read mem e ≠ some 0 :=
+          hfs (.test cell false) (List.contains_iff_mem.mp h)
+        exact Nat.le_of_eq (RcUses.eval_nonzero nonzero)
+      · exact RcUses.eval_le_upper _ _ _
 
 /-- Record that `dst` holds `[src] + n` (both at `ap` offset `d`), resolving `src` through an
 earlier fact so that a copy of a copy names the original cell. -/
 def addFact (d : Nat) (dst src : CellRef) (n : Nat) (fs : List ExitFact) : List ExitFact :=
-  match fs.find? (fun f => f.1 == toEntry d src) with
-  | some (_, s, m) => (toEntry d dst, s, m + n) :: fs
-  | none => (toEntry d dst, toEntry d src, n) :: fs
+  match copyOf fs (toEntry d src) with
+  | some (s, m) => .copy (toEntry d dst) s (m + n) :: fs
+  | none => .copy (toEntry d dst) (toEntry d src) n :: fs
 
 /-- The facts an assertion `[a] = r` adds. -/
 def assertFacts (d : Nat) (a : CellRef) (r : ResOperand) (fs : List ExitFact) : List ExitFact :=
@@ -158,20 +217,52 @@ def instrAt : List Instr → Nat → Option Instr
   | [], _ => none
   | i :: is, o => if o = 0 then some i else if o < i.size then none else instrAt is (o - i.size)
 
-/-- One instruction of the walk at offset `o`, `ap` offset `d` and facts `fs`: its successors,
-or `none` when the walk cannot follow it. -/
+/-- An assertion `[a] = [a] + n` with `n ≠ 0`, the trap the compiler places after a guarded
+exit. No memory satisfies it. -/
+def stuck (a : CellRef) : ResOperand → Bool
+  | .binOp .add c (.imm n) => c == a && Felt.ofInt n != 0
+  | _ => false
+
+theorem stuck_sound {mem : Memory} {x : Registers} {a : CellRef} {r : ResOperand}
+    (h : stuck a r = true) : ¬ ∃ v, a.read mem x = some v ∧ r.eval mem x = some v := by
+  unfold stuck at h
+  split at h
+  case h_2 => cases h
+  rename_i c n
+  simp only [Bool.and_eq_true, beq_iff_eq, bne_iff_ne, ne_eq] at h
+  obtain ⟨rfl, nz⟩ := h
+  rintro ⟨v, hv, hr⟩
+  simp only [ResOperand.eval, hv, DerefOrImm.eval, Option.bind_some, Option.map_some,
+    Option.some.injEq, Operation.apply] at hr
+  apply nz
+  have eq := congrArg Fin.val hr
+  have hvl := v.isLt
+  have hnl := (Felt.ofInt n).isLt
+  rw [Felt.val_add] at eq
+  apply Fin.ext
+  change (Felt.ofInt n).val = 0
+  generalize (Felt.ofInt n).val = m at eq hnl
+  generalize v.val = w at eq hvl
+  rw [PRIME_eq] at eq hvl hnl
+  omega
+
+/-- One instruction of the walk at offset `o`, `ap` offset `d` and facts `fs`: its successors
+(none at a trap no run passes), or `none` when the walk cannot follow it. -/
 def stepW (ins : Instr) (o d : Nat) (fs : List ExitFact) : Option (List (Nat × Nat × List ExitFact)) :=
   if ins.valid then
     match ins.body with
-    | .assertEq a r => some [(o + ins.size, d + incApBy ins.incAp, assertFacts d a r fs)]
+    | .assertEq a r =>
+      if stuck a r then some []
+      else some [(o + ins.size, d + incApBy ins.incAp, assertFacts d a r fs)]
     | .qm31 .. => some [(o + ins.size, d + incApBy ins.incAp, fs)]
     | .blake .. => some [(o + ins.size, d + incApBy ins.incAp, fs)]
     | .addAp (.imm v) => if 0 ≤ v ∧ v < 2 ^ 32 then some [(o + ins.size, d + v.toNat, fs)] else none
     | .jump (.imm v) true =>
       if 0 < v ∧ v < 2 ^ 32 then some [(o + v.toNat, d + incApBy ins.incAp, fs)] else none
-    | .jnz (.imm v) _ =>
+    | .jnz (.imm v) c =>
       if 0 < v ∧ v < 2 ^ 32 then
-        some [(o + ins.size, d + incApBy ins.incAp, fs), (o + v.toNat, d + incApBy ins.incAp, fs)]
+        some [(o + ins.size, d + incApBy ins.incAp, .test (toEntry d c) true :: fs),
+          (o + v.toNat, d + incApBy ins.incAp, .test (toEntry d c) false :: fs)]
       else none
     | _ => none
   else none
@@ -234,23 +325,18 @@ theorem addFact_holds {mem : Memory} {e x : Registers} {d : Nat} (hap : x.ap = e
   have hd := read_toEntry (mem := mem) hap hfp dst
   unfold addFact
   split
-  · rename_i c s m hfind
-    have hmem := List.mem_of_find?_eq_some hfind
-    have hc : c = toEntry d src := by
-      have := List.find?_some hfind; simpa using this
-    obtain ⟨y, hy, hcy⟩ := hfs _ hmem
-    simp only at hy hcy
-    rw [hc, hs, hsrc] at hcy
+  · rename_i s m hfind
+    obtain ⟨y, hy, hcy⟩ := hfs _ (copyOf_mem hfind)
+    rw [hs, hsrc] at hcy
     cases hcy
     intro f hf
     rcases List.mem_cons.mp hf with rfl | hf
     · refine ⟨y, hy, ?_⟩
-      simp only
       rw [hd, hdst, Felt.ofNat'_add, Felt.add_assoc']
     · exact hfs f hf
   · intro f hf
     rcases List.mem_cons.mp hf with rfl | hf
-    · exact ⟨v, by simp only; rw [hs, hsrc], by simp only; rw [hd, hdst]⟩
+    · exact ⟨v, by rw [hs, hsrc], by rw [hd, hdst]⟩
     · exact hfs f hf
 
 theorem assertFacts_holds {mem : Memory} {e x : Registers} {d : Nat} (hap : x.ap = e.ap + d)
@@ -306,8 +392,11 @@ theorem stepW_sound {mem : Memory} {ins : Instr} {o d pc0 : Nat} {fs : List Exit
   split at hw
   · rename_i a r hb
     rw [hb] at hsem
-    cases hw
     obtain ⟨ha, hypc, hyap, hyfp⟩ := hsem
+    split at hw
+    · rename_i trap
+      exact absurd ha (stuck_sound trap)
+    cases hw
     exact ⟨_, _, _, List.mem_singleton_self _, by omega, by omega, by omega, by omega,
       assertFacts_holds hap hfp hfs ha⟩
   · rename_i hb
@@ -351,17 +440,19 @@ theorem stepW_sound {mem : Memory} {ins : Instr} {o d pc0 : Nat} {fs : List Exit
     case isFalse => cases hw
     rename_i hvb
     cases hw
-    obtain ⟨xv, -, hz, hnz, hyap, hyfp⟩ := hsem
+    obtain ⟨xv, hxv, hz, hnz, hyap, hyfp⟩ := hsem
+    rw [← read_toEntry hap hfp] at hxv
     by_cases h0 : xv = 0
     · exact ⟨_, _, _, List.mem_cons_self .., by omega, by rw [hz h0]; omega, by omega, by omega,
-        hfs⟩
+        List.forall_mem_cons.mpr ⟨hxv.trans (congrArg some h0), hfs⟩⟩
     · obtain ⟨w, hw, hypc⟩ := hnz h0
       simp only [DerefOrImm.eval, Option.some.injEq] at hw
       subst hw
       have hlt : x.pc + v.toNat < PRIME := lt_prime_of_lt_64 (by omega)
       rw [Felt.val_ofInt_of_nonneg (by omega) (by rw [PRIME_eq]; omega), Nat.mod_eq_of_lt hlt] at hypc
       exact ⟨_, _, _, List.mem_cons_of_mem _ (List.mem_singleton_self _), by omega, by omega,
-        by omega, by omega, hfs⟩
+        by omega, by omega, List.forall_mem_cons.mpr
+          ⟨fun h => h0 (Option.some.inj (hxv.symm.trans h)), hfs⟩⟩
   · cases hw
 
 /-- **Exit soundness.** A run from a walked offset that stays in the code until it leaves leaves
