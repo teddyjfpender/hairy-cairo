@@ -13,6 +13,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 import check_automatic_coverage as auto  # noqa: E402
 import check_math_coverage as math  # noqa: E402
 import check_readiness as readiness  # noqa: E402
+import returned_calls  # noqa: E402
 
 
 def word_gaps(version, name, route, report, paired):
@@ -65,6 +66,7 @@ def operation_gaps(version, base, row, raw, rules, paired):
             raw = row["native_sierra"].encode("utf-8")
         backend = row["source_receipts"][route]["backend"] if paired else None
         _, missing = auto.inspect_operations(version, raw, reports[route], rules, backend)
+        returned_calls.check_typing(reports[route], row["semantics"][route])
         if route == "reference":
             auto.ensure(reports[route]["backend"]["casm_sha256"] == auto.digest(base / name / "program.casm.json"),
                         "operation report for wrong reference CASM")
@@ -188,6 +190,9 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("coverage", type=Path)
     parser.add_argument("checker", type=Path)
+    parser.add_argument("--show-returned-calls", action="store_true",
+                        help="also print what returned direct calls would close (docs/spec/call-sites.md). "
+                             "Off by default. It never changes the verdict or the open lines")
     args = parser.parse_args()
     catalog = json.loads(math.CATALOG.read_bytes())
     inventory = math.lean_inventory()
@@ -197,6 +202,8 @@ def main():
     coverage = json.loads(args.coverage.read_bytes())
     issues = gaps(coverage, catalog, evidence, args.checker, rules)
     issues.extend(replay_gaps(coverage, args.coverage.parent))
+    if args.show_returned_calls:
+        print(returned_calls.display(returned_calls.view(coverage, issues)))
     if issues:
         raise SystemExit("Open coverage obligations\n" + "\n".join(issues))
     print("Coverage preflight passed. Class-level preservation and release review remain separate.")

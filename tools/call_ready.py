@@ -17,6 +17,9 @@ its paired proof among the call-ready programs. Operation IDs and premise
 scopes count as one shared blocker each. That is a planning assumption: today
 the gate discharges indexed scopes only per program, through SOURCE_OBLIGATIONS.
 
+--show-returned-calls adds the frontier of the separate view in returned_calls.py.
+It is off by default and changes neither the list nor the generated document.
+
 This is a planning aid. It certifies nothing and does not change the gate.
 """
 import argparse
@@ -29,6 +32,7 @@ import sys
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import check_release_coverage as gate  # noqa: E402
+import returned_calls  # noqa: E402
 
 auto = gate.auto
 math = gate.math
@@ -290,7 +294,19 @@ def splice(text, section):
     return text[:text.index(BEGIN) + len(BEGIN)] + section + text[text.index(END):]
 
 
-def run(coverage_path, checker):
+def returned_view(coverage, lines):
+    """The weaker view of returned direct calls, with the frontier of its own open lines."""
+    profile = coverage["profiles"][VERSION]
+    data = returned_calls.view({"profiles": {VERSION: profile}}, lines)[VERSION]
+    order = {}
+    for key, kept in (("default", lines), ("view", data["open"])):
+        order[key] = greedy(incidence(profile["cases"], kept)[0])
+    return dict(data, frontier={key: [list(step) for step in steps] for key, steps in order.items()},
+                same_blockers={b for b, _ in order["default"]} == {b for b, _ in order["view"]},
+                same_order=order["default"] == order["view"])
+
+
+def run(coverage_path, checker, show_returned=False):
     """Read the report as the gate does and refuse a stale or detached one."""
     raw = coverage_path.read_bytes()
     coverage = json.loads(raw)
@@ -304,9 +320,10 @@ def run(coverage_path, checker):
     lines.extend(gate.replay_gaps(coverage, coverage_path.parent))
     lines = [line for line in lines if line.startswith(VERSION + "/")]
     result = build(coverage["profiles"][VERSION]["cases"], lines, auto.CURRENT)
+    extra = dict(returned_calls=returned_view(coverage, lines)) if show_returned else {}
     return dict(format="hc-call-ready/v1", upstream="cairo-lang-" + VERSION, production=False,
                 scope="planning-aid", report_sha256=sha256(raw).hexdigest(),
-                checker_sha256=coverage["checker_sha256"], manifest_sha256=auto.MANIFESTS[VERSION][0], **result)
+                checker_sha256=coverage["checker_sha256"], manifest_sha256=auto.MANIFESTS[VERSION][0], **result, **extra)
 
 
 def main():
@@ -315,8 +332,10 @@ def main():
     parser.add_argument("checker", type=Path)
     parser.add_argument("--output", type=Path, required=True)
     parser.add_argument("--update-doc", action="store_true", help=f"rewrite the generated section of {DOC.name}")
+    parser.add_argument("--show-returned-calls", action="store_true",
+                        help="also report the frontier if returned direct calls counted (default: off)")
     args = parser.parse_args()
-    result = run(args.coverage, args.checker)
+    result = run(args.coverage, args.checker, args.show_returned_calls)
     args.output.write_text(json.dumps(result, indent=2) + "\n")
     text = DOC.read_text()
     wanted = splice(text, markdown(result))
@@ -324,6 +343,11 @@ def main():
         DOC.write_text(wanted)
     counts = result["counts"]
     print(f"{counts['programs']} call-ready programs, {counts['routes']} routes, {counts['call_sites']} call sites")
+    if args.show_returned_calls:
+        data = result["returned_calls"]
+        print(returned_calls.display({VERSION: data}))
+        print("Frontier in this view: " + ("the same" if data["same_blockers"] else "other") + " blockers, "
+              + ("same" if data["same_order"] else "another") + " greedy order.")
     auto.ensure(args.update_doc or text == wanted, f"{DOC.name} is out of date, rerun with --update-doc")
 
 

@@ -1,4 +1,4 @@
-import HairyCairoChecker.SierraCasm.CallSites
+import HairyCairoChecker.SierraCasm.CallReceipt
 import HairyCairoChecker.Math.Redeposit
 import HairyCairoChecker.Sha256
 
@@ -34,11 +34,6 @@ private structure Trial where
 /-- The range-check segment of the proposer in outcome_image.py. -/
 private def rangeStart : Nat := 4096
 
-private def direct (p : V1.Sierra) (i : Nat) : Bool :=
-  match p.stmts[i]? with
-  | some (.invoke lf _ _) => (p.libfuncs.lookup lf).any (·.generic == "function_call")
-  | _ => false
-
 private def refused (p : V1.Sierra) (c : V1.Casm) (t : Cert) (md : Meta) : Bool :=
   !(V1.check p c t md).isOk
 
@@ -68,7 +63,7 @@ def main (argv : List String) : IO Unit := do
   | .error e => throw (IO.userError s!"refused artifact {e}")
   | .ok r =>
   if full : t.complete = true then
-    let sites := (List.range p.stmts.size).filter (direct p)
+    let sites := (List.range p.stmts.size).filter (CallReceipt.direct p)
     let found := (List.range p.stmts.size).filter fun i => (CallSites.resolve (r := r) ⟨ok,full⟩ i).isSome
     IO.println s!"{CallSites.version} {found.length} of {sites.length} function_call statements"
     require (found == sites) s!"evidence differs from the calls {found} {sites}"

@@ -34,6 +34,7 @@ import funded_coverage  # noqa: E402
 import charged_runs  # noqa: E402
 import charged_network  # noqa: E402
 import check_cursor_coverage as cursors  # noqa: E402
+import returned_calls  # noqa: E402
 
 LEGACY = ROOT / "conformance/corpus"
 CURRENT = ROOT / "build/targets/2.22.0/corpus"
@@ -421,7 +422,8 @@ def inspect_operations(version, raw, report, rules, backend=None):
     names = {d["id"]["id"]: d["long_id"]["generic_id"] for d in decls}
     ensure(len(names) == len(decls), "duplicate libfunc ID")
     ensure(isinstance(report, dict) and set(report) == {
-        "format", "upstream", "production", "scope", "statements", "backend", "rows", "every_invocation", "obligations"
+        "format", "upstream", "production", "scope", "statements", "backend", "rows", "every_invocation", "obligations",
+        "returned_calls"
     } and report["format"] == "hc-check/operation-coverage/v2" and report["production"] is False
            and report["scope"] == "standalone-specializations" and report["upstream"] == "cairo-lang-" + version,
            "invalid operation coverage scope")
@@ -455,6 +457,8 @@ def inspect_operations(version, raw, report, rules, backend=None):
             counts[item[2]] += 1
     ensure(report["every_invocation"] is (not missing), "operation completeness differs from rows")
     inspect_obligations(sites, report["obligations"], proof["proof_scopes"])
+    # A separate, weaker claim. It is checked here and never counted as coverage.
+    returned_calls.inspect(report, direct_calls("operation report", program))
     return counts, missing
 
 
@@ -1154,6 +1158,9 @@ def profile(checker, version, base, oracle, jobs, native=None):
     cursors.verify(version, rows, base, paired=native is not None)
     check_scope_sites(version, rows)
     semantics = semantic.verify(version, rows, TYPED_FLOOR, OUTCOME_FLOOR, native is not None)
+    for row in rows:
+        for route, result in row["semantics"].items():
+            returned_calls.check_typing(row["operations"][route], result)
     ensure(SOURCE_OBLIGATIONS.keys() == SOURCE_CALLS.keys() == SOURCE_PROOFS.keys(),
            "source obligation or direct call policies changed")
     ensure({r["case"] for r in rows if "source_proof" in r or "source_receipts" in r} == set(SOURCE_PROOFS),

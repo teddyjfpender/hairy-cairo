@@ -115,6 +115,9 @@ ARRAY_BUILD = CHECK.with_name("ArrayBuild.lean")
 SITED = CHECK.with_name("Sited.lean")
 SITE_RULES = CHECK.with_name("SiteRules.lean")
 EXECUTABLE = CHECK.parents[1] / "SierraCasm/Executable.lean"
+CALL_SITE = BRIDGE.with_name("CallSite.lean")
+CALL_SITES = EXECUTABLE.with_name("CallSites.lean")
+CALL_RECEIPT = EXECUTABLE.with_name("CallReceipt.lean")
 TYPE_INFO = Path("spec/HairyCairoSpec/Sierra/TypeInfo.lean")
 FRAME = MATH.with_name("Frame.lean")
 FRAME_BRIDGE = BRIDGE.with_name("MathFrame.lean")
@@ -1093,6 +1096,27 @@ MUTATIONS = [
     (LOCAL_REPORT, "receiptless", "(some rules))) : rules ∉ receiptBound", "(some rules))) : rules ∈ receiptBound"),
     (LOCAL_REPORT, "classify_eq", "independentWith w p d ctx <|> layoutFrom w p d ctx families <|> packet",
      "layoutFrom w p d ctx families <|> independentWith w p d ctx <|> packet"),
+    # A returned call. The callee, both frames, the results and the ill-typed alternative.
+    (CALL_SITE, "Annot.ValidC.callSite", "landed : a.pc = base + A.pcOf entry", "landed : a.pc = base + A.pcOf i"),
+    (CALL_SITE, "Annot.ValidC.callSite", "opened : a.fp = u.ap + 2", "opened : a.fp = u.ap + 3"),
+    (CALL_SITE, "Annot.ValidC.callSite", "some (Felt.ofNat' (u.pc + 2))", "some (Felt.ofNat' (u.pc + 1))"),
+    (CALL_SITE, "Annot.ValidC.callSite", "next : v.pc = base + A.pcOf (i + 1)", "next : v.pc = base + A.pcOf i"),
+    (CALL_SITE, "Annot.ValidC.callSite", "frame : v.fp = u.fp", "frame : v.fp = a.fp"),
+    (CALL_SITE, "Annot.ValidC.callSite", "own : w.fp = a.fp", "own : a.fp = a.fp"),
+    (CALL_SITE, "Annot.ValidC.callSite", "above : u.ap + 2 ≤ v.ap", "above : u.ap + 3 ≤ v.ap"),
+    (CALL_SITE, "Annot.ValidC.callSite", "exactAp : ∀ d, fe.apRet = some d → v.ap = u.ap + 2 + d",
+     "exactAp : ∀ d, fe.apRet = some d → v.ap = u.ap + d"),
+    (CALL_SITE, "Annot.ValidC.callSite", "shape : rets.map List.length = fe.ret ∧ rets.length = xs.length",
+     "shape : rets.map List.length = fe.ret ∧ rets.length = args.length"),
+    (CALL_SITE, "Annot.ValidC.callSite", "      IllTyped P ⟨mem, base + A.words.length⟩ entry (Env.ofList ps vals))\n\nvariable",
+     "      False)\n\nvariable"),
+    (CALL_SITES, "resolve", "xs.length = f.rets.length) ∧ ns = fe.ret then", "xs.length = f.rets.length) ∧ ns = ns then"),
+    (CALL_SITES, "resolve", "some ⟨(f, args, xs), ok, target,", "some ⟨(f, xs, args), ok, target,"),
+    (CALL_RECEIPT, "site?", "⟨⟨i, f, args, xs, h⟩, rfl⟩", "⟨⟨i + 1, f, args, xs, h⟩, rfl⟩"),
+    (CALL_RECEIPT, "policy", "some ⟨mode, by", "some ⟨.deterministic, by"),
+    (CALL_RECEIPT, "collect", "(site? ok i).isNone", "(site? ok i).isSome"),
+    (CALL_RECEIPT, "Receipt.typed", "(good : Automatic.Admissible p s.callee vals)", "(good : p.sizesOf [] = .ok [])"),
+    (CALL_RECEIPT, "Receipt.returned", "mem base s.index s.callee.entry\n", "mem base s.index s.index\n"),
 ]
 
 DECL = re.compile(r"^(?:private )?(?:theorem|def|structure|inductive) (\S+)", re.M)

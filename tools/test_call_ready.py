@@ -94,6 +94,18 @@ class CallReady(unittest.TestCase):
         result = self.build([row("done", program({2: 0}, [0, 2], 4))], [])
         self.assertEqual((result["programs"], result["already_paired"]), ([], ["done"]))
 
+    def test_returned_view_keeps_the_paired_blocker(self):
+        """The weaker claim removes the calls' lines, never the missing source proof."""
+        item = row("few", program({2: 0}, [0, 2], 4))
+        for route in ready.ROUTES:
+            item["operations"][route]["returned_calls"] = ready.returned_calls.field([[2, 0]])
+        coverage = {"profiles": {V: {"cases": [item]}, "2.19.6": {}}}
+        data = ready.returned_view(coverage, self.open_lines("few", 1))
+        self.assertEqual(data["open"], self.open_lines("few", 1)[:1])
+        self.assertEqual(data["frontier"], dict(default=[["paired @ few", 2]], view=[["paired @ few", 2]]))
+        self.assertEqual(data["rows"], dict(total=2, clean=0, clean_in_view=0))
+        self.assertTrue(data["same_blockers"] and not data["counted"])
+
     def test_recursion(self):
         # f0 and f1 call each other, and f2 only calls into the cycle.
         sites = ready.call_sites("cycle", program({0: 1, 2: 0, 4: 0}, [0, 2, 4], 6))

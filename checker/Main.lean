@@ -657,12 +657,15 @@ def checkV1 (sierra casm cert : System.FilePath) (meta? : Option System.FilePath
       let backend := receiptJson sdigest cbytes tbytes metaFile costFile r compact arithmetic
       if analysis == .operations then
         let rows := Math.Coverage.rows p c t md verified package.2
+        -- A separate field. No row of a direct call becomes covered by it.
+        let some checked := verified | throw "OBL-COMPLETE: missing complete replay"
+        let calls := (V1.CallReceipt.collect (V1.checkComplete_ok checked.property)).json
         return (Json.mkObj [("format", .str "hc-check/operation-coverage/v2"),
           ("upstream", .str t.upstream.marker), ("backend", backend), ("production", .bool false),
           ("scope", .str "standalone-specializations"), ("statements", .num p.stmts.size),
           ("every_invocation", .bool (rows.all Math.Coverage.Row.covered)),
           ("obligations", .arr (r.uses.map fun (i,o) => Json.arr #[.num i,.str o.label]).toArray),
-          ("rows", .arr (rows.map Math.Coverage.Row.json).toArray)]).compress
+          ("rows", .arr (rows.map Math.Coverage.Row.json).toArray), ("returned_calls", calls)]).compress
       if analysis == .byteBitwise then
         return (Json.mkObj [("format", .str "hc-check/sierra-casm-byte-bitwise/v1"),
           ("upstream", .str t.upstream.marker), ("backend", backend), ("production", .bool false),

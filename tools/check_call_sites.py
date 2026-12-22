@@ -4,8 +4,13 @@
 Lean resolves the evidence at every function_call, then replays the calls of
 sampled executions with all premises. The executions proposed here are not
 trusted. They contain recursion, mutual recursion and calls that panic.
+
+With --checker, the installed checker must print the `returned_calls` field for
+the reference artifacts, and with --hs and --rust also for the native ones. It
+must refuse each artifact in which one call is wrong, without printing a report.
 """
 import argparse
+from copy import deepcopy
 import json
 import os
 from pathlib import Path
@@ -14,7 +19,9 @@ import sys
 import tempfile
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
+import check_automatic_coverage as auto  # noqa: E402
 from outcome_image import Arithmetic, RC, RET  # noqa: E402
+import returned_calls  # noqa: E402
 
 ROOT = Path(__file__).resolve().parents[1]
 CORPUS = ROOT / "build/targets/2.22.0/corpus"
@@ -64,12 +71,123 @@ def lean(*argv):
     return result.stdout
 
 
+def twin(program, site):
+    """The same program, where the call names another function of the same signature."""
+    changed = deepcopy(program)
+    ident = changed["statements"][site]["Invocation"]["libfunc_id"]["id"]
+    target = next(d for d in changed["libfunc_declarations"] if d["id"]["id"] == ident)
+    target = target["long_id"]["generic_args"][0]["UserFunc"]
+    callee = next(f for f in changed["funcs"] if f["id"]["id"] == target["id"])
+    for other in changed["funcs"]:
+        if other["id"]["id"] != target["id"] and other["signature"] == callee["signature"]:
+            target["id"] = other["id"]["id"]
+            return changed
+    return None
+
+
+def installed(checker, files, work):
+    """Require the field of the installed checker, then change one call at a time.
+
+    Returns the number of listed calls and the names of the refused changes.
+    """
+    docs = {key: json.loads(files[key].read_bytes()) for key in ("sierra", "casm", "certificate", "meta", "costs")}
+
+    def report(items):
+        paths = {}
+        for key, value in items.items():
+            paths[key] = work / f"trial-{key}.json"
+            paths[key].write_text(json.dumps(value))
+        # Bind the prices to the changed program, or the digest alone would refuse it.
+        for key in ("meta", "costs"):
+            paths[key].write_text(json.dumps(dict(items[key], sierra_sha256=auto.digest(paths["sierra"]))))
+        return auto.run(checker.resolve(), "sierra-casm-math-report", paths["sierra"], paths["casm"],
+                        paths["certificate"], "--meta", paths["meta"], "--costs", paths["costs"], "--json")
+
+    honest = report(docs)
+    auto.ensure(honest.returncode == 0, f"installed report failed {honest.stderr[:300]}")
+    pairs = auto.direct_calls("call site", docs["sierra"])
+    result = json.loads(honest.stdout)
+    returned_calls.inspect(result, pairs)
+    auto.ensure(pairs and result["returned_calls"]["unresolved"] == [], "a direct call has no evidence")
+
+    refused = set()
+
+    def refuse(name, marker, **edit):
+        proc = report(dict(docs, **edit))
+        auto.ensure(not proc.stdout and marker in auto.rejection(proc), f"{name}: wrong refusal {proc.stderr[:300]}")
+        refused.add(name)
+
+    for site, _ in pairs:
+        at = f"statement {site}"
+        row = docs["certificate"]["statements"][site]
+        code = deepcopy(docs["casm"])
+        code["bytecode"][row["pc"] + 1] = str(int(code["bytecode"][row["pc"] + 1]) + 1)
+        refuse("target word", f"OBL-GLUE-INSTANCE: {at} ", casm=code)
+        cert = deepcopy(docs["certificate"])
+        cert["statements"][site]["impl"] = "uncertified"
+        refuse("missing implementation", f"{at}: impl must be function_call", certificate=cert)
+        cert = deepcopy(docs["certificate"])
+        branch = cert["statements"][site]["branches"][0]
+        branch["ap_change"] = branch["ap_change"] + 1 if type(branch["ap_change"]) is int else 6
+        # A later statement may notice the wrong frame first.
+        refuse("ap change", "OBL-GLUE-", certificate=cert)
+        cert = deepcopy(docs["certificate"])
+        cells = [cell for ref in cert["statements"][site]["branches"][0]["refs_out"] for cell in ref]
+        for cell in cells:
+            cell["deref"]["off"] -= 1
+        if cells:
+            refuse("result cells", f"OBL-GLUE-STACK: {at}: results not at", certificate=cert)
+        other = twin(docs["sierra"], site)
+        # A changed callee can also change the declared cycles or the wallet.
+        if other is not None and refuse_target(report(dict(docs, sierra=other)), at):
+            refused.add("callee")
+    return len(pairs), refused
+
+
+def refuse_target(proc, at):
+    """No artifact with another callee passes. True if the call instruction itself refuses it."""
+    auto.ensure(not proc.stdout, f"{at}: accepted another callee")
+    return auto.rejection(proc).startswith(f"OBL-GLUE-INSTANCE: {at} ")
+
+
+CHANGES = {"target word", "missing implementation", "ap change", "result cells", "callee"}
+
+
+def receipts(args, directory):
+    """The installed field and its refusals on each requested route."""
+    routes = {"reference": 0} | ({"native": 0} if args.hs else {})
+    refused = {route: set() for route in routes}
+    for name in RUNS:
+        base, work = args.corpus / name, directory / name
+        found = dict(sierra=base / "program.sierra.json", casm=base / "program.casm.json",
+                     certificate=work / "cert.json", meta=work / "meta.json", costs=work / "costs.json")
+        for route in routes:
+            if route == "native":
+                work = work / "native"
+                auto.native_program("2.22.0", name, base / "program.cairo", work, args.checker, args.oracle.resolve(),
+                                    (args.hs, args.rust.resolve()))
+                found = {key: work / file for key, file in dict(
+                    sierra="program.sierra.json", casm="program.casm.json", certificate="cert.json",
+                    meta="meta.json", costs="costs.json").items()}
+            calls, names = installed(args.checker, found, work)
+            routes[route] += calls
+            refused[route] |= names
+    for route, calls in routes.items():
+        auto.ensure(refused[route] == CHANGES, f"{route}: missing refusal {CHANGES - refused[route]}")
+        print(f"Installed checker: {calls} {route} calls listed, refused changes of " + ", ".join(sorted(CHANGES)))
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("oracle", type=Path)
     parser.add_argument("--corpus", type=Path, default=CORPUS)
     parser.add_argument("--all", action="store_true", help="also resolve the evidence of every other corpus program")
+    parser.add_argument("--checker", type=Path, help="also check the field printed by this hc-check")
+    parser.add_argument("--hs", type=Path, help="also check native artifacts, together with --rust")
+    parser.add_argument("--rust", type=Path)
     args = parser.parse_args()
+    auto.ensure((args.hs is None) == (args.rust is None) and (args.hs is None or args.checker is not None),
+                "native receipts require --checker, --hs and --rust")
     names = sorted(p.parent.name for p in args.corpus.glob("*/program.sierra.json")) if args.all else []
     total = observed = 0
     with tempfile.TemporaryDirectory(prefix="hc-calls-") as directory:
@@ -108,6 +226,8 @@ def main():
                     if not panics:
                         raise ValueError("no panicking call was replayed")
                     print("  " + panics[-1])
+        if args.checker:
+            receipts(args, Path(directory))
     print(f"Resolved {total} function_call sites and replayed {observed} returned calls with every premise.")
 
 

@@ -205,7 +205,7 @@ class TestAutomaticCoverage(TestCase):
 
     def test_rule_must_belong_to_the_operation(self):
         """A packet or dispatch version on another operation is refused before any pin."""
-        program = dict(statements=[{"Invocation": {"libfunc_id": {"id": 4}}}, {"Return": []}],
+        program = dict(statements=[{"Invocation": {"libfunc_id": {"id": 4}}}, {"Return": []}], funcs=[],
                        libfunc_declarations=[dict(id={"id": 4}, long_id=dict(generic_id="enum_match_v2"))])
         raw = json.dumps(program).encode()
         proof = dict(kernel=True, scope="complete", format="hc-check/sierra-casm/v1", mode="metered",
@@ -217,7 +217,8 @@ class TestAutomaticCoverage(TestCase):
             return coverage.inspect_operations(self.version, raw, dict(
                 format="hc-check/operation-coverage/v2", upstream="cairo-lang-" + self.version, production=False,
                 scope="standalone-specializations", statements=2, backend=proof, every_invocation=True,
-                obligations=[], rows=[[4, "enum_match_v2", version], None]), rules)
+                obligations=[], rows=[[4, "enum_match_v2", version], None],
+                returned_calls=coverage.returned_calls.field([])), rules)
 
         self.assertEqual(inspect("hc-math/enum-dispatch/v1")[0], {"hc-math/enum-dispatch/v1": 1})
         for wrong in ("hc-math/packet-enum/v1", "hc-math/packet-match/v1", "hc-math/enum", 7):

@@ -125,6 +125,15 @@ the allocator, `range_check` identifies the standard range-check
 premise, and `deferred` and `comparison_token` describe obligations
 that depend on their consumers.
 
+### Returned direct calls
+
+The `returned_calls` field of the operation report adds no trusted
+assumption and discharges nothing. It is a weaker claim than a covered
+operation: it speaks only about a call that returns, and not about the
+Cairo source. The release gate checks the field and never counts it. See
+[What a direct call means](call-sites.md) for its premises and for the
+decision left to the owner.
+
 ### Price authority
 
 The verifier selects a local cost table, builtin token counts and,

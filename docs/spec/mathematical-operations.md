@@ -121,7 +121,8 @@ covers all 307 sites in the ten paired programs for each producer and
 release. Its 20 additional proofs use the actual nested calls and
 returns. They count only in the source receipt. A `function_call`
 elsewhere needs its own proof in context. [What a direct call means](call-sites.md)
-proves a general, weaker statement about returned calls. It is not counted here.
+proves a general, weaker statement about returned calls. The report carries it in the
+separate field `returned_calls`. It is not counted here.
 
 For `legacy_constants`, both releases and both routes have evidence at
 every invocation. Its two literals, product construction and stack store

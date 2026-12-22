@@ -211,7 +211,9 @@ test-assurance: test-source test-products test-host test-publication
 	cd checker && $(LAKE) env lean -DwarningAsError=true --run ../tools/check_local_store_math.lean
 	cd checker && $(LAKE) env lean -DwarningAsError=true --run ../tools/check_store_cursor.lean
 	cd checker && $(LAKE) env lean -DwarningAsError=true --run ../tools/check_operation_coverage.lean
-	$(PYTHON) tools/check_call_sites.py $(HC_ORACLE) --corpus $(CORPUS)
+	$(PYTHON) tools/check_call_sites.py $(HC_ORACLE) --corpus $(CORPUS) --checker $(HC_CHECK) \
+	  --hs "$(HC_HS)" --rust $(HC)
+	$(PYTHON) tools/test_returned_calls.py
 	$(PYTHON) tools/check_math_coverage.py
 	$(PYTHON) tools/check_math_mutations.py
 	$(PYTHON) tools/check_source_mutations.py
@@ -383,6 +385,7 @@ proof-gaps: corpus
 
 ## call-ready: list the programs where only paired source proofs leave operations uncovered.
 ## Needs the reports of make conform assurance-coverage from the current checker.
+## CALL_READY_ARGS=--show-returned-calls adds the uncounted view of docs/spec/call-sites.md.
 call-ready:
 	$(PYTHON) tools/call_ready.py $(SCRATCH)/metered-coverage.json $(HC_CHECK) \
 	  --output $(SCRATCH)/call-ready-programs.json $(CALL_READY_ARGS)
@@ -393,8 +396,9 @@ check: lint lean audit-axioms hs rs test conform assurance-coverage
 
 .PHONY: production-preflight
 ## Necessary coverage gate only. No archive, certificate or deployment is produced.
+## PREFLIGHT_ARGS=--show-returned-calls also prints an uncounted view. The verdict stays the same.
 production-preflight: check
-	$(PYTHON) tools/check_release_coverage.py $(SCRATCH)/metered-coverage.json $(HC_CHECK)
+	$(PYTHON) tools/check_release_coverage.py $(SCRATCH)/metered-coverage.json $(HC_CHECK) $(PREFLIGHT_ARGS)
 
 ## ci: require the complete test gate before creating an isolated preview.
 ci: check

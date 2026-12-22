@@ -43,6 +43,7 @@ class Qualification(unittest.TestCase):
                 route: dict(format="hc-check/operation-coverage/v2", scope="standalone-specializations",
                             upstream="cairo-lang-" + version, production=False, statements=28,
                             every_invocation=False, obligations=[], backend=deepcopy(receipt["backend"]),
+                            returned_calls=gate.returned_calls.field([[20, 0], [24, 0]], "unique-raw"),
                             rows=[[11, "function_call", None] if i in (20, 24) else
                                   [7, "bool_xor_impl", "hc-math/bool/v1"] for i in range(27)] + [None])
                 for route, receipt in receipts.items()}
@@ -50,7 +51,7 @@ class Qualification(unittest.TestCase):
                        source_proof=report, source_receipts=receipts, operations=operations,
                        native_sierra=self.program.decode(),
                        native_lir=dict(lir_sha256=native["lir"], certificate_sha256=native["lir_certificate"]),
-                       semantics={"reference": {}, "native": {}})
+                       semantics={r: {"returns": "unique-raw"} for r in ("reference", "native")})
             self.report["profiles"][version] = dict(manifest_sha256=manifest, cases=[row], summary=dict(
                 semantics={}, entry_runs={}, funded={}, charged_executions={}, network_executions={}))
         ids = ["bool_xor_impl"] + [f"op_{i}" for i in range(1, 288)]
