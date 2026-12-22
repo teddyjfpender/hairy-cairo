@@ -71,6 +71,9 @@ OWNERSHIP = BASE / "Refine/Ownership.lean"
 OWN_CHECK = MIX_CHECK.with_name("Ownership.lean")
 CELL_SPEC = BASE / "Refine/OwnershipCell.lean"
 MEMORY_CHECK = MIX_CHECK.with_name("OwnershipMemory.lean")
+ONCE_SPEC = BASE / "Refine/WriteOnce.lean"
+PROV_CHECK = MIX_CHECK.with_name("OwnershipProvenance.lean")
+ADVERSARY = MIX_CHECK.with_name("OwnershipAdversary.lean")
 OWN_CODE = BASE / "Refine/OwnershipCode.lean"
 OWN_SITES = MIX_CHECK.with_name("OwnershipSites.lean")
 OWN_RUN = BASE / "Refine/OwnershipRun.lean"
@@ -268,6 +271,9 @@ open HairyCairoSpec.Source.Addition
     RIGHTS_DEMO: "",
     CELL_SPEC: "",
     MEMORY_CHECK: "",
+    ONCE_SPEC: "",
+    PROV_CHECK: "",
+    ADVERSARY: "",
     GUARANTEES: """
 open HairyCairoSpec.Source.GuaranteeSource
 #guard (Call.zero 0).values == [-5]
@@ -361,6 +367,12 @@ MUTANTS = [
      "Reads m (tr k) c ∧ Trace m k tr\n"),
     (CELL_SPEC, "blake_owned", "m s.ap = some p ∧ ∃ j, j < 8", "m s.ap = some p ∧ ∃ j, j < 7"),
     (MEMORY_CHECK, "memory_sound", "(ok : Append.appendOk p c cert md r.envs = true)", "(ok : contractOk p c cert md r.envs = true)"),
+    (OWN_VERIFY, "accessCells_complete", "if i.op1Addr = .op0 then", "if i.op1Addr = .fp then"),
+    (ONCE_SPEC, "append_stores", "Heap.read mem b v.length = some v := by", "Heap.read mem a v.length = some v := by"),
+    (ONCE_SPEC, "Chained.lt", "start (i + 1) = stop i + 1", "start (i + 1) ≠ start i"),
+    (PROV_CHECK, "provB_sound", "!T.contains o.op0 || seg.has o.op1)", "!T.contains o.op0 || true)"),
+    (ADVERSARY, "twice_reflect", "WriteOnce.Holds m 1 q (q + 1) [[x]] := by", "WriteOnce.Holds m 1 q (p + 1) [[x]] := by"),
+    (ADVERSARY, "dict_contracts", "⟨13, ⟨563, 566⟩⟩", "⟨13, ⟨562, 566⟩⟩"),
     (MEMORY_CHECK, "demo_not_owned", "(traceOf demoAppendStates) 2 100 1 :=", "(traceOf demoAppendStates) 2 101 1 :="),
     # Append tokens: the segment premise, the unread tail, exclusivity, the
     # quiet rule, the snapshot rule, linearity of arrays, each clause of the
@@ -1087,6 +1099,7 @@ MUTANTS = [
 ]
 
 PROOFS = {
+          "accessCells_complete", "append_stores", "Chained.lt", "provB_sound", "twice_reflect", "dict_contracts",
           "resolves_iff", "constants_iff", "address_positions", "Bound.witnesses",
           "cast", "invoke", "caller", "path",
           "ordered_iff", "advance", "create", "pop",

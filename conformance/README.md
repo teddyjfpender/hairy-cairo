@@ -13,6 +13,8 @@ Everything hairy-cairo emits is compared against something it does not control.
   generic IDs that the pinned oracle reports.
 * `forgeries/` — inputs the checker must reject; see `forgeries/README.md`.
 * [Memory probes](probes/memory/README.md) preserve exploratory inputs outside the pinned corpus.
+* `dishonest-memory/` holds the sources of the executions with a dishonest allocator in the
+  [trust base](../docs/spec/02-trust-base.md). `tools/check_dishonest_memory.py` compiles them again.
 
 ## Native front-end regression checks
 

@@ -49,6 +49,8 @@ import HairyCairoChecker.SierraCasm.OwnershipComposed
 import HairyCairoChecker.SierraCasm.OwnershipAppend
 import HairyCairoChecker.SierraCasm.OwnershipAppendControls
 import HairyCairoChecker.SierraCasm.OwnershipMemory
+import HairyCairoChecker.SierraCasm.OwnershipProvenance
+import HairyCairoChecker.SierraCasm.OwnershipAdversary
 import HairyCairoChecker.Source.DirectCall
 import HairyCairoChecker.Source.Invocations
 import HairyCairoChecker.Source.Translation

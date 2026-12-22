@@ -185,6 +185,7 @@ test-assurance: test-source test-products test-host test-publication
 	$(PYTHON) tools/check_control_flow.py
 	cd checker && $(LAKE) env lean -DwarningAsError=true --run ../tools/check_range_prefix.lean
 	cd checker && $(LAKE) env lean -DwarningAsError=true --run ../tools/check_allocator_sites.lean
+	$(PYTHON) tools/check_dishonest_memory.py --oracle $(HC_ORACLE) --hc $(HC)
 	$(PYTHON) tools/check_open_add.py "$(HC_HS)" $(HC_CHECK) $(HC) \
 	  --oracle $(HC_ORACLE) --legacy-oracle $(HC_LEGACY)
 	cd checker && $(LAKE) env lean -DwarningAsError=true --run ../tools/check_math.lean

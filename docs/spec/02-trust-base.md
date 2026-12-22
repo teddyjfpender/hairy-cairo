@@ -102,7 +102,7 @@ One site can contribute several counts. The
 | `external_system`, `external_debug`, `external_cheatcode` | Handler replies and host effects, logging or test-host transcripts, buffer validity and freshness as applicable |
 | `external_air`, `external_random` | Builtin equations for the addressed records, or the EC sampling and allocation contract |
 | `external_rc96`, `external_circuit` | RangeCheck96, modular builtin segment equations, limb bounds and the applicable comparison contract |
-| `external_arena`, `external_dictionary`, `external_squash` | Arena counters and distinct starts, contiguous consistent accesses, squash address, gas, registration and range-check bounds |
+| `external_arena`, `external_dictionary`, `external_squash` | Arena counters, distinct starts and the link from each dictionary to its own arena entry (distinct starts alone are not enough, see [below](#honest-runs-and-accepted-executions)), contiguous consistent accesses, squash address, gas, registration and range-check bounds |
 | `external_empty_enum` | Uninhabited input on the dead path |
 | `external_boxed_guarantee` | Direct helper entry needs the canonical returned block contract. The checker follows the in-program consumers separately. |
 
@@ -118,8 +118,11 @@ that depend on their consumers.
 
 ### Allocator contract (`alloc.segments`, opt-in)
 
-Freshness of heap writes is a property of the runner, not of the
-compiled code: an allocation hint may return any pointer. The ownership
+Freshness of heap writes is a property of an honest runner, not of the
+compiled code or of a proof: an allocation hint may return any pointer, and
+a prover chooses its value. [Honest runs and accepted
+executions](#honest-runs-and-accepted-executions) lists what is true without
+this contract. The ownership
 proofs therefore name one trusted premise,
 [`Trust.AllocatorContract`](../../spec/HairyCairoSpec/Trust/Allocator.lean).
 It is a Lean `Prop`, never postulated: every theorem that uses it takes
@@ -300,8 +303,8 @@ about which pointer is an array's end, or about aliasing. It does not cover
 `AllocConstantSize`, whose chunks share one VM segment. A read outside the
 derived segment refutes it (`SegmentProvenance.not_of_escape`,
 `demo_escape`). Like `alloc.segments`, it describes the memory of a run of
-the Cairo VM. It is not a property of every flat memory a prover could
-commit to.
+the Cairo VM. It is not a property of every flat memory a prover can
+commit to ([counterexamples](#honest-runs-and-accepted-executions)).
 
 The id is declared, pinned and not enabled in `tools/trust-policy.json`.
 The receipt records it in its own `append` field. It closes nothing by
@@ -404,6 +407,105 @@ append check to rights that cross calls. Still missing:
 - a function that receives an owned array from outside the run has no start
   state, because no allocation of the run backs that array;
 - runs with `blake2s` steps are excluded (`Heap.Valid.plain`).
+
+### Honest runs and accepted executions
+
+Both memory contracts are facts about a run of the honest Cairo VM. Neither
+is a fact about every execution that a proof can show. `Casm.Step` reads one
+fixed memory, and a prover chooses that whole memory, including every value a
+hint returns. Nothing in the step relation says that two allocations differ.
+A line that the gate closes under these ids is therefore closed for honest
+runs only.
+
+The evidence is kernel-checked. Both kinds of theorem are about `Casm.Step`:
+
+- [`Refine/WriteOnce.lean`](../../spec/HairyCairoSpec/Refine/WriteOnce.lean)
+  proves what holds in every memory. No theorem in it has a contract,
+  freshness or disjointness as a premise.
+- [`SierraCasm/OwnershipAdversary.lean`](../../checker/HairyCairoChecker/SierraCasm/OwnershipAdversary.lean)
+  gives complete executions of compiled 2.22.0 code in which allocations
+  overlap. `tools/check_dishonest_memory.py` compiles the
+  [sources](../../conformance/dishonest-memory) again on both routes. It
+  requires the same bytecode and hint sites, a complete certificate, and that
+  `Automatic.machineRun` accepts the same memory, so each run meets the
+  premises of the backend theorem.
+
+| Accepted execution | `alloc.segments` | Both contracts | Returned values |
+|--------------------|------------------|----------------|-----------------|
+| Two arrays at one address (`shared_run`) | Holds: the second array gets an empty segment (`shared_segments`) | False for every layout (`shared_contracts`) | Right (`shared_result`) |
+| Two arrays on the caller's frame cell (`framed_run`) | False for every layout (`framed_contract`) | False | Right (`framed_result`) |
+| A box inside another box, and an array at the same cell (`boxed_run`) | False for every layout (`boxed_contract`) | False | Right (`boxed_result`) |
+| A dictionary directly after another, with the arena indices swapped (`dict_read`) | Holds | Hold (`dict_contracts`) | **Wrong**: a new dictionary returns 42, stored in the other one. The source returns 0 |
+
+**What each operation keeps when neither contract holds.** `Holds H n a b xs`
+says that the pointers `[a, b]` denote the list `xs`.
+
+| Operation | Survives in every accepted execution | Lost |
+|-----------|--------------------------------------|------|
+| `array_new` | The result is the empty list, at any pointer (`Holds.new`) | That the pointer is new, unused, or outside the code, the frame and other arrays (`shared_run`, `framed_run`) |
+| `array_append` | The element's value is at the old end (`append_stores`, if the end pointer does not wrap in the field), and the result is the old list and the element (`Holds.append`) | That the store is the first access of its cell. That an honest continuation exists: if the end cell holds another value, the code has no run (`append_stuck`) |
+| `into_box<n>` | Unboxing returns the boxed value (`intoBox_unbox`) | That boxes are disjoint from each other and from arrays (`boxed_run`) |
+| `array_pop_front`, `array_get`, `array_len` | The elements, the length and the empty and out-of-bounds branches of the denoted list (`Holds.pop`, `Holds.get`, `Holds.len`, with the size bounds they state) | Nothing about values. The address read may lie in any segment |
+| `felt252_dict_new` | The arena record of its relation: counters, the table slot and the start it returns | **The dictionary's identity.** Its value is only an end pointer. The squash looks the start up at an index the prover supplies, so reads can come from another dictionary's history (`dict_read`) |
+
+Overlap cannot change an array or box value, because memory is one fixed
+function. Two arrays at one address are prefixes of one another
+(`Holds.aliased`), and one pair of pointers denotes one list
+(`Holds.unique`). For the two-array program this is proved for the whole
+function: every run in every memory returns two arrays that denote `[x]`
+(`twice_reflect`).
+
+**Which direction needs freshness.** The two directions are those of
+[`Source/Contract.lean`](../../spec/HairyCairoSpec/Source/Contract.lean).
+
+- *Reflect* (each accepted target result is a source result). The Sierra
+  relations need no freshness here. `array_new` relates to any pointer,
+  `into_box` states the contents, and `V1.check_sound_typed` and
+  `Automatic.check_sound` have no allocator premise. One gap has another
+  cause: the `array_append` relation relates pointers and says nothing of the
+  stored element. `append_stores` proves it for one statement. It is not
+  lifted to whole programs, so `check_sound` still says nothing about what an
+  array holds.
+- *Realize* (each source result has a target run). This needs room: a fresh
+  segment for each allocation and an unused cell for each append
+  (`MathArray.new_owned`, `MathArray.append_owned`). The contracts describe
+  the honest runs that provide it.
+
+**The clauses, by who can break them.**
+
+| Clause | Status |
+|--------|--------|
+| relocation and registers (origin, image, frame, sizes, floor) | A choice of layout for the trace. It restricts a run through the heap clause, because the floor must lie above the frame and every register-addressed cell |
+| allocations: every `AllocSegment` step has an allocation at its value | Holds by the choice of the list. It carries no claim until the heap clause is added |
+| bounded, below `2^64` | Not a matter of honesty if the proof system bounds addresses (see below). The model does not prove it |
+| heap: at or above the floor, unread before, disjoint, covering, and the exact size of `AllocConstantSize` | Honest VM only (`framed_contract`, `boxed_contract`) |
+| `alloc.provenance` | Honest VM only (`shared_contracts`) |
+
+**Dictionaries need another premise.** In `dict_read` the two starts, 560 and
+563, are distinct and both contracts hold. What fails is
+`Squash.Registered`, the link from a dictionary to its own arena entry
+(`dict_unregistered`). It is part of the scopes `external_arena`,
+`external_dictionary` and `external_squash`, which stay external under every
+policy here. The upstream executable wrapper checks after `main` that each
+start is one past the previous end (`validate_segment_arena` in
+`cairo-lang-runnable-utils` 2.22.0). That check refuses this run
+(`dict_unchained`) and implies the link for every choice of the indices
+(`WriteOnce.Arena.Chained.registered`). The wrapper is not in the certified
+artifact. A program run without that check has no such protection.
+
+**The proof system.** That a proof shows one memory, and nothing about
+segments, is an assumption about the prover's constraint system and not a
+theorem here. The S-two documentation of the
+[Cairo AIR](https://docs.starknet.io/learn/S-two-book/cairo-air/main-components/index)
+gives each address one value and takes addresses from a bounded
+preprocessed column. It describes no segment or freshness constraint. This is
+a reading of the documentation and of one source checkout, not an audit, and
+it needs independent verification before anyone relies on it.
+
+**Not covered.** `array_snapshot_pop_back`, `array_slice`, the `multi_pop`
+functions, `span_from_tuple` and `blake2s` have no theorem in `WriteOnce.lean`. The
+counterexamples show that the contracts can fail, not how often a real prover
+could profit from it.
 
 ### Price authority
 
