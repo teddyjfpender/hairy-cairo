@@ -49,6 +49,8 @@ inductive Tag where
   | left (next : Nat)
   /-- The new program moves alone. -/
   | right (next : Nat)
+  /-- The new program gets a refund that the old one does not have. -/
+  | regain (next : Nat)
 deriving DecidableEq, Repr, Inhabited
 
 /-- One pair of places. -/
@@ -179,6 +181,15 @@ def alone (decl : Nat → Option Decl) (p : Listing) (i : Nat) (held : Opened) :
     | (pc, xs) :: held => if args.length = xs.length ∧ xs.Nodup
         then some ⟨pc, args, .leave args xs, held⟩ else none
     | [] => none
+  | _ => none
+
+/-- The refund of `p` at statement `i`, with its site. The wallet moves, the variables do not. -/
+def regains (decl : Nat → Option Decl) (p : Listing) (i : Nat) (held : Opened) :
+    Option (Nat × Alone) :=
+  match p.rows[i]? with
+  | some (.op lib site args [(t, xs)]) =>
+    if decl lib = some (.known .refund) ∧ args.length = xs.length ∧ xs.Nodup
+    then some (site, ⟨t, args, .pass args xs, held⟩) else none
   | _ => none
 
 /-- The classes of paired operands. -/
@@ -338,6 +349,13 @@ def Node.ok (n : Node) : Bool :=
   | .right next => match alone decl q n.tgt n.held', nodes[next]? with
     | some a, some m => (a.args.all fun x => n.cells.any fun c => c.new = (0, x)) ∧
         m.src = n.src ∧ m.tgt = a.to ∧ m.rank' < n.rank' ∧ m.here ≤ n.here ∧ n.exit ≤ m.exit ∧
+        m.fits (n.cells.filterMap fun c => (a.shift.slot c.new).map fun x => { c with new := x })
+          n.held a.held n.facts
+    | _, _ => false
+  | .regain next => match regains decl q n.tgt n.held', nodes[next]? with
+    | some (s, a), some m => (a.args.all fun x => n.cells.any fun c => c.new = (0, x)) ∧
+        m.src = n.src ∧ m.tgt = a.to ∧ m.rank' < n.rank' ∧ m.here ≤ n.here + t'.amount s ∧
+        n.exit ≤ m.exit ∧
         m.fits (n.cells.filterMap fun c => (a.shift.slot c.new).map fun x => { c with new := x })
           n.held a.held n.facts
     | _, _ => false

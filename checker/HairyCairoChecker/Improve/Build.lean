@@ -179,8 +179,16 @@ private def step (partner : Std.HashMap Nat Nat) (i : Nat) : M Unit := do
     let cells := n.cells.filterMap fun c => (a.shift.slot c.new).map fun y => { c with new := y }
     settle (.right (← arrive ⟨root, src, a.to, held, a.held⟩ ⟨cells, n.facts⟩))
     return true
+  let refunds : Option Row → Bool
+    | some (.op lib ..) => x.decl lib == some (.known .refund)
+    | _ => false
   if idle row then discard moveOld; return
   if idle row' then discard moveNew; return
+  if refunds row' && !refunds row then
+    if let some (_, a) := regains x.decl x.new.listing tgt held' then
+      let cells := n.cells.filterMap fun c => (a.shift.slot c.new).map fun y => { c with new := y }
+      settle (.regain (← arrive ⟨root, src, a.to, held, a.held⟩ ⟨cells, n.facts⟩))
+      return
   let resume (args args' xs xs' : List Nat) : M Nat :=
     arrive ⟨root, src + 1, tgt + 1, held, held'⟩
       ⟨bind n.cells args args' xs xs' ((List.range xs.length).map (n.fresh + ·)), n.facts⟩
@@ -310,7 +318,7 @@ def plan : Except String Plan := do
   let (ends, w) ← walk.run {}
   let spots := w.spots
   let rank ← ranks spots fun | .left n => some n | _ => none
-  let rank' ← ranks spots fun | .right n => some n | _ => none
+  let rank' ← ranks spots fun | .right n | .regain n => some n | _ => none
   -- The least gain from the entry of each activation, with calls summarized by their least gain.
   let mut dist : Array Int := Array.replicate spots.size far
   let mut gains : Array Int := Array.replicate w.roots.size far
@@ -336,6 +344,9 @@ def plan : Except String Plan := do
         if g ≥ far / 2 then [] else [(resume, d + g)]
       | .swap _ resume => [(resume, d)]
       | .left n | .right n => [(n, d)]
+      | .regain n => [(n, d + match x.new.listing.rows[s.key.tgt]? with
+        | some (.op _ site _ _) => (x.new.tariff.amount site : Int)
+        | _ => 0)]
       | .ret => []
     if s.tag == .ret && d < gains[s.key.root]! then
       gains := gains.set! s.key.root d

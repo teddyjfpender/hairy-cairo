@@ -66,6 +66,8 @@ def Reserve.Pays (v : Reserve) (k k' : Nat → Nat) : Arrow V → Nat → Nat �
   | .call m, c, a => v.here a ≤ v.here c ∧ v.here m ≤ v.here c - v.here a + v.exit a ∧
       v.exit c ≤ v.exit m
   | .free, c, m => v.here m ≤ v.here c ∧ v.exit c ≤ v.exit m
+  | .regain true s, c, m => v.here m ≤ v.here c + k' s ∧ v.exit c ≤ v.exit m
+  | .regain false s, c, m => v.here m ≤ v.here c - k s ∧ v.exit c ≤ v.exit m
   | .ret, c, _ => v.exit c ≤ v.here c
 
 variable (M decode) in
@@ -123,6 +125,20 @@ theorem Owes.free {c m : Nat} {ms : List Nat} {w w' : Wallet}
   obtain ⟨s, h, le, held, ahead⟩ := h
   obtain ⟨a1, a2⟩ := ar
   exact ⟨s, h, by omega, held.mono (by omega), ahead⟩
+
+theorem Owes.regain {c m site : Nat} {ms : List Nat} {w w' : Wallet}
+    (ar : v.Pays k k' (.regain true site : Arrow V) c m) (h : Owes v c ms w w') :
+    Owes v m ms w (w'.regain k' site) := by
+  obtain ⟨s, h, le, held, ahead⟩ := h
+  obtain ⟨a1, a2⟩ := ar
+  exact ⟨s, h, by simp only [Wallet.regain]; omega, held.mono (by omega), ahead⟩
+
+theorem Owes.regain_old {c m site : Nat} {ms : List Nat} {w w' : Wallet}
+    (ar : v.Pays k k' (.regain false site : Arrow V) c m) (h : Owes v c ms w w') :
+    Owes v m ms (w.regain k site) w' := by
+  obtain ⟨s, h, le, held, ahead⟩ := h
+  obtain ⟨a1, a2⟩ := ar
+  exact ⟨s, h, by simp only [Wallet.regain]; omega, held.mono (by omega), ahead⟩
 
 theorem Owes.ret {c m : Nat} {ms : List Nat} {w w' : Wallet}
     (ar : v.Pays k k' (.ret : Arrow V) c c) (h : Owes v c (m :: ms) w w') : Owes v m ms w w' := by
@@ -187,6 +203,8 @@ theorem carries_back (good : Lossless σ host) :
         simp only; omega
   call ar h := h.call (V := V) ar
   free ar h := h.free (V := V) ar
+  regainLeft ar h := h.regain (V := V) ar
+  regainRight ar h := h.regain_old (V := V) ar
   ret ar h := h.ret (V := V) ar
 
 /-- The new run follows the old one while that does not lack gas. -/
@@ -234,6 +252,8 @@ theorem carries_on (good : Lossless σ host) :
         simp only; omega
   call ar h := h.call (V := V) ar
   free ar h := h.free (V := V) ar
+  regainLeft ar h := h.regain_old (V := V) ar
+  regainRight ar h := h.regain (V := V) ar
   ret ar h := h.ret (V := V) ar
 
 theorem Echo.push {h h' : Trace Request Reply} {x : Event Request Reply} (e : Echo h h') :
@@ -267,6 +287,8 @@ theorem carries_open {pd pf : Nat → Nat} {Q : Listing} {L : Lts (State V) Mark
   op _ _ _ _ rel does _ := .inl (does.other rel)
   call _ r := r
   free _ r := r
+  regainLeft _ r := r
+  regainRight _ r := r
   ret _ r := r
 
 end Gas
@@ -344,9 +366,13 @@ theorem unstuck {P Q : Listing} {A : Arrow V → Nat → Nat → Prop} {pd pf : 
   rcases st s with ⟨rowP, rowQ, get, get', next⟩ |
     ⟨rowP, rowQ, get, get', arity, arity', width, ar, start, next⟩ |
     ⟨rowP, rowQ, get, get', arity, arity', width, ar, cp, cq, size, next⟩ |
-    ⟨rowP, rowQ, get, get', rfl, rfl, ar⟩ | ⟨glide, less, ar, next⟩ | ⟨glide, less, ar, next⟩
+    ⟨rowP, rowQ, get, get', rfl, rfl, ar⟩ | ⟨glide, less, ar, next⟩ | ⟨glide, less, ar, next⟩ |
+    ⟨glide, less, ar, next⟩ | ⟨glide, less, ar, next⟩
   case right =>
     exact ih' _ less _ rfl ms _ _ _ _ _ _ _ _ w w' next under rel
+      (safe.after (.one (glide.step (m := ⟨true, true⟩)))) es t run
+  case regainRight site _ _ _ =>
+    exact ih' _ less _ rfl ms _ _ _ _ _ _ _ _ w (w'.regain pf site) next under rel
       (safe.after (.one (glide.step (m := ⟨true, true⟩)))) es t run
   case op =>
     cases run with
@@ -456,6 +482,12 @@ theorem unstuck {P Q : Listing} {A : Arrow V → Nat → Nat → Prop} {pd pf : 
     | cons a run =>
       obtain ⟨rfl, rfl⟩ := glide.only a
       exact ih _ (Nat.lt_succ_self _) _ ms _ _ _ _ _ _ _ _ _ w' next under rel safe _ _ run
+  case regainLeft =>
+    cases run with
+    | refl => exact not_stuck (glide.step (m := ⟨true, true⟩))
+    | cons a run =>
+      obtain ⟨rfl, rfl⟩ := glide.only a
+      exact ih _ (Nat.lt_succ_self _) _ ms _ _ _ _ _ _ _ _ (w.regain pd _) w' next under rel safe _ _ run
 
 /-- **The honest half.** -/
 theorem Matched.realizes (h : Matched M decode p q k k' S v rank rank') :

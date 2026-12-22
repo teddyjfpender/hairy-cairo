@@ -5,7 +5,7 @@ import HairyCairoSpec.Improve.Values
 
 `Paired` relates a configuration of one program to a configuration of the other: statement,
 variables and activations. `Move` lists what the two may do next. They run the same operation, call
-or return, or one of them makes a silent move alone. A silent move may open a call that the other
+or return, or one of them makes a silent move or gets a refund alone. A silent move may open a call that the other
 program has inlined, or close it. They may also call different functions that compute the same
 results. `simulate` is the induction over runs through operations, calls at any depth, recursion
 and loops. It leaves open what is said about gas. Everything here is symmetric, so one induction
@@ -250,6 +250,39 @@ theorem Glide.live {p : Listing} {i env k j env' k'} (g : Glide M p i env k j en
     ¬ (values M decode m host price p).final ⟨i, env, k, w⟩ o :=
   fun fin => (values M decode m host price p).halted fin g.step
 
+variable (M) in
+/-- A refund that only one program makes: before, its site, and after. -/
+inductive Regain (p : Listing) (i : Nat) (env : Refine.Env V) : Nat → Nat → Refine.Env V → Prop
+  /-- The price of the site comes back, and the operands stay. -/
+  | mk {lib site args to xs vs} : p.rows[i]? = some (.op lib site args [(to, xs)]) →
+      M lib = some .refund → env.get args = some vs → vs.length = xs.length →
+      Regain p i env site to ((env.drop args).setAll xs vs)
+
+/-- The wallet after a refund at `site`. -/
+def Wallet.regain (w : Wallet) (price : Nat → Nat) (site : Nat) : Wallet :=
+  { w with gas := w.gas + price site }
+
+theorem Regain.step {p : Listing} {i env site j env'} (g : Regain M p i env site j env') {m : Mode}
+    {host : EndToEnd.Env Request Reply} {price : Nat → Nat} {k : List (Frame V)} {w : Wallet} :
+    (values M decode m host price p).step ⟨i, env, k, w⟩ [] ⟨j, env', k, w.regain price site⟩ := by
+  obtain ⟨row, act, get, len⟩ := g
+  exact .op (b := 0) row act get .refund rfl len
+
+theorem Regain.only {p : Listing} {i env site j env'} (g : Regain M p i env site j env') {m : Mode}
+    {host : EndToEnd.Env Request Reply} {price : Nat → Nat} {k : List (Frame V)} {w : Wallet} {e t}
+    (a : (values M decode m host price p).step ⟨i, env, k, w⟩ e t) :
+    e = [] ∧ t = ⟨j, env', k, w.regain price site⟩ := by
+  obtain ⟨row, act, get, len⟩ := g
+  cases a with
+  | op row' act' get' does br =>
+    cases Option.some.inj (row.symm.trans row')
+    cases Option.some.inj (act.symm.trans act')
+    cases Option.some.inj (get.symm.trans get')
+    cases does
+    cases br
+    exact ⟨rfl, rfl⟩
+  | skip row' | call row' | ret row' => cases row.symm.trans row'
+
 /-- `S c i env k j env' k' r r'`: at node `c`, one program stands at `i` and the other at `j`. The
 activations below the shared part are `r` and `r'`. What lies above them in `k` and `k'` belongs to
 calls that only one side has opened. -/
@@ -264,6 +297,8 @@ inductive Arrow (V : Type) where
   | call (resume : Nat)
   /-- Nothing is paid or earned. -/
   | free
+  /-- A refund at this site by the second program alone, or by the first. -/
+  | regain (second : Bool) (site : Nat)
   /-- A return of both programs. -/
   | ret
 
@@ -273,6 +308,7 @@ def Paired.flip (S : Paired V) : Paired V := fun c i e k j e' k' r r' => S c j e
 /-- The same arrow seen from the other side. -/
 def Arrow.flip : Arrow V → Arrow V
   | .op act s s' b => .op act s' s b
+  | .regain second s => .regain (!second) s
   | a => a
 
 variable (M decode) in
@@ -320,6 +356,14 @@ inductive Move (P Q : Listing) (S : Paired V) (A : Arrow V → Nat → Nat → P
   /-- The second program moves alone. -/
   | right {j2 e2 k2 m} : Glide M Q j e' k' j2 e2 k2 → rank' m < rank' c → A .free c m →
       S m i e k j2 e2 k2 r r' → Move P Q S A rank rank' c i e k j e' k' r r'
+  /-- The first program gets a refund alone. -/
+  | regainLeft {site i2 e2 m} : Regain M P i e site i2 e2 → rank m < rank c →
+      A (.regain false site) c m → S m i2 e2 k j e' k' r r' →
+      Move P Q S A rank rank' c i e k j e' k' r r'
+  /-- The second program gets a refund alone. -/
+  | regainRight {site j2 e2 m} : Regain M Q j e' site j2 e2 → rank' m < rank' c →
+      A (.regain true site) c m → S m i e k j2 e2 k' r r' →
+      Move P Q S A rank rank' c i e k j e' k' r r'
 
 variable (M decode) in
 /-- Every paired configuration has a move. -/
@@ -347,6 +391,8 @@ theorem Steps.flip {P Q : Listing} {S : Paired V} {A : Arrow V → Nat → Nat �
   | ret a b g g' x y ar => exact .ret b a g' g y x ar
   | left a b ar f => exact .right a b ar f
   | right a b ar f => exact .left a b ar f
+  | regainLeft a b ar f => exact .regainRight a b ar f
+  | regainRight a b ar f => exact .regainLeft a b ar f
 
 /-- The suspended callers that both programs have, with the nodes where they resume. -/
 inductive Under (S : Paired V) : List Nat → List (Frame V) → List (Frame V) → Prop
@@ -389,6 +435,12 @@ structure Carries (F : Lts (State V) Mark Outcome) (md mf : Mode)
   call {c a m ms wd wf} : A (.call m) c a → W c ms wd wf → W a (m :: ms) wd wf
   /-- Moves that neither pay nor earn. -/
   free {c m ms wd wf} : A .free c m → W c ms wd wf → W m ms wd wf
+  /-- A refund of the driver alone. -/
+  regainLeft {c m ms wd wf site} : A (.regain false site) c m → W c ms wd wf →
+    W m ms (wd.regain pd site) wf
+  /-- A refund of the follower alone. -/
+  regainRight {c m ms wd wf site} : A (.regain true site) c m → W c ms wd wf →
+    W m ms wd (wf.regain pf site)
   /-- Returning. -/
   ret {c m ms wd wf} : A .ret c c → W c (m :: ms) wd wf → W m ms wd wf
 
@@ -424,7 +476,12 @@ theorem simulate (st : Steps M decode P Q S A rank rank')
   rcases st s with ⟨rowP, rowQ, get, get', next⟩ |
     ⟨rowP, rowQ, get, get', arity, arity', width, ar, start, next⟩ |
     ⟨rowP, rowQ, get, get', arity, arity', width, ar, cp, cq, size, next⟩ |
-    ⟨rowP, rowQ, get, get', rfl, rfl, ar⟩ | ⟨glide, less, ar, next⟩ | ⟨glide, less, ar, next⟩
+    ⟨rowP, rowQ, get, get', rfl, rfl, ar⟩ | ⟨glide, less, ar, next⟩ | ⟨glide, less, ar, next⟩ |
+    ⟨glide, less, ar, next⟩ | ⟨glide, less, ar, next⟩
+  case regainRight =>
+    obtain ⟨x, sx, rx⟩ := ih' _ less _ rfl ms _ _ _ _ _ _ _ _ wd _ next under (h.regainRight ar rel)
+      (es, o) t run fin
+    exact ⟨_, .after (.one (glide.step (m := ⟨hon, ff⟩))) sx, rx⟩
   case right =>
     obtain ⟨x, sx, rx⟩ := ih' _ less _ rfl ms _ _ _ _ _ _ _ _ wd wf next under (h.free ar rel)
       (es, o) t run fin
@@ -438,6 +495,7 @@ theorem simulate (st : Steps M decode P Q S A rank rank')
       | some o =>
         first
         | exact (glide.live (fin o rfl)).elim
+        | exact ((values M decode ⟨hon, fd⟩ host pd P).halted (fin o rfl) glide.step).elim
         | (obtain ⟨_, _, row, _⟩ := fin o rfl
            cases rowP.symm.trans row
            done)
@@ -525,6 +583,11 @@ theorem simulate (st : Steps M decode P Q S A rank rank')
     obtain ⟨rfl, rfl⟩ := glide.only a
     obtain ⟨x, sx, rx⟩ := ih len (Nat.lt_succ_self _) _ ms _ _ _ _ _ _ _ _ _ wf next under
       (h.free ar rel) (es, o) t run fin
+    exact ⟨x, sx, rx⟩
+  case regainLeft.cons =>
+    obtain ⟨rfl, rfl⟩ := glide.only a
+    obtain ⟨x, sx, rx⟩ := ih len (Nat.lt_succ_self _) _ ms _ _ _ _ _ _ _ _ _ wf next under
+      (h.regainLeft ar rel) (es, o) t run fin
     exact ⟨x, sx, rx⟩
 
 end HairyCairoSpec.Improve

@@ -102,6 +102,32 @@ private theorem passes_act {n lib : Nat} (h : Decl.passes n (decl lib) = true) :
     | [], _ => exact ⟨rfl, fun b outs h => by cases h; exact ⟨rfl, rfl⟩⟩
   · cases h
 
+/-- `Shift.slot` follows the variables through a move of values. -/
+theorem pass_slot {e : Refine.Env Val} {t : List (Refine.Env Val)} {args xs : List Nat}
+    {vs : List Val} (get : e.get args = some vs) (len : args.length = xs.length) (nodup : xs.Nodup) :
+    ∀ {x y : Slot} {v : Val}, look (e :: t) x = some v → (Shift.pass args xs).slot x = some y →
+      look ((e.drop args).setAll xs vs :: t) y = some v := by
+  have width := get_length get
+  rintro ⟨d, x⟩ y v l s
+  cases d with
+  | succ d => cases s; exact l
+  | zero =>
+    simp only [Shift.slot] at s
+    split at s
+    · rename_i i hi
+      obtain ⟨z, hz, rfl⟩ := Option.map_eq_some_iff.mp s
+      have a := get_at get (idxOf_at hi)
+      have b := find_setAll nodup (e := e.drop args) (width.trans len) hz
+      simp only [look, List.getElem?_cons_zero, Option.bind_some] at l ⊢
+      rw [b, ← a, l]
+    · rename_i hi
+      split at s
+      · cases s
+      · rename_i no
+        cases s
+        simp only [look, List.getElem?_cons_zero, Option.bind_some] at l ⊢
+        rw [find_setAll_not no, find_drop (idxOf_none hi), l]
+
 /-- The silent move happens, and `Shift.slot` follows the variables. -/
 theorem alone_glide {i : Nat} {held : Opened} {a : Alone} (h : alone decl p i held = some a)
     {e : Refine.Env Val} {k r : List (Frame Val)} {es : List (Refine.Env Val)}
@@ -125,25 +151,7 @@ theorem alone_glide {i : Nat} {held : Opened} {a : Alone} (h : alone decl p i he
       simp only at get width
       obtain ⟨act, hact, ps⟩ := passes_act (o := o) ps
       refine ⟨_, _, _, .pass row hact ps get width (width.trans len), ⟨fs, rfl, rfl, rfl⟩, ?_⟩
-      rintro ⟨d, x⟩ y v l s
-      cases d with
-      | succ d => cases s; exact l
-      | zero =>
-        simp only [Shift.slot] at s
-        split at s
-        · rename_i i hi
-          obtain ⟨z, hz, rfl⟩ := Option.map_eq_some_iff.mp s
-          have a := get_at get (idxOf_at hi)
-          have b := find_setAll nodup (e := e.drop args) (width.trans len) hz
-          simp only [look, List.getElem?_cons_zero, Option.bind_some] at l ⊢
-          rw [b, ← a, l]
-        · rename_i hi
-          split at s
-          · cases s
-          · rename_i no
-            cases s
-            simp only [look, List.getElem?_cons_zero, Option.bind_some] at l ⊢
-            rw [find_setAll_not no, find_drop (idxOf_none hi), l]
+      exact fun x y v => pass_slot get len nodup
     · cases h
   · rename_i entry ps args xs row
     split at h
@@ -202,6 +210,28 @@ theorem alone_glide {i : Nat} {held : Opened} {a : Alone} (h : alone decl p i he
             rw [find_setAll_not no, l]
         | d + 2 => cases s; exact l
       · cases h
+  · cases h
+
+/-- The refund happens, and `Shift.slot` follows the variables. -/
+theorem regains_sound {i site : Nat} {held : Opened} {a : Alone}
+    (h : regains decl p i held = some (site, a)) {e : Refine.Env Val} {k r : List (Frame Val)}
+    {es : List (Refine.Env Val)} (side : Side held e k r es) {vs : List Val}
+    (get : e.get a.args = some vs) :
+    ∃ e2 es2, Regain (model o decl) p i e site a.to e2 ∧ Side a.held e2 k r es2 ∧
+      ∀ x y v, look es x = some v → a.shift.slot x = some y → look es2 y = some v := by
+  obtain ⟨fs, rfl, rfl, rfl⟩ := side
+  have width := get_length get
+  unfold regains at h
+  split at h
+  · rename_i lib s args t xs row
+    split at h
+    · rename_i c
+      obtain ⟨known, len, nodup⟩ := c
+      cases h
+      simp only at get width
+      exact ⟨_, _, .mk row (by simp [model, known, Op.act]) get (width.trans len),
+        ⟨fs, rfl, rfl, rfl⟩, fun x y v => pass_slot get len nodup⟩
+    · cases h
   · cases h
 
 /-! ## Common moves -/
@@ -676,6 +706,29 @@ theorem accepted {t t' : Tariff} {laws : Array Law} {swaps : Array Swap} {nodes 
         obtain ⟨e2, k2, es2, glide, side, slot⟩ := alone_glide (o := o) ha s' g
         refine .right (m := next) glide (by simp only [at_, hm]; exact rk)
           ⟨by simp only [at_, hm]; exact pay, by simp only [at_, hm]; exact ex⟩ ?_
+        rw [← m1, ← m2]
+        refine fits_sound hm fit s side hold fun x mx => ?_
+        obtain ⟨y, my, eq⟩ := List.mem_filterMap.mp mx
+        obtain ⟨z, hz, rfl⟩ := Option.map_eq_some_iff.mp eq
+        exact ⟨(v y my).1, slot _ _ _ (v y my).2 hz⟩
+      · cases ok
+    · -- a refund of the new program alone
+      rename_i next _
+      split at ok
+      · rename_i s0 a m ha hm
+        simp only [decide_eq_true_eq] at ok
+        obtain ⟨reads, m1, m2, rk, pay, ex, fit⟩ := ok
+        have top : ∃ t, es' = e' :: t := by obtain ⟨fs, _, _, rfl⟩ := s'; exact ⟨_, rfl⟩
+        obtain ⟨vs, g⟩ := get_some (e := e') (args := a.args) fun x mx => by
+          obtain ⟨y, my, eq⟩ := List.any_eq_true.mp (List.all_eq_true.mp reads x mx)
+          simp only [decide_eq_true_eq] at eq
+          obtain ⟨t, rfl⟩ := top
+          have := (v y my).2
+          simp only [look, eq, List.getElem?_cons_zero, Option.bind_some] at this
+          exact ⟨_, this⟩
+        obtain ⟨e2, es2, glide, side, slot⟩ := regains_sound (o := o) ha s' g
+        refine .regainRight (m := next) glide (by simp only [at_, hm]; exact rk)
+          ⟨by simp only [at_, hm, Tariff.price, Option.map_some, Option.getD_some]; omega, by simp only [at_, hm]; exact ex⟩ ?_
         rw [← m1, ← m2]
         refine fits_sound hm fit s side hold fun x mx => ?_
         obtain ⟨y, my, eq⟩ := List.mem_filterMap.mp mx
