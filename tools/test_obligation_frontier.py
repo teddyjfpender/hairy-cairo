@@ -13,6 +13,7 @@ import test_release_coverage as release  # noqa: E402
 
 Gap = frontier.gate.Gap
 V = "2.22.0"
+STRONG = {"exactness": "deterministic"}
 
 
 def op(name, route, **missing):
@@ -270,13 +271,28 @@ class SelfCheck(unittest.TestCase):
     def test_parse_gate_output(self):
         self.assertEqual(frontier.parse_gate(1, "", "Open coverage obligations\na\nb\n"), ["a", "b"])
         self.assertEqual(frontier.parse_gate(0, "Coverage preflight passed. x\n", ""), [])
+        gate = frontier.gate
+        lines = ["2.22.0/a/native: unproved external_air at statements 1", "op_1: missing bridge"]
+        views = ["Contract report x is for another coverage file and qualifies nothing",
+                 "Trust policy off: 2 open lines, 0 range_check rows",
+                 "Trust policy on (none): 2 open lines, 0 range_check rows",
+                 "Weaker typing policies on (typed-family): 1 rows discharged apart",
+                 *(f"View {title} (none): 2 open lines" for title in gate.VIEW_TITLES.values()),
+                 *gate.scope_table(dict.fromkeys(gate.VIEW_TITLES, lines)),
+                 "Caller requirement alloc.entry (not counted): 1 program routes rest on it",
+                 "  2.22.0/a/native: statements 1,2",
+                 "Caller requirement arena.validated (assumed by name): 0 program routes rest on it"]
+        body = "Open coverage obligations\n" + "\n".join(lines) + "\n"
+        self.assertEqual(frontier.parse_gate(1, "", "\n".join(views) + "\n" + body), lines)
+        with self.assertRaisesRegex(ValueError, "aborted"):
+            frontier.parse_gate(1, "", "\n".join([*views, "Traceback (most recent call last):"]) + "\n" + body)
         with self.assertRaisesRegex(ValueError, "aborted"):
             frontier.parse_gate(1, "", "Invalid coverage evidence (missing or stale checker or profile)\n")
 
     def test_recount_reads_the_report_directly(self):
         ops = {"rows": [None], "obligations": []}
-        row = dict(case="boolean_ops", status="typed", signature_refusals=[], native_sierra="{}",
-                   semantics={"reference": {}, "native": {"refusal": "x"}},
+        row = dict(case="boolean_ops", status="typed", signature_refusals=[], native_signature_refusals=[],
+                   native_sierra="{}", semantics={"reference": STRONG, "native": {"refusal": "x"}},
                    operations={"reference": ops, "native": ops})
         other = dict(row, case="zz", status="conditional")
         coverage = {"profiles": {V: {"cases": [row, other]}}}
@@ -287,12 +303,36 @@ class SelfCheck(unittest.TestCase):
                           "invalid": (0, 2), "operations": (0, 0), "word": (0, 0)})
         self.assertEqual(frontier.recount(coverage, catalog, evidence, frontier.V1)["paired+paired-v1"], (2, 2))
 
+    def test_recount_counts_each_weak_or_refused_route_as_untyped(self):
+        """The gate's typing line, read again from both routes of the report."""
+        typed = dict(case="zz", status="typed", signature_refusals=[], native_signature_refusals=[],
+                     semantics={"reference": STRONG, "native": STRONG})
+        weak = {"exactness": "exact-up-to-allocation"}
+        self.assertFalse(frontier.untyped(typed))
+        # A refused semantic proof is a semantic line, not a typing line.
+        self.assertFalse(frontier.untyped(dict(typed, semantics={"reference": STRONG, "native": {"refusal": "x"}})))
+        for edit in (dict(status="conditional"), dict(signature_refusals=[1]), dict(native_signature_refusals=[1]),
+                     dict(semantics={"reference": STRONG, "native": weak}),
+                     dict(semantics={"reference": weak, "native": STRONG}),
+                     dict(semantics={"reference": STRONG, "native": {}})):
+            with self.subTest(edit=edit):
+                self.assertTrue(frontier.untyped(dict(typed, **edit)))
+        missing = {k: v for k, v in typed.items() if k != "native_signature_refusals"}
+        self.assertTrue(frontier.untyped(missing))
+        # A v1 row has neither the native refusals nor an exactness.
+        self.assertFalse(frontier.untyped_v1(missing))
+        for routes in ("native", "reference", "reference,native"):
+            line = f"{V}/zz: incomplete typing (only exact-up-to-allocation on {routes})"
+            self.assertEqual(frontier.classify(line), "typing")
+        with self.assertRaisesRegex(ValueError, "unclassified"):
+            frontier.classify(f"{V}/zz: incomplete typing (only partial on native)")
+
     def test_recount_sees_dropped_operation_premise_and_word_lines(self):
         site = [1, "u128_to_u32_guarantees", "hc-math/word-witness/v1"]
         ops = {"rows": [None, site, [2, "array_get", None], [3, "array_new", "r"]],
                "obligations": [[2, "range_check"]]}
-        row = dict(case="zz", status="typed", signature_refusals=[], native_sierra="{}",
-                   semantics={"reference": {}, "native": {}}, operations={"reference": ops, "native": ops})
+        row = dict(case="zz", status="typed", signature_refusals=[], native_signature_refusals=[],
+                   native_sierra="{}", semantics={"reference": STRONG, "native": STRONG}, operations={"reference": ops, "native": ops})
         coverage = {"profiles": {V: {"cases": [row]}}}
         catalog, evidence = {"ids": []}, {"disjoint_groups": {"bridge_and_local_witness": []}}
         items = [paired("zz")]
@@ -328,8 +368,8 @@ class SelfCheck(unittest.TestCase):
         def counts(**change):
             ops = dict(dict(rows=[None] * 8, obligations=uses, discharges=full, gas_composition=composed,
                             contract_discharges=[[7, "range_check", ["air.range_check"]]]), **change)
-            row = dict(case="zz", status="typed", signature_refusals=[], native_sierra="{}",
-                       semantics={"reference": {}, "native": {}}, operations={"reference": ops, "native": ops})
+            row = dict(case="zz", status="typed", signature_refusals=[], native_signature_refusals=[],
+                       native_sierra="{}", semantics={"reference": STRONG, "native": STRONG}, operations={"reference": ops, "native": ops})
             gate.reset_ledger()
             items = [paired("zz")]
             for route in frontier.ROUTES:
@@ -382,6 +422,7 @@ class Agreement(unittest.TestCase):
         ops = row["operations"]["native"]
         ops["rows"][3] = [7, "bool_xor_impl", None]
         ops["every_invocation"] = False
+        ops["returned_calls"] = frontier.returned_calls.field([[20, 0], [24, 0]])  # No typing policy accepts it.
         ops["obligations"] = [[1, "allocation"], [2, "range_check"]]
         # The kernel's range-segment verdict (not discharged) lists every indexed obligation.
         ops["range_segment"]["open_obligations"] = deepcopy(ops["obligations"])
@@ -403,6 +444,15 @@ class Agreement(unittest.TestCase):
         for gap in items:
             self.assertEqual(frontier.classify(gap.text), frontier.norm(frontier.label(gap)), gap.text)
         self.assertTrue(frontier.self_check(items, {})["ok"])
+        # A typed row whose native route is only exact up to allocation keeps its own typing line.
+        weak = deepcopy(self.fixture.report)
+        cases = weak["profiles"][V]["cases"]
+        cases[0]["semantics"]["native"] = self.fixture.typing("exact-family")
+        lines = [g for g in self.items(weak) if g.kind == "typing"]
+        self.assertEqual([g.text for g in lines],
+                         [f"{V}/boolean_ops: incomplete typing (only exact-up-to-allocation on native)"])
+        self.assertEqual(frontier.classify(lines[0].text), "typing")
+        self.assertTrue(frontier.untyped(cases[0]))
         # A relabelled line fails the classification check.
         relabelled = [g._replace(kind="typing") if g.kind == "semantic" else g for g in items]
         self.assertFalse(frontier.self_check(relabelled, {})["ok"])
@@ -432,7 +482,7 @@ class Agreement(unittest.TestCase):
             path = Path(work) / "metered-coverage.json"
             path.write_text(json.dumps(report))
             args = argparse.Namespace(coverage=path, current_corpus=None, legacy_corpus=None, rules="report",
-                                      no_replay=True, work=None, checker=None)
+                                      no_replay=True, work=None, checker=None, show_returned_calls=True)
             with release.patch.object(release.gate.auto, "pinned", return_value=["boolean_ops"]), \
                  release.patch.object(release.gate.auto, "digest", side_effect=lambda f:
                                       digest if f.name == "program.sierra.json" else "f" * 64), \
@@ -443,7 +493,7 @@ class Agreement(unittest.TestCase):
         self.assertFalse(result["self_check"]["gate_run"])
         head = result["headline"]
         # Unpaired, the two direct calls in each 2.22.0 route are uncovered.
-        self.assertEqual(head["kinds"], {"bridge": 109, "operations": 2, "paired": 1})
+        self.assertEqual(head["kinds"], {"bridge": 4, "operations": 2, "paired": 1})
         self.assertEqual((head["invocation_sites"], head["invocations_uncovered"]), (54, 4))
         self.assertEqual((head["rows_total"], head["rows_clean"]), (2, 0))
         self.assertEqual(result["source"]["unevaluated"], ["replay"])
@@ -457,6 +507,25 @@ class Agreement(unittest.TestCase):
                          [(pair["blocker"], 2, 2)])
         self.assertEqual(result["discharged"], [])
         self.assertIn("Self-check: PASS (release gate not run", frontier.human(result))
+        # The uncounted view stays apart. The calls go, and the missing source proof still blocks both rows.
+        view = result["returned_calls"]
+        self.assertFalse(view["counted"])
+        self.assertEqual((view["diagnostic_lines"], view["rows_clean"]), (head["diagnostic_lines"] - 2, 0))
+        self.assertEqual(view["greedy"][0]["blocker"], pair["blocker"])
+        self.assertIn("If returned direct calls counted (they do not)", frontier.human(result))
+
+    def test_returned_calls_leave_the_other_operations(self):
+        calls = frontier.returned_calls
+        rows = [[1, calls.CALL, None], [2, "blake", None], [1, calls.CALL, None], None]
+        report = dict(rows=rows, returned_calls=calls.field([[0, 0], [2, 0]], None, (2,)))
+        data = dict(profiles={V: dict(cases=[dict(case="a", operations=dict.fromkeys(frontier.ROUTES, report))])})
+        gaps = [op("a", "native", blake=1, function_call=2), typing("a")]
+        kept, views = frontier.returned_items(data, gaps)
+        self.assertEqual(kept, [op("a", "native", blake=1, function_call=1), typing("a")])
+        self.assertEqual([g.text for g in kept], views[V]["open"])
+        with release.patch.object(frontier.returned_calls, "view", return_value={V: dict(views[V], open=[])}), \
+                self.assertRaisesRegex(ValueError, "the frontier and the view"):
+            frontier.returned_items(data, gaps)
 
     def test_unclassified_line_is_rejected(self):
         with self.assertRaisesRegex(ValueError, "unclassified"):

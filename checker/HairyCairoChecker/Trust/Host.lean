@@ -1,4 +1,5 @@
 import HairyCairoChecker.Trust.Provenance
+import HairyCairoChecker.SierraCasm.RcSound
 import HairyCairoSpec.Trust.Host
 import HairyCairoSpec.Trust.Runtime
 
@@ -57,7 +58,7 @@ open until each access is linked to the arena segment later squashed.
 
 Executions that end at an ill-typed invocation are not lifted. Syscall gas,
 squash gas, priced withdrawals and refunds are not part of any contract
-here (`SyscallGas` and the ledger are owned by the gas branch).
+here: the gas composition (`Gas/Compose.lean`) names its own contracts.
 -/
 
 namespace HairyCairoChecker.V1.Host
@@ -81,7 +82,7 @@ inductive HostId where
   | ec_init_alloc
   /-- The test host's cheatcode replies. -/
   | cheatcode
-  /-- Arena counters and distinct starts at a dictionary allocation. -/
+  /-- Arena counters, and shared starts only for empty segments, at a dictionary allocation. -/
   | segment_arena
   /-- Registered segment and canonical pointers at a squash. -/
   | dict_squash
@@ -178,6 +179,19 @@ theorem program_tail_discharged {p : Sierra} {c : Casm} {cert : Cert} {md : Meta
     {i : Nat} (used : (i, ProofScope.runtime_return) ∈ r.uses) (h : footerB p c cert md i = true) :
     (i, ProofScope.runtime_return) ∈ r.uses ∧ FooterHolds p c cert md i :=
   ⟨used, footerB_sound h⟩
+
+/-- **One premise, two scopes.** The id `starknet_os.program_tail` closes `runtime_return`
+rows from `ProgramTail` and, together with `air.range_check`, `range_check` rows from
+`RcTail` (`check_rc`). For an artifact that calls the word after its bytecode the two
+statements are equivalent, so the second scope adds no assumption. -/
+theorem rcTail_iff_programTail {r : Report} {c : Casm} {mem : Casm.Memory} {base : Nat}
+    (need : r.rcTail = true) : RcTail r c mem base ↔ ProgramTail mem base c.bytecode.toList := by
+  simp [RcTail, ProgramTail, need]
+
+/-- `ProgramTail` gives the premise of `check_rc` for every artifact. -/
+theorem rcTail_of_programTail {r : Report} {c : Casm} {mem : Casm.Memory} {base : Nat}
+    (tail : ProgramTail mem base c.bytecode.toList) : RcTail r c mem base := fun need =>
+  (rcTail_iff_programTail need).mpr tail need
 
 /-! ## A generic guarded lift -/
 
@@ -506,6 +520,26 @@ theorem hostMeaning_at {p : Sierra} {md : Meta} {i : Nat} {impl : Impl} {args : 
   have ga : guardAt p md A i = some G := by simp [guardAt, src, hG]
   exact guardP_invoke strict ga
 
+/-! ## What `ec_state_init` proves without a contract -/
+
+/-- `ec_state_init` has no per-site host premise. -/
+theorem ec_init_unguarded (A : HostAnswers) : hostGuard A .ecInit = none := rfl
+
+/-- **`ec_init_discharged`.** At an `ec_state_init` statement the checked
+semantics of `check_sound` (`strictMeaning`) is the registry relation, and
+`hostMeaning` is the same statement for every host answer. No premise about
+the host is used. This covers one invocation at a time: that the boxes of
+different invocations are disjoint is the conditional part of `EcHolds`, and
+only `EcInitAlloc` gives it. -/
+theorem ec_init_discharged {p : Sierra} {md : Meta} {i : Nat} {args : List Nat}
+    {brs : List SBranch} (src : sourceAt p md i = some (.ecInit, args, brs)) :
+    strictMeaning p md i = some (.invoke Impl.ecInit.sem args (branchTargets i brs)) ∧
+    ∀ A, hostMeaning p md A i = strictMeaning p md i := by
+  obtain ⟨sem, strict, same⟩ := Provenance.strict_inv src
+  cases same ec_plain
+  refine ⟨strict, fun A => ?_⟩
+  exact guardP_none (by simp [guardAt, src, ec_init_unguarded])
+
 /-- **`host_discharged`.** Each host row names an obligation the kernel
 reported, the scope its identifier covers, and either the footer fact or
 the lifted, guarded semantics at that statement. -/
@@ -584,7 +618,7 @@ theorem guarded_syscall {op : SystemCall} {A : HostAnswers} {G : Guard}
   cases output.unique out'
   exact ⟨r, rfl, rfl, flag, data⟩
 
-/-- With the gas branch's `SyscallGas` as well, a guarded syscall site is
+/-- With `SyscallGas` as well, a guarded syscall site is
 exactly the composed handler's answer (`syscall_contract`, `syscall_result`). -/
 theorem guarded_syscall_gas {op : SystemCall} {A : HostAnswers} {G : Guard}
     (hG : hostGuard A (.syscallFrame op) = some G) {ctx : RunContext} {br : Nat} {gas ptr : Felt}
@@ -613,15 +647,16 @@ theorem guarded_cheatcode {selector : Int} {A : HostAnswers} {G : Guard}
 
 /-! ## The guarded dictionary, squash and price sites -/
 
-/-- In `hostMeaning`, an allocation record has exact natural counters and a
-start no earlier info slot holds (`Allocation.fresh`). -/
+/-- In `hostMeaning`, an allocation record has exact natural counters, and an
+earlier info slot with the new start is an empty segment (`Allocation.fresh`). -/
 theorem guarded_dict_new {A : HostAnswers} {G : Guard} (hG : hostGuard A .dictNew = some G)
     {ctx : RunContext} {br : Nat} {vs ws : List Value}
     (h : (guardSem Impl.dictNew.sem G ctx).rel br vs ws) :
     ∃ (p info count finalized start : Felt), vs = [[p]] ∧ ws = [[p + Felt.ofNat' 3], [start]] ∧
       ctx.heap (info.val + count.val * 3) = some start ∧
       (count + Felt.ofInt 1).val = count.val + 1 ∧ finalized.val ≤ count.val ∧
-      ∀ j, j < count.val → ctx.heap (info.val + j * 3) ≠ some start := by
+      ∀ j, j < count.val → ctx.heap (info.val + j * 3) = some start →
+        ctx.heap (info.val + j * 3 + 1) = some start := by
   simp only [hostGuard, Option.some.injEq] at hG
   subst hG
   obtain ⟨⟨-, p, a, info, count, finalized, start, rfl, addr, alloc, rfl⟩, fresh⟩ := h
@@ -629,7 +664,9 @@ theorem guarded_dict_new {A : HostAnswers} {G : Guard} (hG : hostGuard A .dictNe
     Sierra.Dictionary.Allocation.fresh alloc (fresh p a info count finalized start rfl addr alloc)⟩
 
 /-- In `hostMeaning`, a squash with its range-check interval and a
-representable counter has the map-level result (`dict_squash_correct`). -/
+representable counter has the map-level result (`dict_squash_correct`) on the
+segment of the info slot whose index it stored. By `Squash.Indexed`, another
+nonempty segment ends at `last` only if that one is empty. -/
 theorem guarded_squash {A : HostAnswers} {G : Guard} (hG : hostGuard A .dictSquash = some G)
     {ctx : RunContext} {rc gas arena last endRc endGas endArena out stop : Felt}
     (h : (guardSem Impl.dictSquash.sem G ctx).rel 0 [[rc], [gas], [arena], [last]]
@@ -646,11 +683,11 @@ theorem guarded_squash {A : HostAnswers} {G : Guard} (hG : hostGuard A .dictSqua
   exact ⟨start, u, trace, idx, arenaEq, correct⟩
 
 /-- In `hostMeaning`, the price pointer is the runner's table and every
-price slot is below the cap shared with the gas branch. -/
+price slot is below the cap the gas composition checks against. -/
 theorem guarded_prices {d : Nat} {A : HostAnswers} {G : Guard}
     (hG : hostGuard A (.getBuiltinCosts d) = some G) {ctx : RunContext} {br : Nat}
     {vs ws : List Value} (h : (guardSem (Impl.getBuiltinCosts d).sem G ctx).rel br vs ws) :
-    ws = [[ctx.priceTable]] ∧ ∀ s ∈ Sierra.Price.slots, (Sierra.Price.read ctx.heap ctx.priceTable s).val < priceCap := by
+    ws = [[ctx.priceTable]] ∧ ∀ s ∈ Sierra.Price.slots, (Sierra.Price.read ctx.heap ctx.priceTable s).val < Sierra.Price.cap := by
   simp only [hostGuard, Option.some.injEq] at hG
   subst hG
   obtain ⟨⟨-, -, rfl⟩, ok⟩ := h

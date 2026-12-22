@@ -9,8 +9,9 @@ droppable, with exact width), or by the layout domain `opaqueShape` for an
 unboxed enum with opaque arm types, is checked over all of its arms at once.
 The layout is the ordered list of arm types and widths. Arm payloads are
 opaque raw cells: inactive cells are arbitrary and no payload validity,
-heap ownership or typing follows. This is the representation meaning the
-packet route already gives `hc-math/enum/v1` for constructors.
+heap ownership or typing follows. The row reports its own version,
+`hc-math/enum-dispatch/v1`: neither the typed two-way rule nor any
+receipt-bound rule uses it.
 
 The proof reuses the receipt-bound development in `Inspect`. Only the
 use-site certificate, the producer graph and `Composite.Origin` are
@@ -25,7 +26,10 @@ namespace HairyCairoChecker.Math.Dispatch
 open HairyCairoSpec HairyCairoSpec.Sierra HairyCairoSpec.Casm HairyCairoSpec.Math.Inspect
 open HairyCairoSpec.Refine hiding Value
 open HairyCairoSpec.Refine.MathInspect V1
-open HairyCairoChecker.Math.Inspect (impl specialize Declared check version sem_eq sound evaluator)
+open HairyCairoChecker.Math.Inspect (impl specialize Declared sem_eq sound evaluator)
+
+/-- Receipt-free rules version, never reported by a receipt-bound rule. -/
+def version := "hc-math/enum-dispatch/v1"
 
 /-- Exact generic names. Legacy and snapshot spellings stay with their own rules. -/
 def names := ["enum_match_v2"]
@@ -75,7 +79,7 @@ structure Meaning (p : V1.Sierra) (d : V1.Decl) (ctx : ImplCtx) (l : Layout) : P
   /-- Exact result for every arm and body, with a standalone execution. -/
   total : ∀ k, k < l.count → ∀ v : Value, v.length = l.capacity →
     let e := answer l k v
-    check (version d) p d ctx (lfOf p d) l l.id (Math.Composite.selector l.count k) v e ∧
+    run l l.id (Math.Composite.selector l.count k) v = some e ∧
       Math.Struct.stamp e.output = l.arm k ∧
       (∃ c mem a t, localCode ctx l = some c ∧ a.pc = base ∧
         c.Setting (relation l.widths) (InspectTrace.refs l.capacity) mem a (input l k v) ∧
@@ -102,7 +106,7 @@ theorem agree (h : Admitted p d ctx l) : Meaning p d ctx l := by
     have arm := List.all_eq_true.mp st k (List.mem_range.mpr hk)
     simp only [Bool.and_eq_true,decide_eq_true_eq] at arm
     obtain ⟨aligned,ready⟩ := arm
-    refine ⟨(Inspect.check_iff ..).mpr ⟨rfl,ok,fit,rfl,hv,k,hk,rfl,rfl⟩,width hk hv,?_,?_⟩
+    refine ⟨(run_iff ..).mpr ⟨fit,rfl,hv,k,hk,rfl,rfl⟩,width hk hv,?_,?_⟩
     · obtain ⟨mem,a,t,pc,setting,trace,exit⟩ := InspectTrace.construct fit hk hv ready
       refine ⟨c,mem,a,t,hc,pc,setting,trace,exit,?_⟩
       apply all_exits fit hk hv (sound fit hc) _ setting trace exit
@@ -118,7 +122,7 @@ theorem agree (h : Admitted p d ctx l) : Meaning p d ctx l := by
 def family : Layout.Family where
   key := "dispatch"
   names := names
-  version := version
+  version := fun _ => version
   L := HairyCairoSpec.Math.Inspect.Layout
   deq := inferInstance
   specialize := fun p d _ => specialize p d

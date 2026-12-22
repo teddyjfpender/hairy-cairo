@@ -283,7 +283,8 @@ private theorem path {A : Annot} (ok : ready A) (x : Fin (2^128)) :
       rfl
     rw [read] at hp
     cases hp
-    exact ranges x j (by omega) v hv
+    rw [uses] at hj
+    exact ranges x j (Nat.lt_of_lt_of_le hj (show 2 * (i - 11) + 2 ≤ _ by omega)) v hv
 
 
 private structure Frame (A : Annot) (m : Memory) (s : Registers) (ws : List Int)

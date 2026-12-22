@@ -53,13 +53,14 @@ def split128 (rc : CellRef) (k : Nat) (a : CellRef) : Guarded :=
     fail := ⟨[atPtr (tmp 3) rc (k+2)], [advance rc k 3, [.deref hi], [.deref lo]]⟩
     guard := hi }
 
-/-- The u128s_from_felt252 implementation. -/
+/-- The u128s_from_felt252 implementation. The path that finds the input below `2^128` checks
+and hands on one cell. The path that splits the input checks three. -/
 def uint128sFromFeltImpl (T : Int) (ins : List RefExpr) : Option Compiled :=
   match ins with
   | [r, ra] => do
     let (rc, k) ← r.asBuffer
     let a ← ra.asDeref
-    (split128 rc k a).build T (some (rc, k)) 3
+    (split128 rc k a).build T (some (rc, k)) (.test (tmp 0) 3 1)
   | _ => none
 
 theorem uint128sFromFeltImpl_sound {T : Int} {ins : List RefExpr} {c : Compiled}
@@ -75,12 +76,14 @@ theorem uint128sFromFeltImpl_sound {T : Int} {ins : List RefExpr} {c : Compiled}
   obtain ⟨x, vs, hx, h₂, rfl⟩ := inputCell ha h₁
   cases h₂
   constructor
-  · intro checks
+  · intro flag checks
+    rw [RcUses.eval_nonzero (cell := tmp 0) flag] at e
     refine ⟨[[p + Felt.ofInt k + Felt.ofNat' 1], [x]], ?_,
       p + Felt.ofInt k, x, rfl, Or.inl ⟨rfl, rfl, check_bound e hp checks.1 hx⟩⟩
     simp [split128, evalRefs, eval_advance _ _ hp]
     simp [RefExpr.eval, CellExpr.eval, hx]
-  · intro pre fork post nz
+  · intro flag pre fork post nz
+    rw [RcUses.eval_zero (cell := tmp 0) flag] at e
     obtain ⟨hi, hi₀⟩ := read_tmp s 4 e.total
     obtain ⟨lo, lo₀⟩ := read_tmp s 5 e.total
     obtain ⟨rhi, rlo, mul, sum, add, -⟩ := pre

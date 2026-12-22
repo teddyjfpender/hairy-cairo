@@ -86,13 +86,15 @@ theorem trim_product {a b h l : Felt} (ha : a.val < 2^128) (hb : b.val < 2^128)
   rw [ite_eq_right (by omega)]
   exact ⟨rfl, by omega⟩
 
-private def digit (n j : Nat) : Felt :=
+/-- The `j`th 128-bit digit of `n`. -/
+def digit (n j : Nat) : Felt :=
   ⟨n / (2^128)^j % 2^128, Nat.lt_trans (Nat.mod_lt _ (by decide)) (by decide)⟩
 
-private theorem fits (n j : Nat) : (digit n j).val < 2^128 :=
+theorem fits (n j : Nat) : (digit n j).val < 2^128 :=
   Nat.mod_lt _ (by decide)
 
-private theorem pair_eq (n : Nat) (h : n < 2^256) :
+/-- Two digits determine a 256-bit number. -/
+theorem pair_eq (n : Nat) (h : n < 2^256) :
     wideValue (digit n 0) (digit n 1) = n := by
   simp only [wideValue, digit]
   omega
@@ -170,7 +172,8 @@ private def quadEval (vs : List Value) :=
   let m := wideValue d e
   quadAnswer p d e (n / m) (n % m)
 
-private def words (id n : Nat) : Ty := .mk (some id) (List.replicate n (.word 128))
+/-- A nominal type of `n` 128-bit words. -/
+def wideWords (id n : Nat) : Ty := .mk (some id) (List.replicate n (.word 128))
 
 private theorem pair_zero (lo hi : Felt) :
     [[lo,hi]] = [[0,0]] ↔ wideValue lo hi = 0 := by
@@ -188,7 +191,7 @@ private theorem pair_zero (lo hi : Felt) :
 /-- The zero arm consumes the pair. The other arm preserves both limbs and
 proves the additional nonzero condition needed by either wide division. -/
 def zeroPair (pair divisor : Nat) : Rule (fun _ => doubleIsZero) where
-  inputs := [words pair 2]
+  inputs := [wideWords pair 2]
   outputs := [[], [.divisor256 divisor]]
   eval vs := if vs = [[0,0]] then (0,[]) else (1, vs)
   valid := by
@@ -215,7 +218,7 @@ theorem zeroPair_exact (pair divisor : Nat) (lo hi : Felt) :
 
 /-- Exact floor root of a nominal u256 and the seven-cell pointer advance. -/
 def rootPair (pair : Nat) : Rule (fun _ => doubleRoot) :=
-  single _ [scalar .rc, words pair 2] [scalar .rc, scalar (.word 128)]
+  single _ [scalar .rc, wideWords pair 2] [scalar .rc, scalar (.word 128)]
     (fun vs =>
       let v := vs[1]?.getD []
       [[part (vs.headD []) 0 + Felt.ofNat' 7], [Felt.ofNat' (wideValue (part v 0) (part v 1)).sqrt]])
@@ -268,8 +271,8 @@ private theorem pairLaw (p x y d e : Felt) (hx : x.val < 2^128) (hy : y.val < 2^
 /-- Unsigned division on two limbs. The last output is a linear token
 for the low quotient limb multiplied by the low divisor limb. -/
 def dividePair (pair divisor id : Nat) : Rule (fun _ => guaranteedDoubleDiv) :=
-  single _ [scalar .rc, words pair 2, .divisor256 divisor]
-    [scalar .rc, words pair 2, words pair 2, .product id] pairEval guaranteedDoubleDiv_det
+  single _ [scalar .rc, wideWords pair 2, .divisor256 divisor]
+    [scalar .rc, wideWords pair 2, wideWords pair 2, .product id] pairEval guaranteedDoubleDiv_det
     fun _ hv => by
       obtain ⟨p, _, rfl, _, h⟩ := takeCell hv
       cases h with | cons limbs rest =>
@@ -332,7 +335,7 @@ def carryToByte : Rule (fun _ => passthrough) :=
     omega
 
 private def quadTypes (pair quad id : Nat) :=
-  [scalar .rc, words quad 4, words pair 2] ++ List.replicate 5 (Ty.product id)
+  [scalar .rc, wideWords quad 4, wideWords pair 2] ++ List.replicate 5 (Ty.product id)
 
 private theorem quadTyped (pair quad id : Nat) {d e : Felt}
     (hd : d.val < 2^128) (he : e.val < 2^128) (p : Felt) (q r : Nat) :
@@ -369,7 +372,7 @@ private theorem quadLaw (p x y z w d e : Felt) (hx : x.val < 2^128) (hy : y.val 
 /-- Exact little-endian division, including all five products in the
 consumer order prescribed by the Sierra relation. -/
 def divideQuad (pair quad divisor id : Nat) : Rule (fun _ => guaranteedQuadDiv) :=
-  single _ [scalar .rc, words quad 4, .divisor256 divisor] (quadTypes pair quad id)
+  single _ [scalar .rc, wideWords quad 4, .divisor256 divisor] (quadTypes pair quad id)
     quadEval guaranteedQuadDiv_det fun _ hv => by
     obtain ⟨p, _, rfl, _, h⟩ := takeCell hv
     cases h with | cons limbs rest =>

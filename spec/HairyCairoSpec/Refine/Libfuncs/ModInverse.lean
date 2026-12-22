@@ -6,8 +6,9 @@ import HairyCairoSpec.Refine.ModArithmetic
 
 The two paths share an initial unconstrained hint. Each path derives
 its own product obligations, with all operand bounds proved before any
-of the downstream product verifiers are used. The range-check premise
-covers nine cells, of which the failure path consumes only seven.
+of the downstream product verifiers are used. The success path checks
+nine range-check cells and the failure path seven. Each proof may use only
+the cells of its own path.
 -/
 
 namespace HairyCairoSpec.Refine
@@ -233,7 +234,7 @@ theorem success_sound {rc cx cy cd ce : CellRef} {k : Nat} {p x y d e : Felt} {i
 
 set_option maxHeartbeats 420000 in
 theorem failure_sound {rc cx cy cd ce : CellRef} {k : Nat} {p x y d e g : Felt} {ins : List RefExpr}
-    (entry : Entry mem s inverseWitness ins [[p + Felt.ofInt k], [x, y], [d, e]] (some (rc, k)) 9)
+    (entry : Entry mem s inverseWitness ins [[p + Felt.ofInt k], [x, y], [d, e]] (some (rc, k)) 7)
     (hp : rc.read mem s = some p) (hx : cx.read mem s = some x) (hy : cy.read mem s = some y)
     (hd : cd.read mem s = some d) (he : ce.read mem s = some e)
     (hg : (tmp 0).read mem s = some g) (ne : g ≠ 0)
@@ -295,7 +296,7 @@ def inverseImpl (offset : Int) (ins : List RefExpr) : Option Compiled :=
   match ins with
   | [r, [.deref x, .deref y], [.deref d, .deref e]] => do
     let (rc, k) ← r.asBuffer
-    (Inverse.decision rc k x y d e).build offset (some (rc, k)) 9
+    (Inverse.decision rc k x y d e).build offset (some (rc, k)) (.test (tmp 0) 9 7)
   | _ => none
 
 theorem inverseImpl_sound {offset : Int} {ins : List RefExpr} {c : Compiled}
@@ -313,8 +314,13 @@ theorem inverseImpl_sound {offset : Int} {ins : List RefExpr} {c : Compiled}
   obtain ⟨d, e, _, hd, he, done, rfl⟩ :=
     inputPair (r := [.deref cd, .deref ce]) (a := cd) (b := ce) rfl h₂
   cases done
-  exact ⟨fun _ holds _ => Inverse.success_sound entry hp hx hy hd he holds,
-    Inverse.failure_sound entry hp hx hy hd he hg⟩
+  constructor
+  · intro zero holds _
+    rw [RcUses.eval_zero (cell := tmp 0) (hg.trans (congrArg some zero))] at entry
+    exact Inverse.success_sound entry hp hx hy hd he holds
+  · intro nonzero holds
+    rw [RcUses.eval_nonzero (cell := tmp 0) (fun z => nonzero (Option.some.inj (hg.symm.trans z)))] at entry
+    exact Inverse.failure_sound entry hp hx hy hd he hg nonzero holds
 
 namespace Chain
 

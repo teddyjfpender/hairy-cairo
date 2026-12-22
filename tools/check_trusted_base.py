@@ -15,6 +15,9 @@ from pathlib import Path
 import re
 import sys
 
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+import trust_policy  # noqa: E402
+
 ROOT = Path(__file__).resolve().parents[1]
 LIST = ROOT / "tools/trusted-sources.txt"
 PROOFS = Path("spec/HairyCairoSpec/Refine/Libfuncs")
@@ -24,7 +27,8 @@ TRUST_DOC = ROOT / "docs/spec/02-trust-base.md"
 ASSURANCE_DOC = ROOT / "docs/spec/18-independent-assurance.md"
 LABELS = ROOT / "checker/HairyCairoChecker/Trust/Provenance.lean"
 HOST_LABELS = ROOT / "checker/HairyCairoChecker/Trust/Host.lean"
-# Where each family's labels and cited theorems live: (file, label def, Lean prefix, namespace).
+# Where each family's labels and cited theorems live: (file, label def, Lean prefix, namespace),
+# with the theorems' file last when it is not the labels' file.
 LABEL_SOURCES = (
     (LABELS, "def _root_.HairyCairoSpec.Trust.Kind.contractId", "HairyCairoSpec.Trust.Kind.",
      "HairyCairoChecker.V1.Provenance"),
@@ -32,14 +36,19 @@ LABEL_SOURCES = (
     (ROOT / "checker/HairyCairoChecker/SierraCasm/RcSound.lean", "def RangeContractId.label",
      "HairyCairoChecker.V1.RangeContractId.", "HairyCairoChecker.V1"),
     (ROOT / "checker/HairyCairoChecker/SierraCasm/OwnershipWrite.lean", "def AllocatorId.label",
-     "HairyCairoChecker.V1.Write.AllocatorId.", "HairyCairoChecker.V1.Write"),
+     "HairyCairoChecker.V1.Write.AllocatorId.", "HairyCairoChecker.V1.Memory",
+     ROOT / "checker/HairyCairoChecker/SierraCasm/OwnershipMemory.lean"),
+    (ROOT / "checker/HairyCairoChecker/SierraCasm/OwnershipCallsMemory.lean", "def EntryContractId.label",
+     "HairyCairoChecker.V1.Memory.EntryContractId.", "HairyCairoChecker.V1.Memory"),
+    (ROOT / "checker/HairyCairoChecker/SierraCasm/Dictionaries.lean", "def ArenaContractId.label",
+     "HairyCairoChecker.V1.Dictionaries.ArenaContractId.", "HairyCairoChecker.V1.Dictionaries"),
     (ROOT / "checker/HairyCairoChecker/Gas/Compose.lean", "def GasContractId.label",
      "HairyCairoChecker.Gas.Compose.GasContractId.", "HairyCairoChecker.Gas.Compose.Composed"),
 )
 CONTRACT_SCOPES = {"external_air", "external_rc96", "external_circuit", "external_system",
-                   "external_random", "external_cheatcode", "external_arena",
+                   "external_random", "external_cheatcode", "external_arena", "external_dictionary",
                    "external_squash", "runtime_table", "runtime_return", "external_boxed_guarantee",
-                   "deferred", "range_check", "allocation", "gas_metadata"}
+                   "deferred", "range_check", "allocation", "array ownership", "gas_metadata"}
 
 
 def inventory():
@@ -114,7 +123,7 @@ def lean_labels():
     """The public ids exactly as Lean spells them, with the constructor's full
     name, the file of the cited theorems and its namespace."""
     labels = {}
-    for path, marker, prefix, namespace in LABEL_SOURCES:
+    for path, marker, prefix, namespace, *theorems in LABEL_SOURCES:
         text = path.read_text(encoding="utf-8")
         start = text.index(marker)
         block = text[start:text.index("\n\n", start)]
@@ -124,21 +133,19 @@ def lean_labels():
         for ctor, ident in pairs:
             if ident in labels:
                 raise ValueError(f"contract label {ident} is declared twice")
-            labels[ident] = (prefix + ctor, path, namespace)
+            labels[ident] = (prefix + ctor, *(theorems or [path]), namespace)
     return labels
 
 
 def check_policy():
     """tools/trust-policy.json declares, and never enables, the opt-in contracts.
 
-    Each contract module is pinned by hash, every id is a Lean label whose
-    constructor, cited theorem and namespace match the entry, and every
-    declared id, contract and theorem is named in tools/trusted-sources.txt and
-    in the trust-base and assurance docs, so a new trusted assumption cannot
-    enter silently."""
-    policy = json.loads(POLICY.read_bytes())
-    if policy.get("format") != "hc-trust-policy/v1" or policy.get("enabled") != []:
-        raise ValueError("trust policy must be hc-trust-policy/v1 and enable nothing")
+    The schema is validated by tools/trust_policy.py. Each contract module is
+    pinned by hash, every id is a Lean label whose constructor, cited theorem
+    and namespace match the entry, and every declared id, contract and theorem
+    is named in tools/trusted-sources.txt and in the trust-base and assurance
+    docs, so a new trusted assumption cannot enter silently."""
+    policy = trust_policy.load(POLICY)
     modules = policy.get("modules")
     if not isinstance(modules, dict) or not modules:
         raise ValueError("trust policy names no contract module")
@@ -170,6 +177,17 @@ def check_policy():
         if not re.search(rf"^theorem {re.escape(short)}\b", source.read_text(encoding="utf-8"), re.M) \
                 or namespace != expected_namespace:
             raise ValueError(f"{ident}: cited theorem {theorem} not found")
+        for other in c.get("companions", ()):
+            if not set(other["scopes"]) <= CONTRACT_SCOPES:
+                raise ValueError(f"{ident}: invalid companion scopes")
+            sources = (source, ROOT / "checker/HairyCairoChecker/SierraCasm/RcSound.lean")
+            for name, path in zip((other["agreement"], other["theorem"]), sources, strict=True):
+                if not re.search(rf"^theorem {re.escape(name.rpartition('.')[2])}\b", path.read_text(encoding="utf-8"),
+                                 re.M):
+                    raise ValueError(f"{ident}: cited companion theorem {name} not found")
+            for text, where in [(listed, LIST), (doc, TRUST_DOC)]:
+                if not all(".".join(other[key].rsplit(".", 2)[-1:]) in text for key in ("contract", "agreement")):
+                    raise ValueError(f"{where.name} does not name the companion premise of {ident}")
         if not re.search(rf"^\| `{re.escape(ident)}` \|", section, re.M):
             raise ValueError(f"{ident}: missing row in docs/spec/02-trust-base.md section 2.4")
         short_contract = c["contract"].rsplit(".", 2)[-2:]
@@ -178,7 +196,26 @@ def check_policy():
                 raise ValueError(f"{where.name} does not name trusted contract {ident}")
             if ".".join(short_contract) not in text:
                 raise ValueError(f"{where.name} does not name {c['contract']}")
-    print(f"trust policy: {len(ids)} opt-in contracts declared, none enabled")
+    # A model premise implies exactly the AIR ids `contracts_of_valid` covers:
+    # its conclusion is `Contracts`, which quantifies over every `Kind`
+    # (checked against the kernel by tools/axiom_audit.lean), so `implies`
+    # must equal the Kind labels.
+    kind_ids = {i for i, (_, source, _) in labels.items() if source == LABELS}
+    for name, m in policy.get("models", {}).items():
+        if m["module"] not in modules:
+            raise ValueError(f"{name}: model module {m['module']} is not a pinned contract module")
+        if set(m["implies"]) != kind_ids:
+            raise ValueError(f"{name}: implies {sorted(m['implies'])} differs from the Kind labels {sorted(kind_ids)}")
+        for field, path in (("theorem", "spec/HairyCairoSpec/Trust/Qualify.lean"),
+                            ("checker", "checker/HairyCairoChecker/Trust/Qualify.lean")):
+            short = m[field].rpartition(".")[2]
+            if not re.search(rf"^theorem {re.escape(short)}\b", (ROOT / path).read_text(encoding="utf-8"), re.M):
+                raise ValueError(f"{name}: cited {field} {m[field]} not found in {path}")
+        if not re.search(rf"^\| `{re.escape(name)}` \|", section, re.M):
+            raise ValueError(f"{name}: missing row in docs/spec/02-trust-base.md section 2.4")
+    print(f"trust policy: {len(ids)} opt-in contracts declared, none enabled; "
+          f"{sum(c['route'] == 'test-only' for c in contracts)} test-only, never counted for production; "
+          f"caller requirements: {', '.join(sorted(trust_policy.caller_requirements(policy))) or 'none'}")
 
 
 def main():

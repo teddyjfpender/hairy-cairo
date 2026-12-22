@@ -2,6 +2,7 @@
 from copy import deepcopy
 from pathlib import Path
 import sys
+from types import SimpleNamespace
 import unittest
 from unittest.mock import patch
 
@@ -26,6 +27,37 @@ class Constructors(unittest.TestCase):
         types[57]["generic_args"] = [{"Type": {"id": 57}}]
         with self.assertRaises(ValueError):
             generator.inhabit(types, widths, {"id": 57})
+
+    def test_a_long_loop_is_retried_with_less_gas_and_other_failures_are_not(self):
+        types = [dict(id=dict(id=1), long_id=dict(generic_id="GasBuiltin", generic_args=[])),
+                 dict(id=dict(id=2), long_id=dict(generic_id="u8", generic_args=[]))]
+        tried = []
+
+        def machine(error, fits):
+            def build(casm, pc, inputs):
+                tried.append(inputs)
+                if inputs[0][0] > fits:
+                    raise error("run")
+                return SimpleNamespace(build=lambda i: dict(cells=[i]))
+            return build
+
+        def propose(param):
+            tried.clear()
+            sierra = dict(type_declarations=types, funcs=[dict(signature=dict(param_types=[dict(id=param)]))])
+            return generator.propose(sierra, {}, dict(functions=[dict(entry_pc=0)]), {"1": 1, "2": 1},
+                                     dict(functions=1))
+        with patch.object(generator, "Arithmetic", machine(generator.Oversized, 2**12)):
+            self.assertEqual(propose(1)["calls"][0]["args"], [[2**12]])
+        # A run that never fits, or a function without gas, is a refusal.
+        for param, limit in ((1, -1), (2, 0)):
+            with patch.object(generator, "Arithmetic", machine(generator.Oversized, limit)), \
+                    self.assertRaises(generator.Oversized):
+                propose(param)
+            self.assertEqual(len(tried), len(generator.GAS) if param == 1 else 1)
+        # Any other failure is reported at once.
+        with patch.object(generator, "Arithmetic", machine(ValueError, 0)), self.assertRaises(ValueError):
+            propose(1)
+        self.assertEqual(len(tried), 1)
 
     def test_bounds_and_refusal(self):
         args = [{"Value": [-1, [8]]}, {"Value": [-1, [3]]}]
@@ -135,6 +167,36 @@ class Executions(unittest.TestCase):
                 row = deepcopy(self.source)
                 row["source_receipts"]["native"][key] = value
                 self.check(self.row, row)
+
+    def test_structural_case_needs_one_constructed_run_per_entry(self):
+        row = deepcopy(self.row)
+        del row["typed_executions"], row["entry_runs"]
+        row.update(constructed_runs={}, entry_runs={})
+        pins = {}
+        for route, target in row["semantics"].items():
+            target["returns"] = "exact-family"
+            trace = dict(entries=2, runs=2, steps=9, allocations=1, sha256="5"*64)
+            receipt = runs.expected(target, "5"*64, trace)
+            row["constructed_runs"][route], row["entry_runs"][route] = trace, receipt
+            pins[route] = runs.pin(self.version, route, [("sample", receipt, runs.trial_digest(trace))])
+
+        def check(changed, table):
+            with patch.dict(runs.PINS, {self.version: pins}), patch.object(runs, "STRUCTURAL", table):
+                return runs.review(self.version, [changed], True, set())
+        self.assertEqual(check(row, {"sample": {}})["native"]["calls"], 2)
+        # Constructed runs cannot stand in for the samples of a named policy.
+        with self.assertRaises((ValueError, KeyError)):
+            check(row, {})
+        for route in ("reference", "native"):
+            for key, value in (("runs", 1), ("runs", 3), ("sha256", "6"*64)):
+                with self.subTest(route=route, key=key), self.assertRaises(ValueError):
+                    bad = deepcopy(row)
+                    bad["constructed_runs"][route][key] = value
+                    check(bad, {"sample": {}})
+            bad = deepcopy(row)
+            bad["constructed_runs"]["other"] = bad["constructed_runs"][route]
+            with self.assertRaises(ValueError):
+                check(bad, {"sample": {}})
 
 
 if __name__ == "__main__":

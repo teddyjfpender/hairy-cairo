@@ -71,8 +71,9 @@ refund, hints, output references and AP claim.
 The field equations alone leave pointer relocation, range checks and
 the correspondence of the arena to the registered dictionary segment
 as separate obligations. The map theorem assumes 64-bit starting
-addresses and arena metadata, a 128-bit input wallet, the link between
-the registered segment start and end, and range checks over the
-returned interval. The checker reports `external_squash`. The local protocol proof accounts for the
+addresses and arena metadata, a 128-bit input wallet, the info slot whose
+index the squash stored, and range checks over the returned interval. A
+slot is not identified by its end alone: empty segments right after a
+dictionary also end there (`Squash.Registered`, `Squash.Alone`). The checker reports `external_squash`. The local protocol proof accounts for the
 actual path. It supplies no assumption of correct hint execution,
 allocation freshness or a successful run.

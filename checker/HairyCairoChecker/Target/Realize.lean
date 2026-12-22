@@ -90,7 +90,7 @@ def script (p : V1.Sierra) (A : Artifact) : Script :=
   let os := openings p A
   let ts := tokens p A
   { adv := adviceAt p A
-    car := rcCertOf p A.casm A.cert A.md A.report.envs
+    car := rcCertOf p A.casm A.cert A.md A.report.envs A.report.rcTail
     weight := fun i => ((ws[i]?).bind id).getD 0
     opens := fun i => (os[i]?).bind id
     claims := fun i => (ts[i]?).getD [] }
@@ -154,7 +154,7 @@ def invokeOk (A : Annot) (Q : Script) (i : Nat) (impl : Impl) (args : List Nat)
     (brs : List (Nat × List Nat)) (c : Compiled) (ins : List RefExpr) : Bool :=
   impl.helper.isNone && impl.account.isNone &&
     ((silent impl && Silent c ins) || (duty impl).isSome) &&
-    c.code.all Instr.valid && decide (c.size ≤ Q.weight i) &&
+    (!c.code.any isCall && (squashOf c.code).isNone) && c.code.all Instr.valid && decide (c.size ≤ Q.weight i) &&
     ((c.branches.zip brs).all fun (br, t, _) => decide (Q.weight t + c.size + br.apChange ≤ Q.weight i)) &&
     decide ((brs.map (A.pcOf ·.1)).Nodup) && pointerOk A Q i c brs &&
     arraysOk Q i impl args (ins.map List.length) brs && claimsOk Q i impl args brs
@@ -388,13 +388,14 @@ theorem invokeOk_sound {B : Annot} {impl : Impl} {args : List Nat} {brs : List (
     (adv : Q.adv i = (duty impl).getD fun _ _ => {}) (built : impl.build T ins = some c) :
     InvokeSite B Q i args brs impl.sem (settled impl) c ins (assumes impl) (claimOf impl) := by
   simp only [invokeOk, Bool.and_eq_true, decide_eq_true_eq, Option.isNone_iff_eq_none] at ok
-  obtain ⟨⟨⟨⟨⟨⟨⟨⟨⟨noHelper, noAccount⟩, known⟩, valid⟩, own⟩, bound⟩, distinct⟩, pointer⟩, arrays⟩, claims⟩ := ok
+  obtain ⟨⟨⟨⟨⟨⟨⟨⟨⟨⟨noHelper, noAccount⟩, known⟩, noCall⟩, valid⟩, own⟩, bound⟩, distinct⟩, pointer⟩, arrays⟩, claims⟩ := ok
   have quiet : silent impl = true ∨ (duty impl).isSome = true := by
     rcases Bool.or_eq_true _ _ |>.mp known with h | h
     · exact .inl (Bool.and_eq_true _ _ |>.mp h).1
     · exact .inr h
   refine {
     valid := valid
+    plain := ⟨by simpa using noCall.1, noCall.2⟩
     heapless := heapless quiet
     sound := fun H mem s t n vals set run out => ?_
     pre := fun H vals h => (settled_pre impl H vals).mp h
@@ -645,8 +646,8 @@ theorem planned_completes (h : Contained p A) (ok : planned p A = true) {render 
     rcases car with none_ | ⟨cell', q', some_, found, slot⟩
     · rcases carried with no | yes
       · rw [abi_] at no; cases no
-      · have : (rcCertOf p A.casm A.cert A.md A.report.envs).car i.f.entry = none := none_
-        rw [show (script p A).car = rcCertOf p A.casm A.cert A.md A.report.envs from rfl, this] at yes
+      · have : (rcCertOf p A.casm A.cert A.md A.report.envs A.report.rcTail).car i.f.entry = none := none_
+        rw [show (script p A).car = rcCertOf p A.casm A.cert A.md A.report.envs A.report.rcTail from rfl, this] at yes
         cases yes
     · cases abi_.symm.trans found
       obtain ⟨q₁, r, h1, h2, h3⟩ := c.slot _ _ some_

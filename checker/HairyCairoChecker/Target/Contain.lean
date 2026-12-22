@@ -219,7 +219,7 @@ code and the certificate. It says nothing about types. -/
 def contained (p : V1.Sierra) (A : Artifact) : Bool :=
   flowOk A.casm.bytecode.toList (tableOf p A) (retAt p A.cert) (entriesOf A.cert) &&
     growthOk (tableOf p A) maxGrowth && noTail A.casm.bytecode.toList (tableOf p A) &&
-    insideOk (tableOf p A) (pcOfCert A.cert p.stmts.size) && A.report.rcSegment
+    insideOk (tableOf p A) (pcOfCert A.cert p.stmts.size) && !A.report.rcTail && A.report.rcSegment
 
 /-- A checked artifact of the class. -/
 structure Contained (p : V1.Sierra) (A : Artifact) : Prop where
@@ -283,7 +283,7 @@ theorem Contained.backend (h : Contained p A) (acc : Accepts (abi p) A i l e m n
       z = ⟨l.fin, u.ap, l.old⟩ := by
   have cls := h.inside
   simp only [contained, Bool.and_eq_true] at cls
-  obtain ⟨⟨⟨⟨ok, small⟩, tail⟩, inside⟩, seg⟩ := cls
+  obtain ⟨⟨⟨⟨⟨ok, small⟩, tail⟩, inside⟩, noWord⟩, seg⟩ := cls
   have hl : Loaded m l.base A.casm.bytecode.toList := acc.loaded
   have region : l.base + A.casm.bytecode.size + 2 ^ 32 < 2 ^ 64 := by
     simpa [abi] using acc.ok.region
@@ -334,7 +334,8 @@ theorem Contained.backend (h : Contained p A) (acc : Accepts (abi p) A i l e m n
     exact hQ
   refine ⟨u, ⟨⟨e, entry, rfl⟩, hl, by omega, total, rfl, acc.params, ret, ufp, true, k, live', bounded,
     ?_⟩, shape⟩
-  exact check_rc h.checked h.complete seg entry hl region rfl rfl live' ret ufp bounded
+  exact check_rc h.checked h.complete seg entry hl region total rfl rfl live' ret ufp bounded
     (by have := acc.short; simp only [maxGrowth] at this; omega) air
+    (fun need => absurd need (by simpa using noWord))
 
 end HairyCairoChecker.V1.Target

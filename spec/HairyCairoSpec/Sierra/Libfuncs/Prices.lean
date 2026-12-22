@@ -24,6 +24,10 @@ to be present in the actual memory. -/
 def read (H : Heap) (table : Felt) (slot : Nat) : Felt :=
   (H (table.val + slot)).getD 0
 
+/-- **The price cap.** The one bound on a builtin price: the runner contract `Trust.BuiltinCosts`
+puts every slot below it, and the gas composition checks every entry bound against it. -/
+def cap : Nat := 2 ^ 32
+
 /-- Sum over the selected tokens in mathematical integers. -/
 def total (H : Heap) (table : Felt) (k : Nat) (charges : List (Nat × Nat)) : Nat :=
   charges.foldl (fun x term => x + (read H table term.1).val * term.2) k

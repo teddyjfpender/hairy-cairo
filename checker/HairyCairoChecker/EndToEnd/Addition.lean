@@ -50,10 +50,11 @@ def data (bits : Nat) (i : Input bits) : List Felt :=
 /-- The outcome that the source prescribes for each pair. -/
 def answer (bits : Nat) (i : Input bits) : Outcome := ⟨.returned (data bits i), 0⟩
 
-/-- Two facts that the receipt checker does not demand. Both are decided from the artifacts: the
-range-check segment check passed, and the signature puts the pointer where `entry` does. -/
+/-- Three facts that the receipt checker does not demand. All are decided from the artifacts: the
+range-check segment check passed, the program never calls the word after its code, and the signature
+puts the pointer where `entry` does. -/
 def Extra (p : V1.Sierra) (f : SFunc) (r : Report) : Prop :=
-  r.rcSegment = true ∧ rcAbi p f = some (⟨.fp, -5⟩, 3)
+  r.rcSegment = true ∧ r.rcTail = false ∧ rcAbi p f = some (⟨.fp, -5⟩, 3)
 
 instance (p : V1.Sierra) (f : SFunc) (r : Report) : Decidable (Extra p f r) := by
   unfold Extra; infer_instance
@@ -162,7 +163,7 @@ theorem fit (v : AddTranslation.Verified version bits bytes p c cert) (extra : E
   have offset : (artifact c cert).offset 0 = 0 := by
     simp [artifact, Artifact.offset, Artifact.entry, entries]
   have words : (artifact c cert).words = CompiledAdd.words (2 ^ bits) (decide (bits = 128)) := code
-  refine ⟨?_, ?_, fun _ => rfl, fun _ => v.shape, fun _ => rfl, extra.2.symm,
+  refine ⟨?_, ?_, fun _ => rfl, fun _ => v.shape, fun _ => rfl, extra.2.2.symm, extra.2.1,
     ⟨size.trans len.symm, Nat.le_of_eq size⟩, fun o lt => rets o (size ▸ lt), ?_,
     ⟨(by decide : 9 < 2 ^ 64), ?_⟩, ?_⟩
   · simp only [entry, offset, use, funcs, entries]
@@ -260,7 +261,7 @@ private theorem meets {S : Type} {s : Semantics S (Input bits) (List Sierra.Valu
     exact ⟨(only i _).mpr (shown bits i h v.f).1, (shown bits i h v.f).2⟩
 
 /-- **From source bytes to the plain machine**, against any interface, because the program asks
-nothing. The hypotheses are the receipt and two decidable facts about its artifacts. The platform
+nothing. The hypotheses are the receipt and three decidable facts about its artifacts. The platform
 `direct` assumes the range-check rule, and `Casm.Step` as the machine. -/
 theorem endToEnd (A : Interface (Input bits) Request Reply)
     (v : AddTranslation.Verified version bits bytes p c cert) (extra : Extra p v.f v.r) :

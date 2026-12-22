@@ -42,6 +42,9 @@ structure InvokeSite (A : Annot) (Q : Script) (i : Nat) (args : List Nat) (brs :
     Prop where
   /-- The assembler accepts the code. -/
   valid : c.code.all Instr.valid = true
+  /-- It calls nothing. The kernel also follows a call of a bare `ret` outside the code and the loop of a
+  dictionary squash, and the plan serves neither. -/
+  plain : c.code.any isCall = false ∧ squashOf c.code = none
   /-- The meaning does not read the heap. -/
   heapless : ∀ H H', sem H = sem H'
   /-- The refinement theorem. -/
@@ -283,10 +286,18 @@ theorem World.invoke (w : World A S Q base fin F₀ rc) {m : Memory} {u : Regist
   -- The pointer after the code.
   have frag : RunS m' (fun y => InRange u.pc (codeSize c.code) y.pc ∧ y.ap < 2 ^ 64) n u t :=
     climb.runS.mono fun y h => ⟨h.1, by omega⟩
+  have area : rcArea A Q.car i c.code = none := by simp [rcArea, site.plain.1]
+  rw [area] at hexb
   split at hexb
-  · cases hexb
+  · simp [rcSquashOk, site.plain.2] at hexb
   rename_i exits hexits
-  obtain ⟨⟨o, d, fs, hx, ho, hd, -, hfacts⟩, -⟩ := exitsOf_sound hexits hcode' (by rw [csize]; omega) frag tout
+  have within : ∀ {y : Registers}, InRange u.pc (codeSize c.code) y.pc ∧ y.ap < 2 ^ 64 →
+      Within none u.pc (codeSize c.code) y.pc ∧ y.ap < 2 ^ 64 := fun h => ⟨Within.none.mpr h.1, h.2⟩
+  have left_ : ¬ Within none u.pc (codeSize c.code) t.pc := fun h => tout (Within.none.mp h)
+  have frame : u.fp < 2 ^ 64 := by omega
+  have noArea : ∀ m₀, RetArea.Loaded none m₀ u.pc := fun _ _ h => nomatch h
+  obtain ⟨⟨o, d, fs, hx, ho, hd, -, hfacts⟩, -⟩ := exitsOf_sound hexits hcode' (by rw [csize]; omega) frame
+    (noArea _) (frag.mono fun _ h => within h) left_
   have hexok := List.all_eq_true.mp hexb _ hx
   -- The exit of the walk is the branch.
   have target : rcTarget A i o brs = some t' := by
@@ -308,7 +319,7 @@ theorem World.invoke (w : World A S Q base fin F₀ rc) {m : Memory} {u : Regist
   obtain ⟨⟨hown, hoffb⟩, hcarb⟩ := hexok
   have hdd : d = br.apChange := by omega
   subst hdd
-  obtain ⟨q', hq1, hq2, -, hqn, hsome, hptr', hwin'⟩ :=
+  obtain ⟨q', hq1, hq2, -, hqn, hsome, hptr', -⟩ :=
     rcCarOk_step (start := rc) hcarb hfacts hd tfp
       (fun cell k h => by obtain ⟨p, hp, r⟩ := hptr cell k h; exact ⟨p, read_mono le hp, r⟩)
       (by simp only [rcStep]; omega)
@@ -344,6 +355,30 @@ theorem World.invoke (w : World A S Q base fin F₀ rc) {m : Memory} {u : Regist
       rw [fits.site none_]
       simp only [List.length_nil]
       omega
+  -- The window depends on the memory that the theorem speaks about, so walk the filled one too.
+  have window : (Q.car.car i).isSome = true → rcWindow c ≠ 0 → cur + c.rcUses.eval m'.fill u ≤ q' := by
+    intro has hz
+    obtain ⟨⟨o₂, d₂, fs₂, hx₂, ho₂, hd₂, -, hfacts₂⟩, -⟩ := exitsOf_sound hexits
+      (loaded_mono m'.fill_le hcode') (by rw [csize]; omega) frame (noArea _)
+      ((frag.extend m'.fill_le).mono fun _ h => within h) left_
+    obtain rfl : o₂ = o := by omega
+    obtain rfl : d₂ = br.apChange := by omega
+    have hexok₂ := List.all_eq_true.mp hexb _ hx₂
+    unfold rcExitOk at hexok₂
+    rw [target] at hexok₂
+    simp only [Bool.and_eq_true, beq_iff_eq] at hexok₂
+    obtain ⟨q₂, -, -, -, -, -, hptr₂, hwin₂⟩ :=
+      rcCarOk_step (start := rc) hexok₂.2 hfacts₂ hd₂ tfp
+        (fun cell k h => by
+          obtain ⟨p, hp, r⟩ := hptr cell k h
+          exact ⟨p, read_mono m'.fill_le (read_mono le hp), r⟩)
+        (by simp only [rcStep]; omega)
+    obtain ⟨⟨cell', k'⟩, hct⟩ := Option.isSome_iff_exists.mp (hsome.trans has)
+    obtain ⟨p', hp', -, e'⟩ := hptr' cell' k' hct
+    obtain ⟨p₂, hp₂, -, e₂⟩ := hptr₂ cell' k' hct
+    obtain rfl := Option.some.inj ((read_mono m'.fill_le hp').symm.trans hp₂)
+    have := hwin₂ has hz
+    omega
   -- The result, from the refinement theorem on the filled memory.
   have set : c.Setting (sem H) ins m'.fill u vals := {
     loaded := loaded_mono m'.fill_le hcode'
@@ -356,12 +391,13 @@ theorem World.invoke (w : World A S Q base fin F₀ rc) {m : Memory} {u : Regist
       intro cell k hb₀ p hp j hj v hv'
       obtain ⟨P, hP, e⟩ := hcur cell k hb₀
       obtain rfl := Option.some.inj ((read_mono m'.fill_le (read_mono le hP)).symm.trans hp)
+      have most := c.rcUses.eval_le_upper m'.fill u
       by_cases hz : rcWindow c = 0
       · simp only [rcWindow, hb₀] at hz; omega
       · have hci := (site.site (by rw [hb₀]; rfl)).1
         have has : (Q.car.car i).isSome = true := by rw [hci, hb₀]; rfl
         have ex := exact_ has
-        have win := hwin' has hz
+        have win := window has hz
         obtain ⟨p₂, hp₂, low, -⟩ := hptr cell k (hci.trans hb₀)
         obtain rfl := Option.some.inj (hP.symm.trans hp₂)
         obtain ⟨x, hx₁, hx₂⟩ := (hfree' _ (Nat.le_refl _)).used (P.val + j) (by omega) (by omega)

@@ -53,14 +53,15 @@ private def sample (p : V1.Sierra) (md : Meta) (f : SFunc) (args : List Value)
     match o with
     | .success vs =>
       match goal with
-      | .ordinary data =>
-        require (v == vs && decide (Typed [scalar .rc, data] vs)) "ordinary helper result"
+      | .ordinary ts =>
+        require (v == vs && ts.length == 2 && ts.head? == some (scalar .rc) && decide (Typed ts vs)) "ordinary helper result"
       | _ => require (v == vs && (vs.getLast?.bind List.head?) == some 0) "success selector"
     | .failure r pad =>
       let .result _ data rc := goal | throw (IO.userError "failure outside panic result")
       require (r.isSome == rc && pad == data.cells.length-2 &&
         v == r.toList.map (fun q => [q]) ++ [1 :: List.replicate pad 0 ++ [ptr,ptr+1]]) "error layout"
     | .payload => require (v == [[ptr,ptr+1]]) "payload layout"
+    | .panic .. => throw (IO.userError "panic value outside a book")
 
 private def value (n : Nat) : Json :=
   let limbs := (List.range 8).map fun i => n / 2^(32*i) % 2^32
@@ -93,16 +94,25 @@ private def carryControls (p : V1.Sierra) : IO Unit := do
   require (!decide (Typed cast.inputs [[0]]) && !decide (Typed cast.inputs [[Felt.ofNat' k]]))
     "out-of-bounds positive cast"
   require ((Automatic.ruleFor p trim (.trim 0)).isNone &&
-    (Automatic.ruleFor p {trim with args := trim.args ++ trim.args} trimOp).isNone &&
-    (Automatic.ruleFor p {add with args := add.args.reverse} addOp).isNone) "wrong trim or operand order"
+    (Automatic.ruleFor p {trim with args := trim.args ++ trim.args} trimOp).isNone) "wrong trim"
+  -- Declared in the other order, 1 + x takes its operands only in that order.
+  let some swapped := Automatic.ruleFor p {add with args := add.args.reverse} addOp
+    | throw (IO.userError "reversed declaration")
+  require (swapped.inputs == inc.inputs.reverse && swapped.outputs == inc.outputs &&
+    swapped.inputs != inc.inputs && !decide (Typed swapped.inputs [[0],[1]])) "wrong operand order"
   let some [left,_] := add.args.mapM typeArg | throw (IO.userError "operand")
   let some [out,_] := up.args.mapM typeArg | throw (IO.userError "target")
   let bound := fun (program : V1.Sierra) (id hi : Nat) =>
     {program with types := program.types.map fun (i,d) =>
       (i,if i == id then {d with args := d.args.take 1 ++ [value hi]} else d)}
   let bad := bound (bound p left (k-1)) out k
-  require ((Automatic.ruleFor bad trim trimOp).isNone && (Automatic.ruleFor bad add addOp).isNone &&
+  require ((Automatic.ruleFor bad trim trimOp).isNone &&
     (Automatic.ruleFor bad up .passthrough).isNone) "accepted carry exceeding u128"
+  -- The sum itself is exact in the wider interval [1, 2^128]. A tighter one refuses it.
+  let some wide := Automatic.ruleFor bad add addOp | throw (IO.userError "wide carry")
+  require (wide.eval [[top],[1]] == (0,[[Felt.ofNat' k]]) && !decide (Typed inc.inputs [[top],[1]]) &&
+    (Automatic.ruleFor (bound p left (k-1)) add addOp).isNone &&
+    (Automatic.ruleFor (bound p out (k-2)) add addOp).isNone) "carry outside its declared interval"
 
 private def wordControls (p : V1.Sierra) : IO Unit := do
   let get := fun name => (p.libfuncs.find? (·.2.generic == name)).map Prod.snd
@@ -151,7 +161,11 @@ private def wordControls (p : V1.Sierra) : IO Unit := do
   require ((Automatic.ruleFor wrongPos tmin (.trim 0)).isNone &&
     (Automatic.ruleFor wrongPos pos .passthrough).isNone &&
     (Automatic.ruleFor wrongLow tmax (.trim 65535)).isNone &&
-    (Automatic.ruleFor wrongLow low .passthrough).isNone) "changed result intervals"
+    (Automatic.ruleFor (edit below [0,65536]) low .passthrough).isNone) "changed result intervals"
+  -- [0, 65535] still fits a u16. The rule must then demand the wider operand type.
+  let some whole := Automatic.ruleFor wrongLow low .passthrough | throw (IO.userError "full-range cast")
+  require (whole.inputs != fromLow.inputs && whole.outputs == fromLow.outputs &&
+    decide (Typed whole.inputs [[65535]]) && !decide (Typed whole.inputs [[65536]])) "full-range cast domain"
   for q in [wrongPos,wrongLow,edit one [1,2],
       {p with declared := (positive,[true,false,false,false]) :: p.declared.filter (·.1 != positive)}] do
     require (Automatic.ruleFor q sub (.feltBinOp .sub)).isNone "incorrect decrement domain or permissions"
@@ -719,7 +733,14 @@ private def signedRule (p : V1.Sierra) (md : Meta) (i : Nat) (op : Impl) : IO (R
   refuse p {decl with args := decl.args ++ decl.args} "surplus arguments"
   refuse p {decl with args := decl.args.drop 1} "missing argument"
   refuse p {decl with generic := "rename"} "wrong operation"
-  if decl.args != decl.args.reverse then refuse p {decl with args := decl.args.reverse} "reversed arguments"
+  if decl.args != decl.args.reverse then
+    let other := {decl with args := decl.args.reverse}
+    -- A commuted sum or product is another valid declaration. It must swap its operand types too.
+    if ["bounded_int_add","bounded_int_mul"].contains decl.generic then
+      require ((Automatic.ruleFor p other op).all fun r =>
+        r.inputs == rule.inputs.reverse && r.inputs != rule.inputs && r.outputs == rule.outputs)
+        s!"commuted operands at {i}"
+    else refuse p other "reversed arguments"
   let types := rule.inputs ++ rule.outputs.flatten
   let members := p.types.filter fun (id,_) => (Automatic.domain p id).any types.contains ||
     decl.args.any (fun a => typeArg a == some id)
@@ -736,7 +757,19 @@ private def signedRule (p : V1.Sierra) (md : Meta) (i : Nat) (op : Impl) : IO (R
       let some [lo,hi] := t.args.mapM valueArg | throw (IO.userError "interval endpoints")
       for bounds in [[lo-1,hi],[lo,hi+1]] do
         let bad := {t with args := bounds.map signedValue}
-        refuse {p with types := (id,bad) :: p.types.filter (·.1 != id)} decl "wider interval"
+        let q := {p with types := (id,bad) :: p.types.filter (·.1 != id)}
+        -- The result of these can still fit, as for [-127, 127] * [-1, 0],
+        -- or a cast to a type with a lower minimum. The rule must
+        -- then demand exactly the changed operand types, never the original signature.
+        if ["bounded_int_add","bounded_int_sub","bounded_int_mul","upcast","downcast"].contains decl.generic then
+          if let some r := Automatic.ruleFor q decl op then
+            let cast := ["upcast","downcast"].contains decl.generic
+            let args := if cast then decl.args.take 1 else decl.args
+            let ins := if decl.generic == "downcast" then r.inputs.drop 1 else r.inputs
+            let now := args.mapM fun a => typeArg a >>= Automatic.domain q
+            require (now == some ins && (r.inputs, r.outputs) != (rule.inputs, rule.outputs))
+              s!"stale operand domain at {i}"
+        else refuse q decl "wider interval"
   return rule
 
 private def signedByteRules (p : V1.Sierra) (md : Meta) : IO Unit := do
@@ -1079,7 +1112,7 @@ private def divisionControls (p : V1.Sierra) (md : Meta) (c : V1.Casm) (cert : C
   let some pair := Automatic.pairId p | throw (IO.userError "u256")
   let some divisor := Automatic.uniqueType p "NonZero" typeArg [pair] 2 | throw (IO.userError "divisor")
   let some id := Automatic.productToken p | throw (IO.userError "product guarantee")
-  let some (.ordinary data) := AutomaticOutcome.post p mul | throw (IO.userError "missing helper ABI")
+  let some (.ordinary [_, data]) := AutomaticOutcome.post p mul | throw (IO.userError "missing helper ABI")
   let [rc,product] := mul.rets | throw (IO.userError "multiplication returns")
   let some tup := p.types.lookup product | throw (IO.userError "multiplication tuple")
   let some [_,bit] := Automatic.members tup "Struct" | throw (IO.userError "multiplication fields")
@@ -1181,7 +1214,7 @@ private def substitutePair (p : V1.Sierra) (i n : Nat) : Option V1.Sierra := do
 private def wideDivisionControls (p : V1.Sierra) (md : Meta) (c : V1.Casm) (cert : Cert)
     (f main mul : SFunc) : IO Unit := do
   let some (pair,quad,divisor,_) := Automatic.divisionIds p | throw (IO.userError "wide identities")
-  let some (.ordinary data) := AutomaticOutcome.post p mul | throw (IO.userError "wide helper")
+  let some (.ordinary [_, data]) := AutomaticOutcome.post p mul | throw (IO.userError "wide helper")
   let [rc,_,_,_,bit] := f.params.map Prod.snd | throw (IO.userError "wide operands")
   require (data == .mk (some quad) (List.replicate 4 (.word 128)) &&
     mul.params.map Prod.snd == [rc,pair,pair] && mul.rets == [rc,quad] &&

@@ -72,6 +72,15 @@ theorem tokenSum_mono {ps f g : Nat → Int} (pos : ∀ j, 0 ≤ ps j) (le : ∀
   have := le j (List.mem_range.mp hj)
   exact Int.mul_le_mul_of_nonneg_left this (pos j)
 
+/-- Componentwise lower prices cost less on nonnegative token vectors. -/
+theorem tokenSum_le_of_price {ps qs f : Nat → Int} (le : ∀ j, j < tokenCount → ps j ≤ qs j)
+    (nonneg : ∀ j, j < tokenCount → 0 ≤ f j) : tokenSum ps f ≤ tokenSum qs f := by
+  unfold tokenSum
+  apply sum_map_le
+  intro j hj
+  have lt := List.mem_range.mp hj
+  exact Int.mul_le_mul_of_nonneg_right (le j lt) (nonneg j lt)
+
 theorem tokenSum_add (ps f g : Nat → Int) :
     tokenSum ps (fun j => f j + g j) = tokenSum ps f + tokenSum ps g := by
   unfold tokenSum

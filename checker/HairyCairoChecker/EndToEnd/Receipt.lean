@@ -60,6 +60,8 @@ structure Fit (p : V1.Sierra) (c : V1.Casm) (cert : Cert) (md : Meta) (r : Repor
   width : ∀ P, (u.result P).flatten.length = e.width i
   /-- The range-check pointer is where the signature puts it. -/
   pointer : e.pointer i = rcAbi p u.function
+  /-- It never calls the word after its code, which the platform does not make public. -/
+  tail : r.rcTail = false
   /-- The table covers the instructions of all statements, and no more than the code. -/
   size : u.bounds.size = pcOfCert cert p.stmts.size ∧ u.bounds.size ≤ c.bytecode.size
   /-- It lists exactly the certified returns. -/
@@ -134,9 +136,10 @@ theorem backend (fit : Fit p c cert md r e i u) (accepted : Automatic.check p c 
     omega
   obtain ⟨whole, full⟩ := checkComplete_ok (Automatic.complete accepted)
   have rc := check_rc (t := ⟨l.base + o, l.fp + x, l.fp⟩) (s₀ := e.start (artifact c cert) i l)
-    whole full segment fit.paired load (by omega) rfl rfl live ret rfl ap (by omega) (by
+    whole full segment fit.paired load (by omega) acc.total rfl rfl live ret rfl ap (by omega) (by
       intro cell q abi
       exact acc.rules cell q (fit.pointer.trans abi))
+    (fun need => absurd need (by simp [fit.tail]))
   exact ⟨lt, e.start (artifact c cert) i l, ⟨l.base + o, l.fp + x, l.fp⟩, rfl,
     ⟨_, fit.paired, rfl⟩, load, by omega, acc.total, rfl, params, ret, rfl, false, k, live, ap, rc⟩
 

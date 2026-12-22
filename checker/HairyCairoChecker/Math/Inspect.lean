@@ -8,9 +8,10 @@ open HairyCairoSpec HairyCairoSpec.Sierra HairyCairoSpec.Casm HairyCairoSpec.Mat
 open HairyCairoSpec.Refine hiding Value
 open HairyCairoSpec.Refine.MathInspect V1
 
-/-- Preserve the existing version for ordinary matches. -/
+/-- Receipt-bound versions, distinct from the typed two-way rule and from
+the receipt-free dispatch family. -/
 def version (d : V1.Decl) : String :=
-  if d.generic == "enum_snapshot_match" then snapshotVersion else Math.Enumeration.version
+  if d.generic == "enum_snapshot_match" then snapshotVersion else "hc-math/packet-match/v1"
 
 /-- Check an independently supplied nominal prediction. A tag outside the
 selector set is rejected even if congruent to one modulo the field prime. -/

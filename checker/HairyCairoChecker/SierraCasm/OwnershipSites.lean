@@ -16,8 +16,19 @@ explicit decision.
 * `frame`: works on frame cells (`alloc_local`, `store_local`, boxed locals).
 * `stack`: touches no heap reservation. Pointer operands, if any, address a
   builtin segment such as the range check.
-* `unmodeled`: builtin records, dictionaries, system calls, circuits, runtime
-  tables and `blake2s`, whose memory effect is not described by the ledger.
+* `record`: addresses builtin records, circuit values or the builtin-cost
+  table through a pointer the statement received (hashes, bitwise, curve and
+  circuit builtins, priced gas).
+* `dict`: addresses the segment arena and dictionary segments.
+* `request`: addresses a system-call or cheatcode buffer.
+* `unmodeled`: `blake2s`, whose opcode extension reads and writes memory that
+  `Accesses` does not list. `HairyCairoSpec.Refine.OwnershipCell` covers its
+  output words separately.
+
+The ledger describes the heap reads of every class but `unmodeled`: for
+`record`, `dict` and `request` the memory belongs to segments that existed
+before the run (below the floor) or that a hint of the run made
+(`AllocatorContract.access_owned`), not to a reservation this table names.
 
 The table is a policy, not a premise of any soundness theorem. What a step can
 claim is decided by its instruction (`Ledger.Placed.claim_instr`), whatever its
@@ -54,6 +65,12 @@ inductive Footprint where
   | frame
   /-- Touches no heap reservation. -/
   | stack
+  /-- Addresses builtin records, circuit values or the builtin-cost table. -/
+  | record
+  /-- Addresses the segment arena and dictionary segments. -/
+  | dict
+  /-- Addresses a system-call or cheatcode buffer. -/
+  | request
   /-- Memory effect not described by the ledger. -/
   | unmodeled
   deriving DecidableEq, Repr
@@ -66,6 +83,9 @@ def Footprint.label : Footprint → String
   | .split => "split"
   | .frame => "frame"
   | .stack => "stack"
+  | .record => "record"
+  | .dict => "dict"
+  | .request => "request"
   | .unmodeled => "unmodeled"
 
 /-- The class writes heap cells. -/
@@ -81,11 +101,13 @@ def Footprint.classify : Impl → Footprint
   | .arrayPopFront _ _ | .arrayPopBack _ | .multiPop _ _ | .arraySlice _ | .arrayLen _
   | .spanFromTuple _ | .tupleFromSpan _ => .split
   | .allocLocal _ _ | .storeLocal | .finalizeLocals _ | .localBox _ _ => .frame
-  | .blake _ | .builtin _ | .byteReverse | .ecAddMul | .ecInit | .dictNew | .dictGet | .dictFinalize
-  | .dictSquash | .syscallFrame _ | .diagnostic _ | .cheatcode _ | .circuitInit _ | .circuitInput
+  | .blake _ => .unmodeled
+  | .dictNew | .dictGet | .dictFinalize | .dictSquash => .dict
+  | .syscallFrame _ | .diagnostic _ | .cheatcode _ => .request
+  | .builtin _ | .byteReverse | .ecAddMul | .ecInit | .circuitInit _ | .circuitInput
   | .circuitDesc _ _ | .circuitOutput _ | .circuitEval _ | .circuitFailure | .u96Verify | .u96All _
   | .ecFinalize | .withdrawGasAll _ _ | .getBuiltinCosts _ | .pricedWithdrawal _ _ _
-  | .pricedRefund _ _ _ _ => .unmodeled
+  | .pricedRefund _ _ _ _ => .record
   | .feltBinOp .. | .const .. | .rename | .dup | .drop | .storeTemp | .jump | .branchAlign ..
   | .feltIsZero | .u128Add | .smallAdd .. | .sub .. | .eq | .enumInit .. | .enumMatch ..
   | .enumMatchZero | .enumMatchOne .. | .passthrough | .revokeAp | .structConstruct

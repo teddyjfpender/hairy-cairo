@@ -9,14 +9,18 @@ class or deployment certificate.
 """
 import argparse
 from collections import namedtuple
+from hashlib import sha256
 import json
 from pathlib import Path
+import re
 import sys
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import check_automatic_coverage as auto  # noqa: E402
+import check_contracts  # noqa: E402
 import check_math_coverage as math  # noqa: E402
 import check_readiness as readiness  # noqa: E402
+import returned_calls  # noqa: E402
 
 ROUTES = ["reference", "native"]
 # The generic ID whose uncovered sites an exact paired source proof accounts for.
@@ -45,28 +49,106 @@ def returned_settled(report, assumed):
             if scope == "deferred" and (i, "external_boxed_guarantee") in rows}
 
 
-# Opt-in weaker typing contracts. Every policy defaults off, and the default
-# gate is unchanged. A policy never mints a receipt: it only reads a semantic
-# receipt that semantic.verify has already recomputed. Rows it discharges are
-# reported apart from the remaining issues (docs/spec/02-trust-base.md).
-WEAKER = {
-    # Semantic.Accepted.sound with Mode.family on both routes: every function
-    # has exactly one typed outcome, exact up to the address of its terminal
-    # allocation. It is not raw determinism (status "typed").
-    "typed-family": "exact-up-to-allocation",
-}
+# Opt-in weaker typing contracts. Every policy defaults off and is enabled only
+# by name with --policy. These are weaker claims, not trusted assumptions: a
+# switch that accepts trusted external contracts must never enable one of them.
+# A policy never mints a receipt. It reads the exactness field that the checker
+# derived from its proof and that semantic.verify has already compared with the
+# complete expected receipt. Rows it discharges are reported apart from the
+# remaining issues (docs/spec/02-trust-base.md).
+WEAKER = {"typed-family": auto.semantic.UP_TO_ALLOCATION}
 
 
-def typed_family(name, row):
-    """Both routes carry the all-functions exact-family receipt for this program."""
-    for route in ("reference", "native"):
-        result = row["semantics"].get(route)
-        if (auto.semantic.policy(name, route, auto.TYPED_FLOOR, auto.OUTCOME_FLOOR) != "exact-family"
-                or not isinstance(result, dict) or "refusal" in result
-                or result.get("returns") != "exact-family" or result.get("scope") != "all-functions"
-                or result.get("theorem") != "HairyCairoChecker.V1.Semantic.Accepted.sound"):
+def exactness(row):
+    """The checker's own strength for each route, or None for an explicit refusal."""
+    auto.ensure(set(row["semantics"]) == set(ROUTES), "missing semantic route")
+    return {route: None if isinstance(result, dict) and "refusal" in result else auto.semantic.exactness(result)
+            for route, result in row["semantics"].items()}
+
+
+# Declared identities of the only payload tuple. AutomaticRegistry.layoutOf
+# compares the same IDs. A debug name is untrusted and is never read.
+TUPLE_ID = [1380714691, 777545161, 640624565, 3564344830, 2506258596, 2515665124, 462026948, 49159723]
+PANIC_ID = [2208749170, 1797821712, 129214108, 2539384922, 764199911, 1378060934, 2080739472, 23743629]
+
+
+def member(argument, kind):
+    """The sole payload of a generic argument of this kind, or None. Never coerces."""
+    if not isinstance(argument, dict) or set(argument) != {kind} or not isinstance(argument[kind], dict):
+        return None
+    identity = argument[kind].get("id")
+    if kind == "Type":
+        return identity if type(identity) is int else None
+    exact = isinstance(identity, list) and all(type(limb) is int for limb in identity)
+    return identity if exact else None
+
+
+def panic_payload(types, number):
+    """Whether a type is exactly Tuple<core::panics::Panic, Array<felt252>>."""
+    def arguments(n, generic, count):
+        declared = types.get(n)
+        if declared is None or declared["generic_id"] != generic or len(declared["generic_args"]) != count:
+            return None
+        return declared["generic_args"]
+    payload = arguments(number, "Struct", 3)
+    if payload is None or member(payload[0], "UserType") != TUPLE_ID:
+        return False
+    marker = arguments(member(payload[1], "Type"), "Struct", 1)
+    array = arguments(member(payload[2], "Type"), "Array", 1)
+    return (marker is not None and member(marker[0], "UserType") == PANIC_ID
+            and array is not None and arguments(member(array[0], "Type"), "felt252", 0) is not None)
+
+
+def family_signatures(program, refusals):
+    """Every refused deterministic signature is a panic payload helper's own result.
+
+    program and refusals must belong to the same route. Accepted.signatures
+    proves that a family receipt covers every declared signature, and that all
+    parameters decode. The reviewed programs need this only for functions whose
+    single result is the (Panic, Array<felt252>) tuple. That result must be the
+    only refused type in the signature. Anything else, including a malformed
+    report, keeps the row open.
+    """
+    types = {t["id"]["id"]: t["long_id"] for t in program["type_declarations"]}
+    entries = [f["entry_point"] for f in program["funcs"]]
+    if not isinstance(refusals, list) or len(types) != len(program["type_declarations"]):
+        return False
+    seen = set()
+    for refusal in refusals:
+        if (not isinstance(refusal, dict) or set(refusal) != {"entry", "gas_only", "domains", "types"}
+                or refusal["gas_only"] is not False or refusal["domains"] != ["Struct"]
+                or type(refusal["entry"]) is not int or refusal["entry"] in seen
+                or entries.count(refusal["entry"]) != 1):
             return False
-    return row["status"] == "conditional"
+        seen.add(refusal["entry"])
+        signature = program["funcs"][entries.index(refusal["entry"])]["signature"]
+        results = [t["id"] for t in signature["ret_types"]]
+        # The probe lists refused parameters too, so equality leaves none.
+        if (len(results) != 1 or auto.semantic.encoded(refusal["types"]) != auto.semantic.encoded(results)
+                or not panic_payload(types, results[0])):
+            return False
+    return True
+
+
+def route_signatures(level, program, refusals):
+    """A deterministic route admits no refusal. A family route admits only its panic payload."""
+    if level == auto.semantic.DETERMINISTIC:
+        return refusals == []
+    return level == WEAKER["typed-family"] and family_signatures(program, refusals)
+
+
+def typed_family(name, row, programs, levels):
+    """Both routes carry an all-functions receipt that is at least exact up to allocation."""
+    for route, level in levels.items():
+        result = row["semantics"][route]
+        policy = auto.semantic.policy(name, route, auto.TYPED_FLOOR, auto.OUTCOME_FLOOR)
+        if (level is None or policy is None or auto.semantic.EXACTNESS[policy][0] != level
+                or result.get("scope") != "all-functions"
+                or result.get("theorem") != "HairyCairoChecker.V1.Semantic.Accepted.sound"
+                or not route_signatures(level, programs[route], row[auto.SIGNATURE_REFUSALS[route]])):
+            return False
+    expected = {auto.semantic.DETERMINISTIC: "typed", WEAKER["typed-family"]: "conditional"}
+    return row["status"] == expected[levels["reference"]]
 
 
 def word_gap_items(version, name, route, report, paired, assumed=frozenset()):
@@ -98,26 +180,54 @@ def discharged_scopes(report):
     return {(i, scope) for i, scope, _ in report.get("discharges", [])}
 
 
+# Contracts whose row alone does not settle the obligation it names. The squash
+# result (Host.guarded_squash) also needs the range-check interval of the squash
+# (Squash.Checked). SquashRuntime leaves that to the range_check scope, but a
+# squash is no range_check site, so no other line reports it, and no theorem yet
+# derives it at a reached squash from V1.check_rc. The line stays open under
+# every policy until one does.
+UNCOMPOSED = frozenset({"runtime.dict_squash"})
+
+
 def contract_scopes(report, assumed):
     """Obligations closed by a contract row whose every id is assumed.
 
     Validated by auto.inspect_contracts. Rows count only under an explicit
-    opt-in policy; with the default empty policy this set is empty."""
+    opt-in policy; with the default empty policy this set is empty. A row that
+    rests on an UNCOMPOSED contract never closes its line."""
     return {(i, scope) for i, scope, ids in report.get("contract_discharges", [])
-            if ids and set(ids) <= assumed}
+            if ids and set(ids) <= assumed and not set(ids) & UNCOMPOSED}
 
 
 # Rows of the gas_metadata premise removed by a validated whole-program
 # composition receipt, and the recorded reasons where the receipt is open.
 COMPOSED = []
 COMPOSITION_REFUSALS = []
-# The named host contract STARKNET-SYSCALL-GAS-HOST (a syscall's response gas
-# does not exceed its request gas) is the trust-policy id auto.GAS_HOST_POLICY
-# (starknet_os.syscall_gas). Off by default: a receipt proved under it stays an
-# open gas_metadata row unless the gate runs with --assume naming that id.
-# Rows proved under it are reported separately, whether or not they are counted.
+# The named contracts a conditional receipt may rely on: STARKNET-SYSCALL-GAS-HOST
+# (a syscall's response gas does not exceed its request gas) and
+# SEGMENT-ARENA-VALIDATED (the segment arena's table is validated and each reached
+# dictionary allocation and squash uses a row of it). Each is its own trust-policy
+# id (CONTRACT_IDS), off by default. A receipt stays an open gas_metadata row unless
+# the gate runs with --assume naming the id of every contract it needs. Rows proved
+# under contracts are reported separately, by the exact set, whether or not counted.
 COMPOSED_HOST = []
 HOST_PENDING = []
+CONTRACT_IDS = {auto.GAS_HOST_ASSUMPTION: auto.GAS_HOST_POLICY,
+                auto.GAS_ARENA_ASSUMPTION: auto.GAS_ARENA_POLICY}
+
+
+def contracts(receipt):
+    """The contracts a conditional receipt names, or None when a group of fields is malformed."""
+    named = []
+    for keys, prefix, name, predicate in (
+            (auto.GAS_HOST_KEYS, "host", auto.GAS_HOST_ASSUMPTION, auto.GAS_HOST_PREDICATE),
+            (auto.GAS_ARENA_KEYS, "arena", auto.GAS_ARENA_ASSUMPTION, auto.GAS_ARENA_PREDICATE)):
+        if not keys & set(receipt):
+            continue
+        if receipt.get(prefix + "_assumption") != name or receipt.get(prefix + "_predicate") != predicate:
+            return None
+        named.append(name)
+    return named or None
 
 
 def reset_ledger():
@@ -131,22 +241,21 @@ def composed_gas(version, name, route, report, indices, assumed=frozenset()):
 
     inspect_operations has already validated the receipt (theorem, digests,
     site list equal to the report's own gas_metadata obligations). Returns
-    "plain" for a receipt without assumptions, "host" for one proved under
-    STARKNET-SYSCALL-GAS-HOST when the owner has opted in, and None otherwise.
+    "plain" for a receipt without assumptions, the names of its contracts for a
+    conditional one when the owner has opted into all of them, and None otherwise.
     """
     receipt = report.get("gas_composition")
     if not isinstance(receipt, dict):
         return None
     status = receipt.get("status")
     if status == auto.GAS_CONDITIONAL_STATUS:
-        if not (receipt.get("host_assumption") == auto.GAS_HOST_ASSUMPTION
-                and receipt.get("host_predicate") == auto.GAS_HOST_PREDICATE and exact_gas(receipt, indices)):
+        named = contracts(receipt)
+        if named is None or not exact_gas(receipt, indices):
             return None
-        if auto.GAS_HOST_POLICY not in assumed:
-            HOST_PENDING.append(f"{version}/{name}/{route}: syscalls at statements "
-                                f"{','.join(map(str, receipt.get('host_sites', [])))}")
+        if any(CONTRACT_IDS[contract] not in assumed for contract in named):
+            HOST_PENDING.append((" + ".join(named), f"{version}/{name}/{route}"))
             return None
-        return "host"
+        return " + ".join(named)
     if status != "discharged":
         COMPOSITION_REFUSALS.append(f"{version}/{name}/{route}: {receipt.get('reason')}")
         return None
@@ -172,7 +281,10 @@ def open_premises(report, assumed=frozenset()):
     every per-site range-check premise from the trusted AIR builtin contract
     named in `range_segment.assumption` (V1.RcAir, with a run shorter than
     2^64 steps and code loaded 2^32 below 2^64), and `open_obligations` is
-    `Report.openUses` (V1.check_range_open). inspect_range_segment re-derives
+    `Report.openUses` (V1.check_range_open). An artifact that calls the
+    runner's return word after the bytecode (a runtime_return row) also needs
+    the separate policy `starknet_os.program_tail` (V1.RcTail): with
+    `air.range_check` alone its range_check rows stay open. inspect_range_segment re-derives
     that list from the indexed obligations and the exact theorem and
     assumption names, so a forged or detached verdict fails closed even with
     the policy off. With the policy off, or without a verdict, every indexed
@@ -182,47 +294,114 @@ def open_premises(report, assumed=frozenset()):
     if "range_segment" not in report:
         return uses
     auto.inspect_range_segment(uses, report["range_segment"])
-    if auto.RANGE_POLICY not in assumed:
+    if not auto.range_policies(report["range_segment"]) <= assumed:
         return uses
     return report["range_segment"]["open_obligations"]
 
 
-def contract_closed(report, assumed, sites=None):
-    """Allocation statements the allocator contract closes, under the opt-in policy only.
+def contract_holds(report, sites=None, makers=None):
+    """The receipt's allocator contract is verified for this artifact.
 
     Requires a verified, pinned receipt (auto.inspect_ownership) whose contract
-    is verified, whose allocation sites equal those recomputed from the CASM
-    when it is available (`sites`), and a program with no blake2s statement.
-    With the default empty policy this set is empty."""
-    if auto.ALLOCATOR not in assumed or "ownership" not in report:
-        # Without a receipt nothing closes (inspect_operations requires one in real reports).
-        return set()
+    is verified, and whose allocation sites and makers equal those recomputed
+    from the CASM when it is available (`sites`, `makers`)."""
+    if "ownership" not in report:
+        # Without a receipt nothing holds (inspect_operations requires one in real reports).
+        return False
     receipt = report["ownership"]
     contract = receipt["contract"]
-    scopes, theorem, premise = auto.trust_policy()[auto.ALLOCATOR]
+    _, theorem, premise = auto.trust_policy()[auto.ALLOCATOR]
     auto.ensure(theorem == contract["theorem"] and premise == contract["premise"],
                 "ownership receipt contract differs from the trust policy")
-    if not (receipt["verified"] and contract["verified"] and contract["sites"] is not None):
-        return set()
-    if sites is not None and sorted(contract["sites"]) != sites:
-        return set()
-    if any(site is not None and site[1].startswith("blake2s") for site in report["rows"]):
-        return set()
-    return {(i, scope) for i in contract["fresh"] for scope in scopes}
+    if not (receipt["verified"] and contract["verified"] and contract["sites"] is not None
+            and contract["makers"] is not None):
+        return False
+    return ((sites is None or sorted(contract["sites"]) == sites)
+            and (makers is None or sorted(contract["makers"]) == makers))
 
 
-def premise_gap_items(version, name, route, report, paired, assumed=frozenset(), sites=None):
+# Rules over the two-cell array descriptor. None of them proves that the
+# descriptor is well formed or that the program owns the segment.
+DESCRIPTOR_OPERATIONS = frozenset({"array_new", "array_append", *math.ARRAY_READS,
+                                   *math.RELATIONS["hc-math/array-span/v1"]})
+
+
+def arena_closed(report, assumed):
+    """The dictionary statements closed under the opt-in arena condition only.
+
+    A verified `arena` field means that Dictionaries.run_sound applies: every
+    run from the listed entries has one ledger that explains every dictionary
+    statement, if the caller checked the arena. Each statement closes in its
+    own scope. The theorem's other outcome, an ill-typed execution, keeps its
+    own line (whole-program semantic typing)."""
+    if auto.ARENA not in assumed or "ownership" not in report:
+        # As contract_holds: without a receipt nothing closes (inspect_operations requires one).
+        return set()
+    scopes, theorem, premise = auto.trust_policy()[auto.ARENA]
+    arena = report["ownership"]["arena"]
+    auto.ensure(theorem == arena["theorem"] and premise == arena["premise"]
+                and scopes == set(auto.ARENA_SITES.values()),
+                "ownership receipt arena differs from the trust policy")
+    if not arena["verified"]:
+        return set()
+    return {(i, auto.ARENA_SITES[report["rows"][i][1]]) for i in arena["sites"]}
+
+
+def contract_closed(report, assumed, sites=None, makers=None):
+    """The (statement, scope) pairs closed under the opt-in policy only.
+
+    `alloc.segments` closes the scopes it declares at every into_box,
+    array_new and blake2s (Memory.writes_sound). Array ownership needs
+    `alloc.provenance` as well, and a verified append check: Memory.memory_sound
+    then covers every array_append and array_new of one run. With `alloc.entry`
+    as well, a verified calls check does the same for arrays that cross calls
+    (Memory.calls_sound). Both checks refuse blake2s programs. `alloc.provenance`
+    and `alloc.entry` close nothing without the ids they require.
+    `arena.validated` is independent of both (arena_closed). With the default
+    empty policy this set is empty. An array read is never listed: the
+    theorem places each read cell in one allocation (Located), but not in the
+    array whose descriptor the read was given."""
+    arena = arena_closed(report, assumed)
+    if auto.ALLOCATOR not in assumed or not contract_holds(report, sites, makers):
+        return arena
+    policy = auto.trust_policy()
+    contract, append = report["ownership"]["contract"], report["ownership"]["append"]
+    closed = {(i, scope) for i in contract["fresh"] for scope in policy[auto.ALLOCATOR][0]}
+    if auto.PROVENANCE in assumed:
+        scopes, theorem, premise = policy[auto.PROVENANCE]
+        auto.ensure(theorem == append["theorem"] and premise == append["premise"],
+                    "ownership receipt append differs from the trust policy")
+        blake = any(site is not None and site[1].startswith("blake2s") for site in report["rows"])
+        if append["verified"] and not blake:
+            arrays = [i for i in contract["fresh"] if report["rows"][i][1] == "array_new"]
+            closed |= {(i, scope) for i in arrays + append["fresh"] for scope in scopes}
+        if auto.ENTRY in assumed:
+            calls = report["ownership"]["calls"]
+            scopes, theorem, premise = policy[auto.ENTRY]
+            auto.ensure(theorem == calls["theorem"] and premise == calls["premise"],
+                        "ownership receipt calls differs from the trust policy")
+            if calls["verified"] and not blake:
+                arrays = [i for i in contract["fresh"] if report["rows"][i][1] == "array_new"]
+                closed |= {(i, scope) for i in arrays + calls["fresh"] for scope in scopes}
+    return closed | arena
+
+
+def premise_gap_items(version, name, route, report, paired, assumed=frozenset(), sites=None,
+                      makers=None):
     """Only an exact paired source policy can account for its indexed premises.
 
     The other discharges: the gas_metadata scope of a program whose validated
     composition receipt (HairyCairoChecker.Gas.Compose.Composed.discharges,
-    with the machine cost checked by HairyCairoChecker.Gas.Tariff.Tariffed.within)
-    covers every one of its gas_metadata sites (a receipt proved under
-    STARKNET-SYSCALL-GAS-HOST only when `assumed` names starknet_os.syscall_gas),
+    with the machine cost checked by HairyCairoChecker.Gas.Tariff.Tariffed.total)
+    covers every one of its gas_metadata sites (a receipt proved under named
+    contracts only when `assumed` names the id of each, see CONTRACT_IDS),
     the range_check rows of the kernel's range-segment verdict under
-    air.range_check (open_premises), and the allocation rows of into_box and
-    array_new under alloc.segments (contract_closed; `sites` are the
-    allocation sites recomputed from the reference CASM). In-model discharges
+    air.range_check (open_premises), the allocation rows of into_box,
+    array_new and blake2s under alloc.segments, the array ownership rows of
+    array_new and array_append under alloc.segments and alloc.provenance
+    together, with alloc.entry when arrays cross calls, and the dictionary rows
+    under arena.validated (contract_closed; `sites` and `makers` are recomputed from the
+    CASM of the route). In-model discharges
     (proved.*) always count; AIR, Starknet OS, runtime and host contract rows
     count only when `assumed` names every id of the row.
     """
@@ -235,31 +414,36 @@ def premise_gap_items(version, name, route, report, paired, assumed=frozenset(),
     if "gas_metadata" in by_scope:
         kind = composed_gas(version, name, route, report, by_scope["gas_metadata"], assumed)
         if kind is not None:
-            (COMPOSED if kind == "plain" else COMPOSED_HOST).append(f"{version}/{name}/{route}")
+            row = f"{version}/{name}/{route}"
+            COMPOSED.append(row) if kind == "plain" else COMPOSED_HOST.append((kind, row))
             del by_scope["gas_metadata"]
     # All or nothing: a line closes only when every listed statement of that
     # scope is closed. A partial discharge keeps the whole line. In-model
     # discharges (V1.Discharge) count without any policy; AIR, runtime and host
     # contract rows only when every id is assumed. Under the allocator contract
-    # (opt-in `alloc.segments`) Write.program_write_fresh proves the write
-    # obligation of every into_box and array_new; blake2s allocation is never closed.
-    closed = discharged_scopes(report) | contract_scopes(report, assumed) | contract_closed(report, assumed, sites)
-    by_scope = {scope: indices for scope, indices in by_scope.items()
-                if not all((i, scope) in closed for i in indices)}
+    # (opt-in `alloc.segments`) Memory.writes_sound proves the write obligation
+    # of every into_box, array_new and blake2s.
     # A descriptor equation alone cannot establish that the physical write
     # is fresh, nonwrapping, exclusive or in the same composed execution.
-    # array_append freshness needs AppendProvenance, which is open even under
-    # the allocator contract, so array ownership is never skipped.
+    # Memory.memory_sound proves it for every array_new and array_append of a
+    # program, in one run, only under alloc.segments and alloc.provenance
+    # together, and Memory.calls_sound when arrays cross calls, only with
+    # alloc.entry as well. A read of an input descriptor has the same open premise
+    # without a write, and no contract closes it, so a line that lists a read stays open.
     for i, site in enumerate(report["rows"]):
-        if site is not None and site[1] in ("array_new", "array_append"):
+        if site is not None and site[1] in DESCRIPTOR_OPERATIONS:
             by_scope.setdefault("array ownership", []).append(i)
+    closed = (discharged_scopes(report) | contract_scopes(report, assumed)
+              | contract_closed(report, assumed, sites, makers))
+    by_scope = {scope: indices for scope, indices in by_scope.items()
+                if not all((i, scope) in closed for i in indices)}
     return [Gap("premise", version, name, route, (("scope:" + scope, 0),),
                 f"{version}/{name}/{route}: unproved {scope} at statements {','.join(map(str, indices))}")
             for scope, indices in by_scope.items()]
 
 
-def premise_gaps(version, name, route, report, paired, assumed=frozenset(), sites=None):
-    return [gap.text for gap in premise_gap_items(version, name, route, report, paired, assumed, sites)]
+def premise_gaps(version, name, route, report, paired, assumed=frozenset(), sites=None, makers=None):
+    return [gap.text for gap in premise_gap_items(version, name, route, report, paired, assumed, sites, makers)]
 
 
 def operation_gap_items(version, base, row, raw, rules, paired, tally=None, assumed=frozenset()):
@@ -279,16 +463,25 @@ def operation_gap_items(version, base, row, raw, rules, paired, tally=None, assu
             raw = row["native_sierra"].encode("utf-8")
         backend = row["source_receipts"][route]["backend"] if paired else None
         counts, missing = auto.inspect_operations(version, raw, reports[route], rules, backend)
-        sites = sum(counts.values()) + sum(missing.values())
-        allocs = None
+        total = sum(counts.values()) + sum(missing.values())
+        sites = makers = None
+        used = auto.ALLOCATOR in assumed and reports[route]["ownership"]["contract"]["verified"]
+        returned_calls.check_typing(reports[route], row["semantics"][route])
         if route == "reference":
-            casm = base / name / "program.casm.json"
-            auto.ensure(reports[route]["backend"]["casm_sha256"] == auto.digest(casm),
+            path = base / name / "program.casm.json"
+            auto.ensure(reports[route]["backend"]["casm_sha256"] == auto.digest(path),
                         "operation report for wrong reference CASM")
-            if auto.ALLOCATOR in assumed and reports[route]["ownership"]["contract"]["verified"]:
-                allocs = auto.alloc_sites(casm)
+            casm = path.read_bytes() if used else None
+        elif used:
+            # The native CASM is not pinned, so the coverage carries its bytes.
+            auto.ensure(isinstance(row.get("native_casm"), str), "missing native CASM")
+            casm = row["native_casm"].encode("utf-8")
+            auto.ensure(reports[route]["backend"]["casm_sha256"] == auto.sha256(casm).hexdigest(),
+                        "operation report for wrong native CASM")
+        if used:
+            sites, makers = auto.alloc_sites(casm), auto.maker_sites(casm)
         issues.extend(word_gap_items(version, name, route, reports[route], paired, assumed))
-        issues.extend(premise_gap_items(version, name, route, reports[route], paired, assumed, allocs))
+        issues.extend(premise_gap_items(version, name, route, reports[route], paired, assumed, sites, makers))
         if paired:
             receipt = row["source_receipts"][route]
             pairs = auto.check_calls(name, route, json.loads(raw), receipt)
@@ -297,7 +490,7 @@ def operation_gap_items(version, base, row, raw, rules, paired, tally=None, assu
                         "direct and local coverage must be disjoint")
             del missing[PAIRED_CALL]
         if tally is not None:
-            tally.append((route, sites, sum(missing.values())))
+            tally.append((route, total, sum(missing.values())))
         if missing:
             issues.append(Gap("operations", version, name, route, tuple(sorted(missing.items())),
                               f"{version}/{name}/{route}: {sum(missing.values())} uncovered invocations "
@@ -324,16 +517,33 @@ def paired_relief(version, name, route, report):
     return (before - after) | {PAIRED_CALL}
 
 
-def typing_gap_items(version, row, policies=frozenset(), weaker=None):
-    """A row that only an opted-in weaker policy discharges goes to `weaker`, never to silence."""
-    if row["status"] != "typed" or row["signature_refusals"] != []:
-        if weaker is not None and "typed-family" in policies and typed_family(row["case"], row):
-            weaker.append(f"{version}/{row['case']}: incomplete typing discharged by opt-in typed-family "
-                          f"(sierra={WEAKER['typed-family']})")
+def typing_gap_items(version, row, program, policies=frozenset(), weaker=None):
+    """The one typing line of a row, unless every proved route is deterministic.
+
+    The default gate needs a typed row with a deterministic receipt on every
+    proved route and no refused signature on either route. The weaker label
+    never counts as complete by default. A row that only an opted-in weaker
+    policy discharges goes to `weaker`, never to silence. program is the
+    reference Sierra. The native one is read from the row, under the policy only.
+    """
+    name = row["case"]
+    levels = exactness(row)
+    weak = [route for route in ROUTES if levels[route] == auto.semantic.UP_TO_ALLOCATION]
+    # Native refusals of a weak native route are reported with that route.
+    refused = [route for route in ROUTES if row[auto.SIGNATURE_REFUSALS[route]] != []]
+    unproved = row["status"] != "typed" or not set(refused) <= set(weak)
+    if not unproved and not weak:
+        return []
+    if weaker is not None and "typed-family" in policies:
+        programs = dict(reference=program, native=json.loads(row["native_sierra"]))
+        if typed_family(name, row, programs, levels):
+            weaker.append(f"{version}/{name}: incomplete typing discharged by opt-in typed-family "
+                          f"(exactness={WEAKER['typed-family']} on {','.join(weak)})")
             return []
-        return [Gap("typing", version, row["case"], None, (("typing", 0),),
-                    f"{version}/{row['case']}: incomplete typing")]
-    return []
+    text = f"{version}/{name}: incomplete typing"
+    if not unproved:
+        text += f" (only {auto.semantic.UP_TO_ALLOCATION} on {','.join(weak)})"
+    return [Gap("typing", version, name, None, (("typing", 0),), text)]
 
 
 def paired_gap_items(version, base, row):
@@ -357,7 +567,7 @@ def row_gap_items(version, base, row, rules, tally=None, assumed=frozenset(), po
     program = json.loads(raw)
     auto.ensure((row["functions"], row["statements"]) ==
                 (len(program["funcs"]), len(program["statements"])), f"{name} scope differs")
-    issues = typing_gap_items(version, row, policies, weaker)
+    issues = typing_gap_items(version, row, program, policies, weaker)
     for route, result in row["semantics"].items():
         if "refusal" in result:
             issues.append(Gap("semantic", version, name, route, (("semantic typing", 0),),
@@ -448,25 +658,43 @@ def review_profile(version, base, profile):
                     f"{version}: {key} summary differs from checked routes")
 
 
-def gaps_both(coverage, catalog, evidence, checker, rules, assumed=frozenset(), policies=frozenset(),
-              weaker=None):
-    """The open lines with every policy off, and with `assumed` and `policies` on.
+def qualified_policy(policy, qualification):
+    """The qualified view of the release. A runtime report of another Cairo
+    version is no evidence here: then only the other routes can qualify."""
+    ran = qualification.get("version") if qualification else None
+    return auto.trust_policy_v2.qualified(policy, qualification if ran == auto.RELEASE else None)
 
-    Rows of the second view discharged only by a weaker typing policy go to
+
+def gaps_by_policy(coverage, catalog, evidence, checker, rules, assumed=frozenset(), policies=frozenset(),
+                   weaker=None, views=()):
+    """The open lines with every policy off, with `assumed` and `policies` on,
+    and under each contract set in `views` (without any weaker typing policy).
+
+    Rows of the second result discharged only by a weaker typing policy go to
     `weaker`. The two kinds of opt-in are independent: no trusted contract
     enables a weaker typing policy.
     The aggregate checks run once, in the off pass. The composition tallies
-    describe the last pass, which is the selected view."""
+    describe the last pass, which is the selected policy."""
     auto.ensure(set(policies) <= set(WEAKER), "unknown weaker typing policy")
     weaker = [] if weaker is None else weaker
     check_header(coverage, checker)
     auto.check_source_policy()
-    reset_ledger()
-    off = [gap.text for gap in gap_items(coverage, catalog, evidence, rules, review_profile)]
-    reset_ledger()
-    on = [gap.text for gap in gap_items(coverage, catalog, evidence, rules, assumed=assumed,
-                                           policies=policies, weaker=weaker)]
-    return off, on
+
+    def lines(**options):
+        reset_ledger()
+        return [gap.text for gap in gap_items(coverage, catalog, evidence, rules, **options)]
+    found = {frozenset(): lines(review=review_profile)}
+    for view in views:
+        if view not in found:
+            found[view] = lines(assumed=view)
+    on = lines(assumed=assumed, policies=policies, weaker=weaker)
+    return found[frozenset()], on, [found[view] for view in views]
+
+
+def gaps_both(coverage, catalog, evidence, checker, rules, assumed=frozenset(), policies=frozenset(),
+              weaker=None):
+    """The open lines with every policy off, and with `assumed` and `policies` on."""
+    return gaps_by_policy(coverage, catalog, evidence, checker, rules, assumed, policies, weaker)[:2]
 
 
 def gaps(coverage, catalog, evidence, checker, rules, assumed=frozenset(), policies=frozenset(), weaker=None):
@@ -527,15 +755,57 @@ def replay_gaps(coverage, work):
 
 
 def assumed_contracts(assume, assume_all):
-    """The opt-in policy: explicitly named declared ids only. Default off."""
+    """The opt-in policy: explicitly named declared ids only. Default off.
+
+    --assume-all means every production contract. An unknown name is refused
+    even beside it. A weaker typing policy is not a contract, so its name is
+    unknown here. A test-only host (host.cheatcode) never counts here; it
+    appears only in the informational test-host view. A caller requirement
+    (host.returned_block, alloc.entry, arena.validated) counts only when named:
+    --assume-all leaves it out."""
     declared = set(auto.trust_policy())
-    if assume_all:
-        return frozenset(declared)
+    policy = auto.trust_policy_v2.load(auto.TRUST_POLICY)
+    production = auto.trust_policy_v2.production_ids(policy)
     named = {ident for group in assume for ident in group.split(",") if ident}
     unknown = sorted(named - declared)
     if unknown:
         raise SystemExit(f"unknown trusted contract {', '.join(unknown)}; declared: {', '.join(sorted(declared))}")
-    return frozenset(named)
+    test_only = sorted(named - production - auto.trust_policy_v2.caller_requirements(policy))
+    if test_only:
+        raise SystemExit(f"test-only contract {', '.join(test_only)} never counts for a production release; "
+                         "see the test-host view")
+    return frozenset(named | production if assume_all else named)
+
+
+def caller_sites(ident, report):
+    """The statements of one route whose discharge needs this caller requirement.
+
+    `alloc.entry` and `arena.validated` have no contract row. Their statements
+    come from the ownership receipt, and only when its check is verified.
+    An array that the append check already covers needs no promise of the caller."""
+    sites = {i for i, _, ids in report.get("contract_discharges", []) if ident in ids}
+    receipt = report.get("ownership")
+    if receipt is not None and ident == auto.ARENA and receipt["arena"]["verified"]:
+        sites |= set(receipt["arena"]["sites"])
+    if receipt is not None and ident == auto.ENTRY and receipt["calls"]["verified"] \
+            and not receipt["append"]["verified"]:
+        sites |= set(receipt["calls"]["fresh"])
+    return sorted(sites)
+
+
+def caller_rows(coverage, policy):
+    """Per caller requirement, the statements that rest on it, as program/route lists.
+
+    These are obligations on whoever calls the entry. The gate lists them in
+    every run, because no production view counts or mentions them otherwise."""
+    found = {ident: [] for ident in sorted(auto.trust_policy_v2.caller_requirements(policy))}
+    for version, profile in coverage["profiles"].items():
+        for row in profile["cases"]:
+            for route in ROUTES:
+                for ident, out in found.items():
+                    if sites := caller_sites(ident, row["operations"][route]):
+                        out.append(f"{version}/{row['case']}/{route}: statements {','.join(map(str, sites))}")
+    return found
 
 
 def range_rows(lines):
@@ -544,62 +814,177 @@ def range_rows(lines):
     return sum(len(line.split(marker, 1)[1].split(",")) for line in lines if marker in line)
 
 
+VIEW_TITLES = {"off": "no contracts", "qualified": "qualified only (checked on tested runs, not proved for all)",
+               "production": "all contracts (production)", "test-host": "test host (informational)"}
+# Recognised line shapes, in match order. Unrecognised lines count as "other".
+_SCOPE_PATTERNS = [
+    (re.compile(r": unproved (.+) at statements "), None),
+    (re.compile(r": \d+ uncovered invocations "), "uncovered invocations"),
+    (re.compile(r": unresolved word settlement "), "word settlement"),
+    (re.compile(r": incomplete typing( \(only [^)]*\))?$"), "incomplete typing"),
+    (re.compile(r": unproved whole-program semantic typing$"), "whole-program semantic typing"),
+    (re.compile(r": missing paired source proof "), "missing paired source proof"),
+    (re.compile(r": invalid operation coverage "), "invalid operation coverage"),
+    (re.compile(r": missing bridge$"), "missing bridge"),
+    (re.compile(r": missing complete native replay$"), "native replay"),
+    (re.compile(r": native replay differs "), "native replay"),
+    (re.compile(r": unresolved "), "replay issue"),
+    (re.compile(r"^contract qualification: "), "contract qualification"),
+]
+
+
+def line_scope(line):
+    for pattern, scope in _SCOPE_PATTERNS:
+        found = pattern.search(line)
+        if found:
+            return scope or found.group(1)
+    return "other"
+
+
+def line_version(line):
+    head = line.split("/", 1)[0]
+    return head if re.fullmatch(r"\d+\.\d+\.\d+", head) else "unversioned"
+
+
+def scope_table(named):
+    """Per-version, per-scope counts of each view's open lines."""
+    counts = {}
+    for name, lines in named.items():
+        for line in lines:
+            key = (line_version(line), line_scope(line))
+            counts.setdefault(key, dict.fromkeys(named, 0))[name] += 1
+    out = ["version | scope | " + " | ".join(VIEW_TITLES.get(n, n) for n in named)]
+    for (version, scope) in sorted(counts):
+        out.append(f"{version} | {scope} | " + " | ".join(str(counts[(version, scope)][n]) for n in named))
+    out.append("total | | " + " | ".join(str(len(named[n])) for n in named))
+    return out
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("coverage", type=Path)
     parser.add_argument("checker", type=Path)
     parser.add_argument("--assume", action="append", default=[], metavar="ID[,ID]",
-                        help="count rows that depend only on these declared trusted contracts "
+                        help="count rows that depend only on these declared production contracts "
                              "(tools/trust-policy.json, docs/spec/02-trust-base.md); off by default")
     parser.add_argument("--assume-all", action="store_true",
-                        help="count rows under every declared trusted contract")
-    parser.add_argument("--summary", type=Path, help="write both views' open lines as JSON")
+                        help="count rows under every declared production contract; never a test-only host "
+                             "or a caller requirement")
+    parser.add_argument("--view", choices=auto.trust_policy_v2.VIEWS,
+                        help="decide the exit status by this view's contracts instead of --assume (default: off)")
+    parser.add_argument("--qualification", type=Path, default=None,
+                        help="blocking runtime contract report (default: contract-qualification.json "
+                             "next to the coverage file, if present)")
+    parser.add_argument("--o2-run", type=Path, default=None,
+                        help="the o2-run binary the contract report must come from; without it the "
+                             "report qualifies nothing (its failures still block)")
+    parser.add_argument("--summary", type=Path, help="write every view's open lines as JSON")
     parser.add_argument("--policy", action="append", choices=sorted(WEAKER), default=[],
                         help="opt in to a weaker typing contract (default: none). Not a trusted "
-                             "contract: --assume-all does not enable it")
+                             "contract: neither --assume-all nor --view enables it")
+    parser.add_argument("--show-returned-calls", action="store_true",
+                        help="also print what returned direct calls would close (docs/spec/call-sites.md). "
+                             "Off by default. It never changes the verdict or the open lines")
     args = parser.parse_args()
+    if args.view and (args.assume or args.assume_all):
+        raise SystemExit("--view and --assume select the exit policy; give only one")
     assumed = assumed_contracts(args.assume, args.assume_all)
+    policy = auto.trust_policy_v2.load(auto.TRUST_POLICY)
     catalog = json.loads(math.CATALOG.read_bytes())
     inventory = math.lean_inventory()
     evidence = math.report(catalog, inventory)
     math.check_snapshot(evidence, math.REPORT.read_text())
-    rules = {name: group["rules"] for group in inventory["groups"] for name in group["witnesses"]}
-    coverage = json.loads(args.coverage.read_bytes())
+    rules = math.site_rules(inventory)
+    raw_coverage = args.coverage.read_bytes()
+    coverage = json.loads(raw_coverage)
+    qpath = args.qualification or args.coverage.parent / "contract-qualification.json"
+    qualification, failures = auto.trust_policy_v2.load_qualification(qpath, sha256(raw_coverage).hexdigest())
+    if qualification is None and qpath.is_file():
+        print(f"Contract report {qpath} is for another coverage file and qualifies nothing", file=sys.stderr)
+    if qualification is not None:
+        for defect in (defects := check_contracts.review(qualification, coverage, policy, args.o2_run)):
+            print(f"Contract report qualifies nothing: {defect}", file=sys.stderr)
+        qualification = None if defects else qualification
+    views = dict(auto.trust_policy_v2.views(policy), qualified=qualified_policy(policy, qualification))
+    if args.view:
+        assumed = views[args.view]
     replays = replay_gaps(coverage, args.coverage.parent)
-    # Always report both views. The selected policy decides the exit status.
+    # Always report every view. The selected policy decides the exit status.
     policies, weaker = frozenset(args.policy), []
-    off, on = gaps_both(coverage, catalog, evidence, args.checker, rules, assumed, policies, weaker)
-    off, on = off + replays, on + replays
+    off, on, found = gaps_by_policy(coverage, catalog, evidence, args.checker, rules, assumed, policies, weaker,
+                                    list(views.values()))
+    # A failed runtime contract check blocks in every view.
+    off, on, *found = [lines + replays + failures for lines in (off, on, *found)]
+    named = dict(zip(views, found, strict=True))
     names = ",".join(sorted(assumed)) or "none"
     print(f"Trust policy off: {len(off)} open lines, {range_rows(off)} range_check rows", file=sys.stderr)
     print(f"Trust policy on ({names}): {len(on)} open lines, {range_rows(on)} range_check rows", file=sys.stderr)
+    if honest := assumed & auto.HONEST_RUN:
+        print(f"{','.join(sorted(honest))}: {auto.CONTRACT_STATUS}. A line closed under them is closed "
+              "for honest runs only.", file=sys.stderr)
+    for ident in sorted(assumed & set(auto.POLICY_ASSUMES)):
+        print(f"{ident}: {auto.POLICY_STATUS[ident]}. A line closed under it is closed only for runs that meet "
+              "every clause.", file=sys.stderr)
+        for clause in auto.POLICY_ASSUMES[ident]:
+            print(f"  {ident} assumes {clause}", file=sys.stderr)
     if policies:
         print(f"Weaker typing policies on ({','.join(sorted(policies))}): {len(weaker)} rows discharged apart",
               file=sys.stderr)
+    # The views count contracts only: no weaker typing policy applies to them.
+    for name, ids in views.items():
+        print(f"View {VIEW_TITLES[name]} ({','.join(sorted(ids)) or 'none'}): {len(named[name])} open lines",
+              file=sys.stderr)
+    for row in scope_table(named):
+        print(row, file=sys.stderr)
+    callers = caller_rows(coverage, policy)
+    for ident, rows in callers.items():
+        print(f"Caller requirement {ident} ({'assumed by name' if ident in assumed else 'not counted'}): "
+              f"{len(rows)} program routes rest on it", file=sys.stderr)
+        for row in rows:
+            print(f"  {row}", file=sys.stderr)
     if args.summary:
         args.summary.write_text(json.dumps(
-            {"assumed": sorted(assumed), "policies": sorted(policies), "off": off, "on": on, "weaker": weaker},
+            {"assumed": sorted(assumed), "honest_runs_only": sorted(assumed & auto.HONEST_CLAUSES),
+             "status": {ident: auto.POLICY_STATUS[ident] for ident in sorted(assumed & set(auto.POLICY_STATUS))},
+             "assumes": {ident: auto.POLICY_ASSUMES[ident] for ident in sorted(assumed & set(auto.POLICY_ASSUMES))},
+             "policies": sorted(policies), "off": off, "on": on, "weaker": weaker,
+             "caller_requirements": callers,
+             "views": {name: dict(assumed=sorted(views[name]), open=lines) for name, lines in named.items()}},
             indent=1))
     print(f"gas metadata discharged by composition: {len(COMPOSED)} rows")
-    print(f"gas metadata proved under {auto.GAS_HOST_ASSUMPTION} ({auto.GAS_HOST_POLICY}): "
-          f"{len(COMPOSED_HOST) + len(HOST_PENDING)} rows, "
-          + (f"{len(COMPOSED_HOST)} counted (--assume {auto.GAS_HOST_POLICY})" if auto.GAS_HOST_POLICY in assumed
-             else f"not counted ({len(HOST_PENDING)} remain open; opt in with --assume {auto.GAS_HOST_POLICY})"))
-    for row in COMPOSED_HOST:
-        print(f"gas composition accepted under {auto.GAS_HOST_ASSUMPTION}: {row}")
-    for row in HOST_PENDING:
-        print(f"gas composition awaiting {auto.GAS_HOST_POLICY} opt-in: {row}")
+    for kind in sorted({k for k, _ in COMPOSED_HOST + HOST_PENDING}):
+        ids = ",".join(CONTRACT_IDS[name] for name in kind.split(" + "))
+        counted = sum(k == kind for k, _ in COMPOSED_HOST)
+        waiting = sum(k == kind for k, _ in HOST_PENDING)
+        print(f"gas metadata proved under {kind}: {counted + waiting} rows, "
+              + (f"{counted} counted (--assume {ids})" if counted
+                 else f"not counted ({waiting} remain open; opt in with --assume {ids})"))
+    for kind, row in COMPOSED_HOST:
+        print(f"gas composition accepted under {kind}: {row}")
+    for kind, row in HOST_PENDING:
+        print(f"gas composition awaiting {kind} opt-in: {row}")
     for refusal in COMPOSITION_REFUSALS:
         print(f"gas composition open: {refusal}")
     if weaker:
         print("Discharged only under opt-in weaker policies " + ",".join(sorted(policies)) + "\n"
               + "\n".join(weaker))
+    if args.show_returned_calls:
+        print(returned_calls.display(returned_calls.view(coverage, off)))
     if on:
         raise SystemExit("Open coverage obligations\n" + "\n".join(on))
     if weaker:
         raise SystemExit("Coverage holds only under opt-in weaker typing policies; the default gate fails.")
-    if assumed:
+    if args.view == "test-host":
+        print("Coverage preflight passed under the test-host view only. It never qualifies a production release.")
+    elif args.view == "qualified" and assumed:
+        print(f"Coverage preflight passed under contracts checked on the tested runs only: {names}. "
+              "That is evidence for those runs, not a proof for all runs. "
+              "Class-level preservation and release review remain separate.")
+    elif assumed:
+        required = ",".join(sorted(assumed & set(callers)))
         print(f"Coverage preflight passed under trusted contracts: {names}. "
+              + (f"{','.join(sorted(honest))}: {auto.CONTRACT_STATUS}. " if honest else "")
+              + (f"Every caller must also meet {required}. " if required else "") +
               "Class-level preservation and release review remain separate.")
     else:
         print("Coverage preflight passed. Class-level preservation and release review remain separate.")

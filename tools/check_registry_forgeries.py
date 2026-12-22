@@ -46,10 +46,15 @@ FRAME = "F-FRAME"
 # local tariff must leave the gas_composition receipt open with OBL-LF-COST.
 COMPOSE = "F-GAS-COMPOSE"
 # Receipts proved under the named syscall host contract carry their own status.
-HOST_STATUS = "discharged-assuming-host"
+HOST_STATUS = "conditional-on-contracts"
 HOST_ASSUMPTION = "STARKNET-SYSCALL-GAS-HOST"
+ARENA_ASSUMPTION = "SEGMENT-ARENA-VALIDATED"
 COMPOSE_MODE = "operations"
-TARIFF_THEOREM = "HairyCairoChecker.Gas.Tariff.Tariffed.within"
+# Accepted understatements per program on Cairo 2.22.0. The tariff is upstream's and the
+# corpus is pinned, so a lower number means that forgeries were lost, not that there are fewer.
+COMPOSE_EDITS = {"hash_mix": 7, "loop_sum": 4, "boxed_enum_gas": 9, "sn_storage": 9,
+                 "keccak_u256": 32, "dict_felt": 7}
+TARIFF_THEOREM = "HairyCairoChecker.Gas.Tariff.Tariffed.total"
 
 
 def require(condition, message):
@@ -534,12 +539,13 @@ def wallet(t):
     t.reject("F-GAS", "undercharge-both-arms-and-hint", t.instance(i), casm=doc)
 
 
-def composition(t, host=False):
+def composition(t, host=False, arena=False):
     """F-GAS-COMPOSE: understate one branch of the local tariff, keeping the metadata valid.
 
     The untouched operation report must discharge gas_metadata with lf_cost "ok" (for a
-    program with syscalls, `host`, under the named STARKNET-SYSCALL-GAS-HOST contract, with
-    its own status, never "discharged"). Then each
+    program with syscalls, `host`, under the named STARKNET-SYSCALL-GAS-HOST contract, and
+    for one with dictionaries, `arena`, under SEGMENT-ARENA-VALIDATED, with
+    a separate status, never "discharged"). Then each
     regular libfunc branch constant is lowered by one hole (10) in turn (a syscall's constant,
     which includes upstream's allowance for the OS side, is set to 0). Where the wallet
     check (OBL-META-SOLVE) or the fixed function_call price rejects the edit, the
@@ -551,9 +557,10 @@ def composition(t, host=False):
         return [t.checker, "sierra-casm-math-report", t.paths["sierra"], t.paths["casm"],
                 t.paths["certificate"], "--meta", t.paths["meta"], "--costs", costs, "--json"]
     untouched = json.loads(invoke(report(t.paths["costs"])))["gas_composition"]
-    expected = HOST_STATUS if host else "discharged"
+    expected = HOST_STATUS if host or arena else "discharged"
     require(untouched.get("status") == expected and untouched.get("lf_cost") == "ok"
-            and (untouched.get("host_assumption") == HOST_ASSUMPTION) == host
+            and untouched.get("host_assumption") == (HOST_ASSUMPTION if host else None)
+            and untouched.get("arena_assumption") == (ARENA_ASSUMPTION if arena else None)
             and untouched.get("lf_cost_theorem") == TARIFF_THEOREM,
             f"{t.version}/{t.name}: expected a discharged composition with checked costs, got {untouched}")
     count = 0
@@ -613,6 +620,13 @@ OTHER_SUITES = [
 ]
 
 
+def check_composed(composed):
+    """Every F-GAS-COMPOSE program ran and refused exactly its pinned number of edits."""
+    require(composed == COMPOSE_EDITS, f"gas composition forgeries differ from the pinned counts: "
+                                       f"{set(composed.items()) ^ set(COMPOSE_EDITS.items())}")
+    return sum(composed.values())
+
+
 def summarize(rows, controls, recipes, observations, versions, composed):
     """Only reached after every individual exit code and diagnostic agreed."""
     counts = defaultdict(Counter)
@@ -645,9 +659,7 @@ def summarize(rows, controls, recipes, observations, versions, composed):
                 exact = [r for r in rows if r["mode"] == mode and r["test"].startswith("historical-word-")]
                 require(len(exact) == 45 and sum(r["class"] == "F-RELOC" for r in exact) == 7,
                         "expected all 45 historical edits, including seven table relocations")
-    # Derived from the untouched tariff: every accepted understatement is one test.
-    require(composed > 0, "missing gas composition forgeries")
-    expected[(UPSTREAM_VERSION, COMPOSE_MODE, COMPOSE)] = composed
+    expected[(UPSTREAM_VERSION, COMPOSE_MODE, COMPOSE)] = check_composed(composed)
     if LEGACY_VERSION in versions:
         require({r["case"] for r in observations} == PRICED, "missing historical unclaimed case")
     else:
@@ -673,7 +685,7 @@ def summarize(rows, controls, recipes, observations, versions, composed):
             "M0 generated mutants, other baseline recipes and optimizer certificates run in separate suites.",
             "Malformed JSON, duplicate keys and closed certificate schemas require independent parser tests.",
             "Local prices and builtin usage tables are verifier inputs. Agreement does not establish their authority.",
-            "F-GAS-COMPOSE lowers one regular branch constant at a time in four 2.22.0 programs (loop_sum, hash_mix, boxed_enum_gas with a gas reserve, and sn_storage under STARKNET-SYSCALL-GAS-HOST); an open receipt, exit 0, is the rejection.",
+            "F-GAS-COMPOSE lowers one regular branch constant at a time in six 2.22.0 programs (loop_sum, hash_mix, boxed_enum_gas with a gas reserve, sn_storage and keccak_u256 under STARKNET-SYSCALL-GAS-HOST, and dict_felt under SEGMENT-ARENA-VALIDATED); an open receipt, exit 0, is the rejection.",
         ],
     }
 
@@ -693,7 +705,7 @@ def main():
     if options.legacy:
         profiles.insert(0, (LEGACY_VERSION, options.legacy, HISTORICAL, HISTORICAL))
     rows, controls, observations = [], [], []
-    composed = 0
+    composed = {}
     with tempfile.TemporaryDirectory(prefix="hc-registry-forgeries-") as directory:
         work = Path(directory)
         precursor(options.checker, work, rows)
@@ -706,7 +718,7 @@ def main():
             debits = credits = 0
             # Run every distinct obligation before the remaining word edits.
             focus = ["hash_mix", "poseidon_hash", "loop_sum", "generics_traits",
-                     "circuit_modmul", "erc20_transfer", "sn_storage", "boxed_enum_gas"]
+                     "circuit_modmul", "erc20_transfer", "sn_storage", "boxed_enum_gas", "keccak_u256", "dict_felt"]
             for name in focus + sorted(names.difference(focus)):
                 t = Trial(oracle, options.checker, version, root, manifest, name, work, rows, controls)
                 replay(t, gas.get(name), observations)
@@ -718,17 +730,24 @@ def main():
                     glue(t)
                     if version == UPSTREAM_VERSION:
                         # Runtime-priced: withdraw_gas_all with Pedersen and Poseidon tokens.
-                        composed += composition(t)
+                        composed[name] = composition(t)
                 elif name == "loop_sum":
                     wallet(t)
                     if version == UPSTREAM_VERSION:
-                        composed += composition(t)
+                        composed[name] = composition(t)
                 elif name == "boxed_enum_gas" and version == UPSTREAM_VERSION:
                     # Gas reserves: the ledger's second account (create, utilize).
-                    composed += composition(t)
+                    composed[name] = composition(t)
                 elif name == "sn_storage" and version == UPSTREAM_VERSION:
                     # Syscalls: the receipt is conditional on STARKNET-SYSCALL-GAS-HOST.
-                    composed += composition(t, host=True)
+                    composed[name] = composition(t, host=True)
+                elif name == "keccak_u256" and version == UPSTREAM_VERSION:
+                    # u128_byte_reverse: four Bitwise records per invocation, and keccak_syscall.
+                    composed[name] = composition(t, host=True)
+                elif name == "dict_felt" and version == UPSTREAM_VERSION:
+                    # Dictionaries: the deposit at an access, the allowance at an allocation and
+                    # the squash's fixed cost. Conditional on SEGMENT-ARENA-VALIDATED.
+                    composed[name] = composition(t, arena=True)
                 elif name == "generics_traits":
                     local_frame(t)
                 elif name == "circuit_modmul":

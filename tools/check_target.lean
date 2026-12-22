@@ -23,7 +23,8 @@ import HairyCairoChecker.Sha256
    order of variants, no name, or a second declaration. Another type argument in the name is accepted.
 8. Which end-to-end claim holds (`segment`), with the bound on the steps that `paces` computes. The
    runs of point 6 must stay below it, and `returned` must read the values that the runner reports.
-   A bound that is one too small somewhere must be refused.
+   With the bound of any one instruction set to zero, `paceOk` must refuse the table. A bound that is
+   smaller by one is not tried.
 9. An artifact with other gas amounts, changed alike in the code, the certificate and the proposed
    metadata, passes the typing gate but not the class, which computes the amounts.
 
@@ -43,7 +44,7 @@ def call (p : V1.Sierra) (md : Meta) (mode : Semantic.Mode) (f : SFunc) (args : 
     Except String Outcome :=
   match mode with
   | .deterministic => (Automatic.evaluate p md f args).map .success
-  | .family => AutomaticOutcome.evaluateGeneric p md f args
+  | .family => AutomaticOutcome.evaluate p md f args
 
 /-- The function that the runner called. Names are used here only, to find its declaration. -/
 def entry (p : V1.Sierra) (sierra run : Json) : Except String SFunc := do
@@ -112,7 +113,8 @@ def refusals (p : V1.Sierra) (A : Artifact) : List (String × Bool) :=
    ("growth", top == 0 || (Target.growthOk t top && !Target.growthOk t (top - 1))),
    ("tail", !calls || !noTail [] t),
    ("inside", !insideOk t last),
-   ("range", !contained p { A with report := { A.report with rcSegment := false } })]
+   ("range", !contained p { A with report := { A.report with rcSegmentCheck := Thunk.pure false } }),
+   ("runtime-return", !contained p { A with report := A.report.record 0 .runtime_return })]
 
 /-- The libfuncs at which `siteOk` fails for lack of advice, or `call` where the weights fail. -/
 def missing (p : V1.Sierra) (A : Artifact) : List String :=
@@ -203,7 +205,7 @@ def segment (p : V1.Sierra) (A : Artifact) (mode : Semantic.Mode) (table : Gas.C
     (h : Covered p table A mode) : Except String (List (String × Json)) := do
   let ns := paces p A
   let bounded := paced p A ns
-  -- Lower one bound at a time. The bound of an instruction that nothing needs may fall.
+  -- Set the bound of one instruction at a time to zero.
   let starts := (List.range ns.size).filter (tableOf p A).start
   if bounded then
     for o in starts do
@@ -239,7 +241,7 @@ def repriced (p : V1.Sierra) (c t : Json) (table : Gas.Costs) (md : Meta) : Exce
 
 /-- **Panic results with another declaration.** The typing gate reads the result types from the
 declarations, so each of these must be refused, for every panic result of the program. The refusal must
-come from the declarations: `declaredPost` reads no code and gives nothing for a function that returns
+come from the declarations: `post` reads no code and gives nothing for a function that returns
 the changed type. In the first two the kernel still accepts the program.
 
 1. The result type of another module, with the identifier that belongs to that name.
@@ -279,7 +281,7 @@ def redeclared (p : V1.Sierra) (c : V1.Casm) (t : Cert) (md : Meta) : Except Str
       ("swapped variants", put { d with args := d.args.take 1 ++ (d.args.drop 1).reverse })]
     for (what, q) in changes do
       if (Typing.check q c t md).isOk then throw s!"{name}: {what} was accepted"
-      if q.funcs.any fun f => f.rets.contains id && (AutomaticOutcome.declaredPost q f).isSome then
+      if q.funcs.any fun f => f.rets.contains id && (AutomaticOutcome.post q f).isSome then
         throw s!"{name}: {what}: the declarations still give a result type"
       count := count + 1
     let label := family ++ "(another::Type,)>"

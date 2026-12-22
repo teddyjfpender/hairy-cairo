@@ -56,7 +56,7 @@ proof_scope field records these additional limits in libfunc.toml.
 | external_circuit | Exact modular builtin records, branches and tokens | Modular equations and limb bounds require the corresponding segment contracts. Non-invertibility also requires strict comparison under ADR 0026. |
 | external_rc96 | The addressed 96-bit range-check record | A valid RangeCheck96 segment |
 | comparison_token | Actual shorter token or difference | Follow the v1 token to its final range check, with the equality limitation in ADR 0026 |
-| external_arena | Arena counter update and indexed start | Bounded counters, address bounds and distinct starts |
+| external_arena | Arena counter update and indexed start | Bounded counters, address bounds, and only empty segments share a start with a later one |
 | external_squash | Recursive finalization, grouped records, ordering and refund | Address and gas bounds, arena registration and actual range-check cells for the map theorem |
 | external_dictionary | Key, adjacent heap cell, final value and pointer positions | Aligned, contiguous and consistent dictionary history |
 | allocation | Shape or contents at the chosen pointer | Freshness and allocation policy |
@@ -86,8 +86,9 @@ A new dictionary reads the three preceding arena cells. The code must
 preserve the info pointer and finalization count, increment the allocation
 count and return the start at the indexed info slot. The unconditional
 theorem proves the equations as field operations. Dictionary.ArenaContract
-states when they are exact natural computations and distinct info slots
-cannot point to the same start. This leaves arena management external.
+states when they are exact natural computations. In the relocated heap an
+empty segment has the base of the next one, so two info slots may hold the
+same start, but only if the earlier segment is empty. This leaves arena management external.
 
 A get checks the key at the actual effective address, returns the next
 cell and advances past the third cell. A finalize checks the new value

@@ -86,7 +86,7 @@ Classes:
 | F-ENTRY | Parameter or return layout mismatch | OBL-GLUE-ENTRY | caught (perturb-params, resplit-params; review case `entry-unknown-size`) |
 | F-BIND | A genuine certificate presented with a different Sierra or CASM program than the one it was made for | OBL-GLUE-INSTANCE, OBL-GLUE-DECODE (v1 reads the programs, §4.1 principle 2) | caught (bind-other-programs): v1 reads the programs |
 | F-COST | A claimed cost below the measured or proved one | OBL-LF-COST, OBL-GLUE-GAS | not generated |
-| F-GAS-COMPOSE | A local tariff branch lowered below the kernel fragment's steps and range checks, with metadata that still agrees | OBL-LF-COST in the `gas_composition` receipt | caught (registry replay: every such edit of four 2.22.0 programs, one runtime-priced, one with a gas reserve and one with syscalls under STARKNET-SYSCALL-GAS-HOST, leaves the receipt open) |
+| F-GAS-COMPOSE | A local tariff branch lowered below the kernel fragment's steps and range checks, with metadata that still agrees | OBL-LF-COST in the `gas_composition` receipt | caught (registry replay: every such edit of six 2.22.0 programs, one runtime-priced, one with a gas reserve, two with syscalls under STARKNET-SYSCALL-GAS-HOST and one with a dictionary under SEGMENT-ARENA-VALIDATED, leaves the receipt open) |
 | F-CERT | Non-canonical JSON, unknown format version, wrong stage, malformed or empty body, duplicate keys | parser | **caught** for version, stage, digest shape and empty claims; canonical-JSON checks TODO(M1) |
 
 A class is marked caught only together with forgeries that exercise it. Mutations that
@@ -122,15 +122,18 @@ control or missing planned mutation fails the run.
   or a proved per-branch resource bound is a separate obligation.
 * F-GAS-COMPOSE runs `sierra-casm-math-report` on `loop_sum`, the
   runtime-priced `hash_mix` (2.22.0, `withdraw_gas_all` with Pedersen and
-  Poseidon tokens), `boxed_enum_gas` (a gas reserve) and `sn_storage`
-  (syscalls). The
+  Poseidon tokens), `boxed_enum_gas` (a gas reserve), `sn_storage`
+  (syscalls), `keccak_u256` (a syscall and `u128_byte_reverse`'s four
+  Bitwise records) and `dict_felt` (a dictionary). The
   untouched receipt must be discharged with `lf_cost` `ok`. For
-  `sn_storage` it must instead have status `discharged-assuming-host` and
-  name STARKNET-SYSCALL-GAS-HOST. Each regular
+  the last three it must instead have status `conditional-on-contracts`
+  and name exactly the contract it needs: STARKNET-SYSCALL-GAS-HOST for
+  the first two, SEGMENT-ARENA-VALIDATED for `dict_felt`. Each regular
   branch constant is then lowered by 10 in turn. An edit the wallet check
   rejects belongs to another class. Every accepted edit must leave the
   receipt open with `OBL-LF-COST`. The open receipt, with exit status 0,
-  is the rejection.
+  is the rejection. The number of accepted edits is pinned per program
+  (68 in total), so a lost forgery fails the suite.
 * The two unpriced, partial historical observations are retained separately.
   Neither earns rejection credit. The generated M0 cases, other historical
   recipes and optimization certificates have their own harnesses. Their

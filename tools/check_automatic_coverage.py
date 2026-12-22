@@ -31,6 +31,7 @@ sys.path.insert(0, str(ROOT / "tools"))
 import check_math_coverage as math  # noqa: E402
 import outcome_image  # noqa: E402
 import semantic_coverage as semantic  # noqa: E402
+import safe_coverage as safe  # noqa: E402
 import typed_runs  # noqa: E402
 import native_outcomes  # noqa: E402
 import entry_coverage  # noqa: E402
@@ -38,6 +39,8 @@ import funded_coverage  # noqa: E402
 import charged_runs  # noqa: E402
 import charged_network  # noqa: E402
 import check_cursor_coverage as cursors  # noqa: E402
+import trust_policy as trust_policy_v2  # noqa: E402
+import returned_calls  # noqa: E402
 
 # The only supported target. A release report contains exactly this profile.
 RELEASE = "2.22.0"
@@ -59,18 +62,25 @@ MANIFESTS = {
 # Opaque handle domains moved 120 invocations per release, on the two routes
 # together, from uncovered to covered (store, structural, struct and local-store
 # rules over the new opaque handle domains); none lost coverage.
-# The 2.22.0 pins were measured with the generic operation families and the
-# opaque handle domains together. The legacy 2.19.6 pins were not remeasured
-# after the two met: they are the generic-operation branch's values.
+# The digest includes the rules version, so it also separates receipt-free
+# from receipt-bound rows: packet, cursor and dispatch rows carry their own versions.
+# The 2.22.0 pins were measured after all six branches of the third integration
+# pass met. Against the previous pins 4,604 reference and 4,615 native rows
+# changed their rule version (packet, cursor and dispatch rules); no invocation
+# gained or lost coverage. The legacy 2.19.6 pins were measured later on the same
+# merged branch. Compared by row with the reports of the merged branches, some
+# rows gain a rule or change their rule version, and none loses one.
+# Review every change of a pin row by row. If a change only covers open rows,
+# clearing the rows of its new rules must give the previous digests.
 REFERENCE_OPERATIONS = {
-    "2.19.6": "f408fc47b0b2e1f3bcfdb0cdf75205375038ef24f485ad8887edc47a9feb92fa",
-    "2.22.0": "68298711e36bd60c16a59f08042738419e079a004a50b880faaea7c809efdeeb",
+    "2.19.6": "44b0de9c3c75689b780d9a709bbaa316677681c736c0bd68e4e0b87a4621d641",
+    "2.22.0": "9d3e8498cbac8c1acee1b909fe444382e26ce0c3187158bc85ffc583961e4fc3",
 }
 # Native IDs, order and declarations can differ from the reference. Bind
 # assignments to each reviewed native Sierra image under its release.
 NATIVE_OPERATIONS = {
-    "2.19.6": "3deafe6886da9f61289ef3312874d27d4437a2bad7b60098b90184e262c42425",
-    "2.22.0": "608e0c11d12b6c0ad4a0ff33cf6e0ec482484be1fdbca1fdd0c99ea307f89274",
+    "2.19.6": "2d731fffd29e993a4b1f1517ef9cd6d7f5edb30afefa5c60f57a72119376bbba",
+    "2.22.0": "99fb211e4c5853281e9e036593950a738ad0621f03adffc37d8686e8e9b5ee6c",
 }
 ROUTES = ("reference", "native")
 
@@ -95,6 +105,9 @@ TYPED_FLOOR = {"ap_revocation": same_on_routes((2, 14)), "boolean_ops": same_on_
 # Separate proofs of a complete Sierra return family. These cases stay
 # conditional under the existing deterministic, raw-uniqueness checker.
 # Entries give functions, statements and terminal error arms in the open function.
+# Loops and recursive functions whose books are forged one field at a time.
+RECURSIVE = ("closures", "loop_break", "loop_sum", "mutual_recursion", "recursion_fib")
+
 OUTCOME_FLOOR = {"u32_math": (6, 69, 3), "u64_math": (5, 75, 2), "u128_math": (5, 97, 2),
                  "integer_sqrt": (4, 46, 1), "div_rem": (4, 81, 1), "panic_path": (5, 46, 2),
                  "wide_mul": (4, 52, 1), "tuple_struct": (7, 233, 10), "small_checks": (5, 106, 2),
@@ -137,21 +150,23 @@ SOURCE_PROOFS = {
     "gas_balance": ("gas-balance", 9, 200),
     "conversions": ("conversions", 14, 453),
     "sn_addresses": ("addresses", 32, 674),
-    # Generic signed laws (SignedPair, SignedConv) and a composed closed caller.
-    "i128_ops": ("signed", 21, 156),
+    # The generic integer-core policy (SOURCE_MODELS below), no closed file.
+    "i128_ops": ("int-core", 25, 182),
+    "sint_ops": ("int-core", 67, 756),
 }
 # Releases on which each source proof is registered. A case outside a
 # release's set must have no source evidence there, and vice versa.
 SOURCE_VERSIONS = dict.fromkeys(
     ["legacy_constants", "felt_arith", "boolean_ops", "bounded_nonzero", "bounded_guarantees",
      "ap_revocation", "int_consts", "gas_balance", "conversions", "sn_addresses"], ("2.19.6", "2.22.0"))
-SOURCE_VERSIONS["i128_ops"] = ("2.22.0",)
+SOURCE_VERSIONS.update(dict.fromkeys(["i128_ops", "sint_ops"], ("2.22.0",)))
 # Metering mode the installed checker reports for each source proof.
 SOURCE_METERING = {
     "legacy_constants": "empty-gas-ledger", "felt_arith": "empty-gas-ledger", "boolean_ops": "empty-gas-ledger",
     "bounded_nonzero": "empty-gas-ledger", "bounded_guarantees": "empty-gas-ledger",
     "ap_revocation": "empty-gas-ledger", "int_consts": "empty-gas-ledger", "gas_balance": "fixed-gas-reads",
     "conversions": "empty-gas-ledger", "sn_addresses": "empty-gas-ledger", "i128_ops": "empty-gas-ledger",
+    "sint_ops": "empty-gas-ledger",
 }
 # Substitution control: a different valid corpus source submitted against
 # this program's artifacts, and the diagnostic the checker must give.
@@ -167,18 +182,41 @@ SOURCE_SUBSTITUTES = {
     "gas_balance": ("boolean_ops", "OBL-SRC-META:"),
     "conversions": ("boolean_ops", "OBL-SRC-TRANSLATION:"),
     "sn_addresses": ("boolean_ops", "OBL-SRC-META:"),
-    # The empty-ledger solver of a closed file refuses certified alignments.
+    # The substitute is a closed file, whose solver refuses certified alignments.
     "i128_ops": ("boolean_ops", "OBL-SRC-META:"),
+    "sint_ops": ("boolean_ops", "OBL-SRC-META:"),
 }
 
 
-# A case whose proof driver is "derived" is proved by the generic
-# `Kind.derived` policy (source model derived-core/v1), not by a closed file.
+# These cases are proved by the generic `Kind.derived` policy under the named
+# source model, not by a closed file. Their receipts carry the program label
+# "derived"; the source digest identifies the program.
 DERIVED = "derived"
+INT_CORE = "derived-int/v1"
+MODELS = ("derived-core/v1", INT_CORE)
+SOURCE_MODELS = {"i128_ops": INT_CORE, "sint_ops": INT_CORE}
+# Every aligned statement of a derived case. The policy reads alignments from
+# the certificate, so the driver's solver cannot refuse a coordinated change of
+# the certificate and cost row. The driver lists these rows and the installed
+# checker must refuse the change at every one of them.
+SOURCE_ALIGNMENTS = {
+    "i128_ops": {"reference": [3, 9, 17, 23, 31, 35, 41, 45, 51, 58, 62, 71, 78, 82, 91, 96, 101, 106, 129, 134],
+                 "native": [3, 9, 17, 23, 31, 35, 41, 45, 51, 58, 65, 72, 79, 86, 93, 98, 103, 108, 131, 136]},
+    "sint_ops": {"reference": [3, 10, 14, 25, 32, 36, 47, 53, 59, 63, 67, 72, 77, 82, 103, 110, 114, 125, 132, 136,
+                               147, 153, 161, 165, 170, 175, 180, 185, 210, 217, 221, 232, 239, 243, 254, 260, 268,
+                               272, 277, 282, 287, 292, 317, 324, 328, 339, 346, 350, 361, 367, 375, 379, 384, 389,
+                               394, 399, 423, 428, 435, 440, 447, 452, 458, 463, 469, 473, 478, 483, 489, 494, 500,
+                               506],
+                 "native": [3, 10, 17, 26, 33, 40, 49, 55, 61, 65, 69, 74, 79, 84, 105, 112, 119, 128, 135, 142,
+                            151, 157, 165, 169, 174, 179, 184, 189, 214, 221, 228, 237, 244, 251, 260, 266, 274,
+                            278, 283, 288, 293, 298, 323, 330, 337, 346, 353, 360, 369, 375, 383, 387, 392, 397,
+                            402, 407, 431, 436, 443, 448, 455, 460, 466, 471, 477, 481, 486, 491, 497, 502, 508,
+                            514]},
+}
 
 
 def derived(case):
-    return case in SOURCE_PROOFS and SOURCE_PROOFS[case][0] == DERIVED
+    return case in SOURCE_PROOFS and case in SOURCE_MODELS
 
 
 def registered(version, case):
@@ -237,10 +275,14 @@ SOURCE_CALLS = {
     "sn_addresses": same_on_routes([[33, 0], [37, 0], [41, 0], [45, 11], [49, 11], [50, 22]]),
     "i128_ops": {"reference": [[144, 0], [150, 0], [156, 0], [160, 128], [164, 128], [168, 128], [172, 128]],
                  "native": [[146, 0], [152, 0], [158, 0], [162, 130], [166, 130], [170, 130], [174, 130]]},
+    "sint_ops": {"reference": [[519, 0], [524, 0], [530, 100], [536, 100], [542, 207], [548, 207], [554, 314],
+                               [560, 314], [564, 421], [568, 421], [572, 421], [576, 421], [580, 421], [584, 421]],
+                 "native": [[527, 0], [532, 0], [538, 102], [544, 102], [550, 211], [556, 211], [562, 320],
+                            [568, 320], [572, 429], [576, 429], [580, 429], [584, 429], [588, 429], [592, 429]]},
 }
 
 
-def check_calls(case, route, program, receipt):
+def direct_calls(case, program):
     """Resolve every actual call independently of the checker and producer's labels."""
     declared = {d["id"]["id"]: d["long_id"] for d in program["libfunc_declarations"]}
     functions = {f["id"]["id"]: f for f in program["funcs"]}
@@ -266,6 +308,12 @@ def check_calls(case, route, program, receipt):
                and len(branches[0]["results"]) == len(callee["signature"]["ret_types"]),
                f"{case}: wrong direct call arity at {index}")
         pairs.append([index, callee["entry_point"]])
+    return pairs
+
+
+def check_calls(case, route, program, receipt):
+    """Only the reviewed calls of a registered program may support its source proof."""
+    pairs = direct_calls(case, program)
     expected = route_policy(SOURCE_CALLS, case, route, f"{case}: unexpected direct call sites or targets")
     ensure(json.dumps(expected) == json.dumps(pairs)
            and json.dumps(receipt.get("direct_calls")) == json.dumps(pairs)
@@ -314,11 +362,30 @@ def expected_metered(version, case, hashes, native):
                "every_invocation": True,
                "compatibility": "not-assessed", "producer_provenance": "not-attested", "production": False}
     if derived(case):
-        receipt["source_model"] = "derived-core/v1"
+        receipt["source_model"] = SOURCE_MODELS[case]
     if native:
         receipt.update(lir_sha256=hashes["lir"], lir_certificate_sha256=hashes["lir_certificate"],
                        composition="HairyCairoChecker.Source.Metered.lowered")
     return receipt
+
+
+def refuse_alignments(version, case, native, files, work, refused):
+    """Change one certified alignment and its cost row together, for every row."""
+    costs, cert = (json.loads(files[key].read_bytes()) for key in ("costs", "certificate"))
+    rows = costs["ap_changes"]
+    ensure([row["statement"] for row in rows]
+           == route_policy(SOURCE_ALIGNMENTS, case, "native" if native else "reference"),
+           f"{version}/{case}: aligned statements changed")
+    paths = {"costs": work / "aligned-costs.json", "certificate": work / "aligned-cert.json"}
+    for row in rows:
+        site = cert["statements"][row["statement"]]
+        old = row["ap_change"]
+        ensure(site["align"] == old, f"{version}/{case}: detached alignment at {row['statement']}")
+        row["ap_change"] = site["align"] = int(old == 0)
+        paths["costs"].write_text(json.dumps(costs))
+        paths["certificate"].write_text(json.dumps(cert))
+        refused(paths)
+        row["ap_change"] = site["align"] = old
 
 
 def installed_metered(checker, version, case, files, work):
@@ -356,6 +423,8 @@ def installed_metered(checker, version, case, files, work):
         ensure(edited.get("source_sha256") == digest(changed) != hashes["source"]
                and json.dumps(edited, sort_keys=True) != json.dumps(expected, sort_keys=True),
                f"{version}/{case}: derived receipt not bound to the source digest")
+        refuse_alignments(version, case, native, files, work, lambda changed: refused(
+            command({**files, **changed}), "OBL-SRC-TRANSLATION: OBL-GLUE-"))
     else:
         refused(command(dict(files, source=changed)), "OBL-SRC-SCOPE:")
     # Valid file, wrong semantics. Selecting a program by supplied label would miss this.
@@ -455,7 +524,7 @@ def operation_rules():
     """Check the audited inventory before interpreting any positive site."""
     inventory = math.lean_inventory()
     math.check_snapshot(math.report(json.loads(math.CATALOG.read_bytes()), inventory), math.REPORT.read_text())
-    return {name: group["rules"] for group in inventory["groups"] for name in group["witnesses"]}
+    return math.site_rules(inventory)
 
 
 # Every static obligation comes from a single registry implementation.
@@ -478,42 +547,93 @@ REFERENCE_OBLIGATIONS = {
 RANGE_DISCHARGED = {
     "2.19.6": {
         "reference": [
-            "amm_swap", "array_ops", "bounded_guarantees", "closures", "conversions", "div_rem",
-            "erc20_event_serde", "erc20_supply_u256", "felt_div", "generics_traits", "i128_math",
-            "insertion_sort", "integer_sqrt", "loop_break", "loop_sum", "mutual_recursion", "nested_arrays",
-            "option_result", "panic_path", "qm31_ops", "range_iterator", "range_signed", "recursion_fib",
-            "small_checks", "sn_addresses", "sn_calls", "sn_storage", "span_slice", "storage_roundtrip",
-            "struct_option", "u128_math", "u16_math", "u256_divmod", "u256_math", "u256_muldiv", "u32_math",
-            "u512_divmod", "u64_math", "u8_math", "wide_mul"
+            "account_multisig", "amm_swap", "array_ops", "bitwise_u256", "bounded_guarantees", "closures",
+            "conversions", "dict_entry", "dict_felt", "div_rem", "ec_points", "erc20_allowance",
+            "erc20_event_serde", "erc20_supply_u256", "erc20_transfer", "felt_compare", "felt_div",
+            "generics_traits", "hash_mix", "i128_math", "i128_ops", "i8_math", "insertion_sort", "integer_sqrt",
+            "keccak_u256", "loop_break", "loop_sum", "merkle_claim", "multicall_calldata", "mutual_recursion",
+            "nested_arrays", "nullable_box", "option_result", "panic_path", "pedersen_hash", "poseidon_hash",
+            "qm31_ops", "range_iterator", "range_signed", "recursion_fib", "serde_roundtrip", "sha256_words",
+            "shifts_pow2", "sint_ops", "small_checks", "sn_addresses", "sn_calls", "sn_cheatcode",
+            "sn_secp256k1", "sn_secp256r1", "sn_storage", "span_slice", "storage_roundtrip", "struct_option",
+            "tuple_struct", "tx_nonce_hash", "u128_math", "u16_math", "u256_checked_math", "u256_divmod",
+            "u256_inv_mod", "u256_math", "u256_muldiv", "u32_math", "u512_divmod", "u64_math", "u8_math",
+            "uint_narrow", "wide_mul"
         ],
         "native": [
-            "amm_swap", "array_ops", "bounded_guarantees", "closures", "conversions", "div_rem",
-            "erc20_event_serde", "erc20_supply_u256", "felt_div", "generics_traits", "insertion_sort",
-            "integer_sqrt", "loop_break", "loop_sum", "mutual_recursion", "nested_arrays", "option_result",
-            "panic_path", "qm31_ops", "range_iterator", "range_signed", "recursion_fib", "small_checks",
-            "sn_addresses", "sn_calls", "sn_storage", "span_slice", "storage_roundtrip", "u128_math",
-            "u16_math", "u256_divmod", "u256_math", "u256_muldiv", "u32_math", "u512_divmod", "u64_math",
-            "u8_math", "wide_mul"
+            "account_multisig", "amm_swap", "array_ops", "bitwise_u256", "bounded_guarantees", "closures",
+            "conversions", "dict_entry", "dict_felt", "div_rem", "ec_points", "erc20_allowance",
+            "erc20_event_serde", "erc20_supply_u256", "erc20_transfer", "felt_compare", "felt_div",
+            "generics_traits", "hash_mix", "i128_math", "i128_ops", "i8_math", "insertion_sort", "integer_sqrt",
+            "keccak_u256", "loop_break", "loop_sum", "merkle_claim", "multicall_calldata", "mutual_recursion",
+            "nested_arrays", "nullable_box", "option_result", "panic_path", "pedersen_hash", "poseidon_hash",
+            "qm31_ops", "range_iterator", "range_signed", "recursion_fib", "serde_roundtrip", "sha256_words",
+            "shifts_pow2", "sint_ops", "small_checks", "sn_addresses", "sn_calls", "sn_cheatcode",
+            "sn_secp256k1", "sn_secp256r1", "sn_storage", "span_slice", "storage_roundtrip", "struct_option",
+            "tuple_struct", "tx_nonce_hash", "u128_math", "u16_math", "u256_checked_math", "u256_divmod",
+            "u256_inv_mod", "u256_math", "u256_muldiv", "u32_math", "u512_divmod", "u64_math", "u8_math",
+            "uint_narrow", "wide_mul"
         ],
     },
     "2.22.0": {
         "reference": [
-            "amm_swap", "array_ops", "bounded_guarantees", "closures", "conversions", "div_rem",
-            "enum_payloads", "erc20_event_serde", "erc20_supply_u256", "felt_div", "generics_traits",
-            "i128_math", "insertion_sort", "integer_sqrt", "loop_break", "loop_sum", "match_enum",
-            "mutual_recursion", "nested_arrays", "option_result", "panic_path", "qm31_ops", "range_iterator",
-            "range_signed", "recursion_fib", "small_checks", "sn_addresses", "sn_calls", "sn_storage",
-            "span_slice", "storage_roundtrip", "struct_option", "u128_math", "u16_math", "u256_divmod",
-            "u256_math", "u256_muldiv", "u32_math", "u512_divmod", "u64_math", "u8_math", "wide_mul"
+            "account_multisig", "amm_swap", "array_ops", "bitwise_u256", "bounded_guarantees", "boxes_spans",
+            "byte_array", "bytes31_ops", "closures", "conversions", "dict_entry", "dict_felt", "div_rem",
+            "ec_points", "enum_payloads", "erc20_allowance", "erc20_event_serde", "erc20_supply_u256",
+            "erc20_transfer", "felt_compare", "felt_div", "generics_traits", "hash_mix", "i128_math",
+            "i128_ops", "i8_math", "insertion_sort", "integer_sqrt", "keccak_u256", "loop_break", "loop_sum",
+            "match_enum", "merkle_claim", "multicall_calldata", "mutual_recursion", "nested_arrays",
+            "nullable_box", "option_result", "panic_message", "panic_path", "pedersen_hash", "poseidon_hash",
+            "qm31_ops", "range_iterator", "range_signed", "recursion_fib", "serde_roundtrip", "sha256_words",
+            "sha512_block", "shifts_pow2", "sint_ops", "small_checks", "sn_addresses", "sn_calls",
+            "sn_cheatcode", "sn_secp256k1", "sn_secp256r1", "sn_storage", "span_slice", "storage_roundtrip",
+            "struct_option", "tuple_struct", "tx_nonce_hash", "u128_math", "u16_math", "u256_checked_math",
+            "u256_divmod", "u256_inv_mod", "u256_math", "u256_muldiv", "u32_math", "u512_divmod", "u64_math",
+            "u8_math", "uint_narrow", "wide_mul"
         ],
         "native": [
-            "amm_swap", "array_ops", "bounded_guarantees", "closures", "conversions", "div_rem",
-            "enum_payloads", "erc20_event_serde", "erc20_supply_u256", "felt_div", "generics_traits",
-            "insertion_sort", "integer_sqrt", "loop_break", "loop_sum", "match_enum", "mutual_recursion",
-            "nested_arrays", "option_result", "panic_path", "qm31_ops", "range_iterator", "range_signed",
-            "recursion_fib", "small_checks", "sn_addresses", "sn_calls", "sn_storage", "span_slice",
-            "storage_roundtrip", "u128_math", "u16_math", "u256_divmod", "u256_math", "u256_muldiv", "u32_math",
-            "u512_divmod", "u64_math", "u8_math", "wide_mul"
+            "account_multisig", "amm_swap", "array_ops", "bitwise_u256", "bounded_guarantees", "boxes_spans",
+            "byte_array", "bytes31_ops", "closures", "conversions", "dict_entry", "dict_felt", "div_rem",
+            "ec_points", "enum_payloads", "erc20_allowance", "erc20_event_serde", "erc20_supply_u256",
+            "erc20_transfer", "felt_compare", "felt_div", "generics_traits", "hash_mix", "i128_math",
+            "i128_ops", "i8_math", "insertion_sort", "integer_sqrt", "keccak_u256", "loop_break", "loop_sum",
+            "match_enum", "merkle_claim", "multicall_calldata", "mutual_recursion", "nested_arrays",
+            "nullable_box", "option_result", "panic_message", "panic_path", "pedersen_hash", "poseidon_hash",
+            "qm31_ops", "range_iterator", "range_signed", "recursion_fib", "serde_roundtrip", "sha256_words",
+            "sha512_block", "shifts_pow2", "sint_ops", "small_checks", "sn_addresses", "sn_calls",
+            "sn_cheatcode", "sn_secp256k1", "sn_secp256r1", "sn_storage", "span_slice", "storage_roundtrip",
+            "struct_option", "tuple_struct", "tx_nonce_hash", "u128_math", "u16_math", "u256_checked_math",
+            "u256_divmod", "u256_inv_mod", "u256_math", "u256_muldiv", "u32_math", "u512_divmod", "u64_math",
+            "u8_math", "uint_narrow", "wide_mul"
+        ],
+    },
+}
+# The subset of RANGE_DISCHARGED whose verdict also rests on the runner's return
+# word after the bytecode (Report.rcTail, V1.RcTail): the artifact has a
+# runtime_return row, and the gate asks for RANGE_TAIL_POLICY as well.
+RANGE_RUNTIME_RETURN = {
+    "2.19.6": {
+        "reference": [
+            "account_multisig", "bitwise_u256", "erc20_allowance", "hash_mix", "keccak_u256", "merkle_claim",
+            "pedersen_hash", "poseidon_hash", "shifts_pow2", "sn_secp256k1", "sn_secp256r1", "tx_nonce_hash",
+            "u256_checked_math"
+        ],
+        "native": [
+            "account_multisig", "bitwise_u256", "erc20_allowance", "hash_mix", "keccak_u256", "merkle_claim",
+            "pedersen_hash", "poseidon_hash", "shifts_pow2", "sn_secp256k1", "sn_secp256r1", "tx_nonce_hash",
+            "u256_checked_math"
+        ],
+    },
+    "2.22.0": {
+        "reference": [
+            "account_multisig", "bitwise_u256", "boxes_spans", "erc20_allowance", "hash_mix", "keccak_u256",
+            "merkle_claim", "pedersen_hash", "poseidon_hash", "shifts_pow2", "sn_secp256k1", "sn_secp256r1",
+            "tx_nonce_hash", "u256_checked_math"
+        ],
+        "native": [
+            "account_multisig", "bitwise_u256", "boxes_spans", "erc20_allowance", "hash_mix", "keccak_u256",
+            "merkle_claim", "pedersen_hash", "poseidon_hash", "shifts_pow2", "sn_secp256k1", "sn_secp256r1",
+            "tx_nonce_hash", "u256_checked_math"
         ],
     },
 }
@@ -529,15 +649,28 @@ SOURCE_OBLIGATIONS = {
     "sn_addresses": same_on_routes([[0, "range_check"], [11, "range_check"]]),
     "i128_ops": {"reference": [[i, "range_check"] for i in (2, 16, 50, 70, 128)],
                  "native": [[i, "range_check"] for i in (2, 16, 50, 71, 130)]},
+    "sint_ops": {"reference": [[i, "range_check"] for i in
+                               (2, 24, 46, 102, 124, 146, 209, 231, 253, 316, 338, 360, 422, 434, 446, 457)],
+                 "native": [[i, "range_check"] for i in
+                            (2, 25, 48, 104, 127, 150, 213, 236, 259, 322, 345, 368, 430, 442, 454, 465)]},
 }
 
 
 # The ownership receipt applies one theorem under two named premises. Without
 # a trusted premise write freshness stays open. The separate `contract` field
 # records what the opt-in allocator contract `alloc.segments` discharges; the
-# release gate counts it only when the trust policy names that id.
+# release gate counts it only when the trust policy names that id. The `append`
+# field records what the second opt-in contract `alloc.provenance` adds to it.
+# Both are premises about honest VM runs. Accepted executions can break them
+# (docs/spec/02-trust-base.md), so each field carries CONTRACT_STATUS.
+# The `calls` field records what the third opt-in contract `alloc.entry` adds to
+# both: appends to arrays that functions pass to each other. Part of it is a
+# promise of the entry function's caller, and `entries` lists the arguments it is about.
+# The `arena` field records what the opt-in arena condition discharges. It is a
+# premise about the caller, so it has a status of its own.
+CONTRACT_STATUS = "assumed for honest Cairo VM runs, not enforced by a proof"
 OWNERSHIP = {
-    "format": "hc-check/ownership/v2",
+    "format": "hc-check/ownership/v8",
     "theorem": "HairyCairoChecker.V1.Own.program_sound",
     "premises": ["segment layout", "bounded addresses"],
     "open": ["write freshness"],
@@ -547,12 +680,79 @@ ALLOCATOR = "alloc.segments"
 OWNERSHIP_CONTRACT = {
     "id": ALLOCATOR,
     "premise": "HairyCairoSpec.Trust.AllocatorContract",
-    "theorem": "HairyCairoChecker.V1.Write.program_write_fresh",
+    "status": CONTRACT_STATUS,
+    "theorem": "HairyCairoChecker.V1.Memory.writes_sound",
     "discharges": ["write freshness"],
-    "open": ["array_append provenance", "blake2s accesses"],
+    "open": ["array_append provenance"],
 }
 # Statements whose write obligation the contract theorem covers.
-CONTRACT_WRITES = ("array_new", "into_box")
+CONTRACT_WRITES = ("array_new", "into_box", "blake2s_compress", "blake2s_compress_guarantees",
+                   "blake2s_finalize", "blake2s_finalize_guarantees")
+PROVENANCE = "alloc.provenance"
+OWNERSHIP_APPEND = {
+    "id": PROVENANCE,
+    "premise": "HairyCairoSpec.Trust.SegmentProvenance",
+    "status": CONTRACT_STATUS,
+    "requires": [ALLOCATOR],
+    "theorem": "HairyCairoChecker.V1.Memory.memory_sound",
+    "discharges": ["array_append provenance"],
+}
+ENTRY = "alloc.entry"
+ENTRY_STATUS = "assumed of the caller and of honest Cairo VM runs, not enforced by this program"
+# Every clause of EntryContract. The first five are the caller's guarantee.
+ENTRY_ASSUMES = [
+    "count: each array argument the entry function owns has one segment",
+    "prior: the caller made these segments before the first step, outside program, stack and code",
+    "apart: no two array arguments share a cell",
+    "ends: each array ends inside its segment, a whole number of elements after its start",
+    "held: every other pointer argument is in the entry frame",
+    "arrays: a read through a pointer into an array argument stays in its segment",
+    "opened: a read through a pointer into a segment the run allocated stays in that segment",
+    "others: a read through any other pointer stays in memory made before the run and off the array arguments",
+]
+OWNERSHIP_CALLS = {
+    "id": ENTRY,
+    "premise": "HairyCairoSpec.Trust.EntryContract",
+    "status": ENTRY_STATUS,
+    "assumes": ENTRY_ASSUMES,
+    "requires": [ALLOCATOR, PROVENANCE],
+    "theorem": "HairyCairoChecker.V1.Memory.calls_sound",
+    "discharges": ["array_append provenance"],
+}
+ARENA = "arena.validated"
+ARENA_STATUS = "assumed of the caller, not enforced by this program"
+# Every clause of ArenaCondition. Only `accepted` is what the wrapper checks.
+ARENA_ASSUMES = [
+    "field: memory is indexed by field elements",
+    "opened: the first arena record has a table below 2^64 and two zero counters",
+    "accepted: the wrapper's arena check ran to its exit on the returned arena pointer",
+    "real: every arena, dictionary and range-check pointer used and dictionary start is below 2^64",
+    "real: the gas counter of each squash and the range-check cells it consumes are below 2^128",
+]
+OWNERSHIP_ARENA = {
+    "id": ARENA,
+    # The wrapper check's name. Gas receipts use it too, for a different premise (GAS_ARENA_ASSUMPTION).
+    "name": "SEGMENT-ARENA-VALIDATED",
+    "premise": "HairyCairoSpec.Trust.ArenaCondition",
+    "status": ARENA_STATUS,
+    "assumes": ARENA_ASSUMES,
+    "theorem": "HairyCairoChecker.V1.Dictionaries.run_sound",
+    "discharges": ["dictionary identity"],
+    "alternative": "ill-typed execution",
+}
+# Each dictionary statement and the scope of its obligation.
+ARENA_SITES = {"felt252_dict_new": "external_arena", "felt252_dict_entry_get": "external_dictionary",
+               "felt252_dict_entry_finalize": "external_dictionary", "felt252_dict_squash": "external_squash"}
+POLICY_STATUS = {ALLOCATOR: CONTRACT_STATUS, PROVENANCE: CONTRACT_STATUS, ENTRY: ENTRY_STATUS,
+                 ARENA: ARENA_STATUS}
+POLICY_REQUIRES = {PROVENANCE: [ALLOCATOR], ENTRY: [ALLOCATOR, PROVENANCE]}
+POLICY_ASSUMES = {ENTRY: ENTRY_ASSUMES, ARENA: ARENA_ASSUMES}
+# What the caller promises. --assume-all enables none of them.
+CALLER_REQUIREMENTS = frozenset({"host.returned_block", ENTRY, ARENA})
+# The ids whose policy entry must carry CONTRACT_STATUS, and no other entry may.
+HONEST_RUN = frozenset({ALLOCATOR, PROVENANCE})
+# The ids a line rests on for honest runs only: alloc.entry has clauses about pointers.
+HONEST_CLAUSES = HONEST_RUN | {ENTRY}
 # The policy file (TRUST_POLICY), its structural reader declared_contracts()
 # and the pinned loader trust_policy() are shared by every opt-in contract and
 # defined once below.
@@ -560,31 +760,110 @@ CONTRACT_WRITES = ("array_new", "into_box")
 
 def inspect_ownership(sites, receipt):
     """Pin the receipt and recompute its write statements from the Sierra rows."""
-    ensure(isinstance(receipt, dict) and set(receipt) == {*OWNERSHIP, "verified", "writes", "contract"}
+    ensure(isinstance(receipt, dict) and set(receipt) == {*OWNERSHIP, "verified", "writes", "contract", "append", "calls", "arena"}
            and all(json.dumps(receipt[key]) == json.dumps(value) for key, value in OWNERSHIP.items())
            and type(receipt["verified"]) is bool, "invalid ownership receipt")
     writes = [i for i, site in enumerate(sites) if site is not None and site[1] in OWNERSHIP_WRITES]
     ensure(receipt["writes"] == writes, "ownership receipt write sites differ from the statements")
     contract = receipt["contract"]
-    ensure(isinstance(contract, dict) and set(contract) == {*OWNERSHIP_CONTRACT, "verified", "sites", "fresh"}
+    ensure(isinstance(contract, dict) and set(contract) == {*OWNERSHIP_CONTRACT, "verified", "sites", "makers", "fresh"}
            and all(json.dumps(contract[key]) == json.dumps(value) for key, value in OWNERSHIP_CONTRACT.items())
            and type(contract["verified"]) is bool, "invalid ownership receipt contract")
-    pcs = contract["sites"]
-    ensure(pcs is None or (isinstance(pcs, list) and all(type(pc) is int and pc >= 0 for pc in pcs)),
-           "invalid ownership receipt contract sites")
+    pcs, makers = contract["sites"], contract["makers"]
+    ensure((pcs is None) == (makers is None) and all(
+        words is None or (isinstance(words, list) and all(type(pc) is int and pc >= 0 for pc in words))
+        for words in (pcs, makers)), "invalid ownership receipt contract sites")
     ensure(not contract["verified"] or pcs is not None, "ownership receipt contract verified without sites")
     fresh = [i for i, site in enumerate(sites) if site is not None and site[1] in CONTRACT_WRITES]
     ensure(contract["fresh"] == fresh, "ownership receipt contract sites differ from the statements")
+    append = receipt["append"]
+    ensure(isinstance(append, dict) and set(append) == {*OWNERSHIP_APPEND, "verified", "fresh"}
+           and all(json.dumps(append[key]) == json.dumps(value) for key, value in OWNERSHIP_APPEND.items())
+           and type(append["verified"]) is bool, "invalid ownership receipt append")
+    # Append.ownedOk contains Write.verifyWrite, so one cannot hold without the other.
+    ensure(contract["verified"] or not append["verified"], "ownership receipt append verified without its contract")
+    appends = [i for i, site in enumerate(sites) if site is not None and site[1] == "array_append"]
+    ensure(append["fresh"] == appends, "ownership receipt append sites differ from the statements")
+    calls = receipt["calls"]
+    ensure(isinstance(calls, dict) and set(calls) == {*OWNERSHIP_CALLS, "verified", "entries", "fresh"}
+           and all(json.dumps(calls[key]) == json.dumps(value) for key, value in OWNERSHIP_CALLS.items())
+           and type(calls["verified"]) is bool and isinstance(calls["entries"], list), "invalid ownership receipt calls")
+    for entry in calls["entries"]:
+        ensure(isinstance(entry, list) and len(entry) == 3 and type(entry[0]) is int and isinstance(entry[1], list)
+               and all(isinstance(a, list) and len(a) == 3 and all(type(x) is int for x in a)
+                       and a[1] == a[0] + 1 and a[1] < -2 and a[2] >= 0 for a in entry[1])
+               and isinstance(entry[2], list) and all(type(x) is int and x < -2 for x in entry[2]),
+               "invalid ownership receipt calls entries")
+        cells = [x for a in entry[1] for x in a[:2]] + entry[2]
+        ensure(len(cells) == len(set(cells)), "invalid ownership receipt calls entries")
+    ensure(contract["verified"] or not calls["verified"], "ownership receipt calls verified without its contract")
+    ensure(calls["fresh"] == appends, "ownership receipt calls sites differ from the statements")
+    arena = receipt["arena"]
+    ensure(isinstance(arena, dict) and set(arena) == {*OWNERSHIP_ARENA, "verified", "entries", "sites"}
+           and all(json.dumps(arena[key]) == json.dumps(value) for key, value in OWNERSHIP_ARENA.items())
+           and type(arena["verified"]) is bool and isinstance(arena["entries"], list)
+           and all(type(i) is int and i >= 0 for i in arena["entries"]), "invalid ownership receipt arena")
+    dictionary = [i for i, site in enumerate(sites) if site is not None and site[1] in ARENA_SITES]
+    ensure(arena["sites"] == dictionary, "ownership receipt arena sites differ from the statements")
+    ensure(not arena["verified"] or (dictionary and arena["entries"]),
+           "ownership receipt arena verified without a dictionary or an entry")
+
+
+def arena_entries(program):
+    """The functions that take one arena, return one, and take and return no dictionary."""
+    holds = {}
+    for decl in program["type_declarations"]:
+        name, args = decl["long_id"]["generic_id"], decl["long_id"]["generic_args"]
+        inner = [holds.get(a["Type"]["id"], 0) for a in args if "Type" in a] if name in ("Struct", "Enum") else []
+        special = name in ("SegmentArena", "Felt252Dict", "Felt252DictEntry")
+        # 1 for the arena pointer itself, 2 for anything else that holds a pointer.
+        holds[decl["id"]["id"]] = 1 if name == "SegmentArena" else 2 if special or any(inner) else 0
+
+    def only(types):
+        return [holds[t["id"]] for t in types if holds[t["id"]]] == [1]
+    return [f["id"]["id"] for f in program["funcs"]
+            if only(f["signature"]["param_types"]) and only(f["signature"]["ret_types"])]
+
+
+def entry_arrays(program):
+    """For each function, its id and how many arrays it receives and owns.
+
+    An array counts if it is a parameter or a field of a tuple or struct
+    parameter. One in a snapshot is not owned. One in an enum or a box is not followed
+    by the check, which then gives the function no right to it."""
+    decls = {d["id"]["id"]: d["long_id"] for d in program["type_declarations"]}
+
+    def count(ident, depth):
+        kind = decls[ident]["generic_id"]
+        if depth == 0 or kind not in ("Array", "Struct"):
+            return 0
+        if kind == "Array":
+            return 1
+        return sum(count(a["Type"]["id"], depth - 1) for a in decls[ident]["generic_args"] if "Type" in a)
+    return [[f["id"]["id"], sum(count(t["id"], 8) for t in f["signature"]["param_types"])] for f in program["funcs"]]
 
 
 ALLOC_HINTS = ("Core(Core(AllocSegment { ", "Core(Core(AllocConstantSize { ")
 
 
+# Hints that may create memory at a place the artifact does not name.
+MAKER_HINTS = ("Core(Core(AllocFelt252Dict {", "Starknet(SystemCall {", "Starknet(Cheatcode {")
+
+
+def hint_words(casm, heads):
+    """The word offsets of the hints of a CASM artifact (its bytes) with these heads, one per hint."""
+    return sorted(ins["pc"] for ins in json.loads(casm)["instructions"]
+                  for hint in ins["hints"] if hint.startswith(heads))
+
+
 def alloc_sites(casm):
-    """The word offsets of every allocation hint of a CASM artifact, one per hint."""
-    program = json.loads(Path(casm).read_bytes())
-    return sorted(ins["pc"] for ins in program["instructions"]
-                  for hint in ins["hints"] if hint.startswith(ALLOC_HINTS))
+    """The word offsets of every allocation hint."""
+    return hint_words(casm, ALLOC_HINTS)
+
+
+def maker_sites(casm):
+    """The word offsets of every dictionary, system-call and cheatcode hint."""
+    return hint_words(casm, MAKER_HINTS)
 
 
 def check_source_policy():
@@ -604,6 +883,12 @@ def check_source_policy():
         other, diagnostic = SOURCE_SUBSTITUTES[case]
         ensure(other != case and diagnostic in ("OBL-SRC-TRANSLATION:", "OBL-SRC-META:"),
                f"{case}: invalid substitution control")
+    ensure(SOURCE_MODELS.keys() == SOURCE_ALIGNMENTS.keys() and SOURCE_MODELS.keys() <= SOURCE_PROOFS.keys()
+           and set(SOURCE_MODELS.values()) <= set(MODELS), "derived source models or alignments changed")
+    for case in SOURCE_MODELS:
+        for route in ROUTES:
+            rows = route_policy(SOURCE_ALIGNMENTS, case, route)
+            ensure(rows and rows == sorted(set(rows)), f"{case}/{route}: invalid aligned statements")
 
 
 def inspect_obligations(sites, uses, counts):
@@ -703,11 +988,9 @@ def declared_contracts(policy=None):
 
     The structural reading shared by report inspection (inspect_contracts) and
     the release gate's trust_policy(), which adds the module pins and the
-    per-id bindings. Nothing may be enabled in the file."""
-    if policy is None:
-        policy = json.loads(TRUST_POLICY.read_text(encoding="utf-8"))
-    ensure(policy["format"] == "hc-trust-policy/v1" and policy["enabled"] == [],
-           "the trust policy must declare contracts without enabling any")
+    per-id bindings. The schema, including the enabled == [] rule, is validated
+    by tools/trust_policy.py (hc-trust-policy/v2)."""
+    policy = trust_policy_v2.load(TRUST_POLICY) if policy is None else trust_policy_v2.validate(policy)
     declared = {}
     for c in policy["contracts"]:
         ensure(c["module"] in policy["modules"] and c["id"] not in declared, "invalid trust policy")
@@ -809,19 +1092,22 @@ def check_source_sites(case, route, report):
 
 
 GAS_COMPOSITION_THEOREM = "HairyCairoChecker.Gas.Compose.Composed.discharges"
-# OBL-LF-COST: every branch's machine steps and range checks fit the modelled tariff, and each
-# builtin record libfunc writes exactly the one record its token fee prices.
-GAS_TARIFF_THEOREM = "HairyCairoChecker.Gas.Tariff.Tariffed.within"
-# Named residuals of that check (docs/spec/02-trust-base.md): a fragment without a declared
-# range-check base consumes no range checks, libfuncs other than the builtin record libfuncs write
-# no Pedersen/Poseidon/Bitwise/EcOp records, and the model's hole term.
-GAS_TARIFF_SCOPE = ("steps+range_checks per branch; no range-check base: 0 assumed; "
-                    "builtin records one per builtin libfunc, none elsewhere assumed; "
-                    "holes alloc_local+size store_local-size branch_align+ap, balance assumed")
+# OBL-LF-COST: for every returning execution from a function entry, the machine steps (each call's
+# `call` and `ret` included), range checks and builtin records of the branches it takes, priced,
+# are paid by the entry counter plus the wallet.
+GAS_TARIFF_THEOREM = "HairyCairoChecker.Gas.Tariff.Tariffed.total"
+# What that theorem covers and what it does not (docs/spec/02-trust-base.md).
+GAS_TARIFF_SCOPE = ("returning executions: sum over branches taken of steps (call+ret included), "
+                    "range checks and builtin records = the builtin pointers' advances, a dictionary squash's by "
+                    "its records and refund; 800 per dictionary set aside for the runner's arena finalization; "
+                    "holes balanced; "
+                    "prefixes and one whole-run VM step count not covered")
 # The priced entry bound: prices come from the runtime BuiltinCosts table.
-GAS_PRECONDITION = ("gas+wallet(entry)+sum(price*token_wallet(entry))<2^64; "
-                    "BuiltinCosts parameters hold the runner's table")
-# Every entry bound must be satisfiable for all prices below this cap.
+GAS_PRECONDITION = ("gas+credit(entry)+wallet(entry)+sum(price*token_wallet(entry))<2^64; "
+                    "BuiltinCosts parameters hold the runner's table; Felt252Dict parameters are one cell; "
+                    "credit(entry)=5020 per record they hold")
+# Every entry bound must be satisfiable for all prices below this cap
+# (HairyCairoSpec.Sierra.Price.cap, also the bound of runtime.builtin_costs).
 GAS_PRICE_CAP = 2**32
 GAS_TOKENS = 7
 GAS_COMPOSITION_KEYS = {"status", "theorem", "sierra_sha256", "meta_sha256", "costs_sha256", "sites",
@@ -832,7 +1118,7 @@ GAS_COMPOSITION_KEYS = {"status", "theorem", "sierra_sha256", "meta_sha256", "co
 # the System pointer it passes has response gas at most its request gas. Such a
 # receipt carries its own status and names the assumption; it never counts as "discharged".
 # The release gate counts it only under --assume starknet_os.syscall_gas (GAS_HOST_POLICY).
-GAS_CONDITIONAL_STATUS = "discharged-assuming-host"
+GAS_CONDITIONAL_STATUS = "conditional-on-contracts"
 GAS_HOST_ASSUMPTION = "STARKNET-SYSCALL-GAS-HOST"
 GAS_HOST_PREDICATE = "HairyCairoSpec.Gas.SyscallGasHost"
 # The trust-policy id of STARKNET-SYSCALL-GAS-HOST (tools/trust-policy.json).
@@ -842,6 +1128,19 @@ GAS_HOST_POLICY = "starknet_os.syscall_gas"
 GAS_HOST_CONTRACT = ("at every syscall invocation reached from the entry, the record read at the System pointer "
                      "it passes has response gas <= request gas (the OS's cost is paid from the gas handed over)")
 GAS_HOST_KEYS = {"host_assumption", "host_predicate", "host_contract", "host_sites"}
+# A composition whose domain allocates, accesses or squashes a dictionary is proved only under the named
+# contract SEGMENT-ARENA-VALIDATED (HairyCairoSpec.Gas.ArenaHost, likewise a hypothesis): the
+# builtin's table is validated and each reached allocation and squash uses a row of it. It has its
+# own fields and its own trust-policy id, GAS_ARENA_POLICY. A receipt that needs both contracts
+# carries both groups of fields, and counts only when --assume names both ids. The id is not
+# runtime.segment_arena (Trust.ArenaFresh), which closes external_arena rows and implies neither.
+GAS_ARENA_ASSUMPTION = "SEGMENT-ARENA-VALIDATED"
+GAS_ARENA_POLICY = "runtime.segment_arena_gas"
+GAS_ARENA_PREDICATE = "HairyCairoSpec.Gas.ArenaHost"
+GAS_ARENA_CONTRACT = ("the segment arena's table is validated (each row's start <= its end, the next row starts one "
+                      "cell after), and every felt252_dict_new and felt252_dict_squash reached from the entry uses "
+                      "a row of it")
+GAS_ARENA_KEYS = {"arena_assumption", "arena_predicate", "arena_contract", "arena_sites"}
 # Statements where the ledger holds a live gas reserve (its second account, between
 # gas_reserve_create and gas_reserve_utilize). Present exactly when the program creates one.
 GAS_RESERVE_KEY = "reserve_sites"
@@ -863,6 +1162,25 @@ def syscall_statements(program):
     names = {d["id"]["id"]: d["long_id"]["generic_id"] for d in program["libfunc_declarations"]}
     return [i for i, st in enumerate(program["statements"])
             if set(st) == {"Invocation"} and names[st["Invocation"]["libfunc_id"]["id"]].endswith("_syscall")]
+
+
+ARENA_LIBFUNCS = frozenset({"felt252_dict_new", "felt252_dict_entry_get", "felt252_dict_entry_finalize",
+                            "felt252_dict_squash"})
+
+
+def arena_statements(program):
+    """Indices of the program's dictionary statements, read independently.
+
+    An access counts too: the credit of a dictionary parameter is read off the same table."""
+    names = {d["id"]["id"]: d["long_id"]["generic_id"] for d in program["libfunc_declarations"]}
+    return [i for i, st in enumerate(program["statements"]) if set(st) == {"Invocation"}
+            and names[st["Invocation"]["libfunc_id"]["id"]] in ARENA_LIBFUNCS]
+
+
+def arena_sites(program, sites):
+    """The receipt's arena sites are exactly those statements, at least one."""
+    return (isinstance(sites, list) and sites and all(type(i) is int for i in sites)
+            and "statements" in program and sites == arena_statements(program))
 
 
 def host_sites(program, sites):
@@ -902,16 +1220,17 @@ def inspect_gas_composition(program, report):
     obligations in order and one entry per function ([entry, Const wallet, seven
     builtin token wallets], satisfiable for every runtime price below the cap),
     state the priced precondition, and carry the checked machine cost (lf_cost
-    "ok" under Gas.Tariff.Tariffed.within). The checker
+    "ok" under Gas.Tariff.Tariffed.total). The checker
     leaves a receipt open, with an OBL-LF-COST reason, where a branch's machine
     cost exceeds the tariff. Anything else is a malformed receipt, never an open
     one.
 
     A receipt with status GAS_CONDITIONAL_STATUS is the same proof under the named
-    host contract STARKNET-SYSCALL-GAS-HOST: it must also carry exactly the host
-    fields, and its host_sites must be syscall invocations of this program. It is
+    contracts STARKNET-SYSCALL-GAS-HOST, SEGMENT-ARENA-VALIDATED or both: it must
+    also carry exactly the fields of each contract it needs, and their sites must
+    be this program's syscalls, and its dictionary statements. It is
     validated here but never reported as discharging. Returns whether the receipt
-    discharges without any host assumption.
+    discharges without any such assumption.
     """
     gc = report["gas_composition"]
     ensure(isinstance(gc, dict) and gc.get("status") in ("discharged", GAS_CONDITIONAL_STATUS, "open"),
@@ -924,10 +1243,17 @@ def inspect_gas_composition(program, report):
     entries = gc.get("entries")
     conditional = gc["status"] == GAS_CONDITIONAL_STATUS
     if conditional:
-        ensure(GAS_HOST_KEYS <= set(gc) and gc["host_assumption"] == GAS_HOST_ASSUMPTION
+        host, arena = GAS_HOST_KEYS & set(gc), GAS_ARENA_KEYS & set(gc)
+        ensure(host or arena, "conditional gas composition receipt without a named contract")
+        ensure(not host or GAS_HOST_KEYS == host and gc["host_assumption"] == GAS_HOST_ASSUMPTION
                and gc["host_predicate"] == GAS_HOST_PREDICATE and gc["host_contract"] == GAS_HOST_CONTRACT
                and host_sites(program, gc["host_sites"]), "invalid host-conditional gas composition receipt")
-        gc = {k: v for k, v in gc.items() if k not in GAS_HOST_KEYS}
+        ensure(not arena or GAS_ARENA_KEYS == arena and gc["arena_assumption"] == GAS_ARENA_ASSUMPTION
+               and gc["arena_predicate"] == GAS_ARENA_PREDICATE and gc["arena_contract"] == GAS_ARENA_CONTRACT
+               and arena_sites(program, gc["arena_sites"]), "invalid arena-conditional gas composition receipt")
+        gc = {k: v for k, v in gc.items() if k not in GAS_HOST_KEYS | GAS_ARENA_KEYS}
+    else:
+        host = arena = False
     creates = "statements" in program and bool(reserve_creations(program))
     ensure((GAS_RESERVE_KEY in gc) == creates
            and (not creates or reserve_sites(program, gc[GAS_RESERVE_KEY])),
@@ -942,9 +1268,11 @@ def inspect_gas_composition(program, report):
            and isinstance(entries, list)
            and [gas_entry(e) for e in entries] == [f["entry_point"] for f in program["funcs"]],
            "invalid gas composition receipt")
-    # An unconditional receipt cannot hide a syscall: its theorem would need the host contract.
-    ensure(conditional or "statements" not in program or not syscall_statements(program),
-           "unconditional gas composition receipt for a program with syscalls")
+    # No receipt can hide a contract its theorem would need.
+    ensure(host or "statements" not in program or not syscall_statements(program),
+           "gas composition receipt without the host contract for a program with syscalls")
+    ensure(arena or "statements" not in program or not arena_statements(program),
+           "gas composition receipt without the arena contract for a program with dictionaries")
     return not conditional
 
 
@@ -959,8 +1287,8 @@ def inspect_operations(version, raw, report, rules, backend=None):
         "format", "upstream", "production", "scope", "statements", "backend", "rows", "every_invocation", "obligations",
         "gas_composition", "range_segment", "ownership",
         "discharges", "discharge_theorems", "contract_discharges", "contract_theorems",
-        "assumed_contracts", "assurance",
-    } and report["format"] == "hc-check/operation-coverage/v3" and report["production"] is False
+        "assumed_contracts", "assurance", "returned_calls",
+    } and report["format"] == "hc-check/operation-coverage/v4" and report["production"] is False
            and report["scope"] == "standalone-specializations" and report["upstream"] == "cairo-lang-" + version,
            "invalid operation coverage scope")
     proof = report["backend"]
@@ -988,7 +1316,8 @@ def inspect_operations(version, raw, report, rules, backend=None):
         if item[2] is None:
             missing[name] += 1
         else:
-            ensure(item[2] == rules.get(name), f"unsupported mathematical rule at {i} for {name}")
+            ensure(isinstance(item[2], str) and item[2] in rules.get(name, frozenset()),
+                   f"unsupported mathematical rule at {i} for {name}")
             counts[item[2]] += 1
     ensure(report["every_invocation"] is (not missing), "operation completeness differs from rows")
     inspect_obligations(sites, report["obligations"], proof["proof_scopes"])
@@ -997,13 +1326,19 @@ def inspect_operations(version, raw, report, rules, backend=None):
     inspect_ownership(sites, report["ownership"])
     inspect_discharges(report["obligations"], report["discharges"], report["discharge_theorems"])
     inspect_contracts(report["obligations"], report)
+    ensure(report["ownership"]["arena"]["entries"] == arena_entries(program),
+           "ownership receipt arena entries differ from the signatures")
+    ensure([[ident, len(arrays)] for ident, arrays, _ in report["ownership"]["calls"]["entries"]]
+           == entry_arrays(program), "ownership receipt calls entries differ from the signatures")
+    # A separate, weaker claim. It is checked here and never counted as coverage.
+    returned_calls.inspect(report, direct_calls("operation report", program))
     return counts, missing
 
 
 RANGE_SEGMENT = {"theorem": "HairyCairoChecker.V1.check_rc",
                  "receipt_theorem": "HairyCairoChecker.V1.check_range_open",
                  "assumption": "HairyCairoChecker.V1.RcAir"}
-# The opt-in trust policy (tools/trust-policy.json, hc-trust-policy/v1). It
+# The opt-in trust policy (tools/trust-policy.json, hc-trust-policy/v2). It
 # declares the trusted external contracts and enables none: a contract's rows
 # count only when the release gate is run with --assume naming it (HC_ASSUME).
 # TRUST_POLICY and declared_contracts() are defined above with the contract rows.
@@ -1011,15 +1346,30 @@ RANGE_SEGMENT = {"theorem": "HairyCairoChecker.V1.check_rc",
 # shorter than 2^64 steps, code loaded 2^32 below 2^64). Its id must name the
 # same theorem and assumption as the kernel's range_segment verdict.
 RANGE_POLICY = "air.range_check"
+# The runner's return word after the bytecode (V1.RcTail). V1.check_rc takes it
+# as a separate premise, only for artifacts with a runtime_return row, so their
+# range_check rows also need this second contract.
+RANGE_TAIL_POLICY = "starknet_os.program_tail"
+RANGE_RETURN = {"assumption": "HairyCairoChecker.V1.RcTail", "policy": RANGE_TAIL_POLICY}
+# The same id closes runtime_return rows from Trust.ProgramTail. `agreement` proves that
+# the two statements of the word are equivalent for an artifact that calls it.
+RANGE_COMPANION = {"scopes": ["range_check"], "requires": [RANGE_POLICY], "contract": RANGE_RETURN["assumption"],
+                   "theorem": RANGE_SEGMENT["theorem"],
+                   "agreement": "HairyCairoChecker.V1.Host.rcTail_iff_programTail"}
 
 
 def trust_policy():
     """The declared contract ids, each with the scopes it may close, its theorem and contract.
 
     Nothing may be enabled in the file: a contract counts only when the release
-    gate is run with --assume naming it. The contract module is pinned by hash."""
+    gate is run with --assume naming it. Every module that fixes the meaning of a root
+    is pinned by hash; check_trust_policy.lean derives that list from the roots."""
     policy = json.loads(TRUST_POLICY.read_text(encoding="utf-8"))
     declared = declared_contracts(policy)
+    # Each premise keeps its own text: what it is about, the ids it needs and every clause.
+    for key, texts in (("status", POLICY_STATUS), ("requires", POLICY_REQUIRES), ("assumes", POLICY_ASSUMES)):
+        ensure({c["id"]: c[key] for c in policy["contracts"] if key in c} == texts,
+               f"trust policy {key} must be exactly the reviewed text of {sorted(texts)}")
     for module, pin in policy["modules"].items():
         ensure(digest(ROOT / module) == pin, f"trusted contract module {module} changed")
     ensure(declared.get(RANGE_POLICY) == ({"range_check"}, RANGE_SEGMENT["theorem"], RANGE_SEGMENT["assumption"]),
@@ -1028,10 +1378,42 @@ def trust_policy():
     ensure(declared.get(GAS_HOST_POLICY) == ({"gas_metadata"}, GAS_COMPOSITION_THEOREM, GAS_HOST_PREDICATE),
            f"trust policy {GAS_HOST_POLICY} must close gas_metadata by {GAS_COMPOSITION_THEOREM} "
            f"under {GAS_HOST_PREDICATE}")
+    ensure(declared.get(GAS_ARENA_POLICY) == ({"gas_metadata"}, GAS_COMPOSITION_THEOREM, GAS_ARENA_PREDICATE),
+           f"trust policy {GAS_ARENA_POLICY} must close gas_metadata by {GAS_COMPOSITION_THEOREM} "
+           f"under {GAS_ARENA_PREDICATE}")
     ensure(declared.get(ALLOCATOR) == ({"allocation"}, OWNERSHIP_CONTRACT["theorem"], OWNERSHIP_CONTRACT["premise"]),
            f"trust policy {ALLOCATOR} must close allocation by {OWNERSHIP_CONTRACT['theorem']} "
            f"under {OWNERSHIP_CONTRACT['premise']}")
+    ensure(declared.get(PROVENANCE) == ({"array ownership"}, OWNERSHIP_APPEND["theorem"], OWNERSHIP_APPEND["premise"])
+           and POLICY_REQUIRES[PROVENANCE] == OWNERSHIP_APPEND["requires"],
+           f"trust policy {PROVENANCE} must close array ownership by {OWNERSHIP_APPEND['theorem']} "
+           f"under {OWNERSHIP_APPEND['premise']}, only together with {ALLOCATOR}")
+    ensure(declared.get(ENTRY) == ({"array ownership"}, OWNERSHIP_CALLS["theorem"], OWNERSHIP_CALLS["premise"])
+           and POLICY_REQUIRES[ENTRY] == OWNERSHIP_CALLS["requires"],
+           f"trust policy {ENTRY} must close array ownership by {OWNERSHIP_CALLS['theorem']} "
+           f"under {OWNERSHIP_CALLS['premise']}, only together with {ALLOCATOR} and {PROVENANCE}")
+    ensure(declared.get(ARENA) == (set(ARENA_SITES.values()), OWNERSHIP_ARENA["theorem"], OWNERSHIP_ARENA["premise"]),
+           f"trust policy {ARENA} must close the dictionary scopes by {OWNERSHIP_ARENA['theorem']} "
+           f"under {OWNERSHIP_ARENA['premise']}")
+    ensure(trust_policy_v2.caller_requirements(policy) == CALLER_REQUIREMENTS,
+           f"exactly {sorted(CALLER_REQUIREMENTS)} must be caller requirements")
+    # The one id with a second use. Its own row closes runtime_return only, so that a contract
+    # row can never name it for range_check. V1.check_rc states the same word as RcTail.
+    companions = {c["id"]: c["companions"] for c in policy["contracts"] if "companions" in c}
+    ensure(companions == {RANGE_TAIL_POLICY: [RANGE_COMPANION]} and declared.get(RANGE_TAIL_POLICY) == (
+               {"runtime_return"}, "HairyCairoChecker.V1.Host.program_tail_discharged",
+               "HairyCairoSpec.Trust.ProgramTail"),
+           f"trust policy {RANGE_TAIL_POLICY} must close runtime_return, and range_check only with {RANGE_POLICY} "
+           f"by {RANGE_SEGMENT['theorem']} under {RANGE_RETURN['assumption']}")
     return declared
+
+
+def range_policies(segment):
+    """The contracts a passing range segment verdict rests on. All must be assumed."""
+    needed = {RANGE_POLICY}
+    if segment["runtime_return"]["required"]:
+        needed.add(RANGE_TAIL_POLICY)
+    return needed
 
 
 def inspect_range_segment(uses, segment):
@@ -1039,20 +1421,29 @@ def inspect_range_segment(uses, segment):
 
     The open list must be the indexed list, minus exactly its range_check rows
     when the kernel reports the segment check passed (check_range_open). The
-    verdict names the trusted AIR builtin contract it rests on. The release
+    verdict names the trusted AIR builtin contract it rests on, and separately
+    whether it also rests on the runner's return word: exactly when the artifact
+    has a runtime_return row (Report.rcTail, V1.rcTail_iff). The release
     gate reads only this open list (check_release_coverage.open_premises), and
     check_range_segments pins which programs it discharges.
     """
-    ensure(isinstance(segment, dict) and set(segment) == {"discharged", "open_obligations", *RANGE_SEGMENT}
+    ensure(isinstance(segment, dict) and set(segment) == {
+               "discharged", "open_obligations", "runtime_return", *RANGE_SEGMENT}
            and type(segment["discharged"]) is bool
            and all(segment[key] == name for key, name in RANGE_SEGMENT.items()), "invalid range segment verdict")
+    tail = segment["runtime_return"]
+    ensure(isinstance(tail, dict) and set(tail) == {"required", *RANGE_RETURN}
+           and all(tail[key] == name for key, name in RANGE_RETURN.items())
+           and tail["required"] is any(u[1] == "runtime_return" for u in uses),
+           "range segment hides or invents its dependency on the runner's return word")
     expected = [u for u in uses if not (segment["discharged"] and u[1] == "range_check")]
     ensure(segment["open_obligations"] == expected, "range segment open obligations disagree with indexed obligations")
 
 
 def range_discharges(version, rows):
-    """Per route, the cases whose kernel verdict removes at least one range_check row."""
-    found = {}
+    """Per route, the cases whose kernel verdict removes at least one range_check row, and
+    those among them whose verdict also needs the runner's return word."""
+    found, tails = {}, {}
     for row in rows:
         for route, report in row["operations"].items():
             ensure(isinstance(report, dict) and isinstance(report.get("range_segment"), dict),
@@ -1060,7 +1451,9 @@ def range_discharges(version, rows):
             inspect_range_segment(report["obligations"], report["range_segment"])
             if report["range_segment"]["discharged"] and any(u[1] == "range_check" for u in report["obligations"]):
                 found.setdefault(route, []).append(row["case"])
-    return {route: sorted(cases) for route, cases in sorted(found.items())}
+                if report["range_segment"]["runtime_return"]["required"]:
+                    tails.setdefault(route, []).append(row["case"])
+    return tuple({route: sorted(cases) for route, cases in sorted(table.items())} for table in (found, tails))
 
 
 def check_range_segments(version, rows):
@@ -1072,7 +1465,8 @@ def check_range_segments(version, rows):
     """
     actual = range_discharges(version, rows)
     routes = {route for row in rows for route in row["operations"]}
-    expected = {route: cases for route, cases in RANGE_DISCHARGED[version].items() if route in routes and cases}
+    expected = tuple({route: cases for route, cases in table[version].items() if route in routes and cases}
+                     for table in (RANGE_DISCHARGED, RANGE_RUNTIME_RETURN))
     ensure(actual == expected,
            f"{version}: range segment discharges changed ({json.dumps(actual)}), review each affected program")
 
@@ -1110,7 +1504,11 @@ def operation_counts(rows, route):
     sites = [item for row in rows if route in row.get("operations", {})
              for item in row["operations"][route]["rows"] if item is not None]
     covered = Counter(item[2] for item in sites if item[2] is not None)
-    return dict(invocations=len(sites), covered=sum(covered.values()), by_rule=dict(sorted(covered.items())))
+    evidence = Counter()
+    for rule, uses in covered.items():
+        evidence[math.strength(rule)] += uses
+    return dict(invocations=len(sites), covered=sum(covered.values()), by_rule=dict(sorted(covered.items())),
+                by_evidence=dict(sorted(evidence.items())))
 
 
 def compute_native_pin(version, rows):
@@ -1266,6 +1664,11 @@ def verify_source_report(version, case, report, hashes, vm_digest=None, native_h
         ensure(native_hashes["source"] == hashes["source"], f"{name} source bytes changed between producers")
         expected["native"] = dict(sha256=native_hashes, replays=replays, refused=refused,
                                   detached_lir_refused=2, **vm)
+    if derived(case):
+        # Listed by the driver; `refuse_alignments` checks each of them.
+        expected["coordinated_alignments"] = route_policy(SOURCE_ALIGNMENTS, case, "reference")
+        if native_hashes is not None:
+            expected["native"]["coordinated_alignments"] = route_policy(SOURCE_ALIGNMENTS, case, "native")
     if case == "sn_addresses":
         variants = dict(expected, format="hc-test/address-witnesses/v1", replays=9, refused=9)
         if native_hashes is not None:
@@ -1404,14 +1807,16 @@ def source_proof(version, case, base, work, backend, vm_runs=None, native_hashes
     with tempfile.TemporaryDirectory(prefix="hc-source-proof-") as folder:
         def invoke(*args):
             proc = subprocess.run([*lean, *args], cwd=ROOT / "checker", text=True, capture_output=True,
-                                  env=dict(os.environ, LEAN_PATH=folder), timeout=120)
+                                  env=dict(os.environ, LEAN_PATH=folder),
+                                  timeout=600 if derived(case) else 120)
             ensure(proc.returncode == 0, f"{version}/{case}: source proof failed: {proc.stdout[:500]} "
                    f"{proc.stderr[:500]}")
             return proc.stdout
 
-        # No corpus case uses the derived policy yet; its replay driver is
+        # Felt-fragment units have no corpus case; their replay driver is
         # tools/check_derived_source.py. Refuse rather than fall through.
-        ensure(not derived(case), f"{version}/{case}: no corpus driver for derived source proofs")
+        ensure(not derived(case) or SOURCE_MODELS[case] == INT_CORE,
+               f"{version}/{case}: no corpus driver for this source model")
         if case == "felt_arith":
             modules = ("VmTrace", "FieldControls", "FieldVm")
             driver = [tools / "check_compiled_field.lean"]
@@ -1433,9 +1838,9 @@ def source_proof(version, case, base, work, backend, vm_runs=None, native_hashes
         elif case == "bounded_guarantees":
             modules = ()
             driver = [tools / "check_compiled_guarantees.lean"]
-        elif case == "i128_ops":
+        elif derived(case):
             modules = ()
-            driver = [tools / "check_signed_programs.lean"]
+            driver = [tools / "check_int_derived.lean"]
         else:
             modules = ("VmTrace", "FiniteVm")
             driver = [tools / "check_compiled_finite.lean", case]
@@ -1481,6 +1886,7 @@ def measure(checker, oracle, version, base, scratch, case, *, vm_runs=None, nati
     ensure(cert["scope"] == ("partial" if unproved else "complete"), f"{case}: scope mismatch")
     args = (si, files["casm"], files["certificate"], "--meta", files["meta"], "--costs", files["costs"])
     row["semantics"] = {"reference": semantic_attempt(checker, version, case, files)}
+    row["safe_typing"] = {"reference": safe.attempt(checker, files)}
     row["operations"] = {}
     hashes = other = None
     if native:
@@ -1489,8 +1895,14 @@ def measure(checker, oracle, version, base, scratch, case, *, vm_runs=None, nati
             version, case, base / case / "program.cairo", nw, checker, oracle, native)
         row["operations"]["native"] = sites
         row["semantics"]["native"] = outcome
+        row["safe_typing"]["native"] = safe.attempt(checker, {
+            "sierra": nw / "program.sierra.json", "casm": nw / "program.casm.json", "certificate": nw / "cert.json",
+            "meta": nw / "meta.json", "costs": nw / "costs.json", "lir": nw / "lir.json",
+            "lir_certificate": nw / "lir-cert.json"}, native=True)
         row["native_lir"] = replay
         row["native_sierra"] = (nw / "program.sierra.json").read_bytes().decode("utf-8")
+        # The release gate recomputes the allocation hints from these exact bytes.
+        row["native_casm"] = (nw / "program.casm.json").read_bytes().decode("utf-8")
     typed = run(checker, "sierra-casm-typed", *args, "--json")
     if typed.returncode == 0:
         if case == "gas_balance":
@@ -1549,9 +1961,23 @@ def measure(checker, oracle, version, base, scratch, case, *, vm_runs=None, nati
     return dict(row, status="unsupported", reason=reason)
 
 
-def signatures(base, rows):
-    """Explain signature gaps without weakening or re-running the program with altered types."""
-    paths = [(base / row["case"] / "program.sierra.json").resolve() for row in rows]
+# Each route has its own signatures, so each route has its own refusals.
+SIGNATURE_REFUSALS = {"reference": "signature_refusals", "native": "native_signature_refusals"}
+
+
+def signatures(base, rows, route):
+    """Explain one route's signature gaps without weakening or re-running the program with altered types."""
+    if route == "reference":
+        return signature_probe(rows, route, [(base / row["case"] / "program.sierra.json").resolve() for row in rows],
+                               [row["functions"] for row in rows])
+    with tempfile.TemporaryDirectory(prefix="hc-signatures-") as directory:
+        paths = [Path(directory).resolve() / (row["case"] + ".sierra.json") for row in rows]
+        for path, row in zip(paths, rows):
+            path.write_bytes(row["native_sierra"].encode("utf-8"))
+        return signature_probe(rows, route, paths, [len(json.loads(row["native_sierra"])["funcs"]) for row in rows])
+
+
+def signature_probe(rows, route, paths, functions):
     proc = subprocess.run([os.getenv("LAKE", "lake"), "env", "lean", "-DwarningAsError=true",
                            "--run", "../tools/check_automatic.lean", "--signatures", *paths],
                           cwd=ROOT / "checker", text=True, capture_output=True, timeout=120)
@@ -1559,19 +1985,20 @@ def signatures(base, rows):
     probes = [json.loads(line) for line in proc.stdout.splitlines()]
     ensure(len(probes) == len(rows), "incomplete signature diagnostics")
     gas_cases = []
-    for path, row, probe in zip(paths, rows, probes):
-        ensure(probe["path"] == str(path) and probe["functions"] == row["functions"],
+    key = SIGNATURE_REFUSALS[route]
+    for path, row, probe, count in zip(paths, rows, probes, functions, strict=True):
+        ensure(probe["path"] == str(path) and probe["functions"] == count,
                f"signature diagnostics disagree on {path}")
         bad = probe["refusals"]
-        if row["status"] == "typed":
+        if row["semantics"][route].get("returns") == "unique-raw" or (route, row["status"]) == ("reference", "typed"):
             ensure(not bad, f"typed receipt and executable domain check disagree for {path}")
-        if row.get("reason", "").endswith("unsupported parameter or return type"):
+        if route == "reference" and row.get("reason", "").endswith("unsupported parameter or return type"):
             ensure(bad, f"typed refusal has no signature diagnostic for {path}")
         if bad and all(item["gas_only"] for item in bad):
             gas_cases.append(row["case"])
-        row["signature_refusals"] = bad
-    all_bad = [r for row in rows for r in row["signature_refusals"]]
-    return {"programs_with_signature_refusals": sum(bool(row["signature_refusals"]) for row in rows),
+        row[key] = bad
+    all_bad = [r for row in rows for r in row[key]]
+    return {"programs_with_signature_refusals": sum(bool(row[key]) for row in rows),
             "signatures_refused": len(all_bad),
             "including_gas_builtin": sum("GasBuiltin" in r["domains"] for r in all_bad),
             "gas_only_signatures": sum(r["gas_only"] for r in all_bad),
@@ -1749,8 +2176,10 @@ def profile(checker, version, base, oracle, jobs, native=None, record=False):
         direct = subprocess.run([os.getenv("LAKE", "lake"), "env", "lean", "-DwarningAsError=true",
                                  "--run", "../tools/check_direct_calls.lean", base, directory,
                                  "--paired" if native else "--reference",
-                                 *[case for case in ("i128_ops",) if registered(version, case)]],
-                                cwd=ROOT / "checker", text=True, capture_output=True, timeout=180)
+                                 *[case for case in SOURCE_MODELS if registered(version, case)]],
+                                # Hang guard only. The 28 calls of sint_ops replay a composed caller of
+                                # several hundred steps for every control, in the interpreter.
+                                cwd=ROOT / "checker", text=True, capture_output=True, timeout=1200)
         count = sum(len(route_policy(SOURCE_CALLS, case, route)) for case in source_cases(version)
                     for route in (ROUTES if native else ROUTES[:1]))
         ensure(direct.returncode == 0 and sum(x.startswith("call ") for x in direct.stdout.splitlines()) == count,
@@ -1767,6 +2196,16 @@ def profile(checker, version, base, oracle, jobs, native=None, record=False):
         ensure(outcome.returncode == 0, f"{version}: outcome controls failed: "
                f"{outcome.stdout[-400:]} {outcome.stderr[:400]}")
         verify_outcomes(version, base, Path(directory), rows, outcome.stdout.splitlines())
+        # Programs that never return, and forged measures of real recursive programs.
+        book = subprocess.run([os.getenv("LAKE", "lake"), "env", "lean", "-DwarningAsError=true",
+                               "--run", "../tools/check_automatic_book.lean",
+                               *[path for name in RECURSIVE for path in
+                                 (base / name / "program.sierra.json", Path(directory) / name / "meta.json")]],
+                              cwd=ROOT / "checker", text=True, capture_output=True, timeout=300)
+        ensure(book.returncode == 0 and re.fullmatch(
+            r"automatic book: 3 measures without gas, 4 diverging programs refused, [1-9][0-9]* forged books refused",
+            book.stdout.strip()), f"{version}: recursion controls failed: {book.stdout[-300:]} {book.stderr[:300]}")
+        print(f"{version}: {book.stdout.strip()}", flush=True)
         verify_byte(checker, version, base, Path(directory), rows)
         funded = funded_coverage.verify(checker, version, base, Path(directory), rows, native is not None, jobs)
         check_funded_policy()
@@ -1792,6 +2231,9 @@ def profile(checker, version, base, oracle, jobs, native=None, record=False):
         check_discharge_sites(version, rows)
         check_contract_sites(version, rows, record)
     semantics = semantic.verify(version, rows, TYPED_FLOOR, OUTCOME_FLOOR, native is not None)
+    for row in rows:
+        for route, result in row["semantics"].items():
+            returned_calls.check_typing(row["operations"][route], result)
     check_source_policy()
     check_source_rows(version, rows)
     for row in rows:
@@ -1802,7 +2244,8 @@ def profile(checker, version, base, oracle, jobs, native=None, record=False):
                       for r in rows if "reason" in r)
     outcomes = [r for r in rows if "outcome_proof" in r]
     ensure({r["case"] for r in outcomes} == set(OUTCOME_FLOOR), f"{version}: outcome policy changed")
-    summary = {"programs": len(rows), "semantics": semantics, **buckets, "functions": sum(r["functions"] for r in rows),
+    summary = {"programs": len(rows), "semantics": semantics,
+               "safe_typing": safe.verify(version, rows, native is not None), **buckets, "functions": sum(r["functions"] for r in rows),
                "statements": sum(r["statements"] for r in rows),
                "typed_executions": sampled, "entry_runs": executions,
                "funded": funded, "charged_executions": charged, "network_executions": network,
@@ -1812,13 +2255,14 @@ def profile(checker, version, base, oracle, jobs, native=None, record=False):
                                       for key in ("entries", "runs", "steps", "allocations")},
                "functions_with_outcome_proof": sum(r["functions"] for r in outcomes),
                "statements_with_outcome_proof": sum(r["statements"] for r in outcomes),
-               "first_refusals": dict(sorted(reasons.items())), "abi": signatures(base, rows),
+               "first_refusals": dict(sorted(reasons.items())), "abi": signatures(base, rows, "reference"),
                "source_invocations": {route: whole_program_counts(version, rows, route)
                                       for route in (("reference", "native") if native else ("reference",))},
                "operations": {route: operation_counts(rows, route) for route in
                               (["reference", "native"] if native else ["reference"])}}
     if native:
         summary["native_outcome_executions"] = placed
+        summary["native_abi"] = signatures(base, rows, "native")
     print(version, json.dumps(summary, sort_keys=True), flush=True)
     print("  typed programs", [r["case"] for r in rows if r["status"] == "typed"], flush=True)
     return {"manifest_sha256": digest(base / "MANIFEST.sha256"), "summary": summary, "cases": rows}

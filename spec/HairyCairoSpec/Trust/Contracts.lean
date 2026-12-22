@@ -38,8 +38,9 @@ fixed function of its actual input cells), not a particular hash. Bitwise
 is pinned to `bitwiseOutputs`.
 
 Syscall gas, squash gas and runtime price tables are *not* part of any
-contract here; the gas branch owns `starknet_os.syscall_gas` and
-`runtime.builtin_costs` (see §2.4 of the trust base).
+contract here. They have their own ids: `starknet_os.syscall_gas`
+(`Gas/Host.lean`), `runtime.segment_arena_gas` (`Gas/Arena.lean`) and
+`runtime.builtin_costs` (`Trust/Runtime.lean`); see §2.4 of the trust base.
 -/
 
 namespace HairyCairoSpec.Trust

@@ -5,7 +5,8 @@ Option-like enum_match_v2 declarations that disappear when the typed
 enumeration rule and the dispatch family are withheld and that the generic
 dispatch family alone restores with the identical rules version, then the
 same for the interval trim family, the constant withdrawal family and the
-width-generic array read and box families. A
+width-generic array read and box families, and the families built from an
+operation's own relation. A
 change in any count needs review: it means the fixtures or a rule changed.
 """
 from pathlib import Path
@@ -17,11 +18,12 @@ CORPUS = ROOT / "build/targets/2.22.0/corpus"
 EXPECTED = [
     "held-out struct_option: 1 Option-like enum_match_v2 declarations withheld and restored",
     "held-out tuple_struct: 1 Option-like enum_match_v2 declarations withheld and restored",
-    "held-out dispatch restored 2 declarations with the identical version",
+    "held-out dispatch restored 2 declarations with its own receipt-free version",
     "held-out trim family restored 4 declarations",
     "held-out withdrawal family restored 1 declarations",
     "held-out array read family restored 4 declarations",
     "held-out box family restored 2 declarations",
+    "held-out relational families restored 97 declarations",
 ]
 
 

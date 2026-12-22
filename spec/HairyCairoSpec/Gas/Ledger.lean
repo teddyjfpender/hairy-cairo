@@ -50,6 +50,17 @@ to contain the starting state. Taking `R` to be the states reached from one entr
 relation condition depend on a property of the run that holds only at reached states (the
 syscall host contract of `Gas.Host` does); taking `R` to be everything recovers the plain
 conditions.
+
+**Credit (a third account).** A layout may also carry a nonnegative *credit*, `cred i V`, a function
+of the state: value prepaid by earlier statements that a later one will draw on. The checker uses
+it for dictionaries: each access prepays the squash of one record, and the squash draws the whole
+prepaid amount (`Gas.Credit`). A branch draws `draw i b vals outs` from the credit (negative: it
+deposits) and has, besides its fee, a cost `dyn i b vals outs` that may depend on the values it
+relates; the two enter the step's condition as one difference, `net`. The bounds are then on the
+counter plus the reserve plus the credit, and `Costed` counts `fee + dyn`. A call hands a callee
+credit of its arguments and takes back that of its results (`CallCredit`); credit that is not
+carried on is dropped, which only lowers the total. A layout without the account (the default)
+has all of these equal to zero.
 -/
 
 namespace HairyCairoSpec.Gas
@@ -78,6 +89,18 @@ structure Layout where
   /-- The variable holding a live gas reserve at each statement (`gas_reserve_create`'s result,
   not yet returned to the counter by `gas_reserve_utilize`); at most one. -/
   res : Nat → Option Nat := fun _ => none
+  /-- Prepaid credit held at a state. -/
+  cred : Nat → Env Value → Int := fun _ _ => 0
+  /-- Prepaid credit among the enclosing function's returned values. -/
+  credOut : Nat → List Value → Int := fun _ _ => 0
+  /-- The cost of branch `b` beyond its fee, on the values it relates. -/
+  dyn : Nat → Nat → List Value → List Value → Int := fun _ _ _ _ => 0
+  /-- The credit branch `b` draws (negative: deposits), on the values it relates. -/
+  draw : Nat → Nat → List Value → List Value → Int := fun _ _ _ _ => 0
+
+/-- The value-dependent cost of a branch less the credit it draws. -/
+def Layout.net (L : Layout) (i b : Nat) (vals outs : List Value) : Int :=
+  L.dyn i b vals outs - L.draw i b vals outs
 
 /-! ## Environment facts -/
 
@@ -273,6 +296,24 @@ theorem Delta.toR {sem : ExecSem} {H : RunContext} {ok : List Value → Prop} {b
   obtain ⟨g', h1, h2⟩ := h vals outs g rel hok at_a (by omega)
   exact ⟨g', h1, by omega⟩
 
+/-- `DeltaR` with a value-dependent net cost `x`, on related values. -/
+def DeltaC (sem : ExecSem) (H : RunContext) (ok : List Value → Prop) (b a o : Nat)
+    (rin rout : Option Nat) (wi wt c : Int) (x : List Value → List Value → Int) : Prop :=
+  ∀ vals outs (g : Felt), (sem H).rel b vals outs → ok vals → vals[a]? = some [g] →
+    (g.val : Int) + cellAt vals rin + wi < 2^64 → ∃ g' : Felt, outs[o]? = some [g'] ∧
+      (g'.val : Int) + cellAt outs rout + wt + c + x vals outs ≤ g.val + cellAt vals rin + wi
+
+/-- A delta without a net cost. -/
+theorem DeltaR.toC {sem : ExecSem} {H : RunContext} {ok : List Value → Prop} {b a o : Nat}
+    {rin rout : Option Nat} {wi wt c : Int} {x : List Value → List Value → Int}
+    (h : DeltaR sem H ok b a o rin rout wi wt c)
+    (zero : ∀ vals outs, (sem H).rel b vals outs → ok vals → x vals outs ≤ 0) :
+    DeltaC sem H ok b a o rin rout wi wt c x := by
+  intro vals outs g rel hok at_a room
+  obtain ⟨g', h1, h2⟩ := h vals outs g rel hok at_a room
+  have := zero vals outs rel hok
+  exact ⟨g', h1, by omega⟩
+
 /-- The reserve after a step that does not move it: none, or the same variable, untouched. -/
 def ResKeep (L : Layout) (i t : Nat) (args xs : List Nat) : Prop :=
   L.res t = none ∨ ∃ r, L.res t = some r ∧ L.res i = some r ∧ r ∉ args ∧ r ∉ xs
@@ -327,25 +368,44 @@ theorem closed_prefix {P : Nat → Option PStmt} {H : RunContext} {i0 : Nat} {V0
 theorem closed_all {P : Nat → Option PStmt} {H : RunContext} : Closed P H (fun _ _ => True) :=
   fun _ _ => trivial
 
+/-- What a branch may rely on: pinned arguments, read at a state of `R`. -/
+def Inputs (L : Layout) (R : Nat → Env Value → Prop) (i : Nat) (args : List Nat)
+    (vals : List Value) : Prop :=
+  ArgsPinned L i args vals ∧ Seen R i args vals
+
+/-- A branch that leaves the counter alone fits the wallet difference. -/
+def Fits (L : Layout) (H : RunContext) (R : Nat → Env Value → Prop) (i : Nat) (sem : ExecSem)
+    (args : List Nat) (b t : Nat) : Prop :=
+  ∀ vals outs, (sem H).rel b vals outs → Inputs L R i args vals →
+    L.fee i b + L.net i b vals outs + L.w t ≤ L.w i
+
+/-- **The credit across a branch**: what is held after it plus what it drew is at most what was
+held before it, and its value-dependent cost is not negative. -/
+def Credits (L : Layout) (H : RunContext) (R : Nat → Env Value → Prop) (i : Nat) (sem : ExecSem)
+    (args : List Nat) (b t : Nat) (xs : List Nat) : Prop :=
+  ∀ V vals outs, R i V → V.get args = some vals → (sem H).rel b vals outs →
+    outs.length = xs.length → 0 ≤ L.dyn i b vals outs ∧
+      L.cred t ((V.drop args).setAll xs outs) + L.draw i b vals outs ≤ L.cred i V
+
 /-- The owner after branch `b` of an invocation of `sem` on `args` with results `xs`. -/
 def Moves (L : Layout) (H : RunContext) (R : Nat → Env Value → Prop) (i : Nat) (sem : ExecSem)
     (args : List Nat) (b t : Nat) (xs : List Nat) : Prop :=
   match L.owner i with
-  | none => L.owner t = none ∧ L.fee i b + L.w t ≤ L.w i ∧ ResKeep L i t args xs
+  | none => L.owner t = none ∧ Fits L H R i sem args b t ∧ ResKeep L i t args xs
   | some x =>
-    (x ∉ args ∧ x ∉ xs ∧ L.owner t = some x ∧ L.fee i b + L.w t ≤ L.w i ∧
+    (x ∉ args ∧ x ∉ xs ∧ L.owner t = some x ∧ Fits L H R i sem args b t ∧
       ResKeep L i t args xs) ∨
     ∃ (a o y : Nat) (rin rout : Option Nat), args[a]? = some x ∧ xs[o]? = some y ∧
       (∀ j : Nat, xs[j]? = some y → j = o) ∧ L.owner t = some y ∧ ResIn L i args rin ∧
       ResOut L i t args xs rin rout ∧
-      DeltaR sem H (fun vals => ArgsPinned L i args vals ∧ Seen R i args vals) b a o rin rout
-        (L.w i) (L.w t) (L.fee i b)
+      DeltaC sem H (Inputs L R i args) b a o rin rout (L.w i) (L.w t) (L.fee i b) (L.net i b)
 
 /-- One branch of an invocation. -/
 def InvokeOk (L : Layout) (H : RunContext) (R : Nat → Env Value → Prop) (i : Nat) (sem : ExecSem)
     (args : List Nat) (b t : Nat) (xs : List Nat) : Prop :=
-  L.dom t ∧ 0 ≤ L.fee i b ∧ 0 ≤ L.w t ∧ L.retPos t = L.retPos i ∧ Moves L H R i sem args b t xs ∧
-    PinsOk L H i sem args b t xs
+  L.dom t ∧ 0 ≤ L.fee i b ∧ 0 ≤ L.w t ∧ L.retPos t = L.retPos i ∧ L.credOut t = L.credOut i ∧
+    Moves L H R i sem args b t xs ∧
+    PinsOk L H i sem args b t xs ∧ Credits L H R i sem args b t xs
 
 /-- The owner across a call. -/
 def Passes (L : Layout) (i e : Nat) (ps args xs : List Nat) : Prop :=
@@ -364,12 +424,22 @@ def CallPins (L : Layout) (i e : Nat) (ps args xs : List Nat) : Prop :=
     args[a]? = some x ∧ x ∈ L.pin i) ∧
   (∀ y ∈ L.pin (i + 1), y ∈ L.pin i ∧ y ∉ args ∧ y ∉ xs)
 
+/-- **The credit across a call.** A part `k` of the credit held stays with the caller; what the
+callee's parameters hold comes out of the rest, and after the call the caller holds at most `k` and
+what the callee returned. -/
+def CallCredit (L : Layout) (R : Nat → Env Value → Prop) (i e : Nat) (ps args xs : List Nat) :
+    Prop :=
+  ∀ V vals, R i V → V.get args = some vals → ∃ k : Int, 0 ≤ k ∧
+    L.cred e (Env.ofList ps vals) + k ≤ L.cred i V ∧
+    ∀ rets : List Value, rets.length = xs.length →
+      L.cred (i + 1) ((V.drop args).setAll xs rets) ≤ k + L.credOut e rets
+
 /-- A call statement. -/
-def CallOk (L : Layout) (i e : Nat) (ps args xs : List Nat) : Prop :=
+def CallOk (L : Layout) (R : Nat → Env Value → Prop) (i e : Nat) (ps args xs : List Nat) : Prop :=
   L.dom e ∧ L.dom (i + 1) ∧ 0 ≤ L.fee i 0 ∧ 0 ≤ L.w e ∧ 0 ≤ L.w (i + 1) ∧
     L.retPos (i + 1) = L.retPos i ∧ L.w e + L.fee i 0 + L.w (i + 1) ≤ L.w i ∧
     Passes L i e ps args xs ∧ CallPins L i e ps args xs ∧ L.res e = none ∧
-    ResKeep L i (i + 1) args xs
+    ResKeep L i (i + 1) args xs ∧ L.credOut (i + 1) = L.credOut i ∧ CallCredit L R i e ps args xs
 
 /-- A return statement. -/
 def RetOk (L : Layout) (i : Nat) (args : List Nat) : Prop :=
@@ -380,18 +450,23 @@ def RetOk (L : Layout) (i : Nat) (args : List Nat) : Prop :=
 /-- The local conditions, at every statement of the domain, in run context `H`, with
 counter-moving relations constrained on inputs read at states of `R`. -/
 structure Sound (L : Layout) (H : RunContext) (R : Nat → Env Value → Prop) : Prop where
+  /-- Credit is never negative. -/
+  credit : ∀ i V, 0 ≤ L.cred i V
   /-- Every branch of every invocation. -/
   invoke : ∀ {i sem args brs}, L.dom i → L.P i = some (.invoke sem args brs) →
     ∀ {b t xs}, brs[b]? = some (t, xs) → InvokeOk L H R i sem args b t xs
   /-- Every call. -/
-  call : ∀ {i e ps args xs}, L.dom i → L.P i = some (.call e ps args xs) → CallOk L i e ps args xs
+  call : ∀ {i e ps args xs}, L.dom i → L.P i = some (.call e ps args xs) → CallOk L R i e ps args xs
   /-- Every return. -/
   ret : ∀ {i args}, L.dom i → L.P i = some (.ret args) → RetOk L i args
+  /-- Every return returns no more credit than was held. -/
+  retCredit : ∀ {i args}, L.dom i → L.P i = some (.ret args) → ∀ V vs, R i V →
+    V.get args = some vs → L.credOut i vs ≤ L.cred i V
 
 /-! ## Executions with their modelled cost -/
 
-/-- `Returns` with the modelled cost of the execution as an index: the sum of the fees of the
-branches taken, the callees' costs included. -/
+/-- `Returns` with the modelled cost of the execution as an index: the sum of the fees and
+value-dependent costs of the branches taken, the callees' costs included. -/
 inductive Costed (L : Layout) (H : RunContext) : Nat → Env Value → List Value → Int → Prop where
   /-- `return(args)`. -/
   | ret {i : Nat} {V : Env Value} {args : List Nat} {vs : List Value} :
@@ -402,7 +477,8 @@ inductive Costed (L : Layout) (H : RunContext) : Nat → Env Value → List Valu
       {xs : List Nat} {vs : List Value} {s : Int} :
       L.P i = some (.invoke sem args brs) → V.get args = some vals → (sem H).pre vals →
       (sem H).rel b vals outs → brs[b]? = some (t, xs) → outs.length = xs.length →
-      Costed L H t ((V.drop args).setAll xs outs) vs s → Costed L H i V vs (L.fee i b + s)
+      Costed L H t ((V.drop args).setAll xs outs) vs s →
+      Costed L H i V vs (L.fee i b + L.dyn i b vals outs + s)
   /-- A call that returns, then the rest of the caller. -/
   | call {i : Nat} {V : Env Value} {entry : Nat} {ps args xs : List Nat} {vals rets : List Value}
       {vs : List Value} {sc s : Int} :
@@ -536,20 +612,29 @@ theorem Sound.step (S : Sound L H R) {i : Nat} {V : Env Value} {sem : ExecSem} {
     {brs : List (Nat × List Nat)} {b : Nat} {vals outs : List Value} {t : Nat} {xs : List Nat}
     (dom : L.dom i) (hp : L.P i = some (.invoke sem args brs)) (hv : V.get args = some vals)
     (rel : (sem H).rel b vals outs) (br : brs[b]? = some (t, xs)) (len : outs.length = xs.length)
-    {g : Int} (lv : level L i V = some g) (room : g + resVal L i V + L.w i < 2^64)
+    {g : Int} (lv : level L i V = some g) (room : g + resVal L i V + L.cred i V + L.w i < 2^64)
     (pins : PinsHold L i V) (rch : R i V) :
-    L.dom t ∧ 0 ≤ L.fee i b ∧ 0 ≤ L.w t ∧ L.retPos t = L.retPos i ∧
+    L.dom t ∧ 0 ≤ L.fee i b + L.dyn i b vals outs ∧ 0 ≤ L.w t ∧ L.retPos t = L.retPos i ∧
+      L.credOut t = L.credOut i ∧
       (L.owner t = none ↔ L.owner i = none) ∧ PinsHold L t ((V.drop args).setAll xs outs) ∧
       ∃ g', level L t ((V.drop args).setAll xs outs) = some g' ∧ 0 ≤ g' ∧
-        g' + resVal L t ((V.drop args).setAll xs outs) + L.w t + L.fee i b ≤
-          g + resVal L i V + L.w i := by
-  obtain ⟨dt, fee, wt, rp, mv, pk⟩ := S.invoke dom hp br
-  refine ⟨dt, fee, wt, rp, ?_⟩
+        g' + resVal L t ((V.drop args).setAll xs outs) +
+            L.cred t ((V.drop args).setAll xs outs) + L.w t +
+            (L.fee i b + L.dyn i b vals outs) ≤
+          g + resVal L i V + L.cred i V + L.w i := by
+  obtain ⟨dt, fee, wt, rp, co, mv, pk, cr⟩ := S.invoke dom hp br
+  obtain ⟨dy, cr⟩ := cr V vals outs rch hv rel len
+  have cn := S.credit i V
+  refine ⟨dt, by omega, wt, rp, co, ?_⟩
+  have inputs : Inputs L R i args vals := ⟨argsPinned_of pins hv, V, rch, hv⟩
   have pins' := pins_step pk hv rel len pins
   suffices h : (L.owner t = none ↔ L.owner i = none) ∧
       ∃ g', level L t ((V.drop args).setAll xs outs) = some g' ∧ 0 ≤ g' ∧
-        g' + resVal L t ((V.drop args).setAll xs outs) + L.w t + L.fee i b ≤
-          g + resVal L i V + L.w i from ⟨h.1, pins', h.2⟩
+        g' + resVal L t ((V.drop args).setAll xs outs) + L.w t + L.fee i b +
+            L.net i b vals outs ≤ g + resVal L i V + L.w i by
+    obtain ⟨same, g', lt, pos, le⟩ := h
+    unfold Layout.net at le
+    exact ⟨same, pins', g', lt, pos, by omega⟩
   unfold Moves at mv
   revert lv mv
   cases ho : L.owner i with
@@ -558,12 +643,14 @@ theorem Sound.step (S : Sound L H R) {i : Nat} {V : Env Value} {sem : ExecSem} {
     simp only [level, ho, Option.some.injEq] at lv
     subst lv
     have := resKeep_le (V := V) (outs := outs) mv.2.2
+    have := mv.2.1 vals outs rel inputs
     refine ⟨by simp [mv.1], 0, by simp [level, mv.1], Int.le_refl _, by omega⟩
   | some x =>
     intro lv mv
     rcases mv with ⟨na, nx, ht, ok, keep⟩ |
         ⟨a, o, y, rin, rout, at_a, at_o, only, ht, hin, hout, delta⟩
     · have := resKeep_le (V := V) (outs := outs) keep
+      have := ok vals outs rel inputs
       refine ⟨by simp [ht], g, ?_, ?_, by omega⟩
       · rw [level_silent ho ht na nx, lv]
       · simp only [level, ho] at lv
@@ -580,7 +667,7 @@ theorem Sound.step (S : Sound L H R) {i : Nat} {V : Env Value} {sem : ExecSem} {
         cases hx'
         have le := resIn_le hv hin
         have flow := resFlow hv len hin hout
-        obtain ⟨g', ho', bound⟩ := delta vals outs cell rel ⟨argsPinned_of pins hv, V, rch, hv⟩ hva
+        obtain ⟨g', ho', bound⟩ := delta vals outs cell rel inputs hva
           (by omega)
         refine ⟨g'.val, ?_, by omega, by omega⟩
         simp only [level, ht, find?_moved at_o only len, ho']
@@ -658,19 +745,21 @@ theorem outLevel_congr {i j : Nat} {vs : List Value} (rp : L.retPos j = L.retPos
 /-! ## Composition -/
 
 /-- **Ledger for returning executions.** From a state of the domain at level `g` with live
-reserve `resVal` and `g + resVal + w(i) < 2^64`, every execution that returns, with modelled
+reserve `resVal` and `g + resVal + cred + w(i) < 2^64`, every execution that returns, with modelled
 cost `s`, returns a counter `out` with `out + s ≤ g + resVal + w(i)`, and `0 ≤ s`. -/
 theorem Sound.costed (S : Sound L H R) (cl : Closed L.P H R) {i : Nat} {V : Env Value}
     {vs : List Value} {s : Int}
     (h : Costed L H i V vs s) (dom : L.dom i) {g : Int} (lv : level L i V = some g)
-    (room : g + resVal L i V + L.w i < 2^64) (wi : 0 ≤ L.w i) (pins : PinsHold L i V)
+    (room : g + resVal L i V + L.cred i V + L.w i < 2^64) (wi : 0 ≤ L.w i) (pins : PinsHold L i V)
     (rch : R i V) :
-    0 ≤ s ∧ ∃ out, outLevel L i vs = some out ∧ 0 ≤ out ∧ out + s ≤ g + resVal L i V + L.w i := by
+    0 ≤ s ∧ ∃ out, outLevel L i vs = some out ∧ 0 ≤ out ∧
+      out + L.credOut i vs + s ≤ g + resVal L i V + L.cred i V + L.w i := by
   induction h generalizing g with
   | @ret i V args vs hp hv =>
     have rk := S.ret dom hp
     unfold RetOk at rk
     have := resVal_nonneg (L := L) (i := i) (V := V)
+    have := S.retCredit dom hp V vs rch hv
     refine ⟨Int.le_refl _, g, ?_, level_nonneg lv, by omega⟩
     cases ho : L.owner i with
     | none =>
@@ -686,15 +775,18 @@ theorem Sound.costed (S : Sound L H R) (cl : Closed L.P H R) {i : Nat} {V : Env 
       cases hc
       simp [outLevel, ho, hro, hvo]
   | @invoke i V sem args brs b vals outs t xs vs s hp hv pre rel br len _ ih =>
-    obtain ⟨dt, fee, wt, rp, same, pt, g', lt, _, bound⟩ :=
+    obtain ⟨dt, fee, wt, rp, co, same, pt, g', lt, _, bound⟩ :=
       S.step dom hp hv rel br len lv room pins rch
     have := resVal_nonneg (L := L) (i := t) (V := (V.drop args).setAll xs outs)
     obtain ⟨sp, out, ol, opos, ob⟩ :=
       ih dt lt (by omega) wt pt (cl rch (Prefix.step hp hv pre rel br len))
+    rw [co] at ob
     refine ⟨by omega, out, ?_, opos, by omega⟩
     rw [← outLevel_congr rp same, ol]
   | @call i V e ps args xs vals rets vs sc s hp hv cc len _ ihc ihr =>
-    obtain ⟨de, dn, fee, we, wn, rp, cost, pass, cp, rese, keep⟩ := S.call dom hp
+    obtain ⟨de, dn, fee, we, wn, rp, cost, pass, cp, rese, keep, co, cc'⟩ := S.call dom hp
+    obtain ⟨k, k0, enter, after⟩ := cc' V vals rch hv
+    have after := after rets len
     obtain ⟨ge, le, gepos, gele⟩ := level_enter pass hv lv
     have gpos : 0 ≤ g := by
       revert lv; unfold level; split
@@ -706,7 +798,8 @@ theorem Sound.costed (S : Sound L H R) (cl : Closed L.P H R) {i : Nat} {V : Env 
       ihc de le (by omega) we (pins_enter cp hv pins) (cl rch (.callIn hp hv .here))
     rw [r0] at ocb
     obtain ⟨same, g', ln, gpos', which⟩ := level_return pass len lv olc
-    have g'b : g' + sc ≤ g + L.w e := by
+    have ce := S.credit e (Env.ofList ps vals)
+    have g'b : g' + L.credOut e rets + sc ≤ g + L.cred e (Env.ofList ps vals) + L.w e := by
       by_cases hn : L.owner e = none
       · rw [which.1 hn]
         have : outc = 0 := by simp [outLevel, hn] at olc; omega
@@ -717,6 +810,7 @@ theorem Sound.costed (S : Sound L H R) (cl : Closed L.P H R) {i : Nat} {V : Env 
     have rn := resVal_nonneg (L := L) (i := i + 1) (V := (V.drop args).setAll xs rets)
     obtain ⟨sp, out, ol, opos, ob⟩ := ihr dn ln (by omega) wn (pins_return cp pins)
       (cl rch (.callRet hp hv cc.returns len .here))
+    rw [co] at ob
     refine ⟨by omega, out, ?_, opos, by omega⟩
     rw [← outLevel_congr rp same, ol]
 
@@ -726,10 +820,11 @@ and has a level `g'` with `g' + resVal' + w(j) ≤ g + resVal + w(i)`. This cove
 panic or never return. -/
 theorem Sound.reach (S : Sound L H R) (cl : Closed L.P H R) {i j : Nat} {V W : Env Value}
     (h : Prefix L.P H i V j W)
-    (dom : L.dom i) {g : Int} (lv : level L i V = some g) (room : g + resVal L i V + L.w i < 2^64)
+    (dom : L.dom i) {g : Int} (lv : level L i V = some g) (room : g + resVal L i V + L.cred i V + L.w i < 2^64)
     (wi : 0 ≤ L.w i) (pins : PinsHold L i V) (rch : R i V) :
     L.dom j ∧ 0 ≤ L.w j ∧ PinsHold L j W ∧
-      ∃ g', level L j W = some g' ∧ 0 ≤ g' ∧ g' + resVal L j W + L.w j ≤ g + resVal L i V + L.w i := by
+      ∃ g', level L j W = some g' ∧ 0 ≤ g' ∧
+        g' + resVal L j W + L.cred j W + L.w j ≤ g + resVal L i V + L.cred i V + L.w i := by
   have gpos : ∀ {k U} {g : Int}, level L k U = some g → 0 ≤ g := by
     intro k U g lv
     revert lv; unfold level; split
@@ -738,14 +833,15 @@ theorem Sound.reach (S : Sound L H R) (cl : Closed L.P H R) {i j : Nat} {V W : E
   induction h generalizing g with
   | here => exact ⟨dom, wi, pins, g, lv, gpos lv, Int.le_refl _⟩
   | @invoke i V sem args brs b vals outs t xs j W hp hv pre rel br len _ ih =>
-    obtain ⟨dt, fee, wt, _, _, pt, g', lt, _, bound⟩ :=
+    obtain ⟨dt, fee, wt, _, _, _, pt, g', lt, _, bound⟩ :=
       S.step dom hp hv rel br len lv room pins rch
     have := resVal_nonneg (L := L) (i := t) (V := (V.drop args).setAll xs outs)
     obtain ⟨dj, wj, pj, g'', lj, gp, b⟩ :=
       ih dt lt (by omega) wt pt (cl rch (Prefix.step hp hv pre rel br len))
     exact ⟨dj, wj, pj, g'', lj, gp, by omega⟩
   | @callIn i V e ps args xs vals j W hp hv _ ih =>
-    obtain ⟨de, _, fee, we, wn, _, cost, pass, cp, rese, _⟩ := S.call dom hp
+    obtain ⟨de, _, fee, we, wn, _, cost, pass, cp, rese, _, _, cc'⟩ := S.call dom hp
+    obtain ⟨k, k0, enter, -⟩ := cc' V vals rch hv
     obtain ⟨ge, le, gepos, gele⟩ := level_enter pass hv lv
     have r0 : resVal L e (Env.ofList ps vals) = 0 := resVal_none rese
     have ri := resVal_nonneg (L := L) (i := i) (V := V)
@@ -753,7 +849,9 @@ theorem Sound.reach (S : Sound L H R) (cl : Closed L.P H R) {i j : Nat} {V W : E
       ih de le (by omega) we (pins_enter cp hv pins) (cl rch (.callIn hp hv .here))
     exact ⟨dj, wj, pj, g'', lj, gp, by omega⟩
   | @callRet i V e ps args xs vals rets j W hp hv ret len _ ih =>
-    obtain ⟨de, dn, fee, we, wn, _, cost, pass, cp, rese, keep⟩ := S.call dom hp
+    obtain ⟨de, dn, fee, we, wn, _, cost, pass, cp, rese, keep, _, cc'⟩ := S.call dom hp
+    obtain ⟨k, k0, enter, after⟩ := cc' V vals rch hv
+    have after := after rets len
     obtain ⟨ge, le, gepos, gele⟩ := level_enter pass hv lv
     have r0 : resVal L e (Env.ofList ps vals) = 0 := resVal_none rese
     have ri := resVal_nonneg (L := L) (i := i) (V := V)
@@ -762,7 +860,8 @@ theorem Sound.reach (S : Sound L H R) (cl : Closed L.P H R) {i j : Nat} {V W : E
       S.costed cl c de le (by omega) we (pins_enter cp hv pins) (cl rch (.callIn hp hv .here))
     rw [r0] at ocb
     obtain ⟨_, g', ln, gpos', which⟩ := level_return pass len lv olc
-    have g'b : g' + sc ≤ g + L.w e := by
+    have ce := S.credit e (Env.ofList ps vals)
+    have g'b : g' + L.credOut e rets + sc ≤ g + L.cred e (Env.ofList ps vals) + L.w e := by
       by_cases hn : L.owner e = none
       · rw [which.1 hn]
         have : outc = 0 := by simp [outLevel, hn] at olc; omega
@@ -780,10 +879,11 @@ counter plus the entry reserve plus the entry wallet. -/
 theorem Sound.returns (S : Sound L H R) (cl : Closed L.P H R) {i : Nat} {V : Env Value}
     {vs : List Value}
     (h : Returns L.P H i V vs) (dom : L.dom i) {g : Int} (lv : level L i V = some g)
-    (room : g + resVal L i V + L.w i < 2^64) (wi : 0 ≤ L.w i) (pins : PinsHold L i V)
+    (room : g + resVal L i V + L.cred i V + L.w i < 2^64) (wi : 0 ≤ L.w i) (pins : PinsHold L i V)
     (rch : R i V) :
     ∃ s, Costed L H i V vs s ∧ 0 ≤ s ∧
-      ∃ out, outLevel L i vs = some out ∧ 0 ≤ out ∧ out + s ≤ g + resVal L i V + L.w i := by
+      ∃ out, outLevel L i vs = some out ∧ 0 ≤ out ∧
+      out + L.credOut i vs + s ≤ g + resVal L i V + L.cred i V + L.w i := by
   obtain ⟨s, c⟩ := Costed.of_returns h
   exact ⟨s, c, S.costed cl c dom lv room wi pins rch⟩
 

@@ -58,6 +58,11 @@ private def exercise (p : V1.Sierra) (d : V1.Decl) (s : Signature) (x y : Int) :
   require s!"{tag} wrong branch" (!check version p d ctx xs ⟨1, a.outputs⟩)
   require s!"{tag} wrong integer" (!check version p d ctx xs ⟨0, [[Felt.ofInt (z+1)]]⟩)
 
+/-- Integer intervals with a one-cell domain, stated independently of the registry. -/
+private def typable (i : Interval) : Bool :=
+  (i.lo == 0 && 0 ≤ i.hi && i.hi < 2^128) || (0 < i.lo && i.lo ≤ i.hi && i.hi < PRIME) ||
+    (-(PRIME : Int) < i.lo && i.lo ≤ i.hi && i.hi ≤ 0) || (-(2^127) ≤ i.lo && i.lo < 0 && 0 < i.hi && i.hi < 2^127)
+
 private def resolved (p : V1.Sierra) (d : V1.Decl) : IO Signature := do
   let some s := resolve p d ctx | throw (failure s!"missing direct declaration {d.generic}")
   require "wrong generic ID" (d.generic == name s.rule.op)
@@ -65,18 +70,20 @@ private def resolved (p : V1.Sierra) (d : V1.Decl) : IO Signature := do
   let r := s.rule.right
   let direct := [s.left, s.right].all fun id =>
     (p.types.lookup id).any fun t => t.generic == "BoundedInt"
-  let carries := direct && d.generic == "bounded_int_add" && l.lo == 0 && r.lo == 0 &&
-    0 < l.hi && 0 < r.hi && l.hi + r.hi < 2^128
-  let increment := direct && d.generic == "bounded_int_add" && l.lo == 0 && 0 < l.hi &&
-    r.lo == 1 && r.hi == 1 && l.hi + 1 < 2^128
+  -- An operation is typed exactly when all three intervals have a cell domain.
+  let some out := p.types.lookup s.result | throw (failure "missing result type")
+  let some [a, b] := out.args.mapM V1.valueArg | throw (failure "malformed result type")
+  let supported := [l, r, ⟨a, b⟩].all typable
+  let sums := direct && d.generic == "bounded_int_add" && supported
   let decrement := direct && d.generic == "bounded_int_sub" && l.lo == 1 && l.hi == 65535 &&
     r.lo == 1 && r.hi == 1
   let negation := direct && d.generic == "bounded_int_mul" && r.lo == -1 && r.hi == -1 &&
     ([(1-2^7,2^7-1),(-2^7,-1),(0,2^7),(0,2^7-2),(1-2^63,2^63-1),(-2^127,-1),(0,2^127)] :
       List (Int × Int)).contains (l.lo,l.hi)
   let typed := (V1.Automatic.ruleFor p d (impl s.rule.op)).isSome
-  require "automatic addition, decrement and exact signed negation subset" (automatic p d s.rule == typed &&
-    typed == (carries || increment || decrement || negation))
+  require s!"interval rule for {d.generic} {l.lo}, {l.hi}, {r.lo}, {r.hi}" (typed == supported)
+  require "addition, decrement and exact signed negation subset"
+    (automatic p d s.rule == (sums || decrement || negation))
   return s
 
 private def points (i : Interval) : List Int :=

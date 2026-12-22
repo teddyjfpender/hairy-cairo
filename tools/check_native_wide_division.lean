@@ -109,9 +109,10 @@ private def controls (p : V1.Sierra) (md : Meta) (mul caller : SFunc) : IO Unit 
   for ty in [pair,quad,token] do
     let child := {mul with params := mul.params.modify 3 (fun x => (x.1,ty))}
     let q := {p with funcs := p.funcs.set 0 child}
-    require (!AutomaticOutcome.entryValid q md caller && (AutomaticOutcome.post q child).isNone)
+    require (!AutomaticOutcome.entryValid q md caller && !AutomaticOutcome.entryValid q md child)
       "unverified divisor parameter"
-  require ((AutomaticOutcome.post p {caller with params := caller.params ++ [(1,pair)]}).isNone)
+  -- `post` reads only the return signature. The body refuses the extra value.
+  require (!AutomaticOutcome.entryValid p md {caller with params := caller.params ++ [(1,pair)]})
     "extra caller parameter"
   -- Every statement is reachable in the checker's all-branches analysis.
   for i in [:p.stmts.size] do

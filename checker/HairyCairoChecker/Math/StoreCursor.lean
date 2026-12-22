@@ -115,11 +115,15 @@ def resolve (p : V1.Sierra) (d : V1.Decl) (ctx : ImplCtx) {site : Option Site}
       Placed p d ctx b.site b.checked.val q ∧ Provenance b q
   then return ⟨q, h⟩ else none
 
+/-- Receipt-bound rules version. The declaration-only stack rule keeps
+`hc-math/store/v1`, so the two kinds of evidence stay apart in every report. -/
+def version := "hc-math/cursor-store/v1"
+
 /-- Nominal and value-level assertion, with the exact replacement,
 write, branch and register transition. The caller supplies natural operands. -/
 def check (rules : String) (q : Instance) (b d : Nat) (xs : List (Math.Store.Packet Felt))
     (out : Math.Store.Effect Felt) (v w : Registers) (n : Nat) : Bool :=
-  decide (rules = Math.Store.version ∧ q.kind ∈ names ∧ Fits q.access ∧ Admitted q.access b d ∧
+  decide (rules = version ∧ q.kind ∈ names ∧ Fits q.access ∧ Admitted q.access b d ∧
     xs = [(q.ty,[Felt.ofNat' (b+d)])] ∧
     Math.Store.run ⟨q.ty,1,true,false⟩ xs = some out ∧
     (w.pc,w.ap,w.fp,n) = (v.pc + width q.access,v.ap+1,v.fp,1))
@@ -129,7 +133,7 @@ variable {p : V1.Sierra} {d : V1.Decl} {ctx : ImplCtx} {s : Site} {r : Report} {
 theorem check_iff {rules : String} {b delta n : Nat} {xs : List (Math.Store.Packet Felt)}
     {out : Math.Store.Effect Felt} {v w : Registers} :
     check rules q b delta xs out v w n ↔
-      rules = Math.Store.version ∧ q.kind ∈ names ∧ Fits q.access ∧ Admitted q.access b delta ∧
+      rules = version ∧ q.kind ∈ names ∧ Fits q.access ∧ Admitted q.access b delta ∧
       xs = [(q.ty,[Felt.ofNat' (b+delta)])] ∧ out = MathStore.answer q.ty [Felt.ofNat' (b+delta)] ∧
       w.pc = v.pc + width q.access ∧ w.ap = v.ap+1 ∧ w.fp = v.fp ∧ n = 1 := by
   simp only [check, decide_eq_true_eq, Prod.mk.injEq]
@@ -196,7 +200,7 @@ def Evidence (p : V1.Sierra) (d : V1.Decl) (ctx : ImplCtx) {site : Option Site}
         ∀ branch ys, (Impl.storeTemp.sem R).rel branch [[x]] ys ↔
           branch = e.branch ∧ ys = e.outputs.map Prod.snd) ∧
       Realized q.ty q.access b delta ∧
-      check Math.Store.version q b delta [(q.ty,[x])] e start (finish q.access) 1
+      check version q b delta [(q.ty,[x])] e start (finish q.access) 1
 
 theorem complete {site : Option Site} {receipt : LocalStore.Bound p site}
     (h : Declared p d q ∧ Live p receipt.site receipt.checked.val q ∧
@@ -232,7 +236,7 @@ theorem all_exits {site : Option Site} {receipt : LocalStore.Bound p site} {mem 
     (exit : ¬ InRange v.pc (fragment q.access).size w.pc) :
     x.val = b+delta ∧ mem v.ap = some x ∧
       MathStore.Corresponds (fragment q.access) mem v w n [x] (MathStore.answer q.ty [x]) ∧
-      check Math.Store.version q b delta [(q.ty,[x])] (MathStore.answer q.ty [x]) v w n := by
+      check version q b delta [(q.ty,[x])] (MathStore.answer q.ty [x]) v w n := by
   have equal := Option.some.inj (pre.inputs.symm.trans (evaluate legal reads))
   simp only [List.cons.injEq] at equal
   have fit := ev.2.2.1.1

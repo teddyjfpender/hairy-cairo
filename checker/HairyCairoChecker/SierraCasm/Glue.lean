@@ -220,11 +220,16 @@ structure Report where
   kernel : Bool := false
   /-- Exact sites in reverse visitation order, preserving multiple uses at one PC. -/
   reversedUses : ScopeUses := []
-  /-- Whether the kernel's range-check segment check (`rcSegmentB`, `Kernel.lean`) passed: the
-  per-site `range_check` premises are then discharged by `V1.check_rc` from the AIR range-check
-  builtin contract (`V1.RcAir`). The glue never sets it; only `check` does, for a complete
-  certificate. -/
-  rcSegment : Bool := false
+  /-- The kernel's range-check segment check (`rcSegmentB`, `Kernel.lean`), evaluated on first use
+  and then kept: most callers never read the verdict (`Report.rcSegment`). The glue never sets
+  it; only `check` does, for a complete certificate. -/
+  rcSegmentCheck : Thunk Bool := Thunk.pure false
+
+/-- Whether the kernel's range-check segment check passed: the per-site `range_check` premises are
+then discharged by `V1.check_rc` from the AIR range-check builtin contract (`V1.RcAir`). It equals
+`rcSegmentB` on the kernel's annotation for every complete acceptance (`check_rcSegment`), whether
+or not anything has evaluated it. -/
+def Report.rcSegment (r : Report) : Bool := r.rcSegmentCheck.get
 
 /-- Attach an obligation at the current Sierra statement, regardless of
 whether its PC is shared with other statements. -/
@@ -240,6 +245,11 @@ per-site range-check premise from the AIR builtin contract. `uses` itself stays 
 indexed premise list the kernel reconstructs (`check_obligations`). -/
 def Report.openUses (r : Report) : ScopeUses :=
   if r.rcSegment then r.uses.filter (·.2 != .range_check) else r.uses
+
+/-- Whether the program calls the runner's `ret` in the word right after the bytecode: some
+invocation has a `runtime_return` premise. The range-check segment check then follows those calls
+relying on that word, and `V1.check_rc` asks for it as a separate premise (`V1.RcTail`). -/
+def Report.rcTail (r : Report) : Bool := r.uses.any (·.2 == .runtime_return)
 
 /-- Aggregate receipt retained for clients of the original backend. -/
 def Report.scopes (r : Report) : List (String × Nat) := ScopeUses.summary r.uses
@@ -951,7 +961,7 @@ def checkGlue (p : Sierra) (c : Casm) (cert : Cert) (md : Meta := {}) : Except S
               report := report.record i .runtime_return
           if let some scope := ProofScope.classify impl then
             report := report.record i scope
-          if comp.rcUses > 0 then
+          if comp.rcUses.upper > 0 then
             report := report.record i .range_check
       -- Layout: fallthrough is adjacent; certified code fills the statement.
       unless next == cs.pc + size do

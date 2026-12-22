@@ -48,17 +48,60 @@ def check_lir(version, lir, backend, functions, statements):
     require(encoded(lir) == encoded(expected), "placement differs from metered target")
 
 
+# The checker derives the exactness label from the accepted policy, together with
+# the theorem that proves it for every declared function. `returns` names the
+# policy; `exactness` is the strength of the resulting typing contract.
+DETERMINISTIC = "deterministic"
+UP_TO_ALLOCATION = "exact-up-to-allocation"
+EXACTNESS = {
+    "unique-raw": (DETERMINISTIC, "HairyCairoChecker.V1.Semantic.Accepted.deterministic_returns"),
+    "exact-family": (UP_TO_ALLOCATION, "HairyCairoChecker.V1.Semantic.Accepted.returns_up_to_allocation"),
+}
+
+
+def exactness(receipt):
+    """Read the checker's own exactness field. Refuse a missing, unknown or mismatched value."""
+    require(isinstance(receipt, dict) and "refusal" not in receipt, "no semantic receipt")
+    require("exactness" in receipt and "exactness_theorem" in receipt, "receipt has no exactness field")
+    label = receipt["exactness"]
+    require(isinstance(label, str) and label in {value for value, _ in EXACTNESS.values()},
+            f"unknown exactness {label!r}")
+    mode = receipt.get("returns")
+    require(isinstance(mode, str) and mode in EXACTNESS, f"unknown return policy {mode!r}")
+    require((label, receipt["exactness_theorem"]) == EXACTNESS[mode],
+            f"exactness {label} does not match the {mode} proof")
+    return label
+
+
 def contract(version, mode, backend, functions, statements, lir=None):
     result = dict(format="hc-check/semantic/v1", upstream="cairo-lang-" + version, backend=backend,
                   scope="all-functions", functions=functions, statements=statements, returns=mode,
                   theorem="HairyCairoChecker.V1.Semantic.Accepted.sound",
                   casm="conditional-on-Automatic.Run", machine_existence=False,
                   source_preservation=False, production=False, route="sierra")
+    result["exactness"], result["exactness_theorem"] = EXACTNESS[mode]
     if lir is not None:
         result.update(route="lir-sierra", lir_sha256=lir["lir_sha256"],
                       lir_certificate_sha256=lir["certificate_sha256"],
                       composition="HairyCairoChecker.V1.Semantic.Accepted.placed")
     return result
+
+
+# Programs whose result types come from the declarations alone. Functions and
+# statements on each route. No case here has a hand-written profile: its
+# execution evidence is one run per entry, constructed from the artifacts.
+STRUCTURAL = {
+    "amm_swap": {"reference": (14, 653), "native": (14, 651)},
+    "closures": {"reference": (8, 253), "native": (8, 239)},
+    "felt_div": {"reference": (6, 110), "native": (6, 110)},
+    "loop_break": {"reference": (12, 448), "native": (12, 448)},
+    "loop_sum": {"reference": (8, 188), "native": (8, 188)},
+    "mutual_recursion": {"reference": (9, 251), "native": (9, 251)},
+    "recursion_fib": {"reference": (5, 156), "native": (5, 156)},
+    "u16_math": {"reference": (7, 146), "native": (7, 146)},
+    "u256_divmod": {"reference": (7, 148), "native": (7, 148)},
+    "u256_inv_mod": {"reference": (8, 297), "native": (5, 273)},
+}
 
 
 def policy(case, route, typed, outcomes):
@@ -68,15 +111,29 @@ def policy(case, route, typed, outcomes):
         return "exact-family"
     if case in typed:
         return "unique-raw"
-    if case in outcomes:
+    if case in outcomes or case in STRUCTURAL:
         return "exact-family"
     return None
+
+
+def independent(version, name, route, result, backend, functions, statements, lir):
+    """Check that a guarded proof did not supply the row's unguarded semantic decision.
+
+    A structural program must carry its own complete receipt for this exact artifact. Any
+    other program must still be refused.
+    """
+    if name not in STRUCTURAL:
+        return isinstance(result, dict) and set(result) == {"refusal"}
+    if STRUCTURAL[name][route] != (functions, statements):
+        return False
+    return encoded(result) == encoded(contract(version, "exact-family", backend, functions, statements, lir))
 
 
 def verify(version, rows, typed, outcomes, paired):
     """Recompute every positive claim and the combined denominator."""
     routes = ("reference", "native") if paired else ("reference",)
-    require(not set(typed).intersection(outcomes), "ambiguous semantic policies")
+    require(not set(typed).intersection(outcomes) and not set(STRUCTURAL).intersection([*typed, *outcomes]),
+            "ambiguous semantic policies")
     require(len({r["case"] for r in rows}) == len(rows), "repeated semantic case")
     artifacts, obligations = [], []
     counts = {route: Counter(programs=0, functions=0, statements=0, unproved=0,
@@ -121,9 +178,11 @@ def verify(version, rows, typed, outcomes, paired):
                             f"{tag}: inconsistent deterministic refusal")
                 metrics["unproved"] += 1
                 continue
+            require(name not in STRUCTURAL or STRUCTURAL[name][route] == (functions, statements),
+                    f"{tag}: changed structural scope {(functions, statements)}")
             expected = contract(version, mode, backend, functions, statements, lir)
             require(encoded(result) == encoded(expected), f"{tag}: missing or invalid semantic receipt")
-            metrics["deterministic" if mode == "unique-raw" else "families"] += 1
+            metrics["deterministic" if exactness(result) == DETERMINISTIC else "families"] += 1
             metrics.update(proved_functions=functions, proved_statements=statements)
     if paired:
         native = counts["native"]

@@ -3,7 +3,7 @@
 Only the pinned Stone subset is supported. No hint text is executable.
 """
 import json
-from math import isqrt
+from math import gcd, isqrt
 from pathlib import Path
 import re
 
@@ -12,6 +12,10 @@ from stone_image import Stone, require, RET, P
 RC = 4096
 ALLOC = 5120
 K = 2**128
+
+
+class Oversized(ValueError):
+    """The run does not fit in one trial. Nothing is wrong with its values."""
 
 
 class Arithmetic(Stone):
@@ -78,6 +82,18 @@ class Arithmetic(Stone):
             y = self.read(outputs.pop(0)) + K * self.read(outputs.pop(0))
             q, r = divmod(x, y)
             values = [q // K**i % K for i in range(limbs)] + [r % K, r // K]
+        elif kind == 'U256InvModN':
+            b, n = (self.read(outputs.pop(0)) + K * self.read(outputs.pop(0)) for _ in range(2))
+            g = gcd(b, n)
+            if n != 1 and g == 1:
+                r = pow(b, -1, n)
+                k = (r * b - 1) // n
+                values = [0, r % K, r // K, k % K, k // K]
+                outputs.pop(1)  # No divisor, so its high limb stays free.
+            else:
+                # The first cell doubles as a flag: a divisor needs a nonzero low limb.
+                g = 2 if g % 2 == 0 else g
+                values = [x // K**i % K for x in (g, b // g, n // g) for i in range(2)]
         else:
             raise ValueError(kind)
         for dst, x in zip(outputs, values, strict=True):
@@ -86,10 +102,13 @@ class Arithmetic(Stone):
     def build(self, index):
         steps = 0
         while not (self.fp == self.frame and self.read(self.pc) == RET):
-            require(steps < 3000 and self.ap < RC, f'arithmetic bound {steps}, {self.pc}, {self.ap}, {index}')
+            if steps >= 3000 or self.ap >= RC:
+                raise Oversized(f'arithmetic bound {steps}, {self.pc}, {self.ap}, {index}')
             self.step()
             steps += 1
-        require(self.ap < RC and max(self.mem) <= ALLOC, 'segment overlap')
+        if self.ap >= RC:
+            raise Oversized('segment overlap')
+        require(max(self.mem) <= ALLOC, 'segment overlap')
         self.write(self.frame - 2, self.ap, self.ap)
         return dict(index=index, args=self.args, steps=steps, cells=sorted(self.mem.items()))
 

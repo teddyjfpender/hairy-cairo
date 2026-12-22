@@ -1,4 +1,3 @@
-import HairyCairoSpec.Math.Enumeration
 import HairyCairoChecker.Math.CompositeSource
 
 /-! # Concrete, provenance-checked packet movement
@@ -14,13 +13,22 @@ open HairyCairoSpec HairyCairoSpec.Casm HairyCairoSpec.Sierra
 open HairyCairoSpec.Refine hiding Value
 open HairyCairoSpec.Math.Composite HairyCairoSpec.Math.Struct V1
 
-/-- Reuse the already published family versions for existing generic IDs. -/
+/-- Receipt-bound rules versions. None is shared with a declaration-only
+rule for the same generic ID: a packet row also needs the receipt, the
+physical placement and the producer slots. -/
 def version : Rule → String
-  | .store _ => Math.Store.version
-  | .move .. => Math.Structural.version
+  | .store _ => "hc-math/packet-store/v1"
+  | .move .. => "hc-math/packet-move/v1"
   | .snapshot .. => snapshotVersion
-  | .record .. => Math.Struct.version
-  | .inject _ => Math.Enumeration.version
+  | .record .. => "hc-math/packet-struct/v1"
+  | .inject _ => "hc-math/packet-enum/v1"
+
+/-- Every version a packet row can report. -/
+def versions := ["hc-math/packet-store/v1", "hc-math/packet-move/v1", snapshotVersion,
+  "hc-math/packet-struct/v1", "hc-math/packet-enum/v1"]
+
+theorem version_mem (r : Rule) : version r ∈ versions := by
+  cases r <;> simp [version, versions]
 
 /-- Check the mathematical prediction, including nominal inputs and every effect. -/
 def check (rules : String) (r : Rule) (xs : List (Packet Felt)) (e : Effect Felt) : Bool :=

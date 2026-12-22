@@ -198,6 +198,7 @@ The proof has three steps.
 | `growthOk` | No instruction raises `ap` by more than `2^16`, and none by a dynamic amount | The bound on `ap` |
 | `noTail` | No `call` enters the word after the code, which is not public here | Staying in the code |
 | `insideOk` | No listed instruction lies in a constant segment | The form of the backend theorem |
+| `rcTail` | The receipt has no `runtime_return` row. `noTail` already excludes such calls, so this only makes the premise `RcTail` empty. | `V1.check_rc` |
 | `rcSegment` | The kernel's range-check segment check passed | `V1.check_rc` |
 
 `enroll` and `enrollMetered` decide the two classes and return the proof.
@@ -382,7 +383,7 @@ theorem. For a pointer that proves nothing about a value see `stale_unsound`.
 artifact it checks the following.
 
 1. A change to each part of the class is refused: an altered code word, a wrong entry, a growth bound
-   one too small, a call past the code, a statement end one too early, and a failed segment check.
+   one too small, a call past the code, a statement end one too early, a `runtime_return` row and a failed segment check.
    An altered call can still enter an instruction. Then the kernel refuses it.
 2. The view reads the outcome of the entry back, and altered cells as something else. For the 29
    programs of the typing gate the values are compared with the recorded 2.22.0 run: 27 agree, 1
@@ -410,7 +411,7 @@ artifact it checks the following.
 7. For each panic result of the 14 programs that can panic, a changed declaration is refused: the type of
    another module with the id of its new name, a second identical declaration, a name or an id changed alone, no
    name, and the two variants swapped. In each case the declarations alone already give no result type to a
-   function that returns the changed type (`declaredPost`). For the first two the test also checks that the
+   function that returns the changed type (`AutomaticOutcome.post`). For the first two the test also checks that the
    kernel still accepts the program, so only the typing gate refuses them. A new type argument inside the name,
    with its id, must be accepted.
 8. An artifact that proposes its own gas amounts is refused, although the typing gate accepts it. This

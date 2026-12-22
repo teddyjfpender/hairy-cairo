@@ -50,7 +50,8 @@ private theorem output_values (w : Walk) (p f : Nat) :
   have h4 : CellRef.read w.mem ⟨w.base+w.size, p+5, f⟩ ⟨.ap, -1⟩ = some (get w.mem (p+4)) := cell 4
   simp [outputs, evalRefs, RefExpr.eval, CellExpr.eval, h0, h1, h2, h3, h4]
 
-private theorem Layout.execute {w : Walk} {n a f : Nat} (h : Layout w)
+/-- The whole body from the pushed inputs to its exit, with the protocol of the run. -/
+theorem Layout.execute {w : Walk} {n a f : Nat} (h : Layout w)
     (run : w.At n 4 (a+4) f) (small : f < 2 ^ 64) :
     ∃ p u, n + 4 = u.steps ∧ p + 5 = a + u.space ∧
       Dictionary.Trace w.mem (get w.mem a) (get w.mem (a+1)) (get w.mem (a+2))

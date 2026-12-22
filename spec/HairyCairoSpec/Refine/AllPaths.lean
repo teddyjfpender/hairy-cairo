@@ -98,11 +98,12 @@ theorem AllPaths.deterministic {sem : ExecSem} {brs : List (Nat × List Nat)} {b
     cases Option.some.inj (target.symm.trans br)
     exact tail
 
-/-- Reuse the deterministic derivation for unique-result programs. -/
+/-- Reuse the derivation of a unique return, including its harmless choices. -/
 theorem TypedFlow.Total.allPaths (h : TypedFlow.Total P H i V vs) : AllPaths P H i V := by
   induction h with
   | ret hp hv => exact .ret hp hv
   | invoke hp hv pre det rel br len _ ih => exact .deterministic hp hv pre det rel br len ih
+  | choose hp hv pre some shape _ ih => exact .invoke hp hv pre some shape ih
   | call hp hv callee len _ inside resume =>
     refine .call hp hv inside ?_ ?_
     · intro _ done

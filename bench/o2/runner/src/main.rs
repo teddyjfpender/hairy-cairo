@@ -8,7 +8,11 @@
 //!   CASM under the same upstream entry wrapper, hint processor and VM. Sierra supplies
 //!   `main`'s signature and the entry code, and binds constant data to a fresh lowering.
 //!   It prints status, values and resources as one JSON line.
+//! * `check-contracts <program.sierra.json> --artifact <casm.json> ...` runs `::main` and checks
+//!   the opt-in external contracts on that run (checks.rs, docs/spec/02-trust-base.md).
 
+#[cfg(feature = "contract")]
+mod checks;
 mod constants;
 mod profile;
 #[cfg(feature = "contract")]
@@ -97,6 +101,33 @@ enum Command {
         #[arg(short, long)]
         out: PathBuf,
     },
+    #[cfg(feature = "contract")]
+    /// Run `::main` once and check the opt-in external contracts on that execution
+    /// (issue #44). Prints a contract-checks/v1 report and writes the relocated memory
+    /// and its builtin segment table for `hc-check qualify`. Covers this run only.
+    CheckContracts {
+        path: PathBuf,
+        /// The checked CASM artifact (`program.casm.json` shape) the run must execute.
+        #[arg(long)]
+        artifact: PathBuf,
+        /// Gas to provide, for a program lowered with gas metadata.
+        #[arg(long)]
+        available_gas: Option<usize>,
+        /// production (no cheatcode may execute) or test.
+        #[arg(long, default_value = "production")]
+        profile: checks::Profile,
+        /// Where to write the relocated memory (hc-execution/closed/v1), bound to the
+        /// artifact. Not written above hc-check's image limit.
+        #[arg(long)]
+        execution: PathBuf,
+        /// Where to write the builtin segment table (hc-builtin-segments/v1), bound to
+        /// the execution file. Written exactly when the execution file is.
+        #[arg(long)]
+        segments: PathBuf,
+        /// Also write the unrelocated memory (for the cairo-vm-lean differential).
+        #[arg(long)]
+        store: Option<PathBuf>,
+    },
     /// Run `::main` of a Sierra JSON program, on upstream's CASM or on `--casm`.
     Run {
         path: PathBuf,
@@ -136,6 +167,9 @@ fn main() -> Result<()> {
         Command::Run { path, casm, args, available_gas, label, memory_profile, standalone } =>
             run(path, casm, args, available_gas, label, memory_profile, standalone),
         Command::Artifact { path, out } => artifact(path, out),
+        #[cfg(feature = "contract")]
+        Command::CheckContracts { path, artifact, available_gas, profile, execution, segments, store } =>
+            checks::run(path, artifact, available_gas, profile, execution, segments, store),
     }
 }
 

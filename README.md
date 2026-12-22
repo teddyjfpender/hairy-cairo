@@ -26,6 +26,7 @@ proved sound in Lean checks them against the meaning of the input.
 
 The historical [compatibility report](docs/milestones/BREADTH-status.md) tracks what runs,
 which results agree with Cairo 2.19.6, and which claims the checker can prove.
+The [release status](docs/spec/release-status.md) lists what the release gate still finds open.
 The [feature completeness plan](docs/spec/16-feature-completeness.md) lists
 the remaining work and acceptance tests for Haskell, Rust and Lean.
 The [source assurance specification](docs/spec/17-source-assurance.md) defines

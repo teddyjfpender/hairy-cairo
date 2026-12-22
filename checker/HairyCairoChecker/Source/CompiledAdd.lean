@@ -195,7 +195,8 @@ private theorem path {A : Annot} {n k : Nat} {wide carry : Bool} {x y z rc : Fel
       cases wide <;> rfl
     rw [read] at hp
     cases hp
-    have : l = 0 := by omega
+    rw [uses] at hl
+    have : l = 0 := Nat.lt_one_iff.mp hl
     subst l
     change some rc = some v at hv
     cases hv

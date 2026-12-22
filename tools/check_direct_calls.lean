@@ -72,7 +72,7 @@ private def test {v : Upstream} {raw : ByteArray} {p : V1.Sierra} {c : V1.Casm}
   if child.params.any (plainType p ·.2 "RangeCheck") then
     let [a] :: inputs := args | throw (IO.userError "expected checked scalar arguments")
     let [e] :: payload := outs | throw (IO.userError "expected range pointer")
-    if checked.kind = .signed128 then
+    if checked.kind.model? = some "derived-int/v1" then
       -- The cursor is moved by the composed caller; a call at another
       -- cursor, or one that drops the result, is refused.
       require (a.val < e.val && payload.map List.length == [1] &&
@@ -154,7 +154,7 @@ private def controls {v : Upstream} {raw : ByteArray} {p : V1.Sierra} {c : V1.Ca
     test checked parent 49 1 [[191],[Felt.ofInt (-5)]] [[194],[2]]
     test checked parent 50 2 [] [[0xabc+0xdef]]
   | .constants | .gas => require (!p.libfuncs.any (·.2.generic == "function_call")) "unexpected call"
-  | .signed128 =>
+  | .derived .int _ =>
     -- Every call of the composed caller, with its shifted source arguments.
     for e in Invocations.sites checked do
       let parent := Invocations.caller checked e
@@ -167,7 +167,7 @@ private def controls {v : Upstream} {raw : ByteArray} {p : V1.Sierra} {c : V1.Ca
       let some child := p.funcs.findIdx? (·.entry == f.entry) | throw (IO.userError "callee")
       test checked parent e.index child (shift (Metered.Kind.arguments v checked.kind e.input))
         (shift (Metered.Kind.expected v checked.kind e.input))
-  | .derived _ => pure ()
+  | .derived .felt _ => pure ()
 
 private def program (sourceDir dir work : System.FilePath) (native : Bool) : IO Unit := do
   let source ← IO.FS.readBinFile (sourceDir / "program.cairo")
@@ -199,7 +199,7 @@ compiled files with their independent placement certificate. -/
 def main (args : List String) : IO Unit := do
   let base :: root :: mode :: extra := args
     | throw (IO.userError "expected artifact and certificate roots, mode")
-  require (extra.all (· ∈ ["i128_ops"])) "unregistered extra program"
+  require (extra.all (· ∈ ["i128_ops", "sint_ops"])) "unregistered extra program"
   require (mode == "--paired" || mode == "--reference") "proof route"
   for n in ["felt_arith","bounded_guarantees","boolean_ops","bounded_nonzero","legacy_constants",
             "ap_revocation","int_consts","gas_balance","conversions","sn_addresses"] ++ extra do
