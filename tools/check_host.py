@@ -320,7 +320,7 @@ def main():
         work = Path(folder)
         corpus, vm = None, None
         if not args.record:
-            corpus = fixture("quint.json", "8048eee216fc9fd646338be77ef9a863c580ebf4fc9d7d067ef02a515392e1fd")
+            corpus = fixture("quint.json", "3dab6b271c09b1c05ff945a97e5f0634ebd1f59b8bfb75bead5154ae68df81b8")
             vm = fixture("vm.json", "6ecf5f84ad5b1ebd2854367579c76f49aa54255109ea4868aec1aa139d8c13c6")
         if args.quint:
             generated = quint_traces(args.quint, work, SEED)

@@ -71,7 +71,7 @@ It checks coverage before evaluating the calls.
 | [Ekubo Core](../../conformance/host/ekubo.qnt) | 180 existing calls and 318 generated calls across 12 additional histories |
 | [Paired VM recording](../../conformance/host/vm.json) | 2,184 storage reads, 928 attempted writes, 162 events and 178 execution-context requests |
 | Outcomes | 22 successful swaps and 44 expected panics, including 12 low-budget attempts |
-| Negative controls | 267 Lean observation mutations, four VM observation mutations and eight optional Lean source mutations |
+| Negative controls | 267 Lean observation mutations, four VM observation mutations and 11 optional Lean source mutations |
 
 The [driver](../../tools/check_host.py) checks the ordinary
 [benchmark expectations](../../bench/contracts/ekubo_cases.py) against
@@ -104,7 +104,12 @@ fixture also binds the normalized inputs and full paired output by SHA-256.
 * `class_binding` requires the root class tag to match its deployment for every
   non-invalid outcome. The interpreter also checks every child before entry.
   It derives the immediate caller from the active contract. Only a guest panic
-  can be caught. A bad class, an unbacked refund and host exhaustion propagate.
+  can be caught. A bad class, an unbacked refund and an unpaid reservation of
+  the script propagate.
+* `execute_unpaid` and `execute_unpaid_call` prove that a system call without
+  enough gas is an ordinary panic with `Syscall out of gas`, spends nothing and
+  can be caught, as in the 2.22.0 runner. Until 2026-12-22 this model treated
+  it as uncatchable. Only the nested Quint histories changed with the correction.
 * `Meter.adjust_accounted`, `execute_accounted` and `run_budget` conserve
   available, reserved and spent gas and make permanent spend monotone.
 * `floor_bounds`, `ceil_bounds`, `fee_le` and `gross_minimal` prove the
@@ -124,7 +129,7 @@ executions are outside the trusted packages.
 The nested model calls from A into B and back into A. It compares tentative
 reads, storage isolation, exact frame arguments, return and panic data,
 publication order, caller identities and gas. It exercises a caught panic,
-propagation, a later parent panic, exhaustion inside the callback, a wrong
+propagation, a later parent panic, an unpaid system call inside the callback, a wrong
 class, an excessive redeposit and normal success. Nested calls and L1
 messages in this model are synthetic.
 

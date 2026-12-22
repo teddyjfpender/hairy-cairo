@@ -28,10 +28,13 @@ module host {
     val last = if (failed) x else x+2
     val ab = first.concat(child).concat(callback)
     val back = ab.concat(completed).append(if (failed) [6,22,2,70,n] else [6,22,1,y])
+    // The callback cannot pay for its event. The system call fails, the callback and B panic with
+    // the reason, and A catches the panic. A cannot pay for its next read either.
+    val broke = 0x53797363616c6c206f7574206f6620676173
     val done = back.concat([[1,11,0,last], [4,11,99,last]])
     val trace =
       if (m == 5) first.append([6,11,4])
-      else if (m == 4) ab.concat([[6,11,3], [6,22,3], [6,11,3]])
+      else if (m == 4) ab.concat([[6,11,2,broke], [6,22,2,broke], [6,11,2,broke]])
       else if (m == 6) back.append([6,11,4])
       else if (m == 2) back.append([6,11,2,70,n])
       else done.append(if (m == 3) [6,11,2,71] else [6,11,1,last])
@@ -44,11 +47,11 @@ module host {
                 else if (m == 2 or m == 6) 160000 else 170000
     { mode: m, amount: n, a: if (m < 2) last else a, b: if (m == 0) y else b,
       budget: if (m == 4) 159037 else 172000, spent: spent,
-      held: if (m == 2 or m >= 4) 37 else 0, trace: trace, published: published }
+      held: if (m == 2 or m >= 5) 37 else 0, trace: trace, published: published }
   }
 
   action step = {
-    // success, caught panic, propagated panic, outer panic, exhaustion,
+    // success, caught panic, propagated panic, outer panic, unpaid system call,
     // wrong deployed class, excess gas redeposit
     nondet m = 0.to(6).oneOf()
     nondet n = 1.to(5).oneOf()
