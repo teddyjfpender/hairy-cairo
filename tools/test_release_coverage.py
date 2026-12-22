@@ -619,7 +619,7 @@ class Qualification(unittest.TestCase):
                     (True, dict(host, sites=[uses[0]]), None),
                     (True, dict(host, lf_cost="unchecked"), None),
                     (True, dict(host, theorem="other"), None),
-                    (True, dict(host, status="discharged-assuming-Host"), None)]:
+                    (True, dict(host, status="conditional-on-Contracts"), None)]:
                 report = dict(rows=[None]*6, obligations=deepcopy(uses), gas_composition=deepcopy(receipt))
                 counts = [len(gate.COMPOSED), len(gate.COMPOSED_HOST), len(gate.HOST_PENDING)]
                 assumed = frozenset({gate.auto.GAS_HOST_POLICY}) if accept else frozenset()

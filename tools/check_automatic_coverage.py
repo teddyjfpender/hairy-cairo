@@ -888,7 +888,7 @@ GAS_COMPOSITION_KEYS = {"status", "theorem", "sierra_sha256", "meta_sha256", "co
 # the System pointer it passes has response gas at most its request gas. Such a
 # receipt carries its own status and names the assumption; it never counts as "discharged".
 # The release gate counts it only under --assume starknet_os.syscall_gas (GAS_HOST_POLICY).
-GAS_CONDITIONAL_STATUS = "discharged-assuming-host"
+GAS_CONDITIONAL_STATUS = "conditional-on-contracts"
 GAS_HOST_ASSUMPTION = "STARKNET-SYSCALL-GAS-HOST"
 GAS_HOST_PREDICATE = "HairyCairoSpec.Gas.SyscallGasHost"
 # The trust-policy id of STARKNET-SYSCALL-GAS-HOST (tools/trust-policy.json).

@@ -60,7 +60,7 @@
       ],
       "premises": [
         "HairyCairoSpec.Gas.SyscallGasHost: at every syscall invocation reached from the entry, the record read at the System pointer it passes has response gas at most its request gas, with the OS's own syscall cost paid from the gas handed over",
-        "required only for programs whose composed gas receipt has status discharged-assuming-host and names STARKNET-SYSCALL-GAS-HOST in host_assumption",
+        "required only for programs whose composed gas receipt has status conditional-on-contracts and names STARKNET-SYSCALL-GAS-HOST in host_assumption",
         "receipt entry bound gas+credit(entry)+wallet(entry)+sum(price*token_wallet(entry))<2^64 (Compose.Composed.discharges precondition)"
       ],
       "route": "none",
@@ -88,7 +88,7 @@
       "premises": [
         "HairyCairoSpec.Gas.ArenaHost: the segment arena's table is validated (each row's start is at most its end, and the next row starts one cell after it), and every felt252_dict_new and felt252_dict_squash reached from the entry uses a row of it",
         "the table is the one after the segment arena's validation, which places each segment one cell after the previous one; the pinned cairo-lang-runner does not run it, so its runs with adjacent dictionary segments do not satisfy the contract (HairyCairoSpec.Gas.Arena.not_valid_of_adjacent)",
-        "required only for programs whose composed gas receipt has status discharged-assuming-host and names SEGMENT-ARENA-VALIDATED in arena_assumption; every program with a dictionary statement does, also one that only accesses a dictionary parameter",
+        "required only for programs whose composed gas receipt has status conditional-on-contracts and names SEGMENT-ARENA-VALIDATED in arena_assumption; every program with a dictionary statement does, also one that only accesses a dictionary parameter",
         "receipt entry bound gas+credit(entry)+wallet(entry)+sum(price*token_wallet(entry))<2^64, with credit(entry) = 5020 per record of the dictionaries passed to the entry (Compose.Composed.discharges precondition)"
       ],
       "route": "none",

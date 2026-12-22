@@ -14,6 +14,7 @@ from unittest.mock import patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import check_automatic_coverage as coverage  # noqa: E402
+import check_registry_forgeries as forgeries  # noqa: E402
 
 
 class TestAutomaticCoverage(TestCase):
@@ -198,12 +199,31 @@ class TestAutomaticCoverage(TestCase):
                   dict(good, host_sites=[1.0]), dict(good, host_sites="1"),
                   {k: v for k, v in good.items() if k != "host_sites"},
                   dict(good, lf_cost="unchecked"), dict(good, theorem="HairyCairoChecker.Gas.Compose.Composed.sound"),
-                  dict(good, status="discharged-assuming-Host"), dict(good, extra=True)]
+                  dict(good, status="conditional-on-Contracts"),
+                  # the name before the rename
+                  dict(good, status="discharged-assuming-host"), dict(good, extra=True)]
         for receipt in forged:
             with self.subTest(receipt=receipt), self.assertRaises(ValueError):
                 coverage.inspect_gas_composition(program, dict(report, gas_composition=receipt))
         with self.assertRaises(ValueError):  # host sites need the program's statements
             coverage.inspect_gas_composition({"funcs": program["funcs"]}, report)
+
+    def test_a_conditional_gas_receipt_does_not_read_as_a_discharge(self):
+        """One status name in the checker, the gate and the forgery suite, without "discharged"."""
+        status = coverage.GAS_CONDITIONAL_STATUS
+        self.assertNotIn("discharged", status)
+        self.assertEqual(status, forgeries.HOST_STATUS)
+        lean = (coverage.ROOT / "checker/HairyCairoChecker/Gas/Compose.lean").read_text(encoding="utf-8")
+        self.assertIn(f'def conditionalStatus : String := "{status}"\n', lean)
+
+    def test_gas_composition_forgery_counts_are_pinned(self):
+        pins = forgeries.COMPOSE_EDITS
+        self.assertEqual(forgeries.check_composed(dict(pins)), 68)
+        for bad in ({}, dict(pins, dict_felt=6), dict(pins, loop_sum=5), dict(pins, other=1),
+                    {k: v for k, v in pins.items() if k != "sn_storage"},
+                    dict(pins, hash_mix=8, loop_sum=3)):  # the same total
+            with self.subTest(composed=bad), self.assertRaises(ValueError):
+                forgeries.check_composed(bad)
 
     def test_the_price_cap_has_one_definition(self):
         """The receipt check, the gas composition and runtime.builtin_costs use the same bound."""

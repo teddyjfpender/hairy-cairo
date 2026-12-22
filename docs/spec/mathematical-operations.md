@@ -423,7 +423,7 @@ allocation and squash reached from the entry uses a row of it. It is a
 hypothesis of the theorem, vacuous for a program without dictionary
 statements. A program that only accesses a dictionary parameter needs it
 too, because the parameter's credit is read off that table.
-A receipt that needs it has status `discharged-assuming-host` and
+A receipt that needs it has status `conditional-on-contracts` and
 carries `arena_assumption`, `arena_predicate`, `arena_contract` and
 `arena_sites`. The gate counts it only with the trust-policy id
 `runtime.segment_arena_gas` (`--assume`, `HC_ASSUME`), and with
@@ -456,7 +456,7 @@ per-invocation form `HostBound`. It is a hypothesis, not an axiom:
 composition domain contains a syscall (`hostSites`). For a program
 without syscalls the hypothesis is vacuous and the receipt is
 unchanged. A program with syscalls gets the distinct status
-`discharged-assuming-host`, with `host_assumption`
+`conditional-on-contracts`, with `host_assumption`
 `STARKNET-SYSCALL-GAS-HOST`, `host_predicate`, `host_contract` and
 `host_sites`, the syscall statements, which the gate checks against the
 program. Release preflight counts such a row only when the owner opts in
@@ -533,7 +533,7 @@ with the priced ledger (`bitwise_u256`, `gas_with_builtins`, `hash_mix`,
 `merkle_claim`, `pedersen_hash`, `poseidon_hash`, `shifts_pow2`,
 `u256_checked_math`) and `boxed_enum_gas` with the reserve account. The
 count includes `gas_balance`, which its paired source proof already
-accounts for. Ten syscall programs are `discharged-assuming-host` under
+accounts for. Ten syscall programs are `conditional-on-contracts` under
 STARKNET-SYSCALL-GAS-HOST, `keccak_u256` among them, and six dictionary
 programs (`account_multisig`, `dict_entry`, `dict_felt`,
 `erc20_allowance`, `erc20_transfer`, `tx_nonce_hash`) under

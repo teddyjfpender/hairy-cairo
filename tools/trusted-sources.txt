@@ -67,7 +67,7 @@ spec/HairyCairoSpec/Cost Model
 # the OS's cost paid from the gas handed over; look-alike cells elsewhere in
 # memory are not constrained). It is a hypothesis of
 # Compose.Composed.discharges for programs with syscalls, never an axiom; such
-# receipts have status discharged-assuming-host and name it in host_assumption,
+# receipts have status conditional-on-contracts and name it in host_assumption,
 # and the release gate counts them only under the trust-policy id
 # starknet_os.syscall_gas (contract Gas.SyscallGasHost; --assume / HC_ASSUME,
 # default off).
@@ -82,7 +82,7 @@ spec/HairyCairoSpec/Cost Model
 # runner's segment-arena finalization is relied on for; it is a hypothesis of
 # Compose.Composed.discharges for programs with a dictionary statement (a program
 # that only accesses a dictionary parameter included), never an axiom.
-# Such receipts have status discharged-assuming-host and name it in
+# Such receipts have status conditional-on-contracts and name it in
 # arena_assumption, and the release gate counts them only under the
 # trust-policy id runtime.segment_arena_gas (contract Gas.ArenaHost; --assume /
 # HC_ASSUME, default off), and under starknet_os.syscall_gas as well when they

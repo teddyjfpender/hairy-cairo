@@ -1701,9 +1701,10 @@ def precondition : String :=
   "gas+credit(entry)+wallet(entry)+sum(price*token_wallet(entry))<2^64; BuiltinCosts parameters hold the runner's table; Felt252Dict parameters are one cell; credit(entry)=5020 per record they hold"
 
 /-- The receipt status of a composition that relies on a named contract: the syscall host contract
-or the segment-arena contract. A gate that does not opt into every contract the receipt names must
+or the segment-arena contract. It is not a discharge: the theorem holds only for executions that
+satisfy the contracts, and nothing here shows that any does. A gate that does not opt into every contract the receipt names must
 not count it as discharged. -/
-def conditionalStatus : String := "discharged-assuming-host"
+def conditionalStatus : String := "conditional-on-contracts"
 
 /-- The Lean predicate a conditional receipt's theorem takes as a hypothesis. -/
 def hostPredicate : String := "HairyCairoSpec.Gas.SyscallGasHost"
@@ -1936,7 +1937,7 @@ def Composed.discharged {p : V1.Sierra} {md : Meta} {r : Report} (_ : Composed p
     List Nat :=
   (r.uses.filter (·.2 == .gas_metadata)).map Prod.fst
 
-/-- The trust-policy contracts a `discharged-assuming-host` receipt may rely on:
+/-- The trust-policy contracts a `conditional-on-contracts` receipt may rely on:
 `HairyCairoSpec.Gas.SyscallGasHost`, named `STARKNET-SYSCALL-GAS-HOST` in receipts, and
 `HairyCairoSpec.Gas.ArenaHost`, named `SEGMENT-ARENA-VALIDATED`
 (`tools/trust-policy.json`, default off). -/

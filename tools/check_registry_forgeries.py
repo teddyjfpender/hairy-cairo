@@ -46,10 +46,14 @@ FRAME = "F-FRAME"
 # local tariff must leave the gas_composition receipt open with OBL-LF-COST.
 COMPOSE = "F-GAS-COMPOSE"
 # Receipts proved under the named syscall host contract carry their own status.
-HOST_STATUS = "discharged-assuming-host"
+HOST_STATUS = "conditional-on-contracts"
 HOST_ASSUMPTION = "STARKNET-SYSCALL-GAS-HOST"
 ARENA_ASSUMPTION = "SEGMENT-ARENA-VALIDATED"
 COMPOSE_MODE = "operations"
+# Accepted understatements per program on Cairo 2.22.0. The tariff is upstream's and the
+# corpus is pinned, so a lower number means that forgeries were lost, not that there are fewer.
+COMPOSE_EDITS = {"hash_mix": 7, "loop_sum": 4, "boxed_enum_gas": 9, "sn_storage": 9,
+                 "keccak_u256": 32, "dict_felt": 7}
 TARIFF_THEOREM = "HairyCairoChecker.Gas.Tariff.Tariffed.total"
 
 
@@ -616,6 +620,13 @@ OTHER_SUITES = [
 ]
 
 
+def check_composed(composed):
+    """Every F-GAS-COMPOSE program ran and refused exactly its pinned number of edits."""
+    require(composed == COMPOSE_EDITS, f"gas composition forgeries differ from the pinned counts: "
+                                       f"{set(composed.items()) ^ set(COMPOSE_EDITS.items())}")
+    return sum(composed.values())
+
+
 def summarize(rows, controls, recipes, observations, versions, composed):
     """Only reached after every individual exit code and diagnostic agreed."""
     counts = defaultdict(Counter)
@@ -648,9 +659,7 @@ def summarize(rows, controls, recipes, observations, versions, composed):
                 exact = [r for r in rows if r["mode"] == mode and r["test"].startswith("historical-word-")]
                 require(len(exact) == 45 and sum(r["class"] == "F-RELOC" for r in exact) == 7,
                         "expected all 45 historical edits, including seven table relocations")
-    # Derived from the untouched tariff: every accepted understatement is one test.
-    require(composed > 0, "missing gas composition forgeries")
-    expected[(UPSTREAM_VERSION, COMPOSE_MODE, COMPOSE)] = composed
+    expected[(UPSTREAM_VERSION, COMPOSE_MODE, COMPOSE)] = check_composed(composed)
     if LEGACY_VERSION in versions:
         require({r["case"] for r in observations} == PRICED, "missing historical unclaimed case")
     else:
@@ -696,7 +705,7 @@ def main():
     if options.legacy:
         profiles.insert(0, (LEGACY_VERSION, options.legacy, HISTORICAL, HISTORICAL))
     rows, controls, observations = [], [], []
-    composed = 0
+    composed = {}
     with tempfile.TemporaryDirectory(prefix="hc-registry-forgeries-") as directory:
         work = Path(directory)
         precursor(options.checker, work, rows)
@@ -721,24 +730,24 @@ def main():
                     glue(t)
                     if version == UPSTREAM_VERSION:
                         # Runtime-priced: withdraw_gas_all with Pedersen and Poseidon tokens.
-                        composed += composition(t)
+                        composed[name] = composition(t)
                 elif name == "loop_sum":
                     wallet(t)
                     if version == UPSTREAM_VERSION:
-                        composed += composition(t)
+                        composed[name] = composition(t)
                 elif name == "boxed_enum_gas" and version == UPSTREAM_VERSION:
                     # Gas reserves: the ledger's second account (create, utilize).
-                    composed += composition(t)
+                    composed[name] = composition(t)
                 elif name == "sn_storage" and version == UPSTREAM_VERSION:
                     # Syscalls: the receipt is conditional on STARKNET-SYSCALL-GAS-HOST.
-                    composed += composition(t, host=True)
+                    composed[name] = composition(t, host=True)
                 elif name == "keccak_u256" and version == UPSTREAM_VERSION:
                     # u128_byte_reverse: four Bitwise records per invocation, and keccak_syscall.
-                    composed += composition(t, host=True)
+                    composed[name] = composition(t, host=True)
                 elif name == "dict_felt" and version == UPSTREAM_VERSION:
                     # Dictionaries: the deposit at an access, the allowance at an allocation and
                     # the squash's fixed cost. Conditional on SEGMENT-ARENA-VALIDATED.
-                    composed += composition(t, arena=True)
+                    composed[name] = composition(t, arena=True)
                 elif name == "generics_traits":
                     local_frame(t)
                 elif name == "circuit_modmul":

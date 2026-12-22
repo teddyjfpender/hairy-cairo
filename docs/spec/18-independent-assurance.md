@@ -965,8 +965,8 @@ and always prints the policy-off view as well. See the
 | `air.range_check` | `V1.RcAir` | `range_check`, through the kernel's range-segment verdict |
 | `alloc.segments` | `Trust.AllocatorContract` | `allocation` of `into_box`, `array_new` and `blake2s`, through the ownership receipt's verified `contract` field |
 | `alloc.provenance` | `Trust.SegmentProvenance` | `array ownership` of `array_new` and `array_append`, only together with `alloc.segments` and through the receipt's verified `append` field; a line that lists an array read stays open |
-| `starknet_os.syscall_gas` | `Gas.SyscallGasHost` (receipt name `STARKNET-SYSCALL-GAS-HOST`) | `gas_metadata` of receipts with status `discharged-assuming-host` |
-| `runtime.segment_arena_gas` | `Gas.ArenaHost` (receipt name `SEGMENT-ARENA-VALIDATED`) | `gas_metadata` of receipts with status `discharged-assuming-host` that have dictionaries |
+| `starknet_os.syscall_gas` | `Gas.SyscallGasHost` (receipt name `STARKNET-SYSCALL-GAS-HOST`) | `gas_metadata` of receipts with status `conditional-on-contracts` |
+| `runtime.segment_arena_gas` | `Gas.ArenaHost` (receipt name `SEGMENT-ARENA-VALIDATED`) | `gas_metadata` of receipts with status `conditional-on-contracts` that have dictionaries |
 
 ## Work remaining before a production decision
 

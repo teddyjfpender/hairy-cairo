@@ -126,13 +126,14 @@ control or missing planned mutation fails the run.
   (syscalls), `keccak_u256` (a syscall and `u128_byte_reverse`'s four
   Bitwise records) and `dict_felt` (a dictionary). The
   untouched receipt must be discharged with `lf_cost` `ok`. For
-  the last three it must instead have status `discharged-assuming-host`
+  the last three it must instead have status `conditional-on-contracts`
   and name exactly the contract it needs: STARKNET-SYSCALL-GAS-HOST for
   the first two, SEGMENT-ARENA-VALIDATED for `dict_felt`. Each regular
   branch constant is then lowered by 10 in turn. An edit the wallet check
   rejects belongs to another class. Every accepted edit must leave the
   receipt open with `OBL-LF-COST`. The open receipt, with exit status 0,
-  is the rejection.
+  is the rejection. The number of accepted edits is pinned per program
+  (68 in total), so a lost forgery fails the suite.
 * The two unpriced, partial historical observations are retained separately.
   Neither earns rejection credit. The generated M0 cases, other historical
   recipes and optimization certificates have their own harnesses. Their
