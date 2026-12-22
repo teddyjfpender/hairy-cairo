@@ -43,7 +43,7 @@ class Qualification(unittest.TestCase):
         common["sierra"] = sha256(self.program).hexdigest()
         hashes = dict(common, observation="f" * 64)
         native = dict(common, lir="b" * 64, lir_certificate="c" * 64)
-        self.rules = {"bool_xor_impl": "hc-math/bool/v1"}
+        self.rules = {"bool_xor_impl": frozenset(["hc-math/bool/v1"])}
         # The release report holds the single 2.22.0 profile. Build the legacy
         # one too, only so tests can show that it is refused.
         self.profiles = {}
@@ -356,8 +356,11 @@ class Qualification(unittest.TestCase):
             report["obligations"][-1][0] -= 1
             self.assertEqual(len(problems(True)), 2)
             report["obligations"][-1][0] += 1
-            for operation in ("array_new", "array_append"):
-                report["rows"][0] = [0, operation, "hc-math/array/v1"]
+            reads = ("array_pop_front", "array_snapshot_pop_front", "array_pop_front_consume", "array_get", "array_len")
+            self.assertEqual(gate.DESCRIPTOR_OPERATIONS, {"array_new", "array_append", *reads})
+            for operation, rules in [("array_new", "hc-math/array/v1"), ("array_append", "hc-math/array/v1"),
+                                     *((name, "hc-math/array-read/v1") for name in reads)]:
+                report["rows"][0] = [0, operation, rules]
                 self.assertEqual(problems(True), [
                     f"2.22.0/bounded_guarantees/{route}: unproved array ownership at statements 0"])
             report["rows"][0] = None

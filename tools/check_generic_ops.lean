@@ -78,7 +78,8 @@ private def fixture (folder name : String) : IO Nat := do
     require s!"{name}: typed row lost its version" (base == some HairyCairoSpec.Math.Enumeration.version)
     require s!"{name}: withholding dispatch alone changed a typed row" (rule {rules := ["dispatch"]} p d == base)
     require s!"{name}: held-out row still covered" (rule heldOut p d).isNone
-    require s!"{name}: generic dispatch did not restore the identical version" (rule generic p d == base)
+    require s!"{name}: generic dispatch did not restore the row under its own version"
+      (rule generic p d == some Dispatch.version && some Dispatch.version != base)
     require s!"{name}: dispatch family did not resolve"
       (Layout.resolve Dispatch.family p d ctx).isSome
     mutations p d
@@ -159,7 +160,7 @@ def main (args : List String) : IO Unit := do
     require s!"{name}: no Option-like enum_match_v2 declaration" (n > 0)
     IO.println s!"held-out {name}: {n} Option-like enum_match_v2 declarations withheld and restored"
     total := total + n
-  IO.println s!"held-out dispatch restored {total} declarations with the identical version"
+  IO.println s!"held-out dispatch restored {total} declarations with its own receipt-free version"
   let mut trimmed := 0
   for name in ["small_checks","mutual_recursion"] do
     let n ← trims folder name

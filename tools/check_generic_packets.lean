@@ -7,15 +7,17 @@ import HairyCairoChecker.Sha256
 Packet rows keep their receipt and their nominal source closure: the
 layout domain only widens the type trees the packet route accepts, so
 that members other than products and sums are opaque slots with the
-checker's own widths and their declared permissions.
+checker's own widths and recomputed permissions.
 
 1. Withhold the independent store rules. Every single-field result store
-   (`StoreResult`, for example `PanicResult`) becomes a packet row with the
-   identical rules version, and only with the receipt.
+   (`StoreResult`, for example `PanicResult`) becomes a packet row, only with
+   the receipt and only under the receipt-bound packet version.
 2. `store_temp<Felt252Dict<u128>>` is outside the exact tree. The layout
    domain resolves it and the receipt-bound packet route covers it.
 3. Changing the declared permission, the size table or the type table of
-   the opaque operand is refused.
+   the opaque operand is refused. Permissions are recomputed from the
+   declarations with upstream's type rules, so falsely granting a store,
+   drop or copy permission is refused too.
 -/
 
 open HairyCairoChecker HairyCairoChecker.Math HairyCairoChecker.V1
@@ -94,8 +96,8 @@ private def results (b : Bundle) (name : String) : IO (Nat × Nat) := do
     require s!"{name}@{i}: result store lost its version" (base == some HairyCairoSpec.Math.Store.version)
     require s!"{name}@{i}: withheld result store covered without a receipt"
       (← row b p {rules := ["store"]} i false).isNone
-    require s!"{name}@{i}: packet route did not restore the identical version"
-      ((← row b p {rules := ["store"]} i) == base)
+    require s!"{name}@{i}: packet route did not restore the row under its receipt-bound version"
+      ((← row b p {rules := ["store"]} i) == some (Composite.version (.store (0,0))))
     if (Composite.exact p d).isNone then
       require s!"{name}@{i}: layout domain did not resolve" (Composite.layoutRule p d).isSome
       opened := opened + 1
@@ -123,11 +125,17 @@ private def opaqueRows (b : Bundle) (name generic kind : String) (perm : Nat) : 
     require s!"{name}@{i}: layout domain refused" (Composite.layoutRule p d).isSome
     let base ← row b p {} i
     require s!"{name}@{i}: opaque packet not covered"
-      (base == some (if generic == "store_temp" then HairyCairoSpec.Math.Store.version
-        else HairyCairoSpec.Math.Structural.version))
+      (base == some (Composite.version (if generic == "store_temp" then .store (0,0) else .move .drop (0,0))))
     require s!"{name}@{i}: opaque packet covered without a receipt" (← row b p {} i false).isNone
     require s!"{name}@{i}: layout domain ignored the declared permission"
       (Composite.specialize (flag p id perm) d).isNone
+    -- Granting a permission upstream's type rules withhold is refused as well:
+    -- the declared vector must equal the recomputed one.
+    for k in [0,1,2] do
+      let granted := (p.declared.lookup id).bind (·[k]?) == some false
+      if granted then
+        require s!"{name}@{i}: layout domain accepted a falsely granted permission {k}"
+          ((← row b (flag p id k) {} i).isNone && (Composite.permissions (flag p id k) id).isNone)
     for (why,q) in [("revoked permission",flag p id perm),("widened size",widen p id),
         ("empty permission table",{p with declared := []})] do
       require s!"{name}@{i}: layout domain accepted a {why}" (← row b q {} i).isNone

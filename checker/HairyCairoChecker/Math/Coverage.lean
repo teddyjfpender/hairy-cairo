@@ -110,7 +110,7 @@ inductive Evidence (program : V1.Sierra) (decl : V1.Decl) (context : ImplCtx) : 
   the nominal type checked again at the unique following use. -/
   | cursorStore {site : Option Site} (b : LocalStore.Bound program site) (q : StoreCursor.Instance)
       (h : StoreCursor.Evidence program decl context b q) :
-      Evidence program decl context HairyCairoSpec.Math.Store.version
+      Evidence program decl context StoreCursor.version
   /-- The nominal single-field result. Covers both physical arms, without
   interpreting the contents of an error descriptor. -/
   | resultStore (k : StoreResult.Signature) (selected : StoreResult.Declared program decl k)
@@ -758,7 +758,7 @@ theorem cursor_at {lf : Nat} {args : List Nat} {brs : List SBranch} {rules : Str
     (inv : p.stmts[i]? = some (.invoke lf args brs)) (decl : p.libfuncs.lookup lf = some d)
     (cursor : StoreCursor.applies p d)
     (h : (rows p c t m receipt pricing)[i]? = some (.invoked lf d.generic (some rules))) :
-    rules = HairyCairoSpec.Math.Store.version ∧
+    rules = StoreCursor.version ∧
     ∃ checked : LocalStore.Checked p c t m, receipt = some checked ∧
     let b : LocalStore.Bound p (some ⟨c,t,i,args,brs⟩) := ⟨⟨c,t,i,args,brs⟩, rfl, m, checked⟩
     ∃ q, StoreCursor.Evidence p d (implCtx m c t i) b q ∧
@@ -854,6 +854,260 @@ theorem layoutFrom_sound {w : Layout.Withhold} {ctx : ImplCtx} {fs : List Layout
       exact ⟨F, .head _, l.val, l.property, rfl⟩
     · obtain ⟨G, mem, l, ad, e⟩ := ih hr
       exact ⟨G, .tail _ mem, l, ad, e⟩
+
+/-! ## Evidence strength
+
+A version string says which kind of evidence stands behind a row. The
+receipt-bound versions below are reported only by rules that hold a checked
+kernel receipt, and no declaration-only rule or layout family reports one. -/
+
+/-- Versions whose rows rest on the complete kernel receipt of this program. -/
+def receiptBound : List String :=
+  [HairyCairoSpec.Math.LocalStore.version, HairyCairoSpec.Math.Redeposit.version,
+    HairyCairoSpec.Math.GasRead.version, StoreCursor.version,
+    HairyCairoSpec.Math.Narrowing.version, HairyCairoSpec.Math.Address.version] ++ Composite.versions
+
+/-- The primitive inventory reports three declaration-only versions. -/
+private theorem primitive_free (k : Integer.Primitive) : k.rules ∉ receiptBound := by
+  unfold Integer.Primitive.rules
+  split <;> first | decide | (split <;> decide)
+
+/-- No layout family can report a receipt-bound version, on any declaration. -/
+theorem families_free : ∀ F ∈ families, ∀ d, F.version d ∉ receiptBound := by
+  intro F mem d
+  simp only [families, List.mem_cons, List.not_mem_nil, or_false] at mem
+  rcases mem with rfl | rfl | rfl | rfl | rfl | rfl | rfl
+  · exact (by decide : Dispatch.version ∉ receiptBound)
+  · exact (by decide : Trim.version ∉ receiptBound)
+  · exact (by decide : Withdraw.version ∉ receiptBound)
+  · exact (by decide : MulVerify.version ∉ receiptBound)
+  · exact (by decide : MulWitness.version ∉ receiptBound)
+  · exact (by decide : ArrayRead.version ∉ receiptBound)
+  · exact (by decide : Box.version ∉ receiptBound)
+
+private theorem layout_free {ctx : ImplCtx} {v : {v // Evidence p d ctx v}}
+    (h : layout p d ctx = some v) : v.val ∉ receiptBound := by
+  obtain ⟨F, mem, _, _, e⟩ := layoutFrom_sound h
+  rw [e]
+  exact families_free F mem d
+
+/-- Every declaration-only rule reports a receipt-free version. -/
+private theorem independent_free {ctx : ImplCtx} {v : {v // Evidence p d ctx v}}
+    (h : independent p d ctx = some v) : v.val ∉ receiptBound := by
+  unfold independent at h
+  split at h
+  · cases h; dsimp only; decide
+  rcases orElse_some h with h | h
+  · unfold fieldArray at h
+    split at h <;> cases h
+    dsimp only; decide
+  rcases orElse_some h with h | h
+  · unfold product at h
+    split at h <;> cases h
+    dsimp only; decide
+  rcases orElse_some h with h | h
+  · unfold store at h
+    split at h
+    · split at h <;> cases h
+      dsimp only; decide
+    · cases h; dsimp only; decide
+  rcases orElse_some h with h | h
+  · unfold structural at h
+    split at h <;> cases h
+    dsimp only; decide
+  rcases orElse_some h with h | h
+  · unfold enumeration at h
+    split at h <;> cases h
+    dsimp only; decide
+  rcases orElse_some h with h | h
+  · unfold integer at h
+    split at h
+    · split at h <;> cases h
+      dsimp only [Integer.Primitive.rules]; decide
+    · split at h <;> cases h
+      exact primitive_free _
+    · cases h
+  rcases orElse_some h with h | h
+  · unfold literal at h
+    split at h <;> cases h
+    dsimp only; decide
+  rcases orElse_some h with h | h
+  · unfold boolean at h
+    split at h <;> cases h
+    dsimp only; decide
+  rcases orElse_some h with h | h
+  · unfold rawWord at h
+    split at h <;> cases h
+    dsimp only; decide
+  rcases orElse_some h with h | h
+  · unfold bounded at h
+    split at h <;> cases h
+    dsimp only; decide
+  rcases orElse_some h with h | h
+  · unfold arithmetic at h
+    split at h <;> cases h
+    dsimp only; decide
+  rcases orElse_some h with h | h
+  · unfold conversion at h
+    split at h <;> cases h
+    dsimp only; decide
+  rcases orElse_some h with h | h
+  · unfold scalarConstant at h
+    split at h <;> cases h
+    dsimp only; decide
+  rcases orElse_some h with h | h
+  · unfold pairConstant at h
+    split at h <;> cases h
+    dsimp only; decide
+  rcases orElse_some h with h | h
+  · unfold representation at h
+    split at h
+    · cases h
+    · split at h <;> cases h
+      dsimp only; decide
+  obtain ⟨_, _, rfl⟩ := Option.map_eq_some_iff.mp h
+  dsimp only; decide
+
+private theorem packet_bound {ctx : ImplCtx} {site : Option Site}
+    {receipt : Option (LocalStore.Bound p site)} {g : Composite.Graph p} {v : {v // Evidence p d ctx v}}
+    (h : packet p d ctx receipt g = some v) : v.val ∈ receiptBound := by
+  obtain ⟨_, _, h⟩ := Option.bind_eq_some_iff.mp h
+  obtain ⟨q, _, h⟩ := Option.bind_eq_some_iff.mp h
+  cases h
+  exact List.mem_append_right _ (Composite.version_mem q.val.rule)
+
+/-- The two strengths never mix. Whatever the classifier reports, a
+receipt-bound version means that the same call without receipts reports
+nothing, and any other version is reported identically without them. -/
+theorem classify_strength {ctx : ImplCtx} {position : Option Jump.Edge} {site : Option Site}
+    {receipt : Option (LocalStore.Bound p site)} {funded : Option (Redeposit.Bound p site)}
+    {g : Composite.Graph p} {v : {v // Evidence p d ctx v}}
+    (h : classify p d ctx position site receipt funded g = some v) :
+    (v.val ∈ receiptBound ∧ classify p d ctx position site none none g = none) ∨
+      (v.val ∉ receiptBound ∧ classify p d ctx position site none none g = some v) := by
+  unfold classify at h ⊢
+  split at h
+  next name =>
+    refine .inr ⟨?_, by simpa only [name, ↓reduceIte] using h⟩
+    obtain ⟨_, _, h⟩ := Option.bind_eq_some_iff.mp h
+    split at h <;> cases h
+    dsimp only; decide
+  next jumps =>
+  simp only [jumps, ↓reduceIte]
+  split at h
+  next op named =>
+    refine .inr ⟨?_, by simpa only [named] using h⟩
+    obtain ⟨_, _, h⟩ := Option.bind_eq_some_iff.mp h
+    split at h <;> cases h
+    dsimp only; decide
+  next =>
+  split at h
+  next name =>
+    refine .inr ⟨?_, by simpa only [name, ↓reduceIte] using h⟩
+    obtain ⟨_, _, h⟩ := Option.bind_eq_some_iff.mp h
+    obtain ⟨_, _, h⟩ := Option.bind_eq_some_iff.mp h
+    cases h
+    dsimp only; decide
+  next frames =>
+  simp only [frames, ↓reduceIte]
+  split at h
+  next name =>
+    refine .inl ⟨?_, by simp only [name, ↓reduceIte]; rfl⟩
+    obtain ⟨_, _, h⟩ := Option.bind_eq_some_iff.mp h
+    split at h
+    · cases h; dsimp only; decide
+    · obtain ⟨_, _, h⟩ := Option.bind_eq_some_iff.mp h
+      cases h; dsimp only; decide
+  next locals =>
+  simp only [locals, ↓reduceIte]
+  split at h
+  next name =>
+    refine .inl ⟨?_, by simp only [name, ↓reduceIte]; rfl⟩
+    obtain ⟨_, _, h⟩ := Option.bind_eq_some_iff.mp h
+    obtain ⟨_, _, h⟩ := Option.bind_eq_some_iff.mp h
+    cases h; dsimp only; decide
+  next refunds =>
+  simp only [refunds, ↓reduceIte]
+  split at h
+  next name =>
+    refine .inl ⟨?_, by simp only [name, ↓reduceIte]; rfl⟩
+    obtain ⟨_, _, h⟩ := Option.bind_eq_some_iff.mp h
+    obtain ⟨_, _, h⟩ := Option.bind_eq_some_iff.mp h
+    cases h; dsimp only; decide
+  next cursors =>
+  simp only [cursors]
+  split at h
+  next name =>
+    refine .inl ⟨?_, by simp only [name, ↓reduceIte]; rfl⟩
+    obtain ⟨_, _, h⟩ := Option.bind_eq_some_iff.mp h
+    obtain ⟨_, _, h⟩ := Option.bind_eq_some_iff.mp h
+    cases h; dsimp only; decide
+  next reads =>
+  simp only [reads, ↓reduceIte]
+  split at h
+  next name =>
+    refine .inl ⟨?_, by simp only [name, ↓reduceIte]; rfl⟩
+    obtain ⟨_, _, h⟩ := Option.bind_eq_some_iff.mp h
+    obtain ⟨_, _, h⟩ := Option.bind_eq_some_iff.mp h
+    cases h; dsimp only; decide
+  next casts =>
+  simp only [casts, ↓reduceIte]
+  split at h
+  next name =>
+    refine .inl ⟨?_, by simp only [name, ↓reduceIte]; rfl⟩
+    obtain ⟨_, _, h⟩ := Option.bind_eq_some_iff.mp h
+    obtain ⟨_, _, h⟩ := Option.bind_eq_some_iff.mp h
+    cases h; dsimp only; decide
+  next addresses =>
+  simp only [addresses]
+  cases direct : independent p d ctx with
+  | some w =>
+    rw [direct] at h
+    replace h : some w = some v := h
+    cases h
+    exact .inr ⟨independent_free direct, rfl⟩
+  | none =>
+  cases family : layout p d ctx with
+  | some w =>
+    rw [direct, family] at h
+    replace h : some w = some v := h
+    cases h
+    exact .inr ⟨layout_free family, rfl⟩
+  | none =>
+    rw [direct, family] at h
+    exact .inl ⟨packet_bound h, rfl⟩
+
+/-- The report cannot overstate its evidence. A row carries a receipt-bound
+version exactly when the same program without a receipt has no rule here,
+so a result that needs no receipt can never be reported as receipt-bound. -/
+theorem strength_at {lf : Nat} {name rules : String}
+    (h : (rows p c t m receipt pricing)[i]? = some (.invoked lf name (some rules))) :
+    rules ∈ receiptBound ↔ (rows p c t m)[i]? = some (.invoked lf name none) := by
+  have hi := List.getElem?_eq_some_iff.mp h |>.choose
+  rw [length] at hi
+  rw [row_at hi] at h ⊢
+  simp only [Option.some.injEq, atIndex] at h ⊢
+  split at h <;> try contradiction
+  next id args brs step =>
+    split at h <;> try contradiction
+    next d decl =>
+      obtain ⟨rfl, rfl, ver⟩ := Row.invoked.inj h
+      obtain ⟨v, found, rfl⟩ := Option.map_eq_some_iff.mp ver
+      simp only [Row.invoked.injEq, true_and, Option.map_none, Option.bind_none,
+        Option.map_eq_none_iff]
+      rcases classify_strength found with ⟨bound, none⟩ | ⟨free, same⟩
+      · exact ⟨fun _ => none, fun _ => bound⟩
+      · refine ⟨fun bound => absurd bound free, fun none => ?_⟩
+        rw [same] at none
+        contradiction
+
+/-- Without a receipt no row reports a receipt-bound version. -/
+theorem receiptless {lf : Nat} {name rules : String}
+    (h : (rows p c t m)[i]? = some (.invoked lf name (some rules))) : rules ∉ receiptBound := by
+  intro bound
+  have none := (strength_at h).mp bound
+  rw [h] at none
+  cases none
 
 /-- The report identifies the precise unsigned cast at this statement,
 including the sharing of its receipt, branch positions and RC observations. -/

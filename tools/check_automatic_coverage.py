@@ -59,17 +59,19 @@ MANIFESTS = {
 # Opaque handle domains moved 120 invocations per release, on the two routes
 # together, from uncovered to covered (store, structural, struct and local-store
 # rules over the new opaque handle domains); none lost coverage.
+# The digest includes the rules version, so it also separates receipt-free
+# from receipt-bound rows: packet, cursor and dispatch rows carry their own versions.
 # The 2.22.0 pins were measured with the generic operation families and the
 # opaque handle domains together. The legacy 2.19.6 pins were not remeasured
 # after the two met: they are the generic-operation branch's values.
 REFERENCE_OPERATIONS = {
-    "2.19.6": "f408fc47b0b2e1f3bcfdb0cdf75205375038ef24f485ad8887edc47a9feb92fa",
+    "2.19.6": "859b61fd5d8c94361664cb74cc7451fa5f179ec47b61356d0198aa0b5a17632e",
     "2.22.0": "68298711e36bd60c16a59f08042738419e079a004a50b880faaea7c809efdeeb",
 }
 # Native IDs, order and declarations can differ from the reference. Bind
 # assignments to each reviewed native Sierra image under its release.
 NATIVE_OPERATIONS = {
-    "2.19.6": "3deafe6886da9f61289ef3312874d27d4437a2bad7b60098b90184e262c42425",
+    "2.19.6": "8b5948ef8716d28dcab2a3e67fc6d48c039ac06b85881211a86fcbcdee6feaff",
     "2.22.0": "608e0c11d12b6c0ad4a0ff33cf6e0ec482484be1fdbca1fdd0c99ea307f89274",
 }
 ROUTES = ("reference", "native")
@@ -240,7 +242,7 @@ SOURCE_CALLS = {
 }
 
 
-def check_calls(case, route, program, receipt):
+def direct_calls(case, program):
     """Resolve every actual call independently of the checker and producer's labels."""
     declared = {d["id"]["id"]: d["long_id"] for d in program["libfunc_declarations"]}
     functions = {f["id"]["id"]: f for f in program["funcs"]}
@@ -266,6 +268,12 @@ def check_calls(case, route, program, receipt):
                and len(branches[0]["results"]) == len(callee["signature"]["ret_types"]),
                f"{case}: wrong direct call arity at {index}")
         pairs.append([index, callee["entry_point"]])
+    return pairs
+
+
+def check_calls(case, route, program, receipt):
+    """Only the reviewed calls of a registered program may support its source proof."""
+    pairs = direct_calls(case, program)
     expected = route_policy(SOURCE_CALLS, case, route, f"{case}: unexpected direct call sites or targets")
     ensure(json.dumps(expected) == json.dumps(pairs)
            and json.dumps(receipt.get("direct_calls")) == json.dumps(pairs)
@@ -455,7 +463,7 @@ def operation_rules():
     """Check the audited inventory before interpreting any positive site."""
     inventory = math.lean_inventory()
     math.check_snapshot(math.report(json.loads(math.CATALOG.read_bytes()), inventory), math.REPORT.read_text())
-    return {name: group["rules"] for group in inventory["groups"] for name in group["witnesses"]}
+    return math.site_rules(inventory)
 
 
 # Every static obligation comes from a single registry implementation.
@@ -988,7 +996,8 @@ def inspect_operations(version, raw, report, rules, backend=None):
         if item[2] is None:
             missing[name] += 1
         else:
-            ensure(item[2] == rules.get(name), f"unsupported mathematical rule at {i} for {name}")
+            ensure(isinstance(item[2], str) and item[2] in rules.get(name, frozenset()),
+                   f"unsupported mathematical rule at {i} for {name}")
             counts[item[2]] += 1
     ensure(report["every_invocation"] is (not missing), "operation completeness differs from rows")
     inspect_obligations(sites, report["obligations"], proof["proof_scopes"])
@@ -1110,7 +1119,11 @@ def operation_counts(rows, route):
     sites = [item for row in rows if route in row.get("operations", {})
              for item in row["operations"][route]["rows"] if item is not None]
     covered = Counter(item[2] for item in sites if item[2] is not None)
-    return dict(invocations=len(sites), covered=sum(covered.values()), by_rule=dict(sorted(covered.items())))
+    evidence = Counter()
+    for rule, uses in covered.items():
+        evidence[math.strength(rule)] += uses
+    return dict(invocations=len(sites), covered=sum(covered.values()), by_rule=dict(sorted(covered.items())),
+                by_evidence=dict(sorted(evidence.items())))
 
 
 def compute_native_pin(version, rows):

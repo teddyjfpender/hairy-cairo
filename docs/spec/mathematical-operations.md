@@ -676,18 +676,31 @@ When the exact tree refuses a type, the packet route tries the layout
 domain (`opaqueShape`, `layoutRule`). It decomposes only `Struct` and
 `Enum` nodes, the only nodes that `record` and `inject` read. Every other
 declared type is an opaque leaf. Its width comes from the checker's own
-upstream size table and its permissions from the declared flags. A
-decomposed node recomputes its width, storability, droppability, copy
-flag and zero size from its members, and must agree with both tables.
-Each operation checks its own permission at the root:
-[`layoutRule_permitted`](../../checker/HairyCairoChecker/Math/CompositeShape.lean)
-proves that a store, drop or copy needs the operand's declared
-permission. [`layout_law`](../../checker/HairyCairoChecker/Math/Composite.lean)
+upstream size table. Its permissions are recomputed from the type
+declarations with upstream's 2.22.0 type rules
+([`declInfo`](../../spec/HairyCairoSpec/Sierra/TypeInfo.lean), a
+restatement of each generic type's `TypeInfo` in
+`cairo-lang-sierra/src/extensions/modules`; the rules are unchanged from
+2.19.6). The producer's `declared_type_info` is only cross-checked: a
+disagreement is refused, and so is a type the rules cannot derive: a
+cycle, a misplaced argument kind, `Const`, or a circuit component or
+instance type. A decomposed node recomputes its width,
+storability, droppability, copy flag and zero size from its members, and
+must agree with both tables. Each operation checks its own permission at
+the root:
+[`layoutRule_upstream`](../../checker/HairyCairoChecker/Math/CompositeShape.lean)
+proves that a store, drop or copy needs the permission that upstream's
+type info (`HasInfo`, a derivation from the concrete declarations alone)
+grants the operand, and `HasInfo.unique` that this info is unique.
+[`layout_law`](../../checker/HairyCairoChecker/Math/Composite.lean)
 proves that `Fits` is the only guard the packet law needs, so the exact
 tree's nonzero-width and linear-snapshot guards are not required there.
-An opaque leaf's declared flags are not recomputed by the checker. They
-only decide which specializations are admitted. The packet law is the
-same for every flag value.
+The permissions only decide which specializations are admitted; the
+packet law is the same for every flag value. The
+[type-info control](../../tools/check_type_info.lean) refuses a linear
+leaf falsely declared duplicatable and a non-droppable leaf falsely
+declared droppable, and checks the recomputation against every declared
+vector in the 2.22.0 corpus (1,941 equal, none different).
 This domain does not remove anything else. Layout-domain rows still need
 the complete receipt, the physical placement and the nominal source
 closure, so they cover `Uninitialized`, dictionary, builtin-cost and
@@ -702,11 +715,13 @@ packet operations would accept the producer and parameter substitutions
 that the [controls](../../tools/check_composite.lean) must refuse. The
 [held-out test](../../tools/check_generic_packets.lean) withholds the
 independent store rules and recovers every single-field result store
-through the packet route with the same version, never without a receipt.
+through the packet route under `hc-math/packet-store/v1`, never without a
+receipt.
 It also covers `store_temp<Felt252Dict<u128>>` and
 `drop<Uninitialized<felt252>>` only through the layout domain, and
-refuses revoked permissions, widened sizes, empty permission tables and
-the same operation on another opaque type of the same width.
+refuses revoked or falsely granted permissions, widened sizes, empty
+permission tables and the same operation on another opaque type of the
+same width.
 
 The [bridge](../../spec/HairyCairoSpec/Refine/MathComposite.lean)
 proves the grouped Sierra result, all exit effects for the actual
@@ -1111,6 +1126,35 @@ constructors, the reference reports cover 1,096 constructors on 2.19.6
 and 1,093 on 2.22.0, plus 111 matches on each release.
 Boxed and legacy snapshot matches remain open.
 
+## Evidence strength
+
+A rules version also says what kind of evidence stands behind a row.
+Receipt-bound rules hold the complete kernel receipt of the measured
+program: `packet-store`, `packet-move`, `packet-struct`, `packet-enum`,
+`snapshot`, `cursor-store`, `local-store`, `redeposit`, `gas-read`,
+`downcast` and `address`. Every other version, including every layout
+family, is receipt-free: it rests on the declaration and the builder
+context and claims no operand provenance.
+
+The packet and cursor rules used to report `hc-math/store/v1`,
+`hc-math/structural/v1`, `hc-math/struct/v1` and `hc-math/enum/v1`, the
+strings of the declaration-only rules for the same generic IDs, and the
+dispatch family reported `hc-math/enum/v1` as well. A reader could not tell
+which evidence a row had. They now have their own strings. This changed
+labels only: no invocation gained or lost coverage.
+
+[`Coverage.receiptBound`](../../checker/HairyCairoChecker/Math/Coverage.lean)
+lists the receipt-bound versions. `strength_at` proves, for every program
+and row, that the reported version is in that list exactly when the same
+program without a receipt has no rule at that statement. `receiptless`
+follows: without a receipt no row reports a receipt-bound version.
+`families_free` proves that no layout family can report one on any
+declaration. The gate pins the same list in
+[check_math_coverage.py](../../tools/check_math_coverage.py) and accepts for
+each generic ID only its reviewed versions. The per-statement digests bind
+each row to its version, so relabelling a row fails the gate. The summary's
+`by_evidence` field counts both kinds.
+
 ## Receipt-free layout families
 
 [Layout.lean](../../checker/HairyCairoChecker/Math/Layout.lean) adds a
@@ -1135,8 +1179,9 @@ arbitrary, and no payload validity, heap ownership or typing follows. The
 standalone frame uses jump offset 1000 for the one- and two-arm builders
 and the program's own table words for the binary tree. One sparse trace
 per arm is replayed and lifted to every body by `InspectTrace.construct`.
-The row reports `hc-math/enum/v1`, the version the packet route already
-uses for raw constructors.
+The row reports `hc-math/enum-dispatch/v1`. The typed two-way rule keeps
+`hc-math/enum/v1`, and no receipt-bound rule uses either string
+([evidence strength](#evidence-strength)).
 
 `Coverage.classifyWith` withholds named independent rules or family keys
 for tests, and `Coverage.classify_eq` proves the production classifier
@@ -1144,7 +1189,7 @@ is the empty withholding by `rfl`. The [held-out control](../../tools/check_gene
 withholds the typed Option-like enumeration rule and the dispatch family:
 the Option-like `enum_match_v2` declarations in `struct_option` and
 `tuple_struct` become uncovered. Restoring only the dispatch family covers
-them again with the identical version, and mutated size, permission and
+them again under its own version, never the typed one, and mutated size, permission and
 type tables are refused. [test_generic_ops.py](../../tools/test_generic_ops.py)
 pins the counts. The same file exercises the family template from
 [Construct.lean](../../checker/HairyCairoChecker/Source/Construct.lean):
@@ -1167,7 +1212,13 @@ checker evaluates only the nominal check, the side condition and agreement
 with the real registry. [DirectRun.lean](../../checker/HairyCairoChecker/Math/DirectRun.lean)
 turns one concrete frame into a standalone execution: `derive_family`
 follows the builder output and the generic theorem supplies the outcome
-and the law.
+and the law. The inventory counts a generic ID only with an execution at
+the layout its own fixture declaration admits, so an execution of one
+operation cannot stand in for another of the same family. Both pop modes
+run on the nonempty and the empty descriptor, `array_get` in and out of
+range, and `into_box` on a two-cell payload. `array_pop_front` and
+`array_snapshot_pop_front` select the same builder at the same layout and
+share their executions.
 
 | Family | Generic IDs | Version | Admitted layouts | Law |
 | --- | --- | --- | --- | --- |
@@ -1203,6 +1254,16 @@ in `Coverage.families`: `downcast` rows still require the checked receipt,
 and `tools/check_narrowing.lean` keeps rejecting a receipt-free downcast
 row. Applying it needs a separate rules version and a reviewed change to
 that control.
+
+A covered row of these families also does not claim that a CASM execution
+exists at its own layout. It carries refinement of every run of the built
+fragment, the domain, a total evaluator and the law. The constructed
+executions are the single layouts above, one or two per generic ID. The
+integer, cast, store, constant and dispatch rows do carry an execution.
+
+The release gate reports `array ownership` at every array descriptor
+operation, reads included, since no rule here establishes a well-formed
+or owned descriptor.
 
 None of these rows claims operand provenance, a value for cells outside
 the Sierra outputs, deferred or external settlement, or, for

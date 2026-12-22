@@ -382,7 +382,8 @@ def recount(coverage, catalog, evidence, fmt, items=()):
             if policy is None or json.dumps(policy) != json.dumps(report["obligations"]):
                 closed = closed_by_default(report)
                 scopes.update(scope for i, scope in report["obligations"] if (i, scope) not in closed)
-            if any(site is not None and site[1] in ("array_new", "array_append") for site in sites):
+            if any(site is not None and site[1] in ("array_new", "array_append", *math.ARRAY_READS)
+                   for site in sites):
                 scopes.add("array ownership")
             for scope in scopes:
                 counts["premise:" + scope] += 1

@@ -76,11 +76,11 @@ CERTS      := $(SCRATCH)/certs
 
 .PHONY: help setup check-corelib lean audit-axioms hs rs lint lint-rs lint-hs lint-structure test test-rs \
         test-hs test-lean test-runners test-source test-products test-assurance test-ocaml test-cairo-vm-lean test-host test-publication assurance-coverage \
-        obligation-frontier corpus conform bench check ci readiness proof-gaps package libfuncs pin-corpus forge clean runners fuzz-o2 \
+        obligation-frontier corpus conform bench check ci readiness proof-gaps call-ready package libfuncs pin-corpus forge clean runners fuzz-o2 \
         legacy-2.19.6 setup-legacy rs-legacy forge-legacy
 
 help:
-	@echo "targets: setup lean audit-axioms hs rs lint test test-runners test-source test-products test-assurance test-ocaml test-cairo-vm-lean test-host test-publication assurance-coverage obligation-frontier conform bench check ci readiness package libfuncs pin-corpus forge clean runners fuzz-o2 legacy-2.19.6 setup-legacy rs-legacy forge-legacy"
+	@echo "targets: setup lean audit-axioms hs rs lint test test-runners test-source test-products test-assurance test-ocaml test-cairo-vm-lean test-host test-publication assurance-coverage obligation-frontier conform bench check ci readiness call-ready package libfuncs pin-corpus forge clean runners fuzz-o2 legacy-2.19.6 setup-legacy rs-legacy forge-legacy"
 
 ## setup: warm the caches for the offline gate. Resolve the 2.22.0 compiler under
 ## rs/rust-toolchain.toml, including the independent VM runners. setup-legacy also
@@ -206,6 +206,7 @@ test-assurance: test-source test-products test-host test-publication
 	cd checker && $(LAKE) env lean -DwarningAsError=true --run ../tools/check_scalar_constants.lean
 	cd checker && $(LAKE) env lean -DwarningAsError=true --run ../tools/check_pair_constants.lean
 	cd checker && $(LAKE) env lean -DwarningAsError=true --run ../tools/check_enumeration_math.lean
+	cd checker && $(LAKE) env lean -DwarningAsError=true --run ../tools/check_type_info.lean $(abspath $(CORPUS))
 	$(PYTHON) tools/test_generic_ops.py
 	HC_ORACLE=$(abspath $(HC_ORACLE)) $(PYTHON) tools/test_generic_packets.py
 	cd checker && $(LAKE) env lean -DwarningAsError=true --run ../tools/check_jump_math.lean
@@ -225,6 +226,7 @@ test-assurance: test-source test-products test-host test-publication
 	$(PYTHON) tools/test_qualification.py
 	$(PYTHON) tools/test_release_coverage.py
 	$(PYTHON) tools/test_obligation_frontier.py
+	$(PYTHON) tools/test_call_ready.py
 	$(PYTHON) tools/check_automatic.py "$(HC_HS)" $(HC_CHECK) $(HC)
 	$(PYTHON) tools/check_derived.py $(CLOSED_TOOLS) --report $(SCRATCH)/derived.json
 	$(PYTHON) tools/check_derived_source.py --checker $(abspath $(HC_CHECK)) --oracle $(abspath $(HC_ORACLE)) \
@@ -438,6 +440,12 @@ fuzz-o2: runners hs lean
 ## proof-gaps: explain uncovered positions in the pinned Sierra regression floor
 proof-gaps: corpus
 	$(PYTHON) tools/proof_gaps.py
+
+## call-ready: list the programs where only paired source proofs leave operations uncovered.
+## Needs the reports of make conform assurance-coverage from the current checker.
+call-ready:
+	$(PYTHON) tools/call_ready.py $(SCRATCH)/metered-coverage.json $(HC_CHECK) \
+	  --output $(SCRATCH)/call-ready-programs.json $(CALL_READY_ARGS)
 
 ## check: the gate
 check: lint lean audit-axioms hs rs test conform assurance-coverage

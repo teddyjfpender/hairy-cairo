@@ -14,6 +14,7 @@ import HairyCairoSpec.Trust.Contracts
 import HairyCairoSpec.Trust.Host
 import HairyCairoSpec.Trust.Runtime
 import HairyCairoSpec.Sierra.Types
+import HairyCairoSpec.Sierra.TypeInfo
 import HairyCairoSpec.Sierra.TypeSize
 import HairyCairoSpec.Core.Lower
 import HairyCairoSpec.Core.Lir

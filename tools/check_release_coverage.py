@@ -211,6 +211,11 @@ def contract_closed(report, assumed, sites=None):
     return {(i, scope) for i in contract["fresh"] for scope in scopes}
 
 
+# Rules over the two-cell array descriptor. None of them proves that the
+# descriptor is well formed or that the program owns the segment.
+DESCRIPTOR_OPERATIONS = frozenset({"array_new", "array_append", *math.ARRAY_READS})
+
+
 def premise_gap_items(version, name, route, report, paired, assumed=frozenset(), sites=None):
     """Only an exact paired source policy can account for its indexed premises.
 
@@ -247,11 +252,12 @@ def premise_gap_items(version, name, route, report, paired, assumed=frozenset(),
     by_scope = {scope: indices for scope, indices in by_scope.items()
                 if not all((i, scope) in closed for i in indices)}
     # A descriptor equation alone cannot establish that the physical write
-    # is fresh, nonwrapping, exclusive or in the same composed execution.
+    # is fresh, nonwrapping, exclusive or in the same composed execution. A
+    # read of an input descriptor has the same open premise without a write.
     # array_append freshness needs AppendProvenance, which is open even under
     # the allocator contract, so array ownership is never skipped.
     for i, site in enumerate(report["rows"]):
-        if site is not None and site[1] in ("array_new", "array_append"):
+        if site is not None and site[1] in DESCRIPTOR_OPERATIONS:
             by_scope.setdefault("array ownership", []).append(i)
     return [Gap("premise", version, name, route, (("scope:" + scope, 0),),
                 f"{version}/{name}/{route}: unproved {scope} at statements {','.join(map(str, indices))}")
@@ -563,7 +569,7 @@ def main():
     inventory = math.lean_inventory()
     evidence = math.report(catalog, inventory)
     math.check_snapshot(evidence, math.REPORT.read_text())
-    rules = {name: group["rules"] for group in inventory["groups"] for name in group["witnesses"]}
+    rules = math.site_rules(inventory)
     coverage = json.loads(args.coverage.read_bytes())
     replays = replay_gaps(coverage, args.coverage.parent)
     # Always report both views. The selected policy decides the exit status.
