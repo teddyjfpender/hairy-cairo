@@ -1,11 +1,13 @@
+import HairyCairoChecker.Gas.Solve
 import HairyCairoChecker.SierraCasm.RcSound
 import HairyCairoChecker.SierraCasm.Semantic
 import HairyCairoSpec.Target.Semantics
 
 /-! # A checked program at both levels
 
-`Input` is one top-level call. Sierra gives it a meaning from the program and the verifier's gas
-amounts alone, never from CASM or a certificate. CASM runs it at the entry point the kernel
+`Input` is one top-level call. Sierra gives it a meaning from the program and a cost table, never
+from the artifact: `gasOf` solves for the gas amounts. An artifact that carries other amounts is
+outside every class (`Priced`). CASM runs it at the entry point the kernel
 checked. The range-check base belongs to the input, because it is part of the public memory and
 Sierra programs return pointers into the segment.
 -/
@@ -21,7 +23,7 @@ structure Artifact where
   casm : V1.Casm
   /-- The certificate. -/
   cert : Cert
-  /-- Verifier amounts for gas operations. -/
+  /-- Gas amounts used by the checker. Untrusted: `Priced` compares them with the solver's. -/
   md : Meta
   /-- What the checker reported. -/
   report : Report
@@ -63,18 +65,39 @@ def abi (p : V1.Sierra) : Abi Artifact (Input p) where
   base i := i.rc
   slot i := (rcAbi p i.f).map Prod.snd
 
-/-- What the Sierra program means. Only the verifier's gas amounts are a parameter. -/
-def meaning (p : V1.Sierra) : Meaning Meta (Input p) where
-  legal _ := p.funcs ≠ []
-  code := strictMeaning p
+/-- The gas amounts of a program under a cost table, from the checked solver. The table names the
+Sierra file it belongs to. Comparing that digest with a file is the caller's duty. -/
+def gasOf (p : V1.Sierra) (table : Gas.Costs) : Except String Meta :=
+  (Gas.settle p table table.sierraSha256).map fun paid =>
+    ⟨paid.rows, table.usages.filter fun row => row.2.any (· != 0)⟩
+
+/-- **The artifact uses the solver's amounts.** Without this an artifact could choose the constants
+that its source returns, and a wrong program would satisfy the claim. -/
+def Priced (p : V1.Sierra) (table : Gas.Costs) (A : Artifact) : Prop := gasOf p table = .ok A.md
+
+/-- What the Sierra program means. The only parameter is the cost table, which the reader of the
+claim supplies. A table that does not fit the program gives no meaning at all. -/
+def meaning (p : V1.Sierra) : Meaning Gas.Costs (Input p) where
+  legal table := p.funcs ≠ [] ∧ ∃ md, gasOf p table = .ok md
+  code table := match gasOf p table with
+    | .ok md => strictMeaning p md
+    | .error _ => fun _ => none
   entry i := i.f.entry
   env i := Refine.Env.ofList (i.f.params.map Prod.fst) i.args
 
-/-- **The claim for one artifact.** It names its view, since a view can hide a difference
-(`Target.Controls.blind_accepts`), and its prover. -/
-def Whole (p : V1.Sierra) (A : Artifact) {O : Type} (view : View (Input p) O)
+/-- **The claim for one artifact.** Program and cost table fix the source. The claim names its view,
+since a view can hide a difference (`Target.Controls.blind_accepts`), and its prover. -/
+def Whole (p : V1.Sierra) (table : Gas.Costs) (A : Artifact) {O : Type} (view : View (Input p) O)
     (π : Prover Artifact) : Prop :=
-  Source.Preserves (sierra (meaning p) view) (casm (abi p) view π) A.md A
+  Source.Preserves (sierra (meaning p) view) (casm (abi p) view π) table A
+
+theorem Priced.code {p : V1.Sierra} {table : Gas.Costs} {A : Artifact} (h : Priced p table A) :
+    (meaning p).code table = strictMeaning p A.md := by
+  simp only [meaning, show gasOf p table = .ok A.md from h]
+
+/-- One program and one table allow one choice of amounts. -/
+theorem Priced.unique {p : V1.Sierra} {table : Gas.Costs} {A B : Artifact} (h : Priced p table A)
+    (g : Priced p table B) : A.md = B.md := Except.ok.inj (Eq.trans (Eq.symm h) g)
 
 /-! ## The range-check rule in the form the kernel uses -/
 

@@ -32,6 +32,18 @@ def goalOf (rates : Pricing p A.md) (k : Funded.Policy) (f : SFunc) : Option Goa
 def headroom (rates : Pricing p A.md) (k : Funded.Policy) (f : SFunc) : Nat :=
   k.required (reserve rates f).toNat ((goalOf rates k f).getD .payload)
 
+/-- The solver receipt fixes the amounts of the artifact. -/
+theorem priced (rates : Pricing p A.md) : Priced p rates.table A := by
+  have digest := Gas.settle_digest rates.solved
+  have solved := rates.solved
+  rw [← digest] at solved
+  have none : rates.table.usages.filter (fun row => row.2.any (· != 0)) = [] := by
+    rw [rates.plain.2, List.filter_eq_nil_iff]
+    intro row mem
+    obtain ⟨_, _, rfl⟩ := List.mem_map.mp mem
+    simp
+  simp only [Priced, gasOf, solved, Except.map, none, rates.amounts, ← rates.plain.1]
+
 /-- One of the two gates accepted. -/
 inductive Paid (rates : Pricing p A.md) : Funded.Policy → Prop where
   /-- One loop. The headroom is the largest net refund. -/
@@ -117,18 +129,18 @@ theorem Metered.answers (h : Metered p A rates k) (i : Input p)
 /-- Loops and recursion end, in every context, and have a result. -/
 theorem Metered.settles (h : Metered p A rates k) (view : View (Input p) O) (i : Input p)
     (space : Admits (headroom rates k i.f) (counter i.args)) :
-    (∃ o, (sierra (meaning p) view).possible A.md i o) ∧
-      ¬ (sierra (meaning p) view).honest A.md i none := by
+    (∃ o, (sierra (meaning p) view).possible rates.table i o) ∧
+      ¬ (sierra (meaning p) view).honest rates.table i none := by
   obtain ⟨_, _, _, _, a⟩ := h.answers i space
-  exact a.settles view
+  exact a.settles (priced rates) view
 
 /-- **Backward preservation for metered programs**, for every memory, placement and view, at every
 input whose counter has its headroom. -/
 theorem Metered.reflect (h : Metered p A rates k) (view : View (Input p) O) (π : Prover Artifact)
     (i : Input p) (space : Admits (headroom rates k i.f) (counter i.args)) (o : O)
-    (run : (casm (abi p) view π).possible A i o) : (sierra (meaning p) view).possible A.md i o := by
+    (run : (casm (abi p) view π).possible A i o) : (sierra (meaning p) view).possible rates.table i o := by
   obtain ⟨_, _, _, _, a⟩ := h.answers i space
-  exact h.contained.reflect a view π o run
+  exact h.contained.reflect (priced rates) a view π o run
 
 /-- **The headroom premise can be met at every function**, at every segment base. -/
 theorem Metered.callable (h : Metered p A rates k) {f : SFunc} (hf : f ∈ p.funcs) {rc : Nat}

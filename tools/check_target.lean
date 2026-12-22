@@ -16,10 +16,14 @@ import HairyCairoChecker.Sha256
 
 5. For a covered artifact, does the reference prover complete on every input (`Covered.whole`)? If
    not, the libfuncs without advice are listed. Changes to the plan must be refused.
+6. Given calls that the 2.22.0 runner executed, the reference prover itself is run on each. It must
+   return the same values or the same panic words, and use as many range checks.
+7. An artifact with other gas amounts, changed alike in the code, the certificate and the proposed
+   metadata, passes the semantic gate but not the class, which computes the amounts.
 
-  cd checker && lake env lean --run ../tools/check_target.lean SIERRA CASM CERT COSTS RUN [IMAGES]
+  cd checker && lake env lean --run ../tools/check_target.lean SIERRA CASM CERT COSTS RUN [TESTS]
 
-Prints one JSON line. tools/check_target.py makes the images and runs the corpus. This is a test of
+Prints one JSON line. tools/check_target.py makes the tests and runs the corpus. This is a test of
 the definitions. The proofs are the theorems named above.
 -/
 
@@ -134,6 +138,80 @@ structure Image where
   cells : List (Nat × Nat)
   deriving Lean.FromJson
 
+/-- A call as the 2.22.0 runner reports it. The runner strips implicit arguments and results. -/
+structure Call where
+  index : Nat
+  rc : Nat
+  args : List (List Nat)
+  panics : Bool
+  values : List Nat
+  checks : Nat
+  deriving Lean.FromJson
+
+/-- What check_target.py supplies. -/
+structure Tests where
+  images : List Image := []
+  calls : List Call := []
+  deriving Lean.FromJson
+
+/-- `prover` with its tables computed once. -/
+example (p : V1.Sierra) (A : Artifact) (base : Nat) :
+    prover p A base = HairyCairoSpec.Target.plan (annotA p A) (script p A) base := rfl
+
+/-- Execute the reference prover on each call and compare it with the runner. -/
+def rehearse (p : V1.Sierra) (mode : Semantic.Mode) (A : Artifact) (calls : List Call) :
+    Except String Nat := do
+  let ann := annotA p A
+  let Q := script p A
+  for x in calls do
+    let fail := fun {α : Type} (why : String) =>
+      (throw s!"function {x.index} at {x.args}: {why}" : Except String α)
+    let some f := p.funcs[x.index]? | fail "unknown"
+    let some i := Input.make p f (x.args.map (·.map Felt.ofNat')) x.rc | fail "not an input"
+    let some ⟨e, _⟩ := Automatic.entryOf p A.cert f | fail "no entry"
+    -- An honest placement: code, stack and range checks in this order, far apart.
+    let l : HairyCairoSpec.Target.Layout := ⟨1, 2 ^ 61, 2 ^ 63, 2 ^ 63 + 1⟩
+    unless x.rc == 2 ^ 62 do fail "range-check base"
+    let some ⟨τ, _⟩ := follow (HairyCairoSpec.Target.plan ann Q l.base) l.fin 20000 ((abi p).begin A i l e)
+      | fail "the reference prover does not complete"
+    let some cells := HairyCairoSpec.Target.result (abi p) i τ.mem τ.reg | fail "no result"
+    let values ← match decode p mode f (some cells) with
+      | .outcome (.success _) =>
+        if x.panics then fail "only the runner panics" else pure (cells.map (·.val))
+      | .outcome _ => do
+        unless x.panics do fail "only the reference prover panics"
+        let [lo, hi] := cells.drop (cells.length - 2) | fail "no payload"
+        let some words := (List.range (hi.val - lo.val)).mapM fun k => τ.mem (lo.val + k)
+          | fail "unset payload"
+        pure (words.map (·.val))
+      | _ => fail "unreadable result"
+    let same := if x.panics then values == x.values else x.values.isSuffixOf values
+    unless same do fail s!"values {values}, runner {x.values}"
+    let used := ((abi p).slot i).bind fun q => (cells[cells.length - q]?).map (·.val - x.rc)
+    unless used.getD 0 == x.checks do fail s!"range checks {used}, runner {x.checks}"
+  return calls.length
+
+/-- Replace a decimal string everywhere. -/
+partial def rewrite (old new : String) : Json → Json
+  | .str s => .str (if s == old then new else s)
+  | .arr xs => .arr (xs.map (rewrite old new))
+  | .obj fields => .mkObj (fields.toList.map fun (k, v) => (k, rewrite old new v))
+  | x => x
+
+/-- **An artifact that proposes its own gas amounts.** Code, certificate and metadata agree on the
+wrong constants. The semantic gate alone accepts this, so the class must not take the amounts from
+the artifact. Returns whether the gate did accept. -/
+def repriced (p : V1.Sierra) (c t : Json) (table : Gas.Costs) (md : Meta) : Except String Bool := do
+  let mut fooled := false
+  for (at_, k) in md.gas do
+    let forged := rewrite (toString k) (toString (k + 7))
+    let c ← V1.Casm.parse (forged c)
+    let t ← V1.Cert.parse (forged t)
+    let md' : Meta := { md with gas := md.gas.map fun x => if x.1 == at_ then (at_, k + 7) else x }
+    if (enroll p c t table).isOk then throw "an artifact chose its gas amounts"
+    if (Semantic.check p c t md').isOk then fooled := true
+  return fooled
+
 /-- Counts of memories: honest, with one wrong hint, with one changed cell, and at inputs outside the
 domain of the class. -/
 structure Tally where
@@ -181,15 +259,16 @@ def replay (p : V1.Sierra) (A : Artifact) (images : List Image)
   return tally
 
 /-- All checks for one program on one route. -/
-def one (s c t k r : String) (images : Option String) : Except String Json := do
+def one (s c t k r : String) (tests : Option String) : Except String Json := do
+  let (casm, cert) := (← Json.parse c, ← Json.parse t)
   let p ← V1.Sierra.parse (← Json.parse s)
-  let c ← V1.Casm.parse (← Json.parse c)
-  let t ← V1.Cert.parse (← Json.parse t)
+  let c ← V1.Casm.parse casm
+  let t ← V1.Cert.parse cert
   let table ← Gas.Costs.parse (← Json.parse k) t.upstream
   let ⟨md, paid⟩ ← Math.Redeposit.price p table (Sha256.hexDigest s.toUTF8)
-  let images ← match images with
-    | none => pure []
-    | some x => Lean.fromJson? (α := List Image) (← Json.parse x)
+  let tests ← match tests with
+    | none => pure {}
+    | some x => Lean.fromJson? (α := Tests) (← Json.parse x)
   let row := fun (kind : String) (fields : List (String × Json)) =>
     Json.mkObj (("class", .str kind) :: fields)
   let finish := fun (kind : String) (A : Artifact) (view : String) answer => do
@@ -199,7 +278,7 @@ def one (s c t k r : String) (images : Option String) : Except String Json := do
       if let some bad := (planRefusals p A).find? (!·.2) then throw s!"plan accepted: {bad.1}"
     let plan := if kind.startsWith "metered" then [] else
       [("planned", Json.bool whole), ("missing", Lean.toJson (if whole then [] else missing p A))]
-    return row kind <| plan ++ [("view", .str view), ("images", Lean.toJson (← replay p A images answer))]
+    return row kind <| plan ++ [("view", .str view), ("images", Lean.toJson (← replay p A tests.images answer))]
   let plain := Semantic.check p c t md
   -- The view is defined for every program of the semantic gate.
   let view ← match plain with
@@ -208,10 +287,12 @@ def one (s c t k r : String) (images : Option String) : Except String Json := do
       unless signaturesOk p mode do throw "signatures"
       let run ← Json.parse r
       compare p md mode (← entry p (← Json.parse s) run) run
-  match enroll p c t md with
-  | .ok ⟨(mode, r), _⟩ =>
-    finish (if mode = Semantic.Mode.deterministic then "deterministic" else "family") ⟨c, t, md, r⟩ view
+  match enroll p c t table with
+  | .ok ⟨(mode, A), _⟩ =>
+    let row ← finish (if mode = Semantic.Mode.deterministic then "deterministic" else "family") A view
       fun f args => (call p md mode f args).toOption.map fun o x => o.render x
+    return (row.setObjVal! "calls" (.num (← rehearse p mode A tests.calls))).setObjVal!
+      "repriced" (.bool (← repriced p casm cert table md))
   | .error typing =>
     let metered : Except String (Except String Json) := do
       let rates ← Funded.fixed paid
@@ -234,11 +315,11 @@ def one (s c t k r : String) (images : Option String) : Except String Json := do
 
 /-- Print one line. -/
 def main (args : List String) : IO Unit := do
-  let (files, images) ← match args with
+  let (files, tests) ← match args with
     | [s, c, t, k, r] => pure ([s, c, t, k, r], none)
     | [s, c, t, k, r, x] => pure ([s, c, t, k, r], some (← IO.FS.readFile x))
-    | _ => throw (IO.userError "expected SIERRA CASM CERT COSTS RUN [IMAGES]")
+    | _ => throw (IO.userError "expected SIERRA CASM CERT COSTS RUN [TESTS]")
   let [s, c, t, k, r] ← files.mapM fun (f : String) => IO.FS.readFile f | return
-  match one s c t k r images with
+  match one s c t k r tests with
   | .ok line => IO.println line.compress
   | .error e => throw (IO.userError s!"FAILED {e.take 300}")

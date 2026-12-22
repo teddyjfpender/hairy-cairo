@@ -19,7 +19,7 @@ namespace HairyCairoChecker.V1.Target
 open HairyCairoSpec HairyCairoSpec.Casm HairyCairoSpec.Refine HairyCairoSpec.Sierra
 open HairyCairoSpec.Target HairyCairoChecker.V1.Flow
 
-variable {p : V1.Sierra} {A : Artifact} {mode : Semantic.Mode} {O : Type} {i : Input p} {l : Layout}
+variable {p : V1.Sierra} {table : Gas.Costs} {A : Artifact} {mode : Semantic.Mode} {O : Type} {i : Input p} {l : Layout}
   {e n : Nat} {m : Memory} {z : Registers}
 
 /-- What the backend theorem gives without any typing: the run shows a Sierra return, or some
@@ -74,38 +74,40 @@ theorem Contained.cells (h : Contained p A) (a : Answers p A.md i render)
 /-- **Backward preservation at one input.** Everything that an accepted run shows, for any memory,
 hints and placement, is shown by a Sierra run of the same call. It holds for every view, so no
 choice of observation can hide a difference. The prover `π` plays no part. -/
-theorem Contained.reflect (h : Contained p A) (a : Answers p A.md i render) (view : View (Input p) O)
+theorem Contained.reflect (h : Contained p A) (priced : Priced p table A) (a : Answers p A.md i render) (view : View (Input p) O)
     (π : Prover Artifact) (o : O) (run : (casm (abi p) view π).possible A i o) :
-    (sierra (meaning p) view).possible A.md i o := by
+    (sierra (meaning p) view).possible table i o := by
   obtain ⟨l, m, total, e, n, z, entry, acc, rfl⟩ := run
   obtain ⟨x, read⟩ := h.cells a acc entry total
-  exact ⟨⟨m, 0⟩, _, (a.exact _ _).mpr ⟨x, rfl⟩, by rw [read]⟩
+  exact ⟨⟨m, 0⟩, _, priced.code ▸ (a.exact _ _).mpr ⟨x, rfl⟩, by rw [read]⟩
 
 /-- The Sierra call has an answer and cannot fail. So backward preservation is not about a source
 without behaviour. -/
-theorem Answers.settles {md : Meta} (a : Answers p md i render) (view : View (Input p) O) :
-    (∃ o, (sierra (meaning p) view).possible md i o) ∧
-      ¬ (sierra (meaning p) view).honest md i none := by
-  refine ⟨⟨_, ⟨fun _ => none, 0⟩, _, (a.exact _ _).mpr ⟨0, rfl⟩, rfl⟩, ?_⟩
+theorem Answers.settles (a : Answers p A.md i render) (priced : Priced p table A)
+    (view : View (Input p) O) :
+    (∃ o, (sierra (meaning p) view).possible table i o) ∧
+      ¬ (sierra (meaning p) view).honest table i none := by
+  refine ⟨⟨_, ⟨fun _ => none, 0⟩, _, priced.code ▸ (a.exact _ _).mpr ⟨0, rfl⟩, rfl⟩, ?_⟩
   rintro ⟨H, bad⟩
+  rw [priced.code] at bad
   exact bad (SierraSteps.finishes (a.paths H) fun _ _ => trivial)
 
 /-! ## The class of the semantic gate -/
 
-/-- **The class.** The semantic gate accepts, the signatures read, and accepted runs stay in the
+/-- **The class.** The gas amounts are the solver's, the semantic gate accepts, the signatures read, and accepted runs stay in the
 code. Each part is a check that ran on the artifact. -/
-structure Covered (p : V1.Sierra) (A : Artifact) (mode : Semantic.Mode) : Prop where
+structure Covered (p : V1.Sierra) (table : Gas.Costs) (A : Artifact) (mode : Semantic.Mode) : Prop where
   /-- The Sierra side. -/
-  admitted : Admitted p A mode
+  admitted : Admitted p table A mode
   /-- The control-flow class. -/
   inside : contained p A = true
 
-theorem Covered.contained (h : Covered p A mode) : Contained p A :=
+theorem Covered.contained (h : Covered p table A mode) : Contained p A :=
   let ok := checkComplete_ok h.admitted.gate.complete.1
   ⟨ok.1, ok.2, h.inside⟩
 
 /-- **Checked typing leaves no ill-typed alternative**, at any input. -/
-theorem Admitted.answers (h : Admitted p A mode) (i : Input p) :
+theorem Admitted.answers (h : Admitted p table A mode) (i : Input p) :
     ∃ o, Semantic.Allowed p i.f o mode ∧ Answers p A.md i (o.render ·) := by
   obtain ⟨sizes, o, allowed, exact, _⟩ := h.gate.sound i.declared i.typed
   have ok := List.all_eq_true.mp h.signatures i.f i.declared
@@ -113,26 +115,26 @@ theorem Admitted.answers (h : Admitted p A mode) (i : Input p) :
   exact ⟨o, allowed, sizes, h.gate.tree i.declared i.typed, fun H => (exact H).2, shape_of_allowed ok.2 allowed⟩
 
 /-- **Backward preservation for the class**, at every input. -/
-theorem Covered.reflect (h : Covered p A mode) (view : View (Input p) O) (π : Prover Artifact)
+theorem Covered.reflect (h : Covered p table A mode) (view : View (Input p) O) (π : Prover Artifact)
     (i : Input p) (o : O) (run : (casm (abi p) view π).possible A i o) :
-    (sierra (meaning p) view).possible A.md i o := by
+    (sierra (meaning p) view).possible table i o := by
   obtain ⟨_, _, a⟩ := h.admitted.answers i
-  exact h.contained.reflect a view π o run
+  exact h.contained.reflect h.admitted.priced a view π o run
 
 /-- **One answer for all provers.** Every accepted run reads as the outcome of the Sierra call.
 None reads as `malformed` or `absent`, and two provers cannot show two answers. -/
-theorem Covered.answer (h : Covered p A mode) (i : Input p) :
+theorem Covered.answer (h : Covered p table A mode) (i : Input p) :
     ∃ o, Semantic.Allowed p i.f o mode ∧
-      (∀ s, (sierra (meaning p) (readout p mode)).possible A.md i s ↔ s = .outcome o) ∧
+      (∀ s, (sierra (meaning p) (readout p mode)).possible table i s ↔ s = .outcome o) ∧
       ∀ π s, (casm (abi p) (readout p mode) π).possible A i s → s = .outcome o := by
   obtain ⟨o, allowed, only⟩ := h.admitted.answer i
   exact ⟨o, allowed, only, fun π s run => (only s).mp (h.reflect _ π i s run)⟩
 
 /-- **What is left to prove**: the prover's run completes at every honest placement. -/
-theorem Whole.of_honest (h : Covered p A mode) {π : Prover Artifact}
+theorem Whole.of_honest (h : Covered p table A mode) {π : Prover Artifact}
     (complete : ∀ i, ∃ s, (casm (abi p) (readout p mode) π).honest A i (some s))
     (safe : ∀ i, ¬ (casm (abi p) (readout p mode) π).honest A i none) :
-    Whole p A (readout p mode) π :=
+    Whole p table A (readout p mode) π :=
   .of h.admitted (h.reflect _ π) complete safe
 
 /-! ## The decision procedure -/
@@ -148,13 +150,15 @@ def outside (p : V1.Sierra) (A : Artifact) : Option String :=
   else if !A.report.rcSegment then some "range-check segment"
   else none
 
-/-- **Decide the class.** Acceptance carries the proof, for this code and certificate. -/
-def enroll (p : V1.Sierra) (c : V1.Casm) (cert : Cert) (md : Meta) :
-    Except String {x : Semantic.Mode × Report // Covered p ⟨c, cert, md, x.2⟩ x.1} := do
+/-- **Decide the class.** Acceptance carries the proof, for this code, certificate and cost table.
+The amounts are computed here, so nobody can propose them. -/
+def enroll (p : V1.Sierra) (c : V1.Casm) (cert : Cert) (table : Gas.Costs) :
+    Except String {x : Semantic.Mode × Artifact // x.2.casm = c ∧ Covered p table x.2 x.1} := do
+  let ⟨md, priced⟩ ← Automatic.attach (gasOf p table)
   let ⟨(mode, r), gate⟩ ← Semantic.check p c cert md
   let A : Artifact := ⟨c, cert, md, r⟩
   if signatures : signaturesOk p mode = true then
-    if inside : contained p A = true then return ⟨(mode, r), ⟨gate, signatures⟩, inside⟩
+    if inside : contained p A = true then return ⟨(mode, A), rfl, ⟨priced, gate, signatures⟩, inside⟩
     else throw s!"OBL-TARGET: {(outside p A).getD "class"}"
   else throw "OBL-TARGET: signatures"
 

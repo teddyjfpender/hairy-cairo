@@ -76,7 +76,7 @@ CERTS      := $(SCRATCH)/certs
 
 .PHONY: help setup check-corelib lean audit-axioms hs rs lint lint-rs lint-hs lint-structure test test-rs \
         test-hs test-lean test-runners test-source test-products test-assurance test-ocaml test-cairo-vm-lean test-host test-publication assurance-coverage \
-        obligation-frontier corpus conform bench check ci readiness proof-gaps package libfuncs pin-corpus forge clean runners fuzz-o2 \
+        test-target obligation-frontier corpus conform bench check ci readiness proof-gaps package libfuncs pin-corpus forge clean runners fuzz-o2 \
         legacy-2.19.6 setup-legacy rs-legacy forge-legacy
 
 help:
@@ -435,12 +435,18 @@ fuzz-o2: runners hs lean
 	O2FUZZ_TARGET=$(abspath $(RUNNERS))/release HC_CHECK=$(abspath $(HC_CHECK)) \
 	  $(PYTHON) hs/hc-opt/test/fuzz/o2fuzz.py --seeds $(FUZZ_SEEDS) --report build/o2fuzz.json
 
+## test-target: whole-program classes and the reference prover (docs/spec/21-target-progress.md).
+## Compares every program with tools/target_classes.json. Add TARGET_ARGS=--update after a review.
+test-target: conform
+	$(PYTHON) tools/check_target.py --checker $(abspath $(HC_CHECK)) --oracle $(abspath $(HC_ORACLE)) \
+	  --rust $(abspath $(HC)) --hs "$(HC_HS)" --json $(SCRATCH)/target.json $(TARGET_ARGS)
+
 ## proof-gaps: explain uncovered positions in the pinned Sierra regression floor
 proof-gaps: corpus
 	$(PYTHON) tools/proof_gaps.py
 
 ## check: the gate
-check: lint lean audit-axioms hs rs test conform assurance-coverage
+check: lint lean audit-axioms hs rs test conform assurance-coverage test-target
 	@echo "make check: all green"
 
 ## obligation-frontier: rank the blockers behind production-preflight from an

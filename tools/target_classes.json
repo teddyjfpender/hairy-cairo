@@ -1,0 +1,1196 @@
+{
+ "account_multisig": {
+  "haskell": {
+   "class": "refused",
+   "control": "control flow"
+  },
+  "rust": {
+   "class": "refused",
+   "control": "control flow"
+  }
+ },
+ "amm_swap": {
+  "haskell": {
+   "class": "refused",
+   "control": "contained"
+  },
+  "rust": {
+   "class": "refused",
+   "control": "contained"
+  }
+ },
+ "ap_revocation": {
+  "haskell": {
+   "class": "deterministic",
+   "planned": true
+  },
+  "rust": {
+   "class": "deterministic",
+   "planned": true
+  }
+ },
+ "array_ops": {
+  "haskell": {
+   "class": "refused",
+   "control": "contained"
+  },
+  "rust": {
+   "class": "refused",
+   "control": "contained"
+  }
+ },
+ "bitwise_ops": {
+  "haskell": {
+   "class": "refused",
+   "control": "contained"
+  },
+  "rust": {
+   "class": "refused",
+   "control": "contained"
+  }
+ },
+ "bitwise_u256": {
+  "haskell": {
+   "class": "refused",
+   "control": "code after the image"
+  },
+  "rust": {
+   "class": "refused",
+   "control": "code after the image"
+  }
+ },
+ "blake_blocks": {
+  "haskell": {
+   "class": "refused",
+   "control": "code after the image"
+  },
+  "rust": {
+   "class": "refused",
+   "control": "code after the image"
+  }
+ },
+ "blake_guarantees": {
+  "haskell": {
+   "class": "refused",
+   "control": "control flow"
+  },
+  "rust": {
+   "class": "refused",
+   "control": "control flow"
+  }
+ },
+ "boolean_ops": {
+  "haskell": {
+   "class": "deterministic",
+   "planned": true
+  },
+  "rust": {
+   "class": "deterministic",
+   "planned": true
+  }
+ },
+ "bounded_guarantees": {
+  "haskell": {
+   "class": "deterministic",
+   "planned": false
+  },
+  "rust": {
+   "class": "deterministic",
+   "planned": false
+  }
+ },
+ "bounded_nonzero": {
+  "haskell": {
+   "class": "deterministic",
+   "planned": true
+  },
+  "rust": {
+   "class": "deterministic",
+   "planned": true
+  }
+ },
+ "boxed_enum_gas": {
+  "haskell": {
+   "class": "refused",
+   "control": "control flow"
+  },
+  "rust": {
+   "class": "refused",
+   "control": "control flow"
+  }
+ },
+ "boxes_spans": {
+  "haskell": {
+   "class": "refused",
+   "control": "control flow"
+  },
+  "rust": {
+   "class": "refused",
+   "control": "control flow"
+  }
+ },
+ "byte_array": {
+  "haskell": {
+   "class": "refused",
+   "control": "range-check segment"
+  },
+  "rust": {
+   "class": "refused",
+   "control": "range-check segment"
+  }
+ },
+ "bytes31_ops": {
+  "haskell": {
+   "class": "refused",
+   "control": "range-check segment"
+  },
+  "rust": {
+   "class": "refused",
+   "control": "range-check segment"
+  }
+ },
+ "circuit_failure": {
+  "haskell": {
+   "class": "refused",
+   "control": "control flow"
+  },
+  "rust": {
+   "class": "refused",
+   "control": "control flow"
+  }
+ },
+ "circuit_inverse": {
+  "haskell": {
+   "class": "refused",
+   "control": "control flow"
+  },
+  "rust": {
+   "class": "refused",
+   "control": "control flow"
+  }
+ },
+ "circuit_modmul": {
+  "haskell": {
+   "class": "refused",
+   "control": "control flow"
+  },
+  "rust": {
+   "class": "refused",
+   "control": "control flow"
+  }
+ },
+ "circuit_shared": {
+  "haskell": {
+   "class": "refused",
+   "control": "control flow"
+  },
+  "rust": {
+   "class": "refused",
+   "control": "control flow"
+  }
+ },
+ "closures": {
+  "haskell": {
+   "class": "metered-network",
+   "extended": {
+    "class": "refused",
+    "planned": false
+   },
+   "planned": false
+  },
+  "rust": {
+   "class": "metered-network",
+   "extended": {
+    "class": "refused",
+    "planned": false
+   },
+   "planned": false
+  }
+ },
+ "conversions": {
+  "haskell": {
+   "class": "deterministic",
+   "planned": true
+  },
+  "rust": {
+   "class": "deterministic",
+   "planned": true
+  }
+ },
+ "debug_branch": {
+  "haskell": {
+   "class": "refused",
+   "control": "contained"
+  },
+  "rust": {
+   "class": "refused",
+   "control": "contained"
+  }
+ },
+ "dict_entries": {
+  "haskell": {
+   "class": "refused",
+   "control": "control flow"
+  },
+  "rust": {
+   "class": "refused",
+   "control": "control flow"
+  }
+ },
+ "dict_entry": {
+  "haskell": {
+   "class": "refused",
+   "control": "control flow"
+  },
+  "rust": {
+   "class": "refused",
+   "control": "control flow"
+  }
+ },
+ "dict_felt": {
+  "haskell": {
+   "class": "refused",
+   "control": "control flow"
+  },
+  "rust": {
+   "class": "refused",
+   "control": "control flow"
+  }
+ },
+ "div_rem": {
+  "haskell": {
+   "class": "family",
+   "extended": {
+    "class": "refused",
+    "planned": false
+   },
+   "planned": true
+  },
+  "rust": {
+   "class": "family",
+   "extended": {
+    "class": "refused",
+    "planned": false
+   },
+   "planned": true
+  }
+ },
+ "ec_ops": {
+  "haskell": {
+   "class": "refused",
+   "control": "contained"
+  },
+  "rust": {
+   "class": "refused",
+   "control": "contained"
+  }
+ },
+ "ec_points": {
+  "haskell": {
+   "class": "refused",
+   "control": "range-check segment"
+  },
+  "rust": {
+   "class": "refused",
+   "control": "range-check segment"
+  }
+ },
+ "enum_payloads": {
+  "haskell": {
+   "class": "refused",
+   "control": "contained"
+  },
+  "rust": {
+   "class": "refused",
+   "control": "contained"
+  }
+ },
+ "erc20_allowance": {
+  "haskell": {
+   "class": "refused",
+   "control": "control flow"
+  },
+  "rust": {
+   "class": "refused",
+   "control": "control flow"
+  }
+ },
+ "erc20_event_serde": {
+  "haskell": {
+   "class": "refused",
+   "control": "contained"
+  },
+  "rust": {
+   "class": "refused",
+   "control": "contained"
+  }
+ },
+ "erc20_supply_u256": {
+  "haskell": {
+   "class": "refused",
+   "control": "contained"
+  },
+  "rust": {
+   "class": "refused",
+   "control": "contained"
+  }
+ },
+ "erc20_transfer": {
+  "haskell": {
+   "class": "refused",
+   "control": "control flow"
+  },
+  "rust": {
+   "class": "refused",
+   "control": "control flow"
+  }
+ },
+ "felt_arith": {
+  "haskell": {
+   "class": "deterministic",
+   "planned": true
+  },
+  "rust": {
+   "class": "deterministic",
+   "planned": true
+  }
+ },
+ "felt_compare": {
+  "haskell": {
+   "class": "refused",
+   "control": "range-check segment"
+  },
+  "rust": {
+   "class": "refused",
+   "control": "range-check segment"
+  }
+ },
+ "felt_div": {
+  "haskell": {
+   "class": "metered-loop",
+   "extended": {
+    "class": "refused",
+    "planned": false
+   },
+   "planned": false
+  },
+  "rust": {
+   "class": "metered-loop",
+   "extended": {
+    "class": "refused",
+    "planned": false
+   },
+   "planned": false
+  }
+ },
+ "forward_snapshots": {
+  "haskell": {
+   "class": "refused",
+   "control": "contained"
+  },
+  "rust": {
+   "class": "refused",
+   "control": "contained"
+  }
+ },
+ "gas_balance": {
+  "haskell": {
+   "class": "deterministic",
+   "planned": true,
+   "repriced": true
+  },
+  "rust": {
+   "class": "deterministic",
+   "planned": true,
+   "repriced": true
+  }
+ },
+ "gas_with_builtins": {
+  "haskell": {
+   "class": "refused",
+   "control": "code after the image"
+  },
+  "rust": {
+   "class": "refused",
+   "control": "code after the image"
+  }
+ },
+ "generics_traits": {
+  "haskell": {
+   "class": "refused",
+   "control": "contained"
+  },
+  "rust": {
+   "class": "refused",
+   "control": "contained"
+  }
+ },
+ "hash_mix": {
+  "haskell": {
+   "class": "refused",
+   "control": "code after the image"
+  },
+  "rust": {
+   "class": "refused",
+   "control": "code after the image"
+  }
+ },
+ "i128_math": {
+  "haskell": {
+   "class": "family",
+   "extended": {
+    "class": "refused",
+    "planned": false
+   },
+   "planned": true
+  },
+  "rust": {
+   "class": "family",
+   "extended": {
+    "class": "refused",
+    "planned": false
+   },
+   "planned": true
+  }
+ },
+ "i128_ops": {
+  "haskell": {
+   "class": "refused",
+   "control": "range-check segment"
+  },
+  "rust": {
+   "class": "refused",
+   "control": "range-check segment"
+  }
+ },
+ "i8_math": {
+  "haskell": {
+   "class": "refused",
+   "control": "range-check segment"
+  },
+  "rust": {
+   "class": "refused",
+   "control": "range-check segment"
+  }
+ },
+ "insertion_sort": {
+  "haskell": {
+   "class": "refused",
+   "control": "contained"
+  },
+  "rust": {
+   "class": "refused",
+   "control": "contained"
+  }
+ },
+ "int_consts": {
+  "haskell": {
+   "class": "deterministic",
+   "planned": true
+  },
+  "rust": {
+   "class": "deterministic",
+   "planned": true
+  }
+ },
+ "integer_sqrt": {
+  "haskell": {
+   "class": "family",
+   "extended": {
+    "class": "refused",
+    "planned": false
+   },
+   "planned": false
+  },
+  "rust": {
+   "class": "family",
+   "extended": {
+    "class": "refused",
+    "planned": false
+   },
+   "planned": false
+  }
+ },
+ "keccak_u256": {
+  "haskell": {
+   "class": "refused",
+   "control": "code after the image"
+  },
+  "rust": {
+   "class": "refused",
+   "control": "code after the image"
+  }
+ },
+ "legacy_constants": {
+  "haskell": {
+   "class": "deterministic",
+   "planned": true
+  },
+  "rust": {
+   "class": "deterministic",
+   "planned": true
+  }
+ },
+ "loop_break": {
+  "haskell": {
+   "class": "metered-network",
+   "extended": {
+    "class": "refused",
+    "planned": false
+   },
+   "planned": false
+  },
+  "rust": {
+   "class": "metered-network",
+   "extended": {
+    "class": "refused",
+    "planned": false
+   },
+   "planned": false
+  }
+ },
+ "loop_sum": {
+  "haskell": {
+   "class": "metered-network",
+   "extended": {
+    "class": "refused",
+    "planned": false
+   },
+   "planned": false
+  },
+  "rust": {
+   "class": "metered-network",
+   "extended": {
+    "class": "refused",
+    "planned": false
+   },
+   "planned": false
+  }
+ },
+ "match_enum": {
+  "haskell": {
+   "class": "family",
+   "extended": {
+    "class": "refused",
+    "planned": false
+   },
+   "planned": true,
+   "renamed": {
+    "class": "refused",
+    "planned": false
+   }
+  },
+  "rust": {
+   "class": "family",
+   "extended": {
+    "class": "refused",
+    "planned": false
+   },
+   "planned": true,
+   "renamed": {
+    "class": "refused",
+    "planned": false
+   }
+  }
+ },
+ "merkle_claim": {
+  "haskell": {
+   "class": "refused",
+   "control": "code after the image"
+  },
+  "rust": {
+   "class": "refused",
+   "control": "code after the image"
+  }
+ },
+ "multicall_calldata": {
+  "haskell": {
+   "class": "refused",
+   "control": "range-check segment"
+  },
+  "rust": {
+   "class": "refused",
+   "control": "range-check segment"
+  }
+ },
+ "mutual_recursion": {
+  "haskell": {
+   "class": "metered-network",
+   "extended": {
+    "class": "refused",
+    "planned": false
+   },
+   "planned": false
+  },
+  "rust": {
+   "class": "metered-network",
+   "extended": {
+    "class": "refused",
+    "planned": false
+   },
+   "planned": false
+  }
+ },
+ "nested_arrays": {
+  "haskell": {
+   "class": "refused",
+   "control": "contained"
+  },
+  "rust": {
+   "class": "refused",
+   "control": "contained"
+  }
+ },
+ "nullable_box": {
+  "haskell": {
+   "class": "refused",
+   "control": "control flow"
+  },
+  "rust": {
+   "class": "refused",
+   "control": "control flow"
+  }
+ },
+ "option_result": {
+  "haskell": {
+   "class": "refused",
+   "control": "contained"
+  },
+  "rust": {
+   "class": "refused",
+   "control": "contained"
+  }
+ },
+ "panic_message": {
+  "haskell": {
+   "class": "refused",
+   "control": "range-check segment"
+  },
+  "rust": {
+   "class": "refused",
+   "control": "range-check segment"
+  }
+ },
+ "panic_path": {
+  "haskell": {
+   "class": "family",
+   "extended": {
+    "class": "refused",
+    "planned": false
+   },
+   "planned": true
+  },
+  "rust": {
+   "class": "family",
+   "extended": {
+    "class": "refused",
+    "planned": false
+   },
+   "planned": true
+  }
+ },
+ "pedersen_hash": {
+  "haskell": {
+   "class": "refused",
+   "control": "code after the image"
+  },
+  "rust": {
+   "class": "refused",
+   "control": "code after the image"
+  }
+ },
+ "poseidon_hash": {
+  "haskell": {
+   "class": "refused",
+   "control": "code after the image"
+  },
+  "rust": {
+   "class": "refused",
+   "control": "code after the image"
+  }
+ },
+ "qm31_ops": {
+  "haskell": {
+   "class": "refused",
+   "control": "contained"
+  },
+  "rust": {
+   "class": "refused",
+   "control": "contained"
+  }
+ },
+ "range_iterator": {
+  "haskell": {
+   "class": "refused",
+   "control": "contained"
+  },
+  "rust": {
+   "class": "refused",
+   "control": "contained"
+  }
+ },
+ "range_signed": {
+  "haskell": {
+   "class": "refused",
+   "control": "contained"
+  },
+  "rust": {
+   "class": "refused",
+   "control": "contained"
+  }
+ },
+ "recursion_fib": {
+  "haskell": {
+   "class": "metered-network",
+   "extended": {
+    "class": "refused",
+    "planned": false
+   },
+   "planned": false
+  },
+  "rust": {
+   "class": "metered-network",
+   "extended": {
+    "class": "refused",
+    "planned": false
+   },
+   "planned": false
+  }
+ },
+ "serde_roundtrip": {
+  "haskell": {
+   "class": "refused",
+   "control": "range-check segment"
+  },
+  "rust": {
+   "class": "refused",
+   "control": "range-check segment"
+  }
+ },
+ "sha256_words": {
+  "haskell": {
+   "class": "refused",
+   "control": "control flow"
+  },
+  "rust": {
+   "class": "refused",
+   "control": "control flow"
+  }
+ },
+ "sha512_block": {
+  "haskell": {
+   "class": "refused",
+   "control": "control flow"
+  },
+  "rust": {
+   "class": "refused",
+   "control": "control flow"
+  }
+ },
+ "shifts_pow2": {
+  "haskell": {
+   "class": "refused",
+   "control": "code after the image"
+  },
+  "rust": {
+   "class": "refused",
+   "control": "code after the image"
+  }
+ },
+ "sint_ops": {
+  "haskell": {
+   "class": "refused",
+   "control": "range-check segment"
+  },
+  "rust": {
+   "class": "refused",
+   "control": "range-check segment"
+  }
+ },
+ "small_checks": {
+  "haskell": {
+   "class": "family",
+   "extended": {
+    "class": "refused",
+    "planned": false
+   },
+   "planned": true
+  },
+  "rust": {
+   "class": "family",
+   "extended": {
+    "class": "refused",
+    "planned": false
+   },
+   "planned": true
+  }
+ },
+ "sn_addresses": {
+  "haskell": {
+   "class": "deterministic",
+   "planned": true
+  },
+  "rust": {
+   "class": "deterministic",
+   "planned": true
+  }
+ },
+ "sn_calls": {
+  "haskell": {
+   "class": "refused",
+   "control": "contained"
+  },
+  "rust": {
+   "class": "refused",
+   "control": "contained"
+  }
+ },
+ "sn_cheatcode": {
+  "haskell": {
+   "class": "refused",
+   "control": "control flow"
+  },
+  "rust": {
+   "class": "refused",
+   "control": "control flow"
+  }
+ },
+ "sn_events": {
+  "haskell": {
+   "class": "refused",
+   "control": "contained"
+  },
+  "rust": {
+   "class": "refused",
+   "control": "contained"
+  }
+ },
+ "sn_exec_info": {
+  "haskell": {
+   "class": "refused",
+   "control": "contained"
+  },
+  "rust": {
+   "class": "refused",
+   "control": "contained"
+  }
+ },
+ "sn_secp256k1": {
+  "haskell": {
+   "class": "refused",
+   "control": "code after the image"
+  },
+  "rust": {
+   "class": "refused",
+   "control": "code after the image"
+  }
+ },
+ "sn_secp256r1": {
+  "haskell": {
+   "class": "refused",
+   "control": "code after the image"
+  },
+  "rust": {
+   "class": "refused",
+   "control": "code after the image"
+  }
+ },
+ "sn_storage": {
+  "haskell": {
+   "class": "refused",
+   "control": "contained"
+  },
+  "rust": {
+   "class": "refused",
+   "control": "contained"
+  }
+ },
+ "snapshots_bytes31": {
+  "haskell": {
+   "class": "refused",
+   "control": "contained"
+  },
+  "rust": {
+   "class": "refused",
+   "control": "contained"
+  }
+ },
+ "span_slice": {
+  "haskell": {
+   "class": "refused",
+   "control": "contained"
+  },
+  "rust": {
+   "class": "refused",
+   "control": "contained"
+  }
+ },
+ "storage_roundtrip": {
+  "haskell": {
+   "class": "family",
+   "extended": {
+    "class": "refused",
+    "planned": false
+   },
+   "planned": true
+  },
+  "rust": {
+   "class": "family",
+   "extended": {
+    "class": "refused",
+    "planned": false
+   },
+   "planned": true
+  }
+ },
+ "struct_option": {
+  "haskell": {
+   "class": "family",
+   "extended": {
+    "class": "refused",
+    "planned": false
+   },
+   "planned": true,
+   "renamed": {
+    "class": "refused",
+    "planned": false
+   }
+  },
+  "rust": {
+   "class": "family",
+   "extended": {
+    "class": "refused",
+    "planned": false
+   },
+   "planned": true,
+   "renamed": {
+    "class": "refused",
+    "planned": false
+   }
+  }
+ },
+ "tuple_struct": {
+  "haskell": {
+   "class": "refused",
+   "control": "range-check segment"
+  },
+  "rust": {
+   "class": "refused",
+   "control": "range-check segment"
+  }
+ },
+ "tx_nonce_hash": {
+  "haskell": {
+   "class": "refused",
+   "control": "control flow"
+  },
+  "rust": {
+   "class": "refused",
+   "control": "control flow"
+  }
+ },
+ "u128_math": {
+  "haskell": {
+   "class": "family",
+   "extended": {
+    "class": "refused",
+    "planned": false
+   },
+   "planned": true
+  },
+  "rust": {
+   "class": "family",
+   "extended": {
+    "class": "refused",
+    "planned": false
+   },
+   "planned": true
+  }
+ },
+ "u16_math": {
+  "haskell": {
+   "class": "metered-loop",
+   "extended": {
+    "class": "refused",
+    "planned": false
+   },
+   "planned": false
+  },
+  "rust": {
+   "class": "metered-loop",
+   "extended": {
+    "class": "refused",
+    "planned": false
+   },
+   "planned": false
+  }
+ },
+ "u256_checked_math": {
+  "haskell": {
+   "class": "refused",
+   "control": "code after the image"
+  },
+  "rust": {
+   "class": "refused",
+   "control": "code after the image"
+  }
+ },
+ "u256_divmod": {
+  "haskell": {
+   "class": "metered-loop",
+   "extended": {
+    "class": "refused",
+    "planned": false
+   },
+   "planned": false
+  },
+  "rust": {
+   "class": "metered-loop",
+   "extended": {
+    "class": "refused",
+    "planned": false
+   },
+   "planned": false
+  }
+ },
+ "u256_inv_mod": {
+  "haskell": {
+   "class": "refused",
+   "control": "range-check segment"
+  },
+  "rust": {
+   "class": "refused",
+   "control": "range-check segment"
+  }
+ },
+ "u256_math": {
+  "haskell": {
+   "class": "family",
+   "extended": {
+    "class": "refused",
+    "planned": false
+   },
+   "planned": false
+  },
+  "rust": {
+   "class": "family",
+   "extended": {
+    "class": "refused",
+    "planned": false
+   },
+   "planned": false
+  }
+ },
+ "u256_muldiv": {
+  "haskell": {
+   "class": "family",
+   "extended": {
+    "class": "refused",
+    "planned": false
+   },
+   "planned": false
+  },
+  "rust": {
+   "class": "family",
+   "extended": {
+    "class": "refused",
+    "planned": false
+   },
+   "planned": false
+  }
+ },
+ "u32_math": {
+  "haskell": {
+   "class": "family",
+   "extended": {
+    "class": "refused",
+    "planned": false
+   },
+   "planned": true
+  },
+  "rust": {
+   "class": "family",
+   "extended": {
+    "class": "refused",
+    "planned": false
+   },
+   "planned": true
+  }
+ },
+ "u512_divmod": {
+  "haskell": {
+   "class": "deterministic",
+   "planned": false
+  },
+  "rust": {
+   "class": "deterministic",
+   "planned": false
+  }
+ },
+ "u64_math": {
+  "haskell": {
+   "class": "family",
+   "extended": {
+    "class": "refused",
+    "planned": false
+   },
+   "planned": true
+  },
+  "rust": {
+   "class": "family",
+   "extended": {
+    "class": "refused",
+    "planned": false
+   },
+   "planned": true
+  }
+ },
+ "u8_math": {
+  "haskell": {
+   "class": "refused",
+   "control": "contained"
+  },
+  "rust": {
+   "class": "refused",
+   "control": "contained"
+  }
+ },
+ "uint_narrow": {
+  "haskell": {
+   "class": "refused",
+   "control": "range-check segment"
+  },
+  "rust": {
+   "class": "refused",
+   "control": "range-check segment"
+  }
+ },
+ "unreachable_branch": {
+  "haskell": {
+   "class": "refused",
+   "control": "range-check segment"
+  },
+  "rust": {
+   "class": "refused",
+   "control": "range-check segment"
+  }
+ },
+ "wide_mul": {
+  "haskell": {
+   "class": "family",
+   "extended": {
+    "class": "refused",
+    "planned": false
+   },
+   "planned": true
+  },
+  "rust": {
+   "class": "family",
+   "extended": {
+    "class": "refused",
+    "planned": false
+   },
+   "planned": true
+  }
+ }
+}

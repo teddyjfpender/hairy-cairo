@@ -230,6 +230,11 @@ and only for the top-level call. It adds no contract. Any claim built on
 that definition relies on `air.range_check` and must name it. This
 includes `Covered.reflect`, `Metered.reflect` and `Covered.whole`.
 
+These claims are also indexed by the gas cost table. The table fixes the
+gas amounts of the source program, so the reader of a claim must supply
+it, as for `hc-check --costs`. The amounts themselves are computed by the
+checked solver (`Priced`). An artifact cannot propose them.
+
 ### Allocator contract (`alloc.segments`, opt-in)
 
 Freshness of heap writes is a property of the runner, not of the

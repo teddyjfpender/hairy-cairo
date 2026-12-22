@@ -6,6 +6,8 @@ import HairyCairoChecker.Target.Artifact
 `accept` takes a finite memory image and proves `Accepts` for it, or refuses. It replays the VM
 from the entry to the first arrival at the saved return address, so it also applies to an image
 that a dishonest prover made. With it the premise of `Contained.reflect` is met by real programs.
+
+`follow` executes a plan, so the subject of `Covered.whole` can be compared with other runners.
 -/
 
 namespace HairyCairoChecker.V1.Target
@@ -40,6 +42,18 @@ def arrive (m : Memory) (fin : Nat) : Nat → (s : Registers) →
       let ⟨t, one⟩ ← hop m s
       let ⟨(n, z), rest, last⟩ ← arrive m fin fuel t
       return ⟨(n + 1, z), .step there one rest, last⟩
+
+/-- Execute a plan to the first arrival at `fin`, with a proof that this is its run. -/
+def follow (π : Plan) (fin : Nat) : Nat → (σ : Config) →
+    Option {τ : Config // (∃ n, Plays π fin n σ τ) ∧ τ.reg.pc = fin}
+  | 0, σ => if there : σ.reg.pc = fin then some ⟨σ, ⟨0, .refl σ⟩, there⟩ else none
+  | fuel + 1, σ =>
+    if there : σ.reg.pc = fin then some ⟨σ, ⟨0, .refl σ⟩, there⟩ else do
+      let ⟨ws, planned⟩ ← (π σ.mem σ.reg).attach
+      let ⟨m, written⟩ ← (writeAll σ.mem ws).attach
+      let ⟨t, one⟩ ← hop m σ.reg
+      let ⟨τ, rest, last⟩ ← follow π fin fuel ⟨m, t⟩
+      return ⟨τ, rest.elim fun n run => ⟨n + 1, .step there ⟨ws, planned, written, one⟩ run⟩, last⟩
 
 /-- The range-check rule on an image. Cells after the image are zero. -/
 def checkedOk (image : Array Felt) (z : Registers) (rc : Nat) (slot : Option Nat) : Bool :=

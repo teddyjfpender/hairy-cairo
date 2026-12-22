@@ -693,8 +693,8 @@ theorem planned_placed (ok : planned p A = true) (a : p.sizesOf (i.f.params.map 
 /-- **Whole-program correctness for the class, in both directions.** Every accepted run, by any
 prover, shows the Sierra outcome. The reference prover produces an accepted run for every input at
 every honest placement, and never fails. -/
-theorem Covered.whole (h : Covered p A mode) (ok : planned p A = true) :
-    Whole p A (readout p mode) (prover p) := by
+theorem Covered.whole {table : Gas.Costs} (h : Covered p table A mode) (ok : planned p A = true) :
+    Whole p table A (readout p mode) (prover p) := by
   refine .of_honest h (fun i => ?_) fun i => ?_
   · obtain ⟨_, _, a⟩ := h.admitted.answers i
     obtain ⟨e, entry⟩ := entries_given (check_kernelC h.contained.checked h.contained.complete).2 i.declared
