@@ -1,4 +1,5 @@
 import HairyCairoChecker.SierraCasm.ArrayContents
+import HairyCairoSpec.Refine.ContentsControls
 import HairyCairoChecker.SierraCasm.Semantic
 
 /-! # Exactness and programs that read memory
@@ -17,15 +18,14 @@ different values in different heaps, and neither label can hold for it.
   every path creates a dictionary first. The arena record that `dictNew` reads
   holds a count and its successor. `blocked_sound` disproves both claims for such
   a function, at all arguments.
-* `Selects` is what array contents can give instead: in each admitted context
-  every return renders the outcome, and nothing is ill-typed. It does not say
-  that a return exists. `Selects.machine` is its meaning for accepted artifacts.
 * `echo` shows that the difference is not a matter of premises. With its store
-  recorded and memory indexed by field elements it has `Selects`, but no outcome
-  is returned in all such heaps (`echo_not_exact`). Without either premise it
-  does not have `Selects` (`echo_unrecorded`, `echo_needs_field`).
+  recorded and memory indexed by field elements it has the sound half of exact
+  contents, `Contents.Selects` (`echo_selects`), but no outcome is returned in
+  all such heaps (`echo_not_exact`). Without either premise it does not have
+  `Selects` (`echo_unrecorded`, `echo_needs_field`).
 
-No label, receipt or gate uses `Selects`.
+`Contents.Selects` is the only statement of that half. Its meaning for machine
+runs is `Target.sound_of`.
 -/
 
 namespace HairyCairoChecker.V1.HeapChoice
@@ -377,39 +377,6 @@ theorem blocked_program {fuel : Nat} (h : blocked p md fuel f.entry = true) (mem
   obtain ⟨args, typed⟩ := Typed.inhabited ins
   exact blocked_sound h args e (claims args ⟨ins, params, typed⟩)
 
-/-! ## What array contents can give -/
-
-/-- In every admitted context nothing is ill-typed, and every return renders `o`.
-Nothing says that a return exists. -/
-def Selects (P : Nat → Option PStmt) (i : Nat) (V : Refine.Env Refine.Value)
-    (admitted : HairyCairoSpec.Sierra.RunContext → Prop) (o : Outcome) : Prop :=
-  ∀ H, admitted H → ¬IllTyped P H i V ∧ ∀ ys, Returns P H i V ys → ∃ x, ys = o.render x
-
-/-- An exact claim gives this one, with the stores recorded, for any contexts. -/
-theorem Selects.of_exact {o : Outcome} (h : Semantic.Exact p md f args o)
-    (admitted : HairyCairoSpec.Sierra.RunContext → Prop) :
-    Selects (recordedStrict p md) f.entry (Refine.Env.ofList (f.params.map Prod.fst) args) admitted o :=
-  fun H _ => ⟨fun bad => (h H).1 (recorded_strict.2 bad), fun _ ret => ((h H).2 _).mp (recorded_strict.1 _ ret)⟩
-
-/-- **Its meaning for machine runs.** A qualifying run of an accepted artifact, in
-an admitted memory, leaves a rendering of the outcome on the stack. -/
-theorem Selects.machine {c : Casm} {cert : Cert} {r : Report} {admitted : HairyCairoSpec.Sierra.RunContext → Prop}
-    {o : Outcome} {mem : Memory} {base : Nat} {s t : Registers}
-    (h : Selects (recordedStrict p md) f.entry (Refine.Env.ofList (f.params.map Prod.fst) args) admitted o)
-    (accepted : checkComplete p c cert md = .ok r)
-    (sizes : p.sizesOf (f.params.map (·.2)) = .ok (args.map List.length))
-    (run : Automatic.Run p c cert md r f args mem base s t)
-    (ok : admitted ⟨mem, base + c.bytecode.toList.length⟩) :
-    ∃ x, (stackRef (o.render x).flatten.length).eval mem t = some (o.render x).flatten ∧ t.fp = s.fp := by
-  obtain ⟨checked, complete⟩ := checkComplete_ok accepted
-  obtain ⟨e, hfe, pc⟩ := run.entry
-  obtain ⟨enabled, N, hr, ap, rc⟩ := run.trace
-  rcases check_sound_recorded p c cert md r checked complete f e hfe args sizes mem base s t N run.loaded run.bound
-    run.total pc run.frame run.params enabled hr run.ret run.fp ap rc with ⟨vs, ret, stack, fp⟩ | bad
-  · obtain ⟨x, rfl⟩ := (h _ ok).2 vs ret
-    exact ⟨x, stack, fp⟩
-  · exact absurd bad (h _ ok).1
-
 /-! ## The premises do not close the gap -/
 
 /-- Put `x` into a new array, take it out and return it. With `store` the append
@@ -472,68 +439,66 @@ theorem echo_returns {store : Bool} {H : HairyCairoSpec.Sierra.RunContext} {x y 
   · cases hv
     exact absurd same (next_ne a)
 
-private theorem not_ill {P : Nat → Option PStmt} {H : HairyCairoSpec.Sierra.RunContext} {i : Nat}
-    {V : Refine.Env Refine.Value} {sem : HairyCairoSpec.Sierra.ExecSem} {args : List Nat}
-    {brs : List (Nat × List Nat)} {vals : List Refine.Value} (hp : P i = some (.invoke sem args brs))
-    (hv : V.get args = some vals) (pre : (sem H).pre vals)
-    (rest : ∀ b outs t xs, (sem H).rel b vals outs → brs[b]? = some (t, xs) →
-      ¬IllTyped P H t ((V.drop args).setAll xs outs)) : ¬IllTyped P H i V := by
-  intro bad
-  cases bad with
-  | here h hv' no => cases hp.symm.trans h; cases hv.symm.trans hv'; exact no pre
-  | invoke h hv' _ rel hb _ bad => cases hp.symm.trans h; cases hv.symm.trans hv'; exact rest _ _ _ _ rel hb bad
-  | callIn h => cases hp.symm.trans h
-  | callRet h => cases hp.symm.trans h
+/-- `echo` without addresses. -/
+def echoSource (cap : Nat) : Nat → Option Contents.AStmt
+  | 0 => some (.invoke (Contents.newF 1) [] [(1, [2])])
+  | 1 => some (.invoke (Contents.appendF cap 1 1 0) [2, 0] [(2, [3])])
+  | 2 => some (.invoke (Contents.popF true 1 2) [3] [(3, [4, 5]), (5, [])])
+  | 3 => some (.invoke (Contents.unboxF 2 0) [5] [(4, [6])])
+  | 4 => some (.ret [6])
+  | 5 => some (.ret [1])
+  | _ => none
 
-private theorem ret_not_ill {P : Nat → Option PStmt} {H : HairyCairoSpec.Sierra.RunContext} {i : Nat}
-    {V : Refine.Env Refine.Value} {args : List Nat} (hp : P i = some (.ret args)) : ¬IllTyped P H i V := by
-  intro bad
-  cases bad with
-  | here h => cases hp.symm.trans h
-  | invoke h => cases hp.symm.trans h
-  | callIn h => cases hp.symm.trans h
-  | callRet h => cases hp.symm.trans h
+/-- It takes two numbers and returns one, at the types of `Contents.toy`. -/
+def echoFace : Contents.Face := ⟨0, [0, 1], [0, 0], [0]⟩
 
-/-- **With both premises `echo` selects its argument.** No allocator is assumed honest. -/
-theorem echo_selects (x y : Felt) : Selects (echo true) 0 [(0, [x]), (1, [y])] Field (.success [[x]]) := by
-  intro H field
-  constructor
-  · refine not_ill rfl rfl rfl ?_
-    rintro _ _ _ _ ⟨rfl, -, a, rfl⟩ hb
-    cases hb
-    refine not_ill rfl rfl ⟨_, _, _, rfl⟩ ?_
-    rintro _ _ _ _ ⟨⟨rfl, _, _, _, eq, rfl⟩, -⟩ hb
-    cases hb; cases eq
-    refine not_ill rfl rfl ⟨_, _, rfl⟩ ?_
-    rintro _ _ _ _ ⟨_, _, eq, ⟨rfl, -, rfl⟩ | ⟨rfl, -, rfl⟩⟩ hb <;> cases hb <;> cases eq
-    · refine not_ill rfl rfl ⟨_, rfl⟩ ?_
-      rintro _ _ _ _ ⟨rfl, _, _, _, _, rfl⟩ hb
-      cases hb
-      exact ret_not_ill rfl
-    · exact ret_not_ill rfl
-  · intro ys run
-    obtain ⟨a, v, read, rfl, stored⟩ := echo_returns run
-    have := (stored rfl _ _ _ rfl).read field.2
-    cases this.symm.trans read
-    exact ⟨0, rfl⟩
+/-- Two numbers in the range of `felt252`. -/
+def Pair (xs : List Contents.AVal) : Prop := ∃ x y : Felt, xs = [.num x.val, .num y.val]
+
+/-- The premise beyond total, field-indexed memory: none. -/
+def noPremise (_ : List Refine.Value) (_ : HairyCairoSpec.Sierra.RunContext) : Prop := True
+
+/-- **With both premises `echo` selects its argument.** No allocator is assumed
+honest. The proof is one rule per operation, and says nothing about `echo` itself. -/
+theorem echo_selects {cap : Nat} {start : List Refine.Value → Nat → Option Felt} (one : 1 ≤ cap) (field : cap < PRIME) :
+    Contents.Selects Contents.toy cap noPremise start (echo true) echoFace Pair (·.take 1) := by
+  refine Contents.selects_of_matches (Q := echoSource cap) (fun args i st q => ?_) ?_
+  · match i with
+    | 0 => cases q; exact ⟨_, rfl, .invoke (Contents.rule_new (u := 0) rfl rfl Nat.zero_lt_one)⟩
+    | 1 => cases q; exact ⟨_, rfl, .invoke (Contents.rule_append (S := ⟨Contents.toy, cap, noPremise args⟩) rfl rfl)⟩
+    | 2 => cases q; exact ⟨_, rfl, .invoke (Contents.rule_pop (w := 0) field (Contents.similar_eq _) rfl rfl rfl rfl rfl rfl)⟩
+    | 3 => cases q; exact ⟨_, rfl, .invoke (Contents.rule_unbox (w := 0) (nz := false) (Contents.similar_eq _) rfl rfl rfl)⟩
+    | 4 => cases q; exact ⟨_, rfl, .ret⟩
+    | 5 => cases q; exact ⟨_, rfl, .ret⟩
+    | _ + 6 => cases q
+  · rintro _ ⟨x, y, rfl⟩
+    refine ⟨rfl, ?_⟩
+    refine .invoke (outs := [(1, .arr [])]) rfl rfl rfl rfl rfl ?_
+    refine .invoke (b := 0) (outs := [(1, .arr [.num x.val])]) rfl rfl (by simp [Contents.appendF, one]) rfl rfl ?_
+    refine .invoke (outs := [(1, .arr []), (2, .box (.num x.val))]) rfl rfl rfl rfl rfl ?_
+    refine .invoke (outs := [(0, .num x.val)]) rfl rfl rfl rfl rfl ?_
+    exact .ret rfl rfl
 
 /-- Such a heap meets both premises. -/
 theorem constant_field (c : Felt) : Field (constant c) := ⟨fun _ => rfl, fun _ => rfl⟩
 
 private theorem echo_run {store : Bool} {x y : Felt} {H : HairyCairoSpec.Sierra.RunContext} {v : Refine.Value}
+    {V : Refine.Env Refine.Value} (args : V = [(0, [x]), (1, [y])] ∨ V = Refine.Env.ofList [0, 1] [[x], [y]])
     (read : H.heap.read 64 1 = some v) (stored : store = true → AppendStored H.heap [[64, 64], [x]]) :
-    Returns (echo store) H 0 [(0, [x]), (1, [y])] [v] := by
-  refine .invoke (b := 0) (outs := [[64, 64]]) rfl rfl rfl ⟨rfl, rfl, _, rfl⟩ rfl rfl ?_
-  refine .invoke (b := 0) (vals := [[64, 64], [x]]) (outs := [[64, 65]]) rfl rfl ?_ ?_ rfl rfl ?_
-  · cases store <;> exact ⟨_, _, _, rfl⟩
-  · have rel : Sierra.arrayAppend.rel 0 [[64, 64], [x]] [[64, 65]] := ⟨rfl, _, _, _, rfl, by rfl⟩
-    cases store
-    · exact rel
-    · exact ⟨rel, stored rfl⟩
-  refine .invoke (b := 0) (outs := [[65, 65], [64]]) rfl rfl ⟨_, _, rfl⟩
-    ⟨_, _, rfl, .inl ⟨rfl, by decide, by rfl⟩⟩ rfl rfl ?_
-  refine .invoke (b := 0) (outs := [v]) rfl rfl ⟨_, rfl⟩ ⟨rfl, _, _, rfl, read, rfl⟩ rfl rfl ?_
-  exact .ret rfl rfl
+    Returns (echo store) H 0 V [v] := by
+  rcases args with rfl | rfl
+  all_goals
+    refine .invoke (b := 0) (outs := [[64, 64]]) rfl rfl rfl ⟨rfl, rfl, _, rfl⟩ rfl rfl ?_
+    refine .invoke (b := 0) (vals := [[64, 64], [x]]) (outs := [[64, 65]]) rfl rfl ?_ ?_ rfl rfl ?_
+    · cases store <;> exact ⟨_, _, _, rfl⟩
+    · have rel : Sierra.arrayAppend.rel 0 [[64, 64], [x]] [[64, 65]] := ⟨rfl, _, _, _, rfl, by rfl⟩
+      cases store
+      · exact rel
+      · exact ⟨rel, stored rfl⟩
+    refine .invoke (b := 0) (outs := [[65, 65], [64]]) rfl rfl ⟨_, _, rfl⟩
+      ⟨_, _, rfl, .inl ⟨rfl, by decide, by rfl⟩⟩ rfl rfl ?_
+    refine .invoke (b := 0) (outs := [v]) rfl rfl ⟨_, rfl⟩ ⟨rfl, _, _, rfl, read, rfl⟩ rfl rfl ?_
+    exact .ret rfl rfl
 
 /-- **No outcome is exact for `echo`, even with both premises.** In a heap that
 does not hold the argument the recorded program returns nothing at all. -/
@@ -547,17 +512,27 @@ theorem echo_not_exact (y : Felt) (o : Outcome) :
 
 /-- The premise is not empty: in a heap of ones the same program returns. -/
 theorem echo_possible (y : Felt) : Returns (echo true) (constant 1) 0 [(0, [1]), (1, [y])] [[1]] :=
-  echo_run rfl fun _ _ _ _ h => by
+  echo_run (.inl rfl) rfl fun _ _ _ _ h => by
     cases h
     exact ⟨64, ⟨rfl, by decide⟩, rfl, trivial⟩
 
-/-- Without the recorded store `echo` selects nothing. -/
-theorem echo_unrecorded (x y : Felt) (o : Outcome) : ¬Selects (echo false) 0 [(0, [x]), (1, [y])] Field o := by
+/-- Without the recorded store `echo` selects nothing, right or wrong. -/
+theorem echo_unrecorded {cap : Nat} {start : List Refine.Value → Nat → Option Felt} (field : cap < PRIME)
+    (spec : List Contents.AVal → List Contents.AVal) :
+    ¬Contents.Selects Contents.toy cap noPremise start (echo false) echoFace Pair spec := by
   intro h
-  obtain ⟨a, ha⟩ := (h (constant 0) (constant_field 0)).2 _ (echo_run (v := [0]) rfl fun h => by cases h)
-  obtain ⟨b, hb⟩ := (h (constant 1) (constant_field 1)).2 _ (echo_run (v := [1]) rfl fun h => by cases h)
-  have := shape_render o a b
-  rw [← ha, ← hb] at this
+  have num : ∀ {H : HairyCairoSpec.Sierra.Heap} (st : Nat → Option Felt) (c : Felt),
+      Contents.Reads ⟨Contents.toy, cap, st, H⟩ (.num c.val) 0 [c] := fun st c =>
+    Contents.toy_num.mpr ⟨by rw [Felt.ofInt_natCast]; exact congrArg (fun x => [x]) (Fin.ext (WriteOnce.val_small c.isLt).symm),
+      Int.natCast_nonneg _, Int.ofNat_lt.mpr c.isLt⟩
+  have out : ∀ c : Felt, spec [.num (0 : Felt).val, .num (0 : Felt).val] = [.num c.val] := fun c =>
+    Contents.Shown.unique (W := ⟨Contents.toy, cap, start [[0], [0]], (constant c).heap⟩) field
+      ((h _ ⟨0, 0, rfl⟩ (constant c) [[0], [0]] ⟨fun _ => rfl, fun _ => rfl, trivial⟩
+        (Contents.Shown.cons_iff.mpr ⟨num _ 0, Contents.Shown.cons_iff.mpr ⟨num _ 0, .nil⟩⟩)).2 [[c]]
+        (echo_run (x := 0) (y := 0) (.inr rfl) rfl fun h => by cases h))
+      (Contents.Shown.cons_iff.mpr ⟨num _ c, .nil⟩)
+  have := (out 0).symm.trans (out 1)
+  simp at this
   exact absurd this (by decide)
 
 /-- A memory where one field element names two cells. -/
@@ -566,7 +541,7 @@ def doubled : HairyCairoSpec.Sierra.RunContext := ⟨fun a => some (if a = 64 th
 /-- Without field addresses `echo` can store its argument in one cell and read another. -/
 theorem echo_needs_field (y : Felt) : (∀ a, (doubled.heap a).isSome) ∧
     Returns (echo true) doubled 0 [(0, [1]), (1, [y])] [[0]] :=
-  ⟨fun _ => rfl, echo_run rfl fun _ _ _ _ h => by
+  ⟨fun _ => rfl, echo_run (.inl rfl) rfl fun _ _ _ _ h => by
     cases h
     exact ⟨64 + PRIME, ⟨by decide +kernel, by decide +kernel⟩, by decide +kernel, trivial⟩⟩
 

@@ -31,6 +31,23 @@ structure Artifact where
 /-- Is this type the range-check builtin? -/
 def isRc (p : V1.Sierra) (t : Nat) : Bool := (p.types.lookup t).any (·.generic == "RangeCheck")
 
+/-- One top-level call with raw arguments. Only the range-check pointer is placed, because it is
+part of the public memory. What the other cells mean is left to the contract that uses the call. -/
+structure Call (p : V1.Sierra) where
+  /-- The function. -/
+  f : SFunc
+  /-- It is an entry of the program. -/
+  declared : f ∈ p.funcs
+  /-- Grouped arguments. -/
+  args : List Sierra.Value
+  /-- First cell of the range-check segment. -/
+  rc : Nat
+  /-- The segment has room below `2 ^ 64`. -/
+  bound : rc < 2 ^ 63
+  /-- A range-check argument is the segment base. -/
+  placed : ∀ (k : Nat) (t : Nat), (f.params.map Prod.snd)[k]? = some t → isRc p t = true →
+    args[k]? = some [Felt.ofNat' rc]
+
 /-- One top-level call of a declared function with legal arguments. -/
 structure Input (p : V1.Sierra) where
   /-- The function. -/
@@ -64,6 +81,25 @@ def abi (p : V1.Sierra) : Abi Artifact (Input p) where
   width i := (widths p i.f).sum
   base i := i.rc
   slot i := (rcAbi p i.f).map Prod.snd
+
+/-- An input is a call whose arguments are admissible. -/
+def Input.call {p : V1.Sierra} (i : Input p) : Call p := ⟨i.f, i.declared, i.args, i.rc, i.bound, i.placed⟩
+
+/-- How a verifier invokes the artifact, for any raw arguments. -/
+def callAbi (p : V1.Sierra) : Abi Artifact (Call p) where
+  legal := (abi p).legal
+  code := (abi p).code
+  entry A i e := (i.f, some e) ∈ p.funcs.zip A.cert.entries
+  args i := i.args.flatten
+  width i := (widths p i.f).sum
+  base i := i.rc
+  slot i := (rcAbi p i.f).map Prod.snd
+
+/-- Both descriptions accept the same runs. -/
+theorem Input.accepts {p : V1.Sierra} {A : Artifact} {i : Input p} {l : Layout} {e n : Nat} {m : Memory}
+    {z : Registers} : Accepts (callAbi p) A i.call l e m n z ↔ Accepts (abi p) A i l e m n z :=
+  ⟨fun h => ⟨h.ok, h.loaded, h.params, h.ret, h.saved, h.run, h.done, h.checked, h.short⟩,
+    fun h => ⟨h.ok, h.loaded, h.params, h.ret, h.saved, h.run, h.done, h.checked, h.short⟩⟩
 
 /-- The gas amounts of a program under a cost table, from the checked solver. The table names the
 Sierra file it belongs to. Comparing that digest with a file is the caller's duty. -/
@@ -146,7 +182,7 @@ private theorem flatten_cell {xs : List (List Felt)} {a : Nat} {v : Felt} (h : x
       rw [List.getElem?_append_right (Nat.le_add_right _ _), Nat.add_sub_cancel_left]
       exact this
 
-variable {p : V1.Sierra} {A : Artifact} {i : Input p} {l : Layout} {e n : Nat} {m : Memory}
+variable {p : V1.Sierra} {A : Artifact} {i : Call p} {l : Layout} {e n : Nat} {m : Memory}
   {z : Registers}
 
 /-- The range-check parameter holds the segment base. -/
@@ -175,11 +211,11 @@ theorem rcParam {s : Registers} {cell : CellRef} {q : Nat} (found : rcAbi p i.f 
 
 /-- **The verifier's rule gives the contract `air.range_check`.** The input fixes the pointer that
 enters, so the run cannot name another segment. -/
-theorem rcAir (h : Accepts (abi p) A i l e m n z)
+theorem rcAir (h : Accepts (callAbi p) A i l e m n z)
     (sizes : p.sizesOf (i.f.params.map Prod.snd) = .ok (i.args.map List.length)) :
     RcAir p i.f m (l.start e) z := by
   intro cell q found
-  have slot : (abi p).slot i = some q := by simp [abi, found]
+  have slot : (callAbi p).slot i = some q := by simp [callAbi, found]
   refine ⟨Felt.ofNat' i.rc, rcParam found h.params sizes, ?_, ?_⟩
   · have := i.bound
     rw [Felt.val_ofNat', Nat.mod_eq_of_lt (by rw [PRIME_eq]; omega)]

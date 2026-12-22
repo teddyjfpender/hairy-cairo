@@ -103,6 +103,7 @@ Honest expectations, so nobody is surprised later.
 | [19-end-to-end](docs/spec/19-end-to-end.md) | One claim from source to the Cairo machine: observations, refinement order, resources, admissible inputs, the host contract and their controls. |
 | [21-target-progress](docs/spec/21-target-progress.md) | Whole programs from Sierra to CASM: accepted runs of any prover, honest runs that must return, the view of the result, the classes with proved soundness for every accepted memory, and what is open. |
 | [22-simulation](docs/spec/22-simulation.md) | Transition systems with adversarial choices, measured matching, the evidence each pass supplies to obtain semantic preservation, and the shared witness format with its local checks. |
+| [23-exact-contents](docs/spec/23-exact-contents.md) | The approved typing standard for programs that allocate: returned cells read at their declared types, the rule of each operation, what the contract refuses, and what is open. Nothing counts under it yet. |
 
 Decisions with lasting consequences are recorded as ADRs in [docs/adr/](docs/adr/).
 

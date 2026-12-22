@@ -30,6 +30,7 @@ exit 0 = all accepted, 1 = some rejected, 2 = usage / I/O error
 | `Target/{Advise,Realize}` | [The reference prover for compiled code](../docs/spec/21-target-progress.md), and the check from which `Whole` follows |
 | `Target/Joined` | [Connections](../docs/spec/21-target-progress.md) of the whole-program claim with the simulation library, the passes from Lowered and the end-to-end receipt for addition |
 | `Target/{Length,Pass}` | [End-to-end claims](../docs/spec/21-target-progress.md) for whole programs, from Sierra or Lowered blocks, with a bound on the steps computed from the code |
+| `SierraCasm/Declared`, `Target/ExactContents` | [Exact contents](../docs/spec/23-exact-contents.md): declared types as a reader, the contract, its refusals, and the sound half of whole programs from one rule per operation. Nothing counts under it |
 | `Target/{Replay,ContainControls}` | Decide whether a finite memory is an accepted run, and counterexamples for each control-flow check |
 | `Source/Translation.lean` | [Closed comparison artifacts](../docs/spec/18-independent-assurance.md) from original bytes through a VM return and cross-compiler equivalence |
 | `Main` | the executable |

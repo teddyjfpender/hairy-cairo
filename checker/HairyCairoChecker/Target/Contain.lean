@@ -276,8 +276,8 @@ private theorem prefix_ap {own live : Registers → Prop} {k : Nat} {a u : Regis
 
 /-- **Every accepted run of a contained artifact is a run of the backend theorem**, followed by one
 `return` to the caller. The memory, its hints and its placement are arbitrary. -/
-theorem Contained.backend (h : Contained p A) (acc : Accepts (abi p) A i l e m n z)
-    (entry : (abi p).entry A i e) (total : ∀ a, (m a).isSome)
+theorem Contained.backend_call {i : Call p} (h : Contained p A) (acc : Accepts (callAbi p) A i l e m n z)
+    (entry : (callAbi p).entry A i e) (total : ∀ a, (m a).isSome)
     (sizes : p.sizesOf (i.f.params.map Prod.snd) = .ok (i.args.map List.length)) :
     ∃ u, Automatic.Run p A.casm A.cert A.md A.report i.f i.args m l.base (l.start e) u ∧
       z = ⟨l.fin, u.ap, l.old⟩ := by
@@ -286,11 +286,11 @@ theorem Contained.backend (h : Contained p A) (acc : Accepts (abi p) A i l e m n
   obtain ⟨⟨⟨⟨⟨ok, small⟩, tail⟩, inside⟩, noWord⟩, seg⟩ := cls
   have hl : Loaded m l.base A.casm.bytecode.toList := acc.loaded
   have region : l.base + A.casm.bytecode.size + 2 ^ 32 < 2 ^ 64 := by
-    simpa [abi] using acc.ok.region
+    simpa [callAbi, abi] using acc.ok.region
   have hb : l.base + A.casm.bytecode.toList.length < 2 ^ 64 := by
     simp only [Array.length_toList]; omega
   have caller := acc.ok.caller
-  have code : ((abi p).code A).length = A.casm.bytecode.toList.length := rfl
+  have code : ((callAbi p).code A).length = A.casm.bytecode.toList.length := rfl
   rw [code] at caller
   have frame := acc.ok.frame
   have big := prime_big
@@ -337,5 +337,13 @@ theorem Contained.backend (h : Contained p A) (acc : Accepts (abi p) A i l e m n
   exact check_rc h.checked h.complete seg entry hl region total rfl rfl live' ret ufp bounded
     (by have := acc.short; simp only [maxGrowth] at this; omega) air
     (fun need => absurd need (by simpa using noWord))
+
+/-- The same for a call with admissible arguments. -/
+theorem Contained.backend (h : Contained p A) (acc : Accepts (abi p) A i l e m n z)
+    (entry : (abi p).entry A i e) (total : ∀ a, (m a).isSome)
+    (sizes : p.sizesOf (i.f.params.map Prod.snd) = .ok (i.args.map List.length)) :
+    ∃ u, Automatic.Run p A.casm A.cert A.md A.report i.f i.args m l.base (l.start e) u ∧
+      z = ⟨l.fin, u.ap, l.old⟩ :=
+  h.backend_call (i := i.call) (Input.accepts.mpr acc) entry total sizes
 
 end HairyCairoChecker.V1.Target

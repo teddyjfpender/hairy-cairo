@@ -580,7 +580,7 @@ theorem planned_start (h : Contained p A) (ok : planned p A = true)
   · rcases car with none_ | ⟨cell', q, some_, found, -⟩
     · cases none_.symm.trans hc
     · cases some_.symm.trans hc
-      refine ⟨_, rcParam found params sizes, ?_, ?_⟩ <;>
+      refine ⟨Felt.ofNat' i.rc, rcParam (i := i.call) found params sizes, ?_, ?_⟩ <;>
         rw [Felt.val_ofNat', Nat.mod_eq_of_lt (by rw [PRIME_eq]; omega)]
       · exact Nat.le_refl _
       · rfl

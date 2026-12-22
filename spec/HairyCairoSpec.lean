@@ -116,6 +116,9 @@ import HairyCairoSpec.Refine.OwnershipFrame
 import HairyCairoSpec.Refine.OwnershipFrameSound
 import HairyCairoSpec.Refine.WriteOnce
 import HairyCairoSpec.Refine.Contents
+import HairyCairoSpec.Refine.ContentsRun
+import HairyCairoSpec.Refine.ContentsRules
+import HairyCairoSpec.Refine.ContentsControls
 import HairyCairoSpec.Refine.ArenaCheck
 import HairyCairoSpec.Refine.ArenaLog
 import HairyCairoSpec.Refine.DictFlow

@@ -145,6 +145,7 @@ import HairyCairoChecker.Gas.Tariff
 import HairyCairoChecker.Math.GasRead
 import HairyCairoChecker.Opt.Concrete
 import HairyCairoChecker.Target.ContainControls
+import HairyCairoChecker.Target.ExactContents
 import HairyCairoChecker.Target.Joined
 import HairyCairoChecker.Target.Length
 import HairyCairoChecker.Target.Metered

@@ -508,7 +508,7 @@ theorem read_sound : ∀ {fuel t : Nat} {c : Value} {v : AVal}, read W fuel t c 
     · next good => exact readShape_sound read_sound n good.1 (nonzero_iff.mp good.2) h
     · cases h
 
-private theorem split_flatten : ∀ {gs : List Value}, splitBy (gs.map List.length) gs.flatten = gs
+theorem split_flatten : ∀ {gs : List Value}, splitBy (gs.map List.length) gs.flatten = gs
   | [] => rfl
   | g :: gs => by simp [splitBy, split_flatten]
 

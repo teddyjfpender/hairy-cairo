@@ -676,8 +676,8 @@ blockers.
 
 **Neither accepted exactness level can hold for a function whose result comes
 out of an array or a box, and no premise about memory repairs that.** Their
-gate rows stay open. What array contents can give is a weaker statement, which
-no receipt or gate uses. The proofs are in
+gate rows stay open. What array contents can give is
+[another statement](23-exact-contents.md), which no receipt or gate uses. The proofs are in
 [`HeapChoice.lean`](../../checker/HairyCairoChecker/SierraCasm/HeapChoice.lean).
 
 `deterministic` and `exact-up-to-allocation` both fix one outcome first and then
@@ -728,32 +728,14 @@ The second row is the gap. The accepted levels also say that a return exists in
 every heap. With recorded stores that is false, because most heaps do not hold
 what the program stores.
 
-**What can hold.** The planned main standard is
-[exact contents](#exact-contents-values-without-addresses). `Selects` is the
-earlier form of its soundness half and will be restated over it, not kept beside
-it. `Selects` says that in each admitted context nothing is
-ill-typed and every return renders one outcome. It does not say that a return
-exists. `Selects.of_exact` derives it from an exact claim, and
-`Selects.machine` applies it to a qualifying machine run of an accepted
-artifact, which does leave a rendering of the outcome on the stack. It is proved
-here for `echo` only, not for a corpus program.
-
-A proof of `Selects` for a compiled program from
-`ArrayContents.run_sound` needs these premises:
-
-1. The recorded meaning. Backend acceptance gives it (`check_sound_recorded`),
-   so it is not an assumption about the runner.
-2. Memory indexed by field elements (`FieldMemory`). This is a fact about the
-   Cairo memory model and is not checked by the artifact.
-3. Fewer than `2^128` cells in the arrays of the run and its caller
-   (`World.bound`). No receipt establishes it.
-4. For parameters that hold arrays, the lists the caller passed. The outcome is
-   then a function of those lists, not of the argument cells.
-
-It does not need the allocator contracts. `run_sound` as stated is not yet
-enough: its second alternative is an ill-typed execution of `strictMeaning`,
-where a value read from an array is arbitrary. The alternative must be stated for
-the recorded meaning, so that the contents can be used to exclude it.
+**What can hold.** The approved main standard is
+[exact contents](23-exact-contents.md). `echo_selects` is its sound half at the
+Sierra level, `Contents.Selects`: in each admitted memory nothing is ill typed,
+and every return reads as the claimed values. It does not say that a return
+exists. `Target.sound_of` applies it to every accepted run of an artifact. No
+corpus program has it yet. Its premises are in
+[section 23.6](23-exact-contents.md#236-premises), and no allocator contract is
+among them.
 
 A program that uses arrays may still have an accepted level if no result or
 branch depends on a cell it read. `array_len` alone reads no cell, but its result
@@ -761,11 +743,10 @@ is the difference of two pointers, which has no `u32` bound without premise 3.
 
 ### Exact contents: values without addresses
 
-**Status: definitions only.** Issue 62 makes exact contents the main typing
-standard. It will say that every accepted run returns cells which, read at their
-declared types, are the one result of the address-free program, and that an
-accepted run exists. Neither half is stated or proved yet. No receipt, label or
-gate row uses what follows.
+Issue 62 makes exact contents the main typing standard.
+[Chapter 23](23-exact-contents.md) states it and proves the general theorem for
+its first half. This section defines the values and the reading it speaks of. No
+receipt, label or gate row uses either.
 
 [`Contents.lean`](../../spec/HairyCairoSpec/Refine/Contents.lean) defines the
 values and the reading. [`Declared.lean`](../../checker/HairyCairoChecker/SierraCasm/Declared.lean)

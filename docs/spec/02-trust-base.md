@@ -1183,6 +1183,34 @@ applies the theorem to every run of a small program in every such memory.
 Cairo 2.22.0. It accepts all 100 programs and knows the list at 656 of 664 array
 statements. The other 8 are listed in the script.
 
+### Exact contents of returned values
+
+[Chapter 23](23-exact-contents.md) states the approved typing standard,
+`Target.ExactContents`. **It adds no trusted contract, no policy id and no gate
+row, and nothing counts under it.** `sound_of_rules` proves its first half for
+whole programs from one rule per Sierra operation. No compiled program has been
+shown to meet the first half or the second.
+
+What a reader of a future claim would have to accept:
+
+- **The definitions.** `ExactContents`, `Terms`, `Reads` and `Declared.decls`
+  say what the claim means. An error there changes the claim without failing a
+  proof. The number ranges in `Declared.integers` need review by a person.
+- **The terms.** The verifier chooses the domain, the result, the price table,
+  the array bound, the permitted starts and the premises in `hold`. A receipt
+  has to print them.
+- **Memory.** Total, and indexed by field elements (`Frame.Admits`). This is a
+  premise about the memory model.
+- **Range checks and builtins.** `Target.Accepts` contains the rule of
+  `air.range_check` for the top-level call. Every other builtin contract has to
+  be listed in `hold`.
+- **Runs.** `Casm.Step` covers fewer runs than the AIR
+  ([chapter 19](19-end-to-end.md)).
+
+The memory contracts `alloc.segments`, `alloc.provenance` and `alloc.entry` are
+not premises of the first half and must not appear in `hold`. They describe
+honest runs, so they may support the existence half only.
+
 ### What ties a dictionary to its own values
 
 A dictionary value is one cell, its end pointer. The squash finds the start in
