@@ -5,7 +5,9 @@
 #
 # Named trusted assumptions (stated as Lean `Prop`s, never postulated; a
 # theorem that relies on one takes it as a hypothesis, and the release gate
-# counts it only under an explicit opt-in policy that defaults off):
+# counts it only under an explicit opt-in policy that defaults off). Both are
+# premises about honest runs of the Cairo VM. A proof does not enforce them, and
+# accepted executions break them (OwnershipAdversary.lean):
 #   alloc.segments  HairyCairoSpec.Trust.AllocatorContract
 #                   spec/HairyCairoSpec/Trust/Allocator.lean
 #                   Cairo VM segment model after relocation: consecutive
@@ -70,7 +72,7 @@ checker/HairyCairoChecker/Opt SierraBranches SierraHash SierraInline SierraNarro
 checker/HairyCairoChecker/Opt Sim So Superopt Traces Unroll ZeroRange
 checker/HairyCairoChecker/Opt/Fold Check Code Eval Ledger Lift Merge Plan SecondOrder Sort
 checker/HairyCairoChecker/Opt/Product Check Flow Transport Window
-checker/HairyCairoChecker/SierraCasm Automatic AutomaticByte AutomaticOutcome AutomaticRegistry AutomaticRun Ownership OwnershipSites OwnershipRun Allocator OwnershipFresh OwnershipFlow OwnershipWrite OwnershipComposed OwnershipMemory OwnershipAppend OwnershipAppendControls OwnershipProvenance OwnershipAdversary Charged ChargedLayout ChargedNetwork ChargedNetworkLayout ChargedNetworkRun ChargedNetworkVisit ChargedRange ChargedRun ChargedVisit EntryRuns Area Funded Manhattan OutcomeRun OutcomeSteps Payload Progress Semantic SignedMix Terminal TypedRuns
+checker/HairyCairoChecker/SierraCasm Automatic AutomaticByte AutomaticOutcome AutomaticRegistry AutomaticRun Ownership OwnershipSites OwnershipRun Allocator OwnershipFresh OwnershipFlow OwnershipWrite OwnershipComposed OwnershipMemory OwnershipAppend OwnershipAppendControls OwnershipProvenance OwnershipTrace OwnershipAdversary Charged ChargedLayout ChargedNetwork ChargedNetworkLayout ChargedNetworkRun ChargedNetworkVisit ChargedRange ChargedRun ChargedVisit EntryRuns Area Funded Manhattan OutcomeRun OutcomeSteps Payload Progress Semantic SignedMix Terminal TypedRuns
 checker/HairyCairoChecker/SierraCasm Casm Cert Closed Executable Glue Guarantees Json Kernel Linear Messages Obligations Shape Sierra Simulation
 checker/HairyCairoChecker/Source AddTranslation AddressCaller AddressChecks AddressFrames AddressLaw AddressPlan AddressReturn Addresses CallerLaw CompiledAdd CompiledAddresses CompiledConversions CompiledField CompiledGas CompiledPayload CompiledScalar CompiledSplit Constants Construct ConversionFrames ConversionLaw ConversionPlan Conversions DirectCall Equality FieldTranslation FiniteLayouts FiniteTranslation GasBalance GuaranteeFrames Guarantees InvocationPlan Invocations Leaf Metered ProgramProof RangeRun RangeTrace ScalarPrograms SplitLaw Translation Validator
 

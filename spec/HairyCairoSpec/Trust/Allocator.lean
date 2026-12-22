@@ -8,6 +8,15 @@ a `Prop`. It is never postulated: a theorem that uses it takes it as a
 hypothesis, and a receipt that relies on it must name it
 (`docs/spec/02-trust-base.md`, policy id `alloc.segments`).
 
+## Status
+
+The contract is a premise about runs of the honest Cairo VM. A proof does not
+enforce it: the step relation reads one memory that the prover chooses, hint
+outputs included, and it accepts executions of compiled code in which no layout
+satisfies the contract (`HairyCairoChecker.V1.Adversary`). A result that uses the
+contract holds for honest runs only. `HairyCairoSpec.Refine.WriteOnce` proves
+what holds without it.
+
 ## What the contract says
 
 It restates the Cairo VM segment model after relocation for one trace `tr`
@@ -43,7 +52,8 @@ allocation, system calls, cheatcodes).
 VM's segment discipline and the relocation of distinct segments to disjoint
 ranges. `AllocConstantSize` hands out consecutive chunks of one bump segment;
 for it, `fresh` and `cover` also say that no step reads past the end of an
-earlier chunk. `cover` holds only when `sites` and `makers` together list every
+earlier chunk. A run whose bump segment was made before the first step does not
+satisfy the contract, because its chunks then lie below `R.floor`. `cover` holds only when `sites` and `makers` together list every
 hint that creates memory, and when `R.prior` lists every segment made before
 the first step: a read through an argument pointer is a read of prior memory.
 The checker derives `sites` and `makers` from the artifact's hint table and

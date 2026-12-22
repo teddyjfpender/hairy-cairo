@@ -31,8 +31,11 @@ over every branch, join, loop iteration and call depth in it.
 The checker evaluates `Write.contractOk` and `Append.appendOk` on each artifact and
 reports the verdicts in the ownership receipt, which names these theorems.
 
-What they do not say. The two contracts are premises
-(`docs/spec/02-trust-base.md`). Appends to an array the entry function received
+What they do not say. The two contracts are premises about honest runs of the
+Cairo VM, and accepted executions can break them (`docs/spec/02-trust-base.md`).
+`Allocated`, `Located` and the `array_new` clause restate clauses of the allocator
+contract at the artifact's own sites. `Written` has no clause for `ec_state_init`,
+or for cells that dictionary, circuit and system-call statements write. Appends to an array the entry function received
 from its caller fail `Append.appendOk`. The `blake2s` clause does not say that the
 instruction's own inputs lie outside its output.
 -/

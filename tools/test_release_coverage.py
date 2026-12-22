@@ -209,7 +209,7 @@ class Qualification(unittest.TestCase):
             self.assertEqual(gate.premise_gaps("2.22.0", "array_ops", "reference", report, paired,
                                                frozenset(), [5, 9]), expected)
         for key, value in (("open", []), ("open", ["write freshness", "allocation"]), ("writes", [0, 1]),
-                           ("premises", []), ("format", "hc-check/ownership/v3"), ("extra", True)):
+                           ("premises", []), ("format", "hc-check/ownership/v4"), ("extra", True)):
             with self.subTest(key=key), self.assertRaisesRegex(ValueError, "ownership receipt"):
                 gate.auto.inspect_ownership(rows, dict(receipt, **{key: value}))
 
@@ -299,7 +299,7 @@ class Qualification(unittest.TestCase):
         receipt = ownership([0, 1, 2], [0, 2], contract=True, sites=[5, 9], appends=[1], append=True)
         for key, value in (("id", "alloc.segments"), ("premise", "HairyCairoSpec.Trust.Anything"),
                            ("requires", []), ("theorem", "HairyCairoChecker.V1.Append.other"),
-                           ("discharges", []), ("verified", 1), ("extra", True)):
+                           ("discharges", []), ("verified", 1), ("status", "proved"), ("extra", True)):
             with self.subTest(key=key), self.assertRaisesRegex(ValueError, "ownership receipt append"):
                 gate.auto.inspect_ownership(rows, dict(receipt, append=dict(receipt["append"], **{key: value})))
         missing = dict(receipt)
@@ -330,6 +330,7 @@ class Qualification(unittest.TestCase):
             "bad_makers": ("makers", [-1]),
             "no_makers": ("makers", None),
             "extra_key": ("assumed", True),
+            "stronger_status": ("status", "proved"),
         }
         for name, (key, value) in mutants.items():
             with self.subTest(name=name), self.assertRaisesRegex(ValueError, "ownership receipt"):
@@ -356,10 +357,14 @@ class Qualification(unittest.TestCase):
             gate.assumed_contracts(["alloc.everything"], False)
         policy = json.loads(gate.auto.TRUST_POLICY.read_text())
         for edit in (dict(enabled=["alloc.segments"]),
-                     dict(modules={k: "0" * 64 for k in policy["modules"]})):
+                     dict(modules={k: "0" * 64 for k in policy["modules"]}),
+                     dict(modules={**policy["modules"], "spec/HairyCairoSpec/Casm/Access.lean": "0" * 64}),
+                     dict(roots=policy["roots"][1:]),
+                     dict(contracts=[dict(c, status="proved") for c in policy["contracts"]])):
             with self.subTest(edit=edit), patch.object(Path, "read_text", return_value=json.dumps({**policy, **edit})), \
                     self.assertRaises(ValueError):
                 gate.auto.trust_policy()
+        self.assertIn("spec/HairyCairoSpec/Refine/Ownership.lean", policy["modules"])
         # The receipt's contract must match the declared policy.
         rows = [[2, "into_box", None]]
         report = dict(rows=rows, obligations=[[0, "allocation"]],

@@ -122,7 +122,8 @@ Freshness of heap writes is a property of an honest runner, not of the
 compiled code or of a proof: an allocation hint may return any pointer, and
 a prover chooses its value. [Honest runs and accepted
 executions](#honest-runs-and-accepted-executions) lists what is true without
-this contract. The ownership
+this contract, and [Real runs](#real-runs-of-the-corpus) lists the runs on
+which it was checked. The ownership
 proofs therefore name one trusted premise,
 [`Trust.AllocatorContract`](../../spec/HairyCairoSpec/Trust/Allocator.lean).
 It is a Lean `Prop`, never postulated: every theorem that uses it takes
@@ -174,7 +175,12 @@ create no memory.
 For `AllocSegment` the clause is the VM's new-segment discipline. For
 `AllocConstantSize`, which hands out chunks of one bump segment, the
 freshness and heap clauses also say that no step reads past the end of
-an earlier chunk. The contract does not record which addresses a pointer
+an earlier chunk. The VM makes the bump segment at the first such hint of the
+whole execution. **Excluded case:** if that hint ran before the entry step,
+for example in a caller whose callee is taken as the entry, the bump segment
+is a prior segment below the floor. The run's own chunks then lie below the
+floor, so that run does not satisfy the contract, and nothing proved under it
+applies. The contract does not record which addresses a pointer
 derived from an `AllocSegment` base may reach (the provenance of
 relocatable values). That is a separate premise with its own id, below,
 so that opting into `alloc.segments` never opts into it.
@@ -251,6 +257,29 @@ allocation, and no second first reader.
 
 `demo_owned` and `demo_not_owned` are the witness and the negative control.
 
+**What the rows add to the premise.** The clauses are not equally informative.
+
+- `Allocated` restates the contract's `fresh`, `disjoint`, `above` and `below`
+  clauses, and `Located` restates `cover`.
+- The `array_new` clause of `Written` is the contract's `complete` clause at
+  that statement. The artifact check adds only that the statement carries the
+  `AllocSegment` hint at its first word. So an `array_new` line, in the
+  allocation rows and in the array-ownership rows, closes because its content
+  is assumed.
+- The `into_box`, `blake2s` and `array_append` clauses are proved for each
+  store from the code: which cell is written, that control reaches the store
+  only through its block and, for appends, that no earlier step read the cell.
+  They still rest on the segment being new, which is the premise.
+
+**Writes with no clause of their own.** `Written` has no per-store clause for
+`ec_state_init`, whose `AllocConstantSize` hint opens a chunk for the state, or
+for the cells that `felt252_dict` entries, circuit data and system-call buffers
+write into segments made at run time. `Allocated` and `Located` cover those
+segments as allocations: they are new, disjoint, and hold every heap cell read.
+Neither says which statement writes a cell first. The scopes of these
+statements (`external_dictionary`, `external_circuit`, `external_system`,
+`external_random` and others) stay open under every policy here.
+
 **What `verified` means at the other heap reads.** The ledger check
 `Own.verifyProgram` requires every `[[c] + k]` operand to belong to a statement
 whose footprint is classified (`Own.classify`). Builtin segments, circuits,
@@ -261,18 +290,24 @@ proved of those reads. Only the `blake2s` row stays `unmodeled` there.
 
 The id `alloc.segments` follows the opt-in vocabulary of the trusted
 contracts policy ([`tools/trust-policy.json`](../../tools/trust-policy.json),
-format `hc-trust-policy/v1`, which declares the id, pins the contract
-module by hash and enables nothing). The ownership receipt
-(`hc-check/ownership/v4`) keeps `open: ["write freshness"]` and records
+format `hc-trust-policy/v1`, which declares the id and enables nothing). The
+policy pins by hash all 19 modules that fix the meaning of the two premises and
+of the functions that read their sites and makers from an artifact.
+[`check_trust_policy.lean`](../../tools/check_trust_policy.lean) derives that
+list from the definitions and refuses a missing or an unneeded pin. The
+ownership receipt
+(`hc-check/ownership/v5`) keeps `open: ["write freshness"]` and records
 the contract in a separate `contract` field: the id, the premise
-`HairyCairoSpec.Trust.AllocatorContract`, the theorem
+`HairyCairoSpec.Trust.AllocatorContract`, its `status`, the theorem
 `HairyCairoChecker.V1.Memory.writes_sound`, `verified`
 (`Write.contractOk`: the artifact's sites derive and `verifyWrite`
 holds), the allocation sites, the makers and the `fresh` statements (every
 `into_box`, `array_new` and `blake2s`). It lists `array_append provenance` as
 open under this contract alone. A second field, `append`, records
 `alloc.provenance` (below), with the theorem
-`HairyCairoChecker.V1.Memory.memory_sound`.
+`HairyCairoChecker.V1.Memory.memory_sound`. The `status` of both fields, and of
+both ids in the policy, is `assumed for honest Cairo VM runs, not enforced by a
+proof`. The gate requires that text, and prints it whenever a policy is on.
 
 The release gate (`tools/check_release_coverage.py`) closes an
 allocation line under the contract only when it is run with
@@ -349,7 +384,7 @@ append. A function that receives an owned array cannot be accepted under
 these contracts in any case: it may be the root of a run, and then no
 allocation of the run backs its argument.
 
-Measured on both releases (coverage regenerated with this checker, gate
+Measured on both releases with `hc-check/ownership/v5` receipts (coverage regenerated with this checker, gate
 views from `check_release_coverage.gaps_both`, so without the
 policy-independent native replay step). Line counts are totals, with the
 reference and native routes in parentheses:
@@ -361,6 +396,8 @@ reference and native routes in parentheses:
 | 2.22.0 | `alloc.provenance` alone | 161 (80, 81) | 157 (78, 79) | 1281 |
 | 2.22.0 | both | 0 | 22 (11, 11) | 985 |
 | 2.19.6 | off (default) | 161 (80, 81) | 157 (78, 79) | 1289 |
+| 2.19.6 | `alloc.segments` | 16 (8, 8) | 157 (78, 79) | 1144 |
+| 2.19.6 | `alloc.provenance` alone | 161 (80, 81) | 157 (78, 79) | 1289 |
 | 2.19.6 | both | 16 (8, 8) | 30 (15, 15) | 1017 |
 
 The 11 programs left on each 2.22.0 route (`array_ops`, `byte_array`,
@@ -415,7 +452,7 @@ is a fact about every execution that a proof can show. `Casm.Step` reads one
 fixed memory, and a prover chooses that whole memory, including every value a
 hint returns. Nothing in the step relation says that two allocations differ.
 A line that the gate closes under these ids is therefore closed for honest
-runs only.
+runs only. The receipts, the policy file and the gate's output say so.
 
 The evidence is kernel-checked. Both kinds of theorem are about `Casm.Step`:
 
@@ -506,6 +543,60 @@ it needs independent verification before anyone relies on it.
 functions, `span_from_tuple` and `blake2s` have no theorem in `WriteOnce.lean`. The
 counterexamples show that the contracts can fail, not how often a real prover
 could profit from it.
+
+### Real runs of the corpus
+
+[`tools/check_vm_contracts.py`](../../tools/check_vm_contracts.py) runs every
+Cairo 2.22.0 corpus program on the Cairo VM, on both routes, and checks both
+contracts on the recorded run. `hc-oracle vm-run` writes the memory, registers
+and segments as the VM held them, before relocation.
+[`check_vm_contracts.lean`](../../tools/check_vm_contracts.lean) relocates them
+in the VM's way, proposes the allocations, and applies `Traced.check`
+([`SierraCasm/OwnershipTrace.lean`](../../checker/HairyCairoChecker/SierraCasm/OwnershipTrace.lean)).
+By `Traced.check_sound`, a pass gives the loaded image, a `Trace`,
+`AllocatorContract` and `SegmentProvenance` for that run. The check covers
+`blake2s` and QM31 steps, which `Alloc.contractB` does not read. The older
+checks were compared on the 75 runs per route that are short enough and use only the
+original opcodes, and they agree.
+
+| Route | Runs | Pass | Fail | Skip | Steps | Runs that allocate | `AllocSegment` | `AllocConstantSize` | Segments of makers |
+|-------|------|------|------|------|-------|--------------------|----------------|---------------------|--------------------|
+| reference | 100 | 100 | 0 | 0 | 106,665 | 42 | 103 | 13 | 24 |
+| native | 100 | 100 | 0 | 0 | 106,768 | 42 | 103 | 13 | 24 |
+
+[`conformance/vm-contracts.json`](../../conformance/vm-contracts.json) pins the
+row of each program. The other 58 programs of a route make no segment in the
+run, so there the heap clauses hold trivially and only the layout is tested.
+
+Every forgery was refused:
+
+| Forgery | Runs that admit it (reference, native) |
+|---------|----------------------------------------|
+| A heap segment relocated onto another, with every step still valid | 11, 11 |
+| The same, with the moved segment declared empty | 9, 9 |
+| of which `alloc.segments` holds and only `alloc.provenance` fails | 2, 2 |
+| A heap segment relocated onto the stack, with every step still valid | 24, 25 |
+| The same, with the moved segment declared empty | 23, 24 |
+| Late allocation; segment one cell short; allocation listed twice; floor above an allocation | 42, 42 each |
+| Empty pointer map | 36, 36 |
+| Execution segment one cell short; one register changed | 100, 100 each |
+
+The first and fourth rows are executions of the corpus programs that the step
+relation accepts, made by a dishonest relocation alone.
+
+What this does not show:
+
+- It is evidence for these runs, not a proof about the VM. Each program runs
+  once, from `main` without arguments, so branches that the run does not take
+  are not covered.
+- The test runner gives each dictionary its own segment
+  (`no_temporary_segments`). A runner that merges dictionaries through
+  temporary segments was not tested.
+- The check does not build an `Automatic.Run`. It ties the trace to the
+  certified bytecode and hints, not to the typed input of the backend theorem.
+- A refusal means that the check refuses the proposed allocations. That no
+  other choice works is proved only for the executions of
+  `OwnershipAdversary.lean`.
 
 ### Price authority
 

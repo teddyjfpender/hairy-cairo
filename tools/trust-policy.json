@@ -1,10 +1,33 @@
 {
   "format": "hc-trust-policy/v1",
-  "note": "Declares the opt-in trusted contracts. Nothing here is enabled; the release gate counts a contract row only under --assume (HC_ASSUME).",
+  "note": "Declares the opt-in trusted contracts. Nothing here is enabled; the release gate counts a contract row only under --assume (HC_ASSUME). Each contract is a premise about honest runs of the Cairo VM. A proof does not enforce it. `modules` pins every module the meaning of a root depends on (tools/check_trust_policy.lean derives the list).",
   "enabled": [],
+  "roots": [
+    "HairyCairoSpec.Trust.AllocatorContract",
+    "HairyCairoSpec.Trust.SegmentProvenance",
+    "HairyCairoChecker.V1.Alloc.allocSites",
+    "HairyCairoChecker.V1.Alloc.makerSites"
+  ],
   "modules": {
-    "spec/HairyCairoSpec/Trust/Allocator.lean": "bb835ee0388e89903ce5adb22990fcf405a4807619b7bac178e156f67a144bea",
-    "spec/HairyCairoSpec/Trust/Provenance.lean": "744f314722b6b88cc525280b8996e7c1aba2740a5b4a0206b9bc4cb24eead02e"
+    "checker/HairyCairoChecker/Registry.lean": "3a85d025786abd2cfdfab1d5b366c6cf7e8425570fc3a6d7b1fefe24b300410f",
+    "checker/HairyCairoChecker/SierraCasm/Allocator.lean": "c34a4be68b74414679da2550d782bd66ff7694671fc0c04cadaf4a0a68692714",
+    "checker/HairyCairoChecker/SierraCasm/Casm.lean": "b61b292e33d238203c7f904d91789f89f05dcd37f8a67972e4b70edb87b3b72d",
+    "checker/HairyCairoChecker/SierraCasm/Json.lean": "1d48da8f36845afa5e60b89aeb92969ce2a789d39782b3d9c3fa0ba31046c599",
+    "spec/HairyCairoSpec/Casm/Access.lean": "c17ce91cc23bf20dd9291e8ca4ff3b437b23d92a3127682f5333b2af9decbbf2",
+    "spec/HairyCairoSpec/Casm/Ast.lean": "a70726bf2d8d21fe281cb5327392dc1d80f47e434ee4ab011cfe8f7b0dabbc26",
+    "spec/HairyCairoSpec/Casm/Blake.lean": "2f81ad83e5a5890c5df9c1d3679f42c348c722310e5d0cbe4b6fa29bd783b099",
+    "spec/HairyCairoSpec/Casm/Encoding.lean": "8b0b97f514e0cf10caf08c9f8186b4744c657fdf88c6eec06f7a952fcc87e08d",
+    "spec/HairyCairoSpec/Casm/Instruction.lean": "5c7fa24fe015f63fe49656d8f19fb238a65aa282974949ffc2b398a596dbbb46",
+    "spec/HairyCairoSpec/Casm/Memory.lean": "75f55b0ef079cc2e06f8b67caf08086c206df8af56e9e0edaa9556125192c34e",
+    "spec/HairyCairoSpec/Casm/Packed.lean": "dce1c83759e136ec080d990d2b8a719b1b541039668995021f58a96247bc689d",
+    "spec/HairyCairoSpec/Casm/Semantics.lean": "a20c0b6881e4fa0bd81ff96abf4cf16a223fbd9b51e991fbe1ba1b7d399a129b",
+    "spec/HairyCairoSpec/Casm/Step.lean": "8a2d074e8b712ab875aeb1028336f8b45fd232127d3d5a3eb21418eca4ceea75",
+    "spec/HairyCairoSpec/Felt.lean": "3bba446bd8706d7b07be1fe068f78938e225abec8b5663dc52a60ce87f03814f",
+    "spec/HairyCairoSpec/Refine/Ownership.lean": "22e827634f41476d66f1b05239b5142de2ecb2d17012564aea78e2f9e70523d5",
+    "spec/HairyCairoSpec/Refine/OwnershipCode.lean": "dbf3b3e2b66159fffff211697709a00fa0ded9c0860a19c88f34da695eb27abc",
+    "spec/HairyCairoSpec/Refine/OwnershipRun.lean": "522e5b259dd684feab915c590788e76fba8735d023bbc130e5fb82ac5f63c471",
+    "spec/HairyCairoSpec/Trust/Allocator.lean": "0d9159a3f504169e38d920bd904869f3d21d745a460151831ad17f66ea44d313",
+    "spec/HairyCairoSpec/Trust/Provenance.lean": "e40717ad47d0e143b29770459184133698d7ed85b5defed56770c4c0ae803ee3"
   },
   "contracts": [
     {
@@ -15,7 +38,8 @@
       "theorem": "HairyCairoChecker.V1.Memory.writes_sound",
       "scopes": [
         "allocation"
-      ]
+      ],
+      "status": "assumed for honest Cairo VM runs, not enforced by a proof"
     },
     {
       "id": "alloc.provenance",
@@ -28,7 +52,8 @@
       ],
       "requires": [
         "alloc.segments"
-      ]
+      ],
+      "status": "assumed for honest Cairo VM runs, not enforced by a proof"
     }
   ]
 }

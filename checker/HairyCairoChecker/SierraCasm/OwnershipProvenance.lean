@@ -38,25 +38,25 @@ def operands (m : Memory) (s : Registers) : Option Operands := do
   let b ← op1Address i s y
   pure ⟨i, d, a, b⟩
 
-/-- One step respects one list of cells. -/
-def stepOk (T : List Nat) (seg : Segment) (o : Operands) : Bool :=
-  (o.code.opcode != .assertEq || o.code.res != .op1 || T.contains o.dst == T.contains o.op1) &&
-  (o.code.opcode != .assertEq || o.code.res != .add || !T.contains o.op0 || T.contains o.dst) &&
-  (o.code.op1Addr != .op0 || !T.contains o.op0 || seg.has o.op1)
+/-- One step respects one set of cells. -/
+def stepOk (T : Nat → Bool) (seg : Segment) (o : Operands) : Bool :=
+  (o.code.opcode != .assertEq || o.code.res != .op1 || T o.dst == T o.op1) &&
+  (o.code.opcode != .assertEq || o.code.res != .add || !T o.op0 || T o.dst) &&
+  (o.code.op1Addr != .op0 || !T o.op0 || seg.has o.op1)
 
 /-- The hint's destination is listed, for each site that opens a segment. -/
-def openOk (base : Nat) (sites : List AllocSite) (tr : Nat → Registers) (T : List Nat)
+def openOk (base : Nat) (sites : List AllocSite) (tr : Nat → Registers) (T : Nat → Bool)
     (a : Allocation) : Bool :=
   sites.all fun site => site.size.isSome || (tr a.step).pc != base + site.pc ||
-    (site.dst.addr (tr a.step)).all T.contains
+    (site.dst.addr (tr a.step)).all T
 
 /-- **Segment provenance on a listed trace of `n` steps.** -/
 def provB (base : Nat) (sites : List AllocSite) (m : Memory) (tr : Nat → Registers) (n : Nat)
     (allocs : List Allocation) (taints : List (List Nat)) : Bool :=
   (List.range allocs.length).all fun i =>
     match allocs[i]?, taints[i]? with
-    | some a, some T => openOk base sites tr T a &&
-        (List.range n).all fun k => (operands m (tr k)).all (stepOk T a.seg)
+    | some a, some T => openOk base sites tr T.contains a &&
+        (List.range n).all fun k => (operands m (tr k)).all (stepOk T.contains a.seg)
     | _, _ => false
 
 variable {m : Memory} {s t : Registers} {ins : Instr}
@@ -155,51 +155,62 @@ theorem offset_cells (h : Step m s t) (hl : Loaded m s.pc ins.words) (hv : ins.v
     exact ⟨b, ho, rfl, rfl⟩
   case h_2 => cases hc
 
+/-- **Any closed family of sets proves provenance.** `T i` holds the cell that
+allocation `i`'s hint wrote, is closed under the copies and offsets of every
+step, and every read through it stays in the segment of `i`. -/
+theorem of_closed {base : Nat} {sites : List AllocSite} {tr : Nat → Registers} {n : Nat}
+    {allocs : List Allocation} (T : Nat → Nat → Bool) (tr_ok : Trace m n tr)
+    (h : ∀ i (hi : i < allocs.length), openOk base sites tr (T i) allocs[i] = true ∧
+      ∀ k, k < n → (operands m (tr k)).all (stepOk (T i) allocs[i].seg) = true) :
+    SegmentProvenance base sites m tr n allocs := by
+  intro k ins ex b off thr i p c hp der hc hi
+  obtain ⟨opens, steps⟩ := h i hi
+  have at_step : ∀ {j : Nat} {o : Operands}, j < n → operands m (tr j) = some o →
+      stepOk (T i) allocs[i].seg o = true := by
+    intro j o hj ho
+    have := steps j hj
+    rwa [ho] at this
+  have mem : ∀ {x : Nat}, Derived base sites m tr n allocs i x → T i x = true := by
+    intro x d
+    induction d with
+    | base o =>
+      obtain ⟨_, site, ms, sz, hit, hd⟩ := o
+      have := List.all_eq_true.mp opens site ms
+      simpa [sz, hit.1, hd] using this
+    | copy e hcp _ ih =>
+      obtain ⟨a, ho, h1, h2⟩ := copy_cells (tr_ok _ e.1) e.2.1 e.2.2 hcp
+      have := at_step e.1 ho
+      simp only [stepOk, h1, h2, Bool.and_eq_true] at this
+      simpa [ih] using this.1.1
+    | store e hcp _ ih =>
+      obtain ⟨a, ho, h1, h2⟩ := copy_cells (tr_ok _ e.1) e.2.1 e.2.2 hcp
+      have := at_step e.1 ho
+      simp only [stepOk, h1, h2, Bool.and_eq_true] at this
+      simpa [ih] using this.1.1
+    | offset e hof _ ih =>
+      obtain ⟨a, ho, h1, h2⟩ := offset_cells (tr_ok _ e.1) e.2.1 e.2.2 hof
+      have := at_step e.1 ho
+      simp only [stepOk, h1, h2, Bool.and_eq_true] at this
+      simpa [ih] using this.1.2
+  obtain ⟨d, a, ho, e, ha⟩ := through_cells (tr_ok k ex.1) ex.2.1 ex.2.2 thr hc
+  rw [hp] at ha
+  cases ha
+  have := at_step ex.1 ho
+  simp only [stepOk, e, Bool.and_eq_true] at this
+  simpa [mem der] using this.2
+
 /-- **The check is sound.** -/
 theorem provB_sound {base : Nat} {sites : List AllocSite} {tr : Nat → Registers} {n : Nat}
     {allocs : List Allocation} {taints : List (List Nat)} (tr_ok : Trace m n tr)
     (h : provB base sites m tr n allocs taints = true) :
     SegmentProvenance base sites m tr n allocs := by
-  intro k ins ex b off thr i p c hp der hc hi
+  refine of_closed (fun i => (taints[i]?.getD []).contains) tr_ok fun i hi => ?_
   have row := List.all_eq_true.mp h i (List.mem_range.mpr hi)
   rw [List.getElem?_eq_getElem hi] at row
   cases hT : taints[i]? with
   | none => rw [hT] at row; cases row
   | some T =>
     simp only [hT, Bool.and_eq_true, List.all_eq_true, List.mem_range] at row
-    obtain ⟨opens, steps⟩ := row
-    have at_step : ∀ {j : Nat} {o : Operands}, j < n → operands m (tr j) = some o →
-        stepOk T allocs[i].seg o = true := by
-      intro j o hj ho
-      have := steps j hj
-      rwa [ho] at this
-    have mem : ∀ {x : Nat}, Derived base sites m tr n allocs i x → x ∈ T := by
-      intro x d
-      induction d with
-      | base o =>
-        obtain ⟨_, site, ms, sz, hit, hd⟩ := o
-        have := List.all_eq_true.mp opens site ms
-        simpa [sz, hit.1, hd] using this
-      | copy e hcp _ ih =>
-        obtain ⟨a, ho, h1, h2⟩ := copy_cells (tr_ok _ e.1) e.2.1 e.2.2 hcp
-        have := at_step e.1 ho
-        simp only [stepOk, h1, h2, Bool.and_eq_true] at this
-        simpa [ih] using this.1.1
-      | store e hcp _ ih =>
-        obtain ⟨a, ho, h1, h2⟩ := copy_cells (tr_ok _ e.1) e.2.1 e.2.2 hcp
-        have := at_step e.1 ho
-        simp only [stepOk, h1, h2, Bool.and_eq_true] at this
-        simpa [ih] using this.1.1
-      | offset e hof _ ih =>
-        obtain ⟨a, ho, h1, h2⟩ := offset_cells (tr_ok _ e.1) e.2.1 e.2.2 hof
-        have := at_step e.1 ho
-        simp only [stepOk, h1, h2, Bool.and_eq_true] at this
-        simpa [ih] using this.1.2
-    obtain ⟨d, a, ho, e, ha⟩ := through_cells (tr_ok k ex.1) ex.2.1 ex.2.2 thr hc
-    rw [hp] at ha
-    cases ha
-    have := at_step ex.1 ho
-    simp only [stepOk, e, Bool.and_eq_true] at this
-    simpa [mem der] using this.2
+    exact row
 
 end HairyCairoChecker.V1.Prov

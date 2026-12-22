@@ -298,12 +298,17 @@ def main():
     names = ",".join(sorted(assumed)) or "none"
     print(f"Trust policy off: {len(off)} open lines", file=sys.stderr)
     print(f"Trust policy on ({names}): {len(on)} open lines", file=sys.stderr)
+    if assumed:
+        print(f"The trusted contracts are {auto.CONTRACT_STATUS}. A line closed under them is closed "
+              "for honest runs only.", file=sys.stderr)
     if args.summary:
-        args.summary.write_text(json.dumps({"assumed": sorted(assumed), "off": off, "on": on}, indent=1))
+        args.summary.write_text(json.dumps(
+            {"assumed": sorted(assumed), "status": auto.CONTRACT_STATUS if assumed else None,
+             "off": off, "on": on}, indent=1))
     if on:
         raise SystemExit("Open coverage obligations\n" + "\n".join(on))
     if assumed:
-        print(f"Coverage preflight passed under trusted contracts: {names}. "
+        print(f"Coverage preflight passed under trusted contracts: {names}, {auto.CONTRACT_STATUS}. "
               "Class-level preservation and release review remain separate.")
     else:
         print("Coverage preflight passed. Class-level preservation and release review remain separate.")
