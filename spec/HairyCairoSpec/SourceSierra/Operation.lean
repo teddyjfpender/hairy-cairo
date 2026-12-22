@@ -351,6 +351,52 @@ theorem divides_sound (h : Holds w fs) {t : IntTy} {a b : Term} {d : Division}
   obtain ⟨x, y⟩ := quotient e r0 (by omega) a0
   exact ⟨x, y, q⟩
 
+/-- Two divisions with the same dividend and the same divisor. -/
+def sameDivision (fs : List Fact) (d e : Division) : Bool :=
+  let small := fun (x : Division) =>
+    atLeast fs x.rem && atLeast fs (.sub (.sub x.by_ x.rem) (.num 1))
+  let gap : Term := .sub (.add (.mul d.quot d.by_) d.rem) (.add (.mul e.quot e.by_) e.rem)
+  Term.same d.by_ e.by_ && small d && small e && atLeast fs gap && atLeast fs (.neg gap)
+
+/-- Equal integers, as facts. -/
+def equalFacts (a b : Term) : List Fact := [.nonneg (.sub a b), .nonneg (.sub b a)]
+
+/-- **A division has one result**: what follows when Sierra divides the same numbers again. -/
+def uniteDivisions (fs : List Fact) (new old : List Division) : List Fact :=
+  new.flatMap fun d => match old.find? (sameDivision fs d) with
+    | some e => equalFacts d.quot e.quot ++ equalFacts d.rem e.rem
+    | none => []
+
+theorem uniteDivisions_sound (h : Holds w fs) (new old : List Division) :
+    Holds w (uniteDivisions fs new old) := by
+  intro f m
+  obtain ⟨d, _, m⟩ := List.mem_flatMap.mp m
+  split at m
+  case h_2 => cases m
+  next e found =>
+  have ok := List.find?_some found
+  simp only [sameDivision, Bool.and_eq_true] at ok
+  obtain ⟨⟨⟨⟨b, r, rb⟩, s, sb⟩, x⟩, y⟩ := ok
+  have b := Term.same_sound b w
+  have r := atLeast_sound h r
+  have rb := atLeast_sound h rb
+  have s := atLeast_sound h s
+  have sb := atLeast_sound h sb
+  have x := atLeast_sound h x
+  have y := atLeast_sound h y
+  simp only [Term.eval, ← b] at rb sb x y
+  have p : 0 < d.by_.eval w := by omega
+  have u := (Int.ediv_emod_unique p).mpr
+    ⟨show d.rem.eval w + d.by_.eval w * d.quot.eval w =
+        d.quot.eval w * d.by_.eval w + d.rem.eval w by rw [Int.mul_comm, Int.add_comm], r, by omega⟩
+  have v := (Int.ediv_emod_unique p).mpr
+    ⟨show e.rem.eval w + d.by_.eval w * e.quot.eval w =
+        d.quot.eval w * d.by_.eval w + d.rem.eval w by rw [Int.mul_comm]; omega, s, by omega⟩
+  have q := u.1.symm.trans v.1
+  have t := u.2.symm.trans v.2
+  simp only [equalFacts, List.mem_append, List.mem_cons, List.not_mem_nil, or_false] at m
+  rcases m with (rfl | rfl) | rfl | rfl <;> simp only [Fact.holds, Term.eval] <;> omega
+
 /-- Division by a divisor that is not zero. -/
 def dividedReply (fs : List Fact) (hints : List Division) (t : IntTy) (a b : Term)
     (out : Term → Term → SV) : SReply :=

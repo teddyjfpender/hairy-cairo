@@ -210,10 +210,12 @@ theorem invoke_covered {s : State} {op : Impl} {args : List Nat} {brs : List SBr
     obtain ⟨x, mem, br', w', old, facts, stored, same⟩ := exits_sound he kn ok.2 pre' rel
     have scope := ok.1
     simp only [State.within, Bool.and_eq_true] at scope
+    have known : Known full H w' (x.facts ++ s.facts) (x.stored ++ s.heap) :=
+      Known.append ⟨facts, stored⟩ ⟨Holds.agree old scope.1.1.1 kn.1,
+        fun h m => Stored.agree old (List.all_eq_true.mp scope.1.1.2 h m) (kn.2 h m)⟩
     refine ⟨_, List.mem_filterMap.mpr ⟨x, mem, by simp only [State.after, br', br]; rfl⟩, w', v, old,
-      Nat.le_add_right _ _, Known.append ⟨facts, stored⟩ ⟨Holds.agree old scope.1.1.1 kn.1,
-        fun h m => Stored.agree old (List.all_eq_true.mp scope.1.1.2 h m) (kn.2 h m)⟩, _, ?_,
-      ⟨n, by omega, rest⟩, ?_⟩
+      Nat.le_add_right _ _, Known.append (hs := []) ⟨uniteDivisions_sound known.1 _ _, nofun⟩ known,
+      _, ?_, ⟨n, by omega, rest⟩, ?_⟩
     · rw [map_set_all, map_drop, ← store_agree old scope.1.2, ← same]
       exact (tr.drop _).setAll
     · intro r h

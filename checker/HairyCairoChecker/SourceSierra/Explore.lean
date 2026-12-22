@@ -148,7 +148,8 @@ def gather (f : State → Except Stop (List Alt)) : List State → Except Stop (
 def State.after (s : State) (targets : List (Nat × List Nat)) (args : List Nat) (e : Exit) :
     Option State :=
   (targets[e.branch]?).map fun t =>
-    { ints := s.ints + e.fresh, facts := e.facts ++ s.facts, heap := e.stored ++ s.heap,
+    let facts := e.facts ++ s.facts
+    { ints := s.ints + e.fresh, facts := uniteDivisions facts e.hints s.hints ++ facts, heap := e.stored ++ s.heap,
       hints := e.hints ++ s.hints, pc := t.1, store := (s.store.drop args).setAll t.2 e.outs,
       src := s.src }
 
