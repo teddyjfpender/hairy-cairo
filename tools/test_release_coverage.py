@@ -6,6 +6,7 @@ import io
 import json
 import os
 from pathlib import Path
+import re
 import shlex
 import subprocess
 import sys
@@ -1780,6 +1781,24 @@ class ContractViews(unittest.TestCase):
         self.assertEqual(prod, ["2.22.0/sn_cheatcode/native: unproved external_cheatcode at statements 7"])
         self.assertEqual(gate.premise_gaps("2.22.0", "sn_cheatcode", "native", report, False,
                                            views["test-host"]), [])
+
+    def test_assume_all_is_exactly_the_documented_set(self):
+        """Written out, so that a new production id is a reviewed change and not a side effect."""
+        documented = {
+            "air.add_mod", "air.bitwise", "air.ec_op", "air.mul_mod", "air.pedersen", "air.poseidon",
+            "air.range_check", "air.range_check96", "alloc.segments", "alloc.provenance",
+            "runtime.builtin_costs", "runtime.dict_squash", "runtime.ec_init_alloc", "runtime.segment_arena",
+            "runtime.segment_arena_gas", "starknet_os.program_tail", "starknet_os.syscall_gas",
+            "starknet_os.syscall_io"}
+        enabled = gate.assumed_contracts([], True)
+        self.assertEqual(enabled, documented)
+        self.assertEqual(self.tp.views(self.policy)["production"], documented)
+        self.assertEqual({c["id"] for c in self.policy["contracts"]} - enabled, {"host.cheatcode", "host.returned_block"})
+        self.assertFalse(enabled & (set(gate.WEAKER) | set(gate.WEAKER.values())))
+        text = (gate.auto.ROOT / "docs/spec/02-trust-base.md").read_text(encoding="utf-8")
+        section = text.split("**What `--assume-all` enables.** Exactly the 18 production ids:", 1)[1]
+        listed = re.findall(r"`([a-z_]+\.[a-z0-9_]+)`", section.split("It never enables", 1)[0])
+        self.assertEqual(sorted(listed), sorted(documented))
 
     def test_a_caller_requirement_is_listed_and_in_no_production_view(self):
         ident = "host.returned_block"

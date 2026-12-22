@@ -283,6 +283,27 @@ that each module hash matches and that every id and contract is named in
 `tools/trusted-sources.txt`, this page and
 [the assurance page](18-independent-assurance.md).
 
+**What `--assume-all` enables.** Exactly the 18 production ids:
+
+- AIR: `air.add_mod`, `air.bitwise`, `air.ec_op`, `air.mul_mod`,
+  `air.pedersen`, `air.poseidon`, `air.range_check`, `air.range_check96`
+- Allocator: `alloc.segments`, `alloc.provenance`
+- Runner: `runtime.builtin_costs`, `runtime.dict_squash`,
+  `runtime.ec_init_alloc`, `runtime.segment_arena`,
+  `runtime.segment_arena_gas`
+- Starknet OS: `starknet_os.program_tail`, `starknet_os.syscall_gas`,
+  `starknet_os.syscall_io`
+
+It never enables the test host (`host.cheatcode`), the caller
+requirement (`host.returned_block`) or the weaker typing policy
+`typed-family`. `runtime.dict_squash` is in the set and closes no line,
+because its rows also need a range-check interval that no row states.
+Assuming all 18 together is a planning view, not a claim that one run
+satisfies them. The pinned runner does not satisfy
+`runtime.segment_arena_gas` in a run with adjacent dictionaries (below).
+A test compares this list with the policy, so a new production id fails it
+until the list is reviewed.
+
 Every other declared id (the AIR, Starknet OS, runtime and host
 contracts) has its row and its premises in the tables under
 [AIR, Starknet OS, runtime and host contracts](#air-starknet-os-runtime-and-host-contracts)
