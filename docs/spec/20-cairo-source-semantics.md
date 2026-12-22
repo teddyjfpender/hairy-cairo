@@ -298,15 +298,15 @@ failure. The larger recorded runs gave:
 | --- | --- | --- | --- | --- |
 | Tables | 386 functions, 382 of them also read from text, 260 corelib items | 13984 | 1134 | 0 |
 | Corpus | 100 programs: 23 accepted, 77 `unsupported`, 0 `invalid` | 871, and 8 without a result in the fuel | 167 | 0 |
-| Illegal programs | 67, all `invalid` and all refused upstream | | | 0 |
+| Illegal programs | 73, all `invalid` and all refused upstream | | | 0 |
 | Random declarations | 1000: 487 accepted, 151 `unsupported`, 362 `invalid` | 5838 | 378 | 0 |
+| Random control flow | 1000: 615 accepted, 223 `unsupported`, 153 `invalid`, and 9 that are read but crash the compiler | 4423, and 1142 without a result in the fuel | 286 | 0 |
 | Random programs | 400, all accepted | 14611 | 3607 | 0 |
 | Mutants | 6000: 517 accepted, 4641 `unsupported`, 842 `invalid` | 9112, and 16 without a result in the fuel | 2180 | 0 |
 | Trees | 401428 texts of 533178 trees | | | 0 |
 
 The random programs and mutants are from 21 December 2026, with
-`--programs 400 --mutants 6000 --seed 3`. The other rows are from 22 December 2026, after the last
-change of the reader. In the first run one of 61 illegal
+`--programs 400 --mutants 6000 --seed 3`. The other rows are from 22 December 2026. In the first run one of 61 illegal
 programs was only `unsupported`. It was dropped from the list. The final tool then passed as a whole with its default
 settings, which use 60 random programs and 300 mutants.
 Of the accepted mutants 8 compile only with warnings. The oracle gives no program for those, so
@@ -314,7 +314,10 @@ their calls are not compared. The tool as of 22 December 2026 passed as a whole 
 `--programs 100 --mutants 1000 --seed 4`: the first three parts and the trees gave the same counts,
 and 3681 calls of random programs and 1492 calls of mutants had no mismatch. After the reader changed on
 22 December 2026, the whole tool passed again with `--programs 100 --units 1000 --mutants 1000
---seed 5`: 4342 calls of random programs and 1363 calls of mutants had no mismatch. Earlier mutant runs found legal programs that the reader called
+--seed 5`: 4342 calls of random programs and 1363 calls of mutants had no mismatch. After the
+rules for jumps and loops of 20.6 it passed again with `--programs 100 --units 400 --flows 1000
+--mutants 1000 --seed 6`. It took 32 minutes: 4427 calls of random programs and 1638 calls of
+mutants had no mismatch. The random declarations of the table are from the run before it. Earlier mutant runs found legal programs that the reader called
 `invalid`, and those cases are now `unsupported`.
 
 The accepted corpus programs are `bitwise_ops`, `boolean_ops`, `conversions`, `div_rem`,
@@ -332,8 +335,8 @@ double quotes (7) and `u256` (6). `--verdicts` prints the reason for each file.
   must give the pinned result in `run.json`, and each function runs on up to 60 inputs. A call without a result in the fuel is counted and not compared.
 - **Illegal programs.** Each breaks one rule. The reader must say `invalid`, and upstream must
   refuse it.
-- **Other refusals and legal texts.** 10 texts that both sides must refuse, for example with a
-  type named `core`, and 10 legal texts next to these rules, which must not be called `invalid`.
+- **Other refusals and legal texts.** 17 texts that both sides must refuse, for example with a
+  type named `core`, and 19 legal texts next to these rules, which must not be called `invalid`.
 - **Random declarations.** Structs, enums and functions with names that may collide with each
   other, with a derived `impl` or with the prelude, any split of `derive`, any `inline`, and random
   calls. The verdicts are compared like those of mutants, and the accepted files also run.
@@ -396,11 +399,14 @@ This tests the shape of metered endings. It does not check a `Tariff`, because t
 left and the site that fails first are not compared.
 
 **What the counts do not say.** Before the random declarations existed, no part tested names and
-attributes, and a review found ten accepted files that upstream refuses. "0 mismatches" covers only
+attributes, and a review found ten accepted files that upstream refuses. Before the random control
+flow existed, no part tested jumps in the head of a loop, and a review found those. With its default
+settings that part finds ten wrongly accepted texts in the reader from before that fix. "0 mismatches" covers only
 the kinds of text that a part writes. Most mutants are refused as `unsupported` and test little.
 
 All these comparisons are evidence for the texts, inputs and budgets tested, and no proof about
-upstream. The tool is not part of `make check` yet.
+upstream. The tool is not part of `make check` yet. `--quick` skips the tables and writes fewer texts. It
+took 5.5 minutes on a loaded machine and is meant for such a gate.
 
 ## 20.8 Interfaces
 
