@@ -131,13 +131,19 @@ ADDR_CALLER = TRANSLATION.with_name("AddressCaller.lean")
 ADDR_RETURN = TRANSLATION.with_name("AddressReturn.lean")
 ADDR_CODE = TRANSLATION.with_name("CompiledAddresses.lean")
 DERIVED = TRANSLATION.with_name("Derived.lean")
-SIGNED_CONV = TRANSLATION.with_name("SignedConv.lean")
-SIGNED_PROGRAMS = TRANSLATION.with_name("SignedPrograms.lean")
+SIGNED_SPLIT = TRANSLATION.with_name("SignedSplit.lean")
+INT_PATHS = TRANSLATION.with_name("IntPaths.lean")
+INT_FRAMES = TRANSLATION.with_name("IntFrames.lean")
+INT_DERIVED = TRANSLATION.with_name("IntDerived.lean")
+INT_CORE = BASE / "Source/Core/Int.lean"
+INT_PROGRAM = BASE / "Source/Core/IntProgram.lean"
 CORE_PROGRAM = BASE / "Source/Core/Program.lean"
 
 
 INDEPENDENT = {
     CORE_PROGRAM: ["Source.FieldProgram", "Source.Contract", "Sierra.Libfunc"],
+    INT_CORE: ["Source.SignedCast", "Source.Contract", "Sierra.Libfunc"],
+    INT_PROGRAM: ["Source.Core.IntReader"],
     ADDR_SPEC: ["Math.Address", "Math.Field"],
     ROOM: [],
     CONV_SPEC: ["Math.Narrowing"],
@@ -195,8 +201,13 @@ open HairyCairoSpec.Source.Addresses
     ADDR_RETURN: "",
     ADDR_CODE: "",
     DERIVED: "",
-    SIGNED_CONV: "",
-    SIGNED_PROGRAMS: "",
+    SIGNED_SPLIT: "",
+    INT_PATHS: """
+#guard [HairyCairoSpec.Source.Core.Int.Cmp.lt, .le, .eq, .ne].map (·.cost) == [1, 1, 0, 0]
+""",
+    INT_FRAMES: "",
+    INT_DERIVED: "",
+    INT_PROGRAM: "",
     CORE_PROGRAM: "",
     BLIND: "",
     LOCAL_FLOW: "",
@@ -499,17 +510,61 @@ MUTANTS = [
      "filter fun i => ((footprintAt p c cert md i).map (· == .alloc)) == some true"),
     # The generic derived arm: its exact empty scope list, closed-kind
     # precedence, ABI, source model, cell encoding and entry mapping.
-    (METERED, "Kind.scopes_exact", "  | .derived _ => []\n", "  | .derived _ => [(0,.range_check)]\n"),
-    (METERED, "select_derived", "| .ok (_ :: _) => .ok ⟨.derived bytes, rfl⟩",
-     "| .ok _ => .ok ⟨.derived bytes, rfl⟩"),
-    (METERED, "distinct", "| .derived _ => fun i => Derived.cells i.args", "| .derived _ => fun _ => []"),
-    (METERED, "Kind.specification_iff", "| .derived src => Core.result src", "| .derived src => fun _ => []"),
-    (METERED, "policy_source", "| .derived src => Core.model src", "| .derived src => Core.model ByteArray.empty"),
-    # Generic signed conversion law, the signed program entry table and its scopes.
-    (SIGNED_CONV, "valid", ".nonzero (.minus quotient (num top))", ".nonzero (.minus quotient (num 0))"),
-    (SIGNED_PROGRAMS, "distinct", "| .main => [[Felt.ofNat' cursor]]", "| .main => [[Felt.ofNat' cursor], [0]]"),
-    (METERED, "Kind.scopes_exact", "(70,.range_check),\n        (128,.range_check)]",
-     "(70,.range_check)]"),
+    (METERED, "Kind.scopes_exact", "  | .derived .felt _ => []\n", "  | .derived .felt _ => [(0,.range_check)]\n"),
+    (METERED, "select_derived", "| .ok (_ :: _) => .ok ⟨.derived .felt bytes, rfl⟩",
+     "| .ok _ => .ok ⟨.derived .felt bytes, rfl⟩"),
+    (METERED, "distinct", "| .derived .felt _ => fun i => Derived.cells i.args",
+     "| .derived .felt _ => fun _ => []"),
+    (METERED, "Kind.specification_iff", "| .derived .felt src => Core.result src",
+     "| .derived .felt src => fun _ => []"),
+    (METERED, "policy_source", "| .derived .felt src => Core.model src",
+     "| .derived .felt src => Core.model ByteArray.empty"),
+    # Signed split at every width; the integer core's scopes and precedence.
+    (SIGNED_SPLIT, "split_spec", "if bound * scale w ≤ v then", "if bound * scale w < v then"),
+    (SIGNED_SPLIT, "refused", "2^128 - rest w", "2^128 - rest w + 1"),
+    (METERED, "Kind.scopes_exact", "| .derived .int src => IntDerived.required src p",
+     "| .derived .int src => (0,.deferred) :: IntDerived.required src p"),
+    (METERED, "select_derived", "| .ok _ => .ok ⟨.derived .int bytes, rfl⟩",
+     "| _ => .ok ⟨.derived .int bytes, rfl⟩\n      | .ok _ => .ok ⟨.derived .int bytes, rfl⟩"),
+    # Every operation of the symbolic evaluator, on the source and on the machine side.
+    (INT_PATHS, "valuation_split", "  | 5 => (SignedSplit.witness .i32 x).1", "  | 5 => (SignedSplit.witness .i64 x).1"),
+    (INT_PATHS, "Key.valid", "(z.add (num (2^128 - w.half)))]", "(z.add (num (2^128 + w.half)))]"),
+    (INT_PATHS, "Key.valid", ".nonzero (.minus (quotient w i) (num SignedSplit.top))",
+     ".nonzero (.minus (quotient w i) (num 0))"),
+    (INT_PATHS, "Key.valid", ".small (diff y x (o == .gt))]", ".small (diff y x (o != .lt))]"),
+    (INT_PATHS, "diff_small", "(Term.minus x y).add (num (2^128)) else", "(Term.minus x y).add (num (2^127)) else"),
+    (INT_PATHS, "answer_option", "  | .cast _ _ => [.eq, .lt]", "  | .cast _ _ => [.eq]"),
+    (INT_PATHS, "answer_option", "  | _ => [.lt, .eq, .gt]", "  | _ => [.lt, .eq]"),
+    (INT_PATHS, "reuse_sound", "(stored known (.cmp w y x)).map Ordering.swap", "stored known (.cmp w y x)"),
+    (INT_PATHS, "holds_test", "  | .le, o => o != .gt", "  | .le, o => o == .lt"),
+    (INT_PATHS, "holds_test", "  | .le => decide (a ≤ b)", "  | .le => decide (a < b)"),
+    (INT_PATHS, "compare_sound", '(w.name ++ "_diff") op.cost 1', '(w.name ++ "_diff") 0 1'),
+    (INT_PATHS, "checked_sound", "(advance w r.1) (advance w .eq)", "(advance w .eq) (advance w .eq)"),
+    (INT_PATHS, "checked_sound", "  | .gt => .minus z (num (2 * w.half))", "  | .gt => .minus z (num w.half)"),
+    (INT_PATHS, "checked_sound", ".bool (r.1 != .eq)]", ".bool (r.1 == .eq)]"),
+    (INT_PATHS, "convert_sound", "(consumption w (r.1 = .eq)) 3", "(consumption w true) 3"),
+    (INT_PATHS, "sym_sound", "  | .i w => (converted w a, consumption w (fits w a))",
+     "  | .i w => (converted w a, consumption w true)"),
+    (INT_PATHS, "comparison-cost", "  | .lt | .le => 1\n", "  | .lt => 1\n  | .le => 0\n"),
+    (INT_PATHS, "sym_sound", "[(.int u (.times a b), s)]", "[(.int u (.plus a b), s)]"),
+    (INT_PATHS, "sym_sound", "[(.felt (a.add b), s)]", "[(.felt (a.add a), s)]"),
+    (INT_PATHS, "sym_sound", "    | .bool true => sym env t s", "    | .bool true => sym env f s"),
+    (INT_PATHS, "sym_sound", "    | .some v => sym (v :: env) t s", "    | .some v => sym (v :: env) f s"),
+    (INT_PATHS, "sym_sound", "sym (vs.reverse ++ env) body s", "sym (vs ++ env) body s"),
+    (INT_PATHS, "cell_eval", "if b then .lit 1 else .lit 0", "if b then .lit 0 else .lit 1"),
+    (INT_PATHS, "paths_sound", "sym env.reverse d.body {}", "sym env d.body {}"),
+    (INT_FRAMES, "entails", "if yes : b = true then", "if yes : b = false then"),
+    (INT_FRAMES, "recheck", "sameAll ptr [num (rc + path.state.used)]", "sameAll ptr [num rc]"),
+    (INT_FRAMES, "recheck", "sameAll out path.cells", "sameAll out out"),
+    (INT_DERIVED, "justified_exact", "if names.contains decl.generic then some (i, .range_check) else none",
+     "some (i, .range_check)"),
+    (INT_DERIVED, "justified_exact", "if names.contains decl.generic then some (i, .range_check) else none",
+     "if names.contains decl.generic && i != 0 then some (i, .range_check) else none"),
+    (INT_DERIVED, "chosen_some", "ps.find? fun q => q.state.facts.all (met e) && decide", "ps.find? fun q => true && decide"),
+    (INT_DERIVED, "classify_closed", "if d.params = [] then some", "if d.ranged then some"),
+    (INT_DERIVED, "typed_domains", "  | .int (.i w) => .signed w.bits", "  | .int (.i _) => .signed 8"),
+    (INT_PROGRAM, "defined", "admissible bytes := bytes = src ∧ Admitted src",
+     "admissible bytes := bytes = src ∧ Admitted src ∧ bytes ≠ src"),
     (DERIVED, "values_cells", "xs.map fun x => [x]", "xs.map fun x => [x, x]"),
     (DERIVED, "Bound.distinct", "p.funcs.getD i.entry missing", "p.funcs.getD 0 missing"),
     (CORE_PROGRAM, "Input.lookup", "    | some f => f.2.body.eval (env i.args)", "    | some f => f.2.body.eval (env [])"),
@@ -1164,6 +1219,9 @@ MUTANTS = [
 ]
 
 PROOFS = {
+          "justified_exact", "split_spec", "refused", "valuation_split", "Key.valid", "diff_small", "answer_option",
+          "reuse_sound", "holds_test", "compare_sound", "checked_sound", "convert_sound", "sym_sound", "cell_eval",
+          "paths_sound", "entails", "recheck", "chosen_some", "classify_closed", "typed_domains",
           "resolves_iff", "constants_iff", "address_positions", "Bound.witnesses",
           "cast", "invoke", "caller", "path",
           "ordered_iff", "advance", "create", "pop",
@@ -1282,6 +1340,7 @@ def main():
     sources[MIX_BODY] = include_bridge((ROOT / MIX_MATH).read_text(), sources[MIX_BODY], "Math.SignedMix")
     sources[SCALAR_CORE] = include_bridge((ROOT / PLAIN).read_text(), sources[SCALAR_CORE], "Source.PlainField")
     sources[MIX] = include_bridge((ROOT / FIELD).read_text(), sources[MIX], "Source.FieldMix")
+    sources[INT_PATHS] = include_bridge((ROOT / INT_CORE).read_text(), sources[INT_PATHS], "Source.Core.Int")
     for path, text in sources.items():
         baseline = compile_lean(path, text)
         if baseline.returncode:

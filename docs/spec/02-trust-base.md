@@ -154,32 +154,59 @@ add no axiom, trusted assumption or opt-in policy. Everything else in the
 derived path is checked: the cover search, the call plan search and the
 declaration-to-function mapping only propose data, and
 [Derived](../../checker/HairyCairoChecker/Source/Derived.lean) replays it.
-The derived policy admits no backend proof scope (`Kind.required` is the
+The field policy admits no backend proof scope (`Kind.required` is the
 empty list), takes AP alignments from the kernel-checked certificate and
 refuses any gas statement (OBL-SRC-META). Receipts carry
 `source_model: "derived-core/v1"`. See
 [automatic proofs](automatic-proofs.md#metered-derived-programs).
 
-### Signed programs from generic laws (specification surface)
+### Integer-core source programs (specification surface)
 
-`i128_ops` is registered on 2.22.0 only, as the closed exact-source kind
-`Kind.signed128`. Its meaning is
-[SignedPrograms](../../spec/HairyCairoSpec/Source/SignedPrograms.lean): the
-exact text, the closed caller's literals and their values under the existing
-[SignedOps and SignedCast](../../spec/HairyCairoSpec/Source/SignedOps.lean)
-semantics. These are trusted **specification**. No axiom, trusted assumption
-or opt-in policy is added. The proofs are checked:
-[SignedPair](../../checker/HairyCairoChecker/Source/SignedPair.lean) (all
-ordered pairs of i128),
-[SignedConv](../../checker/HairyCairoChecker/Source/SignedConv.lean) (every
-field element, with the failure path's linear split supplied as witness atoms
-and its facts proved) and a closed caller whose frame
-[Composite](../../checker/HairyCairoChecker/Source/Composite.lean) only
-proposes and `SymbolicTrace.verify` replays. Entry offsets are read from the
-certificate and every range cursor is the fixed cell 4096 on both producer
-routes. The policy, like the derived one, takes AP alignments from the
-kernel-checked certificate; its permitted scopes are the five range-check
-sites of each route, compared exactly with the receipt.
+Units the field reader refuses are tried by a second reader. Its model,
+`derived-int/v1`, adds signed and unsigned words, Booleans, tuples and `Option`
+to the field fragment. `i128_ops` and `sint_ops` are proved this way; they have no
+closed kind, and the checker holds no text, literal or body of theirs. The meaning is
+[Core.Int](../../spec/HairyCairoSpec/Source/Core/Int.lean) (types, evaluation
+and range consumption),
+[IntReader](../../spec/HairyCairoSpec/Source/Core/IntReader.lean) (lexing,
+parsing, name resolution, typing, and the reading of `x += e;` as a new `let` of
+a felt252 local declared `mut` in the same block) and
+[IntProgram](../../spec/HairyCairoSpec/Source/Core/IntProgram.lean) (inputs,
+argument layout and the complete observation). Its signed operations are those
+of [SignedOps and SignedCast](../../spec/HairyCairoSpec/Source/SignedOps.lean).
+These files are trusted **specification**. No axiom, trusted assumption or
+opt-in policy is added.
+
+The unsigned operations are part of the specification, but no machine law covers
+them. A declaration that needs one is refused. They are tested, not proved,
+against compiled Sierra by `tools/check_int_semantics.lean`.
+
+The proofs are checked. Coverage is per operation, not per body:
+
+* [IntPaths](../../checker/HairyCairoChecker/Source/IntPaths.lean) evaluates the
+  body of a declaration with parameters on symbolic operands and lists its paths.
+  `sym_sound` proves that for every input one listed path has true branch answers,
+  the source value and the source range consumption.
+  [SignedSplit](../../checker/HairyCairoChecker/Source/SignedSplit.lean) proves
+  the range evidence of accepted and rejected conversions at every width;
+* [IntFrames](../../checker/HairyCairoChecker/Source/IntFrames.lean) searches for
+  the machine frame of each path. The search is not trusted. Every condition of
+  the frame must follow from the proved conditions of the path, its results must
+  equal the source terms, and `SymbolicTrace.verify` replays it;
+* a closed caller has a frame that
+  [Composite](../../checker/HairyCairoChecker/Source/Composite.lean) only
+  proposes and `SymbolicTrace.verify` replays. Its result must equal the
+  integer-core evaluation.
+
+The admitted range sites are computed, not listed. `IntDerived.required` lists
+the statements of covered declarations whose libfunc is named by an operation of
+the declaration (theorem `justified_exact`). The names are written by hand, and
+the theorem does not connect them to range evidence. That evidence is the replay
+of every active range cell. The backend report must equal the list. Entry offsets are read from the certificate, and every range cursor is
+the fixed cell 4096 on both producer routes. Like the field policy, this one
+takes AP alignments from the kernel-checked certificate. The coverage gate
+therefore changes the certificate and the cost row together at every aligned
+statement and requires the installed checker to refuse each change.
 
 ## 2.3 Source review inventory
 

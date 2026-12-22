@@ -279,11 +279,14 @@ the same multiplicities, even for repeated calls to a single function.
 | `gas_balance` | 5 | None |
 | `conversions` | 78 | 44 → 0 |
 | `sn_addresses` | 51 | 33, 37 and 41 → 0, 45 and 49 → 11, 50 → 22 |
-| `i128_ops` (2.22.0) | — | 144, 150 and 156 → 0, 160, 164, 168 and 172 → 128 (native 146, 152, 158 → 0; 162–174 → 130) |
+| `i128_ops` (2.22.0) | 166 (native 168) | 144, 150 and 156 → 0, 160, 164, 168 and 172 → 128 (native 146, 152, 158 → 0; 162–174 → 130) |
+| `sint_ops` (2.22.0) | 568 (native 576) | 519 and 524 → 0, 530 and 536 → 100, 542 and 548 → 207, 554 and 560 → 314, 564 to 584 in steps of 4 → 421 (native 527 and 532 → 0, 538 and 544 → 102, 550 and 556 → 211, 562 and 568 → 320, 572 to 592 in steps of 4 → 429) |
 
-Each route on each release covers 307 of 307 invocations across 23 functions
-and 333 statements. The `source_invocations` summary counts 287 local sites
-and 20 calls. The standalone operation report continues to leave calls
+On 2.19.6 each route covers 307 of 307 invocations across 23 functions and 333
+statements: 287 local sites and 20 calls. On 2.22.0, with `i128_ops` and
+`sint_ops`, the reference route covers 1,062 of 1,062 (1,021 local, 41 calls)
+and the native route 1,072 of 1,072 (1,031 local, 41 calls), across 32
+functions. These are the counts in the `source_invocations` summary. The standalone operation report continues to leave calls
 open. Preflight discharges one of these gaps only for the matching site
 with the paired source proof and matching artifact digests.
 
@@ -855,7 +858,7 @@ The separately pinned Lean VM also exercises its range-check builtin.
 | [Control flow](control-flow.md) | Two compiler outputs, 32 typed paths, 496 Sierra steps per compiler, 264 upstream instruction PCs and 798 negative checks. External replay verifies 656 register rows and adds 736 negative checks. | One unmetered acyclic program with one suspended Sierra caller. The test caller is outside its Sierra certificate. |
 | [Common semantic contract](automatic-typing.md#common-semantic-contract-on-both-routes) | 400 backend checks across both producers and releases. Each group of 100 proves semantic typing for the same 29 programs. The native theorem also covers placed LIR. | 71 still require proofs on each route. Machine existence, source preservation and allocation remain separate obligations. |
 | [Charged programs](automatic-typing.md#explicit-counter-domains-for-charged-calls) | Eight additional programs have a checked counter domain and guarded return theorem at all 62 entries on each route. There are 148 admitted executions and six first-excluded controls per release and route. | The ordinary gate continues to refuse these eight programs. Enforcement of the external budget by a deployed runner remains open. |
-| [Execution at every proved entry](automatic-typing.md#execution-through-ret-at-every-proved-entry) | Per release, all 124 reference and 126 native entries in the 29 proved programs have a checked machine run through RET. Placed LIR returns the same result for the native witness. | Twenty-three entries on each route have all-input source proofs. The additional 209 reference and 214 native calls establish existence for sampled inputs. |
+| [Execution at every proved entry](automatic-typing.md#execution-through-ret-at-every-proved-entry) | Per release, all 124 reference and 126 native entries in the 29 proved programs have a checked machine run through RET. Placed LIR returns the same result for the native witness. | On each route 23 entries on 2.19.6 and 32 on 2.22.0 have all-input source proofs. The additional 209 reference and 214 native calls on 2.19.6, and 190 and 195 on 2.22.0, establish existence for sampled inputs. |
 | [Reference typed coverage](automatic-typing.md) | Per pinned profile, 100 of 100 metered backend proofs, 13 of 100 typed programs and 35 of 650 functions within accepted programs. | The other 87 are conditional. The gate protects `ap_revocation`, `boolean_ops`, `bounded_guarantees`, `bounded_nonzero`, `conversions`, `felt_arith`, `gas_balance`, `i128_ops`, `int_consts`, `legacy_constants`, `sint_ops`, `sn_addresses` and `u512_divmod` by name. See `build/conform/metered-coverage.json`. |
 | [Reference Sierra return families](automatic-typing.md#exact-return-families-for-panic-paths) | Sixteen of the 87 conditional programs per release have safety and exact return proofs for all 89 functions and 2,137 statements. The controls cover 42 terminal error arms in their open entries. | Each profile has 186 concrete executions. The terminal payload helper has a separate all-input existence and word proof. Arbitrary caller heaps and general panic-message preservation remain open. |
 | [Byte caller](automatic-typing.md#byte-arithmetic-with-a-bitwise-segment) | The installed checker verifies three total entries and one caller with an exact heap-dependent relation on each profile. Lean constructs the fifteen-cell segment inside total memory. | The XOR result requires three correct records and a compatible machine run. The program remains conditional. |

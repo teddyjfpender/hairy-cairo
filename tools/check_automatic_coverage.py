@@ -142,21 +142,23 @@ SOURCE_PROOFS = {
     "gas_balance": ("gas-balance", 9, 200),
     "conversions": ("conversions", 14, 453),
     "sn_addresses": ("addresses", 32, 674),
-    # Generic signed laws (SignedPair, SignedConv) and a composed closed caller.
-    "i128_ops": ("signed", 21, 156),
+    # The generic integer-core policy (SOURCE_MODELS below), no closed file.
+    "i128_ops": ("int-core", 25, 182),
+    "sint_ops": ("int-core", 67, 756),
 }
 # Releases on which each source proof is registered. A case outside a
 # release's set must have no source evidence there, and vice versa.
 SOURCE_VERSIONS = dict.fromkeys(
     ["legacy_constants", "felt_arith", "boolean_ops", "bounded_nonzero", "bounded_guarantees",
      "ap_revocation", "int_consts", "gas_balance", "conversions", "sn_addresses"], ("2.19.6", "2.22.0"))
-SOURCE_VERSIONS["i128_ops"] = ("2.22.0",)
+SOURCE_VERSIONS.update(dict.fromkeys(["i128_ops", "sint_ops"], ("2.22.0",)))
 # Metering mode the installed checker reports for each source proof.
 SOURCE_METERING = {
     "legacy_constants": "empty-gas-ledger", "felt_arith": "empty-gas-ledger", "boolean_ops": "empty-gas-ledger",
     "bounded_nonzero": "empty-gas-ledger", "bounded_guarantees": "empty-gas-ledger",
     "ap_revocation": "empty-gas-ledger", "int_consts": "empty-gas-ledger", "gas_balance": "fixed-gas-reads",
     "conversions": "empty-gas-ledger", "sn_addresses": "empty-gas-ledger", "i128_ops": "empty-gas-ledger",
+    "sint_ops": "empty-gas-ledger",
 }
 # Substitution control: a different valid corpus source submitted against
 # this program's artifacts, and the diagnostic the checker must give.
@@ -172,18 +174,41 @@ SOURCE_SUBSTITUTES = {
     "gas_balance": ("boolean_ops", "OBL-SRC-META:"),
     "conversions": ("boolean_ops", "OBL-SRC-TRANSLATION:"),
     "sn_addresses": ("boolean_ops", "OBL-SRC-META:"),
-    # The empty-ledger solver of a closed file refuses certified alignments.
+    # The substitute is a closed file, whose solver refuses certified alignments.
     "i128_ops": ("boolean_ops", "OBL-SRC-META:"),
+    "sint_ops": ("boolean_ops", "OBL-SRC-META:"),
 }
 
 
-# A case whose proof driver is "derived" is proved by the generic
-# `Kind.derived` policy (source model derived-core/v1), not by a closed file.
+# These cases are proved by the generic `Kind.derived` policy under the named
+# source model, not by a closed file. Their receipts carry the program label
+# "derived"; the source digest identifies the program.
 DERIVED = "derived"
+INT_CORE = "derived-int/v1"
+MODELS = ("derived-core/v1", INT_CORE)
+SOURCE_MODELS = {"i128_ops": INT_CORE, "sint_ops": INT_CORE}
+# Every aligned statement of a derived case. The policy reads alignments from
+# the certificate, so the driver's solver cannot refuse a coordinated change of
+# the certificate and cost row. The driver lists these rows and the installed
+# checker must refuse the change at every one of them.
+SOURCE_ALIGNMENTS = {
+    "i128_ops": {"reference": [3, 9, 17, 23, 31, 35, 41, 45, 51, 58, 62, 71, 78, 82, 91, 96, 101, 106, 129, 134],
+                 "native": [3, 9, 17, 23, 31, 35, 41, 45, 51, 58, 65, 72, 79, 86, 93, 98, 103, 108, 131, 136]},
+    "sint_ops": {"reference": [3, 10, 14, 25, 32, 36, 47, 53, 59, 63, 67, 72, 77, 82, 103, 110, 114, 125, 132, 136,
+                               147, 153, 161, 165, 170, 175, 180, 185, 210, 217, 221, 232, 239, 243, 254, 260, 268,
+                               272, 277, 282, 287, 292, 317, 324, 328, 339, 346, 350, 361, 367, 375, 379, 384, 389,
+                               394, 399, 423, 428, 435, 440, 447, 452, 458, 463, 469, 473, 478, 483, 489, 494, 500,
+                               506],
+                 "native": [3, 10, 17, 26, 33, 40, 49, 55, 61, 65, 69, 74, 79, 84, 105, 112, 119, 128, 135, 142,
+                            151, 157, 165, 169, 174, 179, 184, 189, 214, 221, 228, 237, 244, 251, 260, 266, 274,
+                            278, 283, 288, 293, 298, 323, 330, 337, 346, 353, 360, 369, 375, 383, 387, 392, 397,
+                            402, 407, 431, 436, 443, 448, 455, 460, 466, 471, 477, 481, 486, 491, 497, 502, 508,
+                            514]},
+}
 
 
 def derived(case):
-    return case in SOURCE_PROOFS and SOURCE_PROOFS[case][0] == DERIVED
+    return case in SOURCE_PROOFS and case in SOURCE_MODELS
 
 
 def registered(version, case):
@@ -242,6 +267,10 @@ SOURCE_CALLS = {
     "sn_addresses": same_on_routes([[33, 0], [37, 0], [41, 0], [45, 11], [49, 11], [50, 22]]),
     "i128_ops": {"reference": [[144, 0], [150, 0], [156, 0], [160, 128], [164, 128], [168, 128], [172, 128]],
                  "native": [[146, 0], [152, 0], [158, 0], [162, 130], [166, 130], [170, 130], [174, 130]]},
+    "sint_ops": {"reference": [[519, 0], [524, 0], [530, 100], [536, 100], [542, 207], [548, 207], [554, 314],
+                               [560, 314], [564, 421], [568, 421], [572, 421], [576, 421], [580, 421], [584, 421]],
+                 "native": [[527, 0], [532, 0], [538, 102], [544, 102], [550, 211], [556, 211], [562, 320],
+                            [568, 320], [572, 429], [576, 429], [580, 429], [584, 429], [588, 429], [592, 429]]},
 }
 
 
@@ -325,11 +354,30 @@ def expected_metered(version, case, hashes, native):
                "every_invocation": True,
                "compatibility": "not-assessed", "producer_provenance": "not-attested", "production": False}
     if derived(case):
-        receipt["source_model"] = "derived-core/v1"
+        receipt["source_model"] = SOURCE_MODELS[case]
     if native:
         receipt.update(lir_sha256=hashes["lir"], lir_certificate_sha256=hashes["lir_certificate"],
                        composition="HairyCairoChecker.Source.Metered.lowered")
     return receipt
+
+
+def refuse_alignments(version, case, native, files, work, refused):
+    """Change one certified alignment and its cost row together, for every row."""
+    costs, cert = (json.loads(files[key].read_bytes()) for key in ("costs", "certificate"))
+    rows = costs["ap_changes"]
+    ensure([row["statement"] for row in rows]
+           == route_policy(SOURCE_ALIGNMENTS, case, "native" if native else "reference"),
+           f"{version}/{case}: aligned statements changed")
+    paths = {"costs": work / "aligned-costs.json", "certificate": work / "aligned-cert.json"}
+    for row in rows:
+        site = cert["statements"][row["statement"]]
+        old = row["ap_change"]
+        ensure(site["align"] == old, f"{version}/{case}: detached alignment at {row['statement']}")
+        row["ap_change"] = site["align"] = int(old == 0)
+        paths["costs"].write_text(json.dumps(costs))
+        paths["certificate"].write_text(json.dumps(cert))
+        refused(paths)
+        row["ap_change"] = site["align"] = old
 
 
 def installed_metered(checker, version, case, files, work):
@@ -367,6 +415,8 @@ def installed_metered(checker, version, case, files, work):
         ensure(edited.get("source_sha256") == digest(changed) != hashes["source"]
                and json.dumps(edited, sort_keys=True) != json.dumps(expected, sort_keys=True),
                f"{version}/{case}: derived receipt not bound to the source digest")
+        refuse_alignments(version, case, native, files, work, lambda changed: refused(
+            command({**files, **changed}), "OBL-SRC-TRANSLATION: OBL-GLUE-"))
     else:
         refused(command(dict(files, source=changed)), "OBL-SRC-SCOPE:")
     # Valid file, wrong semantics. Selecting a program by supplied label would miss this.
@@ -552,6 +602,10 @@ SOURCE_OBLIGATIONS = {
     "sn_addresses": same_on_routes([[0, "range_check"], [11, "range_check"]]),
     "i128_ops": {"reference": [[i, "range_check"] for i in (2, 16, 50, 70, 128)],
                  "native": [[i, "range_check"] for i in (2, 16, 50, 71, 130)]},
+    "sint_ops": {"reference": [[i, "range_check"] for i in
+                               (2, 24, 46, 102, 124, 146, 209, 231, 253, 316, 338, 360, 422, 434, 446, 457)],
+                 "native": [[i, "range_check"] for i in
+                            (2, 25, 48, 104, 127, 150, 213, 236, 259, 322, 345, 368, 430, 442, 454, 465)]},
 }
 
 
@@ -659,6 +713,12 @@ def check_source_policy():
         other, diagnostic = SOURCE_SUBSTITUTES[case]
         ensure(other != case and diagnostic in ("OBL-SRC-TRANSLATION:", "OBL-SRC-META:"),
                f"{case}: invalid substitution control")
+    ensure(SOURCE_MODELS.keys() == SOURCE_ALIGNMENTS.keys() and SOURCE_MODELS.keys() <= SOURCE_PROOFS.keys()
+           and set(SOURCE_MODELS.values()) <= set(MODELS), "derived source models or alignments changed")
+    for case in SOURCE_MODELS:
+        for route in ROUTES:
+            rows = route_policy(SOURCE_ALIGNMENTS, case, route)
+            ensure(rows and rows == sorted(set(rows)), f"{case}/{route}: invalid aligned statements")
 
 
 def inspect_obligations(sites, uses, counts):
@@ -1377,6 +1437,11 @@ def verify_source_report(version, case, report, hashes, vm_digest=None, native_h
         ensure(native_hashes["source"] == hashes["source"], f"{name} source bytes changed between producers")
         expected["native"] = dict(sha256=native_hashes, replays=replays, refused=refused,
                                   detached_lir_refused=2, **vm)
+    if derived(case):
+        # Listed by the driver; `refuse_alignments` checks each of them.
+        expected["coordinated_alignments"] = route_policy(SOURCE_ALIGNMENTS, case, "reference")
+        if native_hashes is not None:
+            expected["native"]["coordinated_alignments"] = route_policy(SOURCE_ALIGNMENTS, case, "native")
     if case == "sn_addresses":
         variants = dict(expected, format="hc-test/address-witnesses/v1", replays=9, refused=9)
         if native_hashes is not None:
@@ -1515,14 +1580,16 @@ def source_proof(version, case, base, work, backend, vm_runs=None, native_hashes
     with tempfile.TemporaryDirectory(prefix="hc-source-proof-") as folder:
         def invoke(*args):
             proc = subprocess.run([*lean, *args], cwd=ROOT / "checker", text=True, capture_output=True,
-                                  env=dict(os.environ, LEAN_PATH=folder), timeout=120)
+                                  env=dict(os.environ, LEAN_PATH=folder),
+                                  timeout=600 if derived(case) else 120)
             ensure(proc.returncode == 0, f"{version}/{case}: source proof failed: {proc.stdout[:500]} "
                    f"{proc.stderr[:500]}")
             return proc.stdout
 
-        # No corpus case uses the derived policy yet; its replay driver is
+        # Felt-fragment units have no corpus case; their replay driver is
         # tools/check_derived_source.py. Refuse rather than fall through.
-        ensure(not derived(case), f"{version}/{case}: no corpus driver for derived source proofs")
+        ensure(not derived(case) or SOURCE_MODELS[case] == INT_CORE,
+               f"{version}/{case}: no corpus driver for this source model")
         if case == "felt_arith":
             modules = ("VmTrace", "FieldControls", "FieldVm")
             driver = [tools / "check_compiled_field.lean"]
@@ -1544,9 +1611,9 @@ def source_proof(version, case, base, work, backend, vm_runs=None, native_hashes
         elif case == "bounded_guarantees":
             modules = ()
             driver = [tools / "check_compiled_guarantees.lean"]
-        elif case == "i128_ops":
+        elif derived(case):
             modules = ()
-            driver = [tools / "check_signed_programs.lean"]
+            driver = [tools / "check_int_derived.lean"]
         else:
             modules = ("VmTrace", "FiniteVm")
             driver = [tools / "check_compiled_finite.lean", case]
@@ -1877,8 +1944,10 @@ def profile(checker, version, base, oracle, jobs, native=None, record=False):
         direct = subprocess.run([os.getenv("LAKE", "lake"), "env", "lean", "-DwarningAsError=true",
                                  "--run", "../tools/check_direct_calls.lean", base, directory,
                                  "--paired" if native else "--reference",
-                                 *[case for case in ("i128_ops",) if registered(version, case)]],
-                                cwd=ROOT / "checker", text=True, capture_output=True, timeout=180)
+                                 *[case for case in SOURCE_MODELS if registered(version, case)]],
+                                # Hang guard only. The 28 calls of sint_ops replay a composed caller of
+                                # several hundred steps for every control, in the interpreter.
+                                cwd=ROOT / "checker", text=True, capture_output=True, timeout=1200)
         count = sum(len(route_policy(SOURCE_CALLS, case, route)) for case in source_cases(version)
                     for route in (ROUTES if native else ROUTES[:1]))
         ensure(direct.returncode == 0 and sum(x.startswith("call ") for x in direct.stdout.splitlines()) == count,

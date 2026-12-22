@@ -74,7 +74,7 @@ shadows a closed file, and the selected program is the submitted bytes).
   This is untrusted. `Invocations.verify` checks every site with
   `DirectCall.verify` against the caller's real execution, and
   `Derived.samples` exercises every declared function.
-* Scope: `Kind.required (.derived _) = []`. The felt fragment has no range
+* Scope: `Kind.required (.derived .felt _) = []`. The felt fragment has no range
   checks and no gas reads, so a backend report with any proof scope fails
   OBL-SRC-SCOPE.
 * Controls: `tools/check_derived_source.py` proves the probes in
@@ -87,39 +87,67 @@ shadows a closed file, and the selected program is the submitted bytes).
 No corpus program is in this fragment, so this path does not change any
 release row by itself.
 
-## Signed programs from generic laws
+## Integer-core programs
 
-`i128_ops` is a closed exact-source kind (`Kind.signed128`) registered on
-2.22.0 only. Its proof is assembled from generic, kernel-checked laws rather
-than a fixed CASM layout:
+When the felt reader refuses a unit, `Metered.select` tries the integer reader
+(`Core.Int.read`), and the unit becomes `Kind.derived .int` with source model
+`derived-int/v1`. Closed files still come first (`select_derived`).
 
-* `SignedPair` proves the comparison entry for every ordered i128 pair, at the
-  entry offset the certificate reports.
-* `SignedConv` proves `felt252 → Option<i128>` for every field element. The
-  failure path's linear split (quotient and remainder of `x - 2^127`) is
-  computed by the law as witness atoms, and its facts are proved (`valid`,
-  `accepts_iff`).
-* `Composite` proposes the closed caller's frame by walking `main` and
-  inserting each callee frame; `SymbolicTrace.verify` replays the whole plan.
-  The call plan (`SignedPrograms.sites`) is untrusted and every site is
-  rechecked by `Invocations.verify` and `tools/check_direct_calls.lean`.
-* Range cells: the cursor is the fixed cell 4096 on both producer routes, so
-  source arguments and results do not depend on the route. Required scopes
-  are the five range-check statements of each route, compared exactly.
+* Fragment: `felt252`, `i8` to `i128`, `u8` to `u128`, `bool`, tuples and
+  `Option`; typed literals; `<`, `<=`, `==` and `!=` on words of one type;
+  `if`/`else`, `if let Some(..)`/`else` and exhaustive `match` on an option;
+  `overflowing_add`, `overflowing_sub`, `wide_mul`, `into` (to felt252) and
+  `try_into` (from felt252); felt252 addition; calls of earlier declarations;
+  `let` with a name or a tuple pattern; a felt252 local declared `let mut`, and
+  updates `x += e;` of it in the same block, alone or in both branches of an
+  `if` or `if let` statement. Every other assignment is refused. A method needs
+  its trait imported from `core::num::traits`. A method outside this table, a width
+  mismatch or a literal outside its type is refused with OBL-SRC-SCOPE.
+* Coverage: `IntDerived.classify` depends on the resolved declaration only. A
+  declaration with parameters is covered through `IntPaths`, which has one case
+  per operation: signed comparisons, checked sums and differences, `wide_mul`,
+  `into`, `try_into` of a felt252 parameter, felt252 addition, literals, tuples,
+  `let`, `if` and `match`. These may be composed and nested freely, with any
+  literals, up to 256 paths. Any other declaration must be closed and
+  straight-line with direct calls of covered declarations. The rest is read but
+  refused with OBL-SRC-TRANSLATION. That includes unsigned words, calls inside a
+  declaration with parameters, and declarations without a range check.
+* Frames: `IntFrames.frame` finds the machine frame of each path by symbolic
+  execution of the decoded code. It is untrusted. `IntFrames.recheck` and
+  `SymbolicTrace.verify` recheck its conditions, results, instructions and range
+  cells.
+* Closed caller: `Composite` walks its code and inserts each callee frame, and
+  `SymbolicTrace.verify` replays the whole plan. The call plan
+  (`IntDerived.sites`) is untrusted and every site is rechecked by
+  `Invocations.verify` and `tools/check_direct_calls.lean`.
+* Scope: `Kind.required` is computed for each route's Sierra by
+  `IntDerived.required`. Theorem `justified_exact` states that these are
+  exactly the statements whose libfunc an operation of the declaration names. The
+  receipt must equal it. The range evidence itself is the replay.
 * Metering: the empty gas ledger, with AP alignments taken from the
-  kernel-checked certificate. Because the solver reads certified alignments,
-  the generic coordinated-alignment control is replaced in
-  `tools/check_signed_programs.lean` by a check that the complete policy
-  refuses the coordinated change.
+  kernel-checked certificate. `ProgramRunner` lists every aligned statement
+  whose coordinated change the solver cannot refuse, and
+  `tools/check_automatic_coverage.py` requires the installed checker to refuse
+  that change at each one, on both routes.
+* Controls: `tools/check_int_derived.lean` replays edge inputs of any such
+  program. `tools/check_derived_source.py` proves `int_compose`, `int_paths`,
+  `int_sums`, `i128_ops` and `sint_ops` on both routes and refuses changed literals, flipped
+  comparisons, methods outside the table and width mismatches. `tools/check_int_semantics.lean`
+  compares the evaluator with compiled Sierra, including the unsigned
+  operations, and checks the reader's refusals.
 
-`sint_ops` is not registered yet: its entries are proved by `SignedPair`, but
-the narrower conversion blocks and its caller are open.
+[The integer source core](source-integer-core.md) lists each refusal with its reason,
+and what a larger fragment needs from typing and ownership.
+
+`i128_ops` and `sint_ops` are registered on 2.22.0 only. In `sint_ops` the four
+comparison entries have 27 paths each at i8 to i64, `conv` has 16 paths, and `main` is a closed caller of 14 calls.
 
 ## Panic and u256 programs: not yet provable
 
 No source proof covers a panicking or u256 program. A paired proof needs the
-whole-program Sierra typing first, and `Automatic.outputDomains` has no
-domain for `PanicResult`. The panic outcome layouts in
+whole-program Sierra typing first. `Automatic.outputDomains` describes
+`PanicResult` in its success form only, and has no domain for the
+`(Panic, Array<felt252>)` result of a panic helper. The panic outcome layouts in
 [automatic typing](automatic-typing.md) give an `exact-family` receipt,
 which leaves the program `conditional`, not `typed`.
 `tools/check_derived.py` checks that two panic forms are refused with

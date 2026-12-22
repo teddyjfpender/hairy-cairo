@@ -44,6 +44,12 @@ def metered (version : Upstream) (p : V1.Sierra) (cert : Cert) (s m k : Json) (d
     Except String Meta :=
   aligned (fun _ => 0) version p cert s m k digest
 
+/-- Every branch alignment is the certified one. The complete kernel check,
+not this solver, then validates the certificate against the code. -/
+def certified (version : Upstream) (p : V1.Sierra) (cert : Cert) (s m k : Json) (digest : String) :
+    Except String Meta :=
+  aligned (fun i => ((cert.stmts[i]?).map (·.align)).getD 0) version p cert s m k digest
+
 /-- The native route obtains its target version from verified placed LIR.
 An upstream label can never replace this evidence on that route. -/
 inductive Release (version : Upstream) (p : V1.Sierra) (c : V1.Casm) : Prop where

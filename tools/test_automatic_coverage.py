@@ -9,6 +9,7 @@ import json
 from copy import deepcopy
 from pathlib import Path
 import sys
+import tempfile
 from unittest import TestCase, main
 from unittest.mock import patch
 
@@ -506,13 +507,15 @@ class TestAutomaticCoverage(TestCase):
                   "SOURCE_METERING": "empty-gas-ledger", "TYPED_FLOOR": coverage.same_on_routes((3, 41)),
                   "SOURCE_CALLS": coverage.same_on_routes([[14, 0]]),
                   "SOURCE_OBLIGATIONS": coverage.same_on_routes([])}
+        models = {name: "derived-core/v1"}
         hashes = dict.fromkeys(("source", "sierra", "casm", "certificate", "meta", "costs"), "a" * 64)
         with patch.dict(coverage.SOURCE_PROOFS, {name: tables["SOURCE_PROOFS"]}), \
                 patch.dict(coverage.SOURCE_VERSIONS, {name: tables["SOURCE_VERSIONS"]}), \
                 patch.dict(coverage.SOURCE_METERING, {name: tables["SOURCE_METERING"]}), \
                 patch.dict(coverage.TYPED_FLOOR, {name: tables["TYPED_FLOOR"]}), \
                 patch.dict(coverage.SOURCE_CALLS, {name: tables["SOURCE_CALLS"]}), \
-                patch.dict(coverage.SOURCE_OBLIGATIONS, {name: tables["SOURCE_OBLIGATIONS"]}):
+                patch.dict(coverage.SOURCE_OBLIGATIONS, {name: tables["SOURCE_OBLIGATIONS"]}), \
+                patch.dict(coverage.SOURCE_MODELS, models):
             receipt = coverage.expected_metered("2.22.0", name, hashes, False)
             self.assertEqual((receipt["program"], receipt["source_model"]), ("derived", "derived-core/v1"))
             self.assertEqual(receipt["backend"]["proof_scopes"], {})
@@ -522,7 +525,66 @@ class TestAutomaticCoverage(TestCase):
         closed = coverage.expected_metered("2.22.0", "felt_arith", hashes, False)
         self.assertEqual(closed["program"], "felt_arith")
         self.assertNotIn("source_model", closed)
-        self.assertFalse(any(coverage.derived(case) for case in coverage.SOURCE_PROOFS))
+        self.assertEqual([c for c in coverage.SOURCE_PROOFS if coverage.derived(c)], ["i128_ops", "sint_ops"])
+        for case in ("i128_ops", "sint_ops"):
+            integer = coverage.expected_metered("2.22.0", case, hashes, False)
+            self.assertEqual((integer["program"], integer["source_model"]), ("derived", "derived-int/v1"))
+            with self.assertRaisesRegex(ValueError, "unregistered"):
+                coverage.expected_metered("2.19.6", case, hashes, False)
+
+    def test_signed_scopes_are_route_specific(self):
+        sites = {route: coverage.route_policy(coverage.SOURCE_OBLIGATIONS, "sint_ops", route)
+                 for route in coverage.ROUTES}
+        self.assertNotEqual(sites["reference"], sites["native"])
+        for route, other in zip(coverage.ROUTES, reversed(coverage.ROUTES)):
+            coverage.check_source_sites("sint_ops", route, {"obligations": sites[route]})
+            coverage.check_source_scopes("sint_ops", route, {"range_check": 16})
+            for wrong in [sites[other], sites[route][:-1], sites[route][::-1], [*sites[route], [500, "range_check"]]]:
+                with self.assertRaisesRegex(ValueError, "source proof obligations"):
+                    coverage.check_source_sites("sint_ops", route, {"obligations": wrong})
+
+    def test_every_certified_alignment_is_refused(self):
+        name = "i128_ops"
+        coverage.check_source_policy()
+        for broken in [{}, {name: "derived-int/v2"}, dict(coverage.SOURCE_MODELS, felt_arith="derived-core/v1")]:
+            with patch.object(coverage, "SOURCE_MODELS", broken), \
+                 self.assertRaisesRegex(ValueError, "models or alignments"):
+                coverage.check_source_policy()
+        hashes = {key: "a" * 64 for key in ("source", "observation", "sierra", "casm", "certificate", "meta", "costs")}
+        native = {**{k: v for k, v in hashes.items() if k != "observation"}, "lir": "b" * 64,
+                  "lir_certificate": "c" * 64}
+        rows = coverage.SOURCE_ALIGNMENTS[name]
+        report = dict(format="hc-test/source-int-core/v1", upstream="cairo-lang-2.22.0", production=False,
+                      replays=25, refused=182, sha256=hashes, coordinated_alignments=rows["reference"])
+        report["native"] = dict(sha256=native, replays=25, refused=182, detached_lir_refused=2,
+                                coordinated_alignments=rows["native"])
+        coverage.verify_source_report("2.22.0", name, report, hashes, None, native)
+        short = dict(report, coordinated_alignments=rows["reference"][1:])
+        missing = {k: v for k, v in report.items() if k != "coordinated_alignments"}
+        for wrong in (short, missing):
+            with self.assertRaisesRegex(ValueError, "proof binding"):
+                coverage.verify_source_report("2.22.0", name, wrong, hashes, None, native)
+        # Every row is changed once, together with its cost row, and restored.
+        listed = rows["reference"]
+        work = Path(self.enterContext(tempfile.TemporaryDirectory()))
+        files = {"costs": work / "k.json", "certificate": work / "t.json"}
+        aligned = [{"align": int(i in listed[::2])} for i in range(max(listed) + 1)]
+        files["certificate"].write_text(json.dumps({"statements": aligned}))
+        costs = [{"statement": i, "ap_change": aligned[i]["align"]} for i in listed]
+        files["costs"].write_text(json.dumps({"ap_changes": costs}))
+        seen = []
+
+        def refused(changed):
+            sites = json.loads(changed["certificate"].read_text())["statements"]
+            prices = json.loads(changed["costs"].read_text())["ap_changes"]
+            seen.append(([i for i, s in enumerate(sites) if s != aligned[i]],
+                         [r["statement"] for r, old in zip(prices, costs) if r != old]))
+
+        coverage.refuse_alignments("2.22.0", name, False, files, work, refused)
+        self.assertEqual(seen, [([i], [i]) for i in listed])
+        files["costs"].write_text(json.dumps({"ap_changes": costs[1:]}))
+        with self.assertRaisesRegex(ValueError, "aligned statements changed"):
+            coverage.refuse_alignments("2.22.0", name, False, files, work, refused)
 
     def test_address_cast_and_projection_scopes(self):
         sites = [[0, "range_check"], [11, "range_check"]]
