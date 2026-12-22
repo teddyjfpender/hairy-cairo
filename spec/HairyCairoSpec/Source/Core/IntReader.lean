@@ -12,6 +12,13 @@ is refused. Refusal is always sound; acceptance fixes the meaning.
 
 Only earlier declarations are in scope, so there is no recursion. A local may
 shadow an earlier local (de Bruijn resolution) but not a declaration.
+
+A felt252 local declared by `let mut` may be updated by `x += e;`, and by an
+`if`/`else` or `if let`/`else` statement whose two branches consist of such
+updates of that one local. Both read as a new `let` of the same name. This is
+exact because the local must be declared in the *same* block as the statement:
+the new binding then has the scope of the old one, and no loop, closure or
+reference can observe the difference. Every other assignment is refused.
 -/
 
 namespace HairyCairoSpec.Source.Core.Int
@@ -142,6 +149,27 @@ private def ty : Nat → Parser Ty
 
 private def comparisons : List String := ["<", "<=", "==", "!=", ">", ">="]
 
+/-- After `if`, the first brace outside parentheses opens a block that starts
+with an update. The statement parser then rechecks every token. -/
+private def updating : List String → Nat → Bool
+  | "{" :: ts, 0 => ts[1]? == some "+="
+  | "(" :: ts, d => updating ts (d + 1)
+  | ")" :: ts, d => updating ts (d - 1)
+  | _ :: ts, d => updating ts d
+  | [], _ => false
+
+/-- One reading of `x += e;`, as the value of a new `let` of `x`. -/
+private abbrev Update := String × Surface
+
+/-- The value of a local after a nonempty list of updates of it. -/
+private def Update.join : List Update → Option Update
+  | [] => none
+  | (x, e) :: us =>
+    if (us.map Prod.fst).all (· == x) then
+      let es := e :: us.map Prod.snd
+      some (x, .block (es.dropLast.map fun e => ([x], some .felt, e)) (es.getLast?.getD e))
+    else none
+
 mutual
 private def expr : Nat → Parser Surface
   | 0 => throw "source nesting bound"
@@ -189,13 +217,71 @@ private def items : Nat → Parser (List Surface)
         return args.reverse
     throw "unterminated argument list"
 
+/-- `x += e;`. The caller checks that `x` is a mutable local of its block. -/
+private def update : Nat → Parser Update
+  | 0 => throw "source nesting bound"
+  | n+1 => do
+    let x ← name
+    expect "+="
+    let e ← expr n
+    expect ";"
+    return (x, .bin "+" (.name x) e)
+
+/-- A braced nonempty list of updates of one local. -/
+private def updateBlock : Nat → Parser Update
+  | 0 => throw "source nesting bound"
+  | n+1 => do
+    expect "{"
+    let mut us := []
+    for _ in [:n+1] do
+      if ← eat "}" then break
+      us := (← update n) :: us
+    let some u := Update.join us.reverse | throw "branch without updates of one local"
+    return u
+
+/-- The statement form of `if` and `if let`, after the keyword. -/
+private def updateIf : Nat → Parser Update
+  | 0 => throw "source nesting bound"
+  | n+1 => do
+    let bound ← if ← eat "let" then do
+        expect "Some"
+        expect "("
+        let v ← name
+        expect ")"
+        expect "="
+        pure (some v)
+      else pure none
+    let c ← expr n
+    let (x, y) ← updateBlock n
+    expect "else"
+    let (x', z) ← updateBlock n
+    unless x == x' do throw "branches update different locals"
+    match bound with
+    | none => return (x, .cond c y z)
+    | some v =>
+      if v == x then throw "update of an immutable pattern variable"
+      return (x, .opt c v y z)
+
 private def block : Nat → Parser Surface
   | 0 => throw "source nesting bound"
   | n+1 => do
     expect "{"
     let mut lets := []
+    -- Mutable locals declared in this block and not shadowed since.
+    let mut mutable : List String := []
     for _ in [:n+1] do
+      let ts ← get
+      let change ← if ts[1]? == some "+=" then some <$> update n
+        else if ts.head? == some "if" && updating ts 0 then do
+          discard next
+          some <$> updateIf n
+        else pure none
+      if let some (x, e) := change then
+        unless mutable.contains x do throw s!"update of {x}, not a mutable local of this block"
+        lets := ([x], some .felt, e) :: lets
+        continue
       if !(← eat "let") then break
+      let mut_ ← eat "mut"
       let pat ← if ← eat "(" then do
           let mut xs := []
           for _ in [:n+1] do
@@ -211,6 +297,9 @@ private def block : Nat → Parser Surface
       expect "="
       let v ← expr n
       expect ";"
+      if mut_ && pat.length != 1 then throw "mutable tuple pattern"
+      mutable := mutable.filter (!pat.contains ·)
+      if mut_ then mutable := pat ++ mutable
       lets := (pat, t, v) :: lets
     let tail ← expr n
     expect "}"

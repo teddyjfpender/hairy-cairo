@@ -18,8 +18,8 @@ Controls, on each route:
   * the closed felt_arith file still selects its closed proof, and
     felt_arith plus a newline is still OBL-SRC-SCOPE (closed-kind precedence).
 
-Integer-core units (conformance/probes/derived-int and the corpus file
-i128_ops) run the same controls with their own edits: a changed literal, a
+Integer-core units (conformance/probes/derived-int and the corpus files
+i128_ops and sint_ops) run the same controls with their own edits: a changed literal, a
 flipped comparison, a method outside the table, a width mismatch, another
 consistent width, an unsigned width and a missing trait import. Their range
 obligations are counted here from the Sierra text, independently of the checker.
@@ -60,7 +60,29 @@ INT_EDITS = {
         ("unsigned width", "Option<i128>", "Option<u128>", TRANSLATION),
         ("literal outside its type", ", 255)", ", 256)", SCOPE),
         ("missing import", "use core::num::traits::{WideMul, ", "use core::num::traits::{", SCOPE)),
-    "program.cairo": (
+    "int_sums.cairo": (
+        ("literal", "total += -7", "total += -8", TRANSLATION),
+        ("literal in the caller", "last(-32768)", "last(-32767)", TRANSLATION),
+        ("another width", "Option<i64>", "Option<i32>", TRANSLATION),
+        ("another repeated width", "second: Option<i32>", "second: Option<i16>", TRANSLATION),
+        ("initial sum", "let mut r: felt252 = 0;", "let mut r: felt252 = 1;", TRANSLATION),
+        ("exchanged updates", "if let Some(v) = a", "if let Some(v) = c", TRANSLATION),
+        ("immutable sum", "let mut r", "let r", SCOPE),
+        ("branches update different locals", "else { total += 31; }", "else { last += 31; }", SCOPE),
+        ("one-sided update", " else { sum += 6; }", "", SCOPE)),
+    "sint_ops": (
+        ("literal", "r += 1000", "r += 1001", TRANSLATION),
+        ("literal in the caller", "conv(127)", "conv(128)", TRANSLATION),
+        ("comparison", "if a < b", "if b < a", TRANSLATION),
+        ("comparison operator", "if a == b", "if a != b", TRANSLATION),
+        ("method outside the table", "a.overflowing_add(b)", "a.wrapping_add(b)", SCOPE),
+        ("width mismatch", "b: i16", "b: i32", SCOPE),
+        ("another width", "Option<i64>", "Option<i128>", TRANSLATION),
+        ("unsigned width", "Option<i8>", "Option<u8>", TRANSLATION),
+        ("exchanged updates", "if let Some(v) = a", "if let Some(v) = b", TRANSLATION),
+        ("immutable sum", "let mut r", "let r", SCOPE),
+        ("missing import", "OverflowingSub, WideMul}", "OverflowingSub}", SCOPE)),
+    "i128_ops": (
         ("literal", "None => 77", "None => 78", TRANSLATION),
         ("literal in the caller", "cmp(5, 5)", "cmp(5, 6)", TRANSLATION),
         ("comparison", "if a < b", "if b < a", TRANSLATION),
@@ -165,7 +187,7 @@ def range_sites(program):
     """Statements whose libfunc the signed laws justify, counted from the Sierra JSON."""
     declared = {d["id"]["id"]: d["long_id"]["generic_id"] for d in program["libfunc_declarations"]}
     names = {f"i{n}_{op}" for n in (8, 16, 32, 64, 128)
-             for op in ("diff", "overflowing_add_impl", "overflowing_sub_impl")} | {"i128_try_from_felt252"}
+             for op in ("diff", "overflowing_add_impl", "overflowing_sub_impl", "try_from_felt252")}
     return sum(declared[st["Invocation"]["libfunc_id"]["id"]] in names
                for st in program["statements"] if "Invocation" in st)
 
@@ -283,10 +305,10 @@ def main():
     ensure(CURRENT.is_dir(), f"materialize the 2.22.0 corpus at {CURRENT} first")
     probes = [(path, path.stem, CORE, FELT_EDITS) for path in sorted(PROBES.glob("*.cairo"))]
     ensure(probes, "no derived probes")
-    integers = [*sorted(INT_PROBES.glob("*.cairo")), CURRENT / "i128_ops/program.cairo"]
-    ensure({path.name for path in integers} == INT_EDITS.keys(), "integer probes without exact controls")
-    probes += [(path, "i128_ops" if path.stem == "program" else path.stem, INT_CORE, INT_EDITS[path.name])
-               for path in integers]
+    integers = {path.name: path for path in sorted(INT_PROBES.glob("*.cairo"))}
+    integers |= {case: CURRENT / case / "program.cairo" for case in ("i128_ops", "sint_ops")}
+    ensure(integers.keys() == INT_EDITS.keys(), "integer probes without exact controls")
+    probes += [(path, name.removesuffix(".cairo"), INT_CORE, INT_EDITS[name]) for name, path in integers.items()]
     report = {"format": "hc-test/source-derived/v1", "upstream": "cairo-lang-" + VERSION, "production": False,
               "probes": {}}
     with tempfile.TemporaryDirectory(prefix="hc-derived-") as folder:

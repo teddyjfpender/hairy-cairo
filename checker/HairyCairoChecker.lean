@@ -3,6 +3,8 @@ import HairyCairoChecker.Source.Factor
 import HairyCairoChecker.Math.Inspect
 import HairyCairoChecker.Source.SignedPair
 import HairyCairoChecker.Source.SignedConv
+import HairyCairoChecker.Source.SignedSplit
+import HairyCairoChecker.Source.SignedSums
 import HairyCairoChecker.Source.Composite
 import HairyCairoChecker.Source.IntDerived
 /-

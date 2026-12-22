@@ -48,7 +48,9 @@ private def reader : IO Nat := do
   let ok := fun s => (Core.Int.read s.toUTF8).isOk
   for body in ["x", "if a < b { 1 } else { 0 }", "let (s, o) = a.overflowing_add(b); if o { 1 } else { s.into() }",
       "let v: Option<i8> = x.try_into(); if let Some(w) = v { w.into() } else { -1 }",
-      "let x = a; x.into()", "let t: bool = true; if t { 1 } else { 0 }"] do
+      "let x = a; x.into()", "let t: bool = true; if t { 1 } else { 0 }", "let mut y = x; y",
+      "let mut r: felt252 = 0; r += x; r += r; r", "let mut r = x; if a < b { r += 1; } else { r += 2; r += r; } r",
+      "let v: Option<i8> = x.try_into(); let mut r = x; if let Some(w) = v { r += w.into(); } else { r += 1; } r"] do
     require (ok (unit body)) s!"refused {body}"
   let bad := ["a", "1_felt252", "a + b", "x - x", "x * x", "if x == x { 1 } else { 0 }", "if a > b { 1 } else { 0 }",
     "if a < 128 { 1 } else { 0 }", "if a < x { 1 } else { 0 }", "if 1 { 1 } else { 0 }", "if a < b { 1 }",
@@ -58,7 +60,18 @@ private def reader : IO Nat := do
     "let v: Option<i8> = x.try_into(); match v { Some(w) => w.into() }",
     "let v: Option<i8> = x.try_into(); if let None = v { 1 } else { 0 }",
     "let v: Option<i8> = x.try_into(); match v { Some(w) => w, None => 0 }",
-    "let v: Option<u256> = x.try_into(); x", "f(a, b, x)", "g(x)", "let mut y = x; y", "x; x", "return x", "y",
+    "let v: Option<u256> = x.try_into(); x", "f(a, b, x)", "g(x)", "x; x",
+    -- Updates: only of a felt252 local declared `mut` in the same block.
+    "x += 1; x", "let r = x; r += 1; r", "let mut r = x; let r = x; r += 1; r", "let mut r = x; r = 1; r",
+    "let mut r = x; r -= 1; r", "let mut r = x; r += a; r", "let mut r = a; r += 1; x", "let mut r = x; r += 1 r",
+    "let mut r = x; if a < b { r += 1; } r", "let mut r = x; if a < b { r += 1; } else { } r",
+    "let mut r = x; let mut s = x; if a < b { r += 1; } else { s += 1; } r",
+    "let mut r = x; let mut s = x; if a < b { r += 1; s += 1; } else { r += 1; } r",
+    "let mut r = x; if a < b { let q = x; r += q; } else { r += 1; } r",
+    "let mut r = x; let y: felt252 = { r += 1; r }; y", "let mut r = x; if a < b { r += 1; x } else { x }",
+    "let v: Option<felt252> = x.try_into(); x",
+    "let v: Option<i8> = x.try_into(); let mut r = x; if let Some(r) = v { r += 1; } else { r += 1; } r",
+    "let (mut s, o) = a.overflowing_add(b); x", "let mut (s, o) = a.overflowing_add(b); x", "return x", "y",
     "assert(a < b, 'm'); x", "let f = x; let g = f; h", "0x", "00", "-x"]
   for body in bad do require (!ok (unit body)) s!"accepted {body}"
   let whole := ["", "fn f() -> felt252 { 0 } fn f() -> felt252 { 0 }", "fn f(a: bool) -> felt252 { 0 }",

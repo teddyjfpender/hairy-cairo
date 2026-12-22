@@ -233,9 +233,23 @@ class TestAutomaticCoverage(TestCase):
         closed = coverage.expected_metered("2.22.0", "felt_arith", hashes, False)
         self.assertEqual(closed["program"], "felt_arith")
         self.assertNotIn("source_model", closed)
-        self.assertEqual([c for c in coverage.SOURCE_PROOFS if coverage.derived(c)], ["i128_ops"])
-        integer = coverage.expected_metered("2.22.0", "i128_ops", hashes, False)
-        self.assertEqual((integer["program"], integer["source_model"]), ("derived", "derived-int/v1"))
+        self.assertEqual([c for c in coverage.SOURCE_PROOFS if coverage.derived(c)], ["i128_ops", "sint_ops"])
+        for case in ("i128_ops", "sint_ops"):
+            integer = coverage.expected_metered("2.22.0", case, hashes, False)
+            self.assertEqual((integer["program"], integer["source_model"]), ("derived", "derived-int/v1"))
+            with self.assertRaisesRegex(ValueError, "unregistered"):
+                coverage.expected_metered("2.19.6", case, hashes, False)
+
+    def test_signed_scopes_are_route_specific(self):
+        sites = {route: coverage.route_policy(coverage.SOURCE_OBLIGATIONS, "sint_ops", route)
+                 for route in coverage.ROUTES}
+        self.assertNotEqual(sites["reference"], sites["native"])
+        for route, other in zip(coverage.ROUTES, reversed(coverage.ROUTES)):
+            coverage.check_source_sites("sint_ops", route, {"obligations": sites[route]})
+            coverage.check_source_scopes("sint_ops", route, {"range_check": 16})
+            for wrong in [sites[other], sites[route][:-1], sites[route][::-1], [*sites[route], [500, "range_check"]]]:
+                with self.assertRaisesRegex(ValueError, "source proof obligations"):
+                    coverage.check_source_sites("sint_ops", route, {"obligations": wrong})
 
     def test_every_certified_alignment_is_refused(self):
         name = "i128_ops"

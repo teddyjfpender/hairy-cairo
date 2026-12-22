@@ -199,7 +199,7 @@ compiled files with their independent placement certificate. -/
 def main (args : List String) : IO Unit := do
   let base :: root :: mode :: extra := args
     | throw (IO.userError "expected artifact and certificate roots, mode")
-  require (extra.all (· ∈ ["i128_ops"])) "unregistered extra program"
+  require (extra.all (· ∈ ["i128_ops", "sint_ops"])) "unregistered extra program"
   require (mode == "--paired" || mode == "--reference") "proof route"
   for n in ["felt_arith","bounded_guarantees","boolean_ops","bounded_nonzero","legacy_constants",
             "ap_revocation","int_consts","gas_balance","conversions","sn_addresses"] ++ extra do

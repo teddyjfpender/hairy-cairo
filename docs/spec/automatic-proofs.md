@@ -98,15 +98,18 @@ When the felt reader refuses a unit, `Metered.select` tries the integer reader
   `if`/`else`, `if let Some(..)`/`else` and exhaustive `match` on an option;
   `overflowing_add`, `overflowing_sub`, `wide_mul`, `into` (to felt252) and
   `try_into` (from felt252); felt252 addition; calls of earlier declarations;
-  immutable `let` with a name or a tuple pattern. A method needs its trait
-  imported from `core::num::traits`. A method outside this table, a width
+  `let` with a name or a tuple pattern; a felt252 local declared `let mut`, and
+  updates `x += e;` of it in the same block, alone or in both branches of an
+  `if` or `if let` statement. Every other assignment is refused. A method needs
+  its trait imported from `core::num::traits`. A method outside this table, a width
   mismatch or a literal outside its type is refused with OBL-SRC-SCOPE.
 * Laws: `IntDerived.classify` selects one law from the resolved declaration
   only. The accepted *shapes* are narrow: the whole body must equal the
-  comparison and arithmetic shape at one signed width, or the i128 conversion
-  with a literal fallback; any other declaration must be closed and
-  straight-line with direct calls of covered declarations. Names, layout,
-  widths and the fallback literal are free. Any other declaration is read, but
+  comparison and arithmetic shape at one signed width, the i128 conversion with
+  a literal fallback, or the sum of up to six conversions, each at its own
+  signed width with its own literal fallback; any other declaration must be
+  closed and straight-line with direct calls of covered declarations. Names,
+  layout, widths and fallback literals are free. Any other declaration is read, but
   refused with OBL-SRC-TRANSLATION, including every open unsigned one.
 * Closed caller: `Composite` walks its code and inserts each callee frame, and
   `SymbolicTrace.verify` replays the whole plan. The call plan
@@ -121,15 +124,15 @@ When the felt reader refuses a unit, `Metered.select` tries the integer reader
   `tools/check_automatic_coverage.py` requires the installed checker to refuse
   that change at each one, on both routes.
 * Controls: `tools/check_int_derived.lean` replays edge inputs of any such
-  program. `tools/check_derived_source.py` proves `int_compose` and `i128_ops`
-  on both routes and refuses changed literals, flipped comparisons, methods
-  outside the table and width mismatches. `tools/check_int_semantics.lean`
+  program. `tools/check_derived_source.py` proves `int_compose`, `int_sums`,
+  `i128_ops` and `sint_ops` on both routes and refuses changed literals, flipped
+  comparisons, methods outside the table and width mismatches. `tools/check_int_semantics.lean`
   compares the evaluator with compiled Sierra, including the unsigned
   operations, and checks the reader's refusals.
 
-`i128_ops` is registered on 2.22.0 only. `sint_ops` is not registered yet: its
-comparison entries match the `pair` shape, but its conversion entry uses mutable
-variables and narrower conversions, which the reader and laws do not cover.
+`i128_ops` and `sint_ops` are registered on 2.22.0 only. In `sint_ops` the four
+comparison entries are the `pair` shape at i8 to i64, `conv` is the `sums` shape
+with 16 branch combinations, and `main` is a closed caller of 14 calls.
 
 ## Panic and u256 programs: not yet provable
 

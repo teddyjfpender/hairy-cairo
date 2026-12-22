@@ -61,6 +61,21 @@ fn nested(a: u32, b: u32) -> (u32, felt252) {
     (low, pick)
 }
 
+// Updates of mutable sums: one or several statements, both statement forms, and
+// a value that reads the local updated before it.
+#[inline(never)]
+fn updates(x: felt252, a: u8, b: i16) -> (felt252, felt252) {
+    let word: Option<u8> = x.try_into();
+    let mut r: felt252 = 7;
+    let mut s = x;
+    r += x;
+    if let Some(v) = word { r += v.into(); r += r; } else { r += -1; }
+    if a < 9 { s += 1; s += s; s += r; } else { s += b.into(); }
+    let r: felt252 = r + 1;
+    s += r;
+    (r, s)
+}
+
 fn main() -> felt252 {
     1
 }

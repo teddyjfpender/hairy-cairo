@@ -64,12 +64,13 @@ refuses any gas statement (OBL-SRC-META). Receipts carry
 
 Units the field reader refuses are tried by a second reader. Its model,
 `derived-int/v1`, adds signed and unsigned words, Booleans, tuples and `Option`
-to the field fragment. `i128_ops` is proved this way; it has no closed kind and
-no source text of its own in the checker. The meaning is
+to the field fragment. `i128_ops` and `sint_ops` are proved this way; they have no
+closed kind and no source text of their own in the checker. The meaning is
 [Core.Int](../../spec/HairyCairoSpec/Source/Core/Int.lean) (types, evaluation
 and range consumption),
 [IntReader](../../spec/HairyCairoSpec/Source/Core/IntReader.lean) (lexing,
-parsing, name resolution and typing) and
+parsing, name resolution, typing, and the reading of `x += e;` as a new `let` of
+a felt252 local declared `mut` in the same block) and
 [IntProgram](../../spec/HairyCairoSpec/Source/Core/IntProgram.lean) (inputs,
 argument layout and the complete observation). Its signed operations are those
 of [SignedOps and SignedCast](../../spec/HairyCairoSpec/Source/SignedOps.lean).
@@ -89,6 +90,12 @@ equals the shape of one law:
 * [SignedConv](../../checker/HairyCairoChecker/Source/SignedConv.lean), the
   conversion from felt252 to i128 with any literal fallback, for every field
   element (`Law.conv_eval`);
+* [SignedSums](../../checker/HairyCairoChecker/Source/SignedSums.lean), a sum of
+  up to six conversions from felt252, for any list of signed widths and literal
+  fallbacks and every field element (`Law.sums_eval`). All `2 ^ n` branch
+  combinations are replayed.
+  [SignedSplit](../../checker/HairyCairoChecker/Source/SignedSplit.lean) proves
+  the range evidence of accepted and rejected operands at every width;
 * a closed caller, whose frame
   [Composite](../../checker/HairyCairoChecker/Source/Composite.lean) only
   proposes and `SymbolicTrace.verify` replays, and whose result must equal the

@@ -99,6 +99,8 @@ ADDR_RETURN = TRANSLATION.with_name("AddressReturn.lean")
 ADDR_CODE = TRANSLATION.with_name("CompiledAddresses.lean")
 DERIVED = TRANSLATION.with_name("Derived.lean")
 SIGNED_CONV = TRANSLATION.with_name("SignedConv.lean")
+SIGNED_SPLIT = TRANSLATION.with_name("SignedSplit.lean")
+SIGNED_SUMS = TRANSLATION.with_name("SignedSums.lean")
 INT_DERIVED = TRANSLATION.with_name("IntDerived.lean")
 INT_CORE = BASE / "Source/Core/Int.lean"
 INT_LAWS = BASE / "Source/Core/IntLaws.lean"
@@ -160,6 +162,8 @@ open HairyCairoSpec.Source.Addresses
     ADDR_CODE: "",
     DERIVED: "",
     SIGNED_CONV: "",
+    SIGNED_SPLIT: "",
+    SIGNED_SUMS: "",
     INT_DERIVED: "",
     INT_LAWS: "",
     INT_PROGRAM: "",
@@ -294,7 +298,18 @@ MUTANTS = [
     (METERED, "policy_source", "| .derived .felt src => Core.model src",
      "| .derived .felt src => Core.model ByteArray.empty"),
     # Generic signed conversion law; the integer core's scopes, precedence, laws and laws' table.
-    (SIGNED_CONV, "valid", ".nonzero (.minus quotient (num top))", ".nonzero (.minus quotient (num 0))"),
+    (SIGNED_CONV, "valid", ".nonzero (.minus quotient (num SignedSplit.top))", ".nonzero (.minus quotient (num 0))"),
+    (SIGNED_SPLIT, "split_spec", "if bound * scale w ≤ v then", "if bound * scale w < v then"),
+    (SIGNED_SPLIT, "refused", "2^128 - rest w", "2^128 - rest w + 1"),
+    (SIGNED_SUMS, "covered", "true⟩ :: bs, ⟨c.1, Felt.ofInt c.2, false⟩ :: bs]", "true⟩ :: bs]"),
+    (SIGNED_SUMS, "valuation_witness", "  | 5 => (SignedSplit.witness .i32 x).1", "  | 5 => (SignedSplit.witness .i64 x).1"),
+    (SIGNED_SUMS, "block_valid", "operand.add (num (2^128 - w.half))", "operand.add (num (2^128 + w.half))"),
+    (SIGNED_SUMS, "block_valid", ".nonzero (.minus (quotient b.w) (num SignedSplit.top))",
+     ".nonzero (.minus (quotient b.w) (num 0))"),
+    (SIGNED_SUMS, "value_eval", "if b.ok then operand else .lit b.k", "if b.ok then operand else .lit 0"),
+    (SIGNED_SUMS, "output_eval", "  | some t, b => t.add b.value", "  | some _, b => b.value"),
+    (SIGNED_SUMS, "used_eq", "def Block.used (b : Block) : Nat := consumption b.w b.ok",
+     "def Block.used (b : Block) : Nat := consumption .i8 b.ok"),
     (METERED, "Kind.scopes_exact", "| .derived .int src => IntDerived.required src p",
      "| .derived .int src => (0,.deferred) :: IntDerived.required src p"),
     (METERED, "select_derived", "| .ok _ => .ok ⟨.derived .int bytes, rfl⟩",
@@ -305,6 +320,12 @@ MUTANTS = [
      "if (law.table).contains decl.generic && i != 0 then some (i, .range_check) else none"),
     (INT_DERIVED, "classify_pair", "if w = w' ∧ d.body = Core.Int.Law.pair w then",
      "if w = w' ∧ d.body = Core.Int.Law.pair .i8 then"),
+    (INT_DERIVED, "classify_sums", "if cs.length ≤ sumLimit ∧ d.body = Core.Int.Law.sums cs then",
+     "if cs.length ≤ sumLimit then"),
+    (INT_LAWS, "sumTail_eval", "(.add (.var 0) (fl k)))", "(.add (.var 1) (fl k)))"),
+    (INT_LAWS, "sumHead_eval", ".bind 0 (.tryInto (.i w) (.var i)) (sumHead", ".bind 0 (.tryInto (.i w) (.var 0)) (sumHead"),
+    (INT_LAWS, "Law.sums_eval", "cs.foldl (fun r c => r + choose c.1 x (Felt.ofInt c.2)) 0",
+     "cs.foldl (fun r c => r + choose c.1 x (Felt.ofInt c.2)) 1"),
     (INT_DERIVED, "classify_conv", "if d.body = Core.Int.Law.conv .i128 k then", "if d.ranged then"),
     (INT_LAWS, "Law.pair_eval", "  | .lt | .le => 1\n", "  | .lt => 1\n  | .le => 0\n"),
     (INT_LAWS, "Law.pair_eval", "  | .le => decide (a ≤ b)", "  | .le => decide (a < b)"),
@@ -937,6 +958,8 @@ MUTANTS = [
 
 PROOFS = {
           "Law.pair_eval", "Law.conv_eval", "e_try", "classify_pair", "classify_conv", "justified_exact",
+          "classify_sums", "Law.sums_eval", "sumHead_eval", "sumTail_eval", "split_spec", "refused", "covered",
+          "valuation_witness", "block_valid", "value_eval", "output_eval", "used_eq",
           "resolves_iff", "constants_iff", "address_positions", "Bound.witnesses",
           "cast", "invoke", "caller", "path",
           "ordered_iff", "advance", "create", "pop",

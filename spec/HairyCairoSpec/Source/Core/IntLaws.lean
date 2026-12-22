@@ -14,9 +14,13 @@ is the `SignedOps` meaning, including the exact range consumption:
 * `pair w` for `w ≠ .i128`: comparison, checked add and sub and, where the
   width has one, the wide product (`WideMul`), equal to `Pair.score`;
 * `conv w k`: `try_into` (`TryInto`) followed by `into` (`Into`) or the
-  literal `k`, equal to `choose w x k` and `consumption`.
+  literal `k`, equal to `choose w x k` and `consumption`;
+* `sums cs`: for each `(w, k)` of the list `cs`, `try_into` at width `w`; then
+  the sum, from zero, of each converted value or its literal `k`, equal to
+  `total` and `spent`. Length, widths, order and literals are free.
 
-The machine side of each law is in the checker (`SignedPair`, `SignedConv`).
+The machine side of each law is in the checker (`SignedPair`, `SignedConv`,
+`SignedSums`).
 -/
 
 namespace HairyCairoSpec.Source.Core.Int
@@ -62,7 +66,32 @@ def pair (w : Width) : Expr := if w = .i128 then pairFull else pairSmall w.wide
 def conv (w : Width) (k : Int) : Expr :=
   .bind 0 (.tryInto (.i w) (.var 0)) (.opt (.var 0) (.into (.var 0)) (fl k))
 
+/-- The accumulation, with `n` options bound outside the running sum. After `j`
+steps the next option is always variable `n`. -/
+def sumTail (n : Nat) : List Int → Expr
+  | [] => .var 0
+  | k :: ks => .bind 0 (.opt (.var n) (.add (.var 1) (.into (.var 0))) (.add (.var 0) (fl k)))
+      (sumTail n ks)
+
+/-- Every `try_into` reads the parameter, below the `i` options already bound. -/
+def sumHead (tail : Expr) : Nat → List Width → Expr
+  | _, [] => tail
+  | i, w :: ws => .bind 0 (.tryInto (.i w) (.var i)) (sumHead tail (i + 1) ws)
+
+/-- `sums(x: felt252) -> felt252`: all conversions, then the updates of a
+mutable sum that starts at zero. -/
+def sums (cs : List (Width × Int)) : Expr :=
+  sumHead (.bind 0 (fl 0) (sumTail cs.length (cs.map Prod.snd))) 0 (cs.map Prod.fst)
+
 end Law
+
+/-- The sum, from left to right, of the converted values or fallback literals. -/
+def total (x : Felt) (cs : List (Width × Int)) : Felt :=
+  cs.foldl (fun r c => r + choose c.1 x (Felt.ofInt c.2)) 0
+
+/-- Range cells consumed by all conversions. -/
+def spent (x : Felt) (cs : List (Width × Int)) : Nat :=
+  (cs.map fun c => consumption c.1 (fits c.1 x)).sum
 
 section Steps
 
@@ -222,5 +251,71 @@ theorem Law.conv_eval (fs : List Fn) (w : Width) (k : Int) (x : Felt) :
   cases h : converted w x with
   | none => rfl
   | some n => rfl
+
+/-- The value of one conversion. -/
+private def option (x : Felt) (w : Width) : Val := .opt ((converted w x).map (.int (.i w)))
+
+private theorem sumHead_eval (fs : List Fn) (tail : Expr) (x : Felt) :
+    ∀ (ws : List Width) (pre : List Val), eval fs (pre ++ [.felt x]) (Law.sumHead tail pre.length ws) =
+      (eval fs ((ws.map (option x)).reverse ++ pre ++ [.felt x]) tail).map
+        fun r => (r.1, (ws.map fun w => consumption w (fits w x)).sum + r.2)
+  | [], pre => by simp [Law.sumHead]
+  | w :: ws, pre => by
+    have step := sumHead_eval fs tail x ws (option x w :: pre)
+    rw [List.length_cons, List.cons_append] at step
+    rw [Law.sumHead, e_bind0 (e_try (a := x) (by simp))]
+    simp only [option] at step ⊢
+    rw [step]
+    simp only [List.map_cons, List.reverse_cons, List.append_assoc, List.cons_append,
+      List.nil_append, List.sum_cons, Option.map_map, Function.comp_def, Nat.add_assoc]
+    rfl
+
+private theorem sumTail_eval (fs : List Fn) (x : Felt) (n : Nat) :
+    ∀ (cs : List (Width × Int)) (r : Felt) (rs env : List Val), rs.length + cs.length = n →
+      eval fs (.felt r :: rs ++ ((cs.map fun c => option x c.1).reverse ++ env))
+        (Law.sumTail n (cs.map Prod.snd)) =
+      some (.felt (cs.foldl (fun r c => r + choose c.1 x (Felt.ofInt c.2)) r), 0)
+  | [], r, rs, env, _ => by simp [Law.sumTail, eval]
+  | (w, k) :: cs, r, rs, env, h => by
+    have found : (Val.felt r :: rs ++ ((((w, k) :: cs).map fun c => option x c.1).reverse ++ env))[n]? =
+        some (option x w) := by
+      rw [List.length_cons] at h
+      rw [List.getElem?_append_right (by simp; omega), List.getElem?_append_left (by simp; omega),
+        List.getElem?_reverse (by simp; omega)]
+      simp only [List.length_map, List.length_cons]
+      rw [show cs.length + 1 - 1 - (n - (rs.length + 1)) = 0 by omega]
+      rfl
+    have one : eval fs (.felt r :: rs ++ ((((w, k) :: cs).map fun c => option x c.1).reverse ++ env))
+        (.opt (.var n) (.add (.var 1) (.into (.var 0))) (.add (.var 0) (.lit .felt k))) =
+        some (.felt (r + choose w x (Felt.ofInt k)), 0) := by
+      rw [eval, e_var found]
+      unfold option choose
+      cases converted w x with
+      | none => rfl
+      | some m => rfl
+    have rest := sumTail_eval fs x n cs (r + choose w x (Felt.ofInt k)) (.felt r :: rs)
+      (option x w :: env) (by simp only [List.length_cons] at h ⊢; omega)
+    change eval fs _ (.bind 0 (.opt (.var n) (.add (.var 1) (.into (.var 0)))
+      (.add (.var 0) (.lit .felt k))) (Law.sumTail n (cs.map Prod.snd))) = _
+    rw [e_bind0 one]
+    simp only [List.map_cons, List.reverse_cons, List.append_assoc, List.cons_append,
+      List.nil_append] at rest ⊢
+    rw [rest]
+    simp
+
+/-- The conversion sum computes `total` and consumes exactly `spent` range
+cells, for every list of widths and literals. -/
+theorem Law.sums_eval (fs : List Fn) (cs : List (Width × Int)) (x : Felt) :
+    eval fs [.felt x] (Law.sums cs) = some (.felt (total x cs), spent x cs) := by
+  have h := sumHead_eval fs (.bind 0 (.lit .felt 0) (Law.sumTail cs.length (cs.map Prod.snd))) x
+    (cs.map Prod.fst) []
+  have t := sumTail_eval fs x cs.length cs 0 [] [.felt x] (by simp)
+  simp only [List.nil_append, List.length_nil, List.append_nil] at h
+  unfold Law.sums Law.fl
+  rw [h, e_bind0 (e_felt 0), ofInt_zero]
+  simp only [List.cons_append, List.nil_append] at t
+  simp only [List.map_map, Function.comp_def]
+  rw [t]
+  simp [total, spent]
 
 end HairyCairoSpec.Source.Core.Int

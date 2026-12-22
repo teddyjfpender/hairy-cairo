@@ -33,6 +33,7 @@ private def edits : List (String × String) :=
    ("overflowing_sub(b)", "overflowing_add(b)"), ("overflowing_add(b)", "wrapping_add(b)"),
    ("a: i128, b: i128", "a: i128, b: i64"), ("a: i128, b: i128", "a: i64, b: i64"),
    ("Option<i128>", "Option<i64>"), ("None => 77", "None => 78"), ("cmp(5, 5)", "cmp(5, 6)"),
+   ("Option<i16>", "Option<i32>"), ("{ r += 10; }", "{ r += 11; }"), ("let mut r", "let r"),
    ("wide_mul(b)", "overflowing_add(b)")]
 
 private def artifacts (bytes : ByteArray) (md : Meta) (again : Recheck) : IO Nat := do
@@ -76,6 +77,11 @@ private def partners : Core.Int.Ty → List Core.Int.Val
   | .int w => [w.hi - 1, w.lo, 5, -2, 0, w.lo, w.hi - 1, 1, -1, 9].map (.int w)
   | t => (edges t).reverse
 
+/-- Both sides of both endpoints of each width of a conversion sum. -/
+private def endpoints (cs : List (SignedOps.Width × Int)) : List (List Core.Int.Val) :=
+  cs.flatMap fun (w, _) =>
+    [-(w.half : Int) - 1, -(w.half : Int), w.half - 1, w.half].map fun n => [.felt (Felt.ofInt n)]
+
 private def inputs (ts : List Core.Int.Ty) : List (List Core.Int.Val) :=
   if ts.isEmpty then [[]] else (List.range 10).map fun k =>
     ts.zipIdx.map fun (t, j) => ((if j == 0 then edges t else partners t)[k]?).getD (.felt 0)
@@ -83,7 +89,10 @@ private def inputs (ts : List Core.Int.Ty) : List (List Core.Int.Val) :=
 private def samples (b : Bound v src p c cert md) : IO (List (Core.Int.Input src)) := do
   let mut out := []
   for (d, j) in b.decls.zipIdx do
-    for xs in inputs d.2.params do
+    let extra := match classify d.2 with
+      | some (.sums cs) => endpoints cs
+      | _ => []
+    for xs in inputs d.2.params ++ extra do
       if h : Core.Int.InputValid src j xs then out := ⟨j, xs, h⟩ :: out
       else throw (IO.userError s!"sample of declaration {j}")
   return out.reverse

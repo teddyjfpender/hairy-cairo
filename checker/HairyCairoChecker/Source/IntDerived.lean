@@ -1,4 +1,4 @@
-import HairyCairoChecker.Source.SignedConv
+import HairyCairoChecker.Source.SignedSums
 import HairyCairoChecker.Source.Composite
 import HairyCairoChecker.Source.Derived
 import HairyCairoSpec.Source.Core.IntLaws
@@ -14,12 +14,14 @@ selected from its resolved shape alone (`classify`):
   for every ordered pair of `w` words by `SignedPair` (any width);
 * `conv k`: the full-width conversion from felt252 with literal fallback `k`,
   proved for every field element by `SignedConv`;
+* `sums cs`: a sum of conversions from felt252, one for each width and literal
+  fallback of the list `cs`, proved for every field element by `SignedSums`;
 * `closed n`: a declaration without parameters. Its frame is proposed by
   `Composite.compose` from the laws of the other declarations and replayed in
   full; its result must equal the integer-core evaluation of the source.
 
-The source meaning of `pair` and `conv` is connected to the laws by
-`Law.pair_eval` and `Law.conv_eval`, which are width-generic. No source text,
+The source meaning of `pair`, `conv` and `sums` is connected to the laws by
+`Law.pair_eval`, `Law.conv_eval` and `Law.sums_eval`, which are width-generic. No source text,
 statement index or range count is fixed per program: the permitted range
 sites (`required`) are computed from the Sierra statements of covered
 declarations whose libfunc the covering law justifies.
@@ -41,6 +43,8 @@ inductive Law where
   | pair (w : Width)
   /-- Full-width conversion from felt252 with a literal fallback. -/
   | conv (k : Int)
+  /-- Sum of conversions from felt252, each with its width and literal fallback. -/
+  | sums (cs : List (Width × Int))
   /-- No parameters; `n` result cells after the range pointer. -/
   | closed (n : Nat)
   deriving DecidableEq
@@ -59,6 +63,7 @@ def Law.table : Law → List String
   | .pair w => [w.name ++ "_diff", w.name ++ "_overflowing_add_impl",
       w.name ++ "_overflowing_sub_impl"]
   | .conv _ => ["i128_try_from_felt252"]
+  | .sums cs => cs.map (·.1.name ++ "_try_from_felt252")
   | .closed _ => []
 
 /-- Number of flat cells of a return type. -/
@@ -66,6 +71,20 @@ def width : Core.Int.Ty → Nat
   | .felt | .int _ => 1
   | .tuple ts => ts.toList.length
   | _ => 0
+
+/-- Widths of the leading conversions of a body, as a proposal for `sums`. -/
+def widths : Core.Int.Expr → List Width
+  | .bind 0 (.tryInto (.i w) _) body => w :: widths body
+  | _ => []
+
+/-- Fallback literals of the accumulation of a body, as a proposal for `sums`. -/
+def fallbacks : Core.Int.Expr → List Int
+  | .bind 0 (.opt _ _ (.add _ (.lit .felt k))) body => k :: fallbacks body
+  | .bind 0 _ body => fallbacks body
+  | _ => []
+
+/-- Longest list of conversions accepted. The proof checks `2 ^ n` shapes. -/
+def sumLimit : Nat := 6
 
 /-- Select the law from the resolved declaration only. -/
 def classify (d : I) : Option Law :=
@@ -76,7 +95,9 @@ def classify (d : I) : Option Law :=
     match d.body with
     | .bind 0 _ (.opt _ _ (.lit .felt k)) =>
       if d.body = Core.Int.Law.conv .i128 k then some (.conv k) else none
-    | _ => none
+    | body =>
+      let cs := (widths body).zip (fallbacks body)
+      if cs.length ≤ sumLimit ∧ d.body = Core.Int.Law.sums cs then some (.sums cs) else none
   | [], t => some (.closed (width t))
   | _, _ => none
 
@@ -94,9 +115,7 @@ theorem classify_pair {d : I} {w : Width} (h : classify d = some (.pair w)) :
         subst e
         exact ⟨r, hp, hr, b⟩
       · cases h
-    · split at h
-      · split at h <;> cases h
-      · cases h
+    · split at h <;> split at h <;> cases h
     · cases h
     · cases h
   · simp [r] at h
@@ -113,7 +132,24 @@ theorem classify_conv {d : I} {k : Int} (h : classify d = some (.conv k)) :
       · split at h
         · next c => cases h; exact ⟨r, hp, hr, c⟩
         · cases h
-      · cases h
+      · split at h <;> cases h
+    · cases h
+    · cases h
+  · simp [r] at h
+
+theorem classify_sums {d : I} {cs : List (Width × Int)} (h : classify d = some (.sums cs)) :
+    d.ranged = true ∧ d.params = [.felt] ∧ d.ret = .felt ∧ d.body = Core.Int.Law.sums cs := by
+  unfold classify at h
+  by_cases r : d.ranged = true
+  · simp only [r, Bool.not_true, Bool.false_eq_true, ite_false] at h
+    split at h
+    · split at h <;> cases h
+    · next hp hr =>
+      split at h
+      · split at h <;> cases h
+      · split at h
+        · next c => cases h; exact ⟨r, hp, hr, c.2⟩
+        · cases h
     · cases h
     · cases h
   · simp [r] at h
@@ -125,9 +161,7 @@ theorem classify_closed {d : I} {n : Nat} (h : classify d = some (.closed n)) :
   · simp only [r, Bool.not_true, Bool.false_eq_true, ite_false] at h
     split at h
     · split at h <;> cases h
-    · split at h
-      · split at h <;> cases h
-      · cases h
+    · split at h <;> split at h <;> cases h
     · next hp => cases h; exact ⟨r, hp, rfl⟩
     · cases h
   · simp [r] at h
@@ -167,11 +201,20 @@ def convCallee (k : Felt) (o : Nat) : Composite.Callee := ⟨o, 2, fun xs => do
   return ((SignedConv.frame ok rc.val k).map (Term.eval e),
     (SignedConv.columns ok).map (Term.eval e), SignedConv.used ok, SignedConv.steps ok)⟩
 
+/-- The conversion sum law as a callee of the composer. -/
+def sumsCallee (cs : List (Width × Int)) (o : Nat) : Composite.Callee := ⟨o, 2, fun xs => do
+  let [rc, x] := xs | none
+  let bs := SignedSums.blocks x cs
+  let e := SignedSums.valuation x
+  return ((SignedSums.frame rc.val bs).map (Term.eval e),
+    (SignedSums.columns bs).map (Term.eval e), SignedSums.used bs, SignedSums.steps bs)⟩
+
 /-- Callee laws of every covered open declaration. -/
 def callees (ds : Core.Int.Program) (p : V1.Sierra) (cert : Cert) : List Composite.Callee :=
   (List.range ds.length).filterMap fun j => match (ds[j]?).bind (classify ·.2) with
     | some (.pair w) => some (pairCallee w (offsetAt p cert j))
     | some (.conv k) => some (convCallee (Felt.ofInt k) (offsetAt p cert j))
+    | some (.sums cs) => some (sumsCallee cs (offsetAt p cert j))
     | _ => none
 
 /-- Untrusted proposal of a closed declaration's plan and its calls. -/
@@ -208,7 +251,7 @@ def function (p : V1.Sierra) {src : ByteArray} (i : Core.Int.Input src) : SFunc 
 def NominalAt (p : V1.Sierra) (f : SFunc) : Option Law → Prop
   | some (.pair w) => Automatic.inputDomains p f = some (SignedPair.domains w) ∧
       Automatic.outputDomains p f = some [scalar .rc, scalar .field]
-  | some (.conv _) => Automatic.inputDomains p f = some SignedConv.domains ∧
+  | some (.conv _) | some (.sums _) => Automatic.inputDomains p f = some SignedConv.domains ∧
       Automatic.outputDomains p f = some [scalar .rc, scalar .field]
   | some (.closed n) => Automatic.inputDomains p f = some [scalar .rc] ∧
       (Automatic.outputDomains p f).map (·.map (·.cells.length)) = some [1, n]
@@ -234,6 +277,7 @@ def policy (src : ByteArray) (p : V1.Sierra) (c : V1.Casm) (cert : Cert) :
       | some u => SignedPair.image code (offsetAt p cert i.entry) u
       | none => #[]
     | some (.conv k) => SignedConv.image code (offsetAt p cert i.entry) (feltOf i.args) (Felt.ofInt k)
+    | some (.sums cs) => SignedSums.image code (offsetAt p cert i.entry) (feltOf i.args) cs
     | some (.closed _) => match closedPlan src p code cert i.entry with
       | some q => (q.image code).render (fun _ => 0)
       | none => #[]
@@ -243,6 +287,7 @@ def policy (src : ByteArray) (p : V1.Sierra) (c : V1.Casm) (cert : Cert) :
       | some u => SignedPair.steps w (SignedPair.select u)
       | none => 0
     | some (.conv _) => SignedConv.steps (SignedConv.accepts (feltOf i.args))
+    | some (.sums cs) => SignedSums.steps (SignedSums.blocks (feltOf i.args) cs)
     | some (.closed _) => ((closedPlan src p c cert i.entry).map (·.steps)).getD 0
     | none => 0
   offset i := offsetAt p cert i.entry
@@ -517,6 +562,37 @@ def prove (src : ByteArray) (p : V1.Sierra) (c : V1.Casm) (cert : Cert) (md : Me
       subst hi
       simp only [function, g, hl, hc, NominalAt]
       exact ⟨b.inputs, b.outputs⟩⟩⟩
+  | some (.sums cs) =>
+    have shape := classify_sums hc
+    let ⟨o, b⟩ ← SignedSums.verify f cs accepted
+    let ⟨e⟩ ← verify (o = offsetAt p cert j) s!"declaration {j}: entry offset"
+    return ⟨⟨by
+      intro i hi
+      subst hi
+      obtain ⟨d', hd', typed⟩ := Core.Int.Input.lookup parsed i
+      rw [hd] at hd'
+      cases hd'
+      obtain ⟨ex, ax, vx⟩ := i
+      simp only at typed hd ⊢
+      rw [shape.2.1] at typed
+      match ax, typed with
+      | [.felt x], ⟨_, _⟩ =>
+        obtain ⟨t, run⟩ := b.run x
+        refine ⟨t, ?_⟩
+        obtain ⟨fs, hrun⟩ := Core.Int.run_decl parsed hd
+        have hargs : Core.Int.args src ⟨ex, [.felt x], vx⟩ = SignedConv.args x := by
+          simp only [Core.Int.args, pointer_ranged parsed hd shape.1]
+          simp [SignedConv.args, Core.Int.Val.cells]
+        have hres : Core.Int.result src ⟨ex, [.felt x], vx⟩ = SignedSums.result x cs := by
+          simp only [Core.Int.result, hrun, List.reverse_cons, List.reverse_nil, List.nil_append,
+            shape.2.2.2, Core.Int.Law.sums_eval fs cs x, pointer_ranged parsed hd shape.1]
+          simp [SignedSums.result, Core.Int.Val.cells]
+        simp only [policy, function, g, hl, hc, feltOf, hargs, hres, ← e]
+        exact run, by
+      intro i hi
+      subst hi
+      simp only [function, g, hl, hc, NominalAt]
+      exact ⟨b.inputs, b.outputs⟩⟩⟩
   | some (.closed n) =>
     have shape := classify_closed hc
     let ⟨nominal⟩ ← verify (NominalAt p f (some (.closed n))) s!"declaration {j}: closed signature"
@@ -566,6 +642,9 @@ def validate (version : Upstream) (src : ByteArray) (p : V1.Sierra) (c : V1.Casm
     let ⟨ds, parsed⟩ ← Automatic.attach (Core.Int.read src)
     let ⟨count⟩ ← verify (p.funcs.length = ds.length) "one Sierra function per declaration"
     let ⟨entries⟩ ← verify (p.funcs.map SFunc.entry).Nodup "distinct function entries"
+    -- Refuse an uncovered declaration before any replay. `prove` decides again.
+    if let some d := ds.find? fun d => (classify d.2).isNone then
+      throw s!"declaration {d.1} is outside every generic law"
     let ⟨r, accepted⟩ ← Automatic.attach (Automatic.check p c cert md)
     let ⟨each⟩ ← ProgramProof.each (fun j => (∀ i : Core.Int.Input src, i.entry = j →
         (policy src p c cert).Ran p c cert md r () i) ∧
@@ -612,7 +691,7 @@ def sites (b : Bound version src p c cert md) :
           | .pair w, [_, a, b'] => do
             let u ← decode w a b'
             pure [Core.Int.Val.int (.i w) u.a, .int (.i w) u.b]
-          | .conv _, [_, x] => pure [Core.Int.Val.felt x]
+          | .conv _, [_, x] | .sums _, [_, x] => pure [Core.Int.Val.felt x]
           | _, _ => none
         if h : Core.Int.InputValid src k args then
           if g : Core.Int.InputValid src j [] then
