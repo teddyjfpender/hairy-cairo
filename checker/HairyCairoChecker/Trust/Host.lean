@@ -673,7 +673,7 @@ price slot is below the cap shared with the gas branch. -/
 theorem guarded_prices {d : Nat} {A : HostAnswers} {G : Guard}
     (hG : hostGuard A (.getBuiltinCosts d) = some G) {ctx : RunContext} {br : Nat}
     {vs ws : List Value} (h : (guardSem (Impl.getBuiltinCosts d).sem G ctx).rel br vs ws) :
-    ws = [[ctx.priceTable]] ∧ ∀ s ∈ Sierra.Price.slots, (Sierra.Price.read ctx.heap ctx.priceTable s).val < priceCap := by
+    ws = [[ctx.priceTable]] ∧ ∀ s ∈ Sierra.Price.slots, (Sierra.Price.read ctx.heap ctx.priceTable s).val < Sierra.Price.cap := by
   simp only [hostGuard, Option.some.injEq] at hG
   subst hG
   obtain ⟨⟨-, -, rfl⟩, ok⟩ := h

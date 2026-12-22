@@ -755,7 +755,7 @@ def checkV1 (sierra casm cert : System.FilePath) (meta? : Option System.FilePath
                     Json.arr #[.num (e : Lean.JsonNumber), .num (v : Lean.JsonNumber),
                       .arr (tw.map fun (x : Int) => Json.num (x : Lean.JsonNumber)).toArray]).toArray),
                 ("precondition", .str Gas.Compose.precondition),
-                ("price_cap", .num (Gas.Compose.priceCap : Lean.JsonNumber)),
+                ("price_cap", .num (HairyCairoSpec.Sierra.Price.cap : Lean.JsonNumber)),
                 ("lf_cost", .str "ok"), ("lf_cost_theorem", .str Gas.Tariff.theoremName),
                 ("lf_cost_scope", .str Gas.Tariff.scope)] ++
                 (if composed.host then

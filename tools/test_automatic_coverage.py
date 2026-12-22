@@ -205,6 +205,16 @@ class TestAutomaticCoverage(TestCase):
         with self.assertRaises(ValueError):  # host sites need the program's statements
             coverage.inspect_gas_composition({"funcs": program["funcs"]}, report)
 
+    def test_the_price_cap_has_one_definition(self):
+        """The receipt check, the gas composition and runtime.builtin_costs use the same bound."""
+        prices = (coverage.ROOT / "spec/HairyCairoSpec/Sierra/Libfuncs/Prices.lean").read_text(encoding="utf-8")
+        self.assertIn("def cap : Nat := 2 ^ 32\n", prices)
+        self.assertEqual(coverage.GAS_PRICE_CAP, 2 ** 32)
+        for path in ("spec/HairyCairoSpec/Trust/Runtime.lean", "checker/HairyCairoChecker/Gas/Compose.lean"):
+            text = (coverage.ROOT / path).read_text(encoding="utf-8")
+            self.assertIn("Price.cap", text)
+            self.assertNotRegex(text, r"def \w*[cC]ap\b")
+
     def test_arena_conditional_gas_receipt_is_exact_and_never_discharges(self):
         names = ["storage_read_syscall", "felt252_dict_new", "felt252_dict_squash", "store_temp"]
         decls = [{"id": {"id": i}, "long_id": {"generic_id": n}} for i, n in enumerate(names)]

@@ -1022,7 +1022,7 @@ canonical word relation.
 |----|--------|-----------|----------|
 | `runtime.segment_arena` | `external_arena` | Segment arena at `felt252_dict_new` | At each logged allocation, the arena's counts and next info slot fit without wrapping, finalization does not exceed allocation, and a slot whose start a later slot shares is an empty segment (`ArenaFresh`, the lift of `ArenaContract`) |
 | `runtime.dict_squash` | `external_squash` | Runner pointers at `felt252_dict_squash` | At each logged squash, the range-check, arena, input and output pointers are below `2^64`, the input is the arena slot whose index the squash stored, and no other nonempty slot ends at the squashed pointer unless that slot is empty (`SquashRuntime`). The range-check interval is not stated here and has no `range_check` row, so the gate keeps the `external_squash` line open under every policy (below). Squash gas, its refund and the counter bound belong to the gas branch |
-| `runtime.builtin_costs` | `runtime_table` | Runner `BuiltinCosts` table | The runner stores the price pointer after its RET and every price slot is below `priceCap = 2^32` (`BuiltinCosts`), the same `price_cap` the gas branch checks entries against. Table contents beyond the bound, priced withdrawals and refunds are not stated |
+| `runtime.builtin_costs` | `runtime_table` | Runner `BuiltinCosts` table | The runner stores the price pointer after its RET and every price slot is below `Price.cap = 2^32` (`BuiltinCosts`), the bound the gas composition checks entries against. Table contents beyond the bound, priced withdrawals and refunds are not stated |
 | `host.returned_block` | `deferred`, `external_boxed_guarantee` | Direct recipient of a returned word block | The recipient of the box a word-exporting entry returns checks its sixteen words below `2^32` (`ReturnedBlock`, `Boxed.Checked`). Callers inside the program discharge it from their BLAKE consumer. The release gate also closes that producer's `word settlement` line under this id only. A caller requirement: `--assume-all` does not include it |
 
 **Empty dictionaries.** Both dictionary contracts are stated over the
@@ -1058,9 +1058,12 @@ Closing the scope needs one history per dictionary segment, anchored at
 the arena start and linked to the segment later squashed, from which
 `Squash.core_summary` and `Squash.contract_at` already give the history.
 
-`priceCap = 2^32` in `Trust/Runtime.lean` and the gas composition's
-`Gas.Compose.priceCap` are the same bound;
-`HostTests.price_cap_agrees` fails the build if they diverge.
+The price bound has one definition, `Sierra.Price.cap = 2^32`. The
+contract and the gas composition's entry check both use it.
+`Trust.tokenSum_le_cap` proves that under `BuiltinCosts` a token wallet
+priced from the runner's table costs no more than the checked sum, and
+`HostTests.price_cap_agrees` applies it to every entry of a composed
+program.
 `REFERENCE_CONTRACTS` and `NATIVE_CONTRACTS` are recorded by
 `tools/check_automatic_coverage.py --record-contract-pins`.
 
@@ -1157,7 +1160,8 @@ the builtin token prices are whatever the runtime `BuiltinCosts` table
 holds ([Gas/Tokens.lean](../../spec/HairyCairoSpec/Gas/Tokens.lean)).
 That bound is a premise about the run, not an assumption about the
 table: the theorem holds for any prices, and the checker only verifies
-that every entry satisfies it for all prices below `price_cap` (2^32).
+that every entry satisfies it for all prices below `price_cap` (2^32,
+`Sierra.Price.cap`).
 Functions with a `BuiltinCosts` parameter also need that parameter to
 hold the runner's table pointer at entry; inside the program the checker
 tracks such variables itself. The theorem is stated at the Sierra

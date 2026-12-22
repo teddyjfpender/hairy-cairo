@@ -1,5 +1,6 @@
 import HairyCairoChecker.Trust.Host
 import HairyCairoChecker.Gas.Compose
+import HairyCairoSpec.Trust.Qualify.Footer
 
 /-! # Non-vacuity and refusal tests for the runner and host contracts
 
@@ -358,8 +359,15 @@ theorem empties_do_not_identify :
 /-- **Scope.** A plain store is not a runtime site either. -/
 theorem storeTemp_unguarded (A : HostAnswers) : hostGuard A .storeTemp = none := rfl
 
-/-- **One price bound.** The runner table bound of `BuiltinCosts` is the price cap the gas
-composition checks entries against. -/
-theorem price_cap_agrees : Gas.Compose.priceCap = (HairyCairoSpec.Trust.priceCap : Int) := rfl
+/-- **One price bound.** The bound of `BuiltinCosts` is the cap the gas composition checks entries
+against: under that contract the wallet at every entry of a composed program, priced from the
+runner's own table, is below `2^64`. -/
+theorem price_cap_agrees {p : Sierra} {md : Meta} {r : Report} (c : Gas.Compose.Composed p md r)
+    {f : SFunc} (hf : f ∈ p.funcs) {R : RunContext} (h : BuiltinCosts R) :
+    c.w f.entry + HairyCairoSpec.Gas.tokenSum R.prices (Gas.Compose.twOf c.tw f.entry) < 2 ^ 64 := by
+  obtain ⟨dom, bound, -⟩ := c.entries f hf
+  have := tokenSum_le_cap (pinned_of_costs h) (c.stmtAt dom).1
+  show c.pricing.settlement.solution.reserve f.entry + _ < _
+  omega
 
 end HairyCairoChecker.V1.HostTests

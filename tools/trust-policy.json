@@ -11,7 +11,7 @@
     "spec/HairyCairoSpec/Trust/Host.lean": "0143db87a47ee5fd873bf66847389b0da94063591fc606a14efb411705d9eb89",
     "spec/HairyCairoSpec/Trust/Model.lean": "29845a8baed9a52ce9c4db2520384fd6d0ec0ed8ed1e61eed5265e20e443971c",
     "spec/HairyCairoSpec/Trust/Provenance.lean": "744f314722b6b88cc525280b8996e7c1aba2740a5b4a0206b9bc4cb24eead02e",
-    "spec/HairyCairoSpec/Trust/Runtime.lean": "541c71d8780d0020a57e2b090251644658d63ff9844a7025b4de58cb111ae6bf"
+    "spec/HairyCairoSpec/Trust/Runtime.lean": "e8653da1aba942fb49dda5aee593dd1218f7fc9beff1a07c50507c46a856f11c"
   },
   "repos": {
     "cairo-vm-lean": {
@@ -536,7 +536,7 @@
         "runtime_table"
       ],
       "premises": [
-        "the runner stores the price pointer after its RET and every price slot is below priceCap = 2^32 (BuiltinCosts); table contents beyond the bound are not stated"
+        "the runner stores the price pointer after its RET and every price slot is below Price.cap = 2^32 (BuiltinCosts); table contents beyond the bound are not stated"
       ],
       "route": "none",
       "production": true,

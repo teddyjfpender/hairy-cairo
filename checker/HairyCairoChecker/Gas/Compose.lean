@@ -88,7 +88,7 @@ a `BuiltinCosts` parameter, that the parameter holds the runner's table pointer;
 dictionary parameters, that each is one cell; the entry credit is that of those parameters, and
 zero without them). Prices are read
 from memory, so the bound is a premise about the run; every entry is checked to satisfy it for
-all prices below `priceCap = 2^32`.
+all prices below `Price.cap = 2^32`.
 
 The relation between these amounts and the machine's actual branch costs (OBL-LF-COST) is not
 part of this theorem; `Gas.Tariff` decides it separately, and a receipt needs both.
@@ -251,10 +251,6 @@ def tokMoveAt (p : V1.Sierra) (md : Meta) (i b j : Nat) : Int :=
   match sourceAt p md i with
   | some (impl, _, _) => tokMove impl b j
   | none => 0
-
-/-- The price every entry bound is checked against (satisfiability only; the theorem holds for
-the actual prices of the run). -/
-def priceCap : Int := 2^32
 
 /-- The `BuiltinCosts` parameters of a function. -/
 def costParams (p : V1.Sierra) (f : SFunc) : List Nat :=
@@ -646,9 +642,9 @@ instance (f : SFunc) : Decidable (EntryOwner p pin own rp f) := by
   · split <;> infer_instance
 
 /-- A function entry: in the domain, with an entry bound satisfiable for all prices below
-`priceCap`, and the owner its unique gas parameter (or no gas parameter at all). -/
+`Price.cap` (the theorem holds for the actual prices of the run), and the owner its unique gas parameter (or no gas parameter at all). -/
 def EntryOk (f : SFunc) : Prop :=
-  inDom own f.entry = true ∧ w f.entry + tokenSum (fun _ => priceCap) (twOf tw f.entry) < 2^64 ∧
+  inDom own f.entry = true ∧ w f.entry + tokenSum (fun _ => Sierra.Price.cap) (twOf tw f.entry) < 2^64 ∧
     EntryOwner p pin own rp f ∧ resOf res f.entry = none
 
 instance (f : SFunc) : Decidable (EntryOk p w tw pin own rp res f) := by

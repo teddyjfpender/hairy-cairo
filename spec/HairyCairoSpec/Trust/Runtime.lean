@@ -44,9 +44,9 @@ returns.
   (`HostTests.empties_refute_distinct_starts`).
 * `BuiltinCosts` (`runtime.builtin_costs`). The runner's price pointer is
   present after the RET and every price slot holds a value below
-  `priceCap = 2^32`. The bound is the same `price_cap` the gas branch's
-  ledger checks every entry against, so the two compose: under this
-  contract the checked priced entry condition implies the real one.
+  `Price.cap = 2^32`. The gas composition checks every entry bound against
+  the same definition, so the two compose: under this contract the checked
+  entry condition implies the priced one (`Trust.tokenSum_le_cap`).
 * `ReturnedBlock` (`host.returned_block`). The direct recipient of a box a
   word-exporting entry returns checks its sixteen words below `2^32`
   (`Refine.Boxed.Checked`). Every caller inside the program discharges
@@ -91,20 +91,17 @@ theorem SquashRuntime.conditions {H : Heap} {rc gas arena last endRc endGas endA
 
 /-! ## `runtime.builtin_costs` -/
 
-/-- The price bound shared with the gas branch (`Gas.Compose.priceCap`). -/
-def priceCap : Nat := 2 ^ 32
-
 /-- **Builtin costs.** The runner stores the price pointer after its RET,
-and every price slot of that table holds a value below `priceCap`. -/
+and every price slot of that table holds a value below `Price.cap`. -/
 def BuiltinCosts (R : RunContext) : Prop :=
   (∃ t, R.heap (R.limit + 1) = some t) ∧
-    ∀ s ∈ Price.slots, ∃ v : Felt, R.heap (R.priceTable.val + s) = some v ∧ v.val < priceCap
+    ∀ s ∈ Price.slots, ∃ v : Felt, R.heap (R.priceTable.val + s) = some v ∧ v.val < Price.cap
 
 /-- Under the contract every runtime price is the stored value and is
 below the cap. -/
 theorem BuiltinCosts.read {R : RunContext} (h : BuiltinCosts R) {s : Nat} (hs : s ∈ Price.slots) :
     R.heap (R.priceTable.val + s) = some (Price.read R.heap R.priceTable s) ∧
-      (Price.read R.heap R.priceTable s).val < priceCap := by
+      (Price.read R.heap R.priceTable s).val < Price.cap := by
   obtain ⟨v, hv, lt⟩ := h.2 s hs
   have eq : Price.read R.heap R.priceTable s = v := by simp only [Price.read, hv, Option.getD_some]
   rw [eq]

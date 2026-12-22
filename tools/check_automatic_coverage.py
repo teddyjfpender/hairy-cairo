@@ -876,7 +876,8 @@ GAS_TARIFF_SCOPE = ("returning executions: sum over branches taken of steps (cal
 GAS_PRECONDITION = ("gas+credit(entry)+wallet(entry)+sum(price*token_wallet(entry))<2^64; "
                     "BuiltinCosts parameters hold the runner's table; Felt252Dict parameters are one cell; "
                     "credit(entry)=5020 per record they hold")
-# Every entry bound must be satisfiable for all prices below this cap.
+# Every entry bound must be satisfiable for all prices below this cap
+# (HairyCairoSpec.Sierra.Price.cap, also the bound of runtime.builtin_costs).
 GAS_PRICE_CAP = 2**32
 GAS_TOKENS = 7
 GAS_COMPOSITION_KEYS = {"status", "theorem", "sierra_sha256", "meta_sha256", "costs_sha256", "sites",
