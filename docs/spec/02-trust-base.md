@@ -295,14 +295,22 @@ the allocator, `range_check` identifies the standard range-check
 premise, and `deferred` and `comparison_token` describe obligations
 that depend on their consumers.
 
-### Returned direct calls
+### Direct calls
 
-The `returned_calls` field of the operation report adds no trusted
-assumption and discharges nothing. It is a weaker claim than a covered
-operation: it speaks only about a call that returns, and not about the
-Cairo source. The release gate checks the field and never counts it. See
-[What a direct call means](call-sites.md) for its premises and for the
-decision left to the owner.
+Neither field about direct calls adds a trusted assumption.
+
+- `returned_calls` speaks only about a call that returns. The release gate
+  checks this field and never counts it.
+- `counted_calls` lists the calls whose callee is proved to return on
+  arguments of the declared types, with no ill-typed execution
+  (`CallCounted.Evidence.sound`). It exists only where a typing policy accepts
+  the whole program. The release gate counts these calls by default, as the
+  owner decided on 2026-12-22, and prints them as their own lines.
+
+The proved return is that of a Sierra execution. No machine run is
+constructed. Neither field speaks about the Cairo source, so the program's
+missing paired source proof stays an open line. See
+[What a direct call means](call-sites.md).
 
 ### Opt-in trusted contracts
 

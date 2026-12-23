@@ -131,6 +131,7 @@ EXECUTABLE = CHECK.parents[1] / "SierraCasm/Executable.lean"
 CALL_SITE = BRIDGE.with_name("CallSite.lean")
 CALL_SITES = EXECUTABLE.with_name("CallSites.lean")
 CALL_RECEIPT = EXECUTABLE.with_name("CallReceipt.lean")
+CALL_COUNTED = EXECUTABLE.with_name("CallCounted.lean")
 TYPE_INFO = Path("spec/HairyCairoSpec/Sierra/TypeInfo.lean")
 FRAME = MATH.with_name("Frame.lean")
 FRAME_BRIDGE = BRIDGE.with_name("MathFrame.lean")
@@ -1256,6 +1257,19 @@ MUTATIONS = [
     (CALL_RECEIPT, "collect", "(site? ok i).isNone", "(site? ok i).isSome"),
     (CALL_RECEIPT, "Receipt.typed", "(good : Automatic.Admissible p s.callee vals)", "(good : p.sizesOf [] = .ok [])"),
     (CALL_RECEIPT, "Receipt.returned", "mem base s.index s.callee.entry\n", "mem base s.index s.index\n"),
+    # A counted call. The typing policy, the callee's domain, its returns and the caller's bindings.
+    (CALL_COUNTED, "sound", "  policy : Semantic.Accepted p c cert md r mode", "  policy : checkComplete p c cert md = .ok r"),
+    (CALL_COUNTED, "sound", "∀ vals, Automatic.Admissible p s.callee vals → ∃ o,", "∀ vals, vals = vals → ∃ o,"),
+    (CALL_COUNTED, "sound", "    rets.length = results.length\n", "    rets.length = vals.length\n"),
+    (CALL_COUNTED, "sound", "  returns : ∃ rets, Returns", "  returns : ∀ rets, Returns"),
+    (CALL_COUNTED, "rendered", "(AutomaticOutcome.post p f).map Post.arity", "(AutomaticOutcome.post p f).map fun _ => 1"),
+    (CALL_COUNTED, "code", "plain : sourceAt p md s.index = none", "plain : sourceAt p md (s.index + 1) = none"),
+    (CALL_COUNTED, "along", "(tree : AllPaths P H root initial) :", "(tree : ∃ rets, Returns P H root initial rets) :"),
+    (CALL_COUNTED, "reached", "(good : Automatic.Admissible p g start)", "(good : start = start)"),
+    (CALL_COUNTED, "machine", "(good : Automatic.Admissible p s.callee vals)", "(good : vals = vals)"),
+    (CALL_COUNTED, "count?", "(sourceAt p md s.index).isNone = true ∧", "true = true ∧"),
+    (CALL_COUNTED, "count?", "width p s.callee mode = some s.results.length then", "(width p s.callee mode).isSome = true then"),
+    (CALL_COUNTED, "counted_none", "(open_ : R.typing = none)", "(open_ : R.unresolved = [])"),
 ]
 
 DECL = re.compile(r"^(?:private )?(?:theorem|def|structure|inductive) (\S+)", re.M)

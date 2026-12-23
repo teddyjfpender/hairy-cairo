@@ -36,7 +36,7 @@ def row(name, sierra, native=None, uncovered=()):
                 for st in p["statements"]]
         return dict(statements=len(uses), obligations=[], rows=[
             use and [*use, None if use[1] == ready.CALL or i in uncovered else "hc-math/drop/v1"]
-            for i, use in enumerate(uses)])
+            for i, use in enumerate(uses)], **ready.returned_calls.fields([]))
     native = native or sierra
     return dict(case=name, functions=len(sierra["funcs"]), statements=len(sierra["statements"]),
                 status="typed", reason=None, signature_refusals=[], native_sierra=json.dumps(native),
@@ -130,6 +130,19 @@ class CallReady(unittest.TestCase):
         self.assertIn(lines[1], listed["routes"]["reference"]["other_blockers"])
         self.assertTrue(listed["routes"]["native"]["call_ready"])
 
+    def test_counted_calls_keep_the_program_on_the_list(self):
+        """The gate has no operation line for them. The missing source proof still ranks the program."""
+        item = row("few", program({2: 0}, [0, 2], 4))
+        for route in ready.ROUTES:
+            item["operations"][route].update(ready.returned_calls.fields([[2, 0]], "exact-family"))
+        with self.assertRaisesRegex(ValueError, "differ"):
+            self.build([item], self.open_lines("few", 1))
+        result = self.build([item], self.open_lines("few", 1)[:1])
+        listed, = result["programs"]
+        self.assertEqual([listed["routes"][r]["counted_calls"] for r in ready.ROUTES], [1, 1])
+        self.assertTrue(listed["routes"]["native"]["call_ready"])
+        self.assertIn("| 1 | `few` | 1 | 1 | 1, 1 | 0, 0 |", ready.markdown(result))
+
     def test_paired_program_is_done(self):
         result = self.build([row("done", program({2: 0}, [0, 2], 4))], [])
         self.assertEqual((result["programs"], result["already_paired"]), ([], ["done"]))
@@ -138,7 +151,7 @@ class CallReady(unittest.TestCase):
         """The weaker claim removes the calls' lines, never the missing source proof."""
         item = row("few", program({2: 0}, [0, 2], 4))
         for route in ready.ROUTES:
-            item["operations"][route]["returned_calls"] = ready.returned_calls.field([[2, 0]])
+            item["operations"][route].update(ready.returned_calls.fields([[2, 0]]))
         coverage = {"profiles": {V: {"cases": [item]}, "2.19.6": {}}}
         data = ready.returned_view(coverage, self.open_lines("few", 1))
         self.assertEqual(data["open"], self.open_lines("few", 1)[:1])

@@ -657,7 +657,7 @@ class TestAutomaticCoverage(TestCase):
 
         def inspect(version):
             return coverage.inspect_operations(self.version, raw, dict(
-                format="hc-check/operation-coverage/v4", upstream="cairo-lang-" + self.version, production=False,
+                format="hc-check/operation-coverage/v5", upstream="cairo-lang-" + self.version, production=False,
                 scope="standalone-specializations", statements=2, backend=proof, every_invocation=True,
                 gas_composition=dict(status="open", reason="OBL-GAS-COMPOSE: test"),
                 range_segment=dict(coverage.RANGE_SEGMENT, discharged=False, open_obligations=[],
@@ -670,7 +670,7 @@ class TestAutomaticCoverage(TestCase):
                 discharges=[], discharge_theorems={}, contract_discharges=[], contract_theorems={},
                 assumed_contracts={}, assurance="in-model",
                 obligations=[], rows=[[4, "enum_match_v2", version], None],
-                returned_calls=coverage.returned_calls.field([])), rules)
+                **coverage.returned_calls.fields([])), rules)
 
         self.assertEqual(inspect("hc-math/enum-dispatch/v1")[0], {"hc-math/enum-dispatch/v1": 1})
         for wrong in ("hc-math/packet-enum/v1", "hc-math/packet-match/v1", "hc-math/enum", 7):

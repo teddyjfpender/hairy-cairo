@@ -123,8 +123,9 @@ covers all 307 sites in the ten paired programs for each producer and
 release. Its 20 additional proofs use the actual nested calls and
 returns. They count only in the source receipt. A `function_call`
 elsewhere needs its own proof in context. [What a direct call means](call-sites.md)
-proves a general, weaker statement about returned calls. The report carries it in the
-separate field `returned_calls`. It is not counted here.
+gives two general statements, in the separate fields `returned_calls` and `counted_calls`.
+Neither is counted here. The release gate counts the calls of the second field, whose
+callees are proved to return.
 
 For `legacy_constants`, both releases and both routes have evidence at
 every invocation. Its two literals, product construction and stack store
@@ -134,7 +135,7 @@ the external declarations are fixed by the verifier for this file.
 
 ## Statement-level proof obligations
 
-The `hc-check/operation-coverage/v4` diagnostic includes an ordered list
+The `hc-check/operation-coverage/v5` diagnostic includes an ordered list
 of `[statement, label]` pairs under `obligations`. A statement may need
 several premises. For example, the runtime return, gas computation and
 range check on a single invocation have different meanings. Statements

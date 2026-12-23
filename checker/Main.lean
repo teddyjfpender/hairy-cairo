@@ -882,10 +882,14 @@ def checkV1 (sierra casm cert : System.FilePath) (meta? : Option System.FilePath
                 (if composed.reserveAt.isEmpty then [] else
                   [("reserve_sites", .arr (composed.reserveAt.map fun (i : Nat) =>
                       Json.num (i : Lean.JsonNumber)).toArray)]))
-        -- A separate field. No row of a direct call becomes covered by it.
+        -- Two separate fields. No row of a direct call changes. Only the second one can make the
+        -- release gate count a call, and never the source proof of its program.
         let some checked := verified | throw "OBL-COMPLETE: missing complete replay"
-        let calls := (V1.CallReceipt.collect (V1.checkComplete_ok checked.property)).json
-        return (Json.mkObj [("format", .str "hc-check/operation-coverage/v4"),
+        -- The second field lists the calls that are also proved to return (V1.CallCounted).
+        let direct := V1.CallReceipt.collect (V1.checkComplete_ok checked.property)
+        let calls := direct.json
+        let counted := V1.CallCounted.json direct
+        return (Json.mkObj [("format", .str "hc-check/operation-coverage/v5"),
           ("upstream", .str t.upstream.marker), ("backend", backend), ("production", .bool false),
           ("scope", .str "standalone-specializations"), ("statements", .num p.stmts.size),
           ("every_invocation", .bool (rows.all Math.Coverage.Row.covered)),
@@ -906,7 +910,8 @@ def checkV1 (sierra casm cert : System.FilePath) (meta? : Option System.FilePath
             (ident, Json.num (contracts.filter fun x => x.2.2.any (·.1 == ident)).length))),
           ("assurance", .str (if contracts.isEmpty then "in-model" else "conditional-on-contracts")),
           ("rows", .arr (rows.map Math.Coverage.Row.json).toArray),
-          ("gas_composition", gasComposition), ("returned_calls", calls)]).compress
+          ("gas_composition", gasComposition), ("returned_calls", calls),
+          ("counted_calls", counted)]).compress
       if analysis == .rcPlan then
         let generic := fun i => match p.stmts[i]? with
           | some (.invoke lf _ _) => ((p.libfuncs.lookup lf).map (·.generic)).getD "?"

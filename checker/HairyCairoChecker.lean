@@ -39,6 +39,7 @@ import HairyCairoChecker.SierraCasm.AutomaticSafe
 import HairyCairoChecker.SierraCasm.TypedRuns
 import HairyCairoChecker.SierraCasm.CallControls
 import HairyCairoChecker.SierraCasm.CallReceipt
+import HairyCairoChecker.SierraCasm.CallCounted
 import HairyCairoChecker.SierraCasm.EntryRuns
 import HairyCairoChecker.SierraCasm.Area
 import HairyCairoChecker.SierraCasm.Manhattan

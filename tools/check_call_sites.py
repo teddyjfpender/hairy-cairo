@@ -8,6 +8,8 @@ trusted. They contain recursion, mutual recursion and calls that panic.
 With --checker, the installed checker must print the `returned_calls` field for
 the reference artifacts, and with --hs and --rust also for the native ones. It
 must refuse each artifact in which one call is wrong, without printing a report.
+The `counted_calls` field must list every call of the sampled programs, which are
+typed, and none of a program that no typing policy accepts.
 """
 import argparse
 from copy import deepcopy
@@ -33,6 +35,10 @@ RUNS = {
     "mutual_recursion": [(0, [[RC], GAS, [4]]), (1, [[RC], GAS, [3]])],
     "u32_math": [(0, [[RC], [1], [2]]), (0, [[RC], [1000], [1]])],
 }
+
+
+# An accepted artifact with direct calls that no typing policy accepts.
+UNTYPED = "generics_traits"
 
 
 class Recorder(Arithmetic):
@@ -85,8 +91,22 @@ def twin(program, site):
     return None
 
 
+def untyped(checker, files):
+    """The same checker lists the calls of an untyped program and counts none. Returns their number."""
+    proc = auto.run(checker.resolve(), "sierra-casm-math-report", files["sierra"], files["casm"],
+                    files["certificate"], "--meta", files["meta"], "--costs", files["costs"], "--json")
+    auto.ensure(proc.returncode == 0, f"installed report failed {proc.stderr[:300]}")
+    pairs = auto.direct_calls("call site", json.loads(files["sierra"].read_bytes()))
+    result = json.loads(proc.stdout)
+    returned_calls.inspect(result, pairs)
+    auto.ensure(pairs and result["returned_calls"]["sites"] == pairs
+                and result["counted_calls"] == returned_calls.counted_field([]),
+                "a call counts without a typing policy")
+    return len(pairs)
+
+
 def installed(checker, files, work):
-    """Require the field of the installed checker, then change one call at a time.
+    """Require the fields of the installed checker, then change one call at a time.
 
     Returns the number of listed calls and the names of the refused changes.
     """
@@ -109,6 +129,7 @@ def installed(checker, files, work):
     result = json.loads(honest.stdout)
     returned_calls.inspect(result, pairs)
     auto.ensure(pairs and result["returned_calls"]["unresolved"] == [], "a direct call has no evidence")
+    auto.ensure(returned_calls.counted(result) == [i for i, _ in pairs], "a call of a typed program does not count")
 
     refused = set()
 
@@ -157,7 +178,8 @@ def receipts(args, directory):
     """The installed field and its refusals on each requested route."""
     routes = {"reference": 0} | ({"native": 0} if args.hs else {})
     refused = {route: set() for route in routes}
-    for name in RUNS:
+    uncounted = dict.fromkeys(routes, 0)
+    for name in [*RUNS, UNTYPED]:
         base, work = args.corpus / name, directory / name
         found = dict(sierra=base / "program.sierra.json", casm=base / "program.casm.json",
                      certificate=work / "cert.json", meta=work / "meta.json", costs=work / "costs.json")
@@ -169,12 +191,16 @@ def receipts(args, directory):
                 found = {key: work / file for key, file in dict(
                     sierra="program.sierra.json", casm="program.casm.json", certificate="cert.json",
                     meta="meta.json", costs="costs.json").items()}
+            if name == UNTYPED:
+                uncounted[route] = untyped(args.checker, found)
+                continue
             calls, names = installed(args.checker, found, work)
             routes[route] += calls
             refused[route] |= names
     for route, calls in routes.items():
         auto.ensure(refused[route] == CHANGES, f"{route}: missing refusal {CHANGES - refused[route]}")
-        print(f"Installed checker: {calls} {route} calls listed, refused changes of " + ", ".join(sorted(CHANGES)))
+        print(f"Installed checker: {calls} {route} calls listed and counted, {uncounted[route]} of {UNTYPED} "
+              "listed and not counted, refused changes of " + ", ".join(sorted(CHANGES)))
 
 
 def main():
@@ -188,10 +214,12 @@ def main():
     args = parser.parse_args()
     auto.ensure((args.hs is None) == (args.rust is None) and (args.hs is None or args.checker is not None),
                 "native receipts require --checker, --hs and --rust")
+    # Lean runs in another directory.
+    args.corpus = args.corpus.resolve()
     names = sorted(p.parent.name for p in args.corpus.glob("*/program.sierra.json")) if args.all else []
-    total = observed = 0
+    total = observed = counted = 0
     with tempfile.TemporaryDirectory(prefix="hc-calls-") as directory:
-        for name in [*RUNS, *(n for n in names if n not in RUNS)]:
+        for name in [*RUNS, UNTYPED, *(n for n in names if n not in RUNS and n != UNTYPED)]:
             base, work = args.corpus / name, Path(directory) / name
             work.mkdir()
             si, casm = base / "program.sierra.json", base / "program.casm.json"
@@ -210,6 +238,12 @@ def main():
             if words[0] != "hc-call/returned/v1" or words[1] != words[3]:
                 raise ValueError(f"{name}: {out[0]}")
             total += int(words[1])
+            verdict = out[1].split()
+            proved = 0 if verdict[1:] == ["open"] else int(verdict[1])
+            if (verdict[0] != returned_calls.COUNTED_CLAIM or name in RUNS and proved != int(words[1])
+                    or name == UNTYPED and verdict[1:] != ["open"]):
+                raise ValueError(f"{name}: {out[1]}")
+            counted += proved
             calls = [line for line in out if line.startswith("call ")]
             observed += len(calls)
             if extra and len(calls) != sum(len(t["calls"]) for t in trials):
@@ -228,7 +262,7 @@ def main():
                     print("  " + panics[-1])
         if args.checker:
             receipts(args, Path(directory))
-    print(f"Resolved {total} function_call sites and replayed {observed} returned calls with every premise.")
+    print(f"Resolved {total} function_call sites, {counted} proved to return, and replayed {observed} returned calls with every premise.")
 
 
 if __name__ == "__main__":

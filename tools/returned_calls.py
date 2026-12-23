@@ -1,15 +1,21 @@
-"""Read the receipt field for returned direct calls and build its separate view.
+"""Read the two receipt fields for direct calls and build the view of the uncounted ones.
 
 The field `returned_calls` of an operation report carries the claim
-hc-call/returned/v1 (docs/spec/call-sites.md). The claim is weaker than a
-covered operation: IF the callee returns, the caller holds results of the
-callee's own Sierra body. It promises neither a return nor an execution, and it
-says nothing about the Cairo source.
+hc-call/returned/v1 (docs/spec/call-sites.md): IF the callee returns, the caller
+holds results of the callee's own Sierra body. It promises no return. The release
+gate never counts it.
 
-Nothing here changes what the release gate accepts. inspect() refuses a field
-that differs from the program, with or without the view. view() only reports
-what the gate's own lines would be if the owner accepted the claim. It is off by
-default, it is not a trusted contract, and no switch for contracts enables it.
+The field `counted_calls` carries the stronger claim hc-call/terminating/v1. It
+exists only where a typing policy accepts the whole program: on arguments of the
+declared types no execution of the callee is ill-typed, every one ends, and one
+returns. The release gate counts exactly these calls (counted()). It says nothing
+about the Cairo source, so the missing paired source proof of the program stays
+open, and it does not construct a machine run.
+
+inspect() refuses a field that differs from the program, with or without the view.
+view() only reports what the gate's own lines would be if the weaker claim counted
+too. It is off by default, it is not a trusted contract, and no switch for
+contracts enables it.
 """
 from collections import Counter
 import json
@@ -24,6 +30,12 @@ PREMISES = ["callee-returns-within-code", "code-loaded-below-2^64", "memory-tota
             "ap-below-2^64-during-callee", "range-check-cells-valid-during-callee",
             "caller-frame-below-2^64"]
 TYPING = ("unique-raw", "exact-family")
+COUNTED_CLAIM = "hc-call/terminating/v1"
+PROVED, OPEN = "proved-to-return", "open"
+COUNTED_THEOREMS = dict(theorem="HairyCairoChecker.V1.CallCounted.Evidence.sound",
+                        reached_theorem="HairyCairoChecker.V1.CallCounted.Evidence.reached",
+                        machine_theorem="HairyCairoChecker.V1.CallCounted.Evidence.machine")
+COUNTED_PREMISES = ["arguments-of-the-declared-types", "gas-amounts-of-the-bound-metadata"]
 UNCOVERED = re.compile(r"(\d+) uncovered invocations across (\d+) operation IDs")
 
 
@@ -47,6 +59,45 @@ def field(pairs, typing=None, unresolved=()):
                 termination=False, machine_existence=False, source_preservation=False)
 
 
+def counted_field(pairs, typing=None):
+    """The complete field for the calls that are proved to return. Without a typing policy it lists none."""
+    require(typing is None or typing in TYPING, "unknown typing policy for counted calls")
+    require(typing is not None or not pairs, "a call counts only under a typing policy")
+    return dict(claim=COUNTED_CLAIM, status=OPEN if typing is None else PROVED, sites=list(pairs), typing=typing,
+                **(dict.fromkeys(COUNTED_THEOREMS) if typing is None else COUNTED_THEOREMS),
+                premises=COUNTED_PREMISES, machine_premises=PREMISES,
+                termination=None if typing is None else "every-sierra-execution-of-the-callee",
+                machine_existence=False, source_preservation=False)
+
+
+def fields(pairs, typing=None):
+    """Both fields of an honest checker when every call has evidence."""
+    return dict(returned_calls=field(pairs, typing), counted_calls=counted_field(pairs if typing else [], typing))
+
+
+def inspect_counted(report):
+    """The counted calls must be listed calls of the same report, under the same typing policy."""
+    got, listed = report.get("counted_calls"), report["returned_calls"]
+    require(isinstance(got, dict) and isinstance(got.get("sites"), list), "missing counted call evidence")
+    require([encoded(p) for p in got["sites"]] == [encoded(p) for p in listed["sites"] if p in got["sites"]],
+            "counted call without evidence for its return")
+    require(got.get("typing") == listed["typing"], "counted call under another typing policy")
+    require(encoded(got) == encoded(counted_field(got["sites"], got["typing"])), "wrong counted call evidence")
+
+
+def counted(report):
+    """The statements of the calls that the release gate counts. Callers inspect the report first."""
+    got = report["counted_calls"]
+    return [i for i, _ in got["sites"]] if got["status"] == PROVED else []
+
+
+def uncovered(report):
+    """The invocations by operation that neither a standalone rule nor a counted call covers."""
+    left, proved = Counter(site[1] for site in report["rows"] if site and site[2] is None), len(counted(report))
+    require(proved <= left[CALL], "counted calls outside the uncovered calls")
+    return +(left - Counter({CALL: proved}))
+
+
 def inspect(report, pairs):
     """Compare the field with the calls that `pairs` lists from the Sierra bytes alone."""
     got = report.get("returned_calls")
@@ -59,12 +110,17 @@ def inspect(report, pairs):
     # The weaker claim and a local rule must stay apart: no call has a rule.
     require(calls == [i for i, site in enumerate(report["rows"]) if site and site[1] == CALL]
             and all(report["rows"][i][2] is None for i in calls), "returned call counted as a covered operation")
+    inspect_counted(report)
 
 
 def check_typing(report, result):
-    """The typing policy must be the one of the semantic receipt for the same artifact."""
+    """The typing policy of both fields must be the one of the semantic receipt for the same artifact.
+
+    That receipt comes from its own run of the checker. The weakest level (safe typed
+    returns) is a refusal here: it does not prove that a call returns."""
     accepted = None if "refusal" in result else result.get("returns")
     require(report["returned_calls"]["typing"] == accepted, "returned call typing differs from the semantic receipt")
+    require(report["counted_calls"]["typing"] == accepted, "counted call typing differs from the semantic receipt")
 
 
 def subject(line):
@@ -78,8 +134,9 @@ def subject(line):
 
 
 def view(coverage, lines):
-    """What the gate's lines for `coverage` become if a returned call counted as covered.
+    """What the gate's lines for `coverage` become if every returned call counted as covered.
 
+    The calls that the gate counts already are not part of its lines, nor of this view.
     Every line of the gate is kept except those about uncovered invocations. Such
     a line goes away only if all its invocations are listed calls.
     """
@@ -98,11 +155,11 @@ def view(coverage, lines):
             if match:
                 require((name, route) in rows, f"uncovered invocations outside the report: {line}")
                 report = rows[name, route]
-                missing = Counter(site[1] for site in report["rows"] if site and site[2] is None)
+                missing = uncovered(report)
                 require((sum(missing.values()), len(missing)) == tuple(map(int, match.groups())),
                         f"uncovered operations differ from the gate: {line}")
                 evidence = report["returned_calls"]
-                calls = len(evidence["sites"])
+                calls = len(evidence["sites"]) - len(counted(report))
                 if calls:
                     require(calls <= missing[CALL], f"listed calls differ from the gate: {line}")
                     missing = +(missing - Counter({CALL: calls}))
@@ -136,7 +193,7 @@ def view(coverage, lines):
 
 def display(views):
     """The section that the gate prints apart from its verdict."""
-    out = [f"View returned-calls ({CLAIM}). Not counted by the gate. A listed call has a meaning only if it",
+    out = [f"View returned-calls ({CLAIM}). Not counted by the gate. A call listed here has a meaning only if it",
            "returns. The claim does not promise a return and does not relate the call to the Cairo source."]
     for version, data in views.items():
         sites, programs, rows = Counter(data["sites"]), data["programs"], data["rows"]

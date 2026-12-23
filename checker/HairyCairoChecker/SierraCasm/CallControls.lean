@@ -1,4 +1,4 @@
-import HairyCairoChecker.SierraCasm.CallSites
+import HairyCairoChecker.SierraCasm.CallCounted
 
 /-! # Controls for the meaning of a call site
 
@@ -639,5 +639,42 @@ theorem endless_runs (n : Nat) : ∃ t, RunS tower ((endless false).Live tower f
       rw [show m + 1 + n = m + (n + 1) by omega] at this
       exact .step (live m) (step m) this
   exact ⟨_, go n 0⟩
+
+/-! ## Which of these calls may count
+
+`CallCounted.Ends` is the claim that lets the release gate count a call. -/
+
+/-- A function without results that starts at statement `entry`. -/
+def at_ (entry : Nat) (params : List Nat) : SFunc := ⟨0, entry, params.map fun x => (x, 0), []⟩
+
+/-- `g` ends on the argument of the replayed call, and the caller can bind its result. -/
+theorem good_ends {H : RunContext} : CallCounted.Ends (stmtOf good) H (at_ 4 [5]) [3] [[6]] where
+  paths := by
+    refine .invoke (sem := fun _ => plus 1) rfl rfl ⟨6, rfl⟩ ⟨0, _, rfl, 6, rfl, rfl⟩ ?_ ?_
+    · rintro b outs ⟨rfl, x, -, rfl⟩
+      exact ⟨5, [6], rfl, rfl⟩
+    · rintro b outs t xs ⟨rfl, x, -, rfl⟩ target
+      cases target
+      exact .ret rfl rfl
+  returns := ⟨_, .invoke (sem := fun _ => plus 1) (b := 0) rfl rfl ⟨6, rfl⟩ ⟨rfl, 6, rfl, rfl⟩ rfl rfl (.ret rfl rfl)⟩
+  binds := by
+    intro rets back
+    obtain rfl := g_returns back
+    rfl
+
+/-- The replayed call of `refused` returns on the machine, but it can never count: the callee has no
+Sierra return. -/
+theorem refused_not_ends {H : RunContext} {xs : List Nat} :
+    ¬ CallCounted.Ends refused.stmt H (at_ 4 [5]) xs [[6]] := by
+  rintro ⟨-, ⟨rets, back⟩, -⟩
+  exact refused_claim.2.2.2.2 H rets back
+
+/-- **A call that satisfies the weaker claim and never returns cannot count.** `endless_valid` and
+`endless_noWindow` give the weaker claim for it. -/
+theorem endless_not_ends {two : Bool} {H : RunContext} {j : Nat} {xs : List Nat}
+    {vals : List Sierra.Value} (hj : Entry two j) :
+    ¬ CallCounted.Ends (endless two).stmt H (at_ j []) xs vals := by
+  rintro ⟨-, ⟨rets, back⟩, -⟩
+  exact (endless_diverges hj).1 rets back
 
 end HairyCairoChecker.V1.CallControls

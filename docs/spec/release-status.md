@@ -1,19 +1,17 @@
 # Release gate status on Cairo 2.22.0
 
-Measured on 2026-12-22 at commit f6a51feb of the integration branch, after it
-merged the ownership, typing, operation and target branches. `make conform` and
-`make assurance-coverage` passed with this checker. **The complete `make check`
+Measured on 2026-12-23 on the integration branch, with the checker below. It
+counts the direct calls that are proved to return. `make assurance-coverage` and
+`make contract-qualification` passed with this checker. **The complete `make check`
 has not yet passed on the merged branch**, so read these counts as provisional.
-A later change to the choice of result layout (`AutomaticOutcome.layout`) changed the
-checker, and the coverage report has not been regenerated since.
 Later commits that change the checker, the compiler or the corpus make this page
 stale. The gate fails in every view below. The release criterion is the default
 view, which assumes nothing.
 
 - Coverage: `build/conform/metered-coverage.json`, sha256
-  `94b6a03e18b52fc2b677674dff7033b1297e88d5cd1ef17b1b9345f27c93c209`
+  `28f4ad04a857a0d5835a6b37ddd22f8220e21c6ecc6a5fb356b332ffbdcf1976`
 - Checker: `checker/.lake/build/bin/hc-check`, sha256
-  `a3ee68034eb9af68ccd3d14fabdb1b4c002d8b8098adc463fb2275979ce1011f`
+  `3d73a6b79a7fc55c09d1eb3221135286b152e86acdf2a9d0202fd2acfdb11c78`
 - Contract report: `build/conform/contract-qualification.json`, no failed run
 - Corpus: 100 programs on two routes (reference, native), 200 routes
 
@@ -45,11 +43,16 @@ of one program or route and can list many statements.
 | range_check | 144 | 30 | 144 | 144 | 144 | 2 | 2 |
 | runtime_return | 34 | 34 | 34 | 34 | 34 | 0 | 0 |
 | runtime_table | 8 | 8 | 8 | 8 | 8 | 0 | 0 |
-| uncovered invocations | 176 | 176 | 176 | 176 | 176 | 176 | 176 |
+| uncovered invocations | 122 | 122 | 122 | 122 | 122 | 122 | 122 |
 | whole-program semantic typing | 122 | 122 | 122 | 122 | 122 | 122 | 122 |
 | word settlement | 8 | 8 | 8 | 8 | 8 | 8 | 8 |
-| **Open lines** | **1156** | **1042** | **995** | **902** | **1104** | **588** | **561** |
+| **Open lines** | **1102** | **988** | **941** | **848** | **1050** | **534** | **507** |
+| Closed for honest runs only | 0 | 0 | 161 | 254 | 0 | 254 | 254 |
 | **Clean routes of 200** | 24 | 24 | 24 | 24 | 24 | 24 | 24 |
+
+The row *Closed for honest runs only* counts lines that are not in the total above
+it. The gate prints each of them. No proof makes a prover follow the contracts that
+close them.
 
 What each view means:
 
@@ -65,7 +68,7 @@ What each view means:
 - **All production contracts.** `--assume-all` selects the same 18 ids and
   gives the same lines. It never enables typed-family, `host.cheatcode` (test
   only) or a requirement on the caller: `host.returned_block`, `alloc.entry`
-  and `arena.validated`. Naming all three as well leaves 548 lines.
+  and `arena.validated`. Naming all three as well leaves 494 lines.
 - **typed-family.** A separate opt-in to a weaker typing contract. It closes
   27 typing lines.
 
@@ -80,6 +83,19 @@ range segment check does not accept on either route.
 With every production contract, 66 `array ownership` lines stay open: 22 in
 the 11 programs that fail the append check and 44 in other programs. The 14
 `external_dictionary` lines have no contract.
+
+## Direct calls
+
+| Direct calls, both routes | Calls | Program routes |
+|---|---:|---:|
+| Covered by a paired source proof | 82 | 20 |
+| Counted, because the callee is proved to return | 504 | 54 |
+| Open | 1,394 | 122 |
+
+The counted calls close 54 lines in every view, by default and without a contract.
+A counted call has a proved Sierra execution. No machine run is constructed, and
+the program's missing paired source proof stays open, so no route became clean.
+See [What a direct call means](call-sites.md#calls-that-count).
 
 ## Baseline a7f40aea
 
@@ -136,7 +152,9 @@ here. None rose because a proof was lost.
   of which 993 are `function_call`.
 - **`whole-program semantic typing`, 142 to 122.** Loops, recursion and wider
   result types.
-- **Default, 1,283 to 1,156.** Besides those two, `sint_ops` lost all five of its lines, on both
+- **`uncovered invocations`, 178 to 122.** 54 of these lines closed because their
+  only uncovered operations were direct calls that are now counted.
+- **Default, 1,283 to 1,102.** Besides those three, `sint_ops` lost all five of its lines, on both
   routes, to a source proof for every input. The three rises above offset part
   of that. It accounts for the two new clean routes.
 - **`range_check` with every contract, 70 to 2 lines, 590 to 2 statements.**

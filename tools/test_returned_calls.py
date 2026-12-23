@@ -17,8 +17,10 @@ V = "2.22.0"
 PAIRS = [[1, 0], [3, 0]]
 
 
-def report(rows, pairs, typing=None, unresolved=()):
-    return dict(rows=rows, returned_calls=calls.field(pairs, typing, unresolved))
+def report(rows, pairs, typing=None, unresolved=(), counted=False):
+    proved = [p for p in pairs if p[0] not in unresolved] if typing else []
+    return dict(rows=rows, returned_calls=calls.field(pairs, typing, unresolved),
+                counted_calls=calls.counted_field(proved if counted else [], typing))
 
 
 def call_rows(*others):
@@ -69,6 +71,48 @@ class Field(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "missing returned call evidence"):
             calls.inspect(dict(rows=call_rows()), PAIRS)
 
+    def test_counted_field(self):
+        """Only listed calls under a typing policy count, and no key of the field can differ."""
+        for typing in calls.TYPING:
+            for unresolved, proved in ((), [1, 3]), ((3,), [1]):
+                good = report(call_rows(), PAIRS, typing, unresolved, counted=True)
+                calls.inspect(good, PAIRS)
+                self.assertEqual(calls.counted(good), proved)
+                self.assertEqual(calls.uncovered(good), {calls.CALL: 1} if unresolved else {})
+        # A checker that proves fewer calls is honest. The rest stays open.
+        some = report(call_rows(), PAIRS, "unique-raw")
+        some["counted_calls"] = calls.counted_field(PAIRS[1:], "unique-raw")
+        calls.inspect(some, PAIRS)
+        self.assertEqual((calls.counted(some), calls.uncovered(some)), ([3], {calls.CALL: 1}))
+        off = report(call_rows(), PAIRS)
+        calls.inspect(off, PAIRS)
+        self.assertEqual(calls.counted(off), [])
+        with self.assertRaisesRegex(ValueError, "only under a typing policy"):
+            calls.counted_field(PAIRS)
+        good = report(call_rows(), PAIRS, "exact-family", counted=True)
+        for key, value in [
+                ("claim", calls.CLAIM), ("claim", "hc-call/terminating/v2"), ("status", calls.OPEN), ("status", "proved"),
+                ("sites", [[1, 0], [3, 2]]), ("sites", [[3, 0], [1, 0]]), ("sites", [[1, 0], [1, 0]]),
+                ("sites", [[0, 0]]), ("sites", [[True, 0]]), ("sites", None), ("typing", "unique-raw"), ("typing", None),
+                ("typing", "safe-typed-returns"), ("theorem", calls.THEOREM), ("theorem", None),
+                ("reached_theorem", calls.TYPED_THEOREM), ("machine_theorem", None), ("premises", []),
+                ("premises", calls.COUNTED_PREMISES[1:]), ("machine_premises", calls.PREMISES[1:]), ("termination", True),
+                ("termination", None), ("machine_existence", True), ("machine_existence", 0),
+                ("source_preservation", True), ("production", True)]:
+            with self.subTest(key=key, value=value), self.assertRaises(ValueError):
+                calls.inspect(dict(good, counted_calls=dict(good["counted_calls"], **{key: value})), PAIRS)
+        for key in good["counted_calls"]:
+            with self.subTest(missing=key), self.assertRaises(ValueError):
+                calls.inspect(dict(good, counted_calls={
+                    k: v for k, v in good["counted_calls"].items() if k != key}), PAIRS)
+        # An untyped report cannot borrow the field of a typed one, in whole or only its sites.
+        for forged in (good["counted_calls"], dict(off["counted_calls"], sites=PAIRS),
+                       dict(good["counted_calls"], typing=None)):
+            with self.subTest(forged=forged["status"]), self.assertRaises(ValueError):
+                calls.inspect(dict(off, counted_calls=forged), PAIRS)
+        with self.assertRaisesRegex(ValueError, "missing counted call evidence"):
+            calls.inspect({k: v for k, v in good.items() if k != "counted_calls"}, PAIRS)
+
     def test_a_call_never_becomes_a_covered_operation(self):
         for claim in (calls.CLAIM, "hc-math/call/v1"):
             bad = report(call_rows(), PAIRS)
@@ -88,6 +132,12 @@ class Field(unittest.TestCase):
                                ("unique-raw", dict(refused, returns="unique-raw"))]:
             with self.subTest(typing=typing), self.assertRaisesRegex(ValueError, "semantic receipt"):
                 calls.check_typing(report(call_rows(), PAIRS, typing), result)
+        # Each field is compared on its own.
+        for key in ("returned_calls", "counted_calls"):
+            bad = report(call_rows(), PAIRS, "exact-family", counted=True)
+            bad[key] = dict(bad[key], typing="unique-raw")
+            with self.subTest(key=key), self.assertRaisesRegex(ValueError, "semantic receipt"):
+                calls.check_typing(bad, accepted)
 
 
 class View(unittest.TestCase):
@@ -117,6 +167,17 @@ class View(unittest.TestCase):
         data = coverage(only=report(call_rows(), PAIRS))
         view = calls.view(data, lines("only", 2, 1)[1:])[V]
         self.assertEqual((view["rows"]["clean"], view["rows"]["clean_in_view"], view["open"]), (0, 2, []))
+
+    def test_counted_calls_are_not_in_the_view(self):
+        """The gate has no line for them, so the view must neither expect nor close one."""
+        data = coverage(only=report(call_rows(), PAIRS, "unique-raw", counted=True),
+                        mixed=report(call_rows("blake"), PAIRS, "unique-raw", (3,), counted=True))
+        issues = [lines("only", 0, 0)[0], *lines("mixed", 2, 2)]
+        view = calls.view(data, issues)[V]
+        self.assertEqual((view["closed"], view["reduced"], view["sites"]), ([], [], {}))
+        self.assertEqual(view["open"], issues)
+        with self.assertRaisesRegex(ValueError, "differ from the gate"):
+            calls.view(data, lines("only", 2, 1))
 
     def test_detached_lines(self):
         data = coverage(only=report(call_rows(), PAIRS))
@@ -179,9 +240,9 @@ class Gate(unittest.TestCase):
                      proof_scopes={}, sierra_sha256=gate.auto.sha256(raw).hexdigest(),
                      **{k + "_sha256": "a" * 64 for k in ("casm", "certificate", "meta", "costs")})
         auto, off = gate.auto, dict(verified=False)
-        good = dict(format="hc-check/operation-coverage/v4", upstream="cairo-lang-" + V, production=False,
+        good = dict(format="hc-check/operation-coverage/v5", upstream="cairo-lang-" + V, production=False,
                     scope="standalone-specializations", statements=3, backend=proof, every_invocation=False,
-                    obligations=[], rows=[None, [7, calls.CALL, None], None], returned_calls=calls.field([[1, 0]]),
+                    obligations=[], rows=[None, [7, calls.CALL, None], None], **calls.fields([[1, 0]]),
                     gas_composition=dict(status="open", reason="OBL-GAS-COMPOSE: test"),
                     range_segment=dict(auto.RANGE_SEGMENT, discharged=False, open_obligations=[],
                                        runtime_return=dict(auto.RANGE_RETURN, required=False)),
