@@ -2,7 +2,7 @@ cabal-version: 3.0
 name:          hc-sierra
 version:       0.0.0
 synopsis:      Sierra programs and an independent reader for the textual Sierra format.
-license:       Apache-2.0
+license:       MIT
 build-type:    Simple
 
 common warnings

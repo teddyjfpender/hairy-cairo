@@ -2,7 +2,7 @@ cabal-version: 3.0
 name:          hc-front
 version:       0.0.0
 synopsis:      Cairo front end: syntax, semantics, lowering to Sierra (docs/spec/15-front-end.md).
-license:       Apache-2.0
+license:       MIT
 build-type:    Simple
 
 common warnings

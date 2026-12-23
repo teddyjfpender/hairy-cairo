@@ -118,9 +118,8 @@ a second word. `HairyCairoSpec.Casm.Encoding` states this layout and proves
 
 ## 1.6 Reference Lean work (read-only)
 
-`/Users/theodorepender/code/starknet/cairo-vm-lean` and
-`/Users/theodorepender/code/protocol/cairo-vm-lean` are Apache-2.0 (their `LICENSE`
-files), pinned to Lean `v4.23.0-rc2`, and model the Cairo VM against cairo-vm 3.2.0.
+The [cairo-vm-lean](https://github.com/starknet-innovation/cairo-vm-lean) repositories are Apache-2.0
+(their `LICENSE` files), pinned to Lean `v4.23.0-rc2`, and model the Cairo VM against cairo-vm 3.2.0.
 We may reuse ideas freely. Copying code requires keeping their notices and recording
 the origin in `THIRD_PARTY.md`; prefer re-deriving small definitions so `spec/` stays on
 core Lean (ADR 0005).

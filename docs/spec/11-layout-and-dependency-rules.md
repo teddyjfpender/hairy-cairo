@@ -8,7 +8,7 @@ that is not listed (ignored build output: `build/`, `.lake/`, `target/`, `dist-n
 
 ```
 hairy-cairo/
-  README.md  SPEC.md  REQUIREMENTS.md  Makefile  .gitignore
+  README.md  LICENSE  LICENSES/  THIRD_PARTY.md  SPEC.md  REQUIREMENTS.md  Makefile  .gitignore
   docs/
     spec/       00-overview … 15-front-end (numbered, kebab-case, one chapter per file)
     adr/        NNNN-kebab-title.md, README.md index, 0000-template.md

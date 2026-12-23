@@ -2,7 +2,7 @@ cabal-version: 3.0
 name:          hc-cert
 version:       0.0.0
 synopsis:      Certificate emission in the format hc-check validates.
-license:       Apache-2.0
+license:       MIT
 build-type:    Simple
 
 common warnings

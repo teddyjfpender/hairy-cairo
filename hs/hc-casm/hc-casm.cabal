@@ -2,7 +2,7 @@ cabal-version: 3.0
 name:          hc-casm
 version:       0.0.0
 synopsis:      CASM instructions and their encoding (mirrors spec/HairyCairoSpec/Casm).
-license:       Apache-2.0
+license:       MIT
 build-type:    Simple
 
 common warnings
