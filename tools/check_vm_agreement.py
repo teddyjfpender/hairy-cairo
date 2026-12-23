@@ -3,8 +3,9 @@
 The two projects use different Lean releases, and cairo-vm-lean needs Mathlib. This script compiles the
 unchanged sources of `Casm` and `Air.Step` with the external toolchain, next to the digest-pinned
 sources of the other model and the unchanged bridge cairo_vm_lean.lean, and then the proofs in
-tools/vm_agreement. Nothing is transcribed. Every output goes to a temporary directory. Mutants of our
-sources must break the proofs.
+tools/vm_agreement. Both models are compiled from their own files. The proofs refer to cairo-vm-lean
+by import and contain no copy of its definitions. Every output goes to a temporary directory. Mutants
+of our sources must break the proofs.
 """
 
 import argparse

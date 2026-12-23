@@ -76,6 +76,12 @@ theorem stone {mem : Casm.Memory} {s t : Casm.Registers} (i : Casm.Instruction) 
 def OnlyCasm (xs : List (Address × Value)) (r : CairoVM.Registers) (t : Casm.Registers) : Prop :=
   (∃ m : Store, m.read = cells xs) ∧ Casm.Step (flat xs) (regs β r) t ∧ Refuses (cells xs) r
 
+theorem only_casm {xs : List (Address × Value)} {r : CairoVM.Registers} {t : Casm.Registers}
+    {e : CairoVM.StepError} (stored : ∀ p ∈ xs, p.1.Valid64 ∧ p.2.Valid64 ∧ xs.lookup p.1 = some p.2)
+    (step : Casm.Step (flat xs) (regs β r) t) (stuck : FailsOn xs r e) (known : ∀ a, e ≠ .missingCell a) :
+    OnlyCasm xs r t :=
+  ⟨store_of xs stored, step, refuses (store_of xs stored) stuck known⟩
+
 /-- `[ap] = [fp - 1]`, the base of the examples. -/
 def assign : Casm.Instruction where
   off0 := .ofInt 0
@@ -94,11 +100,11 @@ def assign : Casm.Instruction where
 
 /-- `[ap] = [fp - 1]; ap++` on a pointer. The control for this file: both have the step, with the same
 registers. -/
-theorem agreed : viewStep (cells [code 0 (encode { assign with apUpdate := .add1 }), stack 4 (ptr 2 3),
-      stack 5 (ptr 2 3)]) here = .ok ⟨⟨0, 1⟩, 6, 5⟩ ∧
+theorem agreed : StepsOn [code 0 (encode { assign with apUpdate := .add1 }), stack 4 (ptr 2 3),
+      stack 5 (ptr 2 3)] here ⟨⟨0, 1⟩, 6, 5⟩ ∧
     Casm.Step (flat [code 0 (encode { assign with apUpdate := .add1 }), stack 4 (ptr 2 3),
       stack 5 (ptr 2 3)]) (regs β here) (regs β ⟨⟨0, 1⟩, 6, 5⟩) :=
-  ⟨rfl, stone { assign with apUpdate := .add1 } 24 24 24 16 15 15 (by decide) (by decide) (by decide)⟩
+  ⟨by eval_step, stone { assign with apUpdate := .add1 } 24 24 24 16 15 15 (by decide) (by decide) (by decide)⟩
 
 /-! ## Values have a type in cairo-vm-lean -/
 
@@ -107,70 +113,79 @@ theorem felt_pointer : OnlyCasm
     [code 0 (encode { assign with op1Addr := .op0, off2 := .ofInt 0 }), stack 4 (felt 12), stack 1 (felt 7),
       stack 5 (felt 7)]
     here ⟨2, 16, 16⟩ :=
-  ⟨store_of _ (by decide), stone { assign with op1Addr := .op0, off2 := .ofInt 0 } 7 12 7 16 15 12
-    (by decide) (by decide) (by decide), refuses (e := .invalidOperand) rfl nofun⟩
+  only_casm (e := .invalidOperand) (by decide)
+    (stone { assign with op1Addr := .op0, off2 := .ofInt 0 } 7 12 7 16 15 12
+      (by decide) (by decide) (by decide)) (by eval_step) nofun
 
 /-- `jmp abs [fp - 1]` to a number. -/
 theorem felt_jump : OnlyCasm
     [code 0 (encode { assign with opcode := .nop, pcUpdate := .jump }), stack 4 (felt 3),
       stack 5 (felt 0)]
     here ⟨3, 16, 16⟩ :=
-  ⟨store_of _ (by decide), stone { assign with opcode := .nop, pcUpdate := .jump } 0 3 3 16 15 15
-    (by decide) (by decide) (by decide), refuses (e := .invalidOperand) rfl nofun⟩
+  only_casm (e := .invalidOperand) (by decide)
+    (stone { assign with opcode := .nop, pcUpdate := .jump } 0 3 3 16 15 15
+      (by decide) (by decide) (by decide)) (by eval_step) nofun
 
 /-- `jmp rel [fp - 1]` by an address. Conditional jumps and `ap +=` have the same rule. -/
 theorem pointer_offset : OnlyCasm
     [code 0 (encode { assign with opcode := .nop, pcUpdate := .jumpRel }), stack 4 (ptr 0 3),
       stack 5 (felt 0)]
     here ⟨5, 16, 16⟩ :=
-  ⟨store_of _ (by decide), stone { assign with opcode := .nop, pcUpdate := .jumpRel } 0 4 4 16 15 15
-    (by decide) (by decide) (by decide), refuses (e := .invalidOperand) rfl nofun⟩
+  only_casm (e := .invalidOperand) (by decide)
+    (stone { assign with opcode := .nop, pcUpdate := .jumpRel } 0 4 4 16 15 15
+      (by decide) (by decide) (by decide)) (by eval_step) nofun
 
 /-- `jmp rel [fp - 1] if [ap] != 0` by an address. -/
 theorem pointer_branch : OnlyCasm
     [code 0 (encode { assign with opcode := .nop, res := .unconstrained, pcUpdate := .jnz }),
       stack 4 (ptr 0 3), stack 5 (felt 1)]
     here ⟨5, 16, 16⟩ :=
-  ⟨store_of _ (by decide), stone { assign with opcode := .nop, res := .unconstrained, pcUpdate := .jnz } 1 4 4 16 15 15
-    (by decide) (by decide) (by decide), refuses (e := .invalidOperand) rfl nofun⟩
+  only_casm (e := .invalidOperand) (by decide)
+    (stone { assign with opcode := .nop, res := .unconstrained, pcUpdate := .jnz } 1 4 4 16 15 15
+      (by decide) (by decide) (by decide)) (by eval_step) nofun
 
 /-- `ap += [fp - 1]` by an address. -/
 theorem pointer_advance : OnlyCasm
     [code 0 (encode { assign with opcode := .nop, apUpdate := .add }), stack 4 (ptr 0 3),
       stack 5 (felt 0)]
     here ⟨2, 20, 16⟩ :=
-  ⟨store_of _ (by decide), stone { assign with opcode := .nop, apUpdate := .add } 0 4 4 16 15 15
-    (by decide) (by decide) (by decide), refuses (e := .invalidOperand) rfl nofun⟩
+  only_casm (e := .invalidOperand) (by decide)
+    (stone { assign with opcode := .nop, apUpdate := .add } 0 4 4 16 15 15
+      (by decide) (by decide) (by decide)) (by eval_step) nofun
 
 /-- `[ap] = [fp - 1] + [fp - 2]` with two addresses. -/
 theorem pointer_sum : OnlyCasm
     [code 0 (encode { assign with res := .add, off2 := .ofInt (-2) }), stack 4 (ptr 0 3),
       stack 3 (ptr 0 4), stack 5 (felt 9)]
     here ⟨2, 16, 16⟩ :=
-  ⟨store_of _ (by decide), stone { assign with res := .add, off2 := .ofInt (-2) } 9 4 5 16 15 14
-    (by decide) (by decide) (by decide), refuses (e := .invalidOperand) rfl nofun⟩
+  only_casm (e := .invalidOperand) (by decide)
+    (stone { assign with res := .add, off2 := .ofInt (-2) } 9 4 5 16 15 14
+      (by decide) (by decide) (by decide)) (by eval_step) nofun
 
 /-- The product of an address and a number. -/
 theorem pointer_product : OnlyCasm
     [code 0 (encode { assign with res := .mul, off2 := .ofInt (-2) }), stack 4 (ptr 0 3),
       stack 3 (felt 5), stack 5 (felt 20)]
     here ⟨2, 16, 16⟩ :=
-  ⟨store_of _ (by decide), stone { assign with res := .mul, off2 := .ofInt (-2) } 20 4 5 16 15 14
-    (by decide) (by decide) (by decide), refuses (e := .invalidOperand) rfl nofun⟩
+  only_casm (e := .invalidOperand) (by decide)
+    (stone { assign with res := .mul, off2 := .ofInt (-2) } 20 4 5 16 15 14
+      (by decide) (by decide) (by decide)) (by eval_step) nofun
 
 /-- `[ap] = [fp - 1]`, where one side is an address and the other its flat number. -/
 theorem equal_number : OnlyCasm
     [code 0 (encode assign), stack 4 (ptr 2 0), stack 5 (felt 21)]
     here ⟨2, 16, 16⟩ :=
-  ⟨store_of _ (by decide), stone assign 21 21 21 16 15 15
-    (by decide) (by decide) (by decide), refuses (e := .assertionFailed) rfl nofun⟩
+  only_casm (e := .assertionFailed) (by decide)
+    (stone assign 21 21 21 16 15 15
+      (by decide) (by decide) (by decide)) (by eval_step) nofun
 
 /-- The end of one segment and the start of the next have the same flat address. -/
 theorem equal_end : OnlyCasm
     [code 0 (encode assign), stack 4 (ptr 2 0), stack 5 (ptr 1 10)]
     here ⟨2, 16, 16⟩ :=
-  ⟨store_of _ (by decide), stone assign 21 21 21 16 15 15
-    (by decide) (by decide) (by decide), refuses (e := .assertionFailed) rfl nofun⟩
+  only_casm (e := .assertionFailed) (by decide)
+    (stone assign 21 21 21 16 15 15
+      (by decide) (by decide) (by decide)) (by eval_step) nofun
 
 /-- `call rel 5`. -/
 def callRel : Casm.Instruction where
@@ -190,8 +205,9 @@ def callRel : Casm.Instruction where
 theorem call_numbers : OnlyCasm
     [code 0 (encode callRel), code 1 5, stack 5 (felt 16), stack 6 (felt 3)]
     here ⟨6, 18, 18⟩ :=
-  ⟨store_of _ (by decide), stone callRel 16 3 5 16 17 2
-    (by decide) (by decide) (by decide), refuses (e := .assertionFailed) rfl nofun⟩
+  only_casm (e := .assertionFailed) (by decide)
+    (stone callRel 16 3 5 16 17 2
+      (by decide) (by decide) (by decide)) (by eval_step) nofun
 
 /-! ## Words and widths -/
 
@@ -200,16 +216,18 @@ theorem immediate_offset : OnlyCasm
     [code 0 (encode { assign with op1Addr := .imm, off2 := .ofInt 2 }), code 2 7,
       stack 4 (felt 0), stack 5 (felt 7)]
     here ⟨3, 16, 16⟩ :=
-  ⟨store_of _ (by decide), stone { assign with op1Addr := .imm, off2 := .ofInt 2 } 7 0 7 16 15 3
-    (by decide) (by decide) (by decide), refuses (e := .invalidOperand) rfl nofun⟩
+  only_casm (e := .invalidOperand) (by decide)
+    (stone { assign with op1Addr := .imm, off2 := .ofInt 2 } 7 0 7 16 15 3
+      (by decide) (by decide) (by decide)) (by eval_step) nofun
 
 /-- A `call` that saves its two words in the other order (`Strict.call`). -/
 theorem loose_call : OnlyCasm
     [code 0 (encode { callRel with off0 := .ofInt 1, off1 := .ofInt 0 }), code 1 5,
       stack 5 (ptr 0 2), stack 6 (ptr 1 5)]
     here ⟨6, 18, 18⟩ :=
-  ⟨store_of _ (by decide), stone { callRel with off0 := .ofInt 1, off1 := .ofInt 0 } 16 3 5 17 16 2
-    (by decide) (by decide) (by decide), refuses (e := (.invalidInstruction (encode { callRel with off0 := .ofInt 1, off1 := .ofInt 0 }))) rfl nofun⟩
+  only_casm (e := .invalidInstruction (encode { callRel with off0 := .ofInt 1, off1 := .ofInt 0 })) (by decide)
+    (stone { callRel with off0 := .ofInt 1, off1 := .ofInt 0 } 16 3 5 17 16 2
+      (by decide) (by decide) (by decide)) (by eval_step) nofun
 
 /-- `ret`. -/
 def ret : Casm.Instruction :=
@@ -220,16 +238,18 @@ theorem loose_ret : OnlyCasm
     [code 0 (encode { ret with off0 := .ofInt (-3) }), stack 2 (ptr 1 3),
       stack 4 (ptr 0 7)]
     here ⟨8, 16, 14⟩ :=
-  ⟨store_of _ (by decide), stone { ret with off0 := .ofInt (-3) } 14 8 8 13 15 15
-    (by decide) (by decide) (by decide), refuses (e := (.invalidInstruction (encode { ret with off0 := .ofInt (-3) }))) rfl nofun⟩
+  only_casm (e := .invalidInstruction (encode { ret with off0 := .ofInt (-3) })) (by decide)
+    (stone { ret with off0 := .ofInt (-3) } 14 8 8 13 15 15
+      (by decide) (by decide) (by decide)) (by eval_step) nofun
 
 /-- `ap` is a natural number here and a 64-bit offset there. -/
 theorem wide_ap : OnlyCasm
     [code 0 (encode { assign with dstRegister := .fp, apUpdate := .add1 }),
       stack 4 (felt 7), stack 5 (felt 7)]
     ⟨⟨0, 0⟩, 2 ^ 64 - 1, 5⟩ ⟨2, 2 ^ 64 + 11, 16⟩ :=
-  ⟨store_of _ (by decide), stone { assign with dstRegister := .fp, apUpdate := .add1 } 7 7 7 16 15 15
-    (by decide) (by decide) (by decide), refuses (e := .invalidAddress) rfl nofun⟩
+  only_casm (e := .invalidAddress) (by decide)
+    (stone { assign with dstRegister := .fp, apUpdate := .add1 } 7 7 7 16 15 15
+      (by decide) (by decide) (by decide)) (by eval_step) nofun
 
 /-! ## The one difference in the other direction
 
@@ -239,24 +259,24 @@ mode is such a step. The upstream refinement excludes it with `ReturnFrame`. -/
 
 /-- Both models step, to a different `fp`, and `Casm.Step` has no other step. -/
 def OtherFrame (xs : List (Address × Value)) (t : CairoVM.Registers) (u : Casm.Registers) : Prop :=
-  (∃ m : Store, m.read = cells xs) ∧ viewStep (cells xs) here = .ok t ∧
+  (∃ m : Store, m.read = cells xs) ∧ StepsOn xs here t ∧
     Casm.Step (flat xs) (regs β here) u ∧ ¬ Casm.Step (flat xs) (regs β here) (regs β t)
 
 theorem other_frame {xs : List (Address × Value)} {t : CairoVM.Registers} {u : Casm.Registers}
     (stored : ∀ p ∈ xs, p.1.Valid64 ∧ p.2.Valid64 ∧ xs.lookup p.1 = some p.2)
-    (there : viewStep (cells xs) here = .ok t) (step : Casm.Step (flat xs) (regs β here) u)
+    (there : StepsOn xs here t) (step : Casm.Step (flat xs) (regs β here) u)
     (ne : regs β t ≠ u) : OtherFrame xs t u :=
   ⟨store_of xs stored, there, step, fun same => ne (same.det step)⟩
 
 /-- The saved `fp` is an address in segment 2, as in the entry frame. -/
 theorem foreign_frame : OtherFrame [code 0 (encode ret), stack 3 (ptr 2 0), stack 4 (ptr 0 7)]
     ⟨⟨0, 7⟩, 5, 0⟩ ⟨8, 16, 21⟩ :=
-  other_frame (by decide) rfl (stone ret 21 8 8 14 15 15 (by decide) (by decide) (by decide)) (by decide)
+  other_frame (by decide) (by eval_step) (stone ret 21 8 8 14 15 15 (by decide) (by decide) (by decide)) (by decide)
 
 /-- The saved `fp` is a number. -/
 theorem number_frame : OtherFrame [code 0 (encode ret), stack 3 (felt 4), stack 4 (ptr 0 7)]
     ⟨⟨0, 7⟩, 5, 4⟩ ⟨8, 16, 4⟩ :=
-  other_frame (by decide) rfl (stone ret 4 8 8 14 15 15 (by decide) (by decide) (by decide)) (by decide)
+  other_frame (by decide) (by eval_step) (stone ret 4 8 8 14 15 15 (by decide) (by decide) (by decide)) (by decide)
 
 /-! ## Memory and profiles -/
 

@@ -37,23 +37,9 @@ theorem add_eq (a b : Packed.Q) : element (a.add b) = (element a).add (element b
 
 theorem mul_eq (p q : Packed.Q) :
     element (p.mul q) = CairoVM.Execution.QM31.product (element p) (element q) := by
-  obtain ⟨⟨a, b⟩, ⟨c, d⟩⟩ := p
-  obtain ⟨⟨e, f⟩, ⟨g, h⟩⟩ := q
-  have h1 : ∀ a b c d e f g h : CairoVM.Execution.QM31.M31, a * e - b * f +
-      ((c * g - d * h) + (c * g - d * h) - (c * h + d * g)) =
-        a * e - b * f + 2 * (c * g - d * h) - (c * h + d * g) := by intros; ring
-  have h2 : ∀ a b c d e f g h : CairoVM.Execution.QM31.M31, a * f + b * e +
-      ((c * h + d * g) + (c * h + d * g) + (c * g - d * h)) =
-        a * f + b * e + (c * g - d * h) + 2 * (c * h + d * g) := by intros; ring
-  have h3 : ∀ a b c d e f g h : CairoVM.Execution.QM31.M31, a * g - b * h + (c * e - d * f) =
-      a * g - b * h + c * e - d * f := by intros; ring
-  have h4 : ∀ a b c d e f g h : CairoVM.Execution.QM31.M31, a * h + b * g + (c * f + d * e) =
-      a * h + b * g + c * f + d * e := by intros; ring
-  apply CairoVM.Execution.QM31.Element.ext <;> apply CairoVM.Execution.QM31.Complex.ext
-  · exact h1 a b c d e f g h
-  · exact h2 a b c d e f g h
-  · exact h3 a b c d e f g h
-  · exact h4 a b c d e f g h
+  apply CairoVM.Execution.QM31.Element.ext <;> apply CairoVM.Execution.QM31.Complex.ext <;>
+    simp only [element, pair, Packed.Q.mul, Packed.C.mul, Packed.C.add, Packed.C.twist,
+      CairoVM.Execution.QM31.product] <;> ring
 
 /-- **A packed operation holds in both models or in neither.** -/
 theorem packed_iff (x y z : HairyCairoSpec.Felt) (d : CairoVM.Value) :

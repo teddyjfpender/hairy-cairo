@@ -48,8 +48,8 @@ theorem bits_word (i : Instruction) : bits (word i) = i := rfl
 /-- The same number. -/
 theorem toNat_eq (w : Air.Word) : (bits w).toNat = w.toNat := by
   have flags : (bits w).flags.toNat = w.flags := by
-    simp only [Instruction.flags, bits, BitVec.ofBoolListLE, BitVec.toNat_concat,
-      show (0#0).toNat = 0 from rfl, Air.Word.flags]
+    unfold Instruction.flags Air.Word.flags
+    simp [bits, BitVec.ofBoolListLE]
     omega
   simp only [Instruction.toNat, flags, Air.Word.toNat]
   rfl

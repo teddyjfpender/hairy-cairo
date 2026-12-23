@@ -88,41 +88,43 @@ theorem hint_free {cpu builtin : CairoVM.CpuTransition Store} {p : CairoVM.Execu
 /-! ## Start and end -/
 
 /-- The entry stack of a run in execution mode: one pointer for each builtin, the saved `fp` and the
-return address. -/
+return address. The registers point behind it. -/
 theorem entry_stack (q : Plan) (mode : q.config.mode = .execution) :
-    q.stack = q.builtinStack ++ [.relocatable ⟨2 + q.instances.length, 0⟩, .relocatable q.endPC] ∧
-      q.registers = ⟨⟨0, q.entry⟩, q.program.declared.length + 2, q.program.declared.length + 2⟩ := by
-  have eq : q.stack = q.builtinStack ++ [.relocatable ⟨2 + q.instances.length, 0⟩, .relocatable q.endPC] := by
-    unfold Plan.stack; rw [mode]
-  refine ⟨eq, ?_⟩
-  unfold Plan.registers
-  rw [mode, eq]
-  simp [Plan.builtinStack]
+    let n := q.program.declared.length
+    q.stack.take n = q.builtinStack ∧ q.stack[n]? = some (.relocatable ⟨2 + q.instances.length, 0⟩) ∧
+      q.stack[n + 1]? = some (.relocatable q.endPC) ∧ q.stack.length = n + 2 ∧
+      q.registers = ⟨⟨0, q.entry⟩, n + 2, n + 2⟩ := by
+  have len : q.builtinStack.length = q.program.declared.length := by simp [Plan.builtinStack]
+  simp [Plan.registers, Plan.stack, mode, ← len]
 
 /-- **No arguments.** Every entry cell is an address or zero. A word of an invocation, as in
 `EndToEnd.Arg.word`, has no place. -/
 theorem no_arguments (q : Plan) (mode : q.config.mode = .execution) :
     ∀ v ∈ q.stack, v = .felt 0 ∨ ∃ a, v = .relocatable a := by
-  rw [(entry_stack q mode).1]
+  obtain ⟨builtins, saved, back, len, -⟩ := entry_stack q mode
   intro v h
-  rcases List.mem_append.mp h with h | h
-  · obtain ⟨n, -, rfl⟩ := List.mem_map.mp h
+  obtain ⟨i, lt, rfl⟩ := List.getElem_of_mem h
+  have at_i := List.getElem?_eq_getElem lt
+  rcases Nat.lt_trichotomy i q.program.declared.length with below | rfl | above
+  · have mem : q.stack[i] ∈ q.builtinStack := by
+      rw [← builtins]
+      exact List.mem_take_iff_getElem.mpr ⟨i, by omega, rfl⟩
+    obtain ⟨n, -, eq⟩ := List.mem_map.mp mem
+    rw [← eq]
     cases q.baseFor n with
     | none => exact .inl rfl
     | some seg => exact .inr ⟨_, rfl⟩
-  · simp only [List.mem_cons, List.not_mem_nil, or_false] at h
-    rcases h with rfl | rfl <;> exact .inr ⟨_, rfl⟩
+  · exact .inr ⟨_, Option.some.inj (at_i.symm.trans saved)⟩
+  · obtain rfl : i = q.program.declared.length + 1 := by omega
+    exact .inr ⟨_, Option.some.inj (at_i.symm.trans back)⟩
 
 /-- **The last `ret` always differs.** The saved `fp` of the entry frame is not in the execution segment,
 so `Differences.foreign_frame` describes the last step of every run in execution mode. -/
 theorem entry_frame_foreign (q : Plan) (mode : q.config.mode = .execution) :
     ∃ a : Address, q.stack[q.program.declared.length]? = some (.relocatable a) ∧ a.segment ≠ 1 := by
-  refine ⟨⟨2 + q.instances.length, 0⟩, ?_, ?_⟩
-  · have len : q.builtinStack.length = q.program.declared.length := by simp [Plan.builtinStack]
-    rw [(entry_stack q mode).1, ← len]
-    simp
-  · change (2 + (q.instances.length : Int)) ≠ 1
-    omega
+  refine ⟨_, (entry_stack q mode).2.1, ?_⟩
+  change (2 + (q.instances.length : Int)) ≠ 1
+  omega
 
 /-- A program `ret` in execution mode without builtins. -/
 def retProgram : CairoVM.Runner.Program :=

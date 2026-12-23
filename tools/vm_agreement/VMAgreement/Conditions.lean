@@ -27,9 +27,9 @@ theorem covers_cells {γ : Bases} {xs : List (Address × Value)}
     (h : ∀ p ∈ xs, flatAt γ xs (loc γ p.1) = some (val γ p.2)) : Covers γ (cells xs) (flatAt γ xs) :=
   fun _ _ eq => h _ (mem_of_lookup eq)
 
-theorem dispatch_of_view {m : Store} {r t : CairoVM.Registers} (h : viewStep m.read r = .ok t) :
-    Dispatch.Transition .base ⟨r, m⟩ ⟨t, m⟩ := by
-  have base : Base.Transition .base ⟨r, m⟩ ⟨t, m⟩ := (view_step ..).mpr ⟨rfl, h⟩
+theorem dispatch_of_steps {xs : List (Address × Value)} {m : Store} {r t : CairoVM.Registers}
+    (given : m.read = cells xs) (h : StepsOn xs r t) : Dispatch.Transition .base ⟨r, m⟩ ⟨t, m⟩ := by
+  have base : Base.Transition .base ⟨r, m⟩ ⟨t, m⟩ := (Base.step_ok_iff ..).mp (h m given)
   obtain ⟨-, -, w, i, -, -, word, valid, enc, stone, -⟩ := id base
   refine ⟨i, CairoVM.Execution.Blake.fetch_of_fetched ⟨w, word, valid, enc⟩, ?_, ?_⟩
   · rw [stone]; rfl
@@ -44,11 +44,11 @@ def StepFails (γ : Bases) (xs : List (Address × Value)) (t : CairoVM.Registers
 
 theorem step_fails {γ : Bases} {xs : List (Address × Value)} {t : CairoVM.Registers} {u : Casm.Registers}
     (stored : ∀ p ∈ xs, p.1.Valid64 ∧ p.2.Valid64 ∧ xs.lookup p.1 = some p.2)
-    (there : viewStep (cells xs) here = .ok t)
+    (there : StepsOn xs here t)
     (cover : ∀ p ∈ xs, flatAt γ xs (loc γ p.1) = some (val γ p.2))
     (step : Casm.Step (flatAt γ xs) (regs γ here) u) (ne : loc γ t.pc ≠ u.pc) : StepFails γ xs t := by
   obtain ⟨m, eq⟩ := store_of xs stored
-  refine ⟨m, eq, dispatch_of_view (by rw [eq]; exact there), by rw [eq]; exact covers_cells cover, ?_⟩
+  refine ⟨m, eq, dispatch_of_steps eq there, by rw [eq]; exact covers_cells cover, ?_⟩
   rintro ⟨x, other⟩
   exact ne (congrArg Casm.Registers.pc (other.det step))
 
@@ -61,7 +61,7 @@ def zeroBase : Bases := fun s => if s = 0 then 1 else if s = 1 then 11 else 0
 theorem zero_start : (∀ s, zeroBase s + 2 ^ 64 ≤ PRIME) ∧ StepFails zeroBase
     [code 0 (encode { assign with opcode := .nop, res := .unconstrained, pcUpdate := .jnz }),
       stack 4 (felt 3), stack 5 (ptr 2 0)] ⟨⟨0, 3⟩, 5, 5⟩ := by
-  refine ⟨fun s => ?_, step_fails (u := ⟨2, 16, 16⟩) (by decide) rfl (by decide)
+  refine ⟨fun s => ?_, step_fails (u := ⟨2, 16, 16⟩) (by decide) (by eval_step) (by decide)
     (stone { assign with opcode := .nop, res := .unconstrained, pcUpdate := .jnz } 0 3 3 16 15 15
       (by decide) (by decide) (by decide)) (by decide)⟩
   unfold zeroBase
@@ -77,7 +77,7 @@ def wrapBase : Bases := fun s => if s = 0 then 1 else if s = 1 then 11 else PRIM
 theorem wrapped_address : (∀ s, 0 < wrapBase s) ∧ StepFails wrapBase
     [code 0 (encode { assign with opcode := .nop, pcUpdate := .jump }), stack 4 (ptr 2 0), stack 5 (felt 0)]
     ⟨⟨2, 0⟩, 5, 5⟩ := by
-  refine ⟨fun s => ?_, step_fails (u := ⟨5, 16, 16⟩) (by decide) rfl (by decide)
+  refine ⟨fun s => ?_, step_fails (u := ⟨5, 16, 16⟩) (by decide) (by eval_step) (by decide)
     (stone { assign with opcode := .nop, pcUpdate := .jump } 0 5 5 16 15 15
       (by decide) (by decide) (by decide)) (by decide)⟩
   unfold wrapBase
@@ -115,7 +115,7 @@ theorem foreign_return : ∃ m : Store, ∃ t : CairoVM.Registers,
     Dispatch.Transition .base ⟨here, m⟩ ⟨t, m⟩ ∧ ∃ mem, Covers γ m.read mem ∧
       ¬ Casm.Step mem (regs γ here) (regs γ t) := by
   obtain ⟨m, eq⟩ := store_of [code 0 (encode ret), stack 3 (ptr 2 0), stack 4 (ptr 0 7)] (by decide)
-  refine ⟨m, ⟨⟨0, 7⟩, 5, 0⟩, dispatch_of_view (by rw [eq]; rfl), _, by rw [eq]; exact covers_cells (by decide), ?_⟩
+  refine ⟨m, ⟨⟨0, 7⟩, 5, 0⟩, dispatch_of_steps eq (by eval_step), _, by rw [eq]; exact covers_cells (by decide), ?_⟩
   intro other
   exact absurd (other.det (stone (t := ⟨8, 16, 21⟩) ret 21 8 8 14 15 15 (by decide) (by decide) (by decide)))
     (by decide)
@@ -132,8 +132,8 @@ theorem wrong_return : ∃ m : Store, ∃ u : MachineState Store,
       ¬ ∃ x, Casm.Run mem 2 (regs γ here) ⟨loc γ u.regs.pc, loc γ u.regs.apAddr, x⟩ := by
   obtain ⟨m, eq⟩ := store_of onward (by decide)
   refine ⟨m, ⟨⟨⟨2, 4⟩, 5, 4⟩, m⟩, .next (t := ⟨⟨⟨0, 7⟩, 5, 4⟩, m⟩) (show (⟨0, 0⟩ : Address) ≠ ⟨2, 4⟩ by decide)
-    (dispatch_of_view (by rw [eq]; rfl)) (.next (show (⟨0, 7⟩ : Address) ≠ ⟨2, 4⟩ by decide)
-      (dispatch_of_view (by rw [eq]; rfl)) (.done rfl)),
+    (dispatch_of_steps eq (by eval_step)) (.next (show (⟨0, 7⟩ : Address) ≠ ⟨2, 4⟩ by decide)
+      (dispatch_of_steps eq (by eval_step)) (.done rfl)),
     flatAt γ onward, by rw [eq]; exact covers_cells (by decide), ?_⟩
   rintro ⟨x, run⟩
   have first : Casm.Step (flatAt γ onward) (regs γ here) ⟨8, 16, 25⟩ :=
@@ -151,7 +151,7 @@ theorem early_arrival : ∃ m : Store, ∃ u : MachineState Store, ∃ δ : Base
   obtain ⟨m, eq⟩ := store_of [code 0 (encode { assign with opcode := .nop, pcUpdate := .jump }),
     stack 4 (ptr 2 0), stack 5 (felt 0)] (by decide)
   refine ⟨m, ⟨⟨⟨2, 0⟩, 5, 5⟩, m⟩, fun s => if s = 1 then 11 else 1, ?_,
-    .next (show (⟨0, 0⟩ : Address) ≠ ⟨2, 0⟩ by decide) (dispatch_of_view (by rw [eq]; rfl)) (.done rfl),
+    .next (show (⟨0, 0⟩ : Address) ≠ ⟨2, 0⟩ by decide) (dispatch_of_steps eq (by eval_step)) (.done rfl),
     ⟨_, by rw [eq]; exact covers_cells (by decide)⟩, by decide⟩
   constructor <;> intro s <;> dsimp only <;> split
   · omega

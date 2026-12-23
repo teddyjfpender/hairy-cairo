@@ -171,16 +171,13 @@ theorem entry_cells (q : Plan) (mode : q.config.mode = .execution) :
     2 ≤ q.registers.fp ∧
     ((⟨1, q.registers.fp - 2⟩, .relocatable ⟨2 + q.instances.length, 0⟩) : Address × Value) ∈ q.writes ∧
     ((⟨1, q.registers.fp - 1⟩, .relocatable q.endPC) : Address × Value) ∈ q.writes := by
-  have stack : q.stack = q.builtinStack ++ [.relocatable ⟨2 + q.instances.length, 0⟩, .relocatable q.endPC] := by
-    unfold Plan.stack; rw [mode]
-  have fp : q.registers.fp = q.builtinStack.length + 2 := by
-    unfold Plan.registers; rw [mode, stack]; simp
+  have fp : q.registers.fp = q.builtinStack.length + 2 := by simp [Plan.registers, Plan.stack, mode]
   have cell (i : Nat) (v : Value) (h : q.stack[i]? = some v) : ((⟨1, i⟩, v) : Address × Value) ∈ q.writes := by
     unfold Plan.writes Plan.segmentWords
     refine List.mem_append_left _ (List.mem_append_right _ (List.mem_map.mpr ⟨(v, i), ?_, rfl⟩))
     exact List.mem_zipIdx_iff_getElem?.mpr h
   rw [fp]
-  exact ⟨by omega, cell _ _ (by rw [stack]; simp), cell _ _ (by rw [stack]; simp)⟩
+  exact ⟨by omega, cell _ _ (by simp [Plan.stack, mode]), cell _ _ (by simp [Plan.stack, mode])⟩
 
 /-- What a completed run of plan `q` gives in `Casm`. The flat memory holds the program and the entry stack. A run
 of `n` steps leads from the registers that the runner prepares to its end address, with the final `ap`. The last

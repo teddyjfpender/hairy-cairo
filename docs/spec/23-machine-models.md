@@ -34,9 +34,11 @@ compiles, with the toolchain of cairo-vm-lean and in a temporary directory:
 3. the **unchanged** [bridge](../../tools/cairo_vm_lean.lean) of [`make test-cairo-vm-lean`](cairo-vm-lean.md),
 4. the proofs in [tools/vm_agreement](../../tools/vm_agreement), and an axiom audit of them.
 
-Nothing is transcribed. Thirteen wrong versions of our definitions must then break a proof of the comparison and
-nothing before it. The checkout is only read. It needs its dependencies built
-([setup](cairo-vm-lean.md#reproduce)).
+Both models are compiled from their own files. The proofs refer to cairo-vm-lean by import and contain no copy
+of its definitions. A witness about given cells runs its step on every store with those cells.
+
+Thirteen wrong versions of our definitions must then break a proof of the comparison and nothing before it. The
+checkout is only read. It needs its dependencies built ([setup](cairo-vm-lean.md#reproduce)).
 
 Limits:
 

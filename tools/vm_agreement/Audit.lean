@@ -27,7 +27,7 @@ run_cmd do
         throwError "{name} depends on {ax}"
   if theorems == 0 then throwError "no theorems"
   let cited := [`VMAgreement.next_iff, `VMAgreement.of_published, `VMAgreement.decode_iff,
-    `VMAgreement.strict_of_step, `VMAgreement.view_step, `VMAgreement.refuses,
+    `VMAgreement.strict_of_step, `VMAgreement.keeps_step, `VMAgreement.refuses,
     `VMAgreement.Packed.packed_iff, `VMAgreement.Packed.packed_address, `VMAgreement.Blake.compress_eq,
     `VMAgreement.Boundary.window_of_checked, `VMAgreement.Boundary.entry_frame_foreign,
     `VMAgreement.Differences.foreign_frame, `VMAgreement.step_flat, `VMAgreement.step_iff,
