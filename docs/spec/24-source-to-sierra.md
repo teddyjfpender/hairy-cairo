@@ -229,6 +229,11 @@ takes at most eight mutants of each sort per program, front end and gas mode: 55
 reviewed once: of the 449 accepted ones, 74 exchange the operands of a symmetric operation, and 213 change
 a statement that the check never reaches with the constants of `main` or the ranges of the path.
 
+For `loop_sum`, `mutual_recursion`, `recursion_fib` and `u16_math`, without and with gas, a run with all mutants on
+23 December 2026 refused 562 of 685. Of the 123 accepted ones, 33 gave the same result when `main` ran. They exchange
+operands of a symmetric operation, or change an overflow panic that the invariant excludes. The pinned
+compiler refuses the Sierra of the other 90. `loop_break` had only the sampled mutants.
+
 An accepted mutant is recorded for review and must give the same result when `main` runs, unless the
 reference compiler refuses its Sierra. The recorded ones are of four kinds.
 
