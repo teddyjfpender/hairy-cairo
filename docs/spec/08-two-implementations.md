@@ -46,7 +46,7 @@ variants, rules and cost tables.
   catches unsoundness; it does not catch "both compile the same wrong but sound program".
   Two independent producers that agree byte for byte make that unlikely. The operation
   descriptions are shared, so this does not hold for them; they are compared with upstream
-  instead ([ADR 0051](../adr/0051-one-description-per-operation.md)).
+  instead ([ADR 0055](../adr/0055-one-description-per-operation.md)).
 - **Haskell is where we search** (algebraic data types, rewriting, property testing);
   **Rust is where users are** (Scarb, the language server, upstream crate ecosystem).
 - Maintenance cost is the real risk (R-05 in [14-risks](14-risks.md)). The mitigation is

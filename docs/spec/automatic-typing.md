@@ -676,7 +676,7 @@ blockers.
 
 ### Goals from the operation descriptions
 
-The [shared descriptions](../adr/0051-one-description-per-operation.md) state the
+The [shared descriptions](../adr/0055-one-description-per-operation.md) state the
 parameter and result types of every operation. `make described-goals` turns 277 of
 the 288 signatures into [Lean goals](../../checker/HairyCairoChecker/SierraCasm/DescribedGoals.lean).
 A goal says that every relation of the registry for that operation accepts operands

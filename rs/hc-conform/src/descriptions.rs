@@ -1,4 +1,4 @@
-//! The shared operation descriptions against upstream (ADR 0051).
+//! The shared operation descriptions against upstream (ADR 0055).
 //!
 //! Both backends read `libfuncs/operations.sierra-ops`, so their agreement says nothing about it.
 //! Here every declared operation of the given programs is specialised from the descriptions and

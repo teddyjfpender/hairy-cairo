@@ -8,6 +8,7 @@ use anyhow::{Result, ensure};
 use hc_sierra::{GenericArg, Invocation, SierraProgram, Statement, TypeId, VarId};
 use serde_json::{Value, json};
 
+use super::improve::Keep;
 use super::inline::{Costs, Index, Product, fallthrough, valid};
 
 struct Scan<'a> {
@@ -93,7 +94,7 @@ impl Scan<'_> {
     }
 }
 
-pub(crate) fn apply(input: &Value, entries: &Costs) -> Result<Product> {
+pub(super) fn apply(input: &Value, entries: &Costs, keep: &Keep) -> Result<Product> {
     ensure!(input.get("debug_info").is_none(), "statement debug info requires relocation");
     let p = hc_sierra::parse_json(&serde_json::to_vec(input)?)?;
     let scan = Scan { p: &p, index: Index::new(&p)? };
@@ -102,7 +103,7 @@ pub(crate) fn apply(input: &Value, entries: &Costs) -> Result<Product> {
     let mut omit = BTreeSet::new();
     let mut next = 0;
     for first in 0..p.statements.len() {
-        if first < next {
+        if first < next || !keep.allows(first) {
             continue;
         }
         let Some((pivot, cuts)) = scan.region(first) else { continue };

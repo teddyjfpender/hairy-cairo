@@ -186,6 +186,10 @@ PLATFORM = BASE / "Target/Platform.lean"
 WHOLE_E2E = BASE / "Target/EndToEnd.lean"
 LENGTH = Path("checker/HairyCairoChecker/Target/Length.lean")
 WHOLE_PASS = Path("checker/HairyCairoChecker/Target/Pass.lean")
+GAIN_VALUES = BASE / "Improve/Values.lean"
+GAIN_OPS = GAIN_VALUES.with_name("Operations.lean")
+GAIN_GRAPH = GAIN_VALUES.with_name("Graph.lean")
+GAIN_READ = Path("checker/HairyCairoChecker/Improve/Read.lean")
 
 
 INDEPENDENT = {
@@ -304,6 +308,66 @@ theorem rule_bounds : ¬ RangeRule (segment (Felt.ofNat' (2 ^ 64)) 0) (some (⟨
     AIR_STEP: "",
     AIR_CODE: "",
     E2E_FIELD: "",
+    GAIN_VALUES: """
+open HairyCairoSpec.Improve HairyCairoSpec.EndToEnd
+private def host : Env Request Reply := fun _ q => ⟨q.gas - 1, .garbled⟩
+private def after (act : Act Nat) (gas : Nat) : Option (Nat × Nat) :=
+  (act.eval host (fun _ => 7) 0 ⟨gas, []⟩ [1, 2]).map fun r => (r.2.1, r.2.2.2.gas)
+#guard after .withdraw 7 == some (0, 0)
+#guard after .withdraw 6 == some (1, 6)
+#guard after .refund 6 == some (0, 13)
+#guard after (.earn (fun _ _ _ => True) (fun _ => some (0, [])) (fun _ => trivial) List.sum) 6 == some (0, 9)
+#guard after (.ask (fun _ => some (0, [])) fun _ _ => some (0, [])) 6 == some (0, 5)
+""",
+    GAIN_OPS: """
+open HairyCairoSpec.Improve
+private def top : Nat := wordBound - 1
+#guard Op.addOver.run [.token, .word top, .word 1] == some (1, [.token, .word 0])
+#guard Op.subOver.run [.token, .word 0, .word 1] == some (1, [.token, .word top])
+#guard Op.isZero.run [.word 0] == some (0, [])
+#guard Op.not.run [.variant 0 .nil] == some (0, [.variant 1 .nil])
+#guard Op.mulClaim.run [.word top, .word 2] == some (0, [.word 1, .word (top - 1), .due top 2 1 (top - 1)])
+#guard Op.mulCheck.run [.token, .due 2 3 0 6] == some (0, [.token])
+#guard Op.mulCheck.run [.token, .due 2 3 0 7] == none
+#guard Op.wideDiv.run [.token, .wide 7 0, .wide 2 0] ==
+  some (0, [.token, .wide 3 0, .wide 1 0, .due 3 2 0 6])
+#guard Op.divRem.run [.token, .word 7, .word 0] == none
+#guard Op.feltAdd.run [.word (HairyCairoSpec.PRIME - 1), .word 1] == some (0, [.word 0])
+#guard Op.feltSplit.run [.token, .word wordBound] == some (1, [.token, .word 1, .word 0])
+#guard Op.bits.run [.token, .word 12, .word 10] == some (0, [.token, .word 8, .word 6, .word 14])
+theorem squash_earns {o : Others} : model o (fun _ => some .squash) 0 =
+    some (.earn (o.accept 0) (o.run 0) o.sound (o.earned 0)) := rfl
+""",
+    GAIN_GRAPH: """
+open HairyCairoSpec.Improve
+#guard Decl.pays [5] [7] [2] 0 [0] (.known .withdraw)
+#guard !Decl.pays [5] [8] [2] 1 [2] (.known .withdraw)
+#guard !Decl.pays [5] [7] [2] 0 [1] (.known .withdraw)
+#guard !Decl.pays [5] [4] [2] 0 [2] (.known .refund)
+#guard !Decl.pays [] [] [-1] 0 [-1] (.syscall [])
+#guard !Decl.pays [] [] [0] 0 [1] .squash
+#guard !Decl.pays [] [] [0] 0 [1] .other
+#guard !Decl.ready [0, 1] [(1, [2, 3])] (.known .withdraw)
+#guard !Decl.ready [0] [(1, [2, 3])] (.syscall [2, 2])
+""",
+    GAIN_READ: """
+open HairyCairoChecker.Improve HairyCairoSpec.Improve
+private def none_ : HairyCairoChecker.V1.Sierra := ⟨[], [], #[], [], [], [], false, false⟩
+private def reads (name : String) (widths : List Nat := [1]) := meaning none_ ⟨name, []⟩ widths
+#guard ["get_unspent_gas", "get_available_gas", "gas_reserve_create", "gas_reserve_utilize",
+  "coupon_buy", "coupon_refund", "coupon_call", "dummy_function_call", "cheatcode",
+  "function_call"].all fun n => reads n == none
+#guard reads "felt252_dict_squash" == some .squash
+#guard reads "storage_read_syscall" [3, 3] == some (.syscall [3, 3])
+#guard reads "redeposit_gas" == some (.known .refund)
+#guard reads "withdraw_gas" == some (.known .withdraw)
+#guard reads "withdraw_gas_all" == some (.known .withdraw)
+#guard reads "u128_overflowing_add" == some (.known .addOver)
+#guard reads "u128_overflowing_sub" == some (.known .subOver)
+#guard reads "pedersen" [2] == some (.function 1)
+#guard reads "bounded_int_div_rem" == some .other
+#guard reads "u128_sqrt" == some .other
+""",
     BLIND: "",
     LOCAL_FLOW: "",
     NET: "",
@@ -550,6 +614,29 @@ MUTANTS = [
     (LENGTH, "pace_pos", "  | .ret => decide (1 ≤ w o)\n", "  | .ret => true\n"),
     (WHOLE_PASS, "settled_blurred", "  | .outcome _ => .panicked 0\n", "  | .outcome _ => .exactly ⟨.panicked [], 0⟩\n"),
     (WHOLE_PASS, "blurred_exactly", "⟨.returned (returned p mode i.f vs), gasLeft p i.f vs⟩", "⟨.returned (returned p mode i.f vs), 0⟩"),
+    # What the gas improvement checker trusts: the wallet, the operations, the names and the rules.
+    (GAIN_VALUES, "Act.eval_iff", "      Does m host price site .refund w vs [] 0 vs { w with gas := w.gas + price site }", "      Does m host price site .refund w vs [] 0 vs w"),
+    (GAIN_VALUES, "Act.eval_iff", "        { w with gas := w.gas + gain vs }\n  /--", "        w\n  /--"),
+    (GAIN_VALUES, "Act.eval_iff", "  | paid {w vs} : m.free = true ∨ price site ≤ w.gas →", "  | paid {w vs} : m.free = true ∨ price site < w.gas →"),
+    (GAIN_VALUES, "Act.eval_iff", "  (gas = w.gas ∧ h = w.history) ∨", "  (gas ≤ w.gas ∧ h = w.history) ∨"),
+    (GAIN_OPS, "Op.run_accept", "      (q0 * d0 = hi * wordBound + lo ∧ lo < wordBound →\n        pack n0 n1 =", "      (q0 * d0 = hi * wordBound + lo ∧ lo < wordBound →\n        1 + pack n0 n1 ="),
+    (GAIN_OPS, "squash_earns", "(o.earned lib))", "(fun _ => 0))"),
+    (GAIN_OPS, "not", "  | .not, [.variant 0 x] => some (0, [.variant 1 x])", "  | .not, [.variant 0 x] => some (0, [.variant 0 x])"),
+    (GAIN_OPS, "subtract", "some (if a < b then 1 else 0, [rc, .word", "some (if a ≤ b then 0 else 1, [rc, .word"),
+    (GAIN_OPS, "zero divisor", "    if d = 0 then none else some (0, [rc, .word (a / d)", "    if d = 1 then none else some (0, [rc, .word (a / d)"),
+    (GAIN_OPS, "product claim", "if a * b = hi * wordBound + lo ∧ lo < wordBound then some (0, [rc]) else none", "if lo < wordBound then some (0, [rc]) else none"),
+    (GAIN_GRAPH, "withdraw", "  | .known .withdraw => k'.le (k.add r) ∧ r'", "  | .known .withdraw => r'"),
+    (GAIN_GRAPH, "refund", "  | .known .refund => r'.le ((r.add k').sub k)", "  | .known .refund => r'.le (r.add k')"),
+    (GAIN_GRAPH, "request", "  | .syscall _ => Lead.le [] r ∧ r'.le r", "  | .syscall _ => r'.le r"),
+    (GAIN_GRAPH, "other", "  | .syscall _ => Lead.le [] r ∧ r'.le r\n  | _ => r'.le r", "  | .syscall _ => Lead.le [] r ∧ r'.le r\n  | _ => true"),
+    (GAIN_GRAPH, "ready", "  | .syscall widths => brs.map (·.2.length) = widths", "  | .syscall _ => true"),
+    (GAIN_READ, "available", ':= ["get_unspent_gas", "get_available_gas",', ':= ["get_unspent_gas",'),
+    (GAIN_READ, "reserve", '"gas_reserve_create",\n', '\n'),
+    (GAIN_READ, "utilize", '  "gas_reserve_utilize", "coupon_buy"', '  "coupon_buy"'),
+    (GAIN_READ, "squash", '  | "felt252_dict_squash" => some .squash\n', ''),
+    (GAIN_READ, "syscall", '  if d.generic.endsWith "_syscall" then some (.syscall widths) else\n', ''),
+    (GAIN_READ, "direction", '  | "redeposit_gas" => known .refund', '  | "redeposit_gas" => known .withdraw'),
+    (GAIN_READ, "unbounded", "if isNatural p x && isNatural p y then known .divRem else other\n    | _ => other", "if isNatural p x && isNatural p y then known .divRem else other\n    | _ => known .divRem"),
     # Write-site freshness: the untouched tail of AppendProvenance, the
     # artifact's into_box hint and code checks, and the decided demo contract
     # must each be load-bearing.
@@ -1603,7 +1690,7 @@ PROOFS = {
           "Preserves.target", "Preserves.honest_iff", "Preserves.possible_iff", "Preserves.map",
           "gas_kept", "short_reason", "no_garbled", "exact_count", "at_most", "partial_memory",
           "no_rules", "no_room", "rule_checks", "rule_bounds", "Accepts.returns", "Calls.correct",
-          "dropped_entry", "shown", "meets", "fit",
+          "dropped_entry", "shown", "meets", "fit", "Act.eval_iff", "Op.run_accept", "squash_earns",
           "listed", "conditions", "keep", "FieldAccepts.casm", "Correct.field",
           "Word.dst_of", "Word.flags_of", "Word.op0_of", "Word.asserts_of", "jnz_assert", "two_jumps",
           "call_ret", "Word.nextFp_of", "extension_iff", "blake_iff", "extended_of", "Step.to_casm",

@@ -4,13 +4,17 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::fs;
 use std::path::PathBuf;
 
-use anyhow::{Context, Result, ensure};
+use anyhow::{Context, Result, bail, ensure};
 use hc_sierra::{BranchTarget, SierraProgram, Statement};
 use serde_json::{Value, json};
 
-use super::{branches, check, hash_cse, inline, narrow, share, store::Store, tail};
+use super::improve::{self, Judge, Keep, Search};
+use super::{
+    branches, check, divisions, hash_cse, inline, narrow, products, refund, reuse, share,
+    store::Store, tail,
+};
 
-type Transform = fn(&Value, &inline::Costs) -> Result<inline::Product>;
+type Transform = fn(&Value, &inline::Costs, &Keep) -> Result<inline::Product>;
 
 #[expect(
     clippy::struct_excessive_bools,
@@ -48,6 +52,31 @@ pub(crate) struct Options {
     /// Inline eligible single-use callees with multiple exits. May increase bytecode size.
     #[arg(long)]
     inline_branches: bool,
+    /// Refuse each site that can cost more gas on some path. The program has to pass a checker
+    /// with a Lean soundness theorem about the values of Sierra. Not available for the rewrites
+    /// that it does not cover yet.
+    #[arg(long, requires = "entry_costs", conflicts_with = "tail_loops")]
+    never_dearer: bool,
+    /// Pass the gas counter through helpers that lack it and give back what a cheaper branch did
+    /// not use. Has no structural certificate, so it needs the improvement checker.
+    #[arg(long, requires = "never_dearer")]
+    refund_branches: bool,
+    /// Leave out a refund site that saves less gas than this for each new statement, by an estimate,
+    /// unless the others need it. If it only helps calls that panic, it has to save fifty times that.
+    #[arg(long, default_value_t = 100, requires = "refund_branches")]
+    refund_yield: u32,
+    /// Compute wide products in the field where range facts allow it. Has no structural
+    /// certificate, so it needs the improvement checker.
+    #[arg(long, requires = "never_dearer")]
+    field_products: bool,
+    /// Divide by constants of one limb with short divisions. Has no structural certificate, so it
+    /// needs the improvement checker.
+    #[arg(long, requires = "never_dearer")]
+    constant_divisions: bool,
+    /// Carry a hash or a storage address to later computations of the same value. Has no
+    /// structural certificate, so it needs the improvement checker.
+    #[arg(long, requires = "never_dearer")]
+    reuse_hashes: bool,
     /// Reject an unchanged candidate.
     #[arg(long)]
     require_rewrite: bool,
@@ -168,6 +197,97 @@ pub(super) fn rewrite(
     Ok((doc, relocated))
 }
 
+/// The report on a finished pipeline. Sizes are before and after.
+fn summary(
+    store: &Store,
+    options: &Options,
+    edits: &BTreeMap<&str, usize>,
+    statements: [usize; 2],
+    words: [usize; 2],
+) -> Result<Value> {
+    ensure!(
+        options.inline
+            || options.inline_branches
+            || options.refund_branches
+            || options.tail_loops
+            || options.specialize_products
+            || options.field_products
+            || options.constant_divisions
+            || options.reuse_hashes
+            || words[1] <= words[0],
+        "unexpected bytecode growth"
+    );
+    let mut report = json!({
+        "format":"hc-sierra-traces/v1", "gas":"repriced",
+        "removed_jumps":edits.get("traces").unwrap_or(&0), "rewrites":edits,
+        "specialize_products":options.specialize_products,
+        "reuse_addresses":options.reuse_addresses, "inline":options.inline, "inline_branches":options.inline_branches,
+        "statements":statements,
+        "words":words,
+        "sha256":store.hashes()
+    });
+    if options.tail_loops {
+        report["tail_loops"] = json!(true);
+    }
+    if options.refund_branches {
+        report["refund_branches"] = json!(true);
+    }
+    if options.field_products {
+        report["field_products"] = json!(true);
+    }
+    if options.constant_divisions {
+        report["constant_divisions"] = json!(true);
+    }
+    if options.reuse_hashes {
+        report["reuse_hashes"] = json!(true);
+    }
+    if options.never_dearer {
+        report["never_dearer"] = json!("value-level Sierra");
+    }
+    if options.share_stores {
+        report["share_stores"] = json!(true);
+    }
+    Ok(report)
+}
+
+/// The sites that a stage may try.
+fn search(
+    stage: &str,
+    refunds: Option<&refund::Sites>,
+    input: &Value,
+    prices: &inline::Costs,
+    apply: impl Fn(&Keep) -> Result<inline::Product>,
+) -> Result<Search> {
+    if let Some(sites) = refunds {
+        return Ok(sites.propose());
+    }
+    if stage == "reuse" {
+        return reuse::propose(input, prices);
+    }
+    let all = improve::calls(&apply(&Keep::default())?.2)?;
+    Ok(Search::new(vec![all], usize::MAX))
+}
+
+/// A stage at the sites that the improvement checker accepts.
+fn select(
+    judge: &Judge,
+    store: &Store,
+    options: &Options,
+    stage: &str,
+    (input, prices): (&Value, &inline::Costs),
+    apply: Transform,
+) -> Result<inline::Product> {
+    let refunds = (stage == "refund")
+        .then(|| refund::Sites::find(input, prices, options.refund_yield))
+        .transpose()?;
+    let apply = |keep: &Keep| match &refunds {
+        Some(sites) => refund::apply(sites, input, prices, keep),
+        None => apply(input, prices, keep),
+    };
+    let open = || search(stage, refunds.as_ref(), input, prices, apply);
+    judge.select(store, stage, open, apply)
+}
+
 pub(crate) fn run(options: &Options) -> Result<()> {
     ensure!(options.reprice_gas, "requires explicit gas repricing");
     let mut store = Store::open(&options.out, options.verify)?;
@@ -186,19 +306,30 @@ pub(crate) fn run(options: &Options) -> Result<()> {
     let mut before = String::from("base.sierra.json");
     let mut prices = entries;
     let mut edits = BTreeMap::new();
-    let stages: [(bool, &str, Transform); 6] = [
+    let stages: [(bool, &str, Transform); 10] = [
+        (options.field_products, "products", products::apply),
         (options.specialize_products, "narrow", narrow::apply),
+        (options.constant_divisions, "divisions", divisions::apply),
         (options.reuse_addresses, "hash", hash_cse::apply),
         (options.share_stores, "share", share::apply),
-        (options.tail_loops, "tail", tail::apply),
+        (options.tail_loops, "tail", |v, c, _| tail::apply(v, c)),
         (options.inline, "inline", inline::apply),
         (options.inline_branches, "branches", branches::apply),
+        (options.reuse_hashes, "reuse", reuse::apply),
+        // Last, so that the savings of the others can pay for its stores.
+        (options.refund_branches, "refund", |v, c, _| {
+            Ok((v.clone(), c.clone(), json!({"sites": []})))
+        }),
     ];
+    let judge = options.never_dearer.then(|| Judge::new(&store)).transpose()?;
     for (enabled, stage, apply) in stages {
         if !enabled {
             continue;
         }
-        let (doc, updated, cert) = apply(&current, &prices)?;
+        let (doc, updated, cert) = match &judge {
+            Some(judge) => select(judge, &store, options, stage, (&current, &prices), apply)?,
+            None => apply(&current, &prices, &Keep::default())?,
+        };
         let n = cert["sites"].as_array().context("missing sites")?.len();
         if n == 0 {
             ensure!(doc == current && prices == updated, "uncertified program change");
@@ -207,12 +338,15 @@ pub(crate) fn run(options: &Options) -> Result<()> {
         let (after, proof) = (format!("{stage}.sierra.json"), format!("{stage}.cert.json"));
         store.json(&after, &doc)?;
         store.json(&proof, &cert)?;
-        check(
-            &store,
-            &format!("sierra-{stage}"),
-            &[&before, &after, &proof],
-            &format!("sierra-{stage}, "),
-        )?;
+        // The comparison of the final program with the original is the only check of these.
+        if !matches!(stage, "products" | "divisions" | "reuse" | "refund") {
+            check(
+                &store,
+                &format!("sierra-{stage}"),
+                &[&before, &after, &proof],
+                &format!("sierra-{stage}, "),
+            )?;
+        }
         before = after;
         current = doc;
         prices = updated;
@@ -231,6 +365,11 @@ pub(crate) fn run(options: &Options) -> Result<()> {
         &[&before, "program.sierra.json", "traces.cert.json"],
         "sierra-traces, ",
     )?;
+    if let Some(judge) = &judge
+        && let Some(reason) = judge.refuses(&store, &out, &moved)?
+    {
+        bail!("the improvement checker refuses the final program: {reason}");
+    }
     let optimized = hc_sierra::parse_json(store.bytes("program.sierra.json")?)?;
     let compiled = hc_compile::compile_with_entry_costs(&optimized, &moved)?;
     let removed = p.statements.len() - order.len();
@@ -238,29 +377,13 @@ pub(crate) fn run(options: &Options) -> Result<()> {
         edits.insert("traces", removed);
     }
     ensure!(!options.require_rewrite || !edits.is_empty(), "no supported Sierra rewrite");
-    ensure!(
-        options.inline
-            || options.inline_branches
-            || options.tail_loops
-            || options.specialize_products
-            || compiled.bytecode.len() <= base.bytecode.len(),
-        "unexpected bytecode growth"
-    );
-    let mut report = json!({
-        "format":"hc-sierra-traces/v1", "gas":"repriced",
-        "removed_jumps":removed, "rewrites":edits,
-        "specialize_products":options.specialize_products,
-        "reuse_addresses":options.reuse_addresses, "inline":options.inline, "inline_branches":options.inline_branches,
-        "statements":[old.statements.len(), order.len()],
-        "words":[base.bytecode.len(),compiled.bytecode.len()],
-        "sha256":store.hashes()
-    });
-    if options.tail_loops {
-        report["tail_loops"] = json!(true);
-    }
-    if options.share_stores {
-        report["share_stores"] = json!(true);
-    }
+    let report = summary(
+        &store,
+        options,
+        &edits,
+        [old.statements.len(), order.len()],
+        [base.bytecode.len(), compiled.bytecode.len()],
+    )?;
     store.json("manifest.json", &report)?;
     store.finish(&options.out)?;
     println!("{report}");

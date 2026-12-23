@@ -1,4 +1,4 @@
-//! The described signatures as goals in Lean (ADR 0051).
+//! The described signatures as goals in Lean (ADR 0055).
 
 use std::fs;
 use std::path::Path;

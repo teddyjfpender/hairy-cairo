@@ -1,4 +1,4 @@
-//! Writes the signature of every described operation as a goal in Lean (ADR 0051).
+//! Writes the signature of every described operation as a goal in Lean (ADR 0055).
 //!
 //! A goal says what the `in` and `out` lines say: operands of the declared shapes are admitted, and
 //! every permitted outcome has the declared shapes. It is only a statement. The meaning it talks

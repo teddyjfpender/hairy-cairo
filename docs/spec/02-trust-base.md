@@ -469,6 +469,31 @@ about the `Host` it names: who runs a called contract, what the caller is told, 
 survive. That a real system behaves like this host is an assumption. No contract in this chapter covers
 it, no such host is defined outside test data, and no receipt makes a linked claim.
 
+### Called contracts return extra gas (`--never-dearer`)
+
+[The improvement checker](25-improvement.md) compares gas across a request that hands over all the
+gas that is left. Its theorems take the premise `HairyCairoSpec.Improve.Lossless`: a contract that
+is called with more gas answers the same and returns the extra gas, unless it had run out. A callee
+that reads its own gas can violate it. The premise is an argument of the theorems, so nothing
+assumes it silently. It applies only to `hc optimize-sierra --never-dearer`, which is off by
+default, and no release obligation counts the verdict.
+
+The verdict also trusts `Improve/Values.lean`, `Improve/Operations.lean` and `Improve/Read.lean`
+for the meaning of Sierra, and the local costs of `hc-oracle gas-costs`. It says nothing about
+CASM. An operation without a meaning is assumed to leave the gas counter alone, so `Read.lean` has
+to model or refuse each libfunc that takes the counter. A test compares it with the signatures of
+the pinned compiler. The gas that `felt252_dict_squash` returns is assumed to depend on its
+operands alone.
+
+`Read.functions` lists libfuncs whose results depend on their operands alone: the Pedersen and
+Poseidon builtins, constants, and the storage address functions. The checker does not know what they
+compute, only that equal operands give equal results. This lets a program use a hash that it
+already has. `Math/Address.determined` proves it for `storage_base_address_from_felt252`; for the
+others it is an assumption about the builtins and about libfuncs that do not hint.
+`Read.meaning` also takes the conversions of an address or a class hash to a felt, and of a storage
+base address to an address, as copies of the value. The 2.22.0 compiler lowers each of them to no
+instruction (`build_identity`).
+
 ### Contract entry points receive a mid-segment pointer
 
 > **Pending human review.** This argument is informal. No Lean theorem

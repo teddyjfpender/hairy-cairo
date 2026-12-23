@@ -215,3 +215,6 @@ import HairyCairoSpec.Air.Controls
 import HairyCairoSpec.Air.Run
 import HairyCairoSpec.Air.Code
 import HairyCairoSpec.EndToEnd.Field
+import HairyCairoSpec.Improve.Controls
+import HairyCairoSpec.Improve.GraphSound
+import HairyCairoSpec.Improve.Laws

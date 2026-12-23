@@ -170,6 +170,32 @@ class Repriced(unittest.TestCase):
                 self.assertEqual(c["values"], expected(fixture_step))
                 self.assertRegex(c["effects_sha256"], "^[0-9a-f]{64}$")
 
+    def test_never_dearer(self):
+        """The checked passes on the same calls: each class has a receipt and no call costs more."""
+        rows = {}
+        for suite in ("contracts", "clob"):
+            doc = read(HERE / f"{suite}-never-dearer.json")
+            self.assertEqual((doc["format"], doc["cairo"]), ("hc-contract-repriced/v1", replay.TARGET))
+            rows |= doc["contracts"]
+        self.assertEqual(set(rows), set(self.rows))
+        for name, row in rows.items():
+            old, report, receipt = self.rows[name], row["report"], row["receipt"]
+            for key in ("module", "fixture_sha256", "sierra_sha256", "entries_sha256"):
+                self.assertEqual(row[key], old[key])
+            self.assertEqual(row["class_id"][0], old["class_id"][0])
+            self.assertEqual(report["never_dearer"], "value-level Sierra")
+            self.assertEqual((receipt["kernel"], receipt["scope"], receipt["mode"]), (True, "complete", "metered"))
+            self.assertEqual(receipt["sierra_sha256"], report["sha256"]["program.sierra.json"])
+            for new, ref in zip(row["calls"], old["calls"], strict=True):
+                for key in ("status", "name", "values", "syscalls"):
+                    self.assertEqual(new[key], ref[key])
+                self.assertEqual(new["gas_consumed"][0], ref["gas_consumed"][0])
+                self.assertLessEqual(new["gas_consumed"][1], new["gas_consumed"][0])
+        calls = [c for row in rows.values() for c in row["calls"]]
+        self.assertEqual(len(calls), 377)
+        self.assertEqual(totals(calls, "gas_consumed"), (177672024, 115299527))
+        self.assertEqual(totals([r["report"] for r in rows.values()], "words"), (397656, 399865))
+
     def test_budget_probes(self):
         sizes = {"ekubo": (20, 5), "clob": (45, 9), "ecosystem": (65, 22)}
         fixtures = WORKLOADS | order_books(step, text)

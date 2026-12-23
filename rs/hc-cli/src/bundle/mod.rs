@@ -4,10 +4,16 @@
 //! used when verifying a bundle.
 
 mod branches;
+mod divisions;
+mod emit;
 mod hash_cse;
+mod improve;
 mod inline;
 mod narrow;
+mod products;
 mod propose;
+mod refund;
+mod reuse;
 mod share;
 pub(crate) mod store;
 mod tail;

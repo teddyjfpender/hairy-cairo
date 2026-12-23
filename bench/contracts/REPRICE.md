@@ -43,6 +43,152 @@ ERC20 and 1.37% on ERC721. Number Guess, the regular OpenZeppelin
 account and its multisig mock tied. [Order-book results](CLOB.md)
 include the state and settlement assumptions.
 
+## Refusing sites that can cost more
+
+`--never-dearer` keeps a call site only if [the improvement checker](../../docs/spec/25-improvement.md)
+accepts the program against the original, on every path. The table repeats the 377 calls with one
+pass at a time. These are exploratory runs (`--explore`), so they carry no lowering receipt.
+
+| Rewrite | Gas without the check | Dearer calls | Gas with the check | Dearer calls | CASM words with the check |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| None | 177,672,024 | | 177,672,024 | | 397,656 |
+| `--specialize-products` | 156,951,074 | 0 | 156,975,634 | 0 | 398,941 |
+| `--inline-branches` | 177,644,584 | 38 | 177,601,394 | 0 | 403,328 |
+| Both, with `--inline` | not measured | | 156,885,164 | 0 | 407,089 |
+| `--specialize-products --refund-branches` | not available | | 126,382,977 | 0 | 428,943 |
+| All four | not available | | 126,811,647 | 0 | 436,964 |
+
+The check refuses one product site, in the Vesu V2 pool, which can cost up to 4,290 more gas on
+another path. All 24,560 gas that this class had saved depends on that site. The verdict is about
+the meaning of Sierra on values and does not cover the compilation to CASM.
+
+### Unused gas of cheaper branches
+
+`--refund-branches` ([ADR 0052](../../docs/adr/0052-refund-branches.md)) saves 30,592,657 gas on top
+of the narrow products, 17.2% of the original gas. All of it is in three classes.
+
+| Class | Original | With narrow products | And refunds | CASM words |
+| --- | ---: | ---: | ---: | ---: |
+| Ekubo Core | 91,243,238 | 76,834,658 | 55,709,271 | 45,740 to 49,252 |
+| Clober Controller | 29,791,536 | 25,222,916 | 17,432,646 | 29,646 to 31,128 |
+| Clober BookManager | 43,868,010 | 42,204,080 | 40,527,080 | 65,871 to 73,437 |
+
+A model of the recorded branches predicted 25.3 million for helpers without the counter. The rest
+comes from branches of functions that already hold it. For Ekubo's `tick_to_sqrt_ratio` alone, the
+model predicted 9,540,911 and the measured saving is 9,760,861.
+
+- No call costs more than in the original program. Nine cost more than with narrow products alone, by
+  at most 2,000 gas, because the refunds spend part of that saving on their stores.
+- The other nine classes gain nothing on these calls and still grow by 6.0% to 10.4%. A user should
+  measure a class before accepting the longer code. The total grows by 7.9%.
+- Inlining before the refunds uses up some of the slack, so all four together save less.
+- Search and measurement took 17 minutes for all twelve classes on a loaded machine. One replay took
+  up to 14 seconds.
+
+In 678 isolated probes at budgets from half the new charge upwards, 172 succeed in both programs, 31
+only in the new one and none only in the old one. No probe that succeeds in both costs more. Two
+joint panics have different error data.
+
+The settings were chosen on these classes. The checker also accepted 3,489 refund sites in 29 of 30
+other classes and refused 223, with 5.3% more code. The harness can run 21 of these, since the
+others use an older Sierra version. There are no recorded calls for them, so each public function got
+synthetic arguments. A further 212 trials were dropped, because they call another contract or
+cannot start with their budget. Results and effects agree in all 6,850 calls, and none costs more. Only 247 calls
+succeed. Their gas falls from 15,170,469 to 14,426,399, all in Ekubo Positions. The failing calls
+save far more, but they mostly stop while decoding arguments and say little about real use. Of 1,128
+probes at tight budgets, none succeeds only in the old program.
+
+### All passes together
+
+Three more passes work with the check: `--field-products` computes wide products in the field where
+ranges allow it, `--constant-divisions` ([ADR 0053](../../docs/adr/0053-constant-divisions.md)) and
+`--reuse-hashes` ([ADR 0054](../../docs/adr/0054-reuse-hashes.md)). `--refund-branches` now leaves
+out sites that do not pay for their code. Each row is a run of the 377 calls with
+`--never-dearer`. No call costs more in any of them.
+
+The last row and the table by class come from full runs, saved in
+[contracts-never-dearer.json](contracts-never-dearer.json) and
+[clob-never-dearer.json](clob-never-dearer.json). All 12 classes have a complete receipt for the
+lowering of the new Sierra to CASM. The other rows are exploratory (`--explore`) and have none.
+These are two separate results: the improvement theorem compares the old and the new Sierra on
+values, and the receipt compares the new Sierra with its CASM under the assumptions of the compiler
+checker. No theorem connects them yet, so the savings are measured, not proved for the CASM.
+
+| Rewrite | Gas | Saved | CASM words |
+| --- | ---: | ---: | ---: |
+| `--specialize-products` | 156,975,634 | 11.65% | 398,941 |
+| `--field-products` | 154,386,694 | 13.11% | 398,132 |
+| Both products | 149,995,334 | 15.58% | 399,241 |
+| `--constant-divisions` | 167,903,264 | 5.50% | 390,261 |
+| `--reuse-hashes` | 174,888,200 | 1.57% | 395,831 |
+| `--reuse-addresses` | 177,544,574 | 0.07% | 397,034 |
+| `--share-stores` | 177,660,524 | 0.01% | 397,639 |
+| `--refund-branches` | 171,841,328 | 3.28% | 406,421 |
+| `--specialize-products --refund-branches` | 127,473,527 | 28.25% | 409,127 |
+| All but `--reuse-addresses` | 115,299,527 | 35.11% | 399,865 |
+
+`--share-stores` finds little to do. There is no pass yet that changes the layout of locals.
+`--reuse-hashes` covers what `--reuse-addresses` finds and more.
+
+| Class | Original | All passes | Saved | CASM words |
+| --- | ---: | ---: | ---: | ---: |
+| Ekubo Core | 91,243,238 | 52,453,701 | 42.51% | 45,740 to 45,189 |
+| Clober BookManager | 43,868,010 | 36,381,430 | 17.07% | 65,871 to 64,768 |
+| Clober Controller | 29,791,536 | 13,847,596 | 53.52% | 29,646 to 28,233 |
+| Death Mountain renderer | 2,349,643 | 2,333,083 | 0.70% | 15,167 to 15,105 |
+| Number Guess | 2,015,488 | 2,015,488 | 0.00% | 35,777 to 36,151 |
+| OpenZeppelin ERC721 | 2,001,704 | 1,974,064 | 1.38% | 13,866 to 13,794 |
+| OpenZeppelin multisig | 1,750,370 | 1,744,710 | 0.32% | 10,787 to 10,689 |
+| OpenZeppelin ERC20 | 1,195,932 | 1,168,262 | 2.31% | 8,604 to 8,514 |
+| Golden Token | 1,137,103 | 1,086,753 | 4.43% | 32,648 to 33,099 |
+| Vesu V2 | 1,083,080 | 1,083,080 | 0.00% | 62,881 to 64,593 |
+| Vesu | 998,410 | 973,850 | 2.46% | 70,551 to 73,657 |
+| OpenZeppelin account | 237,510 | 237,510 | 0.00% | 6,118 to 6,073 |
+
+- Gas falls on 170 calls and ties on 207. Nine calls take more steps for less gas.
+- The earlier refund pass added 6% to 10% of code to classes that gained nothing. The largest growth
+  is now 4.4%, in Vesu. The thresholds were set after looking at these classes: a stricter rule for
+  branches that panic gave up 5.4 million gas on the failing Ekubo calls.
+- All 12 replays with `--verify` pass, in 1.1 to 12.5 seconds. The improvement checker itself takes
+  0.3 to 4.2 seconds. The machine was loaded.
+- In 155 isolated low-budget probes, 64 succeed only in the new program and none only in the old one.
+  No probe that succeeds in both costs more. In 11 joint panics the error data differs.
+- The [documentation](https://docs.starknet.io/learn/cheatsheets/chain-info) of Starknet 0.14.4 allows
+  81,920 felts of bytecode and 4,089,446 bytes for the Sierra class (read on 23 December 2026). The
+  largest class here has 73,657 words, and the largest Sierra class file has 1,691,608 bytes as
+  compact JSON.
+
+### Contracts that no setting was chosen on
+
+[`heldout.py`](heldout.py) takes every 37th of 743 compiled classes and the ten other Ekubo classes.
+There are no recorded calls for them, so each public function gets five sets of synthetic arguments.
+A call that needs another contract is dropped. Many calls fail early, so these totals say little about
+real use. What they test is that no call becomes dearer and that results and effects stay the same.
+
+| Classes | Rewrite | Successful calls | Gas | Failing calls | Gas | CASM words |
+| --- | --- | ---: | ---: | ---: | ---: | ---: |
+| Ekubo, 10 | all | 237 | 9,115,187 to 8,362,097 | 342 | 57,875,044 to 32,456,762 | +0.9% |
+| | both products | | to 8,673,747 | | to 48,163,364 | +0.8% |
+| | `--constant-divisions` | | same | | same | -0.9% |
+| | `--reuse-hashes` | | same | | to 57,628,944 | -0.2% |
+| | `--share-stores` | | same | | same | 0.0% |
+| | `--refund-branches` | | same | | to 33,185,866 | +0.6% |
+| Others, 21 | all | 753 | 74,695,021 to 74,631,251 | 254 | 122,642,075 to 89,379,411 | +1.0% |
+| | both products | | same | | same | 0.0% |
+| | `--constant-divisions` | | same | | same | -0.1% |
+| | `--reuse-hashes` | | to 74,631,251 | | to 122,507,865 | -0.1% |
+| | `--share-stores` | | same | | same | -0.1% |
+| | `--refund-branches` | | same | | to 89,513,621 | +1.3% |
+
+- No call costs more in any row, and all results and effects agree.
+- Successful calls save 8.3% in the Ekubo classes and 0.1% in the others. The large savings above come
+  from contracts with much wide arithmetic, not from contracts in general.
+- Seven of the 21 other classes use an older Sierra version. The checker accepted their programs, but
+  `class-repack` refuses to build them with this compiler, so they did not run.
+- One class has a function of 31,521 statements. A replay takes 1.5 to 5 minutes, even
+  for an unchanged program, and the search took about 20 minutes. All others replay in under 6
+  seconds.
+
 ## Low budgets
 
 [Isolated probes](budgets.py) select the first successful example of
@@ -116,5 +262,14 @@ probe() {
 probe core ekubo contracts
 probe book clob clob
 probe others ecosystem contracts
+
+checked() {
+  python3 -I bench/contracts/reprice.py --ekubo "$CLASSES" \
+    --decoded build/decoded-ekubo --ecosystem "$work" --never-dearer --share-stores \
+    --specialize-products --field-products --constant-divisions --reuse-hashes \
+    --refund-branches "$@"
+}
+checked --save build/checked --out build/contracts-never-dearer.json
+checked --suite clob --save build/checked-book --out build/clob-never-dearer.json
 python3 -I bench/contracts/test_results.py
 ```

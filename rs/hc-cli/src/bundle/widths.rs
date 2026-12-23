@@ -23,43 +23,56 @@ use hc_compile::registry::{CoreType, Libfunc, Registry};
 use hc_sierra::{
     BranchTarget, Function, GenericArg, SierraProgram, Statement, TypeId, VarId, next_statement,
 };
+use num_bigint::BigUint;
 use serde_json::Value;
 
-type Sites = BTreeMap<usize, (bool, bool, bool)>;
+type Sites = BTreeMap<usize, Operands>;
 type Live = BTreeMap<VarId, Fact>;
 
+/// What is known about the two operands of a product.
+#[derive(Clone, Copy)]
+pub(super) struct Operands {
+    /// Low and high limb of each.
+    pub(super) limbs: [[Bound; 2]; 2],
+    /// They are the same value.
+    pub(super) same: bool,
+    /// The `dup` that made the first one. Operands with the same origin are equal.
+    pub(super) origin: Option<usize>,
+}
+
+/// The integers that a limb can be.
 #[derive(Clone, Copy, PartialEq, Eq)]
-enum Bound {
-    Zero,
-    One,
-    Two,
-    Bit,
-    Unknown,
+pub(super) struct Bound {
+    pub(super) min: u128,
+    pub(super) max: u128,
 }
 
 impl Bound {
-    fn literal(n: u128) -> Self {
-        match n {
-            0 => Self::Zero,
-            1 => Self::One,
-            2 => Self::Two,
-            _ => Self::Unknown,
-        }
+    const UNKNOWN: Self = Self { min: 0, max: u128::MAX };
+    const ZERO: Self = Self { min: 0, max: 0 };
+
+    fn exactly(n: u128) -> Self {
+        Self { min: n, max: n }
     }
 
     fn bit(self) -> bool {
-        matches!(self, Self::Zero | Self::One | Self::Bit)
+        self.max <= 1
     }
 
-    fn join(self, other: Self) -> Self {
-        if self == other {
-            self
+    /// Without `ranges` only equal bounds and bits survive, as in the checker of `narrow`.
+    fn join(self, other: Self, ranges: bool) -> Self {
+        if self == other || ranges {
+            Self { min: self.min.min(other.min), max: self.max.max(other.max) }
         } else if self.bit() && other.bit() {
-            Self::Bit
+            Self { min: 0, max: 1 }
         } else {
-            Self::Unknown
+            Self::UNKNOWN
         }
     }
+}
+
+fn packed(low: u128, high: u128) -> BigUint {
+    (BigUint::from(high) << 128) + low
 }
 
 #[derive(Clone, Copy)]
@@ -72,7 +85,7 @@ struct Fact {
 
 impl Fact {
     fn unknown(ty: TypeId) -> Self {
-        Self { ty, low: Bound::Unknown, high: Bound::Unknown, witness: None }
+        Self { ty, low: Bound::UNKNOWN, high: Bound::UNKNOWN, witness: None }
     }
 
     fn same(self, other: Self) -> bool {
@@ -80,7 +93,12 @@ impl Fact {
     }
 }
 
-fn merge(pending: &mut BTreeMap<usize, Live>, pc: usize, incoming: Live) -> Result<()> {
+fn merge(
+    pending: &mut BTreeMap<usize, Live>,
+    pc: usize,
+    incoming: Live,
+    ranges: bool,
+) -> Result<()> {
     match pending.entry(pc) {
         Entry::Vacant(e) => {
             e.insert(incoming);
@@ -91,8 +109,8 @@ fn merge(pending: &mut BTreeMap<usize, Live>, pc: usize, incoming: Live) -> Resu
             for (var, other) in incoming {
                 let old = live.get_mut(&var).context("missing Sierra join variable")?;
                 ensure!(old.ty == other.ty, "inconsistent type at {pc}");
-                old.low = old.low.join(other.low);
-                old.high = old.high.join(other.high);
+                old.low = old.low.join(other.low, ranges);
+                old.high = old.high.join(other.high, ranges);
                 if old.witness != other.witness {
                     old.witness = None;
                 }
@@ -119,10 +137,14 @@ struct Analysis<'a> {
     rc: TypeId,
     limb: TypeId,
     wide: TypeId,
+    /// Follow all ranges, and not only those that the checker of `narrow` knows.
+    ranges: bool,
+    /// Collect divisions of a `u256` in place of products.
+    divisions: bool,
 }
 
 impl<'a> Analysis<'a> {
-    fn new(p: &SierraProgram, registry: &'a Registry) -> Option<Self> {
+    fn new(p: &SierraProgram, registry: &'a Registry, ranges: bool) -> Option<Self> {
         let primitive = |name: &str| {
             p.types.iter().find(|t| t.long.generic == name && t.long.args.is_empty()).map(|t| t.id)
         };
@@ -150,24 +172,32 @@ impl<'a> Analysis<'a> {
                     39_726_244,
                 ])
         })?;
-        Some(Self { registry, rc, limb, wide: wide.id })
+        Some(Self { registry, rc, limb, wide: wide.id, ranges, divisions: false })
     }
 
     fn candidate(&self, lf: &Libfunc) -> bool {
+        if self.divisions {
+            return lf.generic == "u256_safe_divmod";
+        }
         lf.generic == "function_call" && lf.sig.params == [self.rc, self.wide, self.wide]
+    }
+
+    fn exact(&self, n: u128) -> Bound {
+        if self.ranges || n <= 2 { Bound::exactly(n) } else { Bound::UNKNOWN }
     }
 
     fn limb_literal(&self, id: TypeId) -> Option<Bound> {
         let CoreType::Const(ty, args) = &self.registry.ty(id)?.core else { return None };
         let [GenericArg::Value(n)] = args.as_slice() else { return None };
-        (*ty == self.limb).then_some(Bound::literal(u128::try_from(n).ok()?))
+        let n = u128::try_from(n).ok()?;
+        (*ty == self.limb).then(|| self.exact(n))
     }
 
     // Inspect only the exact typed literal tree, including a single NonZero wrapper.
     // This deliberately bounds the recursion even on malformed Const declarations.
     fn literal(&self, id: TypeId, target: TypeId) -> Option<(Bound, Bound)> {
         if target == self.limb {
-            return Some((self.limb_literal(id)?, Bound::Unknown));
+            return Some((self.limb_literal(id)?, Bound::UNKNOWN));
         }
         let id = if target == self.wide {
             id
@@ -183,7 +213,7 @@ impl<'a> Analysis<'a> {
         let CoreType::Const(ty, args) = &self.registry.ty(id)?.core else { return None };
         let [GenericArg::Type(lo), GenericArg::Type(hi)] = args.as_slice() else { return None };
         let (low, high) = (self.limb_literal(*lo)?, self.limb_literal(*hi)?);
-        if *ty != self.wide || (target != self.wide && low == Bound::Zero && high == Bound::Zero) {
+        if *ty != self.wide || (target != self.wide && low == Bound::ZERO && high == Bound::ZERO) {
             return None;
         }
         Some((low, high))
@@ -217,7 +247,7 @@ impl<'a> Analysis<'a> {
             }
             ("u128_const", [], [out]) => {
                 if let [GenericArg::Value(n)] = lf.args.as_slice() {
-                    out.low = u128::try_from(n).map_or(Bound::Unknown, Bound::literal);
+                    out.low = u128::try_from(n).map_or(Bound::UNKNOWN, |n| self.exact(n));
                 }
             }
             ("struct_construct", [lo, hi], [out]) if out.ty == self.wide => {
@@ -233,19 +263,40 @@ impl<'a> Analysis<'a> {
                 if edge == 0 && (tested.ty == self.limb || tested.ty == self.wide) =>
             {
                 for v in live.values_mut().filter(|v| v.same(*tested)) {
-                    v.low = Bound::Zero;
+                    v.low = Bound::ZERO;
                     if v.ty == self.wide {
-                        v.high = Bound::Zero;
+                        v.high = Bound::ZERO;
                     }
+                }
+            }
+            // Branch 1 wraps around once. The word is result 1.
+            ("u128_overflowing_add", [_, x, y], [_, out])
+                if self.ranges && x.ty == self.limb =>
+            {
+                let max = BigUint::from(x.low.max) + y.low.max;
+                let wrap = BigUint::from(1u8) << 128;
+                let max = if edge == 0 { Some(max) } else { (max >= wrap).then(|| max - wrap) };
+                if let Some(max) = max.and_then(|m| u128::try_from(m).ok()) {
+                    let min = if edge == 0 { x.low.min.saturating_add(y.low.min) } else { 0 };
+                    out.low = Bound { min: min.min(max), max };
+                }
+            }
+            ("u256_safe_divmod", [_, n, d], [_, quotient, rest, _]) if self.ranges => {
+                let least = packed(d.low.min, d.high.min).max(BigUint::from(1u8));
+                let most: BigUint = (packed(n.low.max, n.high.max) / least) >> 128;
+                quotient.high.max = u128::try_from(most).unwrap_or(u128::MAX);
+                rest.high.max = d.high.max;
+                if d.high.max == 0 {
+                    rest.low.max = d.low.max;
                 }
             }
             // For B = 2^128, high <= 1 and low < B give n < 2*B. With exact divisor
             // NonZero<u256>(2, 0), floor(n/2) < B. Only result 1 is the quotient.
             // The original division and its guarantee verification must remain intact.
             ("u256_safe_divmod", [_, n, d], [_, quotient, _, _])
-                if n.high.bit() && d.low == Bound::Two && d.high == Bound::Zero =>
+                if n.high.bit() && d.low == Bound::exactly(2) && d.high == Bound::ZERO =>
             {
-                quotient.high = Bound::Zero;
+                quotient.high = Bound::ZERO;
             }
             _ => {}
         }
@@ -307,7 +358,14 @@ impl<'a> Analysis<'a> {
             if self.candidate(lf)
                 && let [_, x, y] = args.as_slice()
             {
-                sites.insert(pc, (x.high == Bound::Zero, y.high == Bound::Zero, x.same(*y)));
+                sites.insert(
+                    pc,
+                    Operands {
+                        limbs: [[x.low, x.high], [y.low, y.high]],
+                        same: x.same(*y),
+                        origin: x.witness,
+                    },
+                );
             }
             for (edge, (b, sig)) in inv.branches.iter().zip(&lf.sig.branches).enumerate() {
                 let mut env = if edge + 1 == inv.branches.len() {
@@ -320,7 +378,7 @@ impl<'a> Analysis<'a> {
                 for (&var, fact) in b.results.iter().zip(results) {
                     ensure!(env.insert(var, fact).is_none(), "live variable overwritten at {pc}");
                 }
-                merge(&mut pending, next_statement(pc, b.target), env)?;
+                merge(&mut pending, next_statement(pc, b.target), env, self.ranges)?;
             }
         }
         Ok(())
@@ -329,7 +387,25 @@ impl<'a> Analysis<'a> {
 
 /// Original statement index -> `(x.high = 0, y.high = 0, x = y)`.
 /// Missing sites are unproved. The caller must independently check the target function.
-pub(crate) fn analyze(doc: &Value) -> Result<Sites> {
+pub(crate) fn analyze(doc: &Value) -> Result<BTreeMap<usize, (bool, bool, bool)>> {
+    let zero = |limbs: [Bound; 2]| limbs[1] == Bound::ZERO;
+    Ok(operands(doc, false)?
+        .into_iter()
+        .map(|(pc, x)| (pc, (zero(x.limbs[0]), zero(x.limbs[1]), x.same)))
+        .collect())
+}
+
+/// The operands of each call that can be a product, by statement index.
+pub(super) fn operands(doc: &Value, ranges: bool) -> Result<Sites> {
+    collect(doc, ranges, false)
+}
+
+/// The operand and the divisor of each division of a `u256`, by statement index.
+pub(super) fn divisions(doc: &Value) -> Result<Sites> {
+    collect(doc, true, true)
+}
+
+fn collect(doc: &Value, ranges: bool, divisions: bool) -> Result<Sites> {
     let p = hc_sierra::parse_json(&serde_json::to_vec(doc)?)?;
     let registry = Registry::new(&p).map_err(|e| anyhow!("{e}"))?;
     ensure!(
@@ -345,7 +421,8 @@ pub(crate) fn analyze(doc: &Value) -> Result<Sites> {
         "expected sorted, nonempty Sierra functions"
     );
     let mut sites = Sites::new();
-    let Some(analysis) = Analysis::new(&p, &registry) else { return Ok(sites) };
+    let Some(mut analysis) = Analysis::new(&p, &registry, ranges) else { return Ok(sites) };
+    analysis.divisions = divisions;
     for (i, f) in p.functions.iter().enumerate() {
         ensure!(
             f.params.iter().map(|(_, ty)| ty).eq(&f.param_types)

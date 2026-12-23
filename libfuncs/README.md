@@ -32,7 +32,7 @@ files are preserved).
 
 `operations.sierra-ops` describes each operation once: generic arguments, signature, branches,
 reference layout, builtins, `ap` change, price and code template. Each backend reads it with its
-own parser and evaluator ([ADR 0051](../docs/adr/0051-one-description-per-operation.md)).
+own parser and evaluator ([ADR 0055](../docs/adr/0055-one-description-per-operation.md)).
 `make check-descriptions` compares the file with the pinned upstream compiler. After a change
 of a signature, `make described-goals` rewrites the goals in Lean, and `make test-lean` checks
 which of them are proved.

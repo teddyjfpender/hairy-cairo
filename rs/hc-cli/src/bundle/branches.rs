@@ -11,6 +11,7 @@ use anyhow::{Context, Result, ensure};
 use hc_sierra::{BranchTarget, Function, GenericArg, SierraProgram, Statement, TypeId, VarId};
 use serde_json::{Value, json};
 
+use super::improve::Keep;
 use super::inline::{Costs, Index, Names, Product, extent, fallthrough, movable, rename, valid};
 
 const MAX_ROWS: usize = 320;
@@ -247,6 +248,7 @@ fn select(
     index: &Index<'_>,
     constructors: &Constructors<'_>,
     costs: &Costs,
+    keep: &Keep,
 ) -> Vec<Site> {
     let mut choices = Vec::new();
     for caller in 0..p.functions.len() {
@@ -261,6 +263,7 @@ fn select(
             let f = &p.functions[callee];
             if index.uses[callee] != 1
                 || index.incoming.contains(&call)
+                || !keep.allows(call)
                 || costs.contains_key(&f.entry)
                 || inv.args.len() != f.params.len()
                 || branch.results.len() != f.ret_types.len()
@@ -485,12 +488,12 @@ fn rewrite(
 
 /// Recompile candidates with relocated entry costs. A failed batch can
 /// still admit its top priority site. Bound trials to four full validations.
-pub(crate) fn apply(input: &Value, entries: &Costs) -> Result<Product> {
+pub(super) fn apply(input: &Value, entries: &Costs, keep: &Keep) -> Result<Product> {
     ensure!(input.get("debug_info").is_none(), "statement debug info requires relocation");
     let p = hc_sierra::parse_json(&serde_json::to_vec(input)?)?;
     let index = Index::new(&p)?;
     if let Some(constructors) = Constructors::find(input, &p) {
-        let selected = select(&p, &index, &constructors, entries);
+        let selected = select(&p, &index, &constructors, entries, keep);
         let explain = std::env::var_os("HC_TRACE_CANDIDATES").is_some();
         if explain {
             eprintln!(

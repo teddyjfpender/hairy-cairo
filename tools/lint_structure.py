@@ -410,7 +410,7 @@ def check_libfuncs() -> None:
             value = json.loads((directory / data).read_text())
             if "status" not in value:
                 fail("DEP-4", f"{name}/{data}: missing status")
-    # The shared operation descriptions (ADR 0051) are the only other data file.
+    # The shared operation descriptions (ADR 0055) are the only other data file.
     if not (root / OPERATIONS).is_file():
         fail("DEP-4", f"libfuncs/{OPERATIONS} is missing")
     for path in root.rglob("*"):
