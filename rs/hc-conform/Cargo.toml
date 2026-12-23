@@ -14,6 +14,7 @@ hc-oracle.workspace = true
 hc-sierra.workspace = true
 anyhow.workspace = true
 clap.workspace = true
+num-bigint.workspace = true
 serde.workspace = true
 serde_json.workspace = true
 

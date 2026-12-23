@@ -271,6 +271,7 @@ specialise ds layouts r name (LongId g args) = do
       TySnapshot _ -> "Snapshot"
       TyBox _ -> "Box"
       TyBoundedInt _ _ -> "BoundedInt"
+      TyConst _ _ -> "Const"
       _ -> ""
 
     -- | Without code, a name stands for its argument's cells.

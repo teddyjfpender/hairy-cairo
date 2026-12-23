@@ -287,7 +287,8 @@ fn generic_arg(v: &Value) -> Parsed<GenericArg> {
     })
 }
 
-fn long_id(v: &Value) -> Parsed<LongId> {
+/// Decodes a generic id with its arguments.
+pub fn long_id(v: &Value) -> Parsed<LongId> {
     let o = object(v, "LongId")?;
     let generic = field(o, "generic_id")?
         .as_str()

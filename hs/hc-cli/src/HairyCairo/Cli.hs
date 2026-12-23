@@ -66,6 +66,8 @@ data Command
   -- ^ Sierra JSON input, CASM artifact, certificate output.
   | CheckFacts FilePath FilePath
   -- ^ Sierra JSON input and the facts claimed for it.
+  | Declarations FilePath
+  -- ^ Sierra JSON programs, one per line.
   | SierraText FilePath
   | SierraSections FilePath
   | Version
@@ -132,6 +134,7 @@ usage =
     , "       hc-hs compile-cairo <path> -o - [--no-gas] [--with-sources] [--target-cairo 2.22.0|2.19.6]"
     , "       hc-hs cert-casm <sierra.json> <casm.json> -o <certificate.json> [--target-cairo 2.22.0|2.19.6]"
     , "       hc-hs check-facts <sierra.json> <facts.json>"
+    , "       hc-hs declarations <programs.jsonl> (accepts or refuses the declarations of each line's program)"
     , "       hc-hs sierra-text <program.sierra|program.sierra.json>"
     , "       hc-hs sierra-sections <program.sierra>"
     , "       hc-hs version"
@@ -158,6 +161,7 @@ parseCommand = \case
     pure (CompileCairo src out opts)
   ("compile-sierra" : args) -> parseCommand ("compile" : args)
   ["check-facts", sierra, facts] -> Just (CheckFacts sierra facts)
+  ["declarations", path] -> Just (Declarations path)
   ["sierra-text", path] -> Just (SierraText path)
   ("compile" : sierra : "-o" : out : rest) -> do
     opts <- compileOptions False (CompileOutputs Nothing Nothing Baseline Nothing True Nothing Nothing Nothing) rest
@@ -411,6 +415,12 @@ execute = \case
       unless (named == digestBytes (LBS.fromStrict bytes)) (Left "they describe other Sierra bytes")
       prog <- decodeProgram bytes
       checkFacts prog facts
+  Declarations path -> do
+    programs <- LBS8.lines <$> LBS.readFile path
+    let verdict bytes = case decodeProgram (LBS.toStrict bytes) of
+          Left err -> "refused: " <> err
+          Right p -> either (("refused: " <>) . renderCompileError . RegistryFailure) (const "accepted") (Registry.buildRegistry p)
+    Right () <$ mapM_ (putStrLn . verdict) programs
   SierraText path -> do
     parsed <- readSierra <$> BS.readFile path
     case parsed of

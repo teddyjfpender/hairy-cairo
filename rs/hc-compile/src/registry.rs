@@ -5,9 +5,10 @@
 //! that uses a libfunc without a description is declined naming that libfunc.
 
 mod circuit;
+mod types;
 pub(crate) use circuit::Layout;
 
-use std::collections::{BTreeMap, BTreeSet};
+use std::collections::BTreeMap;
 use std::fmt;
 
 use hc_sierra::{FunctionId, GenericArg, LibfuncId, LongId, SierraProgram, TypeId, TypeInfo};
@@ -247,7 +248,7 @@ pub enum RegistryError {
     /// A concrete libfunc or type that cannot be specialised, and why.
     Specialization(String, String),
     /// A type the signature needs is not declared.
-    MissingDeclaration(String),
+    MissingDeclaration(String, LongId),
 }
 
 impl fmt::Display for RegistryError {
@@ -258,7 +259,7 @@ impl fmt::Display for RegistryError {
             }
             Self::UnsupportedType(name) => write!(f, "unsupported type {name}"),
             Self::Specialization(name, why) => write!(f, "cannot specialise {name}: {why}"),
-            Self::MissingDeclaration(what) => write!(f, "missing type declaration for {what}"),
+            Self::MissingDeclaration(what, _) => write!(f, "missing type declaration for {what}"),
         }
     }
 }
@@ -438,14 +439,6 @@ fn range_of(core: &CoreType) -> Option<Range> {
     })
 }
 
-const INTEGER_RANGE_ERROR: &str = "integer constant outside type range";
-
-fn integer_constant<'a>(core: &CoreType, args: &'a [GenericArg]) -> Option<&'a BigInt> {
-    let [GenericArg::Value(c)] = args else { return None };
-    let range = range_of(core)?;
-    (&range.lower <= c && c < &range.upper).then_some(c)
-}
-
 impl Registry {
     /// Builds the registry: rejects the first unsupported libfunc (in declaration order), then the
     /// first unsupported type.
@@ -464,21 +457,23 @@ impl Registry {
             return Err(RegistryError::Unsupported(d.long.generic.clone(), p.libfunc_name(d.id)));
         }
         let mut types = BTreeMap::new();
-        // CoreType::Builtin erases nominal distinctions, so retain the declaration ids.
-        let mut addresses = BTreeSet::new();
+        let mut by_long = BTreeMap::new();
+        let declared = types::Declared::new(p, ds);
         for d in &p.types {
             let name = p.type_name(d.id);
             let core = core_type(&name, &d.long)?;
-            if matches!(d.long.generic.as_str(), "ClassHash" | "ContractAddress") {
-                addresses.insert(d.id);
+            let error = |why: &str| RegistryError::Specialization(name.clone(), why.into());
+            let info = d.info.ok_or_else(|| error("missing declared_type_info"))?;
+            if declared.properties(&d.long).map_err(error)? != info {
+                return Err(error("the declared properties are not those of the type"));
             }
-            let info = d.info.ok_or_else(|| {
-                RegistryError::Specialization(name.clone(), "missing declared_type_info".into())
-            })?;
             let size = size_of(&types, &core, info);
-            types.insert(d.id, TypeEntry { core, info, size });
+            if types.insert(d.id, TypeEntry { core, info, size }).is_some()
+                || by_long.insert(d.long.clone(), d.id).is_some()
+            {
+                return Err(error("type declared twice"));
+            }
         }
-        let by_long = p.types.iter().map(|d| (d.long.clone(), d.id)).collect();
         let entries = p.functions.iter().map(|f| (f.id, f.entry)).collect();
         let mut registry = Self {
             types,
@@ -487,14 +482,6 @@ impl Registry {
             libfuncs: BTreeMap::new(),
             entries,
         };
-        // Validate raw literals before any Const is lowered to field cells.
-        for (id, entry) in &registry.types {
-            if let CoreType::Const(inner, args) = &entry.core {
-                registry.check_constant(*inner, args, addresses.contains(inner)).map_err(
-                    |why| RegistryError::Specialization(p.type_name(*id), why.to_owned()),
-                )?;
-            }
-        }
         let specializer = Specializer {
             descriptions: ds,
             registry: &registry,
@@ -526,36 +513,6 @@ impl Registry {
 
     pub(crate) fn circuit(&self, t: TypeId) -> Option<&Layout> {
         self.circuits.get(&t)
-    }
-
-    fn check_constant(
-        &self,
-        inner: TypeId,
-        args: &[GenericArg],
-        address: bool,
-    ) -> Result<(), &'static str> {
-        let core = |id| self.ty(id).map(|t| &t.core);
-        match core(inner) {
-            Some(t @ (CoreType::Uint(_) | CoreType::Sint(_) | CoreType::Bytes31)) => {
-                integer_constant(t, args).map(|_| ()).ok_or(INTEGER_RANGE_ERROR)
-            }
-            Some(CoreType::Builtin) if address => match args {
-                [GenericArg::Value(v)] if !v.is_negative() && *v < BigInt::one() << 251 => Ok(()),
-                _ => Err("constant outside type range"),
-            },
-            Some(CoreType::NonZero(expected)) if core(*expected) == Some(&CoreType::Felt252) => {
-                if let [GenericArg::Type(c)] = args
-                    && let Some(CoreType::Const(actual, payload)) = core(*c)
-                    && actual == expected
-                    && let [GenericArg::Value(v)] = payload.as_slice()
-                    && !(v % prime()).is_zero()
-                {
-                    return Ok(());
-                }
-                Err("invalid NonZero felt252 constant")
-            }
-            _ => Ok(()),
-        }
     }
 
     /// A declared type.

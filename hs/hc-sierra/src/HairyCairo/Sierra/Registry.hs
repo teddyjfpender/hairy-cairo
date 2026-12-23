@@ -10,13 +10,14 @@ module HairyCairo.Sierra.Registry
   , buildRegistryWith
   ) where
 
-import Control.Monad (foldM)
+import Control.Monad (foldM, when)
 import Data.List (find)
 import qualified Data.Map.Strict as Map
 import Data.Set (Set)
 import qualified Data.Set as Set
 import qualified HairyCairo.Sierra.Circuit as C
 import HairyCairo.Sierra.Core
+import HairyCairo.Sierra.Declared (declaredProperties)
 import HairyCairo.Sierra.Describe (specialise, tagOf)
 import HairyCairo.Sierra.Program
 import HairyCairo.Sierra.Syntax (Descriptions (..), descriptions)
@@ -43,37 +44,23 @@ buildRegistryWith ds p = do
     Nothing -> pure ()
   types <- foldM addType Map.empty (progTypes p)
   let byLong = Map.fromList [(tdLong d, tdId d) | d <- progTypes p]
-      functions = Map.fromList [(fnId f, f) | f <- progFunctions p]
+  when (Map.size byLong /= length (progTypes p)) (Left (SpecializationError "types" "type declared twice"))
+  let functions = Map.fromList [(fnId f, f) | f <- progFunctions p]
       partial = Registry types byLong Map.empty functions
-  -- Check the original integer, before lowering any Const to field cells.
-  mapM_ (checkConstant partial) (Map.toList types)
   layouts <- either (Left . SpecializationError "Circuit") Right (C.circuitLayouts (tagOf ds "tuple") p)
   libfuncs <-
     Map.fromList
       <$> traverse (\d -> (ldId d,) <$> specialise ds layouts partial (libfuncName p (ldId d)) (ldLong d)) (progLibfuncs p)
   pure partial {regLibfuncs = libfuncs}
   where
-    checkConstant r (ty, entry) = case teCore entry of
-      TyConst inner args -> case teCore <$> lookupType r inner of
-        Just t@(TyUint _) -> checkInt t args
-        Just t@(TySint _) -> checkInt t args
-        Just TyBytes31 -> checkInt TyBytes31 args
-        Just (TyBuiltin name) | name == "ClassHash" || name == "ContractAddress" ->
-          case args of
-            [ArgValue c] | 0 <= c && c < addressLimit -> pure ()
-            _ -> reject "constant outside type range"
-        Just (TyNonZero expected) | Just TyFelt252 <- teCore <$> lookupType r expected ->
-          case args of
-            [ArgType c] | Just (TyConst actual [ArgValue v]) <- teCore <$> lookupType r c
-                        , actual == expected && v `mod` primeP /= 0 -> pure ()
-            _ -> reject "invalid NonZero felt252 constant"
-        _ -> pure ()
-      _ -> pure ()
-      where
-        reject = Left . SpecializationError (typeName p ty)
-        checkInt t args = either reject (const (pure ())) (integerConstant t args)
+    properties = declaredProperties (tagOf ds "u256", tagOf ds "u512")
+      (Map.fromList [(tdId d, (tdLong d, info)) | d <- progTypes p, Just info <- [tdInfo d]])
     addType acc d = do
       core <- coreType (typeName p (tdId d)) (tdLong d)
-      info <- maybe (Left (SpecializationError (typeName p (tdId d)) "missing declared_type_info")) Right (tdInfo d)
+      info <- maybe (reject d "missing declared_type_info") pure (tdInfo d)
+      expected <- either (reject d) pure (properties (tdLong d))
+      when (expected /= info) (reject d "the declared properties are not those of the type")
+      when (Map.member (tdId d) acc) (reject d "type declared twice")
       let size = sizeOf acc core info
       pure (Map.insert (tdId d) (TypeEntry core info size) acc)
+    reject d = Left . SpecializationError (typeName p (tdId d))

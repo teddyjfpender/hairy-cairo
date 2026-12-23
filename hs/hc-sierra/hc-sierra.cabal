@@ -16,7 +16,7 @@ common warnings
 library
   import:          warnings
   hs-source-dirs:  src
-  other-modules:   HairyCairo.Sierra.Core HairyCairo.Sierra.Embed HairyCairo.Sierra.Encode
+  other-modules:   HairyCairo.Sierra.Core HairyCairo.Sierra.Declared HairyCairo.Sierra.Embed HairyCairo.Sierra.Encode
   exposed-modules:
     HairyCairo.Sierra.Assembly
     HairyCairo.Sierra.Circuit

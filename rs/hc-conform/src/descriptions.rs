@@ -6,9 +6,10 @@
 //! also compiled and compared word by word and hint by hint, which covers the code templates.
 //!
 //! With `--mutants` one change at a time is made to every operation, function and procedure. Each
-//! mutant must be refused or differ from upstream on some program. What no such comparison shows
-//! is not mutated: the facts (only the facts walk reads them), the requirements on generic
-//! arguments (`need`), the slack of buffers, the types' tags and the off-chain variants.
+//! mutant must be refused or differ from upstream on some program. A requirement on generic
+//! arguments (`need`) is exposed by the generated declarations of [`crate::declarations`] instead.
+//! What no comparison shows is not mutated: the facts (only the facts walk reads them), the slack
+//! of buffers, the types' tags and the off-chain variants.
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::fs;
@@ -24,13 +25,15 @@ use hc_oracle::{backend::Trial, sierra};
 use hc_sierra::SierraProgram;
 
 use crate::corpus::{SIERRA_JSON, programs};
+use crate::declarations::Declarations;
 
 /// A program with what upstream makes of it.
 struct Case {
     name: String,
     program: SierraProgram,
     generics: BTreeSet<String>,
-    operations: Vec<Operation>,
+    /// `None` if upstream already refuses the declarations.
+    operations: Option<Vec<Operation>>,
     /// The words and the hints, unless upstream refuses the program.
     code: Option<(Vec<String>, Hints)>,
 }
@@ -144,7 +147,10 @@ impl Case {
         Ok(Self {
             name: path.display().to_string(),
             generics: program.libfuncs.iter().map(|d| d.long.generic.clone()).collect(),
-            operations: operations(&sierra::from_json_str(std::str::from_utf8(&bytes)?)?)?,
+            operations: match operations(&sierra::from_json_str(std::str::from_utf8(&bytes)?)?) {
+                Err(_) if refused => None,
+                found => Some(found?),
+            },
             code,
             program,
         })
@@ -154,9 +160,12 @@ impl Case {
     fn difference(&self, descriptions: &Descriptions) -> Result<Option<String>> {
         let registry = match Registry::described(&self.program, descriptions) {
             Ok(registry) => registry,
-            Err(e) => return Ok(Some(format!("refused: {e}"))),
+            Err(e) => return Ok(self.operations.is_some().then(|| format!("refused: {e}"))),
         };
-        if let Some(why) = declarations(&self.program, &registry, &self.operations)? {
+        let Some(expected) = &self.operations else {
+            return Ok(Some("upstream refuses the declarations".into()));
+        };
+        if let Some(why) = declarations(&self.program, &registry, expected)? {
             return Ok(Some(why));
         }
         let output = match compiler::compile_registry(&self.program, registry) {
@@ -179,6 +188,14 @@ impl Case {
         }
         Ok((hints != *expected).then(|| "the hints differ".into()))
     }
+}
+
+/// Whether a line uses a function.
+fn calls(line: &str, name: &str) -> bool {
+    line.match_indices(name).any(|(at, _)| {
+        let part = |c: char| c.is_ascii_alphanumeric() || c == '_';
+        !line[..at].ends_with(part) && !line[at + name.len()..].starts_with(part)
+    })
 }
 
 /// A declaration's numbered lines.
@@ -256,10 +273,32 @@ const SWAPS: [(&str, &str); 20] = [
 /// The first of the [`SWAPS`] that name a whole word.
 const WORDS: usize = 7;
 
-/// Every single change to a line that must show in an output.
+/// More of them, for conditions on types and numbers.
+const CONDITIONS: [(&str, &str); 6] = [
+    (" < ", " <= "),
+    (" <= ", " < "),
+    (" >= ", " > "),
+    (" > ", " >= "),
+    (" && ", " || "),
+    (" || ", " && "),
+];
+
+/// Every single change to a line that must show in an output or in what is accepted.
 fn mutations(line: &str) -> Vec<Mutation> {
     let word = line.split_whitespace().next().unwrap_or("");
-    if matches!(word, "op" | "def" | "need" | "fact" | "only" | "end" | "else" | "code") {
+    if word == "need" {
+        let condition = line.rfind(", \"").map_or(line, |end| &line[..end]);
+        if condition.trim() == "need true" {
+            return Vec::new();
+        }
+        let mut out = condition_mutations(condition);
+        for (_, changed) in &mut out {
+            changed.push_str(&line[condition.len()..]);
+        }
+        out.push(((0, 0), String::new()));
+        return out;
+    }
+    if matches!(word, "op" | "def" | "fact" | "only" | "end" | "else" | "code") {
         return Vec::new();
     }
     let mut out = Vec::new();
@@ -309,25 +348,66 @@ fn mutations(line: &str) -> Vec<Mutation> {
     out
 }
 
+/// Changes one number, operator or comparison of a condition.
+fn condition_mutations(line: &str) -> Vec<Mutation> {
+    let mut out = Vec::new();
+    let mut put = |range: std::ops::Range<usize>, new: &str| {
+        let mut changed = line.to_owned();
+        changed.replace_range(range.clone(), new);
+        // Places in different copies of a line are told apart by their distance from the end.
+        out.push(((1, line.len() - range.start), changed));
+    };
+    for range in numbers(line) {
+        if let Ok(n) = line[range.clone()].parse::<u128>() {
+            put(range, &(n + 1).to_string());
+        }
+    }
+    for (old, new) in SWAPS[..WORDS].iter().chain(&CONDITIONS) {
+        for (at, _) in line.match_indices(old) {
+            put(at..at + old.len(), new);
+        }
+    }
+    out
+}
+
 /// Tries every mutation. A line of a `for` block is mutated in each of its copies, and a change
 /// counts as caught if a copy exposes it: the others may not use that part of the line.
-fn mutate(cases: &[Case]) -> Result<usize> {
+fn mutate(cases: &[Case], declarations: &Declarations) -> Result<usize> {
     let shipped = Descriptions::read(TEXT).map_err(|e| anyhow!(e))?;
     let texts = texts()?;
-    // A function that only the requirements on generic arguments use shows in no output.
-    let used = |name: &str| {
-        let call = format!("{name}(");
-        let lines = texts.iter().flatten();
-        lines.filter(|(_, l)| !l.trim_start().starts_with("need ") && l.contains(&call)).count() > 1
+    // The operations whose requirements a function decides, also through other functions.
+    let dependents = |name: &str| {
+        let mut names = vec![name.to_owned()];
+        let mut operations = BTreeSet::new();
+        let mut next = 0;
+        while let Some(name) = names.get(next).cloned() {
+            next += 1;
+            for lines in &texts {
+                let mut words = lines[0].1.split([' ', '(']);
+                let (kind, user) = (words.next().unwrap_or(""), words.next().unwrap_or(""));
+                let decides = |l: &str| l.trim_start().starts_with("need ") || kind == "fn";
+                if user == name || !lines.iter().any(|(_, l)| decides(l) && calls(l, &name)) {
+                    continue;
+                }
+                if kind == "op" {
+                    operations.insert(user.to_owned());
+                } else if !names.iter().any(|n| n == user) {
+                    names.push(user.to_owned());
+                }
+            }
+        }
+        operations
     };
     let mut places: BTreeMap<(usize, usize, usize, usize), Option<String>> = BTreeMap::new();
     let mut total = 0;
     for lines in &texts {
         let head = &lines[0].1;
         let name = head.split_whitespace().nth(1).and_then(|w| w.split('(').next()).unwrap_or("");
-        if head.starts_with("fn ") && head.contains(&format!("{name}(")) && !used(name) {
-            continue;
-        }
+        let related = if head.starts_with("fn ") {
+            dependents(name)
+        } else {
+            BTreeSet::from([name.to_owned()])
+        };
         for (i, (number, line)) in lines.iter().enumerate() {
             for (kind, ((word, place), changed)) in mutations(line).into_iter().enumerate() {
                 total += 1;
@@ -342,6 +422,9 @@ fn mutate(cases: &[Case]) -> Result<usize> {
                     if !head.starts_with("op ") || case.generics.contains(name) {
                         exposed = case.difference(&mutant)?.is_some();
                     }
+                }
+                if !exposed && (head.starts_with("fn ") || line.trim_start().starts_with("need ")) {
+                    exposed = related.iter().any(|op| declarations.exposes(&mutant, op));
                 }
                 let kind = if place == 0 && word == 0 { kind } else { 0 };
                 let site = places
@@ -367,7 +450,13 @@ fn mutate(cases: &[Case]) -> Result<usize> {
 }
 
 /// Compares the shipped descriptions with upstream. Returns the number of failures.
-pub fn run(corpus: &Path, extra: &[PathBuf], refused: &[PathBuf], mutants: bool) -> Result<usize> {
+pub fn run(
+    corpus: &Path,
+    extra: &[PathBuf],
+    refused: &[PathBuf],
+    mutants: bool,
+    haskell: Option<(&Path, &Path)>,
+) -> Result<usize> {
     let shipped = Descriptions::read(TEXT).map_err(|e| anyhow!(e))?;
     let mut paths: Vec<_> = programs(corpus)?.iter().map(|d| d.join(SIERRA_JSON)).collect();
     paths.extend(extra.iter().chain(refused).cloned());
@@ -381,7 +470,7 @@ pub fn run(corpus: &Path, extra: &[PathBuf], refused: &[PathBuf], mutants: bool)
             println!("FAIL {}: {why}", case.name);
             failures += 1;
         }
-        for operation in &case.operations {
+        for operation in case.operations.iter().flatten() {
             *instances.entry(operation.generic.clone()).or_default() += 1;
         }
         if mutants {
@@ -403,6 +492,8 @@ pub fn run(corpus: &Path, extra: &[PathBuf], refused: &[PathBuf], mutants: bool)
         instances.len(),
         instances.values().sum::<usize>()
     );
+    let declarations = Declarations::generate(&shipped)?;
+    failures += declarations.compare(&shipped, haskell)?;
     cases.sort_by_key(|case| case.program.statements.len());
-    Ok(if mutants { failures + mutate(&cases)? } else { failures })
+    Ok(if mutants { failures + mutate(&cases, &declarations)? } else { failures })
 }

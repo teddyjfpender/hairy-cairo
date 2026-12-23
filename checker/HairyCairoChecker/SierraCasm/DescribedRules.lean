@@ -3,8 +3,8 @@ import HairyCairoChecker.SierraCasm.DescribedProofs
 /-! # Proofs of the described signatures
 
 One theorem for each goal of `DescribedGoals` that holds, at the strongest grade that is
-proved, together with a proof that the operation has a meaning. `make check-descriptions`
-lists the goals without a theorem.
+proved, together with a proof that the operation has a meaning. `tools/check_described.lean`
+lists the goals without a theorem. `make test-lean` runs it.
 
 Three kinds of result cannot be typed from the relation of one operation alone, and stop
 at `sized`: cells that come from memory (`unbox`, `felt252_dict_entry_get`), answers of a
@@ -91,8 +91,8 @@ theorem bounded_int_wrap_non_zero.done :
 /-! ## Enums -/
 
 theorem enum_init.done : Done (enum_init.Goal .typed) enum_init.Applies :=
-  ⟨fun _ _ _ h => meets family fun _ ⟨_, _, _, e, i⟩ => i ▸ injected h.1 e,
-    [felt], 0, rfl, by decide, means (i := .enumInit 0 0) family ⟨1, by decide, by decide, rfl, rfl⟩⟩
+  ⟨fun _ _ _ => meets family fun _ ⟨_, _, low, e, i⟩ => i ▸ injected low e,
+    [felt], 0, rfl, means (i := .enumInit 0 0) family ⟨1, by decide, by decide, rfl, rfl⟩⟩
 
 theorem enum_match.done : Done (enum_match.Goal .typed) enum_match.Applies :=
   ⟨fun _ u => meets family (chosenMatch u), [felt], rfl, means (i := .enumMatchOne 1) family rfl⟩
@@ -175,8 +175,8 @@ theorem local_into_box.done : Done (local_into_box.Goal .typed) local_into_box.A
     felt, rfl, means (i := .localBox 0 1) family ⟨by decide, 0, rfl⟩⟩
 
 theorem const_as_box.done : Done (const_as_box.Goal .typed) const_as_box.Applies :=
-  ⟨fun _ _ _ => meets family fun _ ⟨_, _, cs, e⟩ => e ▸ .of (constant cs) rfl rfl,
-    felt, 0, rfl, means (i := .staticBox 0 0 []) family ⟨0, 0, [], rfl⟩⟩
+  ⟨fun _ _ _ _ => meets family fun _ ⟨_, _, cs, e⟩ => e ▸ .of (constant cs) rfl rfl,
+    felt, 0, rfl, by decide, means (i := .staticBox 0 0 []) family ⟨0, 0, [], rfl⟩⟩
 
 /-! ## Dictionaries -/
 
@@ -862,12 +862,12 @@ theorem u96_single_limb_less_than_guarantee_verify.done : Done (u96_single_limb_
   only .u96Single family rfl (.of single96 rfl rfl)
 
 theorem u96_limbs_less_than_guarantee_verify.done : Done (u96_limbs_less_than_guarantee_verify.Goal .typed) u96_limbs_less_than_guarantee_verify.Applies :=
-  ⟨fun n h => meets family fun _ ⟨_, _, e⟩ => e ▸ peeled n h.1,
-    2, by decide, means (i := .u96Peel 2) family ⟨by decide, by decide, rfl⟩⟩
+  ⟨fun n => meets family fun _ ⟨low, _, e⟩ => e ▸ peeled n low,
+    2, means (i := .u96Peel 2) family ⟨by decide, by decide, rfl⟩⟩
 
 theorem u96_limbs_less_than_guarantee_verify_v2.done : Done (u96_limbs_less_than_guarantee_verify_v2.Goal .typed) u96_limbs_less_than_guarantee_verify_v2.Applies :=
-  ⟨fun n _ => meets family fun _ ⟨_, _, e⟩ => e ▸ .of (compare96 n.toNat) (subsCons rfl (subsCons (toCells rfl) rfl)) rfl,
-    1, by decide, means (i := .u96All 1) family ⟨by decide, by decide, rfl⟩⟩
+  ⟨fun n => meets family fun _ ⟨_, _, e⟩ => e ▸ .of (compare96 n.toNat) (subsCons rfl (subsCons (toCells rfl) rfl)) rfl,
+    1, means (i := .u96All 1) family ⟨by decide, by decide, rfl⟩⟩
 
 /-! ## Host, diagnostics and the rest -/
 

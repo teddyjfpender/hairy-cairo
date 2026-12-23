@@ -16,6 +16,7 @@
 //!   `hc-check sierra-casm` exists).
 
 mod corpus;
+mod declarations;
 mod descriptions;
 mod differential;
 mod forgeries;
@@ -85,6 +86,12 @@ enum Command {
         /// Also mutate every description and require the corpus to expose each mutant.
         #[arg(long)]
         mutants: bool,
+        /// The Haskell binary (`hc-hs`), to compare the declarations it accepts.
+        #[arg(long)]
+        haskell: Option<PathBuf>,
+        /// Scratch directory for the declarations.
+        #[arg(long, requires = "haskell")]
+        scratch: Option<PathBuf>,
     },
     /// Write the signatures of the shared operation descriptions as goals in Lean.
     Rules {
@@ -146,8 +153,10 @@ fn main() -> Result<ExitCode> {
                 expected.as_ref(),
             )?
         }
-        Command::Descriptions { corpus, sierra, refused, mutants } => {
-            descriptions::run(&corpus, &sierra, &refused, mutants)?
+        Command::Descriptions { corpus, sierra, refused, mutants, haskell, scratch } => {
+            let scratch = scratch.unwrap_or_else(std::env::temp_dir);
+            let haskell = haskell.as_deref().map(|binary| (binary, scratch.as_path()));
+            descriptions::run(&corpus, &sierra, &refused, mutants, haskell)?
         }
         Command::Rules { lean, check } => rules::run(&lean, check)?,
         Command::Forge { corpus, out, per_operator } => {

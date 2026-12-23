@@ -472,7 +472,8 @@ def exercise(hs, checker, rust, work):
 
     # Require refusal by all three registries. Keep CASM and certificate fixed
     # so a later mismatch cannot be mistaken for rejection at the declaration.
-    def refused_constant(name, value, reason="integer constant outside type range", operation=None):
+    # The compilers refuse the first bad declaration, which can be an inner constant.
+    def refused_constant(name, value, reason="integer constant outside type range", operation=None, first=None):
         s, c, cert = paths(name)
         data = json.loads(s.read_text())
         change_constant(data, value, operation)
@@ -480,7 +481,7 @@ def exercise(hs, checker, rust, work):
         for compiler, subcommand in [(hs, "compile-sierra"), (rust, "compile")]:
             output = work / "refused.casm.json"
             run(compiler, subcommand, forged, "-o", output, "--no-gas", "--target-cairo", "2.22.0",
-                refusal=reason)
+                refusal=first or reason)
             ensure(not output.exists(), "a rejected constant produced a CASM artifact")
         for mode in ("complete", "typed"):
             check(mode, (forged, c, cert), refusal="OBL-SIERRA-CONST: " + reason)
@@ -495,7 +496,8 @@ def exercise(hs, checker, rust, work):
                 refused_constant("int_consts", value, operation=f"{signed}{w}_const")
     for value in (0, PRIME, -PRIME, 2*PRIME):
         refused_constant("int_consts", value, "division by the zero constant", "felt252_div_const")
-        refused_constant("nonzero", value, "invalid NonZero felt252 constant")
+        refused_constant("nonzero", value, "invalid NonZero felt252 constant",
+                         first="constant outside type range" if value else None)
     for value in (-1, 2**248, PRIME + 42):
         refused_constant("bytes31_literal", value, "constant outside type range")
         refused_constant("stock-legacy_constants-2.19.6", value, "constant outside type range", "bytes31_const")

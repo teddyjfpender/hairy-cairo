@@ -206,8 +206,9 @@ walletTests =
         _ -> Left "expected one function"
     declarations = BS8.unlines $
       [ "type " <> t <> " = " <> t <> " [storable: true, drop: false, dup: false, zero_sized: false];"
-      | t <- ["RangeCheck", "GasBuiltin", "BuiltinCosts", "Pedersen"] ]
-      <> [ "type felt252 = felt252 [storable: true, drop: true, dup: true, zero_sized: false];"
+      | t <- ["RangeCheck", "GasBuiltin", "Pedersen"] ]
+      <> [ "type BuiltinCosts = BuiltinCosts [storable: true, drop: true, dup: true, zero_sized: false];"
+         , "type felt252 = felt252 [storable: true, drop: true, dup: true, zero_sized: false];"
          , "type u128 = u128 [storable: true, drop: true, dup: true, zero_sized: false];"
          , "type Ticket = Coupon<user@main> [storable: true, drop: true, dup: false, zero_sized: true];"
          , "libfunc function_call = function_call<user@main>;"

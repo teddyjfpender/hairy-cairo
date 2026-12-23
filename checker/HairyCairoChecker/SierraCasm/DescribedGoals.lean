@@ -426,10 +426,10 @@ def const_as_box : Signature :=
    [[.cells 1]]⟩
 /-- Every meaning of `const_as_box(C, segment)` keeps to its signature. -/
 def const_as_box.Goal (g : Grade) : Prop :=
-  ∀ (C : Shape) (segment : Int), C.uniform → Meets g "const_as_box" [C.size] [segment] const_as_box
+  ∀ (C : Shape) (segment : Int), C.uniform → (0 ≤ segment ∧ segment < 4294967296) → Meets g "const_as_box" [C.size] [segment] const_as_box
 /-- `const_as_box(C, segment)` has a meaning at some arguments, so its goal says something. -/
 def const_as_box.Applies : Prop :=
-  ∃ (C : Shape) (segment : Int), C.uniform ∧ Means "const_as_box" [C.size] [segment]
+  ∃ (C : Shape) (segment : Int), C.uniform ∧ (0 ≤ segment ∧ segment < 4294967296) ∧ Means "const_as_box" [C.size] [segment]
 
 /-- Signature of `contract_address_const(c)`. -/
 def contract_address_const : Signature :=
@@ -712,10 +712,10 @@ def enum_init (Ts : List Shape) (i : Int) : Signature :=
    [[oneOf Ts]]⟩
 /-- Every meaning of `enum_init(T, i)` keeps to its signature. -/
 def enum_init.Goal (g : Grade) : Prop :=
-  ∀ (Ts : List Shape) (i : Int), Ts.all Shape.uniform → (0 ≤ i ∧ i < (Ts.length : Int)) → Meets g "enum_init" (Ts.map Shape.size) [i] (enum_init Ts i)
+  ∀ (Ts : List Shape) (i : Int), Ts.all Shape.uniform → Meets g "enum_init" (Ts.map Shape.size) [i] (enum_init Ts i)
 /-- `enum_init(T, i)` has a meaning at some arguments, so its goal says something. -/
 def enum_init.Applies : Prop :=
-  ∃ (Ts : List Shape) (i : Int), Ts.all Shape.uniform ∧ (0 ≤ i ∧ i < (Ts.length : Int)) ∧ Means "enum_init" (Ts.map Shape.size) [i]
+  ∃ (Ts : List Shape) (i : Int), Ts.all Shape.uniform ∧ Means "enum_init" (Ts.map Shape.size) [i]
 
 /-- Signature of `enum_match(T)`. -/
 def enum_match (Ts : List Shape) : Signature :=
@@ -2967,10 +2967,10 @@ def u96_limbs_less_than_guarantee_verify (n : Int) : Signature :=
    [[.cells (2 * (n - 1).toNat)], [.cells 1]]⟩
 /-- Every meaning of `u96_limbs_less_than_guarantee_verify(n)` keeps to its signature. -/
 def u96_limbs_less_than_guarantee_verify.Goal (g : Grade) : Prop :=
-  ∀ (n : Int), (2 ≤ n ∧ n ≤ 4) → Meets g "u96_limbs_less_than_guarantee_verify" [] [n] (u96_limbs_less_than_guarantee_verify n)
+  ∀ (n : Int), Meets g "u96_limbs_less_than_guarantee_verify" [] [n] (u96_limbs_less_than_guarantee_verify n)
 /-- `u96_limbs_less_than_guarantee_verify(n)` has a meaning at some arguments, so its goal says something. -/
 def u96_limbs_less_than_guarantee_verify.Applies : Prop :=
-  ∃ (n : Int), (2 ≤ n ∧ n ≤ 4) ∧ Means "u96_limbs_less_than_guarantee_verify" [] [n]
+  ∃ (n : Int), Means "u96_limbs_less_than_guarantee_verify" [] [n]
 
 /-- Signature of `u96_limbs_less_than_guarantee_verify_v2(n)`. -/
 def u96_limbs_less_than_guarantee_verify_v2 (n : Int) : Signature :=
@@ -2978,10 +2978,10 @@ def u96_limbs_less_than_guarantee_verify_v2 (n : Int) : Signature :=
    [[pointer .rangeCheck96]]⟩
 /-- Every meaning of `u96_limbs_less_than_guarantee_verify_v2(n)` keeps to its signature. -/
 def u96_limbs_less_than_guarantee_verify_v2.Goal (g : Grade) : Prop :=
-  ∀ (n : Int), (1 ≤ n ∧ n ≤ 4) → Meets g "u96_limbs_less_than_guarantee_verify_v2" [] [n] (u96_limbs_less_than_guarantee_verify_v2 n)
+  ∀ (n : Int), Meets g "u96_limbs_less_than_guarantee_verify_v2" [] [n] (u96_limbs_less_than_guarantee_verify_v2 n)
 /-- `u96_limbs_less_than_guarantee_verify_v2(n)` has a meaning at some arguments, so its goal says something. -/
 def u96_limbs_less_than_guarantee_verify_v2.Applies : Prop :=
-  ∃ (n : Int), (1 ≤ n ∧ n ≤ 4) ∧ Means "u96_limbs_less_than_guarantee_verify_v2" [] [n]
+  ∃ (n : Int), Means "u96_limbs_less_than_guarantee_verify_v2" [] [n]
 
 /-- Signature of `u96_single_limb_less_than_guarantee_verify`. -/
 def u96_single_limb_less_than_guarantee_verify : Signature :=

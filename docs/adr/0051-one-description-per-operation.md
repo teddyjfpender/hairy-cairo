@@ -31,9 +31,18 @@ meaning of each operation stays hand-written in the spec, and the kernel checks 
   reference kinds, `ap` changes and prices with the pinned upstream compiler, then the program's
   words and hints. It also makes every single change of a fixed list to every description, and
   fails if a change goes unnoticed.
-- That comparison does not cover the facts, the requirements on generic arguments (`need`), the
-  slack of buffers, the types' tags or the off-chain variants, and it reads the file with the
-  Rust evaluator. The Haskell evaluator is compared through its CASM and certificates.
+- Correct programs do not show a missing requirement on generic arguments (`need`). So the same
+  command also generates small programs that each declare one operation or one type, over types
+  and integers at the edges of the ranges, and compares which of them upstream and each backend
+  accept. The mutations of a `need` must change one of these answers. A requirement that upstream's
+  type rules already imply is not written, because no program can show it.
+- The generated programs are a finite sample: they show a difference, not its absence. They cover
+  the declarations only, not the refusals of statements. The backends refuse some declarations of
+  `dummy_function_call` and `struct_deconstruct` that upstream accepts. The command lists these two
+  operations and fails on any other difference, and on every declaration that only a backend accepts.
+- No comparison covers the facts, the slack of buffers, the types' tags or the off-chain variants.
+  Code and prices are compared with the Rust evaluator. The Haskell evaluator is compared through
+  its CASM, its certificates and the declarations it accepts.
 - The two backends still check each other's parser, evaluator, algorithms and CASM builder.
 - The file is not trusted for soundness. The Lean checker does not read it, and
   no accepted certificate depends on a generated goal.

@@ -304,14 +304,15 @@ DESCRIBED_GOALS = checker/HairyCairoChecker/SierraCasm/DescribedGoals.lean
 described-goals: rs
 	$(HC_CONFORM) rules --lean $(DESCRIBED_GOALS)
 
-## check-descriptions: the shared operation descriptions against upstream, and every mutation of
-## them. DESCRIPTION_ARGS may add programs, e.g. --sierra input.sierra.json.
-check-descriptions: rs corpus
+## check-descriptions: the shared operation descriptions against upstream, the declarations that
+## upstream and both backends accept, and every mutation of the descriptions. DESCRIPTION_ARGS may add programs, e.g. --sierra input.sierra.json.
+check-descriptions: rs hs corpus
 	$(HC_CONFORM) rules --lean $(DESCRIBED_GOALS) --check
 	$(HC_CONFORM) descriptions --corpus $(CORPUS) --mutants \
 	  $(foreach f,$(wildcard conformance/descriptions/*.sierra conformance/sierra/*.sierra) \
 	    $(patsubst %,conformance/corpus/%/program.sierra.json,span_slice snapshots_bytes31 circuit_inverse),--sierra $(f)) \
-	  $(foreach f,$(wildcard conformance/descriptions/refused/*.sierra),--refused $(f)) $(DESCRIPTION_ARGS)
+	  $(foreach f,$(wildcard conformance/descriptions/refused/*.sierra),--refused $(f)) \
+	  --haskell "$(HC_HS)" --scratch $(SCRATCH) $(DESCRIPTION_ARGS)
 
 ## conform: oracle byte-equality; the checker's type sizes against upstream's; differential (each implementation's CASM against the oracle's,
 ## its v1 certificate against the oracle's byte for byte, and through hc-check); M0 envelopes;

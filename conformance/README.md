@@ -19,7 +19,8 @@ Everything hairy-cairo emits is compared against something it does not control.
   generic IDs that the pinned oracle reports.
 * `descriptions/ranges.sierra` holds operation instances that no Cairo program of the corpus
   reaches, and `descriptions/refused/` holds programs that upstream and both backends refuse. `make check-descriptions`
-  uses them to compare the [shared descriptions](../libfuncs/README.md) with upstream.
+  uses them to compare the [shared descriptions](../libfuncs/README.md) with upstream. It also generates
+  declarations of every operation and type and compares which of them each side accepts.
 * `forgeries/` — inputs the checker must reject; see `forgeries/README.md`.
 * [Memory probes](probes/memory/README.md) preserve exploratory inputs outside the pinned corpus.
 * `dishonest-memory/` holds the sources of the executions with a dishonest allocator in the

@@ -32,7 +32,6 @@ module HairyCairo.Sierra.Core
   , lookupLibfunc
   , typeSize
   , typeRange
-  , integerConstant
   , addressLimit
   , constValues
   , variantSelector
@@ -374,11 +373,6 @@ rangeOf = \case
   TyBoundedInt lo hi -> Just (Range lo (hi + 1))
   TyBytes31 -> Just (Range 0 (2 ^ (248 :: Int)))
   _ -> Nothing
-
-integerConstant :: CoreType -> [GenericArg] -> Either String Integer
-integerConstant t args = case (rangeOf t, args) of
-  (Just (Range lo hi), [ArgValue c]) | lo <= c && c < hi -> pure c
-  _ -> Left "integer constant outside type range"
 
 addressLimit :: Integer
 addressLimit = 2 ^ (251 :: Int)

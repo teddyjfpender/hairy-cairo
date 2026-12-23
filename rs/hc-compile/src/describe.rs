@@ -823,11 +823,12 @@ impl Site<'_> {
             })
             .collect::<Spec<_>>()?;
         let long = LongId { generic: generic.to_owned(), args };
-        self.s
-            .registry
-            .declared(&long)
-            .map(Value::Type)
-            .ok_or_else(|| RegistryError::MissingDeclaration(format!("{}: {generic}", self.name)))
+        match self.s.registry.declared(&long) {
+            Some(t) => Ok(Value::Type(t)),
+            None => {
+                Err(RegistryError::MissingDeclaration(format!("{}: {generic}", self.name), long))
+            }
+        }
     }
 
     fn call(&self, scope: &Scope, name: Word, args: &[Expr]) -> Spec<Value> {
@@ -876,6 +877,7 @@ impl Site<'_> {
                     CoreType::Snapshot(_) => *wrapper == "Snapshot",
                     CoreType::Box(_) => *wrapper == "Box",
                     CoreType::BoundedInt(..) => *wrapper == "BoundedInt",
+                    CoreType::Const(..) => *wrapper == "Const",
                     _ => false,
                 }));
             }

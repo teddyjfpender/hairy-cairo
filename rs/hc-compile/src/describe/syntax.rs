@@ -191,6 +191,33 @@ impl Descriptions {
         Ok(())
     }
 
+    /// The kinds of an operation's generic arguments: `T` a type, `n` an integer, `f` a function
+    /// and `*` the rest.
+    pub fn shape(&self, id: &str) -> Option<String> {
+        let kind = |kind| match kind {
+            GenericKind::Type => 'T',
+            GenericKind::Integer => 'n',
+            GenericKind::Function => 'f',
+            GenericKind::Rest => '*',
+        };
+        Some(self.operations.get(id)?.generics.iter().map(|(k, _)| kind(*k)).collect())
+    }
+
+    /// A user type's id.
+    pub fn tag(&self, name: &str) -> Option<&BigUint> {
+        self.tags.get(name)
+    }
+
+    /// The same operations without the requirements on their generic arguments.
+    #[must_use]
+    pub fn without_requirements(&self) -> Self {
+        let mut out = self.clone();
+        for operation in out.operations.values_mut() {
+            operation.clauses.retain(|clause| !matches!(clause, Clause::Need(..)));
+        }
+        out
+    }
+
     /// The described generic ids, with whether each is an extension.
     pub fn ids(&self) -> impl Iterator<Item = (&'static str, bool)> + '_ {
         self.operations.keys().map(|id| (*id, self.extensions.contains(id)))
