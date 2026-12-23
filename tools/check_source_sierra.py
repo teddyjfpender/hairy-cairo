@@ -19,6 +19,8 @@ Wrong programs must be refused:
   its own text and refused for the other one. `edits` changes the Sierra itself.
 * `starved` changes the withdrawals of a program with a gas counter, so that it always runs out of gas, or
   goes on without gas. One of the pairs always ends with the words of a run out of gas. The pairs for loops and recursion are also compiled with gas.
+* `MISREAD` are pairs whose results have the same cells but types that `main` reads in different ways. The Sierra of
+  the second text must be refused for the first one, because its result type cannot be read.
 * `REFUSED` are texts whose own Sierra must be refused, because a rule of the check excludes them.
 * `endless` is a Sierra program that never returns. It must be refused for a source without loops and
   recursion. For a source with a loop it is accepted, and the result must say what the claim covers.
@@ -63,6 +65,8 @@ SIGNED = "fn f(x: i64, y: i64) -> i64 {\n    x - y\n}\n"
 MATCH = ("#[derive(Drop, Copy)]\nenum Form {\n    Square: u16,\n    Rect: (u16, u16),\n    Empty,\n}\n"
          "fn f(s: Form) -> u16 {\n    match s {\n        Form::Square(x) => x,\n"
          "        Form::Rect((x, y)) => x / 2 + y / 4,\n        Form::Empty => 7,\n    }\n}\n")
+TWO = ("#[derive(Drop, Copy)]\nenum Two {\n    Some_: u8,\n    None_,\n}\n"
+       "fn f(x: Two) -> u8 {\n    match x {\n        Two::Some_(v) => v,\n        Two::None_ => 9,\n    }\n}\n")
 FIELDS = ("#[derive(Copy, Drop)]\nstruct S {\n    a: felt252,\n    b: felt252,\n}\n"
           "fn f(s: S) -> S {\n    S { a: s.b, b: s.a + 1 }\n}\n")
 CHOICE = "fn f(x: Option<u8>, y: u8) -> u8 {\n    match x {\n        Some(v) => v - y,\n        None => y,\n    }\n}\n"
@@ -101,6 +105,8 @@ CONTROLS = {
                           "fn f(x: u8, y: u8) -> bool {\n    x <= y\n}\n"),
     "another match arm": (MATCH, MATCH.replace("Empty => 7", "Empty => 6")),
     "exchanged payload fields": (MATCH, MATCH.replace("x / 2 + y / 4", "y / 2 + x / 4")),
+    "enum with two variants": (TWO, TWO.replace("None_ => 9", "None_ => 8")),
+    "negated `bool`": ("fn f(x: bool) -> bool {\n    !x\n}\n", "fn f(x: bool) -> bool {\n    x\n}\n"),
     "exchanged struct fields": (FIELDS, FIELDS.replace("a: s.b, b: s.a + 1", "a: s.a + 1, b: s.b")),
     "another option arm": (CHOICE, CHOICE.replace("None => y", "None => 0")),
     "dropped negation": (NEGATE, NEGATE.replace("-x", "x")),
@@ -141,6 +147,27 @@ REFUSED = {
                                      "a panic result with a value of a type"),
 }
 ENDING = ", only runs that end"
+
+
+def called(out, body, of="u8"):
+    return f"fn f(x: {of}) -> {out} {{\n    {body}\n}}\nfn main() -> {out} {{\n    f(6)\n}}\n"
+
+
+# A user can write a type with the form of a panic result. The native front end has no `Panic`.
+FORM = called("Result<(felt252,), (core::panics::Panic, Array<felt252>)>", "Ok((x,))", "felt252")
+THREE, NO_FORM = "(felt252, felt252, felt252)", "but not with its name"
+# The text, the text of the Sierra, a part of the reason, the front ends, and whether the panic result loses
+# its name.
+MISREAD = {
+    "`Ok` as a tuple": (called(THREE, "(0, 0, (x / 2 + 100).into())"), called("Result<u8, u8>", "Ok(x / 2 + 100)"),
+                        "a panic result with a value of a type", ROUTES, False),
+    "`Err` as a tuple": (called(THREE, "(0, 1, (x / 2 + 100).into())"), called("Result<u8, u8>", "Err(x / 2 + 100)"),
+                         "a panic result with a value of a type", ROUTES, False),
+    "user type as a value": (called("felt252", "x", "felt252"), FORM, NO_FORM, ROUTES[:1], False),
+    "user type as a tuple": (called(THREE, "(0, 0, x)", "felt252"), FORM, NO_FORM, ROUTES[:1], False),
+    "panic result without its name": (called(THREE, "(0, 0, (x / 2 + 100).into())"), called("u8", "x / 2 + 100"),
+                                      NO_FORM, ROUTES, True),
+}
 # A program that never returns, a source without a loop, and one with a loop.
 SPIN = "fn spin(x: felt252) -> felt252 {\n    spin(x)\n}\nfn f(x: felt252) -> felt252 {\n    spin(x)\n}\n"
 SAME = "fn f(x: felt252) -> felt252 {\n    x\n}\n"
@@ -219,7 +246,8 @@ def against(options, source, program, gas=False, original=None):
 
 def short(answer):
     if answer["result"] == "accepted":
-        # Every claim about CASM bounds the steps, so only a claim about Sierra has this key.
+        # Only a claim about Sierra has this key. A claim about CASM without gas gives a run for each call.
+        # `sound-only` gives none, and its bound on the steps is only the trace limit of accepted runs.
         require(answer.get("runs") in (None, "every run stops", "only runs that end"), f"unclear answer: {answer}")
         return answer["policy"] + (ENDING if answer.get("runs") == "only runs that end" else "")
     return "refused: " + answer["reason"].split(" (other policy")[0].replace("\n", " ")[:160]
@@ -520,6 +548,33 @@ def refusal(job):
     return 1
 
 
+def misread(job):
+    """One pair of `MISREAD`. The first text must be accepted with its own Sierra."""
+    name, route, options = job
+    text, other, why, _, unnamed = MISREAD[name]
+    with tempfile.TemporaryDirectory(dir=options.scratch) as directory:
+        source, program = Path(directory) / "program.cairo", Path(directory) / "program.json"
+        source.write_text(text)
+        sierra(route, source, program, options)
+        answer = verdict(options, "source-sierra", source, program)
+        require(answer["result"] == "accepted", f"{name} {route}: {answer}")
+        source.write_text(other)
+        sierra(route, source, program, options)
+        if unnamed:
+            p, count = json.loads(program.read_bytes()), 0
+            for t in p["type_declarations"]:
+                for a in t["long_id"]["generic_args"][:1]:
+                    if (a.get("UserType", {}).get("debug_name") or "").startswith("core::panics::PanicResult"):
+                        a["UserType"]["debug_name"] = None
+                        count += 1
+            require(count, f"{name} {route}: no panic result")
+            program.write_text(json.dumps(p))
+        source.write_text(text)
+        answer = verdict(options, "source-sierra", source, program)
+        require(answer["result"] == "refused" and why in answer["reason"], f"{name} {route}: {answer}")
+    return 1
+
+
 def endless(job):
     """A Sierra program that calls itself without end. Its names make the function on the cycle a helper of the
     corelib, which the source does not have."""
@@ -645,6 +700,7 @@ def main():
         tests += [pool.submit(control, (n, r, options, True)) for n in CONTROLS
                   if n.startswith(("loop", "recursion")) for r in ROUTES]
         tests += [pool.submit(starve, ("starved", r, options)) for r in ROUTES]
+        tests += [pool.submit(misread, (n, r, options)) for n in MISREAD for r in MISREAD[n][3]]
         tests += [pool.submit(endless, ("endless", r, options)) for r in ROUTES]
         tests += [pool.submit(stale, ("stale", r, options)) for r in ROUTES]
         tests += [pool.submit(order, (n, r, options)) for n in ORDERS for r in ROUTES]

@@ -21,6 +21,8 @@ import HairyCairoSpec.Cairo.SourceExamples
   it allows a panic with any words. `no_panic`: for a call that reaches none it allows none.
 * `exits_ordered`: exchanged exits of a withdrawal, and a program that always runs out of gas, put a
   failure of Sierra next to a value of the source.
+* `lookalike_unreadable`: a type with the form of a panic result that is not the one of the corelib,
+  and a real one without its name or with a value of an unknown type, have no reading.
 * `stop_runs`: a run of a panicking program that records its appends, so a claim with
   `full := True` is not empty. It ends with the exact words of the panic in memory.
 
@@ -443,6 +445,25 @@ def stop : V1.Sierra where
   funcs := [⟨0, 0, [], [6]⟩, ⟨1, 4, [], [3]⟩, ⟨2, 8, [(0, 0)], [3]⟩]
   sizes := sizesOf stopTypes
 
+/-- `stop` with another declaration of its panic result, and `Result<felt252, felt252>` as type 7. -/
+def relabelled (tag : Lean.Json) (value : Nat) : V1.Sierra :=
+  let types := stopTypes.dropLast ++ [(7, ⟨"Enum", [json% {"UserType": {"id": [1]}}, ty 0, ty 0]⟩),
+    (8, ⟨"Struct", [tuple, ty 7]⟩), (6, ⟨"Enum", [tag, ty value, ty 3]⟩)]
+  { stop with types, sizes := sizesOf types }
+
+/-- **Only the panic results of the corelib are read as panic results**, under the exact policy. The
+first type is a user's `Result<(felt252,), (Panic, Array<felt252>)>`: `valueSize` removes its wrapper,
+so without this rule the check would accept it for a source that returns the `felt252`. The second is a
+panic result without its name, with a value that the typing gate does not read. Its wrapper stays, so
+the check would accept it for a source that returns three cells. -/
+theorem lookalike_unreadable :
+    let user := json% {"UserType": {"id": [1], "debug_name": "core::result::Result"}}
+    let bare := json% {"UserType": {"id": [2]}}
+    valueSize (relabelled user 5) .deterministic ⟨0, 0, [], [6]⟩ 6 = some 1 ∧
+    readable (relabelled user 5) .deterministic ⟨0, 0, [], [6]⟩ = false ∧
+    valueSize (relabelled bare 8) .deterministic ⟨0, 0, [], [6]⟩ 6 = none ∧
+    readable (relabelled bare 8) .deterministic ⟨0, 0, [], [6]⟩ = false ∧
+    readable (relabelled bare 8) .deterministic ⟨0, 0, [], [7]⟩ = true := by decide +kernel
 
 /-- One library function of `stop`, with its result. -/
 private theorem step {full : Prop} {H : Sierra.RunContext} {i : Nat} {op : Impl}

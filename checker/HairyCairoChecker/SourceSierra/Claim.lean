@@ -116,6 +116,13 @@ def panics (p : Sierra) (t : Nat) : Bool := (do
   guard (name.startsWith "core::panics::PanicResult::<" &&
     Automatic.userId d == some (Keccak.userId name))).isSome
 
+/-- The type has the form of a panic result, whatever its name is: an enum with two variants, where a
+field of the second one is an array. -/
+def panicForm (p : Sierra) (t : Nat) : Bool := (do
+  let [_, err] ← Automatic.members (← p.types.lookup t) "Enum" | none
+  let fields ← Automatic.members (← p.types.lookup err) "Struct"
+  guard (fields.any fun a => (p.types.lookup a).any fun (d : Decl) => d.generic == "Array")).isSome
+
 /-- The size of the value in a panic result of the corelib, or `none` for another type, or if the
 typing gate does not know the type of the value. -/
 def panicResult (p : Sierra) (t : Nat) : Option Nat :=
@@ -132,12 +139,14 @@ def valueSize (p : Sierra) (mode : Semantic.Mode) (f : SFunc) (t : Nat) : Option
     | none => panicResult p t
 
 /-- The returned value: without the range-check pointer, the gas counter and the wrapper of a panic
-result. It is `Target.returned` for the class of the CASM pass (`results_covered`). -/
+result. `readable` says that every panic result has its wrapper removed, and nothing else has. It is
+`Target.returned` for the class of the CASM pass (`results_covered`). -/
 def results (p : Sierra) (mode : Semantic.Mode) (f : SFunc) (vs : List Sierra.Value) : List Felt :=
   (f.rets.zip vs).flatMap fun x =>
     if isRc p x.1 || isGas p x.1 then [] else unwrap (valueSize p mode f x.1) x.2
 
-/-- The selector of a panic result. It is 0 for a function that has no such result. -/
+/-- The selector of a panic result. It is 0 for a function without one that `valueSize` reads, and
+`readable` excludes the others. -/
 def selector (p : Sierra) (mode : Semantic.Mode) (f : SFunc) (vs : List Sierra.Value) : Felt :=
   match f.rets.getLast?, vs.getLast? with
   | some t, some v => if (valueSize p mode f t).isSome then v.headD 0 else 0
@@ -175,18 +184,25 @@ def Follows (full : Prop) (p : Sierra) (md : Meta) (mode : Semantic.Mode) (src :
 def implicitsFirst (p : Sierra) (ts : List Nat) : Bool :=
   (ts.dropWhile fun t => isRc p t || isGas p t).all fun t => !(isRc p t || isGas p t)
 
+/-- **Exactly the panic results of the corelib are read as panic results.** Such a type must have a
+known size of its value, and only the last result can have one. No other type may have a size, and none
+may have the form of a panic result: a user can declare a type with that form, and a file can leave out
+the name of the real one. -/
+def panicsRead (p : Sierra) (mode : Semantic.Mode) (f : SFunc) : Bool :=
+  (f.rets.dropLast.all fun t => (valueSize p mode f t).isNone) &&
+  f.rets.all fun t => if (valueSize p mode f t).isSome then panics p t
+    else !(panicForm p t || panics p t)
+
 /-- The return type of an entry can be read: an ordinary result, or one panic result at the end. A
-panic result with a value of an unknown type cannot. -/
+panic result with a value of an unknown type cannot, under either policy. -/
 def readable (p : Sierra) (mode : Semantic.Mode) (f : SFunc) : Bool :=
-  match mode with
+  panicsRead p mode f && match mode with
   | .deterministic => true
   | .family => match AutomaticOutcome.declaredPost p f with
     | some (.ordinary _) => true
     | some (.result id _ _) => f.rets.getLast? == some id
     | some _ => false
-    | none => implicitsFirst p (f.params.map Prod.snd) && implicitsFirst p f.rets &&
-        (f.rets.dropLast.all fun t => (panicResult p t).isNone) &&
-        f.rets.all fun t => !panics p t || (panicResult p t).isSome
+    | none => implicitsFirst p (f.params.map Prod.snd) && implicitsFirst p f.rets
 
 /-- The source has no loop and no recursion, so each of its runs ends (`Cairo.Behaves.ends`). -/
 def Straight (src : ByteArray) : Prop :=

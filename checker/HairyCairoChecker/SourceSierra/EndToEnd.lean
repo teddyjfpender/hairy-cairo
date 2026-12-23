@@ -232,7 +232,8 @@ theorem Reads.blurred {i : Input p} {vs : List Sierra.Value} {o : EndToEnd.Outco
     | _ => exact absurd allowed (by simp [Typing.Allowed])
   | family =>
     obtain ⟨goal, post, allows⟩ := allowed
-    simp only [readable, post] at plain
+    have plain := (Bool.and_eq_true_iff.mp plain).2
+    simp only [post] at plain
     have same_ := results_covered (p := p) (mode := .family) (f := i.f) (fun _ => by
       rw [post]; nofun) vs
     cases goal with

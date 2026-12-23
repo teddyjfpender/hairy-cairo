@@ -88,9 +88,14 @@ def unreadable : String := "a result type that cannot be read"
 /-- The refusal of a panic result whose value has an unknown type. -/
 def undecoded : String := "a panic result with a value of a type that the typing gate does not read"
 
+/-- The refusal of a type with the form of a panic result that is not one of the corelib. -/
+def imitated : String := "a type with the form of a panic result, but not with its name"
+
 /-- The result types without a reader. -/
-def unreadableBy (p : V1.Sierra) (f : SFunc) : String :=
-  if f.rets.any fun t => panics p t && (panicResult p t).isNone then undecoded else unreadable
+def unreadableBy (p : V1.Sierra) (mode : Semantic.Mode) (f : SFunc) : String :=
+  if f.rets.any fun t => panicForm p t && !panics p t then imitated
+  else if f.rets.any fun t => panics p t && (valueSize p mode f t).isNone then undecoded
+  else unreadable
 
 /-- Checks one entry. The reader keeps the values before the `ref` parameters and not the order in
 the file, so an entry with both is refused. -/
@@ -115,7 +120,7 @@ def checkEntry (cx : Context) (mode : Semantic.Mode) (table : List (Nat × Nat))
               (fun _ => 0) (i.args ++ i.refs) ok.2.2.1 (hasAll_join ta tr)
             obtain ⟨args, alts, c⟩ := r.2 s m
             exact c.sound known low ta tr scope vals holds same rc⟩
-      else .error (if readable cx.p mode f = false then unreadableBy cx.p f
+      else .error (if readable cx.p mode f = false then unreadableBy cx.p mode f
         else if !(cx.metered ||
           (f.rets ++ f.params.map Prod.snd).all fun t => !isGas cx.p t) then "an entry with a gas counter"
         else if !Cairo.Ty.allFlat (d.args ++ d.refs) then "an array argument"
@@ -279,6 +284,7 @@ theorem validated_metered {p : V1.Sierra} {md : Meta} {src : ByteArray} {table :
       ((I.f.params.map Prod.snd).zip I.args).filterMap
         (fun x => if Target.isRc p x.1 || isGas p x.1 then none else some x.2) =
           userArgs (declOf src j.1.1) j.1.1 ∧
+      readable p .family I.f = true ∧
       ∀ (full : Prop) (H : Sierra.RunContext) (vs : List Sierra.Value),
         Refine.Returns (recorded full p md) H I.f.entry
           (Refine.Env.ofList (I.f.params.map Prod.fst) I.args) vs →
@@ -287,14 +293,14 @@ theorem validated_metered {p : V1.Sierra} {md : Meta} {src : ByteArray} {table :
     rintro ⟨⟨i, Q, q, adm⟩, rc, small⟩
     rw [r] at q; cases q
     obtain ⟨d, known, entry, ta, tr, low⟩ := admits_metered adm
-    obtain ⟨f, linked, _, _, calls⟩ := all (d, i.entry) (by
+    obtain ⟨f, linked, read, _, calls⟩ := all (d, i.entry) (by
       rw [List.mem_zipIdx_iff_getElem?]; exact known) entry
     obtain ⟨args, placed, typed, runs⟩ := calls i rfl low ta tr rc
     have decl : declOf src i = d := by simp only [declOf, r, known, Option.getD_some]
     obtain ⟨k, look, found⟩ := linked
     refine ⟨⟨f, List.mem_of_getElem? found, args, typed, rc, small,
       fun k t h => (fill_implicit placed k t h).1⟩, rfl, ⟨k, look, found⟩,
-      fun k t h => (fill_implicit placed k t h).2, ?_, fun full H vs run => ?_⟩
+      fun k t h => (fill_implicit placed k t h).2, ?_, read, fun full H vs run => ?_⟩
     · rw [decl]; exact fill_user placed
     · obtain ⟨sizes, x, g, ends, _, reads⟩ := runs full H vs run
       refine ⟨sizes, _, ⟨rfl, P, r, x, g, ends, rfl⟩, ?_⟩
@@ -302,7 +308,8 @@ theorem validated_metered {p : V1.Sierra} {md : Meta} {src : ByteArray} {table :
       rw [decl]; exact reads
   exact ⟨⟨fun j => (one j).choose, fun j => (one j).choose_spec.2.1,
     fun j => (one j).choose_spec.1, fun j => (one j).choose_spec.2.2.1,
-    fun j => (one j).choose_spec.2.2.2.1⟩, fun full j => (one j).choose_spec.2.2.2.2 full,
+    fun j => (one j).choose_spec.2.2.2.1⟩, fun full j => (one j).choose_spec.2.2.2.2.2 full,
+    fun j => (one j).choose_spec.2.2.2.2.1,
     fun straight j => stops_straight r short straight (one j).choose_spec.2.1⟩
 
 /-- `check` for a program with a gas counter. -/

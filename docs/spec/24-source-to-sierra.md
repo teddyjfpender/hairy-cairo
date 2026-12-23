@@ -24,8 +24,10 @@ every accepted run of the machine. Read the following with it.
   the source returns a value (`any_panic`).
 - **Without a gas counter, a claim about a source with a loop or recursion speaks only about the runs that
   end.** A Sierra program that never returns satisfies it (`forever_validated`). The report says so for each
-  program: `every run stops` or `only runs that end`. The claims down to CASM do not have this gap, because
-  they bound the steps.
+  program: `every run stops` or `only runs that end`. The claims down to CASM without gas do not have this
+  gap, because they give an accepted run for each call. **The claim with gas has it down to CASM too**: its
+  bound of 2^48 steps is the trace limit of every accepted run and excludes nothing, so CASM without any accepted
+  run satisfies it (`idle_sound` in chapter 21).
 - No receipt uses this chapter and no release count changes.
 
 ## 24.1 Modules
@@ -58,7 +60,7 @@ every accepted run of the machine. Read the following with it.
 
 `Link` gives the Sierra call of each source call. `table` lists positions of functions in both files,
 and the arguments must be exactly the cells of the source arguments. `Link.only` proves that the table
-leaves no choice. The report prints the table. It is found through debug names, which prove nothing, so
+leaves no choice. The report prints the table. It is found through debug names of functions, which prove nothing, so
 **the reader of a claim compares the printed table with the names in the files.**
 
 `Follows` says, for every call, every memory and every finished Sierra run: the results have the declared
@@ -68,6 +70,13 @@ sizes, and the source has an outcome that they show (`Reads`).
 | --- | --- |
 | No panic result, or one with selector 0 | A return. The cells of the user's value are equal |
 | Selector 1 | A panic with the words that the result points at |
+
+**Which results are panic results** is part of the claim (`readable`). A result is read as one only if its type is
+`core::panics::PanicResult`: the name must hash to the identifier of the type (`panics`), and the size of the value
+must be known. Every other type that has the form of a panic result is refused under both policies (`panicForm`), and
+so is a `PanicResult` with a value that the typing gate does not read. Otherwise `[0, 0, 103]` could be a tuple
+of three cells or a returned `Result<u8, u8>`. `lookalike_unreadable` tests a user type of that form and a panic
+result without its name.
 
 The meaning of the source is the one of [chapter 20](20-cairo-source-semantics.md): it reads the bytes.
 Its evaluation order is part of the claim, and it is not always from left to right (20.3). A tuple reads a
@@ -93,7 +102,8 @@ proves that the claim is false for `x - y` and a function that only calls itself
   returns, even if the source always ends.
 - A run can also stop at a statement whose relation permits no result. The claim does not say that a run
   returns. `main` of each accepted program was run once (24.6). [Chapter 21](21-target-progress.md) proves
-  progress for the composed claims, except `SoundOnly`.
+  progress for the composed claims, except `SoundOnly`. So with gas nothing excludes a program
+  without accepted runs.
 
 **The range-check pointer that comes back is not compared**, and neither is the gas counter (24.5). `Follows`
 leaves both out of the results. So the check accepts a Sierra program that computes the right value and returns
@@ -280,7 +290,7 @@ semantics with the same VM.
 **A program that never returns** is refused for a source without a loop, on both front ends, and accepted with
 `only runs that end` for a source with one.
 
-**Wrong programs.** Thirty-two pairs of texts differ in one place. The Sierra of each text must be accepted
+**Wrong programs.** Thirty-four pairs of texts differ in one place. The Sierra of each text must be accepted
 for its own text and refused for the other one. They cover operands, constants, panic words, operations,
 dropped checks, a division of constants, match arms, payload and struct fields, option arms, negation, signed division, products,
 conversions, and for loops and recursion the start value, step, bound, `break`, `continue`, early `return`, loops of
@@ -288,6 +298,11 @@ type never, exchanged `ref`s, nesting, the base case and the recursive argument.
 recursion are tested with gas too. Three changes to the Sierra itself must be refused, and two changes of a
 gas withdrawal: both exits at the failure, and exchanged exits. The gas equations refuse those two first, so
 `exits_ordered` tests the comparison with the source alone.
+
+Five more pairs have the same cells but another result type (`MISREAD`): `(0, 0, c)` against `Ok(c)` of a function that
+can panic, the same for `Err`, `c` and `(0, 0, c)` against a user's `Result<(felt252,), (Panic, Array<felt252>)>`, and
+`(0, 0, c)` against a panic result without its name. Before 23 December 2026 the check accepted all five, and the third
+also down to CASM as `exact`.
 
 The tool also changes one place in the Sierra or in the text of each accepted program: operands, results,
 branch targets, the library function, a constant, an operator or a literal. The default run
@@ -326,10 +341,10 @@ claim is false for a wrong program, not only that the checker refuses it.
 | The class with a gas counter | Chapter 21 accepts a panic result type only from a closed list of hashes: for a single loop `felt252`, `u16` and `u256`, with the exact panic words of the corpus programs (`ChargedLayout.shapeAt`), and for a call graph `u32`, `u64`, `bool`, `felt252` and four tuples (`ChargedNetworkLayout.known`). Measured on small programs with the Rust backend: `loop_sum` still passes with `u32`, another operation, an assertion or an argument. It is refused with `felt252`, or if the loop only counts in `u64`. Five other loops, with `u8`, `felt252` or `bool` results, are refused too. The source-to-Sierra part accepts five of these seven |
 | Array arguments | Refused |
 | Bitwise operations | Refused. The accepted Sierra meaning has no arithmetic for the builtin |
-| Enum arguments | Accepted: `Option`, and an enum with three variants that hold an unsigned word up to 128 bits, a pair of that word, and nothing, under any name. Its form is read from the declaration (`variantAt`), and it is the form of the enum in `match_enum`. Every other enum is refused as an argument, for example one without payloads, and `Result<u8, u8>`. So `match_enum` says little about enums in general |
+| Enum arguments | Accepted under any name: an enum with two variants, where the second holds nothing and the first holds nothing or a value that the typing gate reads (`bool`, `Option<u8>`, `enum { A: (u8, u16), B }`), and an enum with three variants that hold an unsigned word up to 128 bits, a pair of that word, and nothing. Its form is read from the declaration (`variantAt`), and it is the form of the enum in `match_enum`. Every other enum is refused as an argument, for example three variants without payloads, `enum { A, B: u8 }` and `Result<u8, u8>`. So `match_enum` says little about enums in general |
 | Values and `ref` parameters together | Refused, because the reader does not keep their order |
 | Division | The quotient must be one that Sierra computed on the path, up to signs, or a quotient of two constants |
-| Panic results | Read only for the result types of the typing gate. `Result<u8, u8>` and other enums with payloads are not among them, and the reason of the refusal says so. A function that can panic and takes arguments must take a range check first |
+| Panic results | Read only for the result types of the typing gate. `Result<u8, u8>` and every other enum whose second variant has a payload are not among them (`Option<u8>` is), and the reason of the refusal says so. A user type with the form of a panic result is refused as a result, also if it never panics. A function that can panic and takes arguments must take a range check first |
 | The source fragment | Most corpus programs are refused by the reader. The reason is recorded for each |
 
 The kernel cannot run the check for panic results: the type is found by a Keccak hash whose loops do not
