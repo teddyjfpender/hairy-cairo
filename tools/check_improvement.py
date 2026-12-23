@@ -13,12 +13,45 @@ import os
 from pathlib import Path
 import shutil
 import subprocess
+import sys
 import tempfile
 
-from check_sierra_traces import CORPUS, edge, identifier, pinned, products, read, require, run, save, ty
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+from check_sierra_traces import (  # noqa: E402
+    CORPUS, edge, identifier, pinned, products, read, require, run, save, ty,
+)
 
 MAX = 2**128 - 1
 WORDS = [0, 1, 5, 2**127, MAX]
+# Libfuncs with the gas counter that `Improve/Read.lean` models. It has to refuse all others.
+MODELLED = {"withdraw_gas", "withdraw_gas_all", "redeposit_gas", "felt252_dict_squash"}
+# The cheap branch of `work` gets gas back, so without its refunds the program reaches `END` with less.
+SOURCE = """
+#[inline(never)]
+fn heavy(n: felt252) -> felt252 {
+    core::pedersen::pedersen(core::pedersen::pedersen(n, 1), core::pedersen::pedersen(n, 2))
+}
+#[inline(never)]
+fn work(n: felt252) -> felt252 {
+    core::gas::withdraw_gas().expect('OOG');
+    if n == 0 { 5 } else { heavy(n) }
+}
+fn main(n: felt252) -> (felt252, felt252) {
+    let x = work(n);
+    (x, END)
+}
+"""
+RESERVE = """match core::gas::gas_reserve_create(100000) {
+        Some(r) => { core::gas::gas_reserve_utilize(r); 1 },
+        None => 0,
+    }"""
+SQUASH = """{
+        let mut d: core::dict::Felt252Dict<felt252> = Default::default();
+        d.insert(1, x); d.insert(1, 3); d.insert(1, 4);
+        let y = d.get(1);
+        d.squash();
+        y
+    }"""
 
 
 class Extension:
@@ -343,10 +376,9 @@ def forgeries(args, work, doc):
         rows(doc)[pc]["Invocation"].update(libfunc_id=identifier(keep))
         rows(doc)[pc]["Invocation"]["args"].pop()
 
-    def observe(doc):
-        n = max(libs) + 1
-        doc["libfunc_declarations"].append(
-            {"id": identifier(n), "long_id": {"generic_id": "get_unspent_gas", "generic_args": []}})
+    def observe(generic):
+        row = {"id": identifier(max(libs) + 1), "long_id": {"generic_id": generic, "generic_args": []}}
+        return lambda doc: doc["libfunc_declarations"].append(row)
 
     flag = replace("enum_init", lambda old, d: d["generic_id"] == "enum_init"
                    and d["generic_args"][0] == old["generic_args"][0] and d != old)
@@ -361,12 +393,63 @@ def forgeries(args, work, doc):
     judge("unchecked product", unchecked, law)
     judge("changed results", lambda d: rows(d)[sites["both"]["call"] + 1]["Return"].reverse(),
           "different results")
-    judge("reads the wallet", observe, "can observe the remaining gas")
+    takes = json.loads(run([args.oracle, "libfuncs", "--gas"]).stdout)
+    require(MODELLED < set(takes), f"unexpected libfuncs with the counter: {takes}")
+    for generic in takes:
+        if generic not in MODELLED and not generic.endswith("_syscall"):
+            judge(generic, observe(generic), f"{generic} can observe the remaining gas")
     judge("changed declaration", lambda d: d["libfunc_declarations"][0]["long_id"].update(generic_id="x"),
           "a libfunc declaration changed")
     judge("changed entry price", lambda d: None, "prices changed",
           change=lambda t: t["entry_costs"][0].update(cost=60001))
     return count
+
+
+def burned(args, work, name, end):
+    """A compiled program without its refunds, the program itself, and their costs."""
+    source, path = work / f"{name}.cairo", work / f"{name}.json"
+    source.write_text(SOURCE.replace("END", end), encoding="utf-8")
+    run([args.oracle, "compile", source, "-o", path])
+    new = read(path)
+    libs = {d["id"]["id"]: d["long_id"]["generic_id"] for d in new["libfunc_declarations"]}
+    gas = next(t["id"]["id"] for t in new["type_declarations"] if t["long_id"]["generic_id"] == "GasBuiltin")
+    keep = identifier(max(libs) + 1)
+    new["libfunc_declarations"].append(
+        {"id": keep, "long_id": {"generic_id": "rename", "generic_args": [ty(gas)]}})
+    old = deepcopy(new)
+    for row in old["statements"]:
+        use = row.get("Invocation", {})
+        if libs.get(use.get("libfunc_id", {}).get("id")) == "redeposit_gas":
+            use["libfunc_id"] = keep
+    require(old != new, f"{name}: no refund")
+    main = next(f for f in new["funcs"] if f["id"]["debug_name"].endswith("::main"))
+    entries, before = work / f"{name}.entries.json", work / f"{name}-burned.json"
+    save(entries, {str(main["entry_point"]): 1000000})
+    save(before, old)
+    save(path, new)
+    return before, path, charges(args, before, entries), charges(args, path, entries)
+
+
+def counters(args, work):
+    """Refuse a program whose answer depends on its gas, and accept a squash, which returns gas."""
+    def answers(pair, budget):
+        runs = [json.loads(run([args.oracle, "run", p, "--arg", "0", "--available-gas", str(budget)]).stdout)
+                for p in pair]
+        require(all(r["status"] == "success" for r in runs), f"unexpected runs {runs}")
+        require(int(runs[0]["gas"]) < int(runs[1]["gas"]), f"no gas saved: {runs}")
+        return [r["values"] for r in runs]
+
+    pair = burned(args, work, "reserve", RESERVE)
+    require(answers(pair[:2], 110000) == [["5", "0"], ["5", "1"]], "the reserve does not see the refund")
+    out = run([args.checker, "sierra-improves", *pair], 1, "rejected: OBL-")
+    require("gas_reserve_create can observe" in out.stderr, out.stderr)
+    pair = burned(args, work, "squash", SQUASH)
+    require("never costs more" in run([args.checker, "sierra-improves", *pair]).stdout, "squash: no verdict")
+    old, new = answers(pair[:2], 1000000)
+    require(old == new == ["5", "4"], f"squash: {old}, {new}")
+    # Without its refunds it is dearer.
+    run([args.checker, "sierra-improves", pair[1], pair[0], pair[3], pair[2]], 1, "OBL-IMPROVE")
+    return 1, 2
 
 
 def constant_products(doc, operands, literals):
@@ -771,6 +854,8 @@ def main():
         runs, forged = divisions(args, work, doc)
         same, refused = same + runs, refused + forged
         runs, forged = hashes(args, work, doc)
+        same, refused = same + runs, refused + forged
+        runs, forged = counters(args, work)
         same, refused = same + runs, refused + forged
         dearer = selections(args, work) + refunds(args, work)
     print(f"Improvement checker: {same} runs agree with Cairo 2.22.0, "
