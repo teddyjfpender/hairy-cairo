@@ -1,6 +1,6 @@
 # 0048 Offline Scarb workspace builds
 
-Status: Proposed
+Status: Proposed. Support for 2.19.6 is superseded by [0057](0057-one-cairo-release.md)
 
 ## Decision
 

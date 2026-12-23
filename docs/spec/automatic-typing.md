@@ -1,9 +1,7 @@
 # Automatic semantic typing and execution
 
 > **Supported target.** Cairo 2.22.0 is the only supported target and the only profile in the
-> release gate (`make check`, `make production-preflight`). Cairo 2.19.6 is legacy: it is no longer
-> part of the release gate and is pending removal. Its 2.19.6-only checks run only under the opt-in
-> `make legacy-2.19.6`. 2.19.6 rows below are legacy measurements.
+> release gate (`make check`, `make production-preflight`).
 
 [Generated proofs](automatic-proofs.md) build on the checks here to construct executions for whole input domains.
 
@@ -822,14 +820,14 @@ gate from the repository root after `make hs rs lean`.
 ```sh
 hc_hs="$(cd hs && cabal list-bin --offline hc-hs)"
 python3 -I tools/check_open_add.py "$hc_hs" checker/.lake/build/bin/hc-check rs/target/release/hc \
-  --oracle rs/target/release/hc-oracle --legacy-oracle rs/oracle-219/target/release/hc-oracle-219
+  --oracle rs/target/release/hc-oracle
 (cd checker && lake env lean -DwarningAsError=true --run ../tools/check_range_prefix.lean)
 ```
 
 [Open addition](../../tools/check_open_add.py) compiles all five unsigned
-widths with both producers for 2.22.0, and with the native compiler for 2.19.6. The [Lean controls](../../tools/check_open_add.lean)
+widths with both producers. The [Lean controls](../../tools/check_open_add.lean)
 compare independent mathematical answers with typed evaluation and stack
-values. Across 15 images, 60 valid runs pass and 45 incomplete or incorrect
+values. Across 10 images, 40 valid runs pass and 30 incomplete or incorrect
 witnesses fail. Both wrong branches still execute every CPU step through
 RET and change the value and carry. Omitting a zero range cell can even
 give the correct answer. All three fail range validation. Another 21
@@ -1379,13 +1377,10 @@ at entry 0. The diagnostic keeps every parameter and all gas obligations intact.
 
 To reproduce the [measurement](../../tools/check_automatic_coverage.py)
 with the built release oracles and checker, run `make corpus` to materialize
-2.22.0, then the first command for the release report. The second adds the
-legacy 2.19.6 profile; its report is not a release report and
-`make production-preflight` refuses it.
+the artifacts, then the first command.
 
 ```sh
 python3 -I tools/check_automatic_coverage.py --report build/automatic/metered-coverage.json
-python3 -I tools/check_automatic_coverage.py --legacy --report build/automatic/legacy.json
 make assurance-coverage
 ```
 

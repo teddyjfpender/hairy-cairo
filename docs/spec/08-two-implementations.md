@@ -5,7 +5,7 @@
 | | Haskell (`hs/`) | Rust (`rs/`) |
 |-|-----------------|--------------|
 | Purpose | Reference compiler; optimiser research; independent certificate producer | Production compiler; Scarb and language-server integration; oracle wrapper; conformance and benchmark harness |
-| Packages | `hc-core` (IR types), `hc-sierra` (parse, typecheck), `hc-casm` (encode, emit), `hc-compile` (Sierra→CASM), `hc-cert` (certificate emit), `hc-opt` (optimiser), `hc-front` (placeholder until M5), `hc-cli` | `hc-core`, `hc-sierra`, `hc-casm`, `hc-oracle` (wraps cairo-lang 2.19.6: Cairo→Sierra, Sierra→CASM, run with resource counts), `hc-conform` (differential and forgery runner), `hc-bench` (benchmark harness), `hc-cli` |
+| Packages | `hc-core` (IR types), `hc-sierra` (parse, typecheck), `hc-casm` (encode, emit), `hc-compile` (Sierra→CASM), `hc-cert` (certificate emit), `hc-opt` (optimiser), `hc-front` (placeholder until M5), `hc-cli` | `hc-core`, `hc-sierra`, `hc-casm`, `hc-oracle` (wraps cairo-lang 2.22.0: Cairo→Sierra, Sierra→CASM, run with resource counts), `hc-conform` (differential and forgery runner), `hc-bench` (benchmark harness), `hc-cli` |
 | Depends on upstream crates | No | `hc-oracle` only; production crates do not link the oracle |
 | Executables | `hc-hs` (package `hc-cli`) | `hc` (crate `hc-cli`), `hc-oracle`, `hc-conform`, `hc-bench` |
 | M0 state | Sierra reader (JSON and text), CASM encoder/decoder, precursor certificate emitter (`hc-hs cert-casm`); other packages are typed skeletons with tests | Sierra reader, CASM encoder/decoder, the oracle, conformance and bench harnesses; `hc` is a skeleton |

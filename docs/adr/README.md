@@ -2,12 +2,13 @@
 
 One file per decision: `NNNN-kebab-title.md`, using [0000-template.md](0000-template.md).
 Status is one of Proposed, Accepted, Superseded by NNNN. Accepted ADRs are not edited
-except to mark them superseded.
+except to mark them superseded. What older ADRs say about Cairo 2.19.6 is history, see
+[0057](0057-one-cairo-release.md).
 
 | ADR | Title | Status |
 |-----|-------|--------|
 | [0001](0001-certifying-not-verified.md) | Certifying compiler, not a verified compiler | Accepted |
-| [0002](0002-upstream-2-19-6-as-oracle.md) | cairo-lang 2.19.6 as a pinned dependency oracle, never vendored | Accepted |
+| [0002](0002-upstream-2-19-6-as-oracle.md) | cairo-lang 2.19.6 as a pinned dependency oracle, never vendored | Accepted, release superseded by 0057 |
 | [0003](0003-two-implementations-cross-checked.md) | Haskell reference and Rust production, cross-checked not hand-synced | Accepted |
 | [0004](0004-measured-cost-not-weights.md) | Optimise measured cost from versioned tables, never hand weights | Accepted |
 | [0005](0005-lean-core-only-trusted-base.md) | Trusted Lean packages use core Lean and Std only | Accepted |
@@ -60,3 +61,4 @@ except to mark them superseded.
 | [0054](0054-reuse-hashes.md) | Compute equal hashes and storage addresses once | Accepted for experimental use |
 | [0055](0055-one-description-per-operation.md) | One description per Sierra operation | Accepted |
 | [0056](0056-one-optimizer.md) | One optimizer with one rule library, search, certificate and command | Accepted for experimental use |
+| [0057](0057-one-cairo-release.md) | One Cairo release | Accepted |

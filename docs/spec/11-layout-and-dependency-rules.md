@@ -57,9 +57,9 @@ lean_module = ""             # e.g. "HairyCairoSpec.Refine.Libfuncs.Uint128.Over
 notes = ""
 
 [upstream]
-version = "2.19.6"
-sierra_source = "cairo-lang-sierra-2.19.6/src/extensions/modules/int/unsigned128.rs"
-casm_source = "cairo-lang-sierra-to-casm-2.19.6/src/invocations/int/unsigned128.rs"
+version = "2.22.0"
+sierra_source = "cairo-lang-sierra-2.22.0/src/extensions/modules/int/unsigned128.rs"
+casm_source = "cairo-lang-sierra-to-casm-2.22.0/src/invocations/int/unsigned128.rs"
 
 [signature]
 # Filled in once hc-sierra type-checks declarations (TODO(M1)).
@@ -101,7 +101,7 @@ each failure is printed with the rule id. DEP-5's axiom half is checked by
 | DEP-3 | `hs/` and `rs/` never depend on `checker/` internals. | No reference to `HairyCairoChecker`, `../checker`, `checker/.lake` or checker sources in `*.hs`, `*.rs`, `*.cabal`, `*.toml`, `cabal.project`. They may invoke the built `hc-check` binary (the Makefile does). |
 | DEP-4 | `libfuncs/` is data. | Only `README.md`, `index.json`, `operations.sierra-ops` and per-id `libfunc.toml`, `cost.json`, `lower_bound.json`; `index.json` matches the directories; schema checks of §11.2. |
 | DEP-5 | No trust escapes in Lean. | No `sorry`, `admit`, `axiom`, `native_decide`, `implemented_by`, `extern` or `unsafe` token (outside comments) in `spec/` or `checker/`, except entries in `tools/lean-allowlist.txt` (empty at M0). `make audit-axioms` (`tools/axiom_audit.lean`) fails if any theorem in either package depends on an axiom other than `propext`, `Classical.choice`, `Quot.sound` (05 §5.4). |
-| DEP-6 | Only `rs/hc-oracle` links upstream `cairo-lang-*` crates, pinned `=2.19.6`. | Every `cairo-lang-*` entry in `rs/Cargo.toml` `[workspace.dependencies]` is `=2.19.6`; no other crate lists a `cairo-lang-*` dependency. `hc-conform` and `hc-bench` reach upstream only through `hc-oracle`. |
+| DEP-6 | Only `rs/hc-oracle` links upstream `cairo-lang-*` crates, pinned `=2.22.0`. | Every `cairo-lang-*` entry in `rs/Cargo.toml` `[workspace.dependencies]` is `=2.22.0`; no other crate lists a `cairo-lang-*` dependency. `hc-conform` and `hc-bench` reach upstream only through `hc-oracle`. |
 | DEP-7 | No upstream source copied into the repo. | Heuristics: no `corelib/` directory in the tree; no `.rs`, `.cairo`, `.hs`, `.lean`, `.py` file carries a StarkWare copyright line or an Apache license header; no Rust file names `starkware-libs/cairo` (except the corelib fetcher). New files are also reviewed manually. |
 | DEP-8 | No git submodules. | `.gitmodules` must not exist. |
 | DEP-9 | The Haskell package graph is a DAG with these allowed edges: `hc-sierra`, `hc-casm` → `hc-core`; `hc-compile` → `hc-core`, `hc-sierra`, `hc-casm`; `hc-cert`, `hc-opt` → those four; `hc-front` → `hc-core`, `hc-sierra` (M5: its Sierra generation stage, 15 §15.5); `hc-cli` → any. | Parse every `build-depends` field (sublibraries such as `hc-core:test-kit` count as their package). Allowed edges need not all be used. |

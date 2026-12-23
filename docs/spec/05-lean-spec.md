@@ -193,7 +193,7 @@ actually used. No consistency premise is needed for the squash input.
 
 1. Write the Sierra relation in `Sierra/Libfuncs/<Family>.lean`, citing the upstream
    file and line of the signature (for example
-   `cairo-lang-sierra-2.19.6/src/extensions/modules/int/unsigned128.rs`).
+   `cairo-lang-sierra-2.22.0/src/extensions/modules/int/unsigned128.rs`).
 2. Write the implementation in `Refine/Libfuncs/<Family>.lean`. Match the
    upstream invocation instruction for instruction.
 3. Prove OBL-LF-REFINE, -HINT, -AP and the step count of -COST. Record the

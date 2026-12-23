@@ -1,5 +1,8 @@
 # M1 status: certified Sierra→CASM on a libfunc subset
 
+> **History.** This page was written for Cairo 2.19.6, which is no longer supported. Its numbers,
+> commands and paths describe the tree of that time. Commit c04fae98 is the last one that builds it.
+
 See the [Round 5 and breadth checkpoint](BREADTH-status.md) for the expanded 76-program corpus.
 
 **Historical measurements after Round 4** (`r4/prod`, `r4/lean`, `r4/o2check`, `r4/o2perf` merged

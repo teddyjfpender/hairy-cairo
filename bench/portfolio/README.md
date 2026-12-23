@@ -45,6 +45,8 @@ reported separately. These are benchmark statements with public inputs and outpu
 
 ## VM evidence
 
+These results are history: they were measured on Cairo 2.19.6, which is no longer supported.
+
 Recorded with release compilers from b36af3f, the public output wrapper, Cairo 2.19.6 and the
 same seven runtime inputs per candidate. The short row uses only 0, 1 and 7.
 Each column sums VM steps. Unrolling and the final fold variant produced duplicate IR here.

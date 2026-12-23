@@ -2,7 +2,7 @@
 
 These cases exercise the five pinned generic IDs absent from the 100-program
 Cairo corpus. Run them with `make conform`. The gate assembles each program
-with cairo-lang 2.19.6, compares the full CASM artifact except for the producer
+with cairo-lang 2.22.0, compares the full CASM artifact except for the producer
 name, compares the certificate bytes, and checks each certificate. Both back
 ends must accept the text and JSON forms.
 

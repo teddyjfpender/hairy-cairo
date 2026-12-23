@@ -6,7 +6,7 @@ workloads and four compiler challenge workloads. The driver starts from upstream
 Cairo 2.22.0 Sierra and measures optimisation and execution. Native front-end
 results are counted separately. The report records `cairo_version`, the corelib
 tree digest and the corpus manifest digest. Older reports without a version
-were run on 2.19.6.
+are history from 2.19.6, which is no longer supported.
 
 ## Cairo 2.22.0 results
 

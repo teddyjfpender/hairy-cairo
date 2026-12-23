@@ -13,8 +13,8 @@ the output is CASM, not Sierra, and is for off-chain targets only. Certificates:
 ## O2.1 Pipeline
 
 ```
-Cairo --upstream 2.19.6--> Sierra --hc-opt (O1: loop stores, range on)--> Sierra'
-      --upstream 2.19.6 Sierra->CASM (o2-run casm)--> CASM --o2--> CASM'
+Cairo --upstream 2.22.0--> Sierra --hc-opt (O1: loop stores, range on)--> Sierra'
+      --upstream 2.22.0 Sierra->CASM (o2-run casm)--> CASM --o2--> CASM'
 ```
 
 * O1 (UNCHECKED, `hc-cert/sierra-opt/v0`) turns every self tail call into a backward `jmp` to a

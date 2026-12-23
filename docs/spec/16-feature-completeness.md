@@ -27,11 +27,7 @@ complete, yet only 98 matched reference Sierra after renumbering. Tight
 budgets changed status or data in 19 of 55 metered corpus cases with
 visible counters.
 
-Use **Cairo 2.19.6** as the reference for this checkout. There is already
-a [2.22.0 target switch](../adr/0038-enum-match-v2.md). The separate
-`upgrade/cairo-2.22` snapshot at `83ffc70` already makes **2.22.0** the
-default and retains the legacy target. Integrate and requalify its work
-before changing the reference here. Report each target independently.
+Use **Cairo 2.22.0** as the reference. No other release is supported.
 A release names its Cairo, Sierra, corelib, Scarb, runner and cost-table
 versions, gas mode, front-end policy and supported project types.
 

@@ -15,7 +15,7 @@ The Haskell emitter accepts `hc-convolution PLAN N` and writes structured O2 CAS
 
 ## Results
 
-The compiler produced the same resource counts for both target profiles. The incumbent minimizes (steps, words) across all four non-transform choices, with direct winning ties. Each incumbent occupies one word per step. All cases have one reported memory hole, no builtin use and no gas accounting.
+The incumbent minimizes (steps, words) across all four non-transform choices, with direct winning ties. Each incumbent occupies one word per step. All cases have one reported memory hole, no builtin use and no gas accounting.
 
 | n | Direct steps | Best incumbent | Incumbent steps | NTT steps | NTT words | Incumbent / NTT steps |
 |---:|---:|---|---:|---:|---:|---:|
@@ -32,12 +32,10 @@ At n=128, the integrated checker and VM runner gave the following wall times in 
 
 | Target | Plan | Cold | Nine-call average | VM CLI median | Compact replay | Full replay |
 |---|---|---:|---:|---:|---:|---:|
-| 2.19.6 | kar4 | 1,527.1 | 550.1 | 274.7 | — | — |
-| 2.19.6 | ntt | 814.3 | 160.3 | 75.7 | 385.3 | 2,591.8 |
 | 2.22.0 | kar4 | 1,656.8 | 492.3 | 362.1 | — | — |
 | 2.22.0 | ntt | 1,250.8 | 246.8 | 86.2 | 463.5 | 3,104.5 |
 
-[Raw observations](results.jsonl) include every execution time. The run used an AMD EPYC 9V74 shared host, GHC 9.6.6 with -O0, Lean 4.37.1 native replay and one release o2-run 2.22.0 runtime. The native Haskell frontend compiled a matching unmetered ABI separately for each target. Its placeholder source body supplies the signature only. Both profiles execute hand-generated CASM through the same upstream VM harness. This tests ABI compatibility and the generated function. It establishes no source-to-CASM equivalence for the placeholder.
+[Raw observations](results.jsonl) include every execution time. The run used an AMD EPYC 9V74 shared host, GHC 9.6.6 with -O0, Lean 4.37.1 native replay and one release o2-run 2.22.0 runtime. The native Haskell frontend compiled a matching unmetered ABI. Its placeholder source body supplies the signature only. The upstream VM harness executes hand-generated CASM. This tests ABI compatibility and the generated function. It establishes no source-to-CASM equivalence for the placeholder.
 
 Cold time sums one ABI compilation, generation and assembly, certificate creation and compact replay for NTT, and the first execution. The nine-call average charges this setup once and includes nine fresh runner processes. The CLI median includes loading Sierra, assembling the structured program and starting the VM. Plan order rotates across cases. Comparators have oracle tests only and pay no certificate cost. Full cubic replay is a separate control and excluded from the regular setup. Timings are single-host observations with startup and scheduling noise. No Stwo proving measurements or native SIMD comparisons are included.
 

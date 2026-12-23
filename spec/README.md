@@ -8,7 +8,7 @@ other package in this repository). Every certificate claim is stated against the
 | `Felt` | the STARK prime and `Felt := Fin PRIME` |
 | `Casm/Instruction` | decoded instruction: offsets, registers, operand source, result, updates, opcode, extension |
 | `Casm/Encoding` | `encode` / `decode` of instruction words; `decode_encode` and `encode_decode` proved for every well-formed instruction |
-| `Casm/Ast` | assembly-level instructions (`CellRef`, `ResOperand`, `Instr`) and `Instr.repr`/`words`, mirroring `cairo-lang-casm 2.19.6` `assemble` |
+| `Casm/Ast` | assembly-level instructions (`CellRef`, `ResOperand`, `Instr`) and `Instr.repr`/`words`, mirroring `cairo-lang-casm 2.22.0` `assemble` |
 | `Casm/Memory` | write-once memory as a fixed partial map, registers, address arithmetic, `Loaded` |
 | `Casm/Step` | one VM step (`Step`) and runs (`Run`) for the stone opcode extension |
 | `Casm/Semantics` | `Instr.Sem` per instruction kind and the bridge `Instr.sem_of_step` from encoded words to it |

@@ -1,6 +1,6 @@
 # Libfuncs
 
-One directory per generic libfunc of upstream cairo-lang 2.19.6 (the ids are
+One directory per generic libfunc of upstream cairo-lang 2.22.0 (the ids are
 `CoreLibfunc::supported_ids()`; `index.json` lists them). This directory is data only.
 
 ```

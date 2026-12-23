@@ -3,7 +3,7 @@
 `o2fuzz.py` generates small Cairo programs with loops (several felt252 accumulators updated in
 sequence, affine updates `x = x * c + i`, u32 accumulators with range-checked and overflowing
 arithmetic, breaks, calls to helpers, helpers with loops of their own) and compares, for every
-`n` of its set, upstream cairo-lang 2.19.6 on the program against upstream on O1's Sierra
+`n` of its set, upstream cairo-lang 2.22.0 on the program against upstream on O1's Sierra
 (the rules `range` and `loop` of `hc-opt`) and upstream's VM on O2's CASM (the rule `o2`). It also runs the
 Lean checker's `casm-o2` rule on every O2 output and flags a checker that accepts a miscompile.
 

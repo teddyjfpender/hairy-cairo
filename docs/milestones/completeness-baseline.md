@@ -1,5 +1,8 @@
 # Feature completeness baseline
 
+> **History.** This page was written for Cairo 2.19.6, which is no longer supported. Its numbers,
+> commands and paths describe the tree of that time. Commit c04fae98 is the last one that builds it.
+
 Evidence for [chapter 16](../spec/16-feature-completeness.md) at `902d1b1`
 with Cairo **2.19.6**. The [commands below](#reproduction) regenerate these
 results. The separate [upgrade snapshot](#upgrade-snapshot) uses a different

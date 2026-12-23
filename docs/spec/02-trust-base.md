@@ -915,11 +915,6 @@ reference and native routes in parentheses:
 | 2.22.0 | `alloc.provenance` alone | 161 (80, 81) | 157 (78, 79) | 1281 |
 | 2.22.0 | both | 0 | 22 (11, 11) | 985 |
 | 2.22.0 | both and `alloc.entry` (below) | 0 | 0 | 963 |
-| 2.19.6 | off (default) | 161 (80, 81) | 157 (78, 79) | 1289 |
-| 2.19.6 | `alloc.segments` | 16 (8, 8) | 157 (78, 79) | 1144 |
-| 2.19.6 | `alloc.provenance` alone | 161 (80, 81) | 157 (78, 79) | 1289 |
-| 2.19.6 | both | 16 (8, 8) | 30 (15, 15) | 1017 |
-| 2.19.6 | both and `alloc.entry` (below) | 16 (8, 8) | 16 (8, 8) | 1003 |
 
 The 11 programs left on each 2.22.0 route (`array_ops`, `byte_array`,
 `enum_payloads`, `erc20_event_serde`, `insertion_sort`, `keccak_u256`,
@@ -1057,11 +1052,8 @@ clauses about pointers, and `demo_entry` alone tests the promise about arrays.
 reads (current totals are in [release status](release-status.md)). On 2.22.0 the 22 array-ownership lines that the two other memory
 ids leave open (11 programs on each route) close under all three, and no
 array-ownership line is left. No other line changes, and with any of the three
-ids off the counts are those without `alloc.entry`. On 2.19.6 the 30 lines become 16:
-8 programs on each route (`boxes_spans`, `byte_array`, `bytes31_ops`,
-`enum_payloads`, `match_enum`, `panic_message`, `sha512_block`,
-`snapshots_bytes31`) already fail `Write.contractOk`, so their allocation
-lines stay open too. The counts are in the tables
+ids off the counts are those without `alloc.entry`.
+The counts are in the tables
 [above](#segment-provenance-allocprovenance-opt-in) and
 [below](#whole-runs-with-dictionaries-arenavalidated-opt-in).
 
@@ -1417,31 +1409,31 @@ compares its arena check with `arenaCheck` and leaves the rest of it to
 upstream. A cell the VM left empty counts as zero.
 
 Historical: measured on the ownership branch alone (current totals are in
-[release status](release-status.md)), on both releases (coverage regenerated with that checker, gate views
+[release status](release-status.md)), on Cairo 2.22.0 (coverage regenerated with that checker, gate views
 from `gaps_both`, so without the native replay step). The field is verified for
-all 7 programs with dictionaries, on both routes and both releases:
+all 7 programs with dictionaries, on both routes:
 `account_multisig`, `dict_entries`, `dict_entry`, `dict_felt`,
 `erc20_allowance`, `erc20_transfer`, `tx_nonce_hash`. Totals have the reference
 and native routes in parentheses. Dictionary lines are the three scopes above.
 
-| Policy | 2.22.0 dictionary lines | 2.22.0 all open lines | 2.19.6 dictionary lines | 2.19.6 all open lines |
-|--------|-------------------------|-----------------------|-------------------------|-----------------------|
-| off (default) | 42 (21, 21) | 1281 (386, 388) | 42 (21, 21) | 1289 (390, 392) |
-| `alloc.segments` | 42 (21, 21) | 1120 (306, 307) | 42 (21, 21) | 1144 (318, 319) |
-| `alloc.provenance` | 42 (21, 21) | 1281 (386, 388) | 42 (21, 21) | 1289 (390, 392) |
-| `arena.validated` | 0 | 1239 (365, 367) | 0 | 1247 (369, 371) |
-| `alloc.segments`, `alloc.provenance` | 42 (21, 21) | 985 (239, 239) | 42 (21, 21) | 1017 (255, 255) |
-| `alloc.segments`, `arena.validated` | 0 | 1078 (285, 286) | 0 | 1102 (297, 298) |
-| `alloc.provenance`, `arena.validated` | 0 | 1239 (365, 367) | 0 | 1247 (369, 371) |
-| `alloc.segments`, `alloc.provenance`, `arena.validated` | 0 | 943 (218, 218) | 0 | 975 (234, 234) |
-| `alloc.entry` | 42 (21, 21) | 1281 (386, 388) | 42 (21, 21) | 1289 (390, 392) |
-| `alloc.segments`, `alloc.entry` | 42 (21, 21) | 1120 (306, 307) | 42 (21, 21) | 1144 (318, 319) |
-| `alloc.provenance`, `alloc.entry` | 42 (21, 21) | 1281 (386, 388) | 42 (21, 21) | 1289 (390, 392) |
-| `alloc.segments`, `alloc.provenance`, `alloc.entry` | 42 (21, 21) | 963 (228, 228) | 42 (21, 21) | 1003 (248, 248) |
-| `alloc.entry`, `arena.validated` | 0 | 1239 (365, 367) | 0 | 1247 (369, 371) |
-| `alloc.segments`, `alloc.entry`, `arena.validated` | 0 | 1078 (285, 286) | 0 | 1102 (297, 298) |
-| `alloc.provenance`, `alloc.entry`, `arena.validated` | 0 | 1239 (365, 367) | 0 | 1247 (369, 371) |
-| all four | 0 | 921 (207, 207) | 0 | 961 (227, 227) |
+| Policy | 2.22.0 dictionary lines | 2.22.0 all open lines |
+|--------|-------------------------|-----------------------|
+| off (default) | 42 (21, 21) | 1281 (386, 388) |
+| `alloc.segments` | 42 (21, 21) | 1120 (306, 307) |
+| `alloc.provenance` | 42 (21, 21) | 1281 (386, 388) |
+| `arena.validated` | 0 | 1239 (365, 367) |
+| `alloc.segments`, `alloc.provenance` | 42 (21, 21) | 985 (239, 239) |
+| `alloc.segments`, `arena.validated` | 0 | 1078 (285, 286) |
+| `alloc.provenance`, `arena.validated` | 0 | 1239 (365, 367) |
+| `alloc.segments`, `alloc.provenance`, `arena.validated` | 0 | 943 (218, 218) |
+| `alloc.entry` | 42 (21, 21) | 1281 (386, 388) |
+| `alloc.segments`, `alloc.entry` | 42 (21, 21) | 1120 (306, 307) |
+| `alloc.provenance`, `alloc.entry` | 42 (21, 21) | 1281 (386, 388) |
+| `alloc.segments`, `alloc.provenance`, `alloc.entry` | 42 (21, 21) | 963 (228, 228) |
+| `alloc.entry`, `arena.validated` | 0 | 1239 (365, 367) |
+| `alloc.segments`, `alloc.entry`, `arena.validated` | 0 | 1078 (285, 286) |
+| `alloc.provenance`, `alloc.entry`, `arena.validated` | 0 | 1239 (365, 367) |
+| all four | 0 | 921 (207, 207) |
 
 The totals include lines of a program that belong to no route, such as a missing
 paired source proof, and lines that the route figures leave out (uncovered
@@ -1449,10 +1441,10 @@ invocations, word settlement and whole-program semantic typing), so they exceed
 the sum of the routes. `alloc.entry` changes a view only together with both
 other memory ids. The gate prints 121
 more lines without a release prefix, in every view: libfunc families whose
-evidence is missing, for example `array_get: missing bridge`. They are in
-neither release's column. With them the gate has 2691 open lines with every
-policy off, 2607 under `arena.validated`, 2123 under the first two memory ids,
-2087 with `alloc.entry` as well, and 2003 under all four.
+evidence is missing, for example `array_get: missing bridge`. They are not in
+the table. They add 121 lines to each total, which gives 1402 open lines with every
+policy off, 1360 under `arena.validated`, 1106 under the first two memory ids,
+1084 with `alloc.entry` as well, and 1042 under all four.
 
 ### Real runs of the corpus
 
@@ -1855,10 +1847,9 @@ criterion:
 | Version | No contracts (default) | Qualified only | All contracts (production) | Test host |
 |---------|------------------------|----------------|----------------------------|-----------|
 | 2.22.0 | 1,253 | 1,201 | 1,087 | 1,085 |
-| 2.19.6 | 1,261 | 1,261 | 1,095 | 1,093 |
 
 The four ids that branch added lower the production view by 48 lines
-per version and change neither the default nor the qualified view. The
+and change neither the default nor the qualified view. The
 121 `missing bridge` lines belong to no version and are open in every
 view.
 

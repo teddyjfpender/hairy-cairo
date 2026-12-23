@@ -1,5 +1,8 @@
 # Cairo compatibility and proof coverage
 
+> **History.** This page was written for Cairo 2.19.6, which is no longer supported. Its numbers,
+> commands and paths describe the tree of that time. Commit c04fae98 is the last one that builds it.
+
 **18 December 2026** · Cairo 2.19.6
 
 The strongest result is in off-chain execution. Across 131 unmetered programs

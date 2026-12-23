@@ -21,7 +21,7 @@ At most six plans including the incumbent are scored per region. Only a strict s
 
 ## Reproduction
 
-Run `python3 -I tools/check_algebra.py` with hc, hc-hs, hc-opt, hc-check and o2-run available. Set STOCK_POWER to hc-power from 2061690 to add the prior powered implementation. The Makefile runs the differential and rejection suite during conformance. The script compiles native source separately under each profile and uses the same VM runner for both. Each JSONL result records resources in order of input, incumbent and selected output. With no stock executable the loop comparison repeats the input in the second column and marks stock unavailable.
+Run `python3 -I tools/check_algebra.py` with hc, hc-hs, hc-opt, hc-check and o2-run available. Set STOCK_POWER to hc-power from 2061690 to add the prior powered implementation. The Makefile runs the differential and rejection suite during conformance. The script compiles native source with the Haskell frontend. Each JSONL result records resources in order of input, incumbent and selected output. With no stock executable the loop comparison repeats the input in the second column and marks stock unavailable.
 
 | Case | Input steps | Incumbent | Selected | Words before → after search |
 |---|---:|---:|---:|---:|
@@ -32,7 +32,7 @@ Run `python3 -I tools/check_algebra.py` with hc, hc-hs, hc-opt, hc-check and o2-
 | Felt accumulator, 1,000 iterations | 4,013 | 422 | 372 | 102 → 98 |
 | a × b + c | 3 | 3 | retained | unchanged |
 
-Both targets gave the same counts. Each selected program has one memory hole and no builtin uses. The repeated-products example chooses expansion over factoring. The run used GHC 9.6.6 with -O0, the native Lean 4.37.1 checker and o2-run 2.22.0. Input compilation, proposal including mandatory replay, and standalone replay times include process startup. These are reproducibility observations, not production latency estimates. No Stwo measurements or metered savings are claimed.
+Each selected program has one memory hole and no builtin uses. The repeated-products example chooses expansion over factoring. The run used GHC 9.6.6 with -O0, the native Lean 4.37.1 checker and o2-run 2.22.0. Input compilation, proposal including mandatory replay, and standalone replay times include process startup. These are reproducibility observations, not production latency estimates. No Stwo measurements or metered savings are claimed.
 
 ## Powered frames and cost accounting
 

@@ -95,25 +95,19 @@ python3 -I tools/check_class_binding.py \
   --oracle rs/target/release/hc-oracle \
   --checker checker/.lake/build/bin/hc-check \
   --report build/class-binding-222.json
-python3 -I tools/check_class_binding.py --target-cairo 2.19.6 \
-  --oracle rs/oracle-219/target/release/hc-oracle-219 \
-  --checker checker/.lake/build/bin/hc-check \
-  --report build/class-binding-219.json
 ```
 
 With no individual class arguments, the check locates the release's
 `cairo-lang-starknet` fixtures using locked offline Cargo metadata.
 [The checked-in serialized byte digests](class-binding-fixtures.json)
-pin both files in every pair. The existing
-[2.22.0](../../bench/backend/profiles/2.22.0/starknet.json) and
-[2.19.6](../../bench/backend/starknet.json) inventories independently
-pin the decoded Sierra and field words. This mode regenerates the
+pin both files in every pair. The
+[backend benchmark inventory](../../bench/backend/profiles/2.22.0/starknet.json) independently
+pins the decoded Sierra and field words. This mode regenerates the
 metered evidence from the approved original using the pinned oracle.
 
 | Cairo | Pairs | Entries | Sierra statements | Words | Hint PCs | Rejections |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: |
 | 2.22.0 | 17 | 116 | 39,637 | 63,276 | 2,246 | 26 |
-| 2.19.6 | 17 | 116 | 40,071 | 62,556 | 1,944 | 26 |
 
 Controls include swapped packages and evidence, changed ABI and function
 indices, altered selectors, shifted offsets, corrupted hint payloads at

@@ -1,22 +1,20 @@
 # 01 Compatibility
 
 > **Supported target.** Cairo 2.22.0 is the only supported target and the only profile in the
-> release gate (`make check`, `make production-preflight`). Cairo 2.19.6 is legacy: it is no longer
-> part of the release gate and is pending removal. Its 2.19.6-only checks run only under the opt-in
-> `make legacy-2.19.6`. The 2.19.6 inventory below is retained as the legacy profile's record.
+> release gate (`make check`, `make production-preflight`).
 
 ## 1.1 Pinned upstream
 
 | Item | Pin | Where |
 |------|-----|-------|
-| Oracle crates | `cairo-lang-*` **=2.19.6** | cargo dependencies of `rs/hc-oracle`; source cached at `~/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/cairo-lang-*-2.19.6` |
-| Sierra version emitted by 2.19.6 | 1.9.5 | `cairo-lang-starknet-classes-2.19.6/src/compiler_version.rs`, `current_sierra_version_id()` |
-| CairoVM used by the oracle runner | `cairo-vm` 3.2.0, feature `mod_builtin` | `cairo-lang-runner-2.19.6/Cargo.toml` |
+| Oracle crates | `cairo-lang-*` **=2.22.0** | cargo dependencies of `rs/hc-oracle`; source cached at `~/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/cairo-lang-*-2.22.0` |
+| Sierra version emitted by 2.22.0 | 1.10.0 | `cairo-lang-starknet-classes-2.22.0/src/compiler_version.rs`, `current_sierra_version_id()` |
+| CairoVM used by the oracle runner | `cairo-vm` 3.2.0, feature `mod_builtin` | `cairo-lang-runner-2.22.0/Cargo.toml` |
 | Installed CLI | scarb 2.18.0, cairo 2.18.0, sierra 1.8.0 | `scarb --version` |
 
 **Version skew.** The installed Scarb compiles with cairo 2.18.0 and reports Sierra 1.8.0,
-while the oracle crates are 2.19.6 (Sierra 1.9.5). Corpus artifacts are always produced
-by `rs/hc-oracle` (2.19.6), never by `scarb build`, so the skew cannot leak into pinned
+while the oracle crates are 2.22.0 (Sierra 1.10.0). Corpus artifacts are always produced
+by `rs/hc-oracle` (2.22.0), never by `scarb build`, so the skew cannot leak into pinned
 outputs. Scarb is used only for project scaffolding and for M6 integration tests, where
 the skew must be resolved by pinning a Scarb release whose bundled cairo matches the
 oracle. Resolving it is tracked as risk R-07 in [14-risks](14-risks.md).
@@ -31,7 +29,7 @@ oracle. Resolving it is tracked as risk R-07 in [14-risks](14-risks.md).
 - `cairo-vm 3.2.0` (via `cairo-lang-runner`) does not build against `serde_json 1.0.157`;
   `rs/Cargo.toml` constrains `serde_json` to `<1.0.150` (locked at 1.0.149).
 - The crates.io packages do not ship `corelib/`. `make setup` (`tools/fetch_corelib.py`)
-  downloads the v2.19.6 source archive from GitHub, checks its SHA-256 (pinned in
+  downloads the v2.22.0 source archive from GitHub, checks its SHA-256 (pinned in
   `tools/fetch_corelib.py` and `rs/hc-oracle/src/corelib.rs`) and extracts only
   `corelib/` to `~/.cache/hairy-cairo/`, outside the repository. GitHub archive bytes are
   not guaranteed stable; a hash mismatch fails `make setup` loudly.
@@ -51,9 +49,9 @@ the sequencer source before anyone relies on it:
   `compiled_class_hash` of the CASM the declarer expects.
 - The sequencer compiles Sierra → CASM with the **official** compiler version it ships,
   and checks the program uses only libfuncs on an **allowed list**. The upstream code for
-  this path is `cairo-lang-starknet-classes-2.19.6/src/casm_contract_class.rs` (it calls
+  this path is `cairo-lang-starknet-classes-2.22.0/src/casm_contract_class.rs` (it calls
   `compile` with `SierraToCasmConfig { gas_usage_check: true, max_bytecode_size }`,
-  line 546) and `allowed_libfuncs.rs`.
+  line 558) and `allowed_libfuncs.rs`.
 - Sierra gas costs charged on chain come from the per-libfunc cost tables in
   `cairo-lang-sierra-gas` (`core_libfunc_cost_base.rs`, `starknet_libfunc_cost_base.rs`),
   not from the CASM actually executed.
@@ -68,16 +66,16 @@ Consequences for this project:
 3. A CASM implementation we emit must never cost more than upstream's gas table says
    (otherwise `gas_usage_check` semantics break); cheaper is fine.
 
-## 1.3 Allowed-libfunc lists in 2.19.6
+## 1.3 Allowed-libfunc lists in 2.22.0
 
 Measured with
 `python3 -I -c 'import json; print(len(json.load(open(F))["allowed_libfuncs"]))'` on the
-files in `cairo-lang-starknet-classes-2.19.6/src/allowed_libfuncs_lists/`:
+files in `cairo-lang-starknet-classes-2.22.0/src/allowed_libfuncs_lists/`:
 
 | List | Entries |
 |------|---------|
-| `all.json` | 282 |
-| `audited.json` | 259 |
+| `all.json` | 283 |
+| `audited.json` | 260 |
 
 Every entry of `all.json` is a generic libfunc id of `CoreLibfunc` (set difference empty).
 The five core ids not in `all.json` are `cheatcode`, `dummy_function_call`,
@@ -85,28 +83,28 @@ The five core ids not in `all.json` are `cheatcode`, `dummy_function_call`,
 
 ## 1.4 Measured upstream facts
 
-All counts below were produced on 2026-12-17 against the cached 2.19.6 sources. `$R`
+All counts below were produced on 2026-12-23 against the cached 2.22.0 sources. `$R`
 is `~/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f`.
 
 | Fact | Value | Command / source |
 |------|-------|------------------|
-| Generic libfunc ids (`CoreLibfunc::supported_ids()`) | **287** | A 10-line Rust program depending on `cairo-lang-sierra =2.19.6` printing `CoreLibfunc::supported_ids()`; run with `cargo run --offline`. The same program becomes `hc-oracle libfuncs`. |
-| Top-level `CoreLibfunc` families | 51 | variants of `define_libfunc_hierarchy! { pub enum CoreLibfunc ... }` in `$R/cairo-lang-sierra-2.19.6/src/extensions/core.rs` |
+| Generic libfunc ids (`CoreLibfunc::supported_ids()`) | **288** | `hc-oracle libfuncs`, which prints `CoreLibfunc::supported_ids()` |
+| Top-level `CoreLibfunc` families | 51 | variants of `define_libfunc_hierarchy! { pub enum CoreLibfunc ... }` in `$R/cairo-lang-sierra-2.22.0/src/extensions/core.rs` |
 | Top-level `CoreType` families | 46 | variants of `CoreType` in the same file |
-| Sierra extension module files | 61 | `ls $R/cairo-lang-sierra-2.19.6/src/extensions/modules/{*,*/*}.rs \| grep -v test \| wc -l` |
-| Invocation source files | 41 (incl. 3 `mod.rs`) | `find $R/cairo-lang-sierra-to-casm-2.19.6/src/invocations -name '*.rs' ! -name '*test*'` |
-| Invocation non-test lines | 8,349 | same `find` piped to `xargs cat \| wc -l` |
-| CASM instruction bodies | 8: `AddAp`, `AssertEq`, `QM31AssertEq`, `Call`, `Jnz`, `Jump`, `Ret`, `Blake2sCompress` | `InstructionBody` in `$R/cairo-lang-casm-2.19.6/src/instructions.rs` |
-| Hint variants | `CoreHint` 30, `DeprecatedHint` 7, `StarknetHint` 2, `ExternalHint` 4 | enums in `$R/cairo-lang-casm-2.19.6/src/hints/mod.rs`, counted by a top-level-variant parser |
-| Cost token types | `Const`, `Step`, `Hole`, `RangeCheck`, `RangeCheck96`, `Pedersen`, `Poseidon`, `Bitwise`, `EcOp`, `AddMod`, `MulMod`, `Blake` | `CostTokenType` in `$R/cairo-lang-sierra-2.19.6/src/extensions/modules/gas.rs` line 175 |
-| Default metadata solvers | linear gas solver and linear ap-change solver | `MetadataComputationConfig::default()` in `$R/cairo-lang-sierra-to-casm-2.19.6/src/metadata.rs` |
+| Sierra extension module files | 61 | `ls $R/cairo-lang-sierra-2.22.0/src/extensions/modules/{*,*/*}.rs \| grep -v test \| wc -l` |
+| Invocation source files | 41 (incl. 3 `mod.rs`) | `find $R/cairo-lang-sierra-to-casm-2.22.0/src/invocations -name '*.rs' ! -name '*test*'` |
+| Invocation non-test lines | 8,497 | same `find` piped to `xargs cat \| wc -l` |
+| CASM instruction bodies | 8: `AddAp`, `AssertEq`, `QM31AssertEq`, `Call`, `Jnz`, `Jump`, `Ret`, `Blake2sCompress` | `InstructionBody` in `$R/cairo-lang-casm-2.22.0/src/instructions.rs` |
+| Hint variants | `CoreHint` 30, `DeprecatedHint` 7, `StarknetHint` 2, `ExternalHint` 4 | enums in `$R/cairo-lang-casm-2.22.0/src/hints/mod.rs`, counted by a top-level-variant parser |
+| Cost token types | `Const`, `Step`, `Hole`, `RangeCheck`, `RangeCheck96`, `Pedersen`, `Poseidon`, `Bitwise`, `EcOp`, `AddMod`, `MulMod`, `Blake` | `CostTokenType` in `$R/cairo-lang-sierra-2.22.0/src/extensions/modules/gas.rs` line 175 |
+| Default metadata solvers | linear gas solver and linear ap-change solver | `MetadataComputationConfig::default()` in `$R/cairo-lang-sierra-to-casm-2.22.0/src/metadata.rs` |
 
 Sierra statement forms (`GenStatement` in `program.rs`): `Invocation` and `Return`.
 Generic arguments (`GenericArg`): `UserType`, `Type`, `Value`, `UserFunc`, `Libfunc`.
 
 ## 1.5 Instruction encoding facts used by the spec
 
-From `$R/cairo-lang-casm-2.19.6/src/encoder.rs`: three 16-bit biased offsets
+From `$R/cairo-lang-casm-2.22.0/src/encoder.rs`: three 16-bit biased offsets
 (`OFFSET_BITS = 16`, bias `2^15`) occupy bits 0..47; flags start at bit 48 with
 `DST_REG` 0, `OP0_REG` 1, `OP1_IMM` 2, `OP1_FP` 3, `OP1_AP` 4, `RES_ADD` 5, `RES_MUL` 6,
 `PC_JUMP_ABS` 7, `PC_JUMP_REL` 8, `PC_JNZ` 9, `AP_ADD` 10, `AP_ADD1` 11, `OPCODE_CALL` 12,

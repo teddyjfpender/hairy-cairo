@@ -4,7 +4,8 @@
 > (`build/targets/2.22.0/corpus`, from `make corpus`) with the 2.22.0 oracle and `hc-conform`.
 > Genuine certificates are registry-claimed, so `recipes/` hold only the forging edits, and
 > section B replays every unclaimed `sierra-casm/` recipe or, when the registry claims leave none,
-> every F-GAS recipe. The findings below were measured on the legacy 2.19.6 corpus.
+> every F-GAS recipe. The findings below are history: they were measured on the corpus of
+> Cairo 2.19.6, which is no longer supported.
 
 Branch `review/m1x` (merged into `main`). Each item below stood at 8e1dd38. **They are now
 fixed or documented, and `run.py` is a regression gate.** Each section checks the fixed

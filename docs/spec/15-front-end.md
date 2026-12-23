@@ -9,9 +9,9 @@ It refines [03 §3.1-3.3](03-pipeline-and-IRs.md): where the two disagree on the
 this chapter wins (03 §3.2 placed linearity and panics in Core; here they move to Lowered,
 §15.4, mirroring upstream, where `cairo-lang-lowering` makes them explicit).
 
-Select the target with `--target-cairo 2.22.0` or `--target-cairo 2.19.6`. It controls
-syntax, feature checks and Sierra generation, including the use of `enum_match_v2`
-on the newer target. Differential tests compare each version with its own oracle.
+The target is Cairo 2.22.0, and `--target-cairo` accepts no other value. It fixes the
+syntax, feature checks and Sierra generation, including the use of `enum_match_v2`.
+Differential tests compare the output with the pinned oracle.
 The front end itself is **not certified**. Unsupported constructs should produce
 a diagnostic (`FE-SYN-n`, `FE-SEM-n` or `FE-LOW-n`).
 
@@ -120,7 +120,7 @@ whether a contract can be deployed.
 ## 15.2 Syntax (`HairyCairo.Front.Syntax`, fe-syntax)
 
 An abstract syntax tree that keeps every distinction upstream's green tree makes
-(`cairo-lang-syntax-2.19.6/src/node/ast.rs`, cited, not copied) and drops trivia and
+(`cairo-lang-syntax-2.22.0/src/node/ast.rs`, cited, not copied) and drops trivia and
 separators. Every node carries an annotation `a`; the parser produces `a = Span`
 (`Span { spanStart, spanEnd }`, byte offsets into the file, as upstream's `TextOffset`).
 All node types derive `Functor`, so `() <$ t` erases spans and `parse (pretty t) == t`
@@ -207,7 +207,7 @@ Generates `HairyCairo.Sierra.Program.Program` (the type `hc-compile` already con
 type and libfunc declarations with upstream's long ids, statements, function signatures,
 debug names. The target is upstream's own Sierra for the same source, so that the
 byte-identity ladder of §15.7 is reachable (store/rename/drop placement as
-`cairo-lang-sierra-generator-2.19.6` does it, cited, not copied).
+`cairo-lang-sierra-generator-2.22.0` does it, cited, not copied).
 
 ### Optional passes
 

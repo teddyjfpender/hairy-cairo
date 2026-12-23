@@ -85,16 +85,14 @@ name and reject out-of-range literals and field-zero divisors. Unknown
 declarations and a missing producer proof count as gaps.
 
 `make assurance-coverage` checks all 100 reference programs and all 100
-native compilations of the 2.22.0 release profile. 2.19.6 figures in this
-chapter are legacy measurements (`make legacy-2.19.6`); 2.19.6 is no longer
-part of the release gate and is pending removal. The per-program `operations` entries
+native compilations of the 2.22.0 release profile. The per-program `operations` entries
 in `build/conform/metered-coverage.json` retain the rows and the full
 backend bindings. The report retains the exact native Sierra text because
 native declaration IDs can differ from the reference. For the pinned
 reference files, the gate compares the digest of all rows in case-name
 order against `REFERENCE_OPERATIONS` in
 [the measurement driver](../../tools/check_automatic_coverage.py).
-A paired run also checks `NATIVE_OPERATIONS` independently for each release.
+A paired run also checks `NATIVE_OPERATIONS` independently.
 The digest includes the release, all 100 case names, exact native Sierra
 digests and every native row. Preserving totals, generic names or local
 IDs while changing a specialization fails the gate. Review individual
@@ -102,7 +100,6 @@ invocations and the declarations they reference before changing these pins.
 
 | Profile | Reference invocations covered across 100 programs | Native invocations covered across 100 programs |
 | --- | ---: | ---: |
-| 2.19.6 | 23,767 of 25,086 | 24,213 of 25,540 |
 | 2.22.0 | 23,869 of 24,915 | 24,355 of 25,397 |
 
 A covered invocation need not complete its program. On 2.22.0, 98 of
@@ -119,15 +116,14 @@ when its whole result family is proved. Settlement of its output tokens
 requires separate evidence from the program that consumes them.
 
 The separate [whole-program theorem](18-independent-assurance.md#complete-invocation-coverage)
-covers all 307 sites in the ten paired programs for each producer and
-release. Its 20 additional proofs use the actual nested calls and
+covers all 307 sites in the ten paired programs for each producer. Its 20 additional proofs use the actual nested calls and
 returns. They count only in the source receipt. A `function_call`
 elsewhere needs its own proof in context. [What a direct call means](call-sites.md)
 gives two general statements, in the separate fields `returned_calls` and `counted_calls`.
 Neither is counted here. The release gate counts the calls of the second field, whose
 callees are proved to return.
 
-For `legacy_constants`, both releases and both routes have evidence at
+For `legacy_constants`, both routes have evidence at
 every invocation. Its two literals, product construction and stack store
 all qualify. A separate [source proof](18-independent-assurance.md#constant-pair)
 checks the actual layout and full tuple through RET. The semantics of
@@ -161,8 +157,6 @@ unindexed report, or silently adding a new premise all fail the gate.
 
 | Release and route | Obligations | Statements with obligations | Statements with multiple obligations |
 | --- | ---: | ---: | ---: |
-| 2.19.6 reference | 1,829 | 1,645 | 171 |
-| 2.19.6 native | 1,865 | 1,679 | 173 |
 | 2.22.0 reference | 1,798 | 1,614 | 171 |
 | 2.22.0 native | 1,833 | 1,647 | 173 |
 
@@ -234,7 +228,7 @@ filler. The [boxed law](../../spec/HairyCairoSpec/Math/LocalBox.lean)
 takes a whole positive-width unboxed value from a separate heap
 region. It preserves the cell order and checks the FP-relative pointer,
 slot extent, every instruction and final registers. Both rules require
-typed input and valid placement. On each route per release, 27 direct
+typed input and valid placement. On each route, 27 direct
 and five boxed stores qualify out of 137. The reference controls keep
 53 other multi-cell, 30 opaque and 21 deferred sources and a join outside
 this rule. A [layout rule at the statement](#layout-rules-at-a-checked-statement)
@@ -258,8 +252,8 @@ survive. These are facts about nominal identities and references in this
 function. They leave the physical address contract of a callee open.
 The [ledger](../../tools/check_cursor_coverage.py) reconstructs the
 consumer from the original program and pins the site, operands, result
-and artifact digests. It checks 693 reference sites on 2.19.6, 671 on
-2.22.0 and 669 native sites on each. The physical rule requires valid
+and artifact digests. It checks 671 reference sites
+and 669 native sites. The physical rule requires valid
 input addresses. It leaves the builtin's own behavior and state separate.
 
 ## Gas observations
@@ -274,7 +268,7 @@ solved wallet, seven zero builtin token counts and the bound
 ties this relation to the actual input reference, both outputs, the
 automatic evaluator and the zero-instruction machine fragment.
 
-Four of five read sites qualify on each release and route. They are
+Four of five read sites qualify on each route. They are
 both reads in `gas_balance`, the available reading in `gas_with_builtins`
 and the unspent reading in `boxes_spans`. The runtime-priced unspent
 reading in `gas_with_builtins` remains open. The local theorem leaves
@@ -297,7 +291,7 @@ budget, nonnegative aggregate modeled fees and a bound on runtime
 counter evolution. The proof does not infer these facts from the
 presence of a charge in a table.
 
-Per release, the reference route covers 549 of 587 refunds (246 zero
+The reference route covers 549 of 587 refunds (246 zero
 and 303 positive). The native route covers 546 of 586 (245 zero and
 301 positive). Runtime-priced sites remain open. Every original
 `gas_metadata` premise stays visible to release preflight.
@@ -595,7 +589,7 @@ encodings. These results leave the program-level ownership obligations open
 until the compiler establishes the heap, reservations and execution links
 for each reachable path.
 
-Per release, the [declaration checks](../../checker/HairyCairoChecker/Math/Array.lean)
+The [declaration checks](../../checker/HairyCairoChecker/Math/Array.lean)
 cover 116 of 155 `array_new` statements and 213 of 379 `array_append`
 statements. The [width-generic rule](#arrays-of-any-element) covers the
 others under a separate version.
@@ -678,7 +672,7 @@ standalone execution of the deferred reference with zero steps.
 
 [The controls](../../tools/check_cast_math.lean) cover 89 upcast
 declarations at 128 sites and four nonzero unwrappings at five sites
-in each release. The three elliptic-curve point unwrappings remain
+in the corpus. The three elliptic-curve point unwrappings remain
 outside this arithmetic rule. Agreement with automatic typing is checked
 separately on 49 declarations at 68 sites.
 
@@ -707,8 +701,7 @@ claim about a loop that takes it.
 
 The [tests](../../tools/check_jump_math.lean) exercise both signs,
 targets at zero and the address boundary, forged certificates and full
-instruction decoding. The report checks 439 jumps on 2.19.6 and 414 on
-2.22.0.
+instruction decoding. The report checks 414 jumps.
 
 ## Composite values and snapshots
 
@@ -738,8 +731,7 @@ upstream size table. Its permissions are recomputed from the type
 declarations with upstream's 2.22.0 type rules
 ([`declInfo`](../../spec/HairyCairoSpec/Sierra/TypeInfo.lean), a
 restatement of each generic type's `TypeInfo` in
-`cairo-lang-sierra/src/extensions/modules`; the rules are unchanged from
-2.19.6). The producer's `declared_type_info` is only cross-checked: a
+`cairo-lang-sierra/src/extensions/modules`). The producer's `declared_type_info` is only cross-checked: a
 disagreement is refused, and so is a type the rules cannot derive: a
 cycle, a misplaced argument kind, `Const`, or a circuit component or
 instance type. A decomposed node recomputes its width,
@@ -803,10 +795,9 @@ The [controls](../../tools/check_composite.lean) check 459 reference and
 sites that a packet once covered now have a direct movement rule over
 the opaque Box domain. They also change nominal
 inputs without changing the physical layout. Across all 100 programs
-these rules add 2,937 reference and 2,950 native sites for 2.19.6 and
-2,930 reference and 2,947 native sites for 2.22.0. The new
+these rules add 2,930 reference and 2,947 native sites. The new
 `snapshot_take` rule covers 91 of 109 reference and 94 of 107 native
-sites on each release. Heap validity, contents and allocation stay open.
+sites. Heap validity, contents and allocation stay open.
 
 ## Moving, copying and discarding values
 
@@ -828,8 +819,7 @@ FP-relative execution with zero steps. The
 [controls](../../tools/check_structural_math.lean) check signed endpoints,
 a nonzero high limb, zero-width products, changes to nominal IDs and
 forged token permissions. Including the [composite rules](#composite-values-and-snapshots),
-the two reference profiles admit 3,867 of 4,447 sites and 3,871 of
-4,451 sites respectively.
+the reference profile admits 3,871 of 4,451 sites.
 
 [Movement.lean](../../checker/HairyCairoChecker/Math/Movement.lean)
 separately proves the raw single-cell cases of all three operations and
@@ -948,12 +938,10 @@ signed integer lies in `[0, p)`. `literal_zero` proves the result is zero
 exactly for multiples of `p`. `immediate_exact` specializes the binary proofs
 at this representative, including the nonzero premise for division.
 
-The upstream specializers differ for immediate division. At
-[Cairo 2.19.6](https://github.com/starkware-libs/cairo/blob/v2.19.6/crates/cairo-lang-sierra/src/extensions/modules/felt252.rs#L180-L215)
-they check the signed integer against zero. At
+For immediate division the upstream specializer at
 [Cairo 2.22.0](https://github.com/starkware-libs/cairo/blob/v2.22.0/crates/cairo-lang-sierra/src/extensions/modules/felt252.rs#L182-L217)
-they check divisibility by the field modulus. The mathematical checker
-requires a nonzero residue on both profiles, so it rejects constants
+checks divisibility by the field modulus. The mathematical checker
+requires a nonzero residue, so it rejects constants
 `0`, `p`, `−p` and every other multiple of `p`. This comparison concerns
 Sierra specialization only.
 
@@ -1007,7 +995,7 @@ all four consumers and derives all eight cells for every input.
 
 The [control driver](../../tools/check_bounded_math.lean) checks all 153
 closed intervals with endpoints in `[−8, 8]`, extreme endpoints near
-the field modulus, malformed declarations and the two pinned corpus profiles.
+the field modulus, malformed declarations and the pinned corpus.
 
 ## Deferred word decomposition
 
@@ -1038,7 +1026,7 @@ each reference profile. Only `bounded_guarantees` has the paired proof of
 the complete chain. The release gate checks the producer, all four token
 IDs, the interval and the range pointer between successive verifiers on
 both routes. It reports the four exported producers in `blake_guarantees`
-individually as unresolved for each release.
+individually as unresolved.
 
 ## Interval arithmetic
 
@@ -1060,10 +1048,10 @@ requires the correct evaluated reference and unchanged registers. A later
 store has its own physical execution obligation.
 
 The [controls](../../tools/check_bounded_arithmetic.lean) exercise 675
-small interval specializations and 3,675 ordered operand pairs. Both
-releases contain 71 declarations with two interval operands and 12 with
+small interval specializations and 3,675 ordered operand pairs. There
+are 71 declarations with two interval operands and 12 with
 a fixed-width operand. They occur at 75 additions, 13 subtractions and
-22 multiplications per release.
+22 multiplications.
 The automatic typing check has a narrower domain. It admits carry and
 increment cases and the decrement `[1, 65535] - [1, 1]` with output
 `[0, 65534]`. Signed negation requires a right operand in `[−1, −1]`.
@@ -1104,10 +1092,9 @@ establishes neither array contents nor reachability of either arm. The
 result remains excluded from ordinary input and structural permissions.
 
 [The result controls](../../tools/check_store_result.lean) include the
-store at statement 20 of `felt_arith`. Each release gains 146 invocations
+store at statement 20 of `felt_arith`. This adds 146 invocations
 across 21 declarations. Counting all admitted storage rules,
-7,525 of 7,931 reference stores qualify on 2.19.6 and 7,496 of 7,870
-on 2.22.0.
+7,496 of 7,870 reference stores qualify.
 
 ## Ordered products
 
@@ -1126,10 +1113,10 @@ constructs a zero-step stack execution with no writes or register changes.
 The [controls](../../tools/check_struct_math.lean) include reordered fields,
 forged permissions, missing empty results and malformed products.
 Including the composite rules, construction and deconstruction cover
-1,270 and 443 reference sites on 2.19.6, then 1,266 and 435 on 2.22.0.
+1,266 and 435 reference sites.
 A copyable product may use its own fields as snapshots. The composite
 rule can also check explicit snapshot views. Five of six reference
-`struct_snapshot_deconstruct` sites qualify on both releases.
+`struct_snapshot_deconstruct` sites qualify.
 The positive snapshot witness is a constructed example.
 
 ## Type-level constants
@@ -1152,9 +1139,9 @@ exit from its zero-step fragment.
 
 [The controls](../../tools/check_scalar_constants.lean) cover 15 base
 kinds, 13 wrapped kinds, out-of-range literals and mismatched type IDs.
-The pinned references have 981 and 990 scalar declarations, accounting
-for 1,248 and 1,261 invocations. All these scalar declarations also have
-automatic typing rules, including nine per release involving nonpositive
+The pinned reference files have 990 scalar declarations, accounting
+for 1,261 invocations. All these scalar declarations also have
+automatic typing rules, including nine involving nonpositive
 or wrapped carry intervals. Aggregate constants use separate proofs.
 
 [PairConstant.lean](../../spec/HairyCairoSpec/Math/PairConstant.lean)
@@ -1167,10 +1154,9 @@ nested declarations and limb order. It proves the scalar and pair domains
 disjoint. [The execution proof](../../spec/HairyCairoSpec/Refine/MathPairConstant.lean)
 establishes the exact deferred output on the selected builder.
 
-The [paired controls](../../tools/check_pair_constants.lean) check 61 direct
-and eight wrapped pairs on 2.19.6, then 55 direct and eight wrapped pairs
-on 2.22.0. All 132 pair declarations also have automatic typing rules.
-Together the two specializations cover all 1,324 and 1,330 pinned
+The [paired controls](../../tools/check_pair_constants.lean) check 55 direct
+and eight wrapped pairs. All 63 pair declarations also have automatic typing rules.
+Together the two specializations cover all 1,330 pinned
 `const_as_immediate` invocations. Other aggregate layouts remain open.
 
 ## Two-way enums
@@ -1192,8 +1178,7 @@ proves exact exit effects and constructs an encoded run for each legal
 input. Construction is deferred and matching executes one instruction.
 [The tests](../../tools/check_enumeration_math.lean) check both encodings,
 padding, selector and type substitutions. Including general composite
-constructors, the reference reports cover 1,096 constructors on 2.19.6
-and 1,093 on 2.22.0, plus 111 matches on each release.
+constructors, the reference reports cover 1,093 constructors and 111 matches.
 Boxed and legacy snapshot matches remain open.
 
 ## Evidence strength
@@ -1673,7 +1658,7 @@ all 65,536 signed byte pairs and 324 wider pairs, plus field boundaries.
 They check 263,424 results, including pointer wrap. [Registry probes](../../tools/check_signed.lean)
 exercise the real implementation selected by each signed declaration, the
 extreme signed inputs, malformed widths, changed operand types and the
-observed result cells of `sint_ops` and `i128_ops` in both pinned profiles.
+observed result cells of `sint_ops` and `i128_ops`.
 
 [The coverage gate](../../tools/check_math_coverage.py) reads the actual
 Lean inventory, constructive evidence, registry families and call classifier.

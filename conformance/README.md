@@ -3,13 +3,12 @@
 Everything hairy-cairo emits is compared against something it does not control.
 
 > **Supported target.** Cairo 2.22.0 is the only supported target and the only profile in the
-> release gate (`make check`, `make production-preflight`). Cairo 2.19.6 is legacy: it is no longer
-> part of the release gate and is pending removal. Its 2.19.6-only checks run only under the opt-in
-> `make legacy-2.19.6`. The committed `corpus/` below is the legacy 2.19.6 corpus; the release corpus is
-> `build/targets/2.22.0/corpus`, pinned by `profiles/2.22.0`.
+> release gate (`make check`, `make production-preflight`). The committed `corpus/` below holds its
+> artifacts, pinned by `profiles/2.22.0`. `make corpus` builds them again in
+> `build/targets/2.22.0/corpus` and compares both with the pins.
 
 * `corpus/` — 100 Cairo programs, one directory each (`<name>/program.cairo`), with the
-  pinned output of the upstream oracle (cairo-lang 2.19.6, see `corpus/PROVENANCE.json`):
+  pinned output of the upstream oracle (cairo-lang 2.22.0, see `profiles/2.22.0/PROVENANCE.json`):
   `program.sierra.json` (upstream versioned JSON), `program.sierra` (upstream text),
   `program.casm.json` (bytecode, per-instruction placement and hints) and `run.json` (status,
   return values, steps, memory holes, builtin counts). `corpus/MANIFEST.sha256` holds the
@@ -138,8 +137,7 @@ Review its diff against `conformance/registry-floor.json` before adopting it.
 
 `corelib-api.json` pins declarations parsed by `hc-syntax` on the verified
 Cairo 2.22.0 corelib tree, including configuration differences between gas
-modes. The legacy 2.19.6 tree has its own pin, `corelib-api-2.19.6.json`,
-checked only by `make legacy-2.19.6` (`--legacy --legacy-check`). It also freezes the concrete examples linked to those declarations.
+modes. It also freezes the concrete examples linked to those declarations.
 A declaration without an example is untested. A positive example covers
 the recorded call and inputs only. The conformance run repeats these
 calls through both driver CLIs with the builtin and indexed corelibs and
@@ -148,10 +146,9 @@ legacy run adds the version delta). To review an upgrade, replace `--check`
 in that Makefile recipe with `--freeze` and a fresh path, then inspect both
 the declaration changes and the executable examples before changing the pin.
 
-Each release has 100 pinned examples, including 13 expected rejections.
-Across metered and unmetered surfaces, positive cases link to 984 of 4,054
-declaration entries on 2.19.6 and 986 of 4,056 on 2.22.0. Both have 3,070
-untested entries. A declaration can have both positive and negative cases.
+There are 100 pinned examples, including 13 expected rejections.
+Across metered and unmetered surfaces, positive cases link to 986 of 4,056
+declaration entries, and 3,070 are untested. A declaration can have both positive and negative cases.
 The pin binds the input, the exact examples and their expected diagnostics.
 
 ### Independent semantic checks
@@ -162,7 +159,7 @@ mathematical and mutation checks, and the recorded [gas](../docs/spec/gas-model.
 [host](../docs/spec/host-assurance.md)
 and [publication](../docs/spec/publication.md) histories. `make assurance-coverage`
 checks both metered manifests, the individual [automatic typing floors](../docs/spec/automatic-typing.md)
-and [class bindings](../docs/spec/class-binding.md). Both targets run in
+and [class bindings](../docs/spec/class-binding.md). They run in
 `make check`. See [independent assurance](../docs/spec/18-independent-assurance.md)
 for the optional OCaml execution check, fresh Quint runs and limits of the evidence.
 

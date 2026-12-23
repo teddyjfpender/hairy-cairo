@@ -41,7 +41,7 @@ historic numbers stay comparable.
 
 **As built (M1).** `make bench` runs `rs/hc-bench --programs bench/programs --programs
 conformance/corpus --cost-table bench/cost-tables/stwo-cairo-v0.json --out
-bench/results/baseline-upstream-2.19.6.json --repeat 5`. One file per compiler (today only
+bench/results/baseline-upstream-2.22.0.json --repeat 5`. One file per compiler (today only
 the oracle); history lives in git. Each row has the run
 status, bytecode length, steps, memory holes, builtin instance counts, compile wall time
 and `estimated_cells` with a `calibrated` flag (false for every row, because every
@@ -56,7 +56,7 @@ it.
   "format": "hc-scoreboard/v1",
   "git_sha": "<repo commit>",
   "dirty": false,
-  "compiler": "upstream-2.19.6 | hc-hs | hc-rs",
+  "compiler": "upstream-2.22.0 | hc-hs | hc-rs",
   "flags": "…",
   "cost_table": "bench/cost-tables/<file>",
   "machine": { "os": "…", "cpu": "…" },
@@ -85,7 +85,7 @@ it.
 1. A number is published only from a scoreboard file produced by `rs/hc-bench` (`make
    bench`) from a clean tree (`dirty: false` from M3; at M0 the commit that adds the file
    is the provenance).
-2. Comparisons are always against `upstream-2.19.6` on the same machine in the same run.
+2. Comparisons are always against `upstream-2.22.0` on the same machine in the same run.
 3. `est_stwo_cells` that depends on any uncalibrated entry is shown as `(uncalibrated)`
    and excluded from headline ratios.
 4. Ratios are reported per program and as a geometric mean; no cherry-picked subsets.
@@ -97,7 +97,7 @@ it.
 
 ## 10.4 Current numbers
 
-The scoreboard (`bench/results/baseline-upstream-2.19.6.json`) measures **upstream only**:
+The scoreboard (`bench/results/baseline-upstream-2.22.0.json`) measures **upstream only**:
 deterministic counts (steps, holes, builtins, bytecode length) from the oracle runner
 on the benchmark programs and the corpus, and machine-dependent compile wall times (see
 [docs/milestones/M1-status.md](../milestones/M1-status.md) for the current totals). There is nothing of ours to

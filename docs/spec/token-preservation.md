@@ -62,7 +62,7 @@ without funds for the second leg.
 
 `make production-preflight` requires a fresh `make check`, the complete
 mathematical inventory and paired source and typing evidence for every
-pinned program on both profiles. It also requires the current
+pinned program. It also requires the current
 [VM replay checks](gas-model.md#production-preflight). Missing proofs still
 block promotion after the serialization gas fix.
 Neither this preflight nor the unsigned preview packaging target authorizes
@@ -267,7 +267,7 @@ theorem. Both token addresses use the same class. Carries and borrows at the CPU
 
 Run `python3 -I tools/check_token_components.py` after building Lean and
 preparing the locked Rust dependencies. The test validates the compiled
-class bytes against the existing class binding pins for both releases. It
+class bytes against the existing class binding pins. It
 selects `balance_of` and `transfer` by their selectors from the compiled
 entry tables. Five classes exercise the same `Family.checkWith` rule as the
 OZ preset, including standalone ERC20, mintable, ownable, embedded ERC20
