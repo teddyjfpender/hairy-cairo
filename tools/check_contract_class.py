@@ -7,11 +7,15 @@ the class and refuse every changed one. It also replays finished runs of the tes
 cairo-lang-runner 2.22.0, so that the premises of the theorem are met at frames with gas.
 
 With `--class` the check reports on contract class artifacts instead, entry point by entry point. A
-refusal is then a result and not an error. `--scenario` also replays finished runs of a class.
+refusal is then a result and not an error. `--scenario` also replays finished runs of a class, and says
+for which entry points a run was shown. `--erc20` does this for the pinned OpenZeppelin ERC20 class and
+compares with conformance/contract-class/erc20.json: which entry points are accepted, why the others
+are refused, and a successful run of each accepted one.
 """
 import argparse
 from concurrent.futures import ThreadPoolExecutor
 import copy
+from hashlib import sha256
 import json
 import os
 from pathlib import Path
@@ -26,11 +30,13 @@ from starknet_host_script import require, strings, text  # noqa: E402
 
 FOLDER = ROOT / "conformance/contract-class"
 UNIT = FOLDER / "ledger.cairo"
+TOKEN = FOLDER / "erc20.json"
 # Contracts outside the theorem, and what the check must say.
 OUTSIDE = (("loop_after_call", r"HOST-TYPE: .*withdraw_gas on a counter that has no known bound"),
            ("keccak", r"HOST-CLASS: a system call that the host model does not have"),
            ("wide_mask", r"HOST-TYPE: .*incorrect inputs for struct_construct"))
 GAS = 10_000_000
+PRIME = 2**251 + 17 * 2**192 + 1
 NAMES = ("total", "add", "who")
 MOVES = ("balance_of", "transfer", "digest", "mask")
 
@@ -59,12 +65,16 @@ def compile_class(args, source, work):
     call(args.hc, "compile", "--entry-costs", entries, "--claims", "registry", "--require-complete", "--costs", files["costs"],
          "--receipt", work / "receipt.json", "--cert-v1", files["cert"], "--gas-meta", work / "meta.json", "-o", files["casm"], sierra)
     functions = json.loads(artifact.read_text())["entry_points_by_type"]
-    offsets = json.loads(compiled.read_text())["entry_points_by_type"]
+    stock = json.loads(compiled.read_text())
+    offsets = stock["entry_points_by_type"]
+    # The certified code is that of hc. Say whether upstream's compiler gives the same words.
+    ours = json.loads(Path(files["casm"]).read_text())["bytecode"]
+    same = [int(w) % PRIME for w in ours] == [int(w, 16) for w in stock["bytecode"]]
 
     def rows(kind):
         where = {int(x["selector"], 16): x["offset"] for x in offsets[kind]}
         return [[str(int(x["selector"], 16)), x["function_idx"], where[int(x["selector"], 16)]] for x in functions[kind]]
-    return dict(files, external=rows("EXTERNAL"), constructor=rows("CONSTRUCTOR")), artifact
+    return dict(files, external=rows("EXTERNAL"), constructor=rows("CONSTRUCTOR"), upstream_code=same), artifact
 
 
 def words_with(bytecode, value):
@@ -101,14 +111,55 @@ def forged_code(job, work, step):
     return out
 
 
+def renamed(job, work, name, change):
+    """The class with a changed Sierra program."""
+    sierra = json.loads(Path(job["sierra"]).read_text())
+    change(sierra)
+    return dict(job, sierra=put(work / f"sierra-{name}.json", sierra))
+
+
+def result_type(sierra):
+    """The arguments of the declaration of the result type of the entry points."""
+    last = sierra["funcs"][0]["signature"]["ret_types"][-1]["id"]
+    (found,) = [d["long_id"] for d in sierra["type_declarations"] if d["id"]["id"] == last]
+    require(found["generic_id"] == "Enum" and len(found["generic_args"]) == 3, "the result is no enum with two variants")
+    return found["generic_args"]
+
+
+def imitate(sierra):
+    """The result becomes a user type with the form of a panic result, and with its debug name."""
+    user = result_type(sierra)[0]["UserType"]
+    user["id"] = [user["id"][0] ^ 1, *user["id"][1:]]
+    user["debug_name"] = "core::panics::PanicResult::<(core::array::Span::<core::felt252>,)>"
+
+
+def mislabel(value):
+    """Give every debug name in a program the same wrong text."""
+    if isinstance(value, dict):
+        if "debug_name" in value:
+            value["debug_name"] = "core::panics::PanicResult::<(core::integer::u8,)>"
+        for x in value.values():
+            mislabel(x)
+    elif isinstance(value, list):
+        for x in value:
+            mislabel(x)
+
+
 def forged_class(job, work):
-    """Changes of the other inputs."""
+    """Changes of the other inputs, each with the start of the reason that must refuse it."""
     first, second, *rest = job["external"]
     swapped = [[first[0], first[1], second[2]], [second[0], second[1], first[2]], *rest]
-    out = [("two entry points swapped", dict(job, external=swapped)),
-           ("an entry point that is another function", dict(job, external=[[first[0], second[1], first[2]], second, *rest])),
-           ("an entry point inside a function", dict(job, external=[[first[0], first[1], first[2] + 2], second, *rest])),
-           ("an internal function as entry point", dict(job, external=[[first[0], 4, first[2]], second, *rest]))]
+    start = "HOST-CLASS: offset "
+    signature = "HOST-CLASS: entry point {} does not have the signature of an entry point"
+    out = [("two entry points swapped", dict(job, external=swapped), start),
+           ("an entry point that is another function", dict(job, external=[[first[0], second[1], first[2]], second, *rest]), start),
+           ("an entry point inside a function", dict(job, external=[[first[0], first[1], first[2] + 2], second, *rest]), start),
+           ("an internal function as entry point", dict(job, external=[[first[0], 4, first[2]], second, *rest]),
+            signature.format(4)),
+           ("two entry points with one selector", dict(job, external=[first, [first[0], *second[1:]], *rest]),
+            "HOST-CLASS: two entry points with one selector"),
+           ("a user type with the form of a panic result", renamed(job, work, "imitation", imitate),
+            signature.format(first[1]))]
     sierra = json.loads(Path(job["sierra"]).read_text())
     raw = json.dumps(sierra)
     for name, word in (("address", re.search(r"storage_base_address_const<(\d+)>", Path(job["listing"]).read_text())[1]),
@@ -123,18 +174,19 @@ def forged_class(job, work):
         new = json.dumps([digits[0] ^ 1, *digits[1:]])
         path = work / f"sierra-{name.replace(' ', '-')}.json"
         path.write_text(raw.replace(old, new))
-        out.append((f"Sierra with another {name}", dict(job, sierra=str(path))))
+        out.append((f"Sierra with another {name}", dict(job, sierra=str(path)), "statement "))
     costs = Path(job["costs"]).read_text()
     entry = re.search(r"10000", costs)
     require(entry, "no entry charge in the costs")
     path = work / "costs-entry.json"
     path.write_text(costs.replace("10000", "9900"))
-    out.append(("another entry charge", dict(job, costs=str(path))))
+    out.append(("another entry charge", dict(job, costs=str(path)), "OBL-GLUE-INSTANCE"))
     return out
 
 
-def runs(args, artifact, job, work, plan):
-    """Finished runs of a class, one after another on the same state."""
+def runs(args, artifact, job, work, plan, declared=()):
+    """Finished runs of a class, one after another on the same state. `declared` are hashes that it can
+    be upgraded to."""
     names = sorted({n for n, _, _ in plan} - {"constructor"})
     selectors = dict(zip(names, json.loads(call(args.runner, "selectors", *names)), strict=True))
     table = {r[0]: r for r in job["external"]}
@@ -142,8 +194,9 @@ def runs(args, artifact, job, work, plan):
         table["constructor"] = job["constructor"][0]
     steps = [dict(address="77", caller="12", entry=selectors.get(n, n), calldata=strings(d), gas=g, memory=True) for n, d, g in plan]
     spec = dict(tx={}, blocks=[], steps=steps, watch=dict(addresses=["77"], keys=[]))
-    # An entry point is only a name here. No contract is called, so the class table stays empty.
-    path = put(work / "scenario.json", dict(classes=[], episodes=[spec]))
+    # An entry point is only a name here. No contract is called, so the class table is empty but for upgrades.
+    known = [dict(hash=str(h), entries=[r[0] for r in job["external"]], constructor=False) for h in declared]
+    path = put(work / "scenario.json", dict(classes=known, episodes=[spec]))
     seen = json.loads(call(args.runner, "run", artifact, path))[0]["steps"]
     out = []
     for (name, data, gas), step, row in zip(plan, steps, seen, strict=True):
@@ -174,21 +227,60 @@ def report(args, work):
         jobs.append((str(path), dict(job, each=True)))
         artifacts.append(artifact)
     rows = lean(jobs, work, "each")
-    for name, row in rows:
-        print(json.dumps(dict(row, name=name)), flush=True)
+    for (_, job), (name, row) in zip(jobs, rows, strict=True):
+        print(json.dumps(dict(row, name=name, upstream_code=job["upstream_code"])), flush=True)
     if args.scenario:
-        plan = [(n, [int(x) for x in data], gas) for n, data, gas in json.loads(args.scenario.read_text())]
-        refused = {(e["kind"], e["selector"]) for e in rows[0][1]["entries"] if e["reason"]}
-        job = {k: v for k, v in jobs[0][1].items() if k != "each"}
-        replays, seen = runs(args, artifacts[0], job, work, plan)
+        show(args, artifacts[0], {k: v for k, v in jobs[0][1].items() if k != "each"}, work, rows[0][1],
+             json.loads(args.scenario.read_text()))
+
+
+def show(args, artifact, job, work, row, scenario):
+    """Replay runs of the accepted entry points. Say for each one which endings were shown."""
+    plan = [(n, [int(x) for x in data], gas) for n, data, gas in scenario["runs"]]
+    refused = {(e["kind"], e["selector"]) for e in row["entries"] if e["reason"]}
+    replays, seen = runs(args, artifact, job, work, plan, scenario.get("declared", ()))
+    shown = {}
+    inside = []
+    for (name, _, _), (label, replay), step in zip(plan, replays, seen, strict=True):
+        key = (replay["run"]["kind"], replay["run"]["selector"])
         # An entry point outside the theorem still runs, because later runs need its writes.
-        inside = [(n, j) for n, j in replays if (j["run"]["kind"], j["run"]["selector"]) not in refused]
-        for name, _ in [r for r in replays if r not in inside]:
-            print(f"run {name}: the entry point is refused, so no claim", flush=True)
-        endings = {n: row["ending"] for (n, _), row in zip(replays, seen, strict=True)}
-        for name, row in lean(inside, work, "runs"):
-            require(row["ok"], f"run {name}: {row.get('reason')}")
-            print(f"run {name}: {endings[name]}, {json.dumps(row)}", flush=True)
+        if key in refused:
+            print(f"run {label}: the entry point is refused, so no claim", flush=True)
+        else:
+            inside.append((label, replay))
+            shown.setdefault(key, (name, []))[1].append(step["ending"])
+    endings = iter([s["ending"] for s, (_, r) in zip(seen, replays, strict=True)
+                    if (r["run"]["kind"], r["run"]["selector"]) not in refused])
+    for label, answer in lean(inside, work, "runs"):
+        require(answer["ok"], f"run {label}: {answer.get('reason')}")
+        print(f"run {label}: {next(endings)}, {json.dumps(answer)}", flush=True)
+    for e in row["entries"]:
+        key = (e["kind"], e["selector"])
+        if key in refused:
+            continue
+        name, ends = shown.get(key, (e["selector"], []))
+        text_ = f"{ends.count('returned')} returned, {ends.count('panicked')} panicked" if ends else "no run shown, so the claim may be empty"
+        print(f"accepted {name}: {text_}", flush=True)
+    return shown
+
+
+def token(args, work):
+    """The pinned OpenZeppelin ERC20 class: exactly the expected entry points, each with a run that returns."""
+    pin = json.loads(TOKEN.read_text())
+    require(sha256(args.erc20.read_bytes()).hexdigest() == pin["artifact"], "this is not the pinned class")
+    job, artifact = compile_class(args, args.erc20, work / "erc20")
+    require(job["upstream_code"], "the code is not that of upstream")
+    (_, row), = lean([("erc20", dict(job, each=True))], work, "erc20")
+    require(row["ok"] and not row["together"], f"the class is refused: {row.get('reason') or row['together']}")
+    names = [*pin["accepted"], *pin["refused"]]
+    selectors = dict(zip(names, json.loads(call(args.runner, "selectors", *names)), strict=True))
+    found = {e["selector"]: re.sub(r"statement \d+", "statement", e["reason"]) for e in row["entries"]}
+    want = {selectors[n]: "" for n in pin["accepted"]} | {selectors[n]: why for n, why in pin["refused"].items()}
+    require(found == want, f"other entry points are accepted or refused: {found}")
+    shown = show(args, artifact, job, work, row, pin)
+    for name in pin["accepted"]:
+        require("returned" in shown.get(("external", selectors[name]), (name, []))[1], f"no successful run of {name}")
+    print(f"certified: {len(pin['accepted'])} of {len(names)} entry points of the pinned ERC20 class, each with a run that returns")
 
 
 def lean(jobs, work, name):
@@ -245,7 +337,8 @@ def main():
     parser.add_argument("--runner", type=Path, default=ROOT / "build/runners/release/host-run")
     parser.add_argument("--hs", type=Path, required=True, help="the independent backend")
     parser.add_argument("--class", dest="classes", type=Path, nargs="+", help="report on these class artifacts or sources")
-    parser.add_argument("--scenario", type=Path, help="with one --class: [[entry point, [calldata], gas], ...]")
+    parser.add_argument("--scenario", type=Path, help='with one --class: {"runs": [[entry point, [calldata], gas], ...], "declared": [class hash, ...]}')
+    parser.add_argument("--erc20", type=Path, help="the pinned OpenZeppelin ERC20 contract class")
     parser.add_argument("--every-word", action="store_true", help="change every word of the code, not a sample")
     args = parser.parse_args()
     os.environ.setdefault("HC_CORELIB", str(Path.home() / ".cache/hairy-cairo/cairo-2.22.0/corelib/src"))
@@ -258,6 +351,9 @@ def main():
             require(not args.scenario or len(args.classes) == 1, "a scenario belongs to one class")
             report(args, work)
             return
+        if args.erc20:
+            token(args, work)
+            return
         job, artifact = compile_class(args, UNIT, work / "ledger")
         job["listing"] = str(work / "ledger.sierra")
         Path(job["listing"]).write_text(call(args.hc, "sierra-text", job["sierra"]))
@@ -265,6 +361,7 @@ def main():
         (_, clean), = lean([("ledger", job)], work, "clean")
         require(clean["ok"], f"the class is refused: {clean.get('reason')}")
         require(clean["entries"] == 4, "an entry point is missing")
+        require(job["upstream_code"], "the code is not that of upstream")
         print(f"certified: {clean['entries']} entry points, {clean['statements']} statements", flush=True)
         jobs = [(n, compile_class(args, FOLDER / f"{n}.cairo", work / n)[0]) for n, _ in OUTSIDE]
         for (name, reason), (_, row) in zip(OUTSIDE, lean(jobs, work, "outside"), strict=True):
@@ -282,7 +379,14 @@ def main():
             require(row["ok"], f"run {name}: {row.get('reason')}")
             print(f"run {name}: {row['calls']} calls, changed cells: {row['refused']} refused, {row['other']} seen as other calls", flush=True)
         hashed(args, work)
-        forged = forged_class(job, work) + forged_code(job, work, 1 if args.every_word else 12)
+        # Debug names are no part of a class. With wrong ones the answer stays the same.
+        (_, row), = lean([("names", renamed(job, work, "names", mislabel))], work, "names")
+        require(row == clean, f"debug names change the answer: {row}")
+        planned = forged_class(job, work)
+        for (name, _, reason), (_, row) in zip(planned, lean([(n, j) for n, j, _ in planned], work, "planned"), strict=True):
+            require(not row["ok"] and row["reason"].startswith(reason), f"{name}: expected {reason!r}, got {row}")
+        print(f"refused for the expected reason: {', '.join(n for n, _, _ in planned)}", flush=True)
+        forged = forged_code(job, work, 1 if args.every_word else 12)
         reasons = {}
         for name, row in lean(forged, work, "forged"):
             require(not row["ok"], f"accepted: {name}")
@@ -291,7 +395,7 @@ def main():
             require(rule, f"{name}: refused for no rule but {row['reason']!r}")
             rule = "certificate" if rule[0].startswith("statement") else rule[0]
             reasons[rule] = reasons.get(rule, 0) + 1
-        print(f"refused {len(forged)} changed classes:", ", ".join(f"{k} {v}" for k, v in sorted(reasons.items())))
+        print(f"refused {len(forged)} classes with changed code:", ", ".join(f"{k} {v}" for k, v in sorted(reasons.items())))
 
 
 if __name__ == "__main__":

@@ -200,10 +200,13 @@ explicitly so that its axioms appear in the log next to the totals. -/
 #print axioms HairyCairoSpec.Starknet.record_read
 #print axioms HairyCairoChecker.V1.Starknet.Certified.sound
 #print axioms HairyCairoChecker.V1.Starknet.Certified.soundOnly
+#print axioms HairyCairoChecker.V1.Starknet.Certified.soundWithin
 #print axioms HairyCairoChecker.V1.Starknet.typed_door
 #print axioms HairyCairoChecker.V1.Starknet.certify
 #print axioms HairyCairoChecker.V1.Starknet.answered
+#print axioms HairyCairoChecker.V1.Starknet.claimed
 #print axioms HairyCairoChecker.V1.Starknet.answers
 #print axioms HairyCairoChecker.V1.Starknet.chargedWithdraw
 #print axioms HairyCairoChecker.V1.Starknet.chooseOrNone
 #print axioms HairyCairoChecker.V1.Starknet.ClassControls.wrong_hash
+#print axioms HairyCairoChecker.V1.Starknet.ClassControls.lookalike_refused

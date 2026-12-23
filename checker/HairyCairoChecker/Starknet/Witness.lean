@@ -307,15 +307,43 @@ def accepted (F : Trust.AirFns) (p : Sierra) (b : Class Artifact) (i : Frame cap
         else no "too many steps"
     else no "a public cell differs"
 
-/-- **A finished run of a certified class is an execution of its Sierra program.** -/
+/-- What a finished run of a certified class gives. -/
+structure Answered (F : Trust.AirFns) (p : Sierra) (a : Class Gas.Costs) (b : Class Artifact) (i : Frame cap)
+    (x : Trace Request Reply × Outcome × Nat) : Prop where
+  /-- The Sierra program has an execution with this trace and outcome. -/
+  runs : Accepted F p a i x.1 x.2.1
+  /-- The entry point ran. -/
+  ran : Ran F p b i
+
+/-- **A finished run of a certified class is an execution of its Sierra program.** A frame that is turned
+away is refused here, because it is no run. -/
 def answered (F : Trust.AirFns) {a : Class Gas.Costs} {b : Class Artifact} (h : Certified p a b) (i : Frame cap) (s : Seat)
     (cells : Array Felt) (fuel : Nat) : Except String
-      {x : Trace Request Reply × Outcome × Nat // Accepted F p a i x.1 x.2.1 ∧ Answerable F p a i} := do
-  let ⟨fits⟩ ← placed F p b i s
-  let ⟨x, shown⟩ ← accepted F p b i s cells fuel
-  if ok : conformsOk i x.1 = true then
-    have runs := (h.sound (conformsOk_sound ok) fits shown).2.1
-    return ⟨x, runs, ⟨_, _, conformsOk_sound ok, runs⟩⟩
-  else no "a reply breaks the host contract"
+      {x : Trace Request Reply × Outcome × Nat // Answered F p a b i x} := do
+  if enters : (Starknet.turned (b.find i) i).isNone = true then
+    let ⟨fits⟩ ← placed F p b i s
+    let ⟨x, shown⟩ ← accepted F p b i s cells fuel
+    if ok : conformsOk i x.1 = true then
+      have ran : Ran F p b i :=
+        ⟨Option.isNone_iff_eq_none.mp enters, s, _, _, _, _, conformsOk_sound ok, fits, shown⟩
+      return ⟨x, (h.sound (conformsOk_sound ok) fits shown).2.1, ran⟩
+    else no "a reply breaks the host contract"
+  else no "the frame is turned away"
+
+/-- The claim about a class for the frames that a class with fewer entry points treats alike. -/
+abbrev Claim (cap : Nat) (F : Trust.AirFns) (p : Sierra) (a a' : Class Gas.Costs) (b b' : Class Artifact) : Prop :=
+  HairyCairoSpec.Target.SoundOnly (starknet cap) HairyCairoSpec.Target.atMost Outcome.Settled (steps F p cap)
+    (platform F p cap) (fun i : Frame cap => a.Same a' i ∧ b.Same b' i ∧ Answerable F p a' i) a' b'
+
+/-- **The claim about a real class**, from the certificate of some of its entry points and one finished run
+of them. The real class has the same code and any tables. -/
+def claimed (F : Trust.AirFns) {a : Class Gas.Costs} {b : Class Artifact} (h : Certified p a b)
+    (a' : Class Gas.Costs) (b' : Class Artifact) (same : a'.code = a.code ∧ b'.code = b.code)
+    (i : Frame cap) (s : Seat) (cells : Array Felt) (fuel : Nat) : Except String
+      {x : Trace Request Reply × Outcome × Nat // Accepted F p a i x.1 x.2.1 ∧ Claim cap F p a a' b b'} := do
+  if alike : a'.find i = a.find i ∧ b'.find i = b.find i then
+    let ⟨x, runs, ran⟩ ← answered F h i s cells fuel
+    return ⟨x, runs, h.soundWithin ⟨i, ⟨same.1, alike.1⟩, ⟨same.2, alike.2⟩, ran.same ⟨same.2, alike.2⟩⟩⟩
+  else no "the real class has another entry point for this frame"
 
 end HairyCairoChecker.V1.Starknet

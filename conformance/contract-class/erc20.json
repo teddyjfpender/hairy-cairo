@@ -1,0 +1,57 @@
+{
+ "about": "OpenZeppelin ERC20Upgradeable (cairo-contracts, release build with Cairo 2.22.0). Input and expected answer of tools/check_contract_class.py --erc20.",
+ "artifact": "b9deed4759e6720ead86829db3c034ab815f9d1671e8f2045e93112db4164ccc",
+ "accepted": [
+  "transfer",
+  "transfer_from",
+  "transferFrom",
+  "approve",
+  "allowance",
+  "balance_of",
+  "balanceOf",
+  "total_supply",
+  "totalSupply",
+  "decimals",
+  "owner",
+  "transfer_ownership",
+  "transferOwnership",
+  "renounce_ownership",
+  "renounceOwnership",
+  "upgrade"
+ ],
+ "refused": {
+  "name": "HOST-TYPE: statement: withdraw_gas on a counter that has no known bound",
+  "symbol": "HOST-TYPE: statement: withdraw_gas on a counter that has no known bound",
+  "constructor": "HOST-TYPE: statement: withdraw_gas on a counter that has no known bound"
+ },
+ "declared": [
+  123
+ ],
+ "runs": [
+  ["constructor", [0, 362025277806, 5, 0, 5524302, 3, 1000, 0, 12, 12], 10000000],
+  ["name", [], 10000000],
+  ["symbol", [], 10000000],
+  ["decimals", [], 10000000],
+  ["total_supply", [], 10000000],
+  ["totalSupply", [], 10000000],
+  ["transfer", [99, 30, 0], 10000000],
+  ["balance_of", [99], 10000000],
+  ["balanceOf", [12], 10000000],
+  ["transfer", [99, 5000, 0], 10000000],
+  ["transfer", [0, 1, 0], 10000000],
+  ["transfer", [99, 30], 10000000],
+  ["transfer", [99, 30, 0], 60000],
+  ["transfer", [99, 30, 0], 10500],
+  ["approve", [12, 500, 0], 10000000],
+  ["allowance", [12, 12], 10000000],
+  ["transfer_from", [12, 99, 100, 0], 10000000],
+  ["transferFrom", [12, 99, 100, 0], 10000000],
+  ["owner", [], 10000000],
+  ["upgrade", [123], 10000000],
+  ["transfer_ownership", [12], 10000000],
+  ["transferOwnership", [12], 10000000],
+  ["renounce_ownership", [], 10000000],
+  ["constructor", [0, 362025277806, 5, 0, 5524302, 3, 1000, 0, 12, 12], 10000000],
+  ["renounceOwnership", [], 10000000]
+ ]
+}

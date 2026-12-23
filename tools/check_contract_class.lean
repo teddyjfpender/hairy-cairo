@@ -116,7 +116,11 @@ private def tamper (go : Go) (cells : Array Felt) (system : Felt) (shown : Trace
     let a := system.val + d
     for w in [cells.getD a 0 + 1, cells.getD a 0 + 2] do
       match go (cells.set! a w) with
-      | .error _ => refused := refused + 1
+      | .error why =>
+        -- The setup is that of the clean run, so only the run itself or its replies can be at fault.
+        need (["HOST-RUN: the run does not arrive", "HOST-RUN: a reply breaks the host contract",
+          "HOST-RUN: a bad range-check segment", "HOST-RUN: a bad builtin segment"].contains why) s!"cell {d}: {why}"
+        refused := refused + 1
       | .ok x =>
         need (x.1 != shown.1) s!"cell {d} of the records is not seen"
         other := other + 1
@@ -148,12 +152,27 @@ private def recordsOf (f : Files) (fn : SFunc) (s : Seat) (back : List Felt) :
       | _, _ => []
     | _, _ => []
 
-private def replay (f : Files) (j : Json) : Except String Json := do
+/-- The testing host calls a first frame with selector 0. The code never reads the selector, so memory with
+the real one in the execution information is a run of the real entry point. -/
+private def withSelector (cells : Array Felt) (system : Felt) (count : Nat) (selector : Felt) : Array Felt := Id.run do
+  let mut (p, out) := (system, cells)
+  for _ in List.range count do
+    if cells.getD p.val 0 == text "GetExecutionInfo" && cells.getD (p.val + 3) 0 == 0 then
+      out := out.set! ((cells.getD (p.val + 4) 0).val + 4) selector
+    match recordAt (solid cells) p with
+    | some (_, q) => p := q
+    | none => return out
+  return out
+
+private def replay (f : Files) (external constructor : List Point) (j : Json) : Except String Json := do
   let i ← frame j
+  let own ← key felt j "selector"
   let (k, e) := (← key Json.getNat? j "function", ← key Json.getNat? j "offset")
   -- The testing host gives selector 0 to a first frame, so the entry point is listed under 0 here.
   let (calls, make) := if i.kind matches .constructor then ([], [(0, k, e)]) else ([(0, k, e)], [])
-  let ⟨x, h, _⟩ ← certify f.sierra f.casm f.cert f.costs calls make
+  let ⟨A, whole, _⟩ ← certifyCode f.sierra f.casm f.cert f.costs
+  let kinds := used f.sierra A.md
+  let ⟨h⟩ ← certifyEntries whole calls make kinds
   let cells := (← key (list fun c => if c.isNull then pure 0 else felt c) j "memory").toArray
   let F ← key hashes j "hashes"
   let some s := seat f.casm i cells | throw "no frame in memory"
@@ -168,6 +187,17 @@ private def replay (f : Files) (j : Json) : Except String Json := do
   let ending := if (← j.getObjValAs? String "ending") == "returned" then .returned data else .panicked data
   unless shown.1 == (← key (list call) j "calls") do throw "other calls"
   unless shown.2 == ⟨ending, ← key nat j "left"⟩ do throw s!"other result {repr shown.2}"
+  -- The claim about the class itself, with all its entry points under their own selectors.
+  let named := (·.map fun (x : Point) => (own, x.2))
+  let ⟨h'⟩ ← certifyEntries whole (named calls) (named make) kinds
+  let ⟨y, _⟩ ← claimed F h' ⟨f.costs, inSierra external, inSierra constructor⟩
+    ⟨A, inCasm external, inCasm constructor⟩ ⟨rfl, rfl⟩ { i with selector := own } s
+    (withSelector cells s.pointers.system shown.1.length own) 100000
+  need (y.2.1 == shown.2 && y.1.map (·.request) == shown.1.map (·.request)) "another run under the real selector"
+  -- A frame that is turned away is no evidence that the entry point runs.
+  let poor : Frame cap := { i with gas := ⟨entryCost - 1, by decide⟩ }
+  let away : Except String Unit := (answered F h poor s cells 100000).map fun _ => ()
+  need (away matches .error "HOST-RUN: the frame is turned away") "a frame without gas counts as a run"
   let (refused, other) ← tamper go cells s.pointers.system shown
   let back := match arrive (solid cells) s.layout.fin 100000 (s.layout.start e) with
     | some ⟨(_, z), _⟩ => ((HairyCairoSpec.Refine.stackRef (Target.widths f.sierra fn).sum).eval (solid cells) z).getD []
@@ -175,7 +205,7 @@ private def replay (f : Files) (j : Json) : Except String Json := do
   let used := recordsOf f fn s back
   let limit := s.layout.base + f.casm.bytecode.size
   let table := (cells.getD (limit + 1) 0).val
-  let priced := if charged f.sierra x.target.code.md then (List.range prices.length).map (table + ·) else []
+  let priced := if charged f.sierra A.md then (List.range prices.length).map (table + ·) else []
   let poisoned ← poison go cells (priced ++ used.flatMap fun (K, a) => (List.range K.width).map (a + ·))
   let lied ← lies go cells (used.filterMap fun (K, a) => if K == .pedersen then some (a + 2) else none)
   let count := fun (K : Trust.Kind) => (used.filter (·.1 == K)).length
@@ -183,15 +213,19 @@ private def replay (f : Files) (j : Json) : Except String Json := do
     ("poisoned", poisoned), ("prices", priced.length), ("lies", lied), ("pedersen", count .pedersen),
     ("poseidon", count .poseidon), ("bitwise", count .bitwise)]
 
-/-- The named contracts that the platform rules use for an entry point. The other premises are the same
-for all: field addresses, `ret` after the code, public cells and a bounded trace. -/
+/-- Premises that every entry point has. -/
+private def always : List String :=
+  ["field addresses", "starknet_os.program_tail", "a trace below 2^64", "replies keep the host contract"]
+
+/-- The premises that depend on the entry point. The price table is that of the class, and exact: this is
+more than the named contract `runtime.builtin_costs`. -/
 private def premises (p : V1.Sierra) (md : Meta) (kinds : List Trust.Kind) (k : Nat) : List String :=
   match p.funcs[k]? with
   | none => []
   | some f =>
     (if (rcAbi p f).isSome then ["air.range_check"] else []) ++
     (kinds.filter fun K => (slot p K (f.params.map Prod.snd)).isSome).map (s!"air.{air ·}") ++
-    (if charged p md then ["runtime.builtin_costs"] else [])
+    (if charged p md then ["the exact builtin prices of the 2.22.0 runner"] else [])
 where
   air : Trust.Kind → String
     | .pedersen => "pedersen" | .poseidon => "poseidon" | .bitwise => "bitwise" | .ecOp => "ec_op"
@@ -215,15 +249,15 @@ private def survey (f : Files) (external constructor : List Point) : Except Stri
     Json.mkObj [("selector", toString x.1.1.val), ("kind", kind), ("reason", x.2),
       ("premises", Lean.toJson (premises f.sierra A.md kinds.val x.1.2.1))]
   return Json.mkObj [("ok", true), ("statements", f.sierra.stmts.size), ("together", together),
-    ("charged", charged f.sierra A.md),
+    ("charged", charged f.sierra A.md), ("always", Lean.toJson always),
     ("segments", Lean.toJson (kinds.val.map (·.typeName))),
     ("entries", Json.arr ((calls.map (row "external") ++ make.map (row "constructor")).toArray))]
 
 private def job (f : Files) (j : Json) : Except String Json := do
+  let (external, constructor) := (← key (list point) j "external", ← key (list point) j "constructor")
   match j.getObjVal? "run" with
-  | .ok r => replay f r
+  | .ok r => replay f external constructor r
   | .error _ =>
-    let (external, constructor) := (← key (list point) j "external", ← key (list point) j "constructor")
     if (j.getObjVal? "each").isOk then return ← survey f external constructor
     let ⟨pair, _⟩ ← certify f.sierra f.casm f.cert f.costs external constructor
     return Json.mkObj [("ok", true), ("statements", f.sierra.stmts.size),

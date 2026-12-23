@@ -318,27 +318,77 @@ theorem Certified.shown_covered (h : Certified p a b) {i : Frame cap} {s : Seat}
     (fits : (platform F p cap).fits b i s) (shown : EndToEnd.Shows (platform F p cap) b i s m t o c) :
     Answerable F p a i := ⟨t, o, conforms, (h.sound conforms fits shown).2.1⟩
 
-/-- A frame without gas is answerable: it is turned away. So the domain below is never empty. Nothing
-is claimed here about frames with gas. -/
-theorem answerable_poor {i : Frame cap} (poor : i.gas.val < entryCost) : Answerable F p a i := by
-  have away : ∃ o, Starknet.turned (a.find i) i = some o := by
-    unfold Starknet.turned
-    split
-    · exact ⟨_, rfl⟩
-    · exact ⟨_, rfl⟩
-  obtain ⟨o, away⟩ := away
-  exact ⟨[], o, trivial, by unfold Accepted; rw [away]; exact ⟨rfl, rfl⟩⟩
+/-- **An entry point ran.** The frame is not turned away, and the platform accepts a run of it whose
+replies keep the host contract. A frame without gas is always turned away, so it shows nothing about a
+class. -/
+def Ran (F : Trust.AirFns) (p : Sierra) (b : Class Artifact) (i : Frame cap) : Prop :=
+  Starknet.turned (b.find i) i = none ∧ ∃ s m t o c, (starknet cap).Conforms i [] t ∧
+    (platform F p cap).fits b i s ∧ EndToEnd.Shows (platform F p cap) b i s m t o c
 
 /-- **The class theorem in the form of chapter 21**, ready for `linked_sound`. It says that accepted
-runs are sound. It does not say that an accepted run exists, and it bounds steps only by `2 ^ 48`. -/
-theorem Certified.soundOnly (h : Certified p a b) (one : ∃ i : Frame cap, i.gas.val < entryCost) :
+runs are sound, and it bounds steps only by `2 ^ 48`. It needs one accepted run as evidence, so a class
+that never runs has no claim of this form. For every other frame it does not say that a run exists. -/
+theorem Certified.soundOnly (h : Certified p a b) (one : ∃ i : Frame cap, Ran F p b i) :
     SoundOnly (starknet cap) atMost Outcome.Settled (steps F p cap) (platform F p cap)
       (fun i => Answerable F p a i) a b where
   real := ⟨⟨_, h.priced, h.modelled, h.definite⟩, ⟨h.enclosed.checked, h.enclosed.complete⟩,
-    one.imp fun _ poor => answerable_poor poor⟩
+    one.imp fun _ ⟨_, _, _, _, _, _, conforms, fits, shown⟩ => h.shown_covered conforms fits shown⟩
   answers d := d
   sound _ conforms fits shown := by
     obtain ⟨good, runs, le⟩ := h.sound conforms fits shown
     exact ⟨good, _, ⟨runs, rfl⟩, le⟩
+
+/-! ## Classes of which only some entry points are certified -/
+
+/-- Two classes with the same code that treat this frame alike. -/
+def Class.Same {C : Type} (c c' : Class C) (i : Frame cap) : Prop := c'.code = c.code ∧ c'.find i = c.find i
+
+/-- The platform looks at a class only through its code and the entry point of the frame. -/
+theorem platform_same {b b' : Class Artifact} {i : Frame cap} (same : b.Same b' i) {s : Seat} {m : Memory}
+    {t : Trace Request Reply} {o : Outcome} {c : Nat}
+    (shown : EndToEnd.Shows (platform F p cap) b' i s m t o c) (fits : (platform F p cap).fits b' i s) :
+    EndToEnd.Shows (platform F p cap) b i s m t o c ∧ (platform F p cap).fits b i s := by
+  obtain ⟨code', calls, make⟩ := b'
+  obtain ⟨rfl, found⟩ := same
+  refine ⟨?_, by simpa only [platform, found] using fits⟩
+  cases shown with
+  | refused no => exact .refused (by simpa only [platform, found] using no)
+  | ran yes acc eq =>
+    obtain ⟨total, cells, run, done, rules⟩ := acc
+    exact .ran (by simpa only [platform, found] using yes)
+      ⟨total, by simpa only [platform, found] using cells, by simpa only [platform, found] using run, done,
+        by simpa only [platform, found] using rules⟩ (by simpa only [platform, found] using eq)
+
+theorem Class.Same.symm {C : Type} {c c' : Class C} {i : Frame cap} (h : c.Same c' i) : c'.Same c i :=
+  ⟨h.1.symm, h.2.symm⟩
+
+/-- A run of an entry point is a run in every class that treats the frame alike. -/
+theorem Ran.same {b b' : Class Artifact} {i : Frame cap} (h : Ran F p b i) (same : b.Same b' i) : Ran F p b' i := by
+  obtain ⟨enters, s, m, t, o, c, conforms, fits, shown⟩ := h
+  obtain ⟨shown, fits⟩ := platform_same same.symm shown fits
+  exact ⟨by rw [same.2]; exact enters, s, m, t, o, c, conforms, fits, shown⟩
+
+/-- **The class theorem for a class with more entry points than the certified ones.** `a` and `b` have the
+certified rows only, and `a'` and `b'` are the real classes. The claim covers the frames that both treat
+alike, and says nothing about the others. -/
+theorem Certified.soundWithin (h : Certified p a b) {a' : Class Gas.Costs} {b' : Class Artifact}
+    (one : ∃ i : Frame cap, a.Same a' i ∧ b.Same b' i ∧ Ran F p b' i) :
+    SoundOnly (starknet cap) atMost Outcome.Settled (steps F p cap) (platform F p cap)
+      (fun i => a.Same a' i ∧ b.Same b' i ∧ Answerable F p a' i) a' b' := by
+  have back : ∀ {i : Frame cap} {t o}, a.Same a' i → Accepted F p a i t o → Accepted F p a' i t o := by
+    intro i t o same acc
+    unfold Accepted at acc ⊢
+    rw [same.1, same.2]; exact acc
+  obtain ⟨i, same, same', _, s, m, t, o, c, conforms, fits, shown⟩ := one
+  refine ⟨⟨⟨_, ?_, h.modelled, h.definite⟩, ?_, i, same, same', ?_⟩, fun d => d.2.2, ?_⟩
+  · rw [same.1]; exact h.priced
+  · change (callAbi p).legal b'.code
+    rw [same'.1]; exact ⟨h.enclosed.checked, h.enclosed.complete⟩
+  · obtain ⟨shown, fits⟩ := platform_same same' shown fits
+    exact ⟨t, o, conforms, back same (h.sound conforms fits shown).2.1⟩
+  · intro i s m t o c ⟨same, same', _⟩ conforms fits shown
+    obtain ⟨shown, fits⟩ := platform_same same' shown fits
+    obtain ⟨good, runs, le⟩ := h.sound conforms fits shown
+    exact ⟨good, _, ⟨back same runs, rfl⟩, le⟩
 
 end HairyCairoChecker.V1.Starknet

@@ -258,7 +258,9 @@ checker/HairyCairoChecker/Target Advise Artifact Contain ContainControls Joined 
 # air.range_check), the other builtin segments (Served in Builtins, as air.pedersen, air.poseidon,
 # air.bitwise, air.ec_op and air.range_check96, for functions F that the claim names), the price table
 # (PriceTable in Given: the exact prices of the 2.22.0 runner, so more than runtime.builtin_costs), RET
-# after the code (as starknet_os.program_tail) and a trace below the bound of Accepts.short. See docs/spec/24-starknet-host.md, section 24.8. No receipt and no release gate reads
+# after the code (as starknet_os.program_tail) and a trace below the bound of Accepts.short. A class passes
+# only if its entry points have the types of upstream's rule (`signed`), with the panic result known by the
+# hash of its name. See docs/spec/24-starknet-host.md, section 24.8. No receipt and no release gate reads
 # Certified.sound, so the opt-in policies keep their defaults. ClassControls is test data.
 checker/HairyCairoChecker/Starknet Bounded Builtins Check Choice Class ClassControls Events Given Sound Tail Thread Typing Witness
 

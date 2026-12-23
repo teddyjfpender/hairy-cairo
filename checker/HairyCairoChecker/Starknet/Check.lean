@@ -119,7 +119,8 @@ private def doorAt (p : Sierra) (A : Artifact) (kinds : Used p A.md) (plan : Arr
   | none => refuse s!"function {k} does not exist"
   | some f =>
     let n := f.params.length - 3
-    if there : home p A e = some f then
+    if types : signed p f = false then refuse s!"entry point {k} does not have the signature of an entry point"
+    else if there : home p A e = some f then
       match hs : p.sizesOf (f.params.map Prod.snd), hb : bound (f.params.map Prod.fst) (n + 1) with
       | .ok sizes, some x =>
         if shape : sizes = List.replicate n 1 ++ [1, 1, 2] ∧ widths p f = List.replicate n 1 ++ [1, 1, 3] then
@@ -128,12 +129,12 @@ private def doorAt (p : Sierra) (A : Artifact) (kinds : Used p A.md) (plan : Arr
               let ⟨carried⟩ ← everyKind (P := fun K => K ∈ kinds.val → Carried p (plans K) K f n) fun K =>
                 if there : K ∈ kinds.val then (carriedAt p (plans K) K f n).map fun ⟨h⟩ => ⟨fun _ => h⟩
                 else .ok ⟨fun h => absurd h there⟩
-              .ok ⟨⟨f, n, x, hk, there, by rw [hs, shape.1], shape.2, hb, place, typed_door ok typed,
+              .ok ⟨⟨f, hk, by simpa using types⟩, ⟨f, n, x, hk, there, by rw [hs, shape.1], shape.2, hb, place, typed_door ok typed,
                 fun K h => carried K (kinds.property K h)⟩⟩
             else refuse s!"entry point {k} is not typed for every input"
           else refuse s!"entry point {k} does not take System after the gas counter"
-        else refuse s!"entry point {k} does not have the signature of an entry point"
-      | _, _ => refuse s!"entry point {k} does not have the signature of an entry point"
+        else refuse s!"entry point {k} has parameters or results of other sizes"
+      | _, _ => refuse s!"entry point {k} has parameters of unknown size"
     else refuse s!"offset {e} is not the start of function {k}"
 
 private def doors (p : Sierra) (A : Artifact) (kinds : Used p A.md) (plan : Array (Option Place)) (plans : Plans)
@@ -204,6 +205,9 @@ def certifyEntries {p : Sierra} {table : Gas.Costs} {A : Artifact} (whole : Whol
     (external constructor : List Point) (kinds : Used p A.md := used p A.md) : Except String (PLift (Certified p
       ⟨table, inSierra external, inSierra constructor⟩ ⟨A, inCasm external, inCasm constructor⟩)) := do
   let md := A.md
+  -- A second row of a selector would never be used, so no claim should count it.
+  for rows in [external, constructor] do
+    unless (rows.map (·.1)).Nodup do refuse "two entry points with one selector"
   let funs := (external ++ constructor).filterMap fun x => p.funcs[x.2.1]?
   let ⟨tab, ok⟩ ← typeProgram p md funs
   let plan := follow p md "System" (port p md) funs

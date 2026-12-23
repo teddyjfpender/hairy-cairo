@@ -100,6 +100,46 @@ theorem price_words : PriceTable ⟨solid segments, 9⟩ ∧
     ∀ s < prices.length, ¬ PriceTable ⟨solid (segments.set! (11 + s) 1), 9⟩ := by
   unfold PriceTable; decide +kernel
 
+/-! ## Signatures -/
+
+/-- Types of an entry point. Type 9 is its result, with this first argument. -/
+def typesWith (user : Lean.Json) : Sierra :=
+  let ty := fun (n : Nat) => Lean.Json.mkObj [("Type", Lean.Json.mkObj [("id", n)])]
+  let ut := json% {"UserType": {"id": [7]}}
+  { types := [(0, ⟨"GasBuiltin", []⟩), (1, ⟨"System", []⟩), (2, ⟨"felt252", []⟩), (3, ⟨"Array", [ty 2]⟩),
+      (4, ⟨"Snapshot", [ty 3]⟩), (5, ⟨"Struct", [ut, ty 4]⟩), (6, ⟨"Struct", [ut, ty 5]⟩), (7, ⟨"Struct", [ut]⟩),
+      (8, ⟨"Struct", [ut, ty 7, ty 3]⟩), (9, ⟨"Enum", [user, ty 6, ty 8]⟩), (10, ⟨"RangeCheck", []⟩),
+      (11, ⟨"Struct", [ut, ty 2, ty 2, ty 2]⟩), (12, ⟨"Pedersen", []⟩), (13, ⟨"Struct", [ut, ty 2, ty 2]⟩)]
+    libfuncs := [], stmts := #[], funcs := [], sizes := [] }
+
+/-- A user type with this identifier, and maybe a debug name. -/
+def userType (id : List Nat) (name : Option String) : Lean.Json :=
+  let arg := [("id", Lean.toJson id)] ++ (name.map fun n => ("debug_name", Lean.Json.str n)).toList
+  Lean.Json.mkObj [("UserType", Lean.Json.mkObj arg)]
+
+/-- A function with these builtins, this calldata type and this result type. -/
+def entry (builtins : List Nat) (data result : Nat) : SFunc :=
+  let ins := builtins ++ [0, 1, data]
+  ⟨0, 0, ins.zipIdx.map fun x => (x.2, x.1), builtins ++ [0, 1, result]⟩
+
+/-- **Only one identifier counts as the panic result.** It is accepted without a debug name and with a
+wrong one. A user type with the same form is refused, even with the right debug name. Three plain cells are
+refused too, although `widths` cannot tell them apart. The kernel does not compute hashes, so the identifier
+is an argument here. The tool tests the real one. -/
+theorem lookalike_refused :
+    let name := "core::panics::PanicResult::<(core::array::Span::<core::felt252>,)>"
+    signed (typesWith (userType [9] none)) (entry [10] 5 9) [9] = true ∧
+    signed (typesWith (userType [9] (some "core::result::Result"))) (entry [10] 5 9) [9] = true ∧
+    signed (typesWith (userType [8] none)) (entry [10] 5 9) [9] = false ∧
+    signed (typesWith (userType [8] (some name))) (entry [10] 5 9) [9] = false ∧
+    signed (typesWith (userType [9] none)) (entry [10] 5 11) [9] = false := by decide +kernel
+
+/-- Builtins keep the order of the operating system, and calldata is a span and not any pair of cells. -/
+theorem signature_order : let p := typesWith (userType [9] none)
+    signed p (entry [12, 10] 5 9) [9] = true ∧ signed p (entry [10, 12] 5 9) [9] = false ∧
+    signed p (entry [10, 10] 5 9) [9] = false ∧ signed p (entry [] 13 9) [9] = false ∧
+    signed p (entry [2] 5 9) [9] = false := by decide +kernel
+
 /-! ## Typing -/
 
 /-- `ContractAddress` promises a range in ordinary programs. In a contract it is a cell like any other. -/

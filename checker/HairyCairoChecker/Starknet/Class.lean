@@ -214,6 +214,63 @@ def platform (F : AirFns) (p : Sierra) (cap : Nat) :
     let r := readRun m s.pointers.system cells
     (r.1, r.2, n)
 
+/-! ## The signature of an entry point
+
+`outcomeOf` reads results by position, so `widths` alone would let any type of three cells pass for a
+panic result. The rules here are those of upstream (`from_contract_class` in `casm_contract_class.rs` of
+`cairo-lang-starknet-classes` 2.22.0), and one more: the result type is the panic result of the corelib.
+A user type is known by its identifier. Debug names are never read. -/
+
+/-- The declared members of a struct or an enum. -/
+private def membersOf (p : Sierra) (kind : String) (t : Nat) : Option (List Nat) :=
+  (p.types.lookup t).bind (Automatic.members · kind)
+
+/-- `Array<felt252>`. -/
+def isWords (p : Sierra) (t : Nat) : Bool := (do
+  let d ← p.types.lookup t
+  guard (d.generic == "Array")
+  let [a] ← d.args.mapM typeArg | none
+  guard (plainType p a "felt252")).isSome
+
+/-- `Span<felt252>`: one snapshot of an array. -/
+def isSpan (p : Sierra) (t : Nat) : Bool := (do
+  let [s] ← membersOf p "Struct" t | none
+  let d ← p.types.lookup s
+  guard (d.generic == "Snapshot")
+  let [a] ← d.args.mapM typeArg | none
+  guard (isWords p a)).isSome
+
+/-- The identifier of the result type of every entry point: the hash of its name in the corelib. -/
+def panicResult : List Nat := Keccak.userId "core::panics::PanicResult::<(core::array::Span::<core::felt252>,)>"
+
+/-- `PanicResult<(Span<felt252>,)>` of the corelib, by its identifier `real` and by its declaration. -/
+def isResult (p : Sierra) (t : Nat) (real : List Nat := panicResult) : Bool := (do
+  let d ← p.types.lookup t
+  guard (Automatic.userId d == some real)
+  let [ok, err] ← membersOf p "Enum" t | none
+  let [span] ← membersOf p "Struct" ok | none
+  let [panic, data] ← membersOf p "Struct" err | none
+  guard (isSpan p span && membersOf p "Struct" panic == some [] && isWords p data)).isSome
+
+/-- Builtins of entry points, in the order that the operating system expects. -/
+def builtinOrder : List String :=
+  ["Pedersen", "RangeCheck", "Bitwise", "EcOp", "Poseidon", "SegmentArena", "RangeCheck96", "AddMod", "MulMod"]
+
+/-- The names of declared types without arguments. -/
+private def plainNames (p : Sierra) (ts : List Nat) : Option (List String) := ts.mapM fun t => do
+  let d ← p.types.lookup t
+  guard d.args.isEmpty
+  return d.generic
+
+/-- **The signature of an entry point**: builtins, gas, System and calldata go in. The same builtins, gas,
+System and a panic result come out. -/
+def signed (p : Sierra) (f : SFunc) (real : List Nat := panicResult) : Bool :=
+  match (f.params.map Prod.snd).reverse, f.rets.reverse with
+  | data :: system :: gas :: bs, result :: rest =>
+    rest == system :: gas :: bs && plainType p system "System" && plainType p gas "GasBuiltin" &&
+      isSpan p data && isResult p result real && (plainNames p bs.reverse).any (·.isSublist builtinOrder)
+  | _, _ => false
+
 /-! ## The premises of the class theorem -/
 
 /-- Two tables with related rows for the same selectors, in the same order. -/
@@ -256,6 +313,9 @@ abbrev Plans := Trust.Kind → Array (Option Place)
 /-- One entry point that both classes have. -/
 structure Door (p : Sierra) (md : Meta) (A : Artifact) (plan : Array (Option Place)) (plans : Plans)
     (k e : Nat) : Prop where
+  /-- The declared types are those of an entry point. So the last results are gas, System and a panic
+  result, as `outcomeOf` reads them. -/
+  signed : ∃ f, p.funcs[k]? = some f ∧ signed p f = true
   /-- The function, its number of builtins and the variable of its System pointer. -/
   shape : ∃ f n x, p.funcs[k]? = some f ∧ home p A e = some f ∧
     p.sizesOf (f.params.map Prod.snd) = .ok (List.replicate n 1 ++ [1, 1, 2]) ∧
