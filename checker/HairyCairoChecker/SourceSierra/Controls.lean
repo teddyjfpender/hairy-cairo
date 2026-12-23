@@ -452,14 +452,14 @@ def relabelled (tag : Lean.Json) (value : Nat) : V1.Sierra :=
   { stop with types, sizes := sizesOf types }
 
 /-- **Only the panic results of the corelib are read as panic results**, under the exact policy. The
-first type is a user's `Result<(felt252,), (Panic, Array<felt252>)>`: `valueSize` removes its wrapper,
-so without this rule the check would accept it for a source that returns the `felt252`. The second is a
-panic result without its name, with a value that the typing gate does not read. Its wrapper stays, so
-the check would accept it for a source that returns three cells. -/
+first type is a user's `Result<(felt252,), (Panic, Array<felt252>)>`. `wrapped` keeps its wrapper, and
+the entry is refused as well, because of the form of the type. The second is a panic result without its
+name, with a value that the typing gate does not read. Its wrapper stays, so without this rule the
+check would accept it for a source that returns three cells. -/
 theorem lookalike_unreadable :
     let user := json% {"UserType": {"id": [1], "debug_name": "core::result::Result"}}
     let bare := json% {"UserType": {"id": [2]}}
-    valueSize (relabelled user 5) .deterministic ⟨0, 0, [], [6]⟩ 6 = some 1 ∧
+    valueSize (relabelled user 5) .deterministic ⟨0, 0, [], [6]⟩ 6 = none ∧
     readable (relabelled user 5) .deterministic ⟨0, 0, [], [6]⟩ = false ∧
     valueSize (relabelled bare 8) .deterministic ⟨0, 0, [], [6]⟩ 6 = none ∧
     readable (relabelled bare 8) .deterministic ⟨0, 0, [], [6]⟩ = false ∧

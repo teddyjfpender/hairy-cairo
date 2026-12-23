@@ -193,6 +193,10 @@ test-assurance: test-source test-products test-host test-publication
 	$(PYTHON) tools/check_control_flow.py
 	cd checker && $(LAKE) env lean -DwarningAsError=true --run ../tools/check_range_prefix.lean
 	cd checker && $(LAKE) env lean -DwarningAsError=true --run ../tools/check_allocator_sites.lean
+	$(PYTHON) tools/check_dishonest_memory.py --oracle $(HC_ORACLE) --hc $(HC)
+	$(PYTHON) tools/check_arena_validation.py --oracle $(HC_ORACLE)
+	$(PYTHON) tools/check_array_contents.py --oracle $(HC_ORACLE) --corpus $(CORPUS)
+	cd checker && $(LAKE) env lean -DwarningAsError=true ../tools/check_trust_policy.lean
 	$(PYTHON) tools/check_open_add.py "$(HC_HS)" $(HC_CHECK) $(HC) --oracle $(HC_ORACLE)
 	$(PYTHON) tools/check_end_to_end.py $(HC_ORACLE)
 	cd checker && $(LAKE) env lean -DwarningAsError=true --run ../tools/check_math.lean
@@ -269,6 +273,8 @@ test-cairo-vm-lean: hs rs lean check-corelib corpus
 assurance-coverage: hs lean corpus
 	mkdir -p $(SCRATCH)
 	cd checker && $(LAKE) env lean -DwarningAsError=true --run ../tools/check_signed.lean ../$(CORPUS)
+	$(PYTHON) tools/check_vm_contracts.py --oracle $(HC_ORACLE) --hc $(HC) --hs "$(HC_HS)"
+	$(PYTHON) tools/check_dictionary_runs.py --oracle $(HC_ORACLE) --hc $(HC) --hs "$(HC_HS)"
 	$(PYTHON) tools/check_automatic_coverage.py --current $(CORPUS) --hs "$(HC_HS)" --rust $(HC) \
 	  --report $(SCRATCH)/metered-coverage.json
 	$(PYTHON) tools/check_class_binding.py --oracle $(HC_ORACLE) --checker $(HC_CHECK) \

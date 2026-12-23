@@ -8,8 +8,8 @@ result types allow. It proposes a few outcomes and keeps one only if the types a
 renders to exactly these cells (`readout_sound`). Anything else is `malformed`, never a success.
 
 The address of a panic payload is free, so it is not observed. The payload's contents are in
-memory, and no accepted theorem speaks about them yet: `readout` says only that they were not
-read.
+memory, which `readout` does not see: it says only that a panic occurred. The reader that compares
+the words is `spoken` (Target/Words.lean).
 -/
 
 namespace HairyCairoChecker.V1.Target

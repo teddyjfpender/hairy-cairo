@@ -2,6 +2,7 @@ import HairyCairoChecker.Target.Metered
 import HairyCairoChecker.Target.Pass
 import HairyCairoChecker.Target.Realize
 import HairyCairoChecker.Target.Replay
+import HairyCairoChecker.Target.Words
 import HairyCairoChecker.Math.Redeposit
 import HairyCairoChecker.Sha256
 
@@ -21,11 +22,13 @@ import HairyCairoChecker.Sha256
    return the same values or the same panic words, and use as many range checks.
 7. A program that can panic is refused if a panic result has another name, identifier, module or
    order of variants, no name, or a second declaration. Another type argument in the name is accepted.
-8. Which end-to-end claim holds (`segment`), with the bound on the steps that `paces` computes. The
+8. Which end-to-end claim holds (`segment`), with the panic words where `voice` proves them, and the bound on the steps that `paces` computes. The
    runs of point 6 must stay below it, and `returned` must read the values that the runner reports.
    A bound that is one too small somewhere must be refused.
 9. An artifact with other gas amounts, changed alike in the code, the certificate and the proposed
    metadata, passes the typing gate but not the class, which computes the amounts.
+10. For a program with panic words, CASM with a wrong, missing, additional or exchanged word must be
+   refused, and so must an accepted memory in which a word or the end of the list is changed.
 
   cd checker && lake env lean --run ../tools/check_target.lean SIERRA CASM CERT COSTS RUN [TESTS]
 
@@ -164,12 +167,26 @@ structure Tests where
 example (p : V1.Sierra) (A : Artifact) (base : Nat) :
     prover p A base = HairyCairoSpec.Target.plan (annotA p A) (script p A) base := rfl
 
-/-- Execute the reference prover on each call and compare it with the runner. -/
+/-- The exact claim for a program that can panic. The tool reports it only with this proof. -/
+example {p : V1.Sierra} {table : Gas.Costs} {A : Artifact} {mode : Semantic.Mode} {ns : Array Nat}
+    (h : Passes p table A mode ns) (v : Voiced p A) (H : HairyCairoSpec.EndToEnd.Interface (Input p) Empty Empty) :
+    HairyCairoSpec.EndToEnd.EndToEnd H HairyCairoSpec.Target.atMost HairyCairoSpec.EndToEnd.Outcome.Settled
+      (HairyCairoSpec.EndToEnd.tariff
+        (HairyCairoSpec.Target.sierraWith (meaning p) (sayings p) (spoken p mode)) fun i _ => price p A ns i)
+      (HairyCairoSpec.Target.platformWith (abi p) (spoken p mode) (abi p).honestly) table A := h.exactWords v H
+
+/-- Execute the reference prover on each call and compare it with the runner. For a program with
+known panic words the reader of the theorem and the computed word must also give the runner's words.
+Returns the number of calls, and of panics to which `Contained.arrayWords` applies. -/
 def rehearse (p : V1.Sierra) (mode : Semantic.Mode) (A : Artifact) (calls : List Call) :
-    Except String Nat := do
+    Except String (Nat × Nat) := do
   let ns := paces p A
   let ann := annotA p A
   let Q := script p A
+  let voiced := (voice p A).isOk
+  let lists := ArrayContents.verify p A.casm A.cert A.md A.report.envs
+  let F := ArrayContents.propose p A.casm A.cert A.md A.report.envs
+  let mut arrays := 0
   for x in calls do
     let fail := fun {α : Type} (why : String) =>
       (throw s!"function {x.index} at {x.args}: {why}" : Except String α)
@@ -191,12 +208,66 @@ def rehearse (p : V1.Sierra) (mode : Semantic.Mode) (A : Artifact) (calls : List
         let [lo, hi] := cells.drop (cells.length - 2) | fail "no payload"
         let some words := (List.range (hi.val - lo.val)).mapM fun k => τ.mem (lo.val + k)
           | fail "unset payload"
+        if voiced then
+          unless spoken p mode i τ.mem (some cells) == ⟨.panicked words, 0⟩ do fail "spoken differs"
+          unless words == [wordOf p A.md i] do fail "another word was computed"
+        if let .ok o := call p A.md mode f i.args then
+          if lists && returnsArray (F.ret f.entry) (o.render (address cells)) then arrays := arrays + 1
         pure (words.map (·.val))
       | _ => fail "unreadable result"
     unless values == x.values do fail s!"values {values}, runner {x.values}"
     let used := ((abi p).slot i).bind fun q => (cells[cells.length - q]?).map (·.val - x.rc)
     unless used.getD 0 == x.checks do fail s!"range checks {used}, runner {x.checks}"
-  return calls.length
+  return (calls.length, arrays)
+
+/-- The soundness claim that `segment` names for a program without advice for the prover. -/
+example {p : V1.Sierra} {table : Gas.Costs} {A : Artifact} {mode : Semantic.Mode} {ns : Array Nat}
+    (h : Covered p table A mode) (v : Voiced p A) (pace : paced p A ns = true)
+    (H : HairyCairoSpec.EndToEnd.Interface (Input p) Empty Empty) :
+    HairyCairoSpec.Target.SoundOnly H HairyCairoSpec.Target.atMost HairyCairoSpec.EndToEnd.Outcome.Settled
+      (HairyCairoSpec.EndToEnd.tariff
+        (HairyCairoSpec.Target.sierra (meaning p) (toldView p A.md mode)) fun i _ => price p A ns i)
+      (HairyCairoSpec.Target.platformWith (abi p) (spoken p mode) HairyCairoSpec.Target.anywhere)
+      (fun _ => True) table A := h.wordsSoundOnly v (h.contained.bounded pace) H
+
+/-- **CASM with other panic words.** Sierra and certificate stay. Each change must be refused.
+
+1. Every message constant (a code word above the instruction range), changed by one.
+2. Every two different ones, exchanged.
+3. Every code word of the helpers that build the payload, changed by one up and down. These include
+   the distance between the two returned pointers, so a missing and an additional word.
+
+Returns the number of changes of each kind. -/
+def misspoken (p : V1.Sierra) (table : Gas.Costs) (c : V1.Casm) (t : Cert) : Except String (List Nat) := do
+  let accepted := fun (ws : Array Int) => (enroll p { c with bytecode := ws } t table).isOk
+  let ws := c.bytecode
+  let size := min ws.size (pcOfCert t p.stmts.size)
+  let constants := (List.range size).filter fun k => (ws[k]?.getD 0).natAbs > 2 ^ 64
+  for k in constants do
+    if accepted (ws.modify k (· + 1)) then throw s!"another word accepted at {k}"
+  let mut swaps := 0
+  for k in constants do
+    for j in constants do
+      if k < j && ws[k]? != ws[j]? then
+        swaps := swaps + 1
+        if accepted ((ws.setIfInBounds k (ws[j]?.getD 0)).setIfInBounds j (ws[k]?.getD 0)) then
+          throw s!"exchanged words accepted at {k} and {j}"
+  let mut helpers := 0
+  for f in p.funcs do
+    unless (AutomaticOutcome.declaredPost p f matches some .payload) do continue
+    let some last := (List.range p.stmts.size).find? fun k => k ≥ f.entry && (p.stmts[k]? matches some (.ret _))
+      | throw "a helper does not return"
+    for k in (List.range (pcOfCert t (last + 1))).drop (pcOfCert t f.entry) do
+      for d in [1, -1] do
+        helpers := helpers + 1
+        if accepted (ws.modify k (· + d)) then throw s!"changed helper accepted at {k}"
+  if helpers == 0 then throw "no helper builds a panic payload"
+  return [constants.length, swaps, helpers]
+
+/-- The same environment with an offset in every array and buffer pointer. -/
+def shifted (E : Env) : Env := E.map fun (x, es) => (x, es.map fun
+  | .deref c => .binOp .add c (.imm 1)
+  | e => e)
 
 /-- The strongest end-to-end claim for a covered artifact, and the bounds for its functions. -/
 def segment (p : V1.Sierra) (A : Artifact) (mode : Semantic.Mode) (table : Gas.Costs)
@@ -209,10 +280,19 @@ def segment (p : V1.Sierra) (A : Artifact) (mode : Semantic.Mode) (table : Gas.C
     for o in starts do
       if paceOk (tableOf p A) (fun x => if x == o then 0 else ns[x]?.getD 0) then
         throw s!"no steps needed at {o}"
+  let voiced := (voice p A).isOk
+  if voiced && mode = .family then
+    -- With an offset in any end pointer the check must fail.
+    for k in (List.range p.stmts.size).filter fun k => appendsAt p k && (envAt A.report.envs k).isSome do
+      if fixedAppends p (A.report.envs.modify k (·.map shifted)) then throw s!"offset accepted at {k}"
   let name ← match h.passes, mode with
     | .ok _, .deterministic => pure "exact"
-    | .ok _, .family => pure "up to panic data"
-    | .error e, _ => pure s!"sound only: {e}"
+    | .ok _, .family => match voice p A with
+      | .ok _ => pure "exact with panic words"
+      | .error e => pure s!"up to panic data: {e}"
+    | .error e, .deterministic => pure s!"sound only: {e}"
+    | .error e, .family =>
+      pure s!"sound only {if voiced && bounded then "with panic words" else "up to panic data"}: {e}"
   return [("segment", .str name), ("bounded", .bool bounded),
     ("bounds", Lean.toJson (if bounded then p.funcs.map (stepBound p A ns) else []))]
 
@@ -296,11 +376,37 @@ structure Tally where
   liesRefused : Nat := 0
   changesAccepted : Nat := 0
   changesRefused : Nat := 0
+  /-- Changes to the words of an accepted panic, and to the end of their list. -/
+  wordsRefused : Nat := 0
   outside : Nat := 0
   deriving Lean.ToJson
 
+/-- In an accepted memory of a panic, `spoken` must read the computed word. Another word in its cell must
+be refused. Every cell that holds the end pointer is changed too: the memory is refused or shows the
+same words, never fewer or more. Returns the number of refused changes. -/
+def reworded (p : V1.Sierra) (A : Artifact) (mode : Semantic.Mode) (i : Input p) (image : Array Felt)
+    (cells : List Felt) : Except String Nat := do
+  let read := fun (m : Array Felt) cells => spoken p mode i (Automatic.memoryAt m) (some cells)
+  let out := read image cells
+  let .panicked words := out.ending | return 0
+  unless words == [wordOf p A.md i] do throw "an accepted memory shows another word"
+  let start := (address cells).val
+  let mut count := 0
+  for d in [1, Felt.ofInt (-1)] do
+    if (shown p A i (image.modify start (· + d)) 6000).isSome then throw "another word in memory is accepted"
+    count := count + 1
+    let last := cells.getLast?.getD 0
+    if read image (cells.dropLast ++ [last + d]) == out then throw "the reader ignores the length"
+    for k in (List.range image.size).drop A.casm.bytecode.size do
+      if image[k]? == some last then
+        let other := image.modify k (· + d)
+        match shown p A i other 6000 with
+        | none => count := count + 1
+        | some cells => unless read other cells == out do throw s!"cell {k} changes the words"
+  return count
+
 /-- Replay the images and changes to single cells. -/
-def replay (p : V1.Sierra) (A : Artifact) (images : List Image)
+def replay (p : V1.Sierra) (A : Artifact) (voiced : Option Semantic.Mode) (images : List Image)
     (answer : SFunc → List Sierra.Value → Option (Felt → List Sierra.Value)) :
     Except String Tally := do
   let mut tally : Tally := {}
@@ -323,6 +429,9 @@ def replay (p : V1.Sierra) (A : Artifact) (images : List Image)
       if x.honest then tally := { tally with honest := tally.honest + 1 }
       else tally := { tally with liesAccepted := tally.liesAccepted + 1 }
     unless x.honest do continue
+    if let some mode := voiced then
+      let some cells := shown p A i image 6000 | continue
+      tally := { tally with wordsRefused := tally.wordsRefused + (← reworded p A mode i image cells) }
     -- Cells that the run set, spread over the arguments, the stack and the range checks.
     let data := ((x.cells.map (·.1)).filter (A.casm.bytecode.size < ·)).toArray
     for k in ((List.range 24).filterMap fun k => data[k * (data.size - 1) / 23]?).eraseDups do
@@ -347,14 +456,14 @@ def one (s c t k r : String) (tests : Option String) : Except String Json := do
     | some x => Lean.fromJson? (α := Tests) (← Json.parse x)
   let row := fun (kind : String) (fields : List (String × Json)) =>
     Json.mkObj (("class", .str kind) :: fields)
-  let finish := fun (kind : String) (A : Artifact) (view : String) answer => do
+  let finish := fun (kind : String) (A : Artifact) (view : String) (voiced : Option Semantic.Mode) answer => do
     if let some bad := (refusals p A).find? (!·.2) then throw s!"change accepted: {bad.1}"
     let whole := Target.planned p A
     if whole then
       if let some bad := (planRefusals p A).find? (!·.2) then throw s!"plan accepted: {bad.1}"
     let plan := if kind.startsWith "metered" then [] else
       [("planned", Json.bool whole), ("missing", Lean.toJson (if whole then [] else missing p A))]
-    return row kind <| plan ++ [("view", .str view), ("images", Lean.toJson (← replay p A tests.images answer))]
+    return row kind <| plan ++ [("view", .str view), ("images", Lean.toJson (← replay p A voiced tests.images answer))]
   let plain := Typing.check p c t md
   -- The view is defined for every program of the typing gate.
   let view ← match plain with
@@ -367,10 +476,14 @@ def one (s c t k r : String) (tests : Option String) : Except String Json := do
   | .ok ⟨(mode, A), _, covered⟩ =>
     let claim ← segment p A mode table covered
     let forged ← if mode = Semantic.Mode.family then redeclared p c t md else pure 0
-    let row ← finish (if mode = Semantic.Mode.deterministic then "deterministic" else "family") A view
+    let voiced := if mode = Semantic.Mode.family && (voice p A).isOk then some mode else none
+    let misspoken ← if voiced.isSome then misspoken p table c t else pure []
+    let row ← finish (if mode = Semantic.Mode.deterministic then "deterministic" else "family") A view voiced
       fun f args => (call p md mode f args).toOption.map fun o x => o.render x
     let row := claim.foldl (fun r x => r.setObjVal! x.1 x.2) row
-    return ((row.setObjVal! "calls" (.num (← rehearse p mode A tests.calls))).setObjVal!
+    let (calls, arrays) ← rehearse p mode A tests.calls
+    let row := row.setObjVal! "misspoken" (Lean.toJson misspoken)
+    return (((row.setObjVal! "calls" (.num calls)).setObjVal! "arrays" (.num arrays)).setObjVal!
       "repriced" (.bool (← repriced p casm cert table md))).setObjVal! "redeclared" (.num forged)
   | .error typing =>
     let metered : Except String (Except String Json) := do
@@ -378,7 +491,7 @@ def one (s c t k r : String) (tests : Option String) : Except String Json := do
       let ⟨(k, r), _⟩ ← enrollMetered p c t md rates
       let A : Artifact := ⟨c, t, md, r⟩
       let name := match k with | .netRefund => "metered-loop" | .entryReserve => "metered-network"
-      return (·.setObjVal! "segment" (.str "sound only, with headroom")) <$> finish name A view fun f args =>
+      return (·.setObjVal! "segment" (.str "sound only, with headroom")) <$> finish name A view none fun f args =>
         if Admits (headroom (A := A) rates k f) (counter args) then
           match k with
           | .netRefund => (Charged.evaluate rates f args).toOption.map (·.render)

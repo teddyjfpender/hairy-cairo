@@ -17,6 +17,8 @@ Three further tests use the pinned 2.22.0 implementation:
 - `shapes` are programs of one line, the same operation on every integer type and
   several result types. The corpus cannot show that a class depends on the type.
   The reference prover runs on those that are planned.
+- `CONTROLS` are programs for one question each: user enums with the form of a
+  panic result, and several panics in nested calls with words made at run time.
 
 For each program of a class the report also names the strongest end-to-end claim
 that Lean established (`segment`), and the bound on the number of steps.
@@ -65,6 +67,12 @@ SIGNED = ("i8", "i16", "i32", "i64", "i128")
 
 
 def shapes():
+    """Name and source of each program of one line."""
+    for name, params, out, body in lines():
+        yield name, f"fn f({params}) -> {out} {{ {body} }}\n"
+
+
+def lines():
     """Name, parameters, result type and body of each program of one line."""
     for t in UNSIGNED + SIGNED:
         for op in "+-*/%" if t in UNSIGNED else "+-*":
@@ -78,6 +86,41 @@ def shapes():
         yield f"u32 + u32 -> {t}", "x: u32, y: u32", t, f"let z = x + y; {result}"
     yield "u32 -> Option<u8>", "x: u32", "Option<u8>", "x.try_into()"
     yield "i16 -> Option<i8>", "x: i16", "Option<i8>", "x.try_into()"
+
+
+FORM = "(felt252, felt252), Err: (core::panics::Panic, Array<felt252>) }\n"
+CONTROLS = {
+    # The runner shows the selector and the padding of the first two, and removes them from the third.
+    "user enum of the form of a panic result":
+        f"enum Mine {{ Ok: {FORM}fn f(x: felt252) -> Mine {{ Mine::Ok((x + 1, 5)) }}\n",
+    "user enum named PanicResult":
+        f"enum PanicResult {{ Ok: {FORM}fn f(x: felt252) -> PanicResult {{ PanicResult::Ok((x + 1, 5)) }}\n",
+    "corelib panic result as a value":
+        "fn f(x: felt252) -> core::panics::PanicResult<((felt252, felt252),)> {\n"
+        "    core::panics::PanicResult::Ok(((x + 1, 5),))\n}\n",
+    "nested panics": """#[inline(never)]
+fn inner(x: u32, y: u32) -> u32 { assert(x != 7, 'inner seven'); assert(y != 9, 'inner nine'); x + y }
+#[inline(never)]
+fn middle(x: u32, y: u32) -> u32 {
+    let a = inner(x, y);
+    assert(a != 20, 'middle twenty');
+    let b = inner(a, 1);
+    b * 2
+}
+fn f(x: u32, y: u32) -> u32 { let r = middle(x, y); assert(r != 100, 'outer hundred'); r - 5 }
+""",
+    "panic words made at run time": """#[inline(never)]
+fn low(x: u32, w: felt252) -> u32 { assert(x != 3, w); assert(x != 4, w + 1); x * 2 }
+#[inline(never)]
+fn mid(x: u32, w: felt252) -> u32 { let a = low(x, w * 3); assert(a != 10, w - 2); low(a, w) }
+fn f(x: u32, w: felt252) -> u32 { let r = mid(x, w + 7); assert(r != 28, w); r * 2 }
+""",
+}
+# Arguments that reach each panic of a control.
+REACH = {
+    "nested panics": [[7, 1], [1, 9], [11, 9], [19, 1], [6, 1], [25, 24], [1, 1], [0, 1], [2**32 - 1, 1], [2**31, 3]],
+    "panic words made at run time": [[3, 5], [4, 5], [3, 0], [4, P - 8], [5, 9], [2, 9], [7, 1234], [1, 0], [2**31, 1]],
+}
 
 
 SEGMENT = 2**62  # The range-check base of check_target.lean's `rehearse`.
@@ -311,6 +354,8 @@ def rehearsed(label, files, scratch, rows, runner):
     result = lean(label, files, str(path))
     require(result.get("calls", 0) == len(runner), f"{label}: the runner calls were not compared")
     result["panics"] = sum(x["panics"] for x in runner)
+    if result.get("segment") == "exact with panic words":
+        require(result["arrays"] == result["panics"], f"{label}: the array theorem misses a panic")
     return result
 
 
@@ -342,16 +387,23 @@ def check(job):
 
 
 def check_shape(job):
-    """One program of one line on one route."""
-    (name, params, out, body), route, options = job
+    """One of `shapes` or `CONTROLS` on one route."""
+    (name, text), route, options = job
     with tempfile.TemporaryDirectory() as directory:
         scratch = Path(directory)
-        text = f"fn f({params}) -> {out} {{ {body} }}\n".encode()
-        files = build(text, CRATE, route, {"entry": f"{CRATE}::{CRATE}::f"}, scratch, options)
+        files = build(text.encode(), CRATE, route, {"entry": f"{CRATE}::{CRATE}::f"}, scratch, options)
         result = lean(f"{name} {route}", files)
         if options.tests and result.get("planned"):
-            result = rehearsed(f"{name} {route}", files, scratch, [],
-                               calls(name, files[0], lambda *_: (), options))
+            def given(sierra, _):
+                names = [f["id"]["debug_name"] for f in sierra["funcs"]]
+                f = names.index(f"{CRATE}::{CRATE}::f")
+                types = {d["id"]["id"]: d["long_id"]["generic_id"] for d in sierra["type_declarations"]}
+                kinds = [types[t["id"]] for t in sierra["funcs"][f]["signature"]["param_types"]]
+                for row in REACH.get(name, ()):
+                    rest = iter(row)
+                    yield f, [[SEGMENT] if t in IMPLICIT else [next(rest)] for t in kinds]
+
+            result = rehearsed(f"{name} {route}", files, scratch, [], calls(name, files[0], given, options))
     return name, route, result
 
 
@@ -404,8 +456,10 @@ def summarize(results, route):
                 longest=max((x for r in rows for x in r.get("bounds", ())), default=0),
                 repriced=sum(r.get("repriced", False) for r in rows),
                 redeclared=sum(r.get("redeclared", 0) for r in rows),
+                misspoken=[sum(x) for x in zip(*(r["misspoken"] for r in rows if r.get("misspoken")))],
                 runner_calls=sum(r.get("calls", 0) for r in rows),
                 runner_panics=sum(r.get("panics", 0) for r in rows),
+                list_panics=sum(r.get("arrays", 0) for r in rows),
                 missing=Counter(x for r in rows for x in r.get("missing", ())),
                 images=tally, functions=sum(r.get("functions", 0) for r in rows),
                 reached=sum(r.get("reached", 0) for r in rows))
@@ -428,31 +482,37 @@ def main():
     require(names, "no corpus")
     require(not options.update or not options.programs, "--update needs the whole corpus")
     lines = [] if options.programs else list(shapes())
+    controls = [] if options.programs else list(CONTROLS.items())
     failures = []
     with ThreadPoolExecutor(options.jobs) as pool:
         corpus = collect(pool, check, [(n, r, options) for n in names for r in ROUTES], failures)
         small = collect(pool, check_shape, [(x, r, options) for x in lines for r in ROUTES], failures)
+        special = collect(pool, check_shape, [(x, r, options) for x in controls for r in ROUTES], failures)
     summary = {}
     for route in ROUTES:
         summary[route] = summarize(corpus, route)
         rows = [r[route] for r in corpus.values() if route in r]
         summary[route]["variants"] = {kind: variant_counts(rows, kind) for kind in VARIANTS}
         summary[route]["shapes"] = summarize(small, route)
+        summary[route]["controls"] = summarize(special, route)
     found = {part: {n: {route: recorded(x) for route, x in r.items()} for n, r in results.items()}
-             for part, results in (("corpus", corpus), ("shapes", small))}
+             for part, results in (("corpus", corpus), ("shapes", small), ("controls", special))}
     if options.update and not failures:
         EXPECTED.write_text(json.dumps(found, indent=1, sort_keys=True) + "\n")
     expected = json.loads(EXPECTED.read_bytes())
     for part, rows in found.items():
-        if not options.programs and set(expected[part]) != set(rows):
+        if not options.programs and set(expected.get(part, {})) != set(rows):
             failures.append(f"the {part} programs differ from tools/target_classes.json")
-        failures += [f"{n}: {rows[n]}, recorded {expected[part].get(n)}"
-                     for n in sorted(rows) if rows[n] != expected[part].get(n)]
-    text = json.dumps(dict(summary=summary, failures=failures, corpus=corpus, shapes=small), indent=1, sort_keys=True)
+        failures += [f"{n}: {rows[n]}, recorded {expected.get(part, {}).get(n)}"
+                     for n in sorted(rows) if rows[n] != expected.get(part, {}).get(n)]
+    if options.tests and not options.programs:
+        failures += [f"{route}: no wrong panic word was tested" for route in ROUTES
+                     if not all(summary[route]["misspoken"]) or not summary[route]["images"].get("wordsRefused")]
+    text = json.dumps(dict(summary=summary, failures=failures, corpus=corpus, shapes=small, controls=special), indent=1, sort_keys=True)
     if options.json:
         options.json.write_text(text + "\n")
     print(json.dumps(dict(summary=summary, failures=len(failures)), indent=1, sort_keys=True))
-    if failures or len(corpus) != len(names) or len(small) != len(lines):
+    if failures or len(corpus) != len(names) or len(small) != len(lines) or len(special) != len(controls):
         raise SystemExit("\n".join(["target check failed", *failures]))
 
 

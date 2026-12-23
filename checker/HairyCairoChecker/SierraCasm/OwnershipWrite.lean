@@ -1,5 +1,6 @@
 import HairyCairoChecker.SierraCasm.OwnershipFlow
 import HairyCairoChecker.SierraCasm.OwnershipFresh
+import HairyCairoSpec.Refine.OwnershipCell
 
 /-! # Write freshness at every write site, under the allocator contract
 
@@ -26,11 +27,15 @@ step that executes a store.
     a step at its first word, and the cell `P + j` it stores is its first
     access, where `P` is the hint's pointer;
   - every step at an `array_new` allocates, at that step, a fresh segment
-    disjoint from every other allocation.
-* `verifyWrite` also refuses any program whose table has a `blake2s`
-  instruction, because `Accesses` does not model the memory that opcode
-  extension reads. The ledger of such a program says nothing about blake
-  buffers, so its freshness is not claimed.
+    disjoint from every other allocation;
+  - every step at a `blake2s` fixes eight owned cells, those of its hint's
+    segment (`blakeOk`, `AllocatorContract.blake_owned`).
+* `write_fresh` is the same statement for any `LiveTrace`, so that
+  `OwnershipMemory` can state all write sites of one trace together.
+
+The ledger of `Own.program_sound` does not list the reads and writes of the
+`blake2s` opcode extension, because `Accesses` does not. `noBlake` says that a
+program has none; the append check still requires it.
 
 `array_append` stores stay open: they need `AppendProvenance`, which is not
 part of the contract.
@@ -349,18 +354,36 @@ def noBlake (t : Table) : Bool :=
     | some (ins, _) => !isBlake ins
     | none => true
 
+/-- The code is one valid `blake2s` instruction. -/
+def blakeCode (code : List Instr) : Bool :=
+  match code with
+  | [ins] => isBlake ins && ins.valid
+  | _ => false
+
+/-- Every `blake2s` statement is one instruction at its word, which carries the
+artifact's `AllocConstantSize { size: 8, dst: [ap + 0] }` site. -/
+def blakeOk (p : Sierra) (c : Casm) (cert : Cert) (md : Meta) (envs : Array (Option Env))
+    (sites : List AllocSite) : Bool :=
+  (List.range p.stmts.size).all fun i =>
+    match instAt p c cert md i, compAt p c cert md envs i with
+    | some (.blake _, _, _), some comp =>
+      sites.contains ⟨pcOfCert cert i, tmp 0, some 8⟩ && blakeCode comp.code &&
+        Fresh.slice c.bytecode.toList (pcOfCert cert i) (wordsOf comp.code)
+    | some (.blake _, _, _), none => false
+    | _, _ => true
+
 /-- **The write-freshness check of a program**, for the artifact's allocation sites. -/
 def verifyWrite (p : Sierra) (c : Casm) (cert : Cert) (md : Meta) (envs : Array (Option Env))
     (sites : List AllocSite) : Bool :=
   verifyFlow p c cert md envs && guardOk (table p c cert md envs) (guardsOf p c cert md envs) (entriesOf cert) &&
-    Fresh.boxOk p c cert md envs sites && newOk p c cert md sites && noBlake (table p c cert md envs)
+    Fresh.boxOk p c cert md envs sites && newOk p c cert md sites && blakeOk p c cert md envs sites
 
 /-- The statements whose write obligation `program_write_fresh` covers: every
-`into_box` and `array_new`. `array_append` is not listed. -/
+`into_box`, `array_new` and `blake2s`. `array_append` is not listed. -/
 def freshStatements (p : Sierra) (c : Casm) (cert : Cert) (md : Meta) : List Nat :=
   (List.range p.stmts.size).filter fun i =>
     match instAt p c cert md i with
-    | some (.intoBox _, _, _) | some (.arrayNew, _, _) => true
+    | some (.intoBox _, _, _) | some (.arrayNew, _, _) | some (.blake _, _, _) => true
     | _ => false
 
 /-- The receipt's verdict: the artifact's sites derive, and the program passes
@@ -372,59 +395,107 @@ def contractOk (p : Sierra) (c : Casm) (cert : Cert) (md : Meta) (envs : Array (
 
 /-! ## Freshness at every write site -/
 
+/-- What `verifyWrite` proves of a run under the allocator contract. -/
+structure WriteFresh (p : Sierra) (c : Casm) (cert : Cert) (md : Meta) (envs : Array (Option Env))
+    (R : Relocation) (allocs : List Allocation) (m : Memory) (base : Nat) (tr : Nat → Registers)
+    (N : Nat) : Prop where
+  /-- Every step at the `j`-th store of a nonempty `into_box` is `j` steps after
+  a step at its first word, whose `[ap]` holds the hint's pointer `P`, and the
+  cell `P + j` it stores is its first access. -/
+  box : ∀ i nc as brs comp, i < p.stmts.size → instAt p c cert md i = some (.intoBox nc, as, brs) →
+    compAt p c cert md envs i = some comp → 0 < nc →
+    ∀ j, j < comp.code.length → ∀ k, k < N → (tr k).pc = base + posOf (pcOfCert cert i) comp.code j →
+      j ≤ k ∧ (tr (k - j)).pc = base + pcOfCert cert i ∧
+        ∃ P : Felt, (tmp 0).read m (tr (k - j)) = some P ∧
+          HeapFirst m tr N (R.layout c.bytecode.toList (tr 0).fp) (P.val + j) k
+  /-- An `into_box` of a zero-size value reads no heap cell. -/
+  empty : ∀ i as brs comp, i < p.stmts.size → instAt p c cert md i = some (.intoBox 0, as, brs) →
+    compAt p c cert md envs i = some comp →
+    ∀ j, j < comp.code.length → ∀ k, k < N → (tr k).pc = base + posOf (pcOfCert cert i) comp.code j →
+      ∀ cell, Accesses m (tr k) cell → cell < R.floor
+  /-- Every step at an `array_new` allocates a segment at that step. -/
+  new : ∀ i as brs, i < p.stmts.size → instAt p c cert md i = some (.arrayNew, as, brs) →
+    ∀ k, k < N → (tr k).pc = base + pcOfCert cert i →
+      ∃ a ∈ allocs, a.step = k ∧ AllocSite.Hit base m (tr k) ⟨pcOfCert cert i, tmp 0, none⟩ a
+  /-- Every step at a `blake2s` fixes the eight cells at the hint's pointer `P`,
+  and it is the first step to read or fix any of them. -/
+  hash : ∀ i last as brs, i < p.stmts.size → instAt p c cert md i = some (.blake last, as, brs) →
+    ∀ k, k < N → (tr k).pc = base + pcOfCert cert i →
+      ∃ P : Felt, (tmp 0).read m (tr k) = some P ∧
+        ∀ j, j < 8 → OwnedCell R.floor allocs m tr N (P.val + j) k
+
+/-- `verifyWrite` proves `WriteFresh` for every live trace. -/
+theorem write_fresh {p : Sierra} {c : Casm} {cert : Cert} {md : Meta} {envs : Array (Option Env)}
+    {sites : List AllocSite} (ok : verifyWrite p c cert md envs sites = true) {m : Memory} {base : Nat}
+    {tr : Nat → Registers} {N : Nat}
+    (live : LiveTrace p c cert md envs (innerAt p c cert md envs) m base tr N) {R : Relocation}
+    {makers : List Nat} {allocs : List Allocation}
+    (hc : AllocatorContract R base c.bytecode.toList sites makers m tr N allocs) :
+    WriteFresh p c cert md envs R allocs m base tr N := by
+  simp only [verifyWrite, verifyFlow, Bool.and_eq_true] at ok
+  obtain ⟨⟨⟨⟨⟨ctl, _⟩, gk⟩, box⟩, nw⟩, bl⟩ := ok
+  have flow := controlOk_flow ctl
+  have back : ∀ k, k < N → ∀ a, (tr (k + 1)).pc = base + a → prot (guardsOf p c cert md envs) a = true →
+      ∃ b, (a, b) ∈ guardsOf p c cert md envs ∧ (tr k).pc = base + b :=
+    fun k hk a hy pa => back_step flow gk live.code live.bound (live.rets k hk) (live.runtime k hk)
+      (live.inv k (by omega)) (live.trace k hk) hy pa
+  have init : ∀ a, (tr 0).pc = base + a → prot (guardsOf p c cert md envs) a = false := by
+    intro a pc
+    obtain ⟨e, emem, epc⟩ := live.entry
+    have : a = e := by omega
+    exact this ▸ guard_entry gk emem
+  refine ⟨?_, ?_, ?_, ?_⟩
+  · intro i nc as brs comp hi inst hcomp pos j hj k hk pc
+    obtain ⟨le, pc0⟩ := chain back init (guard_func gk) (guardsOf_cov hi inst hcomp) j hj k (by omega) pc
+    obtain ⟨rb, built⟩ := Fresh.compAt_intoBox inst hcomp
+    have len := (intoBox_code (m := m) built pos).1
+    obtain ⟨P, hP, fr⟩ := Fresh.box_fresh box live.image hc live.trace hi inst hcomp pos (k₀ := k - j)
+      (by omega) pc0
+    refine ⟨le, pc0, P, hP, ?_⟩
+    have := fr j (by omega) (by omega)
+    rwa [Nat.sub_add_cancel le] at this
+  · intro i as brs comp hi inst hcomp j hj k hk pc cell acc
+    exact Fresh.box_empty box live.image hc.seg hi inst hcomp hj hk pc acc
+  · intro i as brs hi inst k hk pc
+    have row := List.all_eq_true.mp nw i (List.mem_range.mpr hi)
+    simp only [inst, List.contains_iff_mem] at row
+    exact hc.complete k hk _ row pc
+  · intro i last as brs hi inst k hk pc
+    have row := List.all_eq_true.mp bl i (List.mem_range.mpr hi)
+    cases hcomp : compAt p c cert md envs i with
+    | none => simp [inst, hcomp] at row
+    | some comp =>
+      simp only [inst, hcomp, Bool.and_eq_true, List.contains_iff_mem] at row
+      obtain ⟨⟨site, code⟩, sl⟩ := row
+      have hl := Fresh.loaded_slice live.image sl
+      unfold blakeCode at code
+      split at code
+      · next ins e =>
+        simp only [Bool.and_eq_true] at code
+        obtain ⟨isB, valid⟩ := code
+        have hl' : Loaded m (tr k).pc ins.words := by
+          rw [pc]; simpa [e, wordsOf] using hl
+        rcases ins with ⟨body, inc⟩
+        cases body <;> simp [isBlake] at isB
+        exact hc.blake_owned live.trace valid site hk pc hl'
+      · contradiction
+
 /-- **Write freshness under the allocator contract.** For a program that
-passes `verifyWrite` with the artifact's sites, in the live run of the
-backend theorem, under `AllocatorContract` with the layout derived from the
-relocation: every step at the `j`-th store of a nonempty `into_box` is `j`
-steps after a step at its first word, whose `[ap]` holds the hint's pointer
-`P`, and the cell `P + j` it stores is its first access; and every step at an
-`array_new` allocates, at that step, a segment the contract makes fresh and
-disjoint. -/
+passes `verifyWrite` with the artifact's sites, the live run of the backend
+theorem satisfies `WriteFresh` for every relocation and every list of
+allocations that satisfy `AllocatorContract`, with the layout derived from the
+relocation. -/
 theorem program_write_fresh {p : Sierra} {c : Casm} {cert : Cert} {md : Meta} {r : Report}
     {sites : List AllocSite} (ok : verifyWrite p c cert md r.envs sites = true) {f : SFunc}
     {args : List Sierra.Value} {m : Memory} {base : Nat} {s₀ t : Registers}
     (run : Automatic.Run p c cert md r f args m base s₀ t) :
     ∃ N, ∃ tr : Nat → Registers, tr 0 = s₀ ∧ tr N = t ∧ Trace m N tr ∧
-      ∀ R allocs, AllocatorContract R base c.bytecode.toList sites m tr N allocs →
-        (∀ i nc as brs comp, i < p.stmts.size → instAt p c cert md i = some (.intoBox nc, as, brs) →
-          compAt p c cert md r.envs i = some comp → 0 < nc →
-          ∀ j, j < comp.code.length → ∀ k, k < N →
-            (tr k).pc = base + posOf (pcOfCert cert i) comp.code j →
-            j ≤ k ∧ (tr (k - j)).pc = base + pcOfCert cert i ∧
-              ∃ P : Felt, (tmp 0).read m (tr (k - j)) = some P ∧
-                HeapFirst m tr N (R.layout c.bytecode.toList s₀.fp) (P.val + j) k) ∧
-        (∀ i as brs, i < p.stmts.size → instAt p c cert md i = some (.arrayNew, as, brs) →
-          ∀ k, k < N → (tr k).pc = base + pcOfCert cert i →
-            ∃ a ∈ allocs, a.step = k ∧ AllocSite.Hit base m (tr k) ⟨pcOfCert cert i, tmp 0, none⟩ a) := by
-  simp only [verifyWrite, Bool.and_eq_true] at ok
-  obtain ⟨⟨⟨⟨vf, gk⟩, box⟩, nw⟩, _⟩ := ok
-  have vf' := vf
-  simp only [verifyFlow, Bool.and_eq_true, decide_eq_true_eq] at vf'
-  obtain ⟨⟨fits, flow⟩, _⟩ := vf'
-  obtain ⟨N, tr, h0, hn, ht, rt, inv, rp, e, emem, epc⟩ := flow_trace fits flow run
-  have bd : base + c.bytecode.toList.length < 2 ^ 64 := by simpa using run.bound
-  have back : ∀ k, k < N → ∀ a, (tr (k + 1)).pc = base + a → prot (guardsOf p c cert md r.envs) a = true →
-      ∃ b, (a, b) ∈ guardsOf p c cert md r.envs ∧ (tr k).pc = base + b :=
-    fun k hk a hy pa => back_step flow gk run.loaded bd (fun o h pc => rp k hk o h pc) (rt k hk)
-      (inv k (by omega)) (ht k hk) hy pa
-  have init : ∀ a, (tr 0).pc = base + a → prot (guardsOf p c cert md r.envs) a = false := by
-    intro a pc
-    rw [h0, epc] at pc
-    have : a = e := by omega
-    exact this ▸ guard_entry gk emem
-  refine ⟨N, tr, h0, hn, ht, fun R allocs hc => ⟨?_, ?_⟩⟩
-  · intro i nc as brs comp hi inst hcomp pos j hj k hk pc
-    obtain ⟨le, pc0⟩ := chain back init (guard_func gk) (guardsOf_cov hi inst hcomp) j hj k (by omega) pc
-    obtain ⟨rb, built⟩ := Fresh.compAt_intoBox inst hcomp
-    have len := (intoBox_code (m := m) built pos).1
-    obtain ⟨P, hP, fr⟩ := Fresh.box_fresh box run.loaded hc ht hi inst hcomp pos (k₀ := k - j) (by omega) pc0
-    refine ⟨le, pc0, P, hP, ?_⟩
-    have := fr j (by omega) (by omega)
-    rwa [Nat.sub_add_cancel le, h0] at this
-  · intro i as brs hi inst k hk pc
-    have row := List.all_eq_true.mp nw i (List.mem_range.mpr hi)
-    simp only [inst, List.contains_iff_mem] at row
-    exact hc.complete k hk _ row pc
+      ∀ R makers allocs, AllocatorContract R base c.bytecode.toList sites makers m tr N allocs →
+        WriteFresh p c cert md r.envs R allocs m base tr N := by
+  have ctl := ok
+  simp only [verifyWrite, verifyFlow, Bool.and_eq_true] at ctl
+  obtain ⟨N, tr, h0, hn, live⟩ := live_trace ctl.1.1.1.1.1 run
+  exact ⟨N, tr, h0, hn, live.trace, fun _ _ _ hc => write_fresh ok live hc⟩
 
 /-! ## Non-vacuity and negative controls -/
 
@@ -453,15 +524,24 @@ theorem demo_blake :
       noBlake demoTable = true := by
   decide
 
-/-- The trust-policy contract `program_write_fresh` assumes: `Trust.AllocatorContract`
-(`tools/trust-policy.json`, default off). -/
+/-- The trust-policy contracts about memory (`tools/trust-policy.json`, default off).
+`program_write_fresh` assumes only the first. -/
 inductive AllocatorId where
   /-- The Cairo VM segment model after relocation, `HairyCairoSpec.Trust.AllocatorContract`. -/
   | segments
+  /-- Pointers stay in the segment they were made for, `HairyCairoSpec.Trust.SegmentProvenance`. -/
+  | provenance
+  /-- What a caller hands to the entry function, `HairyCairoSpec.Trust.EntryContract`. -/
+  | entry
+  /-- What a caller checks about dictionaries, `HairyCairoSpec.Trust.ArenaCondition`. -/
+  | arena
   deriving DecidableEq, Repr
 
-/-- Public identifier of the allocator contract, as `tools/trust-policy.json` declares it. -/
+/-- Public identifier of each memory contract, as `tools/trust-policy.json` declares it. -/
 def AllocatorId.label : AllocatorId → String
   | .segments => "alloc.segments"
+  | .provenance => "alloc.provenance"
+  | .entry => "alloc.entry"
+  | .arena => "arena.validated"
 
 end HairyCairoChecker.V1.Write

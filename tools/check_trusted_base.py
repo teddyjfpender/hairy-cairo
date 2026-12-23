@@ -32,11 +32,19 @@ LABEL_SOURCES = (
     (ROOT / "checker/HairyCairoChecker/SierraCasm/RcSound.lean", "def RangeContractId.label",
      "HairyCairoChecker.V1.RangeContractId.", "HairyCairoChecker.V1"),
     (ROOT / "checker/HairyCairoChecker/SierraCasm/OwnershipWrite.lean", "def AllocatorId.label",
-     "HairyCairoChecker.V1.Write.AllocatorId.", "HairyCairoChecker.V1.Write"),
+     "HairyCairoChecker.V1.Write.AllocatorId.", None),
     (ROOT / "checker/HairyCairoChecker/Gas/Compose.lean", "def GasContractId.label",
      "HairyCairoChecker.Gas.Compose.GasContractId.", "HairyCairoChecker.Gas.Compose.Composed"),
 )
-CONTRACT_SCOPES = {"external_air", "external_rc96", "external_circuit", "external_system",
+# The memory contracts share one label definition, but each cites a theorem of its own module.
+MEMORY_THEOREMS = {
+    "alloc.segments": ("OwnershipMemory.lean", "HairyCairoChecker.V1.Memory"),
+    "alloc.provenance": ("OwnershipMemory.lean", "HairyCairoChecker.V1.Memory"),
+    "alloc.entry": ("OwnershipCallsMemory.lean", "HairyCairoChecker.V1.Memory"),
+    "arena.validated": ("Dictionaries.lean", "HairyCairoChecker.V1.Dictionaries"),
+}
+CONTRACT_SCOPES = {"array ownership", "external_dictionary",
+                   "external_air", "external_rc96", "external_circuit", "external_system",
                    "external_random", "external_cheatcode", "external_arena",
                    "external_squash", "runtime_table", "runtime_return", "external_boxed_guarantee",
                    "deferred", "range_check", "allocation", "gas_metadata"}
@@ -124,7 +132,11 @@ def lean_labels():
         for ctor, ident in pairs:
             if ident in labels:
                 raise ValueError(f"contract label {ident} is declared twice")
-            labels[ident] = (prefix + ctor, path, namespace)
+            if namespace is None:
+                name, space = MEMORY_THEOREMS[ident]
+                labels[ident] = (prefix + ctor, path.with_name(name), space)
+            else:
+                labels[ident] = (prefix + ctor, path, namespace)
     return labels
 
 

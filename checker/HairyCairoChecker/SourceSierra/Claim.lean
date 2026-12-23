@@ -109,12 +109,7 @@ theorem Link.only {p : Sierra} {src : ByteArray} {table : List (Nat × Nat)} (L 
 
 /-- The type is a panic result of the corelib. The name must hash to the identifier of the type, and
 no other crate can declare a name in `core::panics`. -/
-def panics (p : Sierra) (t : Nat) : Bool := (do
-  let d ← p.types.lookup t
-  let u ← ((← d.args.head?).getObjVal? "UserType").toOption
-  let name ← (u.getObjValAs? String "debug_name").toOption
-  guard (name.startsWith "core::panics::PanicResult::<" &&
-    Automatic.userId d == some (Keccak.userId name))).isSome
+def panics (p : Sierra) (t : Nat) : Bool := (p.types.lookup t).any AutomaticOutcome.corePanicResult
 
 /-- The type has the form of a panic result, whatever its name is: an enum with two variants, where a
 field of the second one is an array. -/

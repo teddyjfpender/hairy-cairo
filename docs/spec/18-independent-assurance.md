@@ -962,7 +962,10 @@ and always prints the policy-off view as well. See the
 | `runtime.builtin_costs` | `Trust.BuiltinCosts` | `runtime_table` |
 | `host.returned_block` | `Trust.ReturnedBlock` | `deferred`, `external_boxed_guarantee` and that producer's word settlement |
 | `air.range_check` | `V1.RcAir` | `range_check`, through the kernel's range-segment verdict |
-| `alloc.segments` | `Trust.AllocatorContract` | `allocation` of `into_box` and `array_new` in programs without `blake2s`, through the ownership receipt's verified `contract` field; array ownership stays open |
+| `alloc.segments` | `Trust.AllocatorContract` | `allocation` of `into_box`, `array_new` and `blake2s`, through the ownership receipt's verified `contract` field; array ownership stays open |
+| `alloc.provenance` | `Trust.SegmentProvenance` | `array ownership`, only with `alloc.segments`, through the receipt's verified `append` field |
+| `alloc.entry` | `Trust.EntryContract` | `array ownership` of arrays that cross calls, only with both ids above, through the receipt's verified `calls` field |
+| `arena.validated` | `Trust.ArenaCondition` | `external_arena`, `external_dictionary` and `external_squash`, through the receipt's verified `arena` field |
 | `starknet_os.syscall_gas` | `Gas.SyscallGasHost` (receipt name `STARKNET-SYSCALL-GAS-HOST`) | `gas_metadata` of receipts with status `discharged-assuming-host` |
 
 ## Work remaining before a production decision

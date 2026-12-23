@@ -5,7 +5,11 @@
 #
 # Named trusted assumptions (stated as Lean `Prop`s, never postulated; a
 # theorem that relies on one takes it as a hypothesis, and the release gate
-# counts it only under an explicit opt-in policy that defaults off):
+# counts it only under an explicit opt-in policy that defaults off). The first
+# two alloc ids are premises about honest runs of the Cairo VM. A proof does not
+# enforce them, and accepted executions break them (OwnershipAdversary.lean).
+# arena.validated is a premise about the caller of the program, and alloc.entry
+# about both:
 #   alloc.segments  HairyCairoSpec.Trust.AllocatorContract
 #                   spec/HairyCairoSpec/Trust/Allocator.lean
 #                   Cairo VM segment model after relocation: consecutive
@@ -14,10 +18,55 @@
 #                   segment, every read address below 2^64, and each
 #                   AllocSegment / AllocConstantSize hint returns a fresh
 #                   segment, disjoint from all others, at or above the
-#                   runner floor, covering every heap cell read.
+#                   runner floor, covering every heap cell read. A dictionary,
+#                   system-call or cheatcode hint (a maker) may return such
+#                   segments too. Segments made before the first step are below
+#                   the floor (Relocation.prior).
 #                   See docs/spec/02-trust-base.md (Allocator contract).
 #                   Declared (not enabled) in tools/trust-policy.json;
 #                   opt in with --assume alloc.segments (HC_ASSUME).
+#   alloc.provenance HairyCairoSpec.Trust.SegmentProvenance
+#                   spec/HairyCairoSpec/Trust/Provenance.lean
+#                   Cairo VM relocatable values: a [[p] + k] operand whose
+#                   pointer was derived, by executed copies and immediate
+#                   offsets, from the base an AllocSegment hint returned
+#                   reads a cell of that segment. It says nothing about
+#                   freshness, array ends or aliasing.
+#                   See docs/spec/02-trust-base.md (Segment provenance).
+#                   Declared (not enabled) in tools/trust-policy.json. It
+#                   counts only together with alloc.segments: opt in with
+#                   --assume alloc.segments,alloc.provenance (HC_ASSUME).
+#   alloc.entry     HairyCairoSpec.Trust.EntryContract
+#                   spec/HairyCairoSpec/Trust/Entry.lean
+#                   The caller of the entry function: each array it hands over
+#                   lies in a segment of its own made before the run, no two
+#                   array arguments share a cell, each end is inside its
+#                   segment, and no other argument points into them. The Cairo
+#                   VM: a pointer obtained from an argument, a new segment, a
+#                   stored return address or the builtin-cost cell stays in its
+#                   segment under copies, immediate offsets and additions.
+#                   Receipts list each clause in calls.assumes and the
+#                   arguments of each function in calls.entries.
+#                   See docs/spec/02-trust-base.md (Entry contract).
+#                   Declared (not enabled) in tools/trust-policy.json. It
+#                   counts only with both ids above: opt in with
+#                   --assume alloc.segments,alloc.provenance,alloc.entry.
+#   arena.validated HairyCairoSpec.Trust.ArenaCondition
+#                   spec/HairyCairoSpec/Trust/Arena.lean
+#                   The caller passed an arena whose first record has a table
+#                   and two zero counters, and validate_segment_arena accepted
+#                   the arena pointer the program returned, in the same memory.
+#                   Memory is indexed by field elements, the pointers the
+#                   dictionary libfuncs take and give are below 2^64, and the
+#                   gas counter of each squash and the range-check cells it
+#                   consumed are below 2^128.
+#                   Table indices and all other hint values are arbitrary. The
+#                   program's own code does not contain the check, and an
+#                   accepted run of it alone breaks the premise (dict_read).
+#                   Receipts list each of these clauses in arena.assumes.
+#                   See docs/spec/02-trust-base.md (What ties a dictionary).
+#                   Declared (not enabled) in tools/trust-policy.json;
+#                   opt in with --assume arena.validated (HC_ASSUME).
 #
 # Opt-in AIR, Starknet OS, runtime and host contracts (Lean Props in
 # spec/HairyCairoSpec/Trust/Contracts.lean, Host.lean and Runtime.lean; see
@@ -81,7 +130,7 @@ spec/HairyCairoSpec/Host Batch Cells ERC20 Footprint Pool Semantics Settlement S
 spec/HairyCairoSpec/Math Address Align Array Boolean Bounded BoundedArithmetic Cast Charged Composite Enumeration Field Frame GasRead Jump LocalBox LocalStore Area Manhattan Movement Narrowing PairConstant Redeposit ScalarConstant Signed SignedMix Store StoreCursor Struct Structural Tracking Unsigned WordWitness
 spec/HairyCairoSpec/Opt Bounds Compact Direct Division DivisionCost DivisorSharing Fold Ledger Lift Limbs Loop MergeCost PaidTail Poly
 spec/HairyCairoSpec/Opt Power Product Recurrence Rules Schedule SecondOrder Sort SquareCost Unroll Wide WideFold WideLower ZeroRange
-spec/HairyCairoSpec/Refine AllPaths Automatic AutomaticVariant AutomaticOption AutomaticOutcome AutomaticByte AutomaticOutcomeMatch AutomaticRules AutomaticSigned AutomaticTrim AutomaticWide AutomaticDomain AutomaticRecursion AutomaticRelational Area Charged ChargedCalls ChargedLocal ChargedLocalSteps ChargedNetwork ChargedNetworkCalls ChargedNetworkSteps ChargedRanges ChargedSteps ChargedWidths ExecutionTree Manhattan MathAddress MathComposite MathDowncast MathNarrowing OutcomeSteps SignedMix LocalWitness MathAlign MathArray MathArrayTrace Ownership OwnershipCode OwnershipRun OwnershipFresh MathBoolean MathBounded MathBoundedArithmetic MathCast MathPacked MathReinterpret MathEnumeration MathField MathFrame MathGasRead MathJump MathLocalBox MathLocalStore MathPairConstant MathRedeposit MathScalarConstant MathSigned MathStore MathStoreCursor MathStoreResult MathStruct MathStructural MathTracking MathUnsigned MathWordWitness
+spec/HairyCairoSpec/Refine AllPaths Automatic AutomaticVariant AutomaticOption AutomaticOutcome AutomaticByte AutomaticOutcomeMatch AutomaticRules AutomaticSigned AutomaticTrim AutomaticWide Area Charged ChargedCalls ChargedLocal ChargedLocalSteps ChargedNetwork ChargedNetworkCalls ChargedNetworkSteps ChargedRanges ChargedSteps ChargedWidths ExecutionTree Manhattan MathAddress MathComposite MathDowncast MathNarrowing OutcomeSteps SignedMix LocalWitness MathAlign MathArray MathArrayTrace Ownership OwnershipCode OwnershipRun OwnershipFresh OwnershipCell OwnershipToken OwnershipShape OwnershipArray OwnershipComposed OwnershipAbstract OwnershipRegion OwnershipFrame OwnershipFrameSound WriteOnce ArenaCheck ArenaLog DictFlow DictRun Sized Recorded ArrayFlow MathBoolean MathBounded MathBoundedArithmetic MathCast MathPacked MathReinterpret MathEnumeration MathField MathFrame MathGasRead MathJump MathLocalBox MathLocalStore MathPairConstant MathRedeposit MathScalarConstant MathSigned MathStore MathStoreCursor MathStoreResult MathStruct MathStructural MathTracking MathUnsigned MathWordWitness AutomaticDomain AutomaticRecursion AutomaticRelational
 spec/HairyCairoSpec/Refine Block Boxed Calls Chain Choice Curve Decision Deferred Dynamic Env Equations Exec Extended Fermat
 spec/HairyCairoSpec/Refine Field Flow Glue Golden Guarded Implements Join Mersenne ModArithmetic PackedValue Paths Quotient RcSegment RcExits RcFlow
 spec/HairyCairoSpec/Refine Prefix Reference Reserved ReturnCall Runner Soundness Test ThreeWay Tower TupleChecks Typing
@@ -109,7 +158,7 @@ spec/HairyCairoSpec/Source/Core Program
 # in CutPoint, which say what the beginning of a run is. The claim of docs/spec/24-source-to-sierra.md
 # mentions no other definition. The rest are proof tools.
 spec/HairyCairoSpec/SourceSierra CutPoint Execute Length Machine Operation Search Shape Symbolic Term
-spec/HairyCairoSpec/Trust Allocator Contracts Host Runtime
+spec/HairyCairoSpec/Trust Allocator Arena Entry Provenance Contracts Host Runtime
 # Target/Semantics states whole-program Sierra and CASM as instances of Source.Semantics
 # (docs/spec/21-target-progress.md). Accepts uses the rule of air.range_check for the top-level
 # entry (field checked) and a visible bound on the trace (field short). Both are fields of a
@@ -123,7 +172,9 @@ spec/HairyCairoSpec/Trust Allocator Contracts Host Runtime
 # proves that it is the same, and compares it with EndToEnd.direct. Neither assumes anything.
 # EndToEnd proves that a whole-program result is a pass of the end-to-end statement. SoundOnly and
 # UpToPanicData are weaker claims with their own names. No receipt or release count uses them.
-spec/HairyCairoSpec/Target Controls ControlsDuty ControlsEndToEnd ControlsLevels ControlsRange Duty DutyChecks DutyFlow DutyForks DutyHints DutyProducts DutySigned DutyTree EndToEnd Forward Levels Platform Prover Script Semantics Steps Walk Zones
+# Words adds a reader that sees memory. To review: payload, lastWords, sierraWith, platformWith, and in
+# the checker spoken and sayings (Target/Words), and AppendPlaced in Refine/Recorded. None is assumed.
+spec/HairyCairoSpec/Target Controls ControlsDuty ControlsEndToEnd ControlsLevels ControlsRange Duty DutyChecks DutyFlow DutyForks DutyHints DutyProducts DutySigned DutyTree EndToEnd Forward Levels Platform Prover Script Semantics Steps Walk Words Zones
 spec/HairyCairoSpec/Verify Falcon FalconAccount FalconChallenge FalconFixed FalconGraph FalconIntervals FalconInverse FalconKey
 spec/HairyCairoSpec/Verify FalconLane FalconPacking FalconPairs FalconPublic FalconRounds FalconSponge FalconTables FalconTransform
 
@@ -148,7 +199,7 @@ checker/HairyCairoChecker/Opt SierraBranches SierraHash SierraInline SierraNarro
 checker/HairyCairoChecker/Opt Sim So Superopt Traces Unroll ZeroRange
 checker/HairyCairoChecker/Opt/Fold Check Code Eval Ledger Lift Merge Plan SecondOrder Sort
 checker/HairyCairoChecker/Opt/Product Check Flow Transport Window
-checker/HairyCairoChecker/SierraCasm Automatic AutomaticByte AutomaticOutcome AutomaticRegistry AutomaticRun Keccak Ownership OwnershipSites OwnershipRun Allocator OwnershipFresh OwnershipFlow OwnershipWrite Charged ChargedLayout ChargedNetwork ChargedNetworkLayout ChargedNetworkRun ChargedNetworkVisit ChargedRange ChargedRun ChargedVisit EntryRuns Area Funded Manhattan OutcomeRun OutcomeSteps Payload Progress Semantic SignedMix Terminal TypedRuns
+checker/HairyCairoChecker/SierraCasm Automatic AutomaticByte AutomaticOutcome AutomaticRegistry AutomaticRun Ownership OwnershipSites OwnershipRun Allocator OwnershipFresh OwnershipFlow OwnershipWrite OwnershipComposed OwnershipMemory OwnershipAppend OwnershipAppendControls OwnershipCalls OwnershipCallsSearch OwnershipCallsSound OwnershipCallsMemory OwnershipCallsControls OwnershipEntry OwnershipProvenance OwnershipTrace OwnershipAdversary ArenaControls Dictionaries DictionaryControls DictionaryRun VmRecording Recorded ArrayContents ArrayControls Charged ChargedLayout ChargedNetwork ChargedNetworkLayout ChargedNetworkRun ChargedNetworkVisit ChargedRange ChargedRun ChargedVisit EntryRuns Area Funded Manhattan OutcomeRun OutcomeSteps Payload Progress Semantic SignedMix Terminal TypedRuns Keccak
 # Trusted assumption (not a module), opt-in policy air.range_check, DEFAULT OFF
 # (tools/trust-policy.json declares it and enables nothing). Three premises of
 # HairyCairoChecker.V1.check_rc (SierraCasm/RcSound.lean), counted together:
@@ -170,7 +221,7 @@ checker/HairyCairoChecker/SierraCasm Automatic AutomaticByte AutomaticOutcome Au
 # range_check rows only through that verdict AND only under --assume
 # air.range_check (HC_ASSUME); by default every range_check row stays open
 # (check_release_coverage.open_premises; RANGE_DISCHARGED pins the verdicts).
-checker/HairyCairoChecker/SierraCasm Casm Cert Closed Discharge Executable Glue Guarantees Json Kernel Linear Messages Obligations RcPlan RcSound Shape Sierra Simulation
+checker/HairyCairoChecker/SierraCasm Casm Cert Closed Executable Glue Guarantees Json Kernel Linear Messages Obligations Shape Sierra Simulation Discharge RcPlan RcSound
 # EndToEnd/Addition states the end-to-end claim for compiled addition. It is conditional on
 # RangeRule (air.range_check) and on Casm.Step as the machine (docs/spec/19-end-to-end.md, 19.7).
 checker/HairyCairoChecker/EndToEnd Addition AdditionControls AdditionRun Receipt
@@ -181,7 +232,7 @@ checker/HairyCairoChecker/Trust ContractTests Host HostTests Lift Provenance
 # recorded in Recorded. The other modules are the checker and its proof. The table of functions is
 # part of the claim, and debug names only propose it. Nothing here is assumed.
 checker/HairyCairoChecker/SourceSierra Check Claim ClaimMetered Complete Controls EndToEnd Entry Explore Fit Recorded Report Rule Solve Stops Whole WholeMetered Widen
-checker/HairyCairoChecker/Target Advise Artifact Contain ContainControls Joined Length Metered Pass Readout Realize Reflect Replay Sierra Typing
+checker/HairyCairoChecker/Target Advise Artifact Contain ContainControls Joined Length Metered Pass Readout Realize Reflect Replay Sierra Typing Words
 checker/HairyCairoChecker/Source AddTranslation AddressCaller AddressChecks AddressFrames AddressLaw AddressPlan AddressReturn Addresses CallerLaw CompiledAdd CompiledAddresses CompiledConversions CompiledField CompiledGas CompiledPayload CompiledScalar CompiledSplit Composite Constants Construct ConversionFrames ConversionLaw ConversionPlan Conversions Derived DirectCall Equality FieldTranslation FiniteLayouts FiniteTranslation GasBalance GuaranteeFrames Guarantees InvocationPlan Invocations Leaf Metered ProgramProof RangeRun RangeTrace ScalarPrograms SignedConv SignedPrograms SplitLaw Translation Validator
 
 # Excluded from the headline size only. These modules remain in the axiom
