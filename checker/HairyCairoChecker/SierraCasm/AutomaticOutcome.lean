@@ -689,10 +689,13 @@ private def analyseIn (p : Sierra) (md : Meta) (l : Layout) (f : SFunc) :
       else reject f.entry "parameter layout mismatch"
     | _, _ => reject f.entry "unsupported signature"
 
--- A named nested policy takes precedence, so its programs keep their contract.
--- Otherwise the declarations themselves determine the result types. The value
--- relations are the same in both cases: a source name only selects a layout.
-private def layout (p : Sierra) : Option Layout := legacyLayout p <|> genericLayout p
+-- A named nested policy takes precedence, so its programs keep their contract. It
+-- must give every function a signature, so an unrelated helper does not refuse a
+-- program that the type-driven layout reads. Otherwise the declarations themselves
+-- determine the result types. The value relations are the same in both cases: a
+-- source name only selects a layout.
+private def layout (p : Sierra) : Option Layout :=
+  (legacyLayout p).filter (fun l => p.funcs.all fun f => (signature p l f).isSome) <|> genericLayout p
 
 /-- The observable postcondition for a declared signature, never an input domain.
 A program with a call cycle or several allocation sites uses the book of

@@ -4,6 +4,8 @@ Measured on 2026-12-22 at commit f6a51feb of the integration branch, after it
 merged the ownership, typing, operation and target branches. `make conform` and
 `make assurance-coverage` passed with this checker. **The complete `make check`
 has not yet passed on the merged branch**, so read these counts as provisional.
+A later change to the choice of result layout (`AutomaticOutcome.layout`) changed the
+checker, and the coverage report has not been regenerated since.
 Later commits that change the checker, the compiler or the corpus make this page
 stale. The gate fails in every view below. The release criterion is the default
 view, which assumes nothing.
