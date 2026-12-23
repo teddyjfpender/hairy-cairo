@@ -208,6 +208,9 @@ checker/HairyCairoChecker/Matching Accepted Blocks ControlsCompiled Operations P
 checker/HairyCairoChecker/LirSierra Blocks Builtins Data Format Motion Numeric Placement Ranges Replay Signature System
 # Improve/Read gives Sierra names their meaning. Improve/Build proposes graphs and is not trusted.
 checker/HairyCairoChecker/Improve Build Read Run Verdict
+# Optimization chains the checkers of the rewrites and hands the end points to Improve/Verdict. Its
+# tables name the checker of each rule, and check_improves ties a comparison of gas to Improve.improves.
+checker/HairyCairoChecker Optimization
 checker/HairyCairoChecker/Opt Canon Casm Concrete Constants Convolution Exec MulBodies O1 O2 Power Rewrite Schedule
 checker/HairyCairoChecker/Opt SierraBranches SierraHash SierraInline SierraNarrow SierraShare SierraTail SierraTraces SierraWidths
 checker/HairyCairoChecker/Opt Sim So Superopt Traces Unroll ZeroRange

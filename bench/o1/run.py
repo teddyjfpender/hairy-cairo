@@ -6,7 +6,7 @@ Environment (the upstream binaries default to `make runners` output):
   O1_RUN        o1-run built from bench/o1/runner (cairo-lang =2.22.0)
   O1_RUN_FORK   o1-run-fork built from bench/o1/runner/fork (starknet-innovation/cairo)
   HC_OPT        the hc-opt executable (cabal list-bin hc-opt:exe:hc-opt in hs/)
-  HC_ORACLE     hc-oracle (rs/target/release), passed to hc-opt --lower-with in the metered arm
+  HC_ORACLE     hc-oracle (rs/target/release), which lowers the output of the metered arm
                 so an output upstream does not lower is refused rather than scored (`hc-oracle
                 casm` computes gas metadata, so it cannot lower the unmetered arm; there o1-run
                 lowers every output and the run fails if upstream rejects it)
@@ -29,6 +29,9 @@ from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
 REPO = HERE.parent.parent
+sys.path.insert(0, str(REPO / "tools"))
+from _optimizer import sierra_rules  # noqa: E402
+
 RUNNERS = REPO / "build/runners/release"
 O1_RUN = os.environ.get("O1_RUN", str(RUNNERS / "o1-run"))
 O1_RUN_FORK = os.environ.get("O1_RUN_FORK", str(RUNNERS / "o1-run-fork"))
@@ -53,12 +56,12 @@ WORKLOADS = {
     "poseidon_chain": (64, [0, 1, 2, 7], ["poseidon_chain_expert"]),
 }
 
-# hc-opt variants: label -> arguments.
+# label -> whether to use the rule range, and how the rule loop enters a loop.
 VARIANTS = {
-    "o1_loop": ["--range", "off", "--loop", "stores"],
-    "o1_range": ["--range", "on", "--loop", "off"],
-    "o1": ["--range", "on", "--loop", "stores"],
-    "o1_peel": ["--range", "on", "--loop", "peel"],
+    "o1_loop": (False, "stores"),
+    "o1_range": (True, None),
+    "o1": (True, "stores"),
+    "o1_peel": (True, "peel"),
 }
 GAS = 10**12
 METRICS = ("steps", "range_check", "memory_holes", "bytecode_len")
@@ -128,16 +131,10 @@ def main():
         reports = {}
         for label, args in VARIANTS.items():
             out = WORK / f"{name}.{label}.sierra.json"
-            cert = WORK / f"{name}.{label}.cert.json"
-            report = json.loads(run([opt, base, "-o", out, "--cert", cert, *args], json_out=False).strip().splitlines()[-1])
-            certificate = json.loads(cert.read_text())
-            report["certificate"] = {
-                "format": certificate["format"],
-                "status": certificate["status"],
-                "gas_relation": certificate["gas_relation"]["relation"],
-                "obligations": sorted({o["rule"] for o in certificate["obligations"]}),
-            }
-            report["command"] = show([opt, base, "-o", out, "--cert", cert, *args])
+            report = sierra_rules(opt, base, out, *args)
+            report["status"] = "UNCHECKED"
+            report["obligations"] = sorted({o["rule"] for o in report["obligations"]})
+            report["command"] = " && ".join(map(show, report.pop("commands")))
             reports[label] = report
             arms[label] = run([O1_RUN, "run", out, "--arg", n, "--label", f"hc-opt {label} + cairo-lang 2.22.0"])
         expected = arms["upstream"]
@@ -163,12 +160,10 @@ def main():
         metered = {"upstream": shape(gas_ref) | {"gas_consumed": gas_ref["gas_consumed"], "command": gas_ref["command"]}}
         for label, args in (("o1", VARIANTS["o1"]), ("o1_peel", VARIANTS["o1_peel"])):
             out = WORK / f"{name}.gas.{label}.sierra.json"
-            cert = WORK / f"{name}.gas.{label}.cert.json"
-            run([opt, gas_src, "-o", out, "--cert", cert, *args, "--allow-metered", "--lower-with", HC_ORACLE], json_out=False)
+            relation = sierra_rules(opt, gas_src, out, *args, "--allow-metered", HC_ORACLE)["gas_relation"]
             res = run([O1_RUN, "run", out, "--arg", n, "--available-gas", GAS])
             if (res["status"], res["values"]) != (gas_ref["status"], gas_ref["values"]):
                 raise RuntimeError(f"{name}/metered {label}: {res['status']} {res['values']} != {gas_ref['values']}")
-            relation = json.loads(cert.read_text())["gas_relation"]["relation"]
             metered[label] = shape(res) | {
                 "gas_consumed": res["gas_consumed"],
                 "certificate_gas_relation": relation,

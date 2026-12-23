@@ -1,11 +1,11 @@
 # Checked algebraic search
 
-The unmetered `hc-power` stage tries equivalent arithmetic graphs. The Rust optimizer keeps its existing stage order and verifier invocation. To request explicit, byte-bound replay directly, use the same independently selected target for both tools.
+The rule `power` tries equivalent arithmetic graphs for unmetered code. `hc optimize --rules power --ir original.ir` runs it on given CASM. The checker can replay a witness that binds the bytes. Use the same independently selected target for both tools.
 
 ```sh
-hc-power program.sierra.json original.ir -o optimized.ir --cert proof.json \
-  --checker hc-check --target-cairo 2.22.0
-hc-check casm-power program.sierra.json original.ir optimized.ir proof.json \
+hc optimize program.sierra.json --sierra --ir original.ir --no-gas --rules power \
+  --target-cairo 2.22.0 --require-rewrite -o bundle
+hc-check casm-power program.sierra.json original.ir bundle/power.ir.json bundle/power.cert.json \
   --target-cairo 2.22.0
 ```
 
@@ -17,11 +17,11 @@ A region consists of fresh AP pushes over felt252 with known previous cells. The
 
 The producer normalizes sparse polynomials, tries distributed and three deterministic Horner orders with commutative common subexpressions, and scores the emitted instruction graph. Powering also tries grouping the two endpoint terms of D² + 2D, sharing the diagonal sum across symmetric positions. For i ≠ j this term is Dᵢⱼ(2+Dᵢᵢ+Dⱼⱼ). For i = j it is Dᵢᵢ(2+Dᵢᵢ). The implicit affine row is zero.
 
-At most six plans including the incumbent are scored per region. Only a strict step reduction without word growth can win. Ties between improvements favor fewer words and then declaration order. The generic search bounds input length at 1,024, degree at four, each row at 256 terms, each expansion at 1,024 products and all live outputs at 1,024 terms. Search uses no measured timings in selection. A checked unchanged power schedule remains valid. If the pass refuses or replay exceeds 30 seconds, exit 3 leaves existing outputs untouched and the driver can keep the incoming program. Unsupported pointer operations, effects, hints and checked integer operations stay outside scalar search. Metered inputs never enter this pass.
+At most six plans including the incumbent are scored per region. Only a strict step reduction without word growth can win. Ties between improvements favor fewer words and then declaration order. The generic search bounds input length at 1,024, degree at four, each row at 256 terms, each expansion at 1,024 products and all live outputs at 1,024 terms. Search uses no measured timings in selection. A checked unchanged power schedule remains valid. If the rule declines or the checker refuses, the engine keeps the incoming program. Unsupported pointer operations, effects, hints and checked integer operations stay outside scalar search. Metered inputs never enter this pass.
 
 ## Reproduction
 
-Run `python3 -I tools/check_algebra.py` with hc-hs, hc-opt, hc-o2, hc-power, hc-check and o2-run available. Set STOCK_POWER to hc-power from 2061690 to add the prior powered implementation. The Makefile runs the differential and rejection suite during conformance. The script compiles native source separately under each profile and uses the same VM runner for both. Each JSONL result records resources in order of input, incumbent and selected output. With no stock executable the loop comparison repeats the input in the second column and marks stock unavailable.
+Run `python3 -I tools/check_algebra.py` with hc, hc-hs, hc-opt, hc-check and o2-run available. Set STOCK_POWER to hc-power from 2061690 to add the prior powered implementation. The Makefile runs the differential and rejection suite during conformance. The script compiles native source separately under each profile and uses the same VM runner for both. Each JSONL result records resources in order of input, incumbent and selected output. With no stock executable the loop comparison repeats the input in the second column and marks stock unavailable.
 
 | Case | Input steps | Incumbent | Selected | Words before → after search |
 |---|---:|---:|---:|---:|

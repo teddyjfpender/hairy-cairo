@@ -15,7 +15,7 @@ use hc_sierra::{
 };
 use serde_json::{Value, json};
 
-use super::improve::Keep;
+use super::keep::Keep;
 
 pub(super) type Costs = BTreeMap<usize, i64>;
 pub(super) type Product = (Value, Costs, Value);

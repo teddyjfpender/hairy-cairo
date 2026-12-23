@@ -21,7 +21,7 @@ The metadata fixes what the gas libfuncs *mean* (`meaning p md`), so only the ve
 it: a certificate that names one (`inputs.meta`) is rejected (review 3 finding 2: the
 certificate chose its own semantics). Every v1 verdict names the metadata file it used.
 * `hc-check casm-o2 <upstream.casm.json> <o2.casm.json> <certificate.json>`: an
-  `hc-cert/casm-o2/v0` certificate (`hc-o2`) for the O2 rewrite of upstream's CASM
+  `hc-cert/casm-o2/v0` certificate (rule `o2`) for the O2 rewrite of upstream's CASM
   (`HairyCairoChecker/Opt/O2.lean`). In the certificate form above, its `inputs.casm` and
   `inputs.optimised` are read relative to the certificate.
 * `hc-check plan-product <sierra> <old>` locates a narrow multiplication and its verifier.
@@ -37,7 +37,7 @@ certificate chose its own semantics). Every v1 verdict names the metadata file i
   unmetered loop rewrites and exact stack compaction, including hints.
   The metered format permits only stack compaction on gas-marked CASM.
 * `hc-check casm-so <old.casm.json> <so.casm.json> <certificate.json>`: an
-  `hc-cert/casm-superopt/v0` certificate (`hc-superopt`) for a superoptimiser rewrite of CASM
+  `hc-cert/casm-superopt/v0` certificate (rules `superopt`, `compact`) for a superoptimiser rewrite of CASM
   another pass produced (`HairyCairoChecker/Opt/So.lean`).
 * `hc-check cyclic-convolution [--full] TARGET N ARTIFACT CERT` checks a benchmark NTT.
 * `hc-check type-sizes <program.sierra.json>`: the checker's size of every sized type, as a JSON
@@ -993,7 +993,8 @@ private def checkRewrite (old new cert : String) (check : Json → Json → Json
   | .ok summary => IO.println s!"{cert}: {summary}"; return 0
   | .error reason => IO.eprintln s!"{cert}: rejected: {reason}"; return 1
 
--- The new program never costs more than the old one, by `Improve.improves_sound`. The verdict is
+-- The new program never costs more than the old one, up to the point where the old one runs out of
+-- gas, by `Improve.improves_sound`. The verdict is
 -- about the meaning of Sierra on values, not about the CASM that the class compiler emits.
 private def checkImproves (old new costs costs' : String) : IO UInt32 := do
   let (ob, oj) ← captureJson old
@@ -1011,6 +1012,36 @@ private def checkImproves (old new costs costs' : String) : IO UInt32 := do
       {r.sites} replaced calls, {r.swaps} replaced functions)"
     return 0
   | .error reason => IO.eprintln s!"{new}: rejected: {reason}"; return 1
+
+-- One certificate for all the rewrites of `hc optimize`. The files are in the folder of the
+-- certificate. The prices are the verifier's input.
+private def checkOptimization (cert : String) (costs : Option (String × String)) : IO UInt32 := do
+  let dir := (System.FilePath.mk cert).parent.getD "."
+  let j ← readJson cert
+  let names := match j.getObjVal? "steps" with
+    | .ok (.arr steps) => steps.toList.flatMap fun s =>
+        ["old", "new", "witness", "sierra"].filterMap fun k => (s.getObjVal? k).toOption
+    | _ => []
+  let ends := ["program", "sierra"].filterMap fun k =>
+    ((j.getObjVal? "source").bind (·.getObjVal? k)).toOption
+  let result := (j.getObjVal? "result").toOption.toList
+  let mut files : List (String × ByteArray) := []
+  for f in names ++ ends ++ result do
+    let .ok name := f.getObjValAs? String "file" | continue
+    if (System.FilePath.mk name).components != [name] then
+      throw (IO.userError s!"{cert}: unexpected path {name}")
+    unless files.any (·.1 == name) do
+      files := (name, ← IO.FS.readBinFile (dir / name)) :: files
+  let prices ← costs.mapM fun (a, b) => return (← readJson a, ← readJson b)
+  match Optimization.check (fun name => files.lookup name) j prices with
+  | .ok ⟨steps, improved⟩ =>
+    let gas := match improved with
+      | none => ""
+      | some r => s!", never costs more in value-level Sierra ({r.nodes} pairs of statements, \
+          {r.sites} replaced calls, {r.swaps} replaced functions)"
+    IO.println s!"{cert}: accepted: optimization, {steps} steps{gas}"
+    return 0
+  | .error reason => IO.eprintln s!"{cert}: rejected: {reason}"; return 1
 
 -- Test data only: the value-level reference machine on u128 arguments.
 private def runValues (sierra index : String) (args : List String) : IO UInt32 := do
@@ -1116,6 +1147,7 @@ def main (args : List String) : IO UInt32 := do
         | hc-check sierra-hash <source> <candidate> <cert> \
         | hc-check sierra-traces <source> <candidate> <cert> \
         | hc-check sierra-values <sierra> <function index> <word>... \
+        | hc-check optimization <cert> [--costs <source-costs> <result-costs>] \
         | hc-check sierra-improves <source> <candidate> <costs> <candidate-costs> \
         | hc-check sierra-casm-funded <sierra> <casm> <cert> [--lir <lir> <lir-cert>] --meta <m> --costs <c> --json \
         | hc-check sierra-casm-safe <sierra> <casm> <cert> [--lir <lir> <lir-cert>] --meta <m> --costs <c> --json \
@@ -1204,6 +1236,8 @@ def main (args : List String) : IO UInt32 := do
     | ["sierra-hash", old, new, cert] => checkRewrite old new cert Opt.SierraHash.check
     | ["sierra-traces", old, new, cert] => checkRewrite old new cert Opt.SierraTraces.check
     | "sierra-values" :: sierra :: index :: args => runValues sierra index args
+    | ["optimization", cert] => checkOptimization cert none
+    | ["optimization", cert, "--costs", old, new] => checkOptimization cert (some (old, new))
     | ["sierra-improves", old, new, costs, costs'] => checkImproves old new costs costs'
     | ["casm-o2", old, new, cert] =>
       match ← checkCasmO2 old new cert with

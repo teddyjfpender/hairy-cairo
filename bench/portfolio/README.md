@@ -22,12 +22,6 @@ From the repository root after setup, with a fresh output directory per run, use
 make hs rs lean runners
 export HC_HS=$(cd hs && cabal list-bin --offline hc-hs)
 export HC_OPT=$(cd hs && cabal list-bin --offline hc-opt:exe:hc-opt)
-export HC_O2=$(cd hs && cabal list-bin --offline hc-o2)
-export HC_POWER=$(cd hs && cabal list-bin --offline hc-power)
-export HC_FOLD=$(cd hs && cabal list-bin --offline hc-fold)
-export HC_PRODUCT=$(cd hs && cabal list-bin --offline hc-product)
-export HC_SUPEROPT=$(cd hs && cabal list-bin --offline hc-superopt)
-export HC_UNROLL=$(cd hs && cabal list-bin --offline hc-unroll)
 export HC_CHECK="$PWD/checker/.lake/build/bin/hc-check"
 for case in fib felt_loop; do
   python3 -I bench/portfolio/search.py bench/o1/workloads/$case.cairo \

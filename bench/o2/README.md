@@ -22,9 +22,9 @@ only that step. The seven-workload results below predate the gate. See the
 ```
 bench/o1/workloads/W.cairo
   -> o1-run sierra                    (upstream 2.22.0)            W.sierra.json
-  -> hc-opt --no-gas --range on --loop stores  (O1, UNCHECKED)              W.o1.sierra.json
+  -> hc-opt make range, then loop     (O1, UNCHECKED)              W.o1.sierra.json
   -> o2-run casm                      (upstream Sierra->CASM)      W.o1.casm.json   (o2-casm/v0)
-  -> hc-o2 --checker hc-check --sierra W.o1.sierra.json [--no-…] --cert C  (O2)   W.o2.casm.json + C (casm-o2/v0)
+  -> hc-opt make o2, then hc-check    (O2)                         W.o2.casm.json + C (casm-o2/v0)
   -> o2-run run W.o1.sierra.json --casm W.o2.casm.json --arg n
 ```
 
@@ -65,7 +65,7 @@ The `o2-casm/v0` JSON document contains these fields.
 ```
 cd bench/o1/runner && CARGO_TARGET_DIR=<t> cargo build --release --offline      # o1-run
 cd bench/o2/runner && CARGO_TARGET_DIR=<t> cargo build --release --offline      # o2-run
-cd hs && cabal build --offline hc-opt:exe:hc-opt hc-opt:exe:hc-o2 hc-cli:exe:hc-hs
+cd hs && cabal build --offline hc-opt:exe:hc-opt hc-cli:exe:hc-hs
 make lean                                                                       # hc-check
 python3 -I bench/o2/run.py        # writes bench/o2/results.json and prints the tables
 ```

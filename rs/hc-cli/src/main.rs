@@ -4,11 +4,11 @@
 //! uses for differential testing. `compile` exits 3 when the program lies outside the supported
 //! subset (conformance reports it as UNSUPPORTED, not as a failure), 1 on any other error.
 
-mod bundle;
 mod checked;
 mod closed;
 mod compare;
 mod derive;
+mod engine;
 mod lir;
 mod output;
 mod project;
@@ -99,9 +99,7 @@ enum Command {
         #[command(flatten)]
         options: Backend,
     },
-    /// Remove redundant Sierra jumps, with a new cost schedule and explicit replay.
-    OptimizeSierra(bundle::traces::Options),
-    /// Build off-chain CASM with replayable evidence for every rewrite.
+    /// Optimize a contract (Sierra) or an off-chain program (CASM), with evidence for each rewrite.
     Optimize {
         /// Cairo file, project, or versioned Sierra JSON with --sierra.
         source: PathBuf,
@@ -109,7 +107,7 @@ enum Command {
         #[arg(short = 'o')]
         out: PathBuf,
         #[command(flatten)]
-        options: bundle::Options,
+        options: engine::Options,
     },
     /// Check an optimization bundle against an independently supplied source.
     Verify {
@@ -119,7 +117,7 @@ enum Command {
         #[arg(long)]
         against: PathBuf,
         #[command(flatten)]
-        options: bundle::Options,
+        options: engine::Options,
     },
     /// Assemble structured CASM into bytecode and rendered hints. This does not verify optimizations.
     AssembleIr {
@@ -578,10 +576,9 @@ fn run(command: Command) -> Result<(), Failure> {
         Command::CompileCairo { source, out, frontend, source_options, options } => {
             compile_cairo(&source, &out, frontend, &source_options, &options)?;
         }
-        Command::OptimizeSierra(options) => bundle::traces::run(&options)?,
-        Command::Optimize { source, out, options } => bundle::run(&source, &out, &options, false)?,
+        Command::Optimize { source, out, options } => engine::run(&source, &out, &options, false)?,
         Command::Verify { bundle, against, options } => {
-            bundle::run(&against, &bundle, &options, true)?;
+            engine::run(&against, &bundle, &options, true)?;
         }
         Command::AssembleIr { path, out } => {
             let bytes =

@@ -2,7 +2,7 @@
 
 Status: proposed addendum to [07-optimiser](07-optimiser.md) and
 [07-optimiser.addendum](07-optimiser.addendum.md), written on branch `o2/casm` for the O2 pilot
-(`bench/o2/`, `hs/hc-opt` executable `hc-o2`). It implements part of A.5 (global ap/fp
+(`bench/o2/`, the rule `o2` of `hs/hc-opt`). It implements part of A.5 (global ap/fp
 allocation) and A.6 (loops) on **path C** of [ADR 0010](../adr/0010-proof-carrying-casm-off-chain.md):
 the output is CASM, not Sierra, and is for off-chain targets only. Certificates:
 [04-certificates.o2-addendum](04-certificates.o2-addendum.md).
@@ -14,13 +14,13 @@ the output is CASM, not Sierra, and is for off-chain targets only. Certificates:
 
 ```
 Cairo --upstream 2.19.6--> Sierra --hc-opt (O1: loop stores, range on)--> Sierra'
-      --upstream 2.19.6 Sierra->CASM (o2-run casm)--> CASM --hc-o2--> CASM'
+      --upstream 2.19.6 Sierra->CASM (o2-run casm)--> CASM --o2--> CASM'
 ```
 
 * O1 (UNCHECKED, `hc-cert/sierra-opt/v0`) turns every self tail call into a backward `jmp` to a
   header in the same function and removes range checks its facts prove redundant.
 * Upstream lowers Sierra' unchanged. That CASM is the input of O2.
-* `hc-o2` runs three program-level steps around the loop rewrite, in this order: O2-RANGE on entry
+* `o2` runs three program-level steps around the loop rewrite, in this order: O2-RANGE on entry
   functions, O2-INLINE on calls inside loop regions, then the loop rewrite (O2.3), then
   O2-DEADRET between rewritten functions (O2.3b). Every function none of them touches is copied
   word for word, with only relative jump and call offsets recomputed.
@@ -224,7 +224,7 @@ the callee's return cells (checked). Obligation OBL-O2-RANGE.
 **Opt-in (review 4, finding 4).** Nothing in the CASM enforces the assumption: `main(n: u32)` run
 with the raw felt `n = P - 1` returns `success [0]` in 24 steps upstream, while the rewritten code
 never finished (20 s and 60 s timeouts; one run reached 21 GB). O2-RANGE is therefore off by
-default and enabled with `hc-o2 --range` (`--no-range` is kept as a no-op); bench/o2 reports it as
+default and enabled with the variant `range` of the rule; bench/o2 reports it as
 the separate `o2_range` arm, never in the headline. Whether Starknet entry-point Serde
 deserialisation guarantees the declared type for contract entry points is NEEDS-VERIFICATION.
 Upstream's own code assumes this of every typed value (a `u32` add checks the sum, not the

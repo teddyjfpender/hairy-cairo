@@ -9,7 +9,7 @@ use anyhow::{Context, Result, ensure};
 use hc_core::{CairoTarget, sha256_hex};
 use serde_json::{Value, json};
 
-use crate::bundle::store::Store;
+use crate::engine::store::Store;
 use crate::{Backend, ClaimsArg, Failure, Frontend, SourceOptions, canonical, checked, lir, tool};
 
 const SIERRA: &str = "program.sierra.json";

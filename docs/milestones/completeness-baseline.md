@@ -222,9 +222,7 @@ python3 -I tools/check_budgets.py "$runner" "$out/native.json" "$out/native-prog
   --floor bench/portfolio/results/transitions.json --out "$out/transitions.json"
 run_optimized_checks() {
   python3 -I tools/check_optimized.py "$hc" "$oracle" "$hs" "$checker" "$runner" \
-    "$(hc_haskell_binary hc-opt:exe:hc-opt)" "$(hc_haskell_binary hc-o2)" "$(hc_haskell_binary hc-power)" \
-    "$(hc_haskell_binary hc-unroll)" "$(hc_haskell_binary hc-fold)" "$(hc_haskell_binary hc-product)" \
-    "$(hc_haskell_binary hc-superopt)" "$@"
+    "$(hc_haskell_binary hc-opt:exe:hc-opt)" "$@"
 }
 run_optimized_checks --report "$out/optimized.json"
 python3 -I tools/check_readiness.py --work "$out" --write --require complete

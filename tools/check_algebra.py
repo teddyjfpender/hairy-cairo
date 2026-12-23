@@ -6,13 +6,18 @@ import os
 from pathlib import Path
 from random import Random
 import subprocess
+import sys
 import tempfile
 import time
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+from _optimizer import empty_verdict, propose, rewrite  # noqa: E402
 
 ROOT = Path(__file__).resolve().parents[1]
 P = 2**251 + 17 * 2**192 + 1
 CHECK = os.getenv("HC_CHECK", "hc-check")
-OPT = os.getenv("HC_POWER", "hc-power")
+HC = os.getenv("HC", "hc")
+OPT = os.getenv("HC_OPT", "hc-opt")
 VM = os.getenv("O2_RUN", "o2-run")
 STOCK = os.getenv("STOCK_POWER")
 # The release profile comes first. A proof for one name must be rejected for the other.
@@ -104,21 +109,21 @@ def evaluate(tmp, name, target):
     compile_start = time.perf_counter()
     run(hs, "compile-cairo", source, "-o", base, "--frontend", "native", "--no-gas", *flags)
     if loop:
-        run(os.getenv("HC_OPT", "hc-opt"), base, "-o", s, "--cert", path / "o1", "--loop", "stores", "--range", "off", "--no-gas")
+        assert propose(OPT, "loop", base, s)
     else:
         s.write_bytes(base.read_bytes())
     run(hs, "compile-sierra", s, "-o", path / "casm", "--o2-ir", ir, "--no-gas", *flags)
     if loop:
-        run(os.getenv("HC_O2", "hc-o2"), ir, "-o", old, "--cert", path / "o2", "--sierra", s, "--checker", CHECK)
+        assert rewrite(HC, OPT, CHECK, "o2", s, ir, old, path / "o2", target)
     else:
         old.write_bytes(ir.read_bytes())
     input_ms = round(1000 * (time.perf_counter()-compile_start), 2)
-    cmd = [OPT, s, old, "-o", new, "--cert", proof, "--checker", CHECK]
+    power = (HC, OPT, CHECK, "power", s, old, new, proof, target)
     if name == "incumbent":
         for file in (new, proof):
             file.write_bytes(b"keep")
         start = time.perf_counter()
-        run(*cmd, *flags, expect=3)
+        assert not rewrite(*power)
         refusal_ms = round(1000 * (time.perf_counter()-start), 2)
         assert new.read_bytes() == proof.read_bytes() == b"keep"
         retained = vm(s, old, [11, 12, 13])
@@ -128,17 +133,28 @@ def evaluate(tmp, name, target):
                               words=retained["bytecode_len"])))
         return
     if name == "shared":
-        run(*cmd[:-1], "true", *flags, expect=3)
-        assert not new.exists() and not proof.exists()
+        empty_verdict(HC, OPT, "power", s, old, new, proof, target)
         prev = old.read_bytes()
         old.write_text(json.dumps({**json.loads(prev), "gas": True}))
-        run(*cmd, *flags, expect=3)
+        try:
+            rewrite(*power)
+        except RuntimeError as why:
+            assert "the gas flag of --ir differs" in str(why)
+        else:
+            raise RuntimeError("took metered code for unmetered code")
+        run(OPT, "make", "power", s, old, "--no-gas", expect=3)
         assert not new.exists() and not proof.exists()
         old.write_bytes(prev)
     start = time.perf_counter()
-    run(*cmd, *flags)
+    assert rewrite(*power)
     mid = time.perf_counter()
     files = [s, old, new, proof]
+    raw = json.loads(proof.read_bytes())
+    if raw["format"] != "hc-cert/algebra/v1":
+        # The engine binds only transforms to their inputs. The checker takes the bound form for all.
+        proof.write_text(json.dumps({"format": "hc-cert/algebra/v1", "field": "felt252", "gas": False,
+                                     "target": target, "source": digest(s), "old": digest(old),
+                                     "new": digest(new), "witness": raw}))
     run(CHECK, "casm-power", *files, *flags)
     stop = time.perf_counter()
     plans = json.loads(proof.read_bytes())["witness"]["loops"]

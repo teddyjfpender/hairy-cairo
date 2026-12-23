@@ -46,7 +46,8 @@ def improves (x : Pair) : Except String Summary := do
       | none => ""
     throw s!"OBL-IMPROVE: the checker rejects the graph{site}"
 
-/-- **An accepted program never costs more.** For each meaning `o` of the operations that the
+/-- **An accepted program never costs more, up to where the old program runs out of gas.** Beyond
+that point the new program may run on and use more. For each meaning `o` of the operations that the
 verifier does not interpret, each price `π` of the builtins and each set `D` of inputs: every run
 of the new program has a run of the old one with the same requests, replies, ending and data and
 no more gas left at any point, up to where the old one lacks gas (`Cheaper`), and each successful

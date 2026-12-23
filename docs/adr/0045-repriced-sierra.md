@@ -2,13 +2,16 @@
 
 Accepted for experimental use.
 
+The driver, bundle format and command names are now those of [ADR 0056](0056-one-optimizer.md).
+
 ## Decision
 
-`hc optimize-sierra INPUT --reprice-gas --entry-costs PRICES -o DIR`
-accepts a change in Sierra and its withdrawal thresholds. Repeating the
-same command with `--verify` reconstructs the bundle and checks the file
-inventory. `--require-rewrite` refuses unchanged programs. These options
-are separate from `hc optimize --preserve-gas`.
+`hc optimize INPUT --contract --entry-costs PRICES -o DIR` accepts a
+change in Sierra and its withdrawal thresholds. `hc verify DIR --against
+INPUT --contract --entry-costs PRICES` checks the bundle and the file
+inventory. `--require-rewrite` refuses unchanged programs. This mode is
+separate from `--preserve-gas`. `--rules` selects the transformations below
+by name. [ADR 0056](0056-one-optimizer.md) has the later design.
 
 The input is typed Sierra with ordered function entries and no statement
 debug metadata. Refuse gas balance observations, unsupported gas
@@ -19,12 +22,12 @@ address, function debug name, test input or output.
 
 | Optional transformation | Evidence used by the independent checker |
 | --- | --- |
-| `--specialize-products` | Match every operation and edge of the 111-row two-limb product, recompute limb and alias facts at calls, generate the exact selected helper, check fresh IDs and all uses. |
-| `--reuse-addresses` | Check an identical pair of inputs to a Pedersen hash and storage base conversion, the intervening flow of the saved address, passthrough cursors and every earlier exit. |
-| `--share-stores` | Check all copies from a typed duplication, the exact identity stores, the division operand and every surviving label before reusing a stored divisor. |
-| `--tail-loops` | Check an unmodified invariant tuple, each argument store, the self call and direct return. Rebuild the prologue and the edge to the original withdrawal. |
-| `--inline` | Reconstruct a single-use straight-line callee, its fresh variables and permitted argument stores. |
-| `--inline-branches` | Reconstruct a single-use callee with branches, its relocated control flow, return bindings and AP tracking. |
+| `narrow` | Match every operation and edge of the 111-row two-limb product, recompute limb and alias facts at calls, generate the exact selected helper, check fresh IDs and all uses. |
+| `hash` | Check an identical pair of inputs to a Pedersen hash and storage base conversion, the intervening flow of the saved address, passthrough cursors and every earlier exit. |
+| `share` | Check all copies from a typed duplication, the exact identity stores, the division operand and every surviving label before reusing a stored divisor. |
+| `tail` | Check an unmodified invariant tuple, each argument store, the self call and direct return. Rebuild the prologue and the edge to the original withdrawal. |
+| `inline` | Reconstruct a single-use straight-line callee, its fresh variables and permitted argument stores. |
+| `branches` | Reconstruct a single-use callee with branches, its relocated control flow, return bindings and AP tracking. |
 
 Finally, trace ordering can move blocks to turn a jump into fallthrough.
 The checker accounts for all original statements and branch targets.

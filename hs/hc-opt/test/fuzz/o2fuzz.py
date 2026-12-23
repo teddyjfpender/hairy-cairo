@@ -1,4 +1,4 @@
-"""Differential fuzzer for O1 (hc-opt) and O2 (hc-o2) over generated loop shapes.
+"""Differential fuzzer for the rules range, loop (O1) and o2 (O2) of hc-opt over generated loop shapes.
 
 Each seed generates a small Cairo program (`gen`): a `main(n)` with a loop (`while i != n`, a
 count-down, or `loop { if .. { break; } }`), several felt252 accumulators updated in sequence (so
@@ -10,9 +10,9 @@ helpers with loops of their own, so loops nest through calls).
 Per program, with upstream cairo-lang 2.19.6 (the bench/o1 and bench/o2 runners):
 
     o1-run sierra  -> base Sierra
-    hc-opt --range on --loop stores  -> O1 Sierra         (refused: exit 3, recorded)
+    range, then loop -> O1 Sierra                         (declined: recorded)
     o2-run casm    -> base CASM, O1 CASM                  (upstream rejecting O1 Sierra: O1 BUG)
-    hc-o2          -> O2 CASM + casm-o2 certificate       (refused: exit 3, recorded)
+    o2             -> O2 CASM + casm-o2 witness           (declined: recorded)
     hc-check casm-o2, hc-check o1-loop (the Lean checker) (accept / reject)
     for every n: upstream on base Sierra, upstream on O1 Sierra, upstream's VM on O2 CASM;
                  status and values must be equal         (else MISCOMPILE)
@@ -28,7 +28,7 @@ bench/o2/README.md):
 
 `--emit-corpus` writes, per seed whose O1 Sierra lowers, the replay case `hc-opt-test` runs in
 `make check` (no Rust runner needed): program.cairo, base.casm.json, o1.casm.json and
-expected.json (upstream's status and values per n). Environment: O1_RUN, O2_RUN, HC_OPT, HC_O2,
+expected.json (upstream's status and values per n). Environment: O1_RUN, O2_RUN, HC_OPT,
 HC_CHECK, UPSTREAM_CORELIB (defaults as in bench/o2/run.py, runners under O2FUZZ_TARGET).
 """
 
@@ -46,10 +46,13 @@ from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
 REPO = HERE.parents[3]
+sys.path.insert(0, str(REPO / "tools"))
+from _optimizer import Declined, casm_loops, sierra_rules  # noqa: E402
+
 TARGET = os.environ.get("O2FUZZ_TARGET", "")
-# Extra hc-o2 flags, e.g. O2FUZZ_O2_FLAGS="--no-inline --no-range --no-dead-ret" (bench/o2's
+# A variant of the rule o2, e.g. O2FUZZ_O2_VARIANT="no-inline,no-dead-ret" (bench/o2's
 # o2_checked: the rewrites hc-check casm-o2 has a rule for).
-O2_FLAGS = os.environ.get("O2FUZZ_O2_FLAGS", "").split()
+O2_VARIANT = os.environ.get("O2FUZZ_O2_VARIANT", "")
 UPSTREAM_CORELIB = os.environ.get(
     "UPSTREAM_CORELIB", str(Path.home() / ".cache/hairy-cairo/cairo-2.19.6/corelib/src"))
 DEFAULT_NS = [0, 1, 2, 3, 5, 8, 13, 40]
@@ -220,15 +223,16 @@ def run_seed(seed: int, work: Path, tools: dict, ns: list[int]) -> dict:
         rec["class"] = "gen-invalid"
         rec["detail"] = p.stderr.strip()[-400:]
         return rec
-    p = sh([tools["hc_opt"], base, "-o", o1, "--cert", d / "o1.cert.json", "--range", "on", "--loop", "stores"])
-    if p.returncode == 3:
+    try:
+        report = sierra_rules(tools["hc_opt"], base, o1, True, "stores")
+    except Declined:
         rec["class"] = "o1-refused"
         return rec
-    if p.returncode:
+    except RuntimeError as why:
         rec["class"] = "O1-CRASH"
-        rec["detail"] = p.stderr.strip()[-400:]
+        rec["detail"] = str(why)[-400:]
         return rec
-    rec["o1_report"] = json.loads(p.stdout) if p.stdout.strip() else None
+    rec["o1_report"] = {k: report[k] for k in ("gas_relation", "loops", "ranges")}
     p = sh([tools["o2_run"], "casm", base, "-o", d / "base.casm.json"])
     if p.returncode:
         rec["class"] = "upstream-casm-failed"
@@ -245,16 +249,17 @@ def run_seed(seed: int, work: Path, tools: dict, ns: list[int]) -> dict:
     o1r = {n: outcome(sh([tools["o1_run"], "run", o1, "--arg", n])) for n in ns}
     rec["expected"] = {str(n): up[n] for n in ns}
     bad_o1 = [n for n in ns if not same(up[n], o1r[n])]
-    p = sh([tools["hc_o2"], d / "o1.casm.json", "-o", o2, "--cert", d / "o2.cert.json", "--sierra", o1, "--unchecked", *O2_FLAGS])
     o2_applied = False
     bad_o2: list[int] = []
-    if p.returncode == 3:
+    loops = None
+    try:
+        loops = casm_loops(tools["hc_opt"], o1, d / "o1.casm.json", o2, d / "o2.cert.json", O2_VARIANT)["loops"]
+    except Declined:
         rec["o2"] = "refused"
-    elif p.returncode:
+    except RuntimeError as why:
         rec["o2"] = "crash"
-        rec["detail"] = p.stderr.strip()[-400:]
-    else:
-        loops = json.loads(p.stdout)["loops"]
+        rec["detail"] = str(why)[-400:]
+    if loops is not None:
         o2_applied = any(l["applied"] for l in loops)
         rec["o2"] = {"applied": [l["function"] for l in loops if l["applied"]],
                      "refused": {l["function"]: l.get("reason") for l in loops if not l["applied"]}}
@@ -298,7 +303,6 @@ def main() -> int:
         "o1_run": tool("O1_RUN", f"{TARGET}/o1-run"),
         "o2_run": tool("O2_RUN", f"{TARGET}/o2-run"),
         "hc_opt": tool("HC_OPT", lambda: cabal_bin("hc-opt:exe:hc-opt")),
-        "hc_o2": tool("HC_O2", lambda: cabal_bin("hc-opt:exe:hc-o2")),
         "hc_check": tool("HC_CHECK", str(REPO / "checker/.lake/build/bin/hc-check")),
     }
     for k, v in tools.items():

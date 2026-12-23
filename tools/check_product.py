@@ -9,7 +9,11 @@ import json
 from pathlib import Path
 import random
 import subprocess
+import sys
 import tempfile
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+from _optimizer import rewrite  # noqa: E402
 
 ROOT = Path(__file__).resolve().parents[1]
 R = 2**128
@@ -123,15 +127,15 @@ def exercise(args, folder, name, expr, arity, samples):
     s, a, b, cert = [folder / k for k in ("sierra", "old", "new", "cert")]
     run(args.oracle, "compile", src, "--no-gas", "-o", s)
     run(args.vm, "casm", s, "-o", a)
-    action = [args.product, s, a, "-o", b, "--cert", cert, "--checker", args.check]
+    action = (args.hc, args.opt, args.check, "product", s, a, b, cert)
     stats = Counter()
     if not samples:
         b.write_text("keep")
-        run(*action, code=3)
+        require(not rewrite(*action), "accepted an unsupported product")
         require(b.read_text() == "keep" and not cert.exists(), "declined rewrite published output")
         stats["refused"] += 1
         return stats
-    run(*action)
+    require(rewrite(*action), f"no product rewrite in {name}")
     verdict = run(args.check, "casm-product", s, a, b, cert)
     require(b"accepted: casm-product," in verdict, "missing verifier decision")
     if name in ("left", "dict"):
@@ -159,7 +163,7 @@ def exercise(args, folder, name, expr, arity, samples):
 
 def main():
     ap = argparse.ArgumentParser(description=__doc__)
-    for key in ("oracle", "vm", "check", "product"):
+    for key in ("hc", "oracle", "vm", "check", "opt"):
         ap.add_argument(key, type=Path)
     args = ap.parse_args()
     rng = random.Random(21906)

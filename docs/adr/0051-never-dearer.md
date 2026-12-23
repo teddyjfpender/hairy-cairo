@@ -11,8 +11,8 @@ calls would hide such paths.
 
 ## Decision
 
-`hc optimize-sierra --never-dearer` accepts a site only if `hc-check sierra-improves` shows that the
-new program never costs more on any path. [Chapter 25](../spec/25-improvement.md) states the
+`hc optimize --contract` accepts a site only if `hc-check sierra-improves` shows that the
+new program never costs more on any path, up to the point where the old one runs out of gas. [Chapter 25](../spec/25-improvement.md) states the
 claim, its premise and its limits. One checker covers narrow products, both kinds of inlining and
 the removal of jumps. It compares whole programs, so a rewrite needs no certificate of its own.
 
@@ -25,6 +25,11 @@ The option is off by default. It conflicts with the rewrites that the checker ca
 - A comparison of CASM. Both layouts and all addresses change, and the claim is about Sierra.
 
 ## Consequences
+
+The claim stops where the old program runs out of gas. The new one can go on from there, reach other
+requests and use more gas, also in a call that fails in the end. That exception is part of the
+definition (`Upto.lacked`, `Upto.starved`) and was measured in [chapter 25](../spec/25-improvement.md).
+Whoever turns the option on accepts it.
 
 Some savings are lost, since a site is refused even if the dearer path is never taken in practice.
 The search runs the checker several times. A new kind of rewrite needs a move in the graph or a

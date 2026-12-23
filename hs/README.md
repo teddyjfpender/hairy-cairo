@@ -53,9 +53,9 @@ memory, builtins and external effects.
 ## Optimize
 
 The [off-chain example](../README.md#build-and-verify-optimized-code) runs
-`hc-opt`, `hc-o2`, `hc-power`, `hc-unroll`, `hc-fold`, `hc-product` and
-`hc-superopt` through the Rust driver. It replays each accepted change
-and records the exact inputs and outputs. The optimizers can refuse changes.
+the rules of `hc-opt` through the Rust driver. `hc-opt rules` lists them. The
+driver replays each accepted change and records the exact inputs and
+outputs. A rule can decline a program.
 A checked rewrite and a complete base lowering are separate requirements.
 The [board](../bench/board/BOARD.md) reports accepted changes and actual VM
 resources. For gas-sensitive workloads use the pinned upstream front end

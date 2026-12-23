@@ -16,7 +16,7 @@ import tempfile
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from _common import LEGACY_VERSION, UPSTREAM_VERSION  # noqa: E402
-from _optimizer import cairo_target  # noqa: E402
+from _optimizer import cairo_target, empty_verdict, propose, rewrite, sierra_rules  # noqa: E402
 from check_native import CORPUS, LOOPS, ROOT, casm  # noqa: E402
 from check_strict import test_double  # noqa: E402
 from release_corpus import HISTORICAL, verify as verify_corpus  # noqa: E402
@@ -45,7 +45,7 @@ def reject_changes(hc, env, work, target):
     flags = ["--target-cairo", target, "--no-gas", "--sierra", "--require-complete", "--require-rewrite"]
     args = [hc, "verify", moved, "--against", trusted, *flags]
     standalone = dict(env)
-    for key in ("HC_OPT", "HC_O2", "HC_POWER", "HC_UNROLL", "HC_FOLD", "HC_PRODUCT", "HC_SUPEROPT", "HC_HS", "HC_ORACLE"):
+    for key in ("HC_OPT", "HC_HS", "HC_ORACLE"):
         standalone[key] = "/unavailable/optimizer"
     invoke(*args, env=standalone)
     other = LEGACY_VERSION if target == UPSTREAM_VERSION else UPSTREAM_VERSION
@@ -262,7 +262,7 @@ fn main(n: felt252) -> felt252 { generate(n) }
                 != [7, 13, prime-5, 3, 17]):
             raise ValueError(f"{mode}: missing or incorrect second-order plan")
         replay = [args.hc, "verify", bundle, "--against", src, *flags]
-        offline = dict(setup, HC_FOLD="/disabled/fold")
+        offline = dict(setup, HC_OPT="/disabled/hc-opt")
         if json.loads(invoke(*replay, env=offline)) != built:
             raise ValueError(f"{mode}: replay changed the second-order plan")
         for n in counts:
@@ -299,7 +299,7 @@ def check_merge_bundle(args, work, env):
                 or json.loads((bundle / "fold.cert.json").read_bytes())["kind"] != "merge"):
             raise ValueError(f"{mode} missing complete sort rewrite")
         check = [args.hc, "verify", bundle, "--against", src, *flags]
-        if json.loads(invoke(*check, env=dict(setup, HC_FOLD="/disabled/fold"))) != built:
+        if json.loads(invoke(*check, env=dict(setup, HC_OPT="/disabled/hc-opt"))) != built:
             raise ValueError(f"{mode} changed sort on replay")
         for n in sizes:
             cmd = [args.runner, "run", bundle / "base.sierra.json", "--arg", str(n)]
@@ -329,7 +329,7 @@ def check_ledger_bundle(args, work, env):
         if built["rewrites"] != ["fold"] or (plan["kind"], plan["rate"], plan["fee"]) != ("ledger", 10, 1):
             raise ValueError(f"{mode} missing guarded transfer batch")
         replay = [args.hc, "verify", bundle, "--against", src, *flags]
-        offline = dict(setup, HC_FOLD="/disabled/fold")
+        offline = dict(setup, HC_OPT="/disabled/hc-opt")
         if json.loads(invoke(*replay, env=offline)) != built:
             raise ValueError(f"{mode} changed transfer batch on replay")
         if built["lowering"] != {"base": "complete"}:
@@ -370,7 +370,7 @@ def check_wide_bundle(args, work, env):
         if report["rewrites"] != ["fold"] or report["lowering"] != {"base": "complete"}:
             raise ValueError(f"{mode}: missing complete guarded product sum")
         replay = [args.hc, "verify", bundle, "--against", src, *flags]
-        if json.loads(invoke(*replay, env=dict(setup, HC_FOLD="/disabled/fold"))) != report:
+        if json.loads(invoke(*replay, env=dict(setup, HC_OPT="/disabled/hc-opt"))) != report:
             raise ValueError(f"{mode}: replay changed the product sum")
         for values in samples:
             cmd = [args.runner, "run", bundle / "base.sierra.json",
@@ -391,13 +391,13 @@ def check_superopt(args, work, env):
     base = plain / "base.sierra.json"
     flags = ["--target-cairo", args.target, "--no-gas", "--sierra", "--require-complete", "--require-rewrite"]
     command = [args.hc, "verify", plain, "--against", base, *flags]
-    offline = dict(env, HC_SUPEROPT="/disabled/superopt", HC_ORACLE="/disabled/oracle")
+    offline = dict(env, HC_OPT="/disabled/hc-opt", HC_ORACLE="/disabled/oracle")
     summary = json.loads(invoke(*command, env=offline))
-    if "superopt" not in summary["rewrites"]:
+    if "compact" not in summary["rewrites"]:
         raise ValueError("lost upstream stack reservation compaction")
-    invoke(*command, "--through", "product", env=offline, success=False)
+    invoke(*command, "--rules", "loop,o2", env=offline, success=False)
     source, old = plain / "o1.sierra.json", plain / "o2.ir.json"
-    out, cert = plain / "superopt.ir.json", plain / "superopt.cert.json"
+    out, cert = plain / "compact.ir.json", plain / "compact.cert.json"
     docs = [source, old, out, cert]
     artifact = json.loads(out.read_bytes())
     original = json.loads(old.read_bytes())
@@ -436,23 +436,35 @@ def check_superopt(args, work, env):
     invoke(args.check, "casm-superopt", metered, *docs[1:], success=False)
     sentinel = work / "must survive"
     sentinel.write_text("sentinel")
-    for inp, verifier in ((metered, args.check), (source, "true"), (source, "false")):
-        dest = work / "declined"
-        invoke(args.superopt, inp, old, "-o", dest, "--cert", sentinel, "--checker", verifier,
-               success=False)
-        if dest.exists() or sentinel.read_text() != "sentinel":
-            raise ValueError("declined superoptimizer proposal changed output")
+    dest = work / "declined"
+    empty_verdict(args.hc, args.opt, "compact", source, old, dest, sentinel, args.target)
+    try:
+        matched = rewrite(args.hc, args.opt, args.check, "compact", metered, old, dest, sentinel, args.target)
+    except RuntimeError:
+        matched = False
+    if matched:
+        raise ValueError("matched code with a metered program")
+    if dest.exists() or sentinel.read_text() != "sentinel":
+        raise ValueError("declined superoptimizer proposal changed output")
 
     # A duplicated tail can improve runtime at a substantial size cost.
     # No increase is permitted in the default executable or bundle path.
     loop = work / "native-felt_loop"
     docs = [loop / "o1.sierra.json", loop / "power.ir.json", work / "tail.json", work / "tail.cert"]
-    tail = [args.superopt, *docs[:2], "-o", docs[2], "--cert", docs[3], "--checker", args.check]
-    invoke(*tail, success=False)
-    if docs[2].exists() or docs[3].exists():
-        raise ValueError("default superopt published growing code")
-    invoke(*tail, "--allow-growth")
-    invoke(args.check, "casm-superopt", *docs)
+    if rewrite(args.hc, args.opt, args.check, "superopt", docs[0], docs[1], docs[2], docs[3], args.target):
+        raise ValueError("the engine published growing code")
+    offer = json.loads(invoke(args.opt, "offer", "superopt", *docs[:2]))["sites"][0]
+    for variant in offer["variants"]:
+        sites = {offer["site"]: variant}
+        if propose(args.opt, "superopt", docs[0], docs[2], docs[1], sites) is not None:
+            raise ValueError("superopt offers growing code by default")
+        made = propose(args.opt, "superopt", docs[0], docs[2], docs[1], sites, ("--allow-growth",))
+        docs[3].write_text(json.dumps(made["witness"]))
+        if made["witness"]["functions"] and subprocess.run(
+                [args.check, "casm-superopt", *docs], capture_output=True, timeout=120).returncode == 0:
+            break
+    else:
+        raise ValueError("no accepted loop rewrite")
     for key in ("cut_old", "cut_new"):
         reject(3, lambda d: d["functions"][0].update({key: 0}))
     reject(3, lambda d: d["functions"][0].update(map=[]))
@@ -478,10 +490,10 @@ def check_product_bundle(args, work, env):
     if res["rewrites"] != ["product"] or res["lowering"] != {"base": "complete"}:
         raise ValueError(f"missing checked product: {res}")
     replay = [args.hc, "verify", bundle, "--against", s, *flags]
-    offline = dict(env, HC_PRODUCT="/unavailable/product")
+    offline = dict(env, HC_OPT="/unavailable/hc-opt")
     if json.loads(invoke(*replay, env=offline)) != res:
         raise ValueError("product replay changed the report")
-    invoke(*replay, "--through", "fold", env=offline, success=False)
+    invoke(*replay, "--rules", "fold", env=offline, success=False)
     for x in (0, 1, 2**128 // 10, 2**128 // 10 + 1, 2**128 - 1):
         out = json.loads(invoke(args.runner, "run", s, "--arg", str(x), "--casm", bundle / "output.ir.json"))
         if x * 10 < 2**128:
@@ -497,7 +509,7 @@ def check_product_bundle(args, work, env):
     d["sha256"][cert.name] = sha256(cert.read_bytes()).hexdigest()
     manifest.write_text(json.dumps(d, separators=(",", ":"), sort_keys=True) + "\n")
     invoke(*replay, env=offline, success=False)
-    print("complete product: five boundary cases, missing tool, stage ceiling and changed certificate checked")
+    print("complete product: five boundary cases, missing tool, list of rules and changed certificate checked")
 
 
 def check_portfolio(args, work, env):
@@ -514,7 +526,7 @@ def check_portfolio(args, work, env):
         rows = result["candidates"]
         if [r["stage"] for r in rows] != ["base", "o1", "o2", "power"]:
             raise ValueError(f"{name}: missing candidate or incorrect duplicate handling")
-        for row, stages in zip(rows, [[], ["o1-loop"], ["o1-loop", "o2"], ["o1-loop", "o2", "power"]]):
+        for row, stages in zip(rows, [[], ["loop"], ["loop", "o2"], ["loop", "o2", "power"]]):
             if row["rewrites"] != stages:
                 raise ValueError(f"{name}: incorrect prefix {row['rewrites']}")
             for sample in row["samples"]:
@@ -528,7 +540,7 @@ def check_portfolio(args, work, env):
             raise ValueError(f"{name}: unexpected selection for long inputs")
         chosen = output / result["winner"]
         invoke(args.hc, "verify", chosen, "--against", src, "--target-cairo", args.target,
-               "--no-gas", "--through", "o2", "--require-complete", env=env, success=False)
+               "--no-gas", "--rules", "loop,o2", "--require-complete", env=env, success=False)
         bad = output / "incorrect-result.json"
         invoke(args.runner, "standalone", chosen / "base.sierra.json", "--casm", chosen / "output.ir.json",
                "--arg", "0", "--expected", "1", "-o", bad, success=False)
@@ -569,11 +581,13 @@ fn main(n: felt252) -> felt252 {
     base, o1, before, after, result, proof = [root / n for n in
         ("base", "o1", "base.ir", "o1.ir", "o2.ir", "o2.cert")]
     invoke(args.oracle, "compile", src, "--no-gas", "-o", base)
-    invoke(args.opt, base, "-o", o1, "--no-gas", "--range", "off", "--cert", root / "trace")
+    if propose(args.opt, "loop", base, o1) is None:
+        raise ValueError("no loop in the deferred frame example")
     for source, ir in ((base, before), (o1, after)):
         invoke(args.runner, "casm", source, "-o", ir)
     invoke(args.check, "o1-loop", before, after)
-    invoke(args.o2, after, "--sierra", o1, "--checker", args.check, "-o", result, "--cert", proof)
+    if not rewrite(args.hc, args.opt, args.check, "o2", o1, after, result, proof, args.target):
+        raise ValueError("no o2 rewrite of the deferred frame example")
     invoke(args.check, "casm-o2", after, result, proof)
     used = [x["function"] for x in json.loads(proof.read_bytes())["loops"]
             if x["applied"] and x["witness"].get("deferred_frame")]
@@ -609,51 +623,38 @@ def check_proposals(args, work):
         loc.mkdir()
         src = loc / "program.cairo"
         src.write_bytes(invoke(sys.executable, "-I", ROOT / "hs/hc-opt/test/fuzz/o2fuzz.py", "--print", str(seed)))
-        base, out, cert = [loc / n for n in ("base", "candidate", "cert")]
+        base, out = loc / "base", loc / "candidate"
         invoke(args.oracle, "compile", src, "--no-gas", "-o", base)
-        action = [args.opt, base, "-o", out, "--cert", cert]
-        report = json.loads(invoke(*action))
-        invoke(args.runner, "casm", out, "-o", loc / "lowered")
+        report = sierra_rules(args.opt, base, out, True, "stores")
         if seed == 1000 and not any(loop["applied"] for loop in report["loops"]):
             raise ValueError("failed to retain independent loop")
+        invoke(args.runner, "casm", out, "-o", loc / "lowered")
         for n in (0, 1, 6, 35):
             a, b = [json.loads(invoke(args.runner, "run", p, "--arg", str(n))) for p in (base, out)]
             if any(a[k] != b[k] for k in ("values", "status", "builtins")):
                 raise ValueError(f"invalid O1 recovery for seed {seed} at n={n}")
-        sibling = loc / "candidate.lowered.casm.json"
-        sibling.write_text("must survive")
-        files = [base, out, cert, sibling]
-        saved = [p.read_bytes() for p in files]
-        invoke(*action, "--lower-with", "false", success=False)
-        invoke(args.opt, base, "-o", out, "--cert", out, success=False)
-        invoke(args.opt, base, "-o", base, "--cert", cert, success=False)
-        if [p.read_bytes() for p in files] != saved:
-            raise ValueError("O1 rejection modified an input, output or neighboring file")
     # A dictionary needs an implicit GasBuiltin in *both* modes.
     # Only the automatically metered build has withdrawal barriers
     # around recursion and a well-founded wallet calculation.
     source = ROOT / "bench/programs/dict_heavy/program.cairo"
-    base, out, cert = [work / n for n in ("dict.base", "dict.candidate", "dict.cert")]
+    base, out = work / "dict.base", work / "dict.candidate"
     invoke(args.oracle, "compile", source, "--no-gas", "-o", base)
-    action = [args.opt, base, "-o", out, "--cert", cert, "--no-gas"]
-    report = json.loads(invoke(*action, "--lower-with", args.oracle))
+    report = propose(args.opt, "loop", base, out)["report"]
     if report["gas_relation"] != "unmetered" or not any(x["applied"] for x in report["loops"]):
         raise ValueError("O1 did not use AP-only validation on implicit gas")
     a, b = [json.loads(invoke(args.runner, "run", p)) for p in (base, out)]
     if any(a[k] != b[k] for k in ("status", "values", "gas_counter", "builtins")):
         raise ValueError("unmetered dictionary rewrite changed the VM output")
-    saved = out.read_bytes(), cert.read_bytes()
-    invoke(*action, "--allow-metered", success=False)
+    invoke(args.opt, "make", "loop", base, "--no-gas", "--allow-metered", success=False)
     invoke(args.oracle, "compile", source, "-o", base)
-    invoke(*action, success=False)
-    if saved != (out.read_bytes(), cert.read_bytes()):
-        raise ValueError("conflicting gas modes modified optimizer outputs")
-    print("O1 recovery: AP, merge and implicit GasBuiltin regressions pass, eight output controls pass")
+    for flags in (["--no-gas"], []):
+        invoke(args.opt, "make", "loop", base, *flags, success=False)
+    print("O1 recovery: AP, merge and implicit GasBuiltin regressions pass, three gas modes refused")
 
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    names = ["hc", "oracle", "hs", "check", "runner", "opt", "o2", "power", "unroll", "fold", "product", "superopt"]
+    names = ["hc", "oracle", "hs", "check", "runner", "opt"]
     for name in names:
         parser.add_argument(name, type=lambda p: Path(p).resolve())
     parser.add_argument("--full", action="store_true", help="include the entire unmetered corpus")

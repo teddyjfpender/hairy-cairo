@@ -3,7 +3,7 @@ import HairyCairoSpec.Felt
 
 /-! # `o2-casm/v0`: the CASM documents O2 reads and writes
 
-The format `o2-run casm` writes and `hc-o2` rewrites (bench/o2/README.md): functions (`name`,
+The format that `o2-run casm` writes and `hc-opt make o2` rewrites (bench/o2/README.md): functions (`name`,
 `entry`, `params`, `returns`) and instructions in upstream `cairo-lang-casm` 2.19.6's serde shape.
 Hints stay JSON; the executor reads their cells (`Opt/Exec.lean`).
 -/

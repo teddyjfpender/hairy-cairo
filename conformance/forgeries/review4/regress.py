@@ -10,7 +10,7 @@ minutes.)
 1  O2-INLINE + O2-COPY miscompiles (b12_u128_kernel_one, a22_u128_mixed): the full O2 must agree
    with upstream on every input of the shape's header.
 4  O2-RANGE on a raw input outside the declared type (a02_range_u32_badarg, n = P - 1 and 2^128):
-   the default hc-o2 must agree with upstream (O2-RANGE is opt-in, `--range`).
+   the default o2 must agree with upstream (O2-RANGE is opt-in, the part `range`).
 5  casm-o2 on IR instructions upstream's assembler cannot encode: `inc_ap` set on every call, ret
    and `ap +=` of the o2_checked output of the 7 bench/o2 workloads must be rejected, and the
    genuine output accepted (control).
@@ -35,12 +35,14 @@ from pathlib import Path
 HERE = Path(__file__).resolve().parent
 REPO = HERE.parents[2]
 sys.path.insert(0, str(HERE))
+sys.path.insert(0, str(REPO / "tools"))
+from _optimizer import casm_loops, sierra_rules  # noqa: E402
 from o2shapes import CONFIGS, RUNNERS, CORELIB, cabal_bin, outcome, require_runners, same  # noqa: E402
 from review_pins import require_cairo0  # noqa: E402
 
 CHK = REPO / "checker/.lake/build/bin/hc-check"
 WL = REPO / "bench/o1/workloads"
-CHECKED = ["--no-inline", "--no-dead-ret"]
+CHECKED = "no-inline,no-dead-ret"
 
 
 def sh(cmd, timeout=60):
@@ -52,8 +54,7 @@ def sh(cmd, timeout=60):
 
 def tools():
     require_runners()
-    return {"o1": RUNNERS / "o1-run", "o2r": RUNNERS / "o2-run", "opt": cabal_bin("hc-opt:exe:hc-opt"),
-            "o2": cabal_bin("hc-opt:exe:hc-o2")}
+    return {"o1": RUNNERS / "o1-run", "o2r": RUNNERS / "o2-run", "opt": cabal_bin("hc-opt:exe:hc-opt")}
 
 
 def lower(t, src: Path, d: Path):
@@ -61,19 +62,18 @@ def lower(t, src: Path, d: Path):
     d.mkdir(parents=True, exist_ok=True)
     base, o1 = d / "base.sierra.json", d / "o1.sierra.json"
     for cmd in ([t["o1"], "sierra", src, "--corelib", CORELIB, "-o", base],
-                [t["opt"], base, "-o", o1, "--cert", d / "o1.cert.json", "--range", "on", "--loop", "stores"],
                 [t["o2r"], "casm", o1, "-o", d / "o1.casm.json"]):
         p = sh(cmd, timeout=300)
         if p.returncode:
             raise RuntimeError(f"{' '.join(map(str, cmd))}: {p.stderr[-400:]}")
+        if cmd[1] == "sierra":
+            sierra_rules(t["opt"], base, o1, True, "stores")
     return base, o1
 
 
-def o2(t, d: Path, o1: Path, label: str, flags):
+def o2(t, d: Path, o1: Path, label: str, variant: str):
     out, cert = d / f"{label}.casm.json", d / f"{label}.cert.json"
-    p = sh([t["o2"], d / "o1.casm.json", "-o", out, "--cert", cert, "--sierra", o1, "--unchecked", *flags], timeout=120)
-    if p.returncode:
-        raise RuntimeError(f"hc-o2 {label}: {p.stderr[-400:]}")
+    casm_loops(t["opt"], o1, d / "o1.casm.json", out, cert, variant)
     return out, cert
 
 

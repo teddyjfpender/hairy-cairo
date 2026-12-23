@@ -8,14 +8,18 @@ from pathlib import Path
 from random import Random
 from statistics import median
 import subprocess
+import sys
 from tempfile import TemporaryDirectory
 from time import perf_counter
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+from _optimizer import rewrite  # noqa: E402
 
 ROOT = Path(__file__).resolve().parents[1]
 P = 2**251 + 17 * 2**192 + 1
 HC = os.getenv("HC", "hc")
 HS = os.getenv("HC_HS", "hc-hs")
-POWER = os.getenv("HC_POWER", "hc-power")
+OPT = os.getenv("HC_OPT", "hc-opt")
 CHECK = os.getenv("HC_CHECK", "hc-check")
 RUNNER = os.getenv("O2_RUN", "o2-run")
 # The release profile comes first. A proof for one name must be rejected for the other.
@@ -150,7 +154,7 @@ def fallback(root, src, flags):
     stub.write_text(
         "#!/bin/sh\n"
         'if [ "$1" = casm-power ] && [ "$6" = --target-cairo ]; then\n'
-        '  touch "$0.called"\n  exit 1\nfi\n'
+        '  touch "$0.called"\n  echo "$5: rejected: test" >&2\n  exit 1\nfi\n'
         + 'exec ' + shlex.quote(CHECK) + ' "$@"\n'
     )
     stub.chmod(0o700)
@@ -174,12 +178,12 @@ def evaluate(root, target, n, kind):
         if name == "before":
             if not os.getenv("BEFORE_HC"):
                 continue
-            environment.update(HC_CHECK=os.environ["BEFORE_CHECK"], HC_POWER=os.environ["BEFORE_POWER"])
+            environment.update(HC_CHECK=os.environ["BEFORE_CHECK"], HC_OPT=os.environ["BEFORE_OPT"])
         driver = os.environ["BEFORE_HC"] if name == "before" else HC
         data, compile_ms = call(driver, "optimize", src, "-o", bundle, *flags, env=environment)
         built = json.loads(data)
         replay, verify_ms = call(driver, "verify", bundle, "--against", src, *flags,
-                                 env=dict(environment, HC_POWER="/disabled/on-replay"))
+                                 env=dict(environment, HC_OPT="/disabled/on-replay"))
         if json.loads(replay) != built or built["lowering"]["base"] != "complete":
             raise RuntimeError("incomplete or mismatched bundle")
         report[name] = dict(compile_ms=compile_ms, verify_ms=verify_ms, passes=built["rewrites"],
@@ -202,8 +206,8 @@ def evaluate(root, target, n, kind):
             s, ir = root/"hs.s", root/"hs.ir"
             call(HS, "compile-cairo", src, "-o", s, "--frontend", "native", *flags)
             call(HS, "compile-sierra", s, "-o", root/"hs.c", "--o2-ir", ir, *flags)
-            call(POWER, s, ir, "-o", root/"hs.out", "--cert", root/"hs.proof",
-                 "--checker", CHECK, "--target-cairo", target)
+            if not rewrite(HC, OPT, CHECK, "power", s, ir, root/"hs.out", root/"hs.proof", target):
+                raise RuntimeError("missing transform on the Haskell lowering")
             call(CHECK, "casm-power", s, ir, root/"hs.out", root/"hs.proof", "--target-cairo", target)
             if json.loads((root/"hs.out").read_bytes())["instructions"] != json.loads(
                     (result/"power.ir.json").read_bytes())["instructions"]:

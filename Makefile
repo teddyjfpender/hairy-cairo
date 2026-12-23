@@ -56,12 +56,6 @@ HC_HS       = $(shell cd hs && $(HS_ENV) $(CABAL) list-bin --offline hc-hs)
 
 HC_SYNTAX   = $(shell cd hs && $(HS_ENV) $(CABAL) list-bin --offline hc-syntax)
 HC_OPT      = $(shell cd hs && $(HS_ENV) $(CABAL) list-bin --offline hc-opt:exe:hc-opt)
-HC_O2       = $(shell cd hs && $(HS_ENV) $(CABAL) list-bin --offline hc-o2)
-HC_POWER    = $(shell cd hs && $(HS_ENV) $(CABAL) list-bin --offline hc-power)
-HC_UNROLL   = $(shell cd hs && $(HS_ENV) $(CABAL) list-bin --offline hc-unroll)
-HC_PRODUCT  = $(shell cd hs && $(HS_ENV) $(CABAL) list-bin --offline hc-product)
-HC_SUPEROPT = $(shell cd hs && $(HS_ENV) $(CABAL) list-bin --offline hc-superopt)
-HC_FOLD     = $(shell cd hs && $(HS_ENV) $(CABAL) list-bin --offline hc-fold)
 
 LEGACY_CORPUS := conformance/corpus
 CORPUS     := build/targets/2.22.0/corpus
@@ -374,25 +368,24 @@ conform: rs hs lean runners check-corelib corpus
 	$(PYTHON) tools/check_front_passes.py $(HC_ORACLE) $(HC_HS) $(RUNNERS)/release/o2-run --jobs $(or $(HC_CHECK_JOBS),2)
 	$(PYTHON) tools/fetch_scarb.py --verify-only
 	$(PYTHON) tools/check_scarb.py $(HC_ORACLE) $(HC) $(HC_HS) $(HC_CHECK) --jobs $(or $(HC_CHECK_JOBS),2)
-	$(PYTHON) tools/check_power.py $(HC_ORACLE) $(RUNNERS)/release/o2-run $(HC_CHECK) \
-	  $(HC_OPT) $(HC_O2) $(HC_POWER) $(HC_UNROLL)
-	HC_HS=$(HC_HS) HC_OPT=$(HC_OPT) HC_O2=$(HC_O2) HC_POWER=$(HC_POWER) HC_CHECK=$(HC_CHECK) \
+	$(PYTHON) tools/check_engine.py $(HC) $(HC_ORACLE) $(RUNNERS)/release/o2-run $(HC_CHECK) $(HC_OPT)
+	$(PYTHON) tools/check_power.py $(HC) $(HC_ORACLE) $(RUNNERS)/release/o2-run $(HC_CHECK) $(HC_OPT)
+	HC=$(HC) HC_HS=$(HC_HS) HC_OPT=$(HC_OPT) HC_CHECK=$(HC_CHECK) \
 	  O2_RUN=$(RUNNERS)/release/o2-run $(PYTHON) tools/check_algebra.py
-	HC=$(HC) HC_HS=$(HC_HS) HC_OPT=$(HC_OPT) HC_O2=$(HC_O2) HC_POWER=$(HC_POWER) HC_CHECK=$(HC_CHECK) \
-	  HC_UNROLL=$(HC_UNROLL) HC_SUPEROPT=$(HC_SUPEROPT) HC_FOLD=$(HC_FOLD) HC_PRODUCT=$(HC_PRODUCT) \
+	HC=$(HC) HC_HS=$(HC_HS) HC_OPT=$(HC_OPT) HC_CHECK=$(HC_CHECK) \
 	  O2_RUN=$(RUNNERS)/release/o2-run $(PYTHON) tools/check_cyclic.py
-	$(PYTHON) tools/check_product.py $(HC_ORACLE) $(RUNNERS)/release/o2-run $(HC_CHECK) $(HC_PRODUCT)
-	$(PYTHON) tools/check_fold.py $(HC) $(HC_ORACLE) $(RUNNERS)/release/o2-run $(HC_CHECK) $(HC_FOLD)
-	$(PYTHON) tools/check_sort.py $(HC) $(HC_ORACLE) $(RUNNERS)/release/o2-run $(HC_CHECK) $(HC_FOLD)
-	$(PYTHON) tools/check_ledger.py $(HC) $(HC_ORACLE) $(RUNNERS)/release/o2-run $(HC_CHECK) $(HC_FOLD)
+	$(PYTHON) tools/check_product.py $(HC) $(HC_ORACLE) $(RUNNERS)/release/o2-run $(HC_CHECK) $(HC_OPT)
+	$(PYTHON) tools/check_fold.py $(HC) $(HC_ORACLE) $(RUNNERS)/release/o2-run $(HC_CHECK) $(HC_OPT)
+	$(PYTHON) tools/check_sort.py $(HC) $(HC_ORACLE) $(RUNNERS)/release/o2-run $(HC_CHECK) $(HC_OPT)
+	$(PYTHON) tools/check_ledger.py $(HC) $(HC_ORACLE) $(RUNNERS)/release/o2-run $(HC_CHECK) $(HC_OPT)
 	$(PYTHON) bench/portfolio/test_search.py
 	$(PYTHON) bench/board/test_run.py
 	$(PYTHON) bench/contracts/test_results.py
-	$(PYTHON) tools/check_sierra_traces.py $(HC) $(HC_CHECK) --corpus $(CORPUS)
+	$(PYTHON) tools/check_sierra_traces.py $(HC) $(HC_ORACLE) $(HC_CHECK) --corpus $(CORPUS)
 	$(PYTHON) tools/check_improvement.py $(HC) $(HC_ORACLE) $(HC_CHECK) --corpus $(CORPUS)
-	$(PYTHON) tools/check_metered.py $(HC) $(HC_ORACLE) $(HC_CHECK) $(RUNNERS)/release/o2-run $(HC_SUPEROPT)
+	$(PYTHON) tools/check_metered.py $(HC) $(HC_ORACLE) $(HC_CHECK) $(RUNNERS)/release/o2-run $(HC_OPT)
 	$(PYTHON) tools/check_optimized.py $(HC) $(HC_ORACLE) $(HC_HS) $(HC_CHECK) $(RUNNERS)/release/o2-run \
-	  $(HC_OPT) $(HC_O2) $(HC_POWER) $(HC_UNROLL) $(HC_FOLD) $(HC_PRODUCT) $(HC_SUPEROPT) --report $(SCRATCH)/optimized.json
+	  $(HC_OPT) --report $(SCRATCH)/optimized.json
 	$(HC_CONFORM) differential --corpus $(CORPUS) --rust $(HC) --haskell $(HC_HS) \
 	  --checker $(HC_CHECK) --scratch $(SCRATCH)/differential --expect conformance/expected-support.json
 # Genuine precursor certificates of the 2.22.0 corpus must be accepted; their mutants, the
@@ -464,10 +457,9 @@ legacy-2.19.6: rs rs-legacy hs lean runners check-corelib corpus
 	  --hs $(HC_HS) --rust $(HC) --checker $(HC_CHECK) --reports $(LEGACY_SCRATCH)
 	$(PYTHON) tools/check_derived.py $(LEGACY_CLOSED_TOOLS) --report $(LEGACY_SCRATCH)/derived.json
 	$(PYTHON) tools/check_closed.py $(LEGACY_CLOSED_TOOLS)
-	HC_HS=$(HC_HS) HC_OPT=$(HC_OPT) HC_O2=$(HC_O2) HC_POWER=$(HC_POWER) HC_CHECK=$(HC_CHECK) \
+	HC=$(HC) HC_HS=$(HC_HS) HC_OPT=$(HC_OPT) HC_CHECK=$(HC_CHECK) \
 	  O2_RUN=$(RUNNERS)/release/o2-run $(PYTHON) tools/check_algebra.py --legacy
-	HC=$(HC) HC_HS=$(HC_HS) HC_OPT=$(HC_OPT) HC_O2=$(HC_O2) HC_POWER=$(HC_POWER) HC_CHECK=$(HC_CHECK) \
-	  HC_UNROLL=$(HC_UNROLL) HC_SUPEROPT=$(HC_SUPEROPT) HC_FOLD=$(HC_FOLD) HC_PRODUCT=$(HC_PRODUCT) \
+	HC=$(HC) HC_HS=$(HC_HS) HC_OPT=$(HC_OPT) HC_CHECK=$(HC_CHECK) \
 	  O2_RUN=$(RUNNERS)/release/o2-run $(PYTHON) tools/check_cyclic.py --legacy
 	$(PYTHON) tools/check_lean_policy.py $(HC_LEGACY) $(HC) "$(HC_HS)" $(HC_CHECK)
 	@echo "make legacy-2.19.6: legacy checks green (not a release gate)"
@@ -570,7 +562,7 @@ ci: check
 ## package: local, unsigned host artifact. The oracle and VM only run during qualification.
 package: hs rs lean runners check-corelib corpus
 	$(PYTHON) tools/package_preview.py create --oracle $(HC_ORACLE) --runner $(RUNNERS)/release/o2-run \
-	  $(HC) $(HC_CHECK) $(HC_HS) $(HC_OPT) $(HC_O2) $(HC_POWER) $(HC_UNROLL) $(HC_FOLD) $(HC_PRODUCT) $(HC_SUPEROPT)
+	  $(HC) $(HC_CHECK) $(HC_HS) $(HC_OPT)
 
 ## libfuncs: regenerate libfuncs/ from the upstream libfunc id list
 libfuncs: rs

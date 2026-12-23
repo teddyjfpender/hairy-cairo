@@ -10,9 +10,9 @@ known powers of two, often twice for the same word: once for the field and once 
 
 ## Decision
 
-`hc optimize-sierra --constant-divisions` replaces the division where the divisor is a constant `c`
+The rule `divisions` of `hc optimize --contract` replaces the division where the divisor is a constant `c`
 below `2^122`, or `c * 2^128`. It writes a long division with at most two `bounded_int_div_rem`. A
-mask and a shift of one value share a division. The pass requires `--never-dearer`.
+mask and a shift of one value share a division. It cannot be used with `--allow-dearer`.
 
 The improvement checker accepts it through one rule for straight pieces of code
 (`Improve/Line.lean`). The rule compares what both pieces compute for all operands, so it covers each

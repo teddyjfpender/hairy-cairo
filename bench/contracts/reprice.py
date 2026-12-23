@@ -70,39 +70,19 @@ def execute(args, name, index, work):
     bundle = work / "bundle"
     env = dict(os.environ, HC_CHECK=str(args.checker.resolve()),
                HC_ORACLE=str(args.oracle.resolve()))
-    cmd = [args.rust, "optimize-sierra", src, "--reprice-gas", "--entry-costs", entries, "-o", bundle]
-    if args.specialize_products:
-        cmd.append("--specialize-products")
-    if args.tail_loops:
-        cmd.append("--tail-loops")
-    if args.share_stores:
-        cmd.append("--share-stores")
-    if args.reuse_addresses:
-        cmd.append("--reuse-addresses")
-    if args.inline:
-        cmd.append("--inline")
-    if args.inline_branches:
-        cmd.append("--inline-branches")
-    if args.never_dearer:
-        cmd.append("--never-dearer")
-    if args.refund_branches:
-        cmd.append("--refund-branches")
-    if args.field_products:
-        cmd.append("--field-products")
-    if args.constant_divisions:
-        cmd.append("--constant-divisions")
-    if args.reuse_hashes:
-        cmd.append("--reuse-hashes")
-    report = json.loads(call(*cmd, env=env))
-    require(report["gas"] == "repriced" and report["format"] == "hc-sierra-traces/v1",
+    flags = ["--contract", "--entry-costs", entries]
+    if args.rules:
+        flags += ["--rules", args.rules]
+    if args.allow_dearer:
+        flags.append("--allow-dearer")
+    report = json.loads(call(args.rust, "optimize", src, "-o", bundle, *flags, env=env))
+    require(report["gas"] == "repriced" and report["format"] == "hc-optimization/contract/v1",
             "unexpected Sierra rewrite")
     if not args.explore:
-        require(report == json.loads(call(*cmd, "--verify", env=env)), "unreplayable Sierra rewrite")
+        require(report == json.loads(call(args.rust, "verify", bundle, "--against", src, *flags, env=env)), "unreplayable Sierra rewrite")
     candidate, moved = bundle / "program.sierra.json", bundle / "program.entries.json"
     new_class, new_stock = work / "new.contract_class.json", work / "new.compiled_contract_class.json"
-    repack = ["--pass-gas"] if args.refund_branches else []
-    if args.field_products or args.constant_divisions or args.reuse_hashes:
-        repack.append("--compute")
+    repack = ["--pass-gas", "--compute"]
     call(args.oracle, "class-repack", path, candidate, "-o", new_class, *repack)
     call(args.oracle, "class-casm", new_class, "-o", new_stock)
     old, new = read(path), read(new_class)
@@ -154,33 +134,20 @@ def main():
     parser.add_argument("--rust", type=Path, default=ROOT / "rs/target/release/hc")
     parser.add_argument("--checker", type=Path, default=ROOT / "checker/.lake/build/bin/hc-check")
     parser.add_argument("--hs", type=Path, default=os.environ.get("HC_HS", "hc-hs"))
-    parser.add_argument("--superopt", type=Path, default=os.environ.get("HC_SUPEROPT"))
+    parser.add_argument("--opt", type=Path, default=os.environ.get("HC_OPT"))
     parser.add_argument("--compact-arithmetic", action="store_true",
                         help="replay a gas-preserving CASM optimization on the repriced class")
     parser.add_argument("--save", type=Path, help="retain programs, classes, receipts and individual reports")
-    parser.add_argument("--specialize-products", action="store_true")
-    parser.add_argument("--tail-loops", action="store_true")
-    parser.add_argument("--share-stores", action="store_true")
-    parser.add_argument("--reuse-addresses", action="store_true")
-    parser.add_argument("--inline", action="store_true")
-    parser.add_argument("--inline-branches", action="store_true")
-    parser.add_argument("--never-dearer", action="store_true",
-                        help="refuse each site that can cost more gas on some path")
-    parser.add_argument("--refund-branches", action="store_true",
-                        help="give back gas that a cheaper branch did not use, with --never-dearer")
-    parser.add_argument("--field-products", action="store_true",
-                        help="compute short wide products in the field; needs --never-dearer")
-    parser.add_argument("--reuse-hashes", action="store_true",
-                        help="compute equal hashes and storage addresses once; needs --never-dearer")
-    parser.add_argument("--constant-divisions", action="store_true",
-                        help="divide by constants limb by limb; needs --never-dearer")
+    parser.add_argument("--rules", help="use only these rules of hc optimize --contract, or none")
+    parser.add_argument("--allow-dearer", action="store_true",
+                        help="keep sites that can cost more gas on some path")
     parser.add_argument("--explore", action="store_true", help="skip replay and full lowering certification")
     parser.add_argument("--suite", choices=["contracts", "falcon", "falcon-vectors", "falcon-rotation", "clob"], default="contracts")
     parser.add_argument("--only", action="append")
     parser.add_argument("--out", type=Path, required=True)
     args = parser.parse_args()
-    if args.compact_arithmetic and (args.explore or not args.superopt):
-        parser.error("compact arithmetic requires full replay and --superopt or HC_SUPEROPT")
+    if args.compact_arithmetic and (args.explore or not args.opt):
+        parser.error("compact arithmetic requires full replay and --opt or HC_OPT")
     if args.out.exists():
         parser.error("choose a fresh report path")
     rows = {}

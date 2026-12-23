@@ -1,4 +1,4 @@
-"""Test the checker behind `optimize-sierra --never-dearer`.
+"""Test the comparison of gas behind `hc optimize --contract`.
 
 First compare the value-level meaning of Sierra (`hc-check sierra-values`) with runs of the pinned
 Cairo 2.22.0 compiler on its VM. Then replay an accepted improvement and refuse changed ones. Run after
@@ -305,12 +305,11 @@ def forgeries(args, work, doc):
     entries = work / "entries.json"
     save(entries, prices)
     bundle = work / "bundle"
-    cmd = [args.hc, "optimize-sierra", old, "-o", bundle, "--reprice-gas", "--never-dearer",
-           "--specialize-products", "--entry-costs", entries]
-    report = json.loads(run(cmd + ["--require-rewrite"]).stdout)
+    flags = ["--contract", "--rules", "narrow", "--entry-costs", entries]
+    report = json.loads(run([args.hc, "optimize", old, "-o", bundle, "--require-rewrite", *flags]).stdout)
     require(report["never_dearer"] == "value-level Sierra" and report["rewrites"] == {"narrow": 4},
             f"unexpected selection: {report}")
-    run(cmd + ["--verify"])
+    run([args.hc, "verify", bundle, "--against", old, *flags])
     new = read(bundle / "program.sierra.json")
     sites = {s["kind"]: s for s in read(bundle / "narrow.cert.json")["sites"]}
     table = charges(args, old, entries)
@@ -504,10 +503,9 @@ def field_products(args, work, doc):
         old, entries, out = [work / f"{name}{end}" for end in (".json", ".entries.json", "")]
         save(old, source)
         save(entries, prices)
-        cmd = [args.hc, "optimize-sierra", old, "-o", out, "--reprice-gas", "--never-dearer",
-               "--field-products", "--entry-costs", entries]
-        run(cmd)
-        run([*cmd, "--verify"])
+        flags = ["--contract", "--rules", "products", "--entry-costs", entries]
+        run([args.hc, "optimize", old, "-o", out, *flags])
+        run([args.hc, "verify", out, "--against", old, *flags])
         starts = list(map(int, prices))
         sites = {s["call"]: (s["first"], s["second"], s["field"])
                  for s in read(out / "products.cert.json")["sites"]}
@@ -590,10 +588,9 @@ def divisions(args, work, doc):
     prices = enter(p, [p.doc["funcs"][i] for _, i, _ in p.cases])
     save(old, p.doc)
     save(entries, prices)
-    cmd = [args.hc, "optimize-sierra", old, "-o", out, "--reprice-gas", "--never-dearer",
-           "--constant-divisions", "--entry-costs", entries]
-    run(cmd)
-    run([*cmd, "--verify"])
+    flags = ["--contract", "--rules", "divisions", "--entry-costs", entries]
+    run([args.hc, "optimize", old, "-o", out, *flags])
+    run([args.hc, "verify", out, "--against", old, *flags])
     sites = read(out / "divisions.cert.json")["sites"]
     require(len(sites) == 6 * len(divisors), f"selected {len(sites)} divisions")
     path, out_entries = out / "program.sierra.json", out / "program.entries.json"
@@ -714,12 +711,10 @@ def hashes(args, work, doc):
     prices = enter(p, [p.doc["funcs"][i] for _, i, _ in p.cases])
     save(old, p.doc)
     save(entries, prices)
-    cmd = [args.hc, "optimize-sierra", old, "-o", out, "--reprice-gas", "--reuse-hashes",
-           "--entry-costs", entries]
-    run(cmd, 2, "--never-dearer")
-    cmd.append("--never-dearer")
-    run(cmd)
-    run([*cmd, "--verify"])
+    flags = ["--contract", "--rules", "reuse", "--entry-costs", entries]
+    run([args.hc, "optimize", old, "-o", out, "--allow-dearer", *flags], 1, "no checker of its own")
+    run([args.hc, "optimize", old, "-o", out, *flags])
+    run([args.hc, "verify", out, "--against", old, *flags])
     sites = read(out / "reuse.cert.json")["sites"]
     require(len(sites) == 4, f"reused {len(sites)} hashes")
     path, prices = out / "program.sierra.json", out / "program.entries.json"
@@ -765,37 +760,37 @@ def selections(args, work):
         main = next(f for f in read(source)["funcs"] if f["id"]["debug_name"].endswith("::main"))
         prices, out, loose = [work / f"{name}{end}" for end in (".json", "", "-loose")]
         save(prices, {str(main["entry_point"]): 1000000})
-        flags = ["--reprice-gas", "--inline-branches", "--entry-costs", prices]
-        cmd = [args.hc, "optimize-sierra", source, "--never-dearer", *flags]
-        first = run([*cmd, "-o", out])
+        flags = ["--contract", "--rules", "branches", "--entry-costs", prices]
+        first = run([args.hc, "optimize", source, "-o", out, *flags])
         rewrites = json.loads(first.stdout)["rewrites"]
         require(rewrites == ({"branches": kept} if kept else {}), f"{name}: selected {rewrites}")
-        run([*cmd, "-o", out, "--verify"])
+        run([args.hc, "verify", out, "--against", source, *flags])
         if not kept:
             refused = first.stderr.count("refused the call at row")
             require(refused, f"{name}: no reason for the refused sites")
             require(read(out / "program.sierra.json") == read(source), f"{name}: program changed")
-            run([args.hc, "optimize-sierra", source, "-o", loose, "--require-rewrite", *flags])
-            run([*cmd, "-o", loose, "--verify"], 1, "OBL-IMPROVE")
+            run([args.hc, "optimize", source, "-o", loose, "--require-rewrite", "--allow-dearer", *flags])
+            run([args.hc, "verify", loose, "--against", source, "--allow-dearer", *flags])
+            run([args.hc, "verify", loose, "--against", source, *flags], 1, "OBL-IMPROVE")
             count += refused
-        run([*cmd, "-o", work / "conflict", "--tail-loops"], 2, "cannot be used with")
+        flags[2] = "tail"
+        run([args.hc, "optimize", source, "-o", work / "conflict", *flags], 1, "needs --allow-dearer")
     return count
 
 
 def refunds(args, work):
     """Pass the gas counter to helpers, give back unused gas, and refuse sites that can cost more."""
     count = 0
-    others = ["--specialize-products", "--inline", "--inline-branches"]
-    for name, flags, small, threaded, dearer in [("amm_swap", others, 1, [0, 2, 1], []),
-                                                 ("merkle_claim", [], 2, [0, 0], [0])]:
+    others = "narrow,inline,branches,refund"
+    for name, rules, small, threaded, dearer in [("amm_swap", others, 1, [0, 2, 1], []),
+                                                 ("merkle_claim", "refund", 2, [0, 0], [0])]:
         source = pinned(args.corpus, name)
         main = next(f for f in read(source)["funcs"] if f["id"]["debug_name"].endswith("::main"))
         prices, out = work / f"{name}-refund.json", work / f"{name}-refund"
         save(prices, {str(main["entry_point"]): 1000000})
-        cmd = [args.hc, "optimize-sierra", source, "-o", out, "--reprice-gas", "--refund-branches",
-               "--entry-costs", prices, *flags]
-        run(cmd, 2, "--never-dearer")
-        cmd.append("--never-dearer")
+        flags = ["--contract", "--rules", rules, "--entry-costs", prices]
+        cmd = [args.hc, "optimize", source, "-o", out, *flags]
+        run([*cmd, "--allow-dearer"], 1, "no checker of its own")
         # The default leaves out sites that save little.
         run(cmd)
         proof = out / "refund.cert.json"
@@ -807,7 +802,7 @@ def refunds(args, work):
         refused = [int(line.split()[6].rstrip(":")) for line in first.stderr.splitlines()
                    if line.startswith("refund: refused the call at row")]
         require(refused == dearer, f"{name}: refused {refused}")
-        run([*cmd, "--verify"])
+        run([args.hc, "verify", out, "--against", source, *flags])
         cert = read(proof)
         require([len(s["threaded"]) for s in cert["sites"]] == threaded, f"{name}: {cert['sites']}")
         # A function may only grow by the counter.
@@ -832,7 +827,8 @@ def refunds(args, work):
         count += 1 + len(dearer)
         if dearer:
             save(proof, {**cert, "sites": [*cert["sites"], *({"call": n} for n in dearer)]})
-            run([*cmd, "--verify"], 1, "missing or different refund.sierra.json")
+            run([args.hc, "verify", out, "--against", source, *flags], 1,
+                "missing or different optimization.cert.json")
     return count
 
 

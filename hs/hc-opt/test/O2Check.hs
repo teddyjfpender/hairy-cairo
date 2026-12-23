@@ -1,9 +1,9 @@
 {-# LANGUAGE LambdaCase #-}
 
--- | The O2 checker rule (@hc-check casm-o2@, the Lean checker's Opt modules) against hc-o2's output.
+-- | The O2 checker rule (@hc-check casm-o2@, the Lean checker's Opt modules) against O2's output.
 --
 -- * Every fixture's O2 output, under every option set, must be accepted.
--- * Review 3's counterexamples, as the pre-fix hc-o2 (80d880a) rewrote them, must be rejected
+-- * Review 3's counterexamples, as the pre-fix O2 (80d880a) rewrote them, must be rejected
 --   (test/fixtures/review3-prefix/).
 -- * Mutation: every single-instruction mutant of a rewritten loop function (a cell offset moved
 --   by one, an immediate changed, @+@ and @*@ swapped) is either rejected by the checker or
@@ -77,7 +77,7 @@ fixtures =
   , ("acc_mul2", "acc_mul2::acc_mul2::main", False)
   ]
 
--- | The fixtures where hc-o2 inlines a loop callee (O2-INLINE). casm-o2 has no rule for it (the
+-- | The fixtures where O2 inlines a loop callee (O2-INLINE). casm-o2 has no rule for it (the
 -- call is an opaque event in the old loop and absent from the new one), so there the full output
 -- is rejected and the option sets are checked with INLINE off. When the checker learns INLINE,
 -- the "rejects" test below fails and this list should empty.

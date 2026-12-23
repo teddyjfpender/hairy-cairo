@@ -8,8 +8,8 @@ use anyhow::{Result, ensure};
 use hc_sierra::{GenericArg, Invocation, SierraProgram, Statement, TypeId, VarId};
 use serde_json::{Value, json};
 
-use super::improve::Keep;
 use super::inline::{Costs, Index, Product, fallthrough, valid};
+use super::keep::Keep;
 
 struct Scan<'a> {
     p: &'a SierraProgram,
@@ -122,7 +122,7 @@ pub(super) fn apply(input: &Value, entries: &Costs, keep: &Keep) -> Result<Produ
     if !sites.is_empty() {
         let order = (0..p.statements.len()).filter(|pc| !omit.contains(pc)).collect::<Vec<_>>();
         let bytes = serde_json::to_vec(&edited)?;
-        let (doc, prices) = super::traces::rewrite(&bytes, &p, &order, entries)?;
+        let (doc, prices) = super::contract::relocate(&bytes, &p, &order, entries)?;
         let product = (doc, prices, json!({"format":"hc-share/v1","sites":sites}));
         match valid(&product) {
             Ok(()) => return Ok(product),

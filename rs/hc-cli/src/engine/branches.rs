@@ -11,8 +11,8 @@ use anyhow::{Context, Result, ensure};
 use hc_sierra::{BranchTarget, Function, GenericArg, SierraProgram, Statement, TypeId, VarId};
 use serde_json::{Value, json};
 
-use super::improve::Keep;
 use super::inline::{Costs, Index, Names, Product, extent, fallthrough, movable, rename, valid};
+use super::keep::Keep;
 
 const MAX_ROWS: usize = 320;
 const MAX_SITES: usize = 32;

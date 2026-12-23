@@ -270,9 +270,7 @@ impl<'a> Analysis<'a> {
                 }
             }
             // Branch 1 wraps around once. The word is result 1.
-            ("u128_overflowing_add", [_, x, y], [_, out])
-                if self.ranges && x.ty == self.limb =>
-            {
+            ("u128_overflowing_add", [_, x, y], [_, out]) if self.ranges && x.ty == self.limb => {
                 let max = BigUint::from(x.low.max) + y.low.max;
                 let wrap = BigUint::from(1u8) << 128;
                 let max = if edge == 0 { Some(max) } else { (max >= wrap).then(|| max - wrap) };

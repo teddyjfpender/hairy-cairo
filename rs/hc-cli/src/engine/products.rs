@@ -14,8 +14,8 @@ use num_bigint::BigInt;
 use serde_json::{Value, json};
 
 use super::emit::{Sheet, id, number, ty};
-use super::improve::Keep;
 use super::inline::{Costs, Index, Product, fallthrough, valid};
+use super::keep::Keep;
 use super::narrow::{Roles, Templates};
 use super::widths::{self, Operands};
 

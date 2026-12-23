@@ -89,5 +89,5 @@ candidate factor _ fn block = do
   pure (code, witness)
 
 -- | Four copies amortise three increments without assuming a trip count.
-unrollProgram :: Program -> CasmDoc -> Either String (CasmDoc, Value)
+unrollProgram :: (String -> Bool) -> Program -> CasmDoc -> Either String Rewritten
 unrollProgram = rewriteProgram "hc-cert/casm-unroll/v1" "no eligible pointer loop" (candidate 4)

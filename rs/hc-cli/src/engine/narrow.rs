@@ -22,8 +22,8 @@ use hc_sierra::{
 };
 use serde_json::{Value, json};
 
-use super::improve::Keep;
 use super::inline::{Costs, Index, Product, extent, fallthrough, valid};
+use super::keep::Keep;
 use super::widths;
 
 type Binding = BTreeMap<usize, LibfuncId>;

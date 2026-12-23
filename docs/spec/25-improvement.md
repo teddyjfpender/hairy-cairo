@@ -1,9 +1,13 @@
 # 25. Programs that never cost more gas
 
-`hc optimize-sierra --never-dearer` keeps a rewrite only at the call sites where a checker shows
-that the new program never costs more gas than the old one, on any path. `hc-check
-sierra-improves` gives the verdict, and `HairyCairoChecker.Improve.improves_sound` is the Lean
-theorem behind it.
+`hc optimize --contract` keeps a rewrite only at the call sites where a checker shows that the new
+program never costs more gas than the old one, on any path, up to the point where the old program
+runs out of gas. After that point the claim says nothing about cost: the new program may run on and
+use more. `hc-check optimization CERT --costs OLD NEW` gives the verdict on the whole chain of
+rewrites and `hc-check sierra-improves` on one pair of programs.
+`HairyCairoChecker.Improve.improves_sound` is the Lean theorem behind both, and
+`HairyCairoChecker.Optimization.check_improves` ties the first to it. `--allow-dearer` turns the
+comparison off. [Chapter 27](27-optimizer.md) describes the engine.
 
 ## 25.1 The claim
 
@@ -22,8 +26,12 @@ Both hold for all arguments, budgets, builtin prices and hosts, and for each mea
 operations that the verifier does not interpret. Improvements compose (`Cheaper.trans`,
 `Realizes.trans`).
 
-`q` can succeed where `p` ran out of gas. A program for which that matters should keep the
-original charges.
+**The exception.** Where `p` runs out of gas, `q` can run on. It can then succeed, make requests that
+`p` never reached, or fail later and use more gas than `p` did. "Never costs more" in this
+repository always means up to that point. [155 probes](../../bench/contracts/REPRICE.md#low-budgets) at tight
+budgets show it: 87 failed in both programs, and 20 of those used more gas in the new one, for
+example 703,707 in place of 10,000. In 18 of the 20 the effects before the failure differ too. A
+program for which that matters should keep the original charges.
 
 ## 25.2 What the claim is about
 
@@ -107,25 +115,26 @@ The search starts with all sites of a rewrite and splits the set while the check
 candidate is compared with the original program. A site that can cost more on one path is dropped
 and reported on standard error. Its savings on other paths do not count.
 
-`--verify` takes the sites from the certificate, rebuilds the program and asks the checker once.
+`hc verify` takes the programs and witnesses from the bundle, derives the prices of the entry points
+from the original program again and asks the checker once. It runs no rewrite.
 
-The checker covers all rewrites except `--tail-loops`, which conflicts with the option.
+The checker covers all rewrites except `tail`, which needs `--allow-dearer`.
 
 ### Division by a constant
 
 `u256_safe_divmod` proves a product with a divisor that may have any value.
-`--constant-divisions` replaces it where the divisor is a constant below `2^122`, or such a constant
+`divisions` replaces it where the divisor is a constant below `2^122`, or such a constant
 times `2^128`. Two short divisions of bounded integers do the same, one is enough for a multiple of
 `2^128` or a dividend of one limb, and none for `2^128` itself. If a mask and a shift divide the
 same value, both take their half from one division. The rule is the line above. The pass has no
-structural certificate, so it needs `--never-dearer`.
+structural certificate, so it cannot be used with `--allow-dearer`.
 
 The new program declares types of bounded integers. `hc-oracle class-repack` accepts new types and
 declarations that only compute values with `--compute`.
 
 ### Equal hashes and storage addresses
 
-`--reuse-hashes` keeps the result of a Pedersen hash, a Hades permutation or a storage base address
+`reuse` keeps the result of a Pedersen hash, a Hades permutation or a storage base address
 for later computations with equal operands in the same function
 ([ADR 0054](../adr/0054-reuse-hashes.md)). The rule is the step of one program alone: the new program
 drops the second computation because its value already has that name. The name survives joins and the
@@ -135,7 +144,7 @@ number and operands, since the graph pairs each one.
 ## 25.5 Unused gas of a branch
 
 A function pays for its dearest path. If it does not hold the gas counter, a cheaper path burns the
-difference. `--refund-branches` passes the counter through such functions and adds `redeposit_gas`
+difference. `refund` passes the counter through such functions and adds `redeposit_gas`
 where a cheaper branch starts. It runs last, so that the savings of the other passes can pay for the
 extra stores.
 
@@ -153,8 +162,8 @@ whose estimated saving is below 100 gas for each new statement (`--refund-yield`
 helps failing calls, goes again, unless the checker refuses the program without it: the comparison also covers failed calls, and there such a refund can
 pay for the store of the counter.
 
-This pass has no structural certificate. It is available only with `--never-dearer`, where the
-comparison of the final program with the original covers it. It changes the signature of internal
+This pass has no structural certificate. It cannot be used with `--allow-dearer`: the
+comparison of the final program with the original is what covers it. It changes the signature of internal
 functions, which `hc-oracle class-repack` accepts only with `--pass-gas`: such a function takes and
 returns the counter last, and no selector addresses it. A test on a class must also check that it
 stays below the bytecode limit of the network, since the pass adds code. The

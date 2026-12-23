@@ -11,8 +11,8 @@ functions that hold the counter, and only at some of their branches.
 
 ## Decision
 
-`hc optimize-sierra --refund-branches` passes the counter through functions that lack it and adds
-`redeposit_gas` at the start of cheaper branches. It requires `--never-dearer`. The improvement
+The rule `refund` of `hc optimize --contract` passes the counter through functions that lack it and adds
+`redeposit_gas` at the start of cheaper branches. It cannot be used with `--allow-dearer`. The improvement
 checker has a rule for a refund that only the new program makes, with a soundness proof.
 [Chapter 25](../spec/25-improvement.md) describes the rule.
 

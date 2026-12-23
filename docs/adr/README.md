@@ -59,3 +59,4 @@ except to mark them superseded.
 | [0053](0053-constant-divisions.md) | Divide by constants limb by limb | Accepted for experimental use |
 | [0054](0054-reuse-hashes.md) | Compute equal hashes and storage addresses once | Accepted for experimental use |
 | [0055](0055-one-description-per-operation.md) | One description per Sierra operation | Accepted |
+| [0056](0056-one-optimizer.md) | One optimizer with one rule library, search, certificate and command | Accepted for experimental use |

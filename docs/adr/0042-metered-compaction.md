@@ -29,7 +29,7 @@ AP advance has the same total displacement. A segment allocation, if
 present, still writes to the same absolute cell. Jump targets must survive.
 The driver skips all Sierra rewrites and symbolic loop search.
 
-`hc-superopt --preserve-gas` proposes changes. The separate checker
+The rule `compact` of `hc-opt` proposes changes. The separate checker
 `hc-check casm-superopt` replays the original `hc-cert/casm-metered-pack/v1`
 format and an indexed `hc-cert/casm-metered-pack/v2` layout. Both require
 an empty loop list. Both input and output must

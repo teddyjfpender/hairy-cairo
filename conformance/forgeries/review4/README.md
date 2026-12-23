@@ -4,10 +4,10 @@ Branch `review/r4`, merged into `main`. `run.py` reproduces every finding below 
 still stands; it exits 1 while anything does (about 20 minutes, not in the gate).
 
 **Status after the fixes** (`docs/milestones/O2-status.md`, "Review 4 findings"): 1 to 6 fixed
-(4 by making O2-RANGE opt-in, `hc-o2 --range`), 7 documented, 8 to 10 open. `regress.py` replays
+(4 by making O2-RANGE opt-in, the variant `range`), 7 documented, 8 to 10 open. `regress.py` replays
 the fixed counterexamples in their fast form and is part of `make conform` (findings 1, 4, 5, 6 and
 the static half of D always; D's re-measurement when `C0_PYTHON` is set). Since the fixes, `run.py`'s
-B and C configurations run hc-o2 without O2-RANGE unless a configuration passes `--range`.
+B and C configurations run O2 without O2-RANGE unless a configuration names it.
 
 Run it after `make rs hs lean runners`:
 
@@ -19,7 +19,7 @@ C0_PYTHON=<cairo-lang 0.14.0.1 venv python> python3 -I conformance/forgeries/rev
 | file | what it does |
 |---|---|
 | `complete_mutants.py` | (A) single-word CASM mutants (+-1 and flipped bits 0, 16, 32, 48, 55, 60) and hint mutants of the 13 `complete` corpus programs. Each mutant is checked with the oracle registry certificate and upstream gas metadata. |
-| `o2shapes.py`, `o2shapes/*.cairo` | (B) hand-written loop shapes through O1 and then hc-o2 in four configurations (`o2`, `o2_checked`, `--no-inline`, `--no-mid-copies`). Each output is compared with upstream and checked with `hc-check casm-o2`. |
+| `o2shapes.py`, `o2shapes/*.cairo` | (B) hand-written loop shapes through O1 and then O2 in four configurations (`o2`, `o2_checked`, `no-inline`, `no-mid-copies`). Each output is compared with upstream and checked with `hc-check casm-o2`. |
 | `o2mutate.py` | (C) single-field mutants of every instruction of the `o2_checked` output on the 7 bench/o2 workloads. Every mutant goes to casm-o2; an accepted mutant is then run on upstream's VM (D-EXEC). |
 | `cairo0/` | (D) stronger Cairo 0 baselines: `u128_checked` with the kernel inlined by hand, and `*_noser` variants with no `serialize_word`. |
 
@@ -30,7 +30,7 @@ below come from the runs listed with each finding.
 
 1. **HIGH: the full O2 miscompiles the simplest "counter into a callee" loop.**
    `o2shapes/b12_u128_kernel_one.cairo` is `for i in 0..n { a = kernel(a, i) }`, where `kernel` is
-   an `#[inline(never)]` u128 function. hc-o2 gives the wrong value for every n >= 1. For example,
+   an `#[inline(never)]` u128 function. O2 gives the wrong value for every n >= 1. For example,
    at n=1 upstream returns 3 and O2 returns 4; at n=40 upstream returns 441588962 and O2 returns
    530377058. The inlined callee reads the counter after it has been incremented.
    `a22_u128_mixed.cairo`, which has the shape of the u128_checked bench workload with a tuple

@@ -9,13 +9,13 @@
 --   the test interpreter (an interpreter failure must happen on all three alike), except that
 --   O1-RANGE may use fewer range checks than upstream: the returned range-check pointer of O1
 --   is at most upstream's, and O2's equals O1's;
--- * if @HC_CHECK@ is set, @hc-check casm-o2@ accepts the O2 output, or, when hc-o2 inlined a
+-- * if @HC_CHECK@ is set, @hc-check casm-o2@ accepts the O2 output, or, when O2 inlined a
 --   call (O2-INLINE, which the checker has no rule for), the O2 output with O2-INLINE off (a
 --   rejection fails the test so that a checker regression is noticed).
 --
--- A case whose @expected.json@ says @"class": "MISCOMPILE-O2"@ pins an open hc-o2 bug the fuzzer
+-- A case whose @expected.json@ says @"class": "MISCOMPILE-O2"@ pins an open O2 bug the fuzzer
 -- found: there O2's output must differ from O1's for some n and the checker must reject it.
--- When hc-o2 is fixed the test fails, and the case moves back to the ordinary class.
+-- When O2 is fixed the test fails, and the case moves back to the ordinary class.
 --
 -- The longer run (`make fuzz-o2`) generates new programs and compares upstream's own VM.
 module Fuzz
@@ -60,7 +60,7 @@ fuzzTests = do
         args n = [2 ^ (120 :: Int) | fParams mainFn == 2] <> [toInteger n]
         run d n = fmap oReturn (runMain d (fName mainFn) (args n))
     case o2ProgramMap defaultO2Options o1 of
-      Left why -> pure [unit (c <> ": hc-o2 refuses the whole program: " <> why) False]
+      Left why -> pure [unit (c <> ": O2 refuses the whole program: " <> why) False]
       Right (o2, loops, pcMap, inlines) -> do
         let rc = fParams mainFn == 2
             agree a b = case (a, b) of
@@ -92,7 +92,7 @@ fuzzTests = do
               if okAll || knownBug || null inlines
                 then pure (okAll, outAll, False)
                 else case o2ProgramMap defaultO2Options {o2Inline = False} o1 of
-                  Left why -> pure (False, outAll <> "\nINLINE off: hc-o2 refuses: " <> why, True)
+                  Left why -> pure (False, outAll <> "\nINLINE off: O2 refuses: " <> why, True)
                   Right (o2', loops', pcMap', inlines') -> do
                     let casm' = dir <> "/" <> c <> ".noinline.o2.casm.json"
                         cert' = dir <> "/" <> c <> ".noinline.o2.cert.json"
@@ -108,12 +108,12 @@ fuzzTests = do
             let o1test = [unit ("fuzz " <> c <> ": hc-check o1-loop accepts O1 (no u32: O1-RANGE removes nothing)") (o1ok || error o1out) | not ("u32" `isInfixOf` src)]
             pure $ o1test <>
               [ if knownBug
-                  then unit ("fuzz " <> c <> ": hc-check casm-o2 rejects the miscompiled O2 output (open hc-o2 bug)") (not ok && "does not simulate" `isInfixOf` out)
+                  then unit ("fuzz " <> c <> ": hc-check casm-o2 rejects the miscompiled O2 output (open O2 bug)") (not ok && "does not simulate" `isInfixOf` out)
                   else unit ("fuzz " <> c <> ": hc-check casm-o2 accepts the O2 output" <> (if inlineOff then " with O2-INLINE off (INLINE is unchecked)" else "")) (ok || error out)
               ]
         putStrLn ("  fuzz " <> c <> ": " <> show applied <> " loop(s) rewritten, " <> show ran <> "/41 runs completed in the interpreter")
         let vm
-              | knownBug = unit ("fuzz " <> c <> ": upstream and O1 agree, O2 differs for some n in 0..40 (open hc-o2 bug)") (okO1 && not okO2 && ran > 0)
+              | knownBug = unit ("fuzz " <> c <> ": upstream and O1 agree, O2 differs for some n in 0..40 (open O2 bug)") (okO1 && not okO2 && ran > 0)
               | otherwise = unit ("fuzz " <> c <> ": upstream, O1 and O2 CASM agree for n = 0..40") (okO1 && okO2 && ran > 0)
         pure (vm : checked)
   pure (unit "the fuzz corpus is present" (not (null cases)) : concat tests)

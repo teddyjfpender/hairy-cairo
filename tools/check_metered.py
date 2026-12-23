@@ -37,10 +37,7 @@ def read(path):
 
 
 def environment(tools):
-    env = dict(os.environ, HC_CHECK=str(tools.check.resolve()), HC_SUPEROPT=str(tools.superopt.resolve()))
-    # A metered build may never reach the unmetered search stages.
-    for name in ("OPT", "O2", "POWER", "UNROLL", "FOLD", "PRODUCT"):
-        env[f"HC_{name}"] = "/unavailable/optimizer"
+    env = dict(os.environ, HC_CHECK=str(tools.check.resolve()), HC_OPT=str(tools.opt.resolve()))
     return env
 
 
@@ -66,7 +63,7 @@ def build(tools, source, work, *, entries=None, must_change=False):
     scopes = {"base": "complete", **({stage: "complete"} if short else {})}
     kind = f"hc-offchain/{stage}/v1" if products or arithmetic else "hc-offchain/metered/v1"
     require(report["format"] == kind and report["gas"] is True
-            and report["lowering"] == scopes and report["rewrites"] in (passes, passes + ["superopt"]),
+            and report["lowering"] == scopes and report["rewrites"] in (passes, passes + ["compact"]),
             "unexpected metered optimization route")
     require(report["sierra_sha256"] == sha256_file(source) == sha256_file(bundle / "base.sierra.json"),
             "metered Sierra changed")
@@ -89,8 +86,8 @@ def build(tools, source, work, *, entries=None, must_change=False):
     if not report["rewrites"]:
         require((bundle / "base.casm.json").read_bytes() == (bundle / "output.casm.json").read_bytes(),
                 "decline must return the original code")
-    if "superopt" in report["rewrites"]:
-        witness = read(bundle / "superopt.cert.json")
+    if "compact" in report["rewrites"]:
+        witness = read(bundle / "compact.cert.json")
         final = read(bundle / "output.ir.json")
         version = 5 if "constant_words" in final else 4
         require(witness["format"] == f"hc-cert/casm-metered-pack/v{version}" and witness["compact"]
@@ -98,7 +95,7 @@ def build(tools, source, work, *, entries=None, must_change=False):
         require(read(bundle / "base.ir.json").get("constant_words") == final.get("constant_words"),
                 "changed constant segment")
     # Replay against a caller-selected table without any proposer or oracle.
-    offline = dict(env, HC_SUPEROPT="/unavailable/superopt", HC_ORACLE="/unavailable/oracle",
+    offline = dict(env, HC_OPT="/unavailable/hc-opt", HC_ORACLE="/unavailable/oracle",
                    HC_HS="/unavailable/hs")
     verify = [tools.hc, "verify", bundle, "--against", source, *flags]
     require(json.loads(call(*verify, env=offline)) == report, "different metered replay")
@@ -175,7 +172,7 @@ def challenge(tools, source, work, bundle, verify):
         require(json.loads(original[file]) != changed, f"vacuous mutation of {file}")
         manifest = json.loads(original["manifest.json"])
         files = [file]
-        if file == "superopt.ir.json":
+        if file == "compact.ir.json":
             files.append("output.ir.json")
         for f in files:
             (bundle / f).write_bytes(data)
@@ -183,14 +180,14 @@ def challenge(tools, source, work, bundle, verify):
         (bundle / "manifest.json").write_text(json.dumps(manifest, sort_keys=True, separators=(",", ":")) + "\n")
         if direct:
             msg = call(tools.check, "casm-superopt", source, bundle / "base.ir.json",
-                       bundle / "superopt.ir.json", bundle / "superopt.cert.json", reject=True)
+                       bundle / "compact.ir.json", bundle / "compact.cert.json", reject=True)
             require(b"rejected:" in msg, "missing Lean rejection")
         call(*verify, env=env, reject=True)
         for name in [*files, "manifest.json"]:
             (bundle / name).write_bytes(original[name])
         count += 1
 
-    cert, new, base = "superopt.cert.json", "superopt.ir.json", "base.ir.json"
+    cert, new, base = "compact.cert.json", "compact.ir.json", "base.ir.json"
     for file in (base, new):
         reject(file, lambda d: d.pop("gas"))
         reject(file, lambda d: d.update(gas=False))
@@ -221,19 +218,21 @@ def challenge(tools, source, work, bundle, verify):
     costs.write_bytes(saved)
     call(*verify, env=env)
     for flags in ([], ["--preserve-gas"], ["--no-gas", "--preserve-gas", "--costs", costs],
-                  ["--no-gas", "--costs", costs], ["--preserve-gas", "--costs", costs, "--through", "base",
+                  ["--no-gas", "--costs", costs], ["--preserve-gas", "--costs", costs, "--rules", "none",
                                                  "--require-rewrite"]):
         target = work / "none"
         call(tools.hc, "optimize", source, "--sierra", "-o", target, *flags, env=env, reject=True)
         require(not target.exists(), "published output after refusal")
         count += 1
-    dest, proof = work / "sentinel.casm", work / "sentinel.cert"
-    for flag in ([], ["--preserve-gas", "--allow-growth"]):
-        dest.write_bytes(b"old")
-        proof.write_bytes(b"old")
-        call(tools.superopt, source, bundle / base, "-o", dest, "--cert", proof,
-             "--checker", tools.check, *flag, reject=True)
-        require(dest.read_bytes() == proof.read_bytes() == b"old", "rejected proposal changed files")
+    # A rule that does not keep gas charges never runs on metered code, neither through the engine
+    # nor by itself.
+    for rule in ("fold", "product", "loop", "o2", "power", "unroll", "superopt"):
+        target = work / "none"
+        call(tools.hc, "optimize", source, "--sierra", "-o", target, "--preserve-gas", "--costs", costs,
+             "--rules", rule, "--require-rewrite", env=env, reject=True)
+        require(not target.exists(), "published output after refusal")
+        if rule not in ("fold", "product", "loop"):
+            call(tools.opt, "make", rule, source, bundle / base, reject=True)
         count += 1
     return count
 
@@ -289,11 +288,11 @@ def check_constants(tools, work):
     work.mkdir()
     source = CORPUS / "nullable_box/program.sierra.json"
     report, bundle, _ = build(tools, source, work, must_change=True)
-    require(report["rewrites"] == ["superopt"], "constant segment was not optimized")
+    require(report["rewrites"] == ["compact"], "constant segment was not optimized")
     result = compare(tools.runner, source, bundle, [], GAS)
     require(result["status"] == "success", "constant case failed")
     old, new, cert = [bundle / name for name in
-                      ("base.ir.json", "superopt.ir.json", "superopt.cert.json")]
+                      ("base.ir.json", "compact.ir.json", "compact.cert.json")]
     args = [tools.check, "casm-superopt", source]
     require(read(cert)["format"] == "hc-cert/casm-metered-pack/v5", "missing constant witness")
     call(*args, old, new, cert)
@@ -366,7 +365,7 @@ def check_divisions(tools, work):
 
 
 def arguments(parser):
-    for name in ("hc", "oracle", "check", "runner", "superopt"):
+    for name in ("hc", "oracle", "check", "runner", "opt"):
         parser.add_argument(name, type=Path)
 
 

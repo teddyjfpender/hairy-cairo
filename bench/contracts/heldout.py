@@ -135,13 +135,12 @@ def measure(args, path, work):
     if not base:
         return None
     bundle, new, new_stock = work / "bundle", work / "new.contract_class.json", work / "new.stock.json"
-    cmd = [args.rust, "optimize-sierra", src, "--reprice-gas", "--entry-costs", entries, "-o", bundle,
-           "--never-dearer", *args.flags]
-    proc = call(*cmd, env=env)
+    flags = ["--contract", "--entry-costs", entries, *(["--rules", args.rules] if args.rules else [])]
+    proc = call(args.rust, "optimize", src, "-o", bundle, *flags, env=env)
     require(proc.returncode == 0, f"{path}: {proc.stderr[-2000:]}")
     refused, report = proc.stderr.count("refused the call"), json.loads(proc.stdout)
     start = time.monotonic()
-    proc = call(*cmd, "--verify", env=env)
+    proc = call(args.rust, "verify", bundle, "--against", src, *flags, env=env)
     require(proc.returncode == 0, f"{path}: {proc.stderr[-2000:]}")
     checking = time.monotonic() - start
     program, moved = bundle / "program.sierra.json", bundle / "program.entries.json"
@@ -174,12 +173,11 @@ def main():
     parser.add_argument("--oracle", type=Path, default=ROOT / "rs/target/release/hc-oracle")
     parser.add_argument("--rust", type=Path, default=ROOT / "rs/target/release/hc")
     parser.add_argument("--checker", type=Path, default=ROOT / "checker/.lake/build/bin/hc-check")
-    parser.add_argument("--flags", nargs="+", required=True, metavar="NAME", help="passes, without the dashes")
+    parser.add_argument("--rules", help="use only these rules of hc optimize --contract, or none")
     parser.add_argument("--work", type=Path, required=True, help="a fresh folder")
     parser.add_argument("--out", type=Path, required=True)
     parser.add_argument("--verbose", action="store_true")
     args = parser.parse_args()
-    args.flags = [f"--{f}" for f in args.flags]
     args.work.mkdir(parents=True)
     rows = {}
     for n, path in enumerate(sorted(args.classes)[::args.stride]):
@@ -199,7 +197,7 @@ def main():
             a, b = map(sum, zip(*pairs, strict=True)) if pairs else (0, 0)
             print(f"{name} {status} {len(pairs)} calls, gas {a} -> {b}, {sum(y > x for x, y in pairs)} dearer,",
                   "words {} -> {},".format(*row["words"]), row["rewrites"], row["verify_seconds"], "s", flush=True)
-    args.out.write_text(json.dumps({"format": "hc-contract-heldout/exploratory", "flags": args.flags,
+    args.out.write_text(json.dumps({"format": "hc-contract-heldout/exploratory", "rules": args.rules,
                                     "contracts": rows}, indent=2, sort_keys=True) + "\n")
 
 

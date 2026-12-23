@@ -255,7 +255,7 @@ allowlist and reference compilation checks in REQ-FUN-6–7.
 
 Preserve [independent lowering](../../rs/hc-compile/), the
 [strict driver](../../rs/hc-cli/src/checked.rs) and
-[bundle replay](../../rs/hc-cli/src/bundle/). Carry the front-end policy,
+[bundle replay](../../rs/hc-cli/src/engine/). Carry the front-end policy,
 target, source graph, entry map and gas authority through compilation,
 publication and replay. The native front end must function with the oracle
 disabled. An explicit upstream or comparison request must fail if the

@@ -11,7 +11,7 @@
 //! path may cost more.
 //!
 //! The extra stores cost gas on the dearest path. Nothing here shows that a site pays for them.
-//! The search estimates what is worth trying, and `improve::Judge` accepts or refuses each site
+//! The search estimates what is worth trying, and the comparison of gas accepts or refuses each site
 //! by comparing the whole program with the original one on every path.
 
 use std::collections::{BTreeMap, BTreeSet};
@@ -27,15 +27,16 @@ use hc_sierra::{
 };
 use serde_json::{Value, json};
 
-use super::improve::{Keep, Search};
 use super::inline::{Costs, Index, Product, extent};
+use super::keep::Keep;
+use super::search::{Limits, Open, Site as Choice};
 
 /// The most rows to visit in one round of trials for a function.
 const EFFORT: usize = 4_000_000;
 /// Gas for one step.
 const STEP: f64 = 100.0;
 /// A candidate for a large contract takes about ten seconds to build and check.
-const CHECKS: usize = 32;
+pub(super) const LIMITS: Limits = Limits { checks: 32, trims: 48, ..Limits::ONCE };
 /// How many sites that need savings from elsewhere are tried at once.
 const GROUP: usize = 4;
 /// The share of runs that an estimate gives to a branch that ends in a panic.
@@ -788,6 +789,52 @@ fn settle(
     }
 }
 
+/// How deep an estimate follows calls. A loop is a recursive function.
+const DEPTH: usize = 8;
+
+/// An estimate of how often each row runs if each entry point is called once. The ways out of a
+/// branch are equally likely, except that a panic is rare.
+pub(super) fn frequencies(p: &SierraProgram, entries: &Costs) -> Result<Vec<f64>> {
+    let Some(x) = Program::new(p, &GasInfo::default())? else {
+        return Ok(vec![0.0; p.statements.len()]);
+    };
+    let calls: Vec<Vec<(usize, f64)>> = (0..p.functions.len())
+        .map(|f| {
+            let row = |row: usize| match &p.statements[row] {
+                Statement::Invoke(inv) => {
+                    x.index.targets.get(&inv.libfunc).map(|&to| (to, x.share[row]))
+                }
+                Statement::Return(_) => None,
+            };
+            extent(p, f).filter_map(row).collect()
+        })
+        .collect();
+    let first = |f: &hc_sierra::Function| {
+        if entries.is_empty() || entries.contains_key(&f.entry) { 1.0 } else { 0.0 }
+    };
+    let mut wave: Vec<f64> = p.functions.iter().map(first).collect();
+    let mut runs = wave.clone();
+    for _ in 0..DEPTH {
+        let mut next = vec![0.0; wave.len()];
+        for (f, calls) in calls.iter().enumerate() {
+            for (to, share) in calls {
+                next[*to] += wave[f] * share;
+            }
+        }
+        for (sum, n) in runs.iter_mut().zip(&next) {
+            *sum += n;
+        }
+        wave = next;
+    }
+    let mut out = x.share;
+    for (f, n) in runs.iter().enumerate() {
+        for row in extent(p, f) {
+            out[row] *= n;
+        }
+    }
+    Ok(out)
+}
+
 /// The candidate sites of a program. Finding them takes long in a large class.
 pub(super) struct Sites {
     all: Vec<Site>,
@@ -809,11 +856,13 @@ impl Sites {
 
     /// Groups to check together: first those that seem to cost no path anything, then a few at a
     /// time those that need savings from elsewhere, best first.
-    pub(super) fn propose(&self) -> Search {
+    pub(super) fn propose(&self) -> Open<usize> {
         let (free, rest): (Vec<_>, Vec<_>) = self.all.iter().partition(|s| s.pays);
-        let rows = |sites: &[&Site]| sites.iter().map(|s| s.row).collect();
+        let rows = |sites: &[&Site]| {
+            sites.iter().map(|s| Choice { key: s.row, variants: 1 }).collect::<Vec<_>>()
+        };
         let groups = std::iter::once(rows(&free)).chain(rest.chunks(GROUP).map(rows)).collect();
-        Search { groups, limit: CHECKS, spare: self.spare.clone() }
+        Open { groups, spare: self.spare.clone() }
     }
 }
 

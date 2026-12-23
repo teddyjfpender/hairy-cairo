@@ -316,8 +316,8 @@ candidate prog fn block = do
   pure (new, cert)
 
 -- | Replace every eligible unmetered pure counter loop.
-powerProgram :: Program -> CasmDoc -> Either String (CasmDoc, Value)
-powerProgram prog doc = do
+powerProgram :: (String -> Bool) -> Program -> CasmDoc -> Either String Rewritten
+powerProgram pick prog doc = do
   standard <- apply withScalar
   -- The entry taking a range-check cursor cannot itself be a scalar loop.
   -- The other function must already admit a power rewrite.
@@ -328,7 +328,7 @@ powerProgram prog doc = do
     reason = case docFunctions doc of
       [f] | fParams f >= 8 -> "cyclic: no complete supported group with fewer steps and no word growth"
       _ -> "no pure affine counter loop"
-    apply plan = rewriteProgram "hc-cert/casm-power/v1" reason plan prog doc
+    apply plan = rewriteProgram "hc-cert/casm-power/v1" reason plan pick prog doc
     withScalar p fn block = case candidate p fn block of
       Just pair -> Just pair
       Nothing -> Convolution.candidate p fn block <|> Algebra.standalone p fn block

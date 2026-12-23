@@ -12,7 +12,7 @@ use anyhow::{Context, Result, ensure};
 use serde_json::{Value, json};
 
 use self::graph::{Selection, Workspace, package, string};
-use crate::bundle::store::Store;
+use crate::engine::store::Store;
 use crate::scratch::Scratch;
 use crate::{
     Backend, ClaimsArg, Failure, FrontInput, Frontend, checked, compile, frontend_with_metadata,

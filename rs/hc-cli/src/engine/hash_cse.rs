@@ -14,8 +14,8 @@ use hc_sierra::{
 };
 use serde_json::{Value, json};
 
-use super::improve::Keep;
 use super::inline::{Costs, Index, Product, fallthrough, valid};
+use super::keep::Keep;
 
 struct Types {
     felt: TypeId,

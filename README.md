@@ -188,19 +188,16 @@ rewrites and records their limits.
 
 ## Build and verify optimized code
 
-For off-chain use, the Rust driver can run the Haskell optimizer and require
-a Lean check on every selected rewrite. Build the tools as above. Choose a
+[One optimizer](docs/spec/27-optimizer.md) serves off-chain programs and contracts. `hc optimize`
+takes proposals from a library of rules, searches them within fixed counts and keeps only what
+Lean accepts. The original program always stays a candidate.
+
+For off-chain use, the driver runs the rules of `hc-opt` on CASM. Build the tools as above. Choose a
 new output directory for each build.
 
 ```sh
 export HC_HS="$(cd hs && cabal list-bin --offline hc-hs)"
 export HC_OPT="$(cd hs && cabal list-bin --offline hc-opt:exe:hc-opt)"
-export HC_O2="$(cd hs && cabal list-bin --offline hc-o2)"
-export HC_POWER="$(cd hs && cabal list-bin --offline hc-power)"
-export HC_FOLD="$(cd hs && cabal list-bin --offline hc-fold)"
-export HC_PRODUCT="$(cd hs && cabal list-bin --offline hc-product)"
-export HC_SUPEROPT="$(cd hs && cabal list-bin --offline hc-superopt)"
-export HC_UNROLL="$(cd hs && cabal list-bin --offline hc-unroll)"
 export HC_CHECK="$PWD/checker/.lake/build/bin/hc-check"
 src=bench/o1/workloads/felt_loop.cairo
 rs/target/release/hc optimize "$src" --no-gas --require-complete --require-rewrite -o build/loop
@@ -226,7 +223,7 @@ the proof of each Sierra lowering.
 
 To compare several checked algorithms on a workload, use the
 [portfolio driver](bench/portfolio/README.md). It builds candidates with
-`hc optimize --through`, replays each one, checks outputs against upstream
+`hc optimize --rules`, replays each one, checks outputs against upstream
 and selects one static build for the supplied input distribution. A short
 loop can favor simpler code even when powering wins on large inputs.
 
@@ -262,14 +259,31 @@ range-check, stack access, branch and hint operand.
 The [final CASM pass](docs/adr/0030-checked-superopt.md) checks loop
 simplifications and combines adjacent stack reservations. It may also
 run when there is no loop. This stage must preserve builtin usage and
-cannot increase bytecode size in a bundle. To omit it, set
-`--through product` on both commands.
+cannot increase bytecode size in a bundle. To omit it, list the other rules
+with `--rules` on both commands. `hc-opt rules` prints them.
 
 In unmetered mode, omitting `--require-complete` permits a partial
 certificate with unproved statements as assumptions. In both modes,
 omitting `--require-rewrite` allows the driver to keep the original code,
 including for programs with constant data segments or extended opcodes
 that lack structured IR.
+
+### Optimize a contract
+
+The network compiles a contract from its Sierra, so the rules for contracts write Sierra that the
+stock 2.22.0 class compiler accepts. Give the price of each entry point.
+
+```sh
+rs/target/release/hc optimize program.sierra.json --contract \
+  --entry-costs entries.json -o build/contract
+rs/target/release/hc verify build/contract --against program.sierra.json \
+  --contract --entry-costs entries.json
+```
+
+A site is refused if it can cost more gas on some path, up to the point where the old program runs
+out of gas. [Chapter 25](docs/spec/25-improvement.md) states the claim and that exception. The class
+gets a new hash and new withdrawal thresholds. [The measurements](bench/contracts/REPRICE.md) cover
+377 simulated calls.
 
 ### Optimize metered code
 
@@ -279,7 +293,7 @@ checks CASM stack scheduling and direct branch layout. Use
 `make corpus` for the following example after building the tools above.
 
 ```sh
-export HC_SUPEROPT="$(cd hs && cabal list-bin --offline hc-superopt)"
+export HC_OPT="$(cd hs && cabal list-bin --offline hc-opt:exe:hc-opt)"
 export HC_CHECK="$PWD/checker/.lake/build/bin/hc-check"
 src=build/targets/2.22.0/corpus/amm_swap/program.sierra.json
 costs=build/amm-costs.json

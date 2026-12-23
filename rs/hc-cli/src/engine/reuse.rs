@@ -17,8 +17,8 @@ use hc_sierra::{BranchTarget, GenericArg, SierraProgram, Statement};
 use serde_json::{Value, json};
 
 use super::emit::{Sheet, id, ty};
-use super::improve::{Keep, Search};
 use super::inline::{Costs, Index, Product, extent, valid};
+use super::keep::Keep;
 
 /// Operations worth a carried cell. The results depend on the operands alone.
 fn costly(name: &str) -> bool {
@@ -643,9 +643,9 @@ fn emit(line: &Line) -> Value {
     json!({"Invocation": {"libfunc_id": id(lib), "args": list(&line.args), "branches": branches}})
 }
 
-pub(super) fn propose(input: &Value, entries: &Costs) -> Result<Search> {
-    let all = super::improve::calls(&rewrite(input, entries, &Keep::default())?.2)?;
-    Ok(Search::new(vec![all], usize::MAX))
+/// The sites that a search may try. Unlike `apply`, it does not require that all fit together.
+pub(super) fn candidates(input: &Value, entries: &Costs) -> Result<Vec<usize>> {
+    super::keep::calls(&rewrite(input, entries, &Keep::default())?.2)
 }
 
 pub(super) fn apply(input: &Value, entries: &Costs, keep: &Keep) -> Result<Product> {

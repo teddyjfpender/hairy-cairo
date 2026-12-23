@@ -469,14 +469,20 @@ about the `Host` it names: who runs a called contract, what the caller is told, 
 survive. That a real system behaves like this host is an assumption. No contract in this chapter covers
 it, no such host is defined outside test data, and no receipt makes a linked claim.
 
-### Called contracts return extra gas (`--never-dearer`)
+### Called contracts return extra gas (`hc optimize --contract`)
 
 [The improvement checker](25-improvement.md) compares gas across a request that hands over all the
 gas that is left. Its theorems take the premise `HairyCairoSpec.Improve.Lossless`: a contract that
 is called with more gas answers the same and returns the extra gas, unless it had run out. A callee
 that reads its own gas can violate it. The premise is an argument of the theorems, so nothing
-assumes it silently. It applies only to `hc optimize-sierra --never-dearer`, which is off by
-default, and no release obligation counts the verdict.
+assumes it silently. It applies only to `hc optimize --contract`, which a user has to ask for, and
+no release obligation counts the verdict. `--allow-dearer` drops the comparison and the premise.
+
+A bundle of `hc optimize` has [one certificate](27-optimizer.md) for all its steps.
+`Optimization.lean` is trusted to read it: which file each step starts from, the digests and the checker
+of each rule. `check_improves` proves only that a comparison with prices is an accepted run of the
+improvement checker on the first and the last program. The other steps mean what their checkers
+mean, and `hc-check` has no theorem about the chain as a whole.
 
 The verdict also trusts `Improve/Values.lean`, `Improve/Operations.lean` and `Improve/Read.lean`
 for the meaning of Sierra, and the local costs of `hc-oracle gas-costs`. It says nothing about
